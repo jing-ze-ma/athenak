@@ -206,7 +206,7 @@ Real CsFrame(const SolveArgs &x, const int m, const int k, const int j, const in
 //! \fn Real LzArm
 //! \brief the arm R of L_z = R p_phi of a cell vector p in the frame of y: spherical
 //! polar x1v sin(theta), the cubed sphere CsFrame's; Cartesian |(x, y)| with the
-//! cell centres of lz_spin, else 0
+//! cell centres where SolveArgs holds x2v, else 0
 KOKKOS_INLINE_FUNCTION
 Real LzArm(const SolveArgs &x, const int m, const int k, const int j, const int i) {
   Real q[3][3];

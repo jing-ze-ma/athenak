@@ -46,7 +46,7 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/dbg_reject*", nullptr}, {"rad_vet/dbg_cone_state", nullptr},
     {"rad_vet/dbg_gas_*", nullptr}, {"rad_vet/lz_ledger*", nullptr},
     {"rad_vet/transport", "=implicit"}, {"rad_vet/closure", "=sc"},
-    {"rad_vet/rst_version", "=1"}, {"rad_vet/lz_return", nullptr},
+    {"rad_vet/rst_version", "=1"}, {"rad_vet/lz_return", "=none"},
     {"rad_vet/floorcap_lz_spin", ""},
     {"rad_vet/newton_conv", "=budget"}, {"rad_vet/clean_stag_kpat", "=false"},
     {"rad_vet/clean_stag_fwb", "=false"}, {"rad_vet/clean_stag_fwb_ring", "=false"},
@@ -184,17 +184,6 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       }
       cln_apx = (ap == "cross");
     }
-    // lz_return: where the L_z goes that the thin share takes off the cells' F_phi rows:
-    // none (default): nowhere, the L_z ledger holds it (no return, USER 12-12); ring back
-    // into F_phi of its ring; star to all gas as one rigid rotation (lz_spin)
-    {
-      const std::string lr = pin->GetOrAddString("rad_vet","lz_return","none");
-      if (lr != "ring" && lr != "star" && lr != "none") {
-        RadVetFatal("<rad_vet>/lz_return = ring | star | none");
-      }
-      cln_lzstar = (lr == "star");
-      cln_lznone = (lr == "none");
-    }
     cln_tol = pin->GetOrAddReal("rad_vet","solver_tol",1.0e-10);
     // newton_maxit, solver_maxit, newton_conv_max; a linear solve at solver_maxit leaves
     // its iterate to the next pass
@@ -255,16 +244,15 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     if (pin->DoesParameterExist("rad_vet","dbg_inf")) {
       cln_dbginf = pin->GetInteger("rad_vet","dbg_inf");
     }
-    // dbg_reject C (read when named): once in cycle C a value above its bound, in the
-    // solve t2s = dbg_reject_at: the L_z of LzSpin's rotation in the write-back, + 10 in
-    // FluxConeState, + 20 the write-back's closure (tests the rejections)
+    // dbg_reject C (read when named): once in cycle C a write-back closure above its
+    // bound, in the solve t2s = dbg_reject_at - 20 (tests the rejection)
     if (pin->DoesParameterExist("rad_vet","dbg_reject")) {
       cln_dbgrej = pin->GetInteger("rad_vet","dbg_reject");
       cln_dbgrej_at = pin->GetOrAddInteger("rad_vet","dbg_reject_at", 2);
     }
     // dbg_cone_state C (read when named): in cycle C (each stage, each attempt) the stored
     // state's first active cell of rank 0 gets F_3 = 2 c E before FluxConeState, so its
-    // cut and the rotation's check are exercised where the floors leave no cut
+    // cut and the cut's L_z booking are exercised where the floors leave no cut
     if (pin->DoesParameterExist("rad_vet","dbg_cone_state")) {
       cln_dbgcone = pin->GetInteger("rad_vet","dbg_cone_state");
     }

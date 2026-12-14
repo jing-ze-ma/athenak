@@ -204,12 +204,9 @@ static void HrRingSums(MeshBlockPack *pp, const bool shell, const DvceArray5D<Re
 //! the levers and curvature of HrLever, HrCurv.  sdirk2: F^n is the stage's old vector
 //! (u0 + t2inc, channels VET_T2_F1 + c), the stage slope K = (F - F^n)/h.
 //! The F_phi a cell takes off its row (cs: the thin share) moves L_z R V dF (1/c^2 +
-//! h chi_T/c); each x1 shell ring gets its sum back as the w-weighted rigid rotation
-//! dF = -w R d (HrRingSums, exact and layout-invariant), so L_z is exact with no ledger.
-//! lz_return = star: only the cells of chi_T dx1 > 1 (their L_z is the gas's drag) give
-//! to and take from their ring, the others' L_z is all gas's as one rigid rotation
-//! (lz_spin).  lz_return = none: neither, nor flux_cone's L_z: the L_z ledger (LzBook)
-//! holds it, and HRFLUX's "L_z to the rings" (verbose) the thin share's sum (measured).
+//! h chi_T/c).  No L_z goes back to the gas or the rings (USER 12-12, lz_return
+//! removed): the L_z ledger (LzBook, the write-back's dlz) holds the thin share's and
+//! flux_cone's; HRFLUX's "L_z to the rings" (verbose) is the thin share's sum (measured).
 //! F_phi is bounded by flux_cone.
 //! diag = false (VelocityUpdate's per-pass rows): the same rows without the printed
 //! momentum sums (no reduction, no print)
@@ -229,15 +226,10 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
   const int is = indcs.is, js = indcs.js, ks = indcs.ks, n1 = indcs.nx1, n2 = indcs.nx2;
   const int n3 = indcs.nx3;
   Real dp[2] = {0.0, 0.0};
-  const bool str = cln_lzstar, non = cln_lznone;   // (lz_return = star, none)
-  const bool rng = x.cub || x.sph;   // (the ring channels N, D, w R)
+  // (the ring channels N, D, w R: measured only, HRFLUX at verbose > 0)
+  const bool rng = (x.cub || x.sph) && diag && cln_verbose > 0;
   auto rg = rng ? ScratchView<DvceArray5D<Real>>("cln_hrrg", nmb1 + 1, 3, n3, n2, n1)
                 : DvceArray5D<Real>();
-  const bool lzx = diag && rng;   // (lz_spin's L_z per cell)
-  auto lx = lzx ? ScratchView<DvceArray4D<Real>>("cln_lxx", nmb1 + 1, u0.extent_int(2),
-                                                 u0.extent_int(3), u0.extent_int(4))
-                : DvceArray4D<Real>();
-  if (lzx) Kokkos::deep_copy(DevExeSpace(), lx, 0.0);
   // (layered mesh: each x1 face's momentum flux once, a coarse interface face's the sum
   // of its fine sub-faces' (LayerBV::FixFlux, as LayerMatch the energy flux's), so the
   // rows' momentum telescopes across a 2:1 interface; L_z too: the torque is summed, with
@@ -321,16 +313,14 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
     const Real ct = x.op(m,VET_OP_T,k,j,i)/x.c, dd = q + ct;
     Real sx;
     const Real w = CellThinW(x, m, k, j, i, sx);
-    // the L_z R V dF h dd that the thin share takes off a cell's F_phi goes to its ring
-    // (rg: N = R V dd dF, D = R V dd w R, w R) or, lz_return = star and chi_T dl <= 1,
-    // to all gas (lx); such a cell has w = dF = 0 in its ring
-    const bool spin = str && ct <= sx;
+    // the L_z R V dF h dd that the thin share takes off a cell's F_phi, per ring (rg:
+    // N = R V dd dF, D = R V dd w R, w R): measured (HRFLUX), not returned
     auto lz_back = [&](const Real w, const Real rc, const Real v, const Real df) {
-      const Real a = rc*v*dd, wr = spin ? 0.0 : w;
-      rg(m,0,k-ks,j-js,i-is) = a*(spin ? 0.0 : df);
-      rg(m,1,k-ks,j-js,i-is) = a*wr*rc;
-      rg(m,2,k-ks,j-js,i-is) = wr*rc;
-      if (spin && lzx) lx(m,k,j,i) = -rc*v*df*h*dd;
+      if (!rng) return;
+      const Real a = rc*v*dd;
+      rg(m,0,k-ks,j-js,i-is) = a*df;
+      rg(m,1,k-ks,j-js,i-is) = a*w*rc;
+      rg(m,2,k-ks,j-js,i-is) = w*rc;
     };
     Real ae[3];
     for (int c = 0; c < 3; ++c) {
@@ -450,27 +440,14 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
     KOKKOS_LAMBDA(const int t) {Real ps = 0.0, pa = 0.0; row(t, ps, pa);});
   }
   Real tq = 0.0;
-  if (rng) {   // (each ring's F_phi torque back as -w R d, d = sum N/sum D)
+  if (rng) {   // (the rings' thin-share torque sum tq, printed below)
     DvceArray4D<Real> rb;
     HrRingSums(pmy_pack, x.cub, rg, rb, tq, !diag);
-    par_for("cln_hrrc", DevExeSpace(), 0, nmb1, 0, n3 - 1, 0, n2 - 1, 0, n1 - 1,
-    KOKKOS_LAMBDA(const int m, const int kr, const int jr, const int ir) {
-      const int k = ks + kr, j = js + jr, i = is + ir, jb = x.cub ? 0 : jr;
-      const Real s1 = rb(m,1,jb,ir);
-      const Real d = (s1 > 0.0 && !non) ? rg(m,2,kr,jr,ir)*rb(m,0,jb,ir)/s1 : 0.0;
-      Real qf[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}}, sl[3];
-      if (x.cub) CsFrame(x, m, k, j, i, qf);
-      for (int c = 0; c < 3; ++c) {
-        x.fcell(m,c,k,j,i) -= d*qf[2][c];
-        sl[c] = -d*qf[2][c]/h;
-      }
-      ToHydroFrame(x, m, k, j, i, sl);
-      for (int c = 0; c < 3 && slopes; ++c) kk(m,VET_T2_F1+c,k,j,i) += sl[c];
-    });
   }
   // flux_cone: |F| <= c E (E of work vector e), F scaled towards 0 as the old trunk's
   // faces were, so the gas's drag is that of a realisable flux.  The momentum cut, V dF
-  // (1/c^2 + h chi_T/c): the L_z (sph, cs) joins lz_spin's X, the rest is booked
+  // (1/c^2 + h chi_T/c), is booked (FluxConeBook); its L_z (sph, cs) by the write-back's
+  // L_z ledger (dlz: the cell's F_phi after the cut)
   auto fx = diag ? ScratchView<DvceArray5D<Real>>("cln_fcx", nmb1 + 1, 3, n3, n2, n1)
                  : DvceArray5D<Real>();
   par_for("cln_fcone", DevExeSpace(), 0, nmb1, ks, ks + n3 - 1, js, js + n2 - 1, is,
@@ -484,27 +461,10 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
       if (cut) x.fcell(m,c,k,j,i) -= d[c];
     }
     if (!cut) return;
-    if (lzx && !non) {
-      Real qf[3][3];
-      lx(m,k,j,i) += !x.cub ? a*x.x1v(m,i)*x.tg(m,2,j)*d[2] :
-          a*CsFrame(x, m, k, j, i, qf)*(qf[2][0]*d[0] + qf[2][1]*d[1] + qf[2][2]*d[2]);
-    }
     ToHydroFrame(x, m, k, j, i, d);
     for (int c = 0; c < 3 && slopes; ++c) kk(m,VET_T2_F1+c,k,j,i) -= d[c]/h;
   });
-  if (diag) {
-    cln_lzx = lzx ? SumCells(lx) : 0.0;
-    FluxConeBook(fx, true);
-    // (lz_return = star moves L_z across the star: its rate beside the radiation's loss)
-    const int cyc = pmy_pack->pmesh->ncycle;
-    if (str && (cyc == 10 || (cyc > 0 && cyc % 1000 == 0)) && cln_feedback &&
-        !cln_vzero && t2_solve != VET_T2S_STAGE1 && global_variable::my_rank == 0) {
-      std::printf("### NOTE cycle %d: <rad_vet>/lz_return = star (for stars that do not "
-                  "rotate) moves L_z to the whole gas at %.3e (with flux_cone's); the "
-                  "radiation's L_z leaves through the x1 faces at %.3e%s\n", cyc,
-                  cln_lzx/h, cln_lzrf, cln_lzro ? "" : " (not measured on this mesh)");
-    }
-  }
+  if (diag) FluxConeBook(fx, true);
   if ((!x.sph && !x.cub) || !diag || cln_verbose == 0) return;   // (dp: printed only)
 #if MPI_PARALLEL_ENABLED
   MPI_Allreduce(MPI_IN_PLACE, dp, 2, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
@@ -515,40 +475,6 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
     if (rng) std::printf(" L_z to the rings %.6e", tq);
     std::printf("\n");
   }
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn Real RadiationVet::LzSpin
-//! \brief lz_spin: dOmega = X/I of the rigid rotation that gives the gas the L_z X = lz,
-//! I = sum rho V R^2 of the mesh (state: FluxConeState's, else the write-back's).  More
-//! than 1e-6 (lz_return = star: 1e-8) of the gas's internal energy (w0) in it, or a value
-//! that is not finite, is the L_z of cells without a solution: rejected (cln_wbrej)
-
-Real RadiationVet::LzSpin(const SolveArgs &x, const Real lz, const bool state) {
-  FluidRef fl = FluidRef::Get(pmy_pack);
-  auto uh = fl.u0, wh = fl.w0;
-  const auto s = GlobalSums(pmy_pack, "cln_lzsi", 2,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &s0, Real &s1) {
-    const Real v = CellVolume(x, m, k, j, i);
-    s0 += uh(m,IDN,k,j,i)*v*SQR(LzArm(x, m, k, j, i));
-    s1 += wh(m,IEN,k,j,i)*v;
-  });
-  const Real l = DbgReject(state ? 10 : 0) ? sqrt(4.0e-6*s[0]*s[1]) : lz;
-  const Real dom = l/s[0], er = 0.5*l*dom/s[1], emax = cln_lzstar ? 1.0e-8 : 1.0e-6;
-  if (!(er >= 0.0 && er <= emax)) {
-    cln_wbrej = 11;
-    cln_wbres = er;
-    if (global_variable::my_rank == 0) {
-      std::printf("CLEAN WARNING cycle %d t2s %d: the rotation by the L_z of flux_cone%s"
-                  "%s has %.3e of the gas's internal energy (at most %.0e): rejected%s\n",
-                  pmy_pack->pmesh->ncycle, t2_solve,
-                  cln_lzstar ? " and lz_return = star" : "",
-                  state ? " (stored state)" : "", er, emax,
-                  cln_lzstar ? " (at every dt: the gas rotates too fast for star, use "
-                               "lz_return = ring)" : "");
-    }
-  }
-  return dom;
 }
 
 //----------------------------------------------------------------------------------------
@@ -783,9 +709,10 @@ void RadiationVet::HrBooks(const int phase) {
        Kokkos::Sum<Real>(q[6]), Kokkos::Sum<Real>(q[7]), Kokkos::Sum<Real>(q[8]),
        Kokkos::Sum<Real>(q[9]), Kokkos::Sum<Real>(q[10]), Kokkos::Sum<Real>(q[11]));
   }
-  // (lz_spin's X, rank 0 alone: the gas's share besides CellMomentumChange)
+  // (flux_cone's cut, rank 0 alone: the gas's share besides CellMomentumChange; sph, cs:
+  // its L_z in the L_z ledger)
   for (int c = 0; c < 3 && bnd && global_variable::my_rank == 0; ++c) {
-    q[5+c] += (c == 2 && (x.sph || x.cub)) ? cln_lzx : cln_fcb[c];   // (and flux_cone's)
+    if (c < 2 || !(x.sph || x.cub)) q[5+c] += cln_fcb[c];
   }
 #if MPI_PARALLEL_ENABLED
   if (sums) MPI_Allreduce(MPI_IN_PLACE, q, 12, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);

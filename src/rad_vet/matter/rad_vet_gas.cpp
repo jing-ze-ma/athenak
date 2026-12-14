@@ -221,8 +221,8 @@ void RadiationVet::FloorGasCap() {
 //! \fn void RadiationVet::FluxConeState
 //! \brief flux_cone of the stored state, after the last change of E in the stage
 //! (write-back limiters and floors, merge_lat, FloorGasCap): |F| <= c E.  The momentum
-//! V dF/c^2 cut is booked (FluxConeBook), its L_z (sph, cs) the gas's as lz_spin's
-//! rotation, at fixed gas energy: E, the bound, does not move again
+//! V dF/c^2 cut is booked (FluxConeBook), its L_z (sph, cs) in the L_z ledger (LzBook):
+//! the gas takes none of it (USER 12-12).  E, the bound, does not move again
 
 void RadiationVet::FluxConeState() {
   if (dtr_fail || t2_fail) return;   // (a discarded solve)
@@ -252,31 +252,11 @@ void RadiationVet::FluxConeState() {
   });
   const Real n = cln_fcn[0];
   FluxConeBook(fx, false);
-  if (cln_fcn[0] == n || !cln_feedback || !(x.sph || x.cub)) return;
-  FluidRef fl = FluidRef::Get(pmy_pack);
-  auto uh = fl.u0;
-  const Real dom = LzSpin(x, GlobalSums(pmy_pack, "cln_lzsx", 1,
+  if (cln_fcn[0] == n || !cln_feedback || !cln_lzbook) return;
+  LzBook(GlobalSums(pmy_pack, "cln_lzsx", 1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &s, Real &) {
     s += lx(m,k,j,i);
-  })[0], true);
-  if (cln_wbrej > 0) {
-    // a stage too is dt_retry's, not redone: VerdictState has booked it as accepted
-    RejectStep();
-    t2_fail = true;
-    return;
-  }
-  const bool sph = x.sph, cub = x.cub;
-  auto cosc = cub ? pmy_pack->pcoord->cos_cell : DvceArray3D<Real>("fcap_c",1,1,1);
-  auto pnl = pmy_pack->pmb->mb_panel.d_view;
-  auto mbs = pmy_pack->pmb->mb_size;
-  par_for("cln_fcspin", DevExeSpace(), 0, nmb1, ks, id.ke, js, id.je, is, id.ie,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const Real p[3] = {0.0, 0.0, 0.0}, w = dom*uh(m,IDN,k,j,i)*LzArm(x, m, k, j, i);
-    Real f[3], msq, pf, r;
-    FloorCapMomentum(sph, cub, true, pnl(m), mbs.d_view(m), cub ? cosc(m,k,j) : 0.0,
-                     i - is, j - js, k - ks, nx1, nx2, nx3, p, f, msq, pf, r);
-    for (int c = 0; c < 3; ++c) uh(m,IM1+c,k,j,i) += w*f[c];
-  });
+  })[0], false);
 }
 
 //----------------------------------------------------------------------------------------

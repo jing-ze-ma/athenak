@@ -61,9 +61,11 @@ void RadiationVet::ReportCounters() {
 //! \brief books the cells' sum s of the L_z the gas did not take (a write-back, or with
 //! start the stage start's increment) in the L_z ledger; total and K1's sum in <rad_vet>.
 //! Stage-1 part weighted 1/2 (Heun), stage-2 parts pending until stage 2 is accepted (a
-//! backward-Euler redo drops them, Time2Restore). 3-D spherical polar: sr (si: the inner
-//! one's) the radiation's torque through the physical x1 faces, not in s, booked alike
-//! outside the ledger (cln_lzr, cln_lzi; Lz_rflx; <rad_vet>/lz_ledger_rbt).
+//! backward-Euler redo drops them, Time2Restore); an s after that (the stored state's
+//! flux_cone, FluxConeState; the floor-gas cap, FloorGasCap) is booked at once.  3-D
+//! spherical polar: sr (si: the inner one's) the radiation's torque through the physical
+//! x1 faces, not in s, booked alike outside the ledger (cln_lzr, cln_lzi; Lz_rflx;
+//! <rad_vet>/lz_ledger_rbt).
 
 void RadiationVet::LzBook(const Real s, const bool start, const Real sr, const Real si) {
   const Real w = 0.5;
@@ -79,10 +81,8 @@ void RadiationVet::LzBook(const Real s, const bool start, const Real sr, const R
     cln_lzi[4] += si;
     return;
   }
-  const bool s2 = (t2_solve == VET_T2S_STAGE2);
-  cln_lzl += s2 ? cln_lzp : cln_lzp + s;
-  const Real d = s2 ? cln_lzr[4] : cln_lzr[4] + sr;
-  const Real di = s2 ? cln_lzi[4] : cln_lzi[4] + si;
+  cln_lzl += cln_lzp + s;
+  const Real d = cln_lzr[4] + sr, di = cln_lzi[4] + si;
   const bool add = (pmy_pack->pmesh->ncycle == cln_lzrc);
   cln_lzr[0] += d;
   cln_lzi[0] += di;

@@ -329,12 +329,7 @@ void RadiationVet::WriteBack() {
   // holds the old eint + it)
   const bool pdv = cln_pdv && feedback && !x.vzero;
   auto pdq = cln_pdq;
-  // lz_spin (sph, cs): the L_z X the cells' F_phi lost outside their rows (HrCellFlux)
-  // is the gas's as one rigid rotation dOmega = X/I, I = sum rho V R^2 of the mesh; E
-  // pays its kinetic energy (wk): L_z and energy exact, no kick of thin gas
-  Real dom = 0.0;
   cln_wbrej = 0;
-  if (feedback && !x.vzero && cln_lzx != 0.0) dom = LzSpin(x, cln_lzx, false);
   auto wbc = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i,
                            const bool prb) CLEAN_HIP_INLINE {
     CLEAN_HIPX(const SolveArgs &x = *px, &xh = *pxh;)   // in device memory
@@ -376,12 +371,6 @@ void RadiationVet::WriteBack() {
         for (int n = 0; n < 3; ++n) lf(m,n,k,j,i) = dm[n]/h;
       } else if (lvl) {
         fr(m,1,k,j,i) = rad(dm)/h;
-      }
-      if (dom != 0.0) {   // (lz_spin: dOmega rho R phi_hat; the ledger's L_z back)
-        Real q[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
-        const Real r = x.cub ? CsFrame(x, m, k, j, i, q) : LzArm(x, m, k, j, i);
-        for (int n = 0; n < 3; ++n) dm[n] += dom*uh(m,IDN,k,j,i)*r*q[2][n];
-        dlz -= dom*uh(m,IDN,k,j,i)*r*r*CellVolume(x, m, k, j, i);
       }
       FaceFrameGasMomentum(x, uh, m, k, j, i, pg);
       RefForce(x, fref, fr, aref, uh(m,IDN,k,j,i), m, k, j, i, rf);

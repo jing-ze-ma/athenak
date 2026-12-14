@@ -165,7 +165,7 @@ def t_layer_lz(c):
     the thin share in every cell), 12 cycles: dE and dLz_gr, the L_z of gas + radiation
     WITHOUT the ledger, which books a loss at the 2:1 faces and so hides it in Lz_tot.
     flat: the thin share without layers (one w in both copies of a wall's and a panel
-    seam's face).  Runs the code's lz_return (none since the recipe default): dLz_gr is
+    seam's face).  No L_z is returned to the gas (lz_return removed): dLz_gr is
     expected to fail its 1e-13 target until the method-level L_z (LZRAY)."""
     lay = {'mesh/nx2': 16, 'mesh/nx3': 16, 'mesh/layer_f': '2:1', 'time/nlim': 12}
     sp = dict(lay, **{'meshblock/nx1': 16, 'mesh/layout_tile_x1': 16, 'mesh/layer_x1': 3.0,
@@ -401,7 +401,7 @@ def t_mpi_ranks(c):
     blk = {'mesh/nghost': 3, 'mesh/nx2': 16, 'mesh/nx3': 16, 'meshblock/nx2': 16,
            'meshblock/nx3': 16, 'mesh/layout_invariant_mode': 'tile',
            'mesh/layout_tile': 8, 'mesh/ix2_bc': 'periodic', 'mesh/ox2_bc': 'periodic',
-           'rad_vet/advect_face': 'hydro', 'rad_vet/lz_return': 'star', 'time/nlim': 6}
+           'rad_vet/advect_face': 'hydro', 'time/nlim': 6}
     out = {'warnings': 0, 'fcone_lz': 0, 'files': 0}
     for tag, deck, o in (
             ('sp', 'shell_sp.athinput', dict(LZ_KEYS, **dict(fc, **sp))),
@@ -2955,9 +2955,9 @@ def t_key_fatal(c):
     wb_dirs = all, ix2_bc = polar without use_polar_boundary, the key off spherical polar,
     wb_rho without wellbalance_dynamic, <mhd>/fofc_rsolver = hlle without fofc,
     polar_emf_diss without a polar boundary, dt_retry_views = all on the cubed sphere,
-    face_donor_both without face_surface, lz_return = star on a Cartesian mesh and without
-    gas feedback; a removed key named, even at the value the one scheme runs (rm_closure:
-    face_closure = trunk, rm_average: face_average = depth).
+    face_donor_both without face_surface; a removed key named, even at the value the one
+    scheme runs (rm_closure: face_closure = trunk, rm_average: face_average = depth), or
+    at another value than the one it runs (rm_lz: lz_return = star).
     The accepted value runs (same: reconstruct = plm named vs not named, hst and dumps)."""
     o = {'time/nlim': 2}
     out = dict(same=vett.compare_dirs(c.run('shell_sp.athinput', 'plain', o), c.run(
@@ -2986,9 +2986,8 @@ def t_key_fatal(c):
             ('emf_diss', 'mhd_noise', {'mhd/polar_emf_diss': 'true'}, 'polar_emf_diss'),
             ('views_cs', 'shell_cs', {'rad_vet/advect_face': 'mean', 'time/dt_retry': 'true',
                                       'time/dt_retry_views': 'all'}, 'dt_retry_views'),
-            ('lzstar_cart', 'wave_cart', {'rad_vet/lz_return': 'star'}, 'lz_return'),
-            ('lzstar_nofb', 'shell_sp', {'rad_vet/lz_return': 'star',
-                                         'rad_vet/gas_feedback': 'false'}, 'lz_return')):
+            ('rm_lz', 'shell_sp', {'rad_vet/lz_return': 'star'},
+             'the key was removed')):
         out[t] = 0
         try:
             c.run(deck + '.athinput', t, dict(o, **k))
@@ -3806,11 +3805,11 @@ def star_clumpy(c, sub, over):
 
 
 def t_flux_cone(c):
-    """the clumpy star: |F| <= c E in every cell of every dump (fmax, round-off), also where
-    a ring's mean F_phi has no other way out than lz_spin, with the cone at work (cut, the
-    cell-solves it cut); no CLEAN WARNING.  lz_return = ring by name (none, the default,
-    has no ring and this star then needs no cut)"""
-    d, fmax = star_clumpy(c, 'run', {'rad_vet/lz_return': 'ring'})
+    """the clumpy star: |F| <= c E in every cell of every dump (fmax, round-off), with the
+    cone at work (cut, the cell-solves it cut), also on the stored state (dbg_cone_state:
+    one cell at F_3 = 2 c E in cycle 2; its L_z goes to the L_z ledger, no rotation of the
+    gas); no CLEAN WARNING."""
+    d, fmax = star_clumpy(c, 'run', {'rad_vet/dbg_cone_state': 2})
     return {'fmax': fmax, 'cut': cone_cuts(open(os.path.join(d, 'run.log')).read()),
             'warnings': warn(d)}
 
@@ -3837,19 +3836,12 @@ def t_profile_seed(c):
 
 
 def t_state_reject(c):
-    """flux_cone's star with one value above its bound, once (dbg_reject): the whole-star
-    rotation or the closure of a write-back, the rotation of the stored state.  redo: a
-    stage 1 write-back (both checks) and a stage 2 one (1 and 2 ranks) are redone by
-    backward Euler, which reads nothing of the discarded attempt: after stage 2 bitwise
-    as after stage 1 (redo_maxdiff).  Else
-    dt_retry takes the cycle again with its reason (retry = 4 runs): backward Euler (cycle
-    0) and the stored state of stages 1 and 2, bitwise the forced retry of that cycle.
-    lz_return = ring by name: the rotation and its check exist only with ring / star (none,
-    the default: flux_cone's L_z feeds no rotation, cln_lzx = 0).  The stored-state arms
-    (12, 13) put one cell above the cone (dbg_cone_state): the floors leave E at |F|/c, so
-    this star has no stored-state cut of its own"""
+    """flux_cone's star with one write-back closure above its bound, once (dbg_reject).
+    redo: a stage 1 write-back and a stage 2 one (1 and 2 ranks) are redone by backward
+    Euler, which reads nothing of the discarded attempt: after stage 2 bitwise as after
+    stage 1 (redo_maxdiff).  Else dt_retry takes the cycle again with its reason (retry:
+    backward Euler, cycle 0), bitwise the forced retry of that cycle"""
     o = {'problem/star_ic_profile_amp': 1.0, 'problem/star_ic_profile_rho_thr': 1e-16,
-         'rad_vet/lz_return': 'ring',
          'time/nlim': 4, 'output2/dcycle': 4, 'output3/dcycle': 4,
          'meshblock/nx2': 4, 'mesh/layout_tile': 4}
 
@@ -3859,7 +3851,7 @@ def t_state_reject(c):
         g = open(os.path.join(d, 'run.log')).read()
         return d, g, g.count(': rejected')
     out = dict(redo=0, redo_maxdiff=0.0, retry=0, maxdiff=0.0)
-    for at, ranks in ((2, 1), (22, 1), (23, 1), (23, 2)):
+    for at, ranks in ((22, 1), (23, 1), (23, 2)):
         d, g, n = go('stage%d_np%d' % (at, ranks), ranks, rad_vet__dbg_reject=2,
                      rad_vet__dbg_reject_at=at)
         out['redo'] += n == 1 and '(stage fallback 1)' in g and 'DT_RETRY' not in g
@@ -3867,58 +3859,11 @@ def t_state_reject(c):
             d1 = d
         elif at == 23:
             out['redo_maxdiff'] = max(out['redo_maxdiff'], vett.compare_dirs(d1, d)[1])
-    f = {cyc: go('forced%d' % cyc, time__dt_retry_force_cycle=cyc,
-                 time__dt_retry_force_fac=0.5, time__dt_retry_force_redo='true',
-                 **({'rad_vet__dbg_cone_state': 2} if cyc == 2 else {}))[0]
-         for cyc in (0, 2)}
-    for cyc, at, why in ((0, 1, 'flux_cone_turn'), (0, 21, 'write_back_closure'),
-                         (2, 12, 'flux_cone_turn'), (2, 13, 'flux_cone_turn')):
-        d, g, n = go('retry%d' % at, rad_vet__dbg_reject=cyc, rad_vet__dbg_reject_at=at,
-                     **({'rad_vet__dbg_cone_state': 2} if at in (12, 13) else {}))
-        out['retry'] += n == 1 and g.count('reason=' + why) == 1
-        out['maxdiff'] = max(out['maxdiff'], vett.compare_dirs(d, f[cyc])[1])
-    return out
-
-
-def t_lz_return(c):
-    """rad_vet/lz_return = star.  The closed rotating shells, 12 cycles, with a thin share
-    (closure_w_c0, c1 lowered: by default these shells have none; cs: shell_sp's heavy gas,
-    cells of chi_T dx1 < 1): the drifts of energy, mass and the L_z of gas + radiation
-    (dLz_gr: the wrong sign of the moved L_z gives 1e-4, which the ledger in Lz_tot hides),
-    moved = 1 where the NOTE of cycle 10 has a rate other than 0.
-    _cone: thinner gas and a narrower thin share, so that flux_cone cuts other cells of the
-    same shells (sp, cs: kappa_p 1e-4; the C6 scheme keeps sp's F within 0.92 c E above it) (_cut; lay: 2:1 layers, periodic theta): |F| <= c E (_fmax) and the same
-    drifts with both.  sp_cone and lay_cone take cs_cone's thin keys (cthin): with
-    kappa_p 1e-4 alone (or 1e-6, kappa_s 1e-5) batch 3 keeps F within 0.918 c E, cut 0.
-    The clumpy star: |F| <= c E in every cell (fmax); cut, the cell-solves flux_cone still
-    cuts (ring: 3e4)."""
-    k = {'rad_vet/lz_return': 'star', 'time/nlim': 12, 'rad_vet/closure_w_c0': 1e-3,
-         'rad_vet/closure_w_c1': 0.02}
-    heavy = {'problem/gas_rho': 1e2, 'problem/gas_rot': 0.1, 'rad_vet/kappa_s': 2e-2,
-             'rad_vet/kappa_p': 1e-2}
-    out, logs = {}, []
-    thin = {'output1/dcycle': 1, 'rad_vet/kappa_s': 1e-3, 'rad_vet/implicit_cfl': 20.0,
-            'rad_vet/closure_w_c0': 0.05, 'rad_vet/closure_w_c1': 1.0}
-    lay = {'mesh/nx2': 16, 'mesh/nx3': 16, 'mesh/layer_f': '2:1', 'mesh/layer_x1': 3.0,
-           'meshblock/nx1': 16, 'mesh/layout_tile_x1': 16, 'mesh/ix2_bc': 'periodic',
-           'mesh/ox2_bc': 'periodic'}
-    cthin = {'rad_vet/kappa_p': 1e-4, 'rad_vet/closure_w_c0': 0.2,
-             'rad_vet/closure_w_c1': 2.0, 'problem/e_out': 1e-4, 'problem/width': 0.1}
-    for g, n, o in (('sp', 'sp', {}), ('cs', 'cs', heavy),
-                    ('sp', 'sp_cone', dict(thin, **cthin)),
-                    ('sp', 'lay_cone', dict(thin, **dict(lay, **cthin))),
-                    ('cs', 'cs_cone', dict(heavy, **dict(thin, **cthin)))):
-        d = c.run('shell_%s.athinput' % g, n, dict(k, **o))
-        out.update({n + '_' + q: v for q, v in am_budget(d, g).items() if q != 'dLz'})
-        logs.append(open(os.path.join(d, 'run.log')).read())
-        r = re.search(r'NOTE cycle 10: .*lz_return = star .* whole gas at (\S+)', logs[-1])
-        out[n + '_moved'] = int(r is not None and float(r.group(1)) != 0.0)
-        if n.endswith('_cone'):
-            out.update({n + '_cut': cone_cuts(logs[-1]), n + '_fmax': cone_max(d, 10.0)})
-    d, out['fmax'] = star_clumpy(c, 'star', {'rad_vet/lz_return': 'star'})
-    logs.append(open(os.path.join(d, 'run.log')).read())
-    out['cut'] = cone_cuts(logs[-1])
-    out['warnings'] = sum(vett.warnings(q) for q in logs)
+    f = go('forced0', time__dt_retry_force_cycle=0, time__dt_retry_force_fac=0.5,
+           time__dt_retry_force_redo='true')[0]
+    d, g, n = go('retry21', rad_vet__dbg_reject=0, rad_vet__dbg_reject_at=21)
+    out['retry'] = int(n == 1 and g.count('reason=write_back_closure') == 1)
+    out['maxdiff'] = vett.compare_dirs(d, f)[1]
     return out
 
 
@@ -4327,7 +4272,6 @@ TESTS = [  # name, function, in --quick
     ('flux_cone', t_flux_cone, False),
     ('profile_seed', t_profile_seed, False),
     ('state_reject', t_state_reject, False),
-    ('lz_return', t_lz_return, False),
     ('star_cs_ring', t_star_cs_ring, False),
     ('wb_star', t_wb_star, False),
     ('mlt_time', t_mlt_time, False),
@@ -4433,7 +4377,7 @@ def main():
     if not a.star_exe:
         for n in ('layer_spin', 'advect_face', 'star_smoke', 'star_wave', 'star_stop',
                   'x1_blocks_star',
-                  'flux_cone', 'profile_seed', 'state_reject', 'lz_return', 'star_cs_ring',
+                  'flux_cone', 'profile_seed', 'state_reject', 'star_cs_ring',
                   'wb_star', 'mlt_time'):
             if any(t[0] == n for t in sel):
                 print('SKIP %-16s        needs --star-exe (a binary built with '

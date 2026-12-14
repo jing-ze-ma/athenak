@@ -903,11 +903,11 @@
   }
  },
  "key_fatal": {
-  "_about": "a key the code would ignore stops the run: reconstruct other than plm on spherical polar (hydro, mhd) or with wb_dirs = all, polar x2 bcs without use_polar_boundary, the key off spherical polar, wb_rho without wellbalance_dynamic, mhd fofc_rsolver = hlle without fofc, polar_emf_diss without a polar boundary, dt_retry_views = all on the cubed sphere, face_donor_both without face_surface (donor_alone), a removed key named (rm_closure: face_closure = trunk, rm_average: face_average = depth; CLEAN6 12-13); reconstruct = plm named runs as not named",
+  "_about": "a key the code would ignore stops the run: reconstruct other than plm on spherical polar (hydro, mhd) or with wb_dirs = all, polar x2 bcs without use_polar_boundary, the key off spherical polar, wb_rho without wellbalance_dynamic, mhd fofc_rsolver = hlle without fofc, polar_emf_diss without a polar boundary, dt_retry_views = all on the cubed sphere, face_donor_both without face_surface (donor_alone), a removed key named (rm_closure: face_closure = trunk, rm_average: face_average = depth; CLEAN6 12-13; rm_lz: lz_return = star, CLEAN6-RV2 12-14); reconstruct = plm named runs as not named",
   "equal": {"same": 0.0, "sp_ppm4": 1, "mhd_wenoz": 1, "polar": 1, "polar_cart": 1,
             "wb_all_ppm4": 1, "wb_rho": 1, "fofc_hlle": 1, "emf_diss": 1,
             "views_cs": 1, "rm_closure": 1, "donor_alone": 1,
-            "rm_average": 1}
+            "rm_average": 1, "rm_lz": 1}
  },
  "restart_keys": {
   "_about": "a restart whose -i deck omits a key the file stores with a non-default value prints one CLEAN WARNING line (key, stored value, default); none when the deck names it; results as the restart without a deck; a removed key stored in the file: FATAL (rm_stored), also named by a deck (rm_fatal): restart files of older codes are not supported (U4, CLEAN6-RV3 12-13)",
@@ -981,22 +981,11 @@
  },
  "state_reject": {
   "equal": {
-   "redo": 4,
+   "redo": 3,
    "redo_maxdiff": 0.0,
-   "retry": 4,
+   "retry": 1,
    "maxdiff": 0.0
   }
- },
- "lz_return": {
-  "_about": "lz_return = star: closed rotating shells with a thin share (sp, cs): E, M and the L_z of gas + radiation (cs: 1e-12 also with ring), L_z really moved; clumpy star: |F| <= c E, hardly a cell left for flux_cone (ring: 3e4)",
-  "max": {"sp_dE": 1e-13, "sp_dM": 1e-13, "sp_dLz_gr": 1e-13, "cs_dE": 1e-13, "cs_dM": 1e-13,
-          "cs_dLz_gr": 1e-11, "fmax": 1.000000000001, "cut": 100,
-          "sp_cone_dE": 1e-13, "sp_cone_dM": 1e-13, "sp_cone_dLz_gr": 1e-13, "sp_cone_fmax": 1.000000000001,
-          "lay_cone_dE": 1e-13, "lay_cone_dM": 1e-13, "lay_cone_dLz_gr": 1e-13, "lay_cone_fmax": 1.000000000001,
-          "cs_cone_dE": 1e-13, "cs_cone_dM": 1e-13, "cs_cone_dLz_gr": 1e-13, "cs_cone_fmax": 1.000000000001},
-  "min": {"sp_cone_cut": 1, "lay_cone_cut": 1, "cs_cone_cut": 1},
-  "equal": {"sp_moved": 1, "cs_moved": 1, "sp_cone_moved": 1, "lay_cone_moved": 1,
-            "cs_cone_moved": 1, "warnings": 0}
  },
  "star_cs_ring": {
   "equal": {

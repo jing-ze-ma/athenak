@@ -215,7 +215,7 @@ reason it holds, where it stops holding, and the test in `tests/vet_clean` that 
 |---|---|
 | energy (gas + radiation) | exact; floors are paid from the radiation |
 | mass | exact |
-| angular momentum L_z | spherical polar and cubed sphere: exact (each ring's F_phi change returned as one rigid rotation, no ledger); Cartesian: not a scheme property |
+| angular momentum L_z | spherical polar and cubed sphere: exact with the L_z ledger (the thin share's and flux_cone's F_phi change are booked, not returned to the gas or the rings: USER 12-12); Cartesian: not a scheme property |
 | linear momentum | the radial budget (spherical polar, cubed sphere) and Cartesian P (Cartesian meshes): every change is a face flux or a named physical source (gravity, the geometric pressure term, the radiation's boundary stress and hoop term, the reference force the hydro's well-balanced background gives) except the thin share of the cell flux (spherical polar, Cartesian), the primitive recovery's floors, the floor-gas cap and `merge_lat_mom = rigid`; booked per step by class with `hydro/p_ledger`; Cartesian P is not a discrete invariant on spherical-polar / cubed-sphere meshes |
 | positivity | density by construction; E by the implicit operator and Zalesak limiters, with counted backstops; gas internal energy not by construction (the step is redone, or the radiation pays) |
 | well-balance | equilibrium envelopes stay at rest to below 1e-8 of the sound speed |
@@ -274,10 +274,10 @@ On a spherical-polar mesh the theta and phi rows of the cell flux take the r fac
 fluxes in the form $(1/r^3)\,\partial_r(r^3\,\Pi)$ and the phi row the theta faces' in the form
 $(1/\sin^2\theta)\,\partial_\theta(\sin^2\theta\,\Pi)$, so the azimuthal radiation stress
 cancels between neighbouring cells. The $F_\phi$ change that a cell takes off its row in its
-thin share is summed per azimuthal ring (cubed sphere: per x1 shell) with exact,
-layout-invariant sums and given back to the ring as one rigid rotation of $\mathbf F$, so gas +
-radiation $L_z$ is exact without a ledger. On the cubed sphere the gas phi momentum takes the
-faces' absorption as its r and theta momentum; the $L_z$ it does not take is booked as the
+thin share, and the $L_z$ that flux_cone cuts (of the cell rows and of the stored state),
+go back to neither the gas nor the rings (USER 12-12; `lz_return` removed): the $L_z$
+ledger below books them. On the cubed sphere the gas phi momentum takes the faces'
+absorption as its r and theta momentum; the $L_z$ it does not take is booked as the
 radiation's.
 
 Whatever $L_z$ the radiation step still changes goes into a ledger, stored in the restart

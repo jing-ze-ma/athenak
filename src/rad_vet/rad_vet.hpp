@@ -57,7 +57,7 @@ class RadiationVet {
   bool dtr_fail = false;   // a solve that would stop the run asks for a retry
   int dtr_why = 0;   // 1 NON-CONVERGED, 2 DIVERGED, 3 DIVERGED (masked), 4 eint<=0,
                      // 6 vkick, 7 floor_pay_unpaid, 8 efloor_column, 9 forced,
-                     // 10 closure_redo, 11 flux_cone_turn, 12 write_back_closure
+                     // 10 closure_redo, 12 write_back_closure
   Real dtr_resid = 0.0;
   template <class V> void DtRetryVisit(V &v);   // rad_vet_dtretry_visit.hpp (generated)
   void DtRetryQuiesce(bool restoring);          // no host thread writes while restoring
@@ -1755,10 +1755,8 @@ class RadiationVet {
   DvceArray5D<Real> cln_fray;     // the rays' flux factor (cs: frame of y)
   void HrShapes();
   void HrCellFlux(const int e, const bool diag = true);
-  Real cln_lzx = 0.0;   // lz_spin: the L_z X of this write-back the gas takes
   int cln_wbrej = 0;    // this solve's state is rejected: its dtr_why
   Real cln_wbres = 0.0;   // and dtr_resid
-  Real LzSpin(const SolveArgs &x, const Real lz, const bool state);
   void RejectStep();
   bool DbgReject(const int at);
   // advect_face = hydro: the mass flux's normal velocity less the two cells' mean at each
@@ -1776,8 +1774,6 @@ class RadiationVet {
   DvceArray5D<Real> PdvFaces(const DvceArray5D<Real> &q, const bool hyd);
   void PdvHydro(Driver *pdrive, const int stage);
   void PdvStage(const bool first);
-  bool cln_lzstar = false;   // lz_return = star
-  bool cln_lznone = false;   // lz_return = none
   void FluxConeBook(const DvceArray5D<Real> &fx, const bool wb);
   void FluxConeState();
   Real cln_fcb[3] = {0.0, 0.0, 0.0};   // flux_cone: this write-back's cut momentum

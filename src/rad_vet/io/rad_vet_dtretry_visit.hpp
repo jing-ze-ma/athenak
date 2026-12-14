@@ -769,12 +769,9 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.view("vgd_tdwi", vgd_tdwi);
   v.view("cln_fcell", cln_fcell);
   v.view("cln_fray", cln_fray);
-  v.value("cln_lzx", cln_lzx);
   v.value("cln_wbrej", cln_wbrej);
   v.value("cln_wbres", cln_wbres);
   v.view("cln_slip", cln_slip);
-  v.value("cln_lzstar", cln_lzstar);
-  v.value("cln_lznone", cln_lznone);
   v.value("cln_fcb", cln_fcb);
   v.value("cln_fcn", cln_fcn);
   v.value("cln_books0", cln_books0);

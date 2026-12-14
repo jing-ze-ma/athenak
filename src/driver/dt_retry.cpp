@@ -805,7 +805,7 @@ bool DtRetry::Retry(Mesh *pm, Driver *pd) {
   static const char *whys[] = {"?", "NON-CONVERGED", "resid>implicit_resid_fatal",
                                "masked_resid>implicit_resid_fatal_masked", "eint<=0",
                                "?", "vkick", "floor_pay_unpaid", "efloor_column",
-                               "forced", "closure_redo", "flux_cone_turn",
+                               "forced", "closure_redo", "?",
                                "write_back_closure"};
   // (10: ClosureRedo prints its own line; the step is not retried for a failure)
   if (global_variable::my_rank == 0 && why != 10) {
