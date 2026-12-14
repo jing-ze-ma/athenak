@@ -108,13 +108,14 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   }
   if (pin->DoesParameterExist("rad_vet","closure_one")) {
     const std::string co = pin->GetString("rad_vet","closure_one");
-    if (co != "early" && co != "late") {
+    if (co != "early" && co != "late" && co != "late_bdf") {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-        << std::endl << "<rad_vet>/closure_one = " << co << ": name early or late"
+        << std::endl << "<rad_vet>/closure_one = " << co << ": name early, late or late_bdf"
         << std::endl;
       std::exit(EXIT_FAILURE);
     }
-    cln_late = (co == "late") && cln_builds == 1;
+    cln_late = (co == "late" || co == "late_bdf") && cln_builds == 1;
+    cln_ldiag = cln_late && co == "late_bdf";
   }
   // the stage vector's clip count: made before the first dt_retry checkpoint, whose
   // put-back of a View made later is an empty handle (a retried first step)

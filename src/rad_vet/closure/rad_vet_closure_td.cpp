@@ -279,7 +279,8 @@ bool RadiationVet::HrTdLateReady() const {
 
 bool RadiationVet::HrTdLate2() const {
   const Mesh *pm = pmy_pack->pmesh;
-  return HrTdLateReady() && !(vgd_tdst[0] == pm->time && vgd_tdst[1] == pm->dt);
+  return HrTdLateReady() &&
+         (cln_ldiag || !(vgd_tdst[0] == pm->time && vgd_tdst[1] == pm->dt));
 }
 
 //----------------------------------------------------------------------------------------

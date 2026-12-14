@@ -1659,7 +1659,8 @@ class RadiationVet {
   // closure_one = late (with closure_builds = 1): the one build is stage 2's sweep, the
   // rays BDF2 from I^n, I^{n-1} (vgd_tdo, at vgd_tdot; HrTdBdfVec) with stage 2's source;
   // stage 1 takes ClosureExtrap's line through the last two t^{n+1} sets (cln_used1)
-  bool cln_late = false, cln_used1 = false, vgd_tdook = false;
+  // (late_bdf: diagnostic, stage 1 sweeps as usual, stage 2 the BDF2 sweep: two builds)
+  bool cln_late = false, cln_used1 = false, vgd_tdook = false, cln_ldiag = false;
   DvceArray5D<Real> vgd_tdo;
   Real vgd_tdot = -1.0;
   bool HrTdLateReady() const;
