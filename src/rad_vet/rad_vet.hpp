@@ -1700,7 +1700,9 @@ class RadiationVet {
   bool vgd_tds1 = false;  // a stage-1 build: HrTdKeep makes the stage vector
   void HrTdKeep();
   void HrTdStage1Vec();
-  int HrTdNch() const {return vgd_n + 2;}   // restart channels: I^n, iw's E^n, vgd_tda
+  // restart channels: I^n, (closure_one = late: I^{n-1} and its time, HrTdRst), iw's
+  // E^n, vgd_tda
+  int HrTdNch() const {return vgd_n + 2 + (cln_late ? vgd_n + 1 : 0);}
   // a ring with a reflecting top: cln_top's two set slots before them (the next set's is
   // no part of I^n); HrTdOff: where a restart's I^n starts, -1: not this run's layout
   int HrTdNtop() const {

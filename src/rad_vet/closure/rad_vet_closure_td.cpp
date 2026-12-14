@@ -93,6 +93,28 @@ void RadiationVet::HrTdInit() {
     Kokkos::deep_copy(vgd_tda,
                       Kokkos::subview(vgd_tdr, 0, o + HrTdNch() - 1, ks, js, id.is));
   }
+  // closure_one = late: the file's BDF2 history I^{n-1} and its time (HrTdRst)
+  vgd_tdook = false;
+  if (rf && cln_late) {
+    Real lt = -1.0e300;
+    Kokkos::deep_copy(lt, Kokkos::subview(vgd_tdr, 0, o + 2*n, ks, js, id.is));
+    if (lt > -1.0e299) {
+      if (!vgd_tdo.is_allocated()) {
+        vgd_tdo = DvceArray5D<Real>(Kokkos::view_alloc("vet_hr_tdo",
+                                                       Kokkos::WithoutInitializing),
+                                    ts.layout());
+      }
+      auto to = vgd_tdo;
+      par_for("vet_hr_tdio", DevExeSpace(), 0, nmb - 1, 0, ts.extent_int(1) - 1, 0,
+              id.nx2 - 1, 0, id.nx3 - 1, 0, n - 1,
+      KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
+        if (tm(m) < 0) return;
+        to(tm(m),i,j,k,d) = vr(m,o+n+d,k+ks,j+js,i+b0);
+      });
+      vgd_tdot = lt;
+      vgd_tdook = true;
+    }
+  }
   if (rf) {
     auto vi = HrTdVi();
     par_for("vet_hr_tdvi", DevExeSpace(), 0, nmb - 1, 0, ts.extent_int(1) - 1, 0,
@@ -581,18 +603,25 @@ void RadiationVet::HrTdRst(const int mb, const int c0, const int nc) {
   auto tm = vgd_tdm;
   const Real da = vgd_tda;
   auto iw_ = iw;
+  // closure_one = late: I^{n-1} (channels o + n ..) and its time (o + 2n; -1e300: none)
+  const bool lo = cln_late, lok = cln_late && vgd_tdook && vgd_tdo.is_allocated();
+  const int nm = o + 2*n;
+  const Real lt = lok ? vgd_tdot : -1.0e300;
+  auto to = vgd_tdo;
   par_for("vet_hr_tdrw", DevExeSpace(), 0, vr.extent_int(0) - 1, 0,
           u0.extent_int(2) - 1, 0, u0.extent_int(3) - 1, 0, u0.extent_int(4) - 1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     if (na - 1 >= q0 && na - 1 < q0 + nq)
       vr(m,na-1-q0,k,j,i) = iw_(m+m0,VET_IW_EN,k,j,i);
     if (na >= q0 && na < q0 + nq) vr(m,na-q0,k,j,i) = da;
+    if (lo && nm >= q0 && nm < q0 + nq) vr(m,nm-q0,k,j,i) = lt;
   });
   par_for("vet_hr_tdr", DevExeSpace(), 0, vr.extent_int(0) - 1, 0,
           ts.extent_int(1) - 1, 0, id.nx2 - 1, 0, id.nx3 - 1, 0, nq - 1,
   KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int q) {
     const int c = q + q0 - o, ms = tm(m + m0);
     if (c >= 0 && c < n && ms >= 0) vr(m,q,k+ks,j+js,i+b0) = ts(ms,i,j,k,c);
+    if (lok && c >= n && c < 2*n && ms >= 0) vr(m,q,k+ks,j+js,i+b0) = to(ms,i,j,k,c-n);
   });
   const int hi = std::min(o, q0 + nq), nv = vr.extent_int(0);   // cln_top's slots
   if (q0 < hi && cln_top.extent_int(1) == o) {

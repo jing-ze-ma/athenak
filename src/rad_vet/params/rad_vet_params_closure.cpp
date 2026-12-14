@@ -110,7 +110,8 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     const std::string co = pin->GetString("rad_vet","closure_one");
     if (co != "early" && co != "late" && co != "late_bdf") {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-        << std::endl << "<rad_vet>/closure_one = " << co << ": name early, late or late_bdf"
+        << std::endl << "<rad_vet>/closure_one = " << co
+        << ": name early, late or late_bdf"
         << std::endl;
       std::exit(EXIT_FAILURE);
     }
