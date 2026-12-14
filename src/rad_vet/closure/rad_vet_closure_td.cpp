@@ -296,6 +296,28 @@ bool RadiationVet::HrTdLateReady() const {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::HrTdLatePrep
+//! \brief closure_one = late, a restart's first stage 1 with a file that holds I^n and
+//! I^{n-1}: the rays' layout, tables and cut, and I^n, I^{n-1} from the file without a
+//! sweep (as ScBuild's start and ScSweepPost's HrTdInit), so the step takes the one
+//! build as the straight run does
+
+void RadiationVet::HrTdLatePrep() {
+  if (!cln_late || cln_ring || vgd_tds.is_allocated()) return;
+  const int o = HrTdOff();
+  if (vgd_tdr.extent_int(0) != pmy_pack->nmb_thispack || o < 0 ||
+      vgd_tdr.extent_int(1) - o != HrTdNch()) return;
+  if (!vgd_on && vgd_slab < 0) ScSlabSelect();
+  if (!vray_ready) VetRayInit();
+  const Real al = (vgd_slab == 1) ? ScSlabKey(RotBlock(pmy_pack->pmesh->ncycle))
+                                  : RotAngle(pmy_pack->pmesh->ncycle);
+  if (al != vgd_alpha) ScTables(al);
+  vgd_cur = DevExeSpace();
+  ScCutSet();
+  HrTdInit();
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn bool RadiationVet::HrTdLate2
 //! \brief closure_one = late, stage 2: stage 1 did not sweep (no stage-1 stamp of this
 //! step), so stage 2's sweep is the rays' BDF2 step

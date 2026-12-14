@@ -1666,6 +1666,7 @@ class RadiationVet {
   bool HrTdLateReady() const;
   bool HrTdLate2() const;
   void HrTdBdfVec();
+  void HrTdLatePrep();
   void HrTdOneAccept();
   void HrTdOneShift();
   // the sweeps' time-dependent point step (sp, slab and cs sweeps); q = 0 (steady) in a
