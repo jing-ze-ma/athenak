@@ -310,7 +310,8 @@
    "warnings": 0
   }
  },
- "rot_restart": {"equal": {"maxdiff_restart": 0.0, "maxdiff_retry": 0.0, "retried": 1,
+ "rot_restart": {"equal": {"maxdiff_restart": 0.0, "maxdiff_restart_slow": 0.0,
+                           "maxdiff_retry": 0.0, "retried": 1,
                            "warnings": 0}},
  "layout_cs": {
   "equal": {

@@ -568,16 +568,18 @@ def t_merge_lat(c):
 # ---------------------------------------------------------------------------------------
 # restart and dt_retry: bitwise
 
-def restart_pair(c, deck, n, nr, over=None, ranks=1):
-    """n cycles straight vs nr cycles + restart to n: largest difference of the dumps."""
+def restart_pair(c, deck, n, nr, over=None, ranks=1, sub=''):
+    """n cycles straight vs nr cycles + restart to n: largest difference of the dumps
+    (sub: a prefix of the two run directories, for a second pair in one test)."""
     o = dict(over or {}, **{'time/nlim': n})
-    a = c.run(deck, 'straight', o, ranks=ranks)
+    a = c.run(deck, sub + 'straight', o, ranks=ranks)
     o.update({'time/nlim': nr, 'output9/file_type': 'rst', 'output9/dcycle': nr})
-    b = c.run(deck, 'restarted', o, ranks=ranks)
+    b = c.run(deck, sub + 'restarted', o, ranks=ranks)
     rst = sorted(vett.glob_rst(b))[-1]
     for f in vett.bins(b) + vett.hsts(b):
         os.remove(f)
-    c.run(deck, 'restarted', {'time/nlim': n}, restart=os.path.relpath(rst, b), ranks=ranks)
+    c.run(deck, sub + 'restarted', {'time/nlim': n}, restart=os.path.relpath(rst, b),
+          ranks=ranks)
     for f in vett.glob_rst(b):
         os.remove(f)
     nf, mx, _ = vett.compare_dirs(a, b, last_only=True)
@@ -2070,6 +2072,12 @@ def t_rot_restart(c):
          'rad_vet/kappa_e': 0.1, 'rad_vet/kappa_s': 0.5, 'time/dt_fixed': 0.01,
          'rad_vet/vet_gd_rotate_dt': 0.01}
     out = {'maxdiff_restart': restart_pair(c, 'shell_cs.athinput', 8, 4, o)['maxdiff']}
+    # a new set every 3 steps (DEFB 12-14): the one build (closure_one = late) of the
+    # steps whose I^n, I^{n-1} share the set; the restart at 4 lands on the step after a
+    # switch, so cycle 5's one build takes the set of I^{n-1} from the file
+    out['maxdiff_restart_slow'] = restart_pair(
+        c, 'shell_cs.athinput', 8, 4, dict(o, **{'rad_vet/vet_gd_rotate_dt': 0.03}),
+        sub='slow_')['maxdiff']
     r = dict(o, **{'time/dt_retry': 'true'})
     a = c.run('shell_cs.athinput', 'retry0', r)
     b = c.run('shell_cs.athinput', 'retry1', dict(r, **{'time/dt_retry_force_cycle': 4,
