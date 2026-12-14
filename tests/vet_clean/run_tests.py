@@ -1407,19 +1407,27 @@ def succ_orders(fields):
     return e, [float(np.log2(e[i]/e[i + 1])) for i in range(len(e) - 1)]
 
 
-def t_order_time(c, key=None):
+def t_order_time(c, key=None, fine=False):
     """deck D (spherical shell, Marshak walls), dynamic gas (hllc, the production path;
     TORDER 12-14: deck D's kinematic advect has no IEN flux and no coordinate sources,
     an O(dt) in T: kappa_s 0.2 T 1.94/1.85/1.75 kinematic, 2.01/2.01/2.01 dynamic): time
     step halved 2 (quick) or 4 times at a fixed grid from deckD's dt/2 (dt itself is
     pre-asymptotic for hrflux's blend); successive orders of E, F_r and T (order2_: the
-    pair before the last)."""
-    dts = ([] if c.quick else [0.03125, 0.015625]) + [0.0078125, 0.00390625, 0.001953125]
+    pair before the last); the rungs run in parallel.  fine = True (order_time itself,
+    TPIN 12-14): dt 1/128 ... 1/2048 instead, also in --quick (WFORM step 24, epl ladder
+    to 1/2048: the successive orders RISE with refinement to 1.91-1.96 at the finest
+    pairs, so the thin lagged-w regime is asymptotically second order and dt 1/512 was
+    under-resolved; the rungs 1/32, 1/64 are pre-asymptotic, orders 1.67/1.81 there)."""
+    if fine:
+        dts = [0.0078125, 0.00390625, 0.001953125, 0.0009765625, 0.00048828125]
+    else:
+        dts = [0.0078125, 0.00390625, 0.001953125]
+        dts = ([] if c.quick else [0.03125, 0.015625]) + dts
     S = {'E': [], 'F': [], 'T': []}
     dyn = {'time/evolution': 'dynamic', 'hydro/rsolver': 'hllc'}
-    for dt in dts:
-        d = c.run('deckD.athinput', 'dt%g' % dt, dict(dyn, **dict(key or {}, **{
-            'time/dt_fixed': dt})))
+    dirs = c.runs([('deckD.athinput', 'dt%g' % dt, dict(dyn, **dict(key or {}, **{
+        'time/dt_fixed': dt})), {}) for dt in dts], at_once=5)
+    for d in dirs:
         m, h = vett.last_bin(d, 'vet'), vett.last_bin(d, 'hydro_w')
         S['E'].append(m['vet_e'])
         S['F'].append(m['vet_f1'])
@@ -1462,6 +1470,13 @@ def t_order_steady(c):
         out['order_' + k] = p
         out['order2_' + k] = p[-2]
     return out
+
+
+def t_order_time_fine(c):
+    """order_time: deck D, dynamic hllc, the fine ladder dt 1/128 ... 1/2048 (TPIN 12-14,
+    WFORM step 24's epl ladder: thin lagged-w orders rise to 1.91-1.96 at the finest
+    pairs; dt 1/512 stopped at 1.81, under-resolved, not first order)."""
+    return t_order_time(c, fine=True)
 
 
 def t_order_time_mixed(c):
@@ -4256,7 +4271,7 @@ TESTS = [  # name, function, in --quick
     ('hst_ranks', t_hst_ranks, False),
     ('layout_cs', t_layout_cs, True),
     ('fofc_layout_cs', t_fofc_layout_cs, True),
-    ('order_time', t_order_time, True),
+    ('order_time', t_order_time_fine, True),
     ('order_time_mixed', t_order_time_mixed, False),
     ('order_time_mid', t_order_time_mid, False),
     ('order_thick', t_order_thick, False),
