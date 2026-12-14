@@ -343,6 +343,9 @@ void RadiationVet::HrTdLatePrep() {
   if (al != vgd_alpha && ScRotOn()) return;
   if (al != vgd_alpha) ScTables(al);
   vgd_cur = DevExeSpace();
+  // the file's ray cut (RayCut has not run yet): I^n, I^{n-1} on the run's shells, not
+  // the full radius (the first build's HrTdBase would cut them there)
+  if (cln_rcut_on && cln_init && cln_rcut >= 0) vray_icut = cln_rcut;
   ScCutSet();
   HrTdInit();
 }
