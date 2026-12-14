@@ -516,10 +516,12 @@ struct OvRow {
   // its chord exact.  A: the reader's perp area (the scale of W(k,3), as Over's)
   KOKKOS_INLINE_FUNCTION
   void Sphere(const ScOvShell &gc, const ScOvShell &gu, const int c, const double rc,
-              const double ru, const double A) const {
+              const double ru, const double A, const bool lim) const {
     // (also a pure row of turned light, or one with a donor without a map (g.fr = 0, a
-    // limb cell: Over's moments would read its value without slopes): a mixed reader
-    // between two lattice ratios blends it with the other ratio's mixed row)
+    // limb cell: Over's moments would read its value without slopes), or a pure direct
+    // row of a reader within a cell width of the limb (lim): a mixed reader between two
+    // lattice ratios blends it with the other ratio's mixed row, and Over's moments there
+    // left the nearly direct mixed readers first order)
     bool h1 = false, nm = false;
     for (int k = row; k < row + n; ++k) {
       const int t = static_cast<int>(U(k) % 2), u = static_cast<int>(U(k)/2);
@@ -527,7 +529,7 @@ struct OvRow {
       h1 = h1 || (t == 1);
       nm = nm || (g.fr(u,0) == 0.0 && g.fr(u,1) == 0.0);
     }
-    if (!(h1 || nm) || !(A > 0.0)) {return;}
+    if (!(h1 || nm || lim) || !(A > 0.0)) {return;}
     for (int k = row; k < row + n; ++k) {
       for (int e = 3; e < 7; ++e) {W(k,e) = 0.0;}
     }
@@ -633,7 +635,8 @@ struct OvRow {
     }
     Over(gc, gu, gu, c, rc, p, ru, ru, 0, m.a, 0, false);
     double far = 0.0;   // (the reader's farthest corner from the axis, squared)
-    for (int a = gc.ps(c); rim > 0.0 && a < gc.ps(c+1); ++a) {
+    const bool sph = sw && sq > 0 && p == 1 && !edge && !full;
+    for (int a = gc.ps(c); (rim > 0.0 || sph) && a < gc.ps(c+1); ++a) {
       for (int e = 0; e < 4; ++e) {
         const double x = gc.P(gc.pc(a,e),0), y = gc.P(gc.pc(a,e),1);
         far = fmax(far, (x*x + y*y)*rc*rc);
@@ -643,7 +646,10 @@ struct OvRow {
       const bool rest = (OvD(T(1.0) - sum) > (dbl ? 1.0e-14 : 1.0e-26));
       if (rest || dbl) {Over(gc, gc, gu, c, rc, 0, rc, ru, 1, m.a, n, !rest);}
     }
-    if (sw && sq > 0 && p == 1 && !edge && !full) {Sphere(gc, gu, c, rc, ru, OvD(m.a));}
+    if (sph) {
+      const double wl = ru*(1.0 - sqrt(gc.cell));   // (one cell width inside the limb)
+      Sphere(gc, gu, c, rc, ru, OvD(m.a), far >= wl*wl);
+    }
     return !dbl || full || (!edge && fabs(OvD(sum) - 1.0) <= COVER);
   }
 };
