@@ -587,12 +587,15 @@ void RadiationVet::ScCsOvTable() {
       if (x < nb) {
         const int c = B.Cell(x);
         ad_(o,0) = x;
-        // (mixed_foot_sphere: every donor's central slopes, limb cells too, if its
-        // neighbours are in the band)
-        bool on = (br(c,d) > 1) || sph;
-        for (int f = 0; on && f < 4; ++f) {on = (B.At(x/(c3*c2), ngb_(c,f)) >= 0);}
+        // (mixed_foot_sphere: limb cells too, from the neighbours in the band on the
+        // donor's branch: the others are not swept yet in this pass, or not sent
+        // (the read mask); one missing of a pair: the one-sided slope, ScCsOvFoot)
+        const bool mp = (br(c,d) > 1);
         for (int f = 0; f < 4; ++f) {
-          ad_(o,1+f) = on ? B.At(x/(c3*c2), ngb_(c,f)) : x;
+          const int g = ngb_(c,f), y = B.At(x/(c3*c2), g);
+          const bool own = mp || (sph && g >= 0 && y >= 0 &&
+                                  (br(g,d) & 1) == (br(c,d) & 1));
+          ad_(o,1+f) = own ? y : x;
         }
         return;
       }
@@ -776,10 +779,13 @@ void RadiationVet::ScCsOvFoot(const bool inw, const int i, const int iu) {
     const Real u = rd(0);
     q_(c,0) = u;
     Real sl[2] = {0.0, 0.0};
-    if (A_(c,1) != A_(c,0)) {
+    const bool e0 = A_(c,1) != A_(c,0), e1 = A_(c,2) != A_(c,0);
+    const bool e2 = A_(c,3) != A_(c,0), e3 = A_(c,4) != A_(c,0);
+    if (e0 || e1 || e2 || e3) {
       const Real v0 = rd(1), v1 = rd(2), v2 = rd(3), v3 = rd(4);
-      sl[0] = 0.5*(v1 - v0);
-      sl[1] = 0.5*(v3 - v2);
+      // (central; a neighbour off the donor's branch (itself here): one-sided)
+      sl[0] = (e0 && e1) ? 0.5*(v1 - v0) : (e1 ? v1 - u : (e0 ? u - v0 : 0.0));
+      sl[1] = (e2 && e3) ? 0.5*(v3 - v2) : (e3 ? v3 - u : (e2 ? u - v2 : 0.0));
       const Real hi = fmax(u, fmax(fmax(v0, v1), fmax(v2, v3))) - u;
       const Real lo = u - fmin(u, fmin(fmin(v0, v1), fmin(v2, v3)));
       // (2^-50 below the bound: no round-off below zero)
