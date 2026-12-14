@@ -1247,6 +1247,27 @@ void RadiationVet::ScRagAlloc(ScRag &a) {
     }
     for (int q = 0; q < 4; ++q) {sb_h(m,q) = side[q];}
   }
+  if (vgd_csg && vgd_csbrem) {
+    // cubed sphere (vet_gd_cs_band_remote): a side carries the band only where one of
+    // its band cells is received from another rank (vgd_csrix >= 0, a corner cell: both
+    // sides); on-rank band cells are read at their owner (vgd_csown: sweep, overlap
+    // donors, ScX1Hand) and cells beyond a cube vertex are never read, so those sides
+    // hold no band (the same values read; out-of-slab accesses counted, ledger)
+    auto rx_h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_csrix);
+    const int w = vgd_w;
+    for (int m = 0; m < a.nmb; ++m) {
+      for (int q = 0; q < 4; ++q) {sb_h(m,q) = 0;}
+      for (int kk = 0; kk < a.nx3 + 2*w; ++kk) {
+        for (int jj = 0; jj < a.nx2 + 2*w; ++jj) {
+          if (rx_h(m,kk,jj) < 0) {continue;}
+          sb_h(m,0) |= (kk < w);
+          sb_h(m,1) |= (kk >= w + a.nx3);
+          sb_h(m,2) |= (jj < w);
+          sb_h(m,3) |= (jj >= w + a.nx2);
+        }
+      }
+    }
+  }
   if (vgd_raw) {
     // raw band (every slot remote): a side carries it only where a band position has
     // no on-rank owner (vgd_own < 0); on-rank owners are read directly

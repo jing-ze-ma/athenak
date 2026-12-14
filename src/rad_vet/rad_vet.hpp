@@ -1030,6 +1030,7 @@ class RadiationVet {
   };
   bool vgd_ring = false;              // ring layout allocated (both arrays)
   bool vgd_ring_par = true;   // vet_gd_band_ring
+  bool vgd_csbrem = true;     // vet_gd_cs_band_remote (ScRagAlloc)
   bool vgd_ring_act = false;          // the ring runs in this sweep
   bool vgd_rg_lastx = false;          // the last halo used an exact list
   int vgd_rg_lastx_e = -1;
