@@ -95,6 +95,15 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // swept as a time-dependent closure with SDIRK2 stages (backward Euler under
   // time_scheme = be), I^0 the first build's steady sweep
   vgd_tds2 = true;
+  // closure_builds (study): 2 the stage-2 closure sweep (default), 1 one build per step
+  // (HrTdOneReady); read without GetOrAdd so the default's restart file is unchanged
+  if (pin->DoesParameterExist("rad_vet","closure_builds")) {
+    cln_builds = pin->GetInteger("rad_vet","closure_builds");
+    if (cln_builds != 1 && cln_builds != 2) {
+      RadVetFatal("<rad_vet>/closure_builds = " + std::to_string(cln_builds) +
+                  ": name 1 or 2");
+    }
+  }
   // the stage vector's clip count: made before the first dt_retry checkpoint, whose
   // put-back of a View made later is an empty handle (a retried first step)
   vgd_tdl = DvceArray1D<Real>("vet_hr_tdl", 1);

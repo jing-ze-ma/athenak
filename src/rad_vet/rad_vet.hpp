@@ -1645,6 +1645,19 @@ class RadiationVet {
   // order); its I^{n+1} kept in vgd_tdp until HrTdAccept takes it; vgd_td2st: its (t, dt)
   Real vgd_td2st[2] = {-1.0, -1.0};
   bool HrTdStage2Ok() const;
+  // closure_builds = 1 (study, ONEBUILD 12-14): one ray build per step. Stage 2 takes
+  // the line through the last two stage-1 sets (ClosureExtrap), I^{n+1} the line through
+  // the last two stage-1 sweeps Y1 per ray, clipped at 0 (HrTdOneAccept), not a sweep;
+  // two builds while that history is missing. vgd_y1c: this step's Y1, stamped vgd_y1st
+  // (t, dt); vgd_y1o: the last accepted step's, at time vgd_y1t (valid: vgd_y1ok)
+  int cln_builds = 2;
+  DvceArray5D<Real> vgd_y1c, vgd_y1o;
+  Real vgd_y1st[2] = {-1.0, -1.0};
+  Real vgd_y1t = -1.0;
+  bool vgd_y1ok = false;
+  bool HrTdOneReady() const;
+  void HrTdOneAccept();
+  void HrTdOneShift();
   // the sweeps' time-dependent point step (sp, slab and cs sweeps); q = 0 (steady) in a
   // set other than I^n's (vgd_tda); q < 0: I^n itself
   struct ScTdK {
