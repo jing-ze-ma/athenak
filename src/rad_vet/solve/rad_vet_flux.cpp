@@ -254,8 +254,30 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
     });
     pmy_pack->pmesh->play->FixFlux(pf);
   }
+  // (no face_surface, sph and the slab: each face's three HrPi once, in a kernel per
+  // direction, read by the rows. HrPi is single valued (both cells evaluate it alike), so
+  // these are the bits the rows made themselves; the rows' kernel stays small (with the
+  // six faces inline it took 73 ms per call on an H200, c396). cs: the rows' own, as
+  // before)
+  const bool fo = !sf && !x.cub;
+  auto pq = fo ? ScratchView<DvceArray5D<Real>>("cln_hrpq", nmb1 + 1, 3*x.nf,
+                     u0.extent_int(2), u0.extent_int(3), u0.extent_int(4))
+               : DvceArray5D<Real>();
   // (face_surface: div Pi summed in cln_fcell, one direction's faces after the other)
-  const SolveArgs *px = sf ? DevArgs(x, 0) : nullptr;
+  const SolveArgs *px = (sf || fo) ? DevArgs(x, 0) : nullptr;
+  for (int dir = 0; fo && dir < x.nf; ++dir) {
+    if (lay && dir == 0) continue;   // (the x1 faces: pf, FixFlux)
+    const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
+    const int nl = (dir == 0) ? is + n1 : ((dir == 1) ? js + n2 : ks + n3);
+    SolveFor("cln_hrpq", nmb1, ks, ks+n3-1+dk, js, js+n2-1+dj, is, is+n1-1+di,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      // (face (k,j,i) along dir: the low face of cell (k,j,i), the last from its cell)
+      const int s = ((dir == 0) ? i : ((dir == 1) ? j : k)) == nl;
+      Real p[3];
+      HrPi3<false>(*px, e, dir, m, k - s*dk, j - s*dj, i - s*di, s, p);
+      for (int c = 0; c < 3; ++c) pq(m,3*dir+c,k,j,i) = p[c];
+    });
+  }
   for (int dir = 0; sf && dir < x.nf; ++dir) {
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
     const bool x1l = lay && dir == 0;
@@ -333,6 +355,10 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
         if (lay && dir == 0) {
           for (int c = 0; c < 3; ++c) {
             pi[0][s][c] = pf(m,c,k,j,i+s)/((x.sph && c == 2) ? x.tg(m,2,j) : 1.0);
+          }
+        } else if (fo) {
+          for (int c = 0; c < 3; ++c) {
+            pi[dir][s][c] = pq(m,3*dir+c,k+s*(dir == 2),j+s*(dir == 1),i+s*(dir == 0));
           }
         } else {
           HrPi3<false>(x, e, dir, m, k, j, i, s, pi[dir][s]);
