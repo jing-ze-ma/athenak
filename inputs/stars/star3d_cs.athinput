@@ -1,8 +1,12 @@
-# 3-D star test, cubed sphere: a small red-supergiant envelope (docs/vet_clean/STARS.md).
+# Production cubed-sphere star deck (docs/vet_clean/STARS.md): a red-supergiant envelope.
 # The production RSG deck (20.5 Msun, MESA profile) on the full sphere at N = 32 cells per
 # cube face (2.8 deg) instead of 128: 548 radial cells (stretched, 25-2530 Rsun; photosphere 834 Rsun; incl. the
 # atmosphere), 6 faces x 32 x 32, 24 MeshBlocks of 548 x 16 x 16 (tile 16).  Scheme: the
-# code defaults, as the production runs.  Fresh start from the 1-D profile.
+# code defaults, as the production runs.  Fresh start from the 1-D column by the production
+# IC route of the sp decks (star_t9l62 etc.): star_ic_rad = file (the column's own E),
+# star_ic_balance_t = newton (RE + HSE below the tau 3 anchor, wall rho pinned), no
+# start-up relaxation (star_ic_equil).  Floors and rad_vet floor caps as the sp production
+# decks.  Reduced test variant (274 x 16 x 16 a panel): star3d_cs_small.athinput.
 # Data (inputs/stars/star3d_data, linked into the run directory as star3d_data):
 #   rsg_ic.txt (1-D IC profile), rsg_rosseland.txt, rsg_planck.txt (opacity tables).
 #   The gas EOS table is built at start-up from the <hydro> eos_* keys (no file).
@@ -65,12 +69,9 @@ nx2 = 16
 nx3 = 16
 
 <time>
-nlim = 1200
-tlim = 1.0e30
+nlim = -1
+tlim = 1.0e30   # set the run length (or run with -t hh:mm:ss)
 ndiag = 10
-# the values the start-up decides (a restart with -i takes them from the deck)
-dt_retry_grow  = 1.1
-dt_retry_ngood = 20
 
 <units>
 length_cgs = 1.0
@@ -97,6 +98,16 @@ dfloor = 1.0e-20
 tfloor_kelvin = 1000.0
 pfloor = 1.0e-13
 vceil = 3.0e8
+# floors as the sp production decks (named; the star defaults)
+floor_audit = 1
+dfloor_keep_velocity = true
+floor_from_ekin = true
+floor_pay = rad_column
+floor_pay_skip = 1
+efloor_from_ekin = 0
+efloor_as_tfloor = 0
+dfloor_flux_limit = 1
+dfloor_flux_pass = 1
 fofc_report = 512
 fofc_report_dt = 3.6e3
 wb_rmax = 6.3933004762e+13
@@ -106,6 +117,11 @@ wb_x1               = true
 etotgrav            = true
 
 <rad_vet>
+verbose = 0
+# floor-gas cap as the sp production decks
+floorcap_rho = 1.0e-14
+floorcap_v = 3.0e7
+vet_gd_halo_ipc = false
 vet_gd_rotate_dt = 2.2e4
 c_light = 2.99792458e10
 arad = 1.583122e-46
@@ -142,6 +158,9 @@ star_opac_logd_min = -21.0
 star_nfine = 262144
 star_ic_cols = 5
 star_ic_balance = true
+star_ic_balance_t = newton
+star_ic_balance_tau = 3.0
+star_ic_balance_pin = rho
 star_ic_balance_rmax = 5.1192900541e+13
 mlt_flux_frozen = true
 star_bc_outer = outflow
@@ -149,35 +168,15 @@ star_sponge_rate = 1.0e-04
 star_sponge_r0 = 1.5849804309e+14
 star_sponge_mode = radial
 star_sponge_dmax = 2.0e-17
-star_ic_rad = sph1d
-star_ic_rad_atm_post = false
-star_ic_equil = true
-star_ic_equil_dtfac = 1.0
-star_ic_equil_relax_n = 40
-star_ic_equil_relax_tol = 1.0e-4
-star_ic_equil_maxit = 10
-star_ic_equil_tol = 1.0e-9
-star_ic_equil_last_march = true
+star_ic_rad = file
 mlt_closure = adaptive
 mlt_closure_taper = 0.01
 star_seed_rng = 1234
 star_seed_lmin = 16
 star_seed_lmax = 32
-star_ic_rad_hse = true
-star_ic_rad_gas = re_atm
-star_ic_rad_atm_force = module
-star_ic_rad_taua = 1
-star_ic_rad_taub = 3
-star_ic_rad_dtau = 0.05
-star_ic_rad_dlnr = 0.002
-star_ic_rad_ncore = 64
-star_ic_rad_tol = 1e-08
-star_ic_rad_hse_tol = 1e-06
 mlt_relax_time = 1.5e4
 # the values the start-up decides (a restart with -i takes them from the deck)
 star_sponge_form      = lawson
-star_ic_rad_atm_maxit = 1000
-star_ic_rad_atm_relax = 0.5
 
 <coord>
 <output1>
@@ -189,14 +188,18 @@ data_format = %24.16e
 bin_double = true
 file_type = bin
 variable = hydro_w
-dcycle = 300
+dt = 6.0e5
 
 <output3>
 bin_double = true
 file_type = bin
 variable = vet
-dcycle = 300
+dt = 6.0e5
 
 <output4>
 file_type = log
 dcycle = 10
+
+<output5>
+file_type = rst
+dt = 2.4e6
