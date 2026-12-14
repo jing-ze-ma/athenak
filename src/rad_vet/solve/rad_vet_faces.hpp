@@ -1148,7 +1148,11 @@ Real AdvectCorr(const SolveArgs &x, const int dir, const int m, const int k,
 //----------------------------------------------------------------------------------------
 //! \fn Real CrossCorr
 //! \brief advect_pressure = cross: the lagged rest of an upwind face's FaceCross part,
-//! x_o (E_o - E_donor) at E^k, o the other cell (FaceWeights, donor as AdvectCorr)
+//! x_o (E_o - E_donor) at E^k, o the other cell (FaceWeights, donor as AdvectCorr).
+//! As AdvectCorr's, the rest in the flow's direction is capped at the donor's own
+//! FaceCross coefficient (before FaceWeights' phi xo shift) times E_donor: donor L
+//! max(xl, 0) E_L, donor R max(-xr, 0) E_R; a rest against the flow and one below the
+//! cap are unchanged (<rad_vet>/advect_rest_cap = false: uncapped, A/B)
 
 KOKKOS_INLINE_FUNCTION
 Real CrossCorr(const SolveArgs &x, const int dir, const int m, const int k, const int j,
@@ -1157,8 +1161,14 @@ Real CrossCorr(const SolveArgs &x, const int dir, const int m, const int k, cons
   Real ul, ur, gl, xl, xr;
   FaceAdvect(x, dir, m, k, j, i, ul, ur, gl);
   FaceCross(x, dir, m, k, j, i, xl, xr);
-  const Real d = x.w(m,CLW_EK,k,j,i) - x.w(m,CLW_EK,kl,jl,il);
-  return (gl*ul + (1.0 - gl)*ur > 0.0) ? xr*d : -xl*d;
+  const Real er = x.w(m,CLW_EK,k,j,i), el = x.w(m,CLW_EK,kl,jl,il);
+  const Real d = er - el;
+  if (gl*ul + (1.0 - gl)*ur > 0.0) {
+    const Real r = xr*d;
+    return x.arc ? fmin(r, fmax(xl, 0.0)*fmax(el, 0.0)) : r;
+  }
+  const Real r = -xl*d;
+  return x.arc ? fmax(r, -fmax(-xr, 0.0)*fmax(er, 0.0)) : r;
 }
 
 //----------------------------------------------------------------------------------------

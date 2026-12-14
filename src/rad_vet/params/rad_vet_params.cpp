@@ -184,9 +184,9 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       }
       cln_apx = (ap == "cross");
     }
-    // advect_rest_cap (default true): AdvectCorr's lagged rest of an upwind face in the
-    // flow's direction is capped at the donor's upwind flux |a_up| E_up (bitwise where
-    // |rest| <= |a_up| E_up); false = the uncapped central rest (legacy, A/B only)
+    // advect_rest_cap (default true): AdvectCorr's and CrossCorr's lagged rests of an
+    // upwind face in the flow's direction are capped at the donor's upwind flux (|a_up|
+    // E_up; cross its own x E_up), bitwise below it; false = uncapped (legacy, A/B only)
     cln_arc = pin->GetOrAddBoolean("rad_vet","advect_rest_cap",true);
     cln_tol = pin->GetOrAddReal("rad_vet","solver_tol",1.0e-10);
     // newton_maxit, solver_maxit, newton_conv_max; a linear solve at solver_maxit leaves
