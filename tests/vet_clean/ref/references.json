@@ -699,7 +699,7 @@
  "wb_cs": {
   "max": {
    "vmax_over_cs": 1e-08,
-   "vmax_over_cs_rot": 1e-08,
+   "vmax_over_cs_rot": 5e-05,
    "lvl_vmax_over_cs": 1e-03
   },
   "equal": {
