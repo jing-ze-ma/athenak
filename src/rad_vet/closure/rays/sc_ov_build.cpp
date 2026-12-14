@@ -507,7 +507,7 @@ struct OvRow {
     }
   }
 
-  // mixed_foot_sphere (sq > 0, a mixed row of the outward pass): the entries' surface
+  // mixed_foot_sphere (sq > 0, a mixed row of the outward pass; see below): the entries'
   // moments W(k,3..6) by quadrature on the true spheres.  The reader cell c of gc (radius
   // rc) sampled sq x sq per piece (bilinear in its corners on the sphere, the surface
   // element as weight), each point carried along -n onto the donor sphere ru (direct) or
@@ -517,12 +517,17 @@ struct OvRow {
   KOKKOS_INLINE_FUNCTION
   void Sphere(const ScOvShell &gc, const ScOvShell &gu, const int c, const double rc,
               const double ru, const double A) const {
-    bool h0 = false, h1 = false;
+    // (also a pure row of turned light, or one with a donor without a map (g.fr = 0, a
+    // limb cell: Over's moments would read its value without slopes): a mixed reader
+    // between two lattice ratios blends it with the other ratio's mixed row)
+    bool h1 = false, nm = false;
     for (int k = row; k < row + n; ++k) {
-      h0 = h0 || (U(k) % 2 == 0);
-      h1 = h1 || (U(k) % 2 == 1);
+      const int t = static_cast<int>(U(k) % 2), u = static_cast<int>(U(k)/2);
+      const ScOvShell &g = t ? gc : gu;
+      h1 = h1 || (t == 1);
+      nm = nm || (g.fr(u,0) == 0.0 && g.fr(u,1) == 0.0);
     }
-    if (!(h0 && h1) || !(A > 0.0)) {return;}
+    if (!(h1 || nm) || !(A > 0.0)) {return;}
     for (int k = row; k < row + n; ++k) {
       for (int e = 3; e < 7; ++e) {W(k,e) = 0.0;}
     }
