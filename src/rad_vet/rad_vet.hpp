@@ -1709,9 +1709,12 @@ class RadiationVet {
     const int n1 = cln_s.extent_int(4);
     return (cln_scmem && cln_ring) ? 2*((vgd_n + n1 - 1)/n1) : 0;
   }
+  // (closure_one = late also reads a file without I^{n-1}: vgd_n + 2 channels)
   int HrTdOff() const {
     const int o = vgd_tdr.extent_int(1) - HrTdNch();
-    return (o == 0 || o == HrTdNtop()) ? o : -1;
+    if (o == 0 || o == HrTdNtop()) return o;
+    const int p = vgd_tdr.extent_int(1) - (vgd_n + 2);
+    return (cln_late && (p == 0 || p == HrTdNtop())) ? p : -1;
   }
   ScIView HrTdVi();
   DvceArray1D<int> vgd_tdwi;   // band ring: vgd_i's compact slabs, wi 0

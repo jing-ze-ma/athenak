@@ -91,11 +91,12 @@ void RadiationVet::HrTdInit() {
   // exchanged shell by shell, both passes
   if (rf) {   // I^n's set and iw's E^n, the last two channels
     Kokkos::deep_copy(vgd_tda,
-                      Kokkos::subview(vgd_tdr, 0, o + HrTdNch() - 1, ks, js, id.is));
+                      Kokkos::subview(vgd_tdr, 0, vgd_tdr.extent_int(1) - 1, ks, js,
+                                      id.is));
   }
   // closure_one = late: the file's BDF2 history I^{n-1} and its time (HrTdRst)
   vgd_tdook = false;
-  if (rf && cln_late) {
+  if (rf && cln_late && vgd_tdr.extent_int(1) - o == HrTdNch()) {
     Real lt = -1.0e300;
     Kokkos::deep_copy(lt, Kokkos::subview(vgd_tdr, 0, o + 2*n, ks, js, id.is));
     if (lt > -1.0e299) {
