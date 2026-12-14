@@ -121,15 +121,15 @@ int ScOvNb(const int z, const int k, const int j, const int e, int &kk, int &jj)
 
 //! mixed_foot_sphere: a donor's neighbours f = 1..4 (k -+ 1, j -+ 1) off its branch
 //! (bit f - 1 of b clear: not swept yet, or not in the band) taken as the reflection of
-//! the other side through the cell (a one-sided slope), as the cell itself if both sides
-//! are off
+//! the other side through the cell (a one-sided slope; not below 0, so the limited slopes
+//! keep the cell's values >= 0), as the cell itself if both sides are off
 KOKKOS_INLINE_FUNCTION
 void ScOvOneSide(Real v[5], const int b) {
   for (int a = 1; a < 5; a += 2) {
     const bool lo = (b >> (a - 1)) & 1, hi = (b >> a) & 1;
     if (lo && hi) {continue;}
-    v[a] = lo ? v[a] : (hi ? (2.0*v[0] - v[a+1]) : v[0]);
-    v[a+1] = hi ? v[a+1] : (2.0*v[0] - v[a]);
+    v[a] = lo ? v[a] : (hi ? fmax(2.0*v[0] - v[a+1], 0.0) : v[0]);
+    v[a+1] = hi ? v[a+1] : fmax(2.0*v[0] - v[a], 0.0);
   }
 }
 

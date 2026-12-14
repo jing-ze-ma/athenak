@@ -605,6 +605,10 @@ struct OvRow {
           if (hit < 0) {continue;}
           double oi, oj;
           OvSphIndex(g, static_cast<int>(U(hit)/2), sd, Q, oi, oj);
+          if (g.pu.extent_int(0) > 0) {   // (sp: within the donor cell, as its slopes
+            oi = fmin(fmax(oi, -0.5), 0.5);   // limit it: no value below its range)
+            oj = fmin(fmax(oj, -0.5), 0.5);
+          }
           W(hit,3) += w;
           W(hit,4) += w*oi;
           W(hit,5) += w*oj;
