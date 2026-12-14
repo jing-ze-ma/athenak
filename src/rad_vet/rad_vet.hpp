@@ -1586,6 +1586,15 @@ class RadiationVet {
   // the current set, so the switch step and the next take two builds)
   DvceArray5D<Real> vgd_tdo;
   Real vgd_tdot = -1.0, vgd_tdoa = -1.0e300;
+  // I^{n-1} is read once per step (HrTdBdfVec, which writes V over it in place: the
+  // stage-2 sweep holds two arrays, not three); a dt_retry or stage-fallback redo reads
+  // it again from its pinned HOST copy vgd_tdoh (made there, async, in ts's layout; a
+  // re-make of the layout, HrTdBase, takes it back first). vgd_tdohv: vgd_tdoh holds
+  // the current I^{n-1} (vgd_tdo then may be unallocated); HrTdOldDev: back on the device
+  Kokkos::View<Real*****, LayoutWrapper, Kokkos::SharedHostPinnedSpace> vgd_tdoh;
+  bool vgd_tdohv = false;
+  bool HrTdOldHave() const {return vgd_tdo.is_allocated() || vgd_tdohv;}
+  void HrTdOldDev();
   bool HrTdLateReady() const;
   bool HrTdLate2() const;
   void HrTdBdfVec();

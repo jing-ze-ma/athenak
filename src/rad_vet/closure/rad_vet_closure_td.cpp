@@ -134,6 +134,7 @@ void RadiationVet::HrTdInit() {
                                     ts.layout());
       }
       load(vgd_tdo, o + n);
+      vgd_tdohv = false;
       vgd_tdot = lt;
       vgd_tdook = true;
     }
@@ -226,6 +227,7 @@ void RadiationVet::HrTdAccept() {
       vgd_tdot = pm->time;
       vgd_tdoa = vgd_tdpa;   // (the set of I^n, swapped above)
     }
+    vgd_tdohv = false;   // (the host copy is no longer I^{n-1})
   }
   vgd_tdx = DvceArray5D<Real>();   // (a switch's remap: I^n is the new set's now)
   // SDIRK2 rays: vgd_tdp is dead here (HrTdStage1Vec makes it again), so the dump and
@@ -317,7 +319,7 @@ bool RadiationVet::HrTdLateReady() const {
     rok = (vgd_tda == key && vgd_tdoa == key);
   }
   return cln_late && rok && vgd_tds2 && cln_used1 && vgd_tdook &&
-         vgd_tdot < pm->time && vgd_alpha == vgd_tda && vgd_tdo.is_allocated() &&
+         vgd_tdot < pm->time && vgd_alpha == vgd_tda && HrTdOldHave() &&
          vgd_tds.is_allocated();
 }
 
@@ -373,13 +375,26 @@ void RadiationVet::HrTdBdfVec() {
   const Real a0 = (1.0 + 2.0*w)/(1.0 + w);
   const Real b1 = (1.0 + w)/a0, b2 = w*w/((1.0 + w)*a0);
   vgd_tdpa = vgd_alpha;   // (V from I^n, I^{n-1}, both on the current set)
-  if (!vgd_tdp.is_allocated()) {
-    vgd_tdp = DvceArray5D<Real>(Kokkos::view_alloc("vet_hr_tds",
-                                                   Kokkos::WithoutInitializing),
-                                vgd_tds.layout());
+  // V over I^{n-1} in place (its buffer becomes vgd_tdp): a stage vector left by a
+  // discarded attempt goes first, so I^n, I^{n-1} and V never take three arrays.
+  // I^{n-1} to the pinned host first (async, ordered before the kernel on the stream;
+  // read only by a redo, HrTdOldDev), unless that copy is already the current one
+  vgd_tdp = DvceArray5D<Real>();
+  HrTdOldDev();
+  if (!vgd_tdohv) {
+    bool same = true;
+    for (int r = 0; r < 5; ++r) same = same && vgd_tdoh.extent(r) == vgd_tdo.extent(r);
+    if (!same) {
+      vgd_tdoh = decltype(vgd_tdoh)();
+      vgd_tdoh = decltype(vgd_tdoh)(Kokkos::view_alloc("vet_hr_tdoh",
+                                                       Kokkos::WithoutInitializing),
+                                    vgd_tdo.layout());
+    }
+    Kokkos::deep_copy(DevExeSpace(), vgd_tdoh, vgd_tdo);
+    vgd_tdohv = true;
   }
   auto ts = vgd_tds;
-  auto tp = vgd_tdp;
+  auto tp = vgd_tdo;
   auto to = vgd_tdo;
   auto tm = vgd_tdm;
   auto tdl_ = vgd_tdl;
@@ -403,9 +418,27 @@ void RadiationVet::HrTdBdfVec() {
     par_for("vet_hr_bdfn", DevExeSpace(), 0, 0,
             KOKKOS_LAMBDA(const int) {tdl_(0) += ncl;});
   }
+  vgd_tdp = vgd_tdo;
+  vgd_tdo = DvceArray5D<Real>();
   vgd_tdq = a0/(c_light*pm->dt);
   vgd_tdst[0] = pm->time;
   vgd_tdst[1] = pm->dt;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::HrTdOldDev
+//! \brief closure_one = late: I^{n-1} back on the device from its pinned host copy (a
+//! redo's HrTdBdfVec, a re-make, a dump), in ts's layout; the copy stays valid
+
+void RadiationVet::HrTdOldDev() {
+  if (vgd_tdo.is_allocated() || !vgd_tdohv) return;
+  bool same = true;
+  for (int r = 0; r < 5; ++r) same = same && vgd_tdoh.extent(r) == vgd_tds.extent(r);
+  if (!same) RadVetFatal("HrTdOldDev: the host copy of I^{n-1} is not in I^n's layout");
+  vgd_tdo = DvceArray5D<Real>(Kokkos::view_alloc("vet_hr_tds",
+                                                 Kokkos::WithoutInitializing),
+                              vgd_tds.layout());
+  Kokkos::deep_copy(vgd_tdo, vgd_tdoh);
 }
 
 //----------------------------------------------------------------------------------------
@@ -614,6 +647,8 @@ void RadiationVet::HrTdBase() {
   }
   const int bn = std::max(lc - 4, 0), bo = vgd_tdb0;
   if (same && lc >= bo && bn <= bo + 8) return;
+  HrTdOldDev();   // (I^{n-1} re-made with the others; its host copy is then stale)
+  vgd_tdohv = false;
   DvceArray1D<int> tm("vet_hr_tdm", nmb);
   Kokkos::deep_copy(tm, HostArray1D<int>(sl.data(), nmb));
   auto om = vgd_tdm;
@@ -664,7 +699,8 @@ void RadiationVet::HrTdRst(const int mb, const int c0, const int nc) {
   const Real da = vgd_tda;
   auto iw_ = iw;
   // closure_one = late: I^{n-1} (channels o + n ..) and its time (o + 2n; -1e300: none)
-  const bool lo = cln_late, lok = cln_late && vgd_tdook && vgd_tdo.is_allocated();
+  const bool lo = cln_late, lok = cln_late && vgd_tdook && HrTdOldHave();
+  if (lok) HrTdOldDev();
   const int nm = 2*n;   // (no ring top-shell slots since ROTFIX2)
   const Real lt = lok ? vgd_tdot : -1.0e300, la = lok ? vgd_tdoa : -1.0e300;
   const bool ra = lo && ScRotOn();   // (the set of I^{n-1}, channel 2n + 1)
