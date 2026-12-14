@@ -1118,6 +1118,7 @@ Real HrBranch(const SolveArgs &x, const int e, const int dir, const int m, const
 //! hundreds of times brighter would carry the neighbour's E out of the donor and
 //! empty it (bsg inner-wall cells, BSGBND 12-14); a rest against the flow (face value
 //! between E_up and E_down, >= 0) and |rest| <= |a_up| E_up are unchanged
+//! (<rad_vet>/advect_rest_cap = false: uncapped, A/B)
 
 KOKKOS_INLINE_FUNCTION
 Real AdvectCorr(const SolveArgs &x, const int dir, const int m, const int k,
@@ -1128,9 +1129,11 @@ Real AdvectCorr(const SolveArgs &x, const int dir, const int m, const int k,
   FaceAdvect(x, dir, m, k, j, i, ul, ur, gl);
   const Real gr = 1.0 - gl;
   if (gl*ul + gr*ur > 0.0) {
-    return fmin(gr*(ur*e(0) - ul*e(-1)), fabs(ul)*fmax(e(-1), 0.0));
+    const Real r = gr*(ur*e(0) - ul*e(-1));
+    return x.arc ? fmin(r, fabs(ul)*fmax(e(-1), 0.0)) : r;
   }
-  return fmax(gl*(ul*e(-1) - ur*e(0)), -fabs(ur)*fmax(e(0), 0.0));
+  const Real r = gl*(ul*e(-1) - ur*e(0));
+  return x.arc ? fmax(r, -fabs(ur)*fmax(e(0), 0.0)) : r;
 }
 
 //----------------------------------------------------------------------------------------

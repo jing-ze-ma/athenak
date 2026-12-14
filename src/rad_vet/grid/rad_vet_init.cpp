@@ -261,6 +261,7 @@ SolveArgs RadiationVet::MakeArgs() {
   x.slp = cln_slip.size() > 0;
   x.slip = cln_slip;
   x.apx = cln_apx;
+  x.arc = cln_arc;
   x.vzero = cln_vzero;
   x.hi = false;
   x.mcl = false;

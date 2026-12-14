@@ -1769,6 +1769,7 @@ class RadiationVet {
   // advect_pressure = cross: the advective flux's pressure part carried across a face by
   // the other cell's velocity, weighted as HrPi's face stress (FaceAdvect)
   bool cln_apx = false;
+  bool cln_arc = true;   // advect_rest_cap (AdvectCorr)
   void FaceSlip(Driver *pdrive, const int stage);
   // pdv_implicit: the gas pressure work, face flux P = p_f v_f, in the stage solves at
   // the pass iterate (PdvStage), not in the hydro's explicit stages (PdvHydro); cln_pdq

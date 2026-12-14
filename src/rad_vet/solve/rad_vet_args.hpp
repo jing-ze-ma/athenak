@@ -321,6 +321,7 @@ struct SolveArgs {
   bool slp;                    // advect_face = hydro:
   DvceArray5D<Real> slip;      //   the faces' mass-flux velocity less the cells' mean
   bool apx = false;            // advect_pressure = cross (FaceAdvect)
+  bool arc = true;             // advect_rest_cap (AdvectCorr)
   bool vzero;                  // gas momentum frozen (cln_vzero, steady start)
   bool fs;                     // face F stored (CLF_N)
   bool hi;                     // face momentum state F^H (w = 0)
