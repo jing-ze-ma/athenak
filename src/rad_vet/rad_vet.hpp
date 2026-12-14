@@ -1585,10 +1585,15 @@ class RadiationVet {
   // it again from its pinned HOST copy vgd_tdoh (made there, async, in ts's layout; a
   // re-make of the layout, HrTdBase, takes it back first). vgd_tdohv: vgd_tdoh holds
   // the current I^{n-1} (vgd_tdo then may be unallocated); HrTdOldDev: back on the device
+  // (the copy is made at the accepted step's end on its own stream vgd_tdox, overlapped
+  // with the next stage 1; vgd_tdoxp: pending, HrTdOldSync waits for it)
   Kokkos::View<Real*****, LayoutWrapper, Kokkos::SharedHostPinnedSpace> vgd_tdoh;
-  bool vgd_tdohv = false;
+  bool vgd_tdohv = false, vgd_tdoxp = false, vgd_tdoxi = false;
+  DevExeSpace vgd_tdox;
   bool HrTdOldHave() const {return vgd_tdo.is_allocated() || vgd_tdohv;}
   void HrTdOldDev();
+  void HrTdOldPut(const bool async);
+  void HrTdOldSync() {if (vgd_tdoxp) {vgd_tdox.fence(); vgd_tdoxp = false;}}
   bool HrTdLateReady() const;
   bool HrTdLate2() const;
   void HrTdBdfVec();

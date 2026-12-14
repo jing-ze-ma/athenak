@@ -128,6 +128,7 @@ void RadiationVet::HrTdInit() {
       vgd_tdoa = vgd_tdrh(0, o + 2*n + 1, ks, js, id.is);
     }
     if (lt > -1.0e299) {
+      HrTdOldSync();
       if (!vgd_tdo.is_allocated()) {
         vgd_tdo = DvceArray5D<Real>(Kokkos::view_alloc("vet_hr_tdo",
                                                        Kokkos::WithoutInitializing),
@@ -221,6 +222,7 @@ void RadiationVet::HrTdAccept() {
   }
   // closure_one = late: I^n (vgd_tdp after a stage-2 sweep) is the next BDF2 history
   if (cln_late) {
+    HrTdOldSync();
     vgd_tdook = done;
     if (done) {
       std::swap(vgd_tdp, vgd_tdo);
@@ -254,6 +256,8 @@ void RadiationVet::HrTdAccept() {
   vgd_tds2ok = false;
   vgd_tdrcyc = -1;
   vgd_tdrtop = DvceArray5D<Real>();
+  // closure_one = late: the new I^{n-1}'s host copy for a redo, overlapped with stage 1
+  if (cln_late && vgd_tdook && vgd_tdo.is_allocated()) HrTdOldPut(true);
   if (vgd_tds2 && cln_verbose > 1) {
     Real nl = 0.0;
     Kokkos::deep_copy(nl, Kokkos::subview(vgd_tdl, 0));
@@ -381,18 +385,8 @@ void RadiationVet::HrTdBdfVec() {
   // read only by a redo, HrTdOldDev), unless that copy is already the current one
   vgd_tdp = DvceArray5D<Real>();
   HrTdOldDev();
-  if (!vgd_tdohv) {
-    bool same = true;
-    for (int r = 0; r < 5; ++r) same = same && vgd_tdoh.extent(r) == vgd_tdo.extent(r);
-    if (!same) {
-      vgd_tdoh = decltype(vgd_tdoh)();
-      vgd_tdoh = decltype(vgd_tdoh)(Kokkos::view_alloc("vet_hr_tdoh",
-                                                       Kokkos::WithoutInitializing),
-                                    vgd_tdo.layout());
-    }
-    Kokkos::deep_copy(DevExeSpace(), vgd_tdoh, vgd_tdo);
-    vgd_tdohv = true;
-  }
+  HrTdOldSync();   // (the accepted step's copy, HrTdOldPut)
+  if (!vgd_tdohv) HrTdOldPut(false);
   auto ts = vgd_tds;
   auto tp = vgd_tdo;
   auto to = vgd_tdo;
@@ -432,6 +426,7 @@ void RadiationVet::HrTdBdfVec() {
 
 void RadiationVet::HrTdOldDev() {
   if (vgd_tdo.is_allocated() || !vgd_tdohv) return;
+  HrTdOldSync();
   bool same = true;
   for (int r = 0; r < 5; ++r) same = same && vgd_tdoh.extent(r) == vgd_tds.extent(r);
   if (!same) RadVetFatal("HrTdOldDev: the host copy of I^{n-1} is not in I^n's layout");
@@ -439,6 +434,36 @@ void RadiationVet::HrTdOldDev() {
                                                  Kokkos::WithoutInitializing),
                               vgd_tds.layout());
   Kokkos::deep_copy(vgd_tdo, vgd_tdoh);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::HrTdOldPut
+//! \brief I^{n-1} (vgd_tdo) into its pinned host copy: async on vgd_tdox after the
+//! device's queued work (the accepted step's end, read at the next HrTdBdfVec at the
+//! earliest), or ordered on the device stream (async = false)
+
+void RadiationVet::HrTdOldPut(const bool async) {
+  HrTdOldSync();
+  bool same = true;
+  for (int r = 0; r < 5; ++r) same = same && vgd_tdoh.extent(r) == vgd_tdo.extent(r);
+  if (!same) {
+    vgd_tdoh = decltype(vgd_tdoh)();
+    vgd_tdoh = decltype(vgd_tdoh)(Kokkos::view_alloc("vet_hr_tdoh",
+                                                     Kokkos::WithoutInitializing),
+                                  vgd_tdo.layout());
+  }
+  if (async) {
+    if (!vgd_tdoxi) {
+      vgd_tdox = Kokkos::Experimental::partition_space(DevExeSpace(), 1)[0];
+      vgd_tdoxi = true;
+    }
+    DevExeSpace().fence();   // (I^{n-1} written on the device stream)
+    Kokkos::deep_copy(vgd_tdox, vgd_tdoh, vgd_tdo);
+    vgd_tdoxp = true;
+  } else {
+    Kokkos::deep_copy(DevExeSpace(), vgd_tdoh, vgd_tdo);
+  }
+  vgd_tdohv = true;
 }
 
 //----------------------------------------------------------------------------------------
@@ -647,19 +672,36 @@ void RadiationVet::HrTdBase() {
   }
   const int bn = std::max(lc - 4, 0), bo = vgd_tdb0;
   if (same && lc >= bo && bn <= bo + 8) return;
-  HrTdOldDev();   // (I^{n-1} re-made with the others; its host copy is then stale)
-  vgd_tdohv = false;
+  HrTdOldSync();
   DvceArray1D<int> tm("vet_hr_tdm", nmb);
   Kokkos::deep_copy(tm, HostArray1D<int>(sl.data(), nmb));
   auto om = vgd_tdm;
   // closure_one = late: the BDF2 history I^{n-1} (vgd_tdo) too, read in ts's layout by
-  // HrTdBdfVec (a dt_retry or stage-fallback redo after a re-make reads it again)
+  // HrTdBdfVec (a dt_retry or stage-fallback redo after a re-make reads it again); held
+  // on the host only (vgd_tdoh), it is re-made there and stays there
+  // Each device array goes through pinned host memory, its old storage freed before the
+  // new is allocated (a cut jump grows them: the old and new sets together overflowed
+  // the device, c425); the kernel reads the pinned copy (device-accessible)
+  using HPin = Kokkos::View<Real*****, LayoutWrapper, Kokkos::SharedHostPinnedSpace>;
+  const bool oh = !vgd_tdo.is_allocated() && vgd_tdohv;
+  HPin hold;
   for (DvceArray5D<Real> *a : {&vgd_tds, &vgd_tdp, &vgd_tdo}) {
     // SDIRK2 rays: the stage vector only while it is live (HrTdStage1Vec)
     if (a != &vgd_tds && !a->is_allocated()) continue;
-    DvceArray5D<Real> nw("vet_hr_tds", ns, n1 - bn, id.nx2, id.nx3, vgd_n);
-    auto o = *a;
     const bool keep = a->is_allocated();
+    if (keep) {
+      bool same = true;
+      for (int r = 0; r < 5; ++r) same = same && hold.extent(r) == a->extent(r);
+      if (!same) {
+        hold = HPin();
+        hold = HPin(Kokkos::view_alloc("vet_hr_tdbh", Kokkos::WithoutInitializing),
+                    a->layout());
+      }
+      Kokkos::deep_copy(hold, *a);
+      *a = DvceArray5D<Real>();   // (no other handle holds it: not a dt_retry member)
+    }
+    DvceArray5D<Real> nw("vet_hr_tds", ns, n1 - bn, id.nx2, id.nx3, vgd_n);
+    auto o = hold;
     par_for("vet_hr_tdbase", DevExeSpace(), 0, nmb - 1, 0, n1 - bn - 1, 0, id.nx2 - 1, 0,
             id.nx3 - 1, 0, vgd_n - 1,
     KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
@@ -667,7 +709,25 @@ void RadiationVet::HrTdBase() {
       const int io = i + bn - bo;
       nw(tm(m),i,j,k,d) = (keep && io >= 0 && om(m) >= 0) ? o(om(m),io,j,k,d) : -1.0;
     });
+    Kokkos::fence();   // (hold is reused by the next array)
     *a = nw;
+  }
+  hold = HPin();
+  if (oh) {   // I^{n-1} on the host: re-made there
+    HPin nh(Kokkos::view_alloc("vet_hr_tdoh", Kokkos::WithoutInitializing), ns, n1 - bn,
+            id.nx2, id.nx3, vgd_n);
+    auto o = vgd_tdoh;
+    par_for("vet_hr_tdbaseh", DevExeSpace(), 0, nmb - 1, 0, n1 - bn - 1, 0, id.nx2 - 1, 0,
+            id.nx3 - 1, 0, vgd_n - 1,
+    KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
+      if (tm(m) < 0) return;
+      const int io = i + bn - bo;
+      nh(tm(m),i,j,k,d) = (io >= 0 && om(m) >= 0) ? o(om(m),io,j,k,d) : -1.0;
+    });
+    Kokkos::fence();
+    vgd_tdoh = nh;
+  } else {
+    vgd_tdohv = false;   // (its host copy, if any, is in the old layout)
   }
   vgd_tdm = tm;
   vgd_tdmh = sl;
