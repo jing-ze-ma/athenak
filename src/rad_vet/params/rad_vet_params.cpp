@@ -66,7 +66,9 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/vet_gd_beam*", ""}, {"rad_vet/vet_gd_hr_*", ""},
     {"rad_vet/vet_gd_upwind*", ""}, {"rad_vet/vet_gd_rotate_slope*", ""},
     {"rad_vet/vet_rotate_avg_ema_d*", ""}, {"rad_vet/vet_rotate_avg_ema_l*", ""},
-    {"rad_vet/vet_rotate_avg_ema_t*", ""}, {"rad_vet/vet_dump*", ""},
+    {"rad_vet/vet_rotate_avg_ema_t*", ""}, {"rad_vet/vet_rotate_avg_ema*", ""},
+    {"rad_vet/ring", ""}, {"rad_vet/ring_fuse", ""}, {"rad_vet/vet_rotate_advance", ""},
+    {"rad_vet/vet_gd_rotate_xfade*", ""}, {"rad_vet/vet_dump*", ""},
     {"rad_vet/polar_ring_avg*", ""}, {"rad_vet/sp_face_sync*", ""},
     {"rad_vet/cs_vertex_mono*", ""}, {"rad_vet/ic_rad*", ""}, {"rad_vet/opac_abs_*", ""},
     {"time/dt_retry_max", ""}, {"time/dt_retry_t2be_now", ""},
@@ -212,9 +214,6 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // cells flipped pass to pass (the t9 steady-start floor, USER 12-13 option b); 0: the
     // rays' closure wherever J > 0 (idort_beams FAILs, flux_err .085)
     cln_raymin = pin->GetOrAddReal("rad_vet","closure_ray_min",1.0e-3);
-    // ring_fuse: the live ring's two sets in one sweep (bitwise the two sweeps; a second
-    // intensity array)
-    cln_rfuse = pin->GetOrAddBoolean("rad_vet","ring_fuse",true);
     // cubed sphere: the gas phi momentum takes the faces' absorption as its r and theta;
     // the L_z it does not take is booked as the radiation's (LzBook)
     if (pmy_pack->pmesh->use_cubed_sphere) cln_lza = 2;

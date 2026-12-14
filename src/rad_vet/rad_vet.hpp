@@ -478,6 +478,7 @@ class RadiationVet {
   // slab sets by key: the turn beta about x1, in [0, 2 pi) (ScRotate)
   std::map<Real, std::vector<double>> vgd_slabset;
   Real ScSlabKey(const int64_t blk);
+  void ScSlabSetOf(const Real key);   // the set of key in vgd_slabset (made from key)
   // x1 periodic passes of one build (ScSweepX1): 0 off, 1 the first pass from the entry
   // rule, 2 from the periodic image (exit shells, ScX1Exit)
   int vgd_x1p = 0;
@@ -934,9 +935,6 @@ class RadiationVet {
   // vet_gd_rotate_dt > 0: rotate in physical time, block b = floor((t + dt/2)/dt_rot);
   // steps land on block boundaries (RotAlignDt)
   Real vgd_rot_dt = 0.0;
-  bool vgd_rot_auto = false;   // vet_gd_rotate_dt = auto: vgd_rot_auto_fac x the first dt
-  Real vgd_rot_auto_fac = 20.0;
-  ParameterInput *pin_rot_ = nullptr;
   double vgd_rot_nalign = 0.0;   // steps shortened by RotAlignDt (diagnostic)
   Real vgd_alpha = -1.0;       // current z-angle (-1: tables not built)
   // vet_gd_rotate_axis = z | 3d: 3d sets are R_b n, R_b a 3-D rotation about a
@@ -1556,7 +1554,7 @@ class RadiationVet {
   Real vgd_tsrc = 0.0, vgd_tswp = 0.0;
   void ScInit();
   Real RotAngle(const int cyc) const;
-  bool ScRotOn() const {return vgd_rot_dt > 0.0 || vgd_rot_auto;}
+  bool ScRotOn() const {return vgd_rot_dt > 0.0;}
   int64_t RotBlock(const int cyc) const;       // rotation block
   Real RotAngleBlk(const int64_t b) const;
   double RotPhase(const int64_t b) const;   // block -> fraction of period
@@ -1564,6 +1562,7 @@ class RadiationVet {
   void ScTables(const Real alpha);
   void ScHalfSum();
   void ScHalfSumOf(const DvceArray2D<Real> &d, const DvceArray4D<Real> &h, const bool odd);
+  void ScHalfSumSet();   // vgd_hin of the current set (a rotating set: at each switch)
   // the ring carries its sets' x1 bath sums (CLN_HB): an x1 Marshak face's incoming
   // flux and pressure take the mixture's own (RingMoments), as a fixed set takes its own.
   // The Cartesian slab (sc rays off the curved meshes, vgd_slab = 1) told by the keys: a
@@ -1677,8 +1676,9 @@ class RadiationVet {
   void HrTdLatePrep();
   void HrTdOneAccept();
   void HrTdOneShift();
-  // the sweeps' time-dependent point step (sp, slab and cs sweeps); q = 0 (steady) in a
-  // set other than I^n's (vgd_tda); q < 0: I^n itself
+  // the sweeps' time-dependent point step (sp, slab and cs sweeps); I^n of another set
+  // (vgd_tda, a rotation block's switch) is read remapped onto the swept set (vgd_tdx,
+  // HrTdRemap); q = 0 (steady) only without I^n; q < 0: I^n itself
   struct ScTdK {
     Real q = 0.0;
     DvceArray5D<Real> a;
@@ -1698,14 +1698,33 @@ class RadiationVet {
   };
   ScTdK ScTd() const {
     ScTdK t;
-    t.q = (vgd_alpha == vgd_tda) ? vgd_tdq : 0.0;
-    t.a = vgd_tds;
+    const bool rm = HrTdRemapped();
+    t.q = (vgd_alpha == vgd_tda || rm) ? vgd_tdq : 0.0;
+    t.a = rm ? vgd_tdx : vgd_tds;
     t.s = vgd_tdm;
     t.b = pmy_pack->pmesh->mb_indcs.is + vgd_tdb0;
     t.wb = vgd_w;
     return t;
   }
   Real vgd_tda = 0.0;     // the set of I^n: its vgd_alpha
+  Real vgd_tdpa = 0.0;    // the set of the SDIRK2 stage vector vgd_tdp (HrTdStage1Vec)
+  // a rotation block's switch (ROTFIX2): I^n (set vgd_tda) remapped onto the swept set
+  // vgd_alpha, remade at each build of the switching step from the untouched I^n (a
+  // dt_retry or a restart redoes it); vgd_tdxs, vgd_tdxa: its sets
+  DvceArray5D<Real> vgd_tdx;
+  Real vgd_tdxs = -7.0, vgd_tdxa = -7.0;
+  bool HrTdRemapped() const {
+    return vgd_tdx.is_allocated() && vgd_tdxa == vgd_alpha && vgd_tdxs == vgd_tda;
+  }
+  // the remap's table (d of set kb): three directions of set ka (cols 0-2) and their
+  // weights (3-5); col 6: set ka's quadrature weight of direction d, col 7 set kb's.
+  // vgd_rmgen: the general (spherical barycentric) form, whose E is then rescaled
+  DvceArray2D<Real> vgd_rmt;
+  Real vgd_rmka = -7.0, vgd_rmkb = -7.0;
+  bool vgd_rmgen = false;
+  bool vgd_rmtest = false;   // the table's smooth-I(n) check printed (once)
+  void HrTdRemapTable(const Real ka, const Real kb);
+  void HrTdRemap();
   bool vgd_tds1 = false;  // a stage-1 build: HrTdKeep makes the stage vector
   void HrTdKeep();
   void HrTdStage1Vec();

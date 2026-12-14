@@ -726,27 +726,35 @@ void RadiationVet::ScInit() {
 //! \fn void RadiationVet::ScHalfSum
 //! \brief the set's half-range sum h = sum w mu over mu = n . e_1 > 0 of each column: the
 //! moment solve's incoming flux h c E of an x1 bath, as the rays' H+- (ClosureFromSc), so
-//! an isotropic field E has no net flux. Cartesian: a turn about x1 keeps h. The ring
-//! (RingHb) carries its sets' sums and gives each side the mixture's own (RingMoments);
-//! slots 4 + c: the outer x1 face's.
+//! an isotropic field E has no net flux. Cartesian: a turn about x1 keeps h. A rotating
+//! set: the current set's (ScHalfSumSet); slots 4 + c: the outer x1 face's.
 //! Slots 1+c: the odd part o_c = sum w |mu| n_c/2 (HrPi's components c), so the bath's
-//! incoming pressure is the set's own half, D/2 + o (0 with exact opposites); a turning
-//! set keeps 0 (its pressure then the exact half, D/2)
+//! incoming pressure is the set's own half, D/2 + o (0 with exact opposites)
 
 void RadiationVet::ScHalfSum() {
-  const int nmb = pmy_pack->nmb_thispack, n = vgd_n;
+  const int nmb = pmy_pack->nmb_thispack;
   Kokkos::realloc(vgd_hin, nmb, u0.extent_int(2), u0.extent_int(3), 8);   // inner, outer
   Kokkos::deep_copy(vgd_hin, 0.0);
   for (int s = 0; s < 2; ++s) {
     Kokkos::deep_copy(Kokkos::subview(vgd_hin, Kokkos::ALL, Kokkos::ALL, Kokkos::ALL,
                                       4*s), 0.25);
   }
-  if (cln_ring && (vgd_slab != 1 || vet_ring_n > 0)) {return;}
+  ScHalfSumSet();
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScHalfSumSet
+//! \brief vgd_hin's slots of the current set (a rotating set: its turned set, remade in
+//! place at each switch, ScBuild), the odd part the set's own as a fixed set's
+
+void RadiationVet::ScHalfSumSet() {
+  const int n = vgd_n;
+  const std::vector<double> b = ScRotOn() ? ScRotate(vgd_alpha) : vgd_base;
   DvceArray2D<Real> d_("vgd_base", n, 4);
   auto h = Kokkos::create_mirror_view(d_);
-  for (int q = 0; q < 4*n; ++q) {h(q/4,q%4) = vgd_base[q];}
+  for (int q = 0; q < 4*n; ++q) {h(q/4,q%4) = b[q];}
   Kokkos::deep_copy(d_, h);
-  ScHalfSumOf(d_, vgd_hin, !ScRotOn());
+  ScHalfSumOf(d_, vgd_hin, true);
 }
 
 //! ScHalfSumOf: the sums of the directions d (weights d(.,3)) into h(m,k,j,c), and

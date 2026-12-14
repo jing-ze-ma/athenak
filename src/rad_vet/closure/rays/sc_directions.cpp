@@ -246,15 +246,15 @@ void RadiationVet::VetRotInit(ParameterInput *pin) {
     // a rotating pinned vet_sc set is fatal (the beams are injected along fixed rays of
     // the set); default on every mesh: a fixed set (0; USER 12-13)
     const bool rot_cl = vgd_on || vet_sc;
-    bool rot_phys = false;
+    bool rot_phys = false, aut = false;
     if (rot_cl) {
       const std::string rv = pin->GetOrAddString("rad_vet","vet_gd_rotate_dt","0");
       if (rv.compare("auto") == 0) {
-        vgd_rot_auto = true;
+        aut = true;
       } else {
         vgd_rot_dt = pin->GetReal("rad_vet","vet_gd_rotate_dt");
       }
-      rot_phys = vgd_rot_auto || (vgd_rot_dt > 0.0);
+      rot_phys = aut || (vgd_rot_dt > 0.0);
     }
     if (rot_phys && vet_sc && sc_pin) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
@@ -265,11 +265,31 @@ void RadiationVet::VetRotInit(ParameterInput *pin) {
     }
     if (rot_phys) {
       vsc_rot = vet_sc;
-      pin_rot_ = pin;
-      if (vgd_rot_auto) {
-        vgd_rot_auto_fac = 20.0;
-        // recorded once resolved; until then the key reads "auto"
-        pin->SetString("rad_vet","vet_gd_rotate_dt","auto");
+      if (aut) {
+        // auto: dt_rot = min(L/c, tlim/16), L the domain's x1 extent (radial on the
+        // curved meshes; the largest active extent on a Cartesian mesh): a function of
+        // the deck alone (never of dt or the grid: every rung of a dt or resolution
+        // ladder takes the same blocks and orientations). L/c: at most one I^n remap
+        // per light-crossing time, so each remap's angular interpolation error is
+        // carried out by transport before the next; tlim/16: a test sees >= 16
+        // orientations. Recorded as a number (restarts keep it)
+        const auto &ms = pmy_pack->pmesh->mesh_size;
+        double ll = ms.x1max - ms.x1min;
+        if (!pmy_pack->pmesh->use_spherical_polar && !pmy_pack->pmesh->use_cubed_sphere) {
+          if (pmy_pack->pmesh->multi_d) {ll = std::max(ll, ms.x2max - ms.x2min);}
+          if (pmy_pack->pmesh->three_d) {ll = std::max(ll, ms.x3max - ms.x3min);}
+        }
+        double ta = ll/c_light;
+        const double tl = pin->DoesParameterExist("time","tlim") ?
+                          pin->GetReal("time","tlim") : 0.0;
+        if (tl > 0.0) {ta = std::min(ta, tl/16.0);}
+        vgd_rot_dt = static_cast<Real>(ta);
+        pin->SetReal("rad_vet","vet_gd_rotate_dt",vgd_rot_dt);
+        if (global_variable::my_rank == 0) {
+          std::cout << "<rad_vet> vet_gd_rotate_dt = auto: min(L/c, tlim/16) = "
+                    << ParameterInput::RealToString(vgd_rot_dt) << " (L = " << ll
+                    << ", recorded)" << std::endl;
+        }
       }
     }
   }
@@ -361,13 +381,13 @@ void RadiationVet::ScRot3(const Real key, double r[9]) const {
 //----------------------------------------------------------------------------------------
 //! \fn Real RadiationVet::RotPhase
 //! \brief rotation of block blk as a fraction of the period in [0, 1) (the Cartesian
-//! slab's turn): frac(b (1 + gam)/K), gam = g/(4 (K-1)), K = vra_k: any K consecutive
+//! slab's turn): frac(b (1 + gam)/K), gam = g/(4 (K-1)), K = 3: any K consecutive
 //! phases are equispaced to within 0.16/K of the period, drifting by gam/K per block
 //! without repeating
 
 double RadiationVet::RotPhase(const int64_t blk) const {
   const double g = 0.5*(std::sqrt(5.0) - 1.0);
-  const double kk = static_cast<double>(vra_k);
+  const double kk = 3.0;
   const double x = static_cast<double>(blk)*(1.0 + g/(4.0*(kk - 1.0)))/kk;
   return x - std::floor(x);
 }
@@ -395,19 +415,6 @@ int64_t RadiationVet::RotBlock(const int cyc) const {
 //! n - 1 steps when dt' <= 1.02 dt and not above the mesh's dt_cap (dt_retry).
 
 Real RadiationVet::RotAlignDt(const Real time, const Real dt) {
-  // vet_gd_rotate_dt = auto: vgd_rot_auto_fac x the first global dt, recorded as a
-  // number (restarts keep it)
-  if (vgd_rot_auto && !(vgd_rot_dt > 0.0) && dt > 0.0) {
-    vgd_rot_dt = vgd_rot_auto_fac*dt;
-    vgd_rot_auto = false;
-    if (pin_rot_ != nullptr) {pin_rot_->SetReal("rad_vet","vet_gd_rotate_dt",vgd_rot_dt);}
-    if (global_variable::my_rank == 0) {
-      std::cout << "<rad_vet> vet_gd_rotate_dt = auto: " << vgd_rot_auto_fac
-                << " x the first dt " << dt << " = "
-                << ParameterInput::RealToString(vgd_rot_dt)
-                << " (recorded)" << std::endl;
-    }
-  }
   if (!(vgd_rot_dt > 0.0) || !(dt > 0.0)) {return dt;}
   const double x = time/vgd_rot_dt;
   double k = std::floor(x) + 1.0;

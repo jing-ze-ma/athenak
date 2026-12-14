@@ -68,10 +68,14 @@ void RadiationVet::ClosureIterate() {
   if (l2) HrTdBdfVec();
   if (cln_feedback && vray_ready) {VetRayBeta(true); vray_bft = -1.0;}   // (iterate)
   vgd_tds1 = !s2;
-  if (s2) std::swap(vgd_tds, vgd_tdp);
+  if (s2) {   // (with their sets: the stage vector's is the swept set's)
+    std::swap(vgd_tds, vgd_tdp);
+    std::swap(vgd_tda, vgd_tdpa);
+  }
   TraceRays();
   if (s2) {
     std::swap(vgd_tds, vgd_tdp);
+    std::swap(vgd_tda, vgd_tdpa);
     vgd_td2st[0] = pmy_pack->pmesh->time;
     vgd_td2st[1] = pmy_pack->pmesh->dt;
   }

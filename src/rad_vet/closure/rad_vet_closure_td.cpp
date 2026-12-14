@@ -12,10 +12,12 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <iostream>
 #include <utility>
 #include <vector>
 
 #include "athena.hpp"
+#include "globals.hpp"
 #include "mesh/mesh.hpp"
 #include "coordinates/coordinates.hpp"
 #include "eos/eos.hpp"
@@ -203,7 +205,10 @@ void RadiationVet::HrTdAccept() {
     VetRayBeta();
     vray_bft = -1.0;
   }
-  if (s2) std::swap(vgd_tds, vgd_tdp);
+  if (s2) {
+    std::swap(vgd_tds, vgd_tdp);
+    std::swap(vgd_tda, vgd_tdpa);
+  }
   // closure_one = late: I^n (vgd_tdp after a stage-2 sweep) is the next BDF2 history
   if (cln_late) {
     vgd_tdook = done;
@@ -212,6 +217,7 @@ void RadiationVet::HrTdAccept() {
       vgd_tdot = pm->time;
     }
   }
+  vgd_tdx = DvceArray5D<Real>();   // (a switch's remap: I^n is the new set's now)
   // SDIRK2 rays: vgd_tdp is dead here (HrTdStage1Vec makes it again), so the dump and
   // the builds hold one array
   vgd_tdp = DvceArray5D<Real>();
@@ -424,8 +430,7 @@ void RadiationVet::HrTdOneShift() {
 //! \fn void RadiationVet::HrTdKeep
 //! \brief after the sweep of I^n's set: a fresh run's static sweep is I^0, a stage-1
 //! sweep leaves the stage vector, an accepted step's sweep (q > 0) is I^{n+1}.
-//! A rotated set (vgd_alpha != vgd_tda) is swept steady (ScTd): I^n follows the set as
-//! its static sweep, BDF2 takes backward Euler next
+//! A switched set (vgd_alpha != vgd_tda) is swept from I^n remapped onto it (HrTdRemap)
 
 void RadiationVet::HrTdKeep() {
   Mesh *pm = pmy_pack->pmesh;
@@ -479,6 +484,7 @@ void RadiationVet::HrTdStage1Vec() {
     vgd_y1st[0] = pm->time;
     vgd_y1st[1] = pm->dt;
   }
+  vgd_tdpa = vgd_alpha;
   if (!vgd_tdp.is_allocated()) {   // written whole below
     vgd_tdp = DvceArray5D<Real>(Kokkos::view_alloc("vet_hr_tds",
                                                    Kokkos::WithoutInitializing),
@@ -486,7 +492,7 @@ void RadiationVet::HrTdStage1Vec() {
   }
   const Real g = imex_sdirk2::Gamma();
   auto &id = pm->mb_indcs;
-  auto ts = vgd_tds;
+  auto ts = HrTdRemapped() ? vgd_tdx : vgd_tds;   // (I^n on the swept set)
   auto tp = vgd_tdp;
   auto tm = vgd_tdm;
   auto vi = HrTdVi();
@@ -655,6 +661,226 @@ void RadiationVet::HrTdRst(const int mb, const int c0, const int nc) {
                                       std::make_pair(q0, hi), Kokkos::ALL, Kokkos::ALL,
                                       Kokkos::ALL));
   }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::HrTdRemapTable
+//! \brief the table of I^n's remap from set ka onto set kb (vgd_rmt), host-made from the
+//! two keys alone (bitwise on every rank and restart). Structured, when the sets are
+//! turns of one base about one axis (z: sp product sets; x1: the slab; x3: its 2-D
+//! ring): direction e of kb takes the two ka directions of its row (equal axis
+//! component) bracketing its azimuth, linear in the azimuth (a uniform row keeps E
+//! exactly). General (3-D turns: the cubed sphere): the Delaunay facet of set ka (a hull
+//! face of its points) that holds e, barycentric weights in the plane tangent at e
+//! (gnomonic: sum w = 1, an isotropic I stays exact; linear functions of n to O(h^2)),
+//! E then rescaled per cell (HrTdRemap). The first table's error on a smooth I(n) is
+//! printed (rank 0)
+
+void RadiationVet::HrTdRemapTable(const Real ka, const Real kb) {
+  const int n = vgd_n;
+  if (vgd_rmt.extent_int(0) == n && ka == vgd_rmka && kb == vgd_rmkb) return;
+  if (vgd_slab == 1) ScSlabSetOf(ka);   // (a restart: I^n's set made from its key)
+  const std::vector<double> da = ScRotate(ka), db = ScRotate(kb);
+  std::vector<double> t(8*n, 0.0);
+  auto rows = [&](const int ax) {
+    const int c1 = (ax + 1) % 3, c2 = (ax + 2) % 3;
+    const double tp = 2.0*M_PI;
+    for (int e = 0; e < n; ++e) {
+      const double pe = std::atan2(db[4*e+c2], db[4*e+c1]);
+      int lo = -1, hi = -1, nr = 0;
+      double dlo = 1.0e30, dhi = 1.0e30;
+      for (int q = 0; q < n; ++q) {
+        if (std::abs(da[4*q+ax] - db[4*e+ax]) > 1.0e-9) continue;
+        ++nr;
+        double dp = pe - std::atan2(da[4*q+c2], da[4*q+c1]);
+        dp -= tp*std::floor(dp/tp);   // [0, 2 pi): q below e
+        if (dp < dlo) {dlo = dp; lo = q;}
+        if (tp - dp < dhi) {dhi = tp - dp; hi = q;}
+      }
+      if (lo < 0) return false;
+      double wl = (dlo + dhi > 0.0) ? dhi/(dlo + dhi) : 1.0;
+      if (nr == 1 || dlo < 1.0e-12) {hi = lo; wl = 1.0;}
+      t[8*e] = lo;
+      t[8*e+1] = hi;
+      t[8*e+2] = lo;
+      t[8*e+3] = wl;
+      t[8*e+4] = 1.0 - wl;
+      t[8*e+5] = 0.0;
+    }
+    return true;
+  };
+  bool str = false;
+  for (int ax : {2, 0, 1}) {
+    if (vgd_rot3 || str) break;
+    str = rows(ax);
+  }
+  int nfb = 0;
+  if (!str) {
+    std::vector<int> o(n);
+    for (int e = 0; e < n; ++e) {
+      const double *x = &db[4*e];
+      auto dot = [&](const int q) {
+        return da[4*q]*x[0] + da[4*q+1]*x[1] + da[4*q+2]*x[2];
+      };
+      for (int q = 0; q < n; ++q) o[q] = q;
+      std::stable_sort(o.begin(), o.end(),
+                       [&](const int p, const int q) {return dot(p) > dot(q);});
+      bool got = false;
+      for (int kk : {10, 24}) {
+        const int k = std::min(kk, n);
+        for (int i0 = 0; i0 < k && !got; ++i0) {
+          for (int i1 = i0 + 1; i1 < k && !got; ++i1) {
+            for (int i2 = i1 + 1; i2 < k && !got; ++i2) {
+              const int v[3] = {o[i0], o[i1], o[i2]};
+              const double *A = &da[4*v[0]], *B = &da[4*v[1]], *C = &da[4*v[2]];
+              double u[3], w[3], nn[3];
+              for (int c = 0; c < 3; ++c) {u[c] = B[c] - A[c]; w[c] = C[c] - A[c];}
+              nn[0] = u[1]*w[2] - u[2]*w[1];
+              nn[1] = u[2]*w[0] - u[0]*w[2];
+              nn[2] = u[0]*w[1] - u[1]*w[0];
+              double h = nn[0]*A[0] + nn[1]*A[1] + nn[2]*A[2];
+              if (std::abs(h) < 1.0e-14) continue;
+              if (h < 0.0) {for (double &c : nn) c = -c; h = -h;}
+              bool face = true;   // a hull face: no direction outside its plane
+              for (int q = 0; q < n && face; ++q) {
+                face = nn[0]*da[4*q] + nn[1]*da[4*q+1] + nn[2]*da[4*q+2] <=
+                       h*(1.0 + 1.0e-10);
+              }
+              if (!face) continue;
+              // gnomonic barycentric: p_i = a_i/(a_i . e), sum w p_i = e
+              double p[3][3];
+              bool fr = true;
+              for (int r = 0; r < 3; ++r) {
+                const double *a = &da[4*v[r]];
+                const double ae = a[0]*x[0] + a[1]*x[1] + a[2]*x[2];
+                if (!(ae > 1.0e-12)) fr = false;
+                for (int c = 0; c < 3; ++c) p[r][c] = a[c]/ae;
+              }
+              if (!fr) continue;
+              auto det = [](const double a[3], const double b[3], const double c[3]) {
+                return a[0]*(b[1]*c[2] - b[2]*c[1]) - a[1]*(b[0]*c[2] - b[2]*c[0]) +
+                       a[2]*(b[0]*c[1] - b[1]*c[0]);
+              };
+              const double dd = det(p[0], p[1], p[2]);
+              if (std::abs(dd) < 1.0e-300) continue;
+              double wb[3] = {det(x, p[1], p[2])/dd, det(p[0], x, p[2])/dd,
+                              det(p[0], p[1], x)/dd};
+              if (wb[0] < -1.0e-10 || wb[1] < -1.0e-10 || wb[2] < -1.0e-10) continue;
+              double sw = 0.0;
+              for (double &c : wb) {c = std::max(c, 0.0); sw += c;}
+              for (int r = 0; r < 3; ++r) {
+                t[8*e+r] = v[r];
+                t[8*e+3+r] = wb[r]/sw;
+              }
+              got = true;
+            }
+          }
+        }
+        if (got) break;
+      }
+      if (!got) {   // (none found: the nearest direction)
+        ++nfb;
+        t[8*e] = t[8*e+1] = t[8*e+2] = o[0];
+        t[8*e+3] = 1.0;
+        t[8*e+4] = t[8*e+5] = 0.0;
+      }
+    }
+  }
+  for (int e = 0; e < n; ++e) {
+    t[8*e+6] = da[4*e+3];
+    t[8*e+7] = db[4*e+3];
+  }
+  if (!vgd_rmtest && global_variable::my_rank == 0) {   // a smooth I(n), once
+    vgd_rmtest = true;
+    auto f = [](const double *x) {
+      return 1.0 + 0.5*(0.6*x[0] - 0.48*x[1] + 0.64*x[2]) + 0.25*(x[0]*x[0] - x[1]*x[1]);
+    };
+    double em = 0.0, ea = 0.0, eb = 0.0, fa[3] = {0, 0, 0}, fb[3] = {0, 0, 0};
+    std::vector<double> g(n);
+    for (int e = 0; e < n; ++e) {
+      g[e] = 0.0;
+      for (int r = 0; r < 3; ++r) g[e] += t[8*e+3+r]*f(&da[4*static_cast<int>(t[8*e+r])]);
+      ea += da[4*e+3]*f(&da[4*e]);
+      eb += db[4*e+3]*g[e];
+    }
+    const double sc = str ? 1.0 : ea/eb;
+    for (int e = 0; e < n; ++e) {
+      em = std::max(em, std::abs(sc*g[e] - f(&db[4*e])));
+      for (int c = 0; c < 3; ++c) {
+        fa[c] += da[4*e+3]*f(&da[4*e])*da[4*e+c];
+        fb[c] += db[4*e+3]*sc*g[e]*db[4*e+c];
+      }
+    }
+    std::cout << "<rad_vet> I^n remap ("
+              << (str ? "structured, rows" : "spherical barycentric")
+              << ") of I(n) = 1 + 0.5 n.a + 0.25 (nx^2 - ny^2), "
+              << ka << " -> " << kb << ": max |error| " << em << ", E error "
+              << std::abs(sc*eb - ea)/ea << ", |F_b - F_a|/E "
+              << std::sqrt((fb[0] - fa[0])*(fb[0] - fa[0]) + (fb[1] - fa[1])*(fb[1] -
+                           fa[1]) + (fb[2] - fa[2])*(fb[2] - fa[2]))/ea
+              << ", nearest-direction fallbacks " << nfb << std::endl;
+  }
+  DvceArray2D<Real> d("vet_hr_rmt", n, 8);
+  auto h = Kokkos::create_mirror_view(d);
+  for (int q = 0; q < 8*n; ++q) h(q/8, q%8) = static_cast<Real>(t[q]);
+  Kokkos::deep_copy(d, h);
+  vgd_rmt = d;
+  vgd_rmka = ka;
+  vgd_rmkb = kb;
+  vgd_rmgen = !str;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::HrTdRemap
+//! \brief before a sweep (ScSweepPost): a rotating set's build in a set other than I^n's
+//! (the first step of a block, each of its builds, retries and a restart's redo
+//! included) reads I^n remapped onto it (vgd_tdx; I^n itself is untouched until the
+//! step is accepted, so a dt_retry or a restart redoes the same remap). A point where a
+//! used direction was not swept (-1) stays -1 (S); the general form's E rescaled to I^n's
+
+void RadiationVet::HrTdRemap() {
+  if (!ScRotOn() || !vgd_tds.is_allocated() || vgd_tdf || vgd_tdal ||
+      vgd_alpha == vgd_tda) {
+    vgd_tdx = DvceArray5D<Real>();
+    return;
+  }
+  HrTdRemapTable(vgd_tda, vgd_alpha);
+  auto r = vgd_rmt;
+  auto ts = vgd_tds;
+  if (!vgd_tdx.is_allocated() || vgd_tdx.span() != ts.span()) {
+    vgd_tdx = DvceArray5D<Real>(Kokkos::view_alloc("vet_hr_tdx",
+                                                   Kokkos::WithoutInitializing),
+                                ts.layout());
+  }
+  auto tx = vgd_tdx;
+  const int n = vgd_n;
+  const bool gen = vgd_rmgen;
+  par_for("vet_hr_tdx", DevExeSpace(), 0, ts.extent_int(0) - 1, 0, ts.extent_int(1) - 1,
+          0, ts.extent_int(2) - 1, 0, ts.extent_int(3) - 1,
+  KOKKOS_LAMBDA(const int s, const int i, const int j, const int k) {
+    bool all = true;
+    Real ea = 0.0, eb = 0.0;
+    for (int d = 0; d < n; ++d) {
+      Real v = 0.0;
+      for (int c = 0; c < 3 && v >= 0.0; ++c) {
+        const Real w = r(d,3+c);
+        if (w == 0.0) continue;
+        const Real g = ts(s,i,j,k,static_cast<int>(r(d,c)));
+        v = (g < 0.0) ? -1.0 : v + w*g;
+      }
+      tx(s,i,j,k,d) = v;
+      const Real g = ts(s,i,j,k,d);
+      all = all && v >= 0.0 && g >= 0.0;
+      ea += r(d,6)*g;
+      eb += r(d,7)*v;
+    }
+    if (gen && all && eb > 0.0) {
+      const Real f = ea/eb;
+      for (int d = 0; d < n; ++d) tx(s,i,j,k,d) *= f;
+    }
+  });
+  vgd_tdxs = vgd_tda;
+  vgd_tdxa = vgd_alpha;
 }
 
 }  // namespace radvet

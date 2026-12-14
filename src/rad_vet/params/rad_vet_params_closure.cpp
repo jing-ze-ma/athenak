@@ -51,31 +51,21 @@ bool RadiationVet::VetBcEmit() const {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::RotAvgParse
-//! \brief the one form of a rotating set (vet_gd_rotate_dt > 0 or auto), after the
-//! closure's rotation keys: the ring, live with the cross-fade, its closure an EMA over
-//! the rotated sets (N = 128 blocks, change weight a_ch = min(1, c/eps)); a fixed set
-//! has none. The keys of the other forms were removed (ring, vet_rotate_avg_ema,
-//! vet_rotate_avg_ema_change_form: computed; vet_rotate_avg, vet_gd_rotate_every:
-//! CheckKeys)
+//! \brief the one form of a rotating set (vet_gd_rotate_dt > 0 or auto): one set per
+//! rotation block, switched at the step-aligned block boundaries (RotAlignDt); the
+//! time-dependent rays' I^n is remapped onto the new set by angular interpolation
+//! (HrTdRemap), never re-swept steady. No closure average over sets (ROTFIX2 12-14: an
+//! EMA or cross-fade over rotated sets holds each re-swept set's steady-vs-time-dependent
+//! mismatch as history and breaks the time order). The keys of the averaged forms were
+//! removed (ring, ring_fuse, vet_rotate_avg_ema*, vet_rotate_advance,
+//! vet_gd_rotate_xfade*: CheckKeys)
 
 void RadiationVet::RotAvgParse(ParameterInput *pin) {
   const bool rot = (vgd_on || vet_sc) && ScRotOn();
-  recipe::Rule(pin, "rad_vet", "ring", rot ? "live" : "off");
-  recipe::Rule(pin, "rad_vet", "vet_rotate_avg_ema", rot ? "128" : "0");
-  recipe::Rule(pin, "rad_vet", "vet_rotate_avg_ema_change_form", "linear");
-  if (!rot) return;
-  recipe::Rule(pin, "rad_vet", "vet_rotate_advance", "true");
-  recipe::Rule(pin, "rad_vet", "vet_rotate_avg_ema_wb", vgd_on ? "true" : "false");
-  recipe::Rule(pin, "rad_vet", "vet_gd_rotate_xfade", "true");
-  cln_ring = 1;
-  vra_ema = vra_on = vgd_xf = true;
-  vgd_xff = vgd_on;
-  vra_k = 3;   // slot 0 the EMA, slot 1 the change-test aux, slot 2 the Delta
-  vra_ema_wb = vgd_on;
-  if (global_variable::my_rank == 0) {
-    std::cout << "<rad_vet> rotating set: the closure is an exponential moving average "
-              << "over the rotated sets on the live ring (N = " << vra_ema_n << ", "
-              << "change test eps " << kEmaEps << ")" << std::endl;
+  if (rot && global_variable::my_rank == 0) {
+    std::cout << "<rad_vet> rotating set: one set per block of " << vgd_rot_dt
+              << ", switched at step-aligned block boundaries; I^n remapped onto the "
+              << "new set (angular interpolation)" << std::endl;
   }
 }
 
@@ -142,7 +132,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     // a Cartesian mesh (the slab, rays/sc_cart_setup.cpp)
     vet_sc = true;
     VetRotInit(pin);   // the vet_gd rotation keys and defaults
-    RotAvgParse(pin);  // a rotating set: the ring, live with the cross-fade, and the EMA
+    RotAvgParse(pin);  // a rotating set: one set per block, I^n remapped
   } else {
     // spherical polar, cubed sphere (rays/sc_source.cpp, rays/sc_sph_sweep.cpp)
     vgd_on = VetCurvedRays(pin);
@@ -215,10 +205,9 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
                 << "(vet_gd_geo = 0 for the product set)" << std::endl;
       std::exit(EXIT_FAILURE);
     }
-    // rotation keys (VetRotInit): vet_gd_rotate_dt = <dt_rot> | auto (20 x the first
-    // step's dt, recorded) on a physical-time clock; default 0, a fixed set. A rotating
-    // set: the ring, live with the cross-fade (each build sweeps the current and the
-    // next set, fused where ScXffOk allows), and the EMA closure (RotAvgParse)
+    // rotation keys (VetRotInit): vet_gd_rotate_dt = <dt_rot> | auto (from the deck's
+    // scales, recorded) on a physical-time clock; default 0, a fixed set. A rotating
+    // set: one set per block, I^n remapped at a switch (RotAvgParse)
     VetRotInit(pin);   // shared with vet_sc (rays/sc_directions.cpp)
     RotAvgParse(pin);
     // the cubed sphere with clean_rays = sc: vet_gd's own sweep (intensities to cln_fvi)

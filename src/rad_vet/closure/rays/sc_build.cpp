@@ -144,12 +144,14 @@ void RadiationVet::ScBuild() {
   ScSource();
   Kokkos::fence();
   vgd_tsrc += tm.seconds();
-  // the set's angle (fixed sets: 0; rotating sets are swept on the ring, RingMoments)
+  // the set's angle (fixed sets: 0; a rotating set: its block's, switched abruptly at
+  // the step-aligned block boundary, with the x1 baths' sums of the new set)
   const Real al = (vgd_slab == 1) ? ScSlabKey(RotBlock(pmy_pack->pmesh->ncycle))
                                   : RotAngle(pmy_pack->pmesh->ncycle);
   if (al != vgd_alpha) {
     Kokkos::Timer tt;
     ScTables(al);
+    if (ScRotOn() && vgd_hin.is_allocated()) ScHalfSumSet();
     vgd_ttab += tt.seconds();
   }
   ScSweepPost();
@@ -164,8 +166,9 @@ void RadiationVet::ScSweepPost() {
   // the per-shell halo makes one sweep exact
   vgd_cur = DevExeSpace();
   ScCutSet();
-  {   // (the TD rays: I^n's shells)
+  {   // (the TD rays: I^n's shells; a switched set: I^n remapped onto it)
     if (vgd_tds.is_allocated()) {HrTdBase();} else {HrTdInit();}
+    HrTdRemap();
   }
   tm.reset();
   ScSweepX1();   // (ScSweep; x1 periodic slab: its passes)

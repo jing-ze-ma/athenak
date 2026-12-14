@@ -620,27 +620,38 @@ void RadiationVet::ScSlabArgs(SolveArgs &x) const {
 //----------------------------------------------------------------------------------------
 //! \fn Real RadiationVet::ScSlabKey
 //! \brief the slab's set of rotation block blk: key = its turn beta about x1 (VetRotBeta)
-//! in [0, 2 pi), the set kept for ScRotate; sets no table or ring holds are dropped
+//! in [0, 2 pi), the set kept for ScRotate (ScSlabSetOf); vet_ang is then the key's set
 
 Real RadiationVet::ScSlabKey(const int64_t blk) {
   const Real beta = (vsc_rot && ScRotOn()) ? VetRotBeta(blk) : 0.0;
   const Real tp = 2.0*M_PI, key = beta - tp*std::floor(beta/tp);
-  if (vgd_slabset.count(key) == 0) {
-    if (vgd_slabset.size() > 32) {
-      for (auto it = vgd_slabset.begin(); it != vgd_slabset.end();) {
-        const Real k = it->first;
-        const bool held = k == vgd_alpha || k == vgd_xf_alt || k == g_vgd_tab_alpha ||
-            std::find(cln_fvkey.begin(), cln_fvkey.end(), k) != cln_fvkey.end();
-        it = held ? std::next(it) : vgd_slabset.erase(it);
-      }
-    }
-    VetRotSet(beta);
-    auto ah = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vet_ang);
-    std::vector<double> d(4*vet_nray);
-    for (int q = 0; q < 4*vet_nray; ++q) {d[q] = ah(q/4, q%4);}
-    vgd_slabset[key] = d;
-  }
+  ScSlabSetOf(key);
+  if (vsc_beta != key) VetRotSet(key);
   return key;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScSlabSetOf
+//! \brief the slab's set turned by key about x1 into vgd_slabset, made from the key
+//! alone (a restart remakes I^n's set, HrTdRemapTable, bitwise); vet_ang is kept. Sets
+//! that no table or I^n holds are dropped
+
+void RadiationVet::ScSlabSetOf(const Real key) {
+  if (vgd_slabset.count(key) > 0) return;
+  if (vgd_slabset.size() > 32) {
+    for (auto it = vgd_slabset.begin(); it != vgd_slabset.end();) {
+      const Real k = it->first;
+      const bool held = k == vgd_alpha || k == g_vgd_tab_alpha || k == vgd_tda;
+      it = held ? std::next(it) : vgd_slabset.erase(it);
+    }
+  }
+  const Real b0 = vsc_beta;
+  VetRotSet(key);
+  auto ah = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vet_ang);
+  std::vector<double> d(4*vet_nray);
+  for (int q = 0; q < 4*vet_nray; ++q) {d[q] = ah(q/4, q%4);}
+  vgd_slabset[key] = d;
+  if (b0 != key) VetRotSet(b0);
 }
 
 //----------------------------------------------------------------------------------------

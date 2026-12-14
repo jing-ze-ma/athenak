@@ -440,8 +440,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_gl_nphi", vgd_gl_nphi);
   v.value("vgd_gl_stag", vgd_gl_stag);
   v.value("vgd_rot_dt", vgd_rot_dt);
-  v.value("vgd_rot_auto", vgd_rot_auto);
-  v.value("vgd_rot_auto_fac", vgd_rot_auto_fac);
   v.value("vgd_rot_nalign", vgd_rot_nalign);
   v.value("vgd_alpha", vgd_alpha);
   v.value("vgd_rot3", vgd_rot3);
@@ -765,6 +763,15 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_tdook", vgd_tdook);
   v.value("vgd_tdot", vgd_tdot);
   v.value("vgd_tda", vgd_tda);
+  v.value("vgd_tdpa", vgd_tdpa);
+  v.view("vgd_tdx", vgd_tdx);
+  v.value("vgd_tdxs", vgd_tdxs);
+  v.value("vgd_tdxa", vgd_tdxa);
+  v.view("vgd_rmt", vgd_rmt);
+  v.value("vgd_rmka", vgd_rmka);
+  v.value("vgd_rmkb", vgd_rmkb);
+  v.value("vgd_rmgen", vgd_rmgen);
+  v.value("vgd_rmtest", vgd_rmtest);
   v.value("vgd_tds1", vgd_tds1);
   v.view("vgd_tdwi", vgd_tdwi);
   v.view("cln_fcell", cln_fcell);
@@ -807,7 +814,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   cln_hdl : SolveHaloList (cell lists made at first use, kept)
 //   vray_bf : DvceArray5D<Real> (protocol counter, kept monotonic)
 //   pbval_vs : MeshBoundaryValuesCC *
-//   pin_rot_ : ParameterInput *
 //   vgd_es2 : DevExeSpace
 //   vgd_es2_made : bool (vgd_es2 made, kept)
 //   vgd_est : DvceArray4D<int>[2] (stamps, kept)

@@ -1342,14 +1342,13 @@ def t_hst_ranks(c):
 
 def t_layout_cs(c):
     """tile mode (8 x 8 tiles) on the cubed sphere, an optically thin rotating shell with
-    turning rays (GL 10 x 12, EMA ring): one MeshBlock per panel vs 2 x 2, 8 cycles:
+    turning rays (GL 10 x 12, rotating set): one MeshBlock per panel vs 2 x 2, 8 cycles:
     identical; dark: the same with closure_ray_min = 1 (most cells hold no rays).  The rays'
     flux through a lateral MeshBlock face is one value, the upper cell's.  dE, dLz of the
     2 x 2 run."""
     o = {'time/nlim': 8, 'mesh/nghost': 3, 'mesh/nx2': 16, 'mesh/nx3': 16,
          'meshblock/nx2': 16, 'meshblock/nx3': 16, 'rad_vet/kappa_p': 0.1,
-         'rad_vet/kappa_e': 0.1, 'rad_vet/kappa_s': 0.5, 'rad_vet/vet_gd_rotate_dt': 0.1,
-         'rad_vet/vet_rotate_avg_ema_wb': 'true'}
+         'rad_vet/kappa_e': 0.1, 'rad_vet/kappa_s': 0.5, 'rad_vet/vet_gd_rotate_dt': 0.1}
     out = {'warnings': 0}
     for tag, q in (('', {}), ('_dark', {'rad_vet/closure_ray_min': 1.0})):
         a = c.run('shell_cs.athinput', 'mb1' + tag, dict(o, **q))
@@ -2060,14 +2059,35 @@ def t_mhd_radwave_sc(c):
     return out
 
 
+def t_rot_restart(c):
+    """the rotating set across its switches (ROTFIX2): the cubed-sphere shell of layout_cs
+    (GL 10 x 12, 3-D turns: the general remap of I^n) with a new set every step
+    (vet_gd_rotate_dt = dt_fixed), 1 rank: 8 cycles straight vs 4 + a restart to 8
+    (maxdiff_restart: I^n and its set carried by the file) and a forced dt_retry of cycle
+    4 with factor 1 (maxdiff_retry: the retried switch remaps the same I^n), bitwise."""
+    o = {'time/nlim': 8, 'mesh/nghost': 3, 'mesh/nx2': 16, 'mesh/nx3': 16,
+         'meshblock/nx2': 16, 'meshblock/nx3': 16, 'rad_vet/kappa_p': 0.1,
+         'rad_vet/kappa_e': 0.1, 'rad_vet/kappa_s': 0.5, 'time/dt_fixed': 0.01,
+         'rad_vet/vet_gd_rotate_dt': 0.01}
+    out = {'maxdiff_restart': restart_pair(c, 'shell_cs.athinput', 8, 4, o)['maxdiff']}
+    r = dict(o, **{'time/dt_retry': 'true'})
+    a = c.run('shell_cs.athinput', 'retry0', r)
+    b = c.run('shell_cs.athinput', 'retry1', dict(r, **{'time/dt_retry_force_cycle': 4,
+                                                        'time/dt_retry_force_fac': 1.0}))
+    out['maxdiff_retry'] = max(vett._bin_diff(x, y)[0]
+                               for x, y in vett.pairs(vett.bins(a), vett.bins(b)))
+    out['retried'] = int('reason=forced' in open(os.path.join(b, 'run.log')).read())
+    out['warnings'] = warn(a)   # (b's one warning: the forced retry itself)
+    return out
+
+
 # ---------------------------------------------------------------------------------------
 # well-balancing: a radiative hydrostatic envelope stays at rest
 
 # the rotating-set arm: the set turns every dt_rot (sp: R136's GL 11 x 12 about z; cs:
-# RSG's GL 10 x 12 about a 3-D axis), the fresh default EMA ring with the cross-fade, and
-# vet_rotate_avg_ema_wb, so that a set change leaves a static state's closure unchanged
-WB_ROT = {'rad_vet/vet_rotate_avg_ema_wb': 'true', 'rad_vet/vet_gd_gl_nphi': 12,
-          'rad_vet/vet_gd_gl_stagger': 'true'}
+# RSG's GL 10 x 12 about a 3-D axis), switched abruptly at step-aligned block boundaries
+# with I^n remapped (ROTFIX2: no closure average over sets)
+WB_ROT = {'rad_vet/vet_gd_gl_nphi': 12, 'rad_vet/vet_gd_gl_stagger': 'true'}
 WB_ROT_SP = dict(WB_ROT, **{'rad_vet/vet_gd_rotate_dt': 2.0, 'rad_vet/vet_gd_gl_nmu': 11})
 WB_ROT_CS = dict(WB_ROT, **{'rad_vet/vet_gd_rotate_dt': 0.5, 'rad_vet/vet_gd_gl_nmu': 10})
 
@@ -3866,8 +3886,8 @@ def t_state_reject(c):
 
 
 def t_star_cs_ring(c):
-    """the production RSG deck (inputs/stars/star3d_cs: cubed sphere, live ring, fused
-    two-set sweeps, general EOS, well-balanced x1, fofc) on 274 x 16 x 16 cells a panel,
+    """the production RSG deck (inputs/stars/star3d_cs: cubed sphere, rotating set,
+    general EOS, well-balanced x1, fofc) on 274 x 16 x 16 cells a panel,
     without its start-up relaxation: 2 cycles on 6 ranks and a restart to 3 on 6 and 3
     ranks: bitwise (maxdiff_r3).  The solver's and the hydro's scratch lies over the rays'
     intensities there (mem_arena), in another place for another number of blocks per rank:
@@ -3899,11 +3919,7 @@ def t_star_cs_ring(c):
     log = [open(os.path.join(x, 'run.log')).read() for x in (d, r[6], r[3])]
     return dict(maxdiff_r3=vett.compare_dirs(r[6], r[3], last_only=True)[1],
                 warnings=sum(vett.warnings(x) for x in log),
-                arena=min(x.count('of solver and hydro scratch over') for x in log),
-                # (the overlap foot has no fused sweep: it must say so)
-                fused=int(all('ring_fuse: not taken' in x or
-                              float(re.search(r'fused builds (\S+),', x).group(1)) > 0
-                              for x in log)))
+                arena=min(x.count('of solver and hydro scratch over') for x in log))
 
 
 def t_mlt_time(c):
@@ -4213,6 +4229,7 @@ TESTS = [  # name, function, in --quick
     ('x1_blocks_star', t_x1_blocks_star, False),
     ('hst_ranks', t_hst_ranks, False),
     ('layout_cs', t_layout_cs, True),
+    ('rot_restart', t_rot_restart, True),
     ('fofc_layout_cs', t_fofc_layout_cs, True),
     ('order_time', t_order_time_fine, True),
     ('order_time_mixed', t_order_time_mixed, False),
