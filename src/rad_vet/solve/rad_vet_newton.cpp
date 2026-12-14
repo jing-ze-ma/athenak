@@ -68,7 +68,7 @@ static void VelocityCell(const SolveArgs &x, const SolveArgs &xh,
                          const DvceArray5D<Real> &uh,
                          const int fref, const DvceArray5D<Real> &fr,
                          const DvceArray4D<Real> &aref, const bool cap,
-                         const DvceArray5D<Real> &op, const Real arad_,
+                         const DvceArray5D<Real> &op, const Real arad_, const Real efl,
                          const int m, const int k, const int j, const int i,
                          Real &dv_max, Real &v_max, Real &fv_max) {
   const Real d = uh(m,IDN,k,j,i);
@@ -88,8 +88,9 @@ static void VelocityCell(const SolveArgs &x, const SolveArgs &xh,
     if (fref != VET_FREF_NONE) dm -= cap ? dm : x.h*rf[dir];
     if (x.vzero) dm = 0.0;
     dn[dir] = dm;
-    // force scale relative to E in the stress
-    const Real e = fmax(fabs(x.w(m,CLW_EK,k,j,i)), 1.0e-300), hc = x.h*x.c;
+    // force scale relative to E in the stress (E floored at 1e-12 x the global max E:
+    // a cell with E << E_old or << kP a T^4 must not set the round-off level)
+    const Real e = fmax(fabs(x.w(m,CLW_EK,k,j,i)), efl), hc = x.h*x.c;
     fv_max = fmax(fv_max, mag/d*(2.0 + (e*hc*op(m,VET_OP_E,k,j,i) + fabs(x.w(m,
              CLW_EO,k,j,i)) + hc*op(m,VET_OP_P,k,j,i)*arad_*SQR(SQR(x.w(m,CLW_T,k,j,
              i))))/e));
@@ -338,6 +339,25 @@ Real RadiationVet::NewtonUpdate() {
   const Real h = dt_sub, rtol = cln_trtol;
   auto k1 = t2k1;
 
+  // relative floors (NORMAUDIT A3/A4, as the budget's SE/SG floors in rhs.cpp): the
+  // per-cell |dE|/|E|, |dT|/T and the round-off level over 1e-12 x the global max |E|
+  // and T of the iterate, so faint cells (shadows, the outer atmosphere) neither stall
+  // the strict test nor inflate cln_fe
+  {
+    Real emx = 0.0, tmx = 0.0;
+    Kokkos::parallel_reduce("cln_newton_ref", SolveRp256(DevExeSpace(), 0, nmb*nkji),
+    KOKKOS_LAMBDA(const int idx, Real &ea, Real &ta) {
+      const int m = idx/nkji, k = ks + (idx%nkji)/nji, j = js + (idx%nji)/nx1;
+      const int i = is + idx%nx1;
+      ea = fmax(ea, fabs(w(m,CLW_EK,k,j,i)));
+      ta = fmax(ta, w(m,CLW_T,k,j,i));
+    }, Kokkos::Max<Real>(emx), Kokkos::Max<Real>(tmx));
+    Real v[2] = {emx, tmx};
+    MaxOverRanks(v, 2);
+    cln_efl = fmax(1.0e-12*v[0], 1.0e-300);
+    cln_tfl = fmax(1.0e-12*v[1], 1.0e-300);
+  }
+  const Real efl = cln_efl, tfl = cln_tfl;
   Real change = 0.0, femax = 0.0, ermax = 0.0;
   // CUDA: 4 blocks of 256 per SM; the reduction keeps its blocks and grid (bitwise)
   using NewtonRp =
@@ -368,8 +388,8 @@ Real RadiationVet::NewtonUpdate() {
         w(m,CLW_EI,k,j,i) + hf + hcke*ex + w(m,CLW_EP,k,j,i), t_old, rtol);
     w(m,CLW_EK,k,j,i) = e;
     w(m,CLW_T,k,j,i) = t;
-    const Real de = fabs(e - e_old)/fmax(fmax(fabs(e), fabs(e_old)), 1.0e-300);
-    const Real dt = fabs(t - t_old)/fmax(fmax(t, t_old), 1.0e-300);
+    const Real de = fabs(e - e_old)/fmax(fmax(fabs(e), fabs(e_old)), efl);
+    const Real dt = fabs(t - t_old)/fmax(fmax(t, t_old), tfl);
     if (bud) {
       const Real d = uh(m,IDN,k,j,i), se = w(m,CLW_SE,k,j,i);
       Real e1, e0, p, chi_rho, chi_t, cv;
@@ -385,7 +405,7 @@ Real RadiationVet::NewtonUpdate() {
     // round-off level of E (its terms over E)
     fe_max = fmax(fe_max, (fabs(e)*(1.0 + hc*op(m,VET_OP_E,k,j,i)) +
         fabs(w(m,CLW_EO,k,j,i)) + hc*op(m,VET_OP_P,k,j,i)*arad_*SQR(SQR(t)))/
-        fmax(fabs(e), 1.0e-300));
+        fmax(fabs(e), efl));
   }, Kokkos::Max<Real>(change), Kokkos::Max<Real>(femax), Kokkos::Max<Real>(ermax));
   // one reduction over the ranks
   Real mx[3] = {change, femax, ermax};
@@ -432,7 +452,7 @@ Real RadiationVet::VelocityUpdate() {
   FluidRef fl = FluidRef::Get(pmy_pack);
   auto uh = fl.u0;
   auto op = opac;
-  const Real arad_ = arad;
+  const Real arad_ = arad, efl = cln_efl;   // (this pass's NewtonUpdate)
   const int fref = FrefKind();
   const bool cap = (fref == VET_FREF_CLEAN) && !cln_fref_set && !cln_vzero;
   auto fr = cln_fref;
@@ -456,7 +476,7 @@ Real RadiationVet::VelocityUpdate() {
     int m, k, j, i;
     cell(idx, m, k, j, i);
     const bool fc = uh(m,IDN,k,j,i) < frho;
-    VelocityCell(x, xh, uh, fref, fr, aref, cap, op, arad_, m, k, j, i,
+    VelocityCell(x, xh, uh, fref, fr, aref, cap, op, arad_, efl, m, k, j, i,
                  fc ? dv_f : dv_max, fc ? v_f : v_max, fc ? fv_f : fv_max);
   }, Kokkos::Max<Real>(dvmax), Kokkos::Max<Real>(vmax), Kokkos::Max<Real>(fvmax),
      Kokkos::Max<Real>(dvf), Kokkos::Max<Real>(vf), Kokkos::Max<Real>(fvf));

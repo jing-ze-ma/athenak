@@ -737,6 +737,8 @@ class RadiationVet {
   bool cln_dok = true;          // fkin: the last solve converged (memory d)
   int cln_nr1 = 0, cln_nr2 = 0;  // cells E < 0, faces |F| > c E_donor
   Real cln_fe = 0.0, cln_fv = 0.0;  // round-off levels of the Newton changes dE, dv
+  // NewtonUpdate's relative floors of |E| and T (1e-12 x the global max, NORMAUDIT A3/A4)
+  Real cln_efl = 1.0e-300, cln_tfl = 1.0e-300;
   bool cln_feedback = false;    // gas coupling active
   bool cln_init = false;        // arrays allocated
   bool cln_faces_set = false;   // starting face fluxes set
