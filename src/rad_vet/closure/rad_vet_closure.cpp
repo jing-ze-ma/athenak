@@ -13,6 +13,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <utility>
 
 #include "athena.hpp"
@@ -297,10 +298,10 @@ void RadiationVet::ClosureExtrap() {
     // the mesh's weight: wx 2^-h, h the fewest halvings (kLineHalvings: hold) at which
     // every cell with rays in both sets has a realisable extrapolate
     if (tr == 1) {
-      int hmax = 0;
+      int hmax = 0, nh = 0;
       Kokkos::parallel_reduce("cln_extrap_w",
                               Kokkos::RangePolicy<DevExeSpace>(0, (nmb1 + 1)*nk*nj*ni),
-      KOKKOS_LAMBDA(const int t, int &hm) {
+      KOKKOS_LAMBDA(const int t, int &hm, int &nc) {
         const int i = is + t%ni, j = js + (t/ni)%nj, k = ks + (t/(ni*nj))%nk;
         const int m = t/(ni*nj*nk), kr = k - ks, jr = j - js, ir = i - is;
         if (!(ma(m,CLN_J,kr,jr,ir) > 0.0 && mb(m,CLN_J,kr,jr,ir) > 0.0)) return;
@@ -314,8 +315,16 @@ void RadiationVet::ClosureExtrap() {
           if (q[CLN_J] > 0.0 && Realizable(x, q, m, k, j, i, hk)) break;
         }
         hm = (h > hm) ? h : hm;
-      }, Kokkos::Max<int>(hmax));
+        nc += (h > 0);
+      }, Kokkos::Max<int>(hmax), Kokkos::Sum<int>(nh));
       hmax = static_cast<int>(GlobalReduce(static_cast<Real>(hmax), true));
+      nh = static_cast<int>(GlobalReduce(static_cast<Real>(nh), false));
+      // (verbose: the mesh-global halvings and the cells that asked for them)
+      if (cln_verbose > 0 && global_variable::my_rank == 0) {
+        std::printf("<rad_vet> closure line cycle %d t2s %d: hmax %d (weight %.3e of "
+                    "%.3e) from %d cells\n", pmy_pack->pmesh->ncycle, t2_solve, hmax,
+                    (hmax >= kLineHalvings) ? 0.0 : std::ldexp(wx, -hmax), wx, nh);
+      }
       wm = (hmax >= kLineHalvings) ? 0.0 : std::ldexp(wx, -hmax);
     }
     Kokkos::parallel_reduce("cln_extrap",
