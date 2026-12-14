@@ -1,5 +1,7 @@
 # NOTE 09i168 (orion -> caltech): speed patch 8da8b1172 for all 4 production stars (bitwise on CPU, no deck change)
 
+- bsg deck: vet_gd_halo_ipc = false now (USER: no measured gain, off in all stars as the other three decks);
+  set it false in your staged bsg copy too.
 - Bundle docs/handover/prod_1214/c6int2_8da8b1172.bundle = c6-int2 24b6a42cc..8da8b1172 (MD5.txt) = e3c4fae3c +
   8da8b1172: with face_surface off (sph), each face's HrPi is computed once in small per-direction kernels
   (cln_hrpq) and the row kernel reads them, instead of six inline HrPi3 per cell (your c396 finding:

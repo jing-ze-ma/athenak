@@ -5,5 +5,5 @@ a4c698e280724b266937d0379763e1d1  decks/m35zams.athinput
 882ec2552ad8681f1d1d77bb897a8204  decks/t9l62.athinput
 ef1fea025b3381f730936da37e27347d  c6int2_9772bec2d.bundle
 2caa8a5b028483f65b42aada414e0fdc  c6int2_e3c4fae3c.bundle
-d0a2d3a4286c5385c55c16f5b2da581a  decks/bsg.athinput
 3bfe9ecd97f1d7e492843c1f377d5bda  c6int2_8da8b1172.bundle
+dc4776e567b847f8484cdf4ee149f404  decks/bsg.athinput
