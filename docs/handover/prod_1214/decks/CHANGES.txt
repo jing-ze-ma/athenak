@@ -1,0 +1,18 @@
+ICREBUILD 12-14: production decks = docs/handover/final_1209/<star>_final.athinput (coord notes_wt) with:
+ paths: /resnick/groups/carnegie_poc/jingze/fresh_prod_1120 -> /scratch/jma/auditfm/in/fp (bse copies; set to your machine)
+ DROPPED, the tip FATALs on them as removed keys (rad_vet_params.cpp removed-key table, f83cade2e):
+   rad_vet/face_opacity_x1 = arithmetic   (all four; the tip keeps only the depth form of the x1 face chi)
+   rad_vet/face_xdonor_freeze = 4         (all four)
+   rad_vet/floorcap_lz_spin = 1/true      (t9l62, m35mms, m35zams)
+ DROPPED, the tip never reads them (its own NOTE / never-read WARNING on b7ba6702d):
+   time/dt_retry_grow = 1.1, time/dt_retry_ngood = 20 (t9l62, m35mms, m35zams; CLEAN NOTE: no longer read, the cap regrows by dt_retry_regrow*)
+   mesh/cs_seam_blockend, mesh/cs_vertex_3cell, mesh/cs_seam_rho_guard (bsg: spherical-polar mesh, cubed-sphere keys)
+   hydro/wb_cache_every = 0, problem/star_ic_rad_gas = column, problem/star_ic_rad_hse = false, problem/user_bcs = true (bsg)
+   output1/dt = 0 (m35zams, bsg: the hst block uses dcycle)
+ CHANGED (the IC):
+   problem/star_ic_file = IC_FILE (placeholder: <star>/R or <star>/C column)
+   problem/star_ic_balance = true, problem/star_ic_balance_t = newton (design B; needs the tipB build = tip + study-atmos 936ad84f1, NOT in the tip)
+   bsg: problem/star_ic_linhao = false (the R/C columns instead of the Linhao profile; its _file/_amp/... sub-keys stay, unread)
+   (C) arms add on the command line or in <problem>: mlt_flux_frozen = true, mlt_closure = frozen, mlt_ramp_start = -1
+ KEPT but differs from the tip default: rad_vet/steady_tol = 1e-08 (tip default 1e-11; the repo template inputs/stars/star_*.athinput drops it). Steady starts converged to <= 1e-9 either way.
+ Not a removed key, but note: the final_1209 decks name many keys at their values; the tip prints them in its "keys that differ from the default" list (run log).
