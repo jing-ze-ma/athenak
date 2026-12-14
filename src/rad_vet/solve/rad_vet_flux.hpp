@@ -112,28 +112,20 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
   Real sv[3] = {0.0, 0.0, 0.0}, sa = 0.0;
   const Real af = x.cub ? CsFaceS(x, dir, m, k, j, i, s, sv, sa) : 1.0;
   int tk = 0, tj = 0;   // (a seam face's cells next along the seam, CsSeamShift)
-  auto hk = [&](const int o, const bool pl) {
-    const int kc = k + o*dk, jc = j + o*dj, ic = i + o*di;
-    Real sg = 1.0;
-    const int q = dir ? CsSlot(x, dir, m, kf, jf, iff, kc, jc, ic, false, sg)/2 : 0;
-    return sg*x.cs(m,((pl == (sg > 0.0)) ? CLN_KP : CLN_KMC) + 3*q + c,kc+tk,jc+tj,ic);
-  };
   auto dns = [&](const int o) {   // (cs: (D S)_c/A, FaceStressSide)
     return FaceStressSide(x, dir, c, m, k+o*dk+tk, j+o*dj+tj, i+o*di, sv, af);
   };
-  auto odd = [&](const int o) {return 0.5*(hk(o, true) - hk(o, false))*sa/af;};
   auto dd = [&](const int o) {
     return x.cub ? dns(o) : x.cs(m,dc,k+o*dk,j+o*dj,i+o*di);
   };
-  auto kp = [&](const int o) {
-    return x.cub ? 0.5*dns(o) + odd(o) : x.cs(m,KpSlot(false)+3*dir+c,k+o*dk,j+o*dj,
-                                                i+o*di);
+  auto kp = [&](const int o) {   // (k+, k-: FaceHalfK)
+    return FaceHalfK(x, dir, c, m, kf, jf, iff, k+o*dk, j+o*dj, i+o*di, tk, tj, true, sv,
+                     sa, af);
   };
   auto ec = [&](const int o) {return x.w(m,e,k+o*dk+tk,j+o*dj+tj,i+o*di);};
-  // (k- = D - k+; x1: the outflow's own, CLN_KMX)
   auto km = [&](const int o) {
-    return x.cub ? 0.5*dns(o) - odd(o)
-                 : ((dir == 0) ? x.cs(m,CLN_KMX+c,k,j,i+o) : dd(o) - kp(o));
+    return FaceHalfK(x, dir, c, m, kf, jf, iff, k+o*dk, j+o*dj, i+o*di, tk, tj, false,
+                     sv, sa, af);
   };
   if (!IsBoundaryFace(x, dir, m, kf, jf, iff)) {
     const Real w = (S && x.fsf) ? FaceW(x, dir, m, kf, jf, iff)   // (as SurfaceFace)

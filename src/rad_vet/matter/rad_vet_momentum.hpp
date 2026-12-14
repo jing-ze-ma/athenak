@@ -686,17 +686,34 @@ Real DragSlope(const SolveArgs &x, const int e, const int m, const int k, const 
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real CellStressShare
+//! \brief the share g of a face stress's divergence that cell (k,j,i)'s F row hands the
+//! gas: chi_T/c B, B = (1 - w)/(q + chi_T/c + w sw), sw = sx/(1 - w), w its thin share
+//! (CellThinW), q = 1/(c^2 h) (HrCellFlux's rows; w = 1: F = c E g, 0)
+
+KOKKOS_INLINE_FUNCTION
+Real CellStressShare(const SolveArgs &x, const int m, const int k, const int j,
+                     const int i) {
+  Real sx;
+  const Real w = CellThinW(x, m, k, j, i, sx);
+  if (w >= 1.0) return 0.0;
+  const Real ct = x.op(m,VET_OP_T,k,j,i)/x.c, q = 1.0/(x.c*x.c*x.h);
+  return ct*(1.0 - w)/(q + ct + w*sx/(1.0 - w));
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void FaceCross
 //! \brief advect_pressure = cross at the inner face (k,j,i), L its low cell: the P v part
-//! of the advective flux, cl E_L + cr E_R, from HrPi's (1 - w) face stress sigma_L E_L +
-//! sigma_R E_R (FaceStressW, FaceStressSide; cs: the seam's share of the cells next along
-//! it, SeamShare, and the lateral faces' depth drop, HrDrop): cl = sigma_L.u_R, cr =
-//! sigma_R.u_L, u = c beta of a cell in the form its row takes the face's stress (sph:
-//! HrLever; cs: plus CsTorque's lever on its phi part), so that cell L's work less its
-//! transport is sigma_L.(u_L - u_R) E_L, its own side's stress only.  What HrPi takes
-//! from other cells' E (the seam's next cells, CsLat's lateral sums) goes with the side's
-//! E at the iterate's ratio (CLW_EK).  own: sigma_L.u_L, sigma_R.u_R.  Not covered:
-//! face_surface's E* (the face's E as without it), a layered mesh's x1 sub-faces
+//! of the advective flux, cl E_L + cr E_R, from HrPi's face stress sigma_L E_L + sigma_R
+//! E_R, depth and thin shares (FaceStressW, FaceStressSide, FaceHalfK; cs: the seam's
+//! share of the cells next along it, SeamShare, and the lateral faces' depth drop,
+//! HrDrop): cl = g_R sigma_L.u_R, cr = g_L sigma_R.u_L, g the share a row hands the gas
+//! (CellStressShare), u = c beta of a cell in the form its row takes the face's stress
+//! (sph: HrLever; cs: plus CsTorque's lever on its phi part), so that cell L's work less
+//! its transport is g_L sigma_L.u_L - cl, its own side's stress only.  What HrPi takes
+//! from other cells' E (the seam's next cells, CsLat's lateral sums) goes with the
+//! side's E at the iterate's ratio (CLW_EK).  own: g_L sigma_L.u_L, g_R sigma_R.u_R.
+//! Not covered: face_surface's E*, a layered mesh's x1 sub-faces, the rings' L_z return
 
 KOKKOS_INLINE_FUNCTION
 void FaceCross(const SolveArgs &x, const int dir, const int m, const int k, const int j,
@@ -722,31 +739,37 @@ void FaceCross(const SolveArgs &x, const int dir, const int m, const int k, cons
     u[s][0] -= (my - yc)*vp;
     u[s][1] += (mx - xc)*vp;
   }
-  auto dot = [&](const int kc, const int jc, const int ic, const Real *v) {
+  // (a side's stress dotted with v: L (1 - w) wl D + w k+, R (1 - w)(1 - wl) D + w k-;
+  // (sk, sj): the cell next along a seam)
+  const Real wf = x.fc[dir](m,CLF_W,k,j,i), w1 = 1.0 - wf;
+  const Real wl = FaceStressW(x, dir, m, k, j, i);
+  auto sig = [&](const bool lo, const int sk, const int sj, const Real *v) {
+    const int kc = lo ? kl : k, jc = lo ? jl : j, ic = lo ? il : i;
+    const Real ws = w1*(lo ? wl : 1.0 - wl);
     Real d = 0.0;
     for (int c = 0; c < 3; ++c) {
-      d += FaceStressSide(x, dir, c, m, kc, jc, ic, sv, af)*v[c];
+      d += (ws*FaceStressSide(x, dir, c, m, kc + sk, jc + sj, ic, sv, af) +
+            wf*FaceHalfK(x, dir, c, m, k, j, i, kc, jc, ic, sk, sj, lo, sv, sa, af))*v[c];
     }
     return d;
   };
-  const Real wl = FaceStressW(x, dir, m, k, j, i), wr = 1.0 - wl;
   int tk, tj;
   const Real lam = SeamShare(x, dir, m, k, j, i, tk, tj), l0 = 1.0 - lam;
-  cl = l0*wl*dot(kl, jl, il, u[0]);
-  cr = l0*wr*dot(k, j, i, u[1]);
-  Real ol = own ? l0*wl*dot(kl, jl, il, u[1]) : 0.0;
-  Real orr = own ? l0*wr*dot(k, j, i, u[0]) : 0.0;
+  cl = l0*sig(true, 0, 0, u[0]);
+  cr = l0*sig(false, 0, 0, u[1]);
+  Real ol = own ? l0*sig(true, 0, 0, u[1]) : 0.0;
+  Real orr = own ? l0*sig(false, 0, 0, u[0]) : 0.0;
   if (lam > 0.0) {   // (the cells next along the seam, per E of the side)
     auto rt = [&](const int kc, const int jc, const int ic) {
       const Real e0 = x.w(m,CLW_EK,kc,jc,ic);
       return (e0 > 0.0) ? x.w(m,CLW_EK,kc+tk,jc+tj,ic)/e0 : 0.0;
     };
-    const Real ql = lam*wl*rt(kl, jl, il), qr = lam*wr*rt(k, j, i);
-    cl += ql*dot(kl + tk, jl + tj, il, u[0]);
-    cr += qr*dot(k + tk, j + tj, i, u[1]);
+    const Real ql = lam*rt(kl, jl, il), qr = lam*rt(k, j, i);
+    cl += ql*sig(true, tk, tj, u[0]);
+    cr += qr*sig(false, tk, tj, u[1]);
     if (own) {
-      ol += ql*dot(kl + tk, jl + tj, il, u[1]);
-      orr += qr*dot(k + tk, j + tj, i, u[0]);
+      ol += ql*sig(true, tk, tj, u[1]);
+      orr += qr*sig(false, tk, tj, u[0]);
     }
   }
   // (cs lateral: HrDrop's (1/2 - wl) d of the depth weights wl, d = n.div(D E) v/a: each
@@ -763,15 +786,23 @@ void FaceCross(const SolveArgs &x, const int dir, const int m, const int k, cons
       if (el > 0.0) dl += CsLat(x, dir, m, k, j, i, kl, jl, il)/(fm.a*el);
       if (er > 0.0) dr += CsLat(x, dir, m, k, j, i, k, j, i)/(fm.a*er);
     }
-    auto sn = [&](const Real *v) {return (sv[0]*v[0] + sv[1]*v[1] + sv[2]*v[2])/af;};
+    auto sn = [&](const Real *v) {
+      return w1*(sv[0]*v[0] + sv[1]*v[1] + sv[2]*v[2])/af;
+    };
     cl += wd*dl*sn(u[0]);
     cr += wd*dr*sn(u[1]);
     ol += own ? wd*dl*sn(u[1]) : 0.0;
     orr += own ? wd*dr*sn(u[0]) : 0.0;
   }
+  // (each cell's row takes the stress at its share g = chi_T/c (1 - w)/(q + chi_T/c + w
+  // sx/(1 - w)) into the gas, CellStressShare: the flux carried by the other cell's
+  // velocity at the other cell's g)
+  const Real gl = CellStressShare(x, m, kl, jl, il), gr = CellStressShare(x, m, k, j, i);
+  cl *= gr;
+  cr *= gl;
   if (own) {
-    own[0] = ol;
-    own[1] = orr;
+    own[0] = gl*ol;
+    own[1] = gr*orr;
   }
 }
 

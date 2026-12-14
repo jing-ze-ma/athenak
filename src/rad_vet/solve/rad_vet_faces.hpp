@@ -521,6 +521,33 @@ Real FaceStressSide(const SolveArgs &x, const int dir, const int c, const int m,
   return t/af;
 }
 
+//! \fn Real FaceHalfK
+//! \brief HrPi's half-range stress k+ (pl) or k- of cell (kc,jc,ic) at face (kf,jf,iff),
+//! component c: cs 1/2 (D S)_c/A plus or less the odd part (k+ - k-)/2 about the cell's
+//! family normal (CsSlot) times |S|/A, the values of the cell next along a seam (tk, tj);
+//! else k+ the cell's (KpSlot), k- D - k+ (x1: the outflow's own, CLN_KMX)
+
+KOKKOS_INLINE_FUNCTION
+Real FaceHalfK(const SolveArgs &x, const int dir, const int c, const int m, const int kf,
+               const int jf, const int iff, const int kc, const int jc, const int ic,
+               const int tk, const int tj, const bool pl, const Real sv[3],
+               const Real sa, const Real af) {
+  if (x.cub) {
+    auto hk = [&](const bool p) {
+      Real sg = 1.0;
+      const int q = dir ? CsSlot(x, dir, m, kf, jf, iff, kc, jc, ic, false, sg)/2 : 0;
+      return sg*x.cs(m,((p == (sg > 0.0)) ? CLN_KP : CLN_KMC) + 3*q + c,kc+tk,jc+tj,ic);
+    };
+    const Real odd = 0.5*(hk(true) - hk(false))*sa/af;
+    const Real d = FaceStressSide(x, dir, c, m, kc + tk, jc + tj, ic, sv, af);
+    return pl ? 0.5*d + odd : 0.5*d - odd;
+  }
+  const Real kp = x.cs(m,KpSlot(false)+3*dir+c,kc,jc,ic);
+  if (pl) return kp;
+  return (dir == 0) ? x.cs(m,CLN_KMX+c,kc,jc,ic)
+                    : FaceStressSide(x, dir, c, m, kc, jc, ic, sv, af) - kp;
+}
+
 // (rad_vet_momentum.hpp)
 KOKKOS_INLINE_FUNCTION
 void FaceCross(const SolveArgs &x, const int dir, const int m, const int k, const int j,
@@ -547,21 +574,15 @@ void FaceAdvect(const SolveArgs &x, const int dir, const int m, const int k, con
     ur += s*(1.0 + FaceDnn(x, dir, m, k, j, i, k, j, i));
     ul = ur = gl*ul + (1.0 - gl)*ur;
   }
-  // advect_pressure = cross: the pressure part of the flux cl E_L + cr E_R (FaceCross):
-  // each side's share of HrPi's (1 - w) face stress times the other cell's velocity, so
-  // that with the gas's force from that stress a cell's E pays only its own P div v; the
-  // E part as above (the cells' n.v, advect_face = hydro: plus the slip, one value)
+  // advect_pressure = cross: the E part only (the cells' n.v, advect_face = hydro: plus
+  // the slip, one value); the pressure part is FaceCross's, added by FaceWeights
   if (x.apx) {
-    Real el = x.c*FaceNormalPart(x, CLW_BT, dir, m, k, j, i, kl, jl, il);
-    Real er = x.c*FaceNormalPart(x, CLW_BT, dir, m, k, j, i, k, j, i);
+    ul = x.c*FaceNormalPart(x, CLW_BT, dir, m, k, j, i, kl, jl, il);
+    ur = x.c*FaceNormalPart(x, CLW_BT, dir, m, k, j, i, k, j, i);
     if (x.slp) {
       const Real s = x.slip(m,dir,k,j,i);
-      el = er = gl*(el + s) + (1.0 - gl)*(er + s);
+      ul = ur = gl*(ul + s) + (1.0 - gl)*(ur + s);
     }
-    Real cl, cr;
-    FaceCross(x, dir, m, k, j, i, cl, cr);
-    ul = el + cl/gl;
-    ur = er + cr/(1.0 - gl);
   }
 }
 
@@ -860,6 +881,14 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
     const Real bl = b*x.op(m,VET_OP_E,kl,jl,il)*rl, br = b*x.op(m,VET_OP_E,k,j,i)*rr;
     al += sl;
     ar += sr;
+    // (advect_pressure = cross: the stress's P v, FaceCross, outside s: its g holds the
+    // cells' own thin and depth shares)
+    Real xl = 0.0, xr = 0.0;
+    if (x.apx) {
+      FaceCross(x, dir, m, k, j, i, xl, xr);
+      al += xl;
+      ar += xr;
+    }
     al += bl;
     ar += br;
     // (where al < 0 or ar > 0, the least donor-cell share phi that
@@ -870,10 +899,12 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
       };
       // (the donor takes the other cell's share too: al = s ul, ar = 0 at phi = 1)
       const Real o = (gl*ul + gr*ur > 0.0) ? gr : -gl;
-      const Real phi = fmin(fmax(need(al, o*s*ul), need(-ar, o*s*ur)), 1.0);
+      // (cross: the donor takes the other cell's FaceCross part too, AdvectCorr)
+      const Real xo = (o > 0.0) ? xr : -xl;
+      const Real phi = fmin(fmax(need(al, o*s*ul + xo), need(-ar, o*s*ur + xo)), 1.0);
       if (up) *up = phi;
-      al += phi*(o*s*ul);
-      ar -= phi*(o*s*ur);
+      al += phi*(o*s*ul + xo);
+      ar -= phi*(o*s*ur + xo);
     }
   }
   // (the cross flux q E_donor, FaceDonor; keeps al >= 0 >= ar)
@@ -1095,6 +1126,22 @@ Real AdvectCorr(const SolveArgs &x, const int dir, const int m, const int k,
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real CrossCorr
+//! \brief advect_pressure = cross: the lagged rest of an upwind face's FaceCross part,
+//! x_o (E_o - E_donor) at E^k, o the other cell (FaceWeights, donor as AdvectCorr)
+
+KOKKOS_INLINE_FUNCTION
+Real CrossCorr(const SolveArgs &x, const int dir, const int m, const int k, const int j,
+               const int i) {
+  const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
+  Real ul, ur, gl, xl, xr;
+  FaceAdvect(x, dir, m, k, j, i, ul, ur, gl);
+  FaceCross(x, dir, m, k, j, i, xl, xr);
+  const Real d = x.w(m,CLW_EK,k,j,i) - x.w(m,CLW_EK,kl,jl,il);
+  return (gl*ul + (1.0 - gl)*ur > 0.0) ? xr*d : -xl*d;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn Real FaceSource
 //! \brief the E-independent face flux: (1-w) theta G (+ lagged terms) inside; the
 //! incoming (beam, bath) or imposed flux on physical boundaries
@@ -1163,6 +1210,7 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
     const Real phi = phw ? *phw : u[0];
     if (phi > 0.0) {
       s += phi*((1.0 - w) - th)*AdvectCorr(x, dir, m, k, j, i);
+      if (x.apx) s += phi*CrossCorr(x, dir, m, k, j, i);
     }
   }
   return s;
