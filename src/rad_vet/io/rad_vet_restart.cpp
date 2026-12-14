@@ -269,7 +269,14 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
     HrTdRstTo(Kokkos::subview(a, m, std::make_pair(lo - w0, hi - w0), AL, AL, AL), m0 + m,
               lo - t0);
   }
-  if (nr > nfh + ntd && RstFv().extent_int(0) >= m0 + nmb) {
+  if (nr > nfh + ntd && RstFvHost()) {   // (before the first build: the file's, host)
+    const int c0 = c + nfh, lo1 = std::max(c0, w0), hi1 = std::min(c + nr - ntd, w1);
+    if (lo1 < hi1 && vgd_tdrh.extent_int(0) >= m0 + nmb) {
+      deep_copy_across::DeepCopyAcross(
+          Kokkos::subview(a, mb, std::make_pair(lo1 - w0, hi1 - w0), AL, AL, AL),
+          Kokkos::subview(vgd_tdrh, ms, std::make_pair(lo1 - c0, hi1 - c0), AL, AL, AL));
+    }
+  } else if (nr > nfh + ntd && RstFv().extent_int(0) >= m0 + nmb) {
     put(c + nfh, nr - nfh - ntd, RstFv(), 0);
   }
 }

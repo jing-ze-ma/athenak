@@ -39,13 +39,15 @@ namespace {
 // ScratchView keys carved over the intensities (ScratchCarve): each use writes what it
 // reads within one call, with no closure build inside it: the write-back's layer and L_z
 // sums (LayerShare, WriteBack); the layer interface's matched fluxes (LayerOperatorMatch,
-// LayerSlopeRHS); the ring channels of the cell F rows (HrCellFlux); pdv_implicit's p v
+// LayerSlopeRHS); the ring channels and the faces' Pi of the cell F rows (HrCellFlux:
+// cln_hrrg, cln_hrpq); pdv_implicit's p v
 // faces (PdvHydro, PdvStage); the write-back's (WriteBack); the cell F, L_z and flux cap
 // rows (HrCellFlux, FluxConeState, FloorGasCap); the thin h (FaceCoefficients).  A
 // build's scratch above the intensities shares their memory (MemArenaBind)
 const char *const kCarve[] = {"cln_lsh", "cln_lzw", "cln_lzq", "cln_lay", "cln_lays",
                               "cln_hrrg", "cln_pdvq", "cln_pdvf", "cln_ekdp", "cln_fcx",
-                              "cln_thinh", "cln_lxx", "fcap_lxi", "fcap_lxx", "cln_hnd"};
+                              "cln_thinh", "cln_lxx", "fcap_lxi", "fcap_lxx", "cln_hnd",
+                              "cln_hrpq"};
 }  // namespace
 
 

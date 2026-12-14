@@ -557,11 +557,11 @@ void RadiationVet::ClosureFill() {
   });
   GhostFill(cln_v, 2, 1);
 
-  if (cln_fsc.extent_int(1) != nfl || cln_fsc.extent_int(0) != cln_s.extent_int(0)) {
-    Kokkos::realloc(cln_fsc, cln_s.extent_int(0), nfl, cln_s.extent_int(2),
-                    cln_s.extent_int(3), cln_s.extent_int(4));
-  }
-  auto fsc = cln_fsc;
+  // (the partly lit cells' blend, written and read within a pass: transient, not held
+  // across the step's sweeps)
+  DvceArray5D<Real> fsc(Kokkos::view_alloc("cln_fsc", Kokkos::WithoutInitializing),
+                        cln_s.extent_int(0), nfl, cln_s.extent_int(2), cln_s.extent_int(3),
+                        cln_s.extent_int(4));
   constexpr int npass = 8;   // fill layers
   for (int pass = 0; pass < npass; ++pass) {
     // only what cln_fill reads: D, h+- (and the held k+), valid(0), at depth 1; callers

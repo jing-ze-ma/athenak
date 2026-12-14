@@ -425,6 +425,13 @@ void RestartOutput::LoadOutputData(Mesh *pm) {
         auto fv = Kokkos::subview(outarray_vett, m, std::make_pair(nc0, nct), AL, AL,
                                   AL);
         if (nfv > 0 && pradvet->HrTdRstTo(Kokkos::subview(fv, AL, AL, AL, AL), m)) {
+        } else if (nfv > 0 && pradvet->RstFvHost()) {
+          if (pradvet->vgd_tdrh.extent_int(0) > m) {
+            deep_copy_across::DeepCopyAcross(fv, Kokkos::subview(pradvet->vgd_tdrh, m,
+                                                                 AL, AL, AL, AL));
+          } else {
+            Kokkos::deep_copy(fv, 0.0);
+          }
         } else if (nfv > 0 && pradvet->RstFv().extent_int(0) > m) {
           Kokkos::deep_copy(fv, Kokkos::subview(pradvet->RstFv(), m, AL, AL, AL,
                                                 AL));

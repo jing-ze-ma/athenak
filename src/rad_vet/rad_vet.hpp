@@ -581,16 +581,11 @@ class RadiationVet {
                 const int fo);
   DvceArray5D<Real> &RstFv() {
     HrTdRst();
-    // a dump before the first build after a restart: the file's channels as read
-    if (!vgd_tds.is_allocated() && vgd_tdrh.is_allocated() &&
-        vgd_tdr.extent(0) != vgd_tdrh.extent(0)) {
-      vgd_tdr = DvceArray5D<Real>("vet_hr_tdr", vgd_tdrh.extent(0), vgd_tdrh.extent(1),
-                                  vgd_tdrh.extent(2), vgd_tdrh.extent(3),
-                                  vgd_tdrh.extent(4));
-      Kokkos::deep_copy(vgd_tdr, vgd_tdrh);
-    }
     return vgd_tdr;   // I^n
   }
+  // a dump before the first build after a restart: the file's channels as read, a
+  // MeshBlock at a time from the host (vgd_tdrh), not all of them through the device
+  bool RstFvHost() const {return !vgd_tds.is_allocated() && vgd_tdrh.is_allocated();}
   void FaceDrag(const bool first, const bool vel = false, const bool lat = true);
   void CsFaceTie(const int nc, const int c0, const int c1 = 0, const int c2 = 0,
                  const DvceArray5D<Real> &fa = DvceArray5D<Real>(),
@@ -743,7 +738,6 @@ class RadiationVet {
   DvceArray5D<Real> cln_fh;     // the sc rays' face half-range sums (FaceHalf)
   DvceArray5D<Real> cln_gdgl;   // their ghost layers (RayFaceSums, scratch)
   DvceArray5D<Real> cln_v;      // closure fill, bracket, E < 0 flags (m,3,k,j,i)
-  DvceArray5D<Real> cln_fsc;    // ClosureFill: the blended closure of partly lit cells
   DvceArray5D<Real> cln_vf;     // cubed sphere: the F solve's cells, faces (m,18,k,j,i)
   DvceArray5D<Real> cln_opb;    // opacities of the stage, kept during the closure build
   // closure_form = extrap1: ray moments (CLN_*, not normalised) at t^n (cln_mn) and of
