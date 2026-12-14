@@ -153,6 +153,10 @@ double OvSurf(const ScOvShell &g, const int a, const double rc) {
 // onto the unit sphere, on the side s (+1 facing the direction, -1 away)
 KOKKOS_INLINE_FUNCTION
 void OvLift(const ScOvShell &g, const int i, const double s, double X[3]) {
+  if (g.pu.extent_int(0) > i) {   // (sp: the true corner, on its true side)
+    for (int e = 0; e < 3; ++e) {X[e] = g.pu(i,e);}
+    return;
+  }
   X[0] = g.P(i,0) + g.P(i,2);
   X[1] = g.P(i,1) + g.P(i,3);
   X[2] = s*sqrt(fmax(1.0 - X[0]*X[0] - X[1]*X[1], 0.0));
@@ -196,15 +200,19 @@ bool OvSphIndex(const ScOvShell &g, const int u, const double s, const double Q[
   int id[4] = {-1, -1, -1, -1}, nd = 0;   // (distinct corners by label (I, J) -> 2 I + J)
   double C[4][3], I[4], J[4];
   int nc = 0;
-  // (cs: the cell's own grid corners, labelled by the grid, on their true sides; every
-  // cell, limb cells too)
+  // (the cell's own grid corners, labelled by the grid, on their true sides; every cell,
+  // limb cells too)
   const bool grid = (g.qd.extent_int(0) > u && g.qd(u,0) >= 0);
   if (grid) {
     for (int l = 0; l < 4; ++l) {
       const int c = g.qd(u,l);
-      C[l][0] = g.P(c,0) + g.P(c,2);
-      C[l][1] = g.P(c,1) + g.P(c,3);
-      C[l][2] = g.zq(c);
+      if (g.pu.extent_int(0) > c) {
+        OvLift(g, c, 1.0, C[l]);
+      } else {
+        C[l][0] = g.P(c,0) + g.P(c,2);
+        C[l][1] = g.P(c,1) + g.P(c,3);
+        C[l][2] = g.zq(c);
+      }
       I[l] = (l/2) ? 0.5 : -0.5;
       J[l] = (l % 2) ? 0.5 : -0.5;
     }

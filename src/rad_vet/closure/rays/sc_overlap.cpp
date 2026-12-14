@@ -221,6 +221,8 @@ struct ScOvSph {
   Real cell;
   DvceArray2D<Real> t, p;   // (corner row | column, 0..3): two corner factors, what
                             // doubles leave out
+  DvceArray2D<Real> tu;     // (corner row, 0..1): its sine and cosine, unscaled (the
+                            // corners on the sphere: ScOvShell::pu)
   DvceArray2D<Real> tc, pc; // (row | column, 0..2): the centre's; 2: 1, or 0 for no cell
                             // of the sphere's
   Real far;                 // (s > 1: the cosine of two cell diagonals)
@@ -231,6 +233,7 @@ struct ScOvSph {
           const std::vector<double> &ff = {}, const double dtf = 0.0)
       : c2(n2 + 2*w), c3(n3 + 2*w), kc(c3 + (pol ? 0 : 1)), s(s_), f2(s_*c2),
         fk(s_*c3 + (pol ? 0 : 1)), cell(dt*dp), t("vet_foot_th", s_*c2 + 1, 4),
+        tu("vet_foot_tu", s_*c2 + 1, 2),
         p("vet_foot_ph", s_*c3 + 1, 4), tc("vet_foot_tc", c2 + 1, 3),
         pc("vet_foot_pc", c3 + 1, 3), far(1.0 - 2.0*(dt*dt + dp*dp)) {
     if (s > 1) {
@@ -247,6 +250,7 @@ struct ScOvSph {
       h(i,3) = b - static_cast<Ldb>(h(i,1));
     };
     auto th = Kokkos::create_mirror_view(t);
+    auto tuh = Kokkos::create_mirror_view(tu);
     auto ph = Kokkos::create_mirror_view(p);
     auto tch = Kokkos::create_mirror_view(tc);
     auto pch = Kokkos::create_mirror_view(pc);
@@ -257,6 +261,8 @@ struct ScOvSph {
       const Ldb sn = std::sin(y);   // (at a pole: one point)
       put(th, j, ((std::fabs(sn) < 1.0e-15L) ? 0.0L : sn)/(std::cos(ht)*std::cos(hp)),
           std::cos(y)/std::cos(ht));
+      tuh(j,0) = (std::fabs(sn) < 1.0e-15L) ? 0.0L : sn;
+      tuh(j,1) = std::cos(y);
     }
     for (int j = 0; j <= c2; ++j) {
       const Ldb y = st ? fc[j] : (x2 + (j - w)*static_cast<Ldb>(dt));
@@ -277,6 +283,7 @@ struct ScOvSph {
       pch(k,2) = std::fabs((k + 0.5L - 0.5L*c3)*dp) < pi;   // (once around at most)
     }
     Kokkos::deep_copy(t, th);
+    Kokkos::deep_copy(tu, tuh);
     Kokkos::deep_copy(p, ph);
     Kokkos::deep_copy(tc, tch);
     Kokkos::deep_copy(pc, pch);
@@ -319,13 +326,21 @@ void ScOvSph::Along(const Real *n, ScOvShell &g) const {
   ScOvFit(g.pc, g.nc*s*s, 4);
   ScOvFit(g.br, g.nc);
   ScOvFit(g.fr, g.nc, 4);
+  ScOvFit(g.qd, g.nc, 4);
+  ScOvFit(g.pu, fk*(f2 + 1), 3);
   const ScOvShell q = g;
   par_for("vet_foot_corner", DevExeSpace(), 0, fk - 1, 0, f2,
   KOKKOS_LAMBDA(const int k, const int j) {
     const ScDd sn(h.t(j,0), h.t(j,2));
     const ScDd X[3] = {sn*ScDd(h.p(k,0), h.p(k,2)), sn*ScDd(h.p(k,1), h.p(k,3)),
                        ScDd(h.t(j,1), h.t(j,3))};
-    ScOvAcross(q, k*(h.f2 + 1) + j, a, X);
+    const int i = k*(h.f2 + 1) + j;
+    ScOvAcross(q, i, a, X);
+    // (mixed_foot_sphere: the corner on the sphere)
+    const Real U[3] = {h.tu(j,0)*h.p(k,0), h.tu(j,0)*h.p(k,1), h.tu(j,1)};
+    q.pu(i,0) = a[0]*U[0] + a[1]*U[1] + a[2]*U[2];
+    q.pu(i,1) = a[3]*U[0] + a[4]*U[1] + a[5]*U[2];
+    q.pu(i,2) = v[0]*U[0] + v[1]*U[1] + v[2]*U[2];
   });
   par_for("vet_foot_facet", DevExeSpace(), 0, c3 - 1, 0, c2 - 1,
   KOKKOS_LAMBDA(const int k, const int j) {
@@ -350,6 +365,11 @@ void ScOvSph::Along(const Real *n, ScOvShell &g) const {
     at(k*s, (j + 1)*s, x[1], y[1]);
     at((k + 1)*s, (j + 1)*s, x[2], y[2]);
     at((k + 1)*s, j*s, x[3], y[3]);
+    // (mixed_foot_sphere: the grid corners by label 2 (I + 1/2) + (J + 1/2), I along
+    // theta, J along phi, as fr below)
+    for (int l = 0; l < 4; ++l) {
+      q.qd(c,l) = (((k + l % 2)*s) % h.fk)*(h.f2 + 1) + (j + l/2)*s;
+    }
     q.fr(c,0) = 0.5*((x[1] - x[0]) + (x[2] - x[3])).h;   // (along theta, phi)
     q.fr(c,1) = 0.5*((y[1] - y[0]) + (y[2] - y[3])).h;
     q.fr(c,2) = 0.5*((x[3] - x[0]) + (x[2] - x[1])).h;
@@ -843,14 +863,18 @@ void RadiationVet::ScOvTable() {
     }
     Kokkos::realloc(T.dp[p], n0 + T.nd[p][1]);
     auto dp_ = T.dp[p];
+    // (mixed_foot_sphere: every donor's central slopes, limb cells too, if its
+    // neighbours are in the band, as the cubed sphere's)
+    const bool sph = (T.sq > 0);
     par_for("vet_foot_pack", DevExeSpace(), 0, n0 + T.nd[p][1] - 1,
     KOKKOS_LAMBDA(const int c) {
       if (c >= na && c < n0) {return;}
       int d, l, k, j;
       ScShCode(D_(c), n, c3*c2, c2, 0, 0, d, l, k, j);
       const int m = b1(l), br = mr_(m,k,j,d);
-      const int64_t s = (mr_(m,k-1,j,d) == br && mr_(m,k+1,j,d) == br &&
-                         mr_(m,k,j-1,d) == br && mr_(m,k,j+1,d) == br);
+      const int64_t s = sph ? (k >= 1 && k < c3 - 1 && j >= 1 && j < c2 - 1)
+                            : (mr_(m,k-1,j,d) == br && mr_(m,k+1,j,d) == br &&
+                               mr_(m,k,j-1,d) == br && mr_(m,k,j+1,d) == br);
       const int64_t a = (k >= wb + s && k < wb + nx3 - s && j >= wb + s &&
                          j < wb + nx2 - s);
       dp_(c) = d | (static_cast<int64_t>(k) << 10) | (static_cast<int64_t>(j) << 24) |
