@@ -271,8 +271,36 @@ def pairs(fa, fb):
     return zip(fa, fb)
 
 
+_VEC_GROUPS = (('velx', 'vely', 'velz'), ('vet_f1', 'vet_f2', 'vet_f3'),
+               ('vet_phi1', 'vet_phi2', 'vet_phi3'), ('mom1', 'mom2', 'mom3'),
+               ('bcc1', 'bcc2', 'bcc3'))
+
+
+def group_scales(get, names, mask=None):
+    """{name: scale} of the variables that belong to a group (USER tensor rule, XTALK
+    2026-12-13): a vector triple by its max magnitude, the tensor vet_d11..d33 by its
+    max |trace|, so a component that is zero by symmetry is not normalised by its own
+    round-off.  get(name) -> array; mask(name) -> boolean array of the cells counted
+    (or None).  Variables not listed keep their own max (the caller's default)."""
+    sc = {}
+    for g in _VEC_GROUPS:
+        if all(v in names for v in g):
+            m = np.sqrt(sum(np.asarray(get(v), float)**2 for v in g))
+            m = m[mask(g[0])] if mask is not None else m
+            m = m[np.isfinite(m)]
+            s = float(m.max()) if m.size else 0.0
+            sc.update((v, s) for v in g)
+    if all(v in names for v in ('vet_d11', 'vet_d22', 'vet_d33')):
+        tr = np.abs(get('vet_d11') + get('vet_d22') + get('vet_d33'))
+        tr = tr[np.isfinite(tr)]
+        s = float(tr.max()) if tr.size else 0.0
+        sc.update((v, s) for v in names if v.startswith('vet_d') and v[5:].isdigit())
+    return sc
+
+
 def _bin_diff(f, g, dfloor=None):
-    """(max |x - y|, max over variables of max |x - y| / max |x|) of two dumps.  dfloor
+    """(max |x - y|, max over variables of max |x - y| / scale) of two dumps; scale is
+    max |x|, or the group's scale for vectors and the VET tensor (group_scales).  dfloor
     (GPU|CPU pairs): the velocities and momenta of cells at the density floor in either
     dump (dens <= dfloor (1 + 1e-12): round-off chaotic floor gas) are left out, unless
     not finite."""
@@ -283,8 +311,11 @@ def _bin_diff(f, g, dfloor=None):
     fl = (np.minimum(x['dens'], y['dens']) <= dfloor*(1.0 + 1e-12) if dfloor is not None
           and 'dens' in x['_names'] else False)
     dk = lambda k: absdiff(x[k], y[k])*np.where(fl & k.startswith(('vel', 'mom')), 0.0, 1.0)
-    d = [(float(np.nan_to_num(dk(k), nan=np.inf).max()), float(np.abs(x[k]).max()))
-         for k in x['_names']]
+    msk = (lambda k: ~fl if k.startswith(('vel', 'mom')) else np.ones(x[k].shape, bool)
+           ) if fl is not False else None
+    gs = group_scales(lambda k: x[k], x['_names'], msk)
+    d = [(float(np.nan_to_num(dk(k), nan=np.inf).max()),
+          gs.get(k, float(np.abs(x[k]).max()))) for k in x['_names']]
     return max(a for a, _ in d), max(a/b if 0 < b < np.inf else a for a, b in d)
 
 
@@ -325,12 +356,21 @@ def compare_dirs(a, b, last_only=False, dfloor=None):
             if c in lx and x.shape[1] == y.shape[1]:
                 q = lx.index(c)
                 x, y = np.delete(x, q, 1), np.delete(y, q, 1)
+                lx = lx[:q] + lx[q + 1:]
         if last_only and y.shape[1] == x.shape[1] and len(y) <= len(x):
             x = x[len(x) - len(y):]
         if x.shape != y.shape:
             return n, np.inf, np.inf
         d = absdiff(x, y).max(axis=0)
         s = np.abs(x).max(axis=0)
+        # '1-mom', '2-mom', '3-mom' (and n-KE ...): one vector, by its max magnitude
+        grp = {}
+        for q, c in enumerate(lx[:x.shape[1]]):
+            if len(c) > 2 and c[0] in '123' and c[1] == '-':
+                grp.setdefault(c[2:], []).append(q)
+        for qs in grp.values():
+            if len(qs) > 1:
+                s[qs] = np.sqrt((x[:, qs]**2).sum(axis=1)).max()
         s = np.where(np.isfinite(s), s, 0.0)
         mx = max(mx, float(d.max()))
         mr = max(mr, float(np.max(np.where(s > 0, d/np.where(s > 0, s, 1.0), d))))
