@@ -1599,7 +1599,9 @@ class RadiationVet {
   bool HrTdOldHave() const {return vgd_tdo.is_allocated() || vgd_tdohv;}
   void HrTdOldDev();
   void HrTdOldPut(const bool async);
-  void HrTdOldSync() {if (vgd_tdoxp) {vgd_tdox.fence(); vgd_tdoxp = false;}}
+  void HrTdOldSync() {
+    if (vgd_tdoxp) {vgd_tdox.fence(); vgd_tdoxp = false;}
+  }
   bool HrTdLateReady() const;
   bool HrTdLate2() const;
   void HrTdBdfVec();
