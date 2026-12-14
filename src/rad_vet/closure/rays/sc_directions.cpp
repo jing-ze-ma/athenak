@@ -409,6 +409,19 @@ int64_t RadiationVet::RotBlock(const int cyc) const {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn int64_t RadiationVet::RotPrevBlock
+//! \brief rotation block of the step before this cycle's (the same dt): RotBlock of a
+//! step that starts at t - dt
+
+int64_t RadiationVet::RotPrevBlock() const {
+  const Mesh *pm = pmy_pack->pmesh;
+  if (!(vgd_rot_dt > 0.0) || !(pm->dt > 0.0)) return RotBlock(pm->ncycle);
+  const Real t0 = pm->time - pm->dt;
+  const Real h = (pm->dt < vgd_rot_dt) ? 0.5*pm->dt : 0.0;
+  return static_cast<int64_t>(std::floor((t0 + h)/vgd_rot_dt));
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn Real RadiationVet::RotAlignDt
 //! \brief vet_gd_rotate_align (Mesh::NewTimeStep, after the global min): reach the next
 //! boundary k dt_rot in n = ceil(rem/dt) equal steps, dt' = rem/n >= dt/2.

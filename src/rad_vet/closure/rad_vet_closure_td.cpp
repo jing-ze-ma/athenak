@@ -320,6 +320,9 @@ void RadiationVet::HrTdLatePrep() {
   if (!vray_ready) VetRayInit();
   const Real al = (vgd_slab == 1) ? ScSlabKey(RotBlock(pmy_pack->pmesh->ncycle))
                                   : RotAngle(pmy_pack->pmesh->ncycle);
+  // a rotating set's switch step: two builds anyway (HrTdLateReady), its first build
+  // turns tables and bath sums from the last step's set (ScBuild), as the straight run
+  if (al != vgd_alpha && ScRotOn()) return;
   if (al != vgd_alpha) ScTables(al);
   vgd_cur = DevExeSpace();
   ScCutSet();

@@ -692,7 +692,15 @@ void RadiationVet::ScInit() {
   if (ScRotOn()) {
     vgd_tex = Kokkos::Experimental::partition_space(DevExeSpace(), 1)[0];
   }
-  ScTables((vgd_slab == 1) ? ScSlabKey(RotBlock(pm->ncycle)) : RotAngle(pm->ncycle));
+  // a restart (cycle > 0) of a rotating set: the tables and x1 bath sums the straight
+  // run holds at this cycle's start, the last step's set's; a switch step's build turns
+  // them (ScBuild), as in the straight run (rot_bath_rst: bitwise)
+  if (vgd_slab == 1) {
+    ScTables(ScSlabKey(RotBlock(pm->ncycle)));
+  } else {
+    ScTables((ScRotOn() && pm->ncycle > 0) ? RotAngleBlk(RotPrevBlock())
+                                           : RotAngle(pm->ncycle));
+  }
   ScHalfSum();
 }
 
