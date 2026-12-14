@@ -1,0 +1,12 @@
+# BSGIC (a) CONVECTIVE: mode mesa on MESA's own T(P), fmlt carried; profile209.data (L. Ma BSG model 209, md5 ecf601a1); bsg production setup: wall 20 Rsun, x1max 80 Rsun,
+# gravity-only atmosphere (atm_rad 0, as bsgC2/C3), no seam, deck tables Z 0.008 (= MESA's z_mass_fraction_metals), ideal gas mu from MESA
+name: bsg209C
+star: {L: 5.54471551e+38, R_ph_rsun: 50.565669850605332, GM: 2.63948366e+27}
+composition: {X: 0.712, Y: 0.28, Z: 0.008, mixture: GS98, a_metal: 16.0}
+mesa_profile: {path: /scratch/jma/profile209.data, format: mesa}
+opacity: {rosseland: /scratch/jma/auditfm/in/fp/bsg/rosseland_mesakap_gs98_x0.70_z0.008.txt, planck: /scratch/jma/auditfm/in/fp/bsg/planck_ext2_gs98_x0.70_z0.008.txt}
+eos: {dump: /scratch/jma/bsgic/eos_ideal_mu0.615.txt}
+r_in: {rule: explicit, r_cm: 1.3914e12, bottom_rsun: 18.0}
+r_top: {x1max_cm: 5.5656e12}
+seam: {enable: false}
+grid: {atm_rad: 0}

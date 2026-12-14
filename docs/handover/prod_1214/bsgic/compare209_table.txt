@@ -1,0 +1,40 @@
+# BSGIC compare209: kappa = deck kappa_R (rosseland_mesakap_gs98_x0.70_z0.008.txt) on each profile; tau_R from each profile's own top; P = P_gas(ideal mu) + aT^4/3 (MESA: its logP); L_rad/L: column F_r (C/R files), MESA log_Lrad/L, Athena++ diffusion of its Er
+# profile                                point        r/Rsun       T[K]  rho[g/cc]     P[cgs]   kappa  Lrad/L
+  profile209 (MESA zone centres)         wall        20.0333 1.0687e+06 5.9705e-05 1.1917e+10  0.4722  1.0000
+  profile209 (MESA zone centres)         Fe bump     39.7464 1.7855e+05 5.8655e-08 3.9786e+06  1.5350  0.8010
+  profile209 (MESA zone centres)         anchor      50.0685 2.1490e+04 1.7762e-10 1.0310e+03  0.8777  1.0000
+  profile209 (MESA zone centres)         photosph    50.3812 1.7617e+04 8.3953e-11 4.3383e+02  0.8610  1.0000
+  profile209 (MESA zone centres)         top         50.5656 1.5836e+04 4.7643e-11 2.5573e+02  0.7941  1.0000
+  Linhao cgs6 (MESA_profile_combined)    wall        20.0000 1.0772e+06 6.1098e-05 1.2221e+10  0.4721  1.0000
+  Linhao cgs6 (MESA_profile_combined)    Fe bump     41.7314 1.6811e+05 4.2696e-08 2.9769e+06  1.4213  1.0000
+  Linhao cgs6 (MESA_profile_combined)    anchor*     47.7264 7.5560e+04 5.3478e-09 1.3639e+05  0.8888  1.0000
+  Linhao cgs6 (MESA_profile_combined)    photosph*   47.7264 7.5560e+04 5.3478e-09 1.3639e+05  0.8888  1.0000
+  Linhao cgs6 (MESA_profile_combined)    top         48.3179 7.0253e+04 3.4488e-09 9.3921e+04  0.8273  1.0000
+  production bsgC3 (C)                   wall        20.0000 1.0772e+06 6.1098e-05 1.2221e+10  0.4721  1.0000
+  production bsgC3 (C)                   Fe bump     41.7314 1.6811e+05 4.2696e-08 2.9769e+06  1.4213  1.0000
+  production bsgC3 (C)                   anchor      52.4779 2.0401e+04 1.3078e-10 7.9465e+02  0.8305  1.0000
+  production bsgC3 (C)                   photosph    53.0054 1.5622e+04 3.6657e-11 2.2701e+02  0.7253  1.0000
+  production bsgC3 (C)                   top         82.9996 1.5489e+04 1.0000e-20 1.4514e+02  0.3231  0.0000
+  production R (ic_ma2026_f0)            wall        20.0000 1.0772e+06 6.1098e-05 1.2221e+10  0.4721  1.0000
+  production R (ic_ma2026_f0)            Fe bump     41.7314 1.6811e+05 4.2696e-08 2.9769e+06  1.4213  1.0000
+  production R (ic_ma2026_f0)            anchor      52.4779 2.0401e+04 1.3078e-10 7.9465e+02  0.8305  1.0000
+  production R (ic_ma2026_f0)            photosph    53.0054 1.5622e+04 3.6657e-11 2.2701e+02  0.7253  1.0000
+  production R (ic_ma2026_f0)            top         82.9996 1.5489e+04 1.0000e-20 1.4514e+02  0.3231  0.0000
+  (a) bsg209C convective                 wall        20.0000 1.0726e+06 6.0410e-05 1.2097e+10  0.4723  1.0000
+  (a) bsg209C convective                 Fe bump     39.7644 1.7790e+05 5.8160e-08 3.9251e+06  1.5361  0.8018
+  (a) bsg209C convective                 anchor      50.1076 2.1206e+04 1.6208e-10 9.7464e+02  0.8591  1.0000
+  (a) bsg209C convective                 photosph    50.4652 1.7287e+04 6.6074e-11 3.7966e+02  0.7986  1.0000
+  (a) bsg209C convective                 top         92.1172 1.5908e+04 1.0000e-16 1.6152e+02  0.3176  1.0000
+  (a) bsg209C convective                 max fmlt 0.1983
+  (b) bsg209R radiative                  wall        20.0000 1.0718e+06 6.0579e-05 1.2105e+10  0.4727  1.0000
+  (b) bsg209R radiative                  Fe bump     41.5282 1.6787e+05 4.3218e-08 2.9836e+06  1.4274  1.0000
+  (b) bsg209R radiative                  anchor      51.7887 2.0578e+04 1.5522e-10 8.8402e+02  0.8833  1.0000
+  (b) bsg209R radiative                  photosph    52.1434 1.6268e+04 7.1812e-11 3.3458e+02  0.9187  1.0000
+  (b) bsg209R radiative                  top         92.4098 1.5675e+04 1.0000e-16 1.5224e+02  0.3173  1.0000
+  (b) bsg209R radiative                  max fmlt 0.0000
+  Athena++ prod_seeded t=0 (shell mean)  wall        20.1571 1.0584e+06 5.7718e-05 1.1352e+10  0.4718  0.9371
+  Athena++ prod_seeded t=0 (shell mean)  Fe bump     41.6407 1.6952e+05 4.3097e-08 3.0621e+06  1.4209  1.0048
+  Athena++ prod_seeded t=0 (shell mean)  anchor      51.9532 6.4245e+04 4.6408e-10 4.6961e+04  0.5121  2.3576
+  Athena++ prod_seeded t=0 (shell mean)  photosph    52.2657 6.3729e+04 2.0751e-10 4.3371e+04  0.4568  5.8389
+  Athena++ prod_seeded t=0 (shell mean)  top         59.8440 6.3364e+04 6.1524e-14 4.0655e+04  0.3574 -0.0000
+# * profile ends below 49 Rsun: tau from its own top, not a photosphere (MESA: its tau column photosphere_r 50.5657)

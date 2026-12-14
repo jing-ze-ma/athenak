@@ -1,0 +1,8 @@
+### NOTE: parameter 'star_ic_balance_t' in block 'problem' is absent from the input: added from the command line (= newton)
+star_vet: star_ic_balance_t = newton: the column's rows: max |RE| 0.0299529 (r 3.42959e+12), max |HSE| -0.0106037 (r 3.41872e+12)
+star_vet: star_ic_balance_t = newton: 9 iterations, max |R| 1.74305e-13 (RE row, cell 71); anchor T x 0.752127 rho x 1, wall rho x 1 T x 0.99838
+star_vet: star_ic_balance_t = newton (pin rho): max |dln T| 0.28485, max |dln rho| 0.146578 below the anchor
+### WARNING star_vet: star_ic_balance_t = newton: anchor T shift -0.247873 > 5 %
+star_vet: star_ic_balance_t = diffusion: 9 cells above the anchor to the taper top; anchor cell 144 (r 3.48394e+12, tau_R from the top 3), 9 sweeps (last change 1.74305e-13); max |rho/rho_col - 1| 0.136342 at r 3.4622e+12, max |T/T_col - 1| 0.114733 at r 3.47307e+12; wall rho 1 T 0.99838 x the column's
+<rad_vet> clean_init steady: converged after 3 passes, large-step residual 2.356e-10, then 1 passes at the run's dt, last change 5.461e-14 (tol 1.0e-08; 6 formal solutions); radiation E 4.0554862955e+45 -> 4.0268366626e+45, F/c 6.3555e+39 0.0000e+00 0.0000e+00 -> 5.4447e+39 -7.8649e+22 2.4633e+23 (volume sums)
+elapsed=1.046105e+02 cycle=10 time=3.305314e+03 dt=3.304753e+02

@@ -1,0 +1,17 @@
+mesh/nx2=32
+mesh/nx3=32
+meshblock/nx2=16
+meshblock/nx3=16
+mesh/layout_tile=16
+mesh/layout_tile_x1=16
+problem/star_ic_linhao=false
+problem/star_seed=0
+problem/star_ic_balance=true
+problem/star_ic_balance_t=newton
+units/mu=0.615
+rad_vet/temp_unit_kelvin=7.3967502555e-09
+rad_vet/arad=2.2647217272e-47
+rad_vet/implicit_flux_x1min=2.279110626602e13
+problem/star_gm_column=true
+problem/star_gm=2.6165572683e27
+problem/star_ic_file=/scratch/jma/bsgic/out/bsg209R/ic_bsg209R.txt
