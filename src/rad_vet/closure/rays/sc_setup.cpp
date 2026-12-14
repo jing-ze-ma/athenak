@@ -587,7 +587,7 @@ void RadiationVet::ScInit() {
         }
       }
   #endif
-      if (vgd_gband && !vgd_cfoot) {wneed = nmax;}   // (a pole: donors all around)
+      if (vgd_gband) {wneed = nmax;}   // (at a pole: donors all around)
       vgd_w = std::min(wneed, nmax);
       if (pass == 0 && raw_ok && wneed > nmax) {
         vgd_raw = true;
@@ -603,7 +603,7 @@ void RadiationVet::ScInit() {
       // several MeshBlocks along x1, x1 periodic slab (the exit shells' bands are read
       // by the next pass), a table's reads near the poles: every shell at the full band,
       // the x1 ghosts too
-      if (vgd_nb1 > 1 || (slb && vet_x1per) || (vgd_gband && !vgd_cfoot)) {
+      if (vgd_nb1 > 1 || (slb && vet_x1per) || vgd_gband) {
         vgd_wsh.assign(c1, vgd_w);
         vgd_wsi = vgd_wsh;
         vgd_wso = vgd_wsh;
