@@ -491,9 +491,12 @@ void RadiationVet::WriteBack() {
         x.w(m,CLW_PW,k,j,i) = fabs(den - eg - wk - wp)/fmax(fabs(e) +
             fabs(x.w(m,CLW_EO,k,j,i)) + fabs(x.w(m,CLW_EI,k,j,i)), 1.0e-300);
         // the cone of the floors: E gives the gas the energy beyond the solve's exchange
-        // (rd < 0: a root at tfloor) only down to max(e_floor, |F|/c); what it keeps the
-        // gas lacks, and the gas raise's chain below (kinetic energy, column, hand-on)
-        // funds it: E keeps the beam it carries, F untouched, no momentum moved
+        // (rd < 0: a root at tfloor, or the linear solve's E-row residual) only down to
+        // max(e_floor, |F|/c); what it keeps, rdl - rd, is taken from the radiation of
+        // the cell's radial column (pfd, as implicit_pos_floor_cons), not from the gas:
+        // the gas still gets its root eg (COLDHALO 12-14: the residual, ~1e-5 E, put on
+        // a floor-density gas of eint ~1e-7 E wiped it to tfloor every stage in the
+        // free-streaming halo).  E keeps the beam it carries, F untouched, no momentum
         const Real fcn = sqrt(SQR(x.fcell(m,0,k,j,i)) + SQR(x.fcell(m,1,k,j,i)) +
                               SQR(x.fcell(m,2,k,j,i)))/x.c;
         const Real rdl = (rd < 0.0) ? fmin(fmax(rd, fmax(efl, fcn) - e), 0.0) : rd;
@@ -501,6 +504,7 @@ void RadiationVet::WriteBack() {
         if (!prb && rdl != rd) {
           Kokkos::atomic_add(&pc_(VET_POS_CONE), 1.0);
           SlotAdd(psl, VET_POS_CONE_DE, m, k, j, i, (rdl - rd)*CellVolume(x, m, k, j, i));
+          pfd(m,k,j,i) += (rdl - rd)*CellVolume(x, m, k, j, i);
         }
         if (prb) {   // less E's round-off and e_floor: a limited cell stays above it
           const Real q = x.w(m,CLW_Q,k,j,i);
@@ -509,7 +513,7 @@ void RadiationVet::WriteBack() {
               fabs(wp) + fabs(x.w(m,CLW_X,k,j,i)) + fabs(x.w(m,CLW_EO,k,j,i)));
           return;
         }
-        den -= rdl + wp - (pdv ? pdq(m,k,j,i) : 0.0);
+        den -= rd + wp - (pdv ? pdq(m,k,j,i) : 0.0);   // (the column pays rdl - rd)
         wsl = wp;
         // a gas eint below e_min = max(e(rho, tfloor), 1e-3 x its old eint) is raised to
         // it with energy from the cell's E above e_floor (gas + E kept; counted)
