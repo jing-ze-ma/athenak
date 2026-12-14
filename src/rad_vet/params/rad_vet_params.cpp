@@ -29,8 +29,10 @@ namespace radvet {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::CheckKeys
 //! \brief the removed <rad_vet> / <time> / <hydro> / <mhd> / <mesh> / <problem> keys:
-//! FATAL where an input, the command line or a restart file names one (restart files of
-//! older codes are not supported)
+//! FATAL where an input or the command line names one.  A restart file's embedded
+//! input (GetOrAdd recorded the defaults of the run that wrote it) may name a removed
+//! key at its old default (the "=v" value, or rdef's old mesh-dependent default):
+//! ignored with one line; at another value FATAL
 
 void RadiationVet::CheckKeys(ParameterInput *pin) {
   // block/key (* ends a prefix), first match: nullptr read, "=v" the one value decks of
@@ -141,6 +143,13 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"time/dt_retry_audit", "=false"}, {"time/dt_retry_force_cycle2", "=-1"},
     {"time/dt_retry_poison_cells", ""}, {"time/dt_retry_poison_n", ""},
     {"time/dt_retry_views_add", ""} };
+  // the old defaults of removed keys a restart file records whose default was not one
+  // value (GetOrAdd* by the mesh): what a restart file of the last codes that read them
+  // (prod2r3, prod2r7) holds unless its deck named another value
+  Mesh *pmc = pmy_pack->pmesh;
+  const bool cs = pmc->use_cubed_sphere && !pmc->use_spherical_polar;
+  const std::string rdef[][2] = {{"rad_vet/mixed_foot_sphere", cs ? "4" : "0"},
+                                 {"rad_vet/mixed_foot_surface", cs ? "true" : "false"} };
   for (InputBlock &ib : pin->block) {
     const std::string &bn = ib.block_name;
     if (bn != "rad_vet" && bn != "time" && bn != "hydro" && bn != "mhd" && bn != "mesh" &&
@@ -152,10 +161,23 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
         const size_t n = p.size() - (p.back() == '*');
         if (k.compare(0, n, p, 0, n) != 0 || (n == p.size() && k.size() != n)) continue;
         if (t[1] == nullptr) break;
-        if (t[1][0] != '=' || !ParameterInput::SameValue(ln.param_value, t[1] + 1)) {
+        const bool rst = (ln.origin == ParameterInput::kOriginRestart);
+        std::string old = (t[1][0] == '=') ? std::string(t[1] + 1) : std::string();
+        for (const auto &r : rdef) {
+          if (r[0] == k) old = r[1];
+        }
+        const bool at_old = !old.empty() &&
+                            ParameterInput::SameValue(ln.param_value, old);
+        if (rst && at_old) {   // (a restart file's recorded default: no effect)
+          if (global_variable::my_rank == 0) {
+            std::cout << "CLEAN WARNING restart: <" << k << "> = " << ln.param_value
+                      << " from the restart file: a removed key at its old default, "
+                      << "ignored" << std::endl;
+          }
+        } else if (t[1][0] != '=' || !at_old) {
           RadVetFatal("<" + k + "> = " + ln.param_value + ": the key was removed; remove "
-                      "it from the input (restart files of older codes are not "
-                      "supported: start fresh)");
+                      "it from the input" + (rst ? " (from the restart file: not its old "
+                      "default, the restarted run would differ: start fresh)" : ""));
         }
         ln.accessed = true;
         break;
