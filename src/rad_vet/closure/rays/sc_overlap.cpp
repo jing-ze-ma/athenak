@@ -872,13 +872,14 @@ void RadiationVet::ScOvTable() {
       int d, l, k, j;
       ScShCode(D_(c), n, c3*c2, c2, 0, 0, d, l, k, j);
       const int m = b1(l), br = mr_(m,k,j,d);
-      const int64_t s = sph ? (k >= 1 && k < c3 - 1 && j >= 1 && j < c2 - 1)
-                            : (mr_(m,k-1,j,d) == br && mr_(m,k+1,j,d) == br &&
-                               mr_(m,k,j-1,d) == br && mr_(m,k,j+1,d) == br);
+      // (the neighbours on its branch: bits 54..57, ScOvOneSide)
+      const int64_t nb = (mr_(m,k-1,j,d) == br) | ((mr_(m,k+1,j,d) == br) << 1) |
+                         ((mr_(m,k,j-1,d) == br) << 2) | ((mr_(m,k,j+1,d) == br) << 3);
+      const int64_t s = sph ? (k >= 1 && k < c3 - 1 && j >= 1 && j < c2 - 1) : (nb == 15);
       const int64_t a = (k >= wb + s && k < wb + nx3 - s && j >= wb + s &&
                          j < wb + nx2 - s);
       dp_(c) = d | (static_cast<int64_t>(k) << 10) | (static_cast<int64_t>(j) << 24) |
-               (static_cast<int64_t>(l) << 38) | (s << 60) | (a << 61);
+               (static_cast<int64_t>(l) << 38) | (nb << 54) | (s << 60) | (a << 61);
     });
     Kokkos::realloc(T.lz[p], T.nl[p]);
     auto z_ = T.lz[p];
@@ -1223,6 +1224,7 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
                   j + ((f == 3) ? -1 : (f == 4)), s);
       }
     }
+    if (sl) {ScOvOneSide(v, (x >> 54) & 0xf);}
     q_(c,0) = v[0];
     ScOvSlope(v, sl, q_(c,1), q_(c,2), sth ? gj_(lgs.o(m,0) + j - wb + gj0) : 0.5);
   });
