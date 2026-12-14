@@ -124,7 +124,8 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"mhd/floor_tracer_fmax", "=0.01"}, {"mhd/floor_tracer_margin", "=2"},
     {"mhd/rad_signal_speed_inertia", "=false"}, {"mhd/split_bval_fast", "=true"},
     {"mhd/wb_weight", "=true"}, {"mhd/wb_w_eta", "=1e-4"}, {"mhd/wb_w_m0", "=0.2"},
-    {"mhd/wb_w_m1", "=0.5"}, {"mhd/wb_w_r0", "=0.1"}, {"mhd/wb_w_r1", "=0.3"} };
+    {"mhd/wb_w_m1", "=0.5"}, {"mhd/wb_w_r0", "=0.1"}, {"mhd/wb_w_r1", "=0.3"},
+    {"mesh/polar_ring_avg_filter", "=average"} };
   for (InputBlock &ib : pin->block) {
     const std::string &bn = ib.block_name;
     if (bn != "rad_vet" && bn != "time" && bn != "hydro" && bn != "mhd" && bn != "mesh" &&
