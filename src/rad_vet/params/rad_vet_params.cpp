@@ -307,6 +307,16 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     if (pin->DoesParameterExist("rad_vet","verbose")) {
       cln_verbose = pin->GetInteger("rad_vet","verbose");
     }
+    // the closure line's realisability halvings taken over the mesh (0), each cell (1)
+    // or each x1 shell (2, the default; the mesh where the MeshBlocks do not span x1):
+    // ClosureExtrap (LZDIAG 12-14)
+    cln_line_scope = pin->GetOrAddInteger("rad_vet", "closure_line_scope", 2);
+    if (cln_line_scope < 0 || cln_line_scope > 2) {
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                << std::endl << "<rad_vet>/closure_line_scope must be 0, 1 or 2"
+                << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
     // the Newton passes' budget: each row relative to the cell's step budget (sum of its
     // gross terms), tolerance newton_conv_kappa x the step's time-error estimate within
     // [newton_tol, newton_conv_max], Eisenstat-Walker BiCGStab in that norm (max norm);

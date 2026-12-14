@@ -756,7 +756,9 @@ class RadiationVet {
   // the closure line reaches at most this many set spacings ahead (consecutive steps,
   // dt growth); farther (a backward-Euler set's spacing g dt) it holds
   static constexpr Real kLineReach = 1.5;
-  static constexpr int kLineHalvings = 8;   // the closure line, per cell: then hold
+  static constexpr int kLineHalvings = 8;   // the closure line's halvings: then hold
+  int cln_line_scope = 2;       // the halvings' scope: 0 mesh, 1 cell, 2 x1 shell
+  bool cln_scope_said = false;  // (the scope that ran, printed once)
   // a rotating set: stage 1's line reaches across a set switch (an anchor in another
   // rotation block than the stage: the switch step and the next), so its O(1) set jump
   // is the first iterate's closure error; one closure pass leaves an O(1) part of it,

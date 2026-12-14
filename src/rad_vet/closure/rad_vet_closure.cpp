@@ -197,9 +197,10 @@ void RadiationVet::ClosureAfterSolve() {
 //! sdirk2: stage 1 the line through the last two steps' stage-1 sets, stage 2 the line
 //! through the last and this step's: a time difference of two converged sets of one kind
 //! (not a backward-Euler set, not across a ring reset), reaching at most kLineReach set
-//! spacings ahead, else the latest set is held. Each ray-holding cell takes the line's
-//! weight halved until its own extrapolate is realisable (BPRIME 12-14: per cell, not
-//! mesh-global; at no halving the line itself);
+//! spacings ahead, else the latest set is held. The line's weight is halved until the
+//! ray-holding cells' extrapolates are realisable, the fewest halvings taken over a scope
+//! (closure_line_scope: 0 the mesh, 1 each cell, 2 each x1 shell; at no halving the line
+//! itself);
 //! cells without rays keep the latest moments (counted); first step, restart and
 //! backward Euler use t^n alone (or build it)
 
@@ -290,60 +291,142 @@ void RadiationVet::ClosureExtrap() {
   const bool hk = ns > CLN_KMC;   // cs: k- held
   auto valid = cln_v;
   SolveArgs x = MakeArgs();
-  int nguard = 0, hmax = 0, nh = 0;
-  Kokkos::parallel_reduce("cln_extrap",
-                          Kokkos::RangePolicy<DevExeSpace>(0, (nmb1 + 1)*nk*nj*ni),
-  KOKKOS_LAMBDA(const int t, int &ng, int &hm, int &nc) {
-    const int i = is + t%ni;
-    const int j = js + (t/ni)%nj;
-    const int k = ks + (t/(ni*nj))%nk;
-    const int m = t/(ni*nj*nk);
-    Real q[CLN_NQ];   // cs: also k- (CLN_KMC)
-    const int kr = k - ks, jr = j - js, ir = i - is;
-    // the cell's own weight wx 2^-h, h the fewest halvings (kLineHalvings: hold, 0) at
-    // which a cell with rays in both sets has a realisable extrapolate (BPRIME 12-14:
-    // one bad thin cell halved the whole mesh's weight, a hold in thick gas too); at
-    // h = 0 the same expressions as the line at wx itself
-    Real wm = wx;
-    if (line && ma(m,CLN_J,kr,jr,ir) > 0.0 && mb(m,CLN_J,kr,jr,ir) > 0.0) {
-      int h = 0;
-      for (; h < kLineHalvings; ++h, wm *= 0.5) {
-        for (int n = 0; n < CLN_NQ; ++n) {
-          q[n] = (n >= ns) ? 0.0 :
-                 mb(m,n,kr,jr,ir) + wm*(mb(m,n,kr,jr,ir) - ma(m,n,kr,jr,ir));
+  // the line's realisability halvings h (weight wx 2^-h, kLineHalvings: hold, w = 0),
+  // the fewest at which the cells with rays in both sets have a realisable extrapolate,
+  // taken over a scope (closure_line_scope, LZDIAG 12-14): 0 the mesh (one bad thin cell
+  // halves every cell's weight, a hold in thick gas too), 1 each cell its own (BPRIME
+  // 12-14: the weight then jumps between neighbouring thin cells, the moments of the
+  // line differ cell to cell where the rays changed most, and the thin top's L_z grows
+  // 10x a cycle, c444), 2 each x1 shell, by the global x1 cell index lx1 nx1 + i (any
+  // MeshBlocks along x1, a layered mesh's rows too; SMR/AMR: the mesh): the weight
+  // smooth laterally, the thick shells at wx.  First the line at wx itself (one
+  // pass, the common case: bitwise in every scope); only if a cell fails there the
+  // halvings and a second pass
+  int scope = cln_line_scope;
+  if (scope == 2 && pmy_pack->pmesh->multilevel) scope = 0;
+  int nb1 = 1;   // (MeshBlocks, or a layered mesh's rows, along x1)
+  for (int g = 0; scope == 2 && g < pmy_pack->pmesh->nmb_total; ++g) {
+    nb1 = std::max(nb1, pmy_pack->pmesh->lloc_eachmb[g].lx1 + 1);
+  }
+  const int nsh = (scope == 2) ? nb1*ni : 1;
+  if (line && !cln_scope_said && global_variable::my_rank == 0) {   // (once: which ran)
+    std::printf("<rad_vet> closure line halvings: scope %d (%s; closure_line_scope %d)\n",
+                scope, (scope == 0) ? "mesh" : ((scope == 1) ? "cell" : "x1 shell"),
+                cln_line_scope);
+  }
+  if (line) cln_scope_said = true;
+  DvceArray1D<int> hsh, shx;   // (the shells' halvings; each MeshBlock's lx1 nx1)
+  if (scope == 2) {
+    shx = DvceArray1D<int>("cln_line_x1", nmb1 + 1);
+    auto h = Kokkos::create_mirror_view(shx);
+    for (int m = 0; m <= nmb1; ++m) {
+      h(m) = pmy_pack->pmesh->lloc_eachmb[pmy_pack->gids + m].lx1*ni;
+    }
+    Kokkos::deep_copy(shx, h);
+  }
+  int nguard = 0, nbad = 0, hmax = 0, nh = 0, hm1 = 0, nh1 = 0;
+  bool halved = false;
+  for (int tr = 0; tr < 2; ++tr) {
+    if (tr == 1) {
+      if (scope != 1) {
+        hsh = DvceArray1D<int>("cln_line_h", nsh);
+        auto hs = hsh;
+        auto sx = shx;
+        Kokkos::parallel_reduce("cln_extrap_w",
+                                Kokkos::RangePolicy<DevExeSpace>(0, (nmb1 + 1)*nk*nj*ni),
+        KOKKOS_LAMBDA(const int t, int &hm, int &nc) {
+          const int i = is + t%ni, j = js + (t/ni)%nj, k = ks + (t/(ni*nj))%nk;
+          const int m = t/(ni*nj*nk), kr = k - ks, jr = j - js, ir = i - is;
+          if (!(ma(m,CLN_J,kr,jr,ir) > 0.0 && mb(m,CLN_J,kr,jr,ir) > 0.0)) return;
+          int h = 0;
+          for (Real w = wx; h < kLineHalvings; ++h, w *= 0.5) {
+            Real q[CLN_NQ];
+            for (int n = 0; n < CLN_NQ; ++n) {
+              q[n] = (n >= ns) ? 0.0 :
+                     mb(m,n,kr,jr,ir) + w*(mb(m,n,kr,jr,ir) - ma(m,n,kr,jr,ir));
+            }
+            if (q[CLN_J] > 0.0 && Realizable(x, q, m, k, j, i, hk)) break;
+          }
+          if (h > 0) Kokkos::atomic_max(&hs(nsh > 1 ? sx(m) + ir : 0), h);
+          hm = (h > hm) ? h : hm;
+          nc += (h > 0);
+        }, Kokkos::Max<int>(hmax), Kokkos::Sum<int>(nh));
+        auto hh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), hsh);
+#if MPI_PARALLEL_ENABLED
+        MPI_Allreduce(MPI_IN_PLACE, hh.data(), nsh, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
+#endif
+        Kokkos::deep_copy(hsh, hh);
+      }
+    }
+    halved = (tr == 1);
+    auto hs = hsh;
+    auto sx = shx;
+    const bool own = (tr == 1 && scope == 1);
+    Kokkos::parallel_reduce("cln_extrap",
+                            Kokkos::RangePolicy<DevExeSpace>(0, (nmb1 + 1)*nk*nj*ni),
+    KOKKOS_LAMBDA(const int t, int &ng, int &nb, int &hm, int &nc) {
+      const int i = is + t%ni;
+      const int j = js + (t/ni)%nj;
+      const int k = ks + (t/(ni*nj))%nk;
+      const int m = t/(ni*nj*nk);
+      Real q[CLN_NQ];   // cs: also k- (CLN_KMC)
+      const int kr = k - ks, jr = j - js, ir = i - is;
+      const bool both = ma(m,CLN_J,kr,jr,ir) > 0.0 && mb(m,CLN_J,kr,jr,ir) > 0.0;
+      Real wm = wx;
+      if (own && line && both) {   // scope 1: the cell's own fewest halvings
+        int h = 0;
+        for (; h < kLineHalvings; ++h, wm *= 0.5) {
+          for (int n = 0; n < CLN_NQ; ++n) {
+            q[n] = (n >= ns) ? 0.0 :
+                   mb(m,n,kr,jr,ir) + wm*(mb(m,n,kr,jr,ir) - ma(m,n,kr,jr,ir));
+          }
+          if (q[CLN_J] > 0.0 && Realizable(x, q, m, k, j, i, hk)) break;
         }
-        if (q[CLN_J] > 0.0 && Realizable(x, q, m, k, j, i, hk)) break;
+        if (h >= kLineHalvings) wm = 0.0;
+        hm = (h > hm) ? h : hm;
+        nc += (h > 0);
+      } else if (tr == 1 && !own) {   // scope 0, 2: the mesh's or the shell's
+        const int h = hs(nsh > 1 ? sx(m) + ir : 0);
+        wm = (h >= kLineHalvings) ? 0.0 : wx;
+        for (int c = 0; c < h && c < kLineHalvings; ++c) wm *= 0.5;
       }
-      if (h >= kLineHalvings) wm = 0.0;
-      hm = (h > hm) ? h : hm;
-      nc += (h > 0);
-    }
-    for (int n = 0; n < CLN_NQ; ++n) {
-      q[n] = (n >= ns) ? 0.0 :
-             mb(m,n,kr,jr,ir) + wm*(mb(m,n,kr,jr,ir) - ma(m,n,kr,jr,ir));
-    }
-    // the extrapolated moments must be those of a non-negative intensity
-    const bool ok = line && ma(m,CLN_J,kr,jr,ir) > 0.0 && q[CLN_J] > 0.0 &&
-                    Realizable(x, q, m, k, j, i, hk);
-    Real z = 0.0;   // (moments not finite are not replaced: StoreMoments)
-    for (int n = 0; n < CLN_NQ; ++n) z += CellMoment(n, KpSlot(x.cub)) ? q[n] : 0.0;
-    const bool rep = !ok && Kokkos::isfinite(z);
-    if (rep) {
-      if (line && mn(m,CLN_J,kr,jr,ir) > 0.0) ++ng;
-      // cubed sphere: face sums, held on both sides, stay extrapolated alike
-      for (int n = 0; n < ns; ++n) {
-        if (!x.cub || CellMoment(n)) q[n] = mn(m,n,kr,jr,ir);
+      for (int n = 0; n < CLN_NQ; ++n) {
+        q[n] = (n >= ns) ? 0.0 :
+               mb(m,n,kr,jr,ir) + wm*(mb(m,n,kr,jr,ir) - ma(m,n,kr,jr,ir));
       }
-    }
-    StoreMoments(cs, valid, q, m, k, j, i, KpSlot(x.cub), CLN_NQ);
-  }, Kokkos::Sum<int>(nguard), Kokkos::Max<int>(hmax), Kokkos::Sum<int>(nh));
-  if (line && cln_verbose > 0) {   // (verbose: the cells' halvings)
+      // the extrapolated moments must be those of a non-negative intensity
+      const bool ok = line && ma(m,CLN_J,kr,jr,ir) > 0.0 && q[CLN_J] > 0.0 &&
+                      Realizable(x, q, m, k, j, i, hk);
+      // (a cell the halvings are for: rays in both sets, not realisable at wm)
+      if (line && !ok && both) ++nb;
+      Real z = 0.0;   // (moments not finite are not replaced: StoreMoments)
+      for (int n = 0; n < CLN_NQ; ++n) z += CellMoment(n, KpSlot(x.cub)) ? q[n] : 0.0;
+      const bool rep = !ok && Kokkos::isfinite(z);
+      if (rep) {
+        if (line && mn(m,CLN_J,kr,jr,ir) > 0.0) ++ng;
+        // cubed sphere: face sums, held on both sides, stay extrapolated alike
+        for (int n = 0; n < ns; ++n) {
+          if (!x.cub || CellMoment(n)) q[n] = mn(m,n,kr,jr,ir);
+        }
+      }
+      StoreMoments(cs, valid, q, m, k, j, i, KpSlot(x.cub), CLN_NQ);
+    }, Kokkos::Sum<int>(nguard), Kokkos::Sum<int>(nbad), Kokkos::Max<int>(hm1),
+       Kokkos::Sum<int>(nh1));
+    if (own) {hmax = hm1; nh = nh1;}
+    if (tr == 1 || !line || !(GlobalReduce(static_cast<Real>(nbad), true) > 0.0)) break;
+  }
+  if (halved && cln_verbose > 0) {   // (verbose: the halvings)
     hmax = static_cast<int>(GlobalReduce(static_cast<Real>(hmax), true));
     nh = static_cast<int>(GlobalReduce(static_cast<Real>(nh), false));
-    if (hmax > 0 && global_variable::my_rank == 0) {
-      std::printf("<rad_vet> closure line cycle %d t2s %d: %d cells at their own "
-                  "halvings, at most %d (weight %.3e)\n", pmy_pack->pmesh->ncycle,
-                  t2_solve, nh, hmax, wx);
+    int nsc = 0;   // (the shells, or 1: the mesh, at a halving)
+    if (hsh.is_allocated()) {
+      auto hh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), hsh);
+      for (int s = 0; s < nsh; ++s) nsc += (hh(s) > 0);
+    }
+    if (global_variable::my_rank == 0) {
+      std::printf("<rad_vet> closure line cycle %d t2s %d scope %d: %d cells asked for "
+                  "halvings, at most %d (weight %.3e); %d of %d shells halved\n",
+                  pmy_pack->pmesh->ncycle, t2_solve, scope, nh, hmax, wx, nsc, nsh);
     }
   }
   cln_nguard = static_cast<int>(GlobalReduce(nguard, false));
