@@ -110,6 +110,15 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
         x.w(m,CLW_BT+n,k,j,i) = (p[n] + x.w(m,CLW_DM+n,k,j,i))/(uh(m,IDN,k,j,i)*x.c);
         if (x.apx) x.w(m,CLW_BC+n,k,j,i) = x.w(m,CLW_BT+n,k,j,i);   // (FaceCross)
       }
+      if (x.apx && x.cub) {   // (FaceCross: the cell's own lever, CsTorque)
+        Real qf[3][3];
+        const Real rc = CsFrame(x, m, k, j, i, qf);
+        const Real vp = x.c*(qf[2][0]*x.w(m,CLW_BT,k,j,i) +
+                             qf[2][1]*x.w(m,CLW_BT+1,k,j,i))/rc;
+        x.w(m,CLW_VP,k,j,i) = vp;
+        x.w(m,CLW_VP+1,k,j,i) = x.x1v(m,i)*qf[0][0]*vp;
+        x.w(m,CLW_VP+2,k,j,i) = x.x1v(m,i)*qf[0][1]*vp;
+      }
       x.w(m,CLW_RE,k,j,i) = x.h*x.c*op(m,VET_OP_P,k,j,i)*arad_*
                             SQR(SQR(x.w(m,CLW_T,k,j,i)));
       // r of the exchange, for the face beta terms (FaceWeights, FaceSource)
@@ -128,7 +137,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
     if (x.apx) {   // (FaceCross: a layer ghost is the coarse cell's own beta, unsloped)
       const bool lc = cln_layc;
       cln_layc = true;
-      GhostFill(cln_w, CLW_BC, 3, 0, 1);
+      GhostFill(cln_w, CLW_BC, rx ? 6 : 3, 0, 1);
       cln_layc = lc;
     }
     if (lat) CsLateralStress(CLW_EK);

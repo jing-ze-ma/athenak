@@ -729,15 +729,13 @@ void FaceCross(const SolveArgs &x, const int dir, const int m, const int k, cons
       u[s][c] = x.c*x.w(m,CLW_BC+c,kc,jc,ic)*HrLever(x, dir, c, m, jc, ic, s);
     }
     if (!x.cub) continue;
-    // (CsTorque: (M_f/A - X_c) x Pi_f into F_phi over the arm R)
-    Real qf[3][3];
-    const Real rc = CsFrame(x, m, kc, jc, ic, qf);
-    const Real xc = x.x1v(m,ic)*qf[0][0], yc = x.x1v(m,ic)*qf[0][1];
+    // (CsTorque: (M_f/A - X_c) x Pi_f into F_phi over the arm R; the cell's own v_phi/R
+    // and X_c v_phi/R, CLW_VP: a layer ghost is the coarse cell)
     const Real mx = dir ? x.g.At<CLG_M>(m,3*(dir-1),k,j,i)/af : x.x1f(m,i)*sv[0]/sa;
     const Real my = dir ? x.g.At<CLG_M>(m,3*(dir-1)+1,k,j,i)/af : x.x1f(m,i)*sv[1]/sa;
-    const Real vp = (qf[2][0]*u[s][0] + qf[2][1]*u[s][1])/rc;
-    u[s][0] -= (my - yc)*vp;
-    u[s][1] += (mx - xc)*vp;
+    const Real vp = x.w(m,CLW_VP,kc,jc,ic);
+    u[s][0] -= my*vp - x.w(m,CLW_VP+2,kc,jc,ic);
+    u[s][1] += mx*vp - x.w(m,CLW_VP+1,kc,jc,ic);
   }
   // (a side's stress dotted with v: L (1 - w) wl D + w k+, R (1 - w)(1 - wl) D + w k-;
   // (sk, sj): the cell next along a seam)

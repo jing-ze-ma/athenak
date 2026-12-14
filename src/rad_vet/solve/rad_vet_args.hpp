@@ -293,8 +293,9 @@ constexpr int CLW_XA = 56;   // B less the linearised exchange,
 constexpr int CLW_XW = 57;   //   the row's work W
 constexpr int CLW_GS = 58;   // advect_pressure = cross: the stress share g of the cell
                              // (CellStressShare, ghosts filled: FaceCross)
-constexpr int CLW_BC = 59;   //   and its beta, the layers' ghosts unsloped (3)
-constexpr int CLW_NX = 62;
+constexpr int CLW_BC = 59;   //   and its beta, the layers' ghosts unsloped (3); cs: c
+constexpr int CLW_VP = 62;   //   beta_phi/R and its X, Y moments (CsTorque's lever, 3)
+constexpr int CLW_NX = 65;
 
 //----------------------------------------------------------------------------------------
 //! \struct SolveArgs
