@@ -726,7 +726,7 @@ void FaceCross(const SolveArgs &x, const int dir, const int m, const int k, cons
   for (int s = 0; s < 2; ++s) {
     const int kc = k - s*dk, jc = j - s*dj, ic = i - s*di;
     for (int c = 0; c < 3; ++c) {
-      u[s][c] = x.c*x.w(m,CLW_BT+c,kc,jc,ic)*HrLever(x, dir, c, m, jc, ic, s);
+      u[s][c] = x.c*x.w(m,CLW_BC+c,kc,jc,ic)*HrLever(x, dir, c, m, jc, ic, s);
     }
     if (!x.cub) continue;
     // (CsTorque: (M_f/A - X_c) x Pi_f into F_phi over the arm R)
@@ -797,7 +797,9 @@ void FaceCross(const SolveArgs &x, const int dir, const int m, const int k, cons
   // (each cell's row takes the stress at its share g = chi_T/c (1 - w)/(q + chi_T/c + w
   // sx/(1 - w)) into the gas, CellStressShare: the flux carried by the other cell's
   // velocity at the other cell's g)
-  const Real gl = CellStressShare(x, m, kl, jl, il), gr = CellStressShare(x, m, k, j, i);
+  // (CLW_GS: ghost-filled, a ghost's own faces' w are not built; layers: the coarse
+  // cell's)
+  const Real gl = x.w(m,CLW_GS,kl,jl,il), gr = x.w(m,CLW_GS,k,j,i);
   cl *= gr;
   cr *= gl;
   if (own) {

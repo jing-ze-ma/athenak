@@ -108,6 +108,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
       FaceFrameGasMomentum(x, uh, m, k, j, i, p);
       for (int n = 0; n < 3; ++n) {
         x.w(m,CLW_BT+n,k,j,i) = (p[n] + x.w(m,CLW_DM+n,k,j,i))/(uh(m,IDN,k,j,i)*x.c);
+        if (x.apx) x.w(m,CLW_BC+n,k,j,i) = x.w(m,CLW_BT+n,k,j,i);   // (FaceCross)
       }
       x.w(m,CLW_RE,k,j,i) = x.h*x.c*op(m,VET_OP_P,k,j,i)*arad_*
                             SQR(SQR(x.w(m,CLW_T,k,j,i)));
@@ -124,6 +125,12 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
     // lateral sums
     GhostDefer(cln_w, CLW_BT, 4, 1);   // (depth 1: read by the faces' cells)
     GhostFill(cln_w, rx ? CLW_JV+2 : CLW_GX, rx ? 2 : 1, 0, 1);
+    if (x.apx) {   // (FaceCross: a layer ghost is the coarse cell's own beta, unsloped)
+      const bool lc = cln_layc;
+      cln_layc = true;
+      GhostFill(cln_w, CLW_BC, 3, 0, 1);
+      cln_layc = lc;
+    }
     if (lat) CsLateralStress(CLW_EK);
     if (cln_pdv && !x.vzero) PdvStage(beta);   // (pdv_implicit: CLW_EI of T, beta)
   }

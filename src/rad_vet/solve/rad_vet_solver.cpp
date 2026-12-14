@@ -147,6 +147,20 @@ void RadiationVet::FaceCoefficients(const bool fop) {
     });
   }
   if (cln_fsf) LayerMatch(cln_fc1, CLF_W);   // (layers: the coarse cell's w, CellThinW)
+  // advect_pressure = cross: each cell's stress share g (CellStressShare) of its own
+  // faces' w, then the ghosts' (a ghost's far faces are not built here); layers: the
+  // coarse cell's own g on the fine side (constant ghosts)
+  if (cln_apx) {
+    auto w = cln_w;
+    par_for("cln_gshare", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      w(m,CLW_GS,k,j,i) = CellStressShare(*px, m, k, j, i);
+    });
+    const bool lc = cln_layc;
+    cln_layc = true;
+    GhostFill(cln_w, CLW_GS, 1, 0, 1);
+    cln_layc = lc;
+  }
 }
 
 //----------------------------------------------------------------------------------------
