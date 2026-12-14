@@ -245,6 +245,8 @@ constexpr int CLF_SR = CLF_QL + 1;    //   and the RHS's face sources (FaceSourc
 constexpr int CLF_NF = CLF_QL + 3;    // (cross donor, the bracket: more slots)
 constexpr Real CLN_MEMUP = 1.0/6.0;  // memory outflow above this share
                                      // of the donor's E_old goes upwind
+constexpr Real CLN_SEAM_SMOOTH = -1.0;  // cs seam extrapolant (CsSeamCoef) clamped only
+                                        // where |second difference| > this x min E^n
 
 // work vectors (array cln_w): CLW_NS shared, then the layout's own
 constexpr int CLW_EO = 0;    // E of the old vector

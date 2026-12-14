@@ -954,7 +954,8 @@ int TransSide(const SolveArgs &x, const int b, const int m, const int k, const i
 //! \fn void CsSeamCoef
 //! \brief cubed sphere: the seam ghost's P - P0 as c0 P0 + c1 P1 + c2 P2 (cells 0, si,
 //! 2 si in panel, P = D_n E): second-order extrapolant, d = (4 P1 - 3 P0 - P2)/2 clamped
-//! to [0, 2 (P1 - P0)]; the clamp case from E^n keeps the operator linear over the step
+//! to [0, 2 (P1 - P0)] where E^n is rough (CLN_SEAM_SMOOTH); the clamp case from E^n
+//! keeps the operator linear over the step
 
 KOKKOS_INLINE_FUNCTION
 void CsSeamCoef(const SolveArgs &x, const int n, const int q, const int m,
@@ -965,7 +966,12 @@ void CsSeamCoef(const SolveArgs &x, const int n, const int q, const int m,
   };
   const Real s1 = p(1) - p(0), d = 0.5*(4.0*p(1) - 3.0*p(0) - p(2));
   const Real lo = fmin(0.0, 2.0*s1), hi = fmax(0.0, 2.0*s1);
-  const bool cl = (d < lo || d > hi), z = (s1 > 0.0) ? (d < lo) : (d > hi);
+  // (only where E^n is not smooth: a second difference past CLN_SEAM_SMOOTH of the
+  // least E^n of the three; a smooth extremum keeps the second-order extrapolant)
+  auto eo = [&](const int o) {return fabs(x.w(m,CLW_EO,k+o*dk,j+o*dj,i+o*di));};
+  const bool rough = fabs(p(2) - 2.0*p(1) + p(0)) >
+                     CLN_SEAM_SMOOTH*fmin(eo(0), fmin(eo(1), eo(2)));
+  const bool cl = rough && (d < lo || d > hi), z = (s1 > 0.0) ? (d < lo) : (d > hi);
   c[0] = !cl ? 2.0 : (z ? -1.0 : 3.0);   // (d: P1 - 2 d; d = 0: P1; d = 2 s1: P1 - 4 s1)
   c[1] = !cl ? -3.0 : (z ? 1.0 : -3.0);
   c[2] = !cl ? 1.0 : 0.0;
@@ -997,6 +1003,21 @@ Real FaceStress(const SolveArgs &x, const int e, const int dir, const int m,
     if (!IsBoundaryFace(x, dir, m, k, j, i) && !CsSeamFace(x, dir, m, k, j, i)) {
       div += CsLat(x, dir, m, k, j, i, kl, jl, il) +
              CsLat(x, dir, m, k, j, i, k, j, i);
+    } else if (CsSeamFace(x, dir, m, k, j, i)) {
+      // (seam: the chord crosses the seam off the face's centre along it, CsSeamShift;
+      // the two-point term moved there with the face next along the seam, lam (T' - T),
+      // in the cross part: al, ar keep their M-matrix.  First order without it)
+      int tk = 0, tj = 0;
+      const Real lam = SeamShare(x, dir, m, k, j, i, tk, tj);
+      if (lam > 0.0) {
+        auto two = [&](const int kk, const int jj, const FaceMet &f) {
+          return f.a*(FaceDnn(x, dir, m, kk, jj, i, kk, jj, i)*x.w(m,e,kk,jj,i) -
+                      FaceDnn(x, dir, m, kk, jj, i, kk-(dir == 2), jj-(dir == 1), i)*
+                      x.w(m,e,kk-(dir == 2),jj-(dir == 1),i))/f.v;
+        };
+        const FaceMet fn = FaceMetric(x, dir, m, k+tk, j+tj, i);
+        return div/fm.v + lam*(two(k+tk, j+tj, fn) - two(k, j, fm));
+      }
     }
     return div/fm.v;
   }
