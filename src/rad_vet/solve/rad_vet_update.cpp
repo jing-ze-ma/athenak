@@ -501,7 +501,12 @@ void RadiationVet::WriteBack() {
                               SQR(x.fcell(m,2,k,j,i)))/x.c;
         const Real rdl = (rd < 0.0) ? fmin(fmax(rd, fmax(efl, fcn) - e), 0.0) : rd;
         e += rdl;
-        if (!prb && rdl != rd) {
+        // (a remainder at the round-off of the cell's books, gas eint included, stays
+        // with the gas, as before ad762cdb6: on a cold E, arad 1e-12, the column cannot
+        // cover it and it was counted as created; rdl - rd >= 0)
+        const bool cpy = (rdl - rd) > 1.0e-12*(fabs(den) + fabs(eg) + fabs(wk) +
+            fabs(wp) + fabs(x.w(m,CLW_EI,k,j,i)) + fabs(e) + fabs(x.w(m,CLW_EO,k,j,i)));
+        if (!prb && cpy) {
           Kokkos::atomic_add(&pc_(VET_POS_CONE), 1.0);
           SlotAdd(psl, VET_POS_CONE_DE, m, k, j, i, (rdl - rd)*CellVolume(x, m, k, j, i));
           pfd(m,k,j,i) += (rdl - rd)*CellVolume(x, m, k, j, i);
@@ -513,7 +518,7 @@ void RadiationVet::WriteBack() {
               fabs(wp) + fabs(x.w(m,CLW_X,k,j,i)) + fabs(x.w(m,CLW_EO,k,j,i)));
           return;
         }
-        den -= rd + wp - (pdv ? pdq(m,k,j,i) : 0.0);   // (the column pays rdl - rd)
+        den -= (cpy ? rd : rdl) + wp - (pdv ? pdq(m,k,j,i) : 0.0);   // (cpy: column)
         wsl = wp;
         // a gas eint below e_min = max(e(rho, tfloor), 1e-3 x its old eint) is raised to
         // it with energy from the cell's E above e_floor (gas + E kept; counted)
