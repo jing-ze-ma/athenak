@@ -29,14 +29,13 @@ namespace star {
 //! The faces are the circulation of A around their edges (dxedge, area: the CT of
 //! MHD::CT; spherical polar the x3 edges only, the cubed sphere both tangential edges,
 //! A on each edge's unit tangent), so div B = 0 to round-off; the amplitude a is set so
-//! that the SMALLEST beta of the active cells (all ranks) is problem/star_mhd_beta
-//! (default 1e5).  |B|^2/2 is added to the total energy of every cell.
+//! that the SMALLEST beta of the active cells (all ranks) is 1e5.  |B|^2/2 is added to
+//! the total energy of every cell.
 
 void StarSeedField(ParameterInput *pin, Mesh *pm) {
   MeshBlockPack *pmbp = pm->pmb_pack;
   mhd::MHD *pmh = pmbp->pmhd;
-  const Real beta = pin->GetOrAddReal("problem", "star_mhd_beta", 1.0e5);
-  if (!(beta > 0.0)) StarFatal("problem/star_mhd_beta must be > 0", __FILE__, __LINE__);
+  const Real beta = 1.0e5;   // the smallest beta of the active cells
   auto &indcs = pm->mb_indcs;
   const int n1 = indcs.nx1 + 2*indcs.ng;
   const int n2 = (indcs.nx2 > 1) ? (indcs.nx2 + 2*indcs.ng) : 1;
@@ -149,7 +148,7 @@ void StarSeedField(ParameterInput *pin, Mesh *pm) {
   std::vector<Real> v(hb.data(), hb.data() + hb.extent(0));
   std::sort(v.begin(), v.end());
   if (global_variable::my_rank == 0 && !v.empty()) {
-    std::cout << "star_vet: <mhd> seed field, star_mhd_beta " << beta << ": beta of the "
+    std::cout << "star_vet: <mhd> seed field, smallest beta " << beta << ": beta of the "
               << "active cells min " << bmin << ", median (rank 0) " << v[v.size()/2]
               << std::endl;
   }
@@ -1357,7 +1356,6 @@ void StarProfileState(ParameterInput *pin, Mesh *pm, const StarProfile &prof,
   auto &eos = col.eos;
   const Real star_tk = col.star_tk;
   const int nf = star_nf_;
-  const bool wic = col.wic;
   auto uh = ph->u0;
   auto ur = pvet->u0;
   auto ff0 = pvet->f0x1;
@@ -1366,9 +1364,9 @@ void StarProfileState(ParameterInput *pin, Mesh *pm, const StarProfile &prof,
   auto cbd = star_bd_, cbe = star_be_;
   auto sfc = star_sfac_;
   const bool spr = sdef && !star_eq_;
-  if (hcs || wic) {
-    StarFatal("problem/star_ic_profile needs the spherical-polar wedge and no "
-              "star_wind_ic", __FILE__, __LINE__);
+  if (hcs) {
+    StarFatal("problem/star_ic_profile needs the spherical-polar wedge",
+              __FILE__, __LINE__);
   }
   if (pmbp->punit != nullptr && (std::fabs(pmbp->punit->length_cgs() - 1.0) > 1.0e-12
       || std::fabs(pmbp->punit->density_cgs() - 1.0) > 1.0e-12)) {
@@ -1544,7 +1542,6 @@ void StarInitialState(ParameterInput *pin, Mesh *pm, const bool hlin,
   auto &eos = col.eos;
   const Real star_tk = col.star_tk;
   const int nf = star_nf_;
-  const bool wic = col.wic;
   // problem/star_seed_band = n2 (default) | old.
   // old = the seed exactly as the keys below name it (star_seed default 0 = no seed).  n2
   // = the radial band, the Y_lm l range and (star_seed default 1e-3) the amplitude come
@@ -1733,12 +1730,6 @@ void StarInitialState(ParameterInput *pin, Mesh *pm, const bool hlin,
   auto pgc = star_phig_;
   const bool bal = star_bal_;
   auto cbd = star_bd_, cbe = star_be_;
-  DvceArray1D<Real> cwv("star_wv", wic ? nf : 1);
-  if (wic) {
-    auto hw = Kokkos::create_mirror_view(cwv);
-    for (int n=0; n<nf; ++n) hw(n) = col.hV[n];
-    Kokkos::deep_copy(cwv, hw);
-  }
   // (star_ic_equil, star_ic_profile): the seed factor is stored and applied after the
   // equilibrium, or to the profile's gas
   const bool sdef = (star_eq_ || hlin) && (seed != 0.0);
@@ -1814,9 +1805,8 @@ void StarInitialState(ParameterInput *pin, Mesh *pm, const bool hlin,
         if (srad) er *= SQR(SQR(fac));
       }
     }
-    const Real vr = wic ? StarLinInterp(cwv, rlo, dr, nf, r) : 0.0;
     uh(m,IDN,k,j,i) = d;
-    uh(m,IM1,k,j,i) = d*vr;
+    uh(m,IM1,k,j,i) = 0.0;
     uh(m,IM2,k,j,i) = 0.0;
     uh(m,IM3,k,j,i) = 0.0;
     if (gmc) {
@@ -1824,7 +1814,6 @@ void StarInitialState(ParameterInput *pin, Mesh *pm, const bool hlin,
     } else {
       uh(m,IEN,k,j,i) = e + d*gm*(1.0/rin - 1.0/r);
     }
-    if (wic) uh(m,IEN,k,j,i) += 0.5*d*vr*vr;
     ur(m,radvet::VET_E,k,j,i) = fmax(er, efl);
     ur(m,radvet::VET_F1,k,j,i) = StarLinInterp(cF, rlo, dr, nf, r);
     ur(m,radvet::VET_F2,k,j,i) = 0.0;

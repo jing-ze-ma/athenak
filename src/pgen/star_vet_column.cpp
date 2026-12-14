@@ -22,22 +22,18 @@ namespace star {
 //----------------------------------------------------------------------------------------
 //! \fn void StarReadColumn()
 //! \brief the column file fn (r rho eint F_r [E T fmlt], ascending r) resampled in log on
-//! the fine grid, and the star_wind_ic wind above it
+//! the fine grid
 
 void StarReadColumn(ParameterInput *pin, Mesh *pm, const std::string &fn,
                     const int ncols, StarColumn &col) {
-  MeshBlockPack *pmbp = pm->pmb_pack;
-  auto *pvet = pmbp->pradvet;
-  const Real cl = pvet->c_light, ar = pvet->arad;
   auto &eos = col.eos;
   const Real star_tk = col.star_tk;
   const int nf = star_nf_;
-  const bool wic = col.wic, eft = col.eft;
+  const bool eft = col.eft;
   bool &tcol_read = col.tcol_read;
-  Real &wrc = col.wrc;
   auto &hr = col.hr, &hd = col.hd, &he = col.he, &hF = col.hF, &hE = col.hE,
-       &hM = col.hM, &hV = col.hV, &hdc = col.hdc, &hec = col.hec, &hTcol = col.hTcol,
-       &hfr_keep = col.hfr_keep, &hfM_keep = col.hfM_keep;
+       &hM = col.hM, &hTcol = col.hTcol, &hfr_keep = col.hfr_keep,
+       &hfM_keep = col.hfM_keep;
   std::ifstream f(fn);
   if (!f.good()) StarFatal("cannot open problem/star_ic_file '" + fn + "'",
                            __FILE__, __LINE__);
@@ -59,7 +55,7 @@ void StarReadColumn(ParameterInput *pin, Mesh *pm, const std::string &fn,
     fr.push_back(a); fd.push_back(b); fe.push_back(c); fF.push_back(d);
     fE.push_back(e);
   }
-  if (fr.size() < 2 || fr.front() > hr.front() || (!wic && fr.back() < hr.back())) {
+  if (fr.size() < 2 || fr.front() > hr.front() || fr.back() < hr.back()) {
     std::ostringstream os;
     os << "problem/star_ic_file '" << fn << "' must cover r = " << hr.front() << " .. "
        << hr.back() << " (the mesh plus the ghost margin), it has "
@@ -90,57 +86,6 @@ void StarReadColumn(ParameterInput *pin, Mesh *pm, const std::string &fn,
       Real ee, pp, cr, ct, cv;
       eos.ThermoAt(hd[n], hTcol[n]/star_tk, ee, pp, cr, ct, cv);
       he[n] = ee;
-    }
-  }
-  if (wic) {
-    const Real mdot = pin->GetReal("problem","star_wind_mdot");
-    const Real vinf = pin->GetReal("problem","star_wind_vinf");
-    const Real wbeta = pin->GetOrAddReal("problem","star_wind_beta",1.0);
-    const Real wv0 = pin->GetOrAddReal("problem","star_wind_v0",1.0e6);
-    const Real wr0 = pin->GetReal("problem","star_wind_r0");
-    auto vw = [&](const Real r) {
-      const Real v = (r > wr0) ? vinf*pow(1.0 - wr0/r, wbeta) : 0.0;
-      return std::max(v, wv0);
-    };
-    int nc = -1;
-    for (int n=0; n<nf; ++n) {
-      if (hr[n] >= wr0 && hd[n] <= mdot/(4.0*M_PI*SQR(hr[n])*vw(hr[n]))) {
-        nc = n;
-        break;
-      }
-    }
-    if (nc < 1 || hr[nc] > fr.back()) {
-      StarFatal("problem/star_wind_ic: the wind density never exceeds the column's "
-                "inside the file's range above star_wind_r0", __FILE__, __LINE__);
-    }
-    wrc = hr[nc];
-    hdc = hd;   // the column itself (extrapolated), for the balance anchor
-    hec = he;
-    const Real tc = eos.Temperature(hd[nc], he[nc]);
-    const Real ec = (hE[nc] > 0.0) ? hE[nc] : ar*SQR(SQR(tc));
-    const Real fc = hF[nc];
-    for (int n=nc; n<nf; ++n) {
-      const Real r = hr[n], x2 = SQR(wrc/r);
-      const Real v = vw(r);
-      const Real d = mdot/(4.0*M_PI*SQR(r)*v);
-      const Real fr_ = fc*x2;
-      const Real er = (fr_/cl)*(1.0 + (cl*ec/fc - 1.0)*x2);
-      const Real t = tc*pow(er/ec, 0.25);
-      Real e, p, cr, ct, cv;
-      eos.ThermoAt(d, t, e, p, cr, ct, cv);
-      hd[n] = d;
-      he[n] = e;
-      hF[n] = fr_;
-      hE[n] = er;
-      hM[n] = 0.0;
-      hV[n] = v;
-    }
-    if (global_variable::my_rank == 0) {
-      std::cout << "star_vet: star_wind_ic: Mdot = " << mdot << " g/s, vinf = " << vinf
-                << ", beta = " << wbeta << ", r0 = " << wr0 << "; the wind starts at "
-                << "r_c = " << wrc << " (rho " << hd[nc] << ", T [K] "
-                << tc*star_tk << ", v "
-                << hV[nc] << ")" << std::endl;
     }
   }
 }
@@ -175,17 +120,13 @@ void StarSph1dColumn(ParameterInput *pin, Mesh *pm, const std::string &fn,
   const Real star_tk = col.star_tk;
   const int nf = star_nf_;
   const int cn1 = col.cn1, cie = col.cie;
-  const bool wic = col.wic, eft = col.eft;
+  const bool eft = col.eft;
   bool &hatm_on = col.hatm_on;
   auto &hr = col.hr, &hd = col.hd, &he = col.he, &hF = col.hF, &hE = col.hE,
        &hTcol = col.hTcol, &hfr_keep = col.hfr_keep, &hfM_keep = col.hfM_keep,
        &hatm_c = col.hatm_c, &hatm_f = col.hatm_f, &gx1f = col.gx1f, &gx1v = col.gx1v;
   if (icr != "sph1d") StarFatal("problem/star_ic_rad must be file | sph1d",
                                 __FILE__, __LINE__);
-  if (wic) {
-    StarFatal("problem/star_ic_rad = sph1d does not combine with star_wind_ic",
-              __FILE__, __LINE__);
-  }
   if (pin->DoesParameterExist("problem","star_ic_rad_thin") &&
       pin->GetBoolean("problem","star_ic_rad_thin")) {
     StarFatal("problem/star_ic_rad = sph1d replaces star_ic_rad_thin (set one)",
@@ -207,8 +148,9 @@ void StarSph1dColumn(ParameterInput *pin, Mesh *pm, const std::string &fn,
   const Real htol = pin->GetOrAddReal("problem","star_ic_rad_hse_tol",1.0e-6);
   // HSE outer loop on a near-Eddington column:
   // (1) Gamma = kt F/(c g) of the HSE march is clamped at star_ic_rad_hse_gmax (as
-  //     star_bc_hse_gmax).  Where Gamma > 1 the fixed-T march makes rho grow outward,
-  //     kappa_t(rho) grows with it and the E-solve <-> HSE loop runs away.  Clamped
+  //     the hse top's Gamma ceiling 0.9).  Where Gamma > 1 the fixed-T march makes rho
+  //     grow outward, kappa_t(rho) grows with it and the E-solve <-> HSE loop runs
+  //     away.  Clamped
   //     cells keep a net outward force (Gamma - gmax) g.
   // (2) At the first rise of the outer residual max |dln rho| the update is damped,
   //     ln rho <- (1 - w) ln rho + w ln rho_HSE, w = star_ic_rad_hse_damp, from then
@@ -844,10 +786,8 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
   const Real star_tk = col.star_tk;
   const int nf = star_nf_;
   const int cn1 = col.cn1, cie = col.cie;
-  const bool wic = col.wic;
   bool &tcol_read = col.tcol_read;
-  Real &wrc = col.wrc;
-  auto &hd = col.hd, &he = col.he, &hF = col.hF, &hdc = col.hdc, &hec = col.hec,
+  auto &hd = col.hd, &he = col.he, &hF = col.hF,
        &hTcol = col.hTcol, &hphig = col.hphig, &gx1f = col.gx1f, &gx1v = col.gx1v;
   if (ph->wb_option != WBOption::polytropic) {
     StarFatal("problem/star_ic_balance = true needs <hydro>/wb_option = polytropic",
@@ -940,11 +880,7 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
     if (star_gmc_) return phig(rb) - phig(ra) - a_*(rb - ra);
     return star_gm_*(1.0/ra - 1.0/rb) - a_*(rb - ra);
   };
-  // star_wind_ic: the march starts below r_c (the wind cells keep their IC)
   int ianc = ie;
-  if (wic) {
-    while (ianc > is && !(gx1v[ianc] < wrc)) --ianc;
-  }
   // problem/star_ic_balance_rmax [cm] (default none = the top ghost): the march starts
   // below this radius and the cells above keep the column state.  For a column that
   // ends in a constant density floor (make_ic_mlt_star.py --atm iso): the floor is not
@@ -952,16 +888,6 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
   if (pin->DoesParameterExist("problem","star_ic_balance_rmax")) {
     const Real rbm = pin->GetReal("problem","star_ic_balance_rmax");
     while (ianc > is && !(gx1v[ianc] < rbm)) --ianc;
-  }
-  // the anchor cell ianc+1 takes the COLUMN's own state for the march (the wind
-  // there is not hydrostatic; its density would rescale the whole column)
-  if (wic && ianc < ie) {
-    const int ia = ianc + 1;
-    dc[ia] = logint(hdc, gx1v[ia]);
-    ec[ia] = logint(hec, gx1v[ia]);
-    tc[ia] = eos.Temperature(dc[ia], ec[ia]);
-    bd[ia] = dc[ia];
-    be[ia] = ec[ia];
   }
   auto march = [&]() {
     for (int i=ianc; i>=is; --i) {
@@ -1086,39 +1012,9 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
       const int ia = ianc + 1, nc = ianc - is + 1, N = 2*nc + (wfr ? 0 : (wal ? 2 : 1));
       const Real ta0 = tc[ia], tw0 = tc[is];
       const std::vector<Real> dcol(bd), tcol(tc);
-      // problem/star_ic_flux_cap (default false; radiation-only columns, IC only, the run
-      // stays uncapped): F_r = min(F, (1 - beta) c g/kappa) on the faces, 1 - beta =
-      // P_rad/P_tot and kappa (the module's flux-mean) of the column, the face value the
-      // mean of its two cells'
-      std::vector<Real> ffc(n1 + 1, 0.0), ff0(n1 + 1, 0.0), ffk(n1 + 1, 0.0);
-      const bool fcap = pin->GetOrAddBoolean("problem","star_ic_flux_cap",false);
-      {
-        auto hk = kap(is, ia);
-        std::vector<Real> fc(n1, 0.0);
-        for (int i=is; i<=ia; ++i) {
-          Real p, cr, ct, cv, e;
-          eos.ThermoAt(bd[i], tc[i], e, p, cr, ct, cv);
-          const Real pr = ar*SQR(SQR(tc[i]))/3.0;
-          fc[i] = pr/(p + pr)*cl*star_gm_/SQR(gx1v[i])/hk(i);
-        }
-        int nk = 0;
-        Real rk0 = 0.0, rk1 = 0.0, fk = 0.0;
-        for (int i=is; i<=ia; ++i) {
-          ffc[i] = ff0[i] = ffk[i] = linF(gx1f[i]);
-          const Real fm = (i > is) ? 0.5*(fc[i-1] + fc[i]) : fc[i];
-          if (fcap && fm < ffc[i]) {
-            fk = std::max(fk, 1.0 - fm/ffc[i]);
-            rk0 = (nk++ == 0) ? gx1f[i] : rk0;
-            rk1 = gx1f[i];
-            ffk[i] = fm;
-          }
-        }
-        if (fcap && global_variable::my_rank == 0) {
-          std::cout << "star_vet: star_ic_flux_cap: " << nk << " faces capped below the "
-                    << "anchor, r " << rk0 << " .. " << rk1 << ", max flux removed "
-                    << fk << " of F_r" << std::endl;
-        }
-      }
+      // the face fluxes F_r of the column
+      std::vector<Real> ffc(n1 + 1, 0.0);
+      for (int i=is; i<=ia; ++i) ffc[i] = linF(gx1f[i]);
       auto thermo = [&](const int i) {
         Real p, cr, ct, cv;
         eos.ThermoAt(bd[i], tc[i], be[i], p, cr, ct, cv);
@@ -1173,12 +1069,6 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
                   << R[ir] << " (r " << gx1v[is + ir/2] << "), max |HSE| " << R[ih]
                   << " (r " << gx1v[is + ih/2] << ")" << std::endl;
       }
-      // the cap by continuation: F_r = F - s (F - F_cap), s = 0.1 .. 1, each Newton
-      // warm-started from the last (one step without the cap)
-      const int ncs = fcap ? 10 : 1;
-      int swt = 0;
-      for (int cs=1; cs<=ncs; ++cs) {
-      for (int i=is; i<=ia; ++i) ffc[i] = ff0[i] - Real(cs)/ncs*(ff0[i] - ffk[i]);
       resid(x, R);
       auto absmax = [](Real u, Real w) {return fabs(u) < fabs(w);};
       for (sw=0; sw<100 && (chg = *std::max_element(R.begin(), R.end(), absmax),
@@ -1222,10 +1112,6 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
         x = xt;
         R = Rp;
       }
-      swt += sw;
-      if (!(fabs(chg) <= 1.0e-11)) break;   // (the continuation stops at this s)
-      }
-      sw = swt;
       resid(x, R);
       int iw = 0;
       for (int q=0; q<N; ++q) {
@@ -1487,7 +1373,7 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
       imax = i;
     }
   }
-  if ((tcol_read || hlin) && !wic && global_variable::my_rank == 0) {   // diagnostic
+  if ((tcol_read || hlin) && global_variable::my_rank == 0) {   // diagnostic
     Real tdm = 0.0, rdm = 0.0;
     for (int i=is; i<=ie; ++i) {
       Real tr = 0.0, dl, fl;
@@ -1501,10 +1387,6 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
     }
     std::cout << "star_vet: star_ic_balance cells: max |T/T_col - 1| = " << tdm
               << " at r = " << rdm << std::endl;
-  }
-  if (wic && ianc < ie) {   // the anchor cell is a wind cell again
-    bd[ianc+1] = logint(hd, gx1v[ianc+1]);
-    be[ianc+1] = logint(he, gx1v[ianc+1]);
   }
   StarSetColumn(bd, be);
   if (global_variable::my_rank == 0) {

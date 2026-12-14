@@ -17,9 +17,9 @@
 //!      the exact potential of dm(r) = the sum of the shell-mean mass changes
 //!      (uniform density inside each cell).  Unchanged shell masses give dPhi = 0
 //!      EXACTLY (the reference balance is kept bitwise).  Refreshed at the END of every
-//!      problem/star_gm_live_every-th cycle (user_cycle_func, after the accepted step and
-//!      its outputs); the energy keeps e_int: E += rho dPhi (the work of the
-//!      time-dependent potential, booked as W_grav).
+//!      cycle (user_cycle_func, after the accepted step and its outputs); the energy
+//!      keeps e_int: E += rho dPhi (the work of the time-dependent potential, booked as
+//!      W_grav).
 //!  problem/star_drive_ledger (default: true with star_gm_live): the RK-exact
 //!      ledgers of the mass and total energy through the x1 boundary faces, the sponge,
 //!      W_grav, int F_in A dt and the radiation energy through the x1 faces as the

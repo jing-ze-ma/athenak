@@ -19,9 +19,8 @@ namespace star {
 //! (default on a fresh start with <rad_vet>, PgenEarlyDefaults; star_vet.hpp star_bout_)
 //! | noinflow (the code default; a restart file without the key keeps it) | hse: the
 //! ghosts are the edge cell walked outward in hydrostatic balance with the effective
-//! gravity of the code's own forces (see StarBC), T held (or continued along the
-//! interior's dT/dPhi_eff with star_bc_hse_tgrad), v_r copied where it points out and
-//! zero where it points in, v_t copied (box_convection bc_mode_top 4).
+//! gravity of the code's own forces (see StarBC), T held, v_r copied where it points out
+//! and zero where it points in, v_t copied (box_convection bc_mode_top 4).
 
 void StarBcKeys(ParameterInput *pin, Mesh *pm, const bool restart, StarColumn &col) {
   MeshBlockPack *pmbp = pm->pmb_pack;
@@ -46,31 +45,9 @@ void StarBcKeys(ParameterInput *pin, Mesh *pm, const bool restart, StarColumn &c
     }
   }
   if (star_bhse_) {
-    star_bhse_gmax_ = pin->GetOrAddReal("problem","star_bc_hse_gmax",0.9);
-    star_bhse_tg_ = pin->GetOrAddBoolean("problem","star_bc_hse_tgrad",false);
-    std::string hf;
-    if (restart && !pin->DoesParameterExist("problem","star_bc_hse_flux")) {
-      hf = "cell";
-      pin->SetString("problem","star_bc_hse_flux",hf);
-      if (global_variable::my_rank == 0) {
-        std::cout << "### star_vet: restart input has no problem/star_bc_hse_flux; "
-                  << "keeping the old cell-flux Gamma (star_bc_hse_flux = cell)"
-                  << std::endl;
-      }
-    } else {
-      hf = pin->GetOrAddString("problem","star_bc_hse_flux","face");
-    }
-    if (hf != "face" && hf != "cell") {
-      StarFatal("problem/star_bc_hse_flux must be face|cell", __FILE__, __LINE__);
-    }
-    star_bhse_face_ = (hf == "face");
-    if (star_bhse_face_ && (pmbp->pradvet == nullptr ||
-                            pmbp->pradvet->f0x1.extent_int(0) == 0)) {
-      StarFatal("problem/star_bc_hse_flux = face needs the implicit rad_vet transport "
-                "(face fluxes f0x1); use cell", __FILE__, __LINE__);
-    }
-    if (!(star_bhse_gmax_ >= 0.0 && star_bhse_gmax_ < 1.0)) {
-      StarFatal("problem/star_bc_hse_gmax must be in [0,1)", __FILE__, __LINE__);
+    if (pmbp->pradvet == nullptr || pmbp->pradvet->f0x1.extent_int(0) == 0) {
+      StarFatal("problem/star_bc_outer = hse needs the implicit rad_vet transport "
+                "(face fluxes f0x1)", __FILE__, __LINE__);
     }
   }
 }
@@ -143,7 +120,7 @@ void StarBC(Mesh *pm) {
   auto cbd = star_bd_, cbe = star_be_;
   auto x1r = star_x1r_;
   const int nx1b = indcs.nx1;
-  const bool bhse = star_bhse_, bhtg = star_bhse_tg_;
+  const bool bhse = star_bhse_;
   auto ur = pmbp->pradvet->u0;
   const Real cl = pmbp->pradvet->c_light;
   const Real efl = pmbp->pradvet->e_floor;
@@ -153,11 +130,10 @@ void StarBC(Mesh *pm) {
   auto aref = pmbp->pradvet->arad_ref;
   auto opac = pmbp->pradvet->opac;
   const bool haveop = (opac.extent_int(0) > 0);
-  const Real gm = star_gm_, gmax = star_bhse_gmax_;
+  const Real gm = star_gm_, gmax = 0.9;   // (the hse top's Gamma ceiling)
   const bool gmc = star_gmc_;
   auto cgm = star_gmr_;
   const Real dfl = eos.dfloor;
-  const bool bhfc = bhse && star_bhse_face_;
   auto ff1 = pmbp->pradvet->f0x1;
   const bool bout = star_bout_;
   const bool bcr2 = star_bcr2_;
@@ -249,48 +225,32 @@ void StarBC(Mesh *pm) {
         // RESIDUAL radiation force the VET module applies on top of it,
         //   a_rad = opac_T F_1/(c rho) of cell a  (the code's own force; the reference
         //           a_ref when the opacity is not yet filled, i.e. on the first step),
-        //           F_1 per star_bc_hse_flux: face (default) = 0.5 (f0x1(ie) +
-        //           f0x1(ie+1)), the comoving flux the transport carries and the gas
-        //           force uses; cell = the clipped lab-frame cell F1 (old; noisy, ~0.76
-        //           of the face flux in the 3-D BSG top where |F| = cE clips)
-        //   Gamma = a_rad/g(r_a) clamped to [0, star_bc_hse_gmax], scaled ~ r^-2,
+        //           F_1 = 0.5 (f0x1(ie) + f0x1(ie+1)), the comoving flux the transport
+        //           carries and the gas force uses
+        //   Gamma = a_rad/g(r_a) clamped to [0, 0.9], scaled ~ r^-2,
         // the ghost is the cell walked by dPhi = Phi_eff(r_g) - Phi_eff(r_a)
         //   - (Gamma g_a - a_ref(a)) r_a^2 (1/r_a - 1/r_g)
         // with the WB closure (utils/wb_background.hpp WBAdvance): ISOTHERMAL (T_g = T_a,
-        // exact for the ideal gas: rho_g = rho_a exp(-dPhi rho_a/p_a)) or, with
-        // star_bc_hse_tgrad, polytropic along the interior's one-sided dT/dPhi_eff.  So
+        // exact for the ideal gas: rho_g = rho_a exp(-dPhi rho_a/p_a)).  So
         // the total effective gravity over the ghosts is g (1 - Gamma), and with
         // a_rad = a_ref the ghost IS the WB background of the edge cell: the top-face
         // Riemann problem then carries no hydrostatic residual (no one-signed mass flux).
         // Not finite / not positive -> copy of the edge cell; floors after.
-        const int ia1 = ie - 1;
         const Real ta = eos.Temperature(da, ea);
         const Real ra = x1v(m,ia);
         const Real ga = gmc ? StarLinInterp(cgm, rlo, dr, nf, ra)/SQR(ra) : gm/SQR(ra);
         const Real ar0 = aref(m,k,j,ia);
         Real arad = ar0;
         if (haveop && opac(m,radvet::VET_OP_T,k,j,ia) > 0.0) {
-          // face (star_bc_hse_flux): the comoving radial flux the transport carries, the
-          // mean of the cell's two x1 faces = the unclipped cell F1 minus its lab-frame
-          // (v + v.D) E; cell: the clipped lab-frame cell F1 (old)
-          const Real f1 = bhfc ? 0.5*(ff1(m,k,j,ia) + ff1(m,k,j,ia+1))
-                               : ur(m,radvet::VET_F1,k,j,ia);
+          // the comoving radial flux the transport carries, the mean of the cell's two x1
+          // faces = the unclipped cell F1 minus its lab-frame (v + v.D) E
+          const Real f1 = 0.5*(ff1(m,k,j,ia) + ff1(m,k,j,ia+1));
           arad = opac(m,radvet::VET_OP_T,k,j,ia)*f1/(cl*da);
         }
         Real gam = arad/ga;
         gam = (gam < 0.0) ? 0.0 : ((gam > gmax) ? gmax : gam);
         const Real dres = gam*ga - ar0;
-        Real dltdphi = 0.0;
-        if (bhtg) {
-          const Real d1 = uh(m,IDN,k,j,ia1);
-          const Real e1 = uh(m,IEN,k,j,ia1) - (hcsb ? StarKeCs(uh(m,IM1,k,j,ia1),
-                          uh(m,IM2,k,j,ia1), uh(m,IM3,k,j,ia1), d1, hcclb(m,k,j))
-                          : 0.5*(SQR(uh(m,IM1,k,j,ia1))
-                          + SQR(uh(m,IM2,k,j,ia1)) + SQR(uh(m,IM3,k,j,ia1)))/d1)
-                          - d1*phicc(m,k,j,ia1) - emc(ia1);
-          const Real dph1 = pwc(m,k,j,ia) - pwc(m,k,j,ia1);
-          if (dph1 != 0.0) dltdphi = (ta - eos.Temperature(d1, e1, ta))/dph1;
-        }
+        const Real dltdphi = 0.0;
         const Real v1e = uh(m,IM1,k,j,ia)/da;
         const Real v1 = (v1e > 0.0) ? v1e : 0.0;
         const Real v2 = uh(m,IM2,k,j,ia)/da;
@@ -301,7 +261,7 @@ void StarBC(Mesh *pm) {
           const Real dphi = (pwc(m,k,j,ig) - pwc(m,k,j,ia))
                             - dres*SQR(ra)*(1.0/ra - 1.0/rg);
           Real dg = da, eg = ea, tg = ta;
-          WBAdvance(eos, bhtg ? 3 : 1, da, ea, dphi, dg, eg, tg, ta, dltdphi, ta, ta);
+          WBAdvance(eos, 1, da, ea, dphi, dg, eg, tg, ta, dltdphi, ta, ta);
           if (!(Kokkos::isfinite(dg) && (dg > 0.0) && Kokkos::isfinite(eg)
                 && (eg > 0.0))) {
             dg = da;

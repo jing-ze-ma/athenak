@@ -41,7 +41,6 @@ constexpr int kNL = 5;
 
 bool on_ = false, live_ = false;
 SetupArgs a_;
-int every_ = 1;
 char logfn_[1024] = {0};   // <basename>.stardrive.txt
 // RK stage coefficients of the integrator (driver.cpp), for the stage ledger
 int nst_ = 0;
@@ -431,10 +430,6 @@ void Setup(ParameterInput *pin, Mesh *pm, const bool restart, const SetupArgs &a
   }
   if (pm->pmb_pack->phydro != nullptr) pm->pmb_pack->phydro->dual.drv = true;
   if (pm->pmb_pack->pmhd != nullptr) pm->pmb_pack->pmhd->dual.drv = true;
-  every_ = pin->GetOrAddInteger("problem","star_gm_live_every",1);
-  if (every_ < 1) {
-    Fatal("problem/star_gm_live_every must be >= 1");
-  }
   std::snprintf(logfn_, sizeof(logfn_), "%s.stardrive.txt",
                 pin->GetString("job","basename").c_str());
   // the integrator's stage coefficients (driver.cpp), for the stage ledger
@@ -490,7 +485,7 @@ void Setup(ParameterInput *pin, Mesh *pm, const bool restart, const SetupArgs &a
   if (global_variable::my_rank == 0) {
     std::cout << "star_drive: ledger on (log " << logfn_ << " every cycle), live gravity "
               << (live_ ? "on" : "off");
-    if (live_) std::cout << " (every " << every_ << " cycles)";
+    if (live_) std::cout << " (every 1 cycles)";
     std::cout << ", A_in " << ain_ << ", Ebnd faces " << (ebd_ ? "on" : "off")
               << (restart ? " (restart)" : "") << std::endl;
   }
@@ -655,7 +650,7 @@ void CycleBody(Mesh *pm, const bool log) {
   const Real t = pm->time;
   erad_ += ain_*a_.fconst*(t - tprev_);
   tprev_ = t;
-  const bool refr = live_ && (pm->ncycle % every_ == 0 || !ref_);
+  const bool refr = live_;   // (refreshed every cycle)
   if (!log && !refr) return;
   std::vector<Real> sh;
   ShellSums(pm, &sh);

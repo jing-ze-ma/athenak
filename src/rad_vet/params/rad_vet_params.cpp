@@ -125,7 +125,13 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"mhd/rad_signal_speed_inertia", "=false"}, {"mhd/split_bval_fast", "=true"},
     {"mhd/wb_weight", "=true"}, {"mhd/wb_w_eta", "=1e-4"}, {"mhd/wb_w_m0", "=0.2"},
     {"mhd/wb_w_m1", "=0.5"}, {"mhd/wb_w_r0", "=0.1"}, {"mhd/wb_w_r1", "=0.3"},
-    {"mesh/polar_ring_avg_filter", "=average"} };
+    {"mesh/polar_ring_avg_filter", "=average"},
+    {"problem/star_bc_hse_flux", "=face"}, {"problem/star_bc_hse_gmax", "=0.9"},
+    {"problem/star_bc_hse_tgrad", "=false"}, {"problem/star_gm_live_every", "=1"},
+    {"problem/star_ic_flux_cap", "=false"}, {"problem/star_mhd_beta", "=1e5"},
+    {"problem/star_wind_ic", "=false"}, {"problem/star_wind_beta", "=1"},
+    {"problem/star_wind_v0", "=1e6"}, {"problem/star_wind_mdot", ""},
+    {"problem/star_wind_r0", ""}, {"problem/star_wind_vinf", ""} };
   for (InputBlock &ib : pin->block) {
     const std::string &bn = ib.block_name;
     if (bn != "rad_vet" && bn != "time" && bn != "hydro" && bn != "mhd" && bn != "mesh" &&

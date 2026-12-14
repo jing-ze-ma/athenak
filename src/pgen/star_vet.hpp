@@ -74,18 +74,14 @@ inline DvceArray1D<Real> star_phig_, star_gmr_;
 inline Real star_sp_rate_ = 0.0, star_sp_r0_ = 0.0, star_rtop_ = 1.0;
 inline DvceArray3D<Real> star_min_;   // (the top inflow mass flux removed, StarWallFlux)
 // problem/star_bc_outer = hse (star_bhse_): the top ghosts continue the last active cell
-// in hydrostatic balance (StarBC), T held, or with star_bc_hse_tgrad along the interior's
-// dT/dPhi_eff.  star_sponge_mode = radial (star_sp_rad_): the top sponge damps v_r only.
+// in hydrostatic balance (StarBC), T held.  star_sponge_mode = radial (star_sp_rad_): the
+// top sponge damps v_r only.
 // The sponge takes the integrating-factor form of the SSP-RK stages (2nd order in time,
 // weights >= 0; star_sponge_form = lawson)
-inline bool star_bhse_ = false, star_bhse_tg_ = false;
+inline bool star_bhse_ = false;
 inline bool star_sp_rad_ = false;
-// the hse top's Gamma: its radial flux is the transported comoving face flux (true, f0x1,
-// mean of the top cell's two x1 faces) or the clipped lab-frame cell F1
-// (star_bc_hse_flux), Gamma <= star_bc_hse_gmax.  star_sponge_dmax: the sponge also acts,
-// at its full rate, on cells with rho below it
-inline bool star_bhse_face_ = true;
-inline Real star_bhse_gmax_ = 0.9, star_sp_dmax_ = 0.0;
+// star_sponge_dmax: the sponge also acts, at its full rate, on cells with rho below it
+inline Real star_sp_dmax_ = 0.0;
 // problem/star_ic_balance: the discretely balanced initial cells (the global column:
 // all x1 cells incl. the end ghosts, index i + nx1 lx1; laterally uniform); rho and e_int
 // also of a seeded star_ic_profile (StarN2Compute)
@@ -206,9 +202,6 @@ struct StarColumn {
   std::vector<Real> hTcol;        // the file's T [K] where tcol_read
   bool tcol_read = false, eft = false;        // eft: star_ic_eint_from_t
   std::vector<Real> hfr_keep, hfM_keep;       // the file's own r, F_MLT/F (per row)
-  bool wic = false;               // star_wind_ic: v_r, the column below it, its radius
-  std::vector<Real> hV, hdc, hec;
-  Real wrc = 0.0;
   bool hatm_on = false;           // star_ic_rad_atm_force = module: a_module/a_continuum
   std::vector<Real> hatm_c, hatm_f;           // per global x1 cell; per node
   std::vector<Real> hphig;        // star_gm_column: the column's potential

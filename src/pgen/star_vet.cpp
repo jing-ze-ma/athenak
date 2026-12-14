@@ -13,8 +13,8 @@
 //! gas and radiation in the column's balance, gravity (star_gm*), walls
 //! (star_bc_outer), seeds (star_seed*, star_ic_profile*), a top sponge (star_sponge_*),
 //! a frozen or adaptive MLT++ scaffold (mlt_*) and an optional live gravity and ledgers
-//! (star_drive.hpp).  <hydro>, or <mhd> with a weak seed field (problem/star_mhd_beta =
-//! its smallest beta; StarSeedField, both meshes); every rebalance of the gas energy
+//! (star_drive.hpp).  <hydro>, or <mhd> with a weak seed field (smallest beta 1e5;
+//! StarSeedField, both meshes); every rebalance of the gas energy
 //! keeps |B|^2/2:
 //!   * the gas-only tabulated EOS (<hydro>/eos_radiation = false, enforced by the module)
 //!     or an ideal gas (eos = ideal; <units>/mu sets its kelvin scale, which
@@ -246,21 +246,10 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   for (auto *a : {&col.hr, &col.hd, &col.he, &col.hF}) a->resize(nf);
   col.hE.assign(nf, -1.0);
   col.hM.assign(nf, 0.0);
-  col.hV.assign(nf, 0.0);
   col.hTcol.assign(nf, -1.0);
   auto &hr = col.hr, &hd = col.hd, &hF = col.hF;
   for (int n=0; n<nf; ++n) hr[n] = star_rlo_ + n*star_dr_;
 
-  // problem/star_wind_ic: above the radius r_c where the
-  // column's density falls below that of a beta-law wind (star_wind_mdot [g/s, full
-  // sphere], star_wind_vinf, star_wind_beta, star_wind_v0 [cm/s], star_wind_r0 [cm]: v =
-  // max(v0, vinf (1 - r0/r)^beta), rho = Mdot/(4 pi r^2 v)), the IC is that wind: F_r =
-  // F_c (r_c/ r)^2, E = (F_r/c) (1 + (c E_c/F_c - 1)(r_c/r)^2) (free streaming far out),
-  // T_gas = T_c (E/E_c)^(1/4) (continuous at r_c), v_r = the beta law.  The file then
-  // need not cover the mesh top (it is extrapolated in log up to r_c, which must lie
-  // inside it).
-  const bool wic = pin->GetOrAddBoolean("problem","star_wind_ic",false);
-  col.wic = wic;
   // problem/star_ic_eint_from_t: eint of the column from (rho, T) with the code's own
   // EOS, T = the file's column 6 [K], so that the code's T is the column's to round-off;
   // else the file's eint, made with the IC builder's interpolant of the EOS.  Default
@@ -319,9 +308,9 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
 
   // ---- problem/star_ic_rad = file | sph1d (StarSph1dColumn)
   // default sph1d on a fresh start with opacity = table, star_ic_cols = 4 (a 5-column
-  // file carries a relaxed E) and no star_wind_ic; else file
+  // file carries a relaxed E); else file
   const bool icrdef = !global_variable::restart_run && ncols != 5 &&
-      (pvet->opacity_type == radvet::VET_OPAC_TABLE) && !wic;
+      (pvet->opacity_type == radvet::VET_OPAC_TABLE);
   const std::string icr0 = pin->GetOrAddString("problem","star_ic_rad",
                                                icrdef ? "sph1d" : "file");
   if (icr0 != "file") StarSph1dColumn(pin, pmy_mesh_, fn, icr0, col);
@@ -391,9 +380,8 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   Kokkos::deep_copy(hT, cT);
   Kokkos::deep_copy(hkt, ckt);
   // diagnostic (output only): the code's T(rho, eint) of the column against the file's T
-  // (column 6), over the mesh's radial range; skipped with star_wind_ic (T replaced
-  // there)
-  if (col.tcol_read && !wic && global_variable::my_rank == 0) {
+  // (column 6), over the mesh's radial range
+  if (col.tcol_read && global_variable::my_rank == 0) {
     const Real x1a = pmy_mesh_->mesh_size.x1min, x1b = pmy_mesh_->mesh_size.x1max;
     Real tdm = 0.0, rdm = 0.0;
     for (int n=0; n<nf; ++n) {
@@ -826,8 +814,6 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       StarFatal("problem/star_ic_equil with scheme = clean needs spherical polar or the "
                 "cubed sphere", __FILE__, __LINE__);
     }
-    if (wic) StarFatal("problem/star_ic_equil does not combine with star_wind_ic",
-                       __FILE__, __LINE__);
     star_eq_maxit_ = pin->GetOrAddInteger("problem","star_ic_equil_maxit",10);
     // star_ic_equil_last_march (default false = the last round only checks): the round
     // star_ic_equil_maxit still updates (march at the relaxed T, a_i = f_i/rho_i) and the
