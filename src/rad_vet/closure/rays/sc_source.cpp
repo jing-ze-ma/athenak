@@ -243,14 +243,18 @@ void RadiationVet::VetRaySource() {
   FluidRef flr = FluidRef::Get(pmy_pack);
   auto uhr = flr.u0;
   auto eosr = flr.eos;
+  // the radial width: face radii where MakeArgs sets them (sph, str1, cub); a uniform
+  // Cartesian mesh leaves x.x1f unset, there the MeshBlock's dx1
+  const bool fx1 = x.sph || x.str1 || x.cub;
+  auto &mbsize = pmy_pack->pmb->mb_size;
   par_for_lb("vet_ray_src", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     // chi_r: the rays' chi floored at an optical depth kVetRayTauMin per cell (radial
     // width): a void (kF = ks = 0, pure streaming) keeps S = E0 + X/chi_r finite and
     // chi_r S = chi_r E0 + X carries the emissivity X exactly (the segment weights' dtau
     // -> 0 limit gives X ds); the void's extinction error is <= kVetRayTauMin per cell
-    const Real chi = fmax(iw_(m,VET_IW_KT,k,j,i),
-                          kVetRayTauMin/(x.x1f(m,i+1) - x.x1f(m,i)));
+    const Real dr = fx1 ? (x.x1f(m,i+1) - x.x1f(m,i)) : mbsize.d_view(m).dx1;
+    const Real chi = fmax(iw_(m,VET_IW_KT,k,j,i), kVetRayTauMin/dr);
     Real e = fmax(iw_(m,VET_IW_EN,k,j,i), efl);
     Real z = iw_(m,VET_IW_KT,k,j,i) + iw_(m,VET_IW_EN,k,j,i);
     if (dop) {
