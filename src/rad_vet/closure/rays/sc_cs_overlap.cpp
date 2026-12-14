@@ -444,8 +444,11 @@ void RadiationVet::ScCsOvTable() {
   // mixed_foot_surface: the mixed rows' surface moments (ScOvK::FootSurf), the ratio
   // lattice 4x finer (a blend of two tables costs the moments' order ~.3)
   T.sw = cln_foot_surf;
-  T.hsf = T.sw ? 0.25 : 1.0;
   T.sq = T.sw ? cln_foot_sphere : 0;
+  // (with mixed_foot_sphere a 2x finer ratio lattice: a mixed reader's value blended
+  // linearly in s^2 between two ratios errs by ~ step^2 x its curvature, which grows
+  // as 1/h with the turned share sweeping a cell: O(h) at 0.25, below h^2 at 0.125)
+  T.hsf = T.sw ? ((T.sq > 0) ? 0.125 : 0.25) : 1.0;
   // (several MeshBlocks along x1: the radii of every level, each block's rows its own,
   // a level's first shell read from its x1 ghost shell, ScX1Hand, as sp's ScOvTable;
   // a layered mesh: one shell per row lf, a table per 2:1 interface, Layers, whose
