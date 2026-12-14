@@ -581,6 +581,14 @@ class RadiationVet {
                 const int fo);
   DvceArray5D<Real> &RstFv() {
     HrTdRst();
+    // a dump before the first build after a restart: the file's channels as read
+    if (!vgd_tds.is_allocated() && vgd_tdrh.is_allocated() &&
+        vgd_tdr.extent(0) != vgd_tdrh.extent(0)) {
+      vgd_tdr = DvceArray5D<Real>("vet_hr_tdr", vgd_tdrh.extent(0), vgd_tdrh.extent(1),
+                                  vgd_tdrh.extent(2), vgd_tdrh.extent(3),
+                                  vgd_tdrh.extent(4));
+      Kokkos::deep_copy(vgd_tdr, vgd_tdrh);
+    }
     return vgd_tdr;   // I^n
   }
   void FaceDrag(const bool first, const bool vel = false, const bool lat = true);
@@ -1646,16 +1654,21 @@ class RadiationVet {
   // late also reads a file without I^{n-1}, vgd_n + 2 channels, and one with or without
   // the set of I^{n-1}, HrTdFileOld)
   int HrTdOff() const {
-    if (vgd_tdr.extent_int(1) == HrTdNch()) return 0;
-    return (cln_late && (vgd_tdr.extent_int(1) == vgd_n + 2 || HrTdFileOld())) ? 0 : -1;
+    if (vgd_tdrh.extent_int(1) == HrTdNch()) return 0;
+    return (cln_late && (vgd_tdrh.extent_int(1) == vgd_n + 2 || HrTdFileOld())) ? 0 : -1;
   }
   bool HrTdFileOld() const {
-    const int e = vgd_tdr.extent_int(1);
+    const int e = vgd_tdrh.extent_int(1);
     return cln_late && (e == 2*vgd_n + 3 || e == 2*vgd_n + 4);
   }
   ScIView HrTdVi();
   DvceArray1D<int> vgd_tdwi;   // band ring: vgd_i's compact slabs, wi 0
-  DvceArray5D<Real> vgd_tdr;   // the restart's cell-sized channels (HrTdRst)
+  DvceArray5D<Real> vgd_tdr;   // the dump's cell-sized channels (HrTdRst)
+  // a restart file's cell-sized ray channels (Time2RstSet), on the HOST until the first
+  // build loads them (HrTdInit, kHrTdRstC channels at a time through the device): with
+  // I^n and I^{n-1} they are 2 vgd_n + 3 channels with ghosts, more than vgd_tds and
+  // vgd_tdo together, and held on the device they overflowed it at a t9 restart (c408)
+  HostArray5D<Real> vgd_tdrh;
   // a restart's first step: cln_top and vgd_tda as its first build loaded them
   // (HrTdInit, after the cycle's checkpoints); a redo of that step takes them again
   DvceArray5D<Real> vgd_tdrtop;

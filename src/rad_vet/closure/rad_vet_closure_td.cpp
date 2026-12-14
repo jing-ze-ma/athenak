@@ -26,7 +26,10 @@
 #include "rad_vet/matter/rad_vet_opacity.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 #include "rad_vet/closure/rad_vet_moments.hpp"
+#include "utils/deep_copy_across.hpp"
 #include "utils/imex_sdirk2.hpp"
+
+using deep_copy_across::DeepCopyAcross;
 
 namespace radvet {
 
@@ -38,7 +41,7 @@ namespace radvet {
 void RadiationVet::HrTdStart() {
   Mesh *pm = pmy_pack->pmesh;
   // I^n is made at the first sweep, once the ray cut is known (HrTdInit, ScSweepPost)
-  if (!vgd_tds.is_allocated()) vgd_tdf = !vgd_tdloc && vgd_tdr.extent_int(0) == 0;
+  if (!vgd_tds.is_allocated()) vgd_tdf = !vgd_tdloc && vgd_tdrh.extent_int(0) == 0;
   // a build that is not an accepted step's, once I^n exists: the moments of I^n itself
   // (tdq < 0; TraceRays resets it)
   if (!(vgd_tdq > 0.0) && !vgd_tdf && !cln_insteady) vgd_tdq = -1.0;
@@ -60,7 +63,7 @@ void RadiationVet::HrTdInit() {
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n;
   // a restart file without I^n: the rays start from the restart state as a fresh run
   const int o = HrTdOff();
-  const bool rf = vgd_tdr.extent_int(0) == nmb && o >= 0;
+  const bool rf = vgd_tdrh.extent_int(0) == nmb && o >= 0;
   if (pm->ncycle > 0 && !rf && global_variable::my_rank == 0) {
     std::cout << "<rad_vet> NOTE hrflux_rays_td: the restart file has no I^n, the rays "
               << "start from the restart state (hrflux_rays_td_init = "
@@ -75,36 +78,54 @@ void RadiationVet::HrTdInit() {
   const int w = vgd_w, b0 = id.is + vgd_tdb0, ks = id.ks, js = id.js;
   auto ts = vgd_tds;
   auto tm = vgd_tdm;
-  auto vr = vgd_tdr;
   auto u0_ = u0;
   const bool loc = !rf && vgd_tdloc;
-  if (rf || loc) {   // a restart's file, or local: I^0_d = max(E, 0) of the cell
+  // the file's channels q .. q + n - 1 (on the host, vgd_tdrh) into dst (ts's layout),
+  // a MeshBlock's kHrTdRstC channels at a time through the device: the same values
+  auto load = [&](const DvceArray5D<Real> &dst, const int q) {
+    for (int m = 0; m < nmb; ++m) {
+      const int ms = vgd_tdmh[m];
+      if (ms < 0) continue;
+      for (int c = 0; c < n; c += kHrTdRstC) {
+        const int nc = std::min(n - c, kHrTdRstC);
+        DvceArray4D<Real> t(Kokkos::view_alloc("vet_hr_tdrc",
+                                               Kokkos::WithoutInitializing),
+                            nc, vgd_tdrh.extent_int(2), vgd_tdrh.extent_int(3),
+                            vgd_tdrh.extent_int(4));
+        DeepCopyAcross(t, Kokkos::subview(vgd_tdrh, m, std::make_pair(q + c, q + c + nc),
+                                          Kokkos::ALL, Kokkos::ALL, Kokkos::ALL));
+        par_for("vet_hr_tdi", DevExeSpace(), 0, dst.extent_int(1) - 1, 0, id.nx2 - 1, 0,
+                id.nx3 - 1, 0, nc - 1,
+        KOKKOS_LAMBDA(const int i, const int j, const int k, const int d) {
+          dst(ms,i,j,k,c+d) = t(d,k+ks,j+js,i+b0);
+        });
+      }
+    }
+  };
+  if (loc) {   // local: I^0_d = max(E, 0) of the cell
     par_for("vet_hr_tdi", DevExeSpace(), 0, nmb - 1, 0, ts.extent_int(1) - 1, 0,
             id.nx2 - 1, 0, id.nx3 - 1, 0, n - 1,
     KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
       if (tm(m) < 0) return;
-      ts(tm(m),i,j,k,d) = loc ? fmax(u0_(m,VET_E,k+ks,j+js,i+b0), 0.0)
-                              : vr(m,o+d,k+ks,j+js,i+b0);
+      ts(tm(m),i,j,k,d) = fmax(u0_(m,VET_E,k+ks,j+js,i+b0), 0.0);
     });
+  } else if (rf) {   // a restart's file
+    load(ts, o);
   }
   vgd_tdal = loc;   // (isotropic: the set of the build that keeps it, HrTdKeep)
   // a restart: the sweep's lagged reads (slab) and a reflecting top's cln_top
   // (ScTopMirror) as after the build the file holds: the swept shells of I^n, the band
   // exchanged shell by shell, both passes
   if (rf) {   // I^n's set and iw's E^n, the last two channels
-    Kokkos::deep_copy(vgd_tda,
-                      Kokkos::subview(vgd_tdr, 0, vgd_tdr.extent_int(1) - 1, ks, js,
-                                      id.is));
+    vgd_tda = vgd_tdrh(0, vgd_tdrh.extent_int(1) - 1, ks, js, id.is);
   }
   // closure_one = late: the file's BDF2 history I^{n-1} and its time (HrTdRst)
   vgd_tdook = false;
   vgd_tdoa = -1.0e300;   // (a file without the set of I^{n-1}: a rotating set sweeps)
   if (rf && HrTdFileOld()) {
-    Real lt = -1.0e300;
-    Kokkos::deep_copy(lt, Kokkos::subview(vgd_tdr, 0, o + 2*n, ks, js, id.is));
-    if (vgd_tdr.extent_int(1) - o == 2*n + 4) {
-      Kokkos::deep_copy(vgd_tdoa,
-                        Kokkos::subview(vgd_tdr, 0, o + 2*n + 1, ks, js, id.is));
+    const Real lt = vgd_tdrh(0, o + 2*n, ks, js, id.is);
+    if (vgd_tdrh.extent_int(1) - o == 2*n + 4) {
+      vgd_tdoa = vgd_tdrh(0, o + 2*n + 1, ks, js, id.is);
     }
     if (lt > -1.0e299) {
       if (!vgd_tdo.is_allocated()) {
@@ -112,13 +133,7 @@ void RadiationVet::HrTdInit() {
                                                        Kokkos::WithoutInitializing),
                                     ts.layout());
       }
-      auto to = vgd_tdo;
-      par_for("vet_hr_tdio", DevExeSpace(), 0, nmb - 1, 0, ts.extent_int(1) - 1, 0,
-              id.nx2 - 1, 0, id.nx3 - 1, 0, n - 1,
-      KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
-        if (tm(m) < 0) return;
-        to(tm(m),i,j,k,d) = vr(m,o+n+d,k+ks,j+js,i+b0);
-      });
+      load(vgd_tdo, o + n);
       vgd_tdot = lt;
       vgd_tdook = true;
     }
@@ -152,6 +167,7 @@ void RadiationVet::HrTdInit() {
     vgd_tdrcyc = -2 - pm->ncycle;   // (no I^n in the file: a redo makes I^0 again)
   }
   vgd_tdr = DvceArray5D<Real>();
+  vgd_tdrh = HostArray5D<Real>();
 }
 
 //----------------------------------------------------------------------------------------
@@ -315,7 +331,9 @@ bool RadiationVet::HrTdLateReady() const {
 void RadiationVet::HrTdLatePrep() {
   if (!cln_late || vgd_tds.is_allocated()) return;
   const int o = HrTdOff();
-  if (vgd_tdr.extent_int(0) != pmy_pack->nmb_thispack || o < 0 || !HrTdFileOld()) return;
+  if (vgd_tdrh.extent_int(0) != pmy_pack->nmb_thispack || o < 0 || !HrTdFileOld()) {
+    return;
+  }
   if (!vgd_on && vgd_slab < 0) ScSlabSelect();
   if (!vray_ready) VetRayInit();
   const Real al = (vgd_slab == 1) ? ScSlabKey(RotBlock(pmy_pack->pmesh->ncycle))

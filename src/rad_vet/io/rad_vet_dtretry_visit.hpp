@@ -792,6 +792,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   vgd_tdmh : std::vector<int> (protocol counter, kept monotonic)
 //   vgd_tdp : DvceArray5D<Real> (protocol counter, kept monotonic)
 //   vgd_tdr : DvceArray5D<Real> (protocol counter, kept monotonic)
+//   vgd_tdrh : HostArray5D<Real> (protocol counter, kept monotonic)
 //   vgd_tdrtop : DvceArray5D<Real> (protocol counter, kept monotonic)
 //   vgd_tdrta : Real (protocol counter, kept monotonic)
 //   vgd_tdrcyc : int (protocol counter, kept monotonic)

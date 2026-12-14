@@ -281,11 +281,11 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
   // known before the first sweep, Time2RstAccept)
   const int nfv0 = Time2RstNchWant() - RstNfv();
   if (RstCssc() && ch >= nfv0 + t2_nfv) {   // the rays' I^n
-    if (vgd_tdr.extent_int(0) != nmb || vgd_tdr.extent_int(1) != t2_ntd) {
-      Kokkos::realloc(vgd_tdr, nmb, t2_ntd, w.extent_int(1), w.extent_int(2),
-                      w.extent_int(3));
+    if (vgd_tdrh.extent_int(0) != nmb || vgd_tdrh.extent_int(1) != t2_ntd) {
+      vgd_tdrh = HostArray5D<Real>("vet_hr_tdrh", nmb, t2_ntd, w.extent_int(1),
+                                   w.extent_int(2), w.extent_int(3));
     }
-    DeepCopyAcross(Kokkos::subview(vgd_tdr, mb, ch - nfv0 - t2_nfv, AL, AL, AL), w);
+    Kokkos::deep_copy(Kokkos::subview(vgd_tdrh, mb, ch - nfv0 - t2_nfv, AL, AL, AL), w);
     return;
   }
   if (RstCssc() && ch >= nfv0) {   // (cln_fh)
@@ -295,12 +295,12 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
     DeepCopyAcross(Kokkos::subview(cln_fh, mb, ch - nfv0, AL, AL, AL), w);
     return;
   }
-  if (ch >= nfv0) {
-    auto &fv = RstFv();
-    if (fv.extent_int(0) != nmb || fv.extent_int(1) != t2_nfv) {
-      Kokkos::realloc(fv, nmb, t2_nfv, w.extent_int(1), w.extent_int(2), w.extent_int(3));
+  if (ch >= nfv0) {   // (on the host until the first build, HrTdInit)
+    if (vgd_tdrh.extent_int(0) != nmb || vgd_tdrh.extent_int(1) != t2_nfv) {
+      vgd_tdrh = HostArray5D<Real>("vet_hr_tdrh", nmb, t2_nfv, w.extent_int(1),
+                                   w.extent_int(2), w.extent_int(3));
     }
-    DeepCopyAcross(Kokkos::subview(fv, mb, ch - nfv0, AL, AL, AL), w);
+    Kokkos::deep_copy(Kokkos::subview(vgd_tdrh, mb, ch - nfv0, AL, AL, AL), w);
     return;
   }
   if (ch < VET_T2_NK) {

@@ -25,7 +25,10 @@
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 #include "rad_vet/closure/rad_vet_moments.hpp"
 #include "rad_vet/closure/rays/sc_segment.hpp"
+#include "utils/deep_copy_across.hpp"
 #include "utils/imex_sdirk2.hpp"
+
+using deep_copy_across::DeepCopyAcross;
 
 namespace radvet {
 
@@ -350,15 +353,14 @@ void RadiationVet::ClosureExtrap() {
   cln_nguard = static_cast<int>(GlobalReduce(nguard, false));
 
   // a restart before its first ray build: iw's E^n is the file's (HrTdRst)
-  if (vgd_tdr.extent_int(1) > 2 && !vgd_tds.is_allocated()) {
-    auto iw_ = iw;
-    auto vr = vgd_tdr;
-    const int c = vgd_tdr.extent_int(1) - 2;
-    par_for("vet_hr_tdiw", DevExeSpace(), 0, vr.extent_int(0) - 1, 0,
-            vr.extent_int(2) - 1, 0, vr.extent_int(3) - 1, 0, vr.extent_int(4) - 1,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      iw_(m,VET_IW_EN,k,j,i) = vr(m,c,k,j,i);
-    });
+  if (vgd_tdrh.extent_int(1) > 2 && !vgd_tds.is_allocated()) {
+    const int c = vgd_tdrh.extent_int(1) - 2;   // (vgd_tdrh: on the host)
+    for (int m = 0; m < vgd_tdrh.extent_int(0); ++m) {
+      DeepCopyAcross(Kokkos::subview(iw, m, VET_IW_EN, Kokkos::ALL, Kokkos::ALL,
+                                     Kokkos::ALL),
+                     Kokkos::subview(vgd_tdrh, m, c, Kokkos::ALL, Kokkos::ALL,
+                                     Kokkos::ALL));
+    }
   }
   ClosureFill();
   GhostFill(cln_s, 0, cln_s.extent_int(1));

@@ -57,6 +57,7 @@ SKIP_RE = [r'^std::thread', r'^std::future', r'Timer$', r'^MPI_', r'DevExeSpace'
 # attempt's vgd_tds with the file's shell offset 0 (an out-of-bounds read)
 # vgd_tdr: the restart's staged TD I^n (HrTdRst), consumed and freed by the first build; a checkpoint's handle would keep
 # its 2-3 GB alive past the first step after a restart (scratch: a retry of that step re-reads vgd_tds, not vgd_tdr)
+# vgd_tdrh: the same restart channels on the host (Time2RstSet), freed by HrTdInit; not checkpointed for the same reason
 # vgd_ipc_poff/roff/pcap/grow/rneed/dcap (+ the kfr/nmpi reports): the CUDA IPC regions' bounds, which the peers share; kept
 # with the regions (vgd_ipc_state ...): ScIpcRegrow may remake them within a step, a rolled-back bound would not match the peers'
 # vray_bf: the gas's beta of the rays and the thin measure, remade every step
@@ -72,7 +73,7 @@ SKIP_NAMES = {'cln_pcrl', 'cln_sgv', 'cln_sga0', 'cln_sga1', 'cln_sgd1', 'cln_sg
               'vgd_es2_made', 'vgd_esid', 'vgd_est', 'pos_un_drop', 'vgd_csmb',
               'vgd_csmw_h', 'vgd_csmw_r', 'cln_dbginf', 'cln_dbgrej', 'cln_xdev', 'cln_xdev_h',
               'vgd_tabh.mt',   # (a nested member: its full name)
-              'vgd_tds', 'vgd_tdb0', 'vgd_tdm', 'vgd_tdmh', 'vgd_tdp', 'vgd_tdr',
+              'vgd_tds', 'vgd_tdb0', 'vgd_tdm', 'vgd_tdmh', 'vgd_tdp', 'vgd_tdr', 'vgd_tdrh',
               # (the redo state, carried into the redo; vgd_td*: changed only by an
               # accepted step)
               'cln_redo_c', 'cln_redo_n', 'vgd_tdrtop', 'vgd_tdrta', 'vgd_tdrcyc',
