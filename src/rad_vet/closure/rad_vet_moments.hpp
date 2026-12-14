@@ -45,7 +45,9 @@ void StoreMoments(const DvceArray5D<Real> &cs, const DvceArray5D<Real> &valid,
                         1.0);
     sh = u*u*(3.0 - 2.0*u);
   }
-  if (q[CLN_J] > 0.0 && fin && sh > 0.0) {
+  // (J relative to E: a denormal J in a deep shadow gave ij = Inf and 0 x Inf = NaN in a
+  // symmetric-zero D_ab)
+  if (q[CLN_J] > fmax(1.0e-30*e, 1.0e-300) && fin && sh > 0.0) {
     const Real ij = 1.0/q[CLN_J];
     for (int a = 0; a < 6; ++a) cs(m,CLN_D11+a,k,j,i) = q[CLN_D11+a]*ij;
     for (int a = 0; a < 3; ++a) {

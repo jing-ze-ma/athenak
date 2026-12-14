@@ -117,11 +117,11 @@ TaskStatus RadiationVet::Opacity(Driver *pdrive, int stage) {
     Real t = 0.0;
     if (need_t) {
       Real ke_dens = 0.5*(SQR(uh(m,IM1,k,j,i)) + SQR(uh(m,IM2,k,j,i)) +
-                          SQR(uh(m,IM3,k,j,i)))/fmax(d, 1.0e-300);
+                          SQR(uh(m,IM3,k,j,i)))/fmax(d, eos.dfloor);
       if (csk) {
         const Real c = ccl(m,k,j);
         const Real m2 = uh(m,IM2,k,j,i), m3 = uh(m,IM3,k,j,i);
-        ke_dens = CsKeMom(uh(m,IM1,k,j,i), m2, m3, c)/fmax(d, 1.0e-300);
+        ke_dens = CsKeMom(uh(m,IM1,k,j,i), m2, m3, c)/fmax(d, eos.dfloor);
       }
       Real eint = uh(m,IEN,k,j,i) - ke_dens;
       if (etg) eint -= d*phicc(m,k,j,i);

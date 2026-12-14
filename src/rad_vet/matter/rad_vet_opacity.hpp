@@ -183,7 +183,10 @@ void VetCellOpacities(const int otype, const VetOpacTab &ot, const EosT &eos,
     VetTableOpacities(ot, d, t, op, oe, of, os);
     VetScatterEos(ot, eos, d, t, of, os);
   } else {
-    VetOpacities(otype, d, t, kp, ke, kf, ks, rho_ref, t_ref, aa, bb, op, oe, of, os);
+    // the laws' pow(d/rho_ref, a), pow(T/t_ref, b) with a, b < 0 at d, T >= the floors
+    // (as cln_predict): no Inf/NaN in a floor or vacuum cell with eint <= 0 or d = 0
+    VetOpacities(otype, fmax(d, eos.dfloor), fmax(t, eos.tfloor), kp, ke, kf, ks,
+                 rho_ref, t_ref, aa, bb, op, oe, of, os);
   }
 }
 

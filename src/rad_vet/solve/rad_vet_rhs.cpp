@@ -156,6 +156,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
   const bool gsc = t2_solve == VET_T2S_STAGE2;
   const bool pdv = cln_pdv && !x.vzero;   // (CLW_EI changed after T: PdvStage)
   const Real eps_ = std::numeric_limits<Real>::epsilon();
+  const Real ekfl = 1.0e-300;   // (wq's /E_k: a subnormal E_k gave Inf, then NaN)
   ParForLb<ATHENA_LB_RHS>("cln_rhs", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const SolveArgs &x = *px;   // in device memory: no per-thread copy
@@ -269,7 +270,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
       // a drain W > 0 goes on the diagonal as q X with its Newton slope: the kick moves
       // with E (dm ~ E), W = a X + b X^2, so q = (W + b E_k^2)/E_k and B takes b E_k^2 >= 0
       // (same fixed point, b >= 0, X > 0; the write-back books q X); a source stays in B
-      if (work > 0.0 && ek > 0.0) {
+      if (work > 0.0 && ek > ekfl) {
         wq = (work + wb)/ek;
         work = -wb;
       }

@@ -377,7 +377,7 @@ void RadiationVet::ClosureExtrap() {
           if (!x.cub || CellMoment(n)) q[n] = mn(m,n,kr,jr,ir);
         }
       }
-      for (int t = 0; t < 2 && hbo && q[CLN_J] > 0.0; ++t) {
+      for (int t = 0; t < 2 && hbo && q[CLN_J] > 1.0e-300; ++t) {
         if (i != (t ? ie : is)) continue;
         for (int c = 4*t; c < 4*t + 4; ++c) {
           const Real hb = rep ? hx(sn,m,kr,jr,c) : hx(sb,m,kr,jr,c) +
@@ -457,7 +457,7 @@ void RadiationVet::PredictState() {
       // cubed sphere: covariant m_a, the metric KE through the frame of y
       Real pv[3];
       GasVector(x, m, k, j, i, mom, pv);
-      const Real ekin = 0.5*(SQR(pv[0]) + SQR(pv[1]) + SQR(pv[2]))/d;
+      const Real ekin = 0.5*(SQR(pv[0]) + SQR(pv[1]) + SQR(pv[2]))/fmax(d, eos.dfloor);
       // (the gas at its tfloor where its eint is below that, counted: CLEAN CLAMP eint)
       const Real ef = eos.EnergyFromTemperature(d, eos.tfloor);
       Real eint_h = GasEint(x, uh, ekin, m, k, j, i);

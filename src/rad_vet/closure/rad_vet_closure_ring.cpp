@@ -65,7 +65,7 @@ struct RingL {
                   const int i) const {
     if (o == ol && n >= CLN_HB) return hb(m,k+ks,j+js,n-CLN_HB);
     if (o == ol) {
-      const Real jr = cs(m,CLN_J,k+ks,j+js,i+is), ij = (jr > 0.0) ? 1.0/jr : 0.0;
+      const Real jr = cs(m,CLN_J,k+ks,j+js,i+is), ij = (jr > 1.0e-300) ? 1.0/jr : 0.0;
       return (CellMoment(n, kb) ? 1.0 : ij)*cs(m,n,k+ks,j+js,i+is);
     }
     return rl(m,((ol < 0) ? o*nf : 0)+fm[n],k,j,i);
@@ -85,12 +85,14 @@ struct RingL {
 KOKKOS_INLINE_FUNCTION
 bool RingEma(const RingL &rl, const DvceArray5D<Real> &rr,
              const DvceArray5D<Real> &pd, const Kokkos::Array<int, RING_NQ> &fr,
-             const int nfr, const int qn, const Real s, const Real a0, const int m,
-             const int k, const int j, const int i, Real *q) {
+             const int nfr, const int qn, const Real s, const Real a0, const Real jm,
+             const int m, const int k, const int j, const int i, Real *q) {
   const Real jb = rl(m,0,CLN_J,k,j,i), jn = rl(m,qn,CLN_J,k,j,i);
   if (!(jb > 0.0)) return false;
   const Real nset = rr(m,nfr+2,k,j,i), r = rr(m,fr[int{CLN_J}],k,j,i);
-  const bool hist = nset > 0.5 && r > 0.0, sh = hist && jn > 0.0;
+  // (jn >= jm = 1e-3 E, RingDelta's gate: a denormal jn on a shadow's dark side gave
+  // rq = Inf and fac = Inf/Inf = NaN)
+  const bool hist = nset > 0.5 && r > 0.0, sh = hist && jn > 0.0 && jn >= jm;
   Real jt = jn, fac = 0.0;
   if (sh) {
     const Real aw = (a0 < 0.0) ? fmax(0.0, fmin(pd(m,nfr,k,j,i), 1.0)) :
@@ -369,7 +371,7 @@ void RadiationVet::RingMoments() {
     const auto fa = older ? fr : fm;
     par_for("cln_ring_raw", DevExeSpace(), 0, nmb - 1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      const Real jr = cs(m,CLN_J,k,j,i), ij = (jr > 0.0) ? 1.0/jr : 0.0;
+      const Real jr = cs(m,CLN_J,k,j,i), ij = (jr > 1.0e-300) ? 1.0/jr : 0.0;
       for (int n = 0; n < RING_NQ; ++n) {
         if (fa[n] < 0) continue;
         ra(m,o+fa[n],k-ks,j-js,i-is) = (n >= CLN_HB) ? hb(m,k,j,n-CLN_HB) :
@@ -473,7 +475,9 @@ void RadiationVet::RingMoments() {
       return (n == CLN_J) ? jo : ((fm[n] < 0) ? 0.0 : rl(m,o,n,kr,jr,ir)*jo);
     };
     Real q[RING_NQ];
-    const bool mix = ring && RingEma(rl, rr, pd, fr, nfr, qn, s, a0, m, kr, jr, ir, q);
+    const Real jme = 1.0e-3*iw_(m,VET_IW_EN,k,j,i);   // (RingDelta's jmin E)
+    const bool mix = ring && RingEma(rl, rr, pd, fr, nfr, qn, s, a0, jme, m, kr, jr, ir,
+                                     q);
     if (!mix) {
       for (int n = 0; n < RING_NQ; ++n) q[n] = (1.0 - s)*raw(0, n) + s*raw(qn, n);
     }
@@ -487,7 +491,7 @@ void RadiationVet::RingMoments() {
     for (int t = 0; t < 2 && hbo; ++t) {
       if (i != (t ? ie : is)) continue;
       for (int c = 0; c < 4; ++c) {
-        hin(m,k,j,4*t+c) = (q[CLN_J] > 0.0) ? q[CLN_HB+c]/q[CLN_J] :
+        hin(m,k,j,4*t+c) = (q[CLN_J] > 1.0e-300) ? q[CLN_HB+c]/q[CLN_J] :
                                                 rl(m,0,CLN_HB+c,kr,jr,ir);
       }
     }

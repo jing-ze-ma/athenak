@@ -189,7 +189,10 @@ Real ScInnerFace(const A &acc, const FC &fC, const int i, const bool emi,
   auto ib = [&](const int kk, const int jj) {
     const Real sa = exp(fC(1,kk,jj,i)), sb = exp(fC(1,kk,jj,i1));
     const Real g0 = -(sb - sa)/(rb - ra)/exp(fC(0,kk,jj,i));
-    return ((1.0 + cf)*sa - cf*sb) + g0*muf;
+    // |g0 mu| <= S: thin gas at the inner face (chi at its 1e-10 tau floor) gave I up to
+    // 1e10 dS; the diffusion limit has |g0 mu| << S (unchanged)
+    const Real sf = (1.0 + cf)*sa - cf*sb, cap = fabs(sf);
+    return sf + fmin(fmax(g0*muf, -cap), cap);
   };
   Real ex, w0, wu;
   VetSegW(ch0*ds, ex, w0, wu);
