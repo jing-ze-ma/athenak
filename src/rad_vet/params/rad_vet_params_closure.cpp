@@ -104,6 +104,13 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
                   ": name 1 or 2");
     }
   }
+  if (pin->DoesParameterExist("rad_vet","closure_one")) {
+    const std::string co = pin->GetString("rad_vet","closure_one");
+    if (co != "early" && co != "late") {
+      RadVetFatal("<rad_vet>/closure_one = " + co + ": name early or late");
+    }
+    cln_late = (co == "late") && cln_builds == 1;
+  }
   // the stage vector's clip count: made before the first dt_retry checkpoint, whose
   // put-back of a View made later is an empty handle (a retried first step)
   vgd_tdl = DvceArray1D<Real>("vet_hr_tdl", 1);

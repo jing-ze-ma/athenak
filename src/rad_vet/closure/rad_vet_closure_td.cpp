@@ -181,6 +181,14 @@ void RadiationVet::HrTdAccept() {
     vray_bft = -1.0;
   }
   if (s2) std::swap(vgd_tds, vgd_tdp);
+  // closure_one = late: I^n (vgd_tdp after a stage-2 sweep) is the next BDF2 history
+  if (cln_late) {
+    vgd_tdook = done;
+    if (done) {
+      std::swap(vgd_tdp, vgd_tdo);
+      vgd_tdot = pm->time;
+    }
+  }
   // SDIRK2 rays: vgd_tdp is dead here (HrTdStage1Vec makes it again), so the dump and
   // the builds hold one array
   vgd_tdp = DvceArray5D<Real>();
@@ -244,11 +252,80 @@ bool RadiationVet::HrTdStage2Ok() const {
 bool RadiationVet::HrTdOneReady() const {
   const Mesh *pm = pmy_pack->pmesh;
   const Real time = pm->time;
-  return cln_builds == 1 && !cln_ring && vgd_tds2 && vgd_y1ok &&
+  return cln_builds == 1 && !cln_late && !cln_ring && vgd_tds2 && vgd_y1ok &&
          vgd_y1st[0] == time && vgd_y1st[1] == pm->dt && vgd_y1t < time &&
          vgd_alpha == vgd_tda && cln_have_c && !cln_cand_be && cln_have_n &&
          cln_tn < time && cln_tm > cln_tn && vgd_y1c.is_allocated() &&
          vgd_y1o.is_allocated();
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn bool RadiationVet::HrTdLateReady
+//! \brief closure_one = late, stage 1: no sweep. Its closure is ClosureExtrap's line
+//! through two t^{n+1} sets (cln_used1), the BDF2 history I^{n-1} is valid and earlier,
+//! no ring, the set of I^n is the current one
+
+bool RadiationVet::HrTdLateReady() const {
+  const Mesh *pm = pmy_pack->pmesh;
+  return cln_late && !cln_ring && vgd_tds2 && cln_used1 && vgd_tdook &&
+         vgd_tdot < pm->time && vgd_alpha == vgd_tda && vgd_tdo.is_allocated() &&
+         vgd_tds.is_allocated();
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn bool RadiationVet::HrTdLate2
+//! \brief closure_one = late, stage 2: stage 1 did not sweep (no stage-1 stamp of this
+//! step), so stage 2's sweep is the rays' BDF2 step
+
+bool RadiationVet::HrTdLate2() const {
+  const Mesh *pm = pmy_pack->pmesh;
+  return HrTdLateReady() && !(vgd_tdst[0] == pm->time && vgd_tdst[1] == pm->dt);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::HrTdBdfVec
+//! \brief closure_one = late: the BDF2 step as one sweep, I^{n+1} - dt/a0 R(I^{n+1}) = V,
+//! w = dt/dt_{n-1}, a0 = (1 + 2w)/(1 + w), V = ((1 + w) I^n - w^2/(1 + w) I^{n-1})/a0
+//! in vgd_tdp (clipped at 0, counted; -1 where I^n is), q = a0/(c dt); stamps the step
+
+void RadiationVet::HrTdBdfVec() {
+  Mesh *pm = pmy_pack->pmesh;
+  const Real w = pm->dt/(pm->time - vgd_tdot);
+  const Real a0 = (1.0 + 2.0*w)/(1.0 + w);
+  const Real b1 = (1.0 + w)/a0, b2 = w*w/((1.0 + w)*a0);
+  if (!vgd_tdp.is_allocated()) {
+    vgd_tdp = DvceArray5D<Real>(Kokkos::view_alloc("vet_hr_tds",
+                                                   Kokkos::WithoutInitializing),
+                                vgd_tds.layout());
+  }
+  auto ts = vgd_tds;
+  auto tp = vgd_tdp;
+  auto to = vgd_tdo;
+  auto tm = vgd_tdm;
+  auto tdl_ = vgd_tdl;
+  const int nd = ts.extent_int(4), nk3 = ts.extent_int(3), nj2 = ts.extent_int(2);
+  const int ni1 = ts.extent_int(1);
+  Real ncl = 0.0;
+  Kokkos::parallel_reduce("vet_hr_bdf", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                          static_cast<int64_t>(pmy_pack->nmb_thispack)*ni1*nj2*nk3*nd),
+  KOKKOS_LAMBDA(const int64_t t, Real &c) {
+    const int d = t % nd, k = (t/nd) % nk3, j = (t/(nd*nk3)) % nj2;
+    const int i = (t/(static_cast<int64_t>(nd)*nk3*nj2)) % ni1;
+    const int m = t/(static_cast<int64_t>(nd)*nk3*nj2*ni1), s = tm(m);
+    if (s < 0) return;
+    const Real in = ts(s,i,j,k,d), io = to(s,i,j,k,d);
+    if (in < 0.0) {tp(s,i,j,k,d) = in; return;}
+    Real v = (io < 0.0) ? in : b1*in - b2*io;
+    if (v < 0.0) {v = 0.0; c += 1.0;}
+    tp(s,i,j,k,d) = v;
+  }, Kokkos::Sum<Real>(ncl));
+  if (ncl > 0.0) {
+    par_for("vet_hr_bdfn", DevExeSpace(), 0, 0,
+            KOKKOS_LAMBDA(const int) {tdl_(0) += ncl;});
+  }
+  vgd_tdq = a0/(c_light*pm->dt);
+  vgd_tdst[0] = pm->time;
+  vgd_tdst[1] = pm->dt;
 }
 
 //----------------------------------------------------------------------------------------
@@ -331,7 +408,7 @@ void RadiationVet::HrTdStage1Vec() {
   vgd_tdst[1] = pm->dt;
   vgd_tds2ok = false;
   if (!vgd_tds2) return;
-  if (cln_builds == 1) {   // this step's Y1 (HrTdOneAccept), -1 below the ray cut
+  if (cln_builds == 1 && !cln_late) {   // this step's Y1 (HrTdOneAccept), -1 below cut
     if (!vgd_y1c.is_allocated()) {
       vgd_y1c = DvceArray5D<Real>(Kokkos::view_alloc("vet_hr_y1c",
                                                      Kokkos::WithoutInitializing),

@@ -761,6 +761,9 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_y1st", vgd_y1st);
   v.value("vgd_y1t", vgd_y1t);
   v.value("vgd_y1ok", vgd_y1ok);
+  v.value("cln_used1", cln_used1);
+  v.value("vgd_tdook", vgd_tdook);
+  v.value("vgd_tdot", vgd_tdot);
   v.value("vgd_tda", vgd_tda);
   v.value("vgd_tds1", vgd_tds1);
   v.view("vgd_tdwi", vgd_tdwi);

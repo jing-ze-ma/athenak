@@ -61,8 +61,11 @@ void RadiationVet::ClosureIterate() {
   // (HrTdKeep). Stage 2: the rays' stage 2 from that vector (in vgd_tds for the sweep,
   // HrTdKeep writes I^{n+1} there), kept in vgd_tdp for HrTdAccept
   // (only with this step's stage-1 vector: else the stage-1 path, I^n untouched)
-  const bool s2 = (t2_solve == VET_T2S_STAGE2) && HrTdStage2Ok();
+  // closure_one = late: stage 2's BDF2 sweep from I^n, I^{n-1} (HrTdBdfVec sets q)
+  const bool l2 = (t2_solve == VET_T2S_STAGE2) && HrTdLate2();
+  const bool s2 = ((t2_solve == VET_T2S_STAGE2) && HrTdStage2Ok()) || l2;
   vgd_tdq = 1.0/(c_light*pmy_pack->pmesh->dt*imex_sdirk2::Gamma());
+  if (l2) HrTdBdfVec();
   if (cln_feedback && vray_ready) {VetRayBeta(true); vray_bft = -1.0;}   // (iterate)
   vgd_tds1 = !s2;
   if (s2) std::swap(vgd_tds, vgd_tdp);
@@ -74,6 +77,14 @@ void RadiationVet::ClosureIterate() {
   }
   vgd_tds1 = false;
   vgd_tdq = 0.0;
+  // closure_one = late: the t^{n+1} set (stage 2's sweep) is the next line's
+  if (s2 && cln_late) {
+    RayMoments(cln_mc, false);
+    cln_tm = pmy_pack->pmesh->time + pmy_pack->pmesh->dt;
+    cln_have_c = true;
+    cln_cand_be = cln_rjump;
+    cln_rjump = false;
+  }
   ClosureFill();
   HrShapes();   // (the filled cells' too, as StageClosure)
   GhostFill(cln_s, 0, cln_s.extent_int(1));
@@ -188,6 +199,7 @@ void RadiationVet::ClosureAfterSolve() {
   const Real dt = pmy_pack->pmesh->dt;
   if (t2_solve == VET_T2S_STAGE2) return;
   if (t2_solve == VET_T2S_STAGE1) {
+    if (cln_late) return;   // (its sets are stage 2's, ClosureIterate)
     RayMoments(cln_mc, false);
     const imex_sdirk2::Tableau tb = imex_sdirk2::Make();
     cln_tm = time + (tb.a21 + tb.g)*dt;
@@ -219,6 +231,7 @@ void RadiationVet::ClosureExtrap() {
   const Real time = pmy_pack->pmesh->time;
   const Real dt = pmy_pack->pmesh->dt;
   cln_nguard = 0;
+  if (t2_solve == VET_T2S_STAGE1) cln_used1 = false;
   // stage 2: the line through two stage-1 sets, the last not from backward Euler, a
   // restart or a ring jump
   const bool usec = t2_solve == VET_T2S_STAGE2 && cln_have_c && !cln_cand_be &&
@@ -278,6 +291,7 @@ void RadiationVet::ClosureExtrap() {
   const bool use1 = t2_solve == VET_T2S_STAGE1 && shifted && pok && tprev < cln_tn &&
                     ts - cln_tn <= kLineReach*(cln_tn - tprev);
   const bool line = (stage && usec) || use1;
+  if (use1) cln_used1 = true;
   auto ma = use1 ? cln_mo : cln_mn;
   auto mb = usec ? cln_mc : cln_mn;
   const Real wx = use1 ? (ts - cln_tn)/(cln_tn - tprev) :

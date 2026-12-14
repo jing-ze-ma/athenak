@@ -731,8 +731,9 @@ SolvePass RadiationVet::PassSetup() {
   // TD stage 1 or 2 (ClosureIterate).
   // An SDIRK2 stage iterates without feedback too: the lagged pieces the passes refresh
   // (donor q, nda w, cross flux) at the first iterate left it first order.
-  p.clos1 = cln_extrap && (t2_solve == VET_T2S_STAGE1 ||
-                           (t2_solve == VET_T2S_STAGE2 && HrTdStage2Ok()));
+  p.clos1 = cln_extrap && ((t2_solve == VET_T2S_STAGE1 && !HrTdLateReady()) ||
+                           (t2_solve == VET_T2S_STAGE2 && (HrTdStage2Ok() ||
+                                                           HrTdLate2())));
   p.iterate = cln_feedback || p.clos1 || t2_solve != VET_T2S_NONE;
   p.t2stage = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
   p.converged = !p.iterate;
