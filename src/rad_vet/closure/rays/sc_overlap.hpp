@@ -296,6 +296,10 @@ struct ScOverlap {
   std::vector<double> H;                  // check: sums (class, shell, what, d)
   double mn = 0.0;                        // check: the lowest foot before the guard
   ScOvRays ry;
+  // vet_gd_foot_list: (pass, level along x1) the level's donors (ScOvFoot), and how many
+  // (-1: not made yet)
+  std::vector<DvceArray1D<int>> dlv[2];
+  std::vector<int> dln[2];
   // a layered mesh's 2:1 interfaces (sc_overlap_layer.cpp): tables nt ..; their donors:
   // the last nl of the shell before's
   int nt = 0, nl[2] = {0, 0};             // tables at the shells' ratios; donors

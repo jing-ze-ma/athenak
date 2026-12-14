@@ -682,6 +682,7 @@ class RadiationVet {
   // sp and cs, ray_foot = overlap: the mixed rows (direct and turned donors) take the
   // reader-surface entry moments, ScOvK::FootSurf, on a 4x finer ratio lattice
   bool cln_foot_surf = true;
+  bool vgd_foot_list = true;    // vet_gd_foot_list (ScOvFoot)
   int cln_foot_sphere = 0;   // mixed_foot_sphere: samples per reader edge, 0 off
   ParameterInput *pin_rcut_ = nullptr;
   bool cln_k1ok = false;        // K1 = f(U^n) valid: also for BE steps

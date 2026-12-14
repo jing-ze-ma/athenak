@@ -211,8 +211,11 @@ void RadiationVet::ScOvGeo() {
       bm = fmax(bm, sqrt(SQR(cs_(m,2,kk,jj,q)) + SQR(cs_(m,3,kk,jj,q)) +
                          SQR(cs_(m,4,kk,jj,q))));
     }
+    // (atanh(0) = 0 exactly: skipped without the beta slots; a flag already set is not
+    // written again, so the threads of one shell do not fight over its cache line)
     if (!(fmax(fmax(a, b), fmax(c, d)) - fmin(fmin(a, b), fmin(c, d)) <
-          (1.0 - 1.0e-9)*log(kVetCornerRatio) - 2.0*atanh(bm))) {
+          (1.0 - 1.0e-9)*log(kVetCornerRatio) - (dop ? 2.0*atanh(bm) : 0.0)) &&
+        ed(m,q) == 0) {
       ed(m,q) = 1;
     }
   });

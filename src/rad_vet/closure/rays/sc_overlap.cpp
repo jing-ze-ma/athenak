@@ -1199,9 +1199,27 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
   const int gj0 = T.gj0;
   const bool sth = (gj_.size() > 0);
   const ScLG lgs = vgd_lg;
-  Kokkos::parallel_for("vet_foot_slope",
-  ScLight(vgd_cur, 0, n0 + T.nd[p][1]),
-  KOKKOS_LAMBDA(const int c) {
+  // vet_gd_foot_list: this level's donors as a compact list, made once per set (the
+  // donors and their columns' blocks do not depend on the state); the same work per
+  // donor (bitwise), without a launch over every level's donors
+  const int ndt = n0 + T.nd[p][1];
+  if (vgd_foot_list && static_cast<int>(T.dln[p].size()) != vgd_nb1) {
+    T.dln[p].assign(vgd_nb1, -1);
+    T.dlv[p].assign(vgd_nb1, DvceArray1D<int>());
+  }
+  if (vgd_foot_list && T.dln[p][lv] < 0) {
+    auto mk = DvceArray1D<int>("vet_foot_dlv", std::max(ndt, 1));
+    int cnt = 0;
+    Kokkos::parallel_scan("vet_foot_dlv", Kokkos::RangePolicy<>(vgd_cur, 0, ndt),
+    KOKKOS_LAMBDA(const int c, int &u, const bool fin) {
+      const bool on = !(c >= na && c < n0) && mc_(lv,(dp_(c) >> 38) & 0xffff) >= 0;
+      if (on && fin) {mk(u) = c;}
+      if (on) {u += 1;}
+    }, cnt);
+    T.dln[p][lv] = cnt;
+    T.dlv[p][lv] = mk;
+  }
+  auto slope = KOKKOS_LAMBDA(const int c) {
     if (c >= na && c < n0) {return;}   // (across an interface: ScOvHand)
     const int64_t x = dp_(c);
     const int d = x & 0x3ff, k = (x >> 10) & 0x3fff, j = (x >> 24) & 0x3fff;
@@ -1227,7 +1245,14 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
     if (sl) {ScOvOneSide(v, (x >> 54) & 0xf);}
     q_(c,0) = v[0];
     ScOvSlope(v, sl, q_(c,1), q_(c,2), sth ? gj_(lgs.o(m,0) + j - wb + gj0) : 0.5);
-  });
+  };
+  if (vgd_foot_list) {
+    auto dl_ = T.dlv[p][lv];
+    Kokkos::parallel_for("vet_foot_slope", ScLight(vgd_cur, 0, T.dln[p][lv]),
+    KOKKOS_LAMBDA(const int u) {slope(dl_(u));});
+  } else {
+    Kokkos::parallel_for("vet_foot_slope", ScLight(vgd_cur, 0, ndt), slope);
+  }
   if (!T.check) {return;}
   auto mr_ = vgd_mrt;
   auto D_ = T.dl[p];
