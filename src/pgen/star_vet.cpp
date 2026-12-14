@@ -945,9 +945,15 @@ void StarGravity(Mesh *pm, const Real bdt) {
       auto opc = pvet->opac;
       auto ur = pvet->u0;
       const Real cl = pvet->c_light, dtm = pm->dt;
-      DvceArray1D<Real> scnt("star_stw_cnt", 3);
-      par_for("star_grav_fws_x", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
-      KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      // (the counts in a reduction: one atomic per cell on one address serialised the
+      // kernel, 31 ms per call on an H200; integers, exact in any order)
+      const int ni = ie - is + 1, nji = (je - js + 1)*ni, nkji = (ke - ks + 1)*nji;
+      Real c3[3] = {0.0, 0.0, 0.0};
+      Kokkos::parallel_reduce("star_grav_fws_x", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                              (nmb1 + 1)*nkji),
+      KOKKOS_LAMBDA(const int idx, Real &n0, Real &n1, Real &n2) {
+        const int m = idx/nkji, k = ks + (idx - m*nkji)/nji;
+        const int j = js + (idx - m*nkji - (k - ks)*nji)/ni, i = is + idx%ni;
         const Real w = bdt*w0(m,IDN,k,j,i)*aref(m,k,j,i)*w0(m,IVX,k,j,i);
         Real sg = 0.0;
         if (stw) {
@@ -956,19 +962,17 @@ void StarGravity(Mesh *pm, const Real bdt) {
                          (1.0 + 4.0*fmax(ur(m,radvet::VET_E,k,j,i), 0.0)/ei));
           if (w > 0.0 && sg*w > 0.5*ei) {
             sg = 0.5*ei/w;
-            Kokkos::atomic_add(&scnt(0), 1.0);
+            n0 += 1.0;
           }
           if (stv && w != 0.0) {
-            Kokkos::atomic_add(&scnt(1), 1.0);
-            if (sg < 0.99) Kokkos::atomic_add(&scnt(2), 1.0);
+            n1 += 1.0;
+            if (sg < 0.99) n2 += 1.0;
           }
         }
         u0(m,IEN,k,j,i) += (1.0 - sg)*w;
         wacc(m,k,j,i) = OldPart(g0, wacc(m,k,j,i)) + (1.0 - sg)*w;
-      });
+      }, Kokkos::Sum<Real>(c3[0]), Kokkos::Sum<Real>(c3[1]), Kokkos::Sum<Real>(c3[2]));
       if (stw) {
-        auto hc = Kokkos::create_mirror_view_and_copy(HostMemSpace(), scnt);
-        Real c3[3] = {hc(0), hc(1), hc(2)};
 #if MPI_PARALLEL_ENABLED
         MPI_Allreduce(MPI_IN_PLACE, c3, 3, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
 #endif
