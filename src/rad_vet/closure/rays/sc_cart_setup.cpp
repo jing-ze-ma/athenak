@@ -35,7 +35,6 @@
 #include "rad_vet/solve/rad_vet_args.hpp"
 #include "rad_vet/closure/rays/sc_cart_sum.hpp"
 #include "rad_vet/closure/rays/sc_foot.hpp"
-#include "utils/recipe.hpp"
 
 #if MPI_PARALLEL_ENABLED
 #include <mpi.h>
@@ -143,13 +142,12 @@ void RadiationVet::ScCartInit(ParameterInput *pin) {
   VetBcInit(pin, false);
   vet_full = true;
   if (vet_nmu < 1 || vet_nphi < 1) {VetFatal("<rad_vet>/vet_nmu, vet_nphi must be >= 1");}
-  // vet_x1_periodic: periodic x1 sweep, up to vet_x1_npass passes, each entering from
+  // vet_x1per: periodic x1 sweep, up to vet_x1_npass passes, each entering from
   // the exit plane of the pass before; only the last pass accumulates
   vet_x1per = false;
   vet_x1npass = 1;
-  // on a periodic x1 mesh (vet_x1_periodic, recorded: its value is the mesh's)
+  // on a periodic x1 mesh
   vet_x1per = (pm->mesh_bcs[BoundaryFace::inner_x1] == BoundaryFlag::periodic);
-  recipe::Rule(pin, "rad_vet", "vet_x1_periodic", vet_x1per ? "true" : "false");
   if (vet_x1per) {
     const bool np_named = pin->DoesParameterExist("rad_vet", "vet_x1_npass");
     vet_x1npass = pin->GetOrAddInteger("rad_vet", "vet_x1_npass", 64);
@@ -168,8 +166,7 @@ void RadiationVet::ScCartInit(ParameterInput *pin) {
                 << ((vet_x1ptol > 0.0) ? " (cap)" : "") << std::endl;
     }
     // the first pass's entry intensity: both directions enter with the face source S
-    // (uniform state: I = S, H = 0 exactly; vet_x1_periodic_inflow = source)
-    recipe::Rule(pin, "rad_vet", "vet_x1_periodic_inflow", "source");
+    // (uniform state: I = S, H = 0 exactly)
     vet_x1src = true;
   }
   vet_nray = 2*vet_nmu*vet_nphi;
@@ -522,7 +519,7 @@ void RadiationVet::ScSlabSelect() {
     if (!ok) {lack += what;}
   };
   need(vet_x1per == (ibc_x1min == VET_IBC_PERIODIC),
-       " a periodic x1 mesh needs vet_x1_periodic = true;");
+       " a periodic x1 mesh needs the periodic x1 sweep;");
   need(pm->multi_d && pm->mb_indcs.nx1 >= 3, " a multi-D mesh, MeshBlock nx1 >= 3;");
   if (!lack.empty()) {
     VetFatal("<rad_vet>/closure = sc on a Cartesian mesh (the slab sweep) does not "

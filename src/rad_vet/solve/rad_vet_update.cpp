@@ -327,7 +327,7 @@ void RadiationVet::WriteBack() {
   if (dinf) cln_dbginf = -1;
   auto inc_ = t2inc;
   const bool stg_ = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
-  // pdv_implicit: the gas also takes the pressure work of its row, -h div P (CLW_EI
+  // implicit pdv: the gas also takes the pressure work of its row, -h div P (CLW_EI
   // holds the old eint + it)
   const bool pdv = cln_pdv && feedback && !x.vzero;
   auto pdq = cln_pdq;

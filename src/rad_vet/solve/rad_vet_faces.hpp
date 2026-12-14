@@ -567,7 +567,7 @@ struct FacePre {
   Real ul, ur, gl;           // FaceAdvect
   Real bts;                  // FaceNormalPart CLW_BT, L + R
   Real sre, srk;             // FaceSource: CLW_RE L + R; GX kE E_k, L + R
-  Real xl, xr;               // FaceCross (advect_pressure = cross)
+  Real xl, xr;               // FaceCross
   Real hd, d0, d1, d2, d3;   // DiffusionWeights: HrDiffusion, the metric parts
   Real ac, cc;
 };
@@ -585,23 +585,13 @@ void FaceAdvect(const SolveArgs &x, const int dir, const int m, const int k, con
   gl = (dir == 1) ? FaceMeanL(x.x2f, x.x2w, m, j) :
                     FaceMeanL(x.x1f, x.x1w && dir == 0, m, i);
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
-  ul = FaceNormalPart(x, CLW_A1, dir, m, k, j, i, kl, jl, il);
-  ur = FaceNormalPart(x, CLW_A1, dir, m, k, j, i, k, j, i);
+  // the E part only (the cells' n.v, advect_face = hydro: plus the slip, one value); the
+  // pressure part is FaceCross's, added by FaceWeights
+  ul = x.c*FaceNormalPart(x, CLW_BT, dir, m, k, j, i, kl, jl, il);
+  ur = x.c*FaceNormalPart(x, CLW_BT, dir, m, k, j, i, k, j, i);
   if (x.slp) {
     const Real s = x.slip(m,dir,k,j,i);
-    ul += s*(1.0 + FaceDnn(x, dir, m, k, j, i, kl, jl, il));
-    ur += s*(1.0 + FaceDnn(x, dir, m, k, j, i, k, j, i));
-    ul = ur = gl*ul + (1.0 - gl)*ur;
-  }
-  // advect_pressure = cross: the E part only (the cells' n.v, advect_face = hydro: plus
-  // the slip, one value); the pressure part is FaceCross's, added by FaceWeights
-  if (x.apx) {
-    ul = x.c*FaceNormalPart(x, CLW_BT, dir, m, k, j, i, kl, jl, il);
-    ur = x.c*FaceNormalPart(x, CLW_BT, dir, m, k, j, i, k, j, i);
-    if (x.slp) {
-      const Real s = x.slip(m,dir,k,j,i);
-      ul = ur = gl*(ul + s) + (1.0 - gl)*(ur + s);
-    }
+    ul = ur = gl*(ul + s) + (1.0 - gl)*(ur + s);
   }
 }
 
@@ -861,7 +851,7 @@ void FacePreFill(const SolveArgs &x, const int dir, const int m, const int k,
     p.srk = rk(kl, jl, il) + rk(k, j, i);
     p.xl = 0.0;
     p.xr = 0.0;
-    if (x.apx) FaceCross(x, dir, m, k, j, i, p.xl, p.xr);
+    FaceCross(x, dir, m, k, j, i, p.xl, p.xr);
   }
   p.on = true;
 }
@@ -950,19 +940,17 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
     const Real bl = b*x.op(m,VET_OP_E,kl,jl,il)*rl, br = b*x.op(m,VET_OP_E,k,j,i)*rr;
     al += sl;
     ar += sr;
-    // (advect_pressure = cross: the stress's P v, FaceCross, outside s: its g holds the
-    // cells' own thin and depth shares)
+    // (the stress's P v, FaceCross, outside s: its g holds the cells' own thin and depth
+    // shares)
     Real xl = 0.0, xr = 0.0;
-    if (x.apx) {
-      if (pre) {
-        xl = pp->xl;
-        xr = pp->xr;
-      } else {
-        FaceCross(x, dir, m, k, j, i, xl, xr);
-      }
-      al += xl;
-      ar += xr;
+    if (pre) {
+      xl = pp->xl;
+      xr = pp->xr;
+    } else {
+      FaceCross(x, dir, m, k, j, i, xl, xr);
     }
+    al += xl;
+    ar += xr;
     al += bl;
     ar += br;
     // (where al < 0 or ar > 0, the least donor-cell share phi that
@@ -1213,7 +1201,6 @@ Real HrBranch(const SolveArgs &x, const int e, const int dir, const int m, const
 //! hundreds of times brighter would carry the neighbour's E out of the donor and
 //! empty it (bsg inner-wall cells, BSGBND 12-14); a rest against the flow (face value
 //! between E_up and E_down, >= 0) and |rest| <= |a_up| E_up are unchanged
-//! (<rad_vet>/advect_rest_cap = false: uncapped, A/B)
 
 KOKKOS_INLINE_FUNCTION
 Real AdvectCorr(const SolveArgs &x, const int dir, const int m, const int k,
@@ -1231,20 +1218,20 @@ Real AdvectCorr(const SolveArgs &x, const int dir, const int m, const int k,
   const Real gr = 1.0 - gl;
   if (gl*ul + gr*ur > 0.0) {
     const Real r = gr*(ur*e(0) - ul*e(-1));
-    return x.arc ? fmin(r, fabs(ul)*fmax(e(-1), 0.0)) : r;
+    return fmin(r, fabs(ul)*fmax(e(-1), 0.0));
   }
   const Real r = gl*(ul*e(-1) - ur*e(0));
-  return x.arc ? fmax(r, -fabs(ur)*fmax(e(0), 0.0)) : r;
+  return fmax(r, -fabs(ur)*fmax(e(0), 0.0));
 }
 
 //----------------------------------------------------------------------------------------
 //! \fn Real CrossCorr
-//! \brief advect_pressure = cross: the lagged rest of an upwind face's FaceCross part,
+//! \brief the lagged rest of an upwind face's FaceCross part,
 //! x_o (E_o - E_donor) at E^k, o the other cell (FaceWeights, donor as AdvectCorr).
 //! As AdvectCorr's, the rest in the flow's direction is capped at the donor's own
 //! FaceCross coefficient (before FaceWeights' phi xo shift) times E_donor: donor L
 //! max(xl, 0) E_L, donor R max(-xr, 0) E_R; a rest against the flow and one below the
-//! cap are unchanged (<rad_vet>/advect_rest_cap = false: uncapped, A/B)
+//! cap are unchanged
 
 KOKKOS_INLINE_FUNCTION
 Real CrossCorr(const SolveArgs &x, const int dir, const int m, const int k, const int j,
@@ -1265,10 +1252,10 @@ Real CrossCorr(const SolveArgs &x, const int dir, const int m, const int k, cons
   const Real d = er - el;
   if (gl*ul + (1.0 - gl)*ur > 0.0) {
     const Real r = xr*d;
-    return x.arc ? fmin(r, fmax(xl, 0.0)*fmax(el, 0.0)) : r;
+    return fmin(r, fmax(xl, 0.0)*fmax(el, 0.0));
   }
   const Real r = -xl*d;
-  return x.arc ? fmax(r, -fmax(-xr, 0.0)*fmax(er, 0.0)) : r;
+  return fmax(r, -fmax(-xr, 0.0)*fmax(er, 0.0));
 }
 
 //----------------------------------------------------------------------------------------
@@ -1350,16 +1337,14 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
           pp->na = false;
         }
         s += phi*((1.0 - w) - th)*pp->ac;
-        if (x.apx) {
-          if (pp->nc) {
-            pp->cc = CrossCorr(x, dir, m, k, j, i, pp);
-            pp->nc = false;
-          }
-          s += phi*pp->cc;
+        if (pp->nc) {
+          pp->cc = CrossCorr(x, dir, m, k, j, i, pp);
+          pp->nc = false;
         }
+        s += phi*pp->cc;
       } else {
         s += phi*((1.0 - w) - th)*AdvectCorr(x, dir, m, k, j, i);
-        if (x.apx) s += phi*CrossCorr(x, dir, m, k, j, i);
+        s += phi*CrossCorr(x, dir, m, k, j, i);
       }
     }
   }

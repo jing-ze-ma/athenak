@@ -208,7 +208,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     if (imir && !inw) {ScInnerMirror();}
     auto isc_ = vgd_isc;
     const ScOvK ovk_ = ovt_ ? vgd_ov->Get(pass) : ScOvK{};
-    const bool fsw_ = ovt_ && vgd_ov->sw;   // (mixed_foot_surface: FootSurf, mixed rows)
+    const bool fsw_ = ovt_ && vgd_ov->sw;   // (surface moments: FootSurf, mixed rows)
 #define VET_VGD_BODY_NAME body
 #define VET_VGD_BODY_MIR 0
 #include "rad_vet/closure/rays/sc_sph_sweep_body.inc"

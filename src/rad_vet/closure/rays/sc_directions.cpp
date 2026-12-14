@@ -31,7 +31,6 @@
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/closure/rays/sc_segment.hpp"
 #include "rad_vet/closure/rays/sc_halo.hpp"
-#include "utils/recipe.hpp"
 
 namespace radvet {
 
@@ -298,7 +297,6 @@ void RadiationVet::VetRotInit(ParameterInput *pin) {
   // aligned with panel seams
   if (vgd_on) {
     vgd_rot3 = pmy_pack->pmesh->use_cubed_sphere;
-    recipe::Rule(pin, "rad_vet", "vet_gd_rotate_axis", vgd_rot3 ? "3d" : "z");
   }
 }
 

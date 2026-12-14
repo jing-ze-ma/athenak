@@ -40,7 +40,7 @@ namespace {
 // reads within one call, with no closure build inside it: the write-back's layer and L_z
 // sums (LayerShare, WriteBack); the layer interface's matched fluxes (LayerOperatorMatch,
 // LayerSlopeRHS); the ring channels and the faces' Pi of the cell F rows (HrCellFlux:
-// cln_hrrg, cln_hrpq); pdv_implicit's p v
+// cln_hrrg, cln_hrpq); implicit pdv's p v
 // faces (PdvHydro, PdvStage); the write-back's (WriteBack); the cell F, L_z and flux cap
 // rows (HrCellFlux, FluxConeState, FloorGasCap); the thin h (FaceCoefficients).  A
 // build's scratch above the intensities shares their memory (MemArenaBind)
@@ -259,8 +259,6 @@ SolveArgs RadiationVet::MakeArgs() {
   x.feedback = cln_feedback;
   x.slp = cln_slip.size() > 0;
   x.slip = cln_slip;
-  x.apx = cln_apx;
-  x.arc = cln_arc;
   x.vzero = cln_vzero;
   x.hi = false;
   x.mcl = false;

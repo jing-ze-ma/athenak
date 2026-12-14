@@ -148,13 +148,11 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
   }
   fl_mhd = have_mhd;
   coupling = pin->GetOrAddBoolean("rad_vet","coupling",!opac_zero);
-  ray_src_relax = pin->GetOrAddBoolean("rad_vet","ray_src_relax",false);
   gas_feedback = pin->GetOrAddBoolean("rad_vet","gas_feedback",true);
-  // pdv_implicit = true (default): the gas pressure work, face flux p_f v_f, in the stage
-  // solves at the pass iterate's T and v (PdvStage; order 2 where T is slaved by the
-  // exchange), false: in the hydro's explicit stages.  Needs the gas coupling
-  cln_pdv = pin->GetOrAddBoolean("rad_vet","pdv_implicit",true) && coupling &&
-            gas_feedback && fl_on;
+  // the gas pressure work, face flux p_f v_f, in the stage solves at the pass iterate's T
+  // and v (PdvStage; order 2 where T is slaved by the exchange) with the gas coupling;
+  // without it in the hydro's explicit stages
+  cln_pdv = coupling && gas_feedback && fl_on;
   // removed debug switches: only their production values
   {
     const std::pair<const char *, bool> rm[] = {{"opac_freeze", false},

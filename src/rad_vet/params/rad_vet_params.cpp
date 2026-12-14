@@ -131,7 +131,13 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"problem/star_ic_flux_cap", "=false"}, {"problem/star_mhd_beta", "=1e5"},
     {"problem/star_wind_ic", "=false"}, {"problem/star_wind_beta", "=1"},
     {"problem/star_wind_v0", "=1e6"}, {"problem/star_wind_mdot", ""},
-    {"problem/star_wind_r0", ""}, {"problem/star_wind_vinf", ""} };
+    {"problem/star_wind_r0", ""}, {"problem/star_wind_vinf", ""},
+    {"rad_vet/advect_pressure", "=cross"}, {"rad_vet/advect_rest_cap", "=true"},
+    {"rad_vet/mixed_foot_sphere", ""}, {"rad_vet/mixed_foot_surface", ""},
+    {"rad_vet/pdv_implicit", "=true"}, {"rad_vet/ray_src_relax", "=false"},
+    {"rad_vet/vet_gd_band_global", ""}, {"rad_vet/vet_gd_foot_list", "=true"},
+    {"rad_vet/vet_gd_rotate_axis", ""}, {"rad_vet/vet_x1_periodic", ""},
+    {"rad_vet/vet_x1_periodic_inflow", "=source"} };
   for (InputBlock &ib : pin->block) {
     const std::string &bn = ib.block_name;
     if (bn != "rad_vet" && bn != "time" && bn != "hydro" && bn != "mhd" && bn != "mesh" &&
@@ -195,24 +201,6 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
         Kokkos::realloc((pb != nullptr) ? pb->rhof : ph->rhof, nmb, 3, n3, n2, n1);
       }
     }
-    // advect_pressure (default cross): the P v part of the advective face flux.  cross
-    // (FaceCross): each side's share of HrPi's face stress (depth and thin shares, cs
-    // S/A, seams, levers) times the other cell's velocity, at the share g its row hands
-    // the gas, so with the gas's force v.grad P = div(P v) - P div v closes per cell on
-    // the cell's own P (an opaque cold clump beside 500x E does not pay its neighbours' P
-    // dV work out of its eint); mean (legacy, A/B only): (D E v) of the two cells, a cell
-    // pays half its neighbour's P times their velocity jump
-    {
-      const std::string ap = pin->GetOrAddString("rad_vet","advect_pressure","cross");
-      if (ap != "mean" && ap != "cross") {
-        RadVetFatal("<rad_vet>/advect_pressure = mean | cross");
-      }
-      cln_apx = (ap == "cross");
-    }
-    // advect_rest_cap (default true): AdvectCorr's and CrossCorr's lagged rests of an
-    // upwind face in the flow's direction are capped at the donor's upwind flux (|a_up|
-    // E_up; cross its own x E_up), bitwise below it; false = uncapped (legacy, A/B only)
-    cln_arc = pin->GetOrAddBoolean("rad_vet","advect_rest_cap",true);
     cln_tol = pin->GetOrAddReal("rad_vet","solver_tol",1.0e-10);
     // newton_maxit, solver_maxit, newton_conv_max; a linear solve at solver_maxit leaves
     // its iterate to the next pass

@@ -165,7 +165,6 @@ Transverse Marshak faces are not supported by the ray sweep (FATAL).
 |---|---|---|---|---|
 | `mesh/layout_invariant` | Global and shell sums in exact, order-independent form: results independent of the MPI rank count. | true | all: `true` | `mesh/mesh.cpp` (constructor) |
 | `mesh/layout_invariant_mode` | `tile`: fixed N x N lateral tiles as the summation and multigrid units, so results depend neither on the rank count nor on the layout of whole-tile MeshBlocks (with ray walls in theta: one MeshBlock along x2); `exact`: every cell term exact (about +8 % cost). `block` (older files) is read as `tile`: the same sums. | `tile` | `tile` | `mesh/mesh.cpp` (constructor) |
-| `rad_vet/vet_gd_foot_list` | sp `ray_foot = overlap`: the donor slopes (ScOvFoot) run over each x1 level's donors as a compact list made once per set, instead of a launch over every level's donors; same results (CPUSPEED: the slope kernel 1.74 -> 0.73 s/cycle on the bsg piece, 16 CPU threads). | `true` | - | `rad_vet/rad_vet.cpp` (constructor) |
 | `rad_vet/vet_gd_band_ring` | Lend the band intensities per shell from a few slabs: same results, less GPU memory (RUN.md section 6). Naming it true on the cubed sphere with several MeshBlocks along x1 is FATAL (no compact lists there). | on where it applies | A100 sp wedges: `true` | `rad_vet/params/rad_vet_params_closure.cpp` (constructor) |
 | `rad_vet/vet_gd_halo_ipc` | Same-node ray halo exchange through CUDA/HIP IPC instead of MPI (off-node partners always take MPI); results are the same either way. `false` saves the IPC buffers: with `time/dt_retry_host = true` it fits the layered AC64 deck on 2 x A100-40 instead of 4 (bitwise to 4 GPUs, ~1.4 GB headroom; the two keys cost ~2.8 % at 4 GPUs). | `false` (cleanup 12-14; `true` worked on CUDA / HIP without a theta wall) | not named | `rad_vet/params/rad_vet_params_closure.cpp` (constructor) |
 | `time/dt_retry_host` | The dt_retry clones in pinned host memory (`true`; `m1`: the radiation's clones only) instead of on the GPU: the same bytes are restored, so results are bitwise. Use it to fit a deck on fewer GPUs (with `rad_vet/vet_gd_halo_ipc = false`, AC64 on 2 x A100-40). | `false` (read only when named) | not named | `driver/dt_retry.cpp` |
@@ -221,13 +220,10 @@ otherwise):
 | `ring` | `live` with a rotating set, else `off` |
 | `vet_rotate_avg_ema` | 128 with a rotating set, else 0 |
 | `vet_rotate_avg_ema_change_form` | `linear` |
-| `vet_gd_rotate_axis` | `3d` on the cubed sphere, `z` on spherical polar |
 | `vet_gd_rotate_xfade` | true with a rotating set |
 | `vet_rotate_advance` | true with a rotating set |
 | `vet_rotate_avg_ema_wb` | with a rotating set: true on the curved meshes, else false |
-| `vet_gd_band_global` | true on a full sphere |
 | `time_scheme` | `sdirk2` (every mesh, polar boundaries too); `be` with an integrator other than rk2 |
-| `vet_x1_periodic`, `vet_x1_periodic_inflow` | the mesh's x1 boundary; `source` |
 
 The star_vet options no deck or test used were removed (12-13, CLEAN6; Claude Opus 5.5 for
 Jing-Ze Ma) the same way: one table in `pgen/star_vet.cpp` (`kRemoved`). `(none)`: any

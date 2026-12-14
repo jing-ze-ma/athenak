@@ -703,7 +703,7 @@ Real CellStressShare(const SolveArgs &x, const int m, const int k, const int j,
 
 //----------------------------------------------------------------------------------------
 //! \fn void FaceCross
-//! \brief advect_pressure = cross at the inner face (k,j,i), L its low cell: the P v part
+//! \brief at the inner face (k,j,i), L its low cell: the P v part
 //! of the advective flux, cl E_L + cr E_R, from HrPi's face stress sigma_L E_L + sigma_R
 //! E_R, depth and thin shares (FaceStressW, FaceStressSide, FaceHalfK; cs: the seam's
 //! share of the cells next along it, SeamShare, and the lateral faces' depth drop,

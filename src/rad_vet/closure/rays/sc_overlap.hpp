@@ -119,7 +119,7 @@ int ScOvNb(const int z, const int k, const int j, const int e, int &kk, int &jj)
   return 2*(K % 2) + J % 2;
 }
 
-//! mixed_foot_sphere: a donor's neighbours f = 1..4 (k -+ 1, j -+ 1) off its branch
+//! the sphere moments: a donor's neighbours f = 1..4 (k -+ 1, j -+ 1) off its branch
 //! (bit f - 1 of b clear: not swept yet, or not in the band) taken as the reflection of
 //! the other side through the cell (a one-sided slope; not below 0, so the limited slopes
 //! keep the cell's values >= 0), as the cell itself if both sides are off
@@ -297,7 +297,7 @@ struct ScOverlap {
   std::vector<double> H;                  // check: sums (class, shell, what, d)
   double mn = 0.0;                        // check: the lowest foot before the guard
   ScOvRays ry;
-  // vet_gd_foot_list: (pass, level along x1) the level's donors (ScOvFoot), and how many
+  // (pass, level along x1) the level's donors (ScOvFoot), and how many
   // (-1: not made yet)
   std::vector<DvceArray1D<int>> dlv[2];
   std::vector<int> dln[2];

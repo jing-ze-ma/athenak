@@ -281,7 +281,7 @@ void RadiationVet::FaceSlip(Driver *pdrive, const int stage) {
 
 //----------------------------------------------------------------------------------------
 //! \fn DvceArray5D<Real> RadiationVet::PdvFaces
-//! \brief pdv_implicit: the gas pressure face flux P = p_f v_f of every inner face (m,
+//! \brief implicit pdv: the gas pressure face flux P = p_f v_f of every inner face (m,
 //! dir, k, j, i), p_f and v_f the two cells' means (FaceMeanL), p in q's slot 0 (with
 //! ghosts); v: hyd, q's slots 1-3 (the face frame); else the iterate's c beta (CLW_BT).
 //! 0 on physical boundary faces (the hydro's flux keeps their P: its books unchanged);
@@ -321,7 +321,7 @@ DvceArray5D<Real> RadiationVet::PdvFaces(const DvceArray5D<Real> &q, const bool 
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::PdvHydro
-//! \brief pdv_implicit, after the hydro's stage update: its energy gets back beta dt div
+//! \brief implicit pdv, after the hydro's stage update: its energy gets back beta dt div
 //! P of its own flux state (w0), so the explicit stages leave the pressure work to the
 //! stage solves (uflx keeps the full flux, as the diagnostics read it)
 
@@ -369,7 +369,7 @@ void RadiationVet::PdvHydro(Driver *pdrive, const int stage) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::PdvStage
-//! \brief pdv_implicit, each right-hand side of a stage solve: the gas row's old eint
+//! \brief implicit pdv, each right-hand side of a stage solve: the gas row's old eint
 //! (CLW_EI) takes -h div P of the iterate's T and v (Picard in the passes, as sb); the
 //! write-back gives the gas exactly that (cln_pdq).  first: the solve's first iterate
 

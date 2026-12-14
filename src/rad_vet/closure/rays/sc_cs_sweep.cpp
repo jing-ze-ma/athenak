@@ -254,7 +254,7 @@ void RadiationVet::ScCsSweep() {
     if (imir && !inw) {ScInnerMirror();}
     auto isc_ = vgd_isc;
     const ScOvK ovk_ = vgd_ov->Get(pass);
-    const bool fsw_ = vgd_ov->sw;   // (mixed_foot_surface: FootSurf on the mixed rows)
+    const bool fsw_ = vgd_ov->sw;   // (surface moments: FootSurf on the mixed rows)
     // (several levels: each from its own cut, the levels below the cut not swept)
     std::vector<std::array<int, 3>> qs;   // (level, shell, the level's cut)
     for (int s = 0; s < nst; ++s) {

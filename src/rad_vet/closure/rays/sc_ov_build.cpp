@@ -149,7 +149,7 @@ double OvSurf(const ScOvShell &g, const int a, const double rc) {
   return (fabs(cz) > 0.0) ? sqrt(cx*cx + cy*cy + cz*cz)/fabs(cz) : 1.0;
 }
 
-// mixed_foot_sphere: the true-sphere quadrature of a mixed row.  Corner i of g lifted
+// the sphere moments: the true-sphere quadrature of a mixed row.  Corner i of g lifted
 // onto the unit sphere, on the side s (+1 facing the direction, -1 away)
 KOKKOS_INLINE_FUNCTION
 void OvLift(const ScOvShell &g, const int i, const double s, double X[3]) {
@@ -401,7 +401,7 @@ struct OvRow {
   bool full = false, edge = false;   // too many entries; a cell for ScDd
   T sum = T(0.0);
   bool sw = false;   // + the entries' reader-surface moments, W(k,3..6)
-  int sq = 0;        // mixed_foot_sphere: the samples per reader edge (Sphere)
+  int sq = 0;        // the sphere moments: the samples per reader edge (Sphere)
 
   KOKKOS_INLINE_FUNCTION
   void Put(const int k, const int u, const Real a, const Real x, const Real y,
@@ -515,7 +515,7 @@ struct OvRow {
     }
   }
 
-  // mixed_foot_sphere (sq > 0, a mixed row of the outward pass; see below): the entries'
+  // the sphere moments (sq > 0, a mixed row of the outward pass; see below): the entries'
   // moments W(k,3..6) by quadrature on the true spheres.  The reader cell c of gc (radius
   // rc) sampled sq x sq per piece (bilinear in its corners on the sphere, the surface
   // element as weight), each point carried along -n onto the donor sphere ru (direct) or

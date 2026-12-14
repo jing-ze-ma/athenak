@@ -285,7 +285,7 @@ void CsShell::Along(const Real *n, ScOvShell &r) const {
     g.zq(c) = dn0*(h.cor(c,0) + h.cor(c,3)) + dn1*(h.cor(c,1) + h.cor(c,4)) +
               dn2*(h.cor(c,2) + h.cor(c,5));
   });
-  // mixed_foot_sphere: each cell's grid corners labelled by the index steps of its
+  // the sphere moments: each cell's grid corners labelled by the index steps of its
   // slopes (the neighbours' centres, as the slopes' maps below), on every cell
   Kokkos::parallel_for("vet_cs_label", Kokkos::RangePolicy<>(DevExeSpace(), 0, nc),
   KOKKOS_LAMBDA(const int c) {
@@ -441,13 +441,15 @@ void RadiationVet::ScCsOvTable() {
   T.alpha = g_vgd_tab_alpha;
   const bool say = (global_variable::my_rank == 0) && (vgd_ov_n++ == 0);
   T.check = (cln_verbose > 1);
-  // mixed_foot_surface: the mixed rows' surface moments (ScOvK::FootSurf), the ratio
-  // lattice 4x finer (a blend of two tables costs the moments' order ~.3)
-  T.sw = cln_foot_surf;
-  T.sq = T.sw ? cln_foot_sphere : 0;
-  // (with mixed_foot_sphere a 2x finer ratio lattice: a mixed reader's value blended
-  // linearly in s^2 between two ratios errs by ~ step^2 x its curvature, which grows
-  // as 1/h with the turned share sweeping a cell: O(h) at 0.25, below h^2 at 0.125)
+  // the mixed rows' surface moments (ScOvK::FootSurf), the ratio lattice 4x finer (a
+  // blend of two tables costs the moments' order ~.3); true-sphere surface moments, 4
+  // samples per reader edge (CSEX 2.19/1.88 vs 2.16/1.64, cost in the noise, 1|4|5 ranks
+  // bitwise)
+  T.sw = true;
+  T.sq = 4;
+  // (with the true-sphere moments a 2x finer ratio lattice: a mixed reader's value
+  // blended linearly in s^2 between two ratios errs by ~ step^2 x its curvature, which
+  // grows as 1/h with the turned share sweeping a cell: O(h) at 0.25, below h^2 at 0.125)
   T.hsf = T.sw ? ((T.sq > 0) ? 0.125 : 0.25) : 1.0;
   // (several MeshBlocks along x1: the radii of every level, each block's rows its own,
   // a level's first shell read from its x1 ghost shell, ScX1Hand, as sp's ScOvTable;
@@ -591,7 +593,7 @@ void RadiationVet::ScCsOvTable() {
       if (x < nb) {
         const int c = B.Cell(x);
         ad_(o,0) = x;
-        // (mixed_foot_sphere: limb cells too, from the neighbours in the band on the
+        // (the sphere moments: limb cells too, from the neighbours in the band on the
         // donor's branch: the others are not swept yet in this pass, or not sent
         // (the read mask); one missing of a pair: the one-sided slope, ScCsOvFoot)
         const bool mp = (br(c,d) > 1);

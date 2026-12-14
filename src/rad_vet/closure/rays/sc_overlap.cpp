@@ -336,7 +336,7 @@ void ScOvSph::Along(const Real *n, ScOvShell &g) const {
                        ScDd(h.t(j,1), h.t(j,3))};
     const int i = k*(h.f2 + 1) + j;
     ScOvAcross(q, i, a, X);
-    // (mixed_foot_sphere: the corner on the sphere)
+    // (the sphere moments: the corner on the sphere)
     const Real U[3] = {h.tu(j,0)*h.p(k,0), h.tu(j,0)*h.p(k,1), h.tu(j,1)};
     q.pu(i,0) = a[0]*U[0] + a[1]*U[1] + a[2]*U[2];
     q.pu(i,1) = a[3]*U[0] + a[4]*U[1] + a[5]*U[2];
@@ -365,7 +365,7 @@ void ScOvSph::Along(const Real *n, ScOvShell &g) const {
     at(k*s, (j + 1)*s, x[1], y[1]);
     at((k + 1)*s, (j + 1)*s, x[2], y[2]);
     at((k + 1)*s, j*s, x[3], y[3]);
-    // (mixed_foot_sphere: the grid corners by label 2 (I + 1/2) + (J + 1/2), I along
+    // (the sphere moments: the grid corners by label 2 (I + 1/2) + (J + 1/2), I along
     // theta, J along phi, as fr below)
     for (int l = 0; l < 4; ++l) {
       q.qd(c,l) = (((k + l % 2)*s) % h.fk)*(h.f2 + 1) + (j + l/2)*s;
@@ -591,10 +591,10 @@ void RadiationVet::ScOvTable() {
   const int c2 = nx2 + 2*wb, c3 = nx3 + 2*wb;
   Kokkos::Timer tbuild;
   T.check = (cln_verbose > 1);
-  // mixed_foot_surface: as on the cubed sphere (ScCsOvTable)
-  T.sw = cln_foot_surf;
-  T.hsf = T.sw ? 0.25 : 1.0;
-  T.sq = T.sw ? cln_foot_sphere : 0;
+  // (no surface moments on sp: the cubed sphere's mixed rows only, ScCsOvTable)
+  T.sw = false;
+  T.hsf = 1.0;
+  T.sq = 0;
   const int N2 = pmy_pack->pmesh->mesh_indcs.nx2, N3 = pmy_pack->pmesh->mesh_indcs.nx3;
   const bool pol = vgd_gband;
   if ((vgd_pol && !pol) || !vgd_lg.on ||
@@ -863,9 +863,6 @@ void RadiationVet::ScOvTable() {
     }
     Kokkos::realloc(T.dp[p], n0 + T.nd[p][1]);
     auto dp_ = T.dp[p];
-    // (mixed_foot_sphere: every donor's central slopes, limb cells too, if its
-    // neighbours are in the band, as the cubed sphere's)
-    const bool sph = (T.sq > 0);
     par_for("vet_foot_pack", DevExeSpace(), 0, n0 + T.nd[p][1] - 1,
     KOKKOS_LAMBDA(const int c) {
       if (c >= na && c < n0) {return;}
@@ -875,7 +872,7 @@ void RadiationVet::ScOvTable() {
       // (the neighbours on its branch: bits 54..57, ScOvOneSide)
       const int64_t nb = (mr_(m,k-1,j,d) == br) | ((mr_(m,k+1,j,d) == br) << 1) |
                          ((mr_(m,k,j-1,d) == br) << 2) | ((mr_(m,k,j+1,d) == br) << 3);
-      const int64_t s = sph ? (k >= 1 && k < c3 - 1 && j >= 1 && j < c2 - 1) : (nb == 15);
+      const int64_t s = (nb == 15);
       const int64_t a = (k >= wb + s && k < wb + nx3 - s && j >= wb + s &&
                          j < wb + nx2 - s);
       dp_(c) = d | (static_cast<int64_t>(k) << 10) | (static_cast<int64_t>(j) << 24) |
@@ -1198,15 +1195,15 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
   const int gj0 = T.gj0;
   const bool sth = (gj_.size() > 0);
   const ScLG lgs = vgd_lg;
-  // vet_gd_foot_list: this level's donors as a compact list, made once per set (the
+  // this level's donors as a compact list, made once per set (the
   // donors and their columns' blocks do not depend on the state); the same work per
   // donor (bitwise), without a launch over every level's donors
   const int ndt = n0 + T.nd[p][1];
-  if (vgd_foot_list && static_cast<int>(T.dln[p].size()) != vgd_nb1) {
+  if (static_cast<int>(T.dln[p].size()) != vgd_nb1) {
     T.dln[p].assign(vgd_nb1, -1);
     T.dlv[p].assign(vgd_nb1, DvceArray1D<int>());
   }
-  if (vgd_foot_list && T.dln[p][lv] < 0) {
+  if (T.dln[p][lv] < 0) {
     auto mk = DvceArray1D<int>("vet_foot_dlv", std::max(ndt, 1));
     int cnt = 0;
     Kokkos::parallel_scan("vet_foot_dlv", Kokkos::RangePolicy<>(vgd_cur, 0, ndt),
@@ -1245,12 +1242,10 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
     q_(c,0) = v[0];
     ScOvSlope(v, sl, q_(c,1), q_(c,2), sth ? gj_(lgs.o(m,0) + j - wb + gj0) : 0.5);
   };
-  if (vgd_foot_list) {
+  {
     auto dl_ = T.dlv[p][lv];
     Kokkos::parallel_for("vet_foot_slope", ScLight(vgd_cur, 0, T.dln[p][lv]),
     KOKKOS_LAMBDA(const int u) {slope(dl_(u));});
-  } else {
-    Kokkos::parallel_for("vet_foot_slope", ScLight(vgd_cur, 0, ndt), slope);
   }
   if (!T.check) {return;}
   auto mr_ = vgd_mrt;

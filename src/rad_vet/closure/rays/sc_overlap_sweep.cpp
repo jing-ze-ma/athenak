@@ -87,7 +87,7 @@ struct ScOvSolve {
   ScOvK ovk;
   ScOvRd rd;
   decltype(RadiationVet::ScMrTab::c) br;
-  bool fsw;   // mixed_foot_surface: the mixed rows' FootSurf (outward)
+  bool fsw;   // surface moments: the mixed rows' FootSurf (outward)
 
   KOKKOS_INLINE_FUNCTION
   void operator()(const int c) const {

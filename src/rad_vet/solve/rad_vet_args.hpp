@@ -291,7 +291,7 @@ constexpr int CLW_ED = 54;   //   row's diagonal without transport
 constexpr int CLW_PD = 55;   // the rows' diagonal of the work
 constexpr int CLW_XA = 56;   // B less the linearised exchange,
 constexpr int CLW_XW = 57;   //   the row's work W
-constexpr int CLW_GS = 58;   // advect_pressure = cross: the stress share g of the cell
+constexpr int CLW_GS = 58;   // FaceCross: the stress share g of the cell
                              // (CellStressShare, ghosts filled: FaceCross)
 constexpr int CLW_BC = 59;   //   and its beta, the layers' ghosts unsloped (3); cs: c
 constexpr int CLW_VP = 62;   //   beta_phi/R and its X, Y moments (CsTorque's lever, 3)
@@ -320,8 +320,6 @@ struct SolveArgs {
   bool feedback;               // gas coupling (advective flux, exchange linearisation)
   bool slp;                    // advect_face = hydro:
   DvceArray5D<Real> slip;      //   the faces' mass-flux velocity less the cells' mean
-  bool apx = false;            // advect_pressure = cross (FaceAdvect)
-  bool arc = true;             // advect_rest_cap (AdvectCorr, CrossCorr)
   bool vzero;                  // gas momentum frozen (cln_vzero, steady start)
   bool fs;                     // face F stored (CLF_N)
   bool hi;                     // face momentum state F^H (w = 0)

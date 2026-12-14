@@ -224,9 +224,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       pin->GetOrAddString("mesh", "ox2_bc", "") == "polar" &&
       pin->GetOrAddString("mesh", "ix3_bc", "") == "periodic" &&
       std::abs(pm->mesh_size.x3max - pm->mesh_size.x3min - 2.0*M_PI) < 1.0e-8;
-      if (vgd_on) {
-        recipe::Rule(pin, "rad_vet", "vet_gd_band_global", vgd_gband ? "true" : "false");
-      }
     }
     // vet_gd_band_ring (read only when named, ScInit): band intensities lent per shell
     // from a few slabs; unnamed: on where it applies

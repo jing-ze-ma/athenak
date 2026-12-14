@@ -74,7 +74,7 @@ struct ScOvShell {
   DvceArray1D<int> br;     // (cell): 0 inward, 1 outward, -1 neither read nor reader
   DvceArray2D<Real> fr;    // (cell, 0..3): the two index steps (x, y, x, y), 0 without
                            // slopes; Finish makes it the map from (x, y) to them
-  // mixed_foot_sphere: the cell's grid corners by label 2 (I + 1/2) +
+  // the sphere moments: the cell's grid corners by label 2 (I + 1/2) +
   // (J + 1/2) (-1: none), I, J its index offsets along the slopes' j, k; the corners'
   // components along the direction (their true sides)
   DvceArray2D<int> qd;

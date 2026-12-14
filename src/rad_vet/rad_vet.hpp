@@ -664,9 +664,6 @@ class RadiationVet {
   Real cln_rcut_r = 0.003;
   // sp and cs, ray_foot = overlap: the mixed rows (direct and turned donors) take the
   // reader-surface entry moments, ScOvK::FootSurf, on a 4x finer ratio lattice
-  bool cln_foot_surf = true;
-  bool vgd_foot_list = true;    // vet_gd_foot_list (ScOvFoot)
-  int cln_foot_sphere = 0;   // mixed_foot_sphere: samples per reader edge, 0 off
   ParameterInput *pin_rcut_ = nullptr;
   bool cln_k1ok = false;        // K1 = f(U^n) valid: also for BE steps
   void FaceDonor(const bool first, const bool lat = true);
@@ -874,9 +871,6 @@ class RadiationVet {
 
   bool vray_ready{};            // VetRayInit has run
   bool vscat = false;   // vet_scatter: the electron-scattering opacity split
-  // ray_src_relax (study, BOARD 1b): the rays' rt:I exchange kP B - kE E0 of a predicted
-  // state, relaxed as one backward-Euler step of the cell's own exchange (VetRaySource)
-  bool ray_src_relax = false;
   bool cln_iwiter = false;   // iw holds the Newton iterate (IterateState), not u0's
   void VetRayInit();           // checks, buffers, the direction set (first call)
   void VetRayReport();
@@ -1727,12 +1721,8 @@ class RadiationVet {
   // advect_face = hydro: the mass flux's normal velocity less the two cells' mean at each
   // low face (m, dir, k, j, i), for this stage's solve (FaceSlip); else empty
   DvceArray5D<Real> cln_slip;
-  // advect_pressure = cross: the advective flux's pressure part carried across a face by
-  // the other cell's velocity, weighted as HrPi's face stress (FaceAdvect)
-  bool cln_apx = false;
-  bool cln_arc = true;   // advect_rest_cap (AdvectCorr)
   void FaceSlip(Driver *pdrive, const int stage);
-  // pdv_implicit: the gas pressure work, face flux P = p_f v_f, in the stage solves at
+  // implicit pdv: the gas pressure work, face flux P = p_f v_f, in the stage solves at
   // the pass iterate (PdvStage), not in the hydro's explicit stages (PdvHydro); cln_pdq
   // the solve's -h div P per cell (in CLW_EI)
   bool cln_pdv = false;
