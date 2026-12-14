@@ -109,7 +109,8 @@ def run(exe, rundir, table, n, rkg, extra=(), tag=None):
                     "meshblock/nx1=%d" % n, "meshblock/nx2=%d" % (n // 2),
                     "meshblock/nx3=%d" % (n // 2), "time/tlim=%r" % TLIM,
                     "mhd/use_rkg_sts=%s" % ("true" if rkg else "false"),
-                    "problem/ref_file=%s" % table, "problem/err_file=%s" % errs] + list(extra)
+                    "problem/ref_file=%s" % table,
+                    "problem/err_file=%s" % errs] + list(extra)
     env = dict(os.environ, OMP_NUM_THREADS="1")
     proc = subprocess.run(cmd, cwd=d, capture_output=True, text=True, env=env)
     if proc.returncode != 0 or not os.path.exists(errs):
@@ -143,8 +144,10 @@ def test_ohm_drag_cpu():
         assert abs(rkg[1] - res[16][1]) < RKG_TORQUE_MAX, \
             f"RKG torque ratio {rkg[1]:.5f} vs explicit {res[16][1]:.5f}"
         assert abs(rkgfe[0] / res[16][0] - 1.0) < RKG_REL_MAX, \
-            f"RKG (rkg_dt_safety 0.5) B_phi L1 {rkgfe[0]:.4e} vs explicit {res[16][0]:.4e}"
+            (f"RKG (rkg_dt_safety 0.5) B_phi L1 {rkgfe[0]:.4e} "
+             f"vs explicit {res[16][0]:.4e}")
         assert abs(rkgfe[1] - res[16][1]) < RKG_TORQUE_MAX, \
-            f"RKG (rkg_dt_safety 0.5) torque ratio {rkgfe[1]:.5f} vs explicit {res[16][1]:.5f}"
+            (f"RKG (rkg_dt_safety 0.5) torque ratio {rkgfe[1]:.5f} "
+             f"vs explicit {res[16][1]:.5f}")
     finally:
         shutil.rmtree(BUILD, ignore_errors=True)

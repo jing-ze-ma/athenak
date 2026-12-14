@@ -8,7 +8,8 @@ coefficients; eta_pos is (ceta/2 added to d^L and d^R).  Two cases:
 
 1. inputs/uct_eta_pos.athinput: Mach 0.1 colliding flows across a B_y jump, 2-D but
    aligned with x1.  There the UCT corner EMF reduces to the x1-face flux, so
-   - uct_hlld reproduces gs07 (which reads the face EMFs) to round-off, eta_pos on and off;
+   - uct_hlld reproduces gs07 (which reads the face EMFs) to round-off, eta_pos on and
+   off;
    - eta_pos changes the uct_hlld field (it acts);
    - it removes magnetic energy (ME_on <= ME_off at every output: no ME is created by the
      negative numerical resistivity at the converging contact faces), the total energy
@@ -27,7 +28,6 @@ case 2 ME_off - ME_on 8.0e-7, dE_int +8.0e-7, |dE_tot/E| <= 3e-15.
 import os
 import glob
 import shutil
-import pytest
 import numpy as np
 import test_suite.testutils as testutils
 
@@ -95,7 +95,8 @@ def test_uct_eta_pos_colliding():
             for k in ("bcc2", "dens"):
                 d = np.max(np.abs(r[("uct_hlld", e)][k] - r[("gs07", e)][k]))
                 assert d < 1.0e-12, (
-                    "eta_pos={:}: uct_hlld and gs07 differ by {:g} in {:}".format(e, d, k))
+                    "eta_pos={:}: uct_hlld and gs07 differ by {:g} in {:}".format(e, d,
+                                                                                  k))
         d = np.max(np.abs(r[("uct_hlld", "true")]["bcc2"] -
                           r[("uct_hlld", "false")]["bcc2"]))
         assert d > 1.0e-4, "eta_pos changes the uct_hlld B_y by only {:g}".format(d)

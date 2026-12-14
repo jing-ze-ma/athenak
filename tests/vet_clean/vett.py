@@ -164,7 +164,7 @@ def make_deck(src, dst, overrides=None, drop=()):
         if m:
             if blk in want:
                 out += ['%s = %s' % kv for kv in want[blk].items()
-                    if (blk, kv[0]) not in seen and kv[1] is not None]
+                        if (blk, kv[0]) not in seen and kv[1] is not None]
             blk = m.group(1)
             if blk in drop:
                 continue
@@ -191,7 +191,8 @@ def make_deck(src, dst, overrides=None, drop=()):
         f.write('\n'.join(out) + '\n')
 
 
-def run(exe, rundir, args, ranks=1, threads=1, mpirun='mpirun', timeout=3600, env_add=None):
+def run(exe, rundir, args, ranks=1, threads=1, mpirun='mpirun', timeout=3600,
+        env_add=None):
     """Run exe with args in rundir; returns (returncode, wall seconds, log text)."""
     os.makedirs(rundir, exist_ok=True)
     cmd = list(exe) + list(args)
@@ -243,8 +244,8 @@ def glob_rst(d):
 
 
 def strip_rst(src, dst, keys):
-    """Copy restart file src to dst without the keys 'block/key' of its stored input (a file
-    written before these keys)."""
+    """Copy restart file src to dst without the keys 'block/key' of its stored input (a
+    file written before these keys)."""
     b = open(src, 'rb').read()
     i = b.index(b'<par_end>')
     out, blk = [], None
@@ -265,7 +266,8 @@ def absdiff(x, y):
 
 
 def pairs(fa, fb):
-    """zip of two equally long, non-empty file lists (a missing or extra dump: an error)."""
+    """zip of two equally long, non-empty file lists (a missing or extra dump: an
+    error)."""
     if len(fa) != len(fb) or not fa:
         raise RuntimeError('%d dumps against %d' % (len(fa), len(fb)))
     return zip(fa, fb)
@@ -310,7 +312,8 @@ def _bin_diff(f, g, dfloor=None):
         return np.inf, np.inf
     fl = (np.minimum(x['dens'], y['dens']) <= dfloor*(1.0 + 1e-12) if dfloor is not None
           and 'dens' in x['_names'] else False)
-    dk = lambda k: absdiff(x[k], y[k])*np.where(fl & k.startswith(('vel', 'mom')), 0.0, 1.0)
+    dk = lambda k: absdiff(x[k], y[k])*np.where(  # noqa: E731
+        fl & k.startswith(('vel', 'mom')), 0.0, 1.0)
     msk = (lambda k: ~fl if k.startswith(('vel', 'mom')) else np.ones(x[k].shape, bool)
            ) if fl is not False else None
     gs = group_scales(lambda k: x[k], x['_names'], msk)
@@ -329,7 +332,7 @@ def compare_dirs(a, b, last_only=False, dfloor=None):
     all, or a non-finite difference counts as an infinite difference.  dfloor: the dumps'
     floor-gas mask of a GPU|CPU pair (_bin_diff)."""
     n, mx, mr = 0, 0.0, 0.0
-    names = lambda d, fs: [os.path.relpath(f, d) for f in fs]
+    names = lambda d, fs: [os.path.relpath(f, d) for f in fs]  # noqa: E731
     vars_ = sorted({os.path.basename(f).split('.')[1] for f in bins(a)})
     if (vars_ != sorted({os.path.basename(f).split('.')[1] for f in bins(b)}) if last_only
             else names(a, bins(a)) != names(b, bins(b))) or names(a, hsts(a)) != names(
@@ -344,7 +347,8 @@ def compare_dirs(a, b, last_only=False, dfloor=None):
         pairs = [(f, os.path.join(b, os.path.relpath(f, a))) for f in bins(a)]
     for f, g in pairs:
         n += 1
-        a_, r_ = (np.inf, np.inf) if not g or not os.path.exists(g) else _bin_diff(f, g, dfloor)
+        a_, r_ = (np.inf, np.inf) if not g or not os.path.exists(
+            g) else _bin_diff(f, g, dfloor)
         mx, mr = max(mx, a_), max(mr, r_)
     for f in hsts(a):
         g = os.path.join(b, os.path.basename(f))
@@ -423,8 +427,8 @@ def warnings(txt):
 
 def radwave_root(prat, kappa, c, nmu=4, nphi=8, gamma=5.0/3.0):
     """Linear radiation-acoustic wave of wavelength 1 in a uniform gas (rho = T = 1, ideal
-    gas, P_rad/P_gas = prat, grey absorption kappa, true c), perturbations exp(i(kx - w t)).
-    The gas + moment system as the clean scheme discretises it: the face flux is the
+    gas, P_rad/P_gas = prat, grey absorption kappa, true c), perturbations exp(i(kx - w
+    t)). The gas + moment system as the clean scheme discretises it: the face flux is the
     comoving F0 = F - (4/3) E0 v, and the closure is the vet_sc one, P1 = E1/3 + q T1,
     with q from the static formal solution on the code's double-Gauss(nmu) x nphi rays.
     Returns (omega, arad, eig), eig = the <problem>/radwave_eig_* keys of the acoustic
@@ -433,7 +437,8 @@ def radwave_root(prat, kappa, c, nmu=4, nphi=8, gamma=5.0/3.0):
     e0, b = ar, 4.0*ar
     xg, wg = np.polynomial.legendre.leggauss(nmu)
     mu = np.concatenate([h*0.5*(xg + 1.0) for h in (1.0, -1.0)])
-    w = np.tile(0.25*wg, 2)            # each ring's nphi azimuths have the same mu along x
+    # each ring's nphi azimuths have the same mu along x
+    w = np.tile(0.25*wg, 2)
     j0, j2 = [np.sum(w*mu**n/(kappa + 1j*k*mu)) for n in (0, 2)]
     q = kappa*b*(j2 - j0/3.0)
     ik, g1 = 1j*k, gamma - 1.0
@@ -465,11 +470,12 @@ def radmhd_root(prat, kappa, c, mode, theta=0.25*np.pi, b0=None, eta=0.0, ead=0.
     """Linear radiation-MHD wave of wavelength 1 (rho = T = 1, ideal gas, P_rad/P_gas =
     prat, grey absorption kappa, true c, Eddington closure, field b0 (default: the sound
     speed of gas + radiation) at the angle theta to k in the (n, t) plane, Ohmic eta and
-    ambipolar ead), exp(i(kx - w t)): the gas + induction + moment system with the comoving
-    F0 = F - (4/3) E0 v and the radiation's inertia (the lab F's time derivative).  mode
-    fast | slow (rho, v_n, v_t, B_t, T, E, F0) or alfven (v_s, B_s; radiation inert).
-    Returns (omega, arad, eig, b0, left): eig = the <problem>/radwave_eig_* keys, left = the
-    left eigenvector, left . (those amplitudes) = e^{-i omega t}."""
+    ambipolar ead), exp(i(kx - w t)): the gas + induction + moment system with the
+    comoving F0 = F - (4/3) E0 v and the radiation's inertia (the lab F's time
+    derivative).  mode fast | slow (rho, v_n, v_t, B_t, T, E, F0) or alfven (v_s, B_s;
+    radiation inert). Returns (omega, arad, eig, b0, left): eig = the
+    <problem>/radwave_eig_* keys, left = the left eigenvector, left . (those amplitudes) =
+    e^{-i omega t}."""
     k, ar, g1 = 2.0*np.pi, 3.0*prat, gamma - 1.0
     e0, b, ik, m = ar, 4.0*ar, 1j*k, 4.0*ar/3.0
     ptot = 1.0 + e0/3.0
@@ -482,7 +488,8 @@ def radmhd_root(prat, kappa, c, mode, theta=0.25*np.pi, b0=None, eta=0.0, ead=0.
         s = a*a + b0*b0
         return [np.sqrt(0.5*(s + h*np.sqrt(s*s - 4.0*a*a*bn*bn))) for h in (-1.0, 1.0)]
     if mode == 'alfven':
-        L = np.array([[0, ik*bn], [ik*bn, -(eta + ea*np.cos(theta)**2)*k*k]], dtype=complex)
+        L = np.array(
+            [[0, ik*bn], [ik*bn, -(eta + ea*np.cos(theta)**2)*k*k]], dtype=complex)
     else:
         L = np.zeros((7, 7), dtype=complex)   # d/dt (rho, vn, vt, Bt, T, E, F0) = L (...)
         L[0, 1] = -ik
