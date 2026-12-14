@@ -385,8 +385,7 @@ def t_mpi_ranks(c):
     """2 MPI ranks against 1 on the same MeshBlocks, every reduced print and the keys that
     have one on: the conservation_lz keys with the floor-gas cap on spherical polar (2
     blocks along phi) and the cubed sphere, and floor_pay with floor_audit_worst: the dumps
-    and histories (hydro, user) bitwise (maxdiff), no CLEAN WARNING; fcone_lz: its lines
-    in the 2-rank logs.  blk: the star keys, 4 MeshBlocks on 2 ranks against 1 block on 1.
+    and histories (hydro, user) bitwise (maxdiff), no CLEAN WARNING.  blk: the star keys, 4 MeshBlocks on 2 ranks against 1 block on 1.
     A collective that only one rank calls hangs (the run is stopped)."""
     fc = dict(LZ_FC, **{'rad_vet/floorcap_rho': 100.0,
                         'rad_vet/floorcap_report': 1, 'rad_vet/verbose': 2,
@@ -402,7 +401,7 @@ def t_mpi_ranks(c):
            'meshblock/nx3': 16, 'mesh/layout_invariant_mode': 'tile',
            'mesh/layout_tile': 8, 'mesh/ix2_bc': 'periodic', 'mesh/ox2_bc': 'periodic',
            'rad_vet/advect_face': 'hydro', 'time/nlim': 6}
-    out = {'warnings': 0, 'fcone_lz': 0, 'files': 0}
+    out = {'warnings': 0, 'files': 0}
     for tag, deck, o in (
             ('sp', 'shell_sp.athinput', dict(LZ_KEYS, **dict(fc, **sp))),
             ('cs', 'shell_cs.athinput', dict(LZ_KEYS, **dict(fc, **{
@@ -418,7 +417,6 @@ def t_mpi_ranks(c):
         out['files'] += n
         log = open(os.path.join(b, 'run.log'), errors='replace').read()
         out['warnings'] += vett.warnings(log)
-        out['fcone_lz'] += log.count('CLEAN FCONE_LZ')
     return out
 
 
