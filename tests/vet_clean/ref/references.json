@@ -745,12 +745,12 @@
   "min": {"mhd_cs_moved": 1e-06, "mhd_sp_moved": 1e-06}
  },
  "ray_foot": {
-  "_about": "ray_foot = overlap: light per shell and direction, I >= 0, the closed shell's books, ranks and restart bitwise, uniform light, theta walls (mirror, vacuum)",
+  "_about": "ray_foot = overlap: light per shell and direction, I >= 0, the closed shell's books, ranks and restart bitwise, uniform light, theta walls (mirror, vacuum); warnings 1: walls_vacuum reaches the first-step closure redo cap (20) at d 2.5e-3, in base too with a digit-identical d sequence (silent before ClosureRedo's CLEAN WARNING, 0c98aac5e)",
   "max": {"light": 1e-13, "dE": 1e-12, "dM": 1e-12, "dLz": 1e-12, "uniform": 1e-12,
           "walls_mirror": 1e-13, "walls_vacuum": 1e-13,
           "walls_dE": 1e-12, "walls_dM": 1e-12},
   "equal": {"neg": 0.0, "ranks": 0.0, "restart": 0.0, "full": 129024,
-            "any": 0.0, "poles": 0.0, "warnings": 0}
+            "any": 0.0, "poles": 0.0, "warnings": 1}
  },
  "ray_foot_layers": {
   "_about": "ray_foot = overlap on layers 2:1:2: light per shell and direction, at the interfaces too, every interface donor in full, I >= 0, ranks and restart bitwise, uniform light",
