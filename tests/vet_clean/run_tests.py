@@ -350,7 +350,6 @@ LZ_KEYS = {'hydro/eos': 'general',
            'units/mass_cgs': 1.0, 'units/time_cgs': 1.0}
 LZ_FC = {'rad_vet/floorcap_rho': 1e30, 'rad_vet/floorcap_v': 5e-3,
          'rad_vet/floorcap_lz': 'true'}
-HR_NA = ('fcone_lz', 'box_violent_fwb', 'sp_cut', 'sp_fwb')
 
 
 def t_conservation_lz(c):
@@ -4361,9 +4360,7 @@ def one(a, name, fn):
     c = Ctx(a, name)
     try:
         res = fn(c)
-        ref = c.ref   # (C: no cone, no fwb; their counts are 0, not bounded below)
-        if 'min' in ref:
-            ref = dict(ref, min={k: v for k, v in ref['min'].items() if k not in HR_NA})
+        ref = c.ref
         bad = check(name, res, ref) if ref else ['no reference in references.json']
     except Exception as e:  # a failed run is a FAIL with its reason
         res, bad = {}, ['ERROR %s' % e]
