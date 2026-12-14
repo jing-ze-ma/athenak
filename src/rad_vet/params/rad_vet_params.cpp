@@ -137,7 +137,10 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/pdv_implicit", "=true"}, {"rad_vet/ray_src_relax", "=false"},
     {"rad_vet/vet_gd_band_global", ""}, {"rad_vet/vet_gd_foot_list", "=true"},
     {"rad_vet/vet_gd_rotate_axis", ""}, {"rad_vet/vet_x1_periodic", ""},
-    {"rad_vet/vet_x1_periodic_inflow", "=source"} };
+    {"rad_vet/vet_x1_periodic_inflow", "=source"},
+    {"time/dt_retry_audit", "=false"}, {"time/dt_retry_force_cycle2", "=-1"},
+    {"time/dt_retry_poison_cells", ""}, {"time/dt_retry_poison_n", ""},
+    {"time/dt_retry_views_add", ""} };
   for (InputBlock &ib : pin->block) {
     const std::string &bn = ib.block_name;
     if (bn != "rad_vet" && bn != "time" && bn != "hydro" && bn != "mhd" && bn != "mesh" &&

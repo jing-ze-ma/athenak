@@ -177,7 +177,6 @@ class DtRetry {
   bool built_ = false;
   bool all_views_ = false;
   bool clean_views_ = false;   // dt_retry_views = clean
-  bool audit_ = false;
   bool host_ = false;      // <time>/dt_retry_host: clones in pinned host mem
   bool hvet_ = false;       // <time>/dt_retry_host = m1: the radiation's clones only
   int poison_ = 0;
@@ -190,12 +189,10 @@ class DtRetry {
   int ngood_ = 0;        // accepted cycles since the last cut
   int ncut_ = 0;         // cuts of the current cycle
   int force_cycle_ = -1; // debug: raise a failure at this cycle (once)
-  int force_cycle2_ = -1;   // debug: and at this one (its first attempt)
   Real force_fac_ = 0.5;
   bool force_redo_ = false;   // debug: the forced retry is redone as a failed step
   Real fix_ = -1.0;        // <time>/dt_fixed (> 0): the cap never grows above it
   bool forced_done_ = false;
-  std::vector<std::string> extra_views_;
   std::set<std::string> sel_;
   std::vector<std::string> poison_match_;
   std::vector<std::unique_ptr<Entry>> ent_;

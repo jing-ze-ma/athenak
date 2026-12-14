@@ -48,8 +48,7 @@ namespace {
 
 // the evolving arrays of dt_retry_views = minimal: what a cycle reads from the cycle
 // before (the restart file's set, plus the lagged closure/opacity inputs); every other
-// View is scratch that a cycle rebuilds before reading it (the audit, dt_retry_audit,
-// lists the Views a failed attempt changed; dt_retry_poison checks the rest are scratch)
+// View is scratch that a cycle rebuilds before reading it (dt_retry_poison checks that)
 const char *kDtrMinimal[] = {
   // Hydro
   "hyd.u0", "hyd.w0", "hyd.wtemp", "hyd.wder", "hyd.eint_rst", "hyd.c2p_acc",
@@ -113,33 +112,8 @@ const char *kDtrNotClean[] = {
   "vet.ipred", "vet.cmi_cnt", "vet.fcd_cnt_d",
 };
 
-// debug (dt_retry_poison_n / dt_retry_poison_cells): restrict the poison of
-// 5-D Views to a variable range and to the active or ghost cells (ng ghosts)
-int g_pn_lo = -1, g_pn_hi = -1, g_pcells = 0, g_png = 0;
 // the mem_arena's range at a put-back (a View the attempt bound into it, DtRetry::Retry)
 const char *g_arena_lo = nullptr, *g_arena_hi = nullptr;
-
-// is (i, j, k) of an (n3, n2, n1) block with ng ghosts in the dt_retry_poison_cells
-// region
-bool InRegion(int i, int j, int k, int n1, int n2, int n3, int ng) {
-  const int di = (i < ng) ? ng - i : ((i >= n1 - ng) ? i - (n1 - ng) + 1 : 0);
-  const int dj = (n2 == 1) ? 0 : ((j < ng) ? ng - j :
-                                  ((j >= n2 - ng) ? j - (n2 - ng) + 1 : 0));
-  const int dk = (n3 == 1) ? 0 : ((k < ng) ? ng - k :
-                                  ((k >= n3 - ng) ? k - (n3 - ng) + 1 : 0));
-  const int dt = std::max(dj, dk);
-  switch (g_pcells) {
-    case 1: return di == 0 && dt == 0;               // active
-    case 2: return di > 0 || dt > 0;                 // ghost
-    case 3: return di > 0 && dt == 0;                // x1 ghosts
-    case 4: return di == 0 && dt > 0 && dt <= 2;     // x2/x3 ghosts, depth <= 2
-    case 5: return di == 0 && dt > 2;                // x2/x3 ghosts, depth > 2
-    case 6: return di > 0 && dt > 0;                 // edges and corners
-    case 7: return di == 1 && dt == 0 && i < ng;     // inner x1, first layer
-    case 8: return di == 1 && dt == 0 && i >= ng;    // outer x1, first layer
-    default: return true;
-  }
-}
 
 // copy-assign anything, arrays element by element
 template <class T> void Assign(T &a, const T &b) {
@@ -272,13 +246,9 @@ struct ViewEntry : public Entry {
   // every element, the whole View); Poison, after the put-back, writes it.  An element
   // the attempt did not write (e.g. a ghost that no kernel ever fills, constant since the
   // allocation) is not poisoned by 1: it holds the same value in the straight run.
-  // dt_retry_poison_n (lo:hi of the variable index) and
-  // dt_retry_poison_cells (active | ghost | gx1 | gt2 | gtdeep | gedge | gx1in1 |
-  // gx1out1) restrict a 5-D View's poison to a variable range and a region
   using HMirror = typename T::HostMirror;
   HMirror pz;
   bool pz_have = false;
-  std::int64_t pz_n = 0, pz_tot = 0;
   void PoisonPrepare(bool whole) override {
     pz_have = false;
     if constexpr (std::is_floating_point_v<typename T::non_const_value_type>) {
@@ -297,28 +267,9 @@ struct ViewEntry : public Entry {
       }
       const V nan = std::numeric_limits<V>::quiet_NaN();
       const std::size_t ns = pz.span();
-      int ex[5] = {1, 1, 1, 1, 1};
-      if constexpr (T::rank == 5) {
-        for (int r = 0; r < 5; ++r) {ex[r] = static_cast<int>(p->extent(r));}
-      }
-      const int ng = g_png;
-      pz_n = 0; pz_tot = 0;
       for (std::size_t q = 0; q < ns; ++q) {
-        if constexpr (T::rank == 5) {
-          if (g_pn_lo >= 0 || g_pcells != 0) {
-            std::size_t r = q;
-            const int i = r % ex[4]; r /= ex[4];
-            const int j = r % ex[3]; r /= ex[3];
-            const int k = r % ex[2]; r /= ex[2];
-            const int n = r % ex[1];
-            if (g_pn_lo >= 0 && (n < g_pn_lo || n > g_pn_hi)) continue;
-            if (g_pcells != 0 && !InRegion(i, j, k, ex[4], ex[3], ex[2], ng)) continue;
-          }
-        }
-        pz_tot += 1;
         if (whole || std::memcmp(&a.data()[q], &pz.data()[q], sizeof(V)) != 0) {
           pz.data()[q] = nan;
-          pz_n += 1;
         }
       }
       pz_have = true;
@@ -327,11 +278,6 @@ struct ViewEntry : public Entry {
   void Poison() override {
     if (!pz_have) return;
     Kokkos::deep_copy(*p, pz);
-    if (g_pn_lo >= 0 || g_pcells != 0) {
-      std::cout << "<time> dt_retry poison " << name << " rank "
-                << global_variable::my_rank << ": " << pz_n << " of " << pz_tot
-                << " region elements set to NaN" << std::endl;
-    }
     pz = HMirror();
     pz_have = false;
   }
@@ -482,11 +428,6 @@ DtRetry::DtRetry(ParameterInput *pin, Mesh *pm) {
               << "cubed sphere: use minimal or clean" << std::endl;
     std::exit(EXIT_FAILURE);
   }
-  if (pin->DoesParameterExist("time", "dt_retry_views_add")) {
-    std::stringstream ss(pin->GetString("time", "dt_retry_views_add"));
-    std::string w;
-    while (std::getline(ss, w, ',')) {if (!w.empty()) extra_views_.push_back(w);}
-  }
   // <time>/dt_retry_host (read only when named; default false = bitwise the
   // old layout): the checkpoint clones of device Views live in pinned host memory
   // (SharedHostPinnedSpace) instead of device memory; the same bytes are copied back, so
@@ -502,19 +443,11 @@ DtRetry::DtRetry(ParameterInput *pin, Mesh *pm) {
   if (pin->DoesParameterExist("time", "dt_retry_force_cycle")) {
     force_cycle_ = pin->GetInteger("time", "dt_retry_force_cycle");
     force_fac_ = pin->GetOrAddReal("time", "dt_retry_force_fac", 0.5);
-    // dt_retry_force_cycle2 (read only when named): a second forced cycle (the episode's
-    // slow regrowth, dt_retry_regrow_slow)
-    if (pin->DoesParameterExist("time", "dt_retry_force_cycle2")) {
-      force_cycle2_ = pin->GetInteger("time", "dt_retry_force_cycle2");
-    }
     // dt_retry_force_redo (read only when named): the forced retry's redo is solved as
     // a failed step's (dtr_redo: clean strict), the twin of a real failure in the tests
     if (pin->DoesParameterExist("time", "dt_retry_force_redo")) {
       force_redo_ = pin->GetBoolean("time", "dt_retry_force_redo");
     }
-  }
-  if (pin->DoesParameterExist("time", "dt_retry_audit")) {
-    audit_ = pin->GetBoolean("time", "dt_retry_audit");
   }
   if (pin->DoesParameterExist("time", "dt_retry_poison")) {
     poison_ = pin->GetInteger("time", "dt_retry_poison");
@@ -523,23 +456,6 @@ DtRetry::DtRetry(ParameterInput *pin, Mesh *pm) {
       std::string w;
       while (std::getline(ss, w, ',')) {if (!w.empty()) poison_match_.push_back(w);}
     }
-    if (pin->DoesParameterExist("time", "dt_retry_poison_n")) {
-      std::string r = pin->GetString("time", "dt_retry_poison_n");
-      const std::size_t c = r.find(':');
-      g_pn_lo = std::stoi(r.substr(0, c));
-      g_pn_hi = (c == std::string::npos) ? g_pn_lo : std::stoi(r.substr(c + 1));
-    }
-    if (pin->DoesParameterExist("time", "dt_retry_poison_cells")) {
-      std::string r = pin->GetString("time", "dt_retry_poison_cells");
-      g_pcells = (r == "active") ? 1 : ((r == "ghost") ? 2 : 0);
-      if (r == "gx1") g_pcells = 3;
-      if (r == "gt2") g_pcells = 4;
-      if (r == "gtdeep") g_pcells = 5;
-      if (r == "gedge") g_pcells = 6;
-      if (r == "gx1in1") g_pcells = 7;
-      if (r == "gx1out1") g_pcells = 8;
-    }
-    g_png = pm->mb_indcs.ng;
     if (poison_ > 0 && !all_views_) {
       std::cout << "### FATAL ERROR: <time>/dt_retry_poison needs dt_retry_views = all"
                 << std::endl;
@@ -581,7 +497,6 @@ void DtRetry::Build(Mesh *pm) {
   for (const char *s : kDtrMinimal) {sel.insert(s);}
   // (the clean solve writes none of them: their clones are never needed)
   for (const char *s : kDtrNotClean) {sel.erase(s);}
-  for (auto &s : extra_views_) {sel.insert(s);}
   auto *pk = pm->pmb_pack;
   if (pk->phydro != nullptr) {
     Binder b{&ent_, "hyd.", &sel, all_views_, host_};
@@ -735,9 +650,8 @@ void DtRetry::PutBack(const std::set<std::string> &names) {
 bool DtRetry::Failed(Mesh *pm) {
   if (!on) return false;
   auto *vet = pm->pmb_pack->pradvet;
-  const bool f2 = force_cycle2_ >= 0 && pm->ncycle == force_cycle2_ && ncut_ == 0;
-  if ((force_cycle_ >= 0 && !forced_done_ && pm->ncycle == force_cycle_) || f2) {
-    forced_done_ = forced_done_ || !f2;
+  if (force_cycle_ >= 0 && !forced_done_ && pm->ncycle == force_cycle_) {
+    forced_done_ = true;
     vet->dtr_fail = true;
     vet->dtr_why = 9;
   }
@@ -766,9 +680,9 @@ bool DtRetry::Retry(Mesh *pm, Driver *pd) {
     }
     return false;
   }
-  // audit: which Views did the failed attempt change (before they are put back)
+  // dt_retry_poison: which Views did the failed attempt change (before the put-back)
   std::vector<Entry*> changed;
-  if (audit_ || poison_ > 0) {
+  if (poison_ > 0) {
     for (auto &e : ent_) {
       if (e->is_view && e->Differs()) {changed.push_back(e.get());}
     }
@@ -814,14 +728,6 @@ bool DtRetry::Retry(Mesh *pm, Driver *pd) {
       std::cout << "<time> dt_retry poison: " << np
                 << " changed Views outside the minimal list set to NaN" << std::endl;
     }
-  }
-  if (audit_ && global_variable::my_rank == 0) {
-    std::cout << "<time> dt_retry audit cycle " << pm->ncycle << ": " << changed.size()
-              << " checkpointed Views changed by the failed attempt:";
-    for (auto *e : changed) {
-      std::cout << " " << e->name << "(" << static_cast<double>(e->Bytes())/1.0e6 << ")";
-    }
-    std::cout << std::endl;
   }
   Real dtn = f*dto;
   // a cycle that fails again within an episode (an earlier failure's regrowth): slow
