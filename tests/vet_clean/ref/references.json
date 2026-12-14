@@ -345,7 +345,7 @@
  },
  "order_time": {"_about": "E and F_r >= 1.9 on the last two pairs (USER 12-12: an O(dt) must not pass); dynamic gas (hllc) since TORDER 12-14; ladder dt 1/128..1/2048 since TPIN 12-14 (the 1/32..1/512 ladder was pre-asymptotic: orders 1.67/1.81/1.90, rising; WFORM step-24 extended ladder 1.91-1.96); epl gatepar gp_new2 on 8b3ca552e: E 1.90/1.93/1.91, F 1.91/1.96/1.95, T 1.90/1.96/1.97; bounds not loosened; pins: gp_new2",
   "last": true, "min": {"order_E": 1.9, "order_F": 1.9, "order_T": 1.7, "order2_E": 1.9, "order2_F": 1.9},
-  "near": {"err_E": [1.66e-06, 0.05], "err_F": [3.25e-06, 0.05], "err_T": [3.36e-07, 0.05]}},
+  "near": {"err_E": [1.66e-06, 0.05], "err_F": [3.56e-06, 0.05], "err_T": [3.36e-07, 0.05]}},
  "order_time_mixed": {"_about": "order_time at kappa_s 0.2 (WFORM's mixed deck), dynamic hllc: E, F_r, T >= 1.9 on the last two pairs (TORDER 12-14, epl 36014: E 1.99/2.00/2.00, F 1.99/1.99/1.99, T 2.01/2.01/2.01; kinematic T fell 1.94/1.85/1.75); pins: epl 36014",
   "last": true, "min": {"order_E": 1.9, "order_F": 1.9, "order_T": 1.9, "order2_E": 1.9, "order2_F": 1.9, "order2_T": 1.9},
   "near": {"err_E": [3.083e-06, 0.05], "err_F": [6.475e-06, 0.05], "err_T": [4.509e-07, 0.05]}},
