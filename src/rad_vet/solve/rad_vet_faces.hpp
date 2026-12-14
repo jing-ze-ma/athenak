@@ -554,6 +554,25 @@ void FaceCross(const SolveArgs &x, const int dir, const int m, const int k, cons
                const int i, Real &cl, Real &cr, Real *own = nullptr);
 
 //----------------------------------------------------------------------------------------
+//! \struct FacePre
+//! \brief an inner face's terms that do not depend on the blend weight w or on the
+//! args' variant (x.hi, x.xq, x.fs, x.fsl), computed once per face by FacePreFill and
+//! shared by RhsFaces' FaceWeights / FaceSource / AdvectCorr / CrossCorr evaluations of
+//! the source args (xr) and the face-momentum args (xh): the same expressions on the
+//! same values, so bitwise.  on = false: not filled (every user computes its own).
+//! ac, cc: AdvectCorr, CrossCorr, filled on first use (na, nc)
+
+struct FacePre {
+  bool on = false, na = true, nc = true;
+  Real ul, ur, gl;           // FaceAdvect
+  Real bts;                  // FaceNormalPart CLW_BT, L + R
+  Real sre, srk;             // FaceSource: CLW_RE L + R; GX kE E_k, L + R
+  Real xl, xr;               // FaceCross (advect_pressure = cross)
+  Real hd, d0, d1, d2, d3;   // DiffusionWeights: HrDiffusion, the metric parts
+  Real ac, cc;
+};
+
+//----------------------------------------------------------------------------------------
 //! \fn void FaceAdvect
 //! \brief the two cells' advective coefficients n.a at an inner face; advect_face = hydro:
 //! plus (1 + n.D.n) x the face's slip, and one value for both cells, their mean, so that
@@ -657,7 +676,19 @@ Real HrBeta(const SolveArgs &x, const int e, const int d, const int m, const int
 
 KOKKOS_INLINE_FUNCTION
 void DiffusionWeights(const SolveArgs &x, const int dir, const int m, const int k,
-                      const int j, const int i, const Real w, Real &al, Real &ar) {
+                      const int j, const int i, const Real w, Real &al, Real &ar,
+                      const FacePre *pp = nullptr) {
+  if (pp && pp->on) {   // (FacePreFill's parts, the same expressions)
+    const Real gs = (1.0 - w)*pp->hd;
+    if (x.sph) {
+      al = gs*pp->d0;
+      ar = -gs*pp->d1;
+    } else {
+      al = gs*pp->d0/pp->d1*pp->d2;
+      ar = -(gs*pp->d0/pp->d1)*pp->d3;
+    }
+    return;
+  }
   const FaceMet fm = FaceMetric(x, dir, m, k, j, i);
   const Real dl = FaceDnn(x, dir, m, k, j, i, k-(dir == 2), j-(dir == 1), i-(dir == 0));
   const Real dr = FaceDnn(x, dir, m, k, j, i, k, j, i);
@@ -794,9 +825,52 @@ KOKKOS_INLINE_FUNCTION
 bool IsBoundaryFace(const SolveArgs &x, const int dir, const int m, const int k,
                     const int j, const int i);
 
+//----------------------------------------------------------------------------------------
+//! \fn void FacePreFill
+//! \brief FacePre of face (k,j,i) normal to dir (x: any of RhsFaces' args, they share
+//! every array); a boundary face is left unfilled
+
+KOKKOS_INLINE_FUNCTION
+void FacePreFill(const SolveArgs &x, const int dir, const int m, const int k,
+                 const int j, const int i, FacePre &p) {
+  p.on = false;
+  p.na = p.nc = true;
+  if (x.fwc || IsBoundaryFace(x, dir, m, k, j, i)) return;
+  const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
+  const FaceMet fm = FaceMetric(x, dir, m, k, j, i);
+  const Real dl = FaceDnn(x, dir, m, k, j, i, kl, jl, il);
+  const Real dr = FaceDnn(x, dir, m, k, j, i, k, j, i);
+  p.hd = HrDiffusion(x, dir, m, k, j, i);
+  if (x.sph) {
+    p.d0 = fm.a*dl - fm.hr*SphFaceFactor(x, 2, dir, m, k, j, i);
+    p.d1 = fm.a*dr + fm.hr*SphFaceFactor(x, 3, dir, m, k, j, i);
+  } else {
+    p.d0 = fm.a;
+    p.d1 = fm.v;
+    p.d2 = dl;
+    p.d3 = dr;
+  }
+  if (x.feedback) {
+    FaceAdvect(x, dir, m, k, j, i, p.ul, p.ur, p.gl);
+    p.bts = FaceNormalPart(x, CLW_BT, dir, m, k, j, i, kl, jl, il) +
+            FaceNormalPart(x, CLW_BT, dir, m, k, j, i, k, j, i);
+    p.sre = x.w(m,CLW_RE,kl,jl,il) + x.w(m,CLW_RE,k,j,i);
+    auto rk = [&](const int kk, const int jj, const int ii) {
+      return x.w(m,CLW_GX,kk,jj,ii)*x.op(m,VET_OP_E,kk,jj,ii)*x.w(m,CLW_EK,kk,jj,ii);
+    };
+    p.srk = rk(kl, jl, il) + rk(k, j, i);
+    p.xl = 0.0;
+    p.xr = 0.0;
+    if (x.apx) FaceCross(x, dir, m, k, j, i, p.xl, p.xr);
+  }
+  p.on = true;
+}
+
 KOKKOS_INLINE_FUNCTION
 void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
-                 const int j, const int i, Real &al, Real &ar, Real *up = nullptr) {
+                 const int j, const int i, Real &al, Real &ar, Real *up = nullptr,
+                 const FacePre *pp = nullptr) {
+  const bool pre = pp && pp->on;
   if (x.fwc) {
     al = x.fc[dir](m,CLF_QL,k,j,i);
     ar = x.fc[dir](m,CLF_QL+1,k,j,i);
@@ -845,7 +919,7 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
     }
     at *= 1.0 - f.l;
   } else {
-    DiffusionWeights(x, dir, m, k, j, i, w, al, ar);
+    DiffusionWeights(x, dir, m, k, j, i, w, al, ar, pp);
     al += w*x.c*x.fc[dir](m,CLF_HP,k,j,i);
     ar += w*x.c*x.fc[dir](m,CLF_HM,k,j,i);
   }
@@ -855,13 +929,20 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
   if (x.feedback) {
     const Real s = (1.0 - w)*(1.0 - th);
     Real ul, ur, gl;
-    FaceAdvect(x, dir, m, k, j, i, ul, ur, gl);
+    if (pre) {
+      ul = pp->ul;
+      ur = pp->ur;
+      gl = pp->gl;
+    } else {
+      FaceAdvect(x, dir, m, k, j, i, ul, ur, gl);
+    }
     const Real gr = 1.0 - gl;
     const Real sl = gl*s*ul, sr = gr*s*ur;
     // the beta term th c beta_f (hc kP a T^4 - hc kE E)_f of eq. 57 (Ma et al. 2025)
-    const Real b = -0.25*(1.0 - w)*th*x.c*
-                   (FaceNormalPart(x, CLW_BT, dir, m, k, j, i, kl, jl, il) +
-                    FaceNormalPart(x, CLW_BT, dir, m, k, j, i, k, j, i))*x.h*x.c;
+    const Real bts = pre ? pp->bts :
+                     (FaceNormalPart(x, CLW_BT, dir, m, k, j, i, kl, jl, il) +
+                      FaceNormalPart(x, CLW_BT, dir, m, k, j, i, k, j, i));
+    const Real b = -0.25*(1.0 - w)*th*x.c*bts*x.h*x.c;
     // of (1 - r) kE E: emission follows E through the gas T (r = s/(d cv + s)); the full
     // hc kE beta would break the M-matrix of an opaque moving cell
     const Real rl = 1.0 - x.w(m,CLW_GX,kl,jl,il);
@@ -873,7 +954,12 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
     // cells' own thin and depth shares)
     Real xl = 0.0, xr = 0.0;
     if (x.apx) {
-      FaceCross(x, dir, m, k, j, i, xl, xr);
+      if (pre) {
+        xl = pp->xl;
+        xr = pp->xr;
+      } else {
+        FaceCross(x, dir, m, k, j, i, xl, xr);
+      }
       al += xl;
       ar += xr;
     }
@@ -1131,11 +1217,17 @@ Real HrBranch(const SolveArgs &x, const int e, const int dir, const int m, const
 
 KOKKOS_INLINE_FUNCTION
 Real AdvectCorr(const SolveArgs &x, const int dir, const int m, const int k,
-                const int j, const int i) {
+                const int j, const int i, const FacePre *pp = nullptr) {
   const int dk = (dir == 2), dj = (dir == 1), di = (dir == 0);
   auto e = [&](const int o) {return x.w(m,CLW_EK,k+o*dk,j+o*dj,i+o*di);};
   Real ul, ur, gl;
-  FaceAdvect(x, dir, m, k, j, i, ul, ur, gl);
+  if (pp && pp->on) {
+    ul = pp->ul;
+    ur = pp->ur;
+    gl = pp->gl;
+  } else {
+    FaceAdvect(x, dir, m, k, j, i, ul, ur, gl);
+  }
   const Real gr = 1.0 - gl;
   if (gl*ul + gr*ur > 0.0) {
     const Real r = gr*(ur*e(0) - ul*e(-1));
@@ -1156,11 +1248,19 @@ Real AdvectCorr(const SolveArgs &x, const int dir, const int m, const int k,
 
 KOKKOS_INLINE_FUNCTION
 Real CrossCorr(const SolveArgs &x, const int dir, const int m, const int k, const int j,
-               const int i) {
+               const int i, const FacePre *pp = nullptr) {
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
   Real ul, ur, gl, xl, xr;
-  FaceAdvect(x, dir, m, k, j, i, ul, ur, gl);
-  FaceCross(x, dir, m, k, j, i, xl, xr);
+  if (pp && pp->on) {
+    ul = pp->ul;
+    ur = pp->ur;
+    gl = pp->gl;
+    xl = pp->xl;
+    xr = pp->xr;
+  } else {
+    FaceAdvect(x, dir, m, k, j, i, ul, ur, gl);
+    FaceCross(x, dir, m, k, j, i, xl, xr);
+  }
   const Real er = x.w(m,CLW_EK,k,j,i), el = x.w(m,CLW_EK,kl,jl,il);
   const Real d = er - el;
   if (gl*ul + (1.0 - gl)*ur > 0.0) {
@@ -1178,7 +1278,8 @@ Real CrossCorr(const SolveArgs &x, const int dir, const int m, const int k, cons
 
 CLEAN_HIP_INLINE KOKKOS_INLINE_FUNCTION
 Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
-                const int j, const int i, const Real *phw = nullptr) {
+                const int j, const int i, const Real *phw = nullptr,
+                FacePre *pp = nullptr) {
   const int pos = (dir == 0) ? i : ((dir == 1) ? j : k);
   const int lo = (dir == 0) ? x.is : ((dir == 1) ? x.js : x.ks);
   const int hi = (dir == 0) ? x.ie + 1 : ((dir == 1) ? x.je + 1 : x.ke + 1);
@@ -1206,7 +1307,7 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
   Real up[1], sf = 0.0, sg = 0.0;   // (face_surface: E*'s flux, not split; beta term's)
   if (x.fsf && !x.hi && !x.wz) {
     Real al, ar, u[3] = {0.0, 0.0, 0.0};
-    if (!phw) FaceWeights(x, dir, m, k, j, i, al, ar, u);
+    if (!phw) FaceWeights(x, dir, m, k, j, i, al, ar, u, pp);
     const Real *p = phw ? phw : u;
     up[0] = p[0];
     sf = x.fsl ? p[1] : 0.0;
@@ -1219,7 +1320,11 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
   const Real th = (1.0 - w)*x.fc[dir](m,CLF_TH,k,j,i);
   Real s = sf + sg;   // (the steady diffusion flux, no memory of F)
-  if (x.feedback) {   // (the emission part of the beta term, FaceWeights)
+  const bool pre = pp && pp->on;
+  if (x.feedback && pre) {   // (FacePre's sums: the same expressions as below)
+    s += 0.25*th*x.c*pp->bts*pp->sre;
+    s -= 0.25*th*x.c*pp->bts*x.h*x.c*pp->srk;
+  } else if (x.feedback) {   // (the emission part of the beta term, FaceWeights)
     s += 0.25*th*x.c*(FaceNormalPart(x, CLW_BT, dir, m, k, j, i, kl, jl, il) +
                       FaceNormalPart(x, CLW_BT, dir, m, k, j, i, k, j, i))*
          (x.w(m,CLW_RE,kl,jl,il) + x.w(m,CLW_RE,k,j,i));
@@ -1236,11 +1341,26 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
   // (the advective share 1 - theta_d of an upwind face, FaceWeights)
   if (x.feedback) {
     Real al, ar, u[3] = {0.0, 0.0, 0.0};   // (phw: the caller's of these args, FaceFlux)
-    if (!phw) FaceWeights(x, dir, m, k, j, i, al, ar, u);
+    if (!phw) FaceWeights(x, dir, m, k, j, i, al, ar, u, pp);
     const Real phi = phw ? *phw : u[0];
     if (phi > 0.0) {
-      s += phi*((1.0 - w) - th)*AdvectCorr(x, dir, m, k, j, i);
-      if (x.apx) s += phi*CrossCorr(x, dir, m, k, j, i);
+      if (pre) {   // (the rests are w- and variant-free: once per face)
+        if (pp->na) {
+          pp->ac = AdvectCorr(x, dir, m, k, j, i, pp);
+          pp->na = false;
+        }
+        s += phi*((1.0 - w) - th)*pp->ac;
+        if (x.apx) {
+          if (pp->nc) {
+            pp->cc = CrossCorr(x, dir, m, k, j, i, pp);
+            pp->nc = false;
+          }
+          s += phi*pp->cc;
+        }
+      } else {
+        s += phi*((1.0 - w) - th)*AdvectCorr(x, dir, m, k, j, i);
+        if (x.apx) s += phi*CrossCorr(x, dir, m, k, j, i);
+      }
     }
   }
   return s;
@@ -1256,9 +1376,10 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
 
 KOKKOS_INLINE_FUNCTION
 void XSplit(const SolveArgs &x, const SolveArgs &xr, const int dir, const int m,
-            const int k, const int j, const int i, const Real *phw) {
+            const int k, const int j, const int i, const Real *phw,
+            FacePre *pp = nullptr) {
   const auto &f = x.fc[dir];
-  const Real sr = FaceSource(xr, dir, m, k, j, i, phw);
+  const Real sr = FaceSource(xr, dir, m, k, j, i, phw, pp);
   Real ql = 0.0, qr = 0.0, ex = 0.0;
   if (IsBoundaryFace(x, dir, m, k, j, i)) {
     ex = sr;
@@ -1319,6 +1440,26 @@ void DirCase(const int dir, const F &f) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real FaceFluxBody
+//! \brief FaceFlux's body, inlined: RhsFaces calls it with its face's FacePre (pp)
+
+template <int D = -1>
+KOKKOS_FORCEINLINE_FUNCTION
+Real FaceFluxBody(const SolveArgs &x, const int e, const int dn, const int m,
+                  const int k, const int j, const int i, const bool with_source,
+                  FacePre *pp = nullptr) {
+  const int dir = (D < 0) ? dn : D;
+  const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
+  Real al, ar, phi[3] = {0.0, 0.0, 0.0};   // (the sources of FaceWeights, once)
+  FaceWeights(x, dir, m, k, j, i, al, ar, phi, pp);
+  Real f = FaceCross(x, e, dir, m, k, j, i);
+  if (al != 0.0) f += al*x.w(m,e,kl,jl,il);
+  if (ar != 0.0) f += ar*x.w(m,e,k,j,i);
+  if (with_source) f += FaceSource(x, dir, m, k, j, i, phi, pp);
+  return f;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn Real FaceFlux
 //! \brief flux through face (k,j,i) normal to dir for E in work vector e; with_source
 //! adds the E-independent part; D >= 0: dir = D at compile time (DirCase)
@@ -1327,15 +1468,7 @@ template <int D = -1>
 CLEAN_DEVICE_NOINLINE CLEAN_HIP_INLINE KOKKOS_INLINE_FUNCTION
 Real FaceFlux(const SolveArgs &x, const int e, const int dn, const int m,
               const int k, const int j, const int i, const bool with_source) {
-  const int dir = (D < 0) ? dn : D;
-  const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
-  Real al, ar, phi[3] = {0.0, 0.0, 0.0};   // (the sources of FaceWeights, once)
-  FaceWeights(x, dir, m, k, j, i, al, ar, phi);
-  Real f = FaceCross(x, e, dir, m, k, j, i);
-  if (al != 0.0) f += al*x.w(m,e,kl,jl,il);
-  if (ar != 0.0) f += ar*x.w(m,e,k,j,i);
-  if (with_source) f += FaceSource(x, dir, m, k, j, i, phi);
-  return f;
+  return FaceFluxBody<D>(x, e, dn, m, k, j, i, with_source);
 }
 
 //----------------------------------------------------------------------------------------

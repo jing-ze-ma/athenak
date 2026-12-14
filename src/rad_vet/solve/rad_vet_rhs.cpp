@@ -405,12 +405,15 @@ void RadiationVet::RhsFaces() {
       DirCase(dir, [&](auto d) {
         constexpr int n = decltype(d)::value;
         Real al, ar, u[3] = {0.0, 0.0, 0.0};   // (the sources of FaceWeights, once)
-        if (xsp || x.fsf) FaceWeights(*pxr, n, m, k, j, i, al, ar, u);
-        if (xsp) XSplit(x, *pxr, n, m, k, j, i, u);
+        // (the face's w- and variant-free terms, once for xr's and xh's evaluations)
+        FacePre pre;
+        FacePreFill(x, n, m, k, j, i, pre);
+        if (xsp || x.fsf) FaceWeights(*pxr, n, m, k, j, i, al, ar, u, &pre);
+        if (xsp) XSplit(x, *pxr, n, m, k, j, i, u, &pre);
         x.fc[n](m,CLF_SR,k,j,i) = FaceSource(x, n, m, k, j, i,
-                                             (xsp || x.fsf) ? u : nullptr);
-        if (fh) x.fc[n](m,CLF_N,k,j,i) = FaceFlux<n>(xh, CLW_EK, n, m, k, j, i,
-                                                     true);
+                                             (xsp || x.fsf) ? u : nullptr, &pre);
+        if (fh) x.fc[n](m,CLF_N,k,j,i) = FaceFluxBody<n>(xh, CLW_EK, n, m, k, j, i,
+                                                         true, &pre);
       });
     });
   }
