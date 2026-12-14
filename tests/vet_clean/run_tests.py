@@ -808,8 +808,8 @@ def t_layer_face(c):
          'rad_vet/implicit_bc_x1min': 'reflect', 'rad_vet/implicit_bc_x1max': 'reflect',
          'time/evolution': 'dynamic', 'time/dt_fixed': 1.0, 'time/tlim': 100.0,
          'hydro/rsolver': 'hllc', 'hydro/gamma': 4.0/3.0, 'rad_vet/gas_feedback': 'true',
-         'rad_vet/kappa_s': 1e10, 'rad_vet/e_floor': 1e-40, 'rad_vet/newton_tol': 1e-13,
-         'rad_vet/solver_tol': 1e-13, 'problem/pulse_amp': 0.0, 'problem/pulse_bg': 1e-14,
+         'rad_vet/kappa_s': 1e10, 'rad_vet/e_floor': 1e-40,
+         'problem/pulse_amp': 0.0, 'problem/pulse_bg': 1e-14,
          'problem/gas_vx': 1e-4, 'problem/gas_lat': 0.5, 'problem/gas_eint': 1e-8, **key}
     dk, rr = 'rad_diffusion.athinput', dict(o, **{'time/nlim': 6, 'time/dt_retry': 'true'})
     sh = {'mesh/nx1': 32, 'meshblock/nx1': 16, 'mesh/nx2': 16, 'mesh/nx3': 16,
@@ -950,8 +950,7 @@ def t_advect_face_all(c):
           'time/tlim': 100.0,
           'hydro/gamma': 4.0/3.0, 'hydro/reconstruct': 'plm',
           'rad_vet/gas_feedback': 'true', 'rad_vet/kappa_s': 1e10,
-          'rad_vet/e_floor': 1e-40, 'rad_vet/newton_tol': 1e-13,
-          'rad_vet/solver_tol': 1e-13,
+          'rad_vet/e_floor': 1e-40,
           'problem/pulse_amp': 0.0, 'problem/pulse_bg': 1e-14, 'problem/gas_lat': 0.5,
           'problem/gas_eint': 1e-8, **key}
     integ = ('rk1', 'rk3', 'rk4', 'imex2', 'imex2+', 'imex3')
@@ -1508,7 +1507,7 @@ def t_order_space_d(c, ks):
          'rad_vet/vet_gd_theta_wall': 'periodic', 'rad_vet/vet_gd_gl_nmu': 3,
          'problem/lat_amp': 0.0, 'rad_vet/kappa_s': ks, 'time/evolution': 'dynamic',
          'hydro/rsolver': 'hllc', 'rad_vet/gas_feedback': 'true',
-         'rad_vet/newton_conv_max': 1.0e-13, 'time/dt_fixed': 0.0078125}
+         'time/dt_fixed': 0.0078125}
     S = {'E': [], 'F': [], 'T': [], 'Fth': []}
     for n in (32, 64, 128):
         m = n//4
