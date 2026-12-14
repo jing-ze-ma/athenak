@@ -280,19 +280,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     }
     // vet_col_lat_cut_thin (RayCut)
   }
-  // vet_gd_corner_foot (study, read only when named): spherical polar rays enter a cell
-  // with the corners' interpolated intensity (positive, limited second order) instead
-  // of the overlap table's mean; the cost lever of C6COST
-  if (pin->DoesParameterExist("rad_vet","vet_gd_corner_foot")) {
-    vgd_cfoot = pin->GetBoolean("rad_vet","vet_gd_corner_foot") && vgd_on;
-    if (vgd_cfoot && !pmy_pack->pmesh->use_spherical_polar) {
-      vgd_cfoot = false;   // (the cubed sphere keeps its overlap foot, the slab its PLM)
-      if (global_variable::my_rank == 0) {
-        std::cout << "<rad_vet> vet_gd_corner_foot: spherical polar only, ignored here"
-                  << std::endl;
-      }
-    }
-  }
 }
 
 }  // namespace radvet

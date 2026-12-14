@@ -119,7 +119,7 @@ void RadiationVet::ScInit() {
   // (rays/sc_band.hpp); a uniform single-level sp mesh. The overlap foot on sp: always
   // (its table places every block by its global origin)
   vgd_lg.on = false;
-  if (!vgd_csg && (pm->layout_invariant || (!vgd_cfoot && vgd_slab != 1))) {
+  if (!vgd_csg && (pm->layout_invariant || vgd_slab != 1)) {
     vgd_lg.on = true;
     vgd_lg.x2a = pm->mesh_size.x2min;
     vgd_lg.dx2 = (pm->mesh_size.x2max - pm->mesh_size.x2min)/pm->mesh_indcs.nx2;
@@ -168,7 +168,7 @@ void RadiationVet::ScInit() {
     // with vet_gd_band_global or the overlap foot on a stretched wedge (the raw band,
     // below) the compact halo is the keep-tested global-band exchange (ScGbHaloC, the
     // true rows); otherwise the dense halo (the slot keep test assumes uniform theta)
-    if (vgd_hcomp > 0 && !vgd_gband && !(!vgd_cfoot && !vgd_pol && pm->three_d)) {
+    if (vgd_hcomp > 0 && !vgd_gband && !(!vgd_pol && pm->three_d)) {
       if (global_variable::my_rank == 0) {
         std::cout << "<rad_vet> vet_gd: vet_gd_halo_compact = " << vgd_hcomp
                   << " -> 0 (the dense per-shell slot halo; the compact keep test is "
@@ -269,16 +269,15 @@ void RadiationVet::ScInit() {
   // nothing clamps)
   const bool raw_ok = !vgd_csg && !vgd_pol && !vgd_sth;
   vgd_raw = false;
-  if (!vgd_cfoot) {   // (the overlap table: donors and slopes beyond the 2x2 corners)
-    if (!vgd_csg && vgd_slab != 1 && VET_VGD_SHELL_PREFETCH != 1 &&
-        VET_VGD_SHELL_PREFETCH != 2) {
-      ScFatal("ray_foot = overlap: spherical polar only in builds with "
-              "VET_VGD_SHELL_PREFETCH 1 or 2");
-    }
-    if (vgd_slab != 1) {vgd_xr = 3;}
-    // (the poles: a donor is read at its owner; a 3-D stretched wedge: the true rows)
-    vgd_raw = vgd_gband || (vgd_sth && !vgd_pol && pm->three_d);
+  // (the overlap table: donors and slopes beyond the 2x2 corners)
+  if (!vgd_csg && vgd_slab != 1 && VET_VGD_SHELL_PREFETCH != 1 &&
+      VET_VGD_SHELL_PREFETCH != 2) {
+    ScFatal("ray_foot = overlap: spherical polar only in builds with "
+            "VET_VGD_SHELL_PREFETCH 1 or 2");
   }
+  if (vgd_slab != 1) {vgd_xr = 3;}
+  // (the poles: a donor is read at its owner; a 3-D stretched wedge: the true rows)
+  vgd_raw = vgd_gband || (vgd_sth && !vgd_pol && pm->three_d);
   // nx3 = 1: the dense halo (the compact / exact lists mark 3-D band reads)
   if (!pm->three_d) {vgd_hcomp = 0;}
   auto raw_halo = [&]() {
@@ -361,7 +360,7 @@ void RadiationVet::ScInit() {
     }
     vgd_wsym = false;
   }
-  if (!vgd_cfoot && !pm->three_d && vgd_lg.on && vgd_slab != 1) {
+  if (!pm->three_d && vgd_lg.on && vgd_slab != 1) {
     // the overlap foot, nx3 = 1 (axisymmetric): the rays see a 3-D wedge of columns of
     // q turns of the set's azimuthal symmetry 2 pi/nr (q: as wide as the narrowest row
     // at least), centred on the cell; every band column is the cell turned (exact phi
@@ -529,7 +528,7 @@ void RadiationVet::ScInit() {
     if (rring) {VetRotSet(vsc_beta);}
     // the overlap foot: a shell also reads the table of the lattice's next ratio
     double hs = 0.0;
-    if (!vgd_cfoot && !slb && vgd_nb1 == 1) {   // (else every shell: full band)
+    if (!slb && vgd_nb1 == 1) {   // (else every shell: full band)
       std::vector<double> r1;
       for (int l = indcs.is; l <= indcs.ie; ++l) {r1.push_back(x1v_h(0,l));}
       hs = ScOverlap().Lattice(r1, indcs.nx1, dx2n(), {1});
@@ -892,7 +891,7 @@ void RadiationVet::ScHaloInit() {
   // the overlap foot with several levels: every rank takes the exchange (an empty plan
   // where it has no remote partner), so the exact lists that carry the table's donor
   // reads (ScOvMark) are on everywhere rather than off on all (ScInit's MPI_MIN)
-  if (!vgd_cfoot && vgd_slab != 1 && vgd_nb1 > 1 && !vgd_raw && !vgd_gband) {
+  if (vgd_slab != 1 && vgd_nb1 > 1 && !vgd_raw && !vgd_gband) {
     int any = vgd_hmpi ? 1 : 0;
     MPI_Allreduce(MPI_IN_PLACE, &any, 1, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
     vgd_hmpi = (any == 1);
