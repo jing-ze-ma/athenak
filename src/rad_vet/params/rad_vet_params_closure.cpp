@@ -100,14 +100,19 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   if (pin->DoesParameterExist("rad_vet","closure_builds")) {
     cln_builds = pin->GetInteger("rad_vet","closure_builds");
     if (cln_builds != 1 && cln_builds != 2) {
-      RadVetFatal("<rad_vet>/closure_builds = " + std::to_string(cln_builds) +
-                  ": name 1 or 2");
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+        << std::endl << "<rad_vet>/closure_builds = " << cln_builds << ": name 1 or 2"
+        << std::endl;
+      std::exit(EXIT_FAILURE);
     }
   }
   if (pin->DoesParameterExist("rad_vet","closure_one")) {
     const std::string co = pin->GetString("rad_vet","closure_one");
     if (co != "early" && co != "late") {
-      RadVetFatal("<rad_vet>/closure_one = " + co + ": name early or late");
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+        << std::endl << "<rad_vet>/closure_one = " << co << ": name early or late"
+        << std::endl;
+      std::exit(EXIT_FAILURE);
     }
     cln_late = (co == "late") && cln_builds == 1;
   }
