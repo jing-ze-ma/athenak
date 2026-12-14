@@ -311,7 +311,10 @@ void RadiationVet::VetRaySource() {
       if (!(s > 0.0)) ClampCount(x.ccnt, VET_CC_RS);   // (counted, not silent: the start)
     }
     cs_(m,0,k,j,i) = log(chi);
-    cs_(m,1,k,j,i) = log(fmax(s, 1.0e-300));
+    // floor relative to the cell's E: a clipped S (cold gas under hot light) must not
+    // scale a neighbouring foot by (1e-300/S)^w through the ln-S interpolation
+    const Real sfl = (e > 0.0) ? fmax(1.0e-12*e, 1.0e-300) : 1.0e-300;
+    cs_(m,1,k,j,i) = log(fmax(s, sfl));
     for (int c = 0; dop && c < 3; ++c) {cs_(m,2+c,k,j,i) = bv_(m,c,k,j,i);}
     if (!Kokkos::isfinite(z + s)) {
       Kokkos::atomic_max(&cnt(2), m*nkji + (k-ks)*nji + (j-js)*ni + i - is + 1.0);
