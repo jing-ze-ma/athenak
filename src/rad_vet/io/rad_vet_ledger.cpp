@@ -364,10 +364,6 @@ void RadiationVet::Time2Report() {
             << cln_wbk;
   // RotAlignDt calls that shortened dt (NewTimeStep calls, incl. the start-up ones)
   if (vgd_rot_dt > 0.0) {std::cout << " rotate_align shortened dt=" << vgd_rot_nalign;}
-  if (cln_ring) {
-    std::cout << " ring guard cells=" << cln_rguard_sum
-              << " off-boundary shifts=" << cln_roff_sum;
-  }
   std::cout << std::endl;
   if (t2_abe > 0) {
     std::cout << "<rad_vet> time2_auto_be=" << t2_abe << ": skipped-stage BE steps="
@@ -449,17 +445,6 @@ void RadiationVet::VetRayReport() {
       std::cout << "<rad_vet> vet_gd_band_ring (rank 0): sweeps " << vgd_rg_nk
                 << ", dense band saves " << vgd_rg_ndense << ", save store "
                 << vgd_rg_store.extent(0)*sizeof(Real)/1.0e9 << " GB" << std::endl;
-    }
-    if (vgd_xff) {
-      double oos2 = 0.0;
-      if (vgd_i_xb.oos.extent(0) > 0) {
-        auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_i_xb.oos);
-        oos2 = h(0);
-      }
-      std::cout << "<rad_vet> vet_gd_rotate_xfade_fuse (rank 0): fused builds "
-                << vgd_xff_n << ", two-sweep fallbacks " << vgd_xff_nfb
-                << ", merged exchanges " << vgd_xff_nmsg << ", out-of-slab accesses "
-                << "(other set) " << oos2 << std::endl;
     }
   }
   if (vgd_hcomp > 0) {

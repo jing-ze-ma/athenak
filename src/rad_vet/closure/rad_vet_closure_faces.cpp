@@ -200,9 +200,8 @@ void RadiationVet::RayFaceSums() {
   auto bmi = ibm_i;
   const int bmn = ibm_nr, bmr[4] = {ibm_ray[0], ibm_ray[1], ibm_ray[2], ibm_ray[3]};
   // intensities in the mesh layout with ghosts (re-indexed by the wall map at a periodic
-  // seam); ring: two slots (sets blk mod 2) with cln_scmem
-  const int ns2 = (cln_ring && cln_scmem) ? 2 : 1;
-  const int doff = (ns2 == 1) ? 0 : cln_rqm*n;
+  // seam)
+  const int ns2 = 1, doff = 0;
   // gl (sp: no reflecting top): vgd_i itself plus exchanged first ghost layers, low
   // theta, phi only (cubed sphere, six: all faces; x1g, several radial MeshBlocks without
   // the sweep's r faces: also low, high r), in direction chunks
@@ -220,18 +219,17 @@ void RadiationVet::RayFaceSums() {
                                               six ? 6 : (x1g ? 4 : 2), nt,
                                               std::max(cs.extent_int(4), je - js + 1));
     gi.gl = cln_gdgl;
-    // over the ring's Delta, (six) cln_st off the arena, or the arena above the
-    // intensities, where it fits: dead here
+    // over (six) cln_st off the arena, or the arena above the intensities, where it
+    // fits: dead here
     const std::size_t nch = static_cast<std::size_t>(nmb1 + 1)*nc*cs.extent_int(2)*
                             cs.extent_int(3)*cs.extent_int(4);
-    const bool orp = cln_rpfree && cln_rpd.span() >= nch;
     const bool ost = six && cln_st.span() >= nch && !MemArenaIn(cln_st.data());
     Real *const oa = MemArenaBuild(nch);
     if (oa != nullptr) ScratchMap<DvceArray5D<Real>>().erase("cln_gd_ch");
-    Real *const at = orp ? cln_rpd.data() : (ost ? cln_st.data() : oa);
+    Real *const at = ost ? cln_st.data() : oa;
     const int c3 = cs.extent_int(2), c2 = cs.extent_int(3), c1 = cs.extent_int(4);
     auto ch = (at != nullptr) ? DvceArray5D<Real>(at, nmb1 + 1, nc, c3, c2, c1)
-            : (six || cln_ring == 1) ?
+            : six ?
               DvceArray5D<Real>("cln_gd_ch", nmb1 + 1, nc, c3, c2, c1)
             : ScratchView<DvceArray5D<Real>>("cln_gd_ch", nmb1 + 1, nc, c3, c2, c1);
     auto gg = gi.gl;

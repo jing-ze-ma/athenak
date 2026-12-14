@@ -685,34 +685,8 @@ void RadiationVet::ScInit() {
     for (size_t q = 0; q < hl_h.extent(0); ++q) {anyside = anyside || (hl_h(q) < 0);}
     // (several levels: sp)
     vgd_ring = vgd_ring_par && hxok && anyside && (vgd_nb1 == 1 || !vgd_csg);
-    // the fused two-set sweep keeps the ragged band on sp; on the cubed sphere the ring
-    // records both sets' compact lists (ScCsSweep's ringrec)
   }
-  // the fused sweep keeps two sweeps and no second array: the overlap foot's table is
-  // one set's
-  if (vgd_xff) {
-    vgd_xff = false;
-    if (global_variable::my_rank == 0) {
-      std::cout << "<rad_vet> vet_gd_rotate_xfade_fuse: not covered here ("
-                << "xfade_m, ...): two sweeps per build" << std::endl;
-    }
-  }
-  // the shells below the ray cut are filled just before a set's closure reads them
-  // (ClosureFromSc): the fused sweep's two sets share their slabs.  From the cut of
-  // the restart file, with a margin; a lower cut takes two sweeps (ScXffOk)
-  vgd_rag_cut = (vgd_xff && vgd_nb1 == 1 && marena_on && !marena_sealed) ?
-                std::max(cln_rcut - indcs.nx1/32, 0) : 0;
   ScRagAlloc(vgd_i);   // after the halo init: band sides follow vgd_hloc
-  if (vgd_xff) {
-    // the other set's intensities, same layout and band sides
-    ScRagAlloc(vgd_i_xb);
-    if (global_variable::my_rank == 0) {
-      std::cout << "<rad_vet> vet_gd_rotate_xfade_fuse: second-set intensities "
-                << static_cast<double>(vgd_i_xb.d.extent(0))*sizeof(Real)/1.0e9
-                << " GB on rank 0" << std::endl;
-    }
-  }
-  ScRagThick();
   vgd_alpha = -1.0;
   // table prefetch (own device instance for the upload)
   if (ScRotOn()) {
@@ -1280,8 +1254,7 @@ void RadiationVet::ScRagAlloc(ScRag &a) {
     }
     wi_h(i) = wl;
   }
-  int64_t tot = 0, tth = 0;
-  const int cg = (vgd_rag_cut > 0) ? indcs.is + vgd_rag_cut : 0;
+  int64_t tot = 0;
   if (vgd_ring) {
     // vet_gd_band_ring: every shell compact (depth 0) at [0, ...), then vgd_rg_k wide
     // slots of one shell each at the deepest band; shell i's full depth in
@@ -1290,8 +1263,8 @@ void RadiationVet::ScRagAlloc(ScRag &a) {
     for (int i = 0; i < c1; ++i) {vgd_rg_wfull[i] = wi_h(i);}
     for (int m = 0; m < a.nmb; ++m) {
       for (int i = 0; i < c1; ++i) {
-        off_h(m,i) = (i < cg) ? -1 - tth : tot;   // (below cg: ScRagThick)
-        ((i < cg) ? tth : tot) += static_cast<int64_t>(a.n)*a.nx3*a.nx2;
+        off_h(m,i) = tot;
+        tot += static_cast<int64_t>(a.n)*a.nx3*a.nx2;
       }
     }
     const int64_t ncomp = tot;
@@ -1339,14 +1312,13 @@ void RadiationVet::ScRagAlloc(ScRag &a) {
   for (int m = 0; m < a.nmb; ++m) {
     for (int i = 0; i < c1; ++i) {
       const int wl = wi_h(i);
-      off_h(m,i) = (i < cg) ? -1 - tth : tot;
-      ((i < cg) ? tth : tot) += static_cast<int64_t>(a.n)*
+      off_h(m,i) = tot;
+      tot += static_cast<int64_t>(a.n)*
              (a.nx3 + (sb_h(m,0) + sb_h(m,1))*wl)*(a.nx2 + (sb_h(m,2) + sb_h(m,3))*wl);
     }
   }
   }
   a.dummy = tot;
-  a.nth = tth;
   Kokkos::deep_copy(a.off, off_h);
   Kokkos::deep_copy(a.wi, wi_h);
   Kokkos::deep_copy(a.sb, sb_h);
@@ -1360,35 +1332,6 @@ void RadiationVet::ScRagAlloc(ScRag &a) {
     std::cout << "<rad_vet> vet_gd: ragged per-shell band intensity array "
               << nd*sizeof(Real)/1.0e9 << " GB on rank 0 (dense band "
               << dense*sizeof(Real)/1.0e9 << " GB)" << std::endl;
-  }
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::ScRagThick
-//! \brief the slabs of the shells below vgd_rag_cut, one set of them for both fused
-//! arrays, behind both in the arena: the arrays' offsets there (their own bases)
-
-void RadiationVet::ScRagThick() {
-  if (vgd_i.nth == 0) return;
-  MemArenaGrow(marena_sw + vgd_i.nth, false);   // (both arrays hold zeros)
-  Real *t = marena.data() + marena_sw;
-  marena_sw += vgd_i.nth + ((64 - (vgd_i.nth % 64)) % 64);
-  for (ScRag *a : {&vgd_i, &vgd_i_xb}) {
-    const int64_t b = t - a->d.data();
-    auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), a->off);
-    for (size_t m = 0; m < h.extent(0); ++m) {
-      for (size_t i = 0; i < h.extent(1); ++i) {
-        if (h(m,i) < 0) h(m,i) = b + (-1 - h(m,i));
-      }
-    }
-    Kokkos::deep_copy(a->off, h);
-    if (vgd_ring) Kokkos::deep_copy(a->offc, h);
-    a->d = DvceArray1D<Real>(a->d.data(), b + a->nth);
-  }
-  if (global_variable::my_rank == 0) {
-    std::cout << "<rad_vet> vet_gd_rotate_xfade_fuse: the shells below " << vgd_rag_cut
-              << " (ray cut " << cln_rcut << ") share one slab, "
-              << vgd_i.nth*sizeof(Real)/1.0e9 << " GB on rank 0" << std::endl;
   }
 }
 

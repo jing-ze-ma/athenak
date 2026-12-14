@@ -499,8 +499,7 @@ void RadiationVet::Time2Stash() {
 //! it: DtRetry::PutBack); else restore it (a stage failed)
 
 void RadiationVet::RayHistory(const bool save) {
-  DvceArray5D<Real> *a[7] = {&cln_fvi, &cln_fh, &cln_top, &cln_rr, &cln_rpd, &opac,
-                             &t2k1};
+  DvceArray5D<Real> *a[5] = {&cln_fvi, &cln_fh, &cln_top, &opac, &t2k1};
   auto &k = cln_rk;
   auto cp = [](auto &d, const auto &s) {
     if (s.size() == 0) {
@@ -516,31 +515,20 @@ void RadiationVet::RayHistory(const bool save) {
     }
     Kokkos::deep_copy(d, s);
   };
-  // (cln_rfix: no build of the cycle shifts the ring, and each writes the pending Delta
-  // before it reads it, so neither is needed back: as the dt_retry checkpoint)
-  const bool fix = save ? cln_rfix : k.rfix;
   // (off the cubed sphere, without the reflecting top's memory, cln_fvi is each build's
   // copy of vgd_i, written before it is read: RayFaceSums; as the dt_retry checkpoint)
   const bool fvs = !cln_scmem && !cln_cssc;
-  for (int q = 0; q < 7; ++q) {
-    if ((fvs && a[q] == &cln_fvi) || (q > 4 && dtr_on) ||
-        (fix && (a[q] == &cln_rr || a[q] == &cln_rpd))) {
+  for (int q = 0; q < 5; ++q) {
+    if ((fvs && a[q] == &cln_fvi) || (q > 2 && dtr_on)) {
       k.v[q] = DvceArray5D<Real>();
     } else {
       save ? cp(k.v[q], *a[q]) : cp(*a[q], k.v[q]);
     }
   }
   save ? cp(k.fvd, cln_fvd) : cp(cln_fvd, k.fvd);
-  save ? k.fvdm.resize(cln_fvdm.size()) : cln_fvdm.resize(k.fvdm.size());
-  for (std::size_t q = 0; q < k.fvdm.size(); ++q) {
-    save ? cp(k.fvdm[q], cln_fvdm[q]) : cp(cln_fvdm[q], k.fvdm[q]);
-  }
   auto sw = [&](auto &x, auto &y) {if (save) {y = x;} else {x = y;}};
-  sw(cln_fvblk, k.fvblk); sw(cln_rb, k.rb); sw(cln_rpb, k.rpb); sw(cln_rbld, k.rbld);
-  sw(cln_rpt, k.rpt); sw(cln_rs, k.rs); sw(cln_rguard_sum, k.rg); sw(cln_roff_sum, k.ro);
-  sw(cln_rns, k.rns); sw(cln_rok, k.rok); sw(cln_rfix, k.rfix); sw(cln_fvn, k.fvn);
-  sw(cln_fvkey, k.fvkey); sw(cln_rcut, k.rcut); sw(cln_rcut_n, k.rcut_n);
-  sw(cln_rhist, k.rhist); sw(cln_k1ok, k.k1ok);
+  sw(cln_fvn, k.fvn); sw(cln_rcut, k.rcut); sw(cln_rcut_n, k.rcut_n);
+  sw(cln_k1ok, k.k1ok);
 }
 
 //----------------------------------------------------------------------------------------

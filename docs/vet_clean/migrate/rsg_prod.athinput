@@ -278,7 +278,6 @@ newton_maxit                    = 200                     # default (named by PR
 newton_conv_max                 = 1e-07                   # default 1e-7 (USER 12-14)
 newton_tol                      = 1e-11                   # default (named by PRODC)
 closure_ray_min                 = 0.001                   # default (named by PRODC)
-ring_fuse                       = 1                       # default (named by PRODC)
 newton_conv_kappa               = 1                       # default (named by PRODC)
 steady_init                     = given                   # default (named by PRODC)
 vet_gd_band_exact               = 1                       # default (named by PRODC)

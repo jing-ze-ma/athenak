@@ -112,7 +112,7 @@ void RadiationVet::InitArrays() {
       cln_fref.extent_int(0) != nmb) {   // unless a restart has read it
     Kokkos::realloc(cln_fref, nmb, (force_ref != VET_FREF_CLEAN) ? 9 : 3, n3, n2, n1);
   }
-  if (marena_on && (!pmy_pack->pmesh->use_cubed_sphere || cln_ring == 1)) {
+  if (marena_on && !pmy_pack->pmesh->use_cubed_sphere) {
     cln_st = DvceArray5D<Real>(static_cast<Real *>(nullptr), nmb, CLN_ST, indcs.nx3,
                                indcs.nx2, indcs.nx1);   // (as cln_fc*.o)
   } else {
@@ -143,9 +143,6 @@ void RadiationVet::InitArrays() {
     if (cln_mn.extent_int(0) != nmb) Kokkos::realloc(cln_mn, nmb, ns, c3, c2, c1);
     if (cln_mc.extent_int(0) != nmb) Kokkos::realloc(cln_mc, nmb, ns, c3, c2, c1);
     if (cln_mo.extent_int(0) != nmb) Kokkos::realloc(cln_mo, nmb, ns, c3, c2, c1);
-    if (RingHb() && cln_hbx.extent_int(1) != nmb) {
-      Kokkos::realloc(cln_hbx, 4, nmb, c3, c2, 8);
-    }
   }
   Mesh *pm = pmy_pack->pmesh;
   // boundaries: open (bath, beam; outflow without a bath), reflect, periodic and an
@@ -443,8 +440,8 @@ void RadiationVet::MemArenaGrow(const int64_t need, const bool keep) {
   if (have > 0 && keep) {
     Kokkos::deep_copy(Kokkos::subview(nb, std::make_pair(int64_t(0), have)), marena);
   }
-  ScRag *bound[2] = {&vgd_i, &vgd_i_xb};
-  for (ScRag *b : bound) {
+  {
+    ScRag *b = &vgd_i;
     if (have > 0 && b->d.data() != nullptr && b->d.data() >= o0 && b->d.data() < o1) {
       b->d = DvceArray1D<Real>(nb.data() + (b->d.data() - o0), b->d.extent(0));
     }
@@ -561,9 +558,8 @@ void RadiationVet::MemArenaBind(const bool keep) {
       off = align(off + n);
       moved += n;
     };
-    // (cubed sphere without the live ring: cln_st holds the build's face-layer chunks,
-    // RayFaceSums)
-    if (!pmy_pack->pmesh->use_cubed_sphere || cln_ring == 1) bind(cln_st, "cln_st");
+    // (cubed sphere: cln_st holds the build's face-layer chunks, RayFaceSums)
+    if (!pmy_pack->pmesh->use_cubed_sphere) bind(cln_st, "cln_st");
     bind(cln_yl, "cln_yl");
     bind(cln_vf, "cln_vf");
     for (auto &a : cln_mg) bind(a, "cln_mg");
@@ -762,14 +758,7 @@ void RadiationVet::SolveBegin() {
     if (!vgd_on && vgd_slab < 0) ScSlabSelect();
     VetRayInit();
   }
-  // sc rays' ring on the cubed sphere: the union's directions and weights too
-  if (vgd_on && cln_cssc && cln_ring && cln_fvn == 0) {
-    RingSets(pmy_pack->pmesh->time, pmy_pack->pmesh->ncycle - 1);
-    // sc ring: its two sets' intensities from the restart file (zero from a file of
-    // another ray method, until the first build)
-    if (cln_cssc) RingUnion();
-  }
-  if (cln_cssc && !cln_ring) {   // sc rays: the sweep's set, its cln_fvi
+  if (cln_cssc) {   // sc rays: the sweep's set, its cln_fvi
     cln_fvd = vgd_dir;
     cln_fvn = vgd_n;
   }

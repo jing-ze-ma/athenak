@@ -4,8 +4,7 @@
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
 //! \file sc_cs_shell.inc
-//! \brief cs shell kernel body of RadiationVet::ScCsSweep, included as shell_
-//! (current set) and shellx_ (next set of a fused cross-fade); needs
+//! \brief cs shell kernel body of RadiationVet::ScCsSweep, included as shell_; needs
 //! VET_VGDCS_SHELL_NAME.
       auto VET_VGDCS_SHELL_NAME = KOKKOS_LAMBDA(const int m, const int k, const int j,
                                                const int d, const bool cnt) {

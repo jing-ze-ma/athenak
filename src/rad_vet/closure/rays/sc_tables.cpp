@@ -6,7 +6,7 @@
 //! \file sc_tables.cpp
 //! \brief curved-mesh rays: wall maps and branch tables of a (rotated) direction set.
 //!
-//!  called from: rad_vet_closure_ring.cpp, rad_vet_restart.cpp, rays/sc_build.cpp,
+//!  called from: rad_vet_restart.cpp, rays/sc_build.cpp,
 //!    rays/sc_setup.cpp, rays/sc_sph_sweep.cpp
 //!  calls into: rays/sc_cs_setup.cpp, rays/sc_directions.cpp
 
@@ -444,10 +444,9 @@ void RadiationVet::ScTabCompute(const Real alpha, const int nthr) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScTabAlloc
-//! \brief pinned host buffers of the tables (once, zero-filled) and, with dev, the
-//! second set of device tables (the cross-fade's next set)
+//! \brief pinned host buffers of the tables (once, zero-filled)
 
-void RadiationVet::ScTabAlloc(const bool dev) {
+void RadiationVet::ScTabAlloc() {
   ScTabHost &H = vgd_tabh;
   if (H.dir.extent(0) != vgd_dir.extent(0)) {
     using PS = Kokkos::SharedHostPinnedSpace;
@@ -468,20 +467,6 @@ void RadiationVet::ScTabAlloc(const bool dev) {
                vgd_map.extent(0), vgd_map.extent(1), vgd_map.extent(2), vgd_map.extent(3),
                3);
     }
-  }
-  if (dev && vgd_tabd.dir.extent(0) != vgd_dir.extent(0)) {
-    Kokkos::realloc(vgd_tabd.dir, vgd_dir.extent(0), vgd_dir.extent(1));
-    Kokkos::realloc(vgd_tabd.wall, vgd_wall.extent(0), vgd_wall.extent(1),
-                    vgd_wall.extent(2));
-    Kokkos::realloc(vgd_tabd.map, vgd_map.extent(0), vgd_map.extent(1), vgd_map.extent(2),
-                    vgd_map.extent(3));
-    Kokkos::realloc(vgd_tabd.mr, vgd_mr.extent(0), vgd_mr.extent(1), vgd_mr.extent(2),
-                    vgd_mr.extent(3));
-    auto &c = vgd_mrt.c;
-    auto &a = vgd_mrt.a;
-    Kokkos::realloc(vgd_tabd.mrt.c, c.extent(0), c.extent(1), c.extent(2), c.extent(3));
-    Kokkos::realloc(vgd_tabd.mrt.a, a.extent(0), a.extent(1), a.extent(2), a.extent(3));
-    vgd_tabd.mrt.w = vgd_mrt.w;
   }
 }
 
@@ -581,7 +566,7 @@ Real g_vgd_tab_alpha = -9.0;
 
 void RadiationVet::ScTables(const Real alpha) {
   ScTabHost &H = vgd_tabh;
-  ScTabAlloc(false);
+  ScTabAlloc();
   if (H.alpha != alpha) {ScTabCompute(alpha, 16);}
   Kokkos::deep_copy(vgd_dir, H.dir);
   if (vgd_csg) {Kokkos::deep_copy(vgd_mr, H.mr);}
@@ -641,85 +626,6 @@ void RadiationVet::ScTables(const Real alpha) {
               << nexact << " of " << nmap << " (the rest: nearest direction)"
               << std::endl;
   }
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::ScXfTables
-//! \brief vet_gd_rotate_xfade: the tables of alpha into vgd_dir/...; both cross-fade
-//! sets stay on the device (current and vgd_tabd) and are swapped; another angle swaps
-//! the current set out and builds the new one (ScTables)
-
-void RadiationVet::ScXfTables(const Real alpha) {
-  if (alpha == vgd_alpha && g_vgd_tab_alpha == alpha) {return;}
-  auto swp = [this]() {
-    std::swap(vgd_dir, vgd_tabd.dir);
-    std::swap(vgd_wall, vgd_tabd.wall);
-    std::swap(vgd_map, vgd_tabd.map);
-    std::swap(vgd_mr, vgd_tabd.mr);
-    std::swap(vgd_mrt, vgd_tabd.mrt);
-    if (vgd_wint) {
-      std::swap(vgd_m3, vgd_tabd.m3);
-      std::swap(vgd_w3, vgd_tabd.w3);
-    }
-    // the exact halo lists (and the global band's kept lists) go with their set, so
-    // the two sets do not rebuild each other's lists (bitwise). Not on the cubed sphere
-    // (own per-set slots)
-    if (!vgd_csg) {std::swap(vgd_hxe, vgd_hxe_alt);}
-    ScGbSwap();
-    // the set's intensities and shell lists go with it (keyed caches)
-    if (vgd_xff) {
-      std::swap(vgd_i, vgd_i_xb);
-      for (int p = 0; p < 2; ++p) {
-        std::swap(vgd_shl[p], vgd_shl_xb[p]);
-        std::swap(vgd_shn[p], vgd_shn_xb[p]);
-      }
-      std::swap(vgd_shl_alpha, vgd_shl_alpha_xb);
-      std::swap(vgd_rgs, vgd_rgs_xb);   // (sp face sums in the sweep)
-      std::swap(vgd_cfs, vgd_cfs_xb);
-    }
-  };
-  Kokkos::fence();
-  if (alpha == vgd_xf_alt && vgd_tabd.dir.extent(0) == vgd_dir.extent(0)) {
-    swp();
-    vgd_xf_alt = g_vgd_tab_alpha;
-    vgd_alpha = alpha;
-    g_vgd_tab_alpha = alpha;
-    return;
-  }
-  ScTabAlloc(true);
-  swp();
-  vgd_xf_alt = g_vgd_tab_alpha;
-  ScTables(alpha);
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::ScXffSwap
-//! \brief swap the cross-fade's whole set context (tables, angles, exact lists,
-//! intensities, shell lists) without a fence (handles only); between the two halo
-//! exchanges of a fused shell when the merged message does not apply
-
-void RadiationVet::ScXffSwap() {
-  std::swap(vgd_dir, vgd_tabd.dir);
-  std::swap(vgd_wall, vgd_tabd.wall);
-  std::swap(vgd_map, vgd_tabd.map);
-  std::swap(vgd_mr, vgd_tabd.mr);
-  std::swap(vgd_mrt, vgd_tabd.mrt);
-  if (vgd_wint) {
-    std::swap(vgd_m3, vgd_tabd.m3);
-    std::swap(vgd_w3, vgd_tabd.w3);
-  }
-  if (!vgd_csg) {std::swap(vgd_hxe, vgd_hxe_alt);}
-  ScGbSwap();
-  std::swap(vgd_i, vgd_i_xb);
-  for (int p = 0; p < 2; ++p) {
-    std::swap(vgd_shl[p], vgd_shl_xb[p]);
-    std::swap(vgd_shn[p], vgd_shn_xb[p]);
-  }
-  std::swap(vgd_shl_alpha, vgd_shl_alpha_xb);
-  std::swap(vgd_rgs, vgd_rgs_xb);
-  std::swap(vgd_cfs, vgd_cfs_xb);
-  std::swap(vgd_alpha, vgd_xf_alt);
-  g_vgd_tab_alpha = vgd_alpha;
 }
 
 }  // namespace radvet

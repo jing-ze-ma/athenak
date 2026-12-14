@@ -446,12 +446,9 @@ void RadiationVet::ScCsInit() {
     Kokkos::deep_copy(vgd_csrix, x_h);
   }
   Kokkos::realloc(vgd_csmiss, 1);
-  // one cache entry per set of vet_rotate_avg (the K sets cycle); entries beyond
-  // vgd_csncl stay unallocated
+  // two cache entries (the current set and the last); entries beyond vgd_csncl stay
+  // unallocated
   vgd_csncl = 2;
-  if (vgd_cscomp) {
-    vgd_csncl = std::min(std::max(2, vra_k), static_cast<int>(VET_VGD_CSCL_MAX));
-  }
   vgd_csper = static_cast<int64_t>(vgd_n)*indcs.nx1;
   vgd_csper = 16*((vgd_csper + 15)/16);   // padded for the packed-word lists
   for (int c = 0; c < vgd_csncl; ++c) {

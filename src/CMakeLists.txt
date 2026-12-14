@@ -193,7 +193,6 @@ add_executable(
         rad_vet/closure/rad_vet_closure_td.cpp
         rad_vet/closure/rad_vet_closure_faces.cpp
         rad_vet/closure/rad_vet_closure_rays.cpp
-        rad_vet/closure/rad_vet_closure_ring.cpp
         rad_vet/limits/rad_vet_fct.cpp
         rad_vet/solve/rad_vet_flux.cpp
         rad_vet/solve/rad_vet_seam.cpp
@@ -229,7 +228,6 @@ add_executable(
         rad_vet/closure/rays/sc_sph_globalband.cpp
         rad_vet/closure/rays/sc_sph_halo.cpp
         rad_vet/closure/rays/sc_sph_halo_exact.cpp
-        rad_vet/closure/rays/sc_sph_halo_fused.cpp
         rad_vet/closure/rays/sc_sph_sweep.cpp
         rad_vet/closure/rays/sc_sph_sweep_slab.cpp
         rad_vet/closure/rays/sc_ov_build.cpp

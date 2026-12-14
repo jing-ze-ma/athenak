@@ -19,10 +19,10 @@
 //! this sweep); only a reflecting outer x1 face reads the previous build.
 //! Output: the intensities vgd_i (ClosureFromSc, RayFaceSums).
 //!
-//!  called from: rad_vet_closure_ring.cpp, rays/sc_build.cpp
+//!  called from: rays/sc_build.cpp
 //!  calls into: rad_vet_params_closure.cpp, rays/sc_bandring.cpp, rays/sc_cart_setup.cpp,
 //!    rays/sc_cs_sweep.cpp, rays/sc_setup.cpp, rays/sc_sph_globalband.cpp,
-//!    rays/sc_sph_halo.cpp, rays/sc_sph_halo_exact.cpp, rays/sc_sph_halo_fused.cpp,
+//!    rays/sc_sph_halo.cpp, rays/sc_sph_halo_exact.cpp,
 //!    rays/sc_sph_walls.cpp, rays/sc_tables.cpp
 
 #include <math.h>

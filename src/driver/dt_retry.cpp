@@ -93,13 +93,12 @@ const char *kDtrMinimal[] = {
   // (cln_fvi), with cln_fref_set (force_reference = clean recaptures), and the sc rays'
   // top shell a reflecting top mirrors (cln_top).  The closure's extrap history is left
   // alone: its flags go with the handles the attempt swapped and, on a first cycle, with
-  // cln_init. ring: the offsets and the pending Delta (a retried first step of
-  // a block shifted the ring twice), and the swept directions with their weights the
-  // step's solve reads with cln_fvi (cln_fvd: the step's last build, at t + dt, rewrites
-  // them). (cln_rstd itself is that checkpoint: written only by DtRetryQuiesce,
-  // FluxMemoryRetry, so it needs no clone of its own)
+  // cln_init. The swept directions with their weights the step's solve reads with
+  // cln_fvi (cln_fvd: the step's last build, at t + dt, rewrites them). (cln_rstd
+  // itself is that checkpoint: written only by DtRetryQuiesce, FluxMemoryRetry, so it
+  // needs no clone of its own)
   "vet.cln_fvi", "vet.cln_fh", "vet.cln_top",
-  "vet.cln_rr", "vet.cln_rpd", "vet.cln_fvd",
+  "vet.cln_fvd",
   // (not visited before the generated visitor): the cumulative counters of the run
   // report
   "vet.cmi_cnt", "vet.fcd_cnt_d",
@@ -385,11 +384,7 @@ struct Binder {
     ent->push_back(std::move(e));
   }
   template <class T> void view(const char *n, T &x) {
-    // (ring's offsets: in pinned host memory always, their copy skipped while
-    // clean; the pending Delta, written every build, keeps a device clone: a pinned-host
-    // one is a synchronous copy to the host per cycle)
-    const bool rh = (pre + n == "vet.cln_rr");
-    auto e = std::make_unique<ViewEntry<T>>(&x, Deep(n), host || rh);
+    auto e = std::make_unique<ViewEntry<T>>(&x, Deep(n), host);
     e->name = pre + n;
     ent->push_back(std::move(e));
   }
@@ -617,18 +612,6 @@ void DtRetry::Build(Mesh *pm) {
   if (hydro::AmModule *pam = hydro::AmModuleOf(pk)) {
     Binder b{&ent_, "am.", &sel, all_views_, host_};
     pam->DtRetryVisit(b);
-  }
-  // dt_retry_host skips the host copy of the ring's offsets cln_rr while they are clean
-  // (written only at block boundaries, a fill or a restart: their writers bump vra_gen)
-  for (auto &e : ent_) {
-    if (e->name == "vet.cln_rr") {
-      e->SetGen(&(pk->pradvet->vra_gen));
-    }
-    // (and both, with the pending Delta, while no build of the cycle shifts the ring:
-    // RadiationVet::RingPreShift)
-    if (e->name == "vet.cln_rr" || e->name == "vet.cln_rpd") {
-      e->SetSkip(&(pk->pradvet->cln_rfix));
-    }
   }
   // the problem generator's registered state (PgenEntries)
   for (auto &e : PgenEntries()) {ent_.push_back(std::move(e));}

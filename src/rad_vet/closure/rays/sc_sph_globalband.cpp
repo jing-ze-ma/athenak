@@ -5,7 +5,7 @@
 //========================================================================================
 //! \file sc_sph_globalband.cpp
 //! \brief vet_gd on a stretched theta and on the full sphere (use_polar_boundary);
-//! the halo of all bands in one exchange (ScGbHaloC, ScGbHaloX).
+//! the halo of all bands in one exchange (ScGbHaloC).
 //! Stretched theta: band rows at the real face midpoints (node table vgd_thn), the
 //! fractional row linear in theta between nodes (ScThFj); vgd_sth false if uniform.
 //! Full sphere: rows beyond a pole continue the extended chart (-theta north,
@@ -342,16 +342,13 @@ void RadiationVet::ScGlobalBandInit() {
   // vet_gd_halo_ipc (vgd_raw): kept-list exchanges GPU-driven over IPC, one receive
   // region per partner (its dense receive segment); collective
   if (vgd_raw && vgd_ipc_on && vgd_hcomp > 0 && vgd_ipc_state == 0) {
-    // ring_fuse: room for both cross-fade sets (ScGbHaloX)
-    // (single set: 1/64 of the dense segment to start, regrown to the kept lists by
-    // ScIpcRegrow; ring_fuse / cross-fade sets keep the dense bound)
+    // (1/64 of the dense segment to start, regrown to the kept lists by ScIpcRegrow)
     size_t cs = 1, half = 0;
     std::vector<size_t> cap(np);
     vgd_ipc_dcap.assign(np, 0);
     for (int p = 0; p < np; ++p) {
-      vgd_ipc_dcap[p] = 1ULL*vgd_cspm[p]*vgd_n*(cln_rfuse ? 2 : 1);
-      cap[p] = ((cln_rfuse || vgd_xf) && ScRotOn())
-                   ? vgd_ipc_dcap[p] : std::max<size_t>(vgd_ipc_dcap[p]/64, 64);
+      vgd_ipc_dcap[p] = 1ULL*vgd_cspm[p]*vgd_n;
+      cap[p] = std::max<size_t>(vgd_ipc_dcap[p]/64, 64);
       cap[p] = std::min(cap[p], vgd_ipc_dcap[p]);
       cs = std::max(cs, cap[p]);
       half += cap[p];
@@ -360,8 +357,6 @@ void RadiationVet::ScGlobalBandInit() {
   }
   vgd_gbcf.clear();
   vgd_gbcb.clear();
-  vgd_gbcf_xb.clear();
-  vgd_gbcb_xb.clear();
   // every slot reads the band
   Kokkos::deep_copy(vgd_hloc, -1);
   for (int t = 0; t < 8*nmb; ++t) {vgd_hrank[t] = me;}
@@ -694,7 +689,7 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
       const int e = lr_(o)/nv;
       a_(R_(e,0),lr_(o) - e*nv,R_(e,1),R_(e,2),i) = rb[ro.v[p] + o - c0.v[p]];
     };
-    // pack, flags, wait, unpack: one kernel on CUDA (as ScGbHaloX), else three
+    // pack, flags, wait, unpack: one kernel on CUDA, else three
 #if defined(KOKKOS_ENABLE_CUDA)
     if (!vgd_hlp.cnt.is_allocated()) {
       vgd_hlp.cnt = Kokkos::View<int, DevMemSpace>("vet_vgd_ipc_cnt");
@@ -824,234 +819,6 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
   (void) i;
 #endif
   return false;
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn bool RadiationVet::ScGbHaloX
-//! \brief ring_fuse (vgd_raw): compact exchange of shell i for both cross-fade
-//! sets in one message per partner (current set's piece, then the other's); bitwise two
-//! ScGbHaloC calls. false (nothing done) unless both sets hold the kept lists.
-
-bool RadiationVet::ScGbHaloX(const int i, const int ws) {
-#if MPI_PARALLEL_ENABLED
-  const int np = static_cast<int>(vgd_csprk.size());
-  if (!vgd_raw || !vgd_gbc || !vgd_hmpi || np < 1 || np > VGD_IPC_NS) {
-    return false;
-  }
-  const int wq = std::min(ws, static_cast<int>(vgd_gdnl.size()) - 1);
-  const int key = (2*i + (vgd_hinw ? 1 : 0))*(vgd_w + 1) + wq;
-  auto ia = vgd_gbcb.find(key), ib = vgd_gbcb_xb.find(key);
-  if (ia == vgd_gbcb.end() || ib == vgd_gbcb_xb.end()) {return false;}
-  const std::vector<int> &A = ia->second, &B = ib->second;
-  // each set's pieces contiguous in partner order: piece p at [c(4p), c(4p+1))
-  auto ok = [&](const std::vector<int> &c) {
-    if (static_cast<int>(c.size()) != 4*np + 4 || c.back() != ScCutKey() || c[0] != 0 ||
-        c[2] != 0) {
-      return false;
-    }
-    for (int p = 0; p + 1 < np; ++p) {
-      if (c[4*p + 1] != c[4*p + 4] || c[4*p + 3] != c[4*p + 6]) {return false;}
-    }
-    return c[4*np - 3] == c[4*np] && c[4*np - 1] == c[4*np + 1];
-  };
-  if (!ok(A) || !ok(B)) {return false;}
-  ScIpcIdx sa{}, sb{}, sm{}, ra{}, rb{}, rm{};
-  for (int p = 0; p <= np; ++p) {
-    sa.v[p] = (p < np) ? A[4*p] : A[4*np];
-    sb.v[p] = (p < np) ? B[4*p] : B[4*np];
-    ra.v[p] = (p < np) ? A[4*p + 2] : A[4*np + 1];
-    rb.v[p] = (p < np) ? B[4*p + 2] : B[4*np + 1];
-    sm.v[p] = sa.v[p] + sb.v[p];
-    rm.v[p] = ra.v[p] + rb.v[p];
-  }
-  const int nsA = sa.v[np], nS = sm.v[np], nrA = ra.v[np], nR = rm.v[np];
-  if (static_cast<int>(vgd_xff_sb.extent(0)) < std::max(nS, 1)) {
-    Kokkos::realloc(vgd_xff_sb, std::max(nS, 1) + nS/8);
-  }
-  if (static_cast<int>(vgd_xff_rb.extent(0)) < std::max(nR, 1)) {
-    Kokkos::realloc(vgd_xff_rb, std::max(nR, 1) + nR/8);
-  }
-  auto sbuf_ = vgd_xff_sb;
-  auto rbuf_ = vgd_xff_rb;
-  auto aA_ = vgd_i;
-  auto aB_ = vgd_i_xb;
-  auto S_ = vgd_cssl;
-  auto R_ = vgd_csrl;
-  auto lsA_ = vgd_gbcf[key][0], lrA_ = vgd_gbcf[key][1];
-  auto lsB_ = vgd_gbcf_xb[key][0], lrB_ = vgd_gbcf_xb[key][1];
-  const int nv = vgd_n, npk = np;
-  const bool lean = vgd_cur.impl_instance_id() == DevExeSpace().impl_instance_id();
-#if defined(KOKKOS_ENABLE_CUDA) || defined(KOKKOS_ENABLE_HIP)
-  if (vgd_ipc_state == 1) {
-    // vet_gd_halo_ipc, as ScGbHaloC with the merged pieces
-    for (int p = 0; p < np; ++p) {
-      if (sm.v[p+1] - sm.v[p] > vgd_ipc_pcap[p] ||
-          rm.v[p+1] - rm.v[p] > vgd_ipc_roff[p+1] - vgd_ipc_roff[p]) {
-        return false;   // no room: the two exchanges
-      }
-    }
-    if (!lean) {return false;}
-    ++vgd_ipc_seq;
-    const long long seq = vgd_ipc_seq, par = seq & 1;
-    auto pslot = vgd_ipc_pslot.d_view;
-    auto prb = vgd_ipc_prb.d_view;
-    auto phalf = vgd_ipc_phalf.d_view;
-    auto poff = vgd_ipc_poff.d_view;
-    auto psig = vgd_ipc_psig.d_view;
-    long long *sig = vgd_ipc_sig;
-    int *err = vgd_ipc_err;
-    const Real *rbp = vgd_ipc_rbuf + par*vgd_ipc_half;
-    ScIpcIdx ro{};
-    for (int p = 0; p < np; ++p) {ro.v[p] = static_cast<int>(vgd_ipc_roff[p]);}
-    for (int p = 0; p < np; ++p) {
-      vgd_nbyte += static_cast<Real>(sm.v[p+1] - sm.v[p])*sizeof(Real);
-      vgd_csvsent += static_cast<double>(sm.v[p+1] - sm.v[p]);
-      vgd_csvdense += 2.0*static_cast<double>(vgd_gdsn[wq][p])*nv;
-    }
-    vgd_nexch += 2.0;
-    vgd_xff_nmsg += 1.0;
-    // pack, flags, wait, unpack: one kernel (CUDA, as vet_vgd_ipc_xff: the last team
-    // sets the partners' flags, every team waits; teams <= 216 co-resident), else three
-    auto xpk = KOKKOS_LAMBDA(const int c) {
-      const bool b = (c >= nsA);
-      const int cc = b ? (c - nsA) : c;
-      const ScIpcIdx &sx = b ? sb : sa;
-      int p = ScPiece(sx, npk, cc);
-      const int q = b ? lsB_(cc) : lsA_(cc);
-      const int e = q/nv;
-      const int o = (b ? (sa.v[p+1] - sa.v[p]) : 0) + (cc - sx.v[p]);
-      reinterpret_cast<Real *>(prb(p))[par*phalf(p) + poff(p) + o] =
-          b ? aB_(S_(e,0),q - e*nv,S_(e,1),S_(e,2),i)
-            : aA_(S_(e,0),q - e*nv,S_(e,1),S_(e,2),i);
-    };
-    auto xup = KOKKOS_LAMBDA(const int c) {
-      const bool b = (c >= nrA);
-      const int cc = b ? (c - nrA) : c;
-      const ScIpcIdx &rx = b ? rb : ra;
-      int p = ScPiece(rx, npk, cc);
-      const int q = b ? lrB_(cc) : lrA_(cc);
-      const int e = q/nv;
-      const Real x = rbp[ro.v[p] + (b ? (ra.v[p+1] - ra.v[p]) : 0) + (cc - rx.v[p])];
-      if (b) {
-        aB_(R_(e,0),q - e*nv,R_(e,1),R_(e,2),i) = x;
-      } else {
-        aA_(R_(e,0),q - e*nv,R_(e,1),R_(e,2),i) = x;
-      }
-    };
-#if defined(KOKKOS_ENABLE_CUDA)
-    if (!vgd_hlp.cnt.is_allocated()) {
-      vgd_hlp.cnt = Kokkos::View<int, DevMemSpace>("vet_vgd_ipc_cnt");
-    }
-    auto cnt_ = vgd_hlp.cnt;
-    constexpr int kT = 128;
-    const int nl = std::max(std::min((std::max(nS, nR) + kT - 1)/kT, 216), 1);
-    Kokkos::parallel_for("vet_vgdgb_ipc_xff", Kokkos::Experimental::require(
-        Kokkos::TeamPolicy<>(DevExeSpace(), nl, kT),
-        Kokkos::Experimental::WorkItemProperty::HintLightWeight),
-    KOKKOS_LAMBDA(const TeamMember_t &tm) {
-      const int c0 = tm.league_rank()*kT + tm.team_rank(), dc = tm.league_size()*kT;
-      for (int c = c0; c < nS; c += dc) {xpk(c);}
-#if defined(__CUDA_ARCH__)
-      __threadfence_system();
-#endif
-      tm.team_barrier();
-      if (tm.team_rank() == 0) {
-        if (Kokkos::atomic_fetch_add(&cnt_(), 1) == tm.league_size() - 1) {
-          cnt_() = 0;
-          ScIpcSetN(psig.data(), pslot.data(), npk, seq);
-        }
-        ScIpcWaitN(sig, npk, seq, err);
-      }
-      tm.team_barrier();
-      for (int c = c0; c < nR; c += dc) {xup(c);}
-    });
-#else
-    if (nS > 0) {
-      Kokkos::parallel_for("vet_vgdgb_ipc_xpack", ScLight(DevExeSpace(), 0, nS), xpk);
-    }
-    Kokkos::parallel_for("vet_vgdgb_ipc_sw", Kokkos::RangePolicy<>(DevExeSpace(), 0, 1),
-    KOKKOS_LAMBDA(const int) {
-      ScIpcSetN(psig.data(), pslot.data(), npk, seq);
-      ScIpcWaitN(sig, npk, seq, err);
-    });
-    if (nR > 0) {
-      Kokkos::parallel_for("vet_vgdgb_ipc_xunpack", ScLight(DevExeSpace(), 0, nR), xup);
-    }
-#endif
-    return true;
-  }
-#endif
-  if (!lean) vgd_cur.fence();   // the shell's intensities are complete
-  if (nS > 0) {
-    Kokkos::parallel_for("vet_vgdgb_xpack", ScLight(DevExeSpace(), 0, nS),
-    KOKKOS_LAMBDA(const int c) {
-      const bool b = (c >= nsA);
-      const int cc = b ? (c - nsA) : c;
-      const ScIpcIdx &sx = b ? sb : sa;
-      int p = ScPiece(sx, npk, cc);
-      const int q = b ? lsB_(cc) : lsA_(cc);
-      const int e = q/nv;
-      const int pos = sm.v[p] + (b ? (sa.v[p+1] - sa.v[p]) : 0) + (cc - sx.v[p]);
-      sbuf_(pos) = b ? aB_(S_(e,0),q - e*nv,S_(e,1),S_(e,2),i)
-                     : aA_(S_(e,0),q - e*nv,S_(e,1),S_(e,2),i);
-    });
-  }
-  if (lean) {
-    ScPackEvtRecord(DevExeSpace());
-    ScPackEvtWait(DevExeSpace());
-  } else {
-    Kokkos::fence();
-  }
-  Kokkos::Timer tq;
-  std::vector<MPI_Request> req;
-  for (int p = 0; p < np; ++p) {
-    const int rk = vgd_csprk[p];
-    req.emplace_back();
-    MPI_Irecv(rbuf_.data() + rm.v[p], rm.v[p+1] - rm.v[p], MPI_ATHENA_REAL, rk, 7112,
-              MPI_COMM_WORLD, &req.back());
-    req.emplace_back();
-    MPI_Isend(sbuf_.data() + sm.v[p], sm.v[p+1] - sm.v[p], MPI_ATHENA_REAL, rk, 7112,
-              MPI_COMM_WORLD, &req.back());
-  }
-  std::vector<MPI_Status> stat(req.size());
-  MPI_Waitall(static_cast<int>(req.size()), req.data(), stat.data());
-  vgd_tmpi += tq.seconds();
-  vgd_nexch += 2.0;
-  vgd_xff_nmsg += 1.0;
-  for (int p = 0; p < np; ++p) {
-    int got = 0;
-    MPI_Get_count(&stat[2*p], MPI_ATHENA_REAL, &got);
-    if (got != rm.v[p+1] - rm.v[p]) {
-      ScFatal("ring_fuse: sender and receiver kept lists disagree");
-    }
-    vgd_nbyte += static_cast<Real>(sm.v[p+1] - sm.v[p])*sizeof(Real);
-    vgd_csvsent += static_cast<double>(sm.v[p+1] - sm.v[p]);
-    vgd_csvdense += 2.0*static_cast<double>(vgd_gdsn[wq][p])*nv;
-  }
-  if (nR > 0) {
-    Kokkos::parallel_for("vet_vgdgb_xunpack", ScLight(DevExeSpace(), 0, nR),
-    KOKKOS_LAMBDA(const int c) {
-      const bool b = (c >= nrA);
-      const int cc = b ? (c - nrA) : c;
-      const ScIpcIdx &rx = b ? rb : ra;
-      int p = ScPiece(rx, npk, cc);
-      const int q = b ? lrB_(cc) : lrA_(cc);
-      const int e = q/nv;
-      const Real x = rbuf_(rm.v[p] + (b ? (ra.v[p+1] - ra.v[p]) : 0) + (cc - rx.v[p]));
-      if (b) {
-        aB_(R_(e,0),q - e*nv,R_(e,1),R_(e,2),i) = x;
-      } else {
-        aA_(R_(e,0),q - e*nv,R_(e,1),R_(e,2),i) = x;
-      }
-    });
-  }
-  if (!lean) Kokkos::fence();
-  return true;
-#else
-  (void) i;
-  (void) ws;
-  return false;
-#endif
 }
 
 //----------------------------------------------------------------------------------------

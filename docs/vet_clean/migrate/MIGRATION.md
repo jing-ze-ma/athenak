@@ -83,3 +83,7 @@ Mapped by the FATAL's own instruction: both decks named `force_reference = wb_ar
 e40626b7c rejects with "was removed: set wb_level". They now name `wb_level`, as Caltech did
 for bsg (09i138/c359). With this one change both decks start on e40626b7c (nlim = 0, 6 ranks;
 epl job 36065), and no other startup FATAL remains.
+
+ROTFIX2 (12-14): `ring_fuse` was removed (deleted from both decks), and the rotating-set form
+changed: one set per rotation block, an abrupt switch at the step-aligned block boundary with
+I^n remapped onto the new set; no EMA or cross-fade over sets.

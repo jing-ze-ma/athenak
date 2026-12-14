@@ -6,7 +6,7 @@
 //! \file sc_sph_halo_exact.cpp
 //! \brief spherical-polar rays: exact halo lists (only the ghosts the sweep reads).
 //!
-//!  called from: rays/sc_bandring.cpp, rays/sc_sph_halo.cpp, rays/sc_sph_halo_fused.cpp,
+//!  called from: rays/sc_bandring.cpp, rays/sc_sph_halo.cpp,
 //!    rays/sc_sph_sweep.cpp
 
 #include <algorithm>

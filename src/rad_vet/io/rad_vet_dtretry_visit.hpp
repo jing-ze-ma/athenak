@@ -212,7 +212,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.view("pfc_def", pfc_def);
   v.value("t2_nfv", t2_nfv);
   v.value("t2_ntd", t2_ntd);
-  v.value("t2_rskip", t2_rskip);
   v.view("rss_stage", rss_stage);
   v.value("rss_stage_mode", rss_stage_mode);
   v.view("t2pf1", t2pf1);
@@ -268,8 +267,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_x1p", vgd_x1p);
   v.view("vgd_rgs", vgd_rgs);
   v.view("vgd_cfs", vgd_cfs);
-  v.view("vgd_rgs_xb", vgd_rgs_xb);
-  v.view("vgd_cfs_xb", vgd_cfs_xb);
   v.view("vgd_cfa", vgd_cfa);
   v.value("cln_rk", cln_rk);
   v.value("cln_c0", cln_c0);
@@ -353,31 +350,8 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.view("cln_fvi", cln_fvi);
   v.view("cln_fvd", cln_fvd);
   v.value("cln_fvn", cln_fvn);
-  v.value("cln_fvkey", cln_fvkey);
-  v.value("cln_ring", cln_ring);
-  v.value("cln_rfuse", cln_rfuse);
-  v.value("cln_rfuse_said", cln_rfuse_said);
-  v.value("cln_rfix", cln_rfix);
-  v.value("cln_rok", cln_rok);
-  v.value("cln_rhist", cln_rhist);
-  v.value("cln_rb", cln_rb);
-  v.value("cln_rpb", cln_rpb);
-  v.value("cln_rpt", cln_rpt);
-  v.value("cln_rs", cln_rs);
-  v.value("cln_rns", cln_rns);
-  v.value("cln_rbld", cln_rbld);
-  v.value("cln_fvblk", cln_fvblk);
-  v.value("cln_fvdm", cln_fvdm);
-  for (std::size_t q_ = 0; q_ < cln_fvdm.size(); ++q_)
-    {v.view("cln_fvdm[]", cln_fvdm[q_]);}
   v.view("cln_fh", cln_fh);
   v.view("cln_gdgl", cln_gdgl);
-  v.view("cln_rl", cln_rl);
-  v.view("cln_rr", cln_rr);
-  v.view("cln_rpd", cln_rpd);
-  v.value("cln_rpfree", cln_rpfree);
-  v.value("cln_rguard_sum", cln_rguard_sum);
-  v.value("cln_roff_sum", cln_roff_sum);
   v.view("cln_v", cln_v);
   v.view("cln_vf", cln_vf);
   v.view("cln_opb", cln_opb);
@@ -389,7 +363,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("cln_have_n", cln_have_n);
   v.value("cln_have_c", cln_have_c);
   v.value("cln_cand_be", cln_cand_be);
-  v.value("cln_rjump", cln_rjump);
   v.value("cln_neint", cln_neint);
   v.value("cln_nguard", cln_nguard);
   v.view("cln_w.s", cln_w.s);
@@ -443,32 +416,10 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_rot_nalign", vgd_rot_nalign);
   v.value("vgd_alpha", vgd_alpha);
   v.value("vgd_rot3", vgd_rot3);
-  v.value("vra_k", vra_k);
-  v.value("vra_ema", vra_ema);
-  v.value("vra_ema_wb", vra_ema_wb);
-  v.value("vgd_xf", vgd_xf);
-  v.value("vgd_xff", vgd_xff);
-  v.value("vgd_xff_now", vgd_xff_now);
-  v.value("vgd_xff_prep", vgd_xff_prep);
-  for (int q0_ = 0; q0_ < 2; ++q0_) {v.view("vgd_shl_xb[]", vgd_shl_xb[q0_]);}
-  v.value("vgd_shn_xb", vgd_shn_xb);
-  v.value("vgd_shl_alpha_xb", vgd_shl_alpha_xb);
-  v.view("vgd_bbufx", vgd_bbufx);
-  v.view("vgd_cslst_xb", vgd_cslst_xb);
-  v.view("vgd_xff_sb", vgd_xff_sb);
-  v.view("vgd_xff_rb", vgd_xff_rb);
-  v.value("vgd_xff_n", vgd_xff_n);
-  v.value("vgd_xff_nmsg", vgd_xff_nmsg);
-  v.value("vgd_xff_nfb", vgd_xff_nfb);
-  v.value("vgd_xf_alt", vgd_xf_alt);
-  v.value("vra_on", vra_on);
-  v.value("vra_gen", vra_gen);
   v.value("vgd_base", vgd_base);
   v.view("vgd_dir", vgd_dir);
   v.view("vgd_hin", vgd_hin);
   v.value("vgd_i", vgd_i);
-  v.value("vgd_i_xb", vgd_i_xb);
-  v.value("vgd_rag_cut", vgd_rag_cut);
   v.value("vgd_rag_said", vgd_rag_said);
   v.value("marena_on", marena_on);
   v.value("marena_sealed", marena_sealed);
@@ -483,9 +434,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_ring", vgd_ring);
   v.value("vgd_ring_par", vgd_ring_par);
   v.value("vgd_ring_act", vgd_ring_act);
-  v.value("vgd_rg_two", vgd_rg_two);
-  v.value("vgd_rg_xb", vgd_rg_xb);
-  v.value("vgd_rg_sn2", vgd_rg_sn2);
   v.value("vgd_rg_lastx", vgd_rg_lastx);
   v.value("vgd_rg_lastx_e", vgd_rg_lastx_e);
   v.value("vgd_rg_soff", vgd_rg_soff);
@@ -498,7 +446,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_rg_se", vgd_rg_se);
   v.value("vgd_rg_lv", vgd_rg_lv);
   v.value("vgd_gbrec", vgd_gbrec);
-  v.value("vgd_gbrec_xb", vgd_gbrec_xb);
   v.value("vgd_rg_stop", vgd_rg_stop);
   v.view("vgd_rg_store", vgd_rg_store);
   v.view("vgd_rg_dsoff", vgd_rg_dsoff);
@@ -525,7 +472,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_thmir", vgd_thmir);
   v.value("cln_scmem", cln_scmem);
   v.view("cln_top", cln_top);
-  v.value("cln_rqm", cln_rqm);
   v.value("vgd_thvac", vgd_thvac);
   v.value("vgd_w", vgd_w);
   v.value("vgd_raw", vgd_raw);
@@ -667,9 +613,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.view("vgd_gbfr", vgd_gbfr);
   v.view("vgd_gbpb", vgd_gbpb);
   v.value("vgd_gbcf", vgd_gbcf);
-  v.value("vgd_gbcf_xb", vgd_gbcf_xb);
   v.value("vgd_gbcb", vgd_gbcb);
-  v.value("vgd_gbcb_xb", vgd_gbcb_xb);
   v.value("vgd_gbdmin", vgd_gbdmin);
   v.view("vgd_scan_sums", vgd_scan_sums);
   v.value("vgd_hx_on", vgd_hx_on);
@@ -688,7 +632,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_hx_nout", vgd_hx_nout);
   v.value("vgd_hx_nfall", vgd_hx_nfall);
   v.value("vgd_hxe", vgd_hxe);
-  v.value("vgd_hxe_alt", vgd_hxe_alt);
   v.view("vgd_hxb_tmp", vgd_hxb_tmp);
   v.value("vgd_hxb_g", vgd_hxb_g);
   v.value("vgd_hxb_npc", vgd_hxb_npc);
@@ -733,13 +676,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_tabh.nmap", vgd_tabh.nmap);
   v.value("vgd_tabh.nphx", vgd_tabh.nphx);
   v.value("vgd_tabh.nthx", vgd_tabh.nthx);
-  v.view("vgd_tabd.dir", vgd_tabd.dir);
-  v.view("vgd_tabd.wall", vgd_tabd.wall);
-  v.view("vgd_tabd.map", vgd_tabd.map);
-  v.view("vgd_tabd.mr", vgd_tabd.mr);
-  v.value("vgd_tabd.mrt", vgd_tabd.mrt);
-  v.value("vgd_tabd.m3", vgd_tabd.m3);
-  v.value("vgd_tabd.w3", vgd_tabd.w3);
   v.view("vgd_bbuf0", vgd_bbuf0);
   v.view("vgd_bbuf1", vgd_bbuf1);
   v.value("vgd_icl", vgd_icl);

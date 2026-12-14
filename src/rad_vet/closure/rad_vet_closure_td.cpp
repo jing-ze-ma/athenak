@@ -135,19 +135,7 @@ void RadiationVet::HrTdInit() {
     }
     vgd_hinw = hw;
   }
-  if (rf && o > 0) {   // the file's cln_top, both slots
-    Kokkos::realloc(cln_top, nmb, o, cln_s.extent_int(2), cln_s.extent_int(3),
-                    cln_s.extent_int(4));
-    Kokkos::deep_copy(cln_top, Kokkos::subview(vgd_tdr, Kokkos::ALL, std::make_pair(0, o),
-                                               Kokkos::ALL, Kokkos::ALL, Kokkos::ALL));
-  } else if (rf && cln_scmem) {
-    if (HrTdNtop() > 0 && global_variable::my_rank == 0) {
-      std::cout << "<rad_vet> NOTE hrflux_rays_td: the restart file has no ring top-shell "
-                << "slots (cln_top): rebuilt from I^n, the next set's not as the run's"
-                << std::endl;
-    }
-    ScTopCopy();
-  }
+  if (rf && cln_scmem) ScTopCopy();   // (a reflecting top's cln_top, from I^n)
   if (rf) {
     vgd_tdrcyc = pm->ncycle;
     vgd_tdrta = vgd_tda;
@@ -227,7 +215,7 @@ void RadiationVet::HrTdAccept() {
     HrTdOneAccept();
     cln_havec = false;
   } else if (sd) {
-    vgd_tdnm = !cln_ring;   // the next stage closure rewrites cln_s (ClosureExtrap)
+    vgd_tdnm = true;   // the next stage closure rewrites cln_s (ClosureExtrap)
     RayBuild();
     vgd_tdnm = false;
     cln_havec = false;
@@ -240,10 +228,6 @@ void RadiationVet::HrTdAccept() {
   vgd_tdq = 0.0;
   vgd_tdst[0] = vgd_tdst[1] = -1.0;
   vgd_tds2ok = false;
-  // a ring reset in the accept build: the sets before it are no line base (the next
-  // stage 1 builds t^n's, stage 2 holds)
-  if (cln_rjump) cln_have_n = cln_have_c = false;
-  cln_rjump = false;
   vgd_tdrcyc = -1;
   vgd_tdrtop = DvceArray5D<Real>();
   if (vgd_tds2 && cln_verbose > 1) {
@@ -275,13 +259,14 @@ bool RadiationVet::HrTdStage2Ok() const {
 //! \fn bool RadiationVet::HrTdOneReady
 //! \brief closure_builds = 1: this step needs no second build. Its stage-1 sweep Y1 is
 //! kept (vgd_y1c, stamp), the last accepted step's (vgd_y1o) is valid and earlier, the
-//! stage-2 closure is ClosureExtrap's line through two stage-1 sets (its usec), no ring,
-//! and the set of I^n is the current one (a rotated set is swept steady)
+//! stage-2 closure is ClosureExtrap's line through two stage-1 sets (its usec), no
+//! rotating set (the history would straddle a switch), and the set of I^n is the current
+//! one
 
 bool RadiationVet::HrTdOneReady() const {
   const Mesh *pm = pmy_pack->pmesh;
   const Real time = pm->time;
-  return cln_builds == 1 && !cln_late && !cln_ring && vgd_tds2 && vgd_y1ok &&
+  return cln_builds == 1 && !cln_late && !ScRotOn() && vgd_tds2 && vgd_y1ok &&
          vgd_y1st[0] == time && vgd_y1st[1] == pm->dt && vgd_y1t < time &&
          vgd_alpha == vgd_tda && cln_have_c && !cln_cand_be && cln_have_n &&
          cln_tn < time && cln_tm > cln_tn && vgd_y1c.is_allocated() &&
@@ -292,11 +277,12 @@ bool RadiationVet::HrTdOneReady() const {
 //! \fn bool RadiationVet::HrTdLateReady
 //! \brief closure_one = late, stage 1: no sweep. Its closure is ClosureExtrap's line
 //! through two t^{n+1} sets (cln_used1), the BDF2 history I^{n-1} is valid and earlier,
-//! no ring, the set of I^n is the current one
+//! no rotating set (I^{n-1} and the two sets would straddle a switch), the set of I^n is
+//! the current one
 
 bool RadiationVet::HrTdLateReady() const {
   const Mesh *pm = pmy_pack->pmesh;
-  return cln_late && !cln_ring && vgd_tds2 && cln_used1 && vgd_tdook &&
+  return cln_late && !ScRotOn() && vgd_tds2 && cln_used1 && vgd_tdook &&
          vgd_tdot < pm->time && vgd_alpha == vgd_tda && vgd_tdo.is_allocated() &&
          vgd_tds.is_allocated();
 }
@@ -309,7 +295,7 @@ bool RadiationVet::HrTdLateReady() const {
 //! build as the straight run does
 
 void RadiationVet::HrTdLatePrep() {
-  if (!cln_late || cln_ring || vgd_tds.is_allocated()) return;
+  if (!cln_late || ScRotOn() || vgd_tds.is_allocated()) return;
   const int o = HrTdOff();
   if (vgd_tdr.extent_int(0) != pmy_pack->nmb_thispack || o < 0 ||
       vgd_tdr.extent_int(1) - o != HrTdNch()) return;
@@ -610,8 +596,8 @@ void RadiationVet::HrTdBase() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrTdRst
-//! \brief the restart channels, cell-sized (-1 off the stored shells): a rotating ring's
-//! cln_top (HrTdNtop), I^n (vgd_tds), then iw's E^n and I^n's set. mb >= 0 (dump writer, HrTdRstTo): MeshBlock mb's
+//! \brief the restart channels, cell-sized (-1 off the stored shells): I^n (vgd_tds),
+//! then iw's E^n and I^n's set. mb >= 0 (dump writer, HrTdRstTo): MeshBlock mb's
 //! channels c0 .. c0 + nc - 1 alone
 
 void RadiationVet::HrTdRst(const int mb, const int c0, const int nc) {
@@ -619,7 +605,7 @@ void RadiationVet::HrTdRst(const int mb, const int c0, const int nc) {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n;
   const int js = id.js, ks = id.ks, b0 = id.is + vgd_tdb0;
-  const int o = HrTdNtop(), na = o + HrTdNch() - 1;   // last: iw's E^n, vgd_tda
+  const int na = HrTdNch() - 1;   // last: iw's E^n, vgd_tda
   const int m0 = (mb < 0) ? 0 : mb, q0 = (mb < 0) ? 0 : c0, nq = (mb < 0) ? na + 1 : nc;
   const int nr0 = (mb < 0) ? nmb : 1;
   if (vgd_tdr.extent_int(0) != nr0 || vgd_tdr.extent_int(1) != nq) {   // (dump: kept)
@@ -648,19 +634,10 @@ void RadiationVet::HrTdRst(const int mb, const int c0, const int nc) {
   par_for("vet_hr_tdr", DevExeSpace(), 0, vr.extent_int(0) - 1, 0,
           ts.extent_int(1) - 1, 0, id.nx2 - 1, 0, id.nx3 - 1, 0, nq - 1,
   KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int q) {
-    const int c = q + q0 - o, ms = tm(m + m0);
+    const int c = q + q0, ms = tm(m + m0);
     if (c >= 0 && c < n && ms >= 0) vr(m,q,k+ks,j+js,i+b0) = ts(ms,i,j,k,c);
     if (lok && c >= n && c < 2*n && ms >= 0) vr(m,q,k+ks,j+js,i+b0) = to(ms,i,j,k,c-n);
   });
-  const int hi = std::min(o, q0 + nq), nv = vr.extent_int(0);   // cln_top's slots
-  if (q0 < hi && cln_top.extent_int(1) == o) {
-    Kokkos::deep_copy(DevExeSpace(),
-                      Kokkos::subview(vr, Kokkos::ALL, std::make_pair(0, hi - q0),
-                                      Kokkos::ALL, Kokkos::ALL, Kokkos::ALL),
-                      Kokkos::subview(cln_top, std::make_pair(m0, m0 + nv),
-                                      std::make_pair(q0, hi), Kokkos::ALL, Kokkos::ALL,
-                                      Kokkos::ALL));
-  }
 }
 
 //----------------------------------------------------------------------------------------

@@ -1176,7 +1176,6 @@ ScOvRd RadiationVet::ScOvReader() const {
 //! ghost shell (ScX1Hand)
 
 void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
-  if (vgd_xff_now) {ScFatal("ray_foot = overlap: no fused two-set sweep");}
   ScOverlap &T = *vgd_ov;
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nx2 = indcs.nx2, nx3 = indcs.nx3, n = vgd_n, wb = vgd_w;

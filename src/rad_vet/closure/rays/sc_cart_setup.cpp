@@ -7,7 +7,7 @@
 //! \brief Cartesian short characteristics: keys, direction sets, buffers of several
 //! MeshBlocks.
 //!
-//!  called from: rad_vet.cpp, rad_vet_closure_faces.cpp, rad_vet_closure_ring.cpp,
+//!  called from: rad_vet.cpp, rad_vet_closure_faces.cpp,
 //!    rad_vet_params_implicit.cpp, rad_vet_closure.cpp, rad_vet_restart.cpp,
 //!    rays/sc_cs_sweep.cpp, rays/sc_sph_sweep.cpp
 //!  calls into: rad_vet_geometry.cpp, rad_vet_params_closure.cpp, rays/sc_directions.cpp
@@ -677,7 +677,7 @@ void RadiationVet::ScSweepX1() {
     return;
   }
   const bool adapt = vet_x1ptol > 0.0 && vet_x1ent.extent_int(1) == vgd_n;
-  // (the ring's sets start from the plane the set before left: only the start)
+  // (a rotated set starts from the plane the set before left: only the start)
   const bool warm = adapt && vet_x1_warm;
   if (warm) {ScX1Load();}
   Real dprev = -1.0;

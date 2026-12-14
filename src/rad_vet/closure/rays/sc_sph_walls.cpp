@@ -7,7 +7,7 @@
 //! \brief curved-mesh rays: x1 hand-over, mirrors, theta walls and poles.
 //!
 //!  called from: rad_vet_closure.cpp, rad_vet_closure_faces.cpp,
-//!    rad_vet_closure_ring.cpp, rays/sc_setup.cpp, rays/sc_sph_globalband.cpp,
+//!    rays/sc_setup.cpp, rays/sc_sph_globalband.cpp,
 //!    rays/sc_sph_halo.cpp, rays/sc_sph_sweep.cpp
 //!  calls into: rays/sc_sph_halo.cpp
 
@@ -202,13 +202,12 @@ void RadiationVet::ScTopMirror() {
   auto iw_ = iw;
   auto xf_ = vgd_x1f;
   auto mb_ = vgd_mr;   // (cs: the sweep's branch, as ScInnerMirror)
-  // the last build's top shell from its copy cln_top (kept in restart files; ring:
-  // the set's slot), else the top cell's E. cln_top holds either every direction per
-  // cell (older files) or n1 per packed slot
+  // the last build's top shell from its copy cln_top (rebuilt from I^n at a restart),
+  // else the top cell's E. cln_top holds either every direction per cell or n1 per
+  // packed slot
   auto fi_ = cln_top;
-  const int ns = cln_ring ? 2 : 1, n1 = fi_.extent_int(4);
-  const bool all = (fi_.extent_int(1) == ns*n);
-  const int off = (cln_ring ? cln_rqm : 0)*(all ? n : (n + n1 - 1)/std::max(n1, 1));
+  const int n1 = fi_.extent_int(4), off = 0;
+  const bool all = (fi_.extent_int(1) == n);
   const bool cp = cln_scmem && fi_.extent_int(0) == nmb1 + 1 && fi_.extent_int(1) > 0;
   const bool e1 = cln_scmem && !cp;
   par_for("vet_vgd_mirror", DevExeSpace(), 0, nmb1, 0, nx3 - 1, 0, nx2 - 1,
@@ -240,15 +239,15 @@ void RadiationVet::ScTopMirror() {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScTopCopy
 //! \brief cln_scmem: the top shell of this build's sweep into its slot of cln_top
-//! (blk mod 2 on ring), for the next build's ScTopMirror
+//! for the next build's ScTopMirror
 
 void RadiationVet::ScTopCopy() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nmb1 = pmy_pack->nmb_thispack - 1, n = vgd_n, w = vgd_w, ie = indcs.ie;
   const int ks = indcs.ks, js = indcs.js, n1 = cln_s.extent_int(4), nt = (n + n1 - 1)/n1;
-  const int ns = cln_ring ? 2 : 1, off = (cln_ring ? cln_rqm : 0)*nt;
-  if (cln_top.extent_int(0) != nmb1 + 1 || cln_top.extent_int(1) != ns*nt) {
-    Kokkos::realloc(cln_top, nmb1 + 1, ns*nt, cln_s.extent_int(2), cln_s.extent_int(3),
+  const int off = 0;
+  if (cln_top.extent_int(0) != nmb1 + 1 || cln_top.extent_int(1) != nt) {
+    Kokkos::realloc(cln_top, nmb1 + 1, nt, cln_s.extent_int(2), cln_s.extent_int(3),
                     n1);
   }
   auto t_ = cln_top;

@@ -53,10 +53,6 @@ namespace radvet {
 //! the ScSweep body with the cs upwind stencil
 
 void RadiationVet::ScCsSweep() {
-  if (vgd_xff_prep) {return;}   // nothing to prepare (lists made below)
-  // vet_gd_rotate_xfade_fuse: the next set (own intensities vgd_i_xb, tables, lists)
-  // is swept in the same shell kernels
-  const bool xffs = vgd_xff_now;
   ScCsOvTable();   // the overlap foot
   Mesh *pm = pmy_pack->pmesh;
   auto &indcs = pm->mb_indcs;
@@ -101,26 +97,12 @@ void RadiationVet::ScCsSweep() {
   const Real itop = tbh ? iebath_x1max : 0.0;
   auto cx1v = pmy_pack->pcoord->x1v;
   auto cx1f = pmy_pack->pcoord->xx1f;
-  vgd_hsweep += xffs ? 2 : 1;
+  vgd_hsweep += 1;
   // compact lists of this set (built on first sweep); a remote read missing from the
   // read mask is fatal below
   const bool ccl = vgd_cscomp;
-  int xcurb = -1;   // next set's compact-list entry
   if (ccl) {
     ScCsCompact();
-    if (xffs) {
-      // current set first, then the next (the order of two sweeps: same LRU entry)
-      const int ca = vgd_cscur;
-      std::swap(vgd_dir, vgd_tabd.dir);
-      std::swap(vgd_mr, vgd_tabd.mr);
-      std::swap(vgd_alpha, vgd_xf_alt);
-      ScCsCompact();
-      xcurb = vgd_cscur;
-      std::swap(vgd_alpha, vgd_xf_alt);
-      std::swap(vgd_mr, vgd_tabd.mr);
-      std::swap(vgd_dir, vgd_tabd.dir);
-      vgd_cscur = ca;
-    }
     Kokkos::deep_copy(vgd_csmiss, 0);
   }
   auto msk_ = vgd_cscl[vgd_cscur].msk;
@@ -132,7 +114,6 @@ void RadiationVet::ScCsSweep() {
   // all addresses in the unused entry vgd_hxe[n1c]). Pure copies (bitwise).
   const bool rga = vgd_ring && ccl;
   if (vgd_ring && !ccl) {ScCsFatal("vet_gd_band_ring without the compact lists");}
-  // next set's records in vgd_hxe_alt; the ring's second array is its intensities
   auto ringrec = [&](std::vector<ScHlEntry> &hxe, const ScCsCl &E, const Real alr) {
     const int n1c = indcs.nx1 + 2*indcs.ng;
     if (static_cast<int>(hxe.size()) != 2*n1c) {hxe.resize(2*n1c);}
@@ -178,7 +159,6 @@ void RadiationVet::ScCsSweep() {
   };
   if (rga) {
     ringrec(vgd_hxe, vgd_cscl[vgd_cscur], vgd_alpha);
-    if (xffs) {ringrec(vgd_hxe_alt, vgd_cscl[xcurb], vgd_xf_alt);}
   }
   if (rga) {vgd_cur = DevExeSpace();}   // ring copy kernel on this sweep's stream
   // per pass and x1 level: codes ((m k) j) d of the (cell, direction) pairs of that
@@ -218,44 +198,11 @@ void RadiationVet::ScCsSweep() {
     }
   }
   auto lst_ = vgd_cslst;
-  // next set's pass lists (same scan over its own n . r_hat)
-  int nlistb[2] = {0, 0};
-  if (xffs) {
-    if (vgd_cslst_xb.extent_int(0) < 2*nlt) {
-      vgd_cslst_xb = DvceArray1D<int>();
-      Kokkos::realloc(vgd_cslst_xb, 2*nlt);
-    }
-    auto L_ = vgd_cslst_xb;
-    auto mrb_ = vgd_tabd.mr;
-    for (int p = 0; p < 2; ++p) {
-      const bool inp = (p == 0);
-      const int off = p*nlt;
-      int cnt = 0;
-      Kokkos::parallel_scan("vet_vgdcs_list", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                                                                    nlt),
-      KOKKOS_LAMBDA(const int c, int &u, const bool fin) {
-        int t = c;
-        const int d = t % n;
-        t /= n;
-        const int j = js + t % njl;
-        t /= njl;
-        const int k = ks + t % nkl;
-        const int m = t/nkl;
-        if (inp == ScInward(mrb_(m,k,j,d))) {
-          if (fin) {L_(off + u) = c;}
-          u += 1;
-        }
-      }, cnt);
-      nlistb[p] = cnt;
-    }
-  }
-  auto lstb_ = vgd_cslst_xb;
   // cs early send (see the shell loop)
   bool early = ccl;
 #if !MPI_PARALLEL_ENABLED
   early = false;
 #endif
-  if (xffs) {early = false;}   // early send: one set per shell kernel
 #if defined(KOKKOS_ENABLE_HIP) && MPI_PARALLEL_ENABLED
   // HIP: > 2 ranks per GPU hang in the early send's event wait unless
   // GPU_MAX_HW_QUEUES <= 2 (same bits)
@@ -301,7 +248,7 @@ void RadiationVet::ScCsSweep() {
 #endif
   // reflecting x1 ends: the sp wedge's mirrors (ScTopMirror, ScInnerMirror)
   if (ibc_x1max == VET_IBC_REFLECT) {ScTopMirror();}
-  ScRingSweepBegin(xffs);   // the other set's array second
+  ScRingSweepBegin();
   for (int pass = 0; pass < 2; ++pass) {
     const bool inw = (pass == 0);
     if (imir && !inw) {ScInnerMirror();}
@@ -395,44 +342,8 @@ void RadiationVet::ScCsSweep() {
         }
         eev.Record((esid != 0) ? vgd_es2 : DevExeSpace());
       }
-      // fused two-set shell kernel: this pass's list of the current set, then the next
-      // set's, one launch (next set's body: the include with its names)
-#define VET_VGDCS_LAUNCHN(F, N) \
-      Kokkos::parallel_for("vet_vgdcs_shell_xff", Kokkos::Experimental::require(        \
-          Kokkos::RangePolicy<Kokkos::LaunchBounds<128, kLb>>(DevExeSpace(), 0, N),    \
-          Kokkos::Experimental::WorkItemProperty::HintLightWeight), F);
       const int esid_ = esid;
       esid = 0;
-      if (xffs) {
-        auto xsb_ = [&]() {
-          auto dir_ = vgd_tabd.dir;
-          auto mr_ = vgd_tabd.mr;
-          auto vi_ = vgd_i_xb;
-          const ScTdK tdk_{};   // (the TD rays: the next set steady, HrTdKeep)
-          auto msk_ = vgd_cscl[(xcurb >= 0) ? xcurb : vgd_cscur].msk;
-#define VET_VGDCS_SHELL_NAME shellx_
-#include "rad_vet/closure/rays/sc_cs_shell.inc"
-#undef VET_VGDCS_SHELL_NAME
-          return shellx_;
-        }();
-        const int nA = nlist[pass][0], nB = nlistb[pass];
-        auto mainx_ = KOKKOS_LAMBDA(const int c) {
-          const bool sb = (c >= nA);
-          int t = sb ? lstb_(lo + c - nA) : lst_(lo + c);
-          const int d = t % n;
-          t /= n;
-          const int j = js + t % njj;
-          t /= njj;
-          const int k = ks + t % nkk;
-          const int m = t/nkk;
-          if (sb) {
-            xsb_(m, k, j, d, true);
-          } else {
-            shell_(m, k, j, d, true);
-          }
-        };
-        if (nA + nB > 0) {VET_VGDCS_LAUNCHN(mainx_, nA + nB)}
-      } else {
       auto mainf_ = KOKKOS_LAMBDA(const int c) {
         int t = lst_(lo + c);
         const int d = t % n;
@@ -448,9 +359,7 @@ void RadiationVet::ScCsSweep() {
       Kokkos::parallel_for("vet_vgdcs_shell", Kokkos::Experimental::require(
           Kokkos::RangePolicy<Kokkos::LaunchBounds<128, kLb>>(DevExeSpace(), 0, nper),
           Kokkos::Experimental::WorkItemProperty::HintLightWeight), mainf_);
-      }   // !xffs
       if (esid_ != 0) {eev.StreamWait(DevExeSpace());}   // the send cells
-#undef VET_VGDCS_LAUNCHN
       if (rga) {
         // previous shell read: save its inward band values (inward pass), interior back
         // to the compact slab; the next shell gets a slab after this exchange
@@ -466,22 +375,9 @@ void RadiationVet::ScCsSweep() {
         ScCsHaloC(pass, i, true);
 #endif
       } else if (ccl) {
-        // fused sweep: both sets in one round (ScCsHaloCX), else two exchanges
-        if (!(xffs && ScCsHaloCX(pass, i, xcurb))) {
-          ScCsHaloC(pass, i);          // read values only
-          if (xffs) {
-            // next set's exchange (own compact lists and array)
-            const int ca = vgd_cscur;
-            vgd_cscur = xcurb;
-            std::swap(vgd_i, vgd_i_xb);
-            ScCsHaloC(pass, i);
-            std::swap(vgd_i, vgd_i_xb);
-            vgd_cscur = ca;
-          }
-        }
+        ScCsHaloC(pass, i);          // read values only
       } else {
         ScCsHalo(vgd_i, n, i, i, false);  // remote band only (on-rank: read direct)
-        if (xffs) {ScCsHalo(vgd_i_xb, n, i, i, false);}
       }
       if (rga && inw) {
         // values to save from this inward band: its compact receive list (vgd_hxe[i])

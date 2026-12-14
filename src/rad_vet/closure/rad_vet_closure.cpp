@@ -160,37 +160,7 @@ void RadiationVet::RayMoments(DvceArray5D<Real> dst, const bool solve) {
                                 cs(m,n,k,j,i);
     }
   });
-  if (cln_hbx.is_allocated()) {   // RingHb: the x1 bath sums times J, as the moments
-    const int s = HbSlot(dst);
-    auto hx = cln_hbx;
-    auto hin = vgd_hin;
-    par_for("cln_raymom_hb", DevExeSpace(), 0, nmb1, ks, ke, js, je, 0, 7,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int c) {
-      hx(s,m,k-ks,j-js,c) = cs(m,CLN_J,k,j,(c < 4) ? is : ie)*hin(m,k,j,c);
-    });
-    cln_hbw[s] = true;
-  }
   cln_havec = false;
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn int RadiationVet::HbSlot
-//! \brief cln_hbx's slot of moment buffer b, by its data (the buffers' handles move
-//! between cln_mn, cln_mc, cln_mo, cln_redo_c): a new buffer takes a slot no live buffer
-//! holds, empty (cln_hbw) until RayMoments or a restart writes it
-
-int RadiationVet::HbSlot(const DvceArray5D<Real> &b) {
-  const Real *live[4] = {cln_mn.data(), cln_mc.data(), cln_mo.data(), cln_redo_c.data()};
-  int f = -1;
-  for (int n = 0; n < 4; ++n) {
-    if (cln_hbk[n] == b.data()) return n;
-    bool used = false;
-    for (const Real *p : live) used = used || (p != nullptr && p == cln_hbk[n]);
-    if (!used && f < 0) f = n;
-  }
-  cln_hbk[f] = b.data();
-  cln_hbw[f] = false;
-  return f;
 }
 
 //----------------------------------------------------------------------------------------
@@ -208,8 +178,7 @@ void RadiationVet::ClosureAfterSolve() {
     const imex_sdirk2::Tableau tb = imex_sdirk2::Make();
     cln_tm = time + (tb.a21 + tb.g)*dt;
     cln_have_c = true;
-    cln_cand_be = cln_rjump;   // a ring reset in this step: no line base
-    cln_rjump = false;
+    cln_cand_be = false;
     return;
   }
   RayMoments(cln_mc);
@@ -314,17 +283,6 @@ void RadiationVet::ClosureExtrap() {
   auto valid = cln_v;
   SolveArgs x = MakeArgs();
   Real wm = wx;
-  // RingHb: the x1 bath sums on the line of the same buffers (a file before version 11
-  // holds none: the last build's stay, NOTE)
-  const bool hbx = cln_hbx.is_allocated();
-  const int sa = hbx ? HbSlot(ma) : 0, sb = hbx ? HbSlot(mb) : 0, sn = hbx ? HbSlot(mn) : 0;
-  const bool hbo = hbx && cln_hbw[sb] && cln_hbw[sn] && (!line || cln_hbw[sa]);
-  if (hbx && !hbo && global_variable::my_rank == 0) {
-    std::cout << "<rad_vet> NOTE: the ring's x1 bath sums of this stage are the last "
-              << "build's (a restart file before version 11 holds none)" << std::endl;
-  }
-  auto hx = cln_hbx;
-  auto hin = vgd_hin;
   int nguard = 0, nbad = 0;
   // first the line at wx itself (one pass, the common case); only if a cell fails there
   // the halvings and a second pass
@@ -379,14 +337,6 @@ void RadiationVet::ClosureExtrap() {
         // cubed sphere: face sums, held on both sides, stay extrapolated alike
         for (int n = 0; n < ns; ++n) {
           if (!x.cub || CellMoment(n)) q[n] = mn(m,n,kr,jr,ir);
-        }
-      }
-      for (int t = 0; t < 2 && hbo && q[CLN_J] > 1.0e-300; ++t) {
-        if (i != (t ? ie : is)) continue;
-        for (int c = 4*t; c < 4*t + 4; ++c) {
-          const Real hb = rep ? hx(sn,m,kr,jr,c) : hx(sb,m,kr,jr,c) +
-                          (line ? wm*(hx(sb,m,kr,jr,c) - hx(sa,m,kr,jr,c)) : 0.0);
-          hin(m,k,j,c) = hb/q[CLN_J];
         }
       }
       StoreMoments(cs, valid, q, m, k, j, i, KpSlot(x.cub), CLN_NQ);
@@ -501,9 +451,6 @@ void RadiationVet::PredictState() {
 
 void RadiationVet::TraceRays() {
   vet_ncall += 1.0;   // (the steady start's count of formal solutions)
-  // the closure's time; a step of at least one rotation block takes its start's sets
-  const Real dt = pmy_pack->pmesh->dt, tc = pmy_pack->pmesh->time +
-                  ((vgd_rot_dt > 0.0 && dt >= vgd_rot_dt) ? 0.0 : dt);
   // Cartesian mesh: the slab (rays/sc_cart_setup.cpp)
   if (!vgd_on && vgd_slab < 0) ScSlabSelect();
   if (!vray_ready) VetRayInit();
@@ -515,22 +462,12 @@ void RadiationVet::TraceRays() {
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     iw_(m,VET_IW_KT,k,j,i) = opac_(m,VET_OP_T,k,j,i);
   });
-  if (cln_ring) {   // each set's sweep in RingMoments
-    HrTdStart();   // I^n, kept at the current set's sweep
-    ScSource();
-    RingSets(tc, pmy_pack->pmesh->ncycle);
-  } else {
-    HrTdStart();
-    ScBuild();
-    HrTdKeep();
-    if (vgd_tdq < 0.0) vgd_tdq = 0.0;
-    if (cln_scmem) ScTopCopy();
-  }
-  if (cln_ring) {
-    RingMoments();
-    if (vgd_tdq < 0.0) vgd_tdq = 0.0;
-    HrShapes();   // the faces' shares of the ring's mixture
-  } else if (!vgd_tdnm) {   // an sdirk2 accept needs no moments
+  HrTdStart();
+  ScBuild();
+  HrTdKeep();
+  if (vgd_tdq < 0.0) vgd_tdq = 0.0;
+  if (cln_scmem) ScTopCopy();
+  if (!vgd_tdnm) {   // an sdirk2 accept needs no moments
     ClosureFromSc();
     // cubed-sphere sc rays: also the face half ranges from cln_fvi (FaceHalf);
     // Cartesian slab: the face sums are made in the sweep
@@ -738,14 +675,6 @@ bool RadiationVet::ClosureRedo() {
   vgd_tds = DvceArray5D<Real>();
   vgd_tdp = DvceArray5D<Real>();
   Kokkos::deep_copy(cln_redo_c, cln_mc);
-  if (cln_hbx.is_allocated()) {   // (RingHb: and its x1 bath sums)
-    const int a = HbSlot(cln_redo_c), b = HbSlot(cln_mc);
-    Kokkos::deep_copy(Kokkos::subview(cln_hbx, a, Kokkos::ALL, Kokkos::ALL, Kokkos::ALL,
-                                      Kokkos::ALL),
-                      Kokkos::subview(cln_hbx, b, Kokkos::ALL, Kokkos::ALL, Kokkos::ALL,
-                                      Kokkos::ALL));
-    cln_hbw[a] = cln_hbw[b];
-  }
   cln_redo_n += 1;
   return true;
 }

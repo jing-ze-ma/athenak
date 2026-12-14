@@ -982,7 +982,7 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
 
   // --- THE <rad_vet>/vet_rotate_avg HEADER (radvet::kVetRaRstMagic),
   // behind the vet_gd_async one: nra_file slabs of the averaging history (densely
-  // packed), the LAST of each record (older files: RadiationVet::RotAvgRstLoad skips it)
+  // packed), the LAST of each record (skipped: no averaging is left)
   int nra_file = 0;
   std::int64_t ra_hdr[radvet::RadiationVet::VET_RA_RST_NH] = {0};
   if (std::memcmp(variabledata, &(radvet::kVetRaRstMagic[0]),
@@ -1947,10 +1947,7 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
   const bool rss_read = (nrss_file > 0) && (pradvet != nullptr) &&
                         ((phydro != nullptr && phydro->rad_signal_speed) ||
                          (pmhd != nullptr && pmhd->rad_signal_speed));
-  // <rad_vet>/vet_rotate_avg: the averaging history, when this run averages (a file
-  // without it, or a run without averaging, keeps the plain behaviour: the first build
-  // re-measures the history, or averaging is off)
-  const bool ra_read = (nra_file > 0) && (pradvet != nullptr) && pradvet->vra_on;
+  // (<rad_vet>/vet_rotate_avg history of older files: skipped, no averaging is left)
   // am_vector: the spin (+ amk1) when this run carries one too
   hydro::AmModule *pam_rst = hydro::AmModuleOf(pmy_mesh_->pmb_pack);
   const bool ams_read = (nams_file > 0) && (pam_rst != nullptr) && pam_rst->am_vector;
@@ -1964,7 +1961,7 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
   if (wt_hyd || wt_mhd || nwarm_read > 0 || t2_read ||
       nck_file > 0 ||
       neint_file > 0 ||   // an ideal-gas eint slab alone
-      rss_read || ra_read || ams_read ||
+      rss_read || ams_read ||
       npgs_file > 0 || nfax_file > 0 || nthc_file > 0 || nxfd_file > 0 ||
       nx1e_file > 0) {
     const IOWrapperSizeT tail0 = offset_myrank;
@@ -2222,23 +2219,6 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
       }
       pradvet->rss_stage_mode = rss_mode_file;
     }
-    // the vet_rotate_avg history (kVetRaRstMagic), the last slabs of the record
-    if (ra_read) {
-      int nprev = (wt_hyd ? 1 : 0) + (wt_mhd ? 1 : 0) + (wd_hyd ? 2 : 0)
-                  + (wd_mhd ? 2 : 0) + nwarm_file + npred_file + nt2_disk + neint_file
-                  + nwpv_file
-                  + nck_file + nctr_file + nrss_file + nvgd_file + ncsk_file;
-      offset_myrank = tail0
-          + static_cast<IOWrapperSizeT>(nprev)*nout1*nout2*nout3*sizeof(Real);
-      myoffset = offset_myrank;
-      DvceArray5D<Real> rin("rst-vetr-in", nmb, nra_file, nout3, nout2, nout1);
-      for (int n=0; n<nra_file; ++n) {
-        read_slab("vet_rotate_avg history");
-        DeepCopyAcross(Kokkos::subview(rin, Kokkos::ALL, n, Kokkos::ALL, Kokkos::ALL,
-                       Kokkos::ALL), wtin);
-      }
-      pradvet->RotAvgRstLoad(&(ra_hdr[0]), rin, nmb);
-    }
     // the am_vector spin (+ amk1), hydro::kAmSpinRstMagic, the last slabs of the record
     if (ams_read) {
       int nprev = (wt_hyd ? 1 : 0) + (wt_mhd ? 1 : 0) + (wd_hyd ? 2 : 0)
@@ -2319,7 +2299,7 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
                 << " slabs) IGNORED (local_be is not in this build)" << std::endl;
     }
     // the old scheme's vet_gd_rotate_xfade state (kVetXfdRstMagic), last of the record:
-    // not used (the clean ring keeps no cross-fade state)
+    // not used (no cross-fade is left)
     if (nxfd_file > 0 && global_variable::my_rank == 0) {
       std::cout << "<rad_vet> restart: vet_gd_rotate_xfade state (" << nxfd_file
                 << " slabs) IGNORED (the old scheme's cross-fade)" << std::endl;

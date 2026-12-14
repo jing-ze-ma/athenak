@@ -763,7 +763,6 @@ void RadiationVet::ScCsOvBranch() {
 //! shell iu (summed in the sweep, ScOvK::Foot)
 
 void RadiationVet::ScCsOvFoot(const bool inw, const int i, const int iu) {
-  if (vgd_xff_now) {ScCsFatal("ray_foot = overlap: no fused two-set sweep");}
   ScOverlap &T = *vgd_ov;
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int p = inw ? 0 : 1, n0 = T.nd[p][0], nt = n0 + T.nd[p][1], n = vgd_n;

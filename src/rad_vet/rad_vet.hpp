@@ -352,7 +352,6 @@ class RadiationVet {
   bool Time2RstAccept(const int nfile, const int ver);   // a file's channels fit
   int t2_nfv = 0;               // conservative-ray intensity channels of the file
   int t2_ntd = 0;               // cubed sphere: the I^n channels, after cln_fh's
-  int t2_rskip = 0;             // a file's ring channels read with the ring off
   void Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0 = 0, int w0 = 0);
   void Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb);
 
@@ -493,8 +492,6 @@ class RadiationVet {
   // vgd_rgs into vgd_cfs (nmb, 4, nx3, nx2, nx1 + 1), the Cartesian sums of each cell's
   // low r face (and the top); RayFaceSums projects them
   DvceArray5D<Real> vgd_cfs;
-  DvceArray4D<Real> vgd_rgs_xb;   // the other cross-fade set's, swapped with it
-  DvceArray5D<Real> vgd_cfs_xb;
   DvceArray4D<Real> vgd_cfa;      // (nmb, 3, nx3, nx2): r-face vector areas / r_f^2
   Real ScX1Exit(const bool cmp, Real &amax);
   void ScX1Load();
@@ -539,11 +536,6 @@ class RadiationVet {
   void RayCut();
   void RayFaceSums();
   const SolveArgs *cln_gdx = nullptr;   // SolveArgs in device memory (slot 3)
-  void RingSets(const Real tc, const int cyc);
-  void RingMoments();
-  void RingShift(const int64_t b);
-  int64_t RingBlk(const Real dt) const;
-  void RingPreShift();   // dt_retry: shift before the checkpoint
   void ClosureFill();
   void FaceCoefficients(const bool fop = false);
   void AdvectiveCoefficients();
@@ -568,38 +560,23 @@ class RadiationVet {
   // ray history a failed stage's builds change: kept at the stage-loop start, put back
   // with U^n (Time2Stash, Time2Restore) for the backward-Euler redo
   struct RayKeep {
-    DvceArray5D<Real> v[7];
+    DvceArray5D<Real> v[5];
     DvceArray2D<Real> fvd;
-    std::vector<DvceArray2D<Real>> fvdm;
-    std::vector<Real> fvkey;
-    std::vector<int64_t> fvblk;
-    int64_t rb = 0, rpb = 0, rbld = 0;
-    Real rpt = 0.0, rs = 0.0, rg = 0.0, ro = 0.0;
-    int rns = 0, fvn = 0, rcut = -1, rcut_n = 0;
-    bool rok = false, rfix = false, rhist = false, k1ok = false;
+    int fvn = 0, rcut = -1, rcut_n = 0;
+    bool k1ok = false;
     bool frs = false;   // cln_fref_set at the stage-loop start (Time2Stash)
   } cln_rk;
   void RayHistory(const bool save);
   void FluxMemoryInc(const bool two, const Real c1, const Real c2, const Real w1,
                      const Real w0);
   void FluxMemoryRetry(const bool save);   // dt_retry: d to / from cln_rstd
-  int RingFields(int *fm, const bool file = false) const;   // ring
   int Time2FctSlot(const int q) const;   // time2_face_fct's two scratch slots of iw
   void Time2FctHalo(const int c);
-  int RingRstN() const;            // ring channels in the restart (version 4)
-  // the EMA ring: a fill takes 2 sets; cln_rr = EMA offsets e, aux J and D11 and the set
-  // count n; cln_rpd = Delta, a_ch and the next set's J and D11 (RingEma)
-  static constexpr int RingK() {return 2;}
-  static int RingNr(const int nf) {return nf + 3;}
-  static int RingNd(const int nf) {return nf + 3;}
-  void RingRstCopy(DvceArray5D<Real> &a, const int c, const int nmb, const int m0,
-                   const bool pk, const bool have);
-  // closure components in the restart (extrap history, ring) in RstSlot order
+  // closure components in the restart (extrap history) in RstSlot order
   int RstNq() const;
   // ray intensity channels of the restart: cln_fvi (cs), the top shell (cln_scmem), I^n
   int RstNfv() const;
   bool RstCssc() const {return cln_cssc;}   // the cubed sphere's sc-ray channels
-  void RingUnion();
   void FaceHalf(const DvceArray2D<Real> &dv, const int o, const bool zero,
                 const int fo);
   DvceArray5D<Real> &RstFv() {
@@ -753,33 +730,10 @@ class RadiationVet {
   DvceArray5D<Real> cln_s;      // closure (CLN_*)
   bool cln_cssc = false;        // the cubed sphere, clean_rays = sc
   DvceArray5D<Real> cln_fvi;    // the sc rays' intensities (m, d, k, j, i)
-  DvceArray2D<Real> cln_fvd;    // the swept directions (x, y, z, weight; RingSets)
+  DvceArray2D<Real> cln_fvd;    // the swept directions (x, y, z, weight)
   int cln_fvn = 0;              // their number
-  std::vector<Real> cln_fvkey;  // the set (block key) in each slot of a rotating union
-  // ring (a rotating set): the union swept as the current and the next set only, the
-  // older sets carried as EMA offsets of their ray moments (RingMoments)
-  int cln_ring = 0;             // 1 with a rotating set, else 0
-  bool cln_rfuse = false;       // ring_fuse: live ring's two sets in one sweep
-  bool cln_rfuse_said = false;
-  bool cln_rfix = false;        // no build of this cycle shifts (RingPreShift)
-  bool cln_rok = false;         // the ring holds the offsets of the sets before cln_rb
-  bool cln_rhist = false;       // the restart file's EMA history is converged
-  int64_t cln_rb = 0;           // the current set of the ring (rotation block)
-  int64_t cln_rpb = 0;          // the block of the pending Delta
-  Real cln_rpt = 0.0;           // its time (the block boundary)
-  Real cln_rs = 0.0;            // the cross-fade fraction of the build
-  int cln_rns = 0;              // the swept slots of the build
-  int64_t cln_rbld = 0;         // the block of the build
-  std::vector<int64_t> cln_fvblk;   // the set in each slot
-  std::vector<DvceArray2D<Real>> cln_fvdm;   // the directions with only slot q weighted
   DvceArray5D<Real> cln_fh;     // the sc rays' face half-range sums (FaceHalf)
   DvceArray5D<Real> cln_gdgl;   // their ghost layers (RayFaceSums, scratch)
-  DvceArray5D<Real> cln_rl;     // the slots' moments g = M/J (CLN_J: J); build scratch
-  DvceArray4D<Real> cln_rhb;    // the swept set's x1 bath sums (m,k,j,c); build scratch
-  DvceArray5D<Real> cln_rr;     // offsets g_{b-j} - g_b, J_{b-j}/J_b (< 0: none), K-1
-  DvceArray5D<Real> cln_rpd;    // the pending Delta g_{b+1} - g_b, J_{b+1}/J_b
-  bool cln_rpfree = false;      // its memory is scratch of the build (RayFaceSums)
-  Real cln_rguard_sum = 0.0, cln_roff_sum = 0.0;   // guard falls, off-boundary shifts
   DvceArray5D<Real> cln_v;      // closure fill, bracket, E < 0 flags (m,3,k,j,i)
   DvceArray5D<Real> cln_fsc;    // ClosureFill: the blended closure of partly lit cells
   DvceArray5D<Real> cln_vf;     // cubed sphere: the F solve's cells, faces (m,18,k,j,i)
@@ -788,13 +742,6 @@ class RadiationVet {
   // the last stage-1 closure (cln_mc), with their times and validity
   DvceArray5D<Real> cln_mn, cln_mc;
   DvceArray5D<Real> cln_mo;   // the set before cln_mn (stage 1's line), then the spare
-  // RingHb: each moment buffer's x1 bath sums times J (slot HbSlot, m, k, j, inner 0-3,
-  // outer 4-7), so a stage's vgd_hin lies on the line of its closure's buffers
-  DvceArray5D<Real> cln_hbx;
-  std::array<const Real *, 4> cln_hbk = {};
-  std::array<bool, 4> cln_hbw = {};   // the slot holds its buffer's sums
-  int HbSlot(const DvceArray5D<Real> &b);
-  bool RstHb() const {return cln_extrap && RingHb();}   // (its channels)
   Real cln_tn = -1.0e300, cln_tm = -1.0e300;
   bool cln_have_n = false, cln_have_c = false;
   // ClosureRedo: the moments the first step's last attempt took, the redos so far (-2:
@@ -804,7 +751,6 @@ class RadiationVet {
   bool ClosureRedo();
   void ClosureRedoSet();
   bool cln_cand_be = false;     // the step that made cln_mc ended with backward Euler
-  bool cln_rjump = false;       // a ring reset since the last set (step-local)
   // the closure line reaches at most this many set spacings ahead (consecutive steps,
   // dt growth); farther (a backward-Euler set's spacing g dt) it holds
   static constexpr Real kLineReach = 1.5;
@@ -942,56 +888,16 @@ class RadiationVet {
   bool vgd_rot3 = false;
   void ScRot3(const Real key, double r[9]) const;
   std::vector<double> ScRotate(const Real alpha) const;
-  // a rotating set: the closure is an exponential moving average over the rotated sets
-  // (N = 128 blocks), kept as offsets of the normalised fields g (e = avg - g_b,
-  // r = Jbar/J_b, aux; vra_k = 3), its change weight a_ch = min(1, c/eps)
-  int vra_k = 0;
-  bool vra_ema = false;
-  static constexpr Real vra_ema_n = 128.0;
-  static constexpr Real kEmaEps = 0.05;   // the change test's relative change
-  // curved meshes: a = a_ch alone (no 1/N floor): a static state keeps its closure
-  bool vra_ema_wb = false;
-  // vet_gd_rotate_xfade (vet_gd_rotate_dt > 0): the closure cross-faded from the current
-  // to the next set over each block (RingSets); both sets' tables on the device
-  bool vgd_xf = false;
-  // both sets of a cross-fade build in one sweep, bitwise the two sweeps; the second set
-  // keeps its own intensities (vgd_i_xb), shell and halo lists (ScXffOk)
-  bool vgd_xff = false;
-  bool vgd_xff_now = false;      // this sweep carries the next set too (ScSweep)
-  bool vgd_xff_prep = false;     // ScSweep: the set's lists only, no passes
-  DvceArray1D<int> vgd_shl_xb[2];
-  int vgd_shn_xb[2] = {0, 0};
-  Real vgd_shl_alpha_xb = -3.0;
-  DvceArray1D<char> vgd_bbufx;     // fused shell closure (device copy)
-  DvceArray1D<int> vgd_cslst_xb;   // cs: the other set's pass lists
-  DvceArray1D<Real> vgd_xff_sb, vgd_xff_rb;   // merged messages (sp)
-  double vgd_xff_n = 0.0;          // fused builds (diagnostic)
-  double vgd_xff_nmsg = 0.0;       // merged exchanges (diagnostic)
-  double vgd_xff_nfb = 0.0;        // builds that fell back to two sweeps (diagnostic)
-  bool ScXffOk();
-  void ScXffSwap();
   void ScEs2Make();   // second stream (cs early send, sp interior with IPC)
-  void ScGbSwap() {   // the compact global band's kept lists go with their set
-    std::swap(vgd_gbcf, vgd_gbcf_xb);
-    std::swap(vgd_gbcb, vgd_gbcb_xb);
-    std::swap(vgd_gbrec, vgd_gbrec_xb);
-  }
-  bool ScHlXff(const int i, const int ws);
-  bool ScGbHaloX(const int i, const int ws);   // vgd_raw: both sets, one message
   // early send (ScCsSweep): the shell's send cells first on a second high-priority
   // stream, exchanged while the shell kernel runs
   DevExeSpace vgd_es2;
   bool vgd_es2_made = false;
   DvceArray4D<int> vgd_est[2];     // per set (m, kb, jb, d): stamp of the early cells
   int vgd_esid = 0;                // stamp of the current early shell
-  Real vgd_xf_alt = -9.0;        // angle of the tables in the second device set
-  void ScXfTables(const Real alpha);
-  bool vra_on = false;
-  int64_t vra_gen = 0;        // bumped by every writer of the ring's offsets (cln_rr)
   void RotAvgParse(ParameterInput *pin);
-  // ring history in an old restart file (kVetRaRstMagic): read, not written
+  // the ring history header of an old restart file (kVetRaRstMagic): skipped
   static constexpr int VET_RA_RST_NH = 11;   // int64 header entries
-  bool RotAvgRstLoad(const int64_t *h, const DvceArray5D<Real> &src, const int nmb);
   void ScSweepPost();       // sweep, moments, ScPost
   std::vector<double> vgd_base;   // unrotated set (x, y, z, w)
   DvceArray2D<Real> vgd_dir;   // (d, 0..3): n_x, n_y, n_z, weight (sum 1)
@@ -1009,7 +915,6 @@ class RadiationVet {
     int nmb = 0, n = 0, nx2 = 0, nx3 = 0, w = 0, c1 = 0;
     int64_t dummy = 0;
     Kokkos::View<int64_t**, DevMemSpace> offc;   // (m, i): compact slabs (band ring)
-    int64_t nth = 0;                             // thick shells' values (ScRagThick)
     // is (k, j) of shell i of block m stored? (band index space of depth w)
     KOKKOS_INLINE_FUNCTION
     bool Has(const int m, const int k, const int j, const int i) const {
@@ -1051,11 +956,8 @@ class RadiationVet {
   };
   using ScIView = ScRag;
   ScIView vgd_i;
-  ScIView vgd_i_xb;   // the other cross-fade set's intensities
   void ScRagAlloc(ScRag &a);
-  int vgd_rag_cut = 0;   // shells below: one slab for both fused sets (ScRagThick)
   bool vgd_rag_said = false;
-  void ScRagThick();
   // memory arena: the intensity arrays and the solve scratch dead across a ScBuild in
   // one allocation
   bool marena_on = false, marena_sealed = false;
@@ -1099,9 +1001,6 @@ class RadiationVet {
   bool vgd_ring = false;              // ring layout allocated (both arrays)
   bool vgd_ring_par = true;   // vet_gd_band_ring
   bool vgd_ring_act = false;          // the ring runs in this sweep
-  bool vgd_rg_two = false;            // this sweep carries a second array (vgd_i_xb)
-  bool vgd_rg_xb = false;             // the other xfade set's array
-  std::vector<int64_t> vgd_rg_sn2;    // (i) the other set's saved count
   bool vgd_rg_lastx = false;          // the last halo used an exact list
   int vgd_rg_lastx_e = -1;
   std::vector<int64_t> vgd_rg_soff;   // (s nmb + m): slot offsets (host)
@@ -1113,7 +1012,7 @@ class RadiationVet {
   std::vector<int> vgd_rg_se;         // (i): exact list record (3: the raw key)
   std::vector<int> vgd_rg_lv;         // (i): x1 level swept in the slot (-1: one level)
   // vgd_raw: band positions each raw exchange writes, keyed as vgd_gbcf (ScRawRec)
-  std::map<int, DvceArray1D<int>> vgd_gbrec, vgd_gbrec_xb;
+  std::map<int, DvceArray1D<int>> vgd_gbrec;
   int ScRawKey(const int i, const bool inw, const int ws) const;
   DvceArray1D<int> ScRawRec(const int key);
   int64_t vgd_rg_stop = 0;            // store fill this sweep
@@ -1148,7 +1047,7 @@ class RadiationVet {
   }
   Real vgd_rg_nk = 0.0, vgd_rg_ndense = 0.0;
   void ScRingFlush();
-  void ScRingSweepBegin(const bool two);
+  void ScRingSweepBegin();
   void ScRingSweepEnd();
   int ScRingFreeSlot(const int avoid) const;
   Kokkos::View<int ***, LayoutWrapper, DevMemSpace> vgd_wall;    // (m, k, j)
@@ -1200,7 +1099,6 @@ class RadiationVet {
   // the last top shell: slot s, direction d at (s*nt + d/n1, i = d%n1), nt = ceil(n/n1)
   DvceArray5D<Real> cln_top;
   void ScTopCopy();
-  int cln_rqm = 0;              // ring: the sp top-mirror slot (blk mod 2)
   void ScThMirCs(DvceArray5D<Real> &a, const int i0, const int i1);
   // vet_gd_theta_wall = vacuum: I = 0 entering
   bool vgd_thvac = false;
@@ -1301,7 +1199,6 @@ class RadiationVet {
   double vgd_csnbuild = 0.0, vgd_cstbuild = 0.0, vgd_csvsent = 0.0, vgd_csvdense = 0.0;
   void ScCsCompact();
   void ScCsHaloC(const int pass, const int i, const bool packed = false);
-  bool ScCsHaloCX(const int pass, const int i, const int eb);
   DvceArray1D<int> vgd_cslst;               // per-pass branch lists
   // vet_gd_halo_compact = 0 (off), 1 (pass branch), 2 (+ ray reach): compact messages
   int vgd_hcomp = 0;
@@ -1408,10 +1305,9 @@ class RadiationVet {
   DvceArray1D<int> vgd_gbcap;             // (J): 1 = polar zone (branch only)
   DvceArray1D<int> vgd_gbfs, vgd_gbfr;    // flags -> positions (entry*n + v; +1)
   Kokkos::View<int*, Kokkos::SharedHostPinnedSpace> vgd_gbpb;   // segment bounds
-  // vgd_raw: scanned flags and bounds per (shell, pass, depth) (ScGbHaloC); _xb: the
-  // other cross-fade set's
-  std::map<int, std::array<DvceArray1D<int>, 2>> vgd_gbcf, vgd_gbcf_xb;
-  std::map<int, std::vector<int>> vgd_gbcb, vgd_gbcb_xb;
+  // vgd_raw: scanned flags and bounds per (shell, pass, depth) (ScGbHaloC)
+  std::map<int, std::array<DvceArray1D<int>, 2>> vgd_gbcf;
+  std::map<int, std::vector<int>> vgd_gbcb;
   Real vgd_gbdmin = 0.0;
   template <class V>
   bool ScGbHaloC(V &a, const int i, const int ws);
@@ -1439,7 +1335,6 @@ class RadiationVet {
   Kokkos::View<int*, Kokkos::SharedHostPinnedSpace> vgd_hx_hb;   // bounds, counts
   Real vgd_hx_nmade = 0.0, vgd_hx_nout = 0.0, vgd_hx_nfall = 0.0;
   std::vector<ScHlEntry> vgd_hxe;         // (2 n1): exact lists per (pass, shell)
-  std::vector<ScHlEntry> vgd_hxe_alt;     // the other xfade set's lists
   bool ScHxKey(const int e, const int ws) const;   // record e matches the masks' key
   bool ScHxCut(const int e, const ScHlEntry &X) const;   // ray-cut move test
   bool ScCutSame(const int l, const int a0) const;
@@ -1563,14 +1458,6 @@ class RadiationVet {
   void ScHalfSum();
   void ScHalfSumOf(const DvceArray2D<Real> &d, const DvceArray4D<Real> &h, const bool odd);
   void ScHalfSumSet();   // vgd_hin of the current set (a rotating set: at each switch)
-  // the ring carries its sets' x1 bath sums (CLN_HB): an x1 Marshak face's incoming
-  // flux and pressure take the mixture's own (RingMoments), as a fixed set takes its own.
-  // The Cartesian slab (sc rays off the curved meshes, vgd_slab = 1) told by the keys: a
-  // restart reads the ring and the arrays are sized before ScSlabSelect decides it
-  bool RingHb() const {
-    return cln_ring && ((vgd_on || !vet_sc) || vet_ring_n > 0) &&
-           (ibc_x1min == VET_IBC_MARSHAK || ibc_x1max == VET_IBC_MARSHAK);
-  }
   // host part of the tables in persistent pinned buffers; the next rotation's tables
   // prefetched (host thread + upload into a second device set on vgd_tex)
   struct ScTabHost {
@@ -1585,20 +1472,10 @@ class RadiationVet {
     int nwall = 0, nexact = 0, nmap = 0, nphx = 0;   // nphx: inexact phi-only wall maps
     int nthx = 0;                                     // nthx: theta-only wall maps
   };
-  struct ScTabDev {
-    DvceArray2D<Real> dir;
-    Kokkos::View<int ***, LayoutWrapper, DevMemSpace> wall;
-    Kokkos::View<int16_t ****, LayoutWrapper, DevMemSpace> map;
-    DvceArray4D<Real> mr;
-    ScMrTab mrt;
-    ScWallTab<int16_t> m3;
-    ScWallTab<Real> w3;
-  };
   ScTabHost vgd_tabh;
-  ScTabDev vgd_tabd;
   DevExeSpace vgd_tex;
   void ScTabCompute(const Real alpha, const int nthr);
-  void ScTabAlloc(const bool dev);
+  void ScTabAlloc();
   void ScBuild();
   void ScSweep();
   void ScSweepSp();     // spherical polar (sc_sph_sweep_shell.inc)
@@ -1731,18 +1608,11 @@ class RadiationVet {
   // restart channels: I^n, (closure_one = late: I^{n-1} and its time, HrTdRst), iw's
   // E^n, vgd_tda
   int HrTdNch() const {return vgd_n + 2 + (cln_late ? vgd_n + 1 : 0);}
-  // a ring with a reflecting top: cln_top's two set slots before them (the next set's is
-  // no part of I^n); HrTdOff: where a restart's I^n starts, -1: not this run's layout
-  int HrTdNtop() const {
-    const int n1 = cln_s.extent_int(4);
-    return (cln_scmem && cln_ring) ? 2*((vgd_n + n1 - 1)/n1) : 0;
-  }
-  // (closure_one = late also reads a file without I^{n-1}: vgd_n + 2 channels)
+  // HrTdOff: where a restart's I^n starts (0), -1: not this run's layout (closure_one =
+  // late also reads a file without I^{n-1}: vgd_n + 2 channels)
   int HrTdOff() const {
-    const int o = vgd_tdr.extent_int(1) - HrTdNch();
-    if (o == 0 || o == HrTdNtop()) return o;
-    const int p = vgd_tdr.extent_int(1) - (vgd_n + 2);
-    return (cln_late && (p == 0 || p == HrTdNtop())) ? p : -1;
+    if (vgd_tdr.extent_int(1) == HrTdNch()) return 0;
+    return (cln_late && vgd_tdr.extent_int(1) == vgd_n + 2) ? 0 : -1;
   }
   ScIView HrTdVi();
   DvceArray1D<int> vgd_tdwi;   // band ring: vgd_i's compact slabs, wi 0

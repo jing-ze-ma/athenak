@@ -97,12 +97,10 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   // shell is summed); zeroed per pass, so only a set's last x1 pass counts
   const bool x1pr_ = vet_x1per;
   const int nmbt_ = nmb1 + 1;
-  if (!vgd_xff_prep) {ScSlabFaceZero();}
+  ScSlabFaceZero();
   auto rgs_ = vgd_rgs;
 #endif
-#define VET_VGD_XRG(a)
-  // the fused sweep counts as two sweeps, a list-only preparation as none
-  if (!vgd_xff_prep) {vgd_hsweep += vgd_xff_now ? 2 : 1;}
+  vgd_hsweep += 1;
   // vet_gd_shell_list: per pass the (m, k, j, d) whose n . r_hat (face midpoints) lies
   // on the pass's branch, widened by 1e-12 (the kernel's ScInward still decides); remade
   // when the set changes
@@ -198,16 +196,12 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     }
     ScHxBatch(jobs);
   }
-  // a list-only preparation of this set (shell lists, exact halo lists)
-  if (vgd_xff_prep) {return;}
   // its own kernel (sc_overlap_sweep.cpp): no poles, stretched theta or theta walls
   const bool ovq = ovt_ && !(pol_ || sth_ || thm);
   if (ovq) {ScOvGeo();}
-  const bool xffs = vgd_xff_now;
   if (ibc_x1max == VET_IBC_REFLECT) {ScTopMirror();}
-  // vet_gd_band_ring: shells are lent a wide slab while their band is needed (the
-  // other set's array as the second one, ScRingFlush)
-  ScRingSweepBegin(xffs);
+  // vet_gd_band_ring: shells are lent a wide slab while their band is needed
+  ScRingSweepBegin();
   const bool rga = vgd_ring_act;
   for (int pass = 0; pass < 2; ++pass) {
     const bool inw = (pass == 0);
@@ -241,44 +235,6 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
 #undef VET_VGD_BODY_MIR
 #undef VET_VGD_BODY_GX0
 #endif
-    // shell bodies of the fused two-set kernel (run_xff), one per set, with its tables
-    // and intensities bound to the body's names. Both come from one lambda expression
-    // (one closure type), so the kernel holds one copy of the body and stack frame
-#if defined(KOKKOS_ENABLE_CUDA)
-#define VET_VGD_BODY_GX0
-#endif
-    using ScDirV = decltype(vgd_dir);
-    using ScWallV = decltype(vgd_wall);
-    using ScMapV = decltype(vgd_map);
-    using ScMrV = decltype(vgd_mrt);
-    using ScM3V = decltype(vgd_m3);
-    using ScW3V = decltype(vgd_w3);
-    using ScIV = decltype(vgd_i);
-    auto mkx0 = [&](const ScDirV dir_, const ScWallV wl_, const ScMapV mp_,
-                    const ScMrV mr_, const ScM3V m3_, const ScW3V w3_,
-                    const ScIV vi_ VET_VGD_XRG(const DvceArray4D<Real> rgs_),
-                    const ScTdK tdk_) {
-#define VET_VGD_BODY_NAME bodyx
-#define VET_VGD_BODY_MIR 0
-#include "rad_vet/closure/rays/sc_sph_sweep_body.inc"
-#undef VET_VGD_BODY_NAME
-#undef VET_VGD_BODY_MIR
-      return bodyx;
-    };
-    auto mkx1 = [&](const ScDirV dir_, const ScWallV wl_, const ScMapV mp_,
-                    const ScMrV mr_, const ScM3V m3_, const ScW3V w3_,
-                    const ScIV vi_ VET_VGD_XRG(const DvceArray4D<Real> rgs_),
-                    const ScTdK tdk_) {
-#define VET_VGD_BODY_NAME bodyx
-#define VET_VGD_BODY_MIR 1
-#include "rad_vet/closure/rays/sc_sph_sweep_body.inc"
-#undef VET_VGD_BODY_NAME
-#undef VET_VGD_BODY_MIR
-      return bodyx;
-    };
-#if defined(KOKKOS_ENABLE_CUDA)
-#undef VET_VGD_BODY_GX0
-#endif
     // vet_gd_body_global: this pass's closure copied once to device memory; launches
     // carry only its address (bitwise)
     using ScBodyT = decltype(body);
@@ -298,70 +254,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     if (bmp != nullptr) {bgq = ScClosureToDevice(bodymg, vgd_bbuf3);}
     if (bdp != nullptr) {bgp = ScClosureToDevice(bodyg, vgd_bbuf2);}
 #endif
-    // both sets' gx-false closures in device memory (ScXffOk)
-    using ScXb0T = decltype(mkx0(vgd_dir, vgd_wall, vgd_map, vgd_mrt, vgd_m3, vgd_w3,
-                                 vgd_i VET_VGD_XRG(vgd_rgs), tdk_));
-    using ScXb1T = decltype(mkx1(vgd_dir, vgd_wall, vgd_map, vgd_mrt, vgd_m3, vgd_w3,
-                                 vgd_i VET_VGD_XRG(vgd_rgs), tdk_));
-    const ScXb0T *xa0 = nullptr, *xq0 = nullptr;
-    const ScXb1T *xa1 = nullptr, *xq1 = nullptr;
-    if (xffs) {
-#if defined(KOKKOS_ENABLE_CUDA)
-      // the current set's closure: the buffer of its gx-false body
-      auto &bba = vgd_bbuf2;
-#else
-      auto &bba = vgd_bbuf0;
-#endif
-      if (thm) {
-        xa1 = ScClosureToDevice(mkx1(vgd_dir, vgd_wall, vgd_map, vgd_mrt, vgd_m3, vgd_w3,
-                                     vgd_i VET_VGD_XRG(vgd_rgs), tdk_), bba);
-        xq1 = ScClosureToDevice(mkx1(vgd_tabd.dir, vgd_tabd.wall, vgd_tabd.map,
-                                     vgd_tabd.mrt, vgd_tabd.m3, vgd_tabd.w3, vgd_i_xb
-                                     VET_VGD_XRG(vgd_rgs_xb), ScTdK{}), vgd_bbufx);
-      } else {
-        xa0 = ScClosureToDevice(mkx0(vgd_dir, vgd_wall, vgd_map, vgd_mrt, vgd_m3, vgd_w3,
-                                     vgd_i VET_VGD_XRG(vgd_rgs), tdk_), bba);
-        xq0 = ScClosureToDevice(mkx0(vgd_tabd.dir, vgd_tabd.wall, vgd_tabd.map,
-                                     vgd_tabd.mrt, vgd_tabd.m3, vgd_tabd.w3, vgd_i_xb
-                                     VET_VGD_XRG(vgd_rgs_xb), ScTdK{}), vgd_bbufx);
-      }
-    }
     const int nkj = (ke - ks + 1)*(je - js + 1), nj = je - js + 1;
-    // fused shell kernel of (i, l): this pass's codes of the current set, then the
-    // other set's, one launch; each thread runs its code's set (bitwise two launches)
-    auto run_xff = [&](const int i, const int l) {
-      const int nA = vgd_shn[pass], nB = vgd_shn_xb[pass];
-      if (nA + nB <= 0) {return;}
-      auto LA_ = vgd_shl[pass];
-      auto LB_ = vgd_shl_xb[pass];
-      const std::false_type f_;
-      // current set's codes padded to a multiple of 1024: every block (power of two
-      // <= 1024) runs one set only
-      const int nP = ((nA + 1023)/1024)*1024;
-      if (thm) {
-        const auto *qa = xa1;
-        const auto *qb = xq1;
-        Kokkos::parallel_for("vet_vgd_shell_xff", ScShellPol(vgd_cur, 0, nP + nB),
-        KOKKOS_LAMBDA(const int c) {
-          const bool sb = (c >= nP);
-          if (!sb && c >= nA) {return;}
-          int d, m, k, j;
-          ScShCode(sb ? LB_(c - nP) : LA_(c), n, nkj, nj, ks, js, d, m, k, j);
-          (*(sb ? qb : qa))(m, k, j, d, i, l, f_);   // one body: one call site
-        });
-      } else {
-        const auto *qa = xa0;
-        const auto *qb = xq0;
-        Kokkos::parallel_for("vet_vgd_shell_xff", ScShellPol(vgd_cur, 0, nP + nB),
-        KOKKOS_LAMBDA(const int c) {
-          const bool sb = (c >= nP);
-          if (!sb && c >= nA) {return;}
-          int d, m, k, j;
-          ScShCode(sb ? LB_(c - nP) : LA_(c), n, nkj, nj, ks, js, d, m, k, j);
-          (*(sb ? qb : qa))(m, k, j, d, i, l, f_);   // one body: one call site
-        });
-      }
-    };
     // the shell kernel over codes cl(c), c in [c0, c1) (vet_gd_shell_list)
     auto run_list = [&](const DvceArray1D<int> &cl, const int c0, const int c1,
                         const int i, const int l, const char *name) {
@@ -578,17 +471,17 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     // several MeshBlocks along x1: levels in the pass's order, each from the boundary
     // shell handed on (wall maps couple all directions: no wavefront)
     const int nst = vgd_nb1;
-    vgd_lvgate = gbx && nst > 1 && !xffs;
+    vgd_lvgate = gbx && nst > 1;
     // remote partners over MPI: the interior / edge split (vgd_mid), so the next shell's
     // interior runs while this shell's messages travel
     // IPC (CUDA): the interior runs on the second stream vgd_es2, concurrent with the
     // exchange kernel on the sweep stream (events order the two)
 #if defined(KOKKOS_ENABLE_CUDA)
-    const bool pipc = vgd_hmpi && vgd_ipc_state == 1 && !xffs;
+    const bool pipc = vgd_hmpi && vgd_ipc_state == 1;
 #else
     const bool pipc = false;
 #endif
-    const bool ppl = vgd_hmpi && (vgd_ipc_state != 1 || pipc) && !xffs && !ovt_;
+    const bool ppl = vgd_hmpi && (vgd_ipc_state != 1 || pipc) && !ovt_;
     if (pipc) {ScEs2Make();}
     ScCsEv ego, eint;   // interior may start (sweep stream) / interior done (vgd_es2)
     // (several levels: each from its own cut, the levels below the cut not swept)
@@ -668,9 +561,6 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
           run_split(vgd_shl[pass], vgd_shlv[pass][lv], vgd_shlv[pass][lv + 1], i, l, true,
                     vgd_cur);
         }
-      } else if (xffs) {
-        // both cross-fade sets, one launch
-        run_xff(i, l);
       } else if (ppl && q > 0) {
         // the interior ran behind the previous exchange: the deferred edge items
         if (pipc) {eint.StreamWait(vgd_cur);}
@@ -727,45 +617,23 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         // vet_gd_halo_exact = 2: lists from the marks alone, before the exchange
         ScHxBuild2(pass*(indcs.nx1 + 2*indcs.ng) + i, i, wsx);
       }
-      if (xffs) {
-        // one message per partner with both sets' exact lists (vgd_raw: ScGbHaloX);
-        // else two exchanges, the other set's first (each writes only its own band)
-        vgd_rg_lastx = false;
-        const bool hx2 = vgd_raw ? ScGbHaloX(i, wsx)
-                              : ScHlXff(i, wsx);
-        if (!hx2 && rga && !vgd_raw) {
-          ScFatal("vet_gd_rotate_xfade_fuse: the band ring needs the merged exchange");
-        }
-        if (rga && inw) {   // record of the saved inward band, as below; both sets
-          const int ri = rgr(i, lv);
-          vgd_rg_sk[ri] = vgd_raw ? 3 : (vgd_rg_lastx ? 1 : 2);
-          vgd_rg_se[ri] = vgd_raw ? ScRawKey(i, true, wsx) : (vgd_rg_lastx ? i : -1);
-        }
-        if (!hx2) {
-          ScXffSwap();
-          ScHalo(vgd_i, n, i, i, wsx, true);
-          ScXffSwap();
-          ScHalo(vgd_i, n, i, i, wsx, true);
-        }
-      } else {
-        vgd_rg_lastx = false;
+      vgd_rg_lastx = false;
 #if defined(KOKKOS_ENABLE_CUDA)
-        // IPC: the ring ops of this hook touch only the shells before and after this
-        // one (an acquire never takes the slot just released), so they run before the
-        // exchange, which is then the one fused kernel vet_vgd_ipc_x (same bits)
-        if (rga && vgd_ipc_state == 1) {ScRingFlush();}
+      // IPC: the ring ops of this hook touch only the shells before and after this
+      // one (an acquire never takes the slot just released), so they run before the
+      // exchange, which is then the one fused kernel vet_vgd_ipc_x (same bits)
+      if (rga && vgd_ipc_state == 1) {ScRingFlush();}
 #endif
-        if (gbx) {vgd_gbmk = [&, i, l, wsx]() {hx_mark(i, l, wsx, true);};}
-        ScHalo(vgd_i, n, i, i, wsx, true);
-        vgd_gbmk = nullptr;
-        if (rga && inw) {
-          // record of the values to save from this shell's inward band: the exchange's
-          // exact list (vgd_raw: what it wrote), else the whole band
-          const int ex = i;
-          const bool xl = vgd_rg_lastx && (vgd_rg_lastx_e == ex);
-          vgd_rg_sk[rgr(i, lv)] = vgd_raw ? 3 : (xl ? 1 : 2);
-          vgd_rg_se[rgr(i, lv)] = vgd_raw ? ScRawKey(i, true, wsx) : (xl ? ex : -1);
-        }
+      if (gbx) {vgd_gbmk = [&, i, l, wsx]() {hx_mark(i, l, wsx, true);};}
+      ScHalo(vgd_i, n, i, i, wsx, true);
+      vgd_gbmk = nullptr;
+      if (rga && inw) {
+        // record of the values to save from this shell's inward band: the exchange's
+        // exact list (vgd_raw: what it wrote), else the whole band
+        const int ex = i;
+        const bool xl = vgd_rg_lastx && (vgd_rg_lastx_e == ex);
+        vgd_rg_sk[rgr(i, lv)] = vgd_raw ? 3 : (xl ? 1 : 2);
+        vgd_rg_se[rgr(i, lv)] = vgd_raw ? ScRawKey(i, true, wsx) : (xl ? ex : -1);
       }
       if (rga) {ScRingFlush();}
       ScMidRun();   // (not run by the exchange: after it)
@@ -781,4 +649,3 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   ScRingSweepEnd();
   vgd_lvgate = false;
 }
-#undef VET_VGD_XRG

@@ -6,7 +6,7 @@
 //! \file sc_build.cpp
 //! \brief curved-mesh rays: one build (source, tables, sweep, moments).
 //!
-//!  called from: rad_vet_closure.cpp, rad_vet_closure_ring.cpp
+//!  called from: rad_vet_closure.cpp
 //!  calls into: rays/sc_cs_setup.cpp, rays/sc_directions.cpp, rays/sc_setup.cpp,
 //!    rays/sc_source.cpp, rays/sc_sph_halo.cpp, rays/sc_sph_sweep.cpp, rays/sc_tables.cpp
 
@@ -179,7 +179,7 @@ void RadiationVet::ScSweepPost() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScPost
-//! \brief after the sweep(s) of a build (also ring's): the GPU halo's error
+//! \brief after the sweep(s) of a build: the GPU halo's error
 //! flag, the clamp check over all ranks
 
 void RadiationVet::ScPost() {
