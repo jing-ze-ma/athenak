@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""LTE (Saha) electron-scattering opacity kappa_es = sigma_T n_e / rho [cm^2/g] for the TOPS
-mixture (number fractions read from tables/mixture_x0.36_z0.02.txt).
+"""LTE (Saha) electron-scattering opacity kappa_es = sigma_T n_e / rho [cm^2/g] for the
+TOPS mixture (number fractions read from tables/mixture_x0.36_z0.02.txt).
 
 Species: H (13.598 eV), He I/II (24.587, 54.418 eV), and the 19 metals of the TOPS mixture
-with their FIRST ionisation only (they matter for n_e only where H is neutral, T < ~5000 K;
-higher metal stages add <= Z/2 ~ 1 % of the electrons and are absorbed into the edge match
-of the tabulated opacity).  Partition-function ratios: ground-state statistical weights
-(2 U+/U0 below).  n_e is found by bisection in log n_e (charge conservation)."""
+with their FIRST ionisation only (they matter for n_e only where H is neutral, T < ~5000
+K; higher metal stages add <= Z/2 ~ 1 % of the electrons and are absorbed into the edge
+match of the tabulated opacity).  Partition-function ratios: ground-state statistical
+weights (2 U+/U0 below).  n_e is found by bisection in log n_e (charge conservation)."""
 import numpy as np
 
 KB_EV = 8.617333262e-5
@@ -18,13 +18,15 @@ AMASS = dict(h=1.00794, he=4.002602, c=12.0107, n=14.0067, o=15.9994, ne=20.1797
              na=22.98977, mg=24.305, al=26.98154, si=28.0855, p=30.97376, s=32.065,
              cl=35.453, ar=39.948, k=39.0983, ca=40.078, ti=47.867, cr=51.9961,
              mn=54.93805, fe=55.845, co=58.9332, ni=58.6934,
-             f=18.998, sc=44.956, v=50.942, cu=63.546, zn=65.38)   # (ic_star: + f sc v cu zn, mass only)
+             # (ic_star: + f sc v cu zn, mass only)
+             f=18.998, sc=44.956, v=50.942, cu=63.546, zn=65.38)
 # first ionisation potential [eV], 2*g(+)/g(0) (ground terms)
 ION1 = dict(c=(11.260, 2*6/9), n=(14.534, 2*9/4), o=(13.618, 2*4/9), ne=(21.565, 2*6/1),
             na=(5.139, 2*1/2), mg=(7.646, 2*2/1), al=(5.986, 2*1/6), si=(8.152, 2*6/9),
             p=(10.487, 2*9/4), s=(10.360, 2*4/9), cl=(12.968, 2*9/4), ar=(15.760, 2*6/1),
             k=(4.341, 2*1/2), ca=(6.113, 2*2/1), ti=(6.828, 2*28/21), cr=(6.767, 2*6/7),
-            mn=(7.434, 2*7/6), fe=(7.902, 2*30/25), co=(7.881, 2*21/28), ni=(7.640, 2*10/21))
+            mn=(7.434, 2*7/6), fe=(7.902, 2*30/25), co=(7.881, 2*21/28),
+            ni=(7.640, 2*10/21))
 
 
 def read_mixture(fn):
@@ -38,7 +40,8 @@ class Saha:
     def __init__(self, mixfile):
         self.f = read_mixture(mixfile)
         self.mbar = sum(self.f[k]*AMASS[k] for k in self.f)*MU   # g per nucleus
-        self.X = self.f.get('h', 0.0)*AMASS['h']*MU/self.mbar   # (ic_star: .get, He mixtures)
+        # (ic_star: .get, He mixtures)
+        self.X = self.f.get('h', 0.0)*AMASS['h']*MU/self.mbar
 
     def ne(self, T, rho):
         """n_e [cm^-3] for scalar T [K] and scalar or array rho [g/cm^3] (vectorised)."""

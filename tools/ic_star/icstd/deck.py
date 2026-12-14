@@ -1,9 +1,10 @@
 """Deck block (athinput fragment) for one standard IC, tools/ic_star.
 
 Emits every star/IC key and the IC-chain/background keys of the AG Car E1 standard
-deck.  Keys NOT emitted (they are the run's, not the star's): the radial grid (nx1, f_stretch_*), the <rad_vet> solver
-set, outputs, tlim (long-tlim rule), vet_gd_rotate_dt (~20 dt).  Paste the blocks into a copy of
-the E1 deck (each key replaces the deck's line of the same name in the same block).
+deck.  Keys NOT emitted (they are the run's, not the star's): the radial grid (nx1,
+f_stretch_*), the <rad_vet> solver set, outputs, tlim (long-tlim rule), vet_gd_rotate_dt
+(~20 dt).  Paste the blocks into a copy of the E1 deck (each key replaces the deck's line
+of the same name in the same block).
 """
 
 
@@ -18,7 +19,8 @@ def block(v):
     def k(blk, key, val, com=''):
         L.append((blk, key, val, com))
     c = v
-    k('mesh', 'x1min', g(c['x1min']), '%s: %.3f Rsun' % (c['rin_rule'], c['x1min']/6.957e10))
+    k('mesh', 'x1min', g(c['x1min']),
+      '%s: %.3f Rsun' % (c['rin_rule'], c['x1min']/6.957e10))
     k('mesh', 'x1max', g(c['x1max']), '%g R_ph (r_top rule)' % c['rtop_fac'])
     k('mesh', 'ix1_bc', 'user', '')
     k('mesh', 'ox1_bc', 'user', '')
@@ -30,7 +32,8 @@ def block(v):
     k('hydro', 'eos_radiation', 'false', 'MANDATORY with <rad_vet>')
     k('hydro', 'eos_xh', repr(c['X']), '')
     k('hydro', 'eos_yhe', repr(c['Y']), 'Z = %g' % c['Z'])
-    k('hydro', 'eos_a_metal', repr(c['a_metal']), 'inert-metal mean weight (E1 default 16)')
+    k('hydro', 'eos_a_metal', repr(c['a_metal']),
+      'inert-metal mean weight (E1 default 16)')
     k('hydro', 'eos_logd_min', '-21.0', '= star_opac_logd_min, covers dfloor')
     k('hydro', 'eos_logd_max', repr(c['eos_logd_max']), '')
     k('hydro', 'eos_logt_min', '%.1f' % c['eos_logt_min'], 'floor(10 log10 tfloor)/10')
@@ -51,7 +54,8 @@ def block(v):
     p = 'problem'
     k(p, 'star_gm', g(c['GM']), c['gm_src'])
     if c.get('gm_column'):
-        k(p, 'star_gm_column', 'true', "mode mesa: G m(r) = star_gm + G int 4 pi r^2 rho_IC dr")
+        k(p, 'star_gm_column', 'true',
+          "mode mesa: G m(r) = star_gm + G int 4 pi r^2 rho_IC dr")
     else:
         k(p, 'star_gm_column', 'false', 'mode global: point mass, as the column')
     k(p, 'star_ic_file', c['ic_file'], 'md5 %s' % c['ic_md5'])
@@ -65,7 +69,8 @@ def block(v):
     k(p, 'star_ic_rad_gas', 're_atm', '')
     k(p, 'star_ic_rad_hse', 'true', '')
     k(p, 'star_ic_rad_atm_force', 'module', '')
-    if c.get('startup'):        # spec startup.re_zone hopf (10-17): RE only above the Hopf join
+    # spec startup.re_zone hopf (10-17): RE only above the Hopf join
+    if c.get('startup'):
         k(p, 'star_ic_rad_taua', '%.6g' % c['startup']['taua'],
           'startup re_zone hopf: full RE above tau_R = tauj/3')
         k(p, 'star_ic_rad_taub', '%.6g' % c['startup']['taub'],
@@ -90,7 +95,8 @@ def block(v):
     k(p, 'mlt_closure', 'frozen', '')
     if c.get('t_turn') and c['t_turn'] == c['t_turn']:
         k(p, 'mlt_ramp_start', '%.4e' % c['ramp_start'],
-          '%g x t_Fe (H_p/v_MLT at the Fe peak = %.4e s)' % (c['start_turnovers'], c['t_turn']))
+          '%g x t_Fe (H_p/v_MLT at the Fe peak = %.4e s)' % (c['start_turnovers'],
+                                                             c['t_turn']))
         k(p, 'mlt_ramp_time', '%.4e' % c['ramp_time'], '%g x t_Fe' % c['time_turnovers'])
     else:
         k(p, 'mlt_ramp_start', '-1.0', 'no convective Fe zone in the column: no ramp')
@@ -100,15 +106,18 @@ def block(v):
     k(p, 'star_sponge_r0', g(c['star_sponge_r0']), '%g x1max' % c['sponge_r0_rel'])
     k(p, 'star_sponge_mode', 'radial', '')
     k(p, 'star_sponge_dmax', '%.1e' % c['star_sponge_dmax'],
-      '%g x column floor %.1e (sponge ACTIVE on floor gas)' % (c['dmax_rel'], c['rho_floor']))
+      '%g x column floor %.1e (sponge ACTIVE on floor gas)' % (c['dmax_rel'],
+                                                               c['rho_floor']))
     k(p, 'star_seed_rlo', g(c['seed_rlo']), 'CZ base x 1.007 (E1 146.0/145.0 Rsun)')
     k(p, 'star_seed_rhi', g(c['seed_rhi']), '0.9786 R_ph (E1 380/388.3)')
     k(p, 'star_grid_dump', 'true', '')
-    for kv in c.get('deck_extra', []):      # spec deck_extra: 'problem/key=value' (opt-in keys)
+    # spec deck_extra: 'problem/key=value' (opt-in keys)
+    for kv in c.get('deck_extra', []):
         b_, kv_ = kv.split('/', 1)
         k(b_, kv_.split('=')[0], kv_.split('=', 1)[1], 'spec deck_extra')
     out = ['# ---- tools/ic_star deck block for %s (spec %s)' % (c['name'], c['spec']),
-           '# ---- star/IC keys of the standard; grid (nx1, f_stretch_*), <rad_vet> solver set,'
+           '# ---- star/IC keys of the standard; grid (nx1, f_stretch_*), <rad_vet> '
+           'solver set,'
            ' outputs, tlim, star_seed amplitude/k band from the E1 deck']
     cur = None
     for blk, key, val, com in L:

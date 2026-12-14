@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Export the figures listed in docs/vet_clean/figures/FIGURES.md from the executed notebooks.
+"""Export the figures listed in docs/vet_clean/figures/FIGURES.md from the executed
+notebooks.
 
     python3 docs/vet_clean/figures/export_figures.py      # from the repository root
 

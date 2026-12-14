@@ -2,31 +2,33 @@
 composition hash (tools/ic_star).
 
 OPACITY = the AG Car E1 'ext2' recipe, generalised only in the composition inputs:
-  * HIGH T: LANL TOPS/ATOMIC Rosseland + Planck for the mixture (number fractions; GS98 metals
-    scaled to Z via data/stellar_opac/planck_tools/mixspec.py, or a custom mixture string),
-    T 0.0005-1 keV (48 T), 'hi' file rho 1e-14..1 (71 points), optional 'lo' file rho
-    1e-21..1e-14 (36 points; without it the extension starts at log rho -14 in every TOPS row,
-    the bsg_newsetup 'ext2nolo' case);
-  * LOW T: Ferguson et al. 2005 GS98 Rosseland (*.tron) and Planck (*.tpon), linear in X between
-    the bracketing X tables and linear in log Z between the bracketing Z tables (a weight of
-    exactly 0 skips that axis: X 0.36 Z 0.02 = the AG Car (0.35, 0.5) X-interpolation, X 0.7
-    Z 0.008 = the BSG log-Z interpolation, bit for bit); inside the Ferguson box the
+  * HIGH T: LANL TOPS/ATOMIC Rosseland + Planck for the mixture (number fractions; GS98
+  metals
+    scaled to Z via data/stellar_opac/planck_tools/mixspec.py, or a custom mixture
+    string), T 0.0005-1 keV (48 T), 'hi' file rho 1e-14..1 (71 points), optional 'lo' file
+    rho 1e-21..1e-14 (36 points; without it the extension starts at log rho -14 in every
+    TOPS row, the bsg_newsetup 'ext2nolo' case);
+  * LOW T: Ferguson et al. 2005 GS98 Rosseland (*.tron) and Planck (*.tpon), linear in X
+  between
+    the bracketing X tables and linear in log Z between the bracketing Z tables (a weight
+    of exactly 0 skips that axis: X 0.36 Z 0.02 = the AG Car (0.35, 0.5) X-interpolation,
+    X 0.7 Z 0.008 = the BSG log-Z interpolation, bit for bit); inside the Ferguson box the
     convert_ferguson.py bilinear (log T, log R) interpolation;
   * BLEND linear in log T of log kappa over log T 4.0-4.2;
   * LOW-RHO EXTENSION below each source's valid floor: Rosseland = Saha e-scattering +
-    absorption (rho/rho_e)^s, Planck = kP_e (rho/rho_e)^s, s = local slope over 0.6 dex clamped
-    [0, 1], boxcar-smoothed over +-0.1 dex in log T (saha_es.py);
+    absorption (rho/rho_e)^s, Planck = kP_e (rho/rho_e)^s, s = local slope over 0.6 dex
+    clamped [0, 1], boxcar-smoothed over +-0.1 dex in log T (saha_es.py);
   * grid log T 2.6..8.0 (0.025), log rho -21..0 (0.05); printed '%.5f'.
-  The AG Car E1 table's 'bitwise patch' (log T >= 4.2, log rho >= -14 copied as text from the
-  older plain-TOPS table) is not needed: rebuilt here, X 0.36 Z 0.02 gives every value of E1's
-  rosseland_ext2 b28e97c5 and planck_ext2 dc482452.  NOT included: the 'Orion' low-rho Planck
-  stitch (planck_ext2orion 493f9d01, an X 0.36 Z 0.02 product; 4462 of 91357 values differ).
-  composition.saha_mixture: the star's own mixture for the Saha-es extension when the TOPS data
-  are of another (interim) mixture.
+  The AG Car E1 table's 'bitwise patch' (log T >= 4.2, log rho >= -14 copied as text from
+  the older plain-TOPS table) is not needed: rebuilt here, X 0.36 Z 0.02 gives every value
+  of E1's rosseland_ext2 b28e97c5 and planck_ext2 dc482452.  NOT included: the 'Orion'
+  low-rho Planck stitch (planck_ext2orion 493f9d01, an X 0.36 Z 0.02 product; 4462 of
+  91357 values differ). composition.saha_mixture: the star's own mixture for the Saha-es
+  extension when the TOPS data are of another (interim) mixture.
 
-EOS = the code's general-EOS table dump (<hydro>/eos_table_dump) from a 1-cell shock_tube deck
-with the composition keys (eos_xh, eos_yhe, eos_a_metal) and the table range keys; the
-dump of the production binary is what the IC builder interpolates (bicubic spline).
+EOS = the code's general-EOS table dump (<hydro>/eos_table_dump) from a 1-cell shock_tube
+deck with the composition keys (eos_xh, eos_yhe, eos_a_metal) and the table range keys;
+the dump of the production binary is what the IC builder interpolates (bicubic spline).
 """
 import hashlib
 import json
@@ -89,7 +91,8 @@ def mixture_string(comp):
 def comp_hash(comp, mix, tops_src=None):
     key = dict(X=round(comp['X'], 10), Z=round(comp['Z'], 10), mix=mix,
                ferg=comp.get('ferguson_xz'), recipe=RECIPE_VERSION)
-    if tops_src:                # 10-16: the TOPS raw data (e.g. with/without the low-rho file)
+    # 10-16: the TOPS raw data (e.g. with/without the low-rho file)
+    if tops_src:
         key['tops'] = {k: md5(v) for k, v in sorted(tops_src.items()) if v}
     if comp.get('saha_mixture'):
         key['saha'] = comp['saha_mixture'].strip()
@@ -117,12 +120,14 @@ def tops_raw(cache, h, mix, spec_src, log):
             shutil.copyfile(src, fn)
             log('  TOPS %s: copied %s -> %s' % (part, src, fn))
         if not os.path.exists(fn):
-            log('  TOPS %s: fetching from LANL (fetch_tops.py %s)' % (part, ' '.join(args)))
+            log('  TOPS %s: fetching from LANL (fetch_tops.py %s)' % (part,
+                                                                      ' '.join(args)))
             env = dict(os.environ)
             env.setdefault('SSL_CERT_FILE', '/etc/ssl/ca-bundle.pem')
             try:
                 subprocess.run([sys.executable, os.path.join(PT, 'fetch_tops.py'), mix] +
-                               list(args) + [fn + '.tmp'], check=True, env=env, timeout=1800,
+                               list(args) + [fn + '.tmp'], check=True, env=env,
+                               timeout=1800,
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
                 os.rename(fn + '.tmp', fn)
             except Exception as e:                       # noqa: BLE001
@@ -177,7 +182,8 @@ class Ext2:
         kRxe = np.array([kRe, np.interp(ld_e + SLOPE_DEX, xs, kR)])
         abs_x = 10**kRxe - 10**ke[:2]
         if abs_x[0] > 0.0:
-            sR = (np.log10(abs_x[1]) - np.log10(abs_x[0]))/SLOPE_DEX if abs_x[1] > 0 else 1.0
+            sR = ((np.log10(abs_x[1]) - np.log10(abs_x[0]))/SLOPE_DEX if abs_x[1] > 0
+                  else 1.0)
             sR = float(np.clip(sR, 0.0, 1.0)) if sRo is None else sRo
             R[lo] = np.log10(10**ke[2:] + abs_x[0]*10**(sR*(lD[lo] - ld_e)))
         else:
@@ -214,7 +220,8 @@ class Ext2:
             _, _, sP, sR = self.extend_row(T[i]*KEV_K, lds[je:], np.log10(kR[i, je:]),
                                            np.log10(kP[i, je:]), lds[je])
             if jf > j14:
-                sP = float(np.clip(self.slope(lds[jf], lds[jf:], np.log10(kP[i, jf:])), 0, 1))
+                sP = float(np.clip(self.slope(lds[jf], lds[jf:], np.log10(kP[i, jf:])), 0,
+                                   1))
             rows.append((jf, je, sP, sR))
         sPs = self.smooth(lts, [r[2] for r in rows])
         sRs = self.smooth(lts, [r[3] for r in rows])
@@ -242,7 +249,8 @@ class Ext2:
         for f in os.listdir(d):
             if f.startswith(pre) and f.endswith(suf):
                 xs, zs = f[len(pre):-len(suf)].split('.')
-                nodes[(self._tag_val(xs, True), self._tag_val(zs, False))] = os.path.join(d, f)
+                nodes[(self._tag_val(xs, True),
+                       self._tag_val(zs, False))] = os.path.join(d, f)
         return nodes
 
     def _bracket(self, vals, v, logz=False):
@@ -283,8 +291,10 @@ class Ext2:
         else:
             F10, F01, F11 = rd(x1, z0)[2], rd(x0, z1)[2], rd(x1, z1)[2]
             F = (1 - wz)*((1 - wx)*F00 + wx*F10) + wz*((1 - wx)*F01 + wx*F11)
-        note = ('Ferguson+2005 GS98 %s: X %g..%g (w %.4f linear), Z %g..%g (w %.4f linear in '
-                'log Z)' % ('Rosseland' if kind == 'R' else 'Planck', x0, x1, wx, z0, z1, wz))
+        note = ('Ferguson+2005 GS98 %s: X %g..%g (w %.4f linear), Z %g..%g (w %.4f '
+                'linear in '
+                'log Z)' % ('Rosseland' if kind == 'R' else 'Planck', x0, x1, wx, z0, z1,
+                            wz))
         return t, r, F, note
 
     def lowT_field(self):
@@ -302,10 +312,12 @@ class Ext2:
             for i, t in enumerate(ts):
                 xs = rs + 3*t - 18.0
                 if which == 'R':
-                    R, _, _, _ = self.extend_row(10**t, xs, K[i], K[i], xs[0], None, sl[i])
+                    R, _, _, _ = self.extend_row(10**t, xs, K[i], K[i], xs[0], None,
+                                                 sl[i])
                     out.append(R)
                 else:
-                    _, P, _, _ = self.extend_row(10**t, xs, K[i], K[i], xs[0], sl[i], None)
+                    _, P, _, _ = self.extend_row(10**t, xs, K[i], K[i], xs[0], sl[i],
+                                                 None)
                     out.append(P)
             return np.array(out)
         return (tA, rows(tA, rA, KA, 'R'), tF, rows(tF, rF, KF, 'P'), noteR, noteP,
@@ -340,18 +352,25 @@ class Ext2:
         fp = os.path.join(outdir, 'planck_ext2_%s.txt' % tag)
         common = hdr + [
             'TOPS hi %s md5 %s; lo %s' % (self.tops['hi'], md5(self.tops['hi']),
-                                          ('%s md5 %s' % (self.tops['lo'], md5(self.tops['lo'])))
+                                          ('%s md5 %s' % (self.tops['lo'],
+                                                          md5(self.tops['lo'])))
                                           if self.tops.get('lo') else
-                                          'NONE (extension from log rho -14 in every TOPS row)'),
-            'BLEND linear in log T of log10 kappa over log T %.2f..%.2f (Ferguson below, TOPS '
-            'above); LOW-RHO EXTENSION below each source floor: Rosseland = Saha e-scattering + '
-            'absorption x (rho/rho_e)^s; Planck = kP_e (rho/rho_e)^s; s = local log slope over '
+                                          'NONE (extension from log rho -14 in every '
+                                          'TOPS row)'),
+            'BLEND linear in log T of log10 kappa over log T %.2f..%.2f (Ferguson below, '
+            'TOPS '
+            'above); LOW-RHO EXTENSION below each source floor: Rosseland = Saha '
+            'e-scattering + '
+            'absorption x (rho/rho_e)^s; Planck = kP_e (rho/rho_e)^s; s = local log '
+            'slope over '
             '0.6 dex clamped [0,1], boxcar-averaged +-0.1 dex in log T' % (LB0, LB1)]
-        write(fr, sR, ['AthenaK stellar Rosseland opacity table, log10 kappa_R [cm^2/g] on '
-                       '(log10 T[K], log10 rho[g/cm3]); INCLUDES electron scattering'] +
+        write(fr, sR,
+              ['AthenaK stellar Rosseland opacity table, log10 kappa_R [cm^2/g] on '
+               '(log10 T[K], log10 rho[g/cm3]); INCLUDES electron scattering'] +
               common + ['LOW T: ' + noteR, 'Read with star_opac_table (star_vet).'])
         write(fp, sP, ['AthenaK stellar Planck opacity table, log10 kappa_P [cm^2/g] on '
-                       '(log10 T[K], log10 rho[g/cm3]); ABSORPTION ONLY (no scattering)'] +
+                       '(log10 T[K], log10 rho[g/cm3]); ABSORPTION ONLY (no '
+                       'scattering)'] +
               common + ['LOW T: ' + noteP, 'Read with star_planck_table (star_vet).'])
         np.savez(os.path.join(outdir, 'build_fields.npz'), lT=lT, lD=lD, KR=KR, KP=KP,
                  tops_lt=np.array([a for a, b, c, d in info]),
@@ -373,8 +392,8 @@ def write(fn, S, comments):
 
 def opacity_tables(spec, cache, log=print):
     """-> dict(ross, planck, hash, mixture, notes); builds into cache/tables/<hash>/ once.
-    10-18: opacity.mesa_kap (default off) splices MESA's own low-T Rosseland kappa into the
-    recipe table (icstd/mesakap.py); the Planck table stays the recipe's."""
+    10-18: opacity.mesa_kap (default off) splices MESA's own low-T Rosseland kappa into
+    the recipe table (icstd/mesakap.py); the Planck table stays the recipe's."""
     out = _opacity_tables(spec, cache, log)
     if spec.get('opacity', {}).get('mesa_kap'):
         from . import mesakap as MK
@@ -400,14 +419,18 @@ def _opacity_tables(spec, cache, log=print):
         os.makedirs(outdir, exist_ok=True)
         mixfile = os.path.join(outdir, 'mixture.txt')
         open(mixfile, 'w').write(mix + '\n')
-        if comp.get('saha_mixture'):     # the star's own mixture for the Saha-es extension
+        # the star's own mixture for the Saha-es extension
+        if comp.get('saha_mixture'):
             mixfile = os.path.join(outdir, 'mixture_saha.txt')   # (when TOPS is interim)
             open(mixfile, 'w').write(comp['saha_mixture'].strip() + '\n')
-        tops = tops_raw(cache, h, mix, dict(hi=op.get('tops_hi'), lo=op.get('tops_lo')), log)
+        tops = tops_raw(cache, h, mix, dict(hi=op.get('tops_hi'), lo=op.get('tops_lo')),
+                        log)
         ferg = op.get('ferguson_dir', os.path.join(cache, 'raw', 'ferguson05'))
-        log('  opacity: building ext2 for X %g Z %g (hash %s)' % (comp['X'], comp['Z'], h))
+        log('  opacity: building ext2 for X %g Z %g (hash %s)' % (comp['X'], comp['Z'],
+                                                                  h))
         b = Ext2(ferg, tops, mixfile, comp['X'], comp['Z'], log)
-        hdr = ['tools/ic_star ext2 table, recipe %s; composition X %g Y %g Z %g, mixture %s '
+        hdr = ['tools/ic_star ext2 table, recipe %s; composition X %g Y %g Z %g, mixture '
+               '%s '
                '(TOPS number fractions in mixture.txt)' % (RECIPE_VERSION, comp['X'],
                                                            comp['Y'], comp['Z'],
                                                            comp.get('mixture', 'GS98'))]
@@ -509,8 +532,9 @@ def eos_dump(spec, cache, log=print):
     os.makedirs(d, exist_ok=True)
     deck = os.path.join(d, 'dump.athinput')
     am = comp.get('a_metal', 16.0)
-    open(deck, 'w').write(EOS_DECK.format(X=repr(comp['X']), Y=repr(comp['Y']), am=repr(am),
-                                          out=out, **{k: repr(v) for k, v in rng.items()}))
+    open(deck, 'w').write(EOS_DECK.format(X=repr(comp['X']), Y=repr(comp['Y']),
+                                          am=repr(am), out=out,
+                                          **{k: repr(v) for k, v in rng.items()}))
     binary = e.get('binary', spec['_cfg']['eos_binary'])
     log('  EOS: dumping with %s (md5 %s)' % (binary, md5(binary)))
     env = dict(os.environ, OMP_NUM_THREADS='1')

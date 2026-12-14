@@ -1,30 +1,43 @@
 #!/usr/bin/env python3
-"""remap_e1w.py (e1remap-1014): AthenaK restart (star_vet + rad_vet, general EOS, spherical polar) ->
-2x-lateral narrow-wedge initial state for problem/star_ic_remap_file (pgen star_vet, branch e1remap-1014).
+"""remap_e1w.py (e1remap-1014): AthenaK restart (star_vet + rad_vet, general EOS,
+spherical polar) -> 2x-lateral narrow-wedge initial state for problem/star_ic_remap_file
+(pgen star_vet, branch e1remap-1014).
 
-usage: python3 remap_e1w.py RST TEMPLATE_DECK OUTDIR [--x2min A --x2max B] [--dphi D] [--phi0 auto|IDX]
+usage: python3 remap_e1w.py RST TEMPLATE_DECK OUTDIR [--x2min A --x2max B] [--dphi D]
+[--phi0 auto|IDX]
                             [--refine 2] [--blend W] [--name NAME]
   RST            parent restart file (single file, double precision)
-  TEMPLATE_DECK  child deck (narrow wedge; its <mesh> x2min/x2max/x3min/x3max/nx2/nx3 define the child grid;
+  TEMPLATE_DECK  child deck (narrow wedge; its <mesh> x2min/x2max/x3min/x3max/nx2/nx3
+  define the child grid;
                  radial keys must equal the parent's)
-  OUTDIR         writes NAME.remap (binary, see FORMAT), NAME.athinput (deck + start keys), NAME.remap.txt (diagnostics)
-  --phi0 auto    parent phi offset (in parent cells) of the sub-wedge with the smallest seam mismatch; or an integer
+  OUTDIR         writes NAME.remap (binary, see FORMAT), NAME.athinput (deck + start
+  keys), NAME.remap.txt (diagnostics)
+  --phi0 auto    parent phi offset (in parent cells) of the sub-wedge with the smallest
+  seam mismatch; or an integer
   --blend W      seam blend half-width in CHILD cells (default 8)
 
 Method (all per radial index i, including the x1 ghosts; the radial grid is copied):
-  1. parent sub-wedge = parent cells covering the child's theta/phi range (theta must coincide with parent faces).
-  2. conservative prolongation x2 laterally: q_c = q_p + s_th (thbar_c - thbar_p) + s_ph (phbar_c - phbar_p) with volume
-     centroids (spherical weights cos a - cos b), MC-limited slopes, then a Barth-Jespersen clip to the parent 3x3
-     neighbourhood (monotone).  Variables: rho, m1, m2, m3, eint (restart slab w0(IEN)), E, F1, F2, F3, f0x1.
-     rho*Phi per parent cell from the parent (u0(IEN) - KE - eint); ET_c = eint_c + KE_c + rho_c Phi_p, and the KE
-     non-linearity of each parent cell is added uniformly to its children's eint (ET exact per parent cell).
-  3. periodic seams: pairwise exchange across each seam: the cells d = 0..W-1 from the seam on either side
-     (equal volumes: phi uniform; theta range symmetric about pi/2) mix as q_L' = (1-a) q_L + a q_R, a = 0.5 (1 - d/W)
-     -> seam jump 0, every pair sum (so every shell sum) exact.  Variables: rho, m1-3, ET, E, F1-3, f0x1.
-FORMAT (little endian): 'HSREMAP1' | int32 [ver=1, ng, nx1, nx2, nx3, nhyd=5, nm1=4, 0] | float64 [t, x1min, x1max, x2min,
-  x2max, x3min, x3max] | uint64 npgen | npgen bytes (parent PGEN block: Picard window + star_ic_equil a_ref trailer) |
-  float64 hydro u0 [5][nx3+2ng][nx2+2ng][nx1+2ng] | m1 u0 [4][..] | f0x1 [nx3+2ng][nx2+2ng][nx1+2ng+1]
-  (lateral ghosts = periodic images of the child, x1 ghosts = the parent's, prolonged).
+  1. parent sub-wedge = parent cells covering the child's theta/phi range (theta must
+  coincide with parent faces). 2. conservative prolongation x2 laterally: q_c = q_p + s_th
+  (thbar_c - thbar_p) + s_ph (phbar_c - phbar_p) with volume
+     centroids (spherical weights cos a - cos b), MC-limited slopes, then a
+     Barth-Jespersen clip to the parent 3x3 neighbourhood (monotone).  Variables: rho, m1,
+     m2, m3, eint (restart slab w0(IEN)), E, F1, F2, F3, f0x1. rho*Phi per parent cell
+     from the parent (u0(IEN) - KE - eint); ET_c = eint_c + KE_c + rho_c Phi_p, and the KE
+     non-linearity of each parent cell is added uniformly to its children's eint (ET exact
+     per parent cell).
+  3. periodic seams: pairwise exchange across each seam: the cells d = 0..W-1 from the
+  seam on either side
+     (equal volumes: phi uniform; theta range symmetric about pi/2) mix as q_L' = (1-a)
+     q_L + a q_R, a = 0.5 (1 - d/W)
+     -> seam jump 0, every pair sum (so every shell sum) exact.  Variables: rho, m1-3, ET,
+     E, F1-3, f0x1.
+FORMAT (little endian): 'HSREMAP1' | int32 [ver=1, ng, nx1, nx2, nx3, nhyd=5, nm1=4, 0] |
+float64 [t, x1min, x1max, x2min,
+  x2max, x3min, x3max] | uint64 npgen | npgen bytes (parent PGEN block: Picard window +
+  star_ic_equil a_ref trailer) | float64 hydro u0 [5][nx3+2ng][nx2+2ng][nx1+2ng] | m1 u0
+  [4][..] | f0x1 [nx3+2ng][nx2+2ng][nx1+2ng+1] (lateral ghosts = periodic images of the
+  child, x1 ghosts = the parent's, prolonged).
 """
 import argparse
 import hashlib
@@ -32,11 +45,11 @@ import math
 import os
 import re
 import struct
-import sys
 
 import numpy as np
 
-MAGICS = [b'PGENST01', b'RTWARM01', b'M1PRED01', b'M1TIME2A', b'M1ONEP01', b'M1MRWIN1', b'EINTRST1', b'CKRST001',
+MAGICS = [b'PGENST01', b'RTWARM01', b'M1PRED01', b'M1TIME2A', b'M1ONEP01', b'M1MRWIN1',
+          b'EINTRST1', b'CKRST001',
           b'M1CTRLX1', b'M1RSSIG1', b'M1VGDAS1', b'M1CSK1S1', b'M1ROTAV1']
 
 
@@ -53,12 +66,14 @@ def parse_params(txt):
         if '=' in s and blk is not None:
             k, v = s.split('=', 1)
             # (problem/he_*: the star keys before their rename to star_*)
-            out[re.sub('^problem/he_', 'problem/star_', blk + '/' + k.strip())] = v.strip()
+            out[re.sub('^problem/he_', 'problem/star_',
+                       blk + '/' + k.strip())] = v.strip()
     return out
 
 
 def read_rst(fn):
-    """returns dict: params, time, dt, ncycle, nmb, lloc, blocks, data_off, data_size, mesh/mb dims, slab offsets."""
+    """returns dict: params, time, dt, ncycle, nmb, lloc, blocks, data_off, data_size,
+    mesh/mb dims, slab offsets."""
     fsz = os.path.getsize(fn)
     with open(fn, 'rb') as f:
         head = f.read(min(fsz, 4 << 20))
@@ -92,7 +107,9 @@ def read_rst(fn):
             data_off = f.tell()
             break
     if data_off + nmb * data_size != fsz:
-        raise SystemExit('restart size mismatch: off %d + %d x %d != %d' % (data_off, nmb, data_size, fsz))
+        raise SystemExit('restart size mismatch: off %d + %d x %d != %d' % (data_off, nmb,
+                                                                            data_size,
+                                                                            fsz))
     ng = mi[0]
     n1, n2, n3 = bi[1] + 2 * ng, bi[2] + 2 * ng, bi[3] + 2 * ng
     nc = n1 * n2 * n3
@@ -109,40 +126,54 @@ def read_rst(fn):
     nrss = i32(b'M1RSSIG1', 1)
     nvgd = i32(b'M1VGDAS1', 1)
     ncsk = i32(b'M1CSK1S1', 1)
-    nra = struct.unpack_from('<q', blocks[b'M1ROTAV1'], 8)[0] if b'M1ROTAV1' in blocks else 0
+    nra = struct.unpack_from('<q', blocks[b'M1ROTAV1'],
+                             8)[0] if b'M1ROTAV1' in blocks else 0
     nwarm = i32(b'RTWARM01', 0)
     if b'CKRST001' in blocks:
         raise SystemExit('implicit-ck restart state not supported')
     if neint != 1:
-        raise SystemExit('expected one general-EOS internal energy slab, header says %d' % neint)
-    tail = 3 + nwarm + npred + nt2 + neint + nctr + nrss + nvgd + ncsk + nra  # wtemp, p, Gamma1 + ...
+        raise SystemExit('expected one general-EOS internal energy slab, header says '
+                         '%d' % neint)
+    # wtemp, p, Gamma1 + ...
+    tail = 3 + nwarm + npred + nt2 + neint + nctr + nrss + nvgd + ncsk + nra
     sol = None
     for nh in (5, 6, 7, 8):
         for f2 in (0, 1):
             for f3 in (0, f2):
-                tot = nc * (nh + 4) + n3 * n2 * (n1 + 1) + f2 * n3 * (n2 + 1) * n1 + f3 * (n3 + 1) * n2 * n1 + tail * nc
+                tot = (nc * (nh + 4) + n3 * n2 * (n1 + 1) + f2 * n3 * (n2 + 1) * n1
+                       + f3 * (n3 + 1) * n2 * n1 + tail * nc)
                 if tot * 8 == data_size:
                     sol = (nh, f2, f3)
     if sol is None:
-        raise SystemExit('cannot decode the per-MeshBlock record (data_size %d)' % data_size)
+        raise SystemExit('cannot decode the per-MeshBlock record (data_size '
+                         '%d)' % data_size)
     nh, f2, f3 = sol
     o = 0
     off = {}
-    off['hyd'] = o; o += nh * nc
-    off['vet'] = o; o += 4 * nc
-    off['f0x1'] = o; o += n3 * n2 * (n1 + 1)
+    off['hyd'] = o
+    o += nh * nc
+    off['vet'] = o
+    o += 4 * nc
+    off['f0x1'] = o
+    o += n3 * n2 * (n1 + 1)
     o += f2 * n3 * (n2 + 1) * n1 + f3 * (n3 + 1) * n2 * n1
-    off['wtemp'] = o; o += nc
+    off['wtemp'] = o
+    o += nc
     o += 2 * nc + nwarm * nc + npred * nc + nt2 * nc
-    off['eint'] = o; o += nc
-    return dict(fn=fn, params=par, ptxt=ptxt, time=t, dt=dt, ncycle=ncyc, nmb=nmb, lloc=lloc, blocks=blocks,
-                order=order, data_off=data_off, data_size=data_size, ng=ng, mesh=mi[1:4], mb=bi[1:4],
+    off['eint'] = o
+    o += nc
+    return dict(fn=fn, params=par, ptxt=ptxt, time=t, dt=dt, ncycle=ncyc, nmb=nmb,
+                lloc=lloc, blocks=blocks,
+                order=order, data_off=data_off, data_size=data_size, ng=ng, mesh=mi[1:4],
+                mb=bi[1:4],
                 rsz=rsz, n=(n1, n2, n3), nh=nh, trans=(f2, f3), off=off,
-                counts=dict(npred=npred, nt2=nt2, neint=neint, nctr=nctr, nrss=nrss, nvgd=nvgd, ncsk=ncsk, nra=nra))
+                counts=dict(npred=npred, nt2=nt2, neint=neint, nctr=nctr, nrss=nrss,
+                            nvgd=nvgd, ncsk=ncsk, nra=nra))
 
 
 def gather(R, key, nvar, face1=False):
-    """global array [nvar][NX3][NX2][n1(+1)]: lateral ACTIVE cells, radial incl. ghosts (one MeshBlock radially)."""
+    """global array [nvar][NX3][NX2][n1(+1)]: lateral ACTIVE cells, radial incl. ghosts
+    (one MeshBlock radially)."""
     ng = R['ng']
     n1, n2, n3 = R['n']
     NX1, NX2, NX3 = R['mesh']
@@ -157,19 +188,22 @@ def gather(R, key, nvar, face1=False):
         lx1, lx2, lx3, lev, _ = R['lloc'][m]
         base = m * rec + R['off'][key]
         a = np.asarray(mm[base:base + nvar * n3 * n2 * m1]).reshape(nvar, n3, n2, m1)
-        out[:, lx3 * b3:(lx3 + 1) * b3, lx2 * b2:(lx2 + 1) * b2, :] = a[:, ng:ng + b3, ng:ng + b2, :]
+        out[:, lx3 * b3:(lx3 + 1) * b3, lx2 * b2:(lx2 + 1) * b2, :] = a[:, ng:ng + b3,
+                                                                        ng:ng + b2, :]
     return out
 
 
 def th_geom(f):
     w = np.cos(f[:-1]) - np.cos(f[1:])
-    cen = ((np.sin(f[1:]) - f[1:] * np.cos(f[1:])) - (np.sin(f[:-1]) - f[:-1] * np.cos(f[:-1]))) / w
+    cen = ((np.sin(f[1:]) - f[1:] * np.cos(f[1:]))
+           - (np.sin(f[:-1]) - f[:-1] * np.cos(f[:-1]))) / w
     return w, cen
 
 
 def mc(dl, dr, dc):
     s = np.where(dl * dr > 0, 1.0, 0.0)
-    return s * np.sign(dc) * np.minimum(np.minimum(2 * np.abs(dl), 2 * np.abs(dr)), np.abs(dc))
+    return s * np.sign(dc) * np.minimum(np.minimum(2 * np.abs(dl), 2 * np.abs(dr)),
+                                        np.abs(dc))
 
 
 def prolong(q, thc_p, thc_c, phc_p, phc_c):
@@ -185,7 +219,7 @@ def prolong(q, thc_p, thc_c, phc_p, phc_c):
     pR = (q[2:, 1:-1] - q[1:-1, 1:-1]) / (phc_p[2:] - phc_p[1:-1])[:, None, None]
     pC = (q[2:, 1:-1] - q[:-2, 1:-1]) / (phc_p[2:] - phc_p[:-2])[:, None, None]
     sp = mc(pL, pR, pC)
-    K, J, I = qc.shape
+    K, J, NI = qc.shape
     dth = (thc_c.reshape(J, 2) - thc_p[1:-1, None])  # [J,2]
     dph = (phc_c.reshape(K, 2) - phc_p[1:-1, None])  # [K,2]
     # Barth-Jespersen clip on the 3x3 neighbourhood
@@ -197,11 +231,12 @@ def prolong(q, thc_p, thc_c, phc_p, phc_c):
         for b in range(2):
             d = st * dth[None, :, b, None] + sp * dph[:, a, None, None]
             with np.errstate(divide='ignore', invalid='ignore'):
-                r = np.where(d > 0, (qmax - qc) / d, np.where(d < 0, (qmin - qc) / d, 1.0))
+                r = np.where(d > 0, (qmax - qc) / d,
+                             np.where(d < 0, (qmin - qc) / d, 1.0))
             alpha = np.minimum(alpha, np.clip(r, 0.0, 1.0))
     st = st * alpha
     sp = sp * alpha
-    out = np.empty((2 * K, 2 * J, I))
+    out = np.empty((2 * K, 2 * J, NI))
     for a in range(2):
         for b in range(2):
             out[a::2, b::2] = qc + st * dth[None, :, b, None] + sp * dph[:, a, None, None]
@@ -209,7 +244,8 @@ def prolong(q, thc_p, thc_c, phc_p, phc_c):
 
 
 def blend_axis(q, axis, W):
-    """pairwise conservative seam exchange along axis (0 = phi, 1 = theta) of q [K, J, I] (in place)."""
+    """pairwise conservative seam exchange along axis (0 = phi, 1 = theta) of q [K, J, I]
+    (in place)."""
     N = q.shape[axis]
     for d in range(W):
         a = 0.5 * (1.0 - d / W)
@@ -231,7 +267,8 @@ def seam_metric(q, axis, isl):
     N = qq.shape[axis]
     seam = np.take(qq, 0, axis=axis) - np.take(qq, N - 1, axis=axis)
     inner = np.diff(qq, axis=axis)
-    return float(np.sqrt(np.mean(seam ** 2)) / np.sqrt(np.mean(inner ** 2))), float(np.sqrt(np.mean(seam ** 2)))
+    return (float(np.sqrt(np.mean(seam ** 2)) / np.sqrt(np.mean(inner ** 2))),
+            float(np.sqrt(np.mean(seam ** 2))))
 
 
 def main():
@@ -243,8 +280,10 @@ def main():
     ap.add_argument('--refine', type=int, default=2)
     ap.add_argument('--blend', type=int, default=8)
     ap.add_argument('--name', default='e1w_remap')
-    ap.add_argument('--kefrac', type=float, default=0.01, help='cap of the sub-cell KE taken from eint (fraction of eint_p)')
-    ap.add_argument('--rmin_metric', type=float, default=1.0e13, help='seam/phi0 metric radial range (cm)')
+    ap.add_argument('--kefrac', type=float, default=0.01,
+                    help='cap of the sub-cell KE taken from eint (fraction of eint_p)')
+    ap.add_argument('--rmin_metric', type=float, default=1.0e13,
+                    help='seam/phi0 metric radial range (cm)')
     ap.add_argument('--rmax_metric', type=float, default=3.5e13)
     a = ap.parse_args()
     if a.refine != 2:
@@ -264,25 +303,33 @@ def main():
     P('parent rst', a.rst, 'size', os.path.getsize(a.rst))
     P('  t = %.17g  dt = %.17g  ncycle %d  nmb %d  mesh %s  meshblock %s  ng %d' %
       (R['time'], R['dt'], R['ncycle'], R['nmb'], R['mesh'], R['mb'], R['ng']))
-    P('  blocks', R['order'], ' nhydro', R['nh'], ' f0x2/f0x3', R['trans'], ' counts', R['counts'])
+    P('  blocks', R['order'], ' nhydro', R['nh'], ' f0x2/f0x3', R['trans'], ' counts',
+      R['counts'])
     if 'problem/star_ic_rad_atm_na' in par:
-        raise SystemExit('parent used star_ic_rad_atm_post (a_ref in the input): not supported')
+        raise SystemExit('parent used star_ic_rad_atm_post (a_ref in the input): not '
+                         'supported')
     if par.get('problem/mlt_closure', 'frozen') != 'frozen':
         raise SystemExit('parent mlt_closure must be frozen')
     pg = R['blocks'].get(b'PGENST01', b'')
-    if dk.get('problem/star_ic_equil', 'false').lower() in ('true', '1') and pg[-8:] != b'HSDICE01':
-        raise SystemExit('child deck has star_ic_equil = true but the parent rst carries no star_ic_equil a_ref trailer')
-    for k in ('problem/mlt_ramp_start', 'problem/mlt_ramp_time', 'problem/star_gm', 'problem/star_ic_file',
+    if dk.get('problem/star_ic_equil',
+              'false').lower() in ('true', '1') and pg[-8:] != b'HSDICE01':
+        raise SystemExit('child deck has star_ic_equil = true but the parent rst carries '
+                         'no star_ic_equil a_ref trailer')
+    for k in ('problem/mlt_ramp_start', 'problem/mlt_ramp_time', 'problem/star_gm',
+              'problem/star_ic_file',
               'rad_vet/implicit_flux_x1min', 'problem/star_sponge_r0', 'hydro/wb_rmax'):
         if par.get(k) != dk.get(k):
-            P('  NOTE key differs parent -> child deck: %s: %s -> %s' % (k, par.get(k), dk.get(k)))
+            P('  NOTE key differs parent -> child deck: %s: %s -> %s' % (k, par.get(k),
+                                                                         dk.get(k)))
     # radial grid identical
     rkeys = sorted(k for k in set(list(par) + list(dk)) if k.startswith('mesh/') and
-                   (k.startswith('mesh/x1') or 'stretch_r' in k or k in ('mesh/nx1', 'mesh/nghost')))
+                   (k.startswith('mesh/x1') or 'stretch_r' in k
+                    or k in ('mesh/nx1', 'mesh/nghost')))
     bad = []
     for k in rkeys:
         pv, cv = par.get(k), dk.get(k)
-        dflt = '2' if k == 'mesh/nghost' else '0'   # GridKeyDefault (main.cpp): absent use_* = false, coeffs 0
+        # GridKeyDefault (main.cpp): absent use_* = false, coeffs 0
+        dflt = '2' if k == 'mesh/nghost' else '0'
         pv = {'true': '1', 'false': '0'}.get((pv or dflt).lower(), pv or dflt)
         cv = {'true': '1', 'false': '0'}.get((cv or dflt).lower(), cv or dflt)
         try:
@@ -311,14 +358,19 @@ def main():
     nj = cn2 // 2
     nk = cn3 // 2
     j0 = int(round(j0f))
-    if abs(j0f - j0) > 1e-6 or abs((c2b - c2a) / dth_p - nj) > 1e-6 or abs((c3b - c3a) / dph_p - nk) > 1e-6:
-        raise SystemExit('child wedge is not an integer number of parent cells (or nx not 2x)')
+    if abs(j0f - j0) > 1e-6 or abs((c2b - c2a) / dth_p
+                                   - nj) > 1e-6 or abs((c3b - c3a) / dph_p - nk) > 1e-6:
+        raise SystemExit('child wedge is not an integer number of parent cells (or nx '
+                         'not 2x)')
     if abs(c2a + c2b - math.pi) > 1e-12:
-        raise SystemExit('child theta range must be symmetric about pi/2 (equal-volume seam pairs)')
+        raise SystemExit('child theta range must be symmetric about pi/2 (equal-volume '
+                         'seam pairs)')
     per2 = abs((p2b - p2a) - math.pi / 3) < 1e-12 or par.get('mesh/ix2_bc') == 'periodic'
-    P('  parent theta [%.15g, %.15g] %d, phi [%.15g, %.15g] %d; child theta [%.15g, %.15g] %d, phi [%.15g, %.15g] %d'
+    P('  parent theta [%.15g, %.15g] %d, phi [%.15g, %.15g] %d; child theta [%.15g, '
+      '%.15g] %d, phi [%.15g, %.15g] %d'
       % (p2a, p2b, NX2, p3a, p3b, NX3, c2a, c2b, cn2, c3a, c3b, cn3))
-    P('  sub-wedge: parent theta cells %d..%d (%d), phi %d cells' % (j0, j0 + nj - 1, nj, nk))
+    P('  sub-wedge: parent theta cells %d..%d (%d), phi %d cells' % (j0, j0 + nj - 1, nj,
+                                                                     nk))
 
     # ---- parent arrays
     hyd = gather(R, 'hyd', R['nh'])[:5]
@@ -326,11 +378,13 @@ def main():
     f01 = gather(R, 'f0x1', 1, face1=True)[0]
     eint = gather(R, 'eint', 1)[0]
     rho = hyd[0]
-    if R['nmb'] > 1:   # MeshBlock placement check: jumps across MeshBlock borders vs elsewhere
+    # MeshBlock placement check: jumps across MeshBlock borders vs elsewhere
+    if R['nmb'] > 1:
         b2, b3 = R['mb'][1], R['mb'][2]
         isl0 = slice(R['ng'], R['ng'] + R['mesh'][0])
         for nm, q in (('rho', rho), ('eint', None), ('E', None)):
-            q = rho if nm == 'rho' else (gather(R, 'eint', 1)[0] if nm == 'eint' else gather(R, 'vet', 1)[0])
+            q = rho if nm == 'rho' else (gather(R, 'eint', 1)[0] if nm == 'eint'
+                                         else gather(R, 'vet', 1)[0])
             q = q[:, :, isl0]
             out = []
             for ax, b in ((1, b2), (0, b3)):
@@ -339,27 +393,33 @@ def main():
                 bord = [n for n in range(N) if (n + 1) % b == 0]
                 oth = [n for n in range(N) if (n + 1) % b != 0]
                 out.append(float(np.sqrt(np.mean(np.take(dq, bord, axis=ax) ** 2)) /
-                                 np.sqrt(np.mean(np.take(dq, oth, axis=ax) ** 2))) if bord else float('nan'))
-            P('  MeshBlock-border check %-4s rms jump across borders / elsewhere: theta %.3f phi %.3f' % (nm, out[0], out[1]))
+                                 np.sqrt(np.mean(np.take(dq, oth, axis=ax) ** 2)))
+                           if bord else float('nan'))
+            P('  MeshBlock-border check %-4s rms jump across borders / elsewhere: theta '
+              '%.3f phi %.3f' % (nm, out[0], out[1]))
     ke = 0.5 * (hyd[1] ** 2 + hyd[2] ** 2 + hyd[3] ** 2) / rho
     rphi = hyd[4] - ke - eint
     phi = rphi / rho
-    n1t = rho.shape[2]
+    n1t = rho.shape[2]  # noqa: F841
     isl = slice(ng, ng + NX1)
     ps = phi[:, :, isl]
-    spread = np.max(np.abs(ps - ps.mean(axis=(0, 1))[None, None]) / np.maximum(np.abs(ps.mean(axis=(0, 1))), 1e-300))
-    P('  rho*Phi from the parent (ET - KE - eint): Phi lateral spread (max rel, active) %.3e; min eint %.4e, min rho %.4e'
+    spread = np.max(np.abs(ps - ps.mean(axis=(0, 1))[None, None])
+                    / np.maximum(np.abs(ps.mean(axis=(0, 1))), 1e-300))
+    P('  rho*Phi from the parent (ET - KE - eint): Phi lateral spread (max rel, active) '
+      '%.3e; min eint %.4e, min rho %.4e'
       % (spread, eint.min(), rho.min()))
 
     # parent geometry (with wrap for the halo)
     thf_p = p2a + dth_p * np.arange(NX2 + 1)
     wth_p, thc_p = th_geom(thf_p)
-    phc_p = p3a + dph_p * (np.arange(NX3) + 0.5)
+    phc_p = p3a + dph_p * (np.arange(NX3) + 0.5)  # noqa: F841
 
     # ---- phi offset
     jsl = slice(j0, j0 + nj)
-    # metric radial range: cells whose... use the parent x1 centres are unknown; use index range of the radial window by
-    # the IC's cell radii is not available -> metric over all active radial cells weighted equally (rmin/rmax unused)
+    # metric radial range: cells whose... use the parent x1 centres are unknown; use index
+    # range of the radial window by the IC's cell radii is not available -> metric over
+    # all active radial cells weighted equally (rmin/rmax unused)
+
     def mism(k0):
         kL = (k0 + nk - 1) % NX3
         s = 0.0
@@ -372,7 +432,8 @@ def main():
     if a.phi0 == 'auto':
         scores = [mism(k) for k in range(NX3)]
         k0 = int(np.argmin(scores))
-        P('  phi0 auto: parent phi cell offset %d (seam mismatch / mean adjacent jump %.3f; k0=0: %.3f; median %.3f)'
+        P('  phi0 auto: parent phi cell offset %d (seam mismatch / mean adjacent jump '
+          '%.3f; k0=0: %.3f; median %.3f)'
           % (k0, scores[k0], scores[0], float(np.median(scores))))
     else:
         k0 = int(a.phi0)
@@ -421,15 +482,19 @@ def main():
     def coarsen(x):  # children [2K,2J,I] (volume-weighted sum) -> parent [K,J,I] sums
         y = x * vc
         return y[0::2, 0::2] + y[1::2, 0::2] + y[0::2, 1::2] + y[1::2, 1::2]
-    # velocities: v_c = vbar_p + alpha_p dv_c, vbar_p = m_p/rho_p (mass-weighted mean), dv_c = the limited-linear velocity
-    # deviation with its mass-weighted mean removed (momentum exact for any alpha); the KE this adds (alpha^2 dKE1, >= 0)
-    # is capped at kefrac x eint_p per parent cell and taken from the children's eint (ET exact per parent cell)
+    # velocities: v_c = vbar_p + alpha_p dv_c, vbar_p = m_p/rho_p (mass-weighted mean),
+    # dv_c = the limited-linear velocity deviation with its mass-weighted mean removed
+    # (momentum exact for any alpha); the KE this adds (alpha^2 dKE1, >= 0) is capped at
+    # kefrac x eint_p per parent cell and taken from the children's eint (ET exact per
+    # parent cell)
     mass_c = coarsen(rc)
     dke1 = np.zeros_like(rc[0::2, 0::2])
     dv = {}
     for n in (1, 2, 3):
-        vb = up(hyd[n][np.ix_(kidx[1:-1], jidx[1:-1])] / rho[np.ix_(kidx[1:-1], jidx[1:-1])])
-        vl = prolong((hyd[n] / rho)[np.ix_(kidx, jidx)], thc_h, thc_c_par, phc_h, phc_c) - vb
+        vb = up(hyd[n][np.ix_(kidx[1:-1], jidx[1:-1])] / rho[np.ix_(kidx[1:-1],
+                                                                    jidx[1:-1])])
+        vl = prolong((hyd[n] / rho)[np.ix_(kidx, jidx)], thc_h, thc_c_par, phc_h,
+                     phc_c) - vb
         vl = vl - up(coarsen(rc * vl) / mass_c)
         dv[n] = (vb, vl)
         dke1 += coarsen(0.5 * rc * vl ** 2)
@@ -443,9 +508,11 @@ def main():
     kec = 0.5 * (ch['vet'] ** 2 + ch['m2'] ** 2 + ch['m3'] ** 2) / rc
     dke = (ke_s * vp - coarsen(kec)) / vp  # = -alpha^2 dKE1 (<= 0) up to round-off
     ch['eint'] = ch['eint'] + up(dke)
-    P('  velocity slopes: KE added by the sub-cell velocity structure taken from eint, capped at %.3g eint_p: max %.3e of eint_p;'
+    P('  velocity slopes: KE added by the sub-cell velocity structure taken from eint, '
+      'capped at %.3g eint_p: max %.3e of eint_p;'
       ' alpha < 1 in %d of %d parent cells (min alpha %.3f)' %
-      (a.kefrac, float(np.max(np.abs(dke) / e_s)), int(np.sum(alpha < 1)), alpha.size, float(alpha.min())))
+      (a.kefrac, float(np.max(np.abs(dke) / e_s)), int(np.sum(alpha < 1)), alpha.size,
+       float(alpha.min())))
     for n in (1, 2, 3):
         mp = hyd[n][np.ix_(kidx[1:-1], jidx[1:-1])] * vp
         P('  momentum m%d per parent cell: max |sum children - parent| / max|m| %.3e' %
@@ -459,9 +526,11 @@ def main():
         sc = coarsen(xc).sum(axis=(0, 1))
         sp_ = (xp * vp).sum(axis=(0, 1))
         return float(np.max(np.abs(sc - sp_) / np.maximum(np.abs(sp_), 1e-300)))
-    psub = {'rho': rho, 'ET': hyd[4], 'E': m1[0], 'eint': eint, 'vet': hyd[1], 'F1': m1[1], 'f0x1': f01}
+    psub = {'rho': rho, 'ET': hyd[4], 'E': m1[0], 'eint': eint, 'vet': hyd[1],
+            'F1': m1[1], 'f0x1': f01}
     for nm in ('rho', 'ET', 'E', 'eint', 'f0x1'):
-        P('  prolongation conservation per shell (max rel over all radial cells) %-5s %.3e' %
+        P('  prolongation conservation per shell (max rel over all radial cells) %-5s '
+          '%.3e' %
           (nm, relerr_shell(ch[nm], psub[nm][np.ix_(kidx[1:-1], jidx[1:-1])])))
     # seams before
     msl = slice(ng, ng + NX1)
@@ -472,36 +541,44 @@ def main():
     pre['vr'] = (seam_metric(vr0, 0, msl)[0], seam_metric(vr0, 1, msl)[0])
     # ---- blend seams (conservative)
     W = a.blend
-    shell0 = {nm: (ch[nm] * vc).sum(axis=(0, 1)) for nm in ('rho', 'ET', 'E', 'vet', 'f0x1')}
+    shell0 = {nm: (ch[nm] * vc).sum(axis=(0, 1))
+              for nm in ('rho', 'ET', 'E', 'vet', 'f0x1')}
     for nm in ('rho', 'vet', 'm2', 'm3', 'ET', 'E', 'F1', 'F2', 'F3', 'f0x1'):
         blend_axis(ch[nm], 0, W)
         blend_axis(ch[nm], 1, W)
     for nm in ('rho', 'ET', 'E', 'vet', 'f0x1'):
         s1 = (ch[nm] * vc).sum(axis=(0, 1))
         P('  blend conservation per shell %-5s max rel %.3e' %
-          (nm, float(np.max(np.abs(s1 - shell0[nm]) / np.maximum(np.abs(shell0[nm]), 1e-300)))))
+          (nm, float(np.max(np.abs(s1 - shell0[nm]) / np.maximum(np.abs(shell0[nm]),
+                                                                 1e-300)))))
     kec = 0.5 * (ch['vet'] ** 2 + ch['m2'] ** 2 + ch['m3'] ** 2) / ch['rho']
     eic = ch['ET'] - kec - ch['rho'] * up(phi_s)
-    P('  after blend: min eint %.4e (min eint/parent-min %.3f), min rho %.4e, min E %.4e' %
+    P('  after blend: min eint %.4e (min eint/parent-min %.3f), min rho %.4e, min E '
+      '%.4e' %
       (eic.min(), eic.min() / eint.min(), ch['rho'].min(), ch['E'].min()))
     if eic.min() <= 0:
         raise SystemExit('non-positive eint after the blend')
     vr1 = ch['vet'] / ch['rho']
-    P('  seam metric = rms(seam jump)/rms(adjacent jump), active radial cells: [phi seam, theta seam] before -> after (W=%d)' % W)
+    P('  seam metric = rms(seam jump)/rms(adjacent jump), active radial cells: [phi '
+      'seam, theta seam] before -> after (W=%d)' % W)
     for nm in ('rho', 'ET', 'E', 'vet'):
         post = (seam_metric(ch[nm], 0, msl)[0], seam_metric(ch[nm], 1, msl)[0])
-        P('    %-4s [%.3f, %.3f] -> [%.2e, %.2e]' % (nm, pre[nm][0], pre[nm][1], post[0], post[1]))
+        P('    %-4s [%.3f, %.3f] -> [%.2e, %.2e]' % (nm, pre[nm][0], pre[nm][1], post[0],
+                                                     post[1]))
     post = (seam_metric(vr1, 0, msl)[0], seam_metric(vr1, 1, msl)[0])
-    P('    v_r  [%.3f, %.3f] -> [%.2e, %.2e]' % (pre['vr'][0], pre['vr'][1], post[0], post[1]))
+    P('    v_r  [%.3f, %.3f] -> [%.2e, %.2e]' % (pre['vr'][0], pre['vr'][1], post[0],
+                                                 post[1]))
     # blend-zone gradient: max adjacent jump inside the blend band vs interior (rms)
     for nm, q in (('rho', ch['rho']), ('v_r', vr1)):
         qq = q[:, :, msl]
         dphi_ = np.abs(np.diff(qq, axis=0))
         band = np.concatenate([dphi_[:W], dphi_[-W:]])
         P('    %s phi-adjacent jumps: rms in blend band %.3e, rms interior %.3e' %
-          (nm, float(np.sqrt(np.mean(band ** 2))), float(np.sqrt(np.mean(dphi_[W:-W] ** 2)))))
+          (nm, float(np.sqrt(np.mean(band ** 2))),
+           float(np.sqrt(np.mean(dphi_[W:-W] ** 2)))))
     # totals (wedge, active cells), as a parent-sub-wedge check
-    P('  child wedge totals (lateral-weighted sums, radial factor omitted): rho %.10e ET %.10e E %.10e' %
+    P('  child wedge totals (lateral-weighted sums, radial factor omitted): rho %.10e ET '
+      '%.10e E %.10e' %
       tuple(float((ch[nm][:, :, msl] * vc).sum()) for nm in ('rho', 'ET', 'E')))
 
     # ---- write (with lateral periodic ghosts)
@@ -510,7 +587,8 @@ def main():
     t = R['time']
     fn = os.path.join(a.outdir, a.name + '.remap')
     hdr = b'HSREMAP1' + struct.pack('<8i', 1, ng, NX1, cn2, cn3, 5, 4, 0) + \
-        struct.pack('<7d', t, float(dk['mesh/x1min']), float(dk['mesh/x1max']), c2a, c2b, c3a, c3b)
+        struct.pack('<7d', t, float(dk['mesh/x1min']), float(dk['mesh/x1max']), c2a, c2b,
+                    c3a, c3b)
     with open(fn, 'wb') as f:
         f.write(hdr)
         f.write(struct.pack('<Q', len(pg)))
@@ -521,7 +599,8 @@ def main():
             f.write(np.ascontiguousarray(padlat(ch[nm]), dtype='<f8').tobytes())
         f.write(np.ascontiguousarray(padlat(ch['f0x1']), dtype='<f8').tobytes())
     md5 = hashlib.md5(open(fn, 'rb').read()).hexdigest()
-    P('  wrote %s (%d bytes) md5 %s; pgen block %d bytes' % (fn, os.path.getsize(fn), md5, len(pg)))
+    P('  wrote %s (%d bytes) md5 %s; pgen block %d bytes' % (fn, os.path.getsize(fn), md5,
+                                                             len(pg)))
 
     # ---- deck
     def setkey(txt, blk, key, val, cmt):
@@ -541,14 +620,19 @@ def main():
         lines.insert(bi + 1, '%-24s = %s   # %s' % (key, val, cmt))
         return '\n'.join(lines)
     d = deck_txt
-    d = setkey(d, 'time', 'start_time', repr(t), 'e1remap-1014: = parent rst time (checked bitwise by the pgen)')
-    d = setkey(d, 'problem', 'star_ic_remap_file', os.path.abspath(fn), 'e1remap-1014: md5 ' + md5)
-    for blk in sorted(b for b in set(k.split('/')[0] for k in dk) if b.startswith('output')):
+    d = setkey(d, 'time', 'start_time', repr(t),
+               'e1remap-1014: = parent rst time (checked bitwise by the pgen)')
+    d = setkey(d, 'problem', 'star_ic_remap_file', os.path.abspath(fn),
+               'e1remap-1014: md5 ' + md5)
+    for blk in sorted(b for b in set(k.split('/')[0] for k in dk)
+                      if b.startswith('output')):
         odt = float(dk[blk + '/dt'])
         nlast = math.floor(t / odt + 1e-9)
         g = (nlast + 1) * odt
-        d = setkey(d, blk, 'last_time', repr(g - 2 * odt), 'e1remap-1014: next scheduled output at %.6e (parent grid)' % g)
-        d = setkey(d, blk, 'file_number', str(nlast), 'e1remap-1014: parent numbering (dump n at ~n x dt)')
+        d = setkey(d, blk, 'last_time', repr(g - 2 * odt),
+                   'e1remap-1014: next scheduled output at %.6e (parent grid)' % g)
+        d = setkey(d, blk, 'file_number', str(nlast),
+                   'e1remap-1014: parent numbering (dump n at ~n x dt)')
     dfn = os.path.join(a.outdir, a.name + '.athinput')
     open(dfn, 'w').write(d)
     P('  wrote deck %s md5 %s' % (dfn, hashlib.md5(d.encode()).hexdigest()))

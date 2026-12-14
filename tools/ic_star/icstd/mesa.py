@@ -1,8 +1,9 @@
 """MESA profile readers (comparison + optional L/M/Teff/R source), tools/ic_star.
 
-format 'mesa': a MESA profile*.data (header names on line 2, values line 3, column names line 6;
-  logR [Rsun], logT, logRho, mass [Msun], luminosity [Lsun]; r, m, L at the zone's outer face,
-  T and rho at its centre -> centre radius ((r_out^3 + r_in^3)/2)^(1/3), as
+format 'mesa': a MESA profile*.data (header names on line 2, values line 3, column names
+line 6;
+  logR [Rsun], logT, logRho, mass [Msun], luminosity [Lsun]; r, m, L at the zone's outer
+  face, T and rho at its centre -> centre radius ((r_out^3 + r_in^3)/2)^(1/3), as
   make_ic_giant_mesa.py).
 format 'cgs6': r T rho m kappa F_r (cgs; L. Ma's MESA_profile_combined_cgs.txt).
 Constants as make_ic_giant_mesa.py (MESA): Msun 1.9892e33, Rsun 6.957e10, Lsun 3.828e33.
@@ -32,9 +33,11 @@ def _read(path, fmt='mesa'):
         r, T, rho, m, kap, F = d.T
         L = 4*np.pi*r**2*F
         Lph = float(np.median(L))
-        return dict(r=r, rc=r, T=T, rho=rho, m=m, L=L, kap=kap, L_ph=Lph, M_tot=float(m[-1]),
+        return dict(r=r, rc=r, T=T, rho=rho, m=m, L=L, kap=kap, L_ph=Lph,
+                    M_tot=float(m[-1]),
                     R_ph=None, Teff=None, fmt=fmt, path=path,
-                    note='cgs6: L_ph = median 4 pi r^2 F_r (radiative profile); no photosphere'
+                    note='cgs6: L_ph = median 4 pi r^2 F_r (radiative profile); no '
+                         'photosphere'
                          ' header')
     lines = open(path).read().splitlines()
     hn, hv = lines[1].split(), lines[2].split()
@@ -72,7 +75,7 @@ def _read(path, fmt='mesa'):
             out[k] = sel(k)
     out['note'] = ('MESA header: Teff %s, photosphere_L %s Lsun, photosphere_r %s Rsun, '
                    'M %.6g Msun' % (hdr.get('Teff'), hdr.get('photosphere_L'),
-                                   hdr.get('photosphere_r'), out['M_tot']/MSUN_MESA))
+                                    hdr.get('photosphere_r'), out['M_tot']/MSUN_MESA))
     return out
 
 

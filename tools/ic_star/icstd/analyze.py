@@ -2,26 +2,30 @@
 
 Rules (each reproduces the AG Car E1 production value; constants in spec.DEFAULTS):
   r_in (wall x1min)  'hp_below_cz': n_hp pressure scale heights below the base of the Fe
-                     convection zone (the contiguous F_MLT/F > cz_fmlt region containing the
-                     Fe opacity peak, or the Fe peak itself if it is radiative);
+                     convection zone (the contiguous F_MLT/F > cz_fmlt region containing
+                     the Fe opacity peak, or the Fe peak itself if it is radiative);
   column bottom      rlo_fac x1min (AG Car A: 0.95; the code needs ghosts below x1min);
   x1max              rtop_fac R_ph (E1: 3.0); column top col_top_fac x1max (1.15);
-  column floor       10^round(log10(rho_floor_rel rho_ph))      (E1: 1e-16; rho_ph 2.56e-11)
-  star_sponge_dmax     dmax_rel x floor                            (E1: 2e-16)
+  column floor       10^round(log10(rho_floor_rel rho_ph))      (E1: 1e-16; rho_ph
+  2.56e-11) star_sponge_dmax     dmax_rel x floor                            (E1: 2e-16)
   dfloor             dfloor_rel x floor                          (E1: 1e-20)
   star_sponge_rate     10^round(log10(sponge_rate_rel g/c_s,iso)) at R_ph   (E1: 1e-3 /s;
                      g/c_s 1.26e-5 /s for AG Car A: rate = 80 g/c_s)
   star_sponge_r0       sponge_r0_rel x1max                          (E1: 0.9)
   tfloor_kelvin      100 K floor of tfloor_rel T_rad(x1max), T_rad = (E_col/a)^1/4 of the
-                     diluted IC radiation at x1max                 (E1: 3000 K; T_rad 3956 K)
+                     diluted IC radiation at x1max                 (E1: 3000 K; T_rad 3956
+                     K)
   eos_logt_min       floor(10 log10 tfloor)/10                    (E1: 3.4)
   pfloor             10^round(log10(pfloor_rel P_gas(floor, tfloor)))  (E1: 1e-12)
   vceil              10^round(log10(vceil_rel v_esc(R_ph)))       (E1: 1e8; v_esc 2.3e7)
   wb_rmax            wb_rmax_rel R_ph                             (E1: 1.1)
-  star_ic_balance_rmax balance_rmax_rel R_ph                        (E1: 342/388.3 = 0.8808)
-  mlt_ramp_start / _time  start_turnovers / time_turnovers x t_Fe, t_Fe = H_p/v_MLT (textbook
-                     alpha_MLT bubble speed) at the Fe opacity peak     (E1: 2 and 10 x 2.016e6 s)
-  implicit_flux_x1min = the column's F_r at x1min, log-linear in r (= star_vet.cpp's fine-grid
+  star_ic_balance_rmax balance_rmax_rel R_ph                        (E1: 342/388.3 =
+  0.8808) mlt_ramp_start / _time  start_turnovers / time_turnovers x t_Fe, t_Fe =
+  H_p/v_MLT (textbook
+                     alpha_MLT bubble speed) at the Fe opacity peak     (E1: 2 and 10 x
+                     2.016e6 s)
+  implicit_flux_x1min = the column's F_r at x1min, log-linear in r (= star_vet.cpp's
+  fine-grid
                      interpolation; the code fatals if they differ by > 1e-3).
 """
 import numpy as np
@@ -34,8 +38,9 @@ def decade(x):
 
 
 def iso_rho_ph(st, c):
-    """rho_R of the isothermal atmosphere shot (cheap; used by the column-floor rule).  The
-    floor enters the shot only through tau(floor) -> a provisional floor 1e-6 rho_hi..."""
+    """rho_R of the isothermal atmosphere shot (cheap; used by the column-floor rule).
+    The floor enters the shot only through tau(floor) -> a provisional floor 1e-6
+    rho_hi..."""
     from .column import _rhs_iso
     from scipy.integrate import solve_ivp
     from scipy.optimize import brentq
@@ -100,7 +105,8 @@ def fe_cz(col, pr, cz_fmlt=0.01, lo=None):
     if not sel.any():
         return None
     ip = np.where(sel)[0][np.argmax(pr['kap'][sel])]
-    out = dict(i_fe=ip, r_fe=r[ip], T_fe=T[ip], rho_fe=col['rho'][ip], kap_fe=pr['kap'][ip],
+    out = dict(i_fe=ip, r_fe=r[ip], T_fe=T[ip], rho_fe=col['rho'][ip],
+               kap_fe=pr['kap'][ip],
                fe_convective=bool(fm[ip] > cz_fmlt))
     cz = fm > cz_fmlt
     if cz[ip]:
@@ -180,14 +186,16 @@ def background(st, s, Tph, rho_ph, x1max, col_floor):
     out['dfloor'] = b['dfloor_rel']*col_floor
     out['star_sponge_rate'] = float(b['sponge_rate']) if b.get('sponge_rate') else \
         decade(b['sponge_rate_rel']*nu)
-    why['star_sponge_rate'] = 'rule %g x g/c_s,iso at R_ph (= %.3e /s; g %.3e, c_s %.3e)' % (
+    why['star_sponge_rate'] = \
+        'rule %g x g/c_s,iso at R_ph (= %.3e /s; g %.3e, c_s %.3e)' % (
         b['sponge_rate_rel'], nu, g, cs)
     out['star_sponge_r0'] = b['sponge_r0_rel']*x1max
     trad = t_rad_at(st, x1max, Tph)
     out['T_rad_x1max'] = trad
     out['tfloor_kelvin'] = float(b['tfloor']) if b.get('tfloor') else \
         100.0*np.floor(b['tfloor_rel']*trad/100.0)
-    why['tfloor_kelvin'] = 'rule floor100(%g x T_rad(x1max) = %.1f K)' % (b['tfloor_rel'], trad)
+    why['tfloor_kelvin'] = 'rule floor100(%g x T_rad(x1max) = %.1f K)' % (b['tfloor_rel'],
+                                                                          trad)
     out['eos_logt_min'] = np.floor(10*np.log10(out['tfloor_kelvin']) + 1e-9)/10.0
     pgf = col_floor*10**st.eos.lp(np.log10(out['tfloor_kelvin']), np.log10(col_floor))
     out['pfloor'] = decade(b['pfloor_rel']*pgf)

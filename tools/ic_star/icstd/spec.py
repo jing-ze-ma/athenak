@@ -1,4 +1,5 @@
-"""Star spec (YAML or JSON) -> resolved inputs, with the standard defaults (tools/ic_star).
+"""Star spec (YAML or JSON) -> resolved inputs, with the standard defaults
+(tools/ic_star).
 
 Every default below is the AG Car E1 production value (ic_agcar_A_ge_deep70.txt +
 e1_prod_rol2u.athinput) or a rule in units of the star that reproduces it.
@@ -19,8 +20,8 @@ DEFAULTS = {
     # f2 1e-3 (:2304-2305), lambda1 1.0 beta1 0.35 (:2342-2343), lambda2 0.5 beta2 0.25
     # (:2355-2356), dlambda 0.1 dbeta 0.1 (:2368-2369), max_logT 8 (:2399).
     # mltpp 'mesa_gated': MESA's (beta, lambda) gate, alpha* = rule(column(alpha*));
-    # 'agcar_legacy': a FIXED pp_alpha applied wherever nabla - nabla_ad > f1 (pp_form 'mesa'
-    # = MESA's af blend, the AG Car A builder; 'f2' = make_ic_agcar_mltpp.py).
+    # 'agcar_legacy': a FIXED pp_alpha applied wherever nabla - nabla_ad > f1 (pp_form
+    # 'mesa' = MESA's af blend, the AG Car A builder; 'f2' = make_ic_agcar_mltpp.py).
     'mlt': {'alpha': 2.0, 'mlt_option': 'Cox', 'alt_scale_height': True,
             'mltpp': 'mesa_gated', 'use_mltpp': False, 'f1': 1.0e-4, 'f2': 1.0e-3,
             'lambda1': 1.0, 'beta1': 0.35, 'lambda2': 0.5, 'beta2': 0.25, 'dlambda': 0.1,
@@ -35,12 +36,14 @@ DEFAULTS = {
              'explore_tmax': 3.0e6, 'l_flat_tol': 0.01},
     # r_top: x1max = rtop_fac R_ph; column top = col_top_fac x1max
     'r_top': {'rtop_fac': 3.0, 'col_top_fac': 1.15},
-    # background / floor layer rules (hot-star calibrated: they reproduce the AG Car E1 values)
+    # background / floor layer rules (hot-star calibrated: they reproduce the AG Car E1
+    # values)
     'background': {
         'rho_floor_rule': 'rel_rhoph', 'rho_floor_rel': 4.0e-6,     # x rho_ph, -> decade
         'dmax_rel': 2.0,                # star_sponge_dmax = dmax_rel x column floor
         'dfloor_rel': 1.0e-4,           # dfloor = dfloor_rel x column floor
-        'sponge_rate_rel': 80.0,        # star_sponge_rate = rel x (g/c_s,iso)_ph -> decade
+        # star_sponge_rate = rel x (g/c_s,iso)_ph -> decade
+        'sponge_rate_rel': 80.0,
         'sponge_r0_rel': 0.9,           # x x1max
         'tfloor_rel': 0.76,             # tfloor = rel x T_rad(x1max), floored to 100 K
         'wb_rmax_rel': 1.1,             # x R_ph
@@ -49,8 +52,9 @@ DEFAULTS = {
         'balance_rmax_rel': 0.8808,     # star_ic_balance_rmax x R_ph (E1 342/388.3 Rsun)
     },
     'ramp': {'start_turnovers': 2.0, 'time_turnovers': 10.0},
-    # 10-16 seam removal (icstd/seam.py): F_MLT taper tau 30 -> 3 (on for new stars) and the
-    # code-consistent atmosphere through the code's own sph1d (needs seam.deck = the run deck)
+    # 10-16 seam removal (icstd/seam.py): F_MLT taper tau 30 -> 3 (on for new stars) and
+    # the code-consistent atmosphere through the code's own sph1d (needs seam.deck = the
+    # run deck)
     'taper': {'enable': True, 'tau_lo': 3.0, 'tau_hi': 30.0},
     'seam': {'enable': True, 'deck': None,
              'binary': 'athena_star',   # a CPU build with -D PROBLEM=star_vet
@@ -58,12 +62,13 @@ DEFAULTS = {
              'launcher': ['bash', '-lc', 'module purge >/dev/null 2>&1; '
                           'module load gcc/13 openmpi/5.0; exec "$0" "$@"']},
     # 10-17 (hg145_mscaf) the code's startup RE zone (star_ic_rad_taua/taub of sph1d):
-    # 'deck' = the run deck's (E1: RE above tau 30, blend to 3000; no key written: bitwise);
-    # 'hopf' = RE only in the column's photosphere layer: taua = max(2/3, tauj/3), taub = tauj
-    # (tau_R of the run kappa from the mesh top); below the startup keeps the column's T (MESA's
-    # T(P) in mode mesa) and the scaffold, and its HSE march starts at r_b(taub).  Written to the
-    # seam passes (+ star_nfine 262144 = the deck block) and the deck block; it also allows the
-    # seam with taper off (the scaffold is then the column's own, F_r + F_MLT = L).
+    # 'deck' = the run deck's (E1: RE above tau 30, blend to 3000; no key written:
+    # bitwise); 'hopf' = RE only in the column's photosphere layer: taua = max(2/3,
+    # tauj/3), taub = tauj (tau_R of the run kappa from the mesh top); below the startup
+    # keeps the column's T (MESA's T(P) in mode mesa) and the scaffold, and its HSE march
+    # starts at r_b(taub).  Written to the seam passes (+ star_nfine 262144 = the deck
+    # block) and the deck block; it also allows the seam with taper off (the scaffold is
+    # then the column's own, F_r + F_MLT = L).
     'startup': {'re_zone': 'deck'},
     'eos': {'logd_min': -21.0, 'logd_max': -1.0, 'logt_max': 6.8, 'dlog': 0.02},
     'opacity': {'ld_ext': -21.0},
@@ -99,7 +104,8 @@ def load(fn):
     s['_cfg'] = _merge(CFG, s.get('config', {}))
     # (the binaries run in their own directory: relative paths are the caller's)
     for d, keys in ((s['_cfg'], ('cache', 'eos_binary')), (s['seam'], ('binary', 'deck')),
-                    (s['eos'], ('binary', 'dump')), (s['opacity'], ('rosseland', 'planck'))):
+                    (s['eos'], ('binary', 'dump')),
+                    (s['opacity'], ('rosseland', 'planck'))):
         for k in keys:
             if d.get(k):
                 d[k] = os.path.abspath(d[k])
@@ -117,7 +123,8 @@ def rsun_or_cm(d, key):
 
 
 def resolve_star(s, mesa=None):
-    """L, GM, R_ph, Teff from the spec (and the MESA profile where the spec says 'mesa')."""
+    """L, GM, R_ph, Teff from the spec (and the MESA profile where the spec says
+    'mesa')."""
     st = s['star']
     out, src = {}, {}
     # L

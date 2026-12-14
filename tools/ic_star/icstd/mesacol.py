@@ -5,14 +5,16 @@ When a MESA profile exists the STRUCTURE is MESA's, the microphysics ours:
     nabla_MESA = dlnT/dlnP, as a function of pressure;
   * HSE re-integrated OUTWARD from the column bottom with OUR EOS (rho from
     P - a T^4/3 = P_gas,code(rho, T)) and the code's gravity: G m(r) = G m(r_bot) +
-    G int 4 pi r^2 rho dr (deck: star_gm = G m(x1min) of this column, star_gm_column = true);
-    start P(r_bot) = P_MESA(r_bot), m(r_bot) = m_MESA(r_bot);
-  * stop where T(P) reaches the Hopf tau = tau_j temperature (3 F/(4 sigma)(tau_j + q))^1/4,
+    G int 4 pi r^2 rho dr (deck: star_gm = G m(x1min) of this column, star_gm_column =
+    true); start P(r_bot) = P_MESA(r_bot), m(r_bot) = m_MESA(r_bot);
+  * stop where T(P) reaches the Hopf tau = tau_j temperature (3 F/(4 sigma)(tau_j +
+  q))^1/4,
     F = L/(4 pi r^2); above: the Hopf layer integrated OUTWARD (gas HSE with the radiation
-    force of F, tau from tau_j down to 2/3) -> OUR R_ph and rho_ph; above R_ph the standard
-    isothermal gravity-only atmosphere at T_ph from rho_ph down to the column floor, floor
-    to the column top (as mode 'global');
-  * F_rad from OUR kappa_R: F_rad/F = nabla/nabla_rad(ours, g = G m/r^2, F = L/(4 pi r^2));
+    force of F, tau from tau_j down to 2/3) -> OUR R_ph and rho_ph; above R_ph the
+    standard isothermal gravity-only atmosphere at T_ph from rho_ph down to the column
+    floor, floor to the column top (as mode 'global');
+  * F_rad from OUR kappa_R: F_rad/F = nabla/nabla_rad(ours, g = G m/r^2, F = L/(4 pi
+  r^2));
     F_MLT/F = 1 - F_rad/F CLIPPED to [0, 1]; where F_rad > F (our kappa lower than MESA's)
     the column's F_r = F (no negative scaffold) and the excess F_rad/F - 1 is reported:
     those layers will LOSE heat in the run (radiation alone carries more than L there).
@@ -72,7 +74,8 @@ def column_mesa(st, c, mesa, ms, log=print):
     lnPmin = lnPs[keep][0]
     r0 = c['r_bot']
     P0 = float(np.exp(np.interp(np.log(r0), np.log(ms['r']), np.log(ms['P']))))
-    m0 = float(np.interp(r0, ms['r'], ms['m']))*c.get('gm_scale', 1.0)   # (diagnostic variants)
+    # (diagnostic variants)
+    m0 = float(np.interp(r0, ms['r'], ms['m']))*c.get('gm_scale', 1.0)
     guess = [float(np.exp(np.interp(np.log(r0), np.log(ms['r']), np.log(ms['rho']))))]
 
     def rho_of(P, T):
@@ -111,17 +114,19 @@ def column_mesa(st, c, mesa, ms, log=print):
     rmax = 3.0*ms['r'][-1]
     s = solve_ivp(rhs, [r0, rmax], [np.log(P0), m0], method='LSODA', rtol=1e-10,
                   atol=[1e-12, m0*1e-12], dense_output=True,
-                  events=[ev_pmin] if c.get('mesa_top') == 'surface' else [ev_join, ev_pmin])
+                  events=[ev_pmin] if c.get('mesa_top') == 'surface'
+                  else [ev_join, ev_pmin])
     dl = c['dlnr']
     ext = None
     surf = c.get('mesa_top') == 'surface'
     if surf:
         # 10-16 mesa_top = surface: MESA's T(P) all the way to its surface zone (its
-        # photosphere); R_ph = that radius, the iso atmosphere directly on top (no Hopf layer).
-        # The scaffold then reaches the photosphere as in MESA (F_MLT/F of our kappa on MESA's
-        # T gradient); the taper (extend) removes it above.
+        # photosphere); R_ph = that radius, the iso atmosphere directly on top (no Hopf
+        # layer). The scaffold then reaches the photosphere as in MESA (F_MLT/F of our
+        # kappa on MESA's T gradient); the taper (extend) removes it above.
         if not s.t_events[0].size:
-            raise RuntimeError('mode mesa (surface): the MESA profile top was not reached')
+            raise RuntimeError('mode mesa (surface): the MESA profile top was not '
+                               'reached')
         rj = s.t_events[0][0]
         yj = s.y_events[0][0]
         Tj = float(np.exp(fT(yj[0])))
@@ -142,9 +147,9 @@ def column_mesa(st, c, mesa, ms, log=print):
     elif s.t_events[1].size and c.get('top_fit', 'two_sided') == 'two_sided':
         return two_sided(st, c, mesa, ms, s, fT, dT, rho_of, guess, log)
     elif s.t_events[1].size:
-        # the MESA profile ends below tau_j (e.g. L. Ma's BSG file, top row T 63 kK): continue
-        # OUTWARD with the mode-'global' interior equations (local MLT++ with OUR kappa,
-        # dP_tot/dr = -rho G m/r^2) to the tau_j temperature
+        # the MESA profile ends below tau_j (e.g. L. Ma's BSG file, top row T 63 kK):
+        # continue OUTWARD with the mode-'global' interior equations (local MLT++ with OUR
+        # kappa, dP_tot/dr = -rho G m/r^2) to the tau_j temperature
         r_e = s.t_events[1][0]
         ye = s.y_events[1][0]
         Te = float(np.exp(fT(ye[0])))
@@ -172,11 +177,13 @@ def column_mesa(st, c, mesa, ms, log=print):
         ev_stall.terminal = True
 
         def run(eps):
-            """outward extension from rho_e (1 + eps); -> (sol, r_j, T_j, rho_j, m_j, R_ph)
-            or None (stalls: rho -> 0, the Gamma -> 1 separatrix)"""
+            """outward extension from rho_e (1 + eps); -> (sol, r_j, T_j, rho_j, m_j,
+            R_ph) or None (stalls: rho -> 0, the Gamma -> 1 separatrix)"""
             try:
-                sx_ = solve_ivp(rhs_x, [r_e, 1.5*r_e], [np.log(Te), np.log(rhoe*(1 + eps)),
-                                                        ye[1]], method='LSODA', rtol=1e-10,
+                sx_ = solve_ivp(rhs_x, [r_e, 1.5*r_e],
+                                [np.log(Te), np.log(rhoe*(1 + eps)), ye[1]],
+                                method='LSODA',
+                                rtol=1e-10,
                                 atol=1e-12, dense_output=True, events=[ev_j2, ev_stall])
             finally:
                 st.GM = gm_save
@@ -193,19 +200,22 @@ def column_mesa(st, c, mesa, ms, log=print):
         for e_ in (-0.5, -0.1, 0.0, 0.1, 0.5, 1.0, 2.0):
             rr_ = run(e_)
             log('    extension eps %+.2f -> %s' % (e_, 'stalls' if rr_ is None else
-                                                  'r_j %.5e R_ph %.5e (target %.5e)'
-                                                  % (rr_[1], rr_[5], Rt)))
+                                                   'r_j %.5e R_ph %.5e (target %.5e)'
+                                                   % (rr_[1], rr_[5], Rt)))
         rh = run(hi)
         if rh is None or rh[5] > Rt:
-            raise RuntimeError('mode mesa: extension shot: eps_hi %g does not give R_ph < target'
+            raise RuntimeError('mode mesa: extension shot: eps_hi %g does not give R_ph '
+                               '< target'
                                % hi)
         rl = run(lo)
         if rl is not None and rl[5] < Rt:
-            raise RuntimeError('mode mesa: extension shot: eps_lo %g gives R_ph < target' % lo)
+            raise RuntimeError('mode mesa: extension shot: eps_lo %g gives R_ph < '
+                               'target' % lo)
         for _ in range(60):
             mid = 0.5*(lo + hi)
             rm = run(mid)
-            log('    shot eps %+.8e -> %s' % (mid, 'stalls' if rm is None else 'R_ph %.6e' % rm[5]))
+            log('    shot eps %+.8e -> %s' % (mid, 'stalls' if rm is None
+                                              else 'R_ph %.6e' % rm[5]))
             if rm is None or rm[5] > Rt:
                 lo = mid
             else:
@@ -214,9 +224,12 @@ def column_mesa(st, c, mesa, ms, log=print):
                 break
         eps = hi
         sx, rj, Tj, rhoj, mj = rh[:5]
-        log('  mode mesa: the MESA profile ends at P %.4e (r %.6e = %.3f Rsun, T %.4e K) below '
-            'tau_j: OUTWARD extension (local MLT/MLT++, OUR kappa, G m(r)) from rho_e (1 + eps),'
-            ' eps SHOT to R_ph = %.6e: eps = %+.6e (the density jump at the profile top); '
+        log('  mode mesa: the MESA profile ends at P %.4e (r %.6e = %.3f Rsun, T %.4e K) '
+            'below '
+            'tau_j: OUTWARD extension (local MLT/MLT++, OUR kappa, G m(r)) from rho_e (1 '
+            '+ eps),'
+            ' eps SHOT to R_ph = %.6e: eps = %+.6e (the density jump at the profile '
+            'top); '
             'R_ph %.6e' % (np.exp(ye[0]), r_e, r_e/6.957e10, Te, Rt, eps, rh[5]))
         ext = dict(r_e=r_e, rj=rj, sol=sx, eps=eps)
     else:
@@ -292,7 +305,8 @@ def column_mesa(st, c, mesa, ms, log=print):
     rfl = su.t_events[0][0] if su.t_events[0].size else 3.0*R
     if c['atm_rad'] and su.t_events[1].size:
         rfl = su.t_events[1][0]
-        print('mode mesa: atm_rad atmosphere cut where Gamma_rad = 0.99: r %.6e (R_ph %.6e), '
+        print('mode mesa: atm_rad atmosphere cut where Gamma_rad = 0.99: r %.6e (R_ph '
+              '%.6e), '
               'rho %.4e; the floor above' % (rfl, R, np.exp(su.y_events[1][0][0])))
     r_u = np.arange(R + drn, rfl, drn)
     yu = su.sol(r_u)
@@ -315,7 +329,8 @@ def column_mesa(st, c, mesa, ms, log=print):
                            rlo=float(rg[excess].min()) if excess.any() else np.nan,
                            rhi=float(rg[excess].max()) if excess.any() else np.nan),
                interior=dict(r=rg, m=mi, nab=nab, nrad=nrad, frad=fr),
-               ext=None if ext is None else dict(r_e=ext['r_e'], rj=ext['rj'], eps=ext['eps']))
+               ext=None if ext is None
+               else dict(r_e=ext['r_e'], rj=ext['rj'], eps=ext['eps']))
     return out
 
 
@@ -366,7 +381,8 @@ def hopf_out(st, rj, rhoj, tauj, GM, rtol):
     def ev_ph(rr, y):
         return y[1] - 2.0/3.0
     ev_ph.terminal = True
-    s1 = solve_ivp(rhs1, [rj, 2.0*rj], [np.log(rhoj), tauj], events=[ev_ph], method='LSODA',
+    s1 = solve_ivp(rhs1, [rj, 2.0*rj], [np.log(rhoj), tauj], events=[ev_ph],
+                   method='LSODA',
                    rtol=rtol, atol=1e-13, dense_output=True)
     if s1.t_events[0].size == 0:
         return None, None, None
@@ -377,12 +393,14 @@ def two_sided(st, c, mesa, ms, s, fT, dT, rho_of, guess, log):
     """10-16: the MESA profile is truncated below tau_j (L. Ma's BSG file).  Two-sided fit
     instead of a density jump:
       outward: MESA T(P) + our HSE (G m(r)) from the column bottom to the profile top r_e;
-      inward:  the mode-global surface column (Hopf + iso atmosphere, local MLT of the spec,
+      inward:  the mode-global surface column (Hopf + iso atmosphere, local MLT of the
+      spec,
                MESA defaults = plain Cox MLT alpha 2) from R_ph down into [0.9 r_e, r_e],
                point mass G m(r_e);
-    FREE PARAMETER: R_ph (within c['fit_dR'] = 4 % of the target; fit points in [0.75, 1] r_e).  For each R_ph the fit point
-    r* is where P_in = P_out (P continuous); R_ph is chosen so that T is continuous there too
-    (then rho is continuous through the EOS).  If no root: the R_ph with the smallest |dlnT|."""
+    FREE PARAMETER: R_ph (within c['fit_dR'] = 4 % of the target; fit points in [0.75, 1]
+    r_e).  For each R_ph the fit point r* is where P_in = P_out (P continuous); R_ph is
+    chosen so that T is continuous there too (then rho is continuous through the EOS).  If
+    no root: the R_ph with the smallest |dlnT|."""
     from scipy.optimize import brentq
     from .column import column_agcar_ge
     LUM = st.LUM
@@ -397,7 +415,8 @@ def two_sided(st, c, mesa, ms, s, fT, dT, rho_of, guess, log):
 
     def track(R, dlnr):
         st.RSTAR, st.GM = R, G_CODE*m_e
-        cc = dict(c, scheme='agcar_ge', legacy_deep=False, r_bot=rlo*0.995, r_wall=rlo*0.995,
+        cc = dict(c, scheme='agcar_ge', legacy_deep=False, r_bot=rlo*0.995,
+                  r_wall=rlo*0.995,
                   dlnr=dlnr, drn_atm=c['drn_atm_rph']*R,
                   rho_floor=c.get('rho_floor') or 1e-16)
         try:
@@ -409,7 +428,8 @@ def two_sided(st, c, mesa, ms, s, fT, dT, rho_of, guess, log):
         try:
             col = track(R, dlnr)
         except Exception as e:                           # noqa: BLE001
-            log('    two-sided fit: the inward column for R_ph %.6e failed (%s)' % (R, str(e)[:80]))
+            log('    two-sided fit: the inward column for R_ph %.6e failed (%s)'
+                % (R, str(e)[:80]))
             return (None, None, None) if full else np.nan
         m = (col['r'] >= rlo*0.995) & (col['r'] < col['rj'])
         P = st.thermo(col['T'][m], col['rho'][m])[0]
@@ -428,8 +448,10 @@ def two_sided(st, c, mesa, ms, s, fT, dT, rho_of, guess, log):
     Rs = Rt*(1 + dR*np.linspace(-1, 1, 17))
     fs = [resid(R) for R in Rs]
     for R, f in zip(Rs, fs):
-        log('    two-sided fit scan: R_ph %.6e (%.4f target): dlnT at the P-match point %s'
-            % (R, R/Rt, 'no P match in [%g, 1] r_e' % (rlo/r_e) if f != f else '%+.4e' % f))
+        log('    two-sided fit scan: R_ph %.6e (%.4f target): dlnT at the P-match point '
+            '%s'
+            % (R, R/Rt,
+               'no P match in [%g, 1] r_e' % (rlo/r_e) if f != f else '%+.4e' % f))
     ok = [i for i in range(len(fs) - 1) if fs[i] == fs[i] and fs[i+1] == fs[i+1] and
           np.sign(fs[i]) != np.sign(fs[i+1])]
     if ok:
@@ -444,7 +466,8 @@ def two_sided(st, c, mesa, ms, s, fT, dT, rho_of, guess, log):
         i = min(good, key=lambda j: abs(fs[j]))
         Rbest, how = Rs[i], 'min |dlnT| (no root within +-%g)' % dR
     if not c.get('rho_floor'):          # the floor rule on the fitted photosphere
-        c['rho_floor'] = 10.0**np.round(np.log10(c['rho_floor_rel']*track(Rbest, 1e-3)['rho_R']))
+        c['rho_floor'] = 10.0**np.round(np.log10(c['rho_floor_rel']*track(Rbest,
+                                                                          1e-3)['rho_R']))
     rs, dTs, col = resid(Rbest, c['dlnr'], full=True)
     # the outward MESA part below r*, the inward column at and above r*
     dl = c['dlnr']
@@ -491,8 +514,10 @@ def two_sided(st, c, mesa, ms, s, fT, dT, rho_of, guess, log):
                interior=dict(r=rg, m=mi, nab=nab, nrad=nrad, frad=fr), ext=None,
                fit=dict(R=Rbest, how=how, r_star=rs, r_e=r_e, dlnP=float(np.log(Pin/Ps)),
                         dlnT=float(np.log(Tin/Tout)), dlnrho=float(np.log(rin/rout))))
-    log('  mode mesa TWO-SIDED FIT (%s): R_ph %.8e (%.5f x target %.6e); fit point r* %.6e '
-        '(%.4f Rsun; MESA top reached at %.4f Rsun); continuity residuals dlnP %+.2e dlnT %+.2e '
+    log('  mode mesa TWO-SIDED FIT (%s): R_ph %.8e (%.5f x target %.6e); fit point r* '
+        '%.6e '
+        '(%.4f Rsun; MESA top reached at %.4f Rsun); continuity residuals dlnP %+.2e '
+        'dlnT %+.2e '
         'dln rho %+.2e' % (how, Rbest, Rbest/Rt, Rt, rs, rs/6.957e10, r_e/6.957e10,
                            out['fit']['dlnP'], out['fit']['dlnT'], out['fit']['dlnrho']))
     return out

@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""The flow charts of docs/vet_clean: the .mmd files here are the source (Mermaid flowcharts).
+"""The flow charts of docs/vet_clean: the .mmd files here are the source (Mermaid
+flowcharts).
 
-  flow.py --check [ROOT]    every function of a box's second line is defined in the file named
-                            there, every file exists, at most 20 boxes; the names in backticks of
-                            WORKFLOW.md exist.  Exit status 1 and a list if not.
+  flow.py --check [ROOT]    every function of a box's second line is defined in the file
+  named
+                            there, every file exists, at most 20 boxes; the names in
+                            backticks of WORKFLOW.md exist.  Exit status 1 and a list if
+                            not.
   flow.py --render          X.mmd -> X.svg with graphviz (dot); the site has no Mermaid.
 """
 import html
@@ -38,7 +41,8 @@ def src(root, name):
     for d in ('src/rad_vet/', 'src/'):
         if os.path.exists(os.path.join(root, d, name)):
             return os.path.join(root, d, name)
-    for d, _, _ in os.walk(os.path.join(root, 'src/rad_vet')):   # the module's subdirectories
+    # the module's subdirectories
+    for d, _, _ in os.walk(os.path.join(root, 'src/rad_vet')):
         if os.path.exists(os.path.join(d, name)):
             return os.path.join(d, name)
     return None
@@ -66,14 +70,17 @@ def check(root):
                 if not m:
                     bad.append('%s %s: %s is not defined in %s' % (f, k, fn, w[-1]))
                 elif '--list' in sys.argv:
-                    print('%-8s %-48s %s:%d' % (f[:-4], lab[0], os.path.relpath(path, root),
+                    print('%-8s %-48s %s:%d' % (f[:-4], lab[0],
+                                                os.path.relpath(path, root),
                                                 text.count('\n', 0, m.start()) + 1))
     page = os.path.join(HERE, '..', '..', 'WORKFLOW.md')
     if os.path.exists(page):
         allsrc = ''
         for d, _, fs in os.walk(os.path.join(root, 'src')):
-            allsrc += ''.join(open(os.path.join(d, x), encoding='utf-8', errors='replace').read()
-                              for x in fs if x.endswith(('.cpp', '.hpp', '.inc')) and 'kokkos' not in d)
+            allsrc += ''.join(open(os.path.join(d, x), encoding='utf-8',
+                                   errors='replace').read()
+                              for x in fs if x.endswith(('.cpp', '.hpp', '.inc'))
+                              and 'kokkos' not in d)
         for name in re.findall(r'`([^`\n]+)`', open(page, encoding='utf-8').read()):
             if re.match(r'^[\w/]+\.(cpp|hpp|inc)$', name):
                 if src(root, name) is None:
@@ -92,10 +99,13 @@ def check(root):
 def render():
     for f in sorted(x for x in os.listdir(HERE) if x.endswith('.mmd')):
         nodes, edges = read(os.path.join(HERE, f))
-        g = ['digraph g {', 'graph [bgcolor="white", nodesep=0.28, ranksep=0.34, pad=0.15];',
-             'node [fontname="DejaVu Sans", fontsize=12, color="#31586b", fontcolor="#15232b", '
+        g = ['digraph g {',
+             'graph [bgcolor="white", nodesep=0.28, ranksep=0.34, pad=0.15];',
+             'node [fontname="DejaVu Sans", fontsize=12, color="#31586b", '
+             'fontcolor="#15232b", '
              'style=filled, fillcolor="#eef4f7", margin="0.14,0.07"];',
-             'edge [fontname="DejaVu Sans", fontsize=11, color="#4a6674", fontcolor="#15232b", '
+             'edge [fontname="DejaVu Sans", fontsize=11, color="#4a6674", '
+             'fontcolor="#15232b", '
              'arrowsize=0.7];']
         for k, (lab, dia) in nodes.items():
             t = '<%s<BR/><FONT POINT-SIZE="10" COLOR="#3d5866">%s</FONT>>' % (
@@ -108,13 +118,15 @@ def render():
         svg = subprocess.run(['dot', '-Tsvg'], input='\n'.join(g).encode(), check=True,
                              stdout=subprocess.PIPE).stdout.decode()
         svg = svg[svg.index('<svg'):]
-        w, h = (float(x) for x in re.search(r'width="([\d.]+)pt" height="([\d.]+)pt"', svg).groups())
+        w, h = (float(x) for x in re.search(r'width="([\d.]+)pt" height="([\d.]+)pt"',
+                                            svg).groups())
         w, h = w*4/3, h*4/3
         if w > WIDTH:
             w, h = WIDTH, h*WIDTH/w
-        svg = re.sub(r'width="[\d.]+pt" height="[\d.]+pt"', 'width="%d" height="%d"' % (w, h), svg, 1)
-        svg = re.sub(r'<title>[^<]*</title>\n', '', svg).replace('font-family="DejaVu Sans"',
-                     'font-family="Helvetica,Arial,sans-serif"')
+        svg = re.sub(r'width="[\d.]+pt" height="[\d.]+pt"',
+                     'width="%d" height="%d"' % (w, h), svg, 1)
+        svg = re.sub(r'<title>[^<]*</title>\n', '', svg).replace(
+            'font-family="DejaVu Sans"', 'font-family="Helvetica,Arial,sans-serif"')
         svg = re.sub(r'<!--.*?-->\n?', '', svg, flags=re.S)
         open(os.path.join(HERE, f[:-4] + '.svg'), 'w').write(
             '<?xml version="1.0" encoding="UTF-8"?>\n' + svg)

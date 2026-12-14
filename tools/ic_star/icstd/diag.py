@@ -27,14 +27,16 @@ def png(fn, col, pr, info, mesa=None):
     a = ax[0, 0]
     a.semilogy(x, col['T'], color=C1, lw=1.6, label='T [K] (column)')
     if mesa is not None:
-        a.semilogy(mesa['rc'][mk]/R, mesa['T'][mk], color=C1, lw=1, ls=':', label='T MESA')
+        a.semilogy(mesa['rc'][mk]/R, mesa['T'][mk], color=C1, lw=1, ls=':',
+                   label='T MESA')
     a.set_xlim(x[0], xm)
     a.set_title('temperature (dashed line: x1min; shaded: Fe CZ)', fontsize=10)
     a.legend(fontsize=8, frameon=False)
     a = ax[0, 1]
     a.semilogy(x, col['rho'], color=C2, lw=1.6, label='rho [g/cc] (column)')
     if mesa is not None:
-        a.semilogy(mesa['rc'][mk]/R, mesa['rho'][mk], color=C2, lw=1, ls=':', label='rho MESA')
+        a.semilogy(mesa['rc'][mk]/R, mesa['rho'][mk], color=C2, lw=1, ls=':',
+                   label='rho MESA')
     a.axhline(info['dmax'], color=C4, lw=1, label='sponge dmax')
     a.axhline(info['rho_floor'], color=C5, lw=1, ls='--', label='column floor')
     a.set_xlim(x[0], info['x1max']/R*1.02)
@@ -68,9 +70,11 @@ def png(fn, col, pr, info, mesa=None):
            label='4 pi r^2 (F_r + F_MLT) / L')
     dd = pr['Fd']/col['Fr']
     mm = m & (col['fmlt'] < 1e-6) & (r < col['rj'])
-    a.plot(x[mm], dd[mm], '.', ms=2, color=C2, label='F_diff(column T grad) / F_r (radiative rows)')
+    a.plot(x[mm], dd[mm], '.', ms=2, color=C2,
+           label='F_diff(column T grad) / F_r (radiative rows)')
     if mesa is not None:
-        a.plot(mesa['r'][mk]/R, mesa['L'][mk]/col['L'], color=C3, lw=1, ls=':', label='L_MESA(r) / L')
+        a.plot(mesa['r'][mk]/R, mesa['L'][mk]/col['L'], color=C3, lw=1, ls=':',
+               label='L_MESA(r) / L')
     a.set_ylim(0.9, 1.1)
     a.set_xlim(x[0], 1.0)
     a.set_title('luminosity consistency', fontsize=10)

@@ -36,7 +36,7 @@ Usage (WASP-121b, the w121hroche_1101 deck):
   --no_roche: the rot_potential-only anchor (planet_setup.py's anchor_limb, for comparison).
 Units: M_p [M_J], R_p [R_J] (7.1492e9 cm), g [cm s^-2], p [bar], a [AU], P [d],
 R_* [R_sun], M_* [M_sun].  Needs numpy only.
-"""
+"""  # noqa: E501 (the first line is the --help description)
 import argparse
 import sys
 import numpy as np
@@ -96,8 +96,8 @@ class EOSDump:
         rho = self.rho(p, T)[0]
         lr, lt = np.log10(rho), np.log10(T)
         h = 0.5*min(self.dx, self.dy)
-        e = lambda a, b: 10**self._bil(self.le, a, b)
-        pr = lambda a, b: 10**(a + self._bil(self.lpr, a, b))
+        e = lambda a, b: 10**self._bil(self.le, a, b)  # noqa: E731
+        pr = lambda a, b: 10**(a + self._bil(self.lpr, a, b))  # noqa: E731
         ln10 = np.log(10.0)
         e_r = (e(lr + h, lt) - e(lr - h, lt))/(2*h*ln10*rho)        # de/drho |_T
         e_t = (e(lr, lt + h) - e(lr, lt - h))/(2*h*ln10*T)          # de/dT |_rho
@@ -130,7 +130,7 @@ class Column:
         Ta = np.empty(nad)
         Ta[0] = Tt[-1]
         lt = np.log10(Tt[-1])
-        sl = lambda lp, lt_: eos.nabla_ad(10**lp, 10**lt_)
+        sl = lambda lp, lt_: eos.nabla_ad(10**lp, 10**lt_)  # noqa: E731
         for k in range(nad - 1):
             k1 = sl(lpa[k], lt)
             k2 = sl(lpa[k] + 0.5*h, lt + 0.5*h*k1)
@@ -161,7 +161,8 @@ class Column:
         return 10**np.interp(-np.asarray(ph), -self.phi, self.lp)/BAR
 
     def T_of_p(self, pbar, lin=False):
-        return np.interp(np.log10(np.asarray(pbar)*BAR), self.lp, self.Tlin if lin else self.T)
+        return np.interp(np.log10(np.asarray(pbar)*BAR), self.lp,
+                         self.Tlin if lin else self.T)
 
 
 # ------------------------------------------------------------------------ potential
@@ -223,7 +224,8 @@ def anchor(pot, col, rp, pref, ap0):
 
 
 def wall_range(pot, col, ap, x1min, n=181):
-    """Phi_tot on the inner-wall sphere r = x1min: min/max over the sphere -> p, T there"""
+    """Phi_tot on the inner-wall sphere r = x1min: min/max over the sphere -> p, T
+    there"""
     th = np.linspace(0, np.pi, n)[:, None]
     ph = np.linspace(0, 2*np.pi, 2*n)[None, :]
     s2 = np.sin(th)**2*np.ones_like(ph)
@@ -236,20 +238,24 @@ def main():
     A = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     A.add_argument('--mp', type=float, help='M_p [M_J]')
     A.add_argument('--gp', type=float, help='g at R_p [cm s^-2] (instead of --mp)')
-    A.add_argument('--rp', type=float, required=True, help='R_p [R_J] at p_ref (terminator)')
-    A.add_argument('--pref', type=float, required=True, help='transit pressure p_ref [bar]')
+    A.add_argument('--rp', type=float, required=True,
+                   help='R_p [R_J] at p_ref (terminator)')
+    A.add_argument('--pref', type=float, required=True,
+                   help='transit pressure p_ref [bar]')
     A.add_argument('--a_au', type=float, required=True, help='semi-major axis a [AU]')
     A.add_argument('--porb', type=float, required=True, help='P_orb = P_rot [d]')
     A.add_argument('--teff', type=float, help='host T_eff [K] (for Teq)')
     A.add_argument('--rstar', type=float, help='R_* [R_sun] (for Teq)')
-    A.add_argument('--mstar', type=float, help='literature M_* [M_sun] (Kepler check only)')
+    A.add_argument('--mstar', type=float,
+                   help='literature M_* [M_sun] (Kepler check only)')
     A.add_argument('--profile', required=True, help='IC profile (log10 p [barye], T [K])')
     A.add_argument('--eos', required=True, help='general-EOS dump (dhjcs format)')
     A.add_argument('--x1max', type=float, help='deck x1max [cm] (Roche-lobe check)')
     A.add_argument('--adiabat_dex', type=float, default=2.0,
                    help='problem/ic_adiabat_ext_dex (default 2, as the pgen)')
     A.add_argument('--no_roche', action='store_true', help='rot_potential only')
-    A.add_argument('--no_rot', action='store_true', help='no rot_potential (and no Roche)')
+    A.add_argument('--no_rot', action='store_true',
+                   help='no rot_potential (and no Roche)')
     a = A.parse_args()
     rp = a.rp*RJ
     if (a.mp is None) == (a.gp is None):
@@ -267,7 +273,8 @@ def main():
     grav = gm/ap**2
     R = r_eff(pot, col, ap, a.pref, rp)
     ph = col.phi_at(a.pref)
-    print('# G M_p = %.6e (M_p = %.4f M_J, g(R_p) = %.2f), R_p = %.4f R_J at p_ref = %.3e bar'
+    print('# G M_p = %.6e (M_p = %.4f M_J, g(R_p) = %.2f), R_p = %.4f R_J at p_ref = '
+          '%.3e bar'
           % (gm, gm/GMJ, gm/rp**2, a.rp, a.pref))
     print('# omega = 2 pi/P = %.6e s^-1, a = %.6e cm' % (om, aa), end='')
     if gms > 0:
@@ -283,16 +290,20 @@ def main():
     mode = 'rot_potential only' if gms == 0 else 'Roche (rot_potential + tide)'
     if a.no_rot:
         mode = 'spherical (no rotation)'
-    print('anchor [%s]: ap = x1min = %.6e cm, grav = %.4f cm/s^2, terminator R_eff(p_ref) '
+    print('anchor [%s]: ap = x1min = %.6e cm, grav = %.4f cm/s^2, terminator '
+          'R_eff(p_ref) '
           '= %.6f R_J' % (mode, ap, grav, R/RJ))
     dirs = dict(pole=(0.0, 0.0), terminator_eq=(1.0, 0.0), substellar=(1.0, 1.0),
                 antistellar=(1.0, -1.0))
-    print('   p_ref surface: ' + ', '.join('%s %.5f' % (k, pot.surf(ap, ph, v[0], v[1], rp)
-                                                    / RJ) for k, v in dirs.items()) + ' R_J')
+    print('   p_ref surface: '
+          + ', '.join('%s %.5f' % (k, pot.surf(ap, ph, v[0], v[1], rp) / RJ)
+                      for k, v in dirs.items())
+          + ' R_J')
     pmin, pmax, _ = wall_range(pot, col, ap, ap)
     for tag, P in (('deepest (min Phi)', pmin), ('shallowest (max Phi)', pmax)):
         pb = col.p_of_phi(P)
-        print('   inner wall r = x1min, %s: p = %.1f bar, T = %.0f K (adiabat ext.; the old '
+        print('   inner wall r = x1min, %s: p = %.1f bar, T = %.0f K (adiabat ext.; the '
+              'old '
               'linear extrapolation: %.0f K)%s' % (tag, pb, col.T_of_p(pb),
                                                    col.T_of_p(pb, lin=True),
                                                    '  [below the IC table]' if
@@ -305,7 +316,8 @@ def main():
               '--adiabat_dex and problem/ic_adiabat_ext_dex')
     l1 = pot.l1()
     if np.isfinite(l1):
-        print('   L1 at %.5e cm = %.3f R_J; ap/r_L1 = %.3f%s' % (l1, l1/RJ, ap/l1, '' if a.x1max
+        print('   L1 at %.5e cm = %.3f R_J; ap/r_L1 = %.3f%s' % (l1, l1/RJ, ap/l1,
+                                                                 '' if a.x1max
               is None else ', x1max/r_L1 = %.3f' % (a.x1max/l1)))
         if a.x1max:
             ptop = max(pot.phi(a.x1max, ap, 0.0, 0.0), pot.phi(a.x1max, ap, 1.0, 1.0))
@@ -313,7 +325,8 @@ def main():
                 ptop, pot.phi(l1, ap, 1.0, 1.0),
                 '  (part of the top is outside the Roche lobe: the pgen WARNs, OK)'
                 if ptop >= pot.phi(l1, ap, 1.0, 1.0) else ''))
-    print('deck keys: <mesh> x1min = %.6e   <problem> ap = %.6e  grav = %.4f  omega = %.6e'
+    print('deck keys: <mesh> x1min = %.6e   <problem> ap = %.6e  grav = %.4f  omega = '
+          '%.6e'
           '%s' % (ap, ap, grav, om, '' if gms == 0 else
                   '  roche = true  roche_a = %.6e' % aa))
 

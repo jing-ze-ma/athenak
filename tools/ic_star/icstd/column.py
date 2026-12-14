@@ -2,31 +2,40 @@
 
 ONE set of equations (make_ic_agcar_ge.py, = AG Car A/B and
 the E1 production IC ic_agcar_A_ge_deep70.txt):
-  * R_ph (tau_R = 2/3) given, or sqrt(L/(4 pi sigma Teff^4)); T(tau) grey Hopf (Mihalas fit);
-  * ABOVE R_ph: isothermal atmosphere at T_ph = T_Hopf(2/3), gravity only, rho_R SHOT so that
-    its tau(R_ph) = 2/3, down to the column floor rho_floor, constant floor above to r_col_top;
-    E above R_ph DILUTED: E = (F/c)(1 + (c a T_ph^4/F_ph - 1)(R_ph/r)^2) (star_ic_rad = sph1d
-    replaces E and re-marches the thin layers in the code: this only seeds it);
+  * R_ph (tau_R = 2/3) given, or sqrt(L/(4 pi sigma Teff^4)); T(tau) grey Hopf (Mihalas
+  fit);
+  * ABOVE R_ph: isothermal atmosphere at T_ph = T_Hopf(2/3), gravity only, rho_R SHOT so
+  that
+    its tau(R_ph) = 2/3, down to the column floor rho_floor, constant floor above to
+    r_col_top; E above R_ph DILUTED: E = (F/c)(1 + (c a T_ph^4/F_ph - 1)(R_ph/r)^2)
+    (star_ic_rad = sph1d replaces E and re-marches the thin layers in the code: this only
+    seeds it);
   * R_ph inward to tau = tau_j (3): Hopf T(tau) + gas HSE with the radiation force of F;
-  * tau_j inward to the column bottom: dP_tot/dr = -rho GM/r^2, dlnT/dlnP_tot = nabla (local MLT,
-    alpha_MLT, + MLT++ f1, f2, pp_alpha; = nabla_rad where radiative), F_r = F nabla/nabla_rad,
-    F_MLT/F = 1 - nabla/nabla_rad, F = L/(4 pi r^2) (L constant: no sources in the envelope);
+  * tau_j inward to the column bottom: dP_tot/dr = -rho GM/r^2, dlnT/dlnP_tot = nabla
+  (local MLT,
+    alpha_MLT, + MLT++ f1, f2, pp_alpha; = nabla_rad where radiative), F_r = F
+    nabla/nabla_rad, F_MLT/F = 1 - nabla/nabla_rad, F = L/(4 pi r^2) (L constant: no
+    sources in the envelope);
   * GM a point mass (star_gm).
 Output rows: r rho eint F_r(radiative) E T F_MLT/F (star_ic_cols = 5, 7 columns).
 
 Sampling schemes (same equations; they differ only in where the rows sit and the ODE
 tolerances):
-  'agcar_ge' (THE STANDARD; = make_ic_agcar_ge.py): interior rows exp(arange(ln r_bot, ln r_j,
-       dlnr)) plus the wall radius r_wall as an exact row; Hopf rows arange(r_j, R_ph, drn);
-       atmosphere rows arange(R_ph, r_floor, drn), floor rows every fl_step*drn to r_col_top
-       (+ one step); one interior solve r_j -> r_bot (LSODA rtol 1e-12, atol 1e-12, dense).
-  legacy_deep (only for reproducing ic_agcar_A_ge_deep70.txt = make_ic_agcar_deep.py on top of
-       ic_agcar_A_ge.txt): stage 1 = the standard to r_bot1 = rlo_fac r_wall1; stage 2 restarts
-       from stage 1's first row AS PRINTED (%.10e) inward on the continued log grid with rtol
-       1e-10, atol 1e-13 to r_bot.
-  'mltpp_inward' (compatibility: make_ic_agcar_mltpp.py --mode inward, = hg145 ic2/gen.sh): log
-       grid anchored at r_j, Hopf rows r_j + k drn and the R_ph row, iso atmosphere shot with
-       rtol 1e-10, interior rtol 1e-9 atol 1e-12, MLT++ in the 'f2' form.
+  'agcar_ge' (THE STANDARD; = make_ic_agcar_ge.py): interior rows exp(arange(ln r_bot, ln
+  r_j,
+       dlnr)) plus the wall radius r_wall as an exact row; Hopf rows arange(r_j, R_ph,
+       drn); atmosphere rows arange(R_ph, r_floor, drn), floor rows every fl_step*drn to
+       r_col_top (+ one step); one interior solve r_j -> r_bot (LSODA rtol 1e-12, atol
+       1e-12, dense).
+  legacy_deep (only for reproducing ic_agcar_A_ge_deep70.txt = make_ic_agcar_deep.py on
+  top of
+       ic_agcar_A_ge.txt): stage 1 = the standard to r_bot1 = rlo_fac r_wall1; stage 2
+       restarts from stage 1's first row AS PRINTED (%.10e) inward on the continued log
+       grid with rtol 1e-10, atol 1e-13 to r_bot.
+  'mltpp_inward' (compatibility: make_ic_agcar_mltpp.py --mode inward, = hg145
+  ic2/gen.sh): log
+       grid anchored at r_j, Hopf rows r_j + k drn and the R_ph row, iso atmosphere shot
+       with rtol 1e-10, interior rtol 1e-9 atol 1e-12, MLT++ in the 'f2' form.
 """
 import numpy as np
 from scipy.integrate import solve_ivp
@@ -39,7 +48,8 @@ def fmt_row(row):
     return '%.10e %.10e %.10e %.10e %.10e %.10e %.6e\n' % tuple(row)
 
 
-# --------------------------------------------------------------------------- shared pieces
+# --------------------------------------------------------------------------- shared
+# pieces
 def _rhs_hopf(st, GM=None):
     LUM, eos = st.LUM, st.eos
     GM = st.GM if GM is None else GM
@@ -158,7 +168,8 @@ def column_agcar_ge(st, c):
             return y[0] - np.log(c['tstop'])
         evT.terminal = True
         kw['events'] = [evT]
-    s2 = solve_ivp(rhs2, [rj, rbot], [np.log(Tj), np.log(rhoj)], method='LSODA', rtol=rtol,
+    s2 = solve_ivp(rhs2, [rj, rbot], [np.log(Tj), np.log(rhoj)], method='LSODA',
+                   rtol=rtol,
                    atol=1e-12, dense_output=True, **kw)
     assert s2.success, s2.message
     rend = s2.t[-1]
@@ -194,8 +205,9 @@ def column_agcar_ge(st, c):
 
 
 def deep_continue(st, col, c):
-    """make_ic_agcar_deep.py: rows of the column kept verbatim (as printed), new rows below
-    its first row on the continued log grid (rtol 1e-10, atol 1e-13) down to c['r_bot']."""
+    """make_ic_agcar_deep.py: rows of the column kept verbatim (as printed), new rows
+    below its first row on the continued log grid (rtol 1e-10, atol 1e-13) down to
+    c['r_bot']."""
     LUM, eos = st.LUM, st.eos
     row0 = [float('%.10e' % col['r'][0]), float('%.10e' % col['rho'][0]),
             float('%.10e' % col['T'][0])]
@@ -204,7 +216,8 @@ def deep_continue(st, col, c):
     dl = c['dlnr']
     nk = int(np.floor(np.log(r0/c['r_bot'])/dl)) + 1
     rn = r0*np.exp(-dl*np.arange(nk + 1))
-    s = solve_ivp(rhs2, [r0, rn[-1]], [np.log(T0), np.log(rho0)], t_eval=rn, method='LSODA',
+    s = solve_ivp(rhs2, [r0, rn[-1]], [np.log(T0), np.log(rho0)], t_eval=rn,
+                  method='LSODA',
                   rtol=1e-10, atol=1e-13)
     assert s.success, s.message
     r = s.t[1:][::-1]
@@ -223,7 +236,8 @@ def deep_continue(st, col, c):
     return out
 
 
-# --------------------------------------------------------------------------- compatibility
+# ---------------------------------------------------------------------------
+# compatibility
 def column_mltpp_inward(st, c):
     """make_ic_agcar_mltpp.py --mode inward, bit for bit."""
     LUM, RSTAR = st.LUM, st.RSTAR
@@ -298,7 +312,8 @@ def column_mltpp_inward(st, c):
     lt, lr = np.log10(T), np.log10(rho)
     eint = rho*10.0**eos.le(lt, lr)
     Fr = ffr*LUM/(4*np.pi*r**2)
-    F = LUM/(4*np.pi*r**2)                       # (make_ic_agcar_mltpp.ecol, its op order)
+    # (make_ic_agcar_mltpp.ecol, its op order)
+    F = LUM/(4*np.pi*r**2)
     E = A_RAD_*T**4
     up = r > RSTAR
     Fph = LUM/(4*np.pi*RSTAR**2)
@@ -327,12 +342,13 @@ def build(st, c):
     raise ValueError('unknown scheme ' + c['scheme'])
 
 
-# --------------------------------------------------------------------------- MESA-gated MLT++
+# --------------------------------------------------------------------------- MESA-gated
+# MLT++
 def gating_rule(st, col, xa1c=0.0, ctrl=None):
     """MESA r15140 set_gradT_excess_alpha (mlt_info.f90:1330-1489) on a built column, over
-    the rows below R_ph: beta = min P_gas/P x (1 + xa1c), lambda = min(1, max L_rad/L_Edd =
-    kappa F_r/(c g) from R_ph down to the beta-minimum row) -> alpha in the (beta, lambda)
-    plane.  Returns alpha, beta, r(beta min), lambda."""
+    the rows below R_ph: beta = min P_gas/P x (1 + xa1c), lambda = min(1, max L_rad/L_Edd
+    = kappa F_r/(c g) from R_ph down to the beta-minimum row) -> alpha in the (beta,
+    lambda) plane.  Returns alpha, beta, r(beta min), lambda."""
     from .micro import gradT_excess_alpha, PP_CTRL
     r, T, rho = col['r'], col['T'], col['rho']
     m = r <= col['rph']*(1 + 1e-12)
@@ -359,7 +375,8 @@ def solve_gated(st, c, r_stop, tstop, xa1c, ctrl, tol, log):
                   r_bot=r_stop, r_wall=r_stop, tstop=tstop)
         col = column_agcar_ge(st, cc)
         al, be, rb, lam = gating_rule(st, col, xa1c, ctrl)
-        log('    MLT++ gating: alpha used %.5f -> beta_min %.4f at %.3f Rsun, lambda %.4f -> '
+        log('    MLT++ gating: alpha used %.5f -> beta_min %.4f at %.3f Rsun, lambda '
+            '%.4f -> '
             'rule %.5f' % (a, be, rb/6.957e10, lam, al))
         return al
     r0 = rule(0.0)

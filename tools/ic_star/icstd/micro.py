@@ -2,16 +2,17 @@
 
 Numerically IDENTICAL (same expressions, same operation order) to the AG Car builders:
   * TableEOS  = make_ic_mlt_star_ge.TableEOS (the code's
-    gas-only general-EOS table dump, bicubic RectBivariateSpline of log10 e/rho and log10 p/rho,
-    (log T, log rho) CLAMPED to the dumped grid, clamp counter);
+    gas-only general-EOS table dump, bicubic RectBivariateSpline of log10 e/rho and log10
+    p/rho, (log T, log rho) CLAMPED to the dumped grid, clamp counter);
   * read_ross = the star_vet table reader + the pgen's star_opac_logd_min extension
-    (log kappa continued below the grid with the first interval's slope clamped to [0, 1]);
-    bilinear (kx = ky = 1) in (log T, log rho), as the pgen lookup;
+    (log kappa continued below the grid with the first interval's slope clamped to [0,
+    1]); bilinear (kx = ky = 1) in (log T, log rho), as the pgen lookup;
   * Star.thermo / Star.mlt_gradient = make_ic_mlt_star_ge.Star (gas EOS + radiation, local
     Bohm-Vitense MLT, MLT++ of Paxton+2013 sect. 7.2 / MESA r15140 adjust_gradT_excess).
 
 MLT++ forms (identical for pp_alpha = 1 up to the last bit of the arithmetic order):
-  'mesa' (standard): af = f2 + (1 - f2)(1 - pp_alpha); nabla <- af nabla + (1 - af) nabla_ad
+  'mesa' (standard): af = f2 + (1 - f2)(1 - pp_alpha); nabla <- af nabla + (1 - af)
+  nabla_ad
           where nabla - nabla_ad > f1 (make_ic_agcar_ge.py, AG Car A: pp_alpha 0.970755);
   'f2'   (make_ic_agcar_mltpp.py StarPP, AG Car B repro and the hg145 ic2 build):
           nabla <- nabla_ad + f2 (nabla - nabla_ad) where nabla_rad > nabla_ad and
@@ -59,7 +60,8 @@ class TableEOS:
         self.ncall += 1
         if self.verbose and self.ncall % 200000 == 0:
             print('    TableEOS: %d calls, %d clamped; last log T %s log rho %s'
-                  % (self.ncall, self.nclamp, np.ravel(lt)[:1], np.ravel(lr)[:1]), flush=True)
+                  % (self.ncall, self.nclamp, np.ravel(lt)[:1], np.ravel(lr)[:1]),
+                  flush=True)
             if self.ncall > 2.0e8:
                 raise RuntimeError('TableEOS: more than 2e8 calls')
         lt2 = np.clip(lt, *self.yr)
@@ -94,7 +96,8 @@ def read_ross_raw(fn):
 
 def read_ross(fn, ld_ext=None):
     """star_vet table format; ld_ext: StarReadOpacityTable's extension to low rho
-    (log10 kappa continued in log rho with the first interval's slope clamped to [0, 1])"""
+    (log10 kappa continued in log rho with the first interval's slope clamped to [0,
+    1])"""
     nT, nD, lT0, dlT, lD0, dlD, v = read_ross_raw(fn)
     if ld_ext is not None and ld_ext < lD0 - 1e-9*dlD:
         nadd = int(np.ceil((lD0 - ld_ext)/dlD - 1e-9))
@@ -126,7 +129,8 @@ class Star:
         self.PP_ALPHA = pp_alpha
         self.PP_F1 = f1
         self.PP_F2 = f2
-        self.PP_MAXLOGT = 8.0       # MESA gradT_excess_max_logT default (controls.defaults:2399)
+        # MESA gradT_excess_max_logT default (controls.defaults:2399)
+        self.PP_MAXLOGT = 8.0
         if pp_form not in ('mesa', 'f2'):
             raise ValueError('pp_form must be mesa or f2')
         if pp_form == 'f2' and pp_alpha not in (0.0, 1.0):
@@ -164,10 +168,11 @@ class Star:
         """local MLT (+ MLT++). Returns nabla, F_rad/F, F_MLT/F, v_mlt (textbook,
         unboosted), kappa, P, Hp, nabla_ad, nabla_rad, Pg.  pp=False: textbook MLT.
         MLT_OPTION 'KW' (legacy AG Car builders): Kippenhahn-Weigert cubic in xi with U;
-        'Cox' (MESA r15140 default, mlt_get_results.f90:1088-1385): Cox & Giuli 14.78-14.82
-        with A = K_conv/K_rad, a0 = 9/4, Zeta = Gamma^3/B^3, nabla = (1 - Zeta) nabla_rad +
-        Zeta nabla_ad.  ALT_HP (MESA alt_scale_height_flag, default true): H_p = min(P/(rho g),
-        sqrt(P/G)/rho) for the mixing length (and the returned Hp)."""
+        'Cox' (MESA r15140 default, mlt_get_results.f90:1088-1385): Cox & Giuli
+        14.78-14.82 with A = K_conv/K_rad, a0 = 9/4, Zeta = Gamma^3/B^3, nabla = (1 -
+        Zeta) nabla_rad + Zeta nabla_ad.  ALT_HP (MESA alt_scale_height_flag, default
+        true): H_p = min(P/(rho g), sqrt(P/G)/rho) for the mixing length (and the returned
+        Hp)."""
         P, pg, chir, chit, cp, dlt, nad = self.thermo(T, rho)
         lt, lr = np.log10(T), np.log10(rho)
         kap = 10.0**self.sk.ev(lt, lr)
@@ -211,8 +216,10 @@ class Star:
             Gam = (4.0**(1.0/3.0)*f1 + f2 - 2)/(6*a0)
             zeta = min(max(Gam**3/B3, 0.0), 1.0)
             nab = (1.0 - zeta)*nrad + zeta*nad
-            v = self.ALPHA*np.sqrt(dlt*P/(8*rho))*Gam/A if A > 0 else 0.0   # MESA conv_vel (:1317-1319)
-        if pp and self.PP_ALPHA > 0.0 and nab - nad > self.PP_F1 and lt <= self.PP_MAXLOGT:
+            # MESA conv_vel (:1317-1319)
+            v = self.ALPHA*np.sqrt(dlt*P/(8*rho))*Gam/A if A > 0 else 0.0
+        if pp and self.PP_ALPHA > 0.0 and nab - nad > self.PP_F1 and \
+                lt <= self.PP_MAXLOGT:
             if self.PP_FORM == 'mesa':
                 af = self.PP_F2 + (1.0 - self.PP_F2)*(1.0 - self.PP_ALPHA)
                 nab = af*nab + (1.0 - af)*nad
@@ -228,8 +235,8 @@ PP_CTRL = dict(lambda1=1.0, beta1=0.35, lambda2=0.5, beta2=0.25, dlambda=0.1, db
 def gradT_excess_alpha(beta, lam, c=PP_CTRL):
     """MESA r15140 star/private/mlt_info.f90:1427-1460 (+ the snapping at 1480-1481): the
     fraction of the full MLT++ boost in the (beta, lambda) plane; beta = min P_gas/P x
-    (1 + xa(1, centre)), lambda = min(1, max L_rad/L_Edd from the surface to the beta-minimum
-    cell).  No time smoothing (a static IC)."""
+    (1 + xa(1, centre)), lambda = min(1, max L_rad/L_Edd from the surface to the
+    beta-minimum cell).  No time smoothing (a static IC)."""
     l1, b1, l2, b2 = c['lambda1'], c['beta1'], c['lambda2'], c['beta2']
     dl, db = c['dlambda'], c['dbeta']
     if l1 < 0:

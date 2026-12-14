@@ -1,18 +1,19 @@
 """MESA-consistent low-T Rosseland opacity (tools/ic_star, 10-18; spec opacity.mesa_kap).
 
 Reproduces MESA's own radiative opacity for a star built with MESA r15140 kap defaults
-(kap/defaults/kap.defaults, md5 e0f6eacc: kap_file_prefix 'gs98', kap_lowT_prefix 'lowT_fa05_gs98',
-kap_blend_logT_lower/upper_bdy 3.80/3.88, linear interpolation in X and Z) from the kap_data
-MESA ships (kap/kap_data.tar.xz, git-LFS sha256 95ca3578...), and splices it into the recipe
-table below a join in log T:
+(kap/defaults/kap.defaults, md5 e0f6eacc: kap_file_prefix 'gs98', kap_lowT_prefix
+'lowT_fa05_gs98', kap_blend_logT_lower/upper_bdy 3.80/3.88, linear interpolation in X and
+Z) from the kap_data MESA ships (kap/kap_data.tar.xz, git-LFS sha256 95ca3578...), and
+splices it into the recipe table below a join in log T:
   log kappa = MESA(T, rho)                         for log T <= join_lo,
             = linear in log T to the recipe table  for join_lo < log T < join_hi,
             = the recipe table (TOPS)              above join_hi;
-outside MESA's log R = log rho - 3 log T + 18 range ([-8, 1]) the recipe table is kept, blended
-over 0.5 dex of log R at the low-R edge.  Type2 (C/O-enhanced) tables are NOT used: for the He
-giant X 9.5e-4 (Type2 full off at X >= 1e-3) and dZ = Z - Zbase ~0 make MESA's frac_Type2 ~0;
-specify only for stars where that holds (the build logs the Type2 check inputs).
-Within MESA's own track this reproduces the MESA profile's opacity column to 4-10 %."""
+outside MESA's log R = log rho - 3 log T + 18 range ([-8, 1]) the recipe table is kept,
+blended over 0.5 dex of log R at the low-R edge.  Type2 (C/O-enhanced) tables are NOT
+used: for the He giant X 9.5e-4 (Type2 full off at X >= 1e-3) and dZ = Z - Zbase ~0 make
+MESA's frac_Type2 ~0; specify only for stars where that holds (the build logs the Type2
+check inputs). Within MESA's own track this reproduces the MESA profile's opacity column
+to 4-10 %."""
 import hashlib
 import json
 import os
@@ -22,7 +23,8 @@ import numpy as np
 from scipy.interpolate import RectBivariateSpline
 
 XS = [0.0, 0.1, 0.2, 0.35, 0.5, 0.7, 0.8, 0.9, 0.95, 0.98]
-VERSION = 'mesakap-v1 (r15140 defaults: gs98 + lowT_fa05_gs98, blend 3.80-3.88 cos, lin X Z)'
+VERSION = ('mesakap-v1 (r15140 defaults: gs98 + lowT_fa05_gs98, blend 3.80-3.88 cos, '
+           'lin X Z)')
 
 
 def md5(fn):
@@ -115,18 +117,22 @@ def splice(base_fn, out_fn, kd, mk, log, hdr):
     """the recipe table base_fn with MESA's kappa spliced in below mk['join']"""
     L = open(base_fn).read().splitlines()
     com = [ln for ln in L if ln.startswith('#')]
-    g = [ln for ln in com if len(ln.split()) == 7 and ln.split()[1].isdigit()][0].split()[1:]
+    g = [ln for ln in com if len(ln.split()) == 7
+         and ln.split()[1].isdigit()][0].split()[1:]
     nT, nD = int(g[0]), int(g[1])
     lT0, dlT, lD0, dlD = [float(x) for x in g[2:]]
-    v = np.array([float(x) for x in L if x.strip() and not x.startswith('#')]).reshape(nT, nD)
+    v = np.array([float(x) for x in L if x.strip() and not x.startswith('#')]).reshape(nT,
+                                                                                       nD)
     T = lT0 + dlT*np.arange(nT)
     D = lD0 + dlD*np.arange(nD)
-    M = MesaKap(kd, mk['X'], mk['Z'], mk.get('hi', 'gs98'), mk.get('lo', 'lowT_fa05_gs98'),
+    M = MesaKap(kd, mk['X'], mk['Z'], mk.get('hi', 'gs98'),
+                mk.get('lo', 'lowT_fa05_gs98'),
                 mk.get('blend_lo', 3.80), mk.get('blend_hi', 3.88))
     j0, j1 = mk.get('join', [4.0, 4.2])
     LT, LD = np.meshgrid(T, D, indexing='ij')
     km, lR = M.logkap(LT, LD)
-    wT = np.clip((j1 - LT)/(j1 - j0), 0, 1)              # 1 below join_lo, 0 above join_hi
+    # 1 below join_lo, 0 above join_hi
+    wT = np.clip((j1 - LT)/(j1 - j0), 0, 1)
     wR = np.clip((lR - M.lr_lo)/0.5, 0, 1)*(lR <= M.lr_hi)
     w = wT*wR
     out = w*km + (1 - w)*v
@@ -134,21 +140,24 @@ def splice(base_fn, out_fn, kd, mk, log, hdr):
         for c in hdr:
             f.write('# %s\n' % c)
         for c in com:
-            if 'grid' in c or (len(c.split()) == 7 and c.split()[1].isdigit()) or 'then nT' in c:
+            if 'grid' in c or (len(c.split()) == 7
+                               and c.split()[1].isdigit()) or 'then nT' in c:
                 f.write(c + '\n')
         for x in out.ravel():
             f.write('%.5f\n' % x)
     d = out - v
-    log('  mesa_kap: spliced MESA kappa (%s) below log T %.3g (blend to %.3g), log R >= %.2f '
+    log('  mesa_kap: spliced MESA kappa (%s) below log T %.3g (blend to %.3g), log R >= '
+        '%.2f '
         '(0.5 dex edge); max |dlog kappa| vs the recipe %.3f, %d of %d nodes changed'
-        % (', '.join(M.files), j0, j1, M.lr_lo, np.abs(d).max(), int((np.abs(d) > 1e-6).sum()),
+        % (', '.join(M.files), j0, j1, M.lr_lo, np.abs(d).max(),
+           int((np.abs(d) > 1e-6).sum()),
            d.size))
     return out_fn
 
 
 def derive(base, spec, cache, log):
-    """opacity.mesa_kap -> the spliced Rosseland table (cache keyed by base md5, kap_data md5,
-    X, Z, join, blend, prefixes)"""
+    """opacity.mesa_kap -> the spliced Rosseland table (cache keyed by base md5, kap_data
+    md5, X, Z, join, blend, prefixes)"""
     mk = dict(spec['opacity']['mesa_kap'])
     comp = spec['composition']
     mk.setdefault('X', comp['X'])
@@ -156,8 +165,9 @@ def derive(base, spec, cache, log):
     kd, kh = kap_dir(mk['kap_data'], cache)
     key = dict(base=md5(base['ross']), kap_data=kh, X=mk['X'], Z=mk['Z'],
                join=mk.get('join', [4.0, 4.2]), blend=[mk.get('blend_lo', 3.80),
-                                                      mk.get('blend_hi', 3.88)],
-               hi=mk.get('hi', 'gs98'), lo=mk.get('lo', 'lowT_fa05_gs98'), version=VERSION)
+                                                       mk.get('blend_hi', 3.88)],
+               hi=mk.get('hi', 'gs98'), lo=mk.get('lo', 'lowT_fa05_gs98'),
+               version=VERSION)
     h = hashlib.sha1(json.dumps(key, sort_keys=True).encode()).hexdigest()[:12]
     od = os.path.join(cache, 'tables', 'opac_mk_' + h)
     fn = os.path.join(od, 'rosseland_mesakap_%s.txt' % h)
@@ -166,9 +176,11 @@ def derive(base, spec, cache, log):
     else:
         os.makedirs(od, exist_ok=True)
         splice(base['ross'], fn, kd, mk, log,
-               ['AthenaK stellar Rosseland opacity table, log10 kappa_R [cm^2/g] on (log10 T[K], '
+               ['AthenaK stellar Rosseland opacity table, log10 kappa_R [cm^2/g] on '
+                '(log10 T[K], '
                 'log10 rho[g/cm3]); INCLUDES electron scattering',
-                'tools/ic_star %s; MESA kap_data %s (md5 %s); X %g Z %g; join log T %s; base '
+                'tools/ic_star %s; MESA kap_data %s (md5 %s); X %g Z %g; join log T %s; '
+                'base '
                 '%s (md5 %s)' % (VERSION, mk['kap_data'], kh, mk['X'], mk['Z'],
                                  key['join'], base['ross'], key['base']),
                 'Read with star_opac_table (star_vet).'])

@@ -46,7 +46,7 @@ Usage
   eos_table.txt / eos_grid.txt: the general-EOS dumps (deepconv_0925 dump pgen).
 Units: M_p [M_J], R_p [R_J] (equatorial Jupiter 7.1492e9 cm), p [bar], a [AU],
 P [d], R_* [R_sun].  Needs numpy, scipy.
-"""
+"""  # noqa: E501 (the first line is the --help description)
 import argparse
 import os
 import sys
