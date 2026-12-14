@@ -170,14 +170,15 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
         Kokkos::realloc((pb != nullptr) ? pb->rhof : ph->rhof, nmb, 3, n3, n2, n1);
       }
     }
-    // advect_pressure (default mean): the P v part of the advective face flux.  mean: (D
-    // E v) of the two cells, so a cell pays half its neighbour's P times their velocity
-    // jump; cross: wl n.D_L.v_R E_L + wr n.D_R.v_L E_R with the face stress's weights
-    // (HrPi), so that with the gas's force sum v.grad P = div(P v) - P div v closes per
-    // cell on the cell's own P (an opaque cold clump beside 500x E does not pay its
-    // neighbours' P dV work out of its eint)
+    // advect_pressure (default cross): the P v part of the advective face flux.  cross
+    // (FaceCross): each side's share of HrPi's face stress (depth and thin shares, cs S/A,
+    // seams, levers) times the other cell's velocity, at the share g its row hands the
+    // gas, so with the gas's force v.grad P = div(P v) - P div v closes per cell on the
+    // cell's own P (an opaque cold clump beside 500x E does not pay its neighbours' P dV
+    // work out of its eint); mean (legacy, A/B only): (D E v) of the two cells, a cell
+    // pays half its neighbour's P times their velocity jump
     {
-      const std::string ap = pin->GetOrAddString("rad_vet","advect_pressure","mean");
+      const std::string ap = pin->GetOrAddString("rad_vet","advect_pressure","cross");
       if (ap != "mean" && ap != "cross") {
         RadVetFatal("<rad_vet>/advect_pressure = mean | cross");
       }
