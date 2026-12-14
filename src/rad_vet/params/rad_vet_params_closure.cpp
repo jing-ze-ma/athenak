@@ -266,11 +266,9 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     }
     // exact halo lists where they apply (ScInit switches them off elsewhere)
     vgd_hx_on = true;
-    // vet_gd_halo_ipc: default on CUDA, HIP without a theta wall (ScSetup keeps it on
-    // the raw 3-D sweep only; off-node partners take MPI)
-#if defined(KOKKOS_ENABLE_CUDA) || defined(KOKKOS_ENABLE_HIP)
-    vgd_ipc_on = vgd_on && !vgd_thmir && !vgd_thvac;
-#endif
+    // vet_gd_halo_ipc (read only when named, default off as every production deck; on:
+    // CUDA, HIP without a theta wall; ScSetup keeps it on the raw 3-D sweep only;
+    // off-node partners take MPI)
     if (vgd_on && pin->DoesParameterExist("rad_vet","vet_gd_halo_ipc")) {
       vgd_ipc_on = pin->GetBoolean("rad_vet","vet_gd_halo_ipc");
     }
