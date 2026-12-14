@@ -1112,7 +1112,12 @@ Real HrBranch(const SolveArgs &x, const int e, const int dir, const int m, const
 //! \fn Real AdvectCorr
 //! \brief upwind advection: the lagged rest of the upwind share phi of a face,
 //!   A_f = a_up E_up + [(a E)_f - a_up E_up]^k,  (a E)_f the FaceMeanL mean,
-//! donor cell in the matrix (M-matrix at any beta tau), rest at E^k (CLW_EK)
+//! donor cell in the matrix (M-matrix at any beta tau), rest at E^k (CLW_EK).
+//! The rest in the flow's direction is capped at the donor's own upwind flux
+//! |a_up| E_up (face value at most 2 E_up): the central mean of a cell beside one
+//! hundreds of times brighter would carry the neighbour's E out of the donor and
+//! empty it (bsg inner-wall cells, BSGBND 12-14); a rest against the flow (face value
+//! between E_up and E_down, >= 0) and |rest| <= |a_up| E_up are unchanged
 
 KOKKOS_INLINE_FUNCTION
 Real AdvectCorr(const SolveArgs &x, const int dir, const int m, const int k,
@@ -1122,7 +1127,10 @@ Real AdvectCorr(const SolveArgs &x, const int dir, const int m, const int k,
   Real ul, ur, gl;
   FaceAdvect(x, dir, m, k, j, i, ul, ur, gl);
   const Real gr = 1.0 - gl;
-  return (gl*ul + gr*ur > 0.0) ? gr*(ur*e(0) - ul*e(-1)) : gl*(ul*e(-1) - ur*e(0));
+  if (gl*ul + gr*ur > 0.0) {
+    return fmin(gr*(ur*e(0) - ul*e(-1)), fabs(ul)*fmax(e(-1), 0.0));
+  }
+  return fmax(gl*(ul*e(-1) - ur*e(0)), -fabs(ur)*fmax(e(0), 0.0));
 }
 
 //----------------------------------------------------------------------------------------
