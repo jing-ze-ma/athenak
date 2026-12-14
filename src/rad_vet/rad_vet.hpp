@@ -1566,8 +1566,10 @@ class RadiationVet {
   // sets (cln_used1)
   // (late_bdf: diagnostic, stage 1 sweeps as usual, stage 2 the BDF2 sweep: two builds)
   bool cln_late = false, cln_used1 = false, vgd_tdook = false, cln_ldiag = false;
+  // vgd_tdoa: the set of I^{n-1} (a rotating set: the one build needs I^n, I^{n-1} on
+  // the current set, so the switch step and the next take two builds)
   DvceArray5D<Real> vgd_tdo;
-  Real vgd_tdot = -1.0;
+  Real vgd_tdot = -1.0, vgd_tdoa = -1.0e300;
   bool HrTdLateReady() const;
   bool HrTdLate2() const;
   void HrTdBdfVec();
@@ -1628,12 +1630,20 @@ class RadiationVet {
   void HrTdStage1Vec();
   // restart channels: I^n, (closure_one = late: I^{n-1} and its time, HrTdRst), iw's
   // E^n, vgd_tda
-  int HrTdNch() const {return vgd_n + 2 + (cln_late ? vgd_n + 1 : 0);}
+  // (closure_one = late: I^{n-1}, its time and, with a rotating set, its set vgd_tdoa)
+  int HrTdNch() const {
+    return vgd_n + 2 + (cln_late ? vgd_n + 1 + (ScRotOn() ? 1 : 0) : 0);
+  }
   // HrTdOff: where a restart's I^n starts (0), -1: not this run's layout (closure_one =
-  // late also reads a file without I^{n-1}: vgd_n + 2 channels)
+  // late also reads a file without I^{n-1}, vgd_n + 2 channels, and one with or without
+  // the set of I^{n-1}, HrTdFileOld)
   int HrTdOff() const {
     if (vgd_tdr.extent_int(1) == HrTdNch()) return 0;
-    return (cln_late && vgd_tdr.extent_int(1) == vgd_n + 2) ? 0 : -1;
+    return (cln_late && (vgd_tdr.extent_int(1) == vgd_n + 2 || HrTdFileOld())) ? 0 : -1;
+  }
+  bool HrTdFileOld() const {
+    const int e = vgd_tdr.extent_int(1);
+    return cln_late && (e == 2*vgd_n + 3 || e == 2*vgd_n + 4);
   }
   ScIView HrTdVi();
   DvceArray1D<int> vgd_tdwi;   // band ring: vgd_i's compact slabs, wi 0

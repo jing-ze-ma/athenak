@@ -98,9 +98,14 @@ void RadiationVet::HrTdInit() {
   }
   // closure_one = late: the file's BDF2 history I^{n-1} and its time (HrTdRst)
   vgd_tdook = false;
-  if (rf && cln_late && vgd_tdr.extent_int(1) - o == HrTdNch()) {
+  vgd_tdoa = -1.0e300;   // (a file without the set of I^{n-1}: a rotating set sweeps)
+  if (rf && HrTdFileOld()) {
     Real lt = -1.0e300;
     Kokkos::deep_copy(lt, Kokkos::subview(vgd_tdr, 0, o + 2*n, ks, js, id.is));
+    if (vgd_tdr.extent_int(1) - o == 2*n + 4) {
+      Kokkos::deep_copy(vgd_tdoa,
+                        Kokkos::subview(vgd_tdr, 0, o + 2*n + 1, ks, js, id.is));
+    }
     if (lt > -1.0e299) {
       if (!vgd_tdo.is_allocated()) {
         vgd_tdo = DvceArray5D<Real>(Kokkos::view_alloc("vet_hr_tdo",
@@ -203,6 +208,7 @@ void RadiationVet::HrTdAccept() {
     if (done) {
       std::swap(vgd_tdp, vgd_tdo);
       vgd_tdot = pm->time;
+      vgd_tdoa = vgd_tdpa;   // (the set of I^n, swapped above)
     }
   }
   vgd_tdx = DvceArray5D<Real>();   // (a switch's remap: I^n is the new set's now)
@@ -277,12 +283,14 @@ bool RadiationVet::HrTdOneReady() const {
 //! \fn bool RadiationVet::HrTdLateReady
 //! \brief closure_one = late, stage 1: no sweep. Its closure is ClosureExtrap's line
 //! through two t^{n+1} sets (cln_used1), the BDF2 history I^{n-1} is valid and earlier,
-//! no rotating set (I^{n-1} and the two sets would straddle a switch), the set of I^n is
-//! the current one
+//! and I^n and I^{n-1} are on the current set. A rotating set: the step that produced
+//! I^{n-1} made the older of the two sets too, so on the switch step and the next, whose
+//! histories straddle the switch, stage 1 sweeps (two builds); after them one build
 
 bool RadiationVet::HrTdLateReady() const {
   const Mesh *pm = pmy_pack->pmesh;
-  return cln_late && !ScRotOn() && vgd_tds2 && cln_used1 && vgd_tdook &&
+  return cln_late && (!ScRotOn() || vgd_tdoa == vgd_alpha) && vgd_tds2 && cln_used1 &&
+         vgd_tdook &&
          vgd_tdot < pm->time && vgd_alpha == vgd_tda && vgd_tdo.is_allocated() &&
          vgd_tds.is_allocated();
 }
@@ -295,10 +303,9 @@ bool RadiationVet::HrTdLateReady() const {
 //! build as the straight run does
 
 void RadiationVet::HrTdLatePrep() {
-  if (!cln_late || ScRotOn() || vgd_tds.is_allocated()) return;
+  if (!cln_late || vgd_tds.is_allocated()) return;
   const int o = HrTdOff();
-  if (vgd_tdr.extent_int(0) != pmy_pack->nmb_thispack || o < 0 ||
-      vgd_tdr.extent_int(1) - o != HrTdNch()) return;
+  if (vgd_tdr.extent_int(0) != pmy_pack->nmb_thispack || o < 0 || !HrTdFileOld()) return;
   if (!vgd_on && vgd_slab < 0) ScSlabSelect();
   if (!vray_ready) VetRayInit();
   const Real al = (vgd_slab == 1) ? ScSlabKey(RotBlock(pmy_pack->pmesh->ncycle))
@@ -331,6 +338,7 @@ void RadiationVet::HrTdBdfVec() {
   const Real w = pm->dt/(pm->time - vgd_tdot);
   const Real a0 = (1.0 + 2.0*w)/(1.0 + w);
   const Real b1 = (1.0 + w)/a0, b2 = w*w/((1.0 + w)*a0);
+  vgd_tdpa = vgd_alpha;   // (V from I^n, I^{n-1}, both on the current set)
   if (!vgd_tdp.is_allocated()) {
     vgd_tdp = DvceArray5D<Real>(Kokkos::view_alloc("vet_hr_tds",
                                                    Kokkos::WithoutInitializing),
@@ -621,7 +629,8 @@ void RadiationVet::HrTdRst(const int mb, const int c0, const int nc) {
   // closure_one = late: I^{n-1} (channels o + n ..) and its time (o + 2n; -1e300: none)
   const bool lo = cln_late, lok = cln_late && vgd_tdook && vgd_tdo.is_allocated();
   const int nm = 2*n;   // (no ring top-shell slots since ROTFIX2)
-  const Real lt = lok ? vgd_tdot : -1.0e300;
+  const Real lt = lok ? vgd_tdot : -1.0e300, la = lok ? vgd_tdoa : -1.0e300;
+  const bool ra = lo && ScRotOn();   // (the set of I^{n-1}, channel 2n + 1)
   auto to = vgd_tdo;
   par_for("vet_hr_tdrw", DevExeSpace(), 0, vr.extent_int(0) - 1, 0,
           u0.extent_int(2) - 1, 0, u0.extent_int(3) - 1, 0, u0.extent_int(4) - 1,
@@ -630,6 +639,7 @@ void RadiationVet::HrTdRst(const int mb, const int c0, const int nc) {
       vr(m,na-1-q0,k,j,i) = iw_(m+m0,VET_IW_EN,k,j,i);
     if (na >= q0 && na < q0 + nq) vr(m,na-q0,k,j,i) = da;
     if (lo && nm >= q0 && nm < q0 + nq) vr(m,nm-q0,k,j,i) = lt;
+    if (ra && nm + 1 >= q0 && nm + 1 < q0 + nq) vr(m,nm+1-q0,k,j,i) = la;
   });
   par_for("vet_hr_tdr", DevExeSpace(), 0, vr.extent_int(0) - 1, 0,
           ts.extent_int(1) - 1, 0, id.nx2 - 1, 0, id.nx3 - 1, 0, nq - 1,
