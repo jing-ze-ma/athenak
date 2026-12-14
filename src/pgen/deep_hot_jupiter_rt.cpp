@@ -1390,7 +1390,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       {"ck_impl_xstep_thr", ts::ck_impl_xstep_thr > 0.0},
       {"rt_test_freeze", rt_test_freeze},
       {"photosphere_dump", !pin->GetString("problem", "photosphere_dump").empty()},
-      {"olr_dump", !pin->GetString("problem", "olr_dump").empty()}};
+      {"olr_dump", !pin->GetString("problem", "olr_dump").empty()} };
     for (const auto &q : nmr) {
       if (q.second) {
         std::cout << "### FATAL ERROR in deep_hot_jupiter_rt: problem/" << q.first

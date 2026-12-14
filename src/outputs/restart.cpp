@@ -107,8 +107,8 @@ std::vector<radvet::RstBox> Time2Boxes(Mesh *pm, const HostArray5D<Real> &a,
   std::vector<radvet::RstBox> box;
   for (int c = 0; c < nt2; ++c) {
     const int *q = &ext[12*c], *p = q + 6;
-    const radvet::RstBox b0{fill[0], {q[0], q[1], q[2]}, {-q[3], -q[4], -q[5]}};
-    const radvet::RstBox b1{fill[1], {p[0], p[1], p[2]}, {-p[3], -p[4], -p[5]}};
+    const radvet::RstBox b0{fill[0], {q[0], q[1], q[2]}, {-q[3], -q[4], -q[5]} };
+    const radvet::RstBox b1{fill[1], {p[0], p[1], p[2]}, {-p[3], -p[4], -p[5]} };
     box.push_back((BoxCells(b1) < BoxCells(b0)) ? b1 : b0);
   }
   return box;

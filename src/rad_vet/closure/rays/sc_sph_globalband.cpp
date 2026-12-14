@@ -623,7 +623,9 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
         auto l_ = cf[sd];
         Kokkos::parallel_for("vet_vgdgb_list", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                                                                      nq),
-        KOKKOS_LAMBDA(const int q) {if (f_(q + 1) > f_(q)) {l_(f_(q)) = q;}});
+        KOKKOS_LAMBDA(const int q) {
+          if (f_(q + 1) > f_(q)) {l_(f_(q)) = q;}
+        });
         cb.push_back(nk);
       }
       cb.push_back(0);

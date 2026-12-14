@@ -337,7 +337,7 @@ void RadiationVet::WriteBack() {
     CLEAN_HIPX(const SolveArgs &x = *px, &xh = *pxh;)   // in device memory
     Real e = x.w(m,CLW_X,k,j,i);
     auto rad = [&](const Real v[3]) {   // a cell vector's x1 part (cs: along r_hat)
-      Real q[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
+      Real q[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0} };
       if (x.cub) CsFrame(x, m, k, j, i, q);
       return q[0][0]*v[0] + q[0][1]*v[1] + q[0][2]*v[2];
     };
@@ -356,7 +356,7 @@ void RadiationVet::WriteBack() {
       Real mg[3], pg[3], rf[3], dlz = 0.0;
       CellMomentumChange(xh, CLW_X, m, k, j, i, dm, mg);
       if (lzb && (x.cub || x.sph)) {   // (dlz = -V R (dF/c^2 + dp)_phi)
-        Real q[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
+        Real q[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0} };
         Real fp = 0.0, dp = 0.0;
         const Real rc = x.cub ? CsFrame(x, m, k, j, i, q) : x.x1v(m,i)*x.tg(m,2,j);
         for (int c = 0; c < 3; ++c) {
@@ -632,7 +632,7 @@ void RadiationVet::WriteBack() {
     KOKKOS_LAMBDA(const int idx, repro::ReproVal<3> &a) {
       const int m = idx/nkji, k = ks + (idx%nkji)/nji, j = js + (idx%nji)/n1;
       const int i = is + idx%n1;
-      Real rf[3], q[3][3] = {{1.0, 0.0, 0.0}};
+      Real rf[3], q[3][3] = {{1.0, 0.0, 0.0} };
       RefForce(x, fref, fr, aref, uh(m,IDN,k,j,i), m, k, j, i, rf);
       if (x.cub) CsFrame(x, m, k, j, i, q);
       const Real w = h*CellVolume(x, m, k, j, i);

@@ -1319,7 +1319,7 @@ void BaseTypeOutput::ComputeDerivedVariable(std::string name, Mesh *pm) {
     const bool rot = have && prm->cs_geom && (gn_.a.extent_int(0) >= nmb);
     par_for("vet_vet_cln", DevExeSpace(), 0, (nmb-1), ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(int m, int k, int j, int i) {
-      Real d[3][3] = {{1.0/3.0, 0.0, 0.0}, {0.0, 1.0/3.0, 0.0}, {0.0, 0.0, 1.0/3.0}};
+      Real d[3][3] = {{1.0/3.0, 0.0, 0.0}, {0.0, 1.0/3.0, 0.0}, {0.0, 0.0, 1.0/3.0} };
       if (have) {
         for (int a = 0; a < 3; ++a) {
           for (int b = 0; b < 3; ++b) {
@@ -1327,7 +1327,7 @@ void BaseTypeOutput::ComputeDerivedVariable(std::string name, Mesh *pm) {
           }
         }
       }
-      Real q[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
+      Real q[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0} };
       if (rot) {   // (CsFrame's rows)
         for (int c = 0; c < 3; ++c) q[0][c] = gn_.At<radvet::CLG_R>(m,c,k,j,i);
         const Real rho = sqrt(q[0][0]*q[0][0] + q[0][1]*q[0][1]);

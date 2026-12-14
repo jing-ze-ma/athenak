@@ -763,7 +763,7 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
       const Real tv[2][4] = {{ekey("vt","_re"), ekey("vt","_im"), ekey("ft","_re"),
                               ekey("ft","_im")},
                              {ekey("vs","_re"), ekey("vs","_im"), ekey("fs","_re"),
-                              ekey("fs","_im")}};
+                              ekey("fs","_im")} };
       const Real btr = ekey("bt","_re"), bti = ekey("bt","_im");
       const Real bsr = ekey("bs","_re"), bsi = ekey("bs","_im");
       const Real ad = pin->DoesParameterExist("problem","radwave_eig_d") ?
@@ -771,7 +771,7 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
       const Real hp = sqrt(nx*nx + ny*ny);
       const Real tq[2][3] = {{(hp > 0.0) ? -ny/hp : 1.0, (hp > 0.0) ? nx/hp : 0.0, 0.0},
                              {(hp > 0.0) ? -nz*nx/hp : 0.0, (hp > 0.0) ? -nz*ny/hp : 1.0,
-                              hp}};
+                              hp} };
       const bool mwv = mhdw && (btr != 0.0 || bti != 0.0 || bsr != 0.0 || bsi != 0.0);
       // <problem>/radwave_v0 (tests_m1/runs_3s_space2): a uniform background drift along
       // the wave vector, with the matching lab flux (4/3) v0 E.  Read only when named.

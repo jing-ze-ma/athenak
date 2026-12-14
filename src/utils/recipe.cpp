@@ -54,7 +54,7 @@ void CleanDefaults(ParameterInput *pin) {
   if (global_variable::restart_run) {   // the stored keys' defaults: a fresh run's values
     static const char *fresh[][3] = {{"time", "cfl_number", "0.3"},
         {"time", "evolution", "dynamic"}, {"time", "integrator", "rk2"},
-        {"mesh", "nghost", "3"}, {"hydro", "rsolver", "hllc"}};
+        {"mesh", "nghost", "3"}, {"hydro", "rsolver", "hllc"} };
     for (auto &k : fresh) pin->FreshDefault(k[0], k[1], k[2]);
     return;
   }

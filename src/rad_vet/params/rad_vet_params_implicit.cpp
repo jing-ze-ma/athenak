@@ -216,13 +216,15 @@ const Real kT2G = imex_sdirk2::Gamma();   // shared tableau
 //! state; be (t2_beonly) runs every step as the sdirk2 path's backward-Euler solve
 
 void RadiationVet::Time2Init(ParameterInput *pin) {
-  {std::string s = pin->GetString("rad_vet", "time_scheme");
-  if (s != "be" && s != "sdirk2") {
-    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-              << std::endl << "<rad_vet>/time_scheme = '" << s
-              << "' is not a choice (be | sdirk2)" << std::endl;
-    std::exit(EXIT_FAILURE);
-  }}
+  {
+    std::string s = pin->GetString("rad_vet", "time_scheme");
+    if (s != "be" && s != "sdirk2") {
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                << std::endl << "<rad_vet>/time_scheme = '" << s
+                << "' is not a choice (be | sdirk2)" << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
+  }
   if (t2_beonly && global_variable::my_rank == 0) {
     std::cout << "<rad_vet> time_scheme = be: the sdirk2 backward-Euler path on "
                  "every step" << std::endl;

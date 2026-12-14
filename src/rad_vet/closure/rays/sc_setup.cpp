@@ -49,7 +49,7 @@ namespace {
 // |sum w n_i n_j - delta_ij/3|, |sum w n_i n_j n_k n_l - (dd + dd + dd)/15|
 void ScMomentCheck(const std::vector<double> &d, double e[4]) {
   const int n = static_cast<int>(d.size()/4);
-  double m0 = 0.0, m1[3] = {0, 0, 0}, m2[3][3] = {{0}}, m4[3][3][3][3] = {{{{0}}}};
+  double m0 = 0.0, m1[3] = {0, 0, 0}, m2[3][3] = {{0} }, m4[3][3][3][3] = {{{{0} } } };
   for (int q = 0; q < n; ++q) {
     const double *x = &d[4*q], w = d[4*q+3];
     m0 += w;
@@ -751,7 +751,7 @@ void RadiationVet::ScHalfSumOf(const DvceArray2D<Real> &d_, const DvceArray4D<Re
   auto x2v = pmy_pack->pcoord->x2v, x3v = pmy_pack->pcoord->x3v;
   par_for("vgd_hin", DevExeSpace(), 0, nmb - 1, indcs.ks, indcs.ke, indcs.js, indcs.je,
   KOKKOS_LAMBDA(const int m, const int k, const int j) {
-    Real e[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}}, s = 0.0, r[3];
+    Real e[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0} }, s = 0.0, r[3];
     Real o[3] = {0.0, 0.0, 0.0};
     if (sph) {LocalBasis(x2v(m,j), x3v(m,k), e);}
     for (int c = 0; c < 3; ++c) {r[c] = cub ? gn.At<CLG_R>(m,c,k,j,is) : e[0][c];}
@@ -1194,7 +1194,9 @@ void RadiationVet::ScIpcRegrow() {
   // every partner is done with my buffer (fenced builds, then a barrier)
   (void)VETG(DeviceSynchronize)();
   MPI_Barrier(vgd_comm);
-  for (void *q : vgd_ipc_open) {if (q != nullptr) {(void)VETG(IpcCloseMemHandle)(q);}}
+  for (void *q : vgd_ipc_open) {
+    if (q != nullptr) {(void)VETG(IpcCloseMemHandle)(q);}
+  }
   vgd_ipc_open.clear();
   (void)VETG(Free)(vgd_ipc_rbuf);
   (void)VETG(Free)(vgd_ipc_sig);

@@ -511,7 +511,7 @@ void RadiationVet::ScCsOvTable() {
     ScCsFatal("ray_foot: too many donors on a rank");
   }
   const int nx = (nq > 0) ? 6*nb : nb;   // (across an interface: nb + 5 position + child)
-  ScOvBuild tab[2] = {{nk, nc1, n, nx}, {nk, nc1, n, nx}};
+  ScOvBuild tab[2] = {{nk, nc1, n, nx}, {nk, nc1, n, nx} };
   DvceArray1D<int> rd("vet_cs_rd", nkj), mp("vet_cs_mp", ng), mi("vet_cs_mi", ng);
   for (int p = 0; p < 2; ++p) {
     tab[p].Tables(ka, la);

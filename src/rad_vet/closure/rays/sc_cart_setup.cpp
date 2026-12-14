@@ -317,7 +317,7 @@ void RadiationVet::ScGdAngles(const Real beta) {
   const int n = static_cast<int>(d.size()/4);
   // pole: the set's z axis, or, when a ray lies in z = 0, the axis p of a 4096-point
   // Fibonacci grid maximising min |n . p| (no ray along the x1 layers)
-  double e[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}}, best = 0.0;
+  double e[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0} }, best = 0.0;
   bool tilt = false;
   for (int q = 0; q < n; ++q) {tilt = tilt || (std::fabs(d[4*q+2]) < 1.0e-9);}
   for (int g = 0; g < 4096 && tilt; ++g) {
@@ -518,7 +518,9 @@ void RadiationVet::ScSlabSelect() {
     nb1 = std::max(nb1, pm->lloc_eachmb[g].lx1 + 1);
   }
   std::string lack;
-  auto need = [&](const bool ok, const char *what) {if (!ok) {lack += what;}};
+  auto need = [&](const bool ok, const char *what) {
+    if (!ok) {lack += what;}
+  };
   need(vet_x1per == (ibc_x1min == VET_IBC_PERIODIC),
        " a periodic x1 mesh needs vet_x1_periodic = true;");
   need(pm->multi_d && pm->mb_indcs.nx1 >= 3, " a multi-D mesh, MeshBlock nx1 >= 3;");

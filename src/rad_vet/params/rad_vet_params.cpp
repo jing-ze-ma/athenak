@@ -113,7 +113,7 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/ray_foot*", ""}, {"rad_vet/flux_balance_lat", ""},
     {"rad_vet/closure_c1_line", ""}, {"rad_vet/closure_form", ""},
     {"rad_vet/face_xdonor_freeze", ""},
-    {"rad_vet/vet_gd_corner_foot", "=false"}};
+    {"rad_vet/vet_gd_corner_foot", "=false"} };
   for (InputBlock &ib : pin->block) {
     if (ib.block_name != "rad_vet" && ib.block_name != "time") continue;
     for (InputLine &ln : ib.line) {

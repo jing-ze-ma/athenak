@@ -70,7 +70,7 @@ void RadiationVet::FaceCoefficients(const bool fop) {
   auto thinh = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const SolveArgs &x = *px;
     Real u[3] = {0.0, 0.0, 0.0}, e[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0},
-                                            {0.0, 0.0, 1.0}}, h2 = 0.0, j0 = 1.0;
+                                            {0.0, 0.0, 1.0} }, h2 = 0.0, j0 = 1.0;
     if (fb) {   // (D's frame: sp the local basis, cs and the slab Cartesian)
       Real b[3];
       if (x.sph) {LocalBasis(x.x2v(m,j), x3v(m,k), e);}

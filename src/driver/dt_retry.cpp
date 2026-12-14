@@ -725,7 +725,9 @@ void DtRetry::Save(Mesh *pm) {
 
 //----------------------------------------------------------------------------------------
 void DtRetry::PutBack(const std::set<std::string> &names) {
-  for (auto &e : ent_) {if (names.count(e->name) > 0) {e->Restore();}}
+  for (auto &e : ent_) {
+    if (names.count(e->name) > 0) {e->Restore();}
+  }
   Kokkos::fence();
 }
 
@@ -967,7 +969,9 @@ Real *EcReal(EventCounters &e, int q) {
 }
 // the printed totals a discarded attempt adds to (a NaN would stay to the end of the run)
 void Books(Mesh *pm, Real b[9], const bool save) {
-  auto sw = [&](Real &x, Real &y) {if (save) {y = x;} else {x = y;}};
+  auto sw = [&](Real &x, Real &y) {
+    if (save) {y = x;} else {x = y;}
+  };
   auto dfl = [&](auto *f) {
     if (f == nullptr) return;
     sw(f->dfl_n, b[0]);

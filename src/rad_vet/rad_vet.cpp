@@ -147,7 +147,7 @@ RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
   // in the frame of y (r_hat, theta_hat, phi_hat), the same at both sides of a seam
   pbval_u->SetVectorPairs(VET_NVAR, ppack->pmesh->use_cubed_sphere ?
                           std::vector<std::pair<int,int>>{} :
-                          std::vector<std::pair<int,int>>{{VET_F2, VET_F3}});
+                          std::vector<std::pair<int,int>>{{VET_F2, VET_F3} });
 
   if (global_variable::my_rank == 0) {
     std::cout << "<rad_vet>: c=" << c_light
@@ -218,7 +218,9 @@ RadiationVet::~RadiationVet() {
 #if defined(KOKKOS_ENABLE_CUDA)
   if (vgd_ipc_state == 1) {     // vet_gd_halo_ipc
     (void)cudaDeviceSynchronize();
-    for (void *q : vgd_ipc_open) {if (q != nullptr) {(void)cudaIpcCloseMemHandle(q);}}
+    for (void *q : vgd_ipc_open) {
+      if (q != nullptr) {(void)cudaIpcCloseMemHandle(q);}
+    }
     (void)cudaFree(vgd_ipc_rbuf);
     (void)cudaFree(vgd_ipc_sig);
     (void)cudaFree(vgd_ipc_err);
@@ -227,7 +229,9 @@ RadiationVet::~RadiationVet() {
 #if defined(KOKKOS_ENABLE_HIP)
   if (vgd_ipc_state == 1) {     // vet_gd_halo_ipc (HIP)
     (void)hipDeviceSynchronize();
-    for (void *q : vgd_ipc_open) {if (q != nullptr) {(void)hipIpcCloseMemHandle(q);}}
+    for (void *q : vgd_ipc_open) {
+      if (q != nullptr) {(void)hipIpcCloseMemHandle(q);}
+    }
     (void)hipFree(vgd_ipc_rbuf);
     (void)hipFree(vgd_ipc_sig);
     (void)hipFree(vgd_ipc_err);

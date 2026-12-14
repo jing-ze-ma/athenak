@@ -2573,7 +2573,7 @@ void RyPerSrcEnv(Mesh *pm, const Real bdt) {
       auto pan = pmbp->pmb->mb_panel.d_view;
       auto y2 = pmbp->pcoord->x2v, y3 = pmbp->pcoord->x3v;
       auto av = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-        Real e[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}}, s = 0.0;
+        Real e[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0} }, s = 0.0;
         if (cs) {
           const Real xi = 0.25*M_PI*y2(m,j), et = 0.25*M_PI*y3(m,k);
           cubed_sphere::PanelToCart(pan(m), xi, et, e[0]);

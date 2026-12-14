@@ -140,7 +140,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       {"strip_bg_on_restart", "false"}, {"strip_bg_time", "(none)"},
       {"strip_bg_tau", "(none)"}, {"strip_bg_rho_fac", "(none)"},
       {"strip_bg_rho_max", "(none)"}, {"eos_reinit_from_t", "false"},
-      {"eos_reinit_done", "(none)"}, {"eos_reinit_done_cycle", "(none)"}};
+      {"eos_reinit_done", "(none)"}, {"eos_reinit_done_cycle", "(none)"} };
   for (const auto &k : kRemoved) recipe::Rule(pin, "problem", k[0], k[1]);
   if (!(wbdyn && ph->use_wb_x1 && etg)) {
     StarFatal("needs <hydro>/etotgrav = true, wellbalance_dynamic = true and wb_x1 = "

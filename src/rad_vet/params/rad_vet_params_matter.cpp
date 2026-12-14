@@ -156,18 +156,20 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
   cln_pdv = pin->GetOrAddBoolean("rad_vet","pdv_implicit",true) && coupling &&
             gas_feedback && fl_on;
   // removed debug switches: only their production values
-  {const std::pair<const char *, bool> rm[] = {{"opac_freeze", false},
-       {"dbg_gas_heat", true}, {"dbg_gas_force", true},
-       {"dbg_gas_force_trans", true}};
-  for (const auto &r : rm) {
-    if (pin->DoesParameterExist("rad_vet", r.first) &&
-        pin->GetBoolean("rad_vet", r.first) != r.second) {
-      std::cout << "### FATAL ERROR: <rad_vet>/" << r.first << " = "
-                << pin->GetString("rad_vet", r.first) << " was removed (only "
-                << (r.second ? "true" : "false") << ")" << std::endl;
-      std::exit(EXIT_FAILURE);
+  {
+    const std::pair<const char *, bool> rm[] = {{"opac_freeze", false},
+         {"dbg_gas_heat", true}, {"dbg_gas_force", true},
+         {"dbg_gas_force_trans", true} };
+    for (const auto &r : rm) {
+      if (pin->DoesParameterExist("rad_vet", r.first) &&
+          pin->GetBoolean("rad_vet", r.first) != r.second) {
+        std::cout << "### FATAL ERROR: <rad_vet>/" << r.first << " = "
+                  << pin->GetString("rad_vet", r.first) << " was removed (only "
+                  << (r.second ? "true" : "false") << ")" << std::endl;
+        std::exit(EXIT_FAILURE);
+      }
     }
-  }}
+  }
   if (coupling && !have_hydro) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
       << std::endl << "<rad_vet> matter coupling requires a <hydro> or <mhd> block"

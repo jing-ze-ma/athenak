@@ -778,7 +778,7 @@ void RadiationVet::ScOvTable() {
             "fewer, larger MeshBlocks");
   }
   const int nx = nsb*c3*c2;
-  ScOvBuild tab[2] = {{nk, nc1, n, nx}, {nk, nc1, n, nx}};
+  ScOvBuild tab[2] = {{nk, nc1, n, nx}, {nk, nc1, n, nx} };
   for (int p = 0; p < 2; ++p) {
     tab[p].sw = T.sw;
     tab[p].sq = T.sq;

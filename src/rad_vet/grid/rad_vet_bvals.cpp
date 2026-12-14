@@ -336,7 +336,7 @@ void RadiationVet::HaloInit(const int n3, const int n2, const int n1) {
   q.ng = ng;
   DvceArray5D<Real> x("cln_hdl_x", nmb, 1, n3, n2, n1),
                     y("cln_hdl_y", nmb, 1, n3, n2, n1);
-  const std::vector<GSeg<Real>> sx = {{x, 0, 1, false}}, sy = {{y, 0, 1, false}};
+  const std::vector<GSeg<Real>> sx = {{x, 0, 1, false} }, sy = {{y, 0, 1, false} };
   // (pass 0: the ids; pass 1: other values, the check)
   for (int pass = 0; pass < 2; ++pass) {
     par_for("cln_hd_id", DevExeSpace(), 0, nmb-1, 0, n3-1, 0, n2-1, 0, n1-1,

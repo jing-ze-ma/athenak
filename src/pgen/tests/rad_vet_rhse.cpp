@@ -157,7 +157,7 @@ void RhsePos(const bool sp, const bool cs, const int pn, const Real x1, const Re
     const Real y2 = fold(x2, fo[0], fo[1]), y3 = fold(x3, fo[2], fo[3]);
     const Real st = sin(y2), ct = cos(y2), sf = sin(y3), cf = cos(y3);
     X[0] = x1*st*cf; X[1] = x1*st*sf; X[2] = x1*ct;
-    const Real r[3][3] = {{st*cf, st*sf, ct}, {ct*cf, ct*sf, -st}, {-sf, cf, 0.0}};
+    const Real r[3][3] = {{st*cf, st*sf, ct}, {ct*cf, ct*sf, -st}, {-sf, cf, 0.0} };
     for (int a = 0; a < 3; ++a) {
       for (int b = 0; b < 3; ++b) e[a][b] = r[a][b];
     }

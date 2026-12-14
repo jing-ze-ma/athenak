@@ -23,7 +23,7 @@ namespace radvet {
 KOKKOS_INLINE_FUNCTION
 void CsVector(const SolveArgs &x, const int m, const int k, const int j,
               const int i, const Real c[6], const Real w[6], Real u[3]) {
-  Real a[3][3] = {{0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}};
+  Real a[3][3] = {{0.0, 0.0, 0.0}, {0.0, 0.0, 0.0}, {0.0, 0.0, 0.0} };
   Real b[3] = {0.0, 0.0, 0.0};
   for (int q = 0; q < 3; ++q) {
     for (int s = 0; s < 2; ++s) {
@@ -583,7 +583,7 @@ static void RefForce(const SolveArgs &x, const int fref,
                      const DvceArray5D<Real> &fr, const DvceArray4D<Real> &aref,
                      const Real d, const int m, const int k, const int j,
                      const int i, Real rf[3]) {
-  Real q[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
+  Real q[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0} };
   if (fref == VET_FREF_WB_ARAD && x.cub) CsFrame(x, m, k, j, i, q);
   for (int b = 0; b < 3; ++b) {
     rf[b] = (fref == VET_FREF_CLEAN) ? fr(m,b,k,j,i) :
