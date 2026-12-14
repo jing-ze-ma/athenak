@@ -32,13 +32,19 @@ void StarMltFlux(ParameterInput *pin, Mesh *pm, StarColumn &col) {
   Kokkos::realloc(star_fm_, nfc);
   auto hfm = Kokkos::create_mirror_view(star_fm_);
   Real fmax = 0.0, rmx = 0.0;
+  int nfm1 = 0;   // faces with 1 - fm under the floor (fm stored to 7 digits)
   for (int i=0; i<nfc; ++i) {
     const Real r = gx1f[i];
     int n; Real w;
     StarProfIdx(r, star_rlo_, star_dr_, nf, n, w);
     const Real fm = (1.0 - w)*hM[n] + w*hM[n+1];
     const Real fr = StarFluxInterp(hF[n], hF[n+1], w);   // F may be 0
-    hfm(i) = (fm > 0.0) ? fr*fm/(1.0 - fm) : 0.0;
+    Real om = 1.0 - fm;
+    if (fm > 0.0 && !(om >= 1.0e-6)) {   // F_MLT = F_rad fm/(1-fm): Inf/negative at 1
+      ++nfm1;
+      om = 1.0e-6;
+    }
+    hfm(i) = (fm > 0.0) ? fr*fm/om : 0.0;
     if (fm > fmax) {
       fmax = fm;
       rmx = r;
@@ -92,6 +98,10 @@ void StarMltFlux(ParameterInput *pin, Mesh *pm, StarColumn &col) {
     std::cout << "star_vet: mlt_flux_frozen: max F_MLT/F on the faces = " << fmax
               << " at r = " << rmx << "; F_MLT at the bottom/top faces = "
               << hfm(indcs.is) << " / " << hfm(cie + 1) << std::endl;
+    if (nfm1 > 0) {
+      std::cout << "### star_vet: mlt_flux_frozen: 1 - F_MLT/F floored at 1e-6 on "
+                << nfm1 << " faces (the IC's fm column reaches 1)" << std::endl;
+    }
   }
 }
 
