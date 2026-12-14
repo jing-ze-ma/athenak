@@ -205,6 +205,22 @@ class DtRetry {
   std::int64_t nsave_ = 0, nretry_ = 0;
 };
 
+// a whole-state copy of the fluid, radiation and angular-momentum modules (every visited
+// member, all Views deep-copied) and Mesh::ecounter, taken and put back around a side
+// computation that runs the module's own solves on another state (RadiationVet::
+// FrefSetSolve: the reference force of a rotating set's new set).  Members the visitors
+// skip (protocol counters, the rays' I^n vgd_td*) are the caller's; the problem
+// generator's registered state is not in it (the side computation runs no pgen code).
+class Snapshot {
+ public:
+  void Take(Mesh *pm);
+  void PutBack(Mesh *pm);
+  std::size_t Bytes() const;
+ private:
+  std::vector<std::unique_ptr<Entry>> ent_;
+  bool built_ = false;
+};
+
 // the EVENT COUNTERS of an attempt the code throws away are thrown
 // away with it, so the event log (and the m1 positivity totals) report what the state
 // kept.  Discarded attempts: a dt_retry cycle (DtRetry::Retry puts the state back, but

@@ -774,6 +774,27 @@ class RadiationVet {
   DvceArray4D<Real> cln_ien;    // dt_retry: iw's E^n at the checkpoint (extrap1's fill)
   bool cln_fref_set = false;    // cln_fref holds the force of the first coupled solve
   bool cln_vzero = false;       // the iterates keep the gas momentum (steady start)
+  // force_reference = clean with a rotating set (ROTFIX2): each set's own reference
+  // force.  bg: the state the first reference was measured on (the start of its coupled
+  // solve: the fluid's conserved variables, the radiation's E and F, MHD bcc), dt its
+  // step, key the set whose reference cln_fref holds.  At a step of another set
+  // (FrefSetsStep, the top of the cycle) FrefSetSolve takes the reference of the new set
+  // on bg (the steady start and the first coupled solve, as at t = 0) and puts the whole
+  // state back: a static well-balanced state stays balanced across set switches.
+  // Restart channels FrefBgNch.  (Owned, not in the dt_retry checkpoint: written only at
+  // the top of a cycle, before it.)
+  struct FrefSets {
+    DvceArray5D<Real> bg;
+    Real dt = 0.0, key = -7.0;
+    bool have = false;    // bg holds the background
+    bool quiet = false;   // inside FrefSetSolve (SteadyStart prints nothing)
+    int nsolve = 0, npass = 0;
+    double wall = 0.0;
+  };
+  std::unique_ptr<FrefSets> cln_frs;
+  void FrefSetsStep(Driver *pdrive);
+  void FrefSetSolve(Driver *pdrive, const Real key);
+  int FrefBgNch() const;
   // cubed sphere: face areas, centroid distances across the faces, normals and centroids
   DvceArray4D<Real> cln_ga[3], cln_gd[3];
   CsGeoArrays cln_gn;

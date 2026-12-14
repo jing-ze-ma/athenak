@@ -625,6 +625,62 @@ void DtRetry::Build(Mesh *pm) {
 }
 
 //----------------------------------------------------------------------------------------
+void Snapshot::Take(Mesh *pm) {
+  auto *pk = pm->pmb_pack;
+  if (!built_) {
+    const std::set<std::string> none;
+    if (pk->phydro != nullptr) {
+      Binder b{&ent_, "hyd.", &none, true, false};
+      pk->phydro->DtRetryVisit(b);
+    }
+    if (pk->pmhd != nullptr) {
+      Binder b{&ent_, "mhd.", &none, true, false};
+      pk->pmhd->DtRetryVisit(b);
+      if (pk->pmhd->presist != nullptr) {
+        Binder br{&ent_, "res.", &none, true, false};
+        pk->pmhd->presist->DtRetryVisit(br);
+      }
+    }
+    if (pk->pradvet != nullptr) {
+      Binder b{&ent_, "vet.", &none, true, false};
+      pk->pradvet->DtRetryVisit(b);
+    }
+    if (hydro::AmModule *pam = hydro::AmModuleOf(pk)) {
+      Binder b{&ent_, "am.", &none, true, false};
+      pam->DtRetryVisit(b);
+    }
+    auto e = std::make_unique<ValEntry<EventCounters>>(&(pm->ecounter));
+    e->name = "mesh.ecounter";
+    ent_.push_back(std::move(e));
+    built_ = true;
+  }
+  if (pk->pradvet != nullptr) {
+    pk->pradvet->DtRetryQuiesce(false);
+    pk->pradvet->MemArenaSeal();   // (no rebind between Take and PutBack)
+  }
+  for (auto &e : ent_) {e->Save();}
+  Kokkos::fence();
+}
+
+void Snapshot::PutBack(Mesh *pm) {
+  auto *vet = pm->pmb_pack->pradvet;
+  if (vet != nullptr) {
+    vet->DtRetryQuiesce(true);
+    g_arena_lo = reinterpret_cast<const char *>(vet->marena.data());
+    g_arena_hi = g_arena_lo + vet->marena.span()*sizeof(Real);
+  }
+  for (auto &e : ent_) {e->Restore();}
+  Kokkos::fence();
+  if (vet != nullptr) {vet->DtRetryAfterRestore();}
+}
+
+std::size_t Snapshot::Bytes() const {
+  std::size_t b = 0;
+  for (auto &e : ent_) {b += e->Bytes();}
+  return b;
+}
+
+//----------------------------------------------------------------------------------------
 void DtRetry::Save(Mesh *pm) {
   if (!on) return;
   if (!built_) {Build(pm);}

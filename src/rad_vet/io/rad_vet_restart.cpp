@@ -92,6 +92,7 @@ int RadiationVet::Time2RstNchWant() {
   return VET_T2_NK + (vet_sc ? VET_T2_NVET : 0)
          + ((force_ref == VET_FREF_CLEAN) ? 4 : 0)   // the reference (clean: 3), set
          + (FrefLvlRst() ? 10 : 0)   // the reference (wb_level: 9), set
+         + FrefBgNch()           // clean + rotating set: the reference's background
          + 2*RstNq() + 2   // extrap history
          + 6                     // the face memory d and its K1
          + RstNfv();                                    // the rays' intensities
@@ -172,6 +173,30 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
     if (have) put(c, nr, cln_fref, 0);
     one(c + nr, (have && cln_fref_set) ? 1.0 : 0.0);
     c += nr + 1;
+  }
+  // clean + rotating set: the background of the reference (FrefSetsStep), then its dt,
+  // the reference's set key and whether it is held at i = 0, 1, 2
+  if (FrefBgNch() > 0) {
+    const int nb = FrefBgNch() - 1;
+    const bool have = cln_frs != nullptr && cln_frs->have &&
+                      cln_frs->bg.extent_int(0) >= m0 + nmb;
+    if (have) {
+      put(c, nb, cln_frs->bg, 0);
+    } else {
+      for (int q = 0; q < nb; ++q) one(c + q, 0.0);
+    }
+    const int cq = c + nb - w0;
+    if (cq >= 0 && cq < nw) {
+      const Real v0 = have ? cln_frs->dt : 0.0, v1 = have ? cln_frs->key : 0.0;
+      const Real v2 = have ? 1.0 : 0.0;
+      auto a_ = a;
+      par_for("vet_frs_rst", DevExeSpace(), 0, nmb - 1, 0, na3 - 1, 0, na2 - 1, 0,
+              na1 - 1,
+      KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+        a_(m,cq,k,j,i) = (i == 0) ? v0 : ((i == 1) ? v1 : ((i == 2) ? v2 : 0.0));
+      });
+    }
+    c += nb + 1;
   }
   // closure_form = extrap1: the ray moments at t^n and at the end of the step, then
   // t^n, that end time and the flags at i = 0..4, then iw's E^n, the E
@@ -305,6 +330,26 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
       return;
     }
     ch -= nr + 1;
+  }
+  if (FrefBgNch() > 0) {
+    const int nb = FrefBgNch() - 1;
+    if (ch <= nb && cln_frs == nullptr) cln_frs = std::make_unique<FrefSets>();
+    if (ch < nb) {
+      auto &bg = cln_frs->bg;
+      if (bg.extent_int(0) != nmb || bg.extent_int(1) != nb) {
+        bg = DvceArray5D<Real>("vet_fref_bg", nmb, nb, w.extent_int(1), w.extent_int(2),
+                               w.extent_int(3));
+      }
+      DeepCopyAcross(Kokkos::subview(bg, mb, ch, AL, AL, AL), w);
+      return;
+    }
+    if (ch == nb) {
+      cln_frs->dt = w(0,0,0,0);
+      cln_frs->key = w(0,0,0,1);
+      cln_frs->have = (w(0,0,0,2) > 0.5);
+      return;
+    }
+    ch -= nb + 1;
   }
   const int nq = RstNq();
   if (cln_extrap) {

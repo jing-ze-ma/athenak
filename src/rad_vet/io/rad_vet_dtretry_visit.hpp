@@ -734,6 +734,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   cln_wci : DvceArray5D<Real> (protocol counter, kept monotonic)
 //   cln_redo_c : DvceArray5D<Real> (protocol counter, kept monotonic)
 //   cln_redo_n : int (protocol counter, kept monotonic)
+//   cln_frs : std::unique_ptr<FrefSets>
 //   cln_sgv : DvceArray4D<Real> (protocol counter, kept monotonic)
 //   cln_sga0 : DvceArray4D<Real> (protocol counter, kept monotonic)
 //   cln_sga1 : DvceArray4D<Real> (protocol counter, kept monotonic)
