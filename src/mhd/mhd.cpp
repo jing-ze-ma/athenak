@@ -102,8 +102,6 @@ void DefaultAmbipolar(ParameterInput *pin) {
 }  // namespace
 
 namespace mhd {
-// mhd_dtreport.cpp
-void DtReportInit(ParameterInput *pin, MeshBlockPack *pp, const bool rss);
 //----------------------------------------------------------------------------------------
 // constructor, initializes data structures and parameters
 
@@ -238,18 +236,6 @@ MHD::MHD(MeshBlockPack *ppack, ParameterInput *pin) :
   }
   if (floor_tracer) {
     peos->eos_data.ifltr = ifltr;
-    if (pin->DoesParameterExist("mhd","floor_tracer_margin")) {
-      fltr_margin = pin->GetReal("mhd","floor_tracer_margin");
-    }
-    if (pin->DoesParameterExist("mhd","floor_tracer_fmax")) {
-      fltr_fmax = pin->GetReal("mhd","floor_tracer_fmax");
-    }
-    if (fltr_margin < 1.0 || fltr_fmax <= 0.0 || fltr_fmax > 1.0) {
-      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                << std::endl << "<mhd>/floor_tracer needs floor_tracer_margin >= 1 and "
-                << "0 < floor_tracer_fmax <= 1" << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
     if (global_variable::my_rank == 0) {
       std::cout << "<mhd>/floor_tracer: floor-added mass in scalar slot " << ifltr
                 << " (nscalars " << nscalars << "); drained once per cycle where rho > "
@@ -480,21 +466,9 @@ MHD::MHD(MeshBlockPack *ppack, ParameterInput *pin) :
       }
     }
     use_etotgrav = pin->GetOrAddBoolean("mhd","etotgrav",false);
-    // (read only when named; see MHD::SplitBvalFastOK in mhd_splitbval.cpp).
-    // Default true on a FRESH start (recipe::NewDefaults), as the hydro twin; the value
-    // is recorded (GetOrAdd); a restart whose input lacks the key keeps false; an
-    // explicit key wins.
-    if (!pin->DoesParameterExist("mhd","split_bval_fast")) {
-      if (recipe::NewDefaults(pin)) {
-        pin->GetOrAddBoolean("mhd","split_bval_fast",true);
-        recipe::Log("<mhd>/split_bval_fast = true (default on a fresh start)");
-      } else {
-        recipe::Log("<mhd>/split_bval_fast = false (" + std::string(
-            "restart input has no key") + ": the old default)");
-      }
-    }
-    sbf_on = pin->DoesParameterExist("mhd","split_bval_fast") ?
-             pin->GetBoolean("mhd","split_bval_fast") : false;
+    // the energy-only u0 refresh after the operator-split source, as the hydro twin
+    // (see MHD::SplitBvalFastOK in mhd_splitbval.cpp)
+    sbf_on = true;
     if (sbf_on && (pmy_pack->pmesh->multilevel || pin->DoesBlockExist("shearing_box") ||
                    pin->DoesBlockExist("orbital_advection"))) {
       sbf_on = false;
@@ -561,23 +535,18 @@ MHD::MHD(MeshBlockPack *ppack, ParameterInput *pin) :
     if (pin->DoesParameterExist("mhd","rad_signal_speed")) {
       rad_signal_speed = pin->GetBoolean("mhd","rad_signal_speed");
     }
-    // dt_floor_courant (default 0.6 with floorcap_rho), rad_signal_speed_inertia, _diff,
-    // _phase: as <hydro>'s (hydro.cpp, hydro_newdt.cpp)
+    // dt_floor_courant (default 0.6 with floorcap_rho), rad_signal_speed_diff, _phase:
+    // as <hydro>'s (hydro.cpp, hydro_newdt.cpp)
     if (pin->DoesBlockExist("rad_vet") ||
         pin->DoesParameterExist("mhd","dt_floor_courant")) {
       const bool fcap = pin->DoesParameterExist("rad_vet","floorcap_rho") &&
           pin->GetReal("rad_vet","floorcap_rho") > 0.0;
       dfc_key = pin->GetOrAddReal("mhd","dt_floor_courant", fcap ? 0.6 : 0.0);
     }
-    if (pin->DoesParameterExist("mhd","rad_signal_speed_inertia")) {
-      rss_inertia = pin->GetBoolean("mhd","rad_signal_speed_inertia");
-    }
     if (rad_signal_speed && pin->DoesBlockExist("rad_vet")) {
       rss_diff = pin->GetOrAddBoolean("mhd", "rad_signal_speed_diff", true);
       rss_phase = rss_diff && pin->GetOrAddBoolean("mhd", "rad_signal_speed_phase", true);
     }
-    // <mhd>/dt_report (mhd_dtreport.cpp); read only when named
-    DtReportInit(pin, ppack, rad_signal_speed);
     // allocate array of flags used with etotgrav
     if (use_etotgrav || use_wellbalance_dynamic) {
       auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -644,12 +613,6 @@ MHD::MHD(MeshBlockPack *ppack, ParameterInput *pin) :
                       << "2-D/3-D mesh" << std::endl;
             std::exit(EXIT_FAILURE);
           }
-          wb_weight = pin->GetOrAddBoolean("mhd","wb_weight",true);
-          wbw_r0 = pin->GetOrAddReal("mhd","wb_w_r0",0.1);
-          wbw_r1 = pin->GetOrAddReal("mhd","wb_w_r1",0.3);
-          wbw_m0 = pin->GetOrAddReal("mhd","wb_w_m0",0.2);
-          wbw_m1 = pin->GetOrAddReal("mhd","wb_w_m1",0.5);
-          wbw_eta = pin->GetOrAddReal("mhd","wb_w_eta",1.0e-4);
           auto &ic = pmy_pack->pmesh->mb_indcs;
           const int c1 = ic.nx1 + 2*ic.ng;
           const int c2 = (ic.nx2 > 1) ? (ic.nx2 + 2*ic.ng) : 1;
@@ -662,8 +625,8 @@ MHD::MHD(MeshBlockPack *ppack, ParameterInput *pin) :
           Kokkos::realloc(wbw, nmbw, 7, c3, c2, c1);
           Kokkos::deep_copy(wbw, 1.0);
           if (global_variable::my_rank == 0) {
-            std::cout << "mhd: wb_dirs = all (x2/x3 dynamic well balance), wb_weight = "
-                      << (wb_weight ? "true" : "false") << std::endl;
+            std::cout << "mhd: wb_dirs = all (x2/x3 dynamic well balance)"
+                      << std::endl;
           }
         }
         // the dynamic scheme is built on the x1 background (wb_dirs = all adds x2/x3)
@@ -1210,7 +1173,7 @@ MHD::MHD(MeshBlockPack *ppack, ParameterInput *pin) :
 
 MHD::~MHD() {
   if (sbf_on && global_variable::my_rank == 0) {
-    std::cout << "<mhd>/split_bval_fast: energy-only refreshes " << sbf_nfast
+    std::cout << "split_bval_fast (MHD): energy-only refreshes " << sbf_nfast
               << ", full refreshes " << sbf_nfull << " (rank 0)" << std::endl;
   }
   if (pam != nullptr) {delete pam;}

@@ -23,9 +23,9 @@ namespace radvet {
 
 // what the signal speed reads: the VET state of the last radiation step
 struct RssArgs {
-  bool on = false, inertia = false, diff = false, phase = false;
+  bool on = false, diff = false, phase = false;
   int mode = 0;              // 0 isotropic E/3, 4 vet_sc, 5 clean
-  Real cl = 1.0, ch = 1.0;   // c and c_hat
+  Real ch = 1.0;             // c_hat
   DvceArray5D<Real> erad, kopc, vcel;
   CsGeoArrays gn;
 };
@@ -33,9 +33,9 @@ struct RssArgs {
 //! \fn RssSetup
 //! \brief RssArgs of <blk>/rad_signal_speed = on (FATAL without a <rad_vet> block)
 inline RssArgs RssSetup(MeshBlockPack *pp, const std::string &blk, const bool on,
-                        const bool inertia, const bool diff, const bool phase) {
+                        const bool diff, const bool phase) {
   RssArgs r;
-  r.on = on; r.inertia = inertia; r.diff = diff; r.phase = phase;
+  r.on = on; r.diff = diff; r.phase = phase;
   if (!on) {return r;}
   auto *prm = pp->pradvet;
   if (prm == nullptr) {
@@ -46,7 +46,6 @@ inline RssArgs RssSetup(MeshBlockPack *pp, const std::string &blk, const bool on
   }
   r.erad = prm->u0;
   r.kopc = prm->opac;
-  r.cl = prm->c_light;
   r.ch = prm->chat;
   // the same selection decides what a restart file carries (RadiationVet::RssPrime)
   r.mode = prm->RssMode();
@@ -113,7 +112,6 @@ void RssSpeed2(const RssArgs &r, const EOS_Data &eos, const bool cub,
     } else {
       ceq2 = cg2 + (4.0/3.0)*pr/d;
     }
-    if (r.inertia) ceq2 /= 1.0 + (er + pr)/(d*r.cl*r.cl);
     const Real dc2 = fmax(ceq2 - cg2, 0.0);
     const Real tw = r.diff ? kt*h[a]*sqrt(ceq2)/r.ch : kt*h[a];
     c2[a] = cg2 + dc2*(1.0 - exp(-(r.phase ? tw*tw : tw)));

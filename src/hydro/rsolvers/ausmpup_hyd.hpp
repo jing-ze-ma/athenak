@@ -36,8 +36,10 @@ void AUSMPUP(TeamMember_t const &member, const EOS_Data &eos,
   Real igm1 = 1.0/gm1;
   Real alpha = 2.0*gm1/(eos.gamma+1.0);
 
-  const Real Mcut = eos.ausm_mcut;      // cut-off of f_a (p_u term)
-  const Real Mref = eos.ausm_mcut_p;    // cut-off of f_a^p (M_p term); 1 = no 1/f_a
+  // AUSM+-up cut-off Mach numbers of the velocity- and pressure-diffusion terms (Liou
+  // 2006; Mref = 1 removes 1/f_a from M_p, Edelmann+2021)
+  const Real Mcut = 1.0e-13;   // cut-off of f_a (p_u term)
+  const Real Mref = 1.0;       // cut-off of f_a^p (M_p term); 1 = no 1/f_a
 
   par_for_inner(member, il, iu, [&](const int i) {
     //--- Step 1.  Create local references for L/R states (helps compiler vectorize)

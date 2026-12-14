@@ -4,7 +4,7 @@
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
 //! \file hydro_splitbval.cpp
-//! \brief <hydro>/split_bval_fast: the check that lets the ghost refresh after
+//! \brief split_bval_fast: the check that lets the ghost refresh after
 //! the operator-split source (Hydro::RTOpSplitBvals) exchange u0(IEN) alone.
 
 #include <cstdint>

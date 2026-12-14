@@ -41,11 +41,9 @@ void hydro::Hydro::DtRetryVisit(V &v) {
   v.value("dtnew_j", dtnew_j);
   v.value("dtnew_i", dtnew_i);
   v.dual("dt_diag", dt_diag);
-  v.view("dt_cell", dt_cell);
   v.value("dt_diag_valid", dt_diag_valid);
   v.value("dtnew_prev", dtnew_prev);
   v.value("rad_signal_speed", rad_signal_speed);
-  v.value("rss_inertia", rss_inertia);
   v.value("rss_diff", rss_diff);
   v.value("rss_phase", rss_phase);
   v.view("fofc", fofc);
@@ -62,12 +60,6 @@ void hydro::Hydro::DtRetryVisit(V &v) {
   v.view("wbq0", wbq0);
   v.view("wbg_cnt", wbg_cnt);
   v.value("wb_all", wb_all);
-  v.value("wb_weight", wb_weight);
-  v.value("wbw_r0", wbw_r0);
-  v.value("wbw_r1", wbw_r1);
-  v.value("wbw_m0", wbw_m0);
-  v.value("wbw_m1", wbw_m1);
-  v.value("wbw_eta", wbw_eta);
   v.view("wbq2", wbq2);
   v.view("wbq3", wbq3);
   v.view("wbw", wbw);

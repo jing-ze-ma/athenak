@@ -29,8 +29,6 @@
 
 namespace mhd {
 
-void DtReport(MHD *pm, MeshBlockPack *pp);   // mhd_dtreport.cpp
-
 //----------------------------------------------------------------------------------------
 // \!fn void MHD::NewTimeStep()
 // \brief calculate the minimum timestep within a MeshBlockPack for MHD problems
@@ -108,7 +106,7 @@ TaskStatus MHD::NewTimeStep(Driver *pdriver, int stage) {
   const Real dfc_ = (dfc_key > 0.0) ? dfc_key/pmy_pack->pmesh->cfl_no : 0.0;
   const Real fcr_ = radvet::FloorCourantRho(pmy_pack, "mhd", dfc_);
   const radvet::RssArgs rss_ = radvet::RssSetup(pmy_pack, "mhd", rad_signal_speed,
-                                                 rss_inertia, rss_diff, rss_phase);
+                                                 rss_diff, rss_phase);
 
   if (pdriver->time_evolution == TimeEvolution::kinematic) {
     // find smallest (dx/v) in each direction for advection problems
@@ -392,8 +390,6 @@ TaskStatus MHD::NewTimeStep(Driver *pdriver, int stage) {
     dt_diag_valid = true;
   }
   dtnew_prev = dtnew;
-  // <mhd>/dt_report (off unless named)
-  DtReport(this, pmy_pack);
 
   // compute timestep for diffusion
   if (pcond != nullptr) {

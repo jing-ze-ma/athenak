@@ -4,7 +4,7 @@
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
 //! \file mhd_splitbval.cpp
-//! \brief <mhd>/split_bval_fast: the MHD twin of hydro/hydro_splitbval.cpp.
+//! \brief split_bval_fast (MHD): the MHD twin of hydro/hydro_splitbval.cpp.
 //! MHD::RTOpSplitBvals exchanges u0(IEN) alone when MHD::SplitBvalFastOK proves the
 //! ghosts of every other u0 slot (density, momenta, x_e / floor tracers) already hold
 //! what the full exchange would deliver. The argument and the test are those of

@@ -196,15 +196,11 @@ class Hydro : public WbRecon {
   int dtnew_m = -1, dtnew_k = -1, dtnew_j = -1, dtnew_i = -1;
   static constexpr int ndtdiag = 8;
   DualArray1D<Real> dt_diag;   // r, rho, T, p, cs, v1, v2, v3
-  DvceArray4D<Real> dt_cell;   // per-cell CFL dt (<hydro>/dt_report only)
   bool dt_diag_valid = false;
   Real dtnew_prev = -1.0;
   // <hydro>/rad_signal_speed: the CFL signal speed includes the radiation pressure of
   // the VET field in optically thick cells (hydro_newdt.cpp). Read only when named.
   bool rad_signal_speed = false;
-  // <hydro>/rad_signal_speed_inertia (read only when named; default false): the
-  // radiation enthalpy (E + P_dd)/c^2 joins rho as the inertia of that speed
-  bool rss_inertia = false;
   // <hydro>/rad_signal_speed_diff (read only when named; default false): the radiation
   // term counts only where it is trapped on the grid scale, tau_d c_eq/c_hat > 1
   bool rss_diff = false;
@@ -251,11 +247,8 @@ class Hydro : public WbRecon {
   DvceArray1D<Real> wbg_cnt;    // flattened walks: stellar, floor cells (CLEAN FALLBACK)
   // <hydro>/wb_dirs = all (hydro_wball.hpp/.cpp; read only when named): the
   // dynamic well-balanced scheme in x2/x3 too, with the validity weight w per cell and
-  // direction (<hydro>/wb_weight, default true; thresholds wb_w_r0/r1, wb_w_m0/m1,
-  // wb_w_eta)
+  // direction (WbAllBuild)
   bool wb_all = false;
-  bool wb_weight = true;
-  Real wbw_r0 = 0.1, wbw_r1 = 0.3, wbw_m0 = 0.2, wbw_m1 = 0.5, wbw_eta = 1.0e-4;
   DvceArray5D<Real> wbq2, wbq3;   // x2 / x3 background stencils (the layout of wbq0)
   DvceArray5D<Real> wbw;          // (nmb, 3, n3, n2, n1) validity weight per direction
   void BuildWBCacheAll();
@@ -319,7 +312,7 @@ class Hydro : public WbRecon {
   // after the split radiation. Diagnostic only: the state is not touched.
   bool c2p_track = false;
   bool c2p_split = false;   // true while the operator-split ConToPrim task runs
-  // <hydro>/split_bval_fast: the ghost refresh after the operator-split
+  // split_bval_fast: the ghost refresh after the operator-split
   // source (RTOpSplitBvals) exchanges u0(IEN) only when a check proves the other
   // conserved variables in every ghost already hold what a full exchange would deliver.
   // See Hydro::SplitBvalFastOK in hydro_tasks.cpp. sbf_s is u0 at the input of the
@@ -481,7 +474,8 @@ class Hydro : public WbRecon {
   void DfloorFluxInit();
   void DfloorFluxLimit(Driver *d, int stage);
   void DflMomentum(const Real bdt);
-  // <hydro>/vceil_phi: m_phi above rho vceil, floor share taken, L_z ledger (VphiCap)
+  // the v_phi cap (vceil_phi): m_phi above rho vceil, floor share taken, L_z ledger
+  // (VphiCap)
   bool use_vcap = false;
   void VphiCap(const Real w);
 

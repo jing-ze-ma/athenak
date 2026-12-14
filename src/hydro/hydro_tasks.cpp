@@ -854,7 +854,7 @@ TaskStatus Hydro::Prolongate(Driver *pdrive, int stage) {
 //! RecvU the rest of the stage still has to run.
 
 void Hydro::RTOpSplitBvals(bool recv_posted, bool repost) {
-  // <hydro>/split_bval_fast: u0(IEN) alone when SplitBvalFastOK proves the
+  // split_bval_fast: u0(IEN) alone when SplitBvalFastOK proves the
   // ghosts of every other variable already hold what the full exchange would give.
   // Everything after the exchange (BCs, ConToPrim over the whole mesh) is unchanged.
   const bool fast = !recv_posted && sbf_on && SplitBvalFastOK();

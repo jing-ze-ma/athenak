@@ -265,8 +265,7 @@ struct WbAllCtx {
   MeshBlockPack *pmbp = nullptr;
   EOS_Data eos;
   WBOption wbo;
-  bool wgt = true, wbgi = false, wbs = false;
-  Real r0 = 0.1, r1 = 0.3, m0 = 0.2, m1 = 0.5, eta = 1.0e-4;
+  bool wbgi = false, wbs = false;
   Real phimax = 1.0e300;   // wb_phimax (w = 0 above it)
   bool lat = true;   // the x2/x3 caches exist (wb_dirs = all); else x1 only
   DvceArray5D<Real> w0, u0, wder, wbq0, wbq2, wbq3, wbw;

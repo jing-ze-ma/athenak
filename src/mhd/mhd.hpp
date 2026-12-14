@@ -224,7 +224,7 @@ class MHD : public WbRecon {
   // of the VET field in optically thick cells (mhd_newdt.cpp; the MHD form of
   // <hydro>/rad_signal_speed). Default on with an implicit VET transport.
   bool rad_signal_speed = false;
-  bool rss_inertia = false, rss_diff = false, rss_phase = false;   // (hydro.hpp)
+  bool rss_diff = false, rss_phase = false;   // (hydro.hpp)
   Real dfc_key = 0.0;   // <mhd>/dt_floor_courant (hydro_newdt.cpp)
 
   // following used for time derivatives in computation of jcon
@@ -326,8 +326,6 @@ class MHD : public WbRecon {
   DvceArray1D<Real> wbg_cnt;    // flattened walks: stellar, floor cells (CLEAN FALLBACK)
   // <mhd>/wb_dirs = all (hydro/hydro_wball.hpp, the shared routines)
   bool wb_all = false;
-  bool wb_weight = true;
-  Real wbw_r0 = 0.1, wbw_r1 = 0.3, wbw_m0 = 0.2, wbw_m1 = 0.5, wbw_eta = 1.0e-4;
   DvceArray5D<Real> wbq2, wbq3, wbw;
   DvceArray5D<Real> wbam_u, wbam_w;
   DvceFaceFld5D<Real> *wbam_f = nullptr;
@@ -370,7 +368,7 @@ class MHD : public WbRecon {
   // super-stages: no conserved-variable halo exchange (InitRecv/SendU/RecvU skip u0)
   bool rkg_skip_u = false;
   bool c2p_split = false;   // true while the operator-split ConToPrim task runs
-  // <mhd>/split_bval_fast: the MHD twin of the hydro energy-only refresh
+  // split_bval_fast (MHD): the MHD twin of the hydro energy-only refresh
   // after the operator-split source (see mhd_splitbval.cpp). sbf_s = u0 at the input of
   // the first ConToPrim after the last u0 refresh (RK stage, RKG super-stage or split).
   bool sbf_on = false;

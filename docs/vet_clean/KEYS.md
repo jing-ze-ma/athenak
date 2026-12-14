@@ -191,12 +191,12 @@ round-off change at the restart.
 | `time/ndiag` | Print the cycle line every N cycles. | 1 | all: `50` | `driver/driver.cpp` |
 | `hydro/floor_audit` | Print the floor events and their payment every N cycles (`floor_audit cycle` lines). Needs `eos = general`. | 0 | all: `1` | `hydro/dual_energy.cpp` |
 | `hydro/floor_audit_worst` | With each `floor_audit` report, every rank prints its cell of the largest energy the inversion created ((E_after - E_before) x vol): its place and its density, total / internal energy, kinetic energy by component and potential before and after (`floor_audit_worst` lines). No effect on the state. Needs `floor_audit`. | false (read only when named) | not named (diagnosis) | `hydro/dual_energy.cpp` |
-| `hydro/dt_report` | Print every N cycles which cell and term set dt (`DTREP`, `DTREG`; RUN.md section 5). No effect on the state. | 0 (read only when named) | not named | `hydro/hydro.cpp` |
 | `time/nan_check_cycles` | Check the state for NaN every N cycles and stop if found (0 = off). | 100 | all: `100` | `driver/driver.cpp` |
 
 ## Removed keys
 
-The removed `<rad_vet>` and `<time>` keys are one table, `CheckKeys` in
+The removed `<rad_vet>`, `<time>`, `<hydro>`, `<mhd>`, `<mesh>` and `<problem>` keys are
+one table, `CheckKeys` in
 `rad_vet/params/rad_vet_params.cpp` (exact names and `name*` prefixes, e.g. `clean_*`,
 `time2_*`, `hrflux*`, `csc*`, `vet_col_*`, the `implicit_*` keys the code does not read).
 **A removed key named in a deck, on the command line or stored in a restart file stops the
@@ -209,7 +209,9 @@ the table accepts the one value they name, with no effect: `transport = implicit
 `report_newton_fb = false`, `time2_pred_cap = 0.5`, `time2_stage_local_be = false`,
 `time2_start = be`, `time2_vstage = true`, `vet_col_lat_taucut = 30`,
 `vet_gd_symref = none`, `vet_gd_twin = false` (and its `_det`, `_fuse`, `_lowmem`, `_state`,
-`_weight` at the decks' values), `<time>/dt_retry_fac_t2 = 0.9`, `dt_retry_t2_be = 0`.
+`_weight` at the decks' values), `<time>/dt_retry_fac_t2 = 0.9`, `dt_retry_t2_be = 0`. The
+study keys removed in the 12-15 cleanup are accepted at their old default value (no effect)
+and stop the run at any other value; the table lists them.
 
 Removed keys whose value follows from the run (`recipe::Rule`; FATAL when named or stored
 otherwise):

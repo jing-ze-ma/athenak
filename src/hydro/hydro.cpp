@@ -100,12 +100,7 @@ Hydro::Hydro(MeshBlockPack *ppack, ParameterInput *pin) :
 
   // (2) Initialize scalars, diffusion, source terms
   nscalars = pin->GetOrAddInteger("hydro","nscalars",0);
-  // the dt report key (hydro_newdt.cpp), read only when named
   {
-    extern int dt_report_key;
-    if (pin->DoesParameterExist("hydro","dt_report")) {
-      dt_report_key = pin->GetInteger("hydro","dt_report");
-    }
     extern Real dt_floor_courant_key;
     if (pin->DoesBlockExist("rad_vet") ||
         pin->DoesParameterExist("hydro","dt_floor_courant")) {
@@ -142,18 +137,6 @@ Hydro::Hydro(MeshBlockPack *ppack, ParameterInput *pin) :
       std::exit(EXIT_FAILURE);
     }
     peos->eos_data.ifltr = ifltr;
-    if (pin->DoesParameterExist("hydro","floor_tracer_margin")) {
-      fltr_margin = pin->GetReal("hydro","floor_tracer_margin");
-    }
-    if (pin->DoesParameterExist("hydro","floor_tracer_fmax")) {
-      fltr_fmax = pin->GetReal("hydro","floor_tracer_fmax");
-    }
-    if (fltr_margin < 1.0 || fltr_fmax <= 0.0 || fltr_fmax > 1.0) {
-      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                << std::endl << "<hydro>/floor_tracer needs floor_tracer_margin >= 1 and "
-                << "0 < floor_tracer_fmax <= 1" << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
     if (global_variable::my_rank == 0) {
       std::cout << "<hydro>/floor_tracer: floor-added mass in scalar slot " << ifltr
                 << " (nscalars " << nscalars << "); drained once per cycle where rho > "
@@ -280,13 +263,11 @@ Hydro::Hydro(MeshBlockPack *ppack, ParameterInput *pin) :
     top_ghost_prim_copy = pin->GetBoolean("hydro","top_ghost_prim_copy");
   }
   use_etotgrav = pin->GetOrAddBoolean("hydro","etotgrav",false);
-  // the energy-only ghost refresh after the operator-split source (default
-  // ON after the bitwise gates; <hydro>/split_bval_fast = false restores the full
-  // refresh; read only when named; see Hydro::SplitBvalFastOK). Not with refinement,
-  // shearing box / orbital advection or the polar grid: their halos are not plain copies
-  // or seam resamples, which is all the check below covers.
-  sbf_on = pin->DoesParameterExist("hydro","split_bval_fast") ?
-           pin->GetBoolean("hydro","split_bval_fast") : true;
+  // the energy-only ghost refresh after the operator-split source (see
+  // Hydro::SplitBvalFastOK). Not with refinement, shearing box / orbital advection or the
+  // polar grid: their halos are not plain copies or seam resamples, which is all the
+  // check below covers.
+  sbf_on = true;
   // Default split_c2p_once = true on a fresh start and on a restart whose input lacks the
   // key (the value is recorded); an explicit key wins.
   if (!pin->DoesParameterExist("hydro","split_c2p_once")) {
@@ -449,9 +430,6 @@ Hydro::Hydro(MeshBlockPack *ppack, ParameterInput *pin) :
     }
   };
   rec("rad_signal_speed", rad_signal_speed);
-  if (pin->DoesParameterExist("hydro","rad_signal_speed_inertia")) {
-    rss_inertia = pin->GetBoolean("hydro","rad_signal_speed_inertia");
-  }
   // (defaults with rad_signal_speed and <rad_vet>)
   rss_diff = rad_signal_speed && pin->DoesBlockExist("rad_vet");
   rec("rad_signal_speed_diff", rss_diff);
@@ -535,12 +513,6 @@ Hydro::Hydro(MeshBlockPack *ppack, ParameterInput *pin) :
                     << std::endl << "<hydro>/wb_dirs = all needs " << bad << std::endl;
           std::exit(EXIT_FAILURE);
         }
-        wb_weight = pin->GetOrAddBoolean("hydro","wb_weight",true);
-        wbw_r0 = pin->GetOrAddReal("hydro","wb_w_r0",0.1);
-        wbw_r1 = pin->GetOrAddReal("hydro","wb_w_r1",0.3);
-        wbw_m0 = pin->GetOrAddReal("hydro","wb_w_m0",0.2);
-        wbw_m1 = pin->GetOrAddReal("hydro","wb_w_m1",0.5);
-        wbw_eta = pin->GetOrAddReal("hydro","wb_w_eta",1.0e-4);
         auto &ic = pmy_pack->pmesh->mb_indcs;
         const int c1 = ic.nx1 + 2*ic.ng;
         const int c2 = (ic.nx2 > 1) ? (ic.nx2 + 2*ic.ng) : 1;
@@ -551,8 +523,8 @@ Hydro::Hydro(MeshBlockPack *ppack, ParameterInput *pin) :
         Kokkos::realloc(wbw, nmb, 7, c3, c2, c1);
         Kokkos::deep_copy(wbw, 1.0);
         if (global_variable::my_rank == 0) {
-          std::cout << "hydro: wb_dirs = all (x2/x3 dynamic well balance), wb_weight = "
-                    << (wb_weight ? "true" : "false") << std::endl;
+          std::cout << "hydro: wb_dirs = all (x2/x3 dynamic well balance)"
+                    << std::endl;
         }
       }
       // the dynamic scheme is built on the x1 background (wb_dirs = all adds x2/x3)
@@ -634,12 +606,11 @@ Hydro::Hydro(MeshBlockPack *ppack, ParameterInput *pin) :
     // <hydro>/dfloor_flux_pass (default true): the momentum DflMomentum takes leaves by a
     // face floor flux (false: it vanishes, the old sink; p_ledger flr)
     if (use_dfl) dfl_pass = pin->GetOrAddBoolean("hydro", "dfloor_flux_pass", true);
-    // <hydro>/vceil_phi (default true where it applies): VphiCap, dfloor_flux.cpp
+    // the v_phi cap where it applies: VphiCap, dfloor_flux.cpp
     const auto &ed = peos->eos_data;
     use_vcap = pin->DoesBlockExist("rad_vet") && ed.ekin_heat && ed.ekin_keep_x3 &&
                ed.vceil > 0.0 &&
-               pmy_pack->pmesh->three_d && !pmy_pack->pmesh->multilevel &&
-               pin->GetOrAddBoolean("hydro", "vceil_phi", true);
+               pmy_pack->pmesh->three_d && !pmy_pack->pmesh->multilevel;
     // <hydro>/p_ledger (read only when named): the momentum ledger, utils/p_ledger.hpp
     if (pin->DoesParameterExist("hydro", "p_ledger")) {
       p_ledger::on = pin->GetBoolean("hydro", "p_ledger");
@@ -799,8 +770,6 @@ Hydro::Hydro(MeshBlockPack *ppack, ParameterInput *pin) :
       } else if (rsolver.compare("ausmpup") == 0) {
         if (peos->eos_data.is_ideal) {
           rsolver_method = Hydro_RSolver::ausmpup;
-          peos->eos_data.ausm_mcut = pin->GetOrAddReal("hydro","ausm_mcut",1.0e-13);
-          peos->eos_data.ausm_mcut_p = pin->GetOrAddReal("hydro","ausm_mcut_p",1.0);
         } else {
           std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
                     << std::endl << "<hydro>/rsolver = ausmpup cannot be used with "
@@ -887,7 +856,7 @@ Hydro::Hydro(MeshBlockPack *ppack, ParameterInput *pin) :
 
 Hydro::~Hydro() {
   if (sbf_on && global_variable::my_rank == 0) {
-    std::cout << "<hydro>/split_bval_fast: energy-only refreshes " << sbf_nfast
+    std::cout << "split_bval_fast: energy-only refreshes " << sbf_nfast
               << ", full refreshes " << sbf_nfull << " (rank 0)" << std::endl;
   }
   if (pam != nullptr) {delete pam;}

@@ -134,10 +134,6 @@ struct EOS_Data {
   // form, which keeps default runs bitwise identical (set in ReadEOS_Params)
   bool floors_legacy = true;
   Real gamma_max;    // ceiling on Lorentz factor in SR/GR
-  // <hydro>/ausm_mcut, ausm_mcut_p: AUSM+-up cut-off Mach numbers of the velocity- and
-  // pressure-diffusion terms (Liou 2006; mcut_p = 1 removes 1/f_a from M_p,
-  // Edelmann+2021)
-  Real ausm_mcut = 1.0e-13, ausm_mcut_p = 1.0;
   // ideal-gas run with the composition table built only for the electron fraction
   // (ohmic_resistivity = eos): tbl holds valid surfaces but tbl.active is false, so all
   // thermodynamics stays ideal (EquationOfState::BuildElectronFractionTable)

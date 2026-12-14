@@ -546,7 +546,7 @@ void Hydro::DflMomentum(const Real bdt) {DflMomentumT(*this, pmy_pack, bdt);}
 
 //----------------------------------------------------------------------------------------
 //! \fn void Hydro::VphiCap
-//! \brief <hydro>/vceil_phi (default true under floor_from_ekin on a 3-D spherical-polar
+//! \brief the v_phi cap (vceil_phi; on under floor_from_ekin on a 3-D spherical-polar
 //! mesh with vceil and <rad_vet>): the inversion's ceiling keeps v_phi (EkinScaleTo, L_z
 //! exact), so floor gas could spin up without bound.  Here the m_phi above the cap
 //! rho vceil is taken in the share s = dfloor/rho of the floor in the cell (pure floor
@@ -590,9 +590,8 @@ void Hydro::VphiCap(const Real w) {
   })[0];
   auto *pr = pmy_pack->pradvet;
   if (pr == nullptr || !pr->cln_lzbook) {
-    std::cout << "### FATAL ERROR: <hydro>/vceil_phi books the capped L_z in rad_vet's "
-              << "L_z ledger (3-D spherical polar or cubed sphere): "
-              << "name vceil_phi = false"
+    std::cout << "### FATAL ERROR: the v_phi cap (vceil_phi) books the capped L_z in "
+              << "rad_vet's L_z ledger (3-D spherical polar or cubed sphere)"
               << std::endl;
     std::exit(EXIT_FAILURE);
   }

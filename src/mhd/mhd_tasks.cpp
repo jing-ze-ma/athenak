@@ -729,7 +729,7 @@ TaskStatus MHD::Prolongate(Driver *pdrive, int stage) {
 //! refill the b0 ghosts from the unchanged b0, which gives the same values again.
 
 void MHD::RTOpSplitBvals() {
-  // <mhd>/split_bval_fast: u0(IEN) alone when SplitBvalFastOK proves it exact
+  // split_bval_fast (MHD): u0(IEN) alone when SplitBvalFastOK proves it exact
   const bool fast = sbf_on && SplitBvalFastOK();
   const int vm = fast ? (1 << IEN) : 0;
   if (sbf_on) {

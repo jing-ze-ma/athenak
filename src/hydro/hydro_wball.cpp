@@ -32,12 +32,9 @@ namespace hydro {
   WbPhiF phi0{c.phi1f, c.phi2f, c.phi3f}; \
   AmModule *pam = c.pam; (void) pam; \
   const WBOption wb_option = c.wbo; (void) wb_option; \
-  const bool wb_weight = c.wgt, wb_guard_ideal = c.wbgi; \
+  const bool wb_guard_ideal = c.wbgi; \
   const bool use_wellbalance_static = c.wbs; (void) use_wellbalance_static; \
-  const Real wbw_r0 = c.r0, wbw_r1 = c.r1, wbw_m0 = c.m0, wbw_m1 = c.m1; \
-  const Real wbw_eta = c.eta; \
-  (void) wb_weight; (void) wb_guard_ideal; (void) wbw_r0; (void) wbw_r1; (void) wbw_m0; \
-  (void) wbw_m1; (void) wbw_eta; (void) wbq0; (void) wbq2; (void) wbq3; (void) wbw; \
+  (void) wb_guard_ideal; (void) wbq0; (void) wbq2; (void) wbq3; (void) wbw; \
   (void) phicc0; (void) wtemp; (void) phi0; (void) u0; (void) w0
 
 
@@ -62,10 +59,11 @@ void WbAllBuild(WbAllCtx &c) {
   auto &phicc = phicc0;
   auto &wt = wtemp;
   auto &ww = wbw;
-  const bool wgt = wb_weight;
   const Real phimx = c.phimax;
   auto pw = c.phiwb;
-  const Real r0 = wbw_r0, r1 = wbw_r1, m0 = wbw_m0, m1 = wbw_m1, eta = wbw_eta;
+  // the validity weight's thresholds: residual ramp r0..r1, Mach ramp m0..m1, pressure
+  // regulariser eta
+  const Real r0 = 0.1, r1 = 0.3, m0 = 0.2, m1 = 0.5, eta = 1.0e-4;
   const bool wbgi = wb_guard_ideal;
   const Real gam = eos.gamma, gm1 = eos.gamma - 1.0;
   auto gc = c.wbg;   // (before the loop's cache view c)
@@ -111,21 +109,19 @@ void WbAllBuild(WbAllCtx &c) {
       KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
         const int km = k - dk, kp = k + dk, jm = j - dj, jp = j + dj;
         Real w = 1.0;
-        if (wgt) {
-          const Real dc = w0_(m,IDN,k,j,i);
-          const Real pm = ww(m,3,km,jm,i), pc = ww(m,3,k,j,i), pp = ww(m,3,kp,jp,i);
-          const Real cs2 = gam*pc/dc;   // the Mach ramp only needs the order of magnitude
-          Real fm = phicc(m,km,jm,i), fmh = 0.0, fph = 0.0, fp = phicc(m,kp,jp,i);
-          WbRadPhi(rr, dir, m, k, j, i, fm, fmh, fph, fp);
-          const Real dpr = pp - pm, dph = fp - fm;
-          const Real rd = fabs(dpr + dc*dph)/
-                          (dc*fabs(dph) + fabs(dpr) + eta*pc + 1.0e-300);
-          const Real v2 = w0_(m,IVX,k,j,i)*w0_(m,IVX,k,j,i) +
-                          w0_(m,IVY,k,j,i)*w0_(m,IVY,k,j,i) +
-                          w0_(m,IVZ,k,j,i)*w0_(m,IVZ,k,j,i);
-          const Real mach = sqrt(v2/fmax(cs2, 1.0e-300));
-          w = WbRamp(rd, r0, r1)*WbRamp(mach, m0, m1);
-        }
+        const Real dc = w0_(m,IDN,k,j,i);
+        const Real pm = ww(m,3,km,jm,i), pc = ww(m,3,k,j,i), pp = ww(m,3,kp,jp,i);
+        const Real cs2 = gam*pc/dc;   // the Mach ramp only needs the order of magnitude
+        Real fm = phicc(m,km,jm,i), fmh = 0.0, fph = 0.0, fp = phicc(m,kp,jp,i);
+        WbRadPhi(rr, dir, m, k, j, i, fm, fmh, fph, fp);
+        const Real dpr = pp - pm, dph = fp - fm;
+        const Real rd = fabs(dpr + dc*dph)/
+                        (dc*fabs(dph) + fabs(dpr) + eta*pc + 1.0e-300);
+        const Real v2 = w0_(m,IVX,k,j,i)*w0_(m,IVX,k,j,i) +
+                        w0_(m,IVY,k,j,i)*w0_(m,IVY,k,j,i) +
+                        w0_(m,IVZ,k,j,i)*w0_(m,IVZ,k,j,i);
+        const Real mach = sqrt(v2/fmax(cs2, 1.0e-300));
+        w = WbRamp(rd, r0, r1)*WbRamp(mach, m0, m1);
         if (phimx < 1.0e299) {
           const int ia = (i > 0) ? i - 1 : 0, ib = (i < n1 - 1) ? i + 1 : n1 - 1;
           if (fmax(fmax(pw(m,km,jm,i), pw(m,k,j,i)), pw(m,kp,jp,i)) > phimx ||
@@ -190,17 +186,15 @@ void WbAllBuild(WbAllCtx &c) {
       if (gen) return;   // the weight is already stored
       // the validity weight of this cell in this direction
       Real w = 1.0;
-      if (wgt) {
-        Real pm, pc, pp, cs2;
-        pm = gm1*em; pc = gm1*ec; pp = gm1*ep; cs2 = gam*pc/dc;
-        const Real dpr = pp - pm, dph = fp - fm;
-        const Real rd = fabs(dpr + dc*dph)/(dc*fabs(dph) + fabs(dpr) + eta*pc + 1.0e-300);
-        const Real v2 = w0_(m,IVX,k,j,i)*w0_(m,IVX,k,j,i) +
-                        w0_(m,IVY,k,j,i)*w0_(m,IVY,k,j,i) +
-                        w0_(m,IVZ,k,j,i)*w0_(m,IVZ,k,j,i);
-        const Real mach = sqrt(v2/fmax(cs2, 1.0e-300));
-        w = WbRamp(rd, r0, r1)*WbRamp(mach, m0, m1);
-      }
+      Real pm, pc, pp, cs2;
+      pm = gm1*em; pc = gm1*ec; pp = gm1*ep; cs2 = gam*pc/dc;
+      const Real dpr = pp - pm, dph = fp - fm;
+      const Real rd = fabs(dpr + dc*dph)/(dc*fabs(dph) + fabs(dpr) + eta*pc + 1.0e-300);
+      const Real v2 = w0_(m,IVX,k,j,i)*w0_(m,IVX,k,j,i) +
+                      w0_(m,IVY,k,j,i)*w0_(m,IVY,k,j,i) +
+                      w0_(m,IVZ,k,j,i)*w0_(m,IVZ,k,j,i);
+      const Real mach = sqrt(v2/fmax(cs2, 1.0e-300));
+      w = WbRamp(rd, r0, r1)*WbRamp(mach, m0, m1);
       // no WB above wb_phimax (dhj Roche: the L1 equipotential), measured on phiwb;
       // x1 neighbours too, since the AM background reads their wbq0
       if (phimx < 1.0e299) {
@@ -525,8 +519,7 @@ void WbAllSeamFaces(WbAllCtx &c, DvceFaceFld5D<Real> &fs, const int nvh, const i
 WbAllCtx Hydro::WbCtx() {
   WbAllCtx c;
   c.pmbp = pmy_pack; c.eos = peos->eos_data; c.wbo = wb_option;
-  c.wgt = wb_weight; c.wbgi = wb_guard_ideal; c.wbs = use_wellbalance_static;
-  c.r0 = wbw_r0; c.r1 = wbw_r1; c.m0 = wbw_m0; c.m1 = wbw_m1; c.eta = wbw_eta;
+  c.wbgi = wb_guard_ideal; c.wbs = use_wellbalance_static;
   c.w0 = w0; c.u0 = u0; c.wder = wder; c.wbq0 = wbq0; c.wbq2 = wbq2; c.wbq3 = wbq3;
   c.wbg = wbg_cnt;
   c.wbw = wbw; c.phicc = phicc0; c.wtemp = wtemp; c.pwb = pwb;

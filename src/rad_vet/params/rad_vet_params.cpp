@@ -28,8 +28,9 @@ namespace radvet {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::CheckKeys
-//! \brief the removed <rad_vet> / <time> keys: FATAL where an input, the command line or
-//! a restart file names one (restart files of older codes are not supported)
+//! \brief the removed <rad_vet> / <time> / <hydro> / <mhd> / <mesh> / <problem> keys:
+//! FATAL where an input, the command line or a restart file names one (restart files of
+//! older codes are not supported)
 
 void RadiationVet::CheckKeys(ParameterInput *pin) {
   // block/key (* ends a prefix), first match: nullptr read, "=v" the one value decks of
@@ -113,9 +114,21 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/ray_foot*", ""}, {"rad_vet/flux_balance_lat", ""},
     {"rad_vet/closure_c1_line", ""}, {"rad_vet/closure_form", ""},
     {"rad_vet/face_xdonor_freeze", ""},
-    {"rad_vet/vet_gd_corner_foot", "=false"} };
+    {"rad_vet/vet_gd_corner_foot", "=false"},
+    {"hydro/ausm_mcut", "=1e-13"}, {"hydro/ausm_mcut_p", "=1"}, {"hydro/dt_report", "=0"},
+    {"hydro/floor_tracer_fmax", "=0.01"}, {"hydro/floor_tracer_margin", "=2"},
+    {"hydro/rad_signal_speed_inertia", "=false"}, {"hydro/split_bval_fast", "=true"},
+    {"hydro/vceil_phi", "=true"}, {"hydro/wb_weight", "=true"},
+    {"hydro/wb_w_eta", "=1e-4"}, {"hydro/wb_w_m0", "=0.2"}, {"hydro/wb_w_m1", "=0.5"},
+    {"hydro/wb_w_r0", "=0.1"}, {"hydro/wb_w_r1", "=0.3"}, {"mhd/dt_report", "=0"},
+    {"mhd/floor_tracer_fmax", "=0.01"}, {"mhd/floor_tracer_margin", "=2"},
+    {"mhd/rad_signal_speed_inertia", "=false"}, {"mhd/split_bval_fast", "=true"},
+    {"mhd/wb_weight", "=true"}, {"mhd/wb_w_eta", "=1e-4"}, {"mhd/wb_w_m0", "=0.2"},
+    {"mhd/wb_w_m1", "=0.5"}, {"mhd/wb_w_r0", "=0.1"}, {"mhd/wb_w_r1", "=0.3"} };
   for (InputBlock &ib : pin->block) {
-    if (ib.block_name != "rad_vet" && ib.block_name != "time") continue;
+    const std::string &bn = ib.block_name;
+    if (bn != "rad_vet" && bn != "time" && bn != "hydro" && bn != "mhd" && bn != "mesh" &&
+        bn != "problem") continue;
     for (InputLine &ln : ib.line) {
       const std::string k = ib.block_name + "/" + ln.param_name;
       for (const auto &t : tab) {
