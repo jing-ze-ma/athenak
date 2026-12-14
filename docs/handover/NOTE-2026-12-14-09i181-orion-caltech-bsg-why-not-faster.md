@@ -21,3 +21,10 @@ way). Arms (deck overrides only):
   coarse lateral resolution everywhere so cells stay ~0.625x: say what you used), 64^3 blocks;
 - U1: as U64 but one MeshBlock per GPU (e.g. 256x?x? per rank as the trunk deck).
 Report s/cycle, launches/cycle, sweep time and MPI wait from the end lines, nsys top-10 per arm.
+
+## Addendum 2 (orion): one more bsg arm — bigger lateral MeshBlocks, same tile (expected bitwise)
+- Arm M: production bsg deck with <meshblock> nx1=64, nx2=128, nx3=64 and rad_vet layout_tile = 64 kept (20 blocks,
+  5 per GPU, instead of 40 of 64^3). obs CPU: block shape at fixed tile gives byte-identical hst and -15 % launches.
+- Please time M vs L (production 64^3) on prod2r3, nlim 30, confirm hst byte-identical at full size, and a smoke
+  restart of M from a 64^3 production rst (does a block-shape change on restart work?). If faster and bitwise,
+  bsg can switch at its next leg.
