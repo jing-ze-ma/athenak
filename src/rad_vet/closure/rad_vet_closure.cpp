@@ -203,7 +203,7 @@ void RadiationVet::ClosureExtrap() {
   const Real time = pmy_pack->pmesh->time;
   const Real dt = pmy_pack->pmesh->dt;
   cln_nguard = 0;
-  if (t2_solve == VET_T2S_STAGE1) cln_used1 = false;
+  if (t2_solve == VET_T2S_STAGE1) {cln_used1 = false; cln_rotx = false;}
   // stage 2: the line through two stage-1 sets, the last not from backward Euler, a
   // restart or a ring jump
   const bool usec = t2_solve == VET_T2S_STAGE2 && cln_have_c && !cln_cand_be &&
@@ -264,6 +264,11 @@ void RadiationVet::ClosureExtrap() {
                     ts - cln_tn <= kLineReach*(cln_tn - tprev);
   const bool line = (stage && usec) || use1;
   if (use1) cln_used1 = true;
+  // a rotating set: an anchor of stage 1's closure in another rotation block (set)
+  if (t2_solve == VET_T2S_STAGE1 && ScRotOn()) {
+    auto blk = [&](const Real t) {return std::floor(t/vgd_rot_dt);};
+    cln_rotx = (blk(cln_tn) != blk(ts)) || (use1 && blk(tprev) != blk(ts));
+  }
   auto ma = use1 ? cln_mo : cln_mn;
   auto mb = usec ? cln_mc : cln_mn;
   const Real wx = use1 ? (ts - cln_tn)/(cln_tn - tprev) :

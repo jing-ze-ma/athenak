@@ -755,6 +755,13 @@ class RadiationVet {
   // dt growth); farther (a backward-Euler set's spacing g dt) it holds
   static constexpr Real kLineReach = 1.5;
   static constexpr int kLineHalvings = 8;   // the closure line's mesh weight: then hold
+  // a rotating set: stage 1's line reaches across a set switch (an anchor in another
+  // rotation block than the stage: the switch step and the next), so its O(1) set jump
+  // is the first iterate's closure error; one closure pass leaves an O(1) part of it,
+  // O(dt) per switch (first order in time, ROTCS 12-14): those stages re-sweep the
+  // closure at passes 1..kRotClosPasses (ClosureExtrap sets cln_rotx)
+  static constexpr int kRotClosPasses = 2;
+  bool cln_rotx = false;
   int cln_neint = 0;            // cells of the write-back left with gas eint < 0
   int cln_nguard = 0;           // cells whose extrapolated moments fell back to t^n
   WorkVec cln_w;                 // work vectors (CLW_*)
@@ -1473,6 +1480,7 @@ class RadiationVet {
   bool ScRotOn() const {return vgd_rot_dt > 0.0;}
   int64_t RotBlock(const int cyc) const;       // rotation block
   Real RotAngleBlk(const int64_t b) const;
+  int64_t RotPrevBlock() const;
   double RotPhase(const int64_t b) const;   // block -> fraction of period
   Real RotAlignDt(const Real time, const Real dt);
   void ScTables(const Real alpha);

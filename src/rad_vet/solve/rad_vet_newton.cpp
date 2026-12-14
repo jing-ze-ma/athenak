@@ -802,7 +802,9 @@ void RadiationVet::FirstPass() {
 
 void RadiationVet::PassClosure(SolvePass &p) {
   const bool opu = cln_opt && cln_feedback;
-  p.clos = p.clos1 && p.n == 1;
+  // (a rotating set's stage 1 across a switch: passes 1..kRotClosPasses, cln_rotx)
+  const int nc = (cln_rotx && t2_solve == VET_T2S_STAGE1) ? kRotClosPasses : 1;
+  p.clos = p.clos1 && p.n >= 1 && p.n <= nc;
   // opacities of the iterate's T, in passes < gas_opac_passes
   p.opr = opu && p.n > 0 && p.n < cln_optn;
   if (p.clos) {
@@ -966,7 +968,9 @@ bool RadiationVet::PassSettled(SolvePass &p) {
   };
   const bool lo = (p.Settled(p.de, p.de0, cln_fe) || rem(p.de, p.de0)) &&
                   (p.Settled(p.dv, p.dv0, cln_fv) || rem(p.dv, p.dv0)) &&
-                  !(p.clos1 && p.n == 0);
+                  !(p.clos1 && p.n == 0) &&
+                  !(p.clos1 && cln_rotx && t2_solve == VET_T2S_STAGE1 &&
+                    p.n < kRotClosPasses);
   if (lo) {
     p.converged = true;
     return true;
