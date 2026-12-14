@@ -79,7 +79,7 @@ constexpr int CLG_M = 21;    // first moment int x dA of the lower x2, x3 face (
 constexpr int CLG_F = 27;    // exchanged: normal of the lower x2 face, volume
                              // (+3), normal of the lower x3 face (+4), MeshBlock gid (+7)
 constexpr int CLG_A = 35;    // exchanged: mean area of the two faces of family
-                             // x1, x2, x3 (+2), AreaStream
+                             // x1, x2, x3 (+2), AreaRatio
 constexpr int CLG_Q = 38;    // face family and orientation in the owner's axes
                              // (CsSlotQ), 4 bits per x2 (low) and x3 face
 constexpr int CLG_L = 39;    // shift of the lower x2, x3 (+1) face's stress along a panel

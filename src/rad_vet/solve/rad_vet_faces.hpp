@@ -587,13 +587,13 @@ void FaceAdvect(const SolveArgs &x, const int dir, const int m, const int k, con
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void AreaStream
-//! \brief the net streaming part s = h+ + h- in area form: adds w c s (A_d/A_f - 1) to
-//! the donor's coefficient pl or pr (A_d the area at the donor's centre), so a free
-//! stream keeps A_d E_d; signs (M-matrix) kept.  AreaRatio: A_d/A_f.  Where FaceBracket's
-//! flux is the donor's point value: the rays' face sums (donor intensities) on the cubed
-//! sphere's x1 faces.  Not on spherical-polar faces, nor on lateral faces: there it is
-//! already the face's (RayFaceDepth).  It acts only through w (0 in thick cells)
+//! \fn Real AreaRatio
+//! \brief A_d/A_f, the area at the donor's centre over the face's: (r_d/r_f)^2 on radial
+//! faces (cubed sphere: its mean x1 area), sin/sin_f on spherical-polar theta faces.
+//! The face flux FaceBracket fits h+- to is already the face's on every face
+//! (RayFaceDepth puts the ratio into the rays' flux, x1 faces of both spheres included),
+//! so the interior faces take no further area term; an open r end's half ranges are the
+//! end cell's own and take it there (FaceWeights)
 
 KOKKOS_INLINE_FUNCTION
 Real AreaRatio(const SolveArgs &x, const int dir, const int m, const int k,
@@ -605,16 +605,6 @@ Real AreaRatio(const SolveArgs &x, const int dir, const int m, const int k,
   }
   return (dir == 0) ? x.x1v(m,id)*x.x1v(m,id)/(x.x1f(m,i)*x.x1f(m,i))
                     : x.tg(m,2,jd)/x.tg(m,3,j);
-}
-
-KOKKOS_INLINE_FUNCTION
-void AreaStream(const SolveArgs &x, const int dir, const int m, const int k,
-                const int j, const int i, const Real w, Real &pl, Real &pr) {
-  if (x.hi || dir > 0 || !x.cub) return;
-  const Real s = w*x.c*(x.fc[dir](m,CLF_HP,k,j,i) + x.fc[dir](m,CLF_HM,k,j,i));
-  const int d = (s > 0.0) ? 1 : 0, id = i - d*(dir == 0), jd = j - d*(dir == 1);
-  const int kd = k - d*(dir == 2);
-  ((d == 1) ? pl : pr) += s*(AreaRatio(x, dir, m, k, j, i, kd, jd, id) - 1.0);
 }
 
 //----------------------------------------------------------------------------------------
@@ -776,7 +766,6 @@ FaceSurf SurfaceFace(const SolveArgs &x, const int dir, const int m, const int k
     f.br = bern(f.rr*ur);
     f.cr = bern(-f.rr*ur);
     Real pl = x.c*x.fc[dir](m,CLF_HP,k,j,i), pr = x.c*x.fc[dir](m,CLF_HM,k,j,i);
-    AreaStream(x, dir, m, k, j, i, 1.0, pl, pr);
     f.p = pl;
     f.q = -pr;
     f.d = f.bl*f.cr + f.p*f.rl*f.cr + f.q*f.rr*f.bl;
@@ -819,7 +808,7 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
   const int hi = (dir == 0) ? x.ie + 1 : ((dir == 1) ? x.je + 1 : x.ke + 1);
   al = 0.0;
   ar = 0.0;
-  // (an open r end's net outflow h+ + h- in area form, as AreaStream)
+  // (an open r end's net outflow h+ + h- in area form: the end cell's half ranges)
   const bool ba = dir == 0 && (x.sph || x.cub);
   if (pos == lo && FaceBc(x, m, 2*dir) != VET_IBC_PERIODIC) {
     if (!IsOpenFace(x, m, 2*dir)) return;   // (a wall; an imposed flux is all source)
@@ -859,7 +848,6 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
     DiffusionWeights(x, dir, m, k, j, i, w, al, ar);
     al += w*x.c*x.fc[dir](m,CLF_HP,k,j,i);
     ar += w*x.c*x.fc[dir](m,CLF_HM,k,j,i);
-    AreaStream(x, dir, m, k, j, i, w, al, ar);
   }
   const Real q = MemoryUpwind(x, dir, m, k, j, i);
   if (q > 0.0) al += q;
