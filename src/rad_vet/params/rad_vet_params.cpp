@@ -246,6 +246,16 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // face_donor_both (read only when named): the rays' face flux by depth takes both
     // cells as donors, each by its half range: no jump where the net flux changes sign
     if (named("face_donor_both")) cln_fdb = pin->GetBoolean("rad_vet","face_donor_both");
+    // closure_redo_relax (read only when named; default 1 = off): a first-step closure
+    // redo (ClosureRedo) takes closure + w (end state's - closure) instead of the end
+    // state's: under-relaxed, so a period-2 of the redo map (slope ~ -1 at a front whose
+    // opacity jumps with T, e.g. the H front of a red supergiant) converges
+    if (named("closure_redo_relax")) {
+      cln_redo_w = pin->GetReal("rad_vet","closure_redo_relax");
+      if (!(cln_redo_w > 0.0 && cln_redo_w <= 1.0)) {
+        RadVetFatal("<rad_vet>/closure_redo_relax must be in (0, 1]");
+      }
+    }
     if (cln_fdb && !cln_fsf) {
       RadVetFatal("<rad_vet>/face_donor_both: only with face_surface = true");
     }
