@@ -46,7 +46,6 @@ kappa_s = 0.0
 gas_feedback = false
 implicit_bc_x1min = periodic
 implicit_bc_x1max = periodic
-vet_x1_periodic = true
 vet_x1_npass = 4
 vet_nmu = 8
 vet_nphi = 32

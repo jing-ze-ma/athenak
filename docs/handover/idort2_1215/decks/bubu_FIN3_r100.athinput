@@ -48,7 +48,6 @@ implicit_bc_x1min = marshak
 implicit_bc_x1max = marshak
 implicit_bc_x2min = marshak
 implicit_bc_x2max = marshak
-vet_x1_periodic = false
 vet_x1_npass = 4
 vet_nmu = 8
 vet_nphi = 32

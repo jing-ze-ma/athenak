@@ -12,13 +12,16 @@ B=$OUT/build; cmake -S $SRC -B $B -D CMAKE_BUILD_TYPE=Release -D CMAKE_CXX_COMPI
   -D Kokkos_ENABLE_IMPL_CUDA_MALLOC_ASYNC=OFF -D Athena_M1_VGD_NMAX=4096 -D PROBLEM=built_in_pgens > $OUT/cmake.log 2>&1 \
   && make -C $B -j 32 athena > $OUT/make.log 2>&1 || { echo BUILD FAIL | tee -a $OUT/build.txt; exit 1; }
 X=$B/src/athena; echo "sha $(git -C $SRC rev-parse --short=9 HEAD 2>/dev/null) md5 $(md5sum < $X | cut -c1-32)" | tee -a $OUT/build.txt
+# single-rank runs launched inside a SLURM step have no PMI: strip the SLURM/PMI/PMIx variables (as the quick suite does)
+nopmi() { env $(env | awk -F= '/^(SLURM_|PMI_|PMIX_|OMPI_|PALS_)/{printf "-u %s ", $1}') "$@"; }
 # 1) bubbles: one arm per GPU (GPUs 1..3 if available; GPU 0 is left to the quick suite), 3-cycle smoke first
 bub() {  # name gpu deck [overrides]
   n=$1; g=$2; d=$3; shift 3; R=$OUT/bub/$n; mkdir -p $R; cp $H/decks/$d $R/in.athinput; cd $R
-  CUDA_VISIBLE_DEVICES=$g $X -i in.athinput "$@" time/nlim=3 -d smoke > smoke.log 2>&1; s=$?
+  CUDA_VISIBLE_DEVICES=$g nopmi $X -i in.athinput "$@" time/nlim=3 -d smoke > smoke.log 2>&1; s=$?
   f=$(grep -ac FATAL smoke.log); echo "$n smoke rc $s FATAL $f" >> $OUT/bub/status.txt; [ $s = 0 ] && [ $f = 0 ] || return
-  rm -rf smoke; /usr/bin/time -f "wall %e s" -a -o run.log env CUDA_VISIBLE_DEVICES=$g $X -i in.athinput "$@" > run.log 2>&1
-  echo "$n rc $? $(grep -a cycle= run.log | tail -1 | cut -c1-90) FATAL $(grep -ac FATAL run.log) CW $(grep -ac 'CLEAN WARNING' run.log)" >> $OUT/bub/status.txt
+  rm -rf smoke; t0=$(date +%s.%N); CUDA_VISIBLE_DEVICES=$g nopmi $X -i in.athinput "$@" > run.log 2>&1; rc=$?
+  awk -v a=$t0 -v b=$(date +%s.%N) 'BEGIN{printf "wall %.3f s\n", b-a}' > wall.txt
+  echo "$n rc $rc $(grep -a cycle= run.log | tail -1 | cut -c1-90) FATAL $(grep -ac FATAL run.log) CW $(grep -ac 'CLEAN WARNING' run.log)" >> $OUT/bub/status.txt
 }
 g() { echo $(( NG > 1 ? 1 + ($1 % (NG - 1)) : 0 )); }
 ( bub k3_rot $(g 0) bub_FIN3_r100k3.athinput; ) &
