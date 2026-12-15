@@ -526,14 +526,15 @@ void RadiationVet::FrefSetSolve(Driver *pdrive, const Real key) {
     }
     return c;
   };
-  auto tds = vgd_tds, tdp = vgd_tdp, tdr = vgd_tdr, tdrtop = vgd_tdrtop;
+  auto tds = vgd_tds, tdp = vgd_tdp;   // (RayArr5D)
+  auto tdr = vgd_tdr, tdrtop = vgd_tdrtop;
   auto tdm = vgd_tdm;
   auto tdmh = vgd_tdmh;
   const int tdb0 = vgd_tdb0, tdrcyc = vgd_tdrcyc, redon = cln_redo_n;
   const Real tdrta = vgd_tdrta, pud = pos_un_drop;
   auto wci = clone5(cln_wci), redoc = clone5(cln_redo_c), vbf = clone5(vray_bf);
-  vgd_tds = DvceArray5D<Real>();
-  vgd_tdp = DvceArray5D<Real>();
+  vgd_tds = RayArr5D();
+  vgd_tdp = RayArr5D();
   vgd_tdr = DvceArray5D<Real>();
   vgd_tdx = RayArr5D();
   vgd_tdrcyc = -1;
