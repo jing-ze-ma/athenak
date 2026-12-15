@@ -1549,12 +1549,12 @@ class RadiationVet {
   bool vgd_tdloc = false;   // hrflux_rays_td_init = local: I^0 the cells' E (HrTdInit)
   bool vgd_tdal = false;  // local I^0, isotropic: the next kept build's set (HrTdKeep)
   Real vgd_tdq = 0.0;
-  DvceArray5D<Real> vgd_tds;
+  RayArr5D vgd_tds;
   int vgd_tdb0 = 0;
   DvceArray1D<int> vgd_tdm;   // (m): the block's slot of vgd_tds, -1 none (HrTdBase)
   std::vector<int> vgd_tdmh;  // (its host copy)
   // vgd_tdp: the SDIRK2 stage vector, its clips counted in vgd_tdl
-  DvceArray5D<Real> vgd_tdp;
+  RayArr5D vgd_tdp;
   DvceArray1D<Real> vgd_tdl;
   // hrflux_rays_td_sdirk2: SDIRK2 as the moments', I^{n+1} = Y2: a stage-1 sweep
   // Y1 = I^n + g dt R(Y1) leaves vgd_tdp = I^n + (1 - g)/g (Y1 - I^n) (clipped at 0),
@@ -1575,7 +1575,7 @@ class RadiationVet {
   // two builds while that history is missing. vgd_y1c: this step's Y1, stamped vgd_y1st
   // (t, dt); vgd_y1o: the last accepted step's, at time vgd_y1t (valid: vgd_y1ok)
   int cln_builds = 1;
-  DvceArray5D<Real> vgd_y1c, vgd_y1o;
+  RayArr5D vgd_y1c, vgd_y1o;
   Real vgd_y1st[2] = {-1.0, -1.0};
   Real vgd_y1t = -1.0;
   bool vgd_y1ok = false;
@@ -1588,7 +1588,7 @@ class RadiationVet {
   bool cln_late = false, cln_used1 = false, vgd_tdook = false, cln_ldiag = false;
   // vgd_tdoa: the set of I^{n-1} (a rotating set: the one build needs I^n, I^{n-1} on
   // the current set, so the switch step and the next take two builds)
-  DvceArray5D<Real> vgd_tdo;
+  RayArr5D vgd_tdo;
   Real vgd_tdot = -1.0, vgd_tdoa = -1.0e300;
   // I^{n-1} is read once per step (HrTdBdfVec, which writes V over it in place: the
   // stage-2 sweep holds two arrays, not three); a dt_retry or stage-fallback redo reads
@@ -1597,7 +1597,7 @@ class RadiationVet {
   // the current I^{n-1} (vgd_tdo then may be unallocated); HrTdOldDev: back on the device
   // (the copy is made at the accepted step's end on its own stream vgd_tdox, overlapped
   // with the next stage 1; vgd_tdoxp: pending, HrTdOldSync waits for it)
-  Kokkos::View<Real*****, LayoutWrapper, Kokkos::SharedHostPinnedSpace> vgd_tdoh;
+  Kokkos::View<RayReal*****, LayoutWrapper, Kokkos::SharedHostPinnedSpace> vgd_tdoh;
   bool vgd_tdohv = false, vgd_tdoxp = false, vgd_tdoxi = false;
   // <rad_vet>/rays_td_old = device (default) | host: device keeps I^{n-1} and V
   // apart on the device (three ray arrays in the stage-2 sweep, no host copy per step)
@@ -1620,7 +1620,7 @@ class RadiationVet {
   // HrTdRemap); q = 0 (steady) only without I^n; q < 0: I^n itself
   struct ScTdK {
     Real q = 0.0;
-    DvceArray5D<Real> a;
+    RayArr5D a;
     DvceArray1D<int> s;
     int b = 0, wb = 0;
     KOKKOS_INLINE_FUNCTION

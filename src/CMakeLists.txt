@@ -370,6 +370,13 @@ if (DEFINED Athena_VET_VGD_NMAX AND NOT "${Athena_VET_VGD_NMAX}" STREQUAL "")
   target_compile_definitions(athena PRIVATE VET_VGD_NMAX_BUILD=${Athena_VET_VGD_NMAX})
 endif()
 
+# -D Athena_VET_RAY_FLOAT=ON stores rad_vet's large ray-intensity arrays (RayReal,
+# rad_vet_defs.hpp) in single precision; arithmetic stays in Real. Default OFF: double
+option(Athena_VET_RAY_FLOAT "rad_vet: ray intensity arrays in single precision" OFF)
+if (Athena_VET_RAY_FLOAT)
+  target_compile_definitions(athena PRIVATE VET_RAY_FLOAT=1)
+endif()
+
 # HIP: the RHS and Newton translation units without VGPR spills to AGPRs.  On gfx942
 # the AGPRs share the register file: cln_rhs's 32 AGPR spill slots left it 1 wave per SIMD
 # (2 with its spills in scratch).  The arithmetic is unchanged (bitwise)

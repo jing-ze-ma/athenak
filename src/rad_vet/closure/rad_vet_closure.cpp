@@ -771,8 +771,8 @@ bool RadiationVet::ClosureRedo() {
     cln_redo_n = -2;   // HrTdAccept done
     return false;
   }
-  vgd_tds = DvceArray5D<Real>();
-  vgd_tdp = DvceArray5D<Real>();
+  vgd_tds = RayArr5D();
+  vgd_tdp = RayArr5D();
   Kokkos::deep_copy(cln_redo_c, cln_mc);
   cln_redo_n += 1;
   return true;

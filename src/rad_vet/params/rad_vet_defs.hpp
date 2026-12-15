@@ -168,6 +168,16 @@ constexpr int VET_VGD_HRC1 = 6;     // C1 = sum w |I - S| / J
 constexpr int VET_VGD_HREP = 7;     // eps = min(kappa_P/chi, 1) (1 where chi = 0)
 constexpr int VET_VGD_HRJ  = 8;     // J (E units)
 constexpr int VET_VGD_HRNX = 9;
+// storage type of the large ray-intensity arrays (I^n, I^{n-1}/V, the stage vectors,
+// the sweep band): cmake -D Athena_VET_RAY_FLOAT=ON makes it float. Values are loaded
+// into Real, computed in Real and rounded once when stored
+#if defined(VET_RAY_FLOAT) && VET_RAY_FLOAT
+using RayReal = float;
+#else
+using RayReal = Real;
+#endif
+using RayArr5D = DvceArray5D<RayReal>;
+
 #ifdef VET_VGD_NMAX_BUILD
 constexpr int VET_VGD_NMAX = VET_VGD_NMAX_BUILD;   // cmake -D Athena_M1_VGD_NMAX
 #else

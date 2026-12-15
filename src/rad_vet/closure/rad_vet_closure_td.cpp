@@ -84,7 +84,7 @@ void RadiationVet::HrTdInit() {
   const bool loc = !rf && vgd_tdloc;
   // the file's channels q .. q + n - 1 (on the host, vgd_tdrh) into dst (ts's layout),
   // a MeshBlock's kHrTdRstC channels at a time through the device: the same values
-  auto load = [&](const DvceArray5D<Real> &dst, const int q) {
+  auto load = [&](const RayArr5D &dst, const int q) {
     for (int m = 0; m < nmb; ++m) {
       const int ms = vgd_tdmh[m];
       if (ms < 0) continue;
@@ -132,7 +132,7 @@ void RadiationVet::HrTdInit() {
     if (lt > -1.0e299) {
       HrTdOldSync();
       if (!vgd_tdo.is_allocated()) {
-        vgd_tdo = DvceArray5D<Real>(Kokkos::view_alloc("vet_hr_tdo",
+        vgd_tdo = RayArr5D(Kokkos::view_alloc("vet_hr_tdo",
                                                        Kokkos::WithoutInitializing),
                                     ts.layout());
       }
@@ -183,8 +183,8 @@ void RadiationVet::HrTdInit() {
 
 void RadiationVet::HrTdRedo() {
   if (vgd_tdrcyc == -2 - pmy_pack->pmesh->ncycle) {
-    vgd_tds = DvceArray5D<Real>();
-    vgd_tdp = DvceArray5D<Real>();
+    vgd_tds = RayArr5D();
+    vgd_tdp = RayArr5D();
     return;
   }
   if (vgd_tdrcyc != pmy_pack->pmesh->ncycle) return;
@@ -236,7 +236,7 @@ void RadiationVet::HrTdAccept() {
   vgd_tdx = DvceArray5D<Real>();   // (a switch's remap: I^n is the new set's now)
   // SDIRK2 rays: vgd_tdp is dead here (HrTdStage1Vec makes it again), so the dump and
   // the builds hold one array
-  vgd_tdp = DvceArray5D<Real>();
+  vgd_tdp = RayArr5D();
   if (done) {
     cln_havec = false;
   } else if (one) {
@@ -387,12 +387,12 @@ void RadiationVet::HrTdBdfVec() {
   // read only by a redo, HrTdOldDev), unless that copy is already the current one
   // (rays_td_old = device: V in its own array, I^{n-1} kept on the device)
   if (vgd_tdoh_on) {
-    vgd_tdp = DvceArray5D<Real>();
+    vgd_tdp = RayArr5D();
     HrTdOldDev();
     HrTdOldSync();   // (the accepted step's copy, HrTdOldPut)
     if (!vgd_tdohv) HrTdOldPut(false);
   } else if (!vgd_tdp.is_allocated()) {
-    vgd_tdp = DvceArray5D<Real>(Kokkos::view_alloc("vet_hr_tds",
+    vgd_tdp = RayArr5D(Kokkos::view_alloc("vet_hr_tds",
                                                    Kokkos::WithoutInitializing),
                                 vgd_tds.layout());
   }
@@ -423,7 +423,7 @@ void RadiationVet::HrTdBdfVec() {
   }
   if (vgd_tdoh_on) {
     vgd_tdp = vgd_tdo;
-    vgd_tdo = DvceArray5D<Real>();
+    vgd_tdo = RayArr5D();
   }
   vgd_tdq = a0/(c_light*pm->dt);
   vgd_tdst[0] = pm->time;
@@ -441,7 +441,7 @@ void RadiationVet::HrTdOldDev() {
   bool same = true;
   for (int r = 0; r < 5; ++r) same = same && vgd_tdoh.extent(r) == vgd_tds.extent(r);
   if (!same) RadVetFatal("HrTdOldDev: the host copy of I^{n-1} is not in I^n's layout");
-  vgd_tdo = DvceArray5D<Real>(Kokkos::view_alloc("vet_hr_tds",
+  vgd_tdo = RayArr5D(Kokkos::view_alloc("vet_hr_tds",
                                                  Kokkos::WithoutInitializing),
                               vgd_tds.layout());
   Kokkos::deep_copy(vgd_tdo, vgd_tdoh);
@@ -574,10 +574,10 @@ void RadiationVet::HrTdStage1Vec() {
   if (!vgd_tds2) return;
   if (cln_builds == 1 && !cln_late) {   // this step's Y1 (HrTdOneAccept), -1 below cut
     if (!vgd_y1c.is_allocated()) {
-      vgd_y1c = DvceArray5D<Real>(Kokkos::view_alloc("vet_hr_y1c",
+      vgd_y1c = RayArr5D(Kokkos::view_alloc("vet_hr_y1c",
                                                      Kokkos::WithoutInitializing),
                                   vgd_tds.layout());
-      vgd_y1o = DvceArray5D<Real>(Kokkos::view_alloc("vet_hr_y1o",
+      vgd_y1o = RayArr5D(Kokkos::view_alloc("vet_hr_y1o",
                                                      Kokkos::WithoutInitializing),
                                   vgd_tds.layout());
     }
@@ -599,7 +599,7 @@ void RadiationVet::HrTdStage1Vec() {
   }
   vgd_tdpa = vgd_alpha;
   if (!vgd_tdp.is_allocated()) {   // written whole below
-    vgd_tdp = DvceArray5D<Real>(Kokkos::view_alloc("vet_hr_tds",
+    vgd_tdp = RayArr5D(Kokkos::view_alloc("vet_hr_tds",
                                                    Kokkos::WithoutInitializing),
                                 vgd_tds.layout());
   }
@@ -719,10 +719,10 @@ void RadiationVet::HrTdBase() {
   // Each device array goes through pinned host memory, its old storage freed before the
   // new is allocated (a cut jump grows them: the old and new sets together overflowed
   // the device, c425); the kernel reads the pinned copy (device-accessible)
-  using HPin = Kokkos::View<Real*****, LayoutWrapper, Kokkos::SharedHostPinnedSpace>;
+  using HPin = Kokkos::View<RayReal*****, LayoutWrapper, Kokkos::SharedHostPinnedSpace>;
   const bool oh = !vgd_tdo.is_allocated() && vgd_tdohv;
   HPin hold;
-  for (DvceArray5D<Real> *a : {&vgd_tds, &vgd_tdp, &vgd_tdo}) {
+  for (RayArr5D *a : {&vgd_tds, &vgd_tdp, &vgd_tdo}) {
     // SDIRK2 rays: the stage vector only while it is live (HrTdStage1Vec)
     if (a != &vgd_tds && !a->is_allocated()) continue;
     const bool keep = a->is_allocated();
@@ -735,9 +735,9 @@ void RadiationVet::HrTdBase() {
                     a->layout());
       }
       Kokkos::deep_copy(hold, *a);
-      *a = DvceArray5D<Real>();   // (no other handle holds it: not a dt_retry member)
+      *a = RayArr5D();   // (no other handle holds it: not a dt_retry member)
     }
-    DvceArray5D<Real> nw("vet_hr_tds", ns, n1 - bn, id.nx2, id.nx3, vgd_n);
+    RayArr5D nw("vet_hr_tds", ns, n1 - bn, id.nx2, id.nx3, vgd_n);
     auto o = hold;
     par_for("vet_hr_tdbase", DevExeSpace(), 0, nmb - 1, 0, n1 - bn - 1, 0, id.nx2 - 1, 0,
             id.nx3 - 1, 0, vgd_n - 1,
