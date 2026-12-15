@@ -5,11 +5,11 @@
 # atmosphere), 6 faces x 32 x 32, 24 MeshBlocks of 548 x 16 x 16 (tile 16).  Scheme: the
 # code defaults, as the production runs.  Fresh start from the 1-D column by the production
 # IC route of the sp decks (star_t9l62 etc.): star_ic_rad = file (the column's own E),
-# star_ic_balance_t = newton (RE + HSE below the tau 3 anchor, wall rho pinned), no
-# start-up relaxation (star_ic_equil).  Floors and rad_vet floor caps as the sp production
+# star_ic_balance_t = newton (RE + HSE below the anchor, anchor pinned, wall free), no
+# start-up relaxation (star_ic_equil).  Floors as the sp production; floor caps from the column
 # decks.  Reduced test variant (274 x 16 x 16 a panel): star3d_cs_small.athinput.
 # Data (inputs/stars/star3d_data, linked into the run directory as star3d_data):
-#   rsg_ic.txt (1-D IC profile), rsg_rosseland.txt, rsg_planck.txt (opacity tables).
+#   rsg_ic.txt (1-D IC: MESA m22_p438, floor 1e-20), rsg_rosseland.txt, rsg_planck.txt.
 #   The gas EOS table is built at start-up from the <hydro> eos_* keys (no file).
 # Needs a binary built with -D PROBLEM=star_vet (docs/vet_clean/BUILD.md).
 
@@ -119,9 +119,13 @@ etotgrav            = true
 
 <rad_vet>
 verbose = 0
-# floor-gas cap as the sp production decks
-floorcap_rho = 1.0e-14
-floorcap_v = 3.0e7
+# floor-gas cap from this star's column (RSGIC 12-15): rho below 3 x the column floor (1e-20),
+# |v| <= 3.6 x v_esc(x1max) = 5.57e6 cm/s (G m 2.7277e27); 1e-14 capped ~12 real atmosphere cells
+floorcap_rho = 3.0e-20
+floorcap_v = 2.0e7
+# the first-step closure redo under-relaxed: the H front (chi dr ~ 1 per cell, kappa(T) of H
+# recombination) makes the plain redo a period-2 that never settles (needs a binary with the key)
+closure_redo_relax = 0.25
 vet_gd_halo_ipc = false
 vet_gd_rotate_dt = 2.2e4
 c_light = 2.99792458e10
@@ -137,7 +141,6 @@ implicit_bc_x1min = flux
 solver_maxit       = 200
 opacity           = table
 vet_scatter       = true
-closure           = sc
 
 <problem>
 star_ic_eint_from_t = true
@@ -162,14 +165,17 @@ star_ic_cols = 5
 star_ic_balance = true
 star_ic_balance_t = newton
 star_ic_balance_tau = 3.0
-star_ic_balance_pin = rho
+# pin = anchor: the anchor (and the column above it) kept, the wall free (rho x0.981, T x0.996 on
+# the 274 grid, x0.996 / x0.999 on 548); pin = rho shifted the anchor T x1.43, which drove the
+# H-front shell to Mach 0.36 in 30 cycles (0.018 with anchor)
+star_ic_balance_pin = anchor
 star_ic_balance_rmax = 5.1192900541e+13
 mlt_flux_frozen = true
 star_bc_outer = outflow
 star_sponge_rate = 1.0e-04
 star_sponge_r0 = 1.5849804309e+14
 star_sponge_mode = radial
-star_sponge_dmax = 2.0e-17
+star_sponge_dmax = 2.0e-20
 star_ic_rad = file
 mlt_closure = adaptive
 mlt_closure_taper = 0.01
