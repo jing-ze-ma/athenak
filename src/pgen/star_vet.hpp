@@ -128,6 +128,10 @@ inline Real star_atp_dfl_ = 0.0;
 // and the shell-mean mass flux removed from the inner face (StarWallFlux), so the net
 // mass through it is zero
 inline bool star_btr_ = false;
+// problem/star_bc_inner = characteristic (star_bch_, with star_btr_): transmit with the
+// invariants of the coupled gas + radiation wave (total pressure, Z = rho c_eff) and the
+// radiation's x1min flux L/(4 pi r_in^2) + (4/3) E v_f per column
+inline bool star_bch_ = false;
 // (transmit on a star_ic_profile start without star_ic_balance: the initial state of the
 // ghosts and the edge cell, star_tbg_(m, i, 0|1) = rho, eint for i = 0 .. is, as
 // StarProfileState makes it without its perturbation; rebuilt from the profile file on

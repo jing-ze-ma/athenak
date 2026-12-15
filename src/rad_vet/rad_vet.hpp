@@ -180,6 +180,10 @@ class RadiationVet {
   // implicit_bc_x2min|max = flux: imposed lab-frame F_theta(m,k,i) (SetX2FaceFlux)
   bool ifx2_on = false;
   DvceArray3D<Real> ifx2_lo, ifx2_hi;
+  // a problem generator's per-column x1min flux (m, k, j), used by a flux face in place of
+  // iflux_x1min while ifx1_on (star_vet: star_bc_inner = characteristic)
+  bool ifx1_on = false;
+  DvceArray3D<Real> ifx1_lo;
   DvceArray3D<Real> ibadv_x1max;   // lab-frame advective energy flux, outer face
   // implicit_beam_n > 0: up to 2 collimated beams entering x1min on an x2 patch, one ray
   // each; ibm_i(m,q,k,j) the intensity, ibm_f its face flux (replaces the Marshak row)

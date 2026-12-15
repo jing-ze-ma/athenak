@@ -249,6 +249,8 @@ SolveArgs RadiationVet::MakeArgs() {
   x.iflux[1] = iflux_x1max;
   x.ifx2[0] = ifx2_lo;
   x.ifx2[1] = ifx2_hi;
+  x.ifx1on = ifx1_on;
+  x.ifx1lo = ifx1_lo;
   x.mbc = pmy_pack->pmb->mb_bcs.d_view;
   for (int n = 0; n < 6; ++n) x.ebath[n] = 0.0;
   x.ebath[0] = iebath_x1min;

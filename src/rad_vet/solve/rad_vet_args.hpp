@@ -316,6 +316,10 @@ struct SolveArgs {
   DvceArray4D<Real> hin;       // a bath: incoming flux over c ebath, odd part (ScHalfSum)
   Real iflux[2];               // imposed fluxes of x1 flux faces, x1min/max
   DvceArray3D<Real> ifx2[2];   // imposed fluxes of x2 flux faces (m, k, i), x2min/max
+  // a problem generator's imposed x1min flux per column (m, k, j) in place of iflux[0]
+  // where ifx1on (star_vet star_bc_inner = characteristic)
+  bool ifx1on = false;
+  DvceArray3D<Real> ifx1lo;
   bool use_beam;
   bool feedback;               // gas coupling (advective flux, exchange linearisation)
   bool slp;                    // advect_face = hydro:

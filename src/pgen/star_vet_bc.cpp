@@ -35,10 +35,27 @@ void StarBcKeys(ParameterInput *pin, Mesh *pm, const bool restart, StarColumn &c
   // one) | transmit (star_btr_; hydro only)
   if (pin->DoesParameterExist("problem","star_bc_inner")) {
     const std::string bi = pin->GetString("problem","star_bc_inner");
-    if (bi != "wall" && bi != "transmit") {
-      StarFatal("problem/star_bc_inner must be wall|transmit", __FILE__, __LINE__);
+    if (bi != "wall" && bi != "transmit" && bi != "characteristic") {
+      StarFatal("problem/star_bc_inner must be wall|transmit|characteristic", __FILE__,
+                __LINE__);
     }
-    star_btr_ = (bi == "transmit");
+    star_bch_ = (bi == "characteristic");
+    star_btr_ = (bi == "transmit") || star_bch_;
+    if (star_bch_) {
+      // the radiation's x1min face carries L/(4 pi r_in^2) + (4/3) E v_f per column
+      // (StarBC fills it; RadiationVet::ifx1_lo, FaceSource), from L alone at the start
+      auto *pv = pmbp->pradvet;
+      if (pv == nullptr || pv->ibc_x1min != radvet::VET_IBC_FLUX) {
+        StarFatal("problem/star_bc_inner = characteristic needs <rad_vet> with "
+                  "implicit_bc_x1min = flux", __FILE__, __LINE__);
+      }
+      auto &ind = pm->mb_indcs;
+      Kokkos::realloc(pv->ifx1_lo, pmbp->nmb_thispack, ind.nx3 + 2*ind.ng,
+                      ind.nx2 + 2*ind.ng);
+      Kokkos::deep_copy(pv->ifx1_lo, star_fin_);
+      pv->ifx1_on = true;
+      dtretry::RegisterView("star_ifx1", &(pv->ifx1_lo));
+    }
     if (star_btr_ || pin->DoesParameterExist("problem","star_bc_transmit_mean")) {
       const std::string bm = pin->GetOrAddString("problem","star_bc_transmit_mean",
                                                  "wall");
@@ -195,6 +212,9 @@ void StarBC(Mesh *pm) {
   auto ff1 = pmbp->pradvet->f0x1;
   const bool bout = star_bout_;
   const bool btr = star_btr_;
+  const bool bch = star_bch_;
+  const Real arv = pmbp->pradvet->arad, fin = star_fin_;
+  auto ifx = pmbp->pradvet->ifx1_lo;
   const bool tbp = star_tbp_;
   auto tbg = star_tbg_;
   const bool bcr2 = star_bcr2_;
@@ -259,7 +279,12 @@ void StarBC(Mesh *pm) {
                        : StarLogInterp(ceint, rlo, dr, nf, ra));
       const Real a = area1(m,k,j,is);
       s0 += a*uh(m,IM1,k,j,is)/da;
-      s1 += a*(eos.Pressure(da, ea) - eos.Pressure(dba, eba));
+      Real dpe = eos.Pressure(da, ea) - eos.Pressure(dba, eba);
+      if (bch) {
+        const Real tb = eos.Temperature(dba, eba);
+        dpe += (ur(m,radvet::VET_E,k,j,is) - arv*SQR(SQR(tb)))/3.0;
+      }
+      s1 += a*dpe;
       s2 += a;
     }, Kokkos::Sum<Real>(tsm[0]), Kokkos::Sum<Real>(tsm[1]), Kokkos::Sum<Real>(tsm[2]));
 #if MPI_PARALLEL_ENABLED
@@ -396,13 +421,34 @@ void StarBC(Mesh *pm) {
         const Real eba = tbp ? tbg(m,ia,1) : (bal ? cbe(ia + o)
                          : StarLogInterp(ceint, rlo, dr, nf, ra));
         const Real za = da*eos.SoundSpeed(da, ea);
+        const Real pga = eos.Pressure(da, ea);
         // (transmit_mean = wall: the deviation from the shell means vbar, pbar passes,
         // the means see the wall: v_r -vbar, pressure deviation pbar; open: both 0)
-        const Real jm = (va - vbar)
-                        - (eos.Pressure(da, ea) - eos.Pressure(dba, eba) - pbar)/za;
+        Real jm = (va - vbar) - (pga - eos.Pressure(dba, eba) - pbar)/za;
+        Real v1 = 0.5*jm - vbar, dpg = pbar - 0.5*za*jm, rpg = 1.0;
+        Real ea4 = 0.0;
+        if (bch) {
+          // star_bc_inner = characteristic: the invariants of the gas + radiation wave
+          // (diffusion limit, LTE): total pressure p_t = p + E/3, Z = rho c_eff with
+          // c_eff^2 = Gamma_1 p_t/rho of the mixture (gas gamma from the EOS), the
+          // ghost's total deviation split adiabatically: d rho = dp_t/c_eff^2,
+          // dT/T = (Gamma_3 - 1) d rho/rho, dp = p (1 + Gamma_3 - 1) d rho/rho
+          ea4 = ur(m,radvet::VET_E,k,j,ia);
+          const Real tb = eos.Temperature(dba, eba);
+          const Real eb4 = arv*SQR(SQR(tb));
+          const Real pt = pga + ea4/3.0, bt = pga/pt;
+          const Real gg = SQR(za/da)*da/pga;
+          const Real g3 = (4.0 - 3.0*bt)*(gg - 1.0)/(bt + 12.0*(gg - 1.0)*(1.0 - bt));
+          const Real ce2 = (bt + (4.0 - 3.0*bt)*g3)*pt/da;
+          const Real ze = da*sqrt(ce2);
+          jm = (va - vbar) - (pga - eos.Pressure(dba, eba) + (ea4 - eb4)/3.0 - pbar)/ze;
+          v1 = 0.5*jm - vbar;
+          const Real dpt = pbar - 0.5*ze*jm;
+          dpg = pga*(1.0 + g3)*dpt/(ce2*da);
+          rpg = (1.0 + g3)*pga/(da*ce2);   // (d rho = dp/(rpg c_b^2) below)
+        }
         const Real v2 = uh(m,IM2,k,j,ia)/da;
         const Real v3 = uh(m,IM3,k,j,ia)/da;
-        const Real v1 = 0.5*jm - vbar, dpg = pbar - 0.5*za*jm;
         for (int g=0; g<ng; ++g) {
           const int ig = is - 1 - g;
           const Real rg = x1v(m,ig);
@@ -411,12 +457,20 @@ void StarBC(Mesh *pm) {
           const Real eb = tbp ? tbg(m,ig,1) : (bal ? cbe(ig + o)
                           : StarLogInterp(ceint, rlo, dr, nf, rg));
           const Real cb = eos.SoundSpeed(db, eb);
-          Real dg = db + dpg/(cb*cb);
+          Real dg = db + dpg/(rpg*cb*cb);
           Real eg = eos.EnergyFromPressure(dg, eos.Pressure(db, eb) + dpg);
           if (!(Kokkos::isfinite(dg) && (dg > 0.0) && Kokkos::isfinite(eg)
                 && (eg > 0.0))) {
             dg = db;
             eg = eb;
+          }
+          if (bch && g == 0) {
+            // the radiation's x1min flux of this column: L/(4 pi r_in^2) plus the
+            // advection (4/3) E v_f at the face velocity of the linear gas Riemann
+            // problem between this ghost and the edge cell (lab frame; used by the
+            // next implicit solve, RadiationVet::ifx1_lo)
+            const Real vf = 0.5*(v1 + va) - (pga - eos.Pressure(dg, eg))/(2.0*za);
+            ifx(m,k,j) = fin + (4.0/3.0)*ea4*vf;
           }
           uh(m,IDN,k,j,ig) = dg;
           uh(m,IM1,k,j,ig) = dg*v1;

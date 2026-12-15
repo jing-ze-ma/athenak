@@ -1272,7 +1272,9 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
   const int hi = (dir == 0) ? x.ie + 1 : ((dir == 1) ? x.je + 1 : x.ke + 1);
   if (pos == lo && FaceBc(x, m, 2*dir) != VET_IBC_PERIODIC) {
     if (FaceBc(x, m, 2*dir) == VET_IBC_REFLECT) return 0.0;
-    if (FaceBc(x, m, 2*dir) == VET_IBC_FLUX) return dir ? x.ifx2[0](m,k,i) : x.iflux[0];
+    if (FaceBc(x, m, 2*dir) == VET_IBC_FLUX) {
+      return dir ? x.ifx2[0](m,k,i) : (x.ifx1on ? x.ifx1lo(m,k,j) : x.iflux[0]);
+    }
     if (x.use_beam && dir == 0 && x.beam(m,k-x.ks,j-x.js) > 0.0) {
       return x.beam(m,k-x.ks,j-x.js);
     }
