@@ -2477,8 +2477,12 @@ def t_ray_foot_cut(c):
     thin: a thin wedge at equal radial steps, one MeshBlock along x1; lay: layer_f 2:1:2.
     ranks: largest difference; cuts: stored > wanted.  (Not covered: the band depth per
     shell for the lattice's next ratio: bsg's radii, 256 x 64 x 128, on 2 ranks.)"""
+    # (the jump cut: ray_cut_step 0, pad 4, thick 0 pinned; the default gradual cut
+    # moves 8 shells per build, 0>8 not 0>11)
     o = dict(FOOT, **{'rad_vet/implicit_bc_x1max': 'marshak', 'rad_vet/ray_cut_r': 1000.0,
-                      'rad_vet/ray_cut_wait': 0, 'time/nlim': 2})
+                      'rad_vet/ray_cut_wait': 0, 'time/nlim': 2,
+                      'rad_vet/ray_cut_step': 0, 'rad_vet/ray_cut_pad': 4,
+                      'rad_vet/ray_cut_thick': 0})
     half = 0.048
     thin = dict(o, **{
         'mesh/nx1': 16, 'meshblock/nx1': 16, 'mesh/nx2': 16, 'mesh/nx3': 16,
