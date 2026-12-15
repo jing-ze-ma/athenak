@@ -665,8 +665,8 @@ class RadiationVet {
   // that leaves them or rises 2 pads above their base (4: the old fixed margin)
   bool cln_rcut_on = false;
   int cln_rcut_wait = 10, cln_rcut = -1, cln_rcut_n = 0;
-  int cln_rcut_step = 0, cln_rcut_pad = 4;
-  Real cln_rcut_thick = 0.0;   // ray_cut_thick: chi dr exempting a cell's R (0 off)
+  int cln_rcut_step = 8, cln_rcut_pad = 16;   // (defaults; 0, 4, 0 = the old jump)
+  Real cln_rcut_thick = 20.0;  // ray_cut_thick: chi dr exempting a cell's R (0 off)
   Real cln_rcut_r = 0.003;
   // sp and cs, ray_foot = overlap: the mixed rows (direct and turned donors) take the
   // reader-surface entry moments, ScOvK::FootSurf, on a 4x finer ratio lattice

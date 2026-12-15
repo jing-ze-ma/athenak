@@ -116,11 +116,13 @@ RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
   if (cln_rcut_on) {
     cln_rcut_wait = pin->GetOrAddInteger("rad_vet","ray_cut_wait",10);
     cln_rcut_r = pin->GetOrAddReal("rad_vet","ray_cut_r",0.003);
-    // a gradual cut: shells per build (0 off), TD ray arrays' margin below the cut
-    cln_rcut_step = std::max(pin->GetOrAddInteger("rad_vet","ray_cut_step",0), 0);
-    cln_rcut_pad = std::max(pin->GetOrAddInteger("rad_vet","ray_cut_pad",4), 0);
-    // a thick cell (chi dr >= ray_cut_thick) never stops the cut by its R (0 off)
-    cln_rcut_thick = pin->GetOrAddReal("rad_vet","ray_cut_thick",0.0);
+    // a gradual cut: shells per build (0 off; default 8, USER 12-15 "the cut should be
+    // gradual"), TD ray arrays' margin below the cut (default 16; the old fixed 4)
+    cln_rcut_step = std::max(pin->GetOrAddInteger("rad_vet","ray_cut_step",8), 0);
+    cln_rcut_pad = std::max(pin->GetOrAddInteger("rad_vet","ray_cut_pad",16), 0);
+    // a thick cell (chi dr >= ray_cut_thick) never stops the cut by its R (0 off;
+    // default 20, USER 12-15 "thick cells use the thick flux")
+    cln_rcut_thick = pin->GetOrAddReal("rad_vet","ray_cut_thick",20.0);
     // the cut and its count in a restart file (RayCut)
     cln_rcut = pin->GetOrAddInteger("rad_vet","ray_cut_now",-1);
     cln_rcut_n = pin->GetOrAddInteger("rad_vet","ray_cut_count",0);
