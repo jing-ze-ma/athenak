@@ -259,13 +259,14 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     if (cln_fdb && !cln_fsf) {
       RadVetFatal("<rad_vet>/face_donor_both: only with face_surface = true");
     }
-    // face_thick_depth (read only when named, 0 = off): a face whose donor's half-cell
-    // depth exceeds it drops the thick-donor planar term of RayFaceDepth (each exposed
-    // face of a staircase corner cell otherwise emits the full plane-parallel flux:
-    // sqrt(2) on a 45 degree surface, IDORT2 cylinder)
+    // face_thick_depth (read only when named, 0 = off): t0 > 0, a face whose donor's
+    // half-cell depth exceeds t0 drops the thick-donor planar term of RayFaceDepth; -t0,
+    // that term's weight b times 1/(1 + (tau_d/t0)^4), continuous (each exposed face of
+    // a staircase corner cell otherwise emits the full plane-parallel flux: sqrt(2) on a
+    // 45 degree surface, IDORT2 cylinder)
     if (named("face_thick_depth")) {
       cln_ftd = pin->GetReal("rad_vet","face_thick_depth");
-      if (!(cln_ftd >= 0.0)) RadVetFatal("<rad_vet>/face_thick_depth: >= 0 (0: off)");
+      if (!std::isfinite(cln_ftd)) RadVetFatal("<rad_vet>/face_thick_depth: finite");
     }
     // closure_ray_min: the centre of the rays' smooth share of the closure (StoreMoments:
     // C1 in log10(J/(ray_min E)) over [-1, 1]); was a hard switch at J = ray_min E, where

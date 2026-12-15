@@ -460,9 +460,11 @@ Real RayFaceDepth(const SolveArgs &x, const int dir, const int m, const int k,
   const Real fy = (1.0 - e)*(wl*hl + wr*hr) + e*(fr + ga);
   // (b = (1 - e^-tau_d)^2 e^-tau_r: thick donor, thin cell)
   const Real b = SQR(expm1(-tg[u]))*exp(-tg[1-u]);
-  // face_thick_depth: no planar term from a donor deeper than it (the face takes fy)
+  // face_thick_depth t0 > 0: no planar term from a donor deeper than t0 (the face takes
+  // fy); -t0 < 0: the planar term's b times 1/(1 + (tau_d/t0)^4) (continuous)
   if (x.ftd > 0.0 && tg[u] > x.ftd) return fy;
-  return fy + b*(gb*(hpl*jrl + hmr*jrr) - fy);
+  const Real bs = (x.ftd < 0.0) ? b/(1.0 + SQR(SQR(tg[u]/x.ftd))) : b;
+  return fy + bs*(gb*(hpl*jrl + hmr*jrr) - fy);
 }
 
 //----------------------------------------------------------------------------------------
