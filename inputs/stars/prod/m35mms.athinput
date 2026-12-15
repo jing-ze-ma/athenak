@@ -1,0 +1,135 @@
+# UNIFIED 12-15: slim production deck for branch unified: prod_1214/decks_slim/m35mms.athinput without
+# hydro/floor_audit (now the code default with a general EOS and <rad_vet>); bitwise to the full
+# prod_1214 deck. IC_FILE: the IC file path; table paths are bse's /scratch/jma/auditfm/in/fp.
+# SLIM deck (CLEANUP 12-14): decks/m35mms.athinput with every key at the code default
+# of the cleanup branch removed (list: m35mms.dropped.txt); bitwise to the full deck.
+# ICREBUILD 12-14 production deck: final_1209 m35mms with the keys the tip FATALs on (removed)
+# and the keys the tip never reads dropped; IC_FILE = R or C column; (C) also needs
+#   problem/mlt_flux_frozen = true, mlt_closure = frozen, mlt_ramp_start = -1
+# list of dropped/changed keys: /scratch/jma/icrebuild/decks/CHANGES.txt
+# INTEGC4 C-trunk swap deck for m35mms from m35mms_C.athinput (prod deck untouched): dropped 36 REMOVE/DONE/USER keys, set newton_conv_max=1e-7
+# Production star deck template: 35 Msun main-sequence star envelope.
+# Only what differs from the code defaults is named (the scheme is the default), and the
+# values the start-up decides (a restart with -i then takes none from the file); tile
+# layout mode (layout_tile = the lateral MeshBlock size; change both together).
+# Before running: replace TABLES/ in the star_* table / profile / IC file keys by the
+# directory of your copies (the files are not in the repository), and set the run
+# length and outputs.
+# Needs a binary built with -D PROBLEM=star_vet (docs/vet_clean/BUILD.md).
+# Key meanings: docs/vet_clean/KEYS.md.  Restart rule: docs/vet_clean/RUN.md.
+
+<job>
+basename = m35mms
+
+<mesh>
+nx1 = 336
+x1min = 6.7463500000e+11
+x1max = 1.0641150000e+12
+ix1_bc = user
+ox1_bc = user
+nx2 = 256
+x2min = 1.39626340159546358
+x2max = 1.74532925199432953
+ix2_bc = periodic
+ox2_bc = periodic
+nx3 = 256
+x3min = 0.0
+x3max = 0.34906585039886590
+ix3_bc = periodic
+ox3_bc = periodic
+use_spherical_polar = true
+use_grid_stretch_r = true
+f_stretch_r = -0.455726942889053
+layout_tile = 128
+# the values the start-up decides (a restart with -i takes them from the deck)
+
+<meshblock>
+nx1 = 336
+nx2 = 128
+nx3 = 128
+
+<time>
+nlim = -1
+tlim = 8.64e5
+ndiag = 50
+# the values the start-up decides (a restart with -i takes them from the deck)
+
+<units>
+mu = 0.6215
+
+<hydro>
+# block written by PRODC mkdeck.py from m35mms.00002.rst: every key the run read, defaults named
+eos                        = general                
+gamma                      = 1.6666666666666667     
+dfloor                     = 1.0e-17                
+pfloor                     = 1.0e-12                
+vceil                      = 3.0e8                  
+tfloor                     = 133780565496.86447     
+wb_rmax                    = 1.097072e+12           
+dt_floor_courant           = 0.6                    # default (named by PRODC)
+<rad_vet>
+# block written by PRODC mkdeck.py from m35mms.00002.rst: every key the run read, defaults named
+solver_mg_levels           = 4                                                                          
+floorcap_v                 = 3e7                                                                        
+floorcap_rho               = 1e-14                                                                      
+c_light                    = 2.99792458e10                                                              
+arad                       = 2.3619941258e-47                                                           
+temp_unit_kelvin           = 7.4749268633e-09                                                           
+implicit_flux_x1min        = 1.8587122274e+14                                                           
+solver_maxit               = 200                                                                        
+time_scheme                = sdirk2                                                                     
+wb_level_nbin              = 336                                                                        # default (named by PRODC)
+force_reference_work       = auto                                                                       # default (named by PRODC)
+implicit_bc_x1max          = auto                                                                       # default (named by PRODC)
+<problem>
+# block written by PRODC mkdeck.py from m35mms.00002.rst: every key the run read, defaults named
+star_ic_eint_from_t  = true                                                                           
+star_gm              = 4.6449357021e+27                                                               
+star_ic_file         = IC_FILE   # ICREBUILD: /scratch/jma/icrebuild/<star>/{R,C}/ column (see below)
+star_opac_table      = /scratch/jma/auditfm/in/fp/tables/rosseland_mesakap_gs98_x0.70_z0.02.txt 
+star_planck_table    = /scratch/jma/auditfm/in/fp/tables/planck_ext2_gs98_x0.70_z0.02.txt       
+star_sponge_r0       = 953976090667.4866                                                              # default (named by PRODC)
+star_seed_band       = n2                                                                             # default (named by PRODC)
+star_seed            = 0.001                                                                          # default (named by PRODC)
+star_seed_rlo        = 674635000000                                                                   # default (named by PRODC)
+star_seed_rhi        = 953976090667.4866                                                              # default (named by PRODC)
+star_seed_lmin       = 16                                                                             # default (named by PRODC)
+star_seed_lmax       = 64                                                                             # default (named by PRODC)
+<output1>
+file_type = hst
+dcycle = 1
+data_format = %24.16e
+
+<output2>
+file_type = bin
+variable = hydro_w
+dt = 1800.0
+
+<output3>
+file_type = bin
+variable = vet
+dt = 1800.0
+
+<output4>
+file_type = log
+dt = 1.0e4
+
+<output5>
+file_type = rst
+dt = 8.64e4   # PRODC (was: 21600.0)
+
+<output6>
+file_type = bin
+variable = vet_vet
+dt = 43200
+
+<output7>
+file_type = bin
+variable = vet_face
+dt = 43200
+
+<output9>
+file_type = bin
+variable = vet_face
+dt = 1e30   # PRODC (was: 1500)
+bin_double = true   # PRODAUDIT 06j
