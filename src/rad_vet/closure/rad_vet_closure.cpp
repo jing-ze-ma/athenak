@@ -729,8 +729,9 @@ void RadiationVet::StageClosure() {
 //! max: a component zero by symmetry was round-off over round-off), at most 20 times (a
 //! cap reached is a CLEAN WARNING), the step is redone (dt_retry, same dt) with them:
 //! backward Euler's closure at t^n+1.  A redo starts the rays from I^0 again (the ray
-//! state is not in the dt_retry checkpoint).  closure_redo_relax w < 1: the redo takes
-//! closure + w (end state's - closure), which damps a period-2 of the redo map
+//! state is not in the dt_retry checkpoint).  closure_redo_relax w < 1: redo number
+//! closure_redo_relax_from and later take closure + w (end state's - closure), which
+//! damps a period-2 of the redo map; the earlier redos are full
 
 bool RadiationVet::ClosureRedo() {
   if (!cln_redo_c.is_allocated() || cln_redo_n < 0) return false;
@@ -774,7 +775,10 @@ bool RadiationVet::ClosureRedo() {
   }
   vgd_tds = RayArr5D();
   vgd_tdp = RayArr5D();
-  if (cln_redo_w < 1.0) {   // closure_redo_relax: under-relaxed redo
+  // closure_redo_relax: under-relaxed from redo number closure_redo_relax_from on
+  // (redos before it take the end state's closure, so a step that settles in fewer
+  // redos is unchanged)
+  if (cln_redo_w < 1.0 && cln_redo_n + 1 >= cln_redo_from) {
     auto c_ = cln_redo_c, mc_ = cln_mc;
     const Real w_ = cln_redo_w;
     const int n4 = c_.extent_int(4), n3 = c_.extent_int(3), n2 = c_.extent_int(2),
