@@ -154,7 +154,8 @@ void ApplyRStretchBase(const bool str_r, const Real fstr_r, const bool str_rp,
 //! to: t >= ij the radial map as without the head; nh <= t < ij the map's first ij
 //! cells compressed into ij - nh; t < nh nh cells below x1min whose widths grow by q
 //! per cell downward, the top one q dr0 (dr0 the first compressed cell), so that the
-//! physical inner face is x1min - dr0 q (q^nh - 1)/(q - 1) (the ghosts continue it)
+//! physical inner face is x1min - dr0 q (q^nh - 1)/(q - 1) (the ghosts below it keep
+//! the bottom head cell's width)
 KOKKOS_INLINE_FUNCTION
 void ApplyRStretch(const bool str_r, const Real fstr_r, const bool str_rp, const Real *c,
                    const Real r0, const Real r1, Real &r) {
@@ -168,8 +169,10 @@ void ApplyRStretch(const bool str_r, const Real fstr_r, const bool str_rp, const
       r = r0 + h*(t - nh)*ij/(ij - nh);
       ApplyRStretchBase(str_r, fstr_r, str_rp, c, r0, r1, r);
     } else {
-      const Real k = nh - t;
-      r = r0 - dr0*q*((q == 1.0) ? k : expm1(k*log(q))/(q - 1.0));
+      // (the ghosts below the head: cells of the bottom head cell's width)
+      const Real k = fmin(nh - t, nh), kg = fmax(nh - t - nh, 0.0);
+      r = r0 - dr0*q*((q == 1.0) ? k : expm1(k*log(q))/(q - 1.0))
+          - kg*dr0*exp(nh*log(q));
     }
     return;
   }
