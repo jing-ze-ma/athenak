@@ -31,6 +31,28 @@ void StarBcKeys(ParameterInput *pin, Mesh *pm, const bool restart, StarColumn &c
               "name star_bc_outer and star_bc_names = 2 to continue", __FILE__, __LINE__);
   }
   pin->GetOrAddInteger("problem","star_bc_names",2);
+  // problem/star_bc_inner: wall (default; not recorded, so the key-off input is the old
+  // one) | transmit (star_btr_; hydro only)
+  if (pin->DoesParameterExist("problem","star_bc_inner")) {
+    const std::string bi = pin->GetString("problem","star_bc_inner");
+    if (bi != "wall" && bi != "transmit") {
+      StarFatal("problem/star_bc_inner must be wall|transmit", __FILE__, __LINE__);
+    }
+    star_btr_ = (bi == "transmit");
+    if (star_btr_ || pin->DoesParameterExist("problem","star_bc_transmit_mean")) {
+      const std::string bm = pin->GetOrAddString("problem","star_bc_transmit_mean",
+                                                 "wall");
+      if (bm != "wall" && bm != "open") {
+        StarFatal("problem/star_bc_transmit_mean must be wall|open", __FILE__,
+                  __LINE__);
+      }
+      star_btm_ = (bm == "open");
+    }
+    if (star_btr_ && pmbp->pmhd != nullptr) {
+      StarFatal("problem/star_bc_inner = transmit needs <hydro> (not <mhd>)", __FILE__,
+                __LINE__);
+    }
+  }
   const std::string bo = pin->GetOrAddString("problem","star_bc_outer","noinflow");
   if (bo != "noinflow" && bo != "outflow" && bo != "hse") {
     StarFatal("problem/star_bc_outer must be noinflow|outflow|hse", __FILE__, __LINE__);
@@ -71,11 +93,12 @@ void StarWallFlux(Mesh *pm) {
   const int nv = flx1.extent_int(1);
   auto &mbbcs = pmbp->pmb->mb_bcs;
   auto mn = star_min_;
+  const bool btr = star_btr_;
   par_for("star_wallflux", DevExeSpace(), 0, pmbp->nmb_thispack - 1, indcs.ks, indcs.ke,
           indcs.js, indcs.je,
   KOKKOS_LAMBDA(const int m, const int k, const int j) {
     const bool z[2] = {
-      mbbcs.d_view(m, BoundaryFace::inner_x1) == BoundaryFlag::user,
+      mbbcs.d_view(m, BoundaryFace::inner_x1) == BoundaryFlag::user && !btr,
       mbbcs.d_view(m, BoundaryFace::outer_x1) == BoundaryFlag::user &&
       !(flx1(m,IDN,k,j,ie+1) > 0.0)};
     mn(m,k,j) = z[1] ? flx1(m,IDN,k,j,ie+1) : 0.0;   // (Min_top)
@@ -89,6 +112,41 @@ void StarWallFlux(Mesh *pm) {
       if (z[0]) flx1(m,n,k,j,is) = 0.0;
       if (z[1]) flx1(m,n,k,j,ie+1) = 0.0;
     }
+  });
+  if (!btr || star_btm_) return;
+  // star_bc_inner = transmit: the inner face keeps its Riemann fluxes less the shell
+  // mean of the mass flux, <F_rho> = sum A F_rho / sum A over every inner face of the
+  // mesh (all ranks), so that the net mass through it is zero to round-off; the removed
+  // mass flux takes the upwind cell's specific momenta, energy (IEN, incl. the potential
+  // under etotgrav) and scalars with it (the ghost where <F_rho> > 0 is inflow, else the
+  // edge cell)
+  auto u0 = radvet::FluidRef::Get(pmbp).u0;
+  auto &area1 = pmbp->pcoord->area.x1f;
+  const int js = indcs.js, ks = indcs.ks;
+  const int nj = indcs.je - js + 1, nkj = (indcs.ke - ks + 1)*nj;
+  Real sa[2] = {0.0, 0.0};
+  Kokkos::parallel_reduce("star_tr_mean", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                          pmbp->nmb_thispack*nkj),
+  KOKKOS_LAMBDA(const int idx, Real &s0, Real &s1) {
+    const int m = idx/nkj, k = ks + (idx - m*nkj)/nj, j = js + idx%nj;
+    if (mbbcs.d_view(m, BoundaryFace::inner_x1) == BoundaryFlag::user) {
+      s0 += area1(m,k,j,is)*flx1(m,IDN,k,j,is);
+      s1 += area1(m,k,j,is);
+    }
+  }, Kokkos::Sum<Real>(sa[0]), Kokkos::Sum<Real>(sa[1]));
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, sa, 2, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+#endif
+  const Real fm = (sa[1] > 0.0) ? sa[0]/sa[1] : 0.0;
+  if (fm == 0.0) return;
+  const int iu = (fm > 0.0) ? is - 1 : is;
+  par_for("star_tr_flux", DevExeSpace(), 0, pmbp->nmb_thispack - 1, ks, indcs.ke, js,
+          indcs.je,
+  KOKKOS_LAMBDA(const int m, const int k, const int j) {
+    if (mbbcs.d_view(m, BoundaryFace::inner_x1) != BoundaryFlag::user) return;
+    const Real q = fm/u0(m,IDN,k,j,iu);
+    flx1(m,IDN,k,j,is) -= fm;
+    for (int n = IM1; n < nv; ++n) flx1(m,n,k,j,is) -= q*u0(m,n,k,j,iu);
   });
 }
 
@@ -136,6 +194,9 @@ void StarBC(Mesh *pm) {
   const Real dfl = eos.dfloor;
   auto ff1 = pmbp->pradvet->f0x1;
   const bool bout = star_bout_;
+  const bool btr = star_btr_;
+  const bool tbp = star_tbp_;
+  auto tbg = star_tbg_;
   const bool bcr2 = star_bcr2_;
   auto &x1fb = pmbp->pcoord->xx1f;
   const bool hcsb = pm->use_cubed_sphere;   // metric KE (StarKeCs)
@@ -171,6 +232,45 @@ void StarBC(Mesh *pm) {
       }
     });
   }
+  // star_bc_inner = transmit, star_bc_transmit_mean = wall: the area-weighted shell means
+  // over every inner face of the mesh (all ranks) of the edge cells' v_r and pressure
+  // deviation from the background, vbar and pbar
+  Real tsm[3] = {0.0, 0.0, 0.0};
+  if (btr && !star_btm_) {
+    auto &area1 = pmbp->pcoord->area.x1f;
+    const int js = indcs.js, ks = indcs.ks;
+    const int nj = indcs.je - js + 1, nkj = (indcs.ke - ks + 1)*nj;
+    Kokkos::parallel_reduce("star_tr_bcmean", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                            (nmb1 + 1)*nkj),
+    KOKKOS_LAMBDA(const int idx, Real &s0, Real &s1, Real &s2) {
+      const int m = idx/nkj, k = ks + (idx - m*nkj)/nj, j = js + idx%nj;
+      if (mbbcs.d_view(m, BoundaryFace::inner_x1) != BoundaryFlag::user) return;
+      const int o = nx1b*x1r(m);
+      const Real da = uh(m,IDN,k,j,is);
+      const Real kea = hcsb ? StarKeCs(uh(m,IM1,k,j,is), uh(m,IM2,k,j,is),
+                                       uh(m,IM3,k,j,is), da, hcclb(m,k,j))
+                            : 0.5*(SQR(uh(m,IM1,k,j,is)) + SQR(uh(m,IM2,k,j,is))
+                            + SQR(uh(m,IM3,k,j,is)))/da;
+      const Real ea = uh(m,IEN,k,j,is) - kea - da*phicc(m,k,j,is);
+      const Real ra = x1v(m,is);
+      const Real dba = tbp ? tbg(m,is,0) : (bal ? cbd(is + o)
+                       : StarLogInterp(crho, rlo, dr, nf, ra));
+      const Real eba = tbp ? tbg(m,is,1) : (bal ? cbe(is + o)
+                       : StarLogInterp(ceint, rlo, dr, nf, ra));
+      const Real a = area1(m,k,j,is);
+      s0 += a*uh(m,IM1,k,j,is)/da;
+      s1 += a*(eos.Pressure(da, ea) - eos.Pressure(dba, eba));
+      s2 += a;
+    }, Kokkos::Sum<Real>(tsm[0]), Kokkos::Sum<Real>(tsm[1]), Kokkos::Sum<Real>(tsm[2]));
+#if MPI_PARALLEL_ENABLED
+    MPI_Allreduce(MPI_IN_PLACE, tsm, 3, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+#endif
+    if (tsm[2] > 0.0) {
+      tsm[0] /= tsm[2];
+      tsm[1] /= tsm[2];
+    }
+  }
+  const Real vbar = tsm[0], pbar = tsm[1];
   par_for("star_bc", DevExeSpace(), 0, nmb1, 0, n3m1, 0, n2m1,
   KOKKOS_LAMBDA(const int m, const int k, const int j) {
     auto emc = [&](const int ii) {
@@ -278,6 +378,52 @@ void StarBC(Mesh *pm) {
           uh(m,IEN,k,j,ig) = eg + keg(dg, v1, v2, v3) + dg*phicc(m,k,j,ig) +
                              emc(ig);
           radvet::VetFillGhost(ur, m, k, j, ig, k, j, ia, 1, 2, 1.0, cl, efl);
+        }
+        continue;
+      }
+      if (lo && btr) {
+        // star_bc_inner = transmit: NON-REFLECTING characteristic ghosts.  The background
+        // is the initial state itself (unscaled: the interior below r_in stays as it
+        // started): the column, or star_tbg_ on a profile start.  The edge cell's
+        // deviation from it gives the outgoing (inward) invariant
+        // J- = v_r - dp/(rho c), the incoming one is set to 0 (J+ = 0), so
+        // every ghost carries dv = J-/2, dp = -rho c J-/2, d rho = dp/c_b^2 (adiabatic)
+        // on its own background (rho_b, p_b); v_t copied from the edge cell.
+        const Real va = uh(m,IM1,k,j,ia)/da;
+        const Real ra = x1v(m,ia);
+        const Real dba = tbp ? tbg(m,ia,0) : (bal ? cbd(ia + o)
+                         : StarLogInterp(crho, rlo, dr, nf, ra));
+        const Real eba = tbp ? tbg(m,ia,1) : (bal ? cbe(ia + o)
+                         : StarLogInterp(ceint, rlo, dr, nf, ra));
+        const Real za = da*eos.SoundSpeed(da, ea);
+        // (transmit_mean = wall: the deviation from the shell means vbar, pbar passes,
+        // the means see the wall: v_r -vbar, pressure deviation pbar; open: both 0)
+        const Real jm = (va - vbar)
+                        - (eos.Pressure(da, ea) - eos.Pressure(dba, eba) - pbar)/za;
+        const Real v2 = uh(m,IM2,k,j,ia)/da;
+        const Real v3 = uh(m,IM3,k,j,ia)/da;
+        const Real v1 = 0.5*jm - vbar, dpg = pbar - 0.5*za*jm;
+        for (int g=0; g<ng; ++g) {
+          const int ig = is - 1 - g;
+          const Real rg = x1v(m,ig);
+          const Real db = tbp ? tbg(m,ig,0) : (bal ? cbd(ig + o)
+                          : StarLogInterp(crho, rlo, dr, nf, rg));
+          const Real eb = tbp ? tbg(m,ig,1) : (bal ? cbe(ig + o)
+                          : StarLogInterp(ceint, rlo, dr, nf, rg));
+          const Real cb = eos.SoundSpeed(db, eb);
+          Real dg = db + dpg/(cb*cb);
+          Real eg = eos.EnergyFromPressure(dg, eos.Pressure(db, eb) + dpg);
+          if (!(Kokkos::isfinite(dg) && (dg > 0.0) && Kokkos::isfinite(eg)
+                && (eg > 0.0))) {
+            dg = db;
+            eg = eb;
+          }
+          uh(m,IDN,k,j,ig) = dg;
+          uh(m,IM1,k,j,ig) = dg*v1;
+          uh(m,IM2,k,j,ig) = dg*v2;
+          uh(m,IM3,k,j,ig) = dg*v3;
+          uh(m,IEN,k,j,ig) = eg + keg(dg, v1, v2, v3) + dg*phicc(m,k,j,ig);
+          radvet::VetFillGhost(ur, m, k, j, ig, k, j, ia, 1, 0, -1.0, cl, efl);
         }
         continue;
       }

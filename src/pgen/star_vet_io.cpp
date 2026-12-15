@@ -377,6 +377,7 @@ void StarFinal(ParameterInput *pin, Mesh *pm) {
   star_phig_ = DvceArray1D<Real>();
   star_gmr_ = DvceArray1D<Real>();
   star_min_ = DvceArray3D<Real>();
+  star_tbg_ = DvceArray3D<Real>();
   star_sfac_ = DvceArray4D<Real>();
   stardrive::Final();
 }

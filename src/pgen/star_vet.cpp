@@ -128,7 +128,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   // the keys of removed options: FATAL when named with another value than the one the
   // code runs (a restart file's stored copy: NOTE), see recipe::Rule
   static const char *const kRemoved[][2] = {
-      {"star_gravity", "wb"}, {"star_bc_inner", "wall"},
+      {"star_gravity", "wb"},
       {"star_bc_inner_table", "(none)"}, {"star_wall_closed", "true"},
       {"star_wall_zero_flux", "true"}, {"star_wb_grav_window", "true"},
       {"star_bc_linhao", "false"}, {"star_gm_table", "(none)"},
@@ -614,8 +614,29 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   const bool hlin = pin->DoesParameterExist("problem",StarIcKey(pin,"star_ic_profile")) &&
                     pin->GetBoolean("problem",StarIcKey(pin,"star_ic_profile"));
   StarProfile prof;
-  if (hlin && (star_bal_ || !restart)) prof.Read(pin);
+  // (problem/star_bc_inner = transmit: its ghosts' background is the initial state, so
+  // a profile start without the balance reads the profile on a restart too)
+  const bool trk = pin->DoesParameterExist("problem","star_bc_inner") &&
+                   pin->GetString("problem","star_bc_inner") == "transmit";
+  if (hlin && (star_bal_ || !restart || trk)) prof.Read(pin);
   if (star_bal_) StarBalance(pin, pmy_mesh_, hlin, prof, col);
+  star_tbp_ = trk && hlin && !star_bal_;
+  if (star_tbp_) {
+    const int nm = pmbp->nmb_thispack, ni = indcs.is + 1;
+    Kokkos::realloc(star_tbg_, nm, ni, 2);
+    auto hb = Kokkos::create_mirror_view(star_tbg_);
+    auto hx = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmbp->pcoord->x1v);
+    for (int m=0; m<nm; ++m) {
+      for (int i=0; i<ni; ++i) {
+        Real rho, tem, flx, ee, pp, cr, ct, cv;
+        prof.At(hx(m,i), col.eos, col.star_tk, rho, tem, flx);
+        col.eos.ThermoAt(rho, tem/col.star_tk, ee, pp, cr, ct, cv);
+        hb(m,i,0) = rho;
+        hb(m,i,1) = ee;
+      }
+    }
+    Kokkos::deep_copy(star_tbg_, hb);
+  }
 
   // ---- a RESTART of a run whose fresh start re-balanced the atmosphere
   // (StarIcPost) applies the a_ref it recorded in the input, and the Phi_eff rebuilt
@@ -731,7 +752,8 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   StarBcKeys(pin, pmy_mesh_, restart, col);
   // the closed inner wall: its face sees the exact mirror of the interior-side state
   // (hydro_fluxes.cpp, wall_closed_ix1): zero mass flux to round-off
-  (smhd ? pmbp->pmhd->wall_closed_ix1 : pmbp->phydro->wall_closed_ix1) = true;
+  // (star_bc_inner = transmit: an open face, StarBC / StarWallFlux)
+  (smhd ? pmbp->pmhd->wall_closed_ix1 : pmbp->phydro->wall_closed_ix1) = !star_btr_;
   star_sp_rate_ = pin->GetOrAddReal("problem","star_sponge_rate",0.0);
   star_sp_r0_ = pin->GetOrAddReal("problem","star_sponge_r0",star_rint_);
   if (pin->DoesParameterExist("problem","star_sponge_mode")) {

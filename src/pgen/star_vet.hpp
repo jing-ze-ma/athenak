@@ -123,6 +123,22 @@ inline bool star_atp_ = false;
 inline ParameterInput *star_pin_ = nullptr;   // the input (StarIcPost records a_ref)
 inline int star_atp_ia_ = -1;
 inline Real star_atp_dfl_ = 0.0;
+// problem/star_bc_inner = wall (default: the closed mirror wall) | transmit
+// (star_btr_): non-reflecting characteristic ghosts about the initial column (StarBC)
+// and the shell-mean mass flux removed from the inner face (StarWallFlux), so the net
+// mass through it is zero
+inline bool star_btr_ = false;
+// (transmit on a star_ic_profile start without star_ic_balance: the initial state of the
+// ghosts and the edge cell, star_tbg_(m, i, 0|1) = rho, eint for i = 0 .. is, as
+// StarProfileState makes it without its perturbation; rebuilt from the profile file on
+// a restart, star_tbp_ says it is used)
+inline bool star_tbp_ = false;
+// problem/star_bc_transmit_mean = wall (default; star_btm_ false): the shell-mean part of
+// the edge state sees the wall (v_r mirrored, its pressure deviation copied) and only the
+// deviation from the shell mean passes; open: the whole state passes and the shell-mean
+// mass flux is not removed (net mass through the face; M_hflx_in books it)
+inline bool star_btm_ = false;
+inline DvceArray3D<Real> star_tbg_;
 // problem/star_bc_outer = outflow (star_bout_): the edge cell's rho, eint, v_t copied,
 // v_r copied where it points out and 0 where it points in
 inline bool star_bout_ = false;
