@@ -6,8 +6,9 @@
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
 //! \file rad_vet_realloc.hpp
-//! \brief RV_REALLOC / RvRealloc: Kokkos::realloc that names a View made from an empty handle, so the
-//! memory census (Kokkos tools, memlog) sees a label; the allocation is unchanged
+//! \brief RV_REALLOC / RvRealloc: Kokkos::realloc that names a View made from an empty
+//! handle, so the memory census (Kokkos tools, memlog) sees a label; the allocation is
+//! unchanged
 
 #include <cstddef>
 #include <string>
