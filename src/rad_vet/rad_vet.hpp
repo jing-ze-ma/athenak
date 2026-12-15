@@ -722,6 +722,7 @@ class RadiationVet {
   std::vector<std::array<int, 3>> cln_mgn;        //   and their cells along x1..x3
   std::array<int, 3> cln_mgt = {0, 0, 0};       //   its tiles' cells (layout_tile)
   int cln_mgnl = 2;             //   most coarse levels (solver_mg_levels)
+  bool cln_p0b = true;          //   pass 0 in the budget norm (newton_first_norm)
   bool cln_dok = true;          // fkin: the last solve converged (memory d)
   int cln_nr1 = 0, cln_nr2 = 0;  // cells E < 0, faces |F| > c E_donor
   Real cln_fe = 0.0, cln_fv = 0.0;  // round-off levels of the Newton changes dE, dv

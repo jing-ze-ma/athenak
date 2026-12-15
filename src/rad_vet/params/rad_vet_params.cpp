@@ -336,6 +336,20 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
                 << std::endl << "<rad_vet>/solver_mg_levels N >= 0" << std::endl;
       std::exit(EXIT_FAILURE);
     }
+    // newton_first_norm: budget (default, H200 c491: Krylov -15/-20 %) a stage's pass 0
+    // without a closure pass is solved in the budget norm to the closure pass's tolerance
+    // (0.1 newton_conv_max), as a stage with a closure pass (closure_builds 2) already
+    // does; strict: in the strict norm (solver_tol and the per-cell round-off test)
+    {
+      const std::string v = pin->GetOrAddString("rad_vet","newton_first_norm","budget");
+      if (v != "strict" && v != "budget") {
+        std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                  << std::endl << "<rad_vet>/newton_first_norm strict or budget"
+                  << std::endl;
+        std::exit(EXIT_FAILURE);
+      }
+      cln_p0b = (v == "budget");
+    }
     }
     // sp / Cartesian: the faces' lateral stress from the cells' sums Y
     // (CsLateralStress), the cs form

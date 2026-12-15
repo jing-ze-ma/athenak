@@ -848,7 +848,7 @@ bool RadiationVet::PassSolve(SolvePass &p) {
   // pass 0 always (the budget's row scale holds the streaming c dt/dx E of thin cells,
   // which would leave their E unconverged)
   const bool cnext = p.n == 0;
-  if (cnext) cln_ewr = p.clos1 ? -3.0 : -2.0;
+  if (cnext) cln_ewr = (p.clos1 || cln_p0b) ? -3.0 : -2.0;   // (newton_first_norm)
   cln_layc = true;    // (layered mesh: the Krylov vectors' ghosts piecewise constant)
   p.nit = SolveBiCGStab();
   // one linear solve (no passes: no gas coupling, no closure pass) at its cap goes on
