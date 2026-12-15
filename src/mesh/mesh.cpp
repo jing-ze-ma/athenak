@@ -465,6 +465,85 @@ Mesh::Mesh(ParameterInput *pin) :
       std::exit(EXIT_FAILURE);
     }
   }
+  // mesh/x1_head_n > 0: x1_head_n geometric cells BELOW x1min, of total depth
+  // x1_head_d, carved from the first x1_head_ij cells (default: one MeshBlock row) whose
+  // radial map is compressed into x1_head_ij - x1_head_n; every face above cell
+  // x1_head_ij is unchanged (ApplyRStretch).  The input's x1min, x1max and the layer
+  // edges keep their meaning; the physical inner face is x1min_phys.
+  x1min_phys = mesh_size.x1min;
+  if (pin->DoesParameterExist("mesh", "x1_head_n") &&
+      pin->GetInteger("mesh", "x1_head_n") > 0) {
+    use_x1_head = true;
+    const int nh = pin->GetInteger("mesh", "x1_head_n");
+    const Real dh = pin->GetReal("mesh", "x1_head_d");
+    const int nx1m = pin->GetInteger("mesh", "nx1");
+    const int nx1b = pin->GetOrAddInteger("meshblock", "nx1", nx1m);
+    const int ij = pin->GetOrAddInteger("mesh", "x1_head_ij", nx1b);
+    const Real x1a = mesh_size.x1min, x1b = mesh_size.x1max;
+    // the first cell's unstretched width (the first x1 layer's rows if layer_rows)
+    Real h = (x1b - x1a)/nx1m;
+    int nrow0 = nx1m;
+    if (pin->DoesParameterExist("mesh", "layer_rows")) {
+      const std::string kr = pin->GetString("mesh", "layer_rows");
+      const std::string kx = pin->GetString("mesh", "layer_x1");
+      const int k0 = std::stoi(kr.substr(0, kr.find(':')));
+      const Real e1 = std::stod(kx.substr(0, kx.find(':')));
+      nrow0 = k0*nx1b;
+      h = (e1 - x1a)/nrow0;
+    } else if (pin->DoesParameterExist("mesh", "layer_f")) {
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                << std::endl << "mesh/x1_head_*: x1 layers only with layer_rows"
+                << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
+    if (!(nh >= 1 && ij > nh && ij <= nrow0 && dh > 0.0) ||
+        !(use_cubed_sphere || use_spherical_polar)) {
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                << std::endl << "mesh/x1_head_*: need x1_head_n >= 1, x1_head_n < "
+                << "x1_head_ij <= the first x1 layer's cells, x1_head_d > 0, and a "
+                << "radial grid" << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
+    // dr0: the first compressed cell (the map without the head)
+    Real rr = x1a + h*static_cast<Real>(ij)/static_cast<Real>(ij - nh);
+    ApplyRStretchBase(use_grid_stretch_r, fStretchR, use_grid_stretch_r_poly,
+                      fStretchRPoly, x1a, x1b, rr);
+    const Real dr0 = rr - x1a;
+    // q: dr0 q (q^nh - 1)/(q - 1) = x1_head_d (bisection on log q)
+    auto dep = [nh, dr0](Real q) {
+      return (q == 1.0) ? dr0*nh : dr0*q*std::expm1(nh*std::log(q))/(q - 1.0);
+    };
+    Real lo = 1.0e-2, hi = 1.0e2;
+    if (!(dep(lo) < dh && dep(hi) > dh)) {
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                << std::endl << "mesh/x1_head_d: no ratio in [0.01, 100] gives it"
+                << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
+    for (int it = 0; it < 200; ++it) {
+      const Real mq = std::sqrt(lo*hi);
+      if (dep(mq) > dh) {
+        hi = mq;
+      } else {
+        lo = mq;
+      }
+    }
+    const Real q = std::sqrt(lo*hi);
+    Real *xh = fStretchRPoly + NSTRETCH_R_XHEAD_OFF;
+    xh[0] = static_cast<Real>(nh);
+    xh[1] = static_cast<Real>(ij);
+    xh[2] = q;
+    xh[3] = dr0;
+    xh[4] = h;
+    x1min_phys = x1a - dep(q);
+    if (global_variable::my_rank == 0) {
+      std::cout << "Mesh: radial geometric head: " << nh << " cells below x1min = " << x1a
+                << ", ratio " << q << ", depth " << dep(q) << ", inner face "
+                << x1min_phys << ", top head cell " << q*dr0 << ", bottom "
+                << dr0*std::pow(q, nh) << "; the first " << ij << " cells' map in "
+                << ij - nh << std::endl;
+    }
+  }
   use_grid_stretch_theta = pin->GetOrAddBoolean("mesh", "use_grid_stretch_theta", false);
   if (use_grid_stretch_theta) fStretchTheta = pin->GetReal("mesh", "f_stretch_theta");
   // Every grid stretch is applied inside CoordSphericalPolar and nowhere else, so on the

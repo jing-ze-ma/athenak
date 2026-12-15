@@ -353,6 +353,8 @@ class Mesh {
   Real fStretchThetaPlat[8];
   // Coefficients of the polynomial radial stretch. See StretchRPoly in coordinates.hpp.
   Real fStretchRPoly[NSTRETCH_R_POLY];
+  bool use_x1_head = false;     // mesh/x1_head_*: geometric cells below x1min
+  Real x1min_phys = 0.0;        // the physical inner face (x1min without the head)
   bool use_polar_boundary;      // true if using polar boundaries
   // SPHERICAL POLAR + RESISTIVITY: the polar azimuthal average of the edge EMF E_r runs
   // at the end of CornerE, but the RESISTIVE EMF is added to the same array afterwards,
@@ -380,7 +382,7 @@ class Mesh {
     return lay_rows;
   }
   bool X1Uneven() const {   // dr varies along x1 (a stretch or x1 layers)
-    return use_grid_stretch_r || use_grid_stretch_r_poly || LayX1();
+    return use_grid_stretch_r || use_grid_stretch_r_poly || use_x1_head || LayX1();
   }
   void LayerSetup(ParameterInput *pin);
   // cubed sphere: FATAL unless a panel side of nx cells keeps its ghosts inside the chart

@@ -127,7 +127,7 @@ void RadiationVet::FrefLevel(const bool end) {
   // the wall shell and the outer BC shell keep a_ref0 where it is in the x1 WB pair's
   // Phi_wb (use_phi_wb: the stars); else no a_ref0 balances there (rhse): measured
   const bool bck = fl.use_phi_wb;
-  const Real x1w = pmy_pack->pmesh->mesh_size.x1min*(1.0 + 1.0e-12);
+  const Real x1w = pmy_pack->pmesh->x1min_phys*(1.0 + 1.0e-12);
   const Real x1o = pmy_pack->pmesh->mesh_size.x1max*(1.0 - 1.0e-12);
   auto phc = fl.phicc_wb;
   par_for("vet_frefl", DevExeSpace(), 0, nmb1, id.ks, id.ke, id.js, id.je, is, id.ie,
