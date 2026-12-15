@@ -224,6 +224,10 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
         const int n3 = pm->three_d ? id.nx3 + 2*id.ng : 1;
         Kokkos::realloc(cln_slip, nmb, 3, n3, n2, n1);
         Kokkos::realloc((pb != nullptr) ? pb->rhof : ph->rhof, nmb, 3, n3, n2, n1);
+        // advect_cross_face (study key, default false: FIXA 12-15): FaceCross carries
+        // both sides' P with the face's one velocity (the cells' mean plus the slip),
+        // as E, instead of each with the other cell's v
+        cln_cross_face = pin->GetOrAddBoolean("rad_vet","advect_cross_face",false);
       }
     }
     cln_tol = pin->GetOrAddReal("rad_vet","solver_tol",1.0e-10);

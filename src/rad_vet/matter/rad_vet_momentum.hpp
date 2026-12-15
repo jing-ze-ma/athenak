@@ -723,10 +723,13 @@ void FaceCross(const SolveArgs &x, const int dir, const int m, const int k, cons
   Real sv[3] = {0.0, 0.0, 0.0}, sa = 0.0;
   const Real af = x.cub ? CsFaceS(x, dir, m, kl, jl, il, 1, sv, sa) : 1.0;
   Real u[2][3];   // (0: R, 1: L, whose high face this is)
+  // (advect_cross_face: the solve's beta, CLW_BT, whose layer ghosts are sloped as
+  // FaceAdvect's E part reads them)
+  const int ib = (x.cxf && x.slp) ? CLW_BT : CLW_BC;
   for (int s = 0; s < 2; ++s) {
     const int kc = k - s*dk, jc = j - s*dj, ic = i - s*di;
     for (int c = 0; c < 3; ++c) {
-      u[s][c] = x.c*x.w(m,CLW_BC+c,kc,jc,ic)*HrLever(x, dir, c, m, jc, ic, s);
+      u[s][c] = x.c*x.w(m,ib+c,kc,jc,ic)*HrLever(x, dir, c, m, jc, ic, s);
     }
     if (!x.cub) continue;
     // (CsTorque: (M_f/A - X_c) x Pi_f into F_phi over the arm R; the cell's own v_phi/R
@@ -736,6 +739,23 @@ void FaceCross(const SolveArgs &x, const int dir, const int m, const int k, cons
     const Real vp = x.w(m,CLW_VP,kc,jc,ic);
     u[s][0] -= my*vp - x.w(m,CLW_VP+2,kc,jc,ic);
     u[s][1] += mx*vp - x.w(m,CLW_VP+1,kc,jc,ic);
+  }
+  if (x.cxf && x.slp) {
+    // (advect_cross_face, advect_face = hydro: both sides' P carried by the face's one
+    // velocity, FaceAdvect's mean (FaceMeanL) plus the slip along the face normal)
+    const Real gm = (dir == 1) ? FaceMeanL(x.x2f, x.x2w, m, j) :
+                                 FaceMeanL(x.x1f, x.x1w && dir == 0, m, i);
+    const Real s = x.slip(m,dir,k,j,i);
+    Real nv[3] = {0.0, 0.0, 0.0};
+    if (x.cub) {
+      const Real sn = sqrt(sv[0]*sv[0] + sv[1]*sv[1] + sv[2]*sv[2]);
+      for (int c = 0; c < 3; ++c) nv[c] = (sn > 0.0) ? sv[c]/sn : 0.0;
+    } else {
+      nv[dir] = 1.0;
+    }
+    for (int c = 0; c < 3; ++c) {
+      u[0][c] = u[1][c] = gm*u[1][c] + (1.0 - gm)*u[0][c] + s*nv[c];
+    }
   }
   // (a side's stress dotted with v: L (1 - w) wl D + w k+, R (1 - w)(1 - wl) D + w k-;
   // (sk, sj): the cell next along a seam)
