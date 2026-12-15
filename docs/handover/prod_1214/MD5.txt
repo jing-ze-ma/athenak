@@ -26,3 +26,4 @@ e69c21f5073b38b42ab7cd0dfb1f0271  passes_25f8b88dd.bundle
 3f1df715d41119e72097889322497637  stack_98e1bdde8.bundle
 51fb15e8adbd025ce532d0d796c1cb70  consist_7b81bc1cb.bundle
 c54001f33192d0de2189d1087fe73fca  unified_b3ff2a5e8.bundle
+884e2a228cc231e0bb86686c31c627a5  speedrhs_3cb2f35cd.bundle
