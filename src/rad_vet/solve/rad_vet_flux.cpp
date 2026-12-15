@@ -749,7 +749,7 @@ void RadiationVet::HrBooks(const int phase) {
     // (the cell F rows' F, which the passes' gas momentum reads: F^n until HrCellFlux,
     // a restart's and a dt_retry's alike)
     if (cln_fcell.extent_int(0) != nmb) {
-      Kokkos::realloc(cln_fcell, nmb, 3, u0.extent_int(2), u0.extent_int(3),
+      RV_REALLOC(cln_fcell, nmb, 3, u0.extent_int(2), u0.extent_int(3),
                       u0.extent_int(4));
     }
     Kokkos::deep_copy(cln_fcell, Kokkos::subview(u0, Kokkos::ALL,

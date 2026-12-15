@@ -281,7 +281,7 @@ void RadiationVet::WriteBack() {
   // what the cell could not cover of the raises of E (pfd) and gas (pgd): the column's
   for (auto *a : {&pfc_def, &pgc_def}) {
     if (a->extent_int(0) != nmb1 + 1) {
-      Kokkos::realloc(*a, nmb1 + 1, indcs.nx3 + 2*indcs.ng, indcs.nx2 + 2*indcs.ng,
+      RV_REALLOC(*a, nmb1 + 1, indcs.nx3 + 2*indcs.ng, indcs.nx2 + 2*indcs.ng,
                       indcs.nx1 + 2*indcs.ng);
     }
     Kokkos::deep_copy(DevExeSpace(), *a, 0.0);

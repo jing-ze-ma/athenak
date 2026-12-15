@@ -91,7 +91,7 @@ void RadiationVet::Time2GasTime(Driver *pdrive, int which) {
   const int il = all ? 0 : id.is, iu = all ? n1-1 : id.ie, jl = all ? 0 : id.js;
   const int ju = all ? n2-1 : id.je, kl = all ? 0 : id.ks, ku = all ? n3-1 : id.ke;
   if (t2hs.extent_int(0) != nmb || t2hs.extent_int(1) != nv) {
-    Kokkos::realloc(t2hs, nmb, nv, n3, n2, n1);
+    RV_REALLOC(t2hs, nmb, nv, n3, n2, n1);
   }
   auto hs_ = t2hs;
   auto phc = fl.phicc0;
@@ -381,7 +381,7 @@ void RadiationVet::PdvStage(const bool first) {
   auto eos = fl.eos;
   const int n3 = uh.extent_int(2), n2 = uh.extent_int(3), n1 = uh.extent_int(4);
   auto q = ScratchView<DvceArray5D<Real>>("cln_pdvq", nmb1 + 1, 4, n3, n2, n1);
-  if (cln_pdq.extent_int(0) != nmb1 + 1) Kokkos::realloc(cln_pdq, nmb1 + 1, n3, n2, n1);
+  if (cln_pdq.extent_int(0) != nmb1 + 1) RV_REALLOC(cln_pdq, nmb1 + 1, n3, n2, n1);
   auto pq = cln_pdq;
   SolveArgs x = MakeArgs();
   const SolveArgs *px = DevArgs(x, 0);

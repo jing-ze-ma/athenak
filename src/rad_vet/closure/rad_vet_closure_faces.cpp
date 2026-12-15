@@ -97,7 +97,7 @@ void RadiationVet::FaceHalf(const DvceArray2D<Real> &dv, const int o,
   const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
   const int ks = indcs.ks, ke = indcs.ke, n = vgd_n, nmb1 = pmy_pack->nmb_thispack - 1;
   if (cln_fh.extent_int(0) != nmb1 + 1) {
-    Kokkos::realloc(cln_fh, nmb1 + 1, 12, cln_s.extent_int(2), cln_s.extent_int(3),
+    RV_REALLOC(cln_fh, nmb1 + 1, 12, cln_s.extent_int(2), cln_s.extent_int(3),
                     cln_s.extent_int(4));
   }
   auto fh = cln_fh;
@@ -263,7 +263,7 @@ void RadiationVet::RayFaceSums() {
     }
   } else {
     if (cln_fvi.extent_int(1) != ns2*n) {
-      Kokkos::realloc(cln_fvi, nmb1 + 1, ns2*n, cs.extent_int(2),
+      RV_REALLOC(cln_fvi, nmb1 + 1, ns2*n, cs.extent_int(2),
                       cs.extent_int(3), cs.extent_int(4));
     }
     fi_ = cln_fvi;

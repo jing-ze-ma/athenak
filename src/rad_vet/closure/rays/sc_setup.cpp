@@ -125,7 +125,7 @@ void RadiationVet::ScInit() {
     vgd_lg.dx2 = (pm->mesh_size.x2max - pm->mesh_size.x2min)/pm->mesh_indcs.nx2;
     vgd_lg.x3a = pm->mesh_size.x3min;
     vgd_lg.dx3 = (pm->mesh_size.x3max - pm->mesh_size.x3min)/pm->mesh_indcs.nx3;
-    Kokkos::realloc(vgd_lg.o, pmy_pack->nmb_thispack, 4);
+    RV_REALLOC(vgd_lg.o, pmy_pack->nmb_thispack, 4);
     vgd_lg.oh = Kokkos::create_mirror_view(vgd_lg.o);
     for (int m = 0; m < pmy_pack->nmb_thispack; ++m) {
       const auto &ll = pm->lloc_eachmb[pmy_pack->gids + m];
@@ -190,7 +190,7 @@ void RadiationVet::ScInit() {
   }
   vgd_x1nb.assign(2*nmb, -1);
   vgd_x1lv.assign(nmb, 0);
-  Kokkos::realloc(vgd_x1f, nmb);
+  RV_REALLOC(vgd_x1f, nmb);
   auto xf_h = Kokkos::create_mirror_view(vgd_x1f);
   for (int m = 0; m < nmb; ++m) {
     const LogicalLocation &l = pm->lloc_eachmb[pmy_pack->gids + m];
@@ -222,7 +222,7 @@ void RadiationVet::ScInit() {
   }
   Kokkos::deep_copy(vgd_x1f, xf_h);
   vgd_x1lay = false;
-  Kokkos::realloc(vgd_x1fi, nmb);
+  RV_REALLOC(vgd_x1fi, nmb);
   auto fi_h = Kokkos::create_mirror_view(vgd_x1fi);
   for (int m = 0; m < nmb; ++m) {fi_h(m) = 0;}
   if (pm->layered) {
@@ -239,7 +239,7 @@ void RadiationVet::ScInit() {
     }
   }
   Kokkos::deep_copy(vgd_x1fi, fi_h);
-  Kokkos::realloc(vgd_x1sl, 2, nmb);
+  RV_REALLOC(vgd_x1sl, 2, nmb);
   auto sl_h = Kokkos::create_mirror_view(vgd_x1sl);
   for (int u = 0; u < 2; ++u) {
     for (int m = 0; m < nmb; ++m) {
@@ -249,7 +249,7 @@ void RadiationVet::ScInit() {
     }
   }
   Kokkos::deep_copy(vgd_x1sl, sl_h);
-  Kokkos::realloc(vgd_x1mo, nmb);
+  RV_REALLOC(vgd_x1mo, nmb);
   auto mo_h = Kokkos::create_mirror_view(vgd_x1mo);
   for (int m = 0; m < nmb; ++m) {mo_h(m) = m;}
   std::stable_sort(mo_h.data(), mo_h.data() + nmb,
@@ -475,12 +475,12 @@ void RadiationVet::ScInit() {
   }
   if (vgd_n > VET_VGD_NMAX) {ScFatal("too many directions");}
   const int n = vgd_n;
-  Kokkos::realloc(vgd_dir, n, 4);
+  RV_REALLOC(vgd_dir, n, 4);
   // (one shell's n intensities, or the 6 face-sum columns of RayFaceSums: 4 sums, the
   // volume below and the volume of the column's levels)
   // (also the slab's 12 face-sum slots, ScSlabFaceX1)
-  Kokkos::realloc(vgd_x1b, nmb, std::max(n, 12)*indcs.nx3*indcs.nx2);
-  Kokkos::realloc(vgd_x1r, nmb, std::max(n, 12)*indcs.nx3*indcs.nx2);
+  RV_REALLOC(vgd_x1b, nmb, std::max(n, 12)*indcs.nx3*indcs.nx2);
+  RV_REALLOC(vgd_x1r, nmb, std::max(n, 12)*indcs.nx3*indcs.nx2);
   // lateral band: the deepest reach of an upwind point in cells over every shell (cell
   // sizes r dtheta, r sin(theta) dphi); on the cubed sphere ScCsInit
   if (vgd_csg) {
@@ -620,15 +620,15 @@ void RadiationVet::ScInit() {
   }
   const int c2w = indcs.nx2 + 2*vgd_w, c3w = indcs.nx3 + 2*vgd_w;
   if (vgd_sth) {ScThetaInit();}   // rays/sc_sph_globalband.cpp
-  Kokkos::realloc(vgd_cs, nmb, vray_cs.extent_int(1), c3w, c2w, c1);   // (+ beta)
-  Kokkos::realloc(vgd_wall, nmb, c3w, c2w);
+  RV_REALLOC(vgd_cs, nmb, vray_cs.extent_int(1), c3w, c2w, c1);   // (+ beta)
+  RV_REALLOC(vgd_wall, nmb, c3w, c2w);
   if (n > INT16_MAX) {ScFatal("vet_gd: more than 32767 directions (int16_t maps)");}
-  Kokkos::realloc(vgd_map, nmb, c3w, c2w, n);
+  RV_REALLOC(vgd_map, nmb, c3w, c2w, n);
   if (vgd_csg) {
-    Kokkos::realloc(vgd_mr, nmb, c3w, c2w, n);
+    RV_REALLOC(vgd_mr, nmb, c3w, c2w, n);
   } else {   // (sph: ScMrTab)
-    Kokkos::realloc(vgd_mrt.c, nmb, c3w, c2w, n);
-    Kokkos::realloc(vgd_mrt.a, nmb, indcs.nx3, indcs.nx2, n);
+    RV_REALLOC(vgd_mrt.c, nmb, c3w, c2w, n);
+    RV_REALLOC(vgd_mrt.a, nmb, indcs.nx3, indcs.nx2, n);
     vgd_mrt.w = vgd_w;
   }
   if (!vgd_csg) {ScHaloInit();}   // cs lists made by ScCsInit
@@ -714,7 +714,7 @@ void RadiationVet::ScInit() {
 
 void RadiationVet::ScHalfSum() {
   const int nmb = pmy_pack->nmb_thispack;
-  Kokkos::realloc(vgd_hin, nmb, u0.extent_int(2), u0.extent_int(3), 8);   // inner, outer
+  RV_REALLOC(vgd_hin, nmb, u0.extent_int(2), u0.extent_int(3), 8);   // inner, outer
   Kokkos::deep_copy(vgd_hin, 0.0);
   for (int s = 0; s < 2; ++s) {
     Kokkos::deep_copy(Kokkos::subview(vgd_hin, Kokkos::ALL, Kokkos::ALL, Kokkos::ALL,
@@ -841,14 +841,14 @@ void RadiationVet::ScHaloInit() {
       }
     }
   }
-  Kokkos::realloc(vgd_hloc, 8*nmb);
+  RV_REALLOC(vgd_hloc, 8*nmb);
   auto hl_h = Kokkos::create_mirror_view(vgd_hloc);
   vgd_hrank.assign(8*nmb, me);
   vgd_hlid.assign(8*nmb, -1);
   vgd_hmpi = false;
   vgd_nb2 = nb2;
   vgd_nb3 = nb3;
-  Kokkos::realloc(vgd_lxy, nmb, 2);
+  RV_REALLOC(vgd_lxy, nmb, 2);
   {
     auto lx_h = Kokkos::create_mirror_view(vgd_lxy);
     for (int m = 0; m < nmb; ++m) {
@@ -862,7 +862,7 @@ void RadiationVet::ScHaloInit() {
   if (vgd_pol && (nb3 % 2 != 0)) {
     ScFatal("the full sphere needs an EVEN number of MeshBlocks in phi (pole partners)");
   }
-  Kokkos::realloc(vgd_hpol, 8*nmb);
+  RV_REALLOC(vgd_hpol, 8*nmb);
   auto hp_h = Kokkos::create_mirror_view(vgd_hpol);
   for (int m = 0; m < nmb; ++m) {
     LogicalLocation &l = pm->lloc_eachmb[g0 + m];
@@ -907,8 +907,8 @@ void RadiationVet::ScHaloInit() {
   (void) c1;
   vgd_maxcnt = nreg*std::max(vgd_n, 2);
   if (vgd_hmpi) {
-    Kokkos::realloc(vgd_sbuf, static_cast<size_t>(nmb)*8*vgd_maxcnt);
-    Kokkos::realloc(vgd_rbuf, static_cast<size_t>(nmb)*8*vgd_maxcnt);
+    RV_REALLOC(vgd_sbuf, static_cast<size_t>(nmb)*8*vgd_maxcnt);
+    RV_REALLOC(vgd_rbuf, static_cast<size_t>(nmb)*8*vgd_maxcnt);
     // message plan: pieces sorted by (rank, receiver block, receiver slot) on both
     // sides; piece size kn*jn with kn, jn in {nx, ws}
     std::vector<std::array<int, 4>> ps, pr;
@@ -935,8 +935,8 @@ void RadiationVet::ScHaloInit() {
       if (vgd_prk.empty() || vgd_prk.back() != x[0]) {vgd_prk.push_back(x[0]);}
     }
     const int np = static_cast<int>(vgd_prk.size());
-    Kokkos::realloc(vgd_soff, vgd_w + 1, 8*nmb);
-    Kokkos::realloc(vgd_roff, vgd_w + 1, 8*nmb);
+    RV_REALLOC(vgd_soff, vgd_w + 1, 8*nmb);
+    RV_REALLOC(vgd_roff, vgd_w + 1, 8*nmb);
     auto so_h = Kokkos::create_mirror_view(vgd_soff);
     auto ro_h = Kokkos::create_mirror_view(vgd_roff);
     vgd_pdsp.assign(vgd_w + 1, std::vector<int>(np, 0));
@@ -972,7 +972,7 @@ void RadiationVet::ScHaloInit() {
     if (vgd_hcomp > 0) {
       // partner boundaries of both dense layouts per depth ws (in units of nv*ni)
       const int npp = static_cast<int>(vgd_prk.size());
-      Kokkos::realloc(vgd_pbd, vgd_w + 1, 2*(npp + 1));
+      RV_REALLOC(vgd_pbd, vgd_w + 1, 2*(npp + 1));
       auto pb_h = Kokkos::create_mirror_view(vgd_pbd);
       for (int ws = 0; ws <= vgd_w; ++ws) {
         for (int p = 0; p < npp; ++p) {
@@ -1001,8 +1001,8 @@ void RadiationVet::ScHaloInit() {
       const bool gb = vgd_gband || vgd_raw;
       const size_t ns = gb ? 0 : static_cast<size_t>(pb_h(vgd_w,npp))*vgd_n;
       const size_t nr = gb ? 0 : static_cast<size_t>(pb_h(vgd_w,2*npp + 1))*vgd_n;
-      Kokkos::realloc(vgd_csb, std::max<size_t>(ns, 1));
-      Kokkos::realloc(vgd_crb, std::max<size_t>(nr, 1));
+      RV_REALLOC(vgd_csb, std::max<size_t>(ns, 1));
+      RV_REALLOC(vgd_crb, std::max<size_t>(nr, 1));
       // mask slots: this shell's and the next one's
       for (int sl = 0; sl < 2; ++sl) {
         Kokkos::realloc(vgd_hfs[sl], ns + 1);
@@ -1224,10 +1224,10 @@ void RadiationVet::ScRagAlloc(ScRag &a) {
   a.nx3 = indcs.nx3;
   a.w = vgd_w;
   a.c1 = c1;
-  Kokkos::realloc(a.off, a.nmb, c1);
-  Kokkos::realloc(a.wi, c1);
-  Kokkos::realloc(a.sb, a.nmb, 4);
-  Kokkos::realloc(a.oos, 1);
+  RV_REALLOC(a.off, a.nmb, c1);
+  RV_REALLOC(a.wi, c1);
+  RV_REALLOC(a.sb, a.nmb, 4);
+  RV_REALLOC(a.oos, 1);
   auto off_h = Kokkos::create_mirror_view(a.off);
   auto wi_h = Kokkos::create_mirror_view(a.wi);
   auto sb_h = Kokkos::create_mirror_view(a.sb);
@@ -1335,8 +1335,8 @@ void RadiationVet::ScRagAlloc(ScRag &a) {
     vgd_rg_lv.assign(c1, -1);
     vgd_rg_se.assign(c1*vgd_nb1, -1);
     vgd_rg_pend.clear();
-    Kokkos::realloc(a.offc, a.nmb, c1);
-    Kokkos::realloc(vgd_rg_dsoff, vgd_rg_k, a.nmb);
+    RV_REALLOC(a.offc, a.nmb, c1);
+    RV_REALLOC(vgd_rg_dsoff, vgd_rg_k, a.nmb);
     auto so_h = Kokkos::create_mirror_view(vgd_rg_dsoff);
     for (int m = 0; m < a.nmb; ++m) {
       for (int s = 0; s < vgd_rg_k; ++s) {
@@ -1366,7 +1366,7 @@ void RadiationVet::ScRagAlloc(ScRag &a) {
   Kokkos::deep_copy(a.wi, wi_h);
   Kokkos::deep_copy(a.sb, sb_h);
   const int64_t nd = tot + 1;
-  if (!MemArenaRays(a, nd)) {Kokkos::realloc(a.d, nd);}
+  if (!MemArenaRays(a, nd)) {RV_REALLOC(a.d, nd);}
   Kokkos::deep_copy(a.d, 0.0);
   Kokkos::deep_copy(a.oos, 0.0);
   if (global_variable::my_rank == 0) {

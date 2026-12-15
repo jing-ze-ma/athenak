@@ -505,7 +505,7 @@ void RadiationVet::ScCsOvTable() {
     KOKKOS_LAMBDA(const int c, const int f) {ngb_(o + c,f) = o + h_(c,f);});
   }
   auto dh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_dir);
-  Kokkos::realloc(T.ar, nc1);
+  RV_REALLOC(T.ar, nc1);
   auto ar_ = T.ar;
   T.br = DvceArray2D<char>("vet_cs_br", NG, n);
   auto br = T.br;
@@ -624,8 +624,8 @@ void RadiationVet::ScCsOvTable() {
   }
   if (bad > 0) {ScCsFatal("ray_foot: a donor's slope cell across a 2:1 interface is not "
                           "in the band (vet_gd_band_width)");}
-  Kokkos::realloc(T.q, ndm, 3);
-  Kokkos::realloc(T.v5, std::max(1, std::max(T.nl[0], T.nl[1])), 5);
+  RV_REALLOC(T.q, ndm, 3);
+  RV_REALLOC(T.v5, std::max(1, std::max(T.nl[0], T.nl[1])), 5);
   DevExeSpace().fence();
   const double tmade = tbuild.seconds();
   ScCsOvBranch();

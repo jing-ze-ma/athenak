@@ -297,7 +297,7 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
   }
   if (RstCssc() && ch >= nfv0) {   // (cln_fh)
     if (cln_fh.extent_int(0) != nmb) {
-      Kokkos::realloc(cln_fh, nmb, 12, w.extent_int(1), w.extent_int(2), w.extent_int(3));
+      RV_REALLOC(cln_fh, nmb, 12, w.extent_int(1), w.extent_int(2), w.extent_int(3));
     }
     DeepCopyAcross(Kokkos::subview(cln_fh, mb, ch - nfv0, AL, AL, AL), w);
     return;
@@ -326,7 +326,7 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
     const int nr = (force_ref == VET_FREF_CLEAN) ? 3 : 9;
     if (ch < nr) {
       if (cln_fref.extent_int(0) != nmb) {
-        Kokkos::realloc(cln_fref, nmb, nr, w.extent_int(1), w.extent_int(2),
+        RV_REALLOC(cln_fref, nmb, nr, w.extent_int(1), w.extent_int(2),
                         w.extent_int(3));
       }
       DeepCopyAcross(Kokkos::subview(cln_fref, mb, ch, AL, AL, AL), w);
@@ -367,7 +367,7 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
       auto &id = pmy_pack->pmesh->mb_indcs;
       const int is = id.is, js = id.js, ks = id.ks;
       if (mx.extent_int(0) != nmb) {
-        Kokkos::realloc(mx, nmb, ns, id.nx3, id.nx2, id.nx1);
+        RV_REALLOC(mx, nmb, ns, id.nx3, id.nx2, id.nx1);
       }
       if (s < 0 || s >= ns) return;
       DvceArray4D<Real> t("vet_t2_clnrd", nmb, w.extent_int(1), w.extent_int(2),
@@ -397,7 +397,7 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
   }
   if (ch < 6) {   // (InitArrays copies it to the face arrays)
     if (cln_rstd.extent_int(0) != nmb) {
-      Kokkos::realloc(cln_rstd, nmb, 6, w.extent_int(1), w.extent_int(2),
+      RV_REALLOC(cln_rstd, nmb, 6, w.extent_int(1), w.extent_int(2),
                       w.extent_int(3));
     }
     DeepCopyAcross(Kokkos::subview(cln_rstd, mb, ch, AL, AL, AL), w);
@@ -453,7 +453,7 @@ void RadiationVet::DtRetryQuiesce(bool restoring) {
     // that channel only; DtRetryAfterRestore puts it back
     if (cln_extrap) {
       if (cln_ien.extent_int(0) != iw.extent_int(0)) {
-        Kokkos::realloc(cln_ien, iw.extent_int(0), iw.extent_int(2), iw.extent_int(3),
+        RV_REALLOC(cln_ien, iw.extent_int(0), iw.extent_int(2), iw.extent_int(3),
                         iw.extent_int(4));
       }
       Kokkos::deep_copy(cln_ien, Kokkos::subview(iw, Kokkos::ALL, VET_IW_EN, Kokkos::ALL,

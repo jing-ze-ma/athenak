@@ -67,7 +67,7 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
   FluidRef fl = FluidRef::Get(pmy_pack);
   const bool relax = (force_ref == VET_FREF_CLEAN || icr_fmeas) && sfb && fl.on;
   if (relax && icr_fmeas) {
-    Kokkos::realloc(icr_dm, nmb1 + 1, u0.extent(2), u0.extent(3), u0.extent(4));
+    RV_REALLOC(icr_dm, nmb1 + 1, u0.extent(2), u0.extent(3), u0.extent(4));
   }
   auto uh = fl.u0;
   gas_feedback = relax;

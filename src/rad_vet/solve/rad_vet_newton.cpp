@@ -443,7 +443,7 @@ Real RadiationVet::VelocityUpdate() {
   SolveArgs x = MakeArgs(), xh = x;
   xh.hi = true;
   xh.mcl = true;
-  if (cln_mclc.extent_int(0) != 1) Kokkos::realloc(cln_mclc, 1);
+  if (cln_mclc.extent_int(0) != 1) RV_REALLOC(cln_mclc, 1);
   Kokkos::deep_copy(DevExeSpace(), cln_mclc, 0.0);   // (stream order: no fence)
   xh.mclc = cln_mclc;
   // the cell F rows of E_k, so the gas momentum of the iterate takes their
@@ -886,7 +886,7 @@ void RadiationVet::PassUpdate(SolvePass &p) {
   if (!p.t2stage && p.n + 1 == p.nmax) {   // for WorstCell
     auto sv = Kokkos::subview(cln_w.s, Kokkos::ALL, std::make_pair(CLW_EK,
                               CLW_EK + 1), Kokkos::ALL, Kokkos::ALL, Kokkos::ALL);
-    Kokkos::realloc(cln_wci, sv.extent(0), 1, sv.extent(2), sv.extent(3),
+    RV_REALLOC(cln_wci, sv.extent(0), 1, sv.extent(2), sv.extent(3),
                     sv.extent(4));
     Kokkos::deep_copy(cln_wci, sv);
   }

@@ -93,7 +93,7 @@ void RadiationVet::CsGeometry() {
     for (int m = 0; m <= nmb1; ++m) r0 = std::max(r0, -rh(m,indcs.is));
     r0 = -GlobalReduce(r0, true);
   }
-  Kokkos::realloc(vgd_cfa, nmb1 + 1, 3, nx3, nx2);
+  RV_REALLOC(vgd_cfa, nmb1 + 1, 3, nx3, nx2);
   auto cfa_ = vgd_cfa;
   const int is0 = indcs.is;
   par_for("cln_csgeo", DevExeSpace(), 0, nmb1, 0, n3-1, 0, n2-1, 0, n1-1,
@@ -235,8 +235,8 @@ void RadiationVet::CsGeometry() {
   });
   // the directions of CsGeoArrays::a are bitwise the same along each x1 range of a line
   const int is = indcs.is, ie = indcs.ie;
-  Kokkos::realloc(cln_gn.r, nmb1 + 1, CLG_NV - CLG_NA, n3, n2, n1);
-  Kokkos::realloc(cln_gn.a, nmb1 + 1, CLG_NA, n3, n2, 3);
+  RV_REALLOC(cln_gn.r, nmb1 + 1, CLG_NV - CLG_NA, n3, n2, n1);
+  RV_REALLOC(cln_gn.a, nmb1 + 1, CLG_NA, n3, n2, 3);
   cln_gn.is = is;
   cln_gn.ie = ie;
   auto gr = cln_gn.r;

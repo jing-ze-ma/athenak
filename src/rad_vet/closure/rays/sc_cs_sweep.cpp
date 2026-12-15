@@ -130,7 +130,7 @@ void RadiationVet::ScCsSweep() {
     B.exact = false;
     if (B.dl.extent_int(0) < na + 1) {
       B.dl = DvceArray1D<int>();
-      Kokkos::realloc(B.dl, na + na/8 + 1024);
+      RV_REALLOC(B.dl, na + na/8 + 1024);
     }
     auto bd_ = B.dl;
     auto R_ = vgd_csrl;
@@ -169,7 +169,7 @@ void RadiationVet::ScCsSweep() {
   std::vector<int> nlist[2], nlo[2];
   if (vgd_cslst.extent_int(0) < 2*nlt) {
     vgd_cslst = DvceArray1D<int>();
-    Kokkos::realloc(vgd_cslst, 2*nlt);
+    RV_REALLOC(vgd_cslst, 2*nlt);
   }
   auto L_ = vgd_cslst;
   for (int p = 0; p < 2; ++p) {

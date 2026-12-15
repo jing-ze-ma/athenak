@@ -515,8 +515,8 @@ void RadiationVet::ScWallUp(ScWallTab<int16_t> &m3, ScWallTab<Real> &w3,
   }
   m3.sl = vgd_wsl;
   w3.sl = vgd_wslw;
-  if (m3.v.extent_int(0) != nw + 1) {Kokkos::realloc(m3.v, nw + 1, n3);}
-  if (w3.v.extent_int(0) != nr + 1) {Kokkos::realloc(w3.v, nr + 1, n3);}
+  if (m3.v.extent_int(0) != nw + 1) {RV_REALLOC(m3.v, nw + 1, n3);}
+  if (w3.v.extent_int(0) != nr + 1) {RV_REALLOC(w3.v, nr + 1, n3);}
   auto ld = vgd_wsl_l;
   auto hm_ = H.m3;
   auto hw_ = H.w3;

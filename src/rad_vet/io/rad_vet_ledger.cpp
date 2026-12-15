@@ -229,7 +229,7 @@ void RadiationVet::BoundaryEnergyAcc(int stage, Real c1, Real c2, Real w, Real d
   const int nmb1 = pmy_pack->nmb_thispack - 1;
   if (!(sph_geom || cs_geom)) return;
   if (cln_lacc.extent_int(0) <= nmb1) {
-    Kokkos::realloc(cln_lacc, nmb1 + 1, 4, u0.extent_int(2), u0.extent_int(3));
+    RV_REALLOC(cln_lacc, nmb1 + 1, 4, u0.extent_int(2), u0.extent_int(3));
   }
   if (stage == 0 || stage == 1) {cln_ldt = dt;}
   if (stage == 0) {Kokkos::deep_copy(DevExeSpace(), cln_lacc, 0.0); return;}

@@ -97,7 +97,7 @@ void RadiationVet::ScGlobalBandInit() {
     const int dj = std::max(std::max(w - jj, jj - (w + nx2 - 1)), 0);
     return std::max(dk, dj);
   };
-  Kokkos::realloc(vgd_own, nmb, c3w, c2w, 3);
+  RV_REALLOC(vgd_own, nmb, c3w, c2w, 3);
   auto ow_h = Kokkos::create_mirror_view(vgd_own);
   for (int m = 0; m < nmb; ++m) {
     for (int kk = 0; kk < c3w; ++kk) {
@@ -175,7 +175,7 @@ void RadiationVet::ScGlobalBandInit() {
     vgd_gdnl[d] = static_cast<int>(loc.size()/6);
   }
   vgd_csnloc = static_cast<int>(loc.size()/6);
-  Kokkos::realloc(vgd_csloc, std::max(vgd_csnloc, 1), 6);
+  RV_REALLOC(vgd_csloc, std::max(vgd_csnloc, 1), 6);
   {
     auto l_h = Kokkos::create_mirror_view(vgd_csloc);
     for (int e = 0; e < vgd_csnloc; ++e) {
@@ -225,10 +225,10 @@ void RadiationVet::ScGlobalBandInit() {
   }
   vgd_csnsnd = static_cast<int>(sl.size()/3);
   vgd_csnrcv = static_cast<int>(rl.size()/3);
-  Kokkos::realloc(vgd_cssl, std::max(vgd_csnsnd, 1), 3);
-  Kokkos::realloc(vgd_csrl, std::max(vgd_csnrcv, 1), 3);
-  Kokkos::realloc(vgd_gdps, std::max(vgd_csnsnd, 1));
-  Kokkos::realloc(vgd_gdpr, std::max(vgd_csnrcv, 1));
+  RV_REALLOC(vgd_cssl, std::max(vgd_csnsnd, 1), 3);
+  RV_REALLOC(vgd_csrl, std::max(vgd_csnrcv, 1), 3);
+  RV_REALLOC(vgd_gdps, std::max(vgd_csnsnd, 1));
+  RV_REALLOC(vgd_gdpr, std::max(vgd_csnrcv, 1));
   {
     auto s_h = Kokkos::create_mirror_view(vgd_cssl);
     auto r_h = Kokkos::create_mirror_view(vgd_csrl);
@@ -252,17 +252,17 @@ void RadiationVet::ScGlobalBandInit() {
   // (vgd_raw: the kept values, grown in ScGbHaloC; ScCsHalo chunks to the buffer)
   const int nvb = vgd_raw ? 2*8 : std::max(vgd_n, 2*8);
   // device buffers (CUDA-aware MPI); the cs pinned host buffers get one element
-  Kokkos::realloc(vgd_sbuf, static_cast<size_t>(nent)*nvb);
-  Kokkos::realloc(vgd_rbuf, static_cast<size_t>(nent)*nvb);
-  Kokkos::realloc(vgd_cssb, 1);
-  Kokkos::realloc(vgd_csrb, 1);
+  RV_REALLOC(vgd_sbuf, static_cast<size_t>(nent)*nvb);
+  RV_REALLOC(vgd_rbuf, static_cast<size_t>(nent)*nvb);
+  RV_REALLOC(vgd_cssb, 1);
+  RV_REALLOC(vgd_csrb, 1);
   vgd_hmpi = (np > 0);
   // band column phi from the global index, P0 + (K + 0.5) D (layout independent; the
   // branch test n . r_hat >= 0 of a tangent cell depends on the last bit)
   {
     const double p0 = pm->mesh_size.x3min;
     vgd_phc_h.assign(static_cast<size_t>(nmb)*c3w, 0.0);
-    Kokkos::realloc(vgd_phc, nmb, c3w);
+    RV_REALLOC(vgd_phc, nmb, c3w);
     auto ph_h = Kokkos::create_mirror_view(vgd_phc);
     for (int m = 0; m < nmb; ++m) {
       const LogicalLocation &l = pm->lloc_eachmb[g0 + m];
@@ -285,8 +285,8 @@ void RadiationVet::ScGlobalBandInit() {
   vgd_gbc = (vgd_hcomp > 0) && vgd_hmpi && (vgd_raw || vgd_nb1 == 1);
   if (vgd_gbc) {
     const int n = vgd_n;
-    Kokkos::realloc(vgd_gbjs, std::max(vgd_csnsnd, 1), 3);
-    Kokkos::realloc(vgd_gbjr, std::max(vgd_csnrcv, 1), 3);
+    RV_REALLOC(vgd_gbjs, std::max(vgd_csnsnd, 1), 3);
+    RV_REALLOC(vgd_gbjr, std::max(vgd_csnrcv, 1), 3);
     {
       auto a_h = Kokkos::create_mirror_view(vgd_gbjs);
       for (int e = 0; e < 3*vgd_csnsnd; ++e) {a_h(e/3,e%3) = sj[e];}
@@ -297,9 +297,9 @@ void RadiationVet::ScGlobalBandInit() {
     }
     // global rows: node theta, cell width, polar zone (colatitude < vet_gd_band_colat,
     // + w + 1 rows: every row a clamped polar read can reach)
-    Kokkos::realloc(vgd_gbth, nt2);
-    Kokkos::realloc(vgd_gbdt, nt2);
-    Kokkos::realloc(vgd_gbcap, nt2);
+    RV_REALLOC(vgd_gbth, nt2);
+    RV_REALLOC(vgd_gbdt, nt2);
+    RV_REALLOC(vgd_gbcap, nt2);
     auto th_h = Kokkos::create_mirror_view(vgd_gbth);
     auto dt_h = Kokkos::create_mirror_view(vgd_gbdt);
     auto cp_h = Kokkos::create_mirror_view(vgd_gbcap);
@@ -326,11 +326,11 @@ void RadiationVet::ScGlobalBandInit() {
     vgd_r1f.assign(x1f_h.extent(1), 0.0);
     for (size_t q = 0; q < vgd_r1v.size(); ++q) {vgd_r1v[q] = x1v_h(0,q);}
     for (size_t q = 0; q < vgd_r1f.size(); ++q) {vgd_r1f[q] = x1f_h(0,q);}
-    Kokkos::realloc(vgd_gbfs, static_cast<size_t>(vgd_csnsnd)*n + 1);
-    Kokkos::realloc(vgd_gbfr, static_cast<size_t>(vgd_csnrcv)*n + 1);
+    RV_REALLOC(vgd_gbfs, static_cast<size_t>(vgd_csnsnd)*n + 1);
+    RV_REALLOC(vgd_gbfr, static_cast<size_t>(vgd_csnrcv)*n + 1);
     vgd_gbpb = Kokkos::View<int*, Kokkos::SharedHostPinnedSpace>("vet_vgd_gb_pb",
                                                                  8*np + 2);
-    if (vgd_scan_sums.extent(0) == 0) {Kokkos::realloc(vgd_scan_sums, 1);}
+    if (vgd_scan_sums.extent(0) == 0) {RV_REALLOC(vgd_scan_sums, 1);}
     if (me == 0) {
       std::cout << "<rad_vet> vet_gd_band_global: COMPACT exchange (vet_gd_halo_compact "
                    "= "
@@ -739,8 +739,8 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
   // (4) compact pack (my kept values in list order)
   if (vgd_raw && std::max(cb[4*np], cb[4*np + 1]) > vgd_sbuf.extent_int(0)) {
     Kokkos::fence();
-    Kokkos::realloc(vgd_sbuf, std::max(cb[4*np], cb[4*np + 1]));
-    Kokkos::realloc(vgd_rbuf, std::max(cb[4*np], cb[4*np + 1]));
+    RV_REALLOC(vgd_sbuf, std::max(cb[4*np], cb[4*np + 1]));
+    RV_REALLOC(vgd_rbuf, std::max(cb[4*np], cb[4*np + 1]));
   }
   auto sb_ = vgd_sbuf;
   auto rb_ = vgd_rbuf;

@@ -393,8 +393,8 @@ bool RadiationVet::ScHlBuild(const int e, const int i, const bool inw, const int
   const size_t rtot = static_cast<size_t>(vgd_prdsp[ws].empty() ? 0 :
                       (vgd_prdsp[ws].back() + vgd_prcnt[ws].back()))*nv;
   if (vgd_hl_fn.extent(0) < rtot + 1) {
-    Kokkos::realloc(vgd_hl_fn, rtot + 1);
-    Kokkos::realloc(vgd_hl_fw, rtot + 1);
+    RV_REALLOC(vgd_hl_fn, rtot + 1);
+    RV_REALLOC(vgd_hl_fw, rtot + 1);
   }
   auto hl_ = vgd_hloc;
   auto so_ = vgd_soff;

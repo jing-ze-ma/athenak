@@ -62,25 +62,25 @@ void RadiationVet::InitArrays() {
   int n3 = (indcs.nx3 > 1) ? (indcs.nx3 + 2*indcs.ng) : 1;
   int nmb = pmy_pack->nmb_thispack;
   if (!cln_cip) {
-    Kokkos::realloc(cln_s, nmb, NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, true),
+    RV_REALLOC(cln_s, nmb, NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, true),
                     n3, n2, n1);
   }
   if (cln_phic.extent_int(0) != nmb) {
-    Kokkos::realloc(cln_phic, nmb, 3, n3, n2, n1);
+    RV_REALLOC(cln_phic, nmb, 3, n3, n2, n1);
   }
-  Kokkos::realloc(cln_v, nmb, 3, n3, n2, n1);
+  RV_REALLOC(cln_v, nmb, 3, n3, n2, n1);
   // cubed sphere: the shared faces' slots of the face tie (CsFaceTie)
-  if (pmy_pack->pmesh->use_cubed_sphere) Kokkos::realloc(cln_vf, nmb, 18, n3, n2, n1);
+  if (pmy_pack->pmesh->use_cubed_sphere) RV_REALLOC(cln_vf, nmb, 18, n3, n2, n1);
   // mem_arena: the shared slots follow cln_w.o (BindWorkVecs), unless the closure is
   // built inside the solve (closure_form = extrap1)
   cln_w.s = DvceArray5D<Real>();
   if (!marena_on || cln_extrap) {
-    Kokkos::realloc(cln_w.s, nmb, CLW_NS, n3, n2, n1);
+    RV_REALLOC(cln_w.s, nmb, CLW_NS, n3, n2, n1);
   }
   // mem_arena: cln_w.o is made at the first solve, over the intensities (BindWorkVecs)
   cln_wo_nc = CLW_NX - CLW_NS;
   cln_w.o = DvceArray5D<Real>();
-  if (!marena_on) Kokkos::realloc(cln_w.o, nmb, cln_wo_nc, n3, n2, n1);
+  if (!marena_on) RV_REALLOC(cln_w.o, nmb, cln_wo_nc, n3, n2, n1);
   cln_w.ns = CLW_NS;
   // opacities at the iterate's T where they depend on it (tables, powerlaw T exponent)
   cln_opt = !opac_zero && (opacity_type == VET_OPAC_TABLE ||
@@ -91,7 +91,7 @@ void RadiationVet::InitArrays() {
   Kokkos::deep_copy(cln_w.o, 0.0);
   for (FaceVars *f : {&cln_fc1, &cln_fc2, &cln_fc3}) {
     // no face drag slots (CLF_DB, CLF_DQ)
-    Kokkos::realloc(f->s, nmb, CLF_DB, n3, n2, n1);
+    RV_REALLOC(f->s, nmb, CLF_DB, n3, n2, n1);
     Kokkos::deep_copy(f->s, 0.0);
     // (mem_arena: a shape only; BindWorkVecs puts it over the intensities, MemArenaOwn)
     if (marena_on) {
@@ -99,7 +99,7 @@ void RadiationVet::InitArrays() {
                                n1);
       continue;
     }
-    Kokkos::realloc(f->o, nmb, nfx - CLF_NS, n3, n2, n1);
+    RV_REALLOC(f->o, nmb, nfx - CLF_NS, n3, n2, n1);
     Kokkos::deep_copy(f->o, 0.0);
   }
   for (int d = 0; d < 3 && cln_rstd.extent_int(0) == nmb; ++d) {
@@ -112,15 +112,15 @@ void RadiationVet::InitArrays() {
   }
   if ((force_ref == VET_FREF_CLEAN || fref_lvl) &&
       cln_fref.extent_int(0) != nmb) {   // unless a restart has read it
-    Kokkos::realloc(cln_fref, nmb, (force_ref != VET_FREF_CLEAN) ? 9 : 3, n3, n2, n1);
+    RV_REALLOC(cln_fref, nmb, (force_ref != VET_FREF_CLEAN) ? 9 : 3, n3, n2, n1);
   }
   if (marena_on && !pmy_pack->pmesh->use_cubed_sphere) {
     cln_st = DvceArray5D<Real>(static_cast<Real *>(nullptr), nmb, CLN_ST, indcs.nx3,
                                indcs.nx2, indcs.nx1);   // (as cln_fc*.o)
   } else {
-    Kokkos::realloc(cln_st, nmb, CLN_ST, indcs.nx3, indcs.nx2, indcs.nx1);
+    RV_REALLOC(cln_st, nmb, CLN_ST, indcs.nx3, indcs.nx2, indcs.nx1);
   }
-  if (cln_ysum) Kokkos::realloc(cln_yl, nmb, 9, n3, n2, n1);
+  if (cln_ysum) RV_REALLOC(cln_yl, nmb, 9, n3, n2, n1);
   // multigrid levels of the preconditioner: halve x2 and x3 where the tile's are even
   // (>= 4), solver_mg_levels coarse levels at most (x1 is never halved)
   std::array<int, 3> nc = {indcs.nx1, indcs.nx2, indcs.nx3};
@@ -142,9 +142,9 @@ void RadiationVet::InitArrays() {
   if (cln_extrap) {
     // a restart may have read t^n and the end of the last step
     const int ns = cln_s.extent_int(1), c3 = indcs.nx3, c2 = indcs.nx2, c1 = indcs.nx1;
-    if (cln_mn.extent_int(0) != nmb) Kokkos::realloc(cln_mn, nmb, ns, c3, c2, c1);
-    if (cln_mc.extent_int(0) != nmb) Kokkos::realloc(cln_mc, nmb, ns, c3, c2, c1);
-    if (cln_mo.extent_int(0) != nmb) Kokkos::realloc(cln_mo, nmb, ns, c3, c2, c1);
+    if (cln_mn.extent_int(0) != nmb) RV_REALLOC(cln_mn, nmb, ns, c3, c2, c1);
+    if (cln_mc.extent_int(0) != nmb) RV_REALLOC(cln_mc, nmb, ns, c3, c2, c1);
+    if (cln_mo.extent_int(0) != nmb) RV_REALLOC(cln_mo, nmb, ns, c3, c2, c1);
   }
   Mesh *pm = pmy_pack->pmesh;
   // boundaries: open (bath, beam; outflow without a bath), reflect, periodic and an
@@ -228,7 +228,7 @@ SolveArgs RadiationVet::MakeArgs() {
   for (int d = 0; d < 3; ++d) x.idx[d] = 1.0/MeshBlock0Dx(d);
   x.lay = pmy_pack->pmesh->layered;
   if (x.lay && cln_lidx.extent_int(0) != pmy_pack->nmb_thispack) {
-    Kokkos::realloc(cln_lidx, pmy_pack->nmb_thispack, 3);   // (once: static mesh)
+    RV_REALLOC(cln_lidx, pmy_pack->nmb_thispack, 3);   // (once: static mesh)
     auto h = Kokkos::create_mirror_view(cln_lidx);
     for (int m = 0; m < pmy_pack->nmb_thispack; ++m) {
       const int r = pmy_pack->pmesh->lloc_eachmb[pmy_pack->gids + m].lx1;
@@ -237,7 +237,7 @@ SolveArgs RadiationVet::MakeArgs() {
     Kokkos::deep_copy(cln_lidx, h);
   }
   x.lidx = cln_lidx;
-  if (cln_ccnt.extent_int(0) != VET_CC_N) Kokkos::realloc(cln_ccnt, VET_CC_N);
+  if (cln_ccnt.extent_int(0) != VET_CC_N) RV_REALLOC(cln_ccnt, VET_CC_N);
   x.ccnt = otab.cnt = cln_ccnt;
   const int bc[6] = {ibc_x1min, ibc_x1max, ibc_x2min, ibc_x2max, ibc_x3min, ibc_x3max};
   // an outflow face is the open one without an entering bath
@@ -312,7 +312,7 @@ SolveArgs RadiationVet::MakeArgs() {
     x.x2f = pc->xx2f;
     const int nmb = pmy_pack->nmb_thispack, n2 = pc->x2v.extent_int(1);
     if (x.sph && (cln_tg.extent_int(0) != nmb || cln_tg.extent_int(2) != n2 + 1)) {
-      Kokkos::realloc(cln_tg, nmb, 4, n2 + 1);   // (once: the trig of theta, per j)
+      RV_REALLOC(cln_tg, nmb, 4, n2 + 1);   // (once: the trig of theta, per j)
       auto tg = cln_tg;
       auto x2v = pc->x2v, x2f = pc->xx2f;
       par_for("cln_tg", DevExeSpace(), 0, nmb - 1, 0, n2,
@@ -371,7 +371,7 @@ const void *RadiationVet::DevCopy(const void *p, const size_t n, const int s) {
               << std::endl;
     std::exit(EXIT_FAILURE);
   }
-  if (cln_xdev.extent(0) == 0) Kokkos::realloc(cln_xdev, 8*slot);
+  if (cln_xdev.extent(0) == 0) RV_REALLOC(cln_xdev, 8*slot);
   // the slot holds these bytes already (only DevCopy writes it): no copy
   std::string &last = cln_xdev_h[s];
   if (last.size() == n && std::memcmp(last.data(), p, n) == 0) {
@@ -407,7 +407,7 @@ void RadiationVet::MemArenaInit(ParameterInput *pin, const int nmb, const int ni
   // (the gd rays are built as the extrap1 closure, once per step, read only by its
   // moments)
   marena_on = vgd_on;
-  Kokkos::realloc(iw, nmb, niw, n3, n2, n1);
+  RV_REALLOC(iw, nmb, niw, n3, n2, n1);
 }
 
 //----------------------------------------------------------------------------------------
@@ -724,7 +724,7 @@ void RadiationVet::BindWorkVecs() {
   const int n3 = (id.nx3 > 1) ? id.nx3 + 2*id.ng : 1, nmb = pmy_pack->nmb_thispack;
   if (cln_w.o.data() == nullptr) {
     if (marena.data() == nullptr) {
-      Kokkos::realloc(cln_w.o, nmb, cln_wo_nc, n3, n2, n1);
+      RV_REALLOC(cln_w.o, nmb, cln_wo_nc, n3, n2, n1);
     } else {
       MemArenaGrow(static_cast<int64_t>(nmb)*cln_wo_nc*n3*n2*n1, false);
       cln_w.o = DvceArray5D<Real>(marena.data(), nmb, cln_wo_nc, n3, n2, n1);
@@ -735,7 +735,7 @@ void RadiationVet::BindWorkVecs() {
     return;
   }
   if (cln_w.o.data() != marena.data()) {
-    Kokkos::realloc(cln_w.s, nmb, CLW_NS, n3, n2, n1);
+    RV_REALLOC(cln_w.s, nmb, CLW_NS, n3, n2, n1);
     MemArenaOwn();
     return;
   }

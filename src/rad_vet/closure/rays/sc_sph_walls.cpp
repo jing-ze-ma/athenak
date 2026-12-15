@@ -123,7 +123,7 @@ void RadiationVet::ScCutSet() {
     vgd_lcl[lv] = std::min(std::max(vray_icut - lv*n1, 0), n1);
     if (vgd_lcl[lv] < n1) {vgd_scut = std::min(vgd_scut, vgd_lcl[lv]);}
   }
-  if (vgd_lcv.extent_int(0) != nmb) {Kokkos::realloc(vgd_lcv, nmb);}
+  if (vgd_lcv.extent_int(0) != nmb) {RV_REALLOC(vgd_lcv, nmb);}
   auto h = Kokkos::create_mirror_view(vgd_lcv);
   for (int m = 0; m < nmb; ++m) {
     const int lv = vgd_x1lv[m], lc = (vgd_nb1 > 1) ? vgd_lcl[lv] : vray_icut;
@@ -182,7 +182,7 @@ void RadiationVet::ScTopMirror() {
   const bool cub = vgd_csg;
   auto mp_ = vgd_rmap;
   if (mp_.extent_int(0) != nmb1 + 1) {
-    Kokkos::realloc(vgd_rmap, nmb1 + 1, nx3, nx2, n);
+    RV_REALLOC(vgd_rmap, nmb1 + 1, nx3, nx2, n);
     mp_ = vgd_rmap;
   }
   // every sweep: a rotating set changes the directions
@@ -247,7 +247,7 @@ void RadiationVet::ScTopCopy() {
   const int ks = indcs.ks, js = indcs.js, n1 = cln_s.extent_int(4), nt = (n + n1 - 1)/n1;
   const int off = 0;
   if (cln_top.extent_int(0) != nmb1 + 1 || cln_top.extent_int(1) != nt) {
-    Kokkos::realloc(cln_top, nmb1 + 1, nt, cln_s.extent_int(2), cln_s.extent_int(3),
+    RV_REALLOC(cln_top, nmb1 + 1, nt, cln_s.extent_int(2), cln_s.extent_int(3),
                     n1);
   }
   auto t_ = cln_top;
@@ -269,7 +269,7 @@ void RadiationVet::ScInnerMirror() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nmb1 = pmy_pack->nmb_thispack - 1, n = vgd_n, w = vgd_w, is = indcs.is;
   const int nx2 = indcs.nx2, nx3 = indcs.nx3;
-  if (vgd_isc.extent_int(0) != nmb1 + 1) {Kokkos::realloc(vgd_isc, nmb1 + 1, nx3, nx2);}
+  if (vgd_isc.extent_int(0) != nmb1 + 1) {RV_REALLOC(vgd_isc, nmb1 + 1, nx3, nx2);}
   auto dir_ = vgd_dir;
   auto tg_ = vgd_trig;
   auto cr_ = vgd_csr;
@@ -538,7 +538,7 @@ void RadiationVet::ScThetaInit() {
     return node(J - nr) + (t1 - t0);
   };
   vgd_thn_h.assign(static_cast<size_t>(nmb)*c2w, 0.0);
-  Kokkos::realloc(vgd_thn, nmb, c2w);
+  RV_REALLOC(vgd_thn, nmb, c2w);
   auto tn_h = Kokkos::create_mirror_view(vgd_thn);
   const int g0 = pmy_pack->gids;
   for (int m = 0; m < nmb; ++m) {
@@ -561,7 +561,7 @@ void RadiationVet::ScThetaInit() {
   // the pole slot table vgd_hpol is made by ScHaloInit (knows nb2)
   {
     const int c1 = indcs.nx1 + 2*indcs.ng;
-    Kokkos::realloc(vgd_wsd, 2, c1);
+    RV_REALLOC(vgd_wsd, 2, c1);
     auto wd_h = Kokkos::create_mirror_view(vgd_wsd);
     for (int i = 0; i < c1; ++i) {
       wd_h(0,i) = (i < static_cast<int>(vgd_wsi.size())) ? vgd_wsi[i] : 0;

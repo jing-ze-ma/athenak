@@ -212,13 +212,13 @@ void RadiationVet::GhostExchange(const std::vector<GSeg<T>> &sg,
   const bool dc = dl && cs && std::is_same<T, Real>::value;
   // (exchanges run one at a time: their scratch shares one allocation, grown on demand)
   if (!own && (dl ? cs && !dc : true) && cln_hbuf.extent_int(1) < nc) {
-    Kokkos::realloc(cln_hbuf, nmb1 + 1, nc, n3, n2, n1);
+    RV_REALLOC(cln_hbuf, nmb1 + 1, nc, n3, n2, n1);
     cln_halo.clear();
   }
   SolveHalo &hl = cln_halo[nc];
   if (hl.ca.extent_int(0) == 0) {
     hl.a = DvceArray5D<Real>(cln_hbuf.data(), nmb1 + 1, nc, n3, n2, n1);
-    Kokkos::realloc(hl.ca, nmb1 + 1, nc, 1, 1, 1);
+    RV_REALLOC(hl.ca, nmb1 + 1, nc, 1, 1, 1);
   }
   auto h = hl.a;
   const bool md = pmy_pack->pmesh->multi_d, td = pmy_pack->pmesh->three_d;

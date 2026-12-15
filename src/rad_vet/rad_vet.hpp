@@ -24,6 +24,7 @@
 #include <utility>
 #include <vector>
 #include "athena.hpp"
+#include "rad_vet/rad_vet_realloc.hpp"
 #include "globals.hpp"
 #include "parameter_input.hpp"
 #include "tasklist/task_list.hpp"

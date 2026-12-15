@@ -651,7 +651,7 @@ void RadiationVet::ScOvTable() {
     te[1] = ScThetaFace(pm, N2);
     // the slopes' row factors (ScOvSlope) over the band's rows and their neighbours
     T.gj0 = wb + 1;
-    Kokkos::realloc(T.gj, N2 + 2*T.gj0);
+    RV_REALLOC(T.gj, N2 + 2*T.gj0);
     auto gh = Kokkos::create_mirror_view(T.gj);
     auto cn = [&](const int J) {
       return 0.5*(ScOvFace(pm, 1, J) + ScOvFace(pm, 1, J + 1));
@@ -670,8 +670,8 @@ void RadiationVet::ScOvTable() {
   T.Layers(r, lev, n1, is, sh, nc1);
   const int nk = static_cast<int>(T.lam.size()), nq = nk - nt;
   std::vector<char> use(ncl*nk, 0);   // (column, table)
-  Kokkos::realloc(T.sh, nmb);
-  Kokkos::realloc(T.mc, vgd_nb1, ncl);
+  RV_REALLOC(T.sh, nmb);
+  RV_REALLOC(T.mc, vgd_nb1, ncl);
   auto hh = Kokkos::create_mirror_view(T.sh);
   auto mch = Kokkos::create_mirror_view(T.mc);
   Kokkos::deep_copy(mch, -1);
@@ -683,7 +683,7 @@ void RadiationVet::ScOvTable() {
   Kokkos::deep_copy(T.sh, hh);
   Kokkos::deep_copy(T.mc, mch);
   auto dh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_dir);
-  Kokkos::realloc(T.ar, nc1);
+  RV_REALLOC(T.ar, nc1);
   const ScLG lg_ = vgd_lg;
   auto ar_ = T.ar;
   auto mr_ = vgd_mrt.c;
@@ -936,8 +936,8 @@ void RadiationVet::ScOvTable() {
     }
   }
   const int ndm = std::max(T.nd[0][0] + T.nd[0][1], T.nd[1][0] + T.nd[1][1]);
-  Kokkos::realloc(T.q, ndm, 3);
-  Kokkos::realloc(T.v5, std::max(T.nl[0], T.nl[1]), 5);
+  RV_REALLOC(T.q, ndm, 3);
+  RV_REALLOC(T.v5, std::max(T.nl[0], T.nl[1]), 5);
 #if MPI_PARALLEL_ENABLED
   MPI_Allreduce(MPI_IN_PLACE, wl, 2, MPI_DOUBLE, MPI_MAX, MPI_COMM_WORLD);
   MPI_Allreduce(MPI_IN_PLACE, nfk, 2, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
@@ -967,7 +967,7 @@ void RadiationVet::ScOvTable() {
   // beyond the walls, which the mesh doesn't have, every donor must be taken in full
   const int nh = N3*N2*n, ng = 2*nh;
   const double smin = std::min(std::sin(te[0]), std::sin(te[1]));
-  Kokkos::realloc(T.cv, ng);
+  RV_REALLOC(T.cv, ng);
   auto cv_ = T.cv;
   auto wl_ = vgd_wall;
   auto sh_ = T.sh;
@@ -1072,7 +1072,7 @@ void RadiationVet::ScOvTable() {
     }
   }
   if (T.check) {
-    Kokkos::realloc(T.cv, static_cast<size_t>(vgd_nb1 + nq)*ng);
+    RV_REALLOC(T.cv, static_cast<size_t>(vgd_nb1 + nq)*ng);
     auto ch = Kokkos::create_mirror_view(T.cv);
     for (int l = 0; l < vgd_nb1 + nq; ++l) {
       const std::vector<char> &f = ok[(l < vgd_nb1) ? low(l) : l];

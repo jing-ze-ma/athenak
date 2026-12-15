@@ -179,7 +179,7 @@ void RadiationVet::FrefLevelMode() {
                 "(fref_wvec_ok)");
   }
   if (fref_lvl_phi) {
-    Kokkos::realloc(fref_lvl_f, pmy_pack->nmb_thispack, 3, u0.extent(2), u0.extent(3),
+    RV_REALLOC(fref_lvl_f, pmy_pack->nmb_thispack, 3, u0.extent(2), u0.extent(3),
                     u0.extent(4));
   }
   if (global_variable::my_rank == 0) {
@@ -434,7 +434,7 @@ DvceArray4D<Real> RadiationVet::FrefWacc() {
   const int n2 = arad_ref.extent_int(2), n3 = arad_ref.extent_int(3);
   if (fref_wacc.extent_int(0) != n0 || fref_wacc.extent_int(1) != n1 ||
       fref_wacc.extent_int(2) != n2 || fref_wacc.extent_int(3) != n3) {
-    Kokkos::realloc(fref_wacc, n0, n1, n2, n3);
+    RV_REALLOC(fref_wacc, n0, n1, n2, n3);
     Kokkos::deep_copy(fref_wacc, 0.0);
   }
   return fref_wacc;

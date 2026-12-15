@@ -284,9 +284,9 @@ void RadiationVet::ScCsInit() {
   const int w = vgd_w;
   const int c2w = nx2 + 2*w, c3w = nx3 + 2*w;
   // device tables
-  Kokkos::realloc(vgd_cscm, 6*nlf, 6, 7);
-  Kokkos::realloc(vgd_csnb, 6, 4);
-  Kokkos::realloc(vgd_csblk, nmb, 4);
+  RV_REALLOC(vgd_cscm, 6*nlf, 6, 7);
+  RV_REALLOC(vgd_csnb, 6, 4);
+  RV_REALLOC(vgd_csblk, nmb, 4);
   {
     auto cm_h = Kokkos::create_mirror_view(vgd_cscm);
     auto nb_h = Kokkos::create_mirror_view(vgd_csnb);
@@ -310,7 +310,7 @@ void RadiationVet::ScCsInit() {
     Kokkos::deep_copy(vgd_csblk, bl_h);
   }
   // unit vector of the cell at every band position (0: none)
-  Kokkos::realloc(vgd_csr, nmb, c3w, c2w, 3);
+  RV_REALLOC(vgd_csr, nmb, c3w, c2w, 3);
   vgd_csr_h.assign(static_cast<size_t>(nmb)*c3w*c2w*3, 0.0);
   {
     auto cr_h = Kokkos::create_mirror_view(vgd_csr);
@@ -359,7 +359,7 @@ void RadiationVet::ScCsInit() {
   }
   vgd_csnloc = static_cast<int>(loc.size()/6);
   // owner of every band position for direct on-rank reads; remote / none: itself
-  Kokkos::realloc(vgd_csown, nmb, c3w, c2w, 3);
+  RV_REALLOC(vgd_csown, nmb, c3w, c2w, 3);
   {
     auto o_h = Kokkos::create_mirror_view(vgd_csown);
     for (int m = 0; m < nmb; ++m) {
@@ -379,7 +379,7 @@ void RadiationVet::ScCsInit() {
     }
     Kokkos::deep_copy(vgd_csown, o_h);
   }
-  Kokkos::realloc(vgd_csloc, std::max(vgd_csnloc, 1), 6);
+  RV_REALLOC(vgd_csloc, std::max(vgd_csnloc, 1), 6);
   {
     auto l_h = Kokkos::create_mirror_view(vgd_csloc);
     for (int e = 0; e < vgd_csnloc; ++e) {
@@ -410,8 +410,8 @@ void RadiationVet::ScCsInit() {
   }
   vgd_csnsnd = static_cast<int>(sl.size()/3);
   vgd_csnrcv = static_cast<int>(rl.size()/3);
-  Kokkos::realloc(vgd_cssl, std::max(vgd_csnsnd, 1), 3);
-  Kokkos::realloc(vgd_csrl, std::max(vgd_csnrcv, 1), 3);
+  RV_REALLOC(vgd_cssl, std::max(vgd_csnsnd, 1), 3);
+  RV_REALLOC(vgd_csrl, std::max(vgd_csnrcv, 1), 3);
   {
     auto s_h = Kokkos::create_mirror_view(vgd_cssl);
     auto r_h = Kokkos::create_mirror_view(vgd_csrl);
@@ -427,25 +427,25 @@ void RadiationVet::ScCsInit() {
   // message buffers: one shell of every direction (source exchange chunked)
   const int nent = std::max(std::max(vgd_csnsnd, vgd_csnrcv), 1);
   const int nvb = std::max(vgd_n, 2*8);
-  Kokkos::realloc(vgd_cssb, static_cast<size_t>(nent)*nvb);
-  Kokkos::realloc(vgd_csrb, static_cast<size_t>(nent)*nvb);
+  RV_REALLOC(vgd_cssb, static_cast<size_t>(nent)*nvb);
+  RV_REALLOC(vgd_csrb, static_cast<size_t>(nent)*nvb);
   vgd_hmpi = (np > 0);
   // every side of every block carries the band: no direct neighbour reads
-  Kokkos::realloc(vgd_hloc, 8*nmb);
+  RV_REALLOC(vgd_hloc, 8*nmb);
   Kokkos::deep_copy(vgd_hloc, -1);
   vgd_hrank.assign(8*nmb, me);
   vgd_hlid.assign(8*nmb, -1);
   // compact lists (vet_gd_halo_compact > 0, MPI band): receive entry of every band
   // position (-1: own interior, on-rank owner or no cell)
   vgd_cscomp = (vgd_hcomp > 0) && vgd_hmpi;
-  Kokkos::realloc(vgd_csrix, nmb, c3w, c2w);
+  RV_REALLOC(vgd_csrix, nmb, c3w, c2w);
   {
     auto x_h = Kokkos::create_mirror_view(vgd_csrix);
     for (size_t q = 0; q < x_h.size(); ++q) {x_h.data()[q] = -1;}
     for (int e = 0; e < vgd_csnrcv; ++e) {x_h(rl[3*e], rl[3*e+1], rl[3*e+2]) = e;}
     Kokkos::deep_copy(vgd_csrix, x_h);
   }
-  Kokkos::realloc(vgd_csmiss, 1);
+  RV_REALLOC(vgd_csmiss, 1);
   // two cache entries (the current set and the last); entries beyond vgd_csncl stay
   // unallocated
   vgd_csncl = 2;

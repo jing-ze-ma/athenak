@@ -223,11 +223,11 @@ void RadiationVet::ScCartInit(ParameterInput *pin) {
   int ncells2 = (indcs.nx2 > 1)? (indcs.nx2 + 2*(indcs.ng)) : 1;
   int ncells3 = (indcs.nx3 > 1)? (indcs.nx3 + 2*(indcs.ng)) : 1;
   // the slab's raw moments J, K, H for the vet_sc outputs (ClosureFromSc)
-  Kokkos::realloc(vet_cell, nmb, VETRAY_NC, ncells3, ncells2, ncells1);
+  RV_REALLOC(vet_cell, nmb, VETRAY_NC, ncells3, ncells2, ncells1);
   Kokkos::deep_copy(vet_cell, 0.0);
   // the adaptive x1-periodic sweep's exit planes (ScSweepX1, restart files)
   if (vet_x1per && vet_x1ptol > 0.0) {
-    Kokkos::realloc(vet_x1ent, nmb, vet_nray, ncells3, ncells2);
+    RV_REALLOC(vet_x1ent, nmb, vet_nray, ncells3, ncells2);
   }
   if (global_variable::my_rank == 0) {
     std::cout << "<rad_vet> closure = sc: short characteristics, " << vet_nray
@@ -252,7 +252,7 @@ void RadiationVet::ScCartAngles(const Real beta) {
   // the angle set: (mu1, mu2, mu3, weight), upward hemisphere first
   std::vector<double> xg, wg;
   GaussLegendre01(vet_nmu, xg, wg);
-  if (vet_ang.extent_int(0) != vet_nray) {Kokkos::realloc(vet_ang, vet_nray, 4);}
+  if (vet_ang.extent_int(0) != vet_nray) {RV_REALLOC(vet_ang, vet_nray, 4);}
   auto ah = Kokkos::create_mirror_view(vet_ang);
   int r = 0;
   for (int h = 0; h < ((vring > 0) ? 0 : 2); ++h) {
@@ -368,7 +368,7 @@ void RadiationVet::ScGdAngles(const Real beta) {
   }
   if (vsc_gdmir > 0) dn = dm;
   vet_nray = n;
-  if (vet_ang.extent_int(0) != n) {Kokkos::realloc(vet_ang, n, 4);}
+  if (vet_ang.extent_int(0) != n) {RV_REALLOC(vet_ang, n, 4);}
   auto ah = Kokkos::create_mirror_view(vet_ang);
   for (int r = 0; r < n; ++r) {
     for (int c = 0; c < 4; ++c) {ah(r, c) = (r < nh) ? up[r][c] : dn[r - nh][c];}
@@ -424,9 +424,9 @@ void RadiationVet::ImplBeamInit(ParameterInput *pin) {
   auto ah = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), vet_ang);
   const int nray = vet_nray;
   ibm_nr = 0;
-  Kokkos::realloc(ibm_i, nmb, 4, nx3, nx2);
-  Kokkos::realloc(ibm_f, nmb, nx3, nx2);
-  Kokkos::realloc(ibm_s, nmb, 3, nx3, nx2);
+  RV_REALLOC(ibm_i, nmb, 4, nx3, nx2);
+  RV_REALLOC(ibm_f, nmb, nx3, nx2);
+  RV_REALLOC(ibm_s, nmb, 3, nx3, nx2);
   auto hi = Kokkos::create_mirror_view(ibm_i);
   auto hf = Kokkos::create_mirror_view(ibm_f);
   auto hs = Kokkos::create_mirror_view(ibm_s);
@@ -552,14 +552,14 @@ void RadiationVet::ScSlabGeom() {
   const int c1 = indcs.nx1 + 2*indcs.ng;
   const int c2 = (indcs.nx2 > 1) ? (indcs.nx2 + 2*indcs.ng) : 1;
   const int c3 = (indcs.nx3 > 1) ? (indcs.nx3 + 2*indcs.ng) : 1;
-  Kokkos::realloc(vgd_sx1v, nmb, c1);
-  Kokkos::realloc(vgd_sx1f, nmb, c1 + 1);
-  Kokkos::realloc(vgd_svol, nmb, c3, c2, c1);
+  RV_REALLOC(vgd_sx1v, nmb, c1);
+  RV_REALLOC(vgd_sx1f, nmb, c1 + 1);
+  RV_REALLOC(vgd_svol, nmb, c3, c2, c1);
   for (int d = 0; d < 3; ++d) {Kokkos::realloc(vgd_sar[d], nmb, c3 + 1, c2 + 1, c1 + 1);}
   auto v_ = vgd_sx1v, f_ = vgd_sx1f;
   auto vl_ = vgd_svol;
   auto a0 = vgd_sar[0], a1 = vgd_sar[1], a2 = vgd_sar[2];
-  Kokkos::realloc(vgd_x1hw, 2);
+  RV_REALLOC(vgd_x1hw, 2);
   auto hw_ = vgd_x1hw;
   auto &mbs = pmy_pack->pmb->mb_size;
   // x1 by the cell's index in the mesh: the same bits for any split along x1; a
@@ -787,7 +787,7 @@ void RadiationVet::ScSlabFaceZero() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n;
   if (vgd_rgs.extent_int(0) != 2*nmb || vgd_rgs.extent_int(1) != 5*n) {
-    Kokkos::realloc(vgd_rgs, 2*nmb, 5*n, indcs.nx3, indcs.nx2);
+    RV_REALLOC(vgd_rgs, 2*nmb, 5*n, indcs.nx3, indcs.nx2);
   }
   auto cs = cln_s;
   // (and the x1 ghosts, which collect the next level's sums, ScSlabFaceX1)

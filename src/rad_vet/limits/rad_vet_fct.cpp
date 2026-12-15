@@ -79,7 +79,7 @@ void RadiationVet::FluxMemoryRetry(const bool save) {
   if (nmb == 0) return;
   auto AL = Kokkos::ALL;
   if (save && (cln_rstd.extent_int(0) != nmb || cln_rstd.extent_int(1) != 6)) {
-    Kokkos::realloc(cln_rstd, nmb, 6, cln_fc1.extent_int(2), cln_fc1.extent_int(3),
+    RV_REALLOC(cln_rstd, nmb, 6, cln_fc1.extent_int(2), cln_fc1.extent_int(3),
                     cln_fc1.extent_int(4));
   }
   for (int e = 0; e < cln_rstd.extent_int(1) && cln_rstd.extent_int(0) == nmb; ++e) {

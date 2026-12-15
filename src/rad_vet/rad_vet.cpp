@@ -76,27 +76,27 @@ RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
   int ncells1 = indcs.nx1 + 2*(indcs.ng);
   int ncells2 = (indcs.nx2 > 1)? (indcs.nx2 + 2*(indcs.ng)) : 1;
   int ncells3 = (indcs.nx3 > 1)? (indcs.nx3 + 2*(indcs.ng)) : 1;
-  Kokkos::realloc(u0, nmb, VET_NVAR, ncells3, ncells2, ncells1);
-  Kokkos::realloc(u1, nmb, VET_NVAR, ncells3, ncells2, ncells1);
+  RV_REALLOC(u0, nmb, VET_NVAR, ncells3, ncells2, ncells1);
+  RV_REALLOC(u1, nmb, VET_NVAR, ncells3, ncells2, ncells1);
   // face fluxes of the explicit stage tasks (never in the implicit task list): dummies
-  Kokkos::realloc(uflx.x1f, nmb, VET_NVAR, 1, 1, 1);
-  Kokkos::realloc(uflx.x2f, nmb, VET_NVAR, 1, 1, 1);
-  Kokkos::realloc(uflx.x3f, nmb, VET_NVAR, 1, 1, 1);
+  RV_REALLOC(uflx.x1f, nmb, VET_NVAR, 1, 1, 1);
+  RV_REALLOC(uflx.x2f, nmb, VET_NVAR, 1, 1, 1);
+  RV_REALLOC(uflx.x3f, nmb, VET_NVAR, 1, 1, 1);
   // rho*kappa in the ghost cells too
-  Kokkos::realloc(opac, nmb, VET_NOPAC, ncells3, ncells2, ncells1);
+  RV_REALLOC(opac, nmb, VET_NOPAC, ncells3, ncells2, ncells1);
   Kokkos::deep_copy(opac, 0.0);
   // force_reference: a valid View to capture; the pgen replaces it (SetForceReference)
   if (force_ref != VET_FREF_NONE) {
-    Kokkos::realloc(arad_ref, nmb, ncells3, ncells2, ncells1);
+    RV_REALLOC(arad_ref, nmb, ncells3, ncells2, ncells1);
     Kokkos::deep_copy(arad_ref, 0.0);
   }
   // MHD: |B|^2/2 of the field, every cell incl. ghosts
   if (fl_mhd) {
-    Kokkos::realloc(emag0, nmb, ncells3, ncells2, ncells1);
+    RV_REALLOC(emag0, nmb, ncells3, ncells2, ncells1);
   } else {
-    Kokkos::realloc(emag0, 1, 1, 1, 1);
+    RV_REALLOC(emag0, 1, 1, 1, 1);
   }
-  Kokkos::realloc(cnt, VET_NCNT);
+  RV_REALLOC(cnt, VET_NCNT);
   for (int n=0; n<VET_NCNT; ++n) {cnt.h_view(n) = 0.0;}
   cnt.modify_host();
   cnt.sync_device();
@@ -187,7 +187,7 @@ void RadiationVet::SetOpacityTables(const DvceArray2D<Real> &kr,
 void RadiationVet::SetX1maxBathColumns(const DvceArray3D<Real> &eb) {
   iebath_hi_col = eb;
   iebath_hi_col_on = true;
-  Kokkos::realloc(ibadv_x1max, eb.extent_int(0), eb.extent_int(1), eb.extent_int(2));
+  RV_REALLOC(ibadv_x1max, eb.extent_int(0), eb.extent_int(1), eb.extent_int(2));
   Kokkos::deep_copy(ibadv_x1max, 0.0);
 }
 

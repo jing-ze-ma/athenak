@@ -115,10 +115,10 @@ void RadiationVet::VetRayInit() {
   // (a moving gas: also beta, each ray cell its own Gamma, ScLab)
   // (by the fluid, not gas_feedback: a steady relaxation turns that off around here)
   const int ncs = FluidRef::Get(pmy_pack).on ? 5 : 2;
-  Kokkos::realloc(vray_cs, nmb, ncs, c3, c2, c1);
+  RV_REALLOC(vray_cs, nmb, ncs, c3, c2, c1);
   Kokkos::deep_copy(vray_cs, 0.0);
-  Kokkos::realloc(vray_cs_c, nmb, ncs, 1, 1, 1);
-  Kokkos::realloc(vray_cnt, 4);   // (3: diffusion face intensities clipped, ScPost)
+  RV_REALLOC(vray_cs_c, nmb, ncs, 1, 1, 1);
+  RV_REALLOC(vray_cnt, 4);   // (3: diffusion face intensities clipped, ScPost)
   Kokkos::deep_copy(vray_cnt, 0.0);
   pbval_vs = new MeshBoundaryValuesCC(pmy_pack, nullptr, false);
   pbval_vs->InitializeBuffers(ncs);
@@ -164,7 +164,7 @@ void RadiationVet::VetRayBeta(const bool it) {
   }
   // (remade every step: not in dt_retry; the other ghosts keep the allocation's 0)
   if (vray_bf.extent_int(0) != nmb) {
-    Kokkos::realloc(vray_bf, nmb, 3, vray_cs.extent_int(2), vray_cs.extent_int(3),
+    RV_REALLOC(vray_bf, nmb, 3, vray_cs.extent_int(2), vray_cs.extent_int(3),
                     vray_cs.extent_int(4));
   }
   SolveArgs x = MakeArgs();

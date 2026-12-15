@@ -516,7 +516,7 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
     Kokkos::deep_copy(vgd_hxb_pds, pds_h);
     const size_t nall = static_cast<size_t>(nmb)*n*c3*c2;
     if (vgd_hx_mk.extent(0) < nall) {
-      Kokkos::realloc(vgd_hx_mk, nall);
+      RV_REALLOC(vgd_hx_mk, nall);
       vgd_hx_stamp = 0;
     }
     if (global_variable::my_rank == 0) {

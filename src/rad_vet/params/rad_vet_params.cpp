@@ -222,7 +222,7 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
         const int nmb = pmy_pack->nmb_thispack, n1 = id.nx1 + 2*id.ng;
         const int n2 = pm->multi_d ? id.nx2 + 2*id.ng : 1;
         const int n3 = pm->three_d ? id.nx3 + 2*id.ng : 1;
-        Kokkos::realloc(cln_slip, nmb, 3, n3, n2, n1);
+        RV_REALLOC(cln_slip, nmb, 3, n3, n2, n1);
         Kokkos::realloc((pb != nullptr) ? pb->rhof : ph->rhof, nmb, 3, n3, n2, n1);
         // advect_cross_face (default true, USER option 1 12-15): FaceCross carries both
         // sides' P with the face's one velocity (the cells' mean plus the slip), as E;

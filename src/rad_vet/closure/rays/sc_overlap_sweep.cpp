@@ -219,7 +219,7 @@ void RadiationVet::ScOvGeo() {
       ed(m,q) = 1;
     }
   });
-  if (!T.made) {Kokkos::realloc(T.edge, nmb, n1 + 2*indcs.ng);}
+  if (!T.made) {RV_REALLOC(T.edge, nmb, n1 + 2*indcs.ng);}
   Kokkos::deep_copy(vgd_cur, T.edge, ed);
   vgd_cur.fence();
   if (T.made) {return;}
@@ -251,14 +251,14 @@ void RadiationVet::ScOvGeo() {
     }
   }
   T.mbl.push_back(nmb);
-  Kokkos::realloc(T.mb, nmb);
+  RV_REALLOC(T.mb, nmb);
   auto mh = Kokkos::create_mirror_view(T.mb);
   for (int m = 0; m < nmb; ++m) {mh(m) = mb[m];}
   Kokkos::deep_copy(T.mb, mh);
   // (with the beta slots: + each cell's ScBetaS)
   const int ncs = vgd_cs.extent_int(1);
-  Kokkos::realloc(T.p, 2*T.kPl*nmb*c3*c2, ncs + ((ncs >= 5) ? 1 : 0));
-  Kokkos::realloc(T.o, 2*T.kPl*nmb*nkj, 6);
+  RV_REALLOC(T.p, 2*T.kPl*nmb*c3*c2, ncs + ((ncs >= 5) ? 1 : 0));
+  RV_REALLOC(T.o, 2*T.kPl*nmb*nkj, 6);
 }
 
 //----------------------------------------------------------------------------------------
@@ -313,7 +313,7 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe) {
     edge = edge || (vgd_x1lv[m] == lv && (T.edge(m,iu) != 0 || T.edge(m,i) != 0));
   }
   if (edge) {
-    if (vgd_edl.extent_int(0) < vgd_shn[pp]) {Kokkos::realloc(vgd_edl, vgd_shn[pp]);}
+    if (vgd_edl.extent_int(0) < vgd_shn[pp]) {RV_REALLOC(vgd_edl, vgd_shn[pp]);}
     if (!vgd_edn.is_allocated()) {
       vgd_edn = Kokkos::View<int, DevMemSpace>("vet_vgd_edn");
     }

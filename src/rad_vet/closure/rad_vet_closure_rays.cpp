@@ -336,7 +336,7 @@ void RadiationVet::HrShapes() {
   const int nmb = pmy_pack->nmb_thispack;
   {
     const bool cub = pmy_pack->pmesh->use_cubed_sphere;
-    Kokkos::realloc(cln_fray, nmb, 3, u0.extent_int(2), u0.extent_int(3),
+    RV_REALLOC(cln_fray, nmb, 3, u0.extent_int(2), u0.extent_int(3),
                     u0.extent_int(4));
     auto g_ = cln_fray;
     auto cs = cln_s;

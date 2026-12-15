@@ -800,7 +800,7 @@ void RadiationVet::HrTdRst(const int mb, const int c0, const int nc) {
   const int m0 = (mb < 0) ? 0 : mb, q0 = (mb < 0) ? 0 : c0, nq = (mb < 0) ? na + 1 : nc;
   const int nr0 = (mb < 0) ? nmb : 1;
   if (vgd_tdr.extent_int(0) != nr0 || vgd_tdr.extent_int(1) != nq) {   // (dump: kept)
-    Kokkos::realloc(vgd_tdr, nr0, nq, u0.extent_int(2), u0.extent_int(3),
+    RV_REALLOC(vgd_tdr, nr0, nq, u0.extent_int(2), u0.extent_int(3),
                     u0.extent_int(4));
   }
   Kokkos::deep_copy(DevExeSpace(), vgd_tdr, -1.0);

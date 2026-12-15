@@ -85,7 +85,7 @@ void RadiationVet::ImplicitInit(ParameterInput *pin) {
   if (!(impl_res_fatal >= 0.0)) {
     ImplFatal("<rad_vet>/implicit_resid_fatal must be >= 0");
   }
-  Kokkos::realloc(pos_cnt_d, VET_POS_N);
+  RV_REALLOC(pos_cnt_d, VET_POS_N);
   Kokkos::deep_copy(pos_cnt_d, 0.0);
   marshak_q = pin->GetOrAddReal("rad_vet","marshak_q",0.5);
   {  // implicit_hold: inert unless a pgen marks hold_m
@@ -95,7 +95,7 @@ void RadiationVet::ImplicitInit(ParameterInput *pin) {
       const int nh2 = (idh.nx2 > 1) ? (idh.nx2 + 2*idh.ng) : 1;
       const int nh3 = (idh.nx3 > 1) ? (idh.nx3 + 2*idh.ng) : 1;
       const int nmh = std::max(pmy_pack->nmb_thispack, pmy_pack->pmesh->nmb_maxperrank);
-      Kokkos::realloc(hold_m, nmh, nh3, nh2, nh1);
+      RV_REALLOC(hold_m, nmh, nh3, nh2, nh1);
       Kokkos::deep_copy(hold_m, 0.0);
     }
   }
@@ -172,7 +172,7 @@ void RadiationVet::ImplicitInit(ParameterInput *pin) {
   int ncells1 = indcs.nx1 + 2*(indcs.ng);
   int ncells2 = (indcs.nx2 > 1)? (indcs.nx2 + 2*(indcs.ng)) : 1;
   int ncells3 = (indcs.nx3 > 1)? (indcs.nx3 + 2*(indcs.ng)) : 1;
-  Kokkos::realloc(f0x1, nmb, ncells3, ncells2, ncells1+1);
+  RV_REALLOC(f0x1, nmb, ncells3, ncells2, ncells1+1);
   Kokkos::deep_copy(f0x1, 0.0);
   // cubed sphere: the spin slope follows <hydro|mhd>/am_vector
   for (const char *b : {"hydro", "mhd"}) {
@@ -182,10 +182,10 @@ void RadiationVet::ImplicitInit(ParameterInput *pin) {
   MemArenaInit(pin, nmb, VET_NIW, ncells3, ncells2, ncells1);
   Kokkos::deep_copy(iw, 0.0);
   if (trans_on) {
-    Kokkos::realloc(f0x2, nmb, ncells3, ncells2+1, ncells1);
+    RV_REALLOC(f0x2, nmb, ncells3, ncells2+1, ncells1);
     Kokkos::deep_copy(f0x2, 0.0);
     if (trans_x3) {
-      Kokkos::realloc(f0x3, nmb, ncells3+1, ncells2, ncells1);
+      RV_REALLOC(f0x3, nmb, ncells3+1, ncells2, ncells1);
       Kokkos::deep_copy(f0x3, 0.0);
     }
   }
@@ -255,26 +255,26 @@ void RadiationVet::Time2Init(ParameterInput *pin) {
   int n1 = indcs.nx1 + 2*(indcs.ng);
   int n2 = (indcs.nx2 > 1)? (indcs.nx2 + 2*(indcs.ng)) : 1;
   int n3 = (indcs.nx3 > 1)? (indcs.nx3 + 2*(indcs.ng)) : 1;
-  Kokkos::realloc(t2k1, nmb, VET_T2_NK, n3, n2, n1);
-  Kokkos::realloc(t2k2, nmb, VET_T2_NK, n3, n2, n1);
-  Kokkos::realloc(t2inc, nmb, VET_T2_NK, n3, n2, n1);
+  RV_REALLOC(t2k1, nmb, VET_T2_NK, n3, n2, n1);
+  RV_REALLOC(t2k2, nmb, VET_T2_NK, n3, n2, n1);
+  RV_REALLOC(t2inc, nmb, VET_T2_NK, n3, n2, n1);
   Kokkos::deep_copy(t2k1, 0.0);
   Kokkos::deep_copy(t2k2, 0.0);
   Kokkos::deep_copy(t2inc, 0.0);
   // the applied face fluxes, zero: none known (start, restart)
-  Kokkos::realloc(t2pf1, nmb, 3, n3, n2, n1);
-  Kokkos::realloc(t2pf2, nmb, 3, n3, n2, n1);
+  RV_REALLOC(t2pf1, nmb, 3, n3, n2, n1);
+  RV_REALLOC(t2pf2, nmb, 3, n3, n2, n1);
   Kokkos::deep_copy(t2pf1, 0.0);
   Kokkos::deep_copy(t2pf2, 0.0);
   t2pf1_ok = false;
   t2pf2_ok = false;
-  Kokkos::realloc(t2f1, nmb, n3, n2, n1+1);
+  RV_REALLOC(t2f1, nmb, n3, n2, n1+1);
   if (trans_on) {
-    Kokkos::realloc(t2f2, nmb, n3, n2+1, n1);
-    if (trans_x3) {Kokkos::realloc(t2f3, nmb, n3+1, n2, n1);}
+    RV_REALLOC(t2f2, nmb, n3, n2+1, n1);
+    if (trans_x3) {RV_REALLOC(t2f3, nmb, n3+1, n2, n1);}
   }
   if (vet_sc) {
-    Kokkos::realloc(vet_prev, nmb, VET_T2_NVET, n3, n2, n1);
+    RV_REALLOC(vet_prev, nmb, VET_T2_NVET, n3, n2, n1);
     Kokkos::deep_copy(vet_prev, 0.0);
   }
   t2_ok = false;

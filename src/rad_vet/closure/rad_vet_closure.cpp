@@ -469,7 +469,7 @@ void RadiationVet::PredictState() {
   cln_opsaved = fluid && !opac_zero && (opacity_type != VET_OPAC_CONST);
   if (cln_opsaved) {
     if (cln_opb.extent_int(1) != opac.extent_int(1)) {
-      Kokkos::realloc(cln_opb, opac.extent_int(0), opac.extent_int(1),
+      RV_REALLOC(cln_opb, opac.extent_int(0), opac.extent_int(1),
                       opac.extent_int(2), opac.extent_int(3), opac.extent_int(4));
     }
     Kokkos::deep_copy(cln_opb, opac);
@@ -647,7 +647,7 @@ void RadiationVet::ClosureFill() {
   DvceArray5D<Real> fsc;
   if (cln_fsc_persist) {
     if (cln_fsc.extent_int(1) != nfl || cln_fsc.extent_int(0) != cln_s.extent_int(0)) {
-      Kokkos::realloc(cln_fsc, cln_s.extent_int(0), nfl, cln_s.extent_int(2),
+      RV_REALLOC(cln_fsc, cln_s.extent_int(0), nfl, cln_s.extent_int(2),
                       cln_s.extent_int(3), cln_s.extent_int(4));
     }
     fsc = cln_fsc;

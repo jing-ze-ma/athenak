@@ -386,8 +386,8 @@ void RadiationVet::ScCsCompact() {
   tsub.reset();
   // (entry, direction) order is the same on both sides; counts per (pass, shell,
   // partner) are checked by the message sizes below
-  Kokkos::realloc(E.si, sl_h.size());
-  Kokkos::realloc(E.ri, rl_h.size());
+  RV_REALLOC(E.si, sl_h.size());
+  RV_REALLOC(E.ri, rl_h.size());
   {
     auto a = Kokkos::create_mirror_view(E.si);
     for (size_t q = 0; q < sl_h.size(); ++q) {a(q) = sl_h[q];}
