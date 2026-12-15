@@ -215,6 +215,7 @@ void StarBC(Mesh *pm) {
   const bool bch = star_bch_;
   const Real arv = pmbp->pradvet->arad, fin = star_fin_;
   auto ifx = pmbp->pradvet->ifx1_lo;
+  auto cce = star_ce_;
   const bool tbp = star_tbp_;
   auto tbg = star_tbg_;
   const bool bcr2 = star_bcr2_;
@@ -281,8 +282,9 @@ void StarBC(Mesh *pm) {
       s0 += a*uh(m,IM1,k,j,is)/da;
       Real dpe = eos.Pressure(da, ea) - eos.Pressure(dba, eba);
       if (bch) {
-        const Real tb = eos.Temperature(dba, eba);
-        dpe += (ur(m,radvet::VET_E,k,j,is) - arv*SQR(SQR(tb)))/3.0;
+        const Real eb4 = tbp ? arv*SQR(SQR(eos.Temperature(dba, eba)))
+                             : StarLogInterp(cce, rlo, dr, nf, ra);
+        dpe += (ur(m,radvet::VET_E,k,j,is) - eb4)/3.0;
       }
       s1 += a*dpe;
       s2 += a;
@@ -434,8 +436,9 @@ void StarBC(Mesh *pm) {
           // ghost's total deviation split adiabatically: d rho = dp_t/c_eff^2,
           // dT/T = (Gamma_3 - 1) d rho/rho, dp = p (1 + Gamma_3 - 1) d rho/rho
           ea4 = ur(m,radvet::VET_E,k,j,ia);
-          const Real tb = eos.Temperature(dba, eba);
-          const Real eb4 = arv*SQR(SQR(tb));
+          // (the background E: the column's, or a T^4 of a profile start's gas)
+          const Real eb4 = tbp ? arv*SQR(SQR(eos.Temperature(dba, eba)))
+                               : StarLogInterp(cce, rlo, dr, nf, ra);
           const Real pt = pga + ea4/3.0, bt = pga/pt;
           const Real gg = SQR(za/da)*da/pga;
           const Real g3 = (4.0 - 3.0*bt)*(gg - 1.0)/(bt + 12.0*(gg - 1.0)*(1.0 - bt));
@@ -466,11 +469,10 @@ void StarBC(Mesh *pm) {
           }
           if (bch && g == 0) {
             // the radiation's x1min flux of this column: L/(4 pi r_in^2) plus the
-            // advection (4/3) E v_f at the face velocity of the linear gas Riemann
-            // problem between this ghost and the edge cell (lab frame; used by the
-            // next implicit solve, RadiationVet::ifx1_lo)
-            const Real vf = 0.5*(v1 + va) - (pga - eos.Pressure(dg, eg))/(2.0*za);
-            ifx(m,k,j) = fin + (4.0/3.0)*ea4*vf;
+            // advection (4/3) E v_f at the face velocity of the outgoing wave, J-/2 (the
+            // shell mean sees the wall: 0; lab frame; used by the next implicit solve,
+            // RadiationVet::ifx1_lo)
+            ifx(m,k,j) = fin + (4.0/3.0)*ea4*0.5*jm;
           }
           uh(m,IDN,k,j,ig) = dg;
           uh(m,IM1,k,j,ig) = dg*v1;

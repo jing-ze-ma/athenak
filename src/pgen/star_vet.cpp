@@ -375,6 +375,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       if (!(cE(n) > 0.0)) cE(n) = ar*t*t*t*t;
     });
   }
+  star_ce_ = cE;   // (star_bc_inner = characteristic: the radiation's background)
   auto hT = Kokkos::create_mirror_view(cT);
   auto hkt = Kokkos::create_mirror_view(ckt);
   Kokkos::deep_copy(hT, cT);
