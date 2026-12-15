@@ -345,6 +345,7 @@ struct SolveArgs {
   bool geo;                    // sph, cub or str1: the metric arrays below are set
   bool fsf;                    // face_surface (SurfaceFace)
   bool fdb;                    // face_donor_both (RayFaceDepth)
+  Real ftd;                    // face_thick_depth (RayFaceDepth; 0: off)
   bool fsl = true;             //   with its flux of E* (FaceSource)
   DvceArray4D<Real> vol;       // cell volumes
   DvceArray4D<Real> area[3];   // face areas normal to x1, x2, x3

@@ -290,6 +290,7 @@ SolveArgs RadiationVet::MakeArgs() {
   x.geo = x.sph || x.cub || x.str1;
   x.fsf = cln_fsf;
   x.fdb = cln_fdb;
+  x.ftd = cln_ftd;
   x.x1w = pmy_pack->pmesh->X1Uneven();
   x.x2w = pmy_pack->pmesh->use_grid_stretch_theta;
   x.ys = !x.cub && cln_ysum;

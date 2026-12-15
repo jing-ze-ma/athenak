@@ -657,6 +657,7 @@ class RadiationVet {
   int cln_dbgrej_at = 2;        // dbg_reject_at: its solve t2s + the check (DbgReject)
   bool cln_fsf = false;         // face_surface
   bool cln_fdb = false;         // face_donor_both
+  Real cln_ftd = 0.0;           // face_thick_depth (0: off)
   Real cln_raymin = 1.0e-3;     // closure_ray_min: centre of the rays' closure share
   // clean_ray_cut (RayCut): no rays below the shell where every deeper cell is diffusive;
   // rises only after ray_cut_wait builds. ray_cut_step > 0: the applied cut cln_rcut
