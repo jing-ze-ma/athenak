@@ -1,0 +1,3 @@
+c128k3: dumps total 9,   bub3d.vet.00001.bin time=0.025 want=0.025 OK   bub3d.vet.00004.bin time=0.1 want=0.1 OK   bub3d.vet.00008.bin time=0.2 want=0.2 OK , wall 285.372731503 peak_MiB_gpu0 56529 
+c64k3r12: dumps total 9,   bub3d.vet.00001.bin time=0.025 want=0.025 OK   bub3d.vet.00004.bin time=0.1 want=0.1 OK   bub3d.vet.00008.bin time=0.2 want=0.2 OK , wall 94.917313152 peak_MiB_gpu1 18087 
+c64k5: dumps total 9,   bub3d.vet.00001.bin time=0.025 want=0.025 OK   bub3d.vet.00004.bin time=0.1 want=0.1 OK   bub3d.vet.00008.bin time=0.2 want=0.2 OK , wall 37.999480041 peak_MiB_gpu2 8907 
