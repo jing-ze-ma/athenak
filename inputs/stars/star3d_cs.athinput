@@ -120,7 +120,6 @@ implicit_bc_x1min = flux
 solver_maxit       = 200
 opacity           = table
 vet_scatter       = true
-closure           = sc
 
 <problem>
 star_ic_eint_from_t = true
