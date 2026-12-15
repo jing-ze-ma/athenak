@@ -1,0 +1,11 @@
+k3_rot: dumps total 21, staged 2, wall 361.549828860 s
+k5_rot: dumps total 21, staged 2, wall 348.029077047 s
+bubu_rot: dumps total 21, staged 2, wall 95.313979529 s
+norot_k5: dumps total 21, staged 2, wall 227.873687358 s
+phi64_k5: dumps total 21, staged 2, wall 654.823341912 s
+mu16_k5: dumps total 21, staged 2, wall 713.011426018 s
+now_k5: dumps total 21, staged 2, wall 357.543412124 s
+norot_k3: dumps total 21, staged 2, wall 238.655481549 s
+phi64_k3: dumps total 21, staged 2, wall 676.584960805 s
+mu16_k3: dumps total 21, staged 2, wall 739.604249971 s
+now_k3: dumps total 21, staged 2, wall 368.089416532 s

@@ -1,0 +1,6 @@
+bubu_rot smoke rc 0 FATAL 0
+k5_rot smoke rc 0 FATAL 0
+k3_rot smoke rc 0 FATAL 0
+bubu_rot rc 0 time=0.1 cycle=112 FATAL 0 CW 0
+k5_rot rc 0 time=0.1 cycle=112 FATAL 0 CW 0
+k3_rot rc 0 time=0.1 cycle=112 FATAL 0 CW 0

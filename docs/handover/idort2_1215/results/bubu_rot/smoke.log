@@ -1,0 +1,94 @@
+
+Root grid = 1 x 1 x 1 MeshBlocks
+Total number of MeshBlocks = 1
+Number of logical  levels of refinement = 0 (1 levels total)
+Number of physical levels of refinement = 0 (1 levels total)
+Number of parallel ranks = 1
+<rad_vet> vet_gd_rotate_dt = auto: min(L/c, tlim/16) = 0.00625 (L = 1, recorded)
+<rad_vet> rotating set: one set per block of 0.00625, switched at step-aligned block boundaries; I^n remapped onto the new set (angular interpolation)
+<rad_vet>: transport=implicit (2-D) implicit_cfl=5.12 marshak_q=0.5
+         x1 boundaries: min=0 max=0 (0 marshak, 1 flux, 2 reflect, 3 periodic) flux_min=0 flux_max=0
+<rad_vet> closure = sc: short characteristics, 512 rays (double-Gauss nmu=8 x nphi=32)
+<rad_vet> time2_auto_be=16: after a stage fallback the next 1, 2, 4, ... 16 steps take the backward-Euler redo path at once
+<rad_vet> time_scheme=sdirk2 (g=0.292893; first step, restarts without the slope and failed stages take backward Euler)
+<rad_vet> clean_ray_cut: off (not sc rays on 3-D spherical polar without a reflecting top)
+<rad_vet>: c=10 closure=sc
+         kappa_p=100000 kappa_e=100000 kappa_f=100000 kappa_s=0 coupling=true gas_feedback=false arad=1
+         opacity= force_reference=none temp_unit_kelvin=1 rho_unit_cgs=1
+<time> dt_retry on: fac 0.5 max 8 ngood 0 grow 2 views minimal cap -1
+--- defaults ---
+  <mesh>/layout_invariant = true (default; fresh, restart)
+  <mesh>/layout_tile = 16 (fresh default)
+  <hydro>/split_c2p_once = true (default, fresh start and restart)
+  <time>/dt_retry = true (default)
+--- end defaults ---
+--- keys that differ from the default (file | cmdline | restart) ---
+  rad_vet/e_floor = 1.0e-30 (default 1.1754943508222875e-38) file
+  rad_vet/kappa_p = 1.0e5 (default 0) file
+  rad_vet/gas_feedback = false (default true) file
+  rad_vet/implicit_bc_x1min = marshak (default auto) file
+  rad_vet/implicit_bc_x1max = marshak (default auto) file
+  rad_vet/vet_nmu = 8 (default 4) file
+  rad_vet/vet_nphi = 32 (default 8) file
+  rad_vet/implicit_cfl = 5.12 (default -1) file
+  rad_vet/vet_gd_rotate_dt = 0.00625 (default 0) file
+  time/nlim = 3 (default -1) cmdline
+--- end (10 keys) ---
+
+Setup complete, executing task list(s)...
+
+elapsed=1.540700e-01 cycle=0 time=0.000000e+00 dt=8.928571e-04
+<time> dt_retry checkpoint: 821 members, 272 Views (10 copied, 1.448515e+02 MB on rank 0): hyd.u0 1.065024e+01 hyd.w0 1.065024e+01 vet.vet_cell 5.964134e+01 vet.f0x1 2.134176e+00 vet.f0x2 2.134176e+00 vet.t2k1 1.704038e+01 vet.vet_prev 2.130048e+01 vet.t2pf1 6.390144e+00 vet.u0 8.520192e+00 vet.opac 6.390144e+00
+<rad_vet> vet_gd direction set: 512 directions; moment errors |sum w - 1| 1.776357e-15, |sum w n| 3.119182e-16, |sum w nn - I/3| 5.551115e-16 (rotated 3.885781e-16), 4th-moment anisotropy 3.608225e-16 (rotated 1.387779e-16)
+<rad_vet> vet_gd: exact per-shell lateral halo, band 54 cells (needed 54), per-shell depth mean 5.400000e+01
+<rad_vet> vet_gd: ragged per-shell band intensity array 1.082130e+00 GB on rank 0 (dense band 1.428328e+02 GB)
+<rad_vet> vet_gd: global-direction SC closure on the Cartesian slab, HEALPix nside 3 (512 directions); z-rotation every 0.006250 in time (0 = fixed), first angle 0.000000e+00; rank 0 wall ghost columns 0, direction maps exact 0 of 0 (the rest: nearest direction)
+<rad_vet> clean_halo_direct: ON, rank 0 copies 0 ghosts, sends 0 cells, receives 0 in 0 messages; on-rank ghosts by depth 0 0
+CLEAN cycle 0 t2s 1 it 0 (sum 37) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 0 t2s 1: y|E 0 rays 0 h+- 0 g+- 12363 kmem 0 opac table 0 nan 0 eint 0 ray S 0
+HRFLUX first-step closure 0: end state's moments change 1.359e+23, redone with them
+<rad_vet> vet_gd direction set: 512 directions; moment errors |sum w - 1| 1.776357e-15, |sum w n| 3.119182e-16, |sum w nn - I/3| 5.551115e-16 (rotated 3.885781e-16), 4th-moment anisotropy 3.608225e-16 (rotated 1.387779e-16)
+<rad_vet> vet_gd: exact per-shell lateral halo, band 54 cells (needed 54), per-shell depth mean 5.400000e+01
+<rad_vet> vet_gd: ragged per-shell band intensity array 1.082130e+00 GB on rank 0 (dense band 1.428328e+02 GB)
+<rad_vet> vet_gd: global-direction SC closure on the Cartesian slab, HEALPix nside 3 (512 directions); z-rotation every 0.006250 in time (0 = fixed), first angle 0.000000e+00; rank 0 wall ghost columns 0, direction maps exact 0 of 0 (the rest: nearest direction)
+CLEAN cycle 0 t2s 1 it 21 (sum 125) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 0 t2s 1: y|E 0 rays 0 h+- 0 g+- 45752 kmem 0 opac table 0 nan 0 eint 0 ray S 0
+HRFLUX first-step closure 1: end state's moments change 8.115e-09
+### WARNING: 4 input parameter(s) were never read by the code (typo, or a key AthenaK does not have?):
+###   mesh/ix3_bc = periodic
+###   mesh/ox3_bc = periodic
+###   meshblock/nx3 = 1
+###   rad_vet/vet_x1_npass = 4
+elapsed=2.926946e+00 cycle=1 time=8.928571e-04 dt=8.928571e-04
+CLEAN cycle 1 t2s 2 it 10 (sum 37) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 1 t2s 2: y|E 0 rays 0 h+- 0 g+- 90180 kmem 9108 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 1 t2s 3 it 11 (sum 38) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 1 t2s 3: y|E 0 rays 0 h+- 0 g+- 86986 kmem 5285 opac table 0 nan 0 eint 0 ray S 0
+elapsed=4.054135e+00 cycle=2 time=1.785714e-03 dt=8.928571e-04
+<rad_vet> closure line halvings: scope 2 (x1 shell; closure_line_scope 2)
+CLEAN cycle 2 t2s 2 it 9 (sum 44) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 2 t2s 2: y|E 0 rays 0 h+- 0 g+- 42303 kmem 11030 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 2 t2s 3 it 10 (sum 47) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 2 t2s 3: y|E 0 rays 0 h+- 0 g+- 82044 kmem 12681 opac table 0 nan 0 eint 0 ray S 0
+<time> dt_retry: 3 checkpoints (4.747562e-03 s, 1.448515e+02 MB on rank 0), 1 retries, cap -1.000000e+00
+<time> counters_rollback: event counters of discarded attempts dropped: dt_retry 1, backward-Euler redo 0, sdirk2 helper solves 0; E-floor created energy dropped (vet_pos_un, x volume) 0.000000e+00 / 0.000000e+00 / 0.000000e+00, vceil_de dropped 0.000000e+00 / 0.000000e+00 / 0.000000e+00
+<hydro> EOS floors (all ranks, accepted steps, RK-weighted): mass created x vol=0.000000e+00 energy created x vol=0.000000e+00 | FOFC first-order cell-stages=0.000000e+00
+<hydro> dfloor_flux_limit: outflow-limited cell-stages (accepted attempts)=0.000000e+00, their x1 momentum x vol removed=0.000000e+00, kinetic energy x vol made heat=0.000000e+00, momentum a lighter cell did not take (not moved) |dp| x vol=0.000000e+00
+elapsed=4.700265e+00 cycle=3 time=2.678571e-03 dt=8.928571e-04
+
+Terminating on cycle limit
+time=0.00267857142857 cycle=3
+tlim=0.1 nlim=3
+
+MeshBlock-cycles = 3
+cpu time used  = 4.54618930817
+main loop time (before the final outputs) = 4.49913549423
+zone-cycles/cpu_second = 172987.078125
+particle-updates/cpu_second = 0
+split_bval_fast: energy-only refreshes 0, full refreshes 0 (rank 0)
+<rad_vet> implicit energy solve: cells=0 iterations mean=0 max=0 FAILURES=0 (no bracket: 0)
+<rad_vet> flux_cone: cell-solves cut=580 momentum cut (x volume, signed)=3.02895422208e-17 -2.79593667333e-17 -1.41601706255e-30
+<rad_vet> vet-positivity: gas cell-solves=0 energy moved rad->gas=0 | E floor raises cell-solves=0 energy from gas=0 energy created=0 (code units x volume) [in discarded attempts, rolled back: 0] taken from the column's radiation (implicit_pos_floor_cons)=0 | gas raises paid by the kinetic energy (floor_from_ekin) cell-solves=0 energy=0 | hydro EOS floors energy created=0
+<rad_vet> time_scheme=sdirk2: stage steps=2 backward-Euler steps=1 stage fallbacks=0 face_fct calls=4 skipped(no face flux)=0 K1 flux from U^n=0 limited cells=2859 max rounds=31 withheld E x vol=1.12463121266e-10 left (Q<=0)=0 emptied (E < 0.1 E^n) cells=0 min E/E^n=0.1 stage start E raised from the gas=0 (gas at its floor=0) (rank 0: rounds=43 R exchanges=12) clean_wb_fct fired=0 rounds=0 kept=0 rotate_align shortened dt=4
+<rad_vet> time2_auto_be=16: skipped-stage BE steps=0 stage retries=0 (succeeded 0)
+<rad_vet> sdirk2 wall split (rank 0 s): clean stage steps 1.723396261 | failed stage attempts 0 | their BE redo 0 | auto_be steps 0 | other BE steps 0.803989347 | discarded dt_retry attempts 0

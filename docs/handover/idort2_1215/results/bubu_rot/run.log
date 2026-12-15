@@ -1,0 +1,640 @@
+
+Root grid = 1 x 1 x 1 MeshBlocks
+Total number of MeshBlocks = 1
+Number of logical  levels of refinement = 0 (1 levels total)
+Number of physical levels of refinement = 0 (1 levels total)
+Number of parallel ranks = 1
+<rad_vet> vet_gd_rotate_dt = auto: min(L/c, tlim/16) = 0.00625 (L = 1, recorded)
+<rad_vet> rotating set: one set per block of 0.00625, switched at step-aligned block boundaries; I^n remapped onto the new set (angular interpolation)
+<rad_vet>: transport=implicit (2-D) implicit_cfl=5.12 marshak_q=0.5
+         x1 boundaries: min=0 max=0 (0 marshak, 1 flux, 2 reflect, 3 periodic) flux_min=0 flux_max=0
+<rad_vet> closure = sc: short characteristics, 512 rays (double-Gauss nmu=8 x nphi=32)
+<rad_vet> time2_auto_be=16: after a stage fallback the next 1, 2, 4, ... 16 steps take the backward-Euler redo path at once
+<rad_vet> time_scheme=sdirk2 (g=0.292893; first step, restarts without the slope and failed stages take backward Euler)
+<rad_vet> clean_ray_cut: off (not sc rays on 3-D spherical polar without a reflecting top)
+<rad_vet>: c=10 closure=sc
+         kappa_p=100000 kappa_e=100000 kappa_f=100000 kappa_s=0 coupling=true gas_feedback=false arad=1
+         opacity= force_reference=none temp_unit_kelvin=1 rho_unit_cgs=1
+<time> dt_retry on: fac 0.5 max 8 ngood 0 grow 2 views minimal cap -1
+--- defaults ---
+  <mesh>/layout_invariant = true (default; fresh, restart)
+  <mesh>/layout_tile = 16 (fresh default)
+  <hydro>/split_c2p_once = true (default, fresh start and restart)
+  <time>/dt_retry = true (default)
+--- end defaults ---
+--- keys that differ from the default (file | cmdline | restart) ---
+  rad_vet/e_floor = 1.0e-30 (default 1.1754943508222875e-38) file
+  rad_vet/kappa_p = 1.0e5 (default 0) file
+  rad_vet/gas_feedback = false (default true) file
+  rad_vet/implicit_bc_x1min = marshak (default auto) file
+  rad_vet/implicit_bc_x1max = marshak (default auto) file
+  rad_vet/vet_nmu = 8 (default 4) file
+  rad_vet/vet_nphi = 32 (default 8) file
+  rad_vet/implicit_cfl = 5.12 (default -1) file
+  rad_vet/vet_gd_rotate_dt = 0.00625 (default 0) file
+--- end (9 keys) ---
+
+Setup complete, executing task list(s)...
+
+elapsed=7.812491e-02 cycle=0 time=0.000000e+00 dt=8.928571e-04
+<time> dt_retry checkpoint: 821 members, 272 Views (10 copied, 1.448515e+02 MB on rank 0): hyd.u0 1.065024e+01 hyd.w0 1.065024e+01 vet.vet_cell 5.964134e+01 vet.f0x1 2.134176e+00 vet.f0x2 2.134176e+00 vet.t2k1 1.704038e+01 vet.vet_prev 2.130048e+01 vet.t2pf1 6.390144e+00 vet.u0 8.520192e+00 vet.opac 6.390144e+00
+<rad_vet> vet_gd direction set: 512 directions; moment errors |sum w - 1| 1.776357e-15, |sum w n| 3.119182e-16, |sum w nn - I/3| 5.551115e-16 (rotated 3.885781e-16), 4th-moment anisotropy 3.608225e-16 (rotated 1.387779e-16)
+<rad_vet> vet_gd: exact per-shell lateral halo, band 54 cells (needed 54), per-shell depth mean 5.400000e+01
+<rad_vet> vet_gd: ragged per-shell band intensity array 1.082130e+00 GB on rank 0 (dense band 1.428328e+02 GB)
+<rad_vet> vet_gd: global-direction SC closure on the Cartesian slab, HEALPix nside 3 (512 directions); z-rotation every 0.006250 in time (0 = fixed), first angle 0.000000e+00; rank 0 wall ghost columns 0, direction maps exact 0 of 0 (the rest: nearest direction)
+<rad_vet> clean_halo_direct: ON, rank 0 copies 0 ghosts, sends 0 cells, receives 0 in 0 messages; on-rank ghosts by depth 0 0
+CLEAN cycle 0 t2s 1 it 0 (sum 37) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 0 t2s 1: y|E 0 rays 0 h+- 0 g+- 12363 kmem 0 opac table 0 nan 0 eint 0 ray S 0
+HRFLUX first-step closure 0: end state's moments change 1.359e+23, redone with them
+<rad_vet> vet_gd direction set: 512 directions; moment errors |sum w - 1| 1.776357e-15, |sum w n| 3.119182e-16, |sum w nn - I/3| 5.551115e-16 (rotated 3.885781e-16), 4th-moment anisotropy 3.608225e-16 (rotated 1.387779e-16)
+<rad_vet> vet_gd: exact per-shell lateral halo, band 54 cells (needed 54), per-shell depth mean 5.400000e+01
+<rad_vet> vet_gd: ragged per-shell band intensity array 1.082130e+00 GB on rank 0 (dense band 1.428328e+02 GB)
+<rad_vet> vet_gd: global-direction SC closure on the Cartesian slab, HEALPix nside 3 (512 directions); z-rotation every 0.006250 in time (0 = fixed), first angle 0.000000e+00; rank 0 wall ghost columns 0, direction maps exact 0 of 0 (the rest: nearest direction)
+CLEAN cycle 0 t2s 1 it 21 (sum 125) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 0 t2s 1: y|E 0 rays 0 h+- 0 g+- 45752 kmem 0 opac table 0 nan 0 eint 0 ray S 0
+HRFLUX first-step closure 1: end state's moments change 8.115e-09
+### WARNING: 4 input parameter(s) were never read by the code (typo, or a key AthenaK does not have?):
+###   mesh/ix3_bc = periodic
+###   mesh/ox3_bc = periodic
+###   meshblock/nx3 = 1
+###   rad_vet/vet_x1_npass = 4
+elapsed=2.829113e+00 cycle=1 time=8.928571e-04 dt=8.928571e-04
+CLEAN cycle 1 t2s 2 it 10 (sum 37) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 1 t2s 2: y|E 0 rays 0 h+- 0 g+- 90180 kmem 9108 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 1 t2s 3 it 11 (sum 38) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 1 t2s 3: y|E 0 rays 0 h+- 0 g+- 86986 kmem 5285 opac table 0 nan 0 eint 0 ray S 0
+elapsed=3.955525e+00 cycle=2 time=1.785714e-03 dt=8.928571e-04
+<rad_vet> closure line halvings: scope 2 (x1 shell; closure_line_scope 2)
+CLEAN cycle 2 t2s 2 it 9 (sum 44) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 2 t2s 2: y|E 0 rays 0 h+- 0 g+- 42303 kmem 11030 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 2 t2s 3 it 10 (sum 47) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 2 t2s 3: y|E 0 rays 0 h+- 0 g+- 82044 kmem 12681 opac table 0 nan 0 eint 0 ray S 0
+elapsed=4.554839e+00 cycle=3 time=2.678571e-03 dt=8.928571e-04
+CLEAN cycle 3 t2s 2 it 10 (sum 35) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 3 t2s 2: y|E 0 rays 0 h+- 0 g+- 39431 kmem 12872 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 3 t2s 3 it 9 (sum 48) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 3 t2s 3: y|E 0 rays 0 h+- 0 g+- 76548 kmem 13968 opac table 0 nan 0 eint 0 ray S 0
+elapsed=5.148654e+00 cycle=4 time=3.571429e-03 dt=8.928571e-04
+CLEAN cycle 4 t2s 2 it 9 (sum 33) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 4 t2s 2: y|E 0 rays 0 h+- 0 g+- 36818 kmem 14182 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 4 t2s 3 it 9 (sum 50) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 4 t2s 3: y|E 0 rays 0 h+- 0 g+- 71554 kmem 15299 opac table 0 nan 0 eint 0 ray S 0
+elapsed=5.742961e+00 cycle=5 time=4.464286e-03 dt=8.928571e-04
+CLEAN cycle 5 t2s 2 it 9 (sum 35) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 5 t2s 2: y|E 0 rays 0 h+- 0 g+- 34438 kmem 15571 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 5 t2s 3 it 10 (sum 49) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 5 t2s 3: y|E 0 rays 0 h+- 0 g+- 66907 kmem 16668 opac table 0 nan 0 eint 0 ray S 0
+elapsed=6.384509e+00 cycle=6 time=5.357143e-03 dt=8.928571e-04
+CLEAN cycle 6 t2s 2 it 10 (sum 36) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 6 t2s 2: y|E 0 rays 0 h+- 0 g+- 32176 kmem 16887 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 6 t2s 3 it 9 (sum 52) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 6 t2s 3: y|E 0 rays 0 h+- 0 g+- 62441 kmem 17745 opac table 0 nan 0 eint 0 ray S 0
+elapsed=6.980193e+00 cycle=7 time=6.250000e-03 dt=8.928571e-04
+<rad_vet> I^n remap (structured, rows) of I(n) = 1 + 0.5 n.a + 0.25 (nx^2 - ny^2), 0.000000e+00 -> 7.050613e-02: max |error| 3.648354e-03, E error 8.881784e-16, |F_b - F_a|/E 5.910279e-04, nearest-direction fallbacks 0
+CLEAN cycle 7 t2s 2 it 9 (sum 39) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 7 t2s 2: y|E 0 rays 0 h+- 0 g+- 88025 kmem 17418 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 7 t2s 3 it 8 (sum 49) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 7 t2s 3: y|E 0 rays 0 h+- 0 g+- 56191 kmem 16696 opac table 0 nan 0 eint 0 ray S 0
+elapsed=8.693444e+00 cycle=8 time=7.142857e-03 dt=8.928571e-04
+CLEAN cycle 8 t2s 2 it 9 (sum 50) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 8 t2s 2: y|E 0 rays 0 h+- 0 g+- 52997 kmem 16459 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 8 t2s 3 it 8 (sum 48) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 8 t2s 3: y|E 0 rays 0 h+- 0 g+- 50788 kmem 16320 opac table 0 nan 0 eint 0 ray S 0
+elapsed=1.039635e+01 cycle=9 time=8.035714e-03 dt=8.928571e-04
+CLEAN cycle 9 t2s 2 it 7 (sum 31) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 9 t2s 2: y|E 0 rays 0 h+- 0 g+- 24200 kmem 16203 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 9 t2s 3 it 9 (sum 43) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 9 t2s 3: y|E 0 rays 0 h+- 0 g+- 45568 kmem 15927 opac table 0 nan 0 eint 0 ray S 0
+elapsed=1.099361e+01 cycle=10 time=8.928571e-03 dt=8.928571e-04
+CLEAN cycle 10 t2s 2 it 10 (sum 26) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 10 t2s 2: y|E 0 rays 0 h+- 0 g+- 20981 kmem 15595 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 10 t2s 3 it 7 (sum 41) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 10 t2s 3: y|E 0 rays 0 h+- 0 g+- 39811 kmem 15180 opac table 0 nan 0 eint 0 ray S 0
+elapsed=1.158222e+01 cycle=11 time=9.821429e-03 dt=8.928571e-04
+CLEAN cycle 11 t2s 2 it 8 (sum 25) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 11 t2s 2: y|E 0 rays 0 h+- 0 g+- 18520 kmem 14862 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 11 t2s 3 it 2 (sum 36) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 11 t2s 3: y|E 0 rays 0 h+- 0 g+- 35352 kmem 14892 opac table 0 nan 0 eint 0 ray S 0
+elapsed=1.221163e+01 cycle=12 time=1.071429e-02 dt=8.928571e-04
+CLEAN cycle 12 t2s 2 it 2 (sum 19) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 12 t2s 2: y|E 0 rays 0 h+- 0 g+- 16537 kmem 14640 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 12 t2s 3 it 2 (sum 36) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 12 t2s 3: y|E 0 rays 0 h+- 0 g+- 31763 kmem 14927 opac table 0 nan 0 eint 0 ray S 0
+elapsed=1.279018e+01 cycle=13 time=1.160714e-02 dt=8.928571e-04
+CLEAN cycle 13 t2s 2 it 2 (sum 20) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 13 t2s 2: y|E 0 rays 0 h+- 0 g+- 15028 kmem 14896 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 13 t2s 3 it 2 (sum 36) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 13 t2s 3: y|E 0 rays 0 h+- 0 g+- 29165 kmem 15154 opac table 0 nan 0 eint 0 ray S 0
+elapsed=1.336867e+01 cycle=14 time=1.250000e-02 dt=8.928571e-04
+CLEAN cycle 14 t2s 2 it 6 (sum 41) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 14 t2s 2: y|E 0 rays 0 h+- 0 g+- 40527 kmem 15080 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 14 t2s 3 it 2 (sum 37) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 14 t2s 3: y|E 0 rays 0 h+- 0 g+- 25712 kmem 15453 opac table 0 nan 0 eint 0 ray S 0
+elapsed=1.507618e+01 cycle=15 time=1.339286e-02 dt=8.928571e-04
+CLEAN cycle 15 t2s 2 it 1 (sum 37) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 15 t2s 2: y|E 0 rays 0 h+- 0 g+- 24211 kmem 15614 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 15 t2s 3 it 2 (sum 40) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 15 t2s 3: y|E 0 rays 0 h+- 0 g+- 23497 kmem 16096 opac table 0 nan 0 eint 0 ray S 0
+elapsed=1.619718e+01 cycle=16 time=1.428571e-02 dt=8.928571e-04
+CLEAN cycle 16 t2s 2 it 2 (sum 20) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 16 t2s 2: y|E 0 rays 0 h+- 0 g+- 11255 kmem 16325 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 16 t2s 3 it 2 (sum 41) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 16 t2s 3: y|E 0 rays 0 h+- 0 g+- 21607 kmem 16928 opac table 0 nan 0 eint 0 ray S 0
+elapsed=1.682740e+01 cycle=17 time=1.517857e-02 dt=8.928571e-04
+CLEAN cycle 17 t2s 2 it 2 (sum 22) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 17 t2s 2: y|E 0 rays 0 h+- 0 g+- 10176 kmem 17136 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 17 t2s 3 it 2 (sum 40) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 17 t2s 3: y|E 0 rays 0 h+- 0 g+- 19604 kmem 17737 opac table 0 nan 0 eint 0 ray S 0
+elapsed=1.740840e+01 cycle=18 time=1.607143e-02 dt=8.928571e-04
+CLEAN cycle 18 t2s 2 it 2 (sum 22) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 18 t2s 2: y|E 0 rays 0 h+- 0 g+- 9310 kmem 17989 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 18 t2s 3 it 2 (sum 40) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 18 t2s 3: y|E 0 rays 0 h+- 0 g+- 18087 kmem 18739 opac table 0 nan 0 eint 0 ray S 0
+elapsed=1.807933e+01 cycle=19 time=1.696429e-02 dt=8.928571e-04
+CLEAN cycle 19 t2s 2 it 2 (sum 21) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 19 t2s 2: y|E 0 rays 0 h+- 0 g+- 8675 kmem 18951 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 19 t2s 3 it 2 (sum 38) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 19 t2s 3: y|E 0 rays 0 h+- 0 g+- 16921 kmem 19596 opac table 0 nan 0 eint 0 ray S 0
+elapsed=1.866144e+01 cycle=20 time=1.785714e-02 dt=8.928571e-04
+CLEAN cycle 20 t2s 2 it 2 (sum 21) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 20 t2s 2: y|E 0 rays 0 h+- 0 g+- 8151 kmem 19838 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 20 t2s 3 it 2 (sum 41) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 20 t2s 3: y|E 0 rays 0 h+- 0 g+- 15882 kmem 20545 opac table 0 nan 0 eint 0 ray S 0
+elapsed=1.926906e+01 cycle=21 time=1.875000e-02 dt=8.928571e-04
+CLEAN cycle 21 t2s 2 it 1 (sum 37) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 21 t2s 2: y|E 0 rays 0 h+- 0 g+- 22099 kmem 20801 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 21 t2s 3 it 2 (sum 39) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 21 t2s 3: y|E 0 rays 0 h+- 0 g+- 14077 kmem 21444 opac table 0 nan 0 eint 0 ray S 0
+elapsed=2.100172e+01 cycle=22 time=1.964286e-02 dt=8.928571e-04
+CLEAN cycle 22 t2s 2 it 1 (sum 37) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 22 t2s 2: y|E 0 rays 0 h+- 0 g+- 13320 kmem 21738 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 22 t2s 3 it 2 (sum 38) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 22 t2s 3: y|E 0 rays 0 h+- 0 g+- 12882 kmem 22361 opac table 0 nan 0 eint 0 ray S 0
+elapsed=2.216757e+01 cycle=23 time=2.053571e-02 dt=8.928571e-04
+CLEAN cycle 23 t2s 2 it 3 (sum 22) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 23 t2s 2: y|E 0 rays 0 h+- 0 g+- 6097 kmem 22517 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 23 t2s 3 it 2 (sum 40) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 23 t2s 3: y|E 0 rays 0 h+- 0 g+- 11688 kmem 22849 opac table 0 nan 0 eint 0 ray S 0
+elapsed=2.274685e+01 cycle=24 time=2.142857e-02 dt=8.928571e-04
+CLEAN cycle 24 t2s 2 it 2 (sum 22) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 24 t2s 2: y|E 0 rays 0 h+- 0 g+- 5460 kmem 22976 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 24 t2s 3 it 2 (sum 40) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 24 t2s 3: y|E 0 rays 0 h+- 0 g+- 10479 kmem 23199 opac table 0 nan 0 eint 0 ray S 0
+elapsed=2.332645e+01 cycle=25 time=2.232143e-02 dt=8.928571e-04
+CLEAN cycle 25 t2s 2 it 2 (sum 23) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 25 t2s 2: y|E 0 rays 0 h+- 0 g+- 4908 kmem 23312 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 25 t2s 3 it 2 (sum 38) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 25 t2s 3: y|E 0 rays 0 h+- 0 g+- 9425 kmem 23493 opac table 0 nan 0 eint 0 ray S 0
+elapsed=2.390546e+01 cycle=26 time=2.321429e-02 dt=8.928571e-04
+CLEAN cycle 26 t2s 2 it 2 (sum 21) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 26 t2s 2: y|E 0 rays 0 h+- 0 g+- 4412 kmem 23550 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 26 t2s 3 it 2 (sum 39) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 26 t2s 3: y|E 0 rays 0 h+- 0 g+- 8482 kmem 23798 opac table 0 nan 0 eint 0 ray S 0
+elapsed=2.448335e+01 cycle=27 time=2.410714e-02 dt=8.928571e-04
+CLEAN cycle 27 t2s 2 it 2 (sum 21) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 27 t2s 2: y|E 0 rays 0 h+- 0 g+- 3976 kmem 23911 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 27 t2s 3 it 2 (sum 38) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 27 t2s 3: y|E 0 rays 0 h+- 0 g+- 7644 kmem 24137 opac table 0 nan 0 eint 0 ray S 0
+elapsed=2.511801e+01 cycle=28 time=2.500000e-02 dt=8.928571e-04
+CLEAN cycle 28 t2s 2 it 2 (sum 43) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 28 t2s 2: y|E 0 rays 0 h+- 0 g+- 10422 kmem 24157 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 28 t2s 3 it 2 (sum 37) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 28 t2s 3: y|E 0 rays 0 h+- 0 g+- 6619 kmem 24505 opac table 0 nan 0 eint 0 ray S 0
+elapsed=2.682327e+01 cycle=29 time=2.589286e-02 dt=8.928571e-04
+CLEAN cycle 29 t2s 2 it 1 (sum 35) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 29 t2s 2: y|E 0 rays 0 h+- 0 g+- 6250 kmem 24697 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 29 t2s 3 it 2 (sum 37) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 29 t2s 3: y|E 0 rays 0 h+- 0 g+- 6096 kmem 25072 opac table 0 nan 0 eint 0 ray S 0
+elapsed=2.794072e+01 cycle=30 time=2.678571e-02 dt=8.928571e-04
+CLEAN cycle 30 t2s 2 it 2 (sum 20) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 30 t2s 2: y|E 0 rays 0 h+- 0 g+- 2938 kmem 25301 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 30 t2s 3 it 2 (sum 37) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 30 t2s 3: y|E 0 rays 0 h+- 0 g+- 5748 kmem 25670 opac table 0 nan 0 eint 0 ray S 0
+elapsed=2.851722e+01 cycle=31 time=2.767857e-02 dt=8.928571e-04
+CLEAN cycle 31 t2s 2 it 1 (sum 19) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 31 t2s 2: y|E 0 rays 0 h+- 0 g+- 2766 kmem 25887 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 31 t2s 3 it 2 (sum 35) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 31 t2s 3: y|E 0 rays 0 h+- 0 g+- 5382 kmem 26164 opac table 0 nan 0 eint 0 ray S 0
+elapsed=2.909309e+01 cycle=32 time=2.857143e-02 dt=8.928571e-04
+CLEAN cycle 32 t2s 2 it 1 (sum 19) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 32 t2s 2: y|E 0 rays 0 h+- 0 g+- 2584 kmem 26284 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 32 t2s 3 it 2 (sum 37) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 32 t2s 3: y|E 0 rays 0 h+- 0 g+- 5061 kmem 26532 opac table 0 nan 0 eint 0 ray S 0
+elapsed=2.966969e+01 cycle=33 time=2.946429e-02 dt=8.928571e-04
+CLEAN cycle 33 t2s 2 it 1 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 33 t2s 2: y|E 0 rays 0 h+- 0 g+- 2430 kmem 26614 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 33 t2s 3 it 2 (sum 34) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 33 t2s 3: y|E 0 rays 0 h+- 0 g+- 4739 kmem 26841 opac table 0 nan 0 eint 0 ray S 0
+elapsed=3.029147e+01 cycle=34 time=3.035714e-02 dt=8.928571e-04
+CLEAN cycle 34 t2s 2 it 1 (sum 17) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 34 t2s 2: y|E 0 rays 0 h+- 0 g+- 2279 kmem 26943 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 34 t2s 3 it 2 (sum 34) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 34 t2s 3: y|E 0 rays 0 h+- 0 g+- 4458 kmem 27180 opac table 0 nan 0 eint 0 ray S 0
+elapsed=3.086535e+01 cycle=35 time=3.125000e-02 dt=8.928571e-04
+CLEAN cycle 35 t2s 2 it 2 (sum 38) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 35 t2s 2: y|E 0 rays 0 h+- 0 g+- 6330 kmem 27189 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 35 t2s 3 it 2 (sum 31) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 35 t2s 3: y|E 0 rays 0 h+- 0 g+- 4097 kmem 27486 opac table 0 nan 0 eint 0 ray S 0
+elapsed=3.256514e+01 cycle=36 time=3.214286e-02 dt=8.928571e-04
+CLEAN cycle 36 t2s 2 it 1 (sum 28) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 36 t2s 2: y|E 0 rays 0 h+- 0 g+- 3977 kmem 27703 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 36 t2s 3 it 2 (sum 29) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 36 t2s 3: y|E 0 rays 0 h+- 0 g+- 3903 kmem 28125 opac table 0 nan 0 eint 0 ray S 0
+elapsed=3.369431e+01 cycle=37 time=3.303571e-02 dt=8.928571e-04
+CLEAN cycle 37 t2s 2 it 2 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 37 t2s 2: y|E 0 rays 0 h+- 0 g+- 1897 kmem 28340 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 37 t2s 3 it 2 (sum 29) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 37 t2s 3: y|E 0 rays 0 h+- 0 g+- 3706 kmem 28595 opac table 0 nan 0 eint 0 ray S 0
+elapsed=3.426879e+01 cycle=38 time=3.392857e-02 dt=8.928571e-04
+CLEAN cycle 38 t2s 2 it 2 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 38 t2s 2: y|E 0 rays 0 h+- 0 g+- 1783 kmem 28821 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 38 t2s 3 it 2 (sum 28) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 38 t2s 3: y|E 0 rays 0 h+- 0 g+- 3503 kmem 29187 opac table 0 nan 0 eint 0 ray S 0
+elapsed=3.483798e+01 cycle=39 time=3.482143e-02 dt=8.928571e-04
+CLEAN cycle 39 t2s 2 it 2 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 39 t2s 2: y|E 0 rays 0 h+- 0 g+- 1699 kmem 29321 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 39 t2s 3 it 2 (sum 25) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 39 t2s 3: y|E 0 rays 0 h+- 0 g+- 3323 kmem 29606 opac table 0 nan 0 eint 0 ray S 0
+elapsed=3.545262e+01 cycle=40 time=3.571429e-02 dt=8.928571e-04
+CLEAN cycle 40 t2s 2 it 2 (sum 13) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 40 t2s 2: y|E 0 rays 0 h+- 0 g+- 1613 kmem 29778 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 40 t2s 3 it 2 (sum 24) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 40 t2s 3: y|E 0 rays 0 h+- 0 g+- 3168 kmem 30232 opac table 0 nan 0 eint 0 ray S 0
+elapsed=3.601944e+01 cycle=41 time=3.660714e-02 dt=8.928571e-04
+CLEAN cycle 41 t2s 2 it 2 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 41 t2s 2: y|E 0 rays 0 h+- 0 g+- 1535 kmem 30422 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 41 t2s 3 it 2 (sum 22) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 41 t2s 3: y|E 0 rays 0 h+- 0 g+- 3008 kmem 30725 opac table 0 nan 0 eint 0 ray S 0
+elapsed=3.658534e+01 cycle=42 time=3.750000e-02 dt=8.928571e-04
+CLEAN cycle 42 t2s 2 it 1 (sum 25) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 42 t2s 2: y|E 0 rays 0 h+- 0 g+- 4287 kmem 30831 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 42 t2s 3 it 2 (sum 22) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 42 t2s 3: y|E 0 rays 0 h+- 0 g+- 2773 kmem 30904 opac table 0 nan 0 eint 0 ray S 0
+elapsed=3.827184e+01 cycle=43 time=3.839286e-02 dt=8.928571e-04
+CLEAN cycle 43 t2s 2 it 1 (sum 20) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 43 t2s 2: y|E 0 rays 0 h+- 0 g+- 2668 kmem 30941 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 43 t2s 3 it 2 (sum 21) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 43 t2s 3: y|E 0 rays 0 h+- 0 g+- 2619 kmem 31096 opac table 0 nan 0 eint 0 ray S 0
+elapsed=3.937168e+01 cycle=44 time=3.928571e-02 dt=8.928571e-04
+CLEAN cycle 44 t2s 2 it 1 (sum 10) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 44 t2s 2: y|E 0 rays 0 h+- 0 g+- 1266 kmem 31160 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 44 t2s 3 it 2 (sum 20) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 44 t2s 3: y|E 0 rays 0 h+- 0 g+- 2488 kmem 31081 opac table 0 nan 0 eint 0 ray S 0
+elapsed=3.998213e+01 cycle=45 time=4.017857e-02 dt=8.928571e-04
+CLEAN cycle 45 t2s 2 it 2 (sum 11) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 45 t2s 2: y|E 0 rays 0 h+- 0 g+- 1208 kmem 31117 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 45 t2s 3 it 2 (sum 20) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 45 t2s 3: y|E 0 rays 0 h+- 0 g+- 2369 kmem 31104 opac table 0 nan 0 eint 0 ray S 0
+elapsed=4.054592e+01 cycle=46 time=4.107143e-02 dt=8.928571e-04
+CLEAN cycle 46 t2s 2 it 2 (sum 11) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 46 t2s 2: y|E 0 rays 0 h+- 0 g+- 1148 kmem 31137 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 46 t2s 3 it 2 (sum 21) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 46 t2s 3: y|E 0 rays 0 h+- 0 g+- 2258 kmem 31236 opac table 0 nan 0 eint 0 ray S 0
+elapsed=4.110829e+01 cycle=47 time=4.196429e-02 dt=8.928571e-04
+CLEAN cycle 47 t2s 2 it 2 (sum 10) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 47 t2s 2: y|E 0 rays 0 h+- 0 g+- 1094 kmem 31295 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 47 t2s 3 it 2 (sum 19) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 47 t2s 3: y|E 0 rays 0 h+- 0 g+- 2148 kmem 31414 opac table 0 nan 0 eint 0 ray S 0
+elapsed=4.166959e+01 cycle=48 time=4.285714e-02 dt=8.928571e-04
+CLEAN cycle 48 t2s 2 it 2 (sum 11) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 48 t2s 2: y|E 0 rays 0 h+- 0 g+- 1041 kmem 31537 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 48 t2s 3 it 2 (sum 20) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 48 t2s 3: y|E 0 rays 0 h+- 0 g+- 2031 kmem 31633 opac table 0 nan 0 eint 0 ray S 0
+elapsed=4.223264e+01 cycle=49 time=4.375000e-02 dt=8.928571e-04
+CLEAN cycle 49 t2s 2 it 2 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 49 t2s 2: y|E 0 rays 0 h+- 0 g+- 2841 kmem 31618 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 49 t2s 3 it 2 (sum 20) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 49 t2s 3: y|E 0 rays 0 h+- 0 g+- 1824 kmem 31622 opac table 0 nan 0 eint 0 ray S 0
+elapsed=4.391221e+01 cycle=50 time=4.464286e-02 dt=8.928571e-04
+CLEAN cycle 50 t2s 2 it 1 (sum 17) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 50 t2s 2: y|E 0 rays 0 h+- 0 g+- 1740 kmem 31766 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 50 t2s 3 it 2 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 50 t2s 3: y|E 0 rays 0 h+- 0 g+- 1696 kmem 31927 opac table 0 nan 0 eint 0 ray S 0
+elapsed=4.505620e+01 cycle=51 time=4.553571e-02 dt=8.928571e-04
+CLEAN cycle 51 t2s 2 it 3 (sum 12) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 51 t2s 2: y|E 0 rays 0 h+- 0 g+- 801 kmem 32002 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 51 t2s 3 it 2 (sum 19) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 51 t2s 3: y|E 0 rays 0 h+- 0 g+- 1558 kmem 32009 opac table 0 nan 0 eint 0 ray S 0
+elapsed=4.561805e+01 cycle=52 time=4.642857e-02 dt=8.928571e-04
+CLEAN cycle 52 t2s 2 it 2 (sum 10) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 52 t2s 2: y|E 0 rays 0 h+- 0 g+- 743 kmem 32060 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 52 t2s 3 it 2 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 52 t2s 3: y|E 0 rays 0 h+- 0 g+- 1423 kmem 32023 opac table 0 nan 0 eint 0 ray S 0
+elapsed=4.617783e+01 cycle=53 time=4.732143e-02 dt=8.928571e-04
+CLEAN cycle 53 t2s 2 it 2 (sum 10) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 53 t2s 2: y|E 0 rays 0 h+- 0 g+- 661 kmem 32055 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 53 t2s 3 it 2 (sum 20) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 53 t2s 3: y|E 0 rays 0 h+- 0 g+- 1283 kmem 32088 opac table 0 nan 0 eint 0 ray S 0
+elapsed=4.673940e+01 cycle=54 time=4.821429e-02 dt=8.928571e-04
+CLEAN cycle 54 t2s 2 it 2 (sum 10) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 54 t2s 2: y|E 0 rays 0 h+- 0 g+- 612 kmem 32121 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 54 t2s 3 it 2 (sum 20) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 54 t2s 3: y|E 0 rays 0 h+- 0 g+- 1188 kmem 32132 opac table 0 nan 0 eint 0 ray S 0
+elapsed=4.730100e+01 cycle=55 time=4.910714e-02 dt=8.928571e-04
+CLEAN cycle 55 t2s 2 it 2 (sum 10) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 55 t2s 2: y|E 0 rays 0 h+- 0 g+- 564 kmem 32224 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 55 t2s 3 it 2 (sum 21) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 55 t2s 3: y|E 0 rays 0 h+- 0 g+- 1096 kmem 32253 opac table 0 nan 0 eint 0 ray S 0
+elapsed=4.791062e+01 cycle=56 time=5.000000e-02 dt=8.928571e-04
+CLEAN cycle 56 t2s 2 it 1 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 56 t2s 2: y|E 0 rays 0 h+- 0 g+- 1517 kmem 32279 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 56 t2s 3 it 2 (sum 20) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 56 t2s 3: y|E 0 rays 0 h+- 0 g+- 958 kmem 32398 opac table 0 nan 0 eint 0 ray S 0
+elapsed=4.959054e+01 cycle=57 time=5.089286e-02 dt=8.928571e-04
+CLEAN cycle 57 t2s 2 it 1 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 57 t2s 2: y|E 0 rays 0 h+- 0 g+- 887 kmem 32556 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 57 t2s 3 it 2 (sum 19) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 57 t2s 3: y|E 0 rays 0 h+- 0 g+- 856 kmem 32799 opac table 0 nan 0 eint 0 ray S 0
+elapsed=5.068773e+01 cycle=58 time=5.178571e-02 dt=8.928571e-04
+CLEAN cycle 58 t2s 2 it 1 (sum 10) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 58 t2s 2: y|E 0 rays 0 h+- 0 g+- 396 kmem 32951 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 58 t2s 3 it 2 (sum 19) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 58 t2s 3: y|E 0 rays 0 h+- 0 g+- 758 kmem 33105 opac table 0 nan 0 eint 0 ray S 0
+elapsed=5.124831e+01 cycle=59 time=5.267857e-02 dt=8.928571e-04
+CLEAN cycle 59 t2s 2 it 2 (sum 10) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 59 t2s 2: y|E 0 rays 0 h+- 0 g+- 353 kmem 33256 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 59 t2s 3 it 2 (sum 20) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 59 t2s 3: y|E 0 rays 0 h+- 0 g+- 679 kmem 33413 opac table 0 nan 0 eint 0 ray S 0
+elapsed=5.180909e+01 cycle=60 time=5.357143e-02 dt=8.928571e-04
+CLEAN cycle 60 t2s 2 it 2 (sum 10) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 60 t2s 2: y|E 0 rays 0 h+- 0 g+- 315 kmem 33493 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 60 t2s 3 it 2 (sum 20) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 60 t2s 3: y|E 0 rays 0 h+- 0 g+- 600 kmem 33638 opac table 0 nan 0 eint 0 ray S 0
+elapsed=5.237017e+01 cycle=61 time=5.446429e-02 dt=8.928571e-04
+CLEAN cycle 61 t2s 2 it 1 (sum 9) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 61 t2s 2: y|E 0 rays 0 h+- 0 g+- 272 kmem 33711 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 61 t2s 3 it 2 (sum 20) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 61 t2s 3: y|E 0 rays 0 h+- 0 g+- 511 kmem 33795 opac table 0 nan 0 eint 0 ray S 0
+elapsed=5.298780e+01 cycle=62 time=5.535714e-02 dt=8.928571e-04
+CLEAN cycle 62 t2s 2 it 1 (sum 9) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 62 t2s 2: y|E 0 rays 0 h+- 0 g+- 234 kmem 33842 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 62 t2s 3 it 2 (sum 19) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 62 t2s 3: y|E 0 rays 0 h+- 0 g+- 437 kmem 33910 opac table 0 nan 0 eint 0 ray S 0
+elapsed=5.354788e+01 cycle=63 time=5.625000e-02 dt=8.928571e-04
+CLEAN cycle 63 t2s 2 it 2 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 63 t2s 2: y|E 0 rays 0 h+- 0 g+- 575 kmem 33930 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 63 t2s 3 it 2 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 63 t2s 3: y|E 0 rays 0 h+- 0 g+- 366 kmem 33988 opac table 0 nan 0 eint 0 ray S 0
+elapsed=5.522570e+01 cycle=64 time=5.714286e-02 dt=8.928571e-04
+CLEAN cycle 64 t2s 2 it 1 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 64 t2s 2: y|E 0 rays 0 h+- 0 g+- 339 kmem 34085 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 64 t2s 3 it 2 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 64 t2s 3: y|E 0 rays 0 h+- 0 g+- 327 kmem 34236 opac table 0 nan 0 eint 0 ray S 0
+elapsed=5.632216e+01 cycle=65 time=5.803571e-02 dt=8.928571e-04
+CLEAN cycle 65 t2s 2 it 1 (sum 9) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 65 t2s 2: y|E 0 rays 0 h+- 0 g+- 154 kmem 34303 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 65 t2s 3 it 2 (sum 19) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 65 t2s 3: y|E 0 rays 0 h+- 0 g+- 288 kmem 34453 opac table 0 nan 0 eint 0 ray S 0
+elapsed=5.688405e+01 cycle=66 time=5.892857e-02 dt=8.928571e-04
+CLEAN cycle 66 t2s 2 it 1 (sum 9) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 66 t2s 2: y|E 0 rays 0 h+- 0 g+- 127 kmem 34578 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 66 t2s 3 it 1 (sum 17) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 66 t2s 3: y|E 0 rays 0 h+- 0 g+- 233 kmem 34736 opac table 0 nan 0 eint 0 ray S 0
+elapsed=5.744372e+01 cycle=67 time=5.982143e-02 dt=8.928571e-04
+CLEAN cycle 67 t2s 2 it 2 (sum 10) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 67 t2s 2: y|E 0 rays 0 h+- 0 g+- 101 kmem 34922 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 67 t2s 3 it 2 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 67 t2s 3: y|E 0 rays 0 h+- 0 g+- 192 kmem 35207 opac table 0 nan 0 eint 0 ray S 0
+elapsed=5.804943e+01 cycle=68 time=6.071429e-02 dt=8.928571e-04
+CLEAN cycle 68 t2s 2 it 2 (sum 10) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 68 t2s 2: y|E 0 rays 0 h+- 0 g+- 88 kmem 35387 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 68 t2s 3 it 2 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 68 t2s 3: y|E 0 rays 0 h+- 0 g+- 165 kmem 35761 opac table 0 nan 0 eint 0 ray S 0
+elapsed=5.860944e+01 cycle=69 time=6.160714e-02 dt=8.928571e-04
+CLEAN cycle 69 t2s 2 it 1 (sum 8) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 69 t2s 2: y|E 0 rays 0 h+- 0 g+- 74 kmem 35911 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 69 t2s 3 it 2 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 69 t2s 3: y|E 0 rays 0 h+- 0 g+- 142 kmem 36260 opac table 0 nan 0 eint 0 ray S 0
+elapsed=5.916873e+01 cycle=70 time=6.250000e-02 dt=8.928571e-04
+CLEAN cycle 70 t2s 2 it 2 (sum 17) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 70 t2s 2: y|E 0 rays 0 h+- 0 g+- 198 kmem 36373 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 70 t2s 3 it 2 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 70 t2s 3: y|E 0 rays 0 h+- 0 g+- 124 kmem 36724 opac table 0 nan 0 eint 0 ray S 0
+elapsed=6.084495e+01 cycle=71 time=6.339286e-02 dt=8.928571e-04
+CLEAN cycle 71 t2s 2 it 1 (sum 16) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 71 t2s 2: y|E 0 rays 0 h+- 0 g+- 109 kmem 36885 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 71 t2s 3 it 2 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 71 t2s 3: y|E 0 rays 0 h+- 0 g+- 103 kmem 37169 opac table 0 nan 0 eint 0 ray S 0
+elapsed=6.193985e+01 cycle=72 time=6.428571e-02 dt=8.928571e-04
+CLEAN cycle 72 t2s 2 it 1 (sum 9) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 72 t2s 2: y|E 0 rays 0 h+- 0 g+- 44 kmem 37311 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 72 t2s 3 it 2 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 72 t2s 3: y|E 0 rays 0 h+- 0 g+- 82 kmem 37606 opac table 0 nan 0 eint 0 ray S 0
+elapsed=6.255110e+01 cycle=73 time=6.517857e-02 dt=8.928571e-04
+CLEAN cycle 73 t2s 2 it 1 (sum 9) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 73 t2s 2: y|E 0 rays 0 h+- 0 g+- 35 kmem 37767 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 73 t2s 3 it 2 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 73 t2s 3: y|E 0 rays 0 h+- 0 g+- 65 kmem 38049 opac table 0 nan 0 eint 0 ray S 0
+elapsed=6.311068e+01 cycle=74 time=6.607143e-02 dt=8.928571e-04
+CLEAN cycle 74 t2s 2 it 1 (sum 9) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 74 t2s 2: y|E 0 rays 0 h+- 0 g+- 28 kmem 38211 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 74 t2s 3 it 2 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 74 t2s 3: y|E 0 rays 0 h+- 0 g+- 51 kmem 38519 opac table 0 nan 0 eint 0 ray S 0
+elapsed=6.367016e+01 cycle=75 time=6.696429e-02 dt=8.928571e-04
+CLEAN cycle 75 t2s 2 it 1 (sum 9) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 75 t2s 2: y|E 0 rays 0 h+- 0 g+- 21 kmem 38722 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 75 t2s 3 it 2 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 75 t2s 3: y|E 0 rays 0 h+- 0 g+- 39 kmem 39051 opac table 0 nan 0 eint 0 ray S 0
+elapsed=6.422953e+01 cycle=76 time=6.785714e-02 dt=8.928571e-04
+CLEAN cycle 76 t2s 2 it 1 (sum 9) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 76 t2s 2: y|E 0 rays 0 h+- 0 g+- 16 kmem 39175 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 76 t2s 3 it 2 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 76 t2s 3: y|E 0 rays 0 h+- 0 g+- 32 kmem 39551 opac table 0 nan 0 eint 0 ray S 0
+elapsed=6.478869e+01 cycle=77 time=6.875000e-02 dt=8.928571e-04
+CLEAN cycle 77 t2s 2 it 1 (sum 16) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 77 t2s 2: y|E 0 rays 0 h+- 0 g+- 48 kmem 39649 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 77 t2s 3 it 2 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 77 t2s 3: y|E 0 rays 0 h+- 0 g+- 31 kmem 40010 opac table 0 nan 0 eint 0 ray S 0
+elapsed=6.646546e+01 cycle=78 time=6.964286e-02 dt=8.928571e-04
+CLEAN cycle 78 t2s 2 it 1 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 78 t2s 2: y|E 0 rays 0 h+- 0 g+- 30 kmem 40241 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 78 t2s 3 it 2 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 78 t2s 3: y|E 0 rays 0 h+- 0 g+- 31 kmem 40649 opac table 0 nan 0 eint 0 ray S 0
+elapsed=6.761681e+01 cycle=79 time=7.053571e-02 dt=8.928571e-04
+CLEAN cycle 79 t2s 2 it 1 (sum 8) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 79 t2s 2: y|E 0 rays 0 h+- 0 g+- 16 kmem 40815 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 79 t2s 3 it 2 (sum 18) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 79 t2s 3: y|E 0 rays 0 h+- 0 g+- 32 kmem 41261 opac table 0 nan 0 eint 0 ray S 0
+elapsed=6.817569e+01 cycle=80 time=7.142857e-02 dt=8.928571e-04
+CLEAN cycle 80 t2s 2 it 1 (sum 8) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 80 t2s 2: y|E 0 rays 0 h+- 0 g+- 16 kmem 41495 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 80 t2s 3 it 2 (sum 17) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 80 t2s 3: y|E 0 rays 0 h+- 0 g+- 34 kmem 42048 opac table 0 nan 0 eint 0 ray S 0
+elapsed=6.873433e+01 cycle=81 time=7.232143e-02 dt=8.928571e-04
+CLEAN cycle 81 t2s 2 it 1 (sum 8) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 81 t2s 2: y|E 0 rays 0 h+- 0 g+- 19 kmem 42249 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 81 t2s 3 it 1 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 81 t2s 3: y|E 0 rays 0 h+- 0 g+- 38 kmem 42817 opac table 0 nan 0 eint 0 ray S 0
+elapsed=6.929193e+01 cycle=82 time=7.321429e-02 dt=8.928571e-04
+CLEAN cycle 82 t2s 2 it 1 (sum 9) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 82 t2s 2: y|E 0 rays 0 h+- 0 g+- 19 kmem 43073 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 82 t2s 3 it 1 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 82 t2s 3: y|E 0 rays 0 h+- 0 g+- 38 kmem 43611 opac table 0 nan 0 eint 0 ray S 0
+elapsed=6.985002e+01 cycle=83 time=7.410714e-02 dt=8.928571e-04
+CLEAN cycle 83 t2s 2 it 1 (sum 8) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 83 t2s 2: y|E 0 rays 0 h+- 0 g+- 19 kmem 43812 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 83 t2s 3 it 1 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 83 t2s 3: y|E 0 rays 0 h+- 0 g+- 38 kmem 44292 opac table 0 nan 0 eint 0 ray S 0
+elapsed=7.046604e+01 cycle=84 time=7.500000e-02 dt=8.928571e-04
+CLEAN cycle 84 t2s 2 it 2 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 84 t2s 2: y|E 0 rays 0 h+- 0 g+- 57 kmem 44430 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 84 t2s 3 it 3 (sum 17) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 84 t2s 3: y|E 0 rays 0 h+- 0 g+- 37 kmem 44895 opac table 0 nan 0 eint 0 ray S 0
+elapsed=7.214133e+01 cycle=85 time=7.589286e-02 dt=8.928571e-04
+CLEAN cycle 85 t2s 2 it 1 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 85 t2s 2: y|E 0 rays 0 h+- 0 g+- 36 kmem 45168 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 85 t2s 3 it 1 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 85 t2s 3: y|E 0 rays 0 h+- 0 g+- 35 kmem 45800 opac table 0 nan 0 eint 0 ray S 0
+elapsed=7.323445e+01 cycle=86 time=7.678571e-02 dt=8.928571e-04
+CLEAN cycle 86 t2s 2 it 2 (sum 8) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 86 t2s 2: y|E 0 rays 0 h+- 0 g+- 17 kmem 46069 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 86 t2s 3 it 2 (sum 16) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 86 t2s 3: y|E 0 rays 0 h+- 0 g+- 34 kmem 46625 opac table 0 nan 0 eint 0 ray S 0
+elapsed=7.379234e+01 cycle=87 time=7.767857e-02 dt=8.928571e-04
+CLEAN cycle 87 t2s 2 it 2 (sum 9) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 87 t2s 2: y|E 0 rays 0 h+- 0 g+- 17 kmem 46952 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 87 t2s 3 it 2 (sum 16) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 87 t2s 3: y|E 0 rays 0 h+- 0 g+- 34 kmem 47595 opac table 0 nan 0 eint 0 ray S 0
+elapsed=7.435081e+01 cycle=88 time=7.857143e-02 dt=8.928571e-04
+CLEAN cycle 88 t2s 2 it 1 (sum 8) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 88 t2s 2: y|E 0 rays 0 h+- 0 g+- 16 kmem 47890 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 88 t2s 3 it 2 (sum 16) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 88 t2s 3: y|E 0 rays 0 h+- 0 g+- 33 kmem 48518 opac table 0 nan 0 eint 0 ray S 0
+elapsed=7.490867e+01 cycle=89 time=7.946429e-02 dt=8.928571e-04
+CLEAN cycle 89 t2s 2 it 1 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 89 t2s 2: y|E 0 rays 0 h+- 0 g+- 17 kmem 48816 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 89 t2s 3 it 2 (sum 16) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 89 t2s 3: y|E 0 rays 0 h+- 0 g+- 34 kmem 49486 opac table 0 nan 0 eint 0 ray S 0
+elapsed=7.552122e+01 cycle=90 time=8.035714e-02 dt=8.928571e-04
+CLEAN cycle 90 t2s 2 it 1 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 90 t2s 2: y|E 0 rays 0 h+- 0 g+- 17 kmem 49753 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 90 t2s 3 it 2 (sum 16) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 90 t2s 3: y|E 0 rays 0 h+- 0 g+- 34 kmem 50410 opac table 0 nan 0 eint 0 ray S 0
+elapsed=7.607869e+01 cycle=91 time=8.125000e-02 dt=8.928571e-04
+CLEAN cycle 91 t2s 2 it 2 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 91 t2s 2: y|E 0 rays 0 h+- 0 g+- 51 kmem 50671 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 91 t2s 3 it 2 (sum 16) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 91 t2s 3: y|E 0 rays 0 h+- 0 g+- 34 kmem 51342 opac table 0 nan 0 eint 0 ray S 0
+elapsed=7.775476e+01 cycle=92 time=8.214286e-02 dt=8.928571e-04
+CLEAN cycle 92 t2s 2 it 1 (sum 13) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 92 t2s 2: y|E 0 rays 0 h+- 0 g+- 32 kmem 51627 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 92 t2s 3 it 1 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 92 t2s 3: y|E 0 rays 0 h+- 0 g+- 32 kmem 52310 opac table 0 nan 0 eint 0 ray S 0
+elapsed=7.884764e+01 cycle=93 time=8.303571e-02 dt=8.928571e-04
+CLEAN cycle 93 t2s 2 it 1 (sum 8) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 93 t2s 2: y|E 0 rays 0 h+- 0 g+- 16 kmem 52591 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 93 t2s 3 it 1 (sum 13) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 93 t2s 3: y|E 0 rays 0 h+- 0 g+- 32 kmem 53211 opac table 0 nan 0 eint 0 ray S 0
+elapsed=7.940462e+01 cycle=94 time=8.392857e-02 dt=8.928571e-04
+CLEAN cycle 94 t2s 2 it 1 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 94 t2s 2: y|E 0 rays 0 h+- 0 g+- 16 kmem 53511 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 94 t2s 3 it 1 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 94 t2s 3: y|E 0 rays 0 h+- 0 g+- 32 kmem 54149 opac table 0 nan 0 eint 0 ray S 0
+elapsed=7.996156e+01 cycle=95 time=8.482143e-02 dt=8.928571e-04
+CLEAN cycle 95 t2s 2 it 1 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 95 t2s 2: y|E 0 rays 0 h+- 0 g+- 16 kmem 54425 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 95 t2s 3 it 2 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 95 t2s 3: y|E 0 rays 0 h+- 0 g+- 32 kmem 55074 opac table 0 nan 0 eint 0 ray S 0
+elapsed=8.056921e+01 cycle=96 time=8.571429e-02 dt=8.928571e-04
+CLEAN cycle 96 t2s 2 it 1 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 96 t2s 2: y|E 0 rays 0 h+- 0 g+- 16 kmem 55354 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 96 t2s 3 it 2 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 96 t2s 3: y|E 0 rays 0 h+- 0 g+- 32 kmem 55967 opac table 0 nan 0 eint 0 ray S 0
+elapsed=8.112612e+01 cycle=97 time=8.660714e-02 dt=8.928571e-04
+CLEAN cycle 97 t2s 2 it 1 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 97 t2s 2: y|E 0 rays 0 h+- 0 g+- 16 kmem 56245 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 97 t2s 3 it 2 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 97 t2s 3: y|E 0 rays 0 h+- 0 g+- 33 kmem 56843 opac table 0 nan 0 eint 0 ray S 0
+elapsed=8.168342e+01 cycle=98 time=8.750000e-02 dt=8.928571e-04
+CLEAN cycle 98 t2s 2 it 1 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 98 t2s 2: y|E 0 rays 0 h+- 0 g+- 51 kmem 57023 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 98 t2s 3 it 2 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 98 t2s 3: y|E 0 rays 0 h+- 0 g+- 34 kmem 57627 opac table 0 nan 0 eint 0 ray S 0
+elapsed=8.335653e+01 cycle=99 time=8.839286e-02 dt=8.928571e-04
+CLEAN cycle 99 t2s 2 it 1 (sum 13) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 99 t2s 2: y|E 0 rays 0 h+- 0 g+- 34 kmem 57937 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 99 t2s 3 it 2 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 99 t2s 3: y|E 0 rays 0 h+- 0 g+- 34 kmem 58611 opac table 0 nan 0 eint 0 ray S 0
+elapsed=8.445052e+01 cycle=100 time=8.928571e-02 dt=8.928571e-04
+CLEAN cycle 100 t2s 2 it 1 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 100 t2s 2: y|E 0 rays 0 h+- 0 g+- 17 kmem 58900 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 100 t2s 3 it 1 (sum 13) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 100 t2s 3: y|E 0 rays 0 h+- 0 g+- 35 kmem 59466 opac table 0 nan 0 eint 0 ray S 0
+elapsed=8.505422e+01 cycle=101 time=9.017857e-02 dt=8.928571e-04
+CLEAN cycle 101 t2s 2 it 1 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 101 t2s 2: y|E 0 rays 0 h+- 0 g+- 18 kmem 59783 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 101 t2s 3 it 1 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 101 t2s 3: y|E 0 rays 0 h+- 0 g+- 36 kmem 60404 opac table 0 nan 0 eint 0 ray S 0
+elapsed=8.561162e+01 cycle=102 time=9.107143e-02 dt=8.928571e-04
+CLEAN cycle 102 t2s 2 it 1 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 102 t2s 2: y|E 0 rays 0 h+- 0 g+- 18 kmem 60675 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 102 t2s 3 it 1 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 102 t2s 3: y|E 0 rays 0 h+- 0 g+- 36 kmem 61239 opac table 0 nan 0 eint 0 ray S 0
+elapsed=8.616812e+01 cycle=103 time=9.196429e-02 dt=8.928571e-04
+CLEAN cycle 103 t2s 2 it 1 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 103 t2s 2: y|E 0 rays 0 h+- 0 g+- 18 kmem 61471 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 103 t2s 3 it 1 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 103 t2s 3: y|E 0 rays 0 h+- 0 g+- 36 kmem 61993 opac table 0 nan 0 eint 0 ray S 0
+elapsed=8.672492e+01 cycle=104 time=9.285714e-02 dt=8.928571e-04
+CLEAN cycle 104 t2s 2 it 1 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 104 t2s 2: y|E 0 rays 0 h+- 0 g+- 18 kmem 62231 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 104 t2s 3 it 1 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 104 t2s 3: y|E 0 rays 0 h+- 0 g+- 36 kmem 62754 opac table 0 nan 0 eint 0 ray S 0
+elapsed=8.728155e+01 cycle=105 time=9.375000e-02 dt=8.928571e-04
+CLEAN cycle 105 t2s 2 it 2 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 105 t2s 2: y|E 0 rays 0 h+- 0 g+- 54 kmem 62860 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 105 t2s 3 it 2 (sum 16) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 105 t2s 3: y|E 0 rays 0 h+- 0 g+- 36 kmem 63390 opac table 0 nan 0 eint 0 ray S 0
+elapsed=8.895624e+01 cycle=106 time=9.464286e-02 dt=8.928571e-04
+CLEAN cycle 106 t2s 2 it 1 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 106 t2s 2: y|E 0 rays 0 h+- 0 g+- 36 kmem 63676 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 106 t2s 3 it 2 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 106 t2s 3: y|E 0 rays 0 h+- 0 g+- 35 kmem 64306 opac table 0 nan 0 eint 0 ray S 0
+elapsed=9.010152e+01 cycle=107 time=9.553571e-02 dt=8.928571e-04
+CLEAN cycle 107 t2s 2 it 2 (sum 8) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 107 t2s 2: y|E 0 rays 0 h+- 0 g+- 17 kmem 64642 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 107 t2s 3 it 2 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 107 t2s 3: y|E 0 rays 0 h+- 0 g+- 33 kmem 65263 opac table 0 nan 0 eint 0 ray S 0
+elapsed=9.065952e+01 cycle=108 time=9.642857e-02 dt=8.928571e-04
+CLEAN cycle 108 t2s 2 it 1 (sum 8) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 108 t2s 2: y|E 0 rays 0 h+- 0 g+- 16 kmem 65548 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 108 t2s 3 it 2 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 108 t2s 3: y|E 0 rays 0 h+- 0 g+- 32 kmem 66261 opac table 0 nan 0 eint 0 ray S 0
+elapsed=9.121828e+01 cycle=109 time=9.732143e-02 dt=8.928571e-04
+CLEAN cycle 109 t2s 2 it 1 (sum 8) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 109 t2s 2: y|E 0 rays 0 h+- 0 g+- 16 kmem 66528 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 109 t2s 3 it 2 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 109 t2s 3: y|E 0 rays 0 h+- 0 g+- 32 kmem 67179 opac table 0 nan 0 eint 0 ray S 0
+elapsed=9.177575e+01 cycle=110 time=9.821429e-02 dt=8.928571e-04
+CLEAN cycle 110 t2s 2 it 1 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 110 t2s 2: y|E 0 rays 0 h+- 0 g+- 16 kmem 67450 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 110 t2s 3 it 2 (sum 15) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 110 t2s 3: y|E 0 rays 0 h+- 0 g+- 32 kmem 68077 opac table 0 nan 0 eint 0 ray S 0
+elapsed=9.233306e+01 cycle=111 time=9.910714e-02 dt=8.928571e-04
+CLEAN cycle 111 t2s 2 it 1 (sum 7) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 2 caps 0
+CLEAN CLAMP cycle 111 t2s 2: y|E 0 rays 0 h+- 0 g+- 16 kmem 68364 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 111 t2s 3 it 1 (sum 14) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 111 t2s 3: y|E 0 rays 0 h+- 0 g+- 32 kmem 68928 opac table 0 nan 0 eint 0 ray S 0
+<time> dt_retry: 112 checkpoints (5.427985e-02 s, 1.448515e+02 MB on rank 0), 1 retries, cap -1.000000e+00
+<time> counters_rollback: event counters of discarded attempts dropped: dt_retry 1, backward-Euler redo 0, sdirk2 helper solves 0; E-floor created energy dropped (vet_pos_un, x volume) 0.000000e+00 / 0.000000e+00 / 0.000000e+00, vceil_de dropped 0.000000e+00 / 0.000000e+00 / 0.000000e+00
+<hydro> EOS floors (all ranks, accepted steps, RK-weighted): mass created x vol=0.000000e+00 energy created x vol=0.000000e+00 | FOFC first-order cell-stages=0.000000e+00
+<hydro> dfloor_flux_limit: outflow-limited cell-stages (accepted attempts)=0.000000e+00, their x1 momentum x vol removed=0.000000e+00, kinetic energy x vol made heat=0.000000e+00, momentum a lighter cell did not take (not moved) |dp| x vol=0.000000e+00
+elapsed=9.295539e+01 cycle=112 time=1.000000e-01 dt=8.928571e-04
+
+Terminating on time limit
+time=0.1 cycle=112
+tlim=0.1 nlim=-1
+
+MeshBlock-cycles = 112
+cpu time used  = 92.8772583008
+main loop time (before the final outputs) = 92.8114471436
+zone-cycles/cpu_second = 316117.5
+particle-updates/cpu_second = 0
+split_bval_fast: energy-only refreshes 0, full refreshes 0 (rank 0)
+<rad_vet> implicit energy solve: cells=0 iterations mean=0 max=0 FAILURES=0 (no bracket: 0)
+<rad_vet> flux_cone: cell-solves cut=2257 momentum cut (x volume, signed)=9.34287876859e-17 -5.92110993669e-17 4.15631224752e-21
+<rad_vet> vet-positivity: gas cell-solves=0 energy moved rad->gas=0 | E floor raises cell-solves=0 energy from gas=0 energy created=0 (code units x volume) [in discarded attempts, rolled back: 0] taken from the column's radiation (implicit_pos_floor_cons)=0 | gas raises paid by the kinetic energy (floor_from_ekin) cell-solves=0 energy=0 | hydro EOS floors energy created=0
+<rad_vet> time_scheme=sdirk2: stage steps=111 backward-Euler steps=1 stage fallbacks=0 face_fct calls=222 skipped(no face flux)=0 K1 flux from U^n=0 limited cells=16760 max rounds=44 withheld E x vol=3.67980156679e-10 left (Q<=0)=0 emptied (E < 0.1 E^n) cells=0 min E/E^n=0.1 stage start E raised from the gas=0 (gas at its floor=0) (rank 0: rounds=327 R exchanges=37) clean_wb_fct fired=0 rounds=0 kept=0 rotate_align shortened dt=113
+<rad_vet> time2_auto_be=16: skipped-stage BE steps=0 stage retries=0 (succeeded 0)
+<rad_vet> sdirk2 wall split (rank 0 s): clean stage steps 88.474255459 | failed stage attempts 0 | their BE redo 0 | auto_be steps 0 | other BE steps 0.797033752 | discarded dt_retry attempts 0
+wall 95.313979529 s

@@ -1,0 +1,3 @@
+GPUs 4
+sha 00b5730a8 md5 3fcb514f104bfb0b2098f2ed913f7370
+gpuq rc 0
