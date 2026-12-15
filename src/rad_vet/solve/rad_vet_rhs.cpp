@@ -376,6 +376,35 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RhsFacesDir
+//! \brief RhsFaces' kernel for faces normal to n, n a template argument: one face body
+//! per kernel (a run-time switch over the three directions left two of the bodies as
+//! device calls with their spill frames); the same operations in the same order
+
+struct RhsFaceGrid {int nmb1, ks, ke, js, je, is, ie;};
+
+template <int n>
+static void RhsFacesDir(const SolveArgs *px, const SolveArgs *pxh, const SolveArgs *pxr,
+                        const bool xsp, const bool fh, const RhsFaceGrid &g) {
+  constexpr int dk = (n == 2), dj = (n == 1), di = (n == 0);
+  SolveFor<4, ATHENA_LB_RHSAF>("cln_rhsaf", g.nmb1, g.ks, g.ke+dk, g.js, g.je+dj, g.is,
+                               g.ie+di,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const SolveArgs &x = *px, &xh = *pxh;   // in device memory: no per-thread copy
+    Real al, ar, u[3] = {0.0, 0.0, 0.0};   // (the sources of FaceWeights, once)
+    // (the face's w- and variant-free terms, once for xr's and xh's evaluations)
+    FacePre pre;
+    FacePreFill(x, n, m, k, j, i, pre);
+    if (xsp || x.fsf) FaceWeights(*pxr, n, m, k, j, i, al, ar, u, &pre);
+    if (xsp) XSplit(x, *pxr, n, m, k, j, i, u, &pre);
+    x.fc[n](m,CLF_SR,k,j,i) = FaceSource(x, n, m, k, j, i,
+                                         (xsp || x.fsf) ? u : nullptr, &pre);
+    if (fh) x.fc[n](m,CLF_N,k,j,i) = FaceFluxBody<n>(xh, CLW_EK, n, m, k, j, i, true,
+                                                     &pre);
+  });
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::RhsFaces
 //! \brief the right-hand side's face sources (CLF_SR) and F^H of the iterate (CLF_N)
 
@@ -397,27 +426,11 @@ void RadiationVet::RhsFaces() {
   // each face's source once, for its two cells (CLF_SR)
   const int nf = x.nf;
   const bool xsp = (x.xq >= 0);
-  // one launch per direction, its face code for a compile-time direction (DirCase)
-  for (int dir = 0; dir < nf; ++dir) {
-    const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
-    SolveFor<4, ATHENA_LB_RHSAF>("cln_rhsaf", nmb1, ks, ke+dk, js, je+dj, is, ie+di,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      const SolveArgs &x = *px, &xh = *pxh;   // in device memory: no per-thread copy
-      DirCase(dir, [&](auto d) {
-        constexpr int n = decltype(d)::value;
-        Real al, ar, u[3] = {0.0, 0.0, 0.0};   // (the sources of FaceWeights, once)
-        // (the face's w- and variant-free terms, once for xr's and xh's evaluations)
-        FacePre pre;
-        FacePreFill(x, n, m, k, j, i, pre);
-        if (xsp || x.fsf) FaceWeights(*pxr, n, m, k, j, i, al, ar, u, &pre);
-        if (xsp) XSplit(x, *pxr, n, m, k, j, i, u, &pre);
-        x.fc[n](m,CLF_SR,k,j,i) = FaceSource(x, n, m, k, j, i,
-                                             (xsp || x.fsf) ? u : nullptr, &pre);
-        if (fh) x.fc[n](m,CLF_N,k,j,i) = FaceFluxBody<n>(xh, CLW_EK, n, m, k, j, i,
-                                                         true, &pre);
-      });
-    });
-  }
+  // one launch per direction, its face code for a compile-time direction (RhsFacesDir)
+  const RhsFaceGrid g{nmb1, ks, ke, js, je, is, ie};
+  RhsFacesDir<0>(px, pxh, pxr, xsp, fh, g);
+  if (nf > 1) RhsFacesDir<1>(px, pxh, pxr, xsp, fh, g);
+  if (nf > 2) RhsFacesDir<2>(px, pxh, pxr, xsp, fh, g);
   LayerMatch(cln_fc1, CLF_SR);   // (layered mesh: the sources' divergence telescopes)
 }
 

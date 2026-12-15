@@ -709,7 +709,7 @@ Real CellStressShare(const SolveArgs &x, const int m, const int k, const int j,
 //! side's E at the iterate's ratio (CLW_EK).  own: g_L sigma_L.u_L, g_R sigma_R.u_R.
 //! Not covered: face_surface's E*, a layered mesh's x1 sub-faces, the rings' L_z return
 
-KOKKOS_INLINE_FUNCTION
+CLEAN_RHS_INLINE KOKKOS_INLINE_FUNCTION
 void FaceCross(const SolveArgs &x, const int dir, const int m, const int k, const int j,
                const int i, Real &cl, Real &cr, Real *own) {
   const int dk = (dir == 2), dj = (dir == 1), di = (dir == 0);

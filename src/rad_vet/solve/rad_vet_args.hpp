@@ -40,6 +40,15 @@
 #define CLEAN_HIP_INLINE
 #define CLEAN_HIP_NOINLINE
 #endif
+// CUDA: the face-source call tree of the RHS (FaceWeights, FaceSource, FaceStress, the
+// two FaceCross) forced inline where ATHENA_RHSAF_INLINE is set (build-time, default
+// off): as calls their spill frames and the FacePre passed by pointer live in local
+// memory.  Same operations in the same order (--fmad=false: bitwise)
+#if defined(__CUDACC__) && defined(ATHENA_RHSAF_INLINE)
+#define CLEAN_RHS_INLINE __attribute__((always_inline))
+#else
+#define CLEAN_RHS_INLINE
+#endif
 // HIP: kernels read SolveArgs from a device copy (DevArgs), since a capture indexed
 // at run time is copied to each lane's stack; CUDA keeps the capture
 #if defined(KOKKOS_ENABLE_HIP)
