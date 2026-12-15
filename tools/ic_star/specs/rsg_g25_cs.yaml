@@ -1,0 +1,21 @@
+# RSG of inputs/stars/star3d_cs.athinput (and star3d_cs_small): MESA r15140 golden25 profile438
+# (m22_p438.data = LOGS1/profile438.data, md5 29277949b03aa45ecd346436117fa7aa; 20.54 Msun,
+# L 1.79e5 Lsun, R 843.8 Rsun, Teff 4088 K, alpha_MLT 3). Same star, composition and microphysics
+# as the old column (rsg_g25_v3_deep.yaml, embedded in the old rsg_ic.txt header), on the cs deck's
+# domain: EOS = the deck's <hydro> eos_* keys, opacity = the deck's own tables (star3d_data).
+# STATUS 12-15 (RSGIC): NOT run. The committed star3d_data/rsg_ic.txt is the earlier tools/ic_star
+# column of this star (spec rsg_g25_v3_deep, embedded in its header) with its 1e-17 floor rows
+# replaced by the isothermal HSE tail to 1e-20 (header line 2); the deck balances it in the code's
+# own RE + HSE (newton, pin anchor).  This spec records the cs-deck inputs for a rebuild.
+name: rsg_g25_cs
+star: {L: mesa, R_ph: mesa, M: mesa}
+composition: {X: 0.653848, Y: 0.326395, Z: 0.019757, mixture: GS98, a_metal: 16.0}
+mesa_profile: {path: DATA/m22_p438.data, format: mesa}
+opacity: {rosseland: DATA/rsg_rosseland.txt, planck: DATA/rsg_planck.txt, ld_ext: -21.0}
+eos: {logd_min: -21.0, logd_max: -1.0, logt_min: 2.9, logt_max: 6.8, dlog: 0.02}
+r_in: {rule: explicit, r_cm: 1.761e12}
+r_top: {x1max_cm: 1.7610893676e14}
+mlt: {alpha: 3.0}
+grid: {atm_rad: 0, tauj: 3.0}
+background: {rho_floor: 1.0e-17}
+seam: {enable: false}
