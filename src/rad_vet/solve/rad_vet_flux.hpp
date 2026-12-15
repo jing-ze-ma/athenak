@@ -97,7 +97,7 @@ Real HrSurfN(const SolveArgs &x, const FaceSurf &f, const int e, const int dir,
 //! code)
 
 template <bool S = true>
-KOKKOS_INLINE_FUNCTION
+CLEAN_RHS_INLINE KOKKOS_INLINE_FUNCTION
 Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int m,
           const int k, const int j, const int i, const int s,
           const FaceSurf *fp = nullptr, const Real drop = 0.0) {
@@ -205,7 +205,7 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
 //! \brief HrPi's three components, the face's state once
 
 template <bool S = true>
-KOKKOS_INLINE_FUNCTION
+CLEAN_RHS_INLINE KOKKOS_INLINE_FUNCTION
 void HrPi3(const SolveArgs &x, const int e, const int dir, const int m, const int k,
            const int j, const int i, const int s, Real p[3]) {
   const int kf = k + s*(dir == 2), jf = j + s*(dir == 1), iff = i + s*(dir == 0);
