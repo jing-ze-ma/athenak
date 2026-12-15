@@ -113,6 +113,24 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     cln_late = (co == "late" || co == "late_bdf") && cln_builds == 1;
     cln_ldiag = cln_late && co == "late_bdf";
   }
+  // rays_td_old (read only when named): where closure_one = late keeps I^{n-1}
+  // through the stage-2 sweep: host (default; a pinned copy per step, V over it on the
+  // device) or device (V in its own array: one ray array more, no host traffic)
+  if (pin->DoesParameterExist("rad_vet", "rays_td_old")) {
+    const std::string to = pin->GetString("rad_vet", "rays_td_old");
+    if (to != "host" && to != "device") {
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+        << std::endl << "<rad_vet>/rays_td_old = " << to << ": name host or device"
+        << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
+    vgd_tdoh_on = (to == "host");
+  }
+  // closure_fsc_persist (read only when named): ClosureFill's blend array held across
+  // calls (true, default) or a per-call View (false: less memory, an allocation per call)
+  if (pin->DoesParameterExist("rad_vet", "closure_fsc_persist")) {
+    cln_fsc_persist = pin->GetBoolean("rad_vet", "closure_fsc_persist");
+  }
   // the stage vector's clip count: made before the first dt_retry checkpoint, whose
   // put-back of a View made later is an empty handle (a retried first step)
   vgd_tdl = DvceArray1D<Real>("vet_hr_tdl", 1);

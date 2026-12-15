@@ -737,6 +737,8 @@ class RadiationVet {
   DvceArray5D<Real> cln_fh;     // the sc rays' face half-range sums (FaceHalf)
   DvceArray5D<Real> cln_gdgl;   // their ghost layers (RayFaceSums, scratch)
   DvceArray5D<Real> cln_v;      // closure fill, bracket, E < 0 flags (m,3,k,j,i)
+  DvceArray5D<Real> cln_fsc;    // ClosureFill: the blended closure of partly lit cells
+  bool cln_fsc_persist = true;  // <rad_vet>/closure_fsc_persist: cln_fsc held (default)
   DvceArray5D<Real> cln_vf;     // cubed sphere: the F solve's cells, faces (m,18,k,j,i)
   DvceArray5D<Real> cln_opb;    // opacities of the stage, kept during the closure build
   // closure_form = extrap1: ray moments (CLN_*, not normalised) at t^n (cln_mn) and of
@@ -1589,6 +1591,9 @@ class RadiationVet {
   // with the next stage 1; vgd_tdoxp: pending, HrTdOldSync waits for it)
   Kokkos::View<Real*****, LayoutWrapper, Kokkos::SharedHostPinnedSpace> vgd_tdoh;
   bool vgd_tdohv = false, vgd_tdoxp = false, vgd_tdoxi = false;
+  // <rad_vet>/rays_td_old = host (default) | device: device keeps I^{n-1} and V
+  // apart on the device (three ray arrays in the stage-2 sweep, no host copy per step)
+  bool vgd_tdoh_on = true;
   DevExeSpace vgd_tdox;
   bool HrTdOldHave() const {return vgd_tdo.is_allocated() || vgd_tdohv;}
   void HrTdOldDev();

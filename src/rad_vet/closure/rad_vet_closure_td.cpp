@@ -259,7 +259,7 @@ void RadiationVet::HrTdAccept() {
   vgd_tdrcyc = -1;
   vgd_tdrtop = DvceArray5D<Real>();
   // closure_one = late: the new I^{n-1}'s host copy for a redo, overlapped with stage 1
-  if (cln_late && vgd_tdook && vgd_tdo.is_allocated()) HrTdOldPut(true);
+  if (vgd_tdoh_on && cln_late && vgd_tdook && vgd_tdo.is_allocated()) HrTdOldPut(true);
   if (vgd_tds2 && cln_verbose > 1) {
     Real nl = 0.0;
     Kokkos::deep_copy(nl, Kokkos::subview(vgd_tdl, 0));
@@ -385,12 +385,19 @@ void RadiationVet::HrTdBdfVec() {
   // discarded attempt goes first, so I^n, I^{n-1} and V never take three arrays.
   // I^{n-1} to the pinned host first (async, ordered before the kernel on the stream;
   // read only by a redo, HrTdOldDev), unless that copy is already the current one
-  vgd_tdp = DvceArray5D<Real>();
-  HrTdOldDev();
-  HrTdOldSync();   // (the accepted step's copy, HrTdOldPut)
-  if (!vgd_tdohv) HrTdOldPut(false);
+  // (rays_td_old = device: V in its own array, I^{n-1} kept on the device)
+  if (vgd_tdoh_on) {
+    vgd_tdp = DvceArray5D<Real>();
+    HrTdOldDev();
+    HrTdOldSync();   // (the accepted step's copy, HrTdOldPut)
+    if (!vgd_tdohv) HrTdOldPut(false);
+  } else if (!vgd_tdp.is_allocated()) {
+    vgd_tdp = DvceArray5D<Real>(Kokkos::view_alloc("vet_hr_tds",
+                                                   Kokkos::WithoutInitializing),
+                                vgd_tds.layout());
+  }
   auto ts = vgd_tds;
-  auto tp = vgd_tdo;
+  auto tp = vgd_tdoh_on ? vgd_tdo : vgd_tdp;
   auto to = vgd_tdo;
   auto tm = vgd_tdm;
   auto tdl_ = vgd_tdl;
@@ -414,8 +421,10 @@ void RadiationVet::HrTdBdfVec() {
     par_for("vet_hr_bdfn", DevExeSpace(), 0, 0,
             KOKKOS_LAMBDA(const int) {tdl_(0) += ncl;});
   }
-  vgd_tdp = vgd_tdo;
-  vgd_tdo = DvceArray5D<Real>();
+  if (vgd_tdoh_on) {
+    vgd_tdp = vgd_tdo;
+    vgd_tdo = DvceArray5D<Real>();
+  }
   vgd_tdq = a0/(c_light*pm->dt);
   vgd_tdst[0] = pm->time;
   vgd_tdst[1] = pm->dt;
@@ -459,7 +468,23 @@ void RadiationVet::HrTdOldPut(const bool async) {
       vgd_tdox = Kokkos::Experimental::partition_space(DevExeSpace(), 1)[0];
       vgd_tdoxi = true;
     }
+    // the copy waits on the device for the stream's queued work (I^{n-1}'s writers), not
+    // the host (a fence here stalled the step: +1.6 % s/cycle on an L4, c459-c461)
+#if defined(KOKKOS_ENABLE_CUDA)
+    cudaEvent_t ev;
+    cudaEventCreateWithFlags(&ev, cudaEventDisableTiming);
+    cudaEventRecord(ev, DevExeSpace().cuda_stream());
+    cudaStreamWaitEvent(vgd_tdox.cuda_stream(), ev, 0);
+    cudaEventDestroy(ev);
+#elif defined(KOKKOS_ENABLE_HIP)
+    hipEvent_t ev;
+    (void)hipEventCreateWithFlags(&ev, hipEventDisableTiming);
+    (void)hipEventRecord(ev, DevExeSpace().hip_stream());
+    (void)hipStreamWaitEvent(vgd_tdox.hip_stream(), ev, 0);
+    (void)hipEventDestroy(ev);
+#else
     DevExeSpace().fence();   // (I^{n-1} written on the device stream)
+#endif
     Kokkos::deep_copy(vgd_tdox, vgd_tdoh, vgd_tdo);
     vgd_tdoxp = true;
   } else {
