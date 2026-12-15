@@ -197,6 +197,31 @@ static void HrRingSums(MeshBlockPack *pp, const bool shell, const DvceArray5D<Re
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void HrPiFacesDir
+//! \brief HrCellFlux's face momentum fluxes (no face_surface, sph and the slab): the
+//! three HrPi of each face normal to n into pq, n a template argument (one face body per
+//! kernel, as RhsFacesDir); the same operations in the same order
+
+struct HrFaceGrid {int nmb1, is, js, ks, n1, n2, n3;};
+
+template <int n>
+static void HrPiFacesDir(const SolveArgs *px, const int e, const DvceArray5D<Real> &pq,
+                         const HrFaceGrid &g) {
+  constexpr int di = (n == 0), dj = (n == 1), dk = (n == 2);
+  const int nl = (n == 0) ? g.is + g.n1 : ((n == 1) ? g.js + g.n2 : g.ks + g.n3);
+  auto pq_ = pq;
+  SolveFor("cln_hrpq", g.nmb1, g.ks, g.ks+g.n3-1+dk, g.js, g.js+g.n2-1+dj, g.is,
+           g.is+g.n1-1+di,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    // (face (k,j,i) along n: the low face of cell (k,j,i), the last from its cell)
+    const int s = ((n == 0) ? i : ((n == 1) ? j : k)) == nl;
+    Real p[3];
+    HrPi3<false>(*px, e, n, m, k - s*dk, j - s*dj, i - s*di, s, p);
+    for (int c = 0; c < 3; ++c) pq_(m,3*n+c,k,j,i) = p[c];
+  });
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrCellFlux
 //! \brief the qd LO: with E = work vector e, the cell F of
 //! every cell from its backward-Euler row
@@ -266,18 +291,11 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
                : DvceArray5D<Real>();
   // (face_surface: div Pi summed in cln_fcell, one direction's faces after the other)
   const SolveArgs *px = (sf || fo) ? DevArgs(x, 0) : nullptr;
-  for (int dir = 0; fo && dir < x.nf; ++dir) {
-    if (lay && dir == 0) continue;   // (the x1 faces: pf, FixFlux)
-    const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
-    const int nl = (dir == 0) ? is + n1 : ((dir == 1) ? js + n2 : ks + n3);
-    SolveFor("cln_hrpq", nmb1, ks, ks+n3-1+dk, js, js+n2-1+dj, is, is+n1-1+di,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      // (face (k,j,i) along dir: the low face of cell (k,j,i), the last from its cell)
-      const int s = ((dir == 0) ? i : ((dir == 1) ? j : k)) == nl;
-      Real p[3];
-      HrPi3<false>(*px, e, dir, m, k - s*dk, j - s*dj, i - s*di, s, p);
-      for (int c = 0; c < 3; ++c) pq(m,3*dir+c,k,j,i) = p[c];
-    });
+  if (fo) {   // (one kernel per direction, n a template argument: HrPiFacesDir)
+    const HrFaceGrid g{nmb1, is, js, ks, n1, n2, n3};
+    if (!lay) HrPiFacesDir<0>(px, e, pq, g);
+    if (x.nf > 1) HrPiFacesDir<1>(px, e, pq, g);
+    if (x.nf > 2) HrPiFacesDir<2>(px, e, pq, g);
   }
   for (int dir = 0; sf && dir < x.nf; ++dir) {
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
@@ -358,9 +376,7 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
             pi[0][s][c] = pf(m,c,k,j,i+s)/((x.sph && c == 2) ? x.tg(m,2,j) : 1.0);
           }
         } else if (fo) {
-          for (int c = 0; c < 3; ++c) {
-            pi[dir][s][c] = pq(m,3*dir+c,k+s*(dir == 2),j+s*(dir == 1),i+s*(dir == 0));
-          }
+          continue;   // (read from pq in the divergence below)
         } else {
           HrPi3<false>(x, e, dir, m, k, j, i, s, pi[dir][s]);
         }
@@ -369,7 +385,10 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
     for (int c = 0; c < 3; ++c) {
       Real dv = sf ? x.fcell(m,c,k,j,i) : 0.0;
       for (int dir = 0; dir < x.nf && !sf; ++dir) {
-        const Real ph = pi[dir][1][c], pl = pi[dir][0][c];
+        const bool q1 = fo && !(lay && dir == 0);   // (pq: the face kernels' HrPi)
+        const int dk = (dir == 2), dj = (dir == 1), di = (dir == 0);
+        const Real ph = q1 ? pq(m,3*dir+c,k+dk,j+dj,i+di) : pi[dir][1][c];
+        const Real pl = q1 ? pq(m,3*dir+c,k,j,i) : pi[dir][0][c];
         dv += x.geo ? DivW(x, dir, m, k, j, i, 1)*HrLever(x, dir, c, m, j, i, 1)*ph -
                       DivW(x, dir, m, k, j, i, 0)*HrLever(x, dir, c, m, j, i, 0)*pl
                     : (ph - pl)*InvDx(x, dir, m);
