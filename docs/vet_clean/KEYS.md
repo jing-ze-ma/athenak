@@ -282,8 +282,9 @@ The ray foot (no key; the overlap foot is the one form since CLEAN6 12-13): the 
 
 Solver internals (in brackets the templates' values): `newton_conv_max`
 (1e-7; 1e-5 before 2026-12-07: a restart file that holds 1e-5 keeps it), `newton_conv_kappa`,
-`newton_dv_tol` (read only when named; 0 = off: the velocity test |dv|/v_max of the passes
-at max(the budget's tolerance, this value), e.g. 1e-7),
+`newton_dv_tol` (1e-7, H200 c487; 0 = the old test: the velocity test |dv|/v_max of the
+passes at max(the budget's tolerance, this value)), `newton_first_norm` (budget, H200 c491;
+strict = the old pass 0: a stage's pass 0 without a closure pass in the strict norm),
 `solver_tol`, `newton_tol`, `solver_maxit` (200), `newton_maxit` (200),
 `solver_mg_levels` (default 2, the levels of the
 multigrid preconditioner),
