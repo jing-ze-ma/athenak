@@ -398,6 +398,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vscat", vscat);
   v.value("vray_rat_keys", vray_rat_keys);
   v.value("vray_icut", vray_icut);
+  v.value("vray_itgt", vray_itgt);
   v.value("vray_ncall", vray_ncall);
   v.value("vray_nclamp", vray_nclamp);
   v.view("vray_cs", vray_cs);

@@ -658,9 +658,15 @@ class RadiationVet {
   bool cln_fdb = false;         // face_donor_both
   Real cln_raymin = 1.0e-3;     // closure_ray_min: centre of the rays' closure share
   // clean_ray_cut (RayCut): no rays below the shell where every deeper cell is diffusive;
-  // rises only after ray_cut_wait builds
+  // rises only after ray_cut_wait builds. ray_cut_step > 0: the applied cut cln_rcut
+  // moves toward the wanted one by at most that many shells per build, both ways (up:
+  // after ray_cut_wait builds); 0 off (jumps). ray_cut_pad: the TD ray arrays hold that
+  // many shells below the lower of the applied and wanted cuts (HrTdBase), re-made when
+  // that leaves them or rises 2 pads above their base (4: the old fixed margin)
   bool cln_rcut_on = false;
   int cln_rcut_wait = 10, cln_rcut = -1, cln_rcut_n = 0;
+  int cln_rcut_step = 0, cln_rcut_pad = 4;
+  Real cln_rcut_thick = 0.0;   // ray_cut_thick: chi dr exempting a cell's R (0 off)
   Real cln_rcut_r = 0.003;
   // sp and cs, ray_foot = overlap: the mixed rows (direct and turned donors) take the
   // reader-surface entry moments, ScOvK::FootSurf, on a 4x finer ratio lattice
@@ -880,6 +886,7 @@ class RadiationVet {
   // ---- the source (ln chi, ln S) of the rays (rays/sc_source.cpp)
   std::string vray_rat_keys;   // <mesh>/x2rat, x3rat != 1 named: VetRayInit refuses them
   int vray_icut = 0;           // first shell of the sweep (RayCut)
+  int vray_itgt = -1;          // the wanted cut of the last RayCut (-1: none; HrTdBase)
   Real vray_ncall = 0.0, vray_nclamp = 0.0;
   // (m, 2 | 5, k, j, i): ln chi, ln S (ghosts exchanged); a moving gas: + beta
   DvceArray5D<Real> vray_cs;

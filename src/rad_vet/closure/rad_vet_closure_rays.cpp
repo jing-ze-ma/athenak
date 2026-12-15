@@ -32,13 +32,16 @@ namespace radvet {
 //! the closure is the diffusion limit (ThickI, error O(R^2), R = |grad S|/(chi S)).
 //! A column's cut: 10 optical depths below its lowest cell with R >= ray_cut_r or
 //! thinner than one optical depth. Moves down at once, up after ray_cut_wait builds
-//! (both in the restart file). Several MeshBlocks along x1: walked level by level, the
-//! same shell as one MeshBlock; on a layered mesh the 2 x 2 (2) finer columns under one
-//! coarse column reduce to it (ScX1Layer)
+//! (both in the restart file); ray_cut_step > 0: by at most that many shells per build.
+//! ray_cut_thick > 0: cells with chi dr >= ray_cut_thick do not stop a column (R test).
+//! Several MeshBlocks along x1: walked level by level, the same shell as one MeshBlock;
+//! on a layered mesh the 2 x 2 (2) finer columns under one coarse column reduce to it
+//! (ScX1Layer)
 
 void RadiationVet::RayCut() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   vray_icut = 0;
+  vray_itgt = -1;
   if (!cln_rcut_on || !cln_init) return;
   const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
   const int ks = indcs.ks, ke = indcs.ke, n1 = indcs.nx1;
@@ -46,7 +49,7 @@ void RadiationVet::RayCut() {
                                                   (pmy_pack->pmesh->multi_d ? 2 : 1);
   SolveArgs x = MakeArgs();
   auto cs_ = vray_cs;
-  const Real rr = cln_rcut_r;
+  const Real rr = cln_rcut_r, thk = cln_rcut_thick;
   // several levels: a column's state per block (S 0 searching, 1 its cut found here, 2
   // found here, 10 optical depths not yet reached, 3 found below; T the optical depth so
   // far; A the first cell that stops the cut, n1 none), G its cut where found
@@ -80,7 +83,9 @@ void RadiationVet::RayCut() {
         }
         r2 += g*g;
       }
-      if (!(sqrt(r2) < rr*exp(cs_(m,0,k,j,i)))) break;
+      // (ray_cut_thick > 0: a cell of chi dr >= it never stops the cut, the VET's
+      // deviation from the diffusion limit O(R^2) there)
+      if (!(sqrt(r2) < rr*exp(cs_(m,0,k,j,i))) && !(thk > 0.0 && tc(i) >= thk)) break;
     }
     if (nst > 1) {A_(m,idx % (nk*nj)) = i - is; return;}
     int lc = i - is;
@@ -164,7 +169,16 @@ void RadiationVet::RayCut() {
   lmin = std::max(0, std::min(lmin, pmy_pack->pmesh->mesh_indcs.nx1 - 2));
   const int prev = cln_rcut;
   cln_rcut_n = (lmin > cln_rcut && cln_rcut >= 0) ? cln_rcut_n + 1 : 0;
-  if (lmin < cln_rcut || cln_rcut < 0 || cln_rcut_n >= cln_rcut_wait) {
+  if (cln_rcut_step > 0 && cln_rcut >= 0) {
+    // gradual: at most ray_cut_step shells per build; up only after ray_cut_wait builds
+    // wanting it, then a step every build while it still does
+    if (lmin < cln_rcut) {
+      cln_rcut = std::max(lmin, cln_rcut - cln_rcut_step);
+    } else if (lmin > cln_rcut && cln_rcut_n >= cln_rcut_wait) {
+      cln_rcut = std::min(lmin, cln_rcut + cln_rcut_step);
+      if (cln_rcut == lmin) {cln_rcut_n = 0;}
+    }
+  } else if (lmin < cln_rcut || cln_rcut < 0 || cln_rcut_n >= cln_rcut_wait) {
     cln_rcut = lmin;
     cln_rcut_n = 0;
   }
@@ -175,6 +189,7 @@ void RadiationVet::RayCut() {
   pin_rcut_->SetInteger("rad_vet", "ray_cut_now", cln_rcut);
   pin_rcut_->SetInteger("rad_vet", "ray_cut_count", cln_rcut_n);
   vray_icut = cln_rcut;
+  vray_itgt = lmin;
 }
 
 //----------------------------------------------------------------------------------------

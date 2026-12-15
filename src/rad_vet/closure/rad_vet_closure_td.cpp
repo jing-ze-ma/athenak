@@ -676,10 +676,11 @@ RadiationVet::ScIView RadiationVet::HrTdVi() {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrTdBase
 //! \brief before a sweep: I^n (and the stage vector) stored from shell vgd_tdb0 = lowest
-//! block cut - 4 (>= 0) up, on the blocks with shells at or above their cut - 4 (several
-//! x1 levels: the blocks wholly below it hold none, vgd_tdm -1); re-made (kept shells
-//! copied, new ones -1; with vgd_tdp and vgd_tdo) when the cut moves below the base or
-//! a block's, or 8 shells above
+//! block cut - P (>= 0; P = ray_cut_pad, the cut the lower of the applied and wanted)
+//! up, on the blocks with shells at or above their cut - P (several x1 levels: the
+//! blocks wholly below it hold none, vgd_tdm -1); re-made (kept shells copied, new ones
+//! -1; with vgd_tdp and vgd_tdo) when the cut moves below the base or a block's, or 2P
+//! shells above
 
 void RadiationVet::HrTdBase() {
   auto &id = pmy_pack->pmesh->mb_indcs;
@@ -688,17 +689,26 @@ void RadiationVet::HrTdBase() {
   bool same = vgd_tds.is_allocated();
   const std::vector<int> &hm = vgd_tdmh;
   std::vector<int> sl(nmb, -1);
+  // the capacity: pad P = ray_cut_pad shells below the lower of the applied and wanted
+  // cuts (a gradual cut walks inside it), dropped when 2P above (P 4: the old margins)
+  const int pd = cln_rcut_pad, cc = (vray_itgt >= 0) ? std::min(vray_icut, vray_itgt)
+                                                      : vray_icut;
   for (int m = 0; m < nmb; ++m) {
-    const int c = std::max(vray_icut - vgd_x1lv[m]*n1, 0);
-    if (c - 4 < n1) {
+    const int c = std::max(cc - vgd_x1lv[m]*n1, 0);
+    if (c - pd < n1) {
       sl[m] = ns++;
       lc = std::min(lc, c);
     }
-    // a block wholly 8 shells or more above its cut - 4 is dropped at the next re-make
-    same = same && (sl[m] < 0 ? hm[m] < 0 || c - 4 < n1 + 8 : hm[m] >= 0);
+    // a block wholly 2P shells or more above its cut - P is dropped at the next re-make
+    same = same && (sl[m] < 0 ? hm[m] < 0 || c - pd < n1 + 2*pd : hm[m] >= 0);
   }
-  const int bn = std::max(lc - 4, 0), bo = vgd_tdb0;
-  if (same && lc >= bo && bn <= bo + 8) return;
+  const int bn = std::max(lc - pd, 0), bo = vgd_tdb0;
+  if (same && lc >= bo && bn <= bo + 2*pd) return;
+  if (global_variable::my_rank == 0 && cln_verbose > 0 && vgd_tds.is_allocated()) {
+    std::cout << "CLEAN ray TD re-make cycle " << pmy_pack->pmesh->ncycle << " base "
+              << bo << " -> " << bn << " (cut " << vray_icut << ", want " << vray_itgt
+              << ")" << std::endl;
+  }
   HrTdOldSync();
   DvceArray1D<int> tm("vet_hr_tdm", nmb);
   Kokkos::deep_copy(tm, HostArray1D<int>(sl.data(), nmb));
