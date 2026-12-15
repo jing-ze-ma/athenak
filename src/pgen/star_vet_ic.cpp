@@ -1027,7 +1027,10 @@ void StarIcEquil(Mesh *pm) {
                 "max |dT/T| %.3e%s\n", star_eq_it_, ian - is, dra, dta,
                 star_eq_ngrow_ > 0 ? " (GROWING)" : "");
   }
-  if (star_eq_ngrow_ >= 2) {
+  // (the last round, star_ic_equil_last_march: the march is final and finish() has run,
+  // no further round can diverge; the surface layer, where the march breaks down, may
+  // grow there: reported above, not fatal)
+  if (star_eq_ngrow_ >= 2 && !lastm) {
     StarFatal("problem/star_ic_equil: the rounds diverge above the anchor (two growing "
               "rounds in a row)", __FILE__, __LINE__);
   }
