@@ -856,7 +856,7 @@ void FacePreFill(const SolveArgs &x, const int dir, const int m, const int k,
   p.on = true;
 }
 
-KOKKOS_INLINE_FUNCTION
+CLEAN_RHS_INLINE KOKKOS_INLINE_FUNCTION
 void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
                  const int j, const int i, Real &al, Real &ar, Real *up = nullptr,
                  const FacePre *pp = nullptr) {
@@ -1057,7 +1057,7 @@ void CsSeamCoef(const SolveArgs &x, const int n, const int q, const int m,
 //! cells (if normal), plus off physical boundaries the transverse part over four cells.
 //! rb (spherical polar x3 faces): adds the torque form's terms at the physical x1 faces
 
-CLEAN_HIP_INLINE KOKKOS_INLINE_FUNCTION
+CLEAN_RHS_INLINE CLEAN_HIP_INLINE KOKKOS_INLINE_FUNCTION
 Real FaceStress(const SolveArgs &x, const int e, const int dir, const int m,
                 const int k, const int j, const int i, const bool normal,
                 Real *rb = nullptr) {
@@ -1157,7 +1157,7 @@ Real FaceStress(const SolveArgs &x, const int e, const int dir, const int m,
 //! \brief flux of the off-diagonal Eddington terms, -(1-w) theta h c^2 d_b(D_{dir,b} E)
 //! for b != dir.  E is work vector e.
 
-KOKKOS_INLINE_FUNCTION
+CLEAN_RHS_INLINE KOKKOS_INLINE_FUNCTION
 Real FaceCross(const SolveArgs &x, const int e, const int dir, const int m,
                const int k, const int j, const int i) {
   if (!x.multi_d || (x.xq >= 0 && !x.hi) || IsBoundaryFace(x, dir, m, k, j, i)) {
@@ -1263,7 +1263,7 @@ Real CrossCorr(const SolveArgs &x, const int dir, const int m, const int k, cons
 //! \brief the E-independent face flux: (1-w) theta G (+ lagged terms) inside; the
 //! incoming (beam, bath) or imposed flux on physical boundaries
 
-CLEAN_HIP_INLINE KOKKOS_INLINE_FUNCTION
+CLEAN_RHS_INLINE CLEAN_HIP_INLINE KOKKOS_INLINE_FUNCTION
 Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
                 const int j, const int i, const Real *phw = nullptr,
                 FacePre *pp = nullptr) {
@@ -1359,7 +1359,7 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
 //! CLN_MEMUP E_old,donor, so the RHS stays >= 0 and the operator an M-matrix.  phw: as
 //! FaceSource's
 
-KOKKOS_INLINE_FUNCTION
+CLEAN_RHS_INLINE KOKKOS_INLINE_FUNCTION
 void XSplit(const SolveArgs &x, const SolveArgs &xr, const int dir, const int m,
             const int k, const int j, const int i, const Real *phw,
             FacePre *pp = nullptr) {
