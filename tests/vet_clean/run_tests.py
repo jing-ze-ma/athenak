@@ -1477,16 +1477,21 @@ def t_order_time(c, key=None, fine=False):
 
 
 def t_order_steady(c):
-    """order_time after a steady start (POLESD 12-14): deck D with gas at T = (E/arad)^1/4
-    (gas_teq), dynamic gas (hllc), steady_init = steady (steady_n 600); ONE steady start
-    written as a restart file at t = 0, every rung (dt 1/32 ... 1/512 to t = 1) restarts
-    from it, so the rungs share the initial state (a steady start per rung ended each at
-    its own dt-dependent state, an initial-condition floor at the finest pair).  rt:I from
-    cycle 0 (USER 12-13, decision 4).  Successive orders of E, F_r and T."""
+    """order_time from ONE shared start (POLESD 12-14): deck D, gas at T = (E/arad)^1/4
+    (gas_teq), dynamic gas (hllc), steady_init = given; the start is written as a restart
+    file at t = 0 with dt 1/2048 (below every rung) and every rung (dt 1/32 ... 1/512 to
+    t = 1) restarts from it, so the rungs share the initial state.  rt:I from cycle 0
+    (USER 12-13, decision 4).  Successive orders of E, F_r and T.  Not steady_init =
+    steady (FIXB 12-15): its passes freeze the gas, so gas and radiation start out of
+    thermal equilibrium and the rungs see an initial layer that SDIRK2 (stage order 1)
+    resolves at first order: from a steady base restarted at t = 0.125 the rungs 1/128 ..
+    1/1024 give E 0.98 / 1.02 (base dt 1/2048 or 1/32 alike, epl 37309 / 37310), at t =
+    0.5 0.98 / 1.19 with errors / 4 (37323); from the given base 2.00 / 2.00 (37320).
+    Restarts themselves are exact (bitwise at an unchanged dt, 37312)."""
     o = {'problem/gas_teq': 'true', 'time/evolution': 'dynamic', 'hydro/rsolver': 'hllc',
-         'rad_vet/steady_init': 'steady', 'rad_vet/steady_n': 600}
-    s0 = c.run('deckD.athinput', 'steady', dict(o, **{
-        'time/nlim': 0, 'time/dt_fixed': 0.03125, 'output9/file_type': 'rst',
+         'rad_vet/steady_init': 'given'}
+    s0 = c.run('deckD.athinput', 'start', dict(o, **{
+        'time/nlim': 0, 'time/dt_fixed': 0.00048828125, 'output9/file_type': 'rst',
         'output9/dt': 1.0e30}))
     rst = vett.glob_rst(s0)[-1]
     S = {'E': [], 'F': [], 'T': []}

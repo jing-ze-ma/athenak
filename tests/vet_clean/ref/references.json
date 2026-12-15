@@ -360,8 +360,7 @@
   "near": {"err_E": [1.0536e-03, 0.05], "err_F": [4.6053e-03, 0.05], "err_T": [2.0212e-04, 0.05]}},
  "order_space_mid": {"_about": "SPACE ladder in the INTERMEDIATE regime: deck D at kappa_s 0.8 (radial cells 1.0/0.5/0.25 optical depths), as order_thick; first order acceptable outside thick gas (USER 12-14); WFORM kinematic c475a20fe: E 1.81, F 1.57, T 1.59. THICKSP 12-14; no pins yet (epl 36099 pending)",
   "last": true, "min": {"order_E": 1.0, "order_F": 1.0, "order_T": 1.0}},
- "order_steady": {"_about": "order_time after ONE shared steady start (rst at t = 0; gas_teq, dynamic hllc; POLESD 12-14): rt:I from cycle 0 and one initial state for every rung; POLESD 9aea8cd95 with per-rung starts: E 1.76/1.72/1.31 (the 1.31 = per-rung IC floor). Bound: the finest pair above that floor; the base scheme on thin deck D is ~1.64 (order_time), so not 1.9 here",
-  "last": true, "min": {"order_E": 1.5, "order2_E": 1.6}},
+ "order_steady": {"_about": "order_time after ONE shared start (steady_init = given, written as a restart at t = 0 with dt 1/2048; gas_teq, dynamic hllc). FIXB 12-15: the steady start (gas frozen in its passes) left a first-order initial layer (E 1.86/1.87/1.50, the finest pair at the floor; from a steady base at t = 0.125 the rungs are 0.98/1.02, epl 37309/37310); from the given start epl measured 1.98/1.99/2.00/2.01 (dt 1/32 .. 1/2048), so the bars are the order_time ones", "last": true, "min": {"order_E": 1.9, "order_F": 1.9, "order2_E": 1.9}},
  "order_stiff": {
   "last": true,
   "min": {
