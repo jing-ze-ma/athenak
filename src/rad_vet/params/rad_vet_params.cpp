@@ -360,6 +360,19 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // [newton_tol, newton_conv_max], Eisenstat-Walker BiCGStab in that norm (max norm);
     // the closure pass to 0.1 newton_conv_max
     cln_bkap = pin->GetOrAddReal("rad_vet","newton_conv_kappa",1.0);
+    // newton_dv_tol (read only when named; default 0, bitwise): the passes' velocity
+    // test |dv|/v_max at max(the budget's tolerance, newton_dv_tol). The budget's
+    // tolerance is the step's energy time-error estimate (t9 ~2e-10), and the velocity
+    // change contracts ~10x per pass, so one or two passes per stage (most of them 0
+    // Krylov) only finish the velocity test once E is settled (PASSES 12-15)
+    if (pin->DoesParameterExist("rad_vet","newton_dv_tol")) {
+      cln_dvtol = pin->GetReal("rad_vet","newton_dv_tol");
+      if (!(cln_dvtol >= 0.0)) {
+        std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+          << std::endl << "<rad_vet>/newton_dv_tol must be >= 0" << std::endl;
+        std::exit(EXIT_FAILURE);
+      }
+    }
     // steady_init = given | steady: steady relaxes the radiation before step 1
     {
       const std::string ci = pin->GetOrAddString("rad_vet","steady_init","given");

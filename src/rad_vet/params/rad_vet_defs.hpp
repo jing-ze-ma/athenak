@@ -319,7 +319,11 @@ struct SolvePass {
   // a change that stopped decreasing within 100 x both its round-off level (cln_fe,
   // cln_fv) and tol_nl is converged too
   bool Settled(const Real d, const Real d0, const Real f) const {
-    return d < tol_nl || (d > 0.5*d0 && d < 100.0*fmin(f, tol_nl));
+    return Settled(d, d0, f, tol_nl);
+  }
+  // (the same against tolerance t: the velocity test under newton_dv_tol)
+  bool Settled(const Real d, const Real d0, const Real f, const Real t) const {
+    return d < t || (d > 0.5*d0 && d < 100.0*fmin(f, t));
   }
 };
 

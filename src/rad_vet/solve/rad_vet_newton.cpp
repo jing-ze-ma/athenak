@@ -963,11 +963,13 @@ bool RadiationVet::PassSettled(SolvePass &p) {
   // r = d/d0 < 1/2 predicts, d r/(1 - r), is below the time-error tolerance; from the
   // third pass on: the second one's new closure and opacities make d/d0 no contraction)
   const bool ct = cln_bon && p.n > 1;
-  auto rem = [&](const Real d, const Real d0) {
-    return ct && d < 0.5*d0 && d*d < p.tol_nl*(d0 - d);
+  auto rem = [&](const Real d, const Real d0, const Real t) {
+    return ct && d < 0.5*d0 && d*d < t*(d0 - d);
   };
-  const bool lo = (p.Settled(p.de, p.de0, cln_fe) || rem(p.de, p.de0)) &&
-                  (p.Settled(p.dv, p.dv0, cln_fv) || rem(p.dv, p.dv0)) &&
+  // the velocity test at max(tol_nl, newton_dv_tol) (unnamed: tol_nl, bitwise)
+  const Real tv = fmax(p.tol_nl, cln_dvtol);
+  const bool lo = (p.Settled(p.de, p.de0, cln_fe) || rem(p.de, p.de0, p.tol_nl)) &&
+                  (p.Settled(p.dv, p.dv0, cln_fv, tv) || rem(p.dv, p.dv0, tv)) &&
                   !(p.clos1 && p.n == 0) &&
                   !(p.clos1 && cln_rotx && t2_solve == VET_T2S_STAGE1 &&
                     p.n < kRotClosPasses);
