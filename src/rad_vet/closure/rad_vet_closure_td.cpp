@@ -657,6 +657,20 @@ void RadiationVet::HrTdCopy() {
     ts(tm(m),i,j,k,d) = ((x1f_(m) >> 3)*n1 + b0 + i >= tc) ? vi(m,d,k+w,j+w,is+b0+i)
                                                             : -1.0;
   });
+  // float storage: the stored shells' band of vgd_i rounded as I^n holds them, as a
+  // restart rebuilds it from the file (HrTdInit: interior from I^n, band exchanged):
+  // the next sweep's lagged reads then see the same values in both
+  if (!std::is_same<RayReal, Real>::value) {
+    auto vb = HrTdVi();
+    const int n2 = vb.extent_int(3), n3 = vb.extent_int(2), ni = ts.extent_int(1);
+    par_for("vet_hr_tdrnd", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0, ni - 1, 0,
+            n2 - 1, 0, n3 - 1, 0, vgd_n - 1,
+    KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
+      if (!vb.Has(m,k,j,is+b0+i)) return;
+      Real &x = vb(m,d,k,j,is+b0+i);
+      x = static_cast<Real>(static_cast<RayReal>(x));
+    });
+  }
 }
 
 //----------------------------------------------------------------------------------------
