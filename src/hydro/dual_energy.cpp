@@ -74,7 +74,11 @@ void DualEnergy::Read(ParameterInput *pin, const std::string &block, const EOS_D
   if (pay || Named(pin, blk, "fofc_retest")) {
     retest = pin->GetOrAddBoolean(blk, "fofc_retest", rad && blk == "hydro");
   }
-  if (Named(pin, blk, "floor_audit")) report = pin->GetInteger(blk, "floor_audit");
+  // floor_audit (recorded; default 1 with a general EOS and <rad_vet>, the production
+  // choice: the per-cycle floor ledger lines; else 0, read only when named)
+  if (rad || Named(pin, blk, "floor_audit")) {
+    report = pin->GetOrAddInteger(blk, "floor_audit", rad ? 1 : 0);
+  }
   worst = Named(pin, blk, "floor_audit_worst") &&
           pin->GetBoolean(blk, "floor_audit_worst");
   if (worst && report <= 0) Fatal("<" + blk + ">/floor_audit_worst needs floor_audit");
