@@ -535,7 +535,7 @@ void RadiationVet::FrefSetSolve(Driver *pdrive, const Real key) {
   vgd_tds = DvceArray5D<Real>();
   vgd_tdp = DvceArray5D<Real>();
   vgd_tdr = DvceArray5D<Real>();
-  vgd_tdx = DvceArray5D<Real>();
+  vgd_tdx = RayArr5D();
   vgd_tdrcyc = -1;
   cln_redo_n = -1;
   // the background

@@ -233,7 +233,7 @@ void RadiationVet::HrTdAccept() {
     }
     vgd_tdohv = false;   // (the host copy is no longer I^{n-1})
   }
-  vgd_tdx = DvceArray5D<Real>();   // (a switch's remap: I^n is the new set's now)
+  vgd_tdx = RayArr5D();   // (a switch's remap: I^n is the new set's now)
   // SDIRK2 rays: vgd_tdp is dead here (HrTdStage1Vec makes it again), so the dump and
   // the builds hold one array
   vgd_tdp = RayArr5D();
@@ -998,16 +998,15 @@ void RadiationVet::HrTdRemapTable(const Real ka, const Real kb) {
 void RadiationVet::HrTdRemap() {
   if (!ScRotOn() || !vgd_tds.is_allocated() || vgd_tdf || vgd_tdal ||
       vgd_alpha == vgd_tda) {
-    vgd_tdx = DvceArray5D<Real>();
+    vgd_tdx = RayArr5D();
     return;
   }
   HrTdRemapTable(vgd_tda, vgd_alpha);
   auto r = vgd_rmt;
   auto ts = vgd_tds;
   if (!vgd_tdx.is_allocated() || vgd_tdx.span() != ts.span()) {
-    vgd_tdx = DvceArray5D<Real>(Kokkos::view_alloc("vet_hr_tdx",
-                                                   Kokkos::WithoutInitializing),
-                                ts.layout());
+    vgd_tdx = RayArr5D(Kokkos::view_alloc("vet_hr_tdx", Kokkos::WithoutInitializing),
+                       ts.layout());
   }
   auto tx = vgd_tdx;
   const int n = vgd_n;

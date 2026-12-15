@@ -1650,7 +1650,7 @@ class RadiationVet {
   // a rotation block's switch (ROTFIX2): I^n (set vgd_tda) remapped onto the swept set
   // vgd_alpha, remade at each build of the switching step from the untouched I^n (a
   // dt_retry or a restart redoes it); vgd_tdxs, vgd_tdxa: its sets
-  DvceArray5D<Real> vgd_tdx;
+  RayArr5D vgd_tdx;
   Real vgd_tdxs = -7.0, vgd_tdxa = -7.0;
   bool HrTdRemapped() const {
     return vgd_tdx.is_allocated() && vgd_tdxa == vgd_alpha && vgd_tdxs == vgd_tda;
