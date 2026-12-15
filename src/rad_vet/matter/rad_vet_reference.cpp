@@ -15,6 +15,7 @@
 #include <iostream>
 #include <memory>
 #include <string>
+#include <type_traits>
 #include <utility>
 #include <vector>
 
@@ -517,11 +518,12 @@ void RadiationVet::FrefSetSolve(Driver *pdrive, const Real key) {
   snap.Take(pm);
   // members the checkpoint does not visit: kept by handle (the side solve allocates its
   // own I^n) or by copy
-  auto clone5 = [](const DvceArray5D<Real> &a) {
-    DvceArray5D<Real> c;
+  auto clone5 = [](const auto &a) {
+    using V = std::decay_t<decltype(a)>;
+    V c;
     if (a.is_allocated() && a.span() > 0) {
-      c = DvceArray5D<Real>(Kokkos::view_alloc("vet_frs_c", Kokkos::WithoutInitializing),
-                            a.layout());
+      c = V(Kokkos::view_alloc("vet_frs_c", Kokkos::WithoutInitializing),
+            a.layout());
       Kokkos::deep_copy(c, a);
     }
     return c;
@@ -532,7 +534,8 @@ void RadiationVet::FrefSetSolve(Driver *pdrive, const Real key) {
   auto tdmh = vgd_tdmh;
   const int tdb0 = vgd_tdb0, tdrcyc = vgd_tdrcyc, redon = cln_redo_n;
   const Real tdrta = vgd_tdrta, pud = pos_un_drop;
-  auto wci = clone5(cln_wci), redoc = clone5(cln_redo_c), vbf = clone5(vray_bf);
+  auto wci = clone5(cln_wci), vbf = clone5(vray_bf);
+  auto redoc = clone5(cln_redo_c);   // (RayArr5D)
   vgd_tds = RayArr5D();
   vgd_tdp = RayArr5D();
   vgd_tdr = DvceArray5D<Real>();

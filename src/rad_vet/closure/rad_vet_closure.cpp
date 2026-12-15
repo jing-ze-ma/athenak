@@ -145,7 +145,7 @@ void RadiationVet::RayBuild() {
 //! \brief ray moments J, K, H+-, <|I - S|> and face fluxes (CLN_*, not normalised) into
 //! dst: of a new formal solution, or (solve = false) of the closure in place
 
-void RadiationVet::RayMoments(DvceArray5D<Real> dst, const bool solve) {
+void RadiationVet::RayMoments(RayArr5D dst, const bool solve) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   int is = indcs.is, ie = indcs.ie;
   int js = indcs.js, je = indcs.je;
@@ -224,7 +224,7 @@ void RadiationVet::ClosureExtrap() {
   bool shifted = false;
   if (cln_have_c && cln_tm <= time) {
     shifted = true;
-    DvceArray5D<Real> spare = cln_mo;
+    RayArr5D spare = cln_mo;
     cln_mo = cln_mn;
     cln_mn = cln_mc;
     cln_mc = spare;
@@ -251,7 +251,7 @@ void RadiationVet::ClosureExtrap() {
       // (over cln_mo, which holds no set before the second step; ClosureRedoSet)
       if (dtr_on && cln_redo_c.size() != cln_mc.size()) {
         cln_redo_c = (cln_mo.size() == cln_mc.size()) ? cln_mo
-                     : DvceArray5D<Real>("vet_hr_c0b", cln_mc.layout());
+                     : RayArr5D("vet_hr_c0b", cln_mc.layout());
       }
       if (dtr_on) RayMoments(cln_redo_c, false);
     }
@@ -344,7 +344,7 @@ void RadiationVet::ClosureExtrap() {
             Real q[CLN_NQ];
             for (int n = 0; n < CLN_NQ; ++n) {
               q[n] = (n >= ns) ? 0.0 :
-                     mb(m,n,kr,jr,ir) + w*(mb(m,n,kr,jr,ir) - ma(m,n,kr,jr,ir));
+                     mb(m,n,kr,jr,ir) + w*(Real(mb(m,n,kr,jr,ir)) - ma(m,n,kr,jr,ir));
             }
             if (q[CLN_J] > 0.0 && Realizable(x, q, m, k, j, i, hk)) break;
           }
@@ -379,7 +379,7 @@ void RadiationVet::ClosureExtrap() {
         for (; h < kLineHalvings; ++h, wm *= 0.5) {
           for (int n = 0; n < CLN_NQ; ++n) {
             q[n] = (n >= ns) ? 0.0 :
-                   mb(m,n,kr,jr,ir) + wm*(mb(m,n,kr,jr,ir) - ma(m,n,kr,jr,ir));
+                   mb(m,n,kr,jr,ir) + wm*(Real(mb(m,n,kr,jr,ir)) - ma(m,n,kr,jr,ir));
           }
           if (q[CLN_J] > 0.0 && Realizable(x, q, m, k, j, i, hk)) break;
         }
@@ -393,7 +393,7 @@ void RadiationVet::ClosureExtrap() {
       }
       for (int n = 0; n < CLN_NQ; ++n) {
         q[n] = (n >= ns) ? 0.0 :
-               mb(m,n,kr,jr,ir) + wm*(mb(m,n,kr,jr,ir) - ma(m,n,kr,jr,ir));
+               mb(m,n,kr,jr,ir) + wm*(Real(mb(m,n,kr,jr,ir)) - ma(m,n,kr,jr,ir));
       }
       // the extrapolated moments must be those of a non-negative intensity
       const bool ok = line && ma(m,CLN_J,kr,jr,ir) > 0.0 && q[CLN_J] > 0.0 &&
@@ -744,8 +744,8 @@ bool RadiationVet::ClosureRedo() {
     KOKKOS_LAMBDA(const int q, Real &x, Real &y) {
       const int n4 = b.extent(4), n3 = b.extent(3), n2 = b.extent(2);
       const int i = q%n4, j = (q/n4)%n3, k = (q/(n4*n3))%n2, m = q/(n4*n3*n2);
-      x = fmax(x, fabs(a(m,n,k,j,i) - b(m,n,k,j,i)));
-      y = fmax(y, fabs(b(m,n,k,j,i)));
+      x = fmax(x, fabs(Real(a(m,n,k,j,i)) - Real(b(m,n,k,j,i))));
+      y = fmax(y, fabs(Real(b(m,n,k,j,i))));
     }, Kokkos::Max<Real>(r[0]), Kokkos::Max<Real>(r[1]));
     r[0] = GlobalReduce(r[0], true);
     r[1] = GlobalReduce(r[1], true);
@@ -767,7 +767,7 @@ bool RadiationVet::ClosureRedo() {
                 ((d > 1.0e-3) ? " (NOT settled after 20 redos, kept)" : ""));
   }
   if (!redo) {
-    cln_redo_c = DvceArray5D<Real>();
+    cln_redo_c = RayArr5D();
     cln_redo_n = -2;   // HrTdAccept done
     return false;
   }
