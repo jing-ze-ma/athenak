@@ -762,7 +762,7 @@ class RadiationVet {
   // accepted, its HrTdAccept done)
   RayArr5D cln_redo_c;
   int cln_redo_n = 0;
-  Real cln_redo_w = 1.0;     // closure_redo_relax: a redo's closure moves this share
+  Real cln_redo_w = 0.25;    // closure_redo_relax: a redo's closure moves this share
                              // of the way to the end state's (1: all of it)
   bool ClosureRedo();
   void ClosureRedoSet();
