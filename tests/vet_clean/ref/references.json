@@ -1112,22 +1112,22 @@
   }
  },
  "idort_cylinder": {
-  "_about": "L1 along y = 0 of E inside (x < 1) and outside (x > 1.05), and outside of the energy flux Phi_x / c (vet_phi1, F_out; what the paper measures) and of the face momentum F_x / c (vet_f1, FH_out), against the exact transport solution ref/idort_cylinder_exact.npz. FH_out: a bar against the exact solution, 0.0125 = the energy-flux bar (hrflux: 0.0118, F/F_exact 0.995). KNOWN TRUNK DEFECT (USER 12-07): the trunk path (hrflux off) FAILS FH_out (~0.21: its face momentum ~21 % high, the harmonic face opacity at the sharp edge) until that is fixed; the old pin 0.209 was the trunk's own value. 12-08 PLM-remap foot (slab): E_in 0.000523 -> 0.000528, E_out 0.00965 -> 0.01018, F_out 0.0121 -> 0.01092, FH_out 0.0119 -> 0.0110",
+  "_about": "L1 along y = 0 of E inside (x < 1) and outside (x > 1.05), and outside of the energy flux Phi_x / c (vet_phi1, F_out; what the paper measures) and of the face momentum F_x / c (vet_f1, FH_out), against the exact transport solution ref/idort_cylinder_exact.npz. FH_out: a bar against the exact solution, 0.0125 = the energy-flux bar (hrflux: 0.0118, F/F_exact 0.995). KNOWN TRUNK DEFECT (USER 12-07): the trunk path (hrflux off) FAILS FH_out (~0.21: its face momentum ~21 % high, the harmonic face opacity at the sharp edge) until that is fixed; the old pin 0.209 was the trunk's own value. 12-08 PLM-remap foot (slab): E_in 0.000523 -> 0.000528, E_out 0.00965 -> 0.01018, F_out 0.0121 -> 0.01092, FH_out 0.0119 -> 0.0110. 12-15 re-pin (FIXB) for the rotating set (the test runs vet_gd_rotate_dt auto since 46344dc27, pins kept then): ROTFIX2 92fd87ebc and its follow-ups (8c0cd6a5c, 41ff11409, 8e3c106eb, 5ad3143e4) moved E_in/E_out/F_out/FH_out from 0.000528/0.0102/0.0109/0.0110 (8da8b1172, epl 37150) to 0.000535/0.00880/0.00875/0.00884 (92fd87ebc, epl 37149) and to 0.000534/0.00924/0.01166/0.01198 on 22d3cf041 and 00b5730a8 (obs vc / u2, identical); FH_out stays under its 0.0125 bar",
   "_ref": "Ma et al. 2025 (IDORT) sec. 4.1.2; Jiang 2021, ApJS 253, 49 sec. 4.6",
   "max": {
    "FH_out": 0.0125
   },
   "near": {
    "E_in": [
-    0.0005278,
+    0.0005336,
     0.05
    ],
    "E_out": [
-    0.01018,
+    0.009241,
     0.05
    ],
    "F_out": [
-    0.01092,
+    0.01166,
     0.05
    ]
   }
