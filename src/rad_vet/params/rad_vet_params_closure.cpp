@@ -114,8 +114,9 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     cln_ldiag = cln_late && co == "late_bdf";
   }
   // rays_td_old (read only when named): where closure_one = late keeps I^{n-1}
-  // through the stage-2 sweep: host (default; a pinned copy per step, V over it on the
-  // device) or device (V in its own array: one ray array more, no host traffic)
+  // through the stage-2 sweep: device (default, H200 c467: prod2r3's speed; V in its own
+  // array: one ray array more, no host traffic) or host (a pinned copy per step, V over
+  // it on the device: less device memory)
   if (pin->DoesParameterExist("rad_vet", "rays_td_old")) {
     const std::string to = pin->GetString("rad_vet", "rays_td_old");
     if (to != "host" && to != "device") {
@@ -127,7 +128,8 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     vgd_tdoh_on = (to == "host");
   }
   // closure_fsc_persist (read only when named): ClosureFill's blend array held across
-  // calls (true, default) or a per-call View (false: less memory, an allocation per call)
+  // calls (true) or a per-call View (false, default, H200 c467: holding it costs 3.4 GB
+  // per GPU for 0.2 %)
   if (pin->DoesParameterExist("rad_vet", "closure_fsc_persist")) {
     cln_fsc_persist = pin->GetBoolean("rad_vet", "closure_fsc_persist");
   }
