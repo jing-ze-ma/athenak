@@ -1,6 +1,9 @@
 # UNIFIED 12-15: slim production deck for branch unified: prod_1214/decks_slim/t9l62.athinput without
 # hydro/floor_audit (now the code default with a general EOS and <rad_vet>); bitwise to the full
 # prod_1214 deck. IC_FILE: the IC file path; table paths are bse's /scratch/jma/auditfm/in/fp.
+# BUILD (UNIFIED 12-15): production binary with -D PROBLEM=star_vet
+#   -D Athena_VET_RAY_FLOAT=ON (float ray storage, docs/vet_clean/BUILD.md);
+#   the cmake default stays OFF (double) for the test suite.
 # SLIM deck (CLEANUP 12-14): decks/t9l62.athinput with every key at the code default
 # of the cleanup branch removed (list: t9l62.dropped.txt); bitwise to the full deck.
 # ICREBUILD 12-14 production deck: final_1209 t9l62 with the keys the tip FATALs on (removed)
@@ -15,7 +18,8 @@
 # Before running: replace TABLES/ in the star_* table / profile / IC file keys by the
 # directory of your copies (the files are not in the repository), and set the run
 # length and outputs.
-# Needs a binary built with -D PROBLEM=star_vet (docs/vet_clean/BUILD.md).
+# Needs a binary built with -D PROBLEM=star_vet -D Athena_VET_RAY_FLOAT=ON
+# (docs/vet_clean/BUILD.md).
 # Key meanings: docs/vet_clean/KEYS.md.  Restart rule: docs/vet_clean/RUN.md.
 
 <job>

@@ -1,6 +1,9 @@
 # UNIFIED 12-15: slim production deck for branch unified: prod_1214/decks_slim/m35zams.athinput without
 # hydro/floor_audit (now the code default with a general EOS and <rad_vet>); bitwise to the full
 # prod_1214 deck. IC_FILE: the IC file path; table paths are bse's /scratch/jma/auditfm/in/fp.
+# BUILD (UNIFIED 12-15): production binary with -D PROBLEM=star_vet
+#   -D Athena_VET_RAY_FLOAT=ON (float ray storage, docs/vet_clean/BUILD.md);
+#   the cmake default stays OFF (double) for the test suite.
 # SLIM deck (CLEANUP 12-14): decks/m35zams.athinput with every key at the code default
 # of the cleanup branch removed (list: m35zams.dropped.txt); bitwise to the full deck.
 # ICREBUILD 12-14 production deck: final_1209 m35zams with the keys the tip FATALs on (removed)
