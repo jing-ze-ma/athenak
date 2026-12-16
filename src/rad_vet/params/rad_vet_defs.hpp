@@ -170,11 +170,13 @@ constexpr int VET_VGD_HREP = 7;     // eps = min(kappa_P/chi, 1) (1 where chi = 
 constexpr int VET_VGD_HRJ  = 8;     // J (E units)
 constexpr int VET_VGD_HRNX = 9;
 // Storage with cmake -D Athena_VET_RAY_FLOAT=ON (values are loaded into Real, computed
-// in Real and rounded once when stored): RayReal, the rays kept between sweeps (I^n,
-// I^{n-1}, V, the stage vectors), 5 bytes; HistReal, the closure's moment history,
-// float.  Not float rays: the change of a step below a float's last digit is lost in the
-// same direction every step, which costs the second order in time.  Not the sweep's own
-// intensities: rounded there, the star decks' first closure and L_z do not settle
+// in Real and rounded once when stored), 5 bytes each: RayReal, the rays kept between
+// sweeps (I^n, I^{n-1}, V, the stage vectors); HistReal, the closure's moment history.
+// Not float rays: the change of a step below a float's last digit is lost in the same
+// direction every step, which costs the second order in time.  Not a float history: its
+// 6e-8 keeps the first step's closure redo (1e-3 of components down to 1e-8 of their
+// tensor's max) from settling.  Not the sweep's own intensities: rounded there, the star
+// decks' first closure and L_z do not settle
 
 //! \struct PackReal
 //! \brief a Real in 5 bytes, to nearest: a float's sign and exponent, 31 mantissa bits
@@ -220,6 +222,10 @@ struct PackReal {
   }
   KOKKOS_FORCEINLINE_FUNCTION explicit PackReal(const Real v) {Set(v);}
   KOKKOS_FORCEINLINE_FUNCTION PackReal &operator=(const Real v) {Set(v); return *this;}
+  KOKKOS_FORCEINLINE_FUNCTION PackReal &operator+=(const Real v) {
+    Set(Real(*this) + v);
+    return *this;
+  }
   KOKKOS_FORCEINLINE_FUNCTION PackReal &operator*=(const Real v) {
     Set(Real(*this)*v);
     return *this;
@@ -257,7 +263,7 @@ struct Rst40 {
 #if defined(VET_RAY_FLOAT) && VET_RAY_FLOAT
 static_assert(sizeof(Real) == 8, "Athena_VET_RAY_FLOAT with single precision");
 using RayReal = PackReal;
-using HistReal = float;
+using HistReal = PackReal;
 #else
 using RayReal = Real;
 using HistReal = Real;

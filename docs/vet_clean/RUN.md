@@ -108,7 +108,7 @@ file stores, so such a file cannot be restarted.
   intensities of the last two steps. Packed (`compress = true`), evolved pieces of
   the star had 0.41 of the plain double size with that build, and 0.69-0.70 in double.
 - With `-D Athena_VET_RAY_FLOAT=ON` each array is written as it is held in memory: the ray
-  intensities in 5 bytes per value, the kept closure moments in float, the rest in double. This is
+  intensities and the kept closure moments in 5 bytes per value, the rest in double. This is
   exact, so the restart is bitwise. A double build of the same code reads such a file and goes on
   in double.
 - **Do not go the other way.** A double file read by the `ON` build is rounded at the start, without

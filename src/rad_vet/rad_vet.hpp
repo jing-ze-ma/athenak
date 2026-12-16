@@ -785,7 +785,7 @@ class RadiationVet {
   DvceArray5D<Real> cln_opb;    // opacities of the stage, kept during the closure build
   // closure_form = extrap1: ray moments (CLN_*, not normalised) at t^n (cln_mn) and of
   // the last stage-1 closure (cln_mc), with their times and validity
-  // (float under Athena_VET_RAY_FLOAT; read as Real)
+  // (5 bytes under Athena_VET_RAY_FLOAT; read as Real)
   HistArr5D cln_mn, cln_mc;
   HistArr5D cln_mo;   // the set before cln_mn (stage 1's line), then the spare
   Real cln_tn = -1.0e300, cln_tm = -1.0e300;
