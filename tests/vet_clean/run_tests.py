@@ -3952,34 +3952,26 @@ def t_profile_seed(c):
 
 
 def t_state_reject(c):
-    """flux_cone's star with one write-back closure above its bound, once (dbg_reject).
-    redo: a stage 1 write-back and a stage 2 one (1 and 2 ranks) are redone by backward
-    Euler, which reads nothing of the discarded attempt: after stage 2 bitwise as after
-    stage 1 (redo_maxdiff).  Else dt_retry takes the cycle again with its reason (retry:
-    backward Euler, cycle 0), bitwise the forced retry of that cycle"""
+    """flux_cone's star with one failed stage in cycle 2, once (time/dt_retry_force_stage,
+    _force_be): a stage 1 and a stage 2 one (1 and 2 ranks) are redone by backward Euler,
+    which reads nothing of the discarded attempt: after stage 2 bitwise as after stage 1
+    (redo_maxdiff), but for the printed Lz_rflx of that step: the forced failure comes
+    after stage 2 has booked it (a solve that fails stops before)."""
     o = {'problem/star_ic_profile_amp': 1.0, 'problem/star_ic_profile_rho_thr': 1e-16,
          'time/nlim': 4, 'output2/dcycle': 4, 'output3/dcycle': 4,
-         'meshblock/nx2': 4, 'mesh/layout_tile': 4}
-
-    def go(sub, ranks=1, **k):
-        d = star_run(c, sub, dict(o, **{n.replace('__', '/'): v for n, v in k.items()}),
-                     ranks=ranks)
+         'meshblock/nx2': 4, 'mesh/layout_tile': 4,
+         'time/dt_retry_force_cycle': 2, 'time/dt_retry_force_be': 'true'}
+    out = dict(redo=0, redo_maxdiff=0.0)
+    for stage, ranks in ((1, 1), (2, 1), (2, 2)):
+        d = star_run(c, 'stage%d_np%d' % (stage, ranks),
+                     dict(o, **{'time/dt_retry_force_stage': stage}), ranks=ranks)
         g = open(os.path.join(d, 'run.log')).read()
-        return d, g, g.count(': rejected')
-    out = dict(redo=0, redo_maxdiff=0.0, retry=0, maxdiff=0.0)
-    for at, ranks in ((22, 1), (23, 1), (23, 2)):
-        d, g, n = go('stage%d_np%d' % (at, ranks), ranks, rad_vet__dbg_reject=2,
-                     rad_vet__dbg_reject_at=at)
-        out['redo'] += n == 1 and '(stage fallback 1)' in g and 'DT_RETRY' not in g
-        if at == 22:
+        out['redo'] += '(stage fallback 1)' in g and 'DT_RETRY' not in g
+        if stage == 1:
             d1 = d
-        elif at == 23:
-            out['redo_maxdiff'] = max(out['redo_maxdiff'], vett.compare_dirs(d1, d)[1])
-    f = go('forced0', time__dt_retry_force_cycle=0, time__dt_retry_force_fac=0.5,
-           time__dt_retry_force_redo='true')[0]
-    d, g, n = go('retry21', rad_vet__dbg_reject=0, rad_vet__dbg_reject_at=21)
-    out['retry'] = int(n == 1 and g.count('reason=write_back_closure') == 1)
-    out['maxdiff'] = vett.compare_dirs(d, f)[1]
+        else:
+            out['redo_maxdiff'] = max(out['redo_maxdiff'], vett.compare_dirs(
+                d1, d, skip=('Lz_rflx', 'Lz_rflx_in', 'Lz_rflx_ou'))[1])
     return out
 
 

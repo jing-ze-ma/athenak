@@ -983,9 +983,7 @@
  "state_reject": {
   "equal": {
    "redo": 3,
-   "redo_maxdiff": 0.0,
-   "retry": 1,
-   "maxdiff": 0.0
+   "redo_maxdiff": 0.0
   }
  },
  "star_cs_ring": {

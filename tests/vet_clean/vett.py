@@ -322,7 +322,7 @@ def _bin_diff(f, g, dfloor=None):
     return max(a for a, _ in d), max(a/b if 0 < b < np.inf else a for a, b in d)
 
 
-def compare_dirs(a, b, last_only=False, dfloor=None):
+def compare_dirs(a, b, last_only=False, dfloor=None, skip=()):
     """(number of file pairs, largest |difference|, largest difference relative to the
     variable's (column's) largest |value|) of the .bin and .hst files of run
     directories a and b.  Default: every file of a against the same file of b.
@@ -330,7 +330,7 @@ def compare_dirs(a, b, last_only=False, dfloor=None):
     rows of b against the same number of final rows of a.  A missing partner, a different
     cycle or a different shape, a file (output variable) of b that a has not, no file at
     all, or a non-finite difference counts as an infinite difference.  dfloor: the dumps'
-    floor-gas mask of a GPU|CPU pair (_bin_diff)."""
+    floor-gas mask of a GPU|CPU pair (_bin_diff).  skip: history columns left out."""
     n, mx, mr = 0, 0.0, 0.0
     names = lambda d, fs: [os.path.relpath(f, d) for f in fs]  # noqa: E731
     vars_ = sorted({os.path.basename(f).split('.')[1] for f in bins(a)})
@@ -356,7 +356,8 @@ def compare_dirs(a, b, last_only=False, dfloor=None):
         if not os.path.exists(g):
             return n, np.inf, np.inf
         (lx, x), y = read_hst(f), read_hst(g)[1]
-        for c in ('dt_capped', 'dt_retry'):   # (the run's retries, capped cycles)
+        # (the run's retries, capped cycles)
+        for c in ('dt_capped', 'dt_retry') + tuple(skip):
             if c in lx and x.shape[1] == y.shape[1]:
                 q = lx.index(c)
                 x, y = np.delete(x, q, 1), np.delete(y, q, 1)
