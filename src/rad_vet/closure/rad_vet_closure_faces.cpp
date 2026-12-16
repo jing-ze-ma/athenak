@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 
 #include "athena.hpp"
 #include "mesh/mesh.hpp"
@@ -220,7 +221,9 @@ void RadiationVet::RayFaceIn() {
     any = false;
     for (int s = 0; s < 2*x.nf; ++s) {   // a face: a thick side besides its own cell?
       Real l = 0.0;
-      for (int c = 0; c < 2*x.nf; ++c) {if (c/2 != s/2) l = fmax(l, g[c]);}
+      for (int c = 0; c < 2*x.nf; ++c) {
+        if (c/2 != s/2) l = fmax(l, g[c]);
+      }
       on[s] = (g[s]*l > 1.0e-8);
       any = any || on[s];
     }
