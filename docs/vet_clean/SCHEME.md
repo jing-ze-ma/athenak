@@ -18,7 +18,8 @@ time-dependent rays, and the build with smaller rays.
 - **Second order in time and space.** In time, the two finest pairs of the test ladders give
   1.9 or more, also with scattering and where the gas-radiation exchange is stiff. In space it is
   second order in optically thick gas; in thin gas the rays' footprint sets the order, which may
-  fall towards 1 (section 2, Order of accuracy; worked examples in
+  fall towards 1. One known limit in time, at some faces in thin gas, is described there
+  too (section 2, Order of accuracy; worked examples in
   [Notebooks](../../tests/vet_clean/notebooks/README.md)). The implicit discrete-ordinates
   radiation of Athena++ (Jiang 2021) is, as that paper states, first order in time.
   What the order means: the error falls as a power of the cell size. With second order, 10 times
@@ -224,7 +225,7 @@ reason it holds, where it stops holding, and the test in `tests/vet_clean` that 
 | linear momentum | the radial budget (spherical polar, cubed sphere) and Cartesian P (Cartesian meshes): every change is a face flux or a named physical source (gravity, the geometric pressure term, the radiation's boundary stress and hoop term, the reference force the hydro's well-balanced background gives) except the thin share of the cell flux (spherical polar, Cartesian), the primitive recovery's floors, the floor-gas cap and `merge_lat_mom = rigid`; booked per step by class with `hydro/p_ledger`; Cartesian P is not a discrete invariant on spherical-polar / cubed-sphere meshes |
 | positivity | density by construction; E by the implicit operator and Zalesak limiters, with counted backstops; gas internal energy not by construction (the step is redone, or the radiation pays) |
 | well-balance | equilibrium envelopes stay at rest to below 1e-8 of the sound speed |
-| order | time: >= 1.9 on the two finest pairs, also with scattering and where the gas-radiation exchange is stiff; space: >= 1.9 in optically thick gas, between 1 and 2 in thin gas |
+| order | time: >= 1.9 on the two finest pairs, also with scattering and where the gas-radiation exchange is stiff; one known limit at faces that share the diffusion flux and the rays' flux; space: >= 1.9 in optically thick gas, between 1 and 2 in thin gas |
 | radiation-acoustic waves | phase speed and damping right in every trapping regime |
 | diffusion limit | the right diffusion coefficient at any cell optical depth (asymptotic preserving) |
 | moving media | radiation advected with the gas; comoving diffusion Galilean invariant |
@@ -436,8 +437,8 @@ the steps got finer. A form without the cut kept the second order there, but the
 star with large random density steps from cell to cell (test `flux_cone`) did not converge with it,
 so it is not in this version.
 
-Apart from that limit, second order in time holds everywhere. In space it holds where the gas is optically thick, which is
-where a star's structure is set. In thin gas a ray enters a cell with the mean intensity over the
+Apart from that limit, second order in time holds everywhere. In space it holds where the gas is
+optically thick, which is where a star's structure is set. In thin gas a ray enters a cell with the mean intensity over the
 part of the upwind shell that the cell covers, and this footprint sets the order.
 
 The time order is that of smooth solutions. A start out of equilibrium, for example the steady
@@ -1071,8 +1072,7 @@ step shrinks, the change of $I$ in one step falls towards the last digit of a fl
 relative). In a slowly changing star the lost digits are not random: the same cell is rounded in
 the same direction step after step, so the errors add up, and there are more steps when the steps
 are smaller. The error then stops falling, or grows, where second order should make it four times
-smaller per halving. Measured on deck D (before the last change of the face flux,
-section 2), order of the finest pair of `order_time` (time step 1/128
+smaller per halving. Measured on deck D, order of the finest pair of `order_time` (time step 1/128
 to 1/2048) in E, F and T:
 
 | storage | E | F | T |

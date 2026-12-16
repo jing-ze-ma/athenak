@@ -121,8 +121,8 @@ nphi; FATAL otherwise).
 | `time/dt_retry_fac` | dt factor of a retry. | 0.5 | all: `0.5` | `driver/dt_retry.cpp` (`DtRetry`) |
 | `time/dt_retry_regrow`, `dt_retry_regrow_slow`, `dt_retry_regrow_hold` | After a cut, the dt cap grows back by `regrow` per accepted cycle after `hold` cycles; an episode that fails again under its cap grows by `regrow_slow`. Every capped cycle prints a CLEAN NOTE (user.hst `dt_capped`). The old `dt_retry_grow`, `dt_retry_ngood` are no longer read (CLEAN NOTE). | 2, 1.25, 0 | all | `driver/dt_retry.cpp` (`DtRetry`) |
 | `time/dt_retry_force_cycle`, `dt_retry_force_fac` | Testing: force one retry at this cycle with this factor (the `dt_retry` test). | off | not named | `driver/dt_retry.cpp` (`DtRetry`) |
+| `time/dt_retry_force_stage`, `dt_retry_force_be` | Testing, with `dt_retry_force_cycle`: the failure is forced after this implicit stage (1 or 2) of the cycle, not at its end; `dt_retry_force_be = true`: as a failed stage, so that backward Euler redoes the step without a retry. | 0, false (read only when named) | not named | `driver/dt_retry.cpp` (`ForceStage`) |
 | `rad_vet/dbg_inf` | Testing: the first stage-1 write-back of this cycle gives one cell a non-finite E iterate. The E floor never raises a non-finite E; the stage is rejected and redone (the `inf_reject` test). | off | not named | `rad_vet/params/rad_vet_params.cpp` (constructor) |
-| `rad_vet/dbg_reject` | Testing: once in cycle `dbg_reject` a value above its bound, in the first stage's solve: the L_z of `flux_cone`'s whole-star rotation in the write-back, + 10: of the stored state's cut, + 20: the write-back's closure. It is rejected (the `state_reject` test). | off | not named | `rad_vet/params/rad_vet_params.cpp` (constructor) |
 
 ## Boundaries
 
@@ -305,7 +305,7 @@ multigrid preconditioner),
 `time/dt_retry_views`, `time/dt_retry_host`, `time/restart_refill_ghosts`
 (false: restarts are bitwise).
 
-Tests and diagnostics: `dbg_inf`, `dbg_reject`.
+Tests and diagnostics: `dbg_inf`.
 State kept in restart files: `ray_cut_now`,
 `ray_cut_count`, `ray_cut_floor` (only with `mesh/x1_head_*`: the shell below which the
 rays have no band or tables, the head's cells + `ray_cut_pad`).

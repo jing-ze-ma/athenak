@@ -1,7 +1,7 @@
 # VET radiation test suite
 
 A self-contained CPU test suite for the VET radiation scheme: one command, a PASS / FAIL
-line per test. The quick subset has 41 tests, the full suite 113.
+line per test. The quick subset has 41 tests, the full suite 112.
 
 ```bash
 # build a CPU binary (into build_vettest/) and run the quick subset
@@ -106,7 +106,7 @@ is a FAIL with the path of its `run.log`.
 | `layer_limits` | `rhse_sp` | the positivity limiters `WbFct` and `Time2FaceFct` on 50 draws of random face energy fluxes (`vet_test = limiter`), 3-D, `layer_f` 2:1:2 and 1:2:1: no cell below its floor, also at the 1:2 interfaces, energy exact, 4 ranks vs 1 bitwise |
 | `flux_cone` | `star_small` | a random density factor 0.5 .. 1.5 in every cell, 3 cycles, one stored-state cell at F_3 = 2 c E in cycle 2 (`dbg_cone_state`; the cut's L_z goes to the L_z ledger): \|F\| <= c E in every cell of every dump, the cone at work (cell-solves cut >= 1), no CLEAN WARNING |
 | `profile_seed` | `star_small` | `star_ic_profile` with `star_seed` = 1e-3 in the `n2` band and no noise of its own, against no seed at t = 0: the gas energy changes in the band only, rho nowhere; 4 ranks vs 1 |
-| `state_reject` | `star_small` | `flux_cone`'s star with one write-back closure above its bound, once (`dbg_reject`): a stage 1 write-back (redone by backward Euler; after a rejected stage 2, on 1 and 2 ranks, bitwise the same redo), a backward-Euler write-back (dt_retry, bitwise the forced retry of that cycle) |
+| `state_reject` | `star_small` | `flux_cone`'s star with a solve made to fail once (`time/dt_retry_force_cycle` with `dt_retry_force_stage`, `dt_retry_force_be`): a failed stage 1 and a failed stage 2 are redone by backward Euler, on 1 and 2 ranks, bitwise the same redo; a forced retry takes the cycle again |
 | `star_cs_ring` | `inputs/stars/star3d_cs` | the production RSG deck at 274 x 16 x 16 cells per panel (live ring, fused sweeps, general EOS, fofc): no start-up relaxation: 2 cycles on 6 ranks, restart to 3 on 6 and 3 ranks; a stale read in the scratch that lies over the rays' intensities (`mem_arena`) changes with the blocks per rank (needs `--star-exe` and MPI; full only; its runs set `GPU_MAX_HW_QUEUES=2`, which HIP needs with more than 2 ranks per GPU) | the two ends bitwise, no CLEAN WARNING |
 | `wb_star` | `star_small` | the stars' well-balance mode (dynamic, `wb_x1`, `force_reference = wb_level`) on the unseeded BSG column, 20 cycles, largest v/c_s: the production start (`prof`), the same with `merge_lat_mom = rigid`, and the column of `star_ic_file` with `star_gm_column`, `star_ic_balance` and 6 `star_ic_equil` rounds (`eq`; no march may stop, residual at r < 2.4e12 <= 5e-2 g) (needs `--star-exe`) | lateral velocity at r < 3.2e12 cm <= 1e-7 (5e-9; rigid 2e-4, must be >= 1e-6); radial velocity at r < 2.4e12 cm <= 1e-3 in the balanced column (5.7e-4), and >= 1e-3 in the supplied profile (2.3e-3), which is 0.6 - 0.9 % of g out of balance (the star's M(r) is 1 % above the point mass `star_gm`, constant mu) and linear between r = 3.36e12 and 3.65e12 cm, where the profile has no row: its photosphere starts at v/c_s 0.7 (0.1 in `eq`); no `CLEAN WARNING` |
 | `mlt_time` | `star_small` | `problem/mlt_src_time`: the BSG column with F_MLT/F = 0.1 at the inner wall, ramped off by a cosine; the energy the solves add (`star_drive_ledger` [19], `P_esrc`) against the exact integral of the ramp at 4, 8, 16 steps, for `stage` and `start` (needs `--star-exe`) | order of the finest pair: `stage` >= 1.7 (2.81), `start` <= 1.3 (0.98: what the test detects); no `CLEAN WARNING` |
@@ -241,7 +241,7 @@ Notes on the results of this release:
   cycle. `momentum_box` therefore reports dP (printed, and kept with `--record`) and does
   not bound it; on spherical polar and cubed-sphere meshes Cartesian P is not a discrete
   invariant at all (local bases), so the test is Cartesian only.
-- **Order.** Deck D's successive orders of E are 1.92, 1.96, 1.98 over the five time steps. Coarser
+- **Order.** Deck D's successive orders of E are 1.90, 1.92, 1.91 over the five time steps. Coarser
   steps are not yet in the regime of the order.
   The exchange is not stiff in deck D and `order_space`; `order_stiff` is the stiff case.
 - **What no test covers.** The attached cells (`mesh/x1_head_*`), the damping layer

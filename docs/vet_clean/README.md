@@ -22,8 +22,8 @@ Properties (wording, mechanism and the test of each: [SCHEME.md](SCHEME.md)):
   radiation pays);
 - well-balanced: equilibrium envelopes stay at rest to below 1e-8 of the sound speed (fixed ray
   set);
-- second order in time (the tests ask for 1.9 on the two finest pairs; measured 1.96 and 1.98 for
-  E), also
+- second order in time (the tests ask for 1.9 on the two finest pairs; measured 1.92 and 1.91
+  for E), also
   with scattering and where the gas-radiation exchange is stiff; second order in space where the
   gas is optically thick;
 - bitwise restarts and dt retries;
