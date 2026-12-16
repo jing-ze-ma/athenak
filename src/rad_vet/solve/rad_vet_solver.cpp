@@ -344,9 +344,21 @@ void RadiationVet::PreconditionerSetup() {
   int nmb1 = pmy_pack->nmb_thispack - 1;
   SolveArgs x = MakeArgs();
   auto op = opac;
-  // the face weights of the pass, once per face for ApplyOperator (x.fwc)
+  // the face weights of the pass, once per face for ApplyOperator (x.fwc); RhsFaces
+  // left them (cln_fwq, ar in CLF_QL + 2): ar to its slot, the cross factor 0
   CLEAN_HIPX(const SolveArgs *pxw = DevArgs(x, 0);)
-  for (int dir = 0; dir < x.nf; ++dir) {
+  const bool fwq = cln_fwq && x.xq >= 0;
+  cln_fwq = false;
+  for (int dir = 0; fwq && dir < x.nf; ++dir) {
+    const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
+    auto fc = x.fc[dir];
+    SolveFor("cln_fwq", nmb1, ks, ke+dk, js, je+dj, is, ie+di,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      fc(m,CLF_QL+1,k,j,i) = fc(m,CLF_QL+2,k,j,i);
+      fc(m,CLF_QL+2,k,j,i) = 0.0;
+    });
+  }
+  for (int dir = 0; !fwq && dir < x.nf; ++dir) {
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
     auto fc = x.fc[dir];
     SolveFor<0, 3>("cln_fwc", nmb1, ks, ke+dk, js, je+dj, is, ie+di,
