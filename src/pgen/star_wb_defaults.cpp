@@ -83,9 +83,6 @@ void PgenEarlyDefaults(ParameterInput *pin) {
   if (pin->GetBoolean("problem", "star_ic_balance")) {
     add("problem", "star_ic_balance_t", "newton");
   }
-  // a_ref = the write-back's cell-row force (star_ic_aref_share): the WB reference
-  // equals the applied radiation force (stretched x1 head: a/g 1.6e-2 -> 7e-5)
-  add("problem", "star_ic_aref_share", "true");
   if (named("rad_vet", "implicit_flux_x1min")) {
     add("rad_vet", "implicit_bc_x1min", "flux");
   }
