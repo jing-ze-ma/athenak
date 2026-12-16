@@ -1,0 +1,23 @@
+== N0: 50 stage lines
+   t2s 2: solves hist {3: 1, 5: 13, 6: 3, 7: 8} (mean 5.68, total 142) | it hist {1: 10, 2: 5, 3: 9, 5: 1} (mean 2.08)
+   t2s 3: solves hist {5: 3, 7: 19, 8: 3} (mean 6.88, total 172) | it hist {1: 2, 2: 12, 3: 9, 4: 2} (mean 2.44)
+   all stages: solves total 314, per cycle 12.56
+   median 4.0545 s/step over cycles 6451-6465 (mean 4.0831); peak MiB/GPU 102629; FATAL 0 DT_RETRY 0
+   per step: 6442:23.32 6443:3.97 6444:3.81 6445:3.99 6446:3.99 6447:3.72 6448:4.19 6449:3.70 6450:3.93 6451:3.93 6452:4.29 6453:3.98 6454:3.92 6455:4.19 6456:3.95 6457:4.19 6458:3.90 6459:3.97 6460:4.20 6461:4.21 6462:4.19 6463:4.30 6464:4.05 6465:3.98 6466:214.72
+   user Etot first 2.174880124349e+47 last 2.174864630783e+47 drift -7.1239e-06 rel; hydro tot-E drift 3.6815e-05 rel
+== N1: 50 stage lines
+   t2s 2: solves hist {3: 1, 5: 13, 6: 3, 7: 8} (mean 5.68, total 142) | it hist {1: 10, 2: 5, 3: 9, 5: 1} (mean 2.08)
+   t2s 3: solves hist {5: 3, 7: 19, 8: 3} (mean 6.88, total 172) | it hist {1: 2, 2: 12, 3: 9, 4: 2} (mean 2.44)
+   all stages: solves total 314, per cycle 12.56
+   median 4.0584 s/step over cycles 6451-6465 (mean 4.0785); peak MiB/GPU 102629; FATAL 0 DT_RETRY 0
+   per step: 6442:23.15 6443:3.95 6444:3.79 6445:3.98 6446:3.96 6447:3.70 6448:4.19 6449:3.70 6450:3.92 6451:3.92 6452:4.29 6453:3.96 6454:3.91 6455:4.19 6456:3.94 6457:4.19 6458:3.90 6459:3.96 6460:4.20 6461:4.21 6462:4.18 6463:4.30 6464:4.06 6465:3.98 6466:217.91
+   user Etot first 2.174880124349e+47 last 2.174864630783e+47 drift -7.1239e-06 rel; hydro tot-E drift 3.6815e-05 rel
+== N2: 50 stage lines
+   t2s 2: solves hist {3: 1, 5: 13, 6: 3, 7: 8} (mean 5.68, total 142) | it hist {1: 10, 2: 5, 3: 9, 5: 1} (mean 2.08)
+   t2s 3: solves hist {5: 3, 7: 19, 8: 3} (mean 6.88, total 172) | it hist {1: 2, 2: 12, 3: 9, 4: 2} (mean 2.44)
+   all stages: solves total 314, per cycle 12.56
+   median 4.0587 s/step over cycles 6451-6465 (mean 4.0817); peak MiB/GPU 102629; FATAL 0 DT_RETRY 0
+   per step: 6442:23.49 6443:3.95 6444:3.80 6445:3.98 6446:3.96 6447:3.71 6448:4.19 6449:3.70 6450:3.93 6451:3.92 6452:4.29 6453:3.97 6454:3.91 6455:4.19 6456:3.95 6457:4.20 6458:3.90 6459:3.96 6460:4.20 6461:4.21 6462:4.18 6463:4.30 6464:4.06 6465:3.98 6466:227.74
+   user Etot first 2.174880124349e+47 last 2.174864630783e+47 drift -7.1239e-06 rel; hydro tot-E drift 3.6815e-05 rel
+== N1 vs N0 at last row: hydro top4: tot-E 0.00e+00, time 0.00e+00, mass 0.00e+00, dt 0.00e+00; user top4: v1sq_wall 0.00e+00, time 0.00e+00, e_gas 0.00e+00, dt_retry 0.00e+00; L_top 0.00e+00; L_in 0.00e+00; Etot 0.00e+00
+== N2 vs N0 at last row: hydro top4: tot-E 0.00e+00, time 0.00e+00, mass 0.00e+00, dt 0.00e+00; user top4: v1sq_wall 0.00e+00, time 0.00e+00, e_gas 0.00e+00, dt_retry 0.00e+00; L_top 0.00e+00; L_in 0.00e+00; Etot 0.00e+00

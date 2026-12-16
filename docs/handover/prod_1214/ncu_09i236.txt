@@ -1,0 +1,22 @@
+ID kernel | launch__registers_per_thread [register/thread] | l1tex__t_bytes_pipe_lsu_mem_local_op_ld.sum [Gbyte] | l1tex__t_bytes_pipe_lsu_mem_local_op_st.sum [Gbyte] | sm__warps_active.avg.pct_of_peak_sustained_active [%] | sm__maximum_warps_per_active_cycle_pct [%] | dram__throughput.avg.pct_of_peak_sustained_elapsed [%] | sm__throughput.avg.pct_of_peak_sustained_elapsed [%] | smsp__inst_executed.sum [inst] | gpu__time_duration.sum [ms] | launch__block_size [] | launch__grid_size []
+0 cln_rhsaf | 64 | 24.687532 | 22.620406 | 46.521880 | 50.000000 | 42.736304 | 22.038173 | 2386785163.000000 | 13.688768 | 128 | 131,328
+1 cln_rhsaf | 64 | 30.041871 | 25.692115 | 49.682270 | 50.000000 | 48.218700 | 24.453347 | 2757831086.000000 | 14.284160 | 128 | 132,096
+2 cln_rhsaf | 64 | 32.169301 | 27.104737 | 49.568310 | 50.000000 | 46.334955 | 26.361752 | 3243681353.000000 | 15.555776 | 128 | 132,096
+3 cln_rhsaf | 64 | 24.684020 | 22.620884 | 46.501947 | 50.000000 | 42.714840 | 22.076407 | 2385612770.000000 | 13.694720 | 128 | 131,328
+4 cln_rhsaf | 64 | 30.041871 | 25.692341 | 49.621715 | 50.000000 | 48.242683 | 24.423044 | 2757703008.000000 | 14.277696 | 128 | 132,096
+5 cln_rhsaf | 64 | 32.169301 | 27.099105 | 49.647803 | 50.000000 | 46.412265 | 26.371885 | 3243397226.000000 | 15.529312 | 128 | 132,096
+6 cln_fwc | 80 | 7.507132 | 8.537964 | 35.719407 | 37.500000 | 40.160689 | 27.463632 | 1195010962.000000 | 5.543264 | 128 | 131,328
+7 cln_fwc | 80 | 7.095859 | 8.606341 | 36.409354 | 37.500000 | 42.035295 | 30.708790 | 1240615359.000000 | 5.146528 | 128 | 132,096
+8 cln_fwc | 80 | 6.984854 | 8.454541 | 36.151805 | 37.500000 | 48.751313 | 27.432674 | 1074328855.000000 | 4.998528 | 128 | 132,096
+9 cln_pcsetup | 208 | 1.610613 | 1.610638 | 12.049563 | 12.500000 | 9.903914 | 16.627250 | 736100352.000000 | 5.598400 | 128 | 131,072
+10 cln_hrcf(for) | 128 | 23.010969 | 17.853484 | 24.099199 | 25.000000 | 37.232113 | 27.430926 | 2247251921.000000 | 10.436832 | 128 | 131,072
+11 cln_rhsaf | 64 | 24.684081 | 22.618611 | 46.447011 | 50.000000 | 42.736918 | 22.042643 | 2385614347.000000 | 13.691456 | 128 | 131,328
+12 cln_rhsaf | 64 | 30.041864 | 25.692179 | 49.733830 | 50.000000 | 48.558930 | 24.526393 | 2757595627.000000 | 14.183776 | 128 | 132,096
+13 cln_rhsaf | 64 | 32.169288 | 27.104916 | 49.498940 | 50.000000 | 46.360767 | 26.342677 | 3243427199.000000 | 15.536160 | 128 | 132,096
+14 cln_fwc | 80 | 7.507144 | 8.540687 | 35.811214 | 37.500000 | 40.172218 | 27.484823 | 1195012078.000000 | 5.539744 | 128 | 131,328
+15 cln_fwc | 80 | 7.095858 | 8.607928 | 36.576989 | 37.500000 | 42.131233 | 30.693225 | 1240615437.000000 | 5.136448 | 128 | 132,096
+cln_rhsaf          regs   64 stack  1648 B spill st/ld 588/1672 B | ptxas info    : Used 64 registers, used 0 barriers, 1648 bytes cumulative stack size
+cln_pcsetup        regs  208 stack   240 B spill st/ld 0/0 B | ptxas info    : Used 208 registers, used 0 barriers, 240 bytes cumulative stack size
+cln_fwc            regs   80 stack   464 B spill st/ld 596/1204 B | ptxas info    : Used 80 registers, used 0 barriers, 464 bytes cumulative stack size
+cln_hrcf (for)     regs  128 stack  1952 B spill st/ld 1896/4668 B | ptxas info    : Used 128 registers, used 0 barriers, 1952 bytes cumulative stack size
+cln_hrcf (reduce)  regs  128 stack  2608 B spill st/ld 2284/5996 B | ptxas info    : Used 128 registers, used 1 barriers, 2608 bytes cumulative stack size
