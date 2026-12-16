@@ -635,7 +635,7 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
   int nt2_file = 0, nt2_ver = 1, nt2_disk = 0;
   Real t2_hv[3] = {0.0, 0.0, 0.0};
   std::vector<radvet::RstBox> t2bx;
-  std::vector<std::int32_t> t2f;   // 1: the channel is stored as float (kRstFltBit)
+  std::vector<std::int32_t> t2f;   // 1: the channel is stored as float, 5: as Rst40
   if (std::memcmp(variabledata, &(radvet::kVetTime2RstMagic[0]),
                   sizeof(radvet::kVetTime2RstMagic)) == 0) {
     char t2_hdr[2*sizeof(std::int32_t) + 3*sizeof(Real)];
@@ -682,7 +682,7 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
     if (ok) {
       std::memcpy(&(hdr[0]), &(t2_hdr[0]), sizeof(hdr));
       std::memcpy(&(t2_hv[0]), &(t2_hdr[0]) + sizeof(hdr), sizeof(t2_hv));
-      hdr[0] &= ~(radvet::kRstFltBit | radvet::kRstPackBit);
+      hdr[0] &= ~(radvet::kRstFltBit | radvet::kRst40Bit | radvet::kRstPackBit);
     }
     if (!ok || hdr[0] < 1 || hdr[0] > 11 || hdr[1] < 1 || hdr[1] > 65536) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
@@ -2108,16 +2108,18 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
       offset_myrank = tail0
           + static_cast<IOWrapperSizeT>(nprev)*nout1*nout2*nout3*sizeof(Real);
       myoffset = offset_myrank;
-      // a channel's box at the record's offset o (Reals; flt: stored as float); its other
+      // a channel's box at the record's offset o (Reals; kd: t2f's type); its other
       // cells take the fill
       std::vector<Real> gb;
       IOWrapperSizeT o = 0;
-      auto read_box = [&](const radvet::RstBox &b, const bool flt) {
+      auto read_box = [&](const radvet::RstBox &b, const int kd) {
+        const IOWrapperSizeT nv = (kd == 5) ? 5 : (kd != 0) ? sizeof(float)
+                                                            : sizeof(Real);
         const int n1 = b.hi[2] - b.lo[2] + 1;
         const IOWrapperSizeT nc = (b.hi[0] < b.lo[0]) ? 0 :
             static_cast<IOWrapperSizeT>(n1)*(b.hi[0] - b.lo[0] + 1)*
             (b.hi[1] - b.lo[1] + 1);
-        gb.resize(flt ? (nc*sizeof(float) + sizeof(Real) - 1)/sizeof(Real) : nc);
+        gb.resize((nc*nv + sizeof(Real) - 1)/sizeof(Real));
         Real fill;
         std::memcpy(&fill, &b.f, sizeof(Real));
         for (int m=0; m<nmb; ++m) {
@@ -2133,9 +2135,14 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
                                             Kokkos::ALL), fill);
           const Real *r = gb.data();
           const float *rf = reinterpret_cast<const float *>(r);
+          const unsigned char *r5 = reinterpret_cast<const unsigned char *>(r);
           for (int k = b.lo[0]; k <= b.hi[0]; ++k) {
             for (int j = b.lo[1]; j <= b.hi[1]; ++j, r += n1, rf += n1) {
-              if (flt) {
+              if (kd == 5) {
+                for (int i = 0; i < n1; ++i, r5 += 5) {
+                  wtin(m, k, j, b.lo[2] + i) = radvet::Rst40::Get(r5);
+                }
+              } else if (kd != 0) {
                 std::copy(rf, rf + n1, &wtin(m, k, j, b.lo[2]));
               } else {
                 std::copy(r, r + n1, &wtin(m, k, j, b.lo[2]));
@@ -2149,7 +2156,7 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
         if (t2bx.empty()) {
           read_slab("rad_vet sdirk2 slope");
         } else {
-          read_box(t2bx[n], !t2f.empty() && t2f[n]);
+          read_box(t2bx[n], t2f.empty() ? 0 : t2f[n]);
         }
         pradvet->Time2RstSet(n, wtin, nmb);
       }

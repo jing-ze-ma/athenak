@@ -57,9 +57,9 @@ IOWrapperSizeT BoxCells(const radvet::RstBox &b) {
          (b.hi[2] - b.lo[2] + 1);
 }
 
-// the Reals its box takes in the record (flt: stored as float, padded)
-IOWrapperSizeT BoxReals(const radvet::RstBox &b, const bool flt) {
-  return flt ? (BoxCells(b)*sizeof(float) + sizeof(Real) - 1)/sizeof(Real) : BoxCells(b);
+// the Reals its box takes in the record at nb bytes per value, padded
+IOWrapperSizeT BoxReals(const radvet::RstBox &b, const int nb) {
+  return (BoxCells(b)*nb + sizeof(Real) - 1)/sizeof(Real);
 }
 
 //----------------------------------------------------------------------------------------
@@ -583,19 +583,23 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
   const IOWrapperSizeT ncell = static_cast<IOWrapperSizeT>(nout1)*nout2*nout3;
   std::vector<radvet::RstBox> t2bx;
   std::vector<IOWrapperSizeT> t2o;
-  std::vector<std::int32_t> t2f;   // 1: the channel goes out as float (Time2RstFlt)
+  // the channel's bytes per value (Time2RstBytes); in the file 0: Real, 1: float, 5
+  std::vector<std::int32_t> t2b, t2f;
+  int t2bit = 0;
   int nt2s = nt2;
   if (nt2 > 0 && !IOWrapper::collective) {
     t2bx = Time2Boxes(pm, outarray_vett, nt2, !out_params.single_file_per_rank);
     IOWrapperSizeT nc = 0;
-    bool flt = false;
     for (int c = 0; c < nt2; ++c) {
-      t2f.push_back(pradvet->Time2RstFlt(c) ? 1 : 0);
-      flt = flt || (t2f[c] != 0);
+      t2b.push_back(pradvet->Time2RstBytes(c));
+      const bool whole = (t2b[c] == static_cast<int>(sizeof(Real)));
+      t2f.push_back(whole ? 0 : (t2b[c] == 4) ? 1 : t2b[c]);
+      if (!whole) t2bit |= radvet::kRstFltBit;
+      if (t2f[c] == 5) t2bit |= radvet::kRst40Bit;
       t2o.push_back(nc);
-      nc += BoxReals(t2bx[c], t2f[c] != 0);
+      nc += BoxReals(t2bx[c], t2b[c]);
     }
-    if (!flt) t2f.clear();
+    if (t2bit == 0) t2f.clear();
     nt2s = std::max(static_cast<int>((nc + ncell - 1)/ncell), 1);
   }
   // the time2_auto_be back-off state, only while a skip run is active
@@ -612,7 +616,7 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
     // cln_k1ok, as bits 2 and 4)
     const bool cl = (pradvet != nullptr);
     const std::int32_t hdr[2] = {(nt2 > 0) ? (cl ? radvet::kVetRstVersion : 1) +
-                                 (t2f.empty() ? 0 : radvet::kRstFltBit) +
+                                 t2bit +
                                  (out_params.compress ? radvet::kRstPackBit : 0) : 0,
                                  static_cast<std::int32_t>(nt2s)};
     Real hv[3] = {0.0, 0.0, 0.0};
@@ -1612,7 +1616,7 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
       if (bx) {
         const int c1 = std::min(w0 + nw, n);
         o = t2o[w0];
-        cw = t2o[c1-1] + BoxReals(t2bx[c1-1], !t2f.empty() && t2f[c1-1]) - o;
+        cw = t2o[c1-1] + BoxReals(t2bx[c1-1], t2b[c1-1]) - o;
         gb.resize(std::max<IOWrapperSizeT>(cw, 1));
         bool exact = true;
         for (int c = w0; c < c1; ++c) {
@@ -1620,13 +1624,22 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
           const int n1 = b.hi[2] - b.lo[2] + 1;
           Real *g = gb.data() + (t2o[c] - o);
           float *gf = reinterpret_cast<float *>(g);
-          const bool flt = !t2f.empty() && t2f[c];
-          if (flt && BoxCells(b) > 0) g[BoxReals(b, true) - 1] = 0.0;   // (the pad)
+          unsigned char *g5 = reinterpret_cast<unsigned char *>(g);
+          const int nb = t2b[c];
+          if (BoxCells(b) > 0) g[BoxReals(b, nb) - 1] = 0.0;   // (the pad)
           for (int k = b.lo[0]; k <= b.hi[0]; ++k) {
             for (int j = b.lo[1]; j <= b.hi[1]; ++j) {
               const Real *r = p + ((static_cast<IOWrapperSizeT>(c - w0)*nout3 + k)*
                                    nout2 + j)*nout1 + b.lo[2];
-              if (flt) {
+              if (nb == 5) {
+                int bad = 0;
+                for (int i = 0; i < n1; ++i, g5 += 5) {
+                  radvet::Rst40::Put(r[i], g5);
+                  const double v = radvet::Rst40::Get(g5), w = r[i];
+                  bad += (std::memcmp(&v, &w, 8) != 0);
+                }
+                exact = exact && (bad == 0);
+              } else if (nb != static_cast<int>(sizeof(Real))) {
                 int bad = 0;
                 for (int i = 0; i < n1; ++i) {
                   gf[i] = static_cast<float>(r[i]);
@@ -1643,16 +1656,15 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
         }
         if (!exact) {
           std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                    << std::endl << "a restart channel marked as float (Time2RstFlt) "
-                    << "holds other values" << std::endl;
+                    << std::endl << "a restart channel does not hold the values of its "
+                    << "type (Time2RstBytes)" << std::endl;
           exit(EXIT_FAILURE);
         }
         p = gb.data();
         for (int c = w0; c < c1 && resfile.Packed(); ++c) {
           const auto &b = t2bx[c];
           if (BoxCells(b) == 0) continue;
-          resfile.PackAdd(p + (t2o[c] - o), (!t2f.empty() && t2f[c]) ?
-                          sizeof(float) : sizeof(Real), b.hi[2] - b.lo[2] + 1,
+          resfile.PackAdd(p + (t2o[c] - o), t2b[c], b.hi[2] - b.lo[2] + 1,
                           b.hi[1] - b.lo[1] + 1, b.hi[0] - b.lo[0] + 1,
                           offset_myrank + m*data_size + t2o[c]*sizeof(Real));
         }
