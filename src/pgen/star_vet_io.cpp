@@ -261,7 +261,8 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
         const Real vf = gl*w0(m,IVX,k,j,i-1) + gr*w0(m,IVX,k,j,i) +
                         (hsl ? sl_(m,0,k,j,i) : 0.0);
         const Real ef = gl*ur(m,radvet::VET_E,k,j,i-1) + gr*ur(m,radvet::VET_E,k,j,i);
-        a += ((haveff ? ff0(m,k,j,i) : icc*pf1(m,0,k,j,i)) - 4.0*vf*ef/3.0)*area1(m,k,j,i);
+        const Real f0 = haveff ? ff0(m,k,j,i) : icc*pf1(m,0,k,j,i);
+        a += (f0 - 4.0*vf*ef/3.0)*area1(m,k,j,i);
       }
     }, sl);
     Kokkos::parallel_reduce("star_r0_v", Kokkos::RangePolicy<>(DevExeSpace(), 0,
