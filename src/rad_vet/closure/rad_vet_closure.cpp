@@ -745,9 +745,11 @@ bool RadiationVet::ClosureRedo() {
   if (!cln_redo_c.is_allocated() || cln_redo_n < 0) return false;
   HrTdAccept();
   auto a = cln_mc, b = cln_redo_c;
-  Real d = 0.0, rn[CLN_J + 1][2] = {};
-  for (int n = CLN_D11; n <= CLN_J; ++n) {   // D, H+-, J: the closure's moments
-    if (n == CLN_C1) continue;
+  Real d = 0.0, rn[CLN_NQ][2] = {};
+  // (and face_in's slots: their S/E of a cell dark at the start is the end state's)
+  const int f0 = FiSlot(pmy_pack->pmesh->use_cubed_sphere), nq = b.extent_int(1);
+  for (int n = CLN_D11; n < nq; ++n) {   // D, H+-, J: the closure's moments
+    if (n == CLN_C1 || (n > CLN_J && n < f0)) continue;
     Real *r = rn[n];
     Kokkos::parallel_reduce("cln_c0d", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                             b.extent(0)*b.extent(2)*b.extent(3)*b.extent(4)),
@@ -760,10 +762,12 @@ bool RadiationVet::ClosureRedo() {
     r[0] = GlobalReduce(r[0], true);
     r[1] = GlobalReduce(r[1], true);
   }
-  for (int n = CLN_D11; n <= CLN_J; ++n) {
-    if (n == CLN_C1) continue;
-    const int n0 = (n < CLN_HP) ? CLN_D11 : ((n < CLN_C1) ? CLN_HP : CLN_J);
-    const int n1 = (n < CLN_HP) ? CLN_HP : ((n < CLN_C1) ? CLN_C1 : CLN_J + 1);
+  for (int n = CLN_D11; n < nq; ++n) {
+    if (n == CLN_C1 || (n > CLN_J && n < f0)) continue;
+    const int n0 = (n < CLN_HP) ? CLN_D11 :
+                   ((n < CLN_C1) ? CLN_HP : ((n < f0) ? CLN_J : f0));
+    const int n1 = (n < CLN_HP) ? CLN_HP :
+                   ((n < CLN_C1) ? CLN_C1 : ((n < f0) ? CLN_J + 1 : nq));
     Real s = 0.0;
     for (int t = n0; t < n1; ++t) s = fmax(s, rn[t][1]);
     s = fmax(rn[n][1], 1.0e-8*s);
