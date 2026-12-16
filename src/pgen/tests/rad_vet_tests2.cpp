@@ -312,12 +312,18 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
       vet_cy_p[c][2] = pin->GetReal("problem", b + "r");
       vet_cy_p[c][3] = pin->GetReal("problem", b + "rho");
       vet_cy_p[c][4] = pin->GetReal("problem", b + "t");
-      // cyl{c}_shape = rect, with _hl, _hw and _ang (degrees)
-      if (pin->GetOrAddString("problem", b + "shape", "cyl").compare("rect") == 0) {
+      // cyl{c}_shape = rect, with _hl, _hw and _ang (degrees); = sph, a sphere of
+      // radius _r about the CARTESIAN point (_x, _y, _z) (BUB3D: on a 3-D Cartesian,
+      // spherical-polar or cubed-sphere mesh the cell centre is taken in Cartesian x, y, z)
+      const std::string shp = pin->GetOrAddString("problem", b + "shape", "cyl");
+      if (shp.compare("rect") == 0) {
         vet_cy_p[c][5] = 1.0;
         vet_cy_p[c][6] = pin->GetReal("problem", b + "hl");
         vet_cy_p[c][7] = pin->GetReal("problem", b + "hw");
         vet_cy_p[c][8] = pin->GetReal("problem", b + "ang")*M_PI/180.0;
+      } else if (shp.compare("sph") == 0) {
+        vet_cy_p[c][5] = 2.0;
+        vet_cy_p[c][6] = pin->GetReal("problem", b + "z");
       }
     }
     vet_cy_rhob = pin->GetOrAddReal("problem","cyl_rho_bg",1.0e-6);
@@ -1271,12 +1277,21 @@ void RadVetCylGas(Mesh *pm, const Real bdt) {
   int n3 = (indcs.nx3 > 1) ? (indcs.nx3 + 2*ng) : 1;
   int &is = indcs.is;
   int &js = indcs.js;
+  int &ks = indcs.ks;
   int nx1 = indcs.nx1;
   int nx2 = indcs.nx2;
+  int nx3 = indcs.nx3;
   int nmb1 = (pmbp->nmb_thispack - 1);
   auto &size = pmbp->pmb->mb_size;
   auto uh = pmbp->phydro->u0;
   const int nc = vet_cy_n;
+  // BUB3D: the Cartesian cell centre on a curvilinear mesh (sp: x1v r, x2v theta,
+  // x3v phi; cs: x1v r and the panel coordinates x2v, x3v)
+  const int geo = pm->use_spherical_polar ? 1 : (pm->use_cubed_sphere ? 2 : 0);
+  auto x1v_ = pmbp->pcoord->x1v;
+  auto x2v_ = pmbp->pcoord->x2v;
+  auto x3v_ = pmbp->pcoord->x3v;
+  auto mbpan = pmbp->pmb->mb_panel;
   VetCylP p;
   for (int c = 0; c < 24; ++c) {
     for (int q = 0; q < 9; ++q) {p.v[c][q] = vet_cy_p[c][q];}
@@ -1284,12 +1299,32 @@ void RadVetCylGas(Mesh *pm, const Real bdt) {
   const Real rb = vet_cy_rhob, tb = vet_cy_tb, gm1 = vet_cy_gm1;
   par_for("vet_cyl_reset", DevExeSpace(), 0,nmb1,0,(n3-1),0,(n2-1),0,(n1-1),
   KOKKOS_LAMBDA(int m, int k, int j, int i) {
-    Real xv = CellCenterX(i-is, nx1, size.d_view(m).x1min, size.d_view(m).x1max);
-    Real yv = CellCenterX(j-js, nx2, size.d_view(m).x2min, size.d_view(m).x2max);
+    Real xv, yv, zv;
+    if (geo == 1) {
+      const Real r = x1v_(m,i), th = x2v_(m,j), ph = x3v_(m,k);
+      xv = r*sin(th)*cos(ph);
+      yv = r*sin(th)*sin(ph);
+      zv = r*cos(th);
+    } else if (geo == 2) {
+      Real q[3];
+      cubed_sphere::PanelToCart(mbpan.d_view(m), 0.25*M_PI*x2v_(m,j),
+                                0.25*M_PI*x3v_(m,k), q);
+      xv = x1v_(m,i)*q[0];
+      yv = x1v_(m,i)*q[1];
+      zv = x1v_(m,i)*q[2];
+    } else {
+      xv = CellCenterX(i-is, nx1, size.d_view(m).x1min, size.d_view(m).x1max);
+      yv = CellCenterX(j-js, nx2, size.d_view(m).x2min, size.d_view(m).x2max);
+      zv = (nx3 > 1) ? CellCenterX(k-ks, nx3, size.d_view(m).x3min, size.d_view(m).x3max)
+                     : 0.0;
+    }
     Real d = rb, t = tb;
     for (int c = 0; c < nc; ++c) {
       bool in;
-      if (p.v[c][5] > 0.5) {
+      if (p.v[c][5] > 1.5) {
+        in = (SQR(xv - p.v[c][0]) + SQR(yv - p.v[c][1]) + SQR(zv - p.v[c][6])
+              <= p.v[c][2]*p.v[c][2]);
+      } else if (p.v[c][5] > 0.5) {
         const Real ca = cos(p.v[c][8]), sa = sin(p.v[c][8]);
         const Real dx = xv - p.v[c][0], dy = yv - p.v[c][1];
         in = (fabs(dx*ca + dy*sa) <= p.v[c][6]) && (fabs(-dx*sa + dy*ca) <= p.v[c][7]);
