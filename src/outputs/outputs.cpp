@@ -44,10 +44,12 @@
 #include <cstring>    // strcmp
 #include <iomanip>
 #include <iostream>
+#include <map>
 #include <sstream>
 #include <string>   // std::string, to_string()
 
 #include "athena.hpp"
+#include "globals.hpp"
 #include "parameter_input.hpp"
 #include "mesh/mesh.hpp"
 #include "outputs.hpp"
@@ -55,11 +57,12 @@
 //----------------------------------------------------------------------------------------
 // Outputs constructor
 
-Outputs::Outputs(ParameterInput *pin, Mesh *pm) {
+Outputs::Outputs(ParameterInput *pin, Mesh *pm, bool restart) {
   // loop over input block names.  Find those that start with "output", read parameters,
   // and add to linked list of BaseTypeOutputs.
 
   int num_hst=0, num_rst=0, num_log=0; // count # of hst,rst,log outputs
+  std::map<std::string, std::string> names;   // file_type/id -> its block
   for (auto it = pin->block.begin(); it != pin->block.end(); ++it) {
     if (it->block_name.compare(0, 6, "output") == 0) {
       OutputParameters opar;  // define temporary OutputParameters struct
@@ -185,6 +188,26 @@ Outputs::Outputs(ParameterInput *pin, Mesh *pm) {
           opar.file_type.compare("log") != 0) {
         opar.variable = pin->GetString(opar.block_name, "variable");
         opar.file_id = pin->GetOrAddString(opar.block_name,"id",opar.variable);
+      }
+
+      // two blocks of one file_type and id write the same file names, each with its own
+      // number: they overwrite each other's files
+      if (!opar.file_id.empty()) {
+        const std::string key = opar.file_type + "/" + opar.file_id;
+        if (names.count(key) > 0) {
+          if (global_variable::my_rank == 0) {
+            std::cout << (restart ? "### WARNING" : "### FATAL ERROR") << " in "
+                      << __FILE__ << " at line " << __LINE__ << std::endl << "<"
+                      << names[key] << "> and <" << opar.block_name << "> write the same "
+                      << "file names (file_type = " << opar.file_type << ", id = "
+                      << opar.file_id << ") and overwrite each other's files: give one "
+                      << "another id, e.g. " << opar.block_name << "/id=" << opar.file_id
+                      << "_" << opar.block_number << std::endl;
+          }
+          // (a restart goes on: a chain of jobs must not stop on its old file's blocks)
+          if (!restart) std::exit(EXIT_FAILURE);
+        }
+        names[key] = opar.block_name;
       }
 
       // check that pdf variables are single variables

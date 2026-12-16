@@ -628,7 +628,7 @@ int main(int argc, char *argv[]) {
 
   ChangeRunDir(run_dir);
   Driver* pdriver = new Driver(pinput, pmesh, wtlim, &timer);
-  Outputs* pout = new Outputs(pinput, pmesh);
+  Outputs* pout = new Outputs(pinput, pmesh, res_flag);
   // every key a default decided (utils/recipe.hpp), one block (rank 0)
   recipe::PrintLog();
   pinput->PrintNonDefault();

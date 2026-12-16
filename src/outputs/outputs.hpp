@@ -578,7 +578,7 @@ class TrackedParticleOutput : public BaseTypeOutput {
 
 class Outputs {
  public:
-  Outputs(ParameterInput *pin, Mesh *pm);
+  Outputs(ParameterInput *pin, Mesh *pm, bool restart = false);
   ~Outputs();
 
   // use vector of pointers to BaseTypeOutputs since it is an abstract base class
