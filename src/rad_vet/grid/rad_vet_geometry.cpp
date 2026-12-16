@@ -29,6 +29,7 @@
 #include "coordinates/cell_locations.hpp"
 #include "coordinates/coordinates.hpp"
 #include "coordinates/cubed_sphere.hpp"
+#include "coordinates/grid_stretch.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/solve/rad_vet_faces.hpp"
 
@@ -170,7 +171,9 @@ void RadiationVet::CsGeometry() {
     }
     gn(m,CLG_F+3,k,j,i) = vol(m,k,j,i);
     gn(m,CLG_F+7,k,j,i) = gid(m);
-    gn(m,CLG_A,k,j,i) = 0.5*(rl*rl + rr*rr)*ss;
+    // (x1: the area at the volume centroid, x1v^2 ss, as AreaRatio's (x1v/r_f)^2)
+    const Real rc = RadialCentroid(rl, rr);
+    gn(m,CLG_A,k,j,i) = rc*rc*ss;
     gn(m,CLG_A+1,k,j,i) = 0.5*al*(th[0] + th[1]);
     gn(m,CLG_A+2,k,j,i) = 0.5*al*(th[2] + th[3]);
     const Real xc = 0.25*M_PI*CellCenterX(j - js, nx2, size(m).x2min, size(m).x2max);
