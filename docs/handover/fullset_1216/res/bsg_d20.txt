@@ -1,0 +1,16 @@
+bsg_d20 first elapsed (time to cycle 0) 139.9 s last cycle 100 median s/step 0.532 (last 50: 0.532) FATAL 0 DT_RETRY 0
+hst rows 101
+row   0 t 0.00000e+00 dt 1.2749e+02 L_in 4.62060e+37 L_top/L_in 1.00000 L_r0/L_in 1.00000 P_damp 0.000e+00 P_damp/L_in 0.00e+00 Mdot_damp 0.000e+00 v_rms(r0) 0.0000e+00 v_rms(wall) 0.0000e+00
+row   1 t 1.27485e+02 dt 1.2749e+02 L_in 4.62060e+37 L_top/L_in 1.00011 L_r0/L_in 1.01314 P_damp 0.000e+00 P_damp/L_in 0.00e+00 Mdot_damp 0.000e+00 v_rms(r0) 8.3684e-02 v_rms(wall) 5.9430e+02
+row   5 t 6.37429e+02 dt 1.2749e+02 L_in 4.62060e+37 L_top/L_in 1.00005 L_r0/L_in 1.01335 P_damp -3.655e+35 P_damp/L_in -7.91e-03 Mdot_damp -1.926e+21 v_rms(r0) 3.0632e-01 v_rms(wall) 2.0012e+03
+row  10 t 1.27487e+03 dt 1.2749e+02 L_in 4.62060e+37 L_top/L_in 1.00001 L_r0/L_in 1.01382 P_damp -1.051e+36 P_damp/L_in -2.27e-02 Mdot_damp -5.126e+21 v_rms(r0) 2.1627e-01 v_rms(wall) 2.2759e+03
+row  25 t 3.18724e+03 dt 1.2749e+02 L_in 4.62060e+37 L_top/L_in 1.00001 L_r0/L_in 1.01092 P_damp -5.738e+36 P_damp/L_in -1.24e-01 Mdot_damp -2.032e+22 v_rms(r0) 1.2212e+00 v_rms(wall) 7.8718e+02
+row  50 t 6.37463e+03 dt 1.2750e+02 L_in 4.62060e+37 L_top/L_in 1.00001 L_r0/L_in 1.04603 P_damp -1.830e+37 P_damp/L_in -3.96e-01 Mdot_damp -4.721e+22 v_rms(r0) 3.6035e+01 v_rms(wall) 1.6115e+02
+row  75 t 9.56206e+03 dt 1.2750e+02 L_in 4.62060e+37 L_top/L_in 1.00002 L_r0/L_in 1.57894 P_damp -2.742e+37 P_damp/L_in -5.94e-01 Mdot_damp -6.105e+22 v_rms(r0) 8.4820e+02 v_rms(wall) 6.1817e+01
+row 100 t 1.27495e+04 dt 1.2750e+02 L_in 4.62060e+37 L_top/L_in 1.00002 L_r0/L_in 1.65911 P_damp -2.988e+37 P_damp/L_in -6.47e-01 Mdot_damp -6.108e+22 v_rms(r0) 1.4910e+03 v_rms(wall) 1.0176e+02
+cycle 0 t 0.0000e+00 R_ph(tau 2/3 of mean column) 3.63612e+12 T_ph 15842 | all: Mach 0.0000 at r 3.6470e+12 rho 3.33e-11 | rho>10dfloor: Mach 0.0000 at r 3.6470e+12 rho 3.33e-11 | rho>1e-15: Mach 0.0000 at r 3.6470e+12 rho 3.33e-11 | below R_ph: Mach 0.0000 at r 1.2040e+12
+cycle 25 t 3.1872e+03 R_ph(tau 2/3 of mean column) 3.63612e+12 T_ph 15817 | all: Mach 0.4086 at r 3.7122e+12 rho 8.56e-14 | rho>10dfloor: Mach 0.0058 at r 3.6905e+12 rho 1.59e-12 | rho>1e-15: Mach 0.4086 at r 3.7122e+12 rho 8.56e-14 | below R_ph: Mach 0.0024 at r 3.6035e+12
+cycle 50 t 6.3746e+03 R_ph(tau 2/3 of mean column) 3.63612e+12 T_ph 15817 | all: Mach 0.4598 at r 3.7122e+12 rho 9.77e-14 | rho>10dfloor: Mach 0.0158 at r 3.6905e+12 rho 1.58e-12 | rho>1e-15: Mach 0.4598 at r 3.7122e+12 rho 9.77e-14 | below R_ph: Mach 0.0037 at r 3.6035e+12
+cycle 75 t 9.5621e+03 R_ph(tau 2/3 of mean column) 3.63612e+12 T_ph 15817 | all: Mach 0.4785 at r 3.7122e+12 rho 1.07e-13 | rho>10dfloor: Mach 0.0239 at r 3.6905e+12 rho 1.57e-12 | rho>1e-15: Mach 0.4785 at r 3.7122e+12 rho 1.07e-13 | below R_ph: Mach 0.0042 at r 3.6035e+12
+cycle 100 t 1.2750e+04 R_ph(tau 2/3 of mean column) 3.63612e+12 T_ph 15817 | all: Mach 0.4997 at r 3.7122e+12 rho 1.12e-13 | rho>10dfloor: Mach 0.0512 at r 3.7013e+12 rho 6.23e-13 | rho>1e-15: Mach 0.4997 at r 3.7122e+12 rho 1.12e-13 | below R_ph: Mach 0.0043 at r 3.6144e+12
+cycle 100 t 1.2750e+04 R_ph(tau 2/3 of mean column) 3.63612e+12 T_ph 15817 | all: Mach 0.4997 at r 3.7122e+12 rho 1.12e-13 | rho>10dfloor: Mach 0.0512 at r 3.7013e+12 rho 6.23e-13 | rho>1e-15: Mach 0.4997 at r 3.7122e+12 rho 1.12e-13 | below R_ph: Mach 0.0043 at r 3.6144e+12
