@@ -36,13 +36,56 @@ namespace radvet {
 //! ray_cut_thick > 0: cells with chi dr >= ray_cut_thick do not stop a column (R test).
 //! Several MeshBlocks along x1: walked level by level, the same shell as one MeshBlock;
 //! on a layered mesh the 2 x 2 (2) finer columns under one coarse column reduce to it
-//! (ScX1Layer)
+//! (ScX1Layer).  Never below the setup's bound cln_rcut_lo (ScHeadCut)
 
 void RadiationVet::RayCut() {
-  auto &indcs = pmy_pack->pmesh->mb_indcs;
   vray_icut = 0;
   vray_itgt = -1;
   if (!cln_rcut_on || !cln_init) return;
+  int lmin = RayCutWant();
+  if (lmin < cln_rcut_lo) {
+    if (global_variable::my_rank == 0 && !cln_rcut_lw) {
+      std::cout << "### WARNING <rad_vet> ray cut cycle " << pmy_pack->pmesh->ncycle
+                << ": shell " << lmin << " wanted, held at " << cln_rcut_lo
+                << " (ray_cut_floor: no ray band below it)" << std::endl;
+    }
+    cln_rcut_lw = true;
+    lmin = cln_rcut_lo;
+  }
+  const int prev = cln_rcut;
+  cln_rcut_n = (lmin > cln_rcut && cln_rcut >= 0) ? cln_rcut_n + 1 : 0;
+  if (cln_rcut_step > 0 && cln_rcut >= 0) {
+    // gradual: at most ray_cut_step shells per build; up only after ray_cut_wait builds
+    // wanting it, then a step every build while it still does
+    if (lmin < cln_rcut) {
+      cln_rcut = std::max(lmin, cln_rcut - cln_rcut_step);
+    } else if (lmin > cln_rcut && cln_rcut_n >= cln_rcut_wait) {
+      cln_rcut = std::min(lmin, cln_rcut + cln_rcut_step);
+      if (cln_rcut == lmin) {cln_rcut_n = 0;}
+    }
+  } else if (lmin < cln_rcut || cln_rcut < 0 || cln_rcut_n >= cln_rcut_wait) {
+    cln_rcut = lmin;
+    cln_rcut_n = 0;
+  }
+  if (global_variable::my_rank == 0 && cln_verbose > 0 && prev != cln_rcut) {
+    std::cout << "CLEAN ray cut cycle " << pmy_pack->pmesh->ncycle << " shell "
+              << prev << " -> " << cln_rcut << " (want " << lmin << ")" << std::endl;
+  }
+  pin_rcut_->SetInteger("rad_vet", "ray_cut_now", cln_rcut);
+  pin_rcut_->SetInteger("rad_vet", "ray_cut_count", cln_rcut_n);
+  pin_rcut_->SetInteger("rad_vet", "ray_cut_want", lmin);
+  vray_icut = cln_rcut;
+  vray_itgt = lmin;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn int RadiationVet::RayCutWant
+//! \brief the cut that ln chi, ln S of vray_cs ask for (RayCut), of all ranks; stop: the
+//! lowest cell of the mesh that stops a column instead (no 10 optical depths; before
+//! ScInit, any MeshBlocks along x1)
+
+int RadiationVet::RayCutWant(const bool stop) {
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
   const int ks = indcs.ks, ke = indcs.ke, n1 = indcs.nx1;
   const int nk = ke - ks + 1, nj = je - js + 1, nf = pmy_pack->pmesh->three_d ? 3 :
@@ -53,7 +96,7 @@ void RadiationVet::RayCut() {
   // several levels: a column's state per block (S 0 searching, 1 its cut found here, 2
   // found here, 10 optical depths not yet reached, 3 found below; T the optical depth so
   // far; A the first cell that stops the cut, n1 none), G its cut where found
-  const int nst = vgd_nb1, nmb = pmy_pack->nmb_thispack, nkj = nk*nj;
+  const int nst = stop ? 1 : vgd_nb1, nmb = pmy_pack->nmb_thispack, nkj = nk*nj;
   DvceArray2D<int> A_, S_, G_;
   DvceArray2D<Real> T_;
   if (nst > 1) {
@@ -63,7 +106,16 @@ void RadiationVet::RayCut() {
     T_ = DvceArray2D<Real>("cln_rct", nmb, nkj);
     Kokkos::deep_copy(G_, INT_MAX);
   }
-  int lmin = n1;
+  // (stop: each block's first shell in the mesh's x1 column)
+  DvceArray1D<int> l0("cln_rcl0", stop ? nmb : 1);
+  if (stop) {
+    auto h = Kokkos::create_mirror_view(l0);
+    for (int m = 0; m < nmb; ++m) {
+      h(m) = n1*static_cast<int>(pmy_pack->pmesh->lloc_eachmb[pmy_pack->gids + m].lx1);
+    }
+    Kokkos::deep_copy(l0, h);
+  }
+  int lmin = stop ? pmy_pack->pmesh->mesh_indcs.nx1 : n1;
   Kokkos::parallel_reduce("cln_raycut", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                           pmy_pack->nmb_thispack*nk*nj),
   KOKKOS_LAMBDA(const int idx, int &lm) {
@@ -86,6 +138,10 @@ void RadiationVet::RayCut() {
       // (ray_cut_thick > 0: a cell of chi dr >= it never stops the cut, the VET's
       // deviation from the diffusion limit O(R^2) there)
       if (!(sqrt(r2) < rr*exp(cs_(m,0,k,j,i))) && !(thk > 0.0 && tc(i) >= thk)) break;
+    }
+    if (stop) {
+      if (i <= ie) {lm = Kokkos::min(lm, l0(m) + i - is);}
+      return;
     }
     if (nst > 1) {A_(m,idx % (nk*nj)) = i - is; return;}
     int lc = i - is;
@@ -167,30 +223,69 @@ void RadiationVet::RayCut() {
   }
   lmin = -static_cast<int>(GlobalReduce(-lmin, true));
   lmin = std::max(0, std::min(lmin, pmy_pack->pmesh->mesh_indcs.nx1 - 2));
-  const int prev = cln_rcut;
-  cln_rcut_n = (lmin > cln_rcut && cln_rcut >= 0) ? cln_rcut_n + 1 : 0;
-  if (cln_rcut_step > 0 && cln_rcut >= 0) {
-    // gradual: at most ray_cut_step shells per build; up only after ray_cut_wait builds
-    // wanting it, then a step every build while it still does
-    if (lmin < cln_rcut) {
-      cln_rcut = std::max(lmin, cln_rcut - cln_rcut_step);
-    } else if (lmin > cln_rcut && cln_rcut_n >= cln_rcut_wait) {
-      cln_rcut = std::min(lmin, cln_rcut + cln_rcut_step);
-      if (cln_rcut == lmin) {cln_rcut_n = 0;}
-    }
-  } else if (lmin < cln_rcut || cln_rcut < 0 || cln_rcut_n >= cln_rcut_wait) {
-    cln_rcut = lmin;
-    cln_rcut_n = 0;
+  return lmin;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScHeadCut
+//! \brief before the rays' band and tables are sized (ScInit): with a geometric head
+//! (mesh/x1_head_*) the cut's lower bound cln_rcut_lo = its cells + ray_cut_pad, if every
+//! cell below it passes RayCut's test in the current state and a restart file's cut is
+//! not below it; else 0 (every shell sized) and a warning.  A restart takes its file's
+//! bound
+
+void RadiationVet::ScHeadCut() {
+  Mesh *pm = pmy_pack->pmesh;
+  cln_rcut_lo = 0;
+  const int nh = pm->X1HeadCells();
+  if (nh <= 0 || !cln_rcut_on || !cln_init) return;
+  const int lo = nh + cln_rcut_pad;
+  const bool rst = (cln_rcut_lo_rst == lo);
+  int stop = -1;
+  if (!rst) {
+    // the state's source in the build's work arrays, put back after
+    auto kp = [](const DvceArray5D<Real> &a) {
+      DvceArray5D<Real> b(Kokkos::view_alloc("cln_rcut_sv", Kokkos::WithoutInitializing),
+                          a.layout());
+      Kokkos::deep_copy(b, a);
+      return b;
+    };
+    const DvceArray5D<Real> siw = kp(iw), sop = kp(opac), sob = kp(cln_opb);
+    const bool it = cln_iwiter, os = cln_opsaved;
+    PredictState();
+    auto iw_ = iw;
+    auto op_ = opac;
+    auto &id = pm->mb_indcs;
+    par_for("cln_headcut", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke,
+            id.js, id.je, id.is, id.ie,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      iw_(m,VET_IW_KT,k,j,i) = op_(m,VET_OP_T,k,j,i);
+    });
+    VetRaySource(false);
+    stop = RayCutWant(true);
+    Kokkos::deep_copy(iw, siw);
+    Kokkos::deep_copy(opac, sop);
+    if (sob.size() == cln_opb.size()) {Kokkos::deep_copy(cln_opb, sob);}
+    cln_iwiter = it;
+    cln_opsaved = os;
   }
-  if (global_variable::my_rank == 0 && cln_verbose > 0 && prev != cln_rcut) {
-    std::cout << "CLEAN ray cut cycle " << pmy_pack->pmesh->ncycle << " shell "
-              << prev << " -> " << cln_rcut << " (want " << lmin << ")" << std::endl;
+  if (rst || (stop >= lo && (cln_rcut < 0 || cln_rcut >= lo))) {
+    cln_rcut_lo = lo;
+    pin_rcut_->SetInteger("rad_vet", "ray_cut_floor", lo);
   }
-  pin_rcut_->SetInteger("rad_vet", "ray_cut_now", cln_rcut);
-  pin_rcut_->SetInteger("rad_vet", "ray_cut_count", cln_rcut_n);
-  pin_rcut_->SetInteger("rad_vet", "ray_cut_want", lmin);
-  vray_icut = cln_rcut;
-  vray_itgt = lmin;
+  if (global_variable::my_rank != 0) return;
+  if (cln_rcut_lo > 0) {
+    std::cout << "<rad_vet> ray cut: no ray band or tables below shell " << lo
+              << " (head " << nh << " + ray_cut_pad " << cln_rcut_pad << "; "
+              << (rst ? std::string("the restart file's") :
+                        "the state's lowest thin cell " + std::to_string(stop))
+              << ")" << std::endl;
+  } else {
+    std::cout << "### WARNING <rad_vet> ray cut: the head's " << nh
+              << " cells keep their ray band: the state's lowest thin cell " << stop
+              << " or the file's cut " << cln_rcut << " lies below shell " << lo
+              << std::endl;
+  }
 }
 
 //----------------------------------------------------------------------------------------

@@ -294,7 +294,8 @@ multigrid preconditioner),
 
 Tests and diagnostics: `dbg_inf`, `dbg_reject`.
 State kept in restart files: `ray_cut_now`,
-`ray_cut_count`.
+`ray_cut_count`, `ray_cut_floor` (only with `mesh/x1_head_*`: the shell below which the
+rays have no band or tables, the head's cells + `ray_cut_pad`).
 
 Removed keys stop the run ([Removed keys](#removed-keys)).
 

@@ -66,10 +66,10 @@ static void ScOvPlace(const int z, int &K, int &J) {
 //! \brief the tables' ratios lam from the radii r of all the mesh's shells, n1 per level;
 //! dth: the finest cells' width, lf: the levels' widths in it (layers).  Returns the
 //! lattice's step in 1/lam, 0 without one: a shell reads tables up to a step (times its
-//! lf) beyond its own ratio
+//! lf) beyond its own ratio.  lo: the first shell that can be swept (ScHeadCut)
 
 double ScOverlap::Lattice(const std::vector<double> &r, const int n1, const double dth,
-                          const std::vector<int> &lf) {
+                          const std::vector<int> &lf, const int lo) {
   // the tables' ratios s of two shells' radii, for any radii: the mesh's own ones if
   // it has few (logarithmic shells: one), else 1 - s = 0, h, 2h, .. with h = .15 lateral
   // cells, .25 if no step is below .45 cells (offline: the error with slopes <= 1.05x the
@@ -83,7 +83,7 @@ double ScOverlap::Lattice(const std::vector<double> &r, const int n1, const doub
   std::vector<double> own;
   lmx = 1.0;
   double smn = 1.0e300;   // (the smallest step in the level's own cells)
-  for (int i = 0, i1; i < ie; i = i1) {
+  for (int i = lo, i1; i < ie; i = i1) {
     for (i1 = i; i1 < ie && same(rt(i1), rt(i)); ++i1) {}
     const double l = pow(r[i1]/r[i], 1.0/(i1 - i));   // (a run of equal ratios)
     if (!(l > 1.0)) {ScFatal("ray_foot: the shells' radii don't increase");}
@@ -110,13 +110,14 @@ double ScOverlap::Lattice(const std::vector<double> &r, const int n1, const doub
 //! \fn void ScOverlap::Ratios
 //! \brief Lattice's ratios and every shell pair's tables and factors; lev: the blocks'
 //! levels along x1; is, n1t: a block's first shell, its size with ghosts; sh: the blocks'
-//! shifts from their codes to their rows', nc: codes per table
+//! shifts from their codes to their rows', nc: codes per table; lo: the first shell that
+//! can be swept (ScHeadCut), no ratio below it
 
 void ScOverlap::Ratios(const std::vector<double> &r, const std::vector<int> &lev,
                        const int n1, const int is, const int n1t, const double dth,
                        const std::vector<int> &lf, const std::vector<int> &sh,
-                       const int nc) {
-  const double hs = Lattice(r, n1, dth, lf);
+                       const int nc, const int lo) {
+  const double hs = Lattice(r, n1, dth, lf, lo);
   const int nmb = static_cast<int>(lev.size()), ie = static_cast<int>(r.size()) - 1;
   const int nk = static_cast<int>(lam.size()), nl = nk;
   use.assign((r.size()/n1)*nk, 0);
@@ -127,7 +128,7 @@ void ScOverlap::Ratios(const std::vector<double> &r, const std::vector<int> &lev
     auto fh = Kokkos::create_mirror_view(cf[p]);
     for (int g = 0; g <= ie; ++g) {   // (all levels: the same choice on every rank)
       const int lv = g/n1, i = is + g % n1, u = p ? (g - 1) : g;
-      if (u < 0 || u >= ie) {continue;}   // (a pass's first shell)
+      if (u < lo || u >= ie) {continue;}   // (a pass's first shell)
       if (lf[u/n1] != lf[(u + 1)/n1]) {continue;}   // (an interface: Layers)
       const double l = r[u+1]/r[u], s = 1.0/l;
       const int f = lf[lv];
@@ -662,7 +663,7 @@ void RadiationVet::ScOvTable() {
     }
     Kokkos::deep_copy(T.gj, gh);
   }
-  T.Ratios(r, lev, n1, is, x1h.extent_int(1), dtn, lf, sh, nc1);
+  T.Ratios(r, lev, n1, is, x1h.extent_int(1), dtn, lf, sh, nc1, cln_rcut_lo);
   const int nt = T.nt = static_cast<int>(T.lam.size());
   for (int lv = 0; lv < vgd_nb1 - 1; ++lv) {
     if (lf[lv] != lf[lv+1]) {T.fl.push_back(lv);}

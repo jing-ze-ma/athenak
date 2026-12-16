@@ -537,6 +537,8 @@ class RadiationVet {
   void TraceRays();
   void ClosureFromSc();
   void RayCut();
+  int RayCutWant(const bool stop = false);   // the shell RayCut wants
+  void ScHeadCut();
   void RayFaceSums();
   const SolveArgs *cln_gdx = nullptr;   // SolveArgs in device memory (slot 3)
   void ClosureFill();
@@ -671,6 +673,10 @@ class RadiationVet {
   bool cln_rcut_on = false;
   int cln_rcut_wait = 10, cln_rcut = -1, cln_rcut_n = 0;
   int cln_rcut_want = -1, vgd_tdb0_rst = -1;   // a restart file's (rad_vet.cpp)
+  // the cut's lower bound known at setup (ScHeadCut; 0 none): the shells below it take
+  // no part in the band's depth or the foot's tables; ray_cut_floor in a restart file
+  int cln_rcut_lo = 0, cln_rcut_lo_rst = 0;
+  bool cln_rcut_lw = false;    // (a cut held at the bound: said once)
   int cln_rcut_step = 8, cln_rcut_pad = 16;   // (defaults; 0, 4, 0 = the old jump)
   Real cln_rcut_thick = 20.0;  // ray_cut_thick: chi dr exempting a cell's R (0 off)
   Real cln_rcut_r = 0.003;
@@ -915,7 +921,7 @@ class RadiationVet {
   void RaysBad(const int c, const char *what);
   Real CellsWithoutRays();
   MeshBoundaryValuesCC *pbval_vs = nullptr;   // vray_cs
-  void VetRaySource();   // ln chi, ln S of a build
+  void VetRaySource(const bool cut = true);   // ln chi, ln S of a build
 
   // ---- curved-mesh rays (rays/sc_sph_sweep.cpp): an SC sweep along globally fixed
   // (Cartesian) HEALPix directions; sp wedge / cubed sphere
@@ -1548,7 +1554,7 @@ class RadiationVet {
 #endif
   void ScSource();
   void ScPost();
-  void VetRaySourceEnd();
+  void VetRaySourceEnd(const bool cut);
   // time-dependent rays (backward Euler or SDIRK2), one build per accepted step
   // (HrTdAccept): after a point's steady segment I_sc, I = (I_sc + q l g)/(1 + q l a),
   // q = 1/(c dt), g = I^n_d of that point. I^n (vgd_tds, outside the mem_arena) only on

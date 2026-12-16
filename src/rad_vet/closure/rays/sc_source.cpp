@@ -126,14 +126,16 @@ void RadiationVet::VetRayInit() {
   // follow <mesh>/cs_seam_blockend as pbval_u does
   pbval_vs->cs_blockend_ext_ = pbval_u->cs_blockend_ext_;
   vray_ready = true;
+  ScHeadCut();
   ScInit();
 }
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::VetRaySourceEnd
-//! \brief ghosts of vray_cs, then the ray cut (after VetRaySource's source kernel)
+//! \brief ghosts of vray_cs, then (cut) the ray cut (after VetRaySource's source
+//! kernel)
 
-void RadiationVet::VetRaySourceEnd() {
+void RadiationVet::VetRaySourceEnd(const bool cut) {
   // (PackAndSendCC: all)
   pbval_vs->ExchangeNow(vray_cs, vray_cs_c, vray_cs.extent_int(1));
   // (a layered mesh: the ghosts across its x1 interfaces, which the exchange leaves; a
@@ -141,7 +143,7 @@ void RadiationVet::VetRaySourceEnd() {
   if (pmy_pack->pmesh->layered) {
     pmy_pack->pmesh->play->FillCC(vray_cs, nullptr, -1, nullptr, 0, -1, false);
   }
-  RayCut();
+  if (cut) {RayCut();}
 }
 
 //----------------------------------------------------------------------------------------
@@ -198,9 +200,9 @@ void RadiationVet::VetRayBeta(const bool it) {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::VetRaySource
 //! \brief source of a vet_gd build: ln chi, ln S of every active cell, their ghosts and
-//! the ray cut; an input or S that is not finite is marked (ScPost), not floored
+//! the ray cut (cut); an input or S that is not finite is marked (ScPost), not floored
 
-void RadiationVet::VetRaySource() {
+void RadiationVet::VetRaySource(const bool cut) {
   Mesh *pm = pmy_pack->pmesh;
   auto &indcs = pm->mb_indcs;
   const int is = indcs.is, ie = indcs.ie;
@@ -300,7 +302,7 @@ void RadiationVet::VetRaySource() {
       Kokkos::atomic_max(&cnt(2), m*nkji + (k-ks)*nji + (j-js)*ni + i - is + 1.0);
     }
   });
-  VetRaySourceEnd();
+  VetRaySourceEnd(cut);
 }
 
 }  // namespace radvet

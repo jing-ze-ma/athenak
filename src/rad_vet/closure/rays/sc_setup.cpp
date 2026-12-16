@@ -526,11 +526,16 @@ void RadiationVet::ScInit() {
       }
     }
     if (rring) {VetRotSet(vsc_beta);}
+    // (the shells below the cut's bound are never swept: no band, no tables; a level's
+    // first one above it)
+    auto lo1 = [&](const int lv) {
+      return indcs.is + std::max(cln_rcut_lo - lv*indcs.nx1, 0);
+    };
     // the overlap foot: a shell also reads the table of the lattice's next ratio
     double hs = 0.0;
     if (!slb && vgd_nb1 == 1) {   // (else every shell: full band)
       std::vector<double> r1;
-      for (int l = indcs.is; l <= indcs.ie; ++l) {r1.push_back(x1v_h(0,l));}
+      for (int l = lo1(0); l <= indcs.ie; ++l) {r1.push_back(x1v_h(0,l));}
       hs = ScOverlap().Lattice(r1, indcs.nx1, dx2n(), {1});
     }
     // pass 1: the raw band, where pass 0's exact lists would clamp
@@ -553,7 +558,7 @@ void RadiationVet::ScInit() {
       for (int m = 0; m < ((vgd_nb1 > 1) ? nmb : 1); ++m) {
         // shells next to another level: radii from the x1 ghosts
         const bool lo = (xf_h(m) & 1), hi = (xf_h(m) & 2);
-        for (int l = indcs.is; l <= indcs.ie; ++l) {
+        for (int l = lo1(vgd_x1lv[m]); l <= indcs.ie; ++l) {
           const double r = x1v_h(m,l);
           const double rlo = ((l > indcs.is || !lo) ? x1v_h(m,l-1) : x1f_h(m,l)) - hs*r;
           const bool up = (l < indcs.ie || !hi);

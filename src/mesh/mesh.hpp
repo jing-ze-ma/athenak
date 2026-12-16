@@ -356,6 +356,11 @@ class Mesh {
   bool use_x1_head = false;     // mesh/x1_head_*: geometric cells below x1min
   Real x1min_grid = 0.0;        // the input's x1min (the old grid's inner face)
   Real x1min_phys = 0.0;        // the physical inner face (x1min without the head)
+  // the head's cells: the active cells i < X1HeadCells() of the mesh's x1 column lie
+  // below x1min (0 without a head)
+  int X1HeadCells() const {
+    return use_x1_head ? static_cast<int>(fStretchRPoly[NSTRETCH_R_XHEAD_OFF]) : 0;
+  }
   bool use_polar_boundary;      // true if using polar boundaries
   // SPHERICAL POLAR + RESISTIVITY: the polar azimuthal average of the edge EMF E_r runs
   // at the end of CornerE, but the RESISTIVE EMF is added to the same array afterwards,

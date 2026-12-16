@@ -129,6 +129,10 @@ RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
     // the last RayCut's wanted cut and the TD rays' base (HrTdLatePrep, HrTdBase)
     cln_rcut_want = pin->GetOrAddInteger("rad_vet","ray_cut_want",-1);
     vgd_tdb0_rst = pin->GetOrAddInteger("rad_vet","ray_td_base",-1);
+    // the bound the file's run had (ScHeadCut; written only with mesh/x1_head_*)
+    if (pm->X1HeadCells() > 0 && pin->DoesParameterExist("rad_vet","ray_cut_floor")) {
+      cln_rcut_lo_rst = pin->GetInteger("rad_vet","ray_cut_floor");
+    }
     pin_rcut_ = pin;
   }
   if (sph_geom) {SphericalCheck(pin);}

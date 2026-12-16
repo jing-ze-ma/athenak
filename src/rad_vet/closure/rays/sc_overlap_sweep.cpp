@@ -231,7 +231,8 @@ void RadiationVet::ScOvGeo() {
       if (vgd_x1lv[m] == lv) {mb.push_back(m);}
     }
     for (int p = 0; p < 2; ++p) {
-      const int ia = is + ((p == 1 && lv == 0) ? 1 : 0);
+      const int l0 = std::max(cln_rcut_lo - lv*n1, 0);   // (ScHeadCut)
+      const int ia = is + l0 + ((p == 1 && (lv == 0 || l0 > 0)) ? 1 : 0);
       const int ib = indcs.ie - ((p == 0 && lv == vgd_nb1 - 1) ? 1 : 0);
       auto L_ = vgd_shl[p];
       const ScOvRay ray = OvRay(this, pmy_pack, p == 0);
