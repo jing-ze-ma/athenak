@@ -682,7 +682,7 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
     if (ok) {
       std::memcpy(&(hdr[0]), &(t2_hdr[0]), sizeof(hdr));
       std::memcpy(&(t2_hv[0]), &(t2_hdr[0]) + sizeof(hdr), sizeof(t2_hv));
-      if (hdr[0] & radvet::kRstFltBit) hdr[0] -= radvet::kRstFltBit;
+      hdr[0] &= ~(radvet::kRstFltBit | radvet::kRstPackBit);
     }
     if (!ok || hdr[0] < 1 || hdr[0] > 11 || hdr[1] < 1 || hdr[1] > 65536) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__

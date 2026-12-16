@@ -179,6 +179,7 @@ struct OutputParameters {
   bool logscale=true, logscale2=true;
   bool mass_weighted=false;
   bool single_file_per_rank=false; // DBF: parameter for single file per rank
+  bool compress=false;  // bin, rst: lossless packed file (io_wrapper.hpp)
 };
 
 //----------------------------------------------------------------------------------------

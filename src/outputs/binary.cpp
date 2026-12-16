@@ -106,7 +106,10 @@ void MeshBinaryOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
   // 4. Header (input file information)
   {
     std::stringstream msg;
-    msg << "Athena binary output version=" << (coord_arrays ? "1.2" : "1.1") << std::endl
+    // (version 1.3: a packed file, <output>/compress, io_wrapper.hpp: unpacked by
+    // vis/python/athpack.py into the 1.1 or 1.2 file of the same bytes)
+    msg << "Athena binary output version="
+        << (out_params.compress ? "1.3" : (coord_arrays ? "1.2" : "1.1")) << std::endl
         // preheader size includes "size of preheader" line up to "number of variables"
         << "  size of preheader=" << (coord_arrays ? 6 : 5) << std::endl
         << "  time=" << pm->time << std::endl
@@ -299,7 +302,27 @@ void MeshBinaryOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
   }
 
   // now write binary data
-  if (bin_slice) {
+  if (out_params.compress) {
+    // (per MeshBlock: the indices and positions, then each variable)
+    IOWrapperSizeT at = header_offset;
+    if (!single_file_per_rank) {
+      at += data_size*(bin_slice ? std::accumulate(noutmbs.begin(), noutmbs.begin() +
+                                                   global_variable::my_rank, 0) : ns_mbs);
+    }
+    binfile.PackBegin(header_offset, single_file_per_rank);
+    for (int m=0; m<nout_mbs; ++m) {
+      const std::size_t meta = data_size - cells*nout_vars*vsz;
+      const char *p = data + m*data_size;
+      const auto &b = outmbs[m];
+      binfile.PackAdd(p, 1, meta, 1, 1, at + m*data_size);
+      for (int n=0; n<nout_vars; ++n) {
+        const std::size_t o = meta + n*cells*vsz;
+        binfile.PackAdd(p + o, vsz, b.oie-b.ois+1, b.oje-b.ojs+1, b.oke-b.oks+1,
+                        at + m*data_size + o);
+      }
+    }
+    binfile.PackFlush();
+  } else if (bin_slice) {
     std::vector<int> rank_offset(global_variable::nranks, 0);
     std::partial_sum(noutmbs.begin(),std::prev(noutmbs.end()),
                      std::next(rank_offset.begin()));

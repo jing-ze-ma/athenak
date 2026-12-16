@@ -93,6 +93,14 @@ import os
 import h5py
 import glob
 
+try:
+    from athpack import open_binary, read_array   # packed files too
+except ImportError:   # (this script copied alone)
+    def open_binary(name):
+        return open(name, "rb")
+
+    read_array = np.fromfile
+
 
 def read_binary(filename):
     """
@@ -114,7 +122,7 @@ def read_binary(filename):
     filedata = {}
 
     # load file and get size
-    fp = open(filename, "rb")
+    fp = open_binary(filename)
     fp.seek(0, 2)
     filesize = fp.tell()
     fp.seek(0, 0)
@@ -129,6 +137,8 @@ def read_binary(filename):
             + '(should be "Athena")'
         )
     version = code_header[-1].split(b"=")[-1]
+    if version == b"1.3":
+        raise TypeError("a packed file: needs vis/python/athpack.py next to this script")
     if version not in (b"1.1", b"1.2"):
         raise TypeError(f"unsupported file format version {version.decode('utf-8')}")
 
@@ -234,7 +244,7 @@ def read_binary(filename):
                         )
                     )
 
-        data = np.fromfile(
+        data = read_array(
             fp,
             dtype=np.float64 if varfmt == "d" else np.float32,
             count=nx1_out * nx2_out * nx3_out * n_vars,

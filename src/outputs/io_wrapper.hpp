@@ -8,8 +8,10 @@
 //! \file io_wrapper.hpp
 //  \brief defines a set of small wrapper functions for MPI versus serial outputs.
 
-#include <string>
+#include <cstdint>
 #include <cstdio>
+#include <string>
+#include <vector>
 #include "athena.hpp"
 
 #if MPI_PARALLEL_ENABLED
@@ -62,7 +64,36 @@ class IOWrapper {
   int Seek(IOWrapperSizeT offset, bool single_file_per_rank = false);
   IOWrapperSizeT GetPosition(bool single_file_per_rank = false);
 
+  // packed files (<output>/compress; slab_codec.hpp): the header as it is, then the
+  // blocks of the Write_any_type_at* calls and PackAdd in any order, an index of them
+  // (PackEnt, sorted by the offset in the plain file) and a 32-byte trailer.  Offsets
+  // stay those of the plain file, for the writer and for the Read_*_at* calls, which see
+  // a packed file by its trailer (Open).  Bytes never written read as 0.
+  // PackBegin: after the header (its size), on every rank.  PackShape: n1, n2, n3 of the
+  // arrays the next Write_any_type_at* calls hold.  Both and PackAdd only note the
+  // pointers: the data must live until PackFlush (every rank; packs and writes)
+  void PackBegin(IOWrapperSizeT header, bool single_file_per_rank = false);
+  void PackShape(int n1, int n2, int n3) {pk_n_[0] = n1; pk_n_[1] = n2; pk_n_[2] = n3;}
+  void PackAdd(const void *buf, int esize, IOWrapperSizeT n1, IOWrapperSizeT n2,
+               IOWrapperSizeT n3, IOWrapperSizeT offset);
+  void PackFlush();
+  bool Packed() const {return pk_on_;}
+
  private:
+  struct PackEnt {IOWrapperSizeT at, n, fat, fn;};   // plain file's offset, bytes; file's
+  struct PackJob {const char *p; int es; IOWrapperSizeT n1, n2, n3, at;};
+  bool pk_on_ = false, pk_single_ = false;
+  int pk_n_[3] = {0, 0, 0};
+  IOWrapperSizeT pk_pos_ = 0;         // end of the file so far; a reader's: the header's
+  std::vector<PackJob> pk_job_;
+  std::vector<PackEnt> pk_ent_;
+  std::size_t PackAddTyped(const void *buf, IOWrapperSizeT cnt, IOWrapperSizeT offset,
+                           const std::string &datatype);
+  void PackWrite(const char *p, IOWrapperSizeT n, IOWrapperSizeT offset);
+  bool PackReadRaw(char *p, IOWrapperSizeT n, IOWrapperSizeT offset);
+  void PackOpen();                    // a file opened for reading: its index
+  void PackClose();
+  std::size_t PackRead(void *buf, IOWrapperSizeT n, IOWrapperSizeT offset);
   IOWrapperFile fh_;
 #if MPI_PARALLEL_ENABLED
   MPI_Comm comm_;

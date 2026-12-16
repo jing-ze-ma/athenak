@@ -362,6 +362,8 @@ struct RstBox {std::uint64_t f; std::int32_t lo[3], hi[3];};
 // record holds the channel as float, padded to whole Reals: float in memory,
 // Time2RstFlt. The reader widens it, exact; older binaries stop at the header)
 constexpr int kRstFltBit = 0x100;
+// (and this one: a packed file, <output>/compress, so that older binaries stop there too)
+constexpr int kRstPackBit = 0x200;
 // implicit_one_pass > 0: 9 Reals (last two contractions, solve counters)
 constexpr char kVetOnePassRstMagic[8] = {'M', '1', 'O', 'N', 'E', 'P', '0', '1'};
 // implicit_mr_every / vet_sc_every > 1: multi-rate window and tensor cadence, 10 Reals
