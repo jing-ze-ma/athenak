@@ -701,6 +701,7 @@ void Driver::Execute(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
         eint_ledger::Mark(pmesh, "gap_cycle");
       }
       if (dtr_retrying) {rkg_pend = rkg_pend_ckpt;} else {rkg_pend_ckpt = rkg_pend;}
+      const bool dtr_again = dtr_retrying;
       dtr_retrying = false;
       // the sdirk2 wall split (rank 0, fenced; RadiationVet::Time2AutoBeEnd)
       radvet::RadiationVet *pm1w = pmesh->pmb_pack->pradvet;
@@ -772,6 +773,8 @@ void Driver::Execute(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
       // slot 1 = the counters at the stage start
       if (pctr_ != nullptr && pvet != nullptr) {pctr_->Save(pmesh, 1);}
       const bool vett2 = (pvet != nullptr) && pvet->Time2Active();
+      // (a retry keeps the first attempt's checkpoint)
+      if (pdtr_ != nullptr && pdtr_->on && !dtr_again) {pdtr_->SaveRest(vett2);}
       bool vett2fail = false;
       // Ebnd (energy-budget diagnostic; no-op unless a pgen turned it on)
       if (pvet != nullptr) {pvet->EbndStart();}
