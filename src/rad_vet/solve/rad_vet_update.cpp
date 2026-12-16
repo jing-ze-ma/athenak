@@ -42,67 +42,13 @@ static Real RadialPart(const SolveArgs &x, const int m, const int k, const int j
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::LayerMatch
-//! \brief layered mesh: slot n of the x1 faces at a coarse layer interface := the mean
-//! of the fine sub-faces' (spherical polar: area-weighted; mesh_layers.cpp); no-op
-//! otherwise
+//! \fn void RadiationVet::UpdateState
+//! \brief the new state (WriteBack)
 
-void RadiationVet::LayerMatch(const FaceVars &f, const int n) {
-  Mesh *pm = pmy_pack->pmesh;
-  if (!pm->layered) return;
-  if (n < CLF_NS) {
-    pm->play->FixFlux(f.s, n, 1);
-  } else {
-    pm->play->FixFlux(f.o, n - CLF_NS, 1);
-  }
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::LayerShare
-//! \brief layered mesh, after the F solve: a coarse interface face's momentum term
-//! (CLF_PT) such that the coarse cell takes what its fine sub-faces leave: each
-//! sub-face's T (V_f + V_g)/2 less the fine cell's share (FaceShare; V_g its ghost, the
-//! coarse cell's part over it), summed by LayerBV::FixFlux as sum R/V_g (its weights are
-//! the ghosts' volume fractions), so the radial momentum telescopes as p_ledger books it
-
-void RadiationVet::LayerShare(const SolveArgs &x) {
-  Mesh *pm = pmy_pack->pmesh;
-  auto &id = pm->mb_indcs;
-  const int is = id.is, ie = id.ie, js = id.js, je = id.je, ks = id.ks, ke = id.ke;
-  const int nmb1 = pmy_pack->nmb_thispack - 1;
-  auto ro = pm->play->Roles();
-  auto &f = cln_fc1.s;
-  auto r = ScratchView<DvceArray5D<Real>>("cln_lsh", nmb1 + 1, 1, f.extent_int(2),
-                                          f.extent_int(3), f.extent_int(4));
-  // every face's T = (F - G)/c^2 + h (div(D E) - N1) of the solution over its Phi, which
-  // the write-back is done with (FaceMomentumChange's x.fa)
-  for (int d = 0; d < x.nf; ++d) {
-    const int dk = (d == 2), dj = (d == 1), di = (d == 0);
-    auto ft = x.fc[d];
-    par_for("cln_lsht", DevExeSpace(), 0, nmb1, ks, ke+dk, js, je+dj, is, ie+di,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      if (IsBoundaryFace(x, d, m, k, j, i)) return;
-      ft(m,CLF_PT,k,j,i) = (ft(m,CLF_N,k,j,i) - ft(m,CLF_G,k,j,i))/(x.c*x.c) +
-                           x.h*FaceStressCall(x, CLW_X, d, m, k, j, i, true) -
-                           x.h*ft(m,CLF_N+1,k,j,i);
-    });
-  }
-  auto fc = x.fc[0];
-  for (int c = 1; c <= 2; ++c) {   // (1: the finer sides' remainders, 2: the coarser)
-    par_for("cln_lsh", DevExeSpace(), 0, nmb1, 0, 1, ks, ke, js, je,
-    KOKKOS_LAMBDA(const int m, const int s, const int k, const int j) {
-      if (ro(2*m + s,0) != c) return;
-      const int i = s ? ie + 1 : is, ic = s ? ie : is, ig = s ? ie + 1 : is - 1;
-      const Real w = FaceShare(x, 0, m, k, j, ic, s), t = fc(m,CLF_PT,k,j,i);
-      const Real v = CellVolume(x, m, k, j, ic), vg = CellVolume(x, m, k, j, ig);
-      if (c == 1) {
-        r(m,0,k,j,i) = t*(0.5*(v + vg) - w*v)/vg;
-      } else {
-        fc(m,CLF_PT,k,j,i) = (w > 0.0) ? r(m,0,k,j,i)/w : 0.0;
-      }
-    });
-    if (c == 1) pm->play->FixFlux(r, 0, 1);
-  }
+void RadiationVet::UpdateState(const SolvePass &p) {
+  // a failed solve or a probe does not change the energy flux's memory
+  cln_dok = (p.nit >= 0);
+  WriteBack();
 }
 
 //----------------------------------------------------------------------------------------
@@ -886,39 +832,67 @@ void RadiationVet::WriteBack() {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::UpdateState
-//! \brief the new state (WriteBack)
+//! \fn void RadiationVet::LayerMatch
+//! \brief layered mesh: slot n of the x1 faces at a coarse layer interface := the mean
+//! of the fine sub-faces' (spherical polar: area-weighted; mesh_layers.cpp); no-op
+//! otherwise
 
-void RadiationVet::UpdateState(const SolvePass &p) {
-  // a failed solve or a probe does not change the energy flux's memory
-  cln_dok = (p.nit >= 0);
-  WriteBack();
+void RadiationVet::LayerMatch(const FaceVars &f, const int n) {
+  Mesh *pm = pmy_pack->pmesh;
+  if (!pm->layered) return;
+  if (n < CLF_NS) {
+    pm->play->FixFlux(f.s, n, 1);
+  } else {
+    pm->play->FixFlux(f.o, n - CLF_NS, 1);
+  }
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn bool RadiationVet::DbgReject
-//! \brief dbg_reject (test): true once, in its cycle, at the check `at` of its solve
+//! \fn void RadiationVet::LayerShare
+//! \brief layered mesh, after the F solve: a coarse interface face's momentum term
+//! (CLF_PT) such that the coarse cell takes what its fine sub-faces leave: each
+//! sub-face's T (V_f + V_g)/2 less the fine cell's share (FaceShare; V_g its ghost, the
+//! coarse cell's part over it), summed by LayerBV::FixFlux as sum R/V_g (its weights are
+//! the ghosts' volume fractions), so the radial momentum telescopes as p_ledger books it
 
-bool RadiationVet::DbgReject(const int at) {
-  const bool r = cln_dbgrej == pmy_pack->pmesh->ncycle && cln_dbgrej_at == at + t2_solve;
-  if (r) cln_dbgrej = -1;
-  return r;
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::RejectStep
-//! \brief a rejected state (cln_wbrej) fails the cycle: dt_retry takes it again
-
-void RadiationVet::RejectStep() {
-  if (!dtr_on) {
-    RadVetFatal("a rejected step (CLEAN WARNING ... rejected) needs <time>/dt_retry; "
-                "mesh refinement has none: restart with a smaller dt there");
+void RadiationVet::LayerShare(const SolveArgs &x) {
+  Mesh *pm = pmy_pack->pmesh;
+  auto &id = pm->mb_indcs;
+  const int is = id.is, ie = id.ie, js = id.js, je = id.je, ks = id.ks, ke = id.ke;
+  const int nmb1 = pmy_pack->nmb_thispack - 1;
+  auto ro = pm->play->Roles();
+  auto &f = cln_fc1.s;
+  auto r = ScratchView<DvceArray5D<Real>>("cln_lsh", nmb1 + 1, 1, f.extent_int(2),
+                                          f.extent_int(3), f.extent_int(4));
+  // every face's T = (F - G)/c^2 + h (div(D E) - N1) of the solution over its Phi, which
+  // the write-back is done with (FaceMomentumChange's x.fa)
+  for (int d = 0; d < x.nf; ++d) {
+    const int dk = (d == 2), dj = (d == 1), di = (d == 0);
+    auto ft = x.fc[d];
+    par_for("cln_lsht", DevExeSpace(), 0, nmb1, ks, ke+dk, js, je+dj, is, ie+di,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      if (IsBoundaryFace(x, d, m, k, j, i)) return;
+      ft(m,CLF_PT,k,j,i) = (ft(m,CLF_N,k,j,i) - ft(m,CLF_G,k,j,i))/(x.c*x.c) +
+                           x.h*FaceStressCall(x, CLW_X, d, m, k, j, i, true) -
+                           x.h*ft(m,CLF_N+1,k,j,i);
+    });
   }
-  if (!dtr_fail) {
-    dtr_why = cln_wbrej;
-    dtr_resid = cln_wbres;
+  auto fc = x.fc[0];
+  for (int c = 1; c <= 2; ++c) {   // (1: the finer sides' remainders, 2: the coarser)
+    par_for("cln_lsh", DevExeSpace(), 0, nmb1, 0, 1, ks, ke, js, je,
+    KOKKOS_LAMBDA(const int m, const int s, const int k, const int j) {
+      if (ro(2*m + s,0) != c) return;
+      const int i = s ? ie + 1 : is, ic = s ? ie : is, ig = s ? ie + 1 : is - 1;
+      const Real w = FaceShare(x, 0, m, k, j, ic, s), t = fc(m,CLF_PT,k,j,i);
+      const Real v = CellVolume(x, m, k, j, ic), vg = CellVolume(x, m, k, j, ig);
+      if (c == 1) {
+        r(m,0,k,j,i) = t*(0.5*(v + vg) - w*v)/vg;
+      } else {
+        fc(m,CLF_PT,k,j,i) = (w > 0.0) ? r(m,0,k,j,i)/w : 0.0;
+      }
+    });
+    if (c == 1) pm->play->FixFlux(r, 0, 1);
   }
-  dtr_fail = true;
 }
 
 //----------------------------------------------------------------------------------------
@@ -961,6 +935,32 @@ void RadiationVet::VerdictState(const SolvePass &p) {
       p.nneg == 0 && !(p.t2stage && t2_fail) && !dtr_fail) {
     cln_fref_set = true;
   }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::RejectStep
+//! \brief a rejected state (cln_wbrej) fails the cycle: dt_retry takes it again
+
+void RadiationVet::RejectStep() {
+  if (!dtr_on) {
+    RadVetFatal("a rejected step (CLEAN WARNING ... rejected) needs <time>/dt_retry; "
+                "mesh refinement has none: restart with a smaller dt there");
+  }
+  if (!dtr_fail) {
+    dtr_why = cln_wbrej;
+    dtr_resid = cln_wbres;
+  }
+  dtr_fail = true;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn bool RadiationVet::DbgReject
+//! \brief dbg_reject (test): true once, in its cycle, at the check `at` of its solve
+
+bool RadiationVet::DbgReject(const int at) {
+  const bool r = cln_dbgrej == pmy_pack->pmesh->ncycle && cln_dbgrej_at == at + t2_solve;
+  if (r) cln_dbgrej = -1;
+  return r;
 }
 
 }  // namespace radvet

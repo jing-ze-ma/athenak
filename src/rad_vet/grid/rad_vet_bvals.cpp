@@ -849,4 +849,27 @@ std::array<Real, 2> RadiationVet::GlobalDots(WorkVec w, const int nc, const int 
   });
 }
 
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::SetX1maxBathColumns
+//! \brief per-column incident bath E_bath(m,k,j) of the outer x1 Marshak face; also
+//! allocates ibadv_x1max (lab-frame advective energy flux through that face)
+
+void RadiationVet::SetX1maxBathColumns(const DvceArray3D<Real> &eb) {
+  iebath_hi_col = eb;
+  iebath_hi_col_on = true;
+  RV_REALLOC(ibadv_x1max, eb.extent_int(0), eb.extent_int(1), eb.extent_int(2));
+  Kokkos::deep_copy(ibadv_x1max, 0.0);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::SetX2FaceFlux
+//! \brief the imposed x2-face fluxes (m,k,i) of implicit_bc_x2min|max = flux
+
+void RadiationVet::SetX2FaceFlux(const DvceArray3D<Real> &flo,
+                                 const DvceArray3D<Real> &fhi) {
+  ifx2_lo = flo;
+  ifx2_hi = fhi;
+  ifx2_on = true;
+}
+
 }  // namespace radvet

@@ -35,160 +35,14 @@ using deep_copy_across::DeepCopyAcross;
 namespace radvet {
 
 //----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::BuildClosure
-//! \brief builds the closure once per step and dt: a steady sweep of the current state
+//! \fn void RadiationVet::StageClosure
+//! \brief the closure a stage solve starts with
 
-void RadiationVet::BuildClosure() {
-  const Real time = pmy_pack->pmesh->time;
-  const Real dt = pmy_pack->pmesh->dt;
-  if (cln_havec && time == cln_tc && dt == cln_dtb) return;
-
-  PredictState();
-  TraceRays();
-  if (cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
-  ClosureFill();
-  GhostFill(cln_s, 0, cln_s.extent_int(1));
-
-  cln_tc = time;
-  cln_dtb = dt;
-  cln_havec = true;
-  cln_cip = true;
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::ClosureIterate
-//! \brief closure from the formal solution of the current Newton iterate's E, T and F
-//! (extrap1: pass 1 of the stage-1 solve)
-
-void RadiationVet::ClosureIterate() {
-  IterateState(cln_feedback);
-  // the rays' stage 1 from I^n, q = 1/(c g dt); SDIRK2 rays keep its stage vector
-  // (HrTdKeep). Stage 2: the rays' stage 2 from that vector (in vgd_tds for the sweep,
-  // HrTdKeep writes I^{n+1} there), kept in vgd_tdp for HrTdAccept
-  // (only with this step's stage-1 vector: else the stage-1 path, I^n untouched)
-  // closure_one = late: stage 2's BDF2 sweep from I^n, I^{n-1} (HrTdBdfVec sets q)
-  const bool l2 = (t2_solve == VET_T2S_STAGE2) && HrTdLate2();
-  const bool s2 = ((t2_solve == VET_T2S_STAGE2) && HrTdStage2Ok()) || l2;
-  vgd_tdq = 1.0/(c_light*pmy_pack->pmesh->dt*imex_sdirk2::Gamma());
-  if (l2) HrTdBdfVec();
-  if (cln_feedback && vray_ready) {VetRayBeta(true); vray_bft = -1.0;}   // (iterate)
-  vgd_tds1 = !s2;
-  if (s2) {   // (with their sets: the stage vector's is the swept set's)
-    std::swap(vgd_tds, vgd_tdp);
-    std::swap(vgd_tda, vgd_tdpa);
-  }
-  TraceRays();
-  if (s2) {
-    std::swap(vgd_tds, vgd_tdp);
-    std::swap(vgd_tda, vgd_tdpa);
-    vgd_td2st[0] = pmy_pack->pmesh->time;
-    vgd_td2st[1] = pmy_pack->pmesh->dt;
-  }
-  vgd_tds1 = false;
-  vgd_tdq = 0.0;
-  // closure_one = late: the t^{n+1} set (stage 2's sweep) is the next line's
-  if (s2 && cln_late) {
-    RayMoments(cln_mc, false);
-    cln_tm = pmy_pack->pmesh->time + pmy_pack->pmesh->dt;
-    cln_have_c = true;
-    cln_cand_be = false;   // (no ring jump since ROTFIX2)
-  }
-  ClosureFill();
-  HrShapes();   // (the filled cells' too, as StageClosure)
-  GhostFill(cln_s, 0, cln_s.extent_int(1));
-  cln_havec = false;
-  cln_cip = true;
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::IterateState
-//! \brief the rays' state in iw: the Newton iterate's E and T, u0's F or (fit, inside the
-//! gas-coupled passes) the iterate's, the cell F rows' of E_k: u0 still holds F^n there,
-//! which would lag the rays' E0 and the cut's I by O(dt) (as the beta of VetRayBeta)
-
-void RadiationVet::IterateState(const bool fit) {
-  cln_iwiter = true;
-  auto &indcs = pmy_pack->pmesh->mb_indcs;
-  int is = indcs.is, ie = indcs.ie;
-  int js = indcs.js, je = indcs.je;
-  int ks = indcs.ks, ke = indcs.ke;
-  int nmb1 = pmy_pack->nmb_thispack - 1;
-  auto iw_ = iw;
-  auto u0_ = u0;
-  auto w = cln_w;
-  SolveArgs x = MakeArgs();
-  par_for("cln_clositer", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    iw_(m,VET_IW_EN,k,j,i) = ScPos(w(m,CLW_EK,k,j,i));
-    iw_(m,VET_IW_TP,k,j,i) = w(m,CLW_T,k,j,i);
-    Real f[3];
-    for (int c = 0; c < 3; ++c) f[c] = fit ? x.fcell(m,c,k,j,i) : u0_(m,VET_F1+c,k,j,i);
-    if (fit) ToHydroFrame(x, m, k, j, i, f);   // (cs: cln_fcell Cartesian)
-    for (int c = 0; c < 3; ++c) iw_(m,VET_IW_F1+c,k,j,i) = f[c];
-  });
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::RayBuild
-//! \brief a formal solution of the current state; the I^{n+1} build (q > 0) traces the
-//! Newton iterate (IterateState), not u0, whose residual write-back would enter I^n
-
-void RadiationVet::RayBuild() {
-  const bool it = vgd_tdq > 0.0;
-  if (it) {IterateState();} else {PredictState();}
-  TraceRays();
-  if (!it && cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::RayMoments
-//! \brief ray moments J, K, H+-, <|I - S|> and face fluxes (CLN_*, not normalised) into
-//! dst: of a new formal solution, or (solve = false) of the closure in place
-
-void RadiationVet::RayMoments(RayArr5D dst, const bool solve) {
-  auto &indcs = pmy_pack->pmesh->mb_indcs;
-  int is = indcs.is, ie = indcs.ie;
-  int js = indcs.js, je = indcs.je;
-  int ks = indcs.ks, ke = indcs.ke;
-  int nmb1 = pmy_pack->nmb_thispack - 1;
-
-  if (solve) RayBuild();
-
-  auto cs = cln_s;
-  const int kb = KpSlot(pmy_pack->pmesh->use_cubed_sphere);
-  SolveFor("cln_raymom", nmb1, ks, ke, js, je, is, ie,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const Real jr = cs(m,CLN_J,k,j,i);
-    for (int n = 0; n < cs.extent_int(1); ++n) {
-      dst(m,n,k-ks,j-js,i-is) = ((CellMoment(n, kb) && n != CLN_J) ? jr : 1.0)*
-                                cs(m,n,k,j,i);
-    }
-  });
-  cln_havec = false;
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::ClosureAfterSolve
-//! \brief closure_form = extrap1: store the stage-1 closure's moments at
-//! t^n + (a21 + g) dt, and a backward-Euler solve's at t^{n+1}
-
-void RadiationVet::ClosureAfterSolve() {
-  const Real time = pmy_pack->pmesh->time;
-  const Real dt = pmy_pack->pmesh->dt;
-  if (t2_solve == VET_T2S_STAGE2) return;
-  if (t2_solve == VET_T2S_STAGE1) {
-    if (cln_late) return;   // (its sets are stage 2's, ClosureIterate)
-    RayMoments(cln_mc, false);
-    const imex_sdirk2::Tableau tb = imex_sdirk2::Make();
-    cln_tm = time + (tb.a21 + tb.g)*dt;
-    cln_have_c = true;
-    cln_cand_be = false;
-    return;
-  }
-  RayMoments(cln_mc);
-  cln_tm = time + dt;
-  cln_have_c = true;
-  cln_cand_be = (t2_solve != VET_T2S_STAGE2);
+void RadiationVet::StageClosure() {
+  if (t2_solve == VET_T2S_STAGE1) HrTdLatePrep();   // (closure_one = late, restart)
+  // from the gas before the stage increments
+  ClosureExtrap();
+  HrShapes();   // the faces' shares of the extrapolated closure
 }
 
 //----------------------------------------------------------------------------------------
@@ -447,6 +301,27 @@ void RadiationVet::ClosureExtrap() {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::BuildClosure
+//! \brief builds the closure once per step and dt: a steady sweep of the current state
+
+void RadiationVet::BuildClosure() {
+  const Real time = pmy_pack->pmesh->time;
+  const Real dt = pmy_pack->pmesh->dt;
+  if (cln_havec && time == cln_tc && dt == cln_dtb) return;
+
+  PredictState();
+  TraceRays();
+  if (cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
+  ClosureFill();
+  GhostFill(cln_s, 0, cln_s.extent_int(1));
+
+  cln_tc = time;
+  cln_dtb = dt;
+  cln_havec = true;
+  cln_cip = true;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::PredictState
 //! \brief the current state for the formal solution in iw (E, T, F; opac if
 //! T-dependent)
@@ -531,6 +406,79 @@ void RadiationVet::PredictState() {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ClosureIterate
+//! \brief closure from the formal solution of the current Newton iterate's E, T and F
+//! (extrap1: pass 1 of the stage-1 solve)
+
+void RadiationVet::ClosureIterate() {
+  IterateState(cln_feedback);
+  // the rays' stage 1 from I^n, q = 1/(c g dt); SDIRK2 rays keep its stage vector
+  // (HrTdKeep). Stage 2: the rays' stage 2 from that vector (in vgd_tds for the sweep,
+  // HrTdKeep writes I^{n+1} there), kept in vgd_tdp for HrTdAccept
+  // (only with this step's stage-1 vector: else the stage-1 path, I^n untouched)
+  // closure_one = late: stage 2's BDF2 sweep from I^n, I^{n-1} (HrTdBdfVec sets q)
+  const bool l2 = (t2_solve == VET_T2S_STAGE2) && HrTdLate2();
+  const bool s2 = ((t2_solve == VET_T2S_STAGE2) && HrTdStage2Ok()) || l2;
+  vgd_tdq = 1.0/(c_light*pmy_pack->pmesh->dt*imex_sdirk2::Gamma());
+  if (l2) HrTdBdfVec();
+  if (cln_feedback && vray_ready) {VetRayBeta(true); vray_bft = -1.0;}   // (iterate)
+  vgd_tds1 = !s2;
+  if (s2) {   // (with their sets: the stage vector's is the swept set's)
+    std::swap(vgd_tds, vgd_tdp);
+    std::swap(vgd_tda, vgd_tdpa);
+  }
+  TraceRays();
+  if (s2) {
+    std::swap(vgd_tds, vgd_tdp);
+    std::swap(vgd_tda, vgd_tdpa);
+    vgd_td2st[0] = pmy_pack->pmesh->time;
+    vgd_td2st[1] = pmy_pack->pmesh->dt;
+  }
+  vgd_tds1 = false;
+  vgd_tdq = 0.0;
+  // closure_one = late: the t^{n+1} set (stage 2's sweep) is the next line's
+  if (s2 && cln_late) {
+    RayMoments(cln_mc, false);
+    cln_tm = pmy_pack->pmesh->time + pmy_pack->pmesh->dt;
+    cln_have_c = true;
+    cln_cand_be = false;   // (no ring jump since ROTFIX2)
+  }
+  ClosureFill();
+  HrShapes();   // (the filled cells' too, as StageClosure)
+  GhostFill(cln_s, 0, cln_s.extent_int(1));
+  cln_havec = false;
+  cln_cip = true;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::IterateState
+//! \brief the rays' state in iw: the Newton iterate's E and T, u0's F or (fit, inside the
+//! gas-coupled passes) the iterate's, the cell F rows' of E_k: u0 still holds F^n there,
+//! which would lag the rays' E0 and the cut's I by O(dt) (as the beta of VetRayBeta)
+
+void RadiationVet::IterateState(const bool fit) {
+  cln_iwiter = true;
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  int is = indcs.is, ie = indcs.ie;
+  int js = indcs.js, je = indcs.je;
+  int ks = indcs.ks, ke = indcs.ke;
+  int nmb1 = pmy_pack->nmb_thispack - 1;
+  auto iw_ = iw;
+  auto u0_ = u0;
+  auto w = cln_w;
+  SolveArgs x = MakeArgs();
+  par_for("cln_clositer", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    iw_(m,VET_IW_EN,k,j,i) = ScPos(w(m,CLW_EK,k,j,i));
+    iw_(m,VET_IW_TP,k,j,i) = w(m,CLW_T,k,j,i);
+    Real f[3];
+    for (int c = 0; c < 3; ++c) f[c] = fit ? x.fcell(m,c,k,j,i) : u0_(m,VET_F1+c,k,j,i);
+    if (fit) ToHydroFrame(x, m, k, j, i, f);   // (cs: cln_fcell Cartesian)
+    for (int c = 0; c < 3; ++c) iw_(m,VET_IW_F1+c,k,j,i) = f[c];
+  });
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::TraceRays
 //! \brief formal solution of the state in iw (chi from opac) and its closure; the
 //! state's own source (no dt-dependent relaxation)
@@ -564,6 +512,45 @@ void RadiationVet::TraceRays() {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::RayBuild
+//! \brief a formal solution of the current state; the I^{n+1} build (q > 0) traces the
+//! Newton iterate (IterateState), not u0, whose residual write-back would enter I^n
+
+void RadiationVet::RayBuild() {
+  const bool it = vgd_tdq > 0.0;
+  if (it) {IterateState();} else {PredictState();}
+  TraceRays();
+  if (!it && cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::RayMoments
+//! \brief ray moments J, K, H+-, <|I - S|> and face fluxes (CLN_*, not normalised) into
+//! dst: of a new formal solution, or (solve = false) of the closure in place
+
+void RadiationVet::RayMoments(RayArr5D dst, const bool solve) {
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  int is = indcs.is, ie = indcs.ie;
+  int js = indcs.js, je = indcs.je;
+  int ks = indcs.ks, ke = indcs.ke;
+  int nmb1 = pmy_pack->nmb_thispack - 1;
+
+  if (solve) RayBuild();
+
+  auto cs = cln_s;
+  const int kb = KpSlot(pmy_pack->pmesh->use_cubed_sphere);
+  SolveFor("cln_raymom", nmb1, ks, ke, js, je, is, ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const Real jr = cs(m,CLN_J,k,j,i);
+    for (int n = 0; n < cs.extent_int(1); ++n) {
+      dst(m,n,k-ks,j-js,i-is) = ((CellMoment(n, kb) && n != CLN_J) ? jr : 1.0)*
+                                cs(m,n,k,j,i);
+    }
+  });
+  cln_havec = false;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::RaysBad
 //! \brief a ray build with values that are not finite: the solve that uses it fails
 //! (SolveEnd: dt_retry, or the run stops); c: 1 + such a cell of this rank, 0 none
@@ -577,32 +564,6 @@ void RadiationVet::RaysBad(const int c, const char *what) {
               "%d\n", pmy_pack->pmesh->ncycle, t2_solve, what,
               pmy_pack->pmb->mb_gid.h_view(q/nkji), id.ks + (q%nkji)/nji,
               id.js + (q%nji)/id.nx1, id.is + q%id.nx1);
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn Real RadiationVet::CellsWithoutRays
-//! \brief the number of cells marked for the fill, over all ranks; NaN if a cell's
-//! moments are not finite (StoreMoments): RaysBad
-
-Real RadiationVet::CellsWithoutRays() {
-  auto &id = pmy_pack->pmesh->mb_indcs;
-  const int is = id.is, js = id.js, ks = id.ks, ni = id.nx1, nji = id.nx2*ni;
-  const int nkji = id.nx3*nji;
-  auto valid = cln_v;
-  const Kokkos::RangePolicy<> pol(DevExeSpace(), 0, pmy_pack->nmb_thispack*nkji);
-  Real n = 0.0;
-  Kokkos::parallel_reduce("cln_fill_n", pol, KOKKOS_LAMBDA(const int q, Real &a) {
-    a += 1.0 - valid(q/nkji,0,ks+(q%nkji)/nji,js+(q%nji)/ni,is+q%ni);
-  }, Kokkos::Sum<Real>(n));
-  n = GlobalReduce(n, false);
-  if (!std::isnan(n)) return n;
-  int c = 0;
-  Kokkos::parallel_reduce("cln_fill_bad", pol, KOKKOS_LAMBDA(const int q, int &a) {
-    const Real v = valid(q/nkji,0,ks+(q%nkji)/nji,js+(q%nji)/ni,is+q%ni);
-    if (v != v && q >= a) a = q + 1;
-  }, Kokkos::Max<int>(c));
-  RaysBad(c, "ray moments");
-  return n;
 }
 
 //----------------------------------------------------------------------------------------
@@ -710,14 +671,53 @@ void RadiationVet::ClosureFill() {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::StageClosure
-//! \brief the closure a stage solve starts with
+//! \fn Real RadiationVet::CellsWithoutRays
+//! \brief the number of cells marked for the fill, over all ranks; NaN if a cell's
+//! moments are not finite (StoreMoments): RaysBad
 
-void RadiationVet::StageClosure() {
-  if (t2_solve == VET_T2S_STAGE1) HrTdLatePrep();   // (closure_one = late, restart)
-  // from the gas before the stage increments
-  ClosureExtrap();
-  HrShapes();   // the faces' shares of the extrapolated closure
+Real RadiationVet::CellsWithoutRays() {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int is = id.is, js = id.js, ks = id.ks, ni = id.nx1, nji = id.nx2*ni;
+  const int nkji = id.nx3*nji;
+  auto valid = cln_v;
+  const Kokkos::RangePolicy<> pol(DevExeSpace(), 0, pmy_pack->nmb_thispack*nkji);
+  Real n = 0.0;
+  Kokkos::parallel_reduce("cln_fill_n", pol, KOKKOS_LAMBDA(const int q, Real &a) {
+    a += 1.0 - valid(q/nkji,0,ks+(q%nkji)/nji,js+(q%nji)/ni,is+q%ni);
+  }, Kokkos::Sum<Real>(n));
+  n = GlobalReduce(n, false);
+  if (!std::isnan(n)) return n;
+  int c = 0;
+  Kokkos::parallel_reduce("cln_fill_bad", pol, KOKKOS_LAMBDA(const int q, int &a) {
+    const Real v = valid(q/nkji,0,ks+(q%nkji)/nji,js+(q%nji)/ni,is+q%ni);
+    if (v != v && q >= a) a = q + 1;
+  }, Kokkos::Max<int>(c));
+  RaysBad(c, "ray moments");
+  return n;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ClosureAfterSolve
+//! \brief closure_form = extrap1: store the stage-1 closure's moments at
+//! t^n + (a21 + g) dt, and a backward-Euler solve's at t^{n+1}
+
+void RadiationVet::ClosureAfterSolve() {
+  const Real time = pmy_pack->pmesh->time;
+  const Real dt = pmy_pack->pmesh->dt;
+  if (t2_solve == VET_T2S_STAGE2) return;
+  if (t2_solve == VET_T2S_STAGE1) {
+    if (cln_late) return;   // (its sets are stage 2's, ClosureIterate)
+    RayMoments(cln_mc, false);
+    const imex_sdirk2::Tableau tb = imex_sdirk2::Make();
+    cln_tm = time + (tb.a21 + tb.g)*dt;
+    cln_have_c = true;
+    cln_cand_be = false;
+    return;
+  }
+  RayMoments(cln_mc);
+  cln_tm = time + dt;
+  cln_have_c = true;
+  cln_cand_be = (t2_solve != VET_T2S_STAGE2);
 }
 
 //----------------------------------------------------------------------------------------

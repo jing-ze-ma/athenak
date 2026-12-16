@@ -140,4 +140,21 @@ TaskStatus RadiationVet::Opacity(Driver *pdrive, int stage) {
   return TaskStatus::complete;
 }
 
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::SetOpacityTables
+//! \brief hand the module the two opacity tables (opacity = table)
+
+void RadiationVet::SetOpacityTables(const DvceArray2D<Real> &kr,
+                                    const DvceArray2D<Real> &kp,
+                                    const DvceArray1D<Real> &lT,
+                                    const DvceArray1D<Real> &lD,
+                                    const int nT, const int nD) {
+  otab.kr = kr;
+  otab.kp = kp;
+  otab.lT = lT;
+  otab.lD = lD;
+  otab.nT = nT;
+  otab.nD = nD;
+}
+
 }  // namespace radvet

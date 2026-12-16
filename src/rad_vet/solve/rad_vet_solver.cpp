@@ -166,6 +166,95 @@ void RadiationVet::FaceCoefficients(const bool fop) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::FaceBracket
+//! \brief the gd consistency tilt: the bracket C_f = w (F_ray,f - Phi_f(J)) of
+//! every interior face, F_ray the rays' energy flux (CLN_FX, CLN_F2, CLN_F3 of the upper
+//! cell), Phi_f(J) the flux of the rays' own J, so Phi(J) + C = (1 - w) Phi(J) + w F_ray.
+//! Lagged (fixed in the solve), energy flux only.  It enters the streaming share as flux
+//! factors, Phi_w = c (g+ E_L + g- E_R) with
+//!   c (g+ J_L + g- J_R) w = c (h+ J_L + h- J_R) w + C_f  (CLF_HP, CLF_HM):
+//! the half ranges H+-_f = h+-_f J tilted by dd = C_f/(w c) in proportion to their sizes,
+//!   H+-' = H+-_f (1 +- dd/s),  s = H+_f - H-_f,
+//! the shrinking one at most to 0.  Linear in E with upwind signs, so the M-matrix holds
+//! for any E.  g+- are not capped at 1 (a beam edge's face flux can exceed c J_donor).
+//! Cubed sphere: a panel seam's high x2, x3 faces take the rays' flux from their last
+//! cell (CLN_FH, RayFace).  face_thin takes the flux of the cells' half ranges there
+//! (the face sum with fixed sets): the two MeshBlocks of a face mix or extrapolate its
+//! sum with their own cells' weights, and the write-back's face tie would move the
+//! difference into one side's E.
+
+void RadiationVet::FaceBracket() {
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  int is = indcs.is, ie = indcs.ie;
+  int js = indcs.js, je = indcs.je;
+  int ks = indcs.ks, ke = indcs.ke;
+  int nmb1 = pmy_pack->nmb_thispack - 1;
+  SolveArgs x = MakeArgs();
+  x.feedback = false;   // the gas terms read the last iterate's work vectors
+  // the half ranges' donor J floor in a ray hole, min(1e-3 E_old, R) (continuous in J,
+  // fixed: not closure_ray_min, which is the closure's switch and 0 by default; with a 0
+  // floor E in a ray hole streams along the rays' direction, idort_beams flux_err .9)
+  const Real rmn = 1.0e-3;
+  // face_thin: R, what the rays hold of the cell: its J and its faces' fluxes
+  SolveFor("cln_rayj", nmb1, ks, ke, js, je, is, ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    x.w(m,CLW_Z,k,j,i) = x.cs(m,CLN_J,k,j,i);
+    Real r = fmax(x.cs(m,CLN_JR,k,j,i), 0.0);
+    for (int n = 0; n < x.nf; ++n) {
+      for (int sd = 0; sd < 2; ++sd) {
+        const int kf = k + sd*(n == 2), jf = j + sd*(n == 1), iff = i + sd*(n == 0);
+        if (sd > 0 && IsBoundaryFace(x, n, m, kf, jf, iff)) continue;
+        r = fmax(r, fabs(RayFace(x, n, m, kf, jf, iff)));
+      }
+    }
+    x.w(m,CLW_Y,k,j,i) = r;
+  });
+  GhostFill(cln_w, CLW_Y, 2);
+  CsLateralStress(CLW_Z);
+  CLEAN_HIPX(const SolveArgs *px = DevArgs(x, 0);)
+  for (int dir = 0; dir < x.nf; ++dir) {
+    const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
+    SolveFor("cln_sbracket", nmb1, ks, ke+dk, js, je+dj, is, ie+di,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      CLEAN_HIPX(const SolveArgs &x = *px;)   // in device memory: no per-thread copy
+      // cells' half ranges realisable, h+ in [0, 1], h- in [-1, 0]
+      const Real h0 = x.fc[dir](m,CLF_HP,k,j,i), h1 = x.fc[dir](m,CLF_HM,k,j,i);
+      if (!(h0 >= 0.0 && h0 <= 1.0 && h1 <= 0.0 && h1 >= -1.0)) {
+        ClampCount(x.ccnt, VET_CC_H);
+      }
+      x.fc[dir](m,CLF_HP,k,j,i) = fmin(fmax(h0, 0.0), 1.0);
+      x.fc[dir](m,CLF_HM,k,j,i) = fmax(fmin(h1, 0.0), -1.0);
+      if (IsBoundaryFace(x, dir, m, k, j, i)) return;
+      // the rays' J also below closure_ray_min E (a diagonal beam's side cells)
+      const Real jl = x.cs(m,CLN_JR,k-dk,j-dj,i-di), jr = x.cs(m,CLN_JR,k,j,i);
+      const Real fy = BracketFace(x, dir, m, k, j, i);   // (the rays' face flux)
+      // face_thin: the rest of the rays' face flux, dd = F_y - h+ J_L - h- J_R,
+      // tilted into the face half ranges in proportion to their sizes (the shrinking one
+      // at most to 0), per J of the donor (at least min(closure_ray_min E_old, R)), g+ in
+      // [0, 1], g- in [-1, 0]: the thin share w c (g+ E_L + g- E_R) is within [-c E_R,
+      // c E_L], realisable by construction, no DG.  A flux the cap cuts is carried by a
+      // higher E (a diagonal beam's side cells: J ~ 0, R ~ E).  In a ray hole (R <<
+      // closure_ray_min E_old) E streams along the rays' own direction: per
+      // closure_ray_min E_old, g -> 0 as J -> 0, so E would stay, its flux independent.
+      const Real hl = x.fc[dir](m,CLF_HP,k,j,i)*jl, hr = x.fc[dir](m,CLF_HM,k,j,i)*jr;
+      const Real dd = fy - (hl + hr), fr = hl + hr + dd, s = hl - hr;
+      const Real tl = hl + dd*hl/s, tr = hr - dd*hr/s;
+      const bool cut = (tl < 0.0) || (tr > 0.0);
+      const Real hp = !(s > 0.0) ? hl : (cut ? ((tl < 0.0) ? 0.0 : fmax(fr, 0.0)) : tl);
+      const Real hm = !(s > 0.0) ? hr : (cut ? ((tl < 0.0) ? fmin(fr, 0.0) : 0.0) : tr);
+      const Real el = fmax(x.w(m,CLW_EO,k-dk,j-dj,i-di), 0.0);
+      const Real er = fmax(x.w(m,CLW_EO,k,j,i), 0.0);
+      const Real dl = fmax(jl, fmin(rmn*el, x.w(m,CLW_Y,k-dk,j-dj,i-di)));
+      const Real dr = fmax(jr, fmin(rmn*er, x.w(m,CLW_Y,k,j,i)));
+      const Real gp = fmin(hp/dl, 1.0), gm = fmax(hm/dr, -1.0);
+      if ((jl > 0.0 && hp > dl) || (jr > 0.0 && hm < -dr)) ClampCount(x.ccnt, VET_CC_G);
+      if (jl > 0.0) x.fc[dir](m,CLF_HP,k,j,i) = gp;
+      if (jr > 0.0) x.fc[dir](m,CLF_HM,k,j,i) = gm;
+    });
+  }
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ApplyOperator
 //! \brief w(dst) = A w(src) over the active cells; src's exchange overlaps the inner
 //! cells (the cross flux is the xdonor's, in the right-hand side)

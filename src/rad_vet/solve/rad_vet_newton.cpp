@@ -131,119 +131,62 @@ static void VelocityCell(const SolveArgs &x, const SolveArgs &xh,
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::WorstCell
-//! \brief CLEAN WORST diagnostic of an unconverged backward-Euler solve: its kind from
-//! the last two changes (STALL: fell less than 2x) and the cell of the largest |dE|/S
+//! \fn SolvePass RadiationVet::PassSetup
+//! \brief what the passes of this stage solve iterate on, their cap and tolerances
 
-void RadiationVet::WorstCell(const Real dnl, const Real dnl0) {
-  const bool ok = std::isfinite(dnl) && dnl0 >= 0.0 && cln_bon;
-  auto &id = pmy_pack->pmesh->mb_indcs;
-  const int ni = id.nx1, nji = id.nx2*ni, nkji = id.nx3*nji, is = id.is, js = id.js;
-  const int ks = id.ks;
-  auto w = cln_w;
-  auto ci = cln_wci;
-  auto op = opac;
-  Kokkos::MaxLoc<Real,int>::value_type ml;
-  Kokkos::parallel_reduce("cln_worst", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                          ok ? pmy_pack->nmb_thispack*nkji : 0),
-  KOKKOS_LAMBDA(const int q, Kokkos::MaxLoc<Real,int>::value_type &v) {
-    const int m = q/nkji, k = ks + (q%nkji)/nji, j = js + (q%nji)/ni, i = is + q%ni;
-    const Real d = fabs(w(m,CLW_EK,k,j,i) - ci(m,0,k,j,i))/w(m,CLW_SE,k,j,i);
-    if (d > v.val) {v.val = d; v.loc = q;}
-  }, Kokkos::MaxLoc<Real,int>(ml));
-  const Real gmx = GlobalReduce(ml.val, true);
-  if (ok ? !(ml.loc >= 0 && ml.val >= gmx) : global_variable::my_rank != 0) return;
-  const int q = std::max(ml.loc, 0), m = q/nkji, k = ks + (q%nkji)/nji;
-  const int j = js + (q%nji)/ni, i = is + q%ni;
-  DvceArray1D<Real> cv("cln_worst", 5);
-  if (ok) {
-    par_for("cln_worst_cell", DevExeSpace(), 0, 0, KOKKOS_LAMBDA(const int) {
-      cv(0) = w(m,CLW_EK,k,j,i);
-      cv(1) = w(m,CLW_EO,k,j,i);
-      cv(2) = w(m,CLW_T,k,j,i);
-      cv(3) = w(m,CLW_SE,k,j,i);
-      cv(4) = op(m,VET_OP_T,k,j,i);
-    });
-  }
-  auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), cv);
-  std::printf("CLEAN WORST cycle %d %s last change %.3e (before %.3e) gid %d k %d j %d "
-              "i %d E %.6e E_old %.6e T %.6e S %.3e chi_T %.3e\n",
-              pmy_pack->pmesh->ncycle,
-              !std::isfinite(dnl) ? "BREAKDOWN" : (dnl0 < 0.0 ? "?" : (dnl > 2.0*dnl0 ?
-              "DIVERGE" : (dnl > 0.5*dnl0 ? "STALL" : "SLOW"))), dnl, dnl0,
-              ok ? pmy_pack->pmb->mb_gid.h_view(m) : -1, k, j, i, h(0), h(1), h(2), h(3),
-              h(4));
+SolvePass RadiationVet::PassSetup() {
+  SolvePass p;
+  // Newton iteration on the gas coupling, Picard passes on the lagged slopes; one linear
+  // solve without these.  closure_form = extrap1: the stage-1 solve takes the closure
+  // of its own first iterate once (pass 1), else the step is first order in time; so
+  // does the stage-2 solve (a stage that follows its closure quasi-statically takes the
+  // line's O(dt^2) every step: first order), its sweep the rays' stage 2 (I^{n+1}).
+  // The qd HO-LO iteration: pass 1 takes the rays swept with pass 0's source, the rays'
+  // TD stage 1 or 2 (ClosureIterate).
+  // An SDIRK2 stage iterates without feedback too: the lagged pieces the passes refresh
+  // (donor q, nda w, cross flux) at the first iterate left it first order.
+  const bool l1 = cln_ldiag || !HrTdLateReady();   // (closure_one = late: no sweep)
+  p.clos1 = cln_extrap && ((t2_solve == VET_T2S_STAGE1 && l1) ||
+                           (t2_solve == VET_T2S_STAGE2 && (HrTdStage2Ok() ||
+                                                           HrTdLate2())));
+  p.iterate = cln_feedback || p.clos1 || t2_solve != VET_T2S_NONE;
+  p.t2stage = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
+  p.converged = !p.iterate;
+  p.nmax = p.iterate ? cln_maxnl : 1;
+  // passes without the gas coupling (the closure pass; the steady start's frozen
+  // gas): T stays the first iterate's, the gas row is not solved (no Picard on it)
+  cln_tfix = p.iterate && !cln_feedback;
+  // lagged slopes settle only to the linear tolerance.  The budget: the pass's
+  // tolerance (NewtonUpdate), the first solve's from the floor (restarts bitwise)
+  p.tol_nl = fmax(cln_tol_nl, 10.0*cln_tol);
+  cln_tolb = p.tol_nl;
+  // budget norm and time error only in gas-coupled Newton passes with K1 = f(U^n) known;
+  // otherwise the strict test (a closure pass's change is no time error)
+  cln_bon = p.iterate && cln_feedback && (t2_ok || cln_k1ok) &&
+            t2_solve != VET_T2S_NONE && !cln_vzero &&
+            t2k1.extent_int(0) >= pmy_pack->nmb_thispack;
+  cln_ewr = -1.0;
+  return p;
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::AdvectiveCoefficients
-//! \brief a_d = v_d + D_db v_b, the advective flux per unit E, v the gas velocity of the
-//! old vector plus the iterate's momentum change
+//! \fn void RadiationVet::FirstPass
+//! \brief the first iterate: E, T, opacity, beta, drag, donor fluxes; resets of the
+//! solve's passes
 
-void RadiationVet::AdvectiveCoefficients() {
-  auto &indcs = pmy_pack->pmesh->mb_indcs;
-  int is = indcs.is, ie = indcs.ie;
-  int js = indcs.js, je = indcs.je;
-  int ks = indcs.ks, ke = indcs.ke;
-  int nmb1 = pmy_pack->nmb_thispack - 1;
-  FluidRef fl = FluidRef::Get(pmy_pack);
-  auto uh = fl.u0;
-  auto w = cln_w;
-  SolveArgs x = MakeArgs(), xa = x;
-  // cubed sphere: Cartesian (FaceFrameGasMomentum)
-  const bool sc = x.cub;
-  xa.cub = false;
-
-  SolveFor("cln_advcoef", nmb1, ks, ke, js, je, is, ie,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const Real d = uh(m,IDN,k,j,i);
-    Real v[3], a[3];
-    if (sc) {
-      FaceFrameGasMomentum(x, uh, m, k, j, i, v);
-    } else {
-      GasMomentum(x, uh, m, k, j, i, v);
-    }
-    for (int n = 0; n < 3; ++n) v[n] = (v[n] + w(m,CLW_DM+n,k,j,i))/d;
-    AdvectCoeff(xa, m, k, j, i, v, a);
-    for (int n = 0; n < 3; ++n) w(m,CLW_A1+n,k,j,i) = a[n];
-  });
-  // their ghosts are first read after the next exchange (the RHS's); depth 1
-  GhostDefer(cln_w, CLW_A1, 3, 1);
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::StageOpacity
-//! \brief the active cells' opacities at the Newton iterate's gas
-//! temperature (stage density), then the face coefficients and bracket that use them
-
-void RadiationVet::StageOpacity() {
-  auto &indcs = pmy_pack->pmesh->mb_indcs;
-  int is = indcs.is, ie = indcs.ie;
-  int js = indcs.js, je = indcs.je;
-  int ks = indcs.ks, ke = indcs.ke;
-  int nmb1 = pmy_pack->nmb_thispack - 1;
-  FluidRef fl = FluidRef::Get(pmy_pack);
-  auto uh = fl.u0;
-  auto eos = fl.eos;
-  auto op = opac;
-  auto w = cln_w;
-  const int otype = opacity_type;
-  const VetOpacTab ot = otab;
-  const Real kp = kappa_p, kev = kappa_e, kf = kappa_f, ks_ = kappa_s;
-  const Real rref = opac_rho_ref, tref = opac_t_ref, aa = opac_a, bb = opac_b;
-  par_for("cln_opac", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const Real d = uh(m,IDN,k,j,i);
-    Real o[4];
-    VetCellOpacities(otype, ot, eos, d, w(m,CLW_T,k,j,i), kp, kev, kf, ks_, rref, tref,
-                     aa,
-                    bb, o[0], o[1], o[2], o[3]);
-    op(m,VET_OP_P,k,j,i) = d*o[0];
-    op(m,VET_OP_E,k,j,i) = d*o[1];
-    op(m,VET_OP_T,k,j,i) = d*(o[2] + o[3]);
-  });
-  FaceCoefficients(true);
-  FaceBracket();
+void RadiationVet::FirstPass() {
+  const bool opu = cln_opt && cln_feedback;
+  FirstIterate();
+  if (opu) StageOpacity();
+  if (cln_feedback) AdvectiveCoefficients();
+  // the drag's face flux from the first iterate's beta and emission (a restart, failed
+  // stage or discarded attempt does not carry the last solve's)
+  if (cln_feedback) RightHandSide(true);
+  if (cln_feedback) FaceDrag(true);
+  // FaceDonor: q of the first iterate with its drag share b (CLW_L holds E_k's
+  // lateral sums after the first drag)
+  FaceDonor(true, !cln_feedback);
+  cln_gpic = false;   // (the stall switch: the solve's history)
 }
 
 //----------------------------------------------------------------------------------------
@@ -309,6 +252,178 @@ void RadiationVet::FirstIterate() {
   });
   // ghosts of E_k for the gas terms, with the next exchange
   if (feedback) GhostDefer(cln_w, CLW_EK, 1, 1);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::PassClosure
+//! \brief pass p.n: closure, opacities and donor fluxes of the iterate, in the passes
+//! that take them
+
+void RadiationVet::PassClosure(SolvePass &p) {
+  const bool opu = cln_opt && cln_feedback;
+  // (a rotating set's stage 1 across a switch: passes 1..kRotClosPasses, cln_rotx)
+  const int nc = (cln_rotx && t2_solve == VET_T2S_STAGE1) ? kRotClosPasses : 1;
+  p.clos = p.clos1 && p.n >= 1 && p.n <= nc;
+  // opacities of the iterate's T, in passes < gas_opac_passes
+  p.opr = opu && p.n > 0 && p.n < cln_optn;
+  if (p.clos) {
+    ClosureIterate();
+    if (!p.opr) FaceCoefficients();   // (else in StageOpacity)
+    if (!p.opr) FaceBracket();
+    if (cln_feedback) AdvectiveCoefficients();
+  }
+  if (p.opr) {
+    StageOpacity();
+    FaceDrag(false);
+    AdvectiveCoefficients();
+  }
+  // FaceDonor: q of the iterate; CLW_L holds E_k's lateral sums unless the
+  // closure, bracket or opacity refresh rewrote them (and on the cubed sphere)
+  if (p.n > 0) FaceDonor(false, p.clos || p.opr || !cln_feedback);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::StageOpacity
+//! \brief the active cells' opacities at the Newton iterate's gas
+//! temperature (stage density), then the face coefficients and bracket that use them
+
+void RadiationVet::StageOpacity() {
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  int is = indcs.is, ie = indcs.ie;
+  int js = indcs.js, je = indcs.je;
+  int ks = indcs.ks, ke = indcs.ke;
+  int nmb1 = pmy_pack->nmb_thispack - 1;
+  FluidRef fl = FluidRef::Get(pmy_pack);
+  auto uh = fl.u0;
+  auto eos = fl.eos;
+  auto op = opac;
+  auto w = cln_w;
+  const int otype = opacity_type;
+  const VetOpacTab ot = otab;
+  const Real kp = kappa_p, kev = kappa_e, kf = kappa_f, ks_ = kappa_s;
+  const Real rref = opac_rho_ref, tref = opac_t_ref, aa = opac_a, bb = opac_b;
+  par_for("cln_opac", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const Real d = uh(m,IDN,k,j,i);
+    Real o[4];
+    VetCellOpacities(otype, ot, eos, d, w(m,CLW_T,k,j,i), kp, kev, kf, ks_, rref, tref,
+                     aa,
+                    bb, o[0], o[1], o[2], o[3]);
+    op(m,VET_OP_P,k,j,i) = d*o[0];
+    op(m,VET_OP_E,k,j,i) = d*o[1];
+    op(m,VET_OP_T,k,j,i) = d*(o[2] + o[3]);
+  });
+  FaceCoefficients(true);
+  FaceBracket();
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::PassRows
+//! \brief a pass's linear system: right-hand side, operator rows, preconditioner
+
+void RadiationVet::PassRows(const SolvePass &p) {
+  // after FaceDonor the lateral sums of E_k are its
+  RightHandSide(false, !(p.n > 0 && cln_xd_on));
+  // the first iterate's T from the pass's gas row, then its RHS
+  if (p.n == 0 && cln_feedback) {
+    NewtonUpdate();
+    RightHandSide();
+  }
+  PreconditionerSetup();
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::AdvectiveCoefficients
+//! \brief a_d = v_d + D_db v_b, the advective flux per unit E, v the gas velocity of the
+//! old vector plus the iterate's momentum change
+
+void RadiationVet::AdvectiveCoefficients() {
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  int is = indcs.is, ie = indcs.ie;
+  int js = indcs.js, je = indcs.je;
+  int ks = indcs.ks, ke = indcs.ke;
+  int nmb1 = pmy_pack->nmb_thispack - 1;
+  FluidRef fl = FluidRef::Get(pmy_pack);
+  auto uh = fl.u0;
+  auto w = cln_w;
+  SolveArgs x = MakeArgs(), xa = x;
+  // cubed sphere: Cartesian (FaceFrameGasMomentum)
+  const bool sc = x.cub;
+  xa.cub = false;
+
+  SolveFor("cln_advcoef", nmb1, ks, ke, js, je, is, ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const Real d = uh(m,IDN,k,j,i);
+    Real v[3], a[3];
+    if (sc) {
+      FaceFrameGasMomentum(x, uh, m, k, j, i, v);
+    } else {
+      GasMomentum(x, uh, m, k, j, i, v);
+    }
+    for (int n = 0; n < 3; ++n) v[n] = (v[n] + w(m,CLW_DM+n,k,j,i))/d;
+    AdvectCoeff(xa, m, k, j, i, v, a);
+    for (int n = 0; n < 3; ++n) w(m,CLW_A1+n,k,j,i) = a[n];
+  });
+  // their ghosts are first read after the next exchange (the RHS's); depth 1
+  GhostDefer(cln_w, CLW_A1, 3, 1);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn bool RadiationVet::PassSolve
+//! \brief a pass's linear solve for E; false: the passes end here (no iteration, or a
+//! failed linear solve)
+
+bool RadiationVet::PassSolve(SolvePass &p) {
+  // budget: a pass whose iterate gives the next closure is solved in the strict norm;
+  // pass 0 always (the budget's row scale holds the streaming c dt/dx E of thin cells,
+  // which would leave their E unconverged)
+  const bool cnext = p.n == 0;
+  if (cnext) cln_ewr = (p.clos1 || cln_p0b) ? -3.0 : -2.0;   // (newton_first_norm)
+  cln_layc = true;    // (layered mesh: the Krylov vectors' ghosts piecewise constant)
+  p.nit = SolveBiCGStab();
+  // one linear solve (no passes: no gas coupling, no closure pass) at its cap goes on
+  // from its iterate, as a pass would (p.lp): the Krylov count of a thin grid grows with
+  // the cells light crosses in dt, the cap does not; at most newton_maxit restarts.
+  // Either way the cap is reported (once per solve), never silent
+  if (p.nit == -cln_maxit && p.ncap++ == 0 && global_variable::my_rank == 0) {
+    std::printf("CLEAN WARNING cycle %d t2s %d pass %d: linear solve at solver_maxit "
+                "%d (|r| %.3e, tol %.3e) goes on from its iterate (at most %d %s)\n",
+                pmy_pack->pmesh->ncycle, t2_solve, p.n, cln_maxit, cln_capr[0],
+                cln_capr[1], cln_maxnl - 1, p.iterate ? "passes" : "restarts");
+  }
+  for (int r = 1, n = p.nit; !p.iterate && n == -cln_maxit && r < cln_maxnl; ++r) {
+    p.ncap += (r > 1);   // (the first: above)
+    n = SolveBiCGStab();
+    p.nit = (n < 0) ? n - r*cln_maxit : n + r*cln_maxit;
+  }
+  cln_layc = false;
+  if (cnext) cln_ewr = -1.0;
+  p.nit_sum += std::abs(p.nit);
+  ++p.nsolve;
+  if (p.nit < 0) p.dnl = std::numeric_limits<Real>::infinity();
+  // a linear solve that ends at its cap leaves its iterate to the
+  // pass, which is then not the last one
+  p.lp = p.nit < 0 && p.n + 1 < p.nmax;
+  return p.iterate && (p.nit >= 0 || p.lp);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::PassUpdate
+//! \brief a pass's updates: E and gas temperature (change p.de), then face fluxes, gas
+//! momentum and drag (change p.dv)
+
+void RadiationVet::PassUpdate(SolvePass &p) {
+  if (!p.t2stage && p.n + 1 == p.nmax) {   // for WorstCell
+    auto sv = Kokkos::subview(cln_w.s, Kokkos::ALL, std::make_pair(CLW_EK,
+                              CLW_EK + 1), Kokkos::ALL, Kokkos::ALL, Kokkos::ALL);
+    RV_REALLOC(cln_wci, sv.extent(0), 1, sv.extent(2), sv.extent(3),
+                    sv.extent(4));
+    Kokkos::deep_copy(cln_wci, sv);
+  }
+  p.de = NewtonUpdate();
+  if (cln_bon) p.tol_nl = cln_tolb;
+  p.dv = 0.0;
+  if (cln_feedback) p.dv = VelocityUpdate();
 }
 
 //----------------------------------------------------------------------------------------
@@ -581,322 +696,6 @@ void RadiationVet::CopyIterate() {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn int RadiationVet::CountUnrealizable
-//! \brief realizability of the solution X beyond the solver tolerance (10
-//! solver_tol max|B|).  R1: cells with E < 0 (cln_nr1); R2: interior faces whose flux
-//! exceeds c E of the donor (cln_nr2).  Returns cln_nr1 + cln_nr2.
-
-int RadiationVet::CountUnrealizable() {
-  auto &indcs = pmy_pack->pmesh->mb_indcs;
-  int is = indcs.is, js = indcs.js, ks = indcs.ks;
-  int nx1 = indcs.nx1, nx2 = indcs.nx2, nx3 = indcs.nx3;
-  int nmb = pmy_pack->nmb_thispack;
-  const int nkji = nx3*nx2*nx1, nji = nx2*nx1;
-  GhostFill(cln_w, CLW_X, 1);
-  CsLateralStress(CLW_X);
-  SolveArgs x = MakeArgs();
-  Real bmax = 0.0;
-  Kokkos::parallel_reduce("cln_bmax", Kokkos::RangePolicy<>(DevExeSpace(), 0, nmb*nkji),
-  KOKKOS_LAMBDA(const int idx, Real &b_max) {
-    int m = idx/nkji;
-    int k = (idx - m*nkji)/nji;
-    int j = (idx - m*nkji - k*nji)/nx1;
-    int i = idx - m*nkji - k*nji - j*nx1;
-    b_max = fmax(b_max, fabs(x.w(m,CLW_B,k+ks,j+js,i+is)));
-  }, Kokkos::Max<Real>(bmax));
-  const Real zero = 10.0*cln_tol*GlobalReduce(bmax, true);
-  Real n1 = 0.0, n2 = 0.0;
-  CLEAN_HIPX(const SolveArgs *px = DevArgs(x, 0);)
-  for (int dir = 0; dir < x.nf; ++dir) {
-    const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
-    const int f1 = nx1 + di, f2 = nx2 + dj, f3 = nx3 + dk, fji = f2*f1, fkji = f3*fji;
-    Real r1 = 0.0, r2 = 0.0;
-    Kokkos::parallel_reduce("cln_real", SolveRpLb2(DevExeSpace(), 0, nmb*fkji),
-    KOKKOS_LAMBDA(const int idx, Real &q1, Real &q2) {
-      CLEAN_HIPX(const SolveArgs &x = *px;)   // in device memory: no per-thread copy
-      int m = idx/fkji;
-      int k = (idx - m*fkji)/fji;
-      int j = (idx - m*fkji - k*fji)/f1;
-      int i = idx - m*fkji - k*fji - j*f1;
-      const bool cell = (i < nx1 && j < nx2 && k < nx3);   // its low face
-      k += ks;
-      j += js;
-      i += is;
-      const Real el = x.w(m,CLW_X,k-dk,j-dj,i-di), er = x.w(m,CLW_X,k,j,i);
-      if (dir == 0 && cell && !(er >= -zero)) q1 += 1.0;
-      if (IsBoundaryFace(x, dir, m, k, j, i)) return;
-      const Real f = FaceFlux(x, CLW_X, dir, m, k, j, i, true);
-      x.fc[dir](m,CLF_PT,k,j,i) = f;   // for WriteBack, next (QL is free)
-      const Real ed = (f > 0.0) ? el : er;
-      const bool r2 = !(fabs(f) <= (1.0 + 1.0e-12)*x.c*ed + x.c*zero);
-      if (r2) q2 += 1.0;
-      // the memory's kappa at its cap c in the last pass (MemoryUpwind)
-      const Real fv = x.fc[dir](m,CLF_N+3,k,j,i);
-      const Real eu = x.w(m,CLW_EK,k-(fv > 0.0)*dk,j-(fv > 0.0)*dj,i-(fv > 0.0)*di);
-      if (fv != 0.0 && !(fabs(fv) <= x.c*eu)) ClampCount(x.ccnt, VET_CC_KM);
-    }, Kokkos::Sum<Real>(r1), Kokkos::Sum<Real>(r2));
-    n1 += r1;
-    n2 += r2;
-  }
-  Real nr[2] = {n1, n2};
-#if MPI_PARALLEL_ENABLED
-  MPI_Allreduce(MPI_IN_PLACE, nr, 2, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
-#endif
-  cln_nr1 = static_cast<int>(nr[0]);
-  cln_nr2 = static_cast<int>(nr[1]);
-  return cln_nr1 + cln_nr2;
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::FaceBracket
-//! \brief the gd consistency tilt: the bracket C_f = w (F_ray,f - Phi_f(J)) of
-//! every interior face, F_ray the rays' energy flux (CLN_FX, CLN_F2, CLN_F3 of the upper
-//! cell), Phi_f(J) the flux of the rays' own J, so Phi(J) + C = (1 - w) Phi(J) + w F_ray.
-//! Lagged (fixed in the solve), energy flux only.  It enters the streaming share as flux
-//! factors, Phi_w = c (g+ E_L + g- E_R) with
-//!   c (g+ J_L + g- J_R) w = c (h+ J_L + h- J_R) w + C_f  (CLF_HP, CLF_HM):
-//! the half ranges H+-_f = h+-_f J tilted by dd = C_f/(w c) in proportion to their sizes,
-//!   H+-' = H+-_f (1 +- dd/s),  s = H+_f - H-_f,
-//! the shrinking one at most to 0.  Linear in E with upwind signs, so the M-matrix holds
-//! for any E.  g+- are not capped at 1 (a beam edge's face flux can exceed c J_donor).
-//! Cubed sphere: a panel seam's high x2, x3 faces take the rays' flux from their last
-//! cell (CLN_FH, RayFace).  face_thin takes the flux of the cells' half ranges there
-//! (the face sum with fixed sets): the two MeshBlocks of a face mix or extrapolate its
-//! sum with their own cells' weights, and the write-back's face tie would move the
-//! difference into one side's E.
-
-void RadiationVet::FaceBracket() {
-  auto &indcs = pmy_pack->pmesh->mb_indcs;
-  int is = indcs.is, ie = indcs.ie;
-  int js = indcs.js, je = indcs.je;
-  int ks = indcs.ks, ke = indcs.ke;
-  int nmb1 = pmy_pack->nmb_thispack - 1;
-  SolveArgs x = MakeArgs();
-  x.feedback = false;   // the gas terms read the last iterate's work vectors
-  // the half ranges' donor J floor in a ray hole, min(1e-3 E_old, R) (continuous in J,
-  // fixed: not closure_ray_min, which is the closure's switch and 0 by default; with a 0
-  // floor E in a ray hole streams along the rays' direction, idort_beams flux_err .9)
-  const Real rmn = 1.0e-3;
-  // face_thin: R, what the rays hold of the cell: its J and its faces' fluxes
-  SolveFor("cln_rayj", nmb1, ks, ke, js, je, is, ie,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    x.w(m,CLW_Z,k,j,i) = x.cs(m,CLN_J,k,j,i);
-    Real r = fmax(x.cs(m,CLN_JR,k,j,i), 0.0);
-    for (int n = 0; n < x.nf; ++n) {
-      for (int sd = 0; sd < 2; ++sd) {
-        const int kf = k + sd*(n == 2), jf = j + sd*(n == 1), iff = i + sd*(n == 0);
-        if (sd > 0 && IsBoundaryFace(x, n, m, kf, jf, iff)) continue;
-        r = fmax(r, fabs(RayFace(x, n, m, kf, jf, iff)));
-      }
-    }
-    x.w(m,CLW_Y,k,j,i) = r;
-  });
-  GhostFill(cln_w, CLW_Y, 2);
-  CsLateralStress(CLW_Z);
-  CLEAN_HIPX(const SolveArgs *px = DevArgs(x, 0);)
-  for (int dir = 0; dir < x.nf; ++dir) {
-    const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
-    SolveFor("cln_sbracket", nmb1, ks, ke+dk, js, je+dj, is, ie+di,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      CLEAN_HIPX(const SolveArgs &x = *px;)   // in device memory: no per-thread copy
-      // cells' half ranges realisable, h+ in [0, 1], h- in [-1, 0]
-      const Real h0 = x.fc[dir](m,CLF_HP,k,j,i), h1 = x.fc[dir](m,CLF_HM,k,j,i);
-      if (!(h0 >= 0.0 && h0 <= 1.0 && h1 <= 0.0 && h1 >= -1.0)) {
-        ClampCount(x.ccnt, VET_CC_H);
-      }
-      x.fc[dir](m,CLF_HP,k,j,i) = fmin(fmax(h0, 0.0), 1.0);
-      x.fc[dir](m,CLF_HM,k,j,i) = fmax(fmin(h1, 0.0), -1.0);
-      if (IsBoundaryFace(x, dir, m, k, j, i)) return;
-      // the rays' J also below closure_ray_min E (a diagonal beam's side cells)
-      const Real jl = x.cs(m,CLN_JR,k-dk,j-dj,i-di), jr = x.cs(m,CLN_JR,k,j,i);
-      const Real fy = BracketFace(x, dir, m, k, j, i);   // (the rays' face flux)
-      // face_thin: the rest of the rays' face flux, dd = F_y - h+ J_L - h- J_R,
-      // tilted into the face half ranges in proportion to their sizes (the shrinking one
-      // at most to 0), per J of the donor (at least min(closure_ray_min E_old, R)), g+ in
-      // [0, 1], g- in [-1, 0]: the thin share w c (g+ E_L + g- E_R) is within [-c E_R,
-      // c E_L], realisable by construction, no DG.  A flux the cap cuts is carried by a
-      // higher E (a diagonal beam's side cells: J ~ 0, R ~ E).  In a ray hole (R <<
-      // closure_ray_min E_old) E streams along the rays' own direction: per
-      // closure_ray_min E_old, g -> 0 as J -> 0, so E would stay, its flux independent.
-      const Real hl = x.fc[dir](m,CLF_HP,k,j,i)*jl, hr = x.fc[dir](m,CLF_HM,k,j,i)*jr;
-      const Real dd = fy - (hl + hr), fr = hl + hr + dd, s = hl - hr;
-      const Real tl = hl + dd*hl/s, tr = hr - dd*hr/s;
-      const bool cut = (tl < 0.0) || (tr > 0.0);
-      const Real hp = !(s > 0.0) ? hl : (cut ? ((tl < 0.0) ? 0.0 : fmax(fr, 0.0)) : tl);
-      const Real hm = !(s > 0.0) ? hr : (cut ? ((tl < 0.0) ? fmin(fr, 0.0) : 0.0) : tr);
-      const Real el = fmax(x.w(m,CLW_EO,k-dk,j-dj,i-di), 0.0);
-      const Real er = fmax(x.w(m,CLW_EO,k,j,i), 0.0);
-      const Real dl = fmax(jl, fmin(rmn*el, x.w(m,CLW_Y,k-dk,j-dj,i-di)));
-      const Real dr = fmax(jr, fmin(rmn*er, x.w(m,CLW_Y,k,j,i)));
-      const Real gp = fmin(hp/dl, 1.0), gm = fmax(hm/dr, -1.0);
-      if ((jl > 0.0 && hp > dl) || (jr > 0.0 && hm < -dr)) ClampCount(x.ccnt, VET_CC_G);
-      if (jl > 0.0) x.fc[dir](m,CLF_HP,k,j,i) = gp;
-      if (jr > 0.0) x.fc[dir](m,CLF_HM,k,j,i) = gm;
-    });
-  }
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn SolvePass RadiationVet::PassSetup
-//! \brief what the passes of this stage solve iterate on, their cap and tolerances
-
-SolvePass RadiationVet::PassSetup() {
-  SolvePass p;
-  // Newton iteration on the gas coupling, Picard passes on the lagged slopes; one linear
-  // solve without these.  closure_form = extrap1: the stage-1 solve takes the closure
-  // of its own first iterate once (pass 1), else the step is first order in time; so
-  // does the stage-2 solve (a stage that follows its closure quasi-statically takes the
-  // line's O(dt^2) every step: first order), its sweep the rays' stage 2 (I^{n+1}).
-  // The qd HO-LO iteration: pass 1 takes the rays swept with pass 0's source, the rays'
-  // TD stage 1 or 2 (ClosureIterate).
-  // An SDIRK2 stage iterates without feedback too: the lagged pieces the passes refresh
-  // (donor q, nda w, cross flux) at the first iterate left it first order.
-  const bool l1 = cln_ldiag || !HrTdLateReady();   // (closure_one = late: no sweep)
-  p.clos1 = cln_extrap && ((t2_solve == VET_T2S_STAGE1 && l1) ||
-                           (t2_solve == VET_T2S_STAGE2 && (HrTdStage2Ok() ||
-                                                           HrTdLate2())));
-  p.iterate = cln_feedback || p.clos1 || t2_solve != VET_T2S_NONE;
-  p.t2stage = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
-  p.converged = !p.iterate;
-  p.nmax = p.iterate ? cln_maxnl : 1;
-  // passes without the gas coupling (the closure pass; the steady start's frozen
-  // gas): T stays the first iterate's, the gas row is not solved (no Picard on it)
-  cln_tfix = p.iterate && !cln_feedback;
-  // lagged slopes settle only to the linear tolerance.  The budget: the pass's
-  // tolerance (NewtonUpdate), the first solve's from the floor (restarts bitwise)
-  p.tol_nl = fmax(cln_tol_nl, 10.0*cln_tol);
-  cln_tolb = p.tol_nl;
-  // budget norm and time error only in gas-coupled Newton passes with K1 = f(U^n) known;
-  // otherwise the strict test (a closure pass's change is no time error)
-  cln_bon = p.iterate && cln_feedback && (t2_ok || cln_k1ok) &&
-            t2_solve != VET_T2S_NONE && !cln_vzero &&
-            t2k1.extent_int(0) >= pmy_pack->nmb_thispack;
-  cln_ewr = -1.0;
-  return p;
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::FirstPass
-//! \brief the first iterate: E, T, opacity, beta, drag, donor fluxes; resets of the
-//! solve's passes
-
-void RadiationVet::FirstPass() {
-  const bool opu = cln_opt && cln_feedback;
-  FirstIterate();
-  if (opu) StageOpacity();
-  if (cln_feedback) AdvectiveCoefficients();
-  // the drag's face flux from the first iterate's beta and emission (a restart, failed
-  // stage or discarded attempt does not carry the last solve's)
-  if (cln_feedback) RightHandSide(true);
-  if (cln_feedback) FaceDrag(true);
-  // FaceDonor: q of the first iterate with its drag share b (CLW_L holds E_k's
-  // lateral sums after the first drag)
-  FaceDonor(true, !cln_feedback);
-  cln_gpic = false;   // (the stall switch: the solve's history)
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::PassClosure
-//! \brief pass p.n: closure, opacities and donor fluxes of the iterate, in the passes
-//! that take them
-
-void RadiationVet::PassClosure(SolvePass &p) {
-  const bool opu = cln_opt && cln_feedback;
-  // (a rotating set's stage 1 across a switch: passes 1..kRotClosPasses, cln_rotx)
-  const int nc = (cln_rotx && t2_solve == VET_T2S_STAGE1) ? kRotClosPasses : 1;
-  p.clos = p.clos1 && p.n >= 1 && p.n <= nc;
-  // opacities of the iterate's T, in passes < gas_opac_passes
-  p.opr = opu && p.n > 0 && p.n < cln_optn;
-  if (p.clos) {
-    ClosureIterate();
-    if (!p.opr) FaceCoefficients();   // (else in StageOpacity)
-    if (!p.opr) FaceBracket();
-    if (cln_feedback) AdvectiveCoefficients();
-  }
-  if (p.opr) {
-    StageOpacity();
-    FaceDrag(false);
-    AdvectiveCoefficients();
-  }
-  // FaceDonor: q of the iterate; CLW_L holds E_k's lateral sums unless the
-  // closure, bracket or opacity refresh rewrote them (and on the cubed sphere)
-  if (p.n > 0) FaceDonor(false, p.clos || p.opr || !cln_feedback);
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::PassRows
-//! \brief a pass's linear system: right-hand side, operator rows, preconditioner
-
-void RadiationVet::PassRows(const SolvePass &p) {
-  // after FaceDonor the lateral sums of E_k are its
-  RightHandSide(false, !(p.n > 0 && cln_xd_on));
-  // the first iterate's T from the pass's gas row, then its RHS
-  if (p.n == 0 && cln_feedback) {
-    NewtonUpdate();
-    RightHandSide();
-  }
-  PreconditionerSetup();
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn bool RadiationVet::PassSolve
-//! \brief a pass's linear solve for E; false: the passes end here (no iteration, or a
-//! failed linear solve)
-
-bool RadiationVet::PassSolve(SolvePass &p) {
-  // budget: a pass whose iterate gives the next closure is solved in the strict norm;
-  // pass 0 always (the budget's row scale holds the streaming c dt/dx E of thin cells,
-  // which would leave their E unconverged)
-  const bool cnext = p.n == 0;
-  if (cnext) cln_ewr = (p.clos1 || cln_p0b) ? -3.0 : -2.0;   // (newton_first_norm)
-  cln_layc = true;    // (layered mesh: the Krylov vectors' ghosts piecewise constant)
-  p.nit = SolveBiCGStab();
-  // one linear solve (no passes: no gas coupling, no closure pass) at its cap goes on
-  // from its iterate, as a pass would (p.lp): the Krylov count of a thin grid grows with
-  // the cells light crosses in dt, the cap does not; at most newton_maxit restarts.
-  // Either way the cap is reported (once per solve), never silent
-  if (p.nit == -cln_maxit && p.ncap++ == 0 && global_variable::my_rank == 0) {
-    std::printf("CLEAN WARNING cycle %d t2s %d pass %d: linear solve at solver_maxit "
-                "%d (|r| %.3e, tol %.3e) goes on from its iterate (at most %d %s)\n",
-                pmy_pack->pmesh->ncycle, t2_solve, p.n, cln_maxit, cln_capr[0],
-                cln_capr[1], cln_maxnl - 1, p.iterate ? "passes" : "restarts");
-  }
-  for (int r = 1, n = p.nit; !p.iterate && n == -cln_maxit && r < cln_maxnl; ++r) {
-    p.ncap += (r > 1);   // (the first: above)
-    n = SolveBiCGStab();
-    p.nit = (n < 0) ? n - r*cln_maxit : n + r*cln_maxit;
-  }
-  cln_layc = false;
-  if (cnext) cln_ewr = -1.0;
-  p.nit_sum += std::abs(p.nit);
-  ++p.nsolve;
-  if (p.nit < 0) p.dnl = std::numeric_limits<Real>::infinity();
-  // a linear solve that ends at its cap leaves its iterate to the
-  // pass, which is then not the last one
-  p.lp = p.nit < 0 && p.n + 1 < p.nmax;
-  return p.iterate && (p.nit >= 0 || p.lp);
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::PassUpdate
-//! \brief a pass's updates: E and gas temperature (change p.de), then face fluxes, gas
-//! momentum and drag (change p.dv)
-
-void RadiationVet::PassUpdate(SolvePass &p) {
-  if (!p.t2stage && p.n + 1 == p.nmax) {   // for WorstCell
-    auto sv = Kokkos::subview(cln_w.s, Kokkos::ALL, std::make_pair(CLW_EK,
-                              CLW_EK + 1), Kokkos::ALL, Kokkos::ALL, Kokkos::ALL);
-    RV_REALLOC(cln_wci, sv.extent(0), 1, sv.extent(2), sv.extent(3),
-                    sv.extent(4));
-    Kokkos::deep_copy(cln_wci, sv);
-  }
-  p.de = NewtonUpdate();
-  if (cln_bon) p.tol_nl = cln_tolb;
-  p.dv = 0.0;
-  if (cln_feedback) p.dv = VelocityUpdate();
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn bool RadiationVet::PassSettled
 //! \brief the stop test of the passes; also the stall switch of the gas Newton slope
 
@@ -980,6 +779,118 @@ bool RadiationVet::PassSettled(SolvePass &p) {
   p.de0 = p.de;
   p.dv0 = p.dv;
   return false;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::WorstCell
+//! \brief CLEAN WORST diagnostic of an unconverged backward-Euler solve: its kind from
+//! the last two changes (STALL: fell less than 2x) and the cell of the largest |dE|/S
+
+void RadiationVet::WorstCell(const Real dnl, const Real dnl0) {
+  const bool ok = std::isfinite(dnl) && dnl0 >= 0.0 && cln_bon;
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int ni = id.nx1, nji = id.nx2*ni, nkji = id.nx3*nji, is = id.is, js = id.js;
+  const int ks = id.ks;
+  auto w = cln_w;
+  auto ci = cln_wci;
+  auto op = opac;
+  Kokkos::MaxLoc<Real,int>::value_type ml;
+  Kokkos::parallel_reduce("cln_worst", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                          ok ? pmy_pack->nmb_thispack*nkji : 0),
+  KOKKOS_LAMBDA(const int q, Kokkos::MaxLoc<Real,int>::value_type &v) {
+    const int m = q/nkji, k = ks + (q%nkji)/nji, j = js + (q%nji)/ni, i = is + q%ni;
+    const Real d = fabs(w(m,CLW_EK,k,j,i) - ci(m,0,k,j,i))/w(m,CLW_SE,k,j,i);
+    if (d > v.val) {v.val = d; v.loc = q;}
+  }, Kokkos::MaxLoc<Real,int>(ml));
+  const Real gmx = GlobalReduce(ml.val, true);
+  if (ok ? !(ml.loc >= 0 && ml.val >= gmx) : global_variable::my_rank != 0) return;
+  const int q = std::max(ml.loc, 0), m = q/nkji, k = ks + (q%nkji)/nji;
+  const int j = js + (q%nji)/ni, i = is + q%ni;
+  DvceArray1D<Real> cv("cln_worst", 5);
+  if (ok) {
+    par_for("cln_worst_cell", DevExeSpace(), 0, 0, KOKKOS_LAMBDA(const int) {
+      cv(0) = w(m,CLW_EK,k,j,i);
+      cv(1) = w(m,CLW_EO,k,j,i);
+      cv(2) = w(m,CLW_T,k,j,i);
+      cv(3) = w(m,CLW_SE,k,j,i);
+      cv(4) = op(m,VET_OP_T,k,j,i);
+    });
+  }
+  auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), cv);
+  std::printf("CLEAN WORST cycle %d %s last change %.3e (before %.3e) gid %d k %d j %d "
+              "i %d E %.6e E_old %.6e T %.6e S %.3e chi_T %.3e\n",
+              pmy_pack->pmesh->ncycle,
+              !std::isfinite(dnl) ? "BREAKDOWN" : (dnl0 < 0.0 ? "?" : (dnl > 2.0*dnl0 ?
+              "DIVERGE" : (dnl > 0.5*dnl0 ? "STALL" : "SLOW"))), dnl, dnl0,
+              ok ? pmy_pack->pmb->mb_gid.h_view(m) : -1, k, j, i, h(0), h(1), h(2), h(3),
+              h(4));
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn int RadiationVet::CountUnrealizable
+//! \brief realizability of the solution X beyond the solver tolerance (10
+//! solver_tol max|B|).  R1: cells with E < 0 (cln_nr1); R2: interior faces whose flux
+//! exceeds c E of the donor (cln_nr2).  Returns cln_nr1 + cln_nr2.
+
+int RadiationVet::CountUnrealizable() {
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  int is = indcs.is, js = indcs.js, ks = indcs.ks;
+  int nx1 = indcs.nx1, nx2 = indcs.nx2, nx3 = indcs.nx3;
+  int nmb = pmy_pack->nmb_thispack;
+  const int nkji = nx3*nx2*nx1, nji = nx2*nx1;
+  GhostFill(cln_w, CLW_X, 1);
+  CsLateralStress(CLW_X);
+  SolveArgs x = MakeArgs();
+  Real bmax = 0.0;
+  Kokkos::parallel_reduce("cln_bmax", Kokkos::RangePolicy<>(DevExeSpace(), 0, nmb*nkji),
+  KOKKOS_LAMBDA(const int idx, Real &b_max) {
+    int m = idx/nkji;
+    int k = (idx - m*nkji)/nji;
+    int j = (idx - m*nkji - k*nji)/nx1;
+    int i = idx - m*nkji - k*nji - j*nx1;
+    b_max = fmax(b_max, fabs(x.w(m,CLW_B,k+ks,j+js,i+is)));
+  }, Kokkos::Max<Real>(bmax));
+  const Real zero = 10.0*cln_tol*GlobalReduce(bmax, true);
+  Real n1 = 0.0, n2 = 0.0;
+  CLEAN_HIPX(const SolveArgs *px = DevArgs(x, 0);)
+  for (int dir = 0; dir < x.nf; ++dir) {
+    const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
+    const int f1 = nx1 + di, f2 = nx2 + dj, f3 = nx3 + dk, fji = f2*f1, fkji = f3*fji;
+    Real r1 = 0.0, r2 = 0.0;
+    Kokkos::parallel_reduce("cln_real", SolveRpLb2(DevExeSpace(), 0, nmb*fkji),
+    KOKKOS_LAMBDA(const int idx, Real &q1, Real &q2) {
+      CLEAN_HIPX(const SolveArgs &x = *px;)   // in device memory: no per-thread copy
+      int m = idx/fkji;
+      int k = (idx - m*fkji)/fji;
+      int j = (idx - m*fkji - k*fji)/f1;
+      int i = idx - m*fkji - k*fji - j*f1;
+      const bool cell = (i < nx1 && j < nx2 && k < nx3);   // its low face
+      k += ks;
+      j += js;
+      i += is;
+      const Real el = x.w(m,CLW_X,k-dk,j-dj,i-di), er = x.w(m,CLW_X,k,j,i);
+      if (dir == 0 && cell && !(er >= -zero)) q1 += 1.0;
+      if (IsBoundaryFace(x, dir, m, k, j, i)) return;
+      const Real f = FaceFlux(x, CLW_X, dir, m, k, j, i, true);
+      x.fc[dir](m,CLF_PT,k,j,i) = f;   // for WriteBack, next (QL is free)
+      const Real ed = (f > 0.0) ? el : er;
+      const bool r2 = !(fabs(f) <= (1.0 + 1.0e-12)*x.c*ed + x.c*zero);
+      if (r2) q2 += 1.0;
+      // the memory's kappa at its cap c in the last pass (MemoryUpwind)
+      const Real fv = x.fc[dir](m,CLF_N+3,k,j,i);
+      const Real eu = x.w(m,CLW_EK,k-(fv > 0.0)*dk,j-(fv > 0.0)*dj,i-(fv > 0.0)*di);
+      if (fv != 0.0 && !(fabs(fv) <= x.c*eu)) ClampCount(x.ccnt, VET_CC_KM);
+    }, Kokkos::Sum<Real>(r1), Kokkos::Sum<Real>(r2));
+    n1 += r1;
+    n2 += r2;
+  }
+  Real nr[2] = {n1, n2};
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, nr, 2, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+#endif
+  cln_nr1 = static_cast<int>(nr[0]);
+  cln_nr2 = static_cast<int>(nr[1]);
+  return cln_nr1 + cln_nr2;
 }
 
 //----------------------------------------------------------------------------------------
