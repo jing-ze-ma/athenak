@@ -17,6 +17,7 @@
 #include "hydro_wball.hpp"
 #include "face_density.hpp"
 #include "reconstruct/wb_wall.hpp"
+#include "utils/host_pump.hpp"
 #include "bvals/bvals.hpp"
 #include "hydro_mergelat.hpp"
 #include "bvals/cs_seam_states.hpp"
@@ -235,6 +236,7 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
   const Real wbreb_ = wbreb_h ? 1.0 : 0.0;
 
   scr_level = TeamScratchLevel(scr_size, 0);
+  hostpump::Poke(6.0);
   par_for_outer("hflux_x1",DevExeSpace(), scr_size, scr_level, 0, nmb1, kl, ku, jl, ju,
   KOKKOS_LAMBDA(TeamMember_t member, const int m, const int k, const int j) {
     auto wbcnt = wbcnt_;
@@ -604,6 +606,7 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
                                         : pmy_pack->pmesh->mesh_size.x2max - s2t_;
     for (int pass = (cs_shr_ && !use_cubed_sphere) ? 0 : 1; pass < 2; ++pass) {
     const bool rec_ = (pass == 0);
+    hostpump::Poke(6.0);
     par_for_outer("hflux_x2",DevExeSpace(), scr_size, scr_level, 0, nmb1, kl, ku,
                   0, nch2 - 1,
     KOKKOS_LAMBDA(TeamMember_t member, const int m, const int k, const int jch) {
@@ -947,6 +950,7 @@ void Hydro::CalculateFluxes(Driver *pdriver, int stage) {
     const int kc3 = (nkf3 + nch3 - 1)/nch3;
     nch3 = (nkf3 + kc3 - 1)/kc3;
     const int kl0 = kl, ku0 = ku;
+    hostpump::Poke(6.0);
     par_for_outer("hflux_x3",DevExeSpace(), scr_size, scr_level, 0, nmb1, jl, ju,
                   0, nch3 - 1,
     KOKKOS_LAMBDA(TeamMember_t member, const int m, const int j, const int kch) {

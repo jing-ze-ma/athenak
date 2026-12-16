@@ -440,6 +440,7 @@ void RadiationVet::RhsFaces() {
   // (the pass's operator face weights too, where the donor split is on: cln_fwq)
   const bool fq = xsp;
   cln_fwq = fq;
+  hostpump::Poke(30.0);   // (the three launches)
   RhsFacesDir<0>(px, pxh, pxr, xsp, fh, fq, g);
   if (nf > 1) RhsFacesDir<1>(px, pxh, pxr, xsp, fh, fq, g);
   if (nf > 2) RhsFacesDir<2>(px, pxh, pxr, xsp, fh, fq, g);
