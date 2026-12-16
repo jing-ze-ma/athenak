@@ -1474,7 +1474,7 @@ def t_order_time(c, key=None, fine=False):
     return out
 
 
-def t_order_steady(c):
+def t_order_steady(c, key=None):
     """order_time from ONE shared start: deck D, gas at T = (E/arad)^1/4 (gas_teq),
     dynamic gas (hllc), steady_init = given; the start is written as a restart file at
     t = 0 with dt 1/2048 (below every rung) and every rung (dt 1/32 ... 1/512 to t = 1)
@@ -1485,7 +1485,7 @@ def t_order_steady(c):
     (E orders 0.98 / 1.02 from a steady base, 2.00 / 2.00 from the given one).  Restarts
     themselves are exact (bitwise at an unchanged dt)."""
     o = {'problem/gas_teq': 'true', 'time/evolution': 'dynamic', 'hydro/rsolver': 'hllc',
-         'rad_vet/steady_init': 'given'}
+         'rad_vet/steady_init': 'given', **(key or {})}
     s0 = c.run('deckD.athinput', 'start', dict(o, **{
         'time/nlim': 0, 'time/dt_fixed': 0.00048828125, 'output9/file_type': 'rst',
         'output9/dt': 1.0e30}))
@@ -1505,6 +1505,12 @@ def t_order_steady(c):
         out['order_' + k] = p
         out['order2_' + k] = p[-2]
     return out
+
+
+def t_order_steady_mid(c):
+    """order_steady with the thin share's thresholds at 0.2 / 0.5: faces in thin gas with
+    0 < w < 1, whose telegraph memory passes c E (its former cap: order 1.68)"""
+    return t_order_steady(c, {'rad_vet/closure_w_c0': 0.2, 'rad_vet/closure_w_c1': 0.5})
 
 
 def t_order_time_fine(c):
@@ -4340,6 +4346,7 @@ TESTS = [  # name, function, in --quick
     ('order_thick', t_order_thick, False),
     ('order_space_mid', t_order_space_mid, False),
     ('order_steady', t_order_steady, False),
+    ('order_steady_mid', t_order_steady_mid, False),
     ('rst_fail', t_rst_fail, True),
     ('rot_bath_rst', t_rot_bath_rst, False),
     ('order_stiff', t_order_stiff, False),
