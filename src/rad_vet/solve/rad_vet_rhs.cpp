@@ -397,6 +397,9 @@ void RadiationVet::RhsFaces() {
   // each face's source once, for its two cells (CLF_SR)
   const int nf = x.nf;
   const bool xsp = (x.xq >= 0);
+  // (the pass's operator face weights too, where the donor split is on: cln_fwq)
+  const bool fq = xsp;
+  cln_fwq = fq;
   // one launch per direction, its face code for a compile-time direction (DirCase)
   for (int dir = 0; dir < nf; ++dir) {
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
@@ -411,6 +414,14 @@ void RadiationVet::RhsFaces() {
         FacePreFill(x, n, m, k, j, i, pre);
         if (xsp || x.fsf) FaceWeights(*pxr, n, m, k, j, i, al, ar, u, &pre);
         if (xsp) XSplit(x, *pxr, n, m, k, j, i, u, &pre);
+        // (fq: the operator's face weights, FaceWeights of x = those of xr plus the
+        // donor q XSplit just set; ar in CLF_QL + 2, as CLF_QL + 1 holds CLF_SR until
+        // the rows read it: PreconditionerSetup moves it)
+        if (fq) {
+          const bool bf = IsBoundaryFace(x, n, m, k, j, i);
+          x.fc[n](m,CLF_QL,k,j,i) = bf ? al : al + x.fc[n](m,x.xq,k,j,i);
+          x.fc[n](m,CLF_QL+2,k,j,i) = bf ? ar : ar + x.fc[n](m,x.xq+1,k,j,i);
+        }
         x.fc[n](m,CLF_SR,k,j,i) = FaceSource(x, n, m, k, j, i,
                                              (xsp || x.fsf) ? u : nullptr, &pre);
         if (fh) x.fc[n](m,CLF_N,k,j,i) = FaceFluxBody<n>(xh, CLW_EK, n, m, k, j, i,

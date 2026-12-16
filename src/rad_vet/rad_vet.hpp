@@ -676,6 +676,7 @@ class RadiationVet {
   void WorstCell(const Real dnl, const Real dnl0);
   // clean_stag_xdonor: cross flux of the iterate as a donor-cell coefficient of its face
   bool cln_xd_on = false;
+  bool cln_fwq = false;   // RhsFaces left the pass's al, ar in CLF_QL, CLF_QL + 2
   // 3 slots: qL >= 0, qR <= 0, the lagged explicit flux; CLF_XC: C(E_k), C's last change
   int cln_xqs = -1;
   int cln_lza = 0;          // clean_cs_lz_abs
