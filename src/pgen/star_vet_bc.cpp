@@ -64,6 +64,10 @@ void StarBcKeys(ParameterInput *pin, Mesh *pm, const bool restart, StarColumn &c
                   __LINE__);
       }
       star_btm_ = (bm == "open");
+      if (star_bch_ && star_btm_) {
+        StarFatal("problem/star_bc_inner = characteristic needs star_bc_transmit_mean = "
+                  "wall (its background is the shell mean)", __FILE__, __LINE__);
+      }
     }
     if (star_btr_ && pmbp->pmhd != nullptr) {
       StarFatal("problem/star_bc_inner = transmit needs <hydro> (not <mhd>)", __FILE__,
@@ -255,15 +259,17 @@ void StarBC(Mesh *pm) {
   }
   // star_bc_inner = transmit, star_bc_transmit_mean = wall: the area-weighted shell means
   // over every inner face of the mesh (all ranks) of the edge cells' v_r and pressure
-  // deviation from the background, vbar and pbar
-  Real tsm[3] = {0.0, 0.0, 0.0};
+  // deviation from the background, vbar and pbar; characteristic also the shell means of
+  // the edge cells' rho, eint and E (its background, tsm[3..5])
+  Real tsm[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
   if (btr && !star_btm_) {
     auto &area1 = pmbp->pcoord->area.x1f;
     const int js = indcs.js, ks = indcs.ks;
     const int nj = indcs.je - js + 1, nkj = (indcs.ke - ks + 1)*nj;
     Kokkos::parallel_reduce("star_tr_bcmean", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                             (nmb1 + 1)*nkj),
-    KOKKOS_LAMBDA(const int idx, Real &s0, Real &s1, Real &s2) {
+    KOKKOS_LAMBDA(const int idx, Real &s0, Real &s1, Real &s2, Real &s3, Real &s4,
+                  Real &s5) {
       const int m = idx/nkj, k = ks + (idx - m*nkj)/nj, j = js + idx%nj;
       if (mbbcs.d_view(m, BoundaryFace::inner_x1) != BoundaryFlag::user) return;
       const int o = nx1b*x1r(m);
@@ -288,16 +294,22 @@ void StarBC(Mesh *pm) {
       }
       s1 += a*dpe;
       s2 += a;
-    }, Kokkos::Sum<Real>(tsm[0]), Kokkos::Sum<Real>(tsm[1]), Kokkos::Sum<Real>(tsm[2]));
+      s3 += a*da;
+      s4 += a*ea;
+      s5 += bch ? a*ur(m,radvet::VET_E,k,j,is) : 0.0;
+    }, Kokkos::Sum<Real>(tsm[0]), Kokkos::Sum<Real>(tsm[1]), Kokkos::Sum<Real>(tsm[2]),
+       Kokkos::Sum<Real>(tsm[3]), Kokkos::Sum<Real>(tsm[4]), Kokkos::Sum<Real>(tsm[5]));
 #if MPI_PARALLEL_ENABLED
-    MPI_Allreduce(MPI_IN_PLACE, tsm, 3, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+    MPI_Allreduce(MPI_IN_PLACE, tsm, 6, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
 #endif
     if (tsm[2] > 0.0) {
-      tsm[0] /= tsm[2];
-      tsm[1] /= tsm[2];
+      for (int n = 0; n < 6; ++n) {
+        if (n != 2) tsm[n] /= tsm[2];
+      }
     }
   }
   const Real vbar = tsm[0], pbar = tsm[1];
+  const Real dbm = tsm[3], ebm = tsm[4], ebm4 = tsm[5];
   par_for("star_bc", DevExeSpace(), 0, nmb1, 0, n3m1, 0, n2m1,
   KOKKOS_LAMBDA(const int m, const int k, const int j) {
     auto emc = [&](const int ii) {
@@ -428,25 +440,29 @@ void StarBC(Mesh *pm) {
         // the means see the wall: v_r -vbar, pressure deviation pbar; open: both 0)
         Real jm = (va - vbar) - (pga - eos.Pressure(dba, eba) - pbar)/za;
         Real v1 = 0.5*jm - vbar, dpg = pbar - 0.5*za*jm, rpg = 1.0;
-        Real ea4 = 0.0;
+        Real ea4 = 0.0, sdm = 1.0, sem = 1.0;
         if (bch) {
           // star_bc_inner = characteristic: the invariants of the gas + radiation wave
           // (diffusion limit, LTE): total pressure p_t = p + E/3, Z = rho c_eff with
           // c_eff^2 = Gamma_1 p_t/rho of the mixture (gas gamma from the EOS), the
           // ghost's total deviation split adiabatically: d rho = dp_t/c_eff^2,
           // dT/T = (Gamma_3 - 1) d rho/rho, dp = p (1 + Gamma_3 - 1) d rho/rho
+          // The background is the SHELL MEAN of the edge cells (rho, eint, E: dbm, ebm,
+          // ebm4), not the initial column: only the deviation from the shell mean is a
+          // wave, so the l = 0 state (and any column vs grid mismatch, the 3af9e6f30
+          // runaway) sees the wall, and the ghosts' background is the column scaled to
+          // the shell mean at the edge cell (as the wall scales it per column)
           ea4 = ur(m,radvet::VET_E,k,j,ia);
-          // (the background E: the column's, or a T^4 of a profile start's gas)
-          const Real eb4 = tbp ? arv*SQR(SQR(eos.Temperature(dba, eba)))
-                               : StarLogInterp(cce, rlo, dr, nf, ra);
+          sdm = dbm/dba;
+          sem = ebm/eba;
           const Real pt = pga + ea4/3.0, bt = pga/pt;
           const Real gg = SQR(za/da)*da/pga;
           const Real g3 = (4.0 - 3.0*bt)*(gg - 1.0)/(bt + 12.0*(gg - 1.0)*(1.0 - bt));
           const Real ce2 = (bt + (4.0 - 3.0*bt)*g3)*pt/da;
           const Real ze = da*sqrt(ce2);
-          jm = (va - vbar) - (pga - eos.Pressure(dba, eba) + (ea4 - eb4)/3.0 - pbar)/ze;
+          jm = (va - vbar) - (pga - eos.Pressure(dbm, ebm) + (ea4 - ebm4)/3.0)/ze;
           v1 = 0.5*jm - vbar;
-          const Real dpt = pbar - 0.5*ze*jm;
+          const Real dpt = -0.5*ze*jm;
           dpg = pga*(1.0 + g3)*dpt/(ce2*da);
           rpg = (1.0 + g3)*pga/(da*ce2);   // (d rho = dp/(rpg c_b^2) below)
         }
@@ -455,10 +471,10 @@ void StarBC(Mesh *pm) {
         for (int g=0; g<ng; ++g) {
           const int ig = is - 1 - g;
           const Real rg = x1v(m,ig);
-          const Real db = tbp ? tbg(m,ig,0) : (bal ? cbd(ig + o)
-                          : StarLogInterp(crho, rlo, dr, nf, rg));
-          const Real eb = tbp ? tbg(m,ig,1) : (bal ? cbe(ig + o)
-                          : StarLogInterp(ceint, rlo, dr, nf, rg));
+          const Real db = sdm*(tbp ? tbg(m,ig,0) : (bal ? cbd(ig + o)
+                          : StarLogInterp(crho, rlo, dr, nf, rg)));
+          const Real eb = sem*(tbp ? tbg(m,ig,1) : (bal ? cbe(ig + o)
+                          : StarLogInterp(ceint, rlo, dr, nf, rg)));
           const Real cb = eos.SoundSpeed(db, eb);
           Real dg = db + dpg/(rpg*cb*cb);
           Real eg = eos.EnergyFromPressure(dg, eos.Pressure(db, eb) + dpg);
