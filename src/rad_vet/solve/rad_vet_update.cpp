@@ -601,6 +601,7 @@ void RadiationVet::WriteBack() {
     Mesh *pm = pmy_pack->pmesh;
     const bool lay = pm->layered;
     auto ro = lay ? pm->play->Roles() : DvceArray2D<int>("cln_pnr", 1, 1);
+    const bool crw = xh.sph && !lay;   // (the cell rows' rad_bnd / rad_geo)
     SolveArgs xu = xh;   // (the uncapped terms: update_mcap's cap is mcap's)
     xu.mcl = false;
     repro::ReproVal<6> v;
@@ -638,6 +639,22 @@ void RadiationVet::WriteBack() {
         }
         a.s[0].Add(vc*(rb + bf));
         a.s[3].Add(vc*(ra - rb + tl));
+        return;
+      }
+      if (crw) {   // (sph, unlayered: the cell rows' books, HrBooks's: the gas's
+        // CellMomentumChange plus the F rows' momentum change telescope to the physical
+        // faces' h V DivW HrPi HrLever (rad_bnd) and h V HrCurv (rad_geo), so rad holds
+        // only what neither books: the thin share's momentum (HRFLUX) and round-off)
+        a.s[3].Add(xh.h*vc*HrCurv(xh, CLW_X, 0, m, k, j, i));
+        for (int d = 0; d < xh.nf; ++d) {
+          for (int sd = 0; sd < 2; ++sd) {
+            const int kf = k + sd*(d == 2), jf = j + sd*(d == 1), iff = i + sd*(d == 0);
+            if (!IsBoundaryFace(xh, d, m, kf, jf, iff)) continue;
+            a.s[0].Add(-(sd ? 1.0 : -1.0)*xh.h*vc*DivW(xh, d, m, k, j, i, sd)*
+                       HrPi(xh, CLW_X, d, 0, m, k, j, i, sd)*
+                       HrLever(xh, d, 0, m, j, i, sd));
+          }
+        }
         return;
       }
       for (int d = 0; d < nc; ++d) {
