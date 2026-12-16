@@ -19,6 +19,11 @@
   30 s) is not counted.
 - Early / late: the mean of the first / last 1000 cycles (M20 BSG: cycles 50-1050 and
   28650-29650; a run of two segments: the first of the first, the last of the last segment).
+- The runs used builds older than the version described here, which sweeps the rays once per step
+  instead of
+  twice and runs on other grids (layers, attached cells): do not read these times as those of the
+  present production decks. The newer solver kernels alone save 9.8 % of the time per step (one
+  GH200, one MeshBlock of t9l62, the same results bit for bit).
 - The runs used development builds made before the release; M35 MMS, M35 ZAMS and M56 LBV (radiative IC) changed
   the build once, at a restart. The cost profiles of section 3 used the release.
 
@@ -26,7 +31,7 @@
 
 | star | mass and type | model time | Athena++ on CPUs | reference of the Athena++ run | AthenaK-VET, one node of 4 H200 | **speed-up in wall time** | **speed-up in node-hours** |
 |---|---|---|---|---|---|---|---|
-| M20 BSG | 20 Msun blue supergiant | 57.0 d | 24 days (576 h) on 20 CPU nodes = 11,520 node-h | [Ma, Bildsten and Jiang (2026)](https://arxiv.org/abs/2609.28656); cost: L. Ma, private communication | 6.03 h = 6.03 node-h | **96 x faster** | **1,910 x faster** |
+| M20 BSG | 20 Msun blue supergiant | 57.0 d | 24 days (576 h) on 20 CPU nodes = 11,520 node-h | [Ma, Bildsten and Jiang (2026)](https://arxiv.org/abs/2609.28656); cost: private communication by the authors | 6.03 h = 6.03 node-h | **96 x faster** | **1,910 x faster** |
 | M35 MMS | 35 Msun, middle of the main sequence | 10 d | 960 h on 75 CPU nodes = 72,000 node-h | [Schultz, Bildsten and Jiang (2022)](https://arxiv.org/abs/2110.13944), model T35L5.2 | 19.89 h = 19.89 node-h | **48 x faster** | **3,620 x faster** |
 | M35 ZAMS | 35 Msun, zero-age main sequence (ZAMS) | 10 d | 960 h on 75 CPU nodes = 72,000 node-h | [Schultz, Bildsten and Jiang (2022)](https://arxiv.org/abs/2110.13944), model T42L5.0 | 20.08 h = 20.08 node-h | **48 x faster** | **3,590 x faster** |
 | M56 LBV (radiative IC) | 56 Msun, luminous blue variable (T9L6.2) | 31 d (745 h) | 60 million CPU hours on Mira for three stars; an equal third = 20 million CPU hours = 1.25 million node-h (16 cores per node) | [Jiang et al. (2018)](https://arxiv.org/abs/1809.10187), model T9L6.2 | 21.99 h = 21.99 node-h | not stated | **about 56,800 x faster** |
@@ -34,7 +39,8 @@
 Sources of the Athena++ numbers:
 
 - M20 BSG: 24 days of wall time on 20 CPU nodes (2560 cores), measured for the run of the paper
-  (L. Ma, private communication, 2026-12-03). The paper (Ma, Bildsten and Jiang 2026, arXiv 2609.28656) gives 10,485,760
+  (private communication by the authors). The paper (Ma, Bildsten and Jiang 2026, arXiv 2609.28656)
+  gives 10,485,760
   cells, 120 angles and 57.4 d of model time, and no cost. Our run has 16.8 M cells and 57.0 d.
 - M35 MMS, M35 ZAMS: Schultz, Bildsten and Jiang (2022, arXiv 2110.13944) state that 3000 Skylake
   cores took 4 days for 1 day of model time, for these simulations, not separated by star. We take
@@ -126,7 +132,21 @@ How the parts were assigned (M20 BSG, M35 MMS, M35 ZAMS: the NVIDIA profiler, re
 - The rest of the GPU idle time (launching, synchronisation, small copies) cannot be given to a
   module and is in "others".
 
-## 4. Layered mesh, 4 A100
+## 4. Memory per GPU and file size
+
+One MeshBlock of t9l62 on one GH200, with `rays_td_old = host` and `time/dt_retry_host = true`,
+after the same number of steps and at the same time per step:
+
+| build | GPU memory [MiB] |
+|---|---|
+| double, before the memory work | 51438 |
+| double | 48138 |
+| `Athena_VET_RAY_FLOAT=ON` | 40414 |
+
+Restart files: [RUN.md](RUN.md), Size of the restart and snapshot files. What is stored in which
+precision: [SCHEME.md](SCHEME.md), section 6.
+
+## 5. Layered mesh, 4 A100
 
 A layered spherical-polar wedge (`<mesh>/layer_f`; KEYS.md) on the M20 BSG radial
 grid, the inner and outer x1 layers at half the lateral resolution (0.625 x the cells of the
@@ -141,6 +161,6 @@ GPU memory: the layered deck's peak is ~23.5 GB per GPU on 4 x A100 (was ~34 GB)
 2 x A100-40 with `rad_vet/vet_gd_halo_ipc = false` and `time/dt_retry_host = true` (~1.4 GB headroom,
 bitwise to 4 GPUs; the two keys cost ~2.8 % at 4 GPUs).
 
-CPU vs GPU: the M20 BSG at 256 x 128 x 128 on one A100 runs as fast as 8.3 Raven CPU nodes
+CPU vs GPU: the M20 BSG at 256 x 128 x 128 on one A100 runs as fast as 8.3 CPU nodes
 (Intel Xeon 8360Y, ~600 cores), with 95 % parallel efficiency from one to two CPU nodes. The CPU and
 GPU runs have the same time step, and their energies agree to 3e-9.

@@ -26,25 +26,41 @@ clips); [OUTPUTS.md](OUTPUTS.md) explains which lines matter. A healthy run prin
 
 ## 2. Production star runs
 
-Templates: `inputs/stars/star_bsg.athinput`, `star_m35mms.athinput`,
-`star_t9l62.athinput`. They name only the star and what differs from the defaults (the start of the log lists
-both). They need:
+The four production decks are in `inputs/stars/prod/`. They name only the star and what differs
+from the defaults (the start of the log lists both).
+
+| deck | star | mesh (r x theta x phi) | MeshBlocks | inner boundary |
+|---|---|---|---|---|
+| `t9l62.athinput` | T = 9 kK, log L/Lsun = 6.2 envelope | 535 x 256 x 512 | 8 of 535 x 128 x 128 | 23 attached cells |
+| `bsg.athinput` | 20 Msun blue supergiant, 20-80 Rsun | 320 cells along r in three layers of 128^2, 256^2, 128^2 | 44 of 64^3 | damping inside the grid |
+| `m35mms.athinput` | 35 Msun, middle of the main sequence | 380 x 256 x 256 | 4 of 380 x 128 x 128 | 44 attached cells |
+| `m35zams.athinput` | 35 Msun, zero-age main sequence | 424 x 128 x 128 | 4 of 424 x 64 x 64 | 40 attached cells |
+
+The layers, the attached cells, the damping and the start are explained in
+[SCHEME.md](SCHEME.md), sections 3 and 4. All four use 126 fixed ray directions, start with
+`star_ic_balance_pin = anchor`, `star_ic_aref_share = true` and three `star_ic_equil` rounds, and
+keep their state on the GPU except t9l62 (`rays_td_old = host`, `time/dt_retry_host = true`).
+
+`inputs/stars/star_bsg.athinput`, `star_m35mms.athinput` and `star_t9l62.athinput` are older
+templates of the same stars, without attached cells, damping or layers.
+
+The decks need:
 
 1. a binary built with `-D PROBLEM=star_vet` (see [BUILD.md](BUILD.md));
 2. the opacity tables and initial-condition profiles named by the `star_opac_table`,
-   `star_planck_table`, `star_ic_file` (and for the BSG `star_ic_profile_file`) keys. Replace
-   `TABLES/` with the directory that holds them. The tables are not in the repository.
+   `star_planck_table` and `star_ic_file` keys: replace `IC_FILE` and the table paths by your
+   copies. The files are not in the repository; each deck's header names its initial-state file
+   and the md5 sum.
 
 Typical launch, one MPI rank per GPU:
 
 ```bash
 srun -N 2 -n 8 --gpus-per-node=4 env KOKKOS_MAP_DEVICE_ID_BY=mpi_rank OMP_NUM_THREADS=1 \
-  ./athena -i star_t9l62.athinput -d run_t9l62 time/tlim=...
+  ./athena -i t9l62.athinput -d run_t9l62 time/tlim=...
 ```
 
-The decks use MeshBlocks of 128 x 128 lateral cells spanning the whole radial range (one
-MeshBlock along r, which tile mode requires): the BSG deck is 256^3 cells in 4 MeshBlocks, the
-m35mms deck 336 x 256 x 256 in 4, the t9l62 deck 512 x 256 x 512 in 8. To use more GPUs, make the lateral
+In t9l62 and the m35 decks one MeshBlock spans the whole radius; bsg has five MeshBlocks along r
+and names `layout_tile_x1 = 64`. To use more GPUs, make the lateral
 MeshBlock smaller and set `<mesh>/layout_tile` to the new lateral MeshBlock size. A run
 with tiles of N x N cells gives the same answer, bit for bit, for every layout of whole-tile
 MeshBlocks. Different N give answers that differ at the solver tolerance.
@@ -53,9 +69,9 @@ On a 3-D spherical-polar wedge the ray set is turned to have a mirror plane on t
 centre and the walls are mirror-paired, for any width; a set turning about z needs a wedge of
 whole azimuthal periods of the set (GL 7 x 18: 20 deg), else the run stops with a FATAL.
 
-The templates name `<rad_vet>/verbose = 1`, which prints the per-solve `CLEAN`
-diagnostic lines (useful context for any `CLEAN WARNING`); your own decks can leave it at the
-default 0 ([OUTPUTS.md](OUTPUTS.md), section 4.2).
+`<rad_vet>/verbose = 1` prints the per-solve `CLEAN` diagnostic lines (useful context for any
+`CLEAN WARNING`); the production decks leave it at the default 0 ([OUTPUTS.md](OUTPUTS.md), section
+4.2).
 
 On the first cycle the code relaxes the radiation field to its steady state in the initial
 gas (`steady_init = steady`). The log line `clean_init steady pass 1 ...` is a convenient
@@ -80,21 +96,21 @@ carries from step to step (the stage slopes, the ray-closure history, the ledger
 
 **`<job>/recipe` is removed.** A deck, command line or restart file that names it stops with a
 FATAL; the fresh defaults are the only default set. A deck cannot remove a key that a restart
-file stores, so such a file cannot be restarted. The headers of the production restart files
-on viper (RSG, HG, HG262, R136) and of the five runs at Caltech were checked: none holds the
-key; those on Raven were not checked (maintenance).
+file stores, so such a file cannot be restarted.
 
 ### Size of the restart and snapshot files
 
-- With `-D Athena_VET_RAY_FLOAT=ON` (production) the arrays that are float in memory (the
-  ray intensities of the last two steps and the closure history) are written as float. This
-  is exact. The new code still reads the files written before this change, and a double build
-  reads a float file exactly and goes on in double. **It does not work the other way round:
-  binaries older than commit 225493b88 cannot read a restart file that a float build of the
-  new code wrote.** They stop with "the <rad_vet> sdirk2 header of this restart file is
-  broken". The file is not damaged: restart it with a newer binary.
-- Ray sets held in 5 bytes per value go out in 5 bytes (also exact). Binaries without this form,
-  including 225493b88, stop at such a file with the same message.
+- The whole t9l62 star writes 160 GB per restart file in double, about 110 GB packed
+  (`compress = true`, an estimate), and about 95-105 GB with `-D Athena_VET_RAY_FLOAT=ON` (an
+  estimate). Most of it is the ray intensities of the last two steps.
+- With `-D Athena_VET_RAY_FLOAT=ON` each array is written as it is held in memory: the ray
+  intensities in 5 bytes per value, the kept closure moments in float, the rest in double. This is
+  exact, so the restart is bitwise. A double build of the same code reads such a file and goes on
+  in double.
+- **Do not go the other way.** A double file read by the `ON` build is rounded at the start, without
+  a message. Binaries without the 5-byte form (before commit f034ff1c5) stop at a file of the `ON`
+  build with "the <rad_vet> sdirk2 header of this restart file is broken". The file is not damaged:
+  restart it with a newer binary.
 - `<outputN>/compress = true` (for `file_type = rst` and `bin`; off unless named) writes a
   packed file: lossless, each block of about 4 MiB with its own checksum. A run reads a
   packed restart file as any other. Packed `.bin` files (first line `version=1.3`) are read by
@@ -144,6 +160,14 @@ that sets dt, its r, rho, T, pressure, sound speed and velocity (`Mesh::NewTimeS
 floors there rather than the radiation keys.
 
 ## 6. GPU memory on spherical-polar wedges
+
+The stored ray intensities are most of the memory ([SCHEME.md](SCHEME.md), sections 5 and 6). If
+a star does not fit, in this order (1 and 2 change no bit of the result):
+
+1. `time/dt_retry_host = true`: the checkpoint for a retried step in the host's memory;
+2. `rad_vet/rays_td_old = host`: the older of the two kept ray sets in the host's memory;
+3. more GPUs with smaller lateral MeshBlocks (`layout_tile` with them: a round-off change);
+4. a build with `-D Athena_VET_RAY_FLOAT=ON`, chosen at the start of the run.
 
 If an A100 run with `vet_gd` on a spherical-polar wedge stops with an out-of-memory error
 (often at a ray-cut change, `vet_vgdgb_keep`), name

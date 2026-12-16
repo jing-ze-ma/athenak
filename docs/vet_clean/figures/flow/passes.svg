@@ -28,7 +28,7 @@
 </g>
 <g id="node4" class="node">
 <polygon fill="#eef4f7" stroke="#31586b" points="453,-824.98 87,-824.98 87,-788.98 453,-788.98 453,-824.98"/>
-<text text-anchor="start" x="97" y="-809.38" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Closure of the iterate (rays at the second pass of stage 1)</text>
+<text text-anchor="start" x="97" y="-809.38" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Closure of the iterate (rays at the second pass of stage 2)</text>
 <text text-anchor="start" x="183.5" y="-798.98" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">ClosureIterate, rad_vet_closure.cpp</text>
 </g>
 <g id="edge3" class="edge">

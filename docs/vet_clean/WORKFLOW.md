@@ -20,7 +20,7 @@ In the charts a box names the step, the function and the file. Yellow boxes are 
 | failed stage | The solve did not converge, the energy density is negative, or the gas energy is below its floor (`VerdictState`). `Time2Restore` puts the start of the step back, and the hydrodynamics and one backward-Euler solve redo it. If a retry was asked for already, the redo is skipped. |  |
 | backward Euler | One implicit solve over the whole step (`BackwardEuler`); it also gives the slope for the next step. | `time_scheme` |
 | retry | A solve that fails after that asks for a smaller step (`DtRetry::Failed`, `DtRetry::Retry`). | `time/dt_retry` |
-| accepted step | The rays take their own step from the stored intensities (`HrTdAccept`, section 3) only now, so a retried attempt leaves them as they were. |  |
+| accepted step | The swept intensities become the stored ones (`HrTdAccept`, section 3) only now, so a retried attempt leaves them as they were. |  |
 
 ## 2. One radiation solve
 
@@ -37,7 +37,7 @@ below.
 | old E and gas | The start of the stage, with the increments of the IMEX stages (`OldVector`). |  |
 | right-hand side and operator | `RightHandSide` in `rad_vet_rhs.cpp`, `PreconditionerSetup` in `rad_vet_solver.cpp`. | `advect_face`, `advect_cross_face`, `coupling`, `gas_feedback` |
 | solve for E | BiCGStab (`SolveBiCGStab`) with the operator `ApplyOperator` and the multigrid cycle `VCycle`, all in `rad_vet_solver.cpp`. | `solver_tol`, `solver_maxit`, `solver_mg_levels` |
-| cell fluxes F | No face-flux solve. The face energy flux is a blend of the telegraph flux and the rays' half ranges, written in E (`FaceWeights`, `HrBranch`, `HrDiffusion` in `solve/rad_vet_faces.hpp`). `HrCellFlux` (`solve/rad_vet_flux.cpp`) gives each cell its flux vector F from the cell's backward-Euler row, with the faces' momentum fluxes `HrPi` (spherical polar: the levers and curvature terms `HrLever`, `HrCurv`; all in `solve/rad_vet_flux.hpp`), so momentum is exact; `HrRingSums` returns the L_z of each x1 ring. In the passes `VelocityUpdate` calls it for the gas momentum of the iterate. `CsFaceTie` (`solve/rad_vet_seam.cpp`) gives a face shared by two MeshBlocks one value. |  |
+| cell fluxes F | No face-flux solve. The face energy flux is a blend of the telegraph flux and the rays' half ranges, written in E (`FaceWeights`, `HrBranch`, `HrDiffusion` in `solve/rad_vet_faces.hpp`). `HrCellFlux` (`solve/rad_vet_flux.cpp`) gives each cell its flux vector F from the cell's backward-Euler row, with the faces' momentum fluxes `HrPi` (spherical polar: the levers and curvature terms `HrLever`, `HrCurv`; all in `solve/rad_vet_flux.hpp`), so momentum is exact; `HrRingSums` measures the L_z of each x1 ring. In the passes `VelocityUpdate` calls it for the gas momentum of the iterate. `CsFaceTie` (`solve/rad_vet_seam.cpp`) gives a face shared by two MeshBlocks one value. |  |
 | changes settled | Changes of E and of the gas velocity below the tolerance, or at their round-off level (`PassSettled`). | `newton_tol`, `newton_conv_max`, `newton_maxit`, `newton_dv_tol`, `newton_first_norm` |
 | write-back | E, the cell fluxes, the face fluxes, the gas and the slopes. `HrFaceF` sets each face's F to the energy flux that moved E. The limiter `WbFct` (`limits/rad_vet_fct.cpp`) limits the face energy fluxes so that E stays above its floor. `HrBooks` prints the solve's energy and momentum books; the books of angular momentum and boundary energy are in `io/rad_vet_ledger.cpp`. |  |
 | floors accepted or not | `VerdictState`: a stage fails, or the step asks for a retry. | `floorcap_rho`, `floorcap_v`, `floorcap_lz` |
@@ -48,14 +48,16 @@ below.
 ![The closure and the rays](figures/flow/closure.svg)
 
 The chart is for the SDIRK2 stages (`<hydro>` and `<mhd>`). The rays are time dependent: the
-intensity of every direction is kept from step to step (I^n), and a sweep takes the rays'
-own time derivative over the stage's time step, from I^n. The first build of a fresh run is
+intensity of every direction is kept for the last two steps (I^n and I^n-1), and a sweep takes the
+rays' own time derivative from them. The first build of a fresh run is
 a static sweep of the start state, which gives I^0 (`HrTdInit`, `HrTdKeep`); a restart reads
-I^n from the restart file. A two-stage step sweeps the rays twice, a backward-Euler step once.
+both from the restart file. A step sweeps the rays once. The method: [SCHEME.md](SCHEME.md),
+section 5.
 
 | when | sweeps |
 |---|---|
-| two-stage step | One in the second pass of stage 1 (`ClosureIterate`): the rays' stage 1 from I^n at the first iterate; `HrTdStage1Vec` keeps their stage vector. Stage 2 takes a line in time through the stage-1 moments of this step and the last one. Once the step is accepted, `HrTdAccept` sweeps the rays' stage 2 from that vector (no moments). |
+| two-stage step | One. Stage 1 takes a line in time through the moments of the last two steps (`ClosureExtrap`), no sweep. Stage 2 sweeps in its second pass (`ClosureIterate`), at its first iterate: the rays' BDF2 step from I^n and I^n-1 (`HrTdBdfVec`). Its intensities are I^n+1 once the step is accepted, its moments the newest point of the next line. |
+| two-stage step without that history | Two, one in each stage: the second step of a fresh run, the steps after a backward-Euler step, the step in which a rotating set turns and the next one (`HrTdLateReady`). `HrTdStage1Vec` keeps the stage vector between them. Also every step with `closure_builds = 2`. |
 | backward-Euler step | One, once the step is accepted (`HrTdAccept`): the rays' backward-Euler step from I^n, whose moments are kept for the next closure (`ClosureAfterSolve`). The solve itself takes the stored moments. |
 | first step | Two: the static sweep of the start state before its solve (`BuildClosure`, `PredictState`) and the accepted sweep. With `dt_retry` a fresh start redoes its first step with the closure of its end state while those moments still change (`ClosureRedo`, at most 20 times). |
 | steady start | Two per pass, before and after its solve (`SteadyStart` in `rad_vet_steady.cpp`); its sweeps are static. |
@@ -86,7 +88,7 @@ Paths are relative to `src/rad_vet/`.
 | `matter/rad_vet_reference.cpp` | The well-balanced force reference (`force_reference`) and the split reference work |
 | `matter/rad_vet_fluid.hpp`, `matter/rad_vet_signal.hpp` | `FluidRef`: one accessor for `<hydro>` or `<mhd>`; the radiation signal speed for the hydrodynamics' time step |
 | `closure/rad_vet_closure.cpp`, `closure/rad_vet_closure.hpp` | Closure of a stage, predicted state, call of the rays, the first-step closure redo; Levermore's factor, boundary ghosts (device) |
-| `closure/rad_vet_closure_td.cpp` | The time-dependent ray state I^n (`HrTdInit`, `HrTdAccept`, `HrTdStage1Vec`, restart channels `HrTdRst`) |
+| `closure/rad_vet_closure_td.cpp` | The time-dependent ray state I^n, I^n-1 (`HrTdInit`, `HrTdBdfVec`, `HrTdAccept`, `HrTdStage1Vec`, the stored shells `HrTdBase`, restart channels `HrTdRst`) |
 | `closure/rad_vet_closure_rays.cpp`, `closure/rad_vet_closure_faces.cpp` | Closure of a cell, the ray cut (`RayCut`); ray sums on faces |
 | `closure/rad_vet_moments.hpp` | Moment device functions |
 | `grid/rad_vet_init.cpp`, `grid/rad_vet_geometry.cpp`, `grid/rad_vet_bvals.cpp`, `grid/rad_vet_reduce.hpp` | Arrays; geometry; ghost zones; global sums |
@@ -103,7 +105,11 @@ Paths are relative to `src/rad_vet/`.
 | `closure/rays/sc_ray.hpp`, `closure/rays/sc_segment.hpp`, `closure/rays/sc_halo.hpp`, `closure/rays/sc_foot.hpp` | Upwind core of a ray shared by the sp and cs sweeps; segment kernels and launch policies; halo helpers; the Cartesian slab's conservative PLM foot |
 
 Outside the module: `driver/driver.cpp` (the step), `driver/dt_retry.cpp` (checkpoint), `utils/imex_sdirk2.hpp`
-(tableaux), `utils/repro_sum.hpp` (layout-invariant sums), `utils/x1_rows.hpp` (the MeshBlock rows along x1, for a problem generator that walks a column from x1min), `bvals/physics/rad_vet_bcs.cpp` (boundary conditions), `mesh/mesh_layers.cpp` (layered meshes: the `layer_*` keys and the
+(tableaux), `utils/repro_sum.hpp` (layout-invariant sums), `utils/x1_rows.hpp` (the MeshBlock rows
+along x1, for a problem generator that walks a column from x1min), `utils/host_pump.hpp` (copies to
+the host behind the kernels), `reconstruct/wb_wall.hpp` (the wall cell's slope),
+`hydro/hydro_mergelat.cpp` (merged lateral cells), `bvals/physics/rad_vet_bcs.cpp` (boundary
+conditions), `mesh/mesh_layers.cpp` (layered meshes: the `layer_*` keys and the
 exchanges across the layer interfaces).
 
 The charts are drawn from the Mermaid sources in `docs/vet_clean/figures/flow/` by `flow.py --render`. `flow.py
