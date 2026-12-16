@@ -14,8 +14,8 @@
 - **hst:** C, D and A2 are each bitwise to A over rows 6442-6461 (hydro + user).
 - The costs add up: memory C + D = -12354 MiB = B exactly; time +0.09 + 0.13 = +0.22 s/step = B. Every step is slower by the same amount,
   not just a few, so it is a constant per-step transfer cost and not noise (A and A2 agree step by step to about 0.02 s).
-- **Which key costs the speed:** both. **rays_td_old=host is the larger cost** (+3.4 %, 1.55 % per GiB saved). dt_retry_host=true costs +2.2 %
-  (2.0 % per GiB saved; its first step is also about 2.4 s longer). Neither key alone meets the <= 3 % speed gate together with the 10 GB memory gate: D is
+- **Which key costs the speed:** both. **rays_td_old=host is the larger cost** (+3.4 %, 0.46 % per GiB saved). dt_retry_host=true costs +2.2 %
+  (0.48 % per GiB saved, so about the same cost per GiB; its first step is also about 2.4 s longer). Neither key alone meets the <= 3 % speed gate together with the 10 GB memory gate: D is
   -7.4 GiB at +3.4 %, C is -4.7 GiB at +2.2 %.
 - File: prod_1214/memhost_09i233_split.txt (hst compares, per-step times, per-GPU peaks for A/B/C/D/A2). No rst/bin left.
 
