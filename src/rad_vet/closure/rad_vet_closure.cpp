@@ -745,11 +745,9 @@ bool RadiationVet::ClosureRedo() {
   if (!cln_redo_c.is_allocated() || cln_redo_n < 0) return false;
   HrTdAccept();
   auto a = cln_mc, b = cln_redo_c;
-  Real d = 0.0, rn[CLN_NQ][2] = {};
-  // (and face_in's slots: their S/E of a cell dark at the start is the end state's)
-  const int f0 = FiSlot(pmy_pack->pmesh->use_cubed_sphere), nq = b.extent_int(1);
-  for (int n = CLN_D11; n < nq; ++n) {   // D, H+-, J: the closure's moments
-    if (n == CLN_C1 || (n > CLN_J && n < f0)) continue;
+  Real d = 0.0, rn[CLN_J + 1][2] = {};
+  for (int n = CLN_D11; n <= CLN_J; ++n) {   // D, H+-, J: the closure's moments
+    if (n == CLN_C1) continue;
     Real *r = rn[n];
     Kokkos::parallel_reduce("cln_c0d", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                             b.extent(0)*b.extent(2)*b.extent(3)*b.extent(4)),
@@ -762,16 +760,58 @@ bool RadiationVet::ClosureRedo() {
     r[0] = GlobalReduce(r[0], true);
     r[1] = GlobalReduce(r[1], true);
   }
-  for (int n = CLN_D11; n < nq; ++n) {
-    if (n == CLN_C1 || (n > CLN_J && n < f0)) continue;
-    const int n0 = (n < CLN_HP) ? CLN_D11 :
-                   ((n < CLN_C1) ? CLN_HP : ((n < f0) ? CLN_J : f0));
-    const int n1 = (n < CLN_HP) ? CLN_HP :
-                   ((n < CLN_C1) ? CLN_C1 : ((n < f0) ? CLN_J + 1 : nq));
+  for (int n = CLN_D11; n <= CLN_J; ++n) {
+    if (n == CLN_C1) continue;
+    const int n0 = (n < CLN_HP) ? CLN_D11 : ((n < CLN_C1) ? CLN_HP : CLN_J);
+    const int n1 = (n < CLN_HP) ? CLN_HP : ((n < CLN_C1) ? CLN_C1 : CLN_J + 1);
     Real s = 0.0;
     for (int t = n0; t < n1; ++t) s = fmax(s, rn[t][1]);
     s = fmax(rn[n][1], 1.0e-8*s);
     if (s > 0.0) d = fmax(d, rn[n][0]/s);
+  }
+  if (cln_fin) {
+    // face_in's slots (the S/E of a cell dark at the start is the end state's): each over
+    // the cell's own half ranges and itself, not over the mesh, where they are round-off
+    // beside round-off in a laterally uniform star
+    const int f0 = FiSlot(pmy_pack->pmesh->use_cubed_sphere);
+    const int n4 = b.extent(4), n3 = b.extent(3), n2 = b.extent(2);
+    auto rel = KOKKOS_LAMBDA(const int q) {
+      const int i = q%n4, j = (q/n4)%n3, k = (q/(n4*n3))%n2, m = q/(n4*n3*n2);
+      Real h = 0.0, r = 0.0;
+      for (int n = CLN_HP; n < CLN_C1; ++n) h = fmax(h, fabs(Real(b(m,n,k,j,i))));
+      for (int n = f0; n < f0 + CLN_NFI; ++n) {
+        h = fmax(h, fabs(Real(b(m,n,k,j,i))));
+        r = fmax(r, fabs(Real(a(m,n,k,j,i)) - Real(b(m,n,k,j,i))));
+      }
+      return (h > 0.0) ? r/h : 0.0;
+    };
+    Kokkos::MaxLoc<Real, int>::value_type w;
+    Kokkos::parallel_reduce("cln_c0f", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                            b.extent(0)*n2*n3*n4),
+    KOKKOS_LAMBDA(const int q, Kokkos::MaxLoc<Real, int>::value_type &x) {
+      const Real v = rel(q);
+      if (v > x.val) {
+        x.val = v;
+        x.loc = q;
+      }
+    }, Kokkos::MaxLoc<Real, int>(w));
+    const Real fm = GlobalReduce(w.val, true);
+    if (cln_verbose > 0 && fm == w.val && w.val > 0.0) {
+      const int q = w.loc, i = q%n4, j = (q/n4)%n3, k = (q/(n4*n3))%n2;
+      const int m = q/(n4*n3*n2);
+      auto ha = Kokkos::create_mirror_view_and_copy(HostMemSpace(), Kokkos::subview(
+                                                    a, m, Kokkos::ALL, k, j, i));
+      auto hb = Kokkos::create_mirror_view_and_copy(HostMemSpace(), Kokkos::subview(
+                                                    b, m, Kokkos::ALL, k, j, i));
+      std::printf("<rad_vet> face_in redo %d: change %.3e of the cell's own, gid %d "
+                  "(%d,%d,%d), J %.3e -> %.3e, slots", cln_redo_n, w.val,
+                  pmy_pack->gids + m, k, j, i, Real(hb(CLN_J)), Real(ha(CLN_J)));
+      for (int n = f0; n < f0 + CLN_NFI; ++n) {
+        std::printf(" %.2e>%.2e", Real(hb(n)), Real(ha(n)));
+      }
+      std::printf("\n");
+    }
+    d = fmax(d, fm);
   }
   const bool redo = d > 1.0e-3 && cln_redo_n < 20;
   if (global_variable::my_rank == 0) {
