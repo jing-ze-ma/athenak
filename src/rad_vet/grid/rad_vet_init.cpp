@@ -245,6 +245,8 @@ SolveArgs RadiationVet::MakeArgs() {
     x.bc[s] = (bc[s] == VET_IBC_X2FLUX) ? VET_IBC_FLUX :
               ((bc[s] == VET_IBC_OUTFLOW) ? VET_IBC_MARSHAK : bc[s]);
   }
+  x.rfl = false;
+  for (int s = 0; s < 6; ++s) x.rfl = x.rfl || x.bc[s] == VET_IBC_REFLECT;
   x.iflux[0] = iflux_x1min;
   x.iflux[1] = iflux_x1max;
   x.ifx2[0] = ifx2_lo;

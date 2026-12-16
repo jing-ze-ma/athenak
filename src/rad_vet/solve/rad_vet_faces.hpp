@@ -114,8 +114,9 @@ Real ExchangeTemperature(const EOS_Data &eos, const Real d, const Real a,
 //! q = 4: s = 1/r_f (r), cot(theta_f)/(2 r) (theta), so P enters as (1/dx +- s) P_R,L,
 //! the discrete (1/A) d_n(A P).  D = I/3 uniform is exactly steady
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real SphFaceFactor(const SolveArgs &x, const int q, const int dir, const int m,
+Real SphFaceFactor(const SA &x, const int q, const int dir, const int m,
                    const int k, const int j, const int i) {
   if (q == 0) {
     return (dir == 2) ? x.area[2](m,k,j,i)/x.vol(m,k,j,i) : 1.0/x.dxf[dir](m,k,j,i);
@@ -147,8 +148,9 @@ Real SphFaceFactor(const SolveArgs &x, const int q, const int dir, const int m,
 //! cell (k,j,i): 1/dx_d; A_f/V on curved meshes, on the cubed sphere with the hydro's
 //! curved radial area (not the closed vector areas of CsGeometry)
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real DivW(const SolveArgs &x, const int dir, const int m, const int k, const int j,
+Real DivW(const SA &x, const int dir, const int m, const int k, const int j,
           const int i, const int side) {
   if (!x.geo) return InvDx(x, dir, m);
   const auto &a = (x.cub && dir == 0) ? x.ae0 : x.area[dir];
@@ -157,15 +159,17 @@ Real DivW(const SolveArgs &x, const int dir, const int m, const int k, const int
 
 //! \brief divergence of face values fl, fh along dir (DivW); CellVolume: cell volume
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real DivF(const SolveArgs &x, const int dir, const int m, const int k, const int j,
+Real DivF(const SA &x, const int dir, const int m, const int k, const int j,
           const int i, const Real fl, const Real fh) {
   if (!x.geo) return InvDx(x, dir, m)*(fh - fl);
   return DivW(x, dir, m, k, j, i, 1)*fh - DivW(x, dir, m, k, j, i, 0)*fl;
 }
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real CellVolume(const SolveArgs &x, const int m, const int k, const int j, const int i) {
+Real CellVolume(const SA &x, const int m, const int k, const int j, const int i) {
   return x.geo ? x.vol(m,k,j,i) : 1.0/(InvDx(x, 0, m)*InvDx(x, 1, m)*InvDx(x, 2, m));
 }
 
@@ -173,8 +177,9 @@ Real CellVolume(const SolveArgs &x, const int m, const int k, const int j, const
 //! \fn bool CsSeamFace
 //! \brief cubed sphere: true for a panel seam face normal to dir, not next to a vertex
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-bool CsSeamFace(const SolveArgs &x, const int dir, const int m, const int k,
+bool CsSeamFace(const SA &x, const int dir, const int m, const int k,
                 const int j, const int i) {
   if (!x.cub || dir == 0) return false;
   const BoundaryFlag pf = BoundaryFlag::panel;
@@ -193,8 +198,9 @@ bool CsSeamFace(const SolveArgs &x, const int dir, const int m, const int k,
 //! A radial face takes the hydro's r^2 Omega (as V_f), not its vector
 //! area r^2 |S| (|S|/Omega - 1 = O(dtheta^2) varies over the panel)
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real CsNormA(const SolveArgs &x, const int dir, const int m, const int k,
+Real CsNormA(const SA &x, const int dir, const int m, const int k,
              const int j, const int i) {
   if (x.cub && dir == 0) return x.ae0(m,k,j,i);
   if (!CsSeamFace(x, dir, m, k, j, i)) return x.area[dir](m,k,j,i);
@@ -203,8 +209,8 @@ Real CsNormA(const SolveArgs &x, const int dir, const int m, const int k,
   const int ko = lo ? k : kl, jo = lo ? j : jl;
   Real xr = 0.0, rn = 0.0;
   for (int c = 0; c < 3; ++c) {
-    xr += SQR(x.g.At<CLG_X>(m,c,ko,jo,i));
-    rn += x.g.At<CLG_R>(m,c,ko,jo,i)*x.g.At<CLG_N>(m,3*dir+c,k,j,i);
+    xr += SQR(CsG<CLG_X>(x, m,c,ko,jo,i));
+    rn += CsG<CLG_R>(x, m,c,ko,jo,i)*CsG<CLG_N>(x, m,3*dir+c,k,j,i);
   }
   return 0.5*(x.g(m,CLG_F+3,k,j,i) + x.g(m,CLG_F+3,kl,jl,i))/(2.0*std::sqrt(xr)*fabs(rn));
 }
@@ -214,14 +220,15 @@ Real CsNormA(const SolveArgs &x, const int dir, const int m, const int k,
 //! \brief n.D.n of cell (k,j,i), n the normal of face (kf,jf,iff): D_dir,dir off the
 //! cubed sphere
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real FaceDnn(const SolveArgs &x, const int dir, const int m, const int kf,
+Real FaceDnn(const SA &x, const int dir, const int m, const int kf,
              const int jf, const int iff, const int k, const int j, const int i) {
   if (!x.cub) return x.cs(m,CLN_D11+dir,k,j,i);
   Real d = 0.0;
   for (int a = 0; a < 3; ++a) {
     for (int b = 0; b < 3; ++b) {
-      d += x.g.At<CLG_N>(m,3*dir+a,kf,jf,iff)*x.g.At<CLG_N>(m,3*dir+b,kf,jf,iff)*
+      d += CsG<CLG_N>(x, m,3*dir+a,kf,jf,iff)*CsG<CLG_N>(x, m,3*dir+b,kf,jf,iff)*
            x.cs(m,CLN_D11+((a == b) ? a : 2 + a + b),k,j,i);
     }
   }
@@ -238,8 +245,9 @@ Real FaceDnn(const SolveArgs &x, const int dir, const int m, const int kf,
 
 struct FaceMet {Real a, v, s, hr;};
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-FaceMet FaceMetric(const SolveArgs &x, const int dir, const int m, const int k,
+FaceMet FaceMetric(const SA &x, const int dir, const int m, const int k,
                    const int j, const int i) {
   const int kl = k - (dir == 2), jl = j - (dir == 1);
   if (x.cub) {
@@ -257,14 +265,16 @@ FaceMet FaceMetric(const SolveArgs &x, const int dir, const int m, const int k,
 //! as q E_donor, q = memory/E_old_donor, |q| <= c, where its explicit outflow h A/V |mem|
 //! would exceed CLN_MEMUP E_old_donor.  Returns q (> 0: from L, < 0: from R), else 0
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real FaceW(const SolveArgs &x, const int dir, const int m, const int k, const int j,
+Real FaceW(const SA &x, const int dir, const int m, const int k, const int j,
            const int i) {   // (the face's blend weight w; x.hi, x.wz: 0)
   return (x.hi || x.wz) ? 0.0 : x.fc[dir](m,CLF_W,k,j,i);
 }
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real MemoryUpwind(const SolveArgs &x, const int dir, const int m, const int k,
+Real MemoryUpwind(const SA &x, const int dir, const int m, const int k,
                   const int j, const int i, const bool br = false) {
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
   if (!x.hi) {
@@ -302,8 +312,9 @@ int CsSlotQ(const DvceArray5D<Real> &g, const int dir, const int m, const int kf
   return q;
 }
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-int CsSlot(const SolveArgs &x, const int dir, const int m, const int kf,
+int CsSlot(const SA &x, const int dir, const int m, const int kf,
            const int jf, const int iff, const int k, const int j, const int i,
            const bool far, Real &s) {
   s = 1.0;
@@ -321,8 +332,9 @@ int CsSlot(const SolveArgs &x, const int dir, const int m, const int kf,
 //! \brief the rays' half range h+ (pl) or h- of cell (kc,jc,ic) along the normal of face
 //! (k,j,i); cubed sphere: of its own family about the face, with the sign of its normal
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real CellHalf(const SolveArgs &x, const int dir, const int m, const int k, const int j,
+Real CellHalf(const SA &x, const int dir, const int m, const int k, const int j,
               const int i, const int kc, const int jc, const int ic, const bool pl) {
   Real s = 1.0;
   const int q = x.cub ? CsSlot(x, dir, m, k, j, i, kc, jc, ic, false, s)/2 : dir;
@@ -336,8 +348,9 @@ Real CellHalf(const SolveArgs &x, const int dir, const int m, const int k, const
 //! face (k,j,i); x1: the outflow's own k- (CLN_KMX); cubed sphere: as HrPi, half of n.D.n
 //! and of its family's odd part
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real CellHalfK(const SolveArgs &x, const int dir, const int m, const int k, const int j,
+Real CellHalfK(const SA &x, const int dir, const int m, const int k, const int j,
                const int i, const int kc, const int jc, const int ic, const bool pl) {
   if (!x.cub) {
     const Real kp = x.cs(m,KpSlot(false)+4*dir,kc,jc,ic);
@@ -347,7 +360,7 @@ Real CellHalfK(const SolveArgs &x, const int dir, const int m, const int k, cons
   Real s, o = 0.0;   // (s n: the family's normal; k+ - k- about it, times s twice)
   const int q = CsSlot(x, dir, m, k, j, i, kc, jc, ic, false, s)/2;
   for (int c = 0; c < 3; ++c) {
-    o += x.g.At<CLG_N>(m,3*dir+c,k,j,i)*(x.cs(m,CLN_KP+3*q+c,kc,jc,ic) -
+    o += CsG<CLG_N>(x, m,3*dir+c,k,j,i)*(x.cs(m,CLN_KP+3*q+c,kc,jc,ic) -
                                          x.cs(m,CLN_KMC+3*q+c,kc,jc,ic));
   }
   return 0.5*(FaceDnn(x, dir, m, k, j, i, kc, jc, ic) + (pl ? o : -o));
@@ -360,8 +373,9 @@ Real CellHalfK(const SolveArgs &x, const int dir, const int m, const int k, cons
 //! = 1 - (1 - kappa_P/chi)(1 - exp(-tau_d)), tau_d = chi V/A_f; the blend weight is w =
 //! S((g - c0)/(c1 - c0))
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real ThinG(const SolveArgs &x, const int dir, const int m, const int k, const int j,
+Real ThinG(const SA &x, const int dir, const int m, const int k, const int j,
            const int i, const int kk, const int jj, const int ii, const Real hc) {
   const Real ct = x.op(m,VET_OP_T,kk,jj,ii);
   Real ep = (ct > 0.0) ? fmin(x.op(m,VET_OP_P,kk,jj,ii)/ct, 1.0) : 1.0;
@@ -370,7 +384,7 @@ Real ThinG(const SolveArgs &x, const int dir, const int m, const int k, const in
     if (x.cub && dir > 0) {   // (the cell's own family: one w at a seam)
       Real s;
       const int q = CsSlot(x, dir, m, k, j, i, kk, jj, ii, false, s)/2;
-      td = ct*x.g(m,CLG_F+3,kk,jj,ii)/x.g.At<CLG_A>(m,q,kk,jj,ii);
+      td = ct*x.g(m,CLG_F+3,kk,jj,ii)/CsG<CLG_A>(x, m,q,kk,jj,ii);
     }
     ep = 1.0 - (1.0 - ep)*(1.0 - exp(-td));
   }
@@ -385,18 +399,19 @@ Real ThinG(const SolveArgs &x, const int dir, const int m, const int k, const in
 //! spherically symmetric P gives the face no force (the equiangular cells are not mirror
 //! images about it); O(dtheta^2) for a smooth P
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real CsLat(const SolveArgs &x, const int dir, const int m, const int kf,
+Real CsLat(const SA &x, const int dir, const int m, const int kf,
            const int jf, const int iff, const int k, const int j, const int i) {
   Real s, d = 0.0, n[3];   // (off the cubed sphere: q = dir, e_q)
   const int q = x.cub ? CsSlot(x, dir, m, kf, jf, iff, k, j, i, false, s)/2 : dir;
   const int p = (q == 0) ? 1 : 0, pp = (q == 2) ? 1 : 2;
-  for (int c = 0; c < 3; ++c) n[c] = x.cub ? x.g.At<CLG_N>(m,3*dir+c,kf,jf,iff)
+  for (int c = 0; c < 3; ++c) n[c] = x.cub ? CsG<CLG_N>(x, m,3*dir+c,kf,jf,iff)
                                            : (c == q);
   if (x.cub && dir > 0) {
     Real a[3], aa = 0.0, an = 0.0, nn = 0.0;
     for (int c = 0; c < 3; ++c) {
-      a[c] = x.g.At<CLG_X>(m,c,k,j,i);
+      a[c] = CsG<CLG_X>(x, m,c,k,j,i);
       aa += a[c]*a[c];
       an += a[c]*n[c];
     }
@@ -417,13 +432,14 @@ Real CsLat(const SolveArgs &x, const int dir, const int m, const int kf,
 //! \fn Real FaceNormalPart
 //! \brief normal component n.v of work vector v..v+2 of cell (k,j,i) at face (kf,jf,iff)
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real FaceNormalPart(const SolveArgs &x, const int v, const int dir, const int m,
+Real FaceNormalPart(const SA &x, const int v, const int dir, const int m,
                     const int kf, const int jf, const int iff, const int k, const int j,
                     const int i) {
   if (!x.cub) return x.w(m,v+dir,k,j,i);
   Real d = 0.0;
-  for (int b = 0; b < 3; ++b) d += x.g.At<CLG_N>(m,3*dir+b,kf,jf,iff)*x.w(m,v+b,k,j,i);
+  for (int b = 0; b < 3; ++b) d += CsG<CLG_N>(x, m,3*dir+b,kf,jf,iff)*x.w(m,v+b,k,j,i);
   return d;
 }
 
@@ -445,14 +461,15 @@ Real FaceMeanL(const DvceArray2D<Real> &xf, const bool un, const int m, const in
 //! r_-^2), so sum_f S_f = 0 per cell: the rays' r-face area over r_f^2 (vgd_cfa, from
 //! the mesh's inner face: layout invariant along x1); returns DivW's area A
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real CsFaceS(const SolveArgs &x, const int dir, const int m, const int k, const int j,
+Real CsFaceS(const SA &x, const int dir, const int m, const int k, const int j,
              const int i, const int s, Real sv[3], Real &sa) {
   const int kf = k + s*(dir == 2), jf = j + s*(dir == 1), iff = i + s*(dir == 0);
   const Real af = (dir == 0) ? x.ae0(m,kf,jf,iff) : x.area[dir](m,kf,jf,iff);
   sa = 0.0;
   for (int b = 0; b < 3; ++b) {
-    sv[b] = dir ? af*x.g.At<CLG_N>(m,3*dir+b,kf,jf,iff)
+    sv[b] = dir ? af*CsG<CLG_N>(x, m,3*dir+b,kf,jf,iff)
                 : SQR(x.x1f(m,iff))*x.cfa(m,b,k-x.ks,j-x.js);
     sa += sv[b]*sv[b];
   }
@@ -465,10 +482,11 @@ Real CsFaceS(const SolveArgs &x, const int dir, const int m, const int k, const 
 //! \brief the share (CLG_L, CsSeamShift) of the cells next along the seam, (tk, tj), in
 //! the stress of face (k,j,i): every product at a seam face's centre (0 elsewhere)
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real SeamShare(const SolveArgs &x, const int dir, const int m, const int k, const int j,
+Real SeamShare(const SA &x, const int dir, const int m, const int k, const int j,
                const int i, int &tk, int &tj) {
-  const Real lam = (x.cub && dir > 0) ? x.g.At<CLG_L>(m,dir-1,k,j,i) : 0.0;
+  const Real lam = (x.cub && dir > 0) ? CsG<CLG_L>(x, m,dir-1,k,j,i) : 0.0;
   tk = (dir == 1)*((lam > 0.0) ? 1 : -1);
   tj = (dir == 2)*((lam > 0.0) ? 1 : -1);
   return fabs(lam);
@@ -478,16 +496,18 @@ Real SeamShare(const SolveArgs &x, const int dir, const int m, const int k, cons
 //! \fn Real HrLever
 //! \brief spherical polar: the lever of face s in row c (rad_vet_flux.hpp: HrCurv)
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real HrLever(const SolveArgs &x, const int dir, const int c, const int m, const int j,
+Real HrLever(const SA &x, const int dir, const int c, const int m, const int j,
              const int i, const int s) {
   if (!x.sph || c == 0 || dir == 2 || (dir == 1 && c == 1)) return 1.0;
   return (dir == 0) ? x.x1f(m,i+s)/x.x1v(m,i) : x.tg(m,3,j+s)/x.tg(m,2,j);
 }
 
 // (rad_vet_momentum.hpp)
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-void HcTauW(const SolveArgs &x, const int dir, const int m, const int k, const int j,
+void HcTauW(const SA &x, const int dir, const int m, const int k, const int j,
             const int i, Real &wl, Real &wr, Real tg[4], Real *hw = nullptr);
 
 //----------------------------------------------------------------------------------------
@@ -498,8 +518,9 @@ void HcTauW(const SolveArgs &x, const int dir, const int m, const int k, const i
 //! the face's closed vector area S and DivW's area af (CsFaceS), else D_{dir,c}.  The
 //! cross advective flux (FaceCross) takes the same pieces
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real FaceStressW(const SolveArgs &x, const int dir, const int m, const int kf,
+Real FaceStressW(const SA &x, const int dir, const int m, const int kf,
                  const int jf, const int iff) {
   Real wl = 0.5, wr, tg[4];
   if (dir == 0 || !x.cub) {
@@ -509,8 +530,9 @@ Real FaceStressW(const SolveArgs &x, const int dir, const int m, const int kf,
   return wl;
 }
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real FaceStressSide(const SolveArgs &x, const int dir, const int c, const int m,
+Real FaceStressSide(const SA &x, const int dir, const int c, const int m,
                     const int k, const int j, const int i, const Real sv[3],
                     const Real af) {
   if (!x.cub) return x.cs(m,CLN_D11+((dir == c) ? c : 2 + dir + c),k,j,i);
@@ -527,8 +549,9 @@ Real FaceStressSide(const SolveArgs &x, const int dir, const int c, const int m,
 //! family normal (CsSlot) times |S|/A, the values of the cell next along a seam (tk, tj);
 //! else k+ the cell's (KpSlot), k- D - k+ (x1: the outflow's own, CLN_KMX)
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real FaceHalfK(const SolveArgs &x, const int dir, const int c, const int m, const int kf,
+Real FaceHalfK(const SA &x, const int dir, const int c, const int m, const int kf,
                const int jf, const int iff, const int kc, const int jc, const int ic,
                const int tk, const int tj, const bool pl, const Real sv[3],
                const Real sa, const Real af) {
@@ -549,8 +572,9 @@ Real FaceHalfK(const SolveArgs &x, const int dir, const int c, const int m, cons
 }
 
 // (rad_vet_momentum.hpp)
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-void FaceCross(const SolveArgs &x, const int dir, const int m, const int k, const int j,
+void FaceCross(const SA &x, const int dir, const int m, const int k, const int j,
                const int i, Real &cl, Real &cr, Real *own = nullptr);
 
 //----------------------------------------------------------------------------------------
@@ -579,8 +603,9 @@ struct FacePre {
 //! so that E moves with the gas's mass: a jump of the cells' v in a gradient of E carries
 //! no heat (gl: cell L's share in that mean, FaceMeanL)
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-void FaceAdvect(const SolveArgs &x, const int dir, const int m, const int k, const int j,
+void FaceAdvect(const SA &x, const int dir, const int m, const int k, const int j,
                 const int i, Real &ul, Real &ur, Real &gl) {
   gl = (dir == 1) ? FaceMeanL(x.x2f, x.x2w, m, j) :
                     FaceMeanL(x.x1f, x.x1w && dir == 0, m, i);
@@ -605,12 +630,13 @@ void FaceAdvect(const SolveArgs &x, const int dir, const int m, const int k, con
 //! so the interior faces take no further area term; an open r end's half ranges are the
 //! end cell's own and take it there (FaceWeights)
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real AreaRatio(const SolveArgs &x, const int dir, const int m, const int k,
+Real AreaRatio(const SA &x, const int dir, const int m, const int k,
                const int j, const int i, const int kd, const int jd, const int id) {
   if (x.cub && dir > 0) {
     Real sd;
-    return x.g.At<CLG_A>(m,CsSlot(x, dir, m, k, j, i, kd, jd, id, false, sd)/2,
+    return CsG<CLG_A>(x, m,CsSlot(x, dir, m, k, j, i, kd, jd, id, false, sd)/2,
                          kd,jd,id)/x.area[dir](m,k,j,i);
   }
   return (dir == 0) ? x.x1v(m,id)*x.x1v(m,id)/(x.x1f(m,i)*x.x1f(m,i))
@@ -649,15 +675,17 @@ Real FaceChi(const DvceArray5D<Real> &op, const DvceArray2D<Real> &x1f,
 //! h c^2 theta = 1/(1/(c^2 h) + chi_f/c), theta = 1/(1 + h c chi_f) (its memory:
 //! MemoryUpwind)
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real HrDiffusion(const SolveArgs &x, const int dir, const int m, const int k, const int j,
+Real HrDiffusion(const SA &x, const int dir, const int m, const int k, const int j,
                  const int i) {
   return x.h*x.c*x.c*x.fc[dir](m,CLF_TH,k,j,i);
 }
 
 // (rad_vet_momentum.hpp; HcTauW declared above FaceAdvect)
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real HrBeta(const SolveArgs &x, const int e, const int d, const int m, const int k,
+Real HrBeta(const SA &x, const int e, const int d, const int m, const int k,
             const int j, const int i);
 
 //----------------------------------------------------------------------------------------
@@ -665,8 +693,9 @@ Real HrBeta(const SolveArgs &x, const int e, const int d, const int m, const int
 //! \brief al, ar of the (1 - w) share's diffusion: the face-normal momentum's stress
 //! a n.D.n E/v, curved: and its curvature terms
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-void DiffusionWeights(const SolveArgs &x, const int dir, const int m, const int k,
+void DiffusionWeights(const SA &x, const int dir, const int m, const int k,
                       const int j, const int i, const Real w, Real &al, Real &ar,
                       const FacePre *pp = nullptr) {
   if (pp && pp->on) {   // (FacePreFill's parts, the same expressions)
@@ -698,8 +727,9 @@ void DiffusionWeights(const SolveArgs &x, const int dir, const int m, const int 
 //! \brief A/V of face (kf,jf,iff), s = 1 the upper one of cell (k,j,i); cubed sphere: V
 //! the owner's, so the two panels of a seam face agree
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real OwnerAV(const SolveArgs &x, const int dir, const int m, const int kf, const int jf,
+Real OwnerAV(const SA &x, const int dir, const int m, const int kf, const int jf,
              const int iff, const int k, const int j, const int i, const int s) {
   if (!x.cub) return DivW(x, dir, m, k, j, i, s);
   return ((dir == 0) ? x.ae0 : x.area[dir])(m,kf,jf,iff)/x.g(m,CLG_F+3,k,j,i);
@@ -711,8 +741,9 @@ Real OwnerAV(const SolveArgs &x, const int dir, const int m, const int kf, const
 //! f(a, b) = (1 - e^-a)^2 e^-b of their half-cell depths tg (HcTauW): b = f(T, thin) -
 //! f(thin, T), 0 between equal cells; lt: 1 if T is the lower cell
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real SurfaceShare(const SolveArgs &x, const int dir, const int m, const int k,
+Real SurfaceShare(const SA &x, const int dir, const int m, const int k,
                   const int j, const int i, int &lt, Real tg[4]) {
   Real wl, wr;
   HcTauW(x, dir, m, k, j, i, wl, wr, tg);
@@ -724,8 +755,9 @@ Real SurfaceShare(const SolveArgs &x, const int dir, const int m, const int k,
 //! \fn Real SurfaceCap
 //! \brief face_surface: the most of the row's B that T's E* may take through one face
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real SurfaceCap(const SolveArgs &x, const Real b, const Real tau, const Real dnn) {
+Real SurfaceCap(const SA &x, const Real b, const Real tau, const Real dnn) {
   return fmin(b*(1.0 + tau/dnn), 1.0)/(3.0*x.nf);
 }
 
@@ -752,8 +784,9 @@ struct FaceSurf {
   }
 };
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-FaceSurf SurfaceFace(const SolveArgs &x, const int dir, const int m, const int k,
+FaceSurf SurfaceFace(const SA &x, const int dir, const int m, const int k,
                      const int j, const int i) {
   auto bern = [](const Real y) {
     return (fabs(y) < 1.0e-8) ? 1.0 - 0.5*y : fmax(y/expm1(y), 1.0e-30);
@@ -775,7 +808,7 @@ FaceSurf SurfaceFace(const SolveArgs &x, const int dir, const int m, const int k
       if (!x.cub) return x.c*HrBeta(x, CLW_EK, dir, m, kk, jj, ii)/ct;
       Real b = 0.0;   // (cs: the normal part)
       for (int c = 0; c < 3; ++c) {
-        b += x.g.At<CLG_N>(m,3*dir+c,k,j,i)*HrBeta(x, CLW_EK, c, m, kk, jj, ii);
+        b += CsG<CLG_N>(x, m,3*dir+c,k,j,i)*HrBeta(x, CLW_EK, c, m, kk, jj, ii);
       }
       return x.c*b/ct;
     };
@@ -812,8 +845,9 @@ FaceSurf SurfaceFace(const SolveArgs &x, const int dir, const int m, const int k
 //! G); physical boundaries take their boundary form; up: the upwind share phi and
 //! (face_surface) the fluxes of E* and of the beta term
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-bool IsBoundaryFace(const SolveArgs &x, const int dir, const int m, const int k,
+bool IsBoundaryFace(const SA &x, const int dir, const int m, const int k,
                     const int j, const int i);
 
 //----------------------------------------------------------------------------------------
@@ -821,8 +855,9 @@ bool IsBoundaryFace(const SolveArgs &x, const int dir, const int m, const int k,
 //! \brief FacePre of face (k,j,i) normal to dir (x: any of RhsFaces' args, they share
 //! every array); a boundary face is left unfilled
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-void FacePreFill(const SolveArgs &x, const int dir, const int m, const int k,
+void FacePreFill(const SA &x, const int dir, const int m, const int k,
                  const int j, const int i, FacePre &p) {
   p.on = false;
   p.na = p.nc = true;
@@ -857,8 +892,9 @@ void FacePreFill(const SolveArgs &x, const int dir, const int m, const int k,
   p.on = true;
 }
 
+template <typename SA>
 CLEAN_RHS_INLINE KOKKOS_INLINE_FUNCTION
-void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
+void FaceWeights(const SA &x, const int dir, const int m, const int k,
                  const int j, const int i, Real &al, Real &ar, Real *up = nullptr,
                  const FacePre *pp = nullptr) {
   const bool pre = pp && pp->on;
@@ -981,8 +1017,9 @@ void FaceWeights(const SolveArgs &x, const int dir, const int m, const int k,
 //! \fn bool IsBoundaryFace
 //! \brief true for a face on a physical (non-periodic) boundary
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-bool IsBoundaryFace(const SolveArgs &x, const int dir, const int m, const int k,
+bool IsBoundaryFace(const SA &x, const int dir, const int m, const int k,
                     const int j, const int i) {
   const int pos = (dir == 0) ? i : ((dir == 1) ? j : k);
   const int lo = (dir == 0) ? x.is : ((dir == 1) ? x.js : x.ks);
@@ -997,8 +1034,9 @@ bool IsBoundaryFace(const SolveArgs &x, const int dir, const int m, const int k,
 //! MeshBlock edge the neighbour's, one value per face); a panel seam's high face: its
 //! last cell's (CLN_FH, as the ghost's x2 or x3 may be another axis)
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real RayFace(const SolveArgs &x, const int dir, const int m, const int k,
+Real RayFace(const SA &x, const int dir, const int m, const int k,
              const int j, const int i) {
   if (x.cub && dir > 0 && ((dir == 1) ? j > x.je : k > x.ke) &&
       x.mbc(m,2*dir+1) == BoundaryFlag::panel) {
@@ -1013,8 +1051,9 @@ Real RayFace(const SolveArgs &x, const int dir, const int m, const int k,
 //! (interior, MeshBlock, periodic, reflecting); 0 at open, imposed-flux, pole and seam
 //! faces, where the cell itself replaces the ghost (one sided)
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-int TransSide(const SolveArgs &x, const int b, const int m, const int k, const int j,
+int TransSide(const SA &x, const int b, const int m, const int k, const int j,
               const int i, const int s) {
   const int pos = (b == 0) ? i : ((b == 1) ? j : k);
   const int end = s ? ((b == 0) ? x.ie : ((b == 1) ? x.je : x.ke))
@@ -1032,8 +1071,9 @@ int TransSide(const SolveArgs &x, const int b, const int m, const int k, const i
 //! to [0, 2 (P1 - P0)] where E^n is rough (CLN_SEAM_SMOOTH); the clamp case from E^n
 //! keeps the operator linear over the step
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-void CsSeamCoef(const SolveArgs &x, const int n, const int q, const int m,
+void CsSeamCoef(const SA &x, const int n, const int q, const int m,
                 const int k, const int j, const int i, const int si, Real c[3]) {
   const int dk = (q == 2)*si, dj = (q == 1)*si, di = (q == 0)*si;
   auto p = [&](const int o) {
@@ -1058,8 +1098,9 @@ void CsSeamCoef(const SolveArgs &x, const int n, const int q, const int m,
 //! cells (if normal), plus off physical boundaries the transverse part over four cells.
 //! rb (spherical polar x3 faces): adds the torque form's terms at the physical x1 faces
 
+template <typename SA>
 CLEAN_RHS_INLINE CLEAN_HIP_INLINE KOKKOS_INLINE_FUNCTION
-Real FaceStress(const SolveArgs &x, const int e, const int dir, const int m,
+Real FaceStress(const SA &x, const int e, const int dir, const int m,
                 const int k, const int j, const int i, const bool normal,
                 Real *rb = nullptr) {
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
@@ -1158,8 +1199,9 @@ Real FaceStress(const SolveArgs &x, const int e, const int dir, const int m,
 //! \brief flux of the off-diagonal Eddington terms, -(1-w) theta h c^2 d_b(D_{dir,b} E)
 //! for b != dir.  E is work vector e.
 
+template <typename SA>
 CLEAN_RHS_INLINE KOKKOS_INLINE_FUNCTION
-Real FaceCross(const SolveArgs &x, const int e, const int dir, const int m,
+Real FaceCross(const SA &x, const int e, const int dir, const int m,
                const int k, const int j, const int i) {
   if (!x.multi_d || (x.xq >= 0 && !x.hi) || IsBoundaryFace(x, dir, m, k, j, i)) {
     return 0.0;
@@ -1175,8 +1217,9 @@ Real FaceCross(const SolveArgs &x, const int e, const int dir, const int m,
 //! (FaceWeights' and FaceCross' diffusion and MemoryUpwind's memory, without the
 //! 1 - w): the next step's memory F_v^n
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real HrBranch(const SolveArgs &x, const int e, const int dir, const int m, const int k,
+Real HrBranch(const SA &x, const int e, const int dir, const int m, const int k,
               const int j, const int i) {
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
   const FaceMet fm = FaceMetric(x, dir, m, k, j, i);
@@ -1203,8 +1246,9 @@ Real HrBranch(const SolveArgs &x, const int e, const int dir, const int m, const
 //! empty it (bsg inner-wall cells); a rest against the flow (face value
 //! between E_up and E_down, >= 0) and |rest| <= |a_up| E_up are unchanged
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real AdvectCorr(const SolveArgs &x, const int dir, const int m, const int k,
+Real AdvectCorr(const SA &x, const int dir, const int m, const int k,
                 const int j, const int i, const FacePre *pp = nullptr) {
   const int dk = (dir == 2), dj = (dir == 1), di = (dir == 0);
   auto e = [&](const int o) {return x.w(m,CLW_EK,k+o*dk,j+o*dj,i+o*di);};
@@ -1234,8 +1278,9 @@ Real AdvectCorr(const SolveArgs &x, const int dir, const int m, const int k,
 //! max(xl, 0) E_L, donor R max(-xr, 0) E_R; a rest against the flow and one below the
 //! cap are unchanged
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real CrossCorr(const SolveArgs &x, const int dir, const int m, const int k, const int j,
+Real CrossCorr(const SA &x, const int dir, const int m, const int k, const int j,
                const int i, const FacePre *pp = nullptr) {
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
   Real ul, ur, gl, xl, xr;
@@ -1264,8 +1309,9 @@ Real CrossCorr(const SolveArgs &x, const int dir, const int m, const int k, cons
 //! \brief the E-independent face flux: (1-w) theta G (+ lagged terms) inside; the
 //! incoming (beam, bath) or imposed flux on physical boundaries
 
+template <typename SA>
 CLEAN_RHS_INLINE CLEAN_HIP_INLINE KOKKOS_INLINE_FUNCTION
-Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
+Real FaceSource(const SA &x, const int dir, const int m, const int k,
                 const int j, const int i, const Real *phw = nullptr,
                 FacePre *pp = nullptr) {
   const int pos = (dir == 0) ? i : ((dir == 1) ? j : k);
@@ -1360,8 +1406,9 @@ Real FaceSource(const SolveArgs &x, const int dir, const int m, const int k,
 //! CLN_MEMUP E_old,donor, so the RHS stays >= 0 and the operator an M-matrix.  phw: as
 //! FaceSource's
 
+template <typename SA, typename SB>
 CLEAN_RHS_INLINE KOKKOS_INLINE_FUNCTION
-void XSplit(const SolveArgs &x, const SolveArgs &xr, const int dir, const int m,
+void XSplit(const SA &x, const SB &xr, const int dir, const int m,
             const int k, const int j, const int i, const Real *phw,
             FacePre *pp = nullptr) {
   const auto &f = x.fc[dir];
@@ -1429,9 +1476,9 @@ void DirCase(const int dir, const F &f) {
 //! \fn Real FaceFluxBody
 //! \brief FaceFlux's body, inlined: RhsFaces calls it with its face's FacePre (pp)
 
-template <int D = -1>
+template <int D = -1, typename SA>
 KOKKOS_FORCEINLINE_FUNCTION
-Real FaceFluxBody(const SolveArgs &x, const int e, const int dn, const int m,
+Real FaceFluxBody(const SA &x, const int e, const int dn, const int m,
                   const int k, const int j, const int i, const bool with_source,
                   FacePre *pp = nullptr) {
   const int dir = (D < 0) ? dn : D;
@@ -1450,9 +1497,9 @@ Real FaceFluxBody(const SolveArgs &x, const int e, const int dn, const int m,
 //! \brief flux through face (k,j,i) normal to dir for E in work vector e; with_source
 //! adds the E-independent part; D >= 0: dir = D at compile time (DirCase)
 
-template <int D = -1>
+template <int D = -1, typename SA>
 CLEAN_DEVICE_NOINLINE CLEAN_HIP_INLINE KOKKOS_INLINE_FUNCTION
-Real FaceFlux(const SolveArgs &x, const int e, const int dn, const int m,
+Real FaceFlux(const SA &x, const int e, const int dn, const int m,
               const int k, const int j, const int i, const bool with_source) {
   return FaceFluxBody<D>(x, e, dn, m, k, j, i, with_source);
 }
@@ -1461,14 +1508,16 @@ Real FaceFlux(const SolveArgs &x, const int e, const int dn, const int m,
 //! \fn Real FaceFluxCall, FaceStressCall
 //! \brief the face flux and stress as HIP calls, for paths a pass does not take
 
+template <typename SA>
 CLEAN_HIP_NOINLINE KOKKOS_INLINE_FUNCTION
-Real FaceFluxCall(const SolveArgs &x, const int e, const int dir, const int m,
+Real FaceFluxCall(const SA &x, const int e, const int dir, const int m,
                   const int k, const int j, const int i, const bool with_source) {
   return FaceFlux(x, e, dir, m, k, j, i, with_source);
 }
 
+template <typename SA>
 CLEAN_HIP_NOINLINE KOKKOS_INLINE_FUNCTION
-Real FaceStressCall(const SolveArgs &x, const int e, const int dir, const int m,
+Real FaceStressCall(const SA &x, const int e, const int dir, const int m,
                     const int k, const int j, const int i, const bool hi) {
   return FaceStress(x, e, dir, m, k, j, i, hi);
 }

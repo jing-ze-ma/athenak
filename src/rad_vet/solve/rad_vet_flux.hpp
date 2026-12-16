@@ -41,8 +41,9 @@ bool FluxConeCut(const Real ce, const Real f1, const Real f2, const Real f3, Rea
 //! would push along r where nothing varies sideways, and along the layers' own gradient.
 //! fp (face_surface): the opaque cell's E with its share l of E*
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real HrDrop(const SolveArgs &x, const int e, const int dir, const int m, const int k,
+Real HrDrop(const SA &x, const int e, const int dir, const int m, const int k,
             const int j, const int i, const int s, const FaceSurf *fp = nullptr) {
   const int kf = k + s*(dir == 2), jf = j + s*(dir == 1);
   if (!(x.cub && dir > 0) || IsBoundaryFace(x, dir, m, kf, jf, i)) return 0.0;
@@ -66,8 +67,9 @@ Real HrDrop(const SolveArgs &x, const int e, const int dir, const int m, const i
 //! normal what is missing to the normal pressure of spherical polar and Cartesian faces
 //! (tk, tj: of the cells next along a seam, SeamShare)
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real HrSurfN(const SolveArgs &x, const FaceSurf &f, const int e, const int dir,
+Real HrSurfN(const SA &x, const FaceSurf &f, const int e, const int dir,
              const int m, const int kf, const int jf, const int i, const int tk,
              const int tj) {
   const int k = kf + tk, j = jf + tj;
@@ -96,9 +98,9 @@ Real HrSurfN(const SolveArgs &x, const FaceSurf &f, const int e, const int dir,
 //! SurfaceFace, if the caller has it; drop: HrDrop's.  S = false: no face_surface (less
 //! code)
 
-template <bool S = true>
+template <bool S = true, typename SA>
 CLEAN_RHS_INLINE KOKKOS_INLINE_FUNCTION
-Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int m,
+Real HrPi(const SA &x, const int e, const int dir, const int c, const int m,
           const int k, const int j, const int i, const int s,
           const FaceSurf *fp = nullptr, const Real drop = 0.0) {
   const int dk = (dir == 2), dj = (dir == 1), di = (dir == 0);
@@ -204,9 +206,9 @@ Real HrPi(const SolveArgs &x, const int e, const int dir, const int c, const int
 //! \fn void HrPi3
 //! \brief HrPi's three components, the face's state once
 
-template <bool S = true>
+template <bool S = true, typename SA>
 CLEAN_RHS_INLINE KOKKOS_INLINE_FUNCTION
-void HrPi3(const SolveArgs &x, const int e, const int dir, const int m, const int k,
+void HrPi3(const SA &x, const int e, const int dir, const int m, const int k,
            const int j, const int i, const int s, Real p[3]) {
   const int kf = k + s*(dir == 2), jf = j + s*(dir == 1), iff = i + s*(dir == 0);
   FaceSurf f;
@@ -234,8 +236,9 @@ void HrPi3(const SolveArgs &x, const int e, const int dir, const int m, const in
 //! (xc, yc); M_f: CLG_M, an x1 face r_f A_f S/|S| (along S: no isotropic torque).  tz: an
 //! x1 face's own (layered mesh, summed over its sub-faces)
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real CsTorque(const SolveArgs &x, const int dir, const int m, const int k, const int j,
+Real CsTorque(const SA &x, const int dir, const int m, const int k, const int j,
               const int i, const int s, const Real v, const Real xc, const Real yc,
               const Real p0, const Real p1, const Real *tz) {
   const int kf = k + s*(dir == 2), jf = j + s*(dir == 1), iff = i + s*(dir == 0);
@@ -243,8 +246,8 @@ Real CsTorque(const SolveArgs &x, const int dir, const int m, const int k, const
   if (tz) return af*(*tz - xc*p1 + yc*p0);
   Real sv[3], sa;
   CsFaceS(x, dir, m, k, j, i, s, sv, sa);
-  const Real mx = dir ? x.g.At<CLG_M>(m,3*(dir-1),kf,jf,iff) : x.x1f(m,iff)*af*sv[0]/sa;
-  const Real my = dir ? x.g.At<CLG_M>(m,3*(dir-1)+1,kf,jf,iff) : x.x1f(m,iff)*af*sv[1]/sa;
+  const Real mx = dir ? CsG<CLG_M>(x, m,3*(dir-1),kf,jf,iff) : x.x1f(m,iff)*af*sv[0]/sa;
+  const Real my = dir ? CsG<CLG_M>(x, m,3*(dir-1)+1,kf,jf,iff) : x.x1f(m,iff)*af*sv[1]/sa;
   return (mx - af*xc)*p1 - (my - af*yc)*p0;
 }
 
@@ -257,8 +260,9 @@ Real CsTorque(const SolveArgs &x, const int dir, const int m, const int k, const
 //! -(P_tt + P_pp)/r (r) and -cot P_pp/r (theta) in the hydro pressure's area form
 //! dA_r/(2V), dA_th/V, so an isotropic uniform E keeps F = 0 (E = work vector e)
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real HrCurv(const SolveArgs &x, const int e, const int c, const int m, const int k,
+Real HrCurv(const SA &x, const int e, const int c, const int m, const int k,
             const int j, const int i) {
   if (!x.sph || c >= x.nf || c == 2) return 0.0;
   const Real p = x.w(m,e,k,j,i)*(c ? x.cs(m,CLN_D11+2,k,j,i) :

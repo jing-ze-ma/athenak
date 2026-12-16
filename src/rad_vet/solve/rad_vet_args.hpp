@@ -357,6 +357,7 @@ struct SolveArgs {
   bool fdb;                    // face_donor_both (RayFaceDepth)
   Real ftd;                    // face_thick_depth (RayFaceDepth; 0: off)
   bool fsl = true;             //   with its flux of E* (FaceSource)
+  bool rfl = true;             // a reflecting wall on some side of the mesh
   DvceArray4D<Real> vol;       // cell volumes
   DvceArray4D<Real> area[3];   // face areas normal to x1, x2, x3
   DvceArray4D<Real> dxf[3];    // distances between the cell centres across those faces
@@ -377,9 +378,46 @@ struct SolveArgs {
   DvceArray4D<Real> phi, emag;
 };
 
+//----------------------------------------------------------------------------------------
+//! \struct SphArgs
+//! \brief SolveArgs of the 3-D spherical-polar solve with gas (UseSphArgs) with its
+//! switches as constants that hide the members: a kernel on it compiles the one case it
+//! runs, so it needs less stack and fewer spilled registers; the same operations in the
+//! same order.  V: 0 the args, 1 RhsFaces' F^H state, 2 its source args (no donor split).
+//! Adds no data: a SolveArgs pointer is read as one (AsSph)
+
+template <int V = 0>
+struct SphArgs : public SolveArgs {
+  static constexpr bool sph = true, cub = false, str1 = false, geo = true, lay = false;
+  static constexpr bool multi_d = true, three_d = true, ys = true, feedback = true;
+  static constexpr bool fsf = false, fsl = (V != 2), rfl = false, fwc = false, wz = false;
+  static constexpr bool hi = (V == 1), fs = (V == 1);
+  static constexpr int nf = 3, xq = (V == 2) ? -1 : CLF_NF;
+};
+
+inline bool UseSphArgs(const SolveArgs &x) {
+  return x.sph && !x.cub && !x.str1 && x.geo && !x.lay && x.multi_d && x.three_d &&
+         x.ys && x.feedback && !x.fsf && !x.rfl && !x.fwc && !x.wz && !x.hi &&
+         x.nf == 3 && x.xq == CLF_NF;
+}
+
+template <int V = 0>
+inline const SphArgs<V> *AsSph(const SolveArgs *px) {
+  static_assert(sizeof(SphArgs<V>) == sizeof(SolveArgs), "SphArgs adds no data");
+  return static_cast<const SphArgs<V> *>(px);
+}
+
+// the cubed sphere's geometry slot C + n (g.At<C>, for an args type SA)
+template <int C, typename SA>
+KOKKOS_FORCEINLINE_FUNCTION
+Real CsG(const SA &x, const int m, const int n, const int k, const int j, const int i) {
+  return x.g.template At<C>(m,n,k,j,i);
+}
+
 // inverse cell width along x(d+1) of MeshBlock m (a layered mesh: its row's)
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real InvDx(const SolveArgs &x, const int d, const int m) {
+Real InvDx(const SA &x, const int d, const int m) {
   return x.lay ? x.lidx(m,d) : x.idx[d];
 }
 
@@ -415,8 +453,9 @@ void StOff(const int s, int &dk, int &dj, int &di) {   // (the offset of slot s)
 //! \brief gas internal energy of uh at (k,j,i): total less ekin, d phi (etotgrav) and
 //! the magnetic energy, as RadiationVet::Opacity forms it
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real GasEint(const SolveArgs &x, const DvceArray5D<Real> &uh, const Real ekin,
+Real GasEint(const SA &x, const DvceArray5D<Real> &uh, const Real ekin,
              const int m, const int k, const int j, const int i) {
   Real eint = uh(m,IEN,k,j,i) - ekin;
   if (x.etg) eint -= uh(m,IDN,k,j,i)*x.phi(m,k,j,i);
@@ -429,8 +468,9 @@ Real GasEint(const SolveArgs &x, const DvceArray5D<Real> &uh, const Real ekin,
 //! \brief boundary type of side s of MeshBlock m: the mesh's on a physical boundary,
 //! VET_IBC_PERIODIC on a face shared with a MeshBlock or panel
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-int FaceBc(const SolveArgs &x, const int m, const int s) {
+int FaceBc(const SA &x, const int m, const int s) {
   const BoundaryFlag f = x.mbc(m,s);
   return (f == BoundaryFlag::block || f == BoundaryFlag::periodic ||
           f == BoundaryFlag::panel) ? VET_IBC_PERIODIC : x.bc[s];
@@ -440,8 +480,9 @@ int FaceBc(const SolveArgs &x, const int m, const int s) {
 //! \fn bool IsOpenFace
 //! \brief true if side s of MeshBlock m lets the rays' flux through (not wall or flux)
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-bool IsOpenFace(const SolveArgs &x, const int m, const int s) {
+bool IsOpenFace(const SA &x, const int m, const int s) {
   const int bc = FaceBc(x, m, s);
   return bc != VET_IBC_REFLECT && bc != VET_IBC_FLUX;
 }

@@ -204,8 +204,8 @@ static void HrRingSums(MeshBlockPack *pp, const bool shell, const DvceArray5D<Re
 
 struct HrFaceGrid {int nmb1, is, js, ks, n1, n2, n3;};
 
-template <int n>
-static void HrPiFacesDir(const SolveArgs *px, const int e, const DvceArray5D<Real> &pq,
+template <int n, typename SA>
+static void HrPiFacesDir(const SA *px, const int e, const DvceArray5D<Real> &pq,
                          const HrFaceGrid &g) {
   constexpr int di = (n == 0), dj = (n == 1), dk = (n == 2);
   const int nl = (n == 0) ? g.is + g.n1 : ((n == 1) ? g.js + g.n2 : g.ks + g.n3);
@@ -220,6 +220,165 @@ static void HrPiFacesDir(const SolveArgs *px, const int e, const DvceArray5D<Rea
     for (int c = 0; c < 3; ++c) pq_(m,3*n+c,k,j,i) = p[c];
   });
 }
+
+//----------------------------------------------------------------------------------------
+//! \struct HrRow
+//! \brief HrCellFlux's rows: the cell F of cell t of the pack, ps, pa the sums of the
+//! radial momentum the thin share adds.  SA: SolveArgs, or SphArgs' one case
+
+template <typename SA>
+struct HrRow {
+  SA x;
+  int e, is, js, ks, n1, n2, n3;
+  Real q, h;
+  bool stg, slopes, rng;
+  DvceArray5D<Real> u0_, inc, kk, pf, pq, rg;   // (pf, pq: the faces' momentum fluxes)
+
+  KOKKOS_INLINE_FUNCTION
+  void operator()(const int t) const {
+    Real ps = 0.0, pa = 0.0;
+    (*this)(t, ps, pa);
+  }
+
+  KOKKOS_INLINE_FUNCTION
+  void operator()(const int t, Real &ps, Real &pa) const {
+    const bool lay = x.lay, sf = x.fsf, fo = !sf && !x.cub;   // (as HrCellFlux's)
+    const int i = is + t % n1, j = js + (t/n1) % n2, k = ks + (t/(n1*n2)) % n3;
+    const int m = t/(n1*n2*n3);
+    // (F^n: u0's, the stage's old vector; cs: Cartesian from the frame of y)
+    Real fn[3];
+    for (int c = 0; c < 3; ++c) {
+      fn[c] = u0_(m,VET_F1+c,k,j,i) + (stg ? inc(m,VET_T2_F1+c,k,j,i) : 0.0);
+    }
+    ToHydroFrame(x, m, k, j, i, fn, true);
+    // (the thin share, 0 < w < 1, relaxes F to c E g at the cell's light crossing,
+    // sx = 1/(c dl) of all its faces (CellThinW), alongside chi_T/c:
+    //  F (q + chi_T/c + w sx) = q F^n + (1-w) (ae - div Pi) + w (chi_T/c + sx) T,
+    // T = c E g: a static state's F at any dt (WB); w = 1: F = T.  ae: chi_T a E/c and
+    // the beta term, not in w's part: the rays' lab flux T holds them)
+    const Real ct = x.op(m,VET_OP_T,k,j,i)/x.c, dd = q + ct;
+    Real sx;
+    const Real w = CellThinW(x, m, k, j, i, sx);
+    // the L_z R V dF h dd that the thin share takes off a cell's F_phi, per ring (rg:
+    // N = R V dd dF, D = R V dd w R, w R): measured (HRFLUX), not returned
+    auto lz_back = [&](const Real w, const Real rc, const Real v, const Real df) {
+      if (!rng) return;
+      const Real a = rc*v*dd;
+      rg(m,0,k-ks,j-js,i-is) = a*df;
+      rg(m,1,k-ks,j-js,i-is) = a*w*rc;
+      rg(m,2,k-ks,j-js,i-is) = w*rc;
+    };
+    Real ae[3];
+    for (int c = 0; c < 3; ++c) {
+      ae[c] = x.feedback ? ct*x.w(m,CLW_A1+c,k,j,i)*x.w(m,e,k,j,i) +
+                           HrBeta(x, e, c, m, k, j, i) : 0.0;
+    }
+    Real pi[3][2][3];   // (each face's momentum flux once)
+    for (int dir = 0; dir < x.nf && !sf; ++dir) {
+      for (int s = 0; s < 2; ++s) {
+        if (lay && dir == 0) {
+          for (int c = 0; c < 3; ++c) {
+            pi[0][s][c] = pf(m,c,k,j,i+s)/((x.sph && c == 2) ? x.tg(m,2,j) : 1.0);
+          }
+        } else if (fo) {
+          continue;   // (read from pq in the divergence below)
+        } else {
+          HrPi3<false>(x, e, dir, m, k, j, i, s, pi[dir][s]);
+        }
+      }
+    }
+    for (int c = 0; c < 3; ++c) {
+      Real dv = sf ? x.fcell(m,c,k,j,i) : 0.0;
+      for (int dir = 0; dir < x.nf && !sf; ++dir) {
+        const bool q1 = fo && !(lay && dir == 0);   // (pq: the face kernels' HrPi)
+        const int dk = (dir == 2), dj = (dir == 1), di = (dir == 0);
+        const Real ph = q1 ? pq(m,3*dir+c,k+dk,j+dj,i+di) : pi[dir][1][c];
+        const Real pl = q1 ? pq(m,3*dir+c,k,j,i) : pi[dir][0][c];
+        dv += x.geo ? DivW(x, dir, m, k, j, i, 1)*HrLever(x, dir, c, m, j, i, 1)*ph -
+                      DivW(x, dir, m, k, j, i, 0)*HrLever(x, dir, c, m, j, i, 0)*pl
+                    : (ph - pl)*InvDx(x, dir, m);
+      }
+      dv -= HrCurv(x, e, c, m, k, j, i);
+      const Real fo = fn[c];
+      // (the comoving source chi_T (F - a E)/c, a = v + D v (AdvectiveCoefficients), and
+      // the beta term HrBeta, as the face rows: a moving opaque cell carries a E)
+      x.fcell(m,c,k,j,i) = (q*fo - dv + ae[c])/dd;
+      // (sph, slab: the thin share w of the rays' own flux factor times c E, all
+      // faces' w (CellThinW); its momentum is not exact (the thin-share exception);
+      // sph phi's L_z: ring, as cs)
+      if (!x.cub) {   // (sph and the slab)
+        Real tg = x.c*x.w(m,e,k,j,i)*x.fray(m,c,k,j,i);
+        // (a reflecting face (FaceSource's F = 0): the cell F as CellVector's mean of its
+        // faces, the other face's energy flux; not c E g of a lagged g)
+        const int p = c ? (c == 1 ? j : k) : i, d3[3] = {c == 0, c == 1, c == 2};
+        const bool rl = c < x.nf && p == (c ? (c == 1 ? x.js : x.ks) : x.is) &&
+                        FaceBc(x, m, 2*c) == VET_IBC_REFLECT;
+        const bool rh = c < x.nf && p == (c ? (c == 1 ? x.je : x.ke) : x.ie) &&
+                        FaceBc(x, m, 2*c + 1) == VET_IBC_REFLECT;
+        if (x.rfl && (rl || rh)) {
+          tg = 0.5*(rl ? 0.0 : FaceFlux(x, e, c, m, k, j, i, true)) + 0.5*(rh ? 0.0 :
+               FaceFlux(x, e, c, m, k + d3[2], j + d3[1], i + d3[0], true));
+        }
+        // (the rate sx/(1 - w): continuous into w = 1's F = T; a jump there loses the
+        // sdirk2 order where w reaches 1)
+        const Real sw = (w < 1.0) ? sx/(1.0 - w) : 0.0;
+        const Real df = (w < 1.0) ?
+            w*(q*fo + (ct + sw)*tg - (dd + sw)*x.fcell(m,c,k,j,i))/(dd + w*sw) :
+            tg - x.fcell(m,c,k,j,i);
+        x.fcell(m,c,k,j,i) += df;
+        const Real v = CellVolume(x, m, k, j, i), a = (c == 0) ? v*df*h*dd : 0.0;
+        ps += a;
+        pa += fabs(a);
+        if (c == 2 && x.sph) lz_back(w, x.x1v(m,i)*x.tg(m,2,j), v, df);
+      }
+      if (slopes && !x.cub) kk(m,VET_T2_F1+c,k,j,i) = (x.fcell(m,c,k,j,i) - fo)/h;
+    }
+    if (!x.cub) return;
+    // (cs: the thin share of all three components, the rays' g in the frame of y
+    // (CsFrame): no phi symmetry holds a vacuum cell's F_phi; phi's L_z: ring)
+    Real qf[3][3], rh[3];
+    const Real rc = CsFrame(x, m, k, j, i, qf);
+    for (int c = 0; c < 3; ++c) rh[c] = qf[0][c];
+    // (cs, L_z: each face's torque with its own lever in place of the rows', CsTorque:
+    // the difference goes into F_phi, so L_z telescopes; radial momentum unchanged;
+    // face_surface: in div Pi already)
+    Real dl = 0.0;
+    const Real v = CellVolume(x, m, k, j, i);
+    const Real xc = x.x1v(m,i)*rh[0], yc = x.x1v(m,i)*rh[1];
+    for (int dir = 0; dir < x.nf && !sf; ++dir) {
+      for (int s = 0; s < 2; ++s) {
+        const bool x1l = lay && dir == 0;
+        dl += (s ? 1.0 : -1.0)*CsTorque(x, dir, m, k, j, i, s, v, xc, yc, pi[dir][s][0],
+                                        pi[dir][s][1], x1l ? &pf(m,3,k,j,i+s) : nullptr);
+      }
+    }
+    // (as a force density in the rows, before the thin share: the gas's absorption of it
+    // included)
+    const Real dq = dl/(v*rc*dd);
+    for (int c = 0; c < 3; ++c) x.fcell(m,c,k,j,i) -= dq*qf[2][c];
+    for (int b = 0; b < 3; ++b) {
+      Real fb = 0.0, nb = 0.0;
+      for (int c = 0; c < 3; ++c) {
+        fb += qf[b][c]*x.fcell(m,c,k,j,i);
+        nb += qf[b][c]*q*fn[c];
+      }
+      const Real tg = x.c*x.w(m,e,k,j,i)*x.fray(m,b,k,j,i);
+      const Real sw = (w < 1.0) ? sx/(1.0 - w) : 0.0;   // (as above)
+      const Real df = (w < 1.0) ? w*(nb + (ct + sw)*tg - (dd + sw)*fb)/(dd + w*sw) :
+                                  tg - fb;
+      for (int c = 0; c < 3; ++c) x.fcell(m,c,k,j,i) += df*qf[b][c];
+      const Real a = v*df*h*dd;
+      if (b == 0) {ps += a; pa += fabs(a);}
+      if (b == 2) lz_back(w, rc, v, df);
+    }
+    Real sl[3];   // (the slopes in the frame of y, as u0's F)
+    for (int c = 0; c < 3; ++c) {
+      sl[c] = (x.fcell(m,c,k,j,i) - fn[c])/h;
+    }
+    ToHydroFrame(x, m, k, j, i, sl);
+    for (int c = 0; c < 3 && slopes; ++c) kk(m,VET_T2_F1+c,k,j,i) = sl[c];
+  }
+};
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrCellFlux
@@ -293,9 +452,15 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
   const SolveArgs *px = (sf || fo) ? DevArgs(x, 0) : nullptr;
   if (fo) {   // (one kernel per direction, n a template argument: HrPiFacesDir)
     const HrFaceGrid g{nmb1, is, js, ks, n1, n2, n3};
-    if (!lay) HrPiFacesDir<0>(px, e, pq, g);
-    if (x.nf > 1) HrPiFacesDir<1>(px, e, pq, g);
-    if (x.nf > 2) HrPiFacesDir<2>(px, e, pq, g);
+    if (UseSphArgs(x)) {
+      HrPiFacesDir<0>(AsSph(px), e, pq, g);
+      HrPiFacesDir<1>(AsSph(px), e, pq, g);
+      HrPiFacesDir<2>(AsSph(px), e, pq, g);
+    } else {
+      if (!lay) HrPiFacesDir<0>(px, e, pq, g);
+      if (x.nf > 1) HrPiFacesDir<1>(px, e, pq, g);
+      if (x.nf > 2) HrPiFacesDir<2>(px, e, pq, g);
+    }
   }
   for (int dir = 0; sf && dir < x.nf; ++dir) {
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
@@ -337,153 +502,26 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
       for (int c = 0; c < 3; ++c) x.fcell(m,c,k,j,i) += dl/(v*rc)*qf[2][c];
     });
   }
-  auto row = KOKKOS_LAMBDA(const int t, Real &ps, Real &pa) {
-    const int i = is + t % n1, j = js + (t/n1) % n2, k = ks + (t/(n1*n2)) % n3;
-    const int m = t/(n1*n2*n3);
-    // (F^n: u0's, the stage's old vector; cs: Cartesian from the frame of y)
-    Real fn[3];
-    for (int c = 0; c < 3; ++c) {
-      fn[c] = u0_(m,VET_F1+c,k,j,i) + (stg ? inc(m,VET_T2_F1+c,k,j,i) : 0.0);
-    }
-    ToHydroFrame(x, m, k, j, i, fn, true);
-    // (the thin share, 0 < w < 1, relaxes F to c E g at the cell's light crossing,
-    // sx = 1/(c dl) of all its faces (CellThinW), alongside chi_T/c:
-    //  F (q + chi_T/c + w sx) = q F^n + (1-w) (ae - div Pi) + w (chi_T/c + sx) T,
-    // T = c E g: a static state's F at any dt (WB); w = 1: F = T.  ae: chi_T a E/c and
-    // the beta term, not in w's part: the rays' lab flux T holds them)
-    const Real ct = x.op(m,VET_OP_T,k,j,i)/x.c, dd = q + ct;
-    Real sx;
-    const Real w = CellThinW(x, m, k, j, i, sx);
-    // the L_z R V dF h dd that the thin share takes off a cell's F_phi, per ring (rg:
-    // N = R V dd dF, D = R V dd w R, w R): measured (HRFLUX), not returned
-    auto lz_back = [&](const Real w, const Real rc, const Real v, const Real df) {
-      if (!rng) return;
-      const Real a = rc*v*dd;
-      rg(m,0,k-ks,j-js,i-is) = a*df;
-      rg(m,1,k-ks,j-js,i-is) = a*w*rc;
-      rg(m,2,k-ks,j-js,i-is) = w*rc;
-    };
-    Real ae[3];
-    for (int c = 0; c < 3; ++c) {
-      ae[c] = x.feedback ? ct*x.w(m,CLW_A1+c,k,j,i)*x.w(m,e,k,j,i) +
-                           HrBeta(x, e, c, m, k, j, i) : 0.0;
-    }
-    Real pi[3][2][3];   // (each face's momentum flux once)
-    for (int dir = 0; dir < x.nf && !sf; ++dir) {
-      for (int s = 0; s < 2; ++s) {
-        if (lay && dir == 0) {
-          for (int c = 0; c < 3; ++c) {
-            pi[0][s][c] = pf(m,c,k,j,i+s)/((x.sph && c == 2) ? x.tg(m,2,j) : 1.0);
-          }
-        } else if (fo) {
-          continue;   // (read from pq in the divergence below)
-        } else {
-          HrPi3<false>(x, e, dir, m, k, j, i, s, pi[dir][s]);
-        }
-      }
-    }
-    for (int c = 0; c < 3; ++c) {
-      Real dv = sf ? x.fcell(m,c,k,j,i) : 0.0;
-      for (int dir = 0; dir < x.nf && !sf; ++dir) {
-        const bool q1 = fo && !(lay && dir == 0);   // (pq: the face kernels' HrPi)
-        const int dk = (dir == 2), dj = (dir == 1), di = (dir == 0);
-        const Real ph = q1 ? pq(m,3*dir+c,k+dk,j+dj,i+di) : pi[dir][1][c];
-        const Real pl = q1 ? pq(m,3*dir+c,k,j,i) : pi[dir][0][c];
-        dv += x.geo ? DivW(x, dir, m, k, j, i, 1)*HrLever(x, dir, c, m, j, i, 1)*ph -
-                      DivW(x, dir, m, k, j, i, 0)*HrLever(x, dir, c, m, j, i, 0)*pl
-                    : (ph - pl)*InvDx(x, dir, m);
-      }
-      dv -= HrCurv(x, e, c, m, k, j, i);
-      const Real fo = fn[c];
-      // (the comoving source chi_T (F - a E)/c, a = v + D v (AdvectiveCoefficients), and
-      // the beta term HrBeta, as the face rows: a moving opaque cell carries a E)
-      x.fcell(m,c,k,j,i) = (q*fo - dv + ae[c])/dd;
-      // (sph, slab: the thin share w of the rays' own flux factor times c E, all
-      // faces' w (CellThinW); its momentum is not exact (the thin-share exception);
-      // sph phi's L_z: ring, as cs)
-      if (!x.cub) {   // (sph and the slab)
-        Real tg = x.c*x.w(m,e,k,j,i)*x.fray(m,c,k,j,i);
-        // (a reflecting face (FaceSource's F = 0): the cell F as CellVector's mean of its
-        // faces, the other face's energy flux; not c E g of a lagged g)
-        const int p = c ? (c == 1 ? j : k) : i, d3[3] = {c == 0, c == 1, c == 2};
-        const bool rl = c < x.nf && p == (c ? (c == 1 ? x.js : x.ks) : x.is) &&
-                        FaceBc(x, m, 2*c) == VET_IBC_REFLECT;
-        const bool rh = c < x.nf && p == (c ? (c == 1 ? x.je : x.ke) : x.ie) &&
-                        FaceBc(x, m, 2*c + 1) == VET_IBC_REFLECT;
-        if (rl || rh) {
-          tg = 0.5*(rl ? 0.0 : FaceFlux(x, e, c, m, k, j, i, true)) + 0.5*(rh ? 0.0 :
-               FaceFlux(x, e, c, m, k + d3[2], j + d3[1], i + d3[0], true));
-        }
-        // (the rate sx/(1 - w): continuous into w = 1's F = T; a jump there loses the
-        // sdirk2 order where w reaches 1)
-        const Real sw = (w < 1.0) ? sx/(1.0 - w) : 0.0;
-        const Real df = (w < 1.0) ?
-            w*(q*fo + (ct + sw)*tg - (dd + sw)*x.fcell(m,c,k,j,i))/(dd + w*sw) :
-            tg - x.fcell(m,c,k,j,i);
-        x.fcell(m,c,k,j,i) += df;
-        const Real v = CellVolume(x, m, k, j, i), a = (c == 0) ? v*df*h*dd : 0.0;
-        ps += a;
-        pa += fabs(a);
-        if (c == 2 && x.sph) lz_back(w, x.x1v(m,i)*x.tg(m,2,j), v, df);
-      }
-      if (slopes && !x.cub) kk(m,VET_T2_F1+c,k,j,i) = (x.fcell(m,c,k,j,i) - fo)/h;
-    }
-    if (!x.cub) return;
-    // (cs: the thin share of all three components, the rays' g in the frame of y
-    // (CsFrame): no phi symmetry holds a vacuum cell's F_phi; phi's L_z: ring)
-    Real qf[3][3], rh[3];
-    const Real rc = CsFrame(x, m, k, j, i, qf);
-    for (int c = 0; c < 3; ++c) rh[c] = qf[0][c];
-    // (cs, L_z: each face's torque with its own lever in place of the rows', CsTorque:
-    // the difference goes into F_phi, so L_z telescopes; radial momentum unchanged;
-    // face_surface: in div Pi already)
-    Real dl = 0.0;
-    const Real v = CellVolume(x, m, k, j, i);
-    const Real xc = x.x1v(m,i)*rh[0], yc = x.x1v(m,i)*rh[1];
-    for (int dir = 0; dir < x.nf && !sf; ++dir) {
-      for (int s = 0; s < 2; ++s) {
-        const bool x1l = lay && dir == 0;
-        dl += (s ? 1.0 : -1.0)*CsTorque(x, dir, m, k, j, i, s, v, xc, yc, pi[dir][s][0],
-                                        pi[dir][s][1], x1l ? &pf(m,3,k,j,i+s) : nullptr);
-      }
-    }
-    // (as a force density in the rows, before the thin share: the gas's absorption of it
-    // included)
-    const Real dq = dl/(v*rc*dd);
-    for (int c = 0; c < 3; ++c) x.fcell(m,c,k,j,i) -= dq*qf[2][c];
-    for (int b = 0; b < 3; ++b) {
-      Real fb = 0.0, nb = 0.0;
-      for (int c = 0; c < 3; ++c) {
-        fb += qf[b][c]*x.fcell(m,c,k,j,i);
-        nb += qf[b][c]*q*fn[c];
-      }
-      const Real tg = x.c*x.w(m,e,k,j,i)*x.fray(m,b,k,j,i);
-      const Real sw = (w < 1.0) ? sx/(1.0 - w) : 0.0;   // (as above)
-      const Real df = (w < 1.0) ? w*(nb + (ct + sw)*tg - (dd + sw)*fb)/(dd + w*sw) :
-                                  tg - fb;
-      for (int c = 0; c < 3; ++c) x.fcell(m,c,k,j,i) += df*qf[b][c];
-      const Real a = v*df*h*dd;
-      if (b == 0) {ps += a; pa += fabs(a);}
-      if (b == 2) lz_back(w, rc, v, df);
-    }
-    Real sl[3];   // (the slopes in the frame of y, as u0's F)
-    for (int c = 0; c < 3; ++c) {
-      sl[c] = (x.fcell(m,c,k,j,i) - fn[c])/h;
-    }
-    ToHydroFrame(x, m, k, j, i, sl);
-    for (int c = 0; c < 3 && slopes; ++c) kk(m,VET_T2_F1+c,k,j,i) = sl[c];
-  };
   const int nt = (nmb1 + 1)*n3*n2*n1;
 #ifndef ATHENA_LB_HRCF   // (build-time register cap of the rows, as ATHENA_LB_DRAG)
 #define ATHENA_LB_HRCF 2
 #endif
   using HrPol = Kokkos::RangePolicy<DevExeSpace,
                                     Kokkos::LaunchBounds<256, ATHENA_LB_HRCF>>;
-  if (diag) {
-    Kokkos::parallel_reduce("cln_hrcf", HrPol(DevExeSpace(), 0, nt), row, dp[0], dp[1]);
+  auto rows = [&](const auto &xa) {
+    using SA = std::decay_t<decltype(xa)>;
+    const HrRow<SA> row{xa, e, is, js, ks, n1, n2, n3, q, h, stg, slopes, rng, u0_, inc,
+                        kk, pf, pq, rg};
+    if (diag) {
+      Kokkos::parallel_reduce("cln_hrcf", HrPol(DevExeSpace(), 0, nt), row, dp[0], dp[1]);
+    } else {
+      Kokkos::parallel_for("cln_hrcf", HrPol(DevExeSpace(), 0, nt), row);
+    }
+  };
+  if (UseSphArgs(x)) {
+    rows(*AsSph(&x));
   } else {
-    Kokkos::parallel_for("cln_hrcf", HrPol(DevExeSpace(), 0, nt),
-    KOKKOS_LAMBDA(const int t) {Real ps = 0.0, pa = 0.0; row(t, ps, pa);});
+    rows(x);
   }
   Real tq = 0.0;
   if (rng) {   // (the rings' thin-share torque sum tq, printed below)
