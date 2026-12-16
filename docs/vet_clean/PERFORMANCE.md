@@ -134,8 +134,8 @@ How the parts were assigned (M20 BSG, M35 MMS, M35 ZAMS: the NVIDIA profiler, re
 
 ## 4. Memory per GPU, time per step and file size
 
-The whole t9l62 star on 4 H200 (8 MeshBlocks), 12 steps of a fresh start without `face_in`. MiB as the
-code prints it:
+The whole t9l62 star on 4 H200 (8 MeshBlocks), 12 steps of a fresh start without `face_in`. The peak
+is in MiB (98467 MiB = 96.2 GiB):
 
 | build | `rays_td_old`, `dt_retry_host` | s per step | peak per GPU [MiB] |
 |---|---|---|---|

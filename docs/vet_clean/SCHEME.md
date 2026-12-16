@@ -878,18 +878,20 @@ $l \approx 2\pi/0.064$ = 98. Its layer is therefore made for shorter waves. It i
 deep at $l$ = 64 and 2.3 $\lambda_g$ at $l$ = 98 (it would be 0.38 $\lambda_g$ at $l$ = 16, which
 the wedge cannot hold).
 
-**How much it absorbs.** Measured in the bsg column with the gas alone (no radiation), one gravity
-wave of degree $l$ = 12 and frequency $N/3$ sent at the wall, reflected over incoming amplitude:
+**How much it absorbs.** Measured in the lower part of the bsg column, with the gas alone (the
+radiation force held fixed). One gravity wave of degree $l$ = 12 and frequency $N/3$ is sent at the
+wall; the table gives the reflected over the incoming amplitude (with a layer it was steady over the
+last 2 to 4 periods of the run):
 
 | layer | measured | linear theory |
 |---|---|---|
-| none | 0.56 | 1 |
+| none | 0.56, still rising | 1 |
 | $g_{\max}$ = 3 | 0.067 | 0.111 |
 | $g_{\max}$ = 1 | 0.020 | 0.026 |
 
 More damping is not better: a rate that rises too steeply is itself an obstacle that reflects the
-wave. bsg therefore takes $g_{\max}$ = 1. (Without a layer the grid already loses part of the wave,
-which is why the first row is below 1.) The value for the other three decks, 3, has not been
+wave. bsg therefore takes $g_{\max}$ = 1. (The run without a layer had not yet reached its
+final value.) The value for the other three decks, 3, has not been
 measured in this way.
 
 **How fine the boundary cells must be: dr <= H_p/3 at the bottom.** A hydrostatic background
@@ -1115,8 +1117,13 @@ An evolved star needs more, because more shells are swept. At step 12 the `ON` b
 double one to 8e-8 in `L_top` and 1e-7 in `L_int`, and a restart of it was bitwise.
 
 The restart file of the `ON` run was 108 GB after 6 steps. A file of an earlier double run of this
-star had 198 GB. On small pieces of the star a packed file (`<output>/compress = true`, without loss)
-had 0.41 of the plain double size.
+star had 198 GB. Files can also be packed
+without loss (`<output>/compress = true`). On two evolved pieces of the star:
+
+| file | size over the plain double file |
+|---|---|
+| double, packed | 0.69-0.70 |
+| `ON`, packed | 0.41 (0.61 of the plain `ON` file) |
 
 **The production launch uses `ON`**, with the host keys off in all four decks.
 

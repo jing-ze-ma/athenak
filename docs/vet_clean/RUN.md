@@ -106,14 +106,14 @@ file stores, so such a file cannot be restarted.
 
 - A restart file of the whole t9l62 star has 108 GB with `-D Athena_VET_RAY_FLOAT=ON` (after 6
   steps; 60 GB at step 0); a file of an earlier double run had 198 GB. Most of it is the ray
-  intensities of the last two steps. Packed (`compress = true`), small pieces of the star had 0.41 of
-  the plain double size.
+  intensities of the last two steps. Packed (`compress = true`), evolved pieces of
+  the star had 0.41 of the plain double size with that build, and 0.69-0.70 in double.
 - With `-D Athena_VET_RAY_FLOAT=ON` each array is written as it is held in memory: the ray
   intensities in 5 bytes per value, the kept closure moments in float, the rest in double. This is
   exact, so the restart is bitwise. A double build of the same code reads such a file and goes on
   in double.
 - **Do not go the other way.** A double file read by the `ON` build is rounded at the start, without
-  a message. Binaries without the 5-byte form (before commit f034ff1c5) stop at a file of the `ON`
+  a message. Binaries without the 5-byte form (before commit ff2302048) stop at a file of the `ON`
   build with "the <rad_vet> sdirk2 header of this restart file is broken". The file is not damaged:
   restart it with a newer binary.
 - `<outputN>/compress = true` (for `file_type = rst` and `bin`; off unless named) writes a
