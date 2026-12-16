@@ -10,12 +10,12 @@ path from download to a checked binary see [QUICKSTART.md](QUICKSTART.md).
 ```bash
 git clone <this repository> athenak
 cd athenak
-git checkout vet-clean-release
+git checkout prodnext
 git submodule update --init kokkos       # Kokkos 4.6.2, pinned by the repository
 ```
 
 On a cluster, build inside a compute job (`srun`/`salloc`), not on a login node: many sites
-limit login-node CPU time (NCSA DeltaAI kills processes after 30 CPU-minutes), and one file
+limit login-node CPU time, and one file
 of a CUDA build (`rays/sc_sph_sweep.cpp`) takes about 12 min of nvcc alone.
 
 ## 2. Options that matter for this scheme
@@ -27,7 +27,7 @@ of a CUDA build (`rays/sc_sph_sweep.cpp`) takes about 12 min of nvcc alone.
 | `Athena_ENABLE_MPI` | `ON` | Multi-rank runs. The CPU test suite also runs fine with MPI on. |
 | `Athena_ENABLE_OPENMP` | `ON` on CPU | OpenMP threads inside a rank (the test suite uses 4 per run). |
 | `Athena_VET_VGD_NMAX` | `4096` on CPU, default (432) or `512` on GPU | The largest number of ray directions of the VET closure. The star decks use 126; the test decks use up to 512. |
-| `Athena_VET_RAY_FLOAT` | `OFF` | `ON`: smaller ray storage (arithmetic stays double): the rays kept between steps in 5 bytes (2e-10 relative), the closure's moment history in float. Plain float rays are not offered: they lose the second order in time at small steps. Results differ from the double build by round-off; check L_int, L_top and Lz_tot of a star against it |
+| `Athena_VET_RAY_FLOAT` | `OFF` | `ON`: smaller ray storage (arithmetic stays double): the rays kept between steps in 5 bytes (2e-10 relative), the closure's moment history in float. Plain float rays are not offered: they lose the second order in time at small steps. Results differ from the double build by round-off. Choose it at the start of a run: a double run cannot be continued with it ([SCHEME.md](SCHEME.md), section 6) |
 | `PROBLEM` | unset (built-in problem generators) or `star_vet` | The test suite uses only built-in generators (`rad_vet_beam`). The star decks need `-D PROBLEM=star_vet`. |
 
 A binary built with `-D PROBLEM=<name>` runs only that problem generator: a
@@ -53,7 +53,8 @@ Tested on an Intel Xeon IceLake cluster (72 cores per node) with
 `module load gcc/13 openmpi/4.1 cmake/3.30`; the configure step takes 10 s and `make -j 72`
 takes 81 s.
 
-For the star problem generator (production) add `-D PROBLEM=star_vet -D Athena_VET_RAY_FLOAT=ON`.
+For the star problem generator add `-D PROBLEM=star_vet`, and `-D Athena_VET_RAY_FLOAT=ON` for the
+smaller ray storage (less GPU memory; without it everything is double).
 
 ## 4. NVIDIA GPUs (CUDA)
 
@@ -71,8 +72,8 @@ make -C build_cuda -j 32 athena
 ```
 
 `<ARCH>` is `AMPERE80` for A100, `HOPPER90` for H100 / H200 / GH200.
-On both architectures the gd sweep's shell kernel uses launch bounds `<128, 5>` (`VET_VGD_CUDA_LB=2`). The results are bitwise identical to plain launches (`-D CMAKE_CXX_FLAGS="... -DVET_VGD_CUDA_LB=0"`), and faster: 1.6-1.7x on A100, 12 % on the H200 BSG run (Caltech 08r).
-The shell kernel's upwind-corner prefetch (`VET_VGD_SHELL_PREFETCH`) defaults to 2 on Hopper and 1 elsewhere, which is the faster form on each architecture (H200 1-4 %, Caltech 08zc). All forms are bitwise identical.
+On both architectures the gd sweep's shell kernel uses launch bounds `<128, 5>` (`VET_VGD_CUDA_LB=2`). The results are bitwise identical to plain launches (`-D CMAKE_CXX_FLAGS="... -DVET_VGD_CUDA_LB=0"`), and faster: 1.6-1.7x on A100, 12 % on an H200 run of the BSG.
+The shell kernel's upwind-corner prefetch (`VET_VGD_SHELL_PREFETCH`) defaults to 2 on Hopper and 1 elsewhere, which is the faster form on each architecture (1-4 % on H200). All forms are bitwise identical.
 `Kokkos_ENABLE_IMPL_CUDA_MALLOC_ASYNC=OFF` turns off the stream-ordered allocator, as in every
 production build (the same for HIP below). Check that `--fmad=false` appears in the build commands
 (`grep fmad build_cuda/build.ninja` or the make log); it is what makes GPU and CPU agree.
@@ -88,11 +89,11 @@ binary>`) is the stronger check.
 
 Known-good module sets:
 
-| Machine | GPU | Modules | `<ARCH>` |
-|---|---|---|---|
-| MPCDF Raven | A100 | `gcc/13 cuda/12.6 openmpi_gpu/5.0 cmake/3.30` | `AMPERE80` |
-| Caltech HPC (Resnick) | H200 | `gcc/13.2.0-gcc-13.2.0-w55nxkl cuda/12.9.0-none-none-pfmzfdv hpcx/2.17.1/hpcx-ompi` (cmake from the system or a module of version >= 3.20) | `HOPPER90` |
-| NCSA DeltaAI | GH200 | the default modules (`PrgEnv-gnu`, `gcc-native/14`, `cudatoolkit/25.5_12.9`, `cray-mpich`; host compiler `CC` = g++ 14: `NVCC_WRAPPER_DEFAULT_COMPILER=CC`; system cmake 3.28; configure checked for this release, build not re-run) | `HOPPER90` |
+| GPU | Modules | `<ARCH>` |
+|---|---|---|
+| A100 | `gcc/13 cuda/12.6 openmpi_gpu/5.0 cmake/3.30` | `AMPERE80` |
+| H200 | `gcc/13.2.0-gcc-13.2.0-w55nxkl cuda/12.9.0-none-none-pfmzfdv hpcx/2.17.1/hpcx-ompi` (cmake from the system or a module of version >= 3.20) | `HOPPER90` |
+| GH200 | the default modules (`PrgEnv-gnu`, `gcc-native/14`, `cudatoolkit/25.5_12.9`, `cray-mpich`; host compiler `CC` = g++ 14: `NVCC_WRAPPER_DEFAULT_COMPILER=CC`; system cmake 3.28; configure checked for this release, build not re-run) | `HOPPER90` |
 
 At run time on the H200 cluster above, set `UCX_TLS=^xpmem OMPI_MCA_io=romio321`; on more than one
 H200 node also `UCX_IB_GPU_DIRECT_RDMA=no UCX_RNDV_SCHEME=put_ppln`. Without them the first message
@@ -143,9 +144,8 @@ The members that a dt retry saves and restores are listed in generated files:
 `src/hydro/hydro_am_dtretry_visit.hpp`, `src/mhd/mhd_dtretry_visit.hpp` and
 `src/diffusion/resistivity_dtretry_visit.hpp`. Rerun the generator after adding or removing a
 data member of `RadiationVet`, `Hydro`, `MHD`, `Resistivity` or `AmModule`; a member not in the
-files is not restored by a retry. Commit the regenerated files with the change. The Orion fast build (fastbuild.sh) runs the
-generator with `--check` after every build and fails when a committed visitor differs from
-what it would generate.
+files is not restored by a retry. Commit the regenerated files with the change (`--check` fails when
+a committed file differs from what the generator would write).
 
 ```bash
 python3 tools/dtretry_gen.py <clang++ 18> <flags file> src

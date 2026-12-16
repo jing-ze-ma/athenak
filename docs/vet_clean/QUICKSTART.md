@@ -21,12 +21,12 @@ python3 -m pip install --user numpy matplotlib jupyter
 
 ## 2. Download
 
-Clone the repository, switch to the release branch, and fetch Kokkos (a git submodule):
+Clone the repository, switch to the production branch, and fetch Kokkos (a git submodule):
 
 ```bash
 git clone <repo-url> athenak
 cd athenak
-git checkout vet-clean-release
+git checkout prodnext
 git submodule update --init kokkos
 ```
 
@@ -38,9 +38,10 @@ Every block below makes two binaries from the same flags:
 
 - `build_tests/src/athena`, with the built-in problem generators: for the test suite
   (`tests/vet_clean`) and the notebooks;
-- `build_star/src/athena`, with `-D PROBLEM=star_vet -D Athena_VET_RAY_FLOAT=ON` (float
-  ray storage, the production build): for the 3-D star decks. It contains no built-in test
-  problems. The test binary stays double (cmake default OFF).
+- `build_star/src/athena`, with `-D PROBLEM=star_vet`: for the 3-D star decks. It contains no
+  built-in test problems. `-D Athena_VET_RAY_FLOAT=ON` keeps the stored rays in 5 bytes per value,
+  which saves GPU memory; leave it out for a star build in double
+  ([SCHEME.md](SCHEME.md), section 6). The test binary stays double (the cmake default).
 
 `-D CMAKE_CXX_FLAGS=-ffp-contract=off` makes CPU and GPU agree to round-off; keep it.
 Pick the block for your machine. On a cluster, run the GPU builds inside a compute job, not
@@ -139,11 +140,11 @@ tests/vet_clean/run_tests.sh --exe build_tests/src/athena --only conservation_sp
 It must print a `PASS` line with the drifts `dE`, `dM`, `dLz` at round-off (below 1e-13):
 
 ```
-PASS conservation_sp       6 s  dE 1e-15 dM 6.74e-16 dLz 1.47e-16 dLz_gr 5.92e-07
+PASS conservation_sp       6 s  dE 1e-15 dM 6.74e-16 dLz 1.47e-16 dLz_gr 8.28e-06
 1 passed, 0 failed, 14 s
 ```
 
-Then run the quick suite, 25 tests (50 s on 48 cores). By default the suite runs one test
+Then run the quick suite, 41 tests. By default the suite runs one test
 per 4 cores of the machine; on a shared login node cap it with `--jobs` (12 jobs x 4
 threads = 48 cores):
 
@@ -151,13 +152,16 @@ threads = 48 cores):
 tests/vet_clean/run_tests.sh --exe build_tests/src/athena --quick --jobs 12
 ```
 
-It ends with `24 passed, 0 failed`. Each line reads `PASS|FAIL  test  wall-time  measured
+Tests that need something you did not give print a `SKIP` line; the last line is `N passed, M
+failed`. Each line reads `PASS|FAIL  test  wall-time  measured
 values`; a `FAIL` line names the failed criterion after `<-` and keeps the run directory in
-`vet_clean_runs/<test>/` (its `run.log` has the details). The full suite (60 tests, 5 min on
-48 cores) runs without `--quick`. What each test checks: [tests/vet_clean/README.md](../../tests/vet_clean/README.md).
+`vet_clean_runs/<test>/` (its `run.log` has the details). The full suite (112 tests) runs without
+`--quick`; its star tests need `--star-exe build_star/src/athena` and are skipped
+otherwise. `layer_lz` and `layer_sc6` are expected to fail in this version
+([SCHEME.md](SCHEME.md), section 3, Limits). What each test checks:
+[tests/vet_clean/README.md](../../tests/vet_clean/README.md).
 
-On a GPU, run the same suite with the GPU `build_tests` binary, one test at a time (2 min
-on one MI300A):
+On a GPU, run the same suite with the GPU `build_tests` binary, one test at a time:
 
 ```bash
 tests/vet_clean/run_tests.sh --exe build_tests/src/athena --threads 1 --jobs 1 --quick
@@ -204,8 +208,8 @@ and what each one shows:
 
 ## 7. 3-D stars in spherical-polar and cubed-sphere coordinates
 
-The star decks run with `build_star/src/athena` (section 3). The decks, the tables and the launch lines:
-[STARS.md](STARS.md).
+The star decks run with `build_star/src/athena` (section 3). Two small decks with their tables and
+launch lines: [STARS.md](STARS.md). The four production decks: [RUN.md](RUN.md), section 2.
 
 ## 8. Further reading
 
