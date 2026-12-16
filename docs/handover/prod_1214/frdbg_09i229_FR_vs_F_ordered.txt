@@ -1,0 +1,126 @@
+  same 6461 s1 rad_u0
+  DIFF 6461 s1 iw A 0ac4c5c09892c208 B f2eb0393415597bd
+  same 6461 s1 t2k1
+  same 6461 s1 t2pf1
+  DIFF 6461 s1 cln_s A 41833dd054e59406 B 69fd1e13d8f28736
+  same 6461 s1 cln_mn
+  same 6461 s1 cln_mc
+  DIFF 6461 s1 cln_mo A f160cca0ff204eba B 8c701262c0bb915b
+  same 6461 s1 cln_rstd
+  DIFF 6461 s1 fc1 A 4f837d6421c6f47b B 04ba454a3ea51eb8
+  DIFF 6461 s1 fc2 A 84a6175360f09697 B cfeed8d678dec713
+  DIFF 6461 s1 fc3 A 9fd63e346888893a B a3ff51700d97643d
+  same 6461 s1 vet_prev
+  same 6461 s1 opac
+  same 6461 s1 hyd_u0
+  same 6461 s1 hyd_w0
+  same 6461 s1 I_n
+  same 6461 s1 I_nm1
+  DIFF 6461 s1 scalars
+     A: t 549736.91109018296 dt 65.283743078333131 tn 549671.65014780383 tm 549736.91109018296 hn 1 hc 1 cbe 0 tdot 549671.65014780383 tdoa 0 tda 0 tdook 1 icut 52 itgt 52 rcut 52 rcutn 0 tdb0 33 t2ok 1 k1ok 1 p2dt 0 dtprev 65.260942379177564
+     B: t 549736.91109018296 dt 65.283743078333131 tn 549671.65014780383 tm 549736.91109018296 hn 1 hc 1 cbe 0 tdot 549671.65014780383 tdoa -1.0000000000000001e+300 tda 0 tdook 1 icut 52 itgt -1 rcut 52 rcutn 0 tdb0 36 t2ok 1 k1ok 1 p2dt 0 dtprev 65.260942379177564
+  same 6461 s1x rad_u0
+  DIFF 6461 s1x iw A 0ac4c5c09892c208 B f2eb0393415597bd
+  same 6461 s1x t2k1
+  same 6461 s1x t2pf1
+  same 6461 s1x cln_s
+  same 6461 s1x cln_mn
+  DIFF 6461 s1x cln_mc A f160cca0ff204eba B 8c701262c0bb915b
+  same 6461 s1x cln_mo
+  same 6461 s1x cln_rstd
+  DIFF 6461 s1x fc1 A 4f837d6421c6f47b B 04ba454a3ea51eb8
+  DIFF 6461 s1x fc2 A 84a6175360f09697 B cfeed8d678dec713
+  DIFF 6461 s1x fc3 A 9fd63e346888893a B a3ff51700d97643d
+  same 6461 s1x vet_prev
+  same 6461 s1x opac
+  same 6461 s1x hyd_u0
+  same 6461 s1x hyd_w0
+  same 6461 s1x I_n
+  same 6461 s1x I_nm1
+  DIFF 6461 s1x scalars
+     A: t 549736.91109018296 dt 65.283743078333131 tn 549736.91109018296 tm 549736.91109018296 hn 1 hc 0 cbe 0 tdot 549671.65014780383 tdoa 0 tda 0 tdook 1 icut 52 itgt 52 rcut 52 rcutn 0 tdb0 33 t2ok 1 k1ok 1 p2dt 0 dtprev 65.260942379177564
+     B: t 549736.91109018296 dt 65.283743078333131 tn 549736.91109018296 tm 549736.91109018296 hn 1 hc 0 cbe 0 tdot 549671.65014780383 tdoa -1.0000000000000001e+300 tda 0 tdook 1 icut 52 itgt -1 rcut 52 rcutn 0 tdb0 36 t2ok 1 k1ok 1 p2dt 0 dtprev 65.260942379177564
+  DIFF 6461 acc rad_u0 A 144fc6a510a4d21c B c3695ea41974be4b
+  same 6461 acc iw
+  DIFF 6461 acc t2k1 A cee588ce44cd5aec B f8d28b3b195791ff
+  DIFF 6461 acc t2pf1 A 55593faf53373ae9 B d47376d3f710338f
+  DIFF 6461 acc cln_s A d2a00bf54b4de6be B 6e0c8fca139258ec
+  same 6461 acc cln_mn
+  DIFF 6461 acc cln_mc A 080b5795b0b53763 B 9a2113693595ea76
+  same 6461 acc cln_mo
+  same 6461 acc cln_rstd
+  DIFF 6461 acc fc1 A 7ca3b54a2eb88b34 B 6d48f3d798f6ef09
+  DIFF 6461 acc fc2 A f422f4c13bd983aa B 2a4b77738aa79f85
+  DIFF 6461 acc fc3 A 8293a9c4fa728476 B 4f0df4d4b3ac23b1
+  same 6461 acc vet_prev
+  DIFF 6461 acc opac A 2faf36c48d4fd59b B 32e655520a1ab4da
+  DIFF 6461 acc hyd_u0 A 8f4f69f4a8697a94 B 8cdd0c9e529e2df1
+  DIFF 6461 acc hyd_w0 A 89f58fdb0a8252b3 B 955a93b156f2b4fd
+  same 6461 acc I_n
+  same 6461 acc I_nm1
+  DIFF 6461 acc scalars
+     A: t 549736.91109018296 dt 65.283743078333131 tn 549736.91109018296 tm 549802.19483326131 hn 1 hc 1 cbe 0 tdot 549736.91109018296 tdoa 0 tda 0 tdook 1 icut 52 itgt 52 rcut 52 rcutn 0 tdb0 33 t2ok 1 k1ok 1 p2dt 0 dtprev 65.283743078333131
+     B: t 549736.91109018296 dt 65.283743078333131 tn 549736.91109018296 tm 549802.19483326131 hn 1 hc 1 cbe 0 tdot 549736.91109018296 tdoa 0 tda 0 tdook 1 icut 52 itgt 52 rcut 52 rcutn 0 tdb0 36 t2ok 1 k1ok 1 p2dt 0 dtprev 65.283743078333131
+  DIFF 6462 s1 rad_u0 A 144fc6a510a4d21c B c3695ea41974be4b
+  same 6462 s1 iw
+  DIFF 6462 s1 t2k1 A cee588ce44cd5aec B f8d28b3b195791ff
+  DIFF 6462 s1 t2pf1 A 55593faf53373ae9 B d47376d3f710338f
+  DIFF 6462 s1 cln_s A d2a00bf54b4de6be B 6e0c8fca139258ec
+  same 6462 s1 cln_mn
+  DIFF 6462 s1 cln_mc A 080b5795b0b53763 B 9a2113693595ea76
+  same 6462 s1 cln_mo
+  DIFF 6462 s1 cln_rstd A 6a0b0b096dc2505d B 4e8353b6d5f16a41
+  DIFF 6462 s1 fc1 A bf65cf062b978893 B 22278097535ecfc8
+  DIFF 6462 s1 fc2 A 594e1ee460ffe978 B 0958ab2b11240732
+  DIFF 6462 s1 fc3 A a27f2a8fc00cdecd B 255fbe65e7cca9ba
+  same 6462 s1 vet_prev
+  DIFF 6462 s1 opac A fe5f6491f5d79251 B 3dc28abee04dbb6a
+  DIFF 6462 s1 hyd_u0 A 75e68b6560100902 B 8e88b9e619e7730a
+  DIFF 6462 s1 hyd_w0 A 4e19ee0be46ec202 B 8aa482ecf0e465af
+  same 6462 s1 I_n
+  same 6462 s1 I_nm1
+  DIFF 6462 s1 scalars
+     A: t 549802.19483326131 dt 65.316135969906355 tn 549736.91109018296 tm 549802.19483326131 hn 1 hc 1 cbe 0 tdot 549736.91109018296 tdoa 0 tda 0 tdook 1 icut 52 itgt 52 rcut 52 rcutn 0 tdb0 33 t2ok 1 k1ok 1 p2dt 0 dtprev 65.283743078333131
+     B: t 549802.19483326131 dt 65.316135969905645 tn 549736.91109018296 tm 549802.19483326131 hn 1 hc 1 cbe 0 tdot 549736.91109018296 tdoa 0 tda 0 tdook 1 icut 52 itgt 52 rcut 52 rcutn 0 tdb0 36 t2ok 1 k1ok 1 p2dt 0 dtprev 65.283743078333131
+  DIFF 6462 s1x rad_u0 A 144fc6a510a4d21c B c3695ea41974be4b
+  same 6462 s1x iw
+  DIFF 6462 s1x t2k1 A cee588ce44cd5aec B f8d28b3b195791ff
+  DIFF 6462 s1x t2pf1 A 55593faf53373ae9 B d47376d3f710338f
+  DIFF 6462 s1x cln_s A adca58ee2ee31750 B 1e1b8a9bc302c1dc
+  DIFF 6462 s1x cln_mn A 080b5795b0b53763 B 9a2113693595ea76
+  same 6462 s1x cln_mc
+  same 6462 s1x cln_mo
+  DIFF 6462 s1x cln_rstd A 6a0b0b096dc2505d B 4e8353b6d5f16a41
+  DIFF 6462 s1x fc1 A bf65cf062b978893 B 22278097535ecfc8
+  DIFF 6462 s1x fc2 A 594e1ee460ffe978 B 0958ab2b11240732
+  DIFF 6462 s1x fc3 A a27f2a8fc00cdecd B 255fbe65e7cca9ba
+  same 6462 s1x vet_prev
+  DIFF 6462 s1x opac A fe5f6491f5d79251 B 3dc28abee04dbb6a
+  DIFF 6462 s1x hyd_u0 A 75e68b6560100902 B 8e88b9e619e7730a
+  DIFF 6462 s1x hyd_w0 A 4e19ee0be46ec202 B 8aa482ecf0e465af
+  same 6462 s1x I_n
+  same 6462 s1x I_nm1
+  DIFF 6462 s1x scalars
+     A: t 549802.19483326131 dt 65.316135969906355 tn 549802.19483326131 tm 549802.19483326131 hn 1 hc 0 cbe 0 tdot 549736.91109018296 tdoa 0 tda 0 tdook 1 icut 52 itgt 52 rcut 52 rcutn 0 tdb0 33 t2ok 1 k1ok 1 p2dt 0 dtprev 65.283743078333131
+     B: t 549802.19483326131 dt 65.316135969905645 tn 549802.19483326131 tm 549802.19483326131 hn 1 hc 0 cbe 0 tdot 549736.91109018296 tdoa 0 tda 0 tdook 1 icut 52 itgt 52 rcut 52 rcutn 0 tdb0 36 t2ok 1 k1ok 1 p2dt 0 dtprev 65.283743078333131
+  DIFF 6462 acc rad_u0 A c0a3e37cba923b39 B 9f128c6b58cf3fa2
+  DIFF 6462 acc iw A 0ea35ab17c99e8bd B 1af024acc942da9b
+  DIFF 6462 acc t2k1 A 85fedc800197f9a9 B 3cbf091814016bb0
+  DIFF 6462 acc t2pf1 A b27e34984227574e B a14b1a3097bc7034
+  DIFF 6462 acc cln_s A ea3cbb7e6a221f68 B ef36985d1254d5d2
+  DIFF 6462 acc cln_mn A 080b5795b0b53763 B 9a2113693595ea76
+  DIFF 6462 acc cln_mc A 2bb5bb086c5475d5 B ce31a3e3a8761cde
+  same 6462 acc cln_mo
+  DIFF 6462 acc cln_rstd A 6a0b0b096dc2505d B 4e8353b6d5f16a41
+  DIFF 6462 acc fc1 A 39951e985695e01a B ccd0a6764029c712
+  DIFF 6462 acc fc2 A 2ea262bb2932e3d8 B 356d3f063a6debd1
+  DIFF 6462 acc fc3 A 6a7b0c8c805fc201 B 3b64c6531bebbbfd
+  same 6462 acc vet_prev
+  DIFF 6462 acc opac A 2f7d7c7b3884544f B c48aa973265f6dc7
+  DIFF 6462 acc hyd_u0 A 4a9aab7e0967882e B 38b4616d1fd17b81
+  DIFF 6462 acc hyd_w0 A 513ea8485d8c0e8a B 5b20561fb29559c3
+  DIFF 6462 acc I_n A 040b9eba142f044c B 17762eca45425fd5
+  same 6462 acc I_nm1
+  DIFF 6462 acc scalars
+     A: t 549802.19483326131 dt 65.316135969906355 tn 549802.19483326131 tm 549867.51096923125 hn 1 hc 1 cbe 0 tdot 549802.19483326131 tdoa 0 tda 0 tdook 1 icut 52 itgt 52 rcut 52 rcutn 0 tdb0 33 t2ok 1 k1ok 1 p2dt 0 dtprev 65.316135969906355
+     B: t 549802.19483326131 dt 65.316135969905645 tn 549802.19483326131 tm 549867.51096923125 hn 1 hc 1 cbe 0 tdot 549802.19483326131 tdoa 0 tda 0 tdook 1 icut 52 itgt 52 rcut 52 rcutn 0 tdb0 36 t2ok 1 k1ok 1 p2dt 0 dtprev 65.316135969905645
