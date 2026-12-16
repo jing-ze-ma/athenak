@@ -167,6 +167,9 @@ class DtRetry {
   // a module raised a failure in this cycle (MPI-consistent: the flags are set after
   // reductions on every rank)
   bool Failed(Mesh *pm);
+  // test keys: after the solve of stage force_stage_ of cycle dt_retry_force_cycle, once:
+  // 1 the cycle fails (a retry), 2 the stage fails (the backward-Euler redo), 0 neither
+  int ForceStage(Mesh *pm, const int stage);
   // put the checkpoint back and cut dt; false = no further cut allowed (caller stops)
   bool Retry(Mesh *pm, Driver *pd);
   // the named members as at the checkpoint (the backward-Euler redo of a failed stage)
@@ -201,6 +204,8 @@ class DtRetry {
   bool force_redo_ = false;   // debug: the forced retry is redone as a failed step
   Real fix_ = -1.0;        // <time>/dt_fixed (> 0): the cap never grows above it
   bool forced_done_ = false;
+  int force_stage_ = 0;        // debug: .. after this sdirk2 stage, not at its end
+  bool force_be_ = false;      // debug: .. as a failed stage (no retry)
   std::set<std::string> sel_;
   std::vector<std::string> poison_match_;
   std::vector<std::unique_ptr<Entry>> ent_;
