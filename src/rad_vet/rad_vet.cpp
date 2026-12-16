@@ -126,6 +126,9 @@ RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
     // the cut and its count in a restart file (RayCut)
     cln_rcut = pin->GetOrAddInteger("rad_vet","ray_cut_now",-1);
     cln_rcut_n = pin->GetOrAddInteger("rad_vet","ray_cut_count",0);
+    // the last RayCut's wanted cut and the TD rays' base (HrTdLatePrep, HrTdBase)
+    cln_rcut_want = pin->GetOrAddInteger("rad_vet","ray_cut_want",-1);
+    vgd_tdb0_rst = pin->GetOrAddInteger("rad_vet","ray_td_base",-1);
     pin_rcut_ = pin;
   }
   if (sph_geom) {SphericalCheck(pin);}

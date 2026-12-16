@@ -669,6 +669,7 @@ class RadiationVet {
   // that leaves them or rises 2 pads above their base (4: the old fixed margin)
   bool cln_rcut_on = false;
   int cln_rcut_wait = 10, cln_rcut = -1, cln_rcut_n = 0;
+  int cln_rcut_want = -1, vgd_tdb0_rst = -1;   // a restart file's (rad_vet.cpp)
   int cln_rcut_step = 8, cln_rcut_pad = 16;   // (defaults; 0, 4, 0 = the old jump)
   Real cln_rcut_thick = 20.0;  // ray_cut_thick: chi dr exempting a cell's R (0 off)
   Real cln_rcut_r = 0.003;

@@ -188,6 +188,7 @@ void RadiationVet::RayCut() {
   }
   pin_rcut_->SetInteger("rad_vet", "ray_cut_now", cln_rcut);
   pin_rcut_->SetInteger("rad_vet", "ray_cut_count", cln_rcut_n);
+  pin_rcut_->SetInteger("rad_vet", "ray_cut_want", lmin);
   vray_icut = cln_rcut;
   vray_itgt = lmin;
 }
