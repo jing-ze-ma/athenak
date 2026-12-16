@@ -1,0 +1,35 @@
+PROD median s/step 6451-6465 4.1953 mean 4.1345 min 3.777 max 4.329 boundtype 0 ray cut []
+  solves/cycle mean 55
+S0 median s/step 6451-6465 3.8342 mean 3.8948 min 3.714 max 4.471 boundtype 0 ray cut ['CLEAN ray cut cycle 6450 shell 49 -> 52 (want 52)']
+  solves/cycle mean 55
+S1 median s/step 6451-6465 3.5503 mean 3.6022 min 3.451 max 4.070 boundtype 0 ray cut ['CLEAN ray cut cycle 6450 shell 49 -> 52 (want 52)']
+  solves/cycle mean 55
+S0 vs S1 hydro rows 25 25 BITWISE
+S0 vs S1 user rows 25 25 BITWISE
+PROD vs S0 hydro rows 25 25 DIFF first row 0 time 5.4850435797463055e+05
+    first [('2.66e-07', '3-KE', '2.2691549363687972e+43', '2.2691555396931419e+43'), ('1.94e-07', '1-KE', '2.0593902954498460e+44', '2.0593906946640430e+44'), ('1.50e-07', '1-mom', '9.4231351070687272e+36', '9.4231365226723550e+36'), ('8.90e-08', '2-KE', '2.2579242385307050e+43', '2.2579240376553647e+43'), ('6.44e-09', '3-mom', '1.6029447168608646e+35', '1.6029447065417313e+35'), ('2.66e-09', '2-mom', '2.7434213251454349e+35', '2.7434213178469379e+35')]
+     first L: [('9.04e-10', 'tot-E'), ('3.07e-16', 'mass')]
+    last [('9.03e-04', 'dt', '6.5568439533155185e+01', '6.5509248392999709e+01'), ('1.32e-04', '3-KE', '2.2685807469856916e+43', '2.2688802589696657e+43'), ('4.24e-05', '2-KE', '2.2519125551744904e+43', '2.2520080154567646e+43'), ('2.07e-05', '1-KE', '2.0490306016100421e+44', '2.0490729615777231e+44'), ('1.93e-05', '1-mom', '1.0456589563010248e+37', '1.0456388183589703e+37'), ('4.82e-06', '2-mom', '2.8045262156954215e+35', '2.8045127109832337e+35')]
+     last L: [('6.24e-07', 'time'), ('4.76e-08', 'tot-E'), ('3.38e-15', 'mass')]
+PROD vs S0 user rows 25 25 DIFF first row 0 time 5.4850435797463055e+05
+    first [('1.73e-02', 'L_bot', '8.6714470969995030e+38', '8.5210989374177301e+38'), ('6.24e-03', 'Lz_rflx_in', '1.8386864429858520e+29', '1.8272165411392696e+29'), ('3.40e-04', 'L_midC', '1.8602748019755525e+39', '1.8596420258004028e+39'), ('3.22e-04', 'L_midE', '1.9736706189532018e+39', '1.9730348248103065e+39'), ('3.22e-04', 'L_mid', '1.9736706189532018e+39', '1.9730348248103065e+39'), ('8.71e-05', 'L_intC', '1.9067262023946375e+39', '1.9068922919250948e+39')]
+     first L: [('2.22e-06', 'L_top')]
+    last [('4.61e-02', 'Lz_rflx_in', '1.8384872148742243e+29', '1.9232814649575502e+29'), ('1.93e-02', 'L_bot', '8.6885194599493687e+38', '8.5205431197996712e+38'), ('9.47e-03', 'v1sq_wall', '1.9959375050893329e+07', '2.0148375325519215e+07'), ('3.89e-03', 'Lz_rflx_ou', '8.6390505084342206e+38', '8.6054211011884521e+38'), ('3.89e-03', 'Lz_rflx', '8.6390505102727081e+38', '8.6054211031117337e+38'), ('9.03e-04', 'dt', '6.5568439533155185e+01', '6.5509248392999709e+01')]
+     last L: [('3.61e-04', 'L_top'), ('6.24e-07', 'time'), ('1.72e-16', 'L_in')]
+== NS0 kernel total ms 49080.0
+  RhsFacesDir<(int)2>  n   168 total   2198.5 ms per call 13.086 ms | void <ParallelFor<void radvet::SolveFor<(int)4, (int)4, void ... ], Kokkos::RangePolicy<Kokkos::Cuda, Kokkos::LaunchBounds<(unsigned int)256, (unsigned int)4>>, Kokkos::Cuda>, (unsigned int)256, (unsigned int)4>(T1)
+  RhsFacesDir<(int)1>  n   168 total   2007.3 ms per call 11.948 ms | void <ParallelFor<void radvet::SolveFor<(int)4, (int)4, void ... ], Kokkos::RangePolicy<Kokkos::Cuda, Kokkos::LaunchBounds<(unsigned int)256, (unsigned int)4>>, Kokkos::Cuda>, (unsigned int)256, (unsigned int)4>(T1)
+  PreconditionerSetup  n   432 total   1976.6 ms per call 4.575 ms | void <ParallelFor<void radvet::SolveFor<(int)0, (int)3, radv ... 1)], Kokkos::RangePolicy<Kokkos::Cuda, Kokkos::LaunchBounds<(unsigned int)256, (unsigned int)3>>, Kokkos::Cuda>, (unsigned int)256, (unsigned int)3>()
+  RhsFacesDir<(int)0>  n   168 total   1736.9 ms per call 10.339 ms | void <ParallelFor<void radvet::SolveFor<(int)4, (int)4, void ... ], Kokkos::RangePolicy<Kokkos::Cuda, Kokkos::LaunchBounds<(unsigned int)256, (unsigned int)4>>, Kokkos::Cuda>, (unsigned int)256, (unsigned int)4>(T1)
+  ApplyOperator        n  1302 total    926.9 ms per call 0.712 ms | void <ParallelFor<void par_for<Cuda, radvet::RadiationVet::A ... ) (instance 1)], Kokkos::RangePolicy<Kokkos::Cuda, Kokkos::Experimental::WorkItemProperty::ImplWorkItemProperty<(unsigned long)1>>, Kokkos::Cuda>>(T1)
+  PreconditionerSetup  n   144 total    700.7 ms per call 4.866 ms | void <ParallelFor<void par_for<Cuda, radvet::RadiationVet::P ... ) (instance 1)], Kokkos::RangePolicy<Kokkos::Cuda, Kokkos::Experimental::WorkItemProperty::ImplWorkItemProperty<(unsigned long)1>>, Kokkos::Cuda>>(T1)
+  PreconditionerSetup  n   144 total    577.1 ms per call 4.008 ms | void <ParallelFor<void radvet::SolveFor<(int)0, (int)3, radv ... ], Kokkos::RangePolicy<Kokkos::Cuda, Kokkos::LaunchBounds<(unsigned int)256, (unsigned int)3>>, Kokkos::Cuda>, (unsigned int)256, (unsigned int)3>(T1)
+  ApplyOperator        n  1302 total    132.7 ms per call 0.102 ms | void <ParallelFor<void par_for<Cuda, void radvet::OverlapFor ... t int &, const int &, const int &, const int &, const T2 &)::[lambda(const int &) (instance 1)], Kokkos::RangePolicy<Kokkos::Cuda>, Kokkos::Cuda>>(T1)
+== NS1 kernel total ms 45905.2
+  RhsFacesDir<(int)2>  n   168 total   2262.7 ms per call 13.469 ms | void <ParallelFor<void radvet::SolveFor<(int)4, (int)4, void ... ], Kokkos::RangePolicy<Kokkos::Cuda, Kokkos::LaunchBounds<(unsigned int)256, (unsigned int)4>>, Kokkos::Cuda>, (unsigned int)256, (unsigned int)4>(T1)
+  RhsFacesDir<(int)1>  n   168 total   2071.5 ms per call 12.330 ms | void <ParallelFor<void radvet::SolveFor<(int)4, (int)4, void ... ], Kokkos::RangePolicy<Kokkos::Cuda, Kokkos::LaunchBounds<(unsigned int)256, (unsigned int)4>>, Kokkos::Cuda>, (unsigned int)256, (unsigned int)4>(T1)
+  RhsFacesDir<(int)0>  n   168 total   1801.4 ms per call 10.723 ms | void <ParallelFor<void radvet::SolveFor<(int)4, (int)4, void ... ], Kokkos::RangePolicy<Kokkos::Cuda, Kokkos::LaunchBounds<(unsigned int)256, (unsigned int)4>>, Kokkos::Cuda>, (unsigned int)256, (unsigned int)4>(T1)
+  PreconditionerSetup  n   144 total    403.7 ms per call 2.803 ms | void <ParallelFor<void radvet::SolveFor<(int)0, (int)3, radv ... ], Kokkos::RangePolicy<Kokkos::Cuda, Kokkos::LaunchBounds<(unsigned int)256, (unsigned int)3>>, Kokkos::Cuda>, (unsigned int)256, (unsigned int)3>(T1)
+  ApplyOperator        n  1302 total    400.1 ms per call 0.307 ms | void <ParallelFor<void par_for<Cuda, radvet::RadiationVet::A ... ) (instance 1)], Kokkos::RangePolicy<Kokkos::Cuda, Kokkos::Experimental::WorkItemProperty::ImplWorkItemProperty<(unsigned long)1>>, Kokkos::Cuda>>(T1)
+  ApplyOperator        n  1302 total     61.3 ms per call 0.047 ms | void <ParallelFor<void par_for<Cuda, void radvet::OverlapFor ... t int &, const int &, const int &, const int &, const T2 &)::[lambda(const int &) (instance 1)], Kokkos::RangePolicy<Kokkos::Cuda>, Kokkos::Cuda>>(T1)
+  PreconditionerSetup  n   432 total     53.6 ms per call 0.124 ms | void <ParallelFor<void radvet::SolveFor<(int)0, (int)3, radv ... ], Kokkos::RangePolicy<Kokkos::Cuda, Kokkos::LaunchBounds<(unsigned int)256, (unsigned int)3>>, Kokkos::Cuda>, (unsigned int)256, (unsigned int)3>(T1)
