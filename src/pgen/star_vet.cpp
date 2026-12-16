@@ -816,6 +816,13 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     // ones of that round, rho/a_ref/Phi_eff the march's (module deposit and WB faces
     // balanced at fixed E; the face luminosities then differ by the rho change)
     star_eq_last_ = pin->GetOrAddBoolean("problem","star_ic_equil_last_march",false);
+    // star_ic_equil_accel = true (read only when named; default false): the march holds
+    // the measured radiative ACCELERATION f_i/rho_i of each cell, not the force f_i.  In
+    // the optically thin layer f scales with rho, and the held f gives a_ref too large by
+    // the round's rho_old/rho_new (2x on the t9 top: the gas falls at 0.4 g once the run
+    // measures its own force), and the rounds do not converge
+    star_eq_acc_ = pin->DoesParameterExist("problem","star_ic_equil_accel") &&
+                   pin->GetBoolean("problem","star_ic_equil_accel");
     star_eq_tol_ = pin->GetOrAddReal("problem","star_ic_equil_tol",1.0e-9);
     const Real eqdt = pin->GetOrAddReal("problem","star_ic_equil_dtfac",1.0e6);
     const Real eqrt = pin->GetOrAddReal("problem","star_ic_equil_relax_tol",1.0e-12);

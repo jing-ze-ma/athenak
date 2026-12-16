@@ -812,6 +812,11 @@ void StarIcEquil(Mesh *pm) {
     return;
   }
   // ---- the update: a = f/rho, Phi_eff from a above x1f(is), rho re-marched
+  // star_ic_equil_accel: f/rho itself is held (kappa F/c: at the steady state F is L's,
+  // whatever rho), not f, whose a = f/rho grows as rho falls in the optically thin cells
+  auto arad = [&](const int i, const Real d) {
+    return fv[i]/(star_eq_acc_ ? d0[i] : d);
+  };
   std::vector<Real> a(ie - is + 1), an(ie - is + 1);
   // (star_ic_balance_t = diffusion: the cells up to its anchor keep the march's rho
   // and a_ref; the rounds re-march only the thin layer above it)
@@ -834,13 +839,13 @@ void StarIcEquil(Mesh *pm) {
     auto res = [&](const Real lx) {
       Real q1, q2;
       const Real d = exp(lx);
-      setphi(i, fv[i]/d);
+      setphi(i, arad(i, d));
       walk(i, d, q1, q2);
       return q1/target - 1.0;
     };
     const auto r = StarSecant(log(bd[i]), res);
-    setphi(i, fv[i]/exp(r.first));   // the Phi_eff of the solution
-    a[i - is] = fv[i]/exp(r.first);
+    setphi(i, arad(i, exp(r.first)));   // the Phi_eff of the solution
+    a[i - is] = arad(i, exp(r.first));
     return r;
   };
   for (int pass=0; pass<200; ++pass) {
@@ -883,7 +888,7 @@ void StarIcEquil(Mesh *pm) {
     chg = 0.0;
     for (int i=is; i<=ie; ++i) {
       an[i - is] = (i <= ian) ? ar0[i] :
-                   ((i <= ilast) ? fv[i]/bd[i] : ar0[i]);
+                   ((i <= ilast) ? arad(i, bd[i]) : ar0[i]);
       chg = std::max(chg, fabs(an[i - is]/ap[i - is] - 1.0));
     }
     a = an;
