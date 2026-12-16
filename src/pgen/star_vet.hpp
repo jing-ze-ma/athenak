@@ -89,9 +89,6 @@ inline bool star_bal_ = false;
 // star_ic_balance_t = diffusion: the march's anchor cell (global x1 index); the
 // StarIcEquil rounds re-march only the cells above it (-1: from the wall)
 inline int star_bal_anc_ = -1;
-// problem/star_ic_equil_wb: the rounds re-march the thin layer in the scheme's own
-// Phi_wb (the reference the steady start set), without measuring or rebuilding a_ref
-inline bool star_eq_wb_ = false;
 // StarIcEquil's divergence watch above the anchor: the previous round's T and change
 inline std::vector<Real> star_eq_tprev_;
 inline Real star_eq_cprev_ = 0.0;
@@ -169,7 +166,7 @@ inline Mesh *star_mesh_ = nullptr;   // (StarAdaptiveRstWrite: the rad_vet count
 // kStarDicTag); star_sfac_: the star_seed factor of every cell, applied after the
 // equilibrium
 inline bool star_eq_ = false, star_eq_srad_ = false;
-inline bool star_eq_seed_ = false, star_eq_last_ = false, star_eq_tail_ = false;
+inline bool star_eq_seed_ = false, star_eq_last_ = false;
 inline int star_eq_it_ = 0, star_eq_maxit_ = 30;
 inline Real star_eq_tol_ = 1.0e-9, star_eq_dfl_ = 0.0;
 inline std::vector<Real> star_eq_a_;
@@ -341,15 +338,6 @@ inline std::string StarIcKey(ParameterInput *pin, const std::string &k) {
   const std::string old = "star_ic_linhao" + k.substr(std::strlen("star_ic_profile"));
   return (!pin->DoesParameterExist("problem", k) &&
           pin->DoesParameterExist("problem", old)) ? old : k;
-}
-
-//! a restart file without problem/<key>: the old default v applies (NOTE)
-inline void StarOldDefault(ParameterInput *pin, const char *key, const char *v) {
-  if (global_variable::restart_run && !pin->DoesParameterExist("problem", key) &&
-      global_variable::my_rank == 0) {
-    std::cout << "star_vet: NOTE problem/" << key << " = " << v << " (a restart file "
-              << "without the key: the old default)" << std::endl;
-  }
 }
 
 //! the merged opacity table format of box_convection.cpp's ReadOpacityTable (comment

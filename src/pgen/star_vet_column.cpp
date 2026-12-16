@@ -127,11 +127,6 @@ void StarSph1dColumn(ParameterInput *pin, Mesh *pm, const std::string &fn,
        &hatm_c = col.hatm_c, &hatm_f = col.hatm_f, &gx1f = col.gx1f, &gx1v = col.gx1v;
   if (icr != "sph1d") StarFatal("problem/star_ic_rad must be file | sph1d",
                                 __FILE__, __LINE__);
-  if (pin->DoesParameterExist("problem","star_ic_rad_thin") &&
-      pin->GetBoolean("problem","star_ic_rad_thin")) {
-    StarFatal("problem/star_ic_rad = sph1d replaces star_ic_rad_thin (set one)",
-              __FILE__, __LINE__);
-  }
   Kokkos::Timer tw0;
   const Real taua = pin->GetOrAddReal("problem","star_ic_rad_taua",30.0);
   const Real taub = pin->GetOrAddReal("problem","star_ic_rad_taub",3000.0);
