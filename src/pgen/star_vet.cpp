@@ -430,6 +430,9 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       std::ostringstream os;
       os << "<rad_vet>/implicit_flux_x1min = " << star_fin_ << " but the column has F_r("
          << star_rin_ << ") = " << fcol;
+      if (pmy_mesh_->use_x1_head) {
+        os << " at the bottom of the head (leave the key out: that value is the default)";
+      }
       StarFatal(os.str(), __FILE__, __LINE__);
     }
   }
@@ -739,7 +742,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
               "problem/star_sponge_form = lawson to continue", __FILE__, __LINE__);
   }
   pin->GetOrAddString("problem","star_sponge_form","lawson");   // (recorded)
-  StarDampSetup(pin, pmy_mesh_);
+  StarDampSetup(pin, pmy_mesh_, col);
   star_rtop_ = rtop;
   user_srcs_func = StarGravity;
   hydro::fofc_trial_src = StarGravMom;
@@ -1166,15 +1169,67 @@ void StarSponge(Mesh *pm, const Real bdt) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real StarColumnN()
+//! \brief the column's buoyancy frequency at r (gas + radiation, adiabatic):
+//! N^2 = g (dlnP/dr / Gamma_1 - dlnrho/dr), the slopes over r -+ 1 %; <= 0: none
+
+Real StarColumnN(const StarColumn &col, const Real r, const Real arad) {
+  const Real h = std::min(0.01*r, r - star_rlo_);
+  Real ld[3], lp[3], gam1 = 0.0, gm = star_gm_;
+  for (int q=0; q<3; ++q) {
+    const Real x = (r + (q - 1)*h - star_rlo_)/star_dr_;
+    const int i = std::min(std::max(static_cast<int>(floor(x)), 0), star_nf_ - 2);
+    const Real w = x - i;
+    const Real d = exp((1.0 - w)*log(col.hd[i]) + w*log(col.hd[i+1]));
+    const Real e = exp((1.0 - w)*log(col.he[i]) + w*log(col.he[i+1]));
+    const Real t = col.eos.Temperature(d, e);
+    Real ee, pg, cr, ct, cv;
+    col.eos.ThermoAt(d, t, ee, pg, cr, ct, cv);
+    const Real pr = arad*SQR(SQR(t))/3.0, p = pg + pr;
+    ld[q] = log(d);
+    lp[q] = log(p);
+    if (q == 1) {
+      const Real pt = pg*ct + 4.0*pr;                 // dP/dlnT at fixed rho
+      const Real g3 = pt/(d*t*cv + 12.0*pr);          // Gamma_3 - 1
+      gam1 = (pg*cr + pt*g3)/p;
+      if (star_gmc_) {
+        auto hg = Kokkos::create_mirror_view_and_copy(HostMemSpace(), star_gmr_);
+        gm = (1.0 - w)*hg(i) + w*hg(i+1);
+      }
+    }
+  }
+  const Real n2 = gm/SQR(r)*((lp[2] - lp[0])/gam1 - (ld[2] - ld[0]))/(2.0*h);
+  return (n2 > 0.0) ? std::sqrt(n2) : 0.0;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void StarDampSetup()
 //! \brief the damping layer's keys (problem/star_damp_n > 0 turns it on; nothing is
-//! recorded otherwise): star_damp_n = N at r_in [1/time], star_damp_gmax = the peak rate
-//! in N (3), star_damp_d = the depth in g-wave radial wavelengths lambda_g =
-//! 2 pi r_in/(sqrt(l(l+1)) sqrt(3)) of degree star_damp_l (16) at omega = N/2 (1.5);
-//! star_damp_head = true: the layer is the geometric head below x1min (mesh/x1_head_*)
-//! instead.
+//! recorded otherwise): star_damp_n = N at the star's r_in = mesh/x1min [1/time] (a fresh
+//! start that asks for a layer without it: the column's, StarColumnN), star_damp_gmax =
+//! the peak rate in N (3), star_damp_d = the depth in g-wave radial wavelengths
+//! lambda_g = 2 pi r_in/(sqrt(l(l+1)) sqrt(3)) of degree star_damp_l (16) at omega =
+//! N/2 (1.5); star_damp_head = true: the layer is the geometric head below x1min
+//! (mesh/x1_head_*) instead.
 
-void StarDampSetup(ParameterInput *pin, Mesh *pm) {
+void StarDampSetup(ParameterInput *pin, Mesh *pm, const StarColumn &col) {
+  auto named = [pin](const char *k) {return pin->DoesParameterExist("problem", k);};
+  if (!global_variable::restart_run && !named("star_damp_n") &&
+      pm->pmb_pack->pmhd == nullptr &&
+      (named("star_damp_head") || named("star_damp_gmax") || named("star_damp_d") ||
+       named("star_damp_l"))) {
+    const Real bn = StarColumnN(col, pm->x1min_grid, pm->pmb_pack->pradvet->arad);
+    if (!(bn > 0.0)) {
+      StarFatal("problem/star_damp_n: no default, the column is not stably stratified at "
+                "mesh/x1min; name it", __FILE__, __LINE__);
+    }
+    pin->GetOrAddReal("problem", "star_damp_n", bn);
+    std::ostringstream os;
+    os.precision(6);
+    os << "<problem>/star_damp_n = " << bn << " (from the star: the column's buoyancy "
+       << "frequency at mesh/x1min)";
+    recipe::Log(os.str());
+  }
   star_dmp_ = pin->DoesParameterExist("problem", "star_damp_n") &&
               pin->GetReal("problem", "star_damp_n") > 0.0;
   if (!star_dmp_) return;
@@ -1188,6 +1243,10 @@ void StarDampSetup(ParameterInput *pin, Mesh *pm) {
   const Real ld = pin->GetOrAddReal("problem", "star_damp_l", 16.0);
   // star_damp_head = true: the layer is the mesh's geometric head (mesh/x1_head_*)
   const bool dhd = pin->GetOrAddBoolean("problem", "star_damp_head", false);
+  if (dhd && !pm->use_x1_head) {
+    StarFatal("problem/star_damp_head = true needs mesh/x1_head_n > 0", __FILE__,
+              __LINE__);
+  }
   const Real rin = pm->x1min_phys;
   const Real dd = dhd ? pm->x1min_grid - rin
                       : dl*2.0*M_PI*rin/(std::sqrt(ld*(ld + 1.0))*std::sqrt(3.0));

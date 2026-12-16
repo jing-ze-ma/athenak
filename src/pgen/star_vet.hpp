@@ -567,7 +567,7 @@ Real StarKeCs(const Real m1, const Real m2, const Real m3, const Real d, const R
 void StarGravity(Mesh *pm, const Real bdt);
 void StarSponge(Mesh *pm, const Real bdt);
 void StarDamp(Mesh *pm, const Real bdt);
-void StarDampSetup(ParameterInput *pin, Mesh *pm);
+void StarDampSetup(ParameterInput *pin, Mesh *pm, const StarColumn &col);
 void StarGravMom(MeshBlockPack *pmbp, const Real bdt, DvceArray5D<Real> &u,
                  const int il, const int iu, const int jl, const int ju, const int kl,
                  const int ku);

@@ -562,6 +562,19 @@ int main(int argc, char *argv[]) {
   // a restart may ADD keys its embedded input predates (parameter_input.cpp)
   pinput->ModifyFromCmdline(argc, argv, res_flag);
   IOWrapper::collective = pinput->GetOrAddBoolean("job", "mpiio_collective", false);
+  // -r with the -i deck of a star with a head (mesh/x1_head_n): the deck's nx1 is the
+  // star's own grid, the file's holds the head's cells too (star_wb_defaults.cpp)
+  if (res_flag && iarg_flag && pinput->DoesParameterExist("mesh", "x1_head_n")) {
+    const int nh = pinput->GetInteger("mesh", "x1_head_n");
+    const int n1 = pinput->GetInteger("mesh", "nx1");
+    const std::string fn = rst_potential_keys["mesh/nx1"];
+    if (nh > 0 && fn == std::to_string(n1 + nh) &&
+        rst_potential_keys["meshblock/nx1"] == fn &&
+        pinput->GetInteger("meshblock", "nx1") == n1) {
+      pinput->SetInteger("mesh", "nx1", n1 + nh);
+      pinput->SetInteger("meshblock", "nx1", n1 + nh);
+    }
+  }
   if (res_flag) CheckRestartPotentialKeys(pinput, rst_potential_keys);
   // the problem generator's pre-physics fresh-start defaults (recipe.hpp)
   recipe::CheckRemoved(pinput);

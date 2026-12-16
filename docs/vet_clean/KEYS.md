@@ -17,7 +17,8 @@ The start-up log prints every default it applied together with the reason, e.g.
 `star_vet` start on spherical polar or the cubed sphere also sets `<hydro>` (or `<mhd>`)
 `wellbalance_dynamic = wb_x1 = true`, `wb_option = polytropic`, `dfloor_keep_velocity = true`
 (hydro) and `<rad_vet>` `force_reference = wb_level`, `steady_init = steady`
-(`pgen/star_wb_defaults.cpp`).
+(`pgen/star_wb_defaults.cpp`), on spherical polar also the balanced start
+(`problem/star_ic_equil` and its companions below).
 
 ## The restart rule
 
@@ -44,7 +45,8 @@ Rules:
 - The decks name only what differs from the default, so `-i <deck>` does not replace the
   other stored values: name on the command line each key a file stores differently. The grid keys
   (`<mesh>` x1min..x3max, nx1..nx3, nghost, the stretch keys and `<meshblock>` nx1..nx3)
-  must stay as the file was written: a change is FATAL.
+  must stay as the file was written: a change is FATAL (the deck of a star with
+  `mesh/x1_head_n` may keep the star's own nx1, without the head's cells).
 - `athena -r <file>.rst -i <deck> -n` prints the merged parameter list and quits (keys the
   modules add later are not shown).
 - After the first cycle the code prints `### WARNING: N input parameter(s) were never read by
@@ -137,6 +139,8 @@ Transverse Marshak faces are not supported by the ray sweep (FATAL).
 | key | meaning | default | production | read in |
 |---|---|---|---|---|
 | `problem/star_nfine`, `star_ic_cols`, `star_ic_rad` | star_vet initial column: points of the fine radial grid the file is resampled on; columns read from the file (5: r rho eint F_r E, a relaxed E; 4: E = a T^4); `file` takes the file's E, `sph1d` replaces E above the photosphere by the 1-D grey transfer solution. | 16384, 4, `file`; a fresh start: 262144 (with `<rad_vet>`), the column count of the file's first data line (5 when >= 5), `file` with 5 columns, `sph1d` with 4 and `opacity = table` | all: 262144, 5, `file` | `pgen/star_vet.cpp` (`UserProblem`), `pgen/star_wb_defaults.cpp` |
+| `problem/star_ic_balance_pin`, `star_ic_balance_ghost`, `star_ic_aref_share`, `star_ic_equil`, `star_ic_equil_last_march`, `_accel`, `_maxit` | star_vet: the balanced start. The newton balance keeps the anchor (Rosseland depth 3) of the column and frees the wall (`anchor`), with the wall ghosts following every iterate and a_ref the force the run itself applies; then `_maxit` rounds relax the radiation on the code's own operators and re-march rho in balance with it. One package: it is left out as a whole with `star_ic_balance = false` or another `star_ic_balance_t`; `star_ic_balance_pin` other than `anchor` without `star_ic_aref_share` named, or `steady_init = given` / `star_ic_rad_atm_post` without `star_ic_equil` named, is FATAL (the message says what to name). Not on the cubed sphere. | `rho`, `false`, `false`, `false`, `false`, `false`, 10; star_vet with `<rad_vet>` on a fresh spherical-polar start: `anchor`, `true`, `true`, `true`, `true`, `true`, 3 | not named | `pgen/star_wb_defaults.cpp` (`StarStartDefaults`), `pgen/star_vet_column.cpp`, `pgen/star_vet.cpp` |
+| `mesh/x1_head_n`, `x1_head_d`, `x1_head_add`, `problem/star_damp_n`, `star_damp_gmax`, `star_damp_d`, `star_damp_l`, `star_damp_head` | star_vet damping layer (hydro): over it the momenta and the lateral deviations of rho and E decay at the rate `star_damp_gmax` x `star_damp_n` x sin^2, the shell means are kept. Off unless the deck asks for one: `x1_head_n` = N > 0 attaches it as N geometric cells below `mesh/x1min`; any `star_damp_*` key without it (e.g. `star_damp_head = false`) puts it inside, in the lowest cells. A fresh start then takes each number it is not given from the star and prints it once: `star_damp_n` = the column's buoyancy frequency at `x1min` (gas + radiation, adiabatic, slope over +-1 % in r); `x1_head_d` = `star_damp_d` radial g-wave wavelengths of degree `star_damp_l` at half that frequency, 2 pi x1min/(sqrt(l(l+1)) sqrt(3)) each; `<mesh>` and `<meshblock>` `nx1` = the deck's value (the star's own cells) + N (one MeshBlock along x1, no `layer_f`); `rad_vet/implicit_flux_x1min` = the column's own F_r at the bottom of the mesh (leave it out of the deck); `hydro/merge_lat_rc` = `x1min` if `merge_lat_f` is named. A deck that names `x1_head_d` has the N cells in its `nx1` already; `x1_head_add = true / false` says so explicitly. A restart derives nothing (with `-i`, the deck's nx1 may stay the star's own). | off; with a layer: from the star, `star_damp_gmax` 3, `star_damp_d` 1.5, `star_damp_l` 16, `star_damp_head` `true` with `x1_head_n` | not named | `pgen/star_wb_defaults.cpp` (`StarLayerDefaults`), `pgen/star_vet.cpp` (`StarDampSetup`), `mesh/mesh.cpp` |
 | `problem/user_srcs`, `user_hist` | The problem generator's source terms (star_vet: the star's gravity) and history columns. | `false`; star_vet with `<rad_vet>` on a fresh start: `true` | all: `true` | `pgen/pgen.cpp`, `pgen/star_wb_defaults.cpp` |
 | `rad_vet/opacity` | `const`, `powerlaw`, `user` or `table` (Rosseland and Planck tables named in `<problem>`). | `table` with `problem/star_opac_table`, else `const` | all: `table` | `rad_vet/params/rad_vet_params_matter.cpp` (constructor) |
 | `rad_vet/kappa_p`, `kappa_e`, `kappa_f`, `kappa_s` | Constant opacities per unit mass: Planck (emission), energy mean (absorption), flux mean, scattering. | 0, = kappa_p, = kappa_p, 0 | not named | `rad_vet/params/rad_vet_params_matter.cpp` (constructor) |
