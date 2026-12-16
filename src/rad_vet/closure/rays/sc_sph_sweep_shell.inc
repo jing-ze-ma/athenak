@@ -395,8 +395,8 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         KOKKOS_LAMBDA(const int c) {
           int d, m, k, j;
           ScShCode(L_(c), n, nkj, nj, ks, js, d, m, k, j);
-          // (the block's own cut: several MeshBlocks along x1, a level above the cut reads
-          // its x1 ghost shell)
+          // (the block's own cut: several MeshBlocks along x1, a level above the cut
+          // reads its x1 ghost shell)
           auto mkf = [&](const int iu, const int ka, const int kb, const int ja,
                          const int jb, const int dr) {
             if (iu != i) {return;}
@@ -406,7 +406,8 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
                 const int ej = (jj < wb) ? -1 : ((jj >= wb + nx2b) ? 1 : 0);
                 if (ek == 0 && ej == 0) {continue;}
                 if (rw) {   // raw band: the remote-owned values the read takes
-                  rdw.Reads(m, dr, kk, jj, [&](const ScOvAt &a, const int dq, const Real) {
+                  rdw.Reads(m, dr, kk, jj,
+                            [&](const ScOvAt &a, const int dq, const Real) {
                     if (a.sent) {mk_(((m*n + dq)*c3b + a.k)*c2b + a.j) = stamp;}
                   });
                   continue;
