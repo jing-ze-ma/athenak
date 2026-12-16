@@ -10,13 +10,12 @@
 # needs problem/mlt_flux_frozen = true, mlt_closure = adaptive (mlt_relax_time 1500,
 # mlt_closure_taper 0.01: the defaults) and mlt_ramp_start = mlt_ramp_time = auto (the
 # defaults).
-# Needs a binary built with -D PROBLEM=star_vet -D Athena_VET_RAY_FLOAT=ON
-# (docs/vet_clean/BUILD.md; the cmake default, double ray storage, is for the test suite).
+# Needs a binary built with -D PROBLEM=star_vet (docs/vet_clean/BUILD.md); the production
+# launch uses double rays (Athena_VET_RAY_FLOAT off, the cmake default).
 # Memory: rays_td_old and time/dt_retry_host keep the old-step rays and the dt_retry
 # checkpoint on the GPU (faster).  If it does not fit: dt_retry_host = true first, then
 # rays_td_old = host (same output).
-# The production launch of 12-16 runs this deck with double rays (built without
-# Athena_VET_RAY_FLOAT) from the column docs/handover/fullset_1216 (branch
+# The production launch runs this deck from the column docs/handover/fullset_1216 (branch
 # bsg-files-1009): ic_bsg209R.txt, md5 3e504de8b79983d28767c64022d31f2a.
 # Key meanings: docs/vet_clean/KEYS.md.  Restart rule: docs/vet_clean/RUN.md.
 
