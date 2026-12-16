@@ -84,6 +84,22 @@ file stores, so such a file cannot be restarted. The headers of the production r
 on viper (RSG, HG, HG262, R136) and of the five runs at Caltech were checked: none holds the
 key; those on Raven were not checked (maintenance).
 
+### Size of the restart and snapshot files
+
+- With `-D Athena_VET_RAY_FLOAT=ON` (production) the arrays that are float in memory (the
+  ray intensities of the last two steps and the closure history) are written as float. This
+  is exact. The new code still reads the files written before this change, and a double build
+  reads a float file exactly and goes on in double. **It does not work the other way round:
+  binaries older than commit 225493b88 cannot read a restart file that a float build of the
+  new code wrote.** They stop with "the <rad_vet> sdirk2 header of this restart file is
+  broken". The file is not damaged: restart it with a newer binary.
+- `<outputN>/compress = true` (for `file_type = rst` and `bin`; off unless named) writes a
+  packed file: lossless, each block of about 4 MiB with its own checksum. A run reads a
+  packed restart file as any other. Packed `.bin` files (first line `version=1.3`) are read by
+  `vis/python/bin_convert.py` and `plot_slice.py`; any other reader needs the plain file:
+  `python vis/python/athpack.py in.bin out.bin` (the same for `.rst`).
+  The packing uses the cores the rank may run on (at most 16): give each rank several cores.
+
 ### Time step and retries
 
 `time/dt_retry = true` (production) lets a step that fails its checks (no convergence, a
