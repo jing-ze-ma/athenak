@@ -6,8 +6,6 @@
 //! \file rad_vet_tests.cpp
 //! \brief test problems for the grey photon VET module, selected by <problem>/vet_test.
 //!
-//!   beam    (design sect. 8, T1): 2-D unit box, no opacity, at the vacuum floor; with
-//!           beam_packet a free-streaming Gaussian packet travelling at beam_angle.
 //!   pulse1d (convergence check): 1-D periodic Gaussian in E with f = |F|/(cE) = 1
 //!           EXACTLY.  At f = 1 the M1 closure gives chi = 1, P = E, the two
 //!           eigenvalues merge at +c, and the system reduces to dE/dt + c dE/dx = 0:
@@ -63,12 +61,6 @@
 #include "pgen/pgen.hpp"
 
 namespace {
-// beam packet parameters
-Real vet_beam_e = 1.0;
-Real vet_beam_n1 = 1.0/M_SQRT2;
-Real vet_beam_n2 = 1.0/M_SQRT2;
-Real vet_beam_f = 1.0 - 1.0e-6;
-int  vet_test_id = 0;   // 0 = beam, 1 = pulse1d, 2 = thick_pulse
 // m1-mhd2: a UNIFORM field problem/vet_b0_1..3 under <mhd> (force free, div B = 0), so
 // that the uniform-gas tests (equil, marshak, thick_pulse/tophat, advect_uniform) run the
 // |B|^2/2 bookkeeping of every VET temperature; 0 under <hydro> (never read)
@@ -124,13 +116,30 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
     std::exit(EXIT_FAILURE);
   }
 
-  std::string test = pin->GetOrAddString("problem","vet_test","beam");
+  std::string test = pin->GetString("problem","vet_test");
+  // removed test modes and options stop the run when named
+  for (const char *k : {"gas_hold", "gas_hold_v", "gas_hold_rho", "core_r", "clump_a",
+                        "screen_r0", "clump_tmod_period", "flux_mod_period",
+                        "shell_report", "cell_dump", "rw_hist", "beam_angle", "beam_e",
+                        "beam_f", "beam_packet", "packet_x0", "packet_y0", "packet_w",
+                        "packet_l", "blob_rho", "blob_temp", "bg_rho", "bg_temp",
+                        "blob_edge", "blob_x1", "blob_x2", "blob_x3", "blob_a1",
+                        "blob_a2", "blob_a3", "atm_rho0", "atm_rho_n", "atm_aref",
+                        "atm_init", "atm_seed", "atm_seed_k", "e_in", "rho_lat_sp",
+                        "rho_rad_h", "am_hist_ebnd", "gas_rho_alt", "radwave_v0",
+                        "radwave_cs_l", "radwave_cs_axis"}) {
+    if (pin->DoesParameterExist("problem", k)) {
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+        << std::endl << "<problem>/" << k << " was removed" << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
+  }
   x1_stretch_ok = test == "rhse" || test == "thick_pulse" || test == "tophat" ||
                   test == "radwave" || test == "shadow" || test == "marshak";
   // m1-mhd2: the uniform-gas tests below and radwave have an <mhd> mode (FluidRef,
   // optional uniform field problem/vet_b0_1..3).  The others (advect_pulse and the rest
   // of rad_vet_tests2.cpp) read phydro directly.
-  const bool mhd_ok = (test.compare("beam") == 0 || test.compare("pulse1d") == 0 ||
+  const bool mhd_ok = (test.compare("pulse1d") == 0 ||
                        test.compare("equil") == 0 ||
                        test.compare("marshak") == 0 || test.compare("thick_pulse") == 0 ||
                        test.compare("tophat") == 0 || test.compare("radwave") == 0 ||
@@ -139,7 +148,7 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
   if (pmbp->pmhd != nullptr && !mhd_ok) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
       << std::endl << "<problem>/vet_test = '" << test << "' is hydro only; with <mhd> "
-      << "only beam, pulse1d, equil, marshak, thick_pulse, tophat, "
+      << "only pulse1d, equil, marshak, thick_pulse, tophat, "
       << "radwave, advect_uniform, sph_shell and rhse (and the box_convection pgen) are "
       << "supported"
       << std::endl;
@@ -166,7 +175,7 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
       Kokkos::deep_copy(b.x3f, bz);
     }
   }
-  if (test.compare("beam") != 0 && test.compare("pulse1d") != 0 &&
+  if (test.compare("pulse1d") != 0 &&
       pmbp->phydro == nullptr && pmbp->pmhd == nullptr) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
       << std::endl << "<problem>/vet_test = '" << test << "' needs a <hydro> block"
@@ -188,52 +197,7 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
   auto &size = pmbp->pmb->mb_size;
   auto u0 = pmbp->pradvet->u0;
 
-  if (test.compare("beam") == 0) {
-    vet_test_id = 0;
-    // beam direction, amplitude and reduced flux, all optional
-    Real theta = pin->GetOrAddReal("problem","beam_angle",0.25*M_PI);
-    vet_beam_n1 = cos(theta);
-    vet_beam_n2 = sin(theta);
-    vet_beam_e = pin->GetOrAddReal("problem","beam_e",1.0);
-    vet_beam_f = pin->GetOrAddReal("problem","beam_f",1.0-1.0e-6);
-
-    if (restart) return;
-    // problem/beam_packet = true (default off, read only when named): a free-streaming
-    // Gaussian PACKET travelling along (n1, n2) with reduced flux beam_f.  Transverse
-    // 1/e half-width packet_w, longitudinal packet_l, centre (packet_x0, packet_y0).
-    // Use periodic or outflow boundaries.
-    if (pin->DoesParameterExist("problem","beam_packet") &&
-        pin->GetBoolean("problem","beam_packet")) {
-      Real px0 = pin->GetReal("problem","packet_x0");
-      Real py0 = pin->GetReal("problem","packet_y0");
-      Real pw = pin->GetReal("problem","packet_w");
-      Real pl = pin->GetReal("problem","packet_l");
-      Real be = vet_beam_e, bf = vet_beam_f, bn1 = vet_beam_n1, bn2 = vet_beam_n2;
-      int nx2 = indcs.nx2;
-      par_for("vet_packet_ic", DevExeSpace(), 0,nmb1,0,(n3-1),0,(n2-1),0,(n1-1),
-      KOKKOS_LAMBDA(int m, int k, int j, int i) {
-        Real x1v = CellCenterX(i-is, nx1, size.d_view(m).x1min, size.d_view(m).x1max);
-        Real x2v = CellCenterX(j-js, nx2, size.d_view(m).x2min, size.d_view(m).x2max);
-        Real spar = (x1v - px0)*bn1 + (x2v - py0)*bn2;
-        Real sper = -(x1v - px0)*bn2 + (x2v - py0)*bn1;
-        Real e = be*exp(-SQR(sper/pw) - SQR(spar/pl));
-        u0(m,radvet::VET_E,k,j,i) = efl + e;
-        u0(m,radvet::VET_F1,k,j,i) = bf*cl*e*bn1;
-        u0(m,radvet::VET_F2,k,j,i) = bf*cl*e*bn2;
-        u0(m,radvet::VET_F3,k,j,i) = 0.0;
-      });
-      return;
-    }
-    // vacuum everywhere
-    par_for("vet_beam_ic", DevExeSpace(), 0,nmb1,0,(n3-1),0,(n2-1),0,(n1-1),
-    KOKKOS_LAMBDA(int m, int k, int j, int i) {
-      u0(m,radvet::VET_E,k,j,i) = efl;
-      u0(m,radvet::VET_F1,k,j,i) = 0.0;
-      u0(m,radvet::VET_F2,k,j,i) = 0.0;
-      u0(m,radvet::VET_F3,k,j,i) = 0.0;
-    });
-  } else if (test.compare("pulse1d") == 0) {
-    vet_test_id = 1;
+  if (test.compare("pulse1d") == 0) {
     Real amp = pin->GetOrAddReal("problem","pulse_amp",1.0);
     Real wid = pin->GetOrAddReal("problem","pulse_width",0.1);
     Real x0 = pin->GetOrAddReal("problem","pulse_x0",0.5);
@@ -255,7 +219,6 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
     // T3 / T3c.  Static uniform gas; the opacity is whatever <rad_vet> says, and with
     // kappa_s only the gas neither emits nor absorbs.
     bool tophat = (test.compare("tophat") == 0);
-    vet_test_id = tophat ? 3 : 2;
     Real amp = pin->GetOrAddReal("problem","pulse_amp",1.0);
     Real wid = pin->GetOrAddReal("problem","pulse_width",0.05);
     Real x0 = pin->GetOrAddReal("problem","pulse_x0",0.5);
@@ -361,7 +324,6 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
     // The gas is in radiative equilibrium with the pulse, E = arad T^4, and the flux is
     // the dynamic-diffusion one, F = (4/3) v E - (c/(3 rho kappa)) dE/dx, evaluated
     // analytically.  v is UNIFORM and the gas really is advected by hydro.
-    vet_test_id = 6;
     Real t0 = pin->GetReal("problem","pulse_t0");
     Real t1 = pin->GetReal("problem","pulse_t1");
     Real d0 = pin->GetReal("problem","gas_rho");
@@ -409,12 +371,9 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
     // E = arad T^4 instead (the naive reading of "F = (4/3) v E") leaves a REAL O(beta^2)
     // relaxation that has nothing to do with the scheme, which is why the fixed point is
     // solved for here.  The gas temperature must then not move at all.
-    vet_test_id = 7;
     Real tg = pin->GetReal("problem","gas_temp");
     Real d0 = pin->GetReal("problem","gas_rho");
     Real vx = pin->GetOrAddReal("problem","pulse_v",0.0);
-    // (gas_rho_alt: odd x1 cells take gas_rho x this, every x1 face between two depths)
-    const Real ra = pin->GetOrAddReal("problem","gas_rho_alt",1.0);
     Real ar = pmbp->pradvet->arad;
     radvet::FluidRef flr = radvet::FluidRef::Get(pmbp);   // m1-mhd2
     Real gm1 = flr.eos.gamma - 1.0;
@@ -440,7 +399,7 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
     const bool mhdu = flr.mhd;
     par_for("vet_advunif_ic", DevExeSpace(), 0,nmb1,0,(n3-1),0,(n2-1),0,(n1-1),
     KOKKOS_LAMBDA(int m, int k, int j, int i) {
-      const Real d1 = (i % 2) ? d0*ra : d0;
+      const Real d1 = d0;
       uh(m,IDN,k,j,i) = d1;
       uh(m,IM1,k,j,i) = d1*vx;
       uh(m,IM2,k,j,i) = 0.0;
@@ -460,7 +419,6 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
     // constant c_v (--cv), so the comparison is like for like.  The gas does not move
     // (gas_feedback still writes the energy exchange; the momentum exchange is left in,
     // and stays ~1e-10 of the pressure over the run).
-    vet_test_id = 8;
     Real dgas = pin->GetOrAddReal("problem","gas_rho",1.0);
     Real tini = pin->GetReal("problem","gas_temp");
     Real ar = pmbp->pradvet->arad;
@@ -475,56 +433,9 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
       u0(m,radvet::VET_F2,k,j,i) = 0.0;
       u0(m,radvet::VET_F3,k,j,i) = 0.0;
     });
-  } else if (test.compare("hot_blob") == 0) {
-    // (TEST ONLY, preconditioner orientation study): an optically thick hot
-    // region in a thinner, cooler medium, gas at rest, E = arad T^4, F = 0, evolved as
-    // rad-hydro.  The region is an ellipsoid with semi-axes blob_a1..a3 about
-    // (blob_x1, blob_x2, blob_x3); a semi-axis <= 0 drops that direction, so (a, 0, 0) is
-    // a slab normal to x1 and (a, a, a) a sphere.  Smooth edge: s = (1 -
-    // tanh((r-1)/w))/2.
-    vet_test_id = 10;
-    Real rc = pin->GetReal("problem","blob_rho");
-    Real tc = pin->GetReal("problem","blob_temp");
-    Real rb = pin->GetReal("problem","bg_rho");
-    Real tb = pin->GetReal("problem","bg_temp");
-    Real ew = pin->GetOrAddReal("problem","blob_edge",0.1);
-    Real ca[3], aa[3];
-    for (int d = 0; d < 3; ++d) {
-      ca[d] = pin->GetOrAddReal("problem","blob_x" + std::to_string(d+1),0.0);
-      aa[d] = pin->GetOrAddReal("problem","blob_a" + std::to_string(d+1),0.0);
-    }
-    const Real c1 = ca[0], c2 = ca[1], c3 = ca[2];
-    const Real ia1 = (aa[0] > 0.0) ? 1.0/aa[0] : 0.0;
-    const Real ia2 = (aa[1] > 0.0) ? 1.0/aa[1] : 0.0;
-    const Real ia3 = (aa[2] > 0.0) ? 1.0/aa[2] : 0.0;
-    Real ar = pmbp->pradvet->arad;
-    Real gm1 = radvet::FluidRef::Get(pmbp).eos.gamma - 1.0;
-    if (restart) return;
-    auto uh = pmbp->phydro->u0;
-    int nx2 = indcs.nx2, nx3 = indcs.nx3;
-    par_for("vet_hotblob_ic", DevExeSpace(), 0,nmb1,0,(n3-1),0,(n2-1),0,(n1-1),
-    KOKKOS_LAMBDA(int m, int k, int j, int i) {
-      Real x1v = CellCenterX(i-is, nx1, size.d_view(m).x1min, size.d_view(m).x1max);
-      Real x2v = CellCenterX(j-js, nx2, size.d_view(m).x2min, size.d_view(m).x2max);
-      Real x3v = CellCenterX(k-ks, nx3, size.d_view(m).x3min, size.d_view(m).x3max);
-      Real r = sqrt(SQR((x1v - c1)*ia1) + SQR((x2v - c2)*ia2) + SQR((x3v - c3)*ia3));
-      Real s = 0.5*(1.0 - tanh((r - 1.0)/ew));
-      Real d = rb + (rc - rb)*s;
-      Real t = tb + (tc - tb)*s;
-      uh(m,IDN,k,j,i) = d;
-      uh(m,IM1,k,j,i) = 0.0;
-      uh(m,IM2,k,j,i) = 0.0;
-      uh(m,IM3,k,j,i) = 0.0;
-      uh(m,IEN,k,j,i) = d*t/gm1;
-      u0(m,radvet::VET_E,k,j,i) = fmax(ar*t*t*t*t, efl);
-      u0(m,radvet::VET_F1,k,j,i) = 0.0;
-      u0(m,radvet::VET_F2,k,j,i) = 0.0;
-      u0(m,radvet::VET_F3,k,j,i) = 0.0;
-    });
   } else if (test.compare("equil") == 0) {
     // T5.  Uniform single zone: nothing has a gradient, so the transport is exactly
     // zero and what is exercised is the implicit solve alone.
-    vet_test_id = 5;
     Real dgas = pin->GetOrAddReal("problem","gas_rho",1.0e-7);
     Real egas = pin->GetReal("problem","gas_eint");
     Real erad = pin->GetReal("problem","e_rad");

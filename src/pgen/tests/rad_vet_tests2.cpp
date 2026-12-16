@@ -126,11 +126,6 @@ Real vet_rs_r[5] = {1.0, 0.0, 1.0, 0.0, 0.0};
 // atmosphere: the prescribed gas
 Real vet_at_rho = 0.128, vet_at_h = 0.113, vet_at_ztop = 1.0, vet_at_egas = 1.0;
 
-// sph_atm (STAGE S2, tests_m1/runs_5b_sp_s2): the held gas rho = rho0 (r/r_in)^-n
-Real vet_sa_rho0 = 1.0, vet_sa_rin = 1.0, vet_sa_n = 0.0;
-// atm_scale_h = H > 0: rho = rho0 exp(-(r - r_in)/H) instead
-Real vet_sa_h = 0.0;
-
 // STAGE CS1 (cubed sphere, sph_shell): the lateral mode axis of P_l(mu), mu = rhat . axis
 Real vet_cs_ax[3] = {0.0, 0.0, 1.0};
 
@@ -216,10 +211,6 @@ void RadVetShockBC(Mesh *pm);
 void RadVetAtmGas(Mesh *pm, const Real bdt);
 void RadVetAmHistory(HistoryData *pdata, Mesh *pm);
 void RadVetLimiterTest(ParameterInput *pin, Mesh *pm);
-// problem/am_hist_ebnd (read only when named): RadVetAmHistory adds column 15
-// Eb = the accumulated radiation energy the scheme put in through the physical x1 faces
-// (Ebnd, the sdirk2 stage weights); absent = the 14 columns as before
-static bool vet_am_ebnd = false;
 
 //----------------------------------------------------------------------------------------
 //! \fn void ProblemGenerator::RadiationVetTests2()
@@ -228,18 +219,7 @@ static bool vet_am_ebnd = false;
 
 void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restart) {
   MeshBlockPack *pmbp = pmy_mesh_->pmb_pack;
-  std::string test = pin->GetOrAddString("problem","vet_test","beam");
-  // removed test options (the held / structured sph_shell gas, the run-end shell report
-  // and the radwave / cubed-sphere user histories) stop the run when named
-  for (const char *k : {"gas_hold", "gas_hold_v", "gas_hold_rho", "core_r", "clump_a",
-                        "screen_r0", "clump_tmod_period", "flux_mod_period",
-                        "shell_report", "cell_dump", "rw_hist"}) {
-    if (pin->DoesParameterExist("problem", k)) {
-      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-        << std::endl << "<problem>/" << k << " was removed" << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
-  }
+  std::string test = pin->GetString("problem","vet_test");
   Real cl = pmbp->pradvet->c_light;
   Real efl = pmbp->pradvet->e_floor;
   Real ar = pmbp->pradvet->arad;
@@ -513,13 +493,6 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
     if (restart) return;
     auto uh = pmbp->phydro->u0;
     Real egas = vet_at_egas;
-    // atm_seed (runs_5c_thinstab): a TRANSVERSE perturbation of the initial E,
-    // E *= 1 + atm_seed cos(2 pi atm_seed_k (x2 - x2min)/L2), or (-1)^j for
-    // atm_seed_k <= 0.  Default 0: the IC is untouched.
-    const Real aseed = pin->GetOrAddReal("problem","atm_seed",0.0);
-    const int aseedk = pin->GetOrAddInteger("problem","atm_seed_k",1);
-    const Real ax2min = pmy_mesh_->mesh_size.x2min;
-    const Real ax2len = pmy_mesh_->mesh_size.x2max - ax2min;
     par_for("vet_atm_ic", DevExeSpace(), 0,nmb1,0,(n3-1),0,(n2-1),0,(n1-1),
     KOKKOS_LAMBDA(int m, int k, int j, int i) {
       Real &x1min = size.d_view(m).x1min;
@@ -534,14 +507,6 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
       uh(m,IEN,k,j,i) = d*egas;
       // the EDDINGTON guess, deliberately not the M1 answer
       u0(m,radvet::VET_E,k,j,i) = fmax(3.0*(fin/cl)*(tau + 2.0/3.0), efl);
-      if (aseed != 0.0) {
-        Real &x2min = size.d_view(m).x2min;
-        Real &x2max = size.d_view(m).x2max;
-        Real x2v = CellCenterX(j-js, nx2, x2min, x2max);
-        Real sm = (aseedk > 0) ? cos(2.0*M_PI*aseedk*(x2v - ax2min)/ax2len)
-                               : ((((j - js) & 1) == 0) ? 1.0 : -1.0);
-        u0(m,radvet::VET_E,k,j,i) *= 1.0 + aseed*sm;
-      }
       u0(m,radvet::VET_F1,k,j,i) = fin;
       u0(m,radvet::VET_F2,k,j,i) = 0.0;
       u0(m,radvet::VET_F3,k,j,i) = 0.0;
@@ -637,96 +602,6 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
                 << " period=" << (lam/cs) << " tau_lambda=" << (kapf*d0*lam)
                 << std::endl;
     }
-    // STAGE CS2 (gate (d)), read only when named: on the cubed sphere
-    // problem/radwave_cs_l = l lays down a TRAVELLING SECTORAL wave instead of the
-    // plane wave: S = (x' + i y')^l = sin^l(theta') e^{i l phi'} about the axis
-    // radwave_cs_axis = z (its equator crosses four panel seams) | vertex ((1,-1,0)/
-    // sqrt2: the great circle through four cube vertices), with the equilibrium-diffusion
-    // eigenmode of the plane wave written through the surface gradient,
-    //   drho/rho = A Re S, dT/T = (G3-1) A Re S, dE = derad Re S,
-    //   v = (A c_s/k) grad_s Im S,  F = (4/3) E0 v - (fdif/k) grad_s Re S,
-    // k^2 = l(l+1) <1/r^2> (the shell's volume mean), v and F in COVARIANT panel
-    // components (v.e_xi, v.e_eta), F0 on the faces zero (as the plane wave without
-    // radwave_eig).
-    if (pmy_mesh_->use_cubed_sphere &&
-        pin->DoesParameterExist("problem","radwave_cs_l")) {
-      const int cl_l = pin->GetInteger("problem","radwave_cs_l");
-      const std::string cax = pin->GetOrAddString("problem","radwave_cs_axis","z");
-      Real ax[3] = {0.0, 0.0, 1.0}, e1[3] = {1.0, 0.0, 0.0};
-      if (cax == "vertex") {
-        const Real h = 1.0/std::sqrt(2.0);
-        ax[0] = h; ax[1] = -h; ax[2] = 0.0;
-        e1[0] = 0.0; e1[1] = 0.0; e1[2] = 1.0;
-      }
-      Real e2[3] = {ax[1]*e1[2] - ax[2]*e1[1], ax[2]*e1[0] - ax[0]*e1[2],
-                    ax[0]*e1[1] - ax[1]*e1[0]};
-      const Real r1 = msz.x1min, r2 = msz.x1max;
-      const Real ir2 = (r2 - r1)/((r2*r2*r2 - r1*r1*r1)/3.0);
-      const Real kk = std::sqrt(cl_l*(cl_l + 1.0)*ir2);
-      const Real derad_c = 4.0*er0*g3m1*amp;
-      const Real fdif_c = (cl/(3.0*kapf*d0))*kk*derad_c;
-      if (global_variable::my_rank == 0) {
-        std::cout << "  radwave_cs: sectoral l=" << cl_l << " axis " << cax << " k=" << kk
-                  << " lambda=" << (2.0*M_PI/kk) << " period=" << (2.0*M_PI/(kk*cs))
-                  << std::endl;
-      }
-      if (restart) return;
-      auto uh = flr.u0;
-      auto x1v_ = pmbp->pcoord->x1v;
-      auto mbpan = pmbp->pmb->mb_panel;
-      const Real e10 = e1[0], e11 = e1[1], e12 = e1[2];
-      const Real e20 = e2[0], e21 = e2[1], e22 = e2[2];
-      const int ll = cl_l;
-      const Real ampv = amp*cs/kk, er0_ = er0;
-      par_for("vet_radwave_cs", DevExeSpace(), 0,nmb1,0,(n3-1),0,(n2-1),0,(n1-1),
-      KOKKOS_LAMBDA(int m, int k, int j, int i) {
-        auto &sz = size.d_view(m);
-        const Real xi = 0.25*M_PI*CellCenterX(j-js, nx2, sz.x2min, sz.x2max);
-        const Real eta = 0.25*M_PI*CellCenterX(k-ks, nx3, sz.x3min, sz.x3max);
-        Real q[3], ta[3], tb[3];
-        cubed_sphere::PanelToCart(mbpan.d_view(m), xi, eta, q);
-        cubed_sphere::PanelTangents(mbpan.d_view(m), xi, eta, ta, tb);
-        const Real xp = q[0]*e10 + q[1]*e11 + q[2]*e12;
-        const Real yp = q[0]*e20 + q[1]*e21 + q[2]*e22;
-        // S = (xp + i yp)^l and (xp + i yp)^(l-1)
-        Real sr = 1.0, si = 0.0, pr = 1.0, pi_ = 0.0;
-        for (int n = 0; n < ll; ++n) {
-          if (n == ll - 1) {pr = sr; pi_ = si;}
-          const Real tr = sr*xp - si*yp;
-          si = sr*yp + si*xp;
-          sr = tr;
-        }
-        const Real r = x1v_(m,i);
-        // grad_s S on the sphere of radius r: (l/r)[(xp+iyp)^(l-1) (e1 + i e2) - S q]
-        Real gr[3], gi[3];
-        const Real e1v[3] = {e10, e11, e12}, e2v[3] = {e20, e21, e22};
-        for (int c = 0; c < 3; ++c) {
-          gr[c] = (ll/r)*(pr*e1v[c] - pi_*e2v[c] - sr*q[c]);
-          gi[c] = (ll/r)*(pr*e2v[c] + pi_*e1v[c] - si*q[c]);
-        }
-        Real v[3], f[3];
-        for (int c = 0; c < 3; ++c) {
-          v[c] = ampv*gi[c];
-          f[c] = (4.0/3.0)*er0_*v[c] - (fdif_c/kk)*gr[c];
-        }
-        const Real vxi = v[0]*ta[0] + v[1]*ta[1] + v[2]*ta[2];
-        const Real veta = v[0]*tb[0] + v[1]*tb[1] + v[2]*tb[2];
-        const Real fxi = f[0]*ta[0] + f[1]*ta[1] + f[2]*ta[2];
-        const Real feta = f[0]*tb[0] + f[1]*tb[1] + f[2]*tb[2];
-        const Real d = d0*(1.0 + amp*sr);
-        const Real tt = t0*(1.0 + g3m1*amp*sr);
-        uh(m,IDN,k,j,i) = d;
-        uh(m,IM1,k,j,i) = 0.0;
-        uh(m,IM2,k,j,i) = d*vxi;
-        uh(m,IM3,k,j,i) = d*veta;
-        uh(m,IEN,k,j,i) = d*tt/gm1 + 0.5*d*(v[0]*v[0] + v[1]*v[1] + v[2]*v[2]);
-        u0(m,radvet::VET_E,k,j,i) = fmax(er0_ + derad_c*sr, efl);
-        u0(m,radvet::VET_F1,k,j,i) = 0.0;
-        u0(m,radvet::VET_F2,k,j,i) = fxi;
-        u0(m,radvet::VET_F3,k,j,i) = feta;
-      });
-      return;
-    }
     if (restart) return;
     auto uh = flr.u0;
     // <problem>/radwave_eig = true (default false; tests_m1/runs_3r_radwave): lay down
@@ -773,10 +648,6 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
                              {(hp > 0.0) ? -nz*nx/hp : 0.0, (hp > 0.0) ? -nz*ny/hp : 1.0,
                               hp} };
       const bool mwv = mhdw && (btr != 0.0 || bti != 0.0 || bsr != 0.0 || bsi != 0.0);
-      // <problem>/radwave_v0 (tests_m1/runs_3s_space2): a uniform background drift along
-      // the wave vector, with the matching lab flux (4/3) v0 E.  Read only when named.
-      const bool drift = pin->DoesParameterExist("problem","radwave_v0");
-      const Real v0 = drift ? pin->GetReal("problem","radwave_v0") : 0.0;
       par_for("vet_radwave_eig", DevExeSpace(), 0,nmb1,0,(n3-1),0,(n2-1),0,(n1-1),
       KOKKOS_LAMBDA(int m, int k, int j, int i) {
         auto &sz = size.d_view(m);
@@ -788,7 +659,6 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
         Real d = d0*(1.0 + amp*ad*cp);
         Real tt = t0*(1.0 + amp*(tre*cp - tim*sp));
         Real vv = amp*(vre*cp - vim*sp);
-        if (drift) {vv += v0;}
         uh(m,IDN,k,j,i) = d;
         uh(m,IM1,k,j,i) = d*vv*nx;
         uh(m,IM2,k,j,i) = d*vv*ny;
@@ -806,10 +676,6 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
         }
         Real ff = amp*ce0*(fre*cp - fim*sp);
         u0(m,radvet::VET_E,k,j,i) = fmax(er0*(1.0 + amp*(ere*cp - eim*sp)), efl);
-        if (drift) {
-          ff += (4.0/3.0)*v0*(u0(m,radvet::VET_E,k,j,i) - er0)
-                + (4.0/3.0)*v0*er0;
-        }
         u0(m,radvet::VET_F1,k,j,i) = ff*nx + fq[0]*tq[0][0] + fq[1]*tq[1][0];
         u0(m,radvet::VET_F2,k,j,i) = ff*ny + fq[0]*tq[0][1] + fq[1]*tq[1][1];
         u0(m,radvet::VET_F3,k,j,i) = ff*nz + fq[0]*tq[0][2] + fq[1]*tq[1][2];
@@ -944,10 +810,6 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
     Real eamp = pin->GetOrAddReal("problem","e_amp",0.0);
     Real r0 = pin->GetOrAddReal("problem","r0",0.0);
     Real wid = pin->GetOrAddReal("problem","width",1.0);
-    // STAGE S2 (T-S2): e_in > 0 sets the first active cell and the inner ghosts to e_in
-    // (the Dirichlet source of the free-streaming point source, implicit_bc_x1min =
-    // efix), with F_r = c e_in there
-    Real ein = pin->GetOrAddReal("problem","e_in",0.0);
     // m1-sp-order2 (tests_m1/runs_5o_sporder2), each read only when named so that an
     // input without them keeps its parameter dump: lat_amp > 0 multiplies E by
     // 1 + lat_amp cos(lat_l2 pi (x2 - x2min)/(x2max - x2min)) cos(2 pi lat_l3 (x3 -
@@ -1019,11 +881,6 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
     if (spr && pin->DoesParameterExist("problem","am_hist") &&
         pin->GetBoolean("problem","am_hist")) {
       user_hist_func = RadVetAmHistory;
-      if (pin->DoesParameterExist("problem","am_hist_ebnd") &&
-          pin->GetBoolean("problem","am_hist_ebnd") && pmbp->pradvet != nullptr) {
-        vet_am_ebnd = true;
-        pmbp->pradvet->ebnd_on = true;
-      }
     }
     if (restart) return;
     auto uh = (pmbp->phydro != nullptr) ? pmbp->phydro->u0 : pmbp->pmhd->u0;
@@ -1148,20 +1005,6 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
     if (csm && pin->DoesParameterExist("problem","rho_lat_amp")) {
       rla = pin->GetReal("problem","rho_lat_amp");
     }
-    // (spherical polar, read only when named): rho_lat_sp = a multiplies the
-    // gas density by 1 + a cos(2 pi (theta - x2min)/L2) cos(2 pi (phi - x3min)/L3): the
-    // periodic-wedge counterpart of rho_lat_amp (S7 steady thin test, cs vs sp)
-    Real rls = 0.0;
-    if (sp && pin->DoesParameterExist("problem","rho_lat_sp")) {
-      rls = pin->GetReal("problem","rho_lat_sp");
-    }
-    // (cs and sp, read only when named): rho_rad_h = H > 0 multiplies the gas
-    // density by exp(-(r - x1min)/H): a smooth radial atmosphere (thick at the base,
-    // thin at the top, the photosphere resolved) for the steady S7 thin-regime order test
-    Real rrh = 0.0;
-    if (pin->DoesParameterExist("problem","rho_rad_h")) {
-      rrh = pin->GetReal("problem","rho_rad_h");
-    }
     // rho_step_lat = R (read only when named, every grid): the density of every other
     // cell (rho_step_n = n: every n-th) along x2 or x3 (rho_step_dir) times R
     const Real rst = pin->DoesParameterExist("problem","rho_step_lat") ?
@@ -1225,12 +1068,6 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
         uh(m,IDN,k,j,i) *= fr;
         uh(m,IEN,k,j,i) *= fr;
       }
-      if (rls != 0.0) {
-        const Real fr = 1.0 + rls*cos(2.0*M_PI*(x2v(m,j) - x2a)/x2l)
-                        *cos(2.0*M_PI*(x3v(m,k) - x3a)/x3l);
-        uh(m,IDN,k,j,i) *= fr;
-        uh(m,IEN,k,j,i) *= fr;
-      }
       if (rst != 1.0) {
         const Real y2 = sp ? x2v(m,j) : CellCenterX(j-js, nx2, size.d_view(m).x2min,
                                                     size.d_view(m).x2max);
@@ -1241,11 +1078,6 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
           uh(m,IDN,k,j,i) *= rst;
           uh(m,IEN,k,j,i) *= rst;
         }
-      }
-      if (rrh > 0.0) {
-        const Real fr = exp(-(r - x1a)/rrh);
-        uh(m,IDN,k,j,i) *= fr;
-        uh(m,IEN,k,j,i) *= fr;
       }
       if (gteq) {
         // CSMHD: the gas in equilibrium with E keeps the field's |B|^2/2 (b_azi) in IEN
@@ -1299,10 +1131,6 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
         uh(m,IEN,k,j,i) += 0.5*dgas*(w[0]*w[0] + w[1]*w[1] + w[2]*w[2]);
       }
       u0(m,radvet::VET_F1,k,j,i) = 0.0;
-      if (ein > 0.0 && i <= is) {
-        u0(m,radvet::VET_E,k,j,i) = ein;
-        u0(m,radvet::VET_F1,k,j,i) = cl*ein;
-      }
       u0(m,radvet::VET_F2,k,j,i) = 0.0;
       u0(m,radvet::VET_F3,k,j,i) = 0.0;
       if (reqb) {
@@ -1367,152 +1195,6 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
         }
       });
     }
-  } else if (test.compare("sph_atm") == 0) {
-    // STAGE S2 (tests_m1/runs_5b_sp_s2, gate T-S4): an extended grey atmosphere on the
-    // spherical-polar wedge.  Gas rho = atm_rho0 (r/r_in)^(-atm_rho_n) at T = atm_temp,
-    // E = e_out, F = 0; the luminosity enters through implicit_bc_x1min = flux and leaves
-    // through a Marshak outer face.  The gas evolves (risk 6).  force_reference = wb_arad
-    // takes the reference acceleration of the exact steady state, F = F_in (r_in/r)^2
-    // (what a well-balanced hydro source would carry), see atm_aref below.
-    if (pmbp->phydro == nullptr) {
-      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-        << std::endl << "<problem>/vet_test = sph_atm needs a <hydro> block" << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
-    vet_sa_rho0 = pin->GetOrAddReal("problem","atm_rho0",1.0);
-    vet_sa_n = pin->GetOrAddReal("problem","atm_rho_n",0.0);
-    vet_sa_rin = pmy_mesh_->mesh_size.x1min;
-    if (pin->DoesParameterExist("problem","atm_scale_h")) {
-      vet_sa_h = pin->GetReal("problem","atm_scale_h");
-    }
-    const Real sah = vet_sa_h;
-    Real tgas = pin->GetOrAddReal("problem","atm_temp",1.0);
-    Real eout = pin->GetOrAddReal("problem","e_out",1.0e-10);
-    Real gm1 = pmbp->phydro->peos->eos_data.gamma - 1.0;
-    auto x1v = pmbp->pcoord->x1v;
-    // STAGE CS1: on the cubed sphere x1 is r as well
-    const bool sp = pmy_mesh_->use_spherical_polar || pmy_mesh_->use_cubed_sphere;
-    const bool csm = pmy_mesh_->use_cubed_sphere;
-    if (pmbp->pradvet->force_ref == radvet::VET_FREF_WB_ARAD) {
-      Real fin = pin->GetOrAddReal("rad_vet","implicit_flux_x1min",0.0);
-      Real kt = pmbp->pradvet->kappa_f + pmbp->pradvet->kappa_s;
-      Real rin = vet_sa_rin;
-      // a local View: the module's copy (arad_ref) keeps it alive and is destroyed with
-      // the module, before Kokkos::finalize
-      DvceArray4D<Real> aref("vet_sa_aref", nmb1+1, n3, n2, n1);
-      // atm_aref = face (default): the reference in the form the implicit coupling
-      // deposits the force, the mean of kappa_t F_f/c over the two x1 faces with the
-      // exact steady F_f = F_in (r_in/r_f)^2; = cell: kappa_t F(r_c)/c at the centroid
-      const bool afc = (pin->GetOrAddString("problem","atm_aref","face")
-                        .compare("cell") == 0);
-      auto xf = pmbp->pcoord->xx1f;
-      par_for("vet_sa_aref", DevExeSpace(), 0,nmb1,0,(n3-1),0,(n2-1),0,(n1-1),
-      KOKKOS_LAMBDA(int m, int k, int j, int i) {
-        Real r = sp ? x1v(m,i) : CellCenterX(i-is, nx1, size.d_view(m).x1min,
-                                             size.d_view(m).x1max);
-        Real rl = sp ? xf(m,i) : LeftEdgeX(i-is, nx1, size.d_view(m).x1min,
-                                           size.d_view(m).x1max);
-        Real rr = sp ? xf(m,i+1) : LeftEdgeX(i+1-is, nx1, size.d_view(m).x1min,
-                                             size.d_view(m).x1max);
-        aref(m,k,j,i) = afc ? (kt*fin*rin*rin/(cl*r*r))
-                            : (0.5*kt*fin*rin*rin*(1.0/(rl*rl) + 1.0/(rr*rr))/cl);
-      });
-      pmbp->pradvet->SetForceReference(aref);
-    }
-    // atm_init = eddington: start from the spherical EDDINGTON solution of the same
-    // atmosphere, E = 3 int_r^rout rho kappa_t F/c dr' + F_out/(c q), F = F_in
-    // (r_in/r)^2 on the cells and the x1 faces, the gas at T = (E/a)^(1/4) when it
-    // absorbs (a start close to the answer, as the Cartesian atmosphere gate of runs_3a2
-    // does)
-    const bool edd0 = (pin->GetOrAddString("problem","atm_init","vacuum")
-                       .compare("eddington") == 0);
-    // atm_seed: a small deterministic cell-to-cell perturbation of the initial E (a seed
-    // for transverse modes, which a symmetric start on a Cartesian mesh never has)
-    const Real seed = pin->GetOrAddReal("problem","atm_seed",0.0);
-    // m1-sp-order2: the smooth lateral mode of sph_shell (lat_amp, lat_l2, lat_l3; read
-    // only when named, sp only)
-    const Real lamp = pin->DoesParameterExist("problem","lat_amp") ?
-                      pin->GetReal("problem","lat_amp") : 0.0;
-    const Real ll2 = pin->DoesParameterExist("problem","lat_l2") ?
-                     pin->GetReal("problem","lat_l2") : 1.0;
-    const Real ll3 = pin->DoesParameterExist("problem","lat_l3") ?
-                     pin->GetReal("problem","lat_l3") : 0.0;
-    auto x2v = pmbp->pcoord->x2v;
-    auto x3v = pmbp->pcoord->x3v;
-    // STAGE CS1 (cubed sphere), read only when named: the P_l(rhat . axis) mode of
-    // sph_shell (lat_l, lat_axis, lat_amp)
-    int csl = 0;
-    if (csm && pin->DoesParameterExist("problem","lat_l")) {
-      csl = pin->GetInteger("problem","lat_l");
-      std::string ax = pin->GetOrAddString("problem","lat_axis","z");
-      Real a0 = 0.0, a1 = 0.0, a2 = 1.0;
-      if (ax == "edge") {a0 = 1.0; a1 = 1.0; a2 = 0.0;}
-      if (ax == "vertex") {a0 = 1.0; a1 = 1.0; a2 = 1.0;}
-      const Real an = std::sqrt(a0*a0 + a1*a1 + a2*a2);
-      vet_cs_ax[0] = a0/an; vet_cs_ax[1] = a1/an; vet_cs_ax[2] = a2/an;
-    }
-    const Real cax = vet_cs_ax[0], cay = vet_cs_ax[1], caz = vet_cs_ax[2];
-    auto mbpan = pmbp->pmb->mb_panel;
-    const Real x2a = pmy_mesh_->mesh_size.x2min;
-    const Real x2l = pmy_mesh_->mesh_size.x2max - x2a;
-    const Real x3a = pmy_mesh_->mesh_size.x3min;
-    const Real x3l = pmy_mesh_->mesh_size.x3max - x3a;
-    if (restart) return;
-    auto uh = pmbp->phydro->u0;
-    Real rho0 = vet_sa_rho0, rin = vet_sa_rin, en = vet_sa_n;
-    Real fin = pin->GetOrAddReal("rad_vet","implicit_flux_x1min",0.0);
-    Real kt = pmbp->pradvet->kappa_f + pmbp->pradvet->kappa_s;
-    Real rout = pmy_mesh_->mesh_size.x1max;
-    Real qm = pmbp->pradvet->marshak_q;
-    // with absorption the gas starts at the radiation temperature; pure scattering keeps
-    // atm_temp (uniform: the static state of risk 6)
-    const bool teq = (pmbp->pradvet->kappa_p > 0.0);
-    par_for("vet_sa_ic", DevExeSpace(), 0,nmb1,0,(n3-1),0,(n2-1),0,(n1-1),
-    KOKKOS_LAMBDA(int m, int k, int j, int i) {
-      Real r = sp ? x1v(m,i) : CellCenterX(i-is, nx1, size.d_view(m).x1min,
-                                           size.d_view(m).x1max);
-      Real d = (sah > 0.0) ? rho0*exp(-(r - rin)/sah) : rho0*pow(r/rin, -en);
-      Real e = fmax(eout, efl), f = 0.0, tt = tgas;
-      if (edd0) {
-        f = fin*rin*rin/(r*r);
-        e = 3.0*rho0*kt*fin*pow(rin, en + 2.0)/(cl*(en + 1.0))
-            *(pow(r, -(en + 1.0)) - pow(rout, -(en + 1.0)))
-            + fin*rin*rin/(rout*rout*cl*qm);
-        if (teq) {tt = pow(e/ar, 0.25);}
-      }
-      uh(m,IDN,k,j,i) = d;
-      uh(m,IM1,k,j,i) = 0.0;
-      uh(m,IM2,k,j,i) = 0.0;
-      uh(m,IM3,k,j,i) = 0.0;
-      uh(m,IEN,k,j,i) = d*tt/gm1;
-      u0(m,radvet::VET_E,k,j,i) = e*(1.0 + seed*cos(2.3*j + 1.7*k + 0.9*i));
-      if (lamp != 0.0 && sp && !csm) {
-        u0(m,radvet::VET_E,k,j,i) *= 1.0 + lamp*cos(ll2*M_PI*(x2v(m,j) - x2a)/x2l)
-                                   *cos(2.0*M_PI*ll3*(x3v(m,k) - x3a)/x3l);
-      }
-      if (lamp != 0.0 && csm && csl > 0) {
-        const Real mu = VetCsMu(mbpan.d_view(m), k, j, ks, js, nx2, nx3,
-                               size.d_view(m).x2min, size.d_view(m).x2max,
-                               size.d_view(m).x3min, size.d_view(m).x3max, cax, cay, caz);
-        u0(m,radvet::VET_E,k,j,i) *= 1.0 + lamp*VetLegendre(csl, mu);
-      }
-      u0(m,radvet::VET_F1,k,j,i) = f;
-      u0(m,radvet::VET_F2,k,j,i) = 0.0;
-      u0(m,radvet::VET_F3,k,j,i) = 0.0;
-    });
-    // the comoving x1 face fluxes of the implicit transport (allocated only there)
-    auto ff0 = pmbp->pradvet->f0x1;
-    if (edd0 && ff0.extent_int(0) >= nmb1 + 1) {
-      auto xf = pmbp->pcoord->xx1f;
-      const int e3 = ff0.extent_int(1) - 1, e2 = ff0.extent_int(2) - 1;
-      const int e1 = ff0.extent_int(3) - 1;
-      par_for("vet_sa_icf", DevExeSpace(), 0,nmb1,0,e3,0,e2,0,e1,
-      KOKKOS_LAMBDA(int m, int k, int j, int i) {
-        Real r = sp ? xf(m,i) : LeftEdgeX(i-is, nx1, size.d_view(m).x1min,
-                                          size.d_view(m).x1max);
-        ff0(m,k,j,i) = fin*rin*rin/(r*r);
-      });
-    }
   } else if (test.compare("rhse") == 0) {
     RadiationVetRhse(pin, restart);   // rad_vet_rhse.cpp
   } else if (test.compare("limiter") == 0) {
@@ -1523,7 +1205,7 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
       << std::endl << "<problem>/vet_test = '" << test << "' not implemented "
       << "(beam | pulse1d | thick_pulse | tophat | equil | advect_pulse "
       << "| advect_uniform | marshak | shadow | radshock "
-      << "| atmosphere | radwave | sph_shell | sph_atm | rhse | limiter)" << std::endl;
+      << "| atmosphere | radwave | sph_shell | rhse | limiter)" << std::endl;
     std::exit(EXIT_FAILURE);
   }
   return;
@@ -1729,9 +1411,9 @@ void RadVetAtmGas(Mesh *pm, const Real bdt) {
 //! e_xi.e_eta (the clean scheme's F in its frame of y, CsFrame); sp: orthonormal.
 
 void RadVetAmHistory(HistoryData *pdata, Mesh *pm) {
-  pdata->nhist = vet_am_ebnd ? 15 : 14;
-  const char *lab[15] = {"Eg", "Er", "Lgx", "Lgy", "Lgz", "Lrx", "Lry", "Lrz", "Sx", "Sy",
-                         "Sz", "Lfx", "Lfy", "Lfz", "Eb"};
+  pdata->nhist = 14;
+  const char *lab[14] = {"Eg", "Er", "Lgx", "Lgy", "Lgz", "Lrx", "Lry", "Lrz", "Sx", "Sy",
+                         "Sz", "Lfx", "Lfy", "Lfz"};
   for (int n = 0; n < pdata->nhist; ++n) {pdata->label[n] = lab[n];}
   MeshBlockPack *pmbp = pm->pmb_pack;
   if (pmbp->pradvet == nullptr || (pmbp->phydro == nullptr && pmbp->pmhd == nullptr)) {
@@ -1844,10 +1526,6 @@ void RadVetAmHistory(HistoryData *pdata, Mesh *pm) {
     mb_sum += hv;
   }, sum_this_mb);
   for (int n = 0; n < 14; ++n) {pdata->hdata[n] = sum_this_mb.the_array[n];}
-  // ebnd_acc is global on every rank; the history output sums over ranks
-  if (vet_am_ebnd) {
-    pdata->hdata[14] = (global_variable::my_rank == 0) ? pmbp->pradvet->ebnd_acc : 0.0;
-  }
   // Lz_tot: gas + radiation + ledger L_z of the clean scheme (LzTotal; with
   // lz_telescope the radiation's is that of its face momenta), last column
   const int nl = pdata->nhist;
