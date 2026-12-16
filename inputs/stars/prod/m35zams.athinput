@@ -22,7 +22,7 @@
 <job>
 basename = m35zams   # M35ZAMS = T42L5.0 (Schultz+2022), paper 128^2
 <mesh>
-nx1                      = 405
+nx1                      = 424
 x1min                    = 4.7294000000e+11       # [PAPER] S22: 6.798 Rsun
 x1max                    = 5.7031000000e+11       # [PAPER] S22: 8.200 Rsun (1.0378 R_ph)
 ix1_bc    = user
@@ -41,10 +41,10 @@ use_spherical_polar = true
 use_grid_stretch_r       = true                   # [PAPER-ish] logarithmic radial grid (Schultz+2022 wedges: log bins; T9L6.2 not stated)
 f_stretch_r              = -0.187211542088146     # [PAPER] log bins: = -ln(x1max/x1min) (dlnr = 4.875301e-04; dtheta = 5.006913e-04, dphi = 5.000000e-04)
 layout_tile = 64   # 4 blocks of 384 x 64 x 64
-x1_head_n = 21
+x1_head_n = 40
 x1_head_d = 4.0e10
 <meshblock>
-nx1                      = 405
+nx1                      = 424
 nx2 = 64
 nx3 = 64
 <time>
