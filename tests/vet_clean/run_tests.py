@@ -8,7 +8,7 @@ usage: run_tests.py --exe PATH [--quick] [--jobs N] [--threads T] [--only NAME,.
 Every test writes its runs under WORKDIR/<test>/ and prints one PASS / FAIL line with the
 measured numbers and the criterion.  The reference values and tolerances are in
 ref/references.json; see README.md for what each test checks and why.
-"""
+"""  # noqa: E501 (the first line is the --help description)
 import argparse
 import concurrent.futures as cf
 import copy
@@ -24,7 +24,8 @@ import time
 # OpenBLAS's per-CPU kernels (radwave's eigenvectors, written into the decks) differ from
 # the AVX2 ones in the last bits (idort_beams' sub-samples sit on the beam edges)
 if platform.machine() == 'x86_64':
-    os.environ.setdefault('NPY_DISABLE_CPU_FEATURES', 'AVX512F AVX512CD AVX512_KNL AVX512_KNM '
+    os.environ.setdefault('NPY_DISABLE_CPU_FEATURES', 'AVX512F AVX512CD AVX512_KNL '
+                                                      'AVX512_KNM '
                           'AVX512_SKX AVX512_CLX AVX512_CNL AVX512_ICL AVX512_SPR')
     os.environ.setdefault('OPENBLAS_CORETYPE', 'Haswell')
 
@@ -70,9 +71,9 @@ class Ctx:
         if restart:
             argv = ['-r', restart] + ['%s=%s' % kv for kv in own.items()]
         else:   # (no deck keys the run would not read: a 2-D run's x3 boundaries and
-            # MeshBlock size, an output's dt beside a dcycle, the keys of a star_ic_profile
-            # or star_ic_equil turned off, f_stretch_r of an unstretched x1, the radwave
-            # eigenvector without radwave_eig; a polar x2 reads ix3_bc)
+            # MeshBlock size, an output's dt beside a dcycle, the keys of a
+            # star_ic_profile or star_ic_equil turned off, f_stretch_r of an unstretched
+            # x1, the radwave eigenvector without radwave_eig; a polar x2 reads ix3_bc)
             dk = vett.parse_deck_text(open(os.path.join(DECKS, deck)).read())
             m = dk['mesh']
             if int(over.get('mesh/nx3', m.get('nx3', 1))) == 1:
@@ -81,22 +82,25 @@ class Ctx:
                     over = dict({'mesh/ix3_bc': None, 'mesh/ox3_bc': None}, **over)
             over = dict(over, **{b + '/dt': None for b in set(dk) | {k.split('/')[0] for k
                                  in over} if b.startswith('output') and over.get(
-                                     b + '/dcycle', dk.get(b, {}).get('dcycle')) is not None})
+                                     b + '/dcycle', dk.get(b, {}).get('dcycle'))
+                                 is not None})
             for f in ('star_ic_profile', 'star_ic_equil'):   # (their keys, off)
                 if over.get('problem/' + f) == 'false':
                     over = dict(over, **{'problem/' + k: None for k in set(dk.get(
-                        'problem', {})) | {q[8:] for q in over if q.startswith('problem/')}
+                        'problem', {})) | {q[8:] for q in over
+                                           if q.startswith('problem/')}
                         if k.startswith(f + '_')})
             if over.get('mesh/use_grid_stretch_r') == 'false':
                 over = dict(over, **{'mesh/f_stretch_r': None})
             if over.get('problem/radwave_eig') == 'false':
                 over = dict({'problem/radwave_eig_%s_%s' % (q, p): None for q in 'eftv'
                              for p in ('re', 'im')}, **over)
-            vett.make_deck(os.path.join(DECKS, deck), os.path.join(d, 'in.athinput'), over)
+            vett.make_deck(os.path.join(DECKS, deck),
+                           os.path.join(d, 'in.athinput'), over)
             argv = ['-i', 'in.athinput']
         rc, wall, log = vett.run(self.exe, d, argv + list(args), ranks=ranks,
-                                threads=self.threads, mpirun=self.mpirun,
-                                timeout=timeout, env_add=env_add)
+                                 threads=self.threads, mpirun=self.mpirun,
+                                 timeout=timeout, env_add=env_add)
         if rc != 0:
             raise RuntimeError('%s: return code %s (see %s/run.log)' % (sub, rc, d))
         return d
@@ -145,7 +149,8 @@ def am_budget(d, base):
     lzt = hst_col(u, 'Lz_tot')[1:]   # (row 0: before the first solve, not yet summed)
     lgr = hst_col(u, 'Lgz') + hst_col(u, 'Lrz')
     m = hst_col(os.path.join(d, base + '.hydro.hst'), 'mass')
-    return dict(dE=rel_drift(e), dM=rel_drift(m), dLz=float(np.abs(lzt - lzt[0]).max()/lzs),
+    return dict(dE=rel_drift(e), dM=rel_drift(m),
+                dLz=float(np.abs(lzt - lzt[0]).max()/lzs),
                 dLz_gr=float(np.abs(lgr - lgr[0]).max()/lzs))
 
 
@@ -168,13 +173,15 @@ def t_layer_lz(c):
     seam's face).  No L_z is returned to the gas (lz_return removed): dLz_gr is
     expected to fail its 1e-13 target until the method-level L_z (LZRAY)."""
     lay = {'mesh/nx2': 16, 'mesh/nx3': 16, 'mesh/layer_f': '2:1', 'time/nlim': 12}
-    sp = dict(lay, **{'meshblock/nx1': 16, 'mesh/layout_tile_x1': 16, 'mesh/layer_x1': 3.0,
+    sp = dict(lay, **{'meshblock/nx1': 16, 'mesh/layout_tile_x1': 16,
+                      'mesh/layer_x1': 3.0,
                       'mesh/ix2_bc': 'periodic', 'mesh/ox2_bc': 'periodic'})
     cs = dict(lay, **{'meshblock/nx1': 8, 'mesh/layout_tile_x1': 8, 'mesh/layer_x1': 2.0})
     thin = {'rad_vet/closure_w_c0': 1e-3, 'rad_vet/closure_w_c1': 0.02}
     flat = {'mesh/layer_f': None, 'mesh/layer_x1': None}
     out = {}
-    for g, n, o in (('sp', 'sp', sp), ('sp', 'sp_thin', dict(sp, **thin)), ('cs', 'cs', cs),
+    for g, n, o in (('sp', 'sp', sp), ('sp', 'sp_thin', dict(sp, **thin)), ('cs', 'cs',
+                                                                            cs),
                     ('cs', 'cs_thin', dict(cs, **thin)),
                     ('sp', 'sp_flat', dict(sp, **dict(thin, **flat))),
                     ('cs', 'cs_flat', dict(cs, **dict(thin, **flat)))):
@@ -193,10 +200,10 @@ def t_layer_sc6(c):
     no ledger): sp_lat 2:1 lateral layers, sp_iso with layer_f1 2:1 too, sp_x1b two
     MeshBlocks along x1, cs_x1b the same on the cubed sphere, cs_lay 2:1 layers on the
     cubed sphere, sp_pol 2:1 layers with the poles (overlap foot), sp_mix / cs_mix a layer
-    coarser laterally and finer in x1 than its neighbour (layer_f 2:1, layer_f1 1:2).  light, cover: CLEAN
-    FOOT's worst light per (shell, direction) and the donors not read in full; ranks:
-    sp_lat, cs_x1b, cs_lay, sp_pol 1 | 4 ranks bitwise; restart: the same 8 against
-    4 + 4."""
+    coarser laterally and finer in x1 than its neighbour (layer_f 2:1, layer_f1 1:2).
+    light, cover: CLEAN FOOT's worst light per (shell, direction) and the donors not read
+    in full; ranks: sp_lat, cs_x1b, cs_lay, sp_pol 1 | 4 ranks bitwise; restart: the same
+    8 against 4 + 4."""
     v = dict(C6, **{'rad_vet/verbose': 2, 'time/nlim': 8})
     ov = dict(v, **{'rad_vet/vet_gd_rotate_dt': 0})
     lat = {'mesh/nx2': 16, 'mesh/nx3': 16, 'mesh/layer_f': '2:1', 'mesh/layer_x1': 3.0,
@@ -225,14 +232,16 @@ def t_layer_sc6(c):
         out.update({n + '_' + k: a for k, a in am_budget(d, g).items() if k != 'dLz'})
         logs.append(open(os.path.join(d, 'run.log')).read())
     lt = ''.join(logs)
-    x = re.findall(r'CLEAN FOOT light per \(shell, direction\) in \| out ([-+.0-9eE]+) \| ([-+.0-9eE]+)', lt)
+    x = re.findall(
+        r'CLEAN FOOT light per \(shell, direction\) in \| out ([-+.0-9eE]+) \| '
+        r'([-+.0-9eE]+)', lt)
     out['light'] = max(float(a) for q in x for a in q) if x else 1.0
     out['cover'] = len(re.findall(r'not in full [1-9]', lt)) + (len(x) == 0)
     rk = []
     for g, n, o in cases[0], cases[2], cases[3], cases[5], cases[6], cases[7]:
         a = os.path.join(c.dir, n)
         rk.append(vett.compare_dirs(a, c.run('shell_%s.athinput' % g, n + '_np4', o,
-                                              ranks=4))[1])
+                                             ranks=4))[1])
         b = c.run('shell_%s.athinput' % g, n + '_r', dict(o, **{
             'time/nlim': 4, 'output9/file_type': 'rst', 'output9/dcycle': 4}))
         rst = sorted(vett.glob_rst(b))[-1]
@@ -248,9 +257,9 @@ def t_layer_sc6(c):
 
 def t_rot_bath_rst(c):
     """the rotating set (EMA ring) with an x1 Marshak end (RingHb's bath sums live: on
-    reflect ends they are off, and fbf590347's restart check passed vacuously): sp, cs,
-    the overlap foot, 4 ranks, 8 cycles straight against 4 + 4 through a restart
-    (ROTBATH, 12-12): the largest difference of the last dumps, 0 = bitwise."""
+    reflect ends they are off, and a restart check there passes vacuously): sp, cs,
+    the overlap foot, 4 ranks, 8 cycles straight against 4 + 4 through a restart: the
+    largest difference of the last dumps, 0 = bitwise."""
     o = {'rad_vet/vet_gd_rotate_dt': 0.5, 'rad_vet/implicit_bc_x1max': 'marshak',
          'time/nlim': 8}
     g4 = {'sp': {'meshblock/nx1': 16, 'meshblock/nx3': 4, 'mesh/layout_tile': 4,
@@ -275,8 +284,9 @@ def t_rst_fail(c):
     """a restart file that cannot be written stops the run (rule 12; PRODLAND3 saw runs go
     on without rst at a full HOME quota): 'ro' a read-only rst/ (open), 'full' a file size
     limit of 2 MB (ulimit -f, SIGXFSZ ignored: the write gets EFBIG, as at a full disk;
-    the first rst fits, the next not; PMIx's shared-memory store off, it would hit the limit).  1 = rc != 0 and the FATAL; ok: the same run with
-    nothing in the way (rc 0, the number of rst written)."""
+    the first rst fits, the next not; PMIx's shared-memory store off, it would hit the
+    limit).  1 = rc != 0 and the FATAL; ok: the same run with nothing in the way (rc 0,
+    the number of rst written)."""
     o = {'time/nlim': 2, 'output9/file_type': 'rst', 'output9/dcycle': 1}
     out = {'ok': len(vett.glob_rst(c.run('shell_sp.athinput', 'rst_ok', o)))}
     exe = c.exe
@@ -287,7 +297,8 @@ def t_rst_fail(c):
             os.chmod(r, 0o555)
         else:
             w = os.path.join(c.dir, 'rst_' + t, 'lim.sh')
-            open(w, 'w').write('#!/bin/bash\nexport PMIX_MCA_gds=hash\ntrap "" XFSZ; ulimit -f 2048; '
+            open(w, 'w').write('#!/bin/bash\nexport PMIX_MCA_gds=hash\ntrap "" XFSZ; '
+                               'ulimit -f 2048; '
                                'exec %s "$@"\n'
                                % exe[0])
             os.chmod(w, 0o755)
@@ -310,7 +321,8 @@ def t_layer_phi(c):
     l3_212: layer_f 2:1:2 (coarse -> fine and fine -> coarse interfaces), l3_bsg: the bsg
     layout (2:1:2, layer_rows 1:2:1, column order); ranks: bsg 1 | 4 ranks bitwise."""
     o = dict(C6, **{'rad_vet/vet_gd_rotate_dt': 0,
-                    'rad_vet/implicit_ebath_x1max': 1e-3, 'mesh/use_polar_boundary': 'false',
+                    'rad_vet/implicit_ebath_x1max': 1e-3,
+                    'mesh/use_polar_boundary': 'false',
                     'mesh/x1min': 1.0, 'mesh/x1max': 4.0, 'mesh/nx1': 48,
                     'mesh/x2min': 0.5*np.pi - 0.4, 'mesh/x2max': 0.5*np.pi + 0.4,
                     'mesh/ix2_bc': 'periodic', 'mesh/ox2_bc': 'periodic', 'mesh/nx2': 32,
@@ -328,10 +340,12 @@ def t_layer_phi(c):
         a = {}
         for ext, x in vett.read_blocks(vett.bins(d, 'vet')[-1]):
             n2, n1 = x['vet_e'].shape[1:]
-            r1, t1 = np.linspace(ext[0], ext[1], n1 + 1), np.linspace(ext[2], ext[3], n2 + 1)
+            r1, t1 = np.linspace(ext[0], ext[1], n1 +
+                                 1), np.linspace(ext[2], ext[3], n2 + 1)
             r, s = 0.5*(r1[1:] + r1[:-1]), np.sin(0.5*(t1[1:] + t1[:-1]))[None, :, None]
             dv = ((r1[1:]**3 - r1[:-1]**3)*r)[None, None, :]*(np.cos(t1[:-1]) -
-                                                              np.cos(t1[1:]))[None, :, None]
+                                                              np.cos(t1[1:]))[None, :,
+                                                                              None]
             for i in range(n1):
                 b = a.setdefault(round(r[i], 9), np.zeros(2))
                 b += [(x['vet_f3']*s*dv)[:, :, i].sum(), (x['vet_e']*dv)[:, :, i].sum()]
@@ -350,7 +364,6 @@ LZ_KEYS = {'hydro/eos': 'general',
            'units/mass_cgs': 1.0, 'units/time_cgs': 1.0}
 LZ_FC = {'rad_vet/floorcap_rho': 1e30, 'rad_vet/floorcap_v': 5e-3,
          'rad_vet/floorcap_lz': 'true'}
-HR_NA = ('fcone_lz', 'box_violent_fwb', 'sp_cut', 'sp_fwb')
 
 
 def t_conservation_lz(c):
@@ -373,8 +386,8 @@ def t_conservation_lz(c):
     out['restart_maxdiff'] = restart_pair(c, 'shell_sp.athinput', 16, 8, sp)['maxdiff']
     o = dict(sp, **{'time/nlim': 16, 'time/dt_retry': 'true'})
     a = c.run('shell_sp.athinput', 'r_straight', o)
-    b = c.run('shell_sp.athinput', 'r_retry1', dict(o, **{'time/dt_retry_force_cycle': 4,
-                                                          'time/dt_retry_force_fac': 1.0}))
+    b = c.run('shell_sp.athinput', 'r_retry1',
+              dict(o, **{'time/dt_retry_force_cycle': 4, 'time/dt_retry_force_fac': 1.0}))
     out['retry_maxdiff'] = vett.compare_dirs(a, b)[1]
     out['warnings'] = warn(*[os.path.join(c.dir, t) for t in
                              ('sp', 'cs', 'r_straight', 'r_retry1')])
@@ -384,9 +397,10 @@ def t_conservation_lz(c):
 def t_mpi_ranks(c):
     """2 MPI ranks against 1 on the same MeshBlocks, every reduced print and the keys that
     have one on: the conservation_lz keys with the floor-gas cap on spherical polar (2
-    blocks along phi) and the cubed sphere, and floor_pay with floor_audit_worst: the dumps
-    and histories (hydro, user) bitwise (maxdiff), no CLEAN WARNING.  blk: the star keys, 4 MeshBlocks on 2 ranks against 1 block on 1.
-    A collective that only one rank calls hangs (the run is stopped)."""
+    blocks along phi) and the cubed sphere, and floor_pay with floor_audit_worst: the
+    dumps and histories (hydro, user) bitwise (maxdiff), no CLEAN WARNING.  blk: the star
+    keys, 4 MeshBlocks on 2 ranks against 1 block on 1. A collective that only one rank
+    calls hangs (the run is stopped)."""
     fc = dict(LZ_FC, **{'rad_vet/floorcap_rho': 100.0,
                         'rad_vet/floorcap_report': 1, 'rad_vet/verbose': 2,
                         'hydro/floor_audit': 1,
@@ -421,12 +435,13 @@ def t_mpi_ranks(c):
 
 
 def t_large_step(c):
-    """the closed rotating scattering shell of conservation_sp, c dt/dx ~ 200 (implicit_cfl
-    226.9, 32 x 8 x 8 cells), to t = 60: the gas the radiation pushes must be that of the
-    refined grid / smaller step (KE_r 8.0e-4, min rho 96 on 128 cells or dt/2, dt-converged;
-    the momentum a face flux gives the gas over one long step).  KE_r: kinetic energy of
-    v_r; rho_min: the smallest density of the last dump (start 100); dEgas: the gas's energy
-    change (from the work of the radiation force) relative to its start."""
+    """the closed rotating scattering shell of conservation_sp, c dt/dx ~ 200
+    (implicit_cfl 226.9, 32 x 8 x 8 cells), to t = 60: the gas the radiation pushes must
+    be that of the refined grid / smaller step (KE_r 8.0e-4, min rho 96 on 128 cells or
+    dt/2, dt-converged; the momentum a face flux gives the gas over one long step).  KE_r:
+    kinetic energy of v_r; rho_min: the smallest density of the last dump (start 100);
+    dEgas: the gas's energy change (from the work of the radiation force) relative to its
+    start."""
     d = c.run('shell_sp.athinput', 'run', {'time/nlim': 100000, 'time/tlim': 60.0,
                                            'output1/dt': -1, 'output2/dt': 60.0})
     lab, h = vett.read_hst(os.path.join(d, 'sp.hydro.hst'))
@@ -437,21 +452,22 @@ def t_large_step(c):
 
 
 def t_floor_dt(c):
-    """hydro/dt_floor_courant = 0.6 on the rotating shell with floor gas (floorcap_rho = 100,
-    the cells that thin below the IC density, as floorcap_spin): floor gas takes dt <= C /
-    sum_d (|v_d| + c_d)/h_d instead of cfl_number per direction.  dt_gain: mean dt with the
-    key over dt without it (reported); energy as conservation_sp; restart (8 + 8) and a
-    forced dt_retry with the key bitwise."""
+    """hydro/dt_floor_courant = 0.6 on the rotating shell with floor gas (floorcap_rho =
+    100, the cells that thin below the IC density, as floorcap_spin): floor gas takes dt
+    <= C / sum_d (|v_d| + c_d)/h_d instead of cfl_number per direction.  dt_gain: mean dt
+    with the key over dt without it (reported); energy as conservation_sp; restart (8 + 8)
+    and a forced dt_retry with the key bitwise."""
     fc = dict(LZ_FC, **{'rad_vet/floorcap_rho': 100.0, 'hydro/dt_floor_courant': 0.6})
     on = c.run('shell_sp.athinput', 'on', dict(fc, **{'time/nlim': 16}))
-    off = c.run('shell_sp.athinput', 'off', dict(fc, **{'time/nlim': 16, 'hydro/dt_floor_courant': 0.0}))
+    off = c.run('shell_sp.athinput', 'off', dict(
+        fc, **{'time/nlim': 16, 'hydro/dt_floor_courant': 0.0}))
     dt = [hst_col(os.path.join(d, 'sp.user.hst'), 'dt')[1:] for d in (on, off)]
     out = dict(dE=am_budget(on, 'sp')['dE'], dt_gain=float(np.mean(dt[0])/np.mean(dt[1])))
     out['restart_maxdiff'] = restart_pair(c, 'shell_sp.athinput', 16, 8, fc)['maxdiff']
     o = dict(fc, **{'time/nlim': 16, 'time/dt_retry': 'true'})
     a = c.run('shell_sp.athinput', 'r_straight', o)
-    b = c.run('shell_sp.athinput', 'r_retry1', dict(o, **{'time/dt_retry_force_cycle': 4,
-                                                          'time/dt_retry_force_fac': 1.0}))
+    b = c.run('shell_sp.athinput', 'r_retry1',
+              dict(o, **{'time/dt_retry_force_cycle': 4, 'time/dt_retry_force_fac': 1.0}))
     out['retry_maxdiff'] = vett.compare_dirs(a, b)[1]
     out['warnings'] = warn(*[os.path.join(c.dir, t) for t in
                              ('on', 'r_straight', 'r_retry1')])
@@ -461,7 +477,7 @@ def t_floor_dt(c):
 def t_floorcap_spin(c):
     """the floor-gas cap with floorcap_lz = false and the conservation_lz keys: the cap
     scales the whole velocity and books the L_z it removes in the L_z ledger (no L_z to
-    other gas, USER 12-13).  floorcap_rho = gas_rho (sp 100, cs 1), so the cells that thin
+    other gas).  floorcap_rho = gas_rho (sp 100, cs 1), so the cells that thin
     below the IC density are floor gas, capped below the shells' speeds (sp 5e-3, cs 0.05:
     a cap of the cs shell's 0.3 at 5e-3 puts so much kinetic energy into E that the first
     stage solve fails).  dE, dM and dLz (with the ledger) at round-off on both meshes;
@@ -477,15 +493,15 @@ def t_floorcap_spin(c):
     out['n_v'] = float(n[-1]) if n else 0.0
     out.update({'cs_' + k: v for k, v in
                 am_budget(c.run('shell_cs.athinput', 'cs',
-                                dict(LZ_KEYS, **dict(fc, **{'time/nlim': 12,
-                                                          'rad_vet/floorcap_rho': 1.0,
-                                                          'rad_vet/floorcap_v': 0.05}))),
+                                dict(LZ_KEYS, **dict(fc, **{
+                                    'time/nlim': 12, 'rad_vet/floorcap_rho': 1.0,
+                                    'rad_vet/floorcap_v': 0.05}))),
                           'cs').items()})
     out['restart_maxdiff'] = restart_pair(c, 'shell_sp.athinput', 16, 8, sp)['maxdiff']
     o = dict(sp, **{'time/nlim': 16, 'time/dt_retry': 'true'})
     a = c.run('shell_sp.athinput', 'r_straight', o)
-    b = c.run('shell_sp.athinput', 'r_retry1', dict(o, **{'time/dt_retry_force_cycle': 4,
-                                                          'time/dt_retry_force_fac': 1.0}))
+    b = c.run('shell_sp.athinput', 'r_retry1',
+              dict(o, **{'time/dt_retry_force_cycle': 4, 'time/dt_retry_force_fac': 1.0}))
     out['retry_maxdiff'] = vett.compare_dirs(a, b)[1]
     o = dict(sp, **{'time/nlim': 8, 'mesh/nghost': 3, 'mesh/nx2': 16, 'mesh/nx3': 16,
                     'mesh/layout_invariant_mode': 'tile', 'mesh/layout_tile': 8,
@@ -512,7 +528,8 @@ def mlat(d):
           r'L (\S+) (\S+) (\S+) nfb (\d+) chk (\S+) (\S+) (\S+) (\S+) (\S+) amin (\S+) '
           r'Pabs (\S+) Labs (\S+)')
     a = np.array(re.findall(rx, open(os.path.join(d, 'run.log')).read()), dtype=float)
-    return dict(zip('cyc t dt M E Px Py Pz Lx Ly Lz nfb cM cE cPr cP cL amin Pabs Labs'.split(),
+    return dict(zip('cyc t dt M E Px Py Pz Lx Ly Lz nfb cM cE cPr cP cL amin Pabs '
+                    'Labs'.split(),
                     a.T))
 
 
@@ -568,6 +585,7 @@ def t_merge_lat(c):
 # ---------------------------------------------------------------------------------------
 # restart and dt_retry: bitwise
 
+
 def restart_pair(c, deck, n, nr, over=None, ranks=1, sub=''):
     """n cycles straight vs nr cycles + restart to n: largest difference of the dumps
     (sub: a prefix of the two run directories, for a second pair in one test)."""
@@ -592,8 +610,9 @@ def t_layer_rays(c):
     vs 20 + a restart bitwise (maxdiff: no lagged ray state across an interface), no
     CLEAN WARNING."""
     o = {'hydro/wellbalance_static': 'false', 'hydro/wellbalance_static_reconst': 'false',
-         'hydro/wellbalance_dynamic': 'true', 'hydro/wb_x1': 'true', 'hydro/wb_dirs': 'all',
-         'hydro/wb_option': 'isothermal', 'rad_vet/force_reference': 'wb_level',
+         'hydro/wellbalance_dynamic': 'true', 'hydro/wb_x1': 'true',
+         'hydro/wb_dirs': 'all', 'hydro/wb_option': 'isothermal',
+         'rad_vet/force_reference': 'wb_level',
          'rad_vet/implicit_bc_x1min': 'flux', 'rad_vet/implicit_flux_x1min': 0.024,
          'mesh/use_grid_stretch_r': 'false', 'mesh/nx2': 8, 'mesh/x2max': 0.5,
          'meshblock/nx2': 4, 'meshblock/nx1': 12, 'mesh/layout_tile': 4,
@@ -620,7 +639,7 @@ def t_layer_spin(c, add=None):
          'output3/dcycle': 5, **(add or {})}
     a = star_run(c, 'straight', o, ranks=4)
     r = star_run(c, 'restarted', dict(o, **{'time/nlim': 5, 'output9/file_type': 'rst',
-                                             'output9/dcycle': 5}), ranks=4)
+                                            'output9/dcycle': 5}), ranks=4)
     rst = sorted(vett.glob_rst(r))[-1]
     for f in vett.bins(r) + vett.hsts(r):
         os.remove(f)
@@ -637,10 +656,10 @@ def t_layer_spin(c, add=None):
 def t_layer_limits(c):
     """the positivity limiters WbFct (w_) and Time2FaceFct (t_) on 50 draws of random face
     energy fluxes (vet_test = limiter; 3-D spherical, layer_f 2:1:2 and 1:2:1), every cell
-    above its floor without them: the cells that end below it (below), the limited cells at
-    the fine and the coarse side of the 1:2 interfaces (limited: the smaller number), the
-    energy made over that moved (made), 4 ranks vs 1 by the bits of every E (ranks).  A
-    slope in the fine ghosts of R, a coarse cell not looked at again after a fine
+    above its floor without them: the cells that end below it (below), the limited cells
+    at the fine and the coarse side of the 1:2 interfaces (limited: the smaller number),
+    the energy made over that moved (made), 4 ranks vs 1 by the bits of every E (ranks).
+    A slope in the fine ghosts of R, a coarse cell not looked at again after a fine
     neighbour's R fell, or only the net outflow of a coarse face: below > 0 for each."""
     o = {'problem/vet_test': 'limiter', 'time/nlim': 2, 'mesh/nx2': 16, 'mesh/nx3': 16,
          'meshblock/nx1': 12, 'meshblock/nx2': 4, 'meshblock/nx3': 4,
@@ -667,17 +686,17 @@ def t_layer_limits(c):
 
 def t_advect_face(c):
     """advect_face = hydro.  An opaque, convectively unstable layer (rh_thick, 8 cells per
-    wave): v1 of the wave at 2e4 s, rms over the cells 20 .. 79 of 96 (v_in) and that of the
-    10 wall cells over it (wall); linear theory, exact: 1.29e3 cm/s and 0.17; mean gives
-    0.96e3 and 0.002 (it stops the convection of the wall layer); x3: the wave along x3
-    against that along x2 at 5e3 s (largest difference over the largest v1; without the x3
-    slip 5e-5).  order_dt: order_stiff's last orders with the key (wrong stage-2 weights of
-    the slip: 1.8 and less).
-    poison: the box with a forced dt_retry (factor 1) and NaN in the key's two arrays after
-    the put-back, against the straight run (maxdiff_retry).  fofc: the shell of layout_sp
-    with first-order faces (fo_fofc > 0), 1 against 2 MeshBlocks, its energy and L_z
-    drifts, and its F_r against mean's (key_fofc, stored on the overlap ray foot: 0.00756 on c6-batch1; corners 0.0106; with a slip on
-    those faces 1.5e-2).
+    wave): v1 of the wave at 2e4 s, rms over the cells 20 .. 79 of 96 (v_in) and that of
+    the 10 wall cells over it (wall); linear theory, exact: 1.29e3 cm/s and 0.17; mean
+    gives 0.96e3 and 0.002 (it stops the convection of the wall layer); x3: the wave along
+    x3 against that along x2 at 5e3 s (largest difference over the largest v1; without the
+    x3 slip 5e-5).  order_dt: order_stiff's last orders with the key (wrong stage-2
+    weights of the slip: 1.8 and less).
+    poison: the box with a forced dt_retry (factor 1) and NaN in the key's two arrays
+    after the put-back, against the straight run (maxdiff_retry).  fofc: the shell of
+    layout_sp with first-order faces (fo_fofc > 0), 1 against 2 MeshBlocks, its energy and
+    L_z drifts, and its F_r against mean's (key_fofc, stored on the overlap ray foot:
+    0.00756 on c6-batch1; corners 0.0106; with a slip on those faces 1.5e-2).
     layer_spin with the key: v3_ratio, restart bitwise, no CLEAN WARNING."""
     key = {'rad_vet/advect_face': 'hydro'}
     out = t_layer_spin(c, key)
@@ -716,12 +735,14 @@ def t_advect_face(c):
 
 
 def cs_turn(c, deck, tag, over, b='hydro', w='hydro_u'):
-    """a uniform opaque gas (gamma 4/3, in equilibrium) turns rigidly about (1, 2, 3) on the
-    cubed sphere for one cycle: the largest change of ln E - 4/3 ln rho per angle turned,
-    middle half of the shell, in the cells at seams (seam) and in the others (inside)"""
+    """a uniform opaque gas (gamma 4/3, in equilibrium) turns rigidly about (1, 2, 3) on
+    the cubed sphere for one cycle: the largest change of ln E - 4/3 ln rho per angle
+    turned, middle half of the shell, in the cells at seams (seam) and in the others
+    (inside)"""
     d = c.run(deck, tag, dict({
         'mesh/nx1': 32, 'mesh/nx2': 16, 'mesh/nx3': 16, 'meshblock/nx1': 32,
-        'meshblock/nx2': 16, 'meshblock/nx3': 16, 'time/nlim': 1, 'rad_vet/kappa_p': 1000.0,
+        'meshblock/nx2': 16, 'meshblock/nx3': 16, 'time/nlim': 1,
+        'rad_vet/kappa_p': 1000.0,
         b + '/gamma': 4.0/3.0, 'problem/gas_teq': 'true', 'problem/e_amp': 0.0,
         'problem/lat_amp': 0.0, 'problem/rho_lat_amp': 0.0, 'problem/gas_vr': 0.0,
         'problem/gas_rot': 1e-3, 'problem/gas_rot_axis': '1,2,3'}, **over))
@@ -753,17 +774,18 @@ def half_turn(d):
 
 
 def t_advect_face_cs(c):
-    """advect_face = hydro across the cubed sphere's seams.  Uniform opaque gas (gamma 4/3,
-    in equilibrium) turns rigidly about (1, 2, 3) for one cycle: E and the mass see the same
-    divergence, so ln E - 4/3 ln rho stays uniform.  Its largest change per angle turned,
-    middle half of the shell, in the cells at seams (seam; mean: 0.13, its velocity at a
-    seam face is first order) and in the others (inside).  fofc: a shell with first-order
-    faces (fo_fofc > 0), 1 against 2 x 2 MeshBlocks per panel, its energy and L_z drifts.
-    sym: FOFC marks some seam faces on one panel only; one cycle of that shell, all of it
-    about (1, 1, 0), against itself after half a turn about that axis, which swaps panels:
-    the largest difference of E (mean 6e-4; two slips at such a face 2.9e-2, the lower
-    panel's on both sides 2.1e-2).  scal: fofc1 with 10 scalars is the same gas (their
-    fluxes move the hydro's arrays in the scratch arena: no overlap with the solver's)."""
+    """advect_face = hydro across the cubed sphere's seams.  Uniform opaque gas (gamma
+    4/3, in equilibrium) turns rigidly about (1, 2, 3) for one cycle: E and the mass see
+    the same divergence, so ln E - 4/3 ln rho stays uniform.  Its largest change per angle
+    turned, middle half of the shell, in the cells at seams (seam; mean: 0.13, its
+    velocity at a seam face is first order) and in the others (inside).  fofc: a shell
+    with first-order faces (fo_fofc > 0), 1 against 2 x 2 MeshBlocks per panel, its energy
+    and L_z drifts. sym: FOFC marks some seam faces on one panel only; one cycle of that
+    shell, all of it about (1, 1, 0), against itself after half a turn about that axis,
+    which swaps panels: the largest difference of E (mean 6e-4; two slips at such a face
+    2.9e-2, the lower panel's on both sides 2.1e-2).  scal: fofc1 with 10 scalars is the
+    same gas (their fluxes move the hydro's arrays in the scratch arena: no overlap with
+    the solver's)."""
     key, m = {'rad_vet/advect_face': 'hydro'}, {'mesh/nx2': 16, 'mesh/nx3': 16}
     mb = {'meshblock/nx2': 16, 'meshblock/nx3': 16}
     fo = {'time/nlim': 6, 'hydro/fofc': 'true', 'hydro/dfloor': 0.9,
@@ -811,7 +833,8 @@ def t_layer_face(c):
          'rad_vet/kappa_s': 1e10, 'rad_vet/e_floor': 1e-40,
          'problem/pulse_amp': 0.0, 'problem/pulse_bg': 1e-14,
          'problem/gas_vx': 1e-4, 'problem/gas_lat': 0.5, 'problem/gas_eint': 1e-8, **key}
-    dk, rr = 'rad_diffusion.athinput', dict(o, **{'time/nlim': 6, 'time/dt_retry': 'true'})
+    dk, rr = 'rad_diffusion.athinput', dict(
+        o, **{'time/nlim': 6, 'time/dt_retry': 'true'})
     sh = {'mesh/nx1': 32, 'meshblock/nx1': 16, 'mesh/nx2': 16, 'mesh/nx3': 16,
           'mesh/layer_f': '2:1', 'mesh/layer_x1': 3.0, 'mesh/layout_tile_x1': 16,
           'mesh/ix2_bc': 'periodic', 'mesh/ox2_bc': 'periodic',
@@ -877,8 +900,8 @@ def t_x1_step(c):
 
 
 def box_wave(d, w):
-    """rh_thick: rms of the wave's v1 over the cells 20 .. 79 of 96, and that of the 10 wall
-    cells over it"""
+    """rh_thick: rms of the wave's v1 over the cells 20 .. 79 of 96, and that of the 10
+    wall cells over it"""
     v = vett.last_bin(d, w)['velx'][0]
     y = (np.arange(v.shape[0]) + 0.5)/v.shape[0]
     a = 2.0*np.abs((v*np.exp(-2j*np.pi*y)[:, None]).mean(0))
@@ -931,7 +954,7 @@ def t_advect_face_all(c):
     diffusion over the donor's density: a slip ~ c_s drho/rho, 1e-6 and more).
     integ: the box with each other integrator against rk3 (dv_<int>: |v_in/v_in(rk3) - 1|;
     the key itself moves v_in by 11.6 %, dv_mean).  imex2, imex2+ and imex3 within 0.14 %.
-    rk4: 4.7 %, OPEN (its own item, COORD 12-13): at fixed dt 6, 3 and 1.5 s rk4 stays
+    rk4: 4.7 % (open): at fixed dt 6, 3 and 1.5 s rk4 stays
     3.9 % (hydro) and 0.40 % (mean) off rk3, not shrinking, so the offset is there without
     the slip too; the slip's rk4 weights (2S register) reproduce exp(z) at fourth order.
     rk1: forward Euler, 46 %, bounded only.
@@ -983,7 +1006,7 @@ def t_advect_face_all(c):
             sub.dir = os.path.join(c.dir, 'pulse_%s_%d' % (r, n))
             os.makedirs(sub.dir, exist_ok=True)
             sub.keys = dict(c.keys, **key, **{'hydro/rsolver': r, 'mesh/nx1': n,
-                                               'meshblock/nx1': n})
+                                              'meshblock/nx1': n})
             L.append(t_advect_pulse(sub)['L1'][-1])
         out['L1_' + r] = L
         out['order_' + r] = float(np.log2(L[-2]/L[-1]))
@@ -1016,11 +1039,13 @@ def t_advect_face_all(c):
     out['warnings'] = warn(*d.values(), *p, *g)
     return out
 
+
 def t_x1_force(c):
     """a static scattering column, rho ~ exp(-x1/H), dr = H, steady flux F, one cycle: an
     opaque cell takes the momentum rho kappa F/c dt, so v = kappa F/c dt.
     err: max |v c/(kappa F dt) - 1| over the opaque cells (the x1 face opacity by depth;
-    the harmonic mean gave 4 R/(1 + R)^2 = 1/cosh(1/2)^2 = 0.786 of the force, err 0.214)."""
+    the harmonic mean gave 4 R/(1 + R)^2 = 1/cosh(1/2)^2 = 0.786 of the force, err
+    0.214)."""
     d = c.run('nlte_eps1e-1.athinput', 'run', {
         'mesh/nx1': 20, 'meshblock/nx1': 20, 'time/nlim': 1, 'rad_vet/kappa_p': 0,
         'rad_vet/kappa_s': 1, 'rad_vet/gas_feedback': 'true', 'rad_vet/implicit_cfl': 1,
@@ -1061,16 +1086,16 @@ def t_lat_force(c):
 
 
 def t_lat_dark(c):
-    """gas at T = 1 on a spherical-polar wedge, every 16th of 32 cells along theta or phi R
-    times as dense (R = 30, 100, 300, 2000: about 0.3, 1, 3, 20 deep), the gas between thin
-    (about 0.01 a cell) and darker: the sheets' light crosses into it with face_average =
-    depth as with split, whose flux there is the rays' own face sum (F_split: the split
-    arm's, measured on 7220a1fbb before split was removed, ref/lat_dark_split.json).
-    err_R: max over theta, phi of |F/F_split - 1|, F the flux out of a sheet on both sides
-    (the cells beside it): 0.33 - 0.41 low at R = 30 - 300, a known limit of depth: H is
-    small on both sides of a glowing cell, and so is the face sum's share e.
-    (e = 1 - min/max of the cells' H: 0.17 - 0.25, but 0/0 where H passes 0; the opaque
-    cell's donor share 3/4: err_2000 0.2.)"""
+    """gas at T = 1 on a spherical-polar wedge, every 16th of 32 cells along theta or phi
+    R times as dense (R = 30, 100, 300, 2000: about 0.3, 1, 3, 20 deep), the gas between
+    thin (about 0.01 a cell) and darker: the sheets' light crosses into it with
+    face_average = depth as with split, whose flux there is the rays' own face sum
+    (F_split: the split arm's, measured before split was removed,
+    ref/lat_dark_split.json). err_R: max over theta, phi of |F/F_split - 1|, F the flux
+    out of a sheet on both sides (the cells beside it): 0.33 - 0.41 low at R = 30 - 300, a
+    known limit of depth: H is small on both sides of a glowing cell, and so is the face
+    sum's share e. (e = 1 - min/max of the cells' H: 0.17 - 0.25, but 0/0 where H passes
+    0; the opaque cell's donor share 3/4: err_2000 0.2.)"""
     out = dict(warnings=0)
     ref = json.load(open(os.path.join(HERE, 'ref', 'lat_dark_split.json')))
     for R in (30, 100, 300, 2000):
@@ -1120,7 +1145,8 @@ def t_face_surface(c):
             ('shell_sp.athinput', n + '_leg', dict(p, **{
                 'time/nlim': 6, 'output9/file_type': 'rst', 'output9/dcycle': 6}), {})])
         go = c.run('shell_sp.athinput', n + '_rst', {
-            'time/nlim': 12, 'output9/dcycle': 1000}, restart=vett.glob_rst(leg)[-1], ranks=4)
+            'time/nlim': 12, 'output9/dcycle': 1000}, restart=vett.glob_rst(leg)[-1],
+            ranks=4)
         a = am_budget(one, 'sp')
         out.update({n + '_' + k: a[k] for k in ('dE', 'dM', 'dLz_gr')})
         out[n + '_acts'] = vett.compare_dirs(off, one)[2]
@@ -1128,25 +1154,31 @@ def t_face_surface(c):
                                   vett.compare_dirs(one, go, last_only=True)[1])
         out['warnings'] += warn(one, four, go)
     return out
+
+
 # the cubed-sphere panels' axes (cubed_sphere::PanelFrame): a, b, n
-CS_PANELS = np.array([[[0, 1, 0], [0, 0, 1], [1, 0, 0]], [[-1, 0, 0], [0, 0, 1], [0, 1, 0]],
-                      [[0, -1, 0], [0, 0, 1], [-1, 0, 0]], [[0, 1, 0], [-1, 0, 0], [0, 0, 1]],
-                      [[1, 0, 0], [0, 0, 1], [0, -1, 0]], [[0, 1, 0], [1, 0, 0], [0, 0, -1]]],
+CS_PANELS = np.array([[[0, 1, 0], [0, 0, 1], [1, 0, 0]], [[-1, 0, 0], [0, 0, 1], [0, 1,
+                                                                                  0]],
+                      [[0, -1, 0], [0, 0, 1], [-1, 0, 0]], [[0, 1, 0], [-1, 0, 0], [0, 0,
+                                                                                    1]],
+                      [[1, 0, 0], [0, 0, 1], [0, -1, 0]], [[0, 1, 0], [1, 0, 0], [0, 0,
+                                                                                  -1]]],
                      float)
 
 
 def t_lat_force_cs(c):
-    """lat_force on the cubed sphere, 16 x 16 cells a panel, E ~ 1 + 0.3 mu about a vertex,
-    every other cell along xi or eta of each panel 1, 3 or 10 times as dense, the lateral
-    pressure by depth: max |n.F/n.Phi - 1| of the cell's flux F (force) against its mean energy flux
-    Phi, n the stepped faces' normal, where n.Phi > 0.3 of its max.  in: the dense cells
-    inside the panels, seam: those at a panel's edge and corners."""
+    """lat_force on the cubed sphere, 16 x 16 cells a panel, E ~ 1 + 0.3 mu about a
+    vertex, every other cell along xi or eta of each panel 1, 3 or 10 times as dense, the
+    lateral pressure by depth: max |n.F/n.Phi - 1| of the cell's flux F (force) against
+    its mean energy flux Phi, n the stepped faces' normal, where n.Phi > 0.3 of its max.
+    in: the dense cells inside the panels, seam: those at a panel's edge and corners."""
     n, out, w = 16, {}, 0
     x = 0.25*np.pi*(2.0*(np.arange(n) + 0.5)/n - 1.0)
     et, xi = np.meshgrid(x, x, indexing='ij')
     k, j = np.meshgrid(range(n), range(n), indexing='ij')
     sm = ((k % (n - 1) == 0) | (j % (n - 1) == 0))[None, :, :, None]
-    a, b, m = [CS_PANELS[:, q, :, None, None] for q in range(3)]   # (panel, component, k, j)
+    a, b, m = [CS_PANELS[:, q, :, None, None]
+               for q in range(3)]   # (panel, component, k, j)
     r = a*np.tan(xi) + b*np.tan(et) + m
     r = r/np.sqrt((r*r).sum(1, keepdims=True))
     ph = np.stack([-r[:, 1], r[:, 0], 0*r[:, 0]], 1)/np.hypot(r[:, 0], r[:, 1])[:, None]
@@ -1156,13 +1188,14 @@ def t_lat_force_cs(c):
         d = c.run('shell_cs.athinput', 'x%d_%d' % (q, R), {
             'mesh/nx1': 8, 'meshblock/nx1': 8, 'mesh/nx2': n, 'mesh/nx3': n,
             'meshblock/nx2': n, 'meshblock/nx3': n, 'time/nlim': 1,
-            'time/evolution': 'kinematic', 'hydro/rsolver': 'advect', 'problem/gas_rot': 0,
-            'problem/gas_vr': 0, 'problem/rho_lat_amp': 0, 'problem/gas_rho': 1e4,
+            'time/evolution': 'kinematic', 'hydro/rsolver': 'advect',
+            'problem/gas_rot': 0, 'problem/gas_vr': 0, 'problem/rho_lat_amp': 0,
+            'problem/gas_rho': 1e4,
             'problem/gas_temp': 1e-12, 'problem/e_amp': 0, 'problem/e_out': 1e-8,
             'problem/lat_amp': 0.3, 'problem/rho_step_lat': R,
             'problem/rho_step_dir': q if R != 1 else None,   # (read only with a step)
-            'problem/user_hist': 'false', 'problem/am_hist': 'false', 'rad_vet/kappa_s': 1,
-            'rad_vet/kappa_p': 0})
+            'problem/user_hist': 'false', 'problem/am_hist': 'false',
+            'rad_vet/kappa_s': 1, 'rad_vet/kappa_p': 0})
         bl = [[y for _, y in vett.read_blocks(vett.bins(d, v)[-1])] for v in
               ('vet', 'hydro_u')]
         f, g = [sum(np.array([y[v + str(i + 1)] for y in bl[0]])*(e*nf).sum(1)[..., None]
@@ -1178,12 +1211,13 @@ def t_lat_force_cs(c):
 
 
 def t_ray_mirror(c):
-    """the shell at rest, its start symmetric about the middles of theta and phi, one cycle,
-    uniform and with every other row along theta 10 times as dense: mirror images alike.
-    15 x 15 lateral cells (theta mirror only): rays tangent at a cell centre; 15 x 16 (both):
-    a turned ray's foot on its own row, next to a denser one.
-    d, p: largest mirror difference of the rays' tensor and of the gas momentum (of its max).
-    (The phi mirror of an odd phi count: 1e-5, two wall directions equally near, ScTop3.)"""
+    """the shell at rest, its start symmetric about the middles of theta and phi, one
+    cycle, uniform and with every other row along theta 10 times as dense: mirror images
+    alike. 15 x 15 lateral cells (theta mirror only): rays tangent at a cell centre; 15 x
+    16 (both): a turned ray's foot on its own row, next to a denser one.
+    d, p: largest mirror difference of the rays' tensor and of the gas momentum (of its
+    max). (The phi mirror of an odd phi count: 1e-5, two wall directions equally near,
+    ScTop3.)"""
     out = dict(d=0.0, p=0.0, warnings=0)
     for n3, s in ((15, 1), (15, 10), (16, 1), (16, 10)):
         d = c.run('shell_sp.athinput', 'n%d_%d' % (n3, s), dict(TIGHT, **{
@@ -1192,7 +1226,8 @@ def t_ray_mirror(c):
             'problem/lat_l2': 2, 'problem/lat_l3': 1, 'rad_vet/kappa_s': 0.1},
             **({'problem/rho_step_lat': s, 'problem/rho_step_dir': 2} if s > 1 else {})))
         out['warnings'] += warn(d)
-        for k, v, f, q in (('d', 'vet_vet', 'vet_d', ('11', '22', '33', '12', '13', '23')),
+        for k, v, f, q in (('d', 'vet_vet', 'vet_d', ('11', '22', '33', '12', '13',
+                                                      '23')),
                            ('p', 'hydro_u', 'mom', '123')):
             h = vett.last_bin(d, v)
             m = 1.0 if k == 'd' else max(np.abs(h[f + x]).max() for x in q)
@@ -1226,11 +1261,12 @@ def t_dt_retry(c):
     g = c.run('shell_sp.athinput', 'retry05', dict(o, **{'time/dt_retry_force_cycle': 4,
                                                          'time/dt_retry_force_fac': 0.5}))
     nf, mx, _ = vett.compare_dirs(a, b)
-    nret = [open(os.path.join(x, 'run.log')).read().count('DT_RETRY cycle=') for x in (b, g)]
+    nret = [open(os.path.join(x, 'run.log')).read().count('DT_RETRY cycle=')
+            for x in (b, g)]
     out = dict(files=nf, maxdiff=mx, retries_fac1=nret[0], retries_fac05=nret[1])
     fr = {'time/dt_retry_force_cycle': 4, 'time/dt_retry_force_redo': 'true'}
-    r = c.run('shell_sp.athinput', 'redo1', dict(o, **dict(fr, **{'time/dt_retry_force_fac':
-                                                                   1.0})))
+    r = c.run('shell_sp.athinput', 'redo1',
+              dict(o, **dict(fr, **{'time/dt_retry_force_fac': 1.0})))
     out['redo_maxdiff'] = vett.compare_dirs(a, r)[1]
     fr['time/dt_retry_force_fac'] = 0.5
     lo = dict(o, **dict(fr, **{'time/nlim': 8, 'mesh/nghost': 3, 'mesh/nx2': 16,
@@ -1238,7 +1274,8 @@ def t_dt_retry(c):
                                'rad_vet/vet_gd_theta_wall': 'mirror'}))
     r = c.run('shell_sp.athinput', 'redo05', lo)
     t = open(os.path.join(r, 'run.log')).read()
-    out.update(redo05_retry_lines=t.count('CLEAN RETRY'), redo05_warnings=vett.warnings(t))
+    out.update(redo05_retry_lines=t.count('CLEAN RETRY'),
+               redo05_warnings=vett.warnings(t))
     b = c.run('shell_sp.athinput', 'redo05_mb1x2', dict(lo, **{'meshblock/nx3': 8}))
     out['redo05_layout_maxdiff'] = vett.compare_dirs(r, b)[1]
     c.dir = os.path.join(c.dir, 'redo_rst')
@@ -1309,12 +1346,12 @@ def t_hst_ranks(c):
     deck on 1, 2, 4 and 8 ranks with different MeshBlock splits of whole tiles: the
     histories byte for byte (diff_*: the number of files that differ), the dumps' values
     (maxdiff_*).  sp: the rotating shell of layout_tile, 8 x 8 tiles, MeshBlocks 16 x 64
-    (1 rank), 16 x 32 (2), 16 x 8 (2 ranks x 4), 16 x 16 (4), 16 x 8 (8) along phi; cs: the am_wb FOFC shell (fofc_cs), 8 x 8
-    tiles, one MeshBlock per panel (1 rank) vs 2 x 2 per panel (2, 4, 8 ranks); df: the
-    sp shell with no layout_tile named (the fresh default 16, df_tile16: runs that logged
-    it), 16 x 64 (1 rank) vs 16 x 16 (4).  The runs one at a time: an sp run's first step
-    redoes its closure 6 times, each with a table build; all 17 ranks at once crawled
-    past the time limit beside other tests."""
+    (1 rank), 16 x 32 (2), 16 x 8 (2 ranks x 4), 16 x 16 (4), 16 x 8 (8) along phi; cs:
+    the am_wb FOFC shell (fofc_cs), 8 x 8 tiles, one MeshBlock per panel (1 rank) vs 2 x 2
+    per panel (2, 4, 8 ranks); df: the sp shell with no layout_tile named (the fresh
+    default 16, df_tile16: runs that logged it), 16 x 64 (1 rank) vs 16 x 16 (4).  The
+    runs one at a time: an sp run's first step redoes its closure 6 times, each with a
+    table build; all 17 ranks at once crawled past the time limit beside other tests."""
     o = dict(LAYOUT_OFF, **{'time/nlim': 6, 'mesh/nghost': 3, 'mesh/nx2': 16,
                             'mesh/nx3': 64, 'mesh/layout_tile': 8, 'meshblock/nx2': 16,
                             'rad_vet/vet_gd_theta_wall': 'mirror'})
@@ -1345,9 +1382,9 @@ def t_hst_ranks(c):
 def t_layout_cs(c):
     """tile mode (8 x 8 tiles) on the cubed sphere, an optically thin rotating shell with
     turning rays (GL 10 x 12, rotating set): one MeshBlock per panel vs 2 x 2, 8 cycles:
-    identical; dark: the same with closure_ray_min = 1 (most cells hold no rays).  The rays'
-    flux through a lateral MeshBlock face is one value, the upper cell's.  dE, dLz of the
-    2 x 2 run."""
+    identical; dark: the same with closure_ray_min = 1 (most cells hold no rays).  The
+    rays' flux through a lateral MeshBlock face is one value, the upper cell's.  dE, dLz
+    of the 2 x 2 run."""
     o = {'time/nlim': 8, 'mesh/nghost': 3, 'mesh/nx2': 16, 'mesh/nx3': 16,
          'meshblock/nx2': 16, 'meshblock/nx3': 16, 'rad_vet/kappa_p': 0.1,
          'rad_vet/kappa_e': 0.1, 'rad_vet/kappa_s': 0.5, 'rad_vet/vet_gd_rotate_dt': 0.1}
@@ -1407,15 +1444,13 @@ def succ_orders(fields):
 
 def t_order_time(c, key=None, fine=False):
     """deck D (spherical shell, Marshak walls), dynamic gas (hllc, the production path;
-    TORDER 12-14: deck D's kinematic advect has no IEN flux and no coordinate sources,
-    an O(dt) in T: kappa_s 0.2 T 1.94/1.85/1.75 kinematic, 2.01/2.01/2.01 dynamic): time
-    step halved 2 (quick) or 4 times at a fixed grid from deckD's dt/2 (dt itself is
-    pre-asymptotic for hrflux's blend); successive orders of E, F_r and T (order2_: the
-    pair before the last); the rungs run in parallel.  fine = True (order_time itself,
-    TPIN 12-14): dt 1/128 ... 1/2048 instead, also in --quick (WFORM step 24, epl ladder
-    to 1/2048: the successive orders RISE with refinement to 1.91-1.96 at the finest
-    pairs, so the thin lagged-w regime is asymptotically second order and dt 1/512 was
-    under-resolved; the rungs 1/32, 1/64 are pre-asymptotic, orders 1.67/1.81 there)."""
+    kinematic advect carries no IEN flux and no coordinate sources, an O(dt) term in T):
+    time step halved 2 (quick) or 4 times at a fixed grid from deck D's dt/2 (dt itself
+    is pre-asymptotic for the half-range flux's blend); successive orders of E, F_r and T
+    (order2_: the pair before the last); the rungs run in parallel.  fine = True
+    (order_time itself): dt 1/128 ... 1/2048 instead, also in --quick: the successive
+    orders rise with refinement to 1.91-1.96 at the finest pairs (the thin lagged-w
+    regime is asymptotically second order; the rungs 1/32, 1/64 are pre-asymptotic)."""
     if fine:
         dts = [0.0078125, 0.00390625, 0.001953125, 0.0009765625, 0.00048828125]
     else:
@@ -1439,18 +1474,20 @@ def t_order_time(c, key=None, fine=False):
     return out
 
 
-
 def t_order_steady(c):
-    """order_time after a steady start (POLESD 12-14): deck D with gas at T = (E/arad)^1/4
-    (gas_teq), dynamic gas (hllc), steady_init = steady (steady_n 600); ONE steady start
-    written as a restart file at t = 0, every rung (dt 1/32 ... 1/512 to t = 1) restarts
-    from it, so the rungs share the initial state (a steady start per rung ended each at
-    its own dt-dependent state, an initial-condition floor at the finest pair).  rt:I from
-    cycle 0 (USER 12-13, decision 4).  Successive orders of E, F_r and T."""
+    """order_time from ONE shared start: deck D, gas at T = (E/arad)^1/4 (gas_teq),
+    dynamic gas (hllc), steady_init = given; the start is written as a restart file at
+    t = 0 with dt 1/2048 (below every rung) and every rung (dt 1/32 ... 1/512 to t = 1)
+    restarts from it, so the rungs share the initial state; the rays take the thermal
+    source from cycle 0.  Successive orders of E, F_r and T.  Not steady_init = steady:
+    its passes freeze the gas, so gas and radiation start out of thermal equilibrium and
+    the rungs see an initial layer that SDIRK2 (stage order 1) resolves at first order
+    (E orders 0.98 / 1.02 from a steady base, 2.00 / 2.00 from the given one).  Restarts
+    themselves are exact (bitwise at an unchanged dt)."""
     o = {'problem/gas_teq': 'true', 'time/evolution': 'dynamic', 'hydro/rsolver': 'hllc',
-         'rad_vet/steady_init': 'steady', 'rad_vet/steady_n': 600}
-    s0 = c.run('deckD.athinput', 'steady', dict(o, **{
-        'time/nlim': 0, 'time/dt_fixed': 0.03125, 'output9/file_type': 'rst',
+         'rad_vet/steady_init': 'given'}
+    s0 = c.run('deckD.athinput', 'start', dict(o, **{
+        'time/nlim': 0, 'time/dt_fixed': 0.00048828125, 'output9/file_type': 'rst',
         'output9/dt': 1.0e30}))
     rst = vett.glob_rst(s0)[-1]
     S = {'E': [], 'F': [], 'T': []}
@@ -1471,26 +1508,24 @@ def t_order_steady(c):
 
 
 def t_order_time_fine(c):
-    """order_time: deck D, dynamic hllc, the fine ladder dt 1/128 ... 1/2048 (TPIN 12-14,
-    WFORM step 24's epl ladder: thin lagged-w orders rise to 1.91-1.96 at the finest
-    pairs; dt 1/512 stopped at 1.81, under-resolved, not first order)."""
+    """order_time: deck D, dynamic hllc, the fine ladder dt 1/128 ... 1/2048 (the thin
+    lagged-w orders rise to 1.91-1.96 at the finest pairs)."""
     return t_order_time(c, fine=True)
 
 
 def t_order_time_mixed(c):
-    """order_time with scattering mixed in (kappa_s 0.2, WFORM's mixed deck), dynamic gas:
-    the gas temperature's order with a scattering share (TORDER 12-14)."""
+    """order_time with scattering mixed in (kappa_s 0.2), dynamic gas: the gas
+    temperature's order with a scattering share."""
     return t_order_time(c, {'rad_vet/kappa_s': 0.2})
 
 
 def t_order_time_mid(c):
-    """order_time on deck D at kappa_s 0.8 (FLUXCPP's k08, sp + GD rays): the same orders
-    and bounds (time is second order everywhere).  INTERMEDIATE regime, not thick: chi =
-    rho kappa_s = 8, a radial cell is 1.0 / 0.5 / 0.25 optical depths at nx1 32 / 64 / 128
-    (THICKSP 12-14; was order_thick).  Dynamic gas (hllc, the production path): the
-    radiation pushes deck D's gas to |v| ~ 0.05, and kinematic advect carries density and
-    momentum but no IEN flux, which leaves an O(dt) term in T (T 2.05/1.78/1.51 kinematic,
-    2.01/2.01/2.01 dynamic; POLESD 12-13)."""
+    """order_time on deck D at kappa_s 0.8 (sp + GD rays): the same orders and bounds
+    (time is second order everywhere).  INTERMEDIATE regime, not thick: chi = rho
+    kappa_s = 8, a radial cell is 1.0 / 0.5 / 0.25 optical depths at nx1 32 / 64 / 128.
+    Dynamic gas (hllc, the production path): the radiation pushes deck D's gas to |v| ~
+    0.05, and kinematic advect carries density and momentum but no IEN flux, which
+    leaves an O(dt) term in T (T 2.05/1.78/1.51 kinematic, 2.01/2.01/2.01 dynamic)."""
     return t_order_time(c, {'rad_vet/kappa_s': 0.8, 'time/evolution': 'dynamic',
                             'hydro/rsolver': 'hllc'})
 
@@ -1533,17 +1568,16 @@ def t_order_space_d(c, ks):
 
 
 def t_order_thick(c):
-    """space order in the optically THICK regime (USER 12-14: second order in space where
-    thick): deck D at kappa_s 8, chi = 80, a radial cell 10 / 5 / 2.5 optical depths at
-    nx1 32 / 64 / 128 (t_order_space_d).  THICKSP 12-14 (epl 36100): E 2.26, F 2.08, T
-    2.20."""
+    """space order in the optically THICK regime (second order in space where thick):
+    deck D at kappa_s 8, chi = 80, a radial cell 10 / 5 / 2.5 optical depths at nx1 32 /
+    64 / 128 (t_order_space_d): E 2.26, F 2.08, T 2.20."""
     return t_order_space_d(c, 8.0)
 
 
 def t_order_space_mid(c):
     """space order in the INTERMEDIATE regime: deck D at kappa_s 0.8, a radial cell 1.0 /
     0.5 / 0.25 optical depths (t_order_space_d); the rays' footprint sets the order here
-    (SPACEORD), first order is acceptable outside thick gas (USER 12-14)."""
+    and first order is acceptable outside thick gas."""
     return t_order_space_d(c, 0.8)
 
 
@@ -1554,7 +1588,8 @@ def coarsen(a):
 
 def t_order_stiff(c, key=None):
     """linear radiation-acoustic wave in the trapped regime (P_rad/P_gas 1, x = 100; 32
-    cells, one period, tight solves), time step T/64 ... T/512: the stiff exchange of sdirk2 converges at second order."""
+    cells, one period, tight solves), time step T/64 ... T/512: the stiff exchange of
+    sdirk2 converges at second order."""
     cl, n = 1.0e3, 32
     ceq = vett.radwave_root(1.0, 1.0, cl)[3]
     kap = 100.0*cl*n/ceq
@@ -1694,7 +1729,8 @@ def divb_max(d):
 
 def cs_geom(d):
     """cubed-sphere cell geometry of a one-MeshBlock-per-panel deck (uniform radial grid):
-    cos_cell, sin_cell (n2, n3), dx1, dx2, dx3 (n3, n2, n1) as coordinates.cpp forms them"""
+    cos_cell, sin_cell (n2, n3), dx1, dx2, dx3 (n3, n2, n1) as coordinates.cpp forms
+    them"""
     m = vett.parse_deck_text(open(os.path.join(d, 'in.athinput')).read())['mesh']
     n1, n2, n3 = (int(m['nx%d' % q]) for q in (1, 2, 3))
     rf = np.linspace(float(m['x1min']), float(m['x1max']), n1 + 1)
@@ -1711,7 +1747,8 @@ def cs_geom(d):
     dxi = np.arccos((1 + xl*xr + y*y)/np.sqrt(1 + xl*xl + y*y)/np.sqrt(1 + xr*xr + y*y))
     det = np.arccos((1 + x*x + yl*yr)/np.sqrt(1 + x*x + yl*yl)/np.sqrt(1 + x*x + yr*yr))
     sh = (n3, n2, n1)
-    return (c, s, np.broadcast_to(rf[1:] - rf[:-1], sh), rc[None, None, :]*dxi[:, :, None],
+    return (c, s, np.broadcast_to(rf[1:] - rf[:-1], sh), rc[None, None, :]*dxi[:, :,
+                                                                               None],
             rc[None, None, :]*det[:, :, None])
 
 
@@ -1734,7 +1771,7 @@ def t_mhd_cs_metric(c):
     out = {}
     va = 0.05
     d = c.run('mhd_noise.athinput', 'va', dict(base, **{'mhd/valfven_max_cgs': va,
-                                                       'time/nlim': 0}))
+                                                        'time/nlim': 0}))
     w = vett.read_bin(vett.bins(d, 'mhd_w_bcc')[0])
     r = w['dens']*va*va/(w['bcc1']**2 + w['bcc2']**2 + w['bcc3']**2)
     out['va_under'] = float(max(0.0, (1.0 - r).max()))
@@ -1748,12 +1785,15 @@ def t_mhd_cs_metric(c):
     bx, by, bz = w['bcc1'], w['bcc2'], w['bcc3']
     b2 = bx*bx + by*by + bz*bz
     q = np.minimum(np.minimum(h1/(np.abs(w['velx']) + fast(dd, pp, g, bx, b2)),
-                              h2/(np.abs(w['vely']) + fast(dd, pp, g, ss*by - cc*bz, b2)/ss)),
+                              h2/(np.abs(w['vely']) + fast(dd, pp, g, ss*by - cc*bz,
+                                                           b2)/ss)),
                    h3/(np.abs(w['velz']) + fast(dd, pp, g, bz, b2)/ss))
     cfl = float(vett.parse_deck_text(open(os.path.join(d, 'in.athinput')).read())
                 ['time']['cfl_number'])
-    out['dt_err'] = float(abs(hst_col(os.path.join(d, 'mn.mhd.hst'), 'dt')[0]/(cfl*q.min())
+    out['dt_err'] = float(abs(hst_col(os.path.join(d, 'mn.mhd.hst'),
+                                      'dt')[0]/(cfl*q.min())
                               - 1.0))
+
     def ledger(deck, blk, bn, tag, extra):
         """8 cycles with the pressure floor firing: dM, dE of the closed shell against
         the booked change (the line counts the start-up conversion too: its own run)"""
@@ -1789,10 +1829,11 @@ MHD_CT.update({'mesh/%sx%d_bc' % (s, n): 'periodic' for s in 'io' for n in (1, 2
 
 
 def t_mhd_layout(c):
-    """<mhd> with FOFC (the density floor acts), Ohmic and ambipolar diffusion and the GS07
-    EMF on the cubed sphere, a spherical-polar wedge and a Cartesian box, 8 cycles: one
-    MeshBlock (per panel) vs 2 along x1 (_r2) and 2 x 2 (_mb22), 2 MPI ranks and restart
-    (4 + 4 cycles) of the 2 x 2 run; E and L_z (box: momentum) drifts and div B."""
+    """<mhd> with FOFC (the density floor acts), Ohmic and ambipolar diffusion and the
+    GS07 EMF on the cubed sphere, a spherical-polar wedge and a Cartesian box, 8 cycles:
+    one MeshBlock (per panel) vs 2 along x1 (_r2) and 2 x 2 (_mb22), 2 MPI ranks and
+    restart (4 + 4 cycles) of the 2 x 2 run; E and L_z (box: momentum) drifts and div
+    B."""
     mb = {'meshblock/nx2': 8, 'meshblock/nx3': 8}
     deck = 'mhd_noise.athinput'
     out = {}
@@ -1816,8 +1857,8 @@ def t_mhd_layout(c):
         p, m = hst_col(u, 'Lz'), hst_col(u, 'M')
         out[g + '_dLz'] = float(np.abs(p - p[0]).max()/max(abs(p[0]), abs(m[0])))
         out[g + '_divb'] = divb_max(b)
-        lg = [l.split() for l in open(os.path.join(b, 'mn.log')) if l[0] != '#']
-        out[g + '_fofc'] = sum(int(l[7]) for l in lg)
+        lg = [ln.split() for ln in open(os.path.join(b, 'mn.log')) if ln[0] != '#']
+        out[g + '_fofc'] = sum(int(ln[7]) for ln in lg)
     return out
 
 
@@ -1829,8 +1870,8 @@ def t_mhd_wrap(c):
     exchange) between the wrap's two sides; dE, dM, dLz and div B; 2 x 2 MeshBlocks on 1
     vs 2 ranks and restart (8 + 8) bitwise.  The wedge pi/2 +- 0.25 has sin(x2min) !=
     sin(x2max) in floating point: the wrap's one area / edge length is the mirror grid's
-    (ThetaFaceMirror), so its two B.n copies stay the same.  (No diffusion: the resistive fluxes
-    are each side's own; no floor: M is conserved.)"""
+    (ThetaFaceMirror), so its two B.n copies stay the same.  (No diffusion: the resistive
+    fluxes are each side's own; no floor: M is conserved.)"""
     o = dict(MHD_SP, **{'mesh/x2min': np.pi/2 - 0.25, 'mesh/x2max': np.pi/2 + 0.25,
                         'mesh/ix2_bc': 'periodic', 'mesh/ox2_bc': 'periodic',
                         'mhd/fofc': 'false', 'mhd/emf_scheme': 'uct', 'mhd/dfloor': 1e-10,
@@ -1914,25 +1955,25 @@ def mhd_cases(c, over):
 
 def t_mhd_vet(c):
     """<mhd> + <rad_vet> with Ohmic and ambipolar diffusion and FOFC, 8 cycles: closed
-    shells on the cubed sphere and spherical polar, a periodic Cartesian box.  Energy (gas +
-    magnetic + radiation; moved: the radiation's change), mass and L_z drifts, div B; a
-    second MeshBlock layout, 2 MPI ranks, restart (4 + 4 cycles) and a forced dt_retry with
-    factor 1."""
+    shells on the cubed sphere and spherical polar, a periodic Cartesian box.  Energy (gas
+    + magnetic + radiation; moved: the radiation's change), mass and L_z drifts, div B; a
+    second MeshBlock layout, 2 MPI ranks, restart (4 + 4 cycles) and a forced dt_retry
+    with factor 1."""
     return mhd_cases(c, {})
 
 
 def t_mhd_rkg(c):
     """mhd_vet with the Ohmic and ambipolar terms by the Strang RKG super-steps
-    (use_rkg_sts, rkg_strang; around the radiation stages): the same budgets, layout, ranks,
-    restart and forced dt_retry."""
+    (use_rkg_sts, rkg_strang; around the radiation stages): the same budgets, layout,
+    ranks, restart and forced dt_retry."""
     k = {'mhd/use_rkg_sts': 'true', 'mhd/rkg_strang': 'true'}
     return mhd_cases(c, {g: k for g, _ in MHD_CASES})
 
 
 def t_mhd_geneos(c):
     """mhd_vet with eos = general and the ionizing table (general_eos = table, the
-    composition of star3d_cs; built at start-up), with absorption: the gas and the radiation
-    exchange energy through the table."""
+    composition of star3d_cs; built at start-up), with absorption: the gas and the
+    radiation exchange energy through the table."""
     u = {'units/length_cgs': 1e11, 'units/mass_cgs': 1e27, 'units/time_cgs': 1e5}
     sh = dict(TABLE_EOS, **{'units/length_cgs': 1e11, 'units/mass_cgs': 1e25,
                             'units/time_cgs': 1.1e3, 'rad_vet/kappa_p': 1e-4,
@@ -2015,8 +2056,8 @@ def mhd_wave(c, tag, mode, prat, x, di, n, eta=0.0, ead=0.0, over=None):
 def t_order_mhd(c):
     """the fast magnetosonic wave of mhd_radwave (P_rad/P_gas 1, along x1, 32 cells, one
     period), time step T/64 ... T/512: x = 1e-6 (exchange stiffness z = dt
-    (c kappa + 4 c kappa a T^3/(rho c_v)) 2.9 ... 0.36), x = 100 (stiff, z ~ 1e8) and x = 1
-    (z ~ 1e6) with Ohmic and ambipolar diffusion (explicit in the stages; _rkg: by the
+    (c kappa + 4 c kappa a T^3/(rho c_v)) 2.9 ... 0.36), x = 100 (stiff, z ~ 1e8) and x =
+    1 (z ~ 1e6) with Ohmic and ambipolar diffusion (explicit in the stages; _rkg: by the
     Strang RKG super-steps around the step); successive
     orders of E, v_x and the transverse field (the budget's default tolerances: the thin
     wave's E error is at the solve tolerance, reported)."""
@@ -2072,7 +2113,7 @@ def t_rot_restart(c):
          'rad_vet/kappa_e': 0.1, 'rad_vet/kappa_s': 0.5, 'time/dt_fixed': 0.01,
          'rad_vet/vet_gd_rotate_dt': 0.01}
     out = {'maxdiff_restart': restart_pair(c, 'shell_cs.athinput', 8, 4, o)['maxdiff']}
-    # a new set every 3 steps (DEFB 12-14): the one build (closure_one = late) of the
+    # a new set every 3 steps: the one build (closure_one = late) of the
     # steps whose I^n, I^{n-1} share the set; the restart at 4 lands on the step after a
     # switch, so cycle 5's one build takes the set of I^{n-1} from the file
     out['maxdiff_restart_slow'] = restart_pair(
@@ -2104,9 +2145,10 @@ WB_ROT_CS = dict(WB_ROT, **{'rad_vet/vet_gd_rotate_dt': 0.5, 'rad_vet/vet_gd_gl_
 # MeshBlocks along x1, sp with mirror theta walls (a vacuum wall leaks radiation: no
 # equilibrium)
 WB_LVL = {'hydro/wellbalance_static': 'false',
-          'hydro/wellbalance_static_reconst': 'false', 'hydro/wellbalance_dynamic': 'true',
-          'hydro/wb_x1': 'true', 'hydro/wb_dirs': 'all',
-          'hydro/wb_option': 'isothermal', 'rad_vet/force_reference': 'wb_level',
+          'hydro/wellbalance_static_reconst': 'false',
+          'hydro/wellbalance_dynamic': 'true', 'hydro/wb_x1': 'true',
+          'hydro/wb_dirs': 'all', 'hydro/wb_option': 'isothermal',
+          'rad_vet/force_reference': 'wb_level',
           'rad_vet/implicit_bc_x1min': 'flux', 'rad_vet/implicit_flux_x1min': 0.024,
           'mesh/nghost': 3, 'mesh/layout_tile': None, 'mesh/layout_tile_x1': 12,
           'meshblock/nx1': 12, 'output2/file_type': 'bin', 'output2/bin_double': 'true',
@@ -2144,12 +2186,13 @@ def t_wb_sp(c):
 
 
 def t_wb_ext(c):
-    """gas at rest over a potential with a bottom and a top, where p has extrema: max v/c_s
-    at 96 (and 192) cells.  iso: T constant, the background is exact (closed walls; dE: the
-    relative drift of the total energy).  poly: a T gradient, exact ghosts (a closed wall has
-    its own first-order error), second order.  off: wb_ext_ref = false, whose faces drop the
-    background at the extrema, must move.  sense: a bump of the gas, p highest where the
-    background's p is lowest, 4 cycles: the key must change nothing (maxdiff)"""
+    """gas at rest over a potential with a bottom and a top, where p has extrema: max
+    v/c_s at 96 (and 192) cells.  iso: T constant, the background is exact (closed walls;
+    dE: the relative drift of the total energy).  poly: a T gradient, exact ghosts (a
+    closed wall has its own first-order error), second order.  off: wb_ext_ref = false,
+    whose faces drop the background at the extrema, must move.  sense: a bump of the gas,
+    p highest where the background's p is lowest, 4 cycles: the key must change nothing
+    (maxdiff)"""
     def vmax(d):
         log = open(os.path.join(d, 'run.log')).read()
         return float(re.search(r'max.dv./cs (\S+)', log).group(1))
@@ -2164,7 +2207,8 @@ def t_wb_ext(c):
         ('bump', bump), ('bump_off', dict(bump, **off)))])
     v = [vmax(x) for x in d[:4]]
     e = hst_col(os.path.join(d[0], 'rip.hydro.hst'), 'tot-E')
-    return {'iso': v[0], 'off': v[1], 'poly': v[2], 'poly2': v[3], 'order': float(np.log2(v[2]/v[3])),
+    return {'iso': v[0], 'off': v[1], 'poly': v[2], 'poly2': v[3],
+            'order': float(np.log2(v[2]/v[3])),
             'dE': float(np.abs(e/e[0] - 1.0).max()),
             'sense_maxdiff': vett.compare_dirs(d[4], d[5])[1]}
 
@@ -2172,19 +2216,19 @@ def t_wb_ext(c):
 def t_wb_cs(c):
     # (lvl at 16 cells per panel edge: the overlap foot reads a footprint average, which
     # differs from a point value at O(h^2) by the cells' second moments, largest at the
-    # cube corners; at 8 that alone exceeds the bound (USER 12-13))
+    # cube corners; at 8 that alone exceeds the bound)
     n16 = {'mesh/nx2': 16, 'mesh/nx3': 16, 'meshblock/nx2': 16, 'meshblock/nx3': 16}
     return t_wb(c, 'rhse_cs.athinput', WB_ROT_CS, {}, 0.5, n16)
 
 
 def t_mhd_wb(c):
     """wb_sp / wb_cs under <mhd>: max v / c_s of the envelope at rest on sp, cs and
-    Cartesian, static WB without a field, with a force-free one (field: the monopole 1e-3 on
-    sp and cs, an oblique uniform field on Cartesian) and with eos = general (geneos, not cs);
-    restart: sp with the field, 10 + 10 cycles.  dyn: Cartesian with wellbalance_dynamic
-    (wb_dirs = all, wb_level), without a field, with the field and with eos = general.
-    monopole: the field 0.1 on sp, whose J x B truncation the static background does not
-    hold (second order)."""
+    Cartesian, static WB without a field, with a force-free one (field: the monopole 1e-3
+    on sp and cs, an oblique uniform field on Cartesian) and with eos = general (geneos,
+    not cs); restart: sp with the field, 10 + 10 cycles.  dyn: Cartesian with
+    wellbalance_dynamic (wb_dirs = all, wb_level), without a field, with the field and
+    with eos = general. monopole: the field 0.1 on sp, whose J x B truncation the static
+    background does not hold (second order)."""
     ge = {'mhd/eos': 'general', 'units/length_cgs': 1.0, 'units/mass_cgs': 1.0,
           'units/time_cgs': 1.0}
     dyn = {'mhd/wellbalance_static': 'false', 'mhd/wellbalance_static_reconst': 'false',
@@ -2207,9 +2251,10 @@ def t_mhd_wb(c):
     for tag, o in (('_dyn', {}), ('_dyn_field', unif), ('_dyn_geneos', ge)):
         out['dyn'].append(vmax('ct', tag, dict(dyn, **o)))
     out['monopole'] = vmax('sp', '_mono', {'problem/rh_b1': 0.1})
-    out['restart_maxdiff'] = restart_pair(c, 'mhd_rhse_sp.athinput', 20, 10, dict(mono, **{
-        'output2/file_type': 'bin', 'output2/bin_double': 'true', 'output2/dt': 1e30,
-        'output2/variable': 'mhd_w_bcc'}))['maxdiff']
+    out['restart_maxdiff'] = restart_pair(
+        c, 'mhd_rhse_sp.athinput', 20, 10, dict(mono, **{
+            'output2/file_type': 'bin', 'output2/bin_double': 'true', 'output2/dt': 1e30,
+            'output2/variable': 'mhd_w_bcc'}))['maxdiff']
     return out
 
 
@@ -2323,8 +2368,8 @@ def t_ray_foot_geo(c):
     uniform: max |E - 1| between two baths, density x 100 in every other cell; uniform_sp:
     the same on a spherical-polar wedge, steps along theta | phi), under <mhd>
     (the closed shells of mhd_vet on both sphere grids: mhd_budgets, light, neg) and on a
-    Cartesian box with open x2 walls (radwaves of 10 % along xyz, 16^3, 8 cycles: box_E the
-    HRFLUX books' energy with the outflow, box_ranks 1 | 4 ranks)."""
+    Cartesian box with open x2 walls (radwaves of 10 % along xyz, 16^3, 8 cycles: box_E
+    the HRFLUX books' energy with the outflow, box_ranks 1 | 4 ranks)."""
     o = {'mesh/use_grid_stretch_r': 'true', 'rad_vet/vet_gd_rotate_dt': 0,
          'rad_vet/verbose': 2}
     cs = dict(o, **{'mesh/f_stretch_r': -np.log(3.0)})
@@ -2353,18 +2398,20 @@ def t_ray_foot_geo(c):
     bath = {k: v for k, v in edge.items() if k.split('/')[0] in ('rad_vet', 'problem')
             and k != 'problem/rho_lat_amp'}   # (shell_sp does not read it)
     sb = dict(FOOT, **bath, **{'mesh/x1max': 2.0, 'mesh/f_stretch_r': -np.log(2.0),
-                              'mesh/ix1_bc': 'outflow', 'mesh/ox1_bc': 'outflow',
-                              'rad_vet/implicit_cfl': 4.0, 'problem/e_out': 1.0,
-                              'problem/gas_rho': 1.0, 'time/nlim': 2, 'output1/dt': 0,
-                              'output1/dcycle': 1})
-    us = [c.run('shell_sp.athinput', 'edge_sp%d' % d, dict(sb, **{'problem/rho_step_dir': d}))
+                               'mesh/ix1_bc': 'outflow', 'mesh/ox1_bc': 'outflow',
+                               'rad_vet/implicit_cfl': 4.0, 'problem/e_out': 1.0,
+                               'problem/gas_rho': 1.0, 'time/nlim': 2, 'output1/dt': 0,
+                               'output1/dcycle': 1})
+    us = [c.run('shell_sp.athinput', 'edge_sp%d' % d, dict(sb,
+                                                           **{'problem/rho_step_dir': d}))
           for d in (2, 3)]
     for tag, runs in (('uniform', [u]), ('uniform_sp', us)):
         out[tag] = max(float(np.abs(x['vet_e'] - 1.0).max()) for r in runs
                        for f in vett.bins(r, 'vet') for _, x in vett.read_blocks(f))
     am = am_budget(a, 'cs')
     out.update({k: am[k] for k in ('dE', 'dM', 'dLz')})
-    sp = dict(o, **{'mesh/f_stretch_r': -np.log(2.0), 'mesh/x1max': 2.0, 'problem/r0': 1.5,
+    sp = dict(o, **{'mesh/f_stretch_r': -np.log(2.0), 'mesh/x1max': 2.0,
+                    'problem/r0': 1.5,
                     'mesh/nx2': 32, 'mesh/nx3': 32, 'meshblock/nx2': 32,
                     'meshblock/nx3': 32, 'mesh/x2min': 0.5*np.pi - 0.8,
                     'mesh/x2max': 0.5*np.pi + 0.8, 'mesh/x3max': 2.0,
@@ -2374,7 +2421,8 @@ def t_ray_foot_geo(c):
         out.update({'mhd_' + q if not q.startswith('mhd') else q: v for q, v in
                     mhd_budgets(c, 'mhd_shell_%s.athinput' % g, g, k, nb3).items()})
         w += out.pop('mhd_warnings')
-    light = np.array([m for d, _, f in os.walk(c.dir) if 'run.log' in f for m in re.findall(
+    light = np.array([m for d, _, f in os.walk(c.dir) if 'run.log' in f
+                      for m in re.findall(
         r'CLEAN FOOT .*in \| out (\S+) \| ([^\s;]+).*guard \(all sweeps\) ([^\s;]+)',
         open(os.path.join(d, 'run.log')).read())], dtype=float)
     out.update(light=light[:, :2].max(), neg=max(0.0, -light[:, 2].min()))
@@ -2386,7 +2434,8 @@ def t_ray_foot_geo(c):
            'rad_vet/implicit_bc_x2min': 'marshak', 'rad_vet/implicit_bc_x2max': 'marshak',
            'rad_vet/verbose': 1}
     p, q = (c.run('wave_cart.athinput', 'box%d' % n, box, ranks=n) for n in (1, 4))
-    e = re.findall(r'HRFLUX books .* res_E (\S+)', open(os.path.join(p, 'run.log')).read())
+    e = re.findall(r'HRFLUX books .* res_E (\S+)',
+                   open(os.path.join(p, 'run.log')).read())
     out.update(box_E=float(np.abs(np.array(e, dtype=float)).max()),
                box_ranks=vett.compare_dirs(p, q)[1],
                warnings=w + warn(a, b, u, p, q, *m, *us))
@@ -2395,10 +2444,10 @@ def t_ray_foot_geo(c):
 
 def t_ray_foot_layers(c):
     """the overlap foot on a layered wedge (layer_f 2:1:2), keys as in ray_foot.  light,
-    neg: as there, every shell; itf, pairs: the light at the two 2:1 interfaces, the fewest
-    (shell, direction) pairs of a sweep; full: the interfaces' donors read in full; ranks:
-    the closed shell, 4 cycles, 1 | 4 ranks; restart: 4 cycles against 2 + 2, 4 ranks;
-    uniform: max |E - 1| between two baths of E = 1."""
+    neg: as there, every shell; itf, pairs: the light at the two 2:1 interfaces, the
+    fewest (shell, direction) pairs of a sweep; full: the interfaces' donors read in full;
+    ranks: the closed shell, 4 cycles, 1 | 4 ranks; restart: 4 cycles against 2 + 2, 4
+    ranks; uniform: max |E - 1| between two baths of E = 1."""
     o = dict(FOOT, **{'mesh/layer_f': '2:1:2', 'mesh/nx1': 32, 'mesh/layout_tile_x1': 8,
                       'meshblock/nx1': 8, 'meshblock/nx2': 16, 'meshblock/nx3': 16})
     shell = dict(o, **{'mesh/x1max': 2.0, 'mesh/f_stretch_r': -np.log(2.0),
@@ -2426,8 +2475,12 @@ def t_ray_foot_cut(c):
     thin: a thin wedge at equal radial steps, one MeshBlock along x1; lay: layer_f 2:1:2.
     ranks: largest difference; cuts: stored > wanted.  (Not covered: the band depth per
     shell for the lattice's next ratio: bsg's radii, 256 x 64 x 128, on 2 ranks.)"""
+    # (the jump cut: ray_cut_step 0, pad 4, thick 0 pinned; the default gradual cut
+    # moves 8 shells per build, 0>8 not 0>11)
     o = dict(FOOT, **{'rad_vet/implicit_bc_x1max': 'marshak', 'rad_vet/ray_cut_r': 1000.0,
-                      'rad_vet/ray_cut_wait': 0, 'time/nlim': 2})
+                      'rad_vet/ray_cut_wait': 0, 'time/nlim': 2,
+                      'rad_vet/ray_cut_step': 0, 'rad_vet/ray_cut_pad': 4,
+                      'rad_vet/ray_cut_thick': 0})
     half = 0.048
     thin = dict(o, **{
         'mesh/nx1': 16, 'meshblock/nx1': 16, 'mesh/nx2': 16, 'mesh/nx3': 16,
@@ -2517,7 +2570,7 @@ def t_thin_share_moving(c):
         f = []
         for n, w in (('', (-1, 1)), ('_1', (-2, -1))):
             d = c.run(deck, tag + n, dict(o, **{'rad_vet/closure_w_c0': w[0],
-                                               'rad_vet/closure_w_c1': w[1]}))
+                                                'rad_vet/closure_w_c1': w[1]}))
             b = [x for _, x in vett.read_blocks(vett.bins(d, 'vet')[-1])]
             f.append(np.array([[x['vet_f%d' % q] for x in b] for q in (1, 2, 3)]))
             out['warnings_' + tag + n] = warn(d)
@@ -2547,9 +2600,11 @@ def t_ray_clamp(c):
 # ---------------------------------------------------------------------------------------
 # radiation-acoustic waves in every trapping regime
 
-RADWAVE = (  # tag, P_rad/P_gas, x = tau_cell c_eq/c (grid-scale trapping), signal-speed taper
+# tag, P_rad/P_gas, x = tau_cell c_eq/c (grid-scale trapping), signal-speed taper
+RADWAVE = (
     ('thin', 10.0, 0.01, 'true'), ('thin_old', 10.0, 0.01, 'false'),
-    ('mid', 100.0, 0.1, 'true'), ('one', 10.0, 1.0, 'true'), ('trapped', 1.0, 100.0, 'true'),
+    ('mid', 100.0, 0.1, 'true'), ('one', 10.0, 1.0, 'true'), ('trapped', 1.0, 100.0,
+                                                              'true'),
     ('mid_phase', 100.0, 0.1, 'phase'), ('one_phase', 10.0, 1.0, 'phase'))
 
 
@@ -2570,10 +2625,11 @@ def radwave_fit(d, amp):
     def res(p):
         w, A, V, B = p[0] + 1j*p[1], p[2] + 1j*p[3], p[4] + 1j*p[5], p[6] + 1j*p[7]
         ea, sc = np.exp(-1j*w*ts), np.exp(w.imag*ts)   # relative to the decaying envelope
-        return np.concatenate([((A*ea + B*np.exp(-p[8]*ts) - ar)/sc/abs(ar[0])).view(float),
+        return np.concatenate([((A*ea + B*np.exp(-p[8]*ts) - ar)/sc/abs(ar[0])
+                                ).view(float),
                                ((V*ea - av)/sc/abs(av[0])).view(float)])
     p, _ = vett.lm_fit(res, [w0.real, w0.imag, ar[0].real, ar[0].imag, av[0].real,
-                            av[0].imag, 0.0, 0.0, 0.1])
+                             av[0].imag, 0.0, 0.0, 0.1])
     return complex(p[0], p[1])
 
 
@@ -2614,7 +2670,8 @@ def t_radwave(c):
         out['err_damp'].append(float(abs(wm.imag - w.imag)/wm.real))   # per radian
         out['damp'].append(float(-wm.imag/w.real))                     # > 0: decays
     out['dt_gain'] = float(dt['thin']/dt['thin_old'])
-    out['dt_gain_phase'] = [float(dt['mid_phase']/dt['mid']), float(dt['one_phase']/dt['one'])]
+    out['dt_gain_phase'] = [float(dt['mid_phase']/dt['mid']),
+                            float(dt['one_phase']/dt['one'])]
     return out
 
 
@@ -2622,21 +2679,22 @@ def t_radwave(c):
 # phi mirror symmetry on narrow wedges (vet_gd_wall_sym)
 
 def t_wedge_sym(c):
-    """the closed shell at rest and spherically symmetric (no rotation, no lateral mode) on
-    phi wedges with the production Gauss-Legendre 7 x 18 set (azimuthal period 20 deg):
+    """the closed shell at rest and spherically symmetric (no rotation, no lateral mode)
+    on phi wedges with the production Gauss-Legendre 7 x 18 set (azimuthal period 20 deg):
     a 20-deg wedge (exact phi-wall maps) and narrow 3.7 and 7.3 deg wedges, the walls
     mirror-paired (vet_gd_wall_sym, on with the wall interpolation); the wedge-mean F_phi
     must vanish: fphi = max over the 9 dumps
     (cycles 0 .. 8) of |sum F3| / sum |F1|, fphi_ng = max of |sum F3| / sum |F3| (net to
     gross; one sample swings with the solver settings).  The narrow wedge without the wall
     interpolation must stop with the wedge FATAL.
-    The same shell made theta-periodic (20 deg wedge), vet_gd_theta_seam_sym: the seam face
-    from both sides (the equatorial mirror), fth = |sum F_theta| / sum |F_r|; without the
-    wall interpolation it must stop with the theta-image FATAL.  fth_rot: the theta-periodic
-    30 deg wedge with GL 11 x 12 (odd nmu: every ring pairs with its equatorial mirror)
-    turning about z with the production rotation stack of vet_gd_rotate_dt (EMA ring,
-    cross-fade), both seam forms (fth, fth_rot and their _ng as fphi); GL 10 x 12 staggered
-    (even nmu, no mirror) must stop with the mirror FATAL (rot_fatal)."""
+    The same shell made theta-periodic (20 deg wedge), vet_gd_theta_seam_sym: the seam
+    face from both sides (the equatorial mirror), fth = |sum F_theta| / sum |F_r|; without
+    the wall interpolation it must stop with the theta-image FATAL.  fth_rot: the
+    theta-periodic 30 deg wedge with GL 11 x 12 (odd nmu: every ring pairs with its
+    equatorial mirror) turning about z with the production rotation stack of
+    vet_gd_rotate_dt (EMA ring, cross-fade), both seam forms (fth, fth_rot and their _ng
+    as fphi); GL 10 x 12 staggered (even nmu, no mirror) must stop with the mirror FATAL
+    (rot_fatal)."""
     o = {'time/nlim': 8, 'problem/gas_rot': 0.0, 'problem/lat_amp': 0.0,
          'rad_vet/vet_gd_gl_nmu': 7, 'rad_vet/vet_gd_gl_nphi': 18,
          'rad_vet/vet_gd_gl_stagger': 'true', 'output1/dcycle': 1}
@@ -2667,7 +2725,8 @@ def t_wedge_sym(c):
     out['fth_rot'], out['fth_rot_ng'] = fmax(d, 'vet_f2')
     out['warnings'] += warn(d)
     try:
-        c.run('shell_sp.athinput', 'th30rot_even', dict(r, **{'rad_vet/vet_gd_gl_nmu': 10}))
+        c.run('shell_sp.athinput', 'th30rot_even',
+              dict(r, **{'rad_vet/vet_gd_gl_nmu': 10}))
         out['rot_fatal'] = 0
     except RuntimeError:
         log = open(os.path.join(c.dir, 'th30rot_even', 'run.log')).read()
@@ -2707,7 +2766,8 @@ def t_floor_pay(c):
                    'hydro/floor_pay_skip': 'true', 'hydro/dfloor_flux_limit': 'true',
                    'hydro/floor_audit': 1, 'hydro/floor_audit_worst': 'true'})
     dw = c.run('shell_sp.athinput', 'worst', o)
-    out['worst_lines'] = open(os.path.join(dw, 'run.log')).read().count('floor_audit_worst')
+    out['worst_lines'] = open(os.path.join(dw, 'run.log')
+                              ).read().count('floor_audit_worst')
     out['worst_bitwise'] = all(open(os.path.join(d, f), 'rb').read() ==
                                open(os.path.join(dw, f), 'rb').read()
                                for f in ('sp.user.hst', 'sp.hydro.hst'))
@@ -2755,10 +2815,11 @@ def t_floor_momentum(c):
     on waves along z (phi_hat of the kept L_z is not periodic, so not along x, y); both:
     with vceil too; vceil: without floor_from_ekin, along the diagonal.  box_min: the
     smallest of the arms' largest removed momentum per cycle.  exch_ratio: ekin with the
-    radiation's energy exchange (arad, kappa = 1: P is not round-off), its largest residual
-    over that of the same run without floors (a flux state's floors, put back, not booked).  sp_init, cs_init: the rotating
-    expanding shells at t = 0, with and without vceil = 0.5: the ledger's p_r against the
-    dumps'.  restart (8 + 8), forced dt_retry and 1 vs 2 MeshBlocks: the same lines"""
+    radiation's energy exchange (arad, kappa = 1: P is not round-off), its largest
+    residual over that of the same run without floors (a flux state's floors, put back,
+    not booked).  sp_init, cs_init: the rotating expanding shells at t = 0, with and
+    without vceil = 0.5: the ledger's p_r against the dumps'.  restart (8 + 8), forced
+    dt_retry and 1 vs 2 MeshBlocks: the same lines"""
     g = {'hydro/eos': 'general', 'units/length_cgs': 1.0, 'units/mass_cgs': 1.0,
          'units/time_cgs': 1.0}
     n, out = 8, {}
@@ -2776,7 +2837,8 @@ def t_floor_momentum(c):
     for t, w, k in (('ekin', 'x3', ek), ('both', 'x3', dict(ek, **vc)),
                     ('vceil', 'xyz', dict(vc, **{'hydro/floor_audit': 1})),
                     ('exch0', 'x3', hot), ('exch', 'x3', dict(ek, **hot))):
-        d = c.run('wave_cart.athinput', t, dict(o, **dict(k, **{'problem/radwave_dir': w})))
+        d = c.run('wave_cart.athinput', t, dict(
+            o, **dict(k, **{'problem/radwave_dir': w})))
         P, L = {}, floormom(d)
         for f in vett.bins(d, 'hydro_u'):
             H = vett.read_bin(f)
@@ -2800,7 +2862,8 @@ def t_floor_momentum(c):
                 {'problem/rho_lat_amp': 0.0} if m == 'cs' else {})))   # (read on cs only)
             s = 0.0
             for e, a in vett.read_blocks(vett.bins(d, 'hydro_u')[0]):
-                q = [np.linspace(e[2*b], e[2*b+1], a['mom1'].shape[2-b] + 1) for b in range(3)]
+                q = [np.linspace(e[2*b], e[2*b+1], a['mom1'].shape[2-b] + 1)
+                     for b in range(3)]
                 if m == 'sp':
                     om = np.diff(q[2])[:, None]*-np.diff(np.cos(q[1]))[None, :]
                 else:
@@ -2811,7 +2874,7 @@ def t_floor_momentum(c):
             p.append(s)
         out[m + '_init'] = float(abs(p[1] - p[0] - floormom(d)[-1][1][0])/abs(p[0]))
     o = dict(LZ_KEYS, **{'hydro/tfloor': 1.00001e-4})
-    same = lambda a, b: int(len(a) > 0 and a == b)
+    same = lambda a, b: int(len(a) > 0 and a == b)  # noqa: E731
     restart_pair(c, 'shell_sp.athinput', 16, 8, o)
     a, b = [{k: v[0] for k, v in floormom(os.path.join(c.dir, t)).items() if k >= 8}
             for t in ('straight', 'restarted')]
@@ -2863,20 +2926,22 @@ def phys_velocity(d, cs):
         ph = np.stack([-q[1], q[0], 0*q[0]])/np.hypot(q[0], q[1])
         th = np.cross(ph, q, axis=0)
         V = v[0]*q[..., None] + v[1]*e1[..., None] + v[2]*e2[..., None]
-        out.append(np.stack([(V*b[..., None]).sum(0) for b in (q, th, ph)]).reshape(3, -1))
+        out.append(np.stack([(V*b[..., None]).sum(0)
+                   for b in (q, th, ph)]).reshape(3, -1))
     return np.concatenate(out, 1)
 
 
 def t_dfl_cs_mhd(c):
     """dfloor_flux_limit on the cubed sphere under <mhd> without a field against <hydro>
-    (first-order LLF in both, the same Riemann fluxes): a tilted rigid rotation of cold gas
-    1e-3 above the density floor, so the outflows are cut on all panels, edges and corners,
-    one cycle, 32^2 cells per panel.  dm: rms difference of the lateral momenta over the
-    largest one (a normal speed u^n for the face's s u^n: 3.0e-4, and it does not converge
-    away); dmB: the same for the limiter's part of the momenta (limited - unlimited, one
-    cycle of fixed dt) with an azimuthal field, v_A up to 2 sound speeds, against <hydro>;
-    cs_*: mhd_budgets of it with HLLD and 16^2 cells per panel (E, M, L_z: both panels of
-    a seam take the same momentum off; MeshBlocks, ranks, restart, retry)."""
+    (first-order LLF in both, the same Riemann fluxes): a tilted rigid rotation of cold
+    gas 1e-3 above the density floor, so the outflows are cut on all panels, edges and
+    corners, one cycle, 32^2 cells per panel.  dm: rms difference of the lateral momenta
+    over the largest one (a normal speed u^n for the face's s u^n: 3.0e-4, and it does not
+    converge away); dmB: the same for the limiter's part of the momenta (limited -
+    unlimited, one cycle of fixed dt) with an azimuthal field, v_A up to 2 sound speeds,
+    against <hydro>; cs_*: mhd_budgets of it with HLLD and 16^2 cells per panel (E, M,
+    L_z: both panels of a seam take the same momentum off; MeshBlocks, ranks, restart,
+    retry)."""
     o = {'rsolver': 'llf', 'fofc': 'false', 'dfloor': 0.999, 'reconstruct': 'dc'}
     p = {'mesh/nx2': 32, 'mesh/nx3': 32, 'meshblock/nx2': 32, 'meshblock/nx3': 32,
          'problem/gas_vr': 0.0, 'problem/rho_lat_amp': 0.0, 'problem/gas_temp': 1e-3,
@@ -2885,7 +2950,8 @@ def t_dfl_cs_mhd(c):
     with open(os.path.join(DECKS, 'shell_cs.athinput')) as f, open(deck, 'w') as g:
         g.write(f.read().replace('<hydro>', '<mhd>').replace('hydro_u', 'mhd_u_bcc'))
     u = []
-    for dk, b, w in (('shell_cs.athinput', 'hydro', 'hydro_u'), (deck, 'mhd', 'mhd_u_bcc')):
+    for dk, b, w in (('shell_cs.athinput', 'hydro', 'hydro_u'),
+                     (deck, 'mhd', 'mhd_u_bcc')):
         k = dict(p, **{b + '/' + q: v for q, v in o.items()})
         u.append(vett.last_bin(c.run(dk, b, dict(k, **{'time/nlim': 1})), w))
         kb = dict(k, **{'time/tlim': 0.014, b + '/dfloor_keep_velocity': 'false',
@@ -2965,7 +3031,8 @@ def t_cmdline_keys(c):
     a = c.run('shell_sp.athinput', 'deck', dict(o, **{'rad_vet/newton_maxit': 150}))
     b = c.run('shell_sp.athinput', 'cmd', o, args=['rad_vet/newton_maxit=150'])
     out = dict(same=vett.compare_dirs(a, b)[1],
-               note=open(os.path.join(b, 'run.log')).read().count('added from the command'))
+               note=open(os.path.join(b, 'run.log')).read().count('added from the '
+                                                                  'command'))
     for t, k in (('typo', 'rad_vet/solver_mg_level=1'), ('block', 'rad_vett/x=1')):
         d = os.path.join(c.dir, t)
         os.makedirs(d, exist_ok=True)
@@ -2984,7 +3051,8 @@ def t_key_fatal(c):
     face_donor_both without face_surface; a removed key named, even at the value the one
     scheme runs (rm_closure: face_closure = trunk, rm_average: face_average = depth), or
     at another value than the one it runs (rm_lz: lz_return = star).
-    The accepted value runs (same: reconstruct = plm named vs not named, hst and dumps)."""
+    The accepted value runs (same: reconstruct = plm named vs not named, hst and
+    dumps)."""
     o = {'time/nlim': 2}
     out = dict(same=vett.compare_dirs(c.run('shell_sp.athinput', 'plain', o), c.run(
         'shell_sp.athinput', 'plm', dict(o, **{'hydro/reconstruct': 'plm'})))[1])
@@ -3010,7 +3078,8 @@ def t_key_fatal(c):
             ('donor_alone', 'shell_sp', {'rad_vet/face_donor_both': 'true'},
              'face_donor_both'),
             ('emf_diss', 'mhd_noise', {'mhd/polar_emf_diss': 'true'}, 'polar_emf_diss'),
-            ('views_cs', 'shell_cs', {'rad_vet/advect_face': 'mean', 'time/dt_retry': 'true',
+            ('views_cs', 'shell_cs', {'rad_vet/advect_face': 'mean',
+                                      'time/dt_retry': 'true',
                                       'time/dt_retry_views': 'all'}, 'dt_retry_views'),
             ('rm_lz', 'shell_sp', {'rad_vet/lz_return': 'star'},
              'the key was removed')):
@@ -3076,13 +3145,13 @@ def t_restart_keys(c):
 # linear momentum: a report, not a pass / fail criterion
 
 def t_momentum_box(c):
-    """periodic 3-D Cartesian box (8^3, the radwave along the xyz diagonal, amplitude 1e-3,
-    8 cycles): total linear momentum = gas (hydro_u, cell sums) + radiation (the face
-    momenta F_f / c^2 of the vet_face dump; each cell's left faces = every face once in a
-    periodic box), every cycle.  dP_cyc: per cycle, the largest component of |P - P_0| /
-    sum |p_gas| at t = 0.  The scheme does not conserve P in general (see README): the
-    numbers are reported; the test passes when the run completes with finite numbers and
-    no CLEAN WARNING."""
+    """periodic 3-D Cartesian box (8^3, the radwave along the xyz diagonal, amplitude
+    1e-3, 8 cycles): total linear momentum = gas (hydro_u, cell sums) + radiation (the
+    face momenta F_f / c^2 of the vet_face dump; each cell's left faces = every face once
+    in a periodic box), every cycle.  dP_cyc: per cycle, the largest component of |P -
+    P_0| / sum |p_gas| at t = 0.  The scheme does not conserve P in general (see README):
+    the numbers are reported; the test passes when the run completes with finite numbers
+    and no CLEAN WARNING."""
     n, cl = 8, 10.0
     o = {'mesh/nghost': 3, 'mesh/nx1': n, 'mesh/nx2': n, 'mesh/nx3': n,
          'meshblock/nx1': n, 'meshblock/nx2': n, 'meshblock/nx3': n, 'mesh/x3max': 1.0,
@@ -3112,7 +3181,8 @@ def t_momentum_box(c):
 def pledger(d):
     """the CLEAN PLEDGER lines of run dir d: [{class: array, 'dt': dt}] by cycle"""
     out = []
-    for t in re.findall(r'CLEAN PLEDGER cycle \d+ (.*)', open(os.path.join(d, 'run.log')).read()):
+    for t in re.findall(r'CLEAN PLEDGER cycle \d+ (.*)',
+                        open(os.path.join(d, 'run.log')).read()):
         w = t.split()
         r, k = {}, None
         for x in w:
@@ -3128,13 +3198,13 @@ def pledger(d):
 def t_p_ledger(c):
     """<hydro>/p_ledger, the momentum ledger (CLEAN PLEDGER, user.hst Pr_*): per accepted
     step END = P(t + dt) - P(t) + hflx dt - (the other books) dt over the gross sum V |p|
-    (gas + radiation; Cartesian P on the periodic 8^3 box of radwaves along xyz, the radial
-    P on the closed shells), and each book's |x| dt / gross.  The classes that are no
-    physical source, flr, mrg, gap (and ntel off the cubed sphere's seams), are round-off
-    on every mesh; on the periodic box rad is too (no wall, no geometric term): box_small
-    (amplitude 1e-3) and box_violent (0.1, where the cone cut and fwb act).  The cone cut
-    and the fwb residual are booked, not exact: cut, fwb > 0 where they act (the violent
-    box, shell_sp).
+    (gas + radiation; Cartesian P on the periodic 8^3 box of radwaves along xyz, the
+    radial P on the closed shells), and each book's |x| dt / gross.  The classes that are
+    no physical source, flr, mrg, gap (and ntel off the cubed sphere's seams), are
+    round-off on every mesh; on the periodic box rad is too (no wall, no geometric term):
+    box_small (amplitude 1e-3) and box_violent (0.1, where the cone cut and fwb act).  The
+    cone cut and the fwb residual are booked, not exact: cut, fwb > 0 where they act (the
+    violent box, shell_sp).
     bitwise: the dumps and the old history columns of shell_sp with the ledger against the
     run without it (0: the ledger only reads); restart_lines: the CLEAN PLEDGER lines of
     shell_sp restarted after 4 cycles that differ from the straight run's (0), restart_hst
@@ -3151,8 +3221,8 @@ def t_p_ledger(c):
            'hydro/p_ledger': 'true', 'output1/dcycle': 1000000,
            'output2/dcycle': 1000000}
     out, w = {}, 0
-    rel = lambda L, k: max(float(vett.absdiff(r[k]*r['dt'][0]/r['gross'][0], 0.0).max())
-                           for r in L)
+    rel = lambda L, k: max(  # noqa: E731
+        float(vett.absdiff(r[k]*r['dt'][0]/r['gross'][0], 0.0).max()) for r in L)
     runs = [(t, 'wave_cart.athinput', dict(box, **{'problem/radwave_amp': a}))
             for t, a in (('box_small', 1e-3), ('box_violent', 0.1))]
     runs += [(g, 'shell_%s.athinput' % g, {'time/nlim': n, 'hydro/p_ledger': 'true'})
@@ -3167,7 +3237,8 @@ def t_p_ledger(c):
         w += warn(d)
     b = c.run('shell_sp.athinput', 'sp_off', {'time/nlim': n})
     a = os.path.join(c.dir, 'sp')
-    mx = max(vett._bin_diff(fa, fb)[0] for fa, fb in vett.pairs(vett.bins(a), vett.bins(b)))
+    mx = max(vett._bin_diff(fa, fb)[0]
+             for fa, fb in vett.pairs(vett.bins(a), vett.bins(b)))
     (la, ha), (lb, hb) = vett.read_hst(vett.hsts(a)[-1]), vett.read_hst(vett.hsts(b)[-1])
     mx = max(mx, float(vett.absdiff(ha[:, :len(lb)], hb).max()) if la[:len(lb)] == lb
              else np.inf)
@@ -3184,25 +3255,29 @@ def t_p_ledger(c):
     w += vett.warnings(lg)
     lzh, lzd = vett.read_hst(vett.hsts(lz)[-1])
     out['lz_cols'] = int('LzL_rbt' in lzh and 'Pr_tot' not in lzh)
-    mz = float(vett.absdiff(lzd[:, :len(lb)], hb).max()) if lzh[:len(lb)] == lb else np.inf
+    mz = float(vett.absdiff(lzd[:, :len(lb)], hb).max()
+               ) if lzh[:len(lb)] == lb else np.inf
     mz = max([mz] + [vett._bin_diff(fa, fb)[0]
                      for fa, fb in vett.pairs(vett.bins(lz), vett.bins(b))])
     out['lz_bitwise'] = mz
-    os.makedirs(os.path.join(c.dir, 'rst'), exist_ok=True)   # (4 + 4 against 8: the lines)
+    # (4 + 4 against 8: the lines)
+    os.makedirs(os.path.join(c.dir, 'rst'), exist_ok=True)
     sub = copy.copy(c)
     sub.dir = os.path.join(c.dir, 'rst')
     out['restart_hst'] = restart_pair(sub, 'shell_sp.athinput', n, n//2,
                                       {'hydro/p_ledger': 'true'})['maxdiff']
-    pl = lambda d: re.findall(r'CLEAN PLEDGER cycle (\d+) (.*)', open(os.path.join(
-        sub.dir, d, 'run.log')).read())
+    pl = lambda d: re.findall(  # noqa: E731
+        r'CLEAN PLEDGER cycle (\d+) (.*)',
+        open(os.path.join(sub.dir, d, 'run.log')).read())
     st = dict(pl('straight'))
     out['restart_lines'] = sum(st.get(k) != v for k, v in pl('restarted'))
     sub.dir = os.path.join(c.dir, 'rst_lz')
     os.makedirs(sub.dir, exist_ok=True)
     out['lz_restart_hst'] = restart_pair(sub, 'shell_sp.athinput', n, n//2, {
         'hydro/p_ledger_lz': 'true'})['maxdiff']
-    pz = lambda d: re.findall(r'CLEAN LZLEDGER cycle (\d+) (.*)', open(os.path.join(
-        sub.dir, d, 'run.log')).read())
+    pz = lambda d: re.findall(  # noqa: E731
+        r'CLEAN LZLEDGER cycle (\d+) (.*)',
+        open(os.path.join(sub.dir, d, 'run.log')).read())
     sz = dict(pz('straight'))
     out['lz_restart_lines'] = sum(sz.get(k) != v for k, v in pz('restarted')) + (not sz)
     out['warnings'] = w
@@ -3210,12 +3285,13 @@ def t_p_ledger(c):
 
 
 # ---------------------------------------------------------------------------------------
-# IDORT literature tests (Ma et al. 2025; Jiang 2021): beams, shadow, emitting cylinder and
-# radiative shocks against exact or semi-analytic solutions
+# IDORT literature tests (Ma et al. 2025; Jiang 2021): beams, shadow, emitting cylinder
+# and radiative shocks against exact or semi-analytic solutions
 
 def beam_list(d):
-    """[(E_b, angle deg, x2 lo, x2 hi)] of the implicit_beam keys of run d, with the in-plane
-    angle the code snapped each beam to (its log line), which the exact solution uses."""
+    """[(E_b, angle deg, x2 lo, x2 hi)] of the implicit_beam keys of run d, with the
+    in-plane angle the code snapped each beam to (its log line), which the exact solution
+    uses."""
     p = vett.parse_deck_text(open(os.path.join(d, 'in.athinput')).read())['rad_vet']
     ang = dict(re.findall(r'implicit_beam(\d+): .*in-plane ang=(\S+) deg',
                           open(os.path.join(d, 'run.log')).read()))
@@ -3229,12 +3305,14 @@ def mesh_of(d):
 
 
 def beams_exact(d, ns=16):
-    """cell averages (ns x ns sub-samples) of straight beams entering at x1min, x2 periodic"""
+    """cell averages (ns x ns sub-samples) of straight beams entering at x1min, x2
+    periodic"""
     p, (x1, x2, _) = mesh_of(d), vett.cell_centres(d)
     x1a, x2a = float(p['x1min']), float(p['x2min'])
     L = float(p['x2max']) - x2a
     o = (np.arange(ns) + 0.5)/ns - 0.5
-    xs, ys = (x1[:, None] + o*(x1[1] - x1[0])).ravel(), (x2[:, None] + o*(x2[1] - x2[0])).ravel()
+    xs, ys = (x1[:, None] + o*(x1[1] - x1[0])
+              ).ravel(), (x2[:, None] + o*(x2[1] - x2[0])).ravel()
     E = np.zeros((len(x2), len(x1)))
     for e, ang, y0, y1 in beam_list(d):
         y = (ys[:, None] - (xs[None, :] - x1a)*np.tan(np.radians(ang)) - y0) % L
@@ -3260,7 +3338,7 @@ def t_idort_beams(c):
     fx = m['vet_phi1'][0].sum(axis=0)*(x2[1] - x2[0])/cl
     return dict(L1=l1(E, Ex), lum_top=float(E[:, -3].sum()/Ex[:, -3].sum()),
                 flux_err=float(np.abs(fx/fin - 1.0).max()),
-                F_nocone=float(max(np.abs(m['vet_f%d' % a]).max() for a in (1, 2))/
+                F_nocone=float(max(np.abs(m['vet_f%d' % a]).max() for a in (1, 2)) /
                                (cl*m['vet_e'].max())))
 
 
@@ -3270,7 +3348,8 @@ def t_idort_beams_mb(c):
     solve's x1 tiles do not depend on the split)."""
     t = {'mesh/layout_invariant_mode': 'tile', 'mesh/layout_tile': 16}
     bl = {'mesh/layout_invariant_mode': 'block', 'mesh/layout_tile_x1': 64}
-    a, b = c.run('idort_beams.athinput', 'tile1', t), c.run('idort_beams.athinput', 'block1', bl)
+    a, b = c.run('idort_beams.athinput', 'tile1', t), c.run(
+        'idort_beams.athinput', 'block1', bl)
     x2 = c.run('idort_beams.athinput', 'tile4x2', dict(t, **{'meshblock/nx2': 16}))
     x1 = c.run('idort_beams.athinput', 'block4x1', dict(bl, **{'meshblock/nx1': 64}))
     return dict(maxdiff_tile_x2=vett.compare_dirs(a, x2)[1],
@@ -3321,23 +3400,25 @@ def t_x1_blocks_sp(c):
 def t_x1_blocks_cs(c):
     """several MeshBlocks along x1 on the cubed-sphere shell (the cs ray sweep level by
     level, ScX1Hand; the dense band: no compact lists, no band ring), layout_tile_x1 8: 1
-    and 2 MeshBlocks along x1 bitwise (maxdiff_x1); 2 along x1 on 1, 2 and 4 ranks bitwise (maxdiff_ranks); restart
-    bitwise (maxdiff_restart); an open top, thick enough for the ray cut, 1 vs 2 along x1
-    and 2 on 4 ranks bitwise (maxdiff_x1_open; ray_cut_shell the cut of the 1 MeshBlock
-    run); vet_gd_band_ring = true with 2 along x1 is FATAL (fatal_ring); no CLEAN
-    WARNING."""
+    and 2 MeshBlocks along x1 bitwise (maxdiff_x1); 2 along x1 on 1, 2 and 4 ranks bitwise
+    (maxdiff_ranks); restart bitwise (maxdiff_restart); an open top, thick enough for the
+    ray cut, 1 vs 2 along x1 and 2 on 4 ranks bitwise (maxdiff_x1_open; ray_cut_shell the
+    cut of the 1 MeshBlock run); vet_gd_band_ring = true with 2 along x1 is FATAL
+    (fatal_ring); no CLEAN WARNING."""
     o = {'time/nlim': 4, 'mesh/layout_tile': None, 'mesh/layout_tile_x1': 8,
          'meshblock/nx1': 8}
     out, runs = {}, []
     for tag, q in (('', {}),):
-        a = c.run('shell_cs.athinput', 'r1' + tag, dict(o, **dict(q, **{'meshblock/nx1': 16})))
+        a = c.run('shell_cs.athinput', 'r1' + tag,
+                  dict(o, **dict(q, **{'meshblock/nx1': 16})))
         b = c.run('shell_cs.athinput', 'r2' + tag, dict(o, **q))
         out['maxdiff_x1' + tag] = vett.compare_dirs(a, b)[1]
         runs += [b]
     out['maxdiff_ranks'] = max(vett.compare_dirs(runs[0], c.run(
         'shell_cs.athinput', 'r2_np%d' % n, o, ranks=n))[1] for n in (2, 4))
     out['maxdiff_restart'] = restart_pair(c, 'shell_cs.athinput', 4, 2, o)['maxdiff']
-    # (tau >= 1.6 per cell, the gradient test off: the cut 10 optical depths below the top)
+    # (tau >= 1.6 per cell, the gradient test off: the cut 10 optical depths below the
+    # top)
     p = dict(o, **{'rad_vet/implicit_bc_x1max': 'marshak', 'rad_vet/ray_cut_r': 1000.0,
                    'rad_vet/verbose': 1})
     a = c.run('shell_cs.athinput', 'o1', dict(p, **{'meshblock/nx1': 16}))
@@ -3360,11 +3441,11 @@ def t_x1_blocks_cs(c):
 
 def t_x1_blocks_cart(c):
     """several MeshBlocks along x1 on a Cartesian mesh, <mesh>/layout_tile_x1: the open
-    shadow (140 x 80, 16 x 16 lateral tiles, L 35) on 1, 2, 4 MeshBlocks along x1, 4 cycles,
-    bitwise (maxdiff_x1); its 2 MeshBlocks on 2 ranks bitwise (maxdiff_ranks); the periodic
-    radwave (128 x 4, L 32; the periodic x1 sweep at a fixed vet_x1_npass 16) the same
-    (maxdiff_x1_per, maxdiff_ranks_per); an unset layout_tile_x1 with 2 MeshBlocks along
-    x1 is FATAL (fatal_unset); no CLEAN WARNING."""
+    shadow (140 x 80, 16 x 16 lateral tiles, L 35) on 1, 2, 4 MeshBlocks along x1, 4
+    cycles, bitwise (maxdiff_x1); its 2 MeshBlocks on 2 ranks bitwise (maxdiff_ranks); the
+    periodic radwave (128 x 4, L 32; the periodic x1 sweep at a fixed vet_x1_npass 16) the
+    same (maxdiff_x1_per, maxdiff_ranks_per); an unset layout_tile_x1 with 2 MeshBlocks
+    along x1 is FATAL (fatal_unset); no CLEAN WARNING."""
     out, runs = {}, []
     arms = (('', 'rad_shadow.athinput', 'sh', 140, {'mesh/layout_tile_x1': 35}),
             ('_per', 'wave_cart.athinput', 'rw', 128,
@@ -3396,7 +3477,8 @@ def shadow_exact(d, nsub=4096):
     rho kappa = rho^2 T^-3.5 = rho^5.5 (T = 1/rho); point values at the cell centres."""
     p, (x1, x2, _) = mesh_of(d), vett.cell_centres(d)
     q = vett.parse_deck_text(open(os.path.join(d, 'in.athinput')).read())['problem']
-    ax, ay, dl, r0, rt = (float(q['shadow_' + k]) for k in ('ax', 'ay', 'delta', 'rho0', 'ratio'))
+    ax, ay, dl, r0, rt = (float(q['shadow_' + k])
+                          for k in ('ax', 'ay', 'delta', 'rho0', 'ratio'))
     x1a, x2a = float(p['x1min']), float(p['x2min'])
     L, lx = float(p['x2max']) - x2a, float(p['x1max']) - x1a
     E = np.zeros((len(x2), len(x1)))
@@ -3408,7 +3490,8 @@ def shadow_exact(d, nsub=4096):
             y = (x2[:, None] - (xc - s)*t - x2a) % L + x2a
             z = np.clip(dl*((s/ax)**2 + (y/ay)**2 - 1.0), -700.0, 700.0)
             rho = r0*(1.0 + (rt - 1.0)/(1.0 + np.exp(z)))
-            E[:, i] += e*np.exp(-(rho**5.5).sum(axis=1)*(xc - x1a)/n/np.cos(np.radians(ang)))
+            E[:, i] += e*np.exp(-(rho**5.5).sum(axis=1) *
+                                (xc - x1a)/n/np.cos(np.radians(ang)))
     return E
 
 
@@ -3432,11 +3515,11 @@ def t_idort_shadow_gd(c):
 
 
 def t_idort_cylinder(c):
-    """homogeneous emitting cylinder: E inside and outside, the energy flux Phi_x (vet_phi1)
-    and the face momentum F_x (vet_f1, FH_out) outside, along y = 0 against the exact
-    transport solution (ref/idort_cylinder_exact.npz, x > 0).  Rotation on, as production
-    (vet_gd_rotate_dt auto, USER 12-14); the fixed set is ~20 % off (E_out 0.0122 vs
-    0.0102, FLOORS 12-14, epl 36093 vs 36105)."""
+    """homogeneous emitting cylinder: E inside and outside, the energy flux Phi_x
+    (vet_phi1) and the face momentum F_x (vet_f1, FH_out) outside, along y = 0 against the
+    exact transport solution (ref/idort_cylinder_exact.npz, x > 0).  Rotation on, as
+    production (vet_gd_rotate_dt auto); the fixed set is ~20 % off (E_out 0.0122 vs
+    0.0102)."""
     d = c.run('idort_cylinder.athinput', 'run', {'rad_vet/vet_gd_rotate_dt': 'auto'})
     m, (x1, x2, _) = vett.last_bin(d, 'vet'), vett.cell_centres(d)
     cl = float(vett.parse_deck_text(open(os.path.join(d, 'in.athinput')).read())
@@ -3494,9 +3577,9 @@ def t_diffusion(c):
     out = {'errD': [], 'L1': [], 'warnings': 0}
     cases = [('tau1', 1.0, {}), ('tau10', 10.0, {}), ('tau1e3', 1e3, {}),
              ('tau1e5', 1e5, {}), ('2d', 1e3, {'mesh/nx2': 64, 'meshblock/nx2': 64,
-                                                'mesh/nx1': 64, 'meshblock/nx1': 64,
-                                                'mesh/layout_tile': 16,
-                                                'problem/pulse_1d': 'false'}),
+                                               'mesh/nx1': 64, 'meshblock/nx1': 64,
+                                               'mesh/layout_tile': 16,
+                                               'problem/pulse_1d': 'false'}),
              ('tophat', 1e4, {'problem/vet_test': 'tophat'})]
     for tag, tc, o in cases:
         n = o.get('mesh/nx1', 128)
@@ -3528,8 +3611,9 @@ def t_diffusion(c):
 
 
 def t_radshock(c, m=2):
-    """the Lowrie & Edwards shocks of idort_radshock_m* (same reference) with the production
-    closure (closure_form default, not eddington): L1 of rho, v, T_gas, T_rad; E > 0"""
+    """the Lowrie & Edwards shocks of idort_radshock_m* (same reference) with the
+    production closure (closure_form default, not eddington): L1 of rho, v, T_gas, T_rad;
+    E > 0"""
     out = t_idort_radshock(c, m, 'rad_radshock_m%s.athinput')
     d = os.path.join(c.dir, 'run')
     out.update(Emin=float(vett.last_bin(d, 'vet')['vet_e'].min()), warnings=warn(d))
@@ -3563,9 +3647,10 @@ def t_axis_exchange(c):
     """the same moving gas with feedback on a periodic 12^3 box (a radiating wave of
     amplitude 0.3, tau_cell ~ 1, 8 cycles) along x1, x2 and x3, and along the diagonal:
     the largest difference of rho, v, T, E, F over the field's maximum after the axes are
-    exchanged, x2 against x3 (_23) and x1 against x2 (_12).  _12 is reported only until the
-    Cartesian rays' x1-only path (slab sweep along x1, donor lat(); SPACEORD | FLUXCPP's
-    ray face work) is fixed: then it becomes a gate at round-off as _23 (COORD 12-13)."""
+    exchanged, x2 against x3 (_23) and x1 against x2 (_12).  _12 is reported only until
+    the Cartesian rays' x1-only path (slab sweep along x1, donor lat(); SPACEORD |
+    FLUXCPP's ray face work) is fixed: then it becomes a gate at round-off as _23 (COORD
+    12-13)."""
     n, out = 12, dict(warnings=0)
     o = {'mesh/nghost': 3, 'mesh/nx1': n, 'mesh/nx2': n, 'mesh/nx3': n,
          'meshblock/nx1': n, 'meshblock/nx2': n, 'meshblock/nx3': n,
@@ -3618,8 +3703,8 @@ def t_advect_uniform(c):
 
 
 def t_advect_pulse(c):
-    """advecting radiation pulse (dynamic diffusion): the pulse moving at v against the same
-    pulse at rest, shifted by v t (periodic): L1 = sum |T_v(x + v t) - T_0(x)| /
+    """advecting radiation pulse (dynamic diffusion): the pulse moving at v against the
+    same pulse at rest, shifted by v t (periodic): L1 = sum |T_v(x + v t) - T_0(x)| /
     sum |T_0 - T_bg| of the gas temperature at each dump (0.6e-6 s apart)."""
     a = c.run('rad_advect_pulse.athinput', 'moving')
     b = c.run('rad_advect_pulse.athinput', 'rest', {'problem/pulse_v': 0.0})
@@ -3638,8 +3723,8 @@ def t_advect_pulse(c):
 
 def shadow_cells(x, y, x0=0.5, ax=0.1, ay=0.06, ymax=0.12, n=241):
     """(umbra, lit) masks: cells outside the clump (D >= 1.5) every straight sight line of
-    which (in the x-y plane) to the illuminated face x = 0, |y0| <= ymax, crosses the clump
-    core D < 1 (umbra); cells no sight line of which comes within D < 2 (lit)."""
+    which (in the x-y plane) to the illuminated face x = 0, |y0| <= ymax, crosses the
+    clump core D < 1 (umbra); cells no sight line of which comes within D < 2 (lit)."""
     X, Y = np.meshgrid(x, y)
     y0 = np.linspace(-ymax, ymax, n)
     s = np.linspace(0.0, 1.0, 400)
@@ -3655,8 +3740,9 @@ def shadow_cells(x, y, x0=0.5, ax=0.1, ay=0.06, ymax=0.12, n=241):
 def t_shadow(c):
     """shadow of an opaque clump against the same run without the clump (shadow_ratio =
     1) after 3 light-crossing times (steady): umbra = sum E / sum E_noclump over the
-    geometric umbra behind the clump (the radiation left in its shadow); lit_err = max |E / E_noclump - 1|
-    where no sight line to the illuminated face comes near the clump (D >= 2)."""
+    geometric umbra behind the clump (the radiation left in its shadow); lit_err = max |E
+    / E_noclump - 1| where no sight line to the illuminated face comes near the clump (D
+    >= 2)."""
     a = c.run('rad_shadow.athinput', 'clump')
     b = c.run('rad_shadow.athinput', 'noclump', {'problem/shadow_ratio': 1.0})
     x, y, _ = vett.cell_centres(a)
@@ -3674,7 +3760,8 @@ def t_shadow(c):
 # (a binary built with -D PROBLEM=star_vet, --star-exe; the opacity and profile tables of
 # inputs/stars/star3d_data are linked into the run directory)
 
-STAR_DATA = os.path.abspath(os.path.join(HERE, '..', '..', 'inputs', 'stars', 'star3d_data'))
+STAR_DATA = os.path.abspath(os.path.join(
+    HERE, '..', '..', 'inputs', 'stars', 'star3d_data'))
 # columns of the histories compared with ref/star_smoke.*.hst (Lz and the momenta of the
 # unrotating star are sums of cancelling noise and are left out)
 STAR_COLS = {'hydro': ('mass', 'tot-E', '1-KE', '2-KE', '3-KE'),
@@ -3700,7 +3787,8 @@ def t_x1_blocks_star(c):
     along x1 against 1, <mesh>/layout_tile_x1 64, 4 cycles: dumps and histories bitwise
     (maxdiff_x1), the drive's log byte for byte (drive_log_equal); 2 along x1 on 2 ranks
     (maxdiff_ranks);
-    2 along x1 straight vs 2 cycles + a restart to 4 (maxdiff_restart); no CLEAN WARNING."""
+    2 along x1 straight vs 2 cycles + a restart to 4 (maxdiff_restart); no CLEAN
+    WARNING."""
     o = {'time/nlim': 4, 'meshblock/nx2': 4, 'meshblock/nx3': 4, 'mesh/layout_tile': 4,
          'mesh/layout_tile_x1': 64, 'output2/dcycle': 2, 'output3/dcycle': 2,
          'problem/star_drive_ledger': 'true', 'problem/star_gm_live': 'true'}
@@ -3708,8 +3796,8 @@ def t_x1_blocks_star(c):
     b = star_run(c, 'x2', dict(o, **{'meshblock/nx1': 128}))
     b2 = star_run(c, 'x2_np2', dict(o, **{'meshblock/nx1': 128}), ranks=2)
     r = star_run(c, 'x2_rst', dict(o, **{'meshblock/nx1': 128, 'time/nlim': 2,
-                                          'output9/file_type': 'rst',
-                                          'output9/dcycle': 2}))
+                                         'output9/file_type': 'rst',
+                                         'output9/dcycle': 2}))
     rst = sorted(vett.glob_rst(r))[-1]
     for f in vett.bins(r) + vett.hsts(r):
         os.remove(f)
@@ -3748,12 +3836,12 @@ def star_dev(d, ref):
 def t_star_smoke(c):
     """the star_small deck (decks/star_small.athinput, 256 x 8 x 8; the decided production
     scheme keys and tables) for 20 cycles against the stored history: dev = largest
-    |x - x_ref| / max|x_ref| over the columns STAR_COLS and all rows.  The stored history is a
-    CFL-step answer, whose time error is larger than the bound.  It guards the stars'
-    recipe (advect_face = hydro, the faces by optical depth, the code defaults); its start is cell
-    noise, so it cannot tell which form is right (star_wave can).  Stored on the overlap
-    ray foot (12-13): the foot moves L_top by 2.6 %, less than the deck's resolution
-    error, so the bound guards against change, not accuracy."""
+    |x - x_ref| / max|x_ref| over the columns STAR_COLS and all rows.  The stored history
+    is a CFL-step answer, whose time error is larger than the bound.  It guards the stars'
+    recipe (advect_face = hydro, the faces by optical depth, the code defaults); its start
+    is cell noise, so it cannot tell which form is right (star_wave can).  Stored on the
+    overlap ray foot (12-13): the foot moves L_top by 2.6 %, less than the deck's
+    resolution error, so the bound guards against change, not accuracy."""
     d = star_run(c, 'run', {'rad_vet/advect_face': 'hydro'})
     out = {'warnings': warn(d)}
     out['dev'], out['worst'] = star_dev(d, None)
@@ -3841,11 +3929,12 @@ def t_flux_cone(c):
 
 
 def t_profile_seed(c):
-    """star_small (star_ic_profile) with star_seed = 1e-3, star_seed_band = n2 and no profile
-    noise, against no seed, at t = 0: the gas energy changes in the rows between rlo and rhi
-    (the first and last seeded cell centre), in all of them (gaps), rho nowhere (drho);
-    rms: the largest shell rms of de/e.  4 ranks vs 1 (maxdiff_ranks)."""
-    o = {'problem/star_ic_profile_amp': 0.0, 'problem/star_seed_band': 'n2', 'time/nlim': 1,
+    """star_small (star_ic_profile) with star_seed = 1e-3, star_seed_band = n2 and no
+    profile noise, against no seed, at t = 0: the gas energy changes in the rows between
+    rlo and rhi (the first and last seeded cell centre), in all of them (gaps), rho
+    nowhere (drho); rms: the largest shell rms of de/e.  4 ranks vs 1 (maxdiff_ranks)."""
+    o = {'problem/star_ic_profile_amp': 0.0, 'problem/star_seed_band': 'n2',
+         'time/nlim': 1,
          'meshblock/nx2': 4, 'meshblock/nx3': 4, 'mesh/layout_tile': 4,
          'output2/dcycle': 1, 'output2/bin_double': 'true'}
     d = [star_run(c, 'off', dict(o, **{'problem/star_seed': 0.0}))]
@@ -3855,7 +3944,8 @@ def t_profile_seed(c):
     de = w[1]['eint']/w[0]['eint'] - 1.0
     r, on = w[0]['_x1v'], np.abs(de).max((0, 1)) > 0.0
     lo, hi = r[on].min(), r[on].max()
-    return dict(rlo=float(lo), rhi=float(hi), gaps=int((~on[(r >= lo) & (r <= hi)]).sum()),
+    return dict(rlo=float(lo), rhi=float(hi),
+                gaps=int((~on[(r >= lo) & (r <= hi)]).sum()),
                 rms=float(np.sqrt((de**2).mean((0, 1))).max()),
                 drho=float(np.abs(w[1]['dens'] - w[0]['dens']).max()),
                 maxdiff_ranks=vett.compare_dirs(d[1], d[2])[1])
@@ -3908,11 +3998,12 @@ def t_star_cs_ring(c):
         for tag in ('leg', 'r6', 'r3'):
             os.makedirs(os.path.join(c.dir, tag), exist_ok=True)
             os.symlink(STAR_DATA, os.path.join(c.dir, tag, 'star3d_data'))
-        hw = {'GPU_MAX_HW_QUEUES': '2'}   # (HIP: more than 2 ranks per GPU stop without it)
+        # (HIP: more than 2 ranks per GPU stop without it)
+        hw = {'GPU_MAX_HW_QUEUES': '2'}
         d = c.run(deck, 'leg', o, ranks=6, env_add=hw)
         rst = os.path.abspath(sorted(vett.glob_rst(d))[-1])
         r = {n: c.run('', 'r%d' % n, {'time/nlim': 3}, restart=rst, ranks=n,
-                             env_add=hw)
+                      env_add=hw)
              for n in (6, 3)}
         for x in (d, *r.values()):   # (large)
             for p in vett.glob_rst(x):
@@ -3926,11 +4017,12 @@ def t_star_cs_ring(c):
 
 
 def t_mlt_time(c):
-    """problem/mlt_src_time: the time order of the MLT source under sdirk2.  The BSG column
-    with F_MLT/F = 0.1 up to the inner wall: the deposit summed over the mesh is w(t)
-    L_MLT(r_in), so the energy the solves add (star_drive_ledger [19]) over T is exactly
-    L_MLT (T/2 + T_r/(2 pi) sin(pi T/T_r)) for the cosine ramp (T_r = 2 T).  err: relative
-    error at 4, 8, 16 steps; order of the finest pair; order_start of the old form."""
+    """problem/mlt_src_time: the time order of the MLT source under sdirk2.  The BSG
+    column with F_MLT/F = 0.1 up to the inner wall: the deposit summed over the mesh is
+    w(t) L_MLT(r_in), so the energy the solves add (star_drive_ledger [19]) over T is
+    exactly L_MLT (T/2 + T_r/(2 pi) sin(pi T/T_r)) for the cosine ramp (T_r = 2 T).  err:
+    relative error at 4, 8, 16 steps; order of the finest pair; order_start of the old
+    form."""
     tend, src = 160.0, os.path.join(STAR_DATA, 'bsg_ic.txt')
     os.makedirs(c.dir, exist_ok=True)
     ic = os.path.join(c.dir, 'ic_mlt.txt')
@@ -3963,19 +4055,20 @@ def t_mlt_time(c):
 
 
 def t_wb_star(c):
-    """the stars' well-balance mode (wellbalance_dynamic, wb_x1, force_reference = wb_level,
-    fixed GL 7 x 18 rays) on the unseeded BSG column, 20 cycles; largest velocities / c_s.
-    prof: the production start (the MESA profile as supplied, point mass); in_vr, r <
-    2.4e12: the profile's own residual (0.6 - 0.9 % g: M(r) is 1 % above star_gm, mu), so
-    it is bounded from below; in_lat, r < 3.2e12 (merged and free cells): a symmetric star
-    has no lateral velocity; rigid: merge_lat_mom = rigid, whose spurious lateral flow must
-    show.  eq: the column of star_ic_file, gravity of its M(r), balanced on the code's own
-    operators (star_ic_balance + star_ic_equil): the interior stays at rest.  The rounds
-    converge from the wall outwards and never at the surface, where the march breaks down
-    from round 8 on: 6 rounds, no march stopped (eq_stopped), the last round's residual / g
-    at r < 2.4e12 (eq_res)."""
+    """the stars' well-balance mode (wellbalance_dynamic, wb_x1, force_reference =
+    wb_level, fixed GL 7 x 18 rays) on the unseeded BSG column, 20 cycles; largest
+    velocities / c_s. prof: the production start (the MESA profile as supplied, point
+    mass); in_vr, r < 2.4e12: the profile's own residual (0.6 - 0.9 % g: M(r) is 1 % above
+    star_gm, mu), so it is bounded from below; in_lat, r < 3.2e12 (merged and free cells):
+    a symmetric star has no lateral velocity; rigid: merge_lat_mom = rigid, whose spurious
+    lateral flow must show.  eq: the column of star_ic_file, gravity of its M(r), balanced
+    on the code's own operators (star_ic_balance + star_ic_equil): the interior stays at
+    rest.  The rounds converge from the wall outwards and never at the surface, where the
+    march breaks down from round 8 on: 6 rounds, no march stopped (eq_stopped), the last
+    round's residual / g at r < 2.4e12 (eq_res)."""
     eq = {'problem/star_ic_profile': 'false', 'problem/star_gm_column': 'true',
-          'problem/star_ic_balance': 'true', 'problem/star_ic_balance_rmax': '3.6e12',
+          'problem/star_ic_balance': 'true', 'problem/star_ic_balance_t': 'column',
+          'problem/star_ic_balance_rmax': '3.6e12',
           'problem/star_ic_equil': 'true', 'problem/star_ic_equil_maxit': 6,
           'problem/star_ic_equil_last_march': 'true'}
     out = {'warnings': 0}
@@ -4037,7 +4130,8 @@ def t_cart_stretch(c):
     (rad; the first cycle's face F from the cells is a rebase, p_ledger::Rebase) over the
     gross P."""
     out = {'warnings': 0}
-    vm = lambda d: float(hst_col(os.path.join(d, 'rh.user.hst'), 'vcs_max').max())
+    vm = lambda d: float(  # noqa: E731
+        hst_col(os.path.join(d, 'rh.user.hst'), 'vcs_max').max())
     uni = {'mesh/use_grid_stretch_r': 'false'}
     # every independent run first, concurrently (c.runs); the restart pair after them
     S = []   # (deck, sub, over, kw)
@@ -4069,10 +4163,12 @@ def t_cart_stretch(c):
                 o = {'mesh/nx1': n, 'meshblock/nx1': n}
             S.append((deck, '%s%d' % (tag, n), dict(CSTR, **o), {}))
     # the ray closure on the stretched grid: the shadow of an opaque clump
-    shs = (('u', uni), ('s', {'mesh/use_grid_stretch_r': 'true', 'mesh/f_stretch_r': 1.0}))
+    shs = (
+        ('u', uni), ('s', {'mesh/use_grid_stretch_r': 'true', 'mesh/f_stretch_r': 1.0}))
     for g, gs in shs:
         S += [('rad_shadow.athinput', 'sh_' + g, gs, {}),
-              ('rad_shadow.athinput', 'shn_' + g, dict(gs, **{'problem/shadow_ratio': 1.0}),
+              ('rad_shadow.athinput', 'shn_' + g, dict(gs,
+                                                       **{'problem/shadow_ratio': 1.0}),
                {})]
     # (6 cycles of 8 fixed x1 passes: a layout difference shows at once; 20 x 64 passes
     # took over an hour on a loaded node)
@@ -4080,7 +4176,8 @@ def t_cart_stretch(c):
                         'output1/dcycle': 6, 'mesh/nx2': 8, 'meshblock/nx2': 8,
                         'rad_vet/vet_x1_ptol': 0.0, 'rad_vet/vet_x1_npass': 8,
                         'mesh/layout_tile_x1': 64})
-    lays = (('x2', {'meshblock/nx2': 4}), ('x1', {'meshblock/nx1': 64, 'meshblock/nx2': 4}))
+    lays = (('x2', {'meshblock/nx2': 4}),
+            ('x1', {'meshblock/nx1': 64, 'meshblock/nx2': 4}))
     for g, gs in (('', {}), ('_u', uni)):
         S.append(('wave_cart.athinput', 'lay1' + g, dict(lay, **gs), {}))
         S += [('wave_cart.athinput', 'lay_%s%s' % (t, g), dict(lay, **gs, **o),
@@ -4091,11 +4188,14 @@ def t_cart_stretch(c):
     t = 5e-4/(2.0*D)
     dif = dict(CSTR, **{'rad_vet/kappa_s': tc*n0, 'time/tlim': t, 'time/dt_fixed': t/100})
     S += [('rad_diffusion.athinput', 'dif%d' % n,
-           dict(dif, **{'mesh/nx1': n, 'meshblock/nx1': n}), {}) for n in (64, 128, 256, 512)]
+           dict(dif, **{'mesh/nx1': n, 'meshblock/nx1': n}), {}) for n in (64, 128, 256,
+                                                                           512)]
     S += [('rad_diffusion.athinput', 'ex_' + g, dict(dif, **gs), {})
           for g, gs in (('u', uni), ('s', {}))]
     # Marshak: stretched against a fine uniform run
-    mws = (('f', dict(uni, **{'mesh/nx1': 512, 'meshblock/nx1': 512})), ('u', uni), ('s', {}))
+    mws = (
+        ('f', dict(uni, **{'mesh/nx1': 512, 'meshblock/nx1': 512})), ('u', uni), ('s',
+                                                                                  {}))
     S += [('rad_marshak.athinput', 'mw_' + g, dict(CSTR, **gs), {}) for g, gs in mws]
     # conservation on the radiating periodic box
     wv = dict(CSTR, **{'time/nlim': 40, 'time/tlim': 1e30, 'output3/file_type': 'bin',
@@ -4141,7 +4241,7 @@ def t_cart_stretch(c):
     for g in ('', '_u'):
         for tl, _ in lays:
             out['layout_%s%s' % (tl, g)] = vett.compare_dirs(R['lay1' + g],
-                                                            R['lay_%s%s' % (tl, g)])[1]
+                                                             R['lay_%s%s' % (tl, g)])[1]
     out['restart_maxdiff'] = restart_pair(c, 'wave_cart.athinput', 20, 10, lay)['maxdiff']
     E, W = {}, {}
     for n in (64, 128, 256, 512):
@@ -4180,7 +4280,7 @@ def t_cart_stretch(c):
         out[k] = float(np.abs(mw[g][1] - ef).sum()/np.abs(ef).sum())
     d = R['wave']
     L = pledger(d)
-    pb = lambda q, k: float(np.abs(q[k]*q['dt'][0]).max()/q['gross'][0])
+    pb = lambda q, k: float(np.abs(q[k]*q['dt'][0]).max()/q['gross'][0])  # noqa: E731
     out['wave_dP_END'] = max(pb(q, 'END') for q in L)   # (gas + radiation P, its books
     out['wave_dP_rad'] = max(pb(q, 'rad') for q in L)   # over the gross sum V |p|)
     out['warnings'] += warn(d)
@@ -4355,9 +4455,7 @@ def one(a, name, fn):
     c = Ctx(a, name)
     try:
         res = fn(c)
-        ref = c.ref   # (C: no cone, no fwb; their counts are 0, not bounded below)
-        if 'min' in ref:
-            ref = dict(ref, min={k: v for k, v in ref['min'].items() if k not in HR_NA})
+        ref = c.ref
         bad = check(name, res, ref) if ref else ['no reference in references.json']
     except Exception as e:  # a failed run is a FAIL with its reason
         res, bad = {}, ['ERROR %s' % e]
@@ -4368,7 +4466,8 @@ def one(a, name, fn):
 
 def has_mpi(a):
     """the binary is an MPI build and the launcher is there."""
-    txt = vett.run([os.path.abspath(a.exe)], os.path.join(a.workdir, 'mpi_check'), ['-c'])[2]
+    txt = vett.run([os.path.abspath(a.exe)], os.path.join(
+        a.workdir, 'mpi_check'), ['-c'])[2]
     return (shutil.which(a.mpirun.split()[0]) is not None and
             re.search(r'MPI parallelism:\s*ON', txt) is not None)
 
@@ -4376,7 +4475,8 @@ def has_mpi(a):
 def main():
     p = argparse.ArgumentParser(description=__doc__.split('\n')[0])
     p.add_argument('--exe', required=True, help='the athena binary (CPU build)')
-    p.add_argument('--star-exe', default='', help='a binary built with -D PROBLEM=star_vet '
+    p.add_argument('--star-exe', default='', help='a binary built with -D '
+                                                  'PROBLEM=star_vet '
                    '(the star tests; without it they are skipped)')
     p.add_argument('--quick', action='store_true', help='the short subset')
     p.add_argument('--jobs', type=int, default=max(1, (os.cpu_count() or 4)//4),
@@ -4385,7 +4485,8 @@ def main():
     p.add_argument('--only', default='', help='comma-separated test names')
     p.add_argument('--workdir', default='vet_clean_runs', help='where the runs go')
     p.add_argument('--mpirun', default='mpirun', help='MPI launcher (multi-rank tests)')
-    p.add_argument('--keep', action='store_true', help='keep the run directories of passes')
+    p.add_argument('--keep', action='store_true',
+                   help='keep the run directories of passes')
     p.add_argument('--record', default='', help='write the measured values to this JSON')
     p.add_argument('--keys', default='', help="extra overrides of every run, e.g. "
                    "'rad_vet/solver_tol=1e-9 hydro/rad_signal_speed_diff=true'")
@@ -4403,7 +4504,8 @@ def main():
                 sel = [t for t in sel if t[0] != n]
     for n in ('mpi_ranks', 'hst_ranks', 'star_cs_ring', 'layer_limits'):
         if any(t[0] == n for t in sel) and not has_mpi(a):
-            print('SKIP %-16s        needs an MPI build and an MPI launcher (--mpirun)' % n)
+            print('SKIP %-16s        needs an MPI build and an MPI launcher '
+                  '(--mpirun)' % n)
             sel = [t for t in sel if t[0] != n]
     print('clean VET test suite: %d tests, %s, %d at a time x %d threads, binary %s' % (
         len(sel), 'quick' if a.quick else 'full', a.jobs, a.threads, a.exe))
@@ -4420,7 +4522,8 @@ def main():
     nf = sum(1 for r in rows if r[2])
     print('%d passed, %d failed, %.0f s' % (len(rows) - nf, nf, time.time() - t0))
     if a.record:
-        json.dump({r[0]: dict(r[1], wall=r[3]) for r in rows}, open(a.record, 'w'), indent=1)
+        json.dump({r[0]: dict(r[1], wall=r[3])
+                  for r in rows}, open(a.record, 'w'), indent=1)
     sys.exit(1 if nf else 0)
 
 
