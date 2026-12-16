@@ -357,6 +357,9 @@ class RadiationVet {
   void Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0 = 0, int w0 = 0);
   void Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb);
   bool Time2RstFlt(const int ch);   // Time2RstPack's channel ch holds float values
+  int Time2RstBytes(const int ch) {  // its bytes per value in the file: 4, 5 (Rst40) or
+    return Time2RstFlt(ch) ? 4 : static_cast<int>(sizeof(Real));   // whole Reals
+  }
 
   // ---- <hydro>/rad_signal_speed reads opac(VET_OP_T) and the closure tensor: in the
   // restart (kVetRssRstMagic), else filled before the first dt (RssPrime)

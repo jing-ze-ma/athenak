@@ -14,6 +14,7 @@
 #include <array>
 #include <cstdint>
 #include <cstdlib>
+#include <cstring>
 #include <limits>
 #include <map>
 #include <memory>
@@ -163,6 +164,28 @@ constexpr int VETRAY_F1  = 41;
 constexpr int VETRAY_FX  = 45;
 constexpr int VETRAY_F3  = 49;
 constexpr int VETRAY_NFS = 16;  // the face sums F2, F1, FX, F3
+// a double of a float's sign and exponent and 31 mantissa bits as 5 bytes, low byte
+// first, and back: exact for such values (magnitudes below 2^-126: 0)
+struct Rst40 {
+  static void Put(const double v, unsigned char *p) {
+    std::uint64_t u;
+    std::memcpy(&u, &v, 8);
+    const std::uint64_t s = (u >> 63) << 39;
+    u &= 0x7fffffffffffffffULL;
+    const std::int64_t e = static_cast<std::int64_t>(u >> 52) - 896;
+    u = (e <= 0) ? s : s | ((e >= 255) ? 0x7fffffffffULL : (u - (896ULL << 52)) >> 21);
+    for (int b = 0; b < 5; ++b) p[b] = static_cast<unsigned char>(u >> (8*b));
+  }
+  static double Get(const unsigned char *p) {
+    std::uint64_t u = 0;
+    for (int b = 0; b < 5; ++b) u |= static_cast<std::uint64_t>(p[b]) << (8*b);
+    const std::uint64_t a = u & 0x7fffffffffULL;
+    u = ((u >> 39) << 63) | ((a == 0) ? 0 : (a << 21) + (896ULL << 52));
+    double v;
+    std::memcpy(&v, &u, 8);
+    return v;
+  }
+};
 // extra vgd_hr components of the vet_gd thin switch (ScHalfRange)
 constexpr int VET_VGD_HRC1 = 6;     // C1 = sum w |I - S| / J
 constexpr int VET_VGD_HREP = 7;     // eps = min(kappa_P/chi, 1) (1 where chi = 0)
@@ -362,6 +385,8 @@ struct RstBox {std::uint64_t f; std::int32_t lo[3], hi[3];};
 // record holds the channel as float, padded to whole Reals: float in memory,
 // Time2RstFlt. The reader widens it, exact; older binaries stop at the header)
 constexpr int kRstFltBit = 0x100;
+// (with this bit that int32 may also be 5: 5 bytes per value, Rst40)
+constexpr int kRst40Bit = 0x400;
 // (and this one: a packed file, <output>/compress, so that older binaries stop there too)
 constexpr int kRstPackBit = 0x200;
 // implicit_one_pass > 0: 9 Reals (last two contractions, solve counters)

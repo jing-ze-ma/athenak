@@ -8,7 +8,8 @@
 //! \file slab_codec.hpp
 //! \brief lossless block codec of the packed restart and binary outputs
 //! (<output>/compress), host only, no library. One block = an (n3, n2, n1) array of float
-//! or double (or bytes, kept raw): the bits as ordered integers, differences along the
+//! or double, or of 5-byte words (a 40-bit float of radvet::Rst40), or bytes (kept raw):
+//! the bits as ordered integers (5-byte words sign-extended), differences along the
 //! axes of `mask` (the best of five sets on sampled rows), zigzag, then groups of 32
 //! values packed with the width of the largest. A block carries a checksum of its
 //! payload, decodes alone and is stored raw where packing does not shrink it.
@@ -49,10 +50,34 @@ inline std::uint64_t Checksum(const char *p, const std::size_t n) {
   return h;
 }
 
-// float bits <-> integers in the order of the values (its own inverse on the low bits)
-template <typename U> inline U Order(const U u) {
-  constexpr int s = 8*sizeof(U) - 1;
-  return (u >> s) ? (u ^ (static_cast<U>(~U{0}) >> 1)) : u;
+// n elements of es bytes <-> integers U in the order of the values (es = 5: U 8 bytes)
+template <typename U>
+inline void Load(const char *p, const std::size_t n, const int es, U *v) {
+  if (es == static_cast<int>(sizeof(U))) {
+    std::memcpy(v, p, n*sizeof(U));
+  } else {
+    for (std::size_t q = 0; q < n; ++q) {
+      U u = 0;
+      std::memcpy(&u, p + q*es, es);
+      v[q] = (u >> (8*es - 1)) ? (u | (static_cast<U>(~U{0}) << (8*es - 1))) : u;
+    }
+  }
+  const U low = static_cast<U>(~U{0}) >> (8*(sizeof(U) - es) + 1);
+  for (std::size_t q = 0; q < n; ++q) {
+    v[q] = (v[q] >> (8*sizeof(U) - 1)) ? (v[q] ^ low) : v[q];
+  }
+}
+template <typename U>
+inline void Store(U *v, const std::size_t n, const int es, char *p) {
+  const U low = static_cast<U>(~U{0}) >> (8*(sizeof(U) - es) + 1);
+  for (std::size_t q = 0; q < n; ++q) {
+    v[q] = (v[q] >> (8*sizeof(U) - 1)) ? (v[q] ^ low) : v[q];
+  }
+  if (es == static_cast<int>(sizeof(U))) {
+    std::memcpy(p, v, n*sizeof(U));
+  } else {
+    for (std::size_t q = 0; q < n; ++q) std::memcpy(p + q*es, &v[q], es);
+  }
 }
 template <typename U> inline U Zig(const U r) {
   return (r << 1) ^ (static_cast<U>(0) - (r >> (8*sizeof(U) - 1)));
@@ -95,8 +120,8 @@ void EncodeT(const char *src, const std::size_t n1, const std::size_t n2,
              const std::size_t n3, BlockHead &h, std::vector<char> &out) {
   const std::size_t n = n1*n2*n3, hs = sizeof(BlockHead), ng = (n + 31)/32;
   std::vector<U> v(n), r(32*ng + n1);
-  std::memcpy(v.data(), src, n*sizeof(U));
-  for (std::size_t q = 0; q < n; ++q) v[q] = Order(v[q]);
+  const std::size_t es = h.esize;
+  Load(src, n, h.esize, v.data());
   // the axis set: least bits on up to 64 sampled rows
   constexpr int ms[5] = {7, 3, 6, 1, 2};
   std::size_t cost[5] = {0, 0, 0, 0, 0};
@@ -119,9 +144,9 @@ void EncodeT(const char *src, const std::size_t n1, const std::size_t n2,
   }
   std::fill(r.begin() + n, r.end(), U{0});
   std::vector<U>().swap(v);
-  out.resize(hs + ng + n*sizeof(U) + 16);
+  out.resize(hs + ng + n*es + 16);
   char *o = out.data() + hs + ng;
-  const char *lim = out.data() + hs + n*sizeof(U);   // (from here raw is as small)
+  const char *lim = out.data() + hs + n*es;   // (from here raw is as small)
   for (std::size_t g = 0; g < ng; ++g) {
     U *x = r.data() + 32*g, m = 0;
     for (int i = 0; i < 32; ++i) {
@@ -164,7 +189,7 @@ inline void Encode(const char *src, const int esize, const std::size_t n1,
                  static_cast<std::uint32_t>(n3), 0};
   const std::size_t hs = sizeof(h), nb = n1*n2*n3*esize;
   if (nb > 0 && esize == 4) EncodeT<std::uint32_t>(src, n1, n2, n3, h, out);
-  if (nb > 0 && esize == 8) EncodeT<std::uint64_t>(src, n1, n2, n3, h, out);
+  if (nb > 0 && (esize == 8 || esize == 5)) EncodeT<std::uint64_t>(src, n1, n2, n3, h, out);
   if (h.packed == 0) {
     h.mask = 0;
     out.resize(hs + nb);
@@ -211,8 +236,7 @@ bool DecodeT(const char *p, const std::size_t np, const BlockHead &h, char *dst)
       for (std::size_t i = 0; i < pl; ++i) a[i] += (a - pl)[i];
     }
   }
-  for (std::size_t q = 0; q < n; ++q) r[q] = Order(r[q]);
-  std::memcpy(dst, r.data(), n*sizeof(U));
+  Store(r.data(), n, h.esize, dst);
   return true;
 }
 
@@ -230,7 +254,7 @@ inline bool Decode(const char *p, const std::size_t np, char *dst, const std::si
     return true;
   }
   if (h.esize == 4) return DecodeT<std::uint32_t>(p + hs, np - hs, h, dst);
-  if (h.esize == 8) return DecodeT<std::uint64_t>(p + hs, np - hs, h, dst);
+  if (h.esize == 8 || h.esize == 5) return DecodeT<std::uint64_t>(p + hs, np - hs, h, dst);
   return false;
 }
 
