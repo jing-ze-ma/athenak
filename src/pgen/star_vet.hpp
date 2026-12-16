@@ -132,6 +132,7 @@ inline bool star_btr_ = false;
 // invariants of the coupled gas + radiation wave (total pressure, Z = rho c_eff) and the
 // radiation's x1min flux L/(4 pi r_in^2) + (4/3) E v_f per column
 inline bool star_bch_ = false;
+inline bool star_chdiag_ = false;   // problem/star_bc_char_diag (test key)
 inline DvceArray1D<Real> star_ce_;   // the column's E on the fine grid (as star_rho_)
 // (transmit on a star_ic_profile start without star_ic_balance: the initial state of the
 // ghosts and the edge cell, star_tbg_(m, i, 0|1) = rho, eint for i = 0 .. is, as

@@ -40,6 +40,9 @@ void StarBcKeys(ParameterInput *pin, Mesh *pm, const bool restart, StarColumn &c
                 __LINE__);
     }
     star_bch_ = (bi == "characteristic");
+    if (star_bch_) {
+      star_chdiag_ = pin->GetOrAddBoolean("problem","star_bc_char_diag",false);
+    }
     star_btr_ = (bi == "transmit") || star_bch_;
     if (star_bch_) {
       // the radiation's x1min face carries L/(4 pi r_in^2) + (4/3) E v_f per column
@@ -525,6 +528,61 @@ void StarBC(Mesh *pm) {
       }
     }
   });
+  if (!(bch && star_chdiag_)) return;
+  // problem/star_bc_char_diag (test key): the inner face terms of the column whose edge
+  // cell is the hottest (this rank): edge and first ghost rho, T, E, a T^4, kappa_P,
+  // the shell means, the imposed radiation flux and its parts, the hydro face fluxes
+  const int js = indcs.js, ks = indcs.ks;
+  const int nj = indcs.je - js + 1, nkj = (indcs.ke - ks + 1)*nj;
+  Kokkos::MaxLoc<Real, int>::value_type mx;
+  Kokkos::parallel_reduce("star_ch_diag", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                          (nmb1 + 1)*nkj),
+  KOKKOS_LAMBDA(const int idx, Kokkos::MaxLoc<Real, int>::value_type &v) {
+    const int m = idx/nkj, k = ks + (idx - m*nkj)/nj, j = js + idx%nj;
+    if (mbbcs.d_view(m, BoundaryFace::inner_x1) != BoundaryFlag::user) return;
+    const Real da = uh(m,IDN,k,j,is);
+    const Real ke = 0.5*(SQR(uh(m,IM1,k,j,is)) + SQR(uh(m,IM2,k,j,is))
+                    + SQR(uh(m,IM3,k,j,is)))/da;
+    const Real t = eos.Temperature(da, uh(m,IEN,k,j,is) - ke - da*phicc(m,k,j,is));
+    if (t > v.val) {v.val = t; v.loc = idx;}
+  }, Kokkos::MaxLoc<Real, int>(mx));
+  if (mx.loc < 0 || mx.loc >= (nmb1 + 1)*nkj) return;
+  DvceArray1D<Real> dq("star_chdq", 20);
+  auto otk = pmbp->pradvet->otab;
+  auto flx1 = fl.uflx->x1f;
+  const int id = mx.loc;
+  par_for("star_ch_diag2", DevExeSpace(), 0, 0, KOKKOS_LAMBDA(const int) {
+    const int m = id/nkj, k = ks + (id - m*nkj)/nj, j = js + id%nj;
+    for (int g = 0; g < 2; ++g) {   // edge cell, first ghost
+      const int i = is - g;
+      const Real d = uh(m,IDN,k,j,i);
+      const Real ke = 0.5*(SQR(uh(m,IM1,k,j,i)) + SQR(uh(m,IM2,k,j,i))
+                      + SQR(uh(m,IM3,k,j,i)))/d;
+      const Real t = eos.Temperature(d, uh(m,IEN,k,j,i) - ke - d*phicc(m,k,j,i));
+      Real op, oe, of, os;
+      radvet::VetTableOpacities(otk, d, t, op, oe, of, os);
+      dq(6*g + 0) = d;
+      dq(6*g + 1) = t;
+      dq(6*g + 2) = ur(m,radvet::VET_E,k,j,i);
+      dq(6*g + 3) = arv*SQR(SQR(t));
+      dq(6*g + 4) = op*d;
+      dq(6*g + 5) = uh(m,IM1,k,j,i)/d;
+    }
+    dq(12) = ifx(m,k,j);
+    dq(13) = flx1(m,IDN,k,j,is);
+    dq(14) = flx1(m,IEN,k,j,is);
+    dq(15) = static_cast<Real>(m);
+    dq(16) = static_cast<Real>(k);
+    dq(17) = static_cast<Real>(j);
+  });
+  auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), dq);
+  std::printf("CHDIAG cycle %d m %d k %d j %d | edge rho %.4e T %.4e E %.4e aT4 %.4e "
+              "rho_kP %.4e v_r %.4e | ghost rho %.4e T %.4e E %.4e aT4 %.4e v_r %.4e | "
+              "means rho %.4e eint %.4e E %.4e vbar %.4e | F_face %.4e = L %.4e + "
+              "(4/3)E v_f %.4e | hydro F_rho %.4e F_E %.4e\n", pm->ncycle,
+              static_cast<int>(h(15)), static_cast<int>(h(16)), static_cast<int>(h(17)),
+              h(0), h(1), h(2), h(3), h(4), h(5), h(6), h(7), h(8), h(9), h(11),
+              dbm, ebm, ebm4, vbar, h(12), fin, h(12) - fin, h(13), h(14));
 }
 
 }  // namespace star
