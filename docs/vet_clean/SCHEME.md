@@ -9,14 +9,17 @@ exact criteria).
 
 One time step: the hydrodynamics is explicit, the radiation and its exchange with the gas are implicit in two
 stages. A step whose stage fails is done again with one implicit solve, and a step that still fails is taken
-again at a smaller size. The step is drawn under Code map (section 3).
+again at a smaller size. The step is drawn under Code map (section 7). Sections 3 to
+6 explain four parts in more detail: layers of different resolution, the inner boundary, the
+time-dependent rays, and the build with smaller rays.
 
 ### Features
 
-- **Second order in time and space.** Measured orders of the finest pair: 1.8 in time, 1.9-2.3
-  for cells and time step refined together, and 2 also where the gas-radiation exchange is stiff
-  (tests `order_time`, `order_space`, `order_stiff`, `order_mhd`; section 2, Properties;
-  worked examples in [Notebooks](../../tests/vet_clean/notebooks/README.md)). The implicit discrete-ordinates
+- **Second order in time and space.** In time, the two finest pairs of the test ladders give
+  1.9 or more, also with scattering and where the gas-radiation exchange is stiff. In space it is
+  second order in optically thick gas; in thin gas the rays' footprint sets the order, which may
+  fall towards 1 (section 2, Order of accuracy; worked examples in
+  [Notebooks](../../tests/vet_clean/notebooks/README.md)). The implicit discrete-ordinates
   radiation of Athena++ (Jiang 2021) is, as that paper states, first order in time.
   What the order means: the error falls as a power of the cell size. With second order, 10 times
   finer cells make the error 100 times smaller; with first order only 10 times smaller. Put the
@@ -31,11 +34,13 @@ again at a smaller size. The step is drawn under Code map (section 3).
   leaves a sharp shadow (0.6 % of the radiation left in its umbra); an M1 closure merges the
   beams and fills the shadow (tests `idort_beams`, `shadow`).
 - **Speed.** 57 d of a blue supergiant (16.8 million cells) in 6.0 h on one node of 4 H200;
-  48-84 times faster in wall time than the Athena++ CPU runs of the same three stars, which
-  differ in hardware, angles and cells ([performance page](PERFORMANCE.md)). A two-stage step
-  costs two ray sweeps; the implicit solve takes 53-73 % of a cycle, the rays 15-38 %. Maps and
+  48-96 times faster in wall time than the Athena++ CPU runs of the same three stars, which
+  differ in hardware, angles and cells ([performance page](PERFORMANCE.md)). A step costs one ray
+  sweep (these runs were made with two); the implicit solve took 53-73 % of a cycle, the rays 15-38
+  %. Maps and
   movies of the runs: the Gallery page of the documentation site.
-- **Iterations per step.** A step has two implicit stages. In the four star runs a stage takes
+- **Iterations per step.** A step has two implicit stages. In the four finished star runs (an
+  earlier version of the code, the same solver) a stage takes
   2.2-4.1 Newton passes on average (mostly 2 to 5), each one linear solve of 5.5-7.4 BiCGStab
   iterations on average, so 15-24 iterations per stage, plus the ray sweeps. No step had
   to be retried or redone (0 of 380,141 steps; from the solver's per-stage log lines).
@@ -66,8 +71,9 @@ the gas only through $\mathbf G$. The scheme requires the full speed of light, $
 **Closure: variable Eddington tensor from rays.** $\mathsf D = \mathsf K/J$ comes from a
 formal solution of the grey transfer equation $\hat n\cdot\nabla I = \chi(S - I)$ along a
 fixed set of directions. One short-characteristics method (sc) serves every mesh: the same
-formal solution along each ray segment (the source linear in optical depth, upwind values
-interpolated from the neighbouring cells, bounded by their values, so $I \ge 0$) and the same
+formal solution along each ray segment (the source linear in optical depth; the entering
+intensity is the mean over the part of the upwind shell that the cell covers as seen along the ray,
+so no light is lost between shells and $I \ge 0$) and the same
 boundary rules. Only the order of the
 sweep and the direction set follow the mesh: shell by shell on spherical-polar and
 cubed-sphere meshes, with a global set (a Gauss-Legendre product set, level-symmetric,
@@ -85,24 +91,21 @@ Besides $\mathsf D$, the rays give the
 half-range fluxes (outgoing and incoming parts of the flux) and the rays' own flux through
 each face, which the face fluxes use in optically thin regions.
 
-**Time-dependent rays.** The rays keep their intensities $I^n$ from step to step and solve
-$(1/c)\,\partial_t I + \hat n\cdot\nabla I = \chi(S - I)$ with the moments' time
-integrator: each point of a sweep takes the backward-Euler (or SDIRK2 stage) update
-$I = (I_{\rm sc} + q\,l\,I^n)/(1 + q\,l)$, $q = 1/(c\,\gamma\,\Delta t)$ ($\gamma = 1$ for
-backward Euler), $l = (1 - e^{-\chi\,ds})/\chi$ over a segment of length $ds$ and $I_{\rm sc}$
-the segment's steady solution; the SDIRK2 stage 2 starts from the stage vector instead of
-$I^n$. A fresh run starts from a static
-sweep of its start state ($I^0$); a restart reads $I^n$ from the restart file. A two-stage
-step sweeps the rays twice: stage 1 at the first iterate of the stage-1 solve, and, once the
-step is accepted, the rays' own stage 2. The stage-2 solve takes its closure from a line in
-time through the stage-1 moments of this and the last step, with no sweep of its own.
+**Time-dependent rays.** The rays keep their intensities from step to step and solve
+$(1/c)\,\partial_t I + \hat n\cdot\nabla I = \chi(S - I)$, second order in time like the moments.
+The set is swept once per step, in the second implicit stage, from the intensities of the last two
+steps; the first stage takes its closure from a line in time through the last two sweeps. A fresh
+run starts from a steady sweep of its start state, a restart from the restart file. Details:
+section 5.
 
 **Where the rays start.** The rays are not swept through the whole star. On 3-D
 spherical-polar and cubed-sphere meshes (always, except with a reflecting top)
 the sweep starts at a shell chosen automatically, the ray cut: in each column, the lowest cell
 that is thinner than one optical depth or where the source function changes by 0.3 % or more per
 optical depth, then 10 optical depths deeper; the deepest cut of all columns is used. The cut
-moves down at once and up only after 10 ray builds, and restart files keep it. Below the cut
+moves by at most 8 shells per sweep, and up only after 10 sweeps have asked for it; restart files
+keep it. (A cell of 20 or more optical depths does not hold the cut down by its source gradient.)
+Below the cut
 the closure is the diffusion limit of each cell's own $E$ and $\mathbf F$ (the intensity
 $J + 3\,\hat n\cdot\mathbf H$ in every direction), whose error there is at most of the order of the
 square of that 0.3 %. Outward rays start at the bottom of the swept shells with the diffusion
@@ -131,13 +134,13 @@ repeats rays and moments to convergence; in a run the rays take one time step pe
 
 **Rotating rays.** A fixed set of directions leaves ray effects: light from a hot spot or a
 compact source travels only along the directions of the set, and the closure carries that
-pattern. A run may rotate the set every `vet_gd_rotate_dt` of physical time
-(`auto` = 20 times the first time step), and the closure is an exponential moving average over
-the rotated sets (N = 128, on the live ray ring), so the pattern averages out instead of being frozen
-into the solution. On the curved meshes a static envelope keeps its closure and its
-equilibrium across a turn (section 2, well balance). The default is a fixed set
-(`vet_gd_rotate_dt = 0`) on every mesh; the RSG and HG runs on the cubed sphere name a
-rotation.
+pattern. A run may turn the set every `vet_gd_rotate_dt` of physical time (`auto`: the light
+crossing time of the domain, or a 16th of the run if that is shorter). The steps are fitted so that
+a turn falls on the end of a step, and the stored intensities are interpolated onto the new
+directions; nothing is averaged over the sets. A turn changes the closure of a static state by the
+pattern of the set, so an envelope at rest is kept less well than with a fixed set (section 2,
+Well-balance). The default on every mesh, and in the star decks, is a fixed set
+(`vet_gd_rotate_dt = 0`).
 
 **Layout: cell moments, half-range face fluxes.** $E$ and the flux vector $\mathbf F$ live
 at cell centres. Each face carries one energy flux, written in $E$; with the weight $w$ of
@@ -194,7 +197,8 @@ to a first-order positive form only locally, where it is needed; every such even
 - last: floors, which take their energy from the cell's gas or radiation (the E floor,
   the gas positivity rule, `hydro/floor_pay = rad_column`) and are counted.
 
-In the four finished star runs no stage fell back and no step was redone or retried; the only
+In the four finished star runs (an earlier version) no stage fell back and no step was redone or
+retried; the only
 backward-Euler step of each run was the first step of its fresh start. Every suite deck runs
 with no floor raise, no energy created and no solver warning (except `floor_pay`, which raises
 the gas temperature on purpose and pays it from the radiation).
@@ -215,11 +219,11 @@ reason it holds, where it stops holding, and the test in `tests/vet_clean` that 
 |---|---|
 | energy (gas + radiation) | exact; floors are paid from the radiation |
 | mass | exact |
-| angular momentum L_z | spherical polar and cubed sphere: exact with the L_z ledger (the thin share's and flux_cone's F_phi change are booked, not returned to the gas or the rings: USER 12-12); Cartesian: not a scheme property |
+| angular momentum L_z | spherical polar and cubed sphere: exact with the L_z ledger (what the thin share and `flux_cone` change is booked there, not returned to the gas); Cartesian: not a scheme property |
 | linear momentum | the radial budget (spherical polar, cubed sphere) and Cartesian P (Cartesian meshes): every change is a face flux or a named physical source (gravity, the geometric pressure term, the radiation's boundary stress and hoop term, the reference force the hydro's well-balanced background gives) except the thin share of the cell flux (spherical polar, Cartesian), the primitive recovery's floors, the floor-gas cap and `merge_lat_mom = rigid`; booked per step by class with `hydro/p_ledger`; Cartesian P is not a discrete invariant on spherical-polar / cubed-sphere meshes |
 | positivity | density by construction; E by the implicit operator and Zalesak limiters, with counted backstops; gas internal energy not by construction (the step is redone, or the radiation pays) |
 | well-balance | equilibrium envelopes stay at rest to below 1e-8 of the sound speed |
-| order | successive orders of the finest pair: 1.8 (time ladder of deck D), 1.9-2.3 (grid + time ladder of a linear wave); 2 also where the gas-radiation exchange is stiff (`order_stiff`) |
+| order | time: >= 1.9 on the two finest pairs, also with scattering and where the gas-radiation exchange is stiff; space: >= 1.9 in optically thick gas, between 1 and 2 in thin gas |
 | radiation-acoustic waves | phase speed and damping right in every trapping regime |
 | diffusion limit | the right diffusion coefficient at any cell optical depth (asymptotic preserving) |
 | moving media | radiation advected with the gas; comoving diffusion Galilean invariant |
@@ -275,8 +279,8 @@ fluxes in the form $(1/r^3)\,\partial_r(r^3\,\Pi)$ and the phi row the theta fac
 $(1/\sin^2\theta)\,\partial_\theta(\sin^2\theta\,\Pi)$, so the azimuthal radiation stress
 cancels between neighbouring cells. The $F_\phi$ change that a cell takes off its row in its
 thin share, and the $L_z$ that flux_cone cuts (of the cell rows and of the stored state),
-go back to neither the gas nor the rings (USER 12-12; `lz_return` removed): the $L_z$
-ledger below books them. On the cubed sphere the gas phi momentum takes the faces'
+are not given back to the gas: the $L_z$ ledger below books them. On the cubed sphere the gas phi
+momentum takes the faces'
 absorption as its r and theta momentum; the $L_z$ it does not take is booked as the
 radiation's.
 
@@ -296,8 +300,8 @@ with `dfloor_keep_velocity` and the velocity ceiling remove (the ceiling keeps $
 `floor_from_ekin`; what it takes without it is in the `CLEAN FLOORMOM` phi component).
 
 Test: `conservation_sp`, `conservation_cs` (drift of `Lz_tot` <= 1e-13, with `dLz_gr`
-printed); `layer_lz` (2:1 layers: the coarse face takes its sub-faces' torque, with the
-radiation rows' own arms; `dLz_gr` <= 1e-13: the ledger would hide a loss there).
+printed, not bounded: the thin share's $L_z$ is in it). `layer_lz` asks for `dLz_gr` <= 1e-13, with
+2:1 layers and without; it is expected to fail until the thin share keeps $L_z$ by itself.
 
 ### Linear momentum: the radial budget on sp / cs, Cartesian P on a Cartesian mesh
 
@@ -372,49 +376,59 @@ tau_cell = 1e4 stays within [background, background + amplitude] to round-off) a
 
 A star in hydrostatic and radiative equilibrium is designed as a steady state of the discrete
 equations. The gas sees only the deviation of the radiative force from a reference force that
-balances gravity (`force_reference = wb_level` or `wb_arad`, held by the well-balanced hydro). The steady start
+balances gravity (`force_reference = wb_level`, held by the well-balanced hydro). The steady start
 (`steady_init = steady`) begins from the scheme's own discrete equilibrium. The remaining
 motion is at the solver-tolerance level, not round-off.
 
-The well-balanced reference of a fresh star start is `force_reference = wb_level` (the reference on Phi_eff level sets, rebuilt from the force the solve gave the gas); the time-fixed `wb_arad` stays available by name. A time-evolving
-reference (a total-pressure walk) exists as an opt-in for relaxed restarts, outside this
-release. It is not used by default because on fresh and convective decks it does not improve
-the balance, and its automatic join radius is misplaced on t9mlt. (Jing-Ze Ma, Claude Opus 5.5)
+The reference lives on level sets of the effective potential and is rebuilt every step from the
+force that the solve gave the gas. How a star's start column is brought into this balance:
+section 4.
 
-A rotating ray set is a new angular discretisation at every turn, so its closure of the same
-static state differs by the set's pattern error (~1e-4 in F) and a static envelope has no
-discrete equilibrium to keep (v/c_s ~1e-4 - 1e-3). On the curved meshes the
-EMA ring takes up the pattern change of a turn in its offsets (the boundary's same-state
-Delta, weight a = a_ch alone, a_ch the change test of one set at two times): a set change
-then moves the closure only where the state moved, so a static state keeps its closure, its
-force and its equilibrium for any turn and cross-fade weight. On the cubed sphere the ring
-also carries the cells' face half ranges.
+A turn of a rotating ray set is a new angular discretisation, so the closure of the same static
+state changes by the set's pattern and the envelope has to settle again. On spherical polar, where
+the set turns about the axis of a 2-D envelope, this is an exact symmetry and costs nothing; on the
+cubed sphere it leaves velocities of a few 1e-5 of the sound speed.
 
-Test: `wb_sp`, `wb_cs` (max |v|/c_s <= 1e-8 over the run; measured 6e-9 and 5e-10; with
-the rotating sets `_rot` 6e-9 and 7e-9).
+Test: `wb_sp`, `wb_cs` (max |v|/c_s <= 1e-8 over the run with a fixed set; with a rotating set
+1e-8 on spherical polar and 5e-5 on the cubed sphere). With the dynamic reference on four MeshBlock
+rows the bounds are 3e-4 and 1e-3.
 `wb_cs` withholds the static radiation force and cannot see a spurious one on the cubed
 sphere; `shell_force_cs` (the lateral flux balance) does.
 
 ### Order of accuracy in space and time
 
-The face terms are second order in space by design. What the tests measure:
+Each test halves the time step, or the cells, several times and compares neighbouring levels. An
+order of 2 means that the difference falls by 4 per halving. The bound holds for the finest pair,
+and where two numbers are given for the last two pairs.
 
-- Time, deck D (spherical shell, kinematic gas, dt halved from 1/16 to 1/256 on a fixed
-  grid): the successive orders are 1.57, 1.61, 1.84 (E), 1.50, 1.52, 1.81 (F_r) and 1.34,
-  1.43, 1.83 (T), below 2 on the whole ladder. The finest pair differs by 3.15e-5 (E),
-  1.68e-4 (F_r) and 6.9e-6 (T). The loss is attributed to the weight 1/(1 + z), z = c dt/dx,
-  of the stage-2 closure line (not measured on this release).
-- Grid and time step together, a linear radiation-hydro wave (N = 16 ... 128): the orders are
-  2.12, 2.26 (E) and 1.48, 1.95 (v); the finest pair differs by 4.36e-3 (E) and 9.81e-3 (v).
+| test | what is refined | order of E, F_r, T (v) | required |
+|---|---|---|---|
+| `order_time` | time step 1/128 to 1/2048, spherical shell ("deck D") with moving gas | finest pair 1.91, 1.96, 1.97 | E, F_r >= 1.9 on two pairs, T >= 1.7 |
+| `order_time_mixed` | the same with scattering | 2.00, 1.99, 2.01 | >= 1.9 on two pairs |
+| `order_time_mid` | the same, cells of 0.25 to 1 optical depths | not recorded | E, F_r >= 1.9 on two pairs |
+| `order_steady` | all runs from one shared start | E 2.0 | E >= 1.9 on two pairs, F_r >= 1.9 |
+| `order_stiff` | time step, a trapped radiation-acoustic wave with stiff exchange | not recorded | E, v >= 1.9 on two pairs |
+| `order_mhd` | time step, a fast wave under `<mhd>`; also stiff, and with Ohmic and ambipolar diffusion | not recorded | >= 1.7 |
+| `order_thick` | cells, 10 to 2.5 optical depths each | 2.26, 2.08, 2.20 | >= 1.9 |
+| `order_space_mid` | cells, 1 to 0.25 optical depths each | not recorded | >= 1.0 |
+| `order_space` | cells and time step together, a linear wave in fairly thin gas (N = 16 to 128) | not recorded | E >= 1.3, v >= 1.7 |
 
-The exchange is not stiff in either deck. Where it is stiff, the production tableau
-(SDIRK2) is second order with the slope-limited exchange (once the key time2_gtime_slope, now fixed; the default on a fresh
-run; `order_stiff`, a trapped radiation-acoustic wave) and first order without it: on a
-radiation-acoustic wave (64 cells, dt halved) the successive orders of E without it are 1.08,
-1.04 at x = 100 and fall 1.51, 1.34, 1.20 at x = 1 and at x = 10 (an earlier
-ESDIRK tableau: 2.0 in all three; from a study on the release aa2646b92, not a suite test).
+The finest pair of `order_time` differs by 1.66e-6 (E), 3.56e-6 (F_r) and 3.36e-7 (T), relative;
+that of `order_space` by 4.1e-2 (E) and 9.8e-3 (v).
 
-**The reference-force work (`force_reference = wb_level` or `wb_arad`, `force_reference_work = split`) is
+Second order in time holds everywhere. In space it holds where the gas is optically thick, which is
+where a star's structure is set. In thin gas a ray enters a cell with the mean intensity over the
+part of the upwind shell that the cell covers, and this footprint sets the order.
+
+The time order is that of smooth solutions. A start out of equilibrium, for example the steady
+start in gas held at a fixed temperature, adds a first-order transient; `order_steady` avoids it
+with one shared start state.
+
+Where the exchange of energy between gas and radiation is stiff, the two-stage scheme alone would
+fall to first order. The exchange is therefore taken with a limited slope, which keeps the second
+order (always on; test `order_stiff`).
+
+**The reference-force work (`force_reference = wb_level`, `force_reference_work = split`) is
 paid by the stiff gas-radiation pair.**
 Where the exchange is stiff, gas and radiation are one reservoir: the gas eint pays the share
 sigma = 1 - exp(-dt c kappa_P rho (1 + 4 E/eint)) of the work explicitly in the hydro
@@ -425,10 +439,6 @@ first order in time: rho, v, eint and E of a star column then converge at order 
 radiation-dominated band, and at 2 with the split. Every placement of the work through E
 alone that was tried (Patankar or plain source, stage-consistent shares, a decrement after
 the exchange root, `full`, a time-centred velocity) is first order.
-
-Test: `order_time` (order of the finest pair >= 1.7), `order_space` (linear
-radiation-hydro wave on a Cartesian mesh, finest pair >= 1.7), `order_mhd` (radiation-modified fast wave under `<mhd>`, non-stiff and stiff exchange and with Ohmic and ambipolar diffusion, time step halved, finest pair >= 1.7), `order_stiff` (trapped
-radiation-acoustic wave, time step halved, finest pair >= 1.7).
 
 ### Radiation-acoustic waves in every trapping regime
 
@@ -448,12 +458,13 @@ behind an opaque cloud leaves a sharp shadow, and the field around an emitting c
 follows exact transport (an M1 closure merges crossing beams and fills shadows). Each beam
 of the test, 4 cells wide, stays straight at its angle but carries 1.19 x the exact energy
 (the cap of the streaming share at its edges), while its energy flux equals the injected flux to 6e-8. Around
-the cylinder E and the energy flux Phi are within 1.1 % and 1.2 % of exact transport; the face
-momentum F there is about 20 % above it (likely the
-harmonic face opacity at the sharp edge; not measured).
+the cylinder E, the energy flux and the face momentum F are within 0.9 %, 1.2 % and 1.3 % of exact
+transport (L1 outside the cylinder).
 
-Test: `idort_beams` (L1 of E and the beam energy within 5 % of 0.1772 and 1.193), `idort_shadow`, `idort_shadow_gl` (L1
-0.014 and 0.013), `idort_cylinder` (E and Phi outside 0.011 and 0.012), `nlte_eps1e-1`, `nlte_eps1e-4` (J
+Test: `idort_beams` (L1 of E and the beam energy within 5 % of 0.1777 and 1.194), `idort_shadow`,
+`idort_shadow_gl` (L1
+0.014 and 0.013), `idort_cylinder` (L1 outside: E and energy flux within 5 % of 0.0092 and 0.0117,
+F <= 0.0125), `nlte_eps1e-1`, `nlte_eps1e-4` (J
 against exact transport, L1 1e-4 and 1.3e-3); `idort_beams_mb` (4 MeshBlocks: identical in
 tile mode); `shadow` (a clump lit by an isotropic bath: 0.6 % of the unshadowed radiation is
 left in the geometric umbra behind it, bound 2 %; regions whose sight lines miss the clump
@@ -521,13 +532,29 @@ thin the other is and vanishes between equal cells. `face_donor_both = true` wei
 cells of a face by their half ranges of rays instead of choosing the donor by the sign of the
 net flux. Both are off by default. Test:
 `face_surface`.
-lateral faces of spherical polar and the cubed sphere is also interpolated by optical depth,
-as at every Cartesian face. On the cubed sphere the cell centres are skewed about a lateral
+
+`face_in = true` (off by default, optional) corrects the light that a *thin* cell sends into a
+thick neighbour. Without it the neighbour receives the mean intensity at the thin cell's centre.
+But some of those rays entered the thin cell through a side that it shares with another thick cell,
+as in the corner of a staircase that a curved opaque body makes on the grid, and they carry that
+cell's source, not the centre value. With `face_in` these rays are followed to the face:
+
+$$
+H_f = H_{\rm thin} + C_f \sum_d w_d\,\mu_d \sum_b p_b\,C_b\,(S_b - I_d),
+$$
+
+with $p_b$ the share of the face that direction $d$ reaches through side $b$, $S_b$ the source of the
+thick cell there, and $C$ a smooth contrast that is 0 between cells of equal depth and 1 for a thick
+cell beside a thin one. Nothing changes in a laterally uniform medium. On an opaque sphere on 64^3
+cells the total radiation energy went from 1.13 to 1.02 of the exact value. The correction is in the
+restart file, and a restart may switch it on or off. It has no test in the suite yet.
+
+On the cubed sphere the cell centres are skewed about a lateral
 face: only the normal pressure's drop, the one in the face's energy flux, goes by depth, the
 rest of the stress is the plain mean; at a panel seam the stress is moved along the seam from
 the middle of the two centres to the face's centre. Known limit: where layers 3 or 10 times
 as dense cross a seam, the force on the dense cells next to it is still off by up to 6 to 10 %
-(`split`: 43 to 54 %) and on light ones by up to 34 %, no less on a finer mesh (16 and 32 cells
+and on light ones by up to 34 %, no less on a finer mesh (16 and 32 cells
 a panel edge). Weighing the shift by the cells' optical depths along the seam does not help.
 Tests: `x1_force`, `lat_force`, `lat_force_cs`.
 
@@ -616,7 +643,7 @@ Test: the suite on a GPU binary (`tests/vet_clean/README.md`, "GPU builds").
 
 The scheme never changes method silently. Every backward-Euler redo, dt retry, solver switch
 or unconverged acceptance prints a `CLEAN` or `DT_RETRY` line, an exhausted retry is FATAL,
-and an unsupported combination of keys (mesh refinement, $\hat c<c$, removed keys or values,
+and an unsupported combination of keys (`<mesh_refinement>`, $\hat c<c$, removed keys or values,
 missing prerequisites) stops the run with a FATAL error naming the key. Some counted
 corrections (paid floor raises, limiter remnants, the automatic backward-Euler back-off
 after a stage fallback) are reported only in the end-of-run summary; the floor-gas cap prints every
@@ -628,36 +655,424 @@ The face and cell kernels are written once in terms of cell volumes, face areas,
 centre-to-centre distances and each cell's local orthonormal frame, which each mesh supplies
 (the exact AthenaK volumes and areas on curved meshes). Supported: Cartesian 2-D and 3-D,
 spherical polar 2-D (axisymmetric) and 3-D (wedges, full sphere (not tested, below); radial
-stretching allowed) and the cubed sphere. The mesh must not be refined (FATAL).
+stretching allowed) and the cubed sphere. The mesh may have layers along x1
+(section 3) but no `<mesh_refinement>` (FATAL).
 
 One sc method: the rays are one shell sweep on every mesh (`rays/sc_sph_sweep.cpp`). On a
 Cartesian mesh x1 plays r: the shells are the x1 layers, each direction's foot is a constant
 offset, the wall maps are identities, and the face sums are made in the
 sweep (the x1 face crossing of each segment, the foot shift across the lateral faces); the
-cubed sphere has its own shell kernel on the same core (`rays/sc_cs_sweep.cpp`). The
-Cartesian sweep that preceded it, and its moment averaging of rotating sets (now the ring,
-as on the curved meshes), were retired (Jing-Ze Ma (with Claude Opus 5.5)). Geometry-specific
-by construction: the return of the thin share's L_z per azimuthal ring (spherical polar) or
-per x1 shell (cubed sphere).
-
+cubed sphere has its own shell kernel on the same core (`rays/sc_cs_sweep.cpp`).
 Tests: the `*_sp` and `*_cs` variants above; `order_space` on a Cartesian mesh.
 
 ### In the code but not tested
 
-No deck in `tests/vet_clean` or `inputs/stars` and no test of the suite covers the
-following. The properties of this section are not verified there.
+The suite covers the following in part or not at all: the last column says what is tested. The
+attached cells and the damping layer (section 4) and `face_in` have no test of their own.
 
 | feature | state | what is tested instead |
 |---|---|---|
 | spherical polar with the poles (full sphere, `<mesh>/use_polar_boundary`) under the rays | accepted, not tested | wedges clear of the poles; the full sphere on the cubed sphere (`*_cs`) |
 | stretched theta (`<mesh>/use_grid_stretch_theta`, `theta_plateau`) under the rays | accepted, not tested | uniform theta; radial stretching in the star decks |
 | several MeshBlocks along x1 under the rays | spherical-polar wedges: the levels are swept in turn from the boundary shell handed on (`ScX1Hand`); the first build's intensities and closure are bitwise those of one MeshBlock along x1 (1, 2, 4 levels, 1, 2, 4 ranks), also with the ray cut (`ScCutSet`: each level from its own cut); tile mode needs tiles of the MeshBlock's lateral size; the solve (multigrid tiles, line solves, Krylov partials per MeshBlock) differs at its tolerance. The full sphere sweeps the same way (the band through both poles). On wedges the exact halo lists, the raw global band and the band ring serve every level (bitwise to the ring off, 1, 2, 4, 8 ranks). The cubed sphere: the same level sweep on the dense band (no compact lists, no band ring) | `x1_blocks_sp` (ranks and restart bitwise, the difference to one MeshBlock reported); `x1_blocks_cs` (1 and 2 MeshBlocks along x1 with `layout_tile_x1`, 1, 2, 4 ranks and restart: bitwise) |
-| several MeshBlocks along x1 on a Cartesian mesh (the slab) | the levels swept in turn as on wedges (`ScX1Hand`), the face sums of the boundary shells handed on (`ScSlabFaceX1`); x1 periodic: every pass from the periodic image handed over the wrap links (the other end's exit shells to the end levels' x1 ghosts); the geometry and the shadow gas by the cell's mesh index; bitwise to one MeshBlock with `layout_tile_x1` (Jing-Ze Ma (with Claude Opus 5.5)) | `x1_blocks_cart` (open shadow and periodic radwave: 1 / 2 / 4 MeshBlocks and 2 ranks bitwise) |
-| layered mesh (`<mesh>/layer_f`, `layer_f1`, `layer_rows`; KEYS.md) with `<rad_vet>` | x1 layers of their own lateral (and x1) resolution, 2:1 at each interface; the rays sweep the layers as levels along x1, an x1 ghost across an interface is the other layer's cell with its true geometry; the interface fluxes are the sums of the fine faces (mass, energy, radial momentum exact) | `layer_rays` (a Cartesian slab with lateral layers 1:2:1 on 4 ranks: restart bitwise, no `CLEAN WARNING`) |
-| `star_vet` (and its drive) with several MeshBlocks along x1 | spherical-polar wedges: the problem generator works on the global radial column (`x1rows::Column`, index i + nx1 lx1): the IC grid and its fine-grid margins, the balanced IC march, the thin-atmosphere module force, the frozen and adaptive MLT faces, the equilibrium start, the drive's shells, potential and face sums (exact, `repro::HistSums`); the history picks its faces by global x1 index (each face once); the radial faces and centres come from the global x1 index under `<mesh>/layout_invariant` (spherical polar and cubed sphere); with `layout_tile_x1` bitwise to one MeshBlock along x1 (1, 2, 4 MeshBlocks, 1, 2, 4 ranks, restarts at cycle 0 and later: the tiny BSG, `star_small` and the RSG deck on a wedge); the cubed sphere keeps one MeshBlock along x1 (rad_vet), the drive and `mlt_closure = adaptive` need `layout_invariant`, `star_strip_bg` one MeshBlock along x1 (FATAL otherwise) (Jing-Ze Ma (with Claude Opus 5.5)) | `x1_blocks_star` (2 MeshBlocks along x1 vs 1, 2 ranks, restart; the drive's ledger on) |
+| several MeshBlocks along x1 on a Cartesian mesh (the slab) | the levels swept in turn as on wedges (`ScX1Hand`), the face sums of the boundary shells handed on (`ScSlabFaceX1`); x1 periodic: every pass from the periodic image handed over the wrap links (the other end's exit shells to the end levels' x1 ghosts); the geometry and the shadow gas by the cell's mesh index; bitwise to one MeshBlock with `layout_tile_x1` | `x1_blocks_cart` (open shadow and periodic radwave: 1 / 2 / 4 MeshBlocks and 2 ranks bitwise) |
+| `star_vet` (and its drive) with several MeshBlocks along x1 | spherical-polar wedges: the problem generator works on the global radial column (`x1rows::Column`, index i + nx1 lx1): the IC grid and its fine-grid margins, the balanced IC march, the thin-atmosphere module force, the frozen and adaptive MLT faces, the equilibrium start, the drive's shells, potential and face sums (exact, `repro::HistSums`); the history picks its faces by global x1 index (each face once); the radial faces and centres come from the global x1 index under `<mesh>/layout_invariant` (spherical polar and cubed sphere); with `layout_tile_x1` bitwise to one MeshBlock along x1 (1, 2, 4 MeshBlocks, 1, 2, 4 ranks, restarts at cycle 0 and later: the tiny BSG, `star_small` and the RSG deck on a wedge); the cubed sphere keeps one MeshBlock along x1 (rad_vet), the drive and `mlt_closure = adaptive` need `layout_invariant`, `star_strip_bg` one MeshBlock along x1 (FATAL otherwise) | `x1_blocks_star` (2 MeshBlocks along x1 vs 1, 2 ranks, restart; the drive's ledger on) |
 | radiation with MHD (`<mhd>` in place of `<hydro>`; `RadiationVet::EmagBuild` takes \|B\|^2/2 out of the gas energy) | accepted with the SDIRK2 stages of the stars (the stage-1 solve takes the field B^n + g (B* - B^n) through \|B\|^2/2, B* and the flux state's EMFs take the stage-2 CT update with the Heun weights; second order also where the exchange is stiff and with Ohmic and ambipolar diffusion explicit in the stages, `order_mhd`), tested on small boxes and shells of the three geometries with Ohmic and ambipolar diffusion, ideal and general EOS (`mhd_vet`, `mhd_geneos`, `mhd_equil`), linear waves (`mhd_radwave_sc`) and well-balanced envelopes (`mhd_wb`: a field's own J x B truncation is not withheld), a star only as a short test (star_vet on spherical polar with a weak seed field, smallest beta 1e5; `dfloor_flux_limit`, `floorcap_rho`, `dt_floor_courant` and the signal-speed taper as under `<hydro>`, `merge_lat_rc` FATAL), not with super-time-stepping; `<hydro>` and `<mhd>` together are FATAL | hydrodynamics only |
 
-## 3. Code map
+## 3. Layers: finer and coarser angles along the radius
+
+**The problem.** A wedge of a star needs fine angles only where it convects. On a uniform
+angular grid the arc length of a cell, $r\,\Delta\theta$, also shrinks inward, so the deepest
+cells, where nothing small happens, are the narrowest and set the time step. The blue
+supergiant deck (`inputs/stars/prod/bsg.athinput`) with 256 cells over 60 degrees would have
+cells of 1.63e10 cm along r but only 5.7e9 cm along theta at its inner face.
+
+**How it works.** `mesh/layer_f` cuts the mesh along x1 into layers. Each layer is a whole number
+of MeshBlock rows and has one lateral resolution of its own; neighbouring layers are equal or
+differ by a factor 2 in each lateral direction. Every MeshBlock has the same number of cells, so
+a coarse layer simply has fewer, wider MeshBlocks.
+
+The only new places are the x1 faces between two layers, where one coarse face covers 2 x 2 fine
+ones (2:1 faces). There is no coarse-fine boundary in theta or phi, and no corner between levels.
+
+- **Ghost cells.** The fine side reads the coarse cells with limited lateral slopes that keep each
+  coarse cell's mean. The coarse side reads the volume mean of the fine cells. Nothing is
+  interpolated along x1: a ghost cell is the other layer's own cell at its true radius.
+- **Fluxes.** The flux of a coarse face is the sum over its fine faces,
+  $A_c F_c = \sum_f A_f F_f$, and the flux of $m_\phi$ takes each face's mean lever arm
+  $\bar R_f$: $A_c \bar R_c F_c = \sum_f A_f \bar R_f F_f$. What leaves one layer enters the
+  next, so mass, energy, the radial momentum budget and the gas's $L_z$ close across the
+  interface.
+- **The implicit solve** has one energy flux per fine face and takes the same sums, so $E$ is
+  conserved there as well. The layers are solved together as one linear system.
+- **The rays** sweep the layers one after the other along x1, inward and then outward. At an
+  interface the last shell of one layer is handed to the next. Each interface has its own table of
+  how the cells of one side cover those of the other as seen along a ray, so no light is lost
+  or counted twice (to 1e-13 per shell and direction, test `ray_foot_layers`).
+
+**The bsg deck** (all values from the deck; 64^3 cells per MeshBlock):
+
+```
+nx1 = 320                         # 5 rows of 64 cells
+layer_f    = 2:1:2                # lateral coarsening of each layer, from x1min up
+layer_rows = 1:2:2                # MeshBlock rows of each layer
+layer_x1   = 2.43495e12:3.82635e12   # the two interfaces: 35 and 55 Rsun
+layer_order = column              # a rank's MeshBlocks span all rows of its columns
+```
+
+| layer | r [Rsun] | rows x 64 = cells along r | dr [Rsun] | lateral cells over 60 x 60 deg | MeshBlocks |
+|---|---|---|---|---|---|
+| 1 | 20-35 | 1 x 64 = 64 | 0.234 | 128 x 128 (`f` = 2) | 1 x 4 = 4 |
+| 2 | 35-55 | 2 x 64 = 128 | 0.156 | 256 x 256 (`f` = 1) | 2 x 16 = 32 |
+| 3 | 55-80 | 2 x 64 = 128 | 0.195 | 128 x 128 (`f` = 2) | 2 x 4 = 8 |
+
+A row count thus sets how finely a layer is cut along r: `layer_rows` gives each layer its own
+uniform dr, with any ratio between layers (1.5 and 1.25 here). The 44 MeshBlocks hold 11.5
+million cells, against 21.0 million for the same rows at full angles. Without `layer_rows` the
+interfaces must lie on the MeshBlock edges of the mesh's one radial grid, and `mesh/layer_f1` can
+coarsen x1 by factors of 2 (the two keys exclude each other).
+
+**Three ways to change the resolution:**
+
+| | `layer_f` (layers) | `hydro/merge_lat_rc`, `_f` (merged cells) | AthenaK's own refinement (`<mesh_refinement>`) |
+|---|---|---|---|
+| what changes | the grid itself: whole layers of MeshBlocks, fewer cells | only the gas: below a radius, groups of f x f lateral cells take one group value after every stage; the grid, the radiation and the rays stay fine | an octree of blocks, refined in all directions at once |
+| saves | cells, memory, time step | the time step only (the CFL condition takes the group's width) | cells, memory |
+| coarse-fine faces | x1 only | none (the group's own fluxes cancel) | all directions |
+| used by | bsg | t9, m35mms, m35zams, in the attached cells (section 4) | not available with `<rad_vet>` |
+
+**Not allowed** (the run stops and names the reason):
+- layers with `<mesh_refinement>`, with `merge_lat_rc`, `<radiation>`, `<hydro>` and `<mhd>`
+  together, particles, self-gravity, relativity, the shearing box, or the implicit transverse
+  conduction; a 1-D mesh;
+- factors that are not powers of 2, that jump by more than 2, or whose finest layer is not 1;
+- `layer_f1` with `layer_rows`; a periodic x1 whose first and last layers differ;
+- `merge_lat_rc` with `<mhd>`, with refinement or with `polar_ring_avg`, or groups that do not
+  fit into a MeshBlock.
+
+With several MeshBlocks along x1, as here, `mesh/layout_tile_x1` must be named (64 in the deck).
+Attached cells (section 4) can be a layer of their own: `layer_rows = 1:...`, `x1_head_n` = the
+MeshBlock's nx1 and the first `layer_x1` = `x1min`.
+
+**Tests.** `layer_rays` (restart bitwise), `ray_foot_layers` (light and uniform field across
+2:1 faces, 1 and 4 ranks and restart bitwise), `layer_face` (the radiation moves with the gas's
+own flux through the interface; energy, mass, $L_z$ with the ledger to 1e-13), `layer_limits`
+(the positivity limiters at the interfaces), `layer_spin` (no false rotation in the first coarse
+row of a small star), `layer_phi` (a mirror-symmetric field stays so on the layout 2:1:2).
+
+**Limits.**
+- `layer_lz` and the `dLz_gr` rows of `layer_sc6` ask for $L_z$ of gas + radiation to 1e-13
+  *without* the ledger. They are expected to fail in this version, without layers too, because
+  the $L_z$ of the thin share of the cell flux is booked in the ledger and not returned
+  (section 2, Angular momentum). With the ledger the sum is exact.
+- A layered cell costs more than a cell of a uniform mesh: 1.2 times on four A100
+  ([PERFORMANCE.md](PERFORMANCE.md), section 5).
+- An interface is a jump in resolution. Put it where the flow is smooth.
+
+## 4. The inner boundary: closed wall, damping, attached cells
+
+**The problem.** The decks cut the star far below the surface and replace the rest by a wall.
+Three things go wrong at such a wall if nothing is done. Waves and downdrafts reflect from it.
+The wall cell's own discretisation error pushes the gas. And a start column that is balanced
+only on paper, not on the grid, sends a kick through the star.
+
+**The closed wall.** No mass, energy or tangential momentum passes the inner face; only the
+pressure acts on it (`StarWallFlux`). The star's luminosity enters as radiation, as a fixed flux
+$F_{\rm in} = L/(4\pi r_{\rm wall}^2)$ (`rad_vet/implicit_flux_x1min`, with
+`implicit_bc_x1min = flux`). $r_{\rm wall}$ is the real inner face, so the value changes when
+cells are attached below the star.
+
+**The wall slope (`hydro/wall_wb_onesided`, default true).** The well-balanced hydrodynamics
+splits the gas into a hydrostatic background and a deviation, and reconstructs only the deviation.
+In the wall cell there is no neighbour below, and the usual limited slope becomes flat. That
+leaves a small unbalanced force, which shows up as a standing odd-even pattern of $v_r$. The wall
+cell c therefore takes its slope from the interior neighbour n alone. The gradient is measured
+twice, once against the background walked from the wall cell ($b_c$) and once against the one
+walked from the neighbour ($b_n$), and averaged:
+
+$$
+s = \frac{1}{2}\left[\frac{q_n - b_c(r_n)}{\Delta r} + \frac{b_n(r_c) - q_c}{\Delta r}\right].
+$$
+
+Both views see a real deviation alike. The error of the two background walks enters them with
+opposite signs and cancels to leading order. There is no limiter, because it would clip the
+smooth extremum that every wave has at a closed wall. In a pulse test against closed walls the
+error of the wall cell falls at order 2.0, against 1.2 with a limited slope.
+
+**The damping layer (`problem/star_damp_*`).** Next to the wall the gas is slowed down so that
+gravity waves sent inward are absorbed instead of reflected. With $r_d$ the top of the layer the
+rate is
+
+$$
+a(r) = g_{\max} N\,\sin^2\!\left(\frac{\pi}{2}\,\frac{r_d - r}{r_d - r_{\rm wall}}\right),
+$$
+
+zero with zero slope at $r_d$ and largest at the wall ($g_{\max} N$, with $N$ the buoyancy
+frequency there). In every hydro stage
+
+$$
+\frac{d(\rho\mathbf v)}{dt} = -a\,\rho\mathbf v,\qquad
+\frac{dq}{dt} = -a\,\bigl(q - \langle q\rangle\bigr),\quad q = \rho,\,U_E ,
+$$
+
+where $\langle q\rangle$ is the mean over the shell. The terms are integrated with exponentials,
+so a large rate does not limit the time step.
+
+- *Damped:* all three momentum components, and the sideways differences of density and gas energy.
+- *Not damped:* the shell means of density and energy, so every shell keeps its mass and
+  energy (the kinetic energy taken out stays as heat); the radiation $E$ and $\mathbf F$.
+
+The depth is counted in radial wavelengths of a gravity wave. A wave of degree $l$ and frequency
+$N/2$ has $\lambda_g = 2\pi r/(\sqrt{l(l+1)}\,\sqrt3)$; `star_damp_l = 16` picks the degree and
+`star_damp_d = 1.5` the number of wavelengths.
+
+**Inside or attached.** In bsg the layer lies inside the star's own grid. The other three stars
+need their grid for the star itself, so cells are attached *below* the original inner face:
+
+- `mesh/x1_head_n` cells of total depth `mesh/x1_head_d` [cm]. Their widths grow downward by a
+  constant factor. `x1min` keeps its meaning, and every face at and above it is unchanged to the
+  last bit. `mesh/nx1` and `meshblock/nx1` count the star's cells plus the attached ones.
+- `problem/star_damp_head = true` puts the damping layer exactly into the attached cells.
+- `hydro/merge_lat_rc` = `x1min` merges the gas sideways in the attached cells, by
+  `merge_lat_f`. Their smaller radius would otherwise cut the time step.
+
+| deck | where | cells | depth | dr, top to bottom [cm] | `star_damp_n` [1/s] | `star_damp_gmax` | `merge_lat_f` |
+|---|---|---|---|---|---|---|---|
+| bsg | inside | the lowest 28 of 320 | 4.59e11 cm = 1.5 $\lambda_g$ | 1.63e10 | 3.0e-5 | 3 | none (coarse layer) |
+| t9l62 | attached | 23 + 512 | 5.56e11 cm = 1.5 $\lambda_g$ | 1.2e10 - 4.2e10 | 2.17e-5 | 3 | 2 |
+| m35mms | attached | 44 + 336 | 2.23e11 cm = 1.5 $\lambda_g$ | 9.7e8 - 1.4e10 | 1.21e-4 | 3 | 4 |
+| m35zams | attached | 40 + 384 | 4.0e10 cm = 0.38 $\lambda_g$ | 2.4e8 - 2.6e9 | 3.74e-4 | 3 | 2 |
+
+**How fine the boundary cells must be: dr <= H_p/3 at the bottom.** A hydrostatic background
+walked across a cell is wrong by about $(\Delta r/H_p)^2$, with
+$H_p = p_{\rm gas}/(\rho\,(g - a_{\rm rad}))$ the scale height of the gas. A thick cell therefore
+starts with a small net force that has nothing to do with the star, and this force drives a flow
+that reaches the star's first cells. Measured on small pieces of the two decks (64 x 32 or 64 x 64
+lateral cells), at the start and after 10 steps:
+
+| star | attached cells | dr/H_p at the bottom | largest net force / g | largest mean $\lvert v_r\rvert$ there [cm/s] | in the star's first cell [cm/s] |
+|---|---|---|---|---|---|
+| t9 | 10 | 0.98 | 1.9e-4 * | 856 | 10.4 |
+| t9 | 16 | 0.52 | 6.1e-5 | 382 | 3.9 |
+| t9 | 23 | 0.31 | 1.4e-5 | 131 | 1.8 |
+| m35zams | 21 | 0.33 | 9.4e-5 * | not measured | not measured |
+| m35zams | 30 | 0.21 | 4.0e-5 | 33 | 0.06 |
+| m35zams | 40 | 0.14 | 1.8e-5 | 15 | 0.05 |
+
+(* with one round of the start's balance instead of three.) H_p/3 is a working rule, not a
+threshold: m35zams meets it with 21 cells and runs with 40. Look at the largest speed over *all*
+attached cells, not at the wall cell alone; with 10 cells on t9 the wall cell moved at 12 cm/s
+and the second cell at 856.
+
+**Why the rays skip the attached cells.** They are very opaque, so the closure there is the
+diffusion limit anyway (section 1, where the rays start). The ray cut gets a fixed lower bound
+of `x1_head_n` + `ray_cut_pad` cells. Below it there are no ray arrays and no ray tables, which
+saves memory. If the state ever asks for a deeper cut the run goes on with the bound and prints one
+warning. If a cell down there is thin at the start, the bound is not set.
+
+**The balanced start.** Damping cannot repair a start column that does not balance on the
+grid, so this belongs to the boundary as well. The deck's column is adjusted in two steps before
+the first time step.
+
+1. `star_ic_balance = true`, `star_ic_balance_t = newton` (the defaults): below an anchor cell (3
+   optical depths under the top) density and temperature are solved for all cells at once, so that
+   the code's own face fluxes carry $L$ and its own face pressures balance.
+   `star_ic_balance_pin = anchor` keeps the column's density and temperature at the anchor and
+   lets the wall adjust. `star_ic_aref_share = true` takes the radiative acceleration exactly as the
+   run will apply it to a cell; with the plain mean of the two faces the attached cells started
+   with a net force of 1.6e-2 g, with this key 7e-5 g. `star_ic_balance_ghost = true` (t9 and the
+   two m35 decks) lets the ghost cells follow, which balances the first face above the wall.
+2. `star_ic_equil = true`: the radiation is relaxed in the given gas, its force on every cell is
+   measured, and the density is integrated again from the wall outward against this force. The decks
+   do three rounds (`star_ic_equil_maxit = 3`) and end on an integration
+   (`star_ic_equil_last_march = true`). `star_ic_equil_accel = true` holds the measured
+   acceleration and not the force per volume, which matters in the optically thin top.
+
+What imbalance is left leaves the wall as one sound pulse and crosses the star. On m35zams its
+peak rms velocity at `x1min` was 533 cm/s with 21 attached cells and 49 cm/s with 40.
+
+**What to watch in the history file.** `L_bot`, the flux one cell above the wall, is *not* a
+diagnostic when cells are attached. It is the comoving flux $F - \tfrac43 v E$, and deep down $E$
+is so large that a tiny velocity matters: in the bottom cells of m35mms ($T$ = 5.9e6 K, $E$ =
+9.3e12 erg/cm^3, $F$ = 4.15e14 erg/cm^2/s) $\tfrac43 v E$ equals the whole flux at $v$ = 33 cm/s.
+Use `L_r0`, the same quantity at the star's original inner face `x1min`, and `v1sq_r0`, the mean
+$v_r^2$ of the cell above it. `L_r0 / L_in` should stay near 1. Both columns exist only with
+attached cells ([OUTPUTS.md](OUTPUTS.md)).
+
+**Tests.** `wb_star` (the balanced start of a small supergiant: $v_r/c_s$ <= 1e-3 in the interior
+after 20 steps, sideways <= 1e-7), `merge_lat` (merged cells keep mass, energy and angular
+momentum), `wb_sp`, `wb_cs` (an envelope at rest between walls).
+
+**Limits.**
+- No test of the suite covers `x1_head_*` or `star_damp_*`, and no run has yet measured how much
+  of a gravity wave the layer absorbs in a star. The runs show that it does no harm.
+- The layer takes out momentum and angular momentum. Their loss is not written to the $L_z$
+  ledger; with `hydro/p_ledger` it appears in the class `gap`.
+- `star_damp_n` is a fixed number from the start column. It does not follow the star.
+- `star_damp_*` and `merge_lat_rc` work with `<hydro>` only (FATAL with `<mhd>`).
+
+## 5. Time-dependent rays
+
+**The problem.** In optically thin gas light needs time to cross a cell, and the moments $E$ and
+$\mathbf F$ know this: their equations have time derivatives. If the Eddington tensor came from
+rays of a *steady* state, the closure would react at once where the moments react with a delay, and
+the step would be first order in time at best. So the rays carry the time derivative too.
+
+**One step of one ray.** Each direction $\hat n$ solves
+
+$$
+\frac1c\,\frac{\partial I}{\partial t} + \hat n\cdot\nabla I = \chi\,(S - I).
+$$
+
+Replace the time derivative by $q\,(I - I_*)$, where $I_*$ is a known combination of old
+intensities and $q = a_0/(c\,\Delta t)$. Along the segment of length $\Delta s$ that ends in a cell,
+the steady short characteristic gives $I_{\rm sc}$ (source linear in optical depth, entering
+intensity averaged over the upwind cells the ray covers). The time-dependent result is
+
+$$
+I = \frac{I_{\rm sc} + q\,l\,I_*}{1 + q\,l},\qquad
+l = \frac{1 - e^{-\chi\,\Delta s}}{\chi}.
+$$
+
+It is a weighted mean, so $I \ge 0$ always. For $\Delta t\to\infty$ it is the steady ray; in an
+opaque cell $l\to1/\chi$ and the old intensity loses its weight. It costs one more multiplication
+per cell and direction than a steady ray, plus the memory for $I_*$.
+
+**One sweep per step, second order.** A step has two implicit stages (SDIRK2), and each needs a
+closure at its own time: $t^n + \gamma\Delta t$ with $\gamma = 1 - 1/\sqrt2$, and $t^{n+1}$.
+
+| stage | closure from | rays swept |
+|---|---|---|
+| 1 | a straight line in time through the ray moments of the last two steps, at $t^n$ and $t^{n-1}$, extended to $t^n + \gamma\Delta t$ | no |
+| 2 | the rays themselves, swept once with the stage's first iterate of $E$, $T$ and $\mathbf F$, from $I^n$ and $I^{n-1}$ | once |
+
+The sweep of stage 2 is a BDF2 step, which is second order and needs two old levels. With
+$w = \Delta t/\Delta t_{\rm old}$ the ratio of this and the last time step,
+
+$$
+a_0 = \frac{1 + 2w}{1 + w},\qquad
+I_* = \frac{1}{a_0}\left[(1 + w)\,I^n - \frac{w^2}{1 + w}\,I^{n-1}\right].
+$$
+
+$I_*$ is set to 0 where it would be negative. The moments of this sweep are the closure of stage
+2 and, one step later, the newest point of the line for stage 1. When the step is accepted the
+swept intensities become $I^{n+1}$ and $I^n$ becomes the older level. A step that is retried
+never overwrites them.
+
+The line in stage 1 has two safeguards. It reaches at most 1.5 step lengths ahead, else the newest
+moments are held. Where the extended moments are not possible for any positive intensity, its
+slope is halved, shell by shell, until they are.
+
+**Start.** The first sweep of a fresh run is steady and gives $I^0$. The first step is a
+backward-Euler step, redone with the closure of its own end state until that settles (at most 20
+times). As long as the two old levels or the two old moment sets are missing, and for the two
+steps around a turn of a rotating ray set, both stages sweep ($q = 1/(c\,\gamma\,\Delta t)$,
+each from its own stage vector).
+
+**Where the rays are cut.** In opaque gas $I$ is known: it is the diffusion limit. So the sweep
+starts at a shell some way below the photosphere (section 1). The stored intensities cover the
+shells above the cut plus a margin of `ray_cut_pad` = 16 shells, and the cut moves by at
+most `ray_cut_step` = 8 shells per sweep, so it walks within the margin. A shell the sweep has not
+reached before starts from its source function.
+
+**What is kept, and where.**
+
+| array | size per cell | where |
+|---|---|---|
+| $I^n$ | one number per direction (126 in the decks) | GPU |
+| $I^{n-1}$ | the same | `rays_td_old = device` (default): GPU, and a third array for $I_*$ during the sweep; `host`: $I_*$ overwrites $I^{n-1}$ on the GPU and a copy in the host's memory serves a retry |
+| ray moments of three times | a few tens of numbers per time | GPU |
+| checkpoint for a retried step | the gas and radiation state, not the intensities | `time/dt_retry_host = false` (default): GPU; `true`: host |
+
+Both host keys give the same bits. They move memory off the GPU at the price of copies, which run in
+pieces behind the kernels. t9l62, the largest deck, uses both; the other three keep everything on
+the GPU.
+
+**Restart.** The restart file holds $I^n$ and $I^{n-1}$ for the stored shells, the time of
+$I^{n-1}$, the ray set they belong to, the last two moment sets with their times, and the ray cut
+with its counters. A restarted run therefore takes the same single sweep in its first step and
+continues bit for bit (`restart_sp`, `restart_cs`). The intensities are most of the file.
+
+**Keys.** `closure_builds = 1`, `closure_one = late` (the defaults, described here);
+`closure_builds = 2` sweeps in both stages every step, for comparison; `hrflux_rays_td_init`;
+`rays_td_old`; `ray_cut_*`. The production decks name only `rays_td_old`.
+
+**Tests.** `order_time`, `order_time_mixed`, `order_time_mid` and `order_steady` (order in
+time, section 2), `restart_*`, `dt_retry`, `rot_restart` (a turning set), `ray_foot_cut` (a moving
+cut).
+
+**Limits.**
+- The order in time is that of smooth solutions. A start far from equilibrium shows a first-order
+  transient; `order_steady` starts all its runs from one shared state for that reason.
+- The memory of two to three full sets of intensities dominates a star's GPU memory.
+- The intensities are stored on the directions of the set. When a rotating set turns, they are
+  interpolated onto the new directions.
+
+## 6. Mixed precision: the build with smaller rays
+
+**The problem.** Two sets of 126 intensities per cell are most of the memory and of the restart
+file. Storing them in single precision (4 bytes instead of 8) would halve that, but it breaks
+the second order in time.
+
+**Why plain floats fail.** The time derivative is a small difference of large numbers. As the time
+step shrinks, the change of $I$ in one step falls towards the last digit of a float (6e-8
+relative). In a slowly changing star the lost digits are not random: the same cell is rounded in
+the same direction step after step, so the errors add up, and there are more steps when the steps
+are smaller. The error then stops falling, or grows, where second order should make it four times
+smaller per halving. Measured on deck D, order of the finest pair of `order_time` (time step 1/128
+to 1/2048) in E, F and T:
+
+| storage | E | F | T |
+|---|---|---|---|
+| double | 1.91 | 1.96 | 1.97 |
+| 5 bytes (`Athena_VET_RAY_FLOAT=ON`) | 1.91 | 1.96 | 1.97 |
+| plain float throughout (a trial, not in the code) | 1.07 | 0.14 | 1.50 |
+
+**The 5-byte form (`PackReal`).** A float has 8 bits for the exponent and 23 for the mantissa. A
+fifth byte makes that 31 bits: the same range as a float, but a relative rounding error of 2.3e-10
+in place of 6e-8. The value is unpacked to a double before any arithmetic and packed again once when
+it is stored.
+
+| | `Athena_VET_RAY_FLOAT=OFF` (default) | `=ON` |
+|---|---|---|
+| gas, $E$, $\mathbf F$, the linear solve | double | double |
+| the sweep (all intensities while it runs) and the closure of the stage | double | double |
+| $I^n$, $I^{n-1}$, $I_*$ between sweeps | double | 5 bytes |
+| ray moments kept for the line in time | double | float |
+| the restart file | all double | intensities 5 bytes, kept moments float, the rest double |
+
+The moments may be floats because they only set the slope of the stage-1 line. The sweep itself
+must stay double: with rounded sweep intensities the first closure of the star decks did not settle.
+
+**Accuracy.** Against the double build, over 40 steps of narrower wedges of two star decks (without
+attached cells), the largest relative difference was 1.3e-7 in `L_int` and 8e-7 in `L_top` for
+t9l62, and 1.1e-5 and 1.3e-5 for bsg. For bsg that is the size of any rounding change: the double
+build with fused multiply-add differs from itself by 1.1e-5 and 1.4e-5. No longer comparison has been
+made.
+
+**Memory and file size.** One GPU's MeshBlock of t9l62 (both host keys on) on a GH200 needed 48.1
+GB in double and 40.4 GB with `ON` (48138 and 40414 MiB), at the same time
+per step. Restart file of the whole star:
+
+| build | size |
+|---|---|
+| double | 160 GB |
+| double, packed without loss (`<output>/compress = true`) | about 110 GB (estimate from the 0.69 measured on a small evolved piece) |
+| `ON` | about 95-105 GB (estimate) |
+
+**What cannot be mixed.** Choose the build at the start of a run and keep it.
+- A file written by the `ON` build is exact for it, so its restarts are bitwise. The double
+  build of the same code can read it and goes on in double, no longer bitwise.
+- Do not continue a double run with the `ON` build. The code does not refuse the file, but it
+  rounds the intensities when it loads them, so the run is not a continuation of the double one.
+- Older binaries that do not know the 5-byte form stop at such a file with a broken-header message.
+  The file is fine ([RUN.md](RUN.md), Size of the restart and snapshot files).
+- `ON` needs a double-precision build of AthenaK (not `Athena_SINGLE_PRECISION`).
+
+**Tests.** The suite runs with either build; `order_time`, `restart_sp` and `restart_cs` are the
+ones that decide. Its reference values were made with the double build.
+
+## 7. Code map
 
 ![One time step](figures/flow/step.svg)
 
@@ -666,7 +1081,7 @@ Start in `src/rad_vet/rad_vet_tasks.cpp`.  Outside `src/rad_vet`: `driver/driver
 (checkpoint), `utils/imex_sdirk2.hpp` (tableaux), `utils/repro_sum.hpp` (layout-invariant sums),
 `utils/x1_rows.hpp` (MeshBlock rows along x1), `bvals/physics/rad_vet_bcs.cpp`.
 
-## 4. How to cite
+## 8. How to cite
 
 - AthenaK: J. M. Stone et al. (2024), arXiv:2409.16053.
 - This radiation scheme: a method paper is in preparation; until it appears, cite this
