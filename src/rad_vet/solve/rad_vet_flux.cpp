@@ -636,8 +636,8 @@ void RadiationVet::FluxConeBook(const DvceArray5D<Real> &fx, const bool wb) {
 //! \brief at WriteBack: each face's F (CLF_N, WriteBack's f0x) is the energy flux Phi
 //! that moved E (CLF_PT; FaceFlux on physical faces), so the energy flux is the momentum
 //! F exactly; inner faces keep the telegraph branch's flux (HrBranch; w = 1: F) as the
-//! next step's memory F_v (CLF_N + 3), a converged solve's only; a sdirk2 stage's also its
-//! slope (CLF_KD, CLF_KD + 1), both tied across MeshBlock faces (CsFaceTie).
+//! next step's memory F_v (CLF_N + 3), a converged solve's only; a sdirk2 stage's also
+//! its slope (CLF_KD, CLF_KD + 1), both tied across MeshBlock faces (CsFaceTie).
 //! The gas's drag is HrCellFlux's (called before): the rows' with the thin share
 
 void RadiationVet::HrFaceF() {
