@@ -160,7 +160,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   star_gm_ = pin->GetReal("problem","star_gm");
   star_gmc_ = pin->DoesParameterExist("problem","star_gm_column") &&
               pin->GetBoolean("problem","star_gm_column");
-  star_rin_ = pmy_mesh_->mesh_size.x1min;
+  star_rin_ = pmy_mesh_->x1min_phys;   // (mesh/x1_head_*: below x1min)
   const Real rtop = pmy_mesh_->mesh_size.x1max;
   star_fin_ = pin->GetReal("rad_vet","implicit_flux_x1min");
   const std::string fn = pin->GetString("problem","star_ic_file");
@@ -366,7 +366,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   // diagnostic (output only): the code's T(rho, eint) of the column against the file's T
   // (column 6), over the mesh's radial range
   if (col.tcol_read && global_variable::my_rank == 0) {
-    const Real x1a = pmy_mesh_->mesh_size.x1min, x1b = pmy_mesh_->mesh_size.x1max;
+    const Real x1a = pmy_mesh_->x1min_phys, x1b = pmy_mesh_->mesh_size.x1max;
     Real tdm = 0.0, rdm = 0.0;
     for (int n=0; n<nf; ++n) {
       if (hr[n] < x1a || hr[n] > x1b) continue;
@@ -735,6 +735,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
               "problem/star_sponge_form = lawson to continue", __FILE__, __LINE__);
   }
   pin->GetOrAddString("problem","star_sponge_form","lawson");   // (recorded)
+  StarDampSetup(pin, pmy_mesh_);
   star_rtop_ = rtop;
   user_srcs_func = StarGravity;
   hydro::fofc_trial_src = StarGravMom;
@@ -749,6 +750,10 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   dtretry::RegisterValue("star_ad_tl", &star_ad_tl_);
   dtretry::RegisterValue("star_lsub", &star_lsub_);
   dtretry::RegisterView("star_fsub", &star_fsub_);
+  if (star_dmp_) {
+    dtretry::RegisterView("star_dmp_ema", &star_dmp_ema_);
+    dtretry::RegisterValue("star_dmp_ok", &star_dmp_ok_);
+  }
   if (star_mtc_ && star_ad_) {
     dtretry::RegisterView("star_tgp", &star_tgp_);
     dtretry::RegisterValue("star_tgp_ok", &star_tgp_ok_);
@@ -1007,6 +1012,11 @@ void StarGravity(Mesh *pm, const Real bdt) {
     StarSponge(pm, bdt);
     if (hdrv) de = htsum() - e0;
   }
+  if (star_dmp_) {
+    const Real e0 = hdrv ? htsum() : 0.0;
+    StarDamp(pm, bdt);
+    if (hdrv) de += htsum() - e0;
+  }
   if (hdrv) {stardrive::StageLedger(pm, bdt, de);}
 }
 
@@ -1086,6 +1096,160 @@ void StarSponge(Mesh *pm, const Real bdt) {
   });
   p_ledger::Mark(pm, sp ? "sponge_low" : "sponge");
   }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void StarDampSetup()
+//! \brief the damping layer's keys (problem/star_damp_n > 0 turns it on; nothing is
+//! recorded otherwise): star_damp_n = N at r_in [1/time], star_damp_gmax = the peak rate
+//! in N (3), star_damp_d = the depth in g-wave radial wavelengths lambda_g =
+//! 2 pi r_in/(sqrt(l(l+1)) sqrt(3)) of degree star_damp_l (16) at omega = N/2 (1.5),
+//! star_damp_tauf = the EMA time in g-wave periods 2 pi/(N/2) (5); star_damp_head =
+//! true: the layer is the geometric head below x1min (mesh/x1_head_*) instead.
+
+void StarDampSetup(ParameterInput *pin, Mesh *pm) {
+  star_dmp_ = pin->DoesParameterExist("problem", "star_damp_n") &&
+              pin->GetReal("problem", "star_damp_n") > 0.0;
+  if (!star_dmp_) return;
+  MeshBlockPack *pmbp = pm->pmb_pack;
+  if (pmbp->pmhd != nullptr) {
+    StarFatal("problem/star_damp_*: hydro only", __FILE__, __LINE__);
+  }
+  const Real bn = pin->GetReal("problem", "star_damp_n");
+  const Real gm = bn*pin->GetOrAddReal("problem", "star_damp_gmax", 3.0);
+  const Real dl = pin->GetOrAddReal("problem", "star_damp_d", 1.5);
+  const Real ld = pin->GetOrAddReal("problem", "star_damp_l", 16.0);
+  // star_damp_head = true: the layer is the mesh's geometric head (mesh/x1_head_*)
+  const bool dhd = pin->GetOrAddBoolean("problem", "star_damp_head", false);
+  star_dmp_tf_ = pin->GetOrAddReal("problem", "star_damp_tauf", 5.0)*4.0*M_PI/bn;
+  const Real rin = pm->x1min_phys;
+  const Real dd = dhd ? pm->mesh_size.x1min - rin
+                      : dl*2.0*M_PI*rin/(std::sqrt(ld*(ld + 1.0))*std::sqrt(3.0));
+  if (!(gm > 0.0) || !(dd > 0.0)) {
+    StarFatal("problem/star_damp_gmax and star_damp_d must be > 0", __FILE__, __LINE__);
+  }
+  // the radius of every global x1 index (each rank's rows, merged)
+  auto &indcs = pm->mb_indcs;
+  const int is = indcs.is, ie = indcs.ie, nx1b = indcs.nx1;
+  const int c1 = x1rows::Ie(pm) + 2;
+  auto hx = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmbp->pcoord->x1v);
+  auto hr = Kokkos::create_mirror_view_and_copy(HostMemSpace(), star_x1r_);
+  std::vector<Real> rg(c1, -1.0e300);
+  for (int m=0; m<pmbp->nmb_thispack; ++m) {
+    for (int i=is; i<=ie; ++i) {
+      const int g = i + nx1b*hr(m);
+      rg[g] = std::max(rg[g], hx(m,i));
+    }
+  }
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, rg.data(), c1, MPI_ATHENA_REAL, MPI_MAX, MPI_COMM_WORLD);
+#endif
+  star_dmp_rth_.assign(c1, 0.0);
+  star_dmp_g1_ = -1;
+  for (int g=is; g<c1; ++g) {
+    const Real r = rg[g];
+    if (r > -1.0e299 && r < rin + dd) {
+      star_dmp_rth_[g] = gm*SQR(std::sin(0.5*M_PI*(rin + dd - r)/dd));
+      star_dmp_g1_ = std::max(star_dmp_g1_, g);
+    }
+  }
+  if (star_dmp_g1_ < is) {
+    StarFatal("problem/star_damp_d: the layer holds no cell", __FILE__, __LINE__);
+  }
+  Kokkos::realloc(star_dmp_rt_, c1);
+  auto hrt = Kokkos::create_mirror_view(HostMemSpace(), star_dmp_rt_);
+  for (int g=0; g<c1; ++g) hrt(g) = star_dmp_rth_[g];
+  Kokkos::deep_copy(star_dmp_rt_, hrt);
+  Kokkos::realloc(star_dmp_ema_, 2, c1);
+  star_dmp_ok_ = 0.0;
+  if (global_variable::my_rank == 0) {
+    std::cout << "star_damp: layer r_in .. r_in + " << dd << " (" << star_dmp_g1_ - is + 1
+              << " cells), gmax " << gm << ", tau_f " << star_dmp_tf_ << std::endl;
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void StarDamp()
+//! \brief the damping layer (StarDampSetup), in the integrating-factor form of the
+//! SSP-RK stages as StarSponge: q -> q_ref + fa (q - q_ref) + fu (q^n - q_ref) with
+//! q_ref = 0 for the momenta and the EMA of the shell mean for rho, E.  The EMAs advance
+//! once per cycle, at its first stage, from that stage's shell means (exact shell sums).
+
+void StarDamp(Mesh *pm, const Real bdt) {
+  MeshBlockPack *pmbp = pm->pmb_pack;
+  auto *pvet = pmbp->pradvet;
+  auto &indcs = pm->mb_indcs;
+  const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
+  const int ks = indcs.ks, ke = indcs.ke, nmb = pmbp->nmb_thispack, nx1b = indcs.nx1;
+  radvet::FluidRef fl = radvet::FluidRef::Get(pmbp);
+  auto u0 = fl.u0, u1 = fl.u1;
+  auto &volume = pmbp->pcoord->volume;
+  auto x1r = star_x1r_;
+  auto rt = star_dmp_rt_;
+  auto ema = star_dmp_ema_;
+  const int g1 = star_dmp_g1_, c1 = rt.extent_int(0);
+  Real c = 0.0, cp = 0.0;
+  int s = -1;
+  for (int q = 0; q < pvet->fref_hnst && s < 0; ++q) {
+    cp = c;
+    c = pvet->fref_hgam0[q]*c + pvet->fref_hbeta[q];
+    if (std::abs(bdt - pvet->fref_hbeta[q]*pm->dt) <= 1.0e-12*bdt) s = q;
+  }
+  if (s < 0) StarFatal("the damping layer: no rk1/rk2/rk3 stage has this beta dt",
+                       __FILE__, __LINE__);
+  const Real ca = (c - cp)*pm->dt, cb = c*pm->dt, gw = 1.0 - pvet->fref_hgam0[s];
+  if (s == 0) {
+    // the shell sums of the layer (volume, rho, E) and the EMAs
+    std::vector<Real> rs;
+    repro::ShellSums("star_dmp_shell", 3, c1, nmb, ks, ke, js, je, is, g1,
+                     KOKKOS_LAMBDA(const int q, const int m, const int k, const int j,
+                                   const int g) {
+      const int i = g - nx1b*x1r(m);
+      if (i < is || i > ie) {return static_cast<Real>(0.0);}
+      const Real v = volume(m,k,j,i);
+      if (q == 0) {return v;}
+      return v*u0(m, (q == 1) ? IDN : IEN, k, j, i);
+    }, rs);
+    auto he = Kokkos::create_mirror_view_and_copy(HostMemSpace(), ema);
+    const Real w = 1.0 - std::exp(-pm->dt/star_dmp_tf_);
+    Real pe = 0.0, pmass = 0.0;
+    for (int g=is; g<=g1; ++g) {
+      const Real v = rs[g];
+      if (!(v > 0.0)) continue;
+      const Real dm = rs[static_cast<size_t>(c1) + g]/v;
+      const Real em = rs[2*static_cast<size_t>(c1) + g]/v;
+      if (star_dmp_ok_ == 0.0) {
+        he(0,g) = dm;
+        he(1,g) = em;
+      }
+      // the loss rates of this state (the lateral deviations sum to zero on a shell)
+      pmass += star_dmp_rth_[g]*v*(dm - he(0,g));
+      pe += star_dmp_rth_[g]*v*(em - he(1,g));
+      he(0,g) += w*(dm - he(0,g));
+      he(1,g) += w*(em - he(1,g));
+    }
+    star_dmp_ok_ = 1.0;
+    star_dmp_p_ = pe;
+    star_dmp_pm_ = pmass;
+    Kokkos::deep_copy(ema, he);
+  }
+  par_for("star_damp", DevExeSpace(), 0, nmb - 1, ks, ke, js, je, is, ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const int g = i + nx1b*x1r(m);
+    if (g > g1) return;
+    const Real a = rt(g);
+    if (!(a > 0.0)) return;
+    const Real f = exp(-ca*a), fu = (exp(-cb*a) - f)*gw;
+    // momenta to 0 (the kinetic energy removed stays in E: heat)
+    u0(m,IM1,k,j,i) = f*u0(m,IM1,k,j,i) + fu*u1(m,IM1,k,j,i);
+    u0(m,IM2,k,j,i) = f*u0(m,IM2,k,j,i) + fu*u1(m,IM2,k,j,i);
+    u0(m,IM3,k,j,i) = f*u0(m,IM3,k,j,i) + fu*u1(m,IM3,k,j,i);
+    // rho, E to the EMAs of their shell means
+    const Real rr = ema(0,g), er = ema(1,g);
+    u0(m,IDN,k,j,i) = rr + f*(u0(m,IDN,k,j,i) - rr) + fu*(u1(m,IDN,k,j,i) - rr);
+    u0(m,IEN,k,j,i) = er + f*(u0(m,IEN,k,j,i) - er) + fu*(u1(m,IEN,k,j,i) - er);
+  });
+  p_ledger::Mark(pm, "damp");
 }
 
 //----------------------------------------------------------------------------------------

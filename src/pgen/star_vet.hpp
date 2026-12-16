@@ -82,6 +82,19 @@ inline bool star_bhse_ = false;
 inline bool star_sp_rad_ = false;
 // star_sponge_dmax: the sponge also acts, at its full rate, on cells with rho below it
 inline Real star_sp_dmax_ = 0.0;
+// deviation-form Rayleigh damping layer above the inner wall (problem/star_damp_*,
+// default off; StarDamp): over r_in .. r_in + D the momenta relax to 0 (the kinetic
+// energy stays as heat) and rho, the total energy to an EMA (time tau_f) of their shell
+// means (the lateral deviations and the slow l = 0 part), at the rate
+// gmax sin^2(pi/2 (r_in + D - r)/D).  History: P_damp, Mdot_damp (Etot and mass loss
+// rates of the layer at the cycle's first stage).
+inline bool star_dmp_ = false;
+inline Real star_dmp_tf_ = 0.0, star_dmp_ok_ = 0.0;
+inline Real star_dmp_p_ = 0.0, star_dmp_pm_ = 0.0;
+inline int star_dmp_g1_ = -1;            // the layer's last global x1 index
+inline DvceArray1D<Real> star_dmp_rt_;   // the rate per global x1 index g = i + nx1 lx1
+inline DvceArray2D<Real> star_dmp_ema_;  // (2, g): the EMAs of <rho>, <E>
+inline std::vector<Real> star_dmp_rth_;  // (host copy of the rates)
 // problem/star_ic_balance: the discretely balanced initial cells (the global column:
 // all x1 cells incl. the end ghosts, index i + nx1 lx1; laterally uniform); rho and e_int
 // also of a seeded star_ic_profile (StarN2Compute)
@@ -544,6 +557,8 @@ Real StarKeCs(const Real m1, const Real m2, const Real m3, const Real d, const R
 }
 void StarGravity(Mesh *pm, const Real bdt);
 void StarSponge(Mesh *pm, const Real bdt);
+void StarDamp(Mesh *pm, const Real bdt);
+void StarDampSetup(ParameterInput *pin, Mesh *pm);
 void StarGravMom(MeshBlockPack *pmbp, const Real bdt, DvceArray5D<Real> &u,
                  const int il, const int iu, const int jl, const int ju, const int kl,
                  const int ku);

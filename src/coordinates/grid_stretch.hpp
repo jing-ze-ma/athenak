@@ -24,10 +24,13 @@
 #define NSTRETCH_R_PLAT (4*NSTRETCH_R_NPLAT)
 #define NSTRETCH_R_TAIL 3
 #define NSTRETCH_R_HEAD 5
+#define NSTRETCH_R_XHEAD 6
 #define NSTRETCH_R_POLY (NSTRETCH_R_PCOEF + 3*NSTRETCH_R_BUMP + NSTRETCH_R_PLAT + \
-                         NSTRETCH_R_TAIL + NSTRETCH_R_HEAD)
+                         NSTRETCH_R_TAIL + NSTRETCH_R_HEAD + NSTRETCH_R_XHEAD)
 #define NSTRETCH_R_TAIL_OFF (NSTRETCH_R_PCOEF + 3*NSTRETCH_R_BUMP + NSTRETCH_R_PLAT)
 #define NSTRETCH_R_HEAD_OFF (NSTRETCH_R_TAIL_OFF + NSTRETCH_R_TAIL)
+// the geometric head below x1min (mesh/x1_head_*, any radial map; ApplyRStretch)
+#define NSTRETCH_R_XHEAD_OFF (NSTRETCH_R_HEAD_OFF + NSTRETCH_R_HEAD)
 
 //----------------------------------------------------------------------------------------
 //! \fn Real LogCoshStable
@@ -138,13 +141,42 @@ void StretchRPoly(const Real *c, const Real r0, const Real r1, Real &r) {
 //! CellCenterX/LeftEdgeX.
 
 KOKKOS_INLINE_FUNCTION
-void ApplyRStretch(const bool str_r, const Real fstr_r, const bool str_rp, const Real *c,
-                   const Real r0, const Real r1, Real &r) {
+void ApplyRStretchBase(const bool str_r, const Real fstr_r, const bool str_rp,
+                       const Real *c, const Real r0, const Real r1, Real &r) {
   if (str_r) {
     StretchR(fstr_r, r0, r1, r);
   } else if (str_rp) {
     StretchRPoly(c, r0, r1, r);
   }
+}
+//! the geometric head below x1min (mesh/x1_head_n, _d, _ij; slots nh, ij, q, dr0, h):
+//! the unstretched position x (x1min + t h, h the first cell's unstretched width) maps
+//! to: t >= ij the radial map as without the head; nh <= t < ij the map's first ij
+//! cells compressed into ij - nh; t < nh nh cells below x1min whose widths grow by q
+//! per cell downward, the top one q dr0 (dr0 the first compressed cell), so that the
+//! physical inner face is x1min - dr0 q (q^nh - 1)/(q - 1) (the ghosts below it keep
+//! the bottom head cell's width)
+KOKKOS_INLINE_FUNCTION
+void ApplyRStretch(const bool str_r, const Real fstr_r, const bool str_rp, const Real *c,
+                   const Real r0, const Real r1, Real &r) {
+  const Real *xh = c + NSTRETCH_R_XHEAD_OFF;
+  if (xh[0] > 0.0) {
+    const Real nh = xh[0], ij = xh[1], q = xh[2], dr0 = xh[3], h = xh[4];
+    const Real t = (r - r0)/h;
+    if (t >= ij) {
+      ApplyRStretchBase(str_r, fstr_r, str_rp, c, r0, r1, r);
+    } else if (t >= nh) {
+      r = r0 + h*(t - nh)*ij/(ij - nh);
+      ApplyRStretchBase(str_r, fstr_r, str_rp, c, r0, r1, r);
+    } else {
+      // (the ghosts below the head: cells of the bottom head cell's width)
+      const Real k = fmin(nh - t, nh), kg = fmax(nh - t - nh, 0.0);
+      r = r0 - dr0*q*((q == 1.0) ? k : expm1(k*log(q))/(q - 1.0))
+          - kg*dr0*exp(nh*log(q));
+    }
+    return;
+  }
+  ApplyRStretchBase(str_r, fstr_r, str_rp, c, r0, r1, r);
 }
 
 //----------------------------------------------------------------------------------------
