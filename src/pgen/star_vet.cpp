@@ -785,6 +785,8 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
                 "module", __FILE__, __LINE__);
     }
     star_atp_ = atp && !global_variable::restart_run && wbdyn;
+    star_ash_ = pin->DoesParameterExist("problem","star_ic_aref_share") &&
+      pin->GetBoolean("problem","star_ic_aref_share");
     if (star_atp_) user_icpost_func = StarIcPost;
   }
   // problem/star_ic_equil (StarIcEquil): needs star_ic_balance, ic_rad, the WB pair, a
