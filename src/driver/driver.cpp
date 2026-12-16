@@ -796,7 +796,8 @@ void Driver::Execute(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
       for (int stage=1; stage<=(nexp_stages); ++stage) {
         hydro_stage(stage);
         if (vett2) {
-          if (!pvet->Time2Stage(this, stage)) {
+          if (!pvet->Time2Stage(this, stage) ||
+              (pdtr_ != nullptr && pdtr_->ForceStage(pmesh, stage) > 0)) {
             vett2fail = true;
             break;
           }

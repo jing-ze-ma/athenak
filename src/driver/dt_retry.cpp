@@ -471,6 +471,13 @@ DtRetry::DtRetry(ParameterInput *pin, Mesh *pm) {
     force_fac_ = pin->GetOrAddReal("time", "dt_retry_force_fac", 0.5);
     // dt_retry_force_redo (read only when named): the forced retry's redo is solved as
     // a failed step's (dtr_redo: clean strict), the twin of a real failure in the tests
+    // dt_retry_force_stage, _force_be (read only when named): ForceStage
+    if (pin->DoesParameterExist("time", "dt_retry_force_stage")) {
+      force_stage_ = pin->GetInteger("time", "dt_retry_force_stage");
+    }
+    if (pin->DoesParameterExist("time", "dt_retry_force_be")) {
+      force_be_ = pin->GetBoolean("time", "dt_retry_force_be");
+    }
     if (pin->DoesParameterExist("time", "dt_retry_force_redo")) {
       force_redo_ = pin->GetBoolean("time", "dt_retry_force_redo");
     }
@@ -707,6 +714,18 @@ void DtRetry::PutBack(const std::set<std::string> &names) {
     if (names.count(e->name) > 0) {e->Restore();}
   }
   Kokkos::fence();
+}
+
+//----------------------------------------------------------------------------------------
+int DtRetry::ForceStage(Mesh *pm, const int stage) {
+  if (!on || force_stage_ != stage || forced_done_ || pm->ncycle != force_cycle_) {
+    return 0;
+  }
+  forced_done_ = true;
+  if (force_be_) return 2;
+  pm->pmb_pack->pradvet->dtr_fail = true;
+  pm->pmb_pack->pradvet->dtr_why = 9;
+  return 1;
 }
 
 //----------------------------------------------------------------------------------------
