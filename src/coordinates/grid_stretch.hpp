@@ -151,7 +151,8 @@ void ApplyRStretchBase(const bool str_r, const Real fstr_r, const bool str_rp,
   }
 }
 //! the depth of nh head cells whose widths grow by q per cell from dr0 q
-//! (mesh/x1_head_*), and the q in [0.01, 100] that gives the depth dh (bisection on log q; 0: none does)
+//! (mesh/x1_head_*), and the q in [0.01, 100] that gives the depth dh
+//! (bisection on log q; 0: none does)
 inline Real XHeadDepth(const int nh, const Real dr0, const Real q) {
   return (q == 1.0) ? dr0*nh : dr0*q*std::expm1(nh*std::log(q))/(q - 1.0);
 }

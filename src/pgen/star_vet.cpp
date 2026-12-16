@@ -1224,8 +1224,8 @@ void StarWallCellCheck(const StarColumn &col, const int is) {
   if (global_variable::my_rank == 0 && !(hp > 0.0 && 3.0*dr <= hp)) {
     std::cout << "### WARNING star_vet: the wall cell is " << dr << " thick, " << dr/hp
               << " of the gas pressure scale height there (" << hp << "); above 1/3 it "
-              << "is out of balance by truncation and drives a circulation (more cells at "
-              << "the wall; with a head: mesh/x1_head_n)" << std::endl;
+              << "is out of balance by truncation and drives a circulation (more cells "
+              << "at the wall; with a head: mesh/x1_head_n)" << std::endl;
   }
 }
 

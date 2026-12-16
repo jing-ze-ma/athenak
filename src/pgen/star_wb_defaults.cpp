@@ -59,11 +59,13 @@ std::string Num(const Real x) {
 //! \brief the balanced start, one package on spherical polar: the newton balance pinned
 //! at the anchor with the run's own reference force and wall ghosts (star_ic_balance_pin
 //! = anchor, _aref_share, _ghost), then 3 rounds of star_ic_equil (last_march, accel).
+//! On the cubed sphere only the anchor and _aref_share: the RSG's steady start does not
+//! converge under star_ic_equil.
 //! Left out as a whole where the deck names another start (star_ic_balance = false,
 //! star_ic_balance_t other than newton); a named key that breaks a part of it stops the
 //! run unless the deck also names that part.
 
-void StarStartDefaults(ParameterInput *pin, const AddFn &add) {
+void StarStartDefaults(ParameterInput *pin, const AddFn &add, const bool sp) {
   const std::string pb = "problem";
   auto named = [&](const char *k) {return pin->DoesParameterExist("problem", k);};
   if (!pin->GetBoolean(pb, "star_ic_balance") ||
@@ -80,7 +82,7 @@ void StarStartDefaults(ParameterInput *pin, const AddFn &add) {
          "may not converge).  Leave star_ic_balance_pin out (anchor), or name "
          "problem/star_ic_aref_share too (false: the old reference force)");
   }
-  if (!named("star_ic_equil")) {
+  if (sp && !named("star_ic_equil")) {
     std::string bad;
     if (pin->GetString("rad_vet", "steady_init") != "steady") {
       bad = "rad_vet/steady_init = " + pin->GetString("rad_vet", "steady_init");
@@ -98,6 +100,7 @@ void StarStartDefaults(ParameterInput *pin, const AddFn &add) {
   }
   add(pb, "star_ic_balance_pin", "anchor", why);
   add(pb, "star_ic_aref_share", "true", why);
+  if (!sp) return;
   add(pb, "star_ic_balance_ghost", "true", why);
   add(pb, "star_ic_equil", "true", why);
   if (pin->GetBoolean(pb, "star_ic_equil")) {
@@ -182,10 +185,11 @@ int HeadCells(ParameterInput *pin, const ColumnFile &col, const Real dh) {
 //! problem/star_damp_head = true or mesh/x1_head_n > 0 (attached below x1min) or any
 //! other problem/star_damp_* key (inside); star_damp_n <= 0 named: no damping.  Attached:
 //! x1_head_d = 1.5 lambda_g (StarDampSetup's depth at x1min, with star_damp_d,
-//! star_damp_l where named); x1_head_n from HeadCells; the deck's nx1 is the star's own grid, so the
-//! head's cells are added to <mesh> and <meshblock>/nx1 -- unless x1_head_n and x1_head_d
-//! are both named (then nx1 holds them already; mesh/x1_head_add = true | false names the
-//! choice); hydro/merge_lat_f named alone merges the head (merge_lat_rc = x1min).
+//! star_damp_l where named); x1_head_n from HeadCells; the deck's nx1 is the star's own
+//! grid, so the head's cells are added to <mesh> and <meshblock>/nx1 -- unless x1_head_n
+//! and x1_head_d are both named (then nx1 holds them already; mesh/x1_head_add = true |
+//! false names the choice); hydro/merge_lat_f named alone merges the head (merge_lat_rc =
+//! x1min).
 //! Both: implicit_flux_x1min = the column's own F_r at the bottom of the mesh.
 //! star_damp_n itself needs the EOS: StarDampSetup.
 
@@ -216,8 +220,8 @@ void StarLayerDefaults(ParameterInput *pin, const AddFn &add) {
     if ((added && (n1 != b1 || named("mesh", "layer_f"))) || (!added && !nnamed)) {
       Stop("mesh/x1_head_*: the head's cells are counted and added to nx1 by default "
            "only with one MeshBlock along x1, no mesh/layer_f and no mesh/x1_head_add = "
-           "false.  Otherwise name mesh/x1_head_n, mesh/nx1 with the head's cells in it, and "
-           "mesh/x1_head_add = false");
+           "false.  Otherwise name mesh/x1_head_n, mesh/nx1 with the head's cells in it, "
+           "and mesh/x1_head_add = false");
     }
     if (!dnamed) {
       const Real dl = named("problem", "star_damp_d") ?
@@ -316,7 +320,7 @@ void PgenEarlyDefaults(ParameterInput *pin) {
   if (pin->GetBoolean("problem", "star_ic_balance")) {
     add("problem", "star_ic_balance_t", "newton");
   }
-  if (sp) StarStartDefaults(pin, addw);
+  StarStartDefaults(pin, addw, sp);
   if (named("rad_vet", "implicit_flux_x1min")) {
     add("rad_vet", "implicit_bc_x1min", "flux");
   }
