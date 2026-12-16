@@ -278,8 +278,15 @@ std::vector<char> StarAdaptiveRstWrite() {
     std::memcpy(out.data() + o + (na + 1)*sizeof(Real), &(kStarDicTag[0]),
                 sizeof(kStarDicTag));
   };
-  // the auto ramp's two numbers as the very last trailer
+  // the auto relax time (in front of the ramp's trailer) and the auto ramp's two numbers
+  // as the very last trailer
   auto rmp = [&out]() {
+    if (star_rlx_store_) {
+      const std::size_t o = out.size();
+      out.resize(o + sizeof(Real) + sizeof(kStarRlxTag));
+      std::memcpy(out.data() + o, &star_rlx_auto_, sizeof(Real));
+      std::memcpy(out.data() + o + sizeof(Real), &(kStarRlxTag[0]), sizeof(kStarRlxTag));
+    }
     if (!star_mr_store_) return;
     const Real w[2] = {star_mrs_, star_mrt_};
     const std::size_t o = out.size();
