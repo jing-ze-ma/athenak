@@ -60,6 +60,9 @@ struct Entry {
   virtual void SetGen(const std::int64_t *g) {(void) g;}   // write counter
   virtual void SetSkip(const bool *s) {(void) s;}   // no copy while *s (not written)
   virtual std::int64_t NSkip() const {return 0;}
+  // the step's register holds this member's checkpoint (Save takes no copy); ok = false:
+  // it will not in this step, the copy is taken now
+  virtual void SaveReg(const bool ok) {(void) ok;}
   virtual bool Differs() {return false;}   // audit: changed since Save (Views only)
   virtual void PoisonPrepare(bool whole) {(void) whole;}   // audit: before the put-back
   virtual void Poison() {}                 // audit: NaN where the attempt wrote
@@ -158,6 +161,9 @@ class DtRetry {
   bool on = false;
   // checkpoint at the top of a cycle (no-op when off)
   void Save(Mesh *pm);
+  // before the stage loop of a cycle's first attempt: the members the step's own copies
+  // of U^n hold (Registers); sd: the radiation's, only with the two sdirk2 stages
+  void SaveRest(const bool sd);
   // a module raised a failure in this cycle (MPI-consistent: the flags are set after
   // reductions on every rank)
   bool Failed(Mesh *pm);
@@ -174,6 +180,8 @@ class DtRetry {
 
  private:
   void Build(Mesh *pm);
+  void Registers(Mesh *pm);
+  std::string integ_;     // <time>/integrator
   bool built_ = false;
   bool all_views_ = false;
   bool clean_views_ = false;   // dt_retry_views = clean
