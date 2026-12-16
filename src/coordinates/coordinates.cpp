@@ -589,13 +589,8 @@ void Coordinates::CoordGnomonicEquiangle() {
       Real r_l = lay1 ? X1Face(x1t, m, i, is, ie, nx1b) : LeftEdgeX(i+i0, n1g, xa, xb);
       Real r_r = lay1 ? X1Face(x1t, m, i+1, is, ie, nx1b)
                       : LeftEdgeX(i+i0+1, n1g, xa, xb);
-      if (str_r_) {
-        StretchR(fstr_r_, rmin_, rmax_, r_l);
-        StretchR(fstr_r_, rmin_, rmax_, r_r);
-      } else if (str_rp_) {
-        StretchRPoly(cpoly_, rmin_, rmax_, r_l);
-        StretchRPoly(cpoly_, rmin_, rmax_, r_r);
-      }
+      ApplyRStretch(str_r_, fstr_r_, str_rp_, cpoly_, rmin_, rmax_, r_l);
+      ApplyRStretch(str_r_, fstr_r_, str_rp_, cpoly_, rmin_, rmax_, r_r);
       const Real q = r_l/r_r;
       x1v_(m,i) = 0.25*(q*q + 1.0)/((1.0/3.0)*(q*q + q + 1.0))*(r_r + r_l);
       xx1f_(m,i) = r_l;
@@ -655,15 +650,9 @@ void Coordinates::CoordGnomonicEquiangle() {
     Real r_l = lay1 ? X1Face(x1t, m, i, is, ie, nx1b) : LeftEdgeX(i+i0, n1g, xa, xb);
     Real r_r = lay1 ? X1Face(x1t, m, i+1, is, ie, nx1b) : LeftEdgeX(i+i0+1, n1g, xa, xb);
     // radial stretch
-    if (str_r_) {
-      StretchR(fstr_r_, rmin_, rmax_, r_c);
-      StretchR(fstr_r_, rmin_, rmax_, r_l);
-      StretchR(fstr_r_, rmin_, rmax_, r_r);
-    } else if (str_rp_) {
-      StretchRPoly(cpoly_, rmin_, rmax_, r_c);
-      StretchRPoly(cpoly_, rmin_, rmax_, r_l);
-      StretchRPoly(cpoly_, rmin_, rmax_, r_r);
-    }
+    ApplyRStretch(str_r_, fstr_r_, str_rp_, cpoly_, rmin_, rmax_, r_c);
+    ApplyRStretch(str_r_, fstr_r_, str_rp_, cpoly_, rmin_, rmax_, r_l);
+    ApplyRStretch(str_r_, fstr_r_, str_rp_, cpoly_, rmin_, rmax_, r_r);
     // cell centre at the volume centroid of the shell
     r_c = RadialCentroid(r_l, r_r);
 
@@ -770,11 +759,7 @@ void Coordinates::CoordGnomonicEquiangle() {
     Real r_cm = CellCenterX(i-1+i0, n1g, xa, xb);
     // radial centre-to-centre lengths use the stretched centroids
     Real r_lm = lay1 ? X1Face(x1t, m, i-1, is, ie, nx1b) : LeftEdgeX(i-1+i0, n1g, xa, xb);
-    if (str_r_) {
-      StretchR(fstr_r_, rmin_, rmax_, r_lm);
-    } else if (str_rp_) {
-      StretchRPoly(cpoly_, rmin_, rmax_, r_lm);
-    }
+    ApplyRStretch(str_r_, fstr_r_, str_rp_, cpoly_, rmin_, rmax_, r_lm);
     r_cm = RadialCentroid(r_lm, r_l);   // centroid of cell i-1
     Real xim  = M_PI/4.0 * CellCenterX(j-1-js, indcs.nx2, x2min, x2max);
     Real etam = M_PI/4.0 * CellCenterX(k-1-ks, indcs.nx3, x3min, x3max);
@@ -1481,15 +1466,9 @@ void Coordinates::CoordSphericalPolar() {
     r_l  = lay1 ? X1Face(x1t, m, i, is, ie, nx1b) : LeftEdgeX(i+i0, n1g, xa, xb);
     r_r  = lay1 ? X1Face(x1t, m, i+1, is, ie, nx1b) : LeftEdgeX(i+i0+1, n1g, xa, xb);
     // stretch the radial grid
-    if (str_r) {
-      StretchR(fstr_r,rmin,rmax,r_c);
-      StretchR(fstr_r,rmin,rmax,r_l);
-      StretchR(fstr_r,rmin,rmax,r_r);
-    } else if (str_rp) {
-      StretchRPoly(cpoly,rmin,rmax,r_c);
-      StretchRPoly(cpoly,rmin,rmax,r_l);
-      StretchRPoly(cpoly,rmin,rmax,r_r);
-    }
+    ApplyRStretch(str_r, fstr_r, str_rp, cpoly, rmin, rmax, r_c);
+    ApplyRStretch(str_r, fstr_r, str_rp, cpoly, rmin, rmax, r_l);
+    ApplyRStretch(str_r, fstr_r, str_rp, cpoly, rmin, rmax, r_r);
 
     // --- angles ---
     Real theta  = CellCenterX(j-js, indcs.nx2, size.d_view(m).x2min,

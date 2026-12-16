@@ -564,7 +564,7 @@ void StarSph1dColumn(ParameterInput *pin, Mesh *pm, const std::string &fn,
   const Real rph1 = frph();
   const double wsec = tw0.seconds();
   if (global_variable::my_rank == 0) {
-    const Real x1a = pm->mesh_size.x1min;
+    const Real x1a = pm->x1min_phys;
     Real emx = 0.0, tmx = 0.0, dmx = 0.0, rem = 0.0, rtm = 0.0, rdm = 0.0;
     for (int n=nb; n<nf; ++n) {
       if (hr[n] < x1a || hr[n] > rtop) continue;

@@ -241,6 +241,49 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
                         static_cast<Real>(dtretry::g_nretry) : 0.0;
   pdata->hdata[nb+21] = (global_variable::my_rank == 0) ?
                         static_cast<Real>(dtretry::g_ncap) : 0.0;
+  if (pm->use_x1_head) {
+    // mesh/x1_head_*: at the old inner face x1min (global face is + x1_head_n) the
+    // radiative L (as L_mid: the solve's energy flux, else F_0) and <v_r^2> of the cell
+    // above it (as v1sq_wall)
+    const int g0 = is + static_cast<int>(pm->fStretchRPoly[NSTRETCH_R_XHEAD_OFF]);
+    const int nmbh = pmbp->nmb_thispack;
+    Real sl = 0.0, sv = 0.0;
+    Kokkos::parallel_reduce("star_r0_l", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                            nmbh*nkji),
+    KOKKOS_LAMBDA(const int n, Real &a) {
+      const int m = n/nkji, k = ks + (n/nji) % nx3, j = js + (n/nx1) % nx2;
+      const int i = is + n % nx1;
+      if (i + nx1*x1r(m) != g0) return;
+      if (hpf) {
+        a += icc*pf1(m,0,k,j,i)*area1(m,k,j,i);
+      } else if (haveff) {
+        a += ff0(m,k,j,i)*area1(m,k,j,i);
+      }
+    }, sl);
+    Kokkos::parallel_reduce("star_r0_v", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                            nmbh*nkji),
+    KOKKOS_LAMBDA(const int n, Real &a) {
+      const int m = n/nkji, k = ks + (n/nji) % nx3, j = js + (n/nx1) % nx2;
+      const int i = is + n % nx1;
+      if (i + nx1*x1r(m) != g0) return;
+      a += SQR(w0(m,IVX,k,j,i))*inwall;
+    }, sv);
+    int n = pdata->nhist++;
+    pdata->label[n] = "L_r0";
+    pdata->hdata[n] = sl;
+    n = pdata->nhist++;
+    pdata->label[n] = "v1sq_r0";
+    pdata->hdata[n] = sv;
+  }
+  if (star_dmp_) {   // the damping layer's loss rates (global: rank 0 contributes)
+    const bool r0 = (global_variable::my_rank == 0);
+    int n = pdata->nhist++;
+    pdata->label[n] = "P_damp";
+    pdata->hdata[n] = r0 ? star_dmp_p_ : 0.0;
+    n = pdata->nhist++;
+    pdata->label[n] = "Mdot_damp";
+    pdata->hdata[n] = r0 ? star_dmp_pm_ : 0.0;
+  }
   p_ledger::Hist(pdata, pm);   // <hydro>/p_ledger: the momentum ledger's columns
 }
 
@@ -335,6 +378,8 @@ void StarFinal(ParameterInput *pin, Mesh *pm) {
   star_fsub_ = DvceArray1D<Real>();
   star_tgp_ = DvceArray1D<Real>();
   star_shs_ = DvceArray2D<Real>();
+  star_dmp_rt_ = DvceArray1D<Real>();
+  star_dmp_ema_ = DvceArray2D<Real>();
   star_be_ = DvceArray1D<Real>();
   star_phig_ = DvceArray1D<Real>();
   star_gmr_ = DvceArray1D<Real>();
