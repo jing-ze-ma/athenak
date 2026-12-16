@@ -442,6 +442,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_ring_act", vgd_ring_act);
   v.value("vgd_rg_lastx", vgd_rg_lastx);
   v.value("vgd_rg_lastx_e", vgd_rg_lastx_e);
+  v.value("vgd_io", vgd_io);
   v.value("vgd_rg_soff", vgd_rg_soff);
   v.value("vgd_rg_wfull", vgd_rg_wfull);
   v.value("vgd_rg_state", vgd_rg_state);

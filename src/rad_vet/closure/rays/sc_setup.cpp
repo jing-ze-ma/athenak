@@ -1368,6 +1368,11 @@ void RadiationVet::ScRagAlloc(ScRag &a) {
     }
   }
   }
+  // (the slabs of a block lie one after the other, shell by shell)
+  const size_t nsl = static_cast<size_t>(a.nmb)*c1;
+  vgd_io.resize(nsl + 1);
+  for (size_t q = 0; q < nsl; ++q) {vgd_io[q] = off_h(q/c1,q%c1);}
+  vgd_io[nsl] = vgd_ring ? vgd_io[nsl-1] + static_cast<int64_t>(a.n)*a.nx3*a.nx2 : tot;
   a.dummy = tot;
   Kokkos::deep_copy(a.off, off_h);
   Kokkos::deep_copy(a.wi, wi_h);

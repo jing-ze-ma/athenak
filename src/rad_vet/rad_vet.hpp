@@ -1025,6 +1025,8 @@ class RadiationVet {
   };
   using ScIView = ScRag;
   ScIView vgd_i;
+  std::vector<int64_t> vgd_io;   // (m c1 + i): vgd_i's slab starts (host; the compact
+                                 // slabs of a band ring), the last one's end at nmb c1
   void ScRagAlloc(ScRag &a);
   bool vgd_rag_said = false;
   // memory arena: the intensity arrays and the solve scratch dead across a ScBuild in
