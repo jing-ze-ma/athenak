@@ -150,11 +150,21 @@ int RadiationVet::Time2RstNch() {
 }
 
 // the channels Time2RstPack copies from float storage (HistReal): the extrap history
-// (the rays, PackReal, go as Real)
+// (the rays, PackReal: Time2RstBytes)
 bool RadiationVet::Time2RstFlt(const int ch) {
   const int nx = Time2RstNchWant() - RstNfv() - 6 - 2 - 2*RstNq();
   return sizeof(HistReal) < sizeof(Real) && cln_extrap && ch >= nx &&
          ch < nx + 2*RstNq();
+}
+
+// 5 for the stored rays I^n, I^{n-1} held as PackReal (not for a file's channels held as
+// Real before a build)
+int RadiationVet::Time2RstBytes(const int ch) {
+  if (Time2RstFlt(ch)) return 4;
+  const int q = ch - (Time2RstNchWant() - HrTdNch());
+  const bool ray = sizeof(RayReal) < sizeof(Real) && vgd_tds.is_allocated() && q >= 0 &&
+                   q < (cln_late ? 2 : 1)*vgd_n;
+  return ray ? static_cast<int>(sizeof(RayReal)) : static_cast<int>(sizeof(Real));
 }
 
 // m0 > 0 packs MeshBlocks m0 .. m0+nmb-1 into a(0 .. nmb-1) (per-MB staging)
