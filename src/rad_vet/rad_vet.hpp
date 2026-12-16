@@ -682,6 +682,13 @@ class RadiationVet {
   void WorstCell(const Real dnl, const Real dnl0);
   // clean_stag_xdonor: cross flux of the iterate as a donor-cell coefficient of its face
   bool cln_xd_on = false;
+  // DIAG (branch passdiag): RV_PT = 1 traces the limiting cells of each pass; RV_FZ a
+  // bit mask of lagged terms held from pass RV_FN on (1 dm and F, 2 donor q, 4 phi's
+  // rests dropped, 8 memory kappa at E_old, 16 dm only)
+  int pt_on = -1, pt_fz = 0, pt_fn = 3, pt_n = 0;
+  DvceArray5D<Real> pt_s;
+  void PassTraceSave(const int n);
+  void PassTrace(const SolvePass &p);
   bool cln_st7 = false;   // the operator's rows are 7-point (no cross factor, not cs)
   bool cln_fwq = false;   // RhsFaces left the pass's al, ar in CLF_QL, CLF_QL + 2
   // 3 slots: qL >= 0, qR <= 0, the lagged explicit flux; CLF_XC: C(E_k), C's last change

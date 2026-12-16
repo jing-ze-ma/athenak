@@ -15,6 +15,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <limits>
 #include <string>
 #include <utility>
@@ -122,6 +123,7 @@ static void VelocityCell(const SolveArgs &x, const SolveArgs &xh,
     for (int b = 0; b < 3; ++b) dn[b] = x.w(m,CLW_DM+b,k,j,i) + s[b];
   }
   for (int dir = 0; dir < 3; ++dir) {
+    if (x.fz & 16) dn[dir] = x.w(m,CLW_DM+dir,k,j,i);
     const Real dm = dn[dir];
     dv_max = fmax(dv_max, NanInf(fabs(dm - x.w(m,CLW_DM+dir,k,j,i))/d, dm, 0.0));
     x.w(m,CLW_DM+dir,k,j,i) = dm;
@@ -423,7 +425,8 @@ void RadiationVet::PassUpdate(SolvePass &p) {
   p.de = NewtonUpdate();
   if (cln_bon) p.tol_nl = cln_tolb;
   p.dv = 0.0;
-  if (cln_feedback) p.dv = VelocityUpdate();
+  const bool fzv = (pt_fz & 1) && t2_solve != VET_T2S_NONE && p.n >= pt_fn;
+  if (cln_feedback && !fzv) p.dv = VelocityUpdate();
 }
 
 //----------------------------------------------------------------------------------------
@@ -693,6 +696,122 @@ void RadiationVet::CopyIterate() {
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     w(m,CLW_X,k,j,i) = w(m,CLW_EK,k,j,i);
   });
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::PassTraceSave, PassTrace
+//! \brief DIAG: the iterate before a pass's updates; the limiting cells of the pass
+
+void RadiationVet::PassTraceSave(const int n) {
+  if (pt_on < 0) {
+    auto gi = [](const char *s, const int d) {
+      const char *c = std::getenv(s);
+      return c ? std::atoi(c) : d;
+    };
+    pt_on = gi("RV_PT", 0);
+    pt_fz = gi("RV_FZ", 0);
+    pt_fn = gi("RV_FN", 3);
+  }
+  if (!pt_on) return;
+  auto &u = cln_w.s;
+  if (pt_s.extent_int(0) == 0) {
+    pt_s = DvceArray5D<Real>("pt_s", u.extent(0), 6, u.extent(2), u.extent(3),
+                             u.extent(4));
+  }
+  auto w = cln_w;
+  auto s = pt_s;
+  par_for("pt_save", DevExeSpace(), 0, u.extent_int(0)-1, 0, u.extent_int(2)-1, 0,
+          u.extent_int(3)-1, 0, u.extent_int(4)-1,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    s(m,0,k,j,i) = w(m,CLW_EK,k,j,i);
+    s(m,1,k,j,i) = w(m,CLW_T,k,j,i);
+    for (int c = 0; c < 3; ++c) s(m,2+c,k,j,i) = w(m,CLW_DM+c,k,j,i);
+  });
+}
+
+void RadiationVet::PassTrace(const SolvePass &p) {
+  if (!pt_on || t2_solve == VET_T2S_NONE) return;
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int ni = id.nx1, nji = id.nx2*ni, nkji = id.nx3*nji, is = id.is, js = id.js;
+  const int ks = id.ks, nt = pmy_pack->nmb_thispack*nkji;
+  auto w = cln_w;
+  auto s = pt_s;
+  auto op = opac;
+  auto uh = FluidRef::Get(pmy_pack).u0;
+  auto eos = FluidRef::Get(pmy_pack).eos;
+  SolveArgs x = MakeArgs();
+  const Real frho = fcap_rho;
+  const bool bon = cln_bon;
+  const char *nm[4] = {"E ", "eg", "vS", "vF"};
+  for (int t = 0; t < 4; ++t) {
+    Kokkos::MaxLoc<Real,int>::value_type ml;
+    Real cnt = 0.0;
+    const Real tol = (t < 2) ? p.tol_nl : fmax(p.tol_nl, cln_dvtol);
+    Real vm = 1.0;
+    auto val = KOKKOS_LAMBDA(const int q, const bool ref) {
+      const int m = q/nkji, k = ks + (q%nkji)/nji, j = js + (q%nji)/ni, i = is + q%ni;
+      const Real d = uh(m,IDN,k,j,i);
+      if (t == 0) {
+        return fabs(w(m,CLW_EK,k,j,i) - s(m,0,k,j,i))/
+               (bon ? w(m,CLW_SE,k,j,i) : fmax(fabs(w(m,CLW_EK,k,j,i)), 1.0e-300));
+      }
+      if (t == 1) {
+        Real e1, e0, pp, cr, ct, cv;
+        eos.ThermoAt(d, w(m,CLW_T,k,j,i), e1, pp, cr, ct, cv);
+        eos.ThermoAt(d, s(m,1,k,j,i), e0, pp, cr, ct, cv);
+        return fabs(e1 - e0)/(bon ? w(m,CLW_SG,k,j,i) : fmax(e1, e0));
+      }
+      if ((d < frho) != (t == 3)) return 0.0;
+      Real a = 0.0, pg[3];
+      FaceFrameGasMomentum(x, uh, m, k, j, i, pg);
+      for (int c = 0; c < 3; ++c) {
+        a = ref ? a + SQR((pg[c] + w(m,CLW_DM+c,k,j,i))/d)
+                : fmax(a, fabs(w(m,CLW_DM+c,k,j,i) - s(m,2+c,k,j,i))/d);
+      }
+      return ref ? sqrt(a) : a;
+    };
+    if (t >= 2) {
+      Kokkos::parallel_reduce("pt_v", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt),
+      KOKKOS_LAMBDA(const int q, Real &a) {a = fmax(a, val(q, true));},
+      Kokkos::Max<Real>(vm));
+      vm = fmax(GlobalReduce(vm, true), 1.0e-300);
+    }
+    Kokkos::parallel_reduce("pt_l", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt),
+    KOKKOS_LAMBDA(const int q, Kokkos::MaxLoc<Real,int>::value_type &v, Real &n) {
+      const Real d = val(q, false)/vm;
+      if (d > v.val) {v.val = d; v.loc = q;}
+      if (d > tol) n += 1.0;
+    }, Kokkos::MaxLoc<Real,int>(ml), cnt);
+    const Real gm = GlobalReduce(ml.val, true);
+    cnt = GlobalReduce(cnt, false);
+    if (ml.loc < 0 || ml.val < gm || !(gm > 0.0)) continue;
+    const int q = ml.loc, m = q/nkji, k = ks + (q%nkji)/nji, j = js + (q%nji)/ni;
+    const int i = is + q%ni;
+    DvceArray1D<Real> cv("pt_c", 14);
+    par_for("pt_cell", DevExeSpace(), 0, 0, KOKKOS_LAMBDA(const int) {
+      cv(0) = uh(m,IDN,k,j,i);
+      cv(1) = w(m,CLW_T,k,j,i);
+      cv(2) = w(m,CLW_EK,k,j,i);
+      cv(3) = w(m,CLW_EO,k,j,i);
+      cv(4) = x.h*x.c*op(m,VET_OP_T,k,j,i);
+      cv(5) = x.h*x.c*op(m,VET_OP_E,k,j,i);
+      cv(6) = op(m,VET_OP_T,k,j,i)*(x.x1f(m,i+1) - x.x1f(m,i));
+      cv(7) = x.fc[0](m,CLF_W,k,j,i);
+      cv(8) = x.fc[1](m,CLF_W,k,j,i);
+      cv(9) = w(m,CLW_RY,k,j,i);
+      cv(10) = w(m,CLW_PD,k,j,i);
+      for (int c = 0; c < 3; ++c) cv(11+c) = (w(m,CLW_DM+c,k,j,i) - s(m,2+c,k,j,i))/
+                                             cv(0);
+    });
+    auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), cv);
+    std::printf("PT c %d s %d p %d it %d %s%s | %s %.2e n>tol %.0f (tol %.1e) | g %d k %d j %d i %d "
+                "rho %.2e T %.3e E/Eo-1 %.1e hcX %.1e hcE %.1e tau %.1e w1 %.2f w2 %.2f "
+                "RY %.2e PD %.1e dv %.1e %.1e %.1e vm %.1e\n",
+                pmy_pack->pmesh->ncycle, t2_solve, p.n, p.nit, p.clos ? "C" : "-",
+                p.opr ? "O" : "-", nm[t], gm, cnt, tol, pmy_pack->pmb->mb_gid.h_view(m),
+                k-ks, j-js, i-is, h(0), h(1), h(2)/h(3) - 1.0, h(4), h(5), h(6), h(7),
+                h(8), h(9), h(10), h(11), h(12), h(13), vm);
+  }
 }
 
 //----------------------------------------------------------------------------------------

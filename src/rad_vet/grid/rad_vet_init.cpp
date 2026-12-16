@@ -246,6 +246,7 @@ SolveArgs RadiationVet::MakeArgs() {
               ((bc[s] == VET_IBC_OUTFLOW) ? VET_IBC_MARSHAK : bc[s]);
   }
   x.rfl = false;
+  x.fz = (pt_fz && t2_solve != VET_T2S_NONE && pt_n >= pt_fn) ? pt_fz : 0;
   for (int s = 0; s < 6; ++s) x.rfl = x.rfl || x.bc[s] == VET_IBC_REFLECT;
   x.iflux[0] = iflux_x1min;
   x.iflux[1] = iflux_x1max;
