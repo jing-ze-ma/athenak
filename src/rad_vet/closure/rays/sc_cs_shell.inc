@@ -146,7 +146,7 @@
             const int idd = (typ == 1 && id2 >= is && id2 <= ie) ? id2 : i;
             iv = ScSegFinish(acc, rdo, rdi, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0,
                              s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
-                             idd, nullptr);
+                             idd, nullptr, wk_);
           }
         }
         iv = tdk_.Step(iv, ch0, ds, s0, m, d, k, j, i);   // (the TD rays, ScTdK)

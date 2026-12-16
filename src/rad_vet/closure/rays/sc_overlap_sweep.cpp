@@ -88,6 +88,7 @@ struct ScOvSolve {
   ScOvRd rd;
   decltype(RadiationVet::ScMrTab::c) br;
   bool fsw;   // surface moments: the mixed rows' FootSurf (outward)
+  bool wk;    // ray_walk: the path through the own shell (ScSegFinish)
 
   KOKKOS_INLINE_FUNCTION
   void operator()(const int c) const {
@@ -166,7 +167,7 @@ struct ScOvSolve {
     const Real iv = ScSegFinish(st, fI, fI, fC, nullptr, g.iu, k, j, i,
                                 fo, ivg, chu, su, ch0, s0, g.ds, g.dso,
                                 true, spe, g.typ, 1, 0, g.p2, rf, g.zr, 0, g.iu, i,
-                                nullptr);
+                                nullptr, wk);
     vi(m,d,k,j,i) = tdk.Step(iv, ch0, g.ds, s0, m, d, k, j, i);
   }
 };
@@ -323,7 +324,7 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe) {
   const ScOvSolve s{edge, ScDop(), spe, n, nkj, nx2, wb, c2, c3, i, (iu % (2*kPl))*np,
                     (i % (2*kPl))*np, (i % (2*kPl))*no, vgd_shl[pp], vgd_edl, vgd_edn,
                     T.p, T.o, OvRay(this, pmy_pack, inw), vgd_i, ScTd(), vgd_ov->Get(pp),
-                    ScOvReader(), vgd_mrt.c, vgd_ov->sw};
+                    ScOvReader(), vgd_mrt.c, vgd_ov->sw, cln_walk};
   const int c0 = vgd_shlv[pp][lv], c1 = vgd_shlv[pp][lv+1];
 #if defined(KOKKOS_ENABLE_CUDA) && !defined(ATHENA_LB_SCOV) && \
     defined(KOKKOS_ARCH_HOPPER90)

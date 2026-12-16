@@ -70,6 +70,7 @@ void RadiationVet::ScCsSweep() {
   const bool dop_ = cln_feedback && vray_bf.extent_int(0) > 0;
   const int bko = indcs.ks - wb, bjo = indcs.js - wb;   // (band -> mesh index)
   auto vi_ = vgd_i;
+  const bool wk_ = cln_walk;
   const ScTdK tdk_ = ScTd();   // (the TD rays: the point step, q = 0 steady)
   auto dir_ = vgd_dir;
   auto cnt_ = vray_cnt;

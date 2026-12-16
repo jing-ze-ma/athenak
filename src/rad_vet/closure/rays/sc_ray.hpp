@@ -236,7 +236,7 @@ Real ScEdgeShare(const A &acc, const FC &fC, const int iu) {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn ScSegFinish
+//! \fn ScSegLine
 //! \brief closing segment from the upwind point (ivu, chu, su; ivu < 0: none) to the
 //! cell (ch0, s0) over chord ds (own part dso):
 //!  - jump (spe >= 2), turned ray below inner face rfi: piecewise constant per cell
@@ -249,7 +249,7 @@ Real ScEdgeShare(const A &acc, const FC &fC, const int iu) {
 //! fG, ivg: fI, ivu at the foot of S (VetSegSplit's ig)
 template <typename A, typename FI, typename FG, typename FC>
 KOKKOS_INLINE_FUNCTION
-Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
+Real ScSegLine(const A &acc, const FI &fI, const FG &fG, const FC &fC,
                  const bool *ok, const int iu, const int k, const int j, const int i,
                  const Real ivu, const Real ivg, const Real chu, const Real su,
                  const Real ch0, const Real s0, const Real ds, const Real dso,
@@ -326,6 +326,74 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
     if (ifc != nullptr) {*ifc = (1.0 - fe)*(*ifc) + fe*fcc;}
     v = (1.0 - fe)*v + fe*vc;
   }
+  return v;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn ScSegFinish
+//! \brief ScSegLine, and with wk (ray_walk) the ray's path through its OWN shell where it
+//! leaves the cell through a side face before the shell's: the side cells with their own
+//! chi and S (constant in each), from the shell's face to the centre; one crossing per
+//! side axis, the rest of the path in the last cell.  Blended with ScSegLine by the share
+//! f = 1 - exp(-d^2), d^2 = (d ln chi)^2 + (d ln S)^2 of the side cell that differs most:
+//! O(dx^2) in smooth gas, 1 at a surface.  The lateral index along the ray is linear to
+//! its foot (the stencil's), in every geometry
+template <typename A, typename FI, typename FG, typename FC>
+KOKKOS_INLINE_FUNCTION
+Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
+                 const bool *ok, const int iu, const int k, const int j, const int i,
+                 const Real ivu, const Real ivg, const Real chu, const Real su,
+                 const Real ch0, const Real s0, const Real ds, const Real dso,
+                 const bool spl, const int spe, const int typ,
+                 const int l, const int lcut, const Real p2, const Real rfi,
+                 const Real zr, const int vim, const int iuu, const int idd,
+                 Real *ifc = nullptr, const bool wk = false) {
+  Real v = ScSegLine(acc, fI, fG, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0, s0, ds,
+                     dso, spl, spe, typ, l, lcut, p2, rfi, zr, vim, iuu, idd, ifc);
+  if (!wk || typ != 1 || !spl || !(dso > 0.0)) {return v;}
+  const Real dj = acc.Interp([&](const int, const int jj) {return Real(jj);}) - j;
+  const Real dk = acc.Interp([&](const int kk, const int) {return Real(kk);}) - k;
+  // (the path to the side faces, half a cell away)
+  Real tj = 0.5*ds/fmax(fabs(dj), 1.0e-30), tk = 0.5*ds/fmax(fabs(dk), 1.0e-30);
+  const Real h0 = fmin(tj, tk);
+  if (!(h0 < dso)) {return v;}
+  constexpr int nc = 2;
+  Real len[nc], lc[nc], sc[nc];
+  int n = 0, jj = j, kk = k;
+  Real pos = h0, d = 0.0;
+  const Real l0 = fC(0, k, j, i), m0 = fC(1, k, j, i);
+  while (n < nc && pos < dso) {
+    if (tj <= tk) {
+      jj += (dj > 0.0) ? 1 : -1;
+      tj = 1.0e300;
+    } else {
+      kk += (dk > 0.0) ? 1 : -1;
+      tk = 1.0e300;
+    }
+    const Real e = fmin(fmin(tj, tk), dso);
+    len[n] = e - pos;
+    lc[n] = fC(0, kk, jj, i);
+    sc[n] = fC(1, kk, jj, i);
+    d = fmax(d, SQR(lc[n] - l0) + SQR(sc[n] - m0));
+    pos = e;
+    ++n;
+  }
+  const Real f = -expm1(-d);
+  if (!(f > 0.0)) {return v;}
+  // the shell's face: the upwind shell's part toward the last side cell
+  Real ia = 0.0;
+  const Real sl = exp(sc[n-1]);
+  VetSegSplit((ivu < 0.0) ? su : ivu, (ivg < 0.0) ? su : ivg, su, sl, chu*(ds - dso),
+              exp(lc[n-1])*len[n-1], spe, &ia);
+  ia = ScPos(ia);
+  const Real iw = ia;
+  for (int q = n - 1; q >= 0; --q) {
+    const Real ex = exp(-exp(lc[q])*len[q]);
+    ia = ia*ex + exp(sc[q])*(1.0 - ex);
+  }
+  const Real ex0 = exp(-ch0*h0);
+  v = (1.0 - f)*v + f*(ia*ex0 + s0*(1.0 - ex0));
+  if (ifc != nullptr) {*ifc = (1.0 - f)*(*ifc) + f*iw;}
   return v;
 }
 

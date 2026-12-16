@@ -273,6 +273,9 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // thick cells the centre misses a third of it (3-D opaque spheres: E 10-13 % high)
     if (named("face_in")) cln_fin = pin->GetBoolean("rad_vet","face_in");
     cln_fin_ch = cln_fin ? CLN_NFI : 0;
+    // ray_walk (read only when named, false = off): a ray's path through the side cells
+    // of its own shell, with their chi and S (ScSegFinish)
+    if (named("ray_walk")) cln_walk = pin->GetBoolean("rad_vet","ray_walk");
     for (auto &b : pin->block) {
       if (b.block_name != "rad_vet") continue;
       for (auto &l : b.line) {
