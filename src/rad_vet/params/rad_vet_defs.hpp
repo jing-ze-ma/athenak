@@ -164,28 +164,6 @@ constexpr int VETRAY_F1  = 41;
 constexpr int VETRAY_FX  = 45;
 constexpr int VETRAY_F3  = 49;
 constexpr int VETRAY_NFS = 16;  // the face sums F2, F1, FX, F3
-// a double of a float's sign and exponent and 31 mantissa bits as 5 bytes, low byte
-// first, and back: exact for such values (magnitudes below 2^-126: 0)
-struct Rst40 {
-  static void Put(const double v, unsigned char *p) {
-    std::uint64_t u;
-    std::memcpy(&u, &v, 8);
-    const std::uint64_t s = (u >> 63) << 39;
-    u &= 0x7fffffffffffffffULL;
-    const std::int64_t e = static_cast<std::int64_t>(u >> 52) - 896;
-    u = (e <= 0) ? s : s | ((e >= 255) ? 0x7fffffffffULL : (u - (896ULL << 52)) >> 21);
-    for (int b = 0; b < 5; ++b) p[b] = static_cast<unsigned char>(u >> (8*b));
-  }
-  static double Get(const unsigned char *p) {
-    std::uint64_t u = 0;
-    for (int b = 0; b < 5; ++b) u |= static_cast<std::uint64_t>(p[b]) << (8*b);
-    const std::uint64_t a = u & 0x7fffffffffULL;
-    u = ((u >> 39) << 63) | ((a == 0) ? 0 : (a << 21) + (896ULL << 52));
-    double v;
-    std::memcpy(&v, &u, 8);
-    return v;
-  }
-};
 // extra vgd_hr components of the vet_gd thin switch (ScHalfRange)
 constexpr int VET_VGD_HRC1 = 6;     // C1 = sum w |I - S| / J
 constexpr int VET_VGD_HREP = 7;     // eps = min(kappa_P/chi, 1) (1 where chi = 0)
@@ -254,10 +232,25 @@ struct PackReal {
     u = (e <= 0) ? 0 : ((e >= 255) ? 0x7fffffffffULL : ((u - (896ULL << 52)) >> 21));
     Put(u | ((w >> 63) << 39));
   }
-  KOKKOS_FORCEINLINE_FUNCTION operator Real() const {
+  KOKKOS_FORCEINLINE_FUNCTION operator Real() const {return Get();}
+  KOKKOS_FORCEINLINE_FUNCTION double Get() const {
     const std::uint64_t u = Bits(), a = u & 0x7fffffffffULL;
     return Kokkos::bit_cast<double>(((a == 0) ? 0 : ((a << 21) + (896ULL << 52))) |
                                     ((u >> 39) << 63));
+  }
+};
+
+// a restart channel's 5 bytes (Time2RstBytes; exact for PackReal's values)
+struct Rst40 {
+  static void Put(const double v, unsigned char *p) {
+    PackReal x;
+    x.Set(v);
+    std::memcpy(p, x.b, 5);
+  }
+  static double Get(const unsigned char *p) {
+    PackReal x;
+    std::memcpy(x.b, p, 5);
+    return x.Get();
   }
 };
 
