@@ -84,16 +84,12 @@ inline bool star_sp_rad_ = false;
 inline Real star_sp_dmax_ = 0.0;
 // deviation-form Rayleigh damping layer above the inner wall (problem/star_damp_*,
 // default off; StarDamp): over r_in .. r_in + D the momenta relax to 0 (the kinetic
-// energy stays as heat) and rho, the total energy to an EMA (time tau_f) of their shell
-// means (the lateral deviations and the slow l = 0 part), at the rate
-// gmax sin^2(pi/2 (r_in + D - r)/D).  History: P_damp, Mdot_damp (Etot and mass loss
-// rates of the layer at the cycle's first stage).
+// energy stays as heat) and the lateral deviations of rho and the total energy from their
+// shell means to 0 (the means, so every shell's mass and energy, are kept), at the rate
+// gmax sin^2(pi/2 (r_in + D - r)/D)
 inline bool star_dmp_ = false;
-inline Real star_dmp_tf_ = 0.0, star_dmp_ok_ = 0.0;
-inline Real star_dmp_p_ = 0.0, star_dmp_pm_ = 0.0;
 inline int star_dmp_g1_ = -1;            // the layer's last global x1 index
 inline DvceArray1D<Real> star_dmp_rt_;   // the rate per global x1 index g = i + nx1 lx1
-inline DvceArray2D<Real> star_dmp_ema_;  // (2, g): the EMAs of <rho>, <E>
 inline std::vector<Real> star_dmp_rth_;  // (host copy of the rates)
 // problem/star_ic_balance: the discretely balanced initial cells (the global column:
 // all x1 cells incl. the end ghosts, index i + nx1 lx1; laterally uniform); rho and e_int

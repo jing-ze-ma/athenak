@@ -277,15 +277,6 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
     pdata->label[n] = "v1sq_r0";
     pdata->hdata[n] = sv;
   }
-  if (star_dmp_) {   // the damping layer's loss rates (global: rank 0 contributes)
-    const bool r0 = (global_variable::my_rank == 0);
-    int n = pdata->nhist++;
-    pdata->label[n] = "P_damp";
-    pdata->hdata[n] = r0 ? star_dmp_p_ : 0.0;
-    n = pdata->nhist++;
-    pdata->label[n] = "Mdot_damp";
-    pdata->hdata[n] = r0 ? star_dmp_pm_ : 0.0;
-  }
   p_ledger::Hist(pdata, pm);   // <hydro>/p_ledger: the momentum ledger's columns
 }
 
@@ -381,7 +372,6 @@ void StarFinal(ParameterInput *pin, Mesh *pm) {
   star_tgp_ = DvceArray1D<Real>();
   star_shs_ = DvceArray2D<Real>();
   star_dmp_rt_ = DvceArray1D<Real>();
-  star_dmp_ema_ = DvceArray2D<Real>();
   star_be_ = DvceArray1D<Real>();
   star_phig_ = DvceArray1D<Real>();
   star_gmr_ = DvceArray1D<Real>();
