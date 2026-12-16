@@ -1,0 +1,25 @@
+t9l62_tauA first elapsed (time to cycle 0) 475.4 s last cycle 100 median s/step 2.724 (last 50: 2.718) FATAL 0 DT_RETRY 0
+hst rows 101
+row   0 t 0.00000e+00 dt 5.8971e+01 L_in 8.76370e+38 L_top/L_in 1.00000 L_bot/L_in 1.00000 L_r0/L_in 1.00000 P_damp 0.000e+00 P_damp/L_in 0.00e+00 Mdot_damp 0.000e+00 v_rms(r0) 0.0000e+00 v_rms(wall) 0.0000e+00
+row   1 t 5.89712e+01 dt 5.8971e+01 L_in 8.76370e+38 L_top/L_in 1.00000 L_bot/L_in 1.13622 L_r0/L_in 1.00693 P_damp 0.000e+00 P_damp/L_in 0.00e+00 Mdot_damp 0.000e+00 v_rms(r0) 1.1688e+00 v_rms(wall) 3.1475e+01
+row   5 t 2.94856e+02 dt 5.8971e+01 L_in 8.76370e+38 L_top/L_in 1.00000 L_bot/L_in 1.13534 L_r0/L_in 1.00539 P_damp 1.029e+37 P_damp/L_in 1.17e-02 Mdot_damp 1.703e+22 v_rms(r0) 5.0118e+00 v_rms(wall) 1.5586e+02
+row  10 t 5.89711e+02 dt 5.8971e+01 L_in 8.76370e+38 L_top/L_in 1.00000 L_bot/L_in 1.13317 L_r0/L_in 1.00361 P_damp 1.083e+37 P_damp/L_in 1.24e-02 Mdot_damp 1.750e+22 v_rms(r0) 8.5392e+00 v_rms(wall) 3.1110e+02
+row  25 t 1.47427e+03 dt 5.8971e+01 L_in 8.76370e+38 L_top/L_in 1.00010 L_bot/L_in 1.12011 L_r0/L_in 0.99076 P_damp 1.194e+37 P_damp/L_in 1.36e-02 Mdot_damp 1.792e+22 v_rms(r0) 1.8741e+01 v_rms(wall) 7.7860e+02
+row  50 t 2.94854e+03 dt 5.8970e+01 L_in 8.76370e+38 L_top/L_in 1.00001 L_bot/L_in 1.08922 L_r0/L_in 0.87959 P_damp 1.283e+37 P_damp/L_in 1.46e-02 Mdot_damp 1.692e+22 v_rms(r0) 9.9539e+01 v_rms(wall) 1.5309e+03
+row  75 t 4.42279e+03 dt 5.8970e+01 L_in 8.76370e+38 L_top/L_in 1.00001 L_bot/L_in 1.05008 L_r0/L_in 0.49823 P_damp 1.306e+37 P_damp/L_in 1.49e-02 Mdot_damp 1.476e+22 v_rms(r0) 4.3189e+02 v_rms(wall) 2.1803e+03
+row 100 t 5.89704e+03 dt 5.8970e+01 L_in 8.76370e+38 L_top/L_in 1.00001 L_bot/L_in 1.02020 L_r0/L_in -0.01823 P_damp 1.262e+37 P_damp/L_in 1.44e-02 Mdot_damp 1.234e+22 v_rms(r0) 9.5485e+02 v_rms(wall) 2.6520e+03
+row 100 t 5.89704e+03 dt 5.8970e+01 L_in 8.76370e+38 L_top/L_in 1.00001 L_bot/L_in 1.02020 L_r0/L_in -0.01823 P_damp 1.262e+37 P_damp/L_in 1.44e-02 Mdot_damp 1.234e+22 v_rms(r0) 9.5485e+02 v_rms(wall) 2.6520e+03
+cycle 0 t 0.0000e+00 R_ph(tau 2/3 of mean column) 6.56893e+12 T_ph 15956 | all: Mach 0.0000 at r 6.6141e+12 rho 2.72e-12 | rho>10dfloor: Mach 0.0000 at r 6.6141e+12 rho 2.72e-12 | rho>1e-15: Mach 0.0000 at r 6.6141e+12 rho 2.72e-12 | below R_ph: Mach 0.0000 at r 1.3618e+12
+cycle 25 t 1.4743e+03 R_ph(tau 2/3 of mean column) 6.56893e+12 T_ph 15995 | all: Mach 0.5551 at r 6.8447e+12 rho 3.60e-19 | rho>10dfloor: Mach 0.1606 at r 6.7980e+12 rho 7.02e-18 | rho>1e-15: Mach 0.0054 at r 6.6596e+12 rho 1.34e-13 | below R_ph: Mach 0.0025 at r 5.4219e+12
+cycle 50 t 2.9485e+03 R_ph(tau 2/3 of mean column) 6.56893e+12 T_ph 15995 | all: Mach 0.4785 at r 6.8447e+12 rho 3.60e-19 | rho>10dfloor: Mach 0.4212 at r 6.7980e+12 rho 6.89e-18 | rho>1e-15: Mach 0.0107 at r 6.6596e+12 rho 1.35e-13 | below R_ph: Mach 0.0042 at r 5.4219e+12
+cycle 75 t 4.4228e+03 R_ph(tau 2/3 of mean column) 6.56893e+12 T_ph 15996 | all: Mach 0.6710 at r 6.7980e+12 rho 6.66e-18 | rho>10dfloor: Mach 0.6710 at r 6.7980e+12 rho 6.66e-18 | rho>1e-15: Mach 0.0159 at r 6.6596e+12 rho 1.35e-13 | below R_ph: Mach 0.0056 at r 5.4219e+12
+cycle 100 t 5.8970e+03 R_ph(tau 2/3 of mean column) 6.56893e+12 T_ph 15997 | all: Mach 0.9157 at r 6.7980e+12 rho 6.34e-18 | rho>10dfloor: Mach 0.9157 at r 6.7980e+12 rho 6.34e-18 | rho>1e-15: Mach 0.0208 at r 6.6596e+12 rho 1.36e-13 | below R_ph: Mach 0.0067 at r 5.4219e+12
+cycle 100 t 5.8970e+03 R_ph(tau 2/3 of mean column) 6.56893e+12 T_ph 15997 | all: Mach 0.9157 at r 6.7980e+12 rho 6.34e-18 | rho>10dfloor: Mach 0.9157 at r 6.7980e+12 rho 6.34e-18 | rho>1e-15: Mach 0.0208 at r 6.6596e+12 rho 1.36e-13 | below R_ph: Mach 0.0067 at r 5.4219e+12
+t9l62_tauA c25 T(r0) 1.6164e+06 <vr>(r0) -1.695e+01 | (4/3)vE/L_in -0.0168  L_r0/L_in-1 -0.0092 | max|<vr>| cells>=1: cell 1 r 1.4451e+12 vr -4.685e+02 | wall <vr> +7.786e+02
+    <vr> cells 0-19: +779 -468 +17 -240 -396 -185 -72 -15 -19 +1 +3 +2 -0 -1 -4 -4 -3 -1 +1 +1
+t9l62_tauA c50 T(r0) 1.6164e+06 <vr>(r0) -1.431e+02 | (4/3)vE/L_in -0.1419  L_r0/L_in-1 -0.1204 | max|<vr>| cells>=1: cell 4 r 1.6014e+12 vr -7.923e+02 | wall <vr> +1.531e+03
+    <vr> cells 0-19: +1531 -278 -117 -576 -792 -620 -391 -187 -100 -35 -11 -3 -3 -4 -8 -9 -8 -5 -0 +3
+t9l62_tauA c75 T(r0) 1.6164e+06 <vr>(r0) -5.254e+02 | (4/3)vE/L_in -0.5208  L_r0/L_in-1 -0.5018 | max|<vr>| cells>=1: cell 4 r 1.6014e+12 vr -1.194e+03 | wall <vr> +2.180e+03
+    <vr> cells 0-19: +2180 +214 -149 -905 -1194 -1086 -867 -619 -432 -259 -139 -63 -28 -14 -12 -11 -10 -7 -3 +0
+t9l62_tauA c100 T(r0) 1.6164e+06 <vr>(r0) -1.045e+03 | (4/3)vE/L_in -1.0362  L_r0/L_in-1 -1.0182 | max|<vr>| cells>=1: cell 4 r 1.6014e+12 vr -1.599e+03 | wall <vr> +2.652e+03
+    <vr> cells 0-19: +2652 +778 -18 -1106 -1599 -1531 -1349 -1136 -955 -750 -549 -356 -201 -98 -46 -22 -12 -7 -4 -3
