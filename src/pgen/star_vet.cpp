@@ -1194,7 +1194,7 @@ void StarDampSetup(ParameterInput *pin, Mesh *pm) {
   const bool dhd = pin->GetOrAddBoolean("problem", "star_damp_head", false);
   star_dmp_tf_ = pin->GetOrAddReal("problem", "star_damp_tauf", 5.0)*4.0*M_PI/bn;
   const Real rin = pm->x1min_phys;
-  const Real dd = dhd ? pm->mesh_size.x1min - rin
+  const Real dd = dhd ? pm->x1min_grid - rin
                       : dl*2.0*M_PI*rin/(std::sqrt(ld*(ld + 1.0))*std::sqrt(3.0));
   if (!(gm > 0.0) || !(dd > 0.0)) {
     StarFatal("problem/star_damp_gmax and star_damp_d must be > 0", __FILE__, __LINE__);
