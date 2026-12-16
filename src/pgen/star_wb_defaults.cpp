@@ -19,16 +19,19 @@
 //! star_vet with <rad_vet> also: StarStartDefaults (the balanced start, one package) and
 //! StarLayerDefaults (the numbers of a damping layer the deck asks for).
 
+#include <algorithm>
 #include <cmath>
 #include <fstream>
 #include <functional>
 #include <iostream>
 #include <sstream>
 #include <string>
+#include <vector>
 
 #include "athena.hpp"
 #include "globals.hpp"
 #include "parameter_input.hpp"
+#include "coordinates/grid_stretch.hpp"
 #include "utils/recipe.hpp"
 
 namespace recipe {
@@ -105,39 +108,84 @@ void StarStartDefaults(ParameterInput *pin, const AddFn &add) {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn Real StarColumnFlux()
-//! \brief F_r of the column file (r rho eint F_r ...) at r: r^2 F_r linear in r
+//! \struct ColumnFile
+//! \brief the rows r, rho T (eint of a file without T) and r^2 F_r of
+//! problem/star_ic_file (r rho eint F_r [E T ...]), linear in r between them
 
-Real StarColumnFlux(const std::string &fn, const Real r) {
-  std::ifstream f(fn);
-  std::string line;
-  Real r0 = 0.0, f0 = 0.0, a, b, c, d;
-  bool have = false;
-  while (std::getline(f, line)) {
-    if (line.empty() || line[0] == '#') continue;
-    std::istringstream ss(line);
-    if (!(ss >> a >> b >> c >> d)) continue;
-    if (have && a >= r && r0 <= r) {
-      const Real w = (r - r0)/(a - r0);
-      return ((1.0 - w)*r0*r0*f0 + w*a*a*d)/(r*r);
+struct ColumnFile {
+  std::string fn;
+  std::vector<Real> r, p, rf;
+  explicit ColumnFile(const std::string &name) : fn(name) {
+    std::ifstream f(fn);
+    std::string line;
+    while (std::getline(f, line)) {
+      if (line.empty() || line[0] == '#') continue;
+      std::istringstream ss(line);
+      Real a, b, c, d, e, t;
+      if (!(ss >> a >> b >> c >> d)) continue;
+      r.push_back(a);
+      p.push_back((ss >> e >> t) ? b*t : c);
+      rf.push_back(a*a*d);
     }
-    r0 = a;
-    f0 = d;
-    have = true;
   }
-  Stop("rad_vet/implicit_flux_x1min: no default, problem/star_ic_file = '" + fn +
-       "' cannot be read or does not reach the bottom of the mesh, r = " + Num(r));
+  Real At(const std::vector<Real> &v, const Real x) const {
+    if (r.size() < 2 || !(r.front() <= x && x <= r.back())) {
+      Stop("the damping layer's defaults: problem/star_ic_file = '" + fn +
+           "' cannot be read or does not reach r = " + Num(x) + " at the bottom of the "
+           "mesh (mesh/x1min - x1_head_d)");
+    }
+    const std::size_t i = std::min(static_cast<std::size_t>(
+        std::upper_bound(r.begin(), r.end(), x) - r.begin()), r.size() - 1);
+    const Real w = (x - r[i-1])/(r[i] - r[i-1]);
+    return (1.0 - w)*v[i-1] + w*v[i];
+  }
+  Real Flux(const Real x) const {return At(rf, x)/(x*x);}
+  // the gas pressure scale height -dr/dln(rho T) = p_gas/(rho (g - a_ref)) of the column
+  Real Hp(const Real x) const {
+    const Real h = std::min(0.01*x, x - r.front());
+    return 2.0*h/std::log(At(p, x - h)/At(p, x + h));
+  }
+};
+
+//----------------------------------------------------------------------------------------
+//! \fn int HeadCells()
+//! \brief the smallest number of geometric head cells of total depth dh below x1min,
+//! grown from the star's first cell, whose bottom cell is thinner than 0.33 H_p (the rule
+//! dr <= H_p/3: a thicker cell is out of balance by truncation and circulates)
+
+int HeadCells(ParameterInput *pin, const ColumnFile &col, const Real dh) {
+  auto on = [pin](const char *k) {
+    return pin->DoesParameterExist("mesh", k) && pin->GetBoolean("mesh", k);
+  };
+  if (on("use_grid_stretch_r_poly")) {
+    Stop("mesh/x1_head_n: no default with use_grid_stretch_r_poly; name it");
+  }
+  const Real x0 = pin->GetReal("mesh", "x1min"), x1 = pin->GetReal("mesh", "x1max");
+  const bool str = on("use_grid_stretch_r");
+  Real rr = x0 + (x1 - x0)/pin->GetInteger("mesh", "nx1");
+  ApplyRStretchBase(str, str ? pin->GetReal("mesh", "f_stretch_r") : 0.0, false, nullptr,
+                    x0, x1, rr);
+  const Real dr0 = rr - x0;
+  for (int nh = 1; nh <= 1000; ++nh) {
+    const Real q = XHeadRatio(nh, dr0, dh);
+    if (!(q > 0.0)) continue;
+    const Real db = dr0*std::pow(q, nh), h = col.Hp(x0 - dh + 0.5*db);
+    if (h > 0.0 && db <= 0.33*h) return nh;
+  }
+  Stop("mesh/x1_head_n: no head of 1 .. 1000 cells has a bottom cell below H_p/3; name "
+       "it");
 }
 
 //----------------------------------------------------------------------------------------
 //! \fn void StarLayerDefaults()
 //! \brief the numbers of the damping layer, from the star, when the deck asks for one:
-//! mesh/x1_head_n > 0 (attached below x1min) or any problem/star_damp_* key (inside);
-//! star_damp_n <= 0 named: no layer.  Attached: x1_head_d = 1.5 lambda_g (StarDampSetup's
-//! depth at x1min, with star_damp_d, star_damp_l where named); the deck's nx1 is the
-//! star's own grid, so the head's cells are added to <mesh> and <meshblock>/nx1 -- unless
-//! x1_head_d is named (then nx1 holds them already; mesh/x1_head_add = true | false names
-//! the choice); hydro/merge_lat_f named alone merges the head (merge_lat_rc = x1min).
+//! problem/star_damp_head = true or mesh/x1_head_n > 0 (attached below x1min) or any
+//! other problem/star_damp_* key (inside); star_damp_n <= 0 named: no damping.  Attached:
+//! x1_head_d = 1.5 lambda_g (StarDampSetup's depth at x1min, with star_damp_d,
+//! star_damp_l where named); x1_head_n from HeadCells; the deck's nx1 is the star's own grid, so the
+//! head's cells are added to <mesh> and <meshblock>/nx1 -- unless x1_head_n and x1_head_d
+//! are both named (then nx1 holds them already; mesh/x1_head_add = true | false names the
+//! choice); hydro/merge_lat_f named alone merges the head (merge_lat_rc = x1min).
 //! Both: implicit_flux_x1min = the column's own F_r at the bottom of the mesh.
 //! star_damp_n itself needs the EOS: StarDampSetup.
 
@@ -145,32 +193,32 @@ void StarLayerDefaults(ParameterInput *pin, const AddFn &add) {
   auto named = [pin](const char *b, const char *k) {
     return pin->DoesParameterExist(b, k);
   };
-  const int nh = named("mesh", "x1_head_n") ? pin->GetInteger("mesh", "x1_head_n") : 0;
-  bool ask = (nh > 0);
+  const bool nnamed = named("mesh", "x1_head_n");
+  int nh = nnamed ? pin->GetInteger("mesh", "x1_head_n") : 0;
+  const bool head = (nh > 0) || (!nnamed && named("problem", "star_damp_head") &&
+                                 pin->GetBoolean("problem", "star_damp_head"));
+  bool ask = head;
   for (const char *k : {"star_damp_n", "star_damp_head", "star_damp_gmax", "star_damp_d",
                         "star_damp_l"}) ask = ask || named("problem", k);
   if (!ask) return;
+  if (!head && named("rad_vet", "implicit_flux_x1min")) return;
   const std::string why = " (from the star: the deck asks for a damping layer)";
+  const ColumnFile col(pin->GetString("problem", "star_ic_file"));
   const Real x1min = pin->GetReal("mesh", "x1min");
   Real rin = x1min;
-  if (nh > 0) {
+  if (head) {
     const bool dnamed = named("mesh", "x1_head_d");
-    const bool added = named("mesh", "x1_head_add") ?
-                       pin->GetBoolean("mesh", "x1_head_add") : !dnamed;
-    if (added) {
-      const int n1 = pin->GetInteger("mesh", "nx1");
-      const int b1 = named("meshblock", "nx1") ? pin->GetInteger("meshblock", "nx1") : n1;
-      if (n1 != b1 || named("mesh", "layer_f")) {
-        Stop("mesh/x1_head_n: the head's cells are added to nx1 by default only with one "
-             "MeshBlock along x1 and no mesh/layer_f.  Name mesh/nx1 with the head's "
-             "cells in it, and mesh/x1_head_add = false");
-      }
-      pin->SetInteger("mesh", "nx1", n1 + nh);
-      pin->SetInteger("meshblock", "nx1", n1 + nh);
-      Log("<mesh>/nx1 = <meshblock>/nx1 = " + std::to_string(n1 + nh) + " (the deck's " +
-          std::to_string(n1) + " + x1_head_n)");
+    const bool addk = named("mesh", "x1_head_add");
+    const bool added = addk ? pin->GetBoolean("mesh", "x1_head_add")
+                            : !(nnamed && dnamed);
+    const int n1 = pin->GetInteger("mesh", "nx1");
+    const int b1 = named("meshblock", "nx1") ? pin->GetInteger("meshblock", "nx1") : n1;
+    if ((added && (n1 != b1 || named("mesh", "layer_f"))) || (!added && !nnamed)) {
+      Stop("mesh/x1_head_*: the head's cells are counted and added to nx1 by default "
+           "only with one MeshBlock along x1, no mesh/layer_f and no mesh/x1_head_add = "
+           "false.  Otherwise name mesh/x1_head_n, mesh/nx1 with the head's cells in it, and "
+           "mesh/x1_head_add = false");
     }
-    pin->SetBoolean("mesh", "x1_head_add", false);   // (nx1 now holds them)
     if (!dnamed) {
       const Real dl = named("problem", "star_damp_d") ?
                       pin->GetReal("problem", "star_damp_d") : 1.5;
@@ -179,7 +227,20 @@ void StarLayerDefaults(ParameterInput *pin, const AddFn &add) {
       add("mesh", "x1_head_d", Num(dl*2.0*M_PI*x1min/(std::sqrt(ld*(ld + 1.0))*
                                                       std::sqrt(3.0))), why);
     }
-    rin = x1min - pin->GetReal("mesh", "x1_head_d");
+    const Real dh = pin->GetReal("mesh", "x1_head_d");
+    rin = x1min - dh;
+    if (!nnamed) {
+      nh = HeadCells(pin, col, dh);
+      add("mesh", "x1_head_n", std::to_string(nh),
+          " (the fewest with the bottom cell below H_p/3)");
+    }
+    if (added) {
+      pin->SetInteger("mesh", "nx1", n1 + nh);
+      pin->SetInteger("meshblock", "nx1", n1 + nh);
+      Log("<mesh>/nx1 = <meshblock>/nx1 = " + std::to_string(n1 + nh) + " (the deck's " +
+          std::to_string(n1) + " + x1_head_n)");
+    }
+    pin->SetBoolean("mesh", "x1_head_add", false);   // (nx1 now holds them)
     if (pin->DoesBlockExist("hydro")) {
       add("problem", "star_damp_head", "true", why);
       if (named("hydro", "merge_lat_f")) {
@@ -188,8 +249,7 @@ void StarLayerDefaults(ParameterInput *pin, const AddFn &add) {
     }
   }
   if (!named("rad_vet", "implicit_flux_x1min")) {
-    add("rad_vet", "implicit_flux_x1min",
-        Num(StarColumnFlux(pin->GetString("problem", "star_ic_file"), rin)), why);
+    add("rad_vet", "implicit_flux_x1min", Num(col.Flux(rin)), why);
   }
 }
 }  // namespace

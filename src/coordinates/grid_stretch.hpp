@@ -150,6 +150,25 @@ void ApplyRStretchBase(const bool str_r, const Real fstr_r, const bool str_rp,
     StretchRPoly(c, r0, r1, r);
   }
 }
+//! the depth of nh head cells whose widths grow by q per cell from dr0 q
+//! (mesh/x1_head_*), and the q in [0.01, 100] that gives the depth dh (bisection on log q; 0: none does)
+inline Real XHeadDepth(const int nh, const Real dr0, const Real q) {
+  return (q == 1.0) ? dr0*nh : dr0*q*std::expm1(nh*std::log(q))/(q - 1.0);
+}
+inline Real XHeadRatio(const int nh, const Real dr0, const Real dh) {
+  Real lo = 1.0e-2, hi = 1.0e2;
+  if (!(XHeadDepth(nh, dr0, lo) < dh && XHeadDepth(nh, dr0, hi) > dh)) return 0.0;
+  for (int it = 0; it < 200; ++it) {
+    const Real mq = std::sqrt(lo*hi);
+    if (XHeadDepth(nh, dr0, mq) > dh) {
+      hi = mq;
+    } else {
+      lo = mq;
+    }
+  }
+  return std::sqrt(lo*hi);
+}
+
 //! the geometric head ATTACHED below the input's x1min (mesh/x1_head_n, _d; slots nh,
 //! x1a, q, dr0, h, nold).  The mesh's unstretched x1 runs from x1a - nh h (r0 here) to
 //! r1, x1a the input's x1min and h the unstretched width of its first cell;

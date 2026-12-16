@@ -743,6 +743,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   }
   pin->GetOrAddString("problem","star_sponge_form","lawson");   // (recorded)
   StarDampSetup(pin, pmy_mesh_, col);
+  if (!restart) StarWallCellCheck(col, indcs.is);
   star_rtop_ = rtop;
   user_srcs_func = StarGravity;
   hydro::fofc_trial_src = StarGravMom;
@@ -1200,6 +1201,32 @@ Real StarColumnN(const StarColumn &col, const Real r, const Real arad) {
   }
   const Real n2 = gm/SQR(r)*((lp[2] - lp[0])/gam1 - (ld[2] - ld[0]))/(2.0*h);
   return (n2 > 0.0) ? std::sqrt(n2) : 0.0;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void StarWallCellCheck()
+//! \brief warns where the wall cell is thicker than H_p/3, H_p = p_gas/(rho (g - a_ref))
+//! = -dr/dln p_gas of the column there: such a cell is out of hydrostatic balance by
+//! truncation, and the flow it drives reaches into the star
+
+void StarWallCellCheck(const StarColumn &col, const int is) {
+  const Real dr = col.gx1f[is+1] - col.gx1f[is];
+  const Real r = 0.5*(col.gx1f[is] + col.gx1f[is+1]);
+  const Real h = std::min(0.01*r, r - star_rlo_);
+  auto lnp = [&](const Real x) {
+    const Real y = (x - star_rlo_)/star_dr_;
+    const int i = std::min(std::max(static_cast<int>(floor(y)), 0), star_nf_ - 2);
+    const Real w = y - i;
+    return (1.0 - w)*log(col.eos.Pressure(col.hd[i], col.he[i])) +
+           w*log(col.eos.Pressure(col.hd[i+1], col.he[i+1]));
+  };
+  const Real hp = 2.0*h/(lnp(r - h) - lnp(r + h));
+  if (global_variable::my_rank == 0 && !(hp > 0.0 && 3.0*dr <= hp)) {
+    std::cout << "### WARNING star_vet: the wall cell is " << dr << " thick, " << dr/hp
+              << " of the gas pressure scale height there (" << hp << "); above 1/3 it "
+              << "is out of balance by truncation and drives a circulation (more cells at "
+              << "the wall; with a head: mesh/x1_head_n)" << std::endl;
+  }
 }
 
 //----------------------------------------------------------------------------------------

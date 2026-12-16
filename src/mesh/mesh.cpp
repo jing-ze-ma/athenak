@@ -516,26 +516,15 @@ Mesh::Mesh(ParameterInput *pin) :
     ApplyRStretchBase(use_grid_stretch_r, fStretchR, use_grid_stretch_r_poly,
                       fStretchRPoly, x1a, x1b, rr);
     const Real dr0 = rr - x1a;
-    // q: dr0 q (q^nh - 1)/(q - 1) = x1_head_d (bisection on log q)
-    auto dep = [nh, dr0](Real q) {
-      return (q == 1.0) ? dr0*nh : dr0*q*std::expm1(nh*std::log(q))/(q - 1.0);
-    };
-    Real lo = 1.0e-2, hi = 1.0e2;
-    if (!(dep(lo) < dh && dep(hi) > dh)) {
+    // q: dr0 q (q^nh - 1)/(q - 1) = x1_head_d
+    const Real q = XHeadRatio(nh, dr0, dh);
+    if (!(q > 0.0)) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
                 << std::endl << "mesh/x1_head_d: no ratio in [0.01, 100] gives it"
                 << std::endl;
       std::exit(EXIT_FAILURE);
     }
-    for (int it = 0; it < 200; ++it) {
-      const Real mq = std::sqrt(lo*hi);
-      if (dep(mq) > dh) {
-        hi = mq;
-      } else {
-        lo = mq;
-      }
-    }
-    const Real q = std::sqrt(lo*hi);
+    const Real dep = XHeadDepth(nh, dr0, q);
     Real *xh = fStretchRPoly + NSTRETCH_R_XHEAD_OFF;
     xh[0] = static_cast<Real>(nh);
     xh[1] = x1a;
@@ -543,11 +532,11 @@ Mesh::Mesh(ParameterInput *pin) :
     xh[3] = dr0;
     xh[4] = h;
     xh[5] = static_cast<Real>(nold);
-    x1min_phys = x1a - dep(q);
+    x1min_phys = x1a - dep;
     mesh_size.x1min = x1a - nh*h;
     if (global_variable::my_rank == 0) {
       std::cout << "Mesh: radial geometric head: " << nh << " cells below x1min = " << x1a
-                << ", ratio " << q << ", depth " << dep(q) << ", inner face "
+                << ", ratio " << q << ", depth " << dep << ", inner face "
                 << x1min_phys << ", top head cell " << q*dr0 << ", bottom "
                 << dr0*std::pow(q, nh) << std::endl;
     }

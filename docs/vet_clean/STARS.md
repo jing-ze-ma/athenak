@@ -213,15 +213,15 @@ MeshBlock size), run length and outputs. Both sp decks use the Gauss-Legendre 7 
 set (`vet_gd_gl_nmu = 7`, `vet_gd_gl_nphi = 18`, `vet_gd_gl_stagger = true`). The phi walls
 of the wedge are mirror-paired for any width ([KEYS.md](KEYS.md), the wedge rule).
 
-A damping layer under a production star needs only the choice and its size; the rest
+A damping layer under a production star needs only the choice where it goes; the rest
 comes from the column ([KEYS.md](KEYS.md), `mesh/x1_head_n`; every number is printed in the
 start-up block `--- defaults ---`). Take the deck of `inputs/stars/prod/` without its
 `implicit_flux_x1min` line (that is the flux at the old inner edge), an initial-state file
 that reaches below the new inner edge, and add
 
-| star | layer | keys |
-|---|---|---|
-| t9l62 | 10 cells attached below | `mesh/x1_head_n = 10`, `hydro/merge_lat_f = 2` |
-| m35mms | 17 cells attached below | `mesh/x1_head_n = 17`, `hydro/merge_lat_f = 4` |
-| m35zams | 17 cells attached below | `mesh/x1_head_n = 17`, `hydro/merge_lat_f = 2`, `problem/star_damp_l = 64` (its wedge is too narrow for l = 16) |
-| bsg | inside, the lowest 21 cells | `problem/star_damp_head = false` |
+| star | layer | keys | cells derived |
+|---|---|---|---|
+| t9l62 | attached below | `problem/star_damp_head = true`, `hydro/merge_lat_f = 2` | 23 (nx1 535) |
+| m35mms | attached below | `problem/star_damp_head = true`, `hydro/merge_lat_f = 4` | 44 (nx1 380) |
+| m35zams | attached below | `problem/star_damp_head = true`, `hydro/merge_lat_f = 2`, `problem/star_damp_l = 64` (its wedge is too narrow for l = 16) | 21 (nx1 405) |
+| bsg | inside, the lowest 21 cells | `problem/star_damp_head = false` | - |
