@@ -14,6 +14,7 @@
 #include <cstring>
 #include <iostream>
 #include <memory>
+#include <type_traits>
 #include <utility>
 
 #include "athena.hpp"
@@ -132,6 +133,19 @@ int RadiationVet::Time2RstNch() {
   // the clean state (and K1 with cln_k1ok) is written in backward-Euler steps too;
   // restart.cpp stores t2_ok
   return Time2RstNchWant();
+}
+
+// the channels Time2RstPack copies from float storage (RayReal): the extrap history and
+// the stored rays I^n, I^{n-1}; not a file's channels held as Real before a build
+bool RadiationVet::Time2RstFlt(const int ch) {
+  if (!std::is_same<RayReal, float>::value || std::is_same<Real, float>::value) {
+    return false;
+  }
+  const int nx = Time2RstNchWant() - RstNfv() - 6 - 2 - 2*RstNq();
+  if (cln_extrap && ch >= nx && ch < nx + 2*RstNq()) return true;
+  if (!vgd_tds.is_allocated()) return false;
+  const int q = ch - (Time2RstNchWant() - HrTdNch());
+  return q >= 0 && q < (cln_late ? 2 : 1)*vgd_n;
 }
 
 // m0 > 0 packs MeshBlocks m0 .. m0+nmb-1 into a(0 .. nmb-1) (per-MB staging)

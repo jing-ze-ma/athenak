@@ -57,6 +57,11 @@ IOWrapperSizeT BoxCells(const radvet::RstBox &b) {
          (b.hi[2] - b.lo[2] + 1);
 }
 
+// the Reals its box takes in the record (flt: stored as float, padded)
+IOWrapperSizeT BoxReals(const radvet::RstBox &b, const bool flt) {
+  return flt ? (BoxCells(b)*sizeof(float) + sizeof(Real) - 1)/sizeof(Real) : BoxCells(b);
+}
+
 //----------------------------------------------------------------------------------------
 //! \fn std::vector<radvet::RstBox> Time2Boxes
 //! \brief the boxes of the nt2 sdirk2 slope channels over every MeshBlock (of all ranks:
@@ -578,14 +583,19 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
   const IOWrapperSizeT ncell = static_cast<IOWrapperSizeT>(nout1)*nout2*nout3;
   std::vector<radvet::RstBox> t2bx;
   std::vector<IOWrapperSizeT> t2o;
+  std::vector<std::int32_t> t2f;   // 1: the channel goes out as float (Time2RstFlt)
   int nt2s = nt2;
   if (nt2 > 0 && !IOWrapper::collective) {
     t2bx = Time2Boxes(pm, outarray_vett, nt2, !out_params.single_file_per_rank);
     IOWrapperSizeT nc = 0;
-    for (const auto &b : t2bx) {
+    bool flt = false;
+    for (int c = 0; c < nt2; ++c) {
+      t2f.push_back(pradvet->Time2RstFlt(c) ? 1 : 0);
+      flt = flt || (t2f[c] != 0);
       t2o.push_back(nc);
-      nc += BoxCells(b);
+      nc += BoxReals(t2bx[c], t2f[c] != 0);
     }
+    if (!flt) t2f.clear();
     nt2s = std::max(static_cast<int>((nc + ncell - 1)/ncell), 1);
   }
   // the time2_auto_be back-off state, only while a skip run is active
@@ -601,7 +611,8 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
     // (the layout version radvet::kVetRstVersion; hv[2] also holds t2_ok and
     // cln_k1ok, as bits 2 and 4)
     const bool cl = (pradvet != nullptr);
-    const std::int32_t hdr[2] = {(nt2 > 0) ? (cl ? radvet::kVetRstVersion : 1) : 0,
+    const std::int32_t hdr[2] = {(nt2 > 0) ? (cl ? radvet::kVetRstVersion : 1) +
+                                 (t2f.empty() ? 0 : radvet::kRstFltBit) : 0,
                                  static_cast<std::int32_t>(nt2s)};
     Real hv[3] = {0.0, 0.0, 0.0};
     if (pradvet != nullptr) {
@@ -857,15 +868,19 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
     }
     // the sdirk2 slope header, same marked form, behind the predictor one
     if (nt2 > 0) {
-      IOWrapperSizeT nb = sizeof(t2_hdr) + t2bx.size()*sizeof(radvet::RstBox);
+      const IOWrapperSizeT nbf = t2f.size()*sizeof(std::int32_t);
+      IOWrapperSizeT nb = sizeof(t2_hdr) + t2bx.size()*sizeof(radvet::RstBox) + nbf;
       resfile.Write_any_type(&(radvet::kVetTime2RstMagic[0]),
                              sizeof(radvet::kVetTime2RstMagic), "byte",
                              single_file_per_rank);
       resfile.Write_any_type(&nb, sizeof(IOWrapperSizeT), "byte", single_file_per_rank);
       resfile.Write_any_type(&(t2_hdr[0]), sizeof(t2_hdr), "byte", single_file_per_rank);
       if (!t2bx.empty()) {
-        resfile.Write_any_type(t2bx.data(), nb - sizeof(t2_hdr), "byte",
+        resfile.Write_any_type(t2bx.data(), nb - sizeof(t2_hdr) - nbf, "byte",
                                single_file_per_rank);
+        if (nbf > 0) {
+          resfile.Write_any_type(t2f.data(), nbf, "byte", single_file_per_rank);
+        }
       }
     }
     if (wabe) {
@@ -1040,7 +1055,8 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
   }
   if (nt2 > 0) {
     step3size += sizeof(radvet::kVetTime2RstMagic) + sizeof(IOWrapperSizeT)
-                 + sizeof(t2_hdr) + t2bx.size()*sizeof(radvet::RstBox);
+                 + sizeof(t2_hdr) + t2bx.size()*sizeof(radvet::RstBox)
+                 + t2f.size()*sizeof(std::int32_t);
   }
   if (wabe) {
     step3size += sizeof(radvet::kVetAutoBeRstMagic) + sizeof(IOWrapperSizeT)
@@ -1578,20 +1594,44 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
                                         Kokkos::ALL).data();
       IOWrapperSizeT cw = std::min(nw, n - w0)*ncell, o = w0*ncell;
       if (bx) {
-        gb.clear();
-        for (int c = w0; c < std::min(w0 + nw, n); ++c) {
+        const int c1 = std::min(w0 + nw, n);
+        o = t2o[w0];
+        cw = t2o[c1-1] + BoxReals(t2bx[c1-1], !t2f.empty() && t2f[c1-1]) - o;
+        gb.resize(std::max<IOWrapperSizeT>(cw, 1));
+        bool exact = true;
+        for (int c = w0; c < c1; ++c) {
           const auto &b = t2bx[c];
+          const int n1 = b.hi[2] - b.lo[2] + 1;
+          Real *g = gb.data() + (t2o[c] - o);
+          float *gf = reinterpret_cast<float *>(g);
+          const bool flt = !t2f.empty() && t2f[c];
+          if (flt && BoxCells(b) > 0) g[BoxReals(b, true) - 1] = 0.0;   // (the pad)
           for (int k = b.lo[0]; k <= b.hi[0]; ++k) {
             for (int j = b.lo[1]; j <= b.hi[1]; ++j) {
               const Real *r = p + ((static_cast<IOWrapperSizeT>(c - w0)*nout3 + k)*
-                                   nout2 + j)*nout1;
-              gb.insert(gb.end(), r + b.lo[2], r + b.hi[2] + 1);
+                                   nout2 + j)*nout1 + b.lo[2];
+              if (flt) {
+                int bad = 0;
+                for (int i = 0; i < n1; ++i) {
+                  gf[i] = static_cast<float>(r[i]);
+                  bad += (static_cast<Real>(gf[i]) != r[i]) && (r[i] == r[i]);
+                }
+                exact = exact && (bad == 0);
+                gf += n1;
+              } else {
+                std::copy(r, r + n1, g);
+                g += n1;
+              }
             }
           }
         }
+        if (!exact) {
+          std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                    << std::endl << "a restart channel marked as float (Time2RstFlt) "
+                    << "holds other values" << std::endl;
+          exit(EXIT_FAILURE);
+        }
         p = gb.data();
-        cw = gb.size();
-        o = t2o[w0];
       }
       for (IOWrapperSizeT q=0; q<cw; q+=(IOWrapperSizeT{1} << 27)) {
         const IOWrapperSizeT c = std::min(cw - q, IOWrapperSizeT{1} << 27);

@@ -358,6 +358,10 @@ constexpr int kVetRstVersion = 11;
 // its other cells on every MeshBlock; the record holds the boxes alone, nch counting its
 // whole slabs, and the reader refills the rest: the same channels, fewer bytes)
 struct RstBox {std::uint64_t f; std::int32_t lo[3], hi[3];};
+// (this bit of the header's version: an int32 per channel behind the boxes, 1 where the
+// record holds the channel as float, padded to whole Reals: float in memory,
+// Time2RstFlt. The reader widens it, exact; older binaries stop at the header)
+constexpr int kRstFltBit = 0x100;
 // implicit_one_pass > 0: 9 Reals (last two contractions, solve counters)
 constexpr char kVetOnePassRstMagic[8] = {'M', '1', 'O', 'N', 'E', 'P', '0', '1'};
 // implicit_mr_every / vet_sc_every > 1: multi-rate window and tensor cadence, 10 Reals

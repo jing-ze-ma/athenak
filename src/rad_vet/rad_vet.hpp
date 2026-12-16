@@ -356,6 +356,7 @@ class RadiationVet {
   int t2_ntd = 0;               // cubed sphere: the I^n channels, after cln_fh's
   void Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0 = 0, int w0 = 0);
   void Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb);
+  bool Time2RstFlt(const int ch);   // Time2RstPack's channel ch holds float values
 
   // ---- <hydro>/rad_signal_speed reads opac(VET_OP_T) and the closure tensor: in the
   // restart (kVetRssRstMagic), else filled before the first dt (RssPrime)
