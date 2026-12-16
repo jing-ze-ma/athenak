@@ -283,7 +283,8 @@ Real MemoryUpwind(const SA &x, const int dir, const int m, const int k,
     // Newton iterate (the sdirk2 stages' predictor): kappa E_up = theta F_v^n to O(h^2),
     // second order (E^n: first); br: without its 1 - w, HrBranch)
     const Real fv = x.fc[dir](m,CLF_N+3,k,j,i);
-    const Real eo = (fv > 0.0) ? x.w(m,CLW_EK,kl,jl,il) : x.w(m,CLW_EK,k,j,i);
+    const int ek = (x.fz & 8) ? CLW_EO : CLW_EK;
+    const Real eo = (fv > 0.0) ? x.w(m,ek,kl,jl,il) : x.w(m,ek,k,j,i);
     const Real q = (br ? 1.0 : 1.0 - FaceW(x, dir, m, k, j, i))*
                    x.fc[dir](m,CLF_TH,k,j,i)*
                    ((eo > 0.0) ? fmin(fabs(fv)/eo, x.c) : x.c);
@@ -1415,7 +1416,7 @@ Real FaceSource(const SA &x, const int dir, const int m, const int k,
     Real al, ar, u[3] = {0.0, 0.0, 0.0};   // (phw: the caller's of these args, FaceFlux)
     if (!phw) FaceWeights(x, dir, m, k, j, i, al, ar, u, pp);
     const Real phi = phw ? *phw : u[0];
-    if (phi > 0.0) {
+    if (phi > 0.0 && !(x.fz & 4)) {
       const Real sc = x.cxm ? (1.0 - w) - th : 1.0;   // (as FaceWeights')
       if (pre) {   // (the rests are w- and variant-free: once per face)
         if (pp->na) {

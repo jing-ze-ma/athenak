@@ -369,6 +369,7 @@ struct SolveArgs {
   bool fin;                    // face_in (FaceBracket)
   Real ftd;                    // face_thick_depth (RayFaceDepth; 0: off)
   bool fsl = true;             //   with its flux of E* (FaceSource)
+  int fz = 0;                  // DIAG: lagged terms held (RV_FZ)
   bool rfl = true;             // a reflecting wall on some side of the mesh
   DvceArray4D<Real> vol;       // cell volumes
   DvceArray4D<Real> area[3];   // face areas normal to x1, x2, x3

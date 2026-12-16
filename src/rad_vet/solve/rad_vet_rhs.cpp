@@ -654,7 +654,7 @@ void RadiationVet::FaceDonor(const bool first, const bool lat) {
       // l < 0 where C turns back: step d/(1 - l), the fixed point of a mode C -> l C;
       // continuous in l
       const Real l = (d*dp < 0.0) ? d/dp : 0.0;
-      const Real cu = first ? cn : cp + d/(1.0 - l);
+      const Real cu = first ? cn : ((x.fz & 2) ? cp : cp + d/(1.0 - l));
       fc(m,CLF_XC,k,j,i) = cu;
       fc(m,CLF_XC+1,k,j,i) = first ? 0.0 : cu - cp;
     });

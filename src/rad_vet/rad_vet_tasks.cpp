@@ -90,11 +90,15 @@ TaskStatus RadiationVet::StageSolve(Driver *pdriver, int stage) {
   SolvePass p = PassSetup();        // what is iterated, tolerances          (_newton)
   FirstPass();                      // first iterate, drag, donors           (_newton)
   for (p.n = 0; p.n < p.nmax; ++p.n) {
+    pt_n = p.n;
     PassClosure(p);                 // closure, opacity, donors of E_k       (_newton)
     PassRows(p);                    // right-hand side, operator (_rhs, _solver)
     if (!PassSolve(p)) break;       // E: BiCGStab, multigrid                (_solver)
+    PassTraceSave(p.n);
     PassUpdate(p);                  // gas T; face F, momentum, drag (_newton, _flux)
-    if (PassSettled(p)) break;      // stop test                             (_newton)
+    const bool done = PassSettled(p);
+    PassTrace(p);
+    if (done) break;      // stop test                             (_newton)
   }
   SolveEnd(p);                      // counts: realizability, E < 0          (_newton)
   VerdictSolve(p);                  // unconverged: dt_retry, FATAL          (_newton)
