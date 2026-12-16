@@ -370,9 +370,10 @@ if (DEFINED Athena_VET_VGD_NMAX AND NOT "${Athena_VET_VGD_NMAX}" STREQUAL "")
   target_compile_definitions(athena PRIVATE VET_VGD_NMAX_BUILD=${Athena_VET_VGD_NMAX})
 endif()
 
-# -D Athena_VET_RAY_FLOAT=ON stores rad_vet's large ray-intensity arrays (RayReal,
-# rad_vet_defs.hpp) in single precision; arithmetic stays in Real. Default OFF: double
-option(Athena_VET_RAY_FLOAT "rad_vet: ray intensity arrays in single precision" OFF)
+# -D Athena_VET_RAY_FLOAT=ON keeps rad_vet's rays of the last steps in 5 bytes and the
+# closure's moment history in float (RayReal, HistReal, rad_vet_defs.hpp); arithmetic stays
+# in Real. Default OFF: double
+option(Athena_VET_RAY_FLOAT "rad_vet: smaller storage of rays and moment history" OFF)
 if (Athena_VET_RAY_FLOAT)
   target_compile_definitions(athena PRIVATE VET_RAY_FLOAT=1)
 endif()

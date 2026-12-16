@@ -149,7 +149,7 @@ void RadiationVet::HrTdInit() {
     par_for("vet_hr_tdvi", DevExeSpace(), 0, nmb - 1, 0, ts.extent_int(1) - 1, 0,
             id.nx2 - 1, 0, id.nx3 - 1, 0, n - 1,
     KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
-      vi(m,d,k+w,j+w,i+b0) = (tm(m) >= 0) ? ts(tm(m),i,j,k,d) : -1.0;
+      vi(m,d,k+w,j+w,i+b0) = (tm(m) >= 0) ? Real(ts(tm(m),i,j,k,d)) : -1.0;
     });
     const bool hw = vgd_hinw;
     // cubed sphere and a lent band (vet_gd_band_ring): the sweep reads no lagged band
@@ -664,7 +664,7 @@ void RadiationVet::HrTdCopy() {
     ts(tm(m),i,j,k,d) = ((x1f_(m) >> 3)*n1 + b0 + i >= tc) ? vi(m,d,k+w,j+w,is+b0+i)
                                                             : -1.0;
   });
-  // float storage: the stored shells' band of vgd_i rounded as I^n holds them, as a
+  // smaller ray storage: the stored shells' band of vgd_i rounded as I^n holds them, as a
   // restart rebuilds it from the file (HrTdInit: interior from I^n, band exchanged):
   // the next sweep's lagged reads then see the same values in both
   if (!std::is_same<RayReal, Real>::value) {
@@ -773,7 +773,8 @@ void RadiationVet::HrTdBase() {
     KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
       if (tm(m) < 0) return;
       const int io = i + bn - bo;
-      nw(tm(m),i,j,k,d) = (keep && io >= 0 && om(m) >= 0) ? o(om(m),io,j,k,d) : -1.0;
+      nw(tm(m),i,j,k,d) = (keep && io >= 0 && om(m) >= 0) ?
+                           Real(o(om(m),io,j,k,d)) : -1.0;
     });
     Kokkos::fence();   // (hold is reused by the next array)
     *a = nw;
@@ -788,7 +789,7 @@ void RadiationVet::HrTdBase() {
     KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
       if (tm(m) < 0) return;
       const int io = i + bn - bo;
-      nh(tm(m),i,j,k,d) = (io >= 0 && om(m) >= 0) ? o(om(m),io,j,k,d) : -1.0;
+      nh(tm(m),i,j,k,d) = (io >= 0 && om(m) >= 0) ? Real(o(om(m),io,j,k,d)) : -1.0;
     });
     Kokkos::fence();
     vgd_tdoh = nh;
