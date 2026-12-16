@@ -301,7 +301,8 @@ with `dfloor_keep_velocity` and the velocity ceiling remove (the ceiling keeps $
 
 Test: `conservation_sp`, `conservation_cs` (drift of `Lz_tot` <= 1e-13, with `dLz_gr`
 printed, not bounded: the thin share's $L_z$ is in it). `layer_lz` asks for `dLz_gr` <= 1e-13, with
-2:1 layers and without; it is expected to fail until the thin share keeps $L_z$ by itself.
+2:1 layers and without, and does not get it, by design: the $L_z$ of the thin share is booked in
+the ledger and never given back to the gas as a made-up rotation.
 
 ### Linear momentum: the radial budget on sp / cs, Cartesian P on a Cartesian mesh
 
@@ -762,7 +763,7 @@ row of a small star), `layer_phi` (a mirror-symmetric field stays so on the layo
 
 **Limits.**
 - `layer_lz` and the `dLz_gr` rows of `layer_sc6` ask for $L_z$ of gas + radiation to 1e-13
-  *without* the ledger. They are expected to fail in this version, without layers too, because
+  *without* the ledger. They fail by design, without layers too, because
   the $L_z$ of the thin share of the cell flux is booked in the ledger and not returned
   (section 2, Angular momentum). With the ledger the sum is exact.
 - A layered cell costs more than a cell of a uniform mesh: 1.2 times on four A100
@@ -841,7 +842,13 @@ need their grid for the star itself, so cells are attached *below* the original 
 | bsg | inside | the lowest 28 of 320 | 4.59e11 cm = 1.5 $\lambda_g$ | 1.63e10 | 3.0e-5 | 3 | none (coarse layer) |
 | t9l62 | attached | 23 + 512 | 5.56e11 cm = 1.5 $\lambda_g$ | 1.2e10 - 4.2e10 | 2.17e-5 | 3 | 2 |
 | m35mms | attached | 44 + 336 | 2.23e11 cm = 1.5 $\lambda_g$ | 9.7e8 - 1.4e10 | 1.21e-4 | 3 | 4 |
-| m35zams | attached | 40 + 384 | 4.0e10 cm = 0.38 $\lambda_g$ | 2.4e8 - 2.6e9 | 3.74e-4 | 3 | 2 |
+| m35zams | attached | 40 + 384 | 4.0e10 cm = 1.5 $\lambda_g$ at $l$ = 64 | 2.4e8 - 2.6e9 | 3.74e-4 | 3 | 2 |
+
+The depths of the first three are counted at $l$ = 16. The wedge of m35zams is only 0.064 rad
+(3.7 deg) wide, and on its periodic sides no wave longer than the wedge fits: the lowest degree is
+$l \approx 2\pi/0.064$ = 98. Its layer is therefore made for shorter waves. It is 1.5 $\lambda_g$
+deep at $l$ = 64 and 2.3 $\lambda_g$ at $l$ = 98 (it would be 0.38 $\lambda_g$ at $l$ = 16, which
+the wedge cannot hold).
 
 **How fine the boundary cells must be: dr <= H_p/3 at the bottom.** A hydrostatic background
 walked across a cell is wrong by about $(\Delta r/H_p)^2$, with
