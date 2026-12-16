@@ -1,0 +1,8 @@
+8870ac0c59384e13a08e3e2a8580a8e9  ic_bsg209C_deepP.txt
+22309f0cb48938944140657a798f8c3d  ic_bsg209R_deepP.txt
+09766aec02cc83fc5c4cc88ccddec9ac  ic_m35mmsC1t_deepP.txt
+27dc2d15ffe4b97565be1da07b5de10f  ic_m35mms_deepP.txt
+65624a5cb7f3a49981e4e642f5d3f907  ic_m35zamsC1t_deepP.txt
+1d680d00a2580fced73155cffba968c6  ic_m35zams_ideal_deepP.txt
+53a6d87ad2bd0a4d62dd6cb30e392993  ic_t9l62_LIC_deepP.txt
+162e815363b4a9b341f52721029eee5e  ext.py
