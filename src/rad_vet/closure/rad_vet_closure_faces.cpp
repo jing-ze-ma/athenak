@@ -163,7 +163,8 @@ Real Contrast(const Real tt, const Real tr) {
 //! along b from a fraction p_b of the face, p_1 = a_1 z (1 - a_2 z/2), z = min(1, 1/a_1,
 //! 1/a_2); where that side's neighbour T is thick the ray carries T's source S, not the
 //! intensity at R's centre:
-//!   H_f - H_R = sum_d w mu_d sum_b p_b Contrast_T (S_T - I_R(d))
+//!   H_f - H_R = Contrast_f sum_d w mu_d sum_b p_b Contrast_T (S_T - I_R(d)),
+//! Contrast_f of the thick cell ahead: every weight goes to 0 smoothly
 //! S of the state the rays were traced in (VetRaySource), over that state's E of R, as
 //! all the closure's ratios.  The same for every geometry: R's own face normals, the
 //! cell's widths V/A, chi and S of the ray exchange.  Only cells with a thick neighbour
@@ -255,7 +256,8 @@ void RadiationVet::RayFaceIn() {
       if (!on[s]) {continue;}
       // (over R's E, not limited at 1: the light passes R, it can exceed what a dark R
       // holds, and a limit there is a kink in time, order 1.5; kFaceInMax: R = 0)
-      cs(m,f0+s,k,j,i) = fmin(sa[s]/en, kFaceInMax) - sc[s]/jr;
+      // (times the face's own contrast: 0 as the neighbour ahead becomes no thicker)
+      cs(m,f0+s,k,j,i) = g[s]*(fmin(sa[s]/en, kFaceInMax) - sc[s]/jr);
     }
   }, Kokkos::Sum<int, DevMemSpace>(cln_fin_n));
   if (cln_verbose > 0) {
