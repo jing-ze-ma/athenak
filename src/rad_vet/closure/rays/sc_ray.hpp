@@ -351,8 +351,9 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
   Real v = ScSegLine(acc, fI, fG, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0, s0, ds,
                      dso, spl, spe, typ, l, lcut, p2, rfi, zr, vim, iuu, idd, ifc);
   if (!wk || typ != 1 || !spl || !(dso > 0.0)) {return v;}
-  const Real dj = acc.Interp([&](const int, const int jj) {return Real(jj);}) - j;
-  const Real dk = acc.Interp([&](const int kk, const int) {return Real(kk);}) - k;
+  // (the foot's distance in cells; differences first: the same on every block layout)
+  const Real dj = acc.Interp([&](const int, const int jj) {return Real(jj - j);});
+  const Real dk = acc.Interp([&](const int kk, const int) {return Real(kk - k);});
   // (the path to the side faces, half a cell away)
   Real tj = 0.5*ds/fmax(fabs(dj), 1.0e-30), tk = 0.5*ds/fmax(fabs(dk), 1.0e-30);
   const Real h0 = fmin(tj, tk);
