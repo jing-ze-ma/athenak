@@ -134,6 +134,7 @@ dt = 1.0e4
 
 <output5>
 file_type = rst
+compress = true    # lossless packed file
 dt = 2.592e5
 
 <output6>

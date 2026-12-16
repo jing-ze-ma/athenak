@@ -123,6 +123,7 @@ file_type = log
 dt = 1.0e4
 <output5>
 file_type = rst
+compress = true    # lossless packed file
 dt = 8.64e4
 <output6>
 bin_double = false   # float bins, as the other stars
