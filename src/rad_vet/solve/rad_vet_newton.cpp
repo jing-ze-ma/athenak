@@ -941,12 +941,12 @@ void RadiationVet::VerdictSolve(const SolvePass &p) {
     if (global_variable::my_rank == 0) {
       std::printf("CLEAN WARNING cycle %d: backward-Euler solve not converged (%s, %d "
                   "so far; last change %.3e)\n", pmy_pack->pmesh->ncycle,
-                  dtr_on ? "dt_retry" : (fatal ? "no dt_retry: > implicit_resid_fatal" :
+                  dtr_on ? "dt_retry" : (fatal ? "no dt_retry: > 1e-2" :
                   "no dt_retry: accepted"), static_cast<int>(cln_nfail), p.dnl);
     }
     WorstCell(p.dnl, p.dnl0);
     if (fatal) RadVetFatal("<rad_vet> clean: a backward-Euler solve did not converge and "
-                           "its last change exceeds <rad_vet>/implicit_resid_fatal");
+                           "its last change exceeds 1e-2 (turn on time/dt_retry)");
   }
   if (dtr_redo && p.nit >= 0 && global_variable::my_rank == 0) {
     std::printf("CLEAN RETRY cycle %d t2s %d: the redone step's solve converged (last "

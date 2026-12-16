@@ -234,7 +234,8 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
   // a last change that is not small is a diverged start, not an unconverged one
   if (!(d < 1.0e-2)) {
     RadVetFatal("clean_init steady: the last pass changed E or F/c by " +
-                std::to_string(d) + " of max E (diverged: steady_dtfac, _n)");
+                std::to_string(d) + " of max E (diverged: steady_n, "
+                "problem/star_ic_equil_dtfac)");
   }
 }
 
