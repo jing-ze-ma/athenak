@@ -1009,13 +1009,12 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
       // (the anchor is the column's, the wall free)
       const std::string bpin = pin->GetOrAddString("problem","star_ic_balance_pin","rho");
       const bool wpt = (bpin == "T"), wfr = (bpin == "anchor"), wal = (bpin == "wall");
-      // problem/star_ic_aref_share = true: a_ref of cell i is the run's own momentum
-      // share of its two faces' chi_f F/c (rad_vet FaceShare with x.hi on a curvilinear
-      // mesh: w = chi_c (V_c + V_o)/(2 (chi_c V_c + chi_o V_o)); the inner boundary face
-      // 1/2), so the WB reference equals the force FaceMomentumChange applies to the
-      // balanced state. false (default): the plain mean 1/2 (af_i + af_i+1), which
-      // differs from it at first order in the width and chi ratios of a stretched x1
-      // (the x1 head: -3 % of the force, the head gas falls in at ~1.5 % g)
+      // problem/star_ic_aref_share = true: a_ref of cell i is the force the run's
+      // write-back gives the balanced state (CellMomentumChange, h chi_c F_cell/c from
+      // the cell F row; at steady state chi_c [A+ h+ F+ + A- h- F-]/(c V), h+- the
+      // centroid-to-face widths), so the WB reference equals the applied radiation
+      // force. false (default): the plain mean 1/2 (af_i + af_i+1), off by ~dln(chi)/4
+      // per cell and, on the stretched x1 head, -3 % of the force (head gas falls in)
       const bool ash = pin->GetOrAddBoolean("problem","star_ic_aref_share",false);
       auto vsh = [&](const int i) {   // (the sp cell volume per unit solid angle)
         return (gx1f[i+1]*gx1f[i+1]*gx1f[i+1] - gx1f[i]*gx1f[i]*gx1f[i])/3.0;
@@ -1041,15 +1040,9 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
         af[is] = bd[is]*hk(is)*ffc[is]/cl;
         for (int i=ianc; i>=is; --i) {
           if (ash) {
-            const Real xc = bd[i]*hk(i), vc = vsh(i);
-            Real wl = 0.5, wu = 0.5;
-            if (i > is) {
-              const Real xo = bd[i-1]*hk(i-1), vo = vsh(i-1), xv = xc*vc + xo*vo;
-              wl = (xv > 0.0) ? 0.5*xc*(vc + vo)/xv : 0.5;
-            }
-            const Real xo = bd[i+1]*hk(i+1), vo = vsh(i+1), xv = xc*vc + xo*vo;
-            wu = (xv > 0.0) ? 0.5*xc*(vc + vo)/xv : 0.5;
-            car[i] = (wl*af[i] + wu*af[i+1])/bd[i];
+            const Real ap = gx1f[i+1]*gx1f[i+1], am = gx1f[i]*gx1f[i];
+            car[i] = hk(i)*(ap*(gx1f[i+1] - gx1v[i])*ffc[i+1] +
+                            am*(gx1v[i] - gx1f[i])*ffc[i])/(cl*vsh(i));
           } else {
             car[i] = 0.5*(af[i] + af[i+1])/bd[i];
           }
