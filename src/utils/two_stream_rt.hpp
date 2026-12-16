@@ -369,8 +369,8 @@ inline int rt_nchain = 4;
 // problem/rt_split: run the RT as three kernels with the chain-block index promoted to
 // a parallel dimension, instead of one kernel that loops over chains serially. Same
 // arithmetic, same block-summation order -- see the use site.
-// DEFAULT TRUE in deep_hot_jupiter_rt; box_convection and red_giant
-// force it true (the grey kernel lives on the split path).  The monolithic path is
+// DEFAULT TRUE in deep_hot_jupiter_rt; box_convection
+// forces it true (the grey kernel lives on the split path).  The monolithic path is
 // therefore reachable only as the grey PICKET FENCE (rt_ck = false) with the flag set
 // false by hand, and is kept for that case: the split grey sweep sizes its column at
 // compile time and fatals when n1 > RT_NNC, which the monolithic one does not.
@@ -784,8 +784,7 @@ inline bool rt_floor_consistent = false;
 // form bounds cooling but leaves heating explicit and unbounded, so a cold optically thin
 // cell overshoots its equilibrium.  false = the equilibrium-relaxation step, which bounds
 // both.  The namespace value is the default of the problem generators that do not read
-// the key; box_convection defaults to false, red_giant to false with the mode-3 column
-// solve (true otherwise), and the red-giant inputs set it false.
+// the key; box_convection defaults to false.
 inline bool rt_semi_lin = true;
 // problem/rt_use_cons: take the cell's internal energy and density from the CONSERVED
 // state u0 instead of from w0.  w0 is the previous stage's ConToPrim output, and by the
@@ -798,7 +797,7 @@ inline bool rt_semi_lin = true;
 // and handed to the next Riemann solve as a 0.1 K cell beside a 1e4 K one.  The
 // namespace value below is only the pre-pgen initialiser: every problem generator that
 // uses this header sets it from problem/rt_use_cons, whose default is TRUE in
-// box_convection and deep_hot_jupiter_rt, and the mode-3 flag in red_giant.
+// box_convection and deep_hot_jupiter_rt.
 inline bool rt_use_cons = false;
 // problem/rt_test_mu0 and problem/ck_test_kgrey: TEST HOOKS for the well-posed checks
 // of the implicit correlated-k solve (tests_ck_implicit/wellposed).  rt_test_mu0 >= -1
@@ -938,7 +937,7 @@ inline int rt_impl_maxit = 5;
 // two_stream_column_implicit.hpp, step 4a'.  Off = bitwise the frozen handover.
 // Read ONLY at the c3.ex_iter assignment below, inside the rt_implicit_column = 3
 // branch, so it is inert in every other mode.  problem/rt_col3_ex_iter defaults TRUE in
-// box_convection and red_giant; deep_hot_jupiter_rt never reads it
+// box_convection; deep_hot_jupiter_rt never reads it
 // (it refuses rt_implicit_column != 0 outright).
 inline bool rt_col3_ex_iter = false;
 // problem/rt_col3_skip_sweep: under rt_implicit_column = 3 with the tau blend weight w

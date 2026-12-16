@@ -9,10 +9,10 @@
 //! REFERENCE: Heng, Menou, Phillipps, MNRAS, 413, 2380 (2011); Deitrick, Mendonça,
 //! Schroffenegger, Grimm, Tsai, Heng, ApJS, 248, 30 (2020)
 //!
-//! problem/rt_use_cons (default TRUE here, as in box_convection;
-//! red_giant defaults it to its mode-3 flag).  Where the two-stream sweep reads the
-//! cell's thermodynamic state from.  With it FALSE the sweep reads w0, the primitives the
-//! PREVIOUS ConToPrim wrote, i.e. the state at the START of the stage: the RK update,
+//! problem/rt_use_cons (default TRUE here, as in box_convection).  Where the two-stream
+//! sweep reads the cell's thermodynamic state from.  With it FALSE the sweep reads w0,
+//! the primitives the PREVIOUS ConToPrim wrote, i.e. the state at the START of the stage:
+//! the RK update,
 //! the explicit source terms and the implicit radial conduction have all moved the gas
 //! since, so the radiative source is computed against a state that is one whole stage
 //! stale.  That lag is not harmless -- it is a delayed thermostat, and a delayed
@@ -406,8 +406,8 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   // blocked-band RT scaling harness: sized once, before any RT call.
   // problem/rt_split: DEFAULT TRUE.  The three-kernel chain-parallel
   // path is the same arithmetic in the same block-summation order as the monolithic
-  // loop, so it is bitwise identical, and rt_ck (here) / rt_grey (box_convection,
-  // red_giant) force it true anyway.  The serial path is kept -- the grey picket fence
+  // loop, so it is bitwise identical, and rt_ck (here) / rt_grey (box_convection)
+  // force it true anyway.  The serial path is kept -- the grey picket fence
   // with rt_ck = false is the one configuration that can still reach it -- because the
   // split grey sweep sizes its column at compile time and fatals when n1 > RT_NNC (72),
   // which the monolithic path does not -- and because on THAT path the two are NOT
@@ -1105,7 +1105,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   // report and, with it, the rt_desum line -- sum(src*dt*dx) against sum(de*dx), i.e.
   // what the sweep asked for against what the gas actually received once the
   // semi-implicit relaxation, the rt_de_max limiter and the floors have had their say.
-  // red_giant.cpp and box_convection.cpp already read these; this path did not, so the
+  // box_convection.cpp already reads these; this path did not, so the
   // diagnostic was unreachable here.  Defaults are the namespace defaults, so this is
   // inert unless asked for.
   rt_cell_report = pin->GetOrAddBoolean("problem","rt_cell_report",false);

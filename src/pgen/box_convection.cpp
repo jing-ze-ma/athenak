@@ -31,7 +31,7 @@
 //! conduction module: set `<hydro>/rad_flux_inner` to the flux in erg/cm^2/s, with
 //! ix1_bc = user (conduction.cpp adds it at the i = is face, and that path is
 //! geometry-free -- the Cartesian RKUpdate divides by dx1).  The Rosseland opacity table
-//! is read here and installed into the Conduction object, exactly as red_giant.cpp does.
+//! is read here and installed into the Conduction object.
 //!
 //! COOLING.  In the top `cool_depth` of the box the SPECIFIC internal energy is relaxed
 //! toward the initial column's on a timescale `cool_tau`, with a smoothstep ramp:
@@ -82,7 +82,7 @@
 //!                 the wall cell's background is an exact hydrostatic continuation of
 //!                 what is actually there; on top of that the mass and energy the wall
 //!                 face advected are cancelled cell by cell after every stage
-//!                 (problem/wall_noflux, red_giant.cpp's treatment), which makes the box
+//!                 (problem/wall_noflux), which makes the box
 //!                 EXACTLY closed whatever the interior does.
 //!                 The walk is GUARDED: a wall cell the EOS table can only clamp (the
 //!                 top of a radiation-dominated atmosphere) can send the closure's
@@ -166,8 +166,8 @@
 //!                 Defaults to true under bc_mode 3 and false otherwise.  When a
 //!                 diffusive flux (conduction, viscosity) has been added into the same
 //!                 face -- at the bottom wall that term IS the imposed luminosity --
-//!                 only the energy the cancelled mass carried is removed, as
-//!                 red_giant.cpp does; with no diffusive flux the face energy flux is
+//!                 only the energy the cancelled mass carried is removed; with no
+//!                 diffusive flux the face energy flux is
 //!                 cancelled exactly too.
 //!   ic_profile    if set, a text file "z rho eint" (cgs, one node per line, increasing
 //!                 z, '#' comments) REPLACES the isentropic march.  It must already cover
@@ -208,7 +208,7 @@
 //!                 domain radiates to space with nothing coming back in
 //!                 (problem/rt_top_vacuum, default true), and the deep interior hands
 //!                 over to radiative diffusion through the conduction module's tau blend
-//!                 (<hydro>/rad_tau_lo, rad_tau_hi) exactly as red_giant.cpp does.  The
+//!                 (<hydro>/rad_tau_lo, rad_tau_hi).  The
 //!                 energy still enters at the bottom wall as <hydro>/rad_flux_inner.
 //!                 Needs the whole vertical extent in ONE MeshBlock and nx1 + 2*nghost
 //!                 <= 520 (the solver's compile-time column tiers).
@@ -735,8 +735,7 @@ void BoxConvBudgetReport(Mesh *pm, const Real enow, const Real rnow) {
 //! \fn ReadOpacityTable
 //! \brief the merged Rosseland table: comment lines, one of them
 //! "# nT nD lTmin dlT lDmin dlD", then nT*nD values of log10 kappa_R with T slowest.
-//! Same format red_giant.cpp reads; the box never goes near the table edges, so none of
-//! that file's edge repair is carried over.
+//! The box never goes near the table edges, so the table gets no edge repair.
 
 void ReadOpacityTable(const std::string &fname, DvceArray2D<Real> &tab,
                       DvceArray1D<Real> &lT, DvceArray1D<Real> &lD, int &nT, int &nD) {
@@ -1755,9 +1754,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     ts::rt_top_vacuum = pin->GetOrAddBoolean("problem", "rt_top_vacuum", true);
     ts::rt_top_re = pin->GetOrAddBoolean("problem", "rt_top_re", false);
     ts::rt_de_max = pin->GetOrAddReal("problem", "rt_de_max", 0.5);
-    // Unlike red_giant.cpp, which defaults these to the pre-fix solver for backward
-    // compatibility, a NEW problem generator defaults to the FIXED one -- the same six
-    // opt-ins the production red-giant inputs state explicitly.
+    // The defaults are the FIXED solver.
     ts::rt_semi_lin = pin->GetOrAddBoolean("problem", "rt_semi_lin", false);
     ts::rt_newton = pin->GetOrAddBoolean("problem", "rt_newton", true);
     ts::rt_rescue_eq = pin->GetOrAddBoolean("problem", "rt_rescue_eq", true);
@@ -2168,8 +2165,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   // term's stencil reads phicc and phi0.x1f directly, so the hydrostatic balance the
   // scheme is built on was being integrated against a flat potential.  Both show up in
   // cycle 0 of the restarted run: the timestep collapses and the two-stream clips on
-  // rt_de_max.  red_giant.cpp fills its potential before its own restart return for
-  // exactly this reason.
+  // rt_de_max.
   {
     DvceArray4D<Real> phicc = pfl->phicc0;
     DvceArray4D<Real> ph1 = pfl->phi0->x1f;
@@ -2669,8 +2665,7 @@ void BoxConvSrcs(Mesh *pm, Real bdt) {
   // small and one-signed still integrates into a leak over 1e5 stages.  So cancel it
   // exactly, cell by cell: undo the contribution the wall face made to this stage's flux
   // divergence in the mass and energy channels, and leave the MOMENTUM channel alone --
-  // its pressure term is the wall force that holds the box up.  This is what
-  // red_giant.cpp's problem/wall_noflux does at its inner wall.
+  // its pressure term is the wall force that holds the box up.
   if (wall_noflux_) {
     auto &flx1w = pfl->uflx->x1f;
     // the TRUE potential, not the WB one (phicc above): under <hydro>/etotgrav u0(IEN)
@@ -2715,7 +2710,7 @@ void BoxConvSrcs(Mesh *pm, Real bdt) {
         if (difflx) {
           // conduction (and viscosity) have already been added into this face's ENERGY
           // channel, and at the bottom wall that term IS the imposed luminosity.  Remove
-          // only the energy the cancelled mass carried, exactly as red_giant.cpp does.
+          // only the energy the cancelled mass carried.
           Real ei = u0(m,IEN,k,j,ic)
                     - 0.5*(SQR(u0(m,IM1,k,j,ic)) + SQR(u0(m,IM2,k,j,ic))
                            + SQR(u0(m,IM3,k,j,ic)))/d;
@@ -2785,8 +2780,8 @@ void BoxConvSrcs(Mesh *pm, Real bdt) {
     bud_e = e3;
   }
 
-  // --- the grey two-stream, after gravity and the cooling layer, exactly where
-  // red_giant.cpp calls it: inside the stage, on the state the last ConToPrim left.
+  // --- the grey two-stream, after gravity and the cooling layer: inside the stage, on
+  // the state the last ConToPrim left.
   if (rt_on_) {
     two_stream_rt::picket_fence_two_stream_RT(pm, bdt);
     if (bud_on) {
@@ -3219,7 +3214,6 @@ void BoxConvBC(Mesh *pm) {
   // state the running boundary never produces.  Reading u0 -- which IS restored bitwise,
   // and which the running boundary reads at exactly the same point of the update --
   // makes the fill idempotent, so a restart is a bitwise continuation.
-  // This is red_giant.cpp's fix (state_i in RedGiantBC) for the same defect.
   auto state_i = KOKKOS_LAMBDA (const int m, const int k, const int j, const int km,
                                 const int jm, const int im, Real &d_i, Real &e_i) {
     d_i = u0(m,IDN,km,jm,im);

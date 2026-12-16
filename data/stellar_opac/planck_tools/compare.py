@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""(1) TOPS Rosseland vs the repo's OPLIB-based Rosseland table;
-(2) kappa_P/kappa_R from TOPS at the bumps; (3) Ferguson 2005 low-T Planck
-vs Ferguson Rosseland."""
+"""(2) kappa_P/kappa_R from TOPS at the bumps; (3) Ferguson 2005 low-T Planck
+vs Ferguson Rosseland.  (Check (1), TOPS against the OPLIB Rosseland table of the
+removed red-giant problem, went with that table.)"""
 import numpy as np
 
 
@@ -42,27 +42,8 @@ def at(lT, lD, K, t, d):
 
 
 def main():
-    print('=== (1) TOPS Rosseland vs repo OPLIB Rosseland, GS98 X=0.7 Z=0.014 ===')
-    rT, rD, rK = read_repo('../rosseland_gs98_x0.7_z0.014.txt')
-    tT, tD, tK = read_repo('rosseland_tops_gs98_x0.7_z0.014.txt')
-    # overlap where BOTH are data: logT 3.80..7.05 and logR = lrho-3lT+18 in -8..1
-    TT, DD = np.meshgrid(rT, rD, indexing='ij')
-    RR = DD - 3*TT + 18
-    m = (TT >= 3.80) & (TT <= 7.05) & (RR >= -8) & (RR <= 1)
-    d = tK[m] - rK[m]
-    print('overlap nodes %d  median |dlog| %.3f  90%% %.3f  max %.3f  '
-          'median signed %+.3f (TOPS - repo)'
-          % (m.sum(), np.median(abs(d)), np.percentile(abs(d), 90),
-             abs(d).max(), np.median(d)))
-    mb = m & (TT >= 5.20) & (TT <= 5.40) & (DD >= -10) & (DD <= -6)
-    print('Fe bump (logT 5.2-5.4, log rho -10..-6): median |dlog| %.3f max %.3f'
-          % (np.median(abs(tK[mb]-rK[mb])), abs(tK[mb]-rK[mb]).max()))
-    mh = m & (TT >= 4.60) & (TT <= 4.80) & (DD >= -11) & (DD <= -8)
-    print('He II bump (logT 4.6-4.8, log rho -11..-8): median |dlog| %.3f max %.3f'
-          % (np.median(abs(tK[mh]-rK[mh])), abs(tK[mh]-rK[mh]).max()))
-
-    print()
     print('=== (2) TOPS kappa_P / kappa_R (dex, and ratio) ===')
+    tT, tD, tK = read_repo('rosseland_tops_gs98_x0.7_z0.014.txt')
     pT, pD, pK = read_repo('planck_gs98_x0.7_z0.014.txt')
     p2T, p2D, p2K = read_repo('planck_he_x0.0_z0.02.txt')
     r2T, r2D, r2K = read_repo('rosseland_tops_he_x0.0_z0.02.txt')

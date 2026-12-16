@@ -76,7 +76,7 @@ namespace {
 //! <problem>/allow_potential_change = true is given for THIS restart (it is reset to
 //! false afterwards, so it is never inherited by the restarts this run writes).
 //!
-//! The list is the union over the pgens that fill phicc0 (dhj, red_giant/He4, box,
+//! The list is the union over the pgens that fill phicc0 (dhj, box,
 //! hse_atm, wb_atm): gravity and potential keys and the unit system they are converted
 //! with.  problem/omega counts only when rot_potential is on.
 //!

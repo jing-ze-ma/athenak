@@ -92,18 +92,17 @@ void Conduction::ImplicitTransverseUpdate(DvceArray5D<Real> &u0, const EOS_Data 
 
 //----------------------------------------------------------------------------------------
 //! \fn bool Conduction::TransverseStage
-//! \brief the stage task of <hydro>/ or <mhd>/rad_implicit_ang. A no-op before stage 1
-//! and when the operator has been moved out of the stage, to run with the radiation
-//! column in the same operator-split step (rad_tr_split_out). rad_sts_once: ONE call per
-//! cycle, after the LAST stage and over the FULL dt, instead of one per stage over
-//! beta_dt (an RKL1 super-step of tau costs sqrt(tau) substages, so one call over dt is
-//! ~30 % cheaper than two over dt/2; the splitting from the hydro is first order either
-//! way). rad_sts_all: the unified x1-x2-x3 RKL1 loop (StsConductionUpdate) in this slot,
-//! the radial task being a no-op. Returns true when an operator ran.
+//! \brief the stage task of <hydro>/ or <mhd>/rad_implicit_ang. A no-op before stage 1.
+//! rad_sts_once: ONE call per cycle, after the LAST stage and over the FULL dt, instead
+//! of one per stage over beta_dt (an RKL1 super-step of tau costs sqrt(tau) substages, so
+//! one call over dt is ~30 % cheaper than two over dt/2; the splitting from the hydro is
+//! first order either way). rad_sts_all: the unified x1-x2-x3 RKL1 loop
+//! (StsConductionUpdate) in this slot, the radial task being a no-op. Returns true when
+//! an operator ran.
 
 bool Conduction::TransverseStage(DvceArray5D<Real> &u0, const EOS_Data &eos,
                                  Driver *pdrive, const int stage) {
-  if (!rad_implicit_ang || stage < 1 || rad_tr_split_out) return false;
+  if (!rad_implicit_ang || stage < 1) return false;
   Real beta_dt = (pdrive->beta[stage-1])*(pmy_pack->pmesh->dt);
   if (rad_sts_once) {
     if (stage != pdrive->nexp_stages) return false;

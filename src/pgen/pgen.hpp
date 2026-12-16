@@ -16,10 +16,10 @@
 #include "parameter_input.hpp"
 
 // --- PGEN STATE IN THE RESTART FILE.  A problem generator that carries RELAXED internal
-// state -- red_giant's shell-mean MLT profile fmlt1d, which follows the shell flux
-// deficit over problem/mlt_relax_time -- has to store it, or every restart re-seeds that
-// state from scratch and hits the star with an impulse (measured: the radial kinetic
-// energy jumped 2.5-4.6x in the one history interval containing the restart,
+// state (e.g. a profile relaxed over a time scale) has to store it, or every restart
+// re-seeds that state from scratch and hits the star with an impulse (measured: the
+// radial kinetic energy jumped 2.5-4.6x in the one history interval containing the
+// restart,
 // in a He-star test).  The block is OPTIONAL and MARKED: a pgen
 // that leaves `pgen_rst_write_func` null writes nothing at all, so every restart file
 // this code has ever written is unchanged and still readable.  The reader peeks eight

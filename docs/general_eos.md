@@ -471,7 +471,3 @@ to stay within a factor of two of the ideal path.
 
 [`docs/correlated_k_rt.md`](correlated_k_rt.md) — the correlated-k radiative transfer,
 which is where the FastChem table used above comes from and what it is normally for.
-
-[`docs/solar_convection.md`](solar_convection.md) — a worked example: what has to change
-in a stratified problem generator when the ideal-gas assumption is dropped, and what the
-halved pressure scale height does to the atmosphere above the photosphere.

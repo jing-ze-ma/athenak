@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Turn a TOPS gray-mean dump (fetch_tops.py output: T[keV] rho kR kP, one
-row per point) into the ASCII table AthenaK reads -- the same layout as
-data/stellar_opac/rosseland_gs98_x0.7_z0.014.txt:
+row per point) into the ASCII table AthenaK reads -- the layout the conduction
+module and the star tables read:
 
     # <free comment lines>
     # nT nD lTmin dlT lDmin dlD      <- FIRST numeric comment line, the grid

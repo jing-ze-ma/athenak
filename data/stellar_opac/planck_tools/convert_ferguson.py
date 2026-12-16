@@ -20,8 +20,7 @@ usage:
   convert_ferguson.py FERG_FILE[,FERG_FILE2,Z1,Z2,Ztarget] OUT.txt [TOPS.txt]
 If a third argument is given it is an AthenaK-format table (e.g. the TOPS
 Planck table) that supplies log T >= 4.2; the two are blended linearly in
-log T over 4.0..4.2, exactly as tools/stellar_opac/merge_rosseland.py blends
-AESOPUS onto OPLIB for the Rosseland table.
+log T over 4.0..4.2.
 """
 import sys
 import numpy as np
@@ -59,7 +58,7 @@ if len(sys.argv) > 3:
     w = np.clip((TT - 4.0)/0.2, 0.0, 1.0)
     K = (1-w)*K + w*KH
     notes.append('spliced onto %s for log T >= 4.2, linear blend in log T over '
-                 '4.0..4.2 (same recipe as tools/stellar_opac/merge_rosseland.py)'
+                 '4.0..4.2'
                  % sys.argv[3].split('/')[-1])
 
 write_table(out, K, ['AthenaK stellar opacity table, log10 kappa [cm^2/g] on '

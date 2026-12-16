@@ -27,6 +27,11 @@ std::vector<std::string> &Lines() {
 bool NewDefaults(ParameterInput *pin) {return !global_variable::restart_run;}
 
 void CheckRemoved(ParameterInput *pin) {
+  // the operator ledger of the red-giant runs (utils/runaway_scan.hpp, removed)
+  Rule(pin, "problem", "runaway_scan", "false");
+  Rule(pin, "problem", "runaway_rmin", "3.3e12");
+  Rule(pin, "problem", "runaway_ratio", "3.0");
+  Rule(pin, "problem", "runaway_ratio_state", "10.0");
   if (!pin->DoesParameterExist("job", "recipe")) return;
   std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
             << "<job>/recipe was removed (it is named with value '"

@@ -11,7 +11,7 @@
 # file restored (commit 2667d984) is what makes the restart a bitwise continuation.
 # Measured here, the reflecting/polar/periodic fills of this problem happen to BE
 # reproducible, so <time>/restart_refill_ghosts=true does not break this case -- the
-# unreproducible fills are the ones a USER boundary hook performs (red giant, deep hot
+# unreproducible fills are the ones a USER boundary hook performs (deep hot
 # Jupiter), which this suite cannot build.  The case still gates the floor path itself:
 # floors fire in thousands of cells per cycle here.
 #

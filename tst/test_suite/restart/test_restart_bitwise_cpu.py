@@ -51,7 +51,7 @@ does NOT break any case here, and neither does an SMR variant: with the built-in
 problem generators every ghost fill is an exactly reproducible function of the active
 cells, so the refill lands back on the file's own ghosts (verified cell by cell at the
 restart cycle).  The fill that 2667d984 fixed is only unreproducible when the physical
-BC is a user hook that reads the post-floor state (red giant, deep hot Jupiter), and no
+BC is a user hook that reads the post-floor state (deep hot Jupiter), and no
 user problem generator can be built by this suite.  What does have teeth here is
 test_restart_perturbed_run_differs: it repeats the hydro case with the restarted run
 given a different Riemann solver, and demands that the comparison sees it.  That checks

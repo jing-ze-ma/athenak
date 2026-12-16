@@ -24,7 +24,6 @@
 #include "eos/eos.hpp"
 #include "diffusion/viscosity.hpp"
 #include "diffusion/conduction.hpp"
-#include "utils/runaway_scan.hpp"
 #include "srcterms/srcterms.hpp"
 #include "bvals/bvals.hpp"
 #include "shearing_box/shearing_box.hpp"
@@ -650,7 +649,6 @@ TaskStatus Hydro::ImplicitConduction(Driver *pdrive, int stage) {
   if (stage < 1) return TaskStatus::complete;
   Real beta_dt = (pdrive->beta[stage-1])*(pmy_pack->pmesh->dt);
   pcond->ImplicitRadialUpdate(u0, peos->eos_data, beta_dt);
-  runaway_scan::Scan(pmy_pack->pmesh, "implicit_conduction");
   return TaskStatus::complete;
 }
 
@@ -660,9 +658,7 @@ TaskStatus Hydro::ImplicitConduction(Driver *pdrive, int stage) {
 //! (<hydro>/rad_implicit_ang): Conduction::TransverseStage.
 
 TaskStatus Hydro::ImplicitTransverseConduction(Driver *pdrive, int stage) {
-  if (pcond != nullptr && pcond->TransverseStage(u0, peos->eos_data, pdrive, stage)) {
-    runaway_scan::Scan(pmy_pack->pmesh, "implicit_transverse_conduction");
-  }
+  if (pcond != nullptr) pcond->TransverseStage(u0, peos->eos_data, pdrive, stage);
   return TaskStatus::complete;
 }
 
@@ -1053,7 +1049,6 @@ TaskStatus Hydro::ConToPrim(Driver *pdrive, int stage) {
   }
   if (c2p_track) C2PTrack(pdrive, stage, false);
   eint_ledger::Mark(pmy_pack->pmesh, "c2p");
-  runaway_scan::Scan(pmy_pack->pmesh, "ConToPrim_floors");
   return TaskStatus::complete;
 }
 

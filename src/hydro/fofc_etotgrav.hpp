@@ -15,7 +15,7 @@
 //! neither: its energy is
 //!     E_t = (e + KE)_pre + rho_pre*Phi_c - div(F_E),
 //! so handing it to ConsToPrim reads rho_pre*Phi_c as internal energy (with Phi >= 0,
-//! red_giant/box, an energy or temperature floor hit is never detected), and removing
+//! box_convection, an energy or temperature floor hit is never detected), and removing
 //! only rho_t*Phi_c leaves Phi_c*div(F_rho) -- the potential energy of the mass the
 //! stage moves, which where rho*Phi >> e is far larger than e and flags healthy cells.
 //! The consistent trial energy is the one the real update produces from these fluxes:

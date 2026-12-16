@@ -5848,7 +5848,7 @@ void picket_fence_two_stream_RT_pass(Mesh *pm, Real bdt) {
                   // which can only leave the cell at ~1e-3 e, from which the table EOS
                   // returns a floor temperature and the sound speed collapses the
                   // timestep.  That is the mechanism behind the He-star top-cell "dt
-                  // COLLAPSE" events and the red giant's 152 eos_tclamp family.
+                  // COLLAPSE" events and a red giant's eos_tclamp events.
                   //
                   // The lower bracket nlo is the 99.9 % floor the rescue used, and F(nlo)
                   // < 0 whenever the absorption A is non-negative, so it is a true lower

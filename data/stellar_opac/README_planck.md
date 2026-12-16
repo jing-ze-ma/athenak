@@ -18,8 +18,8 @@ are edge-filled outside.
 
 Checks: the same source's Rosseland mean agrees with the Rosseland tables used so far to
 a median 0.005 dex (0.02 dex at the Fe bump); TOPS and Ferguson Planck means agree to a
-median 0.00 dex (90 % within 0.32 dex) over log T 3.8-4.5.  Against
-`rosseland_gs98_x0.7_z0.014.txt` at log rho = -9: kappa_P/kappa_R = 847 (log T 4.0),
+median 0.00 dex (90 % within 0.32 dex) over log T 3.8-4.5.  Against the OPLIB
+Rosseland table (GS98, X 0.7, Z 0.014) at log rho = -9: kappa_P/kappa_R = 847 (log T 4.0),
 435 (4.7), 38 (5.3), 0.24 (6.0).
 
 Caveats: the Planck mean is ABSORPTION ONLY (no electron scattering; it falls to
@@ -28,7 +28,7 @@ extinction.  It is line dominated and non-monotonic at low density; densities be
 ~1e-8 g/cc may lie under the tabulated minimum for some elements (LANL FAQ).
 
 The tables themselves are fetched/built, not tracked (the `.gitignore` policy of this
-directory, see `PROVENANCE.md`); master copies are in `bench/vet_opac/` on viper.  md5:
+directory); master copies are in `bench/vet_opac/` on viper.  md5:
 
 ```
 19ff20de3bf3067e7325328e405e6657  planck_gs98_x0.7_z0.014.txt

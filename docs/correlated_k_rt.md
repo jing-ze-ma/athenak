@@ -257,7 +257,7 @@ The estimate is masked exactly as the flux is: by `1-w` in the tau blend, and to
 below the correlated-k cut, so a cell whose source the blend has handed to the diffusion
 operator gets no spurious relaxation rate.
 
-**What this fixed.** A red giant envelope (`red_giant`, cubed sphere, correlated-k plus
+**What this fixed.** A red giant envelope (a since-removed problem generator, cubed sphere, correlated-k plus
 the tau blend) ran healthily for 1400 cycles and then lost its timestep in under a
 hundred, from 32 s to 2e-3 s, at `t ~ 2.94e4` s. The immediate limiter was the
 *conduction* timestep, but the cause was three cells at the top of the atmosphere

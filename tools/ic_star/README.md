@@ -217,8 +217,7 @@ The standard now removes it:
    - `mesa_profile.top: surface` follows MESA's T(P) to MESA's surface zone (R_ph there, no
      Hopf layer), for stars whose MESA convective flux reaches the photosphere.
 6. **Legacy**: `taper: {enable: false}, seam: {enable: false}` reproduces the old columns (AG Car A
-   deep70 regression). `specs/agcar_A_deep70_seam.yaml` shows how the E1 IC would change if
-   regenerated with the defaults.
+   deep70 regression).
 
 ### 2c. The code's startup solve for a super-Eddington photosphere (14p5M): diagnosis
 
@@ -309,7 +308,7 @@ unchanged, bitwise):
 **When to use it:** mode mesa, when MESA's convective flux reaches tau ~ tauj and the default
 startup does not converge (the 2c symptoms). E1/BSG/AG Car keep the default.
 
-**14p5M** (`specs/hegiant_14p5M.yaml`; the old cap spec is `hegiant_14p5M_cap.yaml`):
+**14p5M** (the He-giant spec, since removed):
 - seam fixed point in 2 passes: R_ph 7.96114e12 -> 7.95671e12 (-0.58 cell) -> 7.95704e12
   (+0.043 cell) = 114.38 Rsun;
 - HSE 5.8e-7, no Gamma clamp;
@@ -457,10 +456,4 @@ super-Eddington layers, x1max > 5 R_ph). These are flags only.
   - `mesa.py`: profile readers.
 - `specs/`:
   - `agcar_A_deep70`: the regression;
-  - `bsg`;
-  - `hegiant_14p5M`: MESA-anchored startup (sect. 2d);
-  - `hegiant_14p5M_cap`: the option-A gamma-cap attempt (superseded);
-  - `hegiant_14p5M_global`: validation;
-  - `hegiant_14p5M_hg145compat`;
-  - `hegiant_15M`;
-  - `hegiant_M2pt754`: reference.
+  - `bsg`, `bsgG_base`.

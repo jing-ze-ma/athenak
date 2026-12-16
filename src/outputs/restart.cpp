@@ -539,8 +539,8 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
   z4c::Z4c* pz4c = pm->pmb_pack->pz4c;
   adm::ADM* padm = pm->pmb_pack->padm;
   // the OPTIONAL, MARKED pgen state block (see ProblemGenerator::pgen_rst_write_func).
-  // Empty -- which is every problem generator but red_giant with problem/mlt_alpha > 0 --
-  // and not one byte is written, so the file layout is exactly what it always was.
+  // Empty -- every problem generator that leaves pgen_rst_write_func null -- and not
+  // one byte is written, so the file layout is exactly what it always was.
   std::vector<char> pgen_state;
   if (pm->pgen != nullptr && pm->pgen->pgen_rst_write_func != nullptr) {
     pgen_state = (pm->pgen->pgen_rst_write_func)();

@@ -313,8 +313,7 @@ endif()
 # generators that include it is compiled in its own translation units: the column pass
 # and the explicitly instantiated chain/grey launch templates (the bulk of the device
 # compile).  Only these problem generators build them, so other builds do not grow.
-if (${PROBLEM} STREQUAL "deep_hot_jupiter_rt" OR ${PROBLEM} STREQUAL "box_convection"
-    OR ${PROBLEM} STREQUAL "red_giant")
+if (${PROBLEM} STREQUAL "deep_hot_jupiter_rt" OR ${PROBLEM} STREQUAL "box_convection")
   target_sources(athena
       PRIVATE
           utils/two_stream_rt_pass.cpp
