@@ -1,0 +1,40 @@
+CLEAN CLAMP cycle 12 t2s 2: y|E 0 rays 0 h+- 0 g+- 228 kmem 66587 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 12 t2s 3 it 1 (sum 16) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 12 t2s 3: y|E 0 rays 0 h+- 0 g+- 150 kmem 75835 opac table 0 nan 0 eint 0 ray S 0
+elapsed=6.366227e+01 cycle=13 time=8.125000e-02 dt=6.250000e-03
+CLEAN cycle 13 t2s 2 it 1 (sum 22) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 13 t2s 2: y|E 0 rays 0 h+- 0 g+- 218 kmem 79815 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 13 t2s 3 it 1 (sum 16) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 13 t2s 3: y|E 0 rays 0 h+- 0 g+- 144 kmem 89639 opac table 0 nan 0 eint 0 ray S 0
+elapsed=6.601013e+01 cycle=14 time=8.750000e-02 dt=6.250000e-03
+CLEAN cycle 14 t2s 2 it 1 (sum 21) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 14 t2s 2: y|E 0 rays 0 h+- 0 g+- 216 kmem 93833 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 14 t2s 3 it 1 (sum 16) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 14 t2s 3: y|E 0 rays 0 h+- 0 g+- 146 kmem 103974 opac table 0 nan 0 eint 0 ray S 0
+elapsed=6.835485e+01 cycle=15 time=9.375000e-02 dt=6.250000e-03
+CLEAN cycle 15 t2s 2 it 1 (sum 20) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 15 t2s 2: y|E 0 rays 0 h+- 0 g+- 217 kmem 108177 opac table 0 nan 0 eint 0 ray S 0
+CLEAN cycle 15 t2s 3 it 1 (sum 16) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 3 caps 0
+CLEAN CLAMP cycle 15 t2s 3: y|E 0 rays 0 h+- 0 g+- 145 kmem 118528 opac table 0 nan 0 eint 0 ray S 0
+<time> dt_retry: 16 checkpoints (9.131190e-02 s, 1.702011e+02 MB on rank 0), 15 retries, cap -1.000000e+00
+<time> counters_rollback: event counters of discarded attempts dropped: dt_retry 15, backward-Euler redo 0, sdirk2 helper solves 0; E-floor created energy dropped (vet_pos_un, x volume) 0.000000e+00 / 0.000000e+00 / 0.000000e+00, vceil_de dropped 0.000000e+00 / 0.000000e+00 / 0.000000e+00
+<hydro> EOS floors (all ranks, accepted steps, RK-weighted): mass created x vol=0.000000e+00 energy created x vol=0.000000e+00 | FOFC first-order cell-stages=0.000000e+00
+<hydro> dfloor_flux_limit: outflow-limited cell-stages (accepted attempts)=0.000000e+00, their x1 momentum x vol removed=0.000000e+00, kinetic energy x vol made heat=0.000000e+00, momentum a lighter cell did not take (not moved) |dp| x vol=0.000000e+00
+elapsed=7.080033e+01 cycle=16 time=1.000000e-01 dt=6.250000e-03
+
+Terminating on time limit
+time=0.1 cycle=16
+tlim=0.1 nlim=-1
+
+MeshBlock-cycles = 128
+cpu time used  = 70.6921386719
+main loop time (before the final outputs) = 70.6270141602
+zone-cycles/cpu_second = 59331.9726562
+particle-updates/cpu_second = 0
+split_bval_fast: energy-only refreshes 0, full refreshes 0 (rank 0)
+<rad_vet> implicit energy solve: cells=0 iterations mean=0 max=0 FAILURES=0 (no bracket: 0)
+<rad_vet> flux_cone: cell-solves cut=0 momentum cut (x volume, signed)=0 0 0
+<rad_vet> vet-positivity: gas cell-solves=0 energy moved rad->gas=0 | E floor raises cell-solves=0 energy from gas=0 energy created=0 (code units x volume) [in discarded attempts, rolled back: 0] taken from the column's radiation (implicit_pos_floor_cons)=0 | gas raises paid by the kinetic energy (floor_from_ekin) cell-solves=0 energy=0 | hydro EOS floors energy created=0
+<rad_vet> time_scheme=sdirk2: stage steps=15 backward-Euler steps=1 stage fallbacks=0 face_fct calls=30 skipped(no face flux)=0 K1 flux from U^n=0 limited cells=0 max rounds=0 withheld E x vol=0 left (Q<=0)=0 emptied (E < 0.1 E^n) cells=0 min E/E^n=1e+300 stage start E raised from the gas=0 (gas at its floor=0) (rank 0: rounds=0 R exchanges=0) clean_wb_fct fired=0 rounds=0 kept=0 rotate_align shortened dt=17
+<rad_vet> time2_auto_be=16: skipped-stage BE steps=0 stage retries=0 (succeeded 0)
+<rad_vet> sdirk2 wall split (rank 0 s): clean stage steps 36.23806201 | failed stage attempts 0 | their BE redo 0 | auto_be steps 0 | other BE steps 1.825359898 | discarded dt_retry attempts 0
