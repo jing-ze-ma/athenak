@@ -40,7 +40,7 @@ Every block below makes two binaries from the same flags:
   (`tests/vet_clean`) and the notebooks;
 - `build_star/src/athena`, with `-D PROBLEM=star_vet`: for the 3-D star decks. It contains no
   built-in test problems. `-D Athena_VET_RAY_FLOAT=ON` keeps the stored rays in 5 bytes per value,
-  which saves GPU memory; leave it out for a star build in double
+  which saves GPU memory (the production stars run so); leave it out for a star build in double
   ([SCHEME.md](SCHEME.md), section 6). The test binary stays double (the cmake default).
 
 `-D CMAKE_CXX_FLAGS=-ffp-contract=off` makes CPU and GPU agree to round-off; keep it.
@@ -155,7 +155,7 @@ tests/vet_clean/run_tests.sh --exe build_tests/src/athena --quick --jobs 12
 Tests that need something you did not give print a `SKIP` line; the last line is `N passed, M
 failed`. Each line reads `PASS|FAIL  test  wall-time  measured
 values`; a `FAIL` line names the failed criterion after `<-` and keeps the run directory in
-`vet_clean_runs/<test>/` (its `run.log` has the details). The full suite (112 tests) runs without
+`vet_clean_runs/<test>/` (its `run.log` has the details). The full suite (113 tests) runs without
 `--quick`; its star tests need `--star-exe build_star/src/athena` and are skipped
 otherwise. `layer_lz` and `layer_sc6` report `FAIL` by design:
 they ask for L_z without its ledger ([SCHEME.md](SCHEME.md), section 3, Limits). What each test checks:

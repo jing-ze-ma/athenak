@@ -150,7 +150,8 @@ a blend of
 - $(1-w)$ times the telegraph flux: a compact diffusion / wave flux,
   $-(c/\chi_f)\,\partial_n(\mathsf D E)$ in the optically thick limit and the wave operator in
   the thin limit (no added dissipation needed), with the advective flux $\mathbf a E$ of
-  radiation carried by the gas and the face's flux of the last step as its memory;
+  radiation carried by the gas and the face's flux of the last step as its memory, cut at $cE$
+  (a known limit: see Order of accuracy, section 2);
 - $w$ times a kinetic (upwind discrete-ordinates) flux from the rays' half ranges,
   $c\,(h^+ E_L + h^- E_R)$, which takes over where the field is anisotropic;
 - lagged terms: the off-diagonal stress, and the half ranges tilted so that the kinetic share
@@ -404,7 +405,7 @@ and where two numbers are given for the last two pairs.
 
 | test | what is refined | order of E, F_r, T (v) | required |
 |---|---|---|---|
-| `order_time` | time step 1/128 to 1/2048, spherical shell ("deck D") with moving gas | finest pair 1.91, 1.96, 1.97 | E, F_r >= 1.9 on two pairs, T >= 1.7 |
+| `order_time` | time step 1/128 to 1/2048, spherical shell ("deck D") with moving gas | E 1.90, 1.92, 1.91 from pair to pair | E, F_r >= 1.9 on two pairs, T >= 1.7 |
 | `order_time_mixed` | the same with scattering | 2.00, 1.99, 2.01 | >= 1.9 on two pairs |
 | `order_time_mid` | the same, cells of 0.25 to 1 optical depths | not recorded | E, F_r >= 1.9 on two pairs |
 | `order_steady` | all runs from one shared start | E 2.0 | E >= 1.9 on two pairs, F_r >= 1.9 |
@@ -414,10 +415,28 @@ and where two numbers are given for the last two pairs.
 | `order_space_mid` | cells, 1 to 0.25 optical depths each | not recorded | >= 1.0 |
 | `order_space` | cells and time step together, a linear wave in fairly thin gas (N = 16 to 128) | not recorded | E >= 1.3, v >= 1.7 |
 
-The finest pair of `order_time` differs by 1.66e-6 (E), 3.56e-6 (F_r) and 3.36e-7 (T), relative;
+The finest pair of `order_time` differs by 1.65e-6 (E), 3.56e-6 (F_r) and 3.34e-7 (T), relative;
 that of `order_space` by 4.1e-2 (E) and 9.8e-3 (v).
 
-Second order in time holds everywhere. In space it holds where the gas is optically thick, which is
+**The memory of the diffusion part of a face.** A face's energy flux is $(1-w)$ times a telegraph
+flux plus $w$ times the rays' own flux (section 1). The telegraph part has a time derivative, so it
+needs its own flux of the last step, $F_v^n$, as a memory:
+
+$$
+F_v = \theta\,\bigl(F_v^n + \text{the terms of this step}\bigr),\qquad
+\theta = \frac{1}{1 + c\,h\,\chi_f},
+$$
+
+with $h$ the length of the stage. No real flux exceeds $cE$, and the code cuts $F_v^n$ there.
+
+**Known limit.** $F_v$ is only one part of the face's flux and may exceed $cE$ where $0 < w < 1$. Where
+the cut acts step after step it removes a piece of size $\Delta t$ each time, and the step falls to
+first order in time at those faces: in a test built for it the order of $E$ sank from 1.8 to 1.4 as
+the steps got finer. A form without the cut kept the second order there, but the first step of a
+star with large random density steps from cell to cell (test `flux_cone`) did not converge with it,
+so it is not in this version.
+
+Apart from that limit, second order in time holds everywhere. In space it holds where the gas is optically thick, which is
 where a star's structure is set. In thin gas a ray enters a cell with the mean intensity over the
 part of the upwind shell that the cell covers, and this footprint sets the order.
 
@@ -534,7 +553,8 @@ cells of a face by their half ranges of rays instead of choosing the donor by th
 net flux. Both are off by default. Test:
 `face_surface`.
 
-`face_in = true` (off by default, optional) corrects the light that a *thin* cell sends into a
+`face_in = true` (off by default, on in the four production decks) corrects the light that a *thin*
+cell sends into a
 thick neighbour. Without it the neighbour receives the mean intensity at the thin cell's centre.
 But some of those rays entered the thin cell through a side that it shares with another thick cell,
 as in the corner of a staircase that a curved opaque body makes on the grid, and they carry that
@@ -546,8 +566,16 @@ $$
 
 with $p_b$ the share of the face that direction $d$ reaches through side $b$, $S_b$ the source of the
 thick cell there, and $C$ a smooth contrast that is 0 between cells of equal depth and 1 for a thick
-cell beside a thin one. Nothing changes in a laterally uniform medium. On an opaque sphere on 64^3
-cells the total radiation energy went from 1.13 to 1.02 of the exact value. The correction is in the
+cell beside a thin one. Nothing changes in a laterally uniform medium. Total radiation energy of two
+glowing opaque spheres in 3-D, over the exact value (run on GPUs):
+
+| optical depth per cell | without | with `face_in` |
+|---|---|---|
+| 15.6 | 1.105 | 1.002 |
+| 1560 | 1.129 | 1.026 |
+
+It is second order in time and costs 6 more numbers per cell in the closure and in each of its three
+stored copies. The correction is in the
 restart file, and a restart may switch it on or off. It has no test in the suite yet.
 
 On the cubed sphere the cell centres are skewed about a lateral
@@ -839,7 +867,7 @@ need their grid for the star itself, so cells are attached *below* the original 
 
 | deck | where | cells | depth | dr, top to bottom [cm] | `star_damp_n` [1/s] | `star_damp_gmax` | `merge_lat_f` |
 |---|---|---|---|---|---|---|---|
-| bsg | inside | the lowest 28 of 320 | 4.59e11 cm = 1.5 $\lambda_g$ | 1.63e10 | 3.0e-5 | 3 | none (coarse layer) |
+| bsg | inside | the lowest 28 of 320 | 4.59e11 cm = 1.5 $\lambda_g$ | 1.63e10 | 3.0e-5 | 1 | none (coarse layer) |
 | t9l62 | attached | 23 + 512 | 5.56e11 cm = 1.5 $\lambda_g$ | 1.2e10 - 4.2e10 | 2.17e-5 | 3 | 2 |
 | m35mms | attached | 44 + 336 | 2.23e11 cm = 1.5 $\lambda_g$ | 9.7e8 - 1.4e10 | 1.21e-4 | 3 | 4 |
 | m35zams | attached | 40 + 384 | 4.0e10 cm = 1.5 $\lambda_g$ at $l$ = 64 | 2.4e8 - 2.6e9 | 3.74e-4 | 3 | 2 |
@@ -849,6 +877,20 @@ The depths of the first three are counted at $l$ = 16. The wedge of m35zams is o
 $l \approx 2\pi/0.064$ = 98. Its layer is therefore made for shorter waves. It is 1.5 $\lambda_g$
 deep at $l$ = 64 and 2.3 $\lambda_g$ at $l$ = 98 (it would be 0.38 $\lambda_g$ at $l$ = 16, which
 the wedge cannot hold).
+
+**How much it absorbs.** Measured in the bsg column with the gas alone (no radiation), one gravity
+wave of degree $l$ = 12 and frequency $N/3$ sent at the wall, reflected over incoming amplitude:
+
+| layer | measured | linear theory |
+|---|---|---|
+| none | 0.56 | 1 |
+| $g_{\max}$ = 3 | 0.067 | 0.111 |
+| $g_{\max}$ = 1 | 0.020 | 0.026 |
+
+More damping is not better: a rate that rises too steeply is itself an obstacle that reflects the
+wave. bsg therefore takes $g_{\max}$ = 1. (Without a layer the grid already loses part of the wave,
+which is why the first row is below 1.) The value for the other three decks, 3, has not been
+measured in this way.
 
 **How fine the boundary cells must be: dr <= H_p/3 at the bottom.** A hydrostatic background
 walked across a cell is wrong by about $(\Delta r/H_p)^2$, with
@@ -911,8 +953,8 @@ after 20 steps, sideways <= 1e-7), `merge_lat` (merged cells keep mass, energy a
 momentum), `wb_sp`, `wb_cs` (an envelope at rest between walls).
 
 **Limits.**
-- No test of the suite covers `x1_head_*` or `star_damp_*`, and no run has yet measured how much
-  of a gravity wave the layer absorbs in a star. The runs show that it does no harm.
+- No test of the suite covers `x1_head_*` or `star_damp_*`. The absorption was measured for one wave
+  in one star, with the gas alone.
 - The layer takes out momentum and angular momentum. Their loss is not written to the $L_z$
   ledger; with `hydro/p_ledger` it appears in the class `gap`.
 - `star_damp_n` is a fixed number from the start column. It does not follow the star.
@@ -992,8 +1034,9 @@ reached before starts from its source function.
 | checkpoint for a retried step | the gas and radiation state, not the intensities | `time/dt_retry_host = false` (default): GPU; `true`: host |
 
 Both host keys give the same bits. They move memory off the GPU at the price of copies, which run in
-pieces behind the kernels. t9l62, the largest deck, uses both; the other three keep everything on
-the GPU.
+pieces behind the kernels. The four production decks keep everything on the GPU: with the 5-byte
+rays (section 6)
+they fit, and t9l62 is 2 % faster that way.
 
 **Restart.** The restart file holds $I^n$ and $I^{n-1}$ for the stored shells, the time of
 $I^{n-1}$, the ray set they belong to, the last two moment sets with their times, and the ray cut
@@ -1026,7 +1069,8 @@ step shrinks, the change of $I$ in one step falls towards the last digit of a fl
 relative). In a slowly changing star the lost digits are not random: the same cell is rounded in
 the same direction step after step, so the errors add up, and there are more steps when the steps
 are smaller. The error then stops falling, or grows, where second order should make it four times
-smaller per halving. Measured on deck D, order of the finest pair of `order_time` (time step 1/128
+smaller per halving. Measured on deck D (before the last change of the face flux,
+section 2), order of the finest pair of `order_time` (time step 1/128
 to 1/2048) in E, F and T:
 
 | storage | E | F | T |
@@ -1057,15 +1101,24 @@ t9l62, and 1.1e-5 and 1.3e-5 for bsg. For bsg that is the size of any rounding c
 build with fused multiply-add differs from itself by 1.1e-5 and 1.4e-5. No longer comparison has been
 made.
 
-**Memory and file size.** One GPU's MeshBlock of t9l62 (both host keys on) on a GH200 needed 48.1
-GB in double and 40.4 GB with `ON` (48138 and 40414 MiB), at the same time
-per step. Restart file of the whole star:
+**Memory, speed and file size.** The whole t9l62 star on 4 H200, 12 steps of a fresh start, without
+`face_in`:
 
-| build | size |
-|---|---|
-| double | 160 GB |
-| double, packed without loss (`<output>/compress = true`) | about 110 GB (estimate from the 0.69 measured on a small evolved piece) |
-| `ON` | about 95-105 GB (estimate) |
+| build | host keys (section 5) | s per step | peak per GPU |
+|---|---|---|---|
+| an earlier double build | on | 2.66 | 107873 MiB = 105.3 GiB |
+| double | on | 2.26 | 104381 MiB = 101.9 GiB |
+| `ON` | on | 2.27 | 85007 MiB = 83.0 GiB |
+| `ON` | off | 2.23 | 98467 MiB = 96.2 GiB |
+
+An evolved star needs more, because more shells are swept. At step 12 the `ON` build agreed with the
+double one to 8e-8 in `L_top` and 1e-7 in `L_int`, and a restart of it was bitwise.
+
+The restart file of the `ON` run was 108 GB after 6 steps. A file of an earlier double run of this
+star had 198 GB. On small pieces of the star a packed file (`<output>/compress = true`, without loss)
+had 0.41 of the plain double size.
+
+**The production launch uses `ON`**, with the host keys off in all four decks.
 
 **What cannot be mixed.** Choose the build at the start of a run and keep it.
 - A file written by the `ON` build is exact for it, so its restarts are bitwise. The double

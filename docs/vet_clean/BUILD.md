@@ -27,7 +27,7 @@ of a CUDA build (`rays/sc_sph_sweep.cpp`) takes about 12 min of nvcc alone.
 | `Athena_ENABLE_MPI` | `ON` | Multi-rank runs. The CPU test suite also runs fine with MPI on. |
 | `Athena_ENABLE_OPENMP` | `ON` on CPU | OpenMP threads inside a rank (the test suite uses 4 per run). |
 | `Athena_VET_VGD_NMAX` | `4096` on CPU, default (432) or `512` on GPU | The largest number of ray directions of the VET closure. The star decks use 126; the test decks use up to 512. |
-| `Athena_VET_RAY_FLOAT` | `OFF` | `ON`: smaller ray storage (arithmetic stays double): the rays kept between steps in 5 bytes (2e-10 relative), the closure's moment history in float. Plain float rays are not offered: they lose the second order in time at small steps. Results differ from the double build by round-off. Choose it at the start of a run: a double run cannot be continued with it ([SCHEME.md](SCHEME.md), section 6) |
+| `Athena_VET_RAY_FLOAT` | `OFF` | `ON`: smaller ray storage (arithmetic stays double): the rays kept between steps in 5 bytes (2e-10 relative), the closure's moment history in float. Plain float rays are not offered: they lose the second order in time at small steps. Results differ from the double build by round-off. The production stars use `ON`. Choose it at the start of a run: a double run cannot be continued with it ([SCHEME.md](SCHEME.md), section 6) |
 | `PROBLEM` | unset (built-in problem generators) or `star_vet` | The test suite uses only built-in generators (`rad_vet_beam`). The star decks need `-D PROBLEM=star_vet`. |
 
 A binary built with `-D PROBLEM=<name>` runs only that problem generator: a
@@ -54,7 +54,7 @@ Tested on an Intel Xeon IceLake cluster (72 cores per node) with
 takes 81 s.
 
 For the star problem generator add `-D PROBLEM=star_vet`, and `-D Athena_VET_RAY_FLOAT=ON` for the
-smaller ray storage (less GPU memory; without it everything is double).
+smaller ray storage, as the production stars do (less GPU memory; without it everything is double).
 
 ## 4. NVIDIA GPUs (CUDA)
 

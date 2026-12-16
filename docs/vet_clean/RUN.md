@@ -38,8 +38,12 @@ from the defaults (the start of the log lists both).
 
 The layers, the attached cells, the damping and the start are explained in
 [SCHEME.md](SCHEME.md), sections 3 and 4. All four use 126 fixed ray directions, start with
-`star_ic_balance_pin = anchor`, `star_ic_aref_share = true` and three `star_ic_equil` rounds, and
-keep their state on the GPU except t9l62 (`rays_td_old = host`, `time/dt_retry_host = true`).
+`star_ic_balance_pin = anchor`, `star_ic_aref_share = true` and three `star_ic_equil` rounds, set
+`face_in = true` (a thin cell shines into a thick neighbour from their face; [SCHEME.md](SCHEME.md),
+section 2),
+and keep their state on the GPU (`rays_td_old = device`, `time/dt_retry_host = false`). The launch
+build has `-D Athena_VET_RAY_FLOAT=ON`. t9l62 writes its snapshots packed and, except density and
+internal energy, rounded to 14 bits (below).
 
 `inputs/stars/star_bsg.athinput`, `star_m35mms.athinput` and `star_t9l62.athinput` are older
 templates of the same stars, without attached cells, damping or layers.
@@ -100,9 +104,10 @@ file stores, so such a file cannot be restarted.
 
 ### Size of the restart and snapshot files
 
-- The whole t9l62 star writes 160 GB per restart file in double, about 110 GB packed
-  (`compress = true`, an estimate), and about 95-105 GB with `-D Athena_VET_RAY_FLOAT=ON` (an
-  estimate). Most of it is the ray intensities of the last two steps.
+- A restart file of the whole t9l62 star has 108 GB with `-D Athena_VET_RAY_FLOAT=ON` (after 6
+  steps; 60 GB at step 0); a file of an earlier double run had 198 GB. Most of it is the ray
+  intensities of the last two steps. Packed (`compress = true`), small pieces of the star had 0.41 of
+  the plain double size.
 - With `-D Athena_VET_RAY_FLOAT=ON` each array is written as it is held in memory: the ray
   intensities in 5 bytes per value, the kept closure moments in float, the rest in double. This is
   exact, so the restart is bitwise. A double build of the same code reads such a file and goes on
@@ -121,7 +126,8 @@ file stores, so such a file cannot be restarted.
 - `<outputN>/round_bits = 14` (only `file_type = bin`; off unless named) keeps 14 of a float's
   23 mantissa bits (rounded to nearest: relative error at most 3.1e-5), which `compress` then
   packs much better. **This is lossy**, but only in the file: the run and its restarts do not
-  change. The variables in `round_exact` (default `dens,eint`) stay exact: take gradients and
+  change. (The t9l62 deck does this: its snapshots have 1/3 of the size.) The variables in
+  `round_exact` (default `dens,eint`) stay exact: take gradients and
   small differences from those. The file header names the bits and the exact variables
   (`round_bits`, `exact_vars` in `bin_convert.read_binary`).
 - The packing uses the cores the rank may run on (at most 16): give each rank several cores.

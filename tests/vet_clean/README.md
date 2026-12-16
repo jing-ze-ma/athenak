@@ -1,7 +1,7 @@
 # VET radiation test suite
 
 A self-contained CPU test suite for the VET radiation scheme: one command, a PASS / FAIL
-line per test. The quick subset has 41 tests, the full suite 112.
+line per test. The quick subset has 41 tests, the full suite 113.
 
 ```bash
 # build a CPU binary (into build_vettest/) and run the quick subset
@@ -241,8 +241,8 @@ Notes on the results of this release:
   cycle. `momentum_box` therefore reports dP (printed, and kept with `--record`) and does
   not bound it; on spherical polar and cubed-sphere meshes Cartesian P is not a discrete
   invariant at all (local bases), so the test is Cartesian only.
-- **Order.** Deck D's successive orders are 1.90, 1.93, 1.91 (E), 1.91, 1.96, 1.95 (F_r) and 1.90,
-  1.96, 1.97 (T) over the five time steps. Coarser steps are not yet in the regime of the order.
+- **Order.** Deck D's successive orders of E are 1.92, 1.96, 1.98 over the five time steps. Coarser
+  steps are not yet in the regime of the order.
   The exchange is not stiff in deck D and `order_space`; `order_stiff` is the stiff case.
 - **What no test covers.** The attached cells (`mesh/x1_head_*`), the damping layer
   (`problem/star_damp_*`) and `rad_vet/face_in` have no test in the suite.

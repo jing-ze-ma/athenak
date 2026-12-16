@@ -132,9 +132,20 @@ How the parts were assigned (M20 BSG, M35 MMS, M35 ZAMS: the NVIDIA profiler, re
 - The rest of the GPU idle time (launching, synchronisation, small copies) cannot be given to a
   module and is in "others".
 
-## 4. Memory per GPU and file size
+## 4. Memory per GPU, time per step and file size
 
-One MeshBlock of t9l62 on one GH200, with `rays_td_old = host` and `time/dt_retry_host = true`,
+The whole t9l62 star on 4 H200 (8 MeshBlocks), 12 steps of a fresh start without `face_in`. MiB as the
+code prints it:
+
+| build | `rays_td_old`, `dt_retry_host` | s per step | peak per GPU [MiB] |
+|---|---|---|---|
+| double, before the recent speed and memory work | host, true | 2.66 | 107873 |
+| double | host, true | 2.26 (-15 %) | 104381 |
+| `Athena_VET_RAY_FLOAT=ON` | host, true | 2.27 | 85007 |
+| `Athena_VET_RAY_FLOAT=ON` (the launch setting) | device, false | 2.23 (-16 %) | 98467 |
+
+One run each; differences of 2 % are near the noise. One MeshBlock of the star on one GH200, with
+`rays_td_old = host` and `time/dt_retry_host = true`,
 after the same number of steps and at the same time per step:
 
 | build | GPU memory [MiB] |

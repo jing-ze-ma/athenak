@@ -354,6 +354,8 @@ block of `<rad_vet>`, `<time>` and `<hydro>` lines. The ones that matter for thi
   polar needs ... the rays (closure = sc)`, `<mesh>/layer_f: ...`, `mesh/x1_head_*: ...`,
   `<mesh>/layout_tile N needs ...`:
   set-up checks; the message says which key or mesh property to change.
+- `<outputA> and <outputB> write the same file names ...`: two output blocks of one `file_type` and
+  `id` would overwrite each other's files; give one another `id`. A restart only warns.
 - `### FATAL ERROR in src/main.cpp: a key that places the cells differs from the restart
   file`: a restart deck changes the grid; restart with the grid the file was written with.
 - `clean_init steady: the last pass changed E or F/c by X of max E (diverged: steady_n,
