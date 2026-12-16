@@ -539,6 +539,52 @@ KOKKOS_INLINE_FUNCTION std::uint64_t DbgBits(const float v) {
 }
 }  // namespace
 
+// caltech 09i229 build fix: nvcc forbids an extended lambda inside a generic lambda,
+// so the two reductions of DbgSums live in named function templates (same arithmetic
+// as 44e8b9ab1).
+namespace dbgrst {
+template <typename V>
+std::uint64_t CellHash(const V &a, const int g0, int64_t &nt) {
+  auto a_ = a;
+  const int64_t e1 = a.extent(1), e2 = a.extent(2), e3 = a.extent(3), e4 = a.extent(4);
+  nt = static_cast<int64_t>(a.extent(0))*e1*e2*e3*e4;
+  std::uint64_t h = 0;
+  Kokkos::parallel_reduce("vet_dbgsum", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt),
+  KOKKOS_LAMBDA(const int64_t t, std::uint64_t &s) {
+    const int i = t % e4, j = (t/e4) % e3, k = (t/(e4*e3)) % e2;
+    const int n = (t/(e4*e3*e2)) % e1, m = t/(e4*e3*e2*e1);
+    const std::uint64_t p = ((((static_cast<std::uint64_t>(m + g0)*e1 + n)*e2 + k)*e3 +
+                              j)*e4 + i);
+    s += DbgMix(DbgBits(a_(m,n,k,j,i)) ^ DbgMix(p));
+  }, Kokkos::Sum<std::uint64_t>(h));
+  return h;
+}
+template <typename V, typename TM>
+std::uint64_t RayHash(const V &a, const TM &tm_in, const int nmb, const int b0,
+                      const int g0, double &c) {
+  auto a_ = a;
+  auto tm = tm_in;
+  const int64_t e1 = a.extent(1), e2 = a.extent(2), e3 = a.extent(3), e4 = a.extent(4);
+  const int64_t nt = static_cast<int64_t>(nmb)*e1*e2*e3*e4;
+  std::uint64_t h = 0;
+  c = 0.0;
+  Kokkos::parallel_reduce("vet_dbgsumr", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt),
+  KOKKOS_LAMBDA(const int64_t t, std::uint64_t &s, double &cc) {
+    const int d = t % e4, k = (t/e4) % e3, j = (t/(e4*e3)) % e2;
+    const int i = (t/(e4*e3*e2)) % e1, m = t/(e4*e3*e2*e1);
+    const int sl = tm(m);
+    if (sl < 0) return;
+    const auto v = a_(sl,i,j,k,d);
+    if (v == -1.0) return;
+    const std::uint64_t p = ((((static_cast<std::uint64_t>(m + g0)*4096 + i + b0)*e2 +
+                              j)*e3 + k)*e4 + d);
+    s += DbgMix(DbgBits(v) ^ DbgMix(p));
+    cc += 1.0;
+  }, Kokkos::Sum<std::uint64_t>(h), Kokkos::Sum<double>(c));
+  return h;
+}
+}  // namespace dbgrst
+
 void RadiationVet::DbgSums(const char *where) {
   Mesh *pm = pmy_pack->pmesh;
   if (cln_dbgsum < 0 || pm->ncycle < cln_dbgsum || pm->ncycle > cln_dbgsum + 3) return;
@@ -559,18 +605,8 @@ void RadiationVet::DbgSums(const char *where) {
   // a cell-sized (m, n, k, j, i) array, every element
   auto cell = [&](const char *name, const auto &a) {
     if (!a.is_allocated() || a.span() == 0) {tell(name, 0, -1.0); return;}
-    auto a_ = a;
-    const int64_t e1 = a.extent(1), e2 = a.extent(2), e3 = a.extent(3), e4 = a.extent(4);
-    const int64_t nt = static_cast<int64_t>(a.extent(0))*e1*e2*e3*e4;
-    std::uint64_t h = 0;
-    Kokkos::parallel_reduce("vet_dbgsum", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt),
-    KOKKOS_LAMBDA(const int64_t t, std::uint64_t &s) {
-      const int i = t % e4, j = (t/e4) % e3, k = (t/(e4*e3)) % e2;
-      const int n = (t/(e4*e3*e2)) % e1, m = t/(e4*e3*e2*e1);
-      const std::uint64_t p = ((((static_cast<std::uint64_t>(m + g0)*e1 + n)*e2 + k)*e3 +
-                                j)*e4 + i);
-      s += DbgMix(DbgBits(a_(m,n,k,j,i)) ^ DbgMix(p));
-    }, Kokkos::Sum<std::uint64_t>(h));
+    int64_t nt = 0;
+    const std::uint64_t h = dbgrst::CellHash(a, g0, nt);
     tell(name, h, static_cast<double>(nt));
   };
   // the time-dependent rays (slot, shell - base, j, k, d): by gid and absolute shell
@@ -579,28 +615,32 @@ void RadiationVet::DbgSums(const char *where) {
       tell(name, 0, -1.0);
       return;
     }
-    auto a_ = a;
-    auto tm = vgd_tdm;
-    const int nmb = pmy_pack->nmb_thispack, b0 = vgd_tdb0;
-    const int64_t e1 = a.extent(1), e2 = a.extent(2), e3 = a.extent(3), e4 = a.extent(4);
-    const int64_t nt = static_cast<int64_t>(nmb)*e1*e2*e3*e4;
-    std::uint64_t h = 0;
     double c = 0.0;
-    Kokkos::parallel_reduce("vet_dbgsumr", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt),
-    KOKKOS_LAMBDA(const int64_t t, std::uint64_t &s, double &cc) {
-      const int d = t % e4, k = (t/e4) % e3, j = (t/(e4*e3)) % e2;
-      const int i = (t/(e4*e3*e2)) % e1, m = t/(e4*e3*e2*e1);
-      const int sl = tm(m);
-      if (sl < 0) return;
-      const auto v = a_(sl,i,j,k,d);
-      if (v == -1.0) return;
-      const std::uint64_t p = ((((static_cast<std::uint64_t>(m + g0)*4096 + i + b0)*e2 +
-                                j)*e3 + k)*e4 + d);
-      s += DbgMix(DbgBits(v) ^ DbgMix(p));
-      cc += 1.0;
-    }, Kokkos::Sum<std::uint64_t>(h), Kokkos::Sum<double>(c));
+    const std::uint64_t h = dbgrst::RayHash(a, vgd_tdm, pmy_pack->nmb_thispack, vgd_tdb0,
+                                            g0, c);
     tell(name, h, c);
   };
+  // per channel, whole and active cells only: iw, cln_s and the face memories
+  auto chans = [&](const char *name, const auto &a) {
+    if (!a.is_allocated() || a.span() == 0) return;
+    auto &id = pm->mb_indcs;
+    auto AL = Kokkos::ALL;
+    char nm[64];
+    for (int n = 0; n < a.extent_int(1); ++n) {
+      std::snprintf(nm, sizeof(nm), "%s[%d]", name, n);
+      cell(nm, Kokkos::subview(a, AL, std::make_pair(n, n + 1), AL, AL, AL));
+      std::snprintf(nm, sizeof(nm), "%s[%d]a", name, n);
+      cell(nm, Kokkos::subview(a, AL, std::make_pair(n, n + 1),
+                               std::make_pair(id.ks, id.ke + 1),
+                               std::make_pair(id.js, id.je + 1),
+                               std::make_pair(id.is, id.ie + 1)));
+    }
+  };
+  chans("iw", iw);
+  chans("cln_s", cln_s);
+  chans("fc1", cln_fc1.s);
+  chans("fc2", cln_fc2.s);
+  chans("fc3", cln_fc3.s);
   cell("rad_u0", u0);
   cell("iw", iw);
   cell("t2k1", t2k1);
