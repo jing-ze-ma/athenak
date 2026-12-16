@@ -66,6 +66,7 @@ wb_rmax                    = 6.691526e+11           # 1.25 x he_ic_balance_rmax;
 merge_lat_rc = 4.7294e11
 merge_lat_f = 2
 <rad_vet>
+face_in = true         # a thin cell shines into a thick neighbour from their face (bubble energy)
 rays_td_old = device   # old-step rays in GPU memory
 solver_mg_levels            = 2
 floorcap_v                  = 3e7
