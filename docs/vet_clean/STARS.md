@@ -94,13 +94,14 @@ srun -N 1 -n 4 --gpus-per-node=4 env KOKKOS_MAP_DEVICE_ID_BY=mpi_rank OMP_NUM_TH
 ```
 
 With `mpirun`, use `mpirun -np 4 -x KOKKOS_MAP_DEVICE_ID_BY=mpi_rank -x OMP_NUM_THREADS=1 ...`.
-For a run over several nodes of A100s with InfiniBand (e.g. MPCDF Raven), also set
-`UCX_IB_GPU_DIRECT_RDMA=0`. One node does not need it. Over several H200 nodes (e.g. Caltech HPC), set
+For a run over several nodes of A100s with InfiniBand, also set
+`UCX_IB_GPU_DIRECT_RDMA=0`. One node does not need it. Over several H200 nodes, set
 `UCX_TLS=^xpmem UCX_IB_GPU_DIRECT_RDMA=no UCX_RNDV_SCHEME=put_ppln`: without them the first message
 between nodes fails with `ib_mlx5 ... Local protection error`. With `put_ppln`, two nodes were bitwise
 from run to run.
 
-Measured on 4 MI300A APUs (two nodes of MPCDF Viper, `gcc/16 rocm/7.2 openmpi_gpu/5.0`):
+Measured on 4 MI300A APUs (two nodes, `gcc/16 rocm/7.2 openmpi_gpu/5.0`; an earlier version of the
+code and, for cs, of the deck):
 
 | deck | wall time | per cycle | simulated time | output |
 |---|---|---|---|---|
@@ -207,8 +208,9 @@ The notebook in the repository was executed on the 4-MI300A runs above.
 
 ## 5. From the test to a production run
 
-The production templates (`star_bsg.athinput` and the others, [RUN.md](RUN.md)) differ from
-these decks only in resolution, MeshBlock size (`layout_tile` must equal the lateral
-MeshBlock size), run length and outputs. Both sp decks use the Gauss-Legendre 7 x 18 ray
+The production decks (`inputs/stars/prod/`, [RUN.md](RUN.md) section 2) differ from these decks in
+resolution, MeshBlock size (`layout_tile` must equal the lateral MeshBlock size), run length and
+outputs, and in the inner boundary: attached cells or layers, a damping layer, and a start balanced
+on the grid ([SCHEME.md](SCHEME.md), sections 3 and 4). They all use the Gauss-Legendre 7 x 18 ray
 set (`vet_gd_gl_nmu = 7`, `vet_gd_gl_nphi = 18`, `vet_gd_gl_stagger = true`). The phi walls
 of the wedge are mirror-paired for any width ([KEYS.md](KEYS.md), the wedge rule).

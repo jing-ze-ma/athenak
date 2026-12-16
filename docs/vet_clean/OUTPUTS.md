@@ -1,7 +1,7 @@
 # Outputs of a VET star run: history columns, energy check, warnings
 
 This page describes what a production star run (problem generator `star_vet`, decks
-`inputs/stars/star_bsg`, `star_m35mms`, `star_t9l62`) writes as history data and as run-time messages,
+`inputs/stars/prod/`) writes as history data and as run-time messages,
 and how to check energy and mass conservation from the history file. The input keys are described in `KEYS.md`.
 
 Units: the decks set `<units>` length, mass and time to 1, so code units are cgs (cm, g, s,
@@ -53,15 +53,15 @@ V is the true cell volume (also on curvilinear meshes).
 
 ### 1.2 `<basename>.user.hst`
 
-The layout below holds when `<problem>/mlt_flux_frozen = false`, as in all three decks
+The layout below holds when `<problem>/mlt_flux_frozen = false`, as in the production decks
 (`star_vet.cpp`, `nb = 20`). With `mlt_flux_frozen = true` two columns `w_mlt`,
 `L_MLT` are inserted at 22-23 and every later column moves up by 2. Read the header to be
 safe.
 
 Definitions used in the table:
 
-- `is`, `ie`: the first and last active radial cell; `imid = is + nx1/2`. The decks have one
-  MeshBlock along x1, so these are the first, last and middle cells of the mesh.
+- `is`, `ie`: the first and last active radial cell of the mesh; `imid = is + nx1/2`. With attached
+  cells (`mesh/x1_head_n`) `is` is the lowest attached cell and `nx1` counts them.
 - `r_int`: the radius where the Rosseland optical depth of the **initial** column, integrated
   from the top of the mesh, reaches `<problem>/star_tau_int` (1.0 in the decks), i.e. the
   initial photosphere (`star_vet.cpp`). If it is never reached, `r_int = r_in`.
@@ -77,7 +77,7 @@ Definitions used in the table:
 |---|---|---|---|
 | 0 | time | simulation time | s |
 | 1 | dt | step that ended here | s |
-| 2 | L_bot | at the x1 face between the first and second active cells (`is+1`), one cell above the inner boundary: with `scheme = clean` the comoving flux sum (Phi - (4/3) v E) A (as L_midC; in earlier versions it was the face flux sum F A); with the old scheme sum F A | erg/s |
+| 2 | L_bot | at the x1 face between the first and second active cells (`is+1`), one cell above the inner boundary: the comoving flux sum (Phi - (4/3) v E) A (as L_midC). With attached cells it lies deep in them, where (4/3) v E equals the whole flux at tens of cm/s: not a diagnostic there, use `L_r0` (below) | erg/s |
 | 3 | L_mid | sum F A at the lower face of cell `imid` | erg/s |
 | 4 | L_int | sum F A at the L_int face | erg/s |
 | 5 | L_top | energy that the step's radiation solves moved **out** through the outer x1 face, divided by dt (positive outward). This is the boundary record of the radiation solve (`BoundaryEnergyAcc`, `src/rad_vet/solve/rad_vet_imex.cpp`). If the record is missing for a step it falls back to sum F A at the top face. | erg/s |
@@ -108,6 +108,14 @@ Definitions used in the table:
 | 30 | L_intE | sum Phi A at the L_int face | erg/s |
 | 31 | L_midC | L_midE minus the advective part: sum (Phi - (4/3) v E) A at the L_mid face, with v and E the means of the two cells beside the face. This is the comoving radiative flux. | erg/s |
 | 32 | L_intC | the same at the L_int face | erg/s |
+| 33 | dt_retry | the run's retried steps so far | - |
+| 34-36 | M_hflx_in, E_hflx_in, Lz_hflx_in | columns 24-26 for the inner x1 face alone | as there |
+| 37-39 | M_hflx_out, E_hflx_out, Lz_hflx_out | the same for the outer x1 face | as there |
+| 40 | Lz_ledger | the ledger's part of Lz_tot: gas + radiation alone hold Lz_tot - Lz_ledger | g cm^2/s |
+| 41-42 | Lz_rflx_in, Lz_rflx_out | Lz_rflx of the inner and of the outer face | g cm^2/s^2 |
+| 43 | dt_capped | cycles so far whose dt was held by the cap after a retry | - |
+| 44 | L_r0 | only with attached cells: the comoving flux sum (Phi - (4/3) v E) A at `x1min`, the star's own inner face. Compare it with L_in; it should stay near 1 in units of L_in. | erg/s |
+| 45 | v1sq_r0 | only with attached cells: mean v_r^2 of the star's first cells, just above `x1min` | cm^2/s^2 |
 
 Notes:
 
@@ -118,7 +126,7 @@ Notes:
   small difference of large numbers, so small CPU/GPU or layout differences in it are not a
   sign of a problem.
 - Mdot_top and Min_top use the last hydro stage's flux; for a mass budget use M_hflx.
-- With `hydro/p_ledger = true` ten columns follow (the `am_hist` history of the test
+- With `hydro/p_ledger = true` more columns follow (the `am_hist` history of the test
   decks too): `Pr_tot`, gas + radiation radial momentum (sum V m_r plus each cell's halves of
   its x1 faces' V F / c^2), summed exactly, g cm/s; then the step's rates (g cm/s^2):
   `Pr_hflx`, the hydro momentum leaving through the physical faces (outward +); `Pr_ntel`,
@@ -129,7 +137,8 @@ Notes:
   the cone cut the gas does not take; `Pr_fwb`, the fwb residual's momentum;
   `Pr_flr`, floors
   (dfloor_flux_limit, ConToPrim, floor-gas cap); `Pr_mrg`, the average of the merged
-  lateral cells (`merge_lat`); `Pr_gap`, the rest (0). So dPr_tot + Pr_hflx dt - (the
+  lateral cells (`merge_lat`); `Pr_gap`, the rest (0, except with a damping layer, whose loss is
+  booked here). So dPr_tot + Pr_hflx dt - (the
   other rates) dt = 0 to the round-off of the sums (the `END` of `CLEAN PLEDGER`); `ntel`,
   `mrg` (`merge_lat_mom = radial`) and `gap` are round-off. On a
   Cartesian mesh the columns are `Px_*`, `Py_*`, `Pz_*`.
@@ -204,7 +213,7 @@ floors created in the step. They are **not** in the history file.
   exactly 0 when it is called, after the Riemann and FOFC fluxes. `dfloor_flux_limit` runs
   later, in `Hydro::RKUpdate`: a top face that it makes (nearly) massless stays open to the
   diffusive L_z and E of FOFC's flux. That flux is booked in E_hflx and Lz_hflx and conserved,
-  but it is not carried by gas. In bsg (100 cycles, Caltech) Min_top is 0, Lz_hflx dt is
+  but it is not carried by gas. In bsg (100 cycles) Min_top is 0, Lz_hflx dt is
   1.96e35 per cycle and the L_z residual 1.57e31 rms per cycle (round-off); this history is
   bitwise that of `star_wall_zero_flux = false`.
 - Earlier versions took the removed inflow back after the update, and rE in bsg was a few
@@ -256,8 +265,8 @@ for it: that mass's rho Phi under etotgrav (never paid, because it depends on th
 Phi), plus the cells' own energy change when `floor_pay_skip = false`. They are taken from
 DualEnergy::Post, so they are 0 without floor_pay.
 
-Both budgets close to round-off. Measured on tiny BSG (Jing-Ze Ma, Claude Opus 5.5,
-2026-12-01), 12 cycles with e_floor 1e-4, 1e5 and 1e6: the energy residual is ~1e31
+Both budgets close to round-off. Measured on a tiny BSG, 12 cycles with e_floor 1e-4, 1e5 and 1e6:
+the energy residual is ~1e31
 (2e-15 of E_tot) and the mass residual ~1e16 (1e-15 of M). Without [21]/[22] they are
 ~1.8e36 per step (1e-10 of E_tot) and ~1.3e21 per step. That gap was the floor mass that
 refills the outflowing top cells, not the E-floor raises; the raises only add outflow there.
@@ -308,7 +317,7 @@ round-off levels of that test (to see which passes a solve needs and why).
 | `DT_RETRY cycle=N t=T dt A -> B reason=R resid=X cut K` | A cycle is taken again with a smaller dt. `reason`: NON-CONVERGED, resid>implicit_resid_fatal, eint<=0, vkick, floor_pay_unpaid, forced, write_back_closure (the write-back's energy closure `resid` is above 1e6: garbage, not an accuracy test; relative to the cell's own E, so a cell of huge E can pass). | A few per run are normal for dynamic stars; many in a row mean the run is in trouble. |
 | `CLEAN RETRY cycle N t2s S: the redone step's solve converged (last change X, tolerance T)` | A solve of a cycle that dt_retry takes again converged. The redo is held to the tolerance of any step (the time-error budget at the cut dt), not a stricter one: a stalled step cannot be rescued by a cut dt alone otherwise. | - |
 | `DT_RETRY recovered cycle=N ...` | The dt cap that dt_retry imposed is lifted. | - |
-| `<rad_vet> floorcap cycle N (cumulative, all calls): n_v . dKE . (erg, to E_rad) momentum removed \|dp\| . dL_z .` | Every `floorcap_report` cycles: the floor-gas cap totals (no T cap since 12-13). The energy is moved to E_rad (conserved); the momentum is removed. | The removed momentum and L_z are a known non-conservation of the cap; keep them small. |
+| `<rad_vet> floorcap cycle N (cumulative, all calls): n_v . dKE . (erg, to E_rad) momentum removed \|dp\| . dL_z .` | Every `floorcap_report` cycles: the floor-gas cap totals. The energy is moved to E_rad (conserved); the momentum is removed. | The removed momentum and L_z are a known non-conservation of the cap; keep them small. |
 
 ### 4.3 End-of-run summary lines
 
@@ -342,8 +351,7 @@ block of `<rad_vet>`, `<time>` and `<hydro>` lines. The ones that matter for thi
   run may carry such a key: override it on the command line (for example
   `rad_vet/time2_stage_local_be=false`).
 - `<rad_vet>/scheme = clean currently needs a uniform mesh and chat = c`, `... on spherical
-  polar needs ... the rays (closure = sc)`, `force_reference = wb_arad ... needs
-  ... force_reference_work = split`,
+  polar needs ... the rays (closure = sc)`, `<mesh>/layer_f: ...`, `mesh/x1_head_*: ...`,
   `<mesh>/layout_tile N needs ...`:
   set-up checks; the message says which key or mesh property to change.
 - `### FATAL ERROR in src/main.cpp: a key that places the cells differs from the restart
