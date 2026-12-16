@@ -15,6 +15,13 @@ is never fully removed.  The measured L1 errors agree with hlld to about 0.1 per
 everywhere.  (An earlier version used chi = max(|u_n|)/max(c_f), with no such magnetic
 floor; that removed the dissipation entirely at M -> 0 and seeded a round-off
 checkerboard in the PPM Alfven cases.)
+
+That magnetic floor is what <mhd>/lhlld_alfmach removes (c_a^2 -> |u|^2 where |u| < c_a),
+and lhlld_alfmach is a fresh-start default with rsolver = lhlld.  With it the waves here
+lose their longitudinal dissipation and the errors move 20-55 per cent off hlld (error
+ratio 0.61 for rk2+ppm4 Alfven), so the lhlld runs pin lhlld_alfmach = false and test
+the scheme described above.  The other fresh-start defaults (lhlld_chi_normal,
+lhlld_cb_cont) stay on.
 """
 
 # Modules
@@ -148,7 +155,7 @@ def arguments(iv, rv, fv, wv, res, soe, name):
         "problem/amp=1.0e-6",
         "problem/wave_flag=" + wv,
         "problem/vx0=" + repr(vx0),
-    ]
+    ] + (["mhd/lhlld_alfmach=false"] if fv == "lhlld" else [])
 
 
 @pytest.mark.parametrize("iv", _int)
