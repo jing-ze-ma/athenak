@@ -259,11 +259,6 @@ struct ScOvRays {
   // (cell, 0..5) chi, S, beta, sqrt(1 - beta^2)
   DvceArray2D<Real> p, o;
   int held[2];                            // the halves' shells over kPl, with the level
-  // a moving gas: ScLnGamS of each band cell and direction of the two shells a launch
-  // reads, shell i in half i % 2 (np cells each, then the direction); lgh the half's
-  // shell (and level), -1 none (each sweep: its beta)
-  DvceArray2D<Real> lg;
-  int lgh[2];
   DvceArray1D<int> mb;                    // the blocks by level along x1
   std::vector<int> mbl;                   // (level): its first block in mb
   HostArray2D<int> edge;                  // (block, i): the shell has a material edge

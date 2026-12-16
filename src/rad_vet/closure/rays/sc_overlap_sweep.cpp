@@ -81,8 +81,6 @@ struct ScOvSolve {
   DvceArray1D<int> L, El;
   Kokkos::View<int, DevMemSpace> En;
   DvceArray2D<Real> p, o;
-  DvceArray2D<Real> lt;   // (a moving gas: the two shells' ScLnGamS, ScOvRays::lg)
-  int lu, li;             // (their halves' first cells in lt)
   ScOvRay ray;
   RadiationVet::ScIView vi;
   RadiationVet::ScTdK tdk;
@@ -103,11 +101,13 @@ struct ScOvSolve {
     if (!ray(d, m, k, j, i, g)) {return;}
     const ScSt4 st{g.k0, g.k0 + 1, g.j0, g.j0 + 1, g.uj, g.uk};
     // (a moving gas: each cell its own Gamma, ScLab; the 4 stencil cells' once)
-    // (ScLnGamS of band cell c of shell s, from the launch's table: the same values)
-    auto lnG = [&](const int s, const int c) {return lt(((s == i) ? li : lu) + c, d);};
+    auto lnG = [&](const int q) {
+      return ScLnGamS(ray.dir(d,0), ray.dir(d,1), ray.dir(d,2), p(q,2), p(q,3), p(q,4),
+                      p(q,5));
+    };
     Real lg4[4];
     for (int e = 0; dop && e < 4; ++e) {
-      lg4[e] = lnG(g.iu, (m*c3 + st.K(e))*c2 + st.J(e));
+      lg4[e] = lnG(((g.iu == i) ? pi : pu) + (m*c3 + st.K(e))*c2 + st.J(e));
     }
     auto fC = [&](const int v, const int kk, const int jj, const int s) -> Real {
       const int q = ((s == i) ? pi : pu) + (m*c3 + kk)*c2 + jj;
@@ -116,8 +116,7 @@ struct ScOvSolve {
       // (selects, not an index: lg4 stays in registers)
       const Real lg = (s == g.iu && dk >= 0 && dk < 2 && dj >= 0 && dj < 2) ?
                       ((dk == 0) ? ((dj == 0) ? lg4[0] : lg4[1])
-                                 : ((dj == 0) ? lg4[2] : lg4[3])) :
-                      lnG(s, (m*c3 + kk)*c2 + jj);
+                                 : ((dj == 0) ? lg4[2] : lg4[3])) : lnG(q);
       return p(q,v) + ((v == 0) ? lg : -4.0*lg);
     };
     const Real rf = ray.x1f(m,i);
@@ -191,7 +190,6 @@ void RadiationVet::ScOvGeo() {
   const int nmb = pmy_pack->nmb_thispack, is = indcs.is, n1 = indcs.nx1;
   const int x1g = (vgd_nb1 > 1) ? 1 : 0;   // (several levels: also the x1 ghost shells)
   T.held[0] = T.held[1] = -1;
-  T.lgh[0] = T.lgh[1] = -1;
   auto cs_ = vgd_cs;
   const bool dop = ScDop();
   // (several levels: the band is filled to the levels' deepest read only, ScSource)
@@ -310,31 +308,6 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe) {
       o_(a,5) = sqrt(1.0 - b2);
     });
   }
-  // a moving gas: the two shells' ScLnGamS per band cell and direction, each shell once
-  // per sweep (it serves the launches of shells s and s -+ 1)
-  const bool dop = ScDop();
-  if (dop) {
-    if (T.lg.extent_int(0) != 2*np || T.lg.extent_int(1) != n) {
-      RV_REALLOC(T.lg, 2*np, n);
-      T.lgh[0] = T.lgh[1] = -1;
-    }
-    for (const int s : {iu, i}) {
-      const int key = lv*(ie + kPl) + s;
-      if (T.lgh[s % 2] == key) {continue;}
-      T.lgh[s % 2] = key;
-      auto lg_ = T.lg;
-      auto p_ = T.p;
-      auto mb_ = T.mb;
-      auto dir_ = vgd_dir;
-      const int ps = (s % (2*kPl))*np, ls = (s % 2)*np;
-      par_for("vet_foot_lng", vgd_cur, m0, m1 - 1, 0, c3 - 1, 0, c2 - 1, 0, n - 1,
-      KOKKOS_LAMBDA(const int b, const int k, const int j, const int d) {
-        const int m = mb_(b), c = (m*c3 + k)*c2 + j, q = ps + c;
-        lg_(ls + c, d) = ScLnGamS(dir_(d,0), dir_(d,1), dir_(d,2), p_(q,2), p_(q,3),
-                                  p_(q,4), p_(q,5));
-      });
-    }
-  }
   bool edge = false;
   for (int m = 0; m < nmb; ++m) {
     edge = edge || (vgd_x1lv[m] == lv && (T.edge(m,iu) != 0 || T.edge(m,i) != 0));
@@ -346,10 +319,10 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe) {
     }
     Kokkos::deep_copy(vgd_cur, vgd_edn, 0);
   }
-  const ScOvSolve s{edge, dop, spe, n, nkj, nx2, wb, c2, c3, i, (iu % (2*kPl))*np,
+  const ScOvSolve s{edge, ScDop(), spe, n, nkj, nx2, wb, c2, c3, i, (iu % (2*kPl))*np,
                     (i % (2*kPl))*np, (i % (2*kPl))*no, vgd_shl[pp], vgd_edl, vgd_edn,
-                    T.p, T.o, T.lg, (iu % 2)*np, (i % 2)*np, OvRay(this, pmy_pack, inw),
-                    vgd_i, ScTd(), vgd_ov->Get(pp), ScOvReader(), vgd_mrt.c, vgd_ov->sw};
+                    T.p, T.o, OvRay(this, pmy_pack, inw), vgd_i, ScTd(), vgd_ov->Get(pp),
+                    ScOvReader(), vgd_mrt.c, vgd_ov->sw};
   const int c0 = vgd_shlv[pp][lv], c1 = vgd_shlv[pp][lv+1];
 #if defined(KOKKOS_ENABLE_CUDA) && !defined(ATHENA_LB_SCOV) && \
     defined(KOKKOS_ARCH_HOPPER90)
