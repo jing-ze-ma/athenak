@@ -250,24 +250,19 @@ void RadiationVet::FaceBracket() {
       if ((jl > 0.0 && hp > dl) || (jr > 0.0 && hm < -dr)) ClampCount(x.ccnt, VET_CC_G);
       if (jl > 0.0) x.fc[dir](m,CLF_HP,k,j,i) = gp;
       if (jr > 0.0) x.fc[dir](m,CLF_HM,k,j,i) = gm;
-      if (x.fin) {
-        // face_in: the half range into a thick cell from a thin one, at the face
-        // (RayFaceIn), with the weight of RayFaceDepth's thick-donor term
-        Real wl, wr, tg[4], sg = 1.0;
-        HcTauW(x, dir, m, k, j, i, wl, wr, tg);
+      if (x.fin) {   // face_in: the half range into a thick cell at the face (RayFaceIn)
         const int f0 = FiSlot(x.cub);
         int sl = 2*dir + 1, sr = 2*dir;
+        Real sg = 1.0;
         if (x.cub) {
           sl = CsSlot(x, dir, m, k, j, i, k-dk, j-dj, i-di, false, sg);
           sr = CsSlot(x, dir, m, k, j, i, k, j, i, false, sg);
         }
-        const Real bl = SQR(expm1(-tg[0]))*exp(-tg[1]);
-        const Real br = SQR(expm1(-tg[1]))*exp(-tg[0]);
         if (jl > 0.0) {
-          x.fc[dir](m,CLF_HP,k,j,i) = fmax(gp + br*x.cs(m,f0+sl,k-dk,j-dj,i-di), 0.0);
+          x.fc[dir](m,CLF_HP,k,j,i) = fmax(gp + x.cs(m,f0+sl,k-dk,j-dj,i-di), 0.0);
         }
         if (jr > 0.0) {
-          x.fc[dir](m,CLF_HM,k,j,i) = fmin(gm - bl*x.cs(m,f0+sr,k,j,i), 0.0);
+          x.fc[dir](m,CLF_HM,k,j,i) = fmin(gm - x.cs(m,f0+sr,k,j,i), 0.0);
         }
       }
     });
