@@ -635,9 +635,9 @@ void RadiationVet::FluxConeBook(const DvceArray5D<Real> &fx, const bool wb) {
 //! \fn void RadiationVet::HrFaceF
 //! \brief at WriteBack: each face's F (CLF_N, WriteBack's f0x) is the energy flux Phi
 //! that moved E (CLF_PT; FaceFlux on physical faces), so the energy flux is the momentum
-//! F exactly; inner faces keep the telegraph branch's flux (HrBranch; w = 1: F) as the
-//! next step's memory F_v (CLF_N + 3), a converged solve's only; a sdirk2 stage's also its
-//! slope (CLF_KD, CLF_KD + 1), both tied across MeshBlock faces (CsFaceTie).
+//! F exactly; inner faces keep the telegraph branch's flux (HrBranch) as the next step's
+//! memory F_v (CLF_N + 3), a converged solve's only; a sdirk2 stage's also its slope
+//! (CLF_KD, CLF_KD + 1), both tied across MeshBlock faces (CsFaceTie).
 //! The gas's drag is HrCellFlux's (called before): the rows' with the thin share
 
 void RadiationVet::HrFaceF() {
@@ -662,11 +662,9 @@ void RadiationVet::HrFaceF() {
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const bool b = IsBoundaryFace(x, dir, m, k, j, i);
       const Real f = b ? FaceFlux(x, CLW_X, dir, m, k, j, i, true) : fc(m,CLF_PT,k,j,i);
-      // (tt: the memory G, the face flux of the (1 - w) branch; w = 1: the face's own F,
-      // as nothing but this face's E gradient moves a branch without weight)
-      const Real v = b ? 0.0 : ((fc(m,CLF_W,k,j,i) >= 1.0) ? f :
-                                (tt ? FaceFlux(xz, CLW_X, dir, m, k, j, i, true)
-                                    : HrBranch(x, CLW_X, dir, m, k, j, i)));
+      // (tt: the memory G, the face flux of the (1 - w) branch)
+      const Real v = b ? 0.0 : (tt ? FaceFlux(xz, CLW_X, dir, m, k, j, i, true)
+                                   : HrBranch(x, CLW_X, dir, m, k, j, i));
       if (dok && kd > 0) fc(m,kd,k,j,i) = (v - fc(m,CLF_N+3,k,j,i))/x.h;
       if (dok) fc(m,CLF_N+3,k,j,i) = v;
       if (ff) fc(m,CLF_N,k,j,i) = f;
