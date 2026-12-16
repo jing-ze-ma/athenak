@@ -105,13 +105,13 @@ file_type   = hst
 data_format = %24.16e
 dcycle = 1
 <output2>
-bin_double = true   # mkdeck (bsgnv_1107)
+bin_double = false   # float bins, as the other stars
 file_type = bin
 variable  = hydro_w
 dt = 4.32e4                      # 0.5 d
 # dt set on the command line
 <output3>
-bin_double = true   # mkdeck (bsgnv_1107)
+bin_double = false   # float bins, as the other stars
 file_type = bin
 variable  = m1
 # dcycle = 2   # PRODAUDIT: dcycle removed, dt set on the command line
@@ -124,14 +124,14 @@ dt = 1.0e4
 file_type = rst
 dt = 8.64e4
 <output6>
-bin_double = true   # mkdeck (bsgnv_1107)
+bin_double = false   # float bins, as the other stars
 file_type = bin
 variable  = m1_vet
 # dcycle = 2   # PRODAUDIT: dcycle removed, dt set on the command line
 dt = 172800
 
 <output7>
-bin_double = true   # mkdeck (bsgnv_1107)
+bin_double = false   # float bins, as the other stars
 file_type = bin
 variable  = m1_face       # face fluxes fx1/fx1o/fx2/fx3: the thin-atmosphere check (TRUEREPRO.md sect. atm)
 dt = 172800
