@@ -687,6 +687,10 @@ class RadiationVet {
   // rests dropped, 8 memory kappa at E_old, 16 dm only)
   int pt_on = -1, pt_fz = 0, pt_fn = 3, pt_n = 0;
   DvceArray5D<Real> pt_s;
+  // DIAG: RV_DM0 1 / 2: the first iterate's dm from the same stage of the last step
+  // (over h) / extrapolated linearly from the last two; RV_OP: opacity passes
+  int pt_dm = -1, pt_op = 3, pt_hn[2] = {0, 0};
+  DvceArray5D<Real> pt_h[2];
   void PassTraceSave(const int n);
   void PassTrace(const SolvePass &p);
   bool cln_st7 = false;   // the operator's rows are 7-point (no cross factor, not cs)

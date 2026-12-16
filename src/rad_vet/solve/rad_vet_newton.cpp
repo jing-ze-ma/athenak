@@ -222,6 +222,15 @@ void RadiationVet::FirstIterate() {
                     t2_solve != VET_T2S_NONE && !cln_vzero && t2k1.extent_int(0) > nmb1;
   const Real h = dt_sub, ecap = SQR(SQR(kPredTcap)), rtol = cln_trtol;
   const Real cl = c_light;
+  if (pt_dm < 0) {
+    const char *c = std::getenv("RV_DM0"), *o = std::getenv("RV_OP");
+    pt_dm = c ? std::atoi(c) : 0;
+    pt_op = o ? std::atoi(o) : 3;
+  }
+  const int sg = (t2_solve == VET_T2S_STAGE2);
+  const int nh = (t2_solve == VET_T2S_STAGE1 || sg) && feedback && !cln_vzero ?
+                 std::min(pt_dm, pt_hn[sg]) : 0;
+  auto hh = pt_h[sg];
   SolveArgs x = MakeArgs();   // (GasMomentum: the metric |m|^2 on the cubed sphere)
 
   SolveFor("cln_iter0", nmb1, ks, ke, js, je, is, ie,
@@ -239,7 +248,10 @@ void RadiationVet::FirstIterate() {
     const Real e = (ep > eo/ecap && ep < eo*ecap) ? ep : eo;
     w(m,CLW_EK,k,j,i) = e;
     w(m,CLW_RR,k,j,i) = 0.0;
-    for (int n = 0; n < 3; ++n) w(m,CLW_DM+n,k,j,i) = 0.0;
+    for (int n = 0; n < 3; ++n) {
+      w(m,CLW_DM+n,k,j,i) = (nh == 0) ? 0.0 : h*((nh > 1) ?
+          2.0*hh(m,n,k,j,i) - hh(m,3+n,k,j,i) : hh(m,n,k,j,i));
+    }
     if (feedback) {
       w(m,CLW_EP,k,j,i) = 0.0;   // beta terms of this T (RightHandSide)
       Real pg[3];   // (cubed sphere: the metric |m|^2, GasMomentum)
@@ -267,7 +279,7 @@ void RadiationVet::PassClosure(SolvePass &p) {
   const int nc = (cln_rotx && t2_solve == VET_T2S_STAGE1) ? kRotClosPasses : 1;
   p.clos = p.clos1 && p.n >= 1 && p.n <= nc;
   // opacities of the iterate's T, in passes < gas_opac_passes
-  p.opr = opu && p.n > 0 && p.n < cln_optn;
+  p.opr = opu && p.n > 0 && p.n < std::min(cln_optn, pt_op);
   if (p.clos) {
     ClosureIterate();
     if (!p.opr) FaceCoefficients();   // (else in StageOpacity)
@@ -1017,6 +1029,25 @@ int RadiationVet::CountUnrealizable() {
 //! \brief the solution of the passes: its iterate, realizability and positivity counts
 
 void RadiationVet::SolveEnd(SolvePass &p) {
+  if (pt_dm > 0 && cln_feedback && !cln_vzero && (t2_solve == VET_T2S_STAGE1 ||
+      t2_solve == VET_T2S_STAGE2)) {   // DIAG: dm/h of this stage, the last two
+    const int sg = (t2_solve == VET_T2S_STAGE2);
+    auto &u = cln_w.s;
+    if (pt_h[sg].extent_int(0) == 0) {
+      pt_h[sg] = DvceArray5D<Real>("pt_h", u.extent(0), 6, u.extent(2), u.extent(3),
+                                   u.extent(4));
+    }
+    auto w = cln_w;
+    auto hh = pt_h[sg];
+    const Real ih = 1.0/dt_sub;
+    par_for("pt_hist", DevExeSpace(), 0, u.extent_int(0)-1, 0, 2, 0, u.extent_int(2)-1,
+            0, u.extent_int(3)-1, 0, u.extent_int(4)-1,
+    KOKKOS_LAMBDA(const int m, const int c, const int k, const int j, const int i) {
+      hh(m,3+c,k,j,i) = hh(m,c,k,j,i);
+      hh(m,c,k,j,i) = w(m,CLW_DM+c,k,j,i)*ih;
+    });
+    ++pt_hn[sg];
+  }
   if (p.iterate) CopyIterate();
   // R1, R2 of the solution, counted
   CountUnrealizable();
