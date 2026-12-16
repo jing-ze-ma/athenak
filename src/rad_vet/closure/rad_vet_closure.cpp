@@ -81,7 +81,7 @@ void RadiationVet::ClosureExtrap() {
   bool shifted = false;
   if (cln_have_c && cln_tm <= time) {
     shifted = true;
-    RayArr5D spare = cln_mo;
+    HistArr5D spare = cln_mo;
     cln_mo = cln_mn;
     cln_mn = cln_mc;
     cln_mc = spare;
@@ -112,7 +112,7 @@ void RadiationVet::ClosureExtrap() {
       // (over cln_mo, which holds no set before the second step; ClosureRedoSet)
       if (dtr_on && cln_redo_c.size() != cln_mc.size()) {
         cln_redo_c = (cln_mo.size() == cln_mc.size()) ? cln_mo
-                     : RayArr5D("vet_hr_c0b", cln_mc.layout());
+                     : HistArr5D("vet_hr_c0b", cln_mc.layout());
       }
       if (dtr_on) RayMoments(cln_redo_c, false);
     }
@@ -535,7 +535,7 @@ void RadiationVet::RayBuild() {
 //! \brief ray moments J, K, H+-, <|I - S|> and face fluxes (CLN_*, not normalised) into
 //! dst: of a new formal solution, or (solve = false) of the closure in place
 
-void RadiationVet::RayMoments(RayArr5D dst, const bool solve) {
+void RadiationVet::RayMoments(HistArr5D dst, const bool solve) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   int is = indcs.is, ie = indcs.ie;
   int js = indcs.js, je = indcs.je;
@@ -775,7 +775,7 @@ bool RadiationVet::ClosureRedo() {
                 ((d > 1.0e-3) ? " (NOT settled after 20 redos, kept)" : ""));
   }
   if (!redo) {
-    cln_redo_c = RayArr5D();
+    cln_redo_c = HistArr5D();
     cln_redo_n = -2;   // HrTdAccept done
     return false;
   }
