@@ -126,7 +126,7 @@ Real vet_rs_r[5] = {1.0, 0.0, 1.0, 0.0, 0.0};
 // atmosphere: the prescribed gas
 Real vet_at_rho = 0.128, vet_at_h = 0.113, vet_at_ztop = 1.0, vet_at_egas = 1.0;
 
-// STAGE CS1 (cubed sphere, sph_shell): the lateral mode axis of P_l(mu), mu = rhat . axis
+// cubed sphere, sph_shell: the lateral mode axis of P_l(mu), mu = rhat . axis
 Real vet_cs_ax[3] = {0.0, 0.0, 1.0};
 
 //----------------------------------------------------------------------------------------
@@ -512,7 +512,7 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
       u0(m,radvet::VET_F3,k,j,i) = 0.0;
     });
   } else if (test.compare("radwave") == 0) {
-    // MILESTONE 3b phase E (design sect. 14).  LINEAR RADIATION-MODIFIED ACOUSTIC WAVE
+    // LINEAR RADIATION-MODIFIED ACOUSTIC WAVE
     // in a uniform, optically thick, radiation-pressure-significant medium.  The point
     // of the test is that the SAME wave can be laid down along x1, along x2, along x3 or
     // on the diagonal of the x1-x2 plane, so that the transverse gas-radiation coupling
@@ -542,7 +542,7 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
     Real amp = pin->GetOrAddReal("problem","radwave_amp",1.0e-6);
     Real d0 = pin->GetOrAddReal("problem","radwave_rho",1.0);
     Real t0 = pin->GetOrAddReal("problem","radwave_t",1.0);
-    // m1-mhd2: <hydro> or <mhd>; under <mhd> the uniform field problem/vet_b0_1..3 (set
+    // <hydro> or <mhd>; under <mhd> the uniform field problem/vet_b0_1..3 (set
     // on b0 by RadiationVetTests) adds its |B|^2/2 to IEN.  B parallel to k leaves the
     // wave exactly the hydro one.
     radvet::FluidRef flr = radvet::FluidRef::Get(pmbp);
@@ -574,7 +574,7 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
       mx = 1;
       my = 1;
     } else if (wdir.compare("xyz") == 0) {
-      // the body diagonal of a 3-D box (tests_m1/runs_3r_radwave)
+      // the body diagonal of a 3-D box
       mx = 1;
       my = 1;
       mz = 1;
@@ -604,7 +604,7 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
     }
     if (restart) return;
     auto uh = flr.u0;
-    // <problem>/radwave_eig = true (default false; tests_m1/runs_3r_radwave): lay down
+    // <problem>/radwave_eig = true (default false): lay down
     // the EXACT linear eigenmode of the gas + moment system instead of the
     // equilibrium-diffusion one.  The complex amplitudes per unit drho/rho are computed
     // offline (tests_m1/runs_3r_radwave/radwave_disp.py) and passed as
@@ -789,7 +789,7 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
       u0(m,radvet::VET_F3,k,j,i) = ff*nz;
     });
   } else if (test.compare("sph_shell") == 0) {
-    // STAGE S1 (tests_m1/runs_5a_sp_s1): a static uniform gas on a spherical-polar
+    // a static uniform gas on a spherical-polar
     // wedge and a spherically symmetric radiation field, E = e_out + e_amp
     // exp(-((r - r0)/w)^2) at the cell centroid r = x1v, F = 0.  e_amp = 0 (default)
     // is the flat start of the steady-diffusion gate T-S1 (imposed flux at r_in, the
@@ -810,7 +810,7 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
     Real eamp = pin->GetOrAddReal("problem","e_amp",0.0);
     Real r0 = pin->GetOrAddReal("problem","r0",0.0);
     Real wid = pin->GetOrAddReal("problem","width",1.0);
-    // m1-sp-order2 (tests_m1/runs_5o_sporder2), each read only when named so that an
+    // each read only when named so that an
     // input without them keeps its parameter dump: lat_amp > 0 multiplies E by
     // 1 + lat_amp cos(lat_l2 pi (x2 - x2min)/(x2max - x2min)) cos(2 pi lat_l3 (x3 -
     // x3min)/(x3max - x3min)) (a smooth lateral mode, even at reflecting x2 walls; sp
@@ -824,13 +824,13 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
                      pin->GetReal("problem","lat_l3") : 0.0;
     const Real gvr = pin->DoesParameterExist("problem","gas_vr") ?
                      pin->GetReal("problem","gas_vr") : 0.0;
-    // m1-sp-order2b (tests_m1/runs_5q_sporder2b), read only when named: gas_vth sets
+    // read only when named: gas_vth sets
     // v_theta = gas_vth sin(pi (x2 - x2min)/(x2max - x2min)) (sp: a lateral flow, zero at
     // reflecting theta walls); gas_teq = true puts the gas at T = (E/arad)^(1/4) of the
     // initial E (radiative equilibrium, the start of the stiff coupled tests)
     const Real gvt = pin->DoesParameterExist("problem","gas_vth") ?
                      pin->GetReal("problem","gas_vth") : 0.0;
-    // STAGE CS3 (read only when named): gas_rot = Omega, a solid-body rotation of the
+    // (read only when named): gas_rot = Omega, a solid-body rotation of the
     // gas about z, v = Omega z x r, on sp (v_phi = Omega r sin theta) and on the cubed
     // sphere (covariant v.e_xi, v.e_eta); the moving-gas O(v/c) terms of the order gate
     const Real grot = pin->DoesParameterExist("problem","gas_rot") ?
@@ -860,9 +860,9 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
     Real gm1 = ((pmbp->phydro != nullptr) ? pmbp->phydro->peos : pmbp->pmhd->peos)
                ->eos_data.gamma - 1.0;
     // (the history / final functions are enrolled before the restart return)
-    // STAGE CS0 (m1-cs-implicit): on the cubed sphere x1 is r as well
+    // on the cubed sphere x1 is r as well
     const bool spr = pmy_mesh_->use_spherical_polar || pmy_mesh_->use_cubed_sphere;
-    // STAGE CS1 (cubed sphere), read only when named: lat_l = l multiplies E by
+    // (cubed sphere), read only when named: lat_l = l multiplies E by
     // 1 + lat_amp P_l(rhat . axis), lat_axis = z | edge (1,1,0) | vertex (1,1,1)
     const bool csm = pmy_mesh_->use_cubed_sphere;
     int csl = 0;

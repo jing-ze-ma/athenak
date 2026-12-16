@@ -773,7 +773,7 @@ class RadiationVet {
   // a rotating set: stage 1's line reaches across a set switch (an anchor in another
   // rotation block than the stage: the switch step and the next), so its O(1) set jump
   // is the first iterate's closure error; one closure pass leaves an O(1) part of it,
-  // O(dt) per switch (first order in time, ROTCS 12-14): those stages re-sweep the
+  // O(dt) per switch (first order in time): those stages re-sweep the
   // closure at passes 1..kRotClosPasses (ClosureExtrap sets cln_rotx)
   static constexpr int kRotClosPasses = 2;
   bool cln_rotx = false;
@@ -1570,7 +1570,7 @@ class RadiationVet {
   // order); its I^{n+1} kept in vgd_tdp until HrTdAccept takes it; vgd_td2st: its (t, dt)
   Real vgd_td2st[2] = {-1.0, -1.0};
   bool HrTdStage2Ok() const;
-  // closure_builds = 1 (default, USER 12-14; ONEBUILD 12-14): one ray build per step,
+  // closure_builds = 1 (default): one ray build per step,
   // closure_one = late (below) by default. closure_one = early: stage 2 takes
   // the line through the last two stage-1 sets (ClosureExtrap), I^{n+1} the line through
   // the last two stage-1 sweeps Y1 per ray, clipped at 0 (HrTdOneAccept), not a sweep;

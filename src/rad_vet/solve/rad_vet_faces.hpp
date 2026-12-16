@@ -1199,7 +1199,7 @@ Real HrBranch(const SolveArgs &x, const int e, const int dir, const int m, const
 //! The rest in the flow's direction is capped at the donor's own upwind flux
 //! |a_up| E_up (face value at most 2 E_up): the central mean of a cell beside one
 //! hundreds of times brighter would carry the neighbour's E out of the donor and
-//! empty it (bsg inner-wall cells, BSGBND 12-14); a rest against the flow (face value
+//! empty it (bsg inner-wall cells); a rest against the flow (face value
 //! between E_up and E_down, >= 0) and |rest| <= |a_up| E_up are unchanged
 
 KOKKOS_INLINE_FUNCTION

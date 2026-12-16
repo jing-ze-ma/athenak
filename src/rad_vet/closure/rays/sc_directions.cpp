@@ -243,7 +243,7 @@ void RadiationVet::VetRotInit(ParameterInput *pin) {
         (pin->DoesParameterExist("rad_vet","implicit_beam_n") &&
          pin->GetInteger("rad_vet","implicit_beam_n") > 0);
     // a rotating pinned vet_sc set is fatal (the beams are injected along fixed rays of
-    // the set); default on every mesh: a fixed set (0; USER 12-13)
+    // the set); default on every mesh: a fixed set (0)
     const bool rot_cl = vgd_on || vet_sc;
     bool rot_phys = false, aut = false;
     if (rot_cl) {

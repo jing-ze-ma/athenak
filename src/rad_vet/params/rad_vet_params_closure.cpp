@@ -55,7 +55,7 @@ bool RadiationVet::VetBcEmit() const {
 //! \brief the one form of a rotating set (vet_gd_rotate_dt > 0 or auto): one set per
 //! rotation block, switched at the step-aligned block boundaries (RotAlignDt); the
 //! time-dependent rays' I^n is remapped onto the new set by angular interpolation
-//! (HrTdRemap), never re-swept steady. No closure average over sets (ROTFIX2 12-14: an
+//! (HrTdRemap), never re-swept steady. No closure average over sets (an
 //! EMA or cross-fade over rotated sets holds each re-swept set's steady-vs-time-dependent
 //! mismatch as history and breaks the time order). The keys of the averaged forms were
 //! removed (ring, ring_fuse, vet_rotate_avg_ema*, vet_rotate_advance,
@@ -86,8 +86,8 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // swept as a time-dependent closure with SDIRK2 stages (backward Euler under
   // time_scheme = be), I^0 the first build's steady sweep
   vgd_tds2 = true;
-  // closure_builds: 1 one ray build per step (default, USER 12-14), 2 the stage-2
-  // closure sweep (the earlier default; rotating sets take it with either value); read
+  // closure_builds: 1 one ray build per step (default), 2 the stage-2 closure sweep
+  // (rotating sets take it with either value); read
   // without GetOrAdd so a restart file keeps the keys it was written with
   if (pin->DoesParameterExist("rad_vet","closure_builds")) {
     cln_builds = pin->GetInteger("rad_vet","closure_builds");

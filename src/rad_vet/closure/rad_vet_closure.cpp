@@ -148,7 +148,7 @@ void RadiationVet::ClosureExtrap() {
   SolveArgs x = MakeArgs();
   // the line's realisability halvings h (weight wx 2^-h, kLineHalvings: hold, w = 0),
   // the fewest at which the cells with rays in both sets have a realisable extrapolate,
-  // taken over a scope (closure_line_scope, LZDIAG 12-14): 0 the mesh (one bad thin cell
+  // taken over a scope (closure_line_scope): 0 the mesh (one bad thin cell
   // halves every cell's weight, a hold in thick gas too), 1 each cell its own (BPRIME
   // 12-14: the weight then jumps between neighbouring thin cells, the moments of the
   // line differ cell to cell where the rays changed most, and the thin top's L_z grows

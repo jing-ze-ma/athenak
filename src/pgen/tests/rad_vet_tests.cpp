@@ -14,7 +14,7 @@
 //!           that is exactly solvable under M1 (with f < 1 the profile spreads), which
 //!           is why f = 1 is used here rather than 0.9.
 //!
-//! MILESTONE 1b (design sect. 8, T3/T3c/T5).  All three carry a <hydro> block, which
+//! Static media (T3/T3c/T5).  All three carry a <hydro> block, which
 //! is where rho -- and so rho*kappa -- comes from; the two static ones run with
 //! <rad_vet>/gas_feedback = false, which is what "static gas" means here: the radiation
 //! feels the opacity, the gas is not pushed or heated by it.
@@ -28,7 +28,7 @@
 //!   equil       (T5)  uniform single-zone equilibration, HERACLES/Turner & Stone
 //!                     numbers, code units = cgs.
 //!
-//! MILESTONE 1c (design sect. 8, T4/T4b/T6).  These three carry a MOVING or a HEATING
+//! Moving or heated media (T4/T4b/T6).  These three carry a MOVING or a HEATING
 //! medium, so hydro is evolved for real and gas_feedback is on.
 //!
 //!   advect_pulse   (T4)  Krumholz et al. (2007) / QUOKKA advecting radiation pulse: a
@@ -61,7 +61,7 @@
 #include "pgen/pgen.hpp"
 
 namespace {
-// m1-mhd2: a UNIFORM field problem/vet_b0_1..3 under <mhd> (force free, div B = 0), so
+// a UNIFORM field problem/vet_b0_1..3 under <mhd> (force free, div B = 0), so
 // that the uniform-gas tests (equil, marshak, thick_pulse/tophat, advect_uniform) run the
 // |B|^2/2 bookkeeping of every VET temperature; 0 under <hydro> (never read)
 Real vet_emag = 0.0;
@@ -76,7 +76,7 @@ namespace {
 //! ghost zones are filled too (the opacity kernel reads them).
 
 void VetSetUniformGas(MeshBlockPack *pmbp, Real d, Real e) {
-  // m1-mhd2: <hydro> or <mhd>; under <mhd> IEN also carries the uniform |B|^2/2
+  // <hydro> or <mhd>; under <mhd> IEN also carries the uniform |B|^2/2
   radvet::FluidRef flr = radvet::FluidRef::Get(pmbp);
   if (!flr.on) return;
   const Real eb = flr.mhd ? vet_emag : 0.0;
@@ -136,7 +136,7 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
   }
   x1_stretch_ok = test == "rhse" || test == "thick_pulse" || test == "tophat" ||
                   test == "radwave" || test == "shadow" || test == "marshak";
-  // m1-mhd2: the uniform-gas tests below and radwave have an <mhd> mode (FluidRef,
+  // the uniform-gas tests below and radwave have an <mhd> mode (FluidRef,
   // optional uniform field problem/vet_b0_1..3).  The others (advect_pulse and the rest
   // of rad_vet_tests2.cpp) read phydro directly.
   const bool mhd_ok = (test.compare("pulse1d") == 0 ||
@@ -154,7 +154,7 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
       << std::endl;
     std::exit(EXIT_FAILURE);
   }
-  // m1-mhd2: the uniform field, read only under <mhd> (a hydro run's parameter dump is
+  // the uniform field, read only under <mhd> (a hydro run's parameter dump is
   // unchanged); set on every face incl. the ghosts, so it is exactly force free
   if (pmbp->pmhd == nullptr && (pin->DoesParameterExist("problem", "vet_b0_1") ||
                                 pin->DoesParameterExist("problem", "vet_b0_2") ||
@@ -226,7 +226,7 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
     Real nyq = pin->GetOrAddReal("problem","nyquist_amp",0.0);
     Real dgas = pin->GetOrAddReal("problem","gas_rho",1.0);
     Real egas = pin->GetOrAddReal("problem","gas_eint",1.0);
-    // MILESTONE 3b phase B: the same pulse in 2-D / 3-D.  The Gaussian becomes
+    // the same pulse in 2-D / 3-D.  The Gaussian becomes
     // ISOTROPIC in whichever directions the mesh has, exp(-r^2/wid^2) with r the
     // distance from (pulse_x0, pulse_y0, pulse_z0), so that the variance of E must grow
     // at 2 D in EVERY direction (gate G1).  A 1-D mesh is bitwise what it was.
@@ -375,7 +375,7 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
     Real d0 = pin->GetReal("problem","gas_rho");
     Real vx = pin->GetOrAddReal("problem","pulse_v",0.0);
     Real ar = pmbp->pradvet->arad;
-    radvet::FluidRef flr = radvet::FluidRef::Get(pmbp);   // m1-mhd2
+    radvet::FluidRef flr = radvet::FluidRef::Get(pmbp);
     Real gm1 = flr.eos.gamma - 1.0;
     const Real eb = flr.mhd ? vet_emag : 0.0;
     Real bb = vx/cl;
@@ -422,7 +422,7 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
     Real dgas = pin->GetOrAddReal("problem","gas_rho",1.0);
     Real tini = pin->GetReal("problem","gas_temp");
     Real ar = pmbp->pradvet->arad;
-    Real gm1 = radvet::FluidRef::Get(pmbp).eos.gamma - 1.0;   // m1-mhd2
+    Real gm1 = radvet::FluidRef::Get(pmbp).eos.gamma - 1.0;
     Real e_ini = fmax(ar*tini*tini*tini*tini, efl);
     if (restart) return;
     VetSetUniformGas(pmbp, dgas, dgas*tini/gm1);

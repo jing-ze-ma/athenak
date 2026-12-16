@@ -225,7 +225,7 @@ void RadiationVet::FloorGasCap() {
 //! \brief flux_cone of the stored state, after the last change of E in the stage
 //! (write-back limiters and floors, merge_lat, FloorGasCap): |F| <= c E.  The momentum
 //! V dF/c^2 cut is booked (FluxConeBook), its L_z (sph, cs) in the L_z ledger (LzBook):
-//! the gas takes none of it (USER 12-12).  E, the bound, does not move again
+//! the gas takes none of it.  E, the bound, does not move again
 
 void RadiationVet::FluxConeState() {
   if (dtr_fail || t2_fail) return;   // (a discarded solve)

@@ -639,10 +639,10 @@ void RadiationVet::Time2FaceFct(int stage, Real c1, Real c2) {
 //! (the kick's kinetic energy withheld stays in the gas's EN as eint), so energy,
 //! momentum and L_z are exact; te, tm the largest values with
 //!   E_s + inc_E + (1 - te) inc_EN >= th E^n,  eint(te, tm) >= th eint_s  (eint_s > 0)
-//! (eint quadratic in theta through the kinetic energy: closed form, rad_m1's
-//! Time2StageTheta, f84c8768b); an E still below th E^n then takes the rest from the
-//! same cell's gas down to th eint_s (STAGEPOS's move).  Bitwise sdirk2 where no bound
-//! binds.  Counted and printed: cells changed, cells still below a bound.
+//! (eint quadratic in theta through the kinetic energy: closed form); an E still below
+//! th E^n then takes the rest from the same cell's gas down to th eint_s.  Bitwise
+//! sdirk2 where no bound binds.  Counted and printed: cells changed, cells still below
+//! a bound.
 
 void RadiationVet::Time2StagePos() {
   FluidRef fl = FluidRef::Get(pmy_pack);

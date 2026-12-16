@@ -443,16 +443,16 @@ void RadiationVet::WriteBack() {
         // (rd < 0: a root at tfloor, or the linear solve's E-row residual) only down to
         // max(e_floor, |F|/c); what it keeps, rdl - rd, is taken from the radiation of
         // the cell's radial column (pfd, as implicit_pos_floor_cons), not from the gas:
-        // the gas still gets its root eg (COLDHALO 12-14: the residual, ~1e-5 E, put on
-        // a floor-density gas of eint ~1e-7 E wiped it to tfloor every stage in the
-        // free-streaming halo).  E keeps the beam it carries, F untouched, no momentum
+        // the gas still gets its root eg (the residual, ~1e-5 E, put on a floor-density
+        // gas of eint ~1e-7 E would wipe it to tfloor in a free-streaming halo).  E keeps
+        // the beam it carries, F untouched, no momentum
         const Real fcn = sqrt(SQR(x.fcell(m,0,k,j,i)) + SQR(x.fcell(m,1,k,j,i)) +
                               SQR(x.fcell(m,2,k,j,i)))/x.c;
         const Real rdl = (rd < 0.0) ? fmin(fmax(rd, fmax(efl, fcn) - e), 0.0) : rd;
         e += rdl;
         // (a remainder at the round-off of the cell's books, gas eint included, stays
-        // with the gas, as before ad762cdb6: on a cold E, arad 1e-12, the column cannot
-        // cover it and it was counted as created; rdl - rd >= 0)
+        // with the gas: on a cold E, arad 1e-12, the column cannot cover it;
+        // rdl - rd >= 0)
         const bool cpy = (rdl - rd) > 1.0e-12*(fabs(den) + fabs(eg) + fabs(wk) +
             fabs(wp) + fabs(x.w(m,CLW_EI,k,j,i)) + fabs(e) + fabs(x.w(m,CLW_EO,k,j,i)));
         if (!prb && cpy) {
@@ -480,7 +480,7 @@ void RadiationVet::WriteBack() {
         const Real emin = fmax(ef, pgf*fmax(ei, 0.0));
         const Real need = emin - ei - (den - kg);
         const Real vol = CellVolume(x, m, k, j, i);
-        // the chain (COORD / USER 12-13 (c)): the kinetic energy first under
+        // the chain: the kinetic energy first under
         // floor_from_ekin, as the inversion pays its tfloor raise; then E down to
         // max(e_floor, |F|/c); then the column / the hand-on, below
         Real un = need;

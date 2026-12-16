@@ -23,7 +23,7 @@ namespace radvet {
 //! h+- = H+-/J, k+ = K+/J (slots kb = KpSlot ..; off the cubed sphere k-^1 before it),
 //! C1 = <|I - S|>/J; J = 0: isotropic,
 //! marked for the fill; a moment that is not finite: J and the mark NaN (ClosureFill).
-//! rmin > 0 (closure_ray_min, USER 12-13 option b): the rays' share s of the closure is a
+//! rmin > 0 (closure_ray_min): the rays' share s of the closure is a
 //! C1 smoothstep in log10(J/(rmin E)) over [-1, 1]: s = 0 (fill only) at J <= 0.1 rmin E,
 //! 1 at J >= 10 rmin E; the mark holds s, J is stored as s J, and ClosureFill blends
 //! s (rays) + (1 - s) (fill).  (A hard switch at J = rmin E flipped cells near it pass to

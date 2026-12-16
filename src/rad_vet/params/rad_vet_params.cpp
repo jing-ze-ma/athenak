@@ -202,7 +202,7 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // streaming where the field is anisotropic, not merely non-local
     cln_c0 = pin->GetOrAddReal("rad_vet","closure_w_c0",0.3);
     cln_c1 = pin->GetOrAddReal("rad_vet","closure_w_c1",0.6);
-    // advect_face (default hydro, USER 12-13): the normal velocity that carries E through
+    // advect_face (default hydro): the normal velocity that carries E through
     // a face: hydro the mass flux's (FaceSlip); mean the two cells'.  Without <hydro> or
     // <mhd> there is no gas velocity: mean
     {
@@ -227,9 +227,9 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
         const int n3 = pm->three_d ? id.nx3 + 2*id.ng : 1;
         RV_REALLOC(cln_slip, nmb, 3, n3, n2, n1);
         Kokkos::realloc((pb != nullptr) ? pb->rhof : ph->rhof, nmb, 3, n3, n2, n1);
-        // advect_cross_face (default true, USER option 1 12-15): FaceCross carries both
+        // advect_cross_face (default true): FaceCross carries both
         // sides' P with the face's one velocity (the cells' mean plus the slip), as E;
-        // false: each with the other cell's v (a15f8f821's cross, per-cell closure)
+        // false: each with the other cell's v (per-cell closure)
         cln_cross_face = pin->GetOrAddBoolean("rad_vet","advect_cross_face",true);
       }
     }
@@ -272,9 +272,8 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       if (!std::isfinite(cln_ftd)) RadVetFatal("<rad_vet>/face_thick_depth: finite");
     }
     // closure_ray_min: the centre of the rays' smooth share of the closure (StoreMoments:
-    // C1 in log10(J/(ray_min E)) over [-1, 1]); was a hard switch at J = ray_min E, where
-    // cells flipped pass to pass (the t9 steady-start floor, USER 12-13 option b); 0: the
-    // rays' closure wherever J > 0 (idort_beams FAILs, flux_err .085)
+    // C1 in log10(J/(ray_min E)) over [-1, 1]: no cell flips between the rays' closure
+    // and the fill's from pass to pass); 0: the rays' closure wherever J > 0
     cln_raymin = pin->GetOrAddReal("rad_vet","closure_ray_min",1.0e-3);
     // cubed sphere: the gas phi momentum takes the faces' absorption as its r and theta;
     // the L_z it does not take is booked as the radiation's (LzBook)
@@ -382,7 +381,7 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     }
     // the closure line's realisability halvings taken over the mesh (0), each cell (1)
     // or each x1 shell (2, the default; the mesh where the MeshBlocks do not span x1):
-    // ClosureExtrap (LZDIAG 12-14)
+    // ClosureExtrap
     cln_line_scope = pin->GetOrAddInteger("rad_vet", "closure_line_scope", 2);
     if (cln_line_scope < 0 || cln_line_scope > 2) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
@@ -399,7 +398,7 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // newton_dv_tol). The budget's
     // tolerance is the step's energy time-error estimate (t9 ~2e-10), and the velocity
     // change contracts ~10x per pass, so one or two passes per stage (most of them 0
-    // Krylov) only finish the velocity test once E is settled (PASSES 12-15)
+    // Krylov) only finish the velocity test once E is settled
     {
       cln_dvtol = pin->GetOrAddReal("rad_vet","newton_dv_tol",1.0e-7);
       if (!(cln_dvtol >= 0.0)) {

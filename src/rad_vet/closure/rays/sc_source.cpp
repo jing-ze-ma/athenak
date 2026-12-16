@@ -213,9 +213,9 @@ void RadiationVet::VetRaySource() {
 
   const bool thermal = fl_on && coupling && !opac_zero;
   // (the steady start, steady_init = steady: the gas is frozen, so the rays take the
-  // radiative-equilibrium source kP B' = kE J', S = J' >= 0; rt:I from cycle 0, also
-  // after a steady start, USER 12-13 decision 4: a cycle-0 S = J' gave the gas, not in
-  // radiative equilibrium with the steady field, one step of rays with the wrong source)
+  // radiative-equilibrium source kP B' = kE J', S = J' >= 0; after a steady start the
+  // rays take the thermal source from cycle 0: the gas is not in radiative equilibrium
+  // with the steady field)
   const bool rea = cln_insteady;
   const Real ar = arad, efl = e_floor;
   // a moving gas (Ma et al. 2025, mixed frame): the rays see chi Gamma and S Gamma^-4
