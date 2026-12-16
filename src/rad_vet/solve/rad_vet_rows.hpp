@@ -111,7 +111,8 @@ void StFace(const SolveArgs &x, const int m, const int k, const int j, const int
   c[StSlot((SD - 1)*ek, (SD - 1)*ej, (SD - 1)*ei)] += wd*x.fc[D](m,CLF_QL,kf,jf,iff);
   c[StSlot(SD*ek, SD*ej, SD*ei)] += wd*x.fc[D](m,CLF_QL+1,kf,jf,iff);
   // (the cubed sphere's lateral stress comes through its sums Y, ApplyOperator)
-  if (!x.multi_d || x.cub || IsBoundaryFace(x, D, m, kf, jf, iff)) return;
+  // (xq >= 0: the cross factor is 0 (PreconditionerSetup), no cross terms)
+  if (!x.multi_d || x.cub || x.xq >= 0 || IsBoundaryFace(x, D, m, kf, jf, iff)) return;
   const Real cr = wd*x.fc[D](m,CLF_QL+2,kf,jf,iff);
   if constexpr (D != 0) StCross<D, SD, 0>(x, m, k, j, i, cr, c);
   if constexpr (D != 1) StCross<D, SD, 1>(x, m, k, j, i, cr, c);
