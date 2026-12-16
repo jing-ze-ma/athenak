@@ -243,8 +243,8 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
                         static_cast<Real>(dtretry::g_ncap) : 0.0;
   if (pm->use_x1_head) {
     // mesh/x1_head_*: at the old inner face x1min (global face is + x1_head_n) the
-    // radiative L (as L_mid: the face flux F_0, else the solve's t2pf1) and <v_r^2>
-    // of the cell above it (as v1sq_wall)
+    // COMOVING radiative L (as L_bot: the face flux less (4/3) v E; the lab-frame flux
+    // follows every radial motion of the opaque gas) and <v_r^2> of the cell above it
     const int g0 = is + static_cast<int>(pm->fStretchRPoly[NSTRETCH_R_XHEAD_OFF]);
     const int nmbh = pmbp->nmb_thispack;
     Real sl = 0.0, sv = 0.0;
@@ -254,12 +254,14 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
       const int m = n/nkji, k = ks + (n/nji) % nx3, j = js + (n/nx1) % nx2;
       const int i = is + n % nx1;
       if (i + nx1*x1r(m) != g0) return;
-      // the face's radiative flux F (f0x1, as L_mid); t2pf1 is a stage quantity of the
-      // last solve, not the face flux (it reads 0.86 L on a uniform grid at equilibrium)
-      if (haveff) {
-        a += ff0(m,k,j,i)*area1(m,k,j,i);
-      } else if (hpf) {
-        a += icc*pf1(m,0,k,j,i)*area1(m,k,j,i);
+      // (the face flux f0x1, as L_mid; t2pf1, a stage quantity of the last solve, reads
+      // 0.86 L on a uniform grid at equilibrium)
+      if (haveff || hpf) {
+        const Real gl = radvet::FaceMeanL(x1f, x1w, m, i), gr = 1.0 - gl;
+        const Real vf = gl*w0(m,IVX,k,j,i-1) + gr*w0(m,IVX,k,j,i) +
+                        (hsl ? sl_(m,0,k,j,i) : 0.0);
+        const Real ef = gl*ur(m,radvet::VET_E,k,j,i-1) + gr*ur(m,radvet::VET_E,k,j,i);
+        a += ((haveff ? ff0(m,k,j,i) : icc*pf1(m,0,k,j,i)) - 4.0*vf*ef/3.0)*area1(m,k,j,i);
       }
     }, sl);
     Kokkos::parallel_reduce("star_r0_v", Kokkos::RangePolicy<>(DevExeSpace(), 0,
