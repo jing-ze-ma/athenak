@@ -118,6 +118,10 @@ inline DvceArray1D<int> star_x1r_;   // each MeshBlock's row along x1 (x1rows::O
 // mesh cell above R_ph (x1 index incl. ghosts) and the column's floor density
 inline bool star_atp_ = false;
 inline bool star_ash_ = false;   // problem/star_ic_aref_share (StarIcPost too)
+// problem/star_top_diag_rmin, _rmax (test keys, read only when named): StarGravity
+// prints the radial force split of the cells between them (k = ks, j = js), cycles 0-3
+inline Real star_tdg_lo_ = -1.0, star_tdg_hi_ = -1.0;
+inline int star_tdg_cyc_ = -1;
 inline ParameterInput *star_pin_ = nullptr;   // the input (StarIcPost records a_ref)
 inline int star_atp_ia_ = -1;
 inline Real star_atp_dfl_ = 0.0;
