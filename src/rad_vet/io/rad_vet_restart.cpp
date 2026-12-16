@@ -72,11 +72,19 @@ using deep_copy_across::DeepCopyAcross;
 //----------------------------------------------------------------------------------------
 //! \fn int RadiationVet::RstNq
 //! \brief closure components per record of the clean extrap history
-//! (RstSlot order): kRstClos (cubed sphere: and the 9 of k-)
+//! (RstSlot order): kRstClos (cubed sphere: and the 9 of k-), then face_in's slots where
+//! the file being read (Time2RstAccept) or written (Time2RstNch) holds them, cln_fin_ch
 
 int RadiationVet::RstNq() const {
   // (from the layout, not cln_s: a restart's reader counts channels before InitArrays)
-  return kRstClos + (pmy_pack->pmesh->use_cubed_sphere ? 9 : 0);
+  return kRstClos + (pmy_pack->pmesh->use_cubed_sphere ? 9 : 0) + cln_fin_ch;
+}
+
+// cln_s's slot of component n of a record (-1: not held)
+int RadiationVet::RstCs(const int n) const {
+  const bool cub = pmy_pack->pmesh->use_cubed_sphere;
+  const int q = n - (RstNq() - cln_fin_ch);
+  return (q >= 0) ? FiSlot(cub) + q : FileSlot(RstSlot(n), KpSlot(cub));
 }
 
 int RadiationVet::RstNfv() const {
@@ -108,6 +116,11 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
                 ", this code reads " + std::to_string(kVetRstVersion) + " only (restart "
                 "files of older codes are not supported: start fresh)");
   }
+  cln_fin_ch = cln_fin_rst ? CLN_NFI : 0;   // (the file's layout)
+  if (cln_fin && !cln_fin_rst && global_variable::my_rank == 0) {
+    std::cout << "<rad_vet> NOTE: face_in = true from a file without it: its terms start "
+              << "at 0 and are the rays' from the first build on" << std::endl;
+  }
   int nb = Time2RstNchWant() - RstNfv();
   // wb_level from a file of another force_reference (no reference channels): its first
   // step keeps the pgen's a_ref0, as a fresh start's
@@ -130,6 +143,7 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
 
 int RadiationVet::Time2RstNch() {
   fref_lvl_nofile = false;   // (the writer: this run's layout)
+  cln_fin_ch = cln_fin ? CLN_NFI : 0;
   // the clean state (and K1 with cln_k1ok) is written in backward-Euler steps too;
   // restart.cpp stores t2_ok
   return Time2RstNchWant();
@@ -220,7 +234,7 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
   // closure_form = extrap1: the ray moments at t^n and at the end of the step, then
   // t^n, that end time and the flags at i = 0..4, then iw's E^n, the E
   // of the last build that ClosureFill weights the extrapolate's fill by
-  const int nq = RstNq(), kb = KpSlot(pmy_pack->pmesh->use_cubed_sphere);
+  const int nq = RstNq();
   if (cln_extrap) {
     const bool have = (cln_mn.extent_int(0) >= m0 + nmb);
     auto a_ = a;
@@ -228,7 +242,7 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
     const int is = id.is, ie = id.ie, js = id.js, je = id.je, ks = id.ks, ke = id.ke;
     for (int n = 0; n < 2*nq && have; ++n) {   // (ghosts and slots this mesh lacks: 0)
       auto mx = (n < nq) ? cln_mn : cln_mc;
-      const int s = FileSlot(RstSlot(n%nq), kb), cc = c + n - w0;
+      const int s = RstCs(n%nq), cc = c + n - w0;
       if (cc < 0 || cc >= nw) continue;
       if (s < 0 || s >= mx.extent_int(1)) {
         one(c + n, 0.0);
@@ -382,8 +396,9 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
   if (cln_extrap) {
     if (ch < 2*nq) {
       auto &mx = (ch < nq) ? cln_mn : cln_mc;
-      const int ns = NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, true);
-      const int s = FileSlot(RstSlot(ch%nq), KpSlot(pmy_pack->pmesh->use_cubed_sphere));
+      const int ns = NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, true) +
+                     (cln_fin ? CLN_NFI : 0);
+      const int s = RstCs(ch%nq);
       auto &id = pmy_pack->pmesh->mb_indcs;
       const int is = id.is, js = id.js, ks = id.ks;
       if (mx.extent_int(0) != nmb) {
