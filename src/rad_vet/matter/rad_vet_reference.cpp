@@ -147,6 +147,20 @@ void RadiationVet::FrefLevel(const bool end) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn int RadiationVet::FrefSlots
+//! \brief the slots of cln_fref: wb_level on a shell geometry without lateral well
+//! balancing reads 0..4 only (the x1 half-cell potentials; never the bins in Phi)
+
+int RadiationVet::FrefSlots() const {
+  if (force_ref == VET_FREF_CLEAN) return 3;
+  FluidRef fl = FluidRef::Get(pmy_pack);
+  const bool wba = fl.ph ? fl.ph->wb_all : (fl.pm ? fl.pm->wb_all : false);
+  const bool sph = pmy_pack->pmesh->use_spherical_polar ||
+                   pmy_pack->pmesh->use_cubed_sphere;
+  return (sph && !wba) ? 5 : 9;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FrefLevelMode
 //! \brief wb_level_bins, once, from phicc0: auto = phi on Cartesian and where a sp/cs
 //! phicc0 is not spherical (wb_dirs = all), else the x1 shells (bitwise the shell path)

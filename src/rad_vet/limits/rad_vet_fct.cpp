@@ -72,19 +72,23 @@ void RadiationVet::FluxMemoryInc(const bool two, const Real c1, const Real c2,
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FluxMemoryRetry
 //! \brief dt_retry: the memory d and its slope K1 (CLF_N + 3, CLF_KD), the only face
-//! values a cycle takes from the last one, to / from cln_rstd (the restart's layout)
+//! values a cycle takes from the last one: d to / from CLF_DS (FluxMemoryKeep: d at the
+//! stage-loop start, the cycle's), K1 to / from cln_rstd
 
 void RadiationVet::FluxMemoryRetry(const bool save) {
   const int nmb = cln_fc1.extent_int(0);
   if (nmb == 0) return;
   auto AL = Kokkos::ALL;
-  if (save && (cln_rstd.extent_int(0) != nmb || cln_rstd.extent_int(1) != 6)) {
-    RV_REALLOC(cln_rstd, nmb, 6, cln_fc1.extent_int(2), cln_fc1.extent_int(3),
+  if (save && (cln_rstd.extent_int(0) != nmb || cln_rstd.extent_int(1) != 3)) {
+    cln_rstd = DvceArray5D<Real>();   // (a restart's 6 slots: InitArrays has read them)
+    RV_REALLOC(cln_rstd, nmb, 3, cln_fc1.extent_int(2), cln_fc1.extent_int(3),
                     cln_fc1.extent_int(4));
   }
-  for (int e = 0; e < cln_rstd.extent_int(1) && cln_rstd.extent_int(0) == nmb; ++e) {
-    auto d = Kokkos::subview((e%3 == 0) ? cln_fc1.s : ((e%3 == 1) ? cln_fc2.s :
-                             cln_fc3.s), AL, (e < 3) ? CLF_N + 3 : CLF_KD, AL, AL, AL);
+  if (cln_rstd.extent_int(0) != nmb || cln_rstd.extent_int(1) != 3) return;
+  FluxMemoryKeep(save);
+  for (int e = 0; e < 3; ++e) {
+    auto d = Kokkos::subview((e == 0) ? cln_fc1.s : ((e == 1) ? cln_fc2.s : cln_fc3.s),
+                             AL, CLF_KD, AL, AL, AL);
     auto r = Kokkos::subview(cln_rstd, AL, e, AL, AL, AL);
     if (save) {Kokkos::deep_copy(r, d);} else {Kokkos::deep_copy(d, r);}
   }

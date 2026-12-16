@@ -115,8 +115,8 @@ void RadiationVet::VetRayInit() {
   // (a moving gas: also beta, each ray cell its own Gamma, ScLab)
   // (by the fluid, not gas_feedback: a steady relaxation turns that off around here)
   const int ncs = FluidRef::Get(pmy_pack).on ? 5 : 2;
-  RV_REALLOC(vray_cs, nmb, ncs, c3, c2, c1);
-  Kokkos::deep_copy(vray_cs, 0.0);
+  // (a shape: MemArenaTail allocates it)
+  vray_cs = DvceArray5D<Real>(static_cast<Real *>(nullptr), nmb, ncs, c3, c2, c1);
   RV_REALLOC(vray_cs_c, nmb, ncs, 1, 1, 1);
   RV_REALLOC(vray_cnt, 4);   // (3: diffusion face intensities clipped, ScPost)
   Kokkos::deep_copy(vray_cnt, 0.0);

@@ -625,7 +625,9 @@ void RadiationVet::ScInit() {
   }
   const int c2w = indcs.nx2 + 2*vgd_w, c3w = indcs.nx3 + 2*vgd_w;
   if (vgd_sth) {ScThetaInit();}   // rays/sc_sph_globalband.cpp
-  RV_REALLOC(vgd_cs, nmb, vray_cs.extent_int(1), c3w, c2w, c1);   // (+ beta)
+  // (+ beta; a shape: MemArenaTail allocates it)
+  vgd_cs = DvceArray5D<Real>(static_cast<Real *>(nullptr), nmb, vray_cs.extent_int(1),
+                             c3w, c2w, c1);
   RV_REALLOC(vgd_wall, nmb, c3w, c2w);
   if (n > INT16_MAX) {ScFatal("vet_gd: more than 32767 directions (int16_t maps)");}
   RV_REALLOC(vgd_map, nmb, c3w, c2w, n);

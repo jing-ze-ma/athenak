@@ -30,7 +30,8 @@ namespace radvet {
 //! another MeshBlock take the lower gid's values in our axes (CsSlot), bitwise one
 //! value on both sides.  Each cell puts its boundary faces' in cln_vf slot 3 n + q, which
 //! the ghosts take.  Off the cubed sphere (tie by gid): the same in
-//! CLW_L + 3 n + q; a periodic self-neighbour takes its low face's (the owner's).
+//! CLW_AM + 3 n + q (dead outside the linear solve); a periodic self-neighbour takes its
+//! low face's (the owner's).
 //! fa (nc = 1), in place of the slots: a face density (m, dir, k, j, i), whose two sides
 //! may differ by more than round-off: their mean, or 0 (a first-order face) if either is
 //! 0 or (an HLL face under <mhd>, HllDensity) their signs differ; flux: a normal flux,
@@ -43,7 +44,7 @@ void RadiationVet::CsFaceTie(const int nc, const int c0, const int c1, const int
   const int ks = indcs.ks, ke = indcs.ke, nmb1 = pmy_pack->nmb_thispack - 1;
   SolveArgs x = MakeArgs();
   const bool cub = x.cub, arr = fa.size() > 0;
-  const int v0 = cub ? 0 : CLW_L, nf = x.nf;
+  const int v0 = cub ? 0 : CLW_AM, nf = x.nf;
   auto vf = cln_vf;
   if (arr) {   // (a hydro stage: its arrays, fa too, may lie over cln_vf in the arena)
     vf = ScratchView<DvceArray5D<Real>>("cln_slipv", nmb1 + 1, 3, fa.extent_int(2),
@@ -70,7 +71,7 @@ void RadiationVet::CsFaceTie(const int nc, const int c0, const int c1, const int
   if (cub) {
     GhostFill(vf, 0, 3*nc, true, 0, 1);
   } else {
-    GhostFill(cln_w, CLW_L, 3*nc, 0, 1);
+    GhostFill(cln_w, CLW_AM, 3*nc, 0, 1);
   }
   for (int dir = 0; dir < nf; ++dir) {
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);

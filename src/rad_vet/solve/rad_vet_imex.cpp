@@ -133,6 +133,48 @@ bool RadiationVet::Time2Stage(Driver *pdrive, const int stage) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::StageScratch
+//! \brief K2 (t2k2, t2pf2; hs false: at stage 1 after ClosureExtrap, zeroed) or U* (t2hs;
+//! hs: before stage 1) over the spare moment set: cln_mc after ClosureExtrap's shift
+//! (no set in it: cln_have_c false), cln_mo before a shift that will come.  closure_one =
+//! late writes cln_mc only after stage 2's sweep, which follows the last read of K2
+//! (the first iterate).  Where they do not fit: their own allocations
+
+void RadiationVet::StageScratch(const bool hs) {
+  const bool ok = cln_late && cln_extrap && cln_init && !cln_insteady &&
+                  (hs ? (cln_have_c && cln_tm <= pmy_pack->pmesh->time) : !cln_have_c);
+  const RayArr5D &b = hs ? cln_mo : cln_mc;
+  const size_t room = ok ? b.span()*sizeof(RayReal)/sizeof(Real) : 0;
+  Real *const p = reinterpret_cast<Real *>(b.data());
+  auto in = [&](const DvceArray5D<Real> &a) {   // (in one of the three sets' buffers)
+    for (const RayArr5D *q : {&cln_mn, &cln_mc, &cln_mo, &cln_redo_c}) {
+      const Real *d = reinterpret_cast<const Real *>(q->data());
+      if (d != nullptr && a.data() >= d &&
+          a.data() < d + q->span()*sizeof(RayReal)/sizeof(Real)) return true;
+    }
+    return false;
+  };
+  // (64-Real alignment: K2 first, then U*)
+  size_t off = 0;
+  for (DvceArray5D<Real> *a : {&t2k2, &t2pf2, &t2hs}) {
+    const size_t n = (a->span() + 63)/64*64;
+    if ((a == &t2hs) == hs) {
+      if (off + a->span() <= room) {
+        *a = DvceArray5D<Real>(p + off, a->extent(0), a->extent(1), a->extent(2),
+                               a->extent(3), a->extent(4));
+        if (!hs) Kokkos::deep_copy(DevExeSpace(), *a, 0.0);
+      } else if (a->data() == nullptr || in(*a)) {
+        const std::string nm = hs ? "t2hs" : ((a == &t2k2) ? "t2k2" : "t2pf2");
+        *a = DvceArray5D<Real>(nm, a->extent(0), a->extent(1), a->extent(2), a->extent(3),
+                               a->extent(4));
+      }
+    }
+    off += n;
+  }
+  cln_hsmo = hs && in(t2hs);
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::Time2GasTime
 //! \brief one time per stage for gas and radiation, which keeps the IMEX coupling
 //! conditions b_E.c_I = b_I.c_E = 1/2 with the Heun hydro.
@@ -161,8 +203,9 @@ void RadiationVet::Time2GasTime(Driver *pdrive, int which) {
   const int il = all ? 0 : id.is, iu = all ? n1-1 : id.ie, jl = all ? 0 : id.js;
   const int ju = all ? n2-1 : id.je, kl = all ? 0 : id.ks, ku = all ? n3-1 : id.ke;
   if (t2hs.extent_int(0) != nmb || t2hs.extent_int(1) != nv) {
-    RV_REALLOC(t2hs, nmb, nv, n3, n2, n1);
+    t2hs = DvceArray5D<Real>(static_cast<Real *>(nullptr), nmb, nv, n3, n2, n1);
   }
+  if (which == 1) StageScratch(true);
   auto hs_ = t2hs;
   auto phc = fl.phicc0;
   auto em_ = emag0;

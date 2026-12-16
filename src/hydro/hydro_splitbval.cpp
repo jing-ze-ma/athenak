@@ -39,6 +39,12 @@ namespace hydro {
 
 void Hydro::SplitBvalSnap(Driver *pdrive, int stage) {
   sbf_want = false;
+  // (no split source: no refresh follows, no snapshot to hold)
+  const auto *pg = pmy_pack->pmesh->pgen.get();
+  if (pg != nullptr && pg->user_split_func == nullptr) {
+    sbf_valid = false;
+    return;
+  }
   if (pdrive == nullptr || (!c2p_split && stage == pdrive->nexp_stages)) {
     SbfSnapCopy(sbf_s, u0, sbf_valid);
   }
