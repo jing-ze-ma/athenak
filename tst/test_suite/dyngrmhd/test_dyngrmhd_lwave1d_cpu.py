@@ -12,19 +12,25 @@ import test_suite.testutils as testutils
 
 # Threshold errors and error ratios for different integrators, reconstruction,
 # algorithms, and wave types
+# The rk3 ppmx/wenoz entries for waves 0 and 5 (and the hydro ppmx wave 4 entry in
+# test_gr_lwave1d_cpu.py) were retuned when ParameterInput::SetReal began recording Reals
+# at round-trip precision instead of 6 digits: linear_wave sets time/tlim through
+# SetReal, so the run now ends at the exact time instead of a 6-digit rounding of it.
+# Upstream AthenaK run to that same exact tlim gives the same errors (identical for GR,
+# within 0.3 per cent for dynamical GR).
 maxerrors = {
     ("mhd", "rk2", "plm", "0"): (5.6e-08, 0.28),
     ("mhd", "rk3", "ppm4", "0"): (2e-08, 0.27),
-    ("mhd", "rk3", "ppmx", "0"): (5e-10, 0.21),
-    ("mhd", "rk3", "wenoz", "0"): (4.9e-10, 0.24),
+    ("mhd", "rk3", "ppmx", "0"): (5.3e-10, 0.21),
+    ("mhd", "rk3", "wenoz", "0"): (5.2e-10, 0.24),
     ("mhd", "rk2", "plm", "6"): (2.3e-08, 0.28),
     ("mhd", "rk3", "ppm4", "6"): (8.8e-09, 0.27),
     ("mhd", "rk3", "ppmx", "6"): (4.5e-10, 0.24),
     ("mhd", "rk3", "wenoz", "6"): (4.4e-10, 0.25),
     ("mhd", "rk2", "plm", "5"): (6e-08, 0.29),
     ("mhd", "rk3", "ppm4", "5"): (2.3e-08, 0.25),
-    ("mhd", "rk3", "ppmx", "5"): (8.3e-10, 0.28),
-    ("mhd", "rk3", "wenoz", "5"): (8.7e-10, 0.24),
+    ("mhd", "rk3", "ppmx", "5"): (8.9e-10, 0.28),
+    ("mhd", "rk3", "wenoz", "5"): (9.3e-10, 0.25),
     ("mhd", "rk2", "plm", "1"): (4.3e-08, 0.28),
     ("mhd", "rk3", "ppm4", "1"): (1.4e-08, 0.26),
     ("mhd", "rk3", "ppmx", "1"): (1.2e-09, 0.26),
