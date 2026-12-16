@@ -190,7 +190,9 @@ constexpr int CLN_KP = 39;   // k+^d_b = K+^d_bd/J (stress of mu_d > 0), slot 3 
 constexpr int CLN_KMX = CLN_FH;   // off the cubed sphere: k-^1_b of the x1 outflow (3)
 constexpr int CLN_N = 48;
 constexpr int CLN_KMC = CLN_N;   // cubed sphere: k-^d_b, slot 3 d + b (HrPi)
-constexpr int CLN_NQ = CLN_KMC + 9;   // (the most slots of cln_s: a moment vector's size)
+constexpr int CLN_NFI = 6;       // face_in: the half ranges' face correction (FiSlot)
+constexpr int CLN_NQ = CLN_KMC + 9 + CLN_NFI;   // (the most slots of cln_s: a moment
+                                                // vector's size)
 
 // the first k+ slot of cln_s (and of a moment vector q): off the cubed sphere right
 // after CLN_KMX, in place of the cubed sphere's CLN_FH 3.. and CLN_F1 (not held there)
@@ -202,6 +204,11 @@ inline int NumClosureSlots(const bool cub, const bool kp = false) {
   return (cub && !kp) ? CLN_F1 :
          (kp ? KpSlot(cub) + 9 + (cub ? 9 : 0) : CLN_FH);   // (cs: and k-, CLN_KMC)
 }
+
+// face_in: the first of the CLN_NFI slots after all others, slot 2 q + s: what the cell's
+// half range toward its face s (0 low, 1 high) of family q gains at the face, over J
+KOKKOS_INLINE_FUNCTION
+int FiSlot(const bool cub) {return KpSlot(cub) + 9 + (cub ? 9 : 0);}
 
 // the first normalised stress slot: off the cubed sphere k-^1 (CLN_KMX), then k+
 KOKKOS_INLINE_FUNCTION
@@ -358,6 +365,7 @@ struct SolveArgs {
   bool geo;                    // sph, cub or str1: the metric arrays below are set
   bool fsf;                    // face_surface (SurfaceFace)
   bool fdb;                    // face_donor_both (RayFaceDepth)
+  bool fin;                    // face_in (FaceBracket)
   Real ftd;                    // face_thick_depth (RayFaceDepth; 0: off)
   bool fsl = true;             //   with its flux of E* (FaceSource)
   bool rfl = true;             // a reflecting wall on some side of the mesh

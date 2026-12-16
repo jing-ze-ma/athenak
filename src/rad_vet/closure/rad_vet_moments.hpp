@@ -35,7 +35,8 @@ void StoreMoments(const DvceArray5D<Real> &cs, const DvceArray5D<Real> &valid,
                   const int i, const int kb, const int nq = CLN_N,
                   const Real e = 0.0, const Real rmin = 0.0) {
   // nq = CLN_NQ: q also holds the cs k- rows; a layout without k+ slots: see InitArrays
-  const int ns = cs.extent_int(1), nk = (nq > CLN_N) ? 18 : 9;
+  const int nf = FiSlot(kb == CLN_KP), nk = (nq > CLN_N) ? 18 : 9;
+  const int ns = (cs.extent_int(1) < nf) ? cs.extent_int(1) : nf;
   Real t = 0.0;   // (not the face sums: 0/0 at a pole's face of area 0)
   for (int n = 0; n < nq; ++n) t += CellMoment(n, kb) ? q[n] : 0.0;
   const bool fin = Kokkos::isfinite(t);
@@ -70,6 +71,10 @@ void StoreMoments(const DvceArray5D<Real> &cs, const DvceArray5D<Real> &valid,
     }
     cs(m,CLN_C1,k,j,i) = 1.0;
     cs(m,CLN_J,k,j,i) = valid(m,0,k,j,i) = fin ? 0.0 : NAN;
+  }
+  // (face_in, RayFaceIn: 0 in a cell without rays)
+  for (int n = nf; n < cs.extent_int(1); ++n) {
+    cs(m,n,k,j,i) = (n < nq && cs(m,CLN_J,k,j,i) > 0.0) ? q[n]/q[CLN_J] : 0.0;
   }
   // fixed trip count: q indices known at compile time, q stays in registers
   for (int n = CLN_F2; n < CLN_KP; ++n) {

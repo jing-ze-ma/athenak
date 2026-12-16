@@ -142,6 +142,131 @@ void RadiationVet::FaceHalf(const DvceArray2D<Real> &dv, const int o,
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real Contrast
+//! \brief weight of an emitting cell of half depth tt beside one of half depth tr: 1 for
+//! a thick cell beside a thin one, 0 (with its slope) where it is no thicker, so nothing
+//! acts in a laterally uniform medium
+
+KOKKOS_INLINE_FUNCTION
+Real Contrast(const Real tt, const Real tr) {
+  return (tt > tr) ? SQR(expm1(tr - tt))*exp(-tr) : 0.0;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::RayFaceIn
+//! \brief face_in: the half range of a thin cell R toward a thick neighbour at their face
+//! in place of R's centre (slots FiSlot: the difference over J).  A ray of slope a_b
+//! (lateral cells per cell crossed) that reaches the face entered R through its side
+//! along b from a fraction p_b of the face, p_1 = a_1 z (1 - a_2 z/2), z = min(1, 1/a_1,
+//! 1/a_2); where that side's neighbour T is thick the ray carries T's source S, not the
+//! intensity at R's centre:
+//!   H_f - H_R = sum_d w mu_d sum_b p_b Contrast_T (S_T - I_R(d))
+//! S of the state the rays were traced in (VetRaySource), over that state's E of R, as
+//! all the closure's ratios.  The same for every geometry: R's own face normals, the
+//! cell's widths V/A, chi and S of the ray exchange.  Only cells with a thick neighbour
+//! both ahead and beside do any work
+
+void RadiationVet::RayFaceIn() {
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
+  const int ks = indcs.ks, ke = indcs.ke, nmb = pmy_pack->nmb_thispack;
+  const int ni = ie - is + 1, nj = je - js + 1, nk = ke - ks + 1;
+  const int n = vgd_n, og = vgd_w - indcs.ng, ok = vgd_w - ks;
+  const int f0 = FiSlot(pmy_pack->pmesh->use_cubed_sphere);
+  auto cs = cln_s;
+  auto cv_ = vray_cs;
+  auto vi_ = vgd_i;
+  auto dir_ = vgd_dir;
+  auto iw_ = iw;
+  auto x2v = pmy_pack->pcoord->x2v;
+  auto x3v = pmy_pack->pcoord->x3v;
+  SolveArgs x = MakeArgs();
+  ScSlabArgs(x);
+  const SolveArgs *px = DevArgs(x, 3);
+  if (!cln_fin_n.is_allocated()) {
+    cln_fin_n = Kokkos::View<int, DevMemSpace>("cln_fin_n");
+  }
+  Kokkos::parallel_reduce("cln_face_in",
+                          Kokkos::RangePolicy<>(DevExeSpace(), 0, nmb*nk*nj*ni),
+  KOKKOS_LAMBDA(const int t, int &act) {
+    const SolveArgs &x = *px;
+    const int i = is + t%ni, j = js + (t/ni)%nj, k = ks + (t/(ni*nj))%nk;
+    const int m = t/(ni*nj*nk);
+    for (int s = 0; s < 6; ++s) {cs(m,f0+s,k,j,i) = 0.0;}
+    const Real en = iw_(m,VET_IW_EN,k,j,i), jr = cs(m,CLN_JR,k,j,i);
+    if (!(en > 0.0 && jr > 0.0)) {return;}
+    // the contrast and S of the six neighbours, the cell's widths
+    Real g[6] = {0.0}, sn[6] = {0.0}, h[3] = {1.0, 1.0, 1.0};
+    const Real ch = exp(cv_(m,0,k,j,i));
+    bool any = false;
+    for (int b = 0; b < x.nf; ++b) {
+      const int di = (b == 0), dj = (b == 1), dk = (b == 2);
+      h[b] = 2.0*x.vol(m,k,j,i)/(x.area[b](m,k,j,i) + x.area[b](m,k+dk,j+dj,i+di));
+      const Real tr = 0.5*h[b]*ch;
+      for (int s = 0; s < 2; ++s) {
+        if (IsBoundaryFace(x, b, m, k + s*dk, j + s*dj, i + s*di)) {continue;}
+        const int q = 2*s - 1;
+        g[2*b+s] = Contrast(0.5*h[b]*exp(cv_(m,0,k+q*dk,j+q*dj,i+q*di)), tr);
+        sn[2*b+s] = exp(cv_(m,1,k+q*dk,j+q*dj,i+q*di));
+        any = any || (g[2*b+s] > 1.0e-6);
+      }
+    }
+    if (!any) {return;}
+    bool on[6] = {false};
+    any = false;
+    for (int s = 0; s < 2*x.nf; ++s) {   // a face: a thick side besides its own cell?
+      Real l = 0.0;
+      for (int c = 0; c < 2*x.nf; ++c) {if (c/2 != s/2) l = fmax(l, g[c]);}
+      on[s] = (g[s]*l > 1.0e-8);
+      any = any || on[s];
+    }
+    if (!any) {return;}
+    ++act;
+    Real e[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0} };
+    if (x.sph) {LocalBasis(x2v(m,j), x3v(m,k), e);}
+    if (x.cub) {CsFamily(x, m, k, j, i, e);}
+    const DirRow r = ScDirRow(vi_, m, k+ok, j+og, i);
+    Real sa[6] = {0.0}, sc[6] = {0.0};
+    for (int d = 0; d < n; ++d) {
+      Real nu[3];
+      for (int b = 0; b < 3; ++b) {
+        nu[b] = dir_(d,0)*e[b][0] + dir_(d,1)*e[b][1] + dir_(d,2)*e[b][2];
+      }
+      const Real iv = r[d], w = dir_(d,3);
+      for (int a = 0; a < x.nf; ++a) {
+        const int s = 2*a + (nu[a] > 0.0);
+        const Real mu = fabs(nu[a]);
+        if (!on[s] || !(mu > 0.0)) {continue;}
+        const int b1 = (a + 1)%3, b2 = (a + 2)%3;
+        const Real a1 = (b1 < x.nf) ? fabs(nu[b1])/mu*h[a]/h[b1] : 0.0;
+        const Real a2 = (b2 < x.nf) ? fabs(nu[b2])/mu*h[a]/h[b2] : 0.0;
+        const Real z = 1.0/fmax(fmax(a1, a2), 1.0);
+        const int c1 = 2*b1 + (nu[b1] < 0.0), c2 = 2*b2 + (nu[b2] < 0.0);   // (upstream)
+        const Real p1 = (a1 > 0.0) ? a1*z*(1.0 - 0.5*a2*z)*g[c1] : 0.0;
+        const Real p2 = (a2 > 0.0) ? a2*z*(1.0 - 0.5*a1*z)*g[c2] : 0.0;
+        sa[s] += w*mu*(((a1 > 0.0) ? p1*sn[c1] : 0.0) + ((a2 > 0.0) ? p2*sn[c2] : 0.0));
+        sc[s] += w*mu*(p1 + p2)*iv;
+      }
+    }
+    for (int s = 0; s < 2*x.nf; ++s) {
+      if (!on[s]) {continue;}
+      const Real hr = fabs(cs(m,((s%2) ? CLN_HP : CLN_HM) + s/2,k,j,i));
+      cs(m,f0+s,k,j,i) = fmin(sa[s]/en - sc[s]/jr, 1.0 - hr);
+    }
+  }, Kokkos::Sum<int, DevMemSpace>(cln_fin_n));
+  if (cln_verbose > 0) {
+    int na = 0;
+    Kokkos::deep_copy(na, cln_fin_n);
+    const Real a = GlobalReduce(static_cast<Real>(na), false);
+    const Real b = GlobalReduce(static_cast<Real>(nmb*nk*nj*ni), false);
+    if (global_variable::my_rank == 0) {
+      std::printf("<rad_vet> face_in: cycle %d, %.0f of %.0f cells (%.2e)\n",
+                  pmy_pack->pmesh->ncycle, a, b, a/b);
+    }
+  }
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::RayFaceSums
 //! \brief ray face fluxes (CLN_FX, F2, F3, F1): sum_d w (n_d . A_f) I_f / A_f and the
 //! stress columns in the face basis, A_f the exact closed vector area.

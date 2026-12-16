@@ -671,6 +671,9 @@ class RadiationVet {
   bool cln_fsf = false;         // face_surface
   bool cln_fdb = false;         // face_donor_both
   Real cln_ftd = 0.0;           // face_thick_depth (0: off)
+  bool cln_fin = false;         // face_in
+  Kokkos::View<int, DevMemSpace> cln_fin_n;   // cells the last RayFaceIn worked on
+  void RayFaceIn();
   Real cln_raymin = 1.0e-3;     // closure_ray_min: centre of the rays' closure share
   // clean_ray_cut (RayCut): no rays below the shell where every deeper cell is diffusive;
   // rises only after ray_cut_wait builds. ray_cut_step > 0: the applied cut cln_rcut
