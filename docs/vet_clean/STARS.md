@@ -34,7 +34,7 @@ no star deck or test splits x1 there.
 | `bsg_profile.txt` | 0.3 MB | sp | the MESA profile (r, T, rho, M, kappa, F_r) that `star_ic_profile` interpolates (the BSG reference initial state); a thinned copy of the full profile, which is not in the repository: `star_bsg.athinput` needs the full one (`TABLES/bsg/bsg_profile.txt`), this copy can stand in for a test run |
 | `bsg_rosseland.txt` | 0.8 MB | sp | Rosseland-mean opacity incl. electron scattering, OPAL via MESA `kap` (GS98, X 0.70, Z 0.008), on log T x log rho |
 | `bsg_planck.txt` | 0.8 MB | sp | Planck-mean absorption opacity, TOPS above log T 4.2 and Ferguson et al. (2005) below (blend 4.0-4.2), same grid and composition |
-| `rsg_ic.txt` | 2.6 MB | cs | 1-D initial state of the 20.5 Msun RSG (MESA model, 22 Msun initial, alpha_MLT 3), built for the code's EOS and opacities |
+| `rsg_ic.txt` | 2.6 MB | cs | 1-D initial state of the 20.5 Msun RSG (MESA model, 22 Msun initial, alpha_MLT 3), built for the code's EOS and opacities; floor 1e-20 (isothermal tail above the MESA column) |
 | `rsg_rosseland.txt` | 0.8 MB | cs | Rosseland mean (OPAL / Ferguson via MESA `kap`, X 0.654, Z 0.0198) |
 | `rsg_planck.txt` | 0.8 MB | cs | Planck mean (TOPS / Ferguson, same composition) |
 
@@ -49,7 +49,7 @@ from the `<hydro>` `eos_*` keys, so it needs no EOS file. md5 sums:
 8c9460946b4580ba4a5a8b7173b26220  bsg_profile.txt
 c116f402987a6ce03e2d8f872e0ff94c  bsg_rosseland.txt
 318193f5b032cb7988c41d9e76462d31  bsg_planck.txt
-14f6552147896492aee0a81d20db1251  rsg_ic.txt
+1646b308535ce66d81e6c6f85a0dcbd8  rsg_ic.txt
 398243da9cd2e12de84b53bb3d2097a0  rsg_rosseland.txt
 2c221acf7162bf54052a033b882f07d5  rsg_planck.txt
 ```
