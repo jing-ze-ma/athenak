@@ -158,6 +158,10 @@ struct ViewEntry : public Entry {
   const void *dsaved = nullptr;
   std::int64_t nskip = 0;
   const bool *skip = nullptr;   // a cycle that does not write it: no copy (SetSkip)
+  // the View in which the step itself keeps U^n of this member, written once, from it,
+  // before it changes (DtRetry::Registers); onreg: this checkpoint is there
+  const T *reg = nullptr;
+  bool onreg = false;
   ViewEntry(T *pp, bool d, bool h = false) : p(pp), deep(d), host(h) {
     is_view = true;
   }
@@ -170,6 +174,25 @@ struct ViewEntry : public Entry {
     return true;
   }
   void Save() override {
+    onreg = (reg != nullptr && deep);
+    if (onreg) {
+      orig = *p;
+      have = false;
+      return;
+    }
+    Copy();
+  }
+  void SaveReg(const bool ok) override {
+    if (!onreg) {return;}
+    onreg = ok && p->data() != nullptr && Same(*p, *reg);
+    if (onreg) {
+      clone = Clone();
+      hclone = HClone();
+    } else {
+      Copy();
+    }
+  }
+  void Copy() {
     orig = *p;
     have = false;
     // (the clones are kept for the next copy: no free and allocation per skipped cycle)
@@ -215,7 +238,9 @@ struct ViewEntry : public Entry {
     const char *d = reinterpret_cast<const char *>(p->data());
     if (moved && !(orig.data() == nullptr && d >= g_arena_lo
                    && d < g_arena_hi)) {*p = orig;}
-    if (have) {
+    if (onreg) {
+      Kokkos::deep_copy(*p, *reg);
+    } else if (have) {
       if (onhost) {
         Kokkos::deep_copy(*p, hclone);
       } else {
@@ -233,7 +258,7 @@ struct ViewEntry : public Entry {
   void SetSkip(const bool *s) override {skip = s;}
   std::int64_t NSkip() const override {return nskip;}
   bool Differs() override {
-    if (!have) return false;
+    if (!have) return false;   // (the audit, dt_retry_views = all, has no registers)
     if (p->data() != orig.data()) return true;
     auto a = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), *p);
     auto b = onhost ? Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), hclone)
@@ -392,6 +417,7 @@ DtRetry::DtRetry(ParameterInput *pin, Mesh *pm) {
     pin->SetBoolean("time", "dt_retry", false);
     return;
   }
+  integ_ = pin->GetString("time", "integrator");
   fac_ = pin->GetOrAddReal("time", "dt_retry_fac", 0.5);
   // (the regrowth of USER 12-13, the same for fresh and restarted runs; the old keys
   // dt_retry_grow / dt_retry_ngood, which restart files store, are not read)
@@ -539,7 +565,37 @@ void DtRetry::Build(Mesh *pm) {
     e->name = "mesh.ecounter";
     ent_.push_back(std::move(e));
   }
+  Registers(pm);
   built_ = true;
+}
+
+//----------------------------------------------------------------------------------------
+// the members whose U^n the step keeps anyway: the hydro's u1 (CopyCons, stage 1) and,
+// with the two sdirk2 stages, the radiation's u1 and t2f1-3 (Time2FormStage, stage 1),
+// which Time2Restore puts back too.  No later stage writes them (rk4's does), and nothing
+// may change the state between the checkpoint and them: no split source, no tracer drain
+void DtRetry::Registers(Mesh *pm) {
+  auto *pk = pm->pmb_pack;
+  auto *vet = pk->pradvet;
+  if (all_views_ || pk->phydro == nullptr || integ_ == "rk4" ||
+      (pm->pgen->user_split_func != nullptr && !pm->pgen->user_split_once) ||
+      pk->phydro->tracers.NTracer() > 0) {
+    return;
+  }
+  auto set = [&](const std::string &n, auto &r) {
+    using T = std::remove_reference_t<decltype(r)>;
+    for (auto &e : ent_) {
+      auto *v = (e->name == n) ? dynamic_cast<ViewEntry<T>*>(e.get()) : nullptr;
+      if (v != nullptr) {v->reg = &r;}
+    }
+  };
+  set("hyd.u0", pk->phydro->u1);
+  set("vet.u0", vet->u1);
+  set("vet.f0x1", vet->t2f1);
+  if (vet->trans_on) {
+    set("vet.f0x2", vet->t2f2);
+    if (vet->trans_x3) {set("vet.f0x3", vet->t2f3);}
+  }
 }
 
 //----------------------------------------------------------------------------------------
@@ -636,6 +692,13 @@ void DtRetry::Save(Mesh *pm) {
     }
   }
   nsave_ += 1;
+}
+
+//----------------------------------------------------------------------------------------
+void DtRetry::SaveRest(const bool sd) {
+  if (!on) return;
+  for (auto &e : ent_) {e->SaveReg(sd || e->name == "hyd.u0");}
+  if (!sd) {Kokkos::fence();}   // (the radiation's copies, as Save)
 }
 
 //----------------------------------------------------------------------------------------
