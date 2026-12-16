@@ -7,6 +7,9 @@
 //! \brief star_vet (piece): the frozen, ramped or adaptive MLT flux and its deposit.
 
 #include <algorithm>
+#include <cmath>
+#include <cstdlib>
+#include <fstream>
 #include <iostream>
 #include <string>
 #include <vector>
@@ -130,7 +133,9 @@ void StarAdaptiveSetup(ParameterInput *pin, Mesh *pm, const bool restart,
     StarFatal("problem/mlt_closure = adaptive needs the implicit VET face flux f0x1",
               __FILE__, __LINE__);
   }
-  star_ad_tau_ = pin->GetOrAddReal("problem","mlt_relax_time",1500.0);
+  // mlt_relax_time: auto (default, StarRampKeys: star_rlx_auto_) or a number [s]
+  const std::string rts = pin->GetOrAddString("problem","mlt_relax_time","auto");
+  star_ad_tau_ = (rts == "auto") ? star_rlx_auto_ : static_cast<Real>(atof(rts.c_str()));
   if (!(star_ad_tau_ > 0.0)) {
     StarFatal("problem/mlt_relax_time must be > 0", __FILE__, __LINE__);
   }
@@ -354,6 +359,120 @@ void StarAdaptiveUpdate(Mesh *pm) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn const StarMltScales &StarMltAutoScales()
+//! \brief the convective scales of the IC column at its sigma_max row (StarN2Compute),
+//! for mlt_relax_time = auto and mlt_ramp_nefold = auto, computed once (fresh start):
+//!   F_c = the frozen F_MLT of the row's two faces (mean; where it is 0, the unstable
+//!   cell with the largest F_c), nabla_ad = P chi_T/(rho T c_p) of gas + radiation,
+//!   rho T c_p = rho T c_v + P chi_T^2/chi_rho, l = alpha H_p, H_p = P/(rho g),
+//!   v_MLT = (alpha nabla_ad F_c/(4 rho))^(1/3) (MLT: F_c = 4 rho c_p T v^3/(g delta l)),
+//!   turnover t_c = l/v_MLT;
+//!   alpha = problem/mlt_alpha, else "alpha_MLT x" or "alpha x" in the header of
+//!   star_ic_file, else FATAL (needed only by these auto keys);
+//!   v_seed: the seed (star_seed, an eint factor 1 + seed at fixed rho; with
+//!   star_seed_rad E too) is a temperature excess dT/T = seed f_g after the
+//!   gas-radiation exchange (f_g = rho T c_v,g/(rho T c_v), 1 with star_seed_rad), i.e.
+//!   the buoyant density
+//!   deficit d rho/rho = (chi_T/chi_rho) dT/T at fixed P; v_seed = g (d rho/rho)/sigma;
+//!   n_efold = ln(v_MLT/v_seed).
+struct StarMltScales {
+  bool done = false, ok = false, nok = false;
+  int i = 0;
+  Real alpha = 0.0, tc = 0.0, vm = 0.0, vs = 0.0, nef = 0.0;
+};
+static StarMltScales star_msc_;
+
+static Real StarMltAlpha(ParameterInput *pin, std::string &src) {
+  if (pin->DoesParameterExist("problem","mlt_alpha")) {
+    src = "problem/mlt_alpha";
+    return pin->GetReal("problem","mlt_alpha");
+  }
+  std::ifstream f(pin->GetString("problem","star_ic_file"));
+  std::string l;
+  while (std::getline(f, l)) {
+    if (l.empty() || l[0] != '#') break;
+    for (const char *key : {"alpha_MLT ", " alpha "}) {
+      const std::size_t p = l.find(key);
+      if (p == std::string::npos) continue;
+      const char *b = l.c_str() + p + std::string(key).size();
+      char *e = nullptr;
+      const Real a = static_cast<Real>(strtod(b, &e));
+      if (e != b && a > 0.0) {
+        src = "star_ic_file header";
+        return a;
+      }
+    }
+  }
+  StarFatal("problem/mlt_relax_time = auto / mlt_ramp_nefold = auto need the IC "
+            "column's MLT alpha: set problem/mlt_alpha (none in the star_ic_file header)",
+            __FILE__, __LINE__);
+  return 0.0;
+}
+
+static const StarMltScales &StarMltAutoScales(ParameterInput *pin, Mesh *pm,
+                                              StarColumn &col) {
+  StarMltScales &sc = star_msc_;
+  if (sc.done) return sc;
+  sc.done = true;
+  MeshBlockPack *pmbp = pm->pmb_pack;
+  const Real ar = pmbp->pradvet->arad;
+  auto &eos = col.eos;
+  StarN2Compute(pmbp, eos, ar);
+  const StarN2Col &c2 = star_n2_;
+  if (!(c2.smax > 0.0) || star_fm_.extent_int(0) <= 0) return sc;
+  auto hfm = Kokkos::create_mirror_view_and_copy(HostMemSpace(), star_fm_);
+  const int nfc = hfm.extent_int(0);
+  auto fcell = [&](const int i) {
+    return (i >= 0 && i + 1 < nfc) ? 0.5*(hfm(i) + hfm(i+1)) : 0.0;
+  };
+  int i = c2.ipk;
+  if (!(fcell(i) > 0.0)) {
+    Real fb = 0.0;
+    for (int n = c2.iu0; n <= c2.iu1; ++n) {
+      if (c2.sg[n] > 0.0 && fcell(n) > fb) {
+        fb = fcell(n);
+        i = n;
+      }
+    }
+    if (!(fb > 0.0)) return sc;
+  }
+  std::string asrc;
+  const Real al = StarMltAlpha(pin, asrc);
+  const Real d = c2.dd[i], t = c2.tt[i], g = c2.gg[i];
+  Real eg, pg, crg, ctg, cvg;
+  eos.ThermoAt(d, t, eg, pg, crg, ctg, cvg);
+  const Real pr = ar*SQR(SQR(t))/3.0, p = pg + pr;
+  const Real chr = pg*crg/p, cht = (pg*ctg + 4.0*pr)/p;
+  const Real rtcv = d*t*cvg + 12.0*pr, rtcp = rtcv + p*cht*cht/chr;
+  const Real nad = p*cht/rtcp, hp = p/(d*g), fc = fcell(i);
+  sc.i = i;
+  sc.alpha = al;
+  sc.vm = std::cbrt(al*nad*fc/(4.0*d));
+  sc.tc = al*hp/sc.vm;
+  sc.ok = std::isfinite(sc.tc) && sc.tc > 0.0;
+  const Real sd = pin->DoesParameterExist("problem","star_seed") ?
+                  fabs(pin->GetReal("problem","star_seed")) : 0.0;
+  const bool srad = pin->DoesParameterExist("problem","star_seed_rad") &&
+                    pin->GetBoolean("problem","star_seed_rad");
+  const Real fg = srad ? 1.0 : d*t*cvg/rtcv;
+  const Real sgi = (c2.sg[i] > 0.0) ? c2.sg[i] : c2.smax;
+  sc.vs = g*(cht/chr)*sd*fg/sgi;
+  sc.nef = (sc.vs > 0.0 && sc.vm > sc.vs) ? log(sc.vm/sc.vs) : 0.0;
+  sc.nok = sc.ok && sc.nef > 0.0;
+  if (global_variable::my_rank == 0) {
+    std::cout << "star_vet: mlt auto scales at r " << c2.r[i]
+              << (i == c2.ipk ? " (the sigma_max row)" : " (largest F_MLT of the "
+                  "unstable cells; the sigma_max row has none)") << ": alpha " << al
+              << " (" << asrc << "), H_p " << hp << ", nabla_ad " << nad << ", F_MLT "
+              << fc << ", v_MLT " << sc.vm << ", turnover l/v_MLT " << sc.tc
+              << " s; seed " << sd << (srad ? " (T)" : " (eint, f_g ") << fg
+              << (srad ? "" : ")") << ", sigma " << sgi << " /s, v_seed " << sc.vs
+              << ", ln(v_MLT/v_seed) " << sc.nef << std::endl;
+  }
+  return sc;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void StarRampKeys()
 //! \brief problem/mlt_ramp_start, mlt_ramp_time.
 //! Both keys default to auto.  A number is used as given, mlt_ramp_start = -1 = no ramp.
@@ -380,6 +499,8 @@ void StarRampKeys(ParameterInput *pin, Mesh *pm, const bool restart,
   if (restart) {   // strip the trailer (the last one) whatever the keys say
     have = StarStripTrailer(pgen_rststate, kStarRmpTag, 2, st);
   }
+  Real rls = 0.0;
+  const bool hrl = restart && StarStripTrailer(pgen_rststate, kStarRlxTag, 1, &rls);
   const bool on = !(!sa && star_mrs_ < 0.0);   // an explicit negative start: no ramp
   if ((sa || ta) && on) {
     std::string how;
@@ -399,7 +520,22 @@ void StarRampKeys(ParameterInput *pin, Mesh *pm, const bool restart,
     } else {
       StarN2Compute(pmbp, eos, ar);
       if (star_n2_.smax > 0.0) {
-        const Real nef = pin->GetOrAddReal("problem","mlt_ramp_nefold",10.5);
+        // mlt_ramp_nefold: auto (default) = ln(v_MLT/v_seed) at the sigma_max row
+        // (StarMltAutoScales; 10.5 where it cannot be formed), or a number
+        const std::string nes = pin->GetOrAddString("problem","mlt_ramp_nefold","auto");
+        Real nef = 10.5;
+        if (nes == "auto") {
+          const StarMltScales &sc = StarMltAutoScales(pin, pm, col);
+          if (sc.nok) nef = sc.nef;
+          if (global_variable::my_rank == 0) {
+            std::cout << "star_vet: mlt_ramp_nefold = auto: " << nef
+                      << (sc.nok ? " = ln(v_MLT/v_seed) at the sigma_max row"
+                                 : " (v_MLT/v_seed not formed: the old default)")
+                      << std::endl;
+          }
+        } else {
+          nef = static_cast<Real>(atof(nes.c_str()));
+        }
         const Real sfr = pin->GetOrAddReal("problem","mlt_ramp_sigma_frac",0.61);
         if (!(nef > 0.0) || !(sfr > 0.0)) {
           StarFatal("problem/mlt_ramp_nefold and mlt_ramp_sigma_frac must be > 0",
@@ -435,6 +571,41 @@ void StarRampKeys(ParameterInput *pin, Mesh *pm, const bool restart,
                   << " d";
       }
       std::cout << std::endl;
+    }
+  }
+  // problem/mlt_relax_time = auto (the default) with mlt_closure = adaptive:
+  // mlt_relax_turnovers (default 1) x the MLT turnover at the sigma_max row; a restart
+  // takes the stored number (none stored: 1500 s, the old default)
+  star_rlx_store_ = false;
+  const bool adp = pin->DoesParameterExist("problem","mlt_closure") &&
+                   pin->GetString("problem","mlt_closure") == "adaptive";
+  const bool rla = !pin->DoesParameterExist("problem","mlt_relax_time") ||
+                   pin->GetString("problem","mlt_relax_time") == "auto";
+  if (adp && rla && star_mlt_) {
+    std::string how;
+    if (restart) {
+      star_rlx_auto_ = hrl ? rls : 1500.0;
+      star_rlx_store_ = hrl;
+      how = hrl ? "restart file (computed at the fresh start)"
+                : "no stored number in the restart file: 1500 s (the old default)";
+    } else {
+      const Real kt = pin->GetOrAddReal("problem","mlt_relax_turnovers",1.0);
+      if (!(kt > 0.0)) {
+        StarFatal("problem/mlt_relax_turnovers must be > 0", __FILE__, __LINE__);
+      }
+      const StarMltScales &sc = StarMltAutoScales(pin, pm, col);
+      if (sc.ok) {
+        star_rlx_auto_ = kt*sc.tc;
+        star_rlx_store_ = true;
+        how = std::to_string(kt) + " x the MLT turnover at the sigma_max row";
+      } else {
+        star_rlx_auto_ = 1500.0;
+        how = "no turnover (no unstable cell or no F_MLT): 1500 s (the old default)";
+      }
+    }
+    if (global_variable::my_rank == 0) {
+      std::cout << "star_vet: mlt_relax_time = auto: " << star_rlx_auto_ << " s from "
+                << how << std::endl;
     }
   }
 }
