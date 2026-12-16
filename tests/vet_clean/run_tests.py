@@ -257,9 +257,9 @@ def t_layer_sc6(c):
 
 def t_rot_bath_rst(c):
     """the rotating set (EMA ring) with an x1 Marshak end (RingHb's bath sums live: on
-    reflect ends they are off, and fbf590347's restart check passed vacuously): sp, cs,
-    the overlap foot, 4 ranks, 8 cycles straight against 4 + 4 through a restart
-    (ROTBATH, 12-12): the largest difference of the last dumps, 0 = bitwise."""
+    reflect ends they are off, and a restart check there passes vacuously): sp, cs,
+    the overlap foot, 4 ranks, 8 cycles straight against 4 + 4 through a restart: the
+    largest difference of the last dumps, 0 = bitwise."""
     o = {'rad_vet/vet_gd_rotate_dt': 0.5, 'rad_vet/implicit_bc_x1max': 'marshak',
          'time/nlim': 8}
     g4 = {'sp': {'meshblock/nx1': 16, 'meshblock/nx3': 4, 'mesh/layout_tile': 4,
@@ -477,7 +477,7 @@ def t_floor_dt(c):
 def t_floorcap_spin(c):
     """the floor-gas cap with floorcap_lz = false and the conservation_lz keys: the cap
     scales the whole velocity and books the L_z it removes in the L_z ledger (no L_z to
-    other gas, USER 12-13).  floorcap_rho = gas_rho (sp 100, cs 1), so the cells that thin
+    other gas).  floorcap_rho = gas_rho (sp 100, cs 1), so the cells that thin
     below the IC density are floor gas, capped below the shells' speeds (sp 5e-3, cs 0.05:
     a cap of the cs shell's 0.3 at 5e-3 puts so much kinetic energy into E that the first
     stage solve fails).  dE, dM and dLz (with the ledger) at round-off on both meshes;
@@ -954,7 +954,7 @@ def t_advect_face_all(c):
     diffusion over the donor's density: a slip ~ c_s drho/rho, 1e-6 and more).
     integ: the box with each other integrator against rk3 (dv_<int>: |v_in/v_in(rk3) - 1|;
     the key itself moves v_in by 11.6 %, dv_mean).  imex2, imex2+ and imex3 within 0.14 %.
-    rk4: 4.7 %, OPEN (its own item, COORD 12-13): at fixed dt 6, 3 and 1.5 s rk4 stays
+    rk4: 4.7 % (open): at fixed dt 6, 3 and 1.5 s rk4 stays
     3.9 % (hydro) and 0.40 % (mean) off rk3, not shrinking, so the offset is there without
     the slip too; the slip's rk4 weights (2S register) reproduce exp(z) at fourth order.
     rk1: forward Euler, 46 %, bounded only.
@@ -1090,7 +1090,7 @@ def t_lat_dark(c):
     R times as dense (R = 30, 100, 300, 2000: about 0.3, 1, 3, 20 deep), the gas between
     thin (about 0.01 a cell) and darker: the sheets' light crosses into it with
     face_average = depth as with split, whose flux there is the rays' own face sum
-    (F_split: the split arm's, measured on 7220a1fbb before split was removed,
+    (F_split: the split arm's, measured before split was removed,
     ref/lat_dark_split.json). err_R: max over theta, phi of |F/F_split - 1|, F the flux
     out of a sheet on both sides (the cells beside it): 0.33 - 0.41 low at R = 30 - 300, a
     known limit of depth: H is small on both sides of a glowing cell, and so is the face
@@ -1444,15 +1444,13 @@ def succ_orders(fields):
 
 def t_order_time(c, key=None, fine=False):
     """deck D (spherical shell, Marshak walls), dynamic gas (hllc, the production path;
-    TORDER 12-14: deck D's kinematic advect has no IEN flux and no coordinate sources,
-    an O(dt) in T: kappa_s 0.2 T 1.94/1.85/1.75 kinematic, 2.01/2.01/2.01 dynamic): time
-    step halved 2 (quick) or 4 times at a fixed grid from deckD's dt/2 (dt itself is
-    pre-asymptotic for hrflux's blend); successive orders of E, F_r and T (order2_: the
-    pair before the last); the rungs run in parallel.  fine = True (order_time itself,
-    TPIN 12-14): dt 1/128 ... 1/2048 instead, also in --quick (WFORM step 24, epl ladder
-    to 1/2048: the successive orders RISE with refinement to 1.91-1.96 at the finest
-    pairs, so the thin lagged-w regime is asymptotically second order and dt 1/512 was
-    under-resolved; the rungs 1/32, 1/64 are pre-asymptotic, orders 1.67/1.81 there)."""
+    kinematic advect carries no IEN flux and no coordinate sources, an O(dt) term in T):
+    time step halved 2 (quick) or 4 times at a fixed grid from deck D's dt/2 (dt itself
+    is pre-asymptotic for the half-range flux's blend); successive orders of E, F_r and T
+    (order2_: the pair before the last); the rungs run in parallel.  fine = True
+    (order_time itself): dt 1/128 ... 1/2048 instead, also in --quick: the successive
+    orders rise with refinement to 1.91-1.96 at the finest pairs (the thin lagged-w
+    regime is asymptotically second order; the rungs 1/32, 1/64 are pre-asymptotic)."""
     if fine:
         dts = [0.0078125, 0.00390625, 0.001953125, 0.0009765625, 0.00048828125]
     else:
@@ -1477,17 +1475,15 @@ def t_order_time(c, key=None, fine=False):
 
 
 def t_order_steady(c):
-    """order_time from ONE shared start (POLESD 12-14): deck D, gas at T = (E/arad)^1/4
-    (gas_teq), dynamic gas (hllc), steady_init = given; the start is written as a restart
-    file at t = 0 with dt 1/2048 (below every rung) and every rung (dt 1/32 ... 1/512 to
-    t = 1) restarts from it, so the rungs share the initial state.  rt:I from cycle 0
-    (USER 12-13, decision 4).  Successive orders of E, F_r and T.  Not steady_init =
-    steady (FIXB 12-15): its passes freeze the gas, so gas and radiation start out of
-    thermal equilibrium and the rungs see an initial layer that SDIRK2 (stage order 1)
-    resolves at first order: from a steady base restarted at t = 0.125 the rungs 1/128 ..
-    1/1024 give E 0.98 / 1.02 (base dt 1/2048 or 1/32 alike, epl 37309 / 37310), at t =
-    0.5 0.98 / 1.19 with errors / 4 (37323); from the given base 2.00 / 2.00 (37320).
-    Restarts themselves are exact (bitwise at an unchanged dt, 37312)."""
+    """order_time from ONE shared start: deck D, gas at T = (E/arad)^1/4 (gas_teq),
+    dynamic gas (hllc), steady_init = given; the start is written as a restart file at
+    t = 0 with dt 1/2048 (below every rung) and every rung (dt 1/32 ... 1/512 to t = 1)
+    restarts from it, so the rungs share the initial state; the rays take the thermal
+    source from cycle 0.  Successive orders of E, F_r and T.  Not steady_init = steady:
+    its passes freeze the gas, so gas and radiation start out of thermal equilibrium and
+    the rungs see an initial layer that SDIRK2 (stage order 1) resolves at first order
+    (E orders 0.98 / 1.02 from a steady base, 2.00 / 2.00 from the given one).  Restarts
+    themselves are exact (bitwise at an unchanged dt)."""
     o = {'problem/gas_teq': 'true', 'time/evolution': 'dynamic', 'hydro/rsolver': 'hllc',
          'rad_vet/steady_init': 'given'}
     s0 = c.run('deckD.athinput', 'start', dict(o, **{
@@ -1512,26 +1508,24 @@ def t_order_steady(c):
 
 
 def t_order_time_fine(c):
-    """order_time: deck D, dynamic hllc, the fine ladder dt 1/128 ... 1/2048 (TPIN 12-14,
-    WFORM step 24's epl ladder: thin lagged-w orders rise to 1.91-1.96 at the finest
-    pairs; dt 1/512 stopped at 1.81, under-resolved, not first order)."""
+    """order_time: deck D, dynamic hllc, the fine ladder dt 1/128 ... 1/2048 (the thin
+    lagged-w orders rise to 1.91-1.96 at the finest pairs)."""
     return t_order_time(c, fine=True)
 
 
 def t_order_time_mixed(c):
-    """order_time with scattering mixed in (kappa_s 0.2, WFORM's mixed deck), dynamic gas:
-    the gas temperature's order with a scattering share (TORDER 12-14)."""
+    """order_time with scattering mixed in (kappa_s 0.2), dynamic gas: the gas
+    temperature's order with a scattering share."""
     return t_order_time(c, {'rad_vet/kappa_s': 0.2})
 
 
 def t_order_time_mid(c):
-    """order_time on deck D at kappa_s 0.8 (FLUXCPP's k08, sp + GD rays): the same orders
-    and bounds (time is second order everywhere).  INTERMEDIATE regime, not thick: chi =
-    rho kappa_s = 8, a radial cell is 1.0 / 0.5 / 0.25 optical depths at nx1 32 / 64 / 128
-    (THICKSP 12-14; was order_thick).  Dynamic gas (hllc, the production path): the
-    radiation pushes deck D's gas to |v| ~ 0.05, and kinematic advect carries density and
-    momentum but no IEN flux, which leaves an O(dt) term in T (T 2.05/1.78/1.51 kinematic,
-    2.01/2.01/2.01 dynamic; POLESD 12-13)."""
+    """order_time on deck D at kappa_s 0.8 (sp + GD rays): the same orders and bounds
+    (time is second order everywhere).  INTERMEDIATE regime, not thick: chi = rho
+    kappa_s = 8, a radial cell is 1.0 / 0.5 / 0.25 optical depths at nx1 32 / 64 / 128.
+    Dynamic gas (hllc, the production path): the radiation pushes deck D's gas to |v| ~
+    0.05, and kinematic advect carries density and momentum but no IEN flux, which
+    leaves an O(dt) term in T (T 2.05/1.78/1.51 kinematic, 2.01/2.01/2.01 dynamic)."""
     return t_order_time(c, {'rad_vet/kappa_s': 0.8, 'time/evolution': 'dynamic',
                             'hydro/rsolver': 'hllc'})
 
@@ -1574,17 +1568,16 @@ def t_order_space_d(c, ks):
 
 
 def t_order_thick(c):
-    """space order in the optically THICK regime (USER 12-14: second order in space where
-    thick): deck D at kappa_s 8, chi = 80, a radial cell 10 / 5 / 2.5 optical depths at
-    nx1 32 / 64 / 128 (t_order_space_d).  THICKSP 12-14 (epl 36100): E 2.26, F 2.08, T
-    2.20."""
+    """space order in the optically THICK regime (second order in space where thick):
+    deck D at kappa_s 8, chi = 80, a radial cell 10 / 5 / 2.5 optical depths at nx1 32 /
+    64 / 128 (t_order_space_d): E 2.26, F 2.08, T 2.20."""
     return t_order_space_d(c, 8.0)
 
 
 def t_order_space_mid(c):
     """space order in the INTERMEDIATE regime: deck D at kappa_s 0.8, a radial cell 1.0 /
     0.5 / 0.25 optical depths (t_order_space_d); the rays' footprint sets the order here
-    (SPACEORD), first order is acceptable outside thick gas (USER 12-14)."""
+    and first order is acceptable outside thick gas."""
     return t_order_space_d(c, 0.8)
 
 
@@ -2120,7 +2113,7 @@ def t_rot_restart(c):
          'rad_vet/kappa_e': 0.1, 'rad_vet/kappa_s': 0.5, 'time/dt_fixed': 0.01,
          'rad_vet/vet_gd_rotate_dt': 0.01}
     out = {'maxdiff_restart': restart_pair(c, 'shell_cs.athinput', 8, 4, o)['maxdiff']}
-    # a new set every 3 steps (DEFB 12-14): the one build (closure_one = late) of the
+    # a new set every 3 steps: the one build (closure_one = late) of the
     # steps whose I^n, I^{n-1} share the set; the restart at 4 lands on the step after a
     # switch, so cycle 5's one build takes the set of I^{n-1} from the file
     out['maxdiff_restart_slow'] = restart_pair(
@@ -2223,7 +2216,7 @@ def t_wb_ext(c):
 def t_wb_cs(c):
     # (lvl at 16 cells per panel edge: the overlap foot reads a footprint average, which
     # differs from a point value at O(h^2) by the cells' second moments, largest at the
-    # cube corners; at 8 that alone exceeds the bound (USER 12-13))
+    # cube corners; at 8 that alone exceeds the bound)
     n16 = {'mesh/nx2': 16, 'mesh/nx3': 16, 'meshblock/nx2': 16, 'meshblock/nx3': 16}
     return t_wb(c, 'rhse_cs.athinput', WB_ROT_CS, {}, 0.5, n16)
 
@@ -3525,8 +3518,8 @@ def t_idort_cylinder(c):
     """homogeneous emitting cylinder: E inside and outside, the energy flux Phi_x
     (vet_phi1) and the face momentum F_x (vet_f1, FH_out) outside, along y = 0 against the
     exact transport solution (ref/idort_cylinder_exact.npz, x > 0).  Rotation on, as
-    production (vet_gd_rotate_dt auto, USER 12-14); the fixed set is ~20 % off (E_out
-    0.0122 vs 0.0102, FLOORS 12-14, epl 36093 vs 36105)."""
+    production (vet_gd_rotate_dt auto); the fixed set is ~20 % off (E_out 0.0122 vs
+    0.0102)."""
     d = c.run('idort_cylinder.athinput', 'run', {'rad_vet/vet_gd_rotate_dt': 'auto'})
     m, (x1, x2, _) = vett.last_bin(d, 'vet'), vett.cell_centres(d)
     cl = float(vett.parse_deck_text(open(os.path.join(d, 'in.athinput')).read())
