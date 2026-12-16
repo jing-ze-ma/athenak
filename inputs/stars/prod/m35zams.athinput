@@ -11,6 +11,8 @@
 # defaults).
 # Needs a binary built with -D PROBLEM=star_vet -D Athena_VET_RAY_FLOAT=ON
 # (docs/vet_clean/BUILD.md; the cmake default, double ray storage, is for the test suite).
+# Memory: rays_td_old = host and time/dt_retry_host = true keep the old-step rays and
+# the dt_retry checkpoint in host memory (about 12 GB less per GPU, same output).
 # Key meanings: docs/vet_clean/KEYS.md.  Restart rule: docs/vet_clean/RUN.md.
 
 <job>
@@ -40,6 +42,7 @@ nx1                      = 384                    # vet_gd: one x1 block
 nx2 = 64
 nx3 = 64
 <time>
+dt_retry_host = true      # dt_retry checkpoint in host memory
 nlim = -1
 tlim = 8.64e5
 ndiag = 10   # M35Z
@@ -56,6 +59,7 @@ vceil                      = 3.0e8                  # [NS] > escape speed at the
 tfloor                     = 133673032492.78598     # 1000 K / temp_unit_kelvin (as M35MMS)
 wb_rmax                    = 6.691526e+11           # 1.25 x he_ic_balance_rmax; > x1max
 <rad_vet>
+rays_td_old = host        # old-step rays in host memory
 solver_mg_levels            = 2
 floorcap_v                  = 3e7
 floorcap_rho                = 1e-14
