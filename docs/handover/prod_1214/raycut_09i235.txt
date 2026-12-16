@@ -1,0 +1,48 @@
+== P0: median 4.0560 s/step over cycles 6451-6465 (mean 4.0884); peak MiB/GPU 102629; FATAL 0 DT_RETRY 0
+    CLEAN ray cut cycle 6450 shell 49 -> 52 (want 52)
+== P1: median 4.0524 s/step over cycles 6451-6465 (mean 4.0788); peak MiB/GPU 102629; FATAL 0 DT_RETRY 0
+    CLEAN ray cut cycle 6450 shell 49 -> 53 (want 53)
+== P2: median 3.9750 s/step over cycles 6451-6465 (mean 4.3682); peak MiB/GPU 102629; FATAL 0 DT_RETRY 0
+    CLEAN ray cut cycle 6450 shell 49 -> 57 (want 96)
+    CLEAN ray cut cycle 6451 shell 57 -> 65 (want 96)
+    CLEAN ray cut cycle 6452 shell 65 -> 73 (want 96)
+    CLEAN ray cut cycle 6453 shell 73 -> 81 (want 96)
+    CLEAN ray cut cycle 6454 shell 81 -> 89 (want 96)
+    CLEAN ray cut cycle 6455 shell 89 -> 96 (want 96)
+== P3: median 4.0123 s/step over cycles 6451-6465 (mean 4.0469); peak MiB/GPU 102629; FATAL 0 DT_RETRY 0
+    CLEAN ray cut cycle 6450 shell 49 -> 57 (want 73)
+    CLEAN ray cut cycle 6451 shell 57 -> 65 (want 73)
+    CLEAN ray cut cycle 6452 shell 65 -> 73 (want 73)
+== P4: median 3.9709 s/step over cycles 6451-6465 (mean 4.3734); peak MiB/GPU 102629; FATAL 0 DT_RETRY 0
+    CLEAN ray cut cycle 6450 shell 49 -> 57 (want 76)
+    CLEAN ray cut cycle 6451 shell 57 -> 65 (want 76)
+    CLEAN ray cut cycle 6452 shell 65 -> 73 (want 96)
+    CLEAN ray cut cycle 6453 shell 73 -> 81 (want 96)
+    CLEAN ray cut cycle 6454 shell 81 -> 89 (want 96)
+    CLEAN ray cut cycle 6455 shell 89 -> 96 (want 96)
+    CLEAN ray cut cycle 6465 shell 96 -> 88 (want 76)
+== P1 vs P0 at last row (time P0 5.5006381262252235e+05, P1 5.5006381262195134e+05): hydro max rel 2.382e-08 (2-KE); user max rel 8.763e-02 (Lz_rflx_in); L_top rel 1.076e-11 (P0 1.868811e+39, P1 1.868811e+39); L_in rel 0.000e+00 (P0 8.763705e+38, P1 8.763705e+38)
+== P2 vs P0 at last row (time P0 5.5006381262252235e+05, P2 5.5006362338399782e+05): hydro max rel 4.799e-04 (dt); user max rel 5.538e-02 (Lz_rflx_in); L_top rel 3.852e-08 (P0 1.868811e+39, P2 1.868811e+39); L_in rel 0.000e+00 (P0 8.763705e+38, P2 8.763705e+38)
+== P3 vs P0 at last row (time P0 5.5006381262252235e+05, P3 5.5006381251710374e+05): hydro max rel 7.432e-07 (3-KE); user max rel 3.941e-02 (Lz_rflx_in); L_top rel 2.475e-11 (P0 1.868811e+39, P3 1.868811e+39); L_in rel 0.000e+00 (P0 8.763705e+38, P3 8.763705e+38)
+== P4 vs P0 at last row (time P0 5.5006381262252235e+05, P4 5.5006362338399782e+05): hydro max rel 4.799e-04 (dt); user max rel 5.538e-02 (Lz_rflx_in); L_top rel 3.852e-08 (P0 1.868811e+39, P4 1.868811e+39); L_in rel 0.000e+00 (P0 8.763705e+38, P4 8.763705e+38)
+P1 hydro top3 excl time/dt/Lz_rflx_in: 2-KE 2.38e-08, 3-KE 1.26e-08, 1-KE 5.35e-10; user top3 excl time/dt/Lz_rflx_in: Lz_ledger 1.27e-06, L_midC 3.34e-07, L_midE 3.21e-07
+P2 hydro top3 excl time/dt/Lz_rflx_in: 1-mom 1.18e-05, 2-KE 1.59e-06, 3-KE 1.47e-06; user top3 excl time/dt/Lz_rflx_in: Min_top 6.05e-04, L_midC 5.55e-05, L_midE 5.15e-05
+P3 hydro top3 excl time/dt/Lz_rflx_in: 3-KE 7.43e-07, 2-KE 7.11e-07, 1-KE 9.60e-08; user top3 excl time/dt/Lz_rflx_in: Lz_ledger 1.40e-06, Min_top 5.67e-07, KE_int 3.10e-07
+P4 hydro top3 excl time/dt/Lz_rflx_in: 1-mom 1.18e-05, 2-KE 1.58e-06, 2-mom 1.47e-06; user top3 excl time/dt/Lz_rflx_in: Min_top 6.05e-04, L_midC 5.55e-05, L_midE 5.15e-05
+== hst P4 vs P2 (rows aligned from the end; last row = cycle 6466)
+ hydro rows P2 25 P4 25
+  row cycle 6466 ndiff 7/10 top [('3-KE', '3.53e-09'), ('2-KE', '2.63e-09'), ('1-KE', '1.95e-09'), ('3-mom', '1.50e-10')]
+  hydro: first differing row cycle 6466; 1/25 rows differ
+ user rows P2 25 P4 25
+  row cycle 6466 ndiff 20/44 top [('KE_int', '3.17e-09'), ('KEr_int', '3.10e-09'), ('L_bot', '3.43e-10'), ('v1sq_wall', '3.24e-10')]
+  user: first differing row cycle 6466; 1/25 rows differ
+== perf P0: steps 23 (excl first+last) median 3.9839 mean 4.0249 s/cycle; peak MiB/GPU {'0': 102629, '1': 102183, '2': 102183, '3': 102629} max 102629
+   per step: 6442:23.40 6443:3.96 6444:3.81 6445:3.99 6446:3.97 6447:3.71 6448:4.19 6449:3.70 6450:3.93 6451:3.93 6452:4.29 6453:3.97 6454:3.91 6455:4.19 6456:3.95 6457:4.20 6458:3.91 6459:3.98 6460:4.21 6461:4.21 6462:4.23 6463:4.30 6464:4.06 6465:3.99 6466:221.41
+== perf P1: steps 23 (excl first+last) median 3.9736 mean 4.0206 s/cycle; peak MiB/GPU {'0': 102629, '1': 102183, '2': 102183, '3': 102629} max 102629
+   per step: 6442:23.73 6443:3.97 6444:3.82 6445:3.99 6446:3.97 6447:3.72 6448:4.19 6449:3.70 6450:3.94 6451:3.93 6452:4.30 6453:3.97 6454:3.91 6455:4.19 6456:3.94 6457:4.19 6458:3.89 6459:3.96 6460:4.20 6461:4.21 6462:4.18 6463:4.30 6464:4.05 6465:3.98 6466:220.14
+== perf P2: steps 23 (excl first+last) median 3.9637 mean 4.2084 s/cycle; peak MiB/GPU {'0': 102629, '1': 102183, '2': 102183, '3': 102629} max 102629
+   per step: 6442:23.34 6443:3.97 6444:3.80 6445:3.99 6446:3.96 6447:3.71 6448:4.20 6449:3.70 6450:3.94 6451:3.92 6452:4.27 6453:3.92 6454:3.85 6455:9.57 6456:3.85 6457:4.10 6458:3.83 6459:3.85 6460:4.13 6461:4.11 6462:4.08 6463:4.19 6464:3.97 6465:3.89 6466:216.22
+== perf P3: steps 23 (excl first+last) median 3.9564 mean 3.9991 s/cycle; peak MiB/GPU {'0': 102629, '1': 102183, '2': 102183, '3': 102629} max 102629
+   per step: 6442:22.95 6443:3.96 6444:3.82 6445:3.99 6446:3.96 6447:3.72 6448:4.20 6449:3.71 6450:3.93 6451:3.92 6452:4.28 6453:3.94 6454:3.87 6455:4.15 6456:3.90 6457:4.16 6458:3.85 6459:3.92 6460:4.16 6461:4.17 6462:4.15 6463:4.28 6464:4.01 6465:3.95 6466:221.55
+== perf P4: steps 23 (excl first+last) median 3.9572 mean 4.2102 s/cycle; peak MiB/GPU {'0': 102629, '1': 102183, '2': 102183, '3': 102629} max 102629
+   per step: 6442:23.06 6443:3.96 6444:3.79 6445:3.98 6446:3.96 6447:3.70 6448:4.19 6449:3.70 6450:3.95 6451:3.91 6452:4.26 6453:3.92 6454:3.85 6455:9.72 6456:3.85 6457:4.09 6458:3.81 6459:3.85 6460:4.10 6461:4.12 6462:4.08 6463:4.18 6464:3.97 6465:3.89 6466:209.05
