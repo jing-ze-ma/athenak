@@ -250,7 +250,7 @@ Real ScEdgeShare(const A &acc, const FC &fC, const int iu) {
 template <typename A, typename FI, typename FG, typename FC>
 KOKKOS_INLINE_FUNCTION
 Real ScSegLine(const A &acc, const FI &fI, const FG &fG, const FC &fC,
-                 const bool *ok, const int iu, const int k, const int j, const int i,
+               const bool *ok, const int iu, const int k, const int j, const int i,
                  const Real ivu, const Real ivg, const Real chu, const Real su,
                  const Real ch0, const Real s0, const Real ds, const Real dso,
                  const bool spl, const int spe, const int typ,
@@ -356,13 +356,15 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
   // (the path to the side faces, half a cell away)
   Real tj = 0.5*ds/fmax(fabs(dj), 1.0e-30), tk = 0.5*ds/fmax(fabs(dk), 1.0e-30);
   const Real h0 = fmin(tj, tk);
-  if (!(h0 < dso)) {return v;}
+  // (ties at round-off, a 45-degree ray on square cells: the same way in mirror images)
+  const Real eps = 1.0e-5*dso;
+  if (!(h0 < dso - eps)) {return v;}
   constexpr int nc = 2;
   Real len[nc], lc[nc], sc[nc];
   int n = 0, jj = j, kk = k;
   Real pos = h0, d = 0.0;
   const Real l0 = fC(0, k, j, i), m0 = fC(1, k, j, i);
-  while (n < nc && pos < dso) {
+  while (n < nc && pos < dso - eps) {
     if (tj <= tk) {
       jj += (dj > 0.0) ? 1 : -1;
       tj = 1.0e300;
@@ -371,6 +373,7 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
       tk = 1.0e300;
     }
     const Real e = fmin(fmin(tj, tk), dso);
+    if (!(e > pos + eps)) {continue;}   // (through the edge between two side faces)
     len[n] = e - pos;
     lc[n] = fC(0, kk, jj, i);
     sc[n] = fC(1, kk, jj, i);
@@ -382,9 +385,9 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
   if (!(f > 0.0)) {return v;}
   // the shell's face: the upwind shell's part toward the last side cell
   Real ia = 0.0;
-  const Real sl = exp(sc[n-1]);
-  VetSegSplit((ivu < 0.0) ? su : ivu, (ivg < 0.0) ? su : ivg, su, sl, chu*(ds - dso),
-              exp(lc[n-1])*len[n-1], spe, &ia);
+  ScSegLine(acc, fI, fG, fC, ok, iu, k, j, i, ivu, ivg, chu, su, exp(lc[n-1]),
+            exp(sc[n-1]), ds, dso, spl, spe, typ, l, lcut, p2, rfi, zr, vim, iuu, idd,
+            &ia);
   ia = ScPos(ia);
   const Real iw = ia;
   for (int q = n - 1; q >= 0; --q) {
