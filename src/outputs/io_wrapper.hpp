@@ -71,7 +71,8 @@ class IOWrapper {
   // a packed file by its trailer (Open).  Bytes never written read as 0.
   // PackBegin: after the header (its size), on every rank.  PackShape: n1, n2, n3 of the
   // arrays the next Write_any_type_at* calls hold.  Both and PackAdd only note the
-  // pointers: the data must live until PackFlush (every rank; packs and writes)
+  // pointers: the data must live until PackFlush (every rank; packs, and writes once a
+  // rank holds 512 MiB, the rest at Close)
   void PackBegin(IOWrapperSizeT header, bool single_file_per_rank = false);
   void PackShape(int n1, int n2, int n3) {pk_n_[0] = n1; pk_n_[1] = n2; pk_n_[2] = n3;}
   void PackAdd(const void *buf, int esize, IOWrapperSizeT n1, IOWrapperSizeT n2,
@@ -87,6 +88,9 @@ class IOWrapper {
   IOWrapperSizeT pk_pos_ = 0;         // end of the file so far; a reader's: the header's
   std::vector<PackJob> pk_job_;
   std::vector<PackEnt> pk_ent_;
+  std::vector<std::vector<char>> pk_held_;   // packed blocks not written yet
+  IOWrapperSizeT pk_heldn_ = 0;              // their bytes
+  void PackSpill(IOWrapperSizeT most);
   std::size_t PackAddTyped(const void *buf, IOWrapperSizeT cnt, IOWrapperSizeT offset,
                            const std::string &datatype);
   void PackWrite(const char *p, IOWrapperSizeT n, IOWrapperSizeT offset);

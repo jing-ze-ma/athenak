@@ -22,6 +22,7 @@
 #include <stdexcept>
 #include <string>
 #include <thread>  // NOLINT(build/c++11)
+#include <utility>
 #include <vector>
 
 #include "athena.hpp"
@@ -728,6 +729,8 @@ void IOWrapper::PackBegin(IOWrapperSizeT header, bool single_file_per_rank) {
   pk_pos_ = header;
   pk_job_.clear();
   pk_ent_.clear();
+  pk_held_.clear();
+  pk_heldn_ = 0;
   PackThreads();   // (its first call is collective)
 }
 
@@ -810,32 +813,55 @@ void IOWrapper::PackFlush() {
   PackFor(nj, nth, [&](const std::size_t q) {
     const auto &b = pk_job_[q];
     slab_codec::Encode(b.p, b.es, b.n1, b.n2, b.n3, o[q]);
+    o[q].shrink_to_fit();
   });
-  std::vector<IOWrapperSizeT> a(nj + 1, 0);
-  for (std::size_t q = 0; q < nj; ++q) a[q+1] = a[q] + o[q].size();
-  std::unique_ptr<char[]> buf(new char[a[nj] + 1]);
-  PackFor(nj, nth, [&](const std::size_t q) {
-    std::memcpy(buf.get() + a[q], o[q].data(), o[q].size());
-    std::vector<char>().swap(o[q]);
-  });
-  IOWrapperSizeT at = pk_pos_, tot = a[nj];
+  for (std::size_t q = 0; q < nj; ++q) {   // (held: PackSpill gives the file offset)
+    const auto &b = pk_job_[q];
+    pk_ent_.push_back({b.at, b.es*b.n1*b.n2*b.n3, 0, o[q].size()});
+    pk_heldn_ += o[q].size();
+    pk_held_.push_back(std::move(o[q]));
+  }
+  pk_job_.clear();
+  PackSpill(IOWrapperSizeT{1} << 29);
+}
+
+// the held blocks go out together, each rank's in one piece behind the last one's, once
+// a rank holds more than `most` bytes: few large writes (many small ones by all ranks
+// next to each other stall on file locks)
+void IOWrapper::PackSpill(const IOWrapperSizeT most) {
+  IOWrapperSizeT big = pk_heldn_, tot = pk_heldn_, at = pk_pos_;
+#if MPI_PARALLEL_ENABLED
+  if (!pk_single_) {
+    MPI_Allreduce(MPI_IN_PLACE, &big, 1, MPI_UINT64_T, MPI_MAX, comm_);
+  }
+#endif
+  if (big <= most) return;
 #if MPI_PARALLEL_ENABLED
   if (!pk_single_) {
     int rank;
     MPI_Comm_rank(comm_, &rank);
-    IOWrapperSizeT mine = a[nj], before = 0;
+    IOWrapperSizeT mine = pk_heldn_, before = 0;
     MPI_Exscan(&mine, &before, 1, MPI_UINT64_T, MPI_SUM, comm_);
     if (rank > 0) at += before;
     MPI_Allreduce(&mine, &tot, 1, MPI_UINT64_T, MPI_SUM, comm_);
   }
 #endif
-  PackWrite(buf.get(), a[nj], at);
-  for (std::size_t q = 0; q < nj; ++q) {
-    const auto &b = pk_job_[q];
-    pk_ent_.push_back({b.at, b.es*b.n1*b.n2*b.n3, at + a[q], a[q+1] - a[q]});
+  const std::size_t nh = pk_held_.size(), e0 = pk_ent_.size() - nh;
+  std::vector<IOWrapperSizeT> a(nh + 1, 0);
+  for (std::size_t q = 0; q < nh; ++q) {
+    a[q+1] = a[q] + pk_held_[q].size();
+    pk_ent_[e0 + q].fat = at + a[q];
   }
+  std::unique_ptr<char[]> buf(new char[a[nh] + 1]);
+  PackFor(nh, (a[nh] > (IOWrapperSizeT{1} << 20)) ? PackThreads() : 1,
+          [&](const std::size_t q) {
+    std::memcpy(buf.get() + a[q], pk_held_[q].data(), pk_held_[q].size());
+    std::vector<char>().swap(pk_held_[q]);
+  });
+  PackWrite(buf.get(), a[nh], at);
+  pk_held_.clear();
+  pk_heldn_ = 0;
   pk_pos_ += tot;
-  pk_job_.clear();
 }
 
 // (a writer's Close: the rest, the index, the trailer)
@@ -847,6 +873,7 @@ void IOWrapper::PackClose() {
     return;
   }
   PackFlush();
+  PackSpill(0);
   std::vector<PackEnt> all = pk_ent_;
   int rank = 0;
 #if MPI_PARALLEL_ENABLED
