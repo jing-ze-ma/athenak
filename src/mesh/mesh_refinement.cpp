@@ -313,8 +313,14 @@ void MeshRefinement::UpdateMeshBlockTree(int &nnew, int &ndel) {
   }
 #if MPI_PARALLEL_ENABLED
   // Now pass Logical Locations of MBs updated between all ranks.
+  // LogicalLocation is an array of std::int32_t (lx1, lx2, lx3, level, panel): count its
+  // members from its size, so the type spans the whole struct (a hard-coded 4 stopped
+  // short of panel and shifted every element after the first: garbage LLs, a segfault).
   MPI_Datatype lloc_type;
-  MPI_Type_contiguous(4, MPI_INT32_T, &lloc_type);
+  static_assert(sizeof(LogicalLocation) % sizeof(std::int32_t) == 0,
+                "LogicalLocation must consist of std::int32_t members only");
+  MPI_Type_contiguous(static_cast<int>(sizeof(LogicalLocation)/sizeof(std::int32_t)),
+                      MPI_INT32_T, &lloc_type);
   MPI_Type_commit(&lloc_type);
   if (tnref > 0) {
     MPI_Allgatherv(MPI_IN_PLACE, nref_eachrank[global_variable::my_rank], lloc_type,
@@ -359,6 +365,7 @@ void MeshRefinement::UpdateMeshBlockTree(int &nnew, int &ndel) {
           cllderef[ctnd].lx2   = llderef[n].lx2 >> 1;
           cllderef[ctnd].lx3   = llderef[n].lx3 >> 1;
           cllderef[ctnd].level = llderef[n].level - 1;
+          cllderef[ctnd].panel = llderef[n].panel;
           ctnd++;
         }
       }
