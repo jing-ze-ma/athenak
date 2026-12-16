@@ -549,7 +549,7 @@ void RadiationVet::FrefSetSolve(Driver *pdrive, const Real key) {
   const int tdb0 = vgd_tdb0, tdrcyc = vgd_tdrcyc, redon = cln_redo_n;
   const Real tdrta = vgd_tdrta, pud = pos_un_drop;
   auto wci = clone5(cln_wci), vbf = clone5(vray_bf);
-  auto redoc = clone5(cln_redo_c);   // (RayArr5D)
+  auto redoc = clone5(cln_redo_c);   // (HistArr5D)
   vgd_tds = RayArr5D();
   vgd_tdp = RayArr5D();
   vgd_tdr = DvceArray5D<Real>();

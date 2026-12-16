@@ -535,7 +535,7 @@ class RadiationVet {
   void OldVector();
   void BuildClosure();
   void PredictState();
-  void RayMoments(RayArr5D dst, const bool solve = true);
+  void RayMoments(HistArr5D dst, const bool solve = true);
   void ClosureExtrap();
   void ClosureAfterSolve();
   void ClosureIterate();
@@ -778,14 +778,14 @@ class RadiationVet {
   DvceArray5D<Real> cln_opb;    // opacities of the stage, kept during the closure build
   // closure_form = extrap1: ray moments (CLN_*, not normalised) at t^n (cln_mn) and of
   // the last stage-1 closure (cln_mc), with their times and validity
-  // (RayArr5D: float under Athena_VET_RAY_FLOAT, like the rays; read as Real)
-  RayArr5D cln_mn, cln_mc;
-  RayArr5D cln_mo;   // the set before cln_mn (stage 1's line), then the spare
+  // (float under Athena_VET_RAY_FLOAT; read as Real)
+  HistArr5D cln_mn, cln_mc;
+  HistArr5D cln_mo;   // the set before cln_mn (stage 1's line), then the spare
   Real cln_tn = -1.0e300, cln_tm = -1.0e300;
   bool cln_have_n = false, cln_have_c = false;
   // ClosureRedo: the moments the first step's last attempt took, the redos so far (-2:
   // accepted, its HrTdAccept done)
-  RayArr5D cln_redo_c;
+  HistArr5D cln_redo_c;
   int cln_redo_n = 0;
   Real cln_redo_w = 1.0;     // closure_redo_relax: a redo's closure moves this share
                              // of the way to the end state's (1: all of it)

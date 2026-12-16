@@ -143,14 +143,14 @@ bool RadiationVet::Time2Stage(Driver *pdrive, const int stage) {
 void RadiationVet::StageScratch(const bool hs) {
   const bool ok = cln_late && cln_extrap && cln_init && !cln_insteady &&
                   (hs ? (cln_have_c && cln_tm <= pmy_pack->pmesh->time) : !cln_have_c);
-  const RayArr5D &b = hs ? cln_mo : cln_mc;
-  const size_t room = ok ? b.span()*sizeof(RayReal)/sizeof(Real) : 0;
+  const HistArr5D &b = hs ? cln_mo : cln_mc;
+  const size_t room = ok ? b.span()*sizeof(HistReal)/sizeof(Real) : 0;
   Real *const p = reinterpret_cast<Real *>(b.data());
   auto in = [&](const DvceArray5D<Real> &a) {   // (in one of the three sets' buffers)
-    for (const RayArr5D *q : {&cln_mn, &cln_mc, &cln_mo, &cln_redo_c}) {
+    for (const HistArr5D *q : {&cln_mn, &cln_mc, &cln_mo, &cln_redo_c}) {
       const Real *d = reinterpret_cast<const Real *>(q->data());
       if (d != nullptr && a.data() >= d &&
-          a.data() < d + q->span()*sizeof(RayReal)/sizeof(Real)) return true;
+          a.data() < d + q->span()*sizeof(HistReal)/sizeof(Real)) return true;
     }
     return false;
   };

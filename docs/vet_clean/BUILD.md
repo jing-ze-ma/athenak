@@ -27,7 +27,7 @@ of a CUDA build (`rays/sc_sph_sweep.cpp`) takes about 12 min of nvcc alone.
 | `Athena_ENABLE_MPI` | `ON` | Multi-rank runs. The CPU test suite also runs fine with MPI on. |
 | `Athena_ENABLE_OPENMP` | `ON` on CPU | OpenMP threads inside a rank (the test suite uses 4 per run). |
 | `Athena_VET_VGD_NMAX` | `4096` on CPU, default (432) or `512` on GPU | The largest number of ray directions of the VET closure. The star decks use 126; the test decks use up to 512. |
-| `Athena_VET_RAY_FLOAT` | `ON` for the production star binary, default `OFF` | Stores the large ray-intensity arrays in single precision (arithmetic stays double): less memory and faster sweeps. Every production star build uses it; the test-suite binary stays double (the order tests' bars are set in double). |
+| `Athena_VET_RAY_FLOAT` | `OFF` | `ON`: smaller ray storage (arithmetic stays double): the rays kept between steps in 5 bytes (2e-10 relative), the closure's moment history in float. Plain float rays are not offered: they lose the second order in time at small steps. Results differ from the double build by round-off; check L_int, L_top and Lz_tot of a star against it |
 | `PROBLEM` | unset (built-in problem generators) or `star_vet` | The test suite uses only built-in generators (`rad_vet_beam`). The star decks need `-D PROBLEM=star_vet`. |
 
 A binary built with `-D PROBLEM=<name>` runs only that problem generator: a

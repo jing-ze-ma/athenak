@@ -191,14 +191,85 @@ constexpr int VET_VGD_HRC1 = 6;     // C1 = sum w |I - S| / J
 constexpr int VET_VGD_HREP = 7;     // eps = min(kappa_P/chi, 1) (1 where chi = 0)
 constexpr int VET_VGD_HRJ  = 8;     // J (E units)
 constexpr int VET_VGD_HRNX = 9;
-// storage type of the large ray-intensity arrays (I^n, I^{n-1}/V, the stage vectors,
-// the sweep band): cmake -D Athena_VET_RAY_FLOAT=ON makes it float. Values are loaded
-// into Real, computed in Real and rounded once when stored
+// Storage with cmake -D Athena_VET_RAY_FLOAT=ON (values are loaded into Real, computed
+// in Real and rounded once when stored): RayReal, the rays kept between sweeps (I^n,
+// I^{n-1}, V, the stage vectors), 5 bytes; HistReal, the closure's moment history,
+// float.  Not float rays: the change of a step below a float's last digit is lost in the
+// same direction every step, which costs the second order in time.  Not the sweep's own
+// intensities: rounded there, the star decks' first closure and L_z do not settle
+
+//! \struct PackReal
+//! \brief a Real in 5 bytes, to nearest: a float's sign and exponent, 31 mantissa bits
+//! (2.3e-10; 0 below 2^-126, the largest value from 2^128 on)
+
+struct PackReal {
+  std::uint8_t b[5];
+  PackReal() = default;
+  PackReal(const PackReal &) = default;
+  KOKKOS_FORCEINLINE_FUNCTION PackReal &operator=(const PackReal &o) {
+    Put(o.Bits());
+    return *this;
+  }
+  // the 40 bits.  GPU: from the two aligned 32-bit words that hold the 5 bytes (both hold
+  // at least one of them, so no read leaves the allocation), not byte by byte
+  KOKKOS_FORCEINLINE_FUNCTION std::uint64_t Bits() const {
+#if defined(__CUDA_ARCH__) || defined(__HIP_DEVICE_COMPILE__)
+    const std::uintptr_t p = reinterpret_cast<std::uintptr_t>(b);
+    const auto *q = reinterpret_cast<const std::uint32_t *>(p & ~std::uintptr_t{3});
+    const std::uint64_t u = (static_cast<std::uint64_t>(q[1]) << 32) | q[0];
+    return (u >> (8*(p & 3))) & 0xffffffffffULL;
+#else
+    std::uint64_t u = 0;
+    for (int i = 0; i < 5; ++i) u |= static_cast<std::uint64_t>(b[i]) << (8*i);
+    return u;
+#endif
+  }
+  KOKKOS_FORCEINLINE_FUNCTION void Put(const std::uint64_t u) {
+#if (defined(__CUDA_ARCH__) || defined(__HIP_DEVICE_COMPILE__))
+    const std::uintptr_t p = reinterpret_cast<std::uintptr_t>(b);
+    if (p & 1) {
+      b[0] = static_cast<std::uint8_t>(u);
+      *reinterpret_cast<std::uint16_t *>(p + 1) = static_cast<std::uint16_t>(u >> 8);
+      *reinterpret_cast<std::uint16_t *>(p + 3) = static_cast<std::uint16_t>(u >> 24);
+    } else {
+      *reinterpret_cast<std::uint16_t *>(p) = static_cast<std::uint16_t>(u);
+      *reinterpret_cast<std::uint16_t *>(p + 2) = static_cast<std::uint16_t>(u >> 16);
+      b[4] = static_cast<std::uint8_t>(u >> 32);
+    }
+#else
+    for (int i = 0; i < 5; ++i) b[i] = static_cast<std::uint8_t>(u >> (8*i));
+#endif
+  }
+  KOKKOS_FORCEINLINE_FUNCTION explicit PackReal(const Real v) {Set(v);}
+  KOKKOS_FORCEINLINE_FUNCTION PackReal &operator=(const Real v) {Set(v); return *this;}
+  KOKKOS_FORCEINLINE_FUNCTION PackReal &operator*=(const Real v) {
+    Set(Real(*this)*v);
+    return *this;
+  }
+  KOKKOS_FORCEINLINE_FUNCTION void Set(const double v) {
+    // (the double's exponent rebiased to 8 bits; its mantissa rounded to 31)
+    const std::uint64_t w = Kokkos::bit_cast<std::uint64_t>(v);
+    std::uint64_t u = (w & 0x7fffffffffffffffULL) + (1ULL << 20);
+    const std::int64_t e = static_cast<std::int64_t>(u >> 52) - 896;
+    u = (e <= 0) ? 0 : ((e >= 255) ? 0x7fffffffffULL : ((u - (896ULL << 52)) >> 21));
+    Put(u | ((w >> 63) << 39));
+  }
+  KOKKOS_FORCEINLINE_FUNCTION operator Real() const {
+    const std::uint64_t u = Bits(), a = u & 0x7fffffffffULL;
+    return Kokkos::bit_cast<double>(((a == 0) ? 0 : ((a << 21) + (896ULL << 52))) |
+                                    ((u >> 39) << 63));
+  }
+};
+
 #if defined(VET_RAY_FLOAT) && VET_RAY_FLOAT
-using RayReal = float;
+static_assert(sizeof(Real) == 8, "Athena_VET_RAY_FLOAT with single precision");
+using RayReal = PackReal;
+using HistReal = float;
 #else
 using RayReal = Real;
+using HistReal = Real;
 #endif
+using HistArr5D = DvceArray5D<HistReal>;
 using RayArr5D = DvceArray5D<RayReal>;
 
 #ifdef VET_VGD_NMAX_BUILD
