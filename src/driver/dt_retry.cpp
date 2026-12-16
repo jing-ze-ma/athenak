@@ -36,6 +36,7 @@
 #include "mhd/mhd_dtretry_visit.hpp"
 #include "diffusion/resistivity_dtretry_visit.hpp"
 #include "driver/dt_retry.hpp"
+#include "utils/host_pump.hpp"
 #include "utils/recipe.hpp"
 
 #if MPI_PARALLEL_ENABLED
@@ -162,6 +163,7 @@ struct ViewEntry : public Entry {
   // before it changes (DtRetry::Registers); onreg: this checkpoint is there
   const T *reg = nullptr;
   bool onreg = false;
+  hostpump::Pump *pump = nullptr;   // dt_retry_host: the copy goes behind the kernels
   ViewEntry(T *pp, bool d, bool h = false) : p(pp), deep(d), host(h) {
     is_view = true;
   }
@@ -182,6 +184,7 @@ struct ViewEntry : public Entry {
     }
     Copy();
   }
+  void SetPump(hostpump::Pump *q) override {pump = q;}
   void SaveReg(const bool ok) override {
     if (!onreg) {return;}
     onreg = ok && p->data() != nullptr && Same(*p, *reg);
@@ -215,8 +218,12 @@ struct ViewEntry : public Entry {
         hclone = HClone(Kokkos::view_alloc(std::string("dtrh:") + name,
                                            Kokkos::WithoutInitializing), p->layout());
       }
-      // (async: DtRetry::Save fences once)
-      Kokkos::deep_copy(DevExeSpace(), hclone, *p);
+      if (pump != nullptr) {   // (orig holds the source)
+        pump->Add(hclone.data(), p->data(),
+                  p->span()*sizeof(typename T::non_const_value_type));
+      } else {   // (async: DtRetry::Save fences once)
+        Kokkos::deep_copy(DevExeSpace(), hclone, *p);
+      }
       if (gen != nullptr) {gsaved = *gen; dsaved = p->data();}
     } else {
       if (!Same(*p, clone)) {
@@ -603,6 +610,17 @@ void DtRetry::Registers(Mesh *pm) {
     set("vet.f0x2", vet->t2f2);
     if (vet->trans_x3) {set("vet.f0x3", vet->t2f3);}
   }
+  // dt_retry_host: the sources are first written after the fluxes of hydro stage 1
+  // (Hydro::RKUpdate) and by the second stage's solve or a backward-Euler one
+  // (Time2FormStage, BackwardEuler); those finish the copies
+  for (auto &e : ent_) {
+    for (const char *n : {"hyd.w0", "hyd.wtemp", "hyd.wder", "vet.opac"}) {
+      if (e->name == n) {e->SetPump(&hostpump::early);}
+    }
+    for (const char *n : {"vet.t2k1", "vet.t2pf1"}) {
+      if (e->name == n) {e->SetPump(&hostpump::late);}
+    }
+  }
 }
 
 //----------------------------------------------------------------------------------------
@@ -710,6 +728,7 @@ void DtRetry::SaveRest(const bool sd) {
 
 //----------------------------------------------------------------------------------------
 void DtRetry::PutBack(const std::set<std::string> &names) {
+  hostpump::Finish();
   for (auto &e : ent_) {
     if (names.count(e->name) > 0) {e->Restore();}
   }
@@ -782,6 +801,7 @@ bool DtRetry::Retry(Mesh *pm, Driver *pd) {
       if (hit) {e->PoisonPrepare(poison_ == 2); pois.push_back(e);}
     }
   }
+  hostpump::Finish();
   vet->DtRetryQuiesce(true);
   g_arena_lo = reinterpret_cast<const char *>(vet->marena.data());
   g_arena_hi = g_arena_lo + vet->marena.span()*sizeof(Real);

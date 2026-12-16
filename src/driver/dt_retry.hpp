@@ -41,6 +41,7 @@
 #include <vector>
 
 #include "athena.hpp"
+#include "utils/host_pump.hpp"
 
 class Mesh;
 class Driver;
@@ -63,6 +64,7 @@ struct Entry {
   // the step's register holds this member's checkpoint (Save takes no copy); ok = false:
   // it will not in this step, the copy is taken now
   virtual void SaveReg(const bool ok) {(void) ok;}
+  virtual void SetPump(hostpump::Pump *q) {(void) q;}   // dt_retry_host: in pieces
   virtual bool Differs() {return false;}   // audit: changed since Save (Views only)
   virtual void PoisonPrepare(bool whole) {(void) whole;}   // audit: before the put-back
   virtual void Poison() {}                 // audit: NaN where the attempt wrote
