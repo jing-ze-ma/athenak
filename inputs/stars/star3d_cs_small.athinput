@@ -169,6 +169,8 @@ star_ic_balance_tau = 3.0
 # the 274 grid, x0.996 / x0.999 on 548); pin = rho shifted the anchor T x1.43, which drove the
 # H-front shell to Mach 0.36 in 30 cycles (0.018 with anchor)
 star_ic_balance_pin = anchor
+# a_ref of the IC = the force the run's write-back applies (needs pin = anchor)
+star_ic_aref_share = true
 star_ic_balance_rmax = 5.1192900541e+13
 mlt_flux_frozen = true
 star_bc_outer = outflow
