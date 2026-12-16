@@ -534,7 +534,7 @@ Real RadiationVet::NewtonUpdate() {
     // (a step dt_retry redoes keeps it: a cut dt need not lower the change; the time
     // error goes down to newton_tol)
     const Real tfl = fmax(cln_tol_nl, 10.0*cln_tol);
-    cln_tolb = kok ? fmin(fmax(cln_bkap*ermax, cln_tol_nl), cln_bmax) : tfl;
+    cln_tolb = kok ? fmin(fmax(ermax, cln_tol_nl), cln_bmax) : tfl;
     cln_fe = 0.1*tfl;
   }
   // the ghosts of the new E_k, for the velocity update, the next RHS and the write-back's

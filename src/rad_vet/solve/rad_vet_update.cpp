@@ -94,7 +94,7 @@ void RadiationVet::WriteBack() {
   const SolveArgs *px = DevArgs(x, 0), *pxh = DevArgs(xh, 1);
   const SolveArgs *pxc = DevArgs(xc, 2);
   // time2_face_fct: the energy flux Phi of every face, which moved E, with its slope
-  const bool pfo = t2_pfst && slopes && t2pf1.extent_int(0) > nmb1;
+  const bool pfo = slopes && t2pf1.extent_int(0) > nmb1;
   auto pf = (t2_solve == VET_T2S_STAGE1) ? t2pf2 : t2pf1;
   // xdonor: each face's central cross flux once, for both its cells, in cln_xf's scratch
   // (its users write it before they read it)
@@ -958,7 +958,7 @@ void RadiationVet::RejectStep() {
 //! \brief dbg_reject (test): true once, in its cycle, at the check `at` of its solve
 
 bool RadiationVet::DbgReject(const int at) {
-  const bool r = cln_dbgrej == pmy_pack->pmesh->ncycle && cln_dbgrej_at == at + t2_solve;
+  const bool r = cln_dbgrej == pmy_pack->pmesh->ncycle && at + t2_solve == 2;
   if (r) cln_dbgrej = -1;
   return r;
 }

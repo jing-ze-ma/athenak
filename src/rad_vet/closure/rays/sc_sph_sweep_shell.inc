@@ -464,9 +464,9 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
       return true;
     };
     const bool hxm = vgd_hx_on && vgd_hmpi && (vgd_hcomp > 0);
-    // vet_gd_band_exact: the raw band's lists from the same read marks (theta walls:
+    // the raw band's lists from the same read marks (theta walls:
     // the overlap foot's, whose reach the compact keep test does not hold)
-    const bool gbx = vgd_gbx && vgd_raw && vgd_hmpi && (vgd_hcomp > 0) &&
+    const bool gbx = vgd_raw && vgd_hmpi && (vgd_hcomp > 0) &&
                      (ovt_ || (!vgd_thmir && !vgd_thvac)) && !VET_VGD_SWEEP_SLAB;
     // several MeshBlocks along x1: levels in the pass's order, each from the boundary
     // shell handed on (wall maps couple all directions: no wavefront)

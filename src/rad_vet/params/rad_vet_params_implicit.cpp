@@ -80,14 +80,11 @@ void RadiationVet::ImplicitInit(ParameterInput *pin) {
   trans_on = false;
   trans_x3 = false;
   impl_cfl = pin->GetOrAddReal("rad_vet","implicit_cfl",-1.0);
-  // implicit_resid_fatal: stage residual that stops the run (0 = off)
-  impl_res_fatal = pin->GetOrAddReal("rad_vet","implicit_resid_fatal",1.0e-2);
-  if (!(impl_res_fatal >= 0.0)) {
-    ImplFatal("<rad_vet>/implicit_resid_fatal must be >= 0");
-  }
+  // the stage residual that stops the run (without dt_retry)
+  impl_res_fatal = 1.0e-2;
   RV_REALLOC(pos_cnt_d, VET_POS_N);
   Kokkos::deep_copy(pos_cnt_d, 0.0);
-  marshak_q = pin->GetOrAddReal("rad_vet","marshak_q",0.5);
+  marshak_q = 0.5;
   {  // implicit_hold: inert unless a pgen marks hold_m
     {
       auto &idh = pmy_pack->pmesh->mb_indcs;

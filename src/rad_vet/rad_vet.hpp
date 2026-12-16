@@ -380,7 +380,6 @@ class RadiationVet {
   // BoundaryEnergyAcc: cln_lacc(m,4,k,j) = energy through the physical x1 faces so far,
   // inner (0, + inward), outer (1, + outward), the old vector's face part (2, 3);
   // cln_ldt = the step's dt (0: none yet)
-  static constexpr bool t2_pfst = true;   // the solve stores Phi (WriteBack)
   DvceArray4D<Real> cln_lacc;
   Real cln_ldt = 0.0;
   void BoundaryEnergyAcc(int stage, Real c1, Real c2, Real w, Real dt);
@@ -654,7 +653,6 @@ class RadiationVet {
   int cln_dbginf = -1;          // dbg_inf (test): the cycle of the injected inf
   int cln_dbgrej = -1;          // dbg_reject (test): the cycle of the injected value
   int cln_dbgcone = -1;         // dbg_cone_state (test): the cycle of a stored-state cut
-  int cln_dbgrej_at = 2;        // dbg_reject_at: its solve t2s + the check (DbgReject)
   bool cln_fsf = false;         // face_surface
   bool cln_fdb = false;         // face_donor_both
   Real cln_ftd = 0.0;           // face_thick_depth (0: off)
@@ -711,7 +709,6 @@ class RadiationVet {
   static constexpr int cln_hmax = 16;   // most variables of one ghost exchange
   bool cln_bon = false;         // this solve takes it (Newton passes with a valid K1)
   Real cln_tolb = 0.0;          // its tolerance of the pass (kappa x time error)
-  Real cln_bkap = 1.0;          // newton_conv_kappa
   Real cln_bmax = 1.0e-7;       // newton_conv_max
   Real cln_dvtol = 1.0e-7;     // newton_dv_tol (0: the velocity test takes tol_nl)
   DvceArray5D<Real> cln_wci;    // E before a backward-Euler solve's last pass
@@ -719,7 +716,7 @@ class RadiationVet {
   int cln_verbose = 0;          // verbose: 1 = also the per-solve diagnostics
   bool cln_steady = false;      // steady_init = steady: radiation relaxed before step 1
   int cln_steady_n = 50;        // steady_n: most pre-solve passes
-  Real cln_steady_dtfac = 1.0e6, cln_steady_tol = 1.0e-11;  // steady_dtfac, _tol
+  Real cln_steady_dtfac = 1.0e6, cln_steady_tol = 1.0e-11;  // the step factor, steady_tol
   std::vector<DvceArray5D<Real>> cln_mg;          // coarse levels of the multigrid
   std::vector<std::array<int, 3>> cln_mgn;        //   and their cells along x1..x3
   std::array<int, 3> cln_mgt = {0, 0, 0};       //   its tiles' cells (layout_tile)
@@ -1044,7 +1041,6 @@ class RadiationVet {
   };
   bool vgd_ring = false;              // ring layout allocated (both arrays)
   bool vgd_ring_par = true;   // vet_gd_band_ring
-  bool vgd_csbrem = true;     // vet_gd_cs_band_remote (ScRagAlloc)
   bool vgd_ring_act = false;          // the ring runs in this sweep
   bool vgd_rg_lastx = false;          // the last halo used an exact list
   int vgd_rg_lastx_e = -1;
@@ -1154,7 +1150,6 @@ class RadiationVet {
   // wedge: band of any depth keyed on the global cell (ScGlobalBandInit); on-rank owners
   // read directly (vgd_own), remote ones from the band, wall map applied at the read
   bool vgd_raw = false;
-  bool vgd_gbx = true;   // vet_gd_band_exact: the raw band sends only what is read
   DvceArray4D<int> vgd_own;   // (m, band k, band j, 3): owner's index (-1 remote), k, j
   // (m, 2 | 5, k, j, i): ln chi, ln S (+ beta, global Cartesian) with the vgd_w band
   DvceArray5D<Real> vgd_cs;

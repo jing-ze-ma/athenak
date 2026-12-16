@@ -44,7 +44,10 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/implicit_flux_x1min_table*", ""}, {"rad_vet/implicit_bc_*", nullptr},
     {"rad_vet/implicit_flux_x1m*", nullptr}, {"rad_vet/implicit_ebath_x1m*", nullptr},
     {"rad_vet/implicit_beam*", nullptr}, {"rad_vet/implicit_cfl", nullptr},
-    {"rad_vet/implicit_resid_fatal", nullptr}, {"rad_vet/vet_gd_ls", ""},
+    {"rad_vet/implicit_resid_fatal", "=0.01"}, {"rad_vet/vet_gd_ls", ""},
+    {"rad_vet/marshak_q", "=0.5"}, {"rad_vet/newton_conv_kappa", "=1"},
+    {"rad_vet/steady_dtfac", "=1e6"}, {"rad_vet/vet_gd_band_exact", "=true"},
+    {"rad_vet/vet_gd_cs_band_remote", ""}, {"rad_vet/dbg_reject_at", "=2"},
     {"rad_vet/hrflux_rays_td_init", nullptr}, {"rad_vet/dbg_inf", nullptr},
     {"rad_vet/dbg_reject*", nullptr}, {"rad_vet/dbg_cone_state", nullptr},
     {"rad_vet/dbg_gas_*", nullptr}, {"rad_vet/lz_ledger*", nullptr},
@@ -307,10 +310,9 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       cln_dbginf = pin->GetInteger("rad_vet","dbg_inf");
     }
     // dbg_reject C (read when named): once in cycle C a write-back closure above its
-    // bound, in the solve t2s = dbg_reject_at - 20 (tests the rejection)
+    // bound, at the check 2 - t2s of the solve t2s (tests the rejection)
     if (pin->DoesParameterExist("rad_vet","dbg_reject")) {
       cln_dbgrej = pin->GetInteger("rad_vet","dbg_reject");
-      cln_dbgrej_at = pin->GetOrAddInteger("rad_vet","dbg_reject_at", 2);
     }
     // dbg_cone_state C (read when named): in cycle C (each stage, each attempt) the
     // stored state's first active cell of rank 0 gets F_3 = 2 c E before FluxConeState,
@@ -389,10 +391,9 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       std::exit(EXIT_FAILURE);
     }
     // the Newton passes' budget: each row relative to the cell's step budget (sum of its
-    // gross terms), tolerance newton_conv_kappa x the step's time-error estimate within
-    // [newton_tol, newton_conv_max], Eisenstat-Walker BiCGStab in that norm (max norm);
-    // the closure pass to 0.1 newton_conv_max
-    cln_bkap = pin->GetOrAddReal("rad_vet","newton_conv_kappa",1.0);
+    // gross terms), tolerance the step's time-error estimate within [newton_tol,
+    // newton_conv_max], Eisenstat-Walker BiCGStab in that norm (max norm); the closure
+    // pass to 0.1 newton_conv_max
     // newton_dv_tol (default 1e-7, H200 c487: passes -17 % t9, -29 % bsg; 0 = the old
     // test): the passes' velocity test |dv|/v_max at max(the budget's tolerance,
     // newton_dv_tol). The budget's
@@ -427,8 +428,7 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       };
       cln_steady_n = pin->GetOrAddInteger("rad_vet","steady_n",
           static_cast<int>(eqk("star_ic_equil_relax_n", heq ? 40.0 : 50.0)));
-      cln_steady_dtfac = pin->GetOrAddReal("rad_vet","steady_dtfac",
-                                           eqk("star_ic_equil_dtfac", 1.0e6));
+      cln_steady_dtfac = eqk("star_ic_equil_dtfac", 1.0e6);
       cln_steady_tol = pin->GetOrAddReal("rad_vet","steady_tol",1.0e-11);
     }
   }

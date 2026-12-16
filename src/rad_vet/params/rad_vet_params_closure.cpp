@@ -259,13 +259,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         std::exit(EXIT_FAILURE);
       }
     }
-    // vet_gd_cs_band_remote (read only when named): on the cubed sphere a block side
-    // carries the ray band only where it has a remote (MPI) band cell; on-rank band
-    // cells are read from their owner's interior (vgd_csown), never from the band.
-    // false: every side carries it (the old dense layout, same values)
-    if (vgd_on && pin->DoesParameterExist("rad_vet","vet_gd_cs_band_remote")) {
-      vgd_csbrem = pin->GetBoolean("rad_vet","vet_gd_cs_band_remote");
-    }
     vgd_hcomp = vgd_on ? 2 : 0;   // (ScInit switches it off where it does not apply)
     // the wall ghosts from the 3 nearest directions, the phi walls mirror-paired
     // (vet_gd_wall_sym) and a periodic theta seam taken from both sides
@@ -299,7 +292,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     if (vgd_on && pin->DoesParameterExist("rad_vet","vet_gd_halo_ipc")) {
       vgd_ipc_on = pin->GetBoolean("rad_vet","vet_gd_halo_ipc");
     }
-    if (vgd_on) {vgd_gbx = pin->GetOrAddBoolean("rad_vet", "vet_gd_band_exact", true);}
     // (full sphere: the band's depth is set for this colatitude; nearer the poles
     // lateral reads are clamped and counted, read only when named)
     if (vgd_on && pin->DoesParameterExist("rad_vet","vet_gd_band_colat")) {

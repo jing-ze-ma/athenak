@@ -352,16 +352,6 @@ void GasChange(const SolveArgs &x, const int m, const int k, const int j,
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn Real CellFaceDistance
-//! \brief distance between the two cell centroids across face (k,j,i)
-
-KOKKOS_INLINE_FUNCTION
-Real CellFaceDistance(const SolveArgs &x, const int dir, const int m, const int k,
-                      const int j, const int i) {
-  return x.geo ? x.dxf[dir](m,k,j,i) : 1.0/InvDx(x, dir, m);
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn void HcTauW
 //! \brief weights of a cell value interpolated to the face linearly in optical depth,
 //! wl = tau_R/(tau_L + tau_R) (half-cell depths), times the area ratio (AreaRatio):

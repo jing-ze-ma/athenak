@@ -281,7 +281,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("cln_tol_nl", cln_tol_nl);
   v.value("cln_flrun", cln_flrun);
   v.value("cln_flrid", cln_flrid);
-  v.value("cln_dbgrej_at", cln_dbgrej_at);
   v.value("cln_fsf", cln_fsf);
   v.value("cln_fdb", cln_fdb);
   v.value("cln_ftd", cln_ftd);
@@ -318,7 +317,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("cln_wo_nc", cln_wo_nc);
   v.value("cln_bon", cln_bon);
   v.value("cln_tolb", cln_tolb);
-  v.value("cln_bkap", cln_bkap);
   v.value("cln_bmax", cln_bmax);
   v.value("cln_dvtol", cln_dvtol);
   v.value("cln_ewr", cln_ewr);
@@ -478,7 +476,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_thvac", vgd_thvac);
   v.value("vgd_w", vgd_w);
   v.value("vgd_raw", vgd_raw);
-  v.value("vgd_gbx", vgd_gbx);
   v.view("vgd_own", vgd_own);
   v.view("vgd_cs", vgd_cs);
   v.view("vgd_hloc", vgd_hloc);

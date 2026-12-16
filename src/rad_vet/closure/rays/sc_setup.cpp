@@ -1247,8 +1247,8 @@ void RadiationVet::ScRagAlloc(ScRag &a) {
     }
     for (int q = 0; q < 4; ++q) {sb_h(m,q) = side[q];}
   }
-  if (vgd_csg && vgd_csbrem) {
-    // cubed sphere (vet_gd_cs_band_remote): a side carries the band only where one of
+  if (vgd_csg) {
+    // cubed sphere: a side carries the band only where one of
     // its band cells is received from another rank (vgd_csrix >= 0, a corner cell: both
     // sides); on-rank band cells are read at their owner (vgd_csown: sweep, overlap
     // donors, ScX1Hand) and cells beyond a cube vertex are never read, so those sides
