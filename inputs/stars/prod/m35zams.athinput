@@ -11,14 +11,18 @@
 # defaults).
 # Needs a binary built with -D PROBLEM=star_vet -D Athena_VET_RAY_FLOAT=ON
 # (docs/vet_clean/BUILD.md; the cmake default, double ray storage, is for the test suite).
-# Memory: rays_td_old = host and time/dt_retry_host = true keep the old-step rays and
-# the dt_retry checkpoint in host memory (about 12 GB less per GPU, same output).
+# Memory: rays_td_old and time/dt_retry_host keep the old-step rays and the dt_retry
+# checkpoint on the GPU (faster).  If it does not fit: dt_retry_host = true first, then
+# rays_td_old = host (same output).
+# The production launch of 12-16 runs this deck with double rays (built without
+# Athena_VET_RAY_FLOAT) from the column docs/handover/fullset_1216 (branch
+# bsg-files-1009): ic_m35zams_ideal_deepP.txt, md5 1d680d00a2580fced73155cffba968c6.
 # Key meanings: docs/vet_clean/KEYS.md.  Restart rule: docs/vet_clean/RUN.md.
 
 <job>
 basename = m35zams   # M35ZAMS = T42L5.0 (Schultz+2022), paper 128^2
 <mesh>
-nx1                      = 384                    # [PAPER] S22 sect 2.1 T42L5.0: 384 logarithmically spaced radial bins
+nx1                      = 405
 x1min                    = 4.7294000000e+11       # [PAPER] S22: 6.798 Rsun
 x1max                    = 5.7031000000e+11       # [PAPER] S22: 8.200 Rsun (1.0378 R_ph)
 ix1_bc    = user
@@ -37,12 +41,14 @@ use_spherical_polar = true
 use_grid_stretch_r       = true                   # [PAPER-ish] logarithmic radial grid (Schultz+2022 wedges: log bins; T9L6.2 not stated)
 f_stretch_r              = -0.187211542088146     # [PAPER] log bins: = -ln(x1max/x1min) (dlnr = 4.875301e-04; dtheta = 5.006913e-04, dphi = 5.000000e-04)
 layout_tile = 64   # 4 blocks of 384 x 64 x 64
+x1_head_n = 21
+x1_head_d = 4.0e10
 <meshblock>
-nx1                      = 384                    # vet_gd: one x1 block
+nx1                      = 405
 nx2 = 64
 nx3 = 64
 <time>
-dt_retry_host = true      # dt_retry checkpoint in host memory
+dt_retry_host = false   # dt_retry checkpoint in GPU memory
 nlim = -1
 tlim = 8.64e5
 ndiag = 10   # M35Z
@@ -58,8 +64,10 @@ pfloor                     = 1.0e-12                # [NS]
 vceil                      = 3.0e8                  # [NS] > escape speed at the base (1.4e+08)
 tfloor                     = 133673032492.78598     # 1000 K / temp_unit_kelvin (as M35MMS)
 wb_rmax                    = 6.691526e+11           # 1.25 x he_ic_balance_rmax; > x1max
+merge_lat_rc = 4.7294e11
+merge_lat_f = 2
 <rad_vet>
-rays_td_old = host        # old-step rays in host memory
+rays_td_old = device   # old-step rays in GPU memory
 solver_mg_levels            = 2
 floorcap_v                  = 3e7
 floorcap_rho                = 1e-14
@@ -67,7 +75,7 @@ c_light                     = 2.99792458e10
 arad                        = 2.3696042497e-47                                                           # a_cgs (7.5657332e-15) T_unit^4, T_unit = mu m_u/k_B = 7.4809404811e-09 K
 temp_unit_kelvin            = 7.4809404811e-09                                                           # mu 0.6220
 time_scheme                 = sdirk2                                                                     # FIN (was be in the 10-09 hr deck)
-implicit_flux_x1min         = 2.3546330983e+14                                                           # [IC] L/(4 pi r_in^2), L = MESA L 6.618281e38
+implicit_flux_x1min         = 2.8098291450e14
 implicit_bc_x1max           = marshak
 force_reference_work        = split
 solver_maxit                = 200                                                                        # UNISET IA9: IA9 all three 200 (FLAG: deck had 800; fresh start may need more -> see FLAGS) (was 800)
@@ -85,6 +93,16 @@ star_seed_rlo        = 472940000000   # the default
 star_seed_rhi        = 549120819221.77563   # the default
 star_seed_lmin       = 16   # the default
 star_seed_lmax       = 64   # the default
+star_ic_balance_pin = anchor
+star_ic_aref_share = true
+star_ic_balance_ghost = true
+star_ic_equil = true
+star_ic_equil_last_march = true
+star_ic_equil_accel = true
+star_ic_equil_maxit = 3
+star_damp_head = true
+star_damp_gmax = 3
+star_damp_n = 3.74e-4
 <output1>
 file_type = hst
 dcycle = 1

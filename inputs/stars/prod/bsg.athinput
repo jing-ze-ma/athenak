@@ -1,5 +1,5 @@
 # Production star deck: blue supergiant envelope, 20 Msun, r 20-80 Rsun (Ma et al. 2026
-# initial state; MESA opacity tables, ideal gas, mu 0.62).  [PAPER] marks a value taken
+# initial state; MESA opacity tables, ideal gas, mu 0.615).  [PAPER] marks a value taken
 # from the paper the run reproduces.
 # Only what differs from the code defaults is named (the scheme is the default), and the
 # values the start-up decides (a restart with -i then takes none from the file); tile
@@ -12,14 +12,18 @@
 # defaults).
 # Needs a binary built with -D PROBLEM=star_vet -D Athena_VET_RAY_FLOAT=ON
 # (docs/vet_clean/BUILD.md; the cmake default, double ray storage, is for the test suite).
-# Memory: rays_td_old = host and time/dt_retry_host = true keep the old-step rays and
-# the dt_retry checkpoint in host memory (about 12 GB less per GPU, same output).
+# Memory: rays_td_old and time/dt_retry_host keep the old-step rays and the dt_retry
+# checkpoint on the GPU (faster).  If it does not fit: dt_retry_host = true first, then
+# rays_td_old = host (same output).
+# The production launch of 12-16 runs this deck with double rays (built without
+# Athena_VET_RAY_FLOAT) from the column docs/handover/fullset_1216 (branch
+# bsg-files-1009): ic_bsg209R.txt, md5 3e504de8b79983d28767c64022d31f2a.
 # Key meanings: docs/vet_clean/KEYS.md.  Restart rule: docs/vet_clean/RUN.md.
 
 <job>
 basename = bsg3d
 <mesh>
-nx1 = 256          # his grid has exactly 256 radial cells: 48 x 0.3125 + 128 x 0.15625 + 80 x 0.3125 Rsun (see comment)
+nx1 = 320   # 64 x 0.234 + 128 x 0.15625 + 128 x 0.195 Rsun (edges 35, 55 Rsun; 44 MeshBlocks)
 x1min     = 1.391400e12          # 20 Rsun
 x1max     = 5.565600e12          # 80 Rsun
 ix1_bc    = user
@@ -35,14 +39,9 @@ x3max     = 1.0471975511965976    # pi/3
 ix3_bc    = periodic
 ox3_bc    = periodic
 use_spherical_polar = true
-use_grid_stretch_r_poly = true
-f_stretch_r_p_amp = -0.66666666666666667   # [PAPER, his SMR reconstructed] dr 0.3125 Rsun on 20-35 and 55-80, 0.15625 on 35-55 (refinement level 1)
-f_stretch_r_p_xa = 0.1875                    # = face 48/256 = 35 Rsun (his refined region starts at a base-block edge)
-f_stretch_r_p_xb = 0.6875                    # = face 176/256 = 55 Rsun
-f_stretch_r_p_w = 1.0e-12                    # sharp edges: every face equals his piecewise-uniform faces to < 1e-10 Rsun
 layer_f = 2:1:2
-layer_rows = 1:2:1
-layer_x1 = 2.43495e12:4.52205e12
+layer_rows = 1:2:2
+layer_x1 = 2.43495e12:3.82635e12
 layer_order = column
 layout_tile_x1 = 64
 layout_tile = 64
@@ -51,12 +50,12 @@ nx1 = 64
 nx2 = 64
 nx3 = 64
 <time>
-dt_retry_host = true      # dt_retry checkpoint in host memory
+dt_retry_host = false   # dt_retry checkpoint in GPU memory
 nlim = -1
 tlim = 4.9248e6
 ndiag = 10
 <units>
-mu = 0.62
+mu = 0.615
 <hydro>
 eos                        = general
 gamma                      = 1.6666666666666667
@@ -67,12 +66,12 @@ tfloor                     = 134104228155.32465
 wb_rmax                    = 4.231839e+12
 dt_floor_courant           = 0   # the default
 <rad_m1>
-rays_td_old = host        # old-step rays in host memory
+rays_td_old = device   # old-step rays in GPU memory
 c_light                     = 2.99792458e10
-arad                        = 2.3392742567e-47                                                           # a_cgs*T_unit^4, T_unit = 0.62 m_u/k_B = 7.4568864364e-9 K
-temp_unit_kelvin            = 7.4568864364e-9
+arad                        = 2.2647217272e-47
+temp_unit_kelvin            = 7.3967502555e-09
 time_scheme                 = sdirk2                                                                     # FIN (was be in the 10-09 hr deck; the old name hesdirk2 retired 11-27)
-implicit_flux_x1min         = 2.2942145641e+13
+implicit_flux_x1min         = 2.279110626602e13
 implicit_bc_x1max           = marshak
 force_reference_work        = split
 solver_maxit                = 800
@@ -83,13 +82,24 @@ star_seed_band             = old
 star_seed                  = 0.0
 star_ic_linhao       = false   # the R or C column file, not the Linhao profile
 star_ic_eint_from_t        = false                                                                        # ORIGINAL IC (PIN defaults-1009)
-star_gm                    = 2.62502e27
+star_gm                    = 2.6165572683e27
 star_ic_file         = IC_FILE   # the R or C column file (header)
 star_opac_table            = /scratch/jma/auditfm/in/fp/bsg/rosseland_mesakap_gs98_x0.70_z0.008.txt
 star_planck_table          = /scratch/jma/auditfm/in/fp/bsg/planck_ext2_gs98_x0.70_z0.008.txt
 star_sponge_r0             = 3678033179373.9487   # the default
 star_seed_rlo              = 1391400000000   # the default
 star_seed_rhi              = 3678033179373.9487   # the default
+star_gm_column = true
+star_damp_n = 3.0e-5
+star_damp_gmax = 3
+star_damp_d = 1.5
+star_damp_l = 16
+star_ic_balance_pin = anchor
+star_ic_aref_share = true
+star_ic_equil = true
+star_ic_equil_last_march = true
+star_ic_equil_accel = true
+star_ic_equil_maxit = 3
 <output1>
 file_type   = hst
 data_format = %24.16e

@@ -12,13 +12,16 @@
 # (docs/vet_clean/BUILD.md; the cmake default, double ray storage, is for the test suite).
 # Memory: rays_td_old = host and time/dt_retry_host = true keep the old-step rays and
 # the dt_retry checkpoint in host memory (about 12 GB less per GPU, same output).
+# The production launch of 12-16 runs this deck with double rays (built without
+# Athena_VET_RAY_FLOAT) from the column docs/handover/fullset_1216 (branch
+# bsg-files-1009): ic_t9l62_LIC_deepP.txt, md5 53a6d87ad2bd0a4d62dd6cb30e392993.
 # Key meanings: docs/vet_clean/KEYS.md.  Restart rule: docs/vet_clean/RUN.md.
 
 <job>
 basename = t9l62
 
 <mesh>
-nx1 = 512
+nx1 = 535
 x1min = 1.6850984345e+12
 x1max = 5.6321590000e+13
 ix1_bc = user
@@ -37,10 +40,12 @@ use_spherical_polar = true
 use_grid_stretch_r = true
 f_stretch_r = -3.509253962786431
 layout_tile = 128
+x1_head_n = 23
+x1_head_d = 5.56e11
 # the values the start-up decides (a restart with -i takes them from the deck)
 
 <meshblock>
-nx1 = 512
+nx1 = 535
 nx2 = 128
 nx3 = 128
 
@@ -63,6 +68,8 @@ vceil                      = 3.0e8
 tfloor                     = 123359972487.0939
 wb_rmax                    = 7.504290e+12
 dt_floor_courant           = 0.6   # the default
+merge_lat_rc = 1.6850984345e+12
+merge_lat_f = 2
 <rad_vet>
 rays_td_old = host        # old-step rays in host memory
 floorcap_v                 = 3e7
@@ -70,7 +77,7 @@ floorcap_rho               = 1e-14
 c_light                    = 2.99792458e10
 arad                       = 3.2670356041e-47
 temp_unit_kelvin           = 8.1063567271e-09
-implicit_flux_x1min        = 6.9466003350e+13
+implicit_flux_x1min        = 1.5472441287e14
 solver_maxit               = 200
 time_scheme                = sdirk2
 solver_mg_levels           = 2   # the default
@@ -90,6 +97,16 @@ star_seed_rlo        = 1685098434500   # the default
 star_seed_rhi        = 6525474616758.832   # the default
 star_seed_lmin       = 6   # the default
 star_seed_lmax       = 22   # the default
+star_ic_balance_pin = anchor
+star_ic_aref_share = true
+star_ic_balance_ghost = true
+star_ic_equil = true
+star_ic_equil_last_march = true
+star_ic_equil_accel = true
+star_ic_equil_maxit = 3
+star_damp_head = true
+star_damp_gmax = 3
+star_damp_n = 2.17e-5
 <output1>
 file_type = hst
 dcycle = 1
