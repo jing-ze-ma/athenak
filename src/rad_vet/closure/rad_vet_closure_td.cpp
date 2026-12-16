@@ -258,6 +258,7 @@ void RadiationVet::HrTdAccept() {
   vgd_tds2ok = false;
   vgd_tdrcyc = -1;
   vgd_tdrtop = DvceArray5D<Real>();
+  DbgSums("acc");   // (dbg_rst_sums)
   // closure_one = late: the new I^{n-1}'s host copy for a redo, overlapped with stage 1
   if (vgd_tdoh_on && cln_late && vgd_tdook && vgd_tdo.is_allocated()) HrTdOldPut(true);
   if (vgd_tds2 && cln_verbose > 1) {

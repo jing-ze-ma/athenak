@@ -9,13 +9,16 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <iostream>
 #include <memory>
 #include <utility>
 
 #include "athena.hpp"
 #include "globals.hpp"
+#include "hydro/hydro.hpp"
 #include "mesh/mesh.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/solve/rad_vet_args.hpp"
@@ -506,6 +509,128 @@ void RadiationVet::DtRetryAfterRestore() {
       }
       ScTables(vgd_alpha);
     }
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::DbgSums
+//! \brief dbg_rst_sums (diagnostic): hashes of the cross-step state, the same in a
+//! straight run and its restart at the same point when the state is: per array the sum
+//! over elements of a mix of the value's bits and its global position (MeshBlock gid,
+//! not the rank's slot), all ranks; the time-dependent rays by absolute shell, their -1
+//! (unswept) entries skipped, so another TD base or slot layout hashes the same
+
+namespace {
+KOKKOS_INLINE_FUNCTION std::uint64_t DbgMix(std::uint64_t x) {
+  x += 0x9E3779B97F4A7C15ULL;
+  x = (x ^ (x >> 30))*0xBF58476D1CE4E5B9ULL;
+  x = (x ^ (x >> 27))*0x94D049BB133111EBULL;
+  return x ^ (x >> 31);
+}
+KOKKOS_INLINE_FUNCTION std::uint64_t DbgBits(const double v) {
+  std::uint64_t u;
+  memcpy(&u, &v, sizeof(u));
+  return u;
+}
+KOKKOS_INLINE_FUNCTION std::uint64_t DbgBits(const float v) {
+  std::uint32_t u;
+  memcpy(&u, &v, sizeof(u));
+  return u;
+}
+}  // namespace
+
+void RadiationVet::DbgSums(const char *where) {
+  Mesh *pm = pmy_pack->pmesh;
+  if (cln_dbgsum < 0 || pm->ncycle < cln_dbgsum || pm->ncycle > cln_dbgsum + 3) return;
+  Kokkos::fence();
+  const int g0 = pmy_pack->gids;
+  auto tell = [&](const char *name, std::uint64_t h, double n) {
+#if MPI_PARALLEL_ENABLED
+    unsigned long long hh = h;   // NOLINT(runtime/int)
+    MPI_Allreduce(MPI_IN_PLACE, &hh, 1, MPI_UNSIGNED_LONG_LONG, MPI_SUM, MPI_COMM_WORLD);
+    h = hh;
+    MPI_Allreduce(MPI_IN_PLACE, &n, 1, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
+#endif
+    if (global_variable::my_rank == 0) {
+      std::printf("FRDBG cycle %d %s %s %016llx n %.0f\n", pm->ncycle, where, name,
+                  static_cast<unsigned long long>(h), n);   // NOLINT(runtime/int)
+    }
+  };
+  // a cell-sized (m, n, k, j, i) array, every element
+  auto cell = [&](const char *name, const auto &a) {
+    if (!a.is_allocated() || a.span() == 0) {tell(name, 0, -1.0); return;}
+    auto a_ = a;
+    const int64_t e1 = a.extent(1), e2 = a.extent(2), e3 = a.extent(3), e4 = a.extent(4);
+    const int64_t nt = static_cast<int64_t>(a.extent(0))*e1*e2*e3*e4;
+    std::uint64_t h = 0;
+    Kokkos::parallel_reduce("vet_dbgsum", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt),
+    KOKKOS_LAMBDA(const int64_t t, std::uint64_t &s) {
+      const int i = t % e4, j = (t/e4) % e3, k = (t/(e4*e3)) % e2;
+      const int n = (t/(e4*e3*e2)) % e1, m = t/(e4*e3*e2*e1);
+      const std::uint64_t p = ((((static_cast<std::uint64_t>(m + g0)*e1 + n)*e2 + k)*e3 +
+                                j)*e4 + i);
+      s += DbgMix(DbgBits(a_(m,n,k,j,i)) ^ DbgMix(p));
+    }, Kokkos::Sum<std::uint64_t>(h));
+    tell(name, h, static_cast<double>(nt));
+  };
+  // the time-dependent rays (slot, shell - base, j, k, d): by gid and absolute shell
+  auto rays = [&](const char *name, const auto &a) {
+    if (!a.is_allocated() || a.span() == 0 || !vgd_tdm.is_allocated()) {
+      tell(name, 0, -1.0);
+      return;
+    }
+    auto a_ = a;
+    auto tm = vgd_tdm;
+    const int nmb = pmy_pack->nmb_thispack, b0 = vgd_tdb0;
+    const int64_t e1 = a.extent(1), e2 = a.extent(2), e3 = a.extent(3), e4 = a.extent(4);
+    const int64_t nt = static_cast<int64_t>(nmb)*e1*e2*e3*e4;
+    std::uint64_t h = 0;
+    double c = 0.0;
+    Kokkos::parallel_reduce("vet_dbgsumr", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt),
+    KOKKOS_LAMBDA(const int64_t t, std::uint64_t &s, double &cc) {
+      const int d = t % e4, k = (t/e4) % e3, j = (t/(e4*e3)) % e2;
+      const int i = (t/(e4*e3*e2)) % e1, m = t/(e4*e3*e2*e1);
+      const int sl = tm(m);
+      if (sl < 0) return;
+      const auto v = a_(sl,i,j,k,d);
+      if (v == -1.0) return;
+      const std::uint64_t p = ((((static_cast<std::uint64_t>(m + g0)*4096 + i + b0)*e2 +
+                                j)*e3 + k)*e4 + d);
+      s += DbgMix(DbgBits(v) ^ DbgMix(p));
+      cc += 1.0;
+    }, Kokkos::Sum<std::uint64_t>(h), Kokkos::Sum<double>(c));
+    tell(name, h, c);
+  };
+  cell("rad_u0", u0);
+  cell("iw", iw);
+  cell("t2k1", t2k1);
+  cell("t2pf1", t2pf1);
+  cell("cln_s", cln_s);
+  cell("cln_mn", cln_mn);
+  cell("cln_mc", cln_mc);
+  cell("cln_mo", cln_mo);
+  cell("cln_rstd", cln_rstd);
+  cell("fc1", cln_fc1.s);
+  cell("fc2", cln_fc2.s);
+  cell("fc3", cln_fc3.s);
+  cell("vet_prev", vet_prev);
+  cell("opac", opac);
+  if (pmy_pack->phydro != nullptr) {
+    cell("hyd_u0", pmy_pack->phydro->u0);
+    cell("hyd_w0", pmy_pack->phydro->w0);
+  }
+  rays("I_n", vgd_tds);
+  rays("I_nm1", vgd_tdo);
+  if (global_variable::my_rank == 0) {
+    std::printf("FRDBG cycle %d %s scalars t %.17g dt %.17g tn %.17g tm %.17g hn %d "
+                "hc %d "
+                "cbe %d tdot %.17g tdoa %.17g tda %.17g tdook %d icut %d itgt %d rcut %d "
+                "rcutn %d tdb0 %d t2ok %d k1ok %d p2dt %.17g dtprev %.17g\n", pm->ncycle,
+                where, pm->time, pm->dt, cln_tn, cln_tm, cln_have_n ? 1 : 0,
+                cln_have_c ? 1 : 0, cln_cand_be ? 1 : 0, vgd_tdot, vgd_tdoa, vgd_tda,
+                vgd_tdook ? 1 : 0, vray_icut, vray_itgt, cln_rcut, cln_rcut_n, vgd_tdb0,
+                t2_ok ? 1 : 0, cln_k1ok ? 1 : 0, pred2_dt, t2_dtprev);
+    std::fflush(stdout);
   }
 }
 

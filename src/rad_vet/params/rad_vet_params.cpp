@@ -47,6 +47,7 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/implicit_resid_fatal", nullptr}, {"rad_vet/vet_gd_ls", ""},
     {"rad_vet/hrflux_rays_td_init", nullptr}, {"rad_vet/dbg_inf", nullptr},
     {"rad_vet/dbg_reject*", nullptr}, {"rad_vet/dbg_cone_state", nullptr},
+    {"rad_vet/dbg_rst_sums", nullptr},
     {"rad_vet/dbg_gas_*", nullptr}, {"rad_vet/lz_ledger*", nullptr},
     {"rad_vet/transport", "=implicit"}, {"rad_vet/closure", "=sc"},
     {"rad_vet/rst_version", "=1"}, {"rad_vet/lz_return", "=none"},
@@ -325,6 +326,10 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // so its cut and the cut's L_z booking are exercised where the floors leave no cut
     if (pin->DoesParameterExist("rad_vet","dbg_cone_state")) {
       cln_dbgcone = pin->GetInteger("rad_vet","dbg_cone_state");
+    }
+    // dbg_rst_sums C (read when named): DbgSums in cycles C .. C + 3
+    if (pin->DoesParameterExist("rad_vet","dbg_rst_sums")) {
+      cln_dbgsum = pin->GetInteger("rad_vet","dbg_rst_sums");
     }
     // preconditioner: mg (VCycle)
     {

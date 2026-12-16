@@ -715,8 +715,10 @@ void RadiationVet::ClosureFill() {
 
 void RadiationVet::StageClosure() {
   if (t2_solve == VET_T2S_STAGE1) HrTdLatePrep();   // (closure_one = late, restart)
+  if (t2_solve == VET_T2S_STAGE1) DbgSums("s1");     // (dbg_rst_sums)
   // from the gas before the stage increments
   ClosureExtrap();
+  if (t2_solve == VET_T2S_STAGE1) DbgSums("s1x");
   HrShapes();   // the faces' shares of the extrapolated closure
 }
 
