@@ -384,8 +384,14 @@ void RadiationVet::PreconditionerSetup() {
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const SolveArgs &x = *px;   // (in device memory: no per-thread copy)
     Real al_p, ar_p, al_m, ar_m;
-    FaceWeights(x, 0, m, k, j, i+1, al_p, ar_p);
-    FaceWeights(x, 0, m, k, j, i, al_m, ar_m);
+    // (the pass's face weights, CLF_QL: FaceWeights' x.fwc read, without its body)
+    auto qw = [&](const int d, const int kf, const int jf, const int iff, Real &al,
+                  Real &ar) {
+      al = x.fc[d](m,CLF_QL,kf,jf,iff);
+      ar = x.fc[d](m,CLF_QL+1,kf,jf,iff);
+    };
+    qw(0, k, j, i+1, al_p, ar_p);
+    qw(0, k, j, i, al_m, ar_m);
     const Real qr = x.feedback ? x.w(m,CLW_RY,k,j,i) : 1.0;   // (1 - r)
     const Real pd = x.w(m,CLW_PD,k,j,i);   // (the work, RightHandSide)
     Real a0 = 1.0 + x.h*x.c*op(m,VET_OP_E,k,j,i)*qr + pd +
@@ -399,8 +405,8 @@ void RadiationVet::PreconditionerSetup() {
       x.w(m,CLW_AP,k,j,i) = x.h*wp*ar_p;
     }
     if (x.multi_d) {
-      FaceWeights(x, 1, m, k, j+1, i, al_p, ar_p);
-      FaceWeights(x, 1, m, k, j, i, al_m, ar_m);
+      qw(1, k, j+1, i, al_p, ar_p);
+      qw(1, k, j, i, al_m, ar_m);
       a0 += x.geo ? x.h*(DivW(x, 1, m, k, j, i, 1)*al_p -
                          DivW(x, 1, m, k, j, i, 0)*ar_m)
                   : x.h*InvDx(x, 1, m)*(al_p - ar_m);
@@ -409,8 +415,8 @@ void RadiationVet::PreconditionerSetup() {
       x.w(m,CLW_TM+1,k,j,i) = x.h*ar_p*(cv ? DivW(x, 1, m, k, j, i, 1) : InvDx(x, 1, m));
     }
     if (x.three_d) {
-      FaceWeights(x, 2, m, k+1, j, i, al_p, ar_p);
-      FaceWeights(x, 2, m, k, j, i, al_m, ar_m);
+      qw(2, k+1, j, i, al_p, ar_p);
+      qw(2, k, j, i, al_m, ar_m);
       const bool cv = x.geo;
       a0 += cv ? x.h*(DivW(x, 2, m, k, j, i, 1)*al_p -
                       DivW(x, 2, m, k, j, i, 0)*ar_m)
