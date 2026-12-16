@@ -799,15 +799,19 @@ bool RadiationVet::ClosureRedo() {
     if (cln_verbose > 0 && fm == w.val && w.val > 0.0) {
       const int q = w.loc, i = q%n4, j = (q/n4)%n3, k = (q/(n4*n3))%n2;
       const int m = q/(n4*n3*n2);
-      auto ha = Kokkos::create_mirror_view_and_copy(HostMemSpace(), Kokkos::subview(
-                                                    a, m, Kokkos::ALL, k, j, i));
-      auto hb = Kokkos::create_mirror_view_and_copy(HostMemSpace(), Kokkos::subview(
-                                                    b, m, Kokkos::ALL, k, j, i));
+      // (the cell's slots are strided, which CUDA can't copy to the host: gathered first)
+      DvceArray2D<Real> c("cln_c0fl", 2, b.extent_int(1));
+      par_for("cln_c0fl", DevExeSpace(), 0, b.extent_int(1) - 1,
+      KOKKOS_LAMBDA(const int n) {
+        c(0,n) = a(m,n,k,j,i);
+        c(1,n) = b(m,n,k,j,i);
+      });
+      auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), c);
       std::printf("<rad_vet> face_in redo %d: change %.3e of the cell's own, gid %d "
                   "(%d,%d,%d), J %.3e -> %.3e, slots", cln_redo_n, w.val,
-                  pmy_pack->gids + m, k, j, i, Real(hb(CLN_J)), Real(ha(CLN_J)));
+                  pmy_pack->gids + m, k, j, i, h(1,CLN_J), h(0,CLN_J));
       for (int n = f0; n < f0 + CLN_NFI; ++n) {
-        std::printf(" %.2e>%.2e", Real(hb(n)), Real(ha(n)));
+        std::printf(" %.2e>%.2e", h(1,n), h(0,n));
       }
       std::printf("\n");
     }
