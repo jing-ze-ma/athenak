@@ -598,7 +598,8 @@ void FaceAdvect(const SolveArgs &x, const int dir, const int m, const int k, con
 //----------------------------------------------------------------------------------------
 //! \fn Real AreaRatio
 //! \brief A_d/A_f, the area at the donor's centre over the face's: (r_d/r_f)^2 on radial
-//! faces (cubed sphere: its mean x1 area), sin/sin_f on spherical-polar theta faces.
+//! faces, r_d the volume centroid x1v (both spheres), sin/sin_f on spherical-polar theta
+//! faces, the cubed sphere's lateral faces its own family's mean area (CLG_A).
 //! The face flux FaceBracket fits h+- to is already the face's on every face
 //! (RayFaceDepth puts the ratio into the rays' flux, x1 faces of both spheres included),
 //! so the interior faces take no further area term; an open r end's half ranges are the
@@ -607,7 +608,7 @@ void FaceAdvect(const SolveArgs &x, const int dir, const int m, const int k, con
 KOKKOS_INLINE_FUNCTION
 Real AreaRatio(const SolveArgs &x, const int dir, const int m, const int k,
                const int j, const int i, const int kd, const int jd, const int id) {
-  if (x.cub) {
+  if (x.cub && dir > 0) {
     Real sd;
     return x.g.At<CLG_A>(m,CsSlot(x, dir, m, k, j, i, kd, jd, id, false, sd)/2,
                          kd,jd,id)/x.area[dir](m,k,j,i);
