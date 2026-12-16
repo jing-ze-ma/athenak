@@ -223,5 +223,5 @@ that reaches below the new inner edge, and add
 |---|---|---|---|
 | t9l62 | attached below | `problem/star_damp_head = true`, `hydro/merge_lat_f = 2` | 23 (nx1 535) |
 | m35mms | attached below | `problem/star_damp_head = true`, `hydro/merge_lat_f = 4` | 44 (nx1 380) |
-| m35zams | attached below | `problem/star_damp_head = true`, `hydro/merge_lat_f = 2`, `problem/star_damp_l = 64` (its wedge is too narrow for l = 16) | 21 (nx1 405) |
+| m35zams | attached below | `problem/star_damp_head = true`, `mesh/x1_head_n = 40`, `hydro/merge_lat_f = 2`, `problem/star_damp_l = 64` (its wedge is too narrow for l = 16) | 21 by the rule; 40 named (nx1 424) |
 | bsg | inside, the lowest 21 cells | `problem/star_damp_head = false` | - |
