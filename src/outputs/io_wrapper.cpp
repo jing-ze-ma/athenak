@@ -868,7 +868,7 @@ void IOWrapper::PackClose() {
               [](const PackEnt &a, const PackEnt &b) {return a.at < b.at;});
     const IOWrapperSizeT nb = all.size()*sizeof(PackEnt);
     const char *p = reinterpret_cast<const char *>(all.data());
-    PackTrailer t = {pk_pos_, all.size(), slab_codec::Checksum(p, nb), {0}};
+    PackTrailer t = {pk_pos_, all.size(), slab_codec::Checksum(p, nb), {0} };
     std::memcpy(t.magic, kPackMagic, sizeof(kPackMagic));
     PackWrite(p, nb, pk_pos_);
     PackWrite(reinterpret_cast<const char *>(&t), sizeof(t), pk_pos_ + nb);
@@ -878,7 +878,7 @@ void IOWrapper::PackClose() {
 }
 
 void IOWrapper::PackOpen() {
-  PackTrailer t = {0, 0, 0, {0}};
+  PackTrailer t = {0, 0, 0, {0} };
   int rank = 0, ok = 0;
 #if MPI_PARALLEL_ENABLED
   if (!pk_single_) MPI_Comm_rank(comm_, &rank);
