@@ -1025,6 +1025,24 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
         Real p, cr, ct, cv;
         eos.ThermoAt(bd[i], tc[i], be[i], p, cr, ct, cv);
       };
+      // problem/star_ic_balance_ghost = true (read only when named): the inner ghosts
+      // (the column scaled to the edge cell, Phi_eff with the edge cell's a_ref) follow
+      // every iterate: the wall cell's walk takes its dT/dPhi from the ghost, which, set
+      // only after convergence, left the first face above the wall out of balance (1e-5
+      // to 1e-4 g on the stretched head, 1e-9 at the other faces)
+      const bool bgh = pin->DoesParameterExist("problem","star_ic_balance_ghost") &&
+                       pin->GetBoolean("problem","star_ic_balance_ghost");
+      auto ghost = [&]() {
+        for (int g=0; g<is; ++g) {
+          bd[g] = dc[g]*bd[is]/dc[is];
+          be[g] = ec[g]*be[is]/ec[is];
+          tc[g] = eos.Temperature(bd[g], be[g]);
+        }
+        for (int g=is-1; g>=0; --g) {
+          cpf[g] = cpf[g+1] - seg(car[is], gx1f[g], gx1f[g+1]);
+          cpc[g] = cpf[g] + seg(car[is], gx1f[g], gx1v[g]);
+        }
+      };
       auto resid = [&](const std::vector<Real> &x, std::vector<Real> &R) {
         for (int i=is; i<=ia; ++i) {
           if (i < ia || wal) bd[i] = exp(x[(i < ia) ? 2*(i-is) : N - 2]);
@@ -1045,6 +1063,7 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
           cpf[i] = cpf[i+1] - seg(car[i], gx1f[i], gx1f[i+1]);
           cpc[i] = cpf[i] + seg(car[i], gx1f[i], gx1v[i]);
         }
+        if (bgh) ghost();
         for (int i=is; i<=ianc; ++i) {
           Real pl, pr, ql, qr;
           walk(i, bd[i], pl, pr);
@@ -1163,15 +1182,7 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
                   << dta << " > 5 %" << std::endl;
       }
       for (int i=ia+1; i<n1; ++i) {tc[i] *= tc[ia]/ta0; thermo(i);}
-      for (int g=0; g<is; ++g) {
-        bd[g] = dc[g]*bd[is]/dc[is];
-        be[g] = ec[g]*be[is]/ec[is];
-        tc[g] = eos.Temperature(bd[g], be[g]);
-      }
-      for (int g=is-1; g>=0; --g) {
-        cpf[g] = cpf[g+1] - seg(car[is], gx1f[g], gx1f[g+1]);
-        cpc[g] = cpf[g] + seg(car[is], gx1f[g], gx1v[g]);
-      }
+      ghost();
     }
     // (stop on stagnation)
     for (; !newt && sw<2000 && chg > 1.0e-12 && nstag < 50; ++sw) {
