@@ -1576,8 +1576,8 @@ def t_order_space_d(c, ks):
 def t_order_thick(c):
     """space order in the optically THICK regime (USER 12-14: second order in space where
     thick): deck D at kappa_s 8, chi = 80, a radial cell 10 / 5 / 2.5 optical depths at
-    nx1 32 / 64 / 128 (t_order_space_d).  THICKSP 12-14 (epl 36100, newton_conv_max
-    1e-13): E 2.26, F 2.08, T 2.20; at the production tolerance 2.19 / 2.09 / 2.17."""
+    nx1 32 / 64 / 128 (t_order_space_d).  THICKSP 12-14 (epl 36100): E 2.26, F 2.08, T
+    2.20."""
     return t_order_space_d(c, 8.0)
 
 
