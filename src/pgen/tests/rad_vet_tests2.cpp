@@ -313,8 +313,9 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
       vet_cy_p[c][3] = pin->GetReal("problem", b + "rho");
       vet_cy_p[c][4] = pin->GetReal("problem", b + "t");
       // cyl{c}_shape = rect, with _hl, _hw and _ang (degrees); = sph, a sphere of
-      // radius _r about the CARTESIAN point (_x, _y, _z) (BUB3D: on a 3-D Cartesian,
-      // spherical-polar or cubed-sphere mesh the cell centre is taken in Cartesian x, y, z)
+      // radius _r about the CARTESIAN point (_x, _y, _z) (on a 3-D Cartesian,
+      // spherical-polar or cubed-sphere mesh the cell centre is taken in Cartesian
+      // x, y, z)
       const std::string shp = pin->GetOrAddString("problem", b + "shape", "cyl");
       if (shp.compare("rect") == 0) {
         vet_cy_p[c][5] = 1.0;
