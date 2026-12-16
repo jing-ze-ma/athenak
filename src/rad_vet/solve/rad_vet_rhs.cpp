@@ -385,7 +385,8 @@ struct RhsFaceGrid {int nmb1, ks, ke, js, je, is, ie;};
 
 template <int n>
 static void RhsFacesDir(const SolveArgs *px, const SolveArgs *pxh, const SolveArgs *pxr,
-                        const bool xsp, const bool fh, const RhsFaceGrid &g) {
+                        const bool xsp, const bool fh, const bool fq,
+                        const RhsFaceGrid &g) {
   constexpr int dk = (n == 2), dj = (n == 1), di = (n == 0);
   SolveFor<4, ATHENA_LB_RHSAF>("cln_rhsaf", g.nmb1, g.ks, g.ke+dk, g.js, g.je+dj, g.is,
                                g.ie+di,
@@ -397,6 +398,14 @@ static void RhsFacesDir(const SolveArgs *px, const SolveArgs *pxh, const SolveAr
     FacePreFill(x, n, m, k, j, i, pre);
     if (xsp || x.fsf) FaceWeights(*pxr, n, m, k, j, i, al, ar, u, &pre);
     if (xsp) XSplit(x, *pxr, n, m, k, j, i, u, &pre);
+    // (fq: the operator's face weights, FaceWeights of x = those of xr plus the donor
+    // q XSplit just set; ar in CLF_QL + 2, as CLF_QL + 1 holds CLF_SR until the rows
+    // read it: PreconditionerSetup moves it)
+    if (fq) {
+      const bool bf = IsBoundaryFace(x, n, m, k, j, i);
+      x.fc[n](m,CLF_QL,k,j,i) = bf ? al : al + x.fc[n](m,x.xq,k,j,i);
+      x.fc[n](m,CLF_QL+2,k,j,i) = bf ? ar : ar + x.fc[n](m,x.xq+1,k,j,i);
+    }
     x.fc[n](m,CLF_SR,k,j,i) = FaceSource(x, n, m, k, j, i,
                                          (xsp || x.fsf) ? u : nullptr, &pre);
     if (fh) x.fc[n](m,CLF_N,k,j,i) = FaceFluxBody<n>(xh, CLW_EK, n, m, k, j, i, true,
@@ -428,9 +437,12 @@ void RadiationVet::RhsFaces() {
   const bool xsp = (x.xq >= 0);
   // one launch per direction, its face code for a compile-time direction (RhsFacesDir)
   const RhsFaceGrid g{nmb1, ks, ke, js, je, is, ie};
-  RhsFacesDir<0>(px, pxh, pxr, xsp, fh, g);
-  if (nf > 1) RhsFacesDir<1>(px, pxh, pxr, xsp, fh, g);
-  if (nf > 2) RhsFacesDir<2>(px, pxh, pxr, xsp, fh, g);
+  // (the pass's operator face weights too, where the donor split is on: cln_fwq)
+  const bool fq = xsp;
+  cln_fwq = fq;
+  RhsFacesDir<0>(px, pxh, pxr, xsp, fh, fq, g);
+  if (nf > 1) RhsFacesDir<1>(px, pxh, pxr, xsp, fh, fq, g);
+  if (nf > 2) RhsFacesDir<2>(px, pxh, pxr, xsp, fh, fq, g);
   LayerMatch(cln_fc1, CLF_SR);   // (layered mesh: the sources' divergence telescopes)
 }
 
