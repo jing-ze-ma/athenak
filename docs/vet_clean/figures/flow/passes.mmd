@@ -1,0 +1,30 @@
+%% The passes of one solve (StageSolve, rad_vet_tasks.cpp): Newton on the gas coupling,
+%% Picard on the lagged slopes and the closure
+flowchart TD
+  set["What is iterated, tolerances<br/>PassSetup, rad_vet_newton.cpp"]
+  fp["First iterate: E, gas T, opacity, drag, donors<br/>FirstPass, rad_vet_newton.cpp"]
+  cl{"Closure or opacity due?<br/>PassClosure, rad_vet_newton.cpp"}
+  ncl["Closure of the iterate (rays at the second pass of stage 1)<br/>ClosureIterate, rad_vet_closure.cpp"]
+  op["Opacity of the iterate<br/>StageOpacity, rad_vet_newton.cpp"]
+  rhs["Right-hand side, advective coefficients<br/>RightHandSide, rad_vet_rhs.cpp"]
+  pc["Operator and preconditioner<br/>PreconditionerSetup, rad_vet_solver.cpp"]
+  bi["E: BiCGStab with the multigrid cycle<br/>SolveBiCGStab, rad_vet_solver.cpp"]
+  vc["Multigrid: x1 line solves, coarse levels<br/>VCycle, rad_vet_solver.cpp"]
+  nt["Gas temperature (Newton)<br/>NewtonUpdate, rad_vet_newton.cpp"]
+  cf["Cell F from the faces' momentum fluxes<br/>HrCellFlux, rad_vet_flux.cpp"]
+  vu["Gas momentum<br/>VelocityUpdate, rad_vet_newton.cpp"]
+  dr["Face drag<br/>FaceDrag, rad_vet_newton.cpp"]
+  tie["Shared faces of the cubed sphere<br/>CsFaceTie, rad_vet_seam.cpp"]
+  st{"Changes settled?<br/>PassSettled, rad_vet_newton.cpp"}
+  end1["Counts: realizability, E < 0<br/>SolveEnd, rad_vet_newton.cpp"]
+  ver["Unconverged: dt_retry or FATAL<br/>VerdictSolve, rad_vet_newton.cpp"]
+  set --> fp --> cl
+  cl -->|closure| ncl --> op
+  cl -->|opacity| op
+  cl -->|neither| rhs
+  op --> rhs --> pc --> bi
+  bi --> vc --> bi
+  bi -->|converged| nt --> cf --> vu --> dr --> tie --> st
+  bi -->|failed| end1
+  st -->|next pass| cl
+  st -->|yes, or newton_maxit| end1 --> ver

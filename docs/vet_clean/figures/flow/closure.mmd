@@ -15,7 +15,6 @@ flowchart TD
   cs["Cubed sphere, shell by shell<br/>ScCsSweep, rays/sc_cs_sweep.cpp"]
   keepi["Ray state: I^0, the stage-1 vector or I^n+1<br/>HrTdKeep, rad_vet_closure_td.cpp"]
   cell["Closure of a cell from its rays<br/>ClosureFromSc, rad_vet_closure_rays.cpp"]
-  ring["If the sets rotate: mix the sets<br/>RingMoments, rad_vet_closure_ring.cpp"]
   face["Ray sums on faces<br/>RayFaceSums, rad_vet_closure_faces.cpp"]
   fill["Cells without rays, ghost zones<br/>ClosureFill, rad_vet_closure.cpp"]
   use["Face coefficients of the solve<br/>FaceCoefficients, rad_vet_solver.cpp"]
@@ -29,8 +28,9 @@ flowchart TD
   mesh -->|spherical polar, Cartesian| sp --> keepi
   mesh -->|cubed sphere| cs --> keepi
   keepi --> cell
-  cell -->|curved| face --> ring
-  cell -->|Cartesian: face sums in the sweep| ring
-  ring -->|for this solve| fill --> use
-  ring -->|accepted backward-Euler step| keep
+  cell -->|curved| face
+  face -->|for this solve| fill --> use
+  face -->|accepted backward-Euler step| keep
+  cell -->|Cartesian, face sums in the sweep: for this solve| fill
+  cell -->|Cartesian: accepted backward-Euler step| keep
   fill -->|stage 1| keep

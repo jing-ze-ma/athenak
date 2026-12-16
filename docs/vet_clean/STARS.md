@@ -133,7 +133,7 @@ Checks:
    `1.140e-07` (the same on CPU and MI300A). On the RSG the steady-start residual stalls
    near 1.1e-7 of max E. The default tolerance 1e-8 is then never reached, and the start
    ends after 40 passes with a `CLEAN WARNING`, so the cs deck accepts 2e-7. Do not use a
-   large pseudo time step (`steady_dtfac = 1e6`, as in the BSG deck) on the RSG. It
+   large pseudo time step (1e6 x dt, the default, as in the BSG deck) on the RSG. It
    does converge, but it moves the RSG surface layers so far from equilibrium that `L_top`
    falls to 0.28 `L_in` within a day and stays there (measured; with the default it stays
    near 1).
