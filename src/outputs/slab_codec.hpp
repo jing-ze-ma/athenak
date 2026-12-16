@@ -55,9 +55,11 @@ template <typename U> inline U Order(const U u) {
   return (u >> s) ? (u ^ (static_cast<U>(~U{0}) >> 1)) : u;
 }
 template <typename U> inline U Zig(const U r) {
-  return (r << 1) ^ (U{0} - (r >> (8*sizeof(U) - 1)));
+  return (r << 1) ^ (static_cast<U>(0) - (r >> (8*sizeof(U) - 1)));
 }
-template <typename U> inline U Zag(const U z) {return (z >> 1) ^ (U{0} - (z & 1));}
+template <typename U> inline U Zag(const U z) {
+  return (z >> 1) ^ (static_cast<U>(0) - (z & 1));
+}
 template <typename U> inline int Width(const U x) {
   return (x == 0) ? 0 : 64 - __builtin_clzll(static_cast<std::uint64_t>(x));
 }
