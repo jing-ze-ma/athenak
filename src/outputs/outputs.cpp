@@ -277,6 +277,12 @@ Outputs::Outputs(ParameterInput *pin, Mesh *pm) {
         // (read only when named)
         opar.compress = pin->DoesParameterExist(opar.block_name, "compress") &&
                         pin->GetBoolean(opar.block_name, "compress");
+        // (named: the values but those of the variables round_exact lose mantissa bits)
+        if (pin->DoesParameterExist(opar.block_name, "round_bits")) {
+          opar.round_bits = pin->GetInteger(opar.block_name, "round_bits");
+          opar.round_exact = pin->GetOrAddString(opar.block_name, "round_exact",
+                                                 "dens,eint");
+        }
         pnode = new MeshBinaryOutput(pin,pm,opar);
         pout_list.insert(pout_list.begin(),pnode);
       } else if (opar.file_type.compare("cart") == 0) {
@@ -293,6 +299,12 @@ Outputs::Outputs(ParameterInput *pin, Mesh *pm) {
         // (read only when named)
         opar.compress = pin->DoesParameterExist(opar.block_name, "compress") &&
                         pin->GetBoolean(opar.block_name, "compress");
+        if (pin->DoesParameterExist(opar.block_name, "round_bits")) {
+          std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                    << std::endl << "<" << opar.block_name << ">/round_bits: a restart "
+                    << "file is never rounded (file_type = bin only)" << std::endl;
+          std::exit(EXIT_FAILURE);
+        }
         pnode = new RestartOutput(pin,pm,opar);
         pout_list.push_back(pnode);
         num_rst++;

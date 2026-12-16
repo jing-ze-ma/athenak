@@ -9,8 +9,10 @@
 
 #include <sys/stat.h>  // mkdir
 
+#include <cstdint>
 #include <cstdio>      // fwrite(), fclose(), fopen(), fnprintf(), snprintf()
 #include <cstdlib>
+#include <cstring>
 #include <iomanip>
 #include <iostream>
 #include <numeric>
@@ -25,6 +27,23 @@
 #include "coordinates/coordinates.hpp"
 #include "mesh/mesh.hpp"
 #include "outputs.hpp"
+
+namespace {
+// x to the nearest float with nb mantissa bits (relative error <= 2^-(nb+1)); the sign,
+// zeros, NaN, Inf, denormal numbers and values that would round to Inf are kept
+inline float RoundBits(const float x, const int nb) {
+  std::uint32_t u;
+  std::memcpy(&u, &x, 4);
+  const std::uint32_t s = u & 0x80000000U, a = u & 0x7fffffffU, d = 1U << (23 - nb);
+  if (a < 0x00800000U || a >= 0x7f800000U) return x;
+  const std::uint32_t r = (a + d/2) & ~(d - 1U);
+  if (r >= 0x7f800000U) return x;
+  u = s | r;
+  float y;
+  std::memcpy(&y, &u, 4);
+  return y;
+}
+}  // namespace
 
 //----------------------------------------------------------------------------------------
 // Constructor: also calls BaseTypeOutput base class constructor
@@ -56,6 +75,38 @@ void MeshBinaryOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
   const bool bin_dbl = pin->DoesParameterExist(out_params.block_name, "bin_double") &&
                        pin->GetBoolean(out_params.block_name, "bin_double");
   const std::size_t vsz = bin_dbl ? sizeof(double) : sizeof(float);
+  // <outputN>/round_bits, round_exact: which variables of this file are rounded
+  const int nbit = out_params.round_bits;
+  std::vector<char> rnd(outvars.size(), 0);
+  std::string kept;   // the exact ones of this file
+  if (nbit != 0) {
+    bool ok = !bin_dbl && nbit >= 1 && nbit <= 22;
+    std::string why = "round_bits = 1 .. 22 (0: off), for float files (no bin_double)";
+    std::fill(rnd.begin(), rnd.end(), 1);
+    std::stringstream ex(out_params.round_exact);
+    std::string w;
+    while (std::getline(ex, w, ',')) {
+      w.erase(std::remove(w.begin(), w.end(), ' '), w.end());
+      bool hit = false;
+      for (std::size_t n=0; n<outvars.size(); ++n) {
+        if (w.compare(outvars[n].label) == 0) {
+          rnd[n] = 0;
+          hit = true;
+        }
+      }
+      if (hit) {
+        kept += (kept.empty() ? "" : ",") + w;
+      } else if (!w.empty() && out_params.round_exact.compare("dens,eint") != 0) {
+        ok = false;   // (a misspelt name would be rounded silently)
+        why = "round_exact: no variable '" + w + "' in this output";
+      }
+    }
+    if (!ok) {
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                << std::endl << "<" << out_params.block_name << ">/" << why << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
+  }
   // check if slicing
   bool bin_slice = (out_params.slice1 || out_params.slice2 || out_params.slice3);
 
@@ -111,13 +162,18 @@ void MeshBinaryOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
     msg << "Athena binary output version="
         << (out_params.compress ? "1.3" : (coord_arrays ? "1.2" : "1.1")) << std::endl
         // preheader size includes "size of preheader" line up to "number of variables"
-        << "  size of preheader=" << (coord_arrays ? 6 : 5) << std::endl
+        << "  size of preheader=" << (coord_arrays ? 6 : 5) + (nbit != 0 ? 2 : 0)
+        << std::endl
         << "  time=" << pm->time << std::endl
         << "  cycle=" << pm->ncycle << std::endl
         << "  size of location=" << sizeof(Real) << std::endl
         << "  size of variable=" << vsz << std::endl;
     if (coord_arrays) {
       msg << "  coordinate arrays=1" << std::endl;
+    }
+    if (nbit != 0) {
+      msg << "  round bits=" << nbit << std::endl
+          << "  exact variables=" << (kept.empty() ? "none" : kept) << std::endl;
     }
     msg << "  number of variables=" << outvars.size() << std::endl
         << "  variables:  ";
@@ -286,7 +342,7 @@ void MeshBinaryOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
               double_data[cnt] = static_cast<double>(outarray(n,m,k-oks,j-ojs,i-ois));
             } else {
               tmp_data = static_cast<float>(outarray(n,m,k-oks,j-ojs,i-ois));
-              single_data[cnt] = tmp_data;
+              single_data[cnt] = rnd[n] ? RoundBits(tmp_data, nbit) : tmp_data;
             }
             cnt++;
           }

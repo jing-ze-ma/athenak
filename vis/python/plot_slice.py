@@ -204,10 +204,9 @@ def main(**kwargs):
         if line[:19] != '  size of variable=':
             raise RuntimeError('Could not read variable size.')
         variable_size = int(line[19:])
-        if coord_arrays:
-            next(f)
-        next(f)
         line = f.readline().decode('ascii')
+        while '=' in line:   # (coordinate arrays, rounding, number of variables)
+            line = f.readline().decode('ascii')
         if line[:12] != '  variables:':
             raise RuntimeError('Could not read variable names.')
         variable_names_base = line[12:].split()

@@ -180,6 +180,8 @@ struct OutputParameters {
   bool mass_weighted=false;
   bool single_file_per_rank=false; // DBF: parameter for single file per rank
   bool compress=false;  // bin, rst: lossless packed file (io_wrapper.hpp)
+  int round_bits=0;     // bin: mantissa bits kept of the float values (0: all 23) ...
+  std::string round_exact;   // ... but for these variables ("a,b,...")
 };
 
 //----------------------------------------------------------------------------------------

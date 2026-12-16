@@ -28,7 +28,8 @@
 namespace slab_codec {
 
 struct BlockHead {
-  std::uint8_t esize, packed, mask, pad;   // element bytes; 0 raw, 1 packed; axes
+  // element bytes; 0 raw, 1 packed; axes; low bits dropped (0 in every value)
+  std::uint8_t esize, packed, mask, shift;
   std::uint32_t n1, n2, n3;
   std::uint64_t sum;                       // Checksum(payload)
 };
@@ -51,8 +52,9 @@ inline std::uint64_t Checksum(const char *p, const std::size_t n) {
 }
 
 // n elements of es bytes <-> integers U in the order of the values (es = 5: U 8 bytes)
+// (sh: out, the low bits that are 0 in all of them, dropped)
 template <typename U>
-inline void Load(const char *p, const std::size_t n, const int es, U *v) {
+inline void Load(const char *p, const std::size_t n, const int es, U *v, int &sh) {
   if (es == static_cast<int>(sizeof(U))) {
     std::memcpy(v, p, n*sizeof(U));
   } else {
@@ -62,16 +64,22 @@ inline void Load(const char *p, const std::size_t n, const int es, U *v) {
       v[q] = (u >> (8*es - 1)) ? (u | (static_cast<U>(~U{0}) << (8*es - 1))) : u;
     }
   }
-  const U low = static_cast<U>(~U{0}) >> (8*(sizeof(U) - es) + 1);
+  U any = 0;
+  for (std::size_t q = 0; q < n; ++q) any |= v[q];
+  sh = (any == 0) ? 0 : std::min(__builtin_ctzll(static_cast<std::uint64_t>(any)),
+                                 8*es - 2);
+  const U low = static_cast<U>(~U{0}) >> (8*(sizeof(U) - es) + 1 + sh);
   for (std::size_t q = 0; q < n; ++q) {
-    v[q] = (v[q] >> (8*sizeof(U) - 1)) ? (v[q] ^ low) : v[q];
+    const bool neg = (v[q] >> (8*sizeof(U) - 1)) != 0;   // (the shift keeps the sign)
+    const U w = (v[q] >> sh) | (neg && sh > 0 ? ~(static_cast<U>(~U{0}) >> sh) : U{0});
+    v[q] = neg ? (w ^ low) : w;
   }
 }
 template <typename U>
-inline void Store(U *v, const std::size_t n, const int es, char *p) {
-  const U low = static_cast<U>(~U{0}) >> (8*(sizeof(U) - es) + 1);
+inline void Store(U *v, const std::size_t n, const int es, const int sh, char *p) {
+  const U low = static_cast<U>(~U{0}) >> (8*(sizeof(U) - es) + 1 + sh);
   for (std::size_t q = 0; q < n; ++q) {
-    v[q] = (v[q] >> (8*sizeof(U) - 1)) ? (v[q] ^ low) : v[q];
+    v[q] = ((v[q] >> (8*sizeof(U) - 1)) ? (v[q] ^ low) : v[q]) << sh;
   }
   if (es == static_cast<int>(sizeof(U))) {
     std::memcpy(p, v, n*sizeof(U));
@@ -121,7 +129,9 @@ void EncodeT(const char *src, const std::size_t n1, const std::size_t n2,
   const std::size_t n = n1*n2*n3, hs = sizeof(BlockHead), ng = (n + 31)/32;
   std::vector<U> v(n), r(32*ng + n1);
   const std::size_t es = h.esize;
-  Load(src, n, h.esize, v.data());
+  int sh = 0;
+  Load(src, n, h.esize, v.data(), sh);
+  h.shift = static_cast<std::uint8_t>(sh);
   // the axis set: least bits on up to 64 sampled rows
   constexpr int ms[5] = {7, 3, 6, 1, 2};
   std::size_t cost[5] = {0, 0, 0, 0, 0};
@@ -192,7 +202,7 @@ inline void Encode(const char *src, const int esize, const std::size_t n1,
   if (nb > 0 && (esize == 8 || esize == 5))
     EncodeT<std::uint64_t>(src, n1, n2, n3, h, out);
   if (h.packed == 0) {
-    h.mask = 0;
+    h.mask = h.shift = 0;
     out.resize(hs + nb);
     if (nb > 0) std::memcpy(out.data() + hs, src, nb);
   }
@@ -203,7 +213,7 @@ inline void Encode(const char *src, const int esize, const std::size_t n1,
 template <typename U>
 bool DecodeT(const char *p, const std::size_t np, const BlockHead &h, char *dst) {
   const std::size_t n1 = h.n1, n2 = h.n2, n3 = h.n3, n = n1*n2*n3, ng = (n + 31)/32;
-  if (np < ng) return false;
+  if (np < ng || h.shift > 8*h.esize - 2) return false;
   std::vector<U> r(32*ng);
   const char *o = p + ng, *end = p + np;
   for (std::size_t g = 0; g < ng; ++g) {
@@ -237,7 +247,7 @@ bool DecodeT(const char *p, const std::size_t np, const BlockHead &h, char *dst)
       for (std::size_t i = 0; i < pl; ++i) a[i] += (a - pl)[i];
     }
   }
-  Store(r.data(), n, h.esize, dst);
+  Store(r.data(), n, h.esize, h.shift, dst);
   return true;
 }
 

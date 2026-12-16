@@ -28,7 +28,7 @@ def checksum(b):
 
 def decode(b):
     """one block (bytes) to its array (n3, n2, n1); bytes for 1- and 5-byte elements"""
-    esize, packed, mask, _, n1, n2, n3, csum = struct.unpack("<4B3IQ", b[:24])
+    esize, packed, mask, shift, n1, n2, n3, csum = struct.unpack("<4B3IQ", b[:24])
     b = b[24:]
     if checksum(b) != csum:
         raise ValueError("packed file: a block is damaged (checksum)")
@@ -70,7 +70,8 @@ def decode(b):
         if mask & bit:
             np.cumsum(r, axis=axis, dtype=ut, out=r)
     neg = (r >> ut(bits - 1)).astype(bool)
-    r[neg] ^= ut((1 << (8 * esize - 1)) - 1)
+    r[neg] ^= ut((1 << (8 * esize - 1 - shift)) - 1)
+    r <<= ut(shift)   # (low bits that are 0 in the whole block)
     if esize == 5:   # (5-byte words, radvet::Rst40)
         return r.reshape(-1, 1).view(np.uint8)[:, :5].tobytes()
     return r.view(ft)

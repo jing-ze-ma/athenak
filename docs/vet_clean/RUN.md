@@ -100,7 +100,13 @@ key; those on Raven were not checked (maintenance).
   packed restart file as any other. Packed `.bin` files (first line `version=1.3`) are read by
   `vis/python/bin_convert.py` and `plot_slice.py`; any other reader needs the plain file:
   `python vis/python/athpack.py in.bin out.bin` (the same for `.rst`).
-  The packing uses the cores the rank may run on (at most 16): give each rank several cores.
+- `<outputN>/round_bits = 14` (only `file_type = bin`; off unless named) keeps 14 of a float's
+  23 mantissa bits (rounded to nearest: relative error at most 3.1e-5), which `compress` then
+  packs much better. **This is lossy**, but only in the file: the run and its restarts do not
+  change. The variables in `round_exact` (default `dens,eint`) stay exact: take gradients and
+  small differences from those. The file header names the bits and the exact variables
+  (`round_bits`, `exact_vars` in `bin_convert.read_binary`).
+- The packing uses the cores the rank may run on (at most 16): give each rank several cores.
 
 ### Time step and retries
 

@@ -260,6 +260,9 @@ def read_binary(filename):
     filedata["time"] = time
     filedata["cycle"] = cycle
     filedata["var_names"] = var_list
+    # <output>/round_bits: mantissa bits kept (0: all), the variables kept exact
+    filedata["round_bits"] = int(pheader.get("round bits", "0"))
+    filedata["exact_vars"] = pheader.get("exact variables", "").split(",")
 
     filedata["Nx1"] = Nx1
     filedata["Nx2"] = Nx2
