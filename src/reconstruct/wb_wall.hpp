@@ -13,12 +13,13 @@
 //! The ghosts of a closed wall carry no consistent WB deviation, so the limited slope of
 //! the first active cell is flattened and the cell sees an unbalanced force, held by a
 //! stationary odd-even v_x1 pattern.  The one-sided slope reconstructs a linear deviation
-//! exactly, so the wall cell is balanced like an interior cell.  The slope is the van
-//! Leer mean of the deviation gradient between the two cells as seen from the wall cell's
-//! background (q_n - b_c(n)) and from its neighbour's (b_n(c) - q_c): a deviation from a
-//! common background gives the same gradient in both up to O(dx), and passes at second
-//! order; the two hydrostatic walks' own mismatch (truncation error of the background)
-//! enters with opposite signs and gives zero slope, as the limiter does in the interior.
+//! exactly, so the wall cell is balanced like an interior cell.  The slope is the mean of
+//! the deviation gradient between the two cells as seen from the wall cell's background
+//! (q_n - b_c(n)) and from its neighbour's (b_n(c) - q_c).  A deviation from a common
+//! background gives the same gradient in both up to O(dx); the two hydrostatic walks' own
+//! mismatch (curvature of T in Phi, pressures equal at the face) enters with opposite
+//! signs and cancels to leading order for any position of the face between the centres.
+//! No limiter: it would clip the smooth extremum every wave has at a closed wall.
 //!
 //! Shared by Hydro::Fluxes and MHD::Fluxes on every geometry.  Channels: e, rho (wb_rho)
 //! and the general-EOS pressure (nder > 0), from the x1 WB cache wbq0; a channel keeps
@@ -39,7 +40,7 @@ bool OneSided(const Real bw, const Real bo, const Real q1c, const Real q1n,
               const Real q2c, const Real dn, const Real hw, const Real ho, Real &fw,
               Real &fo) {
   const Real sc = (q1n - q1c)/dn, sn = -q2c/dn;   // gradients pointing into the domain
-  const Real s = (sc*sn > 0.0) ? 2.0*sc*sn/(sc + sn) : 0.0;
+  const Real s = 0.5*(sc + sn);
   fw = bw + q1c - s*hw;
   fo = bo + q1c + s*ho;
   return (fw > 0.0 && fo > 0.0);
