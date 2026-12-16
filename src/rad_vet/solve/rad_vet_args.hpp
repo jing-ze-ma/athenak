@@ -384,11 +384,12 @@ struct SolveArgs {
 //! switches as constants that hide the members: a kernel on it compiles the one case it
 //! runs, so it needs less stack and fewer spilled registers; the same operations in the
 //! same order.  V: 0 the args, 1 RhsFaces' F^H state, 2 its source args (no donor split).
-//! Adds no data: a SolveArgs pointer is read as one (AsSph)
+//! A layered mesh (lay) stays a run-time switch.  Adds no data: a SolveArgs pointer
+//! is read as one (AsSph)
 
 template <int V = 0>
 struct SphArgs : public SolveArgs {
-  static constexpr bool sph = true, cub = false, str1 = false, geo = true, lay = false;
+  static constexpr bool sph = true, cub = false, str1 = false, geo = true;
   static constexpr bool multi_d = true, three_d = true, ys = true, feedback = true;
   static constexpr bool fsf = false, fsl = (V != 2), rfl = false, fwc = false, wz = false;
   static constexpr bool hi = (V == 1), fs = (V == 1);
@@ -396,7 +397,7 @@ struct SphArgs : public SolveArgs {
 };
 
 inline bool UseSphArgs(const SolveArgs &x) {
-  return x.sph && !x.cub && !x.str1 && x.geo && !x.lay && x.multi_d && x.three_d &&
+  return x.sph && !x.cub && !x.str1 && x.geo && x.multi_d && x.three_d &&
          x.ys && x.feedback && !x.fsf && !x.rfl && !x.fwc && !x.wz && !x.hi &&
          x.nf == 3 && x.xq == CLF_NF;
 }

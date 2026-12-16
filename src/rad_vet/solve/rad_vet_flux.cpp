@@ -242,7 +242,7 @@ struct HrRow {
 
   KOKKOS_INLINE_FUNCTION
   void operator()(const int t, Real &ps, Real &pa) const {
-    const bool lay = x.lay, sf = x.fsf, fo = !sf && !x.cub;   // (as HrCellFlux's)
+    const bool lay = x.lay, sf = x.fsf;   // (as HrCellFlux's)
     const int i = is + t % n1, j = js + (t/n1) % n2, k = ks + (t/(n1*n2)) % n3;
     const int m = t/(n1*n2*n3);
     // (F^n: u0's, the stage's old vector; cs: Cartesian from the frame of y)
@@ -273,15 +273,11 @@ struct HrRow {
       ae[c] = x.feedback ? ct*x.w(m,CLW_A1+c,k,j,i)*x.w(m,e,k,j,i) +
                            HrBeta(x, e, c, m, k, j, i) : 0.0;
     }
-    Real pi[3][2][3];   // (each face's momentum flux once)
-    for (int dir = 0; dir < x.nf && !sf; ++dir) {
+    Real pi[3][2][3];   // (cs: each face's momentum flux once; else from pf, pq below)
+    for (int dir = 0; dir < x.nf && x.cub && !sf; ++dir) {
       for (int s = 0; s < 2; ++s) {
         if (lay && dir == 0) {
-          for (int c = 0; c < 3; ++c) {
-            pi[0][s][c] = pf(m,c,k,j,i+s)/((x.sph && c == 2) ? x.tg(m,2,j) : 1.0);
-          }
-        } else if (fo) {
-          continue;   // (read from pq in the divergence below)
+          for (int c = 0; c < 3; ++c) pi[0][s][c] = pf(m,c,k,j,i+s);
         } else {
           HrPi3<false>(x, e, dir, m, k, j, i, s, pi[dir][s]);
         }
@@ -290,10 +286,19 @@ struct HrRow {
     for (int c = 0; c < 3; ++c) {
       Real dv = sf ? x.fcell(m,c,k,j,i) : 0.0;
       for (int dir = 0; dir < x.nf && !sf; ++dir) {
-        const bool q1 = fo && !(lay && dir == 0);   // (pq: the face kernels' HrPi)
         const int dk = (dir == 2), dj = (dir == 1), di = (dir == 0);
-        const Real ph = q1 ? pq(m,3*dir+c,k+dk,j+dj,i+di) : pi[dir][1][c];
-        const Real pl = q1 ? pq(m,3*dir+c,k,j,i) : pi[dir][0][c];
+        Real ph, pl;
+        if (x.cub) {
+          ph = pi[dir][1][c];
+          pl = pi[dir][0][c];
+        } else if (lay && dir == 0) {   // (pf: slot 2 times sin on sph)
+          const Real sn = (x.sph && c == 2) ? x.tg(m,2,j) : 1.0;
+          ph = pf(m,c,k,j,i+1)/sn;
+          pl = pf(m,c,k,j,i)/sn;
+        } else {   // (the face kernels' HrPi)
+          ph = pq(m,3*dir+c,k+dk,j+dj,i+di);
+          pl = pq(m,3*dir+c,k,j,i);
+        }
         dv += x.geo ? DivW(x, dir, m, k, j, i, 1)*HrLever(x, dir, c, m, j, i, 1)*ph -
                       DivW(x, dir, m, k, j, i, 0)*HrLever(x, dir, c, m, j, i, 0)*pl
                     : (ph - pl)*InvDx(x, dir, m);
@@ -453,7 +458,7 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
   if (fo) {   // (one kernel per direction, n a template argument: HrPiFacesDir)
     const HrFaceGrid g{nmb1, is, js, ks, n1, n2, n3};
     if (UseSphArgs(x)) {
-      HrPiFacesDir<0>(AsSph(px), e, pq, g);
+      if (!lay) HrPiFacesDir<0>(AsSph(px), e, pq, g);
       HrPiFacesDir<1>(AsSph(px), e, pq, g);
       HrPiFacesDir<2>(AsSph(px), e, pq, g);
     } else {
