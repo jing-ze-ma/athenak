@@ -151,8 +151,9 @@ void ApplyRStretchBase(const bool str_r, const Real fstr_r, const bool str_rp,
   }
 }
 //! the geometric head ATTACHED below the input's x1min (mesh/x1_head_n, _d; slots nh,
-//! x1a, q, dr0, h, nold).  The mesh's unstretched x1 runs from x1a - nh h (r0 here) to r1, x1a
-//! the input's x1min and h the unstretched width of its first cell; t = (x - x1a)/h:
+//! x1a, q, dr0, h, nold).  The mesh's unstretched x1 runs from x1a - nh h (r0 here) to
+//! r1, x1a the input's x1min and h the unstretched width of its first cell;
+//! t = (x - x1a)/h:
 //! - t >= 0: the old grid.  nold > 0 (no x1 layers): the unstretched node is evaluated
 //!   as on the nold-cell mesh [x1a, r1] without a head, so its faces keep their bits;
 //!   nold = 0 (layer_rows: the head is rows of its own): x is the old row's own node
