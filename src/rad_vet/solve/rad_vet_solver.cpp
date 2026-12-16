@@ -272,13 +272,15 @@ void RadiationVet::ApplyOperator(const int src, const int dst) {
   auto st = cln_st;
   const bool md = pmy_pack->pmesh->multi_d, td = pmy_pack->pmesh->three_d;
   const bool cub = pmy_pack->pmesh->use_cubed_sphere;
+  const bool s7 = cln_st7;   // (7-point rows: the slots past 6 are zero, not read)
   auto f = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     Real a = 0.0;
 #pragma unroll
     for (int s = 0; s < CLN_ST; ++s) {
       int dk, dj, di;
       StOff(s, dk, dj, di);
-      if ((dj != 0 && !md) || (dk != 0 && !td) || (cub && dk*dk + dj*dj + di*di > 1)) {
+      if ((dj != 0 && !md) || (dk != 0 && !td) || (cub && dk*dk + dj*dj + di*di > 1) ||
+          (s7 && s >= 7)) {
         continue;   // (no such neighbour)
       }
       a += st(m,s,k-ks,j-js,i-is)*w(m,src,k+dk,j+dj,i+di);
@@ -374,13 +376,17 @@ void RadiationVet::PreconditionerSetup() {
   // the operator's rows (ApplyOperator) and the preconditioner's, one pass over the
   // face weights (cln_stencil and cln_pcsetup in one kernel)
   auto st = cln_st;
+  // (xq >= 0 off the cubed sphere: the rows' cross factor is 0, so the 7-point rows;
+  // slots 7.. are not written and ApplyOperator does not read them)
+  cln_st7 = x.xq >= 0 && !x.cub;
+  const int nst = cln_st7 ? 7 : CLN_ST;
   SolveFor<0, 3>("cln_pcsetup", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const SolveArgs &x = *px;   // (in device memory: no per-thread copy)
     {
       Real c[CLN_ST];
       StencilRow(x, m, k, j, i, c);
-      for (int s = 0; s < CLN_ST; ++s) st(m,s,k-ks,j-js,i-is) = c[s];
+      for (int s = 0; s < nst; ++s) st(m,s,k-ks,j-js,i-is) = c[s];
     }
     Real al_p, ar_p, al_m, ar_m;
     // (the pass's face weights, CLF_QL: FaceWeights' x.fwc read, without its body)
