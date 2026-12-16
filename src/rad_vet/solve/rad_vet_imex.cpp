@@ -302,6 +302,9 @@ void RadiationVet::Time2GasTime(Driver *pdrive, int which) {
 //! vector of the stage solve
 
 void RadiationVet::Time2FormStage(int stage, Real dt) {
+  // (the checkpoint of K1 and its face flux: this stage's solve rewrites them, or the
+  // fill of Time2FaceFct)
+  if (stage != 1 || !t2pf1_ok) {hostpump::late.Finish();}
   const Real g = kT2G;
   Real c1, c2;
   auto u0_ = u0;
@@ -468,6 +471,7 @@ void RadiationVet::Time2Accept(Driver *pdrive) {
 //! (first step), a failed stage, or no sdirk2; under sdirk2 it stores K1
 
 void RadiationVet::BackwardEuler(Driver *pdrive) {
+  hostpump::late.Finish();   // (K1's checkpoint)
   // no valid slope: backward Euler, which stores K1
   t2_solve = VET_T2S_BESTORE;
   int nsub = SetSubsteps(pmy_pack->pmesh->dt);

@@ -133,6 +133,7 @@ namespace hydro {
 //  \brief Explicit RK update including flux divergence terms
 
 TaskStatus Hydro::RKUpdate(Driver *pdriver, int stage) {
+  if (stage == 1) {hostpump::early.Finish();}   // (the primitives' checkpoint)
   eint_ledger::Mark(pmy_pack->pmesh, "gap_pre");   // (no-op unless on)
   if (use_dfl) {DfloorFluxLimit(pdriver, stage);}   // (on the final fluxes)
   if (rhof.size() > 0) {pmy_pack->pradvet->FaceSlip(pdriver, stage);}
