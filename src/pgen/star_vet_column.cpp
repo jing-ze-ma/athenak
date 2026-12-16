@@ -1009,6 +1009,17 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
       // (the anchor is the column's, the wall free)
       const std::string bpin = pin->GetOrAddString("problem","star_ic_balance_pin","rho");
       const bool wpt = (bpin == "T"), wfr = (bpin == "anchor"), wal = (bpin == "wall");
+      // problem/star_ic_aref_share = true: a_ref of cell i is the run's own momentum
+      // share of its two faces' chi_f F/c (rad_vet FaceShare with x.hi on a curvilinear
+      // mesh: w = chi_c (V_c + V_o)/(2 (chi_c V_c + chi_o V_o)); the inner boundary face
+      // 1/2), so the WB reference equals the force FaceMomentumChange applies to the
+      // balanced state. false (default): the plain mean 1/2 (af_i + af_i+1), which
+      // differs from it at first order in the width and chi ratios of a stretched x1
+      // (the x1 head: -3 % of the force, the head gas falls in at ~1.5 % g)
+      const bool ash = pin->GetOrAddBoolean("problem","star_ic_aref_share",false);
+      auto vsh = [&](const int i) {   // (the sp cell volume per unit solid angle)
+        return (gx1f[i+1]*gx1f[i+1]*gx1f[i+1] - gx1f[i]*gx1f[i]*gx1f[i])/3.0;
+      };
       const int ia = ianc + 1, nc = ianc - is + 1, N = 2*nc + (wfr ? 0 : (wal ? 2 : 1));
       const Real ta0 = tc[ia], tw0 = tc[is];
       const std::vector<Real> dcol(bd), tcol(tc);
@@ -1029,7 +1040,19 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
         for (int i=is; i<=ianc; ++i) af[i+1] = chif(i, hk(i), hk(i+1))*ffc[i+1]/cl;
         af[is] = bd[is]*hk(is)*ffc[is]/cl;
         for (int i=ianc; i>=is; --i) {
-          car[i] = 0.5*(af[i] + af[i+1])/bd[i];
+          if (ash) {
+            const Real xc = bd[i]*hk(i), vc = vsh(i);
+            Real wl = 0.5, wu = 0.5;
+            if (i > is) {
+              const Real xo = bd[i-1]*hk(i-1), vo = vsh(i-1), xv = xc*vc + xo*vo;
+              wl = (xv > 0.0) ? 0.5*xc*(vc + vo)/xv : 0.5;
+            }
+            const Real xo = bd[i+1]*hk(i+1), vo = vsh(i+1), xv = xc*vc + xo*vo;
+            wu = (xv > 0.0) ? 0.5*xc*(vc + vo)/xv : 0.5;
+            car[i] = (wl*af[i] + wu*af[i+1])/bd[i];
+          } else {
+            car[i] = 0.5*(af[i] + af[i+1])/bd[i];
+          }
           cpf[i] = cpf[i+1] - seg(car[i], gx1f[i], gx1f[i+1]);
           cpc[i] = cpf[i] + seg(car[i], gx1f[i], gx1v[i]);
         }
