@@ -420,6 +420,7 @@ static void RhsFacesDir(const SA *px, const SH *pxh, const SR *pxr,
 //! \brief the right-hand side's face sources (CLF_SR) and F^H of the iterate (CLF_N)
 
 void RadiationVet::RhsFaces() {
+  hostpump::Poke(30.0);   // (the launches of RhsFacesDir)
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
   const int ks = indcs.ks, ke = indcs.ke, nmb1 = pmy_pack->nmb_thispack - 1;

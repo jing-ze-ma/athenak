@@ -380,6 +380,7 @@ bool RadiationVet::PassSolve(SolvePass &p) {
   const bool cnext = p.n == 0;
   if (cnext) cln_ewr = (p.clos1 || cln_p0b) ? -3.0 : -2.0;   // (newton_first_norm)
   cln_layc = true;    // (layered mesh: the Krylov vectors' ghosts piecewise constant)
+  hostpump::Poke(15.0);
   p.nit = SolveBiCGStab();
   // one linear solve (no passes: no gas coupling, no closure pass) at its cap goes on
   // from its iterate, as a pass would (p.lp): the Krylov count of a thin grid grows with

@@ -656,6 +656,7 @@ void RadiationVet::HrFaceF() {
   for (int dir = 0; dir < x.nf; ++dir) {
     auto fc = (dir == 0) ? cln_fc1 : ((dir == 1) ? cln_fc2 : cln_fc3);
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
+    hostpump::Poke(14.0);
     par_for("cln_hrff", DevExeSpace(), 0, nmb1, id.ks, id.ke+dk, id.js, id.je+dj, id.is,
             id.ie+di,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {

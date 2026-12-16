@@ -456,9 +456,9 @@ void RadiationVet::HrTdOldDev() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrTdOldPut
-//! \brief I^{n-1} (vgd_tdo) into its pinned host copy: async on vgd_tdox after the
-//! device's queued work (the accepted step's end, read at the next HrTdBdfVec at the
-//! earliest), or ordered on the device stream (async = false)
+//! \brief I^{n-1} (vgd_tdo) into its pinned host copy: async in pieces behind the next
+//! kernels (the accepted step's end, read at the next HrTdBdfVec at the earliest), or
+//! ordered on the device stream (async = false)
 
 void RadiationVet::HrTdOldPut(const bool async) {
   HrTdOldSync();
@@ -471,28 +471,9 @@ void RadiationVet::HrTdOldPut(const bool async) {
                                   vgd_tdo.layout());
   }
   if (async) {
-    if (!vgd_tdoxi) {
-      vgd_tdox = Kokkos::Experimental::partition_space(DevExeSpace(), 1)[0];
-      vgd_tdoxi = true;
-    }
-    // the copy waits on the device for the stream's queued work (I^{n-1}'s writers), not
-    // the host (a fence here stalled the step: +1.6 % s/cycle on an L4, c459-c461)
-#if defined(KOKKOS_ENABLE_CUDA)
-    cudaEvent_t ev;
-    cudaEventCreateWithFlags(&ev, cudaEventDisableTiming);
-    cudaEventRecord(ev, DevExeSpace().cuda_stream());
-    cudaStreamWaitEvent(vgd_tdox.cuda_stream(), ev, 0);
-    cudaEventDestroy(ev);
-#elif defined(KOKKOS_ENABLE_HIP)
-    hipEvent_t ev;
-    (void)hipEventCreateWithFlags(&ev, hipEventDisableTiming);
-    (void)hipEventRecord(ev, DevExeSpace().hip_stream());
-    (void)hipStreamWaitEvent(vgd_tdox.hip_stream(), ev, 0);
-    (void)hipEventDestroy(ev);
-#else
-    DevExeSpace().fence();   // (I^{n-1} written on the device stream)
-#endif
-    Kokkos::deep_copy(vgd_tdox, vgd_tdoh, vgd_tdo);
+    // (a fence here stalled the step, +1.6 % s/cycle on an L4, c459-c461; one copy on
+    // another stream is waited for at the next device-wide fence, +3.4 % on H200, c523)
+    hostpump::late.Add(vgd_tdoh.data(), vgd_tdo.data(), vgd_tdo.span()*sizeof(RayReal));
     vgd_tdoxp = true;
   } else {
     Kokkos::deep_copy(DevExeSpace(), vgd_tdoh, vgd_tdo);
