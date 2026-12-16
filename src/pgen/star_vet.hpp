@@ -133,6 +133,13 @@ inline bool star_btr_ = false;
 // radiation's x1min flux L/(4 pi r_in^2) + (4/3) E v_f per column
 inline bool star_bch_ = false;
 inline bool star_chdiag_ = false;   // problem/star_bc_char_diag (test key)
+// characteristic test keys: star_bc_char_fluxmean (the inner face loses the shell mean of
+// every hydro flux but IM1), star_bc_char_advect = jm|hydro|none (star_chadv_ 0|1|2: the
+// face radiation advection velocity), star_bc_char_ghost = mean|column (star_chgc_: the
+// ghosts scaled per column as the edge, ghost E = a T_g^4); problem/star_head_diag
+// (star_hdiag_: L(r) and HSE residuals across the x1 head at cycles 0, 1)
+inline bool star_chfm_ = false, star_chgc_ = false, star_hdiag_ = false;
+inline int star_chadv_ = 0;
 inline DvceArray1D<Real> star_ce_;   // the column's E on the fine grid (as star_rho_)
 // (transmit on a star_ic_profile start without star_ic_balance: the initial state of the
 // ghosts and the edge cell, star_tbg_(m, i, 0|1) = rho, eint for i = 0 .. is, as

@@ -33,6 +33,8 @@ void StarBcKeys(ParameterInput *pin, Mesh *pm, const bool restart, StarColumn &c
   pin->GetOrAddInteger("problem","star_bc_names",2);
   // problem/star_bc_inner: wall (default; not recorded, so the key-off input is the old
   // one) | transmit (star_btr_; hydro only)
+  star_hdiag_ = pin->DoesParameterExist("problem","star_head_diag") &&
+                pin->GetBoolean("problem","star_head_diag");
   if (pin->DoesParameterExist("problem","star_bc_inner")) {
     const std::string bi = pin->GetString("problem","star_bc_inner");
     if (bi != "wall" && bi != "transmit" && bi != "characteristic") {
@@ -42,6 +44,16 @@ void StarBcKeys(ParameterInput *pin, Mesh *pm, const bool restart, StarColumn &c
     star_bch_ = (bi == "characteristic");
     if (star_bch_) {
       star_chdiag_ = pin->GetOrAddBoolean("problem","star_bc_char_diag",false);
+      star_chfm_ = pin->GetOrAddBoolean("problem","star_bc_char_fluxmean",false);
+      const std::string ca = pin->GetOrAddString("problem","star_bc_char_advect","jm");
+      const std::string cg = pin->GetOrAddString("problem","star_bc_char_ghost","mean");
+      if ((ca != "jm" && ca != "hydro" && ca != "none") ||
+          (cg != "mean" && cg != "column")) {
+        StarFatal("problem/star_bc_char_advect must be jm|hydro|none, "
+                  "star_bc_char_ghost mean|column", __FILE__, __LINE__);
+      }
+      star_chadv_ = (ca == "jm") ? 0 : ((ca == "hydro") ? 1 : 2);
+      star_chgc_ = (cg == "column");
     }
     star_btr_ = (bi == "transmit") || star_bch_;
     if (star_bch_) {
@@ -162,16 +174,62 @@ void StarWallFlux(Mesh *pm) {
   MPI_Allreduce(MPI_IN_PLACE, sa, 2, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
 #endif
   const Real fm = (sa[1] > 0.0) ? sa[0]/sa[1] : 0.0;
-  if (fm == 0.0) return;
-  const int iu = (fm > 0.0) ? is - 1 : is;
-  par_for("star_tr_flux", DevExeSpace(), 0, pmbp->nmb_thispack - 1, ks, indcs.ke, js,
-          indcs.je,
-  KOKKOS_LAMBDA(const int m, const int k, const int j) {
-    if (mbbcs.d_view(m, BoundaryFace::inner_x1) != BoundaryFlag::user) return;
-    const Real q = fm/u0(m,IDN,k,j,iu);
-    flx1(m,IDN,k,j,is) -= fm;
-    for (int n = IM1; n < nv; ++n) flx1(m,n,k,j,is) -= q*u0(m,n,k,j,iu);
-  });
+  if (star_chfm_) {
+    // star_bc_char_fluxmean: the shell mean of EVERY hydro flux but IM1 sees the wall
+    // (its mean is removed, the deviation passes): no net mass, energy (incl. the
+    // Riemann dissipation of the ghost / edge jump of the mean state) or momentum
+    // through the face; IM1 keeps its pressure as the wall's does
+    for (int n = 0; n < nv; ++n) {
+      if (n == IM1) continue;
+      Real sn = 0.0;
+      Kokkos::parallel_reduce("star_ch_fmean", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                              pmbp->nmb_thispack*nkj),
+      KOKKOS_LAMBDA(const int idx, Real &s0) {
+        const int m = idx/nkj, k = ks + (idx - m*nkj)/nj, j = js + idx%nj;
+        if (mbbcs.d_view(m, BoundaryFace::inner_x1) == BoundaryFlag::user) {
+          s0 += area1(m,k,j,is)*flx1(m,n,k,j,is);
+        }
+      }, Kokkos::Sum<Real>(sn));
+#if MPI_PARALLEL_ENABLED
+      MPI_Allreduce(MPI_IN_PLACE, &sn, 1, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+#endif
+      const Real fn = (sa[1] > 0.0) ? sn/sa[1] : 0.0;
+      par_for("star_ch_fsub", DevExeSpace(), 0, pmbp->nmb_thispack - 1, ks, indcs.ke,
+              js, indcs.je,
+      KOKKOS_LAMBDA(const int m, const int k, const int j) {
+        if (mbbcs.d_view(m, BoundaryFace::inner_x1) != BoundaryFlag::user) return;
+        flx1(m,n,k,j,is) -= fn;
+      });
+    }
+  } else if (fm != 0.0) {
+    const int iu = (fm > 0.0) ? is - 1 : is;
+    par_for("star_tr_flux", DevExeSpace(), 0, pmbp->nmb_thispack - 1, ks, indcs.ke, js,
+            indcs.je,
+    KOKKOS_LAMBDA(const int m, const int k, const int j) {
+      if (mbbcs.d_view(m, BoundaryFace::inner_x1) != BoundaryFlag::user) return;
+      const Real q = fm/u0(m,IDN,k,j,iu);
+      flx1(m,IDN,k,j,is) -= fm;
+      for (int n = IM1; n < nv; ++n) flx1(m,n,k,j,is) -= q*u0(m,n,k,j,iu);
+    });
+  }
+  if (star_bch_ && star_chadv_ == 1) {
+    // star_bc_char_advect = hydro: the face's radiation advection moves E with the gas's
+    // mass through the face, as rad_vet's interior advect_face = hydro does: velocity
+    // F_rho / rho of the upwind cell (the final, mean-removed mass flux), E the face
+    // mean of the edge cell and its ghost; L/(4 pi r^2) + (4/3) E_f v_f
+    auto ur = pmbp->pradvet->u0;
+    auto ifx = pmbp->pradvet->ifx1_lo;
+    const Real fin = star_fin_;
+    par_for("star_ch_adv", DevExeSpace(), 0, pmbp->nmb_thispack - 1, ks, indcs.ke, js,
+            indcs.je,
+    KOKKOS_LAMBDA(const int m, const int k, const int j) {
+      if (mbbcs.d_view(m, BoundaryFace::inner_x1) != BoundaryFlag::user) return;
+      const Real fr = flx1(m,IDN,k,j,is);
+      const Real vf = fr/u0(m,IDN,k,j,(fr > 0.0) ? is - 1 : is);
+      const Real ef = 0.5*(ur(m,radvet::VET_E,k,j,is) + ur(m,radvet::VET_E,k,j,is-1));
+      ifx(m,k,j) = fin + (4.0/3.0)*ef*vf;
+    });
+  }
 }
 
 //----------------------------------------------------------------------------------------
@@ -220,6 +278,8 @@ void StarBC(Mesh *pm) {
   const bool bout = star_bout_;
   const bool btr = star_btr_;
   const bool bch = star_bch_;
+  const bool chgc = star_chgc_;
+  const int chadv = star_chadv_;
   const Real arv = pmbp->pradvet->arad, fin = star_fin_;
   auto ifx = pmbp->pradvet->ifx1_lo;
   auto cce = star_ce_;
@@ -456,8 +516,8 @@ void StarBC(Mesh *pm) {
           // runaway) sees the wall, and the ghosts' background is the column scaled to
           // the shell mean at the edge cell (as the wall scales it per column)
           ea4 = ur(m,radvet::VET_E,k,j,ia);
-          sdm = dbm/dba;
-          sem = ebm/eba;
+          sdm = chgc ? da/dba : dbm/dba;   // (char_ghost = column: per column)
+          sem = chgc ? ea/eba : ebm/eba;
           const Real pt = pga + ea4/3.0, bt = pga/pt;
           const Real gg = SQR(za/da)*da/pga;
           const Real g3 = (4.0 - 3.0*bt)*(gg - 1.0)/(bt + 12.0*(gg - 1.0)*(1.0 - bt));
@@ -491,7 +551,8 @@ void StarBC(Mesh *pm) {
             // advection (4/3) E v_f at the face velocity of the outgoing wave, J-/2 (the
             // shell mean sees the wall: 0; lab frame; used by the next implicit solve,
             // RadiationVet::ifx1_lo)
-            ifx(m,k,j) = fin + (4.0/3.0)*ea4*0.5*jm;
+            if (chadv == 0) ifx(m,k,j) = fin + (4.0/3.0)*ea4*0.5*jm;
+            if (chadv == 2) ifx(m,k,j) = fin;   // (none; hydro: StarWallFlux)
           }
           uh(m,IDN,k,j,ig) = dg;
           uh(m,IM1,k,j,ig) = dg*v1;
@@ -499,6 +560,9 @@ void StarBC(Mesh *pm) {
           uh(m,IM3,k,j,ig) = dg*v3;
           uh(m,IEN,k,j,ig) = eg + keg(dg, v1, v2, v3) + dg*phicc(m,k,j,ig);
           radvet::VetFillGhost(ur, m, k, j, ig, k, j, ia, 1, 0, -1.0, cl, efl);
+          if (bch && chgc) {   // (char_ghost = column: the ghost E in LTE with its gas)
+            ur(m,radvet::VET_E,k,j,ig) = arv*SQR(SQR(eos.Temperature(dg, eg)));
+          }
         }
         continue;
       }
@@ -528,6 +592,53 @@ void StarBC(Mesh *pm) {
       }
     }
   });
+  if (star_hdiag_ && pm->use_x1_head && pm->ncycle <= 1) {
+    // problem/star_head_diag: one inner column (the first local block on the inner
+    // face, k = ks, j = js) across the x1 head and the 10 cells above it: per face
+    // r_f^2 F_r / (r_b^2 F_in) (= L/L_in; F the last solve's face energy flux, else
+    // F_0) and the HSE residual (P_i - P_i-1)/(-rho_f (phi_i - phi_i-1)) - 1, P = p + E/3
+    auto hb = Kokkos::create_mirror_view_and_copy(HostMemSpace(), mbbcs.d_view);
+    int mh = -1;
+    for (int m = 0; m <= nmb1 && mh < 0; ++m) {
+      if (hb(m, BoundaryFace::inner_x1) == BoundaryFlag::user) mh = m;
+    }
+    if (mh >= 0) {
+      const int nh = static_cast<int>(pm->fStretchRPoly[NSTRETCH_R_XHEAD_OFF]);
+      const int i1 = std::min(is + nh + 10, indcs.ie);
+      auto *pv = pmbp->pradvet;
+      const bool hpf = pv->t2pf1_ok && pv->t2pf1.extent_int(0) > 0;
+      auto pf1 = pv->t2pf1;
+      auto f0 = pv->f0x1;
+      const bool hf0 = (f0.extent_int(0) > 0);
+      const Real icc = pv->c_light/pv->chat;
+      const int ks0 = indcs.ks, js0 = indcs.js, mm = mh;
+      DvceArray2D<Real> dh("star_hdq", i1 - is + 1, 5);
+      par_for("star_hdiag", DevExeSpace(), is, i1, KOKKOS_LAMBDA(const int i) {
+        const Real d = uh(mm,IDN,ks0,js0,i);
+        const Real ke = 0.5*(SQR(uh(mm,IM1,ks0,js0,i)) + SQR(uh(mm,IM2,ks0,js0,i))
+                        + SQR(uh(mm,IM3,ks0,js0,i)))/d;
+        const Real e = uh(mm,IEN,ks0,js0,i) - ke - d*phicc(mm,ks0,js0,i);
+        dh(i-is,0) = x1fb(mm,i);
+        dh(i-is,1) = eos.Pressure(d, e) + ur(mm,radvet::VET_E,ks0,js0,i)/3.0;
+        dh(i-is,2) = d;
+        dh(i-is,3) = phicc(mm,ks0,js0,i);
+        dh(i-is,4) = hpf ? icc*pf1(mm,0,ks0,js0,i) : (hf0 ? f0(mm,ks0,js0,i) : 0.0);
+      });
+      auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), dh);
+      const Real rb = h(0,0);
+      for (int i = 0; i <= i1 - is; ++i) {
+        const Real lr = SQR(h(i,0))*h(i,4)/(SQR(rb)*fin);
+        Real hr = 0.0;
+        if (i > 0) {
+          const Real gp = -0.5*(h(i,2) + h(i-1,2))*(h(i,3) - h(i-1,3));
+          hr = (gp != 0.0) ? (h(i,1) - h(i-1,1))/gp - 1.0 : 0.0;
+        }
+        std::printf("HDIAG cycle %d i %d %s r_f %.6e L/L_in %.6e HSE %.4e rho %.4e "
+                    "P %.4e\n", pm->ncycle, i, (i == nh) ? "r_in" : "    ", h(i,0), lr,
+                    hr, h(i,2), h(i,1));
+      }
+    }
+  }
   if (!(bch && star_chdiag_)) return;
   // problem/star_bc_char_diag (test key): the inner face terms of the column whose edge
   // cell is the hottest (this rank): edge and first ghost rho, T, E, a T^4, kappa_P,
