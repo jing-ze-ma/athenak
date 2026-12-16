@@ -337,6 +337,7 @@ TaskStatus Hydro::Fluxes(Driver *pdrive, int stage) {
     for (int s = stage + 1; s <= pdrive->nexp_stages; ++s) dual.wst *= pdrive->gam0[s-1];
   }
   if (use_wellbalance_static_reconst_perturb) {
+    if (stage == 1) {hostpump::early.Finish();}   // (w0's checkpoint)
     RemoveWbVar(w0wb,w0);
   }
   // select which calculate_flux function to call based on rsolver_method

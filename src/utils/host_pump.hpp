@@ -123,6 +123,11 @@ class Pump {
 // the second stage's solve
 inline Pump early, late;
 
+inline void Finish() {
+  early.Finish();
+  late.Finish();
+}
+
 //! before a kernel of about ms milliseconds
 inline void Poke(const double ms) {
   if (!early.Waiting() && !late.Waiting()) {return;}
