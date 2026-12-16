@@ -877,10 +877,12 @@ int RadiationVet::CountUnrealizable() {
       const Real ed = (f > 0.0) ? el : er;
       const bool r2 = !(fabs(f) <= (1.0 + 1.0e-12)*x.c*ed + x.c*zero);
       if (r2) q2 += 1.0;
-      // the memory's kappa at its cap c in the last pass (MemoryUpwind)
+      // (a telegraph memory above c E_donor, where the branch has weight)
       const Real fv = x.fc[dir](m,CLF_N+3,k,j,i);
       const Real eu = x.w(m,CLW_EK,k-(fv > 0.0)*dk,j-(fv > 0.0)*dj,i-(fv > 0.0)*di);
-      if (fv != 0.0 && !(fabs(fv) <= x.c*eu)) ClampCount(x.ccnt, VET_CC_KM);
+      if (x.fc[dir](m,CLF_W,k,j,i) < 1.0 && fv != 0.0 && !(fabs(fv) <= x.c*eu)) {
+        ClampCount(x.ccnt, VET_CC_KM);
+      }
     }, Kokkos::Sum<Real>(r1), Kokkos::Sum<Real>(r2));
     n1 += r1;
     n2 += r2;

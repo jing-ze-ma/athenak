@@ -261,9 +261,8 @@ FaceMet FaceMetric(const SA &x, const int dir, const int m, const int k,
 
 //----------------------------------------------------------------------------------------
 //! \fn Real MemoryUpwind
-//! \brief the flux memory (1 - w) theta (G + d) taken implicitly upwind
-//! as q E_donor, q = memory/E_old_donor, |q| <= c, where its explicit outflow h A/V |mem|
-//! would exceed CLN_MEMUP E_old_donor.  Returns q (> 0: from L, < 0: from R), else 0
+//! \brief the telegraph branch's flux memory (1 - w) theta F_v^n, taken implicitly upwind
+//! as q E_donor, q = theta |F_v^n|/E^k_donor.  Returns q (> 0: from L, < 0: from R) or 0
 
 template <typename SA>
 KOKKOS_INLINE_FUNCTION
@@ -278,15 +277,15 @@ Real MemoryUpwind(const SA &x, const int dir, const int m, const int k,
                   const int j, const int i, const bool br = false) {
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
   if (!x.hi) {
-    // (the telegraph branch's memory theta F_v^n, always implicit upwind,
-    // kappa E_up with kappa = theta |F_v^n|/E^k_up <= theta c (|f^n| <= 1), E^k the
+    // (always implicit upwind, kappa E_up with kappa = theta |F_v^n|/E^k_up, E^k the
     // Newton iterate (the sdirk2 stages' predictor): kappa E_up = theta F_v^n to O(h^2),
-    // second order (E^n: first); br: without its 1 - w, HrBranch)
+    // second order (E^n: first).  No cap at c: where it binds step after step F_v loses
+    // an O(dt) piece each step (first order in time); where the branch has no weight, w =
+    // 1, HrFaceF keeps |F_v| <= c E_up.  br: without its 1 - w, HrBranch)
     const Real fv = x.fc[dir](m,CLF_N+3,k,j,i);
     const Real eo = (fv > 0.0) ? x.w(m,CLW_EK,kl,jl,il) : x.w(m,CLW_EK,k,j,i);
     const Real q = (br ? 1.0 : 1.0 - FaceW(x, dir, m, k, j, i))*
-                   x.fc[dir](m,CLF_TH,k,j,i)*
-                   ((eo > 0.0) ? fmin(fabs(fv)/eo, x.c) : x.c);
+                   x.fc[dir](m,CLF_TH,k,j,i)*((eo > 0.0) ? fabs(fv)/eo : x.c);
     return (fv == 0.0) ? 0.0 : ((fv > 0.0) ? q : -q);
   }
   return 0.0;

@@ -339,7 +339,7 @@ constexpr int VET_CC_Y = 0;      // sb's cut where the comoving E0 would go < 0 
 constexpr int VET_CC_YR = 1;     // the same in the rays' E0 (VetRaySource)
 constexpr int VET_CC_H = 2;      // face h+ outside [0, 1] or h- outside [-1, 0]
 constexpr int VET_CC_G = 3;      // tilted g+- cut at 1 (FaceBracket)
-constexpr int VET_CC_KM = 4;     // telegraph memory kappa at its cap c (MemoryUpwind)
+constexpr int VET_CC_KM = 4;     // telegraph memory above c E_donor, w < 1 (not cut)
 constexpr int VET_CC_TAB = 5;    // opacity table read outside its (T, rho) grid
 constexpr int VET_CC_NAN = 6;    // ... with T or rho not finite
 constexpr int VET_CC_EI = 7;     // opacity / rays' T: eint <= 0 (rays: < tfloor)

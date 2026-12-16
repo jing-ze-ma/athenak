@@ -147,7 +147,9 @@ a blend of
 - $(1-w)$ times the telegraph flux: a compact diffusion / wave flux,
   $-(c/\chi_f)\,\partial_n(\mathsf D E)$ in the optically thick limit and the wave operator in
   the thin limit (no added dissipation needed), with the advective flux $\mathbf a E$ of
-  radiation carried by the gas and the face's flux of the last step as its memory;
+  radiation carried by the gas and the branch's flux of the last step as its memory
+  (kept below $cE$ where $w = 1$ and the branch has no weight, not cut elsewhere, which would
+  cost the second order);
 - $w$ times a kinetic (upwind discrete-ordinates) flux from the rays' half ranges,
   $c\,(h^+ E_L + h^- E_R)$, which takes over where the field is anisotropic;
 - lagged terms: the off-diagonal stress, and the half ranges tilted so that the kinetic share
