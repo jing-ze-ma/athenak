@@ -9,8 +9,8 @@
 # needs problem/mlt_flux_frozen = true, mlt_closure = adaptive (mlt_relax_time 1500,
 # mlt_closure_taper 0.01: the defaults) and mlt_ramp_start = mlt_ramp_time = auto (the
 # defaults).
-# Needs a binary built with -D PROBLEM=star_vet (docs/vet_clean/BUILD.md); the production
-# launch uses double rays (Athena_VET_RAY_FLOAT off, the cmake default).
+# Needs a binary built with -D PROBLEM=star_vet -D Athena_VET_RAY_FLOAT=ON
+# (docs/vet_clean/BUILD.md; rays kept between steps in 5 bytes).
 # Memory: rays_td_old and time/dt_retry_host keep the old-step rays and the dt_retry
 # checkpoint on the GPU (faster).  If it does not fit: dt_retry_host = true first, then
 # rays_td_old = host (same output).

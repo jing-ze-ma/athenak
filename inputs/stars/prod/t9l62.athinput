@@ -8,10 +8,11 @@
 # needs problem/mlt_flux_frozen = true, mlt_closure = adaptive (mlt_relax_time 1500,
 # mlt_closure_taper 0.01: the defaults) and mlt_ramp_start = mlt_ramp_time = auto (the
 # defaults).
-# Needs a binary built with -D PROBLEM=star_vet (docs/vet_clean/BUILD.md); the production
-# launch uses double rays (Athena_VET_RAY_FLOAT off, the cmake default).
-# Memory: rays_td_old = host and time/dt_retry_host = true keep the old-step rays and
-# the dt_retry checkpoint in host memory (about 12 GB less per GPU, same output).
+# Needs a binary built with -D PROBLEM=star_vet -D Athena_VET_RAY_FLOAT=ON
+# (docs/vet_clean/BUILD.md; rays kept between steps in 5 bytes).
+# Memory: rays_td_old and time/dt_retry_host keep the old-step rays and the dt_retry
+# checkpoint on the GPU (faster).  If it does not fit: dt_retry_host = true first, then
+# rays_td_old = host (same output).
 # The production launch runs this deck from the column docs/handover/fullset_1216 (branch
 # bsg-files-1009): ic_t9l62_LIC_deepP.txt, md5 53a6d87ad2bd0a4d62dd6cb30e392993.
 # Key meanings: docs/vet_clean/KEYS.md.  Restart rule: docs/vet_clean/RUN.md.
@@ -49,7 +50,7 @@ nx2 = 128
 nx3 = 128
 
 <time>
-dt_retry_host = true      # dt_retry checkpoint in host memory
+dt_retry_host = false   # dt_retry checkpoint in GPU memory
 nlim = -1
 tlim = 2.682e6
 ndiag = 50
@@ -71,7 +72,7 @@ merge_lat_rc = 1.6850984345e+12
 merge_lat_f = 2
 <rad_vet>
 face_in = true         # a thin cell shines into a thick neighbour from their face (bubble energy)
-rays_td_old = host        # old-step rays in host memory
+rays_td_old = device   # old-step rays in GPU memory
 floorcap_v                 = 3e7
 floorcap_rho               = 1e-14
 c_light                    = 2.99792458e10
