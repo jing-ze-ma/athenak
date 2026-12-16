@@ -66,7 +66,8 @@ void RadiationVet::InitArrays() {
   int n3 = (indcs.nx3 > 1) ? (indcs.nx3 + 2*indcs.ng) : 1;
   int nmb = pmy_pack->nmb_thispack;
   if (!cln_cip) {
-    RV_REALLOC(cln_s, nmb, NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, true),
+    RV_REALLOC(cln_s, nmb, NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, true) +
+                           (cln_fin ? CLN_NFI : 0),
                     n3, n2, n1);
   }
   if (cln_phic.extent_int(0) != nmb) {
@@ -299,6 +300,7 @@ SolveArgs RadiationVet::MakeArgs() {
   x.fsf = cln_fsf;
   x.fdb = cln_fdb;
   x.ftd = cln_ftd;
+  x.fin = cln_fin;
   x.x1w = pmy_pack->pmesh->X1Uneven();
   x.x2w = pmy_pack->pmesh->use_grid_stretch_theta;
   x.ys = !x.cub && cln_ysum;

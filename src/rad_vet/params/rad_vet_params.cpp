@@ -268,6 +268,13 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // that term's weight b times 1/(1 + (tau_d/t0)^4), continuous (each exposed face of
     // a staircase corner cell otherwise emits the full plane-parallel flux: sqrt(2) on a
     // 45 degree surface, IDORT2 cylinder)
+    // face_in (read only when named, false = off): the flux a thin cell sends back into a
+    // thick neighbour at their face, not at its centre (RayFaceIn): beside a staircase of
+    // thick cells the centre misses a third of it (3-D opaque spheres: E 10-13 % high)
+    if (named("face_in")) cln_fin = pin->GetBoolean("rad_vet","face_in");
+    if (cln_fin && global_variable::restart_run) {
+      RadVetFatal("<rad_vet>/face_in: not in the restart files yet; start fresh");
+    }
     if (named("face_thick_depth")) {
       cln_ftd = pin->GetReal("rad_vet","face_thick_depth");
       if (!std::isfinite(cln_ftd)) RadVetFatal("<rad_vet>/face_thick_depth: finite");
