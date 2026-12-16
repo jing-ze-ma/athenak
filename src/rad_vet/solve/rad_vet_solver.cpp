@@ -264,10 +264,10 @@ void RadiationVet::FaceBracket() {
         const Real bl = SQR(expm1(-tg[0]))*exp(-tg[1]);
         const Real br = SQR(expm1(-tg[1]))*exp(-tg[0]);
         if (jl > 0.0) {
-          x.fc[dir](m,CLF_HP,k,j,i) = fmin(gp + br*x.cs(m,f0+sl,k-dk,j-dj,i-di), 1.0);
+          x.fc[dir](m,CLF_HP,k,j,i) = fmax(gp + br*x.cs(m,f0+sl,k-dk,j-dj,i-di), 0.0);
         }
         if (jr > 0.0) {
-          x.fc[dir](m,CLF_HM,k,j,i) = fmax(gm - bl*x.cs(m,f0+sr,k,j,i), -1.0);
+          x.fc[dir](m,CLF_HM,k,j,i) = fmin(gm - bl*x.cs(m,f0+sr,k,j,i), 0.0);
         }
       }
     });

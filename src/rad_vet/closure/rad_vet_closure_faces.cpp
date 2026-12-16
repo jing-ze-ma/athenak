@@ -141,6 +141,9 @@ void RadiationVet::FaceHalf(const DvceArray2D<Real> &dv, const int o,
   }
 }
 
+// RayFaceIn's largest half range over E: reached only while E < 1e-3 of the thick cell's
+constexpr Real kFaceInMax = 100.0;
+
 //----------------------------------------------------------------------------------------
 //! \fn Real Contrast
 //! \brief weight of an emitting cell of half depth tt beside one of half depth tr: 1 for
@@ -250,8 +253,9 @@ void RadiationVet::RayFaceIn() {
     }
     for (int s = 0; s < 2*x.nf; ++s) {
       if (!on[s]) {continue;}
-      const Real hr = fabs(cs(m,((s%2) ? CLN_HP : CLN_HM) + s/2,k,j,i));
-      cs(m,f0+s,k,j,i) = fmin(sa[s]/en - sc[s]/jr, 1.0 - hr);
+      // (over R's E, not limited at 1: the light passes R, it can exceed what a dark R
+      // holds, and a limit there is a kink in time, order 1.5; kFaceInMax: R = 0)
+      cs(m,f0+s,k,j,i) = fmin(sa[s]/en, kFaceInMax) - sc[s]/jr;
     }
   }, Kokkos::Sum<int, DevMemSpace>(cln_fin_n));
   if (cln_verbose > 0) {
