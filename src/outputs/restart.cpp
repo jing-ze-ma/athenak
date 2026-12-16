@@ -612,7 +612,8 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
     // cln_k1ok, as bits 2 and 4)
     const bool cl = (pradvet != nullptr);
     const std::int32_t hdr[2] = {(nt2 > 0) ? (cl ? radvet::kVetRstVersion : 1) +
-                                 (t2f.empty() ? 0 : radvet::kRstFltBit) : 0,
+                                 (t2f.empty() ? 0 : radvet::kRstFltBit) +
+                                 (out_params.compress ? radvet::kRstPackBit : 0) : 0,
                                  static_cast<std::int32_t>(nt2s)};
     Real hv[3] = {0.0, 0.0, 0.0};
     if (pradvet != nullptr) {
@@ -1092,6 +1093,10 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
   // write cell-centered variables in parallel
   IOWrapperSizeT offset_myrank = (step1size + step2size + step3size
                                   + sizeof(IOWrapperSizeT));
+  // <output>/compress: the writes below are noted, packed and written by PackFlush (same
+  // offsets; io_wrapper.hpp)
+  if (out_params.compress) resfile.PackBegin(offset_myrank, single_file_per_rank);
+  resfile.PackShape(nout1, nout2, nout3);
 
   if (!single_file_per_rank) {
     offset_myrank += data_size*(pm->gids_eachrank[global_variable::my_rank]);
@@ -1364,6 +1369,7 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
       }
     };
     {
+      resfile.PackShape(nout1+1, nout2, nout3);
       for (int m=0;  m<noutmbs_max; ++m) {
         if (m < noutmbs_min) {
           auto mbptr = Kokkos::subview(outarray_vetf, m, Kokkos::ALL, Kokkos::ALL,
@@ -1395,15 +1401,18 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
       myoffset = offset_myrank;
     }
     if (pradvet->trans_on) {
+      resfile.PackShape(nout1, nout2+1, nout3);
       wrface(outarray_vetf2);
       offset_myrank += nout1*(nout2+1)*nout3*sizeof(Real);   // rad_vet f0x2
       myoffset = offset_myrank;
       if (pradvet->trans_x3) {
+        resfile.PackShape(nout1, nout2, nout3+1);
         wrface(outarray_vetf3);
         offset_myrank += nout1*nout2*(nout3+1)*sizeof(Real);   // rad_vet f0x3
         myoffset = offset_myrank;
       }
     }
+    resfile.PackShape(nout1, nout2, nout3);
   }
 
   if (pturb != nullptr) {
@@ -1561,6 +1570,7 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
         write_wtemp(Kokkos::subview(a, Kokkos::ALL, c, Kokkos::ALL, Kokkos::ALL,
                                     Kokkos::ALL), what);
       }
+      resfile.PackFlush();
       prog(what);
       return;
     }
@@ -1581,6 +1591,12 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
       pk(t, wq[q][0], wq[q][1]);
     };
     if (st && !wq.empty()) {pack(0);}
+    int nflush = static_cast<int>(wq.size());   // (a packed file: each on every rank)
+#if MPI_PARALLEL_ENABLED
+    if (resfile.Packed() && !single_file_per_rank) {
+      MPI_Allreduce(MPI_IN_PLACE, &nflush, 1, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
+    }
+#endif
     for (int iq=0; iq<static_cast<int>(wq.size()); ++iq) {
       const int m = wq[iq][0], w0 = wq[iq][1];
       if (st) {
@@ -1632,6 +1648,22 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
           exit(EXIT_FAILURE);
         }
         p = gb.data();
+        for (int c = w0; c < c1 && resfile.Packed(); ++c) {
+          const auto &b = t2bx[c];
+          if (BoxCells(b) == 0) continue;
+          resfile.PackAdd(p + (t2o[c] - o), (!t2f.empty() && t2f[c]) ?
+                          sizeof(float) : sizeof(Real), b.hi[2] - b.lo[2] + 1,
+                          b.hi[1] - b.lo[1] + 1, b.hi[0] - b.lo[0] + 1,
+                          offset_myrank + m*data_size + t2o[c]*sizeof(Real));
+        }
+      }
+      if (resfile.Packed()) {
+        if (!bx) {
+          resfile.Write_any_type_at(p, cw, offset_myrank + m*data_size + o*sizeof(Real),
+                                    "Real", single_file_per_rank);
+        }
+        resfile.PackFlush();
+        continue;
       }
       for (IOWrapperSizeT q=0; q<cw; q+=(IOWrapperSizeT{1} << 27)) {
         const IOWrapperSizeT c = std::min(cw - q, IOWrapperSizeT{1} << 27);
@@ -1645,10 +1677,14 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
         }
       }
     }
+    for (int iq=static_cast<int>(wq.size()); iq<nflush && resfile.Packed(); ++iq) {
+      resfile.PackFlush();
+    }
     offset_myrank += (bx ? nt2s : n)*ncell*sizeof(Real);
     myoffset = offset_myrank;
     prog(what);
   };
+  resfile.PackFlush();
   prog("the cell and face variables");
   if (wt_hyd) { write_wtemp(outarray_wth, "hydro"); }
   if (wt_mhd) { write_wtemp(outarray_wtm, "mhd"); }

@@ -125,6 +125,7 @@ import warnings
 
 # Numerical modules
 import numpy as np
+from athpack import open_binary  # (packed files too)
 
 # Load plotting modules
 import matplotlib
@@ -176,7 +177,7 @@ def main(**kwargs):
     derived_dependencies = set_derived_dependencies()
 
     # Read data
-    with open(kwargs['data_file'], 'rb') as f:
+    with open_binary(kwargs['data_file']) as f:
 
         # Get file size
         f.seek(0, 2)

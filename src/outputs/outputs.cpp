@@ -274,6 +274,9 @@ Outputs::Outputs(ParameterInput *pin, Mesh *pm) {
       } else if (opar.file_type.compare("bin") == 0) {
         opar.single_file_per_rank = pin->GetOrAddBoolean(opar.block_name,
           "single_file_per_rank", false);
+        // (read only when named)
+        opar.compress = pin->DoesParameterExist(opar.block_name, "compress") &&
+                        pin->GetBoolean(opar.block_name, "compress");
         pnode = new MeshBinaryOutput(pin,pm,opar);
         pout_list.insert(pout_list.begin(),pnode);
       } else if (opar.file_type.compare("cart") == 0) {
@@ -287,6 +290,9 @@ Outputs::Outputs(ParameterInput *pin, Mesh *pm) {
       // output types are up-to-date in restart file
         opar.single_file_per_rank = pin->GetOrAddBoolean(opar.block_name,
           "single_file_per_rank", false);
+        // (read only when named)
+        opar.compress = pin->DoesParameterExist(opar.block_name, "compress") &&
+                        pin->GetBoolean(opar.block_name, "compress");
         pnode = new RestartOutput(pin,pm,opar);
         pout_list.push_back(pnode);
         num_rst++;
