@@ -4,7 +4,7 @@ flowchart TD
   set["What is iterated, tolerances<br/>PassSetup, rad_vet_newton.cpp"]
   fp["First iterate: E, gas T, opacity, drag, donors<br/>FirstPass, rad_vet_newton.cpp"]
   cl{"Closure or opacity due?<br/>PassClosure, rad_vet_newton.cpp"}
-  ncl["Closure of the iterate (rays at the second pass of stage 1)<br/>ClosureIterate, rad_vet_closure.cpp"]
+  ncl["Closure of the iterate (rays at the second pass of stage 2)<br/>ClosureIterate, rad_vet_closure.cpp"]
   op["Opacity of the iterate<br/>StageOpacity, rad_vet_newton.cpp"]
   rhs["Right-hand side, advective coefficients<br/>RightHandSide, rad_vet_rhs.cpp"]
   pc["Operator and preconditioner<br/>PreconditionerSetup, rad_vet_solver.cpp"]

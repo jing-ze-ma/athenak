@@ -20,23 +20,23 @@
 </g>
 <g id="node3" class="node">
 <polygon fill="#eef4f7" stroke="#31586b" points="637,-868.98 413,-868.98 413,-832.98 637,-832.98 637,-868.98"/>
-<text text-anchor="start" x="423" y="-853.38" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Stage 1: moments of the last step</text>
+<text text-anchor="start" x="423" y="-853.38" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Stage 2: moments of the last step</text>
 <text text-anchor="start" x="439" y="-842.98" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">ClosureExtrap, rad_vet_closure.cpp</text>
 </g>
 <g id="edge3" class="edge">
 <path fill="none" stroke="#4a6674" d="M590.72,-904.9C578.35,-894.94 564.04,-883.42 551.94,-873.67"/>
 <polygon fill="#4a6674" stroke="#4a6674" points="553.18,-871.53 546.19,-869.05 550.11,-875.34 553.18,-871.53"/>
-<text text-anchor="middle" x="602.5" y="-884.18" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;stage 1 </text>
+<text text-anchor="middle" x="602.5" y="-884.18" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;stage 2 </text>
 </g>
 <g id="node5" class="node">
 <polygon fill="#eef4f7" stroke="#31586b" points="906,-724.98 702,-724.98 702,-688.98 906,-688.98 906,-724.98"/>
-<text text-anchor="start" x="712" y="-709.38" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Stage 2: line in time, no sweep</text>
+<text text-anchor="start" x="712" y="-709.38" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Stage 1: line in time, no sweep</text>
 <text text-anchor="start" x="718" y="-698.98" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">ClosureExtrap, rad_vet_closure.cpp</text>
 </g>
 <g id="edge6" class="edge">
 <path fill="none" stroke="#4a6674" d="M670.1,-904.83C717.08,-879.57 784.39,-834.66 814,-772.98 820.13,-760.22 817.97,-744.56 814.12,-731.82"/>
 <polygon fill="#4a6674" stroke="#4a6674" points="816.4,-730.92 811.85,-725.07 811.76,-732.49 816.4,-730.92"/>
-<text text-anchor="middle" x="795.5" y="-848.18" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;stage 2 </text>
+<text text-anchor="middle" x="795.5" y="-848.18" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;stage 1 </text>
 </g>
 <g id="node6" class="node">
 <polygon fill="#eef4f7" stroke="#31586b" points="1087.5,-628.98 804.5,-628.98 804.5,-592.98 1087.5,-592.98 1087.5,-628.98"/>
@@ -59,7 +59,7 @@
 </g>
 <g id="node4" class="node">
 <polygon fill="#eef4f7" stroke="#31586b" points="532,-772.98 186,-772.98 186,-736.98 532,-736.98 532,-772.98"/>
-<text text-anchor="start" x="196" y="-757.38" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Second pass: rays&#39; stage 1 from I^n at the first iterate</text>
+<text text-anchor="start" x="196" y="-757.38" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Second pass: rays&#39; BDF2 step from I^n and I^n&#45;1</text>
 <text text-anchor="start" x="272.5" y="-746.98" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">ClosureIterate, rad_vet_closure.cpp</text>
 </g>
 <g id="edge4" class="edge">
@@ -85,7 +85,7 @@
 </g>
 <g id="node7" class="node">
 <polygon fill="#eef4f7" stroke="#31586b" points="804,-772.98 552,-772.98 552,-736.98 804,-736.98 804,-772.98"/>
-<text text-anchor="start" x="562" y="-757.38" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Step accepted: the rays&#39; step from I^n</text>
+<text text-anchor="start" x="562" y="-757.38" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Backward&#45;Euler step accepted: from I^n</text>
 <text text-anchor="start" x="590.5" y="-746.98" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">HrTdAccept, rad_vet_closure_td.cpp</text>
 </g>
 <g id="edge10" class="edge">
@@ -141,7 +141,7 @@
 </g>
 <g id="node14" class="node">
 <polygon fill="#eef4f7" stroke="#31586b" points="464,-313 182,-313 182,-277 464,-277 464,-313"/>
-<text text-anchor="start" x="192" y="-297.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Ray state: I^0, the stage&#45;1 vector or I^n+1</text>
+<text text-anchor="start" x="192" y="-297.4" font-family="Helvetica,Arial,sans-serif" font-size="12.00" fill="#15232b">Ray state: I^0 or I^n+1</text>
 <text text-anchor="start" x="240" y="-287" font-family="Helvetica,Arial,sans-serif" font-size="10.00" fill="#3d5866">HrTdKeep, rad_vet_closure_td.cpp</text>
 </g>
 <g id="edge15" class="edge">
@@ -208,7 +208,7 @@
 <g id="edge25" class="edge">
 <path fill="none" stroke="#4a6674" d="M554,-71.97C509.54,-61.59 452.69,-48.33 407.02,-37.67"/>
 <polygon fill="#4a6674" stroke="#4a6674" points="407.45,-35.25 400.07,-36.05 406.33,-40.03 407.45,-35.25"/>
-<text text-anchor="middle" x="521.5" y="-51.2" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;stage 1 </text>
+<text text-anchor="middle" x="521.5" y="-51.2" font-family="Helvetica,Arial,sans-serif" font-size="11.00" fill="#15232b"> &#160;stage 2 </text>
 </g>
 </g>
 </svg>
