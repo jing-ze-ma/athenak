@@ -592,11 +592,16 @@ void StarBC(Mesh *pm) {
       }
     }
   });
-  if (star_hdiag_ && pm->use_x1_head && pm->ncycle <= 1) {
+  if (star_hdiag_ && pm->use_x1_head && pm->ncycle <= 5) {
     // problem/star_head_diag: one inner column (the first local block on the inner
-    // face, k = ks, j = js) across the x1 head and the 10 cells above it: per face
-    // r_f^2 F_r / (r_b^2 F_in) (= L/L_in; F the last solve's face energy flux, else
-    // F_0) and the HSE residual (P_i - P_i-1)/(-rho_f (phi_i - phi_i-1)) - 1, P = p + E/3
+    // face, k = ks, j = js) across the x1 head and the 3 cells above it, cycles 0-5.
+    // Per face: L/L_in of the face flux F_0 (f0x1) and of the stage t2pf1, the HSE
+    // residual (P_i - P_i-1)/(-rho_f (phi_i - phi_i-1)) - 1 (P = p + E/3). Per cell, the
+    // radial accelerations / g in the sp face-sum form, face values linear in r between
+    // the centres: a_P = [-(A+ p+ - A- p-) + p_c (A+ - A-)]/(rho V) (gas), a_rad the same
+    // with E/3 (thick isotropic radiation force), a_g = -dPhi/dr (true Phi), a_ref =
+    // -d(Phi_wb - Phi)/dr (the wb_arad reference force inside the WB gravity), their sum
+    // a_P + a_g + a_rad, and v_r (the measured acceleration: dv_r/dt between cycles)
     auto hb = Kokkos::create_mirror_view_and_copy(HostMemSpace(), mbbcs.d_view);
     int mh = -1;
     for (int m = 0; m <= nmb1 && mh < 0; ++m) {
@@ -604,52 +609,65 @@ void StarBC(Mesh *pm) {
     }
     if (mh >= 0) {
       const int nh = static_cast<int>(pm->fStretchRPoly[NSTRETCH_R_XHEAD_OFF]);
-      const int i1 = std::min(is + nh + 10, indcs.ie);
+      const int i1 = std::min(is + nh + 3, indcs.ie);
       auto *pv = pmbp->pradvet;
       const bool hpf = pv->t2pf1_ok && pv->t2pf1.extent_int(0) > 0;
       auto pf1 = pv->t2pf1;
       auto f0 = pv->f0x1;
       const bool hf0 = (f0.extent_int(0) > 0);
+      const bool hwb = (pwc.extent_int(0) > 0);
       const Real icc = pv->c_light/pv->chat;
-      const int ks0 = indcs.ks, js0 = indcs.js, mm = mh;
-      auto opv = pv->opac;
-      const Real arh = pv->arad, clh = pv->c_light;
-      DvceArray2D<Real> dh("star_hdq", i1 - is + 1, 9);
-      par_for("star_hdiag", DevExeSpace(), is, i1, KOKKOS_LAMBDA(const int i) {
+      const int ks0 = indcs.ks, js0 = indcs.js, mm = mh, i0 = is - 1;
+      auto ar1 = pmbp->pcoord->area.x1f;
+      auto vlm = pmbp->pcoord->volume;
+      DvceArray2D<Real> dh("star_hdq", i1 - i0 + 2, 12);
+      par_for("star_hdiag", DevExeSpace(), i0, i1 + 1, KOKKOS_LAMBDA(const int i) {
         const Real d = uh(mm,IDN,ks0,js0,i);
         const Real ke = 0.5*(SQR(uh(mm,IM1,ks0,js0,i)) + SQR(uh(mm,IM2,ks0,js0,i))
                         + SQR(uh(mm,IM3,ks0,js0,i)))/d;
         const Real e = uh(mm,IEN,ks0,js0,i) - ke - d*phicc(mm,ks0,js0,i);
-        dh(i-is,0) = x1fb(mm,i);
-        dh(i-is,1) = eos.Pressure(d, e) + ur(mm,radvet::VET_E,ks0,js0,i)/3.0;
-        dh(i-is,2) = d;
-        dh(i-is,3) = phicc(mm,ks0,js0,i);
-        dh(i-is,4) = hpf ? icc*pf1(mm,0,ks0,js0,i) : (hf0 ? f0(mm,ks0,js0,i) : 0.0);
-        dh(i-is,5) = ur(mm,radvet::VET_E,ks0,js0,i);
-        dh(i-is,6) = arh*SQR(SQR(eos.Temperature(d, e)));
-        dh(i-is,7) = opv(mm,radvet::VET_OP_T,ks0,js0,i);
-        dh(i-is,8) = x1v(mm,i);
+        dh(i-i0,0) = x1fb(mm,i);
+        dh(i-i0,1) = eos.Pressure(d, e);
+        dh(i-i0,2) = d;
+        dh(i-i0,3) = phicc(mm,ks0,js0,i);
+        dh(i-i0,4) = hpf ? icc*pf1(mm,0,ks0,js0,i) : 0.0;
+        dh(i-i0,5) = ur(mm,radvet::VET_E,ks0,js0,i);
+        dh(i-i0,6) = hf0 ? f0(mm,ks0,js0,i) : 0.0;
+        dh(i-i0,7) = hwb ? pwc(mm,ks0,js0,i) : phicc(mm,ks0,js0,i);
+        dh(i-i0,8) = x1v(mm,i);
+        dh(i-i0,9) = ar1(mm,ks0,js0,i);
+        dh(i-i0,10) = vlm(mm,ks0,js0,i);
+        dh(i-i0,11) = uh(mm,IM1,ks0,js0,i)/d;
       });
       auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), dh);
-      const Real rb = h(0,0);
-      for (int i = 0; i <= i1 - is; ++i) {
-        const Real lr = SQR(h(i,0))*h(i,4)/(SQR(rb)*fin);
+      const int rb0 = 1;   // (row of cell is, face is)
+      auto qf = [&](const int c, const int r) {   // value at face r, linear in r
+        const Real w = (h(r,0) - h(r-1,8))/(h(r,8) - h(r-1,8));
+        return h(r-1,c) + w*(h(r,c) - h(r-1,c));
+      };
+      const Real rb = h(rb0,0);
+      for (int r = rb0; r <= i1 - i0; ++r) {
+        const int i = r - rb0;
+        const Real lf = SQR(h(r,0))*h(r,6)/(SQR(rb)*fin);
+        const Real lp = SQR(h(r,0))*h(r,4)/(SQR(rb)*fin);
         Real hr = 0.0;
-        if (i > 0) {
-          const Real gp = -0.5*(h(i,2) + h(i-1,2))*(h(i,3) - h(i-1,3));
-          hr = (gp != 0.0) ? (h(i,1) - h(i-1,1))/gp - 1.0 : 0.0;
+        if (r > rb0) {
+          const Real gp = -0.5*(h(r,2) + h(r-1,2))*(h(r,3) - h(r-1,3));
+          const Real dp = h(r,1) + h(r,5)/3.0 - h(r-1,1) - h(r-1,5)/3.0;
+          hr = (gp != 0.0) ? dp/gp - 1.0 : 0.0;
         }
-        // (diffusion estimate of the face flux, D = 1/3, depth-weighted face chi)
-        Real ld = 0.0;
-        if (i > 0) {
-          const Real dl = h(i,0) - h(i-1,8), dr = h(i,8) - h(i,0);
-          const Real chf = (h(i-1,7)*dl + h(i,7)*dr)/(dl + dr);
-          ld = SQR(h(i,0))*(-clh*(h(i,5) - h(i-1,5))/(3.0*chf*(dl + dr)))/(SQR(rb)*fin);
-        }
-        std::printf("HDIAG cycle %d i %d %s r_f %.6e L/L_in %.6e HSE %.4e rho %.4e "
-                    "P %.4e L_diff/L_in %.4e E %.6e aT4 %.6e chi %.4e\n", pm->ncycle, i,
-                    (i == nh) ? "r_in" : "    ", h(i,0), lr, hr, h(i,2), h(i,1), ld,
-                    h(i,5), h(i,6), h(i,7));
+        const Real ap_ = h(r+1,9), am_ = h(r,9), iv = 1.0/(h(r,10)*h(r,2));
+        const Real dr = h(r+1,0) - h(r,0);
+        const Real aP = (-(ap_*qf(1,r+1) - am_*qf(1,r)) + h(r,1)*(ap_ - am_))*iv;
+        const Real aR = (-(ap_*qf(5,r+1) - am_*qf(5,r)) + h(r,5)*(ap_ - am_))*iv/3.0;
+        const Real aG = -(qf(3,r+1) - qf(3,r))/dr;
+        const Real aF = -((qf(7,r+1) - qf(3,r+1)) - (qf(7,r) - qf(3,r)))/dr;
+        const Real g = fabs(aG);
+        std::printf("HDIAG cycle %d t %.10e i %d %s r_f %.6e L_F0/L_in %.6e "
+                    "L_pf1/L_in %.6e HSE %.4e | cell rho %.4e v_r %.6e a/g: P %.6e "
+                    "rad %.6e grav %.6e ref %.6e sum %.6e g %.6e\n", pm->ncycle,
+                    pm->time, i, (i == nh) ? "r_in" : "    ", h(r,0), lf, lp, hr,
+                    h(r,2), h(r,11), aP/g, aR/g, aG/g, aF/g, (aP + aR + aG)/g, g);
       }
     }
   }
