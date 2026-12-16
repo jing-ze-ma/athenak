@@ -371,18 +371,17 @@ void RadiationVet::PreconditionerSetup() {
   }
   x.fwc = true;
   const SolveArgs *px = DevArgs(x, 0);
-  // the operator's rows (ApplyOperator)
+  // the operator's rows (ApplyOperator) and the preconditioner's, one pass over the
+  // face weights (cln_stencil and cln_pcsetup in one kernel)
   auto st = cln_st;
-  SolveFor<0, 3>("cln_stencil", nmb1, ks, ke, js, je, is, ie,
+  SolveFor<0, 3>("cln_pcsetup", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const SolveArgs &x = *px;   // (in device memory: no per-thread copy)
-    Real c[CLN_ST];
-    StencilRow(x, m, k, j, i, c);
-    for (int s = 0; s < CLN_ST; ++s) st(m,s,k-ks,j-js,i-is) = c[s];
-  });
-  par_for("cln_pcsetup", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const SolveArgs &x = *px;   // (in device memory: no per-thread copy)
+    {
+      Real c[CLN_ST];
+      StencilRow(x, m, k, j, i, c);
+      for (int s = 0; s < CLN_ST; ++s) st(m,s,k-ks,j-js,i-is) = c[s];
+    }
     Real al_p, ar_p, al_m, ar_m;
     // (the pass's face weights, CLF_QL: FaceWeights' x.fwc read, without its body)
     auto qw = [&](const int d, const int kf, const int jf, const int iff, Real &al,
