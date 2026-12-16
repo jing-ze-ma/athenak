@@ -587,6 +587,7 @@ class RadiationVet {
   void Time2FctHalo(const int c);
   // closure components in the restart (extrap history) in RstSlot order
   int RstNq() const;
+  int RstCs(const int n) const;
   // ray intensity channels of the restart: cln_fvi (cs), the top shell (cln_scmem), I^n
   int RstNfv() const;
   bool RstCssc() const {return cln_cssc;}   // the cubed sphere's sc-ray channels
@@ -671,7 +672,9 @@ class RadiationVet {
   bool cln_fsf = false;         // face_surface
   bool cln_fdb = false;         // face_donor_both
   Real cln_ftd = 0.0;           // face_thick_depth (0: off)
-  bool cln_fin = false;         // face_in
+  bool cln_fin = false;         // face_in; _rst: the run that wrote the restart file;
+  bool cln_fin_rst = false;     //   _ch: its channels per closure record (RstNq)
+  int cln_fin_ch = 0;
   Kokkos::View<int, DevMemSpace> cln_fin_n;   // cells the last RayFaceIn worked on
   void RayFaceIn();
   Real cln_raymin = 1.0e-3;     // closure_ray_min: centre of the rays' closure share

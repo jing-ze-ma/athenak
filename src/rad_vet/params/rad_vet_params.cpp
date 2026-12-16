@@ -272,8 +272,14 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // thick neighbour at their face, not at its centre (RayFaceIn): beside a staircase of
     // thick cells the centre misses a third of it (3-D opaque spheres: E 10-13 % high)
     if (named("face_in")) cln_fin = pin->GetBoolean("rad_vet","face_in");
-    if (cln_fin && global_variable::restart_run) {
-      RadVetFatal("<rad_vet>/face_in: not in the restart files yet; start fresh");
+    cln_fin_ch = cln_fin ? CLN_NFI : 0;
+    for (auto &b : pin->block) {
+      if (b.block_name != "rad_vet") continue;
+      for (auto &l : b.line) {
+        if (l.param_name == "face_in" && !l.rst.empty()) {
+          cln_fin_rst = ParameterInput::SameValue(l.rst, "true");
+        }
+      }
     }
     if (named("face_thick_depth")) {
       cln_ftd = pin->GetReal("rad_vet","face_thick_depth");
