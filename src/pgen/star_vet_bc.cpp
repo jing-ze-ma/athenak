@@ -612,7 +612,9 @@ void StarBC(Mesh *pm) {
       const bool hf0 = (f0.extent_int(0) > 0);
       const Real icc = pv->c_light/pv->chat;
       const int ks0 = indcs.ks, js0 = indcs.js, mm = mh;
-      DvceArray2D<Real> dh("star_hdq", i1 - is + 1, 5);
+      auto opv = pv->opac;
+      const Real arh = pv->arad, clh = pv->c_light;
+      DvceArray2D<Real> dh("star_hdq", i1 - is + 1, 9);
       par_for("star_hdiag", DevExeSpace(), is, i1, KOKKOS_LAMBDA(const int i) {
         const Real d = uh(mm,IDN,ks0,js0,i);
         const Real ke = 0.5*(SQR(uh(mm,IM1,ks0,js0,i)) + SQR(uh(mm,IM2,ks0,js0,i))
@@ -623,6 +625,10 @@ void StarBC(Mesh *pm) {
         dh(i-is,2) = d;
         dh(i-is,3) = phicc(mm,ks0,js0,i);
         dh(i-is,4) = hpf ? icc*pf1(mm,0,ks0,js0,i) : (hf0 ? f0(mm,ks0,js0,i) : 0.0);
+        dh(i-is,5) = ur(mm,radvet::VET_E,ks0,js0,i);
+        dh(i-is,6) = arh*SQR(SQR(eos.Temperature(d, e)));
+        dh(i-is,7) = opv(mm,radvet::VET_OP_T,ks0,js0,i);
+        dh(i-is,8) = x1v(mm,i);
       });
       auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), dh);
       const Real rb = h(0,0);
@@ -633,9 +639,17 @@ void StarBC(Mesh *pm) {
           const Real gp = -0.5*(h(i,2) + h(i-1,2))*(h(i,3) - h(i-1,3));
           hr = (gp != 0.0) ? (h(i,1) - h(i-1,1))/gp - 1.0 : 0.0;
         }
+        // (diffusion estimate of the face flux, D = 1/3, depth-weighted face chi)
+        Real ld = 0.0;
+        if (i > 0) {
+          const Real dl = h(i,0) - h(i-1,8), dr = h(i,8) - h(i,0);
+          const Real chf = (h(i-1,7)*dl + h(i,7)*dr)/(dl + dr);
+          ld = SQR(h(i,0))*(-clh*(h(i,5) - h(i-1,5))/(3.0*chf*(dl + dr)))/(SQR(rb)*fin);
+        }
         std::printf("HDIAG cycle %d i %d %s r_f %.6e L/L_in %.6e HSE %.4e rho %.4e "
-                    "P %.4e\n", pm->ncycle, i, (i == nh) ? "r_in" : "    ", h(i,0), lr,
-                    hr, h(i,2), h(i,1));
+                    "P %.4e L_diff/L_in %.4e E %.6e aT4 %.6e chi %.4e\n", pm->ncycle, i,
+                    (i == nh) ? "r_in" : "    ", h(i,0), lr, hr, h(i,2), h(i,1), ld,
+                    h(i,5), h(i,6), h(i,7));
       }
     }
   }
