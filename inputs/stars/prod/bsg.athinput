@@ -4,6 +4,8 @@
 # BUILD (UNIFIED 12-15): production binary with -D PROBLEM=star_vet
 #   -D Athena_VET_RAY_FLOAT=ON (float ray storage, docs/vet_clean/BUILD.md);
 #   the cmake default stays OFF (double) for the test suite.
+# MEMORY (MEMBAND 12-16): rad_vet/rays_td_old = host and time/dt_retry_host = true keep
+#   the old-step rays and the dt_retry checkpoint in host memory (less device memory; MEMBAND: same output).
 # SLIM deck (CLEANUP 12-14): decks/bsg.athinput with every key at the code default
 # of the cleanup branch removed (list: bsg.dropped.txt); bitwise to the full deck.
 # ICREBUILD 12-14 production deck: final_1209 bsg with the keys the tip FATALs on (removed)
@@ -94,6 +96,7 @@ nx1 = 64   # PRODC (was: 256)
 nx2 = 64   # PRODC (was: 128   # FRESHPREP)
 nx3 = 64   # PRODC (was: 128   # FRESHPREP)
 <time>
+dt_retry_host              = true      # MEMBAND 12-16: checkpoint in host memory
 nlim = -1   # PRODC (was: 50   # FRESHPREP)
 tlim = 4.9248e6   # PRODC (was: 1e30   # FRESHPREP)
 ndiag = 10   # PRODC (was: 1   # FRESHPREP)
@@ -110,6 +113,7 @@ tfloor                     = 134104228155.32465     # FRESHPREP
 wb_rmax                    = 4.231839e+12           # FRESHPREP
 dt_floor_courant           = 0                      # default (named by PRODC)
 <rad_m1>
+rays_td_old                = host      # MEMBAND 12-16: old-step rays in host memory
 # block written by PRODC mkdeck.py from bsg3d.00002.rst: every key the run read, defaults named
 c_light                     = 2.99792458e10                                                              
 arad                        = 2.3392742567e-47                                                           # a_cgs*T_unit^4, T_unit = 0.62 m_u/k_B = 7.4568864364e-9 K
