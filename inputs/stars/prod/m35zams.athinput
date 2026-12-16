@@ -134,5 +134,6 @@ dt = 43200   # as m35mms
 <output9>
 file_type = bin
 variable = vet_face
+id = vet_face_d   # (else it overwrites the files of output7)
 dt = 1e30
 bin_double = true   # PRODAUDIT 06j
