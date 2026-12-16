@@ -476,7 +476,12 @@ void StarIcPost(Mesh *pm) {
       const Real rkc = bd[i]*kk[q];
       const Real rkl = (dc*bd[i-1]*kk[q-1] + dl*rkc)/(dl + dc);
       const Real rkr = (i == ie) ? rkc : (du*rkc + dc*bd[i+1]*kk[q+1])/(dc + du);
-      an[i - ia] = 0.5*(rkl*f0[i] + rkr*f0[i+1])/(cl*bd[i]);
+      // (star_ic_aref_share: the write-back's cell-row force, as StarBalance)
+      const Real vs = (x1f[i+1]*x1f[i+1]*x1f[i+1] - x1f[i]*x1f[i]*x1f[i])/3.0;
+      an[i - ia] = star_ash_ ?
+          kk[q]*(x1f[i+1]*x1f[i+1]*(x1f[i+1] - x1v[i])*f0[i+1] +
+                 x1f[i]*x1f[i]*(x1v[i] - x1f[i])*f0[i])/(cl*vs) :
+          0.5*(rkl*f0[i] + rkr*f0[i+1])/(cl*bd[i]);
       chg = std::max(chg, fabs(an[i - ia]/a[i - ia] - 1.0));
     }
     if (chg < 1.0e-12 && ilast == iprev) break;

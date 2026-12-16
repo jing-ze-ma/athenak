@@ -117,6 +117,7 @@ inline DvceArray1D<int> star_x1r_;   // each MeshBlock's row along x1 (x1rows::O
 // problem/star_ic_rad_atm_post (StarIcPost): the thin atmosphere's first
 // mesh cell above R_ph (x1 index incl. ghosts) and the column's floor density
 inline bool star_atp_ = false;
+inline bool star_ash_ = false;   // problem/star_ic_aref_share (StarIcPost too)
 inline ParameterInput *star_pin_ = nullptr;   // the input (StarIcPost records a_ref)
 inline int star_atp_ia_ = -1;
 inline Real star_atp_dfl_ = 0.0;

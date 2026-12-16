@@ -948,6 +948,17 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
   // the marched edge cell (StarBC reads star_bd_/star_be_).  RE + HSE of the scheme
   // in the thick part; the thin layer is StarIcEquil's.
   const std::string sbt = pin->GetOrAddString("problem","star_ic_balance_t","column");
+  // problem/star_ic_aref_share = true: a_ref of cell i is the force the run's
+  // write-back gives the balanced state (CellMomentumChange, h chi_c F_cell/c from
+  // the cell F row; at steady state chi_c [A+ h+ F+ + A- h- F-]/(c V), h+- the
+  // centroid-to-face widths), so the WB reference equals the applied radiation
+  // force. false (default): the plain mean 1/2 (af_i + af_i+1), off by ~dln(chi)/4
+  // per cell and, on the stretched x1 head, -3 % of the force (head gas falls in)
+  const bool ash = pin->DoesParameterExist("problem","star_ic_aref_share") &&
+      pin->GetBoolean("problem","star_ic_aref_share");
+  auto vsh = [&](const int i) {   // (sp cell volume per unit solid angle)
+    return (gx1f[i+1]*gx1f[i+1]*gx1f[i+1] - gx1f[i]*gx1f[i]*gx1f[i])/3.0;
+  };
   if (sbt == "diffusion" || sbt == "newton") {
     const Real tau0 = pin->GetOrAddReal("problem","star_ic_balance_tau",3.0);
     const Real dfl_x = 1.0;   // (opac_floor_taper's x_t: no taper on this branch)
@@ -1024,7 +1035,13 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
         for (int i=is; i<=ianc; ++i) af[i+1] = chif(i, hk(i), hk(i+1))*ffc[i+1]/cl;
         af[is] = bd[is]*hk(is)*ffc[is]/cl;
         for (int i=ianc; i>=is; --i) {
-          car[i] = 0.5*(af[i] + af[i+1])/bd[i];
+          if (ash) {
+            const Real ap = gx1f[i+1]*gx1f[i+1], am = gx1f[i]*gx1f[i];
+            car[i] = hk(i)*(ap*(gx1f[i+1] - gx1v[i])*ffc[i+1] +
+                            am*(gx1v[i] - gx1f[i])*ffc[i])/(cl*vsh(i));
+          } else {
+            car[i] = 0.5*(af[i] + af[i+1])/bd[i];
+          }
           cpf[i] = cpf[i+1] - seg(car[i], gx1f[i], gx1f[i+1]);
           cpc[i] = cpf[i] + seg(car[i], gx1f[i], gx1v[i]);
         }
@@ -1177,7 +1194,9 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
             af[i+1] = chif(i, ki, hk(i+1))*ff/cl;   // the face's -dP_r/dr
             // the lower face with the cell below as it stands (the next sweep updates it)
             af[i] = ((i > is) ? chif(i-1, hk(i-1), ki) : bd[i]*ki)*linF(gx1f[i])/cl;
-            const Real ai = 0.5*(af[i] + af[i+1])/bd[i];
+            const Real ai = ash ? ki*(gx1f[i+1]*gx1f[i+1]*(gx1f[i+1] - gx1v[i])*ff +
+                                      gx1f[i]*gx1f[i]*(gx1v[i] - gx1f[i])*linF(gx1f[i]))/
+                                 (cl*vsh(i)) : 0.5*(af[i] + af[i+1])/bd[i];
             cpf[i] = cpf[i+1] - seg(ai, gx1f[i], gx1f[i+1]);
             cpc[i] = cpf[i] + seg(ai, gx1f[i], gx1v[i]);
             car[i] = ai;
@@ -1325,7 +1344,10 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
       const int i = is + n;
       const Real rkc = bd[i]*hkk(n), rku = bd[i+1]*hkk(n+1);
       const Real rkl = (n == 0) ? rkc : 0.5*(rkc + bd[i-1]*hkk(n-1));
-      const Real anew = 0.5*(rkl*linF(gx1f[i]) + 0.5*(rkc + rku)*linF(gx1f[i+1]))
+      const Real anew = ash ? hkk(n)*(gx1f[i+1]*gx1f[i+1]*(gx1f[i+1] - gx1v[i])*
+                                      linF(gx1f[i+1]) + gx1f[i]*gx1f[i]*
+                                      (gx1v[i] - gx1f[i])*linF(gx1f[i]))/(cl*vsh(i)) :
+                        0.5*(rkl*linF(gx1f[i]) + 0.5*(rkc + rku)*linF(gx1f[i+1]))
                         /(cl*bd[i]);
       if (outer > 0) wchg = std::max(wchg, fabs(anew/aw[n] - 1.0));
       aw[n] = anew;
