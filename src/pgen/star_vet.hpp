@@ -129,6 +129,7 @@ inline constexpr char kStarRmpTag[8] = {'H', 'S', 'R', 'A', 'M', 'P', '0', '1'};
 // mlt_relax_time = auto (adaptive closure): mlt_relax_turnovers x the MLT turnover at the
 // sigma_max row, computed once at the fresh start (StarMltAutoScales); star_rlx_store_:
 // it travels in the restart file (trailer kStarRlxTag, written in front of kStarRmpTag)
+inline std::vector<Real> star_fmf_;   // the IC's F_MLT/F on the x1 faces (host)
 inline Real star_rlx_auto_ = 0.0;
 inline bool star_rlx_store_ = false;
 inline constexpr char kStarRlxTag[8] = {'H', 'S', 'R', 'L', 'X', 'A', '0', '1'};

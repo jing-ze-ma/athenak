@@ -40,6 +40,7 @@ void StarMltFlux(ParameterInput *pin, Mesh *pm, StarColumn &col) {
   Kokkos::realloc(star_fm_, nfc);
   auto hfm = Kokkos::create_mirror_view(star_fm_);
   Real fmax = 0.0, rmx = 0.0;
+  star_fmf_.assign(nfc, 0.0);
   int nfm1 = 0;   // faces with 1 - fm under the floor (fm stored to 7 digits)
   for (int i=0; i<nfc; ++i) {
     const Real r = gx1f[i];
@@ -53,6 +54,7 @@ void StarMltFlux(ParameterInput *pin, Mesh *pm, StarColumn &col) {
       om = 1.0e-6;
     }
     hfm(i) = (fm > 0.0) ? fr*fm/om : 0.0;
+    star_fmf_[i] = (fm > 0.0) ? fm : 0.0;
     if (fm > fmax) {
       fmax = fm;
       rmx = r;
@@ -360,10 +362,11 @@ void StarAdaptiveUpdate(Mesh *pm) {
 
 //----------------------------------------------------------------------------------------
 //! \fn const StarMltScales &StarMltAutoScales()
-//! \brief the convective scales of the IC column at its sigma_max row (StarN2Compute),
+//! \brief the convective scales of the IC column at its max F_MLT/F row,
 //! for mlt_relax_time = auto and mlt_ramp_nefold = auto, computed once (fresh start):
-//!   F_c = the frozen F_MLT of the row's two faces (mean; where it is 0, the unstable
-//!   cell with the largest F_c), nabla_ad = P chi_T/(rho T c_p) of gas + radiation,
+//!   F_c = the frozen F_MLT of the row's two faces (mean); max F_MLT/F < 1e-3: none
+//!   (the callers fall back to 1500 s and 10.5),
+//!   nabla_ad = P chi_T/(rho T c_p) of gas + radiation,
 //!   rho T c_p = rho T c_v + P chi_T^2/chi_rho, l = alpha H_p, H_p = P/(rho g),
 //!   v_MLT = (alpha nabla_ad F_c/(4 rho))^(1/3) (MLT: F_c = 4 rho c_p T v^3/(g delta l)),
 //!   turnover t_c = l/v_MLT;
@@ -425,16 +428,29 @@ static const StarMltScales &StarMltAutoScales(ParameterInput *pin, Mesh *pm,
   auto fcell = [&](const int i) {
     return (i >= 0 && i + 1 < nfc) ? 0.5*(hfm(i) + hfm(i+1)) : 0.0;
   };
-  int i = c2.ipk;
-  if (!(fcell(i) > 0.0)) {
-    Real fb = 0.0;
-    for (int n = c2.iu0; n <= c2.iu1; ++n) {
-      if (c2.sg[n] > 0.0 && fcell(n) > fb) {
-        fb = fcell(n);
-        i = n;
-      }
+  // the row of max F_MLT/F (the frozen profile's fmlt, cell = mean of its 2 faces);
+  // below kStarMltNegl the parametrised flux is negligible: no scales (1500 s / 10.5)
+  const int nff = static_cast<int>(star_fmf_.size());
+  auto fmcell = [&](const int n) {
+    return (n >= 0 && n + 1 < nff) ? 0.5*(star_fmf_[n] + star_fmf_[n+1]) : 0.0;
+  };
+  // active cells inside r_int (StarN2Compute's range)
+  const int nr = std::min(static_cast<int>(c2.r.size()) - 1, c2.iex);
+  int i = -1;
+  Real fmx = 0.0;
+  for (int n = c2.is; n <= nr; ++n) {
+    if (fmcell(n) > fmx && fcell(n) > 0.0) {
+      fmx = fmcell(n);
+      i = n;
     }
-    if (!(fb > 0.0)) return sc;
+  }
+  constexpr Real kStarMltNegl = 1.0e-3;
+  if (i < 0 || !(fmx >= kStarMltNegl)) {
+    if (global_variable::my_rank == 0) {
+      std::cout << "star_vet: mlt auto scales: max F_MLT/F of the IC column " << fmx
+                << " < " << kStarMltNegl << " (negligible): no MLT scales" << std::endl;
+    }
+    return sc;
   }
   std::string asrc;
   const Real al = StarMltAlpha(pin, asrc);
@@ -461,8 +477,8 @@ static const StarMltScales &StarMltAutoScales(ParameterInput *pin, Mesh *pm,
   sc.nok = sc.ok && sc.nef > 0.0;
   if (global_variable::my_rank == 0) {
     std::cout << "star_vet: mlt auto scales at r " << c2.r[i]
-              << (i == c2.ipk ? " (the sigma_max row)" : " (largest F_MLT of the "
-                  "unstable cells; the sigma_max row has none)") << ": alpha " << al
+              << " (the max F_MLT/F row: " << fmx << (c2.sg[i] > 0.0 ? "" :
+                  "; stable in the IC: sigma_max used") << "): alpha " << al
               << " (" << asrc << "), H_p " << hp << ", nabla_ad " << nad << ", F_MLT "
               << fc << ", v_MLT " << sc.vm << ", turnover l/v_MLT " << sc.tc
               << " s; seed " << sd << (srad ? " (T)" : " (eint, f_g ") << fg
@@ -520,7 +536,7 @@ void StarRampKeys(ParameterInput *pin, Mesh *pm, const bool restart,
     } else {
       StarN2Compute(pmbp, eos, ar);
       if (star_n2_.smax > 0.0) {
-        // mlt_ramp_nefold: auto (default) = ln(v_MLT/v_seed) at the sigma_max row
+        // mlt_ramp_nefold: auto (default) = ln(v_MLT/v_seed) at the max F_MLT/F row
         // (StarMltAutoScales; 10.5 where it cannot be formed), or a number
         const std::string nes = pin->GetOrAddString("problem","mlt_ramp_nefold","auto");
         Real nef = 10.5;
@@ -529,7 +545,7 @@ void StarRampKeys(ParameterInput *pin, Mesh *pm, const bool restart,
           if (sc.nok) nef = sc.nef;
           if (global_variable::my_rank == 0) {
             std::cout << "star_vet: mlt_ramp_nefold = auto: " << nef
-                      << (sc.nok ? " = ln(v_MLT/v_seed) at the sigma_max row"
+                      << (sc.nok ? " = ln(v_MLT/v_seed) at the max F_MLT/F row"
                                  : " (v_MLT/v_seed not formed: the old default)")
                       << std::endl;
           }
@@ -574,7 +590,7 @@ void StarRampKeys(ParameterInput *pin, Mesh *pm, const bool restart,
     }
   }
   // problem/mlt_relax_time = auto (the default) with mlt_closure = adaptive:
-  // mlt_relax_turnovers (default 1) x the MLT turnover at the sigma_max row; a restart
+  // mlt_relax_turnovers (default 1) x the MLT turnover at the max F_MLT/F row; a restart
   // takes the stored number (none stored: 1500 s, the old default)
   star_rlx_store_ = false;
   const bool adp = pin->DoesParameterExist("problem","mlt_closure") &&
@@ -597,10 +613,11 @@ void StarRampKeys(ParameterInput *pin, Mesh *pm, const bool restart,
       if (sc.ok) {
         star_rlx_auto_ = kt*sc.tc;
         star_rlx_store_ = true;
-        how = std::to_string(kt) + " x the MLT turnover at the sigma_max row";
+        how = std::to_string(kt) + " x the MLT turnover at the max F_MLT/F row";
       } else {
         star_rlx_auto_ = 1500.0;
-        how = "no turnover (no unstable cell or no F_MLT): 1500 s (the old default)";
+        how = "no turnover (max F_MLT/F < 1e-3, no unstable cell or no F_MLT): "
+              "1500 s (the old default)";
       }
     }
     if (global_variable::my_rank == 0) {
