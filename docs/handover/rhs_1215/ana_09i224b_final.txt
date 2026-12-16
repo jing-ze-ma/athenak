@@ -1,0 +1,90 @@
+== wall s/cycle (plain, 50 cycles; leg cycle k = e[c0+k]-e[c0+k-1]; k=50 holds the end-of-run rst/bin write)
+OFF   median(3-50) 3.9910  median(3-49) 3.9902  mean(3-49) 3.9780  min 3.615 max 4.351  n=48
+A     median(3-50) 3.8581  median(3-49) 3.8562  mean(3-49) 3.8459  min 3.508 max 4.184  n=48
+B     median(3-50) 3.8927  median(3-49) 3.8911  mean(3-49) 3.8823  min 3.537 max 4.226  n=48
+C     median(3-50) 4.0092  median(3-49) 4.0090  mean(3-49) 3.9960  min 3.625 max 4.369  n=48
+D     median(3-50) 4.1163  median(3-49) 4.1157  mean(3-49) 4.1046  min 3.721 max 4.498  n=48
+E     median(3-50) 4.0691  median(3-49) 4.0669  mean(3-49) 4.0610  min 3.682 max 4.445  n=48
+OFF2  median(3-50) 3.9908  median(3-49) 3.9899  mean(3-49) 3.9766  min 3.614 max 4.345  n=48
+== bitwise vs P_OFF (hst data rows, full-file cmp of every final bin)
+A t9l62.hydro.hst: rows 50/50 BITWISE
+A t9l62.user.hst: rows 50/50 BITWISE
+A bins: 5/5 identical (8859047080 B)
+B t9l62.hydro.hst: rows 50/50 BITWISE
+B t9l62.user.hst: rows 50/50 BITWISE
+B bins: 5/5 identical (8859047080 B)
+C t9l62.hydro.hst: rows 50/50 BITWISE
+C t9l62.user.hst: rows 50/50 BITWISE
+C bins: 5/5 identical (8859047080 B)
+D t9l62.hydro.hst: rows 50/50 BITWISE
+D t9l62.user.hst: rows 50/50 BITWISE
+D bins: 5/5 identical (8859047080 B)
+E t9l62.hydro.hst: rows 50/50 BITWISE
+E t9l62.user.hst: rows 50/50 BITWISE
+E bins: 5/5 identical (8859047080 B)
+OFF2 t9l62.hydro.hst: rows 50/50 BITWISE
+OFF2 t9l62.user.hst: rows 50/50 BITWISE
+OFF2 bins: 5/5 identical (8859047080 B)
+== nsys rank 0, (N12-N2)/10 = cycles 3-12; per call = (T12-T2)/(n12-n2)
+OFF  HrCellFlux[int, double &, double &]#1    calls/cycle     2.0 us/call   12931.3 s/cycle 0.0259
+OFF  HrCellFlux[int, int, int, int]#2         calls/cycle    42.0 us/call    2689.5 s/cycle 0.1130
+OFF  HrCellFlux[int, int, int, int]#5         calls/cycle    14.0 us/call     265.5 s/cycle 0.0037
+OFF  HrCellFlux[int]#1                        calls/cycle    12.0 us/call    9496.1 s/cycle 0.1140
+OFF  RhsFaces                                 calls/cycle    42.0 us/call   13655.3 s/cycle 0.5735
+OFF  ScOvSolve                                calls/cycle   922.2 us/call     737.4 s/cycle 0.6800
+OFF  RhsFaces all dirs: calls/cycle 42.0 s/cycle 0.5735 | HrPiFaces all dirs: calls/cycle 0.0 s/cycle 0.0000 ; kernel total s/cycle 3.7382
+A    HrCellFlux[int, double &, double &]#1    calls/cycle     2.0 us/call   11420.6 s/cycle 0.0228
+A    HrCellFlux[int, int, int, int]#4         calls/cycle    14.0 us/call     265.2 s/cycle 0.0037
+A    HrCellFlux[int]#1                        calls/cycle    12.0 us/call    8332.5 s/cycle 0.1000
+A    HrPiFacesDir<(int)0>                     calls/cycle    14.0 us/call    1693.1 s/cycle 0.0237
+A    HrPiFacesDir<(int)1>                     calls/cycle    14.0 us/call    1803.6 s/cycle 0.0253
+A    HrPiFacesDir<(int)2>                     calls/cycle    14.0 us/call    2339.1 s/cycle 0.0327
+A    RhsFacesDir<(int)0>                      calls/cycle    14.0 us/call   10621.2 s/cycle 0.1487
+A    RhsFacesDir<(int)1>                      calls/cycle    14.0 us/call   11936.4 s/cycle 0.1671
+A    RhsFacesDir<(int)2>                      calls/cycle    14.0 us/call   13166.1 s/cycle 0.1843
+A    ScOvSolve                                calls/cycle   922.2 us/call     738.4 s/cycle 0.6809
+A    RhsFaces all dirs: calls/cycle 42.0 s/cycle 0.5001 | HrPiFaces all dirs: calls/cycle 42.0 s/cycle 0.0817 ; kernel total s/cycle 3.6173
+B    HrCellFlux[int, double &, double &]#1    calls/cycle     2.0 us/call   11405.4 s/cycle 0.0228
+B    HrCellFlux[int, int, int, int]#4         calls/cycle    14.0 us/call     265.2 s/cycle 0.0037
+B    HrCellFlux[int]#1                        calls/cycle    12.0 us/call    8330.3 s/cycle 0.1000
+B    HrPiFacesDir<(int)0>                     calls/cycle    14.0 us/call    1689.4 s/cycle 0.0237
+B    HrPiFacesDir<(int)1>                     calls/cycle    14.0 us/call    1804.1 s/cycle 0.0253
+B    HrPiFacesDir<(int)2>                     calls/cycle    14.0 us/call    2338.1 s/cycle 0.0327
+B    RhsFacesDir<(int)0>                      calls/cycle    14.0 us/call   11665.9 s/cycle 0.1633
+B    RhsFacesDir<(int)1>                      calls/cycle    14.0 us/call   12333.5 s/cycle 0.1727
+B    RhsFacesDir<(int)2>                      calls/cycle    14.0 us/call   13965.1 s/cycle 0.1955
+B    ScOvSolve                                calls/cycle   922.2 us/call     738.6 s/cycle 0.6812
+B    RhsFaces all dirs: calls/cycle 42.0 s/cycle 0.5315 | HrPiFaces all dirs: calls/cycle 42.0 s/cycle 0.0816 ; kernel total s/cycle 3.6486
+C    HrCellFlux[int, double &, double &]#1    calls/cycle     2.0 us/call    9319.9 s/cycle 0.0186
+C    HrCellFlux[int, int, int, int]#4         calls/cycle    14.0 us/call     264.9 s/cycle 0.0037
+C    HrCellFlux[int]#1                        calls/cycle    12.0 us/call    8056.1 s/cycle 0.0967
+C    HrPiFacesDir<(int)0>                     calls/cycle    14.0 us/call    3173.1 s/cycle 0.0444
+C    HrPiFacesDir<(int)1>                     calls/cycle    14.0 us/call    3095.1 s/cycle 0.0433
+C    HrPiFacesDir<(int)2>                     calls/cycle    14.0 us/call    3414.7 s/cycle 0.0478
+C    RhsFacesDir<(int)0>                      calls/cycle    14.0 us/call   11978.9 s/cycle 0.1677
+C    RhsFacesDir<(int)1>                      calls/cycle    14.0 us/call   14049.3 s/cycle 0.1967
+C    RhsFacesDir<(int)2>                      calls/cycle    14.0 us/call   17131.9 s/cycle 0.2398
+C    ScOvSolve                                calls/cycle   922.2 us/call     739.1 s/cycle 0.6816
+C    RhsFaces all dirs: calls/cycle 42.0 s/cycle 0.6042 | HrPiFaces all dirs: calls/cycle 42.0 s/cycle 0.1356 ; kernel total s/cycle 3.7451
+D    HrCellFlux[int, double &, double &]#1    calls/cycle     2.0 us/call    9334.1 s/cycle 0.0187
+D    HrCellFlux[int, int, int, int]#4         calls/cycle    14.0 us/call     264.4 s/cycle 0.0037
+D    HrCellFlux[int]#1                        calls/cycle    12.0 us/call    8049.0 s/cycle 0.0966
+D    HrPiFacesDir<(int)0>                     calls/cycle    14.0 us/call    3176.8 s/cycle 0.0445
+D    HrPiFacesDir<(int)1>                     calls/cycle    14.0 us/call    3094.3 s/cycle 0.0433
+D    HrPiFacesDir<(int)2>                     calls/cycle    14.0 us/call    3409.1 s/cycle 0.0477
+D    RhsFacesDir<(int)0>                      calls/cycle    14.0 us/call   18595.8 s/cycle 0.2603
+D    RhsFacesDir<(int)1>                      calls/cycle    14.0 us/call   15506.9 s/cycle 0.2171
+D    RhsFacesDir<(int)2>                      calls/cycle    14.0 us/call   17148.0 s/cycle 0.2401
+D    ScOvSolve                                calls/cycle   922.2 us/call     738.8 s/cycle 0.6813
+D    RhsFaces all dirs: calls/cycle 42.0 s/cycle 0.7175 | HrPiFaces all dirs: calls/cycle 42.0 s/cycle 0.1355 ; kernel total s/cycle 3.8564
+E    HrCellFlux[int, double &, double &]#1    calls/cycle     2.0 us/call   12693.2 s/cycle 0.0254
+E    HrCellFlux[int, int, int, int]#4         calls/cycle    14.0 us/call     264.3 s/cycle 0.0037
+E    HrCellFlux[int]#1                        calls/cycle    12.0 us/call   12152.3 s/cycle 0.1458
+E    HrPiFacesDir<(int)0>                     calls/cycle    14.0 us/call    3180.3 s/cycle 0.0445
+E    HrPiFacesDir<(int)1>                     calls/cycle    14.0 us/call    3096.9 s/cycle 0.0434
+E    HrPiFacesDir<(int)2>                     calls/cycle    14.0 us/call    3415.2 s/cycle 0.0478
+E    RhsFacesDir<(int)0>                      calls/cycle    14.0 us/call   12041.7 s/cycle 0.1686
+E    RhsFacesDir<(int)1>                      calls/cycle    14.0 us/call   14055.9 s/cycle 0.1968
+E    RhsFacesDir<(int)2>                      calls/cycle    14.0 us/call   17166.8 s/cycle 0.2403
+E    ScOvSolve                                calls/cycle   922.2 us/call     739.1 s/cycle 0.6816
+E    RhsFaces all dirs: calls/cycle 42.0 s/cycle 0.6057 | HrPiFaces all dirs: calls/cycle 42.0 s/cycle 0.1357 ; kernel total s/cycle 3.8017
