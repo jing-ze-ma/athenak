@@ -1,0 +1,50 @@
+========= COMPUTE-SANITIZER
+========= Host API memory access error at host access to 0x7fc215000080 of size 5,551,496 bytes
+=========     Uninitialized access at 0x7fc215098d20 on access by cudaMemcpy source
+=========     Saved host backtrace up to driver entry point at error
+=========         Host Frame: Kokkos::Impl::DeepCopyCuda(void*, void const*, unsigned long) [0x1b5a115] in athena_frstF_380a430ca
+=========         Host Frame: void Kokkos::deep_copy<long*, Kokkos::LayoutRight, Kokkos::Device<Kokkos::Serial, Kokkos::HostSpace>, Kokkos::Experimental::EmptyViewHooks, Kokkos::MemoryTraits<0u>, long*, Kokkos::LayoutRight, Kokkos::CudaSpace>(Kokkos::View<long*, Kokkos::LayoutRight, Kokkos::Device<Kokkos::Serial, Kokkos::HostSpace>, Kokkos::Experimental::EmptyViewHooks, Kokkos::MemoryTraits<0u> > const&, Kokkos::View<long*, Kokkos::LayoutRight, Kokkos::CudaSpace> const&, std::enable_if<((is_void_v<Kokkos::ViewTraits<long*, Kokkos::LayoutRight, Kokkos::Device<Kokkos::Serial, Kokkos::HostSpace>, Kokkos::Experimental::EmptyViewHooks, Kokkos::MemoryTraits<0u> >::specialize>)&&(is_void_v<Kokkos::ViewTraits<long*, Kokkos::LayoutRight, Kokkos::CudaSpace>::specialize>))&&((((unsigned int)Kokkos::ViewTraits<long*, Kokkos::LayoutRight, Kokkos::Device<Kokkos::Serial, Kokkos::HostSpace>, Kokkos::Experimental::EmptyViewHooks, Kokkos::MemoryTraits<0u> >::rank)!=(0))||(((unsigned int)Kokkos::ViewTraits<long*, Kokkos::LayoutRight, Kokkos::CudaSpace>::rank)!=(0))), void>::type*) [clone .isra.0] [0xac4a12] in athena_frstF_380a430ca
+=========         Host Frame: auto Kokkos::create_mirror_view_and_copy<Kokkos::HostSpace, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, long*, Kokkos::LayoutRight, Kokkos::CudaSpace, void>(Kokkos::Impl::ViewCtorProp<Kokkos::HostSpace, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > const&, Kokkos::View<long*, Kokkos::LayoutRight, Kokkos::CudaSpace> const&) [0xac7177] in athena_frstF_380a430ca
+=========         Host Frame: void radvet::ScOvBeyond<Kokkos::View<double**, Kokkos::LayoutRight, Kokkos::HostSpace> >(Mesh const*, radvet::ScLG const&, double, Kokkos::View<double**, Kokkos::LayoutRight, Kokkos::HostSpace> const&, int, int, int, int, int, int, int, int, int, double, double*, long, double*, long, int) [0x180a2d5] in athena_frstF_380a430ca
+=========         Host Frame: radvet::RadiationVet::ScOvTable() [0x17f2d6c] in athena_frstF_380a430ca
+=========         Host Frame: radvet::RadiationVet::ScSweepSp() [0x17741d6] in athena_frstF_380a430ca
+=========         Host Frame: radvet::RadiationVet::ScSweepPost() [0x158c4b0] in athena_frstF_380a430ca
+=========         Host Frame: radvet::RadiationVet::TraceRays() [0x124800f] in athena_frstF_380a430ca
+=========         Host Frame: radvet::RadiationVet::ClosureIterate() [0x1252590] in athena_frstF_380a430ca
+=========         Host Frame: radvet::RadiationVet::PassClosure(radvet::SolvePass&) [0x1463fae] in athena_frstF_380a430ca
+=========         Host Frame: radvet::RadiationVet::StageSolve(Driver*, int) [0x15496d3] in athena_frstF_380a430ca
+=========         Host Frame: Driver::ExecuteTaskList(Mesh*, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, int) [0x46a28b] in athena_frstF_380a430ca
+=========         Host Frame: radvet::RadiationVet::RunStage(Driver*, int) [0x13ead28] in athena_frstF_380a430ca
+=========         Host Frame: radvet::RadiationVet::Time2Stage(Driver*, int) [0x13fd3c9] in athena_frstF_380a430ca
+=========         Host Frame: Driver::Execute(Mesh*, ParameterInput*, Outputs*) [0x473883] in athena_frstF_380a430ca
+=========         Host Frame: main [0x113ce6] in athena_frstF_380a430ca
+========= 
+========= Host API memory access error at host access to 0x7fc215000080 of size 5,551,496 bytes
+=========     Uninitialized access at 0x7fc215098d40 on access by cudaMemcpy source
+=========     Saved host backtrace up to driver entry point at error
+=========         Host Frame: Kokkos::Impl::DeepCopyCuda(void*, void const*, unsigned long) [0x1b5a115] in athena_frstF_380a430ca
+=========         Host Frame: void Kokkos::deep_copy<long*, Kokkos::LayoutRight, Kokkos::Device<Kokkos::Serial, Kokkos::HostSpace>, Kokkos::Experimental::EmptyViewHooks, Kokkos::MemoryTraits<0u>, long*, Kokkos::LayoutRight, Kokkos::CudaSpace>(Kokkos::View<long*, Kokkos::LayoutRight, Kokkos::Device<Kokkos::Serial, Kokkos::HostSpace>, Kokkos::Experimental::EmptyViewHooks, Kokkos::MemoryTraits<0u> > const&, Kokkos::View<long*, Kokkos::LayoutRight, Kokkos::CudaSpace> const&, std::enable_if<((is_void_v<Kokkos::ViewTraits<long*, Kokkos::LayoutRight, Kokkos::Device<Kokkos::Serial, Kokkos::HostSpace>, Kokkos::Experimental::EmptyViewHooks, Kokkos::MemoryTraits<0u> >::specialize>)&&(is_void_v<Kokkos::ViewTraits<long*, Kokkos::LayoutRight, Kokkos::CudaSpace>::specialize>))&&((((unsigned int)Kokkos::ViewTraits<long*, Kokkos::LayoutRight, Kokkos::Device<Kokkos::Serial, Kokkos::HostSpace>, Kokkos::Experimental::EmptyViewHooks, Kokkos::MemoryTraits<0u> >::rank)!=(0))||(((unsigned int)Kokkos::ViewTraits<long*, Kokkos::LayoutRight, Kokkos::CudaSpace>::rank)!=(0))), void>::type*) [clone .isra.0] [0xac4a12] in athena_frstF_380a430ca
+=========         Host Frame: auto Kokkos::create_mirror_view_and_copy<Kokkos::HostSpace, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, long*, Kokkos::LayoutRight, Kokkos::CudaSpace, void>(Kokkos::Impl::ViewCtorProp<Kokkos::HostSpace, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > const&, Kokkos::View<long*, Kokkos::LayoutRight, Kokkos::CudaSpace> const&) [0xac7177] in athena_frstF_380a430ca
+=========         Host Frame: void radvet::ScOvBeyond<Kokkos::View<double**, Kokkos::LayoutRight, Kokkos::HostSpace> >(Mesh const*, radvet::ScLG const&, double, Kokkos::View<double**, Kokkos::LayoutRight, Kokkos::HostSpace> const&, int, int, int, int, int, int, int, int, int, double, double*, long, double*, long, int) [0x180a2d5] in athena_frstF_380a430ca
+=========         Host Frame: radvet::RadiationVet::ScOvTable() [0x17f2d6c] in athena_frstF_380a430ca
+=========         Host Frame: radvet::RadiationVet::ScSweepSp() [0x17741d6] in athena_frstF_380a430ca
+=========         Host Frame: radvet::RadiationVet::ScSweepPost() [0x158c4b0] in athena_frstF_380a430ca
+=========         Host Frame: radvet::RadiationVet::TraceRays() [0x124800f] in athena_frstF_380a430ca
+=========         Host Frame: radvet::RadiationVet::ClosureIterate() [0x1252590] in athena_frstF_380a430ca
+=========         Host Frame: radvet::RadiationVet::PassClosure(radvet::SolvePass&) [0x1463fae] in athena_frstF_380a430ca
+=========         Host Frame: radvet::RadiationVet::StageSolve(Driver*, int) [0x15496d3] in athena_frstF_380a430ca
+=========         Host Frame: Driver::ExecuteTaskList(Mesh*, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, int) [0x46a28b] in athena_frstF_380a430ca
+=========         Host Frame: radvet::RadiationVet::RunStage(Driver*, int) [0x13ead28] in athena_frstF_380a430ca
+=========         Host Frame: radvet::RadiationVet::Time2Stage(Driver*, int) [0x13fd3c9] in athena_frstF_380a430ca
+=========         Host Frame: Driver::Execute(Mesh*, ParameterInput*, Outputs*) [0x473883] in athena_frstF_380a430ca
+=========         Host Frame: main [0x113ce6] in athena_frstF_380a430ca
+========= 
+========= Host API memory access error at host access to 0x7fc215000080 of size 5,551,496 bytes
+=========     Uninitialized access at 0x7fc215098d60 on access by cudaMemcpy source
+=========     Saved host backtrace up to driver entry point at error
+=========         Host Frame: Kokkos::Impl::DeepCopyCuda(void*, void const*, unsigned long) [0x1b5a115] in athena_frstF_380a430ca
+=========         Host Frame: void Kokkos::deep_copy<long*, Kokkos::LayoutRight, Kokkos::Device<Kokkos::Serial, Kokkos::HostSpace>, Kokkos::Experimental::EmptyViewHooks, Kokkos::MemoryTraits<0u>, long*, Kokkos::LayoutRight, Kokkos::CudaSpace>(Kokkos::View<long*, Kokkos::LayoutRight, Kokkos::Device<Kokkos::Serial, Kokkos::HostSpace>, Kokkos::Experimental::EmptyViewHooks, Kokkos::MemoryTraits<0u> > const&, Kokkos::View<long*, Kokkos::LayoutRight, Kokkos::CudaSpace> const&, std::enable_if<((is_void_v<Kokkos::ViewTraits<long*, Kokkos::LayoutRight, Kokkos::Device<Kokkos::Serial, Kokkos::HostSpace>, Kokkos::Experimental::EmptyViewHooks, Kokkos::MemoryTraits<0u> >::specialize>)&&(is_void_v<Kokkos::ViewTraits<long*, Kokkos::LayoutRight, Kokkos::CudaSpace>::specialize>))&&((((unsigned int)Kokkos::ViewTraits<long*, Kokkos::LayoutRight, Kokkos::Device<Kokkos::Serial, Kokkos::HostSpace>, Kokkos::Experimental::EmptyViewHooks, Kokkos::MemoryTraits<0u> >::rank)!=(0))||(((unsigned int)Kokkos::ViewTraits<long*, Kokkos::LayoutRight, Kokkos::CudaSpace>::rank)!=(0))), void>::type*) [clone .isra.0] [0xac4a12] in athena_frstF_380a430ca
+=========         Host Frame: auto Kokkos::create_mirror_view_and_copy<Kokkos::HostSpace, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, long*, Kokkos::LayoutRight, Kokkos::CudaSpace, void>(Kokkos::Impl::ViewCtorProp<Kokkos::HostSpace, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > > const&, Kokkos::View<long*, Kokkos::LayoutRight, Kokkos::CudaSpace> const&) [0xac7177] in athena_frstF_380a430ca
+=========         Host Frame: void radvet::ScOvBeyond<Kokkos::View<double**, Kokkos::LayoutRight, Kokkos::HostSpace> >(Mesh const*, radvet::ScLG const&, double, Kokkos::View<double**, Kokkos::LayoutRight, Kokkos::HostSpace> const&, int, int, int, int, int, int, int, int, int, double, double*, long, double*, long, int) [0x180a2d5] in athena_frstF_380a430ca
+=========         Host Frame: radvet::RadiationVet::ScOvTable() [0x17f2d6c] in athena_frstF_380a430ca
+=========         Host Frame: radvet::RadiationVet::ScSweepSp() [0x17741d6] in athena_frstF_380a430ca
