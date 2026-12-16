@@ -23,6 +23,7 @@
         int iu = i + 1;
         Real ds = 0.0, dso = 0.0;
         ScCsSt st;
+        bool sok = true;   // (the stencil is the foot's, all its cells in the band)
         if (top) {
           const Real rtop = cx1f(m,ie+1);
           ds = sqrt(fmax(rtop*rtop - p2, 0.0)) - zr;
@@ -36,8 +37,8 @@
           xu[1] /= ru;
           xu[2] /= ru;
           const int lf = bl_(m,3), ncm = nc >> lf;   // (the row's N, a layered mesh)
-          const bool sok = ScCsStencil(xu, bl_(m,0), bl_(m,1), bl_(m,2), wb, c2b, c3b,
-                                       ncm, 0.5*M_PI/ncm, cm_, nb_, st, lf);
+          sok = ScCsStencil(xu, bl_(m,0), bl_(m,1), bl_(m,2), wb, c2b, c3b,
+                            ncm, 0.5*M_PI/ncm, cm_, nb_, st, lf);
           if (!sok && cnt) {Kokkos::atomic_add(&cnt_(0), 1.0);}
           if (st.n == 0) {   // nothing in the band (counted): own column
             st.n = 1;
@@ -146,7 +147,7 @@
             const int idd = (typ == 1 && id2 >= is && id2 <= ie) ? id2 : i;
             iv = ScSegFinish(acc, rdo, rdi, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0,
                              s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
-                             idd, nullptr, wk_);
+                             idd, nullptr, wk_ && sok);
           }
         }
         iv = tdk_.Step(iv, ch0, ds, s0, m, d, k, j, i);   // (the TD rays, ScTdK)
