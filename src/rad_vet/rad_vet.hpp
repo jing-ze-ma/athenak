@@ -653,6 +653,10 @@ class RadiationVet {
   int cln_dbginf = -1;          // dbg_inf (test): the cycle of the injected inf
   int cln_dbgrej = -1;          // dbg_reject (test): the cycle of the injected value
   int cln_dbgcone = -1;         // dbg_cone_state (test): the cycle of a stored-state cut
+  // dbg_rst_sums C (diagnostic, read when named): cycles C .. C + 3 print layout-free
+  // hashes of the cross-step state at each step's start and end (DbgSums)
+  int cln_dbgsum = -1;
+  void DbgSums(const char *where);
   bool cln_fsf = false;         // face_surface
   bool cln_fdb = false;         // face_donor_both
   Real cln_ftd = 0.0;           // face_thick_depth (0: off)
