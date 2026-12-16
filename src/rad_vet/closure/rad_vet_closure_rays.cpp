@@ -262,8 +262,15 @@ void RadiationVet::ScHeadCut() {
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       iw_(m,VET_IW_KT,k,j,i) = op_(m,VET_OP_T,k,j,i);
     });
+    // (before the first build vray_cs is a shape only, MemArenaTail: its own memory here)
+    const DvceArray5D<Real> cs = vray_cs;
+    if (cs.data() == nullptr) {
+      vray_cs = DvceArray5D<Real>("vray_cs", cs.extent(0), cs.extent(1), cs.extent(2),
+                                  cs.extent(3), cs.extent(4));
+    }
     VetRaySource(false);
     stop = RayCutWant(true);
+    vray_cs = cs;
     Kokkos::deep_copy(iw, siw);
     Kokkos::deep_copy(opac, sop);
     if (sob.size() == cln_opb.size()) {Kokkos::deep_copy(cln_opb, sob);}
