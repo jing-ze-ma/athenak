@@ -467,9 +467,7 @@
                   return fIu(k0 + dk, j0 + dj);
                 }, uj, uk, nx3b > 1, flp);
               }
-              auto fI4 = [&](const int kk, const int jj) -> Real {
-                return fIu(kk, jj) + dvp;
-              };
+              auto &fI4 = fIu;
 #elif VET_VGD_SHELL_PREFETCH == 0
               // (VET_VGD_SHELL_PREFETCH = 0 keeps the in-place reads)
               auto fI4 = fIu;
@@ -510,7 +508,22 @@
               // none (-1): start from the upwind source
               Real ivu = ScUpwindI(st4, fI4, ok, all);
               const Real ivg = ivu;
-#if !VET_VGD_SWEEP_SLAB
+#if VET_VGD_SWEEP_SLAB
+              // the corners moved to the foot's mean, as sp and cs: shifted up,
+              // scaled down (>= 0, the same mean).  ivg and the slope S_u - I_u of an
+              // opaque corner (VetSegFace: times its depth) keep the corners' own I: the
+              // remap is no slope of I, there it would dim the emitting face
+              Real rsp = 1.0;
+              if (dvp < 0.0) {
+                rsp = (ivu > 0.0) ? ScPos(ivu + dvp)/ivu : 0.0;
+                ivu *= rsp;
+              } else {
+                ivu += dvp;
+              }
+              auto fIs = [&](const int kk, const int jj) -> Real {
+                return (dvp < 0.0) ? fI4(kk, jj)*rsp : fI4(kk, jj) + dvp;
+              };
+#else
               // the corners moved to the foot's mean: shifted up, scaled down (>= 0 and
               // the same mean; a shift cut at zero would add light); no corner on the
               // ray's branch: the foot's mean at all four
@@ -538,7 +551,7 @@
               const int idd = (typ == 1 && id2 >= is && id2 <= ie) ? id2 : i;
 #if VET_VGD_SWEEP_SLAB
               Real fc = 0.0;
-              iv = ScSegFinish(st4, fI4, fI4, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0,
+              iv = ScSegFinish(st4, fIs, fI4, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0,
                                s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
                                idd, &fc);
               // x1: the intensity where the segment crosses the face
