@@ -349,6 +349,15 @@ inline void AthReduce(const std::string &name, const Policy &policy, const F &bo
 #endif
 
 //------------------------------
+// a par_for whose flattened count does not fit an int (the 32-bit idx below would wrap,
+// a negative bound: Kokkos' "unsafe implicit conversion", then a hang or a crash) is
+// launched as pieces: its outermost index of extent > 1 halved, each half the same
+// par_for (the same body type: no new kernels).  Every index is visited once with the
+// same arguments, so a parallel_for is unchanged (bitwise); counts below 2^31 (all
+// production launches) take the single launch as before.
+inline bool ParForTooBig(int64_t n) {return n > INT32_MAX;}
+
+//------------------------------
 // 1D loop using Kokkos 1D Range
 template <typename ExeSpace, typename Function>
 inline void par_for(const std::string &name, ExeSpace exec_space,
@@ -372,6 +381,12 @@ inline void par_for(const std::string &name, ExeSpace exec_space,
   // compute total number of elements and call Kokkos::parallel_for()
   const int nj = ju - jl + 1;
   const int ni = iu - il + 1;
+  if (ParForTooBig(static_cast<int64_t>(nj)*ni) && nj > 1) {
+    const int h = jl + nj/2 - 1;
+    par_for(name, exec_space, jl, h, il, iu, function);
+    par_for(name, exec_space, h + 1, ju, il, iu, function);
+    return;
+  }
   const int nji  = nj * ni;
   AthFor(name, AthenaRangePolicy<ExeSpace>(exec_space, 0, nji),
   KOKKOS_LAMBDA(const int &idx) {
@@ -393,6 +408,18 @@ inline void par_for(const std::string &name, ExeSpace exec_space,
   const int nk = ku - kl + 1;
   const int nj = ju - jl + 1;
   const int ni = iu - il + 1;
+  if (ParForTooBig(static_cast<int64_t>(nk)*nj*ni) && (nk > 1 || nj > 1)) {
+    if (nk > 1) {
+      const int h = kl + nk/2 - 1;
+      par_for(name, exec_space, kl, h, jl, ju, il, iu, function);
+      par_for(name, exec_space, h + 1, ku, jl, ju, il, iu, function);
+    } else {
+      const int h = jl + nj/2 - 1;
+      par_for(name, exec_space, kl, ku, jl, h, il, iu, function);
+      par_for(name, exec_space, kl, ku, h + 1, ju, il, iu, function);
+    }
+    return;
+  }
   const int nkji = nk * nj * ni;
   const int nji  = nj * ni;
   AthFor(name, AthenaRangePolicy<ExeSpace>(exec_space, 0, nkji),
@@ -428,6 +455,22 @@ inline void par_for(const std::string &name, ExeSpace exec_space,
   const int nk = ku - kl + 1;
   const int nj = ju - jl + 1;
   const int ni = iu - il + 1;
+  if (ParForTooBig(static_cast<int64_t>(nn)*nk*nj*ni) && (nn > 1 || nk > 1 || nj > 1)) {
+    if (nn > 1) {
+      const int h = nl + nn/2 - 1;
+      par_for(name, exec_space, nl, h, kl, ku, jl, ju, il, iu, function);
+      par_for(name, exec_space, h + 1, nu, kl, ku, jl, ju, il, iu, function);
+    } else if (nk > 1) {
+      const int h = kl + nk/2 - 1;
+      par_for(name, exec_space, nl, nu, kl, h, jl, ju, il, iu, function);
+      par_for(name, exec_space, nl, nu, h + 1, ku, jl, ju, il, iu, function);
+    } else {
+      const int h = jl + nj/2 - 1;
+      par_for(name, exec_space, nl, nu, kl, ku, jl, h, il, iu, function);
+      par_for(name, exec_space, nl, nu, kl, ku, h + 1, ju, il, iu, function);
+    }
+    return;
+  }
   const int nnkji = nn * nk * nj * ni;
   const int nkji  = nk * nj * ni;
   const int nji   = nj * ni;
@@ -482,6 +525,27 @@ inline void par_for(const std::string &name, ExeSpace exec_space,
   const int nk = ku - kl + 1;
   const int nj = ju - jl + 1;
   const int ni = iu - il + 1;
+  if (ParForTooBig(static_cast<int64_t>(nm)*nn*nk*nj*ni) &&
+      (nm > 1 || nn > 1 || nk > 1 || nj > 1)) {
+    if (nm > 1) {
+      const int h = ml + nm/2 - 1;
+      par_for(name, exec_space, ml, h, nl, nu, kl, ku, jl, ju, il, iu, function);
+      par_for(name, exec_space, h + 1, mu, nl, nu, kl, ku, jl, ju, il, iu, function);
+    } else if (nn > 1) {
+      const int h = nl + nn/2 - 1;
+      par_for(name, exec_space, ml, mu, nl, h, kl, ku, jl, ju, il, iu, function);
+      par_for(name, exec_space, ml, mu, h + 1, nu, kl, ku, jl, ju, il, iu, function);
+    } else if (nk > 1) {
+      const int h = kl + nk/2 - 1;
+      par_for(name, exec_space, ml, mu, nl, nu, kl, h, jl, ju, il, iu, function);
+      par_for(name, exec_space, ml, mu, nl, nu, h + 1, ku, jl, ju, il, iu, function);
+    } else {
+      const int h = jl + nj/2 - 1;
+      par_for(name, exec_space, ml, mu, nl, nu, kl, ku, jl, h, il, iu, function);
+      par_for(name, exec_space, ml, mu, nl, nu, kl, ku, h + 1, ju, il, iu, function);
+    }
+    return;
+  }
   const int nmnkji = nm * nn * nk * nj * ni;
   const int nnkji  = nn * nk * nj * ni;
   const int nkji   = nk * nj * ni;
