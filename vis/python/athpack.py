@@ -5,12 +5,16 @@ Packed AthenaK files (<output>/compress = true for bin and rst outputs): reader.
                            unpacked in memory (the bytes the run writes without compress,
                            but for the input keys in its parameter dump)
   python athpack.py IN OUT writes that plain file; IN alone prints the sizes
+  python athpack.py --compare A B [processes]
+                           are the MeshBlock records of two restart files, plain or
+                           packed, the same bytes? (in pieces: for files of any size)
 
 Format: src/outputs/io_wrapper.hpp (header, blocks, index, trailer) and
 src/outputs/slab_codec.hpp (a block). Needs numpy only.
 """
 
 import io
+import multiprocessing
 import struct
 import sys
 
@@ -135,7 +139,73 @@ def read_array(fp, dtype, count):
     return np.frombuffer(fp.read(int(count) * np.dtype(dtype).itemsize), dtype).copy()
 
 
-if __name__ == "__main__":
+class Records:
+    """the MeshBlock records (what follows the header) of a restart file"""
+
+    def __init__(self, name):
+        self.fp = open(name, "rb")
+        self.size = self.fp.seek(0, 2)
+        ix = read_index(self.fp)
+        self.ent = None
+        if ix is not None:
+            e = ix[1][np.argsort(ix[1][:, 0])]
+            self.start, self.ent = ix[0], e
+            self.length = int((e[:, 0] + e[:, 1]).max()) - ix[0]
+            return
+        self.fp.seek(0)
+        b = self.fp.read(4000000)
+        i = b.index(b"<par_end>") + 10
+        nmb, = struct.unpack("<i", b[i:i + 4])
+        for s in range(i, len(b) - 8):   # (the record size stands before the records)
+            if struct.unpack("<Q", b[s:s + 8])[0] * nmb == self.size - s - 8:
+                self.start, self.length = s + 8, self.size - s - 8
+                return
+        raise ValueError(name + ": not a restart file")
+
+    def pieces(self):
+        if self.ent is not None:
+            return [(int(a) - self.start, int(n)) for a, n, _, _ in self.ent]
+        st = 1 << 22
+        return [(a, min(st, self.length - a)) for a in range(0, self.length, st)]
+
+    def get(self, at, n):
+        if self.ent is None:
+            self.fp.seek(self.start + at)
+            return self.fp.read(n)
+        out, lo = bytearray(n), at + self.start
+        e = self.ent
+        for a, m, f, k in e[(e[:, 0] < lo + n) & (e[:, 0] + e[:, 1] > lo)]:
+            self.fp.seek(int(f))
+            b = decode(self.fp.read(int(k)))
+            b = b if isinstance(b, bytes) else b.tobytes()
+            i, j = max(int(a), lo), min(int(a + m), lo + n)
+            out[i - lo:j - lo] = b[i - int(a):j - int(a)]
+        return bytes(out)
+
+
+def _same(job):
+    names, pieces = job
+    a, b = Records(names[0]), Records(names[1])
+    return sum(a.get(*p) != b.get(*p) for p in pieces)
+
+
+def compare(name_a, name_b, nproc=16):
+    """(pieces compared, pieces that differ); -1 differ: the lengths do"""
+    a, b = Records(name_a), Records(name_b)
+    if a.length != b.length:
+        return 0, -1
+    # (bytes that a packed file does not hold were never written: not compared)
+    p = a.pieces() if a.ent is not None else b.pieces()
+    jobs = [((name_a, name_b), p[i:i + 16]) for i in range(0, len(p), 16)]
+    with multiprocessing.Pool(nproc) as pool:
+        return len(p), sum(pool.imap_unordered(_same, jobs))
+
+
+if __name__ == "__main__" and sys.argv[1:2] == ["--compare"]:
+    np0, nd = compare(*sys.argv[2:4], *[int(x) for x in sys.argv[4:5]])
+    print(f"{np0} pieces, {nd} differ: " + ("SAME" if nd == 0 and np0 else "DIFFERENT"))
+    sys.exit(0 if nd == 0 and np0 else 1)
+elif __name__ == "__main__":
     with open(sys.argv[1], "rb") as f:
         index = read_index(f)
         if index is None:
