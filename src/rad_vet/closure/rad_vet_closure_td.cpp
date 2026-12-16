@@ -140,6 +140,8 @@ void RadiationVet::HrTdInit() {
       vgd_tdohv = false;
       vgd_tdot = lt;
       vgd_tdook = true;
+      // a fixed set: I^{n-1}'s set is I^n's (HrTdAccept's vgd_tdoa = vgd_tdpa)
+      if (vgd_tdoa < -1.0e299 && !ScRotOn()) vgd_tdoa = vgd_tda;
     }
   }
   if (rf) {
@@ -354,7 +356,11 @@ void RadiationVet::HrTdLatePrep() {
   vgd_cur = DevExeSpace();
   // the file's ray cut (RayCut has not run yet): I^n, I^{n-1} on the run's shells, not
   // the full radius (the first build's HrTdBase would cut them there)
-  if (cln_rcut_on && cln_init && cln_rcut >= 0) vray_icut = cln_rcut;
+  // and the wanted cut of the last RayCut (HrTdBase's capacity), as the straight run
+  if (cln_rcut_on && cln_init && cln_rcut >= 0) {
+    vray_icut = cln_rcut;
+    vray_itgt = cln_rcut_want;
+  }
   ScCutSet();
   HrTdInit();
 }
@@ -717,7 +723,15 @@ void RadiationVet::HrTdBase() {
     // a block wholly 2P shells or more above its cut - P is dropped at the next re-make
     same = same && (sl[m] < 0 ? hm[m] < 0 || c - pd < n1 + 2*pd : hm[m] >= 0);
   }
-  const int bn = std::max(lc - pd, 0), bo = vgd_tdb0;
+  int bn = std::max(lc - pd, 0);
+  const int bo = vgd_tdb0;
+  // a restart's first base: the file's where the straight run would have kept it (the
+  // base is sticky; it bounds the shells I^n and I^{n-1} hold)
+  if (vgd_tdb0_rst >= 0 && !vgd_tds.is_allocated() && lc >= vgd_tdb0_rst &&
+      bn <= vgd_tdb0_rst + 2*pd) {
+    bn = vgd_tdb0_rst;
+  }
+  vgd_tdb0_rst = -1;
   if (same && lc >= bo && bn <= bo + 2*pd) return;
   if (global_variable::my_rank == 0 && cln_verbose > 0 && vgd_tds.is_allocated()) {
     std::cout << "CLEAN ray TD re-make cycle " << pmy_pack->pmesh->ncycle << " base "
@@ -784,6 +798,7 @@ void RadiationVet::HrTdBase() {
   vgd_tdm = tm;
   vgd_tdmh = sl;
   vgd_tdb0 = bn;
+  if (pin_rcut_ != nullptr) pin_rcut_->SetInteger("rad_vet", "ray_td_base", bn);
 }
 
 //----------------------------------------------------------------------------------------
