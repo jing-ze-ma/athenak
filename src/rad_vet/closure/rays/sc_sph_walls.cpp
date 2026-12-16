@@ -213,7 +213,7 @@ void RadiationVet::ScTopMirror() {
   par_for("vet_vgd_mirror", DevExeSpace(), 0, nmb1, 0, nx3 - 1, 0, nx2 - 1,
   KOKKOS_LAMBDA(const int m, const int k, const int j) {
     if (!(xf_(m) & 4)) {return;}
-    auto top = [&](const int q) {
+    auto top = [&](const int q) -> Real {
       if (!cp) {return vi_(m,q,k+w,j+w,ie);}
       return all ? fi_(m,off+q,k+ks,j+js,ie) : fi_(m,off+q/n1,k+ks,j+js,q % n1);
     };

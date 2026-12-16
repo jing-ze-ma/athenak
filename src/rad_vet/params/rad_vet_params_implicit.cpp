@@ -253,16 +253,15 @@ void RadiationVet::Time2Init(ParameterInput *pin) {
   int n2 = (indcs.nx2 > 1)? (indcs.nx2 + 2*(indcs.ng)) : 1;
   int n3 = (indcs.nx3 > 1)? (indcs.nx3 + 2*(indcs.ng)) : 1;
   RV_REALLOC(t2k1, nmb, VET_T2_NK, n3, n2, n1);
-  RV_REALLOC(t2k2, nmb, VET_T2_NK, n3, n2, n1);
+  // (K2: shapes, StageScratch)
+  t2k2 = DvceArray5D<Real>(static_cast<Real *>(nullptr), nmb, VET_T2_NK, n3, n2, n1);
   RV_REALLOC(t2inc, nmb, VET_T2_NK, n3, n2, n1);
   Kokkos::deep_copy(t2k1, 0.0);
-  Kokkos::deep_copy(t2k2, 0.0);
   Kokkos::deep_copy(t2inc, 0.0);
   // the applied face fluxes, zero: none known (start, restart)
   RV_REALLOC(t2pf1, nmb, 3, n3, n2, n1);
-  RV_REALLOC(t2pf2, nmb, 3, n3, n2, n1);
+  t2pf2 = DvceArray5D<Real>(static_cast<Real *>(nullptr), nmb, 3, n3, n2, n1);
   Kokkos::deep_copy(t2pf1, 0.0);
-  Kokkos::deep_copy(t2pf2, 0.0);
   t2pf1_ok = false;
   t2pf2_ok = false;
   RV_REALLOC(t2f1, nmb, n3, n2, n1+1);

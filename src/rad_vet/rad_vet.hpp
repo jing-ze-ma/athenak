@@ -209,6 +209,7 @@ class RadiationVet {
   bool fref_lvl_meas = false;   // a solve with feedback set cln_fref 1 this step
   bool fref_lvl_nofile = false;   // a restart file without wb_level's channels
   bool FrefLvlRst() const {return fref_lvl && !fref_lvl_nofile;}   // rst channels
+  int FrefSlots() const;   // the slots of cln_fref held (its file channels: 9, or 3)
   // wb_level_bins: phi = bins of Phi_eff (phicc0), a_ref = -grad psi(Phi) in the vector
   // layout (cln_fref 0..2, 3 + 2 d + s); auto decides once (FrefLevelMode)
   int fref_lvl_nb = 0;   // wb_level: the bin count
@@ -339,6 +340,10 @@ class RadiationVet {
   // stage-2 flux at t^{n+1} (t2hs: the gas U* of Heun stage 1)
   void Time2GasTime(Driver *pdrive, int which);
   DvceArray5D<Real> t2hs;
+  // closure_one = late: K2 (t2k2, t2pf2) and U* live only while the spare moment set's
+  // buffer holds nothing (a step's start .. its stage-2 sweep): there if they fit
+  bool cln_hsmo = false;   // (t2hs there: ClosureExtrap must shift the sets)
+  void StageScratch(const bool hs);   // hs: t2hs, before stage 1; else K2, in it
   int t2_gt = 0;   // last Time2GasTime step of this stage loop
   void Time2Restore(Driver *pdrive);
 
@@ -644,7 +649,7 @@ class RadiationVet {
   std::array<Real, 2> cln_capr{};   // |r| and tol of the last solve at solver_maxit
   std::map<std::array<int, 7>, DvceArray1D<int>> cln_pcrl;   // PCR lines of a colour
   static constexpr int cln_optn = 3;   // opacities refreshed in passes < 3
-  DvceArray5D<Real> cln_st;     // the operator's rows (CLN_ST per active cell)
+  DvceArray5D<Real> cln_st;     // the operator's rows (CLN_ST per active cell; 7)
   bool cln_ysum = false;        // clean_stag_lat_sums: the sums Y off the cubed sphere
   DvceArray5D<Real> cln_yl;     //   in their own array
   int cln_maxnl = 50;           // newton_maxit: Newton iterations
@@ -1019,7 +1024,11 @@ class RadiationVet {
   bool marena_k2live = false;   // they hold this step's K2: no sweep, no regrow
   void MemArenaBind(bool keep = false);   // the solver's and hydro's scratch over it
   void MemArenaOwn();         // own allocations for InitArrays' shapes left unbound
-  int64_t marena_cv = 0;     // ScratchCarve: Reals of the arena given out (above binds)
+  // ScratchCarve: the carves' and the solver rows' shared region starts at marena_cv;
+  // marena_cg: the Reals given out per group of carves never live together
+  int64_t marena_cv = 0;
+  std::array<int64_t, 4> marena_cg = {0, 0, 0, 0};
+  std::array<int64_t, 4> MemArenaCarves() const;   // the most Reals per group
   void *ScratchCarve(const std::string &k, std::size_t b);   // ScratchHook's provider
   bool MemArenaIn(const Real *p) const {
     return p >= marena.data() && p < marena.data() + marena.extent(0);
@@ -1027,6 +1036,12 @@ class RadiationVet {
   // build scratch of n Reals above the intensities (the binds and carves there are dead
   // across a build), nullptr where the arena has no room for it
   int64_t MemArenaBuildNeed() const;   // the build scratch's Reals (RayFaceSums)
+  // the rays' sources vgd_cs, vray_cs and the ghost layers cln_gdgl, a build's alone,
+  // above its scratch: MemArenaTail binds the sources (zeroed) as a build starts, the
+  // layers' place is marena_gl (-1: own allocations)
+  int64_t marena_gl = -1;
+  int64_t MemArenaTailNeed() const;
+  void MemArenaTail();
   Real *MemArenaBuild(const std::size_t n) const {
     return (marena_sw + static_cast<int64_t>(n) <= static_cast<int64_t>(marena.extent(0)))
            ? marena.data() + marena_sw : nullptr;

@@ -182,14 +182,13 @@ constexpr int CLN_J = 13;    // J of the rays (energy-density units)
 constexpr int CLN_F2 = 14;   // rays' flux through the low x2 face (not normalised)
 constexpr int CLN_FX = 18;   // rays' flux through the low x1 face
 constexpr int CLN_F3 = 22;   // rays' flux through the low x3 face
-constexpr int CLN_G = 26;    // curvature of the rays' stress (y_r, y_theta)
-constexpr int CLN_JR = 28;   // J also below closure_ray_min E (CLN_J is 0 there)
-constexpr int CLN_FH = 29;   // cubed sphere: flux through the high x2, x3 face of a
+constexpr int CLN_JR = 26;   // J also below closure_ray_min E (CLN_J is 0 there)
+constexpr int CLN_FH = 27;   // cubed sphere: flux through the high x2, x3 face of a
                              // MeshBlock's last cell (+4; differs from a seam ghost's)
-constexpr int CLN_F1 = 37;   // rays' flux through an x1 boundary face
-constexpr int CLN_KP = 41;   // k+^d_b = K+^d_bd/J (stress of mu_d > 0), slot 3 d + b
-constexpr int CLN_KMX = CLN_FH;   // Cartesian slab: k-^1_b of the x1 outflow (3)
-constexpr int CLN_N = 50;
+constexpr int CLN_F1 = 35;   // rays' flux through an x1 boundary face
+constexpr int CLN_KP = 39;   // k+^d_b = K+^d_bd/J (stress of mu_d > 0), slot 3 d + b
+constexpr int CLN_KMX = CLN_FH;   // off the cubed sphere: k-^1_b of the x1 outflow (3)
+constexpr int CLN_N = 48;
 constexpr int CLN_KMC = CLN_N;   // cubed sphere: k-^d_b, slot 3 d + b (HrPi)
 constexpr int CLN_NQ = CLN_KMC + 9;   // (the most slots of cln_s: a moment vector's size)
 
@@ -216,14 +215,17 @@ bool CellMoment(const int n, const int kb = CLN_KP) {
 
 // cln_s's slot of a restart file's slot s (RstSlot's, k+ at CLN_KP; -1: not held)
 inline int FileSlot(const int s, const int kb) {
-  return (s >= CLN_KP) ? s - CLN_KP + kb : ((s >= kb) ? -1 : s);
+  return (s < 0) ? -1 : ((s >= CLN_KP) ? s - CLN_KP + kb : ((s >= kb) ? -1 : s));
 }
 
 // slot of restart channel n; restart files order them D h+ h- k+ C1 J F2 F1 FX F3 FH G JR
+// (kRstClos channels; G, the stress curvature, is no longer held: -1, zeros in the file)
+constexpr int kRstClos = 50;
 inline int RstSlot(const int n) {
-  constexpr int o[9] = {0, 12, 21, 23, 27, 31, 39, 47, CLN_N};
-  constexpr int s[8] = {CLN_D11, CLN_KP, CLN_C1, CLN_F2, CLN_F1, CLN_FX, CLN_FH, CLN_G};
-  if (n >= CLN_N) return n;   // (cs: k-, CLN_KMC)
+  constexpr int o[8] = {0, 12, 21, 23, 27, 31, 39, 47};
+  constexpr int s[7] = {CLN_D11, CLN_KP, CLN_C1, CLN_F2, CLN_F1, CLN_FX, CLN_FH};
+  if (n >= kRstClos) return CLN_KMC + n - kRstClos;   // (cs: k-)
+  if (n >= o[7]) return (n == kRstClos - 1) ? CLN_JR : -1;
   int g = 0;
   while (n >= o[g+1]) ++g;
   return s[g] + n - o[g];
@@ -289,22 +291,23 @@ constexpr int CLW_Q = 33;
 constexpr int CLW_Y = 34;
 constexpr int CLW_Z = 35;
 constexpr int CLW_TM = 36;   // mg: coefficients of E_{j-1}, E_{j+1}, E_{k-1}, E_{k+1} (4)
-constexpr int CLW_L = 40;    // cubed sphere: lateral stress sums Y of face family q at
-                             // CLW_L + 3 q (CsLateralStress)
-constexpr int CLW_SE = 49;   // the budget: gross terms S of the E and gas rows
-constexpr int CLW_SG = 50;   //   (their scales), the weighted B and a preconditioner
-constexpr int CLW_BW = 51;   //   input (SolveBiCGStab)
-constexpr int CLW_PW = 52;
-constexpr int CLW_N = 53;
-constexpr int CLW_ES = 53;   // face_surface: E* = B/d without transport, and d, the
-constexpr int CLW_ED = 54;   //   row's diagonal without transport
-constexpr int CLW_PD = 55;   // the rows' diagonal of the work
-constexpr int CLW_XA = 56;   // B less the linearised exchange,
-constexpr int CLW_XW = 57;   //   the row's work W
-constexpr int CLW_GS = 58;   // FaceCross: the stress share g of the cell
+constexpr int CLW_SE = 40;   // the budget: gross terms S of the E and gas rows
+constexpr int CLW_SG = 41;   //   (their scales), the weighted B and a preconditioner
+constexpr int CLW_BW = 42;   //   input (SolveBiCGStab)
+constexpr int CLW_PW = 43;
+constexpr int CLW_ES = 44;   // face_surface: E* = B/d without transport, and d, the
+constexpr int CLW_ED = 45;   //   row's diagonal without transport
+constexpr int CLW_PD = 46;   // the rows' diagonal of the work
+constexpr int CLW_XA = 47;   // B less the linearised exchange,
+constexpr int CLW_XW = 48;   //   the row's work W
+constexpr int CLW_GS = 49;   // FaceCross: the stress share g of the cell
                              // (CellStressShare, ghosts filled: FaceCross)
-constexpr int CLW_BC = 59;   //   and its beta, the layers' ghosts unsloped (3); cs: c
-constexpr int CLW_VP = 62;   //   beta_phi/R and its X, Y moments (CsTorque's lever, 3)
+constexpr int CLW_BC = 50;   //   and its beta, the layers' ghosts unsloped (3); cs: c
+constexpr int CLW_NXF = 53;  // (the slots off the cubed sphere)
+constexpr int CLW_VP = 53;   // cubed sphere: beta_phi/R and its X, Y moments
+                             //   (CsTorque's lever, 3)
+constexpr int CLW_L = 56;    // cubed sphere: lateral stress sums Y of face family q at
+                             // CLW_L + 3 q (CsLateralStress)
 constexpr int CLW_NX = 65;
 
 //----------------------------------------------------------------------------------------

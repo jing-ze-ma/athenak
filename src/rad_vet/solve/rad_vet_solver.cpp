@@ -276,11 +276,10 @@ void RadiationVet::ApplyOperator(const int src, const int dst) {
   auto f = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     Real a = 0.0;
 #pragma unroll
-    for (int s = 0; s < CLN_ST; ++s) {
+    for (int s = 0; s < (s7 ? 7 : CLN_ST); ++s) {
       int dk, dj, di;
       StOff(s, dk, dj, di);
-      if ((dj != 0 && !md) || (dk != 0 && !td) || (cub && dk*dk + dj*dj + di*di > 1) ||
-          (s7 && s >= 7)) {
+      if ((dj != 0 && !md) || (dk != 0 && !td) || (cub && dk*dk + dj*dj + di*di > 1)) {
         continue;   // (no such neighbour)
       }
       a += st(m,s,k-ks,j-js,i-is)*w(m,src,k+dk,j+dj,i+di);
@@ -380,6 +379,7 @@ void RadiationVet::PreconditionerSetup() {
   // slots 7.. are not written and ApplyOperator does not read them)
   cln_st7 = x.xq >= 0 && !x.cub;
   const int nst = cln_st7 ? 7 : CLN_ST;
+  if (cln_st.extent_int(1) < nst) {RadVetFatal("the operator's rows: 7 slots held");}
   SolveFor<0, 3>("cln_pcsetup", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const SolveArgs &x = *px;   // (in device memory: no per-thread copy)

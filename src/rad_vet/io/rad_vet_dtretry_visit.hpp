@@ -207,6 +207,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("pred2_dt", pred2_dt);
   v.view("vet_prev", vet_prev);
   v.view("t2hs", t2hs);
+  v.value("cln_hsmo", cln_hsmo);
   v.value("t2_gt", t2_gt);
   v.view("pgc_def", pgc_def);
   v.view("pfc_def", pfc_def);
@@ -431,6 +432,8 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("marena_k2", marena_k2);
   v.value("marena_k2live", marena_k2live);
   v.value("marena_cv", marena_cv);
+  v.value("marena_cg", marena_cg);
+  v.value("marena_gl", marena_gl);
   v.value("vgd_rg_k", vgd_rg_k);
   v.value("vgd_ring", vgd_ring);
   v.value("vgd_ring_par", vgd_ring_par);

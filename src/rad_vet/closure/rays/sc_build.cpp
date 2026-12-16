@@ -50,6 +50,7 @@ void ScChartTrig(const bool sth, const bool gph, const TN &thn, const TP &phc,
 //! exchange); with several MeshBlocks along x1 also the x1 ghost shells
 
 void RadiationVet::ScSource() {
+  MemArenaTail();
   VetRaySource();
   // every shell: the rays and the closure read the whole column
   auto &indcs = pmy_pack->pmesh->mb_indcs;

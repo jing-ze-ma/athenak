@@ -44,6 +44,7 @@ void RadiationVet::StageClosure() {
   // from the gas before the stage increments
   ClosureExtrap();
   if (t2_solve == VET_T2S_STAGE1) DbgSums("s1x");
+  if (t2_solve == VET_T2S_STAGE1) StageScratch(false);
   HrShapes();   // the faces' shares of the extrapolated closure
 }
 
@@ -87,6 +88,10 @@ void RadiationVet::ClosureExtrap() {
     cln_tn = cln_tm;
     cln_have_n = true;
     cln_have_c = false;
+  }
+  if (cln_hsmo && t2_solve == VET_T2S_STAGE1) {   // (StageScratch)
+    if (!shifted) RadVetFatal("U* lies in a moment set that this stage reads");
+    cln_hsmo = false;
   }
   if (!cln_have_n || !(cln_tn <= time)) {
     BuildClosure();

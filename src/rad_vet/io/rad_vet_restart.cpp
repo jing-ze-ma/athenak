@@ -72,11 +72,11 @@ using deep_copy_across::DeepCopyAcross;
 //----------------------------------------------------------------------------------------
 //! \fn int RadiationVet::RstNq
 //! \brief closure components per record of the clean extrap history
-//! (RstSlot order): all CLN_N (cubed sphere: and k-, CLN_NQ)
+//! (RstSlot order): kRstClos (cubed sphere: and the 9 of k-)
 
 int RadiationVet::RstNq() const {
   // (from the layout, not cln_s: a restart's reader counts channels before InitArrays)
-  return std::max(CLN_N, NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, true));
+  return kRstClos + (pmy_pack->pmesh->use_cubed_sphere ? 9 : 0);
 }
 
 int RadiationVet::RstNfv() const {
@@ -187,7 +187,9 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
   if (force_ref == VET_FREF_CLEAN || FrefLvlRst()) {
     const int nr = (force_ref == VET_FREF_CLEAN) ? 3 : 9;
     const bool have = (cln_fref.extent_int(0) >= m0 + nmb);
-    if (have) put(c, nr, cln_fref, 0);
+    const int nh = have ? cln_fref.extent_int(1) : 0;
+    if (have) put(c, nh, cln_fref, 0);
+    for (int q = nh; q < nr && have; ++q) one(c + q, 0.0);   // (slots not held)
     one(c + nr, (have && cln_fref_set) ? 1.0 : 0.0);
     c += nr + 1;
   }
@@ -343,9 +345,10 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
     const int nr = (force_ref == VET_FREF_CLEAN) ? 3 : 9;
     if (ch < nr) {
       if (cln_fref.extent_int(0) != nmb) {
-        RV_REALLOC(cln_fref, nmb, nr, w.extent_int(1), w.extent_int(2),
+        RV_REALLOC(cln_fref, nmb, FrefSlots(), w.extent_int(1), w.extent_int(2),
                         w.extent_int(3));
       }
+      if (ch >= cln_fref.extent_int(1)) return;
       DeepCopyAcross(Kokkos::subview(cln_fref, mb, ch, AL, AL, AL), w);
       return;
     }

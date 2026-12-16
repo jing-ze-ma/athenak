@@ -147,7 +147,7 @@ void RadiationVet::FaceHalf(const DvceArray2D<Real> &dv, const int o,
 //! stress columns in the face basis, A_f the exact closed vector area.
 //! Lateral faces carry the upwind intensity; r faces either the rays' own upwind fluxes
 //! (rr) or the cell balances marched from the inner face (outer = inner + V chi (S - J,
-//! -H) - lateral outflow); CLN_G is the stress curvature left over. A reflecting top
+//! -H) - lateral outflow). A reflecting top
 //! spreads the remainder over the column. Cubed sphere: Cartesian momentum
 
 void RadiationVet::RayFaceSums() {
@@ -215,9 +215,13 @@ void RadiationVet::RayFaceSums() {
     const int nc = std::min(n, six ? std::max(cln_hmax/4, 1) : cln_hmax);
     const int nt = std::max(ke - ks + 1, je - js + 1);
     // persistent scratch; gl's unwritten rows stay zero, ch is written before read
-    cln_gdgl = ScratchView<DvceArray5D<Real>>("cln_gd_gl", nmb1 + 1, n,
-                                              six ? 6 : (x1g ? 4 : 2), nt,
-                                              std::max(cs.extent_int(4), je - js + 1));
+    const int ns = six ? 6 : (x1g ? 4 : 2), nl = std::max(cs.extent_int(4), je - js + 1);
+    if (marena_gl >= 0) {
+      cln_gdgl = DvceArray5D<Real>(marena.data() + marena_gl, nmb1 + 1, n, ns, nt, nl);
+      Kokkos::deep_copy(DevExeSpace(), cln_gdgl, 0.0);
+    } else {
+      cln_gdgl = ScratchView<DvceArray5D<Real>>("cln_gd_gl", nmb1 + 1, n, ns, nt, nl);
+    }
     gi.gl = cln_gdgl;
     // over (six) cln_st off the arena, or the arena above the intensities, where it
     // fits: dead here
@@ -577,9 +581,9 @@ void RadiationVet::RayFaceSums() {
       for (int c = 0; c < 4; ++c) rf(m,c,k-ks,j-js,i-is) = q[c];
     });
   }
-  // the lateral faces' part of cell (k,j,i): their sums into q, the curvature into g
+  // the lateral faces' part of cell (k,j,i): their sums into q
   auto latg = [=] KOKKOS_FUNCTION (const int m, const int k, const int j, const int i,
-                                   const Real e[3][3], Real q[4], Real g[2]) {
+                                   const Real e[3][3], Real q[4]) {
     const SolveArgs &x = *px;
     Real a[3], ef[3][3];
     for (int dir = 1; dir < 3; ++dir) {
@@ -592,12 +596,10 @@ void RadiationVet::RayFaceSums() {
         const int kc = (axi && dir == 2) ? k : kk;
         q[0] += sg*cs(m,nf,kc,jj,i);
         for (int b = 0; b < 3; ++b) {
-          if (b < 2) g[b] += ((dir == 2 && axi) ? 0.0 : sg*cs(m,nf+1+b,kc,jj,i));
           for (int c = 0; c < 3; ++c) {
             const Real r = sg*cs(m,nf+1+c,kc,jj,i)*(ef[c][0]*e[b][0] +
                            ef[c][1]*e[b][1] + ef[c][2]*e[b][2]);
             q[1+b] += r;
-            if (b < 2) g[b] -= r;
           }
         }
       }
@@ -610,15 +612,9 @@ void RadiationVet::RayFaceSums() {
     SolveFor("cln_gd_cel", nmb1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const SolveArgs &x = *px;
-      Real a[3], e[3][3], q[4], g[2] = {0.0, 0.0};
-      face(0, m, k, j, is, a, e);
-      for (int c = 0; c < 4; ++c) q[c] = rf(m,c,k-ks,j-js,i-is);
-      for (int c = 0; c < 4; ++c) cs(m,CLN_FX+c,k,j,i) = q[c]/x.area[0](m,k,j,i);
-      const Real qi = q[2];
-      latg(m, k, j, i, e, q, g);
-      const Real q2 = rf(m,2,k-ks,j-js,i+1-is);
-      g[1] += q2*(1.0 - x.x1f(m,i+1)/x.x1v(m,i)) - qi*(1.0 - x.x1f(m,i)/x.x1v(m,i));
-      for (int b = 0; b < 2; ++b) cs(m,CLN_G+b,k,j,i) = g[b];
+      for (int c = 0; c < 4; ++c) {
+        cs(m,CLN_FX+c,k,j,i) = rf(m,c,k-ks,j-js,i-is)/x.area[0](m,k,j,i);
+      }
     });
   }
   // the level below's column sums are read only without the rays' r-face fluxes or
@@ -646,26 +642,21 @@ void RadiationVet::RayFaceSums() {
       const Real vb = in ? 0.0 : qr_(m,4*nkj + kj);   // the column's volume below
       for (int i = is; i <= ie && !cel; ++i) {
         for (int c = 0; c < 4; ++c) cs(m,CLN_FX+c,k,j,i) = q[c]/x.area[0](m,k,j,i);
-        if (x.cub) {   // no curvature terms: Cartesian momentum
+        if (x.cub || rr) {   // the face fluxes are the rays'
           for (int c = 0; c < 4; ++c) q[c] = rf(m,c,k-ks,j-js,i+1-is);
           continue;
         }
-        Real g[2] = {0.0, 0.0}, qi = q[2];
         // the exchange V chi (S - J, -H_b) and the lateral outflow of the cell
         const Real chi = x.vol(m,k,j,i)*exp(cw_(m,0,k+ok,j+og,i));
         const Real s0 = exp(cw_(m,1,k+ok,j+og,i));
-        for (int d = 0; d < n && !rr; ++d) {   // rr: the face fluxes are the rays'
+        for (int d = 0; d < n; ++d) {
           const Real di = dir_(d,3)*inten(m, d, k, j, i);
           q[0] += chi*(dir_(d,3)*s0 - di);
           for (int b = 0; b < 3; ++b) {
             q[1+b] -= chi*di*(dir_(d,0)*e[b][0] + dir_(d,1)*e[b][1] + dir_(d,2)*e[b][2]);
           }
         }
-        latg(m, k, j, i, e, q, g);
-        for (int c = 0; c < 4 && rr; ++c) q[c] = rf(m,c,k-ks,j-js,i+1-is);
-        // the angular-momentum weight r_f/r of the y_theta row on the r faces
-        g[1] += q[2]*(1.0 - x.x1f(m,i+1)/x.x1v(m,i)) - qi*(1.0 - x.x1f(m,i)/x.x1v(m,i));
-        for (int b = 0; b < 2; ++b) cs(m,CLN_G+b,k,j,i) = g[b];
+        latg(m, k, j, i, e, q);
       }
       for (int c = 0; c < 4 && cel; ++c) q[c] = rf(m,c,k-ks,j-js,ie+1-is);
       if (xf_(m) & 4) {
