@@ -13,6 +13,7 @@
 #include <cmath>
 
 #include "athena.hpp"
+#include "coordinates/cell_locations.hpp"
 
 // Layout of Mesh::fStretchRPoly (see StretchRPoly): NSTRETCH_R_PCOEF polynomial
 // coefficients, NSTRETCH_R_BUMP bumps of (amplitude, centre, width), NSTRETCH_R_NPLAT
@@ -149,29 +150,36 @@ void ApplyRStretchBase(const bool str_r, const Real fstr_r, const bool str_rp,
     StretchRPoly(c, r0, r1, r);
   }
 }
-//! the geometric head below x1min (mesh/x1_head_n, _d, _ij; slots nh, ij, q, dr0, h):
-//! the unstretched position x (x1min + t h, h the first cell's unstretched width) maps
-//! to: t >= ij the radial map as without the head; nh <= t < ij the map's first ij
-//! cells compressed into ij - nh; t < nh nh cells below x1min whose widths grow by q
-//! per cell downward, the top one q dr0 (dr0 the first compressed cell), so that the
-//! physical inner face is x1min - dr0 q (q^nh - 1)/(q - 1) (the ghosts below it keep
-//! the bottom head cell's width)
+//! the geometric head ATTACHED below the input's x1min (mesh/x1_head_n, _d; slots nh,
+//! x1a, q, dr0, h, nold).  The mesh's unstretched x1 runs from x1a - nh h (r0 here) to r1, x1a
+//! the input's x1min and h the unstretched width of its first cell; t = (x - x1a)/h:
+//! - t >= 0: the old grid.  nold > 0 (no x1 layers): the unstretched node is evaluated
+//!   as on the nold-cell mesh [x1a, r1] without a head, so its faces keep their bits;
+//!   nold = 0 (layer_rows: the head is rows of its own): x is the old row's own node
+//! - t < 0: cells whose widths grow by q per cell downward, the top one q dr0 (dr0 the
+//!   first old cell); the physical inner face is x1a - dr0 q (q^nh - 1)/(q - 1), the
+//!   ghosts below it keep the bottom head cell's width
 KOKKOS_INLINE_FUNCTION
 void ApplyRStretch(const bool str_r, const Real fstr_r, const bool str_rp, const Real *c,
                    const Real r0, const Real r1, Real &r) {
   const Real *xh = c + NSTRETCH_R_XHEAD_OFF;
   if (xh[0] > 0.0) {
-    const Real nh = xh[0], ij = xh[1], q = xh[2], dr0 = xh[3], h = xh[4];
-    const Real t = (r - r0)/h;
-    if (t >= ij) {
-      ApplyRStretchBase(str_r, fstr_r, str_rp, c, r0, r1, r);
-    } else if (t >= nh) {
-      r = r0 + h*(t - nh)*ij/(ij - nh);
-      ApplyRStretchBase(str_r, fstr_r, str_rp, c, r0, r1, r);
+    const Real nh = xh[0], x1a = xh[1], q = xh[2], dr0 = xh[3], h = xh[4];
+    const int nold = static_cast<int>(xh[5]);
+    const Real t2 = 2.0*(r - x1a)/h;         // (nodes: faces even, cell centres odd)
+    const Real tn = floor(t2 + 0.5);
+    const bool node = (fabs(t2 - tn) < 1.0e-6);
+    const Real t = 0.5*(node ? tn : t2);
+    if (t >= 0.0) {
+      if (node && nold > 0) {
+        const int i2 = static_cast<int>(tn);
+        r = (i2 % 2 == 0) ? LeftEdgeX(i2/2, nold, x1a, r1)
+                          : CellCenterX((i2 - 1)/2, nold, x1a, r1);
+      }
+      ApplyRStretchBase(str_r, fstr_r, str_rp, c, x1a, r1, r);
     } else {
-      // (the ghosts below the head: cells of the bottom head cell's width)
-      const Real k = fmin(nh - t, nh), kg = fmax(nh - t - nh, 0.0);
-      r = r0 - dr0*q*((q == 1.0) ? k : expm1(k*log(q))/(q - 1.0))
+      const Real k = fmin(-t, nh), kg = fmax(-t - nh, 0.0);
+      r = x1a - dr0*q*((q == 1.0) ? k : expm1(k*log(q))/(q - 1.0))
           - kg*dr0*exp(nh*log(q));
     }
     return;

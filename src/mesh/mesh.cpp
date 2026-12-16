@@ -12,6 +12,7 @@
 #include <iostream>
 #include <limits>
 #include <cstdio> // fclose
+#include <sstream>
 #include <string> // string
 #include <vector>
 
@@ -465,12 +466,13 @@ Mesh::Mesh(ParameterInput *pin) :
       std::exit(EXIT_FAILURE);
     }
   }
-  // mesh/x1_head_n > 0: x1_head_n geometric cells BELOW x1min, of total depth
-  // x1_head_d, carved from the first x1_head_ij cells (default: one MeshBlock row) whose
-  // radial map is compressed into x1_head_ij - x1_head_n; every face above cell
-  // x1_head_ij is unchanged (ApplyRStretch).  The input's x1min, x1max and the layer
-  // edges keep their meaning; the physical inner face is x1min_phys.
-  x1min_phys = mesh_size.x1min;
+  // mesh/x1_head_n > 0: x1_head_n geometric cells of total depth x1_head_d ATTACHED below
+  // the input's x1min, which keeps its meaning (x1min_grid): nx1 = the old grid's cells +
+  // x1_head_n, and every face at and above x1min keeps its bits (ApplyRStretch).  With
+  // <mesh>/layer_rows the head is the first layer, one MeshBlock row: x1_head_n =
+  // <meshblock>/nx1 and x1min is the first layer_x1 interface.  mesh_size.x1min becomes
+  // the unstretched inner edge x1min - x1_head_n h; the inner face is x1min_phys.
+  x1min_phys = x1min_grid = mesh_size.x1min;
   if (pin->DoesParameterExist("mesh", "x1_head_n") &&
       pin->GetInteger("mesh", "x1_head_n") > 0) {
     use_x1_head = true;
@@ -478,34 +480,39 @@ Mesh::Mesh(ParameterInput *pin) :
     const Real dh = pin->GetReal("mesh", "x1_head_d");
     const int nx1m = pin->GetInteger("mesh", "nx1");
     const int nx1b = pin->GetOrAddInteger("meshblock", "nx1", nx1m);
-    const int ij = pin->GetOrAddInteger("mesh", "x1_head_ij", nx1b);
     const Real x1a = mesh_size.x1min, x1b = mesh_size.x1max;
-    // the first cell's unstretched width (the first x1 layer's rows if layer_rows)
-    Real h = (x1b - x1a)/nx1m;
-    int nrow0 = nx1m;
-    if (pin->DoesParameterExist("mesh", "layer_rows")) {
-      const std::string kr = pin->GetString("mesh", "layer_rows");
-      const std::string kx = pin->GetString("mesh", "layer_x1");
-      const int k0 = std::stoi(kr.substr(0, kr.find(':')));
-      const Real e1 = std::stod(kx.substr(0, kx.find(':')));
-      nrow0 = k0*nx1b;
-      h = (e1 - x1a)/nrow0;
-    } else if (pin->DoesParameterExist("mesh", "layer_f")) {
+    int nold = nx1m - nh;
+    Real h = (nold > 0) ? (x1b - x1a)/nold : 0.0;   // the first old cell, unstretched
+    bool ok = (nh >= 1 && nold > 0 && dh > 0.0 &&
+               (use_cubed_sphere || use_spherical_polar) &&
+               !pin->DoesParameterExist("mesh", "f_stretch_r_head_nin") &&
+               !pin->DoesParameterExist("mesh", "f_stretch_r_tail_nin"));
+    if (pin->DoesParameterExist("mesh", "layer_f")) {
+      ok = ok && pin->DoesParameterExist("mesh", "layer_rows") && nh == nx1b;
+      if (ok) {
+        std::vector<Real> ex;
+        std::vector<int> kr;
+        std::string t;
+        std::stringstream sx(pin->GetString("mesh", "layer_x1"));
+        std::stringstream sr(pin->GetString("mesh", "layer_rows"));
+        while (std::getline(sx, t, ':')) ex.push_back(std::stod(t));
+        while (std::getline(sr, t, ':')) kr.push_back(std::stoi(t));
+        ok = (kr.size() >= 2 && ex.size() + 1 == kr.size() && kr[0] == 1 &&
+              ex[0] == x1a);
+        if (ok) h = (((ex.size() > 1) ? ex[1] : x1b) - x1a)/(kr[1]*nx1b);
+      }
+      nold = 0;
+    }
+    if (!ok) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                << std::endl << "mesh/x1_head_*: x1 layers only with layer_rows"
-                << std::endl;
+                << std::endl << "mesh/x1_head_*: need 1 <= x1_head_n < nx1, x1_head_d > "
+                << "0, a radial grid without f_stretch_r_head/tail, and with x1 layers "
+                << "layer_rows = 1:..., layer_x1 = x1min:..., x1_head_n = "
+                << "<meshblock>/nx1" << std::endl;
       std::exit(EXIT_FAILURE);
     }
-    if (!(nh >= 1 && ij > nh && ij <= nrow0 && dh > 0.0) ||
-        !(use_cubed_sphere || use_spherical_polar)) {
-      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                << std::endl << "mesh/x1_head_*: need x1_head_n >= 1, x1_head_n < "
-                << "x1_head_ij <= the first x1 layer's cells, x1_head_d > 0, and a "
-                << "radial grid" << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
-    // dr0: the first compressed cell (the map without the head)
-    Real rr = x1a + h*static_cast<Real>(ij)/static_cast<Real>(ij - nh);
+    // dr0: the first old cell
+    Real rr = x1a + h;
     ApplyRStretchBase(use_grid_stretch_r, fStretchR, use_grid_stretch_r_poly,
                       fStretchRPoly, x1a, x1b, rr);
     const Real dr0 = rr - x1a;
@@ -531,17 +538,18 @@ Mesh::Mesh(ParameterInput *pin) :
     const Real q = std::sqrt(lo*hi);
     Real *xh = fStretchRPoly + NSTRETCH_R_XHEAD_OFF;
     xh[0] = static_cast<Real>(nh);
-    xh[1] = static_cast<Real>(ij);
+    xh[1] = x1a;
     xh[2] = q;
     xh[3] = dr0;
     xh[4] = h;
+    xh[5] = static_cast<Real>(nold);
     x1min_phys = x1a - dep(q);
+    mesh_size.x1min = x1a - nh*h;
     if (global_variable::my_rank == 0) {
       std::cout << "Mesh: radial geometric head: " << nh << " cells below x1min = " << x1a
                 << ", ratio " << q << ", depth " << dep(q) << ", inner face "
                 << x1min_phys << ", top head cell " << q*dr0 << ", bottom "
-                << dr0*std::pow(q, nh) << "; the first " << ij << " cells' map in "
-                << ij - nh << std::endl;
+                << dr0*std::pow(q, nh) << std::endl;
     }
   }
   use_grid_stretch_theta = pin->GetOrAddBoolean("mesh", "use_grid_stretch_theta", false);

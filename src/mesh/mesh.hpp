@@ -354,6 +354,7 @@ class Mesh {
   // Coefficients of the polynomial radial stretch. See StretchRPoly in coordinates.hpp.
   Real fStretchRPoly[NSTRETCH_R_POLY];
   bool use_x1_head = false;     // mesh/x1_head_*: geometric cells below x1min
+  Real x1min_grid = 0.0;        // the input's x1min (the old grid's inner face)
   Real x1min_phys = 0.0;        // the physical inner face (x1min without the head)
   bool use_polar_boundary;      // true if using polar boundaries
   // SPHERICAL POLAR + RESISTIVITY: the polar azimuthal average of the edge EMF E_r runs
