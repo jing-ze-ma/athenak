@@ -189,7 +189,8 @@ inline void Encode(const char *src, const int esize, const std::size_t n1,
                  static_cast<std::uint32_t>(n3), 0};
   const std::size_t hs = sizeof(h), nb = n1*n2*n3*esize;
   if (nb > 0 && esize == 4) EncodeT<std::uint32_t>(src, n1, n2, n3, h, out);
-  if (nb > 0 && (esize == 8 || esize == 5)) EncodeT<std::uint64_t>(src, n1, n2, n3, h, out);
+  if (nb > 0 && (esize == 8 || esize == 5))
+    EncodeT<std::uint64_t>(src, n1, n2, n3, h, out);
   if (h.packed == 0) {
     h.mask = 0;
     out.resize(hs + nb);
@@ -254,7 +255,8 @@ inline bool Decode(const char *p, const std::size_t np, char *dst, const std::si
     return true;
   }
   if (h.esize == 4) return DecodeT<std::uint32_t>(p + hs, np - hs, h, dst);
-  if (h.esize == 8 || h.esize == 5) return DecodeT<std::uint64_t>(p + hs, np - hs, h, dst);
+  if (h.esize == 8 || h.esize == 5)
+    return DecodeT<std::uint64_t>(p + hs, np - hs, h, dst);
   return false;
 }
 

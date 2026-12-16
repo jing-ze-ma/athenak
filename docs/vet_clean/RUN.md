@@ -93,6 +93,8 @@ key; those on Raven were not checked (maintenance).
   binaries older than commit 225493b88 cannot read a restart file that a float build of the
   new code wrote.** They stop with "the <rad_vet> sdirk2 header of this restart file is
   broken". The file is not damaged: restart it with a newer binary.
+- Ray sets held in 5 bytes per value go out in 5 bytes (also exact). Binaries without this form,
+  including 225493b88, stop at such a file with the same message.
 - `<outputN>/compress = true` (for `file_type = rst` and `bin`; off unless named) writes a
   packed file: lossless, each block of about 4 MiB with its own checksum. A run reads a
   packed restart file as any other. Packed `.bin` files (first line `version=1.3`) are read by

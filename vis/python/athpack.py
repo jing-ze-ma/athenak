@@ -27,7 +27,7 @@ def checksum(b):
 
 
 def decode(b):
-    """one block (bytes) to its array (n3, n2, n1), or to bytes for 1- and 5-byte elements"""
+    """one block (bytes) to its array (n3, n2, n1); bytes for 1- and 5-byte elements"""
     esize, packed, mask, _, n1, n2, n3, csum = struct.unpack("<4B3IQ", b[:24])
     b = b[24:]
     if checksum(b) != csum:
