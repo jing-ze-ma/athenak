@@ -90,7 +90,7 @@ void RadiationVet::ScStripAlloc() {
   RV_REALLOC(vgd_stx, nmb, n, nx3, nx2);
   // (one more cell on each side: the light it sends into the block)
   vgd_sti = DvceArray5D<int64_t>("vet_strip_sum", nmb, n, 3, nx3 + 2, nx2 + 2);
-  vgd_stc = DvceArray5D<Real>("vet_strip_cell", nmb, 5, nx3 + 2*vgd_w, nx2 + 2*vgd_w, 2);
+  vgd_stc = DvceArray5D<Real>("vet_strip_cell", nmb, 8, nx3 + 2*vgd_w, nx2 + 2*vgd_w, 2);
 }
 
 //----------------------------------------------------------------------------------------
@@ -123,7 +123,7 @@ void RadiationVet::ScStripSweep() {
   // q < 0, a build between accepted steps: the closure of I^n itself.  Every cell's light
   // is I^n with its slopes (q so large that no cell remembers what entered it), the faces
   // get its values there
-  const bool hold = (tdk.q < 0.0);
+  const bool hold = (tdk.q < 0.0), par = cln_strip_par;
   const Real tq = hold ? 1.0e8*pm->mb_indcs.nx1/
                          (pmy_pack->pmb->mb_size.h_view(0).x1max -
                           pmy_pack->pmb->mb_size.h_view(0).x1min) : tdk.q;
@@ -299,18 +299,34 @@ void RadiationVet::ScStripSweep() {
           const Real d2 = lg_.Dx2(mbsize, m), d3 = thr ? lg_.Dx3(mbsize, m) : 1.0;
           cl(m,0,k,j,0) = c0;
           cl(m,1,k,j,0) = s0;
-          cl(m,3,k,j,0) = ScStripLine(s0, d2, c0*d2, nb(k, j-1, i, d2, d2, op(k, j-1)),
-                                      nb(k, j+1, i, d2, d2, op(k, j+1)), false);
-          cl(m,4,k,j,0) = ScStripLine(s0, d3, c0*d3,
-                                      nb(k-1, j, i, d3, d3, thr && op(k-1, j)),
-                                      nb(k+1, j, i, d3, d3, thr && op(k+1, j)), false);
+          const ScStripNb jl = nb(k, j-1, i, d2, d2, op(k, j-1));
+          const ScStripNb jh = nb(k, j+1, i, d2, d2, op(k, j+1));
+          Real dj = ScStripLine(s0, d2, jl, jh, false);
+          const ScStripNb kl = nb(k-1, j, i, d3, d3, thr && op(k-1, j));
+          const ScStripNb kh = nb(k+1, j, i, d3, d3, thr && op(k+1, j));
+          Real dk = ScStripLine(s0, d3, kl, kh, false);
           const bool lo = !(i == is && (xf_(m) & 1)), hi = !(i == ie && (xf_(m) & 2));
           const Real w = x1f(m,i+1) - x1f(m,i);
-          cl(m,2,k,j,0) = ScStripLine(s0, w, c0*w,
-              nb(k, j, i-1, lo ? x1v(m,i) - x1v(m,i-1) : w,
-                 lo ? x1f(m,i) - x1f(m,i-1) : w, lo),
-              nb(k, j, i+1, hi ? x1v(m,i+1) - x1v(m,i) : w,
-                 hi ? x1f(m,i+2) - x1f(m,i+1) : w, hi), true);
+          const ScStripNb il = nb(k, j, i-1, lo ? x1v(m,i) - x1v(m,i-1) : w,
+                                  lo ? x1f(m,i) - x1f(m,i-1) : w, lo);
+          const ScStripNb ih = nb(k, j, i+1, hi ? x1v(m,i+1) - x1v(m,i) : w,
+                                  hi ? x1f(m,i+2) - x1f(m,i+1) : w, hi);
+          Real di = ScStripLine(s0, w, il, ih, true), b[3] = {0.0, 0.0, 0.0};
+          if (par) {
+            b[0] = ScStripBend(s0, c0*w, il, ih, di);
+            b[1] = ScStripBend(s0, c0*d2, jl, jh, dj);
+            b[2] = thr ? ScStripBend(s0, c0*d3, kl, kh, dk) : 0.0;
+            // (S >= 0 in the whole cell, its mean kept)
+            const Real z = -(ScStripLow(di, b[0]) + ScStripLow(dj, b[1]) +
+                             ScStripLow(dk, b[2]));
+            const Real f = (z > s0) ? s0/z : 1.0;
+            di *= f, dj *= f, dk *= f;
+            for (int c = 0; c < 3; ++c) {b[c] *= f;}
+          }
+          cl(m,2,k,j,0) = di;
+          cl(m,3,k,j,0) = dj;
+          cl(m,4,k,j,0) = dk;
+          for (int c = 0; c < 3; ++c) {cl(m,5+c,k,j,0) = b[c];}
           for (int c = 0; dop && c < 3; ++c) {cl(m,c,k,j,1) = cv_(m,2+c,k,j,i);}
         });
         Kokkos::deep_copy(DevExeSpace(), sm, 0);
@@ -369,7 +385,8 @@ void RadiationVet::ScStripSweep() {
                 const Real c = cl(m,0,kk,jj,0)*g, c1 = c + tq;
                 const Real f = 1.0/SQR(SQR(g));
                 ScStripCell u{c1, cl(m,1,kk,jj,0)*f, sx*f*cl(m,2,kk,jj,0),
-                              f*cl(m,3,kk,jj,0), f*cl(m,4,kk,jj,0)};
+                              f*cl(m,3,kk,jj,0), f*cl(m,4,kk,jj,0), f*cl(m,5,kk,jj,0),
+                              f*cl(m,6,kk,jj,0), f*cl(m,7,kk,jj,0)};
                 if (!(tq > 0.0)) {return u;}
                 // implicit in time: chi + q, (chi S + q G)/(chi + q), G the old light of
                 // the cell (its mean; not swept then: S), with limited slopes too: flat
@@ -405,6 +422,7 @@ void RadiationVet::ScStripSweep() {
                   u.k = p*u.k + qq*mc(lo, hi);
                 }
                 u.s = p*u.s + qq*g0;
+                u.bx *= p, u.bj *= p, u.bk *= p;   // (the old light: its line)
                 return u;
               },
               [&](const int kk, const int jj, const Real dt, const Real av) {

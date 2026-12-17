@@ -286,6 +286,9 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // face as strips, booked into every cell and side face they cross, J = the cells'
     // means, h+- = the one-sided face fluxes over J: E = J (rays/sc_strip.cpp)
     if (named("ray_strip")) cln_strip = pin->GetBoolean("rad_vet","ray_strip");
+    if (named("ray_strip_par")) {
+      cln_strip_par = pin->GetBoolean("rad_vet","ray_strip_par");
+    }
     cln_fin = cln_fin && !cln_strip;   // (the strips' books hold what face_in mends)
     cln_fin_ch = (cln_fin || cln_strip) ? CLN_NFI : 0;
     // ray_walk (read only when named, false = off): a ray's path through the side cells
