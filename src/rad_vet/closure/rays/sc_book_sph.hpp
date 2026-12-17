@@ -23,7 +23,10 @@ namespace radvet {
 //! order of the rays, the threads, the blocks or the ranks.  (slot s: shell i at i % kP;
 //! np band cells each), 0 the standing light x its length, 1 .. 6 the light that leaves
 //! the cell through its low, high x1 | x2 | x3 face
-constexpr int BKS_J = 0, BKS_X1 = 1, BKS_X2 = 3, BKS_X3 = 5, BKS_N = 7;
+constexpr int BKS_J = 0, BKS_X1 = 1, BKS_X2 = 3, BKS_X3 = 5;
+// light of the cell's rays that readers took by a wall that turns the directions, and by
+// other ways (near such walls)
+constexpr int BKS_W = 7, BKS_O = 8, BKS_N = 9;
 struct ScBkAdd {
   DvceArray2D<int64_t> b;
   Real sc;     // units per light
@@ -50,6 +53,7 @@ struct ScBkGeo {
   decltype(MeshBlock::mb_size) sz;
   ScLG lg;
   int wb, N2, N3, is, ie, lcut;
+  bool w2, w3;   // the theta | phi walls turn the directions
 
   //! the angles of band cell (k, j) of block m; beyond a wall: its image's
   KOKKOS_INLINE_FUNCTION
@@ -59,6 +63,18 @@ struct ScBkGeo {
     K = (K % N3 + N3) % N3;
     th = lg.x2a + (J + 0.5)*lg.dx2;
     ph = lg.x3a + (K + 0.5)*lg.dx3;
+  }
+  //! is band cell (k, j) of block m the image of a cell beyond such a wall?
+  KOKKOS_INLINE_FUNCTION
+  bool Beyond(const int m, const int k, const int j) const {
+    const int J = lg.o(m,0) + j - wb, K = lg.o(m,1) + k - wb;
+    return (w2 && (J < 0 || J >= N2)) || (w3 && (K < 0 || K >= N3));
+  }
+  //! does a ray from cell (J, K) to (J + a2, K + a3) come near a wall that turns the
+  //! directions?  (two cells more than it needs: every donor with a reader beyond it)
+  KOKKOS_INLINE_FUNCTION
+  bool Near(const Real J, const Real a2, const int n, const bool on) const {
+    return on && (J + fmin(a2, 0.0) < 2.0 || J + fmax(a2, 0.0) > n - 3.0);
   }
   //! n . r_hat at (th, ph)
   KOKKOS_INLINE_FUNCTION
@@ -102,6 +118,16 @@ struct ScBkGeo {
     dp -= 2.0*M_PI*floor((dp + M_PI)/(2.0*M_PI));
     q.s2 = (acos(fmin(fmax(w/sqrt(x*x + y*y + w*w), -1.0), 1.0)) - th)/lg.dx2;
     q.s3 = dp/lg.dx3;
+    // a ray through a wall that turns the directions: the half chord all in its own cell,
+    // so that the light that the wall's map gives to other directions leaves the same
+    // cell (ScBkWall).  Near the tangent point: some readers of the cell lie twice as far
+    const bool tan = down && !q.turned && !last && (p2 > SQR(x1v(m,i-1)/r - 3.0*lg.dx2));
+    const Real yt = tan ? 2.0*z/fmax(D, 1.0e-30) : 1.0;
+    if (Near((th - lg.x2a)/lg.dx2 - 0.5, yt*q.s2, N2, w2) ||
+        Near((ph - lg.x3a)/lg.dx3 - 0.5, yt*q.s3, N3, w3)) {
+      q.h2 = q.h3 = 0;
+      return q;
+    }
     const Real f = (last && !q.turned) ? 1.0 : 0.5;
     q.h2 = static_cast<int>(floor(f*fabs(q.s2) + 0.5))*((q.s2 < 0.0) ? -1 : 1);
     q.h3 = static_cast<int>(floor(f*fabs(q.s3) + 0.5))*((q.s3 < 0.0) ? -1 : 1);
@@ -199,6 +225,19 @@ struct ScBkSph {
   DvceArray3D<Real> vf;       // (shell kind, block, band cell) volume factor
   DvceArray1D<int> vk;        // (shell) its kind
   int nt = 1;
+  // several ranks: the band cells whose owner is elsewhere (li: their place | -1; addresses
+  // of all blocks x band cells, by the partners pr with offsets so, ro)
+  DvceArray1D<int> li, ls, lr;
+  std::vector<int> pr, so, ro;
+  DvceArray1D<int64_t> sb, rb;
+  // walls that turn the directions: (block x cell, shell) the light that the cell's rays
+  // gave less what was taken; (block x band cell) the factor of what they give outward
+  // through such a wall, so that a cell's light is taken whole (ScBkWall)
+  bool wall = false;
+  DvceArray2D<int64_t> ac;
+  DvceArray1D<Real> fw;
+  DvceArray1D<Real> sf, rf;
+  Kokkos::View<int, DevMemSpace> bad;   // books beyond the lists (must stay 0)
 };
 
 KOKKOS_INLINE_FUNCTION int ScBkPack(const int h2, const int h3) {

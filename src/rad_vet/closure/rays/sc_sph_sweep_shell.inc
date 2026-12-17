@@ -561,8 +561,9 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
       if (bks) {ScBkShell(i);}
       if (bks && qq > 0) {
         ScBkFoot(inw, i, inw ? (i + 1) : (i - 1));
+        if (!inw && vgd_wf.on) {ScBkWall(i, i - 1);}
         ScBkRead(inw, i, inw ? (i + 1) : (i - 1));
-        ScBkClose(inw ? (i + 1) : (i - 1));
+        ScBkClose(inw, inw ? (i + 1) : (i - 1));
       } else if (ovt_ && qq > 0) {   // (a level's first shell: from its x1 ghost shell)
         ScOvFoot(inw, i, inw ? (i + 1) : (i - 1));
       }
@@ -654,7 +655,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
       // the next kernel is stream-ordered behind the unpack: no fence needed
       vgd_thalo += th.seconds();
     }
-    if (bks) {ScBkClose(is + lend);}
+    if (bks) {ScBkClose(inw, is + lend);}
     if (rga) {rg_last(is + lend, qs.empty() ? 0 : qs.back()[0]);}
 #if VET_VGD_SWEEP_SLAB
     // several MeshBlocks along x1: the sums the pass put in the x1 ghosts

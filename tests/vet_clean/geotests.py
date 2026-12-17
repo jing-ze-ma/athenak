@@ -20,7 +20,9 @@ PANEL = np.array([((0, 1, 0), (0, 0, 1), (1, 0, 0)), ((-1, 0, 0), (0, 0, 1), (0,
                   ((1, 0, 0), (0, 0, 1), (0, -1, 0)), ((0, 1, 0), (1, 0, 0), (0, 0, -1))],
                  dtype=float)
 # the shell r0, r1 (the box: as wide); the cubed sphere's rays at r/dr < 4 reach too far
-SHELL = {'cart': (0.1, 0.7), 'sp': (0.1, 0.7), 'cs': (0.15, 0.65), 'spf': (0.1, 0.7)}
+SHELL = {'cart': (0.1, 0.7), 'sp': (0.1, 0.7), 'cs': (0.15, 0.65), 'spf': (0.1, 0.7),
+         'spt': (0.2, 0.6)}
+# 'spt': t9l62's wedge, 90 x 180 deg: its walls' maps bring every direction's light back
 # 'spf': sp without side walls, the full sphere with its poles (a wedge's periodic walls
 # send the light back in: most of what a shadow holds there)
 CENTRE = np.array([0.4/2**0.5, 0.4/2**0.5, 0.0])   # on a cubed-sphere panel edge
@@ -40,6 +42,8 @@ def geo_keys(g, n):
                       'rad_vet/implicit_bc_x%smax' % d: 'marshak'})
         o.update({'mesh/use_spherical_polar': None, 'mesh/ix2_bc': 'outflow',
                   'rad_vet/vet_gd_gl_nmu': 7, 'rad_vet/vet_gd_gl_nphi': 18})
+    elif g == 'spt':
+        o.update({'mesh/nx3': 2*n, 'meshblock/nx3': 2*n, 'mesh/x3max': repr(PI)})
     elif g == 'spf':
         o.update({'mesh/nx2': 2*n, 'meshblock/nx2': 2*n, 'mesh/nx3': 4*n,
                   'meshblock/nx3': 2*n, 'mesh/x2min': 0.0, 'mesh/x2max': repr(PI),
@@ -85,8 +89,9 @@ class Grid:
         f = r0 + self.dr*np.arange(n1 + 1)
         rv = 0.75*(f[1:]**4 - f[:-1]**4)/(f[1:]**3 - f[:-1]**3)
         vr = (f[1:]**3 - f[:-1]**3)/3
-        if g in ('sp', 'spf'):     # (th0: the first face, n2, n3 cells of pi/2/n)
-            self.th0, n2, n3 = (PI/4, n, n) if g == 'sp' else (0.0, 2*n, 4*n)
+        if g in ('sp', 'spf', 'spt'):     # (th0: the first face, n2, n3 cells of pi/2/n)
+            self.th0, n2, n3 = {
+                'sp': (PI/4, n, n), 'spt': (PI/4, n, 2*n)}.get(g, (0.0, 2*n, 4*n))
             self.n2, self.n3 = n2, n3
             t = self.th0 + PI/2*np.arange(n2 + 1)/n
             tv = (np.sin(t[1:]) - t[1:]*np.cos(t[1:]) - np.sin(t[:-1]) +
@@ -118,7 +123,7 @@ class Grid:
         r = np.sqrt((p**2).sum(-1))
         i = np.floor((r - self.r0)/self.dr).astype(np.int64)
         ok = (i >= 0) & (i < n1)
-        if self.g in ('sp', 'spf'):
+        if self.g in ('sp', 'spf', 'spt'):
             t = np.arccos(np.clip(p[..., 2]/np.maximum(r, 1e-30), -1, 1))
             j = np.floor((t - self.th0)/(PI/2)*n).astype(np.int64)
             k = np.floor(np.arctan2(p[..., 1], p[..., 0])/(PI/2)*n).astype(np.int64)
@@ -189,7 +194,7 @@ def trace(grid, chi, src, pts, smax, ndir=1000, nsub=6):
     tr = np.ones(len(p))
     p += 0.5*ds*u
     for _ in range(int(np.ceil(smax/ds))):
-        if grid.g == 'sp':
+        if grid.g in ('sp', 'spt'):
             theta_wrap(p, u)
         c = grid.index(p)
         a = np.exp(-chi[c]*ds)

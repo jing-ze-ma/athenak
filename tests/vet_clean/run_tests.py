@@ -4917,7 +4917,12 @@ TESTS = [  # name, function, in --quick
     for g in ('cart', 'sp', 'cs')] + [
     ('geo_ranks_own', geotests.ranks_own, True),
     ('geo_shadow_spw', functools.partial(geotests.shadow, g='spw'), False),
-    ('geo_graze_spw', functools.partial(geotests.graze, g='spw'), False)] + [
+    ('geo_graze_spw', functools.partial(geotests.graze, g='spw'), False),
+    ('geo_shadow_spt', functools.partial(geotests.shadow, g='spt', n=32, steps=64), False),
+    ('geo_graze_spt', functools.partial(geotests.graze, g='spt', n=32, steps=64), False),
+    ('qclump_spt', functools.partial(geotests.clump, g='spt', faces=('on',), n=32,
+                                     steps=64), False),
+    ('geo_wall_spt', functools.partial(geotests.wall, g='spt'), False)] + [
     ('geo_%s_%s' % (n, g), functools.partial(f, g=g), False) for n, f in (
         ('exact', geotests.exact), ('wall', geotests.wall), ('bits', geotests.bits),
         ('ranks', geotests.ranks)) for g in ('cart', 'sp', 'spf', 'cs')

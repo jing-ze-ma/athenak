@@ -736,8 +736,10 @@ class RadiationVet {
   void ScBkFoot(const bool inw, const int i, const int iu);
   void ScBkRead(const bool inw, const int i, const int iu);
   void ScBkFirst(const bool inw, const int i);
-  void ScBkFold(const int s);
-  void ScBkClose(const int i);
+  void ScBkLists();
+  void ScBkFold(const int s, const int v0, const int v1);
+  void ScBkWall(const int i, const int iu);
+  void ScBkClose(const bool inw, const int i);
   DvceArray5D<Real> vgd_bkb;
   DvceArray4D<Real> vgd_bkf, vgd_bkc;
   bool cln_fin = false;         // face_in; _rst: the run that wrote the restart file;

@@ -30,6 +30,8 @@
 #include <algorithm>
 #include <array>
 #include <type_traits>
+#include <cstdio>
+#include <cstdlib>
 #include <vector>
 
 #include "athena.hpp"
