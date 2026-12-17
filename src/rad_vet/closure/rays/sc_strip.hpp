@@ -264,7 +264,7 @@ Real ScStripWalk(ScStripRay *a, const int n, const ScStripPath *path,
         Real mv = 0.0;
         if (two) {   // (its rate: opacity q more, q g more light)
           const ScStripSeg f2((q.c + tt.q)*l);
-          const Real a0 = l*tt.q*tt.g, o = q.c/(q.c + tt.q);
+          const Real a0 = l*tt.q*tt.g, o = (tt.q > 0.0) ? q.c/(q.c + tt.q) : 1.0;
           const Real p0 = o*s0, p1 = o*s1, c2 = o*c;
           mv = f2.Mean(r.v, p0, p1, c2, a0, a0);
           r.v = f2.Out(r.v, p0, p1, c2, a0, a0);
