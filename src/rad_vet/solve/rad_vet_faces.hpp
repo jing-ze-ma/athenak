@@ -1322,8 +1322,16 @@ Real FaceInSource(const SA &x, const int dir, const int m, const int k, const in
     sr = CsSlot(x, dir, m, k, j, i, k, j, i, false, sg);
   }
   const int f0 = FiSlot(x.cub);
-  const Real nl = x.cs(m,f0+sl,kl,jl,il)*fmax(x.cs(m,CLN_J,kl,jl,il), 0.0);
-  const Real nr = x.cs(m,f0+sr,k,j,i)*fmax(x.cs(m,CLN_J,k,j,i), 0.0);
+  Real nl = x.cs(m,f0+sl,kl,jl,il)*fmax(x.cs(m,CLN_J,kl,jl,il), 0.0);
+  Real nr = x.cs(m,f0+sr,k,j,i)*fmax(x.cs(m,CLN_J,k,j,i), 0.0);
+  // (the rays' light over the cells': the thick cell's where the term brings light, the
+  // thin cell's where it takes some: N follows E's own rise after a start, 1 when steady)
+  auto r = [&](const int kk, const int jj, const int ii) {
+    const Real jr = x.cs(m,CLN_JR,kk,jj,ii);
+    return (jr > 0.0) ? fmin(fmax(x.w(m,CLW_EK,kk,jj,ii), 0.0)/jr, 1.0) : 0.0;
+  };
+  if (nl != 0.0) nl *= (nl > 0.0) ? r(k, j, i) : r(kl, jl, il);
+  if (nr != 0.0) nr *= (nr > 0.0) ? r(kl, jl, il) : r(k, j, i);
   return (nl == nr) ? 0.0 : FaceW(x, dir, m, k, j, i)*x.c*(nl - nr);
 }
 
