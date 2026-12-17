@@ -801,6 +801,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   vgd_cur : DevExeSpace
 //   vgd_comm : MPI_Comm
 //   vgd_tds : DvceArray5D<Real> (protocol counter, kept monotonic)
+//   vgd_td0h : host copy of vgd_tds (the first step's redos only)
 //   vgd_tdb0 : int (protocol counter, kept monotonic)
 //   vgd_tdm : DvceArray1D<int> (protocol counter, kept monotonic)
 //   vgd_tdmh : std::vector<int> (protocol counter, kept monotonic)
