@@ -714,8 +714,11 @@ class RadiationVet {
   // rests dropped, 8 memory kappa at E_old, 16 dm only)
   int pt_on = -1, pt_fz = 0, pt_fn = 3, pt_n = 0;
   DvceArray5D<Real> pt_s;
+  void PassTraceInit();
   void PassTraceSave(const int n);
   void PassTrace(const SolvePass &p);
+  void PassTraceRows(const SolvePass &p);
+  DvceArray5D<Real> pt_q, pt_f;   // PassTraceRows' cells and faces (see PT_*)
   bool cln_st7 = false;   // the operator's rows are 7-point (no cross factor, not cs)
   bool cln_fwq = false;   // RhsFaces left the pass's al, ar in CLF_QL, CLF_QL + 2
   // 3 slots: qL >= 0, qR <= 0, the lagged explicit flux; CLF_XC: C(E_k), C's last change

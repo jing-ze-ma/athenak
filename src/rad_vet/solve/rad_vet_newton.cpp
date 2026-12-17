@@ -338,6 +338,7 @@ void RadiationVet::PassRows(const SolvePass &p) {
     RightHandSide();
   }
   PreconditionerSetup();
+  PassTraceRows(p);
 }
 
 //----------------------------------------------------------------------------------------
@@ -709,16 +710,20 @@ void RadiationVet::CopyIterate() {
 //! \fn void RadiationVet::PassTraceSave, PassTrace
 //! \brief DIAG: the iterate before a pass's updates; the limiting cells of the pass
 
-void RadiationVet::PassTraceSave(const int n) {
+void RadiationVet::PassTraceInit() {
   if (pt_on < 0) {
     auto gi = [](const char *s, const int d) {
       const char *c = std::getenv(s);
       return c ? std::atoi(c) : d;
     };
-    pt_on = gi("RV_PT", 0);
+    pt_on = std::max(gi("RV_PT", 0), (cln_verbose >= 3) ? 1 : 0);
     pt_fz = gi("RV_FZ", 0);
     pt_fn = gi("RV_FN", 3);
   }
+}
+
+void RadiationVet::PassTraceSave(const int n) {
+  PassTraceInit();
   if (!pt_on) return;
   auto &u = cln_w.s;
   if (pt_s.extent_int(0) == 0) {
@@ -736,6 +741,88 @@ void RadiationVet::PassTraceSave(const int n) {
   });
 }
 
+// the cells' slots of pt_q: what drives the pass at E_k, as parts of the row's residual
+// r = B - A E_k over its scale SE: the change since the last pass, at this E_k, of the
+// face weights (advection, beta, theta: PT_DW), of the donor cross flux and the lagged
+// face sources (PT_DX), of the work of the force (PT_DK); PT_RS the rest (exchange, its
+// beta terms, the last solve's linear residual); the state code of the faces (per face:
+// 1 donor part on the low cell, 2 on the high cell, 4 al = 0, 8 ar = 0) now and before;
+// the last pass's W as a row (XW, PD), its changes of dm (3) and of E, the mask of the
+// cells above the tolerance (1 E, 2 v)
+enum {PT_DW, PT_DX, PT_DK, PT_RS, PT_CN, PT_CO, PT_XW, PT_PD, PT_V1, PT_V2, PT_V3, PT_E1,
+      PT_MK, PT_N};
+
+void RadiationVet::PassTraceRows(const SolvePass &p) {
+  PassTraceInit();
+  if (!pt_on || t2_solve == VET_T2S_NONE) return;
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  auto &u = cln_w.s;
+  const int nmb = u.extent_int(0), xq = cln_xqs, is = id.is, js = id.js, ks = id.ks;
+  if (pt_q.extent_int(0) == 0) {
+    pt_q = DvceArray5D<Real>("pt_q", nmb, PT_N, id.nx3, id.nx2, id.nx1);
+    pt_f = DvceArray5D<Real>("pt_f", nmb, 15, id.nx3 + 1, id.nx2 + 1, id.nx1 + 1);
+  }
+  auto q = pt_q, f = pt_f, st = cln_st;
+  auto w = cln_w;
+  const SolveArgs *px = DevArgs(MakeArgs(), 0);
+  const bool hist = p.n > 0;
+  par_for("pt_rows", DevExeSpace(), 0, nmb - 1, 0, id.nx3 - 1, 0, id.nx2 - 1, 0,
+          id.nx1 - 1,
+  KOKKOS_LAMBDA(const int m, const int kr, const int jr, const int ir) {
+    const SolveArgs &x = *px;
+    const int k = kr + ks, j = jr + js, i = ir + is;
+    const Real se = w(m,CLW_SE,k,j,i), ek = w(m,CLW_EK,k,j,i);
+    Real r = w(m,CLW_B,k,j,i), dw = 0.0, dx = 0.0;
+    for (int s = 0; s < 7; ++s) {
+      int dk, dj, di;
+      StOff(s, dk, dj, di);
+      r -= st(m,s,kr,jr,ir)*w(m,CLW_EK,k+dk,j+dj,i+di);
+    }
+    int cn = 0;
+    for (int n = 0; n < 3; ++n) {
+      const int dk = (n == 2), dj = (n == 1), di = (n == 0);
+      for (int s = 0; s < 2; ++s) {
+        const int kf = kr + s*dk, jf = jr + s*dj, iff = ir + s*di;
+        const auto &fc = x.fc[n];
+        auto c = [&](const int t) {return fc(m,t,kf+ks,jf+js,iff+is);};
+        const Real el = w(m,CLW_EK,k-(1-s)*dk,j-(1-s)*dj,i-(1-s)*di);
+        const Real er = w(m,CLW_EK,k+s*dk,j+s*dj,i+s*di);
+        const Real a = x.h*(s ? 1.0 : -1.0)*DivW(x, n, m, k, j, i, s);
+        const Real ql = c(xq), qr = c(xq+1);
+        const Real gl = c(CLF_QL) - ql, gr = c(CLF_QL+1) - qr;
+        dw += a*((gl - f(m,5*n,kf,jf,iff))*el + (gr - f(m,5*n+1,kf,jf,iff))*er);
+        dx += a*((ql - f(m,5*n+2,kf,jf,iff))*el + (qr - f(m,5*n+3,kf,jf,iff))*er +
+                 c(xq+2) - f(m,5*n+4,kf,jf,iff));
+        const int b = (ql != 0.0) + 2*(qr != 0.0) + 4*(gl <= 1.0e-12*x.c) +
+                      8*(gr >= -1.0e-12*x.c);
+        cn += b << (4*(2*n + s));
+      }
+    }
+    const Real wk = w(m,CLW_XW,k,j,i) + w(m,CLW_PD,k,j,i)*ek;
+    const Real dr = wk - (q(m,PT_XW,kr,jr,ir) + q(m,PT_PD,kr,jr,ir)*ek);
+    q(m,PT_DW,kr,jr,ir) = hist ? dw/se : 0.0;
+    q(m,PT_DX,kr,jr,ir) = hist ? dx/se : 0.0;
+    q(m,PT_DK,kr,jr,ir) = hist ? dr/se : 0.0;
+    q(m,PT_RS,kr,jr,ir) = hist ? (r + dw + dx + dr)/se : r/se;
+    q(m,PT_CO,kr,jr,ir) = hist ? q(m,PT_CN,kr,jr,ir) : cn;
+    q(m,PT_CN,kr,jr,ir) = cn;
+    q(m,PT_XW,kr,jr,ir) = w(m,CLW_XW,k,j,i);
+    q(m,PT_PD,kr,jr,ir) = w(m,CLW_PD,k,j,i);
+    for (int c = 0; c < 4 && !hist; ++c) q(m,PT_V1+c,kr,jr,ir) = 0.0;
+  });
+  for (int n = 0; n < 3; ++n) {
+    auto fc = MakeArgs().fc[n];
+    par_for("pt_faces", DevExeSpace(), 0, nmb - 1, 0, id.nx3 - (n != 2), 0,
+            id.nx2 - (n != 1), 0, id.nx1 - (n != 0),
+    KOKKOS_LAMBDA(const int m, const int kf, const int jf, const int iff) {
+      auto c = [&](const int t) {return fc(m,t,kf+ks,jf+js,iff+is);};
+      f(m,5*n,kf,jf,iff) = c(CLF_QL) - c(xq);
+      f(m,5*n+1,kf,jf,iff) = c(CLF_QL+1) - c(xq+1);
+      for (int t = 0; t < 3; ++t) f(m,5*n+2+t,kf,jf,iff) = c(xq+t);
+    });
+  }
+}
+
 void RadiationVet::PassTrace(const SolvePass &p) {
   if (!pt_on || t2_solve == VET_T2S_NONE) return;
   auto &id = pmy_pack->pmesh->mb_indcs;
@@ -750,6 +837,9 @@ void RadiationVet::PassTrace(const SolvePass &p) {
   const Real frho = fcap_rho;
   const bool bon = cln_bon;
   const char *nm[4] = {"E ", "eg", "vS", "vF"};
+  auto qt = pt_q;
+  Kokkos::deep_copy(DevExeSpace(), Kokkos::subview(pt_q, Kokkos::ALL, static_cast<int>(
+                    PT_MK), Kokkos::ALL, Kokkos::ALL, Kokkos::ALL), 0.0);
   for (int t = 0; t < 4; ++t) {
     Kokkos::MaxLoc<Real,int>::value_type ml;
     Real cnt = 0.0;
@@ -787,14 +877,18 @@ void RadiationVet::PassTrace(const SolvePass &p) {
     KOKKOS_LAMBDA(const int q, Kokkos::MaxLoc<Real,int>::value_type &v, Real &n) {
       const Real d = val(q, false)/vm;
       if (d > v.val) {v.val = d; v.loc = q;}
-      if (d > tol) n += 1.0;
+      if (d > tol) {
+        n += 1.0;
+        const int m = q/nkji, kr = (q%nkji)/nji, jr = (q%nji)/ni, ir = q%ni;
+        if (t != 1) qt(m,PT_MK,kr,jr,ir) += (t == 0) ? 1.0 : 2.0;
+      }
     }, Kokkos::MaxLoc<Real,int>(ml), cnt);
     const Real gm = GlobalReduce(ml.val, true);
     cnt = GlobalReduce(cnt, false);
     if (ml.loc < 0 || ml.val < gm || !(gm > 0.0)) continue;
     const int q = ml.loc, m = q/nkji, k = ks + (q%nkji)/nji, j = js + (q%nji)/ni;
     const int i = is + q%ni;
-    DvceArray1D<Real> cv("pt_c", 14);
+    DvceArray1D<Real> cv("pt_c", 42);
     par_for("pt_cell", DevExeSpace(), 0, 0, KOKKOS_LAMBDA(const int) {
       cv(0) = uh(m,IDN,k,j,i);
       cv(1) = w(m,CLW_T,k,j,i);
@@ -809,6 +903,19 @@ void RadiationVet::PassTrace(const SolvePass &p) {
       cv(10) = w(m,CLW_PD,k,j,i);
       for (int c = 0; c < 3; ++c) cv(11+c) = (w(m,CLW_DM+c,k,j,i) - s(m,2+c,k,j,i))/
                                              cv(0);
+      const int kr = k - ks, jr = j - js, ir = i - is;
+      for (int c = 0; c < PT_N; ++c) cv(14+c) = qt(m,c,kr,jr,ir);
+      for (int c = 0; c < 7; ++c) {   // (the cell and its neighbours: dE/E of the pass)
+        int dk, dj, di;
+        StOff(c, dk, dj, di);
+        cv(27+c) = w(m,CLW_EK,k+dk,j+dj,i+di)/s(m,0,k+dk,j+dj,i+di) - 1.0;
+      }
+      cv(34) = x.fc[2](m,CLF_W,k,j,i);
+      for (int c = 0; c < 3; ++c) {
+        cv(35+c) = x.fc[c](m,CLF_W,k+(c == 2),j+(c == 1),i+(c == 0));
+        cv(38+c) = x.fcell(m,c,k,j,i)/(x.c*w(m,CLW_EK,k,j,i));
+      }
+      cv(41) = w(m,CLW_T,k,j,i)/s(m,1,k,j,i) - 1.0;
     });
     auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), cv);
     std::printf("PT c %d s %d p %d it %d %s%s | %s %.2e n>tol %.0f (tol %.1e) | g %d k %d j %d i %d "
@@ -818,7 +925,95 @@ void RadiationVet::PassTrace(const SolvePass &p) {
                 p.opr ? "O" : "-", nm[t], gm, cnt, tol, pmy_pack->pmb->mb_gid.h_view(m),
                 k-ks, j-js, i-is, h(0), h(1), h(2)/h(3) - 1.0, h(4), h(5), h(6), h(7),
                 h(8), h(9), h(10), h(11), h(12), h(13), vm);
+    std::printf("PT+ %s row/SE: weights %.1e cross %.1e work %.1e rest %.1e | face code %06x "
+                "was %06x | last dv %.1e %.1e %.1e dE/SE %.1e | dE/E %.1e nb %.1e %.1e %.1e "
+                "%.1e %.1e %.1e dT/T %.1e | w3 %.2f hi %.2f %.2f %.2f | F/cE %.2f %.2f "
+                "%.2f\n", nm[t], h(14+PT_DW), h(14+PT_DX), h(14+PT_DK), h(14+PT_RS),
+                static_cast<int>(h(14+PT_CN)), static_cast<int>(h(14+PT_CO)), h(14+PT_V1),
+                h(14+PT_V2), h(14+PT_V3), h(14+PT_E1), h(27), h(28), h(29), h(30), h(31),
+                h(32), h(33), h(41), h(34), h(35), h(36), h(37), h(38), h(39), h(40));
   }
+  // the cells above the tolerance, sorted: g = 1 those of E, 2 of v (3 all cells)
+  const char *cn[17] = {"cells", "turned back (change . last < 0)", "|change| > last/2",
+      "drive: weights", "cross", "work", "rest", "face code changed", "tau > 10", "0.3-10",
+      "1e-3-0.3", "< 1e-3", "w = 1 all faces", "0 < w < 1 some", "w = 0 all", "floor gas",
+      "|F| > 0.99 c E"};
+  for (int g = 1; g < 4; ++g) {
+    std::string ln;
+    for (int c = 0; c < 17; ++c) {
+      Real n = 0.0;
+      Kokkos::parallel_reduce("pt_cls", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt),
+      KOKKOS_LAMBDA(const int q, Real &a) {
+        const int m = q/nkji, kr = (q%nkji)/nji, jr = (q%nji)/ni, ir = q%ni;
+        const int mk = static_cast<int>(qt(m,PT_MK,kr,jr,ir));
+        if (g < 3 && !(mk & g)) return;
+        const int k = kr + ks, j = jr + js, i = ir + is;
+        bool y = (c == 0);
+        if (c == 1 || c == 2) {
+          const Real d = uh(m,IDN,k,j,i);
+          Real ab = 0.0, aa = 0.0, bb = 0.0;
+          for (int e = 0; e < 3 && g != 1; ++e) {
+            const Real v = (w(m,CLW_DM+e,k,j,i) - s(m,2+e,k,j,i))/d;
+            const Real o = qt(m,PT_V1+e,kr,jr,ir);
+            ab += v*o;
+            aa += v*v;
+            bb += o*o;
+          }
+          if (g == 1) {
+            const Real v = (w(m,CLW_EK,k,j,i) - s(m,0,k,j,i))/w(m,CLW_SE,k,j,i);
+            const Real o = qt(m,PT_E1,kr,jr,ir);
+            ab = v*o, aa = v*v, bb = o*o;
+          }
+          y = (c == 1) ? (ab < 0.0) : (bb > 0.0 && aa > 0.25*bb);
+        } else if (c > 2 && c < 7) {
+          int b = 0;
+          for (int e = 1; e < 4; ++e) {
+            if (fabs(qt(m,e,kr,jr,ir)) > fabs(qt(m,b,kr,jr,ir))) b = e;
+          }
+          y = (b == c - 3);
+        } else if (c == 7) {
+          y = (qt(m,PT_CN,kr,jr,ir) != qt(m,PT_CO,kr,jr,ir));
+        } else if (c > 7 && c < 12) {
+          const Real t = op(m,VET_OP_T,k,j,i)*(x.x1f(m,i+1) - x.x1f(m,i));
+          y = (c == 8) ? t > 10.0 : ((c == 9) ? (t <= 10.0 && t > 0.3) :
+              ((c == 10) ? (t <= 0.3 && t > 1.0e-3) : t <= 1.0e-3));
+        } else if (c > 11 && c < 15) {
+          Real lo = 1.0, hi = 0.0;
+          for (int e = 0; e < 6; ++e) {
+            const int o = e%2, n = e/2;
+            const Real wf = x.fc[n](m,CLF_W,k+o*(n == 2),j+o*(n == 1),i+o*(n == 0));
+            lo = fmin(lo, wf);
+            hi = fmax(hi, wf);
+          }
+          y = (c == 12) ? (lo >= 1.0) : ((c == 14) ? (hi <= 0.0) : (lo < 1.0 && hi > 0.0));
+        } else if (c == 15) {
+          y = uh(m,IDN,k,j,i) < frho;
+        } else if (c == 16) {
+          Real f2 = 0.0;
+          for (int e = 0; e < 3; ++e) f2 += SQR(x.fcell(m,e,k,j,i));
+          y = sqrt(f2) > 0.99*x.c*fabs(w(m,CLW_EK,k,j,i));
+        }
+        if (y) a += 1.0;
+      }, n);
+      n = GlobalReduce(n, false);
+      char b[80];
+      std::snprintf(b, sizeof(b), " | %s %.0f", cn[c], n);
+      ln += b;
+    }
+    if (global_variable::my_rank == 0) {
+      std::printf("PTC c %d s %d p %d %s%s\n", pmy_pack->pmesh->ncycle, t2_solve, p.n,
+                  (g == 1) ? "E" : ((g == 2) ? "v" : "all"), ln.c_str());
+    }
+  }
+  par_for("pt_last", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0, id.nx3 - 1, 0,
+          id.nx2 - 1, 0, ni - 1,
+  KOKKOS_LAMBDA(const int m, const int kr, const int jr, const int ir) {
+    const int k = kr + ks, j = jr + js, i = ir + is;
+    for (int c = 0; c < 3; ++c) {
+      qt(m,PT_V1+c,kr,jr,ir) = (w(m,CLW_DM+c,k,j,i) - s(m,2+c,k,j,i))/uh(m,IDN,k,j,i);
+    }
+    qt(m,PT_E1,kr,jr,ir) = (w(m,CLW_EK,k,j,i) - s(m,0,k,j,i))/w(m,CLW_SE,k,j,i);
+  });
 }
 
 //----------------------------------------------------------------------------------------
