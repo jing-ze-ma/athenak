@@ -163,11 +163,11 @@ Real Contrast(const Real tt, const Real tr) {
 //!   N = H_f - H_R = Contrast_f sum_d w mu_d sum_b p_b Contrast_T (S_T - I_R(d)),
 //! Contrast_f of the thick cell ahead: every weight goes to 0 smoothly.  S no more than
 //! the rays' J of T, which rises with T's light after a start.  Slots FiSlot: N/J of R,
-//! as all the closure's moments; the face flux takes N itself, a source (FaceInSource): the
-//! light passes R, so as a share of R's E (dark at a start, E ~ t) it was wrong by O(1)
-//! in the first steps, a first-order rest in time.  The same for every geometry: R's own
-//! face normals, the cell's widths V/A, chi and S of the ray exchange.  Only cells with a
-//! thick neighbour both ahead and beside do any work
+//! as all the closure's moments; the face flux takes N itself, a source (FaceInSource):
+//! the light passes R, so as a share of R's E (dark at a start, E ~ t) it was wrong by
+//! O(1) in the first steps, a first-order rest in time.  The same for every geometry: R's
+//! own face normals, the cell's widths V/A, chi and S of the ray exchange.  Only cells
+//! with a thick neighbour both ahead and beside do any work
 
 void RadiationVet::RayFaceIn() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
