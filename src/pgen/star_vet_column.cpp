@@ -884,6 +884,22 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
     const Real rbm = pin->GetReal("problem","star_ic_balance_rmax");
     while (ianc > is && !(gx1v[ianc] < rbm)) --ianc;
   }
+  // the inner ghosts: the column scaled to the edge cell (as StarBC), and (ghost) their
+  // Phi_eff below the wall face with the edge cell's a_ref
+  auto scaled = [&]() {
+    for (int g=0; g<is; ++g) {
+      bd[g] = dc[g]*bd[is]/dc[is];
+      be[g] = ec[g]*be[is]/ec[is];
+      tc[g] = eos.Temperature(bd[g], be[g]);
+    }
+  };
+  auto ghost = [&]() {
+    scaled();
+    for (int g=is-1; g>=0; --g) {
+      cpf[g] = cpf[g+1] - seg(car[is], gx1f[g], gx1f[g+1]);
+      cpc[g] = cpf[g] + seg(car[is], gx1f[g], gx1v[g]);
+    }
+  };
   auto march = [&]() {
     for (int i=ianc; i>=is; --i) {
       Real pl, pr;
@@ -891,11 +907,7 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
       solve(i, pl);
     }
     for (int it=0; it<8; ++it) {
-      for (int g=0; g<is; ++g) {
-        bd[g] = dc[g]*bd[is]/dc[is];
-        be[g] = ec[g]*be[is]/ec[is];
-        tc[g] = eos.Temperature(bd[g], be[g]);
-      }
+      scaled();
       Real pl, pr;
       walk(is+1, bd[is+1], pl, pr);
       solve(is, pl);
@@ -1032,17 +1044,6 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
       // to 1e-4 g on the stretched head, 1e-9 at the other faces)
       const bool bgh = pin->DoesParameterExist("problem","star_ic_balance_ghost") &&
                        pin->GetBoolean("problem","star_ic_balance_ghost");
-      auto ghost = [&]() {
-        for (int g=0; g<is; ++g) {
-          bd[g] = dc[g]*bd[is]/dc[is];
-          be[g] = ec[g]*be[is]/ec[is];
-          tc[g] = eos.Temperature(bd[g], be[g]);
-        }
-        for (int g=is-1; g>=0; --g) {
-          cpf[g] = cpf[g+1] - seg(car[is], gx1f[g], gx1f[g+1]);
-          cpc[g] = cpf[g] + seg(car[is], gx1f[g], gx1v[g]);
-        }
-      };
       auto resid = [&](const std::vector<Real> &x, std::vector<Real> &R) {
         for (int i=is; i<=ia; ++i) {
           if (i < ia || wal) bd[i] = exp(x[(i < ia) ? 2*(i-is) : N - 2]);
@@ -1274,16 +1275,7 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
         d0[i] = bd[i];
         t0[i] = tc[i];
       }
-      // the inner ghosts: the column scaled to the edge cell (as StarBC), Phi_eff shifted
-      for (int g=0; g<is; ++g) {
-        bd[g] = dc[g]*bd[is]/dc[is];
-        be[g] = ec[g]*be[is]/ec[is];
-        tc[g] = eos.Temperature(bd[g], be[g]);
-      }
-      for (int g=is-1; g>=0; --g) {   // their Phi_eff below the wall face, a of the edge
-        cpf[g] = cpf[g+1] - seg(car[is], gx1f[g], gx1f[g+1]);
-        cpc[g] = cpf[g] + seg(car[is], gx1f[g], gx1v[g]);
-      }
+      ghost();
     }
     scat(hpc, cpc, n1m1 + 1, 0, ianc + 1);
     scat(hpf, cpf, n1m1 + 2, 0, ianc + 2);
