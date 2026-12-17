@@ -115,8 +115,13 @@ void RadiationVet::ScStripSweep() {
   const bool dop = ScDop();
   const ScStripOwn own{vgd_own, vgd_hloc, vgd_wall, vgd_raw, wb, nx2, nx3};
   const ScTdK tdk = ScTd();
-  if (tdk.q < 0.0) {ScFatal("ray_strip: a build between accepted steps");}
-  const Real tq = tdk.q;
+  // q < 0, a build between accepted steps: the closure of I^n itself.  Every cell's light
+  // is I^n with its slopes (q so large that no cell remembers what entered it), the faces
+  // get its values there
+  const bool hold = (tdk.q < 0.0);
+  const Real tq = hold ? 1.0e8*pm->mb_indcs.nx1/
+                         (pmy_pack->pmb->mb_size.h_view(0).x1max -
+                          pmy_pack->pmb->mb_size.h_view(0).x1min) : tdk.q;
   // the x1 ends: a bath, the emission, beams, x1 periodic (the face S, then the other
   // end's exit plane), as the plain sweep's
   const bool emi = VetBcEmit() && ibc_x1min != VET_IBC_REFLECT;
@@ -400,6 +405,10 @@ void RadiationVet::ScStripSweep() {
             };
             const ScStripAt me{m, k, j, true};
             vi_(m,d,k,j,i) = get(0, me);
+            if (hold && tdk.s(m) >= 0 && i >= tdk.b) {
+              const Real u0 = tdk.a(tdk.s(m),i - tdk.b,j - wb,k - wb,d);
+              if (u0 >= 0.0) {vi_(m,d,k,j,i) = u0;}
+            }
             auto put = [&](Real *q, const Real v) {
               q[0] += v;
               for (int c = 0; c < 3; ++c) {q[1+c] += v*nv[c];}
