@@ -66,7 +66,9 @@ struct ScOvRd {
   decltype(RadiationVet::vgd_w3) w3;
   bool wint;
   RadiationVet::ScWallS ws;   // (walls that turn the set: outward light's factor)
-  //! f(at, direction, weight) for every band value that the read takes
+  //! f(at, direction, weight, t) for every band value that the read takes; t: the value's
+  //! factor (ScWallS), on each value as the sender puts it there: the same sum on any
+  //! number of ranks
   template <class F> KOKKOS_INLINE_FUNCTION
   void Reads(const int m, int d, int kk, const int jj, const F &f) const {
     bd.Axi(m, kk, d, mp);
@@ -88,18 +90,18 @@ struct ScOvRd {
            const F &f) const {
     const ScOvAt a = bd(m, kk, jj);
     // (a value from another rank has it already)
-    const Real y = (ws.on && a.wall && !a.sent) ? x*ws(m, kk, jj, d, a.b, a.k, a.j) : x;
+    const Real s = (ws.on && a.wall && !a.sent) ? ws(m, kk, jj, d, a.b, a.k, a.j) : 1.0;
     for (int z = 0; z < ((a.wall && wint) ? m3.nt : 1); ++z) {
       f(a, !a.wall ? d : (wint ? m3(m,kk,jj,d,z) : mp(m,kk,jj,d)),
-        (a.wall && wint) ? y*w3(m,kk,jj,d,z) : y);
+        (a.wall && wint) ? x*w3(m,kk,jj,d,z) : x, s);
     }
   }
   KOKKOS_INLINE_FUNCTION
   Real operator()(const int m, const int d, const int kk, const int jj,
                   const int s) const {
     Real v = 0.0;
-    Reads(m, d, kk, jj, [&](const ScOvAt &a, const int q, const Real x) {
-      v += x*vi(a.b,q,a.k,a.j,s);
+    Reads(m, d, kk, jj, [&](const ScOvAt &a, const int q, const Real x, const Real t) {
+      v += x*(vi(a.b,q,a.k,a.j,s)*t);
     });
     return v;
   }

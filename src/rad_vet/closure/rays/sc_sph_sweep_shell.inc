@@ -409,7 +409,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
                 if (ek == 0 && ej == 0) {continue;}
                 if (rw) {   // raw band: the remote-owned values the read takes
                   rdw.Reads(m, dr, kk, jj,
-                            [&](const ScOvAt &a, const int dq, const Real) {
+                            [&](const ScOvAt &a, const int dq, const Real, const Real) {
                     if (a.sent) {mk_(((m*n + dq)*c3b + a.k)*c2b + a.j) = stamp;}
                   });
                   continue;

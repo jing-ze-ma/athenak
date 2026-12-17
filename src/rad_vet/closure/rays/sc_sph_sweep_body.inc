@@ -81,11 +81,13 @@
             const int kn = raw_ ? ((ow < 0) ? kk : own_(m,kk,jj,1)) : (kk - ek*nx3b);
             if (wint && wl_(m,kk,jj) != 0) {
               Real v = 0.0;
+              // (a wall that turns the set: outward light's factor, on each value as the
+              // sender puts it there; sent values have it)
+              const bool own = wS_.on && !(raw_ && ow < 0);
+              const Real s = own ? wS_(m, kk, jj, dq, nl, kn, jn) : 1.0;
               for (int t = 0; t < m3_.nt; ++t) {
-                v += w3_(m,kk,jj,dq,t)*vix(nl,m3_(m,kk,jj,dq,t),kn,jn,ii);
+                v += w3_(m,kk,jj,dq,t)*(vix(nl,m3_(m,kk,jj,dq,t),kn,jn,ii)*s);
               }
-              // (a wall that turns the set: outward light's factor; sent values have it)
-              if (wS_.on && !(raw_ && ow < 0)) {v *= wS_(m, kk, jj, dq, nl, kn, jn);}
               return v;
             }
             const int dd = (wl_(m,kk,jj) != 0) ? mp_(m,kk,jj,dq) : dq;
