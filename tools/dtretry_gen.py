@@ -89,6 +89,9 @@ SKIP_NAMES = {'cln_pcrl', 'cln_sgv', 'cln_sga0', 'cln_sga1', 'cln_sgd1', 'cln_sg
               'vgd_csmw_h', 'vgd_csmw_r', 'cln_dbginf', 'cln_dbgrej', 'cln_xdev',
               'cln_xdev_h',
               'vgd_tabh.mt',   # (a nested member: its full name)
+              # (the wall factor's host tables, constants of a direction set: read by the
+              # ScWallUp after the ScTabCompute that fills them; copied, 100 MB a step)
+              'vgd_tabh.gs', 'vgd_tabh.fc', 'vgd_tabh.fa',
               'vgd_tds', 'vgd_tdb0', 'vgd_tdm', 'vgd_tdmh', 'vgd_tdp', 'vgd_tdr',
               'vgd_tdrh',
               # (the redo state, carried into the redo; vgd_td*: changed only by an
@@ -175,6 +178,9 @@ def emit(fields, pre, out, skipped):
                    'cln_dbgrej': ' (one-shot test injection, kept)',
                    'cln_xdev': ' (kernel-argument copies, a cache kept with cln_xdev_h)',
                    'cln_xdev_h': ' (bytes of the cln_xdev slots, kept with them)',
+                   'vgd_tabh.gs': ' (a constant table, kept)',
+                   'vgd_tabh.fc': ' (a constant table, kept)',
+                   'vgd_tabh.fa': ' (a constant table, kept)',
                    'vgd_tabh.mt': ' (ScTabCompute scratch, remade each call)'}
             skipped.append(nm + ' : ' + t + why.get(nm,
                                                     why.get(n,

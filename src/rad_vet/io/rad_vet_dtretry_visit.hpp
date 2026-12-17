@@ -694,9 +694,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.view("vgd_tabh.w3", vgd_tabh.w3);
   v.value("vgd_tabh.alpha", vgd_tabh.alpha);
   v.value("vgd_tabh.werr", vgd_tabh.werr);
-  v.value("vgd_tabh.gs", vgd_tabh.gs);
-  v.value("vgd_tabh.fc", vgd_tabh.fc);
-  v.value("vgd_tabh.fa", vgd_tabh.fa);
   v.value("vgd_tabh.fon", vgd_tabh.fon);
   v.value("vgd_tabh.fph", vgd_tabh.fph);
   v.value("vgd_tabh.njob", vgd_tabh.njob);
@@ -815,6 +812,9 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   vgd_hlp : ScHlPend
 //   vgd_ov : ScOverlap *
 //   vgd_tabh.mt : std::vector<double> (ScTabCompute scratch, remade each call)
+//   vgd_tabh.gs : std::vector<int> (a constant table, kept)
+//   vgd_tabh.fc : std::vector<int> (a constant table, kept)
+//   vgd_tabh.fa : std::vector<double> (a constant table, kept)
 //   vgd_tex : DevExeSpace
 //   vgd_cur : DevExeSpace
 //   vgd_comm : MPI_Comm
