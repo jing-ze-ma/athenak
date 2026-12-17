@@ -716,10 +716,12 @@ void RadiationVet::CopyIterate() {
 // face sources (PT_DX), of the work of the force (PT_DK); what the last pass's linear
 // solve left (PT_LR, from PT_L0); PT_RS the rest (the exchange, its beta terms); the state code of the faces (per face:
 // 1 donor part on the low cell, 2 on the high cell, 4 al = 0, 8 ar = 0) now and before;
-// the last pass's W as a row (XW, PD), its changes of dm (3) and of E, the mask of the
+// the bounds in force now and before (PT_SN, PT_SO: per face 1 a lagged flux (cross,
+// source) at c E of its donor, 2 the memory theta F_v at c E, both where w < 1; 4096 the
+// cell's y | E clamp); the last pass's W as a row (XW, PD), its changes of dm (3) and of E, the mask of the
 // cells above the tolerance (1 E, 2 v)
 enum {PT_DW, PT_DX, PT_DK, PT_LR, PT_RS, PT_CN, PT_CO, PT_XW, PT_PD, PT_V1, PT_V2, PT_V3, PT_E1,
-      PT_MK, PT_L0, PT_N};
+      PT_MK, PT_L0, PT_SN, PT_SO, PT_N};
 
 void RadiationVet::PassTraceInit() {
   if (pt_on < 0) {
@@ -797,7 +799,7 @@ void RadiationVet::PassTraceRows(const SolvePass &p) {
       StOff(s, dk, dj, di);
       r -= st(m,s,kr,jr,ir)*w(m,CLW_EK,k+dk,j+dj,i+di);
     }
-    int cn = 0;
+    int cn = 0, sn = 0;
     for (int n = 0; n < 3; ++n) {
       const int dk = (n == 2), dj = (n == 1), di = (n == 0);
       for (int s = 0; s < 2; ++s) {
@@ -815,8 +817,23 @@ void RadiationVet::PassTraceRows(const SolvePass &p) {
         const int b = (ql != 0.0) + 2*(qr != 0.0) + 4*(gl <= 1.0e-12*x.c) +
                       8*(gr >= -1.0e-12*x.c);
         cn += b << (4*(2*n + s));
+        const Real lim = x.c*(1.0 - 1.0e-12), fv = c(CLF_N+3);
+        const bool t1 = c(CLF_W) < 1.0;
+        const Real eu = (fv > 0.0) ? el : er;
+        sn += ((t1 && (ql >= lim || -qr >= lim)) + 2*(t1 && fabs(fv) >= lim*eu &&
+               fv != 0.0)) << (2*(2*n + s));
       }
     }
+    Real by = 0.0, ba = 0.0, b2 = 0.0;   // (RightHandSide's clamp of beta.y)
+    for (int n = 0; n < 3; ++n) {
+      const Real bt = w(m,CLW_BT+n,k,j,i);
+      by += bt*x.fcell(m,n,k,j,i)/x.c;
+      b2 += SQR(bt);
+      ba += bt*w(m,CLW_A1+n,k,j,i)/x.c;
+    }
+    if (2.0*by > (1.0 - 0.5*b2 + ba)*fmax(ek, 0.0)) sn += 4096;
+    q(m,PT_SO,kr,jr,ir) = hist ? q(m,PT_SN,kr,jr,ir) : sn;
+    q(m,PT_SN,kr,jr,ir) = sn;
     const Real wk = w(m,CLW_XW,k,j,i) + w(m,CLW_PD,k,j,i)*ek;
     const Real dr = wk - (q(m,PT_XW,kr,jr,ir) + q(m,PT_PD,kr,jr,ir)*ek);
     q(m,PT_DW,kr,jr,ir) = hist ? dw/se : 0.0;
@@ -909,7 +926,7 @@ void RadiationVet::PassTrace(const SolvePass &p) {
     if (ml.loc < 0 || ml.val < gm || !(gm > 0.0)) continue;
     const int q = ml.loc, m = q/nkji, k = ks + (q%nkji)/nji, j = js + (q%nji)/ni;
     const int i = is + q%ni;
-    DvceArray1D<Real> cv("pt_c", 44);
+    DvceArray1D<Real> cv("pt_c", 46);
     par_for("pt_cell", DevExeSpace(), 0, 0, KOKKOS_LAMBDA(const int) {
       cv(0) = uh(m,IDN,k,j,i);
       cv(1) = w(m,CLW_T,k,j,i);
@@ -929,14 +946,14 @@ void RadiationVet::PassTrace(const SolvePass &p) {
       for (int c = 0; c < 7; ++c) {   // (the cell and its neighbours: dE/E of the pass)
         int dk, dj, di;
         StOff(c, dk, dj, di);
-        cv(29+c) = w(m,CLW_EK,k+dk,j+dj,i+di)/s(m,0,k+dk,j+dj,i+di) - 1.0;
+        cv(31+c) = w(m,CLW_EK,k+dk,j+dj,i+di)/s(m,0,k+dk,j+dj,i+di) - 1.0;
       }
-      cv(36) = x.fc[2](m,CLF_W,k,j,i);
+      cv(38) = x.fc[2](m,CLF_W,k,j,i);
       for (int c = 0; c < 3; ++c) {
-        cv(37+c) = x.fc[c](m,CLF_W,k+(c == 2),j+(c == 1),i+(c == 0));
-        cv(40+c) = x.fcell(m,c,k,j,i)/(x.c*w(m,CLW_EK,k,j,i));
+        cv(39+c) = x.fc[c](m,CLF_W,k+(c == 2),j+(c == 1),i+(c == 0));
+        cv(42+c) = x.fcell(m,c,k,j,i)/(x.c*w(m,CLW_EK,k,j,i));
       }
-      cv(43) = w(m,CLW_T,k,j,i)/s(m,1,k,j,i) - 1.0;
+      cv(45) = w(m,CLW_T,k,j,i)/s(m,1,k,j,i) - 1.0;
     });
     auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), cv);
     std::printf("PT c %d s %d p %d it %d %s%s | %s %.2e n>tol %.0f (tol %.1e) | g %d k %d j %d i %d "
@@ -947,21 +964,23 @@ void RadiationVet::PassTrace(const SolvePass &p) {
                 k-ks, j-js, i-is, h(0), h(1), h(2)/h(3) - 1.0, h(4), h(5), h(6), h(7),
                 h(8), h(9), h(10), h(11), h(12), h(13), vm);
     std::printf("PT+ %s row/SE: weights %.1e cross %.1e work %.1e linres %.1e rest %.1e | face code %06x "
-                "was %06x | last dv %.1e %.1e %.1e dE/SE %.1e | dE/E %.1e nb %.1e %.1e %.1e "
+                "was %06x bounds %04x was %04x | last dv %.1e %.1e %.1e dE/SE %.1e | dE/E %.1e nb %.1e %.1e %.1e "
                 "%.1e %.1e %.1e dT/T %.1e | w3 %.2f hi %.2f %.2f %.2f | F/cE %.2f %.2f "
                 "%.2f\n", nm[t], h(14+PT_DW), h(14+PT_DX), h(14+PT_DK), h(14+PT_LR), h(14+PT_RS),
-                static_cast<int>(h(14+PT_CN)), static_cast<int>(h(14+PT_CO)), h(14+PT_V1),
-                h(14+PT_V2), h(14+PT_V3), h(14+PT_E1), h(29), h(30), h(31), h(32), h(33),
-                h(34), h(35), h(43), h(36), h(37), h(38), h(39), h(40), h(41), h(42));
+                static_cast<int>(h(14+PT_CN)), static_cast<int>(h(14+PT_CO)),
+                static_cast<int>(h(14+PT_SN)), static_cast<int>(h(14+PT_SO)), h(14+PT_V1),
+                h(14+PT_V2), h(14+PT_V3), h(14+PT_E1), h(31), h(32), h(33), h(34), h(35),
+                h(36), h(37), h(45), h(38), h(39), h(40), h(41), h(42), h(43), h(44));
   }
   // the cells above the tolerance, sorted: g = 1 those of E, 2 of v (3 all cells)
-  const char *cn[18] = {"cells", "turned back (change . last < 0)", "|change| > last/2",
+  const char *cn[24] = {"cells", "turned back (change . last < 0)", "|change| > last/2",
       "drive: weights", "cross", "work", "linear residual", "rest", "face code changed", "tau > 10", "0.3-10",
       "1e-3-0.3", "< 1e-3", "w = 1 all faces", "0 < w < 1 some", "w = 0 all", "floor gas",
-      "|F| > 0.99 c E"};
+      "|F| > 0.99 c E", "a lagged flux at c E",
+      "in/out since", "the memory at c E", "in/out since", "y|E clamp", "in/out since"};
   for (int g = 1; g < 4; ++g) {
     std::string ln;
-    for (int c = 0; c < 18; ++c) {
+    for (int c = 0; c < 24; ++c) {
       Real n = 0.0;
       Kokkos::parallel_reduce("pt_cls", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt),
       KOKKOS_LAMBDA(const int q, Real &a) {
@@ -1013,6 +1032,11 @@ void RadiationVet::PassTrace(const SolvePass &p) {
           Real f2 = 0.0;
           for (int e = 0; e < 3; ++e) f2 += SQR(x.fcell(m,e,k,j,i));
           y = sqrt(f2) > 0.99*x.c*fabs(w(m,CLW_EK,k,j,i));
+        } else if (c > 17) {
+          const int bit = (c < 20) ? 0x555 : ((c < 22) ? 0xaaa : 4096);
+          const int n1 = static_cast<int>(qt(m,PT_SN,kr,jr,ir)) & bit;
+          const int n0 = static_cast<int>(qt(m,PT_SO,kr,jr,ir)) & bit;
+          y = (c%2 == 0) ? (n1 != 0) : (n1 != n0);
         }
         if (y) a += 1.0;
       }, n);
