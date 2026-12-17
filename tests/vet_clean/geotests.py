@@ -21,8 +21,8 @@ PANEL = np.array([((0, 1, 0), (0, 0, 1), (1, 0, 0)), ((-1, 0, 0), (0, 0, 1), (0,
                  dtype=float)
 # the shell r0, r1 (the box: as wide); the cubed sphere's rays at r/dr < 4 reach too far
 SHELL = {'cart': (0.1, 0.7), 'sp': (0.1, 0.7), 'cs': (0.15, 0.65), 'spf': (0.1, 0.7),
-         'spt': (0.2, 0.6)}
-# 'spt': t9l62's wedge, 90 x 180 deg: its walls' maps bring every direction's light back
+         'spt': (0.14, 0.54)}
+# 'spt': a 60 x 60 deg wedge as bsg's, its walls' maps bring every direction's light back
 # 'spf': sp without side walls, the full sphere with its poles (a wedge's periodic walls
 # send the light back in: most of what a shadow holds there)
 CENTRE = np.array([0.4/2**0.5, 0.4/2**0.5, 0.0])   # on a cubed-sphere panel edge
@@ -43,7 +43,9 @@ def geo_keys(g, n):
         o.update({'mesh/use_spherical_polar': None, 'mesh/ix2_bc': 'outflow',
                   'rad_vet/vet_gd_gl_nmu': 7, 'rad_vet/vet_gd_gl_nphi': 18})
     elif g == 'spt':
-        o.update({'mesh/nx3': 2*n, 'meshblock/nx3': 2*n, 'mesh/x3max': repr(PI)})
+        o.update({'mesh/x1min': r0, 'mesh/x1max': r1, 'mesh/x2min': repr(PI/3),
+                  'mesh/x2max': repr(2*PI/3), 'mesh/x3min': repr(PI/12),
+                  'mesh/x3max': repr(5*PI/12)})
     elif g == 'spf':
         o.update({'mesh/nx2': 2*n, 'meshblock/nx2': 2*n, 'mesh/nx3': 4*n,
                   'meshblock/nx3': 2*n, 'mesh/x2min': 0.0, 'mesh/x2max': repr(PI),
@@ -91,17 +93,19 @@ class Grid:
         vr = (f[1:]**3 - f[:-1]**3)/3
         if g in ('sp', 'spf', 'spt'):     # (th0: the first face, n2, n3 cells of pi/2/n)
             self.th0, n2, n3 = {
-                'sp': (PI/4, n, n), 'spt': (PI/4, n, 2*n)}.get(g, (0.0, 2*n, 4*n))
+                'sp': (PI/4, n, n), 'spt': (PI/3, n, n)}.get(g, (0.0, 2*n, 4*n))
+            self.da = (PI/3 if g == 'spt' else PI/2)/n
+            self.ph0 = PI/12 if g == 'spt' else 0.0
             self.n2, self.n3 = n2, n3
-            t = self.th0 + PI/2*np.arange(n2 + 1)/n
+            t = self.th0 + self.da*np.arange(n2 + 1)
             tv = (np.sin(t[1:]) - t[1:]*np.cos(t[1:]) - np.sin(t[:-1]) +
                   t[:-1]*np.cos(t[:-1]))/(np.cos(t[:-1]) - np.cos(t[1:]))
-            ph = PI/2*(np.arange(n3) + 0.5)/n
+            ph = self.ph0 + self.da*(np.arange(n3) + 0.5)
             p, t2, r = np.meshgrid(ph, tv, rv, indexing='ij')
             self.x = np.stack([r*np.sin(t2)*np.cos(p), r*np.sin(t2)*np.sin(p),
                                r*np.cos(t2)], -1)
             self.vol = np.broadcast_to((np.cos(t[:-1]) - np.cos(t[1:]))[None, :, None] *
-                                       vr*PI/2/n, r.shape)
+                                       vr*self.da, r.shape)
             return
         u = np.tan(PI/4*(2*(np.arange(n) + 0.5)/n - 1))
         b, a = np.meshgrid(u, u, indexing='ij')           # (eta along x3, xi along x2)
@@ -125,8 +129,9 @@ class Grid:
         ok = (i >= 0) & (i < n1)
         if self.g in ('sp', 'spf', 'spt'):
             t = np.arccos(np.clip(p[..., 2]/np.maximum(r, 1e-30), -1, 1))
-            j = np.floor((t - self.th0)/(PI/2)*n).astype(np.int64)
-            k = np.floor(np.arctan2(p[..., 1], p[..., 0])/(PI/2)*n).astype(np.int64)
+            j = np.floor((t - self.th0)/self.da).astype(np.int64)
+            k = np.floor((np.arctan2(p[..., 1], p[..., 0]) - self.ph0) /
+                         self.da).astype(np.int64)
             ok &= (j >= 0) & (j < self.n2)
             k %= self.n3                 # (the periodic phi walls: the wedge's images)
             return np.where(ok, (k*self.n2 + j)*n1 + i, -1)
@@ -162,15 +167,15 @@ def directions(n):
     return np.stack([s*np.cos(ph), s*np.sin(ph), mu], 1) @ q.T
 
 
-def theta_wrap(p, u):
+def theta_wrap(p, u, a=PI/4, b=3*PI/4):
     """rays (points p, directions u) beyond a theta wall of the periodic wedge (pi/4 to
     3 pi/4): back in at the other wall with the same components along (r, theta, phi)"""
     r = np.sqrt((p**2).sum(1))
     t = np.arccos(np.clip(p[:, 2]/r, -1, 1))
-    q = np.nonzero((t < PI/4) | (t >= 3*PI/4))[0]
+    q = np.nonzero((t < a) | (t >= b))[0]
     if len(q):
         f = np.arctan2(p[q, 1], p[q, 0])
-        t1 = np.where(t[q] < PI/4, t[q] + PI/2, t[q] - PI/2)
+        t1 = np.where(t[q] < a, t[q] + b - a, t[q] - b + a)
 
         def basis(th):
             st, ct, sf, cf = np.sin(th), np.cos(th), np.sin(f), np.cos(f)
@@ -195,7 +200,7 @@ def trace(grid, chi, src, pts, smax, ndir=1000, nsub=6):
     p += 0.5*ds*u
     for _ in range(int(np.ceil(smax/ds))):
         if grid.g in ('sp', 'spt'):
-            theta_wrap(p, u)
+            theta_wrap(p, u, *((PI/3, 2*PI/3) if grid.g == 'spt' else ()))
         c = grid.index(p)
         a = np.exp(-chi[c]*ds)
         out += np.bincount(own, tr*(1 - a)*src[c], len(pts))
@@ -567,7 +572,8 @@ def bits(c, g):
     4 steps with a restart: the largest difference of the dumps; finite: no NaN."""
     n, a = BITS_N[g], bits_run(c, g, 'one', {})
     out = {'finite': bool(np.all(np.isfinite(vett.last_bin(a, 'vet')['vet_e'])))}
-    for k in {'cs': '1', 'spf': '13'}.get(g, '123'):
+    book = c.keys.get('rad_vet/ray_book') == 'true'   # (sp: one MeshBlock along x1)
+    for k in {'cs': '1', 'spf': '13', 'sp': '23' if book else '123'}.get(g, '123'):
         m = n if g == 'spf' and k == '3' else n//2
         out['blocks_x' + k] = vett.compare_dirs(
             a, bits_run(c, g, 'x' + k, {'meshblock/nx' + k: m}), last_only=True)[1]
@@ -587,6 +593,14 @@ def bits(c, g):
               restart=os.path.abspath(vett.glob_rst(d)[-1]))
     out['restart'] = vett.compare_dirs(a, b, last_only=True)[1]
     return out
+
+
+def book(c, g='sp'):
+    """ray_book on spherical polar: bits (blocks along x2, x3, smaller than the band, a
+    restart) and 1 against 4 ranks, all with the key on"""
+    c.keys = dict(c.keys, **{'rad_vet/ray_book': 'true', 'rad_vet/ray_book_rest': 'true',
+                             'rad_vet/ray_slope': 'true'})
+    return dict(bits(c, g), **ranks(c, g))
 
 
 def ranks(c, g):

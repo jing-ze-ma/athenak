@@ -4922,7 +4922,8 @@ TESTS = [  # name, function, in --quick
     ('geo_graze_spt', functools.partial(geotests.graze, g='spt', n=32, steps=64), False),
     ('qclump_spt', functools.partial(geotests.clump, g='spt', faces=('on',), n=32,
                                      steps=64), False),
-    ('geo_wall_spt', functools.partial(geotests.wall, g='spt'), False)] + [
+    ('geo_wall_spt', functools.partial(geotests.wall, g='spt'), False),
+    ('geo_book_sp', geotests.book, False)] + [
     ('geo_%s_%s' % (n, g), functools.partial(f, g=g), False) for n, f in (
         ('exact', geotests.exact), ('wall', geotests.wall), ('bits', geotests.bits),
         ('ranks', geotests.ranks)) for g in ('cart', 'sp', 'spf', 'cs')
@@ -5044,7 +5045,7 @@ def main():
                 sel = [t for t in sel if t[0] != n]
     for n in ('mpi_ranks', 'hst_ranks', 'restart_packed', 'star_cs_ring', 'star_layer_cs',
               'layer_limits', 'geo_ranks_cart', 'geo_ranks_sp', 'geo_ranks_spf',
-              'geo_ranks_cs'):
+              'geo_ranks_cs', 'geo_book_sp'):
         if any(t[0] == n for t in sel) and not has_mpi(a):
             print('SKIP %-16s        needs an MPI build and an MPI launcher '
                   '(--mpirun)' % n)
