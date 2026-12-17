@@ -1,0 +1,47 @@
+
+=== /resnick/scratch/jingze/prod2_1214/runs/bsg/rst/bsg3d.00005.rst: time 4.9248e+06 s, 40 of 40 MeshBlocks; 2416648 of 10485760 cells are thin with w = 1; 0 cells without ray light
+    cells | |R| dr/J median 90% 99% | mean of R dr/J | correlation of R with E/J - 1 | E/J - 1 mean, rms, E/J 1% 99% max
+  r 3.61e+12-4.02e+12 cm
+    8 or more columns from the walls      874751 | 2.0e-03 6.6e-03 1.3e-02 | +4.6e-05 | -0.09 | -0.017 0.014, 0.93 1.01 1.07
+      of these: no shadow edge            874751 | 2.0e-03 6.6e-03 1.3e-02 | +4.6e-05 | -0.09 | -0.017 0.014, 0.93 1.01 1.07
+      of these: at a shadow edge               0 cells
+      of these: J/shell < 0.1                  0 cells
+      of these: 0.1 - 0.5                    331 | 7.8e-03 2.6e-02 4.2e-02 | -2.1e-03 | -0.65 | -0.025 0.038, 0.90 1.04 1.05
+      of these: 0.5 - 2                   874420 | 2.0e-03 6.6e-03 1.3e-02 | +4.7e-05 | -0.09 | -0.017 0.014, 0.93 1.01 1.07
+      of these: > 2                            0 cells
+    x2 wall, column 0                       6929 | 8.7e-03 1.8e-02 2.8e-02 | +9.2e-03 | -0.49 | -0.086 0.025, 0.85 0.97 0.98
+    x3 wall, column 0                       7006 | 1.6e-03 5.8e-03 1.1e-02 | +9.9e-06 | -0.14 | -0.011 0.006, 0.97 1.00 1.01
+    corner columns                            72 | 8.6e-03 1.5e-02 2.4e-02 | +9.3e-03 | -0.46 | -0.078 0.023, 0.88 0.98 0.98
+  r 4.02e+12-4.47e+12 cm
+    8 or more columns from the walls      521216 | 2.6e-03 7.0e-03 1.3e-02 | -1.1e-04 | -0.07 | -0.016 0.012, 0.95 1.00 1.02
+      of these: no shadow edge            521216 | 2.6e-03 7.0e-03 1.3e-02 | -1.1e-04 | -0.07 | -0.016 0.012, 0.95 1.00 1.02
+      of these: at a shadow edge               0 cells
+      of these: J/shell < 0.1                  0 cells
+      of these: 0.1 - 0.5                      0 cells
+      of these: 0.5 - 2                   521216 | 2.6e-03 7.0e-03 1.3e-02 | -1.1e-04 | -0.07 | -0.016 0.012, 0.95 1.00 1.02
+      of these: > 2                            0 cells
+    x2 wall, column 0                       6016 | 1.2e-02 2.3e-02 3.1e-02 | +1.3e-02 | -0.15 | -0.151 0.022, 0.79 0.90 0.93
+    x3 wall, column 0                       6016 | 2.6e-03 6.5e-03 1.1e-02 | -2.7e-06 | -0.20 | -0.011 0.006, 0.97 1.00 1.01
+    corner columns                            80 | 1.2e-02 2.0e-02 2.5e-02 | +1.2e-02 | +0.34 | -0.166 0.016, 0.81 0.88 0.88
+  r 4.47e+12-4.97e+12 cm
+    8 or more columns from the walls      288512 | 1.5e-03 3.7e-03 6.1e-03 | -7.4e-05 | -0.13 | -0.016 0.010, 0.95 1.00 1.01
+      of these: no shadow edge            288512 | 1.5e-03 3.7e-03 6.1e-03 | -7.4e-05 | -0.13 | -0.016 0.010, 0.95 1.00 1.01
+      of these: at a shadow edge               0 cells
+      of these: J/shell < 0.1                  0 cells
+      of these: 0.1 - 0.5                      0 cells
+      of these: 0.5 - 2                   288512 | 1.5e-03 3.7e-03 6.1e-03 | -7.4e-05 | -0.13 | -0.016 0.010, 0.95 1.00 1.01
+      of these: > 2                            0 cells
+    x2 wall, column 0                       5152 | 4.1e-03 8.7e-03 1.2e-02 | +4.0e-03 | -0.63 | -0.164 0.023, 0.78 0.88 0.89
+    x3 wall, column 0                       5152 | 1.5e-03 3.8e-03 6.5e-03 | -1.6e-04 | -0.28 | -0.011 0.005, 0.97 1.00 1.01
+    corner columns                            92 | 7.0e-03 9.5e-03 1.1e-02 | +6.7e-03 | -0.74 | -0.174 0.012, 0.80 0.84 0.84
+  r 4.97e+12-5.53e+12 cm
+    8 or more columns from the walls      326144 | 1.1e-03 2.7e-03 4.5e-03 | -6.2e-05 | -0.16 | -0.016 0.010, 0.95 1.00 1.01
+      of these: no shadow edge            326144 | 1.1e-03 2.7e-03 4.5e-03 | -6.2e-05 | -0.16 | -0.016 0.010, 0.95 1.00 1.01
+      of these: at a shadow edge               0 cells
+      of these: J/shell < 0.1                  0 cells
+      of these: 0.1 - 0.5                      0 cells
+      of these: 0.5 - 2                   326144 | 1.1e-03 2.7e-03 4.5e-03 | -6.2e-05 | -0.16 | -0.016 0.010, 0.95 1.00 1.01
+      of these: > 2                            0 cells
+    x2 wall, column 0                       5824 | 4.8e-03 1.1e-02 1.6e-02 | +5.3e-03 | -0.62 | -0.182 0.040, 0.71 0.88 0.89
+    x3 wall, column 0                       5824 | 1.1e-03 2.8e-03 4.7e-03 | -8.4e-05 | -0.28 | -0.011 0.005, 0.97 1.00 1.01
+    corner columns                           104 | 1.2e-02 1.6e-02 1.8e-02 | +1.2e-02 | +0.14 | -0.256 0.033, 0.71 0.80 0.80
