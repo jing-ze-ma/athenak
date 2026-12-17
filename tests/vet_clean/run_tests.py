@@ -981,7 +981,9 @@ def t_advect_face_all(c):
           'problem/pulse_amp': 0.0, 'problem/pulse_bg': 1e-14, 'problem/gas_lat': 0.5,
           'problem/gas_eint': 1e-8, **key}
     integ = ('rk1', 'rk3', 'rk4', 'imex2', 'imex2+', 'imex3')
-    sp = [(bx, 'box_' + r, dict(key, **{'hydro/rsolver': r}), {}) for r in HYD_RS]
+    # (llf, hlle damp the wave: what is left needs solves far below it)
+    sp = [(bx, 'box_' + r, dict(key, **{'hydro/rsolver': r}, **(
+        TIGHT if r in ('llf', 'hlle') else {})), {}) for r in HYD_RS]
     sp += [(bx, 'box_mean_' + r, dict(mean, **{'hydro/rsolver': r}), {}) for r in HYD_RS]
     sp += [('rad_diffusion.athinput', 'ct%s_%s' % (t, r), dict(ct, **{
         'hydro/rsolver': r, 'problem/gas_vx': v}), {}) for r in HYD_RS
