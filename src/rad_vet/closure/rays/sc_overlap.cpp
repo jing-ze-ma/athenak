@@ -1143,7 +1143,7 @@ void RadiationVet::ScOvMark(const int p, const int t, const int ir, const int st
         if (o >= na && t == 0) {nh = (ScOvNb(lz_(o-na)/2, k, j, f, kk, jj) == 4) ? 4 : 1;}
         for (int h = 0; h < nh; ++h) {   // (a coarser donor: its 2x2 finer ghost cells)
           rd.Reads(m, d, kk + h/2, jj + h % 2,
-                   [&](const ScOvAt &a, const int dq, const Real) {
+                   [&](const ScOvAt &a, const int dq, const Real, const Real) {
             if (!a.sent) {return;}
             mk_(((m*n + dq)*c3 + a.k)*c2 + a.j) = stamp;
             if (!rw && (a.j < wb - ws || a.j >= wb + nx2 + ws || a.k < wb - ws ||
