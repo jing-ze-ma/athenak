@@ -111,6 +111,7 @@ void hydro::Hydro::DtRetryVisit(V &v) {
   v.view("pfacewb.x2f", pfacewb.x2f);
   v.view("pfacewb.x3f", pfacewb.x3f);
   v.value("use_dfl", use_dfl);
+  v.value("dfl_wall", dfl_wall);
   v.value("dfl_n", dfl_n);
   v.value("dfl_dp", dfl_dp);
   v.value("use_vcap", use_vcap);

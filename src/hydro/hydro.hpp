@@ -461,7 +461,8 @@ class Hydro : public WbRecon {
   // limiter that keeps rho >= dfloor by construction (hydro_fofc.cpp); dfl_n counts the
   // limited cell-stages, dfl_dp[2] the x1 momentum x vol and the kinetic energy x vol
   // (made heat) DflMomentum took from them
-  bool use_dfl = false;
+  // dfl_wall: <hydro>/dfloor_flux_wall (hydro.cpp)
+  bool use_dfl = false, dfl_wall = false;
   Real dfl_n = 0.0, dfl_dp[2] = {0.0, 0.0};
   MeshBoundaryValuesCC *pbval_dfl = nullptr, *pbval_dfs = nullptr;
   DvceArray5D<Real> dfl_th, dfl_thc;

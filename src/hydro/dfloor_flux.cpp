@@ -42,6 +42,8 @@ namespace hydro {
 namespace {
 int NFluid(const Hydro &h) {return h.nhydro;}
 int NFluid(const mhd::MHD &h) {return h.nmhd;}
+bool WallP(const Hydro &h) {return h.dfl_wall;}
+bool WallP(const mhd::MHD &) {return false;}
 
 //! the outflow limiter's face correction: the mass flux fd at a face whose donor has the
 //! factor t < 1 is scaled by t, and the momentum (mr: the donor's m/rho, covariant on the
@@ -86,6 +88,74 @@ void DflFace(const DvceArray5D<Real> &f, const int m, const int k, const int j,
     if (n != dr) f(m,n,k,j,i) = 0.0;
   }
 }
+//! <hydro>/dfloor_flux_wall: the pressure with which the cell (k,j,i) meets a wall at its
+//! upper (s = 1) or lower (s = 0) face along dr: the first-order flux (FOFC's LLF) of the
+//! cell's face state against its mirror image, p + rho u^2 + rho u (|u| + c), u the speed
+//! towards the face (cc: the face's cos on the cubed sphere), not below 0.  Along x1 the
+//! face state is the one that the well-balanced gravity holds in balance: the cell's
+//! hydrostatic walk, and where that is not used (wb_rmax, wb_phimax, a walk that wb_guard
+//! flattened) p -+ rho dPhi at the cell's rho.  So a cell in balance under a closed face
+//! stays at rest, whatever lies beyond the face.
+struct DflWall {
+  bool on = false, gen = false, wb = false, win = false;
+  Real gam = 0.0, rmax = 0.0, phimax = 0.0;
+  int is = 0, ie = 0;
+  DvceArray5D<Real> u, w, wd, q;
+  DvceArray4D<Real> pc, pf;
+  DvceArray2D<Real> x1v;
+  DualArray2D<BoundaryFlag> bcs;
+  KOKKOS_INLINE_FUNCTION
+  Real P(const int dr, const int s, const int m, const int k, const int j, const int i,
+         const Real cc) const {
+    Real d = w(m,IDN,k,j,i), p = gen ? wd(m,IDPR,k,j,i) : (gam - 1.0)*w(m,IEN,k,j,i);
+    const Real g1 = gen ? wd(m,IDG1,k,j,i) : gam, c = sqrt(g1*fmax(p, 0.0)/d);
+    const Real un = (u(m,dr,k,j,i) - cc*u(m,(dr == 2) ? 3 : 2,k,j,i))/
+                    (sqrt(1.0 - cc*cc)*u(m,IDN,k,j,i))*(s ? 1.0 : -1.0);
+    bool edge = false;   // (the ghost beyond a physical x1 face: no column)
+    if (i < is || i > ie) {
+      const BoundaryFlag b = bcs.d_view(m, (i < is) ? BoundaryFace::inner_x1
+                                                    : BoundaryFace::outer_x1);
+      edge = (b != BoundaryFlag::block && b != BoundaryFlag::periodic);
+    }
+    if (dr == 1 && wb && !edge) {
+      const int b = 5*WBVar::wb_pres;
+      if ((win && ((rmax > 0.0 && x1v(m,i) > rmax) || pc(m,k,j,i) > phimax)) ||
+          WBFlat(q(m,b,k,j,i), q(m,b+1,k,j,i), q(m,b+2,k,j,i), q(m,b+3,k,j,i),
+                 q(m,b+4,k,j,i))) {
+        p -= d*(pf(m,k,j,i+s) - pc(m,k,j,i));
+      } else {
+        p = q(m,b + 1 + 2*s,k,j,i);
+        d = q(m,5*WBVar::wb_dens + 1 + 2*s,k,j,i);
+      }
+    }
+    return fmax(p + d*un*(un + fabs(un) + c), 0.0);
+  }
+};
+
+DflWall WallCtx(const Hydro &h, MeshBlockPack *pp) {
+  DflWall c;
+  auto *pm = pp->pmesh;
+  c.on = h.dfl_wall;
+  c.gen = h.peos->eos_data.IsGeneral();
+  c.wb = h.use_wellbalance_dynamic && h.use_wb_x1;
+  c.win = pm->use_spherical_polar || pm->use_cubed_sphere || pm->cart_str1;
+  c.gam = h.peos->eos_data.gamma;
+  c.rmax = h.wb_rmax;
+  c.phimax = h.wb_phimax;
+  c.is = pm->mb_indcs.is;
+  c.ie = pm->mb_indcs.ie;
+  c.u = h.u0;
+  c.w = h.w0;
+  c.wd = h.wder;
+  c.q = h.wbq0;
+  c.pc = h.phicc_wb;
+  c.pf = h.phi_wb_x1f;
+  c.x1v = pp->pcoord->x1v;
+  c.bcs = pp->pmb->mb_bcs;
+  return c;
+}
+DflWall WallCtx(const mhd::MHD &, MeshBlockPack *) {return DflWall();}
+
 //! the donor's specific values: 0 th, 1-3 m/rho, 4 (e + p + m.v/2)/rho
 KOKKOS_INLINE_FUNCTION
 Real DflSpec(const int q, const DvceArray5D<Real> &u, const DvceArray5D<Real> &w,
@@ -135,9 +205,10 @@ void DflInit(F &flu, MeshBlockPack *pp) {
   }
   flu.pbval_dfl->InitializeBuffers(1);
   if (cs) {   // the panel-seam faces (bits: x2 lo / hi, x3 lo / hi)
-    flu.pbval_dfs->InitializeBuffers(7);   // (6: the donor's rho)
-    flu.pdfl_fs = new DvceFaceFld5D<Real>("dfl_fs", nmb, 7, n3, n2, n1);
-    Kokkos::realloc(flu.pdfl_fs->x1f, nmb, 7, 1, 1, 1);
+    const int nr = WallP(flu) ? 8 : 7;   // (6: the donor's rho, 7: DflWall's pressure)
+    flu.pbval_dfs->InitializeBuffers(nr);
+    flu.pdfl_fs = new DvceFaceFld5D<Real>("dfl_fs", nmb, nr, n3, n2, n1);
+    Kokkos::realloc(flu.pdfl_fs->x1f, nmb, nr, 1, 1, 1);
     Kokkos::realloc(flu.dfl_sm, nmb);
     auto hm = Kokkos::create_mirror_view(flu.dfl_sm);
     const int nb_[4] = {8, 12, 24, 28};
@@ -162,7 +233,9 @@ void DflInit(F &flu, MeshBlockPack *pp) {
 //! th = min(1, (gam0 rho0 + gam1 rho1 - dfloor)/(beta dt sum_out A F/V)); the factors
 //! go to the ghosts by one exchange, and every face takes its donor cell's factor and
 //! specific values, so the two blocks of a block face hold the same flux and mass,
-//! momentum and energy stay exact (no mass is created).  On the cubed sphere the donor
+//! momentum and energy stay exact (no mass is created; the normal momentum of the share
+//! not given: DflFace, or with dfloor_flux_wall the receiver's wall pressure, DflWall).
+//! On the cubed sphere the donor
 //! across a panel seam (resampled ghosts) comes from the seam record pdfl_fs (seam_raw,
 //! the m/rho pair re-expressed on the receiver's basis).  Called by RKUpdate, on the
 //! final fluxes (the seam fluxes already averaged).  Layered mesh: a coarse cell's
@@ -252,6 +325,7 @@ void DflLimit(F &flu, MeshBlockPack *pp, Driver *pdrive, int stage) {
   const bool hyd = std::is_same<F, Hydro>::value;   // (MHD: F_t, F_E hold field terms)
   const Real gm1 = flu.peos->eos_data.gamma - 1.0;
   auto p1 = flu.phi0.x1f, p2 = flu.phi0.x2f, p3 = flu.phi0.x3f;
+  const DflWall wl = WallCtx(flu, pp);
   auto cxi = cs ? pp->pcoord->cos_face_xi : DvceArray3D<Real>("dfl_c", 1, 1, 1);
   auto cet = cs ? pp->pcoord->cos_face_eta : cxi;
   DvceArray5D<Real> r2 = f2, r3 = f3;   // (the seam record's faces on the cubed sphere)
@@ -267,6 +341,7 @@ void DflLimit(F &flu, MeshBlockPack *pp, Driver *pdrive, int stage) {
         r2(m,q,k,jf,i) = DflSpec(q, u0_, w0_, wd, th, gen, gm1, m, k, jc, i);
       }
       r2(m,6,k,jf,i) = u0_(m,IDN,k,jc,i);   // (the donor's rho)
+      if (wl.on) r2(m,7,k,jf,i) = wl.P(2, sd, m, k, jc, i, cxi(m,k,jf));
     });
     par_for("dfl_rec3", DevExeSpace(), 0, nmb - 1, 0, 1, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int sd, const int j, const int i) {
@@ -275,8 +350,9 @@ void DflLimit(F &flu, MeshBlockPack *pp, Driver *pdrive, int stage) {
         r3(m,q,kf,j,i) = DflSpec(q, u0_, w0_, wd, th, gen, gm1, m, kc, j, i);
       }
       r3(m,6,kf,j,i) = u0_(m,IDN,kc,j,i);
+      if (wl.on) r3(m,7,kf,j,i) = wl.P(3, sd, m, kc, j, i, cet(m,kf,j));
     });
-    flu.pbval_dfs->InitFluxSeamRecv(7);
+    flu.pbval_dfs->InitFluxSeamRecv(wl.on ? 8 : 7);
     flu.pbval_dfs->PackAndSendFluxSeamCC(*flu.pdfl_fs);
     auto &fs = *flu.pdfl_fs;
     while (flu.pbval_dfs->RecvAndUnpackFluxSeamCC(fs) != TaskStatus::complete) {}
@@ -316,7 +392,19 @@ void DflLimit(F &flu, MeshBlockPack *pp, Driver *pdrive, int stage) {
     if (hyd && (cc != 0.0 || srec) && fd != 0.0) {
       v[dr] = sqrt(1.0 - cc*cc)*fd/rd + cc*f(m,tp,k,j,i)/fd;
     }
+    const Real fn = f(m,dr,k,j,i);
     DflFace(f, m, k, j, i, v[0], v[1], v[2], v[3], v[4] + phif, nvar, dr, cc, hyd);
+    if (wl.on) {
+      // (dfloor_flux_wall: in the share 1 - th that the donor cannot give, the face is a
+      // wall for the cell on its other side, the receiver.  F_rho of FOFC's LLF is
+      // dissipation, rho_d c and more, not a flow: F_rho u_f is no momentum it carried)
+      const bool rrec = cs && bit != 0 && (sm(m) & bit) &&
+                        (((bit & 5) && !up) || ((bit & 10) && up));
+      const int kr = (dr == 3 && !up) ? k - 1 : k, jr = (dr == 2 && !up) ? j - 1 : j;
+      const int ir = (dr == 1 && !up) ? i - 1 : i;
+      const Real pw = rrec ? r(m,7,k,j,i) : wl.P(dr, !up, m, kr, jr, ir, cc);
+      f(m,dr,k,j,i) = v[0]*fn + (1.0 - v[0])*sqrt(1.0 - cc*cc)*pw;
+    }
   };
   par_for("dfl_f1", DevExeSpace(), 0, nmb - 1, ks, ke, js, je, is, ie + 1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {

@@ -603,6 +603,11 @@ Hydro::Hydro(MeshBlockPack *ppack, ParameterInput *pin) :
     use_dfl = pin->DoesBlockExist("rad_vet") && nhydro == 5 &&
               !pmy_pack->pmesh->multilevel;
     rec("dfloor_flux_limit", use_dfl);
+    // <hydro>/dfloor_flux_wall (read only when named, default false): a face that the
+    // limiter closes is a wall for the cell beside the held gas (DflWall)
+    if (use_dfl && pin->DoesParameterExist("hydro", "dfloor_flux_wall")) {
+      dfl_wall = pin->GetBoolean("hydro", "dfloor_flux_wall");
+    }
     // the v_phi cap where it applies: VphiCap, dfloor_flux.cpp
     const auto &ed = peos->eos_data;
     use_vcap = pin->DoesBlockExist("rad_vet") && ed.ekin_heat && ed.ekin_keep_x3 &&
