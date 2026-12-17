@@ -296,6 +296,9 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
         RadVetFatal("<rad_vet>/ray_strip_w = none | exp | exp2 | lin");
       }
     }
+    if (named("ray_strip_one")) {
+      cln_strip_one = pin->GetBoolean("rad_vet","ray_strip_one");
+    }
     if (named("ray_strip_par")) {
       cln_strip_par = pin->GetBoolean("rad_vet","ray_strip_par");
     }

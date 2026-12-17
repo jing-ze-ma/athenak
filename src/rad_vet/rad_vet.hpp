@@ -685,6 +685,7 @@ class RadiationVet {
   // gas (stc) and what each direction of the pass sees (str; std: the direction's place)
   bool cln_strip = false;
   int cln_strip_w = 0;          // ray_strip_w: the face weight by m = min(tau_L, tau_R)
+  bool cln_strip_one = false;   // ray_strip_one: the time term in one walk (ScStripTimed)
   bool cln_strip_par = false;   // ray_strip_par: the source a parabola (ScStripBend)
   void ScStripSweep();
   void ScStripAlloc();
