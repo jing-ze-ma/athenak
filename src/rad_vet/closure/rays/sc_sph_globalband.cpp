@@ -493,7 +493,7 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
                             dmin, slb_)) {
             return;
           }
-          for (int t = 0; t < (wint ? 3 : 1); ++t) {
+          for (int t = 0; t < (wint ? m3_.nt : 1); ++t) {
             const int v = wint ? m3_(m,kk,jj,q,t) : mp_(m,kk,jj,q);
             Kokkos::atomic_max(&fr_(static_cast<size_t>(e)*nv + v), 1);
           }

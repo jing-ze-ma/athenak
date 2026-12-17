@@ -1218,7 +1218,10 @@ class RadiationVet {
   };
   ScMrTab vgd_mrt;
   void ScMrUp(ScMrTab &t, const DevExeSpace &ex);   // from the host table (sc_tables.cpp)
-  bool vgd_wint = false;   // wall ghosts from the 3 nearest directions (off cs)
+  bool vgd_wint = false;   // wall ghosts from several directions (off cs)
+  bool vgd_wfx = true;     // vet_gd_wall_flux: their weights keep the wall's light
+  void ScWallFlux(const std::vector<double> &d, const std::vector<char> &inx,
+                  const int nthr);   // (ScTabCompute)
   // vet_gd_wall_sym (needs _wall_interp): the set turned so a mirror plane is the wedge
   // mid-plane, phi-wall ghosts linear in azimuth on their ring (ScMirPick)
   bool vgd_wsym = false;
@@ -1229,14 +1232,15 @@ class RadiationVet {
   DvceArray1D<int> vgd_mirz;  // (n): the equatorial mirror image of each direction
   ScLG vgd_lg;   // the sweep geometry from the global index
   // (m, k, j, d, t) stored for the wall band cells only (ScWallUp): v(sl(m, k, j),
-  // 3 d + t); every other cell reads slot 0 (zeros)
+  // nt d + t); every other cell reads slot 0 (zeros)
   template <class T> struct ScWallTab {
     Kokkos::View<T **, LayoutWrapper, DevMemSpace> v;
     DvceArray3D<int> sl;
+    int nt = 3;   // donors per direction (ScTabAlloc)
     KOKKOS_INLINE_FUNCTION
     T &operator()(const int m, const int k, const int j, const int d,
                   const int t) const {
-      return v(sl(m,k,j), 3*d + t);
+      return v(sl(m,k,j), nt*d + t);
     }
   };
   ScWallTab<int16_t> vgd_m3;
@@ -1403,7 +1407,7 @@ class RadiationVet {
   struct ScHlEntry {
     DvceArray1D<int> sl;          // (ns): packed band address of each sent value
     DvceArray1D<int> dl, sr;      // (nr): packed band address, compact source position
-    DvceArray1D<int> dw, sw;      // (nw), (3 nw): wall_interp ghosts: address, sources
+    DvceArray1D<int> dw, sw;      // (nw), (nt nw): wall_interp ghosts: address, sources
     std::vector<int> sp, rp;      // (np + 1): partner bounds of the compact messages
     std::vector<int> dsto;        // (np): start of my values in each partner's receive
     Real alpha = -2.0;
@@ -1625,6 +1629,7 @@ class RadiationVet {
     Kokkos::View<Real *****, LayoutWrapper, Kokkos::SharedHostPinnedSpace> w3;
     std::vector<double> mt;
     Real alpha = -9.0;
+    double werr = 0.0;   // ScWallFlux: the worst donor sum
     int nwall = 0, nexact = 0, nmap = 0, nphx = 0;   // nphx: inexact phi-only wall maps
     int nthx = 0;                                     // nthx: theta-only wall maps
   };

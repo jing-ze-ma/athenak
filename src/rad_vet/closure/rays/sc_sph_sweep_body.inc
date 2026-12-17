@@ -81,7 +81,7 @@
             const int kn = raw_ ? ((ow < 0) ? kk : own_(m,kk,jj,1)) : (kk - ek*nx3b);
             if (wint && wl_(m,kk,jj) != 0) {
               Real v = 0.0;
-              for (int t = 0; t < 3; ++t) {
+              for (int t = 0; t < m3_.nt; ++t) {
                 v += w3_(m,kk,jj,dq,t)*vix(nl,m3_(m,kk,jj,dq,t),kn,jn,ii);
               }
               return v;
@@ -104,7 +104,7 @@
               const int jm = ScMirRow(g, hi, wb, nx2b);
               if (!wint) {return rd0(kk,jm,ii,mp_(m,kk,jj,dq));}
               Real v = 0.0;
-              for (int t = 0; t < 3; ++t) {
+              for (int t = 0; t < m3_.nt; ++t) {
                 const Real wt = w3_(m,kk,jj,dq,t);
                 if (t == 0 || wt != 0.0) {v += wt*rd0(kk,jm,ii,m3_(m,kk,jj,dq,t));}
               }

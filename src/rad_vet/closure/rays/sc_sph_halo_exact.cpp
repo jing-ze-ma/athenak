@@ -131,7 +131,7 @@ void RadiationVet::ScHxBuild2(const int e, const int i, const int ws) {
     if (mk_(((m*nv + v)*c3 + kd + kk)*c2 + jd + jj) != stamp) {return;}
     const size_t rb0 = static_cast<size_t>(ro_(ws,8*m + o))*nv;
     if (wint && wl_(m,kd+kk,jd+jj) != 0) {
-      for (int u = 0; u < 3; ++u) {
+      for (int u = 0; u < m3_.nt; ++u) {
         nd_(rb0 + (m3_(m,kd+kk,jd+jj,v,u)*kn + kk)*jn + jj) = 1;
       }
     } else {
@@ -258,7 +258,7 @@ void RadiationVet::ScHxBuild2(const int e, const int i, const int ws) {
                          static_cast<size_t>(std::max(nrx, 1)),
                          static_cast<size_t>(std::max(nrx, 1)),
                          static_cast<size_t>(std::max(nwx, 1)),
-                         static_cast<size_t>(std::max(3*nwx, 1))};
+                         static_cast<size_t>(std::max(vgd_m3.nt*nwx, 1))};
   DvceArray1D<int> *arr[5] = {&E.sl, &E.dl, &E.sr, &E.dw, &E.sw};
   size_t have = 0, after = 0;
   for (int q = 0; q < 5; ++q) {
@@ -362,8 +362,8 @@ void RadiationVet::ScHxBuild2(const int e, const int i, const int ws) {
     if (f1_(q + 1) > f1_(q)) {
       const int c = f1_(q);
       dw_(c) = ad;
-      for (int u = 0; u < 3; ++u) {
-        sw_(3*c + u) = nd_(rb0 + (m3_(m,kd+kk,jd+jj,v,u)*kn + kk)*jn + jj);
+      for (int u = 0; u < m3_.nt; ++u) {
+        sw_(m3_.nt*c + u) = nd_(rb0 + (m3_(m,kd+kk,jd+jj,v,u)*kn + kk)*jn + jj);
       }
     } else if (f0_(q + 1) > f0_(q)) {
       const int vs = (wl_(m,kd+kk,jd+jj) != 0) ? mp_(m,kd+kk,jd+jj,v) : v;
@@ -583,7 +583,7 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
                     const bool hi = (ej > 0);
                     const int g = hi ? (jj - wb - nx2b) : (wb - 1 - jj);
                     const int jm = ScMirRow(g, hi, wb, nx2b);
-                    for (int t = 0; t < (wint ? 3 : 1); ++t) {
+                    for (int t = 0; t < (wint ? m3_.nt : 1); ++t) {
                       if (t > 0 && w3_(m,kk,jj,dr,t) == 0.0) {continue;}
                       const int dq = wint ? m3_(m,kk,jj,dr,t) : mp_(m,kk,jj,dr);
                       mk_(((m*n + dq)*c3 + kk)*c2 + jm) = stamp;
@@ -644,7 +644,7 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
         f1_(q) = (rd && wa) ? 1 : 0;
         if (!rd) {return;}
         if (wa) {
-          for (int u = 0; u < 3; ++u) {
+          for (int u = 0; u < m3_.nt; ++u) {
             nd_(rb0 + (m3_(m,kd+kk,jd+jj,v,u)*kn + kk)*jn + jj) = 1;
           }
         } else {
@@ -765,7 +765,7 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
                              static_cast<size_t>(std::max(nrx[s], 1)),
                              static_cast<size_t>(std::max(nrx[s], 1)),
                              static_cast<size_t>(std::max(nwx[s], 1)),
-                             static_cast<size_t>(std::max(3*nwx[s], 1))};
+                             static_cast<size_t>(std::max(vgd_m3.nt*nwx[s], 1))};
       DvceArray1D<int> *arr[5] = {&E.sl, &E.dl, &E.sr, &E.dw, &E.sw};
       size_t have = 0, after = 0;
       for (int q = 0; q < 5; ++q) {
@@ -874,8 +874,8 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
         if (f1_(q + 1) > f1_(q)) {
           const int c = f1_(q);
           dw_(c) = ad;
-          for (int u = 0; u < 3; ++u) {
-            sw_(3*c + u) = nd_(rb0 + (m3_(m,kd+kk,jd+jj,v,u)*kn + kk)*jn + jj);
+          for (int u = 0; u < m3_.nt; ++u) {
+            sw_(m3_.nt*c + u) = nd_(rb0 + (m3_(m,kd+kk,jd+jj,v,u)*kn + kk)*jn + jj);
           }
         } else if (f0_(q + 1) > f0_(q)) {
           const int vs = (wl_(m,kd+kk,jd+jj) != 0) ? mp_(m,kd+kk,jd+jj,v) : v;

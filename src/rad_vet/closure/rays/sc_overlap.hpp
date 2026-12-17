@@ -74,7 +74,7 @@ struct ScOvRd {
     if (th && w == 3) {return;}
     if (th && w == 2) {
       const int jm = ScMirRow(hi ? (jj - wb - nx2) : (wb - 1 - jj), hi, wb, nx2);
-      for (int t = 0; t < (wint ? 3 : 1); ++t) {   // (the ghost's specular map)
+      for (int t = 0; t < (wint ? m3.nt : 1); ++t) {   // (the ghost's specular map)
         One(m, wint ? m3(m,kk,jj,d,t) : mp(m,kk,jj,d), kk, jm,
             wint ? w3(m,kk,jj,d,t) : 1.0, f);
       }
@@ -86,7 +86,7 @@ struct ScOvRd {
   void One(const int m, const int d, const int kk, const int jj, const Real x,
            const F &f) const {
     const ScOvAt a = bd(m, kk, jj);
-    for (int z = 0; z < ((a.wall && wint) ? 3 : 1); ++z) {
+    for (int z = 0; z < ((a.wall && wint) ? m3.nt : 1); ++z) {
       f(a, !a.wall ? d : (wint ? m3(m,kk,jj,d,z) : mp(m,kk,jj,d)),
         (a.wall && wint) ? x*w3(m,kk,jj,d,z) : x);
     }

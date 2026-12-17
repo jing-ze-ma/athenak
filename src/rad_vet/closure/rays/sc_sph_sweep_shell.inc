@@ -424,7 +424,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
                     const bool hi = (ej > 0);
                     const int g = hi ? (jj - wb - nx2b) : (wb - 1 - jj);
                     const int jm = ScMirRow(g, hi, wb, nx2b);
-                    for (int t = 0; t < (wint ? 3 : 1); ++t) {
+                    for (int t = 0; t < (wint ? m3_.nt : 1); ++t) {
                       if (t > 0 && w3_(m,kk,jj,dr,t) == 0.0) {continue;}
                       const int dq = wint ? m3_(m,kk,jj,dr,t) : mp_(m,kk,jj,dr);
                       mk_(((m*n + dq)*c3b + kk)*c2b + jm) = stamp;

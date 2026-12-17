@@ -264,6 +264,12 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     // (vet_gd_wall_sym) and a periodic theta seam taken from both sides
     // (vet_gd_theta_seam_sym), where they apply (ScInit): symmetric and exact
     vgd_wint = vgd_wsym = vgd_wst = vgd_on;
+    // vet_gd_wall_flux = true | false (read only when named): where a wall's image turns
+    // the directions, weights that bring the light leaving by it back (ScWallWeights),
+    // or the 3 nearest directions alone
+    if (vgd_on && pin->DoesParameterExist("rad_vet","vet_gd_wall_flux")) {
+      vgd_wfx = pin->GetBoolean("rad_vet","vet_gd_wall_flux");
+    }
     // vet_gd_theta_wall: periodic | mirror (specular) | vacuum (no incoming intensity at
     // a physical theta wall)
     if (vgd_on && pin->DoesParameterExist("rad_vet","vet_gd_theta_wall")) {

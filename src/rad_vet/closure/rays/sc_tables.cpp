@@ -17,6 +17,7 @@
 #include <chrono>  // NOLINT(build/c++11)
 #include <cmath>
 #include <iostream>
+#include <map>
 #include <string>
 #include <thread>  // NOLINT(build/c++11)
 #include <utility>
@@ -31,6 +32,7 @@
 #include "rad_vet/closure/rays/sc_ray.hpp"
 #include "rad_vet/closure/rays/sc_halo.hpp"
 #include "rad_vet/closure/rays/sc_overlap.hpp"
+#include "rad_vet/closure/rays/sc_wall_table.hpp"
 
 namespace radvet {
 
@@ -241,6 +243,16 @@ void RadiationVet::ScTabCompute(const Real alpha, const int nthr) {
   const double p0 = ax ? vgd_lg.x3a : pm->mesh_size.x3min;
   const double p1 = ax ? (vgd_lg.x3a + vgd_lg.dx3) : pm->mesh_size.x3max;
   int nwall = 0, nexact = 0, nmap = 0, nphx = 0, nthx = 0;
+  // the cells whose map turns directions off the set (ScWallFlux), and the old rows'
+  // places past the third
+  std::vector<char> inx(wint ? static_cast<size_t>(nmb)*c3*c2 : 0, 0);
+  const int nt3 = wint ? vgd_m3.nt : 3;
+  auto rest = [&](const int m, const int k, const int j, const int q) {
+    for (int t = 3; t < nt3; ++t) {
+      m3_h(m,k,j,q,t) = m3_h(m,k,j,q,0);
+      w3_h(m,k,j,q,t) = 0.0;
+    }
+  };
   // the (m, k) columns are independent: host threads over them (bitwise identical to
   // the serial loop; each thread keeps its own counters)
   auto column = [&](const int m, const int k, int &nwall, int &nexact, int &nmap,
@@ -316,6 +328,8 @@ void RadiationVet::ScTabCompute(const Real alpha, const int nthr) {
               m3_h(m,k,j,q,t) = r3[t];
               w3_h(m,k,j,q,t) = w3[t];
             }
+            rest(m, k, j, q);
+            if (!(bd > 1.0 - 1.0e-12)) {inx[(static_cast<size_t>(m)*c3 + k)*c2 + j] = 1;}
             mt_h(m,k,j,q) = mt;
           }
         }
@@ -407,6 +421,8 @@ void RadiationVet::ScTabCompute(const Real alpha, const int nthr) {
                   m3_h(m,k,j,q,t) = r3[t];
                   w3_h(m,k,j,q,t) = w3[t];
                 }
+                rest(m, k, j, q);
+                if (w3[0] < 1.0) {inx[(static_cast<size_t>(m)*c3 + k)*c2 + j] = 2;}
               }
               // without wint the branch of the value read (r3[0] in the mirror row),
               // else a band corner would read that pass's other, unswept branch
@@ -434,12 +450,109 @@ void RadiationVet::ScTabCompute(const Real alpha, const int nthr) {
       }
     }
   }
+  if (wint && vgd_wfx) {ScWallFlux(d, inx, nthr);}
   H.alpha = alpha;
   H.nwall = nwall;
   H.nexact = nexact;
   H.nmap = nmap;
   H.nphx = nphx;
   H.nthx = nthx;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScWallFlux
+//! \brief the wall cells whose map turns directions off the set (inx: 1 periodic, 2 a
+//! mirror theta wall): the rows of ScWallWeights in place of the 3 nearest.  The weights
+//! depend on the wall point, the turn and the radial branches alone, so a wall's ghost
+//! rows share them; a corner takes its theta wall's.
+
+void RadiationVet::ScWallFlux(const std::vector<double> &d, const std::vector<char> &inx,
+                              const int nthr) {
+  Mesh *pm = pmy_pack->pmesh;
+  auto &indcs = pm->mb_indcs;
+  auto &mbs = pmy_pack->pmb->mb_size;
+  ScTabHost &H = vgd_tabh;
+  const int nmb = pmy_pack->nmb_thispack, n = vgd_n, nt = vgd_m3.nt;
+  const int wb = vgd_w, nx2 = indcs.nx2, c2 = nx2 + 2*wb, c3 = indcs.nx3 + 2*wb;
+  const bool ax = !pm->three_d && vgd_lg.on && vgd_slab != 1;
+  const double t0 = pm->mesh_size.x2min, t1 = pm->mesh_size.x2max;
+  const double p0 = ax ? vgd_lg.x3a : pm->mesh_size.x3min;
+  const double p1 = ax ? (vgd_lg.x3a + vgd_lg.dx3) : pm->mesh_size.x3max;
+  auto thp = [&](const int m, const int j) -> double {
+    return vgd_sth ? vgd_thn_h[static_cast<size_t>(m)*c2 + j] : vgd_lg.ThH(mbs, m, j, wb);
+  };
+  std::vector<ScWallJob> job;
+  std::map<std::string, int> key;
+  std::vector<int> id(inx.size(), -1);
+  for (size_t a = 0; a < inx.size(); ++a) {
+    if (inx[a] == 0) {continue;}
+    const int m = a/(static_cast<size_t>(c3)*c2), k = (a/c2) % c3, j = a % c2;
+    const double th = thp(m, j);
+    const double ph = vgd_gband ? vgd_phc_h[static_cast<size_t>(m)*c3 + k]
+                                : vgd_lg.PhH(mbs, m, k, wb);
+    ScWallJob u;
+    // the image: whole widths away (or across a mirror, every second one unflipped)
+    u.flip = false;
+    u.dt = u.dp = 0.0;
+    double thi = th;
+    if (inx[a] == 2) {
+      const int g = (j < wb) ? (wb - 1 - j) : (j - wb - nx2);
+      thi = thp(m, ScMirRow(g, j >= wb, wb, nx2));
+      u.flip = ((g/nx2) % 2 == 0);
+      if (!u.flip) {u.dt = (t1 - t0)*std::round((thi - th)/(t1 - t0));}
+    } else {
+      if (!vgd_pol && (th < t0 || th > t1)) {
+        u.dt = (t1 - t0)*((th < t0) ? std::ceil((t0 - th)/(t1 - t0))
+                                    : -std::ceil((th - t1)/(t1 - t0)));
+        thi = th + u.dt;
+      }
+      if (ph < p0 || ph > p1) {
+        u.dp = (p1 - p0)*((ph < p0) ? std::ceil((p0 - ph)/(p1 - p0))
+                                    : -std::ceil((ph - p1)/(p1 - p0)));
+      }
+    }
+    u.phi = !u.flip && u.dt == 0.0;
+    u.th = u.phi ? th : ((th < 0.5*(t0 + t1)) ? t0 : t1);
+    u.ph = u.phi ? ((ph < p0) ? p0 : p1) : ph;
+    u.br.resize(2*n);
+    for (int s = 0; s < 2; ++s) {
+      const double t = s ? thi : th, p = s ? (ph + u.dp) : ph;
+      const double x = std::sin(t)*std::cos(p), y = std::sin(t)*std::sin(p);
+      for (int q = 0; q < n; ++q) {
+        u.br[s*n + q] = ScInward(d[4*q]*x + d[4*q+1]*y + d[4*q+2]*std::cos(t)) ? 1 : 0;
+      }
+    }
+    const double g[4] = {u.th, u.ph, u.dt, u.dp};
+    std::string ky(reinterpret_cast<const char *>(g), sizeof(g));
+    ky += static_cast<char>(u.flip + 2*u.phi);
+    ky += u.br;
+    const auto it = key.emplace(ky, static_cast<int>(job.size()));
+    if (it.second) {job.push_back(u);}
+    id[a] = it.first->second;
+  }
+  const int nj = job.size();
+  const int hwc = static_cast<int>(std::thread::hardware_concurrency());
+  const int nth = std::max(1, std::min(hwc, std::min(nthr, nj)));
+  std::vector<std::thread> pool;
+  for (int t = 0; t < nth; ++t) {
+    pool.emplace_back([&, t]() {
+      for (int c = t; c < nj; c += nth) {ScWallWeights(d, n, nt, job[c]);}
+    });
+  }
+  for (auto &th : pool) {th.join();}
+  H.werr = 0.0;
+  for (const auto &u : job) {H.werr = std::max(H.werr, u.err);}
+  for (size_t a = 0; a < inx.size(); ++a) {
+    if (id[a] < 0) {continue;}
+    const ScWallJob &u = job[id[a]];
+    for (int q = 0; q < n; ++q) {
+      if (!u.on[q]) {continue;}
+      for (int t = 0; t < nt; ++t) {
+        H.m3.data()[(a*n + q)*nt + t] = u.r[q*nt + t];
+        H.w3.data()[(a*n + q)*nt + t] = u.w[q*nt + t];
+      }
+    }
+  }
 }
 
 //----------------------------------------------------------------------------------------
@@ -460,12 +573,13 @@ void RadiationVet::ScTabAlloc() {
     H.mr = Kokkos::View<Real ****, LayoutWrapper, PS>("vet_vgd_tab_mr",
              vgd_map.extent(0), vgd_map.extent(1), vgd_map.extent(2), vgd_map.extent(3));
     if (vgd_wint) {
+      vgd_m3.nt = vgd_w3.nt = (vgd_wfx && vgd_slab != 1) ? 6 : 3;
       H.m3 = Kokkos::View<int16_t *****, LayoutWrapper, PS>("vet_vgd_tab_m3",
                vgd_map.extent(0), vgd_map.extent(1), vgd_map.extent(2), vgd_map.extent(3),
-               3);
+               vgd_m3.nt);
       H.w3 = Kokkos::View<Real *****, LayoutWrapper, PS>("vet_vgd_tab_w3",
                vgd_map.extent(0), vgd_map.extent(1), vgd_map.extent(2), vgd_map.extent(3),
-               3);
+               vgd_m3.nt);
     }
   }
 }
@@ -479,7 +593,7 @@ void RadiationVet::ScTabAlloc() {
 void RadiationVet::ScWallUp(ScWallTab<int16_t> &m3, ScWallTab<Real> &w3,
                             const DevExeSpace &ex, const bool sync) {
   ScTabHost &H = vgd_tabh;
-  const int n3 = 3*vgd_n;
+  const int nt = m3.nt, n3 = nt*vgd_n;
   std::vector<int> l;
   for (size_t q = 0; q < H.w.span(); ++q) {
     if (H.w.data()[q] != 0) {l.push_back(static_cast<int>(q));}
@@ -495,8 +609,8 @@ void RadiationVet::ScWallUp(ScWallTab<int16_t> &m3, ScWallTab<Real> &w3,
   } else if (nw != vgd_wsl_l.extent_int(0) && nw > 0) {
     ScFatal("vet_gd_wall_interp: the wall band cells changed (compact wall tables)");
   }
-  // fixed rays: a wall cell whose every weight triple is (1, 0, 0) (exact maps) reads
-  // w3's row 0, which holds that triple for every direction: the same values, its own
+  // fixed rays: a wall cell whose every row of weights is (1, 0, ..) (exact maps) reads
+  // w3's row 0, which holds that row for every direction: the same values, its own
   // row not stored (rotating sets: one row per wall cell)
   std::vector<int> ws(nw + 1, 0);
   int nr = 0;
@@ -504,7 +618,7 @@ void RadiationVet::ScWallUp(ScWallTab<int16_t> &m3, ScWallTab<Real> &w3,
     bool ex = !ScRotOn();
     for (int q = 0; q < n3 && ex; ++q) {
       const Real x = H.w3.data()[static_cast<size_t>(l[s])*n3 + q];
-      ex = (q % 3 == 0) ? (x == 1.0) : (x == 0.0 && !std::signbit(x));
+      ex = (q % nt == 0) ? (x == 1.0) : (x == 0.0 && !std::signbit(x));
     }
     ws[s + 1] = ex ? 0 : ++nr;
   }
@@ -530,7 +644,7 @@ void RadiationVet::ScWallUp(ScWallTab<int16_t> &m3, ScWallTab<Real> &w3,
     m_(s + 1,q) = hm_.data()[static_cast<size_t>(ld(s))*n3 + q];
     const int r = wr_(s + 1);
     if (r > 0) {w_(r,q) = hw_.data()[static_cast<size_t>(ld(s))*n3 + q];}
-    if (s == 0) {w_(0,q) = (q % 3 == 0) ? 1.0 : 0.0;}
+    if (s == 0) {w_(0,q) = (q % nt == 0) ? 1.0 : 0.0;}
   });
   if (sync) {ex.fence();}
 }
@@ -625,6 +739,10 @@ void RadiationVet::ScTables(const Real alpha) {
               << " rank 0 wall ghost columns " << nwall << ", direction maps exact "
               << nexact << " of " << nmap << " (the rest: nearest direction)"
               << std::endl;
+    if (vgd_wint && vgd_wfx && nexact != nmap) {
+      std::cout << "<rad_vet> vet_gd_wall_flux: the light through the walls comes back, "
+                << "donor sums held to " << H.werr << std::endl;
+    }
   }
 }
 

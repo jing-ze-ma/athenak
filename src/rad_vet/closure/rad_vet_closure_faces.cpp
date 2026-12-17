@@ -458,7 +458,7 @@ void RadiationVet::RayFaceSums() {
       return f*(gl ? ru[e] : inten(m, e, kl, jl, i));
     }
     Real v = 0.0;
-    for (int t = 0; t < 3; ++t) {
+    for (int t = 0; t < m3_.nt; ++t) {
       v += w3_(m,kl+ok,jl+og,d,t)*inten(m, m3_(m,kl+ok,jl+og,d,t), kl, jl, i);
     }
     return f*v;
@@ -495,7 +495,7 @@ void RadiationVet::RayFaceSums() {
       const Real f = dir_(d,0)*b[0] + dir_(d,1)*b[1] + dir_(d,2)*b[2];
       const int dm = p ? mi_(d) : mz_(d);
       Real v = (f > 0.0) ? inten(m, d, kl, jl, i) : 0.0;
-      for (int t = 0; t < 3 && !(f > 0.0); ++t) {
+      for (int t = 0; t < m3_.nt && !(f > 0.0); ++t) {
         const int r = m3_(m,kl+ok,jl+og,dm,t);
         v += w3_(m,kl+ok,jl+og,dm,t)*inten(m, p ? mi_(r) : mz_(r), k, j, i);
       }

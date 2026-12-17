@@ -173,7 +173,7 @@ void RadiationVet::ScHalo(V &a, const int nv, const int i0, const int i1, const 
       const size_t rb0 = static_cast<size_t>(ro_(ws,8*m + o))*nvi;
       if (mapd && wint && wl_(m,kd+kk,jd+jj) != 0) {
         Real val = 0.0;
-        for (int q = 0; q < 3; ++q) {
+        for (int q = 0; q < m3_.nt; ++q) {
           const int vq = m3_(m,kd+kk,jd+jj,v,q);
           const size_t at = rb0 + ((vq*kn + kk)*jn + jj)*ni + ii;
           val += w3_(m,kd+kk,jd+jj,v,q)*rb_(at);
@@ -373,7 +373,7 @@ void RadiationVet::ScHcPrep(const int slot, const int i0, const bool inw0,
 //! masks fs / fr and partner bounds pbh:
 //!   sl     band address (m, v, k, j) of the c-th sent value,
 //!   dl, sr band address of every receiver ghost with a sent source, and its position,
-//!   dw, sw the same for vet_gd_wall_interp wall ghosts (3 sources, -1 = unsent).
+//!   dw, sw the same for vet_gd_wall_interp wall ghosts (nt sources, -1 = unsent).
 //! Address = ((m nv + v) c3 + k) c2 + j at depth vgd_w. False when over the budget.
 
 bool RadiationVet::ScHlBuild(const int e, const int i, const bool inw, const int ws,
@@ -425,7 +425,7 @@ bool RadiationVet::ScHlBuild(const int e, const int i, const bool inw, const int
     const size_t q = rb0 + t;
     int fn = 0, fw = 0;
     if (wint && wl_(m,kd+kk,jd+jj) != 0) {
-      for (int u = 0; u < 3; ++u) {
+      for (int u = 0; u < m3_.nt; ++u) {
         const size_t at = rb0 + (m3_(m,kd+kk,jd+jj,v,u)*kn + kk)*jn + jj;
         if (fr_(at + 1) > fr_(at)) {fw = 1;}
       }
@@ -456,7 +456,7 @@ bool RadiationVet::ScHlBuild(const int e, const int i, const bool inw, const int
                          static_cast<size_t>(std::max(nr, 1)),
                          static_cast<size_t>(std::max(nr, 1)),
                          static_cast<size_t>(std::max(nw, 1)),
-                         static_cast<size_t>(std::max(3*nw, 1))};
+                         static_cast<size_t>(std::max(vgd_m3.nt*nw, 1))};
   DvceArray1D<int> *arr[5] = {&E.sl, &E.dl, &E.sr, &E.dw, &E.sw};
   size_t have = 0, after = 0;
   for (int q = 0; q < 5; ++q) {
@@ -539,9 +539,9 @@ bool RadiationVet::ScHlBuild(const int e, const int i, const bool inw, const int
     if (fw_(q + 1) > fw_(q)) {
       const int c = fw_(q);
       dw_(c) = ad;
-      for (int u = 0; u < 3; ++u) {
+      for (int u = 0; u < m3_.nt; ++u) {
         const size_t at = rb0 + (m3_(m,kd+kk,jd+jj,v,u)*kn + kk)*jn + jj;
-        sw_(3*c + u) = (fr_(at + 1) > fr_(at)) ? fr_(at) : -1;
+        sw_(m3_.nt*c + u) = (fr_(at + 1) > fr_(at)) ? fr_(at) : -1;
       }
     } else if (fn_(q + 1) > fn_(q)) {
       const int vs = (wl_(m,kd+kk,jd+jj) != 0) ? mp_(m,kd+kk,jd+jj,v) : v;
@@ -740,8 +740,8 @@ bool RadiationVet::ScHlBegin(V &a, const int nv, const int i0, const int ws) {
             }
             const int cw = c - nr;
             Real val = 0.0;
-            for (int u = 0; u < 3; ++u) {
-              const int s = sw_(3*cw + u);
+            for (int u = 0; u < w3_.nt; ++u) {
+              const int s = sw_(w3_.nt*cw + u);
               val += w3_(m,kb,jb,v,u)*((s >= 0) ? rb_[s] : 0.0);
             }
             a_(m,v,kb,jb,i) = val;
@@ -917,8 +917,8 @@ void RadiationVet::ScHlEnd() {
       }
       const int cw = c - nr;
       Real val = 0.0;
-      for (int u = 0; u < 3; ++u) {
-        const int s = sw_(3*cw + u);
+      for (int u = 0; u < w3_.nt; ++u) {
+        const int s = sw_(w3_.nt*cw + u);
         val += w3_(m,kb,jb,v,u)*((s >= 0) ? crb_(s) : 0.0);
       }
       a_(m,v,kb,jb,i) = val;

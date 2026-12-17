@@ -235,6 +235,7 @@ add_executable(
         rad_vet/closure/rays/sc_overlap_layer.cpp
         rad_vet/closure/rays/sc_sph_walls.cpp
         rad_vet/closure/rays/sc_tables.cpp
+        rad_vet/closure/rays/sc_wall_table.cpp
         radiation/radiation.cpp
         radiation/radiation_fluxes.cpp
         radiation/radiation_newdt.cpp
