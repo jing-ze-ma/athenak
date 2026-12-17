@@ -324,10 +324,11 @@ bool ScOvPasses(const ScOvNear &b, const Real *u, const Real *v, const Real lam,
   for (int up = 0; up < 2; ++up) {
     if (up ? (mu < -h) : (mu > h)) {continue;}
     // the far face's radius and the way back to the near face, or (turned light) to the
-    // upper one
+    // upper one (the cell's width across the ray: h mu)
     const Real r = up ? lam : 1.0, p2 = lam*lam*(1.0 - mu*mu);
     const Real s = !up ? (mu + sqrt(mu*mu + lam*lam - 1.0)) :
-                   fmax((p2 < 1.0 - 2.0*h) ? (lam*mu - sqrt(1.0 - p2)) : 2.0*lam*mu, 0.0);
+                   fmax((p2 < 1.0 - 2.0*h*fabs(mu)) ? (lam*mu - sqrt(1.0 - p2)) :
+                                                      2.0*lam*mu, 0.0);
     const int n = 1 + static_cast<int>(2.0*s/h);
     for (int q = 0; q <= n; ++q) {
       const Real t = s*q/n, x[3] = {r*u[0] - t*v[0], r*u[1] - t*v[1], r*u[2] - t*v[2]};
