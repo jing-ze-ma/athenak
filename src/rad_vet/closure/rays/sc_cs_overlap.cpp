@@ -435,7 +435,7 @@ void RadiationVet::ScCsOvTable() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nx2 = indcs.nx2, nx3 = indcs.nx3, n = vgd_n, wb = vgd_w, N = vgd_csn;
   const int nmb = pmy_pack->nmb_thispack, c2 = nx2 + 2*wb, c3 = nx3 + 2*wb;
-  const int nkj = nx3*nx2, nc1 = nmb*nkj*n, nb = nmb*c3*c2;
+  const int nkj = nx3*nx2, nb = nmb*c3*c2;
   vgd_ov = new ScOverlap;
   ScOverlap &T = *vgd_ov;
   T.alpha = g_vgd_tab_alpha;
@@ -465,6 +465,58 @@ void RadiationVet::ScCsOvTable() {
     while ((1 << ex[lv]) < lf[lv]) {++ex[lv];}
   }
   const int nlf = *std::max_element(ex.begin(), ex.end()) + 1;
+  const CsBand B = {N, wb, c2, c3, vgd_csblk, vgd_csnb, vgd_cscm, vgd_csown};
+  auto blh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_csblk);
+  std::vector<CsShell> H;
+  // ray_foot_layers = finest: every row's cells of the finest row's facets
+  const int emin = *std::min_element(ex.begin(), ex.end());
+  const CsHull hf(N >> emin);
+  for (int e = 0; e < nlf; ++e) {
+    const CsHull hc(N >> e);
+    H.emplace_back(hc, (e > emin) ? hf : hc);
+  }
+  // ray_strip: the readers beside each block (Rims), their cells g on its row
+  const int nrc = T.face ? c3*c2 : 0;
+  DvceArray2D<int> rcl("vet_cs_rcl", nmb, nrc);
+  if (T.face) {
+    DvceArray3D<Real> ruv("vet_cs_ruv", nmb, nrc, 3);
+    std::vector<ScOvNear> at(nmb);
+    std::vector<int> cl(nmb);
+    double lmax = 1.0;
+    for (size_t q = 1; q < r.size(); ++q) {
+      if (r[q-1] > 0.0) {lmax = std::max(lmax, r[q]/r[q-1]);}
+    }
+    for (int m = 0; m < nmb; ++m) {
+      const int e = blh(m,3), nm = N >> e, o = B.Off(e);
+      const double h = 0.5*M_PI/nm, q4 = 0.25*M_PI;
+      cl[m] = m;
+      at[m].cs = true;
+      cubed_sphere::PanelFrame(blh(m,0), at[m].a, at[m].b, at[m].c);
+      at[m].lo[0] = (blh(m,1) - 1.5)*h - q4;
+      at[m].hi[0] = (blh(m,1) + nx2 + 1.5)*h - q4;
+      at[m].lo[1] = (blh(m,2) - 1.5)*h - q4;
+      at[m].hi[1] = (blh(m,2) + nx3 + 1.5)*h - q4;
+      auto cen = H[e].cen;
+      par_for("vet_cs_beside", DevExeSpace(), 0, nrc - 1, KOKKOS_LAMBDA(const int c) {
+        const int k = c/c2, j = c % c2;
+        const bool own = (k >= wb && k < wb + nx3 && j >= wb && j < wb + nx2);
+        const int g = own ? -1 : (B.Cell(m*nrc + c) - o);
+        rcl(m,c) = -1;
+        if (g < 0) {return;}
+        // (a cell that two places of the band show: the one that its donors' have)
+        int ju, ku;
+        if (!ScCsUnfold(B.cm, 6*e + B.bl(m,0), B.bl(m,0), g/(nm*nm), g % nm, (g/nm) % nm,
+                        ju, ku) || ju - B.bl(m,1) + wb != j || ku - B.bl(m,2) + wb != k) {
+          return;
+        }
+        rcl(m,c) = g;
+        for (int x = 0; x < 3; ++x) {ruv(m,c,x) = cen(g,x);}
+      });
+    }
+    T.Rims(rcl, ruv, at, vgd_dir, n, lmax, 0.5*M_PI/N, c2);
+    T.RimRows(cl, sh, nkj, n);
+  }
+  const int nc1 = nmb*(nkj + T.nrim)*n;
   T.Ratios(r, vgd_x1lv, n1, indcs.is, pmy_pack->pcoord->x1v.extent_int(1), 0.5*M_PI/N,
            lf, sh, nc1);
   const int nt = T.nt = static_cast<int>(T.lam.size());
@@ -481,16 +533,6 @@ void RadiationVet::ScCsOvTable() {
     if (!u) {continue;}
     ka.push_back(a);
     la.push_back(T.lam[a]);
-  }
-  const CsBand B = {N, wb, c2, c3, vgd_csblk, vgd_csnb, vgd_cscm, vgd_csown};
-  auto blh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_csblk);
-  std::vector<CsShell> H;
-  // ray_foot_layers = finest: every row's cells of the finest row's facets
-  const int emin = *std::min_element(ex.begin(), ex.end());
-  const CsHull hf(N >> emin);
-  for (int e = 0; e < nlf; ++e) {
-    const CsHull hc(N >> e);
-    H.emplace_back(hc, (e > emin) ? hf : hc);
   }
   const int ng = H[0].nc, NG = B.Off(nlf);
   DvceArray2D<int> ngb_("vet_cs_ngb", NG, 4);   // (the rows' cells one after the other)
@@ -511,6 +553,8 @@ void RadiationVet::ScCsOvTable() {
   const int nx = (nq > 0) ? 6*nb : nb;   // (across an interface: nb + 5 position + child)
   ScOvBuild tab[2] = {{nk, nc1, n, nx}, {nk, nc1, n, nx} };
   DvceArray1D<int> rd("vet_cs_rd", nkj), mp("vet_cs_mp", ng), mi("vet_cs_mi", ng);
+  DvceArray1D<int> rr("vet_cs_rr", T.nrim);
+  auto rim_ = T.rim;
   for (int p = 0; p < 2; ++p) {
     tab[p].Tables(ka, la);
     tab[p].sw = T.sw;
@@ -541,7 +585,13 @@ void RadiationVet::ScCsOvTable() {
         }
         mp(c) = x;
       });
-      for (int p = 0; p < 2; ++p) {tab[p].Add(g, g, rd, p, d, m*nkj, mp, mp);}
+      par_for("vet_cs_rr", DevExeSpace(), 0, T.nrim - 1, KOKKOS_LAMBDA(const int t) {
+        rr(t) = (rim_(m,d,t) < 0) ? -1 : rcl(m,rim_(m,d,t));
+      });
+      for (int p = 0; p < 2; ++p) {
+        tab[p].Add(g, g, rd, p, d, m*nkj, mp, mp);
+        if (T.nrim > 0) {tab[p].Add(g, g, rr, p, d, nmb*nkj + m*T.nrim, mp, mp);}
+      }
       for (int q = 0; q < nq; ++q) {   // (m's level next to interface q)
         const int p = lv - T.fl[q];
         if (p < 0 || p > 1) {continue;}
@@ -702,7 +752,7 @@ void RadiationVet::ScCsOvTable() {
       mh(x/nmb,x % nmb) = (vgd_x1lv[x % nmb] == x/nmb) ? (x % nmb) : -1;
     }
     Kokkos::deep_copy(T.mc, mh);
-    const std::string t = T.Turned(lf, n1, nc1, nkj*n);
+    const std::string t = T.Turned(lf, n1, nc1, nkj*n, n);
     if (say) {std::cout << t;}
   }
   if (say) {
@@ -715,7 +765,10 @@ void RadiationVet::ScCsOvTable() {
               << " of the rows, " << T.nsw << " branches by area, across interfaces "
               << T.nl[0] << " | " << T.nl[1] << " donors, made in " << tmade
               << " s, donors checked in " << tbuild.seconds() - tmade << " s";
-    if (T.face) {std::cout << "; light per (shell, direction) kept to " << T.wface;}
+    if (T.face) {
+      std::cout << "; light per (shell, direction) kept to " << T.wface
+                << ", readers beside a block: at most " << T.nrim << " per direction";
+    }
     std::cout << std::endl;
   }
 }
@@ -749,7 +802,7 @@ void RadiationVet::ScCsOvBranch() {
   const int nk = static_cast<int>(T.lam.size());
   auto xf_ = vgd_x1f;
   for (int a = 0; a < nk; ++a) {
-    const int a0 = a*nmb*nkj*n, fq = (a < T.nt) ? -1 : T.fl[a - T.nt];
+    const int a0 = a*nmb*(nkj + T.nrim)*n, fq = (a < T.nt) ? -1 : T.fl[a - T.nt];
     bool u = (fq >= 0);   // (read by a shell of any level along x1; an interface's by
     for (int lv = 0; lv < vgd_nb1; ++lv) {u = u || T.use[lv*nk + a];}   // its two)
     const auto s0 = T.st[0], s1 = T.st[1];

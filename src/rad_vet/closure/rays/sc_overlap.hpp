@@ -289,6 +289,54 @@ struct ScOvFull {
   int64_t End(const std::string &what) const;
 };
 
+//! ray_strip: is direction x (any length) in a block or at most a margin beside it?  In
+//! angles: theta, phi | a panel's xi, eta (cs)
+struct ScOvNear {
+  bool cs = false;
+  Real a[3], b[3], c[3];        // the panel's frame
+  Real lo[2], hi[2];            // the block's angles (with the margin, but phi)
+  Real mt = 0.0, mp = 0.0;      // the margin in theta, phi
+  KOKKOS_INLINE_FUNCTION
+  bool operator()(const Real *x) const {
+    if (cs) {
+      const Real z = x[0]*c[0] + x[1]*c[1] + x[2]*c[2];
+      if (!(z > 0.0)) {return false;}
+      const Real xi = atan((x[0]*a[0] + x[1]*a[1] + x[2]*a[2])/z);
+      const Real et = atan((x[0]*b[0] + x[1]*b[1] + x[2]*b[2])/z);
+      return xi > lo[0] && xi < hi[0] && et > lo[1] && et < hi[1];
+    }
+    const Real s = sqrt(x[0]*x[0] + x[1]*x[1]), t = atan2(s, x[2]);
+    if (!(t > lo[0] && t < hi[0])) {return false;}
+    const Real st = fmax(sin(t), 1.0e-30);   // (near a pole: every phi)
+    Real f = atan2(x[1], x[0]) - 0.5*(lo[1] + hi[1]);
+    f -= 2.0*M_PI*Kokkos::round(f/(2.0*M_PI));
+    return fabs(f) < 0.5*(hi[1] - lo[1]) + fmax(mp, mt/st);
+  }
+};
+
+//! ray_strip: does the light along v to the cell at u (unit vectors), through a shell of
+//! radius ratio lam, pass b?  On the pass that the cell reads in, on both next to mu = 0;
+//! h: a cell's width (the path is looked at every h/2)
+KOKKOS_INLINE_FUNCTION
+bool ScOvPasses(const ScOvNear &b, const Real *u, const Real *v, const Real lam,
+                const Real h) {
+  const Real mu = u[0]*v[0] + u[1]*v[1] + u[2]*v[2];
+  for (int up = 0; up < 2; ++up) {
+    if (up ? (mu < -h) : (mu > h)) {continue;}
+    // the far face's radius and the way back to the near face, or (turned light) to the
+    // upper one
+    const Real r = up ? lam : 1.0, p2 = lam*lam*(1.0 - mu*mu);
+    const Real s = !up ? (mu + sqrt(mu*mu + lam*lam - 1.0)) :
+                   fmax((p2 < 1.0 - 2.0*h) ? (lam*mu - sqrt(1.0 - p2)) : 2.0*lam*mu, 0.0);
+    const int n = 1 + static_cast<int>(2.0*s/h);
+    for (int q = 0; q <= n; ++q) {
+      const Real t = s*q/n, x[3] = {r*u[0] - t*v[0], r*u[1] - t*v[1], r*u[2] - t*v[2]};
+      if (b(x)) {return true;}
+    }
+  }
+  return false;
+}
+
 //! the sweep's plain shells (sc_overlap_sweep.cpp)
 struct ScOvRays {
   static constexpr int kPl = 8;           // shells per plane launch
@@ -328,7 +376,19 @@ struct ScOverlap {
   std::vector<int> as, to;
   DvceArray1D<int> tc;
   std::string Turned(const std::vector<int> &lf, const int n1, const int nc,
-                     const int per);
+                     const int per, const int n);
+  // the cells beside a block that the light reaches through it: readers too, so that the
+  // block walks every strip that crosses one of its cells.  Their rows come after the own
+  // ones: the one of cell rim(l,d,t) = k c2 + j of column l's band (-1: no more), t <
+  // nrim, has the code (rb(m,1) + t) n + d on block m, l = rb(m,0)
+  int nrim = 0;
+  DvceArray3D<int> rim;
+  DvceArray2D<int> rb;
+  void Rims(const DvceArray2D<int> &cl, const DvceArray3D<Real> &uv,
+            const std::vector<ScOvNear> &at, const DvceArray2D<Real> &dir, const int n,
+            const double lmax, const double h, const int c2);
+  void RimRows(const std::vector<int> &col, const std::vector<int> &sh, const int nkj,
+               const int n);
   double wface = 0.0;                     // how far a shell's two tables miss its ratio
   bool sw = false;                        // the mixed rows' surface moments (FootSurf)
   int sq = 0;                             // their true-sphere quadrature (ScOvBuild::sq)

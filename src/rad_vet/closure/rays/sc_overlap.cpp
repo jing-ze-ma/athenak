@@ -160,6 +160,70 @@ void ScOverlap::Ratios(const std::vector<double> &r, const std::vector<int> &lev
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void ScOverlap::Rims
+//! \brief ray_strip: the readers beside the columns of blocks (rim), per direction (dir)
+//! those that the light reaches through the column's cells at.  cl: a band cell's number
+//! on the grid, -1 if it is no reader (an own cell, none of the mesh's shell, a second
+//! image of one); uv: its direction; lmax: the shells' largest ratio; h: a cell's width
+
+void ScOverlap::Rims(const DvceArray2D<int> &cl, const DvceArray3D<Real> &uv,
+                     const std::vector<ScOvNear> &at, const DvceArray2D<Real> &dir,
+                     const int n, const double lmax, const double h, const int c2) {
+  const int nl = static_cast<int>(at.size()), nb = cl.extent_int(1), c3 = nb/c2;
+  nrim = 0;
+  for (int go = 0; go < 2; ++go) {   // (count, then write)
+    auto rim_ = rim;
+    for (int x = 0; x < nl*n; ++x) {
+      const int l = x/n, d = x % n;
+      const ScOvNear b = at[l];
+      int cnt = 0, edge = 0;
+      Kokkos::parallel_scan("vet_foot_rim", Kokkos::RangePolicy<>(DevExeSpace(), 0, nb),
+      KOKKOS_LAMBDA(const int c, int &s, const bool fin) {
+        if (cl(l,c) < 0) {return;}
+        const Real u[3] = {uv(l,c,0), uv(l,c,1), uv(l,c,2)};
+        const Real v[3] = {dir(d,0), dir(d,1), dir(d,2)};
+        if (!ScOvPasses(b, u, v, lmax, h)) {return;}
+        if (fin && go) {rim_(l,d,s) = c;}
+        s += 1;
+      }, cnt);
+      nrim = std::max(nrim, cnt);
+      if (go) {continue;}
+      // (a reader at the band's edge: there may be more beyond it)
+      Kokkos::parallel_reduce("vet_foot_edge", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                                                                     nb),
+      KOKKOS_LAMBDA(const int c, int &s) {
+        const int k = c/c2, j = c % c2;
+        if (cl(l,c) < 0 || (k > 1 && k < c3 - 2 && j > 1 && j < c2 - 2)) {return;}
+        const Real u[3] = {uv(l,c,0), uv(l,c,1), uv(l,c,2)};
+        const Real v[3] = {dir(d,0), dir(d,1), dir(d,2)};
+        s += ScOvPasses(b, u, v, lmax, h);
+      }, edge);
+      if (edge > 0) {
+        ScFatal("ray_strip: light through a block's cells ends beyond its band: a larger "
+                "vet_gd_band_width");
+      }
+    }
+    if (!go) {
+      rim = DvceArray3D<int>("vet_foot_rim", nl, n, std::max(nrim, 1));
+      Kokkos::deep_copy(rim, -1);
+    }
+  }
+}
+
+//! the rims' rows as the blocks (m: column col, shift sh) ask for them
+void ScOverlap::RimRows(const std::vector<int> &col, const std::vector<int> &sh,
+                        const int nkj, const int n) {
+  const int nmb = static_cast<int>(col.size()), nl = rim.extent_int(0);
+  RV_REALLOC(rb, nmb, 2);
+  auto h = Kokkos::create_mirror_view(rb);
+  for (int m = 0; m < nmb; ++m) {
+    h(m,0) = col[m];
+    h(m,1) = nl*nkj + col[m]*nrim - sh[m]/n;
+  }
+  Kokkos::deep_copy(rb, h);
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn std::string ScOverlap::Turned
 //! \brief ray_strip: the outward rows with turned light (tc, to), from the tables of pass
 //! 1; lf: the levels' widths; n1: shells per level; nc: codes per table, per of them per
@@ -167,11 +231,12 @@ void ScOverlap::Ratios(const std::vector<double> &r, const std::vector<int> &lev
 //! there are
 
 std::string ScOverlap::Turned(const std::vector<int> &lf, const int n1, const int nc,
-                              const int per) {
+                              const int per, const int n) {
   const int nlv = static_cast<int>(lf.size()), nk = static_cast<int>(lam.size());
   to.assign(nlv*nk + 1, 0);
   const ScOvK ov_ = Get(1);
   auto on = mc;
+  const int own = mc.extent_int(1)*per, pr = std::max(nrim*n, 1);   // (the rims' after)
   for (int go = 0; go < 2; ++go) {   // (count, then write)
     auto tc_ = tc;
     for (int x = 0; x < nlv*nk; ++x) {
@@ -182,7 +247,8 @@ std::string ScOverlap::Turned(const std::vector<int> &lf, const int n1, const in
       Kokkos::parallel_scan("vet_foot_turned", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                                                                      u ? nc : 0),
       KOKKOS_LAMBDA(const int c, int &s, const bool fin) {
-        if (on(lv,c/per) < 0 || !(ov_.Turns(c + a*nc) || ov_.Turns(c + b*nc))) {return;}
+        const int l = (c < own) ? (c/per) : ((c - own)/pr);
+        if (on(lv,l) < 0 || !(ov_.Turns(c + a*nc) || ov_.Turns(c + b*nc))) {return;}
         if (fin && go) {tc_(o + s) = c;}
         s += 1;
       }, cnt);
@@ -699,7 +765,7 @@ void RadiationVet::ScOvTable() {
     if (col[m] == static_cast<int>(m1.size())) {m1.push_back(m);}
     sh[m] = (col[m] - m)*nkj*n;
   }
-  const int ncl = static_cast<int>(m1.size()), nc1 = ncl*nkj*n;
+  const int ncl = static_cast<int>(m1.size());
   // (the whole sphere: the column of blocks at a lateral place of grid f on this rank)
   auto ck = [&](const int f, const int K, const int J) {
     return (int64_t{f}*N3 + K/nx3)*N2 + J/nx2;
@@ -736,6 +802,76 @@ void RadiationVet::ScOvTable() {
     }
     Kokkos::deep_copy(T.gj, gh);
   }
+  // one grid H per lateral factor gf, with bands of equal width
+  std::vector<int> gf = lf;
+  std::sort(gf.begin(), gf.end());
+  gf.erase(std::unique(gf.begin(), gf.end()), gf.end());
+  auto gi = [&](const int f) {return std::find(gf.begin(), gf.end(), f) - gf.begin();};
+  std::vector<ScOvSph> H;
+  std::vector<int> wf;
+  for (const int f : gf) {
+    wf.push_back(pol ? 0 : wb*gf.back()/f);
+    H.push_back(ScOvGrid(pm, G, f, N2/f, N3/f, wf.back(), pol,
+                         gf.front()));
+  }
+  // ray_strip: the readers beside each column (Rims), their cells on its grid H
+  DvceArray2D<int> rcl("vet_foot_rcl", ncl, T.face ? c3*c2 : 0);
+  if (T.face) {
+    DvceArray3D<Real> ruv("vet_foot_ruv", ncl, c3*c2, 3);
+    auto rh = Kokkos::create_mirror_view(rcl);
+    auto uh = Kokkos::create_mirror_view(ruv);
+    std::vector<ScOvNear> at(ncl);
+    double hm = 0.0;
+    for (int l = 0; l < ncl; ++l) {
+      const int m = m1[l], f = G.oh(m,2), i = gi(f), w = wf[i], C2 = H[i].c2;
+      const int M2 = N2/f, M3 = N3/f, J0 = G.oh(m,0), K0 = G.oh(m,1);
+      auto th = Kokkos::create_mirror_view_and_copy(HostMemSpace(), H[i].tc);
+      auto ph = Kokkos::create_mirror_view_and_copy(HostMemSpace(), H[i].pc);
+      std::vector<char> got(H[i].c3*C2, 0);   // (the whole sphere: each cell once, the
+      for (int q = 0; q <= wb; ++q) {         // image next to the block)
+        for (int c = 0; c < c3*c2; ++c) {
+          int k = c/c2 - wb, j = c % c2 - wb;
+          const int a = std::max(std::max(-k, k - nx3 + 1), std::max(-j, j - nx2 + 1));
+          if (std::max(a, 0) != q) {continue;}
+          int K = K0 + k, J = J0 + j;
+          if (pol && (J < 0 || J >= M2)) {
+            J = (J < 0) ? (-1 - J) : (2*M2 - 1 - J);
+            K += M3/2;
+          }
+          if (pol) {K = (K % M3 + M3) % M3;}
+          const int g = (K + w)*C2 + J + w;
+          rh(l,c) = -1;
+          if (J + w < 0 || J + w >= C2 || th(J + w,2)*ph(K + w,2) == 0.0 || got[g]) {
+            continue;
+          }
+          got[g] = 1;
+          if (q == 0) {continue;}
+          rh(l,c) = g;
+          uh(l,c,0) = th(J + w,0)*ph(K + w,0);
+          uh(l,c,1) = th(J + w,0)*ph(K + w,1);
+          uh(l,c,2) = th(J + w,1);
+        }
+      }
+      const bool st = pm->use_grid_stretch_theta;
+      at[l].mt = 1.5*f*dtx;
+      at[l].mp = 1.5*f*G.dx3;
+      at[l].lo[0] = (st ? ScOvFace(pm, f, J0) : (G.x2a + J0*f*G.dx2)) - at[l].mt;
+      at[l].hi[0] = (st ? ScOvFace(pm, f, J0 + nx2) : (G.x2a + (J0 + nx2)*f*G.dx2)) +
+                    at[l].mt;
+      at[l].lo[1] = G.x3a + K0*f*G.dx3;
+      at[l].hi[1] = at[l].lo[1] + nx3*f*G.dx3;
+      hm = std::max(hm, f*std::min(dtn, static_cast<double>(G.dx3)));
+    }
+    Kokkos::deep_copy(rcl, rh);
+    Kokkos::deep_copy(ruv, uh);
+    double lmax = 1.0;
+    for (size_t q = 1; q < r.size(); ++q) {
+      if (r[q-1] > 0.0) {lmax = std::max(lmax, r[q]/r[q-1]);}
+    }
+    T.Rims(rcl, ruv, at, vgd_dir, n, lmax, hm, c2);
+    T.RimRows(col, sh, nkj, n);
+  }
+  const int nc1 = ncl*(nkj + T.nrim)*n;
   T.Ratios(r, lev, n1, is, pmy_pack->pcoord->x1v.extent_int(1), dtn, lf, sh, nc1,
            cln_rcut_lo);
   const int nt = T.nt = static_cast<int>(T.lam.size());
@@ -764,18 +900,6 @@ void RadiationVet::ScOvTable() {
   auto mr_ = vgd_mrt.c;
   // a cell of the shell as a donor of column l's readers: its place (column, k, j) in the
   // band, on the whole sphere at its owner's if that is on this rank at every level
-  // (layers: one grid H per lateral factor gf, with bands of equal width)
-  std::vector<int> gf = lf;
-  std::sort(gf.begin(), gf.end());
-  gf.erase(std::unique(gf.begin(), gf.end()), gf.end());
-  auto gi = [&](const int f) {return std::find(gf.begin(), gf.end(), f) - gf.begin();};
-  std::vector<ScOvSph> H;
-  std::vector<int> wf;
-  for (const int f : gf) {
-    wf.push_back(pol ? 0 : wb*gf.back()/f);
-    H.push_back(ScOvGrid(pm, G, f, N2/f, N3/f, wf.back(), pol,
-                         gf.front()));
-  }
   std::vector<DvceArray1D<int>> mp;
   for (int l = 0; l < ncl; ++l) {
     const int i = gi(G.oh(m1[l],2)), w = wf[i], C2 = H[i].c2, C3 = H[i].c3;
@@ -863,7 +987,7 @@ void RadiationVet::ScOvTable() {
     for (int x = 0; x < nq*ncl; ++x) {k += (mch(T.fl[x/ncl]+p,x % ncl) >= 0);}
     tab[p].fill = k/(1.0*ncl*nk);
   }
-  DvceArray1D<int> rd("vet_foot_rd", nkj);
+  DvceArray1D<int> rd("vet_foot_rd", nkj), rr("vet_foot_rr", T.nrim);
   std::vector<ScOvShell> gs(gf.size());
   double nfk[2] = {0.0, 0.0};   // (facets x directions: slopes dropped, narrowed)
   double wl[2] = {0.0, 0.0};    // (the readers' cover: all, at the 2:1 interfaces)
@@ -886,6 +1010,10 @@ void RadiationVet::ScOvTable() {
         x += ((mr_(m,wb + t/nj,wb + t % nj,d) == 0) != (g.br(rd(t)) == 0));
       }, bad);
       if (bad > 0) {ScFatal("ray_foot: a reader's branch differs from the sweep's");}
+      auto rim_ = T.rim;
+      par_for("vet_foot_rr", DevExeSpace(), 0, T.nrim - 1, KOKKOS_LAMBDA(const int t) {
+        rr(t) = (rim_(l,d,t) < 0) ? -1 : rcl(l,rim_(l,d,t));
+      });
       std::vector<int> ka;
       std::vector<double> la;
       for (int a = 0; a < nk; ++a) {
@@ -896,6 +1024,7 @@ void RadiationVet::ScOvTable() {
       for (int p = 0; p < 2; ++p) {
         tab[p].Tables(ka, la);
         tab[p].Add(g, g, rd, p, d, l*nkj, mp[l], mp[l]);
+        if (T.nrim > 0) {tab[p].Add(g, g, rr, p, d, ncl*nkj + l*T.nrim, mp[l], mp[l]);}
       }
       for (int x = 0; x < 2*nq; ++x) {
         const int q = x/2, p = x % 2, fu = lf[T.fl[q]+1-p];
@@ -1018,7 +1147,7 @@ void RadiationVet::ScOvTable() {
   MPI_Allreduce(MPI_IN_PLACE, nfk, 2, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
 #endif
   if (T.face) {
-    const std::string t = T.Turned(lf, n1, nc1, nkj*n);
+    const std::string t = T.Turned(lf, n1, nc1, nkj*n, n);
     if (say) {std::cout << t;}
   }
   if (say) {
@@ -1032,7 +1161,10 @@ void RadiationVet::ScOvTable() {
               << ", work arrays "
               << T.q.size()*8.0/1048576.0 << " MiB, built once in "
               << tbuild.seconds() << " s (inside the first sweep)";
-    if (T.face) {std::cout << "; light per (shell, direction) kept to " << T.wface;}
+    if (T.face) {
+      std::cout << "; light per (shell, direction) kept to " << T.wface
+                << ", readers beside a block: at most " << T.nrim << " per direction";
+    }
     std::cout << std::endl;
   }
   // (the facets lie 1/(cos cos) of a half cell out at their corners: a coarser shell's
@@ -1212,6 +1344,23 @@ void RadiationVet::ScOvMark(const int p, const int t, const int ir, const int st
         }
       }
     });
+    if (T.nrim > 0) {   // (ray_strip: those beside the blocks too)
+      auto rim_ = T.rim;
+      auto rb_ = T.rb;
+      auto xf_ = vgd_x1f;
+      par_for("vet_foot_usedr", vgd_cur, 0, pmy_pack->nmb_thispack - 1, 0, n - 1, 0,
+              T.nrim - 1, KOKKOS_LAMBDA(const int m, const int d, const int q) {
+        if ((xf_(m) >> 3) != lv || rim_(rb_(m,0),d,q) < 0) {return;}
+        for (int z = 0; z < 2; ++z) {
+          if (ov_.cf(m,ir,z) == 0.0) {continue;}
+          const int r = (rb_(m,1) + q)*n + d + ov_.na(m,ir,z);
+          for (int e = ov_.st(r); e < ov_.st(r+1); ++e) {
+            const int o = ov_.of(e) - d0;
+            if (o >= 0 && o < nd) {us(o) = 1;}
+          }
+        }
+      });
+    }
     Kokkos::parallel_for("vet_foot_mark", Kokkos::RangePolicy<>(vgd_cur, 0, nd),
     KOKKOS_LAMBDA(const int o) {
       if (us(o) == 0) {return;}
