@@ -4700,10 +4700,11 @@ TESTS = [  # name, function, in --quick
 def check(name, res, ref):
     """PASS / FAIL of a test's measured values against its criteria in references.json:
     {"max": {k: bound}, "min": {k: bound}, "equal": {k: value},
-     "near": {k: [reference, relative tolerance]}}; "max_float" replaces bounds of "max"
-    in a build that stores the rays as float (their round-off); list-valued results are
-    checked element by element, or by their last element only with "last": true ("near"
-    always takes the last element: the finest level of a ladder)."""
+     "near": {k: [reference, relative tolerance]}}; "max_float", "min_float" replace
+    bounds of "max", "min" in a build that stores the rays as float (their round-off);
+    list-valued results are checked element by element, or by their last element only
+    with "last": true ("near" always takes the last element: the finest level of a
+    ladder)."""
     bad = []
     for k, b in ref.get('max', {}).items():
         v = np.atleast_1d(res[k])
@@ -4741,8 +4742,9 @@ def one(a, name, fn):
     try:
         res = fn(c)
         ref = c.ref
-        if a.ray_float and 'max_float' in ref:
-            ref = dict(ref, max=dict(ref.get('max', {}), **ref['max_float']))
+        if a.ray_float:
+            ref = dict(ref, **{q: dict(ref.get(q, {}), **ref.get(q + '_float', {}))
+                               for q in ('max', 'min')})
         bad = check(name, res, ref) if ref else ['no reference in references.json']
     except Exception as e:  # a failed run is a FAIL with its reason
         res, bad = {}, ['ERROR %s' % e]

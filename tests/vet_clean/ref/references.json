@@ -1830,6 +1830,10 @@
   },
   "max": {
    "cycles": 0
+  },
+  "_float": "float rays, F at w = 1 (the flux comes from the rays alone): c E is 95 x F here, so one rounding of the stored rays, 2^-32 c E, is 2.2e-8 of F. The finest pair is 2.16e-7 in double (order 1.96); one rounding more makes 2.38e-7, order 1.82",
+  "min_float": {
+   "order_F_w1": 1.8
   }
  },
  "geo_time_w_sp": {
