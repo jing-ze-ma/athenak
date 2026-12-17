@@ -12,7 +12,10 @@
 //! it (Cartesian: at most 4 rectangles), walks each through the shell at its centroid and
 //! takes their sum.  What the pieces leave on their way, the mean I of every cell crossed
 //! and the light through its side faces, is added up in 64-bit integers: the sums do not
-//! depend on the order, so every layout gives the same bits.  vgd_i is then the cell MEAN
+//! depend on the order, so every layout gives the same bits.  A MeshBlock walks every
+//! piece that touches one of its cells, also those that end beyond it (in another block,
+//! or in no cell: out by an open side wall), and books its own cells only (and the light
+//! into them): nothing is sent back.  vgd_i is then the cell MEAN
 //! of I, and the one-sided face fluxes (cln_s, FiSlot) over J are the half ranges the
 //! moment solve takes: with them E = J is the solution of its steady row.
 //!
@@ -85,7 +88,8 @@ void RadiationVet::ScStripAlloc() {
   if (vgd_stp.extent_int(0) == 2*nmb && vgd_stp.extent_int(1) == n) {return;}
   RV_REALLOC(vgd_stp, 2*nmb, n, 3, nx3, nx2);
   RV_REALLOC(vgd_stx, nmb, n, nx3, nx2);
-  vgd_sti = DvceArray5D<int64_t>("vet_strip_sum", nmb, n, 3, nx3, nx2);
+  // (one more cell on each side: the light it sends into the block)
+  vgd_sti = DvceArray5D<int64_t>("vet_strip_sum", nmb, n, 3, nx3 + 2, nx2 + 2);
   vgd_stc = DvceArray5D<Real>("vet_strip_cell", nmb, 5, nx3 + 2*vgd_w, nx2 + 2*vgd_w, 2);
 }
 
@@ -195,6 +199,27 @@ void RadiationVet::ScStripSweep() {
     }
     Kokkos::deep_copy(nb1, h);
   }
+  // the most cells a strip crosses along j, k in one shell
+  int jr = 0, kr = 0;
+  {
+    auto &sz = mbsize;
+    Kokkos::parallel_reduce("vet_strip_reach", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                            nmb*n*n1),
+    KOKKOS_LAMBDA(const int t, int &a, int &b) {
+      const int i = is + t % n1, d = (t/n1) % n, m = t/(n1*n);
+      const Real l = (x1f(m,i+1) - x1f(m,i))/fabs(dir_(d,0));
+      a = Kokkos::max(a, static_cast<int>(l*fabs(dir_(d,1))/lg_.Dx2(sz, m)) + 1);
+      if (thr) {
+        b = Kokkos::max(b, static_cast<int>(l*fabs(dir_(d,2))/lg_.Dx3(sz, m)) + 1);
+      }
+    }, Kokkos::Max<int>(jr), Kokkos::Max<int>(kr));
+  }
+  // (a near cell and its neighbours, for the slopes)
+  if (std::max(jr, kr) + 1 > wb) {
+    ScFatal("ray_strip: a strip crosses " + std::to_string(std::max(jr, kr)) +
+            " cells, the band holds " + std::to_string(wb));
+  }
+  const int kr0 = wb - kr, kr1 = wb + nx3 - 1 + kr;
   for (int pass = 0; pass < 2; ++pass) {
     const bool inw = (pass == 0);
     for (int s = 0; s < vgd_nb1; ++s) {
@@ -290,9 +315,10 @@ void RadiationVet::ScStripSweep() {
           for (int c = 0; dop && c < 3; ++c) {cl(m,c,k,j,1) = cv_(m,2+c,k,j,i);}
         });
         Kokkos::deep_copy(DevExeSpace(), sm, 0);
-        // the far face's cells: their pieces of near cells through the shell
-        par_for("vet_strip", DevExeSpace(), 0, nmb - 1, 0, n - 1, wb, wb + nx3 - 1, wb,
-                wb + nx2 - 1,
+        // the far face's cells, and those beyond the block that its strips reach: their
+        // pieces of near cells through the shell
+        par_for("vet_strip", DevExeSpace(), 0, nmb - 1, 0, n - 1, kr0, kr1, wb - jr,
+                wb + nx2 - 1 + jr,
         KOKKOS_LAMBDA(const int m, const int d, const int k, const int j) {
           const Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2), am = fabs(nx);
           if ((xf_(m) >> 3) != lv || (nx < 0.0) != inw) {return;}
@@ -300,18 +326,24 @@ void RadiationVet::ScStripSweep() {
           const Real fj = len*ny/lg_.Dx2(mbsize, m);
           const Real fk = thr ? len*nz/lg_.Dx3(mbsize, m) : 0.0;
           const double un = unit*(1.0 + fabs(fj) + fabs(fk));
+          // (no cell of this block on the way to (k, j))
+          const bool me = (j >= wb && j < wb + nx2 && k >= wb && k < wb + nx3);
+          if ((j < wb && !(j + 1 - fj > wb)) || (j >= wb + nx2 && !(j - fj < wb + nx2)) ||
+              (k < wb && !(k + 1 - fk > wb)) || (k >= wb + nx3 && !(k - fk < wb + nx3))) {
+            return;
+          }
           const int sj = lg_.Sj(m, wb), sk = lg_.Sk(m, wb);
           const Real gj = (j + sj) - fj, gk = (k + sk) - fk;   // (its low edge's foot)
           const int j0 = static_cast<int>(floor(gj)) - sj;
           const int k0 = static_cast<int>(floor(gk)) - sk;
           const Real uj = gj - floor(gj), uk = thr ? (gk - floor(gk)) : 0.0;
           const Real sx = inw ? -1.0 : 1.0;
-          auto add = [&](const int e, const ScStripAt &a, const Real v) {
+          auto add = [&](const int e, const int kk, const int jj, const Real v) {
             if (!Kokkos::isfinite(v)) {   // (no integer for it: the run stops, ScPost)
               Kokkos::atomic_add(&cnt(2), 1.0);
               return;
             }
-            Kokkos::atomic_add(&sm(a.m,d,e,a.k-wb,a.j-wb),
+            Kokkos::atomic_add(&sm(m,d,e,kk-wb+1,jj-wb+1),
                                static_cast<int64_t>(Kokkos::round(v/un)));
           };
           Real x = 0.0;
@@ -377,16 +409,26 @@ void RadiationVet::ScStripSweep() {
                 return u;
               },
               [&](const int kk, const int jj, const Real dt, const Real av) {
-                const ScStripAt a = own(m, kk, jj);
-                if (a.in) {add(0, a, w*dt*av);}
+                if (kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2) {
+                  add(0, kk, jj, w*dt*av);
+                }
               },
+              // (own cells, and the light that enters one through a side)
               [&](const int e, const int kk, const int jj, const Real iv) {
-                const ScStripAt a = own(m, kk, jj);
-                if (a.in) {add(1 + e, a, w*iv);}
+                const int kt = kk + ((e == 1) ? ((fk > 0.0) ? 1 : -1) : 0);
+                const int jt = jj + ((e == 0) ? ((fj > 0.0) ? 1 : -1) : 0);
+                auto in = [&](const int k1, const int j1) {
+                  return k1 >= wb && k1 < wb + nx3 && j1 >= wb && j1 < wb + nx2;
+                };
+                if (in(kk, jj) || in(kt, jt)) {add(1 + e, kk, jj, w*iv);}
+              },
+              [&](const int kk, const int jj) {
+                return (fj > 0.0 ? jj >= wb + nx2 : jj < wb) ||
+                       (thr && (fk > 0.0 ? kk >= wb + nx3 : kk < wb));
               });
             x += w*v1;
           }
-          pl(b1+m,d,0,k-wb,j-wb) = x;
+          if (me) {pl(b1+m,d,0,k-wb,j-wb) = x;}
         });
         // the shell's cells: the mean I, the face sums (per area; momentum x c), the
         // one-sided ones too
@@ -395,7 +437,6 @@ void RadiationVet::ScStripSweep() {
         KOKKOS_LAMBDA(const int m, const int k, const int j) {
           if ((xf_(m) >> 3) != lv) {return;}
           const int kc = k - wb + ok, jc = j - wb + oj;
-          const ScStripAt aj = own(m, k, j-1), ak = thr ? own(m, k-1, j) : aj;
           const Real dx = x1f(m,i+1) - x1f(m,i);
           const Real d2 = lg_.Dx2(mbsize, m), d3 = thr ? lg_.Dx3(mbsize, m) : 1.0;
           Real q1[4] = {0.0}, q2[4] = {0.0}, q3[4] = {0.0}, hp[3] = {0.0}, hm[3] = {0.0};
@@ -405,11 +446,10 @@ void RadiationVet::ScStripSweep() {
             const Real am = fabs(nv[0]), len = dx/am;
             const double un = unit*(1.0 + fabs(len*nv[1]/d2) +
                                     (thr ? fabs(len*nv[2]/d3) : 0.0));
-            auto get = [&](const int e, const ScStripAt &a) {
-              return a.in ? static_cast<Real>(un*sm(a.m,d,e,a.k-wb,a.j-wb)) : 0.0;
+            auto get = [&](const int e, const int kk, const int jj) {
+              return static_cast<Real>(un*sm(m,d,e,kk-wb+1,jj-wb+1));
             };
-            const ScStripAt me{m, k, j, true};
-            vi_(m,d,k,j,i) = get(0, me);
+            vi_(m,d,k,j,i) = get(0, k, j);
             if (hold && tdk.s(m) >= 0 && i >= tdk.b) {
               const Real u0 = tdk.a(tdk.s(m),i - tdk.b,j - wb,k - wb,d);
               if (u0 >= 0.0) {vi_(m,d,k,j,i) = u0;}
@@ -424,10 +464,10 @@ void RadiationVet::ScStripSweep() {
             if (inw) {hm[0] -= vf;} else {hp[0] += vf;}
             // the sides: the light that leaves by them, this cell's or the one's below
             for (int e = 0; e < (thr ? 2 : 1); ++e) {
-              const Real g = w*am*((e == 0) ? d2 : d3)/dx, v = g*get(1 + e, me);
+              const Real g = w*am*((e == 0) ? d2 : d3)/dx, v = g*get(1 + e, k, j);
               if (nv[1+e] > 0.0) {
                 hp[1+e] += v;
-                put((e == 0) ? q2 : q3, g*get(1 + e, (e == 0) ? aj : ak));
+                put((e == 0) ? q2 : q3, g*get(1 + e, k - e, j - 1 + e));
               } else {
                 hm[1+e] -= v;
                 put((e == 0) ? q2 : q3, -v);

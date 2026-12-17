@@ -52,13 +52,14 @@ Real ScStripSeg(const Real h, const Real iv, const Real a, const Real b, Real &m
 //! the other x1 face in cell (k + nk, j + nj): returned.  fj, fk: the side cells crossed
 //! (index steps) over the whole path of length len.  cell(k, j): ScStripCell; mean(k, j,
 //! t, I): the share t of the path with mean I in cell (k, j); side(a, k, j, I): light
-//! that leaves cell (k, j) by its side face a (0 along j, 1 along k; the sense is fj's)
+//! that leaves cell (k, j) by its side face a (0 along j, 1 along k; the sense is fj's);
+//! gone(k, j): no cell from here on is wanted (the strip has left the block for good)
 
-template <typename FC, typename FM, typename FS>
+template <typename FC, typename FM, typename FS, typename FG>
 KOKKOS_INLINE_FUNCTION
 Real ScStrip(Real iv, int k, int j, const Real y, const Real z, const int nk,
              const int nj, const Real fk, const Real fj, const Real len, const FC &cell,
-             const FM &mean, const FS &side) {
+             const FM &mean, const FS &side, const FG &gone) {
   const int gj = (fj > 0.0) ? 1 : -1, gk = (fk > 0.0) ? 1 : -1;
   const int mj = (nj > 0) ? nj : -nj, mk = (nk > 0) ? nk : -nk;
   const Real aj = fmax(fabs(fj), 1.0e-30), ak = fmax(fabs(fk), 1.0e-30);
@@ -88,6 +89,7 @@ Real ScStrip(Real iv, int k, int j, const Real y, const Real z, const int nk,
       k += gk;
       ++qk;
     }
+    if (gone(k, j)) {break;}
   }
   return iv;
 }
