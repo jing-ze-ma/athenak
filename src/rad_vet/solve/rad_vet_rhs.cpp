@@ -89,10 +89,10 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
   auto fr = cln_fref;
   auto aref = arad_ref;
   // backward-Euler step, FrefWaccOn: E pays exactly the reference work the gas got in the
-  // hydro stages, its share h/dt of fref_wacc
-  const bool wpa = wsp && FrefWaccOn();
+  // hydro stages, its share of fref_wacc (FrefWaccShare)
+  const bool wpa = wsp && FrefWaccOn() && !FrefWaccNow();
   auto wc = wpa ? FrefWacc() : DvceArray4D<Real>();
-  const Real fra = FrefWaccStage() ? 1.0 : dt_sub/pmy_pack->pmesh->dt;
+  const Real fra = FrefWaccShare();
   // explicit energy source esrc: h esrc joins the old E (the slope of E carries it)
   const bool eso = esrc_on;
   auto es = esrc;

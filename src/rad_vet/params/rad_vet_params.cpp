@@ -239,9 +239,18 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // its iterate to the next pass
     cln_maxnl = pin->GetOrAddInteger("rad_vet","newton_maxit",200);
     cln_maxit = pin->GetOrAddInteger("rad_vet","solver_maxit",200);
-    // newton_conv_max 1e-7: the cap is for symmetry, not time accuracy (iterates settled
-    // only to the time error leave a mirror asymmetry that a lateral mode grows)
-    cln_bmax = pin->GetOrAddReal("rad_vet","newton_conv_max",1.0e-7);
+    // newton_conv_max: the cap is also for symmetry (iterates settled only to the time
+    // error leave a mirror asymmetry that a lateral mode grows)
+    // moving_order2 (default true): second order in time where gas moves fast: the rays
+    // take the state after the second pass (cln_cpass) and one more pass follows
+    // (cln_cpost), and the reference force's work is paid at each solve's own time
+    // (fref_wstage).  Its newton_conv_max is 1e-9: at 1e-7, of a cell's energy budget, E
+    // itself was ten times further off than the step's time error.  false: the older
+    // scheme, bitwise
+    const bool mo2 = pin->GetOrAddBoolean("rad_vet","moving_order2",true);
+    cln_cpass = mo2 ? 2 : 1;
+    cln_cpost = mo2 ? 1 : 0;
+    cln_bmax = pin->GetOrAddReal("rad_vet","newton_conv_max",mo2 ? 1.0e-9 : 1.0e-7);
     cln_tol_nl = pin->GetOrAddReal("rad_vet","newton_tol",1.0e-11);
     // face_surface (read only when named): an opaque cell shines into thin gas from its
     // surface, not from its centre (SurfaceFace)

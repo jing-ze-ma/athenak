@@ -1565,6 +1565,39 @@ def t_order_time_mixed(c):
     return t_order_time(c, {'rad_vet/kappa_s': 0.2})
 
 
+def t_order_fref(c):
+    """order in time of the reference force's work (force_reference = wb_level) on the
+    three grids: the radiative envelope of wb_sp / wb_cs (and its Cartesian twin, 10
+    optical depths, scattering only), moved by the radial velocity rh_v1 sin^3, from t = 0
+    to 0.128 with dt 0.004, 0.002, 0.001; successive differences.  Without exchange the
+    work is all that E takes from the moving gas.  err_E_*: the first difference of E (its
+    rest is small and irregular: bounded by size); order_T_*, order_v_*.  off: the older
+    booking (moving_order2 = false), first order in E on every grid: must show."""
+    o = dict(WB_LVL, **dict(TIGHT, **{
+        'mesh/layout_tile_x1': None, 'meshblock/nx1': 48, 'rad_vet/kappa_s': 10.0,
+        'problem/rh_v1': 0.02, 'time/tlim': 1e30, 'output3/file_type': 'bin',
+        'output3/bin_double': 'true', 'output3/dt': 1e30, 'output3/variable': 'vet'}))
+    sp = {'mesh/nx2': 8, 'meshblock/nx2': 8, 'rad_vet/vet_gd_theta_wall': 'mirror'}
+    jobs = [(g, a, n) for g in ('cart', 'sp', 'cs') for a in ('', '_off')
+            for n in range(3)]
+    dirs = c.runs([('rhse_%s.athinput' % g, '%s%s_%d' % (g, a, n), dict(
+        o, **dict(sp if g == 'sp' else {}, **{
+            'time/dt_fixed': 0.004/2**n, 'time/nlim': 32*2**n,
+            'rad_vet/moving_order2': 'false' if a else 'true'})), {})
+        for g, a, n in jobs], at_once=6)
+    out = {'warnings': warn(*dirs)}
+    for q in range(0, len(jobs), 3):
+        t = jobs[q][0] + jobs[q][1]
+        h = [vett.last_bin(d, 'hydro_w') for d in dirs[q:q + 3]]
+        m = [vett.last_bin(d, 'vet')['vet_e'] for d in dirs[q:q + 3]]
+        e, p = succ_orders(m)
+        out['err_E_' + t], out['order_E_' + t] = e[0], p[0]
+        if not jobs[q][1]:
+            out['order_T_' + t] = succ_orders([x['eint']/x['dens'] for x in h])[1][0]
+            out['order_v_' + t] = succ_orders([x['velx'] for x in h])[1][0]
+    return out
+
+
 def t_order_time_mid(c):
     """order_time on deck D at kappa_s 0.8 (sp + GD rays): the same orders and bounds
     (time is second order everywhere).  INTERMEDIATE regime, not thick: chi = rho
@@ -4561,6 +4594,7 @@ TESTS = [  # name, function, in --quick
     ('order_time', t_order_time_fine, True),
     ('order_time_mixed', t_order_time_mixed, False),
     ('order_time_mid', t_order_time_mid, False),
+    ('order_fref', t_order_fref, True),
     ('order_time_w', t_order_time_w, False),
     ('order_thick', t_order_thick, False),
     ('order_space_mid', t_order_space_mid, False),

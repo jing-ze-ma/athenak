@@ -222,9 +222,10 @@ void RadiationVet::WriteBack() {
     fref_lvl_dt1 = la1 ? pmy_pack->pmesh->dt : 0.0;
   }
   auto a1 = fref_lvl_a1;
-  const bool wpa = wsp && FrefWaccOn();   // fref_wacc: RightHandSide
-  auto wc = wpa ? FrefWacc() : DvceArray4D<Real>();
-  const Real fra = FrefWaccStage() ? 1.0 : h/pmy_pack->pmesh->dt;
+  const bool wpa = wsp && FrefWaccOn() && !FrefWaccNow();   // fref_wacc: RightHandSide
+  const bool wpn = wsp && FrefWaccNow();   // (what stage 2 pays of stage 1's: FrefWacc)
+  auto wc = (wpa || wpn) ? FrefWacc() : DvceArray4D<Real>();
+  const Real fra = FrefWaccShare();
   const bool fm = icr_fmeas && cln_vzero;   // SteadyStart: icr_dm
   auto fmd = icr_dm;
   const bool eso = esrc_on;
@@ -546,6 +547,7 @@ void RadiationVet::WriteBack() {
         }
         den -= (cpy ? rd : rdl) + wp - (pdv ? pdq(m,k,j,i) : 0.0);   // (cpy: column)
         wsl = wp;
+        if (wpn) wc(m,k,j,i) = 0.5*(wc(m,k,j,i) - wp);
         // a gas eint below e_min = max(e(rho, tfloor), 1e-3 x its old eint) is raised to
         // it with energy from the cell's E above e_floor (gas + E kept; counted)
         Real ef = 0.0, pr, chi_rho, chi_t, cv;

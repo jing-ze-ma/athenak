@@ -451,9 +451,16 @@ void RadiationVet::FrefLevelPhi(const bool end) {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn RadiationVet::FrefWaccOn, FrefWaccStage, FrefWaccGam0, FrefWacc
+//! \fn RadiationVet::FrefWaccOn, FrefWaccStage, FrefWaccNow, FrefWaccShare,
+//!     FrefWaccGam0, FrefWacc
 //! \brief force_reference_work = split: the accumulator of the reference work the gas
-//! receives in the hydro stages (fref_wacc)
+//! receives in the hydro stages (fref_wacc).  sdirk2 with fref_wstage (FrefWaccNow):
+//! stage 1's E pays w = h rho a_ref.v at the solve's own velocity, its write-back leaves
+//! (W1 - w)/2 in fref_wacc, and stage 2 pays that and the hydro's W2/2: with Y2's weight
+//! 1/2 the step's sum is the gas's (W1 + W2)/2, exactly.  An E that follows its sources
+//! within dt then sees the force at t^n + g dt and, (1/2 - (1 - g) g)/g = 1, at t^n + dt:
+//! second order.  (W1 whole in stage 1: a force 1/g too strong; g W1 there: one at
+//! t^n + dt/(2 g) at the end of the step; both first order.)
 
 bool RadiationVet::FrefWaccOn() const {
   // also the backward-Euler steps of an sdirk2 run (first step, a redo)
@@ -464,11 +471,21 @@ bool RadiationVet::FrefWaccStage() const {
   return t2_ok;
 }
 
+bool RadiationVet::FrefWaccNow() const {
+  return fref_wstage && FrefWaccStage() && t2_solve == VET_T2S_STAGE1;
+}
+
+Real RadiationVet::FrefWaccShare() const {
+  return FrefWaccStage() ? 1.0 : dt_sub/pmy_pack->pmesh->dt;
+}
+
 Real RadiationVet::FrefWaccGam0(Real bdt, Real dt_mesh) const {
-  if (FrefWaccStage()) return 0.0;   // each stage solve pays its hydro stage's work
+  // sdirk2: each stage solve pays its hydro stage's work; fref_wstage: stage 2 also what
+  // stage 1's write-back left there
+  if (FrefWaccStage() && !fref_wstage) return 0.0;
   for (int s = 0; s < fref_hnst; ++s) {
     if (std::abs(bdt - fref_hbeta[s]*dt_mesh) <= 1.0e-12*fref_hbeta[s]*dt_mesh) {
-      return fref_hgam0[s];
+      return (FrefWaccStage() && s > 0) ? 1.0 : fref_hgam0[s];
     }
   }
   std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl

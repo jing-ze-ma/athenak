@@ -124,6 +124,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("impl_res_fatal", impl_res_fatal);
   v.value("fref_wsplit", fref_wsplit);
   v.value("fref_wstiff", fref_wstiff);
+  v.value("fref_wstage", fref_wstage);
   v.value("fref_wsplit_ok", fref_wsplit_ok);
   v.value("fref_wsplit_auto", fref_wsplit_auto);
   v.value("fref_wnsplit", fref_wnsplit);
@@ -281,6 +282,8 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("cln_ysum", cln_ysum);
   v.view("cln_yl", cln_yl);
   v.value("cln_maxnl", cln_maxnl);
+  v.value("cln_cpass", cln_cpass);
+  v.value("cln_cpost", cln_cpost);
   v.value("cln_tol_nl", cln_tol_nl);
   v.value("cln_flrun", cln_flrun);
   v.value("cln_flrid", cln_flrid);

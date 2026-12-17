@@ -33,6 +33,7 @@
 //! <mhd> (read only when named): rh_b1, rh_b2, rh_b3, uniform on a Cartesian mesh;
 //! on a sphere rh_b1 is the monopole B_r = rh_b1 (x1min/r)^2 (both force free), rh_b3 the
 //! azimuthal field B_phi = rh_b3 r sin(theta)/x1min (spherical polar: not force free).
+//! rh_v1 (read only when named): the radial velocity rh_v1 sin^3(pi (x1 - x1min)/L1).
 //! rh_rot = Omega: the velocity Omega z x x on top, after the background (L_z budgets).
 //! rh_thick = true (read only when named; eos = ideal, kappa_p > 0): an opaque
 //! layer in exact hydrostatic and radiative equilibrium, p_rad = arad T^4/3, rho and T at
@@ -78,6 +79,7 @@ void RadVetAmHistory(HistoryData *pdata, Mesh *pm);   // rad_vet_tests2.cpp
 
 namespace {
 Real rh_g = 1.0, rh_gm = 0.0, rh_eddf = 0.0, rh_seed = 0.0, rh_rot = 0.0, rh_t0 = 1.0;
+Real rh_v1 = 0.0;
 int rh_round = 0;
 // rh_omega, rh_q, rh_sep: the corotating frame (Phi_eff, Coriolis), sp/cs about z with
 // the companion (mass ratio q) at +x, separation sep, the frame about their CM;
@@ -236,6 +238,7 @@ void ProblemGenerator::RadiationVetRhse(ParameterInput *pin, const bool restart)
     return pin->DoesParameterExist("problem", name) ? pin->GetReal("problem", name) : 0.0;
   };
   rh_rot = key("rh_rot");
+  rh_v1 = key("rh_v1");
   rh_om = key("rh_omega");
   rh_q = key("rh_q");
   rh_sep = pin->GetOrAddReal("problem", "rh_sep", 1.0);
@@ -618,6 +621,21 @@ void RhseBackground(Mesh *pm) {
       const Real dv = sd*sin(6.2831853*(0.618*i + 1.414*j + 2.236*k + 0.577*(m + g0)));
       const Real m1 = uh(m,IM1,k,j,i);
       uh(m,IM1,k,j,i) += uh(m,IDN,k,j,i)*dv;
+      uh(m,IEN,k,j,i) += 0.5*(SQR(uh(m,IM1,k,j,i)) - m1*m1)/uh(m,IDN,k,j,i);
+    });
+  }
+  if (rh_v1 != 0.0) {   // (one smooth x1 velocity, 0 at both walls, on every mesh)
+    const Real va = rh_v1, xl = pm->x1min_phys, xw = pm->mesh_size.x1max - xl;
+    const bool xa = rh_xa;
+    auto &sz = pm->pmb_pack->pmb->mb_size;
+    auto xv = pm->pmb_pack->pcoord->x1v;
+    const int is = pm->mb_indcs.is, nx1 = pm->mb_indcs.nx1;
+    par_for("rhse_v1", DevExeSpace(), 0, nmb1, 0, n3-1, 0, n2-1, 0, n1-1,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      const auto &z = sz.d_view(m);
+      const Real x = xa ? xv(m,i) : CellCenterX(i-is, nx1, z.x1min, z.x1max);
+      const Real s = sin(M_PI*(x - xl)/xw), m1 = uh(m,IM1,k,j,i);
+      uh(m,IM1,k,j,i) += uh(m,IDN,k,j,i)*va*s*s*s;
       uh(m,IEN,k,j,i) += 0.5*(SQR(uh(m,IM1,k,j,i)) - m1*m1)/uh(m,IDN,k,j,i);
     });
   }

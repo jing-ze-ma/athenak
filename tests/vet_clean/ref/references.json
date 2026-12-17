@@ -407,6 +407,29 @@
   "near": {"err_E": [2.902e-06, 0.05], "err_F": [6.07e-06, 0.05], "err_T": [4.529e-07, 0.05]}},
  "rot_bath_rst": {"_about": "rotating set + x1 Marshak end, sp/cs, the overlap foot (corners arms removed with the ray_foot key, CLEAN6 12-13), 4 ranks: straight vs 4 + 4 restart bitwise (ROTBATH 12-12; needs 472e22122, FAILs on C6 NEXT 2b94c105b)", "max": {"sp_overlap": 0, "cs_overlap": 0}},
  "rst_fail": {"_about": "an unwritable restart file (read-only rst/, ulimit -f 2 MB) is FATAL, rc != 0 (rule 12, PRODLAND3 12-12)", "min": {"ok": 1, "ro": 1, "full": 1}},
+ "order_fref": {
+  "_about": "AVGAUDIT 12-17: the reference force's work at the solve's own time (moving_order2). obs, dt 0.004: err_E cart 1.3e-7, sp 6.5e-8, cs 3e-7 (off: 9.9e-7, 3.4e-6, 3.3e-6 at order 0.90-1.03); order_T, order_v 1.94-2.01. off's min/max: the test must see the old booking",
+  "max": {
+   "err_E_cart": 2.5e-07,
+   "err_E_sp": 2e-07,
+   "err_E_cs": 6e-07,
+   "order_E_cart_off": 1.15,
+   "order_E_sp_off": 1.15,
+   "order_E_cs_off": 1.15,
+   "warnings": 0
+  },
+  "min": {
+   "err_E_cart_off": 5e-07,
+   "err_E_sp_off": 1e-06,
+   "err_E_cs_off": 1e-06,
+   "order_T_cart": 1.85,
+   "order_T_sp": 1.85,
+   "order_T_cs": 1.85,
+   "order_v_cart": 1.9,
+   "order_v_sp": 1.9,
+   "order_v_cs": 1.9
+  }
+ },
  "order_time_mid": {"_about": "TIME ladder on deck D at kappa_s 0.8 (FLUXCPP k08, sp + GD rays; INTERMEDIATE regime, radial cells 1.0/0.5/0.25 optical depths; was order_thick, THICKSP 12-14), dynamic gas (hllc; kinematic advect has no IEN flux: O(dt) in T, POLESD 12-13); bounds as order_time, never loosened",
   "last": true, "min": {"order_E": 1.9, "order_F": 1.9, "order2_E": 1.9, "order2_F": 1.9}},
  "order_thick": {"_about": "SPACE ladder in the optically THICK regime (USER 12-14: second order in space where thick): deck D at kappa_s 8 (radial cells 10/5/2.5 optical depths at nx1 32/64/128), dynamic hllc, dt 1/128 fixed; E, F_r, T >= 1.9; F_theta reported only (exact value 0: noise). THICKSP 12-14, pins: epl 36100 (E 2.26, F 2.08, T 2.20)",

@@ -151,6 +151,9 @@ SolvePass RadiationVet::PassSetup() {
   p.clos1 = cln_extrap && ((t2_solve == VET_T2S_STAGE1 && l1) ||
                            (t2_solve == VET_T2S_STAGE2 && (HrTdStage2Ok() ||
                                                            HrTdLate2())));
+  // (a stage 1 that sweeps has no valid line in time, e.g. between two sets of a rotating
+  // one: its closure goes as soon as there is an iterate)
+  p.cpass = (t2_solve == VET_T2S_STAGE1) ? 1 : cln_cpass;
   p.iterate = cln_feedback || p.clos1 || t2_solve != VET_T2S_NONE;
   p.t2stage = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
   p.converged = !p.iterate;
@@ -196,9 +199,9 @@ void RadiationVet::FirstPass() {
 //! \fn void RadiationVet::FirstIterate
 //! \brief first Newton iterate: E of the old vector, the momentum change of the last
 //! slope (none without one), gas T in local exchange equilibrium with that E.
-//! implicit_predictor: E + h K1_E instead (K1 the slope of U^n), where that changes the
-//! radiation temperature by less than implicit_predictor_tcap.  Only the starting point:
-//! the solution does not move.
+//! implicit_predictor: E + h K1_E instead (K1 the slope of U^n), less the reference work
+//! this solve pays, where that changes the radiation temperature by less than
+//! implicit_predictor_tcap.  Only the starting point: the solution does not move.
 
 void RadiationVet::FirstIterate() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -227,6 +230,17 @@ void RadiationVet::FirstIterate() {
   const Real cl = c_light;
   SolveArgs x = MakeArgs();   // (GasMomentum: the metric |m|^2 on the cubed sphere)
 
+  // the reference work this solve pays (RightHandSide): the slopes do not hold it, so E +
+  // h K alone starts h W too high, and the one ray sweep takes pass 0's E and T
+  const int fref = FrefKind();
+  const bool wsp = pred && feedback && fref_wstage && !cln_vzero &&
+                   (fref == VET_FREF_WB_ARAD || fref == VET_FREF_VEC);
+  const bool wpa = wsp && FrefWaccOn() && !FrefWaccNow();
+  auto wc = wpa ? FrefWacc() : DvceArray4D<Real>();
+  const Real fra = FrefWaccShare();
+  auto fr = cln_fref;
+  auto aref = arad_ref;
+
   SolveFor("cln_iter0", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const Real eo = fmax(w(m,CLW_EO,k,j,i), 0.0);
@@ -239,14 +253,23 @@ void RadiationVet::FirstIterate() {
                                  : 0.0);
       ep = eo + h*(ks1(m,VET_T2_E,k,j,i) + z*ks2(m,VET_T2_E,k,j,i))/(1.0 + z);
     }
-    const Real e = (ep > eo/ecap && ep < eo*ecap) ? ep : eo;
-    w(m,CLW_EK,k,j,i) = e;
     w(m,CLW_RR,k,j,i) = 0.0;
     // (the momentum change too, h K: pass 0's E pays its work (v + dm/rho).dm, and the
     // stage-2 sweep takes that E: at dm = 0 the rays' source lagged by O(dt))
     Real dk[3] = {0.0, 0.0, 0.0};
     if (pdm) FaceFrameGasMomentum(x, pxc ? ks1 : k1, m, k, j, i, dk);
     for (int n = 0; n < 3; ++n) w(m,CLW_DM+n,k,j,i) = h*dk[n];
+    if (wpa) {
+      ep -= fra*wc(m,k,j,i);
+    } else if (wsp) {
+      const Real d = uh(m,IDN,k,j,i);
+      Real p[3], rf[3];
+      FaceFrameGasMomentum(x, uh, m, k, j, i, p);
+      RefForce(x, fref, fr, aref, d, m, k, j, i, rf);
+      for (int n = 0; n < 3; ++n) ep -= h*rf[n]*(p[n] + h*dk[n])/d;
+    }
+    const Real e = (ep > eo/ecap && ep < eo*ecap) ? ep : eo;
+    w(m,CLW_EK,k,j,i) = e;
     if (feedback) {
       w(m,CLW_EP,k,j,i) = 0.0;   // beta terms of this T (RightHandSide)
       Real pg[3];   // (cubed sphere: the metric |m|^2, GasMomentum)
@@ -266,13 +289,18 @@ void RadiationVet::FirstIterate() {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::PassClosure
 //! \brief pass p.n: closure, opacities and donor fluxes of the iterate, in the passes
-//! that take them
+//! that take them.  There is one sweep per step, so its state must be the stage's to
+//! O(dt^2).  Pass 0's is not where gas moves fast (its E row takes the force's work and
+//! the lagged pieces of the first iterate): E, T and F were first order in time there.
+//! One pass follows the sweep's (cln_cpost): the pieces lagged in that pass, F's most of
+//! all, see the new closure
 
 void RadiationVet::PassClosure(SolvePass &p) {
   const bool opu = PassCoefs();
-  // (a rotating set's stage 1 across a switch: passes 1..kRotClosPasses, cln_rotx)
+  // (from pass p.cpass: moving_order2; a rotating set's stage 1 across a switch:
+  // kRotClosPasses passes, cln_rotx)
   const int nc = (cln_rotx && t2_solve == VET_T2S_STAGE1) ? kRotClosPasses : 1;
-  p.clos = p.clos1 && p.n >= 1 && p.n <= nc;
+  p.clos = p.clos1 && p.n >= p.cpass && p.n < p.cpass + nc;
   // opacities of the iterate's T, in passes < gas_opac_passes
   p.opr = opu && p.n > 0 && p.n < cln_optn;
   if (p.clos) {
@@ -396,7 +424,7 @@ bool RadiationVet::PassSolve(SolvePass &p) {
   // budget: a pass whose iterate gives the next closure is solved in the strict norm;
   // pass 0 always (the budget's row scale holds the streaming c dt/dx E of thin cells,
   // which would leave their E unconverged)
-  const bool cnext = p.n == 0;
+  const bool cnext = p.n == 0 || (p.clos1 && p.n == p.cpass - 1);
   if (cnext) cln_ewr = (p.clos1 || cln_p0b) ? -3.0 : -2.0;   // (newton_first_norm)
   cln_layc = true;    // (layered mesh: the Krylov vectors' ghosts piecewise constant)
   hostpump::Poke(15.0);
@@ -939,8 +967,9 @@ bool RadiationVet::PassSettled(SolvePass &p) {
   }
   // (budget passes: also settled when the remaining correction the contraction
   // r = d/d0 < 1/2 predicts, d r/(1 - r), is below the time-error tolerance; from the
-  // third pass on: the second one's new closure and opacities make d/d0 no contraction)
-  const bool ct = cln_bon && p.n > 1;
+  // third pass on and past the sweep's: a new closure and opacities make d/d0 no
+  // contraction)
+  const bool ct = cln_bon && p.n > (p.clos1 ? p.cpass : 1);
   auto rem = [&](const Real d, const Real d0, const Real t) {
     return ct && d < 0.5*d0 && d*d < t*(d0 - d);
   };
@@ -948,9 +977,9 @@ bool RadiationVet::PassSettled(SolvePass &p) {
   const Real tv = fmax(p.tol_nl, cln_dvtol);
   const bool lo = (p.Settled(p.de, p.de0, cln_fe) || rem(p.de, p.de0, p.tol_nl)) &&
                   (p.Settled(p.dv, p.dv0, cln_fv, tv) || rem(p.dv, p.dv0, tv)) &&
-                  !(p.clos1 && p.n == 0) &&
+                  !(p.clos1 && p.n < p.cpass + cln_cpost) &&
                   !(p.clos1 && cln_rotx && t2_solve == VET_T2S_STAGE1 &&
-                    p.n < kRotClosPasses);
+                    p.n < p.cpass + kRotClosPasses - 1);
   if (lo) {
     p.converged = true;
     return true;

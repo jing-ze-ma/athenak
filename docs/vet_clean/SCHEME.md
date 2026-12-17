@@ -95,7 +95,7 @@ each face, which the face fluxes use in optically thin regions.
 **Time-dependent rays.** The rays keep their intensities from step to step and solve
 $(1/c)\,\partial_t I + \hat n\cdot\nabla I = \chi(S - I)$, second order in time like the moments.
 The set is swept once per step, in the second implicit stage, from the intensities of the last two
-steps; the first stage takes its closure from a line in time through the last two sweeps. A fresh
+steps, with the source of the stage's second pass; the first stage takes its closure from a line in time through the last two sweeps. A fresh
 run starts from a steady sweep of its start state, a restart from the restart file. Details:
 section 5.
 

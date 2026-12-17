@@ -200,6 +200,10 @@ class RadiationVet {
   // force_reference_work_stiff (split): the gas eint funds sigma of the reference work,
   // E the rest, sigma = 1 - exp(-dt c kP rho (1 + 4 E/eint)) (StarGravity)
   bool fref_wstiff = true;
+  // moving_order2, the reference work (split): E pays the whole work, stage 1's at the
+  // velocity of its solve, stage 2 the rest of the gas's sum (FrefWaccNow), without
+  // fref_wstiff's sigma
+  bool fref_wstage = true;
   bool fref_wsplit_ok = false;  // set by a pgen whose WB source gives the reference work
   bool fref_wsplit_auto = false;  // force_reference_work = auto, not yet resolved
   bool fref_wnsplit = false;      // force_reference_work = split named (must resolve so)
@@ -251,6 +255,8 @@ class RadiationVet {
   bool FrefWaccOn() const;
   // sdirk2: each stage solve pays the reference work of the hydro stage before it
   bool FrefWaccStage() const;
+  bool FrefWaccNow() const;   // this solve pays the work at its own velocity
+  Real FrefWaccShare() const;   // the share of fref_wacc this solve pays
   // gam0 of the hydro stage whose beta dt is bdt (FATAL if none matches)
   Real FrefWaccGam0(Real bdt, Real dt_mesh) const;
   DvceArray4D<Real> FrefWacc();   // the accumulator, shaped as arad_ref
@@ -752,6 +758,8 @@ class RadiationVet {
   bool cln_bon = false;         // this solve takes it (Newton passes with a valid K1)
   Real cln_tolb = 0.0;          // its tolerance of the pass (kappa x time error)
   Real cln_bmax = 1.0e-7;       // newton_conv_max
+  int cln_cpass = 2;            // the pass that sweeps the rays (moving_order2; else 1)
+  int cln_cpost = 1;            // passes that must follow it (moving_order2; else 0)
   bool cln_dmk = true;         // newton_dm_start = slope (false: zero)
   bool cln_wbeta = true;       // closure_w_beta = iterate (false: start)
   // (the gas-coupled passes < cln_optn remake opacities and face coefficients)
