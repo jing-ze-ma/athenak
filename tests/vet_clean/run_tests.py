@@ -4647,9 +4647,10 @@ TESTS = [  # name, function, in --quick
 def check(name, res, ref):
     """PASS / FAIL of a test's measured values against its criteria in references.json:
     {"max": {k: bound}, "min": {k: bound}, "equal": {k: value},
-     "near": {k: [reference, relative tolerance]}}; list-valued results are checked
-    element by element, or by their last element only with "last": true ("near" always
-    takes the last element: the finest level of a ladder)."""
+     "near": {k: [reference, relative tolerance]}}; "max_float" replaces bounds of "max"
+    in a build that stores the rays as float (their round-off); list-valued results are
+    checked element by element, or by their last element only with "last": true ("near"
+    always takes the last element: the finest level of a ladder)."""
     bad = []
     for k, b in ref.get('max', {}).items():
         v = np.atleast_1d(res[k])
@@ -4687,6 +4688,8 @@ def one(a, name, fn):
     try:
         res = fn(c)
         ref = c.ref
+        if a.ray_float and 'max_float' in ref:
+            ref = dict(ref, max=dict(ref.get('max', {}), **ref['max_float']))
         bad = check(name, res, ref) if ref else ['no reference in references.json']
     except Exception as e:  # a failed run is a FAIL with its reason
         res, bad = {}, ['ERROR %s' % e]
@@ -4695,12 +4698,17 @@ def one(a, name, fn):
     return name, res, bad, time.time() - t0
 
 
-def has_mpi(a):
-    """the binary is an MPI build and the launcher is there."""
+def built_with(a, rx):
+    """the binary's own report of its build (athena -c) has a line that matches rx."""
     txt = vett.run([os.path.abspath(a.exe)], os.path.join(
         a.workdir, 'mpi_check'), ['-c'])[2]
+    return re.search(rx, txt) is not None
+
+
+def has_mpi(a):
+    """the binary is an MPI build and the launcher is there."""
     return (shutil.which(a.mpirun.split()[0]) is not None and
-            re.search(r'MPI parallelism:\s*ON', txt) is not None)
+            built_with(a, r'MPI parallelism:\s*ON'))
 
 
 def main():
@@ -4740,6 +4748,7 @@ def main():
             print('SKIP %-16s        needs an MPI build and an MPI launcher '
                   '(--mpirun)' % n)
             sel = [t for t in sel if t[0] != n]
+    a.ray_float = built_with(a, r'Rays of rad_vet stored as:\s*float')
     print('clean VET test suite: %d tests, %s, %d at a time x %d threads, binary %s' % (
         len(sel), 'quick' if a.quick else 'full', a.jobs, a.threads, a.exe))
     t0, rows = time.time(), []

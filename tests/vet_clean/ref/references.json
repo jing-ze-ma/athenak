@@ -276,7 +276,7 @@
   }
  },
  "layout_tile": {
-  "_2x2": "maxrel_2x2: ray walls inside the mesh (outside the tile guarantee). Bound 6e-8 since 12-17, half a unit in the last place of the float rays (2^-24): float builds give 7.6e-9 on 9ada29787 and 1.7e-8 with face_flux_bound = branch, double 2.2e-11; before: 1e-8, set on double",
+  "_2x2": "maxrel_2x2: ray walls inside the mesh (outside the tile guarantee). Double: 2.2e-11, bound 1e-8. Float rays: 7.6e-9 on 9ada29787, 1.7e-8 with face_flux_bound = branch; bound 6e-8, their round-off (2^-24)",
   "equal": {
    "maxdiff_1x2": 0.0,
    "maxdiff_dfl": 0.0,
@@ -286,12 +286,15 @@
    "fo_fofc": 1
   },
   "max": {
-   "maxrel_2x2": 6e-08,
+   "maxrel_2x2": 1e-08,
    "dE_dfl": 1e-13,
    "dM_dfl": 1e-13,
    "dLz_dfl": 1e-13,
    "dE_fofc": 1e-13,
    "dLz_fofc": 1e-13
+  },
+  "max_float": {
+   "maxrel_2x2": 6e-08
   }
  },
  "hst_ranks": {

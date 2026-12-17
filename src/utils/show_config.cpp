@@ -22,6 +22,11 @@ void ShowConfig() {
   } else {
     std::cout<<"  Floating-point precision:   double" << std::endl;
   }
+#if defined(VET_RAY_FLOAT) && VET_RAY_FLOAT
+  std::cout<<"  Rays of rad_vet stored as:  float" << std::endl;
+#else
+  std::cout<<"  Rays of rad_vet stored as:  Real" << std::endl;
+#endif
 #if MPI_PARALLEL_ENABLED
   std::cout<<"  MPI parallelism:            ON" << std::endl;
 #else
