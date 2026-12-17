@@ -94,7 +94,7 @@ class IOWrapper {
   std::size_t PackAddTyped(const void *buf, IOWrapperSizeT cnt, IOWrapperSizeT offset,
                            const std::string &datatype);
   void PackWrite(const char *p, IOWrapperSizeT n, IOWrapperSizeT offset);
-  bool PackReadRaw(char *p, IOWrapperSizeT n, IOWrapperSizeT offset);
+  bool PackRaw(char *p, IOWrapperSizeT n, IOWrapperSizeT offset, const bool write);
   void PackOpen();                    // a file opened for reading: its index
   void PackClose();
   std::size_t PackRead(void *buf, IOWrapperSizeT n, IOWrapperSizeT offset);
