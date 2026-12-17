@@ -406,7 +406,8 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
   const Real iw = eu + ((ivu < 0.0) ? su : ivu)*exp(-tu);   // (at the shared face)
   const Real ia = eo + (em + iw*exp(-tm))*exp(-to);
   v = (1.0 - f)*v + f*ia;
-  if (ifc != nullptr) {*ifc = (1.0 - f)*(*ifc) + f*iw;}
+  // (a direct ray's only: the slab's, which has no turned rays)
+  if (ifc != nullptr && typ == 1) {*ifc = (1.0 - f)*(*ifc) + f*iw;}
   return v;
 }
 
