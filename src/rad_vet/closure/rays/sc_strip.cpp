@@ -124,7 +124,8 @@ void RadiationVet::ScStripSweep() {
   const bool tbh = (ibc_x1max == VET_IBC_MARSHAK) && (iebath_x1max != 0.0);
   const Real itop = tbh ? iebath_x1max : 0.0;
   const int x1p = vgd_x1p;
-  const bool x1s = vet_x1src;
+  const bool x1s = vet_x1src, per = vet_x1per;
+  const int nl1 = vgd_nb1;
   auto bmi = ibm_i;
   const int bmn = ibm_nr;
   const Kokkos::Array<int, 4> bmr = {ibm_ray[0], ibm_ray[1], ibm_ray[2], ibm_ray[3]};
@@ -325,17 +326,45 @@ void RadiationVet::ScStripSweep() {
                                   cl(m,2,kk,jj,1)));
                 }
                 const Real c = cl(m,0,kk,jj,0)*g, c1 = c + tq;
-                Real f = 1.0/SQR(SQR(g)), s0 = cl(m,1,kk,jj,0)*f;
-                if (tq > 0.0) {   // backward Euler: chi + q, (chi S + q I^n)/(chi + q)
-                  const int ms = tdk.s(a.m);
-                  Real in = (ms >= 0) ? Real(tdk.a(ms,i - tdk.b,a.j - wb,a.k - wb,d))
-                                      : -1.0;
-                  if (in < 0.0) {in = s0;}
-                  s0 = (c*s0 + tq*in)/c1;
-                  f *= c/c1;
+                const Real f = 1.0/SQR(SQR(g));
+                ScStripCell u{c1, cl(m,1,kk,jj,0)*f, sx*f*cl(m,2,kk,jj,0),
+                              f*cl(m,3,kk,jj,0), f*cl(m,4,kk,jj,0)};
+                if (!(tq > 0.0)) {return u;}
+                // implicit in time: chi + q, (chi S + q G)/(chi + q), G the old light of
+                // the cell (its mean; not swept then: S), with limited slopes too: flat
+                // it is first order once c dt is a cell or less
+                auto old = [&](const int k1, const int j1, int ii, Real &v) {
+                  const ScStripAt b = own(m, k1, j1);
+                  int mb = b.m;
+                  if (b.in && (ii < is || ii > ie)) {   // (the block before | after)
+                    const int up = (ii > ie), end = xf_(mb) & (up ? 2 : 1);
+                    mb = (end && !per) ? -1 : ((nl1 > 1) ? nb1(2*mb + up) : mb);
+                    ii = up ? is : ie;
+                  }
+                  const int ms = (b.in && mb >= 0) ? tdk.s(mb) : -1, it = ii - tdk.b;
+                  if (ms < 0 || it < 0) {return false;}
+                  const Real u0 = tdk.a(ms,it,b.j - wb,b.k - wb,d);
+                  if (u0 < 0.0) {return false;}
+                  v = u0;
+                  return true;
+                };
+                Real g0 = u.s, l = 0.0, r = 0.0;
+                const Real p = c/c1, qq = tq/c1;
+                if (old(kk, jj, i, g0)) {
+                  auto mc = [&](const bool lo, const bool hi) {
+                    return (lo && hi) ? ScStripMc(l, g0, r) : 0.0;
+                  };
+                  bool lo = old(kk, jj, i-1, l), hi = old(kk, jj, i+1, r);
+                  u.x = p*u.x + qq*sx*mc(lo, hi);
+                  lo = old(kk, jj-1, i, l);
+                  hi = old(kk, jj+1, i, r);
+                  u.j = p*u.j + qq*mc(lo, hi);
+                  lo = thr && old(kk-1, jj, i, l);
+                  hi = thr && old(kk+1, jj, i, r);
+                  u.k = p*u.k + qq*mc(lo, hi);
                 }
-                return ScStripCell{c1, s0, sx*f*cl(m,2,kk,jj,0), f*cl(m,3,kk,jj,0),
-                                   f*cl(m,4,kk,jj,0)};
+                u.s = p*u.s + qq*g0;
+                return u;
               },
               [&](const int kk, const int jj, const Real dt, const Real av) {
                 const ScStripAt a = own(m, kk, jj);
@@ -349,8 +378,8 @@ void RadiationVet::ScStripSweep() {
           }
           pl(b1+m,d,0,k-wb,j-wb) = x;
         });
-        // the shell's cells: the mean I, the face sums (per area; momentum x c), one-sided
-        // ones too
+        // the shell's cells: the mean I, the face sums (per area; momentum x c), the
+        // one-sided ones too
         par_for("vet_strip_sum", DevExeSpace(), 0, nmb - 1, wb, wb + nx3 - 1, wb,
                 wb + nx2 - 1,
         KOKKOS_LAMBDA(const int m, const int k, const int j) {
