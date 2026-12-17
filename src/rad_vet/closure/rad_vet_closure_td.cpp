@@ -844,9 +844,9 @@ void RadiationVet::HrTdRst(const int mb, const int c0, const int nc) {
 //! ring): direction e of kb takes the two ka directions of its row (equal axis
 //! component) bracketing its azimuth, linear in the azimuth (a uniform row keeps E
 //! exactly). General (3-D turns: the cubed sphere; a geodesic set, whose rows have few or
-//! single directions): the Delaunay facet of set ka (a hull face of its points) that holds
-//! e, barycentric weights in the plane tangent at e (gnomonic: sum w = 1, an isotropic I
-//! stays exact; linear functions of n to O(h^2)),
+//! single directions): the Delaunay facet of set ka (a hull face of its points) that
+//! holds e, barycentric weights in the plane tangent at e (gnomonic: sum w = 1, an
+//! isotropic I stays exact; linear functions of n to O(h^2)),
 //! E then rescaled per cell (HrTdRemap). The first table's error on a smooth I(n) is
 //! printed (rank 0)
 
