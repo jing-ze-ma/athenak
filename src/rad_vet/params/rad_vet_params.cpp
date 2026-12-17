@@ -112,6 +112,7 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/closure_sphere_radius", ""}, {"rad_vet/update_mcap", ""},
     {"rad_vet/update_exchange_local", ""}, {"rad_vet/update_floor_diag", ""},
     {"rad_vet/face_ray_tau", ""}, {"rad_vet/face_thin", ""}, {"rad_vet/ray_cut", ""},
+    {"rad_vet/ray_cut_wait", "=10"}, {"rad_vet/ray_cut_step", "=8"},
     {"rad_vet/solver_sweep", ""}, {"rad_vet/wb_level_bins", ""}, {"rad_vet/vet_bc_*", ""},
     {"rad_vet/vet_gd_inner", ""}, {"rad_vet/vet_gd", ""}, {"rad_vet/gas_opac_passes", ""},
     {"rad_vet/force_reference_work_stiff", ""}, {"rad_vet/vet_gd_allow_clamp", ""},

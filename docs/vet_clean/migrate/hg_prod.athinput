@@ -269,7 +269,6 @@ closure_ray_min                 = 0.001                  # default (named by PRO
 newton_conv_kappa               = 1                      # default (named by PRODC)
 steady_init                     = given                  # default (named by PRODC)
 vet_gd_band_exact               = 1                      # default (named by PRODC)
-ray_cut_wait                    = 10                     # default (named by PRODC)
 ray_cut_r                       = 0.003                  # default (named by PRODC)
 
 <problem>

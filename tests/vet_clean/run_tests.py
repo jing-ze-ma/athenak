@@ -2636,16 +2636,14 @@ def t_ray_foot_layers(c):
 
 
 def t_ray_foot_cut(c):
-    """a ray cut that moves inward | outward (stored cut above | below the wanted one,
-    ray_cut_wait = 0), 2 x 2 MeshBlocks on 1 | 4 ranks, the overlap foot:
+    """a ray cut that moves inward | outward (stored cut above | below the wanted one),
+    2 x 2 MeshBlocks on 1 | 4 ranks, the overlap foot:
     thin: a thin wedge at equal radial steps, one MeshBlock along x1; lay: layer_f 2:1:2.
     ranks: largest difference; cuts: stored > wanted.  (Not covered: the band depth per
     shell for the lattice's next ratio: bsg's radii, 256 x 64 x 128, on 2 ranks.)"""
-    # (the jump cut: ray_cut_step 0, pad 4, thick 0 pinned; the default gradual cut
-    # moves 8 shells per build, 0>8 not 0>11)
-    o = dict(FOOT, **{'rad_vet/implicit_bc_x1max': 'marshak', 'rad_vet/ray_cut_r': 1000.0,
-                      'rad_vet/ray_cut_wait': 0, 'time/nlim': 2,
-                      'rad_vet/ray_cut_step': 0, 'rad_vet/ray_cut_pad': 4,
+    # (pad 4, thick 0 pinned)
+    o = dict(FOOT, **{'rad_vet/implicit_bc_x1max': 'marshak', 'rad_vet/ray_cut_r': 1.0,
+                      'time/nlim': 2, 'rad_vet/ray_cut_pad': 4,
                       'rad_vet/ray_cut_thick': 0})
     half = 0.048
     thin = dict(o, **{
@@ -3546,7 +3544,7 @@ def t_x1_blocks_sp(c):
     # (tau 1.2 per cell, the gradient test off: the cut 9 cells below the top, across a
     # level boundary on 4 MeshBlocks)
     p = dict(o, **{'rad_vet/implicit_bc_x1max': 'marshak', 'rad_vet/kappa_s': 0.096,
-                   'rad_vet/ray_cut_r': 1000.0, 'rad_vet/verbose': 1})
+                   'rad_vet/ray_cut_r': 1.0, 'rad_vet/verbose': 1})
     a = c.run('shell_sp.athinput', 'o1', dict(p, **{'meshblock/nx1': 32}))
     out['maxdiff_x1_open'] = max(
         vett.compare_dirs(a, c.run('shell_sp.athinput', 'o2', p))[1],
@@ -3585,7 +3583,7 @@ def t_x1_blocks_cs(c):
     out['maxdiff_restart'] = restart_pair(c, 'shell_cs.athinput', 4, 2, o)['maxdiff']
     # (tau >= 1.6 per cell, the gradient test off: the cut 10 optical depths below the
     # top)
-    p = dict(o, **{'rad_vet/implicit_bc_x1max': 'marshak', 'rad_vet/ray_cut_r': 1000.0,
+    p = dict(o, **{'rad_vet/implicit_bc_x1max': 'marshak', 'rad_vet/ray_cut_r': 1.0,
                    'rad_vet/verbose': 1})
     a = c.run('shell_cs.athinput', 'o1', dict(p, **{'meshblock/nx1': 16}))
     out['maxdiff_x1_open'] = max(

@@ -101,11 +101,17 @@ section 5.
 
 **Where the rays start.** The rays are not swept through the whole star. On 3-D
 spherical-polar and cubed-sphere meshes (always, except with a reflecting top)
-the sweep starts at a shell chosen automatically, the ray cut: in each column, the lowest cell
-that is thinner than one optical depth or where the source function changes by 0.3 % or more per
-optical depth, then 10 optical depths deeper; the deepest cut of all columns is used. The cut
-moves by at most 8 shells per sweep, and up only after 10 sweeps have asked for it; restart files
-keep it. (A cell of 20 or more optical depths does not hold the cut down by its source gradient.)
+every shell takes a share $s$ of its light from the rays and $1 - s$ from the diffusion limit, and
+the sweep starts at the ray cut, 10 optical depths and at least two shells below the lowest
+shell with $s > 0$, so that nothing of the start itself reaches a shell with a share. For each shell, $R$ is the largest
+$|\nabla S|/(\chi S)$ over all columns, how much the source changes over a mean free path, times
+$1 - \tau/20$ in cells of optical depth $\tau$ (0 from 20 on: the flux of such cells is the thick
+one anyway). Light carries it to other shells, so $E$ is the largest $R\,e^{-\tau}$ that reaches the
+shell. The open top counts as $R = 1$. Then $s = q^2$, $q = (1 - r^2/E^2)/(1 - r^2)$ between 0 and 1, with $r^2$ half the square of
+`ray_cut_r` = 0.003: the error left in, of the order of $(1-s)E^2$, is at most `ray_cut_r`$^2$, and
+from $E = 1$ on there are only rays. The shares follow the state in every sweep without a jump, also
+where a deep region with a steep source appears. (A shell that changed over at once left an error of
+first order in time.)
 Below the cut
 the closure is the diffusion limit of each cell's own $E$ and $\mathbf F$ (the intensity
 $J + 3\,\hat n\cdot\mathbf H$ in every direction), whose error there is at most of the order of the
@@ -114,8 +120,8 @@ intensity $S + \mu\,(-dS/d\tau)$; inward rays start at the top with no incoming 
 a bath or a mirror where the boundary asks for one). On a periodic wedge, a ray that leaves
 through one side comes back through the other side in the matching direction of the set.
 Each build sweeps every direction once: inward rays top-down, then outward rays bottom-up,
-one shell at a time. The cut is one shell index for the whole mesh, found from whole radial
-columns; with several MeshBlocks along x1 `RayCut` walks the columns level by level, and each
+one shell at a time. The cut is one shell index for the whole mesh, from one maximum and one
+minimum per shell over all columns; with several MeshBlocks along x1 each
 level starts at its own cut shell (bitwise to one MeshBlock along x1). Cartesian meshes have no
 cut and sweep all cells, layer by layer along x1. The settings are on
 [Keys](KEYS.md).
@@ -1037,8 +1043,8 @@ each from its own stage vector).
 
 **Where the rays are cut.** In opaque gas $I$ is known: it is the diffusion limit. So the sweep
 starts at a shell some way below the photosphere (section 1). The stored intensities cover the
-shells above the cut plus a margin of `ray_cut_pad` = 16 shells, and the cut moves by at
-most `ray_cut_step` = 8 shells per sweep, so it walks within the margin. A shell the sweep has not
+shells above the cut plus a margin of `ray_cut_pad` = 16 shells, within which the cut moves
+without a new layout of the arrays. A shell the sweep has not
 reached before starts from its source function.
 
 **What is kept, and where.**

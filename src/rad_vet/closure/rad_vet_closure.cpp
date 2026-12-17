@@ -763,6 +763,9 @@ bool RadiationVet::ClosureRedo() {
   if (cln_redo_n == 0) {
     vgd_td0h = Kokkos::create_mirror(HostMemSpace(), vgd_tds);
     Kokkos::deep_copy(vgd_td0h, vgd_tds);
+    vgd_td0b = vgd_tdb0;
+    vgd_td0m = vgd_tdm;
+    vgd_td0mh = vgd_tdmh;
   }
   HrTdAccept();
   auto a = cln_mc, b = cln_redo_c;
@@ -854,6 +857,7 @@ bool RadiationVet::ClosureRedo() {
     cln_redo_c = HistArr5D();
     cln_redo_n = -2;   // HrTdAccept done
     vgd_td0h = RayArr5D::HostMirror();
+    vgd_td0m = DvceArray1D<int>();
     return false;
   }
   vgd_tdp = RayArr5D();
@@ -861,6 +865,10 @@ bool RadiationVet::ClosureRedo() {
   vgd_tds = RayArr5D(Kokkos::view_alloc("vet_hr_tds", Kokkos::WithoutInitializing),
                      vgd_td0h.layout());
   Kokkos::deep_copy(vgd_tds, vgd_td0h);
+  vgd_tdb0 = vgd_td0b;   // (with its layout: the cut may have moved in between)
+  vgd_tdm = vgd_td0m;
+  vgd_tdmh = vgd_td0mh;
+  if (pin_rcut_ != nullptr) pin_rcut_->SetInteger("rad_vet", "ray_td_base", vgd_tdb0);
   if (cln_redo_w < 1.0) {   // closure_redo_relax: under-relaxed redo
     auto c_ = cln_redo_c, mc_ = cln_mc;
     const Real w_ = cln_redo_w;

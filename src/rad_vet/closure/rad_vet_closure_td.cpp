@@ -356,10 +356,8 @@ void RadiationVet::HrTdLatePrep() {
   vgd_cur = DevExeSpace();
   // the file's ray cut (RayCut has not run yet): I^n, I^{n-1} on the run's shells, not
   // the full radius (the first build's HrTdBase would cut them there)
-  // and the wanted cut of the last RayCut (HrTdBase's capacity), as the straight run
   if (cln_rcut_on && cln_init && cln_rcut >= 0) {
     vray_icut = cln_rcut;
-    vray_itgt = cln_rcut_want;
   }
   ScCutSet();
   HrTdInit();
@@ -703,7 +701,7 @@ static void TdRemake(const VN &nw, const VO &o, const DvceArray1D<int> &tm,
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrTdBase
 //! \brief before a sweep: I^n (and the stage vector) stored from shell vgd_tdb0 = lowest
-//! block cut - P (>= 0; P = ray_cut_pad, the cut the lower of the applied and wanted)
+//! block cut - P (>= 0; P = ray_cut_pad)
 //! up, on the blocks with shells at or above their cut - P (several x1 levels: the
 //! blocks wholly below it hold none, vgd_tdm -1); re-made (kept shells copied, new ones
 //! -1; with vgd_tdp and vgd_tdo) when the cut moves below the base or a block's, or 2P
@@ -716,10 +714,9 @@ void RadiationVet::HrTdBase() {
   bool same = vgd_tds.is_allocated();
   const std::vector<int> &hm = vgd_tdmh;
   std::vector<int> sl(nmb, -1);
-  // the capacity: pad P = ray_cut_pad shells below the lower of the applied and wanted
-  // cuts (a gradual cut walks inside it), dropped when 2P above (P 4: the old margins)
-  const int pd = cln_rcut_pad, cc = (vray_itgt >= 0) ? std::min(vray_icut, vray_itgt)
-                                                      : vray_icut;
+  // the capacity: pad P = ray_cut_pad shells below the cut (it moves inside them),
+  // dropped when 2P above
+  const int pd = cln_rcut_pad, cc = vray_icut;
   for (int m = 0; m < nmb; ++m) {
     const int c = std::max(cc - vgd_x1lv[m]*n1, 0);
     if (c - pd < n1) {
@@ -741,8 +738,7 @@ void RadiationVet::HrTdBase() {
   if (same && lc >= bo && bn <= bo + 2*pd) return;
   if (global_variable::my_rank == 0 && cln_verbose > 0 && vgd_tds.is_allocated()) {
     std::cout << "CLEAN ray TD re-make cycle " << pmy_pack->pmesh->ncycle << " base "
-              << bo << " -> " << bn << " (cut " << vray_icut << ", want " << vray_itgt
-              << ")" << std::endl;
+              << bo << " -> " << bn << " (cut " << vray_icut << ")" << std::endl;
   }
   HrTdOldSync();
   DvceArray1D<int> tm("vet_hr_tdm", nmb);

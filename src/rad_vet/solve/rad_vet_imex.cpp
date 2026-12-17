@@ -111,7 +111,7 @@ void RadiationVet::RayHistory(const bool save) {
   auto sw = [&](auto &x, auto &y) {
     if (save) {y = x;} else {x = y;}
   };
-  sw(cln_fvn, k.fvn); sw(cln_rcut, k.rcut); sw(cln_rcut_n, k.rcut_n);
+  sw(cln_fvn, k.fvn); sw(cln_rcut, k.rcut);
   sw(cln_k1ok, k.k1ok);
 }
 

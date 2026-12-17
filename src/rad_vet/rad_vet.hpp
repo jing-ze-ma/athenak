@@ -583,7 +583,8 @@ class RadiationVet {
   void TraceRays();
   void ClosureFromSc();
   void RayCut();
-  int RayCutWant(const bool stop = false);   // the shell RayCut wants
+  int RayShares();
+  void RayCutShare();
   void ScHeadCut();
   void RayFaceSums();
   const SolveArgs *cln_gdx = nullptr;   // SolveArgs in device memory (slot 3)
@@ -615,7 +616,7 @@ class RadiationVet {
   struct RayKeep {
     DvceArray5D<Real> v[5];
     DvceArray2D<Real> fvd;
-    int fvn = 0, rcut = -1, rcut_n = 0;
+    int fvn = 0, rcut = -1;
     bool k1ok = false;
     bool frs = false;   // cln_fref_set at the stage-loop start (Time2Stash)
   } cln_rk;
@@ -723,20 +724,17 @@ class RadiationVet {
   Kokkos::View<int, DevMemSpace> cln_fin_n;   // cells the last RayFaceIn worked on
   void RayFaceIn();
   Real cln_raymin = 1.0e-3;     // closure_ray_min: centre of the rays' closure share
-  // clean_ray_cut (RayCut): no rays below the shell where every deeper cell is diffusive;
-  // rises only after ray_cut_wait builds. ray_cut_step > 0: the applied cut cln_rcut
-  // moves toward the wanted one by at most that many shells per build, both ways (up:
-  // after ray_cut_wait builds); 0 off (jumps). ray_cut_pad: the TD ray arrays hold that
-  // many shells below the lower of the applied and wanted cuts (HrTdBase), re-made when
-  // that leaves them or rises 2 pads above their base (4: the old fixed margin)
+  // clean_ray_cut (RayCut): no rays below shell cln_rcut, the state's own in every build.
+  // ray_cut_pad: the TD ray arrays hold that many shells below it (HrTdBase), re-made
+  // when it leaves them or rises 2 pads above their base
   bool cln_rcut_on = false;
-  int cln_rcut_wait = 10, cln_rcut = -1, cln_rcut_n = 0;
-  int cln_rcut_want = -1, vgd_tdb0_rst = -1;   // a restart file's (rad_vet.cpp)
+  int cln_rcut = -1;
+  int vgd_tdb0_rst = -1;       // a restart file's (rad_vet.cpp)
   // the cut's lower bound known at setup (ScHeadCut; 0 none): the shells below it take
   // no part in the band's depth or the foot's tables; ray_cut_floor in a restart file
   int cln_rcut_lo = 0, cln_rcut_lo_rst = 0;
   bool cln_rcut_lw = false;    // (a cut held at the bound: said once)
-  int cln_rcut_step = 8, cln_rcut_pad = 16;   // (defaults; 0, 4, 0 = the old jump)
+  int cln_rcut_pad = 16;
   Real cln_rcut_thick = 20.0;  // ray_cut_thick: chi dr exempting a cell's R (0 off)
   Real cln_rcut_r = 0.003;
   // sp and cs, ray_foot = overlap: the mixed rows (direct and turned donors) take the
@@ -843,7 +841,10 @@ class RadiationVet {
   // accepted, its HrTdAccept done)
   HistArr5D cln_redo_c;
   int cln_redo_n = 0;
-  RayArr5D::HostMirror vgd_td0h;   // I^0, for the redos
+  RayArr5D::HostMirror vgd_td0h;   // I^0, for the redos, and its layout (vgd_tdb0, _tdm,
+  int vgd_td0b = 0;                //   _tdmh): the step's last sweep may re-make it
+  DvceArray1D<int> vgd_td0m;
+  std::vector<int> vgd_td0mh;
   int cln_redo_m = 1;        // closure_redo_min: redos made in any case
   Real cln_redo_w = 1.0;     // closure_redo_relax: a redo's closure moves this share
                              // of the way to the end state's (1: all of it)
@@ -984,7 +985,8 @@ class RadiationVet {
   // ---- the source (ln chi, ln S) of the rays (rays/sc_source.cpp)
   std::string vray_rat_keys;   // <mesh>/x2rat, x3rat != 1 named: VetRayInit refuses them
   int vray_icut = 0;           // first shell of the sweep (RayCut)
-  int vray_itgt = -1;          // the wanted cut of the last RayCut (-1: none; HrTdBase)
+  int vray_iall = 0;           // the rays alone from this shell up (RayShares)
+  DvceArray1D<Real> vray_shr;  // the rays' share of each shell of the mesh (RayShares)
   Real vray_ncall = 0.0, vray_nclamp = 0.0;
   // (m, 2 | 5, k, j, i): ln chi, ln S (ghosts exchanged); a moving gas: + beta
   DvceArray5D<Real> vray_cs;

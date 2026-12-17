@@ -87,3 +87,7 @@ epl job 36065), and no other startup FATAL remains.
 ROTFIX2 (12-14): `ring_fuse` was removed (deleted from both decks), and the rotating-set form
 changed: one set per rotation block, an abrupt switch at the step-aligned block boundary with
 I^n remapped onto the new set; no EMA or cross-fade over sets.
+
+Ray cut (12-17): `ray_cut_wait` was removed (deleted from both decks), and `ray_cut_step` with it:
+every shell takes a share of its light from the rays that follows the state in every sweep
+(SCHEME.md, Where the rays start). No new key.

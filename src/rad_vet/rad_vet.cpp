@@ -114,20 +114,18 @@ RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
               << "without a reflecting top)" << std::endl;
   }
   if (cln_rcut_on) {
-    cln_rcut_wait = pin->GetOrAddInteger("rad_vet","ray_cut_wait",10);
     cln_rcut_r = pin->GetOrAddReal("rad_vet","ray_cut_r",0.003);
-    // a gradual cut: shells per build (0 off), the time-dependent ray arrays' margin
-    // below the cut
-    cln_rcut_step = std::max(pin->GetOrAddInteger("rad_vet","ray_cut_step",8), 0);
+    if (!(cln_rcut_r > 0.0 && cln_rcut_r <= 1.0)) {
+      RadVetFatal("<rad_vet>/ray_cut_r must be in (0, 1]");
+    }
+    // the time-dependent ray arrays' margin below the cut
     cln_rcut_pad = std::max(pin->GetOrAddInteger("rad_vet","ray_cut_pad",16), 0);
-    // a thick cell (chi dr >= ray_cut_thick) never stops the cut by its R (0 off;
-    // the thick cell keeps the thick flux)
+    // a thick cell (chi dr >= ray_cut_thick) asks for no rays by its R (0 off; the thick
+    // cell keeps the thick flux)
     cln_rcut_thick = pin->GetOrAddReal("rad_vet","ray_cut_thick",20.0);
-    // the cut and its count in a restart file (RayCut)
+    // the cut in a restart file (RayCut)
     cln_rcut = pin->GetOrAddInteger("rad_vet","ray_cut_now",-1);
-    cln_rcut_n = pin->GetOrAddInteger("rad_vet","ray_cut_count",0);
-    // the last RayCut's wanted cut and the TD rays' base (HrTdLatePrep, HrTdBase)
-    cln_rcut_want = pin->GetOrAddInteger("rad_vet","ray_cut_want",-1);
+    // the TD rays' base (HrTdLatePrep, HrTdBase)
     vgd_tdb0_rst = pin->GetOrAddInteger("rad_vet","ray_td_base",-1);
     // the bound the file's run had (ScHeadCut; written only with mesh/x1_head_*)
     if (pm->X1HeadCells() > 0 && pin->DoesParameterExist("rad_vet","ray_cut_floor")) {

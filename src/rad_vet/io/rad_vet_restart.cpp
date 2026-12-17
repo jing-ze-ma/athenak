@@ -747,11 +747,11 @@ void RadiationVet::DbgSums(const char *where) {
   if (global_variable::my_rank == 0) {
     std::printf("FRDBG cycle %d %s scalars t %.17g dt %.17g tn %.17g tm %.17g hn %d "
                 "hc %d "
-                "cbe %d tdot %.17g tdoa %.17g tda %.17g tdook %d icut %d itgt %d rcut %d "
-                "rcutn %d tdb0 %d t2ok %d k1ok %d p2dt %.17g dtprev %.17g\n", pm->ncycle,
+                "cbe %d tdot %.17g tdoa %.17g tda %.17g tdook %d icut %d rcut %d "
+                "tdb0 %d t2ok %d k1ok %d p2dt %.17g dtprev %.17g\n", pm->ncycle,
                 where, pm->time, pm->dt, cln_tn, cln_tm, cln_have_n ? 1 : 0,
                 cln_have_c ? 1 : 0, cln_cand_be ? 1 : 0, vgd_tdot, vgd_tdoa, vgd_tda,
-                vgd_tdook ? 1 : 0, vray_icut, vray_itgt, cln_rcut, cln_rcut_n, vgd_tdb0,
+                vgd_tdook ? 1 : 0, vray_icut, cln_rcut, vgd_tdb0,
                 t2_ok ? 1 : 0, cln_k1ok ? 1 : 0, pred2_dt, t2_dtprev);
     std::fflush(stdout);
   }

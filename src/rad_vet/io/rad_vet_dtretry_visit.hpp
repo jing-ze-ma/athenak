@@ -298,9 +298,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("cln_ftd", cln_ftd);
   v.value("cln_raymin", cln_raymin);
   v.value("cln_rcut_on", cln_rcut_on);
-  v.value("cln_rcut_wait", cln_rcut_wait);
   v.value("cln_rcut", cln_rcut);
-  v.value("cln_rcut_n", cln_rcut_n);
   v.value("cln_rcut_lo", cln_rcut_lo);
   v.value("cln_rcut_lw", cln_rcut_lw);
   v.value("cln_rcut_r", cln_rcut_r);
@@ -413,7 +411,8 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vscat", vscat);
   v.value("vray_rat_keys", vray_rat_keys);
   v.value("vray_icut", vray_icut);
-  v.value("vray_itgt", vray_itgt);
+  v.value("vray_iall", vray_iall);
+  v.view("vray_shr", vray_shr);
   v.value("vray_ncall", vray_ncall);
   v.value("vray_nclamp", vray_nclamp);
   v.view("vray_cs", vray_cs);
@@ -807,7 +806,8 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   vgd_cur : DevExeSpace
 //   vgd_comm : MPI_Comm
 //   vgd_tds : DvceArray5D<Real> (protocol counter, kept monotonic)
-//   vgd_td0h : host copy of vgd_tds (the first step's redos only)
+//   vgd_td0h, vgd_td0b, vgd_td0m, vgd_td0mh : host copy of vgd_tds and its layout (the
+//     first step's redos only)
 //   vgd_tdb0 : int (protocol counter, kept monotonic)
 //   vgd_tdm : DvceArray1D<int> (protocol counter, kept monotonic)
 //   vgd_tdmh : std::vector<int> (protocol counter, kept monotonic)

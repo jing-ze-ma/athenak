@@ -8,11 +8,12 @@
 //! the ray cut below which the closure is the diffusion limit.
 
 #include <algorithm>
-#include <climits>
 #include <cstdio>
 #include <iostream>
+#include <limits>
 #include <string>
 #include <type_traits>
+#include <vector>
 
 #include "athena.hpp"
 #include "globals.hpp"
@@ -29,101 +30,71 @@ namespace radvet {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::RayCut
-//! \brief clean_ray_cut: first swept shell vray_icut (global min over columns); below it
-//! the closure is the diffusion limit (ThickI, error O(R^2), R = |grad S|/(chi S)).
-//! A column's cut: 10 optical depths below its lowest cell with R >= ray_cut_r or
-//! thinner than one optical depth. Moves down at once, up after ray_cut_wait builds
-//! (both in the restart file); ray_cut_step > 0: by at most that many shells per build.
-//! ray_cut_thick > 0: cells with chi dr >= ray_cut_thick do not stop a column (R test).
-//! Several MeshBlocks along x1: walked level by level, the same shell as one MeshBlock;
-//! on a layered mesh the 2 x 2 (2) finer columns under one coarse column reduce to it
-//! (ScX1Layer).  Never below the setup's bound cln_rcut_lo (ScHeadCut)
+//! \brief clean_ray_cut: first swept shell vray_icut, below the lowest one with a share
+//! of the rays (RayShares); below it the closure is the diffusion limit (ThickI, error
+//! O(R^2), R = |grad S|/(chi S)).  Both follow the state in every build: a rule that
+//! counts builds or shells would make the closure depend on dt.  Never below the setup's
+//! bound cln_rcut_lo (ScHeadCut)
 
 void RadiationVet::RayCut() {
   vray_icut = 0;
-  vray_itgt = -1;
   if (!cln_rcut_on || !cln_init) return;
-  int lmin = RayCutWant();
-  if (lmin < cln_rcut_lo) {
+  int want = std::min(RayShares(), pmy_pack->pmesh->mesh_indcs.nx1 - 2);
+  if (want < cln_rcut_lo) {
     if (global_variable::my_rank == 0 && !cln_rcut_lw) {
       std::cout << "### WARNING <rad_vet> ray cut cycle " << pmy_pack->pmesh->ncycle
-                << ": shell " << lmin << " wanted, held at " << cln_rcut_lo
+                << ": shell " << want << " wanted, held at " << cln_rcut_lo
                 << " (ray_cut_floor: no ray band below it)" << std::endl;
     }
     cln_rcut_lw = true;
-    lmin = cln_rcut_lo;
+    want = cln_rcut_lo;
   }
-  const int prev = cln_rcut;
-  cln_rcut_n = (lmin > cln_rcut && cln_rcut >= 0) ? cln_rcut_n + 1 : 0;
-  if (cln_rcut_step > 0 && cln_rcut >= 0) {
-    // gradual: at most ray_cut_step shells per build; up only after ray_cut_wait builds
-    // wanting it, then a step every build while it still does
-    if (lmin < cln_rcut) {
-      cln_rcut = std::max(lmin, cln_rcut - cln_rcut_step);
-    } else if (lmin > cln_rcut && cln_rcut_n >= cln_rcut_wait) {
-      cln_rcut = std::min(lmin, cln_rcut + cln_rcut_step);
-      if (cln_rcut == lmin) {cln_rcut_n = 0;}
-    }
-  } else if (lmin < cln_rcut || cln_rcut < 0 || cln_rcut_n >= cln_rcut_wait) {
-    cln_rcut = lmin;
-    cln_rcut_n = 0;
-  }
-  if (global_variable::my_rank == 0 && cln_verbose > 0 && prev != cln_rcut) {
+  if (global_variable::my_rank == 0 && cln_verbose > 0 && cln_rcut != want) {
     std::cout << "CLEAN ray cut cycle " << pmy_pack->pmesh->ncycle << " shell "
-              << prev << " -> " << cln_rcut << " (want " << lmin << ")" << std::endl;
+              << cln_rcut << " -> " << want << " (rays alone from " << vray_iall << ")"
+              << std::endl;
   }
+  cln_rcut = want;
   pin_rcut_->SetInteger("rad_vet", "ray_cut_now", cln_rcut);
-  pin_rcut_->SetInteger("rad_vet", "ray_cut_count", cln_rcut_n);
-  pin_rcut_->SetInteger("rad_vet", "ray_cut_want", lmin);
   vray_icut = cln_rcut;
-  vray_itgt = lmin;
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn int RadiationVet::RayCutWant
-//! \brief the cut that ln chi, ln S of vray_cs ask for (RayCut), of all ranks; stop: the
-//! lowest cell of the mesh that stops a column instead (no 10 optical depths; before
-//! ScInit, any MeshBlocks along x1)
+//! \fn int RadiationVet::RayShares
+//! \brief the rays' share s of every shell of the mesh (vray_shr), the rest is the
+//! diffusion limit's; vray_iall: s = 1 from there up.  Returns the first shell to sweep:
+//! 10 optical depths below the lowest one with s > 0, at least two shells (the first
+//! swept one takes another foot, and the light entering there is the diffusion limit's:
+//! where the start moves neither may reach a shell with a share).
+//! A shell that changed over at once left an error of first order in time.
+//! Of all columns: R the largest (1 - t/ray_cut_thick) |grad S|/(chi S) of the shell (0
+//! for t >= ray_cut_thick: the thick cell keeps the thick flux), t the smallest optical
+//! depth of a cell.  E: R of the shell or what reaches it from the others, R e^-tau; the
+//! open top counts as R = 1 (uniform gas too shines out there).
+//! s = q^2, q = (1 - (r/E)^2)/(1 - r^2) in [0, 1], r^2 = ray_cut_r^2/2: no kink where a
+//! shell begins to take rays, the part left out (1 - s) E^2 <= ray_cut_r^2 everywhere,
+//! the rays alone for E >= 1.  Maxima over cells: the same in every layout
 
-int RadiationVet::RayCutWant(const bool stop) {
-  auto &indcs = pmy_pack->pmesh->mb_indcs;
-  const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
-  const int ks = indcs.ks, ke = indcs.ke, n1 = indcs.nx1;
-  const int nk = ke - ks + 1, nj = je - js + 1, nf = pmy_pack->pmesh->three_d ? 3 :
-                                                  (pmy_pack->pmesh->multi_d ? 2 : 1);
+int RadiationVet::RayShares() {
+  Mesh *pm = pmy_pack->pmesh;
+  auto &indcs = pm->mb_indcs;
+  const int is = indcs.is, js = indcs.js, ks = indcs.ks, n1 = indcs.nx1;
+  const int nk = indcs.nx3, nj = indcs.nx2, nmb = pmy_pack->nmb_thispack;
+  const int nf = pm->three_d ? 3 : (pm->multi_d ? 2 : 1), nx1 = pm->mesh_indcs.nx1;
   SolveArgs x = MakeArgs();
   auto cs_ = vray_cs;
-  const Real rr = cln_rcut_r, thk = cln_rcut_thick;
-  // several levels: a column's state per block (S 0 searching, 1 its cut found here, 2
-  // found here, 10 optical depths not yet reached, 3 found below; T the optical depth so
-  // far; A the first cell that stops the cut, n1 none), G its cut where found
-  const int nst = stop ? 1 : vgd_nb1, nmb = pmy_pack->nmb_thispack, nkj = nk*nj;
-  DvceArray2D<int> A_, S_, G_;
-  DvceArray2D<Real> T_;
-  if (nst > 1) {
-    A_ = DvceArray2D<int>("cln_rca", nmb, nkj);
-    S_ = DvceArray2D<int>("cln_rcs", nmb, nkj);
-    G_ = DvceArray2D<int>("cln_rcg", nmb, nkj);
-    T_ = DvceArray2D<Real>("cln_rct", nmb, nkj);
-    Kokkos::deep_copy(G_, INT_MAX);
-  }
-  // (stop: each block's first shell in the mesh's x1 column)
-  DvceArray1D<int> l0("cln_rcl0", stop ? nmb : 1);
-  if (stop) {
-    auto h = Kokkos::create_mirror_view(l0);
-    for (int m = 0; m < nmb; ++m) {
-      h(m) = n1*static_cast<int>(pmy_pack->pmesh->lloc_eachmb[pmy_pack->gids + m].lx1);
-    }
-    Kokkos::deep_copy(l0, h);
-  }
-  int lmin = stop ? pmy_pack->pmesh->mesh_indcs.nx1 : n1;
-  Kokkos::parallel_reduce("cln_raycut", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                          pmy_pack->nmb_thispack*nk*nj),
-  KOKKOS_LAMBDA(const int idx, int &lm) {
-    const int m = idx/(nk*nj), k = ks + (idx/nj) % nk, j = js + idx % nj;
-    auto tc = [&](const int i) {return exp(cs_(m,0,k,j,i))*(x.x1f(m,i+1) - x.x1f(m,i));};
-    int i = is;
-    for (; i <= ie && !(tc(i) < 1.0); ++i) {
+  const Real thk = cln_rcut_thick;
+  DvceArray2D<Real> q(Kokkos::view_alloc("cln_shr_q", Kokkos::WithoutInitializing),
+                      nmb*n1, 2);
+  Kokkos::parallel_for("cln_shr_r", Kokkos::TeamPolicy<>(DevExeSpace(), nmb*n1,
+                                                         Kokkos::AUTO),
+  KOKKOS_LAMBDA(TeamMember_t tm) {
+    const int b = tm.league_rank(), m = b/n1, i = is + b % n1;
+    Real r = 0.0, t = 0.0;
+    Kokkos::parallel_reduce(Kokkos::TeamThreadRange(tm, nk*nj),
+    [&](const int c, Real &rm, Real &tn) {
+      const int k = ks + c/nj, j = js + c % nj;
+      const Real chi = exp(cs_(m,0,k,j,i)), tc = chi*(x.x1f(m,i+1) - x.x1f(m,i));
       Real r2 = 0.0;
       for (int dir = 0; dir < nf; ++dir) {
         const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
@@ -136,103 +107,101 @@ int RadiationVet::RayCutWant(const bool stop) {
         }
         r2 += g*g;
       }
-      // (ray_cut_thick > 0: a cell of chi dr >= it never stops the cut, the VET's
-      // deviation from the diffusion limit O(R^2) there)
-      if (!(sqrt(r2) < rr*exp(cs_(m,0,k,j,i))) && !(thk > 0.0 && tc(i) >= thk)) break;
-    }
-    if (stop) {
-      if (i <= ie) {lm = Kokkos::min(lm, l0(m) + i - is);}
-      return;
-    }
-    if (nst > 1) {A_(m,idx % (nk*nj)) = i - is; return;}
-    int lc = i - is;
-    for (Real t = 0.0; lc > 0 && t < 10.0;) t += tc(is + --lc);
-    lm = (lc < lm) ? lc : lm;
-  }, Kokkos::Min<int>(lmin));
-  if (nst > 1) {
-    const bool lay = vgd_x1lay;
-    DvceArray2D<int> ro;
-    if (lay) {ro = pmy_pack->pmesh->play->Roles();}
-    const int ng = (nk > 1) ? 4 : 2;   // the columns under one coarse column
-    auto gc = KOKKOS_LAMBDA(const int c, const int a) {
-      return ((nk > 1 ? (c/nj) & ~1 : c/nj) + a/2)*nj + ((c % nj) & ~1) + a % 2;
-    };
-    auto xf_ = vgd_x1f;
-    auto b_ = vgd_x1b;
-    auto r_ = vgd_x1r;
-    // the back walk of column (m, c) on its block from cell lc, optical depth t: the
-    // cut found (t >= 10 or the mesh's first cell), else pending below
-    auto walk = KOKKOS_LAMBDA(const int m, const int c, int lc, Real t, const int lv) {
-      const int k = ks + c/nj, j = js + c % nj;
-      for (; lc > 0 && t < 10.0;) {
-        --lc;
-        t += exp(cs_(m,0,k,j,is + lc))*(x.x1f(m,is + lc + 1) - x.x1f(m,is + lc));
-      }
-      const bool done = t >= 10.0 || lv == 0;
-      if (done) {G_(m,c) = lv*n1 + lc;}
-      S_(m,c) = done ? 1 : 2;
-      T_(m,c) = t;
-    };
-    for (int lv = 0; lv < nst; ++lv) {   // up: the first stopping cell
-      if (lv > 0) {ScX1Pass(true, 1);}
-      par_for("cln_raycut_up", DevExeSpace(), 0, nmb - 1, 0, nkj - 1,
-      KOKKOS_LAMBDA(const int m, const int c) {
-        if ((xf_(m) >> 3) != lv) {return;}
-        const int sb = (lv == 0 || r_(m,c) < 0.5) ? 0 : 1;
-        if (sb == 0 && (A_(m,c) < n1 || lv == nst - 1)) {
-          walk(m, c, A_(m,c), 0.0, lv);
-        } else {
-          S_(m,c) = (sb == 0) ? 0 : 3;
-        }
-        b_(m,c) = (S_(m,c) == 0) ? 0.0 : 1.0;
-      });
-      if (lay) {
-        par_for("cln_raycut_upl", DevExeSpace(), 0, nmb - 1, 0, nkj - 1,
-        KOKKOS_LAMBDA(const int m, const int c) {
-          if ((xf_(m) >> 3) != lv || ro(2*m + 1,0) != 1) {return;}
-          for (int a = 0; a < ng; ++a) {b_(m,c) = (S_(m,gc(c, a)) == 0) ? 0.0 : b_(m,c);}
-        });
+      const Real w = (thk > 0.0) ? fmax(1.0 - tc/thk, 0.0) : 1.0;
+      rm = fmax(rm, w*sqrt(r2)/chi);
+      tn = fmin(tn, tc);
+    }, Kokkos::Max<Real>(r), Kokkos::Min<Real>(t));
+    q(b,0) = r;
+    q(b,1) = -t;
+  });
+  auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), q);
+  std::vector<Real> a(2*nx1, -std::numeric_limits<Real>::max());
+  for (int m = 0; m < nmb; ++m) {
+    const int l0 = n1*static_cast<int>(pm->lloc_eachmb[pmy_pack->gids + m].lx1);
+    for (int i = 0; i < n1; ++i) {
+      for (int v = 0; v < 2; ++v) {
+        a[2*(l0 + i) + v] = std::max(a[2*(l0 + i) + v], h(m*n1 + i,v));
       }
     }
-    for (int lv = nst - 2; lv >= 0; --lv) {   // down: the walk continued
-      par_for("cln_raycut_dp", DevExeSpace(), 0, nmb - 1, 0, nkj - 1,
-      KOKKOS_LAMBDA(const int m, const int c) {
-        b_(m,c) = S_(m,c);
-        b_(m,nkj + c) = T_(m,c);
-        for (int a = 0; lay && ro(2*m,0) == 1 && a < ng; ++a) {
-          const int g = gc(c, a);
-          if (a == 0) {b_(m,c) = 1.0;}
-          if (S_(m,g) == 2 && (b_(m,c) != 2.0 || T_(m,g) < b_(m,nkj + c))) {
-            b_(m,c) = 2.0;
-            b_(m,nkj + c) = T_(m,g);
-          }
-        }
-      });
-      ScX1Pass(false, 2);
-      par_for("cln_raycut_dn", DevExeSpace(), 0, nmb - 1, 0, nkj - 1,
-      KOKKOS_LAMBDA(const int m, const int c) {
-        if ((xf_(m) >> 3) != lv || S_(m,c) != 0 || fabs(r_(m,c) - 2.0) > 0.5) {return;}
-        walk(m, c, n1, r_(m,nkj + c), lv);
-      });
-    }
-    Kokkos::parallel_reduce("cln_raycut_g", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                            nmb*nkj),
-    KOKKOS_LAMBDA(const int idx, int &lm) {
-      const int g = G_(idx/nkj,idx % nkj);
-      lm = (g < lm) ? g : lm;
-    }, Kokkos::Min<int>(lmin));
   }
-  lmin = -static_cast<int>(GlobalReduce(-lmin, true));
-  lmin = std::max(0, std::min(lmin, pmy_pack->pmesh->mesh_indcs.nx1 - 2));
-  return lmin;
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, a.data(), 2*nx1, MPI_ATHENA_REAL, MPI_MAX, MPI_COMM_WORLD);
+#endif
+  // the top is open (no ray cut with a reflecting one): a step of S there, R >= 1
+  a[2*nx1 - 2] = std::max(a[2*nx1 - 2], static_cast<Real>(1.0));
+  // (between two shells' centres half of each depth; a holds - t)
+  auto hop = [&](const int l) {return std::exp(0.5*(a[2*l + 1] + a[2*l + 3]));};
+  for (int l = nx1 - 2; l >= 0; --l) {a[2*l] = std::max(a[2*l], a[2*l + 2]*hop(l));}
+  for (int l = 1; l < nx1; ++l) {a[2*l] = std::max(a[2*l], a[2*l - 2]*hop(l - 1));}
+  const Real r2 = 0.5*SQR(cln_rcut_r);
+  HostArray1D<Real> hs("vray_shr", nx1);
+  int lo = nx1, all = 0;
+  for (int l = 0; l < nx1; ++l) {
+    const Real e2 = SQR(a[2*l]);
+    const Real u = (e2 > r2) ? std::min((1.0 - r2/e2)/(1.0 - r2), 1.0) : 0.0;
+    hs(l) = u*u;
+    if (hs(l) > 0.0) {lo = std::min(lo, l);}
+    if (hs(l) < 1.0) {all = l + 1;}
+  }
+  if (vray_shr.extent_int(0) != nx1) {vray_shr = DvceArray1D<Real>("vray_shr", nx1);}
+  Kokkos::deep_copy(vray_shr, hs);
+  vray_iall = all;
+  int l = lo;
+  for (Real d = 0.0; l > 0 && (d < 10.0 || lo - l < 2); --l) {d -= a[2*l - 1];}
+  return l;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::RayCutShare
+//! \brief for the closure (ClosureFromSc): the rays of a swept shell with a share s < 1
+//! (RayShares) become s I + (1 - s) ThickI.  The stored light (HrTdKeep) is the swept one
+
+void RadiationVet::RayCutShare() {
+  if (!vgd_on || !cln_rcut_on || vray_icut >= vray_iall) return;
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int is = indcs.is, js = indcs.js, ks = indcs.ks, n1 = indcs.nx1, n = vgd_n;
+  const int og = vgd_w - indcs.ng, ok = vgd_w - ks, cut = vray_icut;
+  const int nj = indcs.nx2, nk = indcs.nx3;
+  const bool lev = (vgd_nb1 > 1);
+  const int i0 = lev ? 0 : cut, ni = (lev ? n1 : std::min(vray_iall, n1)) - i0;
+  auto vi_ = vgd_i;
+  auto dir_ = vgd_dir;
+  auto iw_ = iw;
+  auto x3v = pmy_pack->pcoord->x3v;
+  auto xf_ = vgd_x1f;
+  auto s_ = vray_shr;
+  const Real ic = 1.0/c_light;
+  SolveArgs x = MakeArgs();
+  const SolveArgs *px = DevArgs(x, 5);
+  // (one team per cell, as cln_gd_thk)
+  const int tsz =
+      std::is_same_v<DevExeSpace, Kokkos::DefaultHostExecutionSpace> ? 1 : 32;
+  Kokkos::parallel_for("cln_gd_shr", Kokkos::TeamPolicy<>(DevExeSpace(),
+                       pmy_pack->nmb_thispack*nk*nj*ni, tsz),
+  KOKKOS_LAMBDA(TeamMember_t tm) {
+    const int t = tm.league_rank(), i = is + i0 + t % ni, j = js + (t/ni) % nj;
+    const int k = ks + (t/(ni*nj)) % nk, m = t/(ni*nj*nk);
+    const int l = (lev ? (xf_(m) >> 3)*n1 : 0) + i - is;
+    const Real s = s_(l);
+    if (l < cut || !(s < 1.0)) return;
+    Real e[3][3];
+    ThickFrame(*px, x3v, m, k, j, i, e);
+    const Real f[3] = {iw_(m,VET_IW_F1,k,j,i), iw_(m,VET_IW_F2,k,j,i),
+                       iw_(m,VET_IW_F3,k,j,i)}, en = iw_(m,VET_IW_EN,k,j,i);
+    const DirRow r = ScDirRow(vi_, m, k+ok, j+og, i);
+    Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, n), [&](const int d) {
+      const Real nv[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
+      r.p[d*r.s] = s*r.p[d*r.s] + (1.0 - s)*ThickI(e, f, en, ic, nv);
+    });
+  });
 }
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScHeadCut
 //! \brief before the rays' band and tables are sized (ScInit): with a geometric head
 //! (mesh/x1_head_*) the cut's lower bound cln_rcut_lo = its cells + ray_cut_pad, if every
-//! cell below it passes RayCut's test in the current state and a restart file's cut is
-//! not below it; else 0 (every shell sized) and a warning.  A restart takes its file's
+//! shell below it takes no rays (RayShares) in the current state and a restart file's cut
+//! is not below it; else 0 (every shell sized) and a warning.  A restart takes its file's
 //! bound
 
 void RadiationVet::ScHeadCut() {
@@ -269,7 +238,7 @@ void RadiationVet::ScHeadCut() {
                                   cs.extent(3), cs.extent(4));
     }
     VetRaySource(false);
-    stop = RayCutWant(true);
+    stop = RayShares();
     vray_cs = cs;
     Kokkos::deep_copy(iw, siw);
     Kokkos::deep_copy(opac, sop);
@@ -286,11 +255,11 @@ void RadiationVet::ScHeadCut() {
     std::cout << "<rad_vet> ray cut: no ray band or tables below shell " << lo
               << " (head " << nh << " + ray_cut_pad " << cln_rcut_pad << "; "
               << (rst ? std::string("the restart file's") :
-                        "the state's lowest thin cell " + std::to_string(stop))
+                        "the state's lowest shell with rays " + std::to_string(stop))
               << ")" << std::endl;
   } else {
     std::cout << "### WARNING <rad_vet> ray cut: the head's " << nh
-              << " cells keep their ray band: the state's lowest thin cell " << stop
+              << " cells keep their ray band: the state's lowest shell with rays " << stop
               << " or the file's cut " << cln_rcut << " lies below shell " << lo
               << std::endl;
   }
@@ -359,6 +328,7 @@ void RadiationVet::ClosureFromSc() {
       });
     });
   }
+  RayCutShare();
   SolveForK("cln_gd", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const SolveArgs &x = *px;
