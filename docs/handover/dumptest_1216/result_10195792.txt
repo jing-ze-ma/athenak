@@ -1,0 +1,19 @@
+[428 s] S: rc=0 time=87.1953813468 cycle=1 FATAL 0
+<restart> rst/t9l62.00000.rst: rad_vet sdirk2 slope written at 57.3 s
+<restart> rst/t9l62.00000.rst: all (file closed) written at 59.3 s
+<restart> rst/t9l62.00001.rst: rad_vet sdirk2 slope written at 67.8 s
+<restart> rst/t9l62.00001.rst: all (file closed) written at 70.4 s
+[428 s]   59694502455 bytes S/rst/t9l62.00000.rst
+[428 s]   70263547727 bytes S/rst/t9l62.00001.rst
+[635 s] P: rc=0 time=435.976977744 cycle=5 FATAL 0
+<restart> rst/t9l62.00002.rst: rad_vet sdirk2 slope written at 100.6 s
+<restart> rst/t9l62.00002.rst: all (file closed) written at 107.8 s
+[635 s]   107566060439 bytes P/rst/t9l62.00002.rst
+[823 s] K: rc=0 time=261.586164099 cycle=3 FATAL 0
+<restart> rst/t9l62.00002.rst: rad_vet sdirk2 slope written at 80.1 s
+<restart> rst/t9l62.00002.rst: all (file closed) written at 89.1 s
+[823 s]   66890697899 bytes K/rst/t9l62.00002.rst
+[939 s] R: rc=0 time=435.976977744 cycle=5 FATAL 0
+[939 s] 1. plain dump vs packed dump of cycle 3: 28288 pieces, 0 differ: SAME
+[939 s] 2. hst of cycles 4, 5: run P vs restart from the packed file: SAME
+[949 s] finished; result.txt, */log and *.hst stay
