@@ -104,13 +104,14 @@ void RadiationVet::ScStripAlloc() {
     vgd_str = DvceArray5D<Real>(Kokkos::view_alloc(Kokkos::WithoutInitializing,
                                                    "vet_strip_rec"),
                                 nmb, np, nx3 + 2*vgd_w, nx2 + 2*vgd_w,
-                                cln_strip_par ? 13 : 10);
+                                cln_strip_par ? 9 : 6);
   }
   if (vgd_stp.extent_int(0) == 2*nmb && vgd_stp.extent_int(1) == n) {return;}
   RV_REALLOC(vgd_stp, 2*nmb, n, 3, nx3, nx2);
   RV_REALLOC(vgd_stx, nmb, n, nx3, nx2);
   // (one more cell on each side: the light it sends into the block)
-  vgd_sti = DvceArray5D<int64_t>("vet_strip_sum", nmb, n, 3, nx3 + 2, nx2 + 2);
+  vgd_sti = DvceArray5D<int64_t>("vet_strip_sum", nmb, n, 4, nx3 + 2, nx2 + 2);
+  vgd_stk = DvceArray4D<Real>("vet_strip_rate", nmb, n, nx3, nx2);
   vgd_stc = DvceArray5D<Real>("vet_strip_cell", nmb, 8, nx3 + 2*vgd_w, nx2 + 2*vgd_w, 2);
 }
 
@@ -148,7 +149,7 @@ void RadiationVet::ScStripSweep() {
   const Real tq = hold ? 1.0e8*pm->mb_indcs.nx1/
                          (pmy_pack->pmb->mb_size.h_view(0).x1max -
                           pmy_pack->pmb->mb_size.h_view(0).x1min) : tdk.q;
-  // (the record: chi, S, its line | its bends | q, G, its line)
+  // (the record: chi, S, its line | its bends | the time term's rate)
   const bool td = (tq > 0.0) && !hold;
   const int nt = par ? 8 : 5;
   // the x1 ends: a bath, the emission, beams, x1 periodic (the face S, then the other
@@ -215,6 +216,8 @@ void RadiationVet::ScStripSweep() {
   auto pl = vgd_stp;
   auto ex = vgd_stx;
   auto sm = vgd_sti;
+  auto kr_ = vgd_stk;
+  const int nw = cln_strip_nw;
   auto cl = vgd_stc;
   auto rc = vgd_str;
   auto dh = vgd_std;
@@ -391,11 +394,7 @@ void RadiationVet::ScStripSweep() {
               rc(m,h,kk,jj,7) = u.bk;
             }
             if (td) {
-              rc(m,h,kk,jj,nt) = u.q;
-              rc(m,h,kk,jj,nt+1) = u.g;
-              rc(m,h,kk,jj,nt+2) = u.gx;
-              rc(m,h,kk,jj,nt+3) = u.gj;
-              rc(m,h,kk,jj,nt+4) = u.gk;
+              rc(m,h,kk,jj,nt) = 0.0;
             }
           };
           const ScStripAt a = own(m, kk, jj);
@@ -413,12 +412,11 @@ void RadiationVet::ScStripSweep() {
           ScStripCell u{c1, cl(m,1,kk,jj,0)*f, f*cl(m,2,kk,jj,0), f*cl(m,3,kk,jj,0),
                         f*cl(m,4,kk,jj,0), f*cl(m,5,kk,jj,0), f*cl(m,6,kk,jj,0),
                         f*cl(m,7,kk,jj,0)};
-          if (!(tq > 0.0)) {
+          if (!hold) {
             put(u);
             return;
           }
-          // implicit in time: q (G - I), G the old light of the cell (its mean; not swept
-          // then: S) with limited slopes; hold: the light is G's line itself
+          // hold: the light is the old light's line itself (not swept then: S)
           auto old = [&](const int k1, const int j1, int ii, Real &v) {
             const ScStripAt b = own(m, k1, j1);
             int mb = b.m;
@@ -448,18 +446,22 @@ void RadiationVet::ScStripSweep() {
             hi = thr && old(kk+1, jj, i, r);
             gs[2] = mc(lo, hi);
           }
-          if (td) {
-            u.q = tq;
-            u.g = g0;
-            u.gx = gs[0], u.gj = gs[1], u.gk = gs[2];
-          } else {
-            const Real p = c/c1, qq = tq/c1;
-            u.s = p*u.s + qq*g0;
-            u.x = p*u.x + qq*gs[0], u.j = p*u.j + qq*gs[1], u.k = p*u.k + qq*gs[2];
-            u.bx *= p, u.bj *= p, u.bk *= p;
-          }
+          const Real p = c/c1, qq = tq/c1;
+          u.s = p*u.s + qq*g0;
+          u.x = p*u.x + qq*gs[0], u.j = p*u.j + qq*gs[1], u.k = p*u.k + qq*gs[2];
+          u.bx *= p, u.bj *= p, u.bk *= p;
           put(u);
         });
+        // the time term of a cell is ONE rate for all its strips, k = q (G - M), G the
+        // old light, M the cell's new mean: steady light stays exactly steady and the
+        // scheme in time keeps its order (a term per strip pulls every strip towards the
+        // cell's one stored mean: light mixes sideways in every step).  M is known after
+        // the walk only: first a walk with k = 0, then k from the last walk's mean, the
+        // cell's own response taken implicitly; the mean is at last the balance's, G less
+        // what the rate gave.  What a rate does to the cells beside is late by a walk;
+        // along x1 nothing is
+        for (int it = 0; it < (td ? nw : 1); ++it) {
+        const bool fin = !td || (it == nw - 1);
         Kokkos::deep_copy(DevExeSpace(), sm, 0);
         // the far face's cells, and those beyond the block that its strips reach: their
         // pieces of near cells through the shell
@@ -520,17 +522,14 @@ void RadiationVet::ScStripSweep() {
                 u.bj = rc(m,h,kk,jj,6);
                 u.bk = rc(m,h,kk,jj,7);
               }
-              if (td) {
-                u.q = rc(m,h,kk,jj,nt);
-                u.g = rc(m,h,kk,jj,nt+1);
-                u.gx = rc(m,h,kk,jj,nt+2);
-                u.gj = rc(m,h,kk,jj,nt+3);
-                u.gk = rc(m,h,kk,jj,nt+4);
-              }
+              if (td) {u.r = rc(m,h,kk,jj,nt);}
               return u;
             },
-            [&](const int kk, const int jj, const Real v, const Real) {
-              if (in(kk, jj)) {add(0, kk, jj, v/len);}
+            [&](const int kk, const int jj, const Real v, const Real, const Real ad,
+                const Real rs) {
+              if (!in(kk, jj)) {return;}
+              add(0, kk, jj, (td && fin) ? ad/(len*tq) : v/len);
+              if (!fin) {add(3, kk, jj, rs/(len*len)*top);}
             },
             // (own cells, and the light that enters one through a side)
             [&](const int e, const int g, const int kk, const int jj, const Real v) {
@@ -548,6 +547,31 @@ void RadiationVet::ScStripSweep() {
             pl(b1+m,d,0,k-wb,j-wb) = x;
           }
         });
+        if (fin) {break;}
+        par_for("vet_strip_rate", DevExeSpace(), 0, nmb - 1, 0, n - 1, 0, nx3 - 1, 0,
+                nx2 - 1,
+        KOKKOS_LAMBDA(const int m, const int d, const int k, const int j) {
+          if ((xf_(m) >> 3) != lv || (dir_(d,0) < 0.0) != inw) {return;}
+          const Real len = (x1f(m,i+1) - x1f(m,i))/fabs(dir_(d,0));
+          const double un = unit*(1.0 + fabs(len*dir_(d,1)/lg_.Dx2(mbsize, m)) +
+                                  (thr ? fabs(len*dir_(d,2)/lg_.Dx3(mbsize, m)) : 0.0));
+          const Real mean = static_cast<Real>(un*sm(m,d,0,k+1,j+1));
+          const Real b = static_cast<Real>(un*sm(m,d,3,k+1,j+1))*len/top;
+          // (the mean without this cell's own last rate)
+          const Real m0 = mean - b*kr_(m,d,k,j)*((it > 0) ? 1.0 : 0.0);
+          const int ms = tdk.s(m), io = i - tdk.b;
+          Real g = (ms >= 0 && io >= 0) ? Real(tdk.a(ms,io,j,k,d)) : -1.0;
+          if (g < 0.0) {g = rc(m,dh(d),k+wb,j+wb,1);}   // (not swept then: S)
+          kr_(m,d,k,j) = tq*(g - m0)/(1.0 + tq*b);
+        });
+        par_for("vet_strip_rband", DevExeSpace(), 0, nmb - 1, 0, n - 1, kr0, kr1, wb - jr,
+                wb + nx2 - 1 + jr,
+        KOKKOS_LAMBDA(const int m, const int d, const int kk, const int jj) {
+          if ((xf_(m) >> 3) != lv || (dir_(d,0) < 0.0) != inw) {return;}
+          const ScStripAt a = own(m, kk, jj);
+          if (a.in) {rc(m,dh(d),kk,jj,nt) = kr_(a.m,d,a.k-wb,a.j-wb);}
+        });
+        }
         // the shell's cells: the mean I, the face sums (per area; momentum x c), the
         // one-sided ones too
         par_for("vet_strip_sum", DevExeSpace(), 0, nmb - 1, wb, wb + nx3 - 1, wb,
@@ -568,6 +592,12 @@ void RadiationVet::ScStripSweep() {
               return static_cast<Real>(un*sm(m,d,e,kk-wb+1,jj-wb+1));
             };
             vi_(m,d,k,j,i) = get(0, k, j);
+            if (td) {   // (the balance's mean)
+              const int ms = tdk.s(m), io = i - tdk.b;
+              Real g = (ms >= 0 && io >= 0) ? Real(tdk.a(ms,io,j-wb,k-wb,d)) : -1.0;
+              if (g < 0.0) {g = rc(m,dh(d),k,j,1);}
+              vi_(m,d,k,j,i) = ScPos(g - vi_(m,d,k,j,i));
+            }
             if (hold && tdk.s(m) >= 0 && i >= tdk.b) {
               const Real u0 = tdk.a(tdk.s(m),i - tdk.b,j - wb,k - wb,d);
               if (u0 >= 0.0) {vi_(m,d,k,j,i) = u0;}

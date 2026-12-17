@@ -354,7 +354,8 @@ void RadiationVet::ScStripShells() {
                   }
                   return u;
                 },
-                [&](const int kk, const int jj, const Real v, const Real ln) {
+                [&](const int kk, const int jj, const Real v, const Real ln, const Real,
+                    const Real) {
                   if (!in(kk, jj)) {return;}
                   if (geo) {add(1, kk, jj, ap*ln, ul);} else {add(0, kk, jj, ap*v, ut);}
                 },

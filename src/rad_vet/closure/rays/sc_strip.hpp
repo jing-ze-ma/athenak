@@ -23,6 +23,7 @@ namespace radvet {
 struct ScStripCell {
   Real c, s, x, j, k, bx = 0.0, bj = 0.0, bk = 0.0;
   Real q = 0.0, g = 0.0, gx = 0.0, gj = 0.0, gk = 0.0;   // 1/(c dt), the old light's line
+  Real r = 0.0;   // or the time term itself, light per length, one for all strips
 };
 
 //! a neighbour of a cell across one face: its source, the distance of the two centres,
@@ -86,12 +87,14 @@ Real ScStripLow(const Real d, const Real b) {
 //! spread evenly over the length, so that what leaves belongs to the NEW mean and the
 //! scheme in time keeps its order (from the old light's own line the operator changes
 //! with dt: first order, or worse, at a fixed grid).  mean: the mean of I: I_in - I_out =
-//! h (mean - mean S) + q l (mean - g) to round-off.  Light that would leave below 0 (steps
-//! under half a cell) leaves as 0, the mean from the same balance
+//! h (mean - mean S) + q l (mean - g) to round-off.  Light that would leave below 0
+//! (steps under half a cell) leaves as 0, the mean from the same balance.  Or kl, light added
+//! evenly along the length, the same rate for all strips of a cell (steady light: 0): at
+//! most as much taken as there is; kl returns what was, re the mean's response to kl = 1
 
 KOKKOS_INLINE_FUNCTION
 Real ScStripSeg(const Real h, const Real ql, const Real g, const Real iv, const Real a,
-                const Real b, const Real c, Real &mean) {
+                const Real b, const Real c, Real &mean, Real &kl, Real &re) {
   // e^-h, (1 - e)/h, (1 - w0)/h, 1/2 - w1; int x (1 - x) e^(-h (1 - x)) dx
   Real e, w0, w1, b1, w2;
   if (h < 0.3) {
@@ -111,7 +114,12 @@ Real ScStripSeg(const Real h, const Real ql, const Real g, const Real iv, const 
   }
   mean = iv*w0 + a*fmax(0.5 - w0 + w1, 0.0) + b*b1 + c*(1.0/6.0 - w2);
   const Real o = iv*e + h*(a*fmax(w0 - w1, 0.0) + b*w1 + c*w2);
-  if (!(ql > 0.0)) {return o;}
+  re = w1;
+  if (!(ql > 0.0)) {
+    kl = fmax(kl, -o/w0);
+    mean += kl*w1;
+    return ScPos(o + kl*w0);
+  }
   const Real k = ql*(g - mean)/(1.0 + ql*w1);   // (the time term over the length)
   if (o + k*w0 < 0.0) {
     mean = g + o/(w0*ql);
@@ -153,8 +161,10 @@ struct ScStripRay {
 //! \brief the n strips a that end in one cell of the far x1 face, through the shell in
 //! step: each cell that they cross is read and booked once, their lights stay apart; on
 //! return a[].i is the light at the far face.  path: their paths (a[].g).  cell(k, j):
-//! ScStripCell; mean(k, j, I, l): the strips' light in cell (k, j), the sum of w x length
-//! x mean I, and of w x length; side(a, g, k, j, I): that which leaves it by its side face
+//! ScStripCell; mean(k, j, I, l, t, r): the strips' light in cell (k, j), the sum of w x
+//! length x mean I, of w x length, of w x the light added by the cell's rate, of w x
+//! length^2 x the mean's response to it; side(a, g, k, j, I): that which leaves it by its
+//! side face
 //! a (0 along j, 1 along k) in the sense g, the sum of w x I; gone(a, g, k, j): no cell
 //! from here on is wanted (left the block for good)
 //!
@@ -178,7 +188,7 @@ void ScStripWalk(ScStripRay *a, const int n, const ScStripPath *path, const FC &
     if (b < 0) {return;}
     const int k = a[b].k, j = a[b].j;
     const ScStripCell q = cell(k, j);
-    Real in = 0.0, ln = 0.0, out[4] = {0.0, 0.0, 0.0, 0.0};
+    Real in = 0.0, ln = 0.0, ad = 0.0, rs = 0.0, out[4] = {0.0, 0.0, 0.0, 0.0};
     bool by[4] = {false, false, false, false};
     for (int p = 0; p < n; ++p) {
       ScStripRay &r = a[p];
@@ -210,7 +220,11 @@ void ScStripWalk(ScStripRay *a, const int n, const ScStripPath *path, const FC &
           go = ScPos(q.g + xx*q.gx + fmin(fmax(yc + g.fj*tm, -0.5), 0.5)*q.gj +
                      fmin(fmax(zc + g.fk*tm, -0.5), 0.5)*q.gk);
         }
-        r.i = ScStripSeg(q.c*l, q.q*l, go, r.i, ScPos(sv(t)), ScPos(sv(te)), c, av);
+        Real kl = q.r*l, re;
+        r.i = ScStripSeg(q.c*l, q.q*l, go, r.i, ScPos(sv(t)), ScPos(sv(te)), c, av, kl,
+                         re);
+        ad += r.w*kl;
+        rs += r.w*l*l*re;
         in += r.w*l*av;   // (NaN stays)
         ln += r.w*l;
         r.t = te;
@@ -231,7 +245,7 @@ void ScStripWalk(ScStripRay *a, const int n, const ScStripPath *path, const FC &
       }
       r.on = !gone(e, s, r.k, r.j);
     }
-    if (ln > 0.0) {mean(k, j, in, ln);}
+    if (ln > 0.0) {mean(k, j, in, ln, ad, rs);}
     for (int f = 0; f < 4; ++f) {
       if (by[f]) {side(f/2, (f % 2) ? 1 : -1, k, j, out[f]);}
     }

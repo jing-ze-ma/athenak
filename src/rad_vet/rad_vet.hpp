@@ -694,7 +694,8 @@ class RadiationVet {
   DvceArray1D<Real> vgd_sht;    // all shells: the light that turns, per row
   DvceArray5D<Real> vgd_stp, vgd_stc, vgd_str;
   DvceArray1D<int> vgd_std;
-  DvceArray4D<Real> vgd_stx;
+  DvceArray4D<Real> vgd_stx, vgd_stk;
+  int cln_strip_nw = 2;         // ray_strip_walks: a shell's walks for the time term
   DvceArray5D<int64_t> vgd_sti;
   bool cln_fin = false;         // face_in; _rst: the run that wrote the restart file;
   bool cln_fin_rst = false;     //   _ch: its channels per closure record (RstNq)
