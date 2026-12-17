@@ -681,11 +681,13 @@ class RadiationVet {
   bool cln_walk = false;        // ray_walk
   // ray_strip: the rays carried as strips from x1 face to x1 face (rays/sc_strip.cpp);
   // planes (block + nmb x parity, direction, light | slopes, k, j), exit planes, the
-  // shell's integer sums (mean I, light out by the sides), its cells with the band
+  // shell's integer sums (mean I, light out by the sides), its cells with the band: the
+  // gas (stc) and what each direction of the pass sees (str; std: the direction's place)
   bool cln_strip = false;
   void ScStripSweep();
   void ScStripAlloc();
-  DvceArray5D<Real> vgd_stp, vgd_stc;
+  DvceArray5D<Real> vgd_stp, vgd_stc, vgd_str;
+  DvceArray1D<int> vgd_std;
   DvceArray4D<Real> vgd_stx;
   DvceArray5D<int64_t> vgd_sti;
   bool cln_fin = false;         // face_in; _rst: the run that wrote the restart file;
