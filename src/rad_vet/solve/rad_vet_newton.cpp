@@ -980,14 +980,14 @@ void RadiationVet::PassTrace(const SolvePass &p) {
       "in/out since", "the memory at c E", "in/out since", "y|E clamp", "in/out since"};
   for (int g = 1; g < 4; ++g) {
     std::string ln;
-    for (int c = 0; c < 24; ++c) {
-      Real n = 0.0;
-      Kokkos::parallel_reduce("pt_cls", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt),
-      KOKKOS_LAMBDA(const int q, Real &a) {
-        const int m = q/nkji, kr = (q%nkji)/nji, jr = (q%nji)/ni, ir = q%ni;
-        const int mk = static_cast<int>(qt(m,PT_MK,kr,jr,ir));
-        if (g < 3 && !(mk & g)) return;
-        const int k = kr + ks, j = jr + js, i = ir + is;
+    array_sum::GlobalSum sm;   // (one launch for the 24 counts)
+    Kokkos::parallel_reduce("pt_cls", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt),
+    KOKKOS_LAMBDA(const int q, array_sum::GlobalSum &a) {
+      const int m = q/nkji, kr = (q%nkji)/nji, jr = (q%nji)/ni, ir = q%ni;
+      const int mk = static_cast<int>(qt(m,PT_MK,kr,jr,ir));
+      if (g < 3 && !(mk & g)) return;
+      const int k = kr + ks, j = jr + js, i = ir + is;
+      for (int c = 0; c < 24; ++c) {
         bool y = (c == 0);
         if (c == 1 || c == 2) {
           const Real d = uh(m,IDN,k,j,i);
@@ -1038,9 +1038,11 @@ void RadiationVet::PassTrace(const SolvePass &p) {
           const int n0 = static_cast<int>(qt(m,PT_SO,kr,jr,ir)) & bit;
           y = (c%2 == 0) ? (n1 != 0) : (n1 != n0);
         }
-        if (y) a += 1.0;
-      }, n);
-      n = GlobalReduce(n, false);
+        if (y) a.the_array[c] += 1.0;
+      }
+    }, Kokkos::Sum<array_sum::GlobalSum>(sm));
+    for (int c = 0; c < 24; ++c) {
+      const Real n = GlobalReduce(sm.the_array[c], false);
       char b[80];
       std::snprintf(b, sizeof(b), " | %s %.0f", cn[c], n);
       ln += b;
