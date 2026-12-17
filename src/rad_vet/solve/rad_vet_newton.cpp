@@ -710,6 +710,17 @@ void RadiationVet::CopyIterate() {
 //! \fn void RadiationVet::PassTraceSave, PassTrace
 //! \brief DIAG: the iterate before a pass's updates; the limiting cells of the pass
 
+// the cells' slots of pt_q: what drives the pass at E_k, as parts of the row's residual
+// r = B - A E_k over its scale SE: the change since the last pass, at this E_k, of the
+// face weights (advection, beta, theta: PT_DW), of the donor cross flux and the lagged
+// face sources (PT_DX), of the work of the force (PT_DK); what the last pass's linear
+// solve left (PT_LR, from PT_L0); PT_RS the rest (the exchange, its beta terms); the state code of the faces (per face:
+// 1 donor part on the low cell, 2 on the high cell, 4 al = 0, 8 ar = 0) now and before;
+// the last pass's W as a row (XW, PD), its changes of dm (3) and of E, the mask of the
+// cells above the tolerance (1 E, 2 v)
+enum {PT_DW, PT_DX, PT_DK, PT_LR, PT_RS, PT_CN, PT_CO, PT_XW, PT_PD, PT_V1, PT_V2, PT_V3, PT_E1,
+      PT_MK, PT_L0, PT_N};
+
 void RadiationVet::PassTraceInit() {
   if (pt_on < 0) {
     auto gi = [](const char *s, const int d) {
@@ -739,18 +750,26 @@ void RadiationVet::PassTraceSave(const int n) {
     s(m,1,k,j,i) = w(m,CLW_T,k,j,i);
     for (int c = 0; c < 3; ++c) s(m,2+c,k,j,i) = w(m,CLW_DM+c,k,j,i);
   });
+  // what the linear solve left, B - A X (here: cln_st's memory is others' after it)
+  if (t2_solve == VET_T2S_NONE || pt_q.extent_int(0) == 0) return;
+  GhostFill(cln_w, CLW_X, 1, 0, 1);
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int is = id.is, js = id.js, ks = id.ks;
+  auto qt = pt_q, st = cln_st;
+  par_for("pt_lin", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0, id.nx3 - 1, 0,
+          id.nx2 - 1, 0, id.nx1 - 1,
+  KOKKOS_LAMBDA(const int m, const int kr, const int jr, const int ir) {
+    const int k = kr + ks, j = jr + js, i = ir + is;
+    Real r = w(m,CLW_B,k,j,i);
+    for (int o = 0; o < 7; ++o) {
+      int dk, dj, di;
+      StOff(o, dk, dj, di);
+      r -= st(m,o,kr,jr,ir)*w(m,CLW_X,k+dk,j+dj,i+di);
+    }
+    qt(m,PT_L0,kr,jr,ir) = r;
+  });
 }
 
-// the cells' slots of pt_q: what drives the pass at E_k, as parts of the row's residual
-// r = B - A E_k over its scale SE: the change since the last pass, at this E_k, of the
-// face weights (advection, beta, theta: PT_DW), of the donor cross flux and the lagged
-// face sources (PT_DX), of the work of the force (PT_DK); what the last pass's linear
-// solve left (PT_LR, from PT_L0); PT_RS the rest (the exchange, its beta terms); the state code of the faces (per face:
-// 1 donor part on the low cell, 2 on the high cell, 4 al = 0, 8 ar = 0) now and before;
-// the last pass's W as a row (XW, PD), its changes of dm (3) and of E, the mask of the
-// cells above the tolerance (1 E, 2 v)
-enum {PT_DW, PT_DX, PT_DK, PT_LR, PT_RS, PT_CN, PT_CO, PT_XW, PT_PD, PT_V1, PT_V2, PT_V3, PT_E1,
-      PT_MK, PT_L0, PT_N};
 
 void RadiationVet::PassTraceRows(const SolvePass &p) {
   PassTraceInit();
@@ -1007,7 +1026,6 @@ void RadiationVet::PassTrace(const SolvePass &p) {
                   (g == 1) ? "E" : ((g == 2) ? "v" : "all"), ln.c_str());
     }
   }
-  auto st = cln_st;
   par_for("pt_last", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0, id.nx3 - 1, 0,
           id.nx2 - 1, 0, ni - 1,
   KOKKOS_LAMBDA(const int m, const int kr, const int jr, const int ir) {
@@ -1016,13 +1034,6 @@ void RadiationVet::PassTrace(const SolvePass &p) {
       qt(m,PT_V1+c,kr,jr,ir) = (w(m,CLW_DM+c,k,j,i) - s(m,2+c,k,j,i))/uh(m,IDN,k,j,i);
     }
     qt(m,PT_E1,kr,jr,ir) = (w(m,CLW_EK,k,j,i) - s(m,0,k,j,i))/w(m,CLW_SE,k,j,i);
-    Real r = w(m,CLW_B,k,j,i);   // (E_k is the solution X, with ghosts)
-    for (int o = 0; o < 7; ++o) {
-      int dk, dj, di;
-      StOff(o, dk, dj, di);
-      r -= st(m,o,kr,jr,ir)*w(m,CLW_EK,k+dk,j+dj,i+di);
-    }
-    qt(m,PT_L0,kr,jr,ir) = r;
   });
 }
 
