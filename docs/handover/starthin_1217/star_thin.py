@@ -15,6 +15,7 @@ part 1, faces whose two cells are both thinner than T optical depths along the f
       (not stored in the file; here kappa = 0.34 cm^2/g and no gas velocity, so w is approximate:
       on a t9 file its shell means are within 0.03 of the code's, single cells within 0.25)
   scatter of E = E over the mean of its 8 lateral neighbours - 1 (inner cells of each MeshBlock)
+part 3, E/J beside the mesh's own x2, x3 walls (spherical-polar only)
 part 2, E against the rays' own J in the last 5 shells below the open top and in 5 shells farther in"""
 import os, struct, sys
 import numpy as np
@@ -78,11 +79,22 @@ def block(job):
     H = np.sqrt(sum((f(6+a)+f(9+a))**2 for a in range(3)))/J; C1 = f(21)/J; thin = KAPPA*rho*d[0] < TAUMAX; out = dict(n=J.size, nt=int(thin.sum()), nb=int(bad.sum()), F=[])
     for a in range(3):
         ax = 2-a; lo, hi = [slice(None)]*3, [slice(None)]*3; lo[ax], hi[ax] = slice(0, -1), slice(1, None); lo, hi = tuple(lo), tuple(hi)
-        tau = KAPPA*rho*d[a]; G = np.maximum(H, np.exp(-tau)*C1/1.5); G = np.maximum(G[lo], G[hi]); z = np.clip((G-.3)/.3, 0, 1); w = z*z*(3-2*z); Fr = f((31, 23, 35)[a])[hi]; Fm = s.ch(m, s.m0+a)[A][hi]; Jd, Ed = np.where(Fr > 0, J[lo], J[hi]), np.where(Fr > 0, E[lo], E[hi])
-        ok = (np.maximum(tau[lo], tau[hi]) < TAUMAX) & np.isfinite(Jd); D = np.abs(Fr/Jd-Fm/(C*Ed)); k = ok & (w > .01) & (w < .99); out['F'].append((int(ok.sum()), int((ok & (w <= .01)).sum()), np.stack([D[k], w[k], (C*s.dt/np.minimum(d[a][lo], d[a][hi]))[k], np.abs(Fr/Jd)[k], np.abs(Fm/(C*Ed))[k]]).astype('f4'), D[ok & (w <= .01)].astype('f4')))
+        tau = KAPPA*rho*d[a]; c1 = np.exp(-tau)*C1/1.5; GH, GC = np.maximum(H[lo], H[hi]), np.maximum(c1[lo], c1[hi]); G = np.maximum(GH, GC); z = np.clip((G-.3)/.3, 0, 1); w = z*z*(3-2*z); Fr = f((31, 23, 35)[a])[hi]; Fm = s.ch(m, s.m0+a)[A][hi]; Jd, Ed = np.where(Fr > 0, J[lo], J[hi]), np.where(Fr > 0, E[lo], E[hi])
+        ok = (np.maximum(tau[lo], tau[hi]) < TAUMAX) & np.isfinite(Jd); D = np.abs(Fr/Jd-Fm/(C*Ed)); k = ok & (w > .01) & (w < .99); out['F'].append((int(ok.sum()), int((ok & (w <= .01)).sum()), np.stack([D[k], w[k], (C*s.dt/np.minimum(d[a][lo], d[a][hi]))[k], np.abs(Fr/Jd)[k], np.abs(Fm/(C*Ed))[k], (GC > GH)[k]]).astype('f4'), D[ok & (w <= .01)].astype('f4')))
     n2 = range(-1, 2); M = sum(E[1+a:J.shape[0]-1+a, 1+b:J.shape[1]-1+b] for a in n2 for b in n2 if a or b)/8; e = np.abs(E[1:-1, 1:-1]/M-1); q = thin[1:-1, 1:-1]; out['sc'] = [(r[i], float((e[..., i][q[..., i]]**2).sum()), int(q[..., i].sum()), float(e[..., i][q[..., i]].max())) for i in range(len(r)) if q[..., i].any()]
+    # E/J beside the mesh's own x2, x3 walls, by columns from the wall, thin cells, three ranges of radius
+    lim = [float(s.par['mesh/x%d%s' % (q, e)]) for q in (2, 3) for e in ('min', 'max')]; near = lambda a, b: abs(a-b) < 1e-9*max(1., abs(b)); q = E/J; out['W'] = []
+    for ax, x, l0, l1, lab in ((1, x2, lim[0], lim[1], 'x2'), (0, x3, lim[2], lim[3], 'x3')):
+        if s.cub: continue
+        n1 = J.shape[ax]; far = np.full(n1, 999); ix = np.arange(n1)
+        if near(x[0], l0): far = np.minimum(far, ix)
+        if near(x[-1], l1): far = np.minimum(far, n1-1-ix)
+        for b in range(len(WCOL)-1):
+            c = np.where((far >= WCOL[b]) & (far < WCOL[b+1]))[0][::1 if b < 4 else 5]
+            if len(c): u, v = np.take(q, c, ax), np.take(thin, c, ax); rr = np.broadcast_to(r, u.shape); out['W'].append((lab, b, u[v].astype('f4'), rr[v].astype('f4')))
     out['r'] = r; out['top'] = x1[-1]; nx = len(r); lay = [(nx-1-l, l) for l in range(5)]+[(nx-1-l, l) for l in LIN if l < nx]; out['L'] = {l: (r[i], E[..., i].copy(), J[..., i].copy()) for i, l in lay}; return m, out
 LIN = (20, 21, 22, 23, 24)
+WCOL = (0, 1, 2, 3, 8, 1000)
 def main():
     global TAUMAX
     import types, multiprocessing; sys.modules.setdefault('h5py', types.ModuleType('h5py')); import bin_convert
@@ -94,10 +106,10 @@ def main():
         s = setup(name); sh = [int(s.par['meshblock/nx%d' % q]) for q in (1, 2, 3)]; xf = [[np.array(B['mb_x%df' % q][m]) if 'mb_x%df' % q in B else np.linspace(B['mb_geometry'][m][2*q-2], B['mb_geometry'][m][2*q-1], sh[q-1]+1) for q in (1, 2, 3)] for m in range(s.nmb)]
         with multiprocessing.get_context('fork').Pool(int(o['--proc'])) as p: R = dict(p.imap_unordered(block, [(name, m, xf[m]) for m in range(0, s.nmb, int(o['--every']))]))
         Q = list(R.values()); nt = sum(q['nt'] for q in Q); print('\n=== %s: time %.6g s, dt %.4g s, %d of %d MeshBlocks' % (name, s.time, s.dt, len(Q), s.nmb)); print('part 1: %.1f %% of the cells are thinner than %g along r; %d cells without ray light' % (100.*nt/sum(q['n'] for q in Q), TAUMAX, sum(q['nb'] for q in Q)))
-        print('  faces   | thin faces, %% with w = 0, with 0 < w < 1 | these: D median 90%% max | w | c dt/dx | |F_ray|/cE  |F_mem|/cE median | %% of them with D > .1 .3 .5 | D where w = 0' .replace('%%', '%'))
+        print('  faces   | thin faces, %% with w = 0, with 0 < w < 1 | these: D median 90%% max | w | c dt/dx | |F_ray|/cE  |F_mem|/cE median | %% of them with D > .1 .3 .5 | C1, not |H|/J, decides w in %%, with D > .1 in %% | D where w = 0' .replace('%%', '%'))
         for a, lab in enumerate(('radial', 'x2', 'x3')):
             n, n0 = sum(q['F'][a][0] for q in Q), sum(q['F'][a][1] for q in Q); u = np.concatenate([q['F'][a][2] for q in Q], 1); z = np.concatenate([q['F'][a][3] for q in Q]); md = lambda t: '%.3f' % np.median(t) if t.size else '-'
-            print('  %-7s | %d, %.2f, %.2f | %s | %s | %s | %s  %s | %s | %s' % (lab, n, 100.*n0/max(n, 1), 100.*u.shape[1]/max(n, 1), pc(u[0]), pc(u[1]), pc(u[2]), md(u[3]), md(u[4]), ' '.join('%.2f' % (100.*(u[0] > l).mean()) if u.size else '-' for l in (.1, .3, .5)), pc(z)))
+            print('  %-7s | %d, %.2f, %.2f | %s | %s | %s | %s  %s | %s | %s | %s' % (lab, n, 100.*n0/max(n, 1), 100.*u.shape[1]/max(n, 1), pc(u[0]), pc(u[1]), pc(u[2]), md(u[3]), md(u[4]), ' '.join('%.2f' % (100.*(u[0] > l).mean()) if u.size else '-' for l in (.1, .3, .5)), ('%.2f, %.2f' % (100.*u[5].mean(), 100.*((u[5] > 0) & (u[0] > .1)).mean())) if u.size else '-', pc(z)))
         T = [t for q in Q for t in q['sc']]; rr = np.array([t[0] for t in T]); 
         if rr.size:
             ed = np.exp(np.linspace(np.log(rr.min()*.9999), np.log(rr.max()*1.0001), 7)); print('  scatter of E in thin cells, by radius (rms, max): '+' | '.join('%.3g cm: %.1e %.1e' % (np.sqrt(l*h), np.sqrt(sum(t[1] for t, k in zip(T, w) if k)/max(sum(t[2] for t, k in zip(T, w) if k), 1)), max([t[3] for t, k in zip(T, w) if k] or [0])) for l, h in zip(ed[:-1], ed[1:]) for w in [(rr >= l) & (rr < h)]))
@@ -105,5 +117,13 @@ def main():
         for l in list(range(5))+[l for l in LIN if all(l in q['L'] for q in U.values())]:
             E = np.stack([U[m]['L'][l][1] for m in sorted(U)]); J = np.stack([U[m]['L'][l][2] for m in sorted(U)]); md = np.median(E); e = E/md; q = np.where(np.isfinite(J), E/J, np.inf); hot = q > 3; hb = hot & (e > .1); now[l] = hb; d = np.abs(E-np.nan_to_num(J)); f = q[np.isfinite(q)]
             print('  %2d | %.4g | %.3f %.3f %.3f | %.3f %.3f %.3f | %d (%d) of %d | %.3f' % (l+1, U[sorted(U)[0]]['L'][l][0], np.median(e), np.percentile(e, 99), e.max(), np.median(f), np.percentile(f, 99), f.max(), hot.sum(), hb.sum(), hot.size, d[hot].sum()/max(d.sum(), 1e-300))+(' | %d of %d' % ((old[l] & hb).sum(), old[l].sum()) if old and l in old and old[l].shape == hb.shape else ''))
+        W = [w for q in Q for w in q['W']]
+        if W:
+            lo, hi = min(w[3].min() for w in W if w[3].size), max(w[3].max() for w in W if w[3].size); ed = np.exp(np.linspace(np.log(lo*.9999), np.log(hi*1.0001), 5)); print('part 3: E/J in thin cells by columns from the mesh\'s own walls, median (90%%), for r = %s cm' % ' | '.join('%.2g-%.2g' % (a, b) for a, b in zip(ed[:-1], ed[1:])))
+            for lab in ('x2', 'x3'):
+                for b in range(len(WCOL)-1):
+                    u = [w for w in W if w[0] == lab and w[1] == b]
+                    if not u: continue
+                    v, rr = np.concatenate([w[2] for w in u]), np.concatenate([w[3] for w in u]); print('  %s wall, column %-6s %s' % (lab, '%d' % WCOL[b] if WCOL[b+1]-WCOL[b] == 1 else '%d-%s' % (WCOL[b], WCOL[b+1]-1 if b < 4-0 and WCOL[b+1] < 1000 else 'in'), ' | '.join((lambda g: '%.2f (%.2f)' % (np.median(g), np.percentile(g, 90)) if g.size else '-')(v[(rr >= a) & (rr < c)]) for a, c in zip(ed[:-1], ed[1:]))))
         old = now; sys.stdout.flush()
 if __name__ == '__main__': main()
