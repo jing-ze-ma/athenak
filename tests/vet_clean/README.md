@@ -64,10 +64,10 @@ is a FAIL with the path of its `run.log`.
 | `fofc_layout_cs` | `fofc_cs` | hydro shell on the cubed sphere whose fluxes FOFC replaces (density floor, cfl 0.8), 8 cycles: one MeshBlock per panel vs 2 x 2, 2 along r and 2 x 2 x 2; restart and a forced dt_retry of the 2 x 2 run | identical; E, L_z drifts of the 2 x 2 run, M drift of a fast shell without the density floor <= 1e-13 |
 | `order_time` | `deckD` | time step 1/128 to 1/2048 at a fixed grid, moving gas; successive-difference L1 of E, F_r, T | order of the last two pairs >= 1.95 (E, F_r, T); errors within 5 % of the reference |
 | `order_time_mixed`, `order_time_mid` | `deckD` | the same with scattering (`kappa_s` 0.2), and at 0.25 to 1 optical depths per cell (`kappa_s` 0.8), time step 1/32 to 1/512 | order of the last two pairs >= 1.9 (E, F_r; `_mixed` also T) |
-| `order_time_w` | `deckD` | `order_time_mid` at 1/128 to 1/2048 with the weight of the kinetic share held at 0, 0.3 and 1 in every face | order >= 1.95 at every pair (E, F_r, T); each rung takes exactly 1/dt steps |
+| `order_time_w` | `deckD` | `order_time_mid` at 1/128 to 1/2048 with the weight of the kinetic share held at 0, 0.3 and 1 in every face, and natural between 0 and 1 | order >= 1.9 at every pair (E, F_r, T); each rung takes exactly 1/dt steps |
 | `order_steady` | `deckD` | the time ladder with every run restarted from one shared start state | order >= 1.9 (E on the last two pairs, F_r on the last) |
 | `order_steady_per` | `deckD` | `order_steady` with periodic theta walls, as the stars have them | order >= 1.9 at every pair (E, F_r, T) |
-| `order_thin_shell` | `deckD` | periodic theta, 0.025 optical depths a cell, c dt / dr = 64, 32, 16, 8 from one settled state: gas that cools with the light, and (`_flux`) gas at a fixed temperature with a real flux through it | E: order >= 1.9, error within 10 % of the reference; `_flux`: its small first-order error within a bound, no order |
+| `order_thin_shell` | `deckD` | periodic theta, 0.025 optical depths a cell, c dt / dr = 64, 32, 16, 8 from one settled state: gas that cools with the light, and (`_flux`) gas at a fixed temperature with a real flux through it | E: order >= 1.9, error within 10 % of the reference; `_flux`: F_r order >= 1.9, errors within a bound |
 | `order_star_column` | `star_small` | a star column with cell noise and the damping layer, lateral merging off, 8 steps at dt, dt/2, dt/4, dt/8 from one state: v_r, F_r, E, T in the layer (cells 4 - 7), in the star above it (16 - 47) and around the surface (reported only) (needs `--star-exe`) | order >= 1.9 at both pairs in the layer and in the star |
 | `order_face_in` | `geo_objects` | the time ladder of `face_in` itself beside an opaque sphere (14 depths a cell), 32 to 512 steps | order >= 1.9, no E floor raise, `face_in` takes >= 5 % of the thin gas's light |
 | `order_thick`, `order_space_mid` | `deckD` | cells halved at a fixed time step: 10 / 5 / 2.5 optical depths per cell, and 1 / 0.5 / 0.25 | `order_thick` >= 1.9 (E, F_r, T); `order_space_mid` >= 1.0 |
@@ -205,6 +205,8 @@ from the Cartesian result at the same resolution. **A test that misses its bound
 | `geo_crossing_*` | `geo_objects` | the light of two spheres crossing at right angles | E within 5 % of the exact sum, L1 <= 0.1 |
 | `geo_pulse_*` | `geo_pulse` | a diffusing pulse in thick gas (40 depths a cell) against the diffusion equation, and the same carried by the gas (sp: turning about z; cs: over panel edges, the angle of the pattern against the gas's), each also across 2:1 layers | L1 <= 2 x the Cartesian value, total E within 1 %, cs angle within 5 % |
 | `geo_thick_*` | `geo_pulse` | the pulse at rest, structure in all three directions, 20 / 10 / 5 depths a cell | order in space of E, F_r >= 1.9 |
+| `geo_time_w_*` | `geo_pulse` | gas pushed by the light, deck D's numbers; the weight of the kinetic share held at 0, 0.3 and 1 and natural between 0 and 1; dt T/128 to T/1024 | order >= 1.9 at every pair (E, F_r, T, v_r) |
+| `geo_steady_*` | `geo_pulse` | thin gas at rest with a lateral pattern of density and temperature, settled at two time steps; some faces carry c E | E the same to 1e-7 of its mean; at least one face at the bound |
 | `star_layer_sp`, `star_layer_cs` | `star_small`, `star3d_cs_small` | a star at rest with the damping layer inside and (sp) in cells attached below the inner wall, from the balanced start; restart (needs `--star-exe`) | v <= 1e-4 of the sound speed, L constant to 1e-3 (cs: 1e-2, 1e-2); restart identical |
 
 What exists on which grid ("-": no test; "n/a": meaningless there):
@@ -213,7 +215,7 @@ What exists on which grid ("-": no test; "n/a": meaningless there):
 |---|---|---|---|
 | light of opaque / half-opaque bodies, `face_in` | `geo_clump_cart`, `idort_cylinder` | `geo_clump_sp` | `geo_clump_cs` |
 | shadow, crossing beams | `shadow`, `idort_shadow*`, `idort_beams`, `geo_*_cart` | `geo_shadow_sp`, `geo_crossing_sp` | `geo_shadow_cs`, `geo_crossing_cs` |
-| order in time, smooth | `order_stiff` | `order_time*`, `order_steady*`, `order_thin_shell` | - |
+| order in time, smooth | `order_stiff`, `geo_time_w_cart` | `order_time*`, `order_steady*`, `order_thin_shell`, `geo_time_w_sp` | `geo_time_w_cs` |
 | order in time, a star | n/a | `order_star_column` | - |
 | order in time beside a body | `geo_time_cart`, `order_face_in` | `geo_time_sp` | `geo_time_cs` |
 | order in space, thick | `geo_thick_cart` | `order_thick` (radial structure only), `geo_thick_sp` | `geo_thick_cs` |

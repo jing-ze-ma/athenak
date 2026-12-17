@@ -545,6 +545,90 @@ def pulse(c, g, n=24, steps=48):
     return out
 
 
+# tight solves: the budget's tolerance (newton_conv_max) far below the time error, so a
+# test's error is the scheme's, not the solve's
+TIGHT = {'rad_vet/newton_conv_max': 1e-12, 'rad_vet/newton_tol': 1e-13,
+         'rad_vet/solver_tol': 1e-14}
+
+# the weight w of the kinetic share held in every face: thresholds c0, c1 far outside its
+# measure's 0 ... 1 (w = smoothstep((g - c0)/(c1 - c0))); wn: natural, between 0 and 1
+HOLD = {'w0': (2.0, 3.0), 'w03': (-363257491.09, 636742508.91), 'w1': (-3.0, -2.0),
+        'wn': (0.0, 0.3)}
+
+
+def time_w(c, g, n=12):
+    """order in time of moving gas that the light pushes, with the kinetic share of the
+    face flux held at 0, 0.3, 1 and natural between 0 and 1: deck D's numbers on the pulse
+    (33 depths over its length, gas pressure = background radiation, v to 0.05 c), dt
+    T/128 ... T/1024 (no rung redoes its first step's closure: that switch bends the
+    ladder); successive differences of E, F_r (cart: F_x), T and v_r."""
+    o, _ = pulse_keys(g, n, 8.0, 1)
+    o.update(TIGHT)
+    o.update({'problem/gas_rho': 10.0, 'rad_vet/kappa_p': 0.08, 'rad_vet/kappa_s': 3.2,
+              'rad_vet/arad': 1.0e7, 'time/evolution': 'dynamic', 'hydro/rsolver': 'hllc',
+              'time/tlim': 0.25, 'output7/file_type': 'bin', 'output7/variable':
+              'hydro_w', 'output7/dt': 1.0e30, 'output7/bin_double': 'true'})
+    if g == 'cart':
+        # (2 sweeps of the periodic x1 leave the rays' far light open in thin gas)
+        o.update({'problem/gas_eint': 0.15, 'problem/pulse_bg': 0.1,
+                  'rad_vet/vet_x1_npass': 30, 'rad_vet/vet_x1_ptol': 1.0e-14})
+    else:
+        o.update({'problem/gas_temp': 0.01, 'problem/e_out': 0.1,
+                  'mesh/ix1_bc': 'outflow',
+                  'rad_vet/implicit_bc_x1min': 'marshak',
+                  'rad_vet/implicit_flux_x1min': None,
+                  'rad_vet/implicit_ebath_x1min': 0.1,
+                  'rad_vet/implicit_ebath_x1max': 0.1})
+    out, ms = {'cycles': 0}, (128, 256, 512, 1024)
+    for w, (c0, c1) in HOLD.items():
+        f = []
+        for m, d in zip(ms, c.runs([('geo_pulse.athinput', '%s_%d' % (w, m), dict(o, **{
+                'rad_vet/closure_w_c0': c0, 'rad_vet/closure_w_c1': c1,
+                'time/dt_fixed': 0.25/m}), {}) for m in ms], at_once=5)):
+            v, h = vett.last_bin(d, 'vet'), vett.last_bin(d, 'hydro_w')
+            out['cycles'] += int(v['cycle'] != m)
+            f.append({'E': v['vet_e'], 'F': v['vet_f1'], 'T': h['eint']/h['dens'],
+                      'v': h['velx']})
+        for q in f[0]:
+            e = [float(np.abs(a[q] - b[q]).sum()/np.abs(b[q]).sum())
+                 for a, b in zip(f, f[1:])]
+            out['err_%s_%s' % (q, w)] = e
+            out['order_%s_%s' % (q, w)] = [float(np.log2(a/b)) for a, b in zip(e, e[1:])]
+    return out
+
+
+def steady(c, g, n=12):
+    """steady light of gas at rest does not depend on the time step: thin gas with a
+    lateral pattern of density and temperature (cart: 1 + 0.9 sin(2 pi y); sp, cs: every
+    4th cell a fifth as dense), w held at 0, 32 light crossings at dt = 1 and 1/2 (12 and
+    6 cells a step).  dE: the largest difference of E over its mean; acts: the faces whose
+    diffusion branch sits at c E (the old cut of its memory alone, face_flux_bound =
+    memory: dE 2e-3 to 2e-2)."""
+    o, _ = pulse_keys(g, n, 5.0, 1)
+    o.update(TIGHT)
+    o.update({'problem/gas_rho': 1.0e11, 'rad_vet/kappa_p': 2.5e-11, 'rad_vet/kappa_s':
+              2.5e-11, 'rad_vet/gas_feedback': 'false', 'rad_vet/arad': 1.0e23,
+              'rad_vet/hrflux_rays_td_init': 'static', 'time/tlim': 32.0,
+              'rad_vet/closure_w_c0': 2.0, 'rad_vet/closure_w_c1': 3.0})
+    if g == 'cart':
+        o.update({'problem/gas_eint': 1.5e5, 'problem/pulse_bg': 0.1, 'problem/gas_lat':
+                  0.9, 'rad_vet/vet_x1_npass': 40, 'rad_vet/vet_x1_ptol': 1.0e-14})
+    else:
+        o.update({'problem/gas_temp': 1.0e-6, 'problem/gas_teq': 'true',
+                  'problem/lat_amp': 0.9, 'problem/e_out': 0.1, 'mesh/ix1_bc': 'outflow',
+                  'problem/rho_step_lat': 0.2, 'problem/rho_step_dir': 2,
+                  'problem/rho_step_n': 4, 'rad_vet/implicit_bc_x1min': 'marshak',
+                  'rad_vet/implicit_flux_x1min': None,
+                  'rad_vet/implicit_ebath_x1min': 0.1,
+                  'rad_vet/implicit_ebath_x1max': 0.1})
+    ds = c.runs([('geo_pulse.athinput', 'dt%g' % dt, dict(o, **{'time/dt_fixed': dt}),
+                  {}) for dt in (1.0, 0.5)])
+    a, b = [vett.last_bin(d, 'vet')['vet_e'] for d in ds]
+    with open(ds[1] + '/run.log', errors='replace') as fp:
+        acts = int(re.findall(r'kmem (\d+)', fp.read())[-1])
+    return {'dE': float(np.abs(a - b).max()/b.mean()), 'acts': acts}
+
+
 def thick_order(c, g, ns=(12, 24, 48)):
     """space order in optically thick gas with structure in all three directions: the
     pulse at rest, 20 / 10 / 5 optical depths a cell, the time step fixed; every grid

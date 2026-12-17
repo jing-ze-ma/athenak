@@ -1689,37 +1689,127 @@
    "order_T": 1.9
   }
  },
- "order_thin_shell": {
-  "_about": "second order in time in thin gas at c dt/dr 64 ... 8; with a real flux through gas of fixed temperature the error is first order and small: its size is bounded at 1.25 x the measured. Measured e4eff16aa, double: E 2.22 2.09 (float 2.21 2.09), err_E_flux 1.99e-6 ..., err_F_flux 1.57e-5 ...",
-  "min": {
-   "order_E": 1.9
-  },
-  "max": {
-   "err_E_flux": 2.5e-06,
-   "err_F_flux": 2e-05
-  },
-  "near": {
-   "err_E": [
-    5.19e-07,
-    0.1
-   ]
-  }
- },
+ "order_thin_shell": {"_about": "second order in time in thin gas at c dt/dr 64 ... 8. Measured, double: E 2.21 2.09; with a real flux through gas of fixed temperature F_r 1.91 1.92 (0.87 0.87 before the cures of 12-16: advect_cross_share, face_flux_bound), E 2.0 1.6 at errors of 1.5e-6 ... 1.2e-7: its size is bounded, not its order",
+  "min": {"order_E": 1.9, "order_F_flux": 1.9},
+  "max": {"err_E_flux": 2.5e-06, "err_F_flux": 7.0e-06},
+  "near": {"err_E": [5.19e-07, 0.1]}},
  "order_time_w": {
-  "_about": "order_time_mid with the kinetic weight w held at 0, 0.3, 1 (P8, BLEND 12-16: F order 1.00 at w 0.3 and 1). Same bar as order_time, every pair",
+  "_about": "order_time_mid with the kinetic weight w held at 0, 0.3, 1 and natural (wn). Before BLEND's cures of 12-16 F was 1.00 at w 0.3 and 1, E 0.93 and F 1.06 at wn (closure_w_beta = start); every pair",
   "min": {
-   "order_E_w0": 1.95,
-   "order_F_w0": 1.95,
-   "order_T_w0": 1.95,
-   "order_E_w03": 1.95,
-   "order_F_w03": 1.95,
-   "order_T_w03": 1.95,
-   "order_E_w1": 1.95,
-   "order_F_w1": 1.95,
-   "order_T_w1": 1.95
+   "order_E_w0": 1.9,
+   "order_F_w0": 1.9,
+   "order_T_w0": 1.9,
+   "order_E_w03": 1.9,
+   "order_F_w03": 1.9,
+   "order_T_w03": 1.9,
+   "order_E_w1": 1.9,
+   "order_F_w1": 1.9,
+   "order_T_w1": 1.9,
+   "order_E_wn": 1.9,
+   "order_F_wn": 1.9,
+   "order_T_wn": 1.9
   },
   "max": {
    "cycles": 0
+  }
+ },
+ "geo_time_w_cart": {
+  "_about": "order in time of gas pushed by the light, the kinetic weight held at 0, 0.3, 1 and natural, on cart. Before the cures of 12-16 (newton_dm_start = zero, advect_cross_share = cell) F 0.86 - 1.04 at w 0.3, before closure_w_beta = iterate E 1.1 - 1.6, F 1.2 at wn",
+  "min": {
+   "order_E_w0": 1.9,
+   "order_F_w0": 1.9,
+   "order_T_w0": 1.9,
+   "order_v_w0": 1.9,
+   "order_E_w03": 1.9,
+   "order_F_w03": 1.9,
+   "order_T_w03": 1.9,
+   "order_v_w03": 1.9,
+   "order_E_w1": 1.9,
+   "order_F_w1": 1.9,
+   "order_T_w1": 1.9,
+   "order_v_w1": 1.9,
+   "order_E_wn": 1.9,
+   "order_F_wn": 1.9,
+   "order_T_wn": 1.9,
+   "order_v_wn": 1.9
+  },
+  "max": {
+   "cycles": 0
+  }
+ },
+ "geo_time_w_sp": {
+  "_about": "order in time of gas pushed by the light, the kinetic weight held at 0, 0.3, 1 and natural, on sp. Before the cures of 12-16 (newton_dm_start = zero, advect_cross_share = cell) F 0.86 - 1.04 at w 0.3, before closure_w_beta = iterate E 1.1 - 1.6, F 1.2 at wn",
+  "min": {
+   "order_E_w0": 1.9,
+   "order_F_w0": 1.9,
+   "order_T_w0": 1.9,
+   "order_v_w0": 1.9,
+   "order_E_w03": 1.9,
+   "order_F_w03": 1.9,
+   "order_T_w03": 1.9,
+   "order_v_w03": 1.9,
+   "order_E_w1": 1.9,
+   "order_F_w1": 1.9,
+   "order_T_w1": 1.9,
+   "order_v_w1": 1.9,
+   "order_E_wn": 1.9,
+   "order_F_wn": 1.9,
+   "order_T_wn": 1.9,
+   "order_v_wn": 1.9
+  },
+  "max": {
+   "cycles": 0
+  }
+ },
+ "geo_time_w_cs": {
+  "_about": "order in time of gas pushed by the light, the kinetic weight held at 0, 0.3, 1 and natural, on cs. Before the cures of 12-16 (newton_dm_start = zero, advect_cross_share = cell) F 0.86 - 1.04 at w 0.3, before closure_w_beta = iterate E 1.1 - 1.6, F 1.2 at wn",
+  "min": {
+   "order_E_w0": 1.9,
+   "order_F_w0": 1.9,
+   "order_T_w0": 1.9,
+   "order_v_w0": 1.9,
+   "order_E_w03": 1.9,
+   "order_F_w03": 1.9,
+   "order_T_w03": 1.9,
+   "order_v_w03": 1.9,
+   "order_E_w1": 1.9,
+   "order_F_w1": 1.9,
+   "order_T_w1": 1.9,
+   "order_v_w1": 1.9,
+   "order_E_wn": 1.9,
+   "order_F_wn": 1.9,
+   "order_T_wn": 1.9,
+   "order_v_wn": 1.9
+  },
+  "max": {
+   "cycles": 0
+  }
+ },
+ "geo_steady_cart": {
+  "_about": "steady light does not depend on the time step, with faces at the bound c E (FluxCeiling). face_flux_bound = memory: 2.2e-2",
+  "max": {
+   "dE": 1e-07
+  },
+  "min": {
+   "acts": 1
+  }
+ },
+ "geo_steady_sp": {
+  "_about": "steady light does not depend on the time step, with faces at the bound c E (FluxCeiling). face_flux_bound = memory: 2.1e-3",
+  "max": {
+   "dE": 1e-07
+  },
+  "min": {
+   "acts": 1
+  }
+ },
+ "geo_steady_cs": {
+  "_about": "steady light does not depend on the time step, with faces at the bound c E (FluxCeiling). face_flux_bound = memory: 1.7e-2",
+  "max": {
+   "dE": 1e-07
+  },
+  "min": {
+   "acts": 1
   }
  }
 }

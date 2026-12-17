@@ -1287,10 +1287,7 @@ def t_dt_retry(c):
 # ---------------------------------------------------------------------------------------
 # layout invariance (tile mode): 1 MeshBlock vs 2 x 2 MeshBlocks, bitwise
 
-# tight solves: the budget's tolerance (newton_conv_max) far below the time error, so a
-# test's error is the scheme's, not the solve's
-TIGHT = {'rad_vet/newton_conv_max': 1e-12, 'rad_vet/newton_tol': 1e-13,
-         'rad_vet/solver_tol': 1e-14}
+TIGHT = geotests.TIGHT
 
 # star settings the layout test cannot take: the 2 x 2 difference (bound 1e-8) is 7e-8 on
 # the 60 deg wedge with GL 7 x 18 and 8e-8 with the budget norms; dfloor_keep_velocity
@@ -1519,8 +1516,8 @@ def t_order_thin_shell(c):
     64, 0.025 optical depths a cell.  dt 1/4 to t = 32 settles the start; from that one
     state t = 32 ... 64 with c dt / dr = 64, 32, 16, 8, successive differences of E, x1
     cells 4 - 59.  Plain arm: gas that cools with the light.  flux: gas held at its
-    temperature (heat capacity 1e6 x), a real flux goes through, t 64 ... 192; its small
-    error is first order, so its size is bounded, not its order.  Periodic theta walls
+    temperature (heat capacity 1e6 x), a real flux goes through, t 64 ... 192 (some faces
+    at the inner wall carry c E, some are blended).  Periodic theta walls
     for rays and moments (the vacuum walls of the rays alone, as deck D had them: 1e-2 of
     error at every step)."""
     out = {}
@@ -1572,14 +1569,14 @@ def t_order_time_mid(c):
 
 def t_order_time_w(c):
     """order_time_mid's deck (kappa_s 0.8, dynamic gas) with the weight w of the kinetic
-    share HELD at 0, 0.3 and 1 in every face: its own value is 0 there, so no other
-    smooth test sees the kinetic share's order in time.  w = smoothstep((g - c0)/(c1 -
-    c0)), g in 0 ... 1: thresholds far outside hold it.  dt 1/128 ... 1/2048 as
-    order_time; cycles: the rungs whose cycle count is not 1/dt (an extra rounding step
-    spoils the last orders)."""
+    share HELD at 0, 0.3 and 1 in every face (its own value is 0 there, so order_time_mid
+    does not see the kinetic share), and natural between 0 and 1 (wn: thresholds 0, 0.3),
+    where w moves with the light and the gas.  w = smoothstep((g - c0)/(c1 - c0)), g in 0
+    ... 1: thresholds far outside hold it.  dt 1/128 ... 1/2048 as order_time; cycles:
+    the rungs whose cycle count is not 1/dt (an extra rounding step spoils the last
+    orders)."""
     d0, out = c.dir, {'cycles': 0}
-    for tag, c0, c1 in (('w0', 2.0, 3.0), ('w03', -363257491.09, 636742508.91),
-                        ('w1', -3.0, -2.0)):
+    for tag, (c0, c1) in geotests.HOLD.items():
         c.dir = os.path.join(d0, tag)
         r = t_order_time(c, {'rad_vet/kappa_s': 0.8,
                              'rad_vet/closure_w_c0': c0,
@@ -4593,7 +4590,8 @@ TESTS = [  # name, function, in --quick
     ('geo_%s_%s' % (n, g), functools.partial(f, g=g), False) for n, f in (
         ('clump', geotests.clump), ('time', geotests.time_order),
         ('shadow', geotests.shadow), ('crossing', geotests.crossing),
-        ('pulse', geotests.pulse), ('thick', geotests.thick_order))
+        ('pulse', geotests.pulse), ('thick', geotests.thick_order),
+        ('time_w', geotests.time_w), ('steady', geotests.steady))
     for g in ('cart', 'sp', 'cs')] + [
     ('star_layer_' + g, functools.partial(t_star_layer, g=g), False)
     for g in ('sp', 'cs')]
