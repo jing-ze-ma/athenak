@@ -144,6 +144,8 @@ void RadiationVet::ScStripShells() {
   auto bf = vgd_shm;   // (the shell's far light)
   auto mn = vgd_stm;
   auto kq = vgd_shk;
+  const bool cnp = (cln_verbose > 0);
+  DvceArray1D<int> np("vet_stsh_np", 2);
   auto rc = vgd_shr;
   const std::vector<double> rad = ScOvRadii();   // (the mesh's faces)
   if (T.zn.empty()) {   // (the shells' ratios, by the first one from the top that has it)
@@ -342,13 +344,16 @@ void RadiationVet::ScStripShells() {
                                  static_cast<int64_t>(Kokkos::round(v/un)));
             };
             // the reader's old light; none beyond the mesh: the strips keep their rate
-            Real g = -1.0, kf = 0.0, sum = 0.0, rs = 0.0;
+            ScStripTime tt;
             const bool dom = (wl_(m,k,j) != 3);
-            const bool tr = td && !geo && dom && old(m, d, k, j, i, g, false);
+            if (td && !geo) {
+              tt.q = tq;
+              if (!dom || !old(m, d, k, j, i, tt.g, false)) {tt.g = -1.0;}
+            }
             ScStripRay a[kStripMax];
             int na = 0;
-            auto go = [&](const bool book) {
-              ScStripWalk(a, na, path, kf, book,
+            auto go = [&](const ScStripMode mode, const ScStripTime &t, Real *u) {
+              const Real sh = ScStripWalk(a, na, path, t, mode,
                 [&](const int kk, const int jj) {
                   ScStripCell u{0.0, 0.0, 0.0, 0.0, 0.0};
                   if (geo || kk < 0 || kk >= c3 || jj < 0 || jj >= c2) {return u;}
@@ -371,13 +376,18 @@ void RadiationVet::ScStripShells() {
                   }
                 },
                 [&](const int, const int, const int, const int) {return false;});
-              for (int t = 0; t < na; ++t) {
-                sum += a[t].w*a[t].i;
-                rs += a[t].w*a[t].r;
+              for (int e = 0; e < na; ++e) {
+                u[0] += a[e].w*a[e].i;
+                u[1] += a[e].w*a[e].r;
+                u[2] = fmin(u[2], a[e].lo);
+                u[3] = fmax(u[3], a[e].rx);
               }
               na = 0;
+              return sh;
             };
-            auto strips = [&](const bool book) {
+            auto strips = [&](const ScStripMode mode, const ScStripTime &t, Real *u) {
+              Real sh = 0.0;
+              for (int e = 0; e < 4; ++e) {u[e] = 0.0;}
               ov.Each(code, m, i, [&](const int o, const Real w, const Real yy,
                                       const Real zz) {
                 const int64_t b = dp_(o);
@@ -389,17 +399,19 @@ void RadiationVet::ScStripShells() {
                   a[na].Rate(hold ? 0.0 : (kq(o,0) + (yy - 0.5)*kq(o,1) +
                                            (zz - 0.5)*kq(o,2)), dom, hold);
                 }
-                if (++na == kStripMax) {go(book);}
+                if (++na == kStripMax) {sh = fmax(sh, go(mode, t, u));}
               });
-              if (na > 0) {go(book);}
+              if (na > 0) {sh = fmax(sh, go(mode, t, u));}
+              return sh;
             };
-            if (tr) {
-              strips(false);
-              kf = (g - sum)/(rs + 1.0/tq);
-              sum = 0.0;
+            const Real x = ScStripTimed(tt, strips);
+            if (me && !geo) {
+              bf(m,d,0,k-wb,j-wb) = ScPos(x);
+              if (cnp && tt.th > 0.0) {
+                Kokkos::atomic_add(&np(0), 1);
+                if (tt.th > 0.01) {Kokkos::atomic_add(&np(1), 1);}
+              }
             }
-            strips(true);
-            if (me && !geo) {bf(m,d,0,k-wb,j-wb) = ScPos(sum);}
           });
         };
         vgd_cur = DevExeSpace();
@@ -582,6 +594,10 @@ void RadiationVet::ScStripShells() {
         });
       }
     }
+  }
+  if (cnp) {
+    auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), np);
+    ScStripSay(h(0), h(1));
   }
 }
 

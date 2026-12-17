@@ -107,6 +107,17 @@ void RadiationVet::ScStripAlloc() {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScStripSay
+//! \brief verbose: the readers whose strips took a share of the other rate
+
+void RadiationVet::ScStripSay(const int n, const int n1) const {
+  if (n == 0) {return;}
+  std::cout << "<rad_vet> ray_strip cycle " << pmy_pack->pmesh->ncycle << ": " << n
+            << " ray ends with a share of q (I^n - I), " << n1 << " of them above 0.01"
+            << std::endl;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScStripSweep
 //! \brief one sweep (inward, then outward) of the Cartesian slab
 
@@ -198,8 +209,8 @@ void RadiationVet::ScStripSweep() {
   // planes (block, direction, 0..2, k, j): light and its limited slopes
   ScStripAlloc();
   // (verbose: the own cells, and those deeper than 10, whose parabolas were scaled)
-  const bool cnp = par && cln_verbose > 0;
-  DvceArray1D<int> np("vet_strip_np", 2);
+  const bool cnp = (cln_verbose > 0);
+  DvceArray1D<int> np("vet_strip_np", 4);
   auto pl = vgd_stp;
   auto ex = vgd_stx;
   auto sm = vgd_sti;
@@ -488,27 +499,33 @@ void RadiationVet::ScStripSweep() {
           // (vgd_i, I^n hold the light on the FACES), linear along the ray from the near
           // face's: no strip is pulled to another one, steady light stays steady, and the
           // space operator does not depend on dt.  x is linear in the far rate kf
-          Real kf = 0.0;
+          ScStripTime tt;
           if (tq > 0.0) {
             const ScStripAt o = own(m, k, j);
             const int ms = o.in ? tdk.s(o.m) : -1, io = i - tdk.b;
-            const Real g = (ms >= 0 && io >= 0) ?
-                           Real(tdk.a(ms,io,o.j - wb,o.k - wb,d)) : -1.0;
-            ScStripWalk(a, na, &path, 0.0, false, cell, mean, side, gone);
-            Real x0 = 0.0, rf = 0.0;
-            for (int p = 0; p < na; ++p) {
-              x0 += a[p].w*a[p].i;
-              rf += a[p].w*a[p].r;
-              a[p].Again();
-            }
-            if (g >= 0.0) {kf = (g - x0)/(rf + 1.0/tq);}   // (else not swept then: 0)
+            tt.q = tq;
+            tt.g = (ms >= 0 && io >= 0) ? Real(tdk.a(ms,io,o.j - wb,o.k - wb,d)) : -1.0;
           }
-          ScStripWalk(a, na, &path, kf, true, cell, mean, side, gone);
+          const Real x = ScStripTimed(tt, [&](const ScStripMode mode,
+                                              const ScStripTime &t, Real *u) {
+            for (int p = 0; p < na; ++p) {a[p].Again();}
+            const Real s = ScStripWalk(a, na, &path, t, mode, cell, mean, side, gone);
+            for (int e = 0; e < 4; ++e) {u[e] = 0.0;}
+            for (int p = 0; p < na; ++p) {
+              u[0] += a[p].w*a[p].i;
+              u[1] += a[p].w*a[p].r;
+              u[2] = fmin(u[2], a[p].lo);
+              u[3] = fmax(u[3], a[p].rx);
+            }
+            return s;
+          });
           if (me) {
-            Real x = 0.0;
-            for (int p = 0; p < na; ++p) {x += a[p].w*a[p].i;}
             pl(b1+m,d,0,k-wb,j-wb) = ScPos(x);
-            pl(b1+m,d,3,k-wb,j-wb) = kf;
+            pl(b1+m,d,3,k-wb,j-wb) = tt.kf;
+            if (cnp && tt.th > 0.0) {
+              Kokkos::atomic_add(&np(2), 1);
+              if (tt.th > 0.01) {Kokkos::atomic_add(&np(3), 1);}
+            }
           }
         });
         // the shell's cells: the mean I, the face sums (per area; momentum x c), the
@@ -581,6 +598,7 @@ void RadiationVet::ScStripSweep() {
                 << "parabolas scaled to S >= 0 in " << h(0)/2 << " cells, " << h(1)/2
                 << " of them deeper than 10" << std::endl;
     }
+    ScStripSay(h(2), h(3));
   }
 }
 

@@ -688,6 +688,7 @@ class RadiationVet {
   bool cln_strip_par = false;   // ray_strip_par: the source a parabola (ScStripBend)
   void ScStripSweep();
   void ScStripAlloc();
+  void ScStripSay(const int n, const int n1) const;
   void ScStripShells();         // on shells (rays/sc_strip_sph.cpp), one shell's arrays
   DvceArray5D<int64_t> vgd_shs;
   DvceArray5D<Real> vgd_shm, vgd_shr, vgd_shc;

@@ -15,7 +15,11 @@
 //! from dt: both on the x1 FACES, vgd_i and I^n), goes linearly along the ray from the
 //! near face's value to the far one's: steady light stays steady, the space operator does
 //! not depend on dt, second order in both.  x is linear in the far rate kf: walk once
-//! without booking, x = x0 + r kf, kf = q (g - x), then book.
+//! without booking, x = x0 + r kf, kf = q (g - x), then book.  Where a strip of a reader
+//! would go below 0, all its strips take the share th of the light whose rate is q (g - I)
+//! everywhere on the path (never below 0), th the least that lifts them to 0 (both lights
+//! solve the same equation, so their mix does): 0 where all is >= 0, so always in steady
+//! light (ScStripTimed).
 
 #include "athena.hpp"
 #include "rad_vet/closure/rays/sc_segment.hpp"
@@ -150,6 +154,8 @@ struct ScStripPath {
 //! is kn + (kf - kn)(ga + gb t), kf the far end's; r: what that share alone adds
 struct ScStripRay {
   Real i, w, y, z, t, i0, kn = 0.0, r = 0.0, ga = 0.0, gb = 1.0;
+  Real v = 0.0;                 // the light with the rate q (g - I)
+  Real lo = 0.0, rx = 0.0;      // the probe's lowest light and highest r on the path
   int k, j, k0, j0, qk, qj, mk, mj, g;
   bool on;
   //! from cell (k, j) to the far face's cell nk, nj cells on, on path number gv
@@ -157,7 +163,8 @@ struct ScStripRay {
   void Set(const Real iv, const Real wv, const Real yv, const Real zv, const int kv,
            const int jv, const int nk, const int nj, const int gv = 0) {
     i = i0 = iv, w = wv, y = yv, z = zv, t = 0.0;
-    r = kn = 0.0;
+    r = kn = lo = rx = 0.0;
+    v = iv;
     k = k0 = kv, j = j0 = jv, qk = qj = 0, g = gv;
     mk = (nk > 0) ? nk : -nk, mj = (nj > 0) ? nj : -nj;
     sk = (nk > 0) ? 1 : -1, sj = (nj > 0) ? 1 : -1;
@@ -174,19 +181,27 @@ struct ScStripRay {
   // back to its start
   KOKKOS_INLINE_FUNCTION
   void Again() {
-    i = i0, t = 0.0;
+    i = v = i0, t = 0.0;
     k = k0, j = j0, qk = qj = 0;
     on = true;
   }
   int sk, sj;   // the sense of its steps
 };
 
+//! the time term of a reader: its far rate kf, q, its old light g, the share th
+struct ScStripTime {
+  Real kf = 0.0, q = 0.0, g = 0.0, th = 0.0;
+};
+
+//! a walk's kind: nothing booked, a[].r, .lo, .rx are made | nothing booked, returns the
+//! least share th | booked
+enum ScStripMode {SW_PROBE, SW_SHARE, SW_BOOK};
+
 //----------------------------------------------------------------------------------------
 //! \fn ScStripWalk
 //! \brief the n strips a that end in one cell of the far x1 face, through the shell; on
-//! return a[].i is the light at the far face.  path: their paths (a[].g).  kf: the time
-//! term's rate at the far end (ScStripRay::Rate).  book
-//! false: nothing is booked, a[].r is made.  cell(k, j): ScStripCell; mean(k, j, I, l):
+//! return a[].i is the light at the far face.  path: their paths (a[].g).  tt: the time
+//! term (ScStripTime; ScStripRay::Rate).  cell(k, j): ScStripCell; mean(k, j, I, l):
 //! the strips' light in cell (k, j), the sum of w x length x mean I, and of w x length;
 //! side(a, g, k, j, I): that which leaves it by its side face a (0 along j, 1 along k) in
 //! the sense g, the sum of w x I; gone(a, g, k, j): no cell from here on is wanted (left
@@ -198,9 +213,11 @@ struct ScStripRay {
 
 template <typename FC, typename FM, typename FS, typename FG>
 KOKKOS_INLINE_FUNCTION
-void ScStripWalk(ScStripRay *a, const int n, const ScStripPath *path, const Real kf,
-                 const bool book, const FC &cell, const FM &mean, const FS &side,
-                 const FG &gone) {
+Real ScStripWalk(ScStripRay *a, const int n, const ScStripPath *path,
+                 const ScStripTime &tt, const ScStripMode mode, const FC &cell,
+                 const FM &mean, const FS &side, const FG &gone) {
+  const bool book = (mode == SW_BOOK), two = (mode == SW_SHARE) || (book && tt.th > 0.0);
+  Real share = 0.0;
   while (true) {
     int b = -1, most = -1;
     for (int p = 0; p < n; ++p) {
@@ -210,7 +227,7 @@ void ScStripWalk(ScStripRay *a, const int n, const ScStripPath *path, const Real
         most = o;
       }
     }
-    if (b < 0) {return;}
+    if (b < 0) {return share;}
     const int k = a[b].k, j = a[b].j;
     const ScStripCell q = cell(k, j);
     Real in = 0.0, ln = 0.0, out[4] = {0.0, 0.0, 0.0, 0.0};
@@ -240,23 +257,39 @@ void ScStripWalk(ScStripRay *a, const int n, const ScStripPath *path, const Real
         const Real l = g.len*dt;
         const Real s0 = ScPos(sv(t)), s1 = ScPos(sv(te));   // (NaN stays)
         const ScStripSeg f(q.c*l);
-        const Real g0 = r.ga + r.gb*t, g1 = r.ga + r.gb*te, dk = kf - r.kn;
+        const Real g0 = r.ga + r.gb*t, g1 = r.ga + r.gb*te, dk = tt.kf - r.kn;
         const Real k0 = l*(r.kn + dk*g0), k1 = l*(r.kn + dk*g1);
-        if (book) {
-          in += r.w*l*f.Mean(r.i, s0, s1, c, k0, k1);
-          ln += r.w*l;
-        } else {
-          r.r = f.Out(r.r, 0.0, 0.0, 0.0, l*g0, l*g1);
+        const Real mi = f.Mean(r.i, s0, s1, c, k0, k1);
+        const Real io = f.Out(r.i, s0, s1, c, k0, k1);
+        Real mv = 0.0;
+        if (two) {   // (its rate: opacity q more, q g more light)
+          const ScStripSeg f2((q.c + tt.q)*l);
+          const Real a0 = l*tt.q*tt.g, o = q.c/(q.c + tt.q);
+          const Real p0 = o*s0, p1 = o*s1, c2 = o*c;
+          mv = f2.Mean(r.v, p0, p1, c2, a0, a0);
+          r.v = f2.Out(r.v, p0, p1, c2, a0, a0);
         }
-        r.i = f.Out(r.i, s0, s1, c, k0, k1);
+        if (book) {
+          in += r.w*l*(two ? mi + tt.th*(mv - mi) : mi);
+          ln += r.w*l;
+        } else if (mode == SW_PROBE) {
+          r.r = f.Out(r.r, 0.0, 0.0, 0.0, l*g0, l*g1);
+          r.rx = fmax(r.rx, r.r);
+          r.lo = fmin(r.lo, fmin(mi, io));
+        } else {
+          if (io < 0.0) {share = fmax(share, io/fmin(io - r.v, io));}
+          if (mi < 0.0) {share = fmax(share, mi/fmin(mi - mv, mi));}
+        }
+        r.i = io;
         r.t = te;
       }
       if (r.qj == r.mj && r.qk == r.mk) {
         r.on = false;
+        if (book && two) {r.i += tt.th*(r.v - r.i);}
         continue;
       }
       const int e = (tj <= tk) ? 0 : 1, s = e ? r.sk : r.sj, f = 2*e + (s > 0);
-      out[f] += r.w*r.i;
+      out[f] += r.w*(two ? r.i + tt.th*(r.v - r.i) : r.i);
       by[f] = true;
       if (e == 0) {
         r.j += s;
@@ -273,6 +306,33 @@ void ScStripWalk(ScStripRay *a, const int n, const ScStripPath *path, const Real
       if (by[f]) {side(f/2, (f % 2) ? 1 : -1, k, j, out[f]);}
     }
   }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn ScStripTimed
+//! \brief the strips of one reader with the time term: walk(mode, tt, u) steps all of them
+//! from their starts and gives u their sums of w i, w r, the lowest of their lo and the
+//! highest rx; returns walk's share.  t.g < 0: no old light.  On return t is the term that
+//! the strips were booked with, t.kf the far rate; returns the light
+
+template <typename F>
+KOKKOS_INLINE_FUNCTION
+Real ScStripTimed(ScStripTime &t, const F &walk) {
+  Real u[4] = {0.0, 0.0, 0.0, 0.0};
+  const bool known = (t.g >= 0.0);
+  if (t.q > 0.0) {
+    walk(SW_PROBE, t, u);
+    if (known) {
+      t.kf = (t.g - u[0])/(u[1] + 1.0/t.q);
+    } else {   // (the other light: the steady one)
+      t.q = t.g = 0.0;
+    }
+    // (the light is the probe's + kf r)
+    if (u[2] + fmin(t.kf, 0.0)*u[3] < 0.0) {t.th = fmin(walk(SW_SHARE, t, u), 1.0);}
+  }
+  walk(SW_BOOK, t, u);
+  if (known && t.th > 0.0) {t.kf = t.q*(t.g - u[0]);}
+  return u[0];
 }
 
 }  // namespace radvet
