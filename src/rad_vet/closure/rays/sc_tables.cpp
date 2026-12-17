@@ -484,39 +484,19 @@ void RadiationVet::ScWallFlux(const std::vector<double> &d, const std::vector<ch
   std::vector<ScWallJob> job;
   std::map<std::string, int> key;
   std::vector<int> id(inx.size(), -1);
-  for (size_t a = 0; a < inx.size(); ++a) {
-    if (inx[a] == 0) {continue;}
-    const int m = a/(static_cast<size_t>(c3)*c2), k = (a/c2) % c3, j = a % c2;
-    const double th = thp(m, j);
-    const double ph = vgd_gband ? vgd_phc_h[static_cast<size_t>(m)*c3 + k]
-                                : vgd_lg.PhH(mbs, m, k, wb);
+  // the job of a ghost at (th, ph) whose image cell is at theta thi (flip: a mirror)
+  auto add = [&](const double th, const double ph, const double thi, const bool flip,
+                 const double dt, const double dp) -> int {
     ScWallJob u;
-    // the image: whole widths away (or across a mirror, every second one unflipped)
-    u.flip = false;
-    u.dt = u.dp = 0.0;
-    double thi = th;
-    if (inx[a] == 2) {
-      const int g = (j < wb) ? (wb - 1 - j) : (j - wb - nx2);
-      thi = thp(m, ScMirRow(g, j >= wb, wb, nx2));
-      u.flip = ((g/nx2) % 2 == 0);
-      if (!u.flip) {u.dt = (t1 - t0)*std::round((thi - th)/(t1 - t0));}
-    } else {
-      if (!vgd_pol && (th < t0 || th > t1)) {
-        u.dt = (t1 - t0)*((th < t0) ? std::ceil((t0 - th)/(t1 - t0))
-                                    : -std::ceil((th - t1)/(t1 - t0)));
-        thi = th + u.dt;
-      }
-      if (ph < p0 || ph > p1) {
-        u.dp = (p1 - p0)*((ph < p0) ? std::ceil((p0 - ph)/(p1 - p0))
-                                    : -std::ceil((ph - p1)/(p1 - p0)));
-      }
-    }
-    u.phi = !u.flip && u.dt == 0.0;
+    u.flip = flip;
+    u.dt = dt;
+    u.dp = dp;
+    u.phi = !flip && dt == 0.0;
     u.th = u.phi ? th : ((th < 0.5*(t0 + t1)) ? t0 : t1);
     u.ph = u.phi ? ((ph < p0) ? p0 : p1) : ph;
     u.br.resize(2*n);
     for (int s = 0; s < 2; ++s) {
-      const double t = s ? thi : th, p = s ? (ph + u.dp) : ph;
+      const double t = s ? thi : th, p = s ? (ph + dp) : ph;
       const double x = std::sin(t)*std::cos(p), y = std::sin(t)*std::sin(p);
       for (int q = 0; q < n; ++q) {
         u.br[s*n + q] = ScInward(d[4*q]*x + d[4*q+1]*y + d[4*q+2]*std::cos(t)) ? 1 : 0;
@@ -528,7 +508,104 @@ void RadiationVet::ScWallFlux(const std::vector<double> &d, const std::vector<ch
     ky += u.br;
     const auto it = key.emplace(ky, static_cast<int>(job.size()));
     if (it.second) {job.push_back(u);}
-    id[a] = it.first->second;
+    return it.first->second;
+  };
+  auto php = [&](const int m, const int k) -> double {
+    return vgd_gband ? vgd_phc_h[static_cast<size_t>(m)*c3 + k]
+                     : vgd_lg.PhH(mbs, m, k, wb);
+  };
+  for (size_t a = 0; a < inx.size(); ++a) {
+    if (inx[a] == 0) {continue;}
+    const int m = a/(static_cast<size_t>(c3)*c2), k = (a/c2) % c3, j = a % c2;
+    const double th = thp(m, j), ph = php(m, k);
+    // the image: whole widths away (or across a mirror, every second one unflipped)
+    bool flip = false;
+    double dt = 0.0, dp = 0.0, thi = th;
+    if (inx[a] == 2) {
+      const int g = (j < wb) ? (wb - 1 - j) : (j - wb - nx2);
+      thi = thp(m, ScMirRow(g, j >= wb, wb, nx2));
+      flip = ((g/nx2) % 2 == 0);
+      if (!flip) {dt = (t1 - t0)*std::round((thi - th)/(t1 - t0));}
+    } else {
+      if (!vgd_pol && (th < t0 || th > t1)) {
+        dt = (t1 - t0)*((th < t0) ? std::ceil((t0 - th)/(t1 - t0))
+                                  : -std::ceil((th - t1)/(t1 - t0)));
+        thi = th + dt;
+      }
+      if (ph < p0 || ph > p1) {
+        dp = (p1 - p0)*((ph < p0) ? std::ceil((p0 - ph)/(p1 - p0))
+                                  : -std::ceil((ph - p1)/(p1 - p0)));
+      }
+    }
+    id[a] = add(th, ph, thi, flip, dt, dp);
+  }
+  // the cells whose light leaves by such a wall (ScWallFac): own cells within the band's
+  // depth of it, side 0 (1) the low (high) theta wall, 2 (3) phi's; their ghosts lie
+  // beyond the other wall (a mirror: the same).  The side a ghost reads: gs; none (-1)
+  // beyond two walls that both turn the set, or more than one width away
+  const double Dt = t1 - t0, Dp = p1 - p0;
+  const bool mir = vgd_thmir;
+  auto onset = [&](const double a) {   // the turn by a about z maps the set on itself
+    for (int q = 0; q < n; ++q) {
+      const double x = std::cos(a)*d[4*q] - std::sin(a)*d[4*q+1];
+      const double y = std::sin(a)*d[4*q] + std::cos(a)*d[4*q+1];
+      double b = -2.0;
+      for (int r = 0; r < n; ++r) {
+        b = std::max(b, x*d[4*r] + y*d[4*r+1] + d[4*q+2]*d[4*r+2]);
+      }
+      if (b <= 1.0 - 1.0e-12) {return false;}
+    }
+    return true;
+  };
+  const bool pin = !vgd_pol && !onset(Dp);   // phi walls that turn the set off itself
+  H.gs.assign(inx.size(), -1);
+  const bool tw = !vgd_pol && !vgd_thvac, pw = pin;   // (every rank alike)
+  for (size_t a = 0; a < inx.size(); ++a) {
+    if (inx[a] == 0) {continue;}
+    const int m = a/(static_cast<size_t>(c3)*c2), k = (a/c2) % c3, j = a % c2;
+    const double th = thp(m, j), ph = php(m, k);
+    const bool to = (inx[a] == 2) || (!vgd_pol && (th < t0 || th > t1));
+    const bool po = (ph < p0 || ph > p1);
+    if (to && po && pin) {continue;}
+    if (to) {
+      if (th < t0 - Dt || th > t1 + Dt) {continue;}
+      H.gs[a] = (!tw) ? -1 : (((th < t0) == mir) ? 0 : 1);
+    } else if (pin && !(ph < p0 - Dp || ph > p1 + Dp)) {
+      H.gs[a] = (ph < p0) ? 3 : 2;
+    }
+  }
+  H.fon = tw || pw;
+  H.fc.clear();
+  std::vector<int> fj;
+  for (int m = 0; m < nmb && (tw || pw); ++m) {
+    double dth = 0.0;
+    for (int j = 1; j < c2; ++j) {dth = std::max(dth, thp(m, j) - thp(m, j - 1));}
+    const double dph = php(m, wb + 1) - php(m, wb);
+    for (int k = wb; k < c3 - wb; ++k) {
+      for (int j = wb; j < c2 - wb; ++j) {
+        const double th = thp(m, j), ph = php(m, k);
+        for (int s = 0; s < 4; ++s) {
+          double x = 0.0;   // the distance to the wall by which the light leaves
+          int u = -1;
+          if (s < 2 && tw) {
+            x = (s == 0) ? (th - t0) : (t1 - th);
+            if (!(x < wb*dth)) {continue;}
+            const double dt = mir ? 0.0 : ((s == 1) ? Dt : -Dt);
+            u = add(mir ? (2.0*((s == 0) ? t0 : t1) - th) : (th - dt), ph, th, mir, dt,
+                    0.0);
+          } else if (s > 1 && pw) {
+            x = (s == 3) ? (p1 - ph) : (ph - p0);
+            if (!(x < wb*dph)) {continue;}
+            u = add(th, (s == 3) ? (ph - Dp) : (ph + Dp), th, false, 0.0,
+                    (s == 3) ? Dp : -Dp);
+          } else {
+            continue;
+          }
+          for (const int v : {m, k - wb, j - wb, s}) {H.fc.push_back(v);}
+          fj.push_back(u);
+        }
+      }
+    }
   }
   const int nj = job.size();
   const int hwc = static_cast<int>(std::thread::hardware_concurrency());
@@ -540,6 +617,35 @@ void RadiationVet::ScWallFlux(const std::vector<double> &d, const std::vector<ch
     });
   }
   for (auto &th : pool) {th.join();}
+  // the factor's sums: a1 the light that leaves by the wall less what the inward readers
+  // take, a2 what the outward readers take (per donor, of readers that enter the mesh)
+  H.fa.assign(fj.size()*2*n, 0.0);
+  for (size_t c = 0; c < fj.size(); ++c) {
+    const ScWallJob &u = job[fj[c]];
+    // (the ghost's wall: the low one, its readers enter the mesh with f > 0)
+    const double sg = ((H.fc[4*c+3] % 2 == 1) != u.flip) ? 1.0 : -1.0;
+    double nw[2][3];   // the wall's normal at the ghost and at the image
+    for (int s = 0; s < 2; ++s) {
+      const double t = u.th + s*u.dt, p = u.ph + s*u.dp, ct = std::cos(t);
+      const double z = (s == 1 && u.flip) ? -sg : sg;
+      const double v[3] = {ct*std::cos(p), ct*std::sin(p), -std::sin(t)};
+      const double w[3] = {-std::sin(p), std::cos(p), 0.0};
+      for (int b = 0; b < 3; ++b) {nw[s][b] = z*(u.phi ? w[b] : v[b]);}
+    }
+    double *a1 = &H.fa[c*2*n], *a2 = a1 + n;
+    for (int r = 0; r < n; ++r) {
+      const double f = d[4*r]*nw[1][0] + d[4*r+1]*nw[1][1] + d[4*r+2]*nw[1][2];
+      a1[r] = (f > 1.0e-12) ? d[4*r+3]*f : 0.0;
+    }
+    for (int q = 0; q < n; ++q) {
+      const double f = d[4*q]*nw[0][0] + d[4*q+1]*nw[0][1] + d[4*q+2]*nw[0][2];
+      if (!(f > 1.0e-12) || !u.on[q]) {continue;}
+      for (int t = 0; t < nt; ++t) {
+        const double x = d[4*q+3]*f*u.w[q*nt + t];
+        if (u.br[q] != 0) {a1[u.r[q*nt + t]] -= x;} else {a2[u.r[q*nt + t]] += x;}
+      }
+    }
+  }
   H.werr = 0.0;
   for (const auto &u : job) {H.werr = std::max(H.werr, u.err);}
   for (size_t a = 0; a < inx.size(); ++a) {
@@ -646,6 +752,27 @@ void RadiationVet::ScWallUp(ScWallTab<int16_t> &m3, ScWallTab<Real> &w3,
     if (r > 0) {w_(r,q) = hw_.data()[static_cast<size_t>(ld(s))*n3 + q];}
     if (s == 0) {w_(0,q) = (q % nt == 0) ? 1.0 : 0.0;}
   });
+  // the factor's (ScWallFac)
+  const int nc = H.fc.size()/4, nd = vgd_n;
+  vgd_wf.n = nd;
+  if (nc > 0) {
+    auto &id = pmy_pack->pmesh->mb_indcs;
+    const int nmb = pmy_pack->nmb_thispack;
+    HostArray4D<int> sh("vet_vgd_wf_sl", nmb, id.nx3, id.nx2, 4);
+    HostArray3D<int> gh("vet_vgd_wf_gs", H.w.extent(0), H.w.extent(1), H.w.extent(2));
+    HostArray3D<Real> ah("vet_vgd_wf_a", nc + 1, 2, nd);
+    for (int c = 0; c < nc; ++c) {
+      sh(H.fc[4*c],H.fc[4*c+1],H.fc[4*c+2],H.fc[4*c+3]) = c + 1;
+      for (int q = 0; q < 2*nd; ++q) {
+        ah(c+1,q/nd,q%nd) = H.fa[static_cast<size_t>(c)*2*nd + q];
+      }
+    }
+    for (size_t q = 0; q < gh.span(); ++q) {gh.data()[q] = H.gs[q];}
+    vgd_wf.sl = Kokkos::create_mirror_view_and_copy(DevMemSpace(), sh);
+    vgd_wf.gs = Kokkos::create_mirror_view_and_copy(DevMemSpace(), gh);
+    vgd_wf.a = Kokkos::create_mirror_view_and_copy(DevMemSpace(), ah);
+  }
+  vgd_wf.on = H.fon;
   if (sync) {ex.fence();}
 }
 

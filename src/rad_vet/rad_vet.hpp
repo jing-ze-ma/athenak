@@ -1245,6 +1245,31 @@ class RadiationVet {
   };
   ScWallTab<int16_t> vgd_m3;
   ScWallTab<Real> vgd_w3;
+  // the light that leaves by a wall whose image turns the directions comes back in full:
+  // a ghost's outward directions take s times its table's sums, s of the image cell's own
+  // light once its shell is swept (inward directions are read before the outward ones are
+  // known: no factor).  s = a1.I/a2.I: a1 the wall's light less what the inward readers
+  // take, a2 what the outward ones take.  Uniform light: s = 1
+  struct ScWallFac {
+    bool on = false;        // some wall of the mesh turns the directions (every rank)
+    int n = 0;
+    // (m, k, j, side) of an own cell (k, j from 0; the wall its light leaves by: theta
+    // low, high, phi low, high): its row in a, 0 none
+    DvceArray4D<int> sl;
+    DvceArray3D<int> gs;    // (m, k, j) of a band cell: the side it reads, -1: no factor
+    Kokkos::View<Real ***, LayoutWrapper, DevMemSpace> a;   // (row, 2, n)
+    //! s of the cell with row c of a, r[d] its intensities
+    template <class Row> KOKKOS_INLINE_FUNCTION
+    Real Scale(const int c, const Row &r) const {
+      Real x = 0.0, y = 0.0;
+      for (int d = 0; d < n; ++d) {
+        x += a(c,0,d)*r[d];
+        y += a(c,1,d)*r[d];
+      }
+      return (y > 0.0) ? fmax(x, 0.0)/y : 1.0;
+    }
+  };
+  ScWallFac vgd_wf;
   DvceArray3D<int> vgd_wsl;    // (m, k, j): slot of a wall cell (ScWallUp), else 0
   DvceArray3D<int> vgd_wslw;   // w3's: fixed rays, an all-exact wall cell reads row 0
   DvceArray1D<int> vgd_wsl_l;   // (slot - 1): the wall cell's (m c3 + k) c2 + j
@@ -1630,6 +1655,10 @@ class RadiationVet {
     std::vector<double> mt;
     Real alpha = -9.0;
     double werr = 0.0;   // ScWallFlux: the worst donor sum
+    // ScWallFac: the ghosts' side, the cells (m, k, j, side), their sums (cell, 2, n)
+    std::vector<int> gs, fc;
+    std::vector<double> fa;
+    bool fon = false;
     int nwall = 0, nexact = 0, nmap = 0, nphx = 0;   // nphx: inexact phi-only wall maps
     int nthx = 0;                                     // nthx: theta-only wall maps
   };
