@@ -559,7 +559,7 @@ cells of a face by their half ranges of rays instead of choosing the donor by th
 net flux. Both are off by default. Test:
 `face_surface`.
 
-`face_in = true` (off by default, on in the four production decks) corrects the light that a *thin*
+`face_in = true` (off by default and in the four production decks) corrects the light that a *thin*
 cell sends into a
 thick neighbour. Without it the neighbour receives the mean intensity at the thin cell's centre.
 But some of those rays entered the thin cell through a side that it shares with another thick cell,
@@ -580,8 +580,9 @@ glowing opaque spheres in 3-D, over the exact value (run on GPUs):
 | 15.6 | 1.105 | 1.002 |
 | 1560 | 1.129 | 1.026 |
 
-It is second order in time and costs 6 more numbers per cell in the closure and in each of its three
-stored copies. The correction is in the
+**Known limit: not second order in time everywhere.** Beside an opaque clump on a Cartesian grid the
+measured orders fell from 1.68 to 1.08 as the steps got finer (5-byte-ray build). The key
+costs 6 more numbers per cell in the closure and in each of its three stored copies. The correction is in the
 restart file, and a restart may switch it on or off. It has no test in the suite yet.
 
 On the cubed sphere the cell centres are skewed about a lateral

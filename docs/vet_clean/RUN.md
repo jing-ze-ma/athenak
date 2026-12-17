@@ -38,9 +38,8 @@ from the defaults (the start of the log lists both).
 
 The layers, the attached cells, the damping and the start are explained in
 [SCHEME.md](SCHEME.md), sections 3 and 4. All four use 126 fixed ray directions, start with
-`star_ic_balance_pin = anchor`, `star_ic_aref_share = true` and three `star_ic_equil` rounds, set
-`face_in = true` (a thin cell shines into a thick neighbour from their face; [SCHEME.md](SCHEME.md),
-section 2),
+`star_ic_balance_pin = anchor`, `star_ic_aref_share = true` and three `star_ic_equil` rounds, leave
+`face_in` and `ray_walk` off ([SCHEME.md](SCHEME.md), section 2),
 and keep their state on the GPU (`rays_td_old = device`, `time/dt_retry_host = false`). The launch
 build has `-D Athena_VET_RAY_FLOAT=ON`. t9l62 writes its snapshots packed and, except density and
 internal energy, rounded to 14 bits (below).
