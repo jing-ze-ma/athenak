@@ -1284,7 +1284,7 @@ void RadiationVet::ScOvTable() {
     const double cell = dtx*G.dx3*SQR(std::min(lf[lr[0]], lf[lr[1]]));
     ScOvFull(cell).Add(got, area, none, ok[(q < 0) ? low(lu) : (vgd_nb1 + q)]);
     if (global_variable::my_rank != 0) {std::fill(got.begin(), got.end(), 0.0);}
-    for (int p = 0; p < 2 && T.lam[a] > 1.0 && !pol; ++p) {
+    for (int p = 0; p < 2 && (T.lam[a] > 1.0 || q >= 0) && !pol; ++p) {
       // a ray joins no cells further apart than acos(1/lam), turned light twice that;
       // phi: at the donors' latitudes; + 2: half a reader, half a donor (2 readers wide);
       // fl: how far the flat cells' corners, a reader's and a donor's, lie in the sphere
