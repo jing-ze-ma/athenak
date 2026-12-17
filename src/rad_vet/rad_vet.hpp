@@ -683,6 +683,7 @@ class RadiationVet {
   // planes (block + nmb x parity, direction, light | slopes, k, j), exit planes, the
   // shell's integer sums (mean I, light out by the sides), its cells with the band
   bool cln_strip = false;
+  bool cln_strip_w = false;     // ray_strip_w: w = exp(-min(tau_L, tau_R)) per face
   bool cln_strip_par = false;   // ray_strip_par: the source a parabola (ScStripBend)
   void ScStripSweep();
   void ScStripAlloc();
