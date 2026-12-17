@@ -680,6 +680,27 @@ RadiationVet::ScIView RadiationVet::HrTdVi() {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void TdRemake
+//! \brief the stored rays o (block rows om, lowest shell bo) into the new layout nw (tm,
+//! bn), device or pinned host memory; -1 where o holds none (keep false: anywhere)
+
+template <typename VN, typename VO>
+static void TdRemake(const VN &nw, const VO &o, const DvceArray1D<int> &tm,
+                     const DvceArray1D<int> &om, const int bn, const int bo,
+                     const bool keep) {
+  par_for("vet_hr_tdbase", DevExeSpace(), 0, tm.extent_int(0) - 1, 0,
+          nw.extent_int(1) - 1, 0, nw.extent_int(2) - 1, 0, nw.extent_int(3) - 1, 0,
+          nw.extent_int(4) - 1,
+  KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
+    if (tm(m) < 0) return;
+    const int io = i + bn - bo;
+    nw(tm(m),i,j,k,d) = (keep && io >= 0 && om(m) >= 0) ?
+                         Real(o(om(m),io,j,k,d)) : -1.0;
+  });
+  Kokkos::fence();
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrTdBase
 //! \brief before a sweep: I^n (and the stage vector) stored from shell vgd_tdb0 = lowest
 //! block cut - P (>= 0; P = ray_cut_pad, the cut the lower of the applied and wanted)
@@ -752,31 +773,14 @@ void RadiationVet::HrTdBase() {
       *a = RayArr5D();   // (no other handle holds it: not a dt_retry member)
     }
     RayArr5D nw("vet_hr_tds", ns, n1 - bn, id.nx2, id.nx3, vgd_n);
-    auto o = hold;
-    par_for("vet_hr_tdbase", DevExeSpace(), 0, nmb - 1, 0, n1 - bn - 1, 0, id.nx2 - 1, 0,
-            id.nx3 - 1, 0, vgd_n - 1,
-    KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
-      if (tm(m) < 0) return;
-      const int io = i + bn - bo;
-      nw(tm(m),i,j,k,d) = (keep && io >= 0 && om(m) >= 0) ?
-                           Real(o(om(m),io,j,k,d)) : -1.0;
-    });
-    Kokkos::fence();   // (hold is reused by the next array)
+    TdRemake(nw, hold, tm, om, bn, bo, keep);
     *a = nw;
   }
   hold = HPin();
   if (oh) {   // I^{n-1} on the host: re-made there
     HPin nh(Kokkos::view_alloc("vet_hr_tdoh", Kokkos::WithoutInitializing), ns, n1 - bn,
             id.nx2, id.nx3, vgd_n);
-    auto o = vgd_tdoh;
-    par_for("vet_hr_tdbaseh", DevExeSpace(), 0, nmb - 1, 0, n1 - bn - 1, 0, id.nx2 - 1, 0,
-            id.nx3 - 1, 0, vgd_n - 1,
-    KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
-      if (tm(m) < 0) return;
-      const int io = i + bn - bo;
-      nh(tm(m),i,j,k,d) = (io >= 0 && om(m) >= 0) ? Real(o(om(m),io,j,k,d)) : -1.0;
-    });
-    Kokkos::fence();
+    TdRemake(nh, vgd_tdoh, tm, om, bn, bo, true);
     vgd_tdoh = nh;
   } else {
     vgd_tdohv = false;   // (its host copy, if any, is in the old layout)
