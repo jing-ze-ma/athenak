@@ -286,7 +286,7 @@ Notes on the results of this release:
   radiation momentum is its face momenta (`LzTotal`).
 - **Layout.** Tile mode gives bit-identical results for every layout of whole-tile
   MeshBlocks with one MeshBlock along x1 and x2 (theta): 1 x 2 (along phi) is identical.
-  2 x 2 differs after 8 cycles by a few 1e-11 relative (maxrel_2x2 3.9e-11 on CPU and H200, bound 1e-8): splitting theta puts ray walls (mirror or vacuum) inside the mesh,
+  2 x 2 differs after 8 cycles by a few 1e-11 relative (maxrel_2x2 3.9e-11 on CPU and H200 in double; 8e-9 to 2e-8 with float rays, bound 6e-8, their round-off): splitting theta puts ray walls (mirror or vacuum) inside the mesh,
   which is outside the tile guarantee, so the test bounds that difference instead of
   requiring 0.
   The `dfl` pair covers the stage-2 outflow limiter: under the SDIRK2 stages the u0
