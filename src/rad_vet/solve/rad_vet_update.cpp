@@ -280,12 +280,13 @@ void RadiationVet::WriteBack() {
                                                  u0.extent_int(3), u0.extent_int(4));
   // merged lateral groups (merge_lat_one): the books of one cell, as the solve's rows:
   // the group's momentum change (CLW_DM) and the means of its work, reference work,
-  // kinetic gain, flux level |F|/c and external source (mlb 0..4)
+  // kinetic gain, flux level |F|/c and external source (mlb 0..4); mlb 5 less its mean 6:
+  // what makes the new eint one value in the group (its sum unchanged)
   const bool ml = feedback && !x.vzero && MlatSolve();
   auto mfi = ml ? pmy_pack->phydro->pmlat->fi : DvceArray2D<int>();
   DvceArray5D<Real> mlb;
   if (ml) {
-    mlb = ScratchView<DvceArray5D<Real>>("cln_mlb", nmb1 + 1, 5, u0.extent_int(2),
+    mlb = ScratchView<DvceArray5D<Real>>("cln_mlb", nmb1 + 1, 7, u0.extent_int(2),
                                          u0.extent_int(3), u0.extent_int(4));
     const int iu = pmy_pack->phydro->pmlat->imax_loc;
     SolveFor("cln_mlb0", nmb1, ks, ke, js, je, is, iu,
@@ -305,7 +306,9 @@ void RadiationVet::WriteBack() {
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const SolveArgs &x = *px;
       const Real d = uh(m,IDN,k,j,i);
-      Real pg[3], rf[3], wk = 0.0, wr = 0.0, kg = 0.0;
+      Real p[3], pg[3], rf[3], wk = 0.0, wr = 0.0, kg = 0.0;
+      GasMomentum(x, uh, m, k, j, i, p);
+      const Real ke = 0.5*(SQR(p[0]) + SQR(p[1]) + SQR(p[2]))/d;
       FaceFrameGasMomentum(x, uh, m, k, j, i, pg);
       RefForce(x, fref, fr, aref, d, m, k, j, i, rf);
       for (int n = 0; n < 3; ++n) {
@@ -320,8 +323,11 @@ void RadiationVet::WriteBack() {
       mlb(m,3,k,j,i) = sqrt(SQR(x.fcell(m,0,k,j,i)) + SQR(x.fcell(m,1,k,j,i)) +
                             SQR(x.fcell(m,2,k,j,i)))/x.c;
       mlb(m,4,k,j,i) = eso ? es(m,k,j,i) : 0.0;
+      mlb(m,5,k,j,i) = mlb(m,6,k,j,i) = kg - GasEint(x, uh, ke, m, k, j, i);
     });
-    for (int n = 0; n < 5; ++n) MlatMean(mlb, n);
+    for (int n = 0; n < 7; ++n) {
+      if (n != 5) MlatMean(mlb, n);
+    }
   }
   // (prb, clean_wb_fct's probe: no side effects, each cell's E without its face
   // transport, e + qf, into cln_wbfp 3 for WbFct, before the cells' write-back)
@@ -428,6 +434,7 @@ void RadiationVet::WriteBack() {
         ToHydroFrame(x, m, k, j, i, dy);
         GasChange(x, m, k, j, i, dy, dh);
       }
+      if (mg1 && !prb) uh(m,IEN,k,j,i) += mlb(m,5,k,j,i) - mlb(m,6,k,j,i);
       for (int n = 0; n < 3 && !prb; ++n) uh(m,IM1+n,k,j,i) += dh[n];
       // gas energy: exactly what the radiation gives up besides its flux divergence, so
       // total energy changes only by the face fluxes
