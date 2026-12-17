@@ -882,7 +882,7 @@ int RadiationVet::SolveBiCGStab() {
   // Eisenstat-Walker forcing (choice 2, safeguarded) on |r0|, the Newton residual of the
   // pass in the budget's norm
   if (bud && cln_ewr < -2.5) {
-    tol = 0.1*cln_bmax;
+    tol = (std::getenv("RV_LT") ? std::atof(std::getenv("RV_LT")) : 0.1)*cln_bmax;
     // at least a factor 10 below the start, which a quiet surface leaves below 0.1
     // newton_conv_max (0 iterations, and a time error of 0)
     tol = fmin(tol, 0.1*fmax(rmx, cln_tol_nl));
@@ -894,9 +894,13 @@ int RadiationVet::SolveBiCGStab() {
       if (0.9*SQR(cln_eta) > 0.1) eta = fmax(eta, 0.9*SQR(cln_eta));
       eta = fmin(eta, 0.1);
     }
+    // TEST (L5): RV_EW the forcing's cap, RV_LT the linear floor over newton_conv_max
+    static const Real ewc = std::getenv("RV_EW") ? std::atof(std::getenv("RV_EW")) : 0.1;
+    static const Real ltc = std::getenv("RV_LT") ? std::atof(std::getenv("RV_LT")) : 0.1;
+    eta = fmin(eta, ewc);
     cln_ewr = r0;
     cln_eta = eta;
-    tol = fmax(eta*r0, 0.1*cln_tolb);
+    tol = fmax(eta*r0, ltc*cln_tolb);
   }
   // not with the budget: also
   // require max_i |r_i|/(a_i E_i) <= cnorm, a_i the diagonal, E_i the max of E^k and |X|
