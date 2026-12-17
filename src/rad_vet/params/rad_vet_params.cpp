@@ -247,6 +247,12 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // surface, not from its centre (SurfaceFace)
     auto named = [&](const char *key) {return pin->DoesParameterExist("rad_vet",key);};
     if (named("face_surface")) cln_fsf = pin->GetBoolean("rad_vet","face_surface");
+    // closure_line_reach (read only when named; default 2, the most dt may grow in a
+    // step; 1.5 before): how many set spacings ahead the closure line reaches
+    if (named("closure_line_reach")) {
+      cln_reach = pin->GetReal("rad_vet","closure_line_reach");
+      if (!(cln_reach >= 1.0)) RadVetFatal("<rad_vet>/closure_line_reach must be >= 1");
+    }
     // advect_cross_share = face | cell (read only when named): FaceCross in the face's
     // share (1 - w)(1 - theta), as a E, or at the cells' shares of the step (first order
     // in time at 0 < w < 1)

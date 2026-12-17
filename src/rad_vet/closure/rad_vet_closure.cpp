@@ -55,7 +55,7 @@ void RadiationVet::StageClosure() {
 //! sdirk2: stage 1 the line through the last two steps' stage-1 sets, stage 2 the line
 //! through the last and this step's (closure_one = late: stage 1's line to t^{n+1}): a
 //! time difference of two converged sets of one kind
-//! (not a backward-Euler set, not across a ring reset), reaching at most kLineReach set
+//! (not a backward-Euler set, not across a ring reset), reaching at most cln_reach set
 //! spacings ahead, else the latest set is held. The line's weight is halved until the
 //! ray-holding cells' extrapolates are realisable, the fewest halvings taken over a scope
 //! (closure_line_scope: 0 the mesh, 1 each cell, 2 each x1 shell; at no halving the line
@@ -76,7 +76,7 @@ void RadiationVet::ClosureExtrap() {
   // the solve before the sweep, whose E and F are the rays' source (stage 1's closure
   // would be (1 - g) dt too old: first order in thin moving gas)
   const bool use2 = t2_solve == VET_T2S_STAGE2 && !usec && HrTdLate2() &&
-                    cln_to < cln_tn && time + dt - cln_tn <= kLineReach*(cln_tn - cln_to);
+                    cln_to < cln_tn && LineReaches(time + dt, cln_tn, cln_to);
   if (t2_solve == VET_T2S_STAGE2 && !usec && !use2) return;
 
   // a new step: the last stage-1 set (before t^n+1) becomes t^n's, t^n's moves to
@@ -134,7 +134,7 @@ void RadiationVet::ClosureExtrap() {
   }
   // stage 1: the line through the last two stage-1 sets (no hold of a step-old set)
   const bool use1 = t2_solve == VET_T2S_STAGE1 && shifted && pok && tprev < cln_tn &&
-                    ts - cln_tn <= kLineReach*(cln_tn - tprev);
+                    LineReaches(ts, cln_tn, tprev);
   const bool line = (stage && usec) || use1 || use2;
   if (use1) cln_used1 = true;
   if (t2_solve == VET_T2S_STAGE1) cln_to = use1 ? tprev : 1.0e300;

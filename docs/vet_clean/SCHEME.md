@@ -1020,7 +1020,8 @@ $I_*$ is set to 0 where it would be negative. The moments of this sweep are the 
 swept intensities become $I^{n+1}$ and $I^n$ becomes the older level. A step that is retried
 never overwrites them.
 
-The line in stage 1 has two safeguards. It reaches at most 1.5 step lengths ahead, else the newest
+The line in stage 1 has two safeguards. It reaches at most 2 step lengths ahead (the most the
+time step may grow at once, so a step after a retry is one as any other), else the newest
 moments are held. Where the extended moments are not possible for any positive intensity, its
 slope is halved, shell by shell, until they are.
 

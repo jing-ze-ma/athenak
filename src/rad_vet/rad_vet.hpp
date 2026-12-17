@@ -801,9 +801,15 @@ class RadiationVet {
   bool ClosureRedo();
   void ClosureRedoSet();
   bool cln_cand_be = false;     // the step that made cln_mc ended with backward Euler
-  // the closure line reaches at most this many set spacings ahead (consecutive steps,
-  // dt growth); farther (a backward-Euler set's spacing g dt) it holds
-  static constexpr Real kLineReach = 1.5;
+  // the closure line reaches at most this many set spacings ahead: 2, the most dt may
+  // grow in a step (Mesh::NewTimeStep, dt_retry's regrowth), so a step after a retry is
+  // one as any other; farther (a backward-Euler set's spacing g dt) it holds
+  Real cln_reach = 2.0;        // closure_line_reach
+  bool LineReaches(const Real ts, const Real tb, const Real ta) const {
+    // (the times' round-off: dt doubled exactly counts as 2)
+    const Real tol = 16.0*std::numeric_limits<Real>::epsilon()*std::abs(ts);
+    return ts - tb <= cln_reach*(tb - ta) + tol;
+  }
   static constexpr int kLineHalvings = 8;   // the closure line's halvings: then hold
   int cln_line_scope = 2;       // the halvings' scope: 0 mesh, 1 cell, 2 x1 shell
   bool cln_scope_said = false;  // (the scope that ran, printed once)
