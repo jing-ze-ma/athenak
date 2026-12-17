@@ -408,6 +408,27 @@ void RadiationVet::RayFaceSums() {
     });
     GhostFill(cln_fvi, doff, n);
   }
+  // the walls that turn the set: the factors of the wall cells (ScWallFac) with their
+  // ghosts, by side; a seam face's incoming outward beams take them
+  const bool wfo = vgd_wf.on;
+  DvceArray5D<Real> wf_;
+  auto gs_ = vgd_wf.gs;
+  auto br_ = vgd_mrt.c;
+  if (wfo) {
+    wf_ = DvceArray5D<Real>("cln_gd_wf", nmb1 + 1, 4, cs.extent_int(2), cs.extent_int(3),
+                            cs.extent_int(4));
+    Kokkos::deep_copy(DevExeSpace(), wf_, 1.0);
+    if (vgd_wf.sl.is_allocated()) {
+      auto c_ = vgd_wsc;
+      const ScWallFac wf = vgd_wf;
+      par_for("cln_gd_wfs", DevExeSpace(), 0, nmb1, 0, 3, ks, ke, js, je, is, ie,
+      KOKKOS_LAMBDA(const int m, const int s, const int k, const int j, const int i) {
+        const int r = wf.sl(m,k-ks,j-js,s);
+        if (r > 0) {wf_(m,s,k,j,i) = wf.Scale(r, ScDirRow(vi_, m, k+ok, j+og, i));}
+      });
+    }
+    GhostFill(wf_, 0, 4, true, 0, 1);
+  }
   auto inten = [=] KOKKOS_FUNCTION (const int m, const int d, const int k, const int j,
                                     const int i) {
     return gl ? gi(m,d,k,j,i) : fi_(m,doff+d,k,j,i);
@@ -461,6 +482,9 @@ void RadiationVet::RayFaceSums() {
     for (int t = 0; t < m3_.nt; ++t) {
       v += w3_(m,kl+ok,jl+og,d,t)*inten(m, m3_(m,kl+ok,jl+og,d,t), kl, jl, i);
     }
+    if (wfo && gs_(m,kl+ok,jl+og) >= 0 && br_(m,kl+ok,jl+og,d) != 0) {
+      v *= wf_(m,gs_(m,kl+ok,jl+og),kl,jl,i);
+    }
     return f*v;
   };
   // vet_gd_wall_sym / vet_gd_theta_seam_sym: a seam face's sums q averaged with those
@@ -498,6 +522,10 @@ void RadiationVet::RayFaceSums() {
       for (int t = 0; t < m3_.nt && !(f > 0.0); ++t) {
         const int r = m3_(m,kl+ok,jl+og,dm,t);
         v += w3_(m,kl+ok,jl+og,dm,t)*inten(m, p ? mi_(r) : mz_(r), k, j, i);
+      }
+      // (the other side's ghost: this cell's light, by the wall it lies at)
+      if (wfo && !(f > 0.0) && gs_(m,kl+ok,jl+og) >= 0 && br_(m,kl+ok,jl+og,dm) != 0) {
+        v *= wf_(m,2*p,k,j,i);
       }
       const Real w = dir_(d,3)*f*v;
       s[0] += w;

@@ -65,6 +65,7 @@ struct ScOvRd {
   decltype(RadiationVet::vgd_m3) m3;
   decltype(RadiationVet::vgd_w3) w3;
   bool wint;
+  RadiationVet::ScWallS ws;   // (walls that turn the set: outward light's factor)
   //! f(at, direction, weight) for every band value that the read takes
   template <class F> KOKKOS_INLINE_FUNCTION
   void Reads(const int m, int d, int kk, const int jj, const F &f) const {
@@ -86,9 +87,11 @@ struct ScOvRd {
   void One(const int m, const int d, const int kk, const int jj, const Real x,
            const F &f) const {
     const ScOvAt a = bd(m, kk, jj);
+    // (a value from another rank has it already)
+    const Real y = (ws.on && a.wall && !a.sent) ? x*ws(m, kk, jj, d, a.b, a.k, a.j) : x;
     for (int z = 0; z < ((a.wall && wint) ? m3.nt : 1); ++z) {
       f(a, !a.wall ? d : (wint ? m3(m,kk,jj,d,z) : mp(m,kk,jj,d)),
-        (a.wall && wint) ? x*w3(m,kk,jj,d,z) : x);
+        (a.wall && wint) ? y*w3(m,kk,jj,d,z) : y);
     }
   }
   KOKKOS_INLINE_FUNCTION

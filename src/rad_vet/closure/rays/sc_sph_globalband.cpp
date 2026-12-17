@@ -120,6 +120,7 @@ void RadiationVet::ScGlobalBandInit() {
   std::map<int, std::vector<std::vector<int>>> sb, rb;
   // source cell's global (J, K) per send / receive entry (compact keep test, both sides)
   std::map<int, std::vector<std::vector<int>>> sbj, rbj;
+  std::map<int, std::vector<std::vector<int>>> sbw;   // (send: the walls it crosses)
   for (int gr = 0; gr < ngb; ++gr) {
     const int rr = pm->rank_eachmb[gr];
     for (int kk = 0; kk < c3w; ++kk) {
@@ -161,6 +162,14 @@ void RadiationVet::ScGlobalBandInit() {
           auto &vj = sbj[rr];
           if (vj.empty()) {vj.resize(w + 1);}
           vj[d].insert(vj[d].end(), {jg, kg, tw});
+          // (more than one width away, as ScWallFac's gs: none)
+          const int wt = (jr < 0) ? 1 : ((jr >= nr2) ? -1 : 0);
+          const int wp = (kr < 0) ? 1 : ((kr >= nr3) ? -1 : 0);
+          const bool far = vgd_pol || jr < -nr2 || jr >= 2*nr2 || kr < -nr3 ||
+                           kr >= 2*nr3;
+          auto &vw = sbw[rr];
+          if (vw.empty()) {vw.resize(w + 1);}
+          vw[d].insert(vw[d].end(), {far ? 0 : wt, far ? 0 : wp});
         }
       }
     }
@@ -197,7 +206,7 @@ void RadiationVet::ScGlobalBandInit() {
   vgd_cspm.assign(np, 0);
   vgd_gdsn.assign(w + 1, std::vector<int>(np, 0));
   vgd_gdrn.assign(w + 1, std::vector<int>(np, 0));
-  std::vector<int> sl, rl, sd, rd, sj, rj;
+  std::vector<int> sl, rl, sd, rd, sj, rj, sw;
   for (int p = 0; p < np; ++p) {
     const int rk = vgd_csprk[p];
     vgd_csps[p] = static_cast<int>(sl.size()/3);
@@ -209,6 +218,8 @@ void RadiationVet::ScGlobalBandInit() {
         sd.insert(sd.end(), v.size()/3, d);
         const auto &vj = sbj[rk][d];
         sj.insert(sj.end(), vj.begin(), vj.end());
+        const auto &vw = sbw[rk][d];
+        sw.insert(sw.end(), vw.begin(), vw.end());
       }
       if (rb.count(rk)) {
         const auto &v = rb[rk][d];
@@ -287,6 +298,12 @@ void RadiationVet::ScGlobalBandInit() {
     const int n = vgd_n;
     RV_REALLOC(vgd_gbjs, std::max(vgd_csnsnd, 1), 3);
     RV_REALLOC(vgd_gbjr, std::max(vgd_csnrcv, 1), 3);
+    RV_REALLOC(vgd_gbsw, std::max(vgd_csnsnd, 1), 2);
+    {
+      auto w_h = Kokkos::create_mirror_view(vgd_gbsw);
+      for (int e = 0; e < 2*vgd_csnsnd; ++e) {w_h(e/2,e%2) = sw[e];}
+      Kokkos::deep_copy(vgd_gbsw, w_h);
+    }
     {
       auto a_h = Kokkos::create_mirror_view(vgd_gbjs);
       for (int e = 0; e < 3*vgd_csnsnd; ++e) {a_h(e/3,e%3) = sj[e];}
@@ -426,6 +443,15 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
   auto R_ = vgd_csrl;
   auto fs_ = vgd_gbfs;
   auto fr_ = vgd_gbfr;
+  // a value of send entry e, direction v: times its wall's factor (outward)
+  const ScWallS wS = ScWallSc();
+  const bool wo = wS.on && !inw, wph = vgd_wf.ph;
+  auto sw_ = vgd_gbsw;
+  auto val = [=] KOKKOS_FUNCTION (const int e, const int v) -> Real {
+    const Real x = a_(S_(e,0),v,S_(e,1),S_(e,2),i);
+    return wo ? Real(x*wS.s(wS.Row(S_(e,0), S_(e,1), S_(e,2), v, sw_(e,0), sw_(e,1),
+                                   wph))) : x;
+  };
   const int nmx = std::max(ns, nr);
   // vgd_raw: kept lists and bounds per (shell, pass, depth) of the current direction
   // set, made at the first exchange; pack / unpack run over kept values only
@@ -686,7 +712,7 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
       if (p == np_ || !((ok >> p) & 1u)) {return;}
       const int e = ls_(o)/nv;
       reinterpret_cast<Real *>(prb(p))[par*phalf(p) + poff(p) + o - b0.v[p]] =
-          a_(S_(e,0),ls_(o) - e*nv,S_(e,1),S_(e,2),i);
+          val(e, ls_(o) - e*nv);
     };
     auto up = KOKKOS_LAMBDA(const int o) {
       int p = 0;
@@ -750,14 +776,14 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
                          Kokkos::RangePolicy<>(DevExeSpace(), 0, cb[4*np]),
     KOKKOS_LAMBDA(const int o) {
       const int e = ls_(o)/nv;
-      sb_(o) = a_(S_(e,0),ls_(o) - e*nv,S_(e,1),S_(e,2),i);
+      sb_(o) = val(e, ls_(o) - e*nv);
     });
   } else if (ns > 0 && !vgd_raw) {
     par_for("vet_vgdgb_pack", DevExeSpace(), 0, ns - 1, 0, nv - 1,
     KOKKOS_LAMBDA(const int e, const int v) {
       const size_t q = static_cast<size_t>(e)*nv + v;
       if (fs_(q + 1) == fs_(q)) {return;}
-      sb_(fs_(q)) = a_(S_(e,0),v,S_(e,1),S_(e,2),i);
+      sb_(fs_(q)) = val(e, v);
     });
   }
   // lean: wait for the pack alone (an event on the sweep's stream, not a fence)
