@@ -1573,6 +1573,29 @@ def t_order_time_mid(c):
                             'hydro/rsolver': 'hllc'})
 
 
+def t_order_time_w(c):
+    """order_time_mid's deck (kappa_s 0.8, dynamic gas) with the weight w of the kinetic
+    share HELD at 0, 0.3 and 1 in every face: its own value is 0 there, so no other
+    smooth test sees the kinetic share's order in time.  w = smoothstep((g - c0)/(c1 -
+    c0)), g in 0 ... 1: thresholds far outside hold it.  dt 1/128 ... 1/2048 as
+    order_time; cycles: the rungs whose cycle count is not 1/dt (an extra rounding step
+    spoils the last orders)."""
+    d0, out = c.dir, {'cycles': 0}
+    for tag, c0, c1 in (('w0', 2.0, 3.0), ('w03', -363257491.09, 636742508.91),
+                        ('w1', -3.0, -2.0)):
+        c.dir = os.path.join(d0, tag)
+        r = t_order_time(c, {'rad_vet/kappa_s': 0.8,
+                             'rad_vet/closure_w_c0': c0,
+                             'rad_vet/closure_w_c1': c1}, fine=True)
+        out.update({'%s_%s' % (k, tag): v for k, v in r.items()
+                    if not k.startswith('order2')})
+        for d in glob.glob(os.path.join(c.dir, 'dt*')):
+            n = vett.last_bin(d, 'vet')['cycle']
+            out['cycles'] += int(n != round(1.0/float(os.path.basename(d)[2:])))
+    c.dir = d0
+    return out
+
+
 def t_order_space_d(c, ks):
     """SPACE ladder on deck D (sp shell, Marshak walls, 3-D): nx1 32, 64, 128 with nx2 =
     nx3 = nx1/4 (one MeshBlock), periodic theta, lat_amp 0, dynamic gas (hllc), dt fixed
@@ -4492,6 +4515,7 @@ TESTS = [  # name, function, in --quick
     ('order_time', t_order_time_fine, True),
     ('order_time_mixed', t_order_time_mixed, False),
     ('order_time_mid', t_order_time_mid, False),
+    ('order_time_w', t_order_time_w, False),
     ('order_thick', t_order_thick, False),
     ('order_space_mid', t_order_space_mid, False),
     ('order_thin_shell', t_order_thin_shell, False),

@@ -1704,5 +1704,22 @@
     0.1
    ]
   }
+ },
+ "order_time_w": {
+  "_about": "order_time_mid with the kinetic weight w held at 0, 0.3, 1 (P8, BLEND 12-16: F order 1.00 at w 0.3 and 1). Same bar as order_time, every pair",
+  "min": {
+   "order_E_w0": 1.95,
+   "order_F_w0": 1.95,
+   "order_T_w0": 1.95,
+   "order_E_w03": 1.95,
+   "order_F_w03": 1.95,
+   "order_T_w03": 1.95,
+   "order_E_w1": 1.95,
+   "order_F_w1": 1.95,
+   "order_T_w1": 1.95
+  },
+  "max": {
+   "cycles": 0
+  }
  }
 }
