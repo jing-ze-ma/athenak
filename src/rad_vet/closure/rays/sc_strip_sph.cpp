@@ -21,6 +21,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -204,6 +205,7 @@ void RadiationVet::ScStripShells() {
   auto gj_ = T.gj;
   const int gj0 = T.gj0;
   // I^n of direction d on band cell (k, j) of shell ii; false: none
+  const Real rnd = 64.0*std::numeric_limits<Real>::epsilon() + 4.0*kRayRound;
   auto old = KOKKOS_LAMBDA(const int m, const int d, const int kk, const int jj,
                            const int ii, Real &v, const bool rate) {
     bool on = true, any = false;
@@ -219,7 +221,9 @@ void RadiationVet::ScStripShells() {
                      Real(tdk.a(ms,it - tdk.b,a.j - wb,a.k - wb,e)) : none;
       any = true;
       if (!(y < lim)) {
-        z += wt*(rate ? tq*(y - vi_(a.b,e,a.k,a.j,ii)) : y);
+        const Real u = vi_(a.b,e,a.k,a.j,ii), c = y - u;
+        // (a change at round-off is none: a tiny step's q made noise of it)
+        z += wt*(rate ? ((fabs(c) > rnd*fmax(fabs(y), fabs(u))) ? tq*c : 0.0) : y);
       } else if (wt != 0.0) {
         on = rate;   // (a rate of 0: light that is taken as steady)
       }
