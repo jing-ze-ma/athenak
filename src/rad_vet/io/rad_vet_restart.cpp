@@ -169,16 +169,15 @@ int RadiationVet::Time2RstBytes(const int ch) {
 }
 
 // wb_level's tables (fref_te, fref_ts) in every MeshBlock's channel of cln_fref_set, from
-// its first cell on: 1 (set), - their length, the dt of the reference held, fref_rate,
-// te, ts; a block too small for them holds the 1 alone (the first step keeps the file's
-// reference)
+// its first cell on: 1 (set), - their length, the dt of the reference held (- dt: no rate
+// yet, fref_rate), te, ts; a block too small for them holds the 1 alone (the first step
+// keeps the file's reference)
 std::vector<Real> RadiationVet::FrefTabPack(const size_t nmax) const {
   std::vector<Real> t(1, 1.0);
   const size_t n = fref_te.size();
-  if (n == 0 || 4 + 2*n > nmax) return t;
+  if (n == 0 || 3 + 2*n > nmax) return t;
   t.push_back(-static_cast<Real>(n));
-  t.push_back(fref_tda);
-  t.push_back(fref_rate ? 1.0 : 0.0);
+  t.push_back(fref_rate ? fref_tda : -fref_tda);
   t.insert(t.end(), fref_te.begin(), fref_te.end());
   t.insert(t.end(), fref_ts.begin(), fref_ts.end());
   return t;
@@ -190,13 +189,13 @@ void RadiationVet::FrefTabSet(const HostArray4D<Real> &w) {
   auto at = [&](const int n) {return w(0,n/(n2*n1),(n/n1)%n2,n%n1);};
   if (!(at(1) < 0.0)) return;
   const int n = static_cast<int>(std::lround(-at(1)));
-  fref_tda = at(2);
-  fref_rate = at(3) > 0.5;
+  fref_tda = fabs(at(2));
+  fref_rate = at(2) > 0.0;
   fref_te.resize(n);
   fref_ts.resize(n);
   for (int q = 0; q < n; ++q) {
-    fref_te[q] = at(4 + q);
-    fref_ts[q] = at(4 + n + q);
+    fref_te[q] = at(3 + q);
+    fref_ts[q] = at(3 + n + q);
   }
 }
 
