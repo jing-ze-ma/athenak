@@ -127,10 +127,10 @@ floorcap_v = 2.0e7
 # recombination) makes the plain redo a period-2 that never settles (needs a binary with the key)
 closure_redo_relax = 0.25
 vet_gd_halo_ipc = false
-vet_gd_rotate_dt = 2.2e4
 c_light = 2.99792458e10
 arad = 1.583122e-46
-vet_gd_gl_nmu = 10
+# geodesic set, 162 directions, fixed: 1/2 to 1/3 of 10 x 12's false lateral flux above tau = 1
+vet_gd_geo = 4
 temp_unit_kelvin = 1.202724e-8
 e_floor = 1.0e-4
 implicit_flux_x1min = 1.754459175000e+13
