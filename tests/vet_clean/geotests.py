@@ -343,19 +343,25 @@ def time_order(c, g, n=16):
 def order_face_in(c, g='cart', n=16):
     """time order of face_in itself (on), beside an opaque sphere of 14 depths a cell, at
     the small steps where a first-order rest shows: dt = T/32 ... T/512; raises: the cells
-    whose E the floor raised (an order measured over raises is none)."""
+    whose E the floor raised (an order measured over raises is none); acts: the light that
+    face_in takes off the thin gas (off - on, over on; the order of a dead switch is
+    none)."""
     f, raises = [], 0
-    for m in (32, 64, 128, 256, 512):
-        _, e, chi, _, d = objects(c, g, 'dt%d' % m, {
-            'rad_vet/face_in': 'true', 'rad_vet/hrflux_rays_td_init': 'static'},
-            n, [(CENTRE, 0.11, 375.0, 1.0)], m, 0.28/CL)
+    for m in (0, 32, 64, 128, 256, 512):
+        _, e, chi, _, d = objects(c, g, 'dt%d' % m if m else 'off', {
+            'rad_vet/face_in': 'true' if m else 'false',
+            'rad_vet/hrflux_rays_td_init': 'static'},
+            n, [(CENTRE, 0.11, 375.0, 1.0)], m or 32, 0.28/CL)
+        if not m:
+            off = e[chi < 1e-3].sum()
+            continue
         f.append(e[chi < 1e-3])
         with open(d + '/run.log', errors='replace') as fp:
             raises += int(float(re.search(r'E floor raises cell-solves=(\S+)',
                                           fp.read()).group(1)))
     e = [float(np.abs(a - b).sum()/np.abs(b).sum()) for a, b in zip(f, f[1:])]
     return {'err': e, 'order': [float(np.log2(a/b)) for a, b in zip(e, e[1:])],
-            'raises': raises}
+            'raises': raises, 'acts': float(off/f[0].sum() - 1)}
 
 
 # ---- a diffusing pulse in thick gas, at rest and advected ------------------------------

@@ -1661,7 +1661,8 @@
  "order_face_in": {
   "_about": "second order in time is required of every part of the scheme; no E floor raises. FAILS on e4eff16aa (-0.01 0.68 0.10): open, face_in is off in the launch decks",
   "min": {
-   "order": 1.9
+   "order": 1.9,
+   "acts": 0.05
   },
   "equal": {
    "raises": 0
