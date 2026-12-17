@@ -642,7 +642,9 @@ equatorial mirror stops with the FATAL).
 The restart file carries the full scheme state (stage slope, cell and face fluxes, the rays'
 intensities, closure history, ray cut, ledger), so N steps straight and N/2 steps, a restart and N/2 more are identical.
 A dt retry restores a full cycle checkpoint, so a retry at the same dt repeats the step
-exactly. The restart file also records every key, and a restart uses the recorded value
+exactly. Limit: where the rejected attempt raised the ray cut by more than 2 `ray_cut_pad` (32)
+shells, the old light of the shells it dropped is gone; if the retry sweeps them, they start from
+the steady value. The restart file also records every key, and a restart uses the recorded value
 (see the restart rule in [KEYS.md](KEYS.md)).
 
 Test: `restart_sp`, `restart_cs`, `dt_retry` (difference 0).

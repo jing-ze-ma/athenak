@@ -118,6 +118,10 @@ RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
     if (!(cln_rcut_r > 0.0 && cln_rcut_r <= 1.0)) {
       RadVetFatal("<rad_vet>/ray_cut_r must be in (0, 1]");
     }
+    if (cln_builds == 1 && !cln_late) {   // (vgd_y1c keeps the first cut's shells)
+      RadVetFatal("<rad_vet>/closure_one = early: not with the ray cut (3-D spherical "
+                  "polar), which moves; name late (the default)");
+    }
     // the time-dependent ray arrays' margin below the cut
     cln_rcut_pad = std::max(pin->GetOrAddInteger("rad_vet","ray_cut_pad",16), 0);
     // a thick cell (chi dr >= ray_cut_thick) asks for no rays by its R (0 off; the thick

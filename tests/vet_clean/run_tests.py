@@ -3293,7 +3293,8 @@ def t_key_fatal(c):
     wb_dirs = all, ix2_bc = polar without use_polar_boundary, the key off spherical polar,
     wb_rho without wellbalance_dynamic, <mhd>/fofc_rsolver = hlle without fofc,
     polar_emf_diss without a polar boundary, dt_retry_views = all on the cubed sphere,
-    face_donor_both without face_surface; a removed key named, even at the value the one
+    face_donor_both without face_surface, closure_one = early with the ray cut (3-D
+    spherical polar); a removed key named, even at the value the one
     scheme runs (rm_closure: face_closure = trunk, rm_average: face_average = depth), or
     at another value than the one it runs (rm_lz: lz_return = star).
     The accepted value runs (same: reconstruct = plm named vs not named, hst and
@@ -3322,6 +3323,8 @@ def t_key_fatal(c):
              'the key was removed'),
             ('donor_alone', 'shell_sp', {'rad_vet/face_donor_both': 'true'},
              'face_donor_both'),
+            ('early_cut', 'shell_sp', {'rad_vet/closure_one': 'early'},
+             'closure_one'),
             ('emf_diss', 'mhd_noise', {'mhd/polar_emf_diss': 'true'}, 'polar_emf_diss'),
             ('views_cs', 'shell_cs', {'rad_vet/advect_face': 'mean',
                                       'time/dt_retry': 'true',
