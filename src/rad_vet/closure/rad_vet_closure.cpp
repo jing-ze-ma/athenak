@@ -870,6 +870,7 @@ bool RadiationVet::ClosureRedo() {
       FrefMeasure(fref_te);
     }
     fref_ts.assign(fref_te.size(), 0.0);
+    fref_try = true;   // (at the redo's own end time: no rate from the two)
   }
   cln_redo_n += 1;
   return true;

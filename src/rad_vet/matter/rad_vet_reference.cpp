@@ -88,10 +88,11 @@ void RadiationVet::FrefLevel(const bool end) {
       FrefMeasure(te);
     }
     fref_ts.assign(te.size(), 0.0);
-    if (fref_te.size() == te.size() && fref_tdt > 0.0) {
+    if (fref_te.size() == te.size() && fref_tdt > 0.0 && !fref_try) {
       for (size_t n = 0; n < te.size(); ++n) fref_ts[n] = (te[n] - fref_te[n])/fref_tdt;
     }
     fref_te = te;
+    fref_try = false;
     FrefApply(dt);
     return;
   }
