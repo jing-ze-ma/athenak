@@ -457,7 +457,10 @@ The order-in-time tests of the suite give second order. In space it holds where 
 optically thick, which is where a star's structure is set. In thin gas a ray enters a cell with the mean intensity over the
 part of the upwind shell that the cell covers, and this footprint sets the order.
 
-The time order is that of smooth solutions. A start out of equilibrium, for example the steady
+The time order is that of smooth solutions. Gas set moving at the start (a plume put into a star at
+rest) has an initial layer of a few seconds that the steps do not resolve: the part of the velocity
+error common to a shell is then first order near the photosphere (at most 6 cm/s at steps of 22 s), and
+second order when the run starts 3 steps later. A start out of equilibrium, for example the steady
 start in gas held at a fixed temperature, adds a first-order transient; `order_steady` avoids it
 with one shared start state.
 
