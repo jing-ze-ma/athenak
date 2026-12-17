@@ -535,8 +535,13 @@ void RadiationVet::ScInit() {
     double hs = 0.0;
     if (!slb && vgd_nb1 == 1) {   // (else every shell: full band)
       std::vector<double> r1;
-      for (int l = lo1(0); l <= indcs.ie; ++l) {r1.push_back(x1v_h(0,l));}
-      hs = ScOverlap().Lattice(r1, indcs.nx1, dx2n(), {1});
+      for (int l = lo1(0); l <= indcs.ie; ++l) {
+        r1.push_back(cln_strip ? x1f_h(0,l) : x1v_h(0,l));
+      }
+      ScOverlap T;
+      if (cln_strip) {r1.push_back(x1f_h(0,indcs.ie+1));}
+      T.face = cln_strip;
+      hs = T.Lattice(r1, indcs.nx1, dx2n(), {1});
     }
     // pass 1: the raw band, where pass 0's exact lists would clamp
     for (int pass = 0; pass < 2; ++pass) {
@@ -564,6 +569,12 @@ void RadiationVet::ScInit() {
           const bool up = (l < indcs.ie || !hi);
           // inward-pass halo of shell s serves (a) and (c), the outward-pass halo (b);
           // slab: the x1 chords to the shells below and above
+          // (ray_strip, not the slab: a strip's whole chord between the shell's faces,
+          // turned at its lower one; the slots of the shells beside it read it too: the
+          // largest depth for all, below)
+          const double f1 = x1f_h(m,l+1), f0 = x1f_h(m,l) - hs*f1;
+          const double as = (cln_strip && !slb) ?
+                            2.0*std::sqrt(std::max(f1*f1 - f0*f0, 0.0)) : 0.0;
           const double ain = slb ? (r - rlo)
                                  : 2.0*std::sqrt(std::max(r*r - rlo*rlo, 0.0));
           const double rup = up ? x1v_h(m,l+1) : r, rd = r - hs*rup;
@@ -571,7 +582,7 @@ void RadiationVet::ScInit() {
           auto cells = [&](const double a) {
             return static_cast<int>(std::ceil(slb ? a*tsl : a/(rlo*dmin))) + 2 + vgd_xr;
           };
-          const int wl = cells(std::max(ain, aout));
+          const int wl = cells(std::max(std::max(ain, aout), as));
           wneed = std::max(wneed, wl);
           // (several MeshBlocks along x1: shell l's depth over every block, all ranks)
           vgd_wsh[l] = std::max(vgd_wsh[l], std::min(wl, nmax));
@@ -607,7 +618,7 @@ void RadiationVet::ScInit() {
       // several MeshBlocks along x1, x1 periodic slab (the exit shells' bands are read
       // by the next pass), a table's reads near the poles: every shell at the full band,
       // the x1 ghosts too
-      if (vgd_nb1 > 1 || (slb && vet_x1per) || vgd_gband) {
+      if (vgd_nb1 > 1 || (slb && vet_x1per) || vgd_gband || (cln_strip && !slb)) {
         vgd_wsh.assign(c1, vgd_w);
         vgd_wsi = vgd_wsh;
         vgd_wso = vgd_wsh;

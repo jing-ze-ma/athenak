@@ -445,8 +445,10 @@ void RadiationVet::ScCsOvTable() {
   // blend of two tables costs the moments' order ~.3); true-sphere surface moments, 4
   // samples per reader edge (CSEX 2.19/1.88 vs 2.16/1.64, cost in the noise, 1|4|5 ranks
   // bitwise)
-  T.sw = true;
-  T.sq = 4;
+  // (ray_strip: every strip is walked from its own entry point, no moments)
+  T.face = cln_strip;
+  T.sw = !T.face;
+  T.sq = T.sw ? 4 : 0;
   // (with the true-sphere moments a 2x finer ratio lattice: a mixed reader's value
   // blended linearly in s^2 between two ratios errs by ~ step^2 x its curvature, which
   // grows as 1/h with the turned share sweeping a cell: O(h) at 0.25, below h^2 at 0.125)
@@ -455,22 +457,16 @@ void RadiationVet::ScCsOvTable() {
   // a level's first shell read from its x1 ghost shell, ScX1Hand, as sp's ScOvTable;
   // a layered mesh: one shell per row lf, a table per 2:1 interface, Layers, whose
   // donors on the other row ScCsOvHand reads)
-  auto x1h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmy_pack->pcoord->x1v);
   const int n1 = indcs.nx1, nl = vgd_nb1;
-  std::vector<double> r(nl*n1, 0.0);
-  for (int m = 0; m < nmb; ++m) {
-    for (int i = 0; i < n1; ++i) {r[vgd_x1lv[m]*n1 + i] = x1h(m,indcs.is+i);}
-  }
-#if MPI_PARALLEL_ENABLED
-  MPI_Allreduce(MPI_IN_PLACE, r.data(), nl*n1, MPI_DOUBLE, MPI_MAX, MPI_COMM_WORLD);
-#endif
+  const std::vector<double> r = ScOvRadii();
   std::vector<int> lf(nl), ex(nl, 0), sh(nmb, 0);
   for (int lv = 0; lv < nl; ++lv) {
     lf[lv] = pmy_pack->pmesh->LayF(lv);
     while ((1 << ex[lv]) < lf[lv]) {++ex[lv];}
   }
   const int nlf = *std::max_element(ex.begin(), ex.end()) + 1;
-  T.Ratios(r, vgd_x1lv, n1, indcs.is, x1h.extent_int(1), 0.5*M_PI/N, lf, sh, nc1);
+  T.Ratios(r, vgd_x1lv, n1, indcs.is, pmy_pack->pcoord->x1v.extent_int(1), 0.5*M_PI/N,
+           lf, sh, nc1);
   const int nt = T.nt = static_cast<int>(T.lam.size());
   for (int lv = 0; lv + 1 < nl; ++lv) {
     if (lf[lv] != lf[lv+1]) {T.fl.push_back(lv);}
@@ -708,8 +704,9 @@ void RadiationVet::ScCsOvTable() {
               << worst << ", with two doubles " << (tab[0].fine + tab[1].fine)/nr
               << " of the rows, " << T.nsw << " branches by area, across interfaces "
               << T.nl[0] << " | " << T.nl[1] << " donors, made in " << tmade
-              << " s, donors checked in " << tbuild.seconds() - tmade << " s"
-              << std::endl;
+              << " s, donors checked in " << tbuild.seconds() - tmade << " s";
+    if (T.face) {std::cout << "; light per (shell, direction) kept to " << T.wface;}
+    std::cout << std::endl;
   }
 }
 

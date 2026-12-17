@@ -29,7 +29,8 @@ namespace radvet {
 //----------------------------------------------------------------------------------------
 //! \fn void ScOverlap::Layers
 //! \brief after Ratios: one table per interface (fl: the level below it) at the two
-//! shells' own ratio, read by the shells on either side; the arguments as in Ratios
+//! shells' own ratio, read by the shells on either side (ray_strip: at ratio 1, between
+//! the two sides' cells of the one face); the arguments as in Ratios
 
 void ScOverlap::Layers(const std::vector<double> &r, const std::vector<int> &lev,
                        const int n1, const int is, const std::vector<int> &sh,
@@ -42,8 +43,8 @@ void ScOverlap::Layers(const std::vector<double> &r, const std::vector<int> &lev
   }
   for (int q = 0; q < nq; ++q) {
     const int g = (fl[q] + 1)*n1;
-    lam.push_back(r[g]/r[g-1]);
-    for (int p = 0; p < 2; ++p) {
+    lam.push_back(face ? 1.0 : (r[g]/r[g-1]));
+    for (int p = 0; p < 2 && !face; ++p) {
       auto nh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), na[p]);
       auto fh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), cf[p]);
       for (int m = 0; m < static_cast<int>(lev.size()); ++m) {

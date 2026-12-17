@@ -286,6 +286,9 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // ray_walk (read only when named, false = off): a ray's path through the side cells
     // of its own shell, with their chi and S (ScSegFinish)
     if (named("ray_walk")) cln_walk = pin->GetBoolean("rad_vet","ray_walk");
+    // ray_strip (read only when named, false = off): the rays carried from x1 face to x1
+    // face as strips; here the tables of the shells' faces (ScOverlap::face)
+    if (named("ray_strip")) cln_strip = pin->GetBoolean("rad_vet","ray_strip");
     for (auto &b : pin->block) {
       if (b.block_name != "rad_vet") continue;
       for (auto &l : b.line) {

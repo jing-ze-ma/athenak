@@ -679,6 +679,7 @@ class RadiationVet {
   bool cln_fdb = false;         // face_donor_both
   Real cln_ftd = 0.0;           // face_thick_depth (0: off)
   bool cln_walk = false;        // ray_walk
+  bool cln_strip = false;       // ray_strip: the overlap tables at the x1 faces
   bool cln_fin = false;         // face_in; _rst: the run that wrote the restart file;
   bool cln_fin_rst = false;     //   _ch: its channels per closure record (RstNq)
   int cln_fin_ch = 0;
@@ -1517,6 +1518,7 @@ class RadiationVet {
   std::vector<ScOverlap *> vgd_ovc;
   int vgd_ov_n = 0;   // tables made (the first one's report lines)
   bool ScOvKept();
+  std::vector<double> ScOvRadii() const;
   void ScOvTable();
   void ScOvFoot(const bool inw, const int i, const int iu);
   void ScOvGeo();   // (sc_overlap_sweep.cpp)

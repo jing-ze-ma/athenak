@@ -89,7 +89,8 @@ double ScOverlap::Lattice(const std::vector<double> &r, const int n1, const doub
     if (!(l > 1.0)) {ScFatal("ray_foot: the shells' radii don't increase");}
     lmx = fmax(lmx, l);
     for (int q = i; q < i1; ++q) {
-      if (lf[q/n1] == lf[(q + 1)/n1]) {smn = fmin(smn, (1.0 - 1.0/l)/(dth*lf[q/n1]));}
+      if (!face && lf[q/n1] != lf[(q + 1)/n1]) {continue;}
+      smn = fmin(smn, (1.0 - 1.0/l)/(dth*lf[q/n1]));
     }
     bool old = false;
     for (const double v : own) {old = old || same(v, l);}
@@ -127,9 +128,10 @@ void ScOverlap::Ratios(const std::vector<double> &r, const std::vector<int> &lev
     auto nh = Kokkos::create_mirror_view(na[p]);
     auto fh = Kokkos::create_mirror_view(cf[p]);
     for (int g = 0; g <= ie; ++g) {   // (all levels: the same choice on every rank)
-      const int lv = g/n1, i = is + g % n1, u = p ? (g - 1) : g;
+      const int lv = g/n1, i = is + g % n1, u = (p && !face) ? (g - 1) : g;
       if (u < lo || u >= ie) {continue;}   // (a pass's first shell)
-      if (lf[u/n1] != lf[(u + 1)/n1]) {continue;}   // (an interface: Layers)
+      // (an interface: Layers)
+      if (!face && lf[u/n1] != lf[(u + 1)/n1]) {continue;}
       const double l = r[u+1]/r[u], s = 1.0/l;
       const int f = lf[lv];
       int a = lat ? f*std::min(static_cast<int>((1.0 - s)/(f*hs)), (nl - 1)/f - 1) : 0;
@@ -138,6 +140,9 @@ void ScOverlap::Ratios(const std::vector<double> &r, const std::vector<int> &lev
       const double sa = 1.0/lam[a], sb = lat ? 1.0/lam[a+f] : 0.0;
       const double b = lat ? (sa*sa - s*s)/(sa*sa - sb*sb) : 0.0;
       use[lv*nk + a] = use[lv*nk + (lat ? (a + f) : a)] = 1;
+      // (every donor is read in full in each table: the shell's light is kept in every
+      // direction as far as its two tables' weights give its own s^2)
+      wface = fmax(wface, fabs(((1.0 - b)*sa*sa + b*sb*sb)/(s*s) - 1.0));
       for (int m = 0; m < nmb; ++m) {
         if (lev[m] != lv) {continue;}
         nh(m,i,0) = sh[m] + a*nc;
@@ -576,6 +581,29 @@ bool RadiationVet::ScOvKept() {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn std::vector<double> RadiationVet::ScOvRadii
+//! \brief the radii that the overlap tables join, over all levels along x1, the same on
+//! every rank: the shells' centres, or (ray_strip) their faces, one more
+
+std::vector<double> RadiationVet::ScOvRadii() const {
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int n1 = indcs.nx1;
+  auto xh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), cln_strip ?
+                                                pmy_pack->pcoord->xx1f :
+                                                pmy_pack->pcoord->x1v);
+  std::vector<double> r(vgd_nb1*n1 + (cln_strip ? 1 : 0), 0.0);
+  for (int m = 0; m < pmy_pack->nmb_thispack; ++m) {
+    for (int i = 0; i < n1; ++i) {r[vgd_x1lv[m]*n1 + i] = xh(m,indcs.is+i);}
+    if (cln_strip && vgd_x1lv[m] == vgd_nb1 - 1) {r.back() = xh(m,indcs.ie+1);}
+  }
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, r.data(), static_cast<int>(r.size()), MPI_DOUBLE, MPI_MAX,
+                MPI_COMM_WORLD);
+#endif
+  return r;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScOvTable
 //! \brief the table of this rank's readers, once per set (before the exact halo lists):
 //! a rotating set's new angle makes its own (the last angles' tables kept, ScOvKept)
@@ -604,17 +632,15 @@ void RadiationVet::ScOvTable() {
     ScFatal("ray_foot = overlap: 3-D wedges or the whole sphere or 2-D axisymmetric, "
             "layout_invariant, exact halo lists (3-D)");
   }
-  auto x1h = Kokkos::create_mirror_view_and_copy(HostMemSpace(),
-                                                 pmy_pack->pcoord->x1v);
-  const int is = indcs.is, ie = indcs.ie, n1 = indcs.nx1;
+  const int is = indcs.is, n1 = indcs.nx1;
   const ScLG &G = vgd_lg;
-  std::vector<double> r(vgd_nb1*n1, 0.0);
+  T.face = cln_strip;
+  std::vector<double> r = ScOvRadii();
   // (the blocks above each other along x1 share their rows: one set per column of blocks,
   // made for its first block m1; sh: from a block's codes to its column's)
   std::vector<int> lev(nmb), col(nmb), sh(nmb), m1;
   for (int m = 0; m < nmb; ++m) {
     lev[m] = vgd_x1lv[m];
-    for (int i = 0; i < n1; ++i) {r[lev[m]*n1 + i] = x1h(m,is+i);}
     auto same = [&](const int b) {
       return G.oh(b,0) == G.oh(m,0) && G.oh(b,1) == G.oh(m,1) && G.oh(b,2) == G.oh(m,2) &&
              G.oh(b,3) == G.oh(m,3);
@@ -632,9 +658,6 @@ void RadiationVet::ScOvTable() {
   for (int l = 0; pol && l < ncl; ++l) {
     cown[ck(G.oh(m1[l],2), G.oh(m1[l],1), G.oh(m1[l],0))] = l;
   }
-#if MPI_PARALLEL_ENABLED
-  MPI_Allreduce(MPI_IN_PLACE, r.data(), vgd_nb1*n1, MPI_DOUBLE, MPI_MAX, MPI_COMM_WORLD);
-#endif
   Mesh *pm = pmy_pack->pmesh;
   std::vector<int> lf(vgd_nb1);
   for (int lv = 0; lv < vgd_nb1; ++lv) {lf[lv] = pm->LayF(lv);}
@@ -663,7 +686,8 @@ void RadiationVet::ScOvTable() {
     }
     Kokkos::deep_copy(T.gj, gh);
   }
-  T.Ratios(r, lev, n1, is, x1h.extent_int(1), dtn, lf, sh, nc1, cln_rcut_lo);
+  T.Ratios(r, lev, n1, is, pmy_pack->pcoord->x1v.extent_int(1), dtn, lf, sh, nc1,
+           cln_rcut_lo);
   const int nt = T.nt = static_cast<int>(T.lam.size());
   for (int lv = 0; lv < vgd_nb1 - 1; ++lv) {
     if (lf[lv] != lf[lv+1]) {T.fl.push_back(lv);}
@@ -946,13 +970,16 @@ void RadiationVet::ScOvTable() {
   if (say) {
     std::cout << "<rad_vet> ray_foot = overlap: " << nk
               << " tables (" << (T.lat ? "lattice of" : "the shells' own")
+              << (T.face ? " faces'" : "")
               << " ratios; largest ratio - 1 " << T.lmx - 1.0 << "), " << mib
               << " MiB; cover before scaling " << worst
               << ", facet slopes dropped " << nfk[0] << " | narrowed " << nfk[1]
               << " (ranks' shells x directions)"
               << ", work arrays "
               << T.q.size()*8.0/1048576.0 << " MiB, built once in "
-              << tbuild.seconds() << " s (inside the first sweep)" << std::endl;
+              << tbuild.seconds() << " s (inside the first sweep)";
+    if (T.face) {std::cout << "; light per (shell, direction) kept to " << T.wface;}
+    std::cout << std::endl;
   }
   // (the facets lie 1/(cos cos) of a half cell out at their corners: a coarser shell's
   // reach beyond a finer one a smaller radial step above it, near its outline)
@@ -1188,7 +1215,10 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
   const int lv = vgd_hlv;
   // the donors' level lu; xi: turned light at a 2:1 interface, no slopes across a wall
   // (ScOvTable)
-  const bool gh = (i == (inw ? indcs.ie : indcs.is));
+  // (ray_strip: slot s of pass p holds shell s's far face, so the turned light, the
+  // inward light of shell i's upper face, is the slot above)
+  const bool gh = (i == (inw ? indcs.ie : indcs.is)), face = T.face;
+  const int it = face ? (i + 1) : i;
   const int lu = gh ? (inw ? (lv + 1) : (lv - 1)) : lv;
   const bool xi = (!inw && pmy_pack->pmesh->LayF(lu) != pmy_pack->pmesh->LayF(lv));
   // the donors' intensities and limited slopes: the same values on every layout
@@ -1222,7 +1252,7 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
     const int d = x & 0x3ff, k = (x >> 10) & 0x3fff, j = (x >> 24) & 0x3fff;
     const int m = mc_(lv,(x >> 38) & 0xffff);   // (the column's block on this level)
     if (m < 0) {return;}
-    const int s = (c < n0) ? iu : i;
+    const int s = (c < n0) ? iu : it;
     const bool sl = ((x >> 60) & 1) &&
                     !(xi && c >= n0 && (wl_(m,k-1,j) != 0 || wl_(m,k+1,j) != 0 ||
                                         wl_(m,k,j-1) != 0 || wl_(m,k,j+1) != 0));
@@ -1278,7 +1308,9 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
   // (per cell, each written by one thread, added up on the host in a fixed order: the
   // same bits on every run, no atomics)
   DvceArray4D<Real> B("vet_foot_b", 6, n, N3, N2);
-  auto x1v = pmy_pack->pcoord->x1v;
+  // (the donors' and the readers' radius)
+  auto xu = face ? pmy_pack->pcoord->xx1f : pmy_pack->pcoord->x1v;
+  const int qu = !face ? id : (inw ? (i + 1) : i), qr = !face ? i : (inw ? i : (i + 1));
   Real mn = 0.0;
   const ScOvK ov_ = T.Get(p);
   Kokkos::parallel_for("vet_foot_given", Kokkos::RangePolicy<>(vgd_cur, vgd_shlv[p][lu],
@@ -1287,7 +1319,7 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
     int d, m, k, j;
     ScShCode(L_(c), n, nkj, nj, wb, wb, d, m, k, j);
     if (ScInward(mr_.a(m,k-wb,j-wb,d)) != inw) {return;}
-    const Real ru = x1v(m,id);
+    const Real ru = xu(m,qu);
     const Real g = ru*ru*ar_(L_(c) + sh_(m))*vi_(m,d,k,j,id);
     const int K = lg_.o(m,1) + k - wb, J = lg_.o(m,0) + j - wb;
     B(2,d,K,J) = g;
@@ -1302,7 +1334,7 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
     ScShCode(L_(c), n, nkj, nj, wb, wb, d, m, k, j);
     const int r0 = L_(c) + ov_.na(m,i,0);
     if (st_(r0+1) == st_(r0)) {return;}
-    const Real r = x1v(m,i), A = ar_(L_(c) + sh_(m));
+    const Real r = xu(m,qr), A = ar_(L_(c) + sh_(m));
     const int K = lg_.o(m,1) + k - wb, J = lg_.o(m,0) + j - wb;
     Real x = 0.0;
     for (int z = 0; z < ((ov_.cf(m,i,1) != 0.0) ? 2 : 1); ++z) {
@@ -1341,7 +1373,8 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
   };
   T.mn = fmin(T.mn, mn);
   for (int d = 0; d < n; ++d) {
-    for (int a = 0; a < 4; ++a) {at(p,iu,a,d) = Bh(a,d);}   // (turned light: below)
+    // (turned light: below; ray_strip: both classes by the shell that they cross)
+    for (int a = 0; a < 4; ++a) {at(p,face ? i : iu,a,d) = Bh(a,d);}
     if (p == 1) {
       at(0,i,1,d) += Bh(4,d);
       at(0,i,3,d) += Bh(5,d);

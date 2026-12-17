@@ -275,6 +275,13 @@ struct ScOverlap {
   double lmx = 1.0;                       // the shells' largest ratio
   bool lat = false;                       // the ratios: a lattice, not the shells' own
   double hsf = 1.0;                       // the lattice's step times this
+  // ray_strip: the tables between the two FACES of a shell, r the mesh's x1 faces (one
+  // more than shells).  Pass p's readers of shell i: its far face (0 the lower, 1 the
+  // upper one); donors: its near face, turned light its upper face's inward light.  A 2:1
+  // interface is one radius: its table has the ratio 1 and is a step of its own between
+  // the two shells (rows at T.sh + (nt + q) nc), no shell's na
+  bool face = false;
+  double wface = 0.0;                     // how far a shell's two tables miss its ratio
   bool sw = false;                        // the mixed rows' surface moments (FootSurf)
   int sq = 0;                             // their true-sphere quadrature (ScOvBuild::sq)
   std::vector<char> use;                  // (level along x1, table): read by a shell
