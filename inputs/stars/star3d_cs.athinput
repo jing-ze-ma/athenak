@@ -122,9 +122,6 @@ verbose = 0
 # |v| <= 3.6 x v_esc(x1max) = 5.57e6 cm/s (G m 2.7277e27); 1e-14 capped ~12 real atmosphere cells
 floorcap_rho = 3.0e-20
 floorcap_v = 2.0e7
-# the first-step closure redo under-relaxed: the H front (chi dr ~ 1 per cell, kappa(T) of H
-# recombination) makes the plain redo a period-2 that never settles (needs a binary with the key)
-closure_redo_relax = 0.25
 vet_gd_halo_ipc = false
 c_light = 2.99792458e10
 arad = 1.583122e-46
