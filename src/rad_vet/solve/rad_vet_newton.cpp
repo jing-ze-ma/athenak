@@ -404,13 +404,8 @@ bool RadiationVet::PassSolve(SolvePass &p) {
   // one linear solve (no passes: no gas coupling, no closure pass) at its cap goes on
   // from its iterate, as a pass would (p.lp): the Krylov count of a thin grid grows with
   // the cells light crosses in dt, the cap does not; at most newton_maxit restarts.
-  // Either way the cap is reported (once per solve), never silent
-  if (p.nit == -cln_maxit && p.ncap++ == 0 && global_variable::my_rank == 0) {
-    std::printf("CLEAN WARNING cycle %d t2s %d pass %d: linear solve at solver_maxit "
-                "%d (|r| %.3e, tol %.3e) goes on from its iterate (at most %d %s)\n",
-                pmy_pack->pmesh->ncycle, t2_solve, p.n, cln_maxit, cln_capr[0],
-                cln_capr[1], cln_maxnl - 1, p.iterate ? "passes" : "restarts");
-  }
+  // Either way the cap is reported (VerdictSolve), never silent
+  if (p.nit == -cln_maxit) ++p.ncap;
   for (int r = 1, n = p.nit; !p.iterate && n == -cln_maxit && r < cln_maxnl; ++r) {
     p.ncap += (r > 1);   // (the first: above)
     n = SolveBiCGStab();
@@ -1131,6 +1126,16 @@ void RadiationVet::VerdictSolve(const SolvePass &p) {
     WorstCell(p.dnl, p.dnl0);
     if (fatal) RadVetFatal("<rad_vet> clean: a backward-Euler solve did not converge and "
                            "its last change exceeds 1e-2 (turn on time/dt_retry)");
+  }
+  // linear solves that met solver_maxit and went on from their iterate: a warning only
+  // where the solve did not end converged (a steady pass, h -> infinity, takes more
+  // iterations than a cycle's; its solution does not depend on the cap)
+  if (p.ncap > 0 && global_variable::my_rank == 0) {
+    std::printf("CLEAN %s cycle %d t2s %d: %d of %d linear solves at solver_maxit %d "
+                "(the last |r| %.3e, tol %.3e) went on from their iterate: %s after %d "
+                "iterations\n", (p.nit < 0) ? "WARNING" : "NOTE", pmy_pack->pmesh->ncycle,
+                t2_solve, p.ncap, p.nsolve, cln_maxit, cln_capr[0], cln_capr[1],
+                (p.nit < 0) ? "not converged" : "converged", p.nit_sum);
   }
   if (dtr_redo && p.nit >= 0 && global_variable::my_rank == 0) {
     std::printf("CLEAN RETRY cycle %d t2s %d: the redone step's solve converged (last "
