@@ -706,6 +706,27 @@ Real HrBeta(const SA &x, const int e, const int d, const int m, const int k,
             const int j, const int i);
 
 //----------------------------------------------------------------------------------------
+//! \fn void GroupWidth
+//! \brief merge_lat_one: E is one value per merged lateral group (f cells wide), so its
+//! jump at the face between two groups is the drop over the group's width, not over one
+//! cell: the jump's part (D_l + D_r)/2 (E_r - E_l) of D_r E_r - D_l E_l takes 1/f (the
+//! mean over the f faces one group wide, whose inner ones see no jump), the part of D's
+//! own change stays.  As new weights dl, dr of E_l, E_r, >= 0 (M-matrix).  The energy
+//! flux only: the gas's force, a mean over the group's cells, is right as it is
+
+template <typename SA>
+KOKKOS_INLINE_FUNCTION
+void GroupWidth(const SA &x, const int dir, const int m, const int i, Real &dl,
+                Real &dr) {
+  if (!x.mg || dir == 0 || x.mf(m,i) <= 1) return;
+  const Real s = dl + dr;
+  if (!(s > 0.0)) return;
+  const Real q = fmin(0.5*(1.0 - 1.0/x.mf(m,i)), fmax(fmin(dl, dr), 0.0)/s);
+  dl -= q*s;
+  dr -= q*s;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void DiffusionWeights
 //! \brief al, ar of the (1 - w) share's diffusion: the face-normal momentum's stress
 //! a n.D.n E/v, curved: and its curvature terms
@@ -727,8 +748,9 @@ void DiffusionWeights(const SA &x, const int dir, const int m, const int k,
     return;
   }
   const FaceMet fm = FaceMetric(x, dir, m, k, j, i);
-  const Real dl = FaceDnn(x, dir, m, k, j, i, k-(dir == 2), j-(dir == 1), i-(dir == 0));
-  const Real dr = FaceDnn(x, dir, m, k, j, i, k, j, i);
+  Real dl = FaceDnn(x, dir, m, k, j, i, k-(dir == 2), j-(dir == 1), i-(dir == 0));
+  Real dr = FaceDnn(x, dir, m, k, j, i, k, j, i);
+  GroupWidth(x, dir, m, i, dl, dr);
   const Real gs = (1.0 - w)*HrDiffusion(x, dir, m, k, j, i);
   if (x.sph) {
     al = gs*(fm.a*dl - fm.hr*SphFaceFactor(x, 2, dir, m, k, j, i));
@@ -881,8 +903,9 @@ void FacePreFill(const SA &x, const int dir, const int m, const int k,
   if (x.fwc || IsBoundaryFace(x, dir, m, k, j, i)) return;
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
   const FaceMet fm = FaceMetric(x, dir, m, k, j, i);
-  const Real dl = FaceDnn(x, dir, m, k, j, i, kl, jl, il);
-  const Real dr = FaceDnn(x, dir, m, k, j, i, k, j, i);
+  Real dl = FaceDnn(x, dir, m, k, j, i, kl, jl, il);
+  Real dr = FaceDnn(x, dir, m, k, j, i, k, j, i);
+  GroupWidth(x, dir, m, i, dl, dr);
   p.hd = HrDiffusion(x, dir, m, k, j, i);
   if (x.sph) {
     p.d0 = fm.a*dl - fm.hr*SphFaceFactor(x, 2, dir, m, k, j, i);
@@ -1150,9 +1173,11 @@ Real FaceStress(const SA &x, const int e, const int dir, const int m,
       const Real lam = SeamShare(x, dir, m, k, j, i, tk, tj);
       if (lam > 0.0) {
         auto two = [&](const int kk, const int jj, const FaceMet &f) {
-          return f.a*(FaceDnn(x, dir, m, kk, jj, i, kk, jj, i)*x.w(m,e,kk,jj,i) -
-                      FaceDnn(x, dir, m, kk, jj, i, kk-(dir == 2), jj-(dir == 1), i)*
-                      x.w(m,e,kk-(dir == 2),jj-(dir == 1),i))/f.v;
+          Real dl = FaceDnn(x, dir, m, kk, jj, i, kk-(dir == 2), jj-(dir == 1), i);
+          Real dr = FaceDnn(x, dir, m, kk, jj, i, kk, jj, i);
+          if (!normal) GroupWidth(x, dir, m, i, dl, dr);   // (the energy flux)
+          return f.a*(dr*x.w(m,e,kk,jj,i) -
+                      dl*x.w(m,e,kk-(dir == 2),jj-(dir == 1),i))/f.v;
         };
         const FaceMet fn = FaceMetric(x, dir, m, k+tk, j+tj, i);
         return div/fm.v + lam*(two(k+tk, j+tj, fn) - two(k, j, fm));
@@ -1218,6 +1243,23 @@ Real FaceStress(const SA &x, const int e, const int dir, const int m,
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real GroupStress
+//! \brief what GroupWidth takes off the normal part of FaceStress (the energy flux's G)
+
+template <typename SA>
+KOKKOS_INLINE_FUNCTION
+Real GroupStress(const SA &x, const int e, const int dir, const int m, const int k,
+                 const int j, const int i) {
+  if (!x.mg || dir == 0 || x.mf(m,i) <= 1) return 0.0;
+  const int kl = k - (dir == 2), jl = j - (dir == 1);
+  const FaceMet fm = FaceMetric(x, dir, m, k, j, i);
+  const Real d0 = FaceDnn(x, dir, m, k, j, i, kl, jl, i);
+  Real dl = d0, dr = FaceDnn(x, dir, m, k, j, i, k, j, i);
+  GroupWidth(x, dir, m, i, dl, dr);
+  return fm.a*(d0 - dl)*(x.w(m,e,k,j,i) - x.w(m,e,kl,jl,i))/(x.cub ? fm.v : 1.0);
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn Real FaceCross
 //! \brief flux of the off-diagonal Eddington terms, -(1-w) theta h c^2 d_b(D_{dir,b} E)
 //! for b != dir.  E is work vector e.
@@ -1246,8 +1288,9 @@ Real HrBranch(const SA &x, const int e, const int dir, const int m, const int k,
               const int j, const int i) {
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
   const FaceMet fm = FaceMetric(x, dir, m, k, j, i);
-  const Real dl = FaceDnn(x, dir, m, k, j, i, kl, jl, il);
-  const Real dr = FaceDnn(x, dir, m, k, j, i, k, j, i);
+  Real dl = FaceDnn(x, dir, m, k, j, i, kl, jl, il);
+  Real dr = FaceDnn(x, dir, m, k, j, i, k, j, i);
+  GroupWidth(x, dir, m, i, dl, dr);
   const Real g = HrDiffusion(x, dir, m, k, j, i);
   const Real el = x.w(m,e,kl,jl,il), er = x.w(m,e,k,j,i);
   Real f = x.sph ? g*((fm.a*dl - fm.hr*SphFaceFactor(x, 2, dir, m, k, j, i))*el -

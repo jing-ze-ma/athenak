@@ -27,6 +27,7 @@
 #include "coordinates/cell_locations.hpp"
 #include "coordinates/coordinates.hpp"
 #include "hydro/hydro.hpp"
+#include "hydro/hydro_mergelat.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "utils/p_ledger.hpp"
 #include "utils/scratch_view.hpp"
@@ -270,6 +271,8 @@ SolveArgs RadiationVet::MakeArgs() {
   x.slip = cln_slip;
   x.cxf = cln_cross_face;
   x.cxm = cln_cross_mem;
+  x.mg = MlatSolve();
+  if (x.mg) x.mf = pmy_pack->phydro->pmlat->fi;
   x.csr = cln_cs_rarea;
   x.vzero = cln_vzero;
   x.hi = false;

@@ -342,6 +342,8 @@ struct SolveArgs {
   DvceArray5D<Real> slip;      //   the faces' mass-flux velocity less the cells' mean
   bool cxf;                    // advect_cross_face: FaceCross's P by the face's velocity
   bool cxm;                    // advect_cross_share = face: FaceCross in the face's s
+  bool mg;                     // merge_lat_one: merged lateral groups, their
+  DvceArray2D<int> mf;         //   factor mf(m, i) (GroupWidth)
   bool csr;                    // cs_radial_area = cell: div Pi_r on the curved faces
   bool vzero;                  // gas momentum frozen (cln_vzero, steady start)
   bool fs;                     // face F stored (CLF_N)

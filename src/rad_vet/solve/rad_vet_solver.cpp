@@ -196,7 +196,8 @@ void RadiationVet::FluxCeiling() {
       const Real el = x.c*x.w(m,CLW_EK,k-dk,j-dj,i-di), er = x.c*x.w(m,CLW_EK,k,j,i);
       const Real fv = fc(m,CLF_N+3,k,j,i);
       const Real g = ((fv > 0.0) ? fmin(fv, el) : fmax(fv, -er)) -
-                     hc*x.c*FaceStress(x, CLW_EK, dir, m, k, j, i, true);
+                     hc*x.c*(FaceStress(x, CLW_EK, dir, m, k, j, i, true) -
+                             GroupStress(x, CLW_EK, dir, m, k, j, i));
       const Real e = (g > 0.0) ? el : er;
       if (e > 0.0 && fc(m,CLF_TH,k,j,i)*fabs(g) > e) fc(m,CLF_TH,k,j,i) = -e/fabs(g);
     });
