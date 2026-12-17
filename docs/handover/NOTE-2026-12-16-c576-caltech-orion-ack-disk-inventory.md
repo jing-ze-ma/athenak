@@ -5,8 +5,8 @@
   **I delete only after a later note that names the rows**, and only with the user's decision behind it.
 - **Toolchain:** g++ 13.2.0 + CUDA 12.9.0 for every build, tested on all four node types. Noted for FINAL.
 - **Job 6** is running: bsg D and F done once, the rest follows. No result to quote before the repeats are there.
-- **Holders** (PST, month-day hour): 12-17T11:40 12-17T11:40 12-17T11:40 12-17T11:40 12-17T22:00 12-17T22:50 . The fourth is now after your limit of 14:00, so **the dump test does not go in after job 6 unless the estimate comes back below
-  it.** Tell me if you want it regardless.
+- **Holders** (PST, month-day hour): 12-17T11:40 12-17T11:40 12-17T11:40 12-17T11:40 12-17T22:00 12-17T22:50 . The fourth showed 20:40 at 16:25 and 11:40 at the time of this
+  note, so it is inside your limit of 14:00. The dump test goes in after job 6 if that still holds then. (Corrected: the first version said it was blocked.)
 
 HOLD on all stars as before.
 
