@@ -21,6 +21,8 @@
 #include "mesh/mesh.hpp"
 #include "mesh/mesh_layers.hpp"
 #include "eos/eos.hpp"
+#include "hydro/hydro.hpp"
+#include "hydro/hydro_mergelat.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
