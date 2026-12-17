@@ -1482,6 +1482,7 @@
   }
  },
  "geo_clump_cart": {
+  "_known": "RED, known (12-17), accuracy of today's rays, not from a recent change: 0.67 to 1.1 of the exact light round a glowing body without face_in, up to 1.26 inside it at half an optical depth a cell. The bounds are physics, not what is measured",
   "_about": "Bounds from physics, the same on every grid: within 5 % of the exact light of the grid's own staircase in the sum and inside the body (cell means), 10 % in each direction and in the mean |difference|, at 0.5, 1, 2 and 20 optical depths a cell; without and with face_in. Not loosened where the scheme misses them. star_: the gas coupled, its gas speeds ~1e-3 c",
   "max": {
    "E_on": 1.05,
@@ -1520,6 +1521,7 @@
   }
  },
  "geo_shadow_cart": {
+  "_known": "RED, known (12-17), accuracy of today's rays, not from a recent change: the shade behind an opaque body takes 2.1 times the exact light along x1, 0.63 beside. The bounds are physics, not what is measured",
   "_about": "the exact light of the staircase: within 25 % in the shade, 10 % in the mean |difference|",
   "max": {
    "shade_radial": 1.25,
@@ -1648,6 +1650,7 @@
   }
  },
  "geo_clump_cs": {
+  "_known": "RED, known (12-17), accuracy of today's rays, not from a recent change: 0.86 to 1.1 of the exact light round a glowing body without face_in. The bounds are physics, not what is measured",
   "_about": "Bounds from physics, the same on every grid: within 5 % of the exact light of the grid's own staircase in the sum and inside the body (cell means), 10 % in each direction and in the mean |difference|, at 0.5, 1, 2 and 20 optical depths a cell; without and with face_in. Not loosened where the scheme misses them. star_: the gas coupled, its gas speeds ~1e-3 c",
   "max": {
    "E_on": 1.05,
@@ -1686,6 +1689,7 @@
   }
  },
  "geo_shadow_cs": {
+  "_known": "RED, known (12-17), accuracy of today's rays, not from a recent change: the shade takes 2.5 (along x1) and 3.1 (beside) times the exact light. The bounds are physics, not what is measured",
   "_about": "the exact light of the staircase: within 25 % in the shade, 10 % in the mean |difference|",
   "max": {
    "shade_radial": 1.25,
