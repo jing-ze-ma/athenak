@@ -309,15 +309,23 @@ void RadiationVet::ScStripSweep() {
           const ScStripNb kl = nb(k-1, j, i, d3, d3, thr && op(k-1, j));
           const ScStripNb kh = nb(k+1, j, i, d3, d3, thr && op(k+1, j));
           Real dk = ScStripLine(s0, d3, kl, kh, false);
-          const bool lo = !(i == is && (xf_(m) & 1)), hi = !(i == ie && (xf_(m) & 2));
+          // (along x1: across a MeshBlock's end the next block's cell, x1 periodic the
+          // other end's; none at a mesh end)
+          const bool lo = !(i == is && (xf_(m) & 1) && !per);
+          const bool hi = !(i == ie && (xf_(m) & 2) && !per);
+          const int ml = (lo && i == is) ? nb1(2*m) : m, il = (i == is) ? ie : i - 1;
+          const int mh = (hi && i == ie) ? nb1(2*m+1) : m, ih = (i == ie) ? is : i + 1;
           const Real w = x1f(m,i+1) - x1f(m,i);
-          const ScStripNb il = nb(k, j, i-1, lo ? x1v(m,i) - x1v(m,i-1) : w,
-                                  lo ? x1f(m,i) - x1f(m,i-1) : w, lo);
-          const ScStripNb ih = nb(k, j, i+1, hi ? x1v(m,i+1) - x1v(m,i) : w,
-                                  hi ? x1f(m,i+2) - x1f(m,i+1) : w, hi);
-          Real di = ScStripLine(s0, w, il, ih, true), b[3] = {0.0, 0.0, 0.0};
+          auto nx = [&](const bool on, const int mn, const int in, const Real d) {
+            if (!on) {return ScStripNb{s0, w, 0.0, false};}
+            return ScStripNb{exp(cv_(mn,1,k,j,in)), d, exp(cv_(mn,0,k,j,in))*
+                             (x1f(mn,in+1) - x1f(mn,in)), true};
+          };
+          const ScStripNb nl = nx(lo, ml, il, lo ? x1v(m,i) - x1v(m,i-1) : w);
+          const ScStripNb nh = nx(hi, mh, ih, hi ? x1v(m,i+1) - x1v(m,i) : w);
+          Real di = ScStripLine(s0, w, nl, nh, true), b[3] = {0.0, 0.0, 0.0};
           if (par) {
-            b[0] = ScStripBend(s0, c0*w, il, ih, di);
+            b[0] = ScStripBend(s0, c0*w, nl, nh, di);
             b[1] = ScStripBend(s0, c0*d2, jl, jh, dj);
             b[2] = thr ? ScStripBend(s0, c0*d3, kl, kh, dk) : 0.0;
             // (S >= 0 in the whole cell, its mean kept)
@@ -524,8 +532,8 @@ void RadiationVet::ScStripSweep() {
   if (cnp) {
     auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), np);
     if (h(0) > 0) {   // (both passes make every shell's cells once)
-      std::cout << "<rad_vet> ray_strip cycle " << pm->ncycle << ": the source's parabolas "
-                << "scaled to S >= 0 in " << h(0)/2 << " cells, " << h(1)/2
+      std::cout << "<rad_vet> ray_strip cycle " << pm->ncycle << ": the source's "
+                << "parabolas scaled to S >= 0 in " << h(0)/2 << " cells, " << h(1)/2
                 << " of them deeper than 10" << std::endl;
     }
   }
