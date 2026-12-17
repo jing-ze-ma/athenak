@@ -126,8 +126,8 @@ void RadiationVet::ScStripShells() {
   }
   if (!(top > 0.0)) {top = 1.0;}
   // arrays of one shell: sums (0 length x I, 1 length, 2..5 light out by the side e in
-  // the sense s at 2 + 2 e + (s > 0)), cell means, far light, the cells as a direction sees
-  // them, the paths' scale; of all shells: the turned light per row of T's lists
+  // the sense s at 2 + 2 e + (s > 0)), cell means, far light, the cells as a direction
+  // sees them, the paths' scale; of all shells: the turned light per row of T's lists
   const int nr = par ? 8 : 5;
   if (vgd_shs.extent_int(0) != nmb || vgd_shs.extent_int(1) != n) {
     vgd_shs = DvceArray5D<int64_t>("vet_stsh_sum", nmb, n, 6, nx3 + 2, nx2 + 2);

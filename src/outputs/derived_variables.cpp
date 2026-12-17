@@ -1284,8 +1284,8 @@ void BaseTypeOutput::ComputeDerivedVariable(std::string name, Mesh *pm) {
     auto vc_ = pm->pmb_pack->pradvet->vet_cell;
     const bool hv = pm->pmb_pack->pradvet->vet_sc && (vc_.extent_int(0) >= nmb);
     auto cjr_ = pm->pmb_pack->pradvet->cln_s;
-    const bool hjr_ = (cjr_.extent_int(0) >= nmb) && (cjr_.extent_int(1) > radvet::CLN_JR);
-    std::cout << "DIAG hv " << hv << " jr " << hjr_ << " slots " << cjr_.extent_int(1) << std::endl;
+    const bool hjr_ = (cjr_.extent_int(0) >= nmb) &&
+                      (cjr_.extent_int(1) > radvet::CLN_JR);
     par_for("vet_vsc_out", DevExeSpace(), 0, (nmb-1), ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(int m, int k, int j, int i) {
       for (int c = 0; c < 4; ++c) {
