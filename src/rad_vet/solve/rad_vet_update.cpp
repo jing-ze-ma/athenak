@@ -279,8 +279,8 @@ void RadiationVet::WriteBack() {
   if (lzr) lzq = ScratchView<DvceArray4D<Real>>("cln_lzq", nmb1 + 1, u0.extent_int(2),
                                                  u0.extent_int(3), u0.extent_int(4));
   // merged lateral groups (merge_lat_one): the books of one cell, as the solve's rows:
-  // the group's momentum change (CLW_DM) and the means of its work, reference work, kinetic
-  // gain, flux level |F|/c and external source (mlb 0..4)
+  // the group's momentum change (CLW_DM) and the means of its work, reference work,
+  // kinetic gain, flux level |F|/c and external source (mlb 0..4)
   const bool ml = feedback && !x.vzero && MlatSolve();
   auto mfi = ml ? pmy_pack->phydro->pmlat->fi : DvceArray2D<int>();
   DvceArray5D<Real> mlb;
