@@ -570,11 +570,14 @@ void RadiationVet::ScSlabGeom() {
   auto px1v = pmy_pack->pcoord->x1v, px1f = pmy_pack->pcoord->xx1f;
   const Real ma = pm->mesh_size.x1min, mb = pm->mesh_size.x1max;
   const int mn = pm->mesh_indcs.nx1;
+  // (the widths too, no layers: a MeshBlock's own differ by round-off between splits)
+  const bool mw = !pm->layered;
+  const Real w1 = MeshBlock0Dx(0), w2 = MeshBlock0Dx(1), w3 = MeshBlock0Dx(2);
   par_for("vet_vgd_slab_geom", DevExeSpace(), 0, nmb - 1, 0, c3, 0, c2, 0, c1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const int ic = (i < c1) ? i : c1 - 1;
-    const Real d1 = str1 ? px1f(m,ic+1) - px1f(m,ic) : mbs.d_view(m).dx1;
-    const Real d2 = mbs.d_view(m).dx2, d3 = mbs.d_view(m).dx3;
+    const Real d1 = str1 ? px1f(m,ic+1) - px1f(m,ic) : (mw ? w1 : mbs.d_view(m).dx1);
+    const Real d2 = mw ? w2 : mbs.d_view(m).dx2, d3 = mw ? w3 : mbs.d_view(m).dx3;
     if (k == 0 && j == 0) {
       const int g = static_cast<int>(Kokkos::round((mbs.d_view(m).x1min - ma)
                                                    /mbs.d_view(m).dx1)) + i - is;
