@@ -329,11 +329,12 @@ def crossing(c, g, n=16, steps=32):
     """the light of two glowing opaque spheres crossing at right angles (one inward along
     x1, one lateral), in steady light: E over the exact sum in the cells
     within 0.12 of the crossing point (ratio), and the mean |difference| (L1).
-    sp: the full sphere (spf)."""
+    sp: the full sphere (spf); cs: 162 directions, as its star decks."""
     g = 'spf' if g == 'sp' else g
     sph = [(CENTRE - 0.2*axes('radial'), 0.07, 1.0e4, 1.0),
            (CENTRE - 0.2*axes('lateral'), 0.07, 1.0e4, 1.0)]
-    gr, e, chi, s, _ = objects(c, g, 'two', face_in(c), n, sph, steps)
+    o = dict(face_in(c), **({'rad_vet/vet_gd_geo': 4} if g == 'cs' else {}))
+    gr, e, chi, s, _ = objects(c, g, 'two', o, n, sph, steps)
     q, w = sample(gr, chi, CENTRE, 0.0, 0.12, 400)
     ref = trace(gr, chi, s, gr.x.reshape(-1, 3)[q], PATH)
     y = e.ravel()[q]
