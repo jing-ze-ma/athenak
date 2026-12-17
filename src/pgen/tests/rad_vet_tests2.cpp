@@ -118,6 +118,7 @@ Real vet_cy_p[24][9] = {};
 // not take a function-local type in an extended lambda)
 struct VetCylP {Real v[24][9];};
 Real vet_cy_rhob = 1.0e-6, vet_cy_tb = 1.0e-3, vet_cy_gm1 = 2.0/3.0;
+bool vet_cy_add = false;   // cyl_add: where objects overlap their T - cyl_t_bg add up
 
 // radshock: the two Dirichlet end states (rho, v, E_gas, E_rad, F_rad)
 Real vet_rs_l[5] = {1.0, 0.0, 1.0, 0.0, 0.0};
@@ -329,6 +330,9 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
     }
     vet_cy_rhob = pin->GetOrAddReal("problem","cyl_rho_bg",1.0e-6);
     vet_cy_tb = pin->GetOrAddReal("problem","cyl_t_bg",1.0e-3);
+    if (pin->DoesParameterExist("problem","cyl_add")) {
+      vet_cy_add = pin->GetBoolean("problem","cyl_add");
+    }
     vet_cy_gm1 = pmbp->phydro->peos->eos_data.gamma - 1.0;
     user_srcs_func = RadVetCylGas;
     if (restart) return;
@@ -1266,7 +1270,8 @@ void RadVetShadowGas(Mesh *pm, const Real bdt) {
 //! \fn void RadVetCylGas()
 //! \brief vet_test = cyl: the prescribed static gas (ghosts included),
 //! re-imposed at the end of every hydro stage: background (cyl_rho_bg, cyl_t_bg), and
-//! inside cylinder c (cell centre within cylc_r of (cylc_x, cylc_y)) (cylc_rho, cylc_t).
+//! inside cylinder c (cell centre within cylc_r of (cylc_x, cylc_y)) (cylc_rho, cylc_t);
+//! in several, the last one's, or (cyl_add) its density and the sum of the T - cyl_t_bg.
 
 void RadVetCylGas(Mesh *pm, const Real bdt) {
   MeshBlockPack *pmbp = pm->pmb_pack;
@@ -1298,6 +1303,7 @@ void RadVetCylGas(Mesh *pm, const Real bdt) {
     for (int q = 0; q < 9; ++q) {p.v[c][q] = vet_cy_p[c][q];}
   }
   const Real rb = vet_cy_rhob, tb = vet_cy_tb, gm1 = vet_cy_gm1;
+  const bool add = vet_cy_add;
   par_for("vet_cyl_reset", DevExeSpace(), 0,nmb1,0,(n3-1),0,(n2-1),0,(n1-1),
   KOKKOS_LAMBDA(int m, int k, int j, int i) {
     Real xv, yv, zv;
@@ -1334,7 +1340,7 @@ void RadVetCylGas(Mesh *pm, const Real bdt) {
       }
       if (in) {
         d = p.v[c][3];
-        t = p.v[c][4];
+        t = add ? t + p.v[c][4] - tb : p.v[c][4];
       }
     }
     uh(m,IDN,k,j,i) = d;
