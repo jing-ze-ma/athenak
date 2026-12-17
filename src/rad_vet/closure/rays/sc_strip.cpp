@@ -22,6 +22,7 @@
 //!  called from: rays/sc_sph_sweep.cpp
 
 #include <algorithm>
+#include <iostream>
 #include <string>
 #include <vector>
 
@@ -185,6 +186,9 @@ void RadiationVet::ScStripSweep() {
   const double unit = (top > 0.0) ? static_cast<double>(top)/(int64_t(1) << 58) : 1.0;
   // planes (block, direction, 0..2, k, j): light and its limited slopes
   ScStripAlloc();
+  // (verbose: the own cells, and those deeper than 10, whose parabolas were scaled)
+  const bool cnp = par && cln_verbose > 0;
+  DvceArray1D<int> np("vet_strip_np", 2);
   auto pl = vgd_stp;
   auto ex = vgd_stx;
   auto sm = vgd_sti;
@@ -320,6 +324,11 @@ void RadiationVet::ScStripSweep() {
             const Real z = -(ScStripLow(di, b[0]) + ScStripLow(dj, b[1]) +
                              ScStripLow(dk, b[2]));
             const Real f = (z > s0) ? s0/z : 1.0;
+            if (cnp && f < 1.0 && k >= wb && k < wb + nx3 && j >= wb && j < wb + nx2) {
+              const Real t = c0*fmax(w, fmax(d2, thr ? d3 : 0.0));
+              Kokkos::atomic_add(&np(0), 1);
+              if (t > 10.0) {Kokkos::atomic_add(&np(1), 1);}
+            }
             di *= f, dj *= f, dk *= f;
             for (int c = 0; c < 3; ++c) {b[c] *= f;}
           }
@@ -510,6 +519,14 @@ void RadiationVet::ScStripSweep() {
           });
         }
       }
+    }
+  }
+  if (cnp) {
+    auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), np);
+    if (h(0) > 0) {   // (both passes make every shell's cells once)
+      std::cout << "<rad_vet> ray_strip cycle " << pm->ncycle << ": the source's parabolas "
+                << "scaled to S >= 0 in " << h(0)/2 << " cells, " << h(1)/2
+                << " of them deeper than 10" << std::endl;
     }
   }
 }
