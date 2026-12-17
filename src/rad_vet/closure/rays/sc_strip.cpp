@@ -68,6 +68,7 @@ struct ScStripOwn {
     const int oo = 3*(ek + 1) + (ej + 1);
     return {hl(8*m + ((oo < 4) ? oo : (oo - 1))), k - ek*nx3, j - ej*nx2, true};
   }
+};
 }  // namespace
 
 //----------------------------------------------------------------------------------------
