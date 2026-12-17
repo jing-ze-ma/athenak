@@ -92,6 +92,12 @@ void RadiationVet::ScBkBegin() {
     Kokkos::deep_copy(DevExeSpace(), B.ac, 0);
   }
   Kokkos::deep_copy(DevExeSpace(), B.add.b, 0);
+  B.nsw += 1;
+  if (cln_verbose > 0 && global_variable::my_rank == 0 && B.nsw % 20 == 0) {
+    std::cout << "<rad_vet> ray_book: " << B.nsw << " sweeps, the books' messages "
+              << B.tmpi << " s (rank 0, from the first send to the last arrival)"
+              << std::endl;
+  }
   B.add.on = !vgd_tdnm;   // (an accept's sweep: the closure in use is kept)
   auto cs = cln_s;
   const int f0 = FiSlot(false), kso = indcs.ks, jso = indcs.js;
@@ -125,6 +131,18 @@ void RadiationVet::ScBkBegin() {
         u += on;
       }, c);
       nw = std::max(nw, c);
+      // the donors' global cells (no divisions in the sweep's loop over the entries)
+      RV_REALLOC(B.dg[p], std::max(nd, 1));
+      auto dg = B.dg[p];
+      auto D_ = T.dl[p];
+      const ScLG lg_ = vgd_lg;
+      const int c2 = nx2 + 2*wb, c3 = nx3 + 2*wb;
+      par_for("vet_bk_dg", DevExeSpace(), 0, nd - 1, KOKKOS_LAMBDA(const int o) {
+        int dd, l, kk, jj;
+        ScShCode(D_(o), n, c3*c2, c2, 0, 0, dd, l, kk, jj);
+        const int ml = mc(0,l);
+        dg(o) = ScBkPack(lg_.o(ml,0) + jj - wb, lg_.o(ml,1) + kk - wb);
+      });
     }
     RV_REALLOC(B.wh, nw, B.nt);
     RV_REALLOC(B.wp, nw, B.nt);
@@ -331,8 +349,12 @@ void RadiationVet::ScBkGive(const bool inw, const int i) {
     ip(t) = a;
     tr_(t) = tr;
     hs(t) = ScBkPack(q.h2, q.h3);
-    if (led) {Kokkos::atomic_add(&ac(t/n,l), static_cast<int64_t>(ap*a*add.sc));}
-    if (last && !q.turned) {   // (out through the last face)
+    if (led && geo.NearWall(geo.lg.o(m,0) + j - wb, geo.lg.o(m,1) + k - wb, wb)) {
+      Kokkos::atomic_add(&ac(t/n,l), static_cast<int64_t>(ap*a*add.sc));
+    }
+    // out through the last face; outward light crosses into the next shell at its
+    // stem's end (the rest of its way lies in the upper shell)
+    if ((last && !q.turned) || !inw) {
       add(o + m*nc + (k + q.h3)*c2 + j + q.h2, BKS_X1 + (inw ? 0 : 1), ap*a);
     }
   });
@@ -448,7 +470,7 @@ void RadiationVet::ScBkFoot(const bool inw, const int i, const int iu) {
 //! \fn void RadiationVet::ScBkRead
 //! \brief the rays of this pass in shell i: their share of the donors' light (shell iu;
 //! turned rays: inward light of shell i), the rest of the way on the face, their stem to
-//! the centre, the time step.  The rest of the way lies in the lower of the two shells in
+//! the centre, the time step.  The rest of the way lies in the upper of the two shells in
 //! both passes, half of it along either axis first, so that a ray and its reverse cross
 //! the same faces and mirror images stay so
 
@@ -465,7 +487,7 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
   auto ar = T.ar;
   auto sh = T.sh;
   auto mc_ = T.mc;
-  auto D_ = T.dl[p];
+  auto dg = B.dg[p];
   auto wx = B.wx[p];
   auto hq = B.hq;
   auto wh = B.wh;
@@ -494,21 +516,11 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
     const Real dr = (geo.x1f(m,i+1) - geo.x1f(m,i))/geo.x1v(m,i);
     const Real fu = SQR(geo.x1v(m,i)/geo.x1v(m,iu));   // (the books of shell iu's unit)
     const int kb = k + q.h3, jb = j + q.h2;   // (where the light comes in)
-    // from cell (k0, j0) to (kb, jb) in plane z; y: the light x its area
-    auto rest = [&](const int z, const int k0, const int j0, const Real y) {
-      const int dk = kb - k0, dj = jb - j0, gk = (dk > 0) ? 1 : -1, gj = (dj > 0) ? 1 : -1;
-      const Real h = (dk != 0 && dj != 0) ? 0.5*y : y;
-      for (int a = 0; a < 2; ++a) {   // (half of it along either axis first)
-        const int kf = a ? kb : k0, jf = a ? j0 : jb;
-        if (dj != 0 && (a == 0 || dk != 0)) {
-          for (int q = j0; q != jb; q += gj) {add(z + kf*c2 + q, BKS_X2 + (gj > 0), h);}
-        }
-        if (dk != 0 && (a == 0 || dj != 0)) {
-          for (int q = k0; q != kb; q += gk) {add(z + q*c2 + jf, BKS_X3 + (gk > 0), h);}
-        }
-      }
-    };
+    // the shares' rest of the way, all into the reader's plane z
+    const int zr = ((inw ? ou : oi) + m*nc);
+    ScBkRest<24> rest;
     Real a = 0.0, up = 0.0;
+    const int K0 = geo.lg.o(m,1) - wb, J0 = geo.lg.o(m,0) - wb;
     for (int z = 0; z < ((ov.cf(m,i,1) != 0.0) ? 2 : 1); ++z) {
       const int c = t + ov.na(m,i,z);
       const Real cf = ov.cf(m,i,z);
@@ -522,41 +534,38 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
           a += y;
           continue;
         }
-        int dd, l, kk, jj;
-        ScShCode(D_(o), n, nc, c2, 0, 0, dd, l, kk, jj);
-        const int ml = mc_(0,l);
-        kk += lg_.o(ml,1) - lg_.o(m,1);
-        jj += lg_.o(ml,0) - lg_.o(m,0);
-        const int w = wx(o);
-        const bool turn = (o >= n0);
-        if (fwo && !turn && geo.Beyond(m, kk, jj)) {y *= fw(m*nc + kk*c2 + jj);}
+        const int g = dg(o), Jd = ScBkH2(g), Kd = ScBkH3(g);
+        const int kk = Kd - K0, jj = Jd - J0;
+        const bool turn = (o >= n0), near = geo.NearWall(Jd, Kd, wb);
+        const Real y0 = y;
+        if (fwo && !turn && near && geo.Beyond(m, kk, jj)) {y *= fw(m*nc + kk*c2 + jj);}
         a += y;
-        if (turn || inw) {
+        if (!turn) {up += y;}
+        if (near && (turn || inw)) {
           led((turn ? oi : ou) + m*nc + kk*c2 + jj, BKS_O, ap*y*(turn ? 1.0 : fu));
         }
-        if (!add.on) {
-          if (!turn) {up += y;}
-          continue;
-        }
+        if (!add.on) {continue;}
+        const int w = wx(o);
         for (int b = 0; b < ((w < 0) ? 1 : nt); ++b) {
           const int h = (w < 0) ? hq(o) : wh(w,b);
-          const Real yb = ap*y*((w < 0) ? 1.0 : wp(w,b));
-          if (yb == 0.0) {continue;}
+          const Real s = ap*((w < 0) ? 1.0 : wp(w,b));
+          if (s*y0 == 0.0 && s*y == 0.0) {continue;}
           const int ke = kk + ScBkH3(h), je = jj + ScBkH2(h);
-          if (turn) {
-            rest(oi + m*nc, ke, je, yb);
-          } else if (inw) {
-            add(ou + m*nc + ke*c2 + je, BKS_X1, yb*fu);
-            rest(oi + m*nc, ke, je, yb);
-          } else {
-            rest(ou + m*nc, ke, je, yb*fu);
+          // (the rest of the way in the upper shell: the reader's outward, the donors'
+          // inward; outward light crossed at the donor's stem's end (ScBkGive), by
+          // the amount it gave: what a wall's factor changes, here)
+          if (rest.n == 24) {rest.Book(add, zr, c2, kb, jb);}
+          if (ke != kb || je != jb) {rest.Put(ke, je, s*y*((turn || !inw) ? 1.0 : fu));}
+          if (!inw && !turn && y != y0) {
+            add(ou + m*nc + ke*c2 + je, BKS_X1 + 1, s*(y - y0)*fu);
           }
         }
-        if (!turn) {up += y;}
       }
     }
+    if (add.on) {rest.Book(add, zr, c2, kb, jb);}
     a = ScPos(a);
-    if (!inw) {add(ou + m*nc + kb*c2 + jb, BKS_X1 + 1, ap*up*fu);}
+    // inward light crosses down at the reader's stem's start
+    if (inw) {add(ou + m*nc + kb*c2 + jb, BKS_X1, ap*up*fu);}
     ScBkWalk(add, gas, oi + m*nc, oi + m*nc, c2, k, j, d, q, face, true, ap, dr, a, tr);
     Real ch0, s0, sf;
     gas(oi + m*nc + k*c2 + j, d, face, ch0, s0, sf);
@@ -726,6 +735,7 @@ void RadiationVet::ScBkFold(const int s, const int v0, const int v1) {
   Kokkos::parallel_for("vet_bk_pack", ScLight(vgd_cur, 0, B.so.back()*nv),
   KOKKOS_LAMBDA(const int c) {sb(c) = b(o + ls(c/nv),v0 + c % nv);});
   vgd_cur.fence();
+  Kokkos::Timer tm;
   std::vector<MPI_Request> rq;
   for (size_t p = 0; p < B.pr.size(); ++p) {
     const int ns = (B.so[p+1] - B.so[p])*nv, nr = (B.ro[p+1] - B.ro[p])*nv;
@@ -741,6 +751,7 @@ void RadiationVet::ScBkFold(const int s, const int v0, const int v1) {
     }
   }
   MPI_Waitall(static_cast<int>(rq.size()), rq.data(), MPI_STATUSES_IGNORE);
+  B.tmpi += tm.seconds();
   Kokkos::parallel_for("vet_bk_take", ScLight(vgd_cur, 0, B.ro.back()*nv),
   KOKKOS_LAMBDA(const int c) {
     if (rb(c) != 0) {Kokkos::atomic_add(&b(o + lr(c/nv),v0 + c % nv), rb(c));}
@@ -770,9 +781,7 @@ void RadiationVet::ScBkWall(const int i, const int iu) {
   auto L = vgd_shl[1];
   auto ar = T.ar;
   auto sh = T.sh;
-  auto mc_ = T.mc;
-  auto D_ = T.dl[1];
-  const ScLG lg_ = vgd_lg;
+  auto dg = B.dg[1];
   const ScOvK ov = T.Get(1);
   const ScBkGeo geo = BkGeo(this, pmy_pack);
   ScBkAdd led = B.add;
@@ -785,7 +794,9 @@ void RadiationVet::ScBkWall(const int i, const int iu) {
     ScShCode(t, n, nkj, nx2, wb, wb, d, m, k, j);
     Real th, ph;
     geo.Angles(m, k, j, th, ph);
-    if (ScInward(geo.Mu(d, th, ph))) {return;}
+    // (a reader of a cell near such a wall lies within the band of it)
+    const int K0 = geo.lg.o(m,1) - wb, J0 = geo.lg.o(m,0) - wb;
+    if (!geo.NearWall(J0 + j, K0 + k, 2*wb) || ScInward(geo.Mu(d, th, ph))) {return;}
     const Real ap = geo.dir(d,3)*ar(t + sh(m))*iw0*SQR(geo.x1v(m,i)/geo.x1v(m,iu));
     for (int z = 0; z < ((ov.cf(m,i,1) != 0.0) ? 2 : 1); ++z) {
       const int c = t + ov.na(m,i,z);
@@ -796,11 +807,9 @@ void RadiationVet::ScBkWall(const int i, const int iu) {
         Real y = ov.w(e,0)*ov.q(o,0);
         y += ov.w(e,1)*ov.q(o,1) + ov.w(e,2)*ov.q(o,2);
         y *= cf;
-        int dd, b, kk, jj;
-        ScShCode(D_(o), n, nc, c2, 0, 0, dd, b, kk, jj);
-        const int mb = mc_(0,b);
-        kk += lg_.o(mb,1) - lg_.o(m,1);
-        jj += lg_.o(mb,0) - lg_.o(m,0);
+        const int g = dg(o), Jd = ScBkH2(g), Kd = ScBkH3(g);
+        if (!geo.NearWall(Jd, Kd, wb)) {continue;}
+        const int kk = Kd - K0, jj = Jd - J0;
         led(ou + m*nc + kk*c2 + jj, geo.Beyond(m, kk, jj) ? BKS_W : BKS_O, ap*y);
       }
     }
@@ -833,6 +842,7 @@ void RadiationVet::ScBkWall(const int i, const int iu) {
   Kokkos::parallel_for("vet_bk_fws", ScLight(vgd_cur, 0, B.ro.back()),
   KOKKOS_LAMBDA(const int c) {sf(c) = fw(lr(c));});
   vgd_cur.fence();
+  Kokkos::Timer tm;
   std::vector<MPI_Request> rq;
   for (size_t p = 0; p < B.pr.size(); ++p) {
     const int ns = B.ro[p+1] - B.ro[p], nr = B.so[p+1] - B.so[p];
@@ -848,6 +858,7 @@ void RadiationVet::ScBkWall(const int i, const int iu) {
     }
   }
   MPI_Waitall(static_cast<int>(rq.size()), rq.data(), MPI_STATUSES_IGNORE);
+  B.tmpi += tm.seconds();
   Kokkos::parallel_for("vet_bk_fwr", ScLight(vgd_cur, 0, B.so.back()),
   KOKKOS_LAMBDA(const int c) {fw(ls(c)) = rf(c);});
 #endif
