@@ -219,9 +219,12 @@ void DflLimit(F &flu, MeshBlockPack *pp, Driver *pdrive, int stage) {
     });
   }
   Real nlim = 0.0;
-  Kokkos::parallel_reduce("dfl_th", Kokkos::MDRangePolicy<Kokkos::Rank<4>>(DevExeSpace(),
-                          {0, ks, js, is}, {nmb, ke + 1, je + 1, ie + 1}),
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &sn) {
+  // (a flat range: an MDRangePolicy's tiles took ~10 x longer on a GPU)
+  const int nx1 = ie - is + 1, nji = (je - js + 1)*nx1, nkji = (ke - ks + 1)*nji;
+  Kokkos::parallel_reduce("dfl_th", Kokkos::RangePolicy<>(DevExeSpace(), 0, nmb*nkji),
+  KOKKOS_LAMBDA(const int idx, Real &sn) {
+    const int m = idx/nkji, k = ks + (idx%nkji)/nji, j = js + (idx%nji)/nx1;
+    const int i = is + idx%nx1;
     const auto &sz = size.d_view(m);
     const Real w1 = curv ? 1.0 : 1.0/sz.dx1, w2 = curv ? 1.0 : 1.0/sz.dx2;
     const Real w3 = curv ? 1.0 : 1.0/sz.dx3;

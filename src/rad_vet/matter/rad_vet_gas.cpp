@@ -89,10 +89,14 @@ void RadiationVet::FloorEkinBook(const DvceArray5D<Real> &ekd) {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nmb1 = pmy_pack->nmb_thispack - 1;
   Real n = 0.0;
-  Kokkos::parallel_reduce("cln_ekpn", Kokkos::MDRangePolicy<Kokkos::Rank<4>>(
-      DevExeSpace(),
-      {0, id.ks, id.js, id.is}, {nmb1 + 1, id.ke + 1, id.je + 1, id.ie + 1}),
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &nn) {
+  // (a flat range, as dfl_th)
+  const int is = id.is, js = id.js, ks = id.ks, nx1 = id.nx1;
+  const int nji = id.nx2*nx1, nkji = id.nx3*nji;
+  Kokkos::parallel_reduce("cln_ekpn", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                          (nmb1 + 1)*nkji),
+  KOKKOS_LAMBDA(const int idx, Real &nn) {
+    const int m = idx/nkji, k = ks + (idx%nkji)/nji, j = js + (idx%nji)/nx1;
+    const int i = is + idx%nx1;
     if (ekd(m,0,k,j,i) != 0.0 || ekd(m,1,k,j,i) != 0.0
         || ekd(m,2,k,j,i) != 0.0) nn += 1.0;
   }, Kokkos::Sum<Real>(n));
