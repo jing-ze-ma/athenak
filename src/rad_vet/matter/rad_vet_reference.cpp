@@ -177,7 +177,10 @@ void RadiationVet::FrefApply(const Real dt) {
   auto x1v = pmy_pack->pcoord->x1v, x1f = pmy_pack->pcoord->xx1f;
   auto row = x1rows::Of(pmy_pack);
   FluidRef fl = FluidRef::Get(pmy_pack);
-  if (!cln_fref_set) {   // the pgen's a_ref, kept as the WB window's outside value
+  // the pgen's a_ref, kept as the WB window's outside value and the base of the
+  // potentials: once (the first step's redos restore cln_fref_set, not the arrays)
+  if (!cln_fref_set && !fref_a0) {
+    fref_a0 = true;
     par_for("vet_frefl0", DevExeSpace(), 0, nmb1, id.ks, id.ke, id.js, id.je, is,
             id.ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
