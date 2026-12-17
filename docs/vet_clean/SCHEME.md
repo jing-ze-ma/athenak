@@ -437,7 +437,12 @@ the steps got finer. A form without the cut kept the second order there, but the
 star with large random density steps from cell to cell (test `flux_cone`) did not converge with it,
 so it is not in this version.
 
-Apart from that limit, second order in time holds everywhere. In space it holds where the gas is
+**Thin gas.** Where a cell is very thin (0.025 optical depths), the measured order of $E$ in time is
+below 2 at every step size tested: 0.2 to 1.7 in a spherical shell. The cause is not yet known. The
+same shell gives 1.93 to 2.08 at 1 optical depth per cell, and 1.84 to 1.93 at 20 for
+$c\,\Delta t/\Delta r \ge 1$.
+
+Apart from these two limits, the order-in-time tests of the suite give second order. In space it holds where the gas is
 optically thick, which is where a star's structure is set. In thin gas a ray enters a cell with the mean intensity over the
 part of the upwind shell that the cell covers, and this footprint sets the order.
 
