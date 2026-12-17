@@ -844,12 +844,10 @@ bool RadiationVet::ClosureRedo() {
   if (cln_redo_w < 1.0) {   // closure_redo_relax: under-relaxed redo
     auto c_ = cln_redo_c, mc_ = cln_mc;
     const Real w_ = cln_redo_w;
-    const int n4 = c_.extent_int(4), n3 = c_.extent_int(3), n2 = c_.extent_int(2),
-              n1 = c_.extent_int(1);
-    Kokkos::parallel_for("cln_redo_w", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                         c_.extent(0)*n1*n2*n3*n4), KOKKOS_LAMBDA(const int q) {
-      const int i = q%n4, j = (q/n4)%n3, k = (q/(n4*n3))%n2, n = (q/(n4*n3*n2))%n1,
-                m = q/(n4*n3*n2*n1);
+    par_for("cln_redo_w", DevExeSpace(), 0, c_.extent_int(0) - 1, 0,
+            c_.extent_int(1) - 1, 0, c_.extent_int(2) - 1, 0, c_.extent_int(3) - 1, 0,
+            c_.extent_int(4) - 1,
+    KOKKOS_LAMBDA(const int m, const int n, const int k, const int j, const int i) {
       c_(m,n,k,j,i) += w_*(mc_(m,n,k,j,i) - c_(m,n,k,j,i));
     });
   } else {
