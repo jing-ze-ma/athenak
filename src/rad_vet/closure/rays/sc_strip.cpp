@@ -135,7 +135,6 @@ void RadiationVet::ScStripSweep() {
   const Real itop = tbh ? iebath_x1max : 0.0;
   const int x1p = vgd_x1p;
   const bool x1s = vet_x1src, per = vet_x1per;
-  const int nl1 = vgd_nb1;
   auto bmi = ibm_i;
   const int bmn = ibm_nr;
   const Kokkos::Array<int, 4> bmr = {ibm_ray[0], ibm_ray[1], ibm_ray[2], ibm_ray[3]};
@@ -195,7 +194,8 @@ void RadiationVet::ScStripSweep() {
   {
     auto h = Kokkos::create_mirror_view(nb1);
     for (int q = 0; q < 2*nmb; ++q) {
-      h(q) = (vgd_x1nb[q] < 0) ? -1 : vgd_x1nb[q] - pmy_pack->gids;
+      h(q) = (vgd_nb1 == 1) ? q/2 :   // (x1 periodic: its own other end)
+             ((vgd_x1nb[q] < 0) ? -1 : vgd_x1nb[q] - pmy_pack->gids);
     }
     Kokkos::deep_copy(nb1, h);
   }
@@ -380,7 +380,7 @@ void RadiationVet::ScStripSweep() {
                   int mb = b.m;
                   if (b.in && (ii < is || ii > ie)) {   // (the block before | after)
                     const int up = (ii > ie), end = xf_(mb) & (up ? 2 : 1);
-                    mb = (end && !per) ? -1 : ((nl1 > 1) ? nb1(2*mb + up) : mb);
+                    mb = (end && !per) ? -1 : nb1(2*mb + up);
                     ii = up ? is : ie;
                   }
                   const int ms = (b.in && mb >= 0) ? tdk.s(mb) : -1, it = ii - tdk.b;
