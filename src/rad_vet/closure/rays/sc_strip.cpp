@@ -72,6 +72,143 @@ struct ScStripOwn {
 };
 }  // namespace
 
+//! one shell's readers: what its strips read and book (ScStripReader)
+struct ScStripShell {
+  DvceArray2D<Real> dir, x1f;
+  DvceArray1D<int> xf, dh;    // dh: the pass's directions from l0 on
+  DvceArray5D<Real> pl, rc;   // the planes (b0: near, b1: far); the cells' records
+  DvceArray5D<int64_t> sm;
+  DvceArray1D<Real> cnt;
+  DualArray1D<RegionSize> mb;
+  ScLG lg;
+  ScStripOwn own;
+  RadiationVet::ScTdK td;
+  int i, lv, b0, b1, wb, nx2, nx3, l0;
+  bool inw, hold;
+  double unit;
+  Real tq, lim;
+};
+
+//----------------------------------------------------------------------------------------
+//! \struct ScStripReader
+//! \brief the far face's cell (k, j), or one beyond the block that its strips reach: its
+//! strips of the pass's direction h through the shell (kernel vet_strip).  ONE: a single
+//! walk with the time term (ScStripTimed), PAR: bends, THR: three dimensions, fixed for
+//! the compiler: a switch read in the kernel keeps every form's variables alive in it
+
+template <bool ONE, bool PAR, bool THR>
+struct ScStripReader {
+  ScStripShell g;
+  KOKKOS_INLINE_FUNCTION
+  void operator()(const int m, const int h, const int k, const int j) const {
+    auto &pl = g.pl;
+    auto &rc = g.rc;
+    const int wb = g.wb, nx2 = g.nx2, nx3 = g.nx3, i = g.i, b0 = g.b0;
+    const int d = g.dh(g.l0 + h);
+    const Real ny = g.dir(d,1), nz = g.dir(d,2), am = fabs(g.dir(d,0));
+    if ((g.xf(m) >> 3) != g.lv) {return;}
+    const Real len = (g.x1f(m,i+1) - g.x1f(m,i))/am;
+    const Real fj = len*ny/g.lg.Dx2(g.mb, m);
+    const Real fk = THR ? len*nz/g.lg.Dx3(g.mb, m) : 0.0;
+    const double un = g.unit*(1.0 + fabs(fj) + fabs(fk));
+    // (no cell of this block on the way to (k, j))
+    const bool me = (j >= wb && j < wb + nx2 && k >= wb && k < wb + nx3);
+    if ((j < wb && !(j + 1 - fj > wb)) || (j >= wb + nx2 && !(j - fj < wb + nx2)) ||
+        (k < wb && !(k + 1 - fk > wb)) || (k >= wb + nx3 && !(k - fk < wb + nx3))) {
+      return;
+    }
+    const int sj = g.lg.Sj(m, wb), sk = g.lg.Sk(m, wb);
+    const Real gj = (j + sj) - fj, gk = (k + sk) - fk;   // (its low edge's foot)
+    const int j0 = static_cast<int>(floor(gj)) - sj;
+    const int k0 = static_cast<int>(floor(gk)) - sk;
+    const Real uj = gj - floor(gj), uk = THR ? (gk - floor(gk)) : 0.0;
+    auto add = [&](const int e, const int kk, const int jj, const Real v) {
+      if (!Kokkos::isfinite(v)) {   // (no integer for it: the run stops, ScPost)
+        Kokkos::atomic_add(&g.cnt(2), 1.0);
+        return;
+      }
+      Kokkos::atomic_add(&g.sm(m,d,e,kk-wb+1,jj-wb+1),
+                         static_cast<int64_t>(Kokkos::round(v/un)));
+    };
+    const ScStripAt o = g.own(m, k, j);   // (leaves the mesh: no old light there)
+    constexpr int N = THR ? 4 : 2;
+    ScStripRay a[N];
+    for (int p = 0; p < N; ++p) {
+      const bool hj = p % 2, hk = p/2;   // the near cell j0 + 1, k0 + 1
+      const Real wj = hj ? uj : (1.0 - uj), wk = hk ? uk : (1.0 - uk), w = wj*wk;
+      if (!(w > 0.0)) {continue;}
+      const Real y = hj ? 0.5*uj : 0.5*(1.0 + uj);
+      const Real z = hk ? 0.5*uk : 0.5*(1.0 + uk);
+      const int jn = j0 + hj, kn = k0 + hk;
+      const ScStripAt s = g.own(m, kn, jn);
+      auto at = [&](const int c) {   // the light (0), the time term's rate (3) there
+        return s.in ? pl(b0+s.m,d,c,s.k-wb,s.j-wb) +
+                      (y - 0.5)*pl(b0+s.m,d,c+1,s.k-wb,s.j-wb) +
+                      (z - 0.5)*pl(b0+s.m,d,c+2,s.k-wb,s.j-wb) : 0.0;
+      };
+      a[p].Set(at(0), w, y, z, kn, jn, k - kn, j - jn);
+      a[p].Rate(at(3), o.in);
+    }
+    auto in = [&](const int kk, const int jj) {
+      return kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2;
+    };
+    const ScStripPath path[1] = {{len, fj, fk, g.inw ? 0.5 : -0.5,
+                                  g.inw ? -1.0 : 1.0, 0.0} };
+    auto cell = [&](const int kk, const int jj) {
+      ScStripCell u{rc(m,h,kk,jj,0), rc(m,h,kk,jj,1), rc(m,h,kk,jj,2),
+                    rc(m,h,kk,jj,3), rc(m,h,kk,jj,4)};
+      if (PAR) {
+        u.bx = rc(m,h,kk,jj,5);
+        u.bj = rc(m,h,kk,jj,6);
+        u.bk = rc(m,h,kk,jj,7);
+      }
+      return u;
+    };
+    auto mean = [&](const int kk, const int jj, const Real v, const Real) {
+      if (in(kk, jj)) {add(0, kk, jj, v/len);}
+    };
+    // (own cells, and the light that enters one through a side)
+    auto side = [&](const int e, const int sg, const int kk, const int jj,
+                    const Real v) {
+      if (in(kk, jj) || in(kk + (e ? sg : 0), jj + (e ? 0 : sg))) {
+        add(1 + e, kk, jj, v);
+      }
+    };
+    auto gone = [&](const int e, const int sg, const int kk, const int jj) {
+      return e ? (sg > 0 ? kk >= wb + nx3 : kk < wb)
+               : (sg > 0 ? jj >= wb + nx2 : jj < wb);
+    };
+    // the time term: -1/c dI/dt = q (g - x) at the reader, g its own old light
+    // (vgd_i, I^n hold the light on the FACES), linear along the ray from the near
+    // face's: no strip is pulled to another one, steady light stays steady, and the
+    // space operator does not depend on dt.  x is linear in the far rate kf
+    ScStripTime tt;
+    if (g.tq > 0.0) {
+      const int ms = o.in ? g.td.s(o.m) : -1, io = i - g.td.b;
+      tt.q = g.tq;
+      tt.hold = g.hold;
+      tt.known = (ms >= 0 && io >= 0);
+      if (tt.known) {tt.g = g.td.a(ms,io,o.j - wb,o.k - wb,d);}
+      tt.known = tt.known && !(tt.g < g.lim);
+    }
+    Real tail;
+    const Real x = ScStripTimed<ONE>(tt, tail, [&](const Real kf, const Real ad,
+                                                   const bool book, Real *u) {
+      if (!ONE) {
+        for (int p = 0; p < N; ++p) {a[p].Again();}
+      }
+      ScStripWalk<N, 1, ONE, PAR, false>(a, path, kf, ad, book, cell, mean, side, gone);
+      for (int e = 0; e < 5; ++e) {u[e] = 0.0;}
+      ScStripSums(a, u);
+    });
+    if (tail != 0.0) {mean(k, j, tail, 0.0);}
+    if (me) {
+      pl(g.b1+m,d,0,k-wb,j-wb) = x;
+      pl(g.b1+m,d,3,k-wb,j-wb) = tt.kf;
+    }
+  }
+};
+
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScStripAlloc
 //! \brief the sweep's arrays: two planes, the exit planes, one shell's sums and cells
@@ -81,7 +218,8 @@ void RadiationVet::ScStripAlloc() {
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n, nx2 = indcs.nx2, nx3 = indcs.nx3;
   // a direction's place among those of its pass, for the records, which hold one pass's
   // (every sweep: the set may have turned)
-  if (vgd_std.extent_int(0) != n) {vgd_std = DvceArray1D<int>("vet_strip_dir", n);}
+  // (and from n on the list of them: the inward ones first, then the outward ones)
+  if (vgd_std.extent_int(0) != 2*n) {vgd_std = DvceArray1D<int>("vet_strip_dir", 2*n);}
   auto dir_ = vgd_dir;
   auto dh = vgd_std;
   int ni = 0;
@@ -91,6 +229,10 @@ void RadiationVet::ScStripAlloc() {
     if (last) {dh(d) = in ? c : (d - c);}
     c += in ? 1 : 0;
   }, ni);
+  vgd_stn = ni;
+  par_for("vet_strip_list", DevExeSpace(), 0, n - 1, KOKKOS_LAMBDA(const int d) {
+    dh(n + dh(d) + ((dir_(d,0) < 0.0) ? 0 : ni)) = d;
+  });
   const int np = std::max(ni, n - ni);
   if (vgd_str.extent_int(0) != nmb || vgd_str.extent_int(1) < np) {
     vgd_str = DvceArray5D<Real>();   // (free the old one first)
@@ -201,6 +343,7 @@ void RadiationVet::ScStripSweep() {
   const double unit = (top > 0.0) ? static_cast<double>(top)/(int64_t(1) << 58) : 1.0;
   // planes (block, direction, 0..2, k, j): light and its limited slopes
   ScStripAlloc();
+  const int ni = vgd_stn;   // (the inward directions)
   // (verbose: the own cells, and those deeper than 10, whose parabolas were scaled)
   const bool cnp = par && cln_verbose > 0;
   DvceArray1D<int> np("vet_strip_np", 2);
@@ -410,118 +553,13 @@ void RadiationVet::ScStripSweep() {
         Kokkos::deep_copy(DevExeSpace(), sm, 0);
         // the far face's cells, and those beyond the block that its strips reach: their
         // pieces of near cells through the shell
-        par_for("vet_strip", DevExeSpace(), 0, nmb - 1, 0, n - 1, kr0, kr1, wb - jr,
-                wb + nx2 - 1 + jr,
-        KOKKOS_LAMBDA(const int m, const int d, const int k, const int j) {
-          const Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2), am = fabs(nx);
-          const int h = dh(d);
-          if ((xf_(m) >> 3) != lv || (nx < 0.0) != inw) {return;}
-          const Real len = (x1f(m,i+1) - x1f(m,i))/am;
-          const Real fj = len*ny/lg_.Dx2(mbsize, m);
-          const Real fk = thr ? len*nz/lg_.Dx3(mbsize, m) : 0.0;
-          const double un = unit*(1.0 + fabs(fj) + fabs(fk));
-          // (no cell of this block on the way to (k, j))
-          const bool me = (j >= wb && j < wb + nx2 && k >= wb && k < wb + nx3);
-          if ((j < wb && !(j + 1 - fj > wb)) || (j >= wb + nx2 && !(j - fj < wb + nx2)) ||
-              (k < wb && !(k + 1 - fk > wb)) || (k >= wb + nx3 && !(k - fk < wb + nx3))) {
-            return;
-          }
-          const int sj = lg_.Sj(m, wb), sk = lg_.Sk(m, wb);
-          const Real gj = (j + sj) - fj, gk = (k + sk) - fk;   // (its low edge's foot)
-          const int j0 = static_cast<int>(floor(gj)) - sj;
-          const int k0 = static_cast<int>(floor(gk)) - sk;
-          const Real uj = gj - floor(gj), uk = thr ? (gk - floor(gk)) : 0.0;
-          auto add = [&](const int e, const int kk, const int jj, const Real v) {
-            if (!Kokkos::isfinite(v)) {   // (no integer for it: the run stops, ScPost)
-              Kokkos::atomic_add(&cnt(2), 1.0);
-              return;
-            }
-            Kokkos::atomic_add(&sm(m,d,e,kk-wb+1,jj-wb+1),
-                               static_cast<int64_t>(Kokkos::round(v/un)));
-          };
-          ScStripRay a[4];
-          int na = 0;
-          for (int p = 0; p < (thr ? 4 : 2); ++p) {
-            const bool hj = p % 2, hk = p/2;   // the near cell j0 + 1, k0 + 1
-            const Real wj = hj ? uj : (1.0 - uj), wk = hk ? uk : (1.0 - uk), w = wj*wk;
-            if (!(w > 0.0)) {continue;}
-            const Real y = hj ? 0.5*uj : 0.5*(1.0 + uj);
-            const Real z = hk ? 0.5*uk : 0.5*(1.0 + uk);
-            const int jn = j0 + hj, kn = k0 + hk;
-            const ScStripAt o = own(m, kn, jn);
-            const Real v = o.in ? pl(b0+o.m,d,0,o.k-wb,o.j-wb) +
-                                  (y - 0.5)*pl(b0+o.m,d,1,o.k-wb,o.j-wb) +
-                                  (z - 0.5)*pl(b0+o.m,d,2,o.k-wb,o.j-wb) : 0.0;
-            a[na].Set(v, w, y, z, kn, jn, k - kn, j - jn);
-            const ScStripAt rr = own(m, k, j);   // (leaves the mesh: no old light there)
-            a[na++].Rate(o.in ? pl(b0+o.m,d,3,o.k-wb,o.j-wb) +
-                                (y - 0.5)*pl(b0+o.m,d,4,o.k-wb,o.j-wb) +
-                                (z - 0.5)*pl(b0+o.m,d,5,o.k-wb,o.j-wb) : 0.0,
-                         rr.in);
-          }
-          auto in = [&](const int kk, const int jj) {
-            return kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2;
-          };
-          const ScStripPath path{len, fj, fk, inw ? 0.5 : -0.5, inw ? -1.0 : 1.0, 0.0};
-          auto cell = [&](const int kk, const int jj) {
-            ScStripCell u{rc(m,h,kk,jj,0), rc(m,h,kk,jj,1), rc(m,h,kk,jj,2),
-                          rc(m,h,kk,jj,3), rc(m,h,kk,jj,4)};
-            if (par) {
-              u.bx = rc(m,h,kk,jj,5);
-              u.bj = rc(m,h,kk,jj,6);
-              u.bk = rc(m,h,kk,jj,7);
-            }
-            return u;
-          };
-          auto mean = [&](const int kk, const int jj, const Real v, const Real) {
-            if (in(kk, jj)) {add(0, kk, jj, v/len);}
-          };
-          // (own cells, and the light that enters one through a side)
-          auto side = [&](const int e, const int g, const int kk, const int jj,
-                          const Real v) {
-            if (in(kk, jj) || in(kk + (e ? g : 0), jj + (e ? 0 : g))) {
-              add(1 + e, kk, jj, v);
-            }
-          };
-          auto gone = [&](const int e, const int g, const int kk, const int jj) {
-            return e ? (g > 0 ? kk >= wb + nx3 : kk < wb)
-                     : (g > 0 ? jj >= wb + nx2 : jj < wb);
-          };
-          // the time term: -1/c dI/dt = q (g - x) at the reader, g its own old light
-          // (vgd_i, I^n hold the light on the FACES), linear along the ray from the near
-          // face's: no strip is pulled to another one, steady light stays steady, and the
-          // space operator does not depend on dt.  x is linear in the far rate kf
-          ScStripTime tt;
-          if (tq > 0.0) {
-            const ScStripAt o = own(m, k, j);
-            const int ms = o.in ? tdk.s(o.m) : -1, io = i - tdk.b;
-            tt.q = tq;
-            tt.hold = hold;
-            tt.one = one;
-            tt.known = (ms >= 0 && io >= 0);
-            if (tt.known) {tt.g = tdk.a(ms,io,o.j - wb,o.k - wb,d);}
-            tt.known = tt.known && !(tt.g < lim);
-          }
-          Real tail;
-          const Real x = ScStripTimed(tt, tail, [&](const Real kf, const Real ad,
-                                                    const bool book, const bool on,
-                                                    Real *u) {
-            for (int p = 0; p < na; ++p) {a[p].Again();}
-            ScStripWalk(a, na, &path, kf, ad, book, on, cell, mean, side, gone);
-            for (int e = 0; e < 5; ++e) {u[e] = 0.0;}
-            for (int p = 0; p < na; ++p) {
-              u[0] += a[p].w*a[p].i;
-              u[1] += a[p].w*a[p].r;
-              u[2] += a[p].w*a[p].r*a[p].kn;
-              u[3] += a[p].w*a[p].s;
-              u[4] += a[p].w*a[p].s*a[p].kn;
-            }
-          });
-          if (tail != 0.0) {mean(k, j, tail, 0.0);}
-          if (me) {
-            pl(b1+m,d,0,k-wb,j-wb) = x;
-            pl(b1+m,d,3,k-wb,j-wb) = tt.kf;
-          }
+        ScStripPick(one && tq > 0.0 && !hold, par, thr, [&](auto o1, auto p1, auto t1) {
+          constexpr bool O = decltype(o1)::value, P = decltype(p1)::value;
+          par_for("vet_strip", DevExeSpace(), 0, nmb - 1, 0, (inw ? ni : n - ni) - 1, kr0,
+                  kr1, wb - jr, wb + nx2 - 1 + jr,
+                  ScStripReader<O, P, decltype(t1)::value>{{dir_, x1f, xf_, dh, pl, rc,
+                  sm, cnt, mbsize, lg_, own, tdk, i, lv, b0, b1, wb, nx2, nx3,
+                  n + (inw ? 0 : ni), inw, hold, unit, tq, lim} });
         });
         // the shell's cells: the mean I, the face sums (per area; momentum x c), the
         // one-sided ones too

@@ -694,7 +694,8 @@ class RadiationVet {
   DvceArray5D<Real> vgd_shm, vgd_shr, vgd_shc;
   DvceArray2D<Real> vgd_shk;    // the donors' time-term rates and their slopes
   DvceArray5D<Real> vgd_stp, vgd_stc, vgd_str;
-  DvceArray1D<int> vgd_std;
+  DvceArray1D<int> vgd_std;     // (ScStripAlloc) a direction's place, the list of them
+  int vgd_stn = 0;              // how many go inward
   DvceArray4D<Real> vgd_stx;
   DvceArray5D<int64_t> vgd_sti;
   bool cln_fin = false;         // face_in; _rst: the run that wrote the restart file;

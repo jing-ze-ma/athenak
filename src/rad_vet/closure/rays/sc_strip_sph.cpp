@@ -45,6 +45,208 @@ namespace {
 constexpr int kStripMax = 1;   // strips walked in step (GH200: one at a time is faster)
 }  // namespace
 
+//! I^n of direction d on band cell (k, j) of shell ii; false: none.  rate: q (I^n - I)
+struct ScStripOld {
+  ScOvRd rd;
+  RadiationVet::ScTdK tdk;
+  DvceArray1D<int> nb1;
+  RadiationVet::ScIView vi_;
+  int is, ie, wb;
+  Real tq, lim, none, rnd;
+  KOKKOS_INLINE_FUNCTION
+  bool operator()(const int m, const int d, const int kk, const int jj, const int ii,
+                  Real &v, const bool rate) const {
+    bool on = true, any = false;
+    Real z = 0.0;
+    rd.Reads(m, d, kk, jj, [&](const ScOvAt &a, const int e, const Real wt) {
+      int mb = a.b, it = ii;
+      if (it < is || it > ie) {
+        mb = nb1(2*mb + (it > ie));
+        it = (it > ie) ? is : ie;
+      }
+      const int ms = (mb >= 0) ? tdk.s(mb) : -1;
+      const Real y = (ms >= 0 && it >= tdk.b) ?
+                     Real(tdk.a(ms,it - tdk.b,a.j - wb,a.k - wb,e)) : none;
+      any = true;
+      if (!(y < lim)) {
+        const Real u = vi_(a.b,e,a.k,a.j,ii), c = y - u;
+        // (a change at round-off is none: a tiny step's q made noise of it)
+        z += wt*(rate ? ((fabs(c) > rnd*fmax(fabs(y), fabs(u))) ? tq*c : 0.0) : y);
+      } else if (wt != 0.0) {
+        on = rate;   // (a rate of 0: light that is taken as steady)
+      }
+    });
+    v = z;
+    return on && any;
+  }
+};
+
+//! one shell's readers of one pass: what their strips read and book (ScStripSphReader)
+struct ScStripSphShell {
+  DvceArray1D<int> list;                   // the own readers' codes
+  Kokkos::View<int64_t *, DevMemSpace> dp;
+  DvceArray2D<Real> dir, thn, q, kq;       // q, kq: the donors' light, their rates
+  DvceArray1D<Real> ar, cnt;
+  DvceArray5D<Real> rc, bf;                // the cells' records; the shell's far light
+  DvceArray5D<int64_t> sm;
+  DvceArray1D<int> xf, sh;
+  DvceArray2D<int> rb;
+  DvceArray3D<int> rim;
+  Kokkos::View<int ***, LayoutWrapper, DevMemSpace> wl;
+  DualArray1D<RegionSize> mb;
+  ScLG lg;
+  ScOvK ov;
+  ScStripOld old;
+  int c0, own, n, nkj, nx2, nx3, c2, c3, wb, nrim, nt0, i, lv;
+  Real rlo, rhi, rm2, dr2, tq;
+  double ul, ut, us;
+  bool sth, td, hold;
+};
+
+//----------------------------------------------------------------------------------------
+//! \struct ScStripSphReader
+//! \brief reader c (c < own: the list's, else those beside the blocks) and its strips
+//! through the shell (kernel vet_stsh_walk).  ONE: a single walk with the time term
+//! (ScStripTimed), PAR: bends, UP: the outward pass, GEO: the strips' lengths only; fixed
+//! for the compiler, as ScStripReader's
+
+template <bool ONE, bool PAR, bool UP, bool GEO>
+struct ScStripSphReader {
+  ScStripSphShell g;
+  KOKKOS_INLINE_FUNCTION
+  void operator()(const int c) const {
+    const int n = g.n, nkj = g.nkj, nx2 = g.nx2, nx3 = g.nx3, c2 = g.c2, c3 = g.c3;
+    const int wb = g.wb, nrim = g.nrim;
+    const Real rlo = g.rlo, rhi = g.rhi, dr2 = g.dr2;
+    auto &rc = g.rc;
+    int d, m, k, j, code;
+    const bool me = (c < g.own);
+    if (me) {
+      code = g.list(g.c0 + c);
+      ScShCode(code, n, nkj, nx2, wb, wb, d, m, k, j);
+    } else {
+      const int e = c - g.own;
+      m = e/(n*nrim);
+      d = (e/nrim) % n;
+      const int rt = e % nrim;
+      if ((g.xf(m) >> 3) != g.lv) {return;}
+      code = (g.rb(m,1) + rt)*n + d;
+      const int cell = g.rim(g.rb(m,0),d,rt);
+      if (cell < 0) {return;}
+      k = cell/c2;
+      j = cell % c2;
+    }
+    const Real nx = g.dir(d,0), ny = g.dir(d,1), nz = g.dir(d,2);
+    // the reader's centre on its far face, the chords to it from the near face
+    // (0) and of the light that turns, from the upper one (1)
+    const Real th = g.sth ? g.thn(m,j) : g.lg.Th(g.mb, m, j, wb);
+    const Real ph = g.lg.Ph(g.mb, m, k, wb);
+    const Real st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
+    const Real rf = UP ? rhi : rlo;
+    const Real zf = rf*(nx*st*cp + ny*st*sp + nz*ct);
+    const Real p2 = fmax(rf*rf - zf*zf, 0.0);
+    constexpr int NP = UP ? 2 : 1;   // (the inward pass: the upper face's alone)
+    ScStripPath path[NP];
+    for (int t = 0; t < NP; ++t) {
+      const Real rn = (UP && t == 0) ? rlo : rhi;
+      const Real zn = sqrt(fmax(rn*rn - p2, 0.0));
+      const Real z0 = (UP && t == 0) ? zn : -zn;
+      const Real len = fmax(zf - z0, 1.0e-12*rhi);
+      path[t].len = len;
+      path[t].xa = (p2 + z0*z0 - g.rm2)/dr2;
+      path[t].xb = 2.0*z0*len/dr2;
+      path[t].xc = len*len/dr2;
+      // (the foot: its place in the band's indices)
+      const Real xu = rf*st*cp - len*nx, yu = rf*st*sp - len*ny;
+      const Real tu_ = atan2(sqrt(xu*xu + yu*yu), rf*ct - len*nz);
+      Real dph = ph - atan2(yu, xu);
+      dph -= 2.0*M_PI*floor((dph + M_PI)/(2.0*M_PI));
+      path[t].fk = dph/g.lg.Dx3(g.mb, m);
+      path[t].fj = g.sth ? (j - ScThFj(g.thn, m, j, tu_, c2))
+                         : (th - tu_)/g.lg.Dx2(g.mb, m);
+    }
+    const Real ap = rf*rf*g.ar(code + g.sh(m));   // (its area across the ray)
+    auto in = [&](const int kk, const int jj) {
+      return kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2;
+    };
+    auto add = [&](const int e, const int kk, const int jj, const Real v,
+                   const double un) {
+      if (!Kokkos::isfinite(v)) {
+        Kokkos::atomic_add(&g.cnt(2), 1.0);
+        return;
+      }
+      Kokkos::atomic_add(&g.sm(m,d,e,kk-wb+1,jj-wb+1),
+                         static_cast<int64_t>(Kokkos::round(v/un)));
+    };
+    // the reader's old light; none beyond the mesh: the strips keep their rate
+    ScStripTime tt;
+    const bool dom = (g.wl(m,k,j) != 3);
+    if (g.td && !GEO) {
+      tt.q = g.tq;
+      tt.hold = g.hold;
+      tt.known = dom && g.old(m, d, k, j, g.i, tt.g, false);
+    }
+    ScStripRay a[kStripMax];
+    int na = 0;
+    auto go = [&](const Real kf, const Real ad, const bool book, Real *u) {
+      ScStripWalk<kStripMax, NP, ONE, PAR, true>(a, path, kf, ad, book,
+        [&](const int kk, const int jj) {
+          ScStripCell u{0.0, 0.0, 0.0, 0.0, 0.0};
+          if (GEO || kk < 0 || kk >= c3 || jj < 0 || jj >= c2) {return u;}
+          u = ScStripCell{rc(m,d,kk,jj,0), rc(m,d,kk,jj,1), rc(m,d,kk,jj,2),
+                          rc(m,d,kk,jj,3), rc(m,d,kk,jj,4)};
+          if (PAR) {
+            u.bx = rc(m,d,kk,jj,5);
+            u.bj = rc(m,d,kk,jj,6);
+            u.bk = rc(m,d,kk,jj,7);
+          }
+          return u;
+        },
+        [&](const int kk, const int jj, const Real v, const Real ln) {
+          if (!in(kk, jj)) {return;}
+          if (GEO) {add(1, kk, jj, ap*ln, g.ul);} else {add(0, kk, jj, ap*v, g.ut);}
+        },
+        [&](const int e, const int sg, const int kk, const int jj, const Real v) {
+          if (!GEO && (in(kk, jj) || in(kk + (e ? sg : 0), jj + (e ? 0 : sg)))) {
+            add(2 + 2*e + (sg > 0), kk, jj, ap*v, g.us);
+          }
+        },
+        [&](const int, const int, const int, const int) {return false;});
+      ScStripSums(a, u);
+      for (int e = 0; e < kStripMax; ++e) {a[e].use = a[e].on = false;}
+      na = 0;
+    };
+    auto strips = [&](const Real kf, const Real ad, const bool book, Real *u) {
+      for (int e = 0; e < 5; ++e) {u[e] = 0.0;}
+      g.ov.Each(code, m, g.i, [&](const int o, const Real w, const Real yy,
+                                  const Real zz) {
+        const int64_t b = g.dp(o);
+        const int kd = (b >> 10) & 0x3fff, jd = (b >> 24) & 0x3fff;
+        auto at = [&](const DvceArray2D<Real> &v) {
+          return v(o,0) + (yy - 0.5)*v(o,1) + (zz - 0.5)*v(o,2);
+        };
+        const Real v = GEO ? 0.0 : at(g.q);
+        const bool turned = (UP && o >= g.nt0);
+        const Real r = (g.td && !GEO && !g.hold) ? at(g.kq) : 0.0;
+        const bool far = (g.td && !GEO) ? dom : true;
+        for (int e = 0; e < kStripMax; ++e) {   // (no index into a known at run time)
+          if (e != na) {continue;}
+          a[e].Set(v, w, yy, zz, kd, jd, k - kd, j - jd, turned);
+          a[e].Rate(r, far);
+        }
+        if (++na == kStripMax) {go(kf, ad, book, u);}
+      });
+      if (na > 0) {go(kf, ad, book, u);}
+    };
+    Real tail;
+    const Real x = ScStripTimed<ONE>(tt, tail, strips);
+    if (tail != 0.0 && in(k, j)) {add(0, k, j, ap*tail, g.ut);}
+    if (me && !GEO) {
+      g.bf(m,d,0,k-wb,j-wb) = x;
+    }
+  }
+};
+
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScStripShells
 //! \brief one sweep (inward, then outward); the lists of readers and the tables are made
@@ -208,33 +410,8 @@ void RadiationVet::ScStripShells() {
   // q (I^n - I), with its limited slopes; what enters by a mesh end: steady
   auto gj_ = T.gj;
   const int gj0 = T.gj0;
-  // I^n of direction d on band cell (k, j) of shell ii; false: none
-  const Real rnd = 64.0*std::numeric_limits<Real>::epsilon() + 4.0*kRayRound;
-  auto old = KOKKOS_LAMBDA(const int m, const int d, const int kk, const int jj,
-                           const int ii, Real &v, const bool rate) {
-    bool on = true, any = false;
-    Real z = 0.0;
-    rd.Reads(m, d, kk, jj, [&](const ScOvAt &a, const int e, const Real wt) {
-      int mb = a.b, it = ii;
-      if (it < is || it > ie) {
-        mb = nb1(2*mb + (it > ie));
-        it = (it > ie) ? is : ie;
-      }
-      const int ms = (mb >= 0) ? tdk.s(mb) : -1;
-      const Real y = (ms >= 0 && it >= tdk.b) ?
-                     Real(tdk.a(ms,it - tdk.b,a.j - wb,a.k - wb,e)) : none;
-      any = true;
-      if (!(y < lim)) {
-        const Real u = vi_(a.b,e,a.k,a.j,ii), c = y - u;
-        // (a change at round-off is none: a tiny step's q made noise of it)
-        z += wt*(rate ? ((fabs(c) > rnd*fmax(fabs(y), fabs(u))) ? tq*c : 0.0) : y);
-      } else if (wt != 0.0) {
-        on = rate;   // (a rate of 0: light that is taken as steady)
-      }
-    });
-    v = z;
-    return on && any;
-  };
+  const ScStripOld old{rd, tdk, nb1, vi_, is, ie, wb, tq, lim, none,
+                       64.0*std::numeric_limits<Real>::epsilon() + 4.0*kRayRound};
   auto rates = [&](const int p, const bool turn, const int iu, const int lv) {
     if (!td || hold) {return;}
     auto dl_ = T.dlv[turn ? 2 : p][lv];
@@ -317,140 +494,29 @@ void RadiationVet::ScStripShells() {
         // list's, else those beside the blocks
         auto walk = [&](const int p, const bool geo) {
           const int c0 = vgd_shlv[p][lv];
-          const int own = vgd_shlv[p][lv+1] - c0, all = own + nmb*n*nrim;
+          const int own = vgd_shlv[p][lv+1] - c0;
           const ScOvK ov = T.Get(p);
           auto L_ = vgd_shl[p];
           auto dp_ = T.dp[p];
-          Kokkos::parallel_for("vet_stsh_walk", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                                                                      all),
-          KOKKOS_LAMBDA(const int c) {
-            int d, m, k, j, code;
-            const bool me = (c < own);
-            if (me) {
-              code = L_(c0 + c);
-              ScShCode(code, n, nkj, nx2, wb, wb, d, m, k, j);
+          const ScStripSphShell g{L_, dp_, dir_, thn_, q_, kq, ar_, cnt, rc, bf, sm, xf_,
+              sh_, rb_, rim_, wl_, mbsize, lg_, ov, old, c0, own, n, nkj, nx2, nx3,
+              c2, c3, wb, nrim, nt0, i, lv, rlo, rhi, rm2, dr2, tq, ul, ut, us, sth, td,
+              hold};
+          const Kokkos::RangePolicy<> all(DevExeSpace(), 0, own + nmb*n*nrim);
+          if (geo) {
+            if (p == 0) {
+              Kokkos::parallel_for("vet_stsh_geo", all,
+                                   ScStripSphReader<false, false, false, true>{g});
             } else {
-              const int e = c - own;
-              m = e/(n*nrim);
-              d = (e/nrim) % n;
-              const int rt = e % nrim;
-              if ((xf_(m) >> 3) != lv) {return;}
-              code = (rb_(m,1) + rt)*n + d;
-              const int cell = rim_(rb_(m,0),d,rt);
-              if (cell < 0) {return;}
-              k = cell/c2;
-              j = cell % c2;
+              Kokkos::parallel_for("vet_stsh_geo", all,
+                                   ScStripSphReader<false, false, true, true>{g});
             }
-            const Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2);
-            // the reader's centre on its far face, the chords to it from the near face
-            // (0) and of the light that turns, from the upper one (1)
-            const Real th = sth ? thn_(m,j) : lg_.Th(mbsize, m, j, wb);
-            const Real ph = lg_.Ph(mbsize, m, k, wb);
-            const Real st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
-            const Real rf = (p == 0) ? rlo : rhi;
-            const Real zf = rf*(nx*st*cp + ny*st*sp + nz*ct);
-            const Real p2 = fmax(rf*rf - zf*zf, 0.0);
-            ScStripPath path[2];
-            for (int t = 0; t < 2; ++t) {
-              const Real rn = (p == 1 && t == 0) ? rlo : rhi;
-              const Real zn = sqrt(fmax(rn*rn - p2, 0.0));
-              const Real z0 = (p == 1 && t == 0) ? zn : -zn;
-              const Real len = fmax(zf - z0, 1.0e-12*rhi);
-              path[t].len = len;
-              path[t].xa = (p2 + z0*z0 - rm2)/dr2;
-              path[t].xb = 2.0*z0*len/dr2;
-              path[t].xc = len*len/dr2;
-              // (the foot: its place in the band's indices)
-              const Real xu = rf*st*cp - len*nx, yu = rf*st*sp - len*ny;
-              const Real tu_ = atan2(sqrt(xu*xu + yu*yu), rf*ct - len*nz);
-              Real dph = ph - atan2(yu, xu);
-              dph -= 2.0*M_PI*floor((dph + M_PI)/(2.0*M_PI));
-              path[t].fk = dph/lg_.Dx3(mbsize, m);
-              path[t].fj = sth ? (j - ScThFj(thn_, m, j, tu_, c2))
-                               : (th - tu_)/lg_.Dx2(mbsize, m);
-            }
-            const Real ap = rf*rf*ar_(code + sh_(m));   // (its area across the ray)
-            auto in = [&](const int kk, const int jj) {
-              return kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2;
-            };
-            auto add = [&](const int e, const int kk, const int jj, const Real v,
-                           const double un) {
-              if (!Kokkos::isfinite(v)) {
-                Kokkos::atomic_add(&cnt(2), 1.0);
-                return;
-              }
-              Kokkos::atomic_add(&sm(m,d,e,kk-wb+1,jj-wb+1),
-                                 static_cast<int64_t>(Kokkos::round(v/un)));
-            };
-            // the reader's old light; none beyond the mesh: the strips keep their rate
-            ScStripTime tt;
-            const bool dom = (wl_(m,k,j) != 3);
-            if (td && !geo) {
-              tt.q = tq;
-              tt.hold = hold;
-              tt.one = one;
-              tt.known = dom && old(m, d, k, j, i, tt.g, false);
-            }
-            ScStripRay a[kStripMax];
-            int na = 0;
-            auto go = [&](const Real kf, const Real ad, const bool book, const bool on,
-                          Real *u) {
-              ScStripWalk(a, na, path, kf, ad, book, on,
-                [&](const int kk, const int jj) {
-                  ScStripCell u{0.0, 0.0, 0.0, 0.0, 0.0};
-                  if (geo || kk < 0 || kk >= c3 || jj < 0 || jj >= c2) {return u;}
-                  u = ScStripCell{rc(m,d,kk,jj,0), rc(m,d,kk,jj,1), rc(m,d,kk,jj,2),
-                                  rc(m,d,kk,jj,3), rc(m,d,kk,jj,4)};
-                  if (par) {
-                    u.bx = rc(m,d,kk,jj,5);
-                    u.bj = rc(m,d,kk,jj,6);
-                    u.bk = rc(m,d,kk,jj,7);
-                  }
-                  return u;
-                },
-                [&](const int kk, const int jj, const Real v, const Real ln) {
-                  if (!in(kk, jj)) {return;}
-                  if (geo) {add(1, kk, jj, ap*ln, ul);} else {add(0, kk, jj, ap*v, ut);}
-                },
-                [&](const int e, const int sg, const int kk, const int jj, const Real v) {
-                  if (!geo && (in(kk, jj) || in(kk + (e ? sg : 0), jj + (e ? 0 : sg)))) {
-                    add(2 + 2*e + (sg > 0), kk, jj, ap*v, us);
-                  }
-                },
-                [&](const int, const int, const int, const int) {return false;});
-              for (int e = 0; e < na; ++e) {
-                u[0] += a[e].w*a[e].i;
-                u[1] += a[e].w*a[e].r;
-                u[2] += a[e].w*a[e].r*a[e].kn;
-                u[3] += a[e].w*a[e].s;
-                u[4] += a[e].w*a[e].s*a[e].kn;
-              }
-              na = 0;
-            };
-            auto strips = [&](const Real kf, const Real ad, const bool book,
-                              const bool on, Real *u) {
-              for (int e = 0; e < 5; ++e) {u[e] = 0.0;}
-              ov.Each(code, m, i, [&](const int o, const Real w, const Real yy,
-                                      const Real zz) {
-                const int64_t b = dp_(o);
-                const int kd = (b >> 10) & 0x3fff, jd = (b >> 24) & 0x3fff;
-                const Real v = geo ? 0.0 : q_(o,0) + (yy - 0.5)*q_(o,1) +
-                                           (zz - 0.5)*q_(o,2);
-                a[na].Set(v, w, yy, zz, kd, jd, k - kd, j - jd, (p == 1 && o >= nt0));
-                if (td && !geo) {
-                  a[na].Rate(hold ? 0.0 : (kq(o,0) + (yy - 0.5)*kq(o,1) +
-                                           (zz - 0.5)*kq(o,2)), dom);
-                }
-                if (++na == kStripMax) {go(kf, ad, book, on, u);}
-              });
-              if (na > 0) {go(kf, ad, book, on, u);}
-            };
-            Real tail;
-            const Real x = ScStripTimed(tt, tail, strips);
-            if (tail != 0.0 && in(k, j)) {add(0, k, j, ap*tail, ut);}
-            if (me && !geo) {
-              bf(m,d,0,k-wb,j-wb) = x;
-            }
+            return;
+          }
+          ScStripPick(one && td && !hold, par, p == 1, [&](auto o1, auto p1, auto t1) {
+            constexpr bool O = decltype(o1)::value, P = decltype(p1)::value;
+            Kokkos::parallel_for("vet_stsh_walk", all,
+                                 ScStripSphReader<O, P, decltype(t1)::value, false>{g});
           });
         };
         vgd_cur = DevExeSpace();
