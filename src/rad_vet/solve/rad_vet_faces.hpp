@@ -915,7 +915,7 @@ void FaceWeights(const SA &x, const int dir, const int m, const int k,
   if (pos == lo && FaceBc(x, m, 2*dir) != VET_IBC_PERIODIC) {
     if (!IsOpenFace(x, m, 2*dir)) return;   // (a wall; an imposed flux is all source)
     const bool beam = x.use_beam && dir == 0 && x.beam(m,k-x.ks,j-x.js) > 0.0;
-    ar = x.c*x.cs(m,(x.stp ? FiSlot(false) + 2*dir : CLN_HM + dir),k,j,i);
+    ar = x.c*fmax(x.cs(m,(x.stp ? FiSlot(false) + 2*dir : CLN_HM + dir),k,j,i), -1.0);
     if (ba) ar += x.c*fmin(x.cs(m,CLN_HP,k,j,i) + x.cs(m,CLN_HM,k,j,i), 0.0)*
                   (AreaRatio(x, 0, m, k, j, i, k, j, i) - 1.0);
     // (an open end carries a E, the end cell's on outflow)
@@ -926,7 +926,8 @@ void FaceWeights(const SA &x, const int dir, const int m, const int k,
   }
   if (pos == hi && FaceBc(x, m, 2*dir+1) != VET_IBC_PERIODIC) {
     if (!IsOpenFace(x, m, 2*dir+1)) return;
-    al = x.c*x.cs(m,(x.stp ? FiSlot(false) + 2*dir + 1 : CLN_HP + dir),kl,jl,il);
+    al = x.c*fmin(x.cs(m,(x.stp ? FiSlot(false) + 2*dir + 1 : CLN_HP + dir),kl,jl,il),
+                  1.0);
     if (ba) al += x.c*fmax(x.cs(m,CLN_HP,kl,jl,il) + x.cs(m,CLN_HM,kl,jl,il), 0.0)*
                   (AreaRatio(x, 0, m, k, j, i, kl, jl, il) - 1.0);
     if (x.feedback && !x.hi && IsOpenFace(x, m, 2*dir+1)) {
@@ -1439,6 +1440,25 @@ Real FaceSource(const SA &x, const int dir, const int m, const int k,
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real FaceInRest
+//! \brief ray_strip: the part of the rays' face flux above c J of its donor (FaceBracket
+//! caps the flux factors at 1), from the rays' own J: a known flux, split as the cross
+//! flux, so the face carries the rays' flux where E = J
+
+template <typename SA>
+KOKKOS_INLINE_FUNCTION
+Real FaceInRest(const SA &x, const int dir, const int m, const int k, const int j,
+                const int i) {
+  const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
+  const int f0 = FiSlot(false);
+  const Real up = fmax(x.cs(m,f0+2*dir+1,kl,jl,il) - 1.0, 0.0);
+  const Real dn = fmin(x.cs(m,f0+2*dir,k,j,i) + 1.0, 0.0);
+  if (up == 0.0 && dn == 0.0) {return 0.0;}
+  return FaceW(x, dir, m, k, j, i)*x.c*(up*fmax(x.cs(m,CLN_JR,kl,jl,il), 0.0) +
+                                        dn*fmax(x.cs(m,CLN_JR,k,j,i), 0.0));
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void XSplit
 //! \brief split the lagged cross flux C(E_k) (slot CLF_XC) and face
 //! source S (from xr) into a donor part q E_donor (q <= c; slots xq, xq + 1) and an
@@ -1486,7 +1506,8 @@ void XSplit(const SA &x, const SB &xr, const int dir, const int m,
       if (up) ql += q;
       if (!up) qr -= q;
     };
-    const Real cf = f(m,CLF_XC,k,j,i);
+    const Real cf = f(m,CLF_XC,k,j,i) +
+                    (x.stp ? FaceInRest(x, dir, m, k, j, i) : 0.0);
     const Real s = share(cf + sr);
     ex += s*(cf + sr);
     put((1.0 - s)*cf, false);

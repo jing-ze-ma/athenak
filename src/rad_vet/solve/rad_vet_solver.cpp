@@ -224,15 +224,18 @@ void RadiationVet::FaceBracket() {
     SolveFor("cln_sbracket", nmb1, ks, ke+dk, js, je+dj, is, ie+di,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       CLEAN_HIPX(const SolveArgs &x = *px;)   // in device memory: no per-thread copy
-      // ray_strip: the faces' own one-sided fluxes over the cells' J, as they are (J = 0:
-      // the fill's half ranges)
+      // ray_strip: the faces' own one-sided fluxes over the cells' J (J = 0: the fill's
+      // half ranges), at most 1: a cell that a beam clips, or one of J ~ 0 next to a
+      // light front, gives more than J; the rest is a known flux (FaceInRest, XSplit)
       if (x.stp) {
         const int f0 = FiSlot(false);
         if (x.cs(m,CLN_JR,k-dk,j-dj,i-di) > 0.0) {
-          x.fc[dir](m,CLF_HP,k,j,i) = fmax(x.cs(m,f0+2*dir+1,k-dk,j-dj,i-di), 0.0);
+          x.fc[dir](m,CLF_HP,k,j,i) = 
+              fmin(fmax(x.cs(m,f0+2*dir+1,k-dk,j-dj,i-di), 0.0), 1.0);
         }
         if (x.cs(m,CLN_JR,k,j,i) > 0.0) {
-          x.fc[dir](m,CLF_HM,k,j,i) = fmin(x.cs(m,f0+2*dir,k,j,i), 0.0);
+          x.fc[dir](m,CLF_HM,k,j,i) = 
+              fmax(fmin(x.cs(m,f0+2*dir,k,j,i), 0.0), -1.0);
         }
         return;
       }

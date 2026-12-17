@@ -364,6 +364,21 @@ void RadiationVet::ClosureFromSc() {
   }
   const bool cutb = vgd_on && vray_icut > 0;
   auto lcs_ = vgd_lcv;   // (each block's first swept shell, ScCutSet)
+  if (stm && cln_verbose > 1) {   // (the most light a face gives, over its cell's J)
+    Real hm = 0.0, hn = 0.0;
+    Kokkos::parallel_reduce("cln_gd_hm", Kokkos::MDRangePolicy<Kokkos::Rank<5>>(
+                            DevExeSpace(), {0, ks, js, is, 0},
+                            {nmb1 + 1, ke + 1, je + 1, ie + 1, CLN_NFI}),
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, const int c,
+                  Real &u, Real &v) {
+      const Real r = cs(m,CLN_J,k,j,i), h = (r > 0.0) ? fabs(cs(m,f0+c,k,j,i))/r : 0.0;
+      u = fmax(u, h);
+      v += (h > 1.0) ? 1.0 : 0.0;
+    }, Kokkos::Max<Real>(hm), Kokkos::Sum<Real>(hn));
+    std::cout << "<rad_vet> ray_strip cycle " << pmy_pack->pmesh->ncycle << " rank "
+              << global_variable::my_rank << ": a face gives at most " << hm
+              << " J, more than J at " << hn << " cell faces" << std::endl;
+  }
   SolveForK("cln_gd", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const SolveArgs &x = *px;
@@ -392,11 +407,7 @@ void RadiationVet::ClosureFromSc() {
       q[CLN_FX+c] = cs(m,CLN_FX+c,k,j,i);
       q[CLN_F3+c] = cs(m,CLN_F3+c,k,j,i);
     }
-    // (a face's one-sided flux is at most J, as any light's whose cell mean is its face
-    // value or more: next to a light front the cut leaves cells of J ~ 0 that give much)
-    for (int c = 0; c < nfs; ++c) {
-      q[f0+c] = fmin(fmax(cs(m,f0+c,k,j,i), -q[CLN_J]), q[CLN_J]);
-    }
+    for (int c = 0; c < nfs; ++c) {q[f0+c] = cs(m,f0+c,k,j,i);}
     // (below the cut: the cell's own half ranges; at the cut face the sweep's)
     if (stm && !sum) {
       const int s[3][3] = {{0, 3, 4}, {3, 1, 5}, {4, 5, 2}};
