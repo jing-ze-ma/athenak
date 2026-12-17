@@ -1520,12 +1520,12 @@ class RadiationVet {
   bool ScOvKept();
   std::vector<double> ScOvRadii() const;
   void ScOvTable();
-  void ScOvFoot(const bool inw, const int i, const int iu);
+  void ScOvFoot(const bool inw, const int i, const int iu, const bool turn = false);
   void ScOvGeo();   // (sc_overlap_sweep.cpp)
   bool ScOvSweep(const bool inw, const int i, const int spe);
   void ScCsOvTable();
   void ScCsOvBranch();
-  void ScCsOvFoot(const bool inw, const int i, const int iu);
+  void ScCsOvFoot(const bool inw, const int i, const int iu, const bool turn = false);
   void ScCsOvHand(const bool inw, const int ig);
   void ScOvHand(const bool inw, const int ig);
   ScOvRd ScOvReader() const;

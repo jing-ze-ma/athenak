@@ -387,6 +387,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
       auto oc_ = vgd_hx_oc;
       auto mk_ = vgd_hx_mk;
       const ScOvRd rdw = ScOvReader();   // (raw band: a read's band values, walls too)
+      const int tn = (cln_strip && ovt_) ? 1 : 0;
       auto mark = [&](const int pr, const int ir, const int lr) {
         const bool inwr = (pr == 0);
         auto L_ = vgd_shl[pr];
@@ -450,7 +451,8 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
                  (ovt_ && rw) ? 0 : xr_, slbc_, mkf);
         });
         for (int t = 0; ovt_ && rw && t < 2; ++t) {   // (the overlap table's reads)
-          if ((t ? ir : (inwr ? (ir + 1) : (ir - 1))) == i) {
+          // (ray_strip: both from the near face's slot, turned light from the inward one)
+          if ((t ? (ir + tn) : (inwr ? (ir + 1) : (ir - 1))) == i) {
             ScOvMark(pr, t, ir, stamp, wsx, -1);
           }
         }
@@ -459,7 +461,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         // (l = n1: a level's x1 ghost, ScX1Hand: its reads by the level's top shell,
         // which ScCand takes as no read at the mesh's top shell l = n1 - 1)
         if (l - 1 >= lcut) {mark(0, i - 1, std::min(l - 1, n1 - 2));}
-        if (l < n1) {mark(1, i, l);}
+        if (l - tn < n1 && l - tn >= lcut) {mark(1, i - tn, l - tn);}
       } else if (l + 1 <= n1 - 1) {
         mark(1, i + 1, l + 1);
       }

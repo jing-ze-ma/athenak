@@ -280,7 +280,16 @@ struct ScOverlap {
   // upper one); donors: its near face, turned light its upper face's inward light.  A 2:1
   // interface is one radius: its table has the ratio 1 and is a step of its own between
   // the two shells (rows at T.sh + (nt + q) nc), no shell's na
+  // During pass p the sweep's slot s holds the light on shell s's far face, so shell i
+  // reads the slot i + 1 (inward) or i - 1 (outward).  Its turned light is read with the
+  // inward rows, from the same slot i + 1 (ScOvFoot's turn): tc lists the outward rows
+  // that have some, by level lv and the lower one a of the shell's two tables (as, -1:
+  // none, by the mesh's shell), in tc from to[lv nk + a], increasing codes (less na)
   bool face = false;
+  std::vector<int> as, to;
+  DvceArray1D<int> tc;
+  std::string Turned(const std::vector<int> &lf, const int n1, const int nc,
+                     const int per, const DvceArray2D<int> &on);
   double wface = 0.0;                     // how far a shell's two tables miss its ratio
   bool sw = false;                        // the mixed rows' surface moments (FootSurf)
   int sq = 0;                             // their true-sphere quadrature (ScOvBuild::sq)
@@ -306,8 +315,9 @@ struct ScOverlap {
   ScOvRays ry;
   // (pass, level along x1) the level's donors (ScOvFoot), and how many
   // (-1: not made yet)
-  std::vector<DvceArray1D<int>> dlv[2];
-  std::vector<int> dln[2];
+  // (2: ray_strip's turned ones, 1 then the direct ones alone)
+  std::vector<DvceArray1D<int>> dlv[3];
+  std::vector<int> dln[3];
   // a layered mesh's 2:1 interfaces (sc_overlap_layer.cpp): tables nt ..; their donors:
   // the last nl of the shell before's
   int nt = 0, nl[2] = {0, 0};             // tables at the shells' ratios; donors

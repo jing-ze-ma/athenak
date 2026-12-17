@@ -427,6 +427,7 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
   const ScLG lg_ = vgd_lg;
   auto cx1v = (vgd_slab == 1) ? vgd_sx1v : pmy_pack->pcoord->x1v;
   auto cx1f = (vgd_slab == 1) ? vgd_sx1f : pmy_pack->pcoord->xx1f;
+  const int tn_ = (cln_strip && vgd_slab != 1) ? 1 : 0;
   const int slbc_ = (vgd_slab == 1) ? ((indcs.nx3 > 1) ? 2 : 1) : 0;   // (ScCand)
   const bool wint = vgd_wint;
   auto w3_ = vgd_w3;           // mirror theta walls: read marks
@@ -609,14 +610,15 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
                  mkf);
         });
         for (int t = 0; vgd_ov != nullptr && t < 2; ++t) {   // (before, turned)
-          if ((t ? ir : (inwr ? ir + 1 : ir - 1)) == i) {
+          // (ray_strip: both from the near face's slot, turned light from the inward one)
+          if ((t ? (ir + tn_) : (inwr ? ir + 1 : ir - 1)) == i) {
             ScOvMark(pr, t, ir, stamp, ws, s);
           }
         }
       };
       if (inw) {
         if (l - 1 >= lcut) {mark(0, i - 1, l - 1);}
-        mark(1, i, l);
+        if (l - tn_ >= lcut) {mark(1, i - tn_, l - tn_);}
       } else if (l + 1 <= n1 - 1) {
         mark(1, i + 1, l + 1);
       }
