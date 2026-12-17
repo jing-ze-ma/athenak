@@ -786,7 +786,8 @@ int64_t RadiationVet::MemArenaTailNeed() const {
   const bool six = pm->use_cubed_sphere && vgd_nb1 == 1 && !cln_scmem;
   const bool gl = (pm->use_spherical_polar && pm->three_d && !cln_scmem) || six;
   const int64_t g = gl ? static_cast<int64_t>(pmy_pack->nmb_thispack)*vgd_n*
-                         (six ? 6 : ((vgd_nb1 > 1) ? 4 : 2))*std::max(id.nx3, id.nx2)*
+                         (six ? 6 : ((vgd_nb1 > 1) ? 4 : 2) + (cln_rslope ? 2 : 0))*
+                         std::max(id.nx3, id.nx2)*
                          std::max(id.nx1 + 2*id.ng, id.nx2) : 0;
   return static_cast<int64_t>(vgd_cs.span() + vray_cs.span()) + g + 3*64;
 }
