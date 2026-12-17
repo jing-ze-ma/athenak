@@ -4069,46 +4069,88 @@ def t_star_layer(c, g='sp'):
     return out
 
 
-def t_order_star_column(c):
-    """order in time of a star column: star_small with its 5 % cell noise and the damping
-    layer of the launch decks, merging off, tight solves, 60 steps from a fresh start,
-    then 8 steps of 0.9 of its dt from that one state at dt, dt/2, dt/4, dt/8.  Mean
-    differences of neighbouring steps over the mean value, of v_r, F_r, E and T in three
-    zones: damp, x1 cells 4 - 7, the layer; star, cells 16 - 47, above it (farther up the
-    gas is too slow: in a float build the differences end in round-off); top, cells 150 -
-    199 around the surface (reported only, first order there is an open problem).  Before
-    the second-order reference force (b6f012f79) star was 1.2 to 1.4 on the finest pair,
-    before the second-order damping (d24fc3eb5) damp 1.0."""
-    o = {'hydro/merge_lat_f': '1,1,1', 'time/nlim': 60, 'output2/dcycle': None,
-         'output3/dcycle': None, 'output2/dt': 1.0e30, 'output3/dt': 1.0e30,
-         'output9/file_type': 'rst', 'output9/dcycle': 60, 'problem/star_damp_n': 3.0e-5,
-         'problem/star_damp_gmax': 1, 'problem/star_damp_d': 1.5,
-         'problem/star_damp_l': 16}
-    s = star_run(c, 'start', dict(o, **TIGHT))
-    layer = 'star_damp: layer' in open(os.path.join(s, 'run.log')).read()
-    h = vett.read_hst(glob.glob(os.path.join(s, '*.hydro.hst'))[0])[1]
+def dt_ladder(c, s, hst, zones, out, n=8, ranks=1, tag='', star=False,
+              rst_out='output9'):
+    """n steps of 0.9 of its last dt from the end state of run s, at dt, dt/2, dt/4, dt/8:
+    out gets the mean differences of neighbouring steps over the mean value (err_*) and
+    their orders, of v_r, F_r, E and T in the x1 cells of each zone."""
+    h = vett.read_hst(glob.glob(os.path.join(s, hst))[0])[1]
     t0, dt, rst = h[-1, 0], 0.9*h[-1, 1], os.path.abspath(vett.glob_rst(s)[-1])
-    c.exe, f = c.star, {}
-    for k in range(4):
-        os.makedirs(os.path.join(c.dir, 'dt%d' % 2**k))
-        os.symlink(STAR_DATA, os.path.join(c.dir, 'dt%d' % 2**k, 'star3d_data'))
-    ks = (3, 2, 1, 0)                # (the longest beside the others)
-    for k, d in zip(ks, c.runs([('', 'dt%d' % 2**k, {
-            'time/dt_fixed': repr(float(dt/2**k)), 'time/tlim': repr(float(t0 + 8*dt)),
-            'time/nlim': -1, 'output9/dcycle': 1000000}, {'restart': rst}) for k in ks],
-            at_once=2)):
-        m, w = vett.last_bin(d, 'vet'), vett.last_bin(d, 'hydro_w')
-        f[k] = {'vr': w['velx'], 'F': m['vet_f1'], 'E': m['vet_e'],
-                'T': w['eint']/w['dens']}
-    f, out = [f[k] for k in range(4)], {'layer': layer}
-    for z, q in (('damp', slice(4, 8)), ('star', slice(16, 48)),
-                 ('top', slice(150, 200))):
+    exe, c.exe = c.exe, c.star if star else c.exe
+    dirs = ['%sdt%d' % (tag, 2**k) for k in (3, 2, 1, 0)]   # (the longest first)
+    for d in dirs:
+        os.makedirs(os.path.join(c.dir, d))
+        if star:
+            os.symlink(STAR_DATA, os.path.join(c.dir, d, 'star3d_data'))
+    try:
+        ds = c.runs([('', d, {
+            'time/dt_fixed': repr(float(dt/2**k)), 'time/tlim': repr(float(t0 + n*dt)),
+            'time/nlim': -1, rst_out + '/dcycle': 1000000},
+            {'restart': rst, 'ranks': ranks}) for k, d in zip((3, 2, 1, 0), dirs)],
+            at_once=2)
+    finally:
+        c.exe = exe
+    f = []
+    for d in ds[::-1]:
+        m, w = [{q: np.stack([g[q] for _, g in vett.read_blocks(vett.bins(d, v)[-1])])
+                 for q in qs} for v, qs in (('vet', ('vet_f1', 'vet_e')),
+                                            ('hydro_w', ('velx', 'eint', 'dens')))]
+        f.append({'vr': w['velx'], 'F': m['vet_f1'], 'E': m['vet_e'],
+                  'T': w['eint']/w['dens']})
+    out['warnings'] = out.get('warnings', 0) + warn(s, *ds)
+    for z, q in zones:
+        out['vrms_' + z] = float(np.sqrt((f[-1]['vr'][..., q]**2).mean()))
         for v in ('vr', 'F', 'E', 'T'):
-            n = np.abs(f[-1][v][..., q]).mean()
-            e = [float(np.abs(a[v] - b[v])[..., q].mean()/n) for a, b in zip(f, f[1:])]
+            nm = np.abs(f[-1][v][..., q]).mean()
+            e = [float(np.abs(a[v] - b[v])[..., q].mean()/nm) for a, b in zip(f, f[1:])]
             out['err_%s_%s' % (v, z)] = e
             out['order_%s_%s' % (v, z)] = [float(np.log2(a/b)) for a, b in zip(e, e[1:])]
     return out
+
+
+# (a moving star: a looser stop than this shows as order 0.2 to 0.6)
+STOP = {'rad_vet/newton_tol': 1e-14, 'rad_vet/newton_dv_tol': 1e-12}
+
+
+def t_order_star_column(c, g='sp'):
+    """order in time of a star column: star_small with its 5 % cell noise and the damping
+    layer of the launch decks, merging off, tight solves, 60 steps from a fresh start,
+    then dt_ladder's 8 steps from that one state.  Zones: damp, x1 cells 4 - 7, the layer;
+    star, cells 16 - 47, above it (farther up the gas is too slow: in a float build the
+    differences end in round-off); top, cells 150 - 199 around the surface (reported only,
+    first order there is an open problem).  Before
+    the second-order reference force (b6f012f79) star was 1.2 to 1.4 on the finest pair,
+    before the second-order damping (d24fc3eb5) damp 1.0.  cs: the reduced RSG deck on the
+    cubed sphere, its seed (1 %) over the whole star (band = old: n2 seeds cells 134 -
+    161 alone, the rest at rest), a fixed ray set, 20 steps; vrms: the zones' v_r.  Its
+    merged groups (8, 4, 2 cells wide up to x1 cells 1, 11, 26) are one cell of the
+    radiation solve (merge_lat_one): with the older merging v_r was 0.1 to 0.6 there.
+    Zones wall, cells 0 - 2, and merge, 12 - 14, just above the change from 4 to 2: E is
+    still first order in part (its shell mean, errors 1e-9 and 2e-8), "open" bounds."""
+    o = {'time/nlim': 60, 'output2/dcycle': None,
+         'output3/dcycle': None, 'output2/dt': 1.0e30, 'output3/dt': 1.0e30,
+         'problem/star_damp_n': 3.0e-5, 'problem/star_damp_gmax': 1,
+         'problem/star_damp_d': 1.5, 'problem/star_damp_l': 16}
+    if g == 'sp':
+        o.update({'hydro/merge_lat_f': '1,1,1', 'output9/file_type': 'rst',
+                  'output9/dcycle': 60})
+    else:
+        o.update({'time/nlim': 20, 'output5/dcycle': 20,
+                  'problem/star_damp_n': 1.0e-6, 'problem/star_seed': 1.0e-2,
+                  'problem/star_seed_rlo': 1.8e12, 'problem/star_seed_band': 'old',
+                  'problem/star_seed_lmin': None, 'problem/star_seed_lmax': None,
+                  'hydro/merge_lat_one': 'true', 'rad_vet/vet_gd_rotate_dt': 0})
+    st = dict(TIGHT, **STOP)
+    if g == 'cs':   # (at the wall v_r is 100 cm/s: 1e-12 is 1/2 of the finest difference)
+        st.update({'rad_vet/newton_dv_tol': 1e-14, 'rad_vet/newton_conv_max': 1e-14,
+                   'rad_vet/solver_tol': 1e-15})
+    s = star_run(c, 'start', dict(o, **st), g=g)
+    out = {'layer': 'star_damp: layer' in open(os.path.join(s, 'run.log')).read()}
+    z = (('damp', slice(4, 8)), ('star', slice(16, 48)), ('top', slice(150, 200)))
+    if g == 'cs':
+        z += (('wall', slice(0, 3)), ('merge', slice(12, 15)))
+    return dt_ladder(c, s, '*.hydro.hst', z, out, ranks=1 if g == 'sp' else 6, star=True,
+                     rst_out='output9' if g == 'sp' else 'output5')
 
 
 def t_restart_packed(c):
@@ -4792,6 +4834,7 @@ TESTS = [  # name, function, in --quick
     ('wb_star', t_wb_star, False),
     ('order_star_column', t_order_star_column, False),
     ('kinematic_visc', t_kinematic_visc, False),
+    ('order_star_column_cs', lambda c: t_order_star_column(c, 'cs'), False),
     ('mlt_time', t_mlt_time, False),
     ('idort_beams', t_idort_beams, False),
     ('idort_beams_mb', t_idort_beams_mb, False),
@@ -4830,8 +4873,10 @@ TESTS = [  # name, function, in --quick
 def check(name, res, ref):
     """PASS / FAIL of a test's measured values against its criteria in references.json:
     {"max": {k: bound}, "min": {k: bound}, "equal": {k: value},
-     "near": {k: [reference, relative tolerance]}}; "max_float", "min_float" replace
-    bounds of "max", "min" in a build that stores the rays as float (their round-off);
+     "near": {k: [reference, relative tolerance]}}; "open" (still_open) is a bound of
+    "min" that is not met yet: no FAIL, but a line of its own; "max_float", "min_float"
+    replace bounds of "max", "min" in a build that stores the rays as float (their
+    round-off);
     list-valued results are checked element by element, or by their last element only
     with "last": true ("near" always takes the last element: the finest level of a
     ladder)."""
@@ -4856,6 +4901,14 @@ def check(name, res, ref):
         if not abs(v - r) <= tol*abs(r):
             bad.append('%s %s not within %g of %g' % (k, fmt(res[k]), tol, r))
     return bad
+
+
+def still_open(res, ref):
+    """a line for each bound of "open" {k: bound}: what the scheme must reach (every
+    element >= bound) and does not yet; when it does, the bound belongs in "min"."""
+    return ['%s %s, bound %g: %s' % (
+        k, fmt(res[k]), b, 'MET, move it to "min"' if np.all(np.atleast_1d(res[k]) >= b)
+        else 'not met yet') for k, b in ref.get('open', {}).items() if k in res]
 
 
 def fmt(v):
@@ -4921,8 +4974,8 @@ def main():
         for n in ('layer_spin', 'advect_face', 'star_smoke', 'star_wave', 'star_stop',
                   'x1_blocks_star',
                   'flux_cone', 'profile_seed', 'state_reject', 'star_cs_ring',
-                  'wb_star', 'mlt_time', 'order_star_column', 'star_layer_sp',
-                  'star_layer_cs'):
+                  'wb_star', 'mlt_time', 'order_star_column',
+                  'order_star_column_cs', 'star_layer_sp', 'star_layer_cs'):
             if any(t[0] == n for t in sel):
                 print('SKIP %-16s        needs --star-exe (a binary built with '
                       '-D PROBLEM=star_vet)' % n)
@@ -4947,6 +5000,8 @@ def main():
                 'PASS' if not bad else 'FAIL', name, wall,
                 ' '.join('%s %s' % (k, fmt(v)) for k, v in res.items()),
                 ('  <- ' + '; '.join(bad)) if bad else ''), flush=True)
+            for o in still_open(res, REF.get(name, {})):
+                print('OPEN %-16s %s' % (name, o), flush=True)
     nf = sum(1 for r in rows if r[2])
     print('%d passed, %d failed, %.0f s' % (len(rows) - nf, nf, time.time() - t0))
     if a.record:
