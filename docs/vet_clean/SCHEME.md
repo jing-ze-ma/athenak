@@ -386,8 +386,9 @@ balances gravity (`force_reference = wb_level`, held by the well-balanced hydro)
 motion is at the solver-tolerance level, not round-off.
 
 The reference lives on level sets of the effective potential and is rebuilt every step from the
-force that the solve gave the gas, carried to the middle of the next step with its rate of change:
-the smaller of the last two steps' rates, zero where they differ in sign. The gas gets the reference in the well-balanced pressure and gives it back
+force that the solve gave the gas, carried to the middle of the next step with its rate of change
+over the last two steps (not used the first time: a start out of balance changes the force of thin
+gas by more than itself). The gas gets the reference in the well-balanced pressure and gives it back
 in the radiation solves. The two differ by the space error, so a reference off by $O(\Delta t)$ would
 make the velocity first order in time. A step whose $\Delta t$ changes (a retry, a restart) makes its
 own. How a star's start column is brought into this balance:

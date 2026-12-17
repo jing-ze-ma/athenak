@@ -226,7 +226,8 @@ class RadiationVet {
   // the step being taken and that of the reference held.  In the restart file (the
   // channel of cln_fref_set, FrefTabPack); an attempt that dt_retry repeats does not
   // write them
-  std::vector<Real> fref_te, fref_ts, fref_tr;   // (tr: the last step's own rate)
+  std::vector<Real> fref_te, fref_ts;
+  bool fref_rate = false;   // a rate was there before: the next one is used
   bool fref_a0 = false;   // cln_fref 2 holds the pgen's a_ref (not restored by a retry)
   bool fref_try = false;   // (fref_te: of the first step's try, ClosureRedo; not kept)
   Real fref_tdt = 0.0, fref_tda = 0.0;

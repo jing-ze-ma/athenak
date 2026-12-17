@@ -67,10 +67,10 @@ void RadiationVet::SetForceReference(const DvceArray4D<Real> &a) {
 //! and gives it back in the radiation solves; the two differ by the space error, so a
 //! reference off by O(dt) is first order in time.  The rate is that of two steps: the
 //! force of an sdirk2 step's first solve, on the line of the closures of the steps
-//! before, is not on the second's line by more than O(dt^2).  ts is the smaller of the
-//! last two steps' rates, 0 where they differ in sign: in smooth flow they differ by
-//! O(dt); where the force changes by more than itself in a step (thin gas that a start
-//! leaves out of balance) a straight line would give a reference of the wrong sign
+//! before, is not on the second's line by more than O(dt^2).  The first rate after a
+//! fresh start is not used (one step, O(dt^2)): the first step changes the force of thin
+//! gas that the start leaves out of balance by more than itself, and the line through it
+//! would give a reference of the wrong sign
 //! end = false, cycle start: installs a restart's reference, once; a step of another dt
 //! than the reference was made for (a retry, a restart with another dt) takes its own
 
@@ -81,7 +81,7 @@ void RadiationVet::FrefLevel(const bool end) {
   if (end) {
     if (!fref_lvl_meas) {   // no solve with feedback this step: the reference stays
       fref_te.clear();
-      fref_tr.clear();
+      fref_rate = false;
       return;
     }
     fref_lvl_meas = false;
@@ -91,18 +91,12 @@ void RadiationVet::FrefLevel(const bool end) {
     } else {
       FrefMeasure(te);
     }
-    const std::vector<Real> r0(fref_tr);
     fref_ts.assign(te.size(), 0.0);
-    fref_tr.clear();
     if (fref_te.size() == te.size() && fref_tdt > 0.0 && !fref_try) {
-      fref_tr.resize(te.size());
-      for (size_t n = 0; n < te.size(); ++n) {
-        const Real r = (te[n] - fref_te[n])/fref_tdt;
-        fref_tr[n] = r;
-        if (r0.size() == te.size() && r*r0[n] > 0.0) {
-          fref_ts[n] = (fabs(r) < fabs(r0[n])) ? r : r0[n];
-        }
+      for (size_t n = 0; fref_rate && n < te.size(); ++n) {
+        fref_ts[n] = (te[n] - fref_te[n])/fref_tdt;
       }
+      fref_rate = true;   // (from the next step on)
     }
     fref_te = te;
     fref_try = false;

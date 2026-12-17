@@ -810,7 +810,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   vgd_tdrtop : DvceArray5D<Real> (protocol counter, kept monotonic)
 //   vgd_tdrta : Real (protocol counter, kept monotonic)
 //   vgd_tdrcyc : int (protocol counter, kept monotonic)
-//   fref_te, fref_ts, fref_tr : std::vector<Real> (the last accepted step's)
+//   fref_te, fref_ts, fref_rate : std::vector<Real>, bool (the last accepted step's)
 //   fref_a0 : bool (cln_fref 2 is written once)
 //   fref_try : bool (set by ClosureRedo for the redone first step)
 //   pmy_pack : MeshBlockPack *
