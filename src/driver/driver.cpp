@@ -397,8 +397,11 @@ void Driver::Initialize(Mesh *pmesh, ParameterInput *pin, Outputs *pout, bool re
   {
     hydro::Hydro *phm = pmesh->pmb_pack->phydro;
     if (phm != nullptr && phm->pmlat != nullptr && phm->pmlat->on) {
+      // (a fresh start may differ in the energy alone: a seed of T at fixed rho)
       const int nnu = (res_flag && phm->pmlat->state_kept) ? 0 :
-                      phm->pmlat->CountNonUniform(phm->u0, IDN);
+                      phm->pmlat->CountNonUniform(phm->u0, IDN) +
+                      ((!res_flag && phm->nhydro > IEN) ?
+                       phm->pmlat->CountNonUniform(phm->u0, IEN) : 0);
       auto *prm = pmesh->pmb_pack->pradvet;
       const int nnr = (prm != nullptr && (phm->pmlat->rad || phm->pmlat->one)) ?
                       phm->pmlat->CountNonUniform(prm->u0, 0) : 0;
