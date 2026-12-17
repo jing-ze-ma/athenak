@@ -29,6 +29,7 @@
 #include "rad_vet/closure/rays/sc_segment.hpp"
 #include "utils/deep_copy_across.hpp"
 #include "utils/imex_sdirk2.hpp"
+#include "utils/repro_sum.hpp"
 
 using deep_copy_across::DeepCopyAcross;
 
@@ -740,6 +741,42 @@ void RadiationVet::ClosureAfterSolve() {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real RadiationVet::RedoMix
+//! \brief the share th of the last redo's end state in the next redo's closure (the
+//! rest is this one's).  With the residuals r (end state's moments - closure) of the
+//! two, th makes |(1 - th) r + th r_old| least: th = <r, r - r_old>/|r - r_old|^2
+//! (Aitken's factor; two states of Anderson's mixing).  It is positive only where the
+//! redo overshot; 0, the end state as it is, where the residual shrinks without turning
+//! back, or grows along itself (th >= 1).  The moments count over the scales 1/sc of
+//! ClosureRedo's test; exact sums: the same on every layout.  Both states must be of one
+//! map: with wb_level the try and redo 1 take the pgen's reference, the later redos a
+//! measured one (ClosureRedo), so the mix starts with redos 2 and 3
+
+Real RadiationVet::RedoMix(const Real sc[]) {
+  if (cln_redo_n < (fref_lvl ? 3 : 1)) return 0.0;
+  auto a = cln_mc, b = cln_redo_c;
+  auto o = cln_redo_r;
+  const int n4 = b.extent(4), n3 = b.extent(3), n2 = b.extent(2);
+  Kokkos::Array<Real, CLN_J + 1> s;
+  for (int n = 0; n <= CLN_J; ++n) s[n] = sc[n];
+  repro::ReproVal<2> v;
+  Kokkos::parallel_reduce("cln_redo_mix", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                          b.extent(0)*n2*n3*n4),
+  KOKKOS_LAMBDA(const int q, repro::ReproVal<2> &t) {
+    const int i = q%n4, j = (q/n4)%n3, k = (q/(n4*n3))%n2, m = q/(n4*n3*n2);
+    for (int n = CLN_D11; n <= CLN_J; ++n) {
+      const Real r = s[n]*(Real(a(m,n,k,j,i)) - Real(b(m,n,k,j,i)));
+      const Real dr = r - s[n]*Real(o(m,n,k,j,i));
+      t.s[0].Add(r*dr);
+      t.s[1].Add(dr*dr);
+    }
+  }, repro::ReproRed<2, Kokkos::HostSpace>(v));
+  repro::AllMerge(v.s, 2);
+  const Real th = v.s[0].Value()/v.s[1].Value();
+  return (th > 0.0 && th < 1.0) ? th : 0.0;   // (0 for a NaN: no difference at all)
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn bool RadiationVet::ClosureRedo
 //! \brief a fresh start's backward-Euler step took the closure of its start state; at
 //! c dt/dx >> 1 its end state has other rays (large_step).  The end state's moments are
@@ -751,12 +788,12 @@ void RadiationVet::ClosureAfterSolve() {
 //! same dt) with them: backward Euler's closure at t^n+1.  A redo starts the rays from
 //! the same I^0 (the ray state is not in the dt_retry checkpoint: kept on the host
 //! here).  Made again from the state it is another one after a steady start, whose passes
-//! hold the gas at rest, or a restart at t = 0: the light's flux then jumps at t = 0 and
-//! E keeps an error of first order in dt.  closure_redo_relax w < 1: the redo takes
-//! closure + w (end state's - closure), which damps a period-2 of the redo map.  The
-//! first redo is always
-//! made (closure_redo_min): where the change (~ dt^2) falls below 1e-3 from one step size
-//! to the next, the constant of the time error would jump
+//! hold the gas at rest, or a restart at t = 0: the light's flux then jumps at t = 0
+//! and E keeps an error of first order in dt.  A redo takes the end state's closure,
+//! mixed with the last redo's where the redo map overshoots (RedoMix: else a period-2);
+//! closure_redo_relax w < 1: closure + w (end state's - closure) for each of the two.
+//! The first redo is always made (closure_redo_min): where the change (~ dt^2) falls
+//! below 1e-3 from one step size to the next, the constant of the time error would jump
 
 bool RadiationVet::ClosureRedo() {
   if (!cln_redo_c.is_allocated() || cln_redo_n < 0) return false;
@@ -769,7 +806,7 @@ bool RadiationVet::ClosureRedo() {
   }
   HrTdAccept();
   auto a = cln_mc, b = cln_redo_c;
-  Real d = 0.0, rn[CLN_J + 1][2] = {};
+  Real d = 0.0, rn[CLN_J + 1][2] = {}, sc[CLN_J + 1] = {};
   for (int n = CLN_D11; n <= CLN_J; ++n) {   // D, H+-, J: the closure's moments
     if (n == CLN_C1) continue;
     Real *r = rn[n];
@@ -793,6 +830,7 @@ bool RadiationVet::ClosureRedo() {
     for (int t = n0; t < n1; ++t) s = fmax(s, rn[t][1]);
     s = fmax(rn[n][1], 1.0e-8*s);
     if (s > 0.0) d = fmax(d, rn[n][0]/s);
+    sc[n] = (s > 0.0) ? 1.0/s : 0.0;
   }
   if (cln_fin) {
     // face_in's slots (the S/E of a cell dark at the start is the end state's): each over
@@ -847,14 +885,18 @@ bool RadiationVet::ClosureRedo() {
   const bool redo = (d > 1.0e-3 && cln_redo_n < 20) ||
                     ((d > 0.0 || lvl) && cln_redo_n < (lvl ? std::max(cln_redo_m, 2) :
                                                               cln_redo_m));
+  const Real th = redo ? RedoMix(sc) : 0.0;
   if (global_variable::my_rank == 0) {
-    std::printf("%sHRFLUX first-step closure %d: end state's moments change %.3e%s\n",
+    std::printf("%sHRFLUX first-step closure %d: end state's moments change %.3e%s",
                 (!redo && d > 1.0e-3) ? "CLEAN WARNING " : "", cln_redo_n, d,
                 redo ? ", redone with them" :
                 ((d > 1.0e-3) ? " (NOT settled after 20 redos, kept)" : ""));
+    if (th > 0.0) std::printf(", %.3f of the last ones", th);
+    std::printf("\n");
   }
   if (!redo) {
     cln_redo_c = HistArr5D();
+    cln_redo_o = cln_redo_r = decltype(cln_redo_r)();
     cln_redo_n = -2;   // HrTdAccept done
     vgd_td0h = RayArr5D::HostMirror();
     vgd_td0m = DvceArray1D<int>();
@@ -869,17 +911,11 @@ bool RadiationVet::ClosureRedo() {
   vgd_tdm = vgd_td0m;
   vgd_tdmh = vgd_td0mh;
   if (pin_rcut_ != nullptr) pin_rcut_->SetInteger("rad_vet", "ray_td_base", vgd_tdb0);
-  if (cln_redo_w < 1.0) {   // closure_redo_relax: under-relaxed redo
-    auto c_ = cln_redo_c, mc_ = cln_mc;
-    const Real w_ = cln_redo_w;
-    par_for("cln_redo_w", DevExeSpace(), 0, c_.extent_int(0) - 1, 0,
-            c_.extent_int(1) - 1, 0, c_.extent_int(2) - 1, 0, c_.extent_int(3) - 1, 0,
-            c_.extent_int(4) - 1,
-    KOKKOS_LAMBDA(const int m, const int n, const int k, const int j, const int i) {
-      c_(m,n,k,j,i) += w_*(mc_(m,n,k,j,i) - c_(m,n,k,j,i));
-    });
-  } else {
-    Kokkos::deep_copy(cln_redo_c, cln_mc);
+  if (cln_redo_r.size() != b.size()) {
+    cln_redo_o = decltype(cln_redo_o)(Kokkos::view_alloc("vet_hr_redo_o",
+                                      Kokkos::WithoutInitializing), b.layout());
+    cln_redo_r = decltype(cln_redo_r)(Kokkos::view_alloc("vet_hr_redo_r",
+                                      Kokkos::WithoutInitializing), b.layout());
   }
   // force_reference = wb_level: a redo takes the reference the redo before it measured,
   // as every later step takes a measured one (the pgen's a_ref0 for one step of dt left
@@ -896,6 +932,19 @@ bool RadiationVet::ClosureRedo() {
     fref_ts.assign(fref_te.size(), 0.0);
     fref_try = true;   // (at the redo's own end time: no rate from the two)
   }
+  auto o = cln_redo_o, ro = cln_redo_r;
+  const Real w = cln_redo_w;
+  par_for("cln_redo_next", DevExeSpace(), 0, b.extent_int(0) - 1, 0, b.extent_int(1) - 1,
+          0, b.extent_int(2) - 1, 0, b.extent_int(3) - 1, 0, b.extent_int(4) - 1,
+  KOKKOS_LAMBDA(const int m, const int n, const int k, const int j, const int i) {
+    const Real g = a(m,n,k,j,i), c = b(m,n,k,j,i), r = g - c;
+    Real x = (w < 1.0) ? c + w*r : g;
+    if (th > 0.0) x += th*(Real(o(m,n,k,j,i)) + w*Real(ro(m,n,k,j,i)) - x);
+    o(m,n,k,j,i) = c;
+    ro(m,n,k,j,i) = r;
+    b(m,n,k,j,i) = x;
+  });
+  Kokkos::fence();
   cln_redo_n += 1;
   return true;
 }

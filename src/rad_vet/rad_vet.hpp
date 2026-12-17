@@ -846,6 +846,10 @@ class RadiationVet {
   int vgd_td0b = 0;                //   _tdmh): the step's last sweep may re-make it
   DvceArray1D<int> vgd_td0m;
   std::vector<int> vgd_td0mh;
+  // the last redo's closure and residual (RedoMix; pinned host memory, then freed)
+  Kokkos::View<HistReal*****, LayoutWrapper, Kokkos::SharedHostPinnedSpace> cln_redo_o;
+  Kokkos::View<HistReal*****, LayoutWrapper, Kokkos::SharedHostPinnedSpace> cln_redo_r;
+  Real RedoMix(const Real sc[]);
   int cln_redo_m = 1;        // closure_redo_min: redos made in any case
   Real cln_redo_w = 1.0;     // closure_redo_relax: a redo's closure moves this share
                              // of the way to the end state's (1: all of it)
