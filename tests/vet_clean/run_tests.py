@@ -15,6 +15,7 @@ import copy
 import functools
 import glob
 import json
+import math
 import os
 import platform
 import re
@@ -4187,6 +4188,49 @@ def t_star_cs_ring(c):
                 arena=min(x.count('of solver and hydro scratch over') for x in log))
 
 
+def t_kinematic_visc(c):
+    """viscosity in kinematic gas (rsolver = advect), <hydro> and <mhd>: inputs/hydro/
+    viscosity (a jump of v_y, v_z that spreads) against the error function at 64 ... 256
+    cells, L1 over the jump (err, order).  moving: the same at 64 cells with a density
+    jump 1 : 2 advected at v_x = 1, time step halved three times at a fixed grid:
+    orders_dt of v_y, and dvx, the largest change of v_x (it must stay 1).  Cartesian
+    only: viscosity has no curvilinear form."""
+    out, S = {}, []
+    deck = os.path.abspath(os.path.join(HERE, '..', '..', 'inputs', 'hydro',
+                                        'viscosity.athinput'))
+    txt = re.sub(r'(?m)^#.*$', '', open(deck).read())
+    bn = {'output1/file_type': 'bin', 'output1/data_format': None, 'output1/dt': 1.0e30,
+          'output1/slice_x2': None, 'output1/slice_x3': None,
+          'output1/bin_double': 'true'}
+    for b in ('hydro', 'mhd'):
+        dk = os.path.join(c.dir, b + '.athinput')
+        open(dk, 'w').write(txt.replace('<hydro>', '<%s>' % b).replace(
+            'hydro_w', b + '_w'))
+        for n in (64, 128, 256):
+            S.append((dk, '%s%d' % (b, n), dict(bn, **{
+                'mesh/nx1': n, 'meshblock/nx1': n}), {}))
+        for k in range(4):
+            S.append((dk, '%s_dt%d' % (b, 2**k), dict(bn, **{
+                'mesh/nx1': 64, 'meshblock/nx1': 64, 'problem/ul': 1.0,
+                'problem/ur': 1.0, 'problem/dr': 2.0, 'mesh/ix1_bc': 'periodic',
+                'mesh/ox1_bc': 'periodic', 'time/tlim': 0.25,
+                'time/dt_fixed': 0.25/32/2**k}), {}))
+    d = c.runs(S)
+    for q, b in enumerate(('hydro', 'mhd')):
+        w = [vett.last_bin(x, b + '_w') for x in d[7*q:7*q + 7]]
+        e = []
+        for x in w[:3]:
+            v = x['vely'].ravel()
+            r = (np.arange(v.size) + 0.5)/v.size - 0.5
+            ex = -np.array([math.erf(y/math.sqrt(4.0e-3*x['time'])) for y in r])
+            e.append(float(np.abs(v - ex).mean()))
+        out['err_' + b] = e
+        out['order_' + b] = [float(np.log2(a/z)) for a, z in zip(e, e[1:])]
+        out['order_dt_' + b] = succ_orders([x['vely'] for x in w[3:]])[1]
+        out['dvx_' + b] = float(max(np.abs(x['velx'] - 1.0).max() for x in w[3:]))
+    return out
+
+
 def t_mlt_time(c):
     """problem/mlt_src_time: the time order of the MLT source under sdirk2.  The BSG
     column with F_MLT/F = 0.1 up to the inner wall: the deposit summed over the mesh is
@@ -4568,6 +4612,7 @@ TESTS = [  # name, function, in --quick
     ('star_cs_ring', t_star_cs_ring, False),
     ('wb_star', t_wb_star, False),
     ('order_star_column', t_order_star_column, False),
+    ('kinematic_visc', t_kinematic_visc, False),
     ('mlt_time', t_mlt_time, False),
     ('idort_beams', t_idort_beams, False),
     ('idort_beams_mb', t_idort_beams_mb, False),

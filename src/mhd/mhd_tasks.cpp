@@ -22,6 +22,7 @@
 #include "coordinates/coordinates.hpp"
 #include "eos/eos.hpp"
 #include "hydro/hydro_am.hpp"
+#include "hydro/rk_update_shared.hpp"
 #include "diffusion/viscosity.hpp"
 #include "diffusion/resistivity.hpp"
 #include "diffusion/conduction.hpp"
@@ -272,6 +273,8 @@ TaskStatus MHD::Fluxes(Driver *pdrive, int stage) {
   if ((wall_conducting == 2 && any_reflect_face) || wall_conducting_ix1) {
     WallFluxZero(wall_conducting == 2 && any_reflect_face, wall_conducting_ix1);
   }
+
+  fluid::KinematicFlux(pdrive, uflx);   // (kinematic gas: no momentum flux so far)
 
   // Restore the FULL primitives before any operator that reads them as a physical
   // state -- see the same note in Hydro::Fluxes. The deviation form is for the Riemann

@@ -1642,6 +1642,21 @@
    "maxdiff_in": 0.0
   }
  },
+ "kinematic_visc": {
+  "_about": "viscosity in kinematic gas against the error function, hydro and mhd. Measured 12-17 double: err 1.07e-3 2.36e-4 5.80e-5, order 2.18 2.03, order_dt 2.49 2.26. With the viscous flux dropped (1bcd14f77) err 0.071 at every mesh: FAIL",
+  "min": {
+   "order_hydro": 1.9,
+   "order_mhd": 1.9,
+   "order_dt_hydro": 1.9,
+   "order_dt_mhd": 1.9
+  },
+  "max": {
+   "err_hydro": 0.0015,
+   "err_mhd": 0.0015,
+   "dvx_hydro": 1e-12,
+   "dvx_mhd": 1e-12
+  }
+ },
  "order_star_column": {
   "_about": "second order in time in a star column, in the damping layer and in the star. Measured e4eff16aa, float and double: 1.94-2.06 in both zones. Before the reference-force fix (81bb5cbe6) star 1.17-1.40 on the last pair, before the damping fix (b6f012f79) damp 0.91-0.99: both FAIL",
   "min": {

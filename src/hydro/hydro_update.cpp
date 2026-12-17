@@ -9,6 +9,8 @@
 //! average and partial time step update of flux divergence. Source terms are added in
 //! the HydroSrcTerms() function.
 
+#include <utility>
+
 #include "utils/eint_ledger.hpp"
 #include "athena.hpp"
 #include "mesh/mesh.hpp"
@@ -23,9 +25,7 @@ namespace fluid {
 //! \fn void fluid::RKUpdateCore
 //! \brief the explicit RK stage update u0 = gam0 u0 + gam1 u1 - beta dt
 //! div(F) of the first nvar variables, ONE implementation for Hydro::RKUpdate and
-//! MHD::RKUpdate (which keep their own hook: eint_ledger).  Kinematic gas
-//! (Driver::kin_mom): the momenta take no flux here, KinematicMomentum moves them with
-//! the density
+//! MHD::RKUpdate (which keep their own hook: eint_ledger).
 
 void RKUpdateCore(MeshBlockPack *pmy_pack, Driver *pdriver, const int stage,
                   const int nvar, const DvceFaceFld5D<Real> &uflx,
@@ -42,7 +42,6 @@ void RKUpdateCore(MeshBlockPack *pmy_pack, Driver *pdriver, const int stage,
   Real &gam1 = pdriver->gam1[stage-1];
   Real beta_dt = (pdriver->beta[stage-1])*(pmy_pack->pmesh->dt);
   int nmb1 = pmy_pack->nmb_thispack - 1;
-  const bool kin = pdriver->kin_mom;
   auto u0_ = u0;
   auto u1_ = u1;
   auto flx1 = uflx.x1f;
@@ -123,10 +122,6 @@ void RKUpdateCore(MeshBlockPack *pmy_pack, Driver *pdriver, const int stage,
     }
     }
 
-    if (kin && n >= IM1 && n <= IM3) {
-      par_for_inner(member, is, ie, [&](const int i) {divf(i) = 0.0;});
-      member.team_barrier();
-    }
     par_for_inner(member, is, ie, [&](const int i) {
       u0_(m,n,k,j,i) = gam0*u0_(m,n,k,j,i) + gam1*u1_(m,n,k,j,i) - beta_dt*divf(i);
     });
@@ -134,10 +129,26 @@ void RKUpdateCore(MeshBlockPack *pmy_pack, Driver *pdriver, const int stage,
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void fluid::KinematicFlux
+//! \brief evolution = kinematic, the gas keeps its velocity (Driver::kin_mom): no
+//! momentum flux from the advect solver (called before the conduction and viscous
+//! fluxes, which add to it and act)
+
+void KinematicFlux(Driver *pdriver, DvceFaceFld5D<Real> &uflx) {
+  if (!pdriver->kin_mom) return;
+  const auto im = std::make_pair(static_cast<int>(IM1), static_cast<int>(IM3) + 1);
+  auto al = Kokkos::ALL;
+  for (auto *f : {&uflx.x1f, &uflx.x2f, &uflx.x3f}) {
+    Kokkos::deep_copy(DevExeSpace(), Kokkos::subview(*f, al, im, al, al, al), 0.0);
+  }
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void fluid::KinematicMomentum
-//! \brief evolution = kinematic: the gas keeps its velocity while its density is advected
-//! (Driver::kin_mom).  After RKUpdateCore u0's momenta are the stage's gam0 rho v +
-//! gam1 (rho v)_1; they go with the density: times rho/(gam0 rho^n + gam1 rho_1), rho
+//! \brief evolution = kinematic: the velocity is the stage's mean of the registers' (gam0
+//! and the rest, 1 - gam0: rk2, rk3 gam1) plus what viscosity adds, while the density is
+//! advected.  After RKUpdateCore u0's momenta are gam0 (rho v)_0 + gam1 (rho v)_1 - beta
+//! dt div(viscous flux), rho_0 = w0's: now rho (v_mean - beta dt div(flux)/rho_0), rho
 //! after the update.  Any basis (Cartesian, spherical polar, cubed sphere), as no
 //! component is moved to another cell
 
@@ -153,9 +164,12 @@ void KinematicMomentum(MeshBlockPack *pmy_pack, Driver *pdriver, const int stage
   par_for("kin_mom", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, indcs.ks, indcs.ke,
           indcs.js, indcs.je, indcs.is, indcs.ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const Real d = gam0*w(m,IDN,k,j,i) + gam1*uo(m,IDN,k,j,i);
-    const Real q = (d > 0.0) ? u(m,IDN,k,j,i)/d : 1.0;
-    for (int n = IM1; n <= IM3; ++n) u(m,n,k,j,i) *= q;
+    const Real d0 = w(m,IDN,k,j,i), d1 = uo(m,IDN,k,j,i);
+    if (!(d0 > 0.0) || d1 == 0.0) return;
+    const Real c = (1.0 - gam0)*d0/d1 - gam1, q = u(m,IDN,k,j,i)/d0;
+    for (int n = IM1; n <= IM3; ++n) {
+      u(m,n,k,j,i) = q*(u(m,n,k,j,i) + c*uo(m,n,k,j,i));
+    }
   });
 }
 }  // namespace fluid

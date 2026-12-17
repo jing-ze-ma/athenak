@@ -18,6 +18,7 @@ namespace fluid {
 void RKUpdateCore(MeshBlockPack *pmy_pack, Driver *pdriver, const int stage,
                   const int nvar, const DvceFaceFld5D<Real> &uflx,
                   DvceArray5D<Real> &u0, const DvceArray5D<Real> &u1);
+void KinematicFlux(Driver *pdriver, DvceFaceFld5D<Real> &uflx);
 void KinematicMomentum(MeshBlockPack *pmy_pack, Driver *pdriver, const int stage,
                        const DvceArray5D<Real> &w0, DvceArray5D<Real> &u0,
                        const DvceArray5D<Real> &u1);

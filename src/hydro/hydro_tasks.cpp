@@ -31,6 +31,7 @@
 #include "hydro/hydro.hpp"
 #include "pgen/pgen.hpp"
 #include "hydro/hydro_am.hpp"
+#include "hydro/rk_update_shared.hpp"
 #include "hydro/hydro_mergelat.hpp"
 #include "hydro/hydro_ringavg.hpp"
 #include "rad_vet/rad_vet.hpp"
@@ -457,6 +458,8 @@ TaskStatus Hydro::Fluxes(Driver *pdrive, int stage) {
       FOFC(pdrive, stage);
     }
   }
+
+  fluid::KinematicFlux(pdrive, uflx);   // (kinematic gas: no momentum flux so far)
 
   // Restore the FULL primitives before any operator that reads them as a physical
   // state. Under wellbalance_static_reconst the background was removed from w0 at the
