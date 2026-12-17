@@ -751,10 +751,10 @@ void RadiationVet::ClosureAfterSolve() {
 //! same dt) with them: backward Euler's closure at t^n+1.  A redo starts the rays from
 //! the same I^0 (the ray state is not in the dt_retry checkpoint: kept on the host
 //! here).  Made again from the state it is another one after a steady start, whose passes
-//! hold the gas at rest, or a restart at t = 0: the light's flux then jumps at t = 0 and E
-//! keeps an error of first order in dt.  closure_redo_relax w <
-//! 1: the redo takes closure + w (end state's - closure), which damps a period-2 of the
-//! redo map.  The first redo is always
+//! hold the gas at rest, or a restart at t = 0: the light's flux then jumps at t = 0 and
+//! E keeps an error of first order in dt.  closure_redo_relax w < 1: the redo takes
+//! closure + w (end state's - closure), which damps a period-2 of the redo map.  The
+//! first redo is always
 //! made (closure_redo_min): where the change (~ dt^2) falls below 1e-3 from one step size
 //! to the next, the constant of the time error would jump
 
