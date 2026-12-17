@@ -1249,7 +1249,8 @@ class RadiationVet {
   // a ghost's outward directions take s times its table's sums, s of the image cell's own
   // light once its shell is swept (inward directions are read before the outward ones are
   // known: no factor).  s = a1.I/a2.I: a1 the wall's light less what the inward readers
-  // take, a2 what the outward ones take.  Uniform light: s = 1
+  // take, a2 what the outward ones take.  Uniform light: s = 1 (the set is turned to the
+  // wedge's middle, vgd_wsym: the two walls' half ranges are then alike)
   struct ScWallFac {
     bool on = false;        // some wall of the mesh turns the directions (every rank)
     bool ph = false;        // the phi walls do (a corner beyond two such: no factor)
@@ -1711,6 +1712,7 @@ class RadiationVet {
     std::vector<int> gs, fc;
     std::vector<double> fa;
     bool fon = false, fph = false;
+    int njob = 0;
     int nwall = 0, nexact = 0, nmap = 0, nphx = 0;   // nphx: inexact phi-only wall maps
     int nthx = 0;                                     // nthx: theta-only wall maps
   };
