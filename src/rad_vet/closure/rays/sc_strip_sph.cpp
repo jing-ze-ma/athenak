@@ -142,8 +142,8 @@ void RadiationVet::ScStripShells() {
   }
   std::vector<int> tl(nlv*n1 + 1, 0);
   for (int g = 0; g < nlv*n1; ++g) {
-    const int y = (g/n1)*nk + T.as[is+g];
-    tl[g+1] = tl[g] + ((T.as[is+g] >= 0) ? T.to[y+1] - T.to[y] : 0);
+    const int y = (g/n1)*nk + T.as[g];
+    tl[g+1] = tl[g] + ((T.as[g] >= 0) ? T.to[y+1] - T.to[y] : 0);
   }
   if (vgd_sht.extent_int(0) < tl.back()) {
     vgd_sht = DvceArray1D<Real>("vet_stsh_turned", tl.back());
@@ -239,7 +239,7 @@ void RadiationVet::ScStripShells() {
         auto walk = [&](const int sk, const bool geo) {
           const int p = (sk == SK_IN) ? 0 : 1, c0 = vgd_shlv[p][lv];
           const int own = vgd_shlv[p][lv+1] - c0, all = own + nmb*n*nrim;
-          const int g = lv*n1 + l, y = (T.as[is+g] >= 0) ? lv*nk + T.as[is+g] : -1;
+          const int g = lv*n1 + l, y = (T.as[g] >= 0) ? lv*nk + T.as[g] : -1;
           const int t0 = (sk == SK_TURN && y >= 0) ? T.to[y] : 0, u0 = tl[g];
           const int nt = (sk == SK_TURN) ? tl[g+1] - tl[g] : all;
           const ScOvK ov = T.Get(p);
@@ -546,7 +546,7 @@ void RadiationVet::ScStripShells() {
           ScOvFoot(false, i, in);
           walk(SK_OUT, false);
           // the light that turned in the inward pass
-          const int g = lv*n1 + l, y = (T.as[is+g] >= 0) ? lv*nk + T.as[is+g] : 0;
+          const int g = lv*n1 + l, y = (T.as[g] >= 0) ? lv*nk + T.as[g] : 0;
           const int t0 = T.to[y], u0 = tl[g], ncl = T.rim.extent_int(0);
           auto tc_ = T.tc;
           Kokkos::parallel_for("vet_stsh_turn", Kokkos::RangePolicy<>(DevExeSpace(), 0,
