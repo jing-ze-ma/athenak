@@ -456,7 +456,8 @@ def wall(c, g):
     ratio: E against the exact light in thin cells of the three rows nearest the wall
     (cart: nearest any wall, all are open), 600 of them; over: the largest E / exact of
     these and of the 200 brightest, where the exact light is above 1e-3; pile: the same
-    over the larger of the exact light and the rays' own J: E the rays do not hold."""
+    over the largest of the exact light, the rays' own J and 1e-3 (a cell that is dark
+    in both but holds E counts, with a finite number): E the rays do not hold."""
     # (cart: light piled up at 32 cells and 64 steps, not at 16 and 32)
     e1, n, steps = axes('radial'), *((32, 64) if g == 'cart' else (16, 32))
     gr, e, chi, s, d = objects(c, g, 'two', dict(face_in(c), **VSC), n, [
@@ -478,7 +479,7 @@ def wall(c, g):
     return {'E_max': float(e.max()), 'ratio': float((y*w).sum()/(ref*w).sum()),
             'L1': float((np.abs(y - ref)*w).sum()/(ref*w).sum()),
             'over': float((z/f)[f > 1e-3].max()),
-            'pile': float((z/np.maximum(f, j))[(f > 1e-3) | (z > 1e-3)].max())}
+            'pile': float((z/np.maximum(np.maximum(f, j), 1e-3)).max())}
 
 
 # the cells across of bits and ranks: blocks of half of them must hold the rays' lateral
@@ -540,6 +541,18 @@ def ranks(c, g):
     o = {'cs': {}, 'spf': {'meshblock/nx3': n}}.get(g, {
         'meshblock/nx2': n//2, 'meshblock/nx3': n//2})
     a, b = [bits_run(c, g, 'np%d' % q, o, ranks=q) for q in (1, 4)]
+    return {'ranks': vett.compare_dirs(a, b, last_only=True)[1]}
+
+
+def ranks_own(c):
+    """bits' run on a narrow wedge whose phi width (0.5 rad) is no multiple of the ray
+    set's spacing, one MeshBlock across it, its own neighbour, and two along theta: 1
+    rank against 2 (both pairs of walls turn the rays; a wall point's table is shared by
+    cells of both blocks)"""
+    p, n = float(np.arctan2(CENTRE[1], CENTRE[0])), BITS_N['sp']
+    o = {'mesh/x3min': p - 0.25, 'mesh/x3max': p + 0.25, 'mesh/nx3': n//2,
+         'meshblock/nx3': n//2, 'meshblock/nx2': n//2}
+    a, b = [bits_run(c, 'sp', 'np%d' % q, o, ranks=q) for q in (1, 2)]
     return {'ranks': vett.compare_dirs(a, b, last_only=True)[1]}
 
 

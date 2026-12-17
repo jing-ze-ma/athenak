@@ -101,8 +101,14 @@ static void ScBary3(const std::vector<double> &d, const double mx, const double 
 static void ScMirPick(const std::vector<double> &d, const int n, const double mx,
                       const double my, const double mz, const double rx,
                       const double ry, const double rz, const bool wint, int r3[3],
-                      double w3[3], const bool ronly = false) {
-  const bool in = ScInward(mx*rx + my*ry + mz*rz);
+                      double w3[3], const bool ronly = false,
+                      const char *don = nullptr, const bool tin = false) {
+  // (don: the donors' branches given, tin the target's)
+  const bool in = (don != nullptr) ? tin : ScInward(mx*rx + my*ry + mz*rz);
+  auto dn = [&](const int r) {
+    return (don != nullptr) ? (don[r] != 0)
+                            : ScInward(d[4*r]*rx + d[4*r+1]*ry + d[4*r+2]*rz);
+  };
   double b3[3] = {-2.0, -2.0, -2.0};
   int best = 0;
   double bd = -2.0;
@@ -110,8 +116,7 @@ static void ScMirPick(const std::vector<double> &d, const int n, const double mx
   for (int r = 0; r < n; ++r) {
     const double dd = mx*d[4*r] + my*d[4*r+1] + mz*d[4*r+2];
     if (dd > bd) {bd = dd; best = r;}
-    const double br = d[4*r]*rx + d[4*r+1]*ry + d[4*r+2]*rz;
-    if (ScInward(br) != in) {continue;}
+    if (dn(r) != in) {continue;}
     ScTop3(d, dd, r, b3, r3);
   }
   w3[0] = 1.0;
@@ -126,8 +131,7 @@ static void ScMirPick(const std::vector<double> &d, const int n, const double mx
     double da = -2.0, db = -2.0;
     for (int r = 0; r < n; ++r) {
       if (std::fabs(d[4*r+2] - mz) > 1.0e-10) {continue;}
-      const double br = d[4*r]*rx + d[4*r+1]*ry + d[4*r+2]*rz;
-      if (ScInward(br) != in) {continue;}
+      if (dn(r) != in) {continue;}
       const double dd = mx*d[4*r] + my*d[4*r+1] + mz*d[4*r+2];
       if (dd > da) {
         rb = ra; db = da; ra = r; da = dd;
@@ -163,14 +167,15 @@ static void ScMirPick(const std::vector<double> &d, const int n, const double mx
 //! \brief vet_gd_wall_interp: direction m = (mx, my, mz) at the image cell (radial unit
 //! vector r) from its 3 nearest set directions of the branch in (barycentric when all >=
 //! 0, else inverse-angle, sum 1); an exact match keeps the single direction.  ring: a phi
-//! wall, linear in azimuth on m's ring (ScMirPick: positive, mirror-paired)
+//! wall, linear in azimuth on m's ring (ScMirPick: positive, mirror-paired).  don: the
+//! donors' branches given (a wall point shared by many cells), else from r
 
 static void ScWallPick(const std::vector<double> &d, const int n, const double mx,
                        const double my, const double mz, const double rx, const double ry,
                        const double rz, const bool in, const bool ring, int r3[3],
-                       double w3[3]) {
+                       double w3[3], const char *don = nullptr) {
   if (ring) {
-    ScMirPick(d, n, mx, my, mz, rx, ry, rz, true, r3, w3, true);
+    ScMirPick(d, n, mx, my, mz, rx, ry, rz, true, r3, w3, true, don, in);
     return;
   }
   int best = 0;
@@ -184,7 +189,9 @@ static void ScWallPick(const std::vector<double> &d, const int n, const double m
   w3[1] = w3[2] = 0.0;
   if (bd > 1.0 - 1.0e-12) {return;}
   for (int r = 0; r < n; ++r) {
-    if (ScInward(d[4*r]*rx + d[4*r+1]*ry + d[4*r+2]*rz) != in) {continue;}
+    const bool dn = (don != nullptr) ? (don[r] != 0)
+                                     : ScInward(d[4*r]*rx + d[4*r+1]*ry + d[4*r+2]*rz);
+    if (dn != in) {continue;}
     ScTop3(d, mx*d[4*r] + my*d[4*r+1] + mz*d[4*r+2], r, b3, r3);
   }
   if (b3[2] > -2.0) {
@@ -525,12 +532,16 @@ void RadiationVet::ScWallFlux(const std::vector<double> &d, const std::vector<ch
     ky += static_cast<char>(u.flip + 2*u.phi);
     ky += u.br;
     const auto it = key.emplace(ky, static_cast<int>(job.size()));
-    if (it.second) {   // (and the rows of the 3 nearest, for the readers that graze)
+    if (it.second) {
+      // and the rows of the 3 nearest, for the readers that graze: at the wall point, not
+      // at this cell, the first of many that share the job (which one depends on the
+      // blocks of this rank)
       u.r3.resize(3*n);
       u.w3.resize(3*n);
-      const double st = std::sin(th), ct = std::cos(th), sp = std::sin(ph);
-      const double cp = std::cos(ph), sw = std::sin(thi), cw = std::cos(thi);
-      const double spw = std::sin(ph + dp), cpw = std::cos(ph + dp);
+      const double st = std::sin(u.th), ct = std::cos(u.th), sp = std::sin(u.ph);
+      const double cp = std::cos(u.ph), tw = u.th + dt;
+      const double sw = std::sin(tw), cw = std::cos(tw);
+      const double spw = std::sin(u.ph + dp), cpw = std::cos(u.ph + dp);
       const double z = flip ? -1.0 : 1.0;
       for (int q = 0; q < n; ++q) {
         const double *e = &d[4*q];
@@ -538,7 +549,7 @@ void RadiationVet::ScWallFlux(const std::vector<double> &d, const std::vector<ch
         const double b = z*(e[0]*ct*cp + e[1]*ct*sp - e[2]*st), c = e[1]*cp - e[0]*sp;
         ScWallPick(d, n, a*sw*cpw + b*cw*cpw - c*spw, a*sw*spw + b*cw*spw + c*cpw,
                    a*cw - b*sw, sw*cpw, sw*spw, cw, u.br[q] != 0, vgd_wsym && u.phi,
-                   &u.r3[3*q], &u.w3[3*q]);
+                   &u.r3[3*q], &u.w3[3*q], &u.br[n]);
       }
       job.push_back(u);
     }

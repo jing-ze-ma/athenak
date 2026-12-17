@@ -3294,7 +3294,7 @@ def t_key_fatal(c):
     wb_rho without wellbalance_dynamic, <mhd>/fofc_rsolver = hlle without fofc,
     polar_emf_diss without a polar boundary, dt_retry_views = all on the cubed sphere,
     face_donor_both without face_surface, closure_one = early with the ray cut (3-D
-    spherical polar); a removed key named, even at the value the one
+    spherical polar, open top); a removed key named, even at the value the one
     scheme runs (rm_closure: face_closure = trunk, rm_average: face_average = depth), or
     at another value than the one it runs (rm_lz: lz_return = star).
     The accepted value runs (same: reconstruct = plm named vs not named, hst and
@@ -3323,7 +3323,7 @@ def t_key_fatal(c):
              'the key was removed'),
             ('donor_alone', 'shell_sp', {'rad_vet/face_donor_both': 'true'},
              'face_donor_both'),
-            ('early_cut', 'shell_sp', {'rad_vet/closure_one': 'early'},
+            ('early_cut', 'bath_uniform', {'rad_vet/closure_one': 'early'},
              'closure_one'),
             ('emf_diss', 'mhd_noise', {'mhd/polar_emf_diss': 'true'}, 'polar_emf_diss'),
             ('views_cs', 'shell_cs', {'rad_vet/advect_face': 'mean',
@@ -4875,6 +4875,7 @@ TESTS = [  # name, function, in --quick
         ('pulse', geotests.pulse), ('thick', geotests.thick_order),
         ('time_w', geotests.time_w), ('steady', geotests.steady))
     for g in ('cart', 'sp', 'cs')] + [
+    ('geo_ranks_own', geotests.ranks_own, True),
     ('geo_shadow_spw', functools.partial(geotests.shadow, g='spw'), False)] + [
     ('geo_%s_%s' % (n, g), functools.partial(f, g=g), False) for n, f in (
         ('exact', geotests.exact), ('wall', geotests.wall), ('bits', geotests.bits),
