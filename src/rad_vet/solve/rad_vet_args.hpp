@@ -370,6 +370,7 @@ struct SolveArgs {
   bool geo;                    // sph, cub or str1: the metric arrays below are set
   bool fsf;                    // face_surface (SurfaceFace)
   bool fdb;                    // face_donor_both (RayFaceDepth)
+  int ffs;                     // face_flux_share (RayFaceDepth; 0 cells, 1 flux, 2 depth)
   bool fin;                    // face_in (FaceBracket)
   Real ftd;                    // face_thick_depth (RayFaceDepth; 0: off)
   bool fsl = true;             //   with its flux of E* (FaceSource)

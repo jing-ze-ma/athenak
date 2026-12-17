@@ -316,6 +316,15 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // face_donor_both (read only when named): the rays' face flux by depth takes both
     // cells as donors, each by its half range: no jump where the net flux changes sign
     if (named("face_donor_both")) cln_fdb = pin->GetBoolean("rad_vet","face_donor_both");
+    // face_flux_share = cells | flux | depth (read only when named): what the rays' own
+    // face sum's share in a face's flux compares (RayFaceDepth)
+    if (named("face_flux_share")) {
+      const std::string v = pin->GetString("rad_vet","face_flux_share");
+      if (v != "cells" && v != "flux" && v != "depth") {
+        RadVetFatal("<rad_vet>/face_flux_share = cells | flux | depth");
+      }
+      cln_ffs = (v == "flux") ? 1 : ((v == "depth") ? 2 : 0);
+    }
     // closure_redo_min (read only when named; default 1, 0 before): first-step closure
     // redos made whatever the change is
     if (named("closure_redo_min")) {

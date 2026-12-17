@@ -432,7 +432,11 @@ void HcTauW(const SA &x, const int dir, const int m, const int k, const int j,
 //! and smooth or opaque regions the interpolation; a convex blend, one value per face.
 //! face_donor_both: e^-tau_d and b are the means of the two donors with the weights of
 //! their half ranges, q = g h+_L/(g h+_L - g h-_R), 1 - q.  The thick-donor term b takes
-//! both half ranges at the mean g: no face flux from an isotropic field
+//! both half ranges at the mean g: no face flux from an isotropic field.
+//! face_flux_share = flux: e also counts how far fr is from the interpolation.  Two cells
+//! whose centres the light misses hold only the rays' last old light, alike in both
+//! (|g H_L - g H_R| << max), and the light that crosses their corners (fr >> H) would be
+//! dropped: it enters a cell and cannot leave.  = depth: e = e^-tau_d
 
 template <typename SA>
 KOKKOS_INLINE_FUNCTION
@@ -452,7 +456,9 @@ Real RayFaceDepth(const SA &x, const int dir, const int m, const int k,
   const Real gb = 0.5*(tg[2] + tg[3]);   // (b terms: one ratio, 0 for an isotropic field)
   const Real hx = fmax(al, ar);   // (x1's form everywhere: 1 - min/max, 1 at a sign
   // change or where both H vanish, the transport solution's share)
-  const Real ej = (hx > 0.0) ? fmin(fabs(tg[2]*hl - tg[3]*hr)/hx, 1.0) : 1.0;
+  Real dh = fabs(tg[2]*hl - tg[3]*hr);
+  if (x.ffs == 1) dh = fmax(dh, fabs(fr + ga - (wl*hl + wr*hr)));
+  const Real ej = (hx > 0.0 && x.ffs < 2) ? fmin(dh/hx, 1.0) : 1.0;
   if (x.fdb) {
     const Real hp = tg[2]*hpl*jrl, hm = tg[3]*hmr*jrr;
     const Real q = (hp - hm > 0.0) ? hp/(hp - hm) : 1.0 - u;

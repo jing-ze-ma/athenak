@@ -716,6 +716,7 @@ class RadiationVet {
   void DbgSums(const char *where);
   bool cln_fsf = false;         // face_surface
   bool cln_fdb = false;         // face_donor_both
+  int cln_ffs = 0;              // face_flux_share: 0 cells, 1 flux, 2 depth
   Real cln_ftd = 0.0;           // face_thick_depth (0: off)
   bool cln_walk = false;        // ray_walk
   bool cln_fin = false;         // face_in; _rst: the run that wrote the restart file;
