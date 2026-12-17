@@ -2375,7 +2375,10 @@ def t_wb_ext(c):
     """gas at rest over a potential with a bottom and a top, where p has extrema: max
     v/c_s at 96 (and 192) cells.  iso: T constant, the background is exact (closed walls;
     dE: the relative drift of the total energy).  poly: a T gradient, exact ghosts (a
-    closed wall has its own first-order error), second order.  off: wb_ext_ref = false,
+    closed wall has its own first-order error), second order.  lin: T goes on changing
+    where the potential turns, both turns on a cell face, so a half cell there spans
+    almost no potential (a star whose light force crosses gravity): second order too; a
+    walk whose density runs off there moves the gas at 0.2 c_s.  off: wb_ext_ref = false,
     whose faces drop the background at the extrema, must move.  sense: a bump of the gas,
     p highest where the background's p is lowest, 4 cycles: the key must change nothing
     (maxdiff)"""
@@ -2383,6 +2386,10 @@ def t_wb_ext(c):
         log = open(os.path.join(d, 'run.log')).read()
         return float(re.search(r'max.dv./cs (\S+)', log).group(1))
     poly = {'problem/strat': 'polytropic', 'mesh/ix1_bc': 'user', 'mesh/ox1_bc': 'user'}
+    a, b = 2.0**0.25, 2.0**(78.0/96.0)   # (faces 24 and 78 of 96)
+    lin = dict(poly, **{'problem/strat': 'linrho', 'problem/beta': 0.25,
+                        'problem/gm': 0.3, 'problem/x0': 0.5*(a + b),
+                        'problem/r_ref': 0.5*(a + b), 'problem/soft': (b - a)/np.pi})
     off = {'hydro/wb_ext_ref': 'false'}
     fine = {'mesh/nx1': 192, 'meshblock/nx1': 96}
     bump = {'mesh/x1min': 1.6, 'mesh/f_stretch_r': -np.log(1.25), 'mesh/ix1_bc': 'user',
@@ -2390,11 +2397,13 @@ def t_wb_ext(c):
             'problem/s0': 1.755, 'problem/delta': 0.05, 'time/nlim': 4}
     d = c.runs([('wb_ripple.athinput', t, o, {}) for t, o in (
         ('iso', {}), ('off', off), ('poly', poly), ('poly2', dict(poly, **fine)),
-        ('bump', bump), ('bump_off', dict(bump, **off)))])
-    v = [vmax(x) for x in d[:4]]
+        ('bump', bump), ('bump_off', dict(bump, **off)),
+        ('lin', lin), ('lin2', dict(lin, **fine)))])
+    v = [vmax(x) for x in d[:4] + d[6:]]
     e = hst_col(os.path.join(d[0], 'rip.hydro.hst'), 'tot-E')
     return {'iso': v[0], 'off': v[1], 'poly': v[2], 'poly2': v[3],
-            'order': float(np.log2(v[2]/v[3])),
+            'order': float(np.log2(v[2]/v[3])), 'lin': v[4], 'lin2': v[5],
+            'order_lin': float(np.log2(v[4]/v[5])),
             'dE': float(np.abs(e/e[0] - 1.0).max()),
             'sense_maxdiff': vett.compare_dirs(d[4], d[5])[1]}
 

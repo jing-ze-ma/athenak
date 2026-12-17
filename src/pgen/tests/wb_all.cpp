@@ -18,6 +18,11 @@
 //!                                   K = p0/rho0^(1+1/n), h0 = (n+1) p0/rho0
 //!                    = expT       : T = T0 exp(beta Phi) (NOT a polytrope), p = p0 exp(
 //!                                   -(1 - exp(-beta Phi))/(beta T0)), rho = p/T
+//!                    = linrho     : (phi = ripple) rho = rho0 (1 + beta s),
+//!                                   s = (r - x0)/soft, p = p0 - GM rho0 (sin s +
+//!                                   beta (s sin s + cos s - 1)): T is no
+//!                                   function of Phi and goes on changing
+//!                                   where Phi has its extrema (s = +-pi/2)
 //! (Phi = 0 at the reference point; every state is the exact continuous hydrostatic
 //! solution at the cell centre.)
 //! <problem>/flow     = none | shear | jet (phi = uniform only): a velocity along the
@@ -58,7 +63,7 @@ struct WbAllV {
   int phi = 0;              // 0 uniform, 1 pointtide, 2 ripple
   Real gx = 0.0, gy = -1.0, gz = 0.0;
   Real gm = 1.0, x0 = 0.0, y0 = -2.0, z0 = 0.0, soft = 0.0, kt = 0.0;
-  int strat = 0;            // 0 isothermal, 1 polytropic, 2 expT
+  int strat = 0;            // 0 isothermal, 1 polytropic, 2 expT, 3 linrho
   Real p0 = 1.0, rho0 = 1.0, pn = 1.5, beta = 0.3, gm1 = 0.4;
   Real phiref = 0.0;        // Phi at the reference point (0, 0, 0)
   int flow = 0;             // 0 none, 1 shear, 2 jet, 3 pulse
@@ -119,9 +124,14 @@ KOKKOS_INLINE_FUNCTION
 Real WbAllPhi(const WbAllV &v, const Real x, const Real y, const Real z) {
   return WbAllPhiRaw(v, x, y, z) - v.phiref;
 }
+//! the ripple's phase (its Phi has no other use of x, y, z; strat = linrho)
+KOKKOS_INLINE_FUNCTION
+Real WbAllS(const WbAllV &v, const Real x, const Real y, const Real z) {
+  return (v.strat == 3) ? ((v.sp ? x : sqrt(x*x + y*y + z*z)) - v.x0)/v.soft : 0.0;
+}
 //! exact hydrostatic (p, rho) at potential phi (relative to the reference point)
 KOKKOS_INLINE_FUNCTION
-void WbAllState(const WbAllV &v, const Real phi, Real &p, Real &d) {
+void WbAllState(const WbAllV &v, const Real phi, const Real s, Real &p, Real &d) {
   const Real t0 = v.p0/v.rho0;
   if (v.strat == 0) {
     p = v.p0*exp(-phi/t0); d = p/t0;
@@ -129,6 +139,9 @@ void WbAllState(const WbAllV &v, const Real phi, Real &p, Real &d) {
     const Real h0 = (v.pn + 1.0)*t0;
     d = v.rho0*pow(fmax(1.0 - phi/h0, 1.0e-30), v.pn);
     p = v.p0*pow(d/v.rho0, 1.0 + 1.0/v.pn);
+  } else if (v.strat == 3) {
+    d = v.rho0*(1.0 + v.beta*s);
+    p = v.p0 - v.gm*v.rho0*(sin(s) + v.beta*(s*sin(s) + cos(s) - 1.0));
   } else {
     const Real b = v.beta;
     p = v.p0*exp(-(1.0 - exp(-b*phi))/(b*t0));
@@ -282,7 +295,7 @@ void WbAllFillRange(Mesh *pm, const int il, const int iu, const int jl, const in
     Real x, y, z;
     WbAllX(gg, 0, m, k, j, i, x, y, z);
     Real p, d, v1, v2, v3;
-    WbAllState(v, WbAllPhi(v, x, y, z), p, d);
+    WbAllState(v, WbAllPhi(v, x, y, z), WbAllS(v, x, y, z), p, d);
     WbAllVel(v, x, y, z, v1, v2, v3);
     if (v.flow == 3 && !only_ghosts) {
       const Real s = exp(-SQR(((gg.sp ? x : sqrt(x*x + y*y + z*z)) - v.s0)/v.delta));
@@ -329,7 +342,8 @@ void ProblemGenerator::WbAll(ParameterInput *pin, const bool restart) {
   v.soft = pin->GetOrAddReal("problem", "soft", 0.0);
   v.kt = pin->GetOrAddReal("problem", "kt", 0.0);
   const std::string st = pin->GetOrAddString("problem", "strat", "isothermal");
-  v.strat = (st.compare("polytropic") == 0) ? 1 : ((st.compare("expT") == 0) ? 2 : 0);
+  v.strat = (st.compare("polytropic") == 0) ? 1 : ((st.compare("expT") == 0) ? 2 :
+            ((st.compare("linrho") == 0) ? 3 : 0));
   v.p0 = pin->GetOrAddReal("problem", "p0", 1.0);
   v.rho0 = pin->GetOrAddReal("problem", "rho0", 1.0);
   v.pn = pin->GetOrAddReal("problem", "poly_n", 1.5);
@@ -508,7 +522,7 @@ void WbAllFinal(ParameterInput *pin, Mesh *pm) {
     Real x, y, z;
     WbAllX(gg, 0, m, k, j, i, x, y, z);
     Real p, d, v1, v2, v3;
-    WbAllState(v, WbAllPhi(v, x, y, z), p, d);
+    WbAllState(v, WbAllPhi(v, x, y, z), WbAllS(v, x, y, z), p, d);
     WbAllVel(v, x, y, z, v1, v2, v3);
     const Real dn = u0(m,IDN,k,j,i);
     const Real u1 = u0(m,IM1,k,j,i)/dn, u2 = u0(m,IM2,k,j,i)/dn, u3 = u0(m,IM3,k,j,i)/dn;
