@@ -541,10 +541,10 @@ void RadiationVet::ScWallFlux(const std::vector<double> &d, const std::vector<ch
   }
   // the cells whose light leaves by such a wall (ScWallFac): own cells within the band's
   // depth of it, side 0 (1) the low (high) theta wall, 2 (3) phi's; their ghosts lie
-  // beyond the other wall (a mirror: the same).  The side a ghost reads: gs; none (-1)
-  // beyond two walls that both turn the set, or more than one width away
+  // beyond the other wall.  The side a ghost reads: gs; none (-1) beyond two walls that
+  // both turn the set, more than one width away, or beyond a mirror (its row is read as a
+  // plain phi ghost as well: one value sent cannot carry the factor for one reader alone)
   const double Dt = t1 - t0, Dp = p1 - p0;
-  const bool mir = vgd_thmir;
   auto onset = [&](const double a) {   // the turn by a about z maps the set on itself
     for (int q = 0; q < n; ++q) {
       const double x = std::cos(a)*d[4*q] - std::sin(a)*d[4*q+1];
@@ -559,7 +559,7 @@ void RadiationVet::ScWallFlux(const std::vector<double> &d, const std::vector<ch
   };
   const bool pin = !vgd_pol && !onset(Dp);   // phi walls that turn the set off itself
   H.gs.assign(inx.size(), -1);
-  const bool tw = !vgd_pol && !vgd_thvac, pw = pin;   // (every rank alike)
+  const bool tw = !vgd_pol && !vgd_thvac && !vgd_thmir, pw = pin;   // (every rank alike)
   for (size_t a = 0; a < inx.size(); ++a) {
     if (inx[a] == 0) {continue;}
     const int m = a/(static_cast<size_t>(c3)*c2), k = (a/c2) % c3, j = a % c2;
@@ -569,7 +569,7 @@ void RadiationVet::ScWallFlux(const std::vector<double> &d, const std::vector<ch
     if (to && po && pin) {continue;}
     if (to) {
       if (th < t0 - Dt || th > t1 + Dt) {continue;}
-      H.gs[a] = (!tw) ? -1 : (((th < t0) == mir) ? 0 : 1);
+      H.gs[a] = (!tw) ? -1 : ((th < t0) ? 1 : 0);
     } else if (pin && !(ph < p0 - Dp || ph > p1 + Dp)) {
       H.gs[a] = (ph < p0) ? 3 : 2;
     }
@@ -591,9 +591,8 @@ void RadiationVet::ScWallFlux(const std::vector<double> &d, const std::vector<ch
           if (s < 2 && tw) {
             x = (s == 0) ? (th - t0) : (t1 - th);
             if (!(x < wb*dth)) {continue;}
-            const double dt = mir ? 0.0 : ((s == 1) ? Dt : -Dt);
-            u = add(mir ? (2.0*((s == 0) ? t0 : t1) - th) : (th - dt), ph, th, mir, dt,
-                    0.0);
+            const double dt = (s == 1) ? Dt : -Dt;
+            u = add(th - dt, ph, th, false, dt, 0.0);
           } else if (s > 1 && pw) {
             x = (s == 3) ? (p1 - ph) : (ph - p0);
             if (!(x < wb*dph)) {continue;}
@@ -624,14 +623,13 @@ void RadiationVet::ScWallFlux(const std::vector<double> &d, const std::vector<ch
   for (size_t c = 0; c < fj.size(); ++c) {
     const ScWallJob &u = job[fj[c]];
     // (the ghost's wall: the low one, its readers enter the mesh with f > 0)
-    const double sg = ((H.fc[4*c+3] % 2 == 1) != u.flip) ? 1.0 : -1.0;
+    const double sg = (H.fc[4*c+3] % 2 == 1) ? 1.0 : -1.0;
     double nw[2][3];   // the wall's normal at the ghost and at the image
     for (int s = 0; s < 2; ++s) {
       const double t = u.th + s*u.dt, p = u.ph + s*u.dp, ct = std::cos(t);
-      const double z = (s == 1 && u.flip) ? -sg : sg;
       const double v[3] = {ct*std::cos(p), ct*std::sin(p), -std::sin(t)};
       const double w[3] = {-std::sin(p), std::cos(p), 0.0};
-      for (int b = 0; b < 3; ++b) {nw[s][b] = z*(u.phi ? w[b] : v[b]);}
+      for (int b = 0; b < 3; ++b) {nw[s][b] = sg*(u.phi ? w[b] : v[b]);}
     }
     double *a1 = &H.fa[c*2*n], *a2 = a1 + n;
     for (int r = 0; r < n; ++r) {
