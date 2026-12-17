@@ -41,7 +41,7 @@ The layers, the attached cells, the damping and the start are explained in
 `star_ic_balance_pin = anchor`, `star_ic_aref_share = true` and three `star_ic_equil` rounds, leave
 `face_in` and `ray_walk` off ([SCHEME.md](SCHEME.md), section 2),
 and keep their state on the GPU (`rays_td_old = device`, `time/dt_retry_host = false`). The launch
-build has `-D Athena_VET_RAY_FLOAT=ON`. t9l62 writes its snapshots packed and, except density and
+build has `-D Athena_VET_RAY_FLOAT=ON`. All four write packed restart files. t9l62 also writes its snapshots packed and, except density and
 internal energy, rounded to 14 bits (below).
 
 `inputs/stars/star_bsg.athinput`, `star_m35mms.athinput` and `star_t9l62.athinput` are older
@@ -129,6 +129,8 @@ file stores, so such a file cannot be restarted.
   `round_exact` (default `dens,eint`) stay exact: take gradients and
   small differences from those. The file header names the bits and the exact variables
   (`round_bits`, `exact_vars` in `bin_convert.read_binary`).
+- A full restart file of a fresh t9l62 (3 steps) on 4 H200 shrank from 107.57 to 66.89 GB and was written in 89 s instead of
+  108 s; the run restarted from it was identical. An evolved star packs less well.
 - The packing uses the cores the rank may run on (at most 16): give each rank several cores.
 
 ### Time step and retries
