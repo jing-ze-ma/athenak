@@ -102,6 +102,20 @@ void RadiationVet::ScStripShells() {
       if (q >= f0 || CellMoment(q, kb)) {cs(m,q,k,j,i) = 0.0;}
     }
   });
+  // a bath's entering flux, of the facets the strips enter by (ScHalfSumSet's: of the
+  // cell's centre), so that uniform light has no net flux in the end cells
+  auto hin = vgd_hin;
+  par_for("vet_stsh_hin", DevExeSpace(), 0, nmb - 1, 0, nx3 - 1, 0, nx2 - 1,
+  KOKKOS_LAMBDA(const int m, const int k, const int j) {
+    Real u[2] = {0.0, 0.0};
+    for (int d = 0; d < n; ++d) {
+      u[ScInward(mr_.a(m,k,j,d)) ? 1 : 0] += dir_(d,3)*
+                                             ar_(((m*nkj + k*nx2 + j)*n + d) + sh_(m));
+    }
+    const int kc = k + wb + ok, jc = j + wb + og;
+    hin(m,kc,jc,0) = u[0]*SQR(x1f(m,is))/x.area[0](m,kc,jc,is);
+    hin(m,kc,jc,4) = u[1]*SQR(x1f(m,ie+1))/x.area[0](m,kc,jc,ie+1);
+  });
   const bool emi = VetBcEmit();
   const Real iemit = VetBathLo();
   const Real itop = (ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0;
