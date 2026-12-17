@@ -182,7 +182,9 @@ $S - I$ along the ray or from its inner neighbour, and an x1 face (spherical pol
 flux and momentum from the light at the face. Each direction is carried there from the upstream
 centre and traced back from the downstream one; the two agree in one dimension at any depth, and
 their mean is second order where the light varies sideways. A beam's edge and an opaque cell keep the
-upstream value.
+upstream value. Rays that came into the upstream cell through its side, between its centre's
+shell and the face, bring the side cell's light over the part of the path that is theirs; without this a
+half-transparent cell at the edge of a clump shines over its full width, 5 - 20 % too much.
 
 **Time integration.** The scheme is second-order accurate in time. The hydrodynamics is
 AthenaK's explicit two-stage integrator (`rk2`); the radiation and the gas-radiation exchange
