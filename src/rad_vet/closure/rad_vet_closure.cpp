@@ -748,7 +748,9 @@ void RadiationVet::ClosureAfterSolve() {
 //! same dt) with them: backward Euler's closure at t^n+1.  A redo starts the rays from
 //! I^0 again (the ray state is not in the dt_retry checkpoint).  closure_redo_relax w <
 //! 1: the redo takes closure + w (end state's - closure), which damps a period-2 of the
-//! redo map
+//! redo map.  The first redo is always made (closure_redo_min): where the change (~
+//! dt^2) falls below 1e-3 from one step size to the next, the constant of the time error
+//! would jump
 
 bool RadiationVet::ClosureRedo() {
   if (!cln_redo_c.is_allocated() || cln_redo_n < 0) return false;
@@ -827,7 +829,8 @@ bool RadiationVet::ClosureRedo() {
     }
     d = fmax(d, fm);
   }
-  const bool redo = d > 1.0e-3 && cln_redo_n < 20;
+  const bool redo = (d > 1.0e-3 && cln_redo_n < 20) ||
+                    (d > 0.0 && cln_redo_n < cln_redo_m);
   if (global_variable::my_rank == 0) {
     std::printf("%sHRFLUX first-step closure %d: end state's moments change %.3e%s\n",
                 (!redo && d > 1.0e-3) ? "CLEAN WARNING " : "", cln_redo_n, d,

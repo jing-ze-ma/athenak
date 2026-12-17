@@ -286,6 +286,11 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // face_donor_both (read only when named): the rays' face flux by depth takes both
     // cells as donors, each by its half range: no jump where the net flux changes sign
     if (named("face_donor_both")) cln_fdb = pin->GetBoolean("rad_vet","face_donor_both");
+    // closure_redo_min (read only when named; default 1, 0 before): first-step closure
+    // redos made whatever the change is
+    if (named("closure_redo_min")) {
+      cln_redo_m = pin->GetInteger("rad_vet","closure_redo_min");
+    }
     // closure_redo_relax (read only when named; default 1 = off): a first-step closure
     // redo (ClosureRedo) takes closure + w (end state's - closure) instead of the end
     // state's: under-relaxed, so a period-2 of the redo map (slope ~ -1 at a front whose

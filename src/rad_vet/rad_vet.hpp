@@ -799,6 +799,7 @@ class RadiationVet {
   // accepted, its HrTdAccept done)
   HistArr5D cln_redo_c;
   int cln_redo_n = 0;
+  int cln_redo_m = 1;        // closure_redo_min: redos made in any case
   Real cln_redo_w = 1.0;     // closure_redo_relax: a redo's closure moves this share
                              // of the way to the end state's (1: all of it)
   bool ClosureRedo();
