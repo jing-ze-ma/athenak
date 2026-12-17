@@ -1738,6 +1738,12 @@
    "order_F": 1.9
   }
  },
+ "star_face_light": {
+  "_about": "a balanced stellar surface on coarse cells, ray_slope on: a cell's flux, which drives the gas, is the mean of its faces'",
+  "max": {
+   "dF_on": 0.01
+  }
+ },
  "star_layer_sp": {
   "_about": "a balanced star with a damping layer stays at rest: velocities below 1e-4 of the sound speed, the luminosity constant to 1e-3; restarts bitwise",
   "max": {

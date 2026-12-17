@@ -218,6 +218,7 @@ from the Cartesian result at the same resolution. **A test that misses its bound
 | `geo_ranks_own` | `geo_objects` | the same on a wedge 0.5 rad wide in phi (no multiple of the rays' spacing), one MeshBlock across it, its own neighbour, two along theta: 2 ranks against 1 | bitwise |
 | `geo_shadow_spw` | `geo_objects` | `geo_shadow_sp` on a 90 deg wedge | as `geo_shadow` |
 | `geo_steady_*` | `geo_pulse` | thin gas at rest with a lateral pattern of density and temperature, settled at two time steps; some faces carry c E | E the same to 1e-7 of its mean; at least one face at the bound |
+| `star_face_light` | `star_small` | the light of a balanced stellar surface on cells of about one optical depth, `ray_slope` on and off (needs `--star-exe`) | a cell's flux, which drives the gas, is the mean of its two faces' to 1 % at optical depths 10 to 0.1 (on) |
 | `star_layer_sp`, `star_layer_cs` | `star_small`, `star3d_cs_small` | a star at rest with the damping layer inside and (sp) in cells attached below the inner wall, from the balanced start; restart (needs `--star-exe`) | v <= 1e-4 of the sound speed, L constant to 1e-3 (cs: 1e-2, 1e-2); restart identical |
 
 What exists on which grid ("-": no test; "n/a": meaningless there):

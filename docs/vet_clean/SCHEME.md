@@ -172,6 +172,18 @@ $(\mathbf F - \mathbf F^n)/(c^2 h) + \nabla\cdot\Pi + \chi_T(\mathbf F - \mathbf
 face fluxes and the exchange with the gas (except the thin share, section 2). After the solve
 each face keeps the energy flux that moved $E$.
 
+**A stellar surface on one cell per optical depth** (`ray_slope`, off by default). Two rules above treat a
+thick cell as isothermal up to its face: the jump of $S$ where a ray meets a thinner cell, and the
+thick donor's part of a face's ray flux. That is right for an opaque clump and wrong for a
+stratified surface, where $S$ is linear in $\tau$: the rays then carry more light than the solve
+(E below J above the surface) and the cell that holds $\tau \sim 1$ feels too little force (7 - 9 % on the
+t9 column at the launch grid). With the key a cell keeps its own slope of $S$ up to the face, from
+$S - I$ along the ray or from its inner neighbour, and an x1 face (spherical polar, cubed sphere) takes
+flux and momentum from the light at the face. Each direction is carried there from the upstream
+centre and traced back from the downstream one; the two agree in one dimension at any depth, and
+their mean is second order where the light varies sideways. A beam's edge and an opaque cell keep the
+upstream value.
+
 **Time integration.** The scheme is second-order accurate in time. The hydrodynamics is
 AthenaK's explicit two-stage integrator (`rk2`); the radiation and the gas-radiation exchange
 are implicit, with a two-stage implicit Runge-Kutta method (Alexander's SDIRK2, the only tableau). The two
