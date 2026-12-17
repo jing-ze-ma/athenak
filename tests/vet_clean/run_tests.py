@@ -1566,35 +1566,42 @@ def t_order_time_mixed(c):
 
 
 def t_order_fref(c):
-    """order in time of the reference force's work (force_reference = wb_level) on the
-    three grids: the radiative envelope of wb_sp / wb_cs (and its Cartesian twin, 10
-    optical depths, scattering only), moved by the radial velocity rh_v1 sin^3, from t = 0
-    to 0.128 with dt 0.004, 0.002, 0.001; successive differences.  Without exchange the
-    work is all that E takes from the moving gas.  err_E_*: the first difference of E (its
-    rest is small and irregular: bounded by size); order_T_*, order_v_*.  off: the older
-    booking (moving_order2 = false), first order in E on every grid: must show."""
+    """order in time of the reference force (force_reference = wb_level) on the three
+    grids: the radiative envelope of wb_sp / wb_cs (and its Cartesian twin, 10 optical
+    depths, scattering only), moved by the radial velocity rh_v1 sin^3.  Each rung starts
+    from one restart file, 16 steps of dt 0.004 past t = 0 (the first step of a start at
+    rest has an error of its own), and runs to 0.128 with dt 0.004, 0.002, 0.001;
+    successive differences.  Without exchange the reference's work is all that E takes
+    from the moving gas.  The file's reference is for dt 0.004: the finer rungs must make
+    their own.  off: the older booking of the work (moving_order2 = false), first order in
+    E on every grid: must show."""
     o = dict(WB_LVL, **dict(TIGHT, **{
         'mesh/layout_tile_x1': None, 'meshblock/nx1': 48, 'rad_vet/kappa_s': 10.0,
         'problem/rh_v1': 0.02, 'time/tlim': 1e30, 'output3/file_type': 'bin',
-        'output3/bin_double': 'true', 'output3/dt': 1e30, 'output3/variable': 'vet'}))
+        'output3/bin_double': 'true', 'output3/dt': 1e30, 'output3/variable': 'vet',
+        'output9/file_type': 'rst', 'output9/dcycle': 16, 'time/dt_fixed': 0.004,
+        'time/nlim': 16}))
     sp = {'mesh/nx2': 8, 'meshblock/nx2': 8, 'rad_vet/vet_gd_theta_wall': 'mirror'}
-    jobs = [(g, a, n) for g in ('cart', 'sp', 'cs') for a in ('', '_off')
-            for n in range(3)]
-    dirs = c.runs([('rhse_%s.athinput' % g, '%s%s_%d' % (g, a, n), dict(
+    sets = [(g, a) for g in ('cart', 'sp', 'cs') for a in ('', '_off')]
+    first = c.runs([('rhse_%s.athinput' % g, '%s%s_start' % (g, a), dict(
         o, **dict(sp if g == 'sp' else {}, **{
-            'time/dt_fixed': 0.004/2**n, 'time/nlim': 32*2**n,
             'rad_vet/moving_order2': 'false' if a else 'true'})), {})
-        for g, a, n in jobs], at_once=6)
-    out = {'warnings': warn(*dirs)}
-    for q in range(0, len(jobs), 3):
-        t = jobs[q][0] + jobs[q][1]
-        h = [vett.last_bin(d, 'hydro_w') for d in dirs[q:q + 3]]
-        m = [vett.last_bin(d, 'vet')['vet_e'] for d in dirs[q:q + 3]]
+        for g, a in sets], at_once=6)
+    rst = [os.path.abspath(vett.glob_rst(d)[-1]) for d in first]
+    jobs = [(n, q) for q in range(len(sets)) for n in range(3)]
+    dirs = c.runs([('rhse_%s.athinput' % sets[q][0], '%s%s_%d' % (*sets[q], n), {
+        'time/dt_fixed': 0.004/2**n, 'time/nlim': 16 + 16*2**n,
+        'output9/dcycle': 100000}, {
+            'restart': rst[q]}) for n, q in jobs], at_once=6)
+    out = {'warnings': warn(*first, *dirs)}
+    for q, (g, a) in enumerate(sets):
+        h = [vett.last_bin(d, 'hydro_w') for d in dirs[3*q:3*q + 3]]
+        m = [vett.last_bin(d, 'vet')['vet_e'] for d in dirs[3*q:3*q + 3]]
         e, p = succ_orders(m)
-        out['err_E_' + t], out['order_E_' + t] = e[0], p[0]
-        if not jobs[q][1]:
-            out['order_T_' + t] = succ_orders([x['eint']/x['dens'] for x in h])[1][0]
-            out['order_v_' + t] = succ_orders([x['velx'] for x in h])[1][0]
+        out['err_E_' + g + a], out['order_E_' + g + a] = e[0], p[0]
+        if not a:
+            out['order_T_' + g] = succ_orders([x['eint']/x['dens'] for x in h])[1][0]
+            out['order_v_' + g] = succ_orders([x['velx'] for x in h])[1][0]
     return out
 
 

@@ -221,12 +221,17 @@ class RadiationVet {
   bool fref_lvl_phi = false, fref_lvl_set = false;
   bool fref_wvec_ok = false;   // a pgen whose split work takes cln_fref 0..2
   DvceArray5D<Real> fref_lvl_f;   // phi: the force density of the last solve (m,3,k,j,i)
-  // the radiation acceleration of the step's first sdirk2 solve (1 component, phi 3),
-  // and the dt of that step (0: none), for the rate of change of the reference; lives
-  // within a step only
-  DvceArray5D<Real> fref_lvl_a1;
-  Real fref_lvl_dt1 = 0.0;
-  Real FrefLevelAhead() const;
+  // the reference's host tables (x1 shells: the acceleration of each row and cell; phi:
+  // the Gamma of each bin) at the end of the last step and its rate of change; the dt of
+  // the step being taken and that of the reference held.  In the restart file (the
+  // channel of cln_fref_set, FrefTabPack); an attempt that dt_retry repeats does not
+  // write them
+  std::vector<Real> fref_te, fref_ts;
+  Real fref_tdt = 0.0, fref_tda = 0.0;
+  void FrefMeasure(std::vector<Real> &te);
+  void FrefApply(Real dt);
+  std::vector<Real> FrefTabPack(size_t nmax) const;
+  void FrefTabSet(const HostArray4D<Real> &w);
   // psi(Phi) = -int Gamma dPhi, Gamma linear between the bin centres, constant beyond;
   // t: the nb + 1 edge psi, the nb + 1 edge Gamma, the nb centre Gamma
   struct LvlPsi {
@@ -458,7 +463,7 @@ class RadiationVet {
   void SetForceReference(const DvceArray4D<Real> &a);
   void FrefLevel(bool end);   // force_reference = wb_level: the next step's reference
   void FrefLevelMode();   // wb_level_bins: shell or phi, once
-  void FrefLevelPhi(bool end);   // wb_level_bins = phi: FrefLevel
+  void FrefLevelPhi(int mode, std::vector<Real> &tb);   // wb_level_bins = phi
   void SetX1maxBathColumns(const DvceArray3D<Real> &eb);
   void SetX2FaceFlux(const DvceArray3D<Real> &flo, const DvceArray3D<Real> &fhi);
   // ---- implicit transport (rad_vet_params_implicit.cpp)

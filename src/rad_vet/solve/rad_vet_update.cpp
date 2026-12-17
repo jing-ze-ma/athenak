@@ -212,16 +212,6 @@ void RadiationVet::WriteBack() {
   // (every wb_level run: fr 1 for a measure)
   const bool lvs = (lph || fref_lvl) && cln_insteady;
   auto lf = fref_lvl_f;
-  // (the first stage's acceleration, for FrefLevelAhead; a backward-Euler step: none)
-  const bool la1 = lvl && t2_solve == VET_T2S_STAGE1;
-  if (la1 && fref_lvl_a1.extent_int(0) != nmb1 + 1) {
-    RV_REALLOC(fref_lvl_a1, nmb1 + 1, lph ? 3 : 1, u0.extent(2), u0.extent(3),
-                    u0.extent(4));
-  }
-  if (lvl && t2_solve != VET_T2S_STAGE2) {
-    fref_lvl_dt1 = la1 ? pmy_pack->pmesh->dt : 0.0;
-  }
-  auto a1 = fref_lvl_a1;
   const bool wpa = wsp && FrefWaccOn() && !FrefWaccNow();   // fref_wacc: RightHandSide
   const bool wpn = wsp && FrefWaccNow();   // (what stage 2 pays of stage 1's: FrefWacc)
   auto wc = (wpa || wpn) ? FrefWacc() : DvceArray4D<Real>();
@@ -381,13 +371,9 @@ void RadiationVet::WriteBack() {
       // x1 direction; a further radiation force on dm, e.g. FPM's pools, goes above this
       // line; the L_z bookkeeping below does not enter)
       if (lvl && lph) {   // (wb_level_bins = phi: the vector)
-        for (int n = 0; n < 3; ++n) {
-          lf(m,n,k,j,i) = dm[n]/h;
-          if (la1) a1(m,n,k,j,i) = lf(m,n,k,j,i)/uh(m,IDN,k,j,i);
-        }
+        for (int n = 0; n < 3; ++n) lf(m,n,k,j,i) = dm[n]/h;
       } else if (lvl) {
         fr(m,1,k,j,i) = rad(dm)/h;
-        if (la1) a1(m,0,k,j,i) = fr(m,1,k,j,i)/uh(m,IDN,k,j,i);
       }
       FaceFrameGasMomentum(x, uh, m, k, j, i, pg);
       RefForce(x, fref, fr, aref, uh(m,IDN,k,j,i), m, k, j, i, rf);

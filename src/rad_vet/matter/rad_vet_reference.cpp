@@ -30,7 +30,6 @@
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "rad_vet/solve/rad_vet_args.hpp"
-#include "utils/imex_sdirk2.hpp"
 #include "utils/repro_sum.hpp"
 #include "utils/x1_rows.hpp"
 
@@ -59,53 +58,49 @@ void RadiationVet::SetForceReference(const DvceArray4D<Real> &a) {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn Real RadiationVet::FrefLevelAhead
-//! \brief y of a + y (a - a_1): the radiation acceleration at the middle of the next step
-//! (its dt: pmesh->dt, after Mesh::NewTimeStep), on the line through the step's two
-//! sdirk2 solves, a_1 at t^n + g dt and a at t^n+1.  The gas gets the reference in the
-//! well-balanced pressure and gives it back in the radiation solves; the two differ by
-//! the space error, so a reference half a step old leaves dt times it, first order in
-//! time.  0 (a itself) after a backward-Euler step.  The reference, not a_1, goes into
-//! the restart file
-
-Real RadiationVet::FrefLevelAhead() const {
-  if (!(fref_lvl_dt1 > 0.0)) return 0.0;
-  return 0.5*pmy_pack->pmesh->dt/((1.0 - imex_sdirk2::Gamma())*fref_lvl_dt1);
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn Real FrefAhead
-//! \brief component n of rho a, f, carried on by y (FrefLevelAhead) from rho a_1; a_1 is
-//! not read at y = 0 (it may not exist)
-
-KOKKOS_INLINE_FUNCTION
-Real FrefAhead(const Real f, const Real y, const Real d, const DvceArray5D<Real> &a1,
-               const int m, const int n, const int k, const int j, const int i) {
-  return (y > 0.0) ? f + y*(f - d*a1(m,n,k,j,i)) : f;
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FrefLevel
-//! \brief force_reference = wb_level, at the end of each accepted step for the next one
-//! (one reference per step keeps the work split and the ledger exact).
-//! arad_ref = <f_x1>/<rho> over the global x1 shell (exact repro::ShellSums), f the
-//! radiation force density of the step's last solve, carried to the middle of the next
-//! step (FrefLevelAhead), inside the pgen's WB window (else a_ref0, cln_fref 2);
-//! cln_fref 3, 4: a_ref - a_ref0 as half-cell potentials (WbRadPhi).
-//! Restart state; end = false (cycle start) only installs a restart's, once
+//! \brief force_reference = wb_level: one reference per step (the work split and the
+//! ledger stay exact), the radiation acceleration at the middle of that step.
+//! end = true, after an accepted step: fref_te, its table at t^n+1 (FrefMeasure), and
+//! fref_ts, its rate of change since the step before; then the next step's reference
+//! te + dt/2 ts (FrefApply).  The gas gets the reference in the well-balanced pressure
+//! and gives it back in the radiation solves; the two differ by the space error, so a
+//! reference off by O(dt) is first order in time.  The rate is that of two steps: the
+//! force of an sdirk2 step's first solve, on the line of the closures of the steps
+//! before, is not on the second's line by more than O(dt^2).
+//! end = false, cycle start: installs a restart's reference, once; a step of another dt
+//! than the reference was made for (a retry, a restart with another dt) takes its own
 
 void RadiationVet::FrefLevel(const bool end) {
   if (!fref_lvl) return;
   if (!fref_lvl_set) FrefLevelMode();
-  if (fref_lvl_phi) {
-    FrefLevelPhi(end);
+  const Real dt = pmy_pack->pmesh->dt;
+  if (end) {
+    if (!fref_lvl_meas) {   // no solve with feedback this step: the reference stays
+      fref_te.clear();
+      return;
+    }
+    fref_lvl_meas = false;
+    std::vector<Real> te;
+    if (fref_lvl_phi) {
+      FrefLevelPhi(1, te);
+    } else {
+      FrefMeasure(te);
+    }
+    fref_ts.assign(te.size(), 0.0);
+    if (fref_te.size() == te.size() && fref_tdt > 0.0) {
+      for (size_t n = 0; n < te.size(); ++n) fref_ts[n] = (te[n] - fref_te[n])/fref_tdt;
+    }
+    fref_te = te;
+    FrefApply(dt);
     return;
   }
-  auto fr = cln_fref;
-  auto a = arad_ref;
-  if (!end) {   // cycle start: a restart's reference, read with cln_fref, once
-    if (!cln_fref_set || fref_lvl_live) return;
+  if (fref_lvl_phi) {
+    FrefLevelPhi(0, fref_te);
+  } else if (cln_fref_set && !fref_lvl_live) {   // a restart's, read with cln_fref, once
     if (!cln_init) InitArrays();
+    auto fr = cln_fref;
+    auto a = arad_ref;
     auto &ix = pmy_pack->pmesh->mb_indcs;
     par_for("vet_frefl_rst", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, ix.ks,
             ix.ke, ix.js, ix.je, ix.is, ix.ie,
@@ -114,15 +109,60 @@ void RadiationVet::FrefLevel(const bool end) {
     });
     GhostFill(cln_fref, 3, 2, true, 0);
     fref_lvl_live = true;
-    return;
   }
-  if (!fref_lvl_meas) return;   // no solve with feedback this step: the reference stays
-  fref_lvl_meas = false;
+  if (!fref_te.empty() && dt != fref_tda) FrefApply(dt);
+  fref_tdt = dt;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::FrefMeasure
+//! \brief x1 shells: te = <f_x1>/<rho> over each global x1 shell (row of blocks nx1 +
+//! cell; exact repro::ShellSums), f the radiation force density of the step's last solve
+
+void RadiationVet::FrefMeasure(std::vector<Real> &te) {
+  auto fr = cln_fref;
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nmb1 = pmy_pack->nmb_thispack - 1, nr = x1rows::Rows(pmy_pack->pmesh);
   const int is = id.is, nx1 = id.nx1, c1 = id.nx1 + 2*id.ng;
-  const Real y = FrefLevelAhead();
-  auto a1 = fref_lvl_a1;
+  auto uh = FluidRef::Get(pmy_pack).u0;
+  auto vol = pmy_pack->pcoord->volume;
+  auto row = x1rows::Of(pmy_pack);
+  std::vector<Real> rs;   // q = n nr + row: n 0 rho a, 1 rho; per cell i
+  repro::ShellSums("vet_frefl", 2*nr, c1, nmb1 + 1, id.ks, id.ke, id.js, id.je, is, id.ie,
+                   KOKKOS_LAMBDA(const int q, const int m, const int k, const int j,
+                                 const int i) {
+    if (row(m) != q % nr) return 0.0;
+    // (rho a: the step's radiation force, WriteBack)
+    return vol(m,k,j,i)*((q >= nr) ? uh(m,IDN,k,j,i) : fr(m,1,k,j,i));
+  }, rs);
+  te.resize(nr*nx1);
+  for (int r = 0; r < nr; ++r) {
+    for (int i = 0; i < nx1; ++i) {
+      te[r*nx1 + i] = rs[r*c1 + is + i]/rs[(nr + r)*c1 + is + i];
+    }
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::FrefApply
+//! \brief the reference te + dt/2 ts of a step dt, inside the pgen's WB window (else
+//! a_ref0, cln_fref 2); cln_fref 3, 4: a_ref - a_ref0 as half-cell potentials (WbRadPhi)
+
+void RadiationVet::FrefApply(const Real dt) {
+  fref_tda = dt;
+  std::vector<Real> t(fref_te);
+  for (size_t n = 0; n < t.size(); ++n) t[n] += 0.5*dt*fref_ts[n];
+  if (fref_lvl_phi) {
+    FrefLevelPhi(2, t);
+    return;
+  }
+  auto fr = cln_fref;
+  auto a = arad_ref;
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int nmb1 = pmy_pack->nmb_thispack - 1, is = id.is, nx1 = id.nx1;
+  auto x1v = pmy_pack->pcoord->x1v, x1f = pmy_pack->pcoord->xx1f;
+  auto row = x1rows::Of(pmy_pack);
+  FluidRef fl = FluidRef::Get(pmy_pack);
   if (!cln_fref_set) {   // the pgen's a_ref, kept as the WB window's outside value
     par_for("vet_frefl0", DevExeSpace(), 0, nmb1, id.ks, id.ke, id.js, id.je, is,
             id.ie,
@@ -130,28 +170,9 @@ void RadiationVet::FrefLevel(const bool end) {
       fr(m,2,k,j,i) = a(m,k,j,i);
     });
   }
-  FluidRef fl = FluidRef::Get(pmy_pack);
-  auto uh = fl.u0;
-  auto vol = pmy_pack->pcoord->volume;
-  auto x1v = pmy_pack->pcoord->x1v, x1f = pmy_pack->pcoord->xx1f;
-  auto row = x1rows::Of(pmy_pack);
-  std::vector<Real> rs;   // q = n nr + row: n 0 rho a, 1 rho; per cell i
-  repro::ShellSums("vet_frefl", 2*nr, c1, nmb1 + 1, id.ks, id.ke, id.js, id.je, is, id.ie,
-                   KOKKOS_LAMBDA(const int q, const int m, const int k, const int j,
-                                 const int i) {
-    if (row(m) != q % nr) return 0.0;
-    const Real d = uh(m,IDN,k,j,i), v = vol(m,k,j,i);
-    if (q >= nr) return v*d;
-    // (fr 1, rho a: the step's radiation force, WriteBack)
-    return v*FrefAhead(fr(m,1,k,j,i), y, d, a1, m, 0, k, j, i);
-  }, rs);
-  DvceArray1D<Real> ab("vet_frefla", nr*nx1);
+  DvceArray1D<Real> ab("vet_frefla", t.size());
   auto hb = Kokkos::create_mirror_view(ab);
-  for (int r = 0; r < nr; ++r) {
-    for (int i = 0; i < nx1; ++i) {
-      hb(r*nx1 + i) = rs[r*c1 + is + i]/rs[(nr + r)*c1 + is + i];
-    }
-  }
+  for (size_t n = 0; n < t.size(); ++n) hb(n) = t[n];
   Kokkos::deep_copy(ab, hb);
   const Real phx = fl.ph ? fl.ph->wb_phimax : (fl.pm ? fl.pm->wb_phimax : 1.0e300);
   const Real rmx = fl.ph ? fl.ph->wb_rmax : (fl.pm ? fl.pm->wb_rmax : 0.0);
@@ -243,12 +264,13 @@ void RadiationVet::FrefLevelMode() {
 //! the vector layout on every cell and ghost from Phi alone: 3 + 2 d + s the half-cell
 //! psi differences (x1 less a_ref0's), 0..2 -grad psi (cs: Cartesian). Out of the window
 //! (a_ref0, counted): Phi > wb_phimax, sp/cs wb_rmax, |grad Phi| < 1e-8 max.
-//! end = false: before the first reference, a_ref0
+//! mode 0: before the first reference, a_ref0; 1: the Gamma of each bin, measured, into
+//! t; 2: the reference from t
 
-void RadiationVet::FrefLevelPhi(const bool end) {
+void RadiationVet::FrefLevelPhi(const int mode, std::vector<Real> &tb) {
   auto fr = cln_fref;
   auto a0 = arad_ref;   // phi mode never writes arad_ref
-  if (!end) {
+  if (mode == 0) {
     if (fref_lvl_live) return;
     if (!cln_init) InitArrays();
     fref_lvl_live = cln_fref_set;
@@ -260,8 +282,6 @@ void RadiationVet::FrefLevelPhi(const bool end) {
     });
     return;
   }
-  if (!fref_lvl_meas) return;
-  fref_lvl_meas = false;
   Mesh *pm = pmy_pack->pmesh;
   auto &id = pm->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, nb = fref_lvl_nb;
@@ -270,8 +290,6 @@ void RadiationVet::FrefLevelPhi(const bool end) {
   auto pc = fl.phicc0;
   auto p1 = fl.phi0->x1f, p2 = fl.phi0->x2f, p3 = fl.phi0->x3f;
   auto lf = fref_lvl_f;
-  auto a1 = fref_lvl_a1;
-  const Real y = FrefLevelAhead();
   auto x1v = pmy_pack->pcoord->x1v, x1f = pmy_pack->pcoord->xx1f;
   auto x2v = pmy_pack->pcoord->x2v, x2f = pmy_pack->pcoord->xx2f;
   auto x3v = pmy_pack->pcoord->x3v, x3f = pmy_pack->pcoord->xx3f;
@@ -350,55 +368,74 @@ void RadiationVet::FrefLevelPhi(const bool end) {
   MPI_Allreduce(MPI_IN_PLACE, r3, 3, MPI_ATHENA_REAL, MPI_MAX, MPI_COMM_WORLD);
 #endif
   const Real lo = -r3[0], dp = (r3[1] > lo) ? (r3[1] - lo)/nb : 1.0, gfl = 1.0e-8*r3[2];
-  // sums q nb + b (rho V, V f.n, rho V |grad Phi|); 3 nb, 3 nb + 1: window, gflat cuts
-  const int nc = 3*nb + 2;
-  auto sl = repro::SlotScratch("vet_freflp", nc);
-  par_for("vet_freflp_sum", DevExeSpace(), 0, nmb - 1, id.ks, id.ke, id.js, id.je, is,
-          id.ie,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    Real g[3];
-    if (!win(m,k,j,i)) {repro::SlotAdd(sl, 3*nb, m, k, j, i, 1.0); return;}
-    const Real gn = gphi(m,k,j,i,g), d = uh(m,IDN,k,j,i);
-    if (!(gn > gfl)) {repro::SlotAdd(sl, 3*nb + 1, m, k, j, i, 1.0); return;}
-    const int b = Kokkos::min(Kokkos::max(static_cast<int>(Kokkos::floor((pc(m,k,j,i) -
-                                                                         lo)/dp)), 0),
-                              nb - 1);
-    const Real v = geo ? vol(m,k,j,i) : size.d_view(m).dx1*size.d_view(m).dx2*
-                                         size.d_view(m).dx3;
-    Real fg = 0.0;
-    for (int n = 0; n < 3; ++n) {
-      fg += FrefAhead(lf(m,n,k,j,i), y, d, a1, m, n, k, j, i)*g[n];
-    }
-    repro::SlotAdd(sl, b, m, k, j, i, d*v);
-    repro::SlotAdd(sl, nb + b, m, k, j, i, v*fg/gn);
-    repro::SlotAdd(sl, 2*nb + b, m, k, j, i, d*v*gn);
-  });
-  DvceArray1D<Real> sd("vet_freflp_s", nc);
-  repro::SlotSum(sl, sd, nc);
-  auto hs = Kokkos::create_mirror_view_and_copy(HostMemSpace(), sd);
+  if (mode == 1) {
+    // sums q nb + b (rho V, V f.n, rho V |grad Phi|); 3 nb, 3 nb + 1: window, gflat cuts
+    const int nc = 3*nb + 2;
+    auto sl = repro::SlotScratch("vet_freflp", nc);
+    par_for("vet_freflp_sum", DevExeSpace(), 0, nmb - 1, id.ks, id.ke, id.js, id.je, is,
+            id.ie,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      Real g[3];
+      if (!win(m,k,j,i)) {repro::SlotAdd(sl, 3*nb, m, k, j, i, 1.0); return;}
+      const Real gn = gphi(m,k,j,i,g), d = uh(m,IDN,k,j,i);
+      if (!(gn > gfl)) {repro::SlotAdd(sl, 3*nb + 1, m, k, j, i, 1.0); return;}
+      const int b = Kokkos::min(Kokkos::max(static_cast<int>(Kokkos::floor((pc(m,k,j,i) -
+                                                                           lo)/dp)), 0),
+                                nb - 1);
+      const Real v = geo ? vol(m,k,j,i) : size.d_view(m).dx1*size.d_view(m).dx2*
+                                           size.d_view(m).dx3;
+      Real fg = 0.0;
+      for (int n = 0; n < 3; ++n) fg += lf(m,n,k,j,i)*g[n];
+      repro::SlotAdd(sl, b, m, k, j, i, d*v);
+      repro::SlotAdd(sl, nb + b, m, k, j, i, v*fg/gn);
+      repro::SlotAdd(sl, 2*nb + b, m, k, j, i, d*v*gn);
+    });
+    DvceArray1D<Real> sd("vet_freflp_s", nc);
+    repro::SlotSum(sl, sd, nc);
+    auto hs = Kokkos::create_mirror_view_and_copy(HostMemSpace(), sd);
 #if MPI_PARALLEL_ENABLED   // (rank 0 holds the sums, the others 0: exact)
-  MPI_Allreduce(MPI_IN_PLACE, hs.data(), nc, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+    MPI_Allreduce(MPI_IN_PLACE, hs.data(), nc, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
 #endif
-  // the table: Gamma_b (an empty bin linear in b between its non-empty neighbours,
-  // constant beyond the ends), edge Gamma the neighbours' mean, psi integrated exactly
+    // Gamma_b, an empty bin linear in b between its non-empty neighbours, constant beyond
+    // the ends
+    int64_t *cnt = fref_lvl_cnt;
+    const int64_t old[3] = {cnt[0], cnt[1], cnt[2]};
+    std::vector<int> nz;
+    for (int b = 0; b < nb; ++b) {
+      if (hs(b) > 0.0 && hs(2*nb + b) > 0.0) nz.push_back(b);
+    }
+    cnt[0] = std::llround(hs(3*nb));
+    cnt[1] = std::llround(hs(3*nb + 1));
+    cnt[2] = nb - static_cast<int64_t>(nz.size());
+    auto gam = [&](const int c) {return hs(nb + c)/hs(2*nb + c);};
+    int ng1 = 0;
+    tb.resize(nb);
+    for (int b = 0, n = 0, nn = static_cast<int>(nz.size()); b < nb; ++b) {
+      while (n + 1 < nn && nz[n + 1] <= b) ++n;
+      const int b0 = nn ? nz[n] : 0, b1 = (n + 1 < nn) ? nz[n + 1] : b0;
+      tb[b] = !nn ? 0.0 : ((b <= b0 || b1 == b0) ? gam(b0) :
+              gam(b0) + (gam(b1) - gam(b0))*static_cast<Real>(b - b0)/(b1 - b0));
+      ng1 += (tb[b] >= 1.0) ? 1 : 0;
+    }
+    const bool chg = cnt[0] != old[0] || cnt[1] != old[1] || cnt[2] != old[2] ||
+                     cnt[3] != ng1;
+    cnt[3] = ng1;
+    if (chg && global_variable::my_rank == 0) {
+      std::printf("<rad_vet> wb_level bins: cycle %d, %d bins on Phi [%.6e, %.6e]; out "
+                  "of the window (lobe / wb_rmax) %lld cells, gflat %lld cells; empty "
+                  "%lld bins, Gamma >= 1 %lld bins\n", pm->ncycle, nb, lo, lo + nb*dp,
+                  // NOLINTNEXTLINE(runtime/int)
+                  static_cast<long long>(cnt[0]), static_cast<long long>(cnt[1]),
+                  // NOLINTNEXTLINE(runtime/int)
+                  static_cast<long long>(cnt[2]), static_cast<long long>(cnt[3]));
+    }
+    return;
+  }
+  // the table: edge Gamma the neighbours' mean, psi integrated exactly
   auto &t = fref_lvl_psi.t;
   if (t.extent_int(0) != 3*nb + 2) t = DvceArray1D<Real>("vet_freflp_t", 3*nb + 2);
   auto ht = Kokkos::create_mirror_view(t);
-  int64_t cnt[4] = {std::llround(hs(3*nb)), std::llround(hs(3*nb + 1)), 0, 0};
-  std::vector<int> nz;
-  for (int b = 0; b < nb; ++b) {
-    if (hs(b) > 0.0 && hs(2*nb + b) > 0.0) nz.push_back(b);
-  }
-  cnt[2] = nb - static_cast<int64_t>(nz.size());
-  auto gam = [&](const int c) {return hs(nb + c)/hs(2*nb + c);};
-  for (int b = 0, n = 0, nn = static_cast<int>(nz.size()); b < nb; ++b) {
-    while (n + 1 < nn && nz[n + 1] <= b) ++n;
-    const int b0 = nn ? nz[n] : 0, b1 = (n + 1 < nn) ? nz[n + 1] : b0;
-    const Real gm = !nn ? 0.0 : ((b <= b0 || b1 == b0) ? gam(b0) :
-                    gam(b0) + (gam(b1) - gam(b0))*static_cast<Real>(b - b0)/(b1 - b0));
-    cnt[3] += (gm >= 1.0) ? 1 : 0;
-    ht(2*nb + 2 + b) = gm;
-  }
+  for (int b = 0; b < nb; ++b) ht(2*nb + 2 + b) = tb[b];
   for (int e = 0; e <= nb; ++e) {
     ht(nb + 1 + e) = 0.5*(ht(2*nb + 2 + std::max(e - 1, 0)) +
                           ht(2*nb + 2 + std::min(e, nb - 1)));
@@ -436,18 +473,6 @@ void RadiationVet::FrefLevelPhi(const bool end) {
   });
   cln_fref_set = true;
   fref_lvl_live = true;
-  bool chg = false;
-  for (int n = 0; n < 4; ++n) chg = chg || (cnt[n] != fref_lvl_cnt[n]);
-  if (chg && global_variable::my_rank == 0) {
-    std::printf("<rad_vet> wb_level bins: cycle %d, %d bins on Phi [%.6e, %.6e]; out of "
-                "the window (lobe / wb_rmax) %lld cells, gflat %lld cells; empty %lld "
-                "bins, Gamma >= 1 %lld bins\n", pm->ncycle, nb, lo, lo + nb*dp,
-                // NOLINTNEXTLINE(runtime/int)
-                static_cast<long long>(cnt[0]), static_cast<long long>(cnt[1]),
-                // NOLINTNEXTLINE(runtime/int)
-                static_cast<long long>(cnt[2]), static_cast<long long>(cnt[3]));
-  }
-  for (int n = 0; n < 4; ++n) fref_lvl_cnt[n] = cnt[n];
 }
 
 //----------------------------------------------------------------------------------------

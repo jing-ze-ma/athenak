@@ -16,6 +16,7 @@
 #include <memory>
 #include <type_traits>
 #include <utility>
+#include <vector>
 
 #include "athena.hpp"
 #include "globals.hpp"
@@ -167,6 +168,35 @@ int RadiationVet::Time2RstBytes(const int ch) {
   return static_cast<int>(ray ? sizeof(RayReal) : sizeof(Real));
 }
 
+// wb_level's tables (fref_te, fref_ts) in every MeshBlock's channel of cln_fref_set, from
+// its first cell on: 1 (set), - their length, the dt of the reference held, te, ts; a
+// block too small for them holds the 1 alone (the first step keeps the file's reference)
+std::vector<Real> RadiationVet::FrefTabPack(const size_t nmax) const {
+  std::vector<Real> t(1, 1.0);
+  const size_t n = fref_te.size();
+  if (n == 0 || 3 + 2*n > nmax) return t;
+  t.push_back(-static_cast<Real>(n));
+  t.push_back(fref_tda);
+  t.insert(t.end(), fref_te.begin(), fref_te.end());
+  t.insert(t.end(), fref_ts.begin(), fref_ts.end());
+  return t;
+}
+
+void RadiationVet::FrefTabSet(const HostArray4D<Real> &w) {
+  fref_te.clear();
+  const int n2 = w.extent_int(2), n1 = w.extent_int(3);
+  auto at = [&](const int n) {return w(0,n/(n2*n1),(n/n1)%n2,n%n1);};
+  if (!(at(1) < 0.0)) return;
+  const int n = static_cast<int>(std::lround(-at(1)));
+  fref_tda = at(2);
+  fref_te.resize(n);
+  fref_ts.resize(n);
+  for (int q = 0; q < n; ++q) {
+    fref_te[q] = at(3 + q);
+    fref_ts[q] = at(3 + n + q);
+  }
+}
+
 // m0 > 0 packs MeshBlocks m0 .. m0+nmb-1 into a(0 .. nmb-1) (per-MB staging)
 void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
   auto mb = std::make_pair(0, nmb);
@@ -210,6 +240,19 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
     if (have) put(c, nh, cln_fref, 0);
     for (int q = nh; q < nr && have; ++q) one(c + q, 0.0);   // (slots not held)
     one(c + nr, (have && cln_fref_set) ? 1.0 : 0.0);
+    if (have && cln_fref_set && FrefLvlRst() && c + nr >= w0 && c + nr < w1) {
+      const std::vector<Real> tb = FrefTabPack(static_cast<size_t>(na3)*na2*na1);
+      const int nt = static_cast<int>(tb.size()), cq = c + nr - w0;
+      DvceArray1D<Real> td("vet_fref_tab", nt);
+      auto th = Kokkos::create_mirror_view(td);
+      for (int n = 0; n < nt; ++n) th(n) = tb[n];
+      Kokkos::deep_copy(td, th);
+      auto a_ = a;
+      par_for("vet_fref_rst", DevExeSpace(), 0, nmb - 1, 0, nt - 1,
+      KOKKOS_LAMBDA(const int m, const int n) {
+        a_(m,cq,n/(na2*na1),(n/na1)%na2,n%na1) = td(n);
+      });
+    }
     c += nr + 1;
   }
   // clean + rotating set: the background of the reference (FrefSetsStep), then its dt,
@@ -373,6 +416,7 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
     }
     if (ch == nr) {
       cln_fref_set = (w(0,0,0,0) > 0.5);
+      if (FrefLvlRst()) FrefTabSet(w);
       return;
     }
     ch -= nr + 1;

@@ -137,8 +137,8 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("fref_lvl_set", fref_lvl_set);
   v.value("fref_wvec_ok", fref_wvec_ok);
   v.view("fref_lvl_f", fref_lvl_f);
-  v.view("fref_lvl_a1", fref_lvl_a1);
-  v.value("fref_lvl_dt1", fref_lvl_dt1);
+  v.value("fref_tdt", fref_tdt);
+  v.value("fref_tda", fref_tda);
   v.value("fref_lvl_psi", fref_lvl_psi);
   v.value("fref_lvl_cnt", fref_lvl_cnt);
   v.view("fref_wacc", fref_wacc);
@@ -810,6 +810,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   vgd_tdrtop : DvceArray5D<Real> (protocol counter, kept monotonic)
 //   vgd_tdrta : Real (protocol counter, kept monotonic)
 //   vgd_tdrcyc : int (protocol counter, kept monotonic)
+//   fref_te, fref_ts : std::vector<Real> (the last accepted step's)
 //   pmy_pack : MeshBlockPack *
 
 #endif  // RAD_VET_IO_RAD_VET_DTRETRY_VISIT_HPP_

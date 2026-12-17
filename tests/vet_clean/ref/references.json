@@ -408,11 +408,11 @@
  "rot_bath_rst": {"_about": "rotating set + x1 Marshak end, sp/cs, the overlap foot (corners arms removed with the ray_foot key, CLEAN6 12-13), 4 ranks: straight vs 4 + 4 restart bitwise (ROTBATH 12-12; needs 472e22122, FAILs on C6 NEXT 2b94c105b)", "max": {"sp_overlap": 0, "cs_overlap": 0}},
  "rst_fail": {"_about": "an unwritable restart file (read-only rst/, ulimit -f 2 MB) is FATAL, rc != 0 (rule 12, PRODLAND3 12-12)", "min": {"ok": 1, "ro": 1, "full": 1}},
  "order_fref": {
-  "_about": "AVGAUDIT 12-17: the reference force's work at the solve's own time (moving_order2). obs, dt 0.004: err_E cart 1.3e-7, sp 6.5e-8, cs 3e-7 (off: 9.9e-7, 3.4e-6, 3.3e-6 at order 0.90-1.03); order_T, order_v 1.94-2.01. off's min/max: the test must see the old booking",
+  "_about": "AVGAUDIT 12-17: the reference force's work at the solve's own time (moving_order2) and the reference made for each rung's dt, from one settled restart file. epl 40315, dt 0.004: err_E cart 6.4e-8, sp 2.6e-8, cs 1.9e-8, every order 1.98-2.05 (off: 9.9e-7, 3.2e-6, 3.0e-6 at order 0.98-1.00). off's min/max: the test must see the old booking",
   "max": {
-   "err_E_cart": 2.5e-07,
-   "err_E_sp": 2e-07,
-   "err_E_cs": 6e-07,
+   "err_E_cart": 1.3e-07,
+   "err_E_sp": 6e-08,
+   "err_E_cs": 4e-08,
    "order_E_cart_off": 1.15,
    "order_E_sp_off": 1.15,
    "order_E_cs_off": 1.15,
@@ -422,11 +422,14 @@
    "err_E_cart_off": 5e-07,
    "err_E_sp_off": 1e-06,
    "err_E_cs_off": 1e-06,
-   "order_T_cart": 1.85,
-   "order_T_sp": 1.85,
-   "order_T_cs": 1.85,
+   "order_E_cart": 1.9,
+   "order_T_cart": 1.9,
    "order_v_cart": 1.9,
+   "order_E_sp": 1.9,
+   "order_T_sp": 1.9,
    "order_v_sp": 1.9,
+   "order_E_cs": 1.9,
+   "order_T_cs": 1.9,
    "order_v_cs": 1.9
   }
  },
