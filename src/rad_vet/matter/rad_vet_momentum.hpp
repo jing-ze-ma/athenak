@@ -801,6 +801,17 @@ void FaceCross(const SA &x, const int dir, const int m, const int k, const int j
   cr = l0*sig(false, 0, 0, u[1]);
   Real ol = own ? l0*sig(true, 0, 0, u[1]) : 0.0;
   Real orr = own ? l0*sig(false, 0, 0, u[0]) : 0.0;
+  if (x.ffr && wf > 0.0 && !IsBoundaryFace(x, dir, m, k, j, i)) {
+    for (int c = 0; c < 3; ++c) {   // (HrPi's part of the rays' own momentum flux)
+      const Real r = wf*FaceRayK(x, dir, c, m, k, j, i, sv, sa, af);
+      cl += r*u[0][c];
+      cr += r*u[1][c];
+      if (own) {
+        ol += r*u[1][c];
+        orr += r*u[0][c];
+      }
+    }
+  }
   if (lam > 0.0) {   // (the cells next along the seam, per E of the side)
     auto rt = [&](const int kc, const int jc, const int ic) {
       const Real e0 = x.w(m,CLW_EK,kc,jc,ic);

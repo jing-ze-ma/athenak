@@ -273,6 +273,15 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       }
       cln_wbeta = (v == "iterate");
     }
+    // face_force = rays | cells (read only when named): the thin share of the faces'
+    // momentum flux tied to the rays' own (FaceRayK), or the cells' half ranges k+- alone
+    if (named("face_force")) {
+      const std::string v = pin->GetString("rad_vet","face_force");
+      if (v != "rays" && v != "cells") {
+        RadVetFatal("<rad_vet>/face_force = rays | cells");
+      }
+      cln_ffr = (v == "rays");
+    }
     // face_flux_bound = branch | memory (read only when named): the diffusion branch of a
     // face's flux is bounded at c E as a whole (FluxCeiling), or its memory alone (the
     // steady light then depends on the step: first order in time where the cut acts)

@@ -90,7 +90,8 @@ Real HrSurfN(const SA &x, const FaceSurf &f, const int e, const int dir,
 //! \brief the momentum flux (component c, along +dir) through face s (0 low, 1
 //! high) of cell (k,j,i), E = work vector e:
 //!   Pi_f = (1 - w_f) (D_L E_L + D_R E_R)/2 + w_f (k+_L E_L + k-_R E_R)
-//! (x1, every Cartesian face, face_average = depth: the two D E by optical depth)
+//! (x1, every Cartesian face, face_average = depth: the two D E by optical depth), plus
+//! w_f (E_L + E_R) FaceRayK: the thin share carries the rays' momentum flux
 //! (x1, sph: all; x2: the rays' streaming, HrStream), single valued (both cells evaluate
 //! it alike).  A physical face: its outgoing half plus
 //! the known inflow's (the x1min beams' column, else a bath's E/6 normal) where open,
@@ -162,9 +163,12 @@ Real HrPi(const SA &x, const int e, const int dir, const int c, const int m,
       return (1.0 - w)*(wl*dd(s - 1)*el + (1.0 - wl)*dd(s)*er + pn) +
              w*(nm ? fmax(pt, 0.0) : pt + sv[c]/af*f.pn);
     };
+    // (face_force = rays: the thin share carries the rays' own momentum flux)
+    const Real pr = (x.ffr && w > 0.0) ?
+        w*FaceRayK(x, dir, c, m, kf, jf, iff, sv, sa, af)*(ec(s - 1) + ec(s)) : 0.0;
     const Real p = pf(), lam = SeamShare(x, dir, m, kf, jf, iff, tk, tj);
-    if (lam == 0.0) return p;
-    return (1.0 - lam)*p + lam*pf();
+    if (lam == 0.0) return p + pr;
+    return (1.0 - lam)*p + lam*pf() + pr;
   }
   // (a wall, D E; a flux face, D E extrapolated to it with its imposed flux phi, the
   // diffusion limit's d(D E)/dl = -chi phi/c)

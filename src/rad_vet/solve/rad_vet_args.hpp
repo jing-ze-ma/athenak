@@ -344,6 +344,7 @@ struct SolveArgs {
   bool cxm;                    // advect_cross_share = face: FaceCross in the face's s
   bool mg;                     // merge_lat_one: merged lateral groups, their
   DvceArray2D<int> mf;         //   factor mf(m, i) (GroupWidth)
+  bool ffr;                    // face_force = rays: FaceRayK
   bool csr;                    // cs_radial_area = cell: div Pi_r on the curved faces
   bool vzero;                  // gas momentum frozen (cln_vzero, steady start)
   bool fs;                     // face F stored (CLF_N)
@@ -386,6 +387,7 @@ struct SolveArgs {
   bool ys = false;    // lateral sums Y off the cubed sphere
   DvceArray5D<Real> yl;   //   (cln_yl: CLW_L + 3 q on the cubed sphere)
   DvceArray4D<Real> ae0;   // cubed sphere: pcoord's radial face area (DivW)
+  DvceArray4D<Real> ftl;   // sph: the rays' face vectors (m, dir, b, j) (cln_ftl)
   DvceArray4D<Real> cfa;   // cubed sphere: r-face vector area / r_f^2 (vgd_cfa, CsFaceS)
   CsGeoArrays g;
   // the gas energy also holds d phi (<hydro>/etotgrav) and |B|^2/2 (<mhd>)

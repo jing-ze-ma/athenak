@@ -775,6 +775,10 @@ class RadiationVet {
   int cln_cpost = 1;            // passes that must follow it (moving_order2; else 0)
   bool cln_dmk = true;         // newton_dm_start = slope (false: zero)
   bool cln_wbeta = true;       // closure_w_beta = iterate (false: start)
+  bool cln_ffr = true;         // face_force = rays (false: cells)
+  DvceArray4D<Real> cln_ftl;   // sph: (m, dir, b, j) the rays' face vector a.e_b/area
+  Real cln_ftw = -1.0;         // the column width it was made with
+  void FaceTilt(const SolveArgs &x);
   // (the gas-coupled passes < cln_optn remake opacities and face coefficients)
   bool PassCoefs() const {return cln_feedback && (cln_opt || cln_wbeta);}
   Real cln_dvtol = 1.0e-7;     // newton_dv_tol (0: the velocity test takes tol_nl)

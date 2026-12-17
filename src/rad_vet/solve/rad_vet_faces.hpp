@@ -1092,6 +1092,67 @@ Real RayFace(const SA &x, const int dir, const int m, const int k,
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real FaceRayPi
+//! \brief the rays' momentum flux through face (k,j,i) normal to dir (component c, along
+//! +dir), the sum beside RayFace's, in HrPi's frame and per its area.  The rays cross the
+//! face's chord vector a, HrPi takes the unit normal (sph) or the closed S/A (cs, sv/af):
+//! the difference times the normal pressure K, so uniform light gives HrPi's value
+
+template <typename SA>
+KOKKOS_INLINE_FUNCTION
+Real FaceRayPi(const SA &x, const int dir, const int c, const int m, const int k,
+               const int j, const int i, const Real sv[3], const Real af) {
+  int f0 = (dir == 0) ? CLN_FX : ((dir == 1) ? CLN_F2 : CLN_F3), kc = k, jc = j;
+  if (x.cub && dir > 0 && ((dir == 1) ? j > x.je : k > x.ke) &&
+      x.mbc(m,2*dir+1) == BoundaryFlag::panel) {   // (as RayFace)
+    f0 = CLN_FH + 4*(dir-1);
+    kc -= (dir == 2);
+    jc -= (dir == 1);
+  }
+  const Real q = x.cs(m,f0+1+c,kc,jc,i);
+  if (x.sph) {
+    const Real t = x.ftl(m,dir,dir,j);
+    return q + ((c == dir) - x.ftl(m,dir,c,j))*x.cs(m,f0+1+dir,kc,jc,i)/t;
+  }
+  if (!x.cub || dir > 0) return q;
+  const Real r = x.area[0](m,k,j,i)/af;
+  Real pn = 0.0;
+  for (int b = 0; b < 3; ++b) {
+    pn += x.cs(m,f0+1+b,k,j,i)*CsG<CLG_N>(x, m,b,k,j,i);
+  }
+  return r*q + (sv[c]/af - r*CsG<CLG_N>(x, m,c,k,j,i))*pn;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn Real FaceRayK
+//! \brief what the thin share k+ E_L + k- E_R of the momentum flux through face (k,j,i)
+//! lacks to the rays' own (FaceRayPi), per E of each of its two cells: with it E = J
+//! gives the rays' momentum flux, as FaceBracket's h+- give their energy flux.  The k+-
+//! alone are the cells' centres': in a cell that is not thin their flux misses the force
+//! by tens of per cent.  One value per face; 0 at a boundary, in a ray hole, and with
+//! face_force = cells
+
+template <typename SA>
+CLEAN_RHS_INLINE KOKKOS_INLINE_FUNCTION
+Real FaceRayK(const SA &x, const int dir, const int c, const int m, const int k,
+              const int j, const int i, const Real sv[3], const Real sa, const Real af) {
+  const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
+  const Real rl = x.cs(m,CLN_JR,kl,jl,il), rr = x.cs(m,CLN_JR,k,j,i);
+  if (!(rl > 0.0 && rr > 0.0)) return 0.0;
+  auto kj = [&](const int tk, const int tj) {
+    return FaceHalfK(x, dir, c, m, k, j, i, kl, jl, il, tk, tj, true, sv, sa, af)*
+           x.cs(m,CLN_JR,kl+tk,jl+tj,il) +
+           FaceHalfK(x, dir, c, m, k, j, i, k, j, i, tk, tj, false, sv, sa, af)*
+           x.cs(m,CLN_JR,k+tk,j+tj,i);
+  };
+  int tk, tj;
+  const Real lam = SeamShare(x, dir, m, k, j, i, tk, tj);
+  Real p = (1.0 - lam)*kj(0, 0);
+  if (lam > 0.0) p += lam*kj(tk, tj);
+  return (FaceRayPi(x, dir, c, m, k, j, i, sv, af) - p)/(rl + rr);
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn int TransSide
 //! \brief 1 if cell (k,j,i)'s transverse stress terms reach across its side s along b
 //! (interior, MeshBlock, periodic, reflecting); 0 at open, imposed-flux, pole and seam
