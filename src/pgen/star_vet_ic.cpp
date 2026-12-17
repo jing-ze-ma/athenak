@@ -857,8 +857,11 @@ void StarIcEquil(Mesh *pm) {
     // outward, a rho error grows inward like (rho_in/rho_out)^(Gamma/(1 - Gamma))
     ilast = ian;
     bool flo = false;   // the march fell to the floor: the cells above it take the floor
+    // where the solved rho reaches the floor the march ends, whatever the last round's
+    // column had there (a row held at that column's floor stayed on it although the new
+    // column lies above: too large a pressure step, an outward push of 0.1 g).  No row
+    // flips between the rounds: its rho is max(solved, floor), continuous
     for (int i=ian+1; i<=ie; ++i) {
-      if (!(d0[i] > dfl*(1.0 + 1.0e-6))) break;
       Real pl, pr;
       walk(i-1, bd[i-1], pl, pr);
       const Real asv = a[i - is];
