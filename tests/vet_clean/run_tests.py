@@ -1451,9 +1451,8 @@ def t_order_time(c, key=None, fine=False):
     time step halved 2 (quick) or 4 times at a fixed grid from deck D's dt/2 (dt itself
     is pre-asymptotic for the half-range flux's blend); successive orders of E, F_r and T
     (order2_: the pair before the last); the rungs run in parallel.  fine = True
-    (order_time itself): dt 1/128 ... 1/2048 instead, also in --quick: the successive
-    orders rise with refinement to 1.91-1.96 at the finest pairs (the thin lagged-w
-    regime is asymptotically second order; the rungs 1/32, 1/64 are pre-asymptotic)."""
+    (order_time itself): dt 1/128 ... 1/2048 instead, also in --quick (orders
+    2.00; 1.90-1.96 until deck D's rays had the moments' theta walls)."""
     if fine:
         dts = [0.0078125, 0.00390625, 0.001953125, 0.0009765625, 0.00048828125]
     else:
@@ -1477,7 +1476,7 @@ def t_order_time(c, key=None, fine=False):
     return out
 
 
-def t_order_steady(c):
+def t_order_steady(c, key=None):
     """order_time from ONE shared start: deck D, gas at T = (E/arad)^1/4 (gas_teq),
     dynamic gas (hllc), steady_init = given; the start is written as a restart file at
     t = 0 with dt 1/2048 (below every rung) and every rung (dt 1/32 ... 1/512 to t = 1)
@@ -1489,9 +1488,9 @@ def t_order_steady(c):
     themselves are exact (bitwise at an unchanged dt)."""
     o = {'problem/gas_teq': 'true', 'time/evolution': 'dynamic', 'hydro/rsolver': 'hllc',
          'rad_vet/steady_init': 'given'}
-    s0 = c.run('deckD.athinput', 'start', dict(o, **{
+    s0 = c.run('deckD.athinput', 'start', dict(o, **dict(key or {}, **{
         'time/nlim': 0, 'time/dt_fixed': 0.00048828125, 'output9/file_type': 'rst',
-        'output9/dt': 1.0e30}))
+        'output9/dt': 1.0e30})))
     rst = vett.glob_rst(s0)[-1]
     S = {'E': [], 'F': [], 'T': []}
     for dt in (0.03125, 0.015625, 0.0078125, 0.00390625, 0.001953125):
@@ -1510,9 +1509,50 @@ def t_order_steady(c):
     return out
 
 
+def t_order_steady_per(c):
+    """order_steady with periodic theta walls for moments and rays, as the stars have
+    them (lat_l2 = 2, a whole wave over the wedge: deck D's half wave jumps there)."""
+    return t_order_steady(c, {
+        'mesh/ix2_bc': 'periodic', 'mesh/ox2_bc': 'periodic', 'problem/lat_l2': 2.0,
+        'rad_vet/vet_gd_gl_nmu': 3})
+
+
+def t_order_thin_shell(c):
+    """order in time in optically THIN gas at the production's large steps: deck D at nx1
+    64, 0.025 optical depths a cell.  dt 1/4 to t = 32 settles the start; from that one
+    state t = 32 ... 64 with c dt / dr = 64, 32, 16, 8, successive differences of E, x1
+    cells 4 - 59.  Plain arm: gas that cools with the light.  flux: gas held at its
+    temperature (heat capacity 1e6 x), a real flux goes through, t 64 ... 192; its small
+    error is first order, so its size is bounded, not its order.  Periodic theta walls
+    for rays and moments (the vacuum walls of the rays alone, as deck D had them: 1e-2 of
+    error at every step)."""
+    out = {}
+    o = dict(TIGHT, **{'mesh/ix2_bc': 'periodic', 'mesh/ox2_bc': 'periodic',
+                       'rad_vet/vet_gd_gl_nmu': 3})
+    for tag, rho, kap, t0, t1 in (('', 1.0e5, 2.0e-6, 32, 64),
+                                  ('_flux', 1.0e11, 2.0e-12, 64, 192)):
+        s0 = c.run('deckD.athinput', 'start' + tag, dict(o, **{
+            'mesh/nx1': 64, 'meshblock/nx1': 64, 'problem/gas_teq': 'true',
+            'problem/gas_temp': 1.0e-6, 'problem/gas_rho': rho, 'rad_vet/kappa_p': kap,
+            'rad_vet/kappa_s': kap, 'rad_vet/arad': 1.0e23, 'rad_vet/implicit_cfl': 1.0e6,
+            'rad_vet/hrflux_rays_td_init': 'static', 'rad_vet/steady_init': 'given',
+            'time/evolution': 'dynamic', 'hydro/rsolver': 'hllc', 'time/tlim': t0,
+            'time/dt_fixed': 0.25, 'output9/file_type': 'rst', 'output9/dt': 1.0e30}))
+        rst = os.path.abspath(vett.glob_rst(s0)[-1])
+        S = {'E': [], 'F': []}
+        for d in c.runs([('', 'cfl%d%s' % (16*dt, tag), {
+                'time/dt_fixed': dt, 'time/tlim': t1}, {'restart': rst})
+                for dt in (4.0, 2.0, 1.0, 0.5)], at_once=4):
+            m = vett.last_bin(d, 'vet')
+            S['E'].append(m['vet_e'][..., 4:60])
+            S['F'].append(m['vet_f1'][..., 4:60])
+        for k, v in S.items():
+            out['err_' + k + tag], out['order_' + k + tag] = succ_orders(v)
+    return out
+
+
 def t_order_time_fine(c):
-    """order_time: deck D, dynamic hllc, the fine ladder dt 1/128 ... 1/2048 (the thin
-    lagged-w orders rise to 1.91-1.96 at the finest pairs)."""
+    """order_time: deck D, dynamic hllc, the fine ladder dt 1/128 ... 1/2048."""
     return t_order_time(c, fine=True)
 
 
@@ -2359,7 +2399,7 @@ def t_ray_foot(c):
         x = re.findall(r'CLEAN FOOT .*in \| out (\S+) \| (\S+)',
                        open(os.path.join(d, 'run.log')).read())
         out['walls_' + w] = max(float(a) for q in x for a in q) if x else 1.0
-        out['warnings'] += warn(d)
+        out['warnings'] += warn(d) - (w == 'vacuum')   # (names the wall mismatch)
     am = am_budget(os.path.join(c.dir, 'walls_mirror'), 'sp')
     out.update(walls_dE=am['dE'], walls_dM=am['dM'])
     return out
@@ -3838,6 +3878,72 @@ def t_star_layer(c, g='sp'):
     return out
 
 
+def t_order_star_column(c):
+    """order in time of a star column: star_small with its 5 % cell noise and the damping
+    layer of the launch decks, merging off, tight solves, 60 steps from a fresh start,
+    then 8 steps of 0.9 of its dt from that one state at dt, dt/2, dt/4, dt/8.  Mean
+    differences of neighbouring steps over the mean value, of v_r, F_r, E and T in three
+    zones: damp, x1 cells 4 - 7, the layer; star, cells 16 - 47, above it (farther up the
+    gas is too slow: in a float build the differences end in round-off); top, cells 150 -
+    199 around the surface (reported only, first order there is an open problem).  Before
+    the second-order reference force (b6f012f79) star was 1.2 to 1.4 on the finest pair,
+    before the second-order damping (d24fc3eb5) damp 1.0."""
+    o = {'hydro/merge_lat_f': '1,1,1', 'time/nlim': 60, 'output2/dcycle': None,
+         'output3/dcycle': None, 'output2/dt': 1.0e30, 'output3/dt': 1.0e30,
+         'output9/file_type': 'rst', 'output9/dcycle': 60, 'problem/star_damp_n': 3.0e-5,
+         'problem/star_damp_gmax': 1, 'problem/star_damp_d': 1.5,
+         'problem/star_damp_l': 16}
+    s = star_run(c, 'start', dict(o, **TIGHT))
+    layer = 'star_damp: layer' in open(os.path.join(s, 'run.log')).read()
+    h = vett.read_hst(glob.glob(os.path.join(s, '*.hydro.hst'))[0])[1]
+    t0, dt, rst = h[-1, 0], 0.9*h[-1, 1], os.path.abspath(vett.glob_rst(s)[-1])
+    c.exe, f = c.star, {}
+    for k in range(4):
+        os.makedirs(os.path.join(c.dir, 'dt%d' % 2**k))
+        os.symlink(STAR_DATA, os.path.join(c.dir, 'dt%d' % 2**k, 'star3d_data'))
+    ks = (3, 2, 1, 0)                # (the longest beside the others)
+    for k, d in zip(ks, c.runs([('', 'dt%d' % 2**k, {
+            'time/dt_fixed': repr(float(dt/2**k)), 'time/tlim': repr(float(t0 + 8*dt)),
+            'time/nlim': -1, 'output9/dcycle': 1000000}, {'restart': rst}) for k in ks],
+            at_once=2)):
+        m, w = vett.last_bin(d, 'vet'), vett.last_bin(d, 'hydro_w')
+        f[k] = {'vr': w['velx'], 'F': m['vet_f1'], 'E': m['vet_e'],
+                'T': w['eint']/w['dens']}
+    f, out = [f[k] for k in range(4)], {'layer': layer}
+    for z, q in (('damp', slice(4, 8)), ('star', slice(16, 48)),
+                 ('top', slice(150, 200))):
+        for v in ('vr', 'F', 'E', 'T'):
+            n = np.abs(f[-1][v][..., q]).mean()
+            e = [float(np.abs(a[v] - b[v])[..., q].mean()/n) for a, b in zip(f, f[1:])]
+            out['err_%s_%s' % (v, z)] = e
+            out['order_%s_%s' % (v, z)] = [float(np.log2(a/b)) for a, b in zip(e, e[1:])]
+    return out
+
+
+def t_restart_packed(c):
+    """packed restart files (<output>/compress): the rotating shell on 4 MeshBlocks, 2
+    ranks, 6 cycles straight against 3 + a restart from a packed file on 4 ranks and on 1
+    rank; the packed file holds less than the plain one (ratio) and gives the same."""
+    o = {'mesh/nx2': 16, 'mesh/nx3': 16, 'mesh/ix2_bc': 'periodic', 'mesh/ox2_bc':
+         'periodic', 'meshblock/nx2': 8, 'meshblock/nx3': 8, 'time/nlim': 6}
+    a = c.run('shell_sp.athinput', 'straight', o, ranks=2)
+    size, out = {}, {'warnings': warn(a)}
+    for tag, pk in (('plain', 'false'), ('packed', 'true')):
+        d = c.run('shell_sp.athinput', tag, dict(o, **{
+            'time/nlim': 3, 'output9/file_type': 'rst', 'output9/dcycle': 3,
+            'output9/compress': pk}), ranks=2)
+        rst = os.path.abspath(vett.glob_rst(d)[-1])
+        size[tag] = os.path.getsize(rst)
+        for n in (4, 1):
+            r = c.run('', '%s_np%d' % (tag, n), {
+                'time/nlim': 6, 'output9/dcycle': 1000}, restart=rst, ranks=n)
+            out['maxdiff_%s_np%d' % (tag, n)] = vett.compare_dirs(
+                a, r, last_only=True)[1]
+            out['warnings'] += warn(r)
+    out['ratio'] = size['packed']/size['plain']
+    return out
+
+
 def t_x1_blocks_star(c):
     """star_small (star_vet, the drive's ledger and live gravity on) with 2 MeshBlocks
     along x1 against 1, <mesh>/layout_tile_x1 64, 4 cycles: dumps and histories bitwise
@@ -4381,12 +4487,15 @@ TESTS = [  # name, function, in --quick
     ('hst_ranks', t_hst_ranks, False),
     ('layout_cs', t_layout_cs, True),
     ('rot_restart', t_rot_restart, True),
+    ('restart_packed', t_restart_packed, False),
     ('fofc_layout_cs', t_fofc_layout_cs, True),
     ('order_time', t_order_time_fine, True),
     ('order_time_mixed', t_order_time_mixed, False),
     ('order_time_mid', t_order_time_mid, False),
     ('order_thick', t_order_thick, False),
     ('order_space_mid', t_order_space_mid, False),
+    ('order_thin_shell', t_order_thin_shell, False),
+    ('order_steady_per', t_order_steady_per, False),
     ('order_steady', t_order_steady, False),
     ('rst_fail', t_rst_fail, True),
     ('rot_bath_rst', t_rot_bath_rst, False),
@@ -4440,6 +4549,7 @@ TESTS = [  # name, function, in --quick
     ('state_reject', t_state_reject, False),
     ('star_cs_ring', t_star_cs_ring, False),
     ('wb_star', t_wb_star, False),
+    ('order_star_column', t_order_star_column, False),
     ('mlt_time', t_mlt_time, False),
     ('idort_beams', t_idort_beams, False),
     ('idort_beams_mb', t_idort_beams_mb, False),
@@ -4458,11 +4568,12 @@ TESTS = [  # name, function, in --quick
     ('cart_stretch', t_cart_stretch, False),
     ('advect_pulse', t_advect_pulse, False),
     ('shadow', t_shadow, False),
-] + [('geo_%s_%s' % (n, g), functools.partial(f, g=g), False) for n, f in (
-    ('clump', geotests.clump), ('time', geotests.time_order),
-    ('shadow', geotests.shadow), ('crossing', geotests.crossing),
-    ('pulse', geotests.pulse), ('thick', geotests.thick_order))
-     for g in ('cart', 'sp', 'cs')] + [
+] + [('order_face_in', geotests.order_face_in, False)] + [
+    ('geo_%s_%s' % (n, g), functools.partial(f, g=g), False) for n, f in (
+        ('clump', geotests.clump), ('time', geotests.time_order),
+        ('shadow', geotests.shadow), ('crossing', geotests.crossing),
+        ('pulse', geotests.pulse), ('thick', geotests.thick_order))
+    for g in ('cart', 'sp', 'cs')] + [
     ('star_layer_' + g, functools.partial(t_star_layer, g=g), False)
     for g in ('sp', 'cs')]
 
@@ -4551,12 +4662,13 @@ def main():
         for n in ('layer_spin', 'advect_face', 'star_smoke', 'star_wave', 'star_stop',
                   'x1_blocks_star',
                   'flux_cone', 'profile_seed', 'state_reject', 'star_cs_ring',
-                  'wb_star', 'mlt_time', 'star_layer_sp', 'star_layer_cs'):
+                  'wb_star', 'mlt_time', 'order_star_column', 'star_layer_sp',
+                  'star_layer_cs'):
             if any(t[0] == n for t in sel):
                 print('SKIP %-16s        needs --star-exe (a binary built with '
                       '-D PROBLEM=star_vet)' % n)
                 sel = [t for t in sel if t[0] != n]
-    for n in ('mpi_ranks', 'hst_ranks', 'star_cs_ring', 'star_layer_cs',
+    for n in ('mpi_ranks', 'hst_ranks', 'restart_packed', 'star_cs_ring', 'star_layer_cs',
               'layer_limits'):
         if any(t[0] == n for t in sel) and not has_mpi(a):
             print('SKIP %-16s        needs an MPI build and an MPI launcher '

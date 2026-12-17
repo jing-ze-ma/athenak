@@ -345,12 +345,12 @@
    "dLz": 1e-13
   }
  },
- "order_time": {"_about": "E and F_r >= 1.9 on the last two pairs (USER 12-12: an O(dt) must not pass); dynamic gas (hllc) since TORDER 12-14; ladder dt 1/128..1/2048 since TPIN 12-14 (the 1/32..1/512 ladder was pre-asymptotic: orders 1.67/1.81/1.90, rising; WFORM step-24 extended ladder 1.91-1.96); epl gatepar gp_new2 on 8b3ca552e: E 1.90/1.93/1.91, F 1.91/1.96/1.95, T 1.90/1.96/1.97; bounds not loosened; pins: gp_new2",
-  "last": true, "min": {"order_E": 1.9, "order_F": 1.9, "order_T": 1.7, "order2_E": 1.9, "order2_F": 1.9},
-  "near": {"err_E": [1.66e-06, 0.05], "err_F": [3.56e-06, 0.05], "err_T": [3.36e-07, 0.05]}},
- "order_time_mixed": {"_about": "order_time at kappa_s 0.2 (WFORM's mixed deck), dynamic hllc: E, F_r, T >= 1.9 on the last two pairs (TORDER 12-14, epl 36014: E 1.99/2.00/2.00, F 1.99/1.99/1.99, T 2.01/2.01/2.01; kinematic T fell 1.94/1.85/1.75); pins: epl 36014",
+ "order_time": {"_about": "E and F_r >= 1.9 on the last two pairs (USER 12-12: an O(dt) must not pass); dynamic gas (hllc) since TORDER 12-14; ladder dt 1/128..1/2048 since TPIN 12-14 (the 1/32..1/512 ladder was pre-asymptotic: orders 1.67/1.81/1.90, rising; WFORM step-24 extended ladder 1.91-1.96); epl gatepar gp_new2 on 8b3ca552e: E 1.90/1.93/1.91; mirror theta walls for the rays too since 12-17 (CSCHECK, epl 38885 on e4eff16aa): 2.00 at every pair of E, F, T, errors 2-4x smaller, so the bounds went up to 1.95; pins: 38885",
+  "last": true, "min": {"order_E": 1.95, "order_F": 1.95, "order_T": 1.95, "order2_E": 1.95, "order2_F": 1.95, "order2_T": 1.95},
+  "near": {"err_E": [4.228e-07, 0.05], "err_F": [1.661e-06, 0.05], "err_T": [8.883e-08, 0.05]}},
+ "order_time_mixed": {"_about": "order_time at kappa_s 0.2 (WFORM's mixed deck), dynamic hllc: E, F_r, T >= 1.9 on the last two pairs (TORDER 12-14, epl 36014: E 1.99/2.00/2.00, F 1.99/1.99/1.99, T 2.01/2.01/2.01; kinematic T fell 1.94/1.85/1.75); pins: epl 38885 (mirror theta walls for the rays, 12-17)",
   "last": true, "min": {"order_E": 1.9, "order_F": 1.9, "order_T": 1.9, "order2_E": 1.9, "order2_F": 1.9, "order2_T": 1.9},
-  "near": {"err_E": [3.083e-06, 0.05], "err_F": [6.475e-06, 0.05], "err_T": [4.509e-07, 0.05]}},
+  "near": {"err_E": [2.902e-06, 0.05], "err_F": [6.07e-06, 0.05], "err_T": [4.529e-07, 0.05]}},
  "rot_bath_rst": {"_about": "rotating set + x1 Marshak end, sp/cs, the overlap foot (corners arms removed with the ray_foot key, CLEAN6 12-13), 4 ranks: straight vs 4 + 4 restart bitwise (ROTBATH 12-12; needs 472e22122, FAILs on C6 NEXT 2b94c105b)", "max": {"sp_overlap": 0, "cs_overlap": 0}},
  "rst_fail": {"_about": "an unwritable restart file (read-only rst/, ulimit -f 2 MB) is FATAL, rc != 0 (rule 12, PRODLAND3 12-12)", "min": {"ok": 1, "ro": 1, "full": 1}},
  "order_time_mid": {"_about": "TIME ladder on deck D at kappa_s 0.8 (FLUXCPP k08, sp + GD rays; INTERMEDIATE regime, radial cells 1.0/0.5/0.25 optical depths; was order_thick, THICKSP 12-14), dynamic gas (hllc; kinematic advect has no IEN flux: O(dt) in T, POLESD 12-13); bounds as order_time, never loosened",
@@ -1640,6 +1640,68 @@
   },
   "equal": {
    "maxdiff_in": 0.0
+  }
+ },
+ "order_star_column": {
+  "_about": "second order in time in a star column, in the damping layer and in the star. Measured e4eff16aa, float and double: 1.94-2.06 in both zones. Before the reference-force fix (81bb5cbe6) star 1.17-1.40 on the last pair, before the damping fix (b6f012f79) damp 0.91-0.99: both FAIL",
+  "min": {
+   "order_vr_damp": 1.9,
+   "order_F_damp": 1.9,
+   "order_E_damp": 1.9,
+   "order_T_damp": 1.9,
+   "order_vr_star": 1.9,
+   "order_F_star": 1.9,
+   "order_E_star": 1.9,
+   "order_T_star": 1.9
+  },
+  "equal": {
+   "layer": true
+  }
+ },
+ "order_face_in": {
+  "_about": "second order in time is required of every part of the scheme; no E floor raises. FAILS on e4eff16aa (-0.01 0.68 0.10): open, face_in is off in the launch decks",
+  "min": {
+   "order": 1.9
+  },
+  "equal": {
+   "raises": 0
+  }
+ },
+ "restart_packed": {
+  "_about": "a packed restart file gives the straight run bitwise on any rank count, and is smaller",
+  "max": {
+   "ratio": 0.95,
+   "maxdiff_plain_np4": 0.0,
+   "maxdiff_plain_np1": 0.0,
+   "maxdiff_packed_np4": 0.0,
+   "maxdiff_packed_np1": 0.0
+  },
+  "equal": {
+   "warnings": 0
+  }
+ },
+ "order_steady_per": {
+  "_about": "order_steady with the stars' periodic theta walls. Measured e4eff16aa (CSCHECK, epl 38973): E 1.98 1.97 2.00, F_r 1.97 1.99 2.00, T 1.97 1.98 2.00",
+  "min": {
+   "order_E": 1.9,
+   "order_F": 1.9,
+   "order_T": 1.9
+  }
+ },
+ "order_thin_shell": {
+  "_about": "second order in time in thin gas at c dt/dr 64 ... 8; with a real flux through gas of fixed temperature the error is first order and small: its size is bounded at 1.25 x the measured. Measured e4eff16aa, double: E 2.22 2.09 (float 2.21 2.09), err_E_flux 1.99e-6 ..., err_F_flux 1.57e-5 ...",
+  "min": {
+   "order_E": 1.9
+  },
+  "max": {
+   "err_E_flux": 2.5e-06,
+   "err_F_flux": 2e-05
+  },
+  "near": {
+   "err_E": [
+    5.19e-07,
+    0.1
+   ]
   }
  }
 }

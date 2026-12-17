@@ -46,6 +46,7 @@ is a FAIL with the path of its `run.log`.
 | `merge_lat` | `merge_sp`, `merge_cs`, `shell_sp` | merged lateral groups (`hydro/merge_lat_rc`, f = 4, 2, `merge_lat_mom = radial`): cell noise (density x 1e6, supersonic) 200 / 100 cycles on both meshes, radial flow, the radiating shell; `rigid` on the same noise | dM, dLz, dE, every group's change of M, E, sum V m_r, L and the lateral velocity of a radial flow <= 1e-13; restart, forced dt_retry, 1 vs 2 x 2 MeshBlocks (sp) bitwise; `rigid` must drift in L_z (>= 1e-8) |
 | `restart_sp` | `shell_sp` | 16 cycles straight vs 8 + restart + 8 | every dump and history row identical (difference 0) |
 | `restart_cs` | `shell_cs` | 8 straight vs 4 + restart + 4 | identical |
+| `restart_packed` | `shell_sp` | 4 MeshBlocks on 2 ranks, a plain and a packed restart file (`<output>/compress`) continued on 4 ranks and on 1 (needs MPI) | bitwise equal to the straight run; packed file smaller; no `CLEAN WARNING` |
 | `rot_restart`, `rot_bath_rst` | `shell_cs`; `shell_sp`, `shell_cs` | a rotating ray set: restarts across and beside a turn, a forced retry; restarts with a radiating top on 4 ranks | bitwise; no `CLEAN WARNING` |
 | `x1_force`, `x1_step` | `nlte_eps1e-1`; an opaque isentropic layer | the force on an opaque cell of a steep column; steps of 2:1 in dr | v = kappa F/c dt; the steps leave no wave of first order |
 | `advect_face_all`, `advect_face_cs`, `advect_face_mhd` | boxes and shells | `advect_face = hydro` with every Riemann solver, across the cubed sphere's seams and under `<mhd>` | radiation and mass see the same divergence; the bounds of `references.json` |
@@ -61,9 +62,13 @@ is a FAIL with the path of its `run.log`.
 | `layer_spin` | `star_small` | the production BSG's layers (`layer_f` 2:1:2), 4 ranks, 10 cycles; restart 5 + 5 (needs `--star-exe`) | largest \|v_phi\| of the first coarse row <= 2 x that of the rows two cells away; restart identical; no `CLEAN WARNING` |
 | `layout_cs` | `shell_cs` (16 x 16 per panel) | tile mode on the cubed sphere: an optically thin rotating shell with turning rays, 8 cycles, one MeshBlock per panel vs 2 x 2; again with `closure_ray_min = 1` (most cells hold no rays) | identical (8e-3 of the largest lateral flux while a MeshBlock's high face took its last cell's ray sum, `RayFace`); dE, dM, dLz <= 1e-13; no `CLEAN WARNING` |
 | `fofc_layout_cs` | `fofc_cs` | hydro shell on the cubed sphere whose fluxes FOFC replaces (density floor, cfl 0.8), 8 cycles: one MeshBlock per panel vs 2 x 2, 2 along r and 2 x 2 x 2; restart and a forced dt_retry of the 2 x 2 run | identical; E, L_z drifts of the 2 x 2 run, M drift of a fast shell without the density floor <= 1e-13 |
-| `order_time` | `deckD` | time step 1/128 to 1/2048 at a fixed grid, moving gas; successive-difference L1 of E, F_r, T | order of the last two pairs >= 1.9 (E, F_r; T: 1.7 on the last); errors within 5 % of the reference |
+| `order_time` | `deckD` | time step 1/128 to 1/2048 at a fixed grid, moving gas; successive-difference L1 of E, F_r, T | order of the last two pairs >= 1.95 (E, F_r, T); errors within 5 % of the reference |
 | `order_time_mixed`, `order_time_mid` | `deckD` | the same with scattering (`kappa_s` 0.2), and at 0.25 to 1 optical depths per cell (`kappa_s` 0.8), time step 1/32 to 1/512 | order of the last two pairs >= 1.9 (E, F_r; `_mixed` also T) |
 | `order_steady` | `deckD` | the time ladder with every run restarted from one shared start state | order >= 1.9 (E on the last two pairs, F_r on the last) |
+| `order_steady_per` | `deckD` | `order_steady` with periodic theta walls, as the stars have them | order >= 1.9 at every pair (E, F_r, T) |
+| `order_thin_shell` | `deckD` | periodic theta, 0.025 optical depths a cell, c dt / dr = 64, 32, 16, 8 from one settled state: gas that cools with the light, and (`_flux`) gas at a fixed temperature with a real flux through it | E: order >= 1.9, error within 10 % of the reference; `_flux`: its small first-order error within a bound, no order |
+| `order_star_column` | `star_small` | a star column with cell noise and the damping layer, lateral merging off, 8 steps at dt, dt/2, dt/4, dt/8 from one state: v_r, F_r, E, T in the layer (cells 4 - 7), in the star above it (16 - 47) and around the surface (reported only) (needs `--star-exe`) | order >= 1.9 at both pairs in the layer and in the star |
+| `order_face_in` | `geo_objects` | the time ladder of `face_in` itself beside an opaque sphere (14 depths a cell), 32 to 512 steps | order >= 1.9, no E floor raise |
 | `order_thick`, `order_space_mid` | `deckD` | cells halved at a fixed time step: 10 / 5 / 2.5 optical depths per cell, and 1 / 0.5 / 0.25 | `order_thick` >= 1.9 (E, F_r, T); `order_space_mid` >= 1.0 |
 | `order_mhd` | `mhd_wave` | the fast wave of `mhd_radwave` (P_rad/P_gas 1, along x1, 32 cells) under `<mhd>`, time step T/64 ... T/512: x = 1e-6 (exchange stiffness z 2.9 ... 0.36; E at the solve tolerance, reported), and x = 100 (stiff) and x = 1 with Ohmic and ambipolar diffusion, explicit in the stages and (`_rkg`) by the Strang RKG super-steps around the step (full only) | order of the finest pair of v_x, B_t (and E of the stiff arms) >= 1.7; errors within 5 % of the reference |
 | `order_stiff` | `wave_cart` | radiation-acoustic wave in the trapped regime (x = 100, P_rad/P_gas 1), time step T/64 ... T/512, tight solves (`TIGHT`: `newton_conv_max` 1e-12, `newton_tol` 1e-13, `solver_tol` 1e-14; full only) | order of the last two pairs >= 1.9; errors within 5 % of the reference |
@@ -183,7 +188,8 @@ generator); `equil`, `equil_table` (= `thermal_eq`), `atmosphere` (= `nlte_*`);
 ## The same physics on the three grids
 
 These tests run one deck and one scorer (`geotests.py`) on a Cartesian box (`_cart`), a
-spherical-polar grid (`_sp`: a 90 deg wedge, for the pulses the full sphere with its poles) and
+spherical-polar grid (`_sp`: a 90 deg wedge;
+for the shadows, the crossing beams and the pulses the full sphere with its poles) and
 the cubed sphere (`_cs`), with the same objects at the same places and about the same cells. The
 objects are spheres 3 cells in radius; their exact light is traced by the test through the
 staircase of cells that the grid makes of them, so the score holds the scheme's error and not the
@@ -206,8 +212,9 @@ What exists on which grid ("-": no test; "n/a": meaningless there):
 |---|---|---|---|
 | light of opaque / half-opaque bodies, `face_in` | `geo_clump_cart`, `idort_cylinder` | `geo_clump_sp` | `geo_clump_cs` |
 | shadow, crossing beams | `shadow`, `idort_shadow*`, `idort_beams`, `geo_*_cart` | `geo_shadow_sp`, `geo_crossing_sp` | `geo_shadow_cs`, `geo_crossing_cs` |
-| order in time, smooth | `order_stiff` | `order_time*`, `order_steady*` | - |
-| order in time beside a body | `geo_time_cart` | `geo_time_sp` | `geo_time_cs` |
+| order in time, smooth | `order_stiff` | `order_time*`, `order_steady*`, `order_thin_shell` | - |
+| order in time, a star | n/a | `order_star_column` | - |
+| order in time beside a body | `geo_time_cart`, `order_face_in` | `geo_time_sp` | `geo_time_cs` |
 | order in space, thick | `geo_thick_cart` | `order_thick` (radial structure only), `geo_thick_sp` | `geo_thick_cs` |
 | diffusion, advected diffusion | `diffusion`, `advect_pulse`, `geo_pulse_cart` | `geo_pulse_sp` | `geo_pulse_cs` |
 | 2:1 layers | `layer_rays`, `geo_pulse_cart` | `layer_*`, `geo_pulse_sp` | `layer_*`, `geo_pulse_cs` |
@@ -225,9 +232,16 @@ exact light on `cart`, 0.82-0.98 `sp`, 0.82-0.94 `cs`; worst beside the sphere),
 `geo_crossing_cart` 0.92, `geo_crossing_cs` 1.13, and `geo_time_*` beside the opaque sphere
 (last order `cart` 1.08 float, `sp` 0.87, `cs` 1.05 float: `face_in`; without it 1.9-2.0). In double
 `geo_time_cart` passes (2.18), but at finer steps than the test's the order falls there too. The
-spheres are 3 to 4 cells across on purpose. On the `sp` wedge light that re-enters through the
-periodic walls is part of the exact value and makes most of the deepest shade, so `geo_shadow_sp`
-compares versions; the clean shadows are `cart` and `cs`.
+spheres are 3 to 4 cells across on purpose. The `sp` shadow and crossing numbers of that list
+are of the 90 deg wedge, where light that re-enters through the periodic walls makes most of the
+deepest shade; the tests now run the full sphere, which has no such walls (on e4eff16aa, `face_in`
+off: shade 3.00 / 1.70, crossing 1.06, all FAIL).
+
+A spherical-polar run whose rays and moments have different theta walls
+(`rad_vet/vet_gd_theta_wall` against `mesh/ix2_bc`, `ox2_bc`) prints a `CLEAN WARNING`. `deckD` had
+such walls until 12-17 (mirrors for the moments, vacuum for the rays), which cost 1 % of E in thin
+gas whatever the time step; both are mirrors now. `layout_tile` and `ray_foot` still
+name vacuum walls on purpose.
 
 There is no key or build flag that sends a deck of `UseSphArgs` through the general solver code
 instead; the two were compared once with a patched binary.
@@ -293,8 +307,7 @@ Notes on the results of this release:
   cycle. `momentum_box` therefore reports dP (printed, and kept with `--record`) and does
   not bound it; on spherical polar and cubed-sphere meshes Cartesian P is not a discrete
   invariant at all (local bases), so the test is Cartesian only.
-- **Order.** Deck D's successive orders of E are 1.90, 1.92, 1.91 over the five time steps. Coarser
-  steps are not yet in the regime of the order.
+- **Order.** Deck D's successive orders of E, F_r and T are 2.00 over the five time steps.
   The exchange is not stiff in deck D and `order_space`; `order_stiff` is the stiff case.
 - **What no test covers.** The attached cells (`mesh/x1_head_*`), the damping layer
   (`problem/star_damp_*`) and `rad_vet/face_in` have no test in the suite.

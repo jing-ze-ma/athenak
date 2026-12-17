@@ -5,6 +5,8 @@ The objects (opaque or half-opaque spheres at rest in near-vacuum, vet_test = cy
 the same Cartesian places in every geometry.  Their exact light is traced here through the
 STAIRCASE of cells that the grid makes of them (rho, T of the run's own hydro_w dump), so
 the score holds the scheme's error only, not the grid's shape of the sphere."""
+import re
+
 import numpy as np
 
 import vett
@@ -17,7 +19,9 @@ PANEL = np.array([((0, 1, 0), (0, 0, 1), (1, 0, 0)), ((-1, 0, 0), (0, 0, 1), (0,
                   ((1, 0, 0), (0, 0, 1), (0, -1, 0)), ((0, 1, 0), (1, 0, 0), (0, 0, -1))],
                  dtype=float)
 # the shell r0, r1 (the box: as wide); the cubed sphere's rays at r/dr < 4 reach too far
-SHELL = {'cart': (0.1, 0.7), 'sp': (0.1, 0.7), 'cs': (0.15, 0.65)}
+SHELL = {'cart': (0.1, 0.7), 'sp': (0.1, 0.7), 'cs': (0.15, 0.65), 'spf': (0.1, 0.7)}
+# 'spf': sp without side walls, the full sphere with its poles (a wedge's periodic walls
+# send the light back in: most of what a shadow holds there)
 CENTRE = np.array([0.4/2**0.5, 0.4/2**0.5, 0.0])   # on a cubed-sphere panel edge
 
 
@@ -35,6 +39,11 @@ def geo_keys(g, n):
                       'rad_vet/implicit_bc_x%smax' % d: 'marshak'})
         o.update({'mesh/use_spherical_polar': None, 'mesh/ix2_bc': 'outflow',
                   'rad_vet/vet_gd_gl_nmu': 7, 'rad_vet/vet_gd_gl_nphi': 18})
+    elif g == 'spf':
+        o.update({'mesh/nx2': 2*n, 'meshblock/nx2': 2*n, 'mesh/nx3': 4*n,
+                  'meshblock/nx3': 2*n, 'mesh/x2min': 0.0, 'mesh/x2max': repr(PI),
+                  'mesh/x3max': repr(2*PI), 'mesh/ix2_bc': 'polar',
+                  'mesh/ox2_bc': 'polar', 'mesh/use_polar_boundary': 'true'})
     elif g == 'cs':
         for d in '23':
             o.update({'mesh/x%smin' % d: -1.0, 'mesh/x%smax' % d: 1.0,
@@ -75,11 +84,13 @@ class Grid:
         f = r0 + self.dr*np.arange(n1 + 1)
         rv = 0.75*(f[1:]**4 - f[:-1]**4)/(f[1:]**3 - f[:-1]**3)
         vr = (f[1:]**3 - f[:-1]**3)/3
-        if g == 'sp':
-            t = PI/4 + PI/2*np.arange(n + 1)/n
+        if g in ('sp', 'spf'):     # (th0: the first face, n2, n3 cells of pi/2/n)
+            self.th0, n2, n3 = (PI/4, n, n) if g == 'sp' else (0.0, 2*n, 4*n)
+            self.n2, self.n3 = n2, n3
+            t = self.th0 + PI/2*np.arange(n2 + 1)/n
             tv = (np.sin(t[1:]) - t[1:]*np.cos(t[1:]) - np.sin(t[:-1]) +
                   t[:-1]*np.cos(t[:-1]))/(np.cos(t[:-1]) - np.cos(t[1:]))
-            ph = PI/2*(np.arange(n) + 0.5)/n
+            ph = PI/2*(np.arange(n3) + 0.5)/n
             p, t2, r = np.meshgrid(ph, tv, rv, indexing='ij')
             self.x = np.stack([r*np.sin(t2)*np.cos(p), r*np.sin(t2)*np.sin(p),
                                r*np.cos(t2)], -1)
@@ -106,13 +117,13 @@ class Grid:
         r = np.sqrt((p**2).sum(-1))
         i = np.floor((r - self.r0)/self.dr).astype(np.int64)
         ok = (i >= 0) & (i < n1)
-        if self.g == 'sp':
+        if self.g in ('sp', 'spf'):
             t = np.arccos(np.clip(p[..., 2]/np.maximum(r, 1e-30), -1, 1))
-            j = np.floor((t - PI/4)/(PI/2)*n).astype(np.int64)
+            j = np.floor((t - self.th0)/(PI/2)*n).astype(np.int64)
             k = np.floor(np.arctan2(p[..., 1], p[..., 0])/(PI/2)*n).astype(np.int64)
-            ok &= (j >= 0) & (j < n)
-            k %= n                       # (the periodic phi walls: the wedge's images)
-            return np.where(ok, (k*n + j)*n1 + i, -1)
+            ok &= (j >= 0) & (j < self.n2)
+            k %= self.n3                 # (the periodic phi walls: the wedge's images)
+            return np.where(ok, (k*self.n2 + j)*n1 + i, -1)
         c = np.stack([(p*PANEL[q, 2]).sum(-1) for q in range(6)], -1)
         m = c.argmax(-1)
         cn = np.maximum(np.take_along_axis(c, m[..., None], -1)[..., 0], 1e-30)
@@ -276,8 +287,8 @@ def shadow(c, g, n=16, steps=32):
     lateral axis, in steady light.  shade: over the cells behind the cold
     sphere that it darkens most (exact E below half of that without it), E over the exact
     E; dark: the exact E there over that without it; L1 over all cells within 0.25 of the
-    cold sphere."""
-    out = {}
+    cold sphere.  sp: the full sphere (spf)."""
+    out, g = {}, 'spf' if g == 'sp' else g
     for ax in ('radial', 'lateral'):
         e1 = axes(ax)
         sph = [(CENTRE - 0.18*e1, 0.07, 1.0e4, 1.0), (CENTRE, 0.08, 1.0e4, 1.0e-3)]
@@ -298,7 +309,9 @@ def shadow(c, g, n=16, steps=32):
 def crossing(c, g, n=16, steps=32):
     """the light of two glowing opaque spheres crossing at right angles (one inward along
     x1, one lateral), in steady light: E over the exact sum in the cells
-    within 0.12 of the crossing point (ratio), and the mean |difference| (L1)."""
+    within 0.12 of the crossing point (ratio), and the mean |difference| (L1).
+    sp: the full sphere (spf)."""
+    g = 'spf' if g == 'sp' else g
     sph = [(CENTRE - 0.2*axes('radial'), 0.07, 1.0e4, 1.0),
            (CENTRE - 0.2*axes('lateral'), 0.07, 1.0e4, 1.0)]
     gr, e, chi, s, _ = objects(c, g, 'two', face_in(c), n, sph, steps)
@@ -325,6 +338,24 @@ def time_order(c, g, n=16):
         out['err_' + tag] = d
         out['order_' + tag] = [float(np.log2(a/b)) for a, b in zip(d, d[1:])]
     return out
+
+
+def order_face_in(c, g='cart', n=16):
+    """time order of face_in itself (on), beside an opaque sphere of 14 depths a cell, at
+    the small steps where a first-order rest shows: dt = T/32 ... T/512; raises: the cells
+    whose E the floor raised (an order measured over raises is none)."""
+    f, raises = [], 0
+    for m in (32, 64, 128, 256, 512):
+        _, e, chi, _, d = objects(c, g, 'dt%d' % m, {
+            'rad_vet/face_in': 'true', 'rad_vet/hrflux_rays_td_init': 'static'},
+            n, [(CENTRE, 0.11, 375.0, 1.0)], m, 0.28/CL)
+        f.append(e[chi < 1e-3])
+        with open(d + '/run.log', errors='replace') as fp:
+            raises += int(float(re.search(r'E floor raises cell-solves=(\S+)',
+                                          fp.read()).group(1)))
+    e = [float(np.abs(a - b).sum()/np.abs(b).sum()) for a, b in zip(f, f[1:])]
+    return {'err': e, 'order': [float(np.log2(a/b)) for a, b in zip(e, e[1:])],
+            'raises': raises}
 
 
 # ---- a diffusing pulse in thick gas, at rest and advected ------------------------------
