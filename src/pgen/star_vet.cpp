@@ -760,6 +760,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   }
   user_bcs_func = StarBC;
   user_hist_func = StarHist;
+  pmy_mesh_->pmb_pack->pradvet->cln_lson = user_hist;   // (its luminosity columns)
   // problem/am_hist = true takes the history to
   // the energy / angular-momentum budget RadVetAmHistory (pgen/tests/rad_vet_tests2.cpp:
   // Eg, Er, gas L, radiation L, am_vector spin, frame L) instead

@@ -224,6 +224,10 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("t2pf2_ok", t2pf2_ok);
   v.view("cln_lacc", cln_lacc);
   v.value("cln_ldt", cln_ldt);
+  v.value("cln_lson", cln_lson);
+  v.value("t2_lim", t2_lim);
+  v.value("cln_lsh", cln_lsh);
+  v.value("cln_lsdt", cln_lsdt);
   v.value("t2_ffct_calls", t2_ffct_calls);
   v.value("t2_ffct_cells", t2_ffct_cells);
   v.value("t2_ffct_left", t2_ffct_left);

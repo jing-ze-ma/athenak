@@ -77,9 +77,9 @@ Definitions used in the table:
 |---|---|---|---|
 | 0 | time | simulation time | s |
 | 1 | dt | step that ended here | s |
-| 2 | L_bot | at the x1 face between the first and second active cells (`is+1`), one cell above the inner boundary: the comoving flux sum (Phi - (4/3) v E) A (as L_midC). With attached cells it lies deep in them, where (4/3) v E equals the whole flux at tens of cm/s: not a diagnostic there, use `L_r0` (below) | erg/s |
-| 3 | L_mid | sum F A at the lower face of cell `imid` | erg/s |
-| 4 | L_int | sum F A at the L_int face | erg/s |
+| 2 | L_bot | the comoving luminosity (as L_midC) at the x1 face between the first and second active cells (`is+1`), one cell above the inner boundary. With attached cells it lies deep in them, where (4/3) v E equals the whole flux at tens of cm/s: not a diagnostic there, use `L_r0` (below) | erg/s |
+| 3 | L_midLab | (before 12-17: L_mid) the same number as L_midE: the lab-frame luminosity at the lower face of cell `imid`, with the radiation the gas carries in it | erg/s |
+| 4 | L_intLab | (before 12-17: L_int) the same number as L_intE, at the L_int face | erg/s |
 | 5 | L_top | energy that the step's radiation solves moved **out** through the outer x1 face, divided by dt (positive outward). This is the boundary record of the radiation solve (`BoundaryEnergyAcc`, `src/rad_vet/solve/rad_vet_imex.cpp`). If the record is missing for a step it falls back to sum F A at the top face. | erg/s |
 | 6 | L_in | energy that the step's radiation solves moved **in** through the inner x1 face, divided by dt (positive inward). Fallback: `implicit_flux_x1min` x A(r_in) summed over the inner faces. | erg/s |
 | 7 | E_rad | sum E V | erg |
@@ -104,9 +104,9 @@ Definitions used in the table:
 | 26 | Lz_hflx | the same for the gas L_z | g cm^2/s^2 |
 | 27 | Lz_rflx | the radiation's L_z leaving through the physical x1 faces over the step, as a rate: the azimuthal faces' transverse stress torque (D_{r phi} E) at those faces, stage-weighted as the update (LzBook's rbt); a boundary flux, not ledger | g cm^2/s^2 |
 | 28 | Lz_tot | L_z of gas + radiation, including the radiation's L_z ledger (`LzTotal`); summed exactly, so dLz_tot + (Lz_hflx + Lz_rflx) dt of a row (the rate of the step it ends) holds to the state's round-off, a small part of eps = 1e-16 times the gross sum V R \|p_phi\| per step: where the net is far below the gross sum, compare with eps x gross, not with eps x Lz_tot | g cm^2/s |
-| 29 | L_midE | sum Phi A at the L_mid face: the energy flux that moved E there | erg/s |
-| 30 | L_intE | sum Phi A at the L_int face | erg/s |
-| 31 | L_midC | L_midE minus the advective part: sum (Phi - (4/3) v E) A at the L_mid face, with v and E the means of the two cells beside the face. This is the comoving radiative flux. | erg/s |
+| 29 | L_midE | sum Phi A at the L_mid face over the step: the energy that the step's radiation solves moved through it, divided by dt (lab frame) | erg/s |
+| 30 | L_intE | the same at the L_int face | erg/s |
+| 31 | L_midC | L_midE minus the part the gas carries, sum (4/3) v E A of the same solves, with v and E the means of the two cells beside the face. This is the comoving radiative luminosity. | erg/s |
 | 32 | L_intC | the same at the L_int face | erg/s |
 | 33 | dt_retry | the run's retried steps so far | - |
 | 34-36 | M_hflx_in, E_hflx_in, Lz_hflx_in | columns 24-26 for the inner x1 face alone | as there |
@@ -114,17 +114,27 @@ Definitions used in the table:
 | 40 | Lz_ledger | the ledger's part of Lz_tot: gas + radiation alone hold Lz_tot - Lz_ledger | g cm^2/s |
 | 41-42 | Lz_rflx_in, Lz_rflx_out | Lz_rflx of the inner and of the outer face | g cm^2/s^2 |
 | 43 | dt_capped | cycles so far whose dt was held by the cap after a retry | - |
-| 44 | L_r0 | only with attached cells: the comoving flux sum (Phi - (4/3) v E) A at `x1min`, the star's own inner face. Compare it with L_in; it should stay near 1 in units of L_in. | erg/s |
+| 44 | L_r0 | only with attached cells: the comoving luminosity at `x1min`, the star's own inner face. Compare it with L_in; it should stay near 1 in units of L_in. | erg/s |
 | 45 | v1sq_r0 | only with attached cells: mean v_r^2 of the star's first cells, just above `x1min` | cm^2/s^2 |
 
 Notes:
 
-- L_mid, L_int (F) and L_midE, L_intE (Phi) agree in a steady, slowly moving atmosphere and
-  differ in a dynamic one; L_midC/L_intC remove the advection of radiation by the gas.
-  L_midE..L_intC are 0 on rows where no stored solve flux exists yet (the first row).
-- L_mid is a sum of fluxes of both signs over a shell; in a convective interior it can be a
-  small difference of large numbers, so small CPU/GPU or layout differences in it are not a
-  sign of a problem.
+- Which luminosity to use. Every luminosity column is the step's: the energy that its
+  radiation solves moved through the face, with the weights of the E update (both stages of
+  sdirk2, after the limiters), divided by dt (`RadiationVet::ShellEnergyAcc`). So d E / dt of
+  a shell between two faces closes with them. L_in and L_top are the star's balance and what
+  it emits; inside, use the comoving L_midC, L_intC, L_bot, L_r0. L_midLab and L_intLab
+  hold the radiation the gas carries: not a luminosity to judge a star by. Runs before
+  12-17 wrote the last stage's flux in all but L_in and L_top (first order in dt).
+- A row's luminosities are the mean over the last step alone, so they belong to the middle
+  of that step, t - dt/2, and are no mean since the row before.  Where no step has been made
+  yet (t = 0) and in a run without sdirk2 they are the state's face fluxes.
+- Where the positivity limiter of the stage-2 start (`time2_face_fct`) has cut a flux, the
+  comoving columns still subtract its whole (4/3) v E, and at a cut face between 2:1 layers
+  the lab ones are approximate.  Such cells are nearly empty of radiation.
+- L_midE - L_midC (L_intE - L_intC) is the radiation the gas carries through the face.  In
+  a convective interior L_midE is a small difference of fluxes of both signs, so small CPU /
+  GPU or layout differences in it are not a sign of a problem.
 - Mdot_top and Min_top use the last hydro stage's flux; for a mass budget use M_hflx.
 - With `hydro/p_ledger = true` more columns follow (the `am_hist` history of the test
   decks too): `Pr_tot`, gas + radiation radial momentum (sum V m_r plus each cell's halves of

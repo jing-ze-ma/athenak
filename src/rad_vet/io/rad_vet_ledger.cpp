@@ -8,6 +8,7 @@
 
 #include <cstdio>
 #include <iostream>
+#include <vector>
 
 #include "athena.hpp"
 #include "globals.hpp"
@@ -19,6 +20,9 @@
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 #include "rad_vet/grid/rad_vet_reduce.hpp"
 #include "utils/imex_sdirk2.hpp"
+#include "utils/repro_sum.hpp"
+#include "utils/scratch_view.hpp"
+#include "utils/x1_rows.hpp"
 
 #if MPI_PARALLEL_ENABLED
 #include <mpi.h>
@@ -227,6 +231,12 @@ const Real kT2G = imex_sdirk2::Gamma();   // shared tableau
 
 void RadiationVet::BoundaryEnergyAcc(int stage, Real c1, Real c2, Real w, Real dt) {
   const int nmb1 = pmy_pack->nmb_thispack - 1;
+  if (stage != 2) {   // (a new step, also one that is redone)
+    cln_lsh.clear();
+    cln_lsdt = dt;
+  } else if (t2_lim) {
+    ShellEnergyAcc(-c2, true);
+  }
   if (!(sph_geom || cs_geom)) return;
   if (cln_lacc.extent_int(0) <= nmb1) {
     RV_REALLOC(cln_lacc, nmb1 + 1, 4, u0.extent_int(2), u0.extent_int(3));
@@ -253,6 +263,70 @@ void RadiationVet::BoundaryEnergyAcc(int stage, Real c1, Real c2, Real w, Real d
     const Real rd = lim ? iw_(m,sr,k,j,(g > 0.0) ? i - 1 : i) : 1.0;
     la(m,2+s,k,j) = OldPart(w, la(m,s,k,j)) + rd*g;
   });
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ShellEnergyAcc
+//! \brief adds wt x (shell sums of a solve's A Phi, A (4/3) v_f E_f) to the step's
+//! cln_lsh, at the end of each write-back.  The sdirk2 step is U^n + dt ((1 - g) K2 + g
+//! K3) (K1 has no weight, imex_sdirk2::Make): wt (w0 g + c32) dt of the stage-1 solve, g
+//! dt of the stage-2 one; a backward-Euler solve: its h.  Phi: t2pf*, what moved E (after
+//! clean_wb_fct, the coarse faces of 2:1 layers the fine ones' mean).  v_f: the solution's
+//! gas, the two cells' mean, plus the slip that carried E (advect_face = hydro); at the
+//! mesh's ends the end cell's.  cut: the share 1 - R of Phi of K2 that Time2FaceFct kept
+//! out of stage 2 (R the donor's; its small part of v E is not taken out)
+
+void RadiationVet::ShellEnergyAcc(const Real wt, const bool cut) {
+  auto pf = (cut || t2_solve == VET_T2S_STAGE1) ? t2pf2 : t2pf1;
+  if (!cln_lson || cln_insteady || pf.extent_int(0) < pmy_pack->nmb_thispack) return;
+  Mesh *pm = pmy_pack->pmesh;
+  auto &id = pm->mb_indcs;
+  const int nmb = pmy_pack->nmb_thispack, is = id.is, ie = id.ie, nx1 = id.nx1;
+  const int nr = x1rows::Rows(pm), gt = x1rows::Ie(pm) + 1, n = gt + 1;
+  auto row = x1rows::Of(pmy_pack);
+  auto ar = pmy_pack->pcoord->area.x1f;
+  auto x1f = pmy_pack->pcoord->xx1f;
+  auto uh = FluidRef::Get(pmy_pack).u0;
+  auto sl = cln_slip;
+  auto iw_ = iw;
+  const SolveArgs x = MakeArgs();
+  const bool crv = sph_geom || cs_geom, hsl = sl.size() > 0;
+  const bool un = crv && pm->X1Uneven(), hv = uh.extent_int(0) >= nmb;
+  const int sr = Time2FctSlot(0);
+  // (the neighbour row's velocity across a MeshBlock face along x1)
+  DvceArray5D<Real> vg;
+  if (nr > 1 && hv && !cut) {
+    vg = ScratchView<DvceArray5D<Real>>("cln_lshv", nmb, 1, u0.extent_int(2),
+                                        u0.extent_int(3), u0.extent_int(4));
+    auto v = vg;
+    par_for("cln_lshv", DevExeSpace(), 0, nmb - 1, id.ks, id.ke, id.js, id.je, is, ie,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      v(m,0,k,j,i) = uh(m,IM1,k,j,i)/uh(m,IDN,k,j,i);
+    });
+    GhostFill(vg, 0, 1, false, 0, 1);
+  }
+  std::vector<Real> s;
+  repro::ShellSums("cln_lsh", cut ? 1 : 2, n, nmb, id.ks, id.ke, id.js, id.je, is, gt,
+                   KOKKOS_LAMBDA(const int q, const int m, const int k, const int j,
+                                 const int g) {
+    const int i = g - nx1*row(m);   // (a MeshBlock's low faces, the mesh's top one)
+    if (i < is || i > ie + 1 || (i > ie && g < gt)) return 0.0;
+    const Real a = crv ? ar(m,k,j,i) : 1.0/(InvDx(x, 1, m)*InvDx(x, 2, m));
+    if (q == 0) {
+      const Real phi = a*pf(m,0,k,j,i);
+      return cut ? (1.0 - iw_(m,sr,k,j,(phi > 0.0) ? i - 1 : i))*phi : phi;
+    }
+    if (!hv) return 0.0;
+    const int l = (g == is) ? i : i - 1, r = (g == gt) ? i - 1 : i;
+    auto v = [&](const int c) {
+      return (nr > 1) ? vg(m,0,k,j,c) : uh(m,IM1,k,j,c)/uh(m,IDN,k,j,c);
+    };
+    const Real gl = (l == r) ? 0.5 : FaceMeanL(x1f, un, m, i);
+    const Real vf = gl*v(l) + (1.0 - gl)*v(r) + (hsl ? sl(m,0,k,j,i) : 0.0);
+    return 4.0*vf*(gl*x.w(m,CLW_X,k,j,l) + (1.0 - gl)*x.w(m,CLW_X,k,j,r))*a/3.0;
+  }, s, true);
+  if (cln_lsh.empty()) cln_lsh.assign(2*n, 0.0);
+  for (size_t q = 0; q < s.size(); ++q) cln_lsh[q] += wt*s[q];
 }
 
 //! \fn Real RadiationVet::EbndEsrc

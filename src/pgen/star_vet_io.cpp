@@ -12,6 +12,7 @@
 #include "driver/dt_retry.hpp"
 #include "pgen/star_vet.hpp"
 #include "rad_vet/solve/rad_vet_faces.hpp"
+#include "utils/x1_rows.hpp"
 
 namespace star {
 
@@ -44,15 +45,15 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
   // esrc V) and P_sponge (kinetic-energy loss rate of the top sponge at this state), the
   // two non-flux terms of d Etot/dt = L_in - L_top + P_esrc - P_sponge
   const int nb = star_mlt_ ? 22 : 20;
-  // L_midE, L_intE: the clean energy flux Phi of the step's last solve (t2pf1, what
-  // moved E; c/chat its stored chat/c) through the L_mid / L_int faces; L_mid / L_int
-  // are the faces' F (clean staggered: the face momentum, not the energy flux).
-  // L_midC, L_intC: the comoving part Phi - (4/3) v E of the same flux (v, E the face
-  // means; thick D = 1/3), what old's L_mid / L_int sum (old f0x1 = F - a E). L_bot is
-  // that comoving flux too (old's L_bot, face is+1; the face F adds the wall's 4/3 v E)
+  // The luminosities are the step's: the energy its solves moved through a shell over dt
+  // (RadiationVet::StepLum).  L_midLab = L_midE, L_intLab = L_intE: the lab-frame flux,
+  // with the radiation the gas carries: not a star's luminosity.  L_bot (face is+1),
+  // L_midC, L_intC, L_r0: the comoving part, less (4/3) v E of the same solves (v, E the
+  // face means; thick D = 1/3).  Before the run's first step (no step yet): the state's
+  // face flux
   pdata->nhist = nb + 22;
-  const char *lab[44] = {"L_bot", "L_mid", "L_int", "L_top", "L_in", "E_rad", "e_gas",
-                         "M_int", "KE_int", "KEr_int", "Mr_int", "PV_int", "V_int",
+  const char *lab[44] = {"L_bot", "L_midLab", "L_intLab", "L_top", "L_in", "E_rad",
+                         "e_gas", "M_int", "KE_int", "KEr_int", "Mr_int", "PV_int", "V_int",
                          "M_tot", "Mdot_top", "Mdot_bot", "Etot", "Min_top",
                          "v1sq_wall", "Picard", "w_mlt", "L_MLT", "P_esrc", "P_sponge",
                          "M_hflx", "E_hflx", "Lz_hflx", "Lz_rflx", "Lz_tot", "L_midE",
@@ -192,6 +193,23 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
   for (int n=0; n<20; ++n) pdata->hdata[n] = sum_this.the_array[n];
   pdata->hdata[nb] = sum_this.the_array[22];
   pdata->hdata[nb+1] = sum_this.the_array[23];
+  const bool stl = pvet->StepLumOk(), rk1 = (global_variable::my_rank == 0);
+  if (stl) {   // (sums over all ranks: rank 0 contributes)
+    std::vector<Real> xf, xv;
+    x1rows::Grid(pmbp, &xf, &xv);
+    int gint = -1;
+    for (int g = is; g <= gie; ++g) {
+      if (xf[g] <= rint && xf[g+1] > rint) gint = g;
+    }
+    auto lum = [&](const int g, const bool com) {
+      return (rk1 && g >= 0) ? pvet->StepLum(g, com) : 0.0;
+    };
+    pdata->hdata[0] = lum(is + 1, true);
+    pdata->hdata[1] = sum_this.the_array[24] = lum(imid, false);
+    pdata->hdata[2] = sum_this.the_array[25] = lum(gint, false);
+    sum_this.the_array[26] = lum(imid, true);
+    sum_this.the_array[27] = lum(gint, true);
+  }
   // M_hflx, E_hflx, Lz_hflx: the step's am_bflx over its dt (0 without the module)
   pdata->hdata[nb+7] = sum_this.the_array[24];
   pdata->hdata[nb+8] = sum_this.the_array[25];
@@ -257,8 +275,7 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
       const int m = n/nkji, k = ks + (n/nji) % nx3, j = js + (n/nx1) % nx2;
       const int i = is + n % nx1;
       if (i + nx1*x1r(m) != g0) return;
-      // (the face flux f0x1, as L_mid; t2pf1, a stage quantity of the last solve, reads
-      // 0.86 L on a uniform grid at equilibrium)
+      // (before the first step only)
       if (haveff || hpf) {
         const Real gl = radvet::FaceMeanL(x1f, x1w, m, i), gr = 1.0 - gl;
         const Real vf = gl*w0(m,IVX,k,j,i-1) + gr*w0(m,IVX,k,j,i) +
@@ -278,7 +295,7 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
     }, sv);
     int n = pdata->nhist++;
     pdata->label[n] = "L_r0";
-    pdata->hdata[n] = sl;
+    pdata->hdata[n] = stl ? (rk1 ? pvet->StepLum(g0, true) : 0.0) : sl;
     n = pdata->nhist++;
     pdata->label[n] = "v1sq_r0";
     pdata->hdata[n] = sv;

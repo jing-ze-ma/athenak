@@ -3931,8 +3931,8 @@ STAR_DATA = os.path.abspath(os.path.join(
 # columns of the histories compared with ref/star_smoke.*.hst (Lz and the momenta of the
 # unrotating star are sums of cancelling noise and are left out)
 STAR_COLS = {'hydro': ('mass', 'tot-E', '1-KE', '2-KE', '3-KE'),
-             'user': ('time', 'dt', 'L_bot', 'L_mid', 'L_int', 'L_top', 'L_in', 'E_rad',
-                      'e_gas', 'M_tot', 'Etot', 'KE_int', 'L_midE', 'L_intE')}
+             'user': ('time', 'dt', 'L_bot', 'L_midLab', 'L_intLab', 'L_top', 'L_in',
+                      'E_rad', 'e_gas', 'M_tot', 'Etot', 'KE_int', 'L_midE', 'L_intE')}
 
 
 def star_run(c, sub, over, ranks=1, restart=None, g='sp'):
@@ -3994,9 +3994,10 @@ def t_star_layer(c, g='sp'):
         out['v_' + tag] = float(v[:, :, rin].max())
         hst = glob.glob(os.path.join(d, '*.user.hst'))[0]
         lin = hst_col(hst, 'L_in')
-        for k in (('L_bot',) if g == 'cs' else ('L_mid',)) + (
+        for k in (('L_bot',) if g == 'cs' else ('L_midLab',)) + (
                 ('L_r0',) if tag == 'below' else ()):
-            out['%s_%s' % (k, tag)] = float(np.abs(hst_col(hst, k)/lin - 1.0).max())
+            out['%s_%s' % (k.replace('Lab', ''), tag)] = float(np.abs(
+                hst_col(hst, k)/lin - 1.0).max())
         out['warnings'] += warn(d, r)
     return out
 
@@ -4100,10 +4101,10 @@ def t_x1_blocks_star(c):
 def star_dev(d, ref):
     """largest |x - x_ref| / max|x_ref| of the STAR_COLS histories of run d against ref (a
     run directory, or None: ref/star_smoke.*.hst) -> (dev, worst column).  Against the
-    stored history L_intE replaces L_int (the face F f0x1 is the energy flux)"""
+    stored history L_intE replaces L_intLab (one number)"""
     dev, worst = 0.0, ''
     for kind, cols in STAR_COLS.items():
-        cols = [q for q in cols if not (ref is None and q == 'L_int')]
+        cols = [q for q in cols if not (ref is None and q == 'L_intLab')]
         lab, a = vett.read_hst(os.path.join(d, 'bsg3d.%s.hst' % kind))
         rl, r = vett.read_hst(os.path.join(ref, 'bsg3d.%s.hst' % kind) if ref else
                               os.path.join(HERE, 'ref', 'star_smoke.%s.hst' % kind))
@@ -4171,8 +4172,8 @@ def t_star_wave(c):
     r, a = np.loadtxt(os.path.join(HERE, 'ref', 'star_wave.txt')), a[2::2]
     out = {'warnings': warn(d),
            'dt': float(np.abs(a[:, 0] - r[:, 0]).max())}
-    for n, q in enumerate(('L_bot', 'L_mid', 'L_intE'), 1):
-        x = a[:, lab.index(q)] - r[:, n]
+    for n, q in enumerate(('L_bot', 'L_mid', 'L_intE'), 1):   # (the file's names)
+        x = a[:, lab.index('L_midE' if q == 'L_mid' else q)] - r[:, n]
         out[q] = float(np.sqrt((x**2).mean()/(r[:, n]**2).mean()))
     return out
 

@@ -319,6 +319,7 @@ void RadiationVet::Time2FctHalo(const int c) {
 //! 4096).  Bitwise where no face is limited.
 
 void RadiationVet::Time2FaceFct(int stage, Real c1, Real c2) {
+  t2_lim = false;
   const bool two = (stage != 1);
   auto rhalo = [&](const int c) {Time2FctHalo(c);};
   // no stored face flux for K1 (first step, restart): K1 is the last stage-2 slope, whose
@@ -592,6 +593,7 @@ void RadiationVet::Time2FaceFct(int stage, Real c1, Real c2) {
   t2_ffct_cells += ncell;
   t2_ffct_rmax = std::max(t2_ffct_rmax, static_cast<Real>(nround));
   if (nround == 0) {return;}   // nothing limited: t2inc untouched (bitwise)
+  t2_lim = true;
   // (the face F is no integrated state but each stage solve's Phi (HrFaceF), which this
   // limit of the old vector's E increment leaves: printed with verbose > 0)
   if (global_variable::my_rank == 0 && cln_verbose > 0) {

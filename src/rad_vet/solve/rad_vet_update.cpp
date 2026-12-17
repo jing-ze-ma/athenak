@@ -27,6 +27,7 @@
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 #include "rad_vet/solve/rad_vet_flux.hpp"
+#include "utils/imex_sdirk2.hpp"
 #include "utils/p_ledger.hpp"
 #include "utils/repro_sum.hpp"
 #include "utils/scratch_view.hpp"
@@ -640,6 +641,11 @@ void RadiationVet::WriteBack() {
     wbc(m, k, j, i, false);
   });
   if (ekp) FloorEkinBook(ekd);
+  // (the history's energy through every shell: this solve's weight in the step)
+  if (pfo) {
+    ShellEnergyAcc((t2_solve != VET_T2S_STAGE1) ? h :
+                   (t2_w0*imex_sdirk2::Gamma() + t2_c32)*pmy_pack->pmesh->dt);
+  }
   if (p_ledger::on && feedback && !x.vzero && fref != VET_FREF_NONE) {
     // (p_ledger: the reference force the gas does not take, h sum V rf; P components)
     const int n1 = ie - is + 1, nji = (je - js + 1)*n1, nkji = (ke - ks + 1)*nji;

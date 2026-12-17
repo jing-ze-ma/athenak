@@ -339,10 +339,14 @@ struct ReproVec {
 //! increasing (k, j) order (a plain double sum: a function of the MeshBlock alone); one
 //! thread per (q, i) then deposits the nmb per-MeshBlock partials exactly, and the exact
 //! rank merge follows.  The result depends only on the set of MeshBlock partials.
+//! rows: each x2 row of a unit first by a thread of its own, then the unit's rows in
+//! increasing k (one thread for a unit's N^2 cells waits ~10 ms for memory on a GPU at N =
+//! 128): as fixed an order, other last bits than without it
 template <class F>
 void ShellSums(const char *name, const int nq, const int c1, const int nmb,
                const int ks, const int ke, const int js, const int je, const int ilo,
-               const int ihi, const F &f, std::vector<Real> &out) {
+               const int ihi, const F &f, std::vector<Real> &out,
+               const bool rows = false) {
   // (persistent scratch, ScratchView: every element is written below before it is read)
   auto rs = ScratchView<Kokkos::View<ReproSum**, DevMemSpace>>(std::string(name), nq, c1);
   if (block_mode) {
@@ -354,6 +358,30 @@ void ShellSums(const char *name, const int nq, const int c1, const int nmb,
     auto bp = ScratchView<Kokkos::View<Real***, DevMemSpace>>(std::string(name) + "_blk",
                                                               nq, nu, c1);
     const int nqm = nq*nu;
+    if (rows) {
+      auto rp = ScratchView<Kokkos::View<Real***, DevMemSpace>>(std::string(name) +
+                                                                "_row", nqm, t3, c1);
+      Kokkos::parallel_for(std::string(name) + "_row",
+                           Kokkos::RangePolicy<DevExeSpace>(DevExeSpace(), 0, nqm*t3*c1),
+      KOKKOS_LAMBDA(const int idx) {
+        const int i = idx % c1, kr = (idx/c1) % t3, qm = idx/(c1*t3);
+        const int q = qm/nu, mu = qm - q*nu, m = mu/(nu/nmb), u = mu - m*(nu/nmb);
+        const int k = ks + (u/nt2)*t3 + kr, j0 = js + (u%nt2)*t2;
+        Real a = 0.0;
+        if (i >= ilo && i <= ihi) {
+          for (int j = j0; j < j0 + t2; ++j) {a += f(q, m, k, j, i);}
+        }
+        rp(qm, kr, i) = a;
+      });
+      Kokkos::parallel_for(std::string(name) + "_blk",
+                           Kokkos::RangePolicy<DevExeSpace>(DevExeSpace(), 0, nqm*c1),
+      KOKKOS_LAMBDA(const int idx) {
+        const int i = idx % c1, qm = idx/c1;
+        Real a = 0.0;
+        for (int kr = 0; kr < t3; ++kr) {a += rp(qm, kr, i);}
+        bp(qm/nu, qm % nu, i) = a;
+      });
+    } else {
     Kokkos::parallel_for(std::string(name) + "_blk",
                          Kokkos::RangePolicy<DevExeSpace>(DevExeSpace(), 0, nqm*c1),
     KOKKOS_LAMBDA(const int idx) {
@@ -368,6 +396,7 @@ void ShellSums(const char *name, const int nq, const int c1, const int nmb,
       }
       bp(q, mu, i) = a;
     });
+    }
     Kokkos::parallel_for(std::string(name) + "_dep",
                          Kokkos::RangePolicy<DevExeSpace>(DevExeSpace(), 0, nq*c1),
     KOKKOS_LAMBDA(const int idx) {

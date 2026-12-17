@@ -190,7 +190,7 @@ class RadiationVet {
   DvceArray3D<Real> ibm_f;
   DvceArray4D<Real> ibm_s;   // beams' stress column c sum w Omega_b mu1 I
   void ImplBeamInit(ParameterInput *pin);
-  DvceArray4D<Real> f0x1;       // face-normal comoving x1 flux (m,k,j,i), restart state
+  DvceArray4D<Real> f0x1;       // x1 face F (m,k,j,i), lab frame, last stage; restart
   DvceArray5D<Real> iw;         // per-cell work array of the solve, VET_NIW components
   Real impl_nstep{}, impl_itsum{}, impl_itmax{};  // Picard counters
   Real impl_res_fatal = 0.0;   // implicit_resid_fatal: stop above this resid (0 off)
@@ -418,6 +418,18 @@ class RadiationVet {
   DvceArray4D<Real> cln_lacc;
   Real cln_ldt = 0.0;
   void BoundaryEnergyAcc(int stage, Real c1, Real c2, Real w, Real dt);
+  // ShellEnergyAcc (cln_lson, the star's history): the same of every x1 face, summed over
+  // its shell and all ranks: cln_lsh[g] the energy A Phi that moved E through face g
+  // (block index + nx1 x row of blocks) over the step, cln_lsh[n + g] the part (4/3) v E
+  // the gas carries; cln_lsdt the step's dt.  StepLum: the luminosity, com the comoving
+  bool cln_lson = false, t2_lim = false;   // (t2_lim: Time2FaceFct limited this stage)
+  std::vector<Real> cln_lsh;
+  Real cln_lsdt = 0.0;
+  void ShellEnergyAcc(const Real wt, const bool cut = false);
+  bool StepLumOk() const {return cln_lsdt > 0.0 && !cln_lsh.empty();}
+  Real StepLum(const int g, const bool com) const {
+    return (cln_lsh[g] - (com ? cln_lsh[cln_lsh.size()/2 + g] : 0.0))/cln_lsdt;
+  }
   Real t2_ffct_calls = 0.0, t2_ffct_cells = 0.0, t2_ffct_left = 0.0;
   Real cln_wbn = 0.0, cln_wbr = 0.0, cln_wbk = 0.0;   // clean_wb_fct: fired, rounds, kept
   Real t2_ffct_rmax = 0.0, t2_ffct_de = 0.0, t2_ffct_nop = 0.0, t2_ffct_fill = 0.0;

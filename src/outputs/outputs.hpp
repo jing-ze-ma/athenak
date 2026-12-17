@@ -114,8 +114,8 @@ static const char *var_choice[NOUTPUT_CHOICES] = {
   "vet_vet",
   "vet_comov",
 
-  // grey VET radiation: the TRANSPORTED face-normal comoving fluxes of the implicit
-  // solve (f0x1/f0x2/f0x3), the flux whose face sums are the luminosities (162)
+  // grey VET radiation: the face-normal lab-frame fluxes F of the last implicit stage
+  // (f0x1/f0x2/f0x3); not the step's energy flux (162)
   "vet_face",
 
   // (vet_fs: removed, 163)

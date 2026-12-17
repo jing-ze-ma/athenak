@@ -804,14 +804,15 @@ BaseTypeOutput::BaseTypeOutput(ParameterInput *pin, Mesh *pm, OutputParameters o
       out_params.n_derived += 6;
     }
 
-    // the face-normal comoving fluxes the implicit transport carries (f0x1/f0x2/f0x3),
-    // stored at the cell of their INNER face: vet_fx1 = F0 on x1 face i, vet_fx1o on
-    // face i+1 (so the outer boundary face is there too), vet_fx2/vet_fx3 on the inner
-    // x2/x3 faces.  sum(A_x1f vet_fx1) over a shell is the code's luminosity through
-    // that face.  The cell flux vet_f1 is a DERIVED state (face mean + advective term,
-    // then limited to |F| <= c E) and is not the transported flux.  Zero where the
-    // array does not exist (explicit transport; x2/x3 on a 1-D column).  Derived; not
-    // part of variable = vet.
+    // the face-normal fluxes F (momentum, lab frame) of the step's last implicit stage
+    // (f0x1/f0x2/f0x3), stored at the cell of their INNER face: vet_fx1 = F on x1 face
+    // i, vet_fx1o on face i+1 (so the outer boundary face is there too), vet_fx2/vet_fx3
+    // on the inner x2/x3 faces.  sum(A_x1f vet_fx1) over a shell is not the energy the
+    // step moved through it (that is L_in, L_top in the history) and holds the
+    // advection of radiation by the gas.  The cell flux vet_f1 is a DERIVED state (face
+    // mean + advective term, then limited to |F| <= c E) and is not the transported
+    // flux.  Zero where the array does not exist (explicit transport; x2/x3 on a 1-D
+    // column).  Derived; not part of variable = vet.
     if (variable.compare("vet_face") == 0) {
       out_params.contains_derived = true;
       outvars.emplace_back("vet_fx1",0,&(derived_var));
