@@ -134,6 +134,19 @@ class Grid:
         j, k = np.clip(j, 0, n - 1), np.clip(k, 0, n - 1)
         return np.where(ok, ((m*n + k)*n + j)*n1 + i, -1)
 
+    def within(self, q, npt, seed=7):
+        """npt points spread evenly over the volume of each cell q (its flat index): (npt,
+        cells, 3); drawn in a box around its centre, kept where index() gives the cell"""
+        x, h = self.x.reshape(-1, 3)[q], 1.8*self.vol.max()**(1/3)
+        rng, out = np.random.default_rng(seed), np.zeros((npt, len(q), 3))
+        n = np.zeros(len(q), dtype=int)
+        while (n < npt).any():
+            p = x + h*(rng.random(x.shape) - 0.5)
+            ok = (self.index(p) == q) & (n < npt)
+            out[n[ok], np.nonzero(ok)[0]] = p[ok]
+            n[ok] += 1
+        return out
+
 
 def directions(n):
     """n directions spread evenly over the sphere (Fibonacci), turned off the axes."""
@@ -240,8 +253,9 @@ def clump(c, g, n=16, steps=32, taus=(0.5, 1.0, 2.0, 20.0), faces=('off', 'on'),
     """a glowing sphere (radius 0.11, T = 1) in near-vacuum, tau optical depths per
     (lateral) cell.  Steady E in the thin cells within 0.25 of its centre over the exact
     light of the staircase: the volume sum (E, one value per tau), also in front of the
-    sphere along x1, beside it and on the diagonals; inside: the sphere's own cells; L1:
-    the mean |difference|.  Without and with face_in (_off, _on)."""
+    sphere along x1, beside it and on the diagonals; inside: the sphere's own cells,
+    against the exact light's mean over each; L1: the mean |difference|.  Without and
+    with face_in (_off, _on)."""
     a, out = 0.11, {}
     for k in faces:
         for tau in taus:
@@ -252,8 +266,11 @@ def clump(c, g, n=16, steps=32, taus=(0.5, 1.0, 2.0, 20.0), faces=('off', 'on'),
             q, w = sample(gr, chi, CENTRE, 0.0, 0.25, 600)
             qi = np.nonzero(chi.ravel() > 1e-3)[0]
             x = gr.x.reshape(-1, 3)
-            ref = trace(gr, chi, s, x[np.append(q, qi)], PATH)
-            ri, ref, y = ref[len(q):], ref[:len(q)], e.ravel()[q]
+            ref, y = trace(gr, chi, s, x[q], PATH), e.ravel()[q]
+            # (a cell mean as the code's E: at the surface it is ~5 % below the centre's;
+            # an opaque cell's surface layer needs the finer steps)
+            ri = trace(gr, chi, s, gr.within(qi, 32).reshape(-1, 3), PATH, 200,
+                       6 if tau < 5.0 else 24).reshape(32, -1).mean(0)
             r = {'E': (y*w).sum()/(ref*w).sum(),
                  'inside': e.ravel()[qi].sum()/ri.sum(),
                  'L1': (np.abs(y - ref)*w).sum()/(ref*w).sum()}
@@ -272,9 +289,9 @@ def clump(c, g, n=16, steps=32, taus=(0.5, 1.0, 2.0, 20.0), faces=('off', 'on'),
 
 
 def face_in(c):
-    """face_in as the suite's --keys name it, else off as the launch decks (a test's own
+    """face_in as the suite's --keys name it, else on as the launch decks (a test's own
     override would win over --keys without a word)"""
-    return {'rad_vet/face_in': c.keys.get('rad_vet/face_in', 'false')}
+    return {'rad_vet/face_in': c.keys.get('rad_vet/face_in', 'true')}
 
 
 def axes(direction):

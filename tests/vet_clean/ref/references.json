@@ -1461,10 +1461,12 @@
   }
  },
  "geo_clump_cart": {
-  "_about": "Bounds from physics, the same on every grid: within 5 % of the exact light of the grid's own staircase in the sum, 10 % in each direction and in the mean |difference|, at 0.5, 1, 2 and 20 optical depths a cell; without and with face_in. Not loosened where the scheme misses them. star_: the gas coupled, its gas speeds ~1e-3 c",
+  "_about": "Bounds from physics, the same on every grid: within 5 % of the exact light of the grid's own staircase in the sum and inside the body (cell means), 10 % in each direction and in the mean |difference|, at 0.5, 1, 2 and 20 optical depths a cell; without and with face_in. Not loosened where the scheme misses them. star_: the gas coupled, its gas speeds ~1e-3 c",
   "max": {
    "E_on": 1.05,
    "E_off": 1.05,
+   "inside_on": 1.05,
+   "inside_off": 1.05,
    "front_on": 1.1,
    "front_off": 1.1,
    "side_on": 1.1,
@@ -1479,6 +1481,8 @@
   "min": {
    "E_on": 0.95,
    "E_off": 0.95,
+   "inside_on": 0.95,
+   "inside_off": 0.95,
    "front_on": 0.9,
    "front_off": 0.9,
    "side_on": 0.9,
@@ -1540,10 +1544,12 @@
   }
  },
  "geo_clump_sp": {
-  "_about": "Bounds from physics, the same on every grid: within 5 % of the exact light of the grid's own staircase in the sum, 10 % in each direction and in the mean |difference|, at 0.5, 1, 2 and 20 optical depths a cell; without and with face_in. Not loosened where the scheme misses them. star_: the gas coupled, its gas speeds ~1e-3 c",
+  "_about": "Bounds from physics, the same on every grid: within 5 % of the exact light of the grid's own staircase in the sum and inside the body (cell means), 10 % in each direction and in the mean |difference|, at 0.5, 1, 2 and 20 optical depths a cell; without and with face_in. Not loosened where the scheme misses them. star_: the gas coupled, its gas speeds ~1e-3 c",
   "max": {
    "E_on": 1.05,
    "E_off": 1.05,
+   "inside_on": 1.05,
+   "inside_off": 1.05,
    "front_on": 1.1,
    "front_off": 1.1,
    "side_on": 1.1,
@@ -1558,6 +1564,8 @@
   "min": {
    "E_on": 0.95,
    "E_off": 0.95,
+   "inside_on": 0.95,
+   "inside_off": 0.95,
    "front_on": 0.9,
    "front_off": 0.9,
    "side_on": 0.9,
@@ -1619,10 +1627,12 @@
   }
  },
  "geo_clump_cs": {
-  "_about": "Bounds from physics, the same on every grid: within 5 % of the exact light of the grid's own staircase in the sum, 10 % in each direction and in the mean |difference|, at 0.5, 1, 2 and 20 optical depths a cell; without and with face_in. Not loosened where the scheme misses them. star_: the gas coupled, its gas speeds ~1e-3 c",
+  "_about": "Bounds from physics, the same on every grid: within 5 % of the exact light of the grid's own staircase in the sum and inside the body (cell means), 10 % in each direction and in the mean |difference|, at 0.5, 1, 2 and 20 optical depths a cell; without and with face_in. Not loosened where the scheme misses them. star_: the gas coupled, its gas speeds ~1e-3 c",
   "max": {
    "E_on": 1.05,
    "E_off": 1.05,
+   "inside_on": 1.05,
+   "inside_off": 1.05,
    "front_on": 1.1,
    "front_off": 1.1,
    "side_on": 1.1,
@@ -1637,6 +1647,8 @@
   "min": {
    "E_on": 0.95,
    "E_off": 0.95,
+   "inside_on": 0.95,
+   "inside_off": 0.95,
    "front_on": 0.9,
    "front_off": 0.9,
    "side_on": 0.9,
