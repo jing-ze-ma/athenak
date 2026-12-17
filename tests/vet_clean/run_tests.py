@@ -579,7 +579,8 @@ def t_merge_lat(c):
     out['layout_maxdiff'] = max(vett._bin_diff(x, y)[0]
                                 for x, y in vett.pairs(vett.bins(a), vett.bins(b)))
     o = {'mesh/nghost': 3, 'hydro/merge_lat_rc': '2.2,3.5', 'hydro/merge_lat_f': '4,2',
-         'hydro/merge_lat_mom': 'radial', 'time/nlim': 16, 'problem/gas_rot': 2e-2,
+         'hydro/merge_lat_mom': 'radial', 'hydro/merge_lat_one': 'true',
+         'time/nlim': 16, 'problem/gas_rot': 2e-2,
          'time/dt_retry': 'true'}
     a = c.run('shell_sp.athinput', 'rad', o)
     out.update({'rad_' + k: v for k, v in am_budget(a, 'sp').items()})
