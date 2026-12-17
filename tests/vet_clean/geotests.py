@@ -453,18 +453,26 @@ def wall(c, g, n=16):
     """two small spheres (T = 1 and 1e-3) in near-vacuum on a grid with an open inner
     wall, 6 light crossings: light that enters a cell at the edge of the hollow core's
     shadow must leave it.  E_max: the largest E anywhere (no source is above 1); L1,
-    ratio: E against the exact light in thin cells of the three rows nearest the wall."""
+    ratio: E against the exact light in thin cells of the three rows nearest the wall
+    (cart: nearest any wall, all are open), 600 of them; over: the largest E / exact of
+    these and of the 200 brightest, where the exact light is above 1e-3."""
     e1 = axes('radial')
     gr, e, chi, s, _ = objects(c, g, 'two', face_in(c), n, [
         (CENTRE - 0.18*e1, 0.07, 20.0, 1.0), (CENTRE, 0.08, 20.0, 1.0e-3)], 32, 4.0/CL)
     row = np.zeros(e.shape, dtype=bool)
     row[..., :3] = True
-    q = np.nonzero((row & (chi < 1e-3)).ravel())[0]
-    q = np.sort(np.random.default_rng(5).choice(q, min(len(q), 600), replace=False))
+    if g == 'cart':
+        row[..., -3:] = row[..., :3, :] = row[..., -3:, :] = True
+        row[:3] = row[-3:] = True
+    p = np.nonzero((row & (chi < 1e-3)).ravel())[0]
+    q = np.sort(np.random.default_rng(5).choice(p, min(len(p), 600), replace=False))
+    b = p[np.argsort(e.ravel()[p])[-200:]]
     w = np.broadcast_to(gr.vol, e.shape).ravel()[q]
-    ref, y = trace(gr, chi, s, gr.x.reshape(-1, 3)[q], PATH), e.ravel()[q]
+    f = trace(gr, chi, s, gr.x.reshape(-1, 3)[np.append(q, b)], PATH)
+    ref, y, z = f[:len(q)], e.ravel()[q], e.ravel()[np.append(q, b)]
     return {'E_max': float(e.max()), 'ratio': float((y*w).sum()/(ref*w).sum()),
-            'L1': float((np.abs(y - ref)*w).sum()/(ref*w).sum())}
+            'L1': float((np.abs(y - ref)*w).sum()/(ref*w).sum()),
+            'over': float((z/f)[f > 1e-3].max())}
 
 
 # the cells across of bits and ranks: blocks of half of them must hold the rays' lateral
