@@ -17,11 +17,11 @@
 namespace radvet {
 
 //! a cell as a direction sees it: chi, the source's mean s, its changes across the cell
-//! along x1 (x) and along the indices j, k, and its bends there (z: the paths' scale, the
-//! cell's volume over their sum of area x length, 1 on a flat grid):
+//! along x1 (x) and along the indices j, k, and its bends there (on a curved grid c times
+//! the paths' scale, the cell's volume over their sum of area x length):
 //! S = s + sum_a [d_a q_a + b_a (1/12 - q_a^2)], q_a in [-1/2, 1/2]
 struct ScStripCell {
-  Real c, s, x, j, k, bx = 0.0, bj = 0.0, bk = 0.0, z = 1.0;
+  Real c, s, x, j, k, bx = 0.0, bj = 0.0, bk = 0.0;
 };
 
 //! a neighbour of a cell across one face: its source, the distance of the two centres,
@@ -191,7 +191,7 @@ void ScStripWalk(ScStripRay *a, const int n, const ScStripPath *path, const FC &
         const Real c = dt*dt*(q.bx*xm*xm + q.bj*g.fj*g.fj + q.bk*g.fk*g.fk - q.x*g.xc);
         const Real l = g.len*dt;
         Real av;
-        r.i = ScStripSeg(q.c*q.z*l, r.i, ScPos(sv(t)), ScPos(sv(te)), c, av);
+        r.i = ScStripSeg(q.c*l, r.i, ScPos(sv(t)), ScPos(sv(te)), c, av);
         in += r.w*l*av;   // (NaN stays)
         ln += r.w*l;
         r.t = te;

@@ -231,6 +231,171 @@ void RadiationVet::ScStripShells() {
                           2.0*std::sqrt(rhi*rhi - rlo*rlo)/4.6e18;
         const double ut = ul*top, us = ua*top;
         const Real rm2 = 0.5*(rhi*rhi + rlo*rlo), dr2 = rhi*rhi - rlo*rlo;
+        // the strips of kind sk (geo: their lengths only).  Readers c < own: the list's,
+        // else those beside the blocks
+        auto walk = [&](const int sk, const bool geo) {
+          const int p = (sk == SK_IN) ? 0 : 1, c0 = vgd_shlv[p][lv];
+          const int own = vgd_shlv[p][lv+1] - c0, all = own + nmb*n*nrim;
+          const int g = lv*n1 + l, y = (T.as[is+g] >= 0) ? lv*nk + T.as[is+g] : -1;
+          const int t0 = (sk == SK_TURN && y >= 0) ? T.to[y] : 0, u0 = tl[g];
+          const int nt = (sk == SK_TURN) ? tl[g+1] - tl[g] : all;
+          const ScOvK ov = T.Get(p);
+          auto L_ = vgd_shl[p];
+          auto dp_ = T.dp[p];
+          auto tc_ = T.tc;
+          Kokkos::parallel_for("vet_stsh_walk", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                                                                      nt),
+          KOKKOS_LAMBDA(const int c) {
+            int d, m, k, j, code;
+            bool me = true;
+            if (sk == SK_TURN || c < own) {
+              // (the turned rows' codes: the columns'; their block from the level's list)
+              code = (sk == SK_TURN) ? tc_(t0 + c) : L_(c0 + c);
+            } else {
+              code = -1;
+            }
+            int col = -1, rt = -1;
+            if (sk == SK_TURN) {
+              const int ncl = rim_.extent_int(0);
+              d = code % n;
+              if (code < ncl*nkj*n) {
+                col = code/(nkj*n);
+              } else {
+                const int e = code/n - ncl*nkj;
+                col = e/nrim;
+                rt = e % nrim;
+              }
+              m = mc_(lv,col);
+              if (m < 0) {return;}
+              const int e = (code/n) % nkj;
+              if (rt < 0) {
+                k = wb + e/nx2;
+                j = wb + e % nx2;
+              }
+              code -= sh_(m);
+            } else if (c < own) {
+              ScShCode(code, n, nkj, nx2, wb, wb, d, m, k, j);
+            } else {
+              const int e = c - own;
+              m = e/(n*nrim);
+              d = (e/nrim) % n;
+              rt = e % nrim;
+              if ((xf_(m) >> 3) != lv) {return;}
+              col = rb_(m,0);
+              code = (rb_(m,1) + rt)*n + d;
+            }
+            if (rt >= 0) {
+              const int cell = rim_(col,d,rt);
+              if (cell < 0) {return;}
+              k = cell/c2;
+              j = cell % c2;
+              me = false;
+            }
+            const Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2);
+            // the reader's centre on its far face, the two kinds' chords
+            const Real th = sth ? thn_(m,j) : lg_.Th(mbsize, m, j, wb);
+            const Real ph = lg_.Ph(mbsize, m, k, wb);
+            const Real st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
+            const Real rf = (sk == SK_IN) ? rlo : rhi, rn = (sk == SK_OUT) ? rlo : rhi;
+            const Real zf = rf*(nx*st*cp + ny*st*sp + nz*ct);
+            const Real p2 = fmax(rf*rf - zf*zf, 0.0);
+            const Real zn = sqrt(fmax(rn*rn - p2, 0.0));
+            const Real z0 = (sk == SK_OUT) ? zn : -zn, len = fmax(zf - z0, 1.0e-12*rhi);
+            ScStripPath path;
+            path.len = len;
+            path.xa = (p2 + z0*z0 - rm2)/dr2;
+            path.xb = 2.0*z0*len/dr2;
+            path.xc = len*len/dr2;
+            {   // (the foot: its place in the band's indices)
+              const Real xu = rf*st*cp - len*nx, yu = rf*st*sp - len*ny;
+              const Real tu_ = atan2(sqrt(xu*xu + yu*yu), rf*ct - len*nz);
+              Real dph = ph - atan2(yu, xu);
+              dph -= 2.0*M_PI*floor((dph + M_PI)/(2.0*M_PI));
+              path.fk = dph/lg_.Dx3(mbsize, m);
+              path.fj = sth ? (j - ScThFj(thn_, m, j, tu_, c2))
+                            : (th - tu_)/lg_.Dx2(mbsize, m);
+            }
+            const Real ap = rf*rf*ar_(code + sh_(m));   // (its area across the ray)
+            auto in = [&](const int kk, const int jj) {
+              return kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2;
+            };
+            auto add = [&](const int e, const int kk, const int jj, const Real v,
+                           const double un) {
+              if (!Kokkos::isfinite(v)) {
+                Kokkos::atomic_add(&cnt(2), 1.0);
+                return;
+              }
+              Kokkos::atomic_add(&sm(m,d,e,kk-wb+1,jj-wb+1),
+                                 static_cast<int64_t>(Kokkos::round(v/un)));
+            };
+            ScStripRay a[kStripMax];
+            int na = 0;
+            Real sum = 0.0;
+            auto go = [&]() {
+              ScStripWalk(a, na, &path,
+                [&](const int kk, const int jj) {
+                  ScStripCell u{0.0, 0.0, 0.0, 0.0, 0.0};
+                  if (geo || kk < 0 || kk >= c3 || jj < 0 || jj >= c2) {return u;}
+                  u = ScStripCell{rc(m,d,kk,jj,0), rc(m,d,kk,jj,1), rc(m,d,kk,jj,2),
+                                  rc(m,d,kk,jj,3), rc(m,d,kk,jj,4)};
+                  if (par) {
+                    u.bx = rc(m,d,kk,jj,5);
+                    u.bj = rc(m,d,kk,jj,6);
+                    u.bk = rc(m,d,kk,jj,7);
+                  }
+                  return u;
+                },
+                [&](const int kk, const int jj, const Real v, const Real ln) {
+                  if (!in(kk, jj)) {return;}
+                  if (geo) {add(1, kk, jj, ap*ln, ul);} else {add(0, kk, jj, ap*v, ut);}
+                },
+                [&](const int e, const int sg, const int kk, const int jj, const Real v) {
+                  if (!geo && (in(kk, jj) || in(kk + (e ? sg : 0), jj + (e ? 0 : sg)))) {
+                    add(2 + 2*e + (sg > 0), kk, jj, ap*v, us);
+                  }
+                },
+                [&](const int, const int, const int, const int) {return false;});
+              for (int t = 0; t < na; ++t) {sum += a[t].w*a[t].i;}
+              na = 0;
+            };
+            ov.Each(code, m, i, [&](const int o, const Real w, const Real yy,
+                                    const Real zz) {
+              if ((o >= nt0 && p == 1) != (sk == SK_TURN)) {return;}
+              const int64_t b = dp_(o);
+              const int kd = (b >> 10) & 0x3fff, jd = (b >> 24) & 0x3fff;
+              const Real v = geo ? 0.0 : ScPos(q_(o,0) + (yy - 0.5)*q_(o,1) +
+                                               (zz - 0.5)*q_(o,2));
+              a[na++].Set(v, w, yy, zz, kd, jd, k - kd, j - jd);
+              if (na == kStripMax) {go();}
+            });
+            if (na > 0) {go();}
+            if (geo) {return;}
+            if (sk == SK_TURN) {
+              tu(u0 + c) = sum;
+            } else if (me) {
+              Kokkos::atomic_add(&bf(m,d,1,k-wb,j-wb), sum);
+            }
+          });
+        };
+        vgd_cur = DevExeSpace();
+        // the lengths of every strip that crosses a cell in either pass, then their scale
+        // (geometry alone, the same for all shells of one ratio of radii: made once per set
+        // and kept with its tables)
+        const int z0 = T.zn[lv*n1+l]*nmb;
+        if (!T.zd[T.zn[lv*n1+l]*nlv + lv]) {
+          T.zd[T.zn[lv*n1+l]*nlv + lv] = true;
+          Kokkos::deep_copy(DevExeSpace(), sm, 0);
+          walk(SK_IN, true);
+          walk(SK_TURN, true);
+          walk(SK_OUT, true);
+          par_for("vet_stsh_scale", DevExeSpace(), 0, nmb - 1, 0, n - 1, 0, nx3 - 1, 0,
+                  nx2 - 1,
+          KOKKOS_LAMBDA(const int m, const int d, const int k, const int j) {
+            if ((xf_(m) >> 3) != lv) {return;}
+            const double v = ul*sm(m,d,1,k+1,j+1);
+            zs(z0+m,d,k,j) = (v > 0.0) ? x.vol(m,k+wb+ok,j+wb+og,i)/v : 1.0;
+          });
+        }
         // the shell's cells with the band: chi, S, its line | parabola; the gas's beta
         par_for("vet_stsh_cell", DevExeSpace(), 0, nmb - 1, 0, c3 - 1, 0, c2 - 1,
         KOKKOS_LAMBDA(const int m, const int k, const int j) {
@@ -342,182 +507,16 @@ void RadiationVet::ScStripShells() {
             }
             u[1] = p*u[1] + qq*g0;
           }
+          // (chi times the paths' scale: the walk reads nothing else of the cell)
+          Real z = 0.0;
+          if (wl_(m,k,j) != 3) {
+            rd.Reads(m, d, k, j, [&](const ScOvAt &a, const int e, const Real wt) {
+              z += wt*zs(z0+a.b,e,a.k-wb,a.j-wb);
+            });
+          }
+          if (z > 0.0) {u[0] *= z;}
           for (int e = 0; e < nr; ++e) {rc(m,d,k,j,e) = u[e];}
         });
-        // the strips of kind sk (geo: their lengths only).  Readers c < own: the list's,
-        // else those beside the blocks
-        auto walk = [&](const int sk, const bool geo) {
-          const int p = (sk == SK_IN) ? 0 : 1, c0 = vgd_shlv[p][lv];
-          const int own = vgd_shlv[p][lv+1] - c0, all = own + nmb*n*nrim;
-          const int g = lv*n1 + l, y = (T.as[is+g] >= 0) ? lv*nk + T.as[is+g] : -1;
-          const int t0 = (sk == SK_TURN && y >= 0) ? T.to[y] : 0, u0 = tl[g];
-          const int nt = (sk == SK_TURN) ? tl[g+1] - tl[g] : all;
-          const ScOvK ov = T.Get(p);
-          auto L_ = vgd_shl[p];
-          auto dp_ = T.dp[p];
-          auto tc_ = T.tc;
-          const int z1 = T.zn[g]*nmb;
-          Kokkos::parallel_for("vet_stsh_walk", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                                                                      nt),
-          KOKKOS_LAMBDA(const int c) {
-            int d, m, k, j, code;
-            bool me = true;
-            if (sk == SK_TURN || c < own) {
-              // (the turned rows' codes: the columns'; their block from the level's list)
-              code = (sk == SK_TURN) ? tc_(t0 + c) : L_(c0 + c);
-            } else {
-              code = -1;
-            }
-            int col = -1, rt = -1;
-            if (sk == SK_TURN) {
-              const int ncl = rim_.extent_int(0);
-              d = code % n;
-              if (code < ncl*nkj*n) {
-                col = code/(nkj*n);
-              } else {
-                const int e = code/n - ncl*nkj;
-                col = e/nrim;
-                rt = e % nrim;
-              }
-              m = mc_(lv,col);
-              if (m < 0) {return;}
-              const int e = (code/n) % nkj;
-              if (rt < 0) {
-                k = wb + e/nx2;
-                j = wb + e % nx2;
-              }
-              code -= sh_(m);
-            } else if (c < own) {
-              ScShCode(code, n, nkj, nx2, wb, wb, d, m, k, j);
-            } else {
-              const int e = c - own;
-              m = e/(n*nrim);
-              d = (e/nrim) % n;
-              rt = e % nrim;
-              if ((xf_(m) >> 3) != lv) {return;}
-              col = rb_(m,0);
-              code = (rb_(m,1) + rt)*n + d;
-            }
-            if (rt >= 0) {
-              const int cell = rim_(col,d,rt);
-              if (cell < 0) {return;}
-              k = cell/c2;
-              j = cell % c2;
-              me = false;
-            }
-            const Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2);
-            // the reader's centre on its far face, the two kinds' chords
-            const Real th = sth ? thn_(m,j) : lg_.Th(mbsize, m, j, wb);
-            const Real ph = lg_.Ph(mbsize, m, k, wb);
-            const Real st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
-            const Real rf = (sk == SK_IN) ? rlo : rhi, rn = (sk == SK_OUT) ? rlo : rhi;
-            const Real zf = rf*(nx*st*cp + ny*st*sp + nz*ct);
-            const Real p2 = fmax(rf*rf - zf*zf, 0.0);
-            const Real zn = sqrt(fmax(rn*rn - p2, 0.0));
-            const Real z0 = (sk == SK_OUT) ? zn : -zn, len = fmax(zf - z0, 1.0e-12*rhi);
-            ScStripPath path;
-            path.len = len;
-            path.xa = (p2 + z0*z0 - rm2)/dr2;
-            path.xb = 2.0*z0*len/dr2;
-            path.xc = len*len/dr2;
-            {   // (the foot: its place in the band's indices)
-              const Real xu = rf*st*cp - len*nx, yu = rf*st*sp - len*ny;
-              const Real tu_ = atan2(sqrt(xu*xu + yu*yu), rf*ct - len*nz);
-              Real dph = ph - atan2(yu, xu);
-              dph -= 2.0*M_PI*floor((dph + M_PI)/(2.0*M_PI));
-              path.fk = dph/lg_.Dx3(mbsize, m);
-              path.fj = sth ? (j - ScThFj(thn_, m, j, tu_, c2))
-                            : (th - tu_)/lg_.Dx2(mbsize, m);
-            }
-            const Real ap = rf*rf*ar_(code + sh_(m));   // (its area across the ray)
-            auto in = [&](const int kk, const int jj) {
-              return kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2;
-            };
-            auto add = [&](const int e, const int kk, const int jj, const Real v,
-                           const double un) {
-              if (!Kokkos::isfinite(v)) {
-                Kokkos::atomic_add(&cnt(2), 1.0);
-                return;
-              }
-              Kokkos::atomic_add(&sm(m,d,e,kk-wb+1,jj-wb+1),
-                                 static_cast<int64_t>(Kokkos::round(v/un)));
-            };
-            ScStripRay a[kStripMax];
-            int na = 0;
-            Real sum = 0.0;
-            auto go = [&]() {
-              ScStripWalk(a, na, &path,
-                [&](const int kk, const int jj) {
-                  ScStripCell u{0.0, 0.0, 0.0, 0.0, 0.0};
-                  if (geo || kk < 0 || kk >= c3 || jj < 0 || jj >= c2) {return u;}
-                  u = ScStripCell{rc(m,d,kk,jj,0), rc(m,d,kk,jj,1), rc(m,d,kk,jj,2),
-                                  rc(m,d,kk,jj,3), rc(m,d,kk,jj,4)};
-                  if (par) {
-                    u.bx = rc(m,d,kk,jj,5);
-                    u.bj = rc(m,d,kk,jj,6);
-                    u.bk = rc(m,d,kk,jj,7);
-                  }
-                  Real z = 0.0;
-                  if (wl_(m,kk,jj) != 3) {
-                    rd.Reads(m, d, kk, jj, [&](const ScOvAt &b, const int e,
-                                               const Real wt) {
-                      z += wt*zs(z1+b.b,e,b.k-wb,b.j-wb);
-                    });
-                  }
-                  u.z = (z > 0.0) ? z : 1.0;
-                  return u;
-                },
-                [&](const int kk, const int jj, const Real v, const Real ln) {
-                  if (!in(kk, jj)) {return;}
-                  if (geo) {add(1, kk, jj, ap*ln, ul);} else {add(0, kk, jj, ap*v, ut);}
-                },
-                [&](const int e, const int sg, const int kk, const int jj, const Real v) {
-                  if (!geo && (in(kk, jj) || in(kk + (e ? sg : 0), jj + (e ? 0 : sg)))) {
-                    add(2 + 2*e + (sg > 0), kk, jj, ap*v, us);
-                  }
-                },
-                [&](const int, const int, const int, const int) {return false;});
-              for (int t = 0; t < na; ++t) {sum += a[t].w*a[t].i;}
-              na = 0;
-            };
-            ov.Each(code, m, i, [&](const int o, const Real w, const Real yy,
-                                    const Real zz) {
-              if ((o >= nt0 && p == 1) != (sk == SK_TURN)) {return;}
-              const int64_t b = dp_(o);
-              const int kd = (b >> 10) & 0x3fff, jd = (b >> 24) & 0x3fff;
-              const Real v = geo ? 0.0 : ScPos(q_(o,0) + (yy - 0.5)*q_(o,1) +
-                                               (zz - 0.5)*q_(o,2));
-              a[na++].Set(v, w, yy, zz, kd, jd, k - kd, j - jd);
-              if (na == kStripMax) {go();}
-            });
-            if (na > 0) {go();}
-            if (geo) {return;}
-            if (sk == SK_TURN) {
-              tu(u0 + c) = sum;
-            } else if (me) {
-              Kokkos::atomic_add(&bf(m,d,1,k-wb,j-wb), sum);
-            }
-          });
-        };
-        vgd_cur = DevExeSpace();
-        // the lengths of every strip that crosses a cell in either pass, then their scale
-        // (geometry alone, the same for all shells of one ratio of radii: made once per set
-        // and kept with its tables)
-        const int z0 = T.zn[lv*n1+l]*nmb;
-        if (!T.zd[T.zn[lv*n1+l]*nlv + lv]) {
-          T.zd[T.zn[lv*n1+l]*nlv + lv] = true;
-          Kokkos::deep_copy(DevExeSpace(), sm, 0);
-          walk(SK_IN, true);
-          walk(SK_TURN, true);
-          walk(SK_OUT, true);
-          par_for("vet_stsh_scale", DevExeSpace(), 0, nmb - 1, 0, n - 1, 0, nx3 - 1, 0,
-                  nx2 - 1,
-          KOKKOS_LAMBDA(const int m, const int d, const int k, const int j) {
-            if ((xf_(m) >> 3) != lv) {return;}
-            const double v = ul*sm(m,d,1,k+1,j+1);
-            zs(z0+m,d,k,j) = (v > 0.0) ? x.vol(m,k+wb+ok,j+wb+og,i)/v : 1.0;
-          });
-        }
         Kokkos::deep_copy(DevExeSpace(), sm, 0);
         par_for("vet_stsh_far0", DevExeSpace(), 0, nmb - 1, 0, n - 1, 0, nx3 - 1, 0,
                 nx2 - 1,
