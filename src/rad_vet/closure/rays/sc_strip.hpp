@@ -22,6 +22,32 @@ struct ScStripCell {
   Real c, s, x, j, k;
 };
 
+//! a neighbour of a cell across one face: its source, the distance of the two centres, its
+//! optical width; in: it exists
+struct ScStripNb {
+  Real s, d, t;
+  bool in;
+};
+
+//----------------------------------------------------------------------------------------
+//! \fn ScStripLine
+//! \brief the source's change across a cell of mean s, width w and optical width t, from
+//! its two neighbours along one index; one: from a single neighbour too (a mesh end along
+//! x1), at most 2 s.  The one place where the source's line is made, for the x1 and the
+//! side faces of every grid: MC-limited
+
+KOKKOS_INLINE_FUNCTION
+Real ScStripLine(const Real s, const Real w, const Real, const ScStripNb &l,
+                 const ScStripNb &r, const bool one) {
+  const Real a = l.in ? (s - l.s)*(w/l.d) : 0.0, b = r.in ? (r.s - s)*(w/r.d) : 0.0;
+  if (l.in && r.in) {
+    if (!(a*b > 0.0)) {return 0.0;}
+    const Real g = fmin(2.0*fmin(fabs(a), fabs(b)), 0.5*fabs(a + b));
+    return (a > 0.0) ? g : -g;
+  }
+  return one ? fmin(fmax(a + b, -2.0*s), 2.0*s) : 0.0;
+}
+
 //----------------------------------------------------------------------------------------
 //! \fn ScStripSeg
 //! \brief I through depth h with S linear from a to b; mean: the mean of I along it, from

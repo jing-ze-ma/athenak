@@ -209,7 +209,8 @@ void RadiationVet::ScStripSweep() {
       const int i = is + t % n1, d = (t/n1) % n, m = t/(n1*n);
       const Real l = (x1f(m,i+1) - x1f(m,i))/fabs(dir_(d,0));
       a = Kokkos::max(a, static_cast<int>(l*fabs(dir_(d,1))/lg_.Dx2(sz, m)) + 1);
-      b = Kokkos::max(b, thr ? static_cast<int>(l*fabs(dir_(d,2))/lg_.Dx3(sz, m)) + 1 : 0);
+      const Real z = thr ? l*fabs(dir_(d,2))/lg_.Dx3(sz, m) + 1.0 : 0.0;
+      b = Kokkos::max(b, static_cast<int>(z));
     }, Kokkos::Max<int>(jr), Kokkos::Max<int>(kr));
   }
   // (a near cell and its neighbours, for the slopes)
@@ -285,31 +286,31 @@ void RadiationVet::ScStripSweep() {
           auto sv = [&](const int kk, const int jj, const int ii) {
             return exp(cv_(m,1,kk,jj,ii));
           };
-          const Real s0 = sv(k, j, i);
-          auto mc = [&](const bool lo, const bool hi, const Real a, const Real c) {
-            return (lo && hi) ? ScStripMc(a, s0, c) : 0.0;
+          const Real s0 = sv(k, j, i), c0 = exp(cv_(m,0,k,j,i));
+          // neighbour (kk, jj, ii), d away, w wide (beyond a vacuum face: none)
+          auto nb = [&](const int kk, const int jj, const int ii, const Real d,
+                        const Real w, const bool on) {
+            if (!on) {return ScStripNb{s0, d, 0.0, false};}
+            return ScStripNb{sv(kk, jj, ii), d, w*exp(cv_(m,0,kk,jj,ii)), true};
           };
-          // (across a vacuum face the edge cell itself: no change)
           auto op = [&](const int kk, const int jj) {
             return kk >= 0 && kk < c3 && jj >= 0 && jj < c2 && own(m, kk, jj).in;
           };
-          cl(m,0,k,j,0) = exp(cv_(m,0,k,j,i));
+          const Real d2 = lg_.Dx2(mbsize, m), d3 = thr ? lg_.Dx3(mbsize, m) : 1.0;
+          cl(m,0,k,j,0) = c0;
           cl(m,1,k,j,0) = s0;
-          const bool jl = op(k, j-1), jh = op(k, j+1);
-          cl(m,3,k,j,0) = mc(jl, jh, jl ? sv(k, j-1, i) : s0, jh ? sv(k, j+1, i) : s0);
-          const bool kl = thr && op(k-1, j), kh = thr && op(k+1, j);
-          cl(m,4,k,j,0) = mc(kl, kh, kl ? sv(k-1, j, i) : s0, kh ? sv(k+1, j, i) : s0);
-          // along x1, uniform cells or not: the slope times the cell's width
+          cl(m,3,k,j,0) = ScStripLine(s0, d2, c0*d2, nb(k, j-1, i, d2, d2, op(k, j-1)),
+                                      nb(k, j+1, i, d2, d2, op(k, j+1)), false);
+          cl(m,4,k,j,0) = ScStripLine(s0, d3, c0*d3,
+                                      nb(k-1, j, i, d3, d3, thr && op(k-1, j)),
+                                      nb(k+1, j, i, d3, d3, thr && op(k+1, j)), false);
           const bool lo = !(i == is && (xf_(m) & 1)), hi = !(i == ie && (xf_(m) & 2));
-          Real g = 0.0;
-          if (lo || hi) {
-            const Real w = x1f(m,i+1) - x1f(m,i);
-            const Real l = lo ? (s0 - sv(k, j, i-1))*w/(x1v(m,i) - x1v(m,i-1)) : 0.0;
-            const Real r = hi ? (sv(k, j, i+1) - s0)*w/(x1v(m,i+1) - x1v(m,i)) : 0.0;
-            g = (lo && hi) ? ScStripMc(-l, 0.0, r) : (lo ? l : r);
-            g = fmin(fmax(g, -2.0*s0), 2.0*s0);
-          }
-          cl(m,2,k,j,0) = g;
+          const Real w = x1f(m,i+1) - x1f(m,i);
+          cl(m,2,k,j,0) = ScStripLine(s0, w, c0*w,
+              nb(k, j, i-1, lo ? x1v(m,i) - x1v(m,i-1) : w,
+                 lo ? x1f(m,i) - x1f(m,i-1) : w, lo),
+              nb(k, j, i+1, hi ? x1v(m,i+1) - x1v(m,i) : w,
+                 hi ? x1f(m,i+2) - x1f(m,i+1) : w, hi), true);
           for (int c = 0; dop && c < 3; ++c) {cl(m,c,k,j,1) = cv_(m,2+c,k,j,i);}
         });
         Kokkos::deep_copy(DevExeSpace(), sm, 0);
