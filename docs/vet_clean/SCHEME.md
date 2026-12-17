@@ -172,7 +172,7 @@ $(\mathbf F - \mathbf F^n)/(c^2 h) + \nabla\cdot\Pi + \chi_T(\mathbf F - \mathbf
 face fluxes and the exchange with the gas (except the thin share, section 2). After the solve
 each face keeps the energy flux that moved $E$.
 
-**A stellar surface on one cell per optical depth** (`ray_slope`, off by default). Two rules above treat a
+**A stellar surface on one cell per optical depth** (`ray_slope`, off by default, on in the four production decks). Two rules above treat a
 thick cell as isothermal up to its face: the jump of $S$ where a ray meets a thinner cell, and the
 thick donor's part of a face's ray flux. That is right for an opaque clump and wrong for a
 stratified surface, where $S$ is linear in $\tau$: the rays then carry more light than the solve
@@ -969,7 +969,7 @@ the first time step.
    two m35 decks) lets the ghost cells follow, which balances the first face above the wall.
 2. `star_ic_equil = true`: the radiation is relaxed in the given gas, its force on every cell is
    measured, and the density is integrated again from the wall outward against this force. The decks
-   do three rounds (`star_ic_equil_maxit = 3`) and end on an integration
+   do three rounds (`star_ic_equil_maxit = 3`; t9l62 and bsg eight) and end on an integration
    (`star_ic_equil_last_march = true`). `star_ic_equil_accel = true` holds the measured
    acceleration and not the force per volume, which matters in the optically thin top.
 
