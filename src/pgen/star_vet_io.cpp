@@ -21,6 +21,9 @@ namespace star {
 //! total energy (conserved IEN incl. kinetic and the static potential) + radiation
 //! energy: with closed walls its rate is L_in - L_top(lab) (the comoving L_top differs
 //! from it by O(v/c)).
+//! L_in, L_top: the energy the step put through the x1 boundary faces over its dt, a step
+//! mean in the row of t^{n+1}: second order as the value at t^{n+1} - dt/2; against the
+//! row's own time they lag by dt/2 dL/dt.  Sum L dt is the energy that left.
 //! Mdot_top is the mass really leaving through the top (the inflow part is removed by
 //! StarWallFlux), Min_top the inflow that was removed.
 //! M_hflx, E_hflx, Lz_hflx: the hydro's mass, energy (IEN) and L_z leaving through the

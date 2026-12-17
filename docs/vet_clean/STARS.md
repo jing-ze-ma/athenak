@@ -141,6 +141,8 @@ Checks:
 4. Luminosity. `L_in` is the luminosity fed in at the inner boundary, `L_top` the
    luminosity leaving through the outer boundary, `L_bot` the radiative luminosity through
    the innermost faces (erg/s; on the sp wedge these are integrated over the wedge only).
+   `L_in` and `L_top` are means over the step that ends at the row's time: compare them
+   between runs of different `dt` at `time - dt/2`, or compare the sum of `L_top dt`.
    Expected at the end of the 4-GPU runs:
 
 | deck | L_in | L_top at the end | L_top / L_in at the end | L_top / L_in over the second half |
