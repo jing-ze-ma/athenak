@@ -545,15 +545,20 @@ void WBBackgroundStencil(const EOS_Data &eos, const WBOption wb_option,
     // HG envelope); clamped, the segment's slope is the one that reaches the bracket
     // edge.  An end within (1 - w) 1e-12 of T_nb is T_nb (round-off of the per-side
     // walk).  Unclamped (the centred chord, w = 1) a is used as is, bit for bit.
+    // k0 is the coefficient at the segment's start, made with the gradient ak; the
+    // segment walks with ae, so k0 is moved to it (rt = chi_T/chi_rho there): where the
+    // chord spans almost no Phi, a dph is many times the bracket, and the density would
+    // run off with a gradient the clamped T does not have
     auto seg = [&](const Real a, const Real tn, const Real d0, const Real t0,
-                   const Real k0, const Real dph, Real &d1, Real &t1, Real &e1, Real &p1,
-                   Real &k1) {
-      const Real dpred = d0*exp(k0*dph);
+                   const Real ks, const Real dph, Real &d1, Real &t1, Real &e1, Real &p1,
+                   Real &k1, Real &ak, Real &rt) {
       const Real tw = t0 + a*dph;
       t1 = (fabs(tw - tn) <= (1.0 - wc)*1.0e-12*tn) ? tn : tw;
       t1 = fmin(fmax(t1, fmin(t_i, tn)*(1.0 - 0.5*wc)),
                 fmax(t_i, tn)*(1.0 + 0.5*wc));
       const Real ae = (t1 == tw) ? a : (t1 - t0)/dph;
+      const Real k0 = (ae == ak) ? ks : ks + ((ak - ae)/t0)*rt;
+      const Real dpred = d0*exp(k0*dph);
       Real ep, pp, cr, ct;
       eos.ThermoAt(dpred, t1, ep, pp, cr, ct, dum_cv);
       const Real kend = -(dpred + (ae/t1)*pp*ct)/(pp*cr);
@@ -563,17 +568,23 @@ void WBBackgroundStencil(const EOS_Data &eos, const WBOption wb_option,
       p1 = pp*(1.0 + cr*(r - 1.0));
       e1 = ep*r;
       k1 = -(d1 + (ae/t1)*p1*ct)/(p1*cr);
+      ak = ae;
+      rt = ct/cr;
     };
     const Real k0m = -(rho_i + (a_m/t_i)*p_i*chit)/(p_i*chir);
     const Real k0p = -(rho_i + (a_p/t_i)*p_i*chit)/(p_i*chir);
-    Real d1, t1, e1, p1, k1, d2, t2, e2, p2, k2;
-    seg(a_m, t_m, rho_i, t_i, k0m, phi_imh - phi_i, d1, t1, e1, p1, k1);
+    Real d1, t1, e1, p1, k1, d2, t2, e2, p2, k2, ak = a_m, rt = chit/chir;
+    seg(a_m, t_m, rho_i, t_i, k0m, phi_imh - phi_i, d1, t1, e1, p1, k1,
+        ak, rt);
     q0_imh.d = d1; q0_imh.e = e1; q0_imh.p = p1;
-    seg(a_m, t_m, d1, t1, k1, phi_im1 - phi_imh, d2, t2, e2, p2, k2);
+    seg(a_m, t_m, d1, t1, k1, phi_im1 - phi_imh, d2, t2, e2, p2, k2, ak, rt);
     q0_im1.d = d2; q0_im1.e = e2; q0_im1.p = p2;
-    seg(a_p, t_p, rho_i, t_i, k0p, phi_iph - phi_i, d1, t1, e1, p1, k1);
+    ak = a_p;
+    rt = chit/chir;
+    seg(a_p, t_p, rho_i, t_i, k0p, phi_iph - phi_i, d1, t1, e1, p1, k1,
+        ak, rt);
     q0_iph.d = d1; q0_iph.e = e1; q0_iph.p = p1;
-    seg(a_p, t_p, d1, t1, k1, phi_ip1 - phi_iph, d2, t2, e2, p2, k2);
+    seg(a_p, t_p, d1, t1, k1, phi_ip1 - phi_iph, d2, t2, e2, p2, k2, ak, rt);
     q0_ip1.d = d2; q0_ip1.e = e2; q0_ip1.p = p2;
     WBGuard(q0_im1, q0_imh, q0_i, q0_iph, q0_ip1);
     return;
