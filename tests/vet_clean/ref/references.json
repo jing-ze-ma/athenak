@@ -228,6 +228,8 @@
             "maxdiff_nogas": 0.0, "nogas_fatal": 1}
  },
  "advect_face_mhd": {
+  "_float": "float rays: the layouts agree to one rounding of the stored rays, 2^-32 of E: measured 1.6e-12 (cs), 1.75e-12 (sp); double keeps 1e-12",
+  "max_float": {"cs_layout": 2.4e-10, "sp_layout": 2.4e-10},
   "_about": "advect_face = hydro under <mhd>: advect_face's unstable box with HLLD, B = 0 (HLLC 1178 cm/s, 0.120); the closed mhd_vet shell on 2:1:2 layers with HLLE; the cubed sphere: the closed shell, and advect_face_cs's turning gas (B = 0) and half turn (with a field), HLLD",
   "_seam": "0.05 -> 0.055 (USER option 1 12-15, MAIN OK): advect_cross_face = true takes the face's one velocity for the P part and gives up cross's per-cell transport/work closure at uniform P: seam 0.0509 (FIXA epl fb3) against 0.0393 with cross (advect_cross_face = false) and 0.0457 on the mean path (22d3cf041, advect_pressure = mean); before: 0.03 -> 0.05: 0.0477 since the fix (a) revert (cd5x bse); seam-only re-pin (USER/COORD OK), BOARD open item 1b",
   "max": {"v_in": 1400.0, "seam": 0.055, "inside": 0.03, "sym": 5e-3, "cs_layout": 1e-12, "cs_dE": 1e-12,
@@ -624,6 +626,8 @@
   }
  },
  "mhd_vet": {
+  "_float": "float rays: the layouts agree to one rounding of the stored rays, 2^-32 of E: measured 1.6e-12; double keeps 1e-12",
+  "max_float": {"cs_layout": 2.4e-10},
   "equal": {
    "cs_ranks": 0.0,
    "cs_restart": 0.0,
@@ -659,6 +663,8 @@
   }
  },
  "mhd_rkg": {
+  "_float": "float rays: the layouts agree to one rounding of the stored rays, 2^-32 of E: measured 2.6e-12; double keeps 1e-12",
+  "max_float": {"cs_layout": 2.4e-10},
   "equal": {
    "cs_ranks": 0.0,
    "cs_restart": 0.0,
@@ -1693,6 +1699,7 @@
   }
  },
  "geo_crossing_cs": {
+  "_known": "RED, known (12-17): accuracy of today's rays on the cubed sphere, not in the launch stars (spherical polar): the crossing light is 11 % too bright. With 162 directions, as the cs star decks, ratio 1.11 and L1 0.153; with 92 1.11 and 0.167. The bounds are what is right",
   "_about": "crossing light adds up: within 5 % of the exact sum, 10 % in the mean |difference|",
   "max": {
    "ratio": 1.05,
@@ -1993,6 +2000,8 @@
   }
  },
  "geo_exact_cs": {
+  "_float": "float rays: uniform light to one rounding of the stored rays, 2^-32 of E: measured 4.85e-11; double keeps 1e-12",
+  "max_float": {"uniform_F": 2.4e-10},
   "_about": "light with an exact answer: uniform light to round-off; the dilution of a bright sphere within 5 % in E (measured 2.6 - 3.3 % on sum13), 1 % in F (0.3 - 0.5 %); the spreads over the sphere are the ray set's, reported (E 0.11 spf, 0.4 sp and cs), as are uniform_J, J_vac, J_spread in builds that write the rays' J here",
   "max": {
    "uniform_E": 1e-12,
