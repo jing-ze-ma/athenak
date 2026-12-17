@@ -284,6 +284,22 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       vgd_thmir = (pmy_pack->pmesh->mesh_bcs[BoundaryFace::inner_x2] ==
                    BoundaryFlag::reflect);
     }
+    // rays and moments with different theta walls: light leaks at the wall in the one and
+    // not in the other (an error of 1 - 10 % of E in thin gas)
+    if (vgd_on && pmy_pack->pmesh->multi_d &&
+        pmy_pack->pmesh->use_spherical_polar && !pmy_pack->pmesh->use_polar_boundary) {
+      const BoundaryFlag want = vgd_thmir ? BoundaryFlag::reflect :
+                                (vgd_thvac ? BoundaryFlag::outflow :
+                                             BoundaryFlag::periodic);
+      const auto &bcs = pmy_pack->pmesh->mesh_bcs;
+      if ((bcs[BoundaryFace::inner_x2] != want || bcs[BoundaryFace::outer_x2] != want) &&
+          global_variable::my_rank == 0) {
+        std::cout << "CLEAN WARNING theta walls: the rays' are "
+                  << (vgd_thmir ? "mirrors" : (vgd_thvac ? "vacuum" : "periodic"))
+                  << ", <mesh>/ix2_bc, ox2_bc are not: rays and moments see different "
+                  << "walls (<rad_vet>/vet_gd_theta_wall)" << std::endl;
+      }
+    }
     // exact halo lists where they apply (ScInit switches them off elsewhere)
     vgd_hx_on = true;
     // vet_gd_halo_ipc (read only when named, default off as every production deck; on:
