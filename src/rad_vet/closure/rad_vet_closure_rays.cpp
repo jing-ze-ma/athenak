@@ -392,7 +392,11 @@ void RadiationVet::ClosureFromSc() {
       q[CLN_FX+c] = cs(m,CLN_FX+c,k,j,i);
       q[CLN_F3+c] = cs(m,CLN_F3+c,k,j,i);
     }
-    for (int c = 0; c < nfs; ++c) {q[f0+c] = cs(m,f0+c,k,j,i);}
+    // (a face's one-sided flux is at most J, as any light's whose cell mean is its face
+    // value or more: next to a light front the cut leaves cells of J ~ 0 that give much)
+    for (int c = 0; c < nfs; ++c) {
+      q[f0+c] = fmin(fmax(cs(m,f0+c,k,j,i), -q[CLN_J]), q[CLN_J]);
+    }
     // (below the cut: the cell's own half ranges; at the cut face the sweep's)
     if (stm && !sum) {
       const int s[3][3] = {{0, 3, 4}, {3, 1, 5}, {4, 5, 2}};
