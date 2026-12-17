@@ -762,45 +762,32 @@ std::size_t IOWrapper::PackAddTyped(const void *buf, IOWrapperSizeT cnt,
   return cnt;
 }
 
-void IOWrapper::PackWrite(const char *p, IOWrapperSizeT n, IOWrapperSizeT offset) {
+bool IOWrapper::PackRaw(char *p, IOWrapperSizeT n, IOWrapperSizeT offset,
+                        const bool write) {
   for (IOWrapperSizeT q = 0; q < n; q += (IOWrapperSizeT{1} << 30)) {
     const IOWrapperSizeT c = std::min(n - q, IOWrapperSizeT{1} << 30);
 #if MPI_PARALLEL_ENABLED
     if (!pk_single_) {
       MPI_Status st;
-      int nw = 0;
-      if (MPI_File_write_at(fh_, offset + q, p + q, c, MPI_BYTE, &st) != MPI_SUCCESS ||
-          MPI_Get_count(&st, MPI_BYTE, &nw) != MPI_SUCCESS ||
-          static_cast<IOWrapperSizeT>(nw) != c) IoWriteFatal("a packed write");
+      int nb = 0;
+      const int rc = write ? MPI_File_write_at(fh_, offset + q, p + q, c, MPI_BYTE, &st) :
+                             MPI_File_read_at(fh_, offset + q, p + q, c, MPI_BYTE, &st);
+      if (rc != MPI_SUCCESS || MPI_Get_count(&st, MPI_BYTE, &nb) != MPI_SUCCESS ||
+          static_cast<IOWrapperSizeT>(nb) != c) return false;
       continue;
     }
 #endif
     FILE *f = reinterpret_cast<FILE *>(fh_);
-    if (std::fseek(f, offset + q, SEEK_SET) != 0 || std::fwrite(p + q, 1, c, f) != c) {
-      IoWriteFatal("a packed write");
-    }
-  }
-}
-
-bool IOWrapper::PackReadRaw(char *p, IOWrapperSizeT n, IOWrapperSizeT offset) {
-  for (IOWrapperSizeT q = 0; q < n; q += (IOWrapperSizeT{1} << 30)) {
-    const IOWrapperSizeT c = std::min(n - q, IOWrapperSizeT{1} << 30);
-#if MPI_PARALLEL_ENABLED
-    if (!pk_single_) {
-      MPI_Status st;
-      int nr = 0;
-      if (MPI_File_read_at(fh_, offset + q, p + q, c, MPI_BYTE, &st) != MPI_SUCCESS ||
-          MPI_Get_count(&st, MPI_BYTE, &nr) != MPI_SUCCESS ||
-          static_cast<IOWrapperSizeT>(nr) != c) return false;
-      continue;
-    }
-#endif
-    FILE *f = reinterpret_cast<FILE *>(fh_);
-    if (std::fseek(f, offset + q, SEEK_SET) != 0 || std::fread(p + q, 1, c, f) != c) {
+    if (std::fseek(f, offset + q, SEEK_SET) != 0 ||
+        (write ? std::fwrite(p + q, 1, c, f) : std::fread(p + q, 1, c, f)) != c) {
       return false;
     }
   }
   return true;
+}
+
+void IOWrapper::PackWrite(const char *p, IOWrapperSizeT n, IOWrapperSizeT offset) {
+  if (!PackRaw(const_cast<char *>(p), n, offset, true)) IoWriteFatal("a packed write");
 }
 
 void IOWrapper::PackFlush() {
@@ -927,15 +914,15 @@ void IOWrapper::PackOpen() {
 #endif
       if (sd && std::fseek(f, 0, SEEK_END) == 0) fs = std::ftell(f);
     }
-    if (fs > sizeof(t) && PackReadRaw(reinterpret_cast<char *>(&t), sizeof(t),
-                                      fs - sizeof(t)) &&
+    if (fs > sizeof(t) && PackRaw(reinterpret_cast<char *>(&t), sizeof(t),
+                                  fs - sizeof(t), false) &&
         std::memcmp(t.magic, kPackMagic, sizeof(kPackMagic)) == 0) {
       ok = 1;
       const IOWrapperSizeT nb = t.count*sizeof(PackEnt);
       if (t.index + nb + sizeof(t) != fs) PackFatal("the index is damaged");
       pk_ent_.resize(t.count);
       char *p = reinterpret_cast<char *>(pk_ent_.data());
-      if (!PackReadRaw(p, nb, t.index) || slab_codec::Checksum(p, nb) != t.sum) {
+      if (!PackRaw(p, nb, t.index, false) || slab_codec::Checksum(p, nb) != t.sum) {
         PackFatal("the index is damaged");
       }
     }
@@ -977,7 +964,7 @@ std::size_t IOWrapper::PackRead(void *buf, IOWrapperSizeT n, IOWrapperSizeT offs
       ++e;
     }
     std::unique_ptr<char[]> f(new char[nb]);
-    if (!PackReadRaw(f.get(), nb, it->fat)) return 0;
+    if (!PackRaw(f.get(), nb, it->fat, false)) return 0;
     std::atomic<int> bad(0);
     const PackEnt *b = &(*it);
     PackFor(e - it, (nb > (IOWrapperSizeT{1} << 20)) ? PackThreads() : 1,
