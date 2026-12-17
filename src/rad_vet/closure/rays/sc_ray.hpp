@@ -338,8 +338,10 @@ Real ScSegLine(const A &acc, const FI &fI, const FG &fG, const FC &fC,
 //! ((d ln chi)^2 + (d ln S)^2) x (its part of the half) of a cell on the path, in the own
 //! shell against the own cell, in the upwind one against the foot's blend: O(dx^2) in
 //! smooth gas, 1 at a surface, 0 for a cell only touched.  The lateral index along the
-//! ray is linear to its foot (the stencil's), in every geometry.  Direct rays only (typ
-//! 1): a turned ray (typ 3) and the inner face's (typ 2) keep ScSegLine
+//! ray is linear to its foot (the stencil's), in every geometry.  A turned ray (typ 3):
+//! the own shell from the centre and to the foot, and between them the shell below where
+//! it dips under the own inner face (against ScSegLine's mean there).  The inner face's
+//! rays (typ 2) keep ScSegLine
 template <typename A, typename FI, typename FG, typename FC>
 KOKKOS_INLINE_FUNCTION
 Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
@@ -352,7 +354,7 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
                  Real *ifc = nullptr, const bool wk = false) {
   Real v = ScSegLine(acc, fI, fG, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0, s0, ds,
                      dso, spl, spe, typ, l, lcut, p2, rfi, zr, vim, iuu, idd, ifc);
-  if (!wk || typ != 1 || !spl || !(dso > 0.0) || !(ds > dso)) {return v;}
+  if (!wk || typ == 2 || !spl || !(dso > 0.0) || !(ds > dso)) {return v;}
   // (the foot's distance in cells; differences first: the same on every block layout)
   const Real dj = acc.Interp([&](const int, const int jj) {return Real(jj - j);});
   const Real dk = acc.Interp([&](const int kk, const int) {return Real(kk - k);});
@@ -384,13 +386,25 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
       if (tj <= tk) {++mj;} else {++mk;}
     }
   };
-  Real eo, to, eu, tu, d = 0.0;
-  path(i, 0.0, dso, fC(0, k, j, i), fC(1, k, j, i), eo, to, d);
-  path(iu, dso, ds, log(chu), log(su), eu, tu, d);
+  Real eo, to, eu, tu, em = 0.0, tm = 0.0, d = 0.0;
+  Real a = dso, b = dso;   // (the ends of the own shell's part, of the upwind one's)
+  if (typ == 3 && spe >= 2 && l > lcut && p2 < rfi*rfi) {
+    const Real zf = sqrt(fmax(rfi*rfi - p2, 0.0));
+    a = zr - zf;
+    b = zr + zf;
+    auto mean = [&](const int c) {
+      return 0.5*(acc.Interp([&](const int kk, const int jj) {
+        return fC(c, kk, jj, i - 1);
+      }) + fC(c, k, j, i - 1));
+    };
+    path(i - 1, a, b, mean(0), mean(1), em, tm, d);
+  }
+  path(i, 0.0, a, fC(0, k, j, i), fC(1, k, j, i), eo, to, d);
+  path(iu, b, ds, log(chu), log(su), eu, tu, d);
   const Real f = -expm1(-d);
   if (!(f > 0.0)) {return v;}
   const Real iw = eu + ((ivu < 0.0) ? su : ivu)*exp(-tu);   // (at the shared face)
-  const Real ia = eo + iw*exp(-to);
+  const Real ia = eo + (em + iw*exp(-tm))*exp(-to);
   v = (1.0 - f)*v + f*ia;
   if (ifc != nullptr) {*ifc = (1.0 - f)*(*ifc) + f*iw;}
   return v;
