@@ -1512,6 +1512,42 @@ def t_order_steady(c, key=None):
     return out
 
 
+def t_steady_dt(c):
+    """the steady start (steady_init = steady) does not depend on the run's dt: the states
+    at t = 0 of two fresh starts at dt 0.004 and 0.0005 on the three grids (the radiative
+    envelope of wb_sp / wb_cs and its Cartesian twin).  maxrel_*: the largest difference
+    of E, F, T and rho over each one's largest value; rst_*: that of everything in the
+    two restart files (the rays, the face fluxes, the closure) but the dt they store and
+    the 1e300 of unset times."""
+    out, dirs = {}, []
+    for g in ('cart', 'sp', 'cs'):
+        o = dict(WB_LVL, **{'rad_vet/kappa_s': 10.0, 'mesh/layout_tile_x1': None,
+                            'meshblock/nx1': 48, 'time/nlim': 0, 'time/tlim': 1e30,
+                            'rad_vet/steady_init': 'steady', 'output3/file_type': 'bin',
+                            'output3/bin_double': 'true', 'output3/dt': 1e30,
+                            'output3/variable': 'vet', 'output9/file_type': 'rst',
+                            'output9/dt': 1e30})
+        if g == 'sp':
+            o.update({'mesh/nx2': 8, 'meshblock/nx2': 8,
+                      'rad_vet/vet_gd_theta_wall': 'mirror'})
+        d = c.runs([('rhse_%s.athinput' % g, '%s_%d' % (g, n),
+                     dict(o, **{'time/dt_fixed': dt}), {})
+                    for n, dt in enumerate((0.004, 0.0005))])
+        dirs += d
+        m, h = [[vett.last_bin(q, v) for q in d] for v in ('vet', 'hydro_w')]
+        out['maxrel_' + g] = max(float(np.abs(x[0][k] - x[1][k]).max()/np.abs(
+            x[0][k]).max()) for x, ks in ((m, ('vet_e', 'vet_f1')),
+                                          (h, ('eint', 'dens'))) for k in ks)
+        r = [open(vett.glob_rst(q)[-1], 'rb').read() for q in d]
+        n = min(len(x) - x.index(b'<par_end>') for x in r)//8 - 64   # (from the end)
+        r = [np.frombuffer(x[-8*n:]) for x in r]
+        k = (np.abs(r[0]) < 1e200) & (np.abs(r[1]) < 1e200) & ~(
+            (r[0] == 0.004) & (r[1] == 0.0005))
+        out['rst_' + g] = float(np.abs(r[0] - r[1])[k].max()/np.abs(r[0][k]).max())
+        out['rst_n_' + g] = int(k.sum())
+    return dict(out, warnings=warn(*dirs))
+
+
 def t_order_steady_per(c):
     """order_steady with periodic theta walls for moments and rays, as the stars have
     them (lat_l2 = 2, a whole wave over the wedge: deck D's half wave jumps there)."""
@@ -4606,6 +4642,7 @@ TESTS = [  # name, function, in --quick
     ('order_thick', t_order_thick, False),
     ('order_space_mid', t_order_space_mid, False),
     ('order_thin_shell', t_order_thin_shell, False),
+    ('steady_dt', t_steady_dt, True),
     ('order_steady_per', t_order_steady_per, False),
     ('order_steady', t_order_steady, False),
     ('rst_fail', t_rst_fail, True),

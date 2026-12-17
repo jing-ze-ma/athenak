@@ -35,19 +35,15 @@ namespace radvet {
 //! \brief <rad_vet>/steady_init = steady (fresh start, at the first dt): relaxes the
 //! initial radiation to the initial matter and sources.
 //! The gas is frozen (no hydro, no feedback) and backward-Euler radiation steps of
-//! f dt (f = 1e6 or problem/star_ic_equil_dtfac; 10x more after each pass that halves
-//! the change less) are taken until max(|dE|, |dF|/c) < steady_tol max E; as
-//! dt -> infinity the fixed point is the scheme's own steady solution (closure included).
+//! f t_lc (t_lc the light-crossing time of the domain, f = 1e6 or
+//! problem/star_ic_equil_dtfac; 10x more after each pass that halves the change less) are
+//! taken until max(|dE|, |dF|/c) < steady_tol max E; as the step -> infinity the fixed
+//! point is the scheme's own steady solution (closure included).  No pass is made at the
+//! run's dt: runs of any dt start from one state, to steady_tol (test steady_dt).  A
+//! failed pass (or E < 0) is undone and the step shrinks by 1000, down to dt.
 //! With smaller ray storage the change ends in the stored rays' rounding (kRayRound,
 //! 2^-32 of a ray; 0 in a double build): a change below it that a pass no longer halves
 //! is converged too.
-//! A failed pass (or E < 0) is undone and the step shrinks by 1000, down to dt.  The
-//! passes then go on at the run's dt, to the tolerance or until the change contracts by
-//! less than 1/2 per pass: they move the state toward the run's own discrete steady
-//! state, which depends on dt (12-14: holding the large step instead, converged to tol,
-//! dropped order_steady from 1.82/1.89/1.69 to 1.32/1.24/1.13).  The log reports the
-//! large-step residual (the convergence test, steady_tol) and the run's-dt passes' last
-//! change separately (until 12-14 it said "converged" with the latter, ~1e-3, POLESD).
 //! Only E and F change, except the gas internal energy with force_reference = clean or
 //! icr_fmeas; the closure history is dropped afterwards.
 
@@ -59,6 +55,12 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
   const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
   const int ks = indcs.ks, ke = indcs.ke, nmb1 = pmy_pack->nmb_thispack - 1;
   const Real dt0 = pm->dt, cl = c_light;
+  // the pseudo step's unit: the light-crossing time of the domain (sp, cs: of its radii)
+  const auto &ms = pm->mesh_size;
+  const bool rad = pm->use_spherical_polar || pm->use_cubed_sphere;
+  const Real tlc = fmax(ms.x1max - ms.x1min, rad ? 0.0 :
+                        fmax(pm->multi_d ? ms.x2max - ms.x2min : 0.0,
+                             pm->three_d ? ms.x3max - ms.x3min : 0.0))/cl;
   const bool sfb = gas_feedback;
   const int st2 = t2_solve;
   const Real nc0 = vet_ncall;
@@ -77,14 +79,11 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
   cln_vzero = relax;
   t2_solve = VET_T2S_NONE;
   nsub = 1;
-  bool big = true, ok = false;
-  int n2 = 0;
-  Real dbig = -1.0;   // the residual at which the large-step phase converged
-  int ndt = 0;        // passes at the run's dt
-  // icr_fmeas: reach the large step by x10 per pass from dt (the gas solves fail when
+  bool ok = false;
+  // icr_fmeas: reach the full step by x10 per pass from dt (the gas solves fail when
   // started at the top)
   const bool lad = relax && icr_fmeas;
-  Real dp = 0.0, fac = lad ? 1.0 : cln_steady_dtfac, emax = 0.0;
+  Real dp = 0.0, fac = lad ? dt0/tlc : cln_steady_dtfac, emax = 0.0;
   cln_insteady = true;
   auto u0_ = u0;
   DvceArray5D<Real> uo("cln_steady_u", nmb1 + 1, 4, u0.extent(2), u0.extent(3),
@@ -145,7 +144,7 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
   int n = 0;
   Real d = 0.0;
   for (; n < cln_steady_n; ++n) {
-    const Real dtn = big ? fac*dt0 : dt0;
+    const Real dtn = fac*tlc;
     pm->dt = dtn;
     dt_sub = pm->dt;
     if (icr_fmeas) icr_dm_dt = pm->dt;
@@ -163,10 +162,10 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
       cln_have_n = cln_have_c = false;
       if (!qt && global_variable::my_rank == 0) {
         std::printf("<rad_vet> clean_init steady pass %d: solve failed or E < 0 at %.0e "
-                    "dt, undone\n", n, big ? fac : 1.0);
+                    "dt, undone\n", n, fac*tlc/dt0);
       }
-      if (!big || fac <= 1.0) break;
-      fac = fmax(1.0e-3*fac, 1.0);
+      if (fac <= dt0/tlc) break;
+      fac = fmax(1.0e-3*fac, dt0/tlc);
       continue;
     }
     // its largest change of E and F/c over max E
@@ -191,18 +190,15 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
     }
     // (or it no longer halves below the stored rays' rounding: what is left is theirs)
     const bool cv = d < cln_steady_tol || (n > 0 && d < kRayRound && d > 0.5*dp);
-    if (!big) ++ndt;
-    if (!big && (cv || (++n2 > 2 && d > 0.5*dp))) break;
     if (cv && (!lad || fac >= cln_steady_dtfac)) {
-      if (big) dbig = d;
-      big = false;
+      ok = true;
+      break;
     }
     // the icr_fmeas ladder up to its cap; past it (and without it) a pass halving the
     // change less grows the pseudo step 10x: it is short of the slowest relaxation
     // (opaque columns; dt -> infinity is the fixed point)
     if (lad && fac < cln_steady_dtfac) fac = fmin(10.0*fac, cln_steady_dtfac);
-    else if (big && n > 0 && d > 0.5*dp) fac = fmin(10.0*fac, 1.0e30);
-    ok = ok || !big;
+    else if (n > 0 && d > 0.5*dp) fac = fmin(10.0*fac, 1.0e30);
     dp = d;
   }
   cln_insteady = false;
@@ -224,12 +220,11 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
   pm->dt = dt0;
   (void) SetSubsteps(dt0);
   if (!qt && global_variable::my_rank == 0) {
-    std::printf("<rad_vet> clean_init steady: %s after %d passes, large-step residual "
-                "%.3e, then %d passes at the run's dt, last change %.3e (tol %.1e; %.0f "
-                "formal solutions); radiation E %.10e -> %.10e, F/c "
+    std::printf("<rad_vet> clean_init steady: %s after %d passes, last change %.3e (tol "
+                "%.1e; %.0f formal solutions); radiation E %.10e -> %.10e, F/c "
                 "%.4e %.4e %.4e -> %.4e %.4e %.4e (volume sums)\n",
                 ok ? "converged" : "NOT converged",
-                std::min(n + 1, cln_steady_n), dbig, ndt, d, cln_steady_tol,
+                std::min(n + 1, cln_steady_n), d, cln_steady_tol,
                 vet_ncall - nc0, t0[0],
                 t1[0], t0[1]/cl, t0[2]/cl, t0[3]/cl, t1[1]/cl, t1[2]/cl, t1[3]/cl);
     if (!ok) std::printf("CLEAN WARNING clean_init steady: not converged (residual %.3e, "
