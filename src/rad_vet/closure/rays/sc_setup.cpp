@@ -540,7 +540,15 @@ void RadiationVet::ScInit() {
       hs = T.Lattice(r1, indcs.nx1, dx2n(), {1});
     }
     // ray_strip: the slots are read by the shells beside them too, one depth for all
-    const int wst = (cln_strip && !slb) ? ScStripBand(dx2n(), dmin) : 0;
+    // (readers beyond a wedge's theta walls too: the phi cells there, at most half a ring)
+    int wst = 0;
+    if (cln_strip && !slb) {
+      double an = 0.0;
+      wst = ScStripBand(dx2n(), dmin, &an);
+      const double s = std::sin(std::max(std::min(t0, M_PI - t1) - an, 0.0));
+      const double d3 = dx3n(), w3 = (s*d3*M_PI > an*d3) ? an/(s*d3) : M_PI/d3;
+      wst = std::max(wst, static_cast<int>(std::ceil(w3)) + 4 + vgd_xr);
+    }
     // pass 1: the raw band, where pass 0's exact lists would clamp
     for (int pass = 0; pass < 2; ++pass) {
       int nmax = vgd_raw ? std::numeric_limits<int>::max()
