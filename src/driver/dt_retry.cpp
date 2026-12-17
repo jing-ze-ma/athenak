@@ -440,9 +440,7 @@ DtRetry::DtRetry(ParameterInput *pin, Mesh *pm) {
   ngood_req_ = pin->GetOrAddInteger("time", "dt_retry_regrow_hold", 0);
   // <time>/dt_fixed is the driver's dt cap (read only when named); the grow
   // step and the recovery return the cap to it, never above it
-  if (pin->DoesParameterExist("time", "dt_fixed")) {
-    fix_ = pin->GetReal("time", "dt_fixed");
-  }
+  recipe::ReadNamed(pin, "time", "dt_fixed", fix_);
   pk->pradvet->dtr_maxcut = maxcut_;   // (vkick_be_retry bookkeeping)
   std::string vm = pin->GetOrAddString("time", "dt_retry_views", "minimal");
   // clean: the minimal list without the Views the clean scheme (<rad_vet>/scheme =
@@ -479,15 +477,9 @@ DtRetry::DtRetry(ParameterInput *pin, Mesh *pm) {
     // dt_retry_force_redo (read only when named): the forced retry's redo is solved as
     // a failed step's (dtr_redo: clean strict), the twin of a real failure in the tests
     // dt_retry_force_stage, _force_be (read only when named): ForceStage
-    if (pin->DoesParameterExist("time", "dt_retry_force_stage")) {
-      force_stage_ = pin->GetInteger("time", "dt_retry_force_stage");
-    }
-    if (pin->DoesParameterExist("time", "dt_retry_force_be")) {
-      force_be_ = pin->GetBoolean("time", "dt_retry_force_be");
-    }
-    if (pin->DoesParameterExist("time", "dt_retry_force_redo")) {
-      force_redo_ = pin->GetBoolean("time", "dt_retry_force_redo");
-    }
+    recipe::ReadNamed(pin, "time", "dt_retry_force_stage", force_stage_);
+    recipe::ReadNamed(pin, "time", "dt_retry_force_be", force_be_);
+    recipe::ReadNamed(pin, "time", "dt_retry_force_redo", force_redo_);
   }
   if (pin->DoesParameterExist("time", "dt_retry_poison")) {
     poison_ = pin->GetInteger("time", "dt_retry_poison");
@@ -503,12 +495,8 @@ DtRetry::DtRetry(ParameterInput *pin, Mesh *pm) {
     }
   }
   // the cap and the good-cycle count of the straight run (a restart file's dump)
-  if (pin->DoesParameterExist("time", "dt_retry_cap")) {
-    pm->dt_cap = pin->GetReal("time", "dt_retry_cap");
-  }
-  if (pin->DoesParameterExist("time", "dt_retry_ngood_now")) {
-    ngood_ = pin->GetInteger("time", "dt_retry_ngood_now");
-  }
+  recipe::ReadNamed(pin, "time", "dt_retry_cap", pm->dt_cap);
+  recipe::ReadNamed(pin, "time", "dt_retry_ngood_now", ngood_);
   if (pin->DoesParameterExist("time", "dt_retry_count")) {
     g_nretry = pin->GetInteger("time", "dt_retry_count");
   }
