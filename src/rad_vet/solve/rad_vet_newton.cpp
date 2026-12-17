@@ -371,7 +371,7 @@ void RadiationVet::StageOpacity() {
 
 void RadiationVet::PassRows(const SolvePass &p) {
   // after FaceDonor the lateral sums of E_k are its
-  RightHandSide(false, !(p.n > 0 && cln_xd_on));
+  RightHandSide(false, !(p.n > 0 && cln_xd_on), p.n > 0 || !cln_feedback);
   // the first iterate's T from the pass's gas row, then its RHS
   if (p.n == 0 && cln_feedback) {
     NewtonUpdate();   // (X is E_k: E_k and its lateral sums stay)

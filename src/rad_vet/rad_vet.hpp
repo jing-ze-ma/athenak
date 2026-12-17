@@ -578,7 +578,8 @@ class RadiationVet {
   void AdvectiveCoefficients();
   void FirstIterate();
   // beta: CLW_BT, CLW_RE only; lat false: CLW_L holds E_k's lateral sums
-  void RightHandSide(const bool beta = false, const bool lat = true);
+  void RightHandSide(const bool beta = false, const bool lat = true,
+                     const bool faces = true);
   void PreconditionerSetup();
   void Precondition(const int src, const int dst);
   MgLevel GetMgLevel(const int l);

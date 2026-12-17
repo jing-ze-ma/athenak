@@ -70,8 +70,9 @@ static void ParForLb(const char *name, const int nmb1, const int ks, const int k
 //! G = 1 - beta^2/2 (CLW_GM) and B adds the lagged hc kE [(beta^2/2 - beta.a/c) E_k +
 //! 2 beta.y_k] (y_k = F/c of the iterate; the gas eint takes its opposite, CLW_EP), with
 //! beta = v/c (CLW_BT) and hc kP a T^4 (CLW_RE) for the face fluxes (eq. 57).
+//! faces = false: the cells' gas rows only (PassRows' first T), B without its faces
 
-void RadiationVet::RightHandSide(const bool beta, const bool lat) {
+void RadiationVet::RightHandSide(const bool beta, const bool lat, const bool faces) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   int is = indcs.is, ie = indcs.ie;
   int js = indcs.js, je = indcs.je;
@@ -147,7 +148,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
   }
   if (beta) return;
   const bool fsf = x.fsf;   // (face_surface: the faces take E* of the cells' rows)
-  if (!fsf) RhsFaces();
+  if (!fsf && faces) RhsFaces();
   const bool lay = fsf && pmy_pack->pmesh->layered;
   auto rl = lay ? pmy_pack->pmesh->play->Roles() : DvceArray2D<int>();
   const SolveArgs *px = DevArgs(x, 0);
@@ -282,7 +283,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
     // eqr: the exchange via the gas row of the root T, hckp a T^4 - r hcke E =
     // EI - e(T) - sb + (1 - r) hcke E, avoiding the cancellation of two ~ hcke E terms
     // (round-off at h -> infinity exceeds E in opaque cells)
-    const Real sdv = fsf ? 0.0 : SourceDivergence(x, m, k, j, i);
+    const Real sdv = (fsf || !faces) ? 0.0 : SourceDivergence(x, m, k, j, i);
     const Real hes = eso ? x.h*es(m,k,j,i) : 0.0;
     x.w(m,CLW_B,k,j,i) = eqr ?
         x.w(m,CLW_EO,k,j,i) + x.w(m,CLW_EI,k,j,i) + hf - eg - work
@@ -340,7 +341,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
     x.w(m,CLW_SE,k,j,i) = eo + xc + x.h*fl;
     x.w(m,CLW_SG,k,j,i) = fabs(x.w(m,CLW_EI,k,j,i)) + xc;
   });
-  if (fsf) {
+  if (fsf && faces) {
     if (lay) GhostFlush();
     cln_layc = true;   // (layers: constant ghosts, so sub-faces share the coarse row's B)
     GhostDefer(cln_w, CLW_Y, 1, 1);
@@ -352,7 +353,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
       px->w(m,CLW_B,k,j,i) -= SourceDivergence(*px, m, k, j, i);
     });
   }
-  LayerSlopeRHS();   // (every pass: not only the budget passes)
+  if (faces) LayerSlopeRHS();   // (every pass: not only the budget passes)
   MlatMean(CLW_B);
   if (x.feedback) {   // (the gas rows of a group: one)
     MlatMean(CLW_EP);
