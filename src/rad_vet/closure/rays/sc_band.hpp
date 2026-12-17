@@ -41,6 +41,11 @@ struct ScLG {
     return on ? (js - o(m,0)) + floor((t - x2a)/(dx2*o(m,2)) + 0.5)
              : js + floor((t - mb.d_view(m).x2min)/mb.d_view(m).dx2 + 0.5);
   }
+  template <class TB> KOKKOS_INLINE_FUNCTION   // (the same of the columns)
+  Real Kw(const TB &mb, const int m, const int ks, const Real t) const {
+    return on ? (ks - o(m,1)) + floor((t - x3a)/(dx3*o(m,3)) + 0.5)
+             : ks + floor((t - mb.d_view(m).x3min)/mb.d_view(m).dx3 + 0.5);
+  }
   // the band-row / column offset to the global index (0 when off)
   KOKKOS_INLINE_FUNCTION int Sj(const int m, const int js) const {
     return on ? o(m,0) - js : 0;

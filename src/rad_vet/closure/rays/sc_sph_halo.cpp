@@ -204,7 +204,7 @@ void RadiationVet::ScHaloCs(DvceArray5D<Real> &a, const int i0, const int i1,
     ScHalo(a, nv, c0, std::min(c0 + nch - 1, i1), (ws < 0) ? vgd_w : ws, false);
   }
   if (vgd_thmir) {ScThMirCs(a, i0, i1);}
-  if (vgd_thvac) {ScThVacCs(a, i0, i1);}
+  ScVacCs(a, i0, i1);
 }
 
 namespace {

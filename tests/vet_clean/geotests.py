@@ -455,9 +455,13 @@ def wall(c, g, n=16):
 BITS_N = {'cart': 32, 'sp': 32, 'spf': 16, 'cs': 16}
 
 
-def bits_run(c, g, tag, over, **kw):
+# cells across, MeshBlock: blocks smaller than the rays' band
+BITS_B = {'cart': (16, 8), 'sp': (32, 8), 'cs': (16, 8)}
+
+
+def bits_run(c, g, tag, over, n=0, **kw):
     """8 steps of wall's two spheres in tile mode, tiles of half the cells"""
-    e1, n = axes('radial'), BITS_N[g]
+    e1, n = axes('radial'), n or BITS_N[g]
     o, t = geo_keys(g, n), n//2 if g in ('cart', 'sp') else n
     o.update(face_in(c), **{'problem/cyl_n': 2, 'time/nlim': 8, 'time/tlim': 1.0,
                             'time/dt_fixed': 6.25e-5, 'mesh/layout_invariant_mode':
@@ -480,6 +484,16 @@ def bits(c, g):
         m = n if g == 'spf' and k == '3' else n//2
         out['blocks_x' + k] = vett.compare_dirs(
             a, bits_run(c, g, 'x' + k, {'meshblock/nx' + k: m}), last_only=True)[1]
+    if g in BITS_B:
+        # MeshBlocks smaller than the rays' band (cart 17 cells, sp 30): it reaches over the
+        # neighbour block, on cart past the vacuum wall behind it
+        n, m = BITS_B[g]
+        t = {'mesh/layout_tile': m}
+        out['band_past_block'] = vett.compare_dirs(
+            bits_run(c, g, 's1', t, n=n),
+            bits_run(c, g, 's2', dict(t, **{'meshblock/nx2': m, 'meshblock/nx3': m}),
+                     n=n),
+            last_only=True)[1]
     d = bits_run(c, g, 'half', {'time/nlim': 4, 'output9/file_type': 'rst',
                                 'output9/dcycle': 4})
     b = c.run('', 'restart', {'time/nlim': 8, 'output9/dcycle': 1000},

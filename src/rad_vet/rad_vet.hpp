@@ -1220,9 +1220,9 @@ class RadiationVet {
   DvceArray5D<Real> cln_top;
   void ScTopCopy();
   void ScThMirCs(DvceArray5D<Real> &a, const int i0, const int i1);
-  // vet_gd_theta_wall = vacuum: I = 0 entering
+  // vet_gd_theta_wall = vacuum: I = 0 entering; ScVacCs: any vacuum wall (slab too)
   bool vgd_thvac = false;
-  void ScThVacCs(DvceArray5D<Real> &a, const int i0, const int i1);
+  void ScVacCs(DvceArray5D<Real> &a, const int i0, const int i1);
   // exact per-shell lateral halo: vgd_i and vgd_cs carry a ghost band of vgd_w cells,
   // filled shell by shell from the 8 lateral neighbours
   int vgd_w = 0;

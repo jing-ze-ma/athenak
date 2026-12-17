@@ -1988,10 +1988,11 @@
   }
  },
  "geo_bits_cart": {
-  "_about": "on one rank: MeshBlocks along x1 and a restart bitwise; along x2, x3 to the solver's round-off (1e-8 of c E, c = 1e3)",
+  "_about": "on one rank: MeshBlocks along x1 and a restart bitwise; along x2, x3 to the solver's round-off (1e-8 of c E, c = 1e3); band_past_block: 16 x 16 cells in blocks of 8 x 8 against one block, a band of 17 cells (was 7.5e-3)",
   "max": {
    "blocks_x2": 3e-05,
-   "blocks_x3": 3e-05
+   "blocks_x3": 3e-05,
+   "band_past_block": 3e-05
   },
   "equal": {
    "finite": true,
@@ -2004,6 +2005,7 @@
   "equal": {
    "finite": true,
    "restart": 0.0,
+   "band_past_block": 0.0,
    "blocks_x1": 0.0,
    "blocks_x2": 0.0,
    "blocks_x3": 0.0
@@ -2023,6 +2025,7 @@
   "equal": {
    "finite": true,
    "restart": 0.0,
+   "band_past_block": 0.0,
    "blocks_x1": 0.0
   }
  },

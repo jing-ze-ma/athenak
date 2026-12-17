@@ -845,7 +845,10 @@ bool ScOvBuild::Rows(const ScOvShell &gc, const ScOvShell &gu, const DvceArray1D
   }, Kokkos::Min<int>(low), Kokkos::Max<int>(top), nz);
   if (low == -2) {return false;}
   if (low == -3) {
-    ScFatal("ray_foot: a donor or a cell of its slopes is beyond the band");
+    ScFatal("ray_foot: a donor or a cell of its slopes is beyond the band: the swept "
+            "shells nearest the inner wall are too far apart for the lateral cells (more "
+            "cells along x1, a larger x1min, fewer lateral cells; on the cubed "
+            "sphere also larger MeshBlocks)");
   }
   Kokkos::parallel_scan("vet_ov_start", Kokkos::RangePolicy<>(DevExeSpace(), 0, nw),
   KOKKOS_LAMBDA(const int y, int &s, const bool fin) {

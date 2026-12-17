@@ -52,35 +52,46 @@ void ScColR(const bool cub, const DvceArray4D<Real> &tg, const DvceArray4D<Real>
 }  // namespace
 
 //----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::ScThVacCs
-//! \brief vet_gd_theta_wall = vacuum: ln chi, ln S (and beta) of the theta ghost rows
-//! beyond a physical wall (flag 3) = the edge row's (zero gradient)
+//! \fn void RadiationVet::ScVacCs
+//! \brief ln chi, ln S (and beta) of the band cells beyond a vacuum wall of the mesh (sp
+//! vet_gd_theta_wall = vacuum; the Cartesian slab's open x2, x3 faces) = the mesh's edge
+//! cell's (zero gradient).  The wall may lie beyond the neighbour block: a band deeper
+//! than a MeshBlock
 
-void RadiationVet::ScThVacCs(DvceArray5D<Real> &a, const int i0, const int i1) {
+void RadiationVet::ScVacCs(DvceArray5D<Real> &a, const int i0, const int i1) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
-  const int nmb1 = pmy_pack->nmb_thispack - 1;
-  const int wb = vgd_w, nx2 = indcs.nx2;
-  const int c3 = indcs.nx3 + 2*vgd_w;
-  const int c2 = nx2 + 2*wb;
-  const Real t0 = pmy_pack->pmesh->mesh_size.x2min;
-  const Real t1 = pmy_pack->pmesh->mesh_size.x2max;
+  const int nmb1 = pmy_pack->nmb_thispack - 1, wb = vgd_w;
+  const int c2 = indcs.nx2 + 2*wb, c3 = indcs.nx3 + 2*wb;
+  const bool slb = (vgd_slab == 1);
+  auto &msz = pmy_pack->pmesh->mesh_size;
   auto &mbsize = pmy_pack->pmb->mb_size;
   const ScLG lg_ = vgd_lg;
   auto a_ = a;
-  auto wl_ = vgd_wall;
   const int nv = ScDop() ? a.extent_int(1) : 2;   // (a moving gas: + beta)
-  par_for("vet_vgd_thvac_cs", vgd_cur, 0, nmb1, 0, nv - 1, 0, c3 - 1, 0,
-          2*wb - 1, i0, i1,
-  KOKKOS_LAMBDA(const int m, const int c, const int k, const int s, const int i) {
-    const int g = (s < wb) ? s : (s - wb);
-    const int j = (s < wb) ? (wb - 1 - g) : (wb + nx2 + g);
-    if (wl_(m,k,j) < 3) {return;}
-    // the band row next to the wall (the block's edge row with one theta MeshBlock)
-    int je = (s < wb) ? static_cast<int>(lg_.Jw(mbsize, m, wb, t0))
-                      : (static_cast<int>(lg_.Jw(mbsize, m, wb, t1)) - 1);
-    je = (je < 0) ? 0 : ((je > c2 - 1) ? (c2 - 1) : je);
-    a_(m,c,k,j,i) = a_(m,c,k,je,i);
-  });
+  // x2, then x3 (a corner cell ends at the mesh's corner)
+  for (int x = 2; x <= 3; ++x) {
+    const bool two = (x == 2);
+    if (!(two ? (vgd_thvac || (slb && vet_x2open)) : (slb && vet_x3open))) {continue;}
+    const Real t0 = two ? msz.x2min : msz.x3min, t1 = two ? msz.x2max : msz.x3max;
+    const int n = two ? indcs.nx2 : indcs.nx3;
+    par_for("vet_vgd_vac_cs", vgd_cur, 0, nmb1, 0, nv - 1, 0, (two ? c3 : c2) - 1, 0,
+            2*wb - 1, i0, i1,
+    KOKKOS_LAMBDA(const int m, const int c, const int q, const int s, const int i) {
+      const int p = (s < wb) ? s : (s + n);   // (the band row or column)
+      // the mesh's first and last one in the band's index
+      const int e0 = static_cast<int>(two ? lg_.Jw(mbsize, m, wb, t0)
+                                          : lg_.Kw(mbsize, m, wb, t0));
+      const int e1 = static_cast<int>(two ? lg_.Jw(mbsize, m, wb, t1)
+                                          : lg_.Kw(mbsize, m, wb, t1)) - 1;
+      if (p >= e0 && p <= e1) {return;}
+      const int e = (p < e0) ? e0 : e1;
+      if (two) {
+        a_(m,c,q,p,i) = a_(m,c,q,e,i);
+      } else {
+        a_(m,c,p,q,i) = a_(m,c,e,q,i);
+      }
+    });
+  }
 }
 
 //----------------------------------------------------------------------------------------
