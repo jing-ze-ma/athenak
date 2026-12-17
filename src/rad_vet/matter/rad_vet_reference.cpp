@@ -74,6 +74,17 @@ Real RadiationVet::FrefLevelAhead() const {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real FrefAhead
+//! \brief component n of rho a, f, carried on by y (FrefLevelAhead) from rho a_1; a_1 is
+//! not read at y = 0 (it may not exist)
+
+KOKKOS_INLINE_FUNCTION
+Real FrefAhead(const Real f, const Real y, const Real d, const DvceArray5D<Real> &a1,
+               const int m, const int n, const int k, const int j, const int i) {
+  return (y > 0.0) ? f + y*(f - d*a1(m,n,k,j,i)) : f;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FrefLevel
 //! \brief force_reference = wb_level, at the end of each accepted step for the next one
 //! (one reference per step keeps the work split and the ledger exact).
@@ -131,8 +142,8 @@ void RadiationVet::FrefLevel(const bool end) {
     if (row(m) != q % nr) return 0.0;
     const Real d = uh(m,IDN,k,j,i), v = vol(m,k,j,i);
     if (q >= nr) return v*d;
-    const Real f = fr(m,1,k,j,i);   // rho a: the step's radiation force (WriteBack)
-    return v*((y > 0.0) ? f + y*(f - d*a1(m,0,k,j,i)) : f);
+    // (fr 1, rho a: the step's radiation force, WriteBack)
+    return v*FrefAhead(fr(m,1,k,j,i), y, d, a1, m, 0, k, j, i);
   }, rs);
   DvceArray1D<Real> ab("vet_frefla", nr*nx1);
   auto hb = Kokkos::create_mirror_view(ab);
@@ -356,8 +367,7 @@ void RadiationVet::FrefLevelPhi(const bool end) {
                                          size.d_view(m).dx3;
     Real fg = 0.0;
     for (int n = 0; n < 3; ++n) {
-      const Real f = lf(m,n,k,j,i);
-      fg += ((y > 0.0) ? f + y*(f - d*a1(m,n,k,j,i)) : f)*g[n];
+      fg += FrefAhead(lf(m,n,k,j,i), y, d, a1, m, n, k, j, i)*g[n];
     }
     repro::SlotAdd(sl, b, m, k, j, i, d*v);
     repro::SlotAdd(sl, nb + b, m, k, j, i, v*fg/gn);
