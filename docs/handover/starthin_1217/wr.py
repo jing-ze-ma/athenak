@@ -1,0 +1,26 @@
+# one shell at a time, the whole box assembled from a restart file: light pattern (rms over angle) inside / at the walls, push v_r, and at the walls E/J and R by column, R with the stored face sums and with the fluxes by depth that the solve takes
+import sys, os, types, numpy as np; sys.path.insert(0, os.getcwd()); sys.modules.setdefault('h5py', types.ModuleType('h5py')); import star_thin as T, bin_convert
+grid, name, GM = sys.argv[1], sys.argv[2], float(sys.argv[3]); rr = [float(x) for x in sys.argv[4].split(',')]; B = bin_convert.read_binary(grid); s = T.setup(name); g = s.g; A = (slice(g, -g),)*3; sh = [int(s.par['meshblock/nx%d' % q]) for q in (1, 2, 3)]; C = 2.99792458e10
+xf = [[np.array(B['mb_x%df' % q][m], 'f8') if 'mb_x%df' % q in B else np.linspace(B['mb_geometry'][m][2*q-2], B['mb_geometry'][m][2*q-1], sh[q-1]+1) for q in (1, 2, 3)] for m in range(s.nmb)]
+t = s.ch(0, s.m0-2)[0, 0, :2]; print('\n===', name.split('/')[-3], name.split('/')[-1], 'time %.6g' % s.time)
+grp = {}; [grp.setdefault('%.8e' % x[0][0], []).append(m) for m, x in enumerate(xf)]
+for key in sorted(grp, key=float):
+    ms = grp[key]; x1 = xf[ms[0]][0]; rs = [r for r in rr if x1[2] < r < x1[-3]]
+    if not rs: continue
+    r = .5*(x1[1:]+x1[:-1]); I = [int(abs(r-q).argmin()) for q in rs]; ix = sorted(set(i+o for i in I for o in (-1, 0, 1))); t0, p0 = sorted(set(round(xf[m][1][0], 9) for m in ms)), sorted(set(round(xf[m][2][0], 9) for m in ms)); at = {(round(xf[m][1][0], 9), round(xf[m][2][0], 9)): m for m in ms}
+    mos = lambda fn: np.concatenate([np.concatenate([fn(at[a, p])[A][..., ix] for a in t0], 1) for p in p0], 0); c = lambda n, o=None: mos(lambda m: s.ch(m, s.q0+(s.nq if o is None else o)+n)); raw = lambda n: mos(lambda m: np.frombuffer(s.r.get(m*s.size+n*s.cell, s.cell), '<f8').reshape(s.n))
+    x2 = np.concatenate([xf[at[a, p0[0]]][1][(0 if a == t0[0] else 1):] for a in t0]); x3 = np.concatenate([xf[at[t0[0], p]][2][(0 if p == p0[0] else 1):] for p in p0]); J, Jn, E, F1, F2, F3, rho, mr = c(22), c(22, 0), mos(lambda m: s.ch(m, s.m0-1)), c(31), c(23), c(35), raw(0), raw(1); H = [c(6+a)+c(9+a) for a in range(3)]; hp, hm = [c(6+a) for a in range(3)], [c(9+a) for a in range(3)]
+    dm = np.cos(x2[:-1])-np.cos(x2[1:]); dp = np.diff(x3)[:, None]; n3, n2 = J.shape[:2]; w = min(8, n2//8); ins = np.zeros((n3, n2), bool); ins[w:-w, w:-w] = True
+    for i in I:
+        q = ix.index(i); V = (x1[i+1]**3-x1[i]**3)/3*dm*dp; a1, a1u = x1[i]**2*dm*dp, x1[i+1]**2*dm*dp; h = .5*(x1[i+1]**2-x1[i]**2); a2l, a2u, a3 = h*np.sin(x2[:-1])*dp, h*np.sin(x2[1:])*dp, h*np.diff(x2)*np.ones((n3, 1)); dr = x1[i+1]-x1[i]; e = E[..., q]/J[..., q]; tau = .34*rho[..., q]
+        def dep(a, fr, lo, hi, tl, tr):      # RayFaceDepth without area ratios
+            hl, hr, pl, mr_ = H[a][lo], H[a][hi], hp[a][lo], hm[a][hi]; mx = np.maximum(abs(hl), abs(hr)); ej = np.minimum(abs(hl-hr)/np.maximum(mx, 1e-300), 1); u = fr > 0; ee = ej*np.exp(-np.where(u, tl, tr)); fy = (1-ee)*(tr*hl+tl*hr)/(tl+tr)+ee*fr; b = np.expm1(-np.where(u, tl, tr))**2*np.exp(-np.where(u, tr, tl)); return fy+b*(pl+mr_-fy)
+        def R(f1, f1u, f2, f3): return ((a1u*f1u-a1*f1+a2u*np.roll(f2, -1, 1)-a2l*f2+a3*(np.roll(f3, -1, 0)-f3))/V+(J[..., q]-Jn[..., q])/(C*(t[1]-t[0])))*dr/J[..., q]
+        f1, f1u, f2, f3 = F1[..., q], F1[..., q+1], F2[..., q], F3[..., q]; Ra = R(f1, f1u, f2, f3); sc = lambda o: (r[i+o]/x1[i+(o > 0)])**2
+        hh = lambda o: H[0][..., q+o]*r[i+o]**2; d1 = .5*(hh(-1)+hh(0))/x1[i]**2; d1u = .5*(hh(0)+hh(1))/x1[i+1]**2; th = .5*r[i]*np.diff(x2)*tau; tp = .5*r[i]*np.sin(.5*(x2[1:]+x2[:-1]))*dp*tau; Z = np.s_[..., q]
+        fld = lambda a, ax, fr, tt: (lambda hl, pl, tl: (lambda mx, u: (lambda ee: (lambda fy, b: fy+b*(pl+hm[a][Z]-fy))((1-ee)*(tt*hl+tl*H[a][Z])/(tl+tt)+ee*fr, np.expm1(-np.where(u, tl, tt))**2*np.exp(-np.where(u, tt, tl))))(np.minimum(abs(hl-H[a][Z])/np.maximum(mx, 1e-300), 1)*np.exp(-np.where(u, tl, tt))))(np.maximum(abs(hl), abs(H[a][Z])), fr > 0))(np.roll(H[a][Z], 1, ax), np.roll(hp[a][Z], 1, ax), np.roll(tt, 1, ax))
+        g2, g3 = fld(1, 1, f2, th), fld(2, 0, f3, tp); Rb = R(f1, f1u, g2, g3)
+        Fr = C*E[..., q]*H[0][..., q]/J[..., q]; L = .34*Fr/C*r[i]**2/GM; gg = GM/r[i]**2; vr = mr[..., q]/rho[..., q]; z = lambda a: a-a.mean(); o = ~ins
+        print(' r %.4e rho %.1e tau_cell %.1e | light 0.34 F/(c g) %.4f, rms inside %.4f, at walls %.4f (E/shell %.4f %.4f) | v_r mean %+.1e, rms inside %.1e, at walls %.1e, extremes %+.1e %+.1e cm/s' % (r[i], np.median(rho[..., q]), .34*np.median(rho[..., q])*dr, L.mean(), z(L)[ins].std(), z(L)[o].std(), (E[..., q]/E[..., q].mean())[ins].std(), (E[..., q]/E[..., q].mean())[o].std(), vr.mean(), z(vr)[ins].std(), z(vr)[o].std(), vr.min(), vr.max()))
+        si, sj = slice(n3//4, n3-n3//4), slice(n2//4, n2-n2//4); med = np.median(e[si, sj]); K = [0, 1, 2, 3, 5, 8]
+        for lab, pk in (('theta', lambda a, k: np.r_[a[si, k], a[si, -1-k]]), ('phi', lambda a, k: np.r_[a[k, sj], a[-1-k, sj]])): print('     %-5s cols 0 1 2 3 5 8: E/J %s | R face sums x1e3 %s | R by depth x1e3 %s | J/inside %s' % (lab, ' '.join('%.3f' % (pk(e, k).mean()/med) for k in K), ' '.join('%+.2f' % (1e3*pk(Ra, k).mean()) for k in K), ' '.join('%+.2f' % (1e3*pk(Rb, k).mean()) for k in K), ' '.join('%.3f' % (pk(J[..., q], k).mean()/J[si, sj, q].mean()) for k in K)))
