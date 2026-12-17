@@ -103,6 +103,7 @@ void RadiationVet::ScCsCompact() {
   auto cx1f = pmy_pack->pcoord->xx1f;
   const int64_t per_ = vgd_csper;   // n*n1 padded to 16
   auto xf_ = vgd_x1f;
+  const bool strip = cln_strip;
   Kokkos::Timer tsub;
   // (1) read mask (ScCsSweep's geometry; values never matter)
   par_for("vet_vgdcs_rmask", DevExeSpace(), 0, nmb1, ks, ke, js, je, 0, n - 1,
@@ -139,7 +140,7 @@ void RadiationVet::ScCsCompact() {
         }
       }
     };
-    for (int l = 0; l < n1; ++l) {
+    for (int l = 0; l < n1 && !strip; ++l) {   // (ray_strip: the table's reads alone)
       const int i = is + l;
       const Real r = cx1v(m,i);
       const Real zr = r*fabs(mr);

@@ -630,7 +630,7 @@ struct OvRow {
   bool Make(const ScOvShell &gc, const ScOvShell &gu, const int c, const int p,
             const double l, const double rim) {
     constexpr bool dbl = (sizeof(T) == sizeof(double));
-    if (l == 1.0) {   // (the same shell: every cell from itself)
+    if (l == 1.0 && gc.nc == gu.nc) {   // (the same shell: every cell from itself)
       Put(row, 2*c, 1.0, 0.0, 0.0);
       n = 1;
       sum = T(1.0);

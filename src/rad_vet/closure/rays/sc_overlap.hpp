@@ -191,6 +191,28 @@ struct ScOvK {
     if (cf(m,i,1) != 0.0) {x += cf(m,i,1)*Sum(c0 + na(m,i,1));}
     return ScPos(x);   // (a sum of terms >= 0 up to the last bit)
   }
+  //! ray_strip: the row's strips, f(donor, weight, y, z) per entry: the light weight
+  //! times its donor's value at its mean point (y, z) of the donor's index square
+  //! [0, 1]^2 (along j, k), clipped into it: an entry at round-off keeps its light
+  template <class F> KOKKOS_INLINE_FUNCTION
+  void Each(const int c0, const int m, const int i, const F &f) const {
+    for (int t = 0; t < 2; ++t) {
+      if (cf(m,i,t) == 0.0) {continue;}
+      const int c = c0 + na(m,i,t);
+      for (int e = st(c); e < st(c+1); ++e) {
+        const Real a = w(e,0), h = (a > 0.0) ? 1.0/a : 0.0;
+        f(of(e), cf(m,i,t)*a, fmin(fmax(0.5 + w(e,1)*h, 0.0), 1.0),
+          fmin(fmax(0.5 + w(e,2)*h, 0.0), 1.0));
+      }
+    }
+  }
+  //! has row r of a table turned light?
+  KOKKOS_INLINE_FUNCTION
+  bool Turns(const int r) const {
+    bool t = false;
+    for (int e = st(r); e < st(r+1) && !t; ++e) {t = (of(e) >= n0);}
+    return t;
+  }
   // the row's turned light share
   KOKKOS_INLINE_FUNCTION
   Real TurnedW(const int c0, const int m, const int i) const {
@@ -232,6 +254,23 @@ struct ScOvK {
   }
 };
 
+//! one call of ScOvFoot | ScCsOvFoot for shell i from slot iu: its donors c0 .. c1 - 1,
+//! the slot of the turned ones, the index (into the radii) of the donors' and of the
+//! readers' sphere, the shell ig whose light the check adds it to; id: the donors' shell.
+//! ray_strip (face): the turned light in a call of its own (turn), from the slot it is in
+struct ScOvStep {
+  bool face, turn;
+  int c0, c1, it, qu, qr, ig;
+  ScOvStep(const bool face_, const bool inw, const bool turn_, const int i, const int iu,
+           const int id, const int n0, const int nt)
+      : face(face_), turn(turn_), c0(turn ? n0 : 0), c1((face && !turn) ? n0 : nt),
+        it(face ? iu : i), qu(!face ? id : (inw ? (i + 1) : i)),
+        qr(!face ? i : (inw ? i : (i + 1))), ig(face ? i : iu) {}
+  // an entry of the other call (t: turned)
+  KOKKOS_INLINE_FUNCTION
+  bool Other(const bool t) const {return face && t != turn;}
+};
+
 //! the checks' maximum: a NaN stays
 inline double ScOvMax(const double a, const double b) {
   return (a != a || b <= a) ? a : b;
@@ -249,6 +288,54 @@ struct ScOvFull {
            const std::vector<char> &in, std::vector<char> &ok);
   int64_t End(const std::string &what) const;
 };
+
+//! ray_strip: is direction x (any length) in a block or at most a margin beside it?  In
+//! angles: theta, phi | a panel's xi, eta (cs)
+struct ScOvNear {
+  bool cs = false;
+  Real a[3], b[3], c[3];        // the panel's frame
+  Real lo[2], hi[2];            // the block's angles (with the margin, but phi)
+  Real mt = 0.0, mp = 0.0;      // the margin in theta, phi
+  KOKKOS_INLINE_FUNCTION
+  bool operator()(const Real *x) const {
+    if (cs) {
+      const Real z = x[0]*c[0] + x[1]*c[1] + x[2]*c[2];
+      if (!(z > 0.0)) {return false;}
+      const Real xi = atan((x[0]*a[0] + x[1]*a[1] + x[2]*a[2])/z);
+      const Real et = atan((x[0]*b[0] + x[1]*b[1] + x[2]*b[2])/z);
+      return xi > lo[0] && xi < hi[0] && et > lo[1] && et < hi[1];
+    }
+    const Real s = sqrt(x[0]*x[0] + x[1]*x[1]), t = atan2(s, x[2]);
+    if (!(t > lo[0] && t < hi[0])) {return false;}
+    const Real st = fmax(sin(t), 1.0e-30);   // (near a pole: every phi)
+    Real f = atan2(x[1], x[0]) - 0.5*(lo[1] + hi[1]);
+    f -= 2.0*M_PI*Kokkos::round(f/(2.0*M_PI));
+    return fabs(f) < 0.5*(hi[1] - lo[1]) + fmax(mp, mt/st);
+  }
+};
+
+//! ray_strip: does the light along v to the cell at u (unit vectors), through a shell of
+//! radius ratio lam, pass b?  On the pass that the cell reads in, on both next to mu = 0;
+//! h: a cell's width (the path is looked at every h/2)
+KOKKOS_INLINE_FUNCTION
+bool ScOvPasses(const ScOvNear &b, const Real *u, const Real *v, const Real lam,
+                const Real h) {
+  const Real mu = u[0]*v[0] + u[1]*v[1] + u[2]*v[2];
+  for (int up = 0; up < 2; ++up) {
+    if (up ? (mu < -h) : (mu > h)) {continue;}
+    // the far face's radius and the way back to the near face, or (turned light) to the
+    // upper one
+    const Real r = up ? lam : 1.0, p2 = lam*lam*(1.0 - mu*mu);
+    const Real s = !up ? (mu + sqrt(mu*mu + lam*lam - 1.0)) :
+                   fmax((p2 < 1.0 - 2.0*h) ? (lam*mu - sqrt(1.0 - p2)) : 2.0*lam*mu, 0.0);
+    const int n = 1 + static_cast<int>(2.0*s/h);
+    for (int q = 0; q <= n; ++q) {
+      const Real t = s*q/n, x[3] = {r*u[0] - t*v[0], r*u[1] - t*v[1], r*u[2] - t*v[2]};
+      if (b(x)) {return true;}
+    }
+  }
+  return false;
+}
 
 //! the sweep's plain shells (sc_overlap_sweep.cpp)
 struct ScOvRays {
@@ -275,13 +362,42 @@ struct ScOverlap {
   double lmx = 1.0;                       // the shells' largest ratio
   bool lat = false;                       // the ratios: a lattice, not the shells' own
   double hsf = 1.0;                       // the lattice's step times this
+  // ray_strip: the tables between the two FACES of a shell, r the mesh's x1 faces (one
+  // more than shells).  Pass p's readers of shell i: its far face (0 the lower, 1 the
+  // upper one); donors: its near face, turned light its upper face's inward light.  A 2:1
+  // interface is one radius: its table has the ratio 1 and is a step of its own between
+  // the two shells (rows at T.sh + (nt + q) nc), no shell's na
+  // During pass p the sweep's slot s holds the light on shell s's far face, so shell i
+  // reads the slot i + 1 (inward) or i - 1 (outward).  Its turned light is read with the
+  // inward rows, from the same slot i + 1 (ScOvFoot's turn): tc lists the outward rows
+  // that have some, by level lv and the lower one a of the shell's two tables (as, -1:
+  // none, by the mesh's shell), in tc from to[lv nk + a], increasing codes (less na)
+  bool face = false;
+  std::vector<int> as, to;
+  DvceArray1D<int> tc;
+  std::string Turned(const std::vector<int> &lf, const int n1, const int nc,
+                     const int per, const int n);
+  // the cells beside a block that the light reaches through it: readers too, so that the
+  // block walks every strip that crosses one of its cells.  Their rows come after the own
+  // ones: the one of cell rim(l,d,t) = k c2 + j of column l's band (-1: no more), t <
+  // nrim, has the code (rb(m,1) + t) n + d on block m, l = rb(m,0)
+  int nrim = 0;
+  DvceArray3D<int> rim;
+  DvceArray2D<int> rb;
+  void Rims(const DvceArray2D<int> &cl, const DvceArray3D<Real> &uv,
+            const std::vector<ScOvNear> &at, const DvceArray2D<Real> &dir, const int n,
+            const double lmax, const double h, const int c2);
+  void RimRows(const std::vector<int> &col, const std::vector<int> &sh, const int nkj,
+               const int n);
+  double wface = 0.0;                     // how far a shell's two tables miss its ratio
   bool sw = false;                        // the mixed rows' surface moments (FootSurf)
   int sq = 0;                             // their true-sphere quadrature (ScOvBuild::sq)
   std::vector<char> use;                  // (level along x1, table): read by a shell
   DvceArray3D<int> na[2];                 // ScOvK's
   DvceArray3D<Real> cf[2];
   DvceArray1D<int> sh;                    // (block): from its codes to its column's
-  DvceArray2D<int> mc;                    // (level along x1, column): block | -1
+  DvceArray2D<int> mc;                    // (level along x1, column): block | -1 (cs: a
+                                          // column per block)
   DvceArray1D<int> st[2], of[2];   // row starts; donor per entry
   DvceArray1D<int64_t> dl[2];      // donors (codes below nx n)
   // (donor): d, k, j, column from bits 0, 10, 24, 38; 60 its neighbours have its branch
@@ -299,8 +415,9 @@ struct ScOverlap {
   ScOvRays ry;
   // (pass, level along x1) the level's donors (ScOvFoot), and how many
   // (-1: not made yet)
-  std::vector<DvceArray1D<int>> dlv[2];
-  std::vector<int> dln[2];
+  // (2: ray_strip's turned ones, 1 then the direct ones alone)
+  std::vector<DvceArray1D<int>> dlv[3];
+  std::vector<int> dln[3];
   // a layered mesh's 2:1 interfaces (sc_overlap_layer.cpp): tables nt ..; their donors:
   // the last nl of the shell before's
   int nt = 0, nl[2] = {0, 0};             // tables at the shells' ratios; donors

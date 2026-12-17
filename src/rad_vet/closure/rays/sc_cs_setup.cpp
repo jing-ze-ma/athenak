@@ -260,6 +260,7 @@ void RadiationVet::ScCsInit() {
         wneed = std::max(wneed, static_cast<int>(std::ceil(a/(rlo*dmin))) + 3 + vgd_xr);
       }
     }
+    if (cln_strip) {wneed = ScStripBand(h, dmin) + 1;}
 #if MPI_PARALLEL_ENABLED
     MPI_Allreduce(MPI_IN_PLACE, &wneed, 1, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
 #endif

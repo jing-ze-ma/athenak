@@ -536,7 +536,18 @@ void RadiationVet::ScInit() {
     if (!slb && vgd_nb1 == 1) {   // (else every shell: full band)
       std::vector<double> r1;
       for (int l = lo1(0); l <= indcs.ie; ++l) {r1.push_back(x1v_h(0,l));}
-      hs = ScOverlap().Lattice(r1, indcs.nx1, dx2n(), {1});
+      ScOverlap T;
+      hs = T.Lattice(r1, indcs.nx1, dx2n(), {1});
+    }
+    // ray_strip: the slots are read by the shells beside them too, one depth for all
+    // (readers beyond a wedge's theta walls too: the phi cells there, at most half a ring)
+    int wst = 0;
+    if (cln_strip && !slb) {
+      double an = 0.0;
+      wst = ScStripBand(dx2n(), dmin, &an);
+      const double s = std::sin(std::max(std::min(t0, M_PI - t1) - an, 0.0));
+      const double d3 = dx3n(), w3 = (s*d3*M_PI > an*d3) ? an/(s*d3) : M_PI/d3;
+      wst = std::max(wst, static_cast<int>(std::ceil(w3)) + 4 + vgd_xr);
     }
     // pass 1: the raw band, where pass 0's exact lists would clamp
     for (int pass = 0; pass < 2; ++pass) {
@@ -571,7 +582,7 @@ void RadiationVet::ScInit() {
           auto cells = [&](const double a) {
             return static_cast<int>(std::ceil(slb ? a*tsl : a/(rlo*dmin))) + 2 + vgd_xr;
           };
-          const int wl = cells(std::max(ain, aout));
+          const int wl = (wst > 0) ? wst : cells(std::max(ain, aout));
           wneed = std::max(wneed, wl);
           // (several MeshBlocks along x1: shell l's depth over every block, all ranks)
           vgd_wsh[l] = std::max(vgd_wsh[l], std::min(wl, nmax));
@@ -607,7 +618,7 @@ void RadiationVet::ScInit() {
       // several MeshBlocks along x1, x1 periodic slab (the exit shells' bands are read
       // by the next pass), a table's reads near the poles: every shell at the full band,
       // the x1 ghosts too
-      if (vgd_nb1 > 1 || (slb && vet_x1per) || vgd_gband) {
+      if (vgd_nb1 > 1 || (slb && vet_x1per) || vgd_gband || (cln_strip && !slb)) {
         vgd_wsh.assign(c1, vgd_w);
         vgd_wsi = vgd_wsh;
         vgd_wso = vgd_wsh;
