@@ -429,9 +429,13 @@ def warnings(txt):
 def radwave_root(prat, kappa, c, nmu=4, nphi=8, gamma=5.0/3.0):
     """Linear radiation-acoustic wave of wavelength 1 in a uniform gas (rho = T = 1, ideal
     gas, P_rad/P_gas = prat, grey absorption kappa, true c), perturbations exp(i(kx - w
-    t)). The gas + moment system as the clean scheme discretises it: the face flux is the
-    comoving F0 = F - (4/3) E0 v, and the closure is the vet_sc one, P1 = E1/3 + q T1,
-    with q from the static formal solution on the code's double-Gauss(nmu) x nphi rays.
+    t)). The gas + moment system of the scheme: the force and the exchange take the
+    comoving F0 = F - (4/3) E0 v, the time derivative is the lab flux F's (the radiation's
+    inertia), and the closure is the rays' own, P1 = E1/3 + q T1 + r v1, q and r from the
+    linear transfer equation along the code's double-Gauss(nmu) x nphi rays with its time
+    derivative and the moving gas's source (the radiation's viscosity).  The root of the
+    system without these three terms starts an iteration over omega; they change it by up
+    to 7 % at c = 10, by 2e-4 at c = 1000 in the suite's cases.
     Returns (omega, arad, eig), eig = the <problem>/radwave_eig_* keys of the acoustic
     root (the right-going root whose phase speed is nearest the gas / mixture speeds)."""
     k, ar = 2.0*np.pi, 3.0*prat
@@ -440,17 +444,23 @@ def radwave_root(prat, kappa, c, nmu=4, nphi=8, gamma=5.0/3.0):
     mu = np.concatenate([h*0.5*(xg + 1.0) for h in (1.0, -1.0)])
     # each ring's nphi azimuths have the same mu along x
     w = np.tile(0.25*wg, 2)
-    j0, j2 = [np.sum(w*mu**n/(kappa + 1j*k*mu)) for n in (0, 2)]
-    q = kappa*b*(j2 - j0/3.0)
     ik, g1 = 1j*k, gamma - 1.0
-    L = np.zeros((5, 5), dtype=complex)   # d/dt (rho, v, T, E, F0) = L (...)
-    L[0, 1] = -ik
-    L[1, 0], L[1, 2], L[1, 4] = -ik, -ik, kappa/c
-    L[2, 1], L[2, 2], L[2, 3] = -ik*g1, -g1*c*kappa*b, g1*c*kappa
-    L[3, 1], L[3, 2], L[3, 3], L[3, 4] = -ik*4.0*e0/3.0, c*kappa*b, -c*kappa, -ik
-    L[4, 2], L[4, 3], L[4, 4] = -ik*c*c*q, -ik*c*c/3.0, -c*kappa
-    lam, vec = np.linalg.eig(L)
-    om = 1j*lam
+
+    def modes(om):   # omega and the eigenvectors, the rays at om (None: start system)
+        s = kappa + 1j*k*mu - (0.0 if om is None else 1j*om/c)
+        j0, j1, j2, j3 = [np.sum(w*mu**n/s) for n in range(4)]
+        L = np.zeros((5, 5), dtype=complex)   # d/dt (rho, v, T, E, F0) = L (...)
+        L[0, 1] = -ik
+        L[1, 0], L[1, 2], L[1, 4] = -ik, -ik, kappa/c
+        L[2, 1], L[2, 2], L[2, 3] = -ik*g1, -g1*c*kappa*b, g1*c*kappa
+        L[3, 1], L[3, 2], L[3, 3], L[3, 4] = -ik*4.0*e0/3.0, c*kappa*b, -c*kappa, -ik
+        L[4, 2], L[4, 3], L[4, 4] = -ik*c*c*kappa*b*(j2 - j0/3.0), -ik*c*c/3.0, -c*kappa
+        if om is not None:
+            L[4, 1] = -ik*c*4.0*kappa*e0*(j3 - j1/3.0)
+            L[4] -= 4.0*e0/3.0*L[1]
+        lam, vec = np.linalg.eig(L)
+        return 1j*lam, vec
+    om, vec = modes(None)
     ptot = 1.0 + e0/3.0
     bet = 1.0/ptot
     cmix = np.sqrt((bet + (4.0 - 3.0*bet)**2*g1/(bet + 12.0*g1*(1.0 - bet)))*ptot)
@@ -458,6 +468,12 @@ def radwave_root(prat, kappa, c, nmu=4, nphi=8, gamma=5.0/3.0):
     dist = [np.inf if x.real <= 0 else max(lo - x.real/k, x.real/k - hi, 0.0) +
             1e-12*abs(x.imag) for x in om]
     i = int(np.argmin(dist))
+    for _ in range(100):
+        last = om[i]
+        om, vec = modes(last)
+        i = int(np.argmin(np.abs(om - last)))
+        if abs(om[i] - last) <= 1e-13*abs(last):
+            break
     v = vec[:, i]/vec[0, i]
     v[4] += 4.0*e0*v[1]/3.0             # the lab F = F0 + (4/3) E0 v
     eig = {}
