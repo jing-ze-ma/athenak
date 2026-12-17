@@ -1,0 +1,414 @@
+[LOG_CAT_SBGP] libnuma.so: cannot open shared object file: No such file or directory
+[LOG_CAT_SBGP] Failed to dlopen libnuma.so. Fallback to GROUP_BY_SOCKET manual.
+[LOG_CAT_SBGP] libnuma.so: cannot open shared object file: No such file or directory
+[LOG_CAT_SBGP] Failed to dlopen libnuma.so. Fallback to GROUP_BY_SOCKET manual.
+[LOG_CAT_SBGP] libnuma.so: cannot open shared object file: No such file or directory
+[LOG_CAT_SBGP] Failed to dlopen libnuma.so. Fallback to GROUP_BY_SOCKET manual.
+[LOG_CAT_SBGP] libnuma.so: cannot open shared object file: No such file or directory
+[LOG_CAT_SBGP] Failed to dlopen libnuma.so. Fallback to GROUP_BY_SOCKET manual.
+### NOTE: parameter 'verbose' in block 'rad_vet' is absent from the input: added from the command line (= 1)
+Mesh: radial geometric head: 23 cells below x1min = 1.6851e+12, ratio 1.05724, depth 5.56e+11, inner face 1.1291e+12, top head cell 1.22527e+10, bottom 4.16915e+10
+
+Root grid = 1 x 2 x 4 MeshBlocks
+Total number of MeshBlocks = 8
+Number of logical  levels of refinement = 2 (3 levels total)
+Number of physical levels of refinement = 0 (1 levels total)
+Number of parallel ranks = 4
+  Rank = 0: 2 MeshBlocks, cost = 2
+  Rank = 1: 2 MeshBlocks, cost = 2
+  Rank = 2: 2 MeshBlocks, cost = 2
+  Rank = 3: 2 MeshBlocks, cost = 2
+Load Balancing:
+  Maximum normalized cost = 1, Average = 1
+<hydro> dual_energy 0 (eta 0.001, slots -1,-1) floor_pay rad_column fofc_retest 1 floor_audit 1
+MLAT merged lateral cells: 1 shell(s): x1v < 1.6851e+12 f 2; mom radial, rad fine
+rad_vet: vet_scatter on, the ma form, J of the relaxed source, table split kappa_e = const (kappa_e 0.34, floor 1e-05, sigma_T/m_u 0.40062, code units)
+<rad_vet> floorcap: rho < 1e-14: |v| <= 3e+07 (0 = no cap), T <= T_rad, clipped KE -> E_rad
+<rad_vet>/c_light = 2.99792e+10 [code] ; <units> implies 2.99792e+10 (c in code velocity), rel. diff 0
+<rad_vet>/arad = 3.26704e-47 [code] ; <units> implies 3.26704e-47 (a_rad T_unit^4 / p_unit), rel. diff 2.35327e-07
+<rad_vet>/temp_unit_kelvin = 8.10636e-09 [code] ; <units> implies 8.10636e-09 (K per code temperature), rel. diff 5.71744e-08
+<rad_vet>/rho_unit_cgs = 1 [code] ; <units> implies 1 (g/cm^3 per code density), rel. diff 0
+<rad_vet>/kappa_unit = 1 [code] ; <units> implies 1 (code opacity per cm^2/g), rel. diff 0
+<rad_vet>: transport=implicit (3-D) implicit_cfl=-1 marshak_q=0.5
+         x1 boundaries: min=1 max=0 (0 marshak, 1 flux, 2 reflect, 3 periodic) flux_min=1.54724e+14 flux_max=0
+<rad_vet> time2_auto_be=16: after a stage fallback the next 1, 2, 4, ... 16 steps take the backward-Euler redo path at once
+<rad_vet> time_scheme=sdirk2 (g=0.292893; first step, restarts without the slope and failed stages take backward Euler)
+<rad_vet>: spherical-polar wedge (implicit with areas/volumes/face distances from Coordinates (stretched radial grid)
+<rad_vet>: c=2.99792e+10 closure=sc
+         kappa_p=0 kappa_e=0 kappa_f=0 kappa_s=0 coupling=true gas_feedback=true arad=3.26704e-47
+         opacity=table force_reference=wb_arad temp_unit_kelvin=8.10636e-09 rho_unit_cgs=1
+star_vet: IC column T(rho,eint)/T_col - 1: max 4.44089e-16 at r = 1.41433e+12 (star_ic_eint_from_t = true)
+star_vet: column inside the tables: log10 rho -18.4437 .. -2.10831, log10 T 4.33189 .. 6.76529
+<rad_vet> force_reference_work = auto -> split
+star_vet: star_ic_balance_t = newton: the column's rows: max |RE| -0.0461294 (r 6.43529e+12), max |HSE| 0.142598 (r 6.43529e+12)
+star_vet: star_ic_balance_t = newton: 4 iterations, max |R| 9.11271e-13 (RE row, cell 157); anchor T x 1 rho x 1, wall rho x 1.02898 T x 1.00918
+star_vet: star_ic_balance_t = newton (pin anchor): max |dln T| 0.0442915, max |dln rho| 0.220202 below the anchor
+star_vet: star_ic_balance_t = diffusion: 41 cells above the anchor to the taper top; anchor cell 219 (r 6.47955e+12, tau_R from the top 3), 4 sweeps (last change 9.11271e-13); max |rho/rho_col - 1| 0.246329 at r 2.31764e+12, max |T/T_col - 1| 0.045287 at r 2.14933e+12; wall rho 1.02898 T 1.00918 x the column's
+star_vet: mlt_ramp auto (start auto, time auto) from mlt_flux_frozen = false: NO ramp: start = -1 s (-1.15741e-05 d), time = 0 s (0 d)
+star_damp: layer r_in .. r_in + 5.56e+11 (23 cells), gmax 6.51e-05
+star_vet: GM = 7.40338e+27, F_in = 1.54724e+14, tau(r_in) = 1.61765e+08, r_int (tau = 1) = 6.52535e+12, r_top = 5.63216e+13, sponge rate = 0 above r = 6.52547e+12
+star_vet: star_seed_band = n2: sigma_max (all cells below r_int) = 2.95469e-05 /s (1/sigma 0.391719 d); runs with sigma >= 0.3 sigma_max (gaps <= 2 closed):
+  run r/r_int 0.662702 - 0.871736 (41 cells), peak 1/sigma 0.391719 d at r/r_int 0.808428
+  run r/r_int 0.972773 - 0.986199 (3 cells), peak 1/sigma 0.502139 d at r/r_int 0.986199  [< star_seed_n2_nmin cells: discarded]
+star_vet: star_seed_band = n2 BAND r 4.29482e+12 .. 5.7275e+12 (r/r_int 0.658176 - 0.877731, r_int 6.52535e+12), 41 cells 160..200; peak at r/r_int 0.808428: sigma 2.95469e-05 /s, 1/sigma 0.391719 d, T 144053 K, Gamma1 1.35034, H_p/r 0.125811; pi r/H_p 24.9707, l_8 180.467 (8 cells per wavelength, min dx_lat/r 0.00435204) -> l_lo 6, l_hi 24
+star_vet: seed = real spherical harmonics l 6..22 (493 terms, all m), amplitude 0.001 (eint), r 4.29482e+12 .. 5.7275e+12, rng 1234
+<time> dt_retry on: fac 0.5 max 8 ngood 0 grow 2 views minimal cap -1
+--- defaults ---
+  <hydro>/wellbalance_dynamic = true (default on a fresh sp star start)
+  <hydro>/wb_x1 = true (default on a fresh sp star start)
+  <hydro>/wb_option = polytropic (default with wellbalance_dynamic)
+  <rad_vet>/force_reference = wb_level (default on a fresh star start)
+  <problem>/star_nfine = 262144 (default on a fresh star start)
+  <problem>/star_bc_outer = outflow (default on a fresh star start)
+  <problem>/user_srcs = true (default on a fresh star start)
+  <problem>/user_hist = true (default on a fresh star start)
+  <rad_vet>/steady_init = steady (default on a fresh star start)
+  <rad_vet>/steady_tol = 1.0e-8 (default on a fresh star start)
+  <rad_vet>/e_floor = 1.0e-4 (default on a fresh star start)
+  <problem>/star_grid_dump = true (default on a fresh star start)
+  <problem>/star_ic_balance = true (default on a fresh star start)
+  <problem>/star_ic_balance_t = newton (default on a fresh star start)
+  <rad_vet>/implicit_bc_x1min = flux (default on a fresh star start)
+  <hydro>/dfloor_keep_velocity = true (default on a fresh star start)
+  <hydro>/floor_from_ekin = true (default on a fresh star start)
+  <time>/cfl_number = 0.3 (the default of a fresh clean VET run)
+  <time>/evolution = dynamic (the default of a fresh clean VET run)
+  <time>/integrator = rk2 (the default of a fresh clean VET run)
+  <mesh>/nghost = 3 (the default of a fresh clean VET run)
+  <hydro>/rsolver = hllc (the default of a fresh clean VET run)
+  <mesh>/layout_invariant = true (default; fresh, restart)
+  <hydro>/etotgrav = true (default where supported)
+  <hydro>/split_c2p_once = true (default, fresh start and restart)
+  <hydro>/wall_wb_onesided = true (default with wellbalance_dynamic + wb_x1, fresh start and restart; acts at closed / reflecting x1 walls)
+  <hydro>/am_transport = true (default on the spherical-polar mesh; set it false to switch the angular-momentum transport correction off)
+  <rad_vet>/vet_gd_gl_nmu = 7, vet_gd_gl_nphi = 18, stagger (default on 3-D spherical polar)
+  <time>/dt_retry = true (default)
+--- end defaults ---
+--- keys that differ from the default (file | cmdline | restart) ---
+  rad_vet/temp_unit_kelvin = 8.1063567271e-09 (default 1) file
+  rad_vet/implicit_flux_x1min = 1.5472441287e14 (default 0) file
+  rad_vet/wb_level_nbin = 512 (default 535) file
+  hydro/eos = general (default ideal) file
+  hydro/dfloor = 3.6e-19 (default 1.1754943508222875e-38) file
+  hydro/pfloor = 1.0e-12 (default 1.1754943508222875e-38) file
+  hydro/vceil = 3.0e8 (default 0) file
+  hydro/tfloor = 123359972487.0939 (default 1.1754943508222875e-38) file
+  hydro/wb_rmax = 7.504290e+12 (default 0) file
+  time/nlim = 10 (default -1) cmdline
+  mesh/use_spherical_polar = true (default false) file
+  mesh/use_grid_stretch_r = true (default false) file
+--- end (12 keys) ---
+MLAT init: 0 non-uniform gas groups, 0 non-uniform radiation groups -> state kept
+<rad_vet> wb_level bins: x1 shells
+<rad_vet> ray cut: no ray band or tables below shell 39 (head 23 + ray_cut_pad 16; the state's lowest shell with rays 213)
+<rad_vet> vet_gd direction set: 126 directions; moment errors |sum w - 1| 6.66134e-16, |sum w n| 1.99493e-17, |sum w nn - I/3| 2.77556e-16 (rotated 1.11022e-16), 4th-moment anisotropy 2.498e-16 (rotated 1.11022e-16)
+<rad_vet> vet_gd: exact per-shell lateral halo, band 60 cells (needed 60), per-shell depth mean 55.6262
+<rad_vet> vet_gd_band_ring: compact intensities 17.8693 GB + 3 band slots 0.371976 GB on rank 0
+<rad_vet> vet_gd: ragged per-shell band intensity array 18.2413 GB on rank 0 (dense band 67.0797 GB)
+<rad_vet> vet_gd: global-direction SC closure on the sp wedge, product GL7x18 staggered (126 directions); z-rotation every 0.000000 in time (0 = fixed), first angle 0; rank 0 wall ghost columns 52320, direction maps exact 2842560 of 6592320 (the rest: nearest direction)
+<rad_vet> vet_gd_wall_flux: the light through the walls comes back, donor sums held to 7.8719e-12 (6300 wall points)
+<rad_vet> mem_arena: 18.2305 GB of solver and hydro scratch over the intensities (arena 24.4464 GB: rays 24.4464, solver 15.2962)
+CLEAN ray cut cycle 0 shell -1 -> 213 (rays alone from 534)
+<rad_vet> ray_foot pass 0: rows 2064384 in 2 columns of blocks, donors 3.81439 per row (at most 6), made with two doubles 9542, 226.018 MiB; donor cells 1842834 + turned 0 + across interfaces 0
+<rad_vet> ray_foot pass 1: rows 2064384 in 2 columns of blocks, donors 4.35735 per row (at most 23), made with two doubles 245958, 255.949 MiB; donor cells 2078982 + turned 281536 + across interfaces 0
+<rad_vet> ray_foot = overlap: 1 tables (the shells' own ratios; largest ratio - 1 0.00687755), 481.967 MiB; cover before scaling 5.00711e-14, facet slopes dropped 0 | narrowed 0 (ranks' shells x directions), work arrays 54.028 MiB, built once in 1.63444 s (inside the first sweep)
+<rad_vet> ray_foot table 0: donors read in full 16515072 of 16515072; checked 16515072, of them not in full 0, worst 4.74042e-14 of its area, 7.1993e-16 of a cell
+<rad_vet> vet_gd_halo_exact lists made in groups of 1 shells (pool 143.042 MB per rank)
+<rad_vet> clean_halo_direct: ON, rank 0 copies 821760 ghosts, sends 860280 cells, receives 860280 in 2 messages; on-rank ghosts by depth 273920 547840 821760
+<rad_vet> face_in: cycle 0, 0 of 70123520 cells (0.00e+00)
+CLEAN cycle 0 t2s 0 it 12 (sum 69) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 0 nan 0 eint 0 ray S 0
+HRFLUX thin share cycle 0 radial momentum added 1.376043e+34 |.| 1.382410e+34 (h 8.771465e+01) L_z to the rings 5.835712e+41
+HRFLUX face_f cycle 0 gas force 4.7486010983e+36 3.9074385192e+19 3.9439234908e+21
+HRFLUX books cycle 0 res_E -3.525e-17 res_p 9.922e-01 2.724e-14 1.668e-03
+<rad_vet> face_in: cycle 0, 312 of 70123520 cells (4.45e-06)
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0 dKE 0 (erg, to E_rad) momentum removed |dp| 0 dL_z 0
+<rad_vet> clean_init steady pass 0: max(|dE|, |dF|/c)/max E = 6.385e-03
+<rad_vet> face_in: cycle 0, 312 of 70123520 cells (4.45e-06)
+CLEAN cycle 0 t2s 0 it 14 (sum 88) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 0 nan 0 eint 0 ray S 0
+HRFLUX thin share cycle 0 radial momentum added -4.195267e+31 |.| 2.998422e+33 (h 8.771465e+02) L_z to the rings 2.091092e+40
+HRFLUX face_f cycle 0 gas force 4.7486012579e+36 4.7649229553e+19 1.3915607505e+21
+HRFLUX books cycle 0 res_E -2.623e-16 res_p -1.721e-03 4.545e-13 4.399e-04
+<rad_vet> face_in: cycle 0, 34652 of 70123520 cells (4.94e-04)
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0 dKE 0 (erg, to E_rad) momentum removed |dp| 0 dL_z 0
+<rad_vet> clean_init steady pass 1: max(|dE|, |dF|/c)/max E = 4.775e-08
+<rad_vet> face_in: cycle 0, 34652 of 70123520 cells (4.94e-04)
+CLEAN cycle 0 t2s 0 it 14 (sum 151) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 0 nan 0 eint 0 ray S 0
+HRFLUX thin share cycle 0 radial momentum added 3.157690e+31 |.| 1.195164e+33 (h 8.771465e+03) L_z to the rings 8.215464e+38
+HRFLUX face_f cycle 0 gas force 4.7486028765e+36 -1.4579401845e+19 6.6194294994e+19
+HRFLUX books cycle 0 res_E 2.113e-16 res_p 3.443e-03 -2.212e-11 6.249e-04
+<rad_vet> face_in: cycle 0, 44268 of 70123520 cells (6.31e-04)
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0 dKE 0 (erg, to E_rad) momentum removed |dp| 0 dL_z 0
+<rad_vet> clean_init steady pass 2: max(|dE|, |dF|/c)/max E = 4.774e-07
+<rad_vet> face_in: cycle 0, 44268 of 70123520 cells (6.31e-04)
+CLEAN cycle 0 t2s 0 it 74 (sum 448) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 0 nan 0 eint 0 ray S 0
+HRFLUX thin share cycle 0 radial momentum added -1.976196e+32 |.| 1.852122e+33 (h 8.771465e+04) L_z to the rings 1.330732e+38
+HRFLUX face_f cycle 0 gas force 4.7486196613e+36 2.5132402319e+19 1.1756830539e+19
+<rad_vet> face_in: cycle 0, 45532 of 70123520 cells (6.49e-04)
+<rad_vet> clean_init steady pass 3: max(|dE|, |dF|/c)/max E = 4.771e-06
+<rad_vet> face_in: cycle 0, 45532 of 70123520 cells (6.49e-04)
+CLEAN NOTE cycle 0 t2s 0: 1 of 4 linear solves at solver_maxit 200 (the last |r| 5.066e+00, tol 1.177e+05) went on from their iterate: converged after 723 iterations
+CLEAN cycle 0 t2s 0 it 160 (sum 723) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 1
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 48452 nan 0 eint 52264 ray S 0
+HRFLUX thin share cycle 0 radial momentum added -1.807605e+33 |.| 1.629241e+34 (h 8.771465e+05) L_z to the rings 1.187063e+38
+HRFLUX face_f cycle 0 gas force 4.7487999020e+36 -7.0325528842e+18 1.5393311560e+19
+<rad_vet> face_in: cycle 0, 52876 of 70123520 cells (7.54e-04)
+<rad_vet> clean_init steady pass 4: max(|dE|, |dF|/c)/max E = 4.743e-05
+<rad_vet> face_in: cycle 0, 52876 of 70123520 cells (7.54e-04)
+CLEAN NOTE cycle 0 t2s 0: 3 of 4 linear solves at solver_maxit 200 (the last |r| 6.564e+00, tol 1.183e+05) went on from their iterate: converged after 781 iterations
+CLEAN cycle 0 t2s 0 it 181 (sum 781) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 3
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 614922 nan 0 eint 793396 ray S 0
+HRFLUX thin share cycle 0 radial momentum added -1.656223e+34 |.| 1.495416e+35 (h 8.771465e+06) L_z to the rings 1.091598e+38
+HRFLUX face_f cycle 0 gas force 4.7505747401e+36 9.8540469871e+18 8.8486018545e+18
+<rad_vet> face_in: cycle 0, 54156 of 70123520 cells (7.72e-04)
+<rad_vet> clean_init steady pass 5: max(|dE|, |dF|/c)/max E = 4.487e-04
+<rad_vet> face_in: cycle 0, 54156 of 70123520 cells (7.72e-04)
+CLEAN NOTE cycle 0 t2s 0: 2 of 4 linear solves at solver_maxit 200 (the last |r| 1.840e+02, tol 1.250e+05) went on from their iterate: converged after 795 iterations
+CLEAN cycle 0 t2s 0 it 196 (sum 795) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 2
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 1214662 nan 0 eint 1919928 ray S 0
+HRFLUX thin share cycle 0 radial momentum added -1.834236e+35 |.| 1.595469e+36 (h 8.771465e+07) L_z to the rings 1.155675e+38
+HRFLUX face_f cycle 0 gas force 4.7630862037e+36 -3.9475294047e+18 1.4714406582e+19
+<rad_vet> face_in: cycle 0, 54100 of 70123520 cells (7.71e-04)
+<rad_vet> clean_init steady pass 6: max(|dE|, |dF|/c)/max E = 3.188e-03
+<rad_vet> face_in: cycle 0, 54100 of 70123520 cells (7.71e-04)
+CLEAN NOTE cycle 0 t2s 0: 3 of 4 linear solves at solver_maxit 200 (the last |r| 7.532e+02, tol 2.085e+05) went on from their iterate: converged after 779 iterations
+CLEAN cycle 0 t2s 0 it 179 (sum 779) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 3
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 1201790 nan 0 eint 1940644 ray S 0
+HRFLUX thin share cycle 0 radial momentum added -1.920577e+36 |.| 1.675000e+37 (h 8.771465e+08) L_z to the rings 1.213101e+38
+HRFLUX face_f cycle 0 gas force 4.8138778960e+36 -3.4138204013e+19 1.8473499679e+19
+<rad_vet> face_in: cycle 0, 51374 of 70123520 cells (7.33e-04)
+<rad_vet> clean_init steady pass 7: max(|dE|, |dF|/c)/max E = 1.166e-02
+<rad_vet> face_in: cycle 0, 51374 of 70123520 cells (7.33e-04)
+CLEAN NOTE cycle 0 t2s 0: 4 of 5 linear solves at solver_maxit 200 (the last |r| 5.975e-01, tol 3.341e+05) went on from their iterate: converged after 840 iterations
+CLEAN cycle 0 t2s 0 it 40 (sum 840) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 5 caps 4
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 1156778 nan 0 eint 1927144 ray S 0
+HRFLUX thin share cycle 0 radial momentum added -4.249434e+36 |.| 3.728053e+37 (h 1.904346e+09) L_z to the rings 1.243893e+38
+HRFLUX face_f cycle 0 gas force 4.8553462971e+36 5.2956040590e+19 1.1128950274e+19
+<rad_vet> face_in: cycle 0, 50672 of 70123520 cells (7.23e-04)
+<rad_vet> clean_init steady pass 8: max(|dE|, |dF|/c)/max E = 8.653e-03
+<rad_vet> face_in: cycle 0, 50672 of 70123520 cells (7.23e-04)
+CLEAN NOTE cycle 0 t2s 0: 3 of 5 linear solves at solver_maxit 200 (the last |r| 1.577e+05, tol 2.543e+06) went on from their iterate: converged after 806 iterations
+CLEAN cycle 0 t2s 0 it 24 (sum 806) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 5 caps 3
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 1123046 nan 0 eint 1918740 ray S 0
+HRFLUX thin share cycle 0 radial momentum added -4.325621e+37 |.| 3.800232e+38 (h 1.904346e+10) L_z to the rings 1.267419e+38
+HRFLUX face_f cycle 0 gas force 4.8842603284e+36 1.3806352042e+19 1.6344522442e+19
+<rad_vet> face_in: cycle 0, 46196 of 70123520 cells (6.59e-04)
+<rad_vet> clean_init steady pass 9: max(|dE|, |dF|/c)/max E = 5.735e-03
+<rad_vet> face_in: cycle 0, 46196 of 70123520 cells (6.59e-04)
+CLEAN NOTE cycle 0 t2s 0: 3 of 4 linear solves at solver_maxit 200 (the last |r| 1.150e+06, tol 2.474e+07) went on from their iterate: converged after 662 iterations
+CLEAN cycle 0 t2s 0 it 62 (sum 662) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 3
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 1108564 nan 0 eint 1911796 ray S 0
+HRFLUX thin share cycle 0 radial momentum added -4.312902e+38 |.| 3.803694e+39 (h 1.904346e+11) L_z to the rings 1.269325e+38
+HRFLUX face_f cycle 0 gas force 4.8858076893e+36 6.2231698775e+19 1.8596138629e+19
+<rad_vet> face_in: cycle 0, 46064 of 70123520 cells (6.57e-04)
+<rad_vet> clean_init steady pass 10: max(|dE|, |dF|/c)/max E = 3.017e-04
+<rad_vet> face_in: cycle 0, 46064 of 70123520 cells (6.57e-04)
+CLEAN cycle 0 t2s 0 it 1 (sum 576) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 1106456 nan 0 eint 1911296 ray S 0
+HRFLUX thin share cycle 0 radial momentum added -4.311793e+38 |.| 3.803773e+39 (h 1.904346e+11) L_z to the rings 1.269305e+38
+HRFLUX face_f cycle 0 gas force 4.8857707521e+36 -1.2089023258e+20 1.6324304872e+19
+<rad_vet> face_in: cycle 0, 46048 of 70123520 cells (6.57e-04)
+<rad_vet> clean_init steady pass 11: max(|dE|, |dF|/c)/max E = 8.740e-06
+<rad_vet> face_in: cycle 0, 46048 of 70123520 cells (6.57e-04)
+CLEAN cycle 0 t2s 0 it 0 (sum 588) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 1106144 nan 0 eint 1911224 ray S 0
+HRFLUX thin share cycle 0 radial momentum added -4.311750e+38 |.| 3.803802e+39 (h 1.904346e+11) L_z to the rings 1.269301e+38
+HRFLUX face_f cycle 0 gas force 4.8857701743e+36 3.8619845630e+19 1.7857553225e+19
+<rad_vet> face_in: cycle 0, 46040 of 70123520 cells (6.57e-04)
+<rad_vet> clean_init steady pass 12: max(|dE|, |dF|/c)/max E = 1.411e-07
+<rad_vet> face_in: cycle 0, 46040 of 70123520 cells (6.57e-04)
+CLEAN NOTE cycle 0 t2s 0: 1 of 4 linear solves at solver_maxit 200 (the last |r| 1.281e+03, tol 2.474e+07) went on from their iterate: converged after 580 iterations
+CLEAN cycle 0 t2s 0 it 0 (sum 580) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 1
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 1106134 nan 0 eint 1911224 ray S 0
+HRFLUX thin share cycle 0 radial momentum added -4.311744e+38 |.| 3.803804e+39 (h 1.904346e+11) L_z to the rings 1.269300e+38
+HRFLUX face_f cycle 0 gas force 4.8857701069e+36 1.5394455302e+20 1.3684424941e+19
+<rad_vet> face_in: cycle 0, 46040 of 70123520 cells (6.57e-04)
+<rad_vet> clean_init steady pass 13: max(|dE|, |dF|/c)/max E = 1.093e-08
+<rad_vet> face_in: cycle 0, 46040 of 70123520 cells (6.57e-04)
+CLEAN cycle 0 t2s 0 it 0 (sum 512) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 1106134 nan 0 eint 1911224 ray S 0
+HRFLUX thin share cycle 0 radial momentum added -4.311744e+38 |.| 3.803804e+39 (h 1.904346e+11) L_z to the rings 1.269300e+38
+HRFLUX face_f cycle 0 gas force 4.8857701123e+36 -8.2118879859e+19 2.2199788141e+19
+<rad_vet> face_in: cycle 0, 46040 of 70123520 cells (6.57e-04)
+<rad_vet> clean_init steady pass 14: max(|dE|, |dF|/c)/max E = 1.043e-09
+<rad_vet> clean_init steady: converged after 15 passes, last change 1.043e-09 (tol 1.0e-08; 30 formal solutions); radiation E 2.1317694421e+48 -> 2.2345907446e+48, F/c 1.6134e+42 0.0000e+00 0.0000e+00 -> 1.6136e+42 -3.0420e+28 6.0209e+37 (volume sums)
+star_vet: star_ic_equil round 1: module residual max |a_net|/g = 6.815e-02 (r 6.52411e+12), WB face residual 3.848e-01 (r 7.01085e+12), max |L(face)/L_in - 1| = 2.500e-11 (r 6.54642e+12), L_in 8.7636964094e+38, L_top 8.7636964092e+38
+star_vet: star_ic_equil round 1 above cell 219: max |drho/rho| 9.984e-01, max |dT/T| 0.000e+00
+star_vet: star_ic_equil round 1 update: anchor cell 0 (r 1.15020e+12), cells 0 .. 226 re-marched, 2 passes (last max |da/a| 0.000e+00, face residual 2.665e-15), max |drho/rho| 9.984e-01 at r 6.84476e+12
+<rad_vet> face_in: cycle 0, 61810 of 70123520 cells (8.81e-04)
+CLEAN cycle 0 t2s 0 it 14 (sum 84) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 0 nan 0 eint 1911224 ray S 0
+HRFLUX thin share cycle 0 radial momentum added -2.029645e+29 |.| 1.868541e+30 (h 8.771465e+01) L_z to the rings 1.072222e+38
+HRFLUX face_f cycle 0 gas force 4.8857701146e+36 -9.0334391936e+19 4.7214160689e+19
+HRFLUX books cycle 0 res_E 7.280e-17 res_p -1.888e-03 -1.100e-11 6.965e-05
+<rad_vet> face_in: cycle 0, 39152 of 70123520 cells (5.58e-04)
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0 dKE 0 (erg, to E_rad) momentum removed |dp| 0 dL_z 0
+<rad_vet> clean_init steady pass 0: max(|dE|, |dF|/c)/max E = 1.193e-10
+<rad_vet> face_in: cycle 0, 39152 of 70123520 cells (5.58e-04)
+CLEAN cycle 0 t2s 0 it 23 (sum 123) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 0 nan 0 eint 1907080 ray S 0
+HRFLUX thin share cycle 0 radial momentum added -1.897456e+30 |.| 1.882682e+31 (h 8.771465e+02) L_z to the rings 1.281205e+38
+HRFLUX face_f cycle 0 gas force 4.8857701139e+36 -8.3835997346e+19 4.0311874282e+19
+<rad_vet> face_in: cycle 0, 52156 of 70123520 cells (7.44e-04)
+<rad_vet> clean_init steady pass 1: max(|dE|, |dF|/c)/max E = 9.605e-11
+<rad_vet> face_in: cycle 0, 52156 of 70123520 cells (7.44e-04)
+CLEAN cycle 0 t2s 0 it 28 (sum 179) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 0 nan 0 eint 1908764 ray S 0
+HRFLUX thin share cycle 0 radial momentum added -1.925393e+31 |.| 1.894004e+32 (h 8.771465e+03) L_z to the rings 1.269698e+38
+HRFLUX face_f cycle 0 gas force 4.8857701146e+36 -8.8591556726e+19 3.5073252618e+19
+<rad_vet> face_in: cycle 0, 54244 of 70123520 cells (7.74e-04)
+<rad_vet> clean_init steady pass 2: max(|dE|, |dF|/c)/max E = 6.339e-11
+<rad_vet> face_in: cycle 0, 54244 of 70123520 cells (7.74e-04)
+CLEAN cycle 0 t2s 0 it 45 (sum 384) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 422620 nan 0 eint 1913016 ray S 0
+HRFLUX thin share cycle 0 radial momentum added -1.924472e+32 |.| 1.897010e+33 (h 8.771465e+04) L_z to the rings 1.272242e+38
+HRFLUX face_f cycle 0 gas force 4.8857701154e+36 -9.5484119979e+19 3.8311239738e+19
+<rad_vet> face_in: cycle 0, 54466 of 70123520 cells (7.77e-04)
+<rad_vet> clean_init steady pass 3: max(|dE|, |dF|/c)/max E = 3.004e-11
+<rad_vet> face_in: cycle 0, 54466 of 70123520 cells (7.77e-04)
+CLEAN cycle 0 t2s 0 it 1 (sum 475) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 715612 nan 0 eint 1917868 ray S 0
+HRFLUX thin share cycle 0 radial momentum added -1.924270e+33 |.| 1.897208e+34 (h 8.771465e+05) L_z to the rings 1.272386e+38
+HRFLUX face_f cycle 0 gas force 4.8857701171e+36 -9.3676952841e+19 2.4209816771e+19
+<rad_vet> face_in: cycle 0, 54482 of 70123520 cells (7.77e-04)
+<rad_vet> clean_init steady pass 4: max(|dE|, |dF|/c)/max E = 3.143e-11
+<rad_vet> face_in: cycle 0, 54482 of 70123520 cells (7.77e-04)
+CLEAN cycle 0 t2s 0 it 1 (sum 509) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 1053252 nan 0 eint 1919028 ray S 0
+HRFLUX thin share cycle 0 radial momentum added -1.924288e+34 |.| 1.897253e+35 (h 8.771465e+06) L_z to the rings 1.272404e+38
+HRFLUX face_f cycle 0 gas force 4.8857701193e+36 -8.0911924295e+19 2.5731982324e+19
+<rad_vet> face_in: cycle 0, 54480 of 70123520 cells (7.77e-04)
+<rad_vet> clean_init steady pass 5: max(|dE|, |dF|/c)/max E = 3.888e-11
+<rad_vet> face_in: cycle 0, 54480 of 70123520 cells (7.77e-04)
+CLEAN cycle 0 t2s 0 it 0 (sum 485) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 1109840 nan 0 eint 1920052 ray S 0
+HRFLUX thin share cycle 0 radial momentum added -1.924285e+35 |.| 1.897267e+36 (h 8.771465e+07) L_z to the rings 1.272407e+38
+HRFLUX face_f cycle 0 gas force 4.8857701195e+36 -6.1958918598e+19 3.1933403188e+19
+<rad_vet> face_in: cycle 0, 54480 of 70123520 cells (7.77e-04)
+<rad_vet> clean_init steady pass 6: max(|dE|, |dF|/c)/max E = 2.476e-11
+<rad_vet> face_in: cycle 0, 54480 of 70123520 cells (7.77e-04)
+CLEAN cycle 0 t2s 0 it 0 (sum 503) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 1115680 nan 0 eint 1920640 ray S 0
+HRFLUX thin share cycle 0 radial momentum added -1.924284e+36 |.| 1.897267e+37 (h 8.771465e+08) L_z to the rings 1.272407e+38
+HRFLUX face_f cycle 0 gas force 4.8857701194e+36 -4.8723871637e+19 3.1667467088e+19
+<rad_vet> face_in: cycle 0, 54480 of 70123520 cells (7.77e-04)
+<rad_vet> clean_init steady pass 7: max(|dE|, |dF|/c)/max E = 1.503e-11
+<rad_vet> face_in: cycle 0, 54480 of 70123520 cells (7.77e-04)
+CLEAN cycle 0 t2s 0 it 0 (sum 539) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 1116014 nan 0 eint 1920688 ray S 0
+HRFLUX thin share cycle 0 radial momentum added -4.177756e+36 |.| 4.119100e+37 (h 1.904346e+09) L_z to the rings 1.272407e+38
+HRFLUX face_f cycle 0 gas force 4.8857701194e+36 -9.2158583389e+19 3.0592068380e+19
+<rad_vet> face_in: cycle 0, 54480 of 70123520 cells (7.77e-04)
+<rad_vet> clean_init steady pass 8: max(|dE|, |dF|/c)/max E = 9.805e-12
+<rad_vet> clean_init steady: converged after 9 passes, last change 9.805e-12 (tol 1.0e-08; 18 formal solutions); radiation E 2.2345907446e+48 -> 2.2345907993e+48, F/c 1.6136e+42 -3.0420e+28 6.0209e+37 -> 1.6135e+42 4.8894e+27 6.0405e+37 (volume sums)
+star_vet: star_ic_equil round 2: module residual max |a_net|/g = 4.632e-02 (r 6.52411e+12), WB face residual 2.329e-02 (r 6.54642e+12), max |L(face)/L_in - 1| = 1.026e-10 (r 2.47354e+12), L_in 8.7636964094e+38, L_top 8.7636964085e+38
+star_vet: star_ic_equil round 2 above cell 219: max |drho/rho| 2.693e-01, max |dT/T| 5.048e-02
+star_vet: star_ic_equil round 2 update: anchor cell 0 (r 1.15020e+12), cells 0 .. 226 re-marched, 1 passes (last max |da/a| 0.000e+00, face residual 2.665e-15), max |drho/rho| 2.693e-01 at r 6.56898e+12
+<rad_vet> face_in: cycle 0, 74250 of 70123520 cells (1.06e-03)
+CLEAN cycle 0 t2s 0 it 12 (sum 82) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 0 nan 0 eint 1920688 ray S 0
+HRFLUX thin share cycle 0 radial momentum added -2.443067e+29 |.| 1.923524e+30 (h 8.771465e+01) L_z to the rings 1.178740e+38
+HRFLUX face_f cycle 0 gas force 4.8857701203e+36 -1.0203588245e+20 4.2882305829e+19
+HRFLUX books cycle 0 res_E 2.651e-17 res_p -2.269e-03 -1.817e-11 7.677e-05
+<rad_vet> face_in: cycle 0, 34188 of 70123520 cells (4.88e-04)
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0 dKE 0 (erg, to E_rad) momentum removed |dp| 0 dL_z 0
+<rad_vet> clean_init steady pass 0: max(|dE|, |dF|/c)/max E = 6.986e-11
+<rad_vet> face_in: cycle 0, 34188 of 70123520 cells (4.88e-04)
+CLEAN cycle 0 t2s 0 it 23 (sum 122) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 0 nan 0 eint 1915480 ray S 0
+HRFLUX thin share cycle 0 radial momentum added -2.233955e+30 |.| 1.928813e+31 (h 8.771465e+02) L_z to the rings 1.273803e+38
+HRFLUX face_f cycle 0 gas force 4.8857701201e+36 -1.0625181222e+20 5.0469091286e+19
+HRFLUX books cycle 0 res_E 6.456e-17 res_p -2.042e-02 -2.035e-10 8.305e-04
+<rad_vet> face_in: cycle 0, 33644 of 70123520 cells (4.80e-04)
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0 dKE 0 (erg, to E_rad) momentum removed |dp| 0 dL_z 0
+<rad_vet> clean_init steady pass 1: max(|dE|, |dF|/c)/max E = 6.312e-11
+<rad_vet> face_in: cycle 0, 33644 of 70123520 cells (4.80e-04)
+CLEAN cycle 0 t2s 0 it 26 (sum 167) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 0 nan 0 eint 1910684 ray S 0
+HRFLUX thin share cycle 0 radial momentum added -2.211878e+31 |.| 1.936549e+32 (h 8.771465e+03) L_z to the rings 1.271448e+38
+HRFLUX face_f cycle 0 gas force 4.8857701206e+36 -9.7365749195e+19 6.9778725176e+19
+<rad_vet> face_in: cycle 0, 34402 of 70123520 cells (4.91e-04)
+<rad_vet> clean_init steady pass 2: max(|dE|, |dF|/c)/max E = 4.206e-11
+<rad_vet> face_in: cycle 0, 34402 of 70123520 cells (4.91e-04)
+CLEAN cycle 0 t2s 0 it 41 (sum 403) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 427338 nan 0 eint 1913912 ray S 0
+HRFLUX thin share cycle 0 radial momentum added -2.205982e+32 |.| 1.938291e+33 (h 8.771465e+04) L_z to the rings 1.273432e+38
+HRFLUX face_f cycle 0 gas force 4.8857701212e+36 -9.9598010461e+19 6.3570433660e+19
+<rad_vet> face_in: cycle 0, 34776 of 70123520 cells (4.96e-04)
+<rad_vet> clean_init steady pass 3: max(|dE|, |dF|/c)/max E = 1.969e-11
+<rad_vet> face_in: cycle 0, 34776 of 70123520 cells (4.96e-04)
+CLEAN cycle 0 t2s 0 it 1 (sum 475) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 719350 nan 0 eint 1916432 ray S 0
+HRFLUX thin share cycle 0 radial momentum added -2.205239e+33 |.| 1.938341e+34 (h 8.771465e+05) L_z to the rings 1.273595e+38
+HRFLUX face_f cycle 0 gas force 4.8857701222e+36 -7.6220404891e+19 6.1329100639e+19
+<rad_vet> face_in: cycle 0, 34868 of 70123520 cells (4.97e-04)
+<rad_vet> clean_init steady pass 4: max(|dE|, |dF|/c)/max E = 2.049e-11
+<rad_vet> face_in: cycle 0, 34868 of 70123520 cells (4.97e-04)
+CLEAN cycle 0 t2s 0 it 0 (sum 507) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 1055742 nan 0 eint 1916576 ray S 0
+HRFLUX thin share cycle 0 radial momentum added -2.205185e+34 |.| 1.938338e+35 (h 8.771465e+06) L_z to the rings 1.273618e+38
+HRFLUX face_f cycle 0 gas force 4.8857701237e+36 -6.5063813959e+19 6.6274295735e+19
+<rad_vet> face_in: cycle 0, 34892 of 70123520 cells (4.98e-04)
+<rad_vet> clean_init steady pass 5: max(|dE|, |dF|/c)/max E = 2.534e-11
+<rad_vet> face_in: cycle 0, 34892 of 70123520 cells (4.98e-04)
+CLEAN cycle 0 t2s 0 it 0 (sum 466) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 1107594 nan 0 eint 1916020 ray S 0
+HRFLUX thin share cycle 0 radial momentum added -2.205172e+35 |.| 1.938334e+36 (h 8.771465e+07) L_z to the rings 1.273621e+38
+HRFLUX face_f cycle 0 gas force 4.8857701238e+36 -6.4042682617e+19 6.3767169535e+19
+<rad_vet> face_in: cycle 0, 34900 of 70123520 cells (4.98e-04)
+<rad_vet> clean_init steady pass 6: max(|dE|, |dF|/c)/max E = 1.617e-11
+<rad_vet> face_in: cycle 0, 34900 of 70123520 cells (4.98e-04)
+CLEAN cycle 0 t2s 0 it 0 (sum 481) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 1112012 nan 0 eint 1915784 ray S 0
+HRFLUX thin share cycle 0 radial momentum added -2.205170e+36 |.| 1.938334e+37 (h 8.771465e+08) L_z to the rings 1.273622e+38
+HRFLUX face_f cycle 0 gas force 4.8857701237e+36 -1.1660495568e+20 6.6282430378e+19
+<rad_vet> face_in: cycle 0, 34900 of 70123520 cells (4.98e-04)
+<rad_vet> clean_init steady pass 7: max(|dE|, |dF|/c)/max E = 9.809e-12
+<rad_vet> face_in: cycle 0, 34900 of 70123520 cells (4.98e-04)
+CLEAN cycle 0 t2s 0 it 0 (sum 476) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 0 t2s 0: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 1112298 nan 0 eint 1915776 ray S 0
+HRFLUX thin share cycle 0 radial momentum added -4.787578e+36 |.| 4.208258e+37 (h 1.904346e+09) L_z to the rings 1.273622e+38
+HRFLUX face_f cycle 0 gas force 4.8857701238e+36 -2.0532090651e+19 6.4035493417e+19
+<rad_vet> face_in: cycle 0, 34900 of 70123520 cells (4.98e-04)
+<rad_vet> clean_init steady pass 8: max(|dE|, |dF|/c)/max E = 6.432e-12
+<rad_vet> clean_init steady: converged after 9 passes, last change 6.432e-12 (tol 1.0e-08; 18 formal solutions); radiation E 2.2345907993e+48 -> 2.2345908355e+48, F/c 1.6135e+42 4.8894e+27 6.0405e+37 -> 1.6135e+42 1.0312e+27 6.0488e+37 (volume sums)
+star_vet: star_ic_equil round 3: module residual max |a_net|/g = 1.608e-02 (r 6.52411e+12), WB face residual 1.656e-02 (r 6.45729e+12), max |L(face)/L_in - 1| = 7.388e-11 (r 2.49055e+12), L_in 8.7636964094e+38, L_top 8.7636964088e+38 (star_ic_equil_maxit: last round, march then STOP)
+star_vet: star_ic_equil: done after 3 rounds (deferred star_seed applied)
+star_vet: star_ic_equil round 3 above cell 219: max |drho/rho| 2.062e-01, max |dT/T| 3.187e-02
+star_vet: star_ic_equil round 3 update: anchor cell 0 (r 1.15020e+12), cells 0 .. 226 re-marched, 1 passes (last max |da/a| 0.000e+00, face residual 2.220e-15), max |drho/rho| 2.062e-01 at r 6.79800e+12
+<restart> rst/t9l62.00000.rst: the cell and face variables written at 1.4 s
+<restart> rst/t9l62.00000.rst: rad_vet sdirk2 slope written at 41.9 s
+<restart> rst/t9l62.00000.rst: hydro w0 density and velocities written at 42.1 s
+<restart> rst/t9l62.00000.rst: rad_signal_speed inputs written at 45.2 s
+<restart> rst/t9l62.00000.rst: all (file closed) written at 47.1 s
+
+Setup complete, executing task list(s)...
+
+elapsed=3.493268e+02 cycle=0 time=0.000000e+00 dt=8.719907e+01
+<hydro> floor_audit cycle 0 [update] cell-c2p 0 e_c<=0 0 kedom 0 sub_tfloor 0 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 0 (kedom 0) floor_de 0 <r> 0 <r>_de 0 skip(dfloor/vceil) 0 skip_de 0 skip_dm 0 above_table_top 0
+<hydro> floor_audit cycle 0 [refresh] cell-c2p 2454323200 e_c<=0 0 kedom 0 sub_tfloor 28210072 sub_edge 0 dual 0 dual_de 0 dual_sub_tfloor 0 floored 28210072 (kedom 0) floor_de 2.432442757e+34 <r> 4.933937115e+13 <r>_de 5.09942916e+13 skip(dfloor/vceil) 36044800 skip_de 1.5811454e+24 skip_dm 248318767.7 above_table_top 0
+<hydro> floor_audit cycle 0 pay: paid 2.432442757e+34 unpaid 0 given_to_rad 0 cells 971838 | fofc_retest: retested 0 unflagged 0
+<rad_vet> mem_arena: intensities 1.824128e+01 GB in one allocation; solve scratch moved over them (4.507387e+00 GB on rank 0):
+<time> dt_retry checkpoint: 874 members, 287 Views (6 copied, 3.419397e+03 MB on rank 0): hyd.w0 7.771357e+02 hyd.wder 3.108543e+02 hyd.wtemp 1.554271e+02 vet.t2k1 1.243417e+03 vet.t2pf1 4.662814e+02 vet.opac 4.662814e+02
+<rad_vet> face_in: cycle 0, 43192 of 70123520 cells (6.16e-04)
+CLEAN cycle 0 t2s 1 it 9 (sum 65) pos 0 mark 0 all 0 neg 0 r1 0 r2 0 first 0 0 guard 0 solves 4 caps 0
+CLEAN CLAMP cycle 0 t2s 1: y|E 0 rays 0 h+- 0 g+- 0 kmem 0 opac table 0 nan 0 eint 1801941 ray S 0
+HRFLUX thin share cycle 0 radial momentum added -1.636612e+29 |.| 1.925842e+30 (h 8.719907e+01) L_z to the rings 1.273588e+38
+HRFLUX face_f cycle 0 gas force 4.7475693038e+36 8.8969742818e+27 -8.4298387114e+22
+CLEAN WBFCT cycle 0 t2s 1 rounds 48 left 0 kept 3.489718e+35
+CLEAN FLOOREKIN cycle 0 t2s 1: 954151 cells raised toward e(rho, tfloor) by their kinetic energy (floor_from_ekin)
+### NOTE: mem_arena: no room for cln_lsh 4.312000e-05 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lsh 4.312e-05 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lsh 4.312e-05 GB over the intensities (own allocation)
+### NOTE: mem_arena: no room for cln_lsh 4.312e-05 GB over the intensities (own allocation)
+CLEAN LZB cycle 0 t2s 1 ledger -1.1105568415512753e+40
+CLEAN XT cycle 0 t2s 1 write-back closure 1.616e-01
+HRFLUX books cycle 0 res_E 2.566e-11 res_p -1.519e-03 9.557e-10 8.257e-05
+<rad_vet> floorcap cycle 0 (cumulative, all calls): n_v 0.000000e+00 dKE 0.000000e+00 (erg, to E_rad) momentum removed |dp| 0.000000e+00 dL_z 0.000000e+00
+[2026-12-17T05:21:06.001] error: *** STEP 10215308.8 ON hpc-sm-01-17 CANCELLED AT 2026-12-17T05:21:06 DUE TO TIME LIMIT ***
+[2026-12-17T05:27:47.415] error:  mpi/pmix_v3: _errhandler: hpc-sm-01-17 [0]: pmixp_client_v2.c:219: Error handler invoked: status = -25, source = [slurm.pmix.10215308.8:2]
+srun: Job step aborted: Waiting up to 32 seconds for job step to finish.
+srun: error: hpc-sm-01-17: tasks 0-3: Killed
