@@ -175,7 +175,7 @@ SolvePass RadiationVet::PassSetup() {
 //! solve's passes
 
 void RadiationVet::FirstPass() {
-  const bool opu = cln_opt && cln_feedback;
+  const bool opu = PassCoefs();
   FirstIterate();
   if (opu) StageOpacity();
   if (cln_feedback) AdvectiveCoefficients();
@@ -266,7 +266,7 @@ void RadiationVet::FirstIterate() {
 //! that take them
 
 void RadiationVet::PassClosure(SolvePass &p) {
-  const bool opu = cln_opt && cln_feedback;
+  const bool opu = PassCoefs();
   // (a rotating set's stage 1 across a switch: passes 1..kRotClosPasses, cln_rotx)
   const int nc = (cln_rotx && t2_solve == VET_T2S_STAGE1) ? kRotClosPasses : 1;
   p.clos = p.clos1 && p.n >= 1 && p.n <= nc;
@@ -290,8 +290,11 @@ void RadiationVet::PassClosure(SolvePass &p) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::StageOpacity
-//! \brief the active cells' opacities at the Newton iterate's gas
-//! temperature (stage density), then the face coefficients and bracket that use them
+//! \brief the active cells' opacities at the Newton iterate's gas temperature (stage
+//! density; where they depend on it) and the thin measure's beta of the iterate's
+//! velocity, then the face coefficients and bracket that use them.  (A beta kept from
+//! the solve's start lacks the stage's momentum change, in stage 2 also 1 - g of the
+//! step: the blend weight w lagged by O(dt) in moving gas)
 
 void RadiationVet::StageOpacity() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -308,7 +311,7 @@ void RadiationVet::StageOpacity() {
   const VetOpacTab ot = otab;
   const Real kp = kappa_p, kev = kappa_e, kf = kappa_f, ks_ = kappa_s;
   const Real rref = opac_rho_ref, tref = opac_t_ref, aa = opac_a, bb = opac_b;
-  par_for("cln_opac", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
+  if (cln_opt) par_for("cln_opac", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const Real d = uh(m,IDN,k,j,i);
     Real o[4];
@@ -319,7 +322,11 @@ void RadiationVet::StageOpacity() {
     op(m,VET_OP_E,k,j,i) = d*o[1];
     op(m,VET_OP_T,k,j,i) = d*(o[2] + o[3]);
   });
-  FaceCoefficients(true);
+  if (cln_wbeta && vray_ready) {
+    VetRayBeta(true);
+    vray_bft = -1.0;
+  }
+  FaceCoefficients(cln_opt);
   FaceBracket();
 }
 

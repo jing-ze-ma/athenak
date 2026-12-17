@@ -253,6 +253,16 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       cln_reach = pin->GetReal("rad_vet","closure_line_reach");
       if (!(cln_reach >= 1.0)) RadVetFatal("<rad_vet>/closure_line_reach must be >= 1");
     }
+    // closure_w_beta = iterate | start (read only when named): the gas velocity of the
+    // blend weight's thin measure, each pass's or the solve's start (first order in time
+    // in moving gas at 0 < w < 1)
+    if (named("closure_w_beta")) {
+      const std::string v = pin->GetString("rad_vet","closure_w_beta");
+      if (v != "iterate" && v != "start") {
+        RadVetFatal("<rad_vet>/closure_w_beta = iterate | start");
+      }
+      cln_wbeta = (v == "iterate");
+    }
     // advect_cross_share = face | cell (read only when named): FaceCross in the face's
     // share (1 - w)(1 - theta), as a E, or at the cells' shares of the step (first order
     // in time at 0 < w < 1)
