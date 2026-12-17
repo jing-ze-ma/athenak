@@ -192,8 +192,8 @@ from the Cartesian result at the same resolution. **A test that misses its bound
 
 | test | deck | what | criterion |
 |---|---|---|---|
-| `geo_clump_*` | `geo_objects` | steady light of a glowing sphere in near-vacuum, 0.5, 1, 2 and 20 optical depths a cell, without (`_off`, reported) and with (`_on`) `face_in`: E over the exact light in all thin cells within 2 radii, in front (along x1), beside and diagonally, inside (reported); `star`: the same with the gas coupled, which on sp runs the solver branch compiled for the stars (`UseSphArgs`) | E within 5 %, each direction within 10 %, L1 <= 0.1, `star` <= 1e-3 |
-| `geo_time_*` | `geo_objects` | an opaque and a half-opaque sphere switched on, `face_in` on, c dt / dx = 0.93 ... 0.06 at a fixed grid | order >= 1.9 at every pair |
+| `geo_clump_*` | `geo_objects` | steady light of a glowing sphere in near-vacuum, 0.5, 1, 2 and 20 optical depths a cell, without (`_off`) and with (`_on`) `face_in`: E over the exact light in all thin cells within 2 radii, in front (along x1), beside and diagonally, inside (reported); `star`: the same with the gas coupled, which on sp runs the solver branch compiled for the stars (`UseSphArgs`) | E within 5 %, each direction within 10 %, L1 <= 0.1, `star` <= 1e-3 |
+| `geo_time_*` | `geo_objects` | an opaque and a half-opaque sphere switched on, c dt / dx = 0.93 ... 0.06 at a fixed grid | order >= 1.9 at every pair |
 | `geo_shadow_*` | `geo_objects` | a glowing and a cold opaque sphere in line along x1 and along a lateral axis | light in the shade within 25 % of the exact, L1 <= 0.1 |
 | `geo_crossing_*` | `geo_objects` | the light of two spheres crossing at right angles | E within 5 % of the exact sum, L1 <= 0.1 |
 | `geo_pulse_*` | `geo_pulse` | a diffusing pulse in thick gas (40 depths a cell) against the diffusion equation, and the same carried by the gas (sp: turning about z; cs: over panel edges, the angle of the pattern against the gas's), each also across 2:1 layers | L1 <= 2 x the Cartesian value, total E within 1 %, cs angle within 5 % |
@@ -216,7 +216,9 @@ What exists on which grid ("-": no test; "n/a": meaningless there):
 | damping layer, attached cells | n/a | `star_layer_sp` | `star_layer_cs` (inside only) |
 | gas flowing over the pole | n/a | - | n/a |
 
-Measured on 33c5a55f5 (float and double the same where not said): **pass** `geo_thick_*`,
+`geo_time_*`, `geo_shadow_*` and `geo_crossing_*` run with `face_in` off, as the launch decks;
+`--keys rad_vet/face_in=true` switches it on. Measured on 33c5a55f5 **with `face_in` on** (float and
+double the same where not said): **pass** `geo_thick_*`,
 `geo_pulse_*`, `geo_crossing_sp`, `star_layer_sp`. **Fail**: `geo_clump_*` (E 0.67-0.98 of the
 exact light on `cart`, 0.82-0.98 `sp`, 0.82-0.94 `cs`; worst beside the sphere), `geo_shadow_*`
 (light in the shade `cart` 2.06 / 0.63, `sp` 1.46 / 1.79, `cs` 2.52 / 3.07 of the exact),

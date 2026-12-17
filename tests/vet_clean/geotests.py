@@ -233,7 +233,8 @@ def clump(c, g, n=16, steps=32, taus=(0.5, 1.0, 2.0, 20.0), faces=('off', 'on'),
     a, out = 0.11, {}
     for k in faces:
         for tau in taus:
-            o = dict({'rad_vet/face_in': 'true'} if k == 'on' else {}, **(over or {}))
+            o = dict({'rad_vet/face_in': 'true' if k == 'on' else 'false'},
+                     **(over or {}))
             gr, e, chi, s, _ = objects(c, g, '%s_%g' % (k, tau), o, n, [
                 (CENTRE, a, tau*n/(0.4*PI/2), 1.0)], steps)
             q, w = sample(gr, chi, CENTRE, 0.0, 0.25, 600)
@@ -258,6 +259,12 @@ def clump(c, g, n=16, steps=32, taus=(0.5, 1.0, 2.0, 20.0), faces=('off', 'on'),
     return out
 
 
+def face_in(c):
+    """face_in as the suite's --keys name it, else off as the launch decks (a test's own
+    override would win over --keys without a word)"""
+    return {'rad_vet/face_in': c.keys.get('rad_vet/face_in', 'false')}
+
+
 def axes(direction):
     """unit vector of the line of objects through CENTRE: along x1 of the curved meshes
     ('radial'), along theta of sp and the seam of cs ('lateral')."""
@@ -266,7 +273,7 @@ def axes(direction):
 
 def shadow(c, g, n=16, steps=32):
     """a glowing opaque sphere and a cold opaque one 0.18 beyond it, along x1 and along a
-    lateral axis, face_in on, in steady light.  shade: over the cells behind the cold
+    lateral axis, in steady light.  shade: over the cells behind the cold
     sphere that it darkens most (exact E below half of that without it), E over the exact
     E; dark: the exact E there over that without it; L1 over all cells within 0.25 of the
     cold sphere."""
@@ -274,7 +281,7 @@ def shadow(c, g, n=16, steps=32):
     for ax in ('radial', 'lateral'):
         e1 = axes(ax)
         sph = [(CENTRE - 0.18*e1, 0.07, 1.0e4, 1.0), (CENTRE, 0.08, 1.0e4, 1.0e-3)]
-        gr, e, chi, s, _ = objects(c, g, ax, {'rad_vet/face_in': 'true'}, n, sph, steps)
+        gr, e, chi, s, _ = objects(c, g, ax, face_in(c), n, sph, steps)
         q, w = sample(gr, chi, CENTRE, 0.0, 0.25, 400)
         x = gr.x.reshape(-1, 3)[q]
         ref = trace(gr, chi, s, x, PATH)
@@ -290,11 +297,11 @@ def shadow(c, g, n=16, steps=32):
 
 def crossing(c, g, n=16, steps=32):
     """the light of two glowing opaque spheres crossing at right angles (one inward along
-    x1, one lateral), face_in on, in steady light: E over the exact sum in the cells
+    x1, one lateral), in steady light: E over the exact sum in the cells
     within 0.12 of the crossing point (ratio), and the mean |difference| (L1)."""
     sph = [(CENTRE - 0.2*axes('radial'), 0.07, 1.0e4, 1.0),
            (CENTRE - 0.2*axes('lateral'), 0.07, 1.0e4, 1.0)]
-    gr, e, chi, s, _ = objects(c, g, 'two', {'rad_vet/face_in': 'true'}, n, sph, steps)
+    gr, e, chi, s, _ = objects(c, g, 'two', face_in(c), n, sph, steps)
     q, w = sample(gr, chi, CENTRE, 0.0, 0.12, 400)
     ref = trace(gr, chi, s, gr.x.reshape(-1, 3)[q], PATH)
     y = e.ravel()[q]
@@ -303,7 +310,7 @@ def crossing(c, g, n=16, steps=32):
 
 
 def time_order(c, g, n=16):
-    """time order with a lateral contrast, face_in and the flux memory of thin faces
+    """time order with a lateral contrast, the flux memory of thin faces
     (0 < w < 1) acting: the opaque and the half-opaque sphere switched on at t = 0,
     dt = T/8 ... T/128 on a fixed grid; successive differences of E in the thin cells."""
     out = {}
@@ -311,7 +318,7 @@ def time_order(c, g, n=16):
         f = []
         for m in (8, 16, 32, 64, 128):
             gr, e, chi, _, _ = objects(c, g, '%s_%d' % (tag, m), {
-                'rad_vet/face_in': 'true', 'rad_vet/hrflux_rays_td_init': 'static'},
+                **face_in(c), 'rad_vet/hrflux_rays_td_init': 'static'},
                 n, [(CENTRE, 0.11, rho, 1.0)], m, 0.28/CL)
             f.append((e*gr.vol)[chi < 1e-3])
         d = [float(np.abs(a - b).sum()/np.abs(b).sum()) for a, b in zip(f, f[1:])]
