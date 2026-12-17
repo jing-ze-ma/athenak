@@ -1,0 +1,101 @@
+# Opaque or half-opaque spheres in near-vacuum, the gas held at rest, in a shell of a 90 deg
+# spherical-polar wedge.  The same spheres at the same places and the same cell sizes run on
+# a Cartesian box and on the cubed sphere (geo_keys in run_tests.py swaps <mesh>); the exact
+# light of the staircase of cells is traced by the test (geo_trace).
+# Used by: geo_clump, geo_time, geo_shadow.
+
+<job>
+basename = geo
+
+<mesh>
+nx1 = 128
+x1min = -0.017157287525380982
+x1max = 0.5828427124746189
+ix1_bc = outflow
+ox1_bc = outflow
+nx2 = 128
+x2min = -0.017157287525380982
+x2max = 0.5828427124746189
+ix2_bc = outflow
+ox2_bc = outflow
+nx3 = 128
+x3min = -0.3
+x3max = 0.3
+ix3_bc = outflow
+ox3_bc = outflow
+
+<meshblock>
+nx1 = 128
+nx2 = 128
+nx3 = 128
+
+<time>
+evolution = kinematic
+integrator = rk2
+cfl_number = 1.0e6
+nlim = 20
+tlim = 1.0
+dt_fixed = 7.8125e-06
+dt_retry = true
+ndiag = 1000000
+
+<hydro>
+eos = ideal
+rsolver = advect
+gamma = 1.666666666666667
+
+<rad_vet>
+c_light = 1.0e3         # (gas speeds ~ 1: no light carried)
+arad = 1.0
+e_floor = 1.0e-30
+kappa_p = 1.0e-6
+kappa_e = 1.0e-6
+kappa_f = 1.0e-6
+kappa_s = 0.0
+gas_feedback = false     # (true: the stars' compiled solver branch on sp; the arm 'star')
+implicit_cfl = -1.0
+implicit_bc_x1min = marshak
+implicit_bc_x1max = marshak
+hrflux_rays_td_init = local
+
+verbose = 1
+implicit_bc_x2min = marshak
+implicit_bc_x2max = marshak
+implicit_bc_x3min = marshak
+implicit_bc_x3max = marshak
+vet_gd_gl_nmu = 7
+vet_gd_gl_nphi = 18
+face_in = false
+<problem>
+pgen_name = rad_vet_beam
+vet_test = cyl
+user_srcs = true
+cyl_n = 2
+cyl_rho_bg = 1.0e-2     # (kappa small, rho large: the gas holds its T in a step)
+cyl_t_bg = 1.0e-3
+
+cyl0_shape = sph
+cyl0_x = 0.282842712474619
+cyl0_y = 0.282842712474619
+cyl0_z = -0.18
+cyl0_r = 0.07
+cyl0_rho = 10000000000.0
+cyl0_t = 1.0
+cyl1_shape = sph
+cyl1_x = 0.282842712474619
+cyl1_y = 0.282842712474619
+cyl1_z = 0.0
+cyl1_r = 0.08
+cyl1_rho = 10000000000.0
+cyl1_t = 0.001
+<output1>
+file_type = bin
+bin_double = true
+variable = vet
+dt = 1.0e30
+
+<output2>
+file_type = bin
+bin_double = true
+variable = hydro_w
+dt = 1.0e30
