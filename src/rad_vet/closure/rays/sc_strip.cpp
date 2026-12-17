@@ -146,12 +146,9 @@ void RadiationVet::ScStripSweep() {
   const bool dop = ScDop();
   const ScStripOwn own{vgd_own, vgd_hloc, vgd_wall, vgd_raw, wb, nx2, nx3};
   const ScTdK tdk = ScTd();
-  // q < 0, a build between accepted steps: the closure of I^n itself: q so large that
-  // every reader's light is its old one
+  // q < 0, a build between accepted steps: the closure of I^n itself
   const bool hold = (tdk.q < 0.0), par = cln_strip_par;
-  const Real tq = hold ? 1.0e8*pm->mb_indcs.nx1/
-                         (pmy_pack->pmb->mb_size.h_view(0).x1max -
-                          pmy_pack->pmb->mb_size.h_view(0).x1min) : tdk.q;
+  const Real tq = fabs(tdk.q);
   // the x1 ends: a bath, the emission, beams, x1 periodic (the face S, then the other
   // end's exit plane), as the plain sweep's
   const bool emi = VetBcEmit() && ibc_x1min != VET_IBC_REFLECT;
@@ -471,7 +468,7 @@ void RadiationVet::ScStripSweep() {
             a[na++].Rate(o.in ? pl(b0+o.m,d,3,o.k-wb,o.j-wb) +
                                 (y - 0.5)*pl(b0+o.m,d,4,o.k-wb,o.j-wb) +
                                 (z - 0.5)*pl(b0+o.m,d,5,o.k-wb,o.j-wb) : 0.0,
-                         rr.in, hold);
+                         rr.in);
           }
           auto in = [&](const int kk, const int jj) {
             return kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2;
@@ -510,12 +507,14 @@ void RadiationVet::ScStripSweep() {
             const ScStripAt o = own(m, k, j);
             const int ms = o.in ? tdk.s(o.m) : -1, io = i - tdk.b;
             tt.q = tq;
+            tt.hold = hold;
             tt.g = (ms >= 0 && io >= 0) ? Real(tdk.a(ms,io,o.j - wb,o.k - wb,d)) : -1.0;
           }
           Real ct = 0.0;
-          const Real x = ScStripTimed(tt, [&](const Real kf, const bool book, Real *u) {
+          const Real x = ScStripTimed(tt, [&](const Real kf, const Real ad,
+                                              const bool book, Real *u) {
             for (int p = 0; p < na; ++p) {a[p].Again();}
-            ScStripWalk(a, na, &path, kf, book, cell, mean, side, gone);
+            ScStripWalk(a, na, &path, kf, ad, book, cell, mean, side, gone);
             u[0] = u[1] = u[2] = 0.0;
             for (int p = 0; p < na; ++p) {
               u[0] += a[p].w*a[p].i;

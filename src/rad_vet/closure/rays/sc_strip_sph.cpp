@@ -79,7 +79,7 @@ void RadiationVet::ScStripShells() {
   const ScOvRd rd = ScOvReader();
   const ScTdK tdk = ScTd();
   const bool hold = (tdk.q < 0.0);   // (as ScStripSweep's: the closure of I^n itself)
-  const Real tq = hold ? 1.0e8*n1*nlv/(pm->mesh_size.x1max - pm->mesh_size.x1min) : tdk.q;
+  const Real tq = fabs(tdk.q);
   const SolveArgs x = MakeArgs();
   const int og = indcs.js - wb, ok = indcs.ks - wb, f0 = FiSlot(false);
   auto ar_ = T.ar;
@@ -376,12 +376,13 @@ void RadiationVet::ScStripShells() {
             const bool dom = (wl_(m,k,j) != 3);
             if (td && !geo) {
               tt.q = tq;
+              tt.hold = hold;
               if (!dom || !old(m, d, k, j, i, tt.g, false)) {tt.g = -1.0;}
             }
             ScStripRay a[kStripMax];
             int na = 0;
-            auto go = [&](const Real kf, const bool book, Real *u) {
-              ScStripWalk(a, na, path, kf, book,
+            auto go = [&](const Real kf, const Real ad, const bool book, Real *u) {
+              ScStripWalk(a, na, path, kf, ad, book,
                 [&](const int kk, const int jj) {
                   ScStripCell u{0.0, 0.0, 0.0, 0.0, 0.0};
                   if (geo || kk < 0 || kk >= c3 || jj < 0 || jj >= c2) {return u;}
@@ -411,7 +412,7 @@ void RadiationVet::ScStripShells() {
               }
               na = 0;
             };
-            auto strips = [&](const Real kf, const bool book, Real *u) {
+            auto strips = [&](const Real kf, const Real ad, const bool book, Real *u) {
               u[0] = u[1] = u[2] = 0.0;
               ov.Each(code, m, i, [&](const int o, const Real w, const Real yy,
                                       const Real zz) {
@@ -422,11 +423,11 @@ void RadiationVet::ScStripShells() {
                 a[na].Set(v, w, yy, zz, kd, jd, k - kd, j - jd, (p == 1 && o >= nt0));
                 if (td && !geo) {
                   a[na].Rate(hold ? 0.0 : (kq(o,0) + (yy - 0.5)*kq(o,1) +
-                                           (zz - 0.5)*kq(o,2)), dom, hold);
+                                           (zz - 0.5)*kq(o,2)), dom);
                 }
-                if (++na == kStripMax) {go(kf, book, u);}
+                if (++na == kStripMax) {go(kf, ad, book, u);}
               });
-              if (na > 0) {go(kf, book, u);}
+              if (na > 0) {go(kf, ad, book, u);}
             };
             Real lost = 0.0;
             const Real x = ScStripTimed(tt, strips, lost);

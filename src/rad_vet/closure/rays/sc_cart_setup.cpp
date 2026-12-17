@@ -778,6 +778,7 @@ void RadiationVet::ScX1Load() {
             0, indcs.nx3 - 1, 0, indcs.nx2 - 1,
     KOKKOS_LAMBDA(const int m, const int d, const int k, const int j) {
       stx_(m,d,k,j) = ent_(m,d,k+ks,j+js);
+      stx_(m,n+d,k,j) = 0.0;   // (its rate: the first pass's, on a restart the same)
     });
     return;
   }

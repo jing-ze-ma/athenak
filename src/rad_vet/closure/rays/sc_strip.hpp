@@ -19,6 +19,11 @@
 //! light does not go below 0: a rate takes no more than there is, and the light before is
 //! as it was; k = q (g - x) of what came out is then the next shell's.  kf <= q g (the
 //! same as x >= 0): else a cut strip gained light from nothing further on.
+//!
+//! A build between steps (hold: the closure of I^n itself) has no rate.  Its strips take
+//! the steady light plus (g - x0) t, t the share of the path behind them, so that each
+//! reader's light is g.  (As a rate it would be ~ chi (g - x0) where a path ends in an
+//! opaque cell, and would light up the clear cells before it)
 
 #include "athena.hpp"
 #include "rad_vet/closure/rays/sc_segment.hpp"
@@ -150,9 +155,9 @@ struct ScStripPath {
 //! cell that it fills, in cell (k, j) after qk, qj of its mk, mj side faces, the share t
 //! of its path g behind it; it came in at (y, z) in [0, 1]^2 of cell (k0, j0)'s x1 face
 //! kn: the time term's rate (light per length) at its near end: on the path's share t it
-//! is kn + (kf - kn)(ga + gb t), kf the far end's; r: what that share alone adds
+//! is kn + (kf - kn) gb t, kf the far end's; r: what gb t alone adds
 struct ScStripRay {
-  Real i, w, y, z, t, i0, kn = 0.0, r = 0.0, ga = 0.0, gb = 1.0;
+  Real i, w, y, z, t, i0, kn = 0.0, r = 0.0, gb = 1.0;
   Real cut = 0.0;               // the light below 0 that was cut
   int k, j, k0, j0, qk, qj, mk, mj, g;
   bool on;
@@ -167,13 +172,11 @@ struct ScStripRay {
     sk = (nk > 0) ? 1 : -1, sj = (nj > 0) ? 1 : -1;
     on = true;
   }
-  //! the time term: rate v at the near end; the far one known (on) or not: v all along;
-  //! one: one rate all along, the far one
+  //! the time term: rate v at the near end; the far one known or not: v all along
   KOKKOS_INLINE_FUNCTION
-  void Rate(const Real v, const bool known, const bool one) {
+  void Rate(const Real v, const bool known) {
     kn = v;
-    ga = one ? 1.0 : 0.0;
-    gb = (known && !one) ? 1.0 : 0.0;
+    gb = known ? 1.0 : 0.0;
   }
   // back to its start
   KOKKOS_INLINE_FUNCTION
@@ -189,7 +192,8 @@ struct ScStripRay {
 //! \fn ScStripWalk
 //! \brief the n strips a that end in one cell of the far x1 face, through the shell; on
 //! return a[].i is the light at the far face.  path: their paths (a[].g).  kf: the time
-//! term's rate at the far end (ScStripRay::Rate).  book false: nothing is booked or cut,
+//! term's rate at the far end (ScStripRay::Rate); add: light added in proportion to the
+//! path behind (hold).  book false: nothing is booked or cut,
 //! a[].r is made.  cell(k, j): ScStripCell; mean(k, j, I, l):
 //! the strips' light in cell (k, j), the sum of w x length x mean I, and of w x length;
 //! side(a, g, k, j, I): that which leaves it by its side face a (0 along j, 1 along k) in
@@ -203,8 +207,8 @@ struct ScStripRay {
 template <typename FC, typename FM, typename FS, typename FG>
 KOKKOS_INLINE_FUNCTION
 void ScStripWalk(ScStripRay *a, const int n, const ScStripPath *path, const Real kf,
-                 const bool book, const FC &cell, const FM &mean, const FS &side,
-                 const FG &gone) {
+                 const Real add, const bool book, const FC &cell, const FM &mean,
+                 const FS &side, const FG &gone) {
   while (true) {
     int b = -1, most = -1;
     for (int p = 0; p < n; ++p) {
@@ -244,13 +248,13 @@ void ScStripWalk(ScStripRay *a, const int n, const ScStripPath *path, const Real
         const Real l = g.len*dt;
         const Real s0 = ScPos(sv(t)), s1 = ScPos(sv(te));   // (NaN stays)
         const ScStripSeg f(q.c*l);
-        const Real g0 = r.ga + r.gb*t, g1 = r.ga + r.gb*te, dk = kf - r.kn;
+        const Real g0 = r.gb*t, g1 = r.gb*te, dk = kf - r.kn;
         const Real k0 = l*(r.kn + dk*g0), k1 = l*(r.kn + dk*g1);
         const Real io = f.Out(r.i, s0, s1, c, k0, k1);
         if (book) {
-          in += r.w*l*ScPos(f.Mean(r.i, s0, s1, c, k0, k1));
+          in += r.w*l*ScPos(f.Mean(r.i, s0, s1, c, k0, k1) + 0.5*add*(t + te));
           ln += r.w*l;
-          r.i = ScPos(io);
+          r.i = (add == 0.0) ? ScPos(io) : io;
           r.cut += r.i - io;
         } else {
           r.r = f.Out(r.r, 0.0, 0.0, 0.0, l*g0, l*g1);
@@ -260,10 +264,11 @@ void ScStripWalk(ScStripRay *a, const int n, const ScStripPath *path, const Real
       }
       if (r.qj == r.mj && r.qk == r.mk) {
         r.on = false;
+        if (book) {r.i += add;}
         continue;
       }
       const int e = (tj <= tk) ? 0 : 1, s = e ? r.sk : r.sj, f = 2*e + (s > 0);
-      out[f] += r.w*r.i;
+      out[f] += r.w*((add == 0.0) ? r.i : ScPos(r.i + add*r.t));
       by[f] = true;
       if (e == 0) {
         r.j += s;
@@ -288,26 +293,32 @@ void ScStripWalk(ScStripRay *a, const int n, const ScStripPath *path, const Real
 
 struct ScStripTime {
   Real q = 0.0, g = -1.0, kf = 0.0;
+  bool hold = false;
 };
 
 //----------------------------------------------------------------------------------------
 //! \fn ScStripTimed
-//! \brief the strips of one reader with its time term: walk(kf, book, u) steps all of
-//! them from their starts and gives u their sums of w i, w r, w cut.  On return t.kf is
+//! \brief the strips of one reader with its time term: walk(kf, add, book, u) steps all
+//! of them from their starts and gives u their sums of w i, w r, w cut.  On return t.kf is
 //! the rate at the reader; returns the light, cut: how much was cut
 
 template <typename F>
 KOKKOS_INLINE_FUNCTION
 Real ScStripTimed(ScStripTime &t, const F &walk, Real &cut) {
   Real u[3] = {0.0, 0.0, 0.0};
-  const bool on = (t.q > 0.0 && t.g >= 0.0);
+  const bool on = (t.hold || t.q > 0.0) && t.g >= 0.0;
+  Real add = 0.0;
   if (on) {
-    walk(0.0, false, u);
+    walk(0.0, 0.0, false, u);
+  }
+  if (on && t.hold) {
+    add = t.g - u[0];
+  } else if (on) {
     t.kf = fmin((t.g - u[0])/(u[1] + 1.0/t.q), t.q*t.g);
   }
-  walk(t.kf, true, u);
+  walk(t.kf, add, true, u);
   cut = u[2];
-  if (on && cut > 0.0) {t.kf = t.q*(t.g - u[0]);}
+  if (on && !t.hold && cut > 0.0) {t.kf = t.q*(t.g - u[0]);}
   return u[0];
 }
 
