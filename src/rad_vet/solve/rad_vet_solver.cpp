@@ -259,10 +259,12 @@ void RadiationVet::FaceBracket() {
           sr = CsSlot(x, dir, m, k, j, i, k, j, i, false, sg);
         }
         if (jl > 0.0) {
-          x.fc[dir](m,CLF_HP,k,j,i) = fmax(gp + x.cs(m,f0+sl,k-dk,j-dj,i-di), 0.0);
+          const Real q = x.cs(m,f0+sl,k-dk,j-dj,i-di)*fmax(jr, 0.0)/dl;
+          x.fc[dir](m,CLF_HP,k,j,i) = fmax(gp + q, 0.0);
         }
         if (jr > 0.0) {
-          x.fc[dir](m,CLF_HM,k,j,i) = fmin(gm - x.cs(m,f0+sr,k,j,i), 0.0);
+          const Real q = x.cs(m,f0+sr,k,j,i)*fmax(jl, 0.0)/dr;
+          x.fc[dir](m,CLF_HM,k,j,i) = fmin(gm - q, 0.0);
         }
       }
     });
