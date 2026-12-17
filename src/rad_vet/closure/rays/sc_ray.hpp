@@ -332,15 +332,14 @@ Real ScSegLine(const A &acc, const FI &fI, const FG &fG, const FC &fC,
 //----------------------------------------------------------------------------------------
 //! \fn ScSegFinish
 //! \brief ScSegLine, and with wk (ray_walk) the segment through the cells the ray really
-//! crosses, each with its own chi and S (constant in each): the upwind shell's from the
-//! foot to the shared face, then the own shell's to the centre; one crossing per side
-//! axis and shell, the rest of that half in the last cell.  The walked value replaces
-//! ScSegLine's (its corner share too) by f = 1 - exp(-d^2), d^2 the largest
-//! (d ln chi)^2 + (d ln S)^2 of a cell on the path, in the own shell against the own
-//! cell, in the upwind one against the foot's blend: O(dx^2) in smooth gas, 1 at a
-//! surface.  The lateral index along the ray is linear to its foot (the stencil's), in
-//! every geometry.  Direct rays only (typ 1): a turned ray (typ 3) and the inner face's
-//! (typ 2) keep ScSegLine
+//! crosses, each with its own chi and S (constant in each): the own shell's from the
+//! centre back to the shared face, then the upwind shell's to the foot.  The walked value
+//! replaces ScSegLine's (its corner share too) by f = 1 - exp(-d^2), d^2 the largest
+//! ((d ln chi)^2 + (d ln S)^2) x (its part of the half) of a cell on the path, in the own
+//! shell against the own cell, in the upwind one against the foot's blend: O(dx^2) in
+//! smooth gas, 1 at a surface, 0 for a cell only touched.  The lateral index along the
+//! ray is linear to its foot (the stencil's), in every geometry.  Direct rays only (typ
+//! 1): a turned ray (typ 3) and the inner face's (typ 2) keep ScSegLine
 template <typename A, typename FI, typename FG, typename FC>
 KOKKOS_INLINE_FUNCTION
 Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
@@ -359,59 +358,39 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
   const Real dk = acc.Interp([&](const int kk, const int) {return Real(kk - k);});
   const Real aj = fabs(dj)/ds, ak = fabs(dk)/ds;   // (cells per path length)
   const int gj = (dj > 0.0) ? 1 : -1, gk = (dk > 0.0) ? 1 : -1;
-  // the cells of shell ii from path a to b (back from the centre); returns their number.
-  // (ties at round-off, a 45-degree ray on square cells: the same way in mirror images)
-  constexpr int nc = 3;
+  // the cells of shell ii from path a to b (back from the centre): their light at a, the
+  // optical depth and d^2 against (l0, m0).  (Ties at round-off, a 45-degree ray on
+  // square cells: the same way in mirror images)
   const Real eps = 1.0e-5;
-  auto path = [&](const int ii, const Real a, const Real b, Real *len, Real *lc,
-                  Real *sc) {
+  auto path = [&](const int ii, const Real a, const Real b, const Real l0, const Real m0,
+                  Real &em, Real &tau, Real &d) {
     int mj = static_cast<int>(aj*a + 0.5 - eps), mk = static_cast<int>(ak*a + 0.5 - eps);
-    Real tj = (mj + 0.5)/fmax(aj, 1.0e-30), tk = (mk + 0.5)/fmax(ak, 1.0e-30);
     const Real tol = eps*(b - a);
     Real pos = a;
-    int n = 0;
-    while (n < nc && pos < b - tol) {
-      const Real e = fmin(fmin(tj, tk), b);
-      if (e > pos + tol) {   // (else through the edge between two side faces)
-        len[n] = e - pos;
-        lc[n] = fC(0, k + gk*mk, j + gj*mj, ii);
-        sc[n] = fC(1, k + gk*mk, j + gj*mj, ii);
+    em = 0.0;
+    tau = 0.0;
+    while (pos < b - tol) {
+      const Real tj = (mj + 0.5)/fmax(aj, 1.0e-30), tk = (mk + 0.5)/fmax(ak, 1.0e-30);
+      const Real e = fmin(fmin(tj, tk), b), len = e - pos;
+      if (len > tol) {   // (else through the edge between two side faces)
+        const Real lc = fC(0, k + gk*mk, j + gj*mj, ii);
+        const Real sc = fC(1, k + gk*mk, j + gj*mj, ii);
+        const Real dt = exp(lc)*len;
+        em += exp(sc - tau)*(-expm1(-dt));
+        tau += dt;
+        d = fmax(d, (SQR(lc - l0) + SQR(sc - m0))*len/(b - a));
         pos = e;
-        ++n;
       }
-      if (!(pos < b - tol)) {break;}
-      if (tj <= tk) {
-        ++mj;
-        tj = 1.0e300;
-      } else {
-        ++mk;
-        tk = 1.0e300;
-      }
+      if (tj <= tk) {++mj;} else {++mk;}
     }
-    return n;
   };
-  Real len[nc], lc[nc], sc[nc], leu[nc], lcu[nc], scu[nc];
-  const int n = path(i, 0.0, dso, len, lc, sc);
-  const int nu = path(iu, dso, ds, leu, lcu, scu);
-  if (n < 1 || nu < 1) {return v;}
-  Real d = 0.0;
-  for (int q = 1; q < n; ++q) {
-    d = fmax(d, SQR(lc[q] - lc[0]) + SQR(sc[q] - sc[0]));
-  }
-  const Real lb = log(chu), mb = log(su);
-  for (int q = 0; q < nu; ++q) {d = fmax(d, SQR(lcu[q] - lb) + SQR(scu[q] - mb));}
+  Real eo, to, eu, tu, d = 0.0;
+  path(i, 0.0, dso, fC(0, k, j, i), fC(1, k, j, i), eo, to, d);
+  path(iu, dso, ds, log(chu), log(su), eu, tu, d);
   const Real f = -expm1(-d);
   if (!(f > 0.0)) {return v;}
-  Real ia = (ivu < 0.0) ? exp(scu[nu-1]) : ivu;
-  for (int q = nu - 1; q >= 0; --q) {
-    const Real ex = exp(-exp(lcu[q])*leu[q]);
-    ia = ia*ex + exp(scu[q])*(1.0 - ex);
-  }
-  const Real iw = ia;   // (at the shared face)
-  for (int q = n - 1; q >= 0; --q) {
-    const Real ex = exp(-((q > 0) ? exp(lc[q]) : ch0)*len[q]);
-    ia = ia*ex + ((q > 0) ? exp(sc[q]) : s0)*(1.0 - ex);
-  }
+  const Real iw = eu + ((ivu < 0.0) ? su : ivu)*exp(-tu);   // (at the shared face)
+  const Real ia = eo + iw*exp(-to);
   v = (1.0 - f)*v + f*ia;
   if (ifc != nullptr) {*ifc = (1.0 - f)*(*ifc) + f*iw;}
   return v;
