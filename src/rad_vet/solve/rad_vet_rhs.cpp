@@ -354,6 +354,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
   MlatMean(CLW_B);
   if (x.feedback) {   // (the gas rows of a group: one)
     MlatMean(CLW_EP);
+    MlatMean(CLW_GM);
     MlatMean(CLW_JV + 1);
   }
   if (!bud) return;
@@ -589,6 +590,20 @@ void RadiationVet::OldVector() {
     if (!Kokkos::isfinite(eo)) nf += 1.0;
   }, Kokkos::Sum<Real>(nn[0]), Kokkos::Sum<Real>(nn[1]), Kokkos::Sum<Real>(nn[2]),
      Kokkos::Sum<Real>(nn[3]), Kokkos::Sum<Real>(nn[4]));
+  if (MlatSolve()) {   // (merged groups: one old E, eint and T)
+    MlatMean(CLW_EO);
+    if (fluid) {
+      MlatMean(CLW_EI);
+      auto fi = pmy_pack->phydro->pmlat->fi;
+      par_for("cln_oldml", DevExeSpace(), 0, nmb1, ks, ke, js, je, is,
+              pmy_pack->phydro->pmlat->imax_loc,
+      KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+        if (fi(m,i) <= 1) return;
+        w(m,CLW_T,k,j,i) = eos.Temperature(uh(m,IDN,k,j,i),
+                                           fmax(w(m,CLW_EI,k,j,i), 0.0));
+      });
+    }
+  }
   SumOverRanks(nn, 5);   // (counts: one reduction)
   t2_spos_n += nn[3];
   t2_spos_un += nn[4];

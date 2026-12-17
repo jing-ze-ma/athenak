@@ -473,13 +473,21 @@ Real RadiationVet::NewtonUpdate() {
   const Real h = dt_sub, rtol = cln_trtol;
   auto k1 = t2k1;
 
-  // (merged groups: the change of T is that of the group's T, measured after MlatMean;
-  // a cell's own root differs from it at every pass)
+  // (merged groups: one T root per group, of the group's mean eint + kick heat; the other
+  // terms of its row are group values already, RightHandSide)
   const bool ml = MlatSolve() && gfd && !tfix;
-  auto mfi = ml ? pmy_pack->phydro->pmlat->fi : DvceArray2D<int>();
-  auto mto = ml ? ScratchView<DvceArray4D<Real>>("cln_mlt", nmb, uh.extent_int(2),
-                                                 uh.extent_int(3), uh.extent_int(4))
-                : DvceArray4D<Real>();
+  DvceArray5D<Real> mq;
+  if (ml) {
+    mq = ScratchView<DvceArray5D<Real>>("cln_mlt", nmb, 1, uh.extent_int(2),
+                                        uh.extent_int(3), uh.extent_int(4));
+    SolveFor("cln_newton_ml", nmb - 1, ks, ks+nx3-1, js, js+nx2-1, is, is+nx1-1,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      Real hf = 0.0;
+      for (int c = 0; c < 3; ++c) hf += 0.5*SQR(w(m,CLW_DM+c,k,j,i))/uh(m,IDN,k,j,i);
+      mq(m,0,k,j,i) = w(m,CLW_EI,k,j,i) + hf;
+    });
+    MlatMean(mq, 0);
+  }
   // relative floors (NORMAUDIT A3/A4, as the budget's SE/SG floors in rhs.cpp): the
   // per-cell |dE|/|E|, |dT|/T and the round-off level over 1e-12 x the global max |E|
   // and T of the iterate, so faint cells (shadows, the outer atmosphere) neither stall
@@ -526,18 +534,16 @@ Real RadiationVet::NewtonUpdate() {
     for (int c = 0; gfd && c < 3; ++c) hf += 0.5*SQR(w(m,CLW_DM+c,k,j,i))/uh(m,IDN,k,j,i);
     const Real t = tfix ? t_old : ExchangeTemperature(eos, uh(m,IDN,k,j,i),
         hc*op(m,VET_OP_P,k,j,i)*g*arad_,
-        w(m,CLW_EI,k,j,i) + hf + hcke*ex + w(m,CLW_EP,k,j,i), t_old, rtol);
+        (ml ? mq(m,0,k,j,i) : w(m,CLW_EI,k,j,i) + hf) + hcke*ex + w(m,CLW_EP,k,j,i),
+        t_old, rtol);
     w(m,CLW_EK,k,j,i) = e;
     w(m,CLW_T,k,j,i) = t;
-    const bool mg = ml && mfi(m,i) > 1;
-    if (mg) mto(m,k,j,i) = t_old;
-    const Real tn = mg ? t_old : t;
     const Real de = fabs(e - e_old)/fmax(fmax(fabs(e), fabs(e_old)), efl);
-    const Real dt = fabs(tn - t_old)/fmax(fmax(t, t_old), tfl);
+    const Real dt = fabs(t - t_old)/fmax(fmax(t, t_old), tfl);
     if (bud) {
       const Real d = uh(m,IDN,k,j,i), se = w(m,CLW_SE,k,j,i);
       Real e1, e0, p, chi_rho, chi_t, cv;
-      eos.ThermoAt(d, tn, e1, p, chi_rho, chi_t, cv);
+      eos.ThermoAt(d, t, e1, p, chi_rho, chi_t, cv);
       eos.ThermoAt(d, t_old, e0, p, chi_rho, chi_t, cv);
       dmax = fmax(dmax, NanInf(fmax(fabs(e - e_old)/se, fabs(e1 - e0)/w(m,CLW_SG,k,j,i)),
                                e, t));
@@ -551,27 +557,6 @@ Real RadiationVet::NewtonUpdate() {
         fabs(w(m,CLW_EO,k,j,i)) + hc*op(m,VET_OP_P,k,j,i)*arad_*SQR(SQR(t)))/
         fmax(fabs(e), efl));
   }, Kokkos::Max<Real>(change), Kokkos::Max<Real>(femax), Kokkos::Max<Real>(ermax));
-  if (ml) {
-    MlatMean(CLW_T);
-    Real cm = 0.0;
-    Kokkos::parallel_reduce("cln_newton_ml", SolveRp256(DevExeSpace(), 0, nmb*nkji),
-    KOKKOS_LAMBDA(const int idx, Real &mx) {
-      const int m = idx/nkji, k = ks + (idx%nkji)/nji, j = js + (idx%nji)/nx1;
-      const int i = is + idx%nx1;
-      if (mfi(m,i) <= 1) return;
-      const Real t = w(m,CLW_T,k,j,i), to = mto(m,k,j,i);
-      if (!bud) {
-        mx = fmax(mx, NanInf(fabs(t - to)/fmax(fmax(t, to), tfl), t, 0.0));
-        return;
-      }
-      const Real d = uh(m,IDN,k,j,i);
-      Real e1, e0, p, chi_rho, chi_t, cv;
-      eos.ThermoAt(d, t, e1, p, chi_rho, chi_t, cv);
-      eos.ThermoAt(d, to, e0, p, chi_rho, chi_t, cv);
-      mx = fmax(mx, NanInf(fabs(e1 - e0)/w(m,CLW_SG,k,j,i), t, 0.0));
-    }, Kokkos::Max<Real>(cm));
-    change = fmax(change, cm);
-  }
   // one reduction over the ranks
   Real mx[3] = {change, femax, ermax};
 #if MPI_PARALLEL_ENABLED

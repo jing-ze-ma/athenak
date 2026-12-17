@@ -400,7 +400,7 @@ void Driver::Initialize(Mesh *pmesh, ParameterInput *pin, Outputs *pout, bool re
       const int nnu = (res_flag && phm->pmlat->state_kept) ? 0 :
                       phm->pmlat->CountNonUniform(phm->u0, IDN);
       auto *prm = pmesh->pmb_pack->pradvet;
-      const int nnr = (prm != nullptr && phm->pmlat->rad) ?
+      const int nnr = (prm != nullptr && (phm->pmlat->rad || phm->pmlat->one)) ?
                       phm->pmlat->CountNonUniform(prm->u0, 0) : 0;
       if (global_variable::my_rank == 0) {
         std::cout << "MLAT init: " << nnu << " non-uniform gas groups, " << nnr
