@@ -556,7 +556,7 @@ void WBBackgroundStencil(const EOS_Data &eos, const WBOption wb_option,
       t1 = (fabs(tw - tn) <= (1.0 - wc)*1.0e-12*tn) ? tn : tw;
       t1 = fmin(fmax(t1, fmin(t_i, tn)*(1.0 - 0.5*wc)),
                 fmax(t_i, tn)*(1.0 + 0.5*wc));
-      const Real ae = (t1 == tw) ? a : (t1 - t0)/dph;
+      const Real ae = (t1 == tw || dph == 0.0) ? a : (t1 - t0)/dph;
       const Real k0 = (ae == ak) ? ks : ks + ((ak - ae)/t0)*rt;
       const Real dpred = d0*exp(k0*dph);
       Real ep, pp, cr, ct;
