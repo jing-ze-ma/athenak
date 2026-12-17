@@ -180,6 +180,56 @@ the packet does not move); `jump`, `advect_shear` (no such `vet_test` in the pro
 generator); `equil`, `equil_table` (= `thermal_eq`), `atmosphere` (= `nlte_*`);
 `g5_pulse2d` is part of `diffusion`.
 
+## The same physics on the three grids
+
+These tests run one deck and one scorer (`geotests.py`) on a Cartesian box (`_cart`), a
+spherical-polar grid (`_sp`: a 90 deg wedge, for the pulses the full sphere with its poles) and
+the cubed sphere (`_cs`), with the same objects at the same places and about the same cells. The
+objects are spheres 3 cells in radius; their exact light is traced by the test through the
+staircase of cells that the grid makes of them, so the score holds the scheme's error and not the
+shape of the staircase. On the cubed sphere they sit on a panel edge. Bounds come from physics or
+from the Cartesian result at the same resolution. **A test that misses its bound stays a FAIL.**
+
+| test | deck | what | criterion |
+|---|---|---|---|
+| `geo_clump_*` | `geo_objects` | steady light of a glowing sphere in near-vacuum, 0.5, 1, 2 and 20 optical depths a cell, without (`_off`, reported) and with (`_on`) `face_in`: E over the exact light in all thin cells within 2 radii, in front (along x1), beside and diagonally, inside (reported); `star`: the same with the gas coupled, which on sp runs the solver branch compiled for the stars (`UseSphArgs`) | E within 5 %, each direction within 10 %, L1 <= 0.1, `star` <= 1e-3 |
+| `geo_time_*` | `geo_objects` | an opaque and a half-opaque sphere switched on, `face_in` on, c dt / dx = 0.93 ... 0.06 at a fixed grid | order >= 1.9 at every pair |
+| `geo_shadow_*` | `geo_objects` | a glowing and a cold opaque sphere in line along x1 and along a lateral axis | light in the shade within 25 % of the exact, L1 <= 0.1 |
+| `geo_crossing_*` | `geo_objects` | the light of two spheres crossing at right angles | E within 5 % of the exact sum, L1 <= 0.1 |
+| `geo_pulse_*` | `geo_pulse` | a diffusing pulse in thick gas (40 depths a cell) against the diffusion equation, and the same carried by the gas (sp: turning about z; cs: over panel edges, the angle of the pattern against the gas's), each also across 2:1 layers | L1 <= 2 x the Cartesian value, total E within 1 %, cs angle within 5 % |
+| `geo_thick_*` | `geo_pulse` | the pulse at rest, structure in all three directions, 20 / 10 / 5 depths a cell | order in space of E, F_r >= 1.9 |
+| `star_layer_sp`, `star_layer_cs` | `star_small`, `star3d_cs_small` | a star at rest with the damping layer inside and (sp) in cells attached below the inner wall, from the balanced start; restart (needs `--star-exe`) | v <= 1e-4 of the sound speed, L constant to 1e-3 (cs: 1e-2, 1e-2); restart identical |
+
+What exists on which grid ("-": no test; "n/a": meaningless there):
+
+| physics | Cartesian | spherical polar | cubed sphere |
+|---|---|---|---|
+| light of opaque / half-opaque bodies, `face_in` | `geo_clump_cart`, `idort_cylinder` | `geo_clump_sp` | `geo_clump_cs` |
+| shadow, crossing beams | `shadow`, `idort_shadow*`, `idort_beams`, `geo_*_cart` | `geo_shadow_sp`, `geo_crossing_sp` | `geo_shadow_cs`, `geo_crossing_cs` |
+| order in time, smooth | `order_stiff` | `order_time*`, `order_steady*` | - |
+| order in time beside a body | `geo_time_cart` | `geo_time_sp` | `geo_time_cs` |
+| order in space, thick | `geo_thick_cart` | `order_thick` (radial structure only), `geo_thick_sp` | `geo_thick_cs` |
+| diffusion, advected diffusion | `diffusion`, `advect_pulse`, `geo_pulse_cart` | `geo_pulse_sp` | `geo_pulse_cs` |
+| 2:1 layers | `layer_rays`, `geo_pulse_cart` | `layer_*`, `geo_pulse_sp` | `layer_*`, `geo_pulse_cs` |
+| conservation, restart, layout | `momentum_box`, `x1_blocks_cart` | `*_sp` | `*_cs` |
+| envelope at rest (WB) | `cart_stretch` | `wb_sp`, `wb_ext` | `wb_cs` |
+| damping layer, attached cells | n/a | `star_layer_sp` | `star_layer_cs` (inside only) |
+| gas flowing over the pole | n/a | - | n/a |
+
+Measured on 33c5a55f5 (float and double the same where not said): **pass** `geo_thick_*`,
+`geo_pulse_*`, `geo_crossing_sp`, `star_layer_sp`. **Fail**: `geo_clump_*` (E 0.67-0.98 of the
+exact light on `cart`, 0.82-0.98 `sp`, 0.82-0.94 `cs`; worst beside the sphere), `geo_shadow_*`
+(light in the shade `cart` 2.06 / 0.63, `sp` 1.46 / 1.79, `cs` 2.52 / 3.07 of the exact),
+`geo_crossing_cart` 0.92, `geo_crossing_cs` 1.13, and `geo_time_*` beside the opaque sphere
+(last order `cart` 1.08 float, `sp` 0.87, `cs` 1.05 float: `face_in`; without it 1.9-2.0). In double
+`geo_time_cart` passes (2.18), but at finer steps than the test's the order falls there too. The
+spheres are 3 to 4 cells across on purpose. On the `sp` wedge light that re-enters through the
+periodic walls is part of the exact value and makes most of the deepest shade, so `geo_shadow_sp`
+compares versions; the clean shadows are `cart` and `cs`.
+
+There is no key or build flag that sends a deck of `UseSphArgs` through the general solver code
+instead; the two were compared once with a patched binary.
+
 ## Star settings
 
 The decks run the settings of the production star decks (`inputs/stars/`) where a test can

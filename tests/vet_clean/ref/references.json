@@ -1377,5 +1377,242 @@
    "restart_maxdiff": 0.0,
    "warnings": 0
   }
+ },
+ "geo_clump_cart": {
+  "_about": "Bounds from physics, the same on every grid: within 5 % of the exact light of the grid's own staircase in the sum, 10 % in each direction and in the mean |difference|, at 0.5, 1, 2 and 20 optical depths a cell; face_in on. Not loosened where the scheme misses them. star_: the gas coupled, its gas speeds ~1e-3 c",
+  "max": {
+   "E_on": 1.05,
+   "front_on": 1.1,
+   "side_on": 1.1,
+   "diag_on": 1.1,
+   "L1_on": 0.1,
+   "star_on": 0.001,
+   "star_off": 0.001
+  },
+  "min": {
+   "E_on": 0.95,
+   "front_on": 0.9,
+   "side_on": 0.9,
+   "diag_on": 0.9
+  }
+ },
+ "geo_time_cart": {
+  "_about": "second order in time at every pair, also beside an opaque body with face_in (USER 12-16)",
+  "min": {
+   "order_thick": 1.9,
+   "order_half": 1.9
+  }
+ },
+ "geo_shadow_cart": {
+  "_about": "the exact light of the staircase: within 25 % in the shade, 10 % in the mean |difference|",
+  "max": {
+   "shade_radial": 1.25,
+   "shade_lateral": 1.25,
+   "L1_radial": 0.1,
+   "L1_lateral": 0.1
+  },
+  "min": {
+   "shade_radial": 0.75,
+   "shade_lateral": 0.75
+  }
+ },
+ "geo_crossing_cart": {
+  "_about": "crossing light adds up: within 5 % of the exact sum, 10 % in the mean |difference|",
+  "max": {
+   "ratio": 1.05,
+   "L1": 0.1
+  },
+  "min": {
+   "ratio": 0.95
+  }
+ },
+ "geo_pulse_cart": {
+  "_about": "diffusion equation; bounds: twice the Cartesian result at the same cells (L1 0.0063 at rest, 0.0111 moved)",
+  "max": {
+   "L1_rest": 0.0126,
+   "L1_rest_lay": 0.0126,
+   "L1_moved": 0.0222,
+   "L1_moved_lay": 0.0222,
+   "total_rest": 0.01,
+   "total_rest_lay": 0.01
+  },
+  "min": {
+   "total_rest": -0.01,
+   "total_rest_lay": -0.01
+  }
+ },
+ "geo_thick_cart": {
+  "_about": "second order in space where optically thick, with variation in every direction",
+  "min": {
+   "order_E": 1.9,
+   "order_F": 1.9
+  }
+ },
+ "geo_clump_sp": {
+  "_about": "Bounds from physics, the same on every grid: within 5 % of the exact light of the grid's own staircase in the sum, 10 % in each direction and in the mean |difference|, at 0.5, 1, 2 and 20 optical depths a cell; face_in on. Not loosened where the scheme misses them. star_: the gas coupled, its gas speeds ~1e-3 c",
+  "max": {
+   "E_on": 1.05,
+   "front_on": 1.1,
+   "side_on": 1.1,
+   "diag_on": 1.1,
+   "L1_on": 0.1,
+   "star_on": 0.001,
+   "star_off": 0.001
+  },
+  "min": {
+   "E_on": 0.95,
+   "front_on": 0.9,
+   "side_on": 0.9,
+   "diag_on": 0.9
+  }
+ },
+ "geo_time_sp": {
+  "_about": "second order in time at every pair, also beside an opaque body with face_in (USER 12-16)",
+  "min": {
+   "order_thick": 1.9,
+   "order_half": 1.9
+  }
+ },
+ "geo_shadow_sp": {
+  "_about": "the exact light of the staircase: within 25 % in the shade, 10 % in the mean |difference|",
+  "max": {
+   "shade_radial": 1.25,
+   "shade_lateral": 1.25,
+   "L1_radial": 0.1,
+   "L1_lateral": 0.1
+  },
+  "min": {
+   "shade_radial": 0.75,
+   "shade_lateral": 0.75
+  }
+ },
+ "geo_crossing_sp": {
+  "_about": "crossing light adds up: within 5 % of the exact sum, 10 % in the mean |difference|",
+  "max": {
+   "ratio": 1.05,
+   "L1": 0.1
+  },
+  "min": {
+   "ratio": 0.95
+  }
+ },
+ "geo_pulse_sp": {
+  "_about": "diffusion equation; bounds: twice the Cartesian result at the same cells (L1 0.0063 at rest, 0.0111 moved)",
+  "max": {
+   "L1_rest": 0.0126,
+   "L1_rest_lay": 0.0126,
+   "L1_moved": 0.0222,
+   "L1_moved_lay": 0.0222,
+   "total_rest": 0.01,
+   "total_rest_lay": 0.01
+  },
+  "min": {
+   "total_rest": -0.01,
+   "total_rest_lay": -0.01
+  }
+ },
+ "geo_thick_sp": {
+  "_about": "second order in space where optically thick, with variation in every direction",
+  "min": {
+   "order_E": 1.9,
+   "order_F": 1.9
+  }
+ },
+ "geo_clump_cs": {
+  "_about": "Bounds from physics, the same on every grid: within 5 % of the exact light of the grid's own staircase in the sum, 10 % in each direction and in the mean |difference|, at 0.5, 1, 2 and 20 optical depths a cell; face_in on. Not loosened where the scheme misses them. star_: the gas coupled, its gas speeds ~1e-3 c",
+  "max": {
+   "E_on": 1.05,
+   "front_on": 1.1,
+   "side_on": 1.1,
+   "diag_on": 1.1,
+   "L1_on": 0.1,
+   "star_on": 0.001,
+   "star_off": 0.001
+  },
+  "min": {
+   "E_on": 0.95,
+   "front_on": 0.9,
+   "side_on": 0.9,
+   "diag_on": 0.9
+  }
+ },
+ "geo_time_cs": {
+  "_about": "second order in time at every pair, also beside an opaque body with face_in (USER 12-16)",
+  "min": {
+   "order_thick": 1.9,
+   "order_half": 1.9
+  }
+ },
+ "geo_shadow_cs": {
+  "_about": "the exact light of the staircase: within 25 % in the shade, 10 % in the mean |difference|",
+  "max": {
+   "shade_radial": 1.25,
+   "shade_lateral": 1.25,
+   "L1_radial": 0.1,
+   "L1_lateral": 0.1
+  },
+  "min": {
+   "shade_radial": 0.75,
+   "shade_lateral": 0.75
+  }
+ },
+ "geo_crossing_cs": {
+  "_about": "crossing light adds up: within 5 % of the exact sum, 10 % in the mean |difference|",
+  "max": {
+   "ratio": 1.05,
+   "L1": 0.1
+  },
+  "min": {
+   "ratio": 0.95
+  }
+ },
+ "geo_pulse_cs": {
+  "_about": "diffusion equation; bounds: twice the Cartesian result at the same cells (L1 0.0063 at rest, 0.0111 moved)",
+  "max": {
+   "L1_rest": 0.0126,
+   "L1_rest_lay": 0.0126,
+   "turn": 0.05,
+   "turn_lay": 0.05,
+   "total_rest": 0.01,
+   "total_rest_lay": 0.01
+  },
+  "min": {
+   "turn": -0.05,
+   "turn_lay": -0.05,
+   "total_rest": -0.01,
+   "total_rest_lay": -0.01
+  }
+ },
+ "geo_thick_cs": {
+  "_about": "second order in space where optically thick, with variation in every direction",
+  "min": {
+   "order_E": 1.9,
+   "order_F": 1.9
+  }
+ },
+ "star_layer_sp": {
+  "_about": "a balanced star with a damping layer stays at rest: velocities below 1e-4 of the sound speed, the luminosity constant to 1e-3; restarts bitwise",
+  "max": {
+   "v_in": 0.0001,
+   "v_below": 0.0001,
+   "L_mid_in": 0.001,
+   "L_mid_below": 0.001,
+   "L_r0_below": 0.001
+  },
+  "equal": {
+   "maxdiff_in": 0.0,
+   "maxdiff_below": 0.0,
+   "warnings": 0
+  }
+ },
+ "star_layer_cs": {
+  "_about": "as star_layer_sp; the cubed sphere has no star_ic_equil start (its steady start does not converge), so the velocity bound is wider",
+  "max": {
+   "v_in": 0.01,
+   "L_bot_in": 0.01
+  },
+  "equal": {
+   "maxdiff_in": 0.0
+  }
  }
 }

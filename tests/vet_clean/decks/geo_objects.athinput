@@ -1,0 +1,80 @@
+# Opaque or half-opaque spheres in near-vacuum, the gas held at rest, in a shell of a 90 deg
+# spherical-polar wedge.  The same spheres at the same places and the same cell sizes run on
+# a Cartesian box and on the cubed sphere (geo_keys in run_tests.py swaps <mesh>); the exact
+# light of the staircase of cells is traced by the test (geo_trace).
+# Used by: geo_clump, geo_time, geo_shadow.
+
+<job>
+basename = geo
+
+<mesh>
+nx1 = 16
+x1min = 0.1
+x1max = 0.7
+ix1_bc = outflow
+ox1_bc = outflow
+nx2 = 16
+x2min = 0.78539816339744831
+x2max = 2.3561944901923448
+ix2_bc = periodic
+ox2_bc = periodic
+nx3 = 16
+x3min = 0.0
+x3max = 1.5707963267948966
+ix3_bc = periodic
+ox3_bc = periodic
+use_spherical_polar = true
+
+<meshblock>
+nx1 = 16
+nx2 = 16
+nx3 = 16
+
+<time>
+evolution = kinematic
+integrator = rk2
+cfl_number = 1.0e6
+nlim = -1
+tlim = 0.002
+dt_fixed = 6.25e-5
+dt_retry = true         # (its first-step redo closes the start at second order)
+ndiag = 1000000
+
+<hydro>
+eos = ideal
+rsolver = advect
+gamma = 1.666666666666667
+
+<rad_vet>
+c_light = 1.0e3         # (gas speeds ~ 1: no light carried)
+arad = 1.0
+e_floor = 1.0e-30
+kappa_p = 1.0e-6
+kappa_e = 1.0e-6
+kappa_f = 1.0e-6
+kappa_s = 0.0
+gas_feedback = false     # (true: the stars' compiled solver branch on sp; the arm 'star')
+implicit_cfl = -1.0
+implicit_bc_x1min = marshak
+implicit_bc_x1max = marshak
+hrflux_rays_td_init = local
+
+<problem>
+pgen_name = rad_vet_beam
+vet_test = cyl
+user_srcs = true
+cyl_n = 1
+cyl_rho_bg = 1.0e-2     # (kappa small, rho large: the gas holds its T in a step)
+cyl_t_bg = 1.0e-3
+
+<output1>
+file_type = bin
+bin_double = true
+variable = vet
+dt = 1.0e30
+
+<output2>
+file_type = bin
+bin_double = true
+variable = hydro_w
+dt = 1.0e30

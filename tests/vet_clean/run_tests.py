@@ -12,6 +12,8 @@ ref/references.json; see README.md for what each test checks and why.
 import argparse
 import concurrent.futures as cf
 import copy
+import functools
+import glob
 import json
 import os
 import platform
@@ -33,6 +35,7 @@ import numpy as np  # noqa: E402
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
+import geotests  # noqa: E402
 import vett  # noqa: E402
 
 DECKS = os.path.join(HERE, 'decks')
@@ -3769,17 +3772,70 @@ STAR_COLS = {'hydro': ('mass', 'tot-E', '1-KE', '2-KE', '3-KE'),
                       'e_gas', 'M_tot', 'Etot', 'KE_int', 'L_midE', 'L_intE')}
 
 
-def star_run(c, sub, over, ranks=1, restart=None):
+def star_run(c, sub, over, ranks=1, restart=None, g='sp'):
+    """star_small (sp), or the reduced RSG deck on the cubed sphere, 6 ranks (cs)"""
     d = os.path.join(c.dir, sub)
     os.makedirs(d, exist_ok=True)
     if not os.path.exists(os.path.join(d, 'star3d_data')):
         os.symlink(STAR_DATA, os.path.join(d, 'star3d_data'))
     exe, c.exe = c.exe, c.star
     try:
-        return c.run('' if restart else 'star_small.athinput', sub, over, ranks=ranks,
-                     restart=restart)
+        deck = 'star_small.athinput' if g == 'sp' else os.path.abspath(
+            os.path.join(STAR_DATA, '..', 'star3d_cs_small.athinput'))
+        return c.run('' if restart else deck, sub, over, ranks=6 if g == 'cs' else ranks,
+                     restart=restart, env_add={'GPU_MAX_HW_QUEUES': '2'})
     finally:
         c.exe = exe
+
+
+def t_star_layer(c, g='sp'):
+    """the balanced start (newton at the anchor, the run's own reference force and wall
+    ghosts, one round of star_ic_equil on sp) with the damping layer, the star at rest:
+    inside the lowest cells, and on sp also in 4 cells attached below the inner wall. v:
+    the largest velocity over the sound speed inside the star after 20 cycles (cs: 4),
+    L: the largest |L / L_in - 1| over the history (sp: L_mid, at 2.4e12 cm, attached
+    also the star's own inner wall, L_r0; cs: L_bot, the gas carries the flux farther
+    out); maxdiff: a restart from the middle against the straight run."""
+    keys = {'star_ic_balance': 'true', 'star_ic_balance_t': 'newton',
+            'star_ic_balance_pin': 'anchor', 'star_ic_aref_share': 'true',
+            'star_damp_gmax': 3}
+    out, o = {'warnings': 0}, {}
+    if g == 'sp':
+        keys.update({k: None for k in ('star_ic_profile_file', 'star_ic_profile_rho_thr',
+                                       'star_ic_profile_seed_group', 'star_ic_profile',
+                                       'star_ic_profile_gext')})
+        keys.update({'star_ic_balance_ghost': 'true', 'star_ic_equil': 'true',
+                     'star_ic_equil_last_march': 'true', 'star_ic_equil_accel': 'true',
+                     'star_ic_equil_maxit': 1, 'star_damp_n': 3.0e-5})
+        o = {'rad_vet/steady_tol': 1.0e-8, 'time/nlim': 20, 'output2/dcycle': 10,
+             'output3/dcycle': 10, 'output9/file_type': 'rst', 'output9/dcycle': 10}
+        head = {'mesh/nx1': 260, 'meshblock/nx1': 260, 'mesh/x1_head_n': 4,
+                'mesh/x1_head_d': 6.0e10, 'problem/star_damp_head': 'true',
+                'rad_vet/implicit_flux_x1min': 2.5056527670e13}
+        arms = {'in': {'problem/star_damp_head': 'false'}, 'below': head}
+    else:
+        keys.update({'star_damp_n': 1.0e-6, 'star_seed': 0.0})
+        o = {'time/nlim': 4, 'output2/dcycle': 4, 'output3/dcycle': 4,
+             'output5/dcycle': 2}
+        arms = {'in': {'problem/star_damp_head': 'false'}}
+    o.update({'problem/' + k: v for k, v in keys.items()})
+    for tag, a in arms.items():
+        d = star_run(c, tag, dict(o, **a), g=g)
+        rst = os.path.abspath(vett.glob_rst(d)[1])   # (start, middle, end)
+        r = star_run(c, tag + '_rst', {'time/nlim': o['time/nlim']}, restart=rst, g=g)
+        out['maxdiff_' + tag] = vett.compare_dirs(d, r, last_only=True)[1]
+        h = vett.last_bin(d, 'hydro_w')
+        cs = np.sqrt((10.0/9.0)*h['eint']/h['dens'])
+        v = np.sqrt(h['velx']**2 + h['vely']**2 + h['velz']**2)/cs
+        rin = h['_x1v'] < (2.4e12 if g == 'sp' else 4.0e13)
+        out['v_' + tag] = float(v[:, :, rin].max())
+        hst = glob.glob(os.path.join(d, '*.user.hst'))[0]
+        lin = hst_col(hst, 'L_in')
+        for k in (('L_bot',) if g == 'cs' else ('L_mid',)) + (
+                ('L_r0',) if tag == 'below' else ()):
+            out['%s_%s' % (k, tag)] = float(np.abs(hst_col(hst, k)/lin - 1.0).max())
+        out['warnings'] += warn(d, r)
+    return out
 
 
 def t_x1_blocks_star(c):
@@ -4402,7 +4458,13 @@ TESTS = [  # name, function, in --quick
     ('cart_stretch', t_cart_stretch, False),
     ('advect_pulse', t_advect_pulse, False),
     ('shadow', t_shadow, False),
-]
+] + [('geo_%s_%s' % (n, g), functools.partial(f, g=g), False) for n, f in (
+    ('clump', geotests.clump), ('time', geotests.time_order),
+    ('shadow', geotests.shadow), ('crossing', geotests.crossing),
+    ('pulse', geotests.pulse), ('thick', geotests.thick_order))
+     for g in ('cart', 'sp', 'cs')] + [
+    ('star_layer_' + g, functools.partial(t_star_layer, g=g), False)
+    for g in ('sp', 'cs')]
 
 
 def check(name, res, ref):
@@ -4489,12 +4551,13 @@ def main():
         for n in ('layer_spin', 'advect_face', 'star_smoke', 'star_wave', 'star_stop',
                   'x1_blocks_star',
                   'flux_cone', 'profile_seed', 'state_reject', 'star_cs_ring',
-                  'wb_star', 'mlt_time'):
+                  'wb_star', 'mlt_time', 'star_layer_sp', 'star_layer_cs'):
             if any(t[0] == n for t in sel):
                 print('SKIP %-16s        needs --star-exe (a binary built with '
                       '-D PROBLEM=star_vet)' % n)
                 sel = [t for t in sel if t[0] != n]
-    for n in ('mpi_ranks', 'hst_ranks', 'star_cs_ring', 'layer_limits'):
+    for n in ('mpi_ranks', 'hst_ranks', 'star_cs_ring', 'star_layer_cs',
+              'layer_limits'):
         if any(t[0] == n for t in sel) and not has_mpi(a):
             print('SKIP %-16s        needs an MPI build and an MPI launcher '
                   '(--mpirun)' % n)

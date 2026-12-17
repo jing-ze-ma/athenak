@@ -1,0 +1,77 @@
+# A diffusing pulse of radiation in a uniform scattering gas, at rest or turning rigidly:
+# on spherical polar (the full sphere, poles included) and the cubed sphere a Gaussian shell
+# times 1 + a P_l(mu), on a Cartesian box a 3-D Gaussian in a moving gas (pulse_keys in
+# geotests.py swaps <mesh> and <problem>).  The gas is heavy (its velocity holds); walls as
+# the stars' (imposed flux, here 0, below; open above).
+# Used by: geo_pulse, geo_thick.
+
+<job>
+basename = gp
+
+<mesh>
+nx1 = 16
+x1min = 1.0
+x1max = 2.0
+ix1_bc = reflect
+ox1_bc = outflow
+nx2 = 16
+x2min = 0.0
+x2max = 3.1415926535897931
+ix2_bc = polar
+ox2_bc = polar
+nx3 = 32
+x3min = 0.0
+x3max = 6.2831853071795862
+ix3_bc = periodic
+ox3_bc = periodic
+use_spherical_polar = true
+use_polar_boundary = true
+
+<meshblock>
+nx1 = 16
+nx2 = 16
+nx3 = 16
+
+<time>
+evolution = kinematic
+integrator = rk2
+cfl_number = 1.0e6
+nlim = -1
+tlim = 1.0
+dt_fixed = 0.02
+dt_retry = true         # (its first-step redo closes the start at second order)
+ndiag = 1000000
+
+<hydro>
+eos = ideal
+rsolver = advect
+gamma = 1.666666666666667
+
+<rad_vet>
+c_light = 1.0
+arad = 1.0
+e_floor = 1.0e-30
+kappa_p = 0.0
+kappa_f = 0.0
+kappa_s = 1.0e-6
+implicit_cfl = -1.0
+implicit_bc_x1min = flux
+implicit_flux_x1min = 0.0
+implicit_bc_x1max = marshak
+
+<problem>
+pgen_name = rad_vet_beam
+vet_test = sph_shell
+gas_rho = 6.4e8
+gas_temp = 1.0e-6
+e_out = 1.0e-3
+e_amp = 1.0
+r0 = 1.5
+width = 0.15
+lat_amp = 0.5
+
+<output1>
+file_type = bin
+bin_double = true
+variable = vet
+dt = 1.0e30

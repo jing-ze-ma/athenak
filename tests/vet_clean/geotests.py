@@ -1,0 +1,528 @@
+"""geotests.py: the physics tests that run with the same deck and the same scorer on a
+Cartesian box ('cart'), a spherical-polar wedge ('sp') and the cubed sphere ('cs').
+
+The objects (opaque or half-opaque spheres at rest in near-vacuum, vet_test = cyl) sit at
+the same Cartesian places in every geometry.  Their exact light is traced here through the
+STAIRCASE of cells that the grid makes of them (rho, T of the run's own hydro_w dump), so
+the score holds the scheme's error only, not the grid's shape of the sphere."""
+import numpy as np
+
+import vett
+
+PI = np.pi
+# the cubed sphere's panels: the axes a, b, n of rhat ~ tan(xi) a + tan(eta) b + n
+# (coordinates/cubed_sphere.hpp, PanelFrame)
+PANEL = np.array([((0, 1, 0), (0, 0, 1), (1, 0, 0)), ((-1, 0, 0), (0, 0, 1), (0, 1, 0)),
+                  ((0, -1, 0), (0, 0, 1), (-1, 0, 0)), ((0, 1, 0), (-1, 0, 0), (0, 0, 1)),
+                  ((1, 0, 0), (0, 0, 1), (0, -1, 0)), ((0, 1, 0), (1, 0, 0), (0, 0, -1))],
+                 dtype=float)
+# the shell r0, r1 (the box: as wide); the cubed sphere's rays at r/dr < 4 reach too far
+SHELL = {'cart': (0.1, 0.7), 'sp': (0.1, 0.7), 'cs': (0.15, 0.65)}
+CENTRE = np.array([0.4/2**0.5, 0.4/2**0.5, 0.0])   # on a cubed-sphere panel edge
+
+
+def geo_keys(g, n):
+    """the mesh of geometry g with n cells across: overrides of geo_objects.athinput."""
+    o = {'mesh/nx1': n, 'meshblock/nx1': n, 'mesh/nx2': n, 'meshblock/nx2': n,
+         'mesh/nx3': n, 'meshblock/nx3': n}
+    r0, r1 = SHELL[g]
+    if g == 'cart':
+        h = 0.5*(r1 - r0)
+        for d, x in zip('123', CENTRE):
+            o.update({'mesh/x%smin' % d: repr(x - h), 'mesh/x%smax' % d: repr(x + h),
+                      'mesh/ix%s_bc' % d: 'outflow', 'mesh/ox%s_bc' % d: 'outflow',
+                      'rad_vet/implicit_bc_x%smin' % d: 'marshak',
+                      'rad_vet/implicit_bc_x%smax' % d: 'marshak'})
+        o.update({'mesh/use_spherical_polar': None, 'mesh/ix2_bc': 'outflow',
+                  'rad_vet/vet_gd_gl_nmu': 7, 'rad_vet/vet_gd_gl_nphi': 18})
+    elif g == 'cs':
+        for d in '23':
+            o.update({'mesh/x%smin' % d: -1.0, 'mesh/x%smax' % d: 1.0,
+                      'mesh/ix%s_bc' % d: 'panel', 'mesh/ox%s_bc' % d: 'panel'})
+        o.update({'mesh/use_spherical_polar': None, 'mesh/use_cubed_sphere': 'true',
+                  'mesh/x1min': r0, 'mesh/x1max': r1})
+    return o
+
+
+KAPPA = 1.0e-6                     # the deck's opacity
+
+
+def sphere_keys(q, x, rad, chi, t):
+    """sphere q of radius rad, opacity chi per length, temperature t at the Cartesian
+    point x."""
+    p = 'problem/cyl%d_' % q
+    return {p + 'shape': 'sph', p + 'x': repr(x[0]), p + 'y': repr(x[1]),
+            p + 'z': repr(x[2]), p + 'r': rad, p + 'rho': chi/KAPPA,
+            p + 't': t}
+
+
+class Grid:
+    """cell centres, volumes and the cell that holds a point, for geometry g."""
+
+    def __init__(self, g, n):
+        self.g, self.n = g, n
+        n1, (r0, r1) = n, SHELL[g]
+        self.r0, self.dr = r0, (r1 - r0)/n1
+        if g == 'cart':
+            h = 0.5*(r1 - r0)
+            self.lo, self.dx = CENTRE - h, 2*h/np.array([n1, n, n])
+            x = [self.lo[d] + (np.arange(m) + 0.5)*self.dx[d]
+                 for d, m in enumerate((n1, n, n))]
+            z, y, x = np.meshgrid(x[2], x[1], x[0], indexing='ij')
+            self.x = np.stack([x, y, z], -1)
+            self.vol = np.full(x.shape, self.dx.prod())
+            return
+        f = r0 + self.dr*np.arange(n1 + 1)
+        rv = 0.75*(f[1:]**4 - f[:-1]**4)/(f[1:]**3 - f[:-1]**3)
+        vr = (f[1:]**3 - f[:-1]**3)/3
+        if g == 'sp':
+            t = PI/4 + PI/2*np.arange(n + 1)/n
+            tv = (np.sin(t[1:]) - t[1:]*np.cos(t[1:]) - np.sin(t[:-1]) +
+                  t[:-1]*np.cos(t[:-1]))/(np.cos(t[:-1]) - np.cos(t[1:]))
+            ph = PI/2*(np.arange(n) + 0.5)/n
+            p, t2, r = np.meshgrid(ph, tv, rv, indexing='ij')
+            self.x = np.stack([r*np.sin(t2)*np.cos(p), r*np.sin(t2)*np.sin(p),
+                               r*np.cos(t2)], -1)
+            self.vol = np.broadcast_to((np.cos(t[:-1]) - np.cos(t[1:]))[None, :, None] *
+                                       vr*PI/2/n, r.shape)
+            return
+        u = np.tan(PI/4*(2*(np.arange(n) + 0.5)/n - 1))
+        b, a = np.meshgrid(u, u, indexing='ij')           # (eta along x3, xi along x2)
+        q = (PANEL[:, None, None, 0]*a[None, ..., None] +
+             PANEL[:, None, None, 1]*b[None, ..., None] + PANEL[:, None, None, 2])
+        d2 = (q**2).sum(-1)
+        om = ((1 + a**2)*(1 + b**2)/d2**1.5)*(PI/2/n)**2
+        q = (q/np.sqrt(d2)[..., None]).reshape(6*n, n, 1, 3)
+        self.x = q*rv[None, None, :, None]
+        self.vol = om.reshape(6*n, n, 1)*vr
+
+    def index(self, p):
+        """the flat index (k, j, i order) of the cell that holds each point, -1 outside"""
+        n = n1 = self.n
+        if self.g == 'cart':
+            q = np.floor((p - self.lo)/self.dx).astype(np.int64)
+            ok = ((q >= 0) & (q < np.array([n1, n, n]))).all(-1)
+            return np.where(ok, (q[..., 2]*n + q[..., 1])*n1 + q[..., 0], -1)
+        r = np.sqrt((p**2).sum(-1))
+        i = np.floor((r - self.r0)/self.dr).astype(np.int64)
+        ok = (i >= 0) & (i < n1)
+        if self.g == 'sp':
+            t = np.arccos(np.clip(p[..., 2]/np.maximum(r, 1e-30), -1, 1))
+            j = np.floor((t - PI/4)/(PI/2)*n).astype(np.int64)
+            k = np.floor(np.arctan2(p[..., 1], p[..., 0])/(PI/2)*n).astype(np.int64)
+            ok &= (j >= 0) & (j < n)
+            k %= n                       # (the periodic phi walls: the wedge's images)
+            return np.where(ok, (k*n + j)*n1 + i, -1)
+        c = np.stack([(p*PANEL[q, 2]).sum(-1) for q in range(6)], -1)
+        m = c.argmax(-1)
+        cn = np.maximum(np.take_along_axis(c, m[..., None], -1)[..., 0], 1e-30)
+        fa, fb = PANEL[m, 0], PANEL[m, 1]
+        j = np.floor((np.arctan((p*fa).sum(-1)/cn)/(PI/2) + 0.5)*n).astype(np.int64)
+        k = np.floor((np.arctan((p*fb).sum(-1)/cn)/(PI/2) + 0.5)*n).astype(np.int64)
+        j, k = np.clip(j, 0, n - 1), np.clip(k, 0, n - 1)
+        return np.where(ok, ((m*n + k)*n + j)*n1 + i, -1)
+
+
+def directions(n):
+    """n directions spread evenly over the sphere (Fibonacci), turned off the axes."""
+    k = np.arange(n) + 0.5
+    mu, ph = 1 - 2*k/n, PI*(1 + 5**0.5)*k
+    s = np.sqrt(1 - mu**2)
+    q, _ = np.linalg.qr(np.random.default_rng(3).normal(size=(3, 3)))
+    return np.stack([s*np.cos(ph), s*np.sin(ph), mu], 1) @ q.T
+
+
+def theta_wrap(p, u):
+    """rays (points p, directions u) beyond a theta wall of the periodic wedge (pi/4 to
+    3 pi/4): back in at the other wall with the same components along (r, theta, phi)"""
+    r = np.sqrt((p**2).sum(1))
+    t = np.arccos(np.clip(p[:, 2]/r, -1, 1))
+    q = np.nonzero((t < PI/4) | (t >= 3*PI/4))[0]
+    if len(q):
+        f = np.arctan2(p[q, 1], p[q, 0])
+        t1 = np.where(t[q] < PI/4, t[q] + PI/2, t[q] - PI/2)
+
+        def basis(th):
+            st, ct, sf, cf = np.sin(th), np.cos(th), np.sin(f), np.cos(f)
+            return np.stack([np.stack([st*cf, st*sf, ct], -1),
+                             np.stack([ct*cf, ct*sf, -st], -1),
+                             np.stack([-sf, cf, 0*f], -1)], 1)
+        b0, b1 = basis(t[q]), basis(t1)
+        u[q] = np.einsum('ai,aij->aj', np.einsum('aij,aj->ai', b0, u[q]), b1)
+        p[q] = r[q, None]*b1[:, 0]
+
+
+def trace(grid, chi, src, pts, smax, ndir=1000, nsub=6):
+    """E (= mean of I over directions, 4 pi/c = 1) at the points pts: every ray followed
+    back over the length smax through the cells' chi and source src in steps of 1/nsub
+    cell; dark where it leaves the mesh, the sp wedge's walls periodic."""
+    ds, u0 = grid.dr/nsub, directions(ndir)
+    chi, src = np.append(chi.ravel(), 1e30), np.append(src.ravel(), 0.0)  # ([-1]: out)
+    out = np.zeros(len(pts))
+    own = np.repeat(np.arange(len(pts)), ndir)
+    p, u = np.repeat(pts, ndir, 0), -np.tile(u0, (len(pts), 1))
+    tr = np.ones(len(p))
+    p += 0.5*ds*u
+    for _ in range(int(np.ceil(smax/ds))):
+        if grid.g == 'sp':
+            theta_wrap(p, u)
+        c = grid.index(p)
+        a = np.exp(-chi[c]*ds)
+        out += np.bincount(own, tr*(1 - a)*src[c], len(pts))
+        tr = tr*a
+        go = tr > 1e-6
+        own, p, u, tr = own[go], p[go] + ds*u[go], u[go], tr[go]
+    return out/ndir
+
+
+CL = 1.0e3         # the deck's speed of light
+PATH = 2.0         # longest ray followed (c x the end time)
+STEADY = PATH/CL   # 3.3 crossings of the shell
+
+
+def objects(c, g, tag, over, n, sph, steps, t_end=STEADY):
+    """one run of geo_objects on geometry g: (Grid, E, chi, source) at t_end."""
+    o = dict(geo_keys(g, n), **{'problem/cyl_n': len(sph), 'time/tlim': t_end,
+                                'time/dt_fixed': t_end/steps})
+    for q, s in enumerate(sph):
+        o.update(sphere_keys(q, *s))
+    o.update(over)
+    d = c.run('geo_objects.athinput', tag, o)
+    v, h = vett.last_bin(d, 'vet'), vett.last_bin(d, 'hydro_w')
+    return (Grid(g, n), v['vet_e'], h['dens']*KAPPA,
+            (h['eint']/1.5/h['dens'])**4, d)
+
+
+def sample(grid, chi, centre, dmin, dmax, npt, seed=5):
+    """npt thin cells between dmin and dmax from centre (all of them if there are fewer);
+    the volume weights."""
+    d = np.sqrt(((grid.x - centre)**2).sum(-1)).ravel()
+    q = np.nonzero((d > dmin) & (d < dmax) & (chi.ravel() < 1e-3))[0]
+    if len(q) > npt:
+        q = np.sort(np.random.default_rng(seed).choice(q, npt, replace=False))
+    return q, np.broadcast_to(grid.vol, grid.x.shape[:-1]).ravel()[q]
+
+
+def frame(g, x):
+    """the unit vectors of the cells' x1, x2, x3 directions at the point x (cs: on the
+    panel whose centre is nearest; its x2, x3 are 90 deg apart at CENTRE's row)"""
+    if g == 'cart':
+        return np.eye(3)
+    r = x/np.sqrt((x**2).sum())
+    e3 = np.cross([0.0, 0.0, 1.0], r)
+    e3 /= np.sqrt((e3**2).sum())
+    return np.stack([r, np.cross(e3, r), e3])
+
+
+def pattern(g, x, centre):
+    """masks of the points x seen from centre along x1 (front), along x2 or x3 (side),
+    between them (diag): within 25 deg of the axis, more than 35 deg from every axis"""
+    d = (x - centre) @ frame(g, centre).T
+    d = np.abs(d)/np.sqrt((d**2).sum(1))[:, None]
+    c, s = np.cos(np.radians(25.0)), np.cos(np.radians(35.0))
+    return {'front': d[:, 0] > c, 'side': d[:, 1:].max(1) > c, 'diag': d.max(1) < s}
+
+
+def clump(c, g, n=16, steps=32, taus=(0.5, 1.0, 2.0, 20.0), faces=('off', 'on'),
+          over=None):
+    """a glowing sphere (radius 0.11, T = 1) in near-vacuum, tau optical depths per
+    (lateral) cell.  Steady E in the thin cells within 0.25 of its centre over the exact
+    light of the staircase: the volume sum (E, one value per tau), also in front of the
+    sphere along x1, beside it and on the diagonals; inside: the sphere's own cells; L1:
+    the mean |difference|.  Without and with face_in (_off, _on)."""
+    a, out = 0.11, {}
+    for k in faces:
+        for tau in taus:
+            o = dict({'rad_vet/face_in': 'true'} if k == 'on' else {}, **(over or {}))
+            gr, e, chi, s, _ = objects(c, g, '%s_%g' % (k, tau), o, n, [
+                (CENTRE, a, tau*n/(0.4*PI/2), 1.0)], steps)
+            q, w = sample(gr, chi, CENTRE, 0.0, 0.25, 600)
+            qi = np.nonzero(chi.ravel() > 1e-3)[0]
+            x = gr.x.reshape(-1, 3)
+            ref = trace(gr, chi, s, x[np.append(q, qi)], PATH)
+            ri, ref, y = ref[len(q):], ref[:len(q)], e.ravel()[q]
+            r = {'E': (y*w).sum()/(ref*w).sum(),
+                 'inside': e.ravel()[qi].sum()/ri.sum(),
+                 'L1': (np.abs(y - ref)*w).sum()/(ref*w).sum()}
+            for m, v in pattern(g, x[q], CENTRE).items():
+                r[m] = (y*w)[v].sum()/(ref*w)[v].sum()
+            for m, v in r.items():
+                out.setdefault('%s_%s' % (m, k), []).append(round(float(v), 4))
+            if tau == 2.0 and 2.0 in taus:
+                # the same with the gas coupled (its heat capacity holds T): on sp the
+                # solver's compiled branch of the stars (UseSphArgs), not the general one
+                f = objects(c, g, 'star_' + k, dict(o, **{
+                    'rad_vet/gas_feedback': 'true'}), n, [
+                        (CENTRE, a, tau*n/(0.4*PI/2), 1.0)], steps)[1]
+                out['star_' + k] = float(np.abs(f - e).sum()/np.abs(e).sum())
+    return out
+
+
+def axes(direction):
+    """unit vector of the line of objects through CENTRE: along x1 of the curved meshes
+    ('radial'), along theta of sp and the seam of cs ('lateral')."""
+    return CENTRE/0.4 if direction == 'radial' else np.array([0.0, 0.0, 1.0])
+
+
+def shadow(c, g, n=16, steps=32):
+    """a glowing opaque sphere and a cold opaque one 0.18 beyond it, along x1 and along a
+    lateral axis, face_in on, in steady light.  shade: over the cells behind the cold
+    sphere that it darkens most (exact E below half of that without it), E over the exact
+    E; dark: the exact E there over that without it; L1 over all cells within 0.25 of the
+    cold sphere."""
+    out = {}
+    for ax in ('radial', 'lateral'):
+        e1 = axes(ax)
+        sph = [(CENTRE - 0.18*e1, 0.07, 1.0e4, 1.0), (CENTRE, 0.08, 1.0e4, 1.0e-3)]
+        gr, e, chi, s, _ = objects(c, g, ax, {'rad_vet/face_in': 'true'}, n, sph, steps)
+        q, w = sample(gr, chi, CENTRE, 0.0, 0.25, 400)
+        x = gr.x.reshape(-1, 3)[q]
+        ref = trace(gr, chi, s, x, PATH)
+        bare = trace(gr, np.where(s > 0.5, chi, 1e-10), s, x, PATH)
+        dark = (ref < 0.5*bare) & (((x - CENTRE)*e1).sum(1) > 0)
+        y = e.ravel()[q]
+        out['shade_' + ax] = float((y*w)[dark].sum()/(ref*w)[dark].sum())
+        out['dark_' + ax] = float((ref*w)[dark].sum()/(bare*w)[dark].sum())
+        out['L1_' + ax] = float((np.abs(y - ref)*w).sum()/(ref*w).sum())
+        out['cells_' + ax] = int(dark.sum())
+    return out
+
+
+def crossing(c, g, n=16, steps=32):
+    """the light of two glowing opaque spheres crossing at right angles (one inward along
+    x1, one lateral), face_in on, in steady light: E over the exact sum in the cells
+    within 0.12 of the crossing point (ratio), and the mean |difference| (L1)."""
+    sph = [(CENTRE - 0.2*axes('radial'), 0.07, 1.0e4, 1.0),
+           (CENTRE - 0.2*axes('lateral'), 0.07, 1.0e4, 1.0)]
+    gr, e, chi, s, _ = objects(c, g, 'two', {'rad_vet/face_in': 'true'}, n, sph, steps)
+    q, w = sample(gr, chi, CENTRE, 0.0, 0.12, 400)
+    ref = trace(gr, chi, s, gr.x.reshape(-1, 3)[q], PATH)
+    y = e.ravel()[q]
+    return {'ratio': float((y*w).sum()/(ref*w).sum()),
+            'L1': float((np.abs(y - ref)*w).sum()/(ref*w).sum())}
+
+
+def time_order(c, g, n=16):
+    """time order with a lateral contrast, face_in and the flux memory of thin faces
+    (0 < w < 1) acting: the opaque and the half-opaque sphere switched on at t = 0,
+    dt = T/8 ... T/128 on a fixed grid; successive differences of E in the thin cells."""
+    out = {}
+    for tag, rho in (('thick', 1.0e4), ('half', 1.0/0.11)):
+        f = []
+        for m in (8, 16, 32, 64, 128):
+            gr, e, chi, _, _ = objects(c, g, '%s_%d' % (tag, m), {
+                'rad_vet/face_in': 'true', 'rad_vet/hrflux_rays_td_init': 'static'},
+                n, [(CENTRE, 0.11, rho, 1.0)], m, 0.28/CL)
+            f.append((e*gr.vol)[chi < 1e-3])
+        d = [float(np.abs(a - b).sum()/np.abs(b).sum()) for a, b in zip(f, f[1:])]
+        out['err_' + tag] = d
+        out['order_' + tag] = [float(np.log2(a/b)) for a, b in zip(d, d[1:])]
+    return out
+
+
+# ---- a diffusing pulse in thick gas, at rest and advected ------------------------------
+PULSE = dict(w=0.15, r0=1.5, a=0.5, bg=1.0e-3, s=1.0)   # (s: 2 D t / w^2 at the end)
+
+
+def pulse_keys(g, n, chi, steps, beta=0.0, lay=False):
+    """geo_pulse.athinput on geometry g, n cells along x1, opacity chi per length, gas
+    speed beta c at r0 (cs: turning about (1,-1,0), the pattern's axis the vertex); lay:
+    2:1 layers, interfaces at 1.33 and 1.67."""
+    t = PULSE['s']*PULSE['w']**2*3.0*chi/2.0
+    o = {'mesh/nx1': n, 'meshblock/nx1': n, 'time/tlim': t, 'time/dt_fixed': t/steps,
+         'problem/gas_rho': chi/1.0e-6, 'problem/width': PULSE['w']}
+    if g == 'cart':
+        for d in '123':
+            o.update({'mesh/x%smin' % d: 1.0, 'mesh/x%smax' % d: 2.0, 'mesh/nx' + d: n,
+                      'mesh/ix%s_bc' % d: 'periodic', 'mesh/ox%s_bc' % d: 'periodic',
+                      'meshblock/nx' + d: n})
+        o.update({'mesh/use_spherical_polar': None, 'mesh/use_polar_boundary': None,
+                  'rad_vet/implicit_bc_x1min': 'periodic',
+                  'rad_vet/implicit_bc_x1max': 'periodic',
+                  'rad_vet/implicit_flux_x1min': None, 'rad_vet/vet_x1_npass': 2})
+        o.update({'problem/' + k: None for k in ('gas_temp', 'e_out', 'e_amp', 'r0',
+                                                 'width', 'lat_amp')})
+        o.update({'problem/vet_test': 'thick_pulse', 'problem/gas_eint': 1.0,
+                  'problem/pulse_width': PULSE['w'], 'problem/pulse_bg': PULSE['bg'],
+                  'problem/gas_vx': beta})
+        for d in 'xyz':
+            o['problem/pulse_%s0' % d] = PULSE['r0']
+    else:
+        if g == 'sp':
+            o.update({'mesh/nx2': n, 'meshblock/nx2': n, 'mesh/nx3': 2*n,
+                      'meshblock/nx3': n, 'problem/lat_l2': 1.0})   # (2 blocks: poles)
+        else:
+            for d in '23':
+                o.update({'mesh/nx' + d: 2*n//3, 'meshblock/nx' + d: 2*n//3,
+                          'mesh/x%smin' % d: -1.0, 'mesh/x%smax' % d: 1.0,
+                          'mesh/ix%s_bc' % d: 'panel', 'mesh/ox%s_bc' % d: 'panel'})
+            o.update({'mesh/use_spherical_polar': None, 'mesh/use_polar_boundary': None,
+                      'mesh/use_cubed_sphere': 'true', 'problem/lat_l': 1,
+                      'problem/lat_axis': 'vertex'})
+        if beta:
+            o.update({'problem/gas_rot': beta/PULSE['r0'],
+                      'problem/gas_rot_axis': '1,-1,0'})
+    if lay:
+        m = {'cart': (n//2, n//2), 'sp': (n//2, n//2), 'cs': (n//3, n//3)}[g]
+        o.update({'mesh/layer_f': '2:1:2', 'meshblock/nx1': n//3,
+                  'mesh/layer_x1': '%r:%r' % (4/3, 5/3), 'mesh/layout_tile_x1': n//3,
+                  'mesh/layout_invariant_mode': 'tile', 'mesh/layout_tile': m[0],
+                  'meshblock/nx2': m[0], 'meshblock/nx3': m[1]})
+    return o, t
+
+
+def radial_modes(r, chi, t, n=1600, nt=400):
+    """the l = 0 and l = 1 parts of the pulse at time t at the radii r: the 1-D
+    diffusion equation, no flux below, an open Marshak wall above (E = 0 at 2/(3 chi)
+    beyond it), Crank-Nicolson on a fine grid"""
+    f = 1.0 + np.arange(n + 1)/n
+    x, v, d = 0.5*(f[1:] + f[:-1]), (f[1:]**3 - f[:-1]**3)/3, 1.0/(3.0*chi)
+    k = d*f[1:-1]**2*n
+    out = []
+    for el in (0, 1):
+        e = np.exp(-((x - PULSE['r0'])/PULSE['w'])**2) + PULSE['bg']
+        a = np.append(0.0, k)
+        c = np.append(k, d*4.0/(0.5/n + 2.0/(3.0*chi)))
+        b = a + c + el*(el + 1)*d/n
+        h = 0.5*t/nt
+        lo, di, up = -h*a/v, 1 + h*b/v, -h*c/v
+        cp = np.zeros(n)
+        cp[0] = up[0]/di[0]
+        mm = np.zeros(n)
+        mm[0] = 1.0/di[0]
+        for i in range(1, n):
+            mm[i] = 1.0/(di[i] - lo[i]*cp[i-1])
+            cp[i] = up[i]*mm[i]
+        for _ in range(nt):
+            q = (2 - di)*e
+            q[1:] -= lo[1:]*e[:-1]
+            q[:-1] -= up[:-1]*e[1:]
+            q[0] *= mm[0]
+            for i in range(1, n):
+                q[i] = (q[i] - lo[i]*q[i-1])*mm[i]
+            for i in range(n - 2, -1, -1):
+                q[i] -= cp[i]*q[i+1]
+            e = q
+        out.append(np.interp(r, x, e))
+    return out
+
+
+def pulse_exact(g, n, chi, t, beta):
+    """E of the pulse at the cell centres, the gas velocity carrying the pattern"""
+    if g == 'cart':
+        x = 1.0 + (np.arange(n) + 0.5)/n
+        s2 = PULSE['w']**2 + 4.0*t/(3.0*chi)
+
+        def part(y, v):
+            d = (y - PULSE['r0'] - v*t + 0.5) % 1.0 - 0.5
+            return sum(np.exp(-(d + q)**2/s2) for q in (-1, 0, 1))
+        p = part(x, 0.0)
+        e = p[:, None, None]*p[None, :, None]*part(x, beta)[None, None, :]
+        return e*(PULSE['w']**2/s2)**1.5 + PULSE['bg'], np.ones(e.shape)
+    f = 1.0 + np.arange(n + 1)/n
+    r = 0.75*(f[1:]**4 - f[:-1]**4)/(f[1:]**3 - f[:-1]**3)
+    u, ax, rot, w = directions_of(g, n, True)
+    al = beta/PULSE['r0']*t
+    ax = ax*np.cos(al) + np.cross(rot, ax)*np.sin(al)
+    e0, e1 = radial_modes(r, chi, t)
+    return (e0 + PULSE['a']*(u @ ax)[..., None]*e1,
+            w[..., None]*(f[1:]**3 - f[:-1]**3))
+
+
+def directions_of(g, n, weight=False):
+    """the cells' rhat (x3, x2), the pattern's axis, the gas's rotation axis (and the
+    cells' solid angles, in a common unit)"""
+    if g == 'sp':
+        th = PI*np.arange(n + 1)/n
+        tv = (np.sin(th[1:]) - th[1:]*np.cos(th[1:]) - np.sin(th[:-1]) +
+              th[:-1]*np.cos(th[:-1]))/(np.cos(th[:-1]) - np.cos(th[1:]))
+        p, q = np.meshgrid(PI*(np.arange(2*n) + 0.5)/n, tv, indexing='ij')
+        u = np.stack([np.sin(q)*np.cos(p), np.sin(q)*np.sin(p), np.cos(q)], -1)
+        w = np.broadcast_to(np.cos(th[:-1]) - np.cos(th[1:]), p.shape)
+        ax, rot = np.array([0.0, 0.0, 1.0]), np.array([1.0, 0.0, 0.0])
+    else:
+        m = 2*n//3
+        y = np.tan(PI/4*(2*(np.arange(m) + 0.5)/m - 1))
+        b, a = np.meshgrid(y, y, indexing='ij')
+        q = (PANEL[:, None, None, 0]*a[None, ..., None] +
+             PANEL[:, None, None, 1]*b[None, ..., None] + PANEL[:, None, None, 2])
+        d2 = (q**2).sum(-1)
+        w = (((1 + a**2)*(1 + b**2))/d2**1.5).reshape(6*m, m)
+        u = (q/np.sqrt(d2)[..., None]).reshape(6*m, m, 3)
+        ax, rot = np.ones(3)/3**0.5, np.array([1.0, -1.0, 0.0])/2**0.5
+    return (u, ax, rot, w) if weight else (u, ax, rot)
+
+
+def pulse(c, g, n=24, steps=48):
+    """the diffusing pulse (40 optical depths a cell, its variance doubles), without and
+    with 2:1 layers (_lay).  rest: L1 and total E against the diffusion equation (sp: the
+    full sphere with its poles).  moved: carried by the gas 4 cells along x1 (cart), by a
+    rigid turn of 2 cells about z (sp): L1 against the same pulse at rest, shifted; cs: by
+    gas turning 0.1 rad about (1,-1,0), over panel edges: turn, the angle of the pattern's
+    dipole over the gas's, minus 1 (free gas leaves its circle by 0.5 % of r)."""
+    out, chi = {}, 40.0*n
+    end = PULSE['s']*PULSE['w']**2*1.5*chi
+    turn = {'cart': 4.0/n, 'sp': 2*PI/n*PULSE['r0'], 'cs': 0.1*PULSE['r0']}[g]
+    azi = {'problem/lat_l2': 0.0, 'problem/lat_l3': 1.0,      # (sp: 1 + a cos phi)
+           'problem/gas_rot_axis': '0,0,1'} if g == 'sp' else {}
+    if g == 'cs':   # (the advect solver of kinematic gas breaks down over a panel edge)
+        azi = {'time/evolution': 'dynamic', 'hydro/rsolver': 'hllc',
+               'problem/gas_temp': 1.0e-4}
+
+    def one(tag, beta, lay, over):
+        o, t = pulse_keys(g, n, chi, steps, beta, lay)
+        d = c.run('geo_pulse.athinput', tag, dict(o, **over))
+        return vett.last_bin(d, 'vet')['vet_e'], t
+
+    def l1(a, b, w, lay):
+        """L1 of a - b (layers: of the means over 2 x 2 lateral cells, the coarse cell)"""
+        a, b = a*w, b*np.ones(a.shape)*w
+        if lay:
+            a, b = [q[:, 0::2] + q[:, 1::2] for q in (a, b)]
+            a, b = [q[0::2] + q[1::2] for q in (a, b)]
+        return float(np.abs(a - b).sum()/b.sum())
+    for s, lay in (('', False), ('_lay', True)):
+        e, t = one('rest' + s, 0.0, lay, {})
+        ex, w = pulse_exact(g, n, chi, t, 0.0)
+        out['L1_rest' + s] = l1(e, ex, w, lay)
+        out['total_rest' + s] = float((e*w).sum()/(ex*w).sum() - 1.0)
+        m = one('moved' + s, turn/end, lay, azi)[0]
+        if g == 'cart':
+            ex = np.roll(e, 4, 2)
+        elif g == 'sp':
+            ex = np.roll(one('azi' + s, 0.0, lay, azi)[0], 2, 0)
+        else:
+            u, ax, rot = directions_of(g, n)
+            d = np.einsum('kji,kj...->...', m*w, u)
+            out['turn' + s] = float(np.arctan2(d @ np.cross(rot, ax), d @ ax) /
+                                    np.arctan(0.1) - 1.0)
+            continue
+        out['L1_moved' + s] = l1(m, ex, w, lay)
+    return out
+
+
+def thick_order(c, g, ns=(12, 24, 48)):
+    """space order in optically thick gas with structure in all three directions: the
+    pulse at rest, 20 / 10 / 5 optical depths a cell, the time step fixed; every grid
+    against the next finer one restricted 2:1; orders of E and F_r (cart: F_x) over
+    1.17 < x1 < 1.83 (the open wall's surface layer, 1/960 thick, is not resolved)."""
+    sol = {'E': [], 'F': []}
+    for n in ns:
+        o, _ = pulse_keys(g, n, 240.0, 8)
+        v = vett.last_bin(c.run('geo_pulse.athinput', 'n%d' % n, o), 'vet')
+        sol['E'].append(v['vet_e'])
+        sol['F'].append(v['vet_f1'])
+
+    def half(f):
+        for a in range(3):
+            f = np.moveaxis(f, a, 0)
+            f = np.moveaxis(0.5*(f[0::2] + f[1::2]), 0, a)
+        return f
+    out = {}
+    for k, v in sol.items():
+        q = [slice(n//6, n - n//6) for n in ns]
+        e = [float(np.abs(v[i] - half(v[i+1]))[..., q[i]].sum() /
+                   np.abs(v[i])[..., q[i]].sum()) for i in range(len(ns) - 1)]
+        out['err_' + k] = e
+        out['order_' + k] = float(np.log2(e[0]/e[1]))
+    return out
