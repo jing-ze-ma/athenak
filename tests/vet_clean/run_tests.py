@@ -2704,25 +2704,27 @@ def t_ray_foot_cut(c):
 
 def t_ray_cut_restart(c):
     """a ray cut that moves during the run, each with a restart across it, on an opaque
-    spherical-polar wedge of 2 x 2 MeshBlocks; largest difference of the dumps.  drop:
-    light of 3 between baths of 1, so the cut falls to shell 0 in the first step, whose
+    spherical-polar wedge; largest difference of the dumps.  drop: light of 3 between
+    baths of 1, so the cut falls to shell 0 in the first step, whose
     redos put the first light back into a store that was re-made below it (drops: its
     first shells before and after; a read past the store's end stopped the run); 2 + 2
-    steps, the restart on 2 ranks.  down: a front that drives the cut down shell by shell
-    (moves: how many in steps 1 to 7), 4 + 4.  rise: from down's file at step 4 with the
-    cut set to shell 0, so it rises at once (rises), restarted once more 2 steps later."""
+    steps on 2 x 2 MeshBlocks, the restart on 2 ranks.  down: a front that drives the cut
+    down shell by shell (moves: how many in steps 1 to 7) through 4 MeshBlocks along x1,
+    4 + 4, the restart on 2 ranks.  rise: from down's file at step 4 with the cut
+    set to shell 0, so it rises at once (rises), restarted once more 2 steps later."""
     o = dict(FOOT, **{
         'mesh/use_polar_boundary': 'false', 'mesh/f_stretch_r': -np.log(5.0/3.0),
         'mesh/nx1': 32, 'meshblock/nx1': 32, 'meshblock/nx2': 16, 'meshblock/nx3': 16,
-        'rad_vet/verbose': 1, 'rad_vet/kappa_s': 0.3, 'rad_vet/ray_cut_pad': 2})
+        'mesh/layout_tile_x1': 8, 'rad_vet/verbose': 1, 'rad_vet/kappa_s': 0.3,
+        'rad_vet/ray_cut_pad': 2})
+    x1 = {'meshblock/nx1': 8, 'meshblock/nx2': 32, 'meshblock/nx3': 32}
     deck, out = 'bath_uniform.athinput', {}
 
     def log(d, what):
         return re.findall(what, open(os.path.join(d, 'run.log')).read())
 
-    def rst(d, n):   # (the restart file of step n)
-        return os.path.relpath(next(f for f in vett.glob_rst(d) if '%05d' % n in f),
-                               os.path.join(c.dir, 'x'))
+    def rst(d, n):   # (the restart file of step n, one per step from 0 on)
+        return os.path.relpath(sorted(vett.glob_rst(d))[n], os.path.join(c.dir, 'x'))
 
     def pair(name, q, n, m, ranks):
         q = dict(q, **{'output9/file_type': 'rst', 'output9/dcycle': 1})
@@ -2737,13 +2739,13 @@ def t_ray_cut_restart(c):
     out['drops'] = '%s>%s' % log(
         a, r'CLEAN ray TD re-make cycle 0 base (\d+) -> (\d+)')[0]
     a = pair('down', dict(o, **{'rad_vet/implicit_ebath_x1max': 3.0,
-                                'rad_vet/implicit_cfl': 5}), 8, 4, 1)
+                                'rad_vet/implicit_cfl': 5}, **x1), 8, 4, 2)
     out['moves'] = len(log(a, r'CLEAN ray cut cycle [1-7] shell'))
     b = c.run(deck, 'rise', {'time/nlim': 8, 'rad_vet/ray_cut_now': 0,
                              'rad_vet/ray_td_base': 0}, restart=rst(a, 4))
     out['rises'] = '%s>%s' % log(b, r'CLEAN ray cut cycle 4 shell (\d+) -> (\d+)')[0]
     d = c.run(deck, 'rise_rst', {'time/nlim': 8, 'output9/dcycle': 1000},
-              restart=rst(b, 6))
+              restart=rst(b, 2))
     out['rise'] = vett.compare_dirs(b, d, last_only=True)[1]
     for q in (a, b, os.path.join(c.dir, 'drop')):
         for f in vett.glob_rst(q):
