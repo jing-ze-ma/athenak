@@ -38,6 +38,9 @@ namespace radvet {
 //! f dt (f = 1e6 or problem/star_ic_equil_dtfac; 10x more after each pass that halves
 //! the change less) are taken until max(|dE|, |dF|/c) < steady_tol max E; as
 //! dt -> infinity the fixed point is the scheme's own steady solution (closure included).
+//! With smaller ray storage the change ends in the stored rays' rounding (kRayRound,
+//! 2^-32 of a ray; 0 in a double build): a change below it that a pass no longer halves
+//! is converged too.
 //! A failed pass (or E < 0) is undone and the step shrinks by 1000, down to dt.  The
 //! passes then go on at the run's dt, to the tolerance or until the change contracts by
 //! less than 1/2 per pass: they move the state toward the run's own discrete steady
@@ -186,7 +189,8 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
       std::printf("<rad_vet> clean_init steady pass %d: max(|dE|, |dF|/c)/max E = %.3e\n",
                   n, d);
     }
-    const bool cv = d < cln_steady_tol;
+    // (or it no longer halves below the stored rays' rounding: what is left is theirs)
+    const bool cv = d < cln_steady_tol || (n > 0 && d < kRayRound && d > 0.5*dp);
     if (!big) ++ndt;
     if (!big && (cv || (++n2 > 2 && d > 0.5*dp))) break;
     if (cv && (!lad || fac >= cln_steady_dtfac)) {
