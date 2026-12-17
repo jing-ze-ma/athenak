@@ -217,6 +217,12 @@ class RadiationVet {
   bool fref_lvl_phi = false, fref_lvl_set = false;
   bool fref_wvec_ok = false;   // a pgen whose split work takes cln_fref 0..2
   DvceArray5D<Real> fref_lvl_f;   // phi: the force density of the last solve (m,3,k,j,i)
+  // the radiation acceleration of the step's first sdirk2 solve (1 component, phi 3),
+  // and the dt of that step (0: none), for the rate of change of the reference; lives
+  // within a step only
+  DvceArray5D<Real> fref_lvl_a1;
+  Real fref_lvl_dt1 = 0.0;
+  Real FrefLevelAhead() const;
   // psi(Phi) = -int Gamma dPhi, Gamma linear between the bin centres, constant beyond;
   // t: the nb + 1 edge psi, the nb + 1 edge Gamma, the nb centre Gamma
   struct LvlPsi {

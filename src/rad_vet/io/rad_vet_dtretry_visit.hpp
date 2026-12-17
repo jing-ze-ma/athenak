@@ -136,6 +136,8 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("fref_lvl_set", fref_lvl_set);
   v.value("fref_wvec_ok", fref_wvec_ok);
   v.view("fref_lvl_f", fref_lvl_f);
+  v.view("fref_lvl_a1", fref_lvl_a1);
+  v.value("fref_lvl_dt1", fref_lvl_dt1);
   v.value("fref_lvl_psi", fref_lvl_psi);
   v.value("fref_lvl_cnt", fref_lvl_cnt);
   v.view("fref_wacc", fref_wacc);

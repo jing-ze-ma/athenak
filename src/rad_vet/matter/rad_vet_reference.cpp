@@ -30,6 +30,7 @@
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "rad_vet/solve/rad_vet_args.hpp"
+#include "utils/imex_sdirk2.hpp"
 #include "utils/repro_sum.hpp"
 #include "utils/x1_rows.hpp"
 
@@ -58,12 +59,28 @@ void RadiationVet::SetForceReference(const DvceArray4D<Real> &a) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real RadiationVet::FrefLevelAhead
+//! \brief y of a + y (a - a_1): the radiation acceleration at the middle of the next step
+//! (its dt: pmesh->dt, after Mesh::NewTimeStep), on the line through the step's two
+//! sdirk2 solves, a_1 at t^n + g dt and a at t^n+1.  The gas gets the reference in the
+//! well-balanced pressure and gives it back in the radiation solves; the two differ by
+//! the space error, so a reference half a step old leaves dt times it, first order in
+//! time.  0 (a itself) after a backward-Euler step.  The reference, not a_1, goes into
+//! the restart file
+
+Real RadiationVet::FrefLevelAhead() const {
+  if (!(fref_lvl_dt1 > 0.0)) return 0.0;
+  return 0.5*pmy_pack->pmesh->dt/((1.0 - imex_sdirk2::Gamma())*fref_lvl_dt1);
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FrefLevel
 //! \brief force_reference = wb_level, at the end of each accepted step for the next one
 //! (one reference per step keeps the work split and the ledger exact).
 //! arad_ref = <f_x1>/<rho> over the global x1 shell (exact repro::ShellSums), f the
-//! radiation force density of the step's last solve, inside the pgen's WB window (else
-//! a_ref0, cln_fref 2); cln_fref 3, 4: a_ref - a_ref0 as half-cell potentials (WbRadPhi).
+//! radiation force density of the step's last solve, carried to the middle of the next
+//! step (FrefLevelAhead), inside the pgen's WB window (else a_ref0, cln_fref 2);
+//! cln_fref 3, 4: a_ref - a_ref0 as half-cell potentials (WbRadPhi).
 //! Restart state; end = false (cycle start) only installs a restart's, once
 
 void RadiationVet::FrefLevel(const bool end) {
@@ -93,6 +110,8 @@ void RadiationVet::FrefLevel(const bool end) {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nmb1 = pmy_pack->nmb_thispack - 1, nr = x1rows::Rows(pmy_pack->pmesh);
   const int is = id.is, nx1 = id.nx1, c1 = id.nx1 + 2*id.ng;
+  const Real y = FrefLevelAhead();
+  auto a1 = fref_lvl_a1;
   if (!cln_fref_set) {   // the pgen's a_ref, kept as the WB window's outside value
     par_for("vet_frefl0", DevExeSpace(), 0, nmb1, id.ks, id.ke, id.js, id.je, is,
             id.ie,
@@ -112,7 +131,8 @@ void RadiationVet::FrefLevel(const bool end) {
     if (row(m) != q % nr) return 0.0;
     const Real d = uh(m,IDN,k,j,i), v = vol(m,k,j,i);
     if (q >= nr) return v*d;
-    return v*fr(m,1,k,j,i);   // rho a: the step's radiation force (WriteBack)
+    const Real f = fr(m,1,k,j,i);   // rho a: the step's radiation force (WriteBack)
+    return v*((y > 0.0) ? f + y*(f - d*a1(m,0,k,j,i)) : f);
   }, rs);
   DvceArray1D<Real> ab("vet_frefla", nr*nx1);
   auto hb = Kokkos::create_mirror_view(ab);
@@ -239,6 +259,8 @@ void RadiationVet::FrefLevelPhi(const bool end) {
   auto pc = fl.phicc0;
   auto p1 = fl.phi0->x1f, p2 = fl.phi0->x2f, p3 = fl.phi0->x3f;
   auto lf = fref_lvl_f;
+  auto a1 = fref_lvl_a1;
+  const Real y = FrefLevelAhead();
   auto x1v = pmy_pack->pcoord->x1v, x1f = pmy_pack->pcoord->xx1f;
   auto x2v = pmy_pack->pcoord->x2v, x2f = pmy_pack->pcoord->xx2f;
   auto x3v = pmy_pack->pcoord->x3v, x3f = pmy_pack->pcoord->xx3f;
@@ -332,7 +354,11 @@ void RadiationVet::FrefLevelPhi(const bool end) {
                               nb - 1);
     const Real v = geo ? vol(m,k,j,i) : size.d_view(m).dx1*size.d_view(m).dx2*
                                          size.d_view(m).dx3;
-    const Real fg = lf(m,0,k,j,i)*g[0] + lf(m,1,k,j,i)*g[1] + lf(m,2,k,j,i)*g[2];
+    Real fg = 0.0;
+    for (int n = 0; n < 3; ++n) {
+      const Real f = lf(m,n,k,j,i);
+      fg += ((y > 0.0) ? f + y*(f - d*a1(m,n,k,j,i)) : f)*g[n];
+    }
     repro::SlotAdd(sl, b, m, k, j, i, d*v);
     repro::SlotAdd(sl, nb + b, m, k, j, i, v*fg/gn);
     repro::SlotAdd(sl, 2*nb + b, m, k, j, i, d*v*gn);
