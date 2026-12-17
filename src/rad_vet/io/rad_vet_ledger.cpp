@@ -270,11 +270,12 @@ void RadiationVet::BoundaryEnergyAcc(int stage, Real c1, Real c2, Real w, Real d
 //! \brief adds wt x (shell sums of a solve's A Phi, A (4/3) v_f E_f) to the step's
 //! cln_lsh, at the end of each write-back.  The sdirk2 step is U^n + dt ((1 - g) K2 + g
 //! K3) (K1 has no weight, imex_sdirk2::Make): wt (w0 g + c32) dt of the stage-1 solve, g
-//! dt of the stage-2 one; a backward-Euler solve: its h.  Phi: t2pf*, what moved E (after
-//! clean_wb_fct, the coarse faces of 2:1 layers the fine ones' mean).  v_f: the solution's
-//! gas, the two cells' mean, plus the slip that carried E (advect_face = hydro); at the
-//! mesh's ends the end cell's.  cut: the share 1 - R of Phi of K2 that Time2FaceFct kept
-//! out of stage 2 (R the donor's; its small part of v E is not taken out)
+//! dt of the stage-2 one; a backward-Euler solve: its h.  Phi: t2pf*, what moved E
+//! (after clean_wb_fct, the coarse faces of 2:1 layers the fine ones' mean).  v_f: the
+//! solution's gas, the two cells' mean, plus the slip that carried E (advect_face =
+//! hydro); at the mesh's ends the end cell's.  cut: the share 1 - R of Phi of K2 that
+//! Time2FaceFct kept out of stage 2 (R the donor's; its small part of v E is not taken
+//! out)
 
 void RadiationVet::ShellEnergyAcc(const Real wt, const bool cut) {
   auto pf = (cut || t2_solve == VET_T2S_STAGE1) ? t2pf2 : t2pf1;

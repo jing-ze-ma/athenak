@@ -53,8 +53,8 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
   // face flux
   pdata->nhist = nb + 22;
   const char *lab[44] = {"L_bot", "L_midLab", "L_intLab", "L_top", "L_in", "E_rad",
-                         "e_gas", "M_int", "KE_int", "KEr_int", "Mr_int", "PV_int", "V_int",
-                         "M_tot", "Mdot_top", "Mdot_bot", "Etot", "Min_top",
+                         "e_gas", "M_int", "KE_int", "KEr_int", "Mr_int", "PV_int",
+                         "V_int", "M_tot", "Mdot_top", "Mdot_bot", "Etot", "Min_top",
                          "v1sq_wall", "Picard", "w_mlt", "L_MLT", "P_esrc", "P_sponge",
                          "M_hflx", "E_hflx", "Lz_hflx", "Lz_rflx", "Lz_tot", "L_midE",
                          "L_intE", "L_midC", "L_intC", "dt_retry", "M_hflx_in",

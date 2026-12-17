@@ -340,8 +340,8 @@ struct ReproVec {
 //! thread per (q, i) then deposits the nmb per-MeshBlock partials exactly, and the exact
 //! rank merge follows.  The result depends only on the set of MeshBlock partials.
 //! rows: each x2 row of a unit first by a thread of its own, then the unit's rows in
-//! increasing k (one thread for a unit's N^2 cells waits ~10 ms for memory on a GPU at N =
-//! 128): as fixed an order, other last bits than without it
+//! increasing k (one thread for a unit's N^2 cells waits ~10 ms for memory on a GPU at
+//! N = 128): as fixed an order, other last bits than without it
 template <class F>
 void ShellSums(const char *name, const int nq, const int c1, const int nmb,
                const int ks, const int ke, const int js, const int je, const int ilo,
