@@ -286,7 +286,16 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // face as strips, booked into every cell and side face they cross, J = the cells'
     // means, h+- = the one-sided face fluxes over J: E = J (rays/sc_strip.cpp)
     if (named("ray_strip")) cln_strip = pin->GetBoolean("rad_vet","ray_strip");
-    if (named("ray_strip_w")) cln_strip_w = pin->GetBoolean("rad_vet","ray_strip_w");
+    // ray_strip_w (test): the face weight w of m = min(tau_L, tau_R): none (today's), exp
+    // e^-m (first order in thin gas), exp2 e^(-m^2), lin (1 + m) e^-m
+    if (named("ray_strip_w")) {
+      const std::string w = pin->GetString("rad_vet","ray_strip_w");
+      cln_strip_w = (w == "exp" || w == "true") ? 1 : ((w == "exp2") ? 2 :
+                    ((w == "lin") ? 3 : 0));
+      if (cln_strip_w == 0 && w != "none" && w != "false") {
+        RadVetFatal("<rad_vet>/ray_strip_w = none | exp | exp2 | lin");
+      }
+    }
     if (named("ray_strip_par")) {
       cln_strip_par = pin->GetBoolean("rad_vet","ray_strip_par");
     }

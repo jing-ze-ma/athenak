@@ -49,7 +49,7 @@ void RadiationVet::FaceCoefficients(const bool fop) {
   int nmb1 = pmy_pack->nmb_thispack - 1;
   const Real h = dt_sub, c = c_light;
   const Real c1lo = cln_c0, c1hi = cln_c1;
-  const bool sw = cln_strip && cln_strip_w;
+  const int sw = cln_strip ? cln_strip_w : 0;
   auto cs = cln_s;
   auto op = opac;
   auto x1f = pmy_pack->pcoord->xx1f;
@@ -136,13 +136,14 @@ void RadiationVet::FaceCoefficients(const bool fop) {
         Real wl, wr, tg[4], hw[2];
         HcTauW(*px, dir, m, k, j, i, wl, wr, tg, hw);
         chi = (tg[0] + tg[1])/(hw[0] + hw[1]);
-        if (sw) {tm = 2.0*fmin(tg[0], tg[1]);}
+        if (sw > 0) {tm = 2.0*fmin(tg[0], tg[1]);}
       }
       const Real c1 = fmax(ThinG(*px, dir, m, k, j, i, k, j, i, hc(m,0,k,j,i)),
                            ThinG(*px, dir, m, k, j, i, kl, jl, il, hc(m,0,kl,jl,il)));
       // ray_strip_w: clear gas and an opaque surface take the rays' books, the inside of
       // a body the diffusion form, by the thinner cell of the two alone
-      fc(m,CLF_W,k,j,i) = (tm >= 0.0) ? exp(-tm)
+      fc(m,CLF_W,k,j,i) = (tm >= 0.0) ?
+                          ((sw == 3) ? 1.0 + tm : 1.0)*exp((sw == 2) ? -tm*tm : -tm)
                                       : SmoothStep((c1 - c1lo)/(c1hi - c1lo));
       fc(m,CLF_TH,k,j,i) = 1.0/(1.0 + h*c*chi);
       // (the t2inc F channels are the cells' F, HrCellFlux; no stage increment)
