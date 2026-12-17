@@ -18,6 +18,8 @@
 //!  called from: rays/sc_sph_sweep_shell.inc
 
 #include <algorithm>
+#include <cmath>
+#include <iostream>
 #include <string>
 #include <vector>
 
@@ -133,7 +135,6 @@ void RadiationVet::ScStripShells() {
     vgd_shs = DvceArray5D<int64_t>("vet_stsh_sum", nmb, n, 6, nx3 + 2, nx2 + 2);
     vgd_shm = DvceArray5D<Real>("vet_stsh_buf", nmb, n, 3, nx3, nx2);
     vgd_shr = DvceArray5D<Real>("vet_stsh_rec", nmb, n, c3, c2, nr);
-    vgd_shz = DvceArray4D<Real>("vet_stsh_scale", nmb, n, nx3, nx2);
     vgd_shc = DvceArray5D<Real>("vet_stsh_cell", nmb, 11, c3, c2, 1);
   }
   std::vector<int> tl(nlv*n1 + 1, 0);
@@ -147,7 +148,29 @@ void RadiationVet::ScStripShells() {
   auto sm = vgd_shs;
   auto bf = vgd_shm;   // (0: the means that wait, 1: the shell's far light, 2: its means)
   auto rc = vgd_shr;
-  auto zs = vgd_shz;
+  const std::vector<double> rad = ScOvRadii();   // (the mesh's faces)
+  if (T.zn.empty()) {   // (the shells' ratios, by the first one from the top that has it)
+    std::vector<double> z;
+    T.zn.assign(nlv*n1, 0);
+    for (int g = nlv*n1 - 1; g >= 0; --g) {
+      const double v = rad[g+1]/rad[g];
+      auto f = std::find_if(z.begin(), z.end(), [&](const double u) {
+        return std::fabs(u/v - 1.0) <= 1.0e-13;
+      });
+      T.zn[g] = static_cast<int>(f - z.begin());
+      if (f == z.end()) {z.push_back(v);}
+    }
+    T.zd.assign(z.size()*nlv, false);
+    T.zs = DvceArray4D<Real>(Kokkos::view_alloc(Kokkos::WithoutInitializing,
+                                                "vet_stsh_scale"),
+                             z.size()*nmb, n, nx3, nx2);
+    if (global_variable::my_rank == 0 && cln_verbose > 0) {
+      std::cout << "<rad_vet> ray_strip: the paths' scale for " << z.size()
+                << " ratios of radii, " << T.zs.size()*sizeof(Real)/1048576.0
+                << " MiB on rank 0" << std::endl;
+    }
+  }
+  auto zs = T.zs;
   auto cl = vgd_shc;
   auto tu = vgd_sht;
   DvceArray1D<int> nb1("vet_stsh_nb", 2*nmb);
@@ -202,14 +225,7 @@ void RadiationVet::ScStripShells() {
       }
       for (int q = 0; q < n1; ++q) {
         const int l = inw ? (n1 - 1 - q) : q, i = is + l, in = inw ? (i + 1) : (i - 1);
-        Real rlo = 0.0, rhi = 0.0;
-        for (int m = 0; m < nmb; ++m) {
-          if (vgd_x1lv[m] != lv) {continue;}
-          auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), x1f);
-          rlo = h(m,i);
-          rhi = h(m,i+1);
-          break;
-        }
+        const Real rlo = rad[lv*n1+l], rhi = rad[lv*n1+l+1];
         // the integers' units, one per shell: light x area, length x area (x light)
         const double ua = 4096.0*rhi*rhi*om/4.6e18, ul = 16.0*rhi*rhi*om*
                           2.0*std::sqrt(rhi*rhi - rlo*rlo)/4.6e18;
@@ -340,6 +356,7 @@ void RadiationVet::ScStripShells() {
           auto L_ = vgd_shl[p];
           auto dp_ = T.dp[p];
           auto tc_ = T.tc;
+          const int z1 = T.zn[g]*nmb;
           Kokkos::parallel_for("vet_stsh_walk", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                                                                       nt),
           KOKKOS_LAMBDA(const int c) {
@@ -444,7 +461,7 @@ void RadiationVet::ScStripShells() {
                   if (wl_(m,kk,jj) != 3) {
                     rd.Reads(m, d, kk, jj, [&](const ScOvAt &b, const int e,
                                                const Real wt) {
-                      z += wt*zs(b.b,e,b.k-wb,b.j-wb);
+                      z += wt*zs(z1+b.b,e,b.k-wb,b.j-wb);
                     });
                   }
                   u.z = (z > 0.0) ? z : 1.0;
@@ -484,17 +501,23 @@ void RadiationVet::ScStripShells() {
         };
         vgd_cur = DevExeSpace();
         // the lengths of every strip that crosses a cell in either pass, then their scale
-        Kokkos::deep_copy(DevExeSpace(), sm, 0);
-        walk(SK_IN, true);
-        walk(SK_TURN, true);
-        walk(SK_OUT, true);
-        par_for("vet_stsh_scale", DevExeSpace(), 0, nmb - 1, 0, n - 1, 0, nx3 - 1, 0,
-                nx2 - 1,
-        KOKKOS_LAMBDA(const int m, const int d, const int k, const int j) {
-          if ((xf_(m) >> 3) != lv) {return;}
-          const double v = ul*sm(m,d,1,k+1,j+1);
-          zs(m,d,k,j) = (v > 0.0) ? x.vol(m,k+wb+ok,j+wb+og,i)/v : 1.0;
-        });
+        // (geometry alone, the same for all shells of one ratio of radii: made once per set
+        // and kept with its tables)
+        const int z0 = T.zn[lv*n1+l]*nmb;
+        if (!T.zd[T.zn[lv*n1+l]*nlv + lv]) {
+          T.zd[T.zn[lv*n1+l]*nlv + lv] = true;
+          Kokkos::deep_copy(DevExeSpace(), sm, 0);
+          walk(SK_IN, true);
+          walk(SK_TURN, true);
+          walk(SK_OUT, true);
+          par_for("vet_stsh_scale", DevExeSpace(), 0, nmb - 1, 0, n - 1, 0, nx3 - 1, 0,
+                  nx2 - 1,
+          KOKKOS_LAMBDA(const int m, const int d, const int k, const int j) {
+            if ((xf_(m) >> 3) != lv) {return;}
+            const double v = ul*sm(m,d,1,k+1,j+1);
+            zs(z0+m,d,k,j) = (v > 0.0) ? x.vol(m,k+wb+ok,j+wb+og,i)/v : 1.0;
+          });
+        }
         Kokkos::deep_copy(DevExeSpace(), sm, 0);
         par_for("vet_stsh_far0", DevExeSpace(), 0, nmb - 1, 0, n - 1, 0, nx3 - 1, 0,
                 nx2 - 1,
@@ -534,7 +557,7 @@ void RadiationVet::ScStripShells() {
             auto get = [&](const int e, const int kk, const int jj) {
               return static_cast<Real>(us*sm(m,d,e,kk+1,jj+1));
             };
-            const Real mean = static_cast<Real>(ut*sm(m,d,0,k+1,j+1))*zs(m,d,k,j)/
+            const Real mean = static_cast<Real>(ut*sm(m,d,0,k+1,j+1))*zs(z0+m,d,k,j)/
                               x.vol(m,kc,jc,i);
             bf(m,d,2,k,j) = mean + (inw ? 0.0 : vi_(m,d,k+wb,j+wb,i));
             auto put = [&](Real *v, const Real f) {

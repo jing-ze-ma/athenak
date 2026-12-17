@@ -691,7 +691,6 @@ class RadiationVet {
   void ScStripShells();         // on shells (rays/sc_strip_sph.cpp), one shell's arrays
   DvceArray5D<int64_t> vgd_shs;
   DvceArray5D<Real> vgd_shm, vgd_shr, vgd_shc;
-  DvceArray4D<Real> vgd_shz;
   DvceArray1D<Real> vgd_sht;    // all shells: the light that turns, per row
   DvceArray5D<Real> vgd_stp, vgd_stc, vgd_str;
   DvceArray1D<int> vgd_std;

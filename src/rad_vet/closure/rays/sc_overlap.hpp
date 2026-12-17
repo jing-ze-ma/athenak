@@ -389,6 +389,11 @@ struct ScOverlap {
             const double lmax, const double h, const int c2);
   void RimRows(const std::vector<int> &col, const std::vector<int> &sh, const int nkj,
                const int n);
+  // the strips' paths' scale (cell's volume over its strips' area x length): by ratio of
+  // radii zn[shell of the mesh] x blocks; zd: made, per ratio and level along x1
+  std::vector<int> zn;
+  std::vector<bool> zd;
+  DvceArray4D<Real> zs;             // (ratio x block, direction, k, j)
   double wface = 0.0;                     // how far a shell's two tables miss its ratio
   bool sw = false;                        // the mixed rows' surface moments (FootSurf)
   int sq = 0;                             // their true-sphere quadrature (ScOvBuild::sq)
