@@ -364,7 +364,8 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     if (named("face_in")) cln_fin = pin->GetBoolean("rad_vet","face_in");
     // ray_book (read only when named, false = off): the rays' light booked in the cells
     // and through the faces it crosses, J from the standing light, h+- = the one-sided
-    // face fluxes over J, not capped: E = J (rays/sc_book.cpp; Cartesian, one rank)
+    // face fluxes over J, not capped: E = J (rays/sc_book.cpp, sc_book_sph.cpp;
+    // docs/vet_clean/RAY_BOOK.md)
     if (named("ray_book_rest")) cln_bkr = pin->GetBoolean("rad_vet","ray_book_rest");
     if (named("ray_book")) cln_book = pin->GetBoolean("rad_vet","ray_book");
     cln_fin = cln_fin && !cln_book;   // (the books hold what face_in mends)
