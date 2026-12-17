@@ -135,7 +135,7 @@ void RadiationVet::ScStripSweep() {
   const ScStripOwn own{vgd_own, vgd_hloc, vgd_wall, vgd_raw, wb, nx2, nx3};
   const ScTdK tdk = ScTd();
   // q < 0, a build between accepted steps: the closure of I^n itself
-  const bool hold = (tdk.q < 0.0), par = cln_strip_par;
+  const bool hold = (tdk.q < 0.0), par = cln_strip_par, one = cln_strip_one;
   const Real tq = fabs(tdk.q), lim = TdLim();
   // the x1 ends: a bath, the emission, beams, x1 periodic (the face S, then the other
   // end's exit plane), as the plain sweep's
@@ -497,20 +497,27 @@ void RadiationVet::ScStripSweep() {
             const int ms = o.in ? tdk.s(o.m) : -1, io = i - tdk.b;
             tt.q = tq;
             tt.hold = hold;
+            tt.one = one;
             tt.known = (ms >= 0 && io >= 0);
             if (tt.known) {tt.g = tdk.a(ms,io,o.j - wb,o.k - wb,d);}
             tt.known = tt.known && !(tt.g < lim);
           }
-          const Real x = ScStripTimed(tt, [&](const Real kf, const Real ad,
-                                              const bool book, Real *u) {
+          Real tail;
+          const Real x = ScStripTimed(tt, tail, [&](const Real kf, const Real ad,
+                                                    const bool book, const bool on,
+                                                    Real *u) {
             for (int p = 0; p < na; ++p) {a[p].Again();}
-            ScStripWalk(a, na, &path, kf, ad, book, cell, mean, side, gone);
-            u[0] = u[1] = 0.0;
+            ScStripWalk(a, na, &path, kf, ad, book, on, cell, mean, side, gone);
+            for (int e = 0; e < 5; ++e) {u[e] = 0.0;}
             for (int p = 0; p < na; ++p) {
               u[0] += a[p].w*a[p].i;
               u[1] += a[p].w*a[p].r;
+              u[2] += a[p].w*a[p].r*a[p].kn;
+              u[3] += a[p].w*a[p].s;
+              u[4] += a[p].w*a[p].s*a[p].kn;
             }
           });
+          if (tail != 0.0) {mean(k, j, tail, 0.0);}
           if (me) {
             pl(b1+m,d,0,k-wb,j-wb) = x;
             pl(b1+m,d,3,k-wb,j-wb) = tt.kf;
