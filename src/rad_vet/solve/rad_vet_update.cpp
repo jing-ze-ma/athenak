@@ -19,6 +19,8 @@
 #include "mesh/mesh_layers.hpp"
 #include "coordinates/coordinates.hpp"
 #include "eos/eos.hpp"
+#include "hydro/hydro.hpp"
+#include "hydro/hydro_mergelat.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/matter/rad_vet_ekinpay.hpp"
 #include "rad_vet/grid/rad_vet_reduce.hpp"
@@ -276,6 +278,51 @@ void RadiationVet::WriteBack() {
   const bool lzr = lzb && cln_lzro;   // (the x1-face torque out of lzw, cln_lzr)
   if (lzr) lzq = ScratchView<DvceArray4D<Real>>("cln_lzq", nmb1 + 1, u0.extent_int(2),
                                                  u0.extent_int(3), u0.extent_int(4));
+  // merged lateral groups (merge_lat_one): the books of one cell, as the solve's rows:
+  // the group's momentum change (CLW_DM) and the means of its work, reference work, kinetic
+  // gain, flux level |F|/c and external source (mlb 0..4)
+  const bool ml = feedback && !x.vzero && MlatSolve();
+  auto mfi = ml ? pmy_pack->phydro->pmlat->fi : DvceArray2D<int>();
+  DvceArray5D<Real> mlb;
+  if (ml) {
+    mlb = ScratchView<DvceArray5D<Real>>("cln_mlb", nmb1 + 1, 5, u0.extent_int(2),
+                                         u0.extent_int(3), u0.extent_int(4));
+    const int iu = pmy_pack->phydro->pmlat->imax_loc;
+    SolveFor("cln_mlb0", nmb1, ks, ke, js, je, is, iu,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      Real dm[3], mg[3], rf[3];
+      CellMomentumChange(*pxh, CLW_X, m, k, j, i, dm, mg);
+      RefForce(*px, fref, fr, aref, uh(m,IDN,k,j,i), m, k, j, i, rf);
+      for (int n = 0; n < 3; ++n) {
+        if (fref != VET_FREF_NONE) dm[n] -= h*rf[n];
+        px->w(m,CLW_DM+n,k,j,i) = dm[n];
+        mlb(m,n,k,j,i) = 0.0;
+      }
+    });
+    MlatMomentum(mlb);
+    px = DevArgs(x, 0);
+    SolveFor("cln_mlb1", nmb1, ks, ke, js, je, is, iu,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      const SolveArgs &x = *px;
+      const Real d = uh(m,IDN,k,j,i);
+      Real pg[3], rf[3], wk = 0.0, wr = 0.0, kg = 0.0;
+      FaceFrameGasMomentum(x, uh, m, k, j, i, pg);
+      RefForce(x, fref, fr, aref, d, m, k, j, i, rf);
+      for (int n = 0; n < 3; ++n) {
+        const Real dm = x.w(m,CLW_DM+n,k,j,i);
+        wk += (pg[n] + dm)*dm/d;
+        kg += (pg[n] + 0.5*dm)*dm/d;
+        if (wsp) wr += h*rf[n]*(pg[n] + dm)/d;
+      }
+      mlb(m,0,k,j,i) = wk;
+      mlb(m,1,k,j,i) = wpa ? fra*wc(m,k,j,i) : wr;
+      mlb(m,2,k,j,i) = kg;
+      mlb(m,3,k,j,i) = sqrt(SQR(x.fcell(m,0,k,j,i)) + SQR(x.fcell(m,1,k,j,i)) +
+                            SQR(x.fcell(m,2,k,j,i)))/x.c;
+      mlb(m,4,k,j,i) = eso ? es(m,k,j,i) : 0.0;
+    });
+    for (int n = 0; n < 5; ++n) MlatMean(mlb, n);
+  }
   // (prb, clean_wb_fct's probe: no side effects, each cell's E without its face
   // transport, e + qf, into cln_wbfp 3 for WbFct, before the cells' write-back)
   // (dbg_inf: once, in the first stage-1 write-back of that cycle)
@@ -348,6 +395,8 @@ void RadiationVet::WriteBack() {
       }
       if (fm) fmd(m,k,j,i) = RadialPart(x, m, k, j, i, dm);
       if (x.vzero) dm[0] = dm[1] = dm[2] = dlz = 0.0;   // frozen gas momentum
+      const bool mg1 = ml && mfi(m,i) > 1;   // (a merged group: its books, mlb)
+      for (int n = 0; mg1 && n < 3; ++n) dm[n] = x.w(m,CLW_DM+n,k,j,i);
       if (lzb) lzw(m,k,j,i) = dlz;   // (LzBook)
       if (lzr) {   // (the torque of its rows' physical x1 faces, HrPi's phi flux with
         // HrLever's lever, as HrBooks: Lz_rflx)
@@ -369,6 +418,11 @@ void RadiationVet::WriteBack() {
         if (wsp && !x.vzero) wr += h*rf[n]*(pg[n] + dm[n])/uh(m,IDN,k,j,i);
         dh[n] = dm[n];
       }
+      if (mg1) {
+        wk = mlb(m,0,k,j,i);
+        wr = mlb(m,1,k,j,i);
+        kg = mlb(m,2,k,j,i);
+      }
       if (x.cub) {   // the hydro's components of dm, from the frame of y
         Real dy[3] = {dm[0], dm[1], dm[2]};
         ToHydroFrame(x, m, k, j, i, dy);
@@ -379,7 +433,7 @@ void RadiationVet::WriteBack() {
       // total energy changes only by the face fluxes
       // (CLW_Q, the energy flux's; esrc, an external source of E, is not the gas's)
       den = -(e - x.w(m,CLW_EO,k,j,i)) - x.w(m,CLW_Q,k,j,i) +
-            (eso ? h*es(m,k,j,i) : 0.0);
+            (eso ? h*(mg1 ? mlb(m,4,k,j,i) : es(m,k,j,i)) : 0.0);
       // steady start: the eint of the iterate's T, not the residual of a step h -> inf
       if (x.vzero) {
         Real ei, p, chi_rho, chi_t, cv;
@@ -395,7 +449,7 @@ void RadiationVet::WriteBack() {
         // the residual over the row's local diagonal (all of it in a scattering cell,
         // little where the exchange is stiff).  wpa: E pays fref_wacc; the slope keeps no
         // payment
-        const Real wp = wpa ? fra*wc(m,k,j,i) : wr;
+        const Real wp = (wpa && !mg1) ? fra*wc(m,k,j,i) : wr;
         // the gas eint changes by that of its T root (>= tfloor),
         // e(rho, T) - eint, not by the exchange (two terms ~E >> eint where r ~ 1):
         // positive by construction; E takes all the rest.  The floor only here (inside
@@ -461,7 +515,8 @@ void RadiationVet::WriteBack() {
         // the gas still gets its root eg (the residual, ~1e-5 E, put on a floor-density
         // gas of eint ~1e-7 E would wipe it to tfloor in a free-streaming halo).  E keeps
         // the beam it carries, F untouched, no momentum
-        const Real fcn = sqrt(SQR(x.fcell(m,0,k,j,i)) + SQR(x.fcell(m,1,k,j,i)) +
+        const Real fcn = mg1 ? mlb(m,3,k,j,i) :
+                         sqrt(SQR(x.fcell(m,0,k,j,i)) + SQR(x.fcell(m,1,k,j,i)) +
                               SQR(x.fcell(m,2,k,j,i)))/x.c;
         const Real rdl = (rd < 0.0) ? fmin(fmax(rd, fmax(efl, fcn) - e), 0.0) : rd;
         e += rdl;
@@ -578,6 +633,7 @@ void RadiationVet::WriteBack() {
       wbc(m, k, j, i, true);
     });
     WbFct(x, px, wfp, pfo, pf);
+    MlatMean(CLW_Q);   // (a group: its limited fluxes summed)
   }
   SolveFor("cln_wbcell", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
