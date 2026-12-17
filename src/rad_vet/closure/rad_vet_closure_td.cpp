@@ -368,12 +368,14 @@ void RadiationVet::HrTdLatePrep() {
 //----------------------------------------------------------------------------------------
 //! \fn bool RadiationVet::HrTdLate2
 //! \brief closure_one = late, stage 2: stage 1 did not sweep (no stage-1 stamp of this
-//! step), so stage 2's sweep is the rays' BDF2 step
+//! step), so stage 2's sweep is the rays' BDF2 step; so is a repeated one (the stage-2
+//! stamp), again from I^n, I^{n-1} (as a stage sweep it would run on from I^{n+1})
 
 bool RadiationVet::HrTdLate2() const {
   const Mesh *pm = pmy_pack->pmesh;
   return HrTdLateReady() &&
-         (cln_ldiag || !(vgd_tdst[0] == pm->time && vgd_tdst[1] == pm->dt));
+         (cln_ldiag || !(vgd_tdst[0] == pm->time && vgd_tdst[1] == pm->dt) ||
+          (vgd_td2st[0] == pm->time && vgd_td2st[1] == pm->dt));
 }
 
 //----------------------------------------------------------------------------------------
