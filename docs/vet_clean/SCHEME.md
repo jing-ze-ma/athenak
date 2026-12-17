@@ -1004,6 +1004,9 @@ closure at its own time: $t^n + \gamma\Delta t$ with $\gamma = 1 - 1/\sqrt2$, an
 | 1 | a straight line in time through the ray moments of the last two steps, at $t^n$ and $t^{n-1}$, extended to $t^n + \gamma\Delta t$ | no |
 | 2 | the rays themselves, swept once with the stage's first iterate of $E$, $T$ and $\mathbf F$, from $I^n$ and $I^{n-1}$ | once |
 
+The first iterate of stage 2 is solved with the same line, extended to $t^{n+1}$, because its $E$
+and $\mathbf F$ are the source of the sweep.
+
 The sweep of stage 2 is a BDF2 step, which is second order and needs two old levels. With
 $w = \Delta t/\Delta t_{\rm old}$ the ratio of this and the last time step,
 

@@ -789,6 +789,7 @@ class RadiationVet {
   HistArr5D cln_mn, cln_mc;
   HistArr5D cln_mo;   // the set before cln_mn (stage 1's line), then the spare
   Real cln_tn = -1.0e300, cln_tm = -1.0e300;
+  Real cln_to = 1.0e300;   // cln_mo's time, from stage 1's line on (1e300: no line)
   bool cln_have_n = false, cln_have_c = false;
   // ClosureRedo: the moments the first step's last attempt took, the redos so far (-2:
   // accepted, its HrTdAccept done)

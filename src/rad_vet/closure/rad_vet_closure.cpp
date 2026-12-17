@@ -53,7 +53,8 @@ void RadiationVet::StageClosure() {
 //! \brief the stage closure from ray moments of converged solutions, extrapolated
 //! linearly in time (exact for S and inflow linear in t).
 //! sdirk2: stage 1 the line through the last two steps' stage-1 sets, stage 2 the line
-//! through the last and this step's: a time difference of two converged sets of one kind
+//! through the last and this step's (closure_one = late: stage 1's line to t^{n+1}): a
+//! time difference of two converged sets of one kind
 //! (not a backward-Euler set, not across a ring reset), reaching at most kLineReach set
 //! spacings ahead, else the latest set is held. The line's weight is halved until the
 //! ray-holding cells' extrapolates are realisable, the fewest halvings taken over a scope
@@ -71,7 +72,12 @@ void RadiationVet::ClosureExtrap() {
   // restart or a ring jump
   const bool usec = t2_solve == VET_T2S_STAGE2 && cln_have_c && !cln_cand_be &&
                     cln_have_n && cln_tn < time && cln_tm > cln_tn;
-  if (t2_solve == VET_T2S_STAGE2 && !usec) return;
+  // closure_one = late, stage 2: the line through the t^{n-1}, t^n sets to t^{n+1}, for
+  // the solve before the sweep, whose E and F are the rays' source (stage 1's closure
+  // would be (1 - g) dt too old: first order in thin moving gas)
+  const bool use2 = t2_solve == VET_T2S_STAGE2 && !usec && HrTdLate2() &&
+                    cln_to < cln_tn && time + dt - cln_tn <= kLineReach*(cln_tn - cln_to);
+  if (t2_solve == VET_T2S_STAGE2 && !usec && !use2) return;
 
   // a new step: the last stage-1 set (before t^n+1) becomes t^n's, t^n's moves to
   // cln_mo for stage 1's line, and this step's set is written into the third buffer, so
@@ -129,16 +135,17 @@ void RadiationVet::ClosureExtrap() {
   // stage 1: the line through the last two stage-1 sets (no hold of a step-old set)
   const bool use1 = t2_solve == VET_T2S_STAGE1 && shifted && pok && tprev < cln_tn &&
                     ts - cln_tn <= kLineReach*(cln_tn - tprev);
-  const bool line = (stage && usec) || use1;
+  const bool line = (stage && usec) || use1 || use2;
   if (use1) cln_used1 = true;
+  if (t2_solve == VET_T2S_STAGE1) cln_to = use1 ? tprev : 1.0e300;
   // a rotating set: an anchor of stage 1's closure in another rotation block (set)
   if (t2_solve == VET_T2S_STAGE1 && ScRotOn()) {
     auto blk = [&](const Real t) {return std::floor(t/vgd_rot_dt);};
     cln_rotx = (blk(cln_tn) != blk(ts)) || (use1 && blk(tprev) != blk(ts));
   }
-  auto ma = use1 ? cln_mo : cln_mn;
+  auto ma = (use1 || use2) ? cln_mo : cln_mn;
   auto mb = usec ? cln_mc : cln_mn;
-  const Real wx = use1 ? (ts - cln_tn)/(cln_tn - tprev) :
+  const Real wx = (use1 || use2) ? (ts - cln_tn)/(cln_tn - cln_to) :
                   (line ? (ts - cln_tm)/(cln_tm - cln_tn) : 0.0);
   auto mn = usec ? cln_mc : cln_mn;   // a guarded cell: the latest moments
 
