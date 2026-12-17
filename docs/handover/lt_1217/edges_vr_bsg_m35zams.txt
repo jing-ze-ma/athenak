@@ -1,0 +1,141 @@
+######## m35zams
+part 3: E/J in thin cells by columns from the mesh's own walls, median (90%), for r = 5.5e+11-5.5e+11 | 5.5e+11-5.6e+11 | 5.6e+11-5.6e+11 | 5.6e+11-5.7e+11 cm
+  x2 wall, column 0      1.00 (1.02) | 1.02 (1.04) | 1.03 (1.04) | 1.04 (1.05)
+  x2 wall, column 1      1.00 (1.01) | 1.02 (1.03) | 1.02 (1.03) | 1.03 (1.04)
+  x2 wall, column 2      1.00 (1.00) | 1.01 (1.02) | 1.02 (1.03) | 1.03 (1.03)
+  x2 wall, column 3-7    0.99 (1.00) | 1.00 (1.01) | 1.00 (1.02) | 1.00 (1.02)
+  x2 wall, column 8-in   0.99 (1.00) | 0.99 (1.01) | 0.99 (1.01) | 0.99 (1.01)
+  x3 wall, column 0      0.98 (1.00) | 0.99 (1.01) | 0.99 (1.01) | 0.99 (1.02)
+  x3 wall, column 1      0.99 (1.00) | 0.99 (1.01) | 0.99 (1.02) | 0.99 (1.03)
+  x3 wall, column 2      0.99 (1.00) | 0.99 (1.01) | 0.99 (1.02) | 0.99 (1.02)
+  x3 wall, column 3-7    0.99 (1.00) | 0.99 (1.01) | 0.99 (1.01) | 0.99 (1.01)
+  x3 wall, column 8-in   1.00 (1.00) | 1.00 (1.01) | 0.99 (1.01) | 0.99 (1.01)
+######## bsg
+part 3: E/J in thin cells by columns from the mesh's own walls, median (90%), for r = 3.6e+12-4e+12 | 4e+12-4.5e+12 | 4.5e+12-5e+12 | 5e+12-5.6e+12 cm
+  x2 wall, column 0      1.01 (1.02) | 0.99 (1.00) | 0.99 (0.99) | 0.98 (0.98)
+  x2 wall, column 1      1.00 (1.01) | 1.00 (1.00) | 0.99 (0.99) | 0.98 (0.99)
+  x2 wall, column 2      0.99 (1.00) | 0.99 (1.00) | 0.99 (0.99) | 0.99 (0.99)
+  x2 wall, column 3-7    0.99 (0.99) | 0.99 (0.99) | 0.99 (0.99) | 0.99 (0.99)
+  x2 wall, column 8-in   0.99 (0.99) | 0.99 (0.99) | 0.99 (0.99) | 0.99 (0.99)
+  x3 wall, column 0      0.99 (0.99) | 0.99 (0.99) | 0.99 (1.00) | 0.99 (1.00)
+  x3 wall, column 1      0.99 (0.99) | 0.99 (0.99) | 0.99 (0.99) | 0.99 (0.99)
+  x3 wall, column 2      0.99 (0.99) | 0.99 (0.99) | 0.99 (0.99) | 0.99 (0.99)
+  x3 wall, column 3-7    0.99 (0.99) | 0.99 (0.99) | 0.99 (0.99) | 0.99 (0.99)
+  x3 wall, column 8-in   0.99 (0.99) | 0.99 (0.99) | 0.99 (0.99) | 0.99 (0.99)
+
+=== LT_bsg bsg3d.00002.rst time 1691.78
+ r 3.6905e+12 rho 1.0e-12 tau_cell 3.9e-03 | light 0.34 F/(c g) 0.1913, rms inside 0.0004, at walls 0.0006 (E/shell 0.0090 0.0099) | v_r mean +9.3e+02, rms inside 6.0e+02, at walls 6.7e+02, extremes -1.0e+03 +2.3e+03 cm/s
+     theta cols 0 1 2 3 5 8: E/J 1.009 1.002 0.999 0.999 1.000 1.000 | R face sums x1e3 -5.84 -3.02 -1.66 -1.97 -2.44 -2.55 | R by depth x1e3 -5.54 -3.09 -1.66 -2.08 -2.51 -2.59 | J/inside 0.994 1.000 1.005 1.008 1.010 1.009
+     phi   cols 0 1 2 3 5 8: E/J 1.000 1.000 1.000 1.000 1.000 1.000 | R face sums x1e3 -2.58 -2.58 -2.61 -2.64 -2.64 -2.66 | R by depth x1e3 -2.58 -2.60 -2.60 -2.64 -2.65 -2.66 | J/inside 0.999 0.999 0.999 0.999 0.999 0.999
+ r 3.7448e+12 rho 6.4e-15 tau_cell 2.4e-05 | light 0.34 F/(c g) 0.1913, rms inside 0.0008, at walls 0.0013 (E/shell 0.0125 0.0116) | v_r mean +9.9e+01, rms inside 9.5e+02, at walls 9.3e+02, extremes -2.9e+03 +4.0e+03 cm/s
+     theta cols 0 1 2 3 5 8: E/J 1.018 1.008 1.002 1.000 1.000 1.000 | R face sums x1e3 -1.71 +0.48 +0.18 +0.36 -0.06 -0.25 | R by depth x1e3 -1.76 +0.51 +0.35 +0.20 -0.04 -0.19 | J/inside 1.004 1.007 1.009 1.012 1.015 1.015
+     phi   cols 0 1 2 3 5 8: E/J 1.000 1.000 1.000 1.000 1.000 1.000 | R face sums x1e3 -0.10 -0.08 -0.07 -0.08 -0.06 -0.03 | R by depth x1e3 -0.10 -0.07 -0.07 -0.07 -0.07 -0.04 | J/inside 0.999 0.999 0.999 0.999 0.999 0.999
+RUN U15_m35zams
+#### m35zams shape (phi,theta,r) (128, 128, 424) i_ph 347 r_ph 5.4943e+11 dfloor 1.00e-17 | dumps c [0, 10] | t [s] ['0.0', '34.8'] | dt ~ 3.48
+-- all gas above the photosphere
+  i 373 j 99 k 64 r 5.5644e+11 (1.0128 R) g 1.5e+04 | c0: v +0.000e+00 rho 1.00e-17 T 33696; c10: v -5.145e+04 rho 1.00e-17 T 33696;
+  i 373 j 99 k 63 r 5.5644e+11 (1.0128 R) g 1.5e+04 | c0: v +0.000e+00 rho 1.00e-17 T 33696; c10: v -5.144e+04 rho 1.00e-17 T 33696;
+  i 373 j 28 k 64 r 5.5644e+11 (1.0128 R) g 1.5e+04 | c0: v +0.000e+00 rho 1.00e-17 T 33696; c10: v -5.144e+04 rho 1.00e-17 T 33695;
+  i 373 j 28 k 63 r 5.5644e+11 (1.0128 R) g 1.5e+04 | c0: v +0.000e+00 rho 1.00e-17 T 33696; c10: v -5.144e+04 rho 1.00e-17 T 33696;
+  i 373 j 100 k 66 r 5.5644e+11 (1.0128 R) g 1.5e+04 | c0: v +0.000e+00 rho 1.00e-17 T 33794; c10: v -5.086e+04 rho 1.00e-17 T 33793;
+-- rho > 10 floor
+  i 369 j 127 k 127 r 5.5536e+11 (1.0108 R) g 1.51e+04 | c0: v +0.000e+00 rho 1.77e-16 T 32514; c10: v -1.757e+04 rho 1.77e-16 T 32514;
+  i 369 j 0 k 127 r 5.5536e+11 (1.0108 R) g 1.51e+04 | c0: v +0.000e+00 rho 1.77e-16 T 32514; c10: v -1.757e+04 rho 1.77e-16 T 32514;
+  i 369 j 0 k 0 r 5.5536e+11 (1.0108 R) g 1.51e+04 | c0: v +0.000e+00 rho 1.77e-16 T 32514; c10: v -1.757e+04 rho 1.77e-16 T 32514;
+  i 369 j 127 k 0 r 5.5536e+11 (1.0108 R) g 1.51e+04 | c0: v +0.000e+00 rho 1.77e-16 T 32514; c10: v -1.757e+04 rho 1.77e-16 T 32514;
+  i 368 j 127 k 127 r 5.5509e+11 (1.0103 R) g 1.51e+04 | c0: v +0.000e+00 rho 3.91e-16 T 32573; c10: v -1.665e+04 rho 3.91e-16 T 32574;
+-- shells i_ph+1 .. around the largest: mean v_r, rms over the shell, min, max, mean accel dv/dt over the run, / g; rho; T
+  i 367 r/R 1.0098 v mean +1.69e+01 rms 2.87e+03 min -1.57e+04 max +7.62e+03 | dv/dt +0.486 cm/s2 = +3.22e-05 g | rho 8.61e-16 (86.1 floor) T 33416 | dlnp over the cell 0.79
+  i 368 r/R 1.0103 v mean +1.76e+01 rms 3.02e+03 min -1.66e+04 max +7.85e+03 | dv/dt +0.506 cm/s2 = +3.36e-05 g | rho 3.91e-16 (39.1 floor) T 33400 | dlnp over the cell 0.79
+  i 369 r/R 1.0108 v mean +1.98e+01 rms 3.16e+03 min -1.76e+04 max +8.40e+03 | dv/dt +0.569 cm/s2 = +3.78e-05 g | rho 1.77e-16 (17.7 floor) T 33385 | dlnp over the cell 0.79
+  i 370 r/R 1.0113 v mean -1.82e+00 rms 3.27e+03 min -1.81e+04 max +9.05e+03 | dv/dt -0.0523 cm/s2 = -3.47e-06 g | rho 8.04e-17 (8.0 floor) T 33369 | dlnp over the cell 0.79
+  i 371 r/R 1.0118 v mean -5.02e+02 rms 3.21e+03 min -1.74e+04 max +9.91e+03 | dv/dt -14.4 cm/s2 = -9.60e-04 g | rho 3.65e-17 (3.6 floor) T 33354 | dlnp over the cell 0.79
+  i 372 r/R 1.0123 v mean -1.60e+04 rms 5.03e+03 min -4.70e+04 max +5.71e+03 | dv/dt -459 cm/s2 = -3.06e-02 g | rho 1.65e-17 (1.7 floor) T 33339 | dlnp over the cell 0.65
+  i 373 r/R 1.0128 v mean -2.75e+02 rms 3.26e+03 min -5.14e+04 max +2.92e+02 | dv/dt -7.89 cm/s2 = -5.26e-04 g | rho 1.00e-17 (1.0 floor) T 33325 | dlnp over the cell 0.25
+  i 374 r/R 1.0133 v mean -1.95e-02 rms 1.30e+02 min -6.96e+02 max +3.65e+02 | dv/dt -0.000559 cm/s2 = -3.73e-08 g | rho 1.00e-17 (1.0 floor) T 33311 | dlnp over the cell 0.00
+  i 375 r/R 1.0137 v mean -9.11e-03 rms 1.34e+02 min -7.15e+02 max +3.72e+02 | dv/dt -0.000262 cm/s2 = -1.75e-08 g | rho 1.00e-17 (1.0 floor) T 33297 | dlnp over the cell 0.00
+  i 376 r/R 1.0142 v mean -5.41e-03 rms 1.37e+02 min -7.33e+02 max +3.75e+02 | dv/dt -0.000155 cm/s2 = -1.04e-08 g | rho 1.00e-17 (1.0 floor) T 33283 | dlnp over the cell 0.00
+  i 377 r/R 1.0147 v mean -5.62e-03 rms 1.41e+02 min -7.51e+02 max +3.75e+02 | dv/dt -0.000161 cm/s2 = -1.08e-08 g | rho 1.00e-17 (1.0 floor) T 33269 | dlnp over the cell 0.00
+  i 378 r/R 1.0152 v mean -5.84e-03 rms 1.44e+02 min -7.69e+02 max +3.76e+02 | dv/dt -0.000168 cm/s2 = -1.12e-08 g | rho 1.00e-17 (1.0 floor) T 33255 | dlnp over the cell 0.00
+RUN LT_m35zams
+#### m35zams shape (phi,theta,r) (128, 128, 424) i_ph 347 r_ph 5.4943e+11 dfloor 1.00e-17 | dumps c [0, 10] | t [s] ['0.0', '34.8'] | dt ~ 3.48
+-- all gas above the photosphere
+  i 372 j 115 k 125 r 5.5617e+11 (1.0123 R) g 1.5e+04 | c0: v +0.000e+00 rho 1.60e-17 T 32983; c10: v -4.480e+04 rho 1.60e-17 T 32983;
+  i 372 j 115 k 2 r 5.5617e+11 (1.0123 R) g 1.5e+04 | c0: v +0.000e+00 rho 1.60e-17 T 32983; c10: v -4.480e+04 rho 1.60e-17 T 32983;
+  i 372 j 12 k 125 r 5.5617e+11 (1.0123 R) g 1.5e+04 | c0: v +0.000e+00 rho 1.60e-17 T 32983; c10: v -4.480e+04 rho 1.60e-17 T 32983;
+  i 372 j 12 k 2 r 5.5617e+11 (1.0123 R) g 1.5e+04 | c0: v +0.000e+00 rho 1.60e-17 T 32983; c10: v -4.480e+04 rho 1.60e-17 T 32983;
+  i 372 j 116 k 124 r 5.5617e+11 (1.0123 R) g 1.5e+04 | c0: v +0.000e+00 rho 1.60e-17 T 32991; c10: v -4.459e+04 rho 1.60e-17 T 32991;
+-- rho > 10 floor
+  i 369 j 63 k 18 r 5.5536e+11 (1.0108 R) g 1.51e+04 | c0: v +0.000e+00 rho 1.73e-16 T 33562; c10: v +5.829e+03 rho 1.73e-16 T 33563;
+  i 369 j 64 k 18 r 5.5536e+11 (1.0108 R) g 1.51e+04 | c0: v +0.000e+00 rho 1.73e-16 T 33562; c10: v +5.829e+03 rho 1.73e-16 T 33563;
+  i 369 j 63 k 17 r 5.5536e+11 (1.0108 R) g 1.51e+04 | c0: v +0.000e+00 rho 1.73e-16 T 33570; c10: v +5.825e+03 rho 1.73e-16 T 33570;
+  i 369 j 64 k 17 r 5.5536e+11 (1.0108 R) g 1.51e+04 | c0: v +0.000e+00 rho 1.73e-16 T 33570; c10: v +5.825e+03 rho 1.73e-16 T 33570;
+  i 369 j 64 k 109 r 5.5536e+11 (1.0108 R) g 1.51e+04 | c0: v +0.000e+00 rho 1.73e-16 T 33562; c10: v +5.824e+03 rho 1.73e-16 T 33562;
+-- shells i_ph+1 .. around the largest: mean v_r, rms over the shell, min, max, mean accel dv/dt over the run, / g; rho; T
+  i 366 r/R 1.0093 v mean +1.84e+01 rms 1.70e+03 min -5.47e+03 max +5.06e+03 | dv/dt +0.529 cm/s2 = +3.50e-05 g | rho 1.86e-15 (186.3 floor) T 33333 | dlnp over the cell 0.79
+  i 367 r/R 1.0098 v mean +1.72e+01 rms 1.76e+03 min -5.58e+03 max +5.40e+03 | dv/dt +0.493 cm/s2 = +3.27e-05 g | rho 8.45e-16 (84.5 floor) T 33311 | dlnp over the cell 0.79
+  i 368 r/R 1.0103 v mean +1.87e+01 rms 1.80e+03 min -5.61e+03 max +5.64e+03 | dv/dt +0.538 cm/s2 = +3.57e-05 g | rho 3.83e-16 (38.3 floor) T 33290 | dlnp over the cell 0.79
+  i 369 r/R 1.0108 v mean +2.16e+01 rms 1.80e+03 min -5.58e+03 max +5.83e+03 | dv/dt +0.622 cm/s2 = +4.13e-05 g | rho 1.73e-16 (17.3 floor) T 33270 | dlnp over the cell 0.79
+  i 370 r/R 1.0113 v mean -2.34e+01 rms 1.80e+03 min -5.48e+03 max +6.18e+03 | dv/dt -0.672 cm/s2 = -4.46e-05 g | rho 7.83e-17 (7.8 floor) T 33250 | dlnp over the cell 0.79
+  i 371 r/R 1.0118 v mean -7.91e+02 rms 1.75e+03 min -5.90e+03 max +6.03e+03 | dv/dt -22.7 cm/s2 = -1.51e-03 g | rho 3.54e-17 (3.5 floor) T 33230 | dlnp over the cell 0.80
+  i 372 r/R 1.0123 v mean -1.93e+04 rms 3.41e+03 min -4.48e+04 max -4.37e+03 | dv/dt -554 cm/s2 = -3.69e-02 g | rho 1.60e-17 (1.6 floor) T 33211 | dlnp over the cell 0.63
+  i 373 r/R 1.0128 v mean -2.20e+01 rms 6.99e+02 min -4.43e+04 max +2.12e+02 | dv/dt -0.633 cm/s2 = -4.22e-05 g | rho 1.00e-17 (1.0 floor) T 33192 | dlnp over the cell 0.24
+  i 374 r/R 1.0133 v mean -7.71e-04 rms 6.26e+01 min -1.71e+02 max +2.12e+02 | dv/dt -2.22e-05 cm/s2 = -1.48e-09 g | rho 1.00e-17 (1.0 floor) T 33173 | dlnp over the cell 0.00
+  i 375 r/R 1.0137 v mean -6.49e-04 rms 6.33e+01 min -1.71e+02 max +2.12e+02 | dv/dt -1.87e-05 cm/s2 = -1.25e-09 g | rho 1.00e-17 (1.0 floor) T 33154 | dlnp over the cell 0.00
+  i 376 r/R 1.0142 v mean -5.40e-04 rms 6.41e+01 min -1.74e+02 max +2.13e+02 | dv/dt -1.55e-05 cm/s2 = -1.04e-09 g | rho 1.00e-17 (1.0 floor) T 33136 | dlnp over the cell 0.00
+  i 377 r/R 1.0147 v mean -4.39e-04 rms 6.49e+01 min -1.87e+02 max +2.18e+02 | dv/dt -1.26e-05 cm/s2 = -8.44e-10 g | rho 1.00e-17 (1.0 floor) T 33117 | dlnp over the cell 0.00
+RUN U15_bsg
+#### bsg shape (phi,theta,r) (256, 256, 320) i_ph 174 r_ph 3.6361e+12 dfloor 6.15e-14 | dumps c [0, 10] | t [s] ['0.0', '1691.8'] | dt ~ 169.2
+-- all gas above the photosphere
+  i 181 j 192 k 168 r 3.7122e+12 (1.0209 R) g 190 | c0: v +0.000e+00 rho 6.15e-14 T 12316; c10: v +1.679e+05 rho 7.11e-14 T 12316;
+  i 181 j 192 k 172 r 3.7122e+12 (1.0209 R) g 190 | c0: v +0.000e+00 rho 6.15e-14 T 12317; c10: v +1.679e+05 rho 7.11e-14 T 12317;
+  i 181 j 63 k 87 r 3.7122e+12 (1.0209 R) g 190 | c0: v +0.000e+00 rho 6.15e-14 T 12316; c10: v +1.679e+05 rho 7.11e-14 T 12316;
+  i 181 j 192 k 87 r 3.7122e+12 (1.0209 R) g 190 | c0: v +0.000e+00 rho 6.15e-14 T 12316; c10: v +1.679e+05 rho 7.11e-14 T 12316;
+  i 181 j 63 k 83 r 3.7122e+12 (1.0209 R) g 190 | c0: v +0.000e+00 rho 6.15e-14 T 12317; c10: v +1.679e+05 rho 7.11e-14 T 12317;
+-- rho > 10 floor
+  i 179 j 248 k 42 r 3.6905e+12 (1.0149 R) g 192 | c0: v +0.000e+00 rho 1.06e-12 T 12551; c10: v +2.936e+03 rho 1.06e-12 T 12555;
+  i 179 j 7 k 213 r 3.6905e+12 (1.0149 R) g 192 | c0: v +0.000e+00 rho 1.06e-12 T 12551; c10: v +2.935e+03 rho 1.06e-12 T 12555;
+  i 179 j 7 k 42 r 3.6905e+12 (1.0149 R) g 192 | c0: v +0.000e+00 rho 1.06e-12 T 12551; c10: v +2.935e+03 rho 1.06e-12 T 12555;
+  i 179 j 248 k 213 r 3.6905e+12 (1.0149 R) g 192 | c0: v +0.000e+00 rho 1.06e-12 T 12551; c10: v +2.934e+03 rho 1.06e-12 T 12555;
+  i 179 j 249 k 40 r 3.6905e+12 (1.0149 R) g 192 | c0: v +0.000e+00 rho 1.06e-12 T 12544; c10: v +2.842e+03 rho 1.06e-12 T 12549;
+-- shells i_ph+1 .. around the largest: mean v_r, rms over the shell, min, max, mean accel dv/dt over the run, / g; rho; T
+  i 175 r/R 1.0030 v mean -1.48e+03 rms 1.18e+02 min -1.93e+03 max -1.14e+03 | dv/dt -0.875 cm/s2 = -4.45e-03 g | rho 2.94e-11 (477.8 floor) T 14240 | dlnp over the cell 0.66
+  i 176 r/R 1.0060 v mean +1.55e+02 rms 1.44e+02 min -5.05e+02 max +5.58e+02 | dv/dt +0.0919 cm/s2 = +4.70e-04 g | rho 1.53e-11 (248.8 floor) T 13380 | dlnp over the cell 0.77
+  i 177 r/R 1.0090 v mean +1.36e+03 rms 2.09e+02 min +2.53e+02 max +1.98e+03 | dv/dt +0.801 cm/s2 = +4.12e-03 g | rho 6.93e-12 (112.7 floor) T 12881 | dlnp over the cell 0.88
+  i 178 r/R 1.0120 v mean +1.35e+03 rms 2.90e+02 min -5.03e+02 max +2.25e+03 | dv/dt +0.798 cm/s2 = +4.13e-03 g | rho 2.80e-12 (45.5 floor) T 12623 | dlnp over the cell 0.96
+  i 179 r/R 1.0149 v mean +1.63e+03 rms 5.84e+02 min -8.62e+02 max +2.94e+03 | dv/dt +0.961 cm/s2 = +5.00e-03 g | rho 1.06e-12 (17.2 floor) T 12484 | dlnp over the cell 1.01
+  i 180 r/R 1.0179 v mean +5.33e+04 rms 1.63e+03 min +4.86e+04 max +5.78e+04 | dv/dt +31.5 cm/s2 = +1.65e-01 g | rho 3.79e-13 (6.2 floor) T 12396 | dlnp over the cell 1.36
+  i 181 r/R 1.0209 v mean +1.63e+05 rms 1.63e+03 min +1.60e+05 max +1.68e+05 | dv/dt +96.6 cm/s2 = +5.09e-01 g | rho 7.09e-14 (1.2 floor) T 12330 | dlnp over the cell 0.91
+  i 182 r/R 1.0239 v mean +2.17e-02 rms 2.90e+01 min -2.83e+02 max +1.49e+02 | dv/dt +1.28e-05 cm/s2 = +6.79e-08 g | rho 6.15e-14 (1.0 floor) T 12277 | dlnp over the cell 0.08
+  i 183 r/R 1.0269 v mean -1.19e-02 rms 3.47e+01 min -3.07e+02 max +1.37e+02 | dv/dt -7.02e-06 cm/s2 = -3.74e-08 g | rho 6.15e-14 (1.0 floor) T 12229 | dlnp over the cell 0.00
+  i 184 r/R 1.0299 v mean -5.60e-02 rms 4.02e+01 min -3.37e+02 max +1.22e+02 | dv/dt -3.31e-05 cm/s2 = -1.77e-07 g | rho 6.15e-14 (1.0 floor) T 12184 | dlnp over the cell 0.00
+  i 185 r/R 1.0329 v mean -1.09e-01 rms 4.53e+01 min -3.74e+02 max +1.14e+02 | dv/dt -6.44e-05 cm/s2 = -3.47e-07 g | rho 6.15e-14 (1.0 floor) T 12142 | dlnp over the cell 0.00
+  i 186 r/R 1.0359 v mean -1.69e-01 rms 4.97e+01 min -4.05e+02 max +1.12e+02 | dv/dt -0.0001 cm/s2 = -5.43e-07 g | rho 6.15e-14 (1.0 floor) T 12101 | dlnp over the cell 0.00
+RUN LT_bsg
+#### bsg shape (phi,theta,r) (256, 256, 320) i_ph 174 r_ph 3.6361e+12 dfloor 6.15e-14 | dumps c [0, 10] | t [s] ['0.0', '1691.8'] | dt ~ 169.2
+-- all gas above the photosphere
+  i 186 j 29 k 213 r 3.7666e+12 (1.0359 R) g 184 | c0: v +0.000e+00 rho 8.28e-16 T 11899; c10: v -2.331e+04 rho 8.28e-16 T 11899;
+  i 186 j 226 k 213 r 3.7666e+12 (1.0359 R) g 184 | c0: v +0.000e+00 rho 8.28e-16 T 11899; c10: v -2.331e+04 rho 8.28e-16 T 11899;
+  i 186 j 226 k 42 r 3.7666e+12 (1.0359 R) g 184 | c0: v +0.000e+00 rho 8.28e-16 T 11899; c10: v -2.330e+04 rho 8.28e-16 T 11899;
+  i 186 j 29 k 42 r 3.7666e+12 (1.0359 R) g 184 | c0: v +0.000e+00 rho 8.28e-16 T 11899; c10: v -2.330e+04 rho 8.28e-16 T 11899;
+  i 186 j 29 k 128 r 3.7666e+12 (1.0359 R) g 184 | c0: v +0.000e+00 rho 8.28e-16 T 11899; c10: v -2.330e+04 rho 8.28e-16 T 11899;
+-- rho > 10 floor
+  i 178 j 252 k 42 r 3.6796e+12 (1.0120 R) g 193 | c0: v +0.000e+00 rho 2.78e-12 T 12576; c10: v +2.417e+03 rho 2.78e-12 T 12588;
+  i 178 j 3 k 42 r 3.6796e+12 (1.0120 R) g 193 | c0: v +0.000e+00 rho 2.78e-12 T 12576; c10: v +2.416e+03 rho 2.78e-12 T 12588;
+  i 178 j 3 k 213 r 3.6796e+12 (1.0120 R) g 193 | c0: v +0.000e+00 rho 2.78e-12 T 12576; c10: v +2.416e+03 rho 2.78e-12 T 12588;
+  i 178 j 252 k 213 r 3.6796e+12 (1.0120 R) g 193 | c0: v +0.000e+00 rho 2.78e-12 T 12576; c10: v +2.416e+03 rho 2.78e-12 T 12588;
+  i 179 j 23 k 41 r 3.6905e+12 (1.0149 R) g 192 | c0: v +0.000e+00 rho 1.04e-12 T 12474; c10: v +2.345e+03 rho 1.04e-12 T 12479;
+-- shells i_ph+1 .. around the largest: mean v_r, rms over the shell, min, max, mean accel dv/dt over the run, / g; rho; T
+  i 180 r/R 1.0179 v mean +4.10e+02 rms 7.82e+02 min -1.95e+03 max +2.80e+03 | dv/dt +0.242 cm/s2 = +1.27e-03 g | rho 3.80e-13 (6.2 floor) T 12315 | dlnp over the cell 1.02
+  i 181 r/R 1.0209 v mean +1.65e+02 rms 7.35e+02 min -1.85e+03 max +3.11e+03 | dv/dt +0.0975 cm/s2 = +5.14e-04 g | rho 1.37e-13 (2.2 floor) T 12246 | dlnp over the cell 1.03
+  i 182 r/R 1.0239 v mean +7.91e+01 rms 6.83e+02 min -2.22e+03 max +3.09e+03 | dv/dt +0.0467 cm/s2 = +2.48e-04 g | rho 4.94e-14 (0.8 floor) T 12188 | dlnp over the cell 1.03
+  i 183 r/R 1.0269 v mean +9.20e+01 rms 7.77e+02 min -2.48e+03 max +3.44e+03 | dv/dt +0.0544 cm/s2 = +2.90e-04 g | rho 1.78e-14 (0.3 floor) T 12137 | dlnp over the cell 1.03
+  i 184 r/R 1.0299 v mean +9.92e+01 rms 9.63e+02 min -2.92e+03 max +3.99e+03 | dv/dt +0.0586 cm/s2 = +3.14e-04 g | rho 6.39e-15 (0.1 floor) T 12091 | dlnp over the cell 1.03
+  i 185 r/R 1.0329 v mean -4.20e+02 rms 9.66e+02 min -3.36e+03 max +2.60e+03 | dv/dt -0.248 cm/s2 = -1.34e-03 g | rho 2.30e-15 (0.0 floor) T 12047 | dlnp over the cell 1.03
+  i 186 r/R 1.0359 v mean -1.93e+04 rms 1.01e+03 min -2.33e+04 max -1.78e+04 | dv/dt -11.4 cm/s2 = -6.18e-02 g | rho 8.27e-16 (0.0 floor) T 12005 | dlnp over the cell 0.66
+  i 187 r/R 1.0389 v mean -1.67e-01 rms 2.95e+01 min -1.82e+02 max +7.34e+01 | dv/dt -9.86e-05 cm/s2 = -5.38e-07 g | rho 6.15e-16 (0.0 floor) T 11966 | dlnp over the cell 0.15
+  i 188 r/R 1.0419 v mean -2.10e-01 rms 3.05e+01 min -1.78e+02 max +7.86e+01 | dv/dt -0.000124 cm/s2 = -6.80e-07 g | rho 6.15e-16 (0.0 floor) T 11928 | dlnp over the cell 0.00
+  i 189 r/R 1.0448 v mean -2.50e-01 rms 3.15e+01 min -1.79e+02 max +8.54e+01 | dv/dt -0.000148 cm/s2 = -8.15e-07 g | rho 6.15e-16 (0.0 floor) T 11891 | dlnp over the cell 0.00
+  i 190 r/R 1.0478 v mean -2.85e-01 rms 3.20e+01 min -1.79e+02 max +8.77e+01 | dv/dt -0.000168 cm/s2 = -9.35e-07 g | rho 6.15e-16 (0.0 floor) T 11856 | dlnp over the cell 0.00
+  i 191 r/R 1.0508 v mean -3.17e-01 rms 3.21e+01 min -1.78e+02 max +7.95e+01 | dv/dt -0.000188 cm/s2 = -1.05e-06 g | rho 6.15e-16 (0.0 floor) T 11821 | dlnp over the cell 0.00
+ALLDONE
