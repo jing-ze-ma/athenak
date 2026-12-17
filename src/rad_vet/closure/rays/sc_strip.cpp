@@ -108,18 +108,6 @@ void RadiationVet::ScStripAlloc() {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::ScStripSay
-//! \brief verbose: the readers n with light below 0 cut (above 1e-6 of their light), n1:
-//! more than 1 %
-
-void RadiationVet::ScStripSay(const int n, const int n1) const {
-  if (n == 0) {return;}
-  std::cout << "<rad_vet> ray_strip cycle " << pmy_pack->pmesh->ncycle << ": " << n
-            << " ray ends had light below 0 cut, " << n1 << " of them more than 1 %"
-            << std::endl;
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScStripSweep
 //! \brief one sweep (inward, then outward) of the Cartesian slab
 
@@ -148,7 +136,7 @@ void RadiationVet::ScStripSweep() {
   const ScTdK tdk = ScTd();
   // q < 0, a build between accepted steps: the closure of I^n itself
   const bool hold = (tdk.q < 0.0), par = cln_strip_par;
-  const Real tq = fabs(tdk.q);
+  const Real tq = fabs(tdk.q), lim = TdLim();
   // the x1 ends: a bath, the emission, beams, x1 periodic (the face S, then the other
   // end's exit plane), as the plain sweep's
   const bool emi = VetBcEmit() && ibc_x1min != VET_IBC_REFLECT;
@@ -193,8 +181,9 @@ void RadiationVet::ScStripSweep() {
           Kokkos::RangePolicy<DevExeSpace, Kokkos::IndexType<int64_t>>(DevExeSpace(), 0,
                                                                   e0*e1*e2*e3*e4),
       KOKKOS_LAMBDA(const int64_t t, Real &x) {
-        x = fmax(x, Real(g(t/(e1*e2*e3*e4),(t/(e2*e3*e4)) % e1,(t/(e3*e4)) % e2,
-                           (t/e4) % e3,t % e4)));
+        const Real v = g(t/(e1*e2*e3*e4),(t/(e2*e3*e4)) % e1,(t/(e3*e4)) % e2,
+                         (t/e4) % e3,t % e4);
+        x = (v < lim) ? x : fmax(x, fabs(v));
       }, Kokkos::Max<Real>(b));
     }
     Real c = 0.0;
@@ -213,8 +202,8 @@ void RadiationVet::ScStripSweep() {
   // planes (block, direction, 0..2, k, j): light and its limited slopes
   ScStripAlloc();
   // (verbose: the own cells, and those deeper than 10, whose parabolas were scaled)
-  const bool cnp = (cln_verbose > 0);
-  DvceArray1D<int> np("vet_strip_np", 4);
+  const bool cnp = par && cln_verbose > 0;
+  DvceArray1D<int> np("vet_strip_np", 2);
   auto pl = vgd_stp;
   auto ex = vgd_stx;
   auto sm = vgd_sti;
@@ -460,9 +449,9 @@ void RadiationVet::ScStripSweep() {
             const Real z = hk ? 0.5*uk : 0.5*(1.0 + uk);
             const int jn = j0 + hj, kn = k0 + hk;
             const ScStripAt o = own(m, kn, jn);
-            const Real v = o.in ? ScPos(pl(b0+o.m,d,0,o.k-wb,o.j-wb) +
-                                       (y - 0.5)*pl(b0+o.m,d,1,o.k-wb,o.j-wb) +
-                                       (z - 0.5)*pl(b0+o.m,d,2,o.k-wb,o.j-wb)) : 0.0;
+            const Real v = o.in ? pl(b0+o.m,d,0,o.k-wb,o.j-wb) +
+                                  (y - 0.5)*pl(b0+o.m,d,1,o.k-wb,o.j-wb) +
+                                  (z - 0.5)*pl(b0+o.m,d,2,o.k-wb,o.j-wb) : 0.0;
             a[na].Set(v, w, y, z, kn, jn, k - kn, j - jn);
             const ScStripAt rr = own(m, k, j);   // (leaves the mesh: no old light there)
             a[na++].Rate(o.in ? pl(b0+o.m,d,3,o.k-wb,o.j-wb) +
@@ -508,27 +497,23 @@ void RadiationVet::ScStripSweep() {
             const int ms = o.in ? tdk.s(o.m) : -1, io = i - tdk.b;
             tt.q = tq;
             tt.hold = hold;
-            tt.g = (ms >= 0 && io >= 0) ? Real(tdk.a(ms,io,o.j - wb,o.k - wb,d)) : -1.0;
+            tt.known = (ms >= 0 && io >= 0);
+            if (tt.known) {tt.g = tdk.a(ms,io,o.j - wb,o.k - wb,d);}
+            tt.known = tt.known && !(tt.g < lim);
           }
-          Real ct = 0.0;
           const Real x = ScStripTimed(tt, [&](const Real kf, const Real ad,
                                               const bool book, Real *u) {
             for (int p = 0; p < na; ++p) {a[p].Again();}
             ScStripWalk(a, na, &path, kf, ad, book, cell, mean, side, gone);
-            u[0] = u[1] = u[2] = 0.0;
+            u[0] = u[1] = 0.0;
             for (int p = 0; p < na; ++p) {
               u[0] += a[p].w*a[p].i;
               u[1] += a[p].w*a[p].r;
-              u[2] += a[p].w*a[p].cut;
             }
-          }, ct);
+          });
           if (me) {
-            pl(b1+m,d,0,k-wb,j-wb) = ScPos(x);
+            pl(b1+m,d,0,k-wb,j-wb) = x;
             pl(b1+m,d,3,k-wb,j-wb) = tt.kf;
-            if (cnp && ct > 1.0e-6*(x + fabs(tt.g))) {
-              Kokkos::atomic_add(&np(2), 1);
-              if (ct > 0.01*(x + fabs(tt.g))) {Kokkos::atomic_add(&np(3), 1);}
-            }
           }
         });
         // the shell's cells: the mean I, the face sums (per area; momentum x c), the
@@ -551,7 +536,7 @@ void RadiationVet::ScStripSweep() {
             const double un = unit*(1.0 + fabs(len*nv[1]/d2) +
                                     (thr ? fabs(len*nv[2]/d3) : 0.0));
             auto get = [&](const int e, const int kk, const int jj) {
-              return static_cast<Real>(un*sm(m,d,e,kk-wb+1,jj-wb+1));
+              return ScPos(static_cast<Real>(un*sm(m,d,e,kk-wb+1,jj-wb+1)));
             };
             const Real iv = get(0, k, j);
             u.Add(fr, nv, w*iv, w*fabs(iv - s0*ScGam4(bv_, dop, m, kc, jc, i, nv[0],
@@ -562,7 +547,8 @@ void RadiationVet::ScStripSweep() {
               for (int c = 0; c < 3; ++c) {q[1+c] += v*nv[c];}
             };
             // x1: the near plane in, the far one out
-            const Real vn = w*am*pl(b0+m,d,0,k-wb,j-wb), vf = w*am*pl(b1+m,d,0,k-wb,j-wb);
+            const Real vn = w*am*ScPos(pl(b0+m,d,0,k-wb,j-wb));
+            const Real vf = w*am*ScPos(pl(b1+m,d,0,k-wb,j-wb));
             put(q1, inw ? -vf : vn);
             if (inw) {hm[0] -= vf;} else {hp[0] += vf;}
             // the sides: the light that leaves by them, this cell's or the one's below
@@ -610,7 +596,6 @@ void RadiationVet::ScStripSweep() {
                 << "parabolas scaled to S >= 0 in " << h(0)/2 << " cells, " << h(1)/2
                 << " of them deeper than 10" << std::endl;
     }
-    ScStripSay(h(2), h(3));
   }
 }
 

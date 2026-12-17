@@ -146,10 +146,11 @@ void RadiationVet::HrTdInit() {
   }
   if (rf) {
     auto vi = HrTdVi();
+    const Real none = TdNone();
     par_for("vet_hr_tdvi", DevExeSpace(), 0, nmb - 1, 0, ts.extent_int(1) - 1, 0,
             id.nx2 - 1, 0, id.nx3 - 1, 0, n - 1,
     KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
-      vi(m,d,k+w,j+w,i+b0) = (tm(m) >= 0) ? Real(ts(tm(m),i,j,k,d)) : -1.0;
+      vi(m,d,k+w,j+w,i+b0) = (tm(m) >= 0) ? Real(ts(tm(m),i,j,k,d)) : none;
     });
     const bool hw = vgd_hinw;
     // cubed sphere and a lent band (vet_gd_band_ring): the sweep reads no lagged band
@@ -411,6 +412,7 @@ void RadiationVet::HrTdBdfVec() {
   const int nd = ts.extent_int(4), nk3 = ts.extent_int(3), nj2 = ts.extent_int(2);
   const int ni1 = ts.extent_int(1);
   Real ncl = 0.0;
+  const Real lim = TdLim(), low = lim;   // (the clip)
   Kokkos::parallel_reduce("vet_hr_bdf", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                           static_cast<int64_t>(pmy_pack->nmb_thispack)*ni1*nj2*nk3*nd),
   KOKKOS_LAMBDA(const int64_t t, Real &c) {
@@ -419,9 +421,9 @@ void RadiationVet::HrTdBdfVec() {
     const int m = t/(static_cast<int64_t>(nd)*nk3*nj2*ni1), s = tm(m);
     if (s < 0) return;
     const Real in = ts(s,i,j,k,d), io = to(s,i,j,k,d);
-    if (in < 0.0) {tp(s,i,j,k,d) = in; return;}
-    Real v = (io < 0.0) ? in : b1*in - b2*io;
-    if (v < 0.0) {v = 0.0; c += 1.0;}
+    if (in < lim) {tp(s,i,j,k,d) = in; return;}
+    Real v = (io < lim) ? in : b1*in - b2*io;
+    if (v < low) {v = low; c += 1.0;}
     tp(s,i,j,k,d) = v;
   }, Kokkos::Sum<Real>(ncl));
   if (ncl > 0.0) {
@@ -495,6 +497,7 @@ void RadiationVet::HrTdOneAccept() {
   auto yc = vgd_y1c;
   auto yo = vgd_y1o;
   auto tm = vgd_tdm;
+  const Real none = TdNone(), lim = TdLim(), low = lim;
   par_for("vet_hr_one", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0,
           ts.extent_int(1) - 1, 0, ts.extent_int(2) - 1, 0, ts.extent_int(3) - 1, 0,
           ts.extent_int(4) - 1,
@@ -502,9 +505,9 @@ void RadiationVet::HrTdOneAccept() {
     const int s = tm(m);
     if (s < 0) return;
     const Real c = yc(s,i,j,k,d), o = yo(s,i,j,k,d);
-    if (c < 0.0) {ts(s,i,j,k,d) = -1.0; return;}
-    const Real v = (o < 0.0) ? c : c + w*(c - o);
-    ts(s,i,j,k,d) = (v > 0.0) ? v : 0.0;
+    if (c < lim) {ts(s,i,j,k,d) = none; return;}
+    const Real v = (o < lim) ? c : c + w*(c - o);
+    ts(s,i,j,k,d) = (v > low) ? v : low;
   });
   vgd_tda = vgd_alpha;
 }
@@ -575,12 +578,13 @@ void RadiationVet::HrTdStage1Vec() {
     auto vi1 = HrTdVi();
     auto xf1 = vgd_x1f;
     const int tc = vray_icut, n1 = id1.nx1, b0 = vgd_tdb0, is = id1.is, w = vgd_w;
+    const Real none = TdNone();
     par_for("vet_hr_y1", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0,
             y1.extent_int(1) - 1, 0, id1.nx2 - 1, 0, id1.nx3 - 1, 0, vgd_n - 1,
     KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
       if (tm1(m) < 0) return;
       y1(tm1(m),i,j,k,d) = ((xf1(m) >> 3)*n1 + b0 + i >= tc) ?
-                           vi1(m,d,k+w,j+w,is+b0+i) : -1.0;
+                           vi1(m,d,k+w,j+w,is+b0+i) : none;
     });
     vgd_y1st[0] = pm->time;
     vgd_y1st[1] = pm->dt;
@@ -604,6 +608,7 @@ void RadiationVet::HrTdStage1Vec() {
   // the clips counted by a reduction, not one atomic address
   const int nd = vgd_n, nk3 = id.nx3, nj2 = id.nx2, ni1 = ts.extent_int(1);
   Real ncl = 0.0;
+  const Real none = TdNone(), lim = TdLim(), low = lim;
   Kokkos::parallel_reduce("vet_hr_tds1", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                           static_cast<int64_t>(pmy_pack->nmb_thispack)*ni1*nj2*nk3*nd),
   KOKKOS_LAMBDA(const int64_t t, Real &c) {
@@ -612,12 +617,12 @@ void RadiationVet::HrTdStage1Vec() {
     const int m = t/(static_cast<int64_t>(nd)*nk3*nj2*ni1), s = tm(m);
     if (s < 0) return;
     const Real in = ts(s,i,j,k,d);
-    if ((x1f_(m) >> 3)*n1 + b0 + i < tc || in < 0.0) {
-      tp(s,i,j,k,d) = -1.0;
+    if ((x1f_(m) >> 3)*n1 + b0 + i < tc || in < lim) {
+      tp(s,i,j,k,d) = none;
       return;
     }
     Real v = in + f*(vi(m,d,k+w,j+w,is+b0+i) - in);
-    if (v < 0.0) {v = 0.0; c += 1.0;}
+    if (v < low) {v = low; c += 1.0;}
     tp(s,i,j,k,d) = v;
   }, Kokkos::Sum<Real>(ncl));
   if (ncl > 0.0) {
@@ -638,12 +643,13 @@ void RadiationVet::HrTdCopy() {
   auto vi = HrTdVi();
   auto x1f_ = vgd_x1f;
   const int tc = vray_icut, n1 = id.nx1, b0 = vgd_tdb0, is = id.is, w = vgd_w;
+  const Real none = TdNone();
   par_for("vet_hr_tdcp", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0,
           ts.extent_int(1) - 1, 0, id.nx2 - 1, 0, id.nx3 - 1, 0, vgd_n - 1,
   KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
     if (tm(m) < 0) return;
     ts(tm(m),i,j,k,d) = ((x1f_(m) >> 3)*n1 + b0 + i >= tc) ? vi(m,d,k+w,j+w,is+b0+i)
-                                                            : -1.0;
+                                                            : none;
   });
   // smaller ray storage: the stored shells' band of vgd_i rounded as I^n holds them, as a
   // restart rebuilds it from the file (HrTdInit: interior from I^n, band exchanged):
@@ -751,13 +757,14 @@ void RadiationVet::HrTdBase() {
     }
     RayArr5D nw("vet_hr_tds", ns, n1 - bn, id.nx2, id.nx3, vgd_n);
     auto o = hold;
+    const Real none = TdNone();
     par_for("vet_hr_tdbase", DevExeSpace(), 0, nmb - 1, 0, n1 - bn - 1, 0, id.nx2 - 1, 0,
             id.nx3 - 1, 0, vgd_n - 1,
     KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
       if (tm(m) < 0) return;
       const int io = i + bn - bo;
       nw(tm(m),i,j,k,d) = (keep && io >= 0 && om(m) >= 0) ?
-                           Real(o(om(m),io,j,k,d)) : -1.0;
+                           Real(o(om(m),io,j,k,d)) : none;
     });
     Kokkos::fence();   // (hold is reused by the next array)
     *a = nw;
@@ -767,12 +774,13 @@ void RadiationVet::HrTdBase() {
     HPin nh(Kokkos::view_alloc("vet_hr_tdoh", Kokkos::WithoutInitializing), ns, n1 - bn,
             id.nx2, id.nx3, vgd_n);
     auto o = vgd_tdoh;
+    const Real none = TdNone();
     par_for("vet_hr_tdbaseh", DevExeSpace(), 0, nmb - 1, 0, n1 - bn - 1, 0, id.nx2 - 1, 0,
             id.nx3 - 1, 0, vgd_n - 1,
     KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
       if (tm(m) < 0) return;
       const int io = i + bn - bo;
-      nh(tm(m),i,j,k,d) = (io >= 0 && om(m) >= 0) ? Real(o(om(m),io,j,k,d)) : -1.0;
+      nh(tm(m),i,j,k,d) = (io >= 0 && om(m) >= 0) ? Real(o(om(m),io,j,k,d)) : none;
     });
     Kokkos::fence();
     vgd_tdoh = nh;
@@ -803,7 +811,7 @@ void RadiationVet::HrTdRst(const int mb, const int c0, const int nc) {
     RV_REALLOC(vgd_tdr, nr0, nq, u0.extent_int(2), u0.extent_int(3),
                     u0.extent_int(4));
   }
-  Kokkos::deep_copy(DevExeSpace(), vgd_tdr, -1.0);
+  Kokkos::deep_copy(DevExeSpace(), vgd_tdr, TdNone());
   auto vr = vgd_tdr;
   auto ts = vgd_tds;
   auto tm = vgd_tdm;
@@ -1025,6 +1033,7 @@ void RadiationVet::HrTdRemap() {
   auto tx = vgd_tdx;
   const int n = vgd_n;
   const bool gen = vgd_rmgen;
+  const Real none = TdNone(), lim = TdLim();
   par_for("vet_hr_tdx", DevExeSpace(), 0, ts.extent_int(0) - 1, 0, ts.extent_int(1) - 1,
           0, ts.extent_int(2) - 1, 0, ts.extent_int(3) - 1,
   KOKKOS_LAMBDA(const int s, const int i, const int j, const int k) {
@@ -1032,15 +1041,15 @@ void RadiationVet::HrTdRemap() {
     Real ea = 0.0, eb = 0.0;
     for (int d = 0; d < n; ++d) {
       Real v = 0.0;
-      for (int c = 0; c < 3 && v >= 0.0; ++c) {
+      for (int c = 0; c < 3 && v >= lim; ++c) {
         const Real w = r(d,3+c);
         if (w == 0.0) continue;
         const Real g = ts(s,i,j,k,static_cast<int>(r(d,c)));
-        v = (g < 0.0) ? -1.0 : v + w*g;
+        v = (g < lim) ? none : v + w*g;
       }
       tx(s,i,j,k,d) = v;
       const Real g = ts(s,i,j,k,d);
-      all = all && v >= 0.0 && g >= 0.0;
+      all = all && v >= lim && g >= lim;
       ea += r(d,6)*g;
       eb += r(d,7)*v;
     }

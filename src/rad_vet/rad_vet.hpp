@@ -688,7 +688,6 @@ class RadiationVet {
   bool cln_strip_par = false;   // ray_strip_par: the source a parabola (ScStripBend)
   void ScStripSweep();
   void ScStripAlloc();
-  void ScStripSay(const int n, const int n1) const;
   void ScStripShells();         // on shells (rays/sc_strip_sph.cpp), one shell's arrays
   DvceArray5D<int64_t> vgd_shs;
   DvceArray5D<Real> vgd_shm, vgd_shr, vgd_shc;
@@ -1621,6 +1620,10 @@ class RadiationVet {
   bool vgd_tdal = false;  // local I^0, isotropic: the next kept build's set (HrTdKeep)
   Real vgd_tdq = 0.0;
   RayArr5D vgd_tds;
+  // a point that was not swept: -1; ray_strip's light may fall below 0 (its box scheme is
+  // linear; a cut fed its small-step mode): far below any light.  A value < TdLim(): none
+  Real TdNone() const {return cln_strip ? -1.0e30 : -1.0;}
+  Real TdLim() const {return cln_strip ? -1.0e29 : 0.0;}
   int vgd_tdb0 = 0;
   DvceArray1D<int> vgd_tdm;   // (m): the block's slot of vgd_tds, -1 none (HrTdBase)
   std::vector<int> vgd_tdmh;  // (its host copy)

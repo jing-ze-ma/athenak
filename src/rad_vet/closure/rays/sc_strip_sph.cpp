@@ -79,7 +79,7 @@ void RadiationVet::ScStripShells() {
   const ScOvRd rd = ScOvReader();
   const ScTdK tdk = ScTd();
   const bool hold = (tdk.q < 0.0);   // (as ScStripSweep's: the closure of I^n itself)
-  const Real tq = fabs(tdk.q);
+  const Real tq = fabs(tdk.q), lim = TdLim(), none = TdNone();
   const SolveArgs x = MakeArgs();
   const int og = indcs.js - wb, ok = indcs.ks - wb, f0 = FiSlot(false);
   auto ar_ = T.ar;
@@ -139,8 +139,9 @@ void RadiationVet::ScStripShells() {
           Kokkos::RangePolicy<DevExeSpace, Kokkos::IndexType<int64_t>>(DevExeSpace(), 0,
                                                                   e0*e1*e2*e3*e4),
       KOKKOS_LAMBDA(const int64_t t, Real &u) {
-        u = fmax(u, Real(g(t/(e1*e2*e3*e4),(t/(e2*e3*e4)) % e1,(t/(e3*e4)) % e2,
-                           (t/e4) % e3,t % e4)));
+        const Real v = g(t/(e1*e2*e3*e4),(t/(e2*e3*e4)) % e1,(t/(e3*e4)) % e2,
+                         (t/e4) % e3,t % e4);
+        u = (v < lim) ? u : fmax(u, fabs(v));
       }, Kokkos::Max<Real>(b));
     }
     top = 4.0*fmax(fmax(top, a), b);   // (4: as ScStripSweep's)
@@ -163,8 +164,6 @@ void RadiationVet::ScStripShells() {
   auto sm = vgd_shs;
   auto bf = vgd_shm;   // (the shell's far light)
   auto kq = vgd_shk;
-  const bool cnp = (cln_verbose > 0);
-  DvceArray1D<int> np("vet_stsh_np", 2);
   auto rc = vgd_shr;
   const std::vector<double> rad = ScOvRadii();   // (the mesh's faces)
   if (T.zn.empty()) {   // (the shells' ratios, by the first one from the top that has it)
@@ -217,9 +216,9 @@ void RadiationVet::ScStripShells() {
       }
       const int ms = (mb >= 0) ? tdk.s(mb) : -1;
       const Real y = (ms >= 0 && it >= tdk.b) ?
-                     Real(tdk.a(ms,it - tdk.b,a.j - wb,a.k - wb,e)) : -1.0;
+                     Real(tdk.a(ms,it - tdk.b,a.j - wb,a.k - wb,e)) : none;
       any = true;
-      if (y >= 0.0) {
+      if (!(y < lim)) {
         z += wt*(rate ? tq*(y - vi_(a.b,e,a.k,a.j,ii)) : y);
       } else if (wt != 0.0) {
         on = rate;   // (a rate of 0: light that is taken as steady)
@@ -377,7 +376,7 @@ void RadiationVet::ScStripShells() {
             if (td && !geo) {
               tt.q = tq;
               tt.hold = hold;
-              if (!dom || !old(m, d, k, j, i, tt.g, false)) {tt.g = -1.0;}
+              tt.known = dom && old(m, d, k, j, i, tt.g, false);
             }
             ScStripRay a[kStripMax];
             int na = 0;
@@ -408,18 +407,17 @@ void RadiationVet::ScStripShells() {
               for (int e = 0; e < na; ++e) {
                 u[0] += a[e].w*a[e].i;
                 u[1] += a[e].w*a[e].r;
-                u[2] += a[e].w*a[e].cut;
               }
               na = 0;
             };
             auto strips = [&](const Real kf, const Real ad, const bool book, Real *u) {
-              u[0] = u[1] = u[2] = 0.0;
+              u[0] = u[1] = 0.0;
               ov.Each(code, m, i, [&](const int o, const Real w, const Real yy,
                                       const Real zz) {
                 const int64_t b = dp_(o);
                 const int kd = (b >> 10) & 0x3fff, jd = (b >> 24) & 0x3fff;
-                const Real v = geo ? 0.0 : ScPos(q_(o,0) + (yy - 0.5)*q_(o,1) +
-                                                 (zz - 0.5)*q_(o,2));
+                const Real v = geo ? 0.0 : q_(o,0) + (yy - 0.5)*q_(o,1) +
+                                           (zz - 0.5)*q_(o,2);
                 a[na].Set(v, w, yy, zz, kd, jd, k - kd, j - jd, (p == 1 && o >= nt0));
                 if (td && !geo) {
                   a[na].Rate(hold ? 0.0 : (kq(o,0) + (yy - 0.5)*kq(o,1) +
@@ -429,14 +427,9 @@ void RadiationVet::ScStripShells() {
               });
               if (na > 0) {go(kf, ad, book, u);}
             };
-            Real lost = 0.0;
-            const Real x = ScStripTimed(tt, strips, lost);
+            const Real x = ScStripTimed(tt, strips);
             if (me && !geo) {
-              bf(m,d,0,k-wb,j-wb) = ScPos(x);
-              if (cnp && lost > 1.0e-6*(x + fabs(tt.g))) {
-                Kokkos::atomic_add(&np(0), 1);
-                if (lost > 0.01*(x + fabs(tt.g))) {Kokkos::atomic_add(&np(1), 1);}
-              }
+              bf(m,d,0,k-wb,j-wb) = x;
             }
           });
         };
@@ -573,10 +566,10 @@ void RadiationVet::ScStripShells() {
           for (int d = 0; d < n; ++d) {
             const Real w = dir_(d,3);
             auto get = [&](const int e, const int kk, const int jj) {
-              return static_cast<Real>(us*sm(m,d,e,kk+1,jj+1));
+              return ScPos(static_cast<Real>(us*sm(m,d,e,kk+1,jj+1)));
             };
-            const Real mean = static_cast<Real>(ut*sm(m,d,0,k+1,j+1))*zs(z0+m,d,k,j)/
-                              x.vol(m,kc,jc,i);
+            const Real mean = ScPos(static_cast<Real>(ut*sm(m,d,0,k+1,j+1)))*
+                              zs(z0+m,d,k,j)/x.vol(m,kc,jc,i);
             // (C1: this pass's light against its share of the cell's paths times S)
             const Real sh = inw ? zi(z0+m,d,k,j) : (1.0 - zi(z0+m,d,k,j));
             const Real nv[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
@@ -596,13 +589,13 @@ void RadiationVet::ScStripShells() {
             const bool ro = ScInward(mr_.a(m,k,j,d));   // (an inward reader)
             const Real a = ar_(((m*nkj + k*nx2 + j)*n + d) + sh_(m));
             if (ro == inw) {
-              const Real f = w*a*((inw ? rlo*rlo : rhi*rhi))*bf(m,d,0,k,j);
+              const Real f = w*a*((inw ? rlo*rlo : rhi*rhi))*ScPos(bf(m,d,0,k,j));
               if (inw) {
                 hm[0] -= f/al;
                 put(q1, -f);
               } else {
                 hp[0] += f/ah;
-                put(q1, w*a*rlo*rlo*vi_(m,d,k+wb,j+wb,i-1));
+                put(q1, w*a*rlo*rlo*ScPos(vi_(m,d,k+wb,j+wb,i-1)));
               }
             }
           }
@@ -638,10 +631,6 @@ void RadiationVet::ScStripShells() {
         });
       }
     }
-  }
-  if (cnp) {
-    auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), np);
-    ScStripSay(h(0), h(1));
   }
 }
 
