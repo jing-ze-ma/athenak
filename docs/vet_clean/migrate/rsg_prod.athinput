@@ -144,6 +144,7 @@ mu         = 1.0 # general EOS: T_unit : m_u/k_B
 am_transport               = true                          # USER 10-19: fresh RSG with am_transport on
 merge_lat_rc               = 2.0629e12:3.4307e12:5.7211e12 # mrglat-rsg-1019: merged lateral shells (outer radii, cm)
 merge_lat_f                = 8:4:2                         # mrglat-rsg-1019: lateral merge factor per shell
+merge_lat_one = true   # a merged group is one cell of the radiation solve too (second order in time)
 merge_lat_mom              = rigid                         # mrglat-rsg-1019: group P and L kept exactly
 merge_lat_rad              = false                         # mrglat-rsg-1019: radiation fine
 merge_lat_diag             = 1000                          # mrglat-rsg-1019: MLATDIAG every 1000 cycles

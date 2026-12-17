@@ -43,6 +43,7 @@ gamma = 1.666666666666667
 fofc = true
 merge_lat_rc = 2.0,3.0
 merge_lat_f = 4,2
+merge_lat_one = true   # a merged group is one cell of the radiation solve too (second order in time)
 merge_lat_diag = 1
 merge_lat_check = true
 

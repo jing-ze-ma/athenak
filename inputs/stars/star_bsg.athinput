@@ -62,6 +62,7 @@ mu = 0.62
 <hydro>
 merge_lat_rc = 2.43495e12,3.82635e12,5.5656e12
 merge_lat_f = 2,1,2
+merge_lat_one = true   # a merged group is one cell of the radiation solve too (second order in time)
 merge_lat_diag = 1000
 eos = general
 gamma = 1.6666666666666667
