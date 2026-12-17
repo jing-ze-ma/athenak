@@ -327,7 +327,7 @@ void RadiationVet::ClosureFromSc() {
   const bool slb = (vgd_slab == 1);
   // ray_strip: the one-sided face fluxes the sweep made, after the other slots
   const int f0 = FiSlot(false), nfs = cln_strip ? CLN_NFI : 0;
-  const bool stm = cln_strip && slb;   // (the cells' means; vgd_i: the light on faces)
+  const bool stm = cln_strip;   // (the cells' means; vgd_i: the light on faces)
   auto mn_ = vgd_stm;
   auto vc_ = vet_cell;
   SolveArgs x = MakeArgs();

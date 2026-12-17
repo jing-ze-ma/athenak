@@ -10,6 +10,12 @@
 //! the x1 face it enters by to the one it leaves by, cell by cell; each piece is booked
 //! into the cell it crosses (mean I along it) and the side face it leaves by, so that in
 //! every cell in - out = absorbed - emitted.  One routine for every grid.
+//!
+//! The time term, 1/c dI/dt = -q (x - g) at every reader (x its light, g its old one, q
+//! from dt: both on the x1 FACES, vgd_i and I^n), goes linearly along the ray from the
+//! near face's value to the far one's: steady light stays steady, the space operator does
+//! not depend on dt, second order in both.  x is linear in the far rate kf: walk once
+//! without booking, x = x0 + r kf, kf = q (g - x), then book.
 
 #include "athena.hpp"
 #include "rad_vet/closure/rays/sc_segment.hpp"
@@ -30,6 +36,16 @@ struct ScStripNb {
   Real s, d, t;
   bool in;
 };
+
+//! the limited change over a cell of value b, a and c those beside it (either sign); g:
+//! its width over its neighbours' centres' distance
+KOKKOS_INLINE_FUNCTION
+Real ScStripMc(const Real a, const Real b, const Real c, const Real g = 0.5) {
+  const Real l = b - a, r = c - b;
+  if (!(l*r > 0.0)) {return 0.0;}
+  const Real s = fmin(2.0*fmin(fabs(l), fabs(r)), g*fabs(l + r));
+  return (l > 0.0) ? s : -s;
+}
 
 //----------------------------------------------------------------------------------------
 //! \fn ScStripLine
@@ -130,10 +146,10 @@ struct ScStripPath {
 //! a strip on its way: light i (per unit area of the strip), the share w of the reader's
 //! cell that it fills, in cell (k, j) after qk, qj of its mk, mj side faces, the share t
 //! of its path g behind it; it came in at (y, z) in [0, 1]^2 of cell (k0, j0)'s x1 face
-//! kn: the time term's rate (light per length) at its near end; r: what a rate that grows
-//! from 0 to 1 along the path adds to its light
+//! kn: the time term's rate (light per length) at its near end: on the path's share t it
+//! is kn + (kf - kn)(ga + gb t), kf the far end's; r: what that share alone adds
 struct ScStripRay {
-  Real i, w, y, z, t, i0, kn = 0.0, r = 0.0;
+  Real i, w, y, z, t, i0, kn = 0.0, r = 0.0, ga = 0.0, gb = 1.0;
   int k, j, k0, j0, qk, qj, mk, mj, g;
   bool on;
   //! from cell (k, j) to the far face's cell nk, nj cells on, on path number gv
@@ -141,10 +157,19 @@ struct ScStripRay {
   void Set(const Real iv, const Real wv, const Real yv, const Real zv, const int kv,
            const int jv, const int nk, const int nj, const int gv = 0) {
     i = i0 = iv, w = wv, y = yv, z = zv, t = 0.0;
+    r = kn = 0.0;
     k = k0 = kv, j = j0 = jv, qk = qj = 0, g = gv;
     mk = (nk > 0) ? nk : -nk, mj = (nj > 0) ? nj : -nj;
     sk = (nk > 0) ? 1 : -1, sj = (nj > 0) ? 1 : -1;
     on = true;
+  }
+  //! the time term: rate v at the near end; the far one known (on) or not: v all along;
+  //! one: one rate all along, the far one
+  KOKKOS_INLINE_FUNCTION
+  void Rate(const Real v, const bool known, const bool one) {
+    kn = v;
+    ga = one ? 1.0 : 0.0;
+    gb = (known && !one) ? 1.0 : 0.0;
   }
   // back to its start
   KOKKOS_INLINE_FUNCTION
@@ -160,7 +185,7 @@ struct ScStripRay {
 //! \fn ScStripWalk
 //! \brief the n strips a that end in one cell of the far x1 face, through the shell; on
 //! return a[].i is the light at the far face.  path: their paths (a[].g).  kf: the time
-//! term's rate at the far end: along the path it goes linearly from a[].kn to kf.  book
+//! term's rate at the far end (ScStripRay::Rate).  book
 //! false: nothing is booked, a[].r is made.  cell(k, j): ScStripCell; mean(k, j, I, l):
 //! the strips' light in cell (k, j), the sum of w x length x mean I, and of w x length;
 //! side(a, g, k, j, I): that which leaves it by its side face a (0 along j, 1 along k) in
@@ -215,12 +240,13 @@ void ScStripWalk(ScStripRay *a, const int n, const ScStripPath *path, const Real
         const Real l = g.len*dt;
         const Real s0 = ScPos(sv(t)), s1 = ScPos(sv(te));   // (NaN stays)
         const ScStripSeg f(q.c*l);
-        const Real k0 = l*(r.kn + (kf - r.kn)*t), k1 = l*(r.kn + (kf - r.kn)*te);
+        const Real g0 = r.ga + r.gb*t, g1 = r.ga + r.gb*te, dk = kf - r.kn;
+        const Real k0 = l*(r.kn + dk*g0), k1 = l*(r.kn + dk*g1);
         if (book) {
           in += r.w*l*f.Mean(r.i, s0, s1, c, k0, k1);
           ln += r.w*l;
         } else {
-          r.r = f.Out(r.r, 0.0, 0.0, 0.0, l*t, l*te);
+          r.r = f.Out(r.r, 0.0, 0.0, 0.0, l*g0, l*g1);
         }
         r.i = f.Out(r.i, s0, s1, c, k0, k1);
         r.t = te;

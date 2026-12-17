@@ -68,16 +68,6 @@ struct ScStripOwn {
     const int oo = 3*(ek + 1) + (ej + 1);
     return {hl(8*m + ((oo < 4) ? oo : (oo - 1))), k - ek*nx3, j - ej*nx2, true};
   }
-};
-
-// a limited change across the cell (MC), from its neighbours at equal distances
-KOKKOS_INLINE_FUNCTION
-Real ScStripMc(const Real a, const Real b, const Real c) {
-  const Real l = b - a, r = c - b;
-  if (!(l*r > 0.0)) {return 0.0;}
-  const Real s = fmin(2.0*fmin(fabs(l), fabs(r)), 0.5*fabs(l + r));
-  return (l > 0.0) ? s : -s;
-}
 }  // namespace
 
 //----------------------------------------------------------------------------------------
@@ -460,9 +450,11 @@ void RadiationVet::ScStripSweep() {
                                        (y - 0.5)*pl(b0+o.m,d,1,o.k-wb,o.j-wb) +
                                        (z - 0.5)*pl(b0+o.m,d,2,o.k-wb,o.j-wb)) : 0.0;
             a[na].Set(v, w, y, z, kn, jn, k - kn, j - jn);
-            a[na++].kn = o.in ? pl(b0+o.m,d,3,o.k-wb,o.j-wb) +
+            const ScStripAt rr = own(m, k, j);   // (leaves the mesh: no old light there)
+            a[na++].Rate(o.in ? pl(b0+o.m,d,3,o.k-wb,o.j-wb) +
                                 (y - 0.5)*pl(b0+o.m,d,4,o.k-wb,o.j-wb) +
-                                (z - 0.5)*pl(b0+o.m,d,5,o.k-wb,o.j-wb) : 0.0;
+                                (z - 0.5)*pl(b0+o.m,d,5,o.k-wb,o.j-wb) : 0.0,
+                         rr.in, hold);
           }
           auto in = [&](const int kk, const int jj) {
             return kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2;
