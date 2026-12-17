@@ -270,6 +270,7 @@ SolveArgs RadiationVet::MakeArgs() {
   x.slip = cln_slip;
   x.cxf = cln_cross_face;
   x.cxm = cln_cross_mem;
+  x.csr = cln_cs_rarea;
   x.vzero = cln_vzero;
   x.hi = false;
   x.mcl = false;

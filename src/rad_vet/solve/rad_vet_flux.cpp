@@ -274,6 +274,7 @@ struct HrRow {
                            HrBeta(x, e, c, m, k, j, i) : 0.0;
     }
     Real pi[3][2][3];   // (cs: each face's momentum flux once; else from pf, pq below)
+    Real dvc[3];
     for (int dir = 0; dir < x.nf && x.cub && !sf; ++dir) {
       for (int s = 0; s < 2; ++s) {
         if (lay && dir == 0) {
@@ -304,6 +305,7 @@ struct HrRow {
                     : (ph - pl)*InvDx(x, dir, m);
       }
       dv -= HrCurv(x, e, c, m, k, j, i);
+      dvc[c] = dv;
       const Real fo = fn[c];
       // (the comoving source chi_T (F - a E)/c, a = v + D v (AdvectiveCoefficients), and
       // the beta term HrBeta, as the face rows: a moving opaque cell carries a E)
@@ -361,6 +363,16 @@ struct HrRow {
     // included)
     const Real dq = dl/(v*rc*dd);
     for (int c = 0; c < 3; ++c) x.fcell(m,c,k,j,i) -= dq*qf[2][c];
+    // (cs: the rows sum the faces' closed vector areas, so a force along r over the
+    // cell's curved r faces comes out short by |S|/A = 1 - O(dxi^2); as a radial
+    // component, the gas's, sph's and F's own meaning, its div Pi takes the whole area A.
+    // Along r_hat: no torque, L_z unchanged)
+    if (x.csr) {
+      Real sv[3], sa;
+      const Real af = CsFaceS(x, 0, m, k, j, i, 0, sv, sa);
+      const Real dr = (af/sa - 1.0)*(dvc[0]*rh[0] + dvc[1]*rh[1] + dvc[2]*rh[2])/dd;
+      for (int c = 0; c < 3; ++c) x.fcell(m,c,k,j,i) -= dr*rh[c];
+    }
     for (int b = 0; b < 3; ++b) {
       Real fb = 0.0, nb = 0.0;
       for (int c = 0; c < 3; ++c) {

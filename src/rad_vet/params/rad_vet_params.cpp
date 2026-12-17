@@ -273,6 +273,16 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       }
       cln_cross_mem = (v == "face");
     }
+    // cs_radial_area = cell | closed (read only when named; cubed sphere): the radial
+    // part of a cell's div Pi over its whole curved r faces, as sph, or their vector
+    // areas
+    if (named("cs_radial_area")) {
+      const std::string v = pin->GetString("rad_vet","cs_radial_area");
+      if (v != "cell" && v != "closed") {
+        RadVetFatal("<rad_vet>/cs_radial_area = cell | closed");
+      }
+      cln_cs_rarea = (v == "cell");
+    }
     // face_donor_both (read only when named): the rays' face flux by depth takes both
     // cells as donors, each by its half range: no jump where the net flux changes sign
     if (named("face_donor_both")) cln_fdb = pin->GetBoolean("rad_vet","face_donor_both");
