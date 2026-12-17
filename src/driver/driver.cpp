@@ -122,6 +122,17 @@ Driver::Driver(ParameterInput *pin, Mesh *pmesh, Real wtlim, Kokkos::Timer* ptim
       time_evolution = TimeEvolution::tstatic;  // cannot use 'static' (keyword);
     } else if (evolution_t.compare("kinematic") == 0) {
       time_evolution = TimeEvolution::kinematic;
+      // kinematic_momentum = velocity | flux (read only when named)
+      kin_mom = true;
+      if (pin->DoesParameterExist("time","kinematic_momentum")) {
+        const std::string v = pin->GetString("time","kinematic_momentum");
+        if (v != "velocity" && v != "flux") {
+          std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+            << std::endl << "<time>/kinematic_momentum = velocity | flux" << std::endl;
+          std::exit(EXIT_FAILURE);
+        }
+        kin_mom = (v == "velocity");
+      }
     } else if (evolution_t.compare("dynamic") == 0) {
       time_evolution = TimeEvolution::dynamic;
     } else {

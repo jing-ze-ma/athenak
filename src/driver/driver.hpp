@@ -31,6 +31,7 @@ class Driver {
 
   // data
   TimeEvolution time_evolution;
+  bool kin_mom = false;   // kinematic: the gas keeps its velocity (kinematic_momentum)
   DvceArray6D<Real> impl_src;  // stiff source terms used in ImEx integrators
 
   // folowing data only relevant for runs involving time evolution

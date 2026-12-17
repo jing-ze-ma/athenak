@@ -23,7 +23,9 @@ namespace fluid {
 //! \fn void fluid::RKUpdateCore
 //! \brief the explicit RK stage update u0 = gam0 u0 + gam1 u1 - beta dt
 //! div(F) of the first nvar variables, ONE implementation for Hydro::RKUpdate and
-//! MHD::RKUpdate (which keep their own hook: eint_ledger).
+//! MHD::RKUpdate (which keep their own hook: eint_ledger).  Kinematic gas
+//! (Driver::kin_mom): the momenta take no flux here, KinematicMomentum moves them with
+//! the density
 
 void RKUpdateCore(MeshBlockPack *pmy_pack, Driver *pdriver, const int stage,
                   const int nvar, const DvceFaceFld5D<Real> &uflx,
@@ -40,6 +42,7 @@ void RKUpdateCore(MeshBlockPack *pmy_pack, Driver *pdriver, const int stage,
   Real &gam1 = pdriver->gam1[stage-1];
   Real beta_dt = (pdriver->beta[stage-1])*(pmy_pack->pmesh->dt);
   int nmb1 = pmy_pack->nmb_thispack - 1;
+  const bool kin = pdriver->kin_mom;
   auto u0_ = u0;
   auto u1_ = u1;
   auto flx1 = uflx.x1f;
@@ -120,9 +123,39 @@ void RKUpdateCore(MeshBlockPack *pmy_pack, Driver *pdriver, const int stage,
     }
     }
 
+    if (kin && n >= IM1 && n <= IM3) {
+      par_for_inner(member, is, ie, [&](const int i) {divf(i) = 0.0;});
+      member.team_barrier();
+    }
     par_for_inner(member, is, ie, [&](const int i) {
       u0_(m,n,k,j,i) = gam0*u0_(m,n,k,j,i) + gam1*u1_(m,n,k,j,i) - beta_dt*divf(i);
     });
+  });
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void fluid::KinematicMomentum
+//! \brief evolution = kinematic: the gas keeps its velocity while its density is advected
+//! (Driver::kin_mom).  After RKUpdateCore u0's momenta are the stage's gam0 rho v +
+//! gam1 (rho v)_1; they go with the density: times rho/(gam0 rho^n + gam1 rho_1), rho
+//! after the update.  Any basis (Cartesian, spherical polar, cubed sphere), as no
+//! component is moved to another cell
+
+void KinematicMomentum(MeshBlockPack *pmy_pack, Driver *pdriver, const int stage,
+                       const DvceArray5D<Real> &w0, DvceArray5D<Real> &u0,
+                       const DvceArray5D<Real> &u1) {
+  if (!pdriver->kin_mom) return;
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const Real gam0 = pdriver->gam0[stage-1], gam1 = pdriver->gam1[stage-1];
+  auto w = w0;
+  auto u = u0;
+  auto uo = u1;
+  par_for("kin_mom", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, indcs.ks, indcs.ke,
+          indcs.js, indcs.je, indcs.is, indcs.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const Real d = gam0*w(m,IDN,k,j,i) + gam1*uo(m,IDN,k,j,i);
+    const Real q = (d > 0.0) ? u(m,IDN,k,j,i)/d : 1.0;
+    for (int n = IM1; n <= IM3; ++n) u(m,n,k,j,i) *= q;
   });
 }
 }  // namespace fluid
@@ -140,6 +173,7 @@ TaskStatus Hydro::RKUpdate(Driver *pdriver, int stage) {
   p_ledger::Stage(pmy_pack, pdriver->gam0[stage-1], pdriver->gam1[stage-1],
                   pdriver->beta[stage-1]*pmy_pack->pmesh->dt, stage, uflx, u1);
   fluid::RKUpdateCore(pmy_pack, pdriver, stage, nhydro + nscalars, uflx, u0, u1);
+  fluid::KinematicMomentum(pmy_pack, pdriver, stage, w0, u0, u1);
   if (pmy_pack->pradvet != nullptr) pmy_pack->pradvet->PdvHydro(pdriver, stage);
   return TaskStatus::complete;
 }
