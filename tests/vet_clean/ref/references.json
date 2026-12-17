@@ -160,10 +160,13 @@
    "redo_maxdiff": 0.0,
    "redo05_warnings": 0,
    "redo05_layout_maxdiff": 0.0,
-   "redo05_restart_maxdiff": 0.0
+   "redo05_restart_maxdiff": 0.0,
+   "cut_restart_maxdiff": 0.0,
+   "cut_pad_maxdiff": 0.0
   },
   "min": {
-   "redo05_retry_lines": 1
+   "redo05_retry_lines": 1,
+   "cut_remakes": 1
   }
  },
  "layer_spin": {

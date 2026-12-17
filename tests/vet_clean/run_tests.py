@@ -1262,7 +1262,11 @@ def t_dt_retry(c):
     forced retry redone as a failed step (dt_retry_force_redo): the redo keeps the
     tolerance of any step, so factor 1 is again the straight run (redo_maxdiff); factor
     0.5 converges (CLEAN RETRY lines, no CLEAN WARNING), 1 vs 1 x 2 MeshBlocks in tile
-    mode and a restart just after the redo bitwise."""
+    mode and a restart just after the redo bitwise.
+    cut_*: in the first step, which is redone (ClosureRedo), the ray cut falls from shell
+    24 to 0 and the stored rays are re-made below their base (pad 16): as with every shell
+    stored from the start (pad 32), and after a restart.  (The redo put I^0 back without
+    its layout: every old ray was read shells off, the top ones past the array's end.)"""
     o = {'time/nlim': 16, 'time/dt_retry': 'true'}
     a = c.run('shell_sp.athinput', 'straight', o)
     b = c.run('shell_sp.athinput', 'retry1', dict(o, **{'time/dt_retry_force_cycle': 4,
@@ -1290,6 +1294,21 @@ def t_dt_retry(c):
     c.dir = os.path.join(c.dir, 'redo_rst')
     out['redo05_restart_maxdiff'] = restart_pair(c, 'shell_sp.athinput', 16, 5,
                                                  dict(o, **fr))['maxdiff']
+    cut = dict(FOOT, **{'mesh/use_polar_boundary': 'false', 'mesh/nx1': 32,
+                        'mesh/f_stretch_r': -np.log(5/3), 'meshblock/nx1': 32,
+                        'rad_vet/kappa_s': 0.3, 'rad_vet/ray_cut_r': 0.003,
+                        'rad_vet/implicit_ebath_x1max': 1.0, 'rad_vet/implicit_cfl': 30,
+                        'problem/e_out': 3.0, 'rad_vet/verbose': 1, 'time/nlim': 4})
+    d = c.dir
+    c.dir = os.path.join(d, 'cut')
+    out['cut_restart_maxdiff'] = restart_pair(c, 'bath_uniform.athinput', 4, 2,
+                                              cut)['maxdiff']
+    a = os.path.join(c.dir, 'straight')
+    t = open(os.path.join(a, 'run.log')).read()
+    out['cut_remakes'] = t.count('CLEAN ray TD re-make cycle 0 ')
+    b = c.run('bath_uniform.athinput', 'pad32', dict(cut, **{'rad_vet/ray_cut_pad': 32}))
+    out['cut_pad_maxdiff'] = vett.compare_dirs(a, b)[1]
+    c.dir = d
     return out
 
 
