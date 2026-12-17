@@ -65,8 +65,9 @@ static Real NanInf(const Real c, const Real a, const Real b) {
 //! \brief VelocityUpdate's cell (k,j,i): the momentum change (CLW_DM) and the maxima of
 //! |dv|, |v| and the force scale
 
+template <typename SA, typename SH>
 KOKKOS_INLINE_FUNCTION
-static void VelocityCell(const SolveArgs &x, const SolveArgs &xh,
+static void VelocityCell(const SA &x, const SH &xh,
                          const DvceArray5D<Real> &uh,
                          const int fref, const DvceArray5D<Real> &fr,
                          const DvceArray4D<Real> &aref, const bool cap,
@@ -130,6 +131,39 @@ static void VelocityCell(const SolveArgs &x, const SolveArgs &xh,
     v2 += SQR((pg[dir] + dm)/d);
   }
   v_max = fmax(v_max, std::sqrt(v2));
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void VelocityCells
+//! \brief VelocityUpdate's reduction over the cells, the args' type a template argument
+//! (SphArgs' one case or the general one); q: the maxima of the star's cells and of the
+//! floor gas (rho < frho)
+
+template <typename SA, typename SH>
+static void VelocityCells(const SA *px, const SH *pxh, const DvceArray5D<Real> &uh,
+                          const int fref, const DvceArray5D<Real> &fr,
+                          const DvceArray4D<Real> &aref, const bool cap,
+                          const DvceArray5D<Real> &op, const Real arad_, const Real efl,
+                          const Real frho, const bool ml, const DvceArray2D<int> &mfi,
+                          const int nmb, const int nx1, const int nji, const int nkji,
+                          Real q[6]) {
+  auto u = uh, f = fr, o = op;   // (the lambda's own views)
+  auto ar = aref;
+  auto mf = mfi;
+  AthReduce("cln_velocity", SolveRpLb2(DevExeSpace(), 0, nmb*nkji),
+  KOKKOS_LAMBDA(const int idx, Real &dv_max, Real &v_max, Real &fv_max, Real &dv_f,
+                Real &v_f, Real &fv_f) {
+    const SA &x = *px;   // device memory
+    const SH &xh = *pxh;
+    const int m = idx/nkji, k = (idx%nkji)/nji + x.ks, j = (idx%nji)/nx1 + x.js;
+    const int i = idx%nx1 + x.is;
+    const bool fc = u(m,IDN,k,j,i) < frho;
+    Real dz = 0.0;
+    const bool mg = ml && mf(m,i) > 1;
+    VelocityCell(x, xh, u, fref, f, ar, cap, o, arad_, efl, m, k, j, i,
+                 mg ? dz : (fc ? dv_f : dv_max), fc ? v_f : v_max, fc ? fv_f : fv_max);
+  }, Kokkos::Max<Real>(q[0]), Kokkos::Max<Real>(q[1]), Kokkos::Max<Real>(q[2]),
+     Kokkos::Max<Real>(q[3]), Kokkos::Max<Real>(q[4]), Kokkos::Max<Real>(q[5]));
 }
 
 //----------------------------------------------------------------------------------------
@@ -782,26 +816,18 @@ Real RadiationVet::VelocityUpdate() {
     });
   }
   const Real frho = fcap_rho;
-  CLEAN_HIPX(const SolveArgs *px = DevArgs(x, 0), *pxh = DevArgs(xh, 1);)
-  auto cell = KOKKOS_LAMBDA(const int idx, int &m, int &k, int &j, int &i) {
-    m = idx/nkji;
-    k = (idx - m*nkji)/nji + ks;
-    j = (idx - m*nkji - (k - ks)*nji)/nx1 + js;
-    i = idx - m*nkji - (k - ks)*nji - (j - js)*nx1 + is;
+  const SolveArgs *px = DevArgs(x, 0), *pxh = DevArgs(xh, 1);
+  Real q[6];
+  auto cells = [&](const auto *pa, const auto *ph) {
+    VelocityCells(pa, ph, uh, fref, fr, aref, cap, op, arad_, efl, frho, ml, mfi, nmb,
+                  nx1, nji, nkji, q);
   };
-  AthReduce("cln_velocity", SolveRpLb2(DevExeSpace(), 0, nmb*nkji),
-  KOKKOS_LAMBDA(const int idx, Real &dv_max, Real &v_max, Real &fv_max, Real &dv_f,
-                Real &v_f, Real &fv_f) {
-    CLEAN_HIPX(const SolveArgs &x = *px, &xh = *pxh;)   // device memory
-    int m, k, j, i;
-    cell(idx, m, k, j, i);
-    const bool fc = uh(m,IDN,k,j,i) < frho;
-    Real dz = 0.0;
-    const bool mg = ml && mfi(m,i) > 1;
-    VelocityCell(x, xh, uh, fref, fr, aref, cap, op, arad_, efl, m, k, j, i,
-                 mg ? dz : (fc ? dv_f : dv_max), fc ? v_f : v_max, fc ? fv_f : fv_max);
-  }, Kokkos::Max<Real>(dvmax), Kokkos::Max<Real>(vmax), Kokkos::Max<Real>(fvmax),
-     Kokkos::Max<Real>(dvf), Kokkos::Max<Real>(vf), Kokkos::Max<Real>(fvf));
+  if (UseSphArgs(x)) {
+    cells(AsSph(px), AsSph<4>(pxh));
+  } else {
+    cells(px, pxh);
+  }
+  dvmax = q[0], vmax = q[1], fvmax = q[2], dvf = q[3], vf = q[4], fvf = q[5];
   if (ml) dvmax = fmax(dvmax, MlatMomentum(dmo));
   ReduceMax(dvmax, vmax, fvmax);
   ReduceMax(dvf, vf, fvf);
@@ -1038,6 +1064,40 @@ void RadiationVet::WorstCell(const Real dnl, const Real dnl0) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RealFacesDir
+//! \brief CountUnrealizable's faces normal to n (n and the args' type template arguments,
+//! as RhsFacesDir): the flux of X into CLF_PT; n1, n2 += the counts R1 (n = 0), R2
+
+template <int n, typename SA>
+static void RealFacesDir(const SA *px, const int nmb, const int nx1, const int nx2,
+                         const int nx3, const Real zero, Real &n1, Real &n2) {
+  constexpr int di = (n == 0), dj = (n == 1), dk = (n == 2);
+  const int f1 = nx1 + di, f2 = nx2 + dj, f3 = nx3 + dk, fji = f2*f1, fkji = f3*fji;
+  Real r1 = 0.0, r2 = 0.0;
+  Kokkos::parallel_reduce("cln_real", SolveRpLb2(DevExeSpace(), 0, nmb*fkji),
+  KOKKOS_LAMBDA(const int idx, Real &q1, Real &q2) {
+    const SA &x = *px;   // in device memory: no per-thread copy
+    const int m = idx/fkji, kr = (idx%fkji)/fji, jr = (idx%fji)/f1, ir = idx%f1;
+    const bool cell = (ir < nx1 && jr < nx2 && kr < nx3);   // its low face
+    const int k = kr + x.ks, j = jr + x.js, i = ir + x.is;
+    const Real el = x.w(m,CLW_X,k-dk,j-dj,i-di), er = x.w(m,CLW_X,k,j,i);
+    if (n == 0 && cell && !(er >= -zero)) q1 += 1.0;
+    if (IsBoundaryFace(x, n, m, k, j, i)) return;
+    const Real f = FaceFluxBody<n>(x, CLW_X, n, m, k, j, i, true);
+    x.fc[n](m,CLF_PT,k,j,i) = f;   // for WriteBack, next (QL is free)
+    const Real ed = (f > 0.0) ? el : er;
+    const bool r = !(fabs(f) <= (1.0 + 1.0e-12)*x.c*ed + x.c*zero);
+    if (r) q2 += 1.0;
+    // the telegraph branch at its bound c E in the last pass (FluxCeiling), where used
+    if (x.fc[n](m,CLF_TH,k,j,i) < 0.0 && x.fc[n](m,CLF_W,k,j,i) < 1.0) {
+      ClampCount(x.ccnt, VET_CC_KM);
+    }
+  }, Kokkos::Sum<Real>(r1), Kokkos::Sum<Real>(r2));
+  n1 += r1;
+  n2 += r2;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn int RadiationVet::CountUnrealizable
 //! \brief realizability of the solution X beyond the solver tolerance (10
 //! solver_tol max|B|).  R1: cells with E < 0 (cln_nr1); R2: interior faces whose flux
@@ -1063,37 +1123,15 @@ int RadiationVet::CountUnrealizable() {
   }, Kokkos::Max<Real>(bmax));
   const Real zero = 10.0*cln_tol*GlobalReduce(bmax, true);
   Real n1 = 0.0, n2 = 0.0;
-  CLEAN_HIPX(const SolveArgs *px = DevArgs(x, 0);)
-  for (int dir = 0; dir < x.nf; ++dir) {
-    const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
-    const int f1 = nx1 + di, f2 = nx2 + dj, f3 = nx3 + dk, fji = f2*f1, fkji = f3*fji;
-    Real r1 = 0.0, r2 = 0.0;
-    Kokkos::parallel_reduce("cln_real", SolveRpLb2(DevExeSpace(), 0, nmb*fkji),
-    KOKKOS_LAMBDA(const int idx, Real &q1, Real &q2) {
-      CLEAN_HIPX(const SolveArgs &x = *px;)   // in device memory: no per-thread copy
-      int m = idx/fkji;
-      int k = (idx - m*fkji)/fji;
-      int j = (idx - m*fkji - k*fji)/f1;
-      int i = idx - m*fkji - k*fji - j*f1;
-      const bool cell = (i < nx1 && j < nx2 && k < nx3);   // its low face
-      k += ks;
-      j += js;
-      i += is;
-      const Real el = x.w(m,CLW_X,k-dk,j-dj,i-di), er = x.w(m,CLW_X,k,j,i);
-      if (dir == 0 && cell && !(er >= -zero)) q1 += 1.0;
-      if (IsBoundaryFace(x, dir, m, k, j, i)) return;
-      const Real f = FaceFlux(x, CLW_X, dir, m, k, j, i, true);
-      x.fc[dir](m,CLF_PT,k,j,i) = f;   // for WriteBack, next (QL is free)
-      const Real ed = (f > 0.0) ? el : er;
-      const bool r2 = !(fabs(f) <= (1.0 + 1.0e-12)*x.c*ed + x.c*zero);
-      if (r2) q2 += 1.0;
-      // the telegraph branch at its bound c E in the last pass (FluxCeiling), where used
-      if (x.fc[dir](m,CLF_TH,k,j,i) < 0.0 && x.fc[dir](m,CLF_W,k,j,i) < 1.0) {
-        ClampCount(x.ccnt, VET_CC_KM);
-      }
-    }, Kokkos::Sum<Real>(r1), Kokkos::Sum<Real>(r2));
-    n1 += r1;
-    n2 += r2;
+  const SolveArgs *px = DevArgs(x, 0);
+  if (UseSphArgs(x)) {
+    RealFacesDir<0>(AsSph(px), nmb, nx1, nx2, nx3, zero, n1, n2);
+    RealFacesDir<1>(AsSph(px), nmb, nx1, nx2, nx3, zero, n1, n2);
+    RealFacesDir<2>(AsSph(px), nmb, nx1, nx2, nx3, zero, n1, n2);
+  } else {
+    RealFacesDir<0>(px, nmb, nx1, nx2, nx3, zero, n1, n2);
+    if (x.nf > 1) RealFacesDir<1>(px, nmb, nx1, nx2, nx3, zero, n1, n2);
+    if (x.nf > 2) RealFacesDir<2>(px, nmb, nx1, nx2, nx3, zero, n1, n2);
   }
   Real nr[2] = {n1, n2};
 #if MPI_PARALLEL_ENABLED

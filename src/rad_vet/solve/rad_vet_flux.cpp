@@ -644,6 +644,29 @@ void RadiationVet::FluxConeBook(const DvceArray5D<Real> &fx, const bool wb) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void HrFaceFDir
+//! \brief HrFaceF's faces normal to n, n and the args' type template arguments (as
+//! RhsFacesDir): F = Phi, the memory F_v = the flux at w = 0 (args xz) and its slope
+
+template <int n, typename SA, typename SZ>
+static void HrFaceFDir(const SA *px, const SZ *pz, const HrFaceGrid &g, const bool dok,
+                       const int kd) {
+  constexpr int di = (n == 0), dj = (n == 1), dk = (n == 2);
+  SolveFor("cln_hrff", g.nmb1, g.ks, g.ks+g.n3-1+dk, g.js, g.js+g.n2-1+dj, g.is,
+           g.is+g.n1-1+di,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const SA &x = *px;   // in device memory: no per-thread copy
+    const auto &fc = x.fc[n];
+    const bool b = IsBoundaryFace(x, n, m, k, j, i);
+    const Real f = b ? FaceFlux<n>(x, CLW_X, n, m, k, j, i, true) : fc(m,CLF_PT,k,j,i);
+    const Real v = b ? 0.0 : FaceFluxBody<n>(*pz, CLW_X, n, m, k, j, i, true);
+    if (dok && kd > 0) fc(m,kd,k,j,i) = (v - fc(m,CLF_N+3,k,j,i))/x.h;
+    if (dok) fc(m,CLF_N+3,k,j,i) = v;
+    fc(m,CLF_N,k,j,i) = f;
+  });
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrFaceF
 //! \brief at WriteBack: each face's F (CLF_N, WriteBack's f0x) is the energy flux Phi
 //! that moved E (CLF_PT; FaceFlux on physical faces), so the energy flux is the momentum
@@ -659,28 +682,24 @@ void RadiationVet::HrFaceF() {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nmb1 = pmy_pack->nmb_thispack - 1;
   SolveArgs x = MakeArgs();
+  const bool sph = UseSphArgs(x);   // (of the solve's args)
   x.xq = -1;   // (the central cross flux, as WriteBack's xc; else F_v has none)
   SolveArgs xz = x;
   xz.wz = true;   // (the telegraph branch, FaceFlux at w = 0)
-  const bool dok = cln_dok, ff = true, tt = true;
+  const bool dok = cln_dok;
   const int kd = (t2_solve == VET_T2S_NONE) ? 0 :
                  ((t2_solve == VET_T2S_STAGE1) ? CLF_KD + 1 : CLF_KD);
-  for (int dir = 0; dir < x.nf; ++dir) {
-    auto fc = (dir == 0) ? cln_fc1 : ((dir == 1) ? cln_fc2 : cln_fc3);
-    const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
-    hostpump::Poke(14.0);
-    par_for("cln_hrff", DevExeSpace(), 0, nmb1, id.ks, id.ke+dk, id.js, id.je+dj, id.is,
-            id.ie+di,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      const bool b = IsBoundaryFace(x, dir, m, k, j, i);
-      const Real f = b ? FaceFlux(x, CLW_X, dir, m, k, j, i, true) : fc(m,CLF_PT,k,j,i);
-      // (tt: the memory G, the face flux of the (1 - w) branch)
-      const Real v = b ? 0.0 : (tt ? FaceFlux(xz, CLW_X, dir, m, k, j, i, true)
-                                   : HrBranch(x, CLW_X, dir, m, k, j, i));
-      if (dok && kd > 0) fc(m,kd,k,j,i) = (v - fc(m,CLF_N+3,k,j,i))/x.h;
-      if (dok) fc(m,CLF_N+3,k,j,i) = v;
-      if (ff) fc(m,CLF_N,k,j,i) = f;
-    });
+  const SolveArgs *px = DevArgs(x, 0), *pz = DevArgs(xz, 1);
+  const HrFaceGrid g{nmb1, id.is, id.js, id.ks, id.nx1, id.nx2, id.nx3};
+  hostpump::Poke(30.0);   // (the launches of HrFaceFDir)
+  if (sph) {
+    HrFaceFDir<0>(AsSph<2>(px), AsSph<3>(pz), g, dok, kd);
+    HrFaceFDir<1>(AsSph<2>(px), AsSph<3>(pz), g, dok, kd);
+    HrFaceFDir<2>(AsSph<2>(px), AsSph<3>(pz), g, dok, kd);
+  } else {
+    HrFaceFDir<0>(px, pz, g, dok, kd);
+    if (x.nf > 1) HrFaceFDir<1>(px, pz, g, dok, kd);
+    if (x.nf > 2) HrFaceFDir<2>(px, pz, g, dok, kd);
   }
   CsFaceTie((kd > 0) ? 2 : 1, CLF_N + 3, kd);
   // (verbose > 0: the force the gas takes this solve, sum V chi_T cln_fcell/c, printed)

@@ -398,7 +398,8 @@ struct SolveArgs {
 //! \brief SolveArgs of the 3-D spherical-polar solve with gas (UseSphArgs) with its
 //! switches as constants that hide the members: a kernel on it compiles the one case it
 //! runs, so it needs less stack and fewer spilled registers; the same operations in the
-//! same order.  V: 0 the args, 1 RhsFaces' F^H state, 2 its source args (no donor split).
+//! same order.  V: 0 the args, 1 RhsFaces' F^H state, 2 its source args (no donor split),
+//! 3 these at w = 0 (HrFaceF's telegraph branch), 4 the F^H state without stored faces.
 //! A layered mesh (lay) stays a run-time switch.  Adds no data: a SolveArgs pointer
 //! is read as one (AsSph)
 
@@ -406,9 +407,9 @@ template <int V = 0>
 struct SphArgs : public SolveArgs {
   static constexpr bool sph = true, cub = false, str1 = false, geo = true;
   static constexpr bool multi_d = true, three_d = true, ys = true, feedback = true;
-  static constexpr bool fsf = false, fsl = (V != 2), rfl = false, fwc = false, wz = false;
-  static constexpr bool hi = (V == 1), fs = (V == 1);
-  static constexpr int nf = 3, xq = (V == 2) ? -1 : CLF_NF;
+  static constexpr bool fsf = false, fsl = (V != 2 && V != 3), rfl = false, fwc = false;
+  static constexpr bool hi = (V == 1 || V == 4), fs = (V == 1), wz = (V == 3);
+  static constexpr int nf = 3, xq = (V == 2 || V == 3) ? -1 : CLF_NF;
 };
 
 inline bool UseSphArgs(const SolveArgs &x) {
