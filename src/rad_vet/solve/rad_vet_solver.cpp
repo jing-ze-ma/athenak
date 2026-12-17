@@ -250,23 +250,6 @@ void RadiationVet::FaceBracket() {
       if ((jl > 0.0 && hp > dl) || (jr > 0.0 && hm < -dr)) ClampCount(x.ccnt, VET_CC_G);
       if (jl > 0.0) x.fc[dir](m,CLF_HP,k,j,i) = gp;
       if (jr > 0.0) x.fc[dir](m,CLF_HM,k,j,i) = gm;
-      if (x.fin) {   // face_in: the half range into a thick cell at the face (RayFaceIn)
-        const int f0 = FiSlot(x.cub);
-        int sl = 2*dir + 1, sr = 2*dir;
-        Real sg = 1.0;
-        if (x.cub) {
-          sl = CsSlot(x, dir, m, k, j, i, k-dk, j-dj, i-di, false, sg);
-          sr = CsSlot(x, dir, m, k, j, i, k, j, i, false, sg);
-        }
-        if (jl > 0.0) {
-          const Real q = x.cs(m,f0+sl,k-dk,j-dj,i-di)*fmax(jr, 0.0)/dl;
-          x.fc[dir](m,CLF_HP,k,j,i) = fmax(gp + q, 0.0);
-        }
-        if (jr > 0.0) {
-          const Real q = x.cs(m,f0+sr,k,j,i)*fmax(jl, 0.0)/dr;
-          x.fc[dir](m,CLF_HM,k,j,i) = fmin(gm - q, 0.0);
-        }
-      }
     });
   }
 }

@@ -142,9 +142,6 @@ void RadiationVet::FaceHalf(const DvceArray2D<Real> &dv, const int o,
   }
 }
 
-// RayFaceIn's largest half range over E: reached only while E < 1e-3 of the thick cell's
-constexpr Real kFaceInMax = 100.0;
-
 //----------------------------------------------------------------------------------------
 //! \fn Real Contrast
 //! \brief weight of an emitting cell of half depth tt beside one of half depth tr: 1 for
@@ -159,19 +156,18 @@ Real Contrast(const Real tt, const Real tr) {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::RayFaceIn
 //! \brief face_in: the half range of a thin cell R toward a thick neighbour L at their
-//! face in place of R's centre (slots FiSlot: the difference).  A ray of slope a_b
-//! (lateral cells per cell crossed) that reaches the face entered R through its side
-//! along b from a fraction p_b of the face, p_1 = a_1 z (1 - a_2 z/2), z = min(1, 1/a_1,
-//! 1/a_2); where that side's neighbour T is thick the ray carries T's source S, not the
-//! intensity at R's centre:
-//!   H_f - H_R = Contrast_f sum_d w mu_d sum_b p_b Contrast_T (S_T - I_R(d)),
-//! Contrast_f of the thick cell ahead: every weight goes to 0 smoothly
-//! S of the state the rays were traced in (VetRaySource), over that state's E of R, as
-//! all the closure's ratios, and times J_R/J_L: FaceBracket takes out that ratio at the
-//! stage's own time.  (S_T/E_R falls as 1/t in a cell that was dark at the start;
-//! extrapolated in time it left an O(dt) error from the first steps.)  The same for every
-//! geometry: R's own face normals, the cell's widths V/A, chi and S of the ray exchange.
-//! Only cells with a thick neighbour both ahead and beside do any work
+//! face in place of R's centre.  A ray of slope a_b (lateral cells per cell crossed) that
+//! reaches the face entered R through its side along b from a fraction p_b of the face,
+//! p_1 = a_1 z (1 - a_2 z/2), z = min(1, 1/a_1, 1/a_2); where that side's neighbour T is
+//! thick the ray carries T's source S, not the intensity at R's centre:
+//!   N = H_f - H_R = Contrast_f sum_d w mu_d sum_b p_b Contrast_T (S_T - I_R(d)),
+//! Contrast_f of the thick cell ahead: every weight goes to 0 smoothly.  S no more than
+//! the rays' J of T, which rises with T's light after a start.  Slots FiSlot: N/J of R,
+//! as all the closure's moments; the face flux takes N itself, a source (FaceInSource): the
+//! light passes R, so as a share of R's E (dark at a start, E ~ t) it was wrong by O(1)
+//! in the first steps, a first-order rest in time.  The same for every geometry: R's own
+//! face normals, the cell's widths V/A, chi and S of the ray exchange.  Only cells with a
+//! thick neighbour both ahead and beside do any work
 
 void RadiationVet::RayFaceIn() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -184,7 +180,6 @@ void RadiationVet::RayFaceIn() {
   auto cv_ = vray_cs;
   auto vi_ = vgd_i;
   auto dir_ = vgd_dir;
-  auto iw_ = iw;
   auto x2v = pmy_pack->pcoord->x2v;
   auto x3v = pmy_pack->pcoord->x3v;
   GhostFill(cln_s, CLN_JR, 1, true, 0, 1);
@@ -201,8 +196,8 @@ void RadiationVet::RayFaceIn() {
     const int i = is + t%ni, j = js + (t/ni)%nj, k = ks + (t/(ni*nj))%nk;
     const int m = t/(ni*nj*nk);
     for (int s = 0; s < 6; ++s) {cs(m,f0+s,k,j,i) = 0.0;}
-    const Real en = iw_(m,VET_IW_EN,k,j,i), jr = cs(m,CLN_JR,k,j,i);
-    if (!(en > 0.0 && jr > 0.0)) {return;}
+    const Real jr = cs(m,CLN_J,k,j,i);
+    if (!(jr > 0.0)) {return;}
     // the contrast and S of the six neighbours, the cell's widths
     Real g[6] = {0.0}, sn[6] = {0.0}, h[3] = {1.0, 1.0, 1.0};
     const Real ch = exp(cv_(m,0,k,j,i));
@@ -215,7 +210,8 @@ void RadiationVet::RayFaceIn() {
         if (IsBoundaryFace(x, b, m, k + s*dk, j + s*dj, i + s*di)) {continue;}
         const int q = 2*s - 1;
         g[2*b+s] = Contrast(0.5*h[b]*exp(cv_(m,0,k+q*dk,j+q*dj,i+q*di)), tr);
-        sn[2*b+s] = exp(cv_(m,1,k+q*dk,j+q*dj,i+q*di));
+        sn[2*b+s] = fmin(exp(cv_(m,1,k+q*dk,j+q*dj,i+q*di)),
+                         fmax(cs(m,CLN_JR,k+q*dk,j+q*dj,i+q*di), 0.0));
         any = any || (g[2*b+s] > 1.0e-6);
       }
     }
@@ -260,13 +256,8 @@ void RadiationVet::RayFaceIn() {
     }
     for (int s = 0; s < 2*x.nf; ++s) {
       if (!on[s]) {continue;}
-      // (over R's E, not limited at 1: the light passes R, it can exceed what a dark R
-      // holds, and a limit there is a kink in time, order 1.5; kFaceInMax: R = 0)
       // (times the face's own contrast: 0 as the neighbour ahead becomes no thicker)
-      const int a = s/2, q = 2*(s%2) - 1;
-      const Real ja = cs(m,CLN_JR,k+q*(a == 2),j+q*(a == 1),i+q*(a == 0));
-      cs(m,f0+s,k,j,i) = (ja > 0.0) ?
-          g[s]*(fmin(sa[s]/en, kFaceInMax)*jr - sc[s])/ja : 0.0;
+      cs(m,f0+s,k,j,i) = g[s]*(sa[s] - sc[s])/jr;
     }
   }, Kokkos::Sum<int, DevMemSpace>(cln_fin_n));
   if (cln_verbose > 0) {

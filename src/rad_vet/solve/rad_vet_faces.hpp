@@ -1305,6 +1305,29 @@ Real CrossCorr(const SA &x, const int dir, const int m, const int k, const int j
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real FaceInSource
+//! \brief face_in's part of the streaming share at an inner face: RayFaceIn's light N
+//! into the thick cell on either side, w c (N_L - N_R) (N = slot x J of the thin cell)
+
+template <typename SA>
+KOKKOS_INLINE_FUNCTION
+Real FaceInSource(const SA &x, const int dir, const int m, const int k, const int j,
+                  const int i) {
+  if (!x.fin) return 0.0;
+  const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
+  int sl = 2*dir + 1, sr = 2*dir;
+  if (x.cub) {
+    Real sg = 1.0;
+    sl = CsSlot(x, dir, m, k, j, i, kl, jl, il, false, sg);
+    sr = CsSlot(x, dir, m, k, j, i, k, j, i, false, sg);
+  }
+  const int f0 = FiSlot(x.cub);
+  const Real nl = x.cs(m,f0+sl,kl,jl,il)*fmax(x.cs(m,CLN_J,kl,jl,il), 0.0);
+  const Real nr = x.cs(m,f0+sr,k,j,i)*fmax(x.cs(m,CLN_J,k,j,i), 0.0);
+  return (nl == nr) ? 0.0 : FaceW(x, dir, m, k, j, i)*x.c*(nl - nr);
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn Real FaceSource
 //! \brief the E-independent face flux: (1-w) theta G (+ lagged terms) inside; the
 //! incoming (beam, bath) or imposed flux on physical boundaries
@@ -1349,11 +1372,12 @@ Real FaceSource(const SA &x, const int dir, const int m, const int k,
     phw = up;
   }
   // (explicit share of the lagged fluxes, XSplit)
-  if (x.xq >= 0 && !x.hi) return x.fc[dir](m,x.xq+2,k,j,i) + sf;
+  const Real fin = FaceInSource(x, dir, m, k, j, i);   // (not split either)
+  if (x.xq >= 0 && !x.hi) return x.fc[dir](m,x.xq+2,k,j,i) + sf + fin;
   const Real w = FaceW(x, dir, m, k, j, i);
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
   const Real th = (1.0 - w)*x.fc[dir](m,CLF_TH,k,j,i);
-  Real s = sf + sg;   // (the steady diffusion flux, no memory of F)
+  Real s = sf + sg + fin;   // (the steady diffusion flux, no memory of F)
   const bool pre = pp && pp->on;
   if (x.feedback && pre) {   // (FacePre's sums: the same expressions as below)
     s += 0.25*th*x.c*pp->bts*pp->sre;
@@ -1412,11 +1436,12 @@ void XSplit(const SA &x, const SB &xr, const int dir, const int m,
             const int k, const int j, const int i, const Real *phw,
             FacePre *pp = nullptr) {
   const auto &f = x.fc[dir];
-  const Real sr = FaceSource(xr, dir, m, k, j, i, phw, pp);
+  Real sr = FaceSource(xr, dir, m, k, j, i, phw, pp);
   Real ql = 0.0, qr = 0.0, ex = 0.0;
   if (IsBoundaryFace(x, dir, m, k, j, i)) {
     ex = sr;
   } else {
+    sr -= FaceInSource(xr, dir, m, k, j, i);   // (FaceSource adds it, unsplit)
     const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
     // (explicit share s of a lagged flux l: outflow at most CLN_MEMUP E_old,donor)
     auto share = [&](const Real l) {
