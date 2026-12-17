@@ -109,12 +109,13 @@ void RadiationVet::ScStripAlloc() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScStripSay
-//! \brief verbose: the readers whose strips took a share of the other rate
+//! \brief verbose: the readers n with light below 0 cut (above 1e-6 of their light), n1:
+//! more than 1 %
 
 void RadiationVet::ScStripSay(const int n, const int n1) const {
   if (n == 0) {return;}
   std::cout << "<rad_vet> ray_strip cycle " << pmy_pack->pmesh->ncycle << ": " << n
-            << " ray ends with a share of q (I^n - I), " << n1 << " of them above 0.01"
+            << " ray ends had light below 0 cut, " << n1 << " of them more than 1 %"
             << std::endl;
 }
 
@@ -511,25 +512,23 @@ void RadiationVet::ScStripSweep() {
             tt.q = tq;
             tt.g = (ms >= 0 && io >= 0) ? Real(tdk.a(ms,io,o.j - wb,o.k - wb,d)) : -1.0;
           }
-          const Real x = ScStripTimed(tt, [&](const ScStripMode mode,
-                                              const ScStripTime &t, Real *u) {
+          Real ct = 0.0;
+          const Real x = ScStripTimed(tt, [&](const Real kf, const bool book, Real *u) {
             for (int p = 0; p < na; ++p) {a[p].Again();}
-            const Real s = ScStripWalk(a, na, &path, t, mode, cell, mean, side, gone);
-            for (int e = 0; e < 4; ++e) {u[e] = 0.0;}
+            ScStripWalk(a, na, &path, kf, book, cell, mean, side, gone);
+            u[0] = u[1] = u[2] = 0.0;
             for (int p = 0; p < na; ++p) {
               u[0] += a[p].w*a[p].i;
               u[1] += a[p].w*a[p].r;
-              u[2] = fmin(u[2], a[p].lo);
-              u[3] = fmax(u[3], a[p].rx);
+              u[2] += a[p].w*a[p].cut;
             }
-            return s;
-          });
+          }, ct);
           if (me) {
             pl(b1+m,d,0,k-wb,j-wb) = ScPos(x);
             pl(b1+m,d,3,k-wb,j-wb) = tt.kf;
-            if (cnp && tt.th > 0.0) {
+            if (cnp && ct > 1.0e-6*(x + fabs(tt.g))) {
               Kokkos::atomic_add(&np(2), 1);
-              if (tt.th > 0.01) {Kokkos::atomic_add(&np(3), 1);}
+              if (ct > 0.01*(x + fabs(tt.g))) {Kokkos::atomic_add(&np(3), 1);}
             }
           }
         });

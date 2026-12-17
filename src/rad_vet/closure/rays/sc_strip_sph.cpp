@@ -287,6 +287,13 @@ void RadiationVet::ScStripShells() {
           vi_(m,d,k,j,ig) = v;
         });
       }
+      if (!inw && nlv > 1 && lv == nlv - 1) {   // (ScX1Hand wrote over the top's ghost)
+        par_for("vet_stsh_top", DevExeSpace(), 0, nmb - 1, 0, n - 1, wb, wb + nx3 - 1, wb,
+                wb + nx2 - 1,
+        KOKKOS_LAMBDA(const int m, const int d, const int k, const int j) {
+          if ((xf_(m) >> 3) == lv) {vi_(m,d,k,j,ie+1) = itop;}
+        });
+      }
       for (int q = 0; q < n1; ++q) {
         const int l = inw ? (n1 - 1 - q) : q, i = is + l, in = inw ? (i + 1) : (i - 1);
         const Real rlo = rad[lv*n1+l], rhi = rad[lv*n1+l+1];
@@ -373,8 +380,8 @@ void RadiationVet::ScStripShells() {
             }
             ScStripRay a[kStripMax];
             int na = 0;
-            auto go = [&](const ScStripMode mode, const ScStripTime &t, Real *u) {
-              const Real sh = ScStripWalk(a, na, path, t, mode,
+            auto go = [&](const Real kf, const bool book, Real *u) {
+              ScStripWalk(a, na, path, kf, book,
                 [&](const int kk, const int jj) {
                   ScStripCell u{0.0, 0.0, 0.0, 0.0, 0.0};
                   if (geo || kk < 0 || kk >= c3 || jj < 0 || jj >= c2) {return u;}
@@ -400,15 +407,12 @@ void RadiationVet::ScStripShells() {
               for (int e = 0; e < na; ++e) {
                 u[0] += a[e].w*a[e].i;
                 u[1] += a[e].w*a[e].r;
-                u[2] = fmin(u[2], a[e].lo);
-                u[3] = fmax(u[3], a[e].rx);
+                u[2] += a[e].w*a[e].cut;
               }
               na = 0;
-              return sh;
             };
-            auto strips = [&](const ScStripMode mode, const ScStripTime &t, Real *u) {
-              Real sh = 0.0;
-              for (int e = 0; e < 4; ++e) {u[e] = 0.0;}
+            auto strips = [&](const Real kf, const bool book, Real *u) {
+              u[0] = u[1] = u[2] = 0.0;
               ov.Each(code, m, i, [&](const int o, const Real w, const Real yy,
                                       const Real zz) {
                 const int64_t b = dp_(o);
@@ -420,17 +424,17 @@ void RadiationVet::ScStripShells() {
                   a[na].Rate(hold ? 0.0 : (kq(o,0) + (yy - 0.5)*kq(o,1) +
                                            (zz - 0.5)*kq(o,2)), dom, hold);
                 }
-                if (++na == kStripMax) {sh = fmax(sh, go(mode, t, u));}
+                if (++na == kStripMax) {go(kf, book, u);}
               });
-              if (na > 0) {sh = fmax(sh, go(mode, t, u));}
-              return sh;
+              if (na > 0) {go(kf, book, u);}
             };
-            const Real x = ScStripTimed(tt, strips);
+            Real ct = 0.0;
+            const Real x = ScStripTimed(tt, strips, ct);
             if (me && !geo) {
               bf(m,d,0,k-wb,j-wb) = ScPos(x);
-              if (cnp && tt.th > 0.0) {
+              if (cnp && ct > 1.0e-6*(x + fabs(tt.g))) {
                 Kokkos::atomic_add(&np(0), 1);
-                if (tt.th > 0.01) {Kokkos::atomic_add(&np(1), 1);}
+                if (ct > 0.01*(x + fabs(tt.g))) {Kokkos::atomic_add(&np(1), 1);}
               }
             }
           });
