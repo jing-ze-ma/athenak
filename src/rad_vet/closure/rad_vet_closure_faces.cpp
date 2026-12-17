@@ -18,6 +18,7 @@
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 #include "rad_vet/closure/rad_vet_moments.hpp"
+#include "rad_vet/closure/rays/sc_segment.hpp"
 #include "utils/scratch_view.hpp"
 
 namespace radvet {
@@ -45,6 +46,90 @@ int FvMirror(const DvceArray2D<Real> &dir_, const int d0, const int nd, const in
   }
   return r;
 }
+
+//----------------------------------------------------------------------------------------
+//! \struct RayCarry
+//! \brief ray_slope: the intensity of direction n at the low x1 face of a cell from its
+//! values at the centres of the column's two cells (0: below the face, 1: above), by the
+//! sweep's own segment (source rule slope): iu carried on to the face (VetSegFaceI), io
+//! traced back to it.  Alike in one dimension at any optical depth; their mean by the
+//! distances (v) is second order where the light varies sideways.  io's share falls with
+//! both cells' depths (an opaque cell shines by its own light) and where its own cell is
+//! the thicker one.  A moving gas: each cell's chi Gamma, S Gamma^-4 (ScLab).  sph: the
+//! path of the ray between the two radii (to its turning point where it has none)
+
+struct RayCarry {
+  Real ch[2], s[2], b[2][3], sb[2], h[2], rc[2], rf = 0.0;
+  bool dop, sph;
+  template <typename V, typename VX>
+  KOKKOS_INLINE_FUNCTION
+  RayCarry(const bool on, const V &cw, const VX &x1v, const VX &x1f, const bool dop_,
+           const bool sph_, const int m, const int k, const int j, const int i) :
+           dop(dop_), sph(sph_) {
+    if (on) {rf = x1f(m,i);}   // (off: nothing read)
+    for (int u = 0; on && u < 2; ++u) {
+      const int iu = i - 1 + u;
+      ch[u] = exp(cw(m,0,k,j,iu));
+      s[u] = exp(cw(m,1,k,j,iu));
+      rc[u] = x1v(m,iu);
+      h[u] = fabs(rf - rc[u]);
+      sb[u] = 1.0;
+      for (int c = 0; c < 3; ++c) {b[u][c] = dop ? Real(cw(m,2+c,k,j,iu)) : 0.0;}
+      if (dop) {sb[u] = sqrt(1.0 - (SQR(b[u][0]) + SQR(b[u][1]) + SQR(b[u][2])));}
+    }
+  }
+  // (mu: n . the face's normal, along +x1)
+  KOKKOS_INLINE_FUNCTION
+  void operator()(const Real il, const Real ir, const Real mu, const Real nx,
+                  const Real ny, const Real nz, Real &f, Real &v, Real &tr) const {
+    const int u = (mu > 0.0) ? 0 : 1, o = 1 - u;
+    const Real am = fmax(fabs(mu), 1.0e-12);
+    Real l[2] = {h[0]/am, h[1]/am};
+    if (sph) {
+      const Real zf = rf*am, p2 = SQR(rf) - SQR(zf);
+      for (int q = 0; q < 2; ++q) {
+        l[q] = fabs(zf - sqrt(fmax(SQR(rc[q]) - p2, 0.0)));
+      }
+    }
+    Real c[2] = {ch[0], ch[1]}, t[2] = {s[0], s[1]};
+    for (int q = 0; dop && q < 2; ++q) {
+      const Real g = (1.0 - (nx*b[q][0] + ny*b[q][1] + nz*b[q][2]))/sb[q];
+      c[q] *= g;
+      t[q] /= SQR(SQR(g));
+    }
+    const Real hu = c[u]*l[u], h0 = c[o]*l[o], iu = u ? ir : il, io = u ? il : ir;
+    const Real sf = VetSegFace(iu, t[u], t[o], hu, h0, 4);
+    Real ex, w0, wu;
+    VetSegW(hu, ex, w0, wu);
+    tr = iu*ex;
+    f = ScPos(tr + wu*t[u] + w0*sf);
+    const Real q = h[u]/(h[0] + h[1])*((h0 > hu) ? hu/h0 : 1.0);
+    VetSegW(h0, ex, w0, wu);
+    const Real p = q*exp(-hu)*ex;
+    v = (1.0 - p*ex)*f + p*ScPos(io - wu*sf - w0*t[o]);
+  }
+  // the face's sums q (energy, momentum) from those of the carried light sf, of the means
+  // sv and the two centres' net fluxes hl, hr: the share e of sf, the transport solution
+  // at a beam's edge, as RayFaceDepth's (in empty space the face's flux is the same);
+  // energy: times the cells' area ratios, for the share x of the light that comes from
+  // the centres (what a cell emits on the way starts near the face)
+  KOKKOS_INLINE_FUNCTION
+  void Sum(const Real sf[4], const Real sv[4], const Real hl, const Real hr,
+           const Real x, Real q[4]) const {
+    const int u = (sf[0] > 0.0) ? 0 : 1;
+    const Real gu = 1.0 + x*(SQR(rc[u]/rf) - 1.0), go = 1.0 + x*(SQR(rc[1-u]/rf) - 1.0);
+    const Real w = h[u]/(h[0] + h[1]);
+    const Real gl = hl*(u ? go : gu), gr = hr*(u ? gu : go);
+    // (the mean of area x flux, not the product of the means)
+    const Real gf = sf[0]*gu, gv = sv[0]*(gu + w*(go - gu)) +
+                                   w*(1.0 - w)*(go - gu)*(u ? hl - hr : hr - hl);
+    const Real m = fmax(fabs(gl), fabs(gr));
+    const Real dh = fmax(fabs(gl - gr), fabs(gf - gv));
+    const Real e = (m > 0.0) ? fmin(dh/m, 1.0) : 1.0;
+    q[0] = e*gf + (1.0 - e)*gv;
+    for (int c = 1; c < 4; ++c) {q[c] = e*sf[c] + (1.0 - e)*sv[c];}
+  }
+};
 
 //----------------------------------------------------------------------------------------
 //! \struct RayIntensity
@@ -614,10 +699,14 @@ void RadiationVet::RayFaceSums() {
   // rr (spherical polar, Cartesian slab): r faces carry the rays' own upwind fluxes, not
   // the balance march, which loses the diffusion flux of thick cells in V chi (S - J)
   const bool rr = x.sph || (vgd_slab == 1);
+  // (ray_slope: both cells' light at the r face, RayCarry; not the slab)
+  const bool car = cln_rslope && (x.sph || x.cub), dop = ScDop(), sph = x.sph || x.cub;
+  auto x1v = pmy_pack->pcoord->x1v, x1f = pmy_pack->pcoord->xx1f;
   auto rflux = [=] KOKKOS_FUNCTION (const int m, const int k, const int j, const int i,
                                     Real q[4]) {
     const SolveArgs &x = *px;
-    Real a[3], e[3][3], sc[4] = {0.0};
+    Real a[3], e[3][3], sc[4] = {0.0}, sv[4] = {0.0};
+    Real hl = 0.0, hr = 0.0, xa = 0.0, xb = 0.0;
     face(0, m, k, j, i, a, e);
     // reflecting x1 face: mirror images of the leaving beams (FvMirror), scaled so the
     // face returns the energy it receives
@@ -634,10 +723,23 @@ void RadiationVet::RayFaceSums() {
     if (ho > 0.0 && hm > 0.0) sm = ho/hm;
     const DirRow rl = gl ? gi.At(m, k, j, i - 1) : DirRow{nullptr, 0};
     const DirRow rh = gl ? gi.At(m, k, j, i) : DirRow{nullptr, 0};
+    const bool cy = car && !IsBoundaryFace(x, 0, m, k, j, i);
+    const RayCarry at(cy, cw_, x1v, x1f, dop, sph, m, k+ok, j+og, i);
     for (int d = 0; d < n; ++d) {
       const Real f = dir_(d,0)*a[0] + dir_(d,1)*a[1] + dir_(d,2)*a[2];
       Real iv = gl ? ((f > 0.0) ? rl[d] : rh[d])
                    : inten(m, d, k, j, (f > 0.0) ? i - 1 : i);
+      if (cy) {
+        Real v, tr;
+        const Real il = gl ? rl[d] : inten(m, d, k, j, i - 1);
+        const Real ir = gl ? rh[d] : inten(m, d, k, j, i);
+        at(il, ir, f/an, dir_(d,0), dir_(d,1), dir_(d,2), iv, v, tr);
+        xa += dir_(d,3)*fabs(f)*tr;
+        xb += dir_(d,3)*fabs(f)*iv;
+        hl += dir_(d,3)*f*il;
+        hr += dir_(d,3)*f*ir;
+        addc(d, f*v, sv);
+      }
       if (IsBoundaryFace(x, 0, m, k, j, i)) {   // the sweep's x1 boundary
         const Real s0 = exp(cw_(m,1,k+ok,j+og,is));
         iv = (i == is) ? ((f > 0.0) ? (emi ? iemit : s0) : iv)
@@ -651,6 +753,12 @@ void RadiationVet::RayFaceSums() {
       addc(d, f*iv, sc);
     }
     proj(e, 1.0, sc, q);   // the face's sums, not per area
+    if (cy) {
+      const Real sf[4] = {q[0], q[1], q[2], q[3]};
+      Real w[4];
+      proj(e, 1.0, sv, w);
+      at.Sum(sf, w, hl, hr, (xb > 0.0) ? fmin(xa/xb, 1.0) : 1.0, q);
+    }
   };
   auto xf_ = vgd_x1f;
   auto qb_ = vgd_x1b;
@@ -674,7 +782,8 @@ void RadiationVet::RayFaceSums() {
       const SolveArgs &x = *px;
       const bool rb = (i == is);
       Real a1[3], a2[3], a0[3] = {0.0}, e[3][3], q[4];
-      Real s1[4] = {0.0}, s2[4] = {0.0}, s0[4] = {0.0};
+      Real s1[4] = {0.0}, s2[4] = {0.0}, s0[4] = {0.0}, sv[4] = {0.0};
+      Real hl = 0.0, hr = 0.0, xa = 0.0, xb = 0.0;
       const bool b1 = bnd(1, m, k, j, i), b2 = bnd(2, m, k, j, i);
       const DirRow ro = gi.At(m, k, j, i);
       const DirRow u1 = b1 ? DirRow{nullptr, 0} : gi.At(m, k, j - 1, i);
@@ -683,12 +792,24 @@ void RadiationVet::RayFaceSums() {
       FaceVector(x, x3f, 1, m, k, j, i, a1);
       FaceVector(x, x3f, 2, m, k, j, i, a2);
       if (!rb) FaceVector(x, x3f, 0, m, k, j, i, a0);
+      const RayCarry at(car && !rb, cw_, x1v, x1f, dop, sph, m, k+ok, j+og, i);
+      const Real ia = 1.0/sqrt(fmax(SQR(a0[0]) + SQR(a0[1]) + SQR(a0[2]), 1.0e-300));
       for (int d = 0; d < n; ++d) {
         addc(d, b1 ? 0.0 : lat(1, m, k, j, i, d, a1, ro, u1), s1);
         addc(d, b2 ? 0.0 : lat(2, m, k, j, i, d, a2, ro, u2), s2);
         if (!rb) {
           const Real f = dir_(d,0)*a0[0] + dir_(d,1)*a0[1] + dir_(d,2)*a0[2];
-          addc(d, f*((f > 0.0) ? rl[d] : ro[d]), s0);
+          Real iv = (f > 0.0) ? rl[d] : ro[d], v;
+          if (car) {
+            Real tr;
+            at(rl[d], ro[d], f*ia, dir_(d,0), dir_(d,1), dir_(d,2), iv, v, tr);
+            xa += dir_(d,3)*fabs(f)*tr;
+            xb += dir_(d,3)*fabs(f)*iv;
+            addc(d, f*v, sv);
+            hl += dir_(d,3)*f*rl[d];
+            hr += dir_(d,3)*f*ro[d];
+          }
+          addc(d, f*iv, s0);
         }
       }
       face(1, m, k, j, i, a1, e);
@@ -700,6 +821,12 @@ void RadiationVet::RayFaceSums() {
       if (rb) return;
       face(0, m, k, j, i, a0, e);
       proj(e, 1.0, s0, q);
+      if (car) {
+        const Real sf[4] = {q[0], q[1], q[2], q[3]};
+        Real w[4];
+        proj(e, 1.0, sv, w);
+        at.Sum(sf, w, hl, hr, (xb > 0.0) ? fmin(xa/xb, 1.0) : 1.0, q);
+      }
       for (int c = 0; c < 4; ++c) rf(m,c,k-ks,j-js,i-is) = q[c];
     });
     for (int dir = 1; dir < 3; ++dir) {

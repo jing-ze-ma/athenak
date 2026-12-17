@@ -163,11 +163,13 @@ struct ScOvSolve {
       if (act) {b = vi.Base(m, g.iu, c3s) + d;}
       ivg = ScUpwindI(st, fI, ok, all);
     }
+    // (ray_slope: the own cell's step of S toward the next shell, vet_foot_plane)
+    const Real d0 = (spe == 4 && g.typ == 1) ? s0*o(a,ray.inw ? 6 : 7) : 0.0;
     // (no corner rule here: vim = 0)
     const Real iv = ScSegFinish(st, fI, fI, fC, nullptr, g.iu, k, j, i,
                                 fo, ivg, chu, su, ch0, s0, g.ds, g.dso,
                                 true, spe, g.typ, 1, 0, g.p2, rf, g.zr, 0, g.iu, i,
-                                nullptr, wk);
+                                nullptr, wk, d0);
     vi(m,d,k,j,i) = tdk.Step(iv, ch0, g.ds, s0, m, d, k, j, i);
   }
 };
@@ -260,7 +262,7 @@ void RadiationVet::ScOvGeo() {
   // (with the beta slots: + each cell's ScBetaS)
   const int ncs = vgd_cs.extent_int(1);
   RV_REALLOC(T.p, 2*T.kPl*nmb*c3*c2, ncs + ((ncs >= 5) ? 1 : 0));
-  RV_REALLOC(T.o, 2*T.kPl*nmb*nkj, 6);
+  RV_REALLOC(T.o, 2*T.kPl*nmb*nkj, cln_rslope ? 8 : 6);   // (7, 8: ray_slope)
 }
 
 //----------------------------------------------------------------------------------------
@@ -290,6 +292,9 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe) {
     auto p_ = T.p;
     auto o_ = T.o;
     auto mb_ = T.mb;
+    const bool sl = (spe == 4);
+    auto xf_ = vgd_x1f;
+    auto cx1f = pmy_pack->pcoord->xx1f;
     par_for("vet_foot_plane", vgd_cur, m0, m1 - 1, 0, c3 - 1, 0, c2 - 1, qa, qb,
     KOKKOS_LAMBDA(const int b, const int k, const int j, const int q) {
       const int m = mb_(b), c = (q % (2*kPl))*np + (m*c3 + k)*c2 + j;
@@ -308,6 +313,9 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe) {
         b2 += SQR(o_(a,2+v));
       }
       o_(a,5) = sqrt(1.0 - b2);
+      for (int s = 0; sl && s < 2; ++s) {   // (toward the shell below, above)
+        o_(a,6+s) = ScOwnD0(cs_, cx1f, xf_(m), 1, m, k, j, q, q - 1 + 2*s, is, ie, 1.0);
+      }
     });
   }
   bool edge = false;

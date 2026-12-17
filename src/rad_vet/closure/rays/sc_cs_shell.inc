@@ -119,7 +119,7 @@
             // rule at a material edge, there moved to the foot's mean (shifted up, scaled
             // down: >= 0); none on the ray's branch: the mean at all of them
             const bool ovf = inw || l > lcb;
-            const bool crn = !ovf || (spe == 3 && chu*(ds - dso) > ch0*dso && su > s0) ||
+            const bool crn = !ovf || (spe >= 3 && chu*(ds - dso) > ch0*dso && su > s0) ||
                              ScEdgeShare(acc, fC, iu) > 0.0;
             Real ivu = crn ? ScUpwindI(acc, rdi, ok, all) : 0.0;
             const Real ivg = ivu;
@@ -145,9 +145,12 @@
             const int iuu = (typ == 1 && iu2 >= is && iu2 <= ie) ? iu2 : iu;
             const int id2 = 2*i - iu;
             const int idd = (typ == 1 && id2 >= is && id2 <= ie) ? id2 : i;
+            const Real d0 = (spe == 4 && ch0*dso > chu*(ds - dso) && s0 > su) ?
+                            ScOwnD0(cv, cx1f, xf_(m), typ, m, k, j, i, id2, is, ie, s0)
+                            : 0.0;
             iv = ScSegFinish(acc, rdo, rdi, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0,
                              s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
-                             idd, nullptr, wk_ && sok);
+                             idd, nullptr, wk_ && sok, d0);
           }
         }
         iv = tdk_.Step(iv, ch0, ds, s0, m, d, k, j, i);   // (the TD rays, ScTdK)

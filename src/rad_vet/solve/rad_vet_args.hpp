@@ -371,6 +371,7 @@ struct SolveArgs {
   bool fsf;                    // face_surface (SurfaceFace)
   bool fdb;                    // face_donor_both (RayFaceDepth)
   bool ffs;                    // face_flux_share = flux (RayFaceDepth)
+  bool rsl;                    // ray_slope (RayFaceDepth, x1 faces)
   bool fin;                    // face_in (FaceBracket)
   Real ftd;                    // face_thick_depth (RayFaceDepth; 0: off)
   bool fsl = true;             //   with its flux of E* (FaceSource)

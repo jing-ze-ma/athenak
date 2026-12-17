@@ -449,7 +449,7 @@
               // slope (thicker, hotter upwind cell) and the corner rule at an edge
               const bool ovf = ovt_ && (inw || l > lcb);
               const bool crn = !ovf || vim == 2 ||
-                               (spe == 3 && chu*(ds - dso) > ch0*dso && su > s0) ||
+                               (spe >= 3 && chu*(ds - dso) > ch0*dso && su > s0) ||
                                ScEdgeShare(st4, fC, iu) > 0.0;
 #endif
 #if VET_VGD_SWEEP_SLAB
@@ -548,11 +548,14 @@
               const int iuu = (typ == 1 && iu2 >= is && iu2 <= ie) ? iu2 : iu;
               const int id2 = 2*i - iu;
               const int idd = (typ == 1 && id2 >= is && id2 <= ie) ? id2 : i;
+              const Real d0 = (spe == 4 && ch0*dso > chu*(ds - dso) && s0 > su) ?
+                              ScOwnD0(csx, cx1f, x1f_(m), typ, m, k, j, i, id2, is, ie,
+                                      s0) : 0.0;
 #if VET_VGD_SWEEP_SLAB
               Real fc = 0.0;
               iv = ScSegFinish(st4, fIs, fI4, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0,
                                s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
-                               idd, &fc, wk_ && !clp);
+                               idd, &fc, wk_ && !clp, d0);
               // x1: the intensity where the segment crosses the face
               gq[1] = dir_(d,3)*nx*ScPos(fc);
 #else
@@ -564,7 +567,7 @@
               auto fIs = [&](const int kk, const int jj) {return mvo(fIg(kk, jj));};
               iv = ScSegFinish(st4, fIs, fIg, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0,
                                s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
-                               idd, nullptr, wk_ && !clp);
+                               idd, nullptr, wk_ && !clp, d0);
 #endif
             }
           }

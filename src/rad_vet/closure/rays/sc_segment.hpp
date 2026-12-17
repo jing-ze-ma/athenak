@@ -21,6 +21,11 @@
 //!   without one), so an isothermal body keeps S_u to the face while a diffusion skin
 //!   keeps the mean ramp; where the own cell is thicker and hotter the own part starts
 //!   from S_f0 = S_f + (h0 - hu)/(h0 + hu)*q0*(S_0 - S_f) (mirror plateau factor q0).
+//! slope (4, <rad_vet>/ray_slope): as 3, but a thicker and hotter cell keeps its OWN slope
+//!   of S up to the face, not S itself: upwind g = gf + (hu - h0)/(hu + h0)*(minmod(gb,
+//!   gf) - gf), gb = S_u - I_u along the ray; the own cell S_0 - minmod(d0, h0 gf), d0 its
+//!   step of S over half a cell toward the next cell (ScOwnStep).  Both are exact for S
+//!   linear in tau (a stratified photosphere) and for an isothermal opaque cell.
 
 #include <cmath>
 #include <cstdlib>
@@ -123,8 +128,14 @@ Real ScPos(const Real v) {return (v <= 0.0) ? 0.0 : v;}
   std::exit(EXIT_FAILURE);   // (main's FatalExit)
 }
 
+// minmod
+KOKKOS_INLINE_FUNCTION
+Real ScMinmod(const Real a, const Real b) {
+  return (a*b > 0.0) ? ((fabs(a) < fabs(b)) ? a : b) : 0.0;
+}
+
 // face source S_f of the split segment; emit: 0 split, 1 emit, 2 jump, 3 jump with
-// q = 1 (no S_uu given)
+// q = 1 (no S_uu given), 4 slope
 KOKKOS_INLINE_FUNCTION
 Real VetSegFace(const Real iu, const Real su, const Real s0, const Real hu,
                 const Real h0, const int emit, const Real suu = -1.0) {
@@ -134,8 +145,10 @@ Real VetSegFace(const Real iu, const Real su, const Real s0, const Real hu,
   Real g = gf;
   if (hu > h0 && (!emit || su > s0)) {
     const Real gb = su - iu;
-    const Real mm = (gb*gf > 0.0) ? ((fabs(gb) < fabs(gf)) ? gb : gf) : 0.0;
-    if (emit >= 2) {
+    const Real mm = ScMinmod(gb, gf);
+    if (emit == 4) {
+      g = gf + (hu - h0)/ht*(mm - gf);
+    } else if (emit >= 2) {
       // jump: S_f moves toward S_u as far as the upwind cell is a plateau (q); only
       // the opaque-cell slope gb keeps the factor 1 - e^-hu
       const Real q = (suu > su) ? fmax(1.0 - (suu - su)/(su - s0), 0.0) : 1.0;
@@ -159,17 +172,22 @@ Real VetSegFaceI(const Real iu, const Real su, const Real s0, const Real hu,
   return iu*ex + wu*su + w0*sf;
 }
 // intensity at the cell centre from I_u, split segment; ifc (if given) gets the face I;
-// ig: I_u at S_u's own foot, for gb (a foot of I alone would be multiplied by hu)
+// ig: I_u at S_u's own foot, for gb (a foot of I alone would be multiplied by hu);
+// d0 (slope): the own cell's step of S over its half cell away from the face
 KOKKOS_INLINE_FUNCTION
 Real VetSegSplit(const Real iu, const Real ig, const Real su, const Real s0,
                  const Real hu, const Real h0, const int emit, Real *ifc = nullptr,
-                 const Real suu = -1.0, const Real sdd = -1.0) {
+                 const Real suu = -1.0, const Real sdd = -1.0, const Real d0 = 0.0) {
   const Real sf = VetSegFace(ig, su, s0, hu, h0, emit, suu);
   Real exu, w0u, wuu, ex0, w00, wu0;
   VetSegW(hu, exu, w0u, wuu);
   VetSegW(h0, ex0, w00, wu0);
   const Real ia = iu*exu + wuu*su + w0u*sf;
   if (ifc != nullptr) *ifc = ia;
+  if (emit == 4 && h0 > hu && s0 > su) {
+    const Real ht = h0 + hu, sn = s0 - ScMinmod(d0, h0*(s0 - su)/ht);
+    return ia*ex0 + wu0*(sf + (h0 - hu)/ht*(sn - sf)) + w00*s0;
+  }
   if (emit >= 2 && h0 > hu && s0 > su) {
     // jump, own cell thicker and hotter: its side of the face keeps S_0 as far as it
     // is a plateau (q0, S_dd one cell downstream; mirror of VetSegFace's q)
@@ -178,6 +196,14 @@ Real VetSegSplit(const Real iu, const Real ig, const Real su, const Real s0,
     return ia*ex0 + wu0*sf0 + w00*s0;
   }
   return ia*ex0 + wu0*sf + w00*s0;
+}
+
+// slope: a cell's step of S over half a cell toward the neighbour n that the ray goes to,
+// per S of the cell: (S_n/S - 1)/(1 + tau_n/tau), dlc, dls: ln chi_n - ln chi, ln S_n -
+// ln S; rw: the widths' ratio
+KOKKOS_INLINE_FUNCTION
+Real ScOwnStep(const Real dlc, const Real dls, const Real rw) {
+  return expm1(dls)/(1.0 + rw*exp(dlc));
 }
 
 // a material edge of the upwind stencil: max/min chi > kVetCornerRatio (the corner rule

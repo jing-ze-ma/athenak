@@ -306,6 +306,7 @@ SolveArgs RadiationVet::MakeArgs() {
   x.fsf = cln_fsf;
   x.fdb = cln_fdb;
   x.ffs = cln_ffs;
+  x.rsl = cln_rslope && vgd_slab != 1;
   x.ftd = cln_ftd;
   x.fin = cln_fin;
   x.x1w = pmy_pack->pmesh->X1Uneven();

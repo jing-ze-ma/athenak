@@ -246,7 +246,8 @@ Real ScEdgeShare(const A &acc, const FC &fC, const int iu) {
 //! iuu / idd: shells one further upwind / downstream for the jump plateau tests;
 //! ifc: the intensity where the segment crosses the face to the upwind shell (not the
 //! turned-ray jump); fC: as ScInnerFace's (lab, each cell its own Gamma);
-//! fG, ivg: fI, ivu at the foot of S (VetSegSplit's ig)
+//! fG, ivg: fI, ivu at the foot of S (VetSegSplit's ig); d0: the cell's own step of S
+//! (slope, VetSegSplit)
 template <typename A, typename FI, typename FG, typename FC>
 KOKKOS_INLINE_FUNCTION
 Real ScSegLine(const A &acc, const FI &fI, const FG &fG, const FC &fC,
@@ -256,7 +257,7 @@ Real ScSegLine(const A &acc, const FI &fI, const FG &fG, const FC &fC,
                  const bool spl, const int spe, const int typ,
                  const int l, const int lcut, const Real p2, const Real rfi,
                  const Real zr, const int vim, const int iuu, const int idd,
-                 Real *ifc = nullptr, Real *ncl = nullptr) {
+                 Real *ifc = nullptr, const Real d0 = 0.0) {
   // jump: S one shell further upwind (iuu) / downstream (idd); -1 where none
   const bool hu2 = (spl && spe == 2 && typ == 1 && iuu != iu);
   const Real sdd = (spl && spe == 2 && typ == 1 && idd != i) ? exp(fC(1, k, j, idd))
@@ -289,7 +290,7 @@ Real ScSegLine(const A &acc, const FI &fI, const FG &fG, const FC &fC,
         vq = VetSegSplit(iq, (ivg < 0.0) ? sq : fG(kk, jj), sq, s0, cq*(ds - dso),
                          ch0*dso, spe,
                          (ifc != nullptr) ? &fq : nullptr,
-                         hu2 ? exp(fC(1,kk,jj,iuu)) : -1.0, sdd);
+                         hu2 ? exp(fC(1,kk,jj,iuu)) : -1.0, sdd, d0);
       } else {
         Real ex, w0, wu;
         VetSegW(0.5*(cq + ch0)*ds, ex, w0, wu);
@@ -313,7 +314,7 @@ Real ScSegLine(const A &acc, const FI &fI, const FG &fG, const FC &fC,
       return fC(1, kk, jj, iuu);
     })) : -1.0;
     v = ScPos(VetSegSplit((ivu < 0.0) ? su : ivu, (ivg < 0.0) ? su : ivg, su, s0,
-                          chu*(ds - dso), ch0*dso, spe, ifc, suu, sdd));
+                          chu*(ds - dso), ch0*dso, spe, ifc, suu, sdd, d0));
   } else {
     Real ex, w0, wu;
     VetSegW(0.5*(chu + ch0)*ds, ex, w0, wu);
@@ -327,6 +328,21 @@ Real ScSegLine(const A &acc, const FI &fI, const FG &fG, const FC &fC,
     v = (1.0 - fe)*v + fe*vc;
   }
   return v;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn ScOwnD0
+//! \brief ray_slope: the step of S of cell (k, j, i) over half a cell toward the shell id
+//! the ray goes to (ScOwnStep times S_0), from the cell's own column; 0 (its S up to the
+//! face) for a turned ray and where the mesh has no shell id; xf: vgd_x1f of the block
+template <typename V, typename VX>
+KOKKOS_INLINE_FUNCTION
+Real ScOwnD0(const V &cv, const VX &cx1f, const int xf, const int typ, const int m,
+             const int k, const int j, const int i, const int id, const int is,
+             const int ie, const Real s0) {
+  if (typ != 1 || (id < is && (xf & 1)) || (id > ie && (xf & 2))) {return 0.0;}
+  return s0*ScOwnStep(cv(m,0,k,j,id) - cv(m,0,k,j,i), cv(m,1,k,j,id) - cv(m,1,k,j,i),
+                      (cx1f(m,id+1) - cx1f(m,id))/(cx1f(m,i+1) - cx1f(m,i)));
 }
 
 //----------------------------------------------------------------------------------------
@@ -347,9 +363,9 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
                  const bool spl, const int spe, const int typ,
                  const int l, const int lcut, const Real p2, const Real rfi,
                  const Real zr, const int vim, const int iuu, const int idd,
-                 Real *ifc = nullptr, const bool wk = false) {
+                 Real *ifc = nullptr, const bool wk = false, const Real d0 = 0.0) {
   Real v = ScSegLine(acc, fI, fG, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0, s0, ds,
-                     dso, spl, spe, typ, l, lcut, p2, rfi, zr, vim, iuu, idd, ifc);
+                     dso, spl, spe, typ, l, lcut, p2, rfi, zr, vim, iuu, idd, ifc, d0);
   if (!wk || typ != 1 || !spl || !(dso > 0.0)) {return v;}
   // (the foot's distance in cells; differences first: the same on every block layout)
   const Real dj = acc.Interp([&](const int, const int jj) {return Real(jj - j);});

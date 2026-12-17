@@ -437,6 +437,8 @@ void HcTauW(const SA &x, const int dir, const int m, const int k, const int j,
 //! Two cells whose centres the light misses hold only the rays' last old light, alike in
 //! both (|g H_L - g H_R| << max), and the light that crosses their corners (fr >> H)
 //! would be dropped: it enters a cell and cannot leave
+//! ray_slope (spherical polar, cubed sphere): an x1 face takes fr itself, summed over the
+//! light at the face (RayCarry), exact for S linear in optical depth at any cell depth
 
 template <typename SA>
 KOKKOS_INLINE_FUNCTION
@@ -453,6 +455,7 @@ Real RayFaceDepth(const SA &x, const int dir, const int m, const int k,
   const Real al = fabs(tg[2]*hl), ar = fabs(tg[3]*hr);
   const int u = (fr > 0.0) ? 0 : 1;   // the donor
   const Real ga = (tg[2+u] - 1.0)*fr;
+  if (x.rsl && dir == 0) return fr;
   const Real gb = 0.5*(tg[2] + tg[3]);   // (b terms: one ratio, 0 for an isotropic field)
   const Real hx = fmax(al, ar);   // (x1's form everywhere: 1 - min/max, 1 at a sign
   // change or where both H vanish, the transport solution's share)

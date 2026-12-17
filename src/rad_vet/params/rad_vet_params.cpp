@@ -356,6 +356,10 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // ray_walk (read only when named, false = off): a ray's path through the side cells
     // of its own shell, with their chi and S (ScSegFinish)
     if (named("ray_walk")) cln_walk = pin->GetBoolean("rad_vet","ray_walk");
+    // ray_slope (read only when named, false = off): an opaque, hotter cell beside a
+    // thinner one keeps its slope of S up to their face, not its S (sc_segment.hpp), and
+    // an x1 face takes the rays' light at the face, not at the centres (RayCarry)
+    if (named("ray_slope")) cln_rslope = pin->GetBoolean("rad_vet","ray_slope");
     for (auto &b : pin->block) {
       if (b.block_name != "rad_vet") continue;
       for (auto &l : b.line) {
