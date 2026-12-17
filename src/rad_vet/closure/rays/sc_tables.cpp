@@ -658,10 +658,30 @@ void RadiationVet::ScWallFlux(const std::vector<double> &d, const std::vector<ch
   const int nj = job.size();
   const int hwc = static_cast<int>(std::thread::hardware_concurrency());
   const int nth = std::max(1, std::min(hwc, std::min(nthr, nj)));
+  std::vector<int> todo;
+  if (g_vgd_wkept.d == d) {
+    for (const auto &x : key) {
+      const auto it = g_vgd_wkept.key.find(x.first);
+      if (it == g_vgd_wkept.key.end()) {
+        todo.push_back(x.second);
+        continue;
+      }
+      const ScWallJob &v = g_vgd_wkept.job[it->second];
+      ScWallJob &u = job[x.second];
+      u.r = v.r;
+      u.w = v.w;
+      u.on = v.on;
+      u.err = v.err;
+    }
+  } else {
+    for (int c = 0; c < nj; ++c) {todo.push_back(c);}
+  }
   std::vector<std::thread> pool;
   for (int t = 0; t < nth; ++t) {
     pool.emplace_back([&, t]() {
-      for (int c = t; c < nj; c += nth) {ScWallWeights(d, n, nt, job[c]);}
+      for (size_t c = t; c < todo.size(); c += nth) {
+        ScWallWeights(d, n, nt, job[todo[c]]);
+      }
     });
   }
   for (auto &th : pool) {th.join();}
@@ -706,6 +726,17 @@ void RadiationVet::ScWallFlux(const std::vector<double> &d, const std::vector<ch
         H.w3.data()[(a*n + q)*nt + t] = u.w[q*nt + t];
       }
     }
+  }
+  g_vgd_wkept = ScWallKept();
+  if (pm->ncycle == 0 && cln_redo_n >= 0) {   // (a redo may come)
+    for (auto &u : job) {
+      u.r3 = std::vector<int>();
+      u.w3 = std::vector<double>();
+      u.br = std::string();
+    }
+    g_vgd_wkept.d = d;
+    g_vgd_wkept.key.swap(key);
+    g_vgd_wkept.job.swap(job);
   }
 }
 
@@ -854,6 +885,8 @@ void RadiationVet::ScMrUp(ScMrTab &t, const DevExeSpace &ex) {
   });
 }
 
+ScWallKept g_vgd_wkept;
+
 // angle of the tables now in vgd_dir/wall/map/mr/m3/w3 (not a class member: the
 // dt-retry checkpoint restores vgd_alpha but not these Views)
 Real g_vgd_tab_alpha = -9.0;
@@ -907,6 +940,17 @@ void RadiationVet::ScTables(const Real alpha) {
   }
   vgd_alpha = alpha;
   g_vgd_tab_alpha = alpha;
+  static bool told = false;   // (every rank alike)
+  if (vgd_wint && vgd_wfx && !vgd_csg && vgd_slab != 1 && !told) {
+    const Real we = GlobalReduce(H.werr, true);
+    told = (we > 1.0e-10);
+    if (told && global_variable::my_rank == 0) {
+      std::cout << "CLEAN WARNING vet_gd_wall_flux: the donor sums do not hold at every "
+                << "wall point: up to " << we << " of the light through a wall (inward "
+                << "or outward directions) comes back in a neighbouring direction"
+                << std::endl;
+    }
+  }
   if (first && global_variable::my_rank == 0) {
     std::cout << "<rad_vet> vet_gd: global-direction SC closure on the "
               << (vgd_csg ? "cubed sphere"
