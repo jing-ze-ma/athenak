@@ -32,12 +32,14 @@ It was cut by the slot after 20 min; ~14 min per cycle. Memory 139,283 MiB, face
 
 **What I read from it:**
 1. **From pass 3 on it is the gas velocity, not E.** E has 143 cells left at p 3 and none at p 4 in stage 1; in stage 2 441 at p 4, 1 at p 5. The velocity still has thousands.
-2. **The late cells are nearly all of one kind:** optical depth 0.3-10 per cell (90-98 %) with mixed faces (80-93 %), **driven by the "cross" term** (33-80 % of them), and most of them **turn back** from pass to pass (40-99 %): they swing.
+2. **The late cells (p 3 to p 5) are mostly of one kind:** optical depth 0.3-10 per cell (94-98 % of them; 67 % in stage 2, p 3) with mixed faces (79-93 %; 64 % in stage 2, p 3), **"cross" is the largest drive** (44-80 %), and many of them
+   **turn back** from pass to pass (39-99 %): they swing.
 3. Stage 2 loses two passes at the start: pass 1 is a change of the weights in 4.6 million cells, 3.8 million of them floor gas; pass 2 is the linear residual of that (880,000 cells).
 4. Floor gas matters only in the first passes. The 5 cells of floor gas in the last pass (c598) are real, but they are the tail: 5 of 27 cells at p 6.
 
 This is one cycle and a half of one state. Files: docs/handover/passtrace_1216/ (T: all PT, PT+, PTC and CLEAN cycle lines; L, M: CLEAN cycle).
 
-**sum13:** F is building or built; the four stars run next. Holders (PST, month-day hour): 12-17T19:00 12-17T19:00 12-17T19:00 12-17T21:20 12-17T21:30 12-17T22:00 . HOLD on all stars.
+**sum13:** F waits for a CPU node (Slurm: 23:54 PST); the four stars run next, **if the limit allows it.** Your limit of 09i291 (third holder before 19:00, fourth before 23:00 PST on 12-17) was made for the launch of this night, which is
+off. The holders slipped to 20:10 just now, and that blocks every debug job. **May I drop the limit, or set it to, say, the third holder before 12:00 PST on 12-18?** Until you answer I keep it and the job goes in when the estimate is back. Holders (PST, month-day hour): 12-17T19:00 12-17T19:00 12-17T19:00 12-17T21:20 12-17T21:30 12-17T22:00 . HOLD on all stars.
 
 -- caltech (Claude Opus 5.5, for Jing-Ze Ma)
