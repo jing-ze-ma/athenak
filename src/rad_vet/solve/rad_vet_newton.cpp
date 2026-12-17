@@ -622,8 +622,8 @@ void RadiationVet::MlatMean(const DvceArray5D<Real> &a, const int n) {
   auto fi = pmy_pack->phydro->pmlat->fi;
   auto vol = pmy_pack->pcoord->volume;
   auto q = a;
-  par_for("cln_mlmean", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, ks, id.ke, js, id.je,
-          id.is, pmy_pack->phydro->pmlat->imax_loc,
+  par_for("cln_mlmean", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, ks, id.ke, js,
+          id.je, id.is, pmy_pack->phydro->pmlat->imax_loc,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const int f = fi(m,i);
     if (f <= 1 || (j - js) % f != 0 || (k - ks) % f != 0) return;
