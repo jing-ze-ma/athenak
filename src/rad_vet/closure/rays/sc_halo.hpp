@@ -368,6 +368,12 @@ void ScScanOne(const DevExeSpace &ex, const DvceArray1D<int> &a, const size_t n,
 //! sender and receiver agree bitwise. mode 1: the pass's branch (|n.r| < 2e-12 kept);
 //! mode 2: also the ray's lateral reach >= dep - 3 cells. wall: branch only.
 
+//! the mesh's low (-1) or high (1) wall that a step d from block l of nb crosses, else 0
+KOKKOS_INLINE_FUNCTION
+int ScWallX(const int l, const int d, const int nb) {
+  return (l + d < 0) ? -1 : ((l + d >= nb) ? 1 : 0);
+}
+
 // the keep test at a source-cell position (theta, phi): shared by the uniform slot halo
 // (ScHaloKeep) and the global band (ScGbHaloC, node table)
 static KOKKOS_INLINE_FUNCTION

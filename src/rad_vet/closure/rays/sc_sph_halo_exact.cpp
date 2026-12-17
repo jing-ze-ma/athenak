@@ -291,6 +291,12 @@ void RadiationVet::ScHxBuild2(const int e, const int i, const int ws) {
   auto sr_ = E.sr;
   auto dw_ = E.dw;
   auto sw_ = E.sw;
+  const ScWallS wS = ScWallSc();
+  const bool wo = wS.on && e >= indcs.nx1 + 2*indcs.ng, wph = vgd_wf.ph;   // (outward)
+  const int nb2m = vgd_nb2, nb3m = vgd_nb3;
+  auto lx_ = vgd_lxy;
+  if (wo) {ScWallRows(E, nsx);}
+  auto sf_ = E.sf;
   // (5) send addresses: offset within my piece for partner p -> slot -> (v, k, j)
   {
     // my send pieces of depth ws sorted by start: (start, 8 m + o)
@@ -340,6 +346,10 @@ void RadiationVet::ScHxBuild2(const int e, const int i, const int ws) {
       const int js2 = (dj > 0) ? (w + nx2 - ws) : w;
       const int ks2 = (dk > 0) ? (w + nx3 - ws) : w;
       sl_(c) = ((m*nv + v)*c3 + ks2 + kk)*c2 + js2 + jj;
+      if (wo) {
+        sf_(c) = wS.Row(m, ks2 + kk, js2 + jj, v, ScWallX(lx_(m,0), dj, nb2m),
+                        ScWallX(lx_(m,1), dk, nb3m), wph);
+      }
     });
   }
   // read ghosts with their compact source positions (every source is sent)
@@ -821,6 +831,12 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
       auto dw_ = E.dw;
       auto sw_ = E.sw;
       const int nsx = spx[s][np];
+      const ScWallS wS = ScWallSc();
+      const bool wo = wS.on && pass == 1, wph = vgd_wf.ph;
+      const int nb2m = vgd_nb2, nb3m = vgd_nb3;
+      auto lx_ = vgd_lxy;
+      if (wo) {ScWallRows(E, nsx);}
+      auto sf_ = E.sf;
       for (int p = 0; p <= np; ++p) {spp_(s*(np + 1) + p) = spx[s][p];}
       // send addresses (ScHxBuild2 (5))
       {
@@ -852,6 +868,10 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
           const int js2 = (dj > 0) ? (w + nx2 - ws) : w;
           const int ks2 = (dk > 0) ? (w + nx3 - ws) : w;
           sl_(c) = ((m*nv + v)*c3 + ks2 + kk)*c2 + js2 + jj;
+          if (wo) {
+            sf_(c) = wS.Row(m, ks2 + kk, js2 + jj, v, ScWallX(lx_(m,0), dj, nb2m),
+                            ScWallX(lx_(m,1), dk, nb3m), wph);
+          }
         });
       }
       // read ghosts with their compact source positions

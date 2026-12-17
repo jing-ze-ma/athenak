@@ -84,6 +84,8 @@
               for (int t = 0; t < m3_.nt; ++t) {
                 v += w3_(m,kk,jj,dq,t)*vix(nl,m3_(m,kk,jj,dq,t),kn,jn,ii);
               }
+              // (a wall that turns the set: outward light's factor; sent values have it)
+              if (wS_.on && !(raw_ && ow < 0)) {v *= wS_(m, kk, jj, dq, nl, kn, jn);}
               return v;
             }
             const int dd = (wl_(m,kk,jj) != 0) ? mp_(m,kk,jj,dq) : dq;

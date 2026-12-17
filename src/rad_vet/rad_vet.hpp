@@ -1252,6 +1252,7 @@ class RadiationVet {
   // take, a2 what the outward ones take.  Uniform light: s = 1
   struct ScWallFac {
     bool on = false;        // some wall of the mesh turns the directions (every rank)
+    bool ph = false;        // the phi walls do (a corner beyond two such: no factor)
     int n = 0;
     // (m, k, j, side) of an own cell (k, j from 0; the wall its light leaves by: theta
     // low, high, phi low, high): its row in a, 0 none
@@ -1270,6 +1271,50 @@ class RadiationVet {
     }
   };
   ScWallFac vgd_wf;
+  // s of the shell swept last (ScWallScale, before its outward exchange) by the row of
+  // its cell, [0] = 1: values sent across such a wall go scaled, readers of a block on
+  // this rank scale their sums
+  DvceArray1D<Real> vgd_wss;
+  DvceArray2D<int> vgd_wsc;    // (row, 0..2): m, k, j of its own cell in the band
+  struct ScWallS {
+    bool on = false;
+    int wb = 0;
+    DvceArray1D<Real> s;
+    DvceArray4D<int> sl;
+    DvceArray3D<int> gs;
+    Kokkos::View<int8_t ****, LayoutWrapper, DevMemSpace> br;   // (ScMrTab::c)
+    //! the factor of direction d of band cell (kk, jj) of block m, whose image is cell
+    //! (k, j) of block b on this rank
+    KOKKOS_INLINE_FUNCTION
+    Real operator()(const int m, const int kk, const int jj, const int d, const int b,
+                    const int k, const int j) const {
+      const int q = gs(m,kk,jj);
+      return (q >= 0 && br(m,kk,jj,d) != 0) ? s(sl(b,k - wb,j - wb,q)) : 1.0;
+    }
+    //! the row of direction d of own cell (k, j) of block m for a reader across the low
+    //! (-1) or high (1) theta wall t, phi wall p (0: not across); ph: phi walls turn too
+    KOKKOS_INLINE_FUNCTION
+    int Row(const int m, const int k, const int j, const int d, const int t, const int p,
+            const bool ph) const {
+      if ((t == 0 && (p == 0 || !ph)) || (t != 0 && p != 0 && ph) ||
+          br(m,k,j,d) == 0) {
+        return 0;
+      }
+      return sl(m,k - wb,j - wb,(t != 0) ? (t > 0 ? 1 : 0) : (p > 0 ? 3 : 2));
+    }
+  };
+  ScWallS ScWallSc() const {
+    ScWallS w;
+    w.on = vgd_wf.on && vgd_wf.sl.is_allocated();
+    w.wb = vgd_w;
+    w.s = vgd_wss;
+    w.sl = vgd_wf.sl;
+    w.gs = vgd_wf.gs;
+    w.br = vgd_mrt.c;
+    return w;
+  }
+  void ScWallScale(const int i);
+  DvceArray2D<int> vgd_gbsw;   // (raw band's send entry, 0..1): the walls t, p it crosses
   DvceArray3D<int> vgd_wsl;    // (m, k, j): slot of a wall cell (ScWallUp), else 0
   DvceArray3D<int> vgd_wslw;   // w3's: fixed rays, an all-exact wall cell reads row 0
   DvceArray1D<int> vgd_wsl_l;   // (slot - 1): the wall cell's (m c3 + k) c2 + j
@@ -1431,6 +1476,7 @@ class RadiationVet {
   // mask set (direction set, cut, depth) and reused: gather pack, MPI, scatter
   struct ScHlEntry {
     DvceArray1D<int> sl;          // (ns): packed band address of each sent value
+    DvceArray1D<int> sf;          // (ns): its row of vgd_wss (a wall's factor)
     DvceArray1D<int> dl, sr;      // (nr): packed band address, compact source position
     DvceArray1D<int> dw, sw;      // (nw), (nt nw): wall_interp ghosts: address, sources
     std::vector<int> sp, rp;      // (np + 1): partner bounds of the compact messages
@@ -1443,6 +1489,12 @@ class RadiationVet {
     // vet_gd_halo_exact: only the values the sweep reads (sr / sw = -1: written 0)
     bool exact = false;
   };
+  void ScWallRows(ScHlEntry &E, const int ns) {   // (its sf, at least ns)
+    if (E.sf.extent_int(0) < ns) {
+      vgd_hl_bytes += sizeof(int)*(ns - E.sf.extent(0));
+      Kokkos::realloc(E.sf, ns);
+    }
+  }
   static constexpr int vgd_hl_mb = 4096;   // MB per rank: budget of the halo lists
   // the shell kernel runs over the (m, k, j, d) of the pass's branch only (ScSweep)
   DvceArray1D<int> vgd_shl[2];
@@ -1658,7 +1710,7 @@ class RadiationVet {
     // ScWallFac: the ghosts' side, the cells (m, k, j, side), their sums (cell, 2, n)
     std::vector<int> gs, fc;
     std::vector<double> fa;
-    bool fon = false;
+    bool fon = false, fph = false;
     int nwall = 0, nexact = 0, nmap = 0, nphx = 0;   // nphx: inexact phi-only wall maps
     int nthx = 0;                                     // nthx: theta-only wall maps
   };

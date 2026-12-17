@@ -31,6 +31,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   auto dir_ = vgd_dir;
   auto cnt_ = vray_cnt;
   auto mr_ = vgd_mrt;
+  const ScWallS wS_ = ScWallSc();
   auto x1f_ = vgd_x1f;
   auto lcv_ = vgd_lcv;   // (each block's first swept shell, ScCutSet)
   auto fi_ = vgd_x1fi;   // (the finer sides of 1:2 x1 interfaces)

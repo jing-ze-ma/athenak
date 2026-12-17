@@ -575,6 +575,7 @@ void RadiationVet::ScWallFlux(const std::vector<double> &d, const std::vector<ch
     }
   }
   H.fon = tw || pw;
+  H.fph = pw;
   H.fc.clear();
   std::vector<int> fj;
   for (int m = 0; m < nmb && (tw || pw); ++m) {
@@ -771,8 +772,18 @@ void RadiationVet::ScWallUp(ScWallTab<int16_t> &m3, ScWallTab<Real> &w3,
     vgd_wf.sl = Kokkos::create_mirror_view_and_copy(DevMemSpace(), sh);
     vgd_wf.gs = Kokkos::create_mirror_view_and_copy(DevMemSpace(), gh);
     vgd_wf.a = Kokkos::create_mirror_view_and_copy(DevMemSpace(), ah);
+    HostArray2D<int> ch("vet_vgd_wsc", nc + 1, 3);
+    for (int c = 0; c < nc; ++c) {
+      ch(c+1,0) = H.fc[4*c];
+      ch(c+1,1) = H.fc[4*c+1] + vgd_w;
+      ch(c+1,2) = H.fc[4*c+2] + vgd_w;
+    }
+    vgd_wsc = Kokkos::create_mirror_view_and_copy(DevMemSpace(), ch);
+    vgd_wss = DvceArray1D<Real>("vet_vgd_wss", nc + 1);
+    Kokkos::deep_copy(vgd_wss, 1.0);
   }
   vgd_wf.on = H.fon;
+  vgd_wf.ph = H.fph;
   if (sync) {ex.fence();}
 }
 

@@ -22,6 +22,7 @@
 #include "athena.hpp"
 #include "mesh/mesh.hpp"
 #include "rad_vet/rad_vet.hpp"
+#include "rad_vet/closure/rad_vet_moments.hpp"
 #include "rad_vet/closure/rays/sc_segment.hpp"
 #include "rad_vet/closure/rays/sc_ray.hpp"
 #include "rad_vet/closure/rays/sc_halo.hpp"
@@ -33,6 +34,27 @@
 namespace radvet {
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScWallScale
+//! \brief the factors of shell i's wall cells (ScWallFac) from their intensities, all
+//! directions swept; the swept level's blocks (the others' rows are not read)
+
+void RadiationVet::ScWallScale(const int i) {
+  const int nc = vgd_wss.extent_int(0);
+  if (nc < 2) {return;}
+  auto s_ = vgd_wss;
+  auto c_ = vgd_wsc;
+  auto xl_ = vgd_x1f;
+  const int hlv = (vgd_nb1 > 1) ? vgd_hlv : -1;
+  const ScRag vi = vgd_i;
+  const ScWallFac wf = vgd_wf;
+  Kokkos::parallel_for("vet_vgd_wall_s", Kokkos::RangePolicy<>(vgd_cur, 1, nc),
+  KOKKOS_LAMBDA(const int c) {
+    if (hlv >= 0 && (xl_(c_(c,0)) >> 3) != hlv) {return;}
+    s_(c) = wf.Scale(c, ScDirRow(vi, c_(c,0), c_(c,1), c_(c,2), i));
+  });
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScHalo
 //! \brief fill the lateral band (vgd_w cells) of a(m, v, k, j, i), v in [0, nv), i in
 //! [i0, i1], from the 8 lateral neighbours' interiors: local ones copied directly (read
@@ -42,6 +64,10 @@ namespace radvet {
 template <class V>
 void RadiationVet::ScHalo(V &a, const int nv, const int i0, const int i1, const int ws,
                           const bool mapd) {
+  // (outward light: the factors of the walls that turn the set, read by on-rank readers
+  // of the next shell and by the packs below)
+  const bool wsc = mapd && vgd_wf.on && !vgd_hinw && nv == vgd_n && i0 == i1;
+  if (wsc) {ScWallScale(i0);}
   // vet_gd_band_global: every band position within depth ws from its owner's interior
   // (global-cell lists, sph2.inc); no direction re-indexing at the full sphere's walls
   if (vgd_gband || vgd_raw) {
@@ -52,6 +78,9 @@ void RadiationVet::ScHalo(V &a, const int nv, const int i0, const int i1, const 
         (vgd_nb1 == 1 || (i0 >= id.is && i0 <= id.ie) || (vgd_lvgate && vgd_gbmk))) {
       ScGbHaloC(a, i0, ws);
       return;
+    }
+    if (wsc && vgd_hmpi) {
+      ScFatal("vet_gd_wall_flux: not with the raw band's dense lists");
     }
     ScCsHalo(a, nv, i0, i1, !(vgd_raw && mapd), ws);
     return;
@@ -83,6 +112,10 @@ void RadiationVet::ScHalo(V &a, const int nv, const int i0, const int i1, const 
                      (vgd_nb1 == 1 || (i0 >= indcs.is && i0 <= indcs.ie));
   // true when the compact halo's list path wrote the band itself
   bool done = false;
+  const ScWallS wS = ScWallSc();
+  const bool wo = wsc && wS.on, wph = vgd_wf.ph;
+  const int nb2m = vgd_nb2, nb3m = vgd_nb3;
+  auto lx_ = vgd_lxy;
   if (hcomp) {done = ScHaloCompact(a, nv, i0, ws);}
   if (!hcomp) {
   par_for("vet_vgd_halo", vgd_cur, 0, nmb1, 0, 7, 0, mx - 1,
@@ -119,7 +152,12 @@ void RadiationVet::ScHalo(V &a, const int nv, const int i0, const int i1, const 
       const int ks2 = (nx3 == 1) ? w : (((dk > 0) ? (w + nx3 - ws) : w) + kk);
       const int jsrc = (pl == 0) ? (js2 + jj)
                        : ((pl == 1) ? (w + ws - 1 - jj) : (w + nx2 - 1 - jj));
-      sb_(static_cast<size_t>(so_(ws,8*m + o))*nvi + t) = a_(m,v,ks2,jsrc,i);
+      Real x = a_(m,v,ks2,jsrc,i);
+      if (wo) {
+        x *= wS.s(wS.Row(m, ks2, jsrc, v, ScWallX(lx_(m,0), dj, nb2m),
+                         ScWallX(lx_(m,1), dk, nb3m), wph));
+      }
+      sb_(static_cast<size_t>(so_(ws,8*m + o))*nvi + t) = x;
     }
   });
   }  // !hcomp
@@ -500,6 +538,12 @@ bool RadiationVet::ScHlBuild(const int e, const int i, const bool inw, const int
   auto sr_ = E.sr;
   auto dw_ = E.dw;
   auto sw_ = E.sw;
+  const ScWallS wS = ScWallSc();
+  const bool wo = wS.on && !inw, wph = vgd_wf.ph;
+  const int nb2m = vgd_nb2, nb3m = vgd_nb3;
+  auto lx_ = vgd_lxy;
+  if (wo) {ScWallRows(E, ns);}
+  auto sf_ = E.sf;
   // (2) the send list (compact pack addresses)
   par_for("vet_vgd_hl_slist", vgd_cur, 0, nmb1, 0, 7, 0, mx - 1,
   KOKKOS_LAMBDA(const int m, const int o, const int t) {
@@ -518,6 +562,10 @@ bool RadiationVet::ScHlBuild(const int e, const int i, const bool inw, const int
     const int js2 = (dj > 0) ? (w + nx2 - ws) : w;
     const int ks2 = (dk > 0) ? (w + nx3 - ws) : w;
     sl_(fs_(q)) = ((m*nv + v)*c3 + ks2 + kk)*c2 + js2 + jj;
+    if (wo) {
+      sf_(fs_(q)) = wS.Row(m, ks2 + kk, js2 + jj, v, ScWallX(lx_(m,0), dj, nb2m),
+                           ScWallX(lx_(m,1), dk, nb3m), wph);
+    }
   });
   // (3) the receive lists
   par_for("vet_vgd_hl_rlist", vgd_cur, 0, nmb1, 0, 7, 0, mx - 1,
@@ -660,6 +708,9 @@ bool RadiationVet::ScHlBegin(V &a, const int nv, const int i0, const int ws) {
     const ScHlEntry &X = xe ? vgd_hxe[ex] : vgd_hle[ex];
     auto sl_ = X.sl;
     const int c2_ = c2, c3_ = c3, nv_ = nv;
+    const bool wo = vgd_wf.on && vgd_wf.sl.is_allocated() && !inw;
+    auto sf_ = X.sf;
+    auto ws_ = vgd_wss;
 #if defined(KOKKOS_ENABLE_CUDA) || defined(KOKKOS_ENABLE_HIP)
     // vet_gd_halo_ipc: node-local and GPU-driven: wait for the partners' acks of this
     // parity, gather my values into their receive buffers, set their arrival flags,
@@ -715,7 +766,7 @@ bool RadiationVet::ScHlBegin(V &a, const int nv, const int i0, const int ws) {
             ScBandAt(ad, c2_, c3_, nv_, m, v, kb, jb);
             Real *dst = reinterpret_cast<Real *>(prb(p)) + par*phalf(p) + doi.v[p] +
                         (c - spi.v[p]);
-            *dst = a_(m,v,kb,jb,i);
+            *dst = wo ? Real(a_(m,v,kb,jb,i)*ws_(sf_(c))) : Real(a_(m,v,kb,jb,i));
           }
 #if defined(__CUDA_ARCH__)
           __threadfence_system();
@@ -759,7 +810,7 @@ bool RadiationVet::ScHlBegin(V &a, const int nv, const int i0, const int ws) {
           ScBandAt(ad, c2_, c3_, nv_, m, v, kb, jb);
           Real *dst = reinterpret_cast<Real *>(prb(p)) + par*phalf(p) + doi.v[p] +
                       (c - spi.v[p]);
-          *dst = a_(m,v,kb,jb,i);
+          *dst = wo ? Real(a_(m,v,kb,jb,i)*ws_(sf_(c))) : Real(a_(m,v,kb,jb,i));
         });
       }
       // band-ring copies for this hook: after the pack that reads the slabs, before
@@ -790,7 +841,7 @@ bool RadiationVet::ScHlBegin(V &a, const int nv, const int i0, const int ws) {
         int ad = sl_(c);
         int m, v, kb, jb;
         ScBandAt(ad, c2_, c3_, nv_, m, v, kb, jb);
-        csb_(c) = a_(m,v,kb,jb,i);
+        csb_(c) = wo ? Real(a_(m,v,kb,jb,i)*ws_(sf_(c))) : Real(a_(m,v,kb,jb,i));
       });
     }
     const std::vector<int> &sp = X.sp, &rp_ = X.rp;
@@ -1022,6 +1073,10 @@ bool RadiationVet::ScHaloCompact(V &a, const int nv, const int i0, const int ws)
   vgd_hlast = slot;
   auto fs_ = vgd_hfs[slot];
   auto fr_ = vgd_hfr[slot];
+  const ScWallS wS = ScWallSc();
+  const bool wo = wS.on && !inw, wph = vgd_wf.ph;
+  const int nb2m = vgd_nb2, nb3m = vgd_nb3;
+  auto lx_ = vgd_lxy;
   // (3) compact pack
   par_for("vet_vgd_hc_pack", vgd_cur, 0, nmb1, 0, 7, 0, mx - 1,
   KOKKOS_LAMBDA(const int m, const int o, const int t) {
@@ -1039,7 +1094,12 @@ bool RadiationVet::ScHaloCompact(V &a, const int nv, const int i0, const int ws)
     const int jj = r1 - kk*jn;
     const int js2 = (dj > 0) ? (w + nx2 - ws) : w;
     const int ks2 = (dk > 0) ? (w + nx3 - ws) : w;
-    csb_(fs_(q)) = a_(m,v,ks2+kk,js2+jj,i);
+    Real x = a_(m,v,ks2+kk,js2+jj,i);
+    if (wo) {
+      x *= wS.s(wS.Row(m, ks2 + kk, js2 + jj, v, ScWallX(lx_(m,0), dj, nb2m),
+                       ScWallX(lx_(m,1), dk, nb3m), wph));
+    }
+    csb_(fs_(q)) = x;
   });
   vgd_cur.fence();
   std::vector<int> sp(np + 1), rp_(np + 1);
