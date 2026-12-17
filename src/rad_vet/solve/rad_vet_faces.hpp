@@ -1551,6 +1551,10 @@ Real FaceFluxBody(const SA &x, const int e, const int dn, const int m,
   if (al != 0.0) f += al*x.w(m,e,kl,jl,il);
   if (ar != 0.0) f += ar*x.w(m,e,k,j,i);
   if (with_source) f += FaceSource(x, dir, m, k, j, i, phi, pp);
+  // (the central form, not split: the rays' flux above c J too)
+  if (with_source && x.stp && x.xq < 0 && !x.hi && !IsBoundaryFace(x, dir, m, k, j, i)) {
+    f += FaceInRest(x, dir, m, k, j, i);
+  }
   return f;
 }
 
