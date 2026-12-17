@@ -30,8 +30,10 @@ shift, about one cell, crosses the sides of cells on the face without gas, half 
 - **Volumes.** The lengths times areas of the stems in a cell add up to g V, g within about 20 % of 1. The rays
   take chi/g, and J is the booked light over g V. Then in - out = chi V (S - J) holds exactly. g is made
   once per table and kind of shell (the radii over the centre's alike), with unit light.
-- **The rest of the way** lies in the lower of the two shells in both passes, so a ray and its reverse cross the
-  same faces and uniform light has no flux.
+- **The rest of the way** lies in the upper of the two shells in both passes, so a ray and its reverse cross the
+  same faces. Inward light crosses down at the reader's stem; outward light crosses up at the donor's stem's
+  end. All shares of a reader end in the same cell, so their ways are summed along each row and column before
+  they are booked.
 - **Source.** S is linear in r inside a cell, from the face value (`ScCellFaceS`, as `ray_slope`) to the centre.
   The cell's J is S plus the mean of I - S, so the E row keeps its own emission.
 - **First shell of a pass.** The general kernel gives the light at the centre; the books take the light at the
@@ -46,8 +48,8 @@ shift, about one cell, crosses the sides of cells on the face without gas, half 
 The wall's map (`vet_gd_wall_flux`) keeps the light at the wall, not that of each cell by the areas of its
 readers. The balance of the wall rows was off by 1 % on a 16-cell wedge, and E by up to 30 % there. So
 (`ScBkWall`) the outward light that a cell sends through such a wall takes the factor with which all that its
-rays gave is taken. Rays that cross such a wall do not walk: their half chords stay in their own cells, so
-that given and taken light meet in the same cell.
+rays gave is taken. A donor's ray that crosses such a wall does not walk: its half chord stays in its own cell,
+so that given and taken light meet in the same cell. The readers' stems walk.
 
 ## 4. What the moment side takes
 
