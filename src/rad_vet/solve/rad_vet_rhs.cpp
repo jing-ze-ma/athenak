@@ -357,6 +357,8 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
     MlatMean(CLW_JV + 1);
   }
   if (!bud) return;
+  MlatMean(CLW_SE);
+  if (x.feedback) MlatMean(CLW_SG);
   // an empty cell (no energy, no flux): its rows at 1e-12 of the largest scale
   auto w = cln_w;
   Real smax[2] = {0.0, 0.0};
