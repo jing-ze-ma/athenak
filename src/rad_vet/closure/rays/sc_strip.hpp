@@ -22,6 +22,7 @@ namespace radvet {
 //! S = s + sum_a [d_a q_a + b_a (1/12 - q_a^2)], q_a in [-1/2, 1/2]
 struct ScStripCell {
   Real c, s, x, j, k, bx = 0.0, bj = 0.0, bk = 0.0;
+  Real q = 0.0, g = 0.0, gx = 0.0, gj = 0.0, gk = 0.0;   // 1/(c dt), the old light's line
 };
 
 //! a neighbour of a cell across one face: its source, the distance of the two centres,
@@ -80,13 +81,17 @@ Real ScStripLow(const Real d, const Real b) {
 
 //----------------------------------------------------------------------------------------
 //! \fn ScStripSeg
-//! \brief I through depth h, S(x) = a + (b - a) x + c x (1 - x) along it; mean: the mean
-//! of I, from the same weights: I_in - I_out = h (mean - mean S) to round-off; the
-//! weights of I, a, b, c are >= 0
+//! \brief I through length l of extinction chi (h = chi l), S(x) = a + (b - a) x + c x (1
+//! - x) along it, and the time term q (g - mean I), q = 1/(c dt), g the old light there:
+//! spread evenly over the length, so that what leaves belongs to the NEW mean and the
+//! scheme in time keeps its order (from the old light's own line the operator changes
+//! with dt: first order, or worse, at a fixed grid).  mean: the mean of I: I_in - I_out =
+//! h (mean - mean S) + q l (mean - g) to round-off.  Light that would leave below 0 (steps
+//! under half a cell) leaves as 0, the mean from the same balance
 
 KOKKOS_INLINE_FUNCTION
-Real ScStripSeg(const Real h, const Real iv, const Real a, const Real b, const Real c,
-                Real &mean) {
+Real ScStripSeg(const Real h, const Real ql, const Real g, const Real iv, const Real a,
+                const Real b, const Real c, Real &mean) {
   // e^-h, (1 - e)/h, (1 - w0)/h, 1/2 - w1; int x (1 - x) e^(-h (1 - x)) dx
   Real e, w0, w1, b1, w2;
   if (h < 0.3) {
@@ -105,7 +110,15 @@ Real ScStripSeg(const Real h, const Real iv, const Real a, const Real b, const R
     w2 = ((1.0 + e) - 2.0*w0)/(h*h);
   }
   mean = iv*w0 + a*fmax(0.5 - w0 + w1, 0.0) + b*b1 + c*(1.0/6.0 - w2);
-  return iv*e + h*(a*fmax(w0 - w1, 0.0) + b*w1 + c*w2);
+  const Real o = iv*e + h*(a*fmax(w0 - w1, 0.0) + b*w1 + c*w2);
+  if (!(ql > 0.0)) {return o;}
+  const Real k = ql*(g - mean)/(1.0 + ql*w1);   // (the time term over the length)
+  if (o + k*w0 < 0.0) {
+    mean = g + o/(w0*ql);
+    return 0.0;
+  }
+  mean += k*w1;
+  return o + k*w0;
 }
 
 //! a strip's path through a shell, t from 0 to 1 over its length len: fj, fk the side
@@ -191,7 +204,13 @@ void ScStripWalk(ScStripRay *a, const int n, const ScStripPath *path, const FC &
         const Real c = dt*dt*(q.bx*xm*xm + q.bj*g.fj*g.fj + q.bk*g.fk*g.fk - q.x*g.xc);
         const Real l = g.len*dt;
         Real av;
-        r.i = ScStripSeg(q.c*l, r.i, ScPos(sv(t)), ScPos(sv(te)), c, av);
+        Real go = 0.0;   // (the old light at the piece's middle)
+        if (q.q > 0.0) {
+          const Real tm = 0.5*(t + te), xx = g.xa + tm*(g.xb + tm*g.xc);
+          go = ScPos(q.g + xx*q.gx + fmin(fmax(yc + g.fj*tm, -0.5), 0.5)*q.gj +
+                     fmin(fmax(zc + g.fk*tm, -0.5), 0.5)*q.gk);
+        }
+        r.i = ScStripSeg(q.c*l, q.q*l, go, r.i, ScPos(sv(t)), ScPos(sv(te)), c, av);
         in += r.w*l*av;   // (NaN stays)
         ln += r.w*l;
         r.t = te;

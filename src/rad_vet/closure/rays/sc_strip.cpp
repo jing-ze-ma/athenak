@@ -104,7 +104,7 @@ void RadiationVet::ScStripAlloc() {
     vgd_str = DvceArray5D<Real>(Kokkos::view_alloc(Kokkos::WithoutInitializing,
                                                    "vet_strip_rec"),
                                 nmb, np, nx3 + 2*vgd_w, nx2 + 2*vgd_w,
-                                cln_strip_par ? 8 : 5);
+                                cln_strip_par ? 13 : 10);
   }
   if (vgd_stp.extent_int(0) == 2*nmb && vgd_stp.extent_int(1) == n) {return;}
   RV_REALLOC(vgd_stp, 2*nmb, n, 3, nx3, nx2);
@@ -148,6 +148,9 @@ void RadiationVet::ScStripSweep() {
   const Real tq = hold ? 1.0e8*pm->mb_indcs.nx1/
                          (pmy_pack->pmb->mb_size.h_view(0).x1max -
                           pmy_pack->pmb->mb_size.h_view(0).x1min) : tdk.q;
+  // (the record: chi, S, its line | its bends | q, G, its line)
+  const bool td = (tq > 0.0) && !hold;
+  const int nt = par ? 8 : 5;
   // the x1 ends: a bath, the emission, beams, x1 periodic (the face S, then the other
   // end's exit plane), as the plain sweep's
   const bool emi = VetBcEmit() && ibc_x1min != VET_IBC_REFLECT;
@@ -387,6 +390,13 @@ void RadiationVet::ScStripSweep() {
               rc(m,h,kk,jj,6) = u.bj;
               rc(m,h,kk,jj,7) = u.bk;
             }
+            if (td) {
+              rc(m,h,kk,jj,nt) = u.q;
+              rc(m,h,kk,jj,nt+1) = u.g;
+              rc(m,h,kk,jj,nt+2) = u.gx;
+              rc(m,h,kk,jj,nt+3) = u.gj;
+              rc(m,h,kk,jj,nt+4) = u.gk;
+            }
           };
           const ScStripAt a = own(m, kk, jj);
           if (!a.in) {   // (no cell: dark and clear)
@@ -398,7 +408,7 @@ void RadiationVet::ScStripSweep() {
             g = exp(ScLnGam(nx, ny, nz, cl(m,0,kk,jj,1), cl(m,1,kk,jj,1),
                             cl(m,2,kk,jj,1)));
           }
-          const Real c = cl(m,0,kk,jj,0)*g, c1 = c + tq;
+          const Real c = cl(m,0,kk,jj,0)*g, c1 = c + (hold ? tq : 0.0);
           const Real f = 1.0/SQR(SQR(g));
           ScStripCell u{c1, cl(m,1,kk,jj,0)*f, f*cl(m,2,kk,jj,0), f*cl(m,3,kk,jj,0),
                         f*cl(m,4,kk,jj,0), f*cl(m,5,kk,jj,0), f*cl(m,6,kk,jj,0),
@@ -407,9 +417,8 @@ void RadiationVet::ScStripSweep() {
             put(u);
             return;
           }
-          // implicit in time: chi + q, (chi S + q G)/(chi + q), G the old light of
-          // the cell (its mean; not swept then: S), with limited slopes too: flat
-          // it is first order once c dt is a cell or less
+          // implicit in time: q (G - I), G the old light of the cell (its mean; not swept
+          // then: S) with limited slopes; hold: the light is G's line itself
           auto old = [&](const int k1, const int j1, int ii, Real &v) {
             const ScStripAt b = own(m, k1, j1);
             int mb = b.m;
@@ -425,23 +434,30 @@ void RadiationVet::ScStripSweep() {
             v = u0;
             return true;
           };
-          Real g0 = u.s, l = 0.0, r = 0.0;
-          const Real p = c/c1, qq = tq/c1;
+          Real g0 = u.s, l = 0.0, r = 0.0, gs[3] = {u.x, u.j, u.k};
           if (old(kk, jj, i, g0)) {
             auto mc = [&](const bool lo, const bool hi) {
               return (lo && hi) ? ScStripMc(l, g0, r) : 0.0;
             };
             bool lo = old(kk, jj, i-1, l), hi = old(kk, jj, i+1, r);
-            u.x = p*u.x + qq*mc(lo, hi);
+            gs[0] = mc(lo, hi);
             lo = old(kk, jj-1, i, l);
             hi = old(kk, jj+1, i, r);
-            u.j = p*u.j + qq*mc(lo, hi);
+            gs[1] = mc(lo, hi);
             lo = thr && old(kk-1, jj, i, l);
             hi = thr && old(kk+1, jj, i, r);
-            u.k = p*u.k + qq*mc(lo, hi);
+            gs[2] = mc(lo, hi);
           }
-          u.s = p*u.s + qq*g0;
-          u.bx *= p, u.bj *= p, u.bk *= p;   // (the old light: its line)
+          if (td) {
+            u.q = tq;
+            u.g = g0;
+            u.gx = gs[0], u.gj = gs[1], u.gk = gs[2];
+          } else {
+            const Real p = c/c1, qq = tq/c1;
+            u.s = p*u.s + qq*g0;
+            u.x = p*u.x + qq*gs[0], u.j = p*u.j + qq*gs[1], u.k = p*u.k + qq*gs[2];
+            u.bx *= p, u.bj *= p, u.bk *= p;
+          }
           put(u);
         });
         Kokkos::deep_copy(DevExeSpace(), sm, 0);
@@ -503,6 +519,13 @@ void RadiationVet::ScStripSweep() {
                 u.bx = rc(m,h,kk,jj,5);
                 u.bj = rc(m,h,kk,jj,6);
                 u.bk = rc(m,h,kk,jj,7);
+              }
+              if (td) {
+                u.q = rc(m,h,kk,jj,nt);
+                u.g = rc(m,h,kk,jj,nt+1);
+                u.gx = rc(m,h,kk,jj,nt+2);
+                u.gj = rc(m,h,kk,jj,nt+3);
+                u.gk = rc(m,h,kk,jj,nt+4);
               }
               return u;
             },

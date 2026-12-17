@@ -130,7 +130,9 @@ void RadiationVet::ScStripShells() {
   // arrays of one shell: sums (0 length x I, 1 length, 2..5 light out by the side e in
   // the sense s at 2 + 2 e + (s > 0)), cell means, far light, the cells as a direction
   // sees them, the paths' scale; of all shells: the turned light per row of T's lists
-  const int nr = par ? 8 : 5;
+  // (the record: chi, S, its line | its bends | q, G, its line)
+  const bool td = (tq > 0.0) && !hold;
+  const int nt = par ? 8 : 5, nr = nt + 5;
   if (vgd_shs.extent_int(0) != nmb || vgd_shs.extent_int(1) != n) {
     vgd_shs = DvceArray5D<int64_t>("vet_stsh_sum", nmb, n, 6, nx3 + 2, nx2 + 2);
     vgd_shm = DvceArray5D<Real>("vet_stsh_buf", nmb, n, 3, nx3, nx2);
@@ -343,6 +345,13 @@ void RadiationVet::ScStripShells() {
                     u.bj = rc(m,d,kk,jj,6);
                     u.bk = rc(m,d,kk,jj,7);
                   }
+                  if (td) {
+                    u.q = rc(m,d,kk,jj,nt);
+                    u.g = rc(m,d,kk,jj,nt+1);
+                    u.gx = rc(m,d,kk,jj,nt+2);
+                    u.gj = rc(m,d,kk,jj,nt+3);
+                    u.gk = rc(m,d,kk,jj,nt+4);
+                  }
                   return u;
                 },
                 [&](const int kk, const int jj, const Real v, const Real ln) {
@@ -465,9 +474,9 @@ void RadiationVet::ScStripShells() {
             g = exp(ScLnGam(dir_(d,0), dir_(d,1), dir_(d,2), cl(m,8,k,j,0), cl(m,9,k,j,0),
                             cl(m,10,k,j,0)));
           }
-          const Real c = cl(m,0,k,j,0)*g, c1 = c + ((cl(m,0,k,j,0) > 0.0) ? tq : 0.0);
+          const Real c = cl(m,0,k,j,0)*g, c1 = c + ((hold && c > 0.0) ? tq : 0.0);
           const Real f = 1.0/SQR(SQR(g));
-          Real u[8];
+          Real u[13] = {0.0};
           u[0] = c1;
           for (int e = 1; e < 8; ++e) {u[e] = f*cl(m,e,k,j,0);}
           auto old = [&](const int kk, const int jj, int ii, Real &v) {
@@ -491,21 +500,29 @@ void RadiationVet::ScStripShells() {
             if (is_on) {v = z;}
             return is_on;
           };
-          Real g0 = u[1], a = 0.0, b = 0.0;
+          Real g0 = u[1], gs[3] = {u[2], u[3], u[4]}, a = 0.0, b = 0.0;
           if (tq > 0.0 && c1 > 0.0) {
-            const Real p = c/c1, qq = tq/c1;
             if (old(k, j, i, g0)) {
               const int dk[3] = {0, 0, 1}, dj[3] = {0, 1, 0}, di[3] = {1, 0, 0};
               for (int e = 0; e < 3; ++e) {
                 const bool lo = old(k - dk[e], j - dj[e], i - di[e], a);
                 const bool hi = old(k + dk[e], j + dj[e], i + di[e], b);
-                u[2+e] = p*u[2+e] + ((lo && hi) ? qq*ScStripLine(g0, 1.0,
-                             ScStripNb{a, 1.0, 0.0, true}, ScStripNb{b, 1.0, 0.0, true},
-                             false) : 0.0);
+                gs[e] = (lo && hi) ? ScStripLine(g0, 1.0, ScStripNb{a, 1.0, 0.0, true},
+                                                 ScStripNb{b, 1.0, 0.0, true}, false) : 0.0;
+              }
+            }
+            if (td) {
+              u[nt] = tq;
+              u[nt+1] = g0;
+              for (int e = 0; e < 3; ++e) {u[nt+2+e] = gs[e];}
+            } else {
+              const Real p = c/c1, qq = tq/c1;
+              u[1] = p*u[1] + qq*g0;
+              for (int e = 0; e < 3; ++e) {
+                u[2+e] = p*u[2+e] + qq*gs[e];
                 u[5+e] *= p;
               }
             }
-            u[1] = p*u[1] + qq*g0;
           }
           // (chi times the paths' scale: the walk reads nothing else of the cell)
           Real z = 0.0;
@@ -514,7 +531,10 @@ void RadiationVet::ScStripShells() {
               z += wt*zs(z0+a.b,e,a.k-wb,a.j-wb);
             });
           }
-          if (z > 0.0) {u[0] *= z;}
+          if (z > 0.0) {
+            u[0] *= z;
+            u[nt] *= td ? z : 1.0;
+          }
           for (int e = 0; e < nr; ++e) {rc(m,d,k,j,e) = u[e];}
         });
         Kokkos::deep_copy(DevExeSpace(), sm, 0);
