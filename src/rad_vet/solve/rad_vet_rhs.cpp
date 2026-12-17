@@ -331,7 +331,8 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
         const int kf = k + sd*(n == 2), jf = j + sd*(n == 1), iff = i + sd*(n == 0);
         const auto &f = x.fc[n];
         fl += DivW(x, n, m, k, j, i, sd)*(IsBoundaryFace(x, n, m, kf, jf, iff) ?
-              cs : fmax(fabs(f(m,CLF_G,kf,jf,iff)), x.c*f(m,CLF_TH,kf,jf,iff)*eo));
+              cs : fmax(fabs(f(m,CLF_G,kf,jf,iff)),
+                        x.c*FaceTheta(x, n, m, kf, jf, iff, true)*eo));
       }
     }
     x.w(m,CLW_SE,k,j,i) = eo + xc + x.h*fl;

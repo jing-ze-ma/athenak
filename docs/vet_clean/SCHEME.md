@@ -428,21 +428,18 @@ F_v = \theta\,\bigl(F_v^n + \text{the terms of this step}\bigr),\qquad
 \theta = \frac{1}{1 + c\,h\,\chi_f},
 $$
 
-with $h$ the length of the stage. No real flux exceeds $cE$, and the code cuts $F_v^n$ there.
+with $h$ the length of the stage. No real flux exceeds $cE$. Where $|F_v|$ would exceed $cE$ of the
+donor cell, $\theta$ is lowered to $cE/|F_v^n + \text{the terms}|$, as if the face absorbed more, so
+$|F_v| = cE$ (`FluxCeiling`). The memory and the gradient shrink alike, so a steady flux there is $cE$
+at every time step, and the solver's matrix keeps its signs. The bound changes the energy flux only,
+not the gas's drag or force. (Until 12-17 the cut acted on $F_v^n$ alone. Where it acted step after
+step the steady state itself depended on $\Delta t$: 1e-3 of $E$ in the cells at an inner wall, first
+order in time; now 1e-14.)
 
-**Known limit.** $F_v$ is only one part of the face's flux and may exceed $cE$ where $0 < w < 1$. Where
-the cut acts step after step it removes a piece of size $\Delta t$ each time, and the step falls to
-first order in time at those faces: in a test built for it the order of $E$ sank from 1.8 to 1.4 as
-the steps got finer. A form without the cut kept the second order there, but the first step of a
-star with large random density steps from cell to cell (test `flux_cone`) did not converge with it,
-so it is not in this version.
+**Thin gas.** A settled shell of 0.025 optical depths per cell converges at 2.1 to 2.2 in $E$ for
+$c\,\Delta t/\Delta r$ from 64 to 8 (`order_thin_shell`). Shortly after a pulse of light the order is lower.
 
-**Thin gas.** Where a cell is very thin (0.025 optical depths), the measured order of $E$ in time is
-below 2 at every step size tested: 0.2 to 1.7 in a spherical shell. The cause is not yet known. The
-same shell gives 1.93 to 2.08 at 1 optical depth per cell, and 1.84 to 1.93 at 20 for
-$c\,\Delta t/\Delta r \ge 1$.
-
-Apart from these two limits, the order-in-time tests of the suite give second order. In space it holds where the gas is
+The order-in-time tests of the suite give second order. In space it holds where the gas is
 optically thick, which is where a star's structure is set. In thin gas a ray enters a cell with the mean intensity over the
 part of the upwind shell that the cell covers, and this footprint sets the order.
 

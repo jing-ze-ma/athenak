@@ -166,6 +166,44 @@ void RadiationVet::FaceCoefficients(const bool fop) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::FluxCeiling
+//! \brief the telegraph branch of a face carries at most c E.  Its flux is
+//! F = theta G, G = F^n - h c^2 div P, theta = 1/(1 + h c chi_f), |F^n| <= c E
+//! (MemoryUpwind); where |F| would exceed c E of the donor cell, theta is lowered to
+//! c E/|G| (more absorption in the face), so |F| = c E.  Both parts of G shrink alike: a
+//! steady flux there is c E at any step (the cut of F^n alone left theta c E +
+//! (1 - theta) F_s), and the signs of the matrix hold.  E, P: the iterate's; the light
+//! the gas carries and emits into F, O(v/c), is not in G
+
+void RadiationVet::FluxCeiling() {
+  if (cln_mem_cut) return;
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int nmb1 = pmy_pack->nmb_thispack - 1;
+  GhostFill(cln_w, CLW_EK, 1, 0, 1);
+  CsLateralStress(CLW_EK);
+  const SolveArgs *px = DevArgs(MakeArgs(), 0);
+  const Real hc = dt_sub*c_light;
+  for (int dir = 0; dir < 3; ++dir) {
+    if (dir == 1 && !pmy_pack->pmesh->multi_d) continue;
+    if (dir == 2 && !pmy_pack->pmesh->three_d) continue;
+    auto fc = (dir == 0) ? cln_fc1 : ((dir == 1) ? cln_fc2 : cln_fc3);
+    const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
+    par_for("cln_fceil", DevExeSpace(), 0, nmb1, id.ks, id.ke+dk, id.js, id.je+dj, id.is,
+            id.ie+di,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      const SolveArgs &x = *px;
+      if (IsBoundaryFace(x, dir, m, k, j, i)) return;
+      const Real el = x.c*x.w(m,CLW_EK,k-dk,j-dj,i-di), er = x.c*x.w(m,CLW_EK,k,j,i);
+      const Real fv = fc(m,CLF_N+3,k,j,i);
+      const Real g = ((fv > 0.0) ? fmin(fv, el) : fmax(fv, -er)) -
+                     hc*x.c*FaceStress(x, CLW_EK, dir, m, k, j, i, true);
+      const Real e = (g > 0.0) ? el : er;
+      if (e > 0.0 && fc(m,CLF_TH,k,j,i)*fabs(g) > e) fc(m,CLF_TH,k,j,i) = -e/fabs(g);
+    });
+  }
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FaceBracket
 //! \brief the gd consistency tilt: the bracket C_f = w (F_ray,f - Phi_f(J)) of
 //! every interior face, F_ray the rays' energy flux (CLN_FX, CLN_F2, CLN_F3 of the upper

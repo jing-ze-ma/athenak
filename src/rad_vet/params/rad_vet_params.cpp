@@ -263,6 +263,16 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       }
       cln_wbeta = (v == "iterate");
     }
+    // face_flux_bound = branch | memory (read only when named): the diffusion branch of a
+    // face's flux is bounded at c E as a whole (FluxCeiling), or its memory alone (the
+    // steady light then depends on the step: first order in time where the cut acts)
+    if (named("face_flux_bound")) {
+      const std::string v = pin->GetString("rad_vet","face_flux_bound");
+      if (v != "branch" && v != "memory") {
+        RadVetFatal("<rad_vet>/face_flux_bound = branch | memory");
+      }
+      cln_mem_cut = (v == "memory");
+    }
     // advect_cross_share = face | cell (read only when named): FaceCross in the face's
     // share (1 - w)(1 - theta), as a E, or at the cells' shares of the step (first order
     // in time at 0 < w < 1)

@@ -557,6 +557,7 @@ class RadiationVet {
   const SolveArgs *cln_gdx = nullptr;   // SolveArgs in device memory (slot 3)
   void ClosureFill();
   void FaceCoefficients(const bool fop = false);
+  void FluxCeiling();
   void AdvectiveCoefficients();
   void FirstIterate();
   // beta: CLW_BT, CLW_RE only; lat false: CLW_L holds E_k's lateral sums
@@ -1797,6 +1798,7 @@ class RadiationVet {
   bool cln_cross_face = true;    // advect_cross_face (default true)
   bool cln_cross_mem = true;     // advect_cross_share = face (false: cell)
   bool cln_cs_rarea = true;      // cs_radial_area = cell (false: closed)
+  bool cln_mem_cut = false;      // face_flux_bound = branch (true: memory)
   void FaceSlip(Driver *pdrive, const int stage);
   // implicit pdv: the gas pressure work, face flux P = p_f v_f, in the stage solves at
   // the pass iterate (PdvStage), not in the hydro's explicit stages (PdvHydro); cln_pdq

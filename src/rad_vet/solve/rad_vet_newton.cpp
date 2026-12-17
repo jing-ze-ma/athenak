@@ -178,6 +178,7 @@ void RadiationVet::FirstPass() {
   const bool opu = PassCoefs();
   FirstIterate();
   if (opu) StageOpacity();
+  FluxCeiling();
   if (cln_feedback) AdvectiveCoefficients();
   // the drag's face flux from the first iterate's beta and emission (a restart, failed
   // stage or discarded attempt does not carry the last solve's)
@@ -275,11 +276,13 @@ void RadiationVet::PassClosure(SolvePass &p) {
   if (p.clos) {
     ClosureIterate();
     if (!p.opr) FaceCoefficients();   // (else in StageOpacity)
+    if (!p.opr) FluxCeiling();
     if (!p.opr) FaceBracket();
     if (cln_feedback) AdvectiveCoefficients();
   }
   if (p.opr) {
     StageOpacity();
+    FluxCeiling();
     FaceDrag(false);
     AdvectiveCoefficients();
   }
@@ -683,7 +686,8 @@ void RadiationVet::FaceDrag(const bool first, const bool vel, const bool lat) {
         return (1.0 + d)*fmax(x.w(m,CLW_EK,kk,jj,ii), 0.0)*0.5*(vl + vr)/
                (vo(kk, jj, ii)*(x.cub ? x.w(m,CLW_JV+2,kk,jj,ii) : uh(m,IDN,kk,jj,ii)));
       };
-      const Real bt = off ? 0.0 : (1.0 - fc(m,CLF_TH,k,j,i))*(wl*ce(k-dk, j-dj, i-di) +
+      const Real bt = off ? 0.0 : (1.0 - FaceTheta(x, dir, m, k, j, i, true))*
+                      (wl*ce(k-dk, j-dj, i-di) +
                       (1.0 - wl)*ce(k, j, i))/(x.c*x.c);
       if (fc.s.extent_int(1) <= CLF_DB) continue;   // (not held, InitArrays)
       fc(m,CLF_DB,k,j,i) = bt/(1.0 + bt);
@@ -890,10 +894,10 @@ int RadiationVet::CountUnrealizable() {
       const Real ed = (f > 0.0) ? el : er;
       const bool r2 = !(fabs(f) <= (1.0 + 1.0e-12)*x.c*ed + x.c*zero);
       if (r2) q2 += 1.0;
-      // the memory's kappa at its cap c in the last pass (MemoryUpwind)
-      const Real fv = x.fc[dir](m,CLF_N+3,k,j,i);
-      const Real eu = x.w(m,CLW_EK,k-(fv > 0.0)*dk,j-(fv > 0.0)*dj,i-(fv > 0.0)*di);
-      if (fv != 0.0 && !(fabs(fv) <= x.c*eu)) ClampCount(x.ccnt, VET_CC_KM);
+      // the telegraph branch at its bound c E in the last pass (FluxCeiling), where used
+      if (x.fc[dir](m,CLF_TH,k,j,i) < 0.0 && x.fc[dir](m,CLF_W,k,j,i) < 1.0) {
+        ClampCount(x.ccnt, VET_CC_KM);
+      }
     }, Kokkos::Sum<Real>(r1), Kokkos::Sum<Real>(r2));
     n1 += r1;
     n2 += r2;
@@ -984,7 +988,8 @@ void RadiationVet::VerdictSolve(const SolvePass &p) {
     }
   }
   // the silent clamps since the last report (VET_CC_*): rhs cells x passes, faces x
-  // brackets, the memory's faces at this solve's end, opacity evaluations (with ghosts)
+  // brackets, the telegraph branch's faces at c E at this solve's end, opacity
+  // evaluations (with ghosts)
   if (cln_ccnt.extent_int(0) == VET_CC_N) {
     auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), cln_ccnt);
 #if MPI_PARALLEL_ENABLED

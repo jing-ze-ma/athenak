@@ -139,7 +139,7 @@ Real FaceMomentumChange(const SA &x, const int e, const int dir, const int m,
     // flux |F| <= c E, so a lagged F does not kick floor gas to ~c; the write-back keeps
     // the conservative term, with update_mcap the capped one)
     if (x.mcl) {
-      const Real cap = wt*(1.0/x.fc[dir](m,CLF_TH,kf,jf,iff) - 1.0)/x.c*
+      const Real cap = wt*(1.0/FaceTheta(x, dir, m, kf, jf, iff, true) - 1.0)/x.c*
                        fmax(fmax(x.w(m,e,kf,jf,iff), x.w(m,e,kf-dk,jf-dj,iff-di)), 0.0);
       const Real tc = fmin(fmax(t, -cap), cap);
       if (tc != t) {   // (counted; a write-back's also the gas momentum withheld)

@@ -260,10 +260,33 @@ FaceMet FaceMetric(const SA &x, const int dir, const int m, const int k,
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real FaceTheta
+//! \brief theta of a face's telegraph branch, lowered where its flux would exceed c E
+//! (FluxCeiling, which stores it with a minus sign there); gas: the opacity's own
+//! 1/(1 + h c chi_f), for the gas's drag, force and the light it carries, which the
+//! bound does not touch
+
+template <typename SA>
+KOKKOS_INLINE_FUNCTION
+void HcTauW(const SA &x, const int dir, const int m, const int k, const int j,
+            const int i, Real &wl, Real &wr, Real tg[4], Real *hw = nullptr);
+
+template <typename SA>
+KOKKOS_INLINE_FUNCTION
+Real FaceTheta(const SA &x, const int dir, const int m, const int k, const int j,
+               const int i, const bool gas = false) {
+  const Real th = x.fc[dir](m,CLF_TH,k,j,i);
+  if (th >= 0.0 || !gas) return fabs(th);
+  Real wl, wr, tg[4], hw[2];
+  HcTauW(x, dir, m, k, j, i, wl, wr, tg, hw);
+  return 1.0/(1.0 + x.h*x.c*(tg[0] + tg[1])/(hw[0] + hw[1]));
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn Real MemoryUpwind
 //! \brief the flux memory (1 - w) theta (G + d) taken implicitly upwind
-//! as q E_donor, q = memory/E_old_donor, |q| <= c, where its explicit outflow h A/V |mem|
-//! would exceed CLN_MEMUP E_old_donor.  Returns q (> 0: from L, < 0: from R), else 0
+//! as q E_donor, q = memory/E_donor, |q| <= theta c: it acts where E falls within the
+//! step (F^n <= c E^n, FluxCeiling).  Returns q (> 0: from L, < 0: from R), else 0
 
 template <typename SA>
 KOKKOS_INLINE_FUNCTION
@@ -285,7 +308,7 @@ Real MemoryUpwind(const SA &x, const int dir, const int m, const int k,
     const Real fv = x.fc[dir](m,CLF_N+3,k,j,i);
     const Real eo = (fv > 0.0) ? x.w(m,CLW_EK,kl,jl,il) : x.w(m,CLW_EK,k,j,i);
     const Real q = (br ? 1.0 : 1.0 - FaceW(x, dir, m, k, j, i))*
-                   x.fc[dir](m,CLF_TH,k,j,i)*
+                   FaceTheta(x, dir, m, k, j, i)*
                    ((eo > 0.0) ? fmin(fabs(fv)/eo, x.c) : x.c);
     return (fv == 0.0) ? 0.0 : ((fv > 0.0) ? q : -q);
   }
@@ -504,12 +527,6 @@ Real HrLever(const SA &x, const int dir, const int c, const int m, const int j,
   return (dir == 0) ? x.x1f(m,i+s)/x.x1v(m,i) : x.tg(m,3,j+s)/x.tg(m,2,j);
 }
 
-// (rad_vet_momentum.hpp)
-template <typename SA>
-KOKKOS_INLINE_FUNCTION
-void HcTauW(const SA &x, const int dir, const int m, const int k, const int j,
-            const int i, Real &wl, Real &wr, Real tg[4], Real *hw = nullptr);
-
 //----------------------------------------------------------------------------------------
 //! \fn Real FaceStressW, FaceStressSide
 //! \brief HrPi's (1 - w) part, the face stress wl D_L E_L + (1 - wl) D_R E_R:
@@ -679,7 +696,7 @@ template <typename SA>
 KOKKOS_INLINE_FUNCTION
 Real HrDiffusion(const SA &x, const int dir, const int m, const int k, const int j,
                  const int i) {
-  return x.h*x.c*x.c*x.fc[dir](m,CLF_TH,k,j,i);
+  return x.h*x.c*x.c*FaceTheta(x, dir, m, k, j, i);
 }
 
 // (rad_vet_momentum.hpp; HcTauW declared above FaceAdvect)
@@ -934,7 +951,7 @@ void FaceWeights(const SA &x, const int dir, const int m, const int k,
     return;
   }
   const Real w = FaceW(x, dir, m, k, j, i);
-  const Real th = x.fc[dir](m,CLF_TH,k,j,i);
+  const Real th = FaceTheta(x, dir, m, k, j, i);
   if (x.fsf && !x.hi && !x.wz) {
     const FaceSurf f = SurfaceFace(x, dir, m, k, j, i);
     al = f.al;
@@ -954,7 +971,8 @@ void FaceWeights(const SA &x, const int dir, const int m, const int k,
   if (q > 0.0) al += q;
   if (q < 0.0) ar += q;
   if (x.feedback) {
-    const Real s = (1.0 - w)*(1.0 - th);
+    // (what the gas holds and carries, 1 - theta, by the gas's own theta)
+    const Real s = (1.0 - w)*(1.0 - FaceTheta(x, dir, m, k, j, i, true));
     Real ul, ur, gl;
     if (pre) {
       ul = pp->ul;
@@ -1390,7 +1408,8 @@ Real FaceSource(const SA &x, const int dir, const int m, const int k,
   if (x.xq >= 0 && !x.hi) return x.fc[dir](m,x.xq+2,k,j,i) + sf + fin;
   const Real w = FaceW(x, dir, m, k, j, i);
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
-  const Real th = (1.0 - w)*x.fc[dir](m,CLF_TH,k,j,i);
+  const Real th = (1.0 - w)*FaceTheta(x, dir, m, k, j, i);
+  const Real tg = (1.0 - w)*FaceTheta(x, dir, m, k, j, i, true);   // (the gas's)
   Real s = sf + sg + fin;   // (the steady diffusion flux, no memory of F)
   const bool pre = pp && pp->on;
   if (x.feedback && pre) {   // (FacePre's sums: the same expressions as below)
@@ -1416,20 +1435,20 @@ Real FaceSource(const SA &x, const int dir, const int m, const int k,
     if (!phw) FaceWeights(x, dir, m, k, j, i, al, ar, u, pp);
     const Real phi = phw ? *phw : u[0];
     if (phi > 0.0) {
-      const Real sc = x.cxm ? (1.0 - w) - th : 1.0;   // (as FaceWeights')
+      const Real sc = x.cxm ? (1.0 - w) - tg : 1.0;   // (as FaceWeights')
       if (pre) {   // (the rests are w- and variant-free: once per face)
         if (pp->na) {
           pp->ac = AdvectCorr(x, dir, m, k, j, i, pp);
           pp->na = false;
         }
-        s += phi*((1.0 - w) - th)*pp->ac;
+        s += phi*((1.0 - w) - tg)*pp->ac;
         if (pp->nc) {
           pp->cc = CrossCorr(x, dir, m, k, j, i, pp);
           pp->nc = false;
         }
         s += phi*sc*pp->cc;
       } else {
-        s += phi*((1.0 - w) - th)*AdvectCorr(x, dir, m, k, j, i);
+        s += phi*((1.0 - w) - tg)*AdvectCorr(x, dir, m, k, j, i);
         s += phi*sc*CrossCorr(x, dir, m, k, j, i);
       }
     }
