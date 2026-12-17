@@ -86,6 +86,26 @@ Real ScStripMc(const Real a, const Real b, const Real c) {
 void RadiationVet::ScStripAlloc() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n, nx2 = indcs.nx2, nx3 = indcs.nx3;
+  // a direction's place among those of its pass, for the records, which hold one pass's
+  // (every sweep: the set may have turned)
+  if (vgd_std.extent_int(0) != n) {vgd_std = DvceArray1D<int>("vet_strip_dir", n);}
+  auto dir_ = vgd_dir;
+  auto dh = vgd_std;
+  int ni = 0;
+  Kokkos::parallel_scan("vet_strip_dirs", Kokkos::RangePolicy<>(DevExeSpace(), 0, n),
+  KOKKOS_LAMBDA(const int d, int &c, const bool last) {
+    const bool in = (dir_(d,0) < 0.0);
+    if (last) {dh(d) = in ? c : (d - c);}
+    c += in ? 1 : 0;
+  }, ni);
+  const int np = std::max(ni, n - ni);
+  if (vgd_str.extent_int(0) != nmb || vgd_str.extent_int(1) < np) {
+    vgd_str = DvceArray5D<Real>();   // (free the old one first)
+    vgd_str = DvceArray5D<Real>(Kokkos::view_alloc(Kokkos::WithoutInitializing,
+                                                   "vet_strip_rec"),
+                                nmb, np, nx3 + 2*vgd_w, nx2 + 2*vgd_w,
+                                cln_strip_par ? 8 : 5);
+  }
   if (vgd_stp.extent_int(0) == 2*nmb && vgd_stp.extent_int(1) == n) {return;}
   RV_REALLOC(vgd_stp, 2*nmb, n, 3, nx3, nx2);
   RV_REALLOC(vgd_stx, nmb, n, nx3, nx2);
@@ -193,6 +213,8 @@ void RadiationVet::ScStripSweep() {
   auto ex = vgd_stx;
   auto sm = vgd_sti;
   auto cl = vgd_stc;
+  auto rc = vgd_str;
+  auto dh = vgd_std;
   // the block before (below | above) along x1 on this rank; -1 none
   DvceArray1D<int> nb1("vet_strip_nb", 2*nmb);
   {
@@ -346,6 +368,82 @@ void RadiationVet::ScStripSweep() {
           for (int c = 0; c < 3; ++c) {cl(m,5+c,k,j,0) = b[c];}
           for (int c = 0; dop && c < 3; ++c) {cl(m,c,k,j,1) = cv_(m,2+c,k,j,i);}
         });
+        // the cells as each direction of the pass sees them, with the band the strips
+        // reach: made once, a strip reads one record per cell (ScStripCell)
+        par_for("vet_strip_rec", DevExeSpace(), 0, nmb - 1, 0, n - 1, kr0, kr1, wb - jr,
+                wb + nx2 - 1 + jr,
+        KOKKOS_LAMBDA(const int m, const int d, const int kk, const int jj) {
+          const Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2);
+          if ((xf_(m) >> 3) != lv || (nx < 0.0) != inw) {return;}
+          const int h = dh(d);
+          auto put = [&](const ScStripCell &u) {
+            rc(m,h,kk,jj,0) = u.c;
+            rc(m,h,kk,jj,1) = u.s;
+            rc(m,h,kk,jj,2) = u.x;
+            rc(m,h,kk,jj,3) = u.j;
+            rc(m,h,kk,jj,4) = u.k;
+            if (par) {
+              rc(m,h,kk,jj,5) = u.bx;
+              rc(m,h,kk,jj,6) = u.bj;
+              rc(m,h,kk,jj,7) = u.bk;
+            }
+          };
+          const ScStripAt a = own(m, kk, jj);
+          if (!a.in) {   // (no cell: dark and clear)
+            put(ScStripCell{0.0, 0.0, 0.0, 0.0, 0.0});
+            return;
+          }
+          Real g = 1.0;
+          if (dop) {
+            g = exp(ScLnGam(nx, ny, nz, cl(m,0,kk,jj,1), cl(m,1,kk,jj,1),
+                            cl(m,2,kk,jj,1)));
+          }
+          const Real c = cl(m,0,kk,jj,0)*g, c1 = c + tq;
+          const Real f = 1.0/SQR(SQR(g));
+          ScStripCell u{c1, cl(m,1,kk,jj,0)*f, f*cl(m,2,kk,jj,0), f*cl(m,3,kk,jj,0),
+                        f*cl(m,4,kk,jj,0), f*cl(m,5,kk,jj,0), f*cl(m,6,kk,jj,0),
+                        f*cl(m,7,kk,jj,0)};
+          if (!(tq > 0.0)) {
+            put(u);
+            return;
+          }
+          // implicit in time: chi + q, (chi S + q G)/(chi + q), G the old light of
+          // the cell (its mean; not swept then: S), with limited slopes too: flat
+          // it is first order once c dt is a cell or less
+          auto old = [&](const int k1, const int j1, int ii, Real &v) {
+            const ScStripAt b = own(m, k1, j1);
+            int mb = b.m;
+            if (b.in && (ii < is || ii > ie)) {   // (the block before | after)
+              const int up = (ii > ie), end = xf_(mb) & (up ? 2 : 1);
+              mb = (end && !per) ? -1 : nb1(2*mb + up);
+              ii = up ? is : ie;
+            }
+            const int ms = (b.in && mb >= 0) ? tdk.s(mb) : -1, it = ii - tdk.b;
+            if (ms < 0 || it < 0) {return false;}
+            const Real u0 = tdk.a(ms,it,b.j - wb,b.k - wb,d);
+            if (u0 < 0.0) {return false;}
+            v = u0;
+            return true;
+          };
+          Real g0 = u.s, l = 0.0, r = 0.0;
+          const Real p = c/c1, qq = tq/c1;
+          if (old(kk, jj, i, g0)) {
+            auto mc = [&](const bool lo, const bool hi) {
+              return (lo && hi) ? ScStripMc(l, g0, r) : 0.0;
+            };
+            bool lo = old(kk, jj, i-1, l), hi = old(kk, jj, i+1, r);
+            u.x = p*u.x + qq*mc(lo, hi);
+            lo = old(kk, jj-1, i, l);
+            hi = old(kk, jj+1, i, r);
+            u.j = p*u.j + qq*mc(lo, hi);
+            lo = thr && old(kk-1, jj, i, l);
+            hi = thr && old(kk+1, jj, i, r);
+            u.k = p*u.k + qq*mc(lo, hi);
+          }
+          u.s = p*u.s + qq*g0;
+          u.bx *= p, u.bj *= p, u.bk *= p;   // (the old light: its line)
+          put(u);
+        });
         Kokkos::deep_copy(DevExeSpace(), sm, 0);
         // the far face's cells, and those beyond the block that its strips reach: their
         // pieces of near cells through the shell
@@ -353,6 +451,7 @@ void RadiationVet::ScStripSweep() {
                 wb + nx2 - 1 + jr,
         KOKKOS_LAMBDA(const int m, const int d, const int k, const int j) {
           const Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2), am = fabs(nx);
+          const int h = dh(d);
           if ((xf_(m) >> 3) != lv || (nx < 0.0) != inw) {return;}
           const Real len = (x1f(m,i+1) - x1f(m,i))/am;
           const Real fj = len*ny/lg_.Dx2(mbsize, m);
@@ -369,7 +468,6 @@ void RadiationVet::ScStripSweep() {
           const int j0 = static_cast<int>(floor(gj)) - sj;
           const int k0 = static_cast<int>(floor(gk)) - sk;
           const Real uj = gj - floor(gj), uk = thr ? (gk - floor(gk)) : 0.0;
-          const Real sx = inw ? -1.0 : 1.0;
           auto add = [&](const int e, const int kk, const int jj, const Real v) {
             if (!Kokkos::isfinite(v)) {   // (no integer for it: the run stops, ScPost)
               Kokkos::atomic_add(&cnt(2), 1.0);
@@ -378,7 +476,8 @@ void RadiationVet::ScStripSweep() {
             Kokkos::atomic_add(&sm(m,d,e,kk-wb+1,jj-wb+1),
                                static_cast<int64_t>(Kokkos::round(v/un)));
           };
-          Real x = 0.0;
+          ScStripRay a[4];
+          int na = 0;
           for (int p = 0; p < (thr ? 4 : 2); ++p) {
             const bool hj = p % 2, hk = p/2;   // the near cell j0 + 1, k0 + 1
             const Real wj = hj ? uj : (1.0 - uj), wk = hk ? uk : (1.0 - uk), w = wj*wk;
@@ -390,79 +489,41 @@ void RadiationVet::ScStripSweep() {
             const Real v = o.in ? ScPos(pl(b0+o.m,d,0,o.k-wb,o.j-wb) +
                                        (y - 0.5)*pl(b0+o.m,d,1,o.k-wb,o.j-wb) +
                                        (z - 0.5)*pl(b0+o.m,d,2,o.k-wb,o.j-wb)) : 0.0;
-            const Real v1 = ScStrip(v, kn, jn, y, z, k - kn, j - jn, fk, fj, len,
-              [&](const int kk, const int jj) {
-                const ScStripAt a = own(m, kk, jj);
-                if (!a.in) {return ScStripCell{0.0, 0.0, 0.0, 0.0, 0.0};}
-                Real g = 1.0;
-                if (dop) {
-                  g = exp(ScLnGam(nx, ny, nz, cl(m,0,kk,jj,1), cl(m,1,kk,jj,1),
-                                  cl(m,2,kk,jj,1)));
-                }
-                const Real c = cl(m,0,kk,jj,0)*g, c1 = c + tq;
-                const Real f = 1.0/SQR(SQR(g));
-                ScStripCell u{c1, cl(m,1,kk,jj,0)*f, sx*f*cl(m,2,kk,jj,0),
-                              f*cl(m,3,kk,jj,0), f*cl(m,4,kk,jj,0), f*cl(m,5,kk,jj,0),
-                              f*cl(m,6,kk,jj,0), f*cl(m,7,kk,jj,0)};
-                if (!(tq > 0.0)) {return u;}
-                // implicit in time: chi + q, (chi S + q G)/(chi + q), G the old light of
-                // the cell (its mean; not swept then: S), with limited slopes too: flat
-                // it is first order once c dt is a cell or less
-                auto old = [&](const int k1, const int j1, int ii, Real &v) {
-                  const ScStripAt b = own(m, k1, j1);
-                  int mb = b.m;
-                  if (b.in && (ii < is || ii > ie)) {   // (the block before | after)
-                    const int up = (ii > ie), end = xf_(mb) & (up ? 2 : 1);
-                    mb = (end && !per) ? -1 : nb1(2*mb + up);
-                    ii = up ? is : ie;
-                  }
-                  const int ms = (b.in && mb >= 0) ? tdk.s(mb) : -1, it = ii - tdk.b;
-                  if (ms < 0 || it < 0) {return false;}
-                  const Real u0 = tdk.a(ms,it,b.j - wb,b.k - wb,d);
-                  if (u0 < 0.0) {return false;}
-                  v = u0;
-                  return true;
-                };
-                Real g0 = u.s, l = 0.0, r = 0.0;
-                const Real p = c/c1, qq = tq/c1;
-                if (old(kk, jj, i, g0)) {
-                  auto mc = [&](const bool lo, const bool hi) {
-                    return (lo && hi) ? ScStripMc(l, g0, r) : 0.0;
-                  };
-                  bool lo = old(kk, jj, i-1, l), hi = old(kk, jj, i+1, r);
-                  u.x = p*u.x + qq*sx*mc(lo, hi);
-                  lo = old(kk, jj-1, i, l);
-                  hi = old(kk, jj+1, i, r);
-                  u.j = p*u.j + qq*mc(lo, hi);
-                  lo = thr && old(kk-1, jj, i, l);
-                  hi = thr && old(kk+1, jj, i, r);
-                  u.k = p*u.k + qq*mc(lo, hi);
-                }
-                u.s = p*u.s + qq*g0;
-                u.bx *= p, u.bj *= p, u.bk *= p;   // (the old light: its line)
-                return u;
-              },
-              [&](const int kk, const int jj, const Real dt, const Real av) {
-                if (kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2) {
-                  add(0, kk, jj, w*dt*av);
-                }
-              },
-              // (own cells, and the light that enters one through a side)
-              [&](const int e, const int kk, const int jj, const Real iv) {
-                const int kt = kk + ((e == 1) ? ((fk > 0.0) ? 1 : -1) : 0);
-                const int jt = jj + ((e == 0) ? ((fj > 0.0) ? 1 : -1) : 0);
-                auto in = [&](const int k1, const int j1) {
-                  return k1 >= wb && k1 < wb + nx3 && j1 >= wb && j1 < wb + nx2;
-                };
-                if (in(kk, jj) || in(kt, jt)) {add(1 + e, kk, jj, w*iv);}
-              },
-              [&](const int kk, const int jj) {
-                return (fj > 0.0 ? jj >= wb + nx2 : jj < wb) ||
-                       (thr && (fk > 0.0 ? kk >= wb + nx3 : kk < wb));
-              });
-            x += w*v1;
+            a[na++].Set(v, w, y, z, kn, jn, k - kn, j - jn);
           }
-          if (me) {pl(b1+m,d,0,k-wb,j-wb) = x;}
+          auto in = [&](const int kk, const int jj) {
+            return kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2;
+          };
+          const ScStripPath path{len, fj, fk, inw ? 0.5 : -0.5, inw ? -1.0 : 1.0, 0.0};
+          ScStripWalk(a, na, &path,
+            [&](const int kk, const int jj) {
+              ScStripCell u{rc(m,h,kk,jj,0), rc(m,h,kk,jj,1), rc(m,h,kk,jj,2),
+                            rc(m,h,kk,jj,3), rc(m,h,kk,jj,4)};
+              if (par) {
+                u.bx = rc(m,h,kk,jj,5);
+                u.bj = rc(m,h,kk,jj,6);
+                u.bk = rc(m,h,kk,jj,7);
+              }
+              return u;
+            },
+            [&](const int kk, const int jj, const Real v, const Real) {
+              if (in(kk, jj)) {add(0, kk, jj, v/len);}
+            },
+            // (own cells, and the light that enters one through a side)
+            [&](const int e, const int g, const int kk, const int jj, const Real v) {
+              if (in(kk, jj) || in(kk + (e ? g : 0), jj + (e ? 0 : g))) {
+                add(1 + e, kk, jj, v);
+              }
+            },
+            [&](const int e, const int g, const int kk, const int jj) {
+              return e ? (g > 0 ? kk >= wb + nx3 : kk < wb)
+                       : (g > 0 ? jj >= wb + nx2 : jj < wb);
+            });
+          if (me) {
+            Real x = 0.0;
+            for (int p = 0; p < na; ++p) {x += a[p].w*a[p].i;}
+            pl(b1+m,d,0,k-wb,j-wb) = x;
+          }
         });
         // the shell's cells: the mean I, the face sums (per area; momentum x c), the
         // one-sided ones too

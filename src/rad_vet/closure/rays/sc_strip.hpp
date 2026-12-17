@@ -17,10 +17,11 @@
 namespace radvet {
 
 //! a cell as a direction sees it: chi, the source's mean s, its changes across the cell
-//! along the path's own sense of x1 (x) and along the indices j, k, and its bends there:
+//! along x1 (x) and along the indices j, k, and its bends there (z: the paths' scale, the
+//! cell's volume over their sum of area x length, 1 on a flat grid):
 //! S = s + sum_a [d_a q_a + b_a (1/12 - q_a^2)], q_a in [-1/2, 1/2]
 struct ScStripCell {
-  Real c, s, x, j, k, bx = 0.0, bj = 0.0, bk = 0.0;
+  Real c, s, x, j, k, bx = 0.0, bj = 0.0, bk = 0.0, z = 1.0;
 };
 
 //! a neighbour of a cell across one face: its source, the distance of the two centres,
@@ -107,57 +108,115 @@ Real ScStripSeg(const Real h, const Real iv, const Real a, const Real b, const R
   return iv*e + h*(a*fmax(w0 - w1, 0.0) + b*w1 + c*w2);
 }
 
+//! a strip's path through a shell, t from 0 to 1 over its length len: fj, fk the side
+//! cells it crosses (index steps, as a straight line in the indices); its place along x1
+//! x(t) = xa + xb t + xc t^2 in [-1/2, 1/2] (a ray that turns in the shell comes back)
+struct ScStripPath {
+  Real len, fj, fk, xa, xb, xc;
+};
+
+//! a strip on its way: light i (per unit area of the strip), the share w of the reader's
+//! cell that it fills, in cell (k, j) after qk, qj of its mk, mj side faces, the share t
+//! of its path g behind it; it came in at (y, z) in [0, 1]^2 of cell (k0, j0)'s x1 face
+struct ScStripRay {
+  Real i, w, y, z, t;
+  int k, j, k0, j0, qk, qj, mk, mj, g;
+  bool on;
+  //! from cell (k, j) to the far face's cell nk, nj cells on, on path number gv
+  KOKKOS_INLINE_FUNCTION
+  void Set(const Real iv, const Real wv, const Real yv, const Real zv, const int kv,
+           const int jv, const int nk, const int nj, const int gv = 0) {
+    i = iv, w = wv, y = yv, z = zv, t = 0.0;
+    k = k0 = kv, j = j0 = jv, qk = qj = 0, g = gv;
+    mk = (nk > 0) ? nk : -nk, mj = (nj > 0) ? nj : -nj;
+    sk = (nk > 0) ? 1 : -1, sj = (nj > 0) ? 1 : -1;
+    on = true;
+  }
+  int sk, sj;   // the sense of its steps
+};
+
 //----------------------------------------------------------------------------------------
-//! \fn ScStrip
-//! \brief light iv enters cell (k, j) at (y, z) in [0, 1]^2 of its x1 face and leaves by
-//! the other x1 face in cell (k + nk, j + nj): returned.  fj, fk: the side cells crossed
-//! (index steps) over the whole path of length len.  cell(k, j): ScStripCell; mean(k, j,
-//! t, I): the share t of the path with mean I in cell (k, j); side(a, k, j, I): light
-//! that leaves cell (k, j) by its side face a (0 along j, 1 along k; the sense is fj's);
-//! gone(k, j): no cell from here on is wanted (the strip has left the block for good)
+//! \fn ScStripWalk
+//! \brief the n strips a that end in one cell of the far x1 face, through the shell in
+//! step: each cell that they cross is read and booked once, their lights stay apart; on
+//! return a[].i is the light at the far face.  path: their paths (a[].g).  cell(k, j):
+//! ScStripCell; mean(k, j, I, l): the strips' light in cell (k, j), the sum of w x length
+//! x mean I, and of w x length; side(a, g, k, j, I): that which leaves it by its side face
+//! a (0 along j, 1 along k) in the sense g, the sum of w x I; gone(a, g, k, j): no cell
+//! from here on is wanted (left the block for good)
+//!
+//! Every step brings a strip one cell nearer to its end, the same cell for all of them,
+//! and the cell with the most steps left goes first: no strip still behind can come to it
+//! later, so each cell has one turn, whatever the strips' senses.
 
 template <typename FC, typename FM, typename FS, typename FG>
 KOKKOS_INLINE_FUNCTION
-Real ScStrip(Real iv, int k, int j, const Real y, const Real z, const int nk,
-             const int nj, const Real fk, const Real fj, const Real len, const FC &cell,
-             const FM &mean, const FS &side, const FG &gone) {
-  const int gj = (fj > 0.0) ? 1 : -1, gk = (fk > 0.0) ? 1 : -1;
-  const int mj = (nj > 0) ? nj : -nj, mk = (nk > 0) ? nk : -nk;
-  const Real aj = fmax(fabs(fj), 1.0e-30), ak = fmax(fabs(fk), 1.0e-30);
-  const Real y0 = (gj > 0) ? (1.0 - y) : y, z0 = (gk > 0) ? (1.0 - z) : z;
-  const int j0 = j, k0 = k;
-  Real t = 0.0;
-  for (int qj = 0, qk = 0; ; ) {
-    const Real tj = (qj < mj) ? (qj + y0)/aj : 2.0, tk = (qk < mk) ? (qk + z0)/ak : 2.0;
-    const Real te = fmax(fmin(fmin(tj, tk), 1.0), t), dt = te - t;
-    if (dt > 0.0) {
-      const ScStripCell q = cell(k, j);
-      const Real yc = y - 0.5 - (j - j0), zc = z - 0.5 - (k - k0);
-      auto sv = [&](const Real tt) {
-        const Real x = tt - 0.5, u = yc + fj*tt, v = zc + fk*tt;
-        return q.s + x*q.x + u*q.j + v*q.k + q.bx*(1.0/12.0 - x*x) +
-               q.bj*(1.0/12.0 - u*u) + q.bk*(1.0/12.0 - v*v);
-      };
-      const Real a = sv(t), b = sv(te);
-      const Real c = dt*dt*(q.bx + q.bj*fj*fj + q.bk*fk*fk);
-      Real av;
-      iv = ScStripSeg(q.c*len*dt, iv, ScPos(a), ScPos(b), c, av);   // (NaN stays)
-      mean(k, j, dt, av);
-      t = te;
+void ScStripWalk(ScStripRay *a, const int n, const ScStripPath *path, const FC &cell,
+                 const FM &mean, const FS &side, const FG &gone) {
+  while (true) {
+    int b = -1, most = -1;
+    for (int p = 0; p < n; ++p) {
+      const int o = (a[p].mj - a[p].qj) + (a[p].mk - a[p].qk);
+      if (a[p].on && o > most) {
+        b = p;
+        most = o;
+      }
     }
-    if (qj == mj && qk == mk) {break;}
-    if (tj <= tk) {
-      side(0, k, j, iv);
-      j += gj;
-      ++qj;
-    } else {
-      side(1, k, j, iv);
-      k += gk;
-      ++qk;
+    if (b < 0) {return;}
+    const int k = a[b].k, j = a[b].j;
+    const ScStripCell q = cell(k, j);
+    Real in = 0.0, ln = 0.0, out[4] = {0.0, 0.0, 0.0, 0.0};
+    bool by[4] = {false, false, false, false};
+    for (int p = 0; p < n; ++p) {
+      ScStripRay &r = a[p];
+      if (!r.on || r.k != k || r.j != j) {continue;}
+      const ScStripPath &g = path[r.g];
+      // (the end cell is the table's: a path that would miss it by a little is bent)
+      const Real aj = fmax(r.sj*g.fj, 1.0e-30), ak = fmax(r.sk*g.fk, 1.0e-30);
+      const Real y0 = (r.sj > 0) ? (1.0 - r.y) : r.y;
+      const Real z0 = (r.sk > 0) ? (1.0 - r.z) : r.z;
+      const Real tj = (r.qj < r.mj) ? fmin((r.qj + y0)/aj, 1.0) : 2.0;
+      const Real tk = (r.qk < r.mk) ? fmin((r.qk + z0)/ak, 1.0) : 2.0;
+      const Real t = r.t, te = fmax(fmin(fmin(tj, tk), 1.0), t), dt = te - t;
+      if (dt > 0.0) {
+        const Real yc = r.y - 0.5 - (j - r.j0), zc = r.z - 0.5 - (k - r.k0);
+        auto sv = [&](const Real tt) {
+          const Real x = g.xa + tt*(g.xb + tt*g.xc);
+          const Real u = fmin(fmax(yc + g.fj*tt, -0.5), 0.5);
+          const Real v = fmin(fmax(zc + g.fk*tt, -0.5), 0.5);
+          return q.s + x*q.x + u*q.j + v*q.k + q.bx*(1.0/12.0 - x*x) +
+                 q.bj*(1.0/12.0 - u*u) + q.bk*(1.0/12.0 - v*v);
+        };
+        const Real xm = g.xb + (t + te)*g.xc;   // (dx/dt at the middle)
+        const Real c = dt*dt*(q.bx*xm*xm + q.bj*g.fj*g.fj + q.bk*g.fk*g.fk - q.x*g.xc);
+        const Real l = g.len*dt;
+        Real av;
+        r.i = ScStripSeg(q.c*q.z*l, r.i, ScPos(sv(t)), ScPos(sv(te)), c, av);
+        in += r.w*l*av;   // (NaN stays)
+        ln += r.w*l;
+        r.t = te;
+      }
+      if (r.qj == r.mj && r.qk == r.mk) {
+        r.on = false;
+        continue;
+      }
+      const int e = (tj <= tk) ? 0 : 1, s = e ? r.sk : r.sj, f = 2*e + (s > 0);
+      out[f] += r.w*r.i;
+      by[f] = true;
+      if (e == 0) {
+        r.j += s;
+        ++r.qj;
+      } else {
+        r.k += s;
+        ++r.qk;
+      }
+      r.on = !gone(e, s, r.k, r.j);
     }
-    if (gone(k, j)) {break;}
+    if (ln > 0.0) {mean(k, j, in, ln);}
+    for (int f = 0; f < 4; ++f) {
+      if (by[f]) {side(f/2, (f % 2) ? 1 : -1, k, j, out[f]);}
+    }
   }
-  return iv;
 }
 
 }  // namespace radvet
