@@ -749,18 +749,18 @@ void RadiationVet::ClosureAfterSolve() {
 //! stored rays do not resolve, kRayRound J of each side, counts 0: no redo removes it),
 //! at most 20 times (a cap reached is a CLEAN WARNING), the step is redone (dt_retry,
 //! same dt) with them: backward Euler's closure at t^n+1.  A redo starts the rays from
-//! I^0 again (the ray state is not in the dt_retry checkpoint): made from the state, or
-//! the steady start's, kept on the host (its passes hold the gas at rest; made again with
-//! the gas moving it is another I^0, the light's flux jumps at t = 0 and E keeps an
-//! error of first order in the first dt).  closure_redo_relax w <
+//! the same I^0 (the ray state is not in the dt_retry checkpoint: kept on the host
+//! here).  Made again from the state it is another one after a steady start, whose passes
+//! hold the gas at rest, or a restart at t = 0: the light's flux then jumps at t = 0 and E
+//! keeps an error of first order in dt.  closure_redo_relax w <
 //! 1: the redo takes closure + w (end state's - closure), which damps a period-2 of the
-//! redo map.  The first redo is always made (closure_redo_min): where the change (~
-//! dt^2) falls below 1e-3 from one step size to the next, the constant of the time error
-//! would jump
+//! redo map.  The first redo is always
+//! made (closure_redo_min): where the change (~ dt^2) falls below 1e-3 from one step size
+//! to the next, the constant of the time error would jump
 
 bool RadiationVet::ClosureRedo() {
   if (!cln_redo_c.is_allocated() || cln_redo_n < 0) return false;
-  if (cln_steady && cln_redo_n == 0) {
+  if (cln_redo_n == 0) {
     vgd_td0h = Kokkos::create_mirror(HostMemSpace(), vgd_tds);
     Kokkos::deep_copy(vgd_td0h, vgd_tds);
   }
@@ -853,13 +853,11 @@ bool RadiationVet::ClosureRedo() {
     vgd_td0h = RayArr5D::HostMirror();
     return false;
   }
-  vgd_tds = RayArr5D();
   vgd_tdp = RayArr5D();
-  if (cln_steady) {
-    vgd_tds = RayArr5D(Kokkos::view_alloc("vet_hr_tds", Kokkos::WithoutInitializing),
-                       vgd_td0h.layout());
-    Kokkos::deep_copy(vgd_tds, vgd_td0h);
-  }
+  vgd_tds = RayArr5D();
+  vgd_tds = RayArr5D(Kokkos::view_alloc("vet_hr_tds", Kokkos::WithoutInitializing),
+                     vgd_td0h.layout());
+  Kokkos::deep_copy(vgd_tds, vgd_td0h);
   if (cln_redo_w < 1.0) {   // closure_redo_relax: under-relaxed redo
     auto c_ = cln_redo_c, mc_ = cln_mc;
     const Real w_ = cln_redo_w;
