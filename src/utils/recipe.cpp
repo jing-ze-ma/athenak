@@ -53,6 +53,21 @@ void Rule(ParameterInput *pin, const std::string &block, const std::string &key,
   std::exit(EXIT_FAILURE);
 }
 
+void ReadNamed(ParameterInput *pin, const std::string &block, const std::string &key,
+               int &v) {
+  if (pin->DoesParameterExist(block, key)) v = pin->GetInteger(block, key);
+}
+
+void ReadNamed(ParameterInput *pin, const std::string &block, const std::string &key,
+               bool &v) {
+  if (pin->DoesParameterExist(block, key)) v = pin->GetBoolean(block, key);
+}
+
+void ReadNamed(ParameterInput *pin, const std::string &block, const std::string &key,
+               Real &v) {
+  if (pin->DoesParameterExist(block, key)) v = pin->GetReal(block, key);
+}
+
 void CleanDefaults(ParameterInput *pin) {
   if (!pin->DoesBlockExist("rad_vet")) return;
   auto named = [&](const char *b, const char *k) {return pin->DoesParameterExist(b, k);};

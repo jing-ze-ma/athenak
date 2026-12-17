@@ -13,6 +13,8 @@
 
 #include <string>
 
+#include "athena.hpp"
+
 class ParameterInput;
 
 namespace recipe {
@@ -24,6 +26,13 @@ void Log(const std::string &line);        // one defaulted key (or why it stayed
 // file, with a value other than the rule's
 void Rule(ParameterInput *pin, const std::string &block, const std::string &key,
           const std::string &value);
+// v = the key's value if it is named (else v stays, and the parameter dump too)
+void ReadNamed(ParameterInput *pin, const std::string &block, const std::string &key,
+               int &v);
+void ReadNamed(ParameterInput *pin, const std::string &block, const std::string &key,
+               bool &v);
+void ReadNamed(ParameterInput *pin, const std::string &block, const std::string &key,
+               Real &v);
 void PrintLog();                          // the start-up block (rank 0), then clears
 // a problem generator's fresh-start defaults of keys read before the pgen
 // exists (main.cpp, before the Mesh); pgen/<problem>_defaults.cpp or the no-op
