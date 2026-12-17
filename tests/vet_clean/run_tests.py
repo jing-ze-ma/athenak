@@ -4186,7 +4186,9 @@ def t_star_wave(c):
         'time/dt_fixed': 164, 'time/nlim': 40, 'output2/dcycle': 40, 'output3/dcycle': 40,
         'rad_vet/advect_face': 'hydro'})
     lab, a = vett.read_hst(os.path.join(d, 'bsg3d.user.hst'))
-    r, a = np.loadtxt(os.path.join(HERE, 'ref', 'star_wave.txt')), a[2::2]
+    # (from the second stored time on: at the first, 328 s, L still falls from the start's
+    # jump, and the history's mean over a step is not the stored value at its end)
+    r, a = np.loadtxt(os.path.join(HERE, 'ref', 'star_wave.txt'))[1:], a[4::2]
     out = {'warnings': warn(d),
            'dt': float(np.abs(a[:, 0] - r[:, 0]).max())}
     for n, q in enumerate(('L_bot', 'L_mid', 'L_intE'), 1):   # (the file's names)
