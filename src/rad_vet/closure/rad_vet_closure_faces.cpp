@@ -724,6 +724,7 @@ void RadiationVet::RayFaceSums() {
     const DirRow rl = gl ? gi.At(m, k, j, i - 1) : DirRow{nullptr, 0};
     const DirRow rh = gl ? gi.At(m, k, j, i) : DirRow{nullptr, 0};
     const bool cy = car && !IsBoundaryFace(x, 0, m, k, j, i);
+    const Real ia = 1.0/an;   // (as the inner faces' kernel, to the last bit)
     const RayCarry at(cy, cw_, x1v, x1f, dop, sph, m, k+ok, j+og, i);
     for (int d = 0; d < n; ++d) {
       const Real f = dir_(d,0)*a[0] + dir_(d,1)*a[1] + dir_(d,2)*a[2];
@@ -733,7 +734,7 @@ void RadiationVet::RayFaceSums() {
         Real v, tr;
         const Real il = gl ? rl[d] : inten(m, d, k, j, i - 1);
         const Real ir = gl ? rh[d] : inten(m, d, k, j, i);
-        at(il, ir, f/an, dir_(d,0), dir_(d,1), dir_(d,2), iv, v, tr);
+        at(il, ir, f*ia, dir_(d,0), dir_(d,1), dir_(d,2), iv, v, tr);
         xa += dir_(d,3)*fabs(f)*tr;
         xb += dir_(d,3)*fabs(f)*iv;
         hl += dir_(d,3)*f*il;
@@ -793,7 +794,7 @@ void RadiationVet::RayFaceSums() {
       FaceVector(x, x3f, 2, m, k, j, i, a2);
       if (!rb) FaceVector(x, x3f, 0, m, k, j, i, a0);
       const RayCarry at(car && !rb, cw_, x1v, x1f, dop, sph, m, k+ok, j+og, i);
-      const Real ia = 1.0/sqrt(fmax(SQR(a0[0]) + SQR(a0[1]) + SQR(a0[2]), 1.0e-300));
+      const Real ia = rb ? 0.0 : 1.0/sqrt(a0[0]*a0[0] + a0[1]*a0[1] + a0[2]*a0[2]);
       for (int d = 0; d < n; ++d) {
         addc(d, b1 ? 0.0 : lat(1, m, k, j, i, d, a1, ro, u1), s1);
         addc(d, b2 ? 0.0 : lat(2, m, k, j, i, d, a2, ro, u2), s2);
