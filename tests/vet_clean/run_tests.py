@@ -1135,7 +1135,8 @@ def t_lat_dark(c):
 def t_face_surface(c):
     """face_surface with face_donor_both: the closed rotating shell, every 4th theta ring
     100 times as dense, thin share lowered as in layer_lz, without and with 2:1 layers, 12
-    cycles: the drifts of energy, mass and the L_z of gas + radiation; acts: the largest
+    cycles: the drifts of energy, mass, the L_z with its ledger (dLz) and the L_z of gas +
+    radiation alone (dLz_gr: what the thin share takes off); acts: the largest
     relative change of a dump by the two keys; maxdiff: 4 ranks, and a restart on 4 ranks
     from cycle 6, against 1 rank."""
     o = {'mesh/nx2': 16, 'mesh/nx3': 16, 'mesh/ix2_bc': 'periodic',
@@ -1158,7 +1159,7 @@ def t_face_surface(c):
             'time/nlim': 12, 'output9/dcycle': 1000}, restart=vett.glob_rst(leg)[-1],
             ranks=4)
         a = am_budget(one, 'sp')
-        out.update({n + '_' + k: a[k] for k in ('dE', 'dM', 'dLz_gr')})
+        out.update({n + '_' + k: a[k] for k in ('dE', 'dM', 'dLz', 'dLz_gr')})
         out[n + '_acts'] = vett.compare_dirs(off, one)[2]
         out[n + '_maxdiff'] = max(vett.compare_dirs(one, four)[1],
                                   vett.compare_dirs(one, go, last_only=True)[1])
