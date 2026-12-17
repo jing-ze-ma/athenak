@@ -699,6 +699,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_tabh.fa", vgd_tabh.fa);
   v.value("vgd_tabh.fon", vgd_tabh.fon);
   v.value("vgd_tabh.fph", vgd_tabh.fph);
+  v.value("vgd_tabh.njob", vgd_tabh.njob);
   v.value("vgd_tabh.nwall", vgd_tabh.nwall);
   v.value("vgd_tabh.nexact", vgd_tabh.nexact);
   v.value("vgd_tabh.nmap", vgd_tabh.nmap);

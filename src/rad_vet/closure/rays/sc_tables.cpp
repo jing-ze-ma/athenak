@@ -537,6 +537,9 @@ void RadiationVet::ScWallFlux(const std::vector<double> &d, const std::vector<ch
                                   : -std::ceil((ph - p1)/(p1 - p0)));
       }
     }
+    // (more than one width away, a narrow wedge's rays that graze the shell alone: the 3
+    // nearest, as uniform light needs; most of the band's cells there)
+    if (std::fabs(dt) > 1.5*(t1 - t0) || std::fabs(dp) > 1.5*(p1 - p0)) {continue;}
     id[a] = add(th, ph, thi, flip, dt, dp);
   }
   // the cells whose light leaves by such a wall (ScWallFac): own cells within the band's
@@ -645,6 +648,7 @@ void RadiationVet::ScWallFlux(const std::vector<double> &d, const std::vector<ch
       }
     }
   }
+  H.njob = nj;
   H.werr = 0.0;
   for (const auto &u : job) {H.werr = std::max(H.werr, u.err);}
   for (size_t a = 0; a < inx.size(); ++a) {
@@ -877,7 +881,8 @@ void RadiationVet::ScTables(const Real alpha) {
               << std::endl;
     if (vgd_wint && vgd_wfx && nexact != nmap) {
       std::cout << "<rad_vet> vet_gd_wall_flux: the light through the walls comes back, "
-                << "donor sums held to " << H.werr << std::endl;
+                << "donor sums held to " << H.werr << " (" << H.njob << " wall points)"
+                << std::endl;
     }
   }
 }
