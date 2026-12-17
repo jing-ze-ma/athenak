@@ -1519,6 +1519,7 @@ class RadiationVet {
   int vgd_ov_n = 0;   // tables made (the first one's report lines)
   bool ScOvKept();
   std::vector<double> ScOvRadii() const;
+  int ScStripBand(const double dth, const double dmin) const;
   void ScOvTable();
   void ScOvFoot(const bool inw, const int i, const int iu, const bool turn = false);
   void ScOvGeo();   // (sc_overlap_sweep.cpp)

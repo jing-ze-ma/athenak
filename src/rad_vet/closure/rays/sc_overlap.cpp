@@ -720,6 +720,24 @@ std::vector<double> RadiationVet::ScOvRadii() const {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn int RadiationVet::ScStripBand
+//! \brief ray_strip: the band's depth in cells (dmin: the narrowest; dth: their width as
+//! Lattice takes it).  Light turned in the thickest shell joins two cells of its upper
+//! face 2 acos(r/r') apart; a reader that far beside the block and a margin (Rims), its
+//! donor's half cell and the slopes' neighbour must be in the band
+
+int RadiationVet::ScStripBand(const double dth, const double dmin) const {
+  std::vector<int> lf(vgd_nb1);
+  for (int lv = 0; lv < vgd_nb1; ++lv) {lf[lv] = pmy_pack->pmesh->LayF(lv);}
+  ScOverlap T;
+  T.face = true;
+  T.Lattice(ScOvRadii(), pmy_pack->pmesh->mb_indcs.nx1, dth, lf,
+            cln_rcut_lo);
+  const double l = *std::max_element(T.lam.begin(), T.lam.end());
+  return static_cast<int>(std::ceil(2.0*std::acos(1.0/l)/dmin)) + 4 + vgd_xr;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScOvTable
 //! \brief the table of this rank's readers, once per set (before the exact halo lists):
 //! a rotating set's new angle makes its own (the last angles' tables kept, ScOvKept)
@@ -865,7 +883,7 @@ void RadiationVet::ScOvTable() {
     Kokkos::deep_copy(rcl, rh);
     Kokkos::deep_copy(ruv, uh);
     double lmax = 1.0;
-    for (size_t q = 1; q < r.size(); ++q) {
+    for (size_t q = cln_rcut_lo + 1; q < r.size(); ++q) {
       if (r[q-1] > 0.0) {lmax = std::max(lmax, r[q]/r[q-1]);}
     }
     T.Rims(rcl, ruv, at, vgd_dir, n, lmax, hm, c2);
@@ -920,9 +938,9 @@ void RadiationVet::ScOvTable() {
         j = wb + J % nx2;
       } else {
         le = l;
-        if (pol) {k = (k + M3) % M3;}
+        if (pol) {k = (k + M3 - 1) % M3 + 1;}   // (1 .. M3: room for a neighbour)
         if (pol && !in()) {   // (over a pole)
-          k = (k + M3/2) % M3;
+          k = (k + M3/2 - 1) % M3 + 1;
           j = ((2*J < M2) ? (-1 - J) : (2*M2 - 1 - J)) - jf;
         }
       }
