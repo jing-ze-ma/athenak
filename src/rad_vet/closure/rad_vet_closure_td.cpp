@@ -843,9 +843,10 @@ void RadiationVet::HrTdRst(const int mb, const int c0, const int nc) {
 //! turns of one base about one axis (z: sp product sets; x1: the slab; x3: its 2-D
 //! ring): direction e of kb takes the two ka directions of its row (equal axis
 //! component) bracketing its azimuth, linear in the azimuth (a uniform row keeps E
-//! exactly). General (3-D turns: the cubed sphere): the Delaunay facet of set ka (a hull
-//! face of its points) that holds e, barycentric weights in the plane tangent at e
-//! (gnomonic: sum w = 1, an isotropic I stays exact; linear functions of n to O(h^2)),
+//! exactly). General (3-D turns: the cubed sphere; a geodesic set, whose rows have few or
+//! single directions): the Delaunay facet of set ka (a hull face of its points) that holds
+//! e, barycentric weights in the plane tangent at e (gnomonic: sum w = 1, an isotropic I
+//! stays exact; linear functions of n to O(h^2)),
 //! E then rescaled per cell (HrTdRemap). The first table's error on a smooth I(n) is
 //! printed (rank 0)
 
@@ -884,7 +885,7 @@ void RadiationVet::HrTdRemapTable(const Real ka, const Real kb) {
   };
   bool str = false;
   for (int ax : {2, 0, 1}) {
-    if (vgd_rot3 || str) break;
+    if (vgd_rot3 || vgd_ls < 0 || str) break;
     str = rows(ax);
   }
   int nfb = 0;
