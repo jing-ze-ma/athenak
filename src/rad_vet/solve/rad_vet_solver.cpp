@@ -339,6 +339,7 @@ void RadiationVet::ApplyOperator(const int src, const int dst) {
   };
   OverlapFor("cln_apply_st", pmy_pack, true, f, fin);
   LayerOperatorMatch(src, dst);
+  MlatMean(dst);
 }
 
 //----------------------------------------------------------------------------------------
@@ -800,6 +801,7 @@ void RadiationVet::VCycle(const int l, const int src, const int dst) {
 
 void RadiationVet::Precondition(const int src, const int dst) {
   VCycle(0, src, dst);
+  MlatMean(dst);
 }
 
 //----------------------------------------------------------------------------------------
@@ -855,6 +857,7 @@ int RadiationVet::SolveBiCGStab() {
       Precondition(src, dst);
     }
   };
+  MlatMean(CLW_X);
   if (bud) scale(CLW_BW, CLW_B, CLW_SE, -1.0);
   auto dots = [&](const int n, const std::array<int, 4> ab) {
     return GlobalDots(w, nc, n, ab);

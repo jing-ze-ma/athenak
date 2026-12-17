@@ -272,7 +272,7 @@ void RadiationVet::Time2GasTime(Driver *pdrive, int which) {
   auto cu0 = mh ? fl.pm->coarse_u0 : fl.ph->coarse_u0;
   const bool dpay = du.pay;
   du.pay = du.book = false;
-  FluidRefresh(pdrive, false);   // ghosts + w0 of the flux state
+  FluidRefresh(pdrive, MlatSolve());   // ghosts + w0 of the flux state
   du.pay = dpay;
   du.book = true;
   // u0 back to U* + d, in the ghosts the neighbour's (exchanged; the flux state at the

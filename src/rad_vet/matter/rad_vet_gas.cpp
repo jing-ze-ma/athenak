@@ -60,6 +60,7 @@ TaskStatus RadiationVet::GasUpdate(Driver *pdrive, int stage) {
       phm->pmlat->Average(u0, VET_NVAR, VET_NVAR, 1, nophi, false);
     }
   }
+  if (MlatSolve()) MlatMean(u0, VET_E);   // (round-off and the force work's rest)
   eint_ledger::Mark(pmy_pack->pmesh, "vet_ravg");
   if (!coupling || !gas_feedback || !fl_on) {
     FluxConeState();

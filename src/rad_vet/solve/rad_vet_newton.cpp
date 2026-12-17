@@ -24,6 +24,8 @@
 #include "mesh/mesh.hpp"
 #include "bvals/bvals.hpp"
 #include "eos/eos.hpp"
+#include "hydro/hydro.hpp"
+#include "hydro/hydro_mergelat.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "rad_vet/matter/rad_vet_opacity.hpp"
@@ -554,10 +556,112 @@ Real RadiationVet::NewtonUpdate() {
     cln_tolb = kok ? fmin(fmax(ermax, cln_tol_nl), cln_bmax) : tfl;
     cln_fe = 0.1*tfl;
   }
+  MlatMean(CLW_T);
   // the ghosts of the new E_k, for the velocity update, the next RHS and the write-back's
   // cross flux (without feedback too: a stage's passes change E_k)
   GhostFill(cln_w, CLW_EK, 1, 0, 1);
   return change;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn bool RadiationVet::MlatSolve
+//! \brief true where the solve takes each merged lateral group (<hydro>/merge_lat) as ONE
+//! cell: with P the volume mean over a group it solves P A P E = P B (MlatMean of B, of
+//! A x and of M^-1 x, so E is uniform in a group: nothing crosses its inner faces and the
+//! outer ones are summed), and the gas rows of a group get one pdv work, one heating, one
+//! T and one momentum change (the hydro's group value).  The average after the solve then
+//! finds round-off only, and the stage's slopes are the merged system's.
+
+bool RadiationVet::MlatSolve() {
+  hydro::Hydro *ph = pmy_pack->phydro;
+  if (ph == nullptr || ph->pmlat == nullptr || !ph->pmlat->on || !ph->pmlat->one) {
+    return false;
+  }
+  ph->pmlat->Build();
+  return ph->pmlat->imax_loc >= 0;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::MlatMean
+//! \brief a(m,n,k,j,i) of every merged group to its volume mean, in a fixed order
+
+void RadiationVet::MlatMean(const DvceArray5D<Real> &a, const int n) {
+  if (!MlatSolve()) return;
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int js = id.js, ks = id.ks;
+  auto fi = pmy_pack->phydro->pmlat->fi;
+  auto vol = pmy_pack->pcoord->volume;
+  auto q = a;
+  par_for("cln_mlmean", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, ks, id.ke, js, id.je,
+          id.is, pmy_pack->phydro->pmlat->imax_loc,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const int f = fi(m,i);
+    if (f <= 1 || (j - js) % f != 0 || (k - ks) % f != 0) return;
+    Real v = 0.0, s = 0.0;
+    for (int kk = k; kk < k + f; ++kk) {
+      for (int jj = j; jj < j + f; ++jj) {
+        v += vol(m,kk,jj,i);
+        s += vol(m,kk,jj,i)*q(m,n,kk,jj,i);
+      }
+    }
+    s /= v;
+    for (int kk = k; kk < k + f; ++kk) {
+      for (int jj = j; jj < j + f; ++jj) q(m,n,kk,jj,i) = s;
+    }
+  });
+}
+
+void RadiationVet::MlatMean(const int slot) {
+  if (MlatSolve()) MlatMean(cln_w.Arr(slot), cln_w.Idx(slot));
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn Real RadiationVet::MlatMomentum
+//! \brief the iterate's momentum change (CLW_DM) of every merged group as the hydro
+//! merges it (MergeLat::Average's velocity modes; rho is uniform in a group); returns its
+//! largest change |dv| from old (this rank)
+
+Real RadiationVet::MlatMomentum(const DvceArray5D<Real> &old) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int nmb = pmy_pack->nmb_thispack, il = id.is;
+  const int iu = pmy_pack->phydro->pmlat->imax_loc;
+  auto uh = FluidRef::Get(pmy_pack).u0;
+  auto q = ScratchView<DvceArray5D<Real>>("cln_mlq", nmb, 4, uh.extent_int(2),
+                                          uh.extent_int(3), uh.extent_int(4));
+  SolveArgs x = MakeArgs();
+  const SolveArgs *px = DevArgs(x, 0);
+  auto fi = pmy_pack->phydro->pmlat->fi;
+  par_for("cln_mlm0", DevExeSpace(), 0, nmb - 1, id.ks, id.ke, id.js, id.je, il, iu,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const SolveArgs &x = *px;
+    Real dy[3], dh[3];
+    for (int n = 0; n < 3; ++n) dy[n] = dh[n] = x.w(m,CLW_DM+n,k,j,i);
+    if (x.cub) {
+      ToHydroFrame(x, m, k, j, i, dy);
+      GasChange(x, m, k, j, i, dy, dh);
+    }
+    q(m,IDN,k,j,i) = 1.0;
+    for (int n = 0; n < 3; ++n) q(m,IM1+n,k,j,i) = dh[n];
+  });
+  DvceArray4D<Real> nophi;
+  pmy_pack->phydro->pmlat->Average(q, VET_NVAR, VET_NVAR, 1, nophi, false);
+  Real dv = 0.0;
+  const int nj = id.nx2, nk = id.nx3, ni = iu - il + 1, js = id.js, ks = id.ks;
+  Kokkos::parallel_reduce("cln_mlm1", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                          nmb*nk*nj*ni),
+  KOKKOS_LAMBDA(const int idx, Real &mx) {
+    const SolveArgs &x = *px;
+    const int m = idx/(nk*nj*ni), k = ks + (idx/(nj*ni)) % nk, j = js + (idx/ni) % nj;
+    const int i = il + idx % ni;
+    if (fi(m,i) <= 1) return;
+    Real p[3];
+    FaceFrameGasMomentum(x, q, m, k, j, i, p);
+    for (int n = 0; n < 3; ++n) {
+      x.w(m,CLW_DM+n,k,j,i) = p[n];
+      mx = fmax(mx, fabs(p[n] - old(m,n,k,j,i))/uh(m,IDN,k,j,i));
+    }
+  }, Kokkos::Max<Real>(dv));
+  return dv;
 }
 
 //----------------------------------------------------------------------------------------
@@ -593,6 +697,19 @@ Real RadiationVet::VelocityUpdate() {
   // floor gas (rho < floorcap_rho) against its own |v| max, the rest against theirs: the
   // floor's fast gas does not loosen the star's test (no floorcap: unchanged)
   Real dvmax = 0.0, vmax = 0.0, fvmax = 0.0, dvf = 0.0, vf = 0.0, fvf = 0.0;
+  // (a merged group's change: of its group value, MlatMomentum)
+  const bool ml = MlatSolve();
+  auto mfi = ml ? pmy_pack->phydro->pmlat->fi : DvceArray2D<int>();
+  DvceArray5D<Real> dmo;
+  if (ml) {
+    dmo = ScratchView<DvceArray5D<Real>>("cln_mldm", nmb, 4, uh.extent_int(2),
+                                         uh.extent_int(3), uh.extent_int(4));
+    auto w = cln_w;
+    SolveFor("cln_mldm0", nmb - 1, ks, ks+nx3-1, js, js+nx2-1, is, is+nx1-1,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      for (int n = 0; n < 3; ++n) dmo(m,n,k,j,i) = w(m,CLW_DM+n,k,j,i);
+    });
+  }
   const Real frho = fcap_rho;
   CLEAN_HIPX(const SolveArgs *px = DevArgs(x, 0), *pxh = DevArgs(xh, 1);)
   auto cell = KOKKOS_LAMBDA(const int idx, int &m, int &k, int &j, int &i) {
@@ -608,10 +725,13 @@ Real RadiationVet::VelocityUpdate() {
     int m, k, j, i;
     cell(idx, m, k, j, i);
     const bool fc = uh(m,IDN,k,j,i) < frho;
+    Real dz = 0.0;
+    const bool mg = ml && mfi(m,i) > 1;
     VelocityCell(x, xh, uh, fref, fr, aref, cap, op, arad_, efl, m, k, j, i,
-                 fc ? dv_f : dv_max, fc ? v_f : v_max, fc ? fv_f : fv_max);
+                 mg ? dz : (fc ? dv_f : dv_max), fc ? v_f : v_max, fc ? fv_f : fv_max);
   }, Kokkos::Max<Real>(dvmax), Kokkos::Max<Real>(vmax), Kokkos::Max<Real>(fvmax),
      Kokkos::Max<Real>(dvf), Kokkos::Max<Real>(vf), Kokkos::Max<Real>(fvf));
+  if (ml) dvmax = fmax(dvmax, MlatMomentum(dmo));
   ReduceMax(dvmax, vmax, fvmax);
   ReduceMax(dvf, vf, fvf);
   FaceDrag(false, false, false);   // this dm's coefficients

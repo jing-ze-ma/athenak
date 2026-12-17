@@ -259,8 +259,13 @@ void RadiationVet::PdvStage(const bool first) {
       dv += DivF(x, d, m, k, j, i, pf(m,d,k,j,i),
                  pf(m,d,k+(d == 2),j+(d == 1),i+(d == 0)));
     }
-    const Real qp = -x.h*dv;
-    x.w(m,CLW_EI,k,j,i) += qp - (first ? 0.0 : pq(m,k,j,i));
+    q(m,0,k,j,i) = -x.h*dv;
+  });
+  MlatMean(q, 0);
+  SolveFor("cln_pdve", nmb1, id.ks, id.ke, id.js, id.je, id.is, id.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const Real qp = q(m,0,k,j,i);
+    px->w(m,CLW_EI,k,j,i) += qp - (first ? 0.0 : pq(m,k,j,i));
     pq(m,k,j,i) = qp;
   });
 }

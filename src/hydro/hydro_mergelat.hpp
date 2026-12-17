@@ -234,6 +234,7 @@ class MergeLat {
   int fs[kMlatMaxShell];
   int fbig = 1;
   bool rad = false;
+  bool one = false;         // <hydro>/merge_lat_one: RadiationVet::MlatSolve
   bool radial = false;      // <hydro>/merge_lat_mom = radial
   bool state_kept = false;  // restart of this merge (merge_lat_state)
   int diag_every = 0;

@@ -265,6 +265,9 @@ MergeLat::MergeLat(MeshBlockPack *ppack, ParameterInput *pin) : pmy_pack(ppack) 
   if (!pm->three_d) MlatFatal("needs a 3-D mesh");
   if (pm->multilevel) MlatFatal("SMR/AMR not supported");
   rad = pin->GetOrAddBoolean("hydro", "merge_lat_rad", false);
+  if (pin->DoesParameterExist("hydro", "merge_lat_one")) {
+    one = pin->GetBoolean("hydro", "merge_lat_one");
+  }
   if (pin->DoesParameterExist("hydro", "merge_lat_check")) {
     check = pin->GetBoolean("hydro", "merge_lat_check");
   }

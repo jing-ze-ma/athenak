@@ -346,6 +346,11 @@ class RadiationVet {
   // sdirk2 with Heun hydro: the stage-1 solve on the gas at t^n + g dt, the hydro's
   // stage-2 flux at t^{n+1} (t2hs: the gas U* of Heun stage 1)
   void Time2GasTime(Driver *pdrive, int which);
+  // merged lateral groups (<hydro>/merge_lat) as one cell of the solve: MlatSolve
+  bool MlatSolve();
+  void MlatMean(const DvceArray5D<Real> &a, const int n);
+  void MlatMean(const int slot);   // (of cln_w)
+  Real MlatMomentum(const DvceArray5D<Real> &old);
   DvceArray5D<Real> t2hs;
   // closure_one = late: K2 (t2k2, t2pf2) and U* live only while the spare moment set's
   // buffer holds nothing (a step's start .. its stage-2 sweep): there if they fit

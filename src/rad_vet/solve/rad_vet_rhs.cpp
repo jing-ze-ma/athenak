@@ -351,6 +351,11 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat) {
     });
   }
   LayerSlopeRHS();   // (every pass: not only the budget passes)
+  MlatMean(CLW_B);
+  if (x.feedback) {   // (the gas rows of a group: one)
+    MlatMean(CLW_EP);
+    MlatMean(CLW_JV + 1);
+  }
   if (!bud) return;
   // an empty cell (no energy, no flux): its rows at 1e-12 of the largest scale
   auto w = cln_w;

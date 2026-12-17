@@ -156,6 +156,7 @@ void RadiationVet::WriteBack() {
     }
     x.w(m,CLW_Q,k,j,i) = x.h*dv;
   });
+  MlatMean(CLW_Q);   // (one cell: a group's fluxes summed)
   if (pfo) {
     if (t2_solve == VET_T2S_STAGE1) {t2pf2_ok = true;} else {t2pf1_ok = true;}
   }
