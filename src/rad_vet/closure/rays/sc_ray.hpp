@@ -335,13 +335,18 @@ Real ScSegLine(const A &acc, const FI &fI, const FG &fG, const FC &fC,
 //! crosses, each with its own chi and S (constant in each): the own shell's from the
 //! centre back to the shared face, then the upwind shell's to the foot.  The walked value
 //! replaces ScSegLine's (its corner share too) by f = 1 - exp(-d^2), d^2 the largest
-//! ((d ln chi)^2 + (d ln S)^2) x (its part of the half) of a cell on the path, in the own
-//! shell against the own cell, in the upwind one against the foot's blend: O(dx^2) in
-//! smooth gas, 1 at a surface, 0 for a cell only touched.  The lateral index along the
+//! ((d ln chi)^2 + (d ln S)^2) x (its part of the half) x (the transmission from it to
+//! the centre) of a cell on the path, in the own shell against the own cell, in the
+//! upwind one against the foot's blend: O(dx^2) in smooth gas, 1 at a surface, 0 for a
+//! cell only touched or not seen.  Nothing is walked behind a transmission below the
+//! round-off (kScDark): the opaque interior costs no cell.  The lateral index along the
 //! ray is linear to its foot (the stencil's), in every geometry.  A turned ray (typ 3):
 //! the own shell from the centre and to the foot, and between them the shell below where
 //! it dips under the own inner face (against ScSegLine's mean there).  The inner face's
 //! rays (typ 2) keep ScSegLine
+// (the round-off of a double: light weaker than this beside S is not there)
+constexpr Real kScDark = 2.2e-16;
+
 template <typename A, typename FI, typename FG, typename FC>
 KOKKOS_INLINE_FUNCTION
 Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
@@ -361,53 +366,69 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
   const Real aj = fabs(dj)/ds, ak = fabs(dk)/ds;   // (cells per path length)
   const int gj = (dj > 0.0) ? 1 : -1, gk = (dk > 0.0) ? 1 : -1;
   // the cells of shell ii from path a to b (back from the centre): their light at a, the
-  // optical depth and d^2 against (l0, m0).  (Ties at round-off, a 45-degree ray on
-  // square cells: the same way in mirror images)
+  // transmission t and d^2 against (l0, m0), all as seen from a; stops where tc t is
+  // below the round-off.  (Ties at round-off, a 45-degree ray on square cells: the same
+  // way in mirror images)
   const Real eps = 1.0e-5;
   auto path = [&](const int ii, const Real a, const Real b, const Real l0, const Real m0,
-                  Real &em, Real &tau, Real &d) {
+                  const Real tc, Real &em, Real &t, Real &d) {
     int mj = static_cast<int>(aj*a + 0.5 - eps), mk = static_cast<int>(ak*a + 0.5 - eps);
     const Real tol = eps*(b - a);
     Real pos = a;
     em = 0.0;
-    tau = 0.0;
-    while (pos < b - tol) {
+    t = 1.0;
+    d = 0.0;
+    while (pos < b - tol && tc*t > kScDark) {
       const Real tj = (mj + 0.5)/fmax(aj, 1.0e-30), tk = (mk + 0.5)/fmax(ak, 1.0e-30);
       const Real e = fmin(fmin(tj, tk), b), len = e - pos;
       if (len > tol) {   // (else through the edge between two side faces)
         const Real lc = fC(0, k + gk*mk, j + gj*mj, ii);
         const Real sc = fC(1, k + gk*mk, j + gj*mj, ii);
-        const Real dt = exp(lc)*len;
-        em += exp(sc - tau)*(-expm1(-dt));
-        tau += dt;
-        d = fmax(d, (SQR(lc - l0) + SQR(sc - m0))*len/(b - a));
+        const Real ab = -expm1(-exp(lc)*len);   // (absorbed in the cell)
+        d = fmax(d, (SQR(lc - l0) + SQR(sc - m0))*len/(b - a)*t);
+        em += exp(sc)*ab*t;
+        t *= 1.0 - ab;
         pos = e;
       }
       if (tj <= tk) {++mj;} else {++mk;}
     }
   };
-  Real eo, to, eu, tu, em = 0.0, tm = 0.0, d = 0.0;
+  // (the own cell hides all else from its centre)
+  if (ifc == nullptr && exp(-ch0*fmin(0.5/fmax(fmax(aj, ak), 1.0e-30), dso)) < kScDark) {
+    return v;
+  }
+  Real eo, to, eu = 0.0, tu = 0.0, em = 0.0, tm = 1.0, dn = 0.0, dm = 0.0, du = 0.0;
   Real a = dso, b = dso;   // (the ends of the own shell's part, of the upwind one's)
-  if (typ == 3 && spe >= 2 && l > lcut && p2 < rfi*rfi) {
+  const bool dip = (typ == 3 && spe >= 2 && l > lcut && p2 < rfi*rfi);
+  if (dip) {
     const Real zf = sqrt(fmax(rfi*rfi - p2, 0.0));
     a = zr - zf;
     b = zr + zf;
+  }
+  path(i, 0.0, a, fC(0, k, j, i), fC(1, k, j, i), 1.0, eo, to, dn);
+  if (dip && to > kScDark) {
     auto mean = [&](const int c) {
       return 0.5*(acc.Interp([&](const int kk, const int jj) {
         return fC(c, kk, jj, i - 1);
       }) + fC(c, k, j, i - 1));
     };
-    path(i - 1, a, b, mean(0), mean(1), em, tm, d);
+    path(i - 1, a, b, mean(0), mean(1), to, em, tm, dm);
   }
-  path(i, 0.0, a, fC(0, k, j, i), fC(1, k, j, i), eo, to, d);
-  path(iu, b, ds, log(chu), log(su), eu, tu, d);
-  const Real f = -expm1(-d);
-  if (!(f > 0.0)) {return v;}
-  const Real iw = eu + ((ivu < 0.0) ? su : ivu)*exp(-tu);   // (at the shared face)
-  const Real ia = eo + (em + iw*exp(-tm))*exp(-to);
-  v = (1.0 - f)*v + f*ia;
+  const Real tb = to*tm;
+  if (ifc != nullptr || tb > kScDark) {
+    path(iu, b, ds, log(chu), log(su), (ifc != nullptr) ? 1.0 : tb, eu, tu, du);
+  }
+  const Real d = fmax(dn, fmax(to*dm, tb*du));
+  const Real iw = eu + ((ivu < 0.0) ? su : ivu)*tu;   // (at the shared face)
+  if (d > 0.0) {
+    const Real f = -expm1(-d);
+    v = (1.0 - f)*v + f*(eo + to*(em + tm*iw));
+  }
   // (a direct ray's only: the slab's, which has no turned rays)
-  if (ifc != nullptr && typ == 1) {*ifc = (1.0 - f)*(*ifc) + f*iw;}
+  if (ifc != nullptr && typ == 1) {
+    const Real f = -expm1(-fmax(dn, du));
+    *ifc = (1.0 - f)*(*ifc) + f*iw;
+  }
   return v;
 }
 
