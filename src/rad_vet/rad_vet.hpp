@@ -723,6 +723,12 @@ class RadiationVet {
   bool cln_rslope = false;      // ray_slope
   int cln_rsrc = 0;             // ray_source: 0 iterate, 1 chi_abs, 2 exchange, 3 grey,
                                 //   4 mixed, 5 rosseland
+  // ray_book: the light booked on its way (rays/sc_book.cpp); two shells' books (parity x
+  // block, slot, k, j, direction), the light on the face between, the shells' gas
+  bool cln_book = false, cln_bkr = false;
+  void ScBookSweep();
+  DvceArray5D<Real> vgd_bkb;
+  DvceArray4D<Real> vgd_bkf, vgd_bkc;
   bool cln_fin = false;         // face_in; _rst: the run that wrote the restart file;
   bool cln_fin_rst = false;     //   _ch: its channels per closure record (RstNq)
   int cln_fin_ch = 0;

@@ -374,6 +374,8 @@ struct SolveArgs {
   bool rsl;                    // ray_slope (RayFaceDepth, x1 faces)
   int frt = 0;                 // face_rays_thin: faces 0 none, 1 x2, x3, 2 all
   bool fin;                    // face_in (FaceBracket)
+  bool bok = false;            // ray_book: a face's half ranges are the rays' books
+  bool bkr = false;            // ray_book_rest: at most 1, the rest a known flux
   Real ftd;                    // face_thick_depth (RayFaceDepth; 0: off)
   bool fsl = true;             //   with its flux of E* (FaceSource)
   bool rfl = true;             // a reflecting wall on some side of the mesh

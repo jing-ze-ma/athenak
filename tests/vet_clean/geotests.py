@@ -260,8 +260,8 @@ def clump(c, g, n=16, steps=32, taus=(0.5, 1.0, 2.0, 20.0), faces=('off', 'on'),
     for k in faces:
         for tau in taus:
             o = dict({'rad_vet/face_in': 'true' if k == 'on' else 'false'},
-                     **(over or {}))
-            gr, e, chi, s, _ = objects(c, g, '%s_%g' % (k, tau), o, n, [
+                     **dict(VSC, **(over or {})))
+            gr, e, chi, s, d_ = objects(c, g, '%s_%g' % (k, tau), o, n, [
                 (CENTRE, a, tau*n/(0.4*PI/2), 1.0)], steps)
             q, w = sample(gr, chi, CENTRE, 0.0, 0.25, 600)
             qi = np.nonzero(chi.ravel() > 1e-3)[0]
@@ -274,6 +274,14 @@ def clump(c, g, n=16, steps=32, taus=(0.5, 1.0, 2.0, 20.0), faces=('off', 'on'),
             r = {'E': (y*w).sum()/(ref*w).sum(),
                  'inside': e.ravel()[qi].sum()/ri.sum(),
                  'L1': (np.abs(y - ref)*w).sum()/(ref*w).sum()}
+            j = rays_j(d_)
+            if j is not None:
+                yj = j.ravel()[q]
+                r['J'] = (yj*w).sum()/(ref*w).sum()
+                r['L1J'] = (np.abs(yj - ref)*w).sum()/(ref*w).sum()
+                r['Jinside'] = j.ravel()[qi].sum()/ri.sum()
+                for m, v in pattern(g, x[q], CENTRE).items():
+                    r['J' + m] = (yj*w)[v].sum()/(ref*w)[v].sum()
             for m, v in pattern(g, x[q], CENTRE).items():
                 r[m] = (y*w)[v].sum()/(ref*w)[v].sum()
             for m, v in r.items():
@@ -311,7 +319,9 @@ def shadow(c, g, n=16, steps=32):
     for ax in ('radial', 'lateral'):
         e1 = axes(ax)
         sph = [(CENTRE - 0.18*e1, 0.07, 1.0e4, 1.0), (CENTRE, 0.08, 1.0e4, 1.0e-3)]
-        gr, e, chi, s, _ = objects(c, g, ax, face_in(c), n, sph, steps)
+        o = dict(face_in(c), **VSC)
+        gr, e, chi, s, d = objects(c, g, ax, o, n, sph, steps)
+        eb, db = objects(c, g, ax + "_bare", o, n, sph[:1], steps)[1::3]
         q, w = sample(gr, chi, CENTRE, 0.0, 0.25, 400)
         x = gr.x.reshape(-1, 3)[q]
         ref = trace(gr, chi, s, x, PATH)
@@ -322,6 +332,9 @@ def shadow(c, g, n=16, steps=32):
         out['dark_' + ax] = float((ref*w)[dark].sum()/(bare*w)[dark].sum())
         out['L1_' + ax] = float((np.abs(y - ref)*w).sum()/(ref*w).sum())
         out['cells_' + ax] = int(dark.sum())
+        r = lambda v, f: float((v.ravel()[q]*w)[dark].sum()/(f*w)[dark].sum())
+        out['Jshade_' + ax] = r(rays_j(d), ref)
+        out['bareE_' + ax], out['bareJ_' + ax] = r(eb, bare), r(rays_j(db), bare)
     return out
 
 
@@ -446,6 +459,42 @@ def exact(c, g, n=16):
             out[k + '_vac'] = float(np.abs(y.mean((0, 1))/ex - 1.0).max())
             out[k + '_spread'] = float(((y.max((0, 1)) - y.min((0, 1)))/ex).max())
     out['finite'] = bool(all(np.all(np.isfinite(v)) for v in out.values()))
+    return out
+
+
+def graze(c, g, n=16, steps=32):
+    """light that crosses a clump at a grazing angle: shadow's two spheres on a line that
+    goes 4 cells along x2 and 4 along x3 for each along x1, the second one opaque or of
+    one optical depth a cell (_half), in steady light.  Over the cells behind the clump
+    that it darkens most (exact E below 0.5, _half: 0.7 of that without it): shade: E over
+    the exact E; EJ: E over the J of the rays; clump, clumpE: J, E minus
+    the exact light in the clump's own cells, over the exact mean of the thin cells (light
+    booked through an opaque cell shows here); L1, L1_J: the mean |difference| of E, of J
+    from the exact light over the thin cells within 0.25 of the clump.  sp: the full
+    sphere (spf)."""
+    out, g = {}, 'spf' if g == 'sp' else g
+    e1 = np.array([1.0, 4.0, 4.0]) @ frame(g, CENTRE)/33**0.5
+    o = dict(face_in(c), **VSC)
+    for tag, chi2, low in (('', 1.0e4, 0.5), ('_half', 1.0/0.0375, 0.7)):
+        sph = [(CENTRE - 0.18*e1, 0.07, 1.0e4, 1.0), (CENTRE, 0.08, chi2, 1.0e-3)]
+        gr, e, chi, s, d = objects(c, g, 'clump' + tag, o, n, sph, steps)
+        jr = rays_j(d).ravel()
+        q, w = sample(gr, chi, CENTRE, 0.0, 0.25, 400)
+        x = gr.x.reshape(-1, 3)[q]
+        ref = trace(gr, chi, s, x, PATH)
+        bare = trace(gr, np.where(s > 0.5, chi, 1e-10), s, x, PATH)
+        dark = (ref < low*bare) & (((x - CENTRE)*e1).sum(1) > 0)
+        e = e.ravel()
+        own = (chi.ravel() > 1e-3) & (s.ravel() < 0.5)
+        ew, jw, rw = e[q]*w, jr[q]*w, ref*w
+        out['shade' + tag] = float(ew[dark].sum()/rw[dark].sum())
+        out['EJ' + tag] = float(ew[dark].sum()/jw[dark].sum())
+        ro = trace(gr, chi, s, gr.x.reshape(-1, 3)[own], PATH)
+        out['clump' + tag] = float((jr[own] - ro).mean()/ref.mean())
+        out['clumpE' + tag] = float((e[own] - ro).mean()/ref.mean())
+        out['L1' + tag] = float(np.abs(ew - rw).sum()/rw.sum())
+        out['L1_J' + tag] = float(np.abs(jw - rw).sum()/rw.sum())
+        out['cells' + tag] = int(dark.sum())
     return out
 
 

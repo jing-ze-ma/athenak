@@ -256,6 +256,22 @@ void RadiationVet::FaceBracket() {
     SolveFor("cln_sbracket", nmb1, ks, ke+dk, js, je+dj, is, ie+di,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       CLEAN_HIPX(const SolveArgs &x = *px;)   // in device memory: no per-thread copy
+      // ray_book: the faces' own one-sided fluxes over the cells' J (J = 0: the fill's
+      // half ranges), above 1 too where light clips a cell
+      if (x.bok) {
+        const int f0 = FiSlot(false);
+        if (x.cs(m,CLN_J,k-dk,j-dj,i-di) > 0.0) {
+          x.fc[dir](m,CLF_HP,k,j,i) = fmax(x.cs(m,f0+2*dir+1,k-dk,j-dj,i-di), 0.0);
+        }
+        if (x.cs(m,CLN_J,k,j,i) > 0.0) {
+          x.fc[dir](m,CLF_HM,k,j,i) = fmin(x.cs(m,f0+2*dir,k,j,i), 0.0);
+        }
+        if (x.bkr) {
+          x.fc[dir](m,CLF_HP,k,j,i) = fmin(x.fc[dir](m,CLF_HP,k,j,i), 1.0);
+          x.fc[dir](m,CLF_HM,k,j,i) = fmax(x.fc[dir](m,CLF_HM,k,j,i), -1.0);
+        }
+        return;
+      }
       // cells' half ranges realisable, h+ in [0, 1], h- in [-1, 0]
       const Real h0 = x.fc[dir](m,CLF_HP,k,j,i), h1 = x.fc[dir](m,CLF_HM,k,j,i);
       if (!(h0 >= 0.0 && h0 <= 1.0 && h1 <= 0.0 && h1 >= -1.0)) {

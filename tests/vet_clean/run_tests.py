@@ -4907,9 +4907,11 @@ TESTS = [  # name, function, in --quick
     ('advect_pulse', t_advect_pulse, False),
     ('shadow', t_shadow, False),
 ] + [('order_face_in', geotests.order_face_in, False)] + [
+    ('qclump_' + g, functools.partial(geotests.clump, g=g, faces=('on',)), False)
+    for g in ('cart', 'sp')] + [
     ('geo_%s_%s' % (n, g), functools.partial(f, g=g), False) for n, f in (
         ('clump', geotests.clump), ('time', geotests.time_order),
-        ('shadow', geotests.shadow), ('crossing', geotests.crossing),
+        ('shadow', geotests.shadow), ('graze', geotests.graze), ('crossing', geotests.crossing),
         ('pulse', geotests.pulse), ('thick', geotests.thick_order),
         ('time_w', geotests.time_w), ('steady', geotests.steady))
     for g in ('cart', 'sp', 'cs')] + [

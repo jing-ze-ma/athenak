@@ -362,7 +362,13 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // thick neighbour at their face, not at its centre (RayFaceIn): beside a staircase of
     // thick cells the centre misses a third of it (3-D opaque spheres: E 10-13 % high)
     if (named("face_in")) cln_fin = pin->GetBoolean("rad_vet","face_in");
-    cln_fin_ch = cln_fin ? CLN_NFI : 0;
+    // ray_book (read only when named, false = off): the rays' light booked in the cells
+    // and through the faces it crosses, J from the standing light, h+- = the one-sided
+    // face fluxes over J, not capped: E = J (rays/sc_book.cpp; Cartesian, one rank)
+    if (named("ray_book_rest")) cln_bkr = pin->GetBoolean("rad_vet","ray_book_rest");
+    if (named("ray_book")) cln_book = pin->GetBoolean("rad_vet","ray_book");
+    cln_fin = cln_fin && !cln_book;   // (the books hold what face_in mends)
+    cln_fin_ch = (cln_fin || cln_book) ? CLN_NFI : 0;
     // ray_walk (read only when named, false = off): a ray's path through the side cells
     // of its own shell, with their chi and S (ScSegFinish)
     if (named("ray_walk")) cln_walk = pin->GetBoolean("rad_vet","ray_walk");
@@ -396,8 +402,10 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     for (auto &b : pin->block) {
       if (b.block_name != "rad_vet") continue;
       for (auto &l : b.line) {
-        if (l.param_name == "face_in" && !l.rst.empty()) {
-          cln_fin_rst = ParameterInput::SameValue(l.rst, "true");
+        // (ray_book's records have the same channels)
+        if ((l.param_name == "face_in" || l.param_name == "ray_book") &&
+            !l.rst.empty()) {
+          cln_fin_rst = cln_fin_rst || ParameterInput::SameValue(l.rst, "true");
         }
       }
     }
