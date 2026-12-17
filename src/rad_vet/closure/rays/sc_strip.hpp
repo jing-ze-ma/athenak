@@ -16,8 +16,8 @@
 //! near face's value to the far one's: steady light stays steady, the space operator does
 //! not depend on dt, second order in both.  x is linear in the far rate kf: walk once
 //! without booking, x = x0 + r kf, kf = q (g - x), then book.  Where a strip of a reader
-//! would go below 0, all its strips take the share th of the light whose rate is q (g - I)
-//! everywhere on the path (never below 0), th the least that lifts them to 0 (both lights
+//! would go below 0, all its strips take the share th of the light whose rate is
+//! q (g - I) everywhere on the path (never below 0), th the least that lifts them to 0 (both lights
 //! solve the same equation, so their mix does): 0 where all is >= 0, so always in steady
 //! light (ScStripTimed).
 
@@ -310,10 +310,10 @@ Real ScStripWalk(ScStripRay *a, const int n, const ScStripPath *path,
 
 //----------------------------------------------------------------------------------------
 //! \fn ScStripTimed
-//! \brief the strips of one reader with the time term: walk(mode, tt, u) steps all of them
-//! from their starts and gives u their sums of w i, w r, the lowest of their lo and the
-//! highest rx; returns walk's share.  t.g < 0: no old light.  On return t is the term that
-//! the strips were booked with, t.kf the far rate; returns the light
+//! \brief the strips of one reader with the time term: walk(mode, tt, u) steps all of
+//! them from their starts and gives u their sums of w i, w r, the lowest of their lo and the
+//! highest rx; returns walk's share.  t.g < 0: no old light.  On return t is the term
+//! that the strips were booked with, t.kf the far rate; returns the light
 
 template <typename F>
 KOKKOS_INLINE_FUNCTION

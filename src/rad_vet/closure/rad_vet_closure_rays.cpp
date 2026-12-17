@@ -327,8 +327,7 @@ void RadiationVet::ClosureFromSc() {
   const bool slb = (vgd_slab == 1);
   // ray_strip: the one-sided face fluxes the sweep made, after the other slots
   const int f0 = FiSlot(false), nfs = cln_strip ? CLN_NFI : 0;
-  const bool stm = cln_strip;   // (the cells' means; vgd_i: the light on faces)
-  auto mn_ = vgd_stm;
+  const bool stm = cln_strip;   // (vgd_i: the light on the faces)
   auto vc_ = vet_cell;
   SolveArgs x = MakeArgs();
   ScSlabArgs(x);
@@ -366,52 +365,21 @@ void RadiationVet::ClosureFromSc() {
   SolveForK("cln_gd", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const SolveArgs &x = *px;
-    // spherical polar only: other meshes hold no angle arrays
-    const Real st = x.sph ? sin(x2v(m,j)) : 0.0, ct = x.sph ? cos(x2v(m,j)) : 0.0;
-    const Real sp = x.sph ? sin(x3v(m,k)) : 0.0, cp = x.sph ? cos(x3v(m,k)) : 0.0;
-    const Real s0 = exp(cw_(m,1,k+ok,j+og,i));
-    // cubed sphere: Cartesian D, half ranges about the families n_d
-    Real nd[3][3];
-    if (x.cub) CsFamily(x, m, k, j, i, nd);
-    Real q[CLN_N] = {0.0}, hp[3] = {0.0}, hm[3] = {0.0};   // q in registers
-    Real qm[9] = {0.0};   // cs: k- (CLN_KMC)
-    const DirRow r = ScDirRow(vi_, m, k+ok, j+og, i);
-    for (int d = 0; d < n; ++d) {
-      const Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2);
-      Real mu[3] = {nx*st*cp + ny*st*sp + nz*ct, nx*ct*cp + ny*ct*sp - nz*st,
-                    -nx*sp + ny*cp}, nu[3];
-      for (int b = 0; b < 3; ++b) {
-        if (!x.sph) mu[b] = dir_(d,b);
-        nu[b] = x.cub ? nx*nd[b][0] + ny*nd[b][1] + nz*nd[b][2] : mu[b];
+    RaySums u;
+    Real *q = u.q;
+    if (stm) {   // (the sweep has added them up)
+      for (int c = 0; c < f0; ++c) {q[c] = CellMoment(c, kb) ? cs(m,c,k,j,i) : 0.0;}
+    } else {
+      const RayFrame f(x, x2v, x3v, m, k, j, i);
+      const Real s0 = exp(cw_(m,1,k+ok,j+og,i));
+      const DirRow r = ScDirRow(vi_, m, k+ok, j+og, i);
+      for (int d = 0; d < n; ++d) {
+        const Real nv[3] = {dir_(d,0), dir_(d,1), dir_(d,2)}, iv = r[d];
+        // (a moving gas: the direction's own S Gamma^-4)
+        u.Add(f, nv, dir_(d,3)*iv,
+              dir_(d,3)*fabs(iv - s0*ScGam4(bv_, dop_, m, k, j, i, nv[0], nv[1], nv[2])),
+              kb, kp);
       }
-      const Real nv[3] = {nx, ny, nz};
-      const Real iv = stm ? mn_(m,d,k-ks,j-js,i-is) : r[d];
-      const Real a = dir_(d,3)*iv;
-      const Real ao = a;   // x1: I_o
-      q[CLN_J] += a;
-      for (int b = 0; b < 3; ++b) {
-        q[CLN_D11+b] += a*mu[b]*mu[b];
-        const Real ab = (b == 0) ? ao : a;
-        if (!(nu[b] > 0.0)) {
-          hm[b] += ab*nu[b];
-          for (int c = 0; c < 3 && x.cub; ++c) qm[3*b+c] += ab*mu[c]*nu[b];
-          continue;
-        }
-        hp[b] += ab*nu[b];
-        for (int c = 0; c < 3 && kp; ++c) q[kb+3*b+c] += ab*mu[c]*nu[b];
-      }
-      for (int c = 0; c < 3 && !x.cub && !(nu[0] > 0.0); ++c) {
-        q[CLN_KMX+c] += ao*mu[c]*nu[0];
-      }
-      q[CLN_D11+3] += a*mu[0]*mu[1];
-      q[CLN_D11+4] += a*mu[0]*mu[2];
-      q[CLN_D11+5] += a*mu[1]*mu[2];
-      // (a moving gas: the direction's own S Gamma^-4)
-      q[CLN_C1] += dir_(d,3)*fabs(iv - s0*ScGam4(bv_, dop_, m, k, j, i, nx, ny, nz));
-    }
-    for (int b = 0; b < 3; ++b) {
-      q[CLN_HP+b] = hp[b];
-      q[CLN_HM+b] = hm[b];
     }
     q[CLN_JR] = q[CLN_J];
     // Cartesian slab: the face sums the sweep made (ScSlabFaceSum)
@@ -423,12 +391,12 @@ void RadiationVet::ClosureFromSc() {
     for (int c = 0; c < nfs; ++c) {q[f0+c] = cs(m,f0+c,k,j,i);}
     for (int c = 0; c < 10 && slb; ++c) {
       vc_(m,VETRAY_J+c,k,j,i) = (c == 0) ? q[CLN_J] : ((c < 7) ? q[CLN_D11+c-1]
-                                                              : hp[c-7] + hm[c-7]);
+                                                              : (q[c-1] + q[c+2]));
     }
     // cells the rays leave dark take the fill's closure (a smooth share, StoreMoments)
     StoreMoments(cs, valid, q, m, k, j, i, kb, CLN_N, iw_(m,VET_IW_EN,k,j,i), ray_min);
     for (int a = 0; a < 9 && x.cub; ++a) {   // k-, as StoreMoments' k+
-      cs(m,CLN_KMC+a,k,j,i) = (cs(m,CLN_J,k,j,i) > 0.0) ? qm[a]/q[CLN_J] :
+      cs(m,CLN_KMC+a,k,j,i) = (cs(m,CLN_J,k,j,i) > 0.0) ? u.qm[a]/q[CLN_J] :
                               ((a%4 == 0) ? 1.0/6.0 : 0.0);
     }
   });

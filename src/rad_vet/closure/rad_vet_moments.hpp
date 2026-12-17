@@ -201,6 +201,65 @@ bool Realizable(const SolveArgs &x, const Real *q, const int m, const int k,
          (m01 >= -eps) && (m02 >= -eps) && (m12 >= -eps) && (det >= -eps);
 }
 
+//----------------------------------------------------------------------------------------
+//! \struct RayFrame
+//! \brief a cell's basis (sp: local; cubed sphere: the family normals nd) for its rays
+
+struct RayFrame {
+  bool sph = false, cub = false;
+  Real st = 0.0, ct = 0.0, sp = 0.0, cp = 0.0, nd[3][3];
+  KOKKOS_INLINE_FUNCTION
+  RayFrame() {}   // (Cartesian)
+  template <typename V2, typename V3>
+  KOKKOS_INLINE_FUNCTION
+  RayFrame(const SolveArgs &x, const V2 &x2v, const V3 &x3v, const int m, const int k,
+           const int j, const int i) : sph(x.sph), cub(x.cub) {
+    // spherical polar only: other meshes hold no angle arrays
+    st = sph ? sin(x2v(m,j)) : 0.0;
+    ct = sph ? cos(x2v(m,j)) : 0.0;
+    sp = sph ? sin(x3v(m,k)) : 0.0;
+    cp = sph ? cos(x3v(m,k)) : 0.0;
+    if (cub) {CsFamily(x, m, k, j, i, nd);}
+  }
+};
+
+//! a cell's raw ray moments in the CLN_* slots (not normalised), added up by direction:
+//! J, K_bc = <I mu_b mu_c>, H+-_b = <I mu_b> over mu_b >< 0, K+-^d_b; C1 = <|I - S|>.
+//! Cubed sphere: Cartesian D, half ranges about the families n_d
+struct RaySums {
+  Real q[CLN_N] = {0.0}, qm[9] = {0.0};   // (qm: the cubed sphere's k-, CLN_KMC)
+  //! direction n's light a = weight x I, d1 = weight x |I - S|
+  KOKKOS_INLINE_FUNCTION
+  void Add(const RayFrame &f, const Real *n, const Real a, const Real d1, const int kb,
+           const bool kp) {
+    Real mu[3] = {n[0], n[1], n[2]}, nu[3];
+    if (f.sph) {
+      mu[0] = n[0]*f.st*f.cp + n[1]*f.st*f.sp + n[2]*f.ct;
+      mu[1] = n[0]*f.ct*f.cp + n[1]*f.ct*f.sp - n[2]*f.st;
+      mu[2] = -n[0]*f.sp + n[1]*f.cp;
+    }
+    q[CLN_J] += a;
+    for (int b = 0; b < 3; ++b) {
+      nu[b] = f.cub ? n[0]*f.nd[b][0] + n[1]*f.nd[b][1] + n[2]*f.nd[b][2] : mu[b];
+      q[CLN_D11+b] += a*mu[b]*mu[b];
+      if (!(nu[b] > 0.0)) {
+        q[CLN_HM+b] += a*nu[b];
+        for (int c = 0; c < 3 && f.cub; ++c) {qm[3*b+c] += a*mu[c]*nu[b];}
+        continue;
+      }
+      q[CLN_HP+b] += a*nu[b];
+      for (int c = 0; c < 3 && kp; ++c) {q[kb+3*b+c] += a*mu[c]*nu[b];}
+    }
+    for (int c = 0; c < 3 && !f.cub && !(nu[0] > 0.0); ++c) {
+      q[CLN_KMX+c] += a*mu[c]*nu[0];
+    }
+    q[CLN_D11+3] += a*mu[0]*mu[1];
+    q[CLN_D11+4] += a*mu[0]*mu[2];
+    q[CLN_D11+5] += a*mu[1]*mu[2];
+    q[CLN_C1] += d1;
+  }
+};
+
 // one cell's directions as a strided row: the address once per cell (dummy: stride 0)
 struct DirRow {
   Real *p;

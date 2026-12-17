@@ -395,6 +395,7 @@ struct ScOverlap {
   std::vector<int> zn;
   std::vector<bool> zd;
   DvceArray4D<Real> zs;             // (ratio x block, direction, k, j)
+  DvceArray4D<Real> zi;             // the inward pass's share of area x length
   double wface = 0.0;                     // how far a shell's two tables miss its ratio
   bool sw = false;                        // the mixed rows' surface moments (FootSurf)
   int sq = 0;                             // their true-sphere quadrature (ScOvBuild::sq)

@@ -16,7 +16,7 @@
 //! piece that touches one of its cells, also those that end beyond it (in another block,
 //! or in no cell: out by an open side wall), and books its own cells only (and the light
 //! into them): nothing is sent back.  vgd_i is then the light on the FACE by which a
-//! direction leaves the cell (so is I^n), vgd_stm the cell mean of I, and the one-sided
+//! direction leaves the cell (so is I^n), cln_s the cells' raw moments, and the one-sided
 //! face fluxes (cln_s, FiSlot) over J are the half ranges the moment solve takes: with
 //! them E = J is the solution of its steady row.
 //!
@@ -34,6 +34,7 @@
 #include "coordinates/coordinates.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/solve/rad_vet_args.hpp"
+#include "rad_vet/closure/rad_vet_moments.hpp"
 #include "rad_vet/closure/rays/sc_segment.hpp"
 #include "rad_vet/closure/rays/sc_ray.hpp"
 #include "rad_vet/closure/rays/sc_halo.hpp"
@@ -103,7 +104,6 @@ void RadiationVet::ScStripAlloc() {
   RV_REALLOC(vgd_stx, nmb, 2*n, nx3, nx2);
   // (one more cell on each side: the light it sends into the block)
   vgd_sti = DvceArray5D<int64_t>("vet_strip_sum", nmb, n, 3, nx3 + 2, nx2 + 2);
-  vgd_stm = DvceArray5D<Real>("vet_strip_mean", nmb, n, nx3, nx2, indcs.nx1);
   vgd_stc = DvceArray5D<Real>("vet_strip_cell", nmb, 8, nx3 + 2*vgd_w, nx2 + 2*vgd_w, 2);
 }
 
@@ -164,13 +164,18 @@ void RadiationVet::ScStripSweep() {
   const Kokkos::Array<int, 4> bmr = {ibm_ray[0], ibm_ray[1], ibm_ray[2], ibm_ray[3]};
   if (ibc_x1max == VET_IBC_REFLECT) {ScTopMirror();}
   const int os = indcs.is, oj = indcs.js, ok = indcs.ks, f0 = FiSlot(false);
-  par_for("vet_strip_zero", DevExeSpace(), 0, nmb - 1, indcs.ks, indcs.ke, indcs.js,
-          indcs.je, is, ie,
+  const int kb = KpSlot(false);
+  const bool mom = !vgd_tdnm;   // (an accept's sweep: the closure in use is kept)
+  auto bv_ = vray_bf;
+  par_for("vet_strip_zero", DevExeSpace(), 0, mom ? nmb - 1 : -1, indcs.ks, indcs.ke,
+          indcs.js, indcs.je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     for (int q = 0; q < 4; ++q) {
       cs(m,CLN_F2+q,k,j,i) = cs(m,CLN_FX+q,k,j,i) = cs(m,CLN_F3+q,k,j,i) = 0.0;
     }
-    for (int q = 0; q < CLN_NFI; ++q) {cs(m,f0+q,k,j,i) = 0.0;}
+    for (int q = 0; q < f0 + CLN_NFI; ++q) {
+      if (q >= f0 || CellMoment(q, kb)) {cs(m,q,k,j,i) = 0.0;}
+    }
   });
   // the integers' unit: a bound of all light of the sweep, the same on every layout
   Real top = fmax(itop, fabs(iemit));
@@ -215,7 +220,6 @@ void RadiationVet::ScStripSweep() {
   auto pl = vgd_stp;
   auto ex = vgd_stx;
   auto sm = vgd_sti;
-  auto mn = vgd_stm;
   auto cl = vgd_stc;
   auto rc = vgd_str;
   auto dh = vgd_std;
@@ -539,6 +543,9 @@ void RadiationVet::ScStripSweep() {
           const Real dx = x1f(m,i+1) - x1f(m,i);
           const Real d2 = lg_.Dx2(mbsize, m), d3 = thr ? lg_.Dx3(mbsize, m) : 1.0;
           Real q1[4] = {0.0}, q2[4] = {0.0}, q3[4] = {0.0}, hp[3] = {0.0}, hm[3] = {0.0};
+          const RayFrame fr;
+          RaySums u;
+          const Real s0 = cl(m,1,k,j,0);
           for (int d = 0; d < n; ++d) {
             const Real nv[3] = {dir_(d,0), dir_(d,1), dir_(d,2)}, w = dir_(d,3);
             if ((nv[0] < 0.0) != inw) {continue;}
@@ -548,7 +555,9 @@ void RadiationVet::ScStripSweep() {
             auto get = [&](const int e, const int kk, const int jj) {
               return static_cast<Real>(un*sm(m,d,e,kk-wb+1,jj-wb+1));
             };
-            mn(m,d,k-wb,j-wb,i-is) = get(0, k, j);
+            const Real iv = get(0, k, j);
+            u.Add(fr, nv, w*iv, w*fabs(iv - s0*ScGam4(bv_, dop, m, kc, jc, i, nv[0],
+                                                      nv[1], nv[2])), kb, true);
             vi_(m,d,k,j,i) = pl(b1+m,d,0,k-wb,j-wb);
             auto put = [&](Real *q, const Real v) {
               q[0] += v;
@@ -569,6 +578,10 @@ void RadiationVet::ScStripSweep() {
                 put((e == 0) ? q2 : q3, -v);
               }
             }
+          }
+          if (!mom) {return;}
+          for (int c = 0; c < f0; ++c) {
+            if (CellMoment(c, kb)) {cs(m,c,kc,jc,i) += u.q[c];}
           }
           for (int c = 0; c < 4; ++c) {
             cs(m,CLN_FX+c,kc,jc,i) += q1[c];

@@ -696,7 +696,6 @@ class RadiationVet {
   DvceArray5D<Real> vgd_stp, vgd_stc, vgd_str;
   DvceArray1D<int> vgd_std;
   DvceArray4D<Real> vgd_stx;
-  DvceArray5D<Real> vgd_stm;    // the cell means of I (vgd_i: the light on the faces)
   DvceArray5D<int64_t> vgd_sti;
   bool cln_fin = false;         // face_in; _rst: the run that wrote the restart file;
   bool cln_fin_rst = false;     //   _ch: its channels per closure record (RstNq)

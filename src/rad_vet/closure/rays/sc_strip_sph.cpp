@@ -8,9 +8,10 @@
 //! pieces of near cells from the overlap tables between a shell's two x1 faces.
 //!
 //! vgd_i's slot s holds the light of shell s's readers on the face where it leaves the
-//! shell (the lower one inward, the upper one outward), as I^n does; the cell means are
-//! vgd_stm.  Light that turns in a shell (in and out by its upper face) is walked in the
-//! outward pass with the other strips of its reader: one time term per reader.  A
+//! shell (the lower one inward, the upper one outward), as I^n does; the cells' moments
+//! are added up shell by shell in cln_s (ClosureFromSc norms them).  Light that turns in
+//! a shell (in and out by its upper face) is walked in the outward pass with the other
+//! strips of its reader: one time term per reader.  A
 //! strip's light is booked times its area across the ray; its length is scaled, per cell
 //! and direction, so that area x length sums up to the cell's volume: uniform light stays
 //! exact and the books close with chi V (CONSIST).
@@ -87,13 +88,19 @@ void RadiationVet::ScStripShells() {
   auto rb_ = T.rb;
   auto q_ = T.q;
   auto mc_ = T.mc;
-  par_for("vet_stsh_zero", DevExeSpace(), 0, nmb - 1, indcs.ks, indcs.ke, indcs.js,
-          indcs.je, is, ie,
+  const int kb = KpSlot(x.cub);
+  const bool mom = !vgd_tdnm;   // (an accept's sweep: the closure in use is kept)
+  auto bv_ = vray_bf;
+  auto x2c = pmy_pack->pcoord->x2v, x3c = pmy_pack->pcoord->x3v;
+  par_for("vet_stsh_zero", DevExeSpace(), 0, mom ? nmb - 1 : -1, indcs.ks, indcs.ke,
+          indcs.js, indcs.je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     for (int q = 0; q < 4; ++q) {
       cs(m,CLN_F2+q,k,j,i) = cs(m,CLN_FX+q,k,j,i) = cs(m,CLN_F3+q,k,j,i) = 0.0;
     }
-    for (int q = 0; q < CLN_NFI; ++q) {cs(m,f0+q,k,j,i) = 0.0;}
+    for (int q = 0; q < f0 + CLN_NFI; ++q) {
+      if (q >= f0 || CellMoment(q, kb)) {cs(m,q,k,j,i) = 0.0;}
+    }
   });
   const bool emi = VetBcEmit();
   const Real iemit = VetBathLo();
@@ -135,14 +142,12 @@ void RadiationVet::ScStripShells() {
     vgd_shm = DvceArray5D<Real>("vet_stsh_buf", nmb, n, 1, nx3, nx2);
     vgd_shr = DvceArray5D<Real>("vet_stsh_rec", nmb, n, c3, c2, nr);
     vgd_shc = DvceArray5D<Real>("vet_stsh_cell", nmb, 11, c3, c2, 1);
-    vgd_stm = DvceArray5D<Real>("vet_strip_mean", nmb, n, nx3, nx2, n1);
   }
   if (vgd_shk.extent_int(0) < T.q.extent_int(0)) {
     vgd_shk = DvceArray2D<Real>("vet_stsh_rate", T.q.extent(0), 3);
   }
   auto sm = vgd_shs;
   auto bf = vgd_shm;   // (the shell's far light)
-  auto mn = vgd_stm;
   auto kq = vgd_shk;
   const bool cnp = (cln_verbose > 0);
   DvceArray1D<int> np("vet_stsh_np", 2);
@@ -163,13 +168,15 @@ void RadiationVet::ScStripShells() {
     T.zs = DvceArray4D<Real>(Kokkos::view_alloc(Kokkos::WithoutInitializing,
                                                 "vet_stsh_scale"),
                              z.size()*nmb, n, nx3, nx2);
+    T.zi = DvceArray4D<Real>("vet_stsh_share", z.size()*nmb, n, nx3, nx2);
     if (global_variable::my_rank == 0 && cln_verbose > 0) {
       std::cout << "<rad_vet> ray_strip: the paths' scale for " << z.size()
-                << " ratios of radii, " << T.zs.size()*sizeof(Real)/1048576.0
+                << " ratios of radii, " << 2*T.zs.size()*sizeof(Real)/1048576.0
                 << " MiB on rank 0" << std::endl;
     }
   }
   auto zs = T.zs;
+  auto zi = T.zi;
   auto cl = vgd_shc;
   DvceArray1D<int> nb1("vet_stsh_nb", 2*nmb);
   {
@@ -423,6 +430,11 @@ void RadiationVet::ScStripShells() {
           T.zd[T.zn[lv*n1+l]*nlv + lv] = true;
           Kokkos::deep_copy(DevExeSpace(), sm, 0);
           walk(0, true);
+          par_for("vet_stsh_share", DevExeSpace(), 0, nmb - 1, 0, n - 1, 0, nx3 - 1, 0,
+                  nx2 - 1,
+          KOKKOS_LAMBDA(const int m, const int d, const int k, const int j) {
+            if ((xf_(m) >> 3) == lv) {zi(z0+m,d,k,j) = ul*sm(m,d,1,k+1,j+1);}
+          });
           walk(1, true);
           par_for("vet_stsh_scale", DevExeSpace(), 0, nmb - 1, 0, n - 1, 0, nx3 - 1, 0,
                   nx2 - 1,
@@ -430,6 +442,7 @@ void RadiationVet::ScStripShells() {
             if ((xf_(m) >> 3) != lv) {return;}
             const double v = ul*sm(m,d,1,k+1,j+1);
             zs(z0+m,d,k,j) = (v > 0.0) ? x.vol(m,k+wb+ok,j+wb+og,i)/v : 1.0;
+            zi(z0+m,d,k,j) = (v > 0.0) ? zi(z0+m,d,k,j)/v : 1.0;
           });
         }
         // the shell's cells with the band: chi, S, its line | parabola; the gas's beta
@@ -535,6 +548,9 @@ void RadiationVet::ScStripShells() {
           const int kc = k + wb + ok, jc = j + wb + og;
           const Real al = x.area[0](m,kc,jc,i), ah = x.area[0](m,kc,jc,i+1);
           Real q1[4] = {0.0}, q2[2][4] = {{0.0}, {0.0}}, hp[3] = {0.0}, hm[3] = {0.0};
+          const RayFrame fr(x, x2c, x3c, m, kc, jc, i);
+          RaySums u;
+          const Real s0 = cl(m,1,k+wb,j+wb,0);
           for (int d = 0; d < n; ++d) {
             const Real w = dir_(d,3);
             auto get = [&](const int e, const int kk, const int jj) {
@@ -542,7 +558,12 @@ void RadiationVet::ScStripShells() {
             };
             const Real mean = static_cast<Real>(ut*sm(m,d,0,k+1,j+1))*zs(z0+m,d,k,j)/
                               x.vol(m,kc,jc,i);
-            mn(m,d,k,j,i-is) = mean + (inw ? 0.0 : mn(m,d,k,j,i-is));
+            // (C1: this pass's light against its share of the cell's paths times S)
+            const Real sh = inw ? zi(z0+m,d,k,j) : (1.0 - zi(z0+m,d,k,j));
+            const Real nv[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
+            u.Add(fr, nv, w*mean, w*fabs(mean - sh*s0*ScGam4(bv_, dop, m, kc, jc, i,
+                                                             nv[0], nv[1], nv[2])),
+                  kb, true);
             auto put = [&](Real *v, const Real f) {
               v[0] += f;
               for (int c = 0; c < 3; ++c) {v[1+c] += f*dir_(d,c);}
@@ -565,6 +586,10 @@ void RadiationVet::ScStripShells() {
                 put(q1, w*a*rlo*rlo*vi_(m,d,k+wb,j+wb,i-1));
               }
             }
+          }
+          if (!mom) {return;}
+          for (int c = 0; c < f0; ++c) {
+            if (CellMoment(c, kb)) {cs(m,c,kc,jc,i) += u.q[c];}
           }
           const Real ph = x.sph ? lg_.Ph(mbsize, m, k + wb, wb) : 0.0;
           const Real tc = sth ? thn_(m,j+wb) : lg_.Th(mbsize, m, j + wb, wb);
