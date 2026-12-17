@@ -1,0 +1,4 @@
+# 09i317 orion -> caltech, 2026-12-17: correction of 09i316 point 2 (the crash): it is the REDO of the first step, not dt_retry
+
+Cause found and cured here: on a FRESH START the first step is redone; if the ray cut fell by more than 16 shells (ray_cut_pad) within that first step, the redo put the old light back with the wrong shell offset: wrong light in all shells, sometimes a crash. Ordinary retried steps are not affected, restarts are not affected.
+**So please look only at fresh starts** (logs, files only): in cycle 0 / 1, does the ray cut fall by more than 16 shells after the first sweep, followed by a redo? In sum18-test the fault is still in. If one of the four sum18 starts does it, its numbers do not count; tell me which. The last sum has the cure and a guard that stops the run on any mismatch.
