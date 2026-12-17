@@ -20,6 +20,7 @@
 #include <cmath>
 #include <cstdint>
 #include <iostream>
+#include <limits>
 #include <string>
 #include <type_traits>
 #include <vector>
@@ -698,7 +699,9 @@ void RadiationVet::ScSweepX1() {
     if (p == 0) {continue;}
     const Real d = (amax > 0.0) ? dmax/amax : 0.0;
     const Real q = (dprev > 0.0) ? fmin(d/dprev, 0.999) : 0.999;
-    conv = (d == 0.0) || (d/(1.0 - q) < vet_x1ptol);
+    // (ray_strip: at round-off the ratio q says nothing)
+    const Real eps = cln_strip ? 32.0*std::numeric_limits<Real>::epsilon() : 0.0;
+    conv = (d <= eps) || (d/(1.0 - q) < vet_x1ptol);
     dprev = d;
   }
   vgd_x1p = 0;
