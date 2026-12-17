@@ -428,13 +428,13 @@ void RadiationVet::ScStripShells() {
               });
               if (na > 0) {go(kf, book, u);}
             };
-            Real ct = 0.0;
-            const Real x = ScStripTimed(tt, strips, ct);
+            Real lost = 0.0;
+            const Real x = ScStripTimed(tt, strips, lost);
             if (me && !geo) {
               bf(m,d,0,k-wb,j-wb) = ScPos(x);
-              if (cnp && ct > 1.0e-6*(x + fabs(tt.g))) {
+              if (cnp && lost > 1.0e-6*(x + fabs(tt.g))) {
                 Kokkos::atomic_add(&np(0), 1);
-                if (ct > 0.01*(x + fabs(tt.g))) {Kokkos::atomic_add(&np(1), 1);}
+                if (lost > 0.01*(x + fabs(tt.g))) {Kokkos::atomic_add(&np(1), 1);}
               }
             }
           });

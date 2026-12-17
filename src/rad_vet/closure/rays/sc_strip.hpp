@@ -292,8 +292,8 @@ struct ScStripTime {
 //----------------------------------------------------------------------------------------
 //! \fn ScStripTimed
 //! \brief the strips of one reader with its time term: walk(kf, book, u) steps all of
-//! them from their starts and gives u their sums of w i, w r, w cut.  On return t.kf is the
-//! rate at the reader; returns the light, cut: how much was cut
+//! them from their starts and gives u their sums of w i, w r, w cut.  On return t.kf is
+//! the rate at the reader; returns the light, cut: how much was cut
 
 template <typename F>
 KOKKOS_INLINE_FUNCTION
