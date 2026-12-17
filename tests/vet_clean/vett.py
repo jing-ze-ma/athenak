@@ -417,12 +417,17 @@ def relax_ode(T0, tot, rho, gm1, rate, t, arad=1.0, nstep=20000):
 
 
 UNREAD_OK = ()   # input keys ('block/key') a test leaves unread on purpose
+# a wall table whose donor sums do not hold at every wall point: of the wedge and the
+# direction set, not of the run (no table of 6 donors does): not counted; star_run of
+# run_tests.py stops at it
+WALLS = 'CLEAN WARNING vet_gd_wall_flux: the donor sums do not hold'
 
 
 def warnings(txt):
     """The number of CLEAN WARNING lines in a log and of the input keys it lists as never
-    read (the '### WARNING' of ReportUnreadParameters) other than UNREAD_OK."""
-    return txt.count('CLEAN WARNING') + sum(
+    read (the '### WARNING' of ReportUnreadParameters) other than UNREAD_OK, without
+    WALLS."""
+    return txt.count('CLEAN WARNING') - txt.count(WALLS) + sum(
         k not in UNREAD_OK for k in re.findall(r'^###   (\w+/\w+) = ', txt, re.M))
 
 
