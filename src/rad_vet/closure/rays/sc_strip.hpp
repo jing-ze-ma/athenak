@@ -12,6 +12,7 @@
 //! every cell in - out = absorbed - emitted.  One routine for every grid.
 
 #include "athena.hpp"
+#include "rad_vet/closure/rays/sc_segment.hpp"
 
 namespace radvet {
 
@@ -73,7 +74,7 @@ Real ScStrip(Real iv, int k, int j, const Real y, const Real z, const int nk,
       const Real a = q.s + q.x*(t - 0.5) + q.j*(yc + fj*t) + q.k*(zc + fk*t);
       const Real b = q.s + q.x*(te - 0.5) + q.j*(yc + fj*te) + q.k*(zc + fk*te);
       Real av;
-      iv = ScStripSeg(q.c*len*dt, iv, fmax(a, 0.0), fmax(b, 0.0), av);
+      iv = ScStripSeg(q.c*len*dt, iv, ScPos(a), ScPos(b), av);   // (NaN stays)
       mean(k, j, dt, av);
       t = te;
     }

@@ -110,6 +110,7 @@ void RadiationVet::ScStripSweep() {
   auto xf_ = vgd_x1f;
   auto x1v = vgd_sx1v, x1f = vgd_sx1f;
   auto cs = cln_s;
+  auto cnt = vray_cnt;
   auto &mbsize = pmy_pack->pmb->mb_size;
   const ScLG lg_ = vgd_lg;
   const bool dop = ScDop();
@@ -306,6 +307,10 @@ void RadiationVet::ScStripSweep() {
           const Real uj = gj - floor(gj), uk = thr ? (gk - floor(gk)) : 0.0;
           const Real sx = inw ? -1.0 : 1.0;
           auto add = [&](const int e, const ScStripAt &a, const Real v) {
+            if (!Kokkos::isfinite(v)) {   // (no integer for it: the run stops, ScPost)
+              Kokkos::atomic_add(&cnt(2), 1.0);
+              return;
+            }
             Kokkos::atomic_add(&sm(a.m,d,e,a.k-wb,a.j-wb),
                                static_cast<int64_t>(Kokkos::round(v/un)));
           };
@@ -318,9 +323,9 @@ void RadiationVet::ScStripSweep() {
             const Real z = hk ? 0.5*uk : 0.5*(1.0 + uk);
             const int jn = j0 + hj, kn = k0 + hk;
             const ScStripAt o = own(m, kn, jn);
-            const Real v = o.in ? fmax(pl(b0+o.m,d,0,o.k-wb,o.j-wb) +
+            const Real v = o.in ? ScPos(pl(b0+o.m,d,0,o.k-wb,o.j-wb) +
                                        (y - 0.5)*pl(b0+o.m,d,1,o.k-wb,o.j-wb) +
-                                       (z - 0.5)*pl(b0+o.m,d,2,o.k-wb,o.j-wb), 0.0) : 0.0;
+                                       (z - 0.5)*pl(b0+o.m,d,2,o.k-wb,o.j-wb)) : 0.0;
             const Real v1 = ScStrip(v, kn, jn, y, z, k - kn, j - jn, fk, fj, len,
               [&](const int kk, const int jj) {
                 const ScStripAt a = own(m, kk, jj);
