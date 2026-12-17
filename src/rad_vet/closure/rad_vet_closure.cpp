@@ -859,6 +859,18 @@ bool RadiationVet::ClosureRedo() {
   } else {
     Kokkos::deep_copy(cln_redo_c, cln_mc);
   }
+  // force_reference = wb_level: the redo takes the reference its try measured, as every
+  // later step takes a measured one (the pgen's a_ref0 for one step of dt left dt times
+  // the two references' difference in the well-balanced pressure: first order in time).
+  // The table is not in the checkpoint: FrefLevel(false) applies it to the redone step
+  if (fref_lvl && fref_lvl_meas) {
+    if (fref_lvl_phi) {
+      FrefLevelPhi(1, fref_te);
+    } else {
+      FrefMeasure(fref_te);
+    }
+    fref_ts.assign(fref_te.size(), 0.0);
+  }
   cln_redo_n += 1;
   return true;
 }
