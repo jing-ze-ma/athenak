@@ -566,6 +566,9 @@ int RadiationVet::FrefBgNch() const {
 //! (FrefSetSolve).  Never measured on the current state: always on the background.
 
 void RadiationVet::FrefSetsStep(Driver *pdrive) {
+  // wb_level: the arrays before the checkpoint of the step, else the redo of a first step
+  // without a steady start gets cln_fref (and the pgen's a_ref0 in it) back empty
+  if (fref_lvl && !cln_init) InitArrays();
   if (force_ref != VET_FREF_CLEAN || !ScRotOn() || FrefBgNch() == 0) return;
   Mesh *pm = pmy_pack->pmesh;
   if (cln_frs == nullptr) cln_frs = std::make_unique<FrefSets>();

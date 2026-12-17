@@ -1548,6 +1548,25 @@ def t_steady_dt(c):
     return dict(out, warnings=warn(*dirs))
 
 
+def t_start_given(c):
+    """a fresh start without a steady start (steady_init = given) under force_reference =
+    wb_level on the three grids: its first step is redone (3 times), each redo with the
+    reference of the one before.  The redo used to take back empty arrays (a segfault).
+    restart_*: 6 steps straight against 3 + 3, the largest difference."""
+    out = {}
+    for g in ('cart', 'sp', 'cs'):
+        o = dict(WB_LVL, **{'rad_vet/kappa_s': 10.0, 'mesh/layout_tile_x1': None,
+                            'meshblock/nx1': 48, 'problem/rh_v1': 0.02,
+                            'rad_vet/steady_init': 'given',
+                            'rad_vet/closure_redo_min': 3})
+        if g == 'sp':
+            o.update({'mesh/nx2': 8, 'meshblock/nx2': 8,
+                      'rad_vet/vet_gd_theta_wall': 'mirror'})
+        out['restart_' + g] = restart_pair(c, 'rhse_%s.athinput' % g, 6, 3, o,
+                                           sub=g + '_')['maxdiff']
+    return out
+
+
 def t_order_steady_per(c):
     """order_steady with periodic theta walls for moments and rays, as the stars have
     them (lat_l2 = 2, a whole wave over the wedge: deck D's half wave jumps there)."""
@@ -4643,6 +4662,7 @@ TESTS = [  # name, function, in --quick
     ('order_space_mid', t_order_space_mid, False),
     ('order_thin_shell', t_order_thin_shell, False),
     ('steady_dt', t_steady_dt, True),
+    ('start_given', t_start_given, True),
     ('order_steady_per', t_order_steady_per, False),
     ('order_steady', t_order_steady, False),
     ('rst_fail', t_rst_fail, True),

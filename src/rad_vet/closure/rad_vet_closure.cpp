@@ -839,8 +839,11 @@ bool RadiationVet::ClosureRedo() {
     }
     d = fmax(d, fm);
   }
+  // (wb_level: two redos, the last one with the reference the one before it measured)
+  const bool lvl = fref_lvl && cln_redo_m > 0;
   const bool redo = (d > 1.0e-3 && cln_redo_n < 20) ||
-                    (d > 0.0 && cln_redo_n < cln_redo_m);
+                    ((d > 0.0 || lvl) && cln_redo_n < (lvl ? std::max(cln_redo_m, 2) :
+                                                              cln_redo_m));
   if (global_variable::my_rank == 0) {
     std::printf("%sHRFLUX first-step closure %d: end state's moments change %.3e%s\n",
                 (!redo && d > 1.0e-3) ? "CLEAN WARNING " : "", cln_redo_n, d,
@@ -870,11 +873,13 @@ bool RadiationVet::ClosureRedo() {
   } else {
     Kokkos::deep_copy(cln_redo_c, cln_mc);
   }
-  // force_reference = wb_level: the redo takes the reference its try measured, as every
-  // later step takes a measured one (the pgen's a_ref0 for one step of dt left dt times
-  // the two references' difference in the well-balanced pressure: first order in time).
+  // force_reference = wb_level: a redo takes the reference the redo before it measured,
+  // as every later step takes a measured one (the pgen's a_ref0 for one step of dt left
+  // dt times the two references' difference in the well-balanced pressure: first order in
+  // time).  Never the first try's: where gas was set moving at the start its force is off
+  // by an amount that does not shrink with dt (t9 plume: 25 of 120 cm/s^2).
   // The table is not in the checkpoint: FrefLevel(false) applies it to the redone step
-  if (fref_lvl && fref_lvl_meas) {
+  if (fref_lvl && fref_lvl_meas && cln_redo_n > 0) {
     if (fref_lvl_phi) {
       FrefLevelPhi(1, fref_te);
     } else {
