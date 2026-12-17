@@ -100,9 +100,12 @@ void RadiationVet::WriteBack() {
   auto pf = (t2_solve == VET_T2S_STAGE1) ? t2pf2 : t2pf1;
   // xdonor: each face's central cross flux once, for both its cells, in cln_xf's scratch
   // (its users write it before they read it)
-  auto phq = cln_phic;   // the cell flux of the faces' Phi (output vet_phi)
+  // the cell flux of the faces' Phi (output vet_phi): not a stage 1's, whose step goes on
+  // with stage 2 or its backward-Euler redo
+  const bool pho = cln_phion && t2_solve != VET_T2S_STAGE1;
+  auto phq = cln_phic;
   DvceArray5D<Real> xcv;
-  if (x.xq >= 0) {
+  if (pho && x.xq >= 0) {
     xcv = ScratchView<DvceArray5D<Real>>("cln_xf", nmb1 + 1, 3, cln_w.s.extent_int(2),
                                          cln_w.s.extent_int(3), cln_w.s.extent_int(4));
     for (int n = 0; n < x.nf; ++n) {
@@ -131,7 +134,7 @@ void RadiationVet::WriteBack() {
     for (int n = 0; n < 3; ++n) {
       const int dk = (n == 2), dj = (n == 1), di = (n == 0);
       if (n >= x.nf) {
-        phq(m,n,k,j,i) = 0.0;
+        if (pho) phq(m,n,k,j,i) = 0.0;
         continue;
       }
       const Real fl = IsBoundaryFace(x, n, m, k, j, i) ?
@@ -140,9 +143,11 @@ void RadiationVet::WriteBack() {
       const Real fu = bh ? FaceFlux(x, CLW_X, n, m, k+dk, j+dj, i+di, true) :
                            x.fc[n](m,CLF_PT,k+dk,j+dj,i+di);
       dv += DivF(x, n, m, k, j, i, fl, fu);
-      pc[2*n] = (x.xq >= 0) ? xcv(m,n,k,j,i) : fl;
-      pc[2*n+1] = (x.xq >= 0) ? xcv(m,n,k+dk,j+dj,i+di) : fu;
-      phq(m,n,k,j,i) = 0.5*(pc[2*n] + pc[2*n+1]);
+      if (pho) {
+        pc[2*n] = (x.xq >= 0) ? xcv(m,n,k,j,i) : fl;
+        pc[2*n+1] = (x.xq >= 0) ? xcv(m,n,k+dk,j+dj,i+di) : fu;
+        phq(m,n,k,j,i) = 0.5*(pc[2*n] + pc[2*n+1]);
+      }
       // (hf: the MeshBlock's high face, the Phi that moved E, one flux on both sides)
       const bool hf = (n == 0) ? i == x.ie : ((n == 1) ? j == x.je : k == x.ke);
       if (wf) wfp(m,n,k,j,i) = fl;
@@ -150,7 +155,7 @@ void RadiationVet::WriteBack() {
       if (pfo) pf(m,n,k,j,i) = fl;
       if (pfo && hf) pf(m,n,k+dk,j+dj,i+di) = fu;
     }
-    if (x.cub) {   // cubed sphere: the faces' Phi's vector, frame of y
+    if (pho && x.cub) {   // cubed sphere: the faces' Phi's vector, frame of y
       Real fv[3];
       CellVector(x, m, k, j, i, pc, fv);
       ToHydroFrame(x, m, k, j, i, fv);

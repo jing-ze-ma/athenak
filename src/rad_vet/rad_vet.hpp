@@ -858,7 +858,9 @@ class RadiationVet {
   bool cln_layc = false;        // inside the Krylov solve (GhostExchange: constant)
   DvceArray5D<Real> cln_fref;   // force_reference: reference force channels (m,n,k,j,i)
   // cell flux of the faces' energy flux Phi (m,3,k,j,i; output vet_phi)
+  // (held where an output writes it, made by a step's last solve only)
   DvceArray5D<Real> cln_phic;
+  bool cln_phion = false;       // an <output> block has variable = vet
   DvceArray5D<Real> cln_rstd;   // fkin: the restart's d and its K1 (m,6,k,j,i)
   DvceArray4D<Real> cln_ien;    // dt_retry: iw's E^n at the checkpoint (extrap1's fill)
   bool cln_fref_set = false;    // cln_fref holds the force of the first coupled solve

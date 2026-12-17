@@ -71,7 +71,7 @@ void RadiationVet::InitArrays() {
                            (cln_fin ? CLN_NFI : 0),
                     n3, n2, n1);
   }
-  if (cln_phic.extent_int(0) != nmb) {
+  if (cln_phion && cln_phic.extent_int(0) != nmb) {
     RV_REALLOC(cln_phic, nmb, 3, n3, n2, n1);
   }
   RV_REALLOC(cln_v, nmb, 3, n3, n2, n1);

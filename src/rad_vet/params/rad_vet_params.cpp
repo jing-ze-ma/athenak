@@ -489,6 +489,14 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
         std::exit(EXIT_FAILURE);
       }
     }
+    // the cell flux of Phi (cln_phic) only where an output writes it
+    for (auto it = pin->block.begin(); it != pin->block.end(); ++it) {
+      if (it->block_name.compare(0, 6, "output") == 0 &&
+          pin->DoesParameterExist(it->block_name, "variable") &&
+          pin->GetString(it->block_name, "variable").compare("vet") == 0) {
+        cln_phion = true;
+      }
+    }
     // newton_dm_start = slope | zero (read only when named): the passes' first momentum
     // change (FirstIterate)
     if (pin->DoesParameterExist("rad_vet","newton_dm_start")) {
