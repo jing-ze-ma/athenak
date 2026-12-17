@@ -2036,6 +2036,7 @@
   }
  },
  "geo_wall_cs": {
+  "_known": "RED, known, not in the stars (12-17): light piles up beside an OPEN inner wall on the cubed sphere (E_max 4.1, ratio 2.45; 3.8 before the launch sum). Cure: a balanced ray flux, after the launch. No star deck has an open inner wall. The bounds are what is right, not what is measured",
   "_about": "no light above the hottest source, 10 % beside an open inner wall. Without ray_strip light stays in the cells at the edge of the hollow core's shadow: E_max 11 (spf), 3.8 (cs) on 9ada29787",
   "max": {
    "E_max": 1.0,
