@@ -707,7 +707,9 @@ Real DragSlope(const SA &x, const int e, const int m, const int k, const int j,
 //! \fn Real CellStressShare
 //! \brief the share g of a face stress's divergence that cell (k,j,i)'s F row hands the
 //! gas: chi_T/c B, B = (1 - w)/(q + chi_T/c + w sw), sw = sx/(1 - w), w its thin share
-//! (CellThinW), q = 1/(c^2 h) (HrCellFlux's rows; w = 1: F = c E g, 0)
+//! (CellThinW), q = 1/(c^2 h) (HrCellFlux's rows; w = 1: F = c E g, 0).
+//! x.cxm: its value without the step and the faces' 1 - w, chi_T/(chi_T + c w sw), which
+//! FaceWeights takes with the face's (1 - w)(1 - theta), the rate of the branch's memory
 
 template <typename SA>
 KOKKOS_INLINE_FUNCTION
@@ -717,7 +719,9 @@ Real CellStressShare(const SA &x, const int m, const int k, const int j,
   const Real w = CellThinW(x, m, k, j, i, sx);
   if (w >= 1.0) return 0.0;
   const Real ct = x.op(m,VET_OP_T,k,j,i)/x.c, q = 1.0/(x.c*x.c*x.h);
-  return ct*(1.0 - w)/(q + ct + w*sx/(1.0 - w));
+  const Real ws = w*sx/(1.0 - w);
+  if (x.cxm) return (ct > 0.0) ? ct/(ct + ws) : 0.0;
+  return ct*(1.0 - w)/(q + ct + ws);
 }
 
 //----------------------------------------------------------------------------------------
@@ -832,9 +836,8 @@ void FaceCross(const SA &x, const int dir, const int m, const int k, const int j
     ol += own ? wd*dl*sn(u[1]) : 0.0;
     orr += own ? wd*dr*sn(u[0]) : 0.0;
   }
-  // (each cell's row takes the stress at its share g = chi_T/c (1 - w)/(q + chi_T/c + w
-  // sx/(1 - w)) into the gas, CellStressShare: the flux carried by the other cell's
-  // velocity at the other cell's g)
+  // (each cell's row takes the stress at its share g into the gas, CellStressShare: the
+  // flux carried by the other cell's velocity at the other cell's g)
   // (CLW_GS: ghost-filled, a ghost's own faces' w are not built; layers: the coarse
   // cell's)
   const Real gl = x.w(m,CLW_GS,kl,jl,il), gr = x.w(m,CLW_GS,k,j,i);

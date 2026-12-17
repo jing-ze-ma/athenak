@@ -977,8 +977,11 @@ void FaceWeights(const SA &x, const int dir, const int m, const int k,
     const Real bl = b*x.op(m,VET_OP_E,kl,jl,il)*rl, br = b*x.op(m,VET_OP_E,k,j,i)*rr;
     al += sl;
     ar += sr;
-    // (the stress's P v, FaceCross, outside s: its g holds the cells' own thin and depth
-    // shares)
+    // (the stress's P v, FaceCross, in s as a E: the flux relaxes to it at the rate of
+    // the branch's memory theta F_v^n, which holds the rest.  x.cxm false: outside s, its
+    // g with the step and the cells' thin shares: w g sigma.v ~ h, first order in time at
+    // 0 < w < 1)
+    const Real sc = x.cxm ? s : 1.0;
     Real xl = 0.0, xr = 0.0;
     if (pre) {
       xl = pp->xl;
@@ -986,6 +989,8 @@ void FaceWeights(const SA &x, const int dir, const int m, const int k,
     } else {
       FaceCross(x, dir, m, k, j, i, xl, xr);
     }
+    xl *= sc;
+    xr *= sc;
     al += xl;
     ar += xr;
     al += bl;
@@ -1411,6 +1416,7 @@ Real FaceSource(const SA &x, const int dir, const int m, const int k,
     if (!phw) FaceWeights(x, dir, m, k, j, i, al, ar, u, pp);
     const Real phi = phw ? *phw : u[0];
     if (phi > 0.0) {
+      const Real sc = x.cxm ? (1.0 - w) - th : 1.0;   // (as FaceWeights')
       if (pre) {   // (the rests are w- and variant-free: once per face)
         if (pp->na) {
           pp->ac = AdvectCorr(x, dir, m, k, j, i, pp);
@@ -1421,10 +1427,10 @@ Real FaceSource(const SA &x, const int dir, const int m, const int k,
           pp->cc = CrossCorr(x, dir, m, k, j, i, pp);
           pp->nc = false;
         }
-        s += phi*pp->cc;
+        s += phi*sc*pp->cc;
       } else {
         s += phi*((1.0 - w) - th)*AdvectCorr(x, dir, m, k, j, i);
-        s += phi*CrossCorr(x, dir, m, k, j, i);
+        s += phi*sc*CrossCorr(x, dir, m, k, j, i);
       }
     }
   }

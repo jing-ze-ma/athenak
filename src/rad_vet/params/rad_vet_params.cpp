@@ -247,6 +247,16 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // surface, not from its centre (SurfaceFace)
     auto named = [&](const char *key) {return pin->DoesParameterExist("rad_vet",key);};
     if (named("face_surface")) cln_fsf = pin->GetBoolean("rad_vet","face_surface");
+    // advect_cross_share = face | cell (read only when named): FaceCross in the face's
+    // share (1 - w)(1 - theta), as a E, or at the cells' shares of the step (first order
+    // in time at 0 < w < 1)
+    if (named("advect_cross_share")) {
+      const std::string v = pin->GetString("rad_vet","advect_cross_share");
+      if (v != "face" && v != "cell") {
+        RadVetFatal("<rad_vet>/advect_cross_share = face | cell");
+      }
+      cln_cross_mem = (v == "face");
+    }
     // face_donor_both (read only when named): the rays' face flux by depth takes both
     // cells as donors, each by its half range: no jump where the net flux changes sign
     if (named("face_donor_both")) cln_fdb = pin->GetBoolean("rad_vet","face_donor_both");

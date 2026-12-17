@@ -1785,6 +1785,7 @@ class RadiationVet {
   // low face (m, dir, k, j, i), for this stage's solve (FaceSlip); else empty
   DvceArray5D<Real> cln_slip;
   bool cln_cross_face = true;    // advect_cross_face (default true)
+  bool cln_cross_mem = true;     // advect_cross_share = face (false: cell)
   void FaceSlip(Driver *pdrive, const int stage);
   // implicit pdv: the gas pressure work, face flux P = p_f v_f, in the stage solves at
   // the pass iterate (PdvStage), not in the hydro's explicit stages (PdvHydro); cln_pdq
