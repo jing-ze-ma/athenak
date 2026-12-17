@@ -824,6 +824,7 @@ void RadiationVet::WriteBack() {
                 "(neither the gas nor the column covered the raise)\n",
                 pmy_pack->pmesh->ncycle, t2_solve, un);
   }
+  if (slopes && feedback) MlatSlopes(kk);   // (one cell: one slope per group)
   // cells the write-back left with gas eint < 0 or below the EOS floor (the solve is then
   // not accepted; an eint the hydro left there is not the solve's)
   cln_neint = 0;

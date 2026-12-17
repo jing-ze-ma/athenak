@@ -665,6 +665,36 @@ Real RadiationVet::MlatMomentum(const DvceArray5D<Real> &old) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::MlatSlopes
+//! \brief a stage's slopes (VET_T2_*: E, the gas's momenta and energy) of every merged
+//! group as its group values: the next stage starts from the group's increments (the
+//! solve's old gas, OldVector, is not averaged after they are added)
+
+void RadiationVet::MlatSlopes(const DvceArray5D<Real> &sl) {
+  if (!MlatSolve()) return;
+  MlatMean(sl, VET_T2_E);
+  MlatMean(sl, VET_T2_EN);
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int nmb = pmy_pack->nmb_thispack, iu = pmy_pack->phydro->pmlat->imax_loc;
+  auto q = ScratchView<DvceArray5D<Real>>("cln_mlq", nmb, 4, sl.extent_int(2),
+                                          sl.extent_int(3), sl.extent_int(4));
+  auto k1 = sl;
+  par_for("cln_mls0", DevExeSpace(), 0, nmb - 1, id.ks, id.ke, id.js, id.je, id.is, iu,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    q(m,0,k,j,i) = 1.0;
+    for (int n = 0; n < 3; ++n) q(m,1+n,k,j,i) = k1(m,VET_T2_M1+n,k,j,i);
+  });
+  DvceArray4D<Real> nophi;
+  pmy_pack->phydro->pmlat->Average(q, VET_NVAR, VET_NVAR, 1, nophi, false);
+  auto fi = pmy_pack->phydro->pmlat->fi;
+  par_for("cln_mls1", DevExeSpace(), 0, nmb - 1, id.ks, id.ke, id.js, id.je, id.is, iu,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    if (fi(m,i) <= 1) return;
+    for (int n = 0; n < 3; ++n) k1(m,VET_T2_M1+n,k,j,i) = q(m,1+n,k,j,i);
+  });
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn Real RadiationVet::VelocityUpdate
 //! \brief momentum change of the new iterate less force_reference's reference force, and
 //! the new velocity's advective coefficients.  Returns max |dv| over max |v|.

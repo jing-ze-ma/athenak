@@ -351,6 +351,7 @@ class RadiationVet {
   void MlatMean(const DvceArray5D<Real> &a, const int n);
   void MlatMean(const int slot);   // (of cln_w)
   Real MlatMomentum(const DvceArray5D<Real> &old);
+  void MlatSlopes(const DvceArray5D<Real> &k);
   DvceArray5D<Real> t2hs;
   // closure_one = late: K2 (t2k2, t2pf2) and U* live only while the spare moment set's
   // buffer holds nothing (a step's start .. its stage-2 sweep): there if they fit
