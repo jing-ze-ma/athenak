@@ -34,29 +34,31 @@ namespace radvet {
 
 namespace {
 
+//! the amounts P(i, o) > 0 of one class, row by row
+struct Cls {
+  std::vector<int> i, o;
+  std::vector<double> p;
+};
+
 //! scale the columns of P to co and the rows to wi in turn, rows last; the worst
-//! column's misfit over Sum wi
-double Balance(std::vector<double> &P, const std::vector<double> &wi,
-               const std::vector<double> &co, const double tot) {
-  const int ni = wi.size(), no = co.size();
-  std::vector<double> s(no);
+//! column's misfit over tot = Sum wi
+double Balance(Cls &P, const std::vector<double> &wi, const std::vector<double> &co,
+               const double tot) {
+  const size_t ne = P.p.size();
+  std::vector<double> s(co.size()), t(wi.size());
   double e = 0.0;
   for (int it = 0; it < 3000; ++it) {
     std::fill(s.begin(), s.end(), 0.0);
-    for (int i = 0; i < ni; ++i) {
-      for (int o = 0; o < no; ++o) {s[o] += P[i*no + o];}
-    }
+    for (size_t q = 0; q < ne; ++q) {s[P.o[q]] += P.p[q];}
     e = 0.0;
-    for (int o = 0; o < no; ++o) {
+    for (size_t o = 0; o < s.size(); ++o) {
       e = std::max(e, std::fabs(s[o] - co[o])/tot);
       s[o] = (s[o] > 0.0) ? co[o]/s[o] : 0.0;
     }
     if (it > 0 && e < 1.0e-12) {break;}
-    for (int i = 0; i < ni; ++i) {
-      double t = 0.0;
-      for (int o = 0; o < no; ++o) {t += (P[i*no + o] *= s[o]);}
-      for (int o = 0; o < no; ++o) {P[i*no + o] *= wi[i]/t;}
-    }
+    std::fill(t.begin(), t.end(), 0.0);
+    for (size_t q = 0; q < ne; ++q) {t[P.i[q]] += (P.p[q] *= s[P.o[q]]);}
+    for (size_t q = 0; q < ne; ++q) {P.p[q] *= wi[P.i[q]]/t[P.i[q]];}
   }
   return e;
 }
@@ -64,36 +66,35 @@ double Balance(std::vector<double> &P, const std::vector<double> &wi,
 //! drop the smallest entries (equal ones together) of the rows with more than nt, where
 //! the donor keeps another reader, and balance again, until all rows hold nt: false if
 //! the sums cannot be kept
-bool Prune(std::vector<double> &P, const std::vector<double> &wi,
-           const std::vector<double> &co, const double tot, const int nt, double &e) {
-  const int ni = wi.size(), no = co.size();
+bool Prune(Cls &P, const std::vector<double> &wi, const std::vector<double> &co,
+           const double tot, const int nt, double &e) {
   while (true) {
-    std::vector<int> rd(no, 0);
-    for (int q = 0; q < ni*no; ++q) {rd[q % no] += (P[q] > 0.0);}
-    std::vector<double> Q = P;
-    bool over = false, cut = false;
-    for (int i = 0; i < ni; ++i) {
-      int c = 0;
-      double x = 1.0e300;
-      for (int o = 0; o < no; ++o) {
-        const double p = P[i*no + o];
-        c += (p > 0.0);
-        if (p > 0.0 && rd[o] > 1) {x = std::min(x, p);}
-      }
-      if (c <= nt) {continue;}
-      over = true;
-      for (int o = 0; o < no; ++o) {
-        const double p = P[i*no + o];
-        if (!(p > 0.0) || p > x*(1.0 + 1.0e-6)) {continue;}
-        int left = 0;
-        for (int k = 0; k < ni; ++k) {left += (Q[k*no + o] > 0.0);}
-        if (left > 1) {Q[i*no + o] = 0.0; cut = true;}
-      }
+    std::vector<int> rd(co.size(), 0), c(wi.size(), 0);
+    std::vector<double> x(wi.size(), 1.0e300);
+    const size_t ne = P.p.size();
+    for (size_t q = 0; q < ne; ++q) {
+      ++rd[P.o[q]];
+      ++c[P.i[q]];
     }
-    if (!over) {return true;}
-    const double e2 = cut ? Balance(Q, wi, co, tot) : 1.0;
+    if (*std::max_element(c.begin(), c.end()) <= nt) {return true;}
+    for (size_t q = 0; q < ne; ++q) {
+      if (rd[P.o[q]] > 1) {x[P.i[q]] = std::min(x[P.i[q]], P.p[q]);}
+    }
+    Cls Q;
+    for (size_t q = 0; q < ne; ++q) {
+      const int i = P.i[q];
+      if (c[i] > nt && P.p[q] <= x[i]*(1.0 + 1.0e-6) && rd[P.o[q]] > 1) {
+        --rd[P.o[q]];
+        continue;
+      }
+      Q.i.push_back(i);
+      Q.o.push_back(P.o[q]);
+      Q.p.push_back(P.p[q]);
+    }
+    if (Q.p.size() == ne) {return false;}
+    const double e2 = Balance(Q, wi, co, tot);
     if (!(e2 < 1.0e-11)) {return false;}
-    P.swap(Q);
+    P = Q;
     e = e2;
   }
 }
@@ -170,7 +171,8 @@ void ScWallWeights(const std::vector<double> &d, const int n, const int nt,
       const double m = 0.5*(lo + hi);
       if (total(m) < tot) {lo = m;} else {hi = m;}
     }
-    std::vector<double> co(no), an(static_cast<size_t>(ni)*no), P;
+    std::vector<double> co(no), an(static_cast<size_t>(ni)*no);
+    Cls P;
     sum = total(0.5*(lo + hi));
     for (int o = 0; o < no; ++o) {co[o] = wo[o]*c(0.5*(lo + hi), o)*(tot/sum);}
     for (int i = 0; i < ni; ++i) {
@@ -181,7 +183,7 @@ void ScWallWeights(const std::vector<double> &d, const int n, const int nt,
       }
     }
     double e = 1.0;
-    for (int K = 3; K <= std::max(ni, no); ++K) {
+    for (int K = 3; ; ++K) {
       std::vector<double> ri(ni), ro(no), t;
       for (int i = 0; i < ni; ++i) {
         t.assign(an.begin() + i*no, an.begin() + (i + 1)*no);
@@ -194,39 +196,43 @@ void ScWallWeights(const std::vector<double> &d, const int n, const int nt,
         std::sort(t.begin(), t.end());
         ro[o] = t[std::min(K, ni) - 1] + 1.0e-10;
       }
-      P.assign(static_cast<size_t>(ni)*no, 0.0);
+      P = Cls();
       for (int q = 0; q < ni*no; ++q) {
         if (an[q] <= ri[q/no] || an[q] <= ro[q%no]) {
           const double g = std::max(an[q], 1.0e-6);
-          P[q] = wi[q/no]/(g*g);
+          P.i.push_back(q/no);
+          P.o.push_back(q%no);
+          P.p.push_back(wi[q/no]/(g*g));
         }
       }
       e = Balance(P, wi, co, tot);
       if (e < 1.0e-11 && Prune(P, wi, co, tot, nt, e)) {break;}
+      if (K >= std::max(ni, no)) {break;}
     }
     // rows: the nt largest, their sum 1 (uniform light whatever the sums above)
+    std::vector<std::vector<int>> row(ni);
+    for (size_t q = 0; q < P.p.size(); ++q) {
+      if (P.p[q] > 0.0) {row[P.i[q]].push_back(q);}
+    }
     for (int i = 0; i < ni; ++i) {
-      std::vector<int> l;
-      for (int o = 0; o < no; ++o) {
-        if (P[i*no + o] > 0.0) {l.push_back(o);}
-      }
+      std::vector<int> &l = row[i];
       std::sort(l.begin(), l.end(), [&](const int p, const int q) {
-        return P[i*no + p] > P[i*no + q];
+        return (P.p[p] != P.p[q]) ? (P.p[p] > P.p[q]) : (p < q);
       });
       if (static_cast<int>(l.size()) > nt) {
         double s = 0.0;
-        for (size_t t = nt; t < l.size(); ++t) {s += P[i*no + l[t]];}
+        for (size_t t = nt; t < l.size(); ++t) {s += P.p[l[t]];}
         e = std::max(e, s/tot);
         l.resize(nt);
       }
       double s = 0.0;
-      for (const int o : l) {s += P[i*no + o];}
+      for (const int q : l) {s += P.p[q];}
       if (!(s > 0.0)) {continue;}
       a.on[I[i]] = 1;
       for (int t = 0; t < nt; ++t) {
         const bool has = t < static_cast<int>(l.size());
-        a.r[I[i]*nt + t] = O[l[has ? t : 0]];
-        a.w[I[i]*nt + t] = has ? P[i*no + l[t]]/s : 0.0;
+        a.r[I[i]*nt + t] = O[P.o[l[has ? t : 0]]];
+        a.w[I[i]*nt + t] = has ? P.p[l[t]]/s : 0.0;
       }
     }
     a.err = std::max(a.err, e);
