@@ -116,7 +116,8 @@ void RadiationVet::CsFaceTie(const int nc, const int c0, const int c1, const int
 //! The owner computes Y and the ghosts take it (a seam face sees the true geometry).
 
 void RadiationVet::CsLateralStress(const int e) {
-  if (!pmy_pack->pmesh->multi_d) return;
+  if (!pmy_pack->pmesh->multi_d || cln_ysl == e) return;
+  cln_ysl = e;
   SolveArgs x = MakeArgs();
   // the sums' array and first slot (off the cubed sphere cln_yl, x.yl)
   const bool cub = pmy_pack->pmesh->use_cubed_sphere, wl = (CLW_L < cln_w.ns);

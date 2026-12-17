@@ -312,6 +312,7 @@ void RadiationVet::ClosureExtrap() {
   }
   ClosureFill();
   GhostFill(cln_s, 0, cln_s.extent_int(1));
+  cln_ysl = -1;   // (a new D)
 }
 
 //----------------------------------------------------------------------------------------
@@ -328,6 +329,7 @@ void RadiationVet::BuildClosure() {
   if (cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
   ClosureFill();
   GhostFill(cln_s, 0, cln_s.extent_int(1));
+  cln_ysl = -1;   // (a new D)
 
   cln_tc = time;
   cln_dtb = dt;
@@ -460,6 +462,7 @@ void RadiationVet::ClosureIterate() {
   ClosureFill();
   HrShapes();   // (the filled cells' too, as StageClosure)
   GhostFill(cln_s, 0, cln_s.extent_int(1));
+  cln_ysl = -1;   // (a new D)
   cln_havec = false;
   cln_cip = true;
 }

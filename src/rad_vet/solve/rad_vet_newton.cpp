@@ -241,6 +241,7 @@ void RadiationVet::FirstIterate() {
   auto fr = cln_fref;
   auto aref = arad_ref;
 
+  cln_ysl = -1;   // (a new E_k)
   SolveFor("cln_iter0", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const Real eo = fmax(w(m,CLW_EO,k,j,i), 0.0);
@@ -373,7 +374,7 @@ void RadiationVet::PassRows(const SolvePass &p) {
   RightHandSide(false, !(p.n > 0 && cln_xd_on));
   // the first iterate's T from the pass's gas row, then its RHS
   if (p.n == 0 && cln_feedback) {
-    NewtonUpdate();
+    NewtonUpdate();   // (X is E_k: E_k and its lateral sums stay)
     RightHandSide();
   }
   PreconditionerSetup();
@@ -463,6 +464,7 @@ void RadiationVet::PassUpdate(SolvePass &p) {
                     sv.extent(4));
     Kokkos::deep_copy(cln_wci, sv);
   }
+  cln_ysl = -1;   // (a new E_k)
   p.de = NewtonUpdate();
   if (cln_bon) p.tol_nl = cln_tolb;
   p.dv = 0.0;
@@ -896,6 +898,7 @@ void RadiationVet::CopyIterate() {
   int ks = indcs.ks, ke = indcs.ke;
   int nmb1 = pmy_pack->nmb_thispack - 1;
   auto w = cln_w;
+  if (cln_ysl == CLW_EK) cln_ysl = CLW_X;   // (the same E)
   SolveFor("cln_copy", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     w(m,CLW_X,k,j,i) = w(m,CLW_EK,k,j,i);

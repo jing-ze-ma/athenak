@@ -77,6 +77,7 @@ TaskStatus RadiationVet::StageSolve(Driver *pdriver, int stage) {
   SolveBegin();                     // arrays, direction sets, first faces   (_init)
   BindWorkVecs();                   // work vectors over the rays' memory    (_init)
   HrBooks(0);           // energy and momentum books             (_flux)
+  cln_ysl = -1;         // (CsLateralStress: no sums of this solve's E yet)
 
   // 1. what the stage starts from
   StageClosure();                 // D, h+-, face sums from the rays       (_closure)

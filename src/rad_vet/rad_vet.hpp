@@ -629,6 +629,10 @@ class RadiationVet {
                  const DvceArray5D<Real> &fa = DvceArray5D<Real>(),
                  const bool flux = false);
   void CsLateralStress(const int e);
+  // the work vector whose lateral sums CsLateralStress holds (-1: none): they are made
+  // again only after a change of that E or of the closure's D.  Reset at every solve's
+  // start (StageSolve, FirstIterate), so nothing outside the passes has to know it
+  int cln_ysl = -1;
   void WriteBack();
   void WbFct(const SolveArgs &x, const SolveArgs *px, const DvceArray5D<Real> &fp,
              const bool pfo, const DvceArray5D<Real> &pf);
