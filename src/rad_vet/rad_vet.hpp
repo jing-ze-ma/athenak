@@ -40,6 +40,7 @@ class Driver;
 
 namespace radvet {
 struct ScOverlap;   // rays/sc_overlap.hpp
+struct ScBkSph;     // rays/sc_book_sph.hpp
 struct ScOvRd;
 //----------------------------------------------------------------------------------------
 //! \class RadiationVet
@@ -727,6 +728,16 @@ class RadiationVet {
   // block, slot, k, j, direction), the light on the face between, the shells' gas
   bool cln_book = false, cln_bkr = false;
   void ScBookSweep();
+  // spherical polar: the sweep's plain shells (rays/sc_book_sph.cpp)
+  ScBkSph *vgd_bks = nullptr;
+  void ScBkBegin();
+  void ScBkShell(const int i);
+  void ScBkGive(const bool inw, const int i);
+  void ScBkFoot(const bool inw, const int i, const int iu);
+  void ScBkRead(const bool inw, const int i, const int iu);
+  void ScBkFirst(const bool inw, const int i);
+  void ScBkFold(const int s);
+  void ScBkClose(const int i);
   DvceArray5D<Real> vgd_bkb;
   DvceArray4D<Real> vgd_bkf, vgd_bkc;
   bool cln_fin = false;         // face_in; _rst: the run that wrote the restart file;

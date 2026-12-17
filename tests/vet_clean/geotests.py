@@ -472,7 +472,7 @@ def graze(c, g, n=16, steps=32):
     booked through an opaque cell shows here); L1, L1_J: the mean |difference| of E, of J
     from the exact light over the thin cells within 0.25 of the clump.  sp: the full
     sphere (spf)."""
-    out, g = {}, 'spf' if g == 'sp' else g
+    out, g = {}, {'sp': 'spf', 'spw': 'sp'}.get(g, g)
     e1 = np.array([1.0, 4.0, 4.0]) @ frame(g, CENTRE)/33**0.5
     o = dict(face_in(c), **VSC)
     for tag, chi2, low in (('', 1.0e4, 0.5), ('_half', 1.0/0.0375, 0.7)):

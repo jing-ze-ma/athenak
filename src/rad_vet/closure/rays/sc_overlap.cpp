@@ -1082,7 +1082,7 @@ void RadiationVet::ScOvTable() {
     Kokkos::deep_copy(T.cv, ch);
     T.H.assign(2*n1*vgd_nb1*4*n, 0.0);
   } else {
-    T.ar = DvceArray1D<Real>();
+    if (!cln_book) {T.ar = DvceArray1D<Real>();}   // (ray_book: the rays' areas)
     T.cv = DvceArray1D<Real>();
   }
 }

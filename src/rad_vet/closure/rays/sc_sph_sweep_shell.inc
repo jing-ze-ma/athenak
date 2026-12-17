@@ -201,6 +201,8 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   // its own kernel (sc_overlap_sweep.cpp): no poles, stretched theta or theta walls
   const bool ovq = ovt_ && !(pol_ || sth_ || thm);
   if (ovq) {ScOvGeo();}
+  const bool bks = ovt_ && cln_book;   // (ray_book, sc_book_sph.cpp)
+  if (bks) {ScBkBegin();}
   if (ibc_x1max == VET_IBC_REFLECT) {ScTopMirror();}
   // vet_gd_band_ring: shells are lent a wide slab while their band is needed
   ScRingSweepBegin();
@@ -556,10 +558,17 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         }
         ScRingFlush();
       }
-      if (ovt_ && qq > 0) {   // (a level's first shell: from its x1 ghost shell)
+      if (bks) {ScBkShell(i);}
+      if (bks && qq > 0) {
+        ScBkFoot(inw, i, inw ? (i + 1) : (i - 1));
+        ScBkRead(inw, i, inw ? (i + 1) : (i - 1));
+        ScBkClose(inw ? (i + 1) : (i - 1));
+      } else if (ovt_ && qq > 0) {   // (a level's first shell: from its x1 ghost shell)
         ScOvFoot(inw, i, inw ? (i + 1) : (i - 1));
       }
-      if (ovq && qq > 0) {
+      if (bks && qq > 0) {
+        // (done)
+      } else if (ovq && qq > 0) {
         if (ScOvSweep(inw, i, spe)) {
           run_split(vgd_shl[pass], vgd_shlv[pass][lv], vgd_shlv[pass][lv + 1], i, l, true,
                     vgd_cur);
@@ -573,7 +582,9 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         // shell list: only this pass's (and level's) (m, k, j, d)
         run_list(vgd_shl[pass], vgd_shlv[pass][lv], vgd_shlv[pass][lv + 1], i, l,
                  "vet_vgd_shell");
+        if (bks) {ScBkFirst(inw, i);}
       }
+      if (bks) {ScBkGive(inw, i);}
       // slab: the shell's face sums, after its interior and edge items (ScSlabFaceSum)
 #if VET_VGD_SWEEP_SLAB
       ScSlabFaceSum(i, l, lv, inw);
@@ -643,6 +654,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
       // the next kernel is stream-ordered behind the unpack: no fence needed
       vgd_thalo += th.seconds();
     }
+    if (bks) {ScBkClose(is + lend);}
     if (rga) {rg_last(is + lend, qs.empty() ? 0 : qs.back()[0]);}
 #if VET_VGD_SWEEP_SLAB
     // several MeshBlocks along x1: the sums the pass put in the x1 ghosts

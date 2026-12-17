@@ -343,7 +343,7 @@ void RadiationVet::ClosureFromSc() {
     Real q[CLN_N] = {0.0}, hp[3] = {0.0}, hm[3] = {0.0};   // q in registers
     Real qm[9] = {0.0};   // cs: k- (CLN_KMC)
     const DirRow r = ScDirRow(vi_, m, k+ok, j+og, i);
-    for (int d = 0; d < (bok ? 0 : n); ++d) {
+    for (int d = 0; d < ((bok && slb) ? 0 : n); ++d) {
       const Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2);
       Real mu[3] = {nx*st*cp + ny*st*sp + nz*ct, nx*ct*cp + ny*ct*sp - nz*st,
                     -nx*sp + ny*cp}, nu[3];
@@ -380,7 +380,25 @@ void RadiationVet::ClosureFromSc() {
       q[CLN_HP+b] = hp[b];
       q[CLN_HM+b] = hm[b];
     }
-    if (bok) {   // (the sweep has added them up, ScBookSweep)
+    if (bok && x.sph) {
+      // the books' J (CLN_JR) and one-sided face fluxes; the tensor, the cell's half
+      // ranges and C1 stay those of the light at the centre, over its own J.  Below the
+      // cut, where no ray goes: the centre's all
+      const int f0 = FiSlot(false);
+      const Real jb = cs(m,CLN_JR,k,j,i);
+      const bool on = (jb > 0.0 && q[CLN_J] > 0.0);
+      const Real f = on ? jb/q[CLN_J] : 1.0;
+      for (int c = 0; c < f0; ++c) {
+        if (CellMoment(c, kb)) {q[c] *= f;}
+      }
+      for (int b = 0; b < 3; ++b) {
+        hp[b] *= f;
+        hm[b] *= f;
+        q[f0+2*b] = on ? cs(m,f0+2*b,k,j,i) : hm[b];
+        q[f0+2*b+1] = on ? cs(m,f0+2*b+1,k,j,i) : hp[b];
+      }
+    }
+    if (bok && slb) {   // (the sweep has added them up, ScBookSweep)
       const int f0 = FiSlot(false);
       for (int c = 0; c < f0; ++c) {q[c] = CellMoment(c, kb) ? cs(m,c,k,j,i) : 0.0;}
       for (int c = 0; c < CLN_NFI; ++c) {q[f0+c] = cs(m,f0+c,k,j,i);}
