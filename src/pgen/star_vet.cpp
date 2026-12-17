@@ -1233,52 +1233,62 @@ void StarDampSetup(ParameterInput *pin, Mesh *pm) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real StarETot()
+//! \brief the conserved energy of w0: eint + KE + rho Phi (etotgrav); v2, v3 on the cubed
+//! sphere's unit tangents, whose angle has the cosine c (else 0)
+
+KOKKOS_INLINE_FUNCTION
+Real StarETot(const DvceArray5D<Real> &w0, const DvceArray4D<Real> &phi, const Real c,
+              const int m, const int k, const int j, const int i) {
+  const Real v1 = w0(m,IVX,k,j,i), v2 = w0(m,IVY,k,j,i), v3 = w0(m,IVZ,k,j,i);
+  return w0(m,IEN,k,j,i) + w0(m,IDN,k,j,i)*(phi(m,k,j,i) +
+         0.5*(v1*v1 + v2*v2 + v3*v3 + 2.0*c*v2*v3));
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void StarDamp()
-//! \brief the damping layer (StarDampSetup), in the integrating-factor form of the
-//! SSP-RK stages as StarSponge: the momenta and the LATERAL deviations d = q - <q> of
-//! rho and E from their shell means decay, d -> f d + fu d^n (d^n of the step's start
-//! state).  The shell means are not touched, so every shell keeps its mass and energy
-//! (the kinetic energy removed stays in E: heat); <q> and <q^n> are exact shell sums.
+//! \brief the damping layer (StarDampSetup), a source of the stage, evaluated like the
+//! fluxes on the stage's state w0: du/dt = -a(r) (u - <u>) for the LATERAL deviations of
+//! rho and E from their shell means, -a(r) m for the momenta.  So it has the Heun weights
+//! and second order with the radiation's stage solves (a factor on u0 alone would miss
+//! what the stage-1 solve adds later).  Explicit: a is cut at 0.5/dt.  The shell
+//! means are not touched: every shell keeps its mass and energy (the kinetic energy
+//! removed stays in E: heat); <q> are exact shell sums.
 
 void StarDamp(Mesh *pm, const Real bdt) {
   MeshBlockPack *pmbp = pm->pmb_pack;
-  auto *pvet = pmbp->pradvet;
   auto &indcs = pm->mb_indcs;
   const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
   const int ks = indcs.ks, ke = indcs.ke, nmb = pmbp->nmb_thispack, nx1b = indcs.nx1;
   radvet::FluidRef fl = radvet::FluidRef::Get(pmbp);
-  auto u0 = fl.u0, u1 = fl.u1;
+  auto u0 = fl.u0, w0 = fl.w0;
+  auto phc = fl.phicc0;
   auto &volume = pmbp->pcoord->volume;
+  const bool cs = pm->use_cubed_sphere;
+  auto ccl = pmbp->pcoord->cos_cell;
   auto x1r = star_x1r_;
   auto rt = star_dmp_rt_;
   const int g1 = star_dmp_g1_, c1 = rt.extent_int(0);
-  Real c = 0.0, cp = 0.0;
-  int s = -1;
-  for (int q = 0; q < pvet->fref_hnst && s < 0; ++q) {
-    cp = c;
-    c = pvet->fref_hgam0[q]*c + pvet->fref_hbeta[q];
-    if (std::abs(bdt - pvet->fref_hbeta[q]*pm->dt) <= 1.0e-12*bdt) s = q;
+  const Real amax = 0.5/pm->dt;   // (explicit: stable; the stars have a dt < 0.02)
+  if (star_dmp_rth_[is] > amax && global_variable::my_rank == 0) {
+    std::printf("CLEAN WARNING cycle %d: the damping layer's rate is cut at 0.5/dt\n",
+                pm->ncycle);
   }
-  if (s < 0) StarFatal("the damping layer: no rk1/rk2/rk3 stage has this beta dt",
-                       __FILE__, __LINE__);
-  const Real ca = (c - cp)*pm->dt, cb = c*pm->dt, gw = 1.0 - pvet->fref_hgam0[s];
-  // (the shell volumes, and the means of rho, E of this state and of the step's start)
   std::vector<Real> rs;
-  const bool two = (gw != 0.0);
-  repro::ShellSums("star_dmp_shell", two ? 5 : 3, c1, nmb, ks, ke, js, je, is, g1,
+  repro::ShellSums("star_dmp_shell", 3, c1, nmb, ks, ke, js, je, is, g1,
                    KOKKOS_LAMBDA(const int q, const int m, const int k, const int j,
                                  const int g) {
     const int i = g - nx1b*x1r(m);
     if (i < is || i > ie) {return static_cast<Real>(0.0);}
     const Real v = volume(m,k,j,i);
     if (q == 0) {return v;}
-    const int n = (q % 2 == 1) ? IDN : IEN;
-    return v*((q < 3) ? u0(m,n,k,j,i) : u1(m,n,k,j,i));
+    return v*((q == 1) ? w0(m,IDN,k,j,i) :
+                         StarETot(w0, phc, cs ? ccl(m,k,j) : 0.0, m, k, j, i));
   }, rs);
-  DvceArray2D<Real> qm("star_dmp_mean", 4, c1);
+  DvceArray2D<Real> qm("star_dmp_mean", 2, c1);
   auto hq = Kokkos::create_mirror_view(qm);
   Kokkos::deep_copy(hq, 0.0);
-  for (int q=0; q<(two ? 4 : 2); ++q) {
+  for (int q=0; q<2; ++q) {
     for (int g=is; g<=g1; ++g) {
       if (rs[g] > 0.0) hq(q,g) = rs[static_cast<size_t>(q + 1)*c1 + g]/rs[g];
     }
@@ -1288,16 +1298,15 @@ void StarDamp(Mesh *pm, const Real bdt) {
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const int g = i + nx1b*x1r(m);
     if (g > g1) return;
-    const Real a = rt(g);
-    if (!(a > 0.0)) return;
-    const Real f = exp(-ca*a), fu = (exp(-cb*a) - f)*gw;
-    u0(m,IM1,k,j,i) = f*u0(m,IM1,k,j,i) + fu*u1(m,IM1,k,j,i);
-    u0(m,IM2,k,j,i) = f*u0(m,IM2,k,j,i) + fu*u1(m,IM2,k,j,i);
-    u0(m,IM3,k,j,i) = f*u0(m,IM3,k,j,i) + fu*u1(m,IM3,k,j,i);
-    u0(m,IDN,k,j,i) = qm(0,g) + f*(u0(m,IDN,k,j,i) - qm(0,g)) +
-                      fu*(u1(m,IDN,k,j,i) - qm(2,g));
-    u0(m,IEN,k,j,i) = qm(1,g) + f*(u0(m,IEN,k,j,i) - qm(1,g)) +
-                      fu*(u1(m,IEN,k,j,i) - qm(3,g));
+    const Real b = bdt*fmin(rt(g), amax), d = w0(m,IDN,k,j,i);
+    if (!(b > 0.0)) return;
+    const Real v2 = w0(m,IVY,k,j,i), v3 = w0(m,IVZ,k,j,i), c = cs ? ccl(m,k,j) : 0.0;
+    const Real e = StarETot(w0, phc, c, m, k, j, i);
+    u0(m,IDN,k,j,i) -= b*(d - qm(0,g));
+    u0(m,IM1,k,j,i) -= b*d*w0(m,IVX,k,j,i);
+    u0(m,IM2,k,j,i) -= b*d*(v2 + c*v3);
+    u0(m,IM3,k,j,i) -= b*d*(v3 + c*v2);
+    u0(m,IEN,k,j,i) -= b*(e - qm(1,g));
   });
   p_ledger::Mark(pm, "damp");
 }
