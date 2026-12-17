@@ -1,0 +1,182 @@
+=== 05:51:15 util No devices were found;
+=== 05:51:27 util No devices were found;
+State:	S (sleeping) VmRSS:	 2187308 kB futex_wait_queue
+#0  0x00007f1ca7c868ba in __futex_abstimed_wait_common  from /lib64/libc.so.6
+#1  0x00007f1ca7c8b7f3 in __pthread_clockjoin_ex  from /lib64/libc.so.6
+#2  0x00007f1ca8085737 in __gthread_join  at /tmp/naveed/spack-stage/spack-stage-gcc-13.2.0-w55nxklkmply3rc66ssu3nhqt2d2eg6l/spack-src/spack-build/x86_64-pc-linux-gnu/lib
+#3  std::thread::join  at /tmp/naveed/spack-stage/spack-stage-gcc-13.2.0-w55nxklkmply3rc66ssu3nhqt2d2eg6l/spack-src/libstdc++-v3/src/c++11/thread.cc:134
+#4  0x0000000001e25501 in radvet::RadiationVet::ScWallFlux(std::vector<double, std::allocator<double> > const&, std::vector<char, std::allocator<char> > const&, int) ()
+#5  0x0000000001e294e6 in radvet::RadiationVet::ScTabCompute(double, int) ()
+#6  0x0000000001e34222 in radvet::RadiationVet::ScTables(double) ()
+#7  0x0000000001c328c7 in radvet::RadiationVet::ScInit() ()
+#8  0x00000000019563d0 in radvet::RadiationVet::SolveBegin() ()
+#9  0x0000000001af1020 in radvet::RadiationVet::StageSolve(Driver*, int) ()
+#10 0x00000000008846cc in Driver::ExecuteTaskList(Mesh*, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, int) ()
+#11 0x0000000001925fc9 in radvet::RadiationVet::RunStage(Driver*, int) ()
+#12 0x0000000001ae8ee2 in radvet::RadiationVet::SteadyStart(Driver*) ()
+#13 0x0000000000889425 in Driver::Initialize(Mesh*, ParameterInput*, Outputs*, bool) ()
+#14 0x00000000004fa7f3 in main ()
+=== 05:51:41 util No devices were found;
+State:	R (running) VmRSS:	 2592012 kB 0
+#0  0x00007f1ca8a60909 in ??  from /lib64/libcuda.so.1
+#1  0x00007f1ca881f673 in ??  from /lib64/libcuda.so.1
+#2  0x00007f1ca885e16b in ??  from /lib64/libcuda.so.1
+#3  0x00007f1ca959dc97 in ??  from /lib64/libcuda.so.1
+#4  0x00007f1ca959e0e5 in ??  from /lib64/libcuda.so.1
+#5  0x00007f1ca882bdd4 in ??  from /lib64/libcuda.so.1
+#6  0x00007f1ca88816a2 in ??  from /lib64/libcuda.so.1
+#7  0x00007f1ca8963a7c in ??  from /lib64/libcuda.so.1
+#8  0x00007f1ca89506e0 in cuEventSynchronize  from /lib64/libcuda.so.1
+#9  0x00007f1ca82132d2 in ??  from /usr/local/cuda/targets/x86_64-linux/lib/libcudart.so.12
+#10 0x00007f1ca8255a38 in cudaEventSynchronize  from /usr/local/cuda/targets/x86_64-linux/lib/libcudart.so.12
+#11 0x00000000017f1196 in _ZNK6Kokkos4Impl11ParallelForI18__nv_hdl_wrapper_tILb0ELb0ELb0E11__nv_dl_tagIPFvRKNSt7__cxx1112basic_stringIcSt11char_traitsIcESaIcEEENS_4CudaER
+#12 0x00000000017f16ef in _Z7par_forIN6Kokkos4CudaE18__nv_hdl_wrapper_tILb0ELb0ELb0E11__nv_dl_tagIMN6radvet12RadiationVetEFvvEXadL_ZNS5_11RayFaceSumsEvEELj19EEFviiiEJKbii
+#13 0x00000000017dcaa6 in radvet::RadiationVet::RayFaceSums() ()
+#14 0x000000000175044b in radvet::RadiationVet::TraceRays() ()
+#15 0x000000000175b3b1 in radvet::RadiationVet::BuildClosure() ()
+#16 0x000000000175cbd8 in radvet::RadiationVet::ClosureExtrap() ()
+#17 0x0000000001760cd5 in radvet::RadiationVet::StageClosure() ()
+#18 0x0000000001af1044 in radvet::RadiationVet::StageSolve(Driver*, int) ()
+#19 0x00000000008846cc in Driver::ExecuteTaskList(Mesh*, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, int) ()
+#20 0x0000000001925fc9 in radvet::RadiationVet::RunStage(Driver*, int) ()
+#21 0x0000000001ae8ee2 in radvet::RadiationVet::SteadyStart(Driver*) ()
+#22 0x0000000000889425 in Driver::Initialize(Mesh*, ParameterInput*, Outputs*, bool) ()
+#23 0x00000000004fa7f3 in main ()
+=== 05:51:55 util No devices were found;
+State:	R (running) VmRSS:	 2597624 kB 0
+#0  0x00007f1ca8a607d1 in ??  from /lib64/libcuda.so.1
+#1  0x00007f1ca881f673 in ??  from /lib64/libcuda.so.1
+#2  0x00007f1ca885e16b in ??  from /lib64/libcuda.so.1
+#3  0x00007f1ca959dc97 in ??  from /lib64/libcuda.so.1
+#4  0x00007f1ca959e0e5 in ??  from /lib64/libcuda.so.1
+#5  0x00007f1ca882bdd4 in ??  from /lib64/libcuda.so.1
+#6  0x00007f1ca88f23e3 in ??  from /lib64/libcuda.so.1
+#7  0x00007f1ca9552f45 in ??  from /lib64/libcuda.so.1
+#8  0x00007f1ca89a9097 in ??  from /lib64/libcuda.so.1
+#9  0x00007f1ca899dcd0 in cuStreamSynchronize  from /lib64/libcuda.so.1
+#10 0x00007f1ca82128b3 in ??  from /usr/local/cuda/targets/x86_64-linux/lib/libcudart.so.12
+#11 0x00007f1ca827ce70 in cudaStreamSynchronize  from /usr/local/cuda/targets/x86_64-linux/lib/libcudart.so.12
+#12 0x0000000002181b7d in Kokkos::Cuda::fence(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) const ()
+#13 0x000000000172648a in void radvet::RadiationVet::HaloPost<double>(std::vector<radvet::RadiationVet::GSeg<double>, std::allocator<radvet::RadiationVet::GSeg<double> > 
+#14 0x000000000173889e in void radvet::RadiationVet::GhostExchange<double>(std::vector<radvet::RadiationVet::GSeg<double>, std::allocator<radvet::RadiationVet::GSeg<doubl
+#15 0x000000000173c3e8 in void radvet::RadiationVet::GhostFillT<double>(Kokkos::View<double*****, Kokkos::LayoutRight, Kokkos::CudaSpace>, int, int, bool, int, int, std::
+#16 0x000000000170d9af in radvet::RadiationVet::GhostFill(Kokkos::View<double*****, Kokkos::LayoutRight, Kokkos::CudaSpace>, int, int, bool, int, int, std::array<unsigned
+#17 0x0000000001a8ef99 in radvet::RadiationVet::ApplyOperator(int, int) ()
+#18 0x0000000001a931b5 in radvet::RadiationVet::SolveBiCGStab() ()
+#19 0x00000000019a0158 in radvet::RadiationVet::PassSolve(radvet::SolvePass&) ()
+#20 0x0000000001af113a in radvet::RadiationVet::StageSolve(Driver*, int) ()
+#21 0x00000000008846cc in Driver::ExecuteTaskList(Mesh*, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, int) ()
+#22 0x0000000001925fc9 in radvet::RadiationVet::RunStage(Driver*, int) ()
+#23 0x0000000001ae8ee2 in radvet::RadiationVet::SteadyStart(Driver*) ()
+#24 0x0000000000889463 in Driver::Initialize(Mesh*, ParameterInput*, Outputs*, bool) ()
+#25 0x00000000004fa7f3 in main ()
+=== 05:52:09 util No devices were found;
+State:	R (running) VmRSS:	 3876716 kB 0
+#0  0x00007f1cae2ffb18 in ?? ()
+#1  0x00007f1ca7cd404d in clock_gettime@GLIBC_2.2.5  from /lib64/libc.so.6
+#2  0x00007f1ca8918314 in ??  from /lib64/libcuda.so.1
+#3  0x00007f1ca882c0ac in ??  from /lib64/libcuda.so.1
+#4  0x00007f1ca8852002 in ??  from /lib64/libcuda.so.1
+#5  0x00007f1ca885d905 in ??  from /lib64/libcuda.so.1
+#6  0x00007f1ca893a43f in ??  from /lib64/libcuda.so.1
+#7  0x00007f1ca89292b0 in cuCtxSynchronize  from /lib64/libcuda.so.1
+#8  0x00007f1ca820fc4b in ??  from /usr/local/cuda/targets/x86_64-linux/lib/libcudart.so.12
+#9  0x00007f1ca824c3a5 in cudaDeviceSynchronize  from /usr/local/cuda/targets/x86_64-linux/lib/libcudart.so.12
+#10 0x0000000002180f65 in void Kokkos::Tools::Experimental::Impl::profile_fence_event<Kokkos::Cuda, Kokkos::Impl::cuda_device_synchronize(std::__cxx11::basic_string<char,
+#11 0x000000000215b695 in Kokkos::fence(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) ()
+#12 0x00000000017561b2 in radvet::RadiationVet::ClosureRedo() ()
+#13 0x00000000008cf83e in dtretry::DtRetry::Failed(Mesh*) ()
+#14 0x000000000088ffab in Driver::Execute(Mesh*, ParameterInput*, Outputs*) ()
+#15 0x00000000004fa805 in main ()
+=== 05:52:24 util No devices were found;
+State:	R (running) VmRSS:	 3878764 kB 0
+#0  0x00007f1ca7c90e97 in pthread_spin_lock@GLIBC_2.2.5  from /lib64/libc.so.6
+#1  0x00007f1ca5cc9415 in ucs_spin_lock  at /build-result/src/hpcx-v2.17.1-gcc-mlnx_ofed-redhat9-cuda12-x86_64/ucx-02432d35d8228f44e9a3b809964cccdebc45703a/src/ucs/type/s
+#2  ucs_recursive_spin_lock  at /build-result/src/hpcx-v2.17.1-gcc-mlnx_ofed-redhat9-cuda12-x86_64/ucx-02432d35d8228f44e9a3b809964cccdebc45703a/src/ucs/type/spinlock.h:95
+#3  ucs_callbackq_enter  at datastruct/callbackq.c:90
+#4  ucs_callbackq_proxy_callback  at datastruct/callbackq.c:477
+#5  0x00007f1ca6304f3a in ucs_callbackq_dispatch  at /build-result/src/hpcx-v2.17.1-gcc-mlnx_ofed-redhat9-cuda12-x86_64/ucx-02432d35d8228f44e9a3b809964cccdebc45703a/src/u
+#6  uct_worker_progress  at /build-result/src/hpcx-v2.17.1-gcc-mlnx_ofed-redhat9-cuda12-x86_64/ucx-02432d35d8228f44e9a3b809964cccdebc45703a/src/uct/api/uct.h:2787
+#7  ucp_worker_progress  at core/ucp_worker.c:2991
+#8  0x00007f1ca7a7240c in opal_progress  at runtime/opal_progress.c:231
+#9  0x00007f1ca85395bd in sync_wait_st  at ../opal/threads/wait_sync.h:83
+#10 ompi_request_default_wait_all  at request/req_wait.c:234
+#11 0x00007f1ca85639bd in PMPI_Waitall  at pwaitall.c:80
+#12 0x00000000017297fd in void radvet::RadiationVet::HaloFinish<double>(std::vector<radvet::RadiationVet::GSeg<double>, std::allocator<radvet::RadiationVet::GSeg<double> 
+#13 0x000000000173abdd in void radvet::RadiationVet::GhostExchange<double>(std::vector<radvet::RadiationVet::GSeg<double>, std::allocator<radvet::RadiationVet::GSeg<doubl
+#14 0x000000000173c3e8 in void radvet::RadiationVet::GhostFillT<double>(Kokkos::View<double*****, Kokkos::LayoutRight, Kokkos::CudaSpace>, int, int, bool, int, int, std::
+#15 0x000000000170d9af in radvet::RadiationVet::GhostFill(Kokkos::View<double*****, Kokkos::LayoutRight, Kokkos::CudaSpace>, int, int, bool, int, int, std::array<unsigned
+#16 0x00000000017d6c7b in radvet::RadiationVet::RayFaceSums() ()
+#17 0x000000000175044b in radvet::RadiationVet::TraceRays() ()
+#18 0x000000000175b3b1 in radvet::RadiationVet::BuildClosure() ()
+#19 0x000000000175cbd8 in radvet::RadiationVet::ClosureExtrap() ()
+#20 0x0000000001760cd5 in radvet::RadiationVet::StageClosure() ()
+#21 0x0000000001af1044 in radvet::RadiationVet::StageSolve(Driver*, int) ()
+#22 0x00000000008846cc in Driver::ExecuteTaskList(Mesh*, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, int) ()
+#23 0x0000000001925fc9 in radvet::RadiationVet::RunStage(Driver*, int) ()
+#24 0x0000000001926588 in radvet::RadiationVet::BackwardEuler(Driver*) ()
+#25 0x000000000088df4b in Driver::Execute(Mesh*, ParameterInput*, Outputs*) ()
+#26 0x00000000004fa805 in main ()
+=== 05:53:01 util No devices were found;
+State:	R (running) VmRSS:	 3878764 kB 0
+#0  0x00007f1ca8a6082f in ??  from /lib64/libcuda.so.1
+#1  0x00007f1ca881f673 in ??  from /lib64/libcuda.so.1
+#2  0x00007f1ca885e16b in ??  from /lib64/libcuda.so.1
+#3  0x00007f1ca959dc97 in ??  from /lib64/libcuda.so.1
+#4  0x00007f1ca959e0e5 in ??  from /lib64/libcuda.so.1
+#5  0x00007f1ca882bdd4 in ??  from /lib64/libcuda.so.1
+#6  0x00007f1ca8852002 in ??  from /lib64/libcuda.so.1
+#7  0x00007f1ca885d905 in ??  from /lib64/libcuda.so.1
+#8  0x00007f1ca893a43f in ??  from /lib64/libcuda.so.1
+#9  0x00007f1ca89292b0 in cuCtxSynchronize  from /lib64/libcuda.so.1
+#10 0x00007f1ca820fc4b in ??  from /usr/local/cuda/targets/x86_64-linux/lib/libcudart.so.12
+#11 0x00007f1ca824c3a5 in cudaDeviceSynchronize  from /usr/local/cuda/targets/x86_64-linux/lib/libcudart.so.12
+#12 0x0000000002180f65 in void Kokkos::Tools::Experimental::Impl::profile_fence_event<Kokkos::Cuda, Kokkos::Impl::cuda_device_synchronize(std::__cxx11::basic_string<char,
+#13 0x000000000215b695 in Kokkos::fence(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) ()
+#14 0x0000000001805443 in radvet::RadiationVet::HrShapes() ()
+#15 0x00000000018089bb in radvet::RadiationVet::ClosureFromSc() ()
+#16 0x0000000001750420 in radvet::RadiationVet::TraceRays() ()
+#17 0x000000000175b3b1 in radvet::RadiationVet::BuildClosure() ()
+#18 0x000000000175cbd8 in radvet::RadiationVet::ClosureExtrap() ()
+#19 0x0000000001760cd5 in radvet::RadiationVet::StageClosure() ()
+#20 0x0000000001af1044 in radvet::RadiationVet::StageSolve(Driver*, int) ()
+#21 0x00000000008846cc in Driver::ExecuteTaskList(Mesh*, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, int) ()
+#22 0x0000000001925fc9 in radvet::RadiationVet::RunStage(Driver*, int) ()
+#23 0x0000000001926588 in radvet::RadiationVet::BackwardEuler(Driver*) ()
+#24 0x000000000088df4b in Driver::Execute(Mesh*, ParameterInput*, Outputs*) ()
+#25 0x00000000004fa805 in main ()
+=== 05:53:43 util No devices were found;
+State:	R (running) VmRSS:	 2807340 kB 0
+#0  0x00007f1ca8a6084a in ??  from /lib64/libcuda.so.1
+#1  0x00007f1ca881f673 in ??  from /lib64/libcuda.so.1
+#2  0x00007f1ca885e16b in ??  from /lib64/libcuda.so.1
+#3  0x00007f1ca959dc97 in ??  from /lib64/libcuda.so.1
+#4  0x00007f1ca959e0e5 in ??  from /lib64/libcuda.so.1
+#5  0x00007f1ca882bdd4 in ??  from /lib64/libcuda.so.1
+#6  0x00007f1ca88f23e3 in ??  from /lib64/libcuda.so.1
+#7  0x00007f1ca9552f45 in ??  from /lib64/libcuda.so.1
+#8  0x00007f1ca89a9097 in ??  from /lib64/libcuda.so.1
+#9  0x00007f1ca899dcd0 in cuStreamSynchronize  from /lib64/libcuda.so.1
+#10 0x00007f1ca82128b3 in ??  from /usr/local/cuda/targets/x86_64-linux/lib/libcudart.so.12
+#11 0x00007f1ca827ce70 in cudaStreamSynchronize  from /usr/local/cuda/targets/x86_64-linux/lib/libcudart.so.12
+#12 0x0000000002181b7d in Kokkos::Cuda::fence(std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> > const&) const ()
+#13 0x000000000172648a in void radvet::RadiationVet::HaloPost<double>(std::vector<radvet::RadiationVet::GSeg<double>, std::allocator<radvet::RadiationVet::GSeg<double> > 
+#14 0x000000000173889e in void radvet::RadiationVet::GhostExchange<double>(std::vector<radvet::RadiationVet::GSeg<double>, std::allocator<radvet::RadiationVet::GSeg<doubl
+#15 0x000000000173c3e8 in void radvet::RadiationVet::GhostFillT<double>(Kokkos::View<double*****, Kokkos::LayoutRight, Kokkos::CudaSpace>, int, int, bool, int, int, std::
+#16 0x000000000170d9af in radvet::RadiationVet::GhostFill(Kokkos::View<double*****, Kokkos::LayoutRight, Kokkos::CudaSpace>, int, int, bool, int, int, std::array<unsigned
+#17 0x0000000001a8ef99 in radvet::RadiationVet::ApplyOperator(int, int) ()
+#18 0x0000000001a9218b in radvet::RadiationVet::SolveBiCGStab()::{lambda(int, bool)#1}::operator()(int, bool) const ()
+#19 0x0000000001a92d6c in radvet::RadiationVet::SolveBiCGStab() ()
+#20 0x00000000019a0158 in radvet::RadiationVet::PassSolve(radvet::SolvePass&) ()
+#21 0x0000000001af113a in radvet::RadiationVet::StageSolve(Driver*, int) ()
+#22 0x00000000008846cc in Driver::ExecuteTaskList(Mesh*, std::__cxx11::basic_string<char, std::char_traits<char>, std::allocator<char> >, int) ()
+#23 0x0000000001925fc9 in radvet::RadiationVet::RunStage(Driver*, int) ()
+#24 0x0000000001931f9a in radvet::RadiationVet::Time2Stage(Driver*, int) ()
+#25 0x000000000088f678 in Driver::Execute(Mesh*, ParameterInput*, Outputs*) ()
+#26 0x00000000004fa805 in main ()
+=== 05:53:57 util No devices were found;
+State:	R (running) 0
+srun: forcing job termination
+srun: Job step aborted: Waiting up to 32 seconds for job step to finish.
+[2026-12-17T05:53:57.413] error: *** STEP 10226408.1 ON hpc-sm-02-03 CANCELLED AT 2026-12-17T05:53:57 DUE to SIGNAL Killed ***
+srun: error: hpc-sm-02-03: task 0: Killed
