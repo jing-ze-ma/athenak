@@ -250,7 +250,7 @@ void RadiationVet::FaceBracket() {
       if ((jl > 0.0 && hp > dl) || (jr > 0.0 && hm < -dr)) ClampCount(x.ccnt, VET_CC_G);
       if (jl > 0.0) x.fc[dir](m,CLF_HP,k,j,i) = gp;
       if (jr > 0.0) x.fc[dir](m,CLF_HM,k,j,i) = gm;
-      if (x.fin) {   // face_in: less light into a thick cell (RayFaceIn); more: FaceSource
+      if (x.fin) {   // face_in: less light into a thick cell; more: FaceSource
         const int f0 = FiSlot(x.cub);
         int sl = 2*dir + 1, sr = 2*dir;
         Real sg = 1.0;

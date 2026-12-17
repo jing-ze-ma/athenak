@@ -1307,10 +1307,10 @@ Real CrossCorr(const SA &x, const int dir, const int m, const int k, const int j
 //----------------------------------------------------------------------------------------
 //! \fn Real FaceInSource
 //! \brief face_in's part of the streaming share at an inner face where RayFaceIn's light
-//! N (slot x J of the thin cell) ADDS to what the thin cell sends: w c (N_L - N_R), N over
-//! the thick cell's E/J, so it follows the cells' own light after a dark start (1 when
-//! steady).  Where N takes light away, FaceBracket lowers the thin cell's half range (to 0
-//! at most: a thin cell beside a cold one sends no less than nothing)
+//! N (slot x J of the thin cell) ADDS to what the thin cell sends: w c (N_L - N_R), N
+//! times the thick cell's E/J, so it follows the cells' own light after a dark start (1
+//! when steady).  Where N takes light away, FaceBracket lowers the thin cell's half range
+//! (to 0 at most: a thin cell beside a cold one sends no less than nothing)
 
 template <typename SA>
 KOKKOS_INLINE_FUNCTION
