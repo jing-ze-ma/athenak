@@ -333,7 +333,7 @@ void RadiationVet::ScStripSweep() {
           cl(m,2,k,j,0) = g;
           for (int c = 0; dop && c < 3; ++c) {cl(m,c,k,j,1) = cv_(m,2+c,k,j,i);}
         });
-        // the cells as each direction of the pass sees them, with the band that the strips
+        // the cells as each direction of the pass sees them, with the band the strips
         // reach: made once, a strip reads one record per cell (ScStripCell)
         par_for("vet_strip_rec", DevExeSpace(), 0, nmb - 1, 0, n - 1, kr0, kr1, wb - jr,
                 wb + nx2 - 1 + jr,
@@ -435,7 +435,8 @@ void RadiationVet::ScStripSweep() {
             Kokkos::atomic_add(&sm(m,d,e,kk-wb+1,jj-wb+1),
                                static_cast<int64_t>(Kokkos::round(v/un)));
           };
-          Real x = 0.0;
+          ScStripRay a[4];
+          int na = 0;
           for (int p = 0; p < (thr ? 4 : 2); ++p) {
             const bool hj = p % 2, hk = p/2;   // the near cell j0 + 1, k0 + 1
             const Real wj = hj ? uj : (1.0 - uj), wk = hk ? uk : (1.0 - uk), w = wj*wk;
@@ -447,32 +448,34 @@ void RadiationVet::ScStripSweep() {
             const Real v = o.in ? ScPos(pl(b0+o.m,d,0,o.k-wb,o.j-wb) +
                                        (y - 0.5)*pl(b0+o.m,d,1,o.k-wb,o.j-wb) +
                                        (z - 0.5)*pl(b0+o.m,d,2,o.k-wb,o.j-wb)) : 0.0;
-            const Real v1 = ScStrip(v, kn, jn, y, z, k - kn, j - jn, fk, fj, len,
-              [&](const int kk, const int jj) {
-                return ScStripCell{rc(m,h,kk,jj,0), rc(m,h,kk,jj,1), rc(m,h,kk,jj,2),
-                                   rc(m,h,kk,jj,3), rc(m,h,kk,jj,4)};
-              },
-              [&](const int kk, const int jj, const Real dt, const Real av) {
-                if (kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2) {
-                  add(0, kk, jj, w*dt*av);
-                }
-              },
-              // (own cells, and the light that enters one through a side)
-              [&](const int e, const int kk, const int jj, const Real iv) {
-                const int kt = kk + ((e == 1) ? ((fk > 0.0) ? 1 : -1) : 0);
-                const int jt = jj + ((e == 0) ? ((fj > 0.0) ? 1 : -1) : 0);
-                auto in = [&](const int k1, const int j1) {
-                  return k1 >= wb && k1 < wb + nx3 && j1 >= wb && j1 < wb + nx2;
-                };
-                if (in(kk, jj) || in(kt, jt)) {add(1 + e, kk, jj, w*iv);}
-              },
-              [&](const int kk, const int jj) {
-                return (fj > 0.0 ? jj >= wb + nx2 : jj < wb) ||
-                       (thr && (fk > 0.0 ? kk >= wb + nx3 : kk < wb));
-              });
-            x += w*v1;
+            a[na++].Set(v, w, y, z, kn, jn, k - kn, j - jn);
           }
-          if (me) {pl(b1+m,d,0,k-wb,j-wb) = x;}
+          auto in = [&](const int kk, const int jj) {
+            return kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2;
+          };
+          ScStripWalk(a, na, fk, fj, len,
+            [&](const int kk, const int jj) {
+              return ScStripCell{rc(m,h,kk,jj,0), rc(m,h,kk,jj,1), rc(m,h,kk,jj,2),
+                                 rc(m,h,kk,jj,3), rc(m,h,kk,jj,4)};
+            },
+            [&](const int kk, const int jj, const Real v) {
+              if (in(kk, jj)) {add(0, kk, jj, v);}
+            },
+            // (own cells, and the light that enters one through a side)
+            [&](const int e, const int kk, const int jj, const Real v) {
+              const int kt = kk + ((e == 1) ? ((fk > 0.0) ? 1 : -1) : 0);
+              const int jt = jj + ((e == 0) ? ((fj > 0.0) ? 1 : -1) : 0);
+              if (in(kk, jj) || in(kt, jt)) {add(1 + e, kk, jj, v);}
+            },
+            [&](const int kk, const int jj) {
+              return (fj > 0.0 ? jj >= wb + nx2 : jj < wb) ||
+                     (thr && (fk > 0.0 ? kk >= wb + nx3 : kk < wb));
+            });
+          if (me) {
+            Real x = 0.0;
+            for (int p = 0; p < na; ++p) {x += a[p].w*a[p].i;}
+            pl(b1+m,d,0,k-wb,j-wb) = x;
+          }
         });
         // the shell's cells: the mean I, the face sums (per area; momentum x c), the
         // one-sided ones too
