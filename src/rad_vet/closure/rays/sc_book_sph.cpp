@@ -449,8 +449,8 @@ void RadiationVet::ScBkFoot(const bool inw, const int i, const int iu) {
 //! \brief the rays of this pass in shell i: their share of the donors' light (shell iu;
 //! turned rays: inward light of shell i), the rest of the way on the face, their stem to
 //! the centre, the time step.  The rest of the way lies in the lower of the two shells in
-//! both passes and runs along x2 first seen from the cell of the lower indices, so that a
-//! ray and its reverse cross the same faces
+//! both passes, half of it along either axis first, so that a ray and its reverse cross
+//! the same faces and mirror images stay so
 
 void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
   ScBkSph &B = *vgd_bks;
@@ -494,15 +494,17 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
     const Real dr = (geo.x1f(m,i+1) - geo.x1f(m,i))/geo.x1v(m,i);
     const Real fu = SQR(geo.x1v(m,i)/geo.x1v(m,iu));   // (the books of shell iu's unit)
     const int kb = k + q.h3, jb = j + q.h2;   // (where the light comes in)
-    // from cell (ke, je) to (kb, jb) in plane z; y: the light x its area
-    auto rest = [&](const int z, int ke, int je, const Real y) {
-      const int dk = kb - ke, dj = jb - je, gk = (dk > 0) ? 1 : -1, gj = (dj > 0) ? 1 : -1;
-      const bool f2 = (dj > 0) || (dj == 0 && dk > 0);
-      for (int a = 0; a < 2; ++a) {
-        if ((a == 0) == f2) {
-          for (; je != jb; je += gj) {add(z + ke*c2 + je, BKS_X2 + (gj > 0), y);}
-        } else {
-          for (; ke != kb; ke += gk) {add(z + ke*c2 + je, BKS_X3 + (gk > 0), y);}
+    // from cell (k0, j0) to (kb, jb) in plane z; y: the light x its area
+    auto rest = [&](const int z, const int k0, const int j0, const Real y) {
+      const int dk = kb - k0, dj = jb - j0, gk = (dk > 0) ? 1 : -1, gj = (dj > 0) ? 1 : -1;
+      const Real h = (dk != 0 && dj != 0) ? 0.5*y : y;
+      for (int a = 0; a < 2; ++a) {   // (half of it along either axis first)
+        const int kf = a ? kb : k0, jf = a ? j0 : jb;
+        if (dj != 0 && (a == 0 || dk != 0)) {
+          for (int q = j0; q != jb; q += gj) {add(z + kf*c2 + q, BKS_X2 + (gj > 0), h);}
+        }
+        if (dk != 0 && (a == 0 || dj != 0)) {
+          for (int q = k0; q != kb; q += gk) {add(z + q*c2 + jf, BKS_X3 + (gk > 0), h);}
         }
       }
     };
