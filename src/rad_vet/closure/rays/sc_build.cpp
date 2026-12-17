@@ -181,7 +181,8 @@ void RadiationVet::ScSweepPost() {
       ok = ok && (c >= n1 || (vgd_tdmh[m] >= 0 && c >= vgd_tdb0));
     }
     if (!ok) {
-      ScFatal("the stored rays (from shell " + std::to_string(vgd_tdb0) + ") do not cover "
+      ScFatal("the stored rays (from shell " + std::to_string(vgd_tdb0) + ") do not "
+              "cover "
               "the sweep from the ray cut " + std::to_string(vray_icut));
     }
   }
