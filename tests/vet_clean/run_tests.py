@@ -2691,6 +2691,55 @@ def t_ray_foot_cut(c):
     return out
 
 
+def t_ray_cut_restart(c):
+    """a ray cut that moves during the run, each with a restart across it, on an opaque
+    spherical-polar wedge of 2 x 2 MeshBlocks; largest difference of the dumps.  drop:
+    light of 3 between baths of 1, so the cut falls to shell 0 in the first step, whose
+    redos put the first light back into a store that was re-made below it (drops: its
+    first shells before and after; a read past the store's end stopped the run); 2 + 2
+    steps, the restart on 2 ranks.  down: a front that drives the cut down shell by shell
+    (moves: how many in steps 1 to 7), 4 + 4.  rise: from down's file at step 4 with the
+    cut set to shell 0, so it rises at once (rises), restarted once more 2 steps later."""
+    o = dict(FOOT, **{
+        'mesh/use_polar_boundary': 'false', 'mesh/f_stretch_r': -np.log(5.0/3.0),
+        'mesh/nx1': 32, 'meshblock/nx1': 32, 'meshblock/nx2': 16, 'meshblock/nx3': 16,
+        'rad_vet/verbose': 1, 'rad_vet/kappa_s': 0.3, 'rad_vet/ray_cut_pad': 2})
+    deck, out = 'bath_uniform.athinput', {}
+
+    def log(d, what):
+        return re.findall(what, open(os.path.join(d, 'run.log')).read())
+
+    def rst(d, n):   # (the restart file of step n)
+        return os.path.relpath(next(f for f in vett.glob_rst(d) if '%05d' % n in f),
+                               os.path.join(c.dir, 'x'))
+
+    def pair(name, q, n, m, ranks):
+        q = dict(q, **{'output9/file_type': 'rst', 'output9/dcycle': 1})
+        a = c.run(deck, name, dict(q, **{'time/nlim': n}))
+        b = c.run(deck, name + '_rst', {'time/nlim': n, 'output9/dcycle': 1000},
+                  restart=rst(a, m), ranks=ranks)
+        out[name] = vett.compare_dirs(a, b, last_only=True)[1]
+        return a
+
+    a = pair('drop', dict(o, **{'problem/e_out': 3.0, 'rad_vet/implicit_cfl': 30}), 4, 2,
+             2)
+    out['drops'] = '%s>%s' % log(
+        a, r'CLEAN ray TD re-make cycle 0 base (\d+) -> (\d+)')[0]
+    a = pair('down', dict(o, **{'rad_vet/implicit_ebath_x1max': 3.0,
+                                'rad_vet/implicit_cfl': 5}), 8, 4, 1)
+    out['moves'] = len(log(a, r'CLEAN ray cut cycle [1-7] shell'))
+    b = c.run(deck, 'rise', {'time/nlim': 8, 'rad_vet/ray_cut_now': 0,
+                             'rad_vet/ray_td_base': 0}, restart=rst(a, 4))
+    out['rises'] = '%s>%s' % log(b, r'CLEAN ray cut cycle 4 shell (\d+) -> (\d+)')[0]
+    d = c.run(deck, 'rise_rst', {'time/nlim': 8, 'output9/dcycle': 1000},
+              restart=rst(b, 6))
+    out['rise'] = vett.compare_dirs(b, d, last_only=True)[1]
+    for q in (a, b, os.path.join(c.dir, 'drop')):
+        for f in vett.glob_rst(q):
+            os.remove(f)
+    return out
+
+
 def t_rot_equil_cs(c):
     """the closed cubed-sphere shell, uniform, opaque, gas in equilibrium with E, one
     cycle with and without a solid-body rotation about z (beta <= 0.03): on spherical
@@ -4714,6 +4763,7 @@ TESTS = [  # name, function, in --quick
     ('ray_foot_geo', t_ray_foot_geo, True),
     ('ray_foot_layers', t_ray_foot_layers, True),
     ('ray_foot_cut', t_ray_foot_cut, True),
+    ('ray_cut_restart', t_ray_cut_restart, True),
     ('init_flux_cs', t_init_flux_cs, True),
     ('thin_share_moving', t_thin_share_moving, True),
     ('ray_clamp', t_ray_clamp, True),

@@ -852,6 +852,11 @@
   "_about": "a ray cut that moves inward and outward, the overlap foot (corners arms removed with the ray_foot key, CLEAN6 12-13), one MeshBlock along x1 and layers: ranks bitwise",
   "equal": {"ranks": 0.0, "warnings": 0, "cuts": ["14>0", "0>9", "30>26", "0>26"]}
  },
+ "ray_cut_restart": {
+  "_about": "a ray cut that falls to shell 0 in the first step (its redos read past the stored rays' end before e92a013e4), walks down shell by shell, rises at once: restarts across each bitwise",
+  "equal": {"drop": 0.0, "down": 0.0, "rise": 0.0, "drops": "22>0"},
+  "min": {"moves": 2}
+ },
  "shell_force_cs": {
   "max": {
    "lat": 0.0003,
