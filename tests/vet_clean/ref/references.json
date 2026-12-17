@@ -194,8 +194,8 @@
   "equal": {"warnings": 0}
  },
  "lat_dark": {
-  "_about": "light from an opaque cell into a dark thin one beside it: the depth flux against the split arm's stored sheet fluxes (ref/lat_dark_split.json, base 7220a1fbb; split removed CLEAN6 12-13); 30 - 300 (0.3 - 3 deep): KNOWN LIMIT, measured 0.33 0.41 0.38",
-  "max": {"err_30": 0.38, "err_100": 0.46, "err_300": 0.44, "err_2000": 0.08},
+  "_about": "light from an opaque cell into a dark thin one beside it, against the exact light (ref/lat_dark_exact.json, 1 %) since 12-16. KNOWN LIMIT, the flux is too low: 459298e77 measures 0.41 0.46 0.55 0.37, bounds 5 % above; ray_walk = true 0.23 0.27 0.31 0.32. In absolute flux the bounds are tighter than the old ones (0.38 0.46 0.44 of a reference 18 - 40 % too low) except at 2000, where the old scheme's flux was matched, not the exact one",
+  "max": {"err_30": 0.43, "err_100": 0.49, "err_300": 0.58, "err_2000": 0.39},
   "equal": {"warnings": 0}
  },
  "face_surface": {

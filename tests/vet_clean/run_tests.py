@@ -1091,16 +1091,13 @@ def t_lat_force(c):
 def t_lat_dark(c):
     """gas at T = 1 on a spherical-polar wedge, every 16th of 32 cells along theta or phi
     R times as dense (R = 30, 100, 300, 2000: about 0.3, 1, 3, 20 deep), the gas between
-    thin (about 0.01 a cell) and darker: the sheets' light crosses into it with
-    face_average = depth as with split, whose flux there is the rays' own face sum
-    (F_split: the split arm's, measured before split was removed,
-    ref/lat_dark_split.json). err_R: max over theta, phi of |F/F_split - 1|, F the flux
-    out of a sheet on both sides (the cells beside it): 0.33 - 0.41 low at R = 30 - 300, a
-    known limit of depth: H is small on both sides of a glowing cell, and so is the face
-    sum's share e. (e = 1 - min/max of the cells' H: 0.17 - 0.25, but 0/0 where H passes
-    0; the opaque cell's donor share 3/4: err_2000 0.2.)"""
+    thin (about 0.01 a cell) and darker: the sheets' light crosses into it.  err_R: max
+    over theta, phi of |F/F_exact - 1|, F the flux out of a sheet on both sides (the cells
+    beside it), F_exact by long characteristics through the same cells
+    (ref/lat_dark_exact.json, about 1 %).  Too low, a known limit: H is small on both
+    sides of a glowing cell, and so is the share of the rays' own face sum."""
     out = dict(warnings=0)
-    ref = json.load(open(os.path.join(HERE, 'ref', 'lat_dark_split.json')))
+    ref = json.load(open(os.path.join(HERE, 'ref', 'lat_dark_exact.json')))
     for R in (30, 100, 300, 2000):
         err = 0.0
         for n in (2, 3):

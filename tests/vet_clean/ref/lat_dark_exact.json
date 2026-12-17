@@ -1,0 +1,11 @@
+{
+ "_about": "lat_dark's reference: the exact flux out of the dense cells (the same measure: both sides' vet_phi, times c), by long characteristics through the deck's own cells (S = 1, mirrors at r = 3 and the theta walls, open at r = 5, 48 x 24 directions, all columns), good to about 1 % (BUB3D 12-16). Until 12-16 the stored flux of a removed scheme, 18 - 40 % below it",
+ "30_2": 51.4499,
+ "100_2": 110.669,
+ "300_2": 159.7171,
+ "2000_2": 175.4866,
+ "30_3": 61.6373,
+ "100_3": 122.1899,
+ "300_3": 152.3515,
+ "2000_3": 156.5174
+}
