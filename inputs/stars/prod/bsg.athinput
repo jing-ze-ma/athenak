@@ -65,7 +65,7 @@ tfloor                     = 134104228155.32465
 wb_rmax                    = 4.231839e+12
 dt_floor_courant           = 0   # the default
 <rad_m1>
-face_in = false        # a thin cell shines into a thick neighbour from their face: off, not second order in time
+face_in = true         # a thin cell shines into a thick neighbour from their face: only the light it holds
 ray_walk = false       # rays cross the side cells of their own shell with those cells' chi and S
 rays_td_old = device   # old-step rays in GPU memory
 c_light                     = 2.99792458e10

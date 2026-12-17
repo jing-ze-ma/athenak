@@ -70,8 +70,9 @@ wb_rmax                    = 7.504290e+12
 dt_floor_courant           = 0.6   # the default
 merge_lat_rc = 1.6850984345e+12
 merge_lat_f = 2
+merge_lat_one = true   # a merged group is one cell of the radiation solve too (second order in time)
 <rad_vet>
-face_in = false        # a thin cell shines into a thick neighbour from their face: off, not second order in time
+face_in = true         # a thin cell shines into a thick neighbour from their face: only the light it holds
 ray_walk = false       # rays cross the side cells of their own shell with those cells' chi and S
 rays_td_old = device   # old-step rays in GPU memory
 floorcap_v                 = 3e7

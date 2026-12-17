@@ -234,8 +234,9 @@ What exists on which grid ("-": no test; "n/a": meaningless there):
 | damping layer, attached cells | n/a | `star_layer_sp` | `star_layer_cs` (inside only) |
 | gas flowing over the pole | n/a | - | n/a |
 
-`geo_time_*`, `geo_shadow_*` and `geo_crossing_*` run with `face_in` off, as the launch decks;
-`--keys rad_vet/face_in=true` switches it on. Measured on 33c5a55f5 **with `face_in` on** (float and
+`geo_time_*`, `geo_shadow_*` and `geo_crossing_*` run with `face_in` on, as the launch decks;
+`--keys rad_vet/face_in=false` switches it off. Measured on 33c5a55f5, before `face_in` became a
+source of the face flux (the orders of `geo_time_*` below are cured since), **with `face_in` on** (float and
 double the same where not said): **pass** `geo_thick_*`,
 `geo_pulse_*`, `geo_crossing_sp`, `star_layer_sp`. **Fail**: `geo_clump_*` (E 0.67-0.98 of the
 exact light on `cart`, 0.82-0.98 `sp`, 0.82-0.94 `cs`; worst beside the sphere), `geo_shadow_*`
@@ -320,8 +321,7 @@ Notes on the results of this release:
   invariant at all (local bases), so the test is Cartesian only.
 - **Order.** Deck D's successive orders of E, F_r and T are 2.00 over the five time steps.
   The exchange is not stiff in deck D and `order_space`; `order_stiff` is the stiff case.
-- **What no test covers.** The attached cells (`mesh/x1_head_*`), the damping layer
-  (`problem/star_damp_*`) and `rad_vet/face_in` have no test in the suite.
+- **What no test covers.** The attached cells (`mesh/x1_head_*`) have no test of their own.
 
 The reference values and tolerances are in `ref/references.json` (measured on CPU with GCC 13
 and `-ffp-contract=off`). Bitwise tests (restart, dt_retry, layout) need
