@@ -58,8 +58,8 @@ mu = 0.615
 <hydro>
 eos                        = general
 gamma                      = 1.6666666666666667
-dfloor                     = 6.15245e-14
-pfloor                     = 8.9014e-3              # his: 1e-12 x rho_unit c_s,unit^2
+dfloor                     = 6.15245e-16   # his / 100: at his floor the held gas took 0.26 L/c of push
+pfloor                     = 8.9014e-5     # his / 100 (his: 1e-12 x rho_unit c_s,unit^2)
 vceil                      = 1.0e8
 tfloor                     = 134104228155.32465
 wb_rmax                    = 4.231839e+12
