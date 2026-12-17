@@ -485,8 +485,8 @@ def bits(c, g):
         out['blocks_x' + k] = vett.compare_dirs(
             a, bits_run(c, g, 'x' + k, {'meshblock/nx' + k: m}), last_only=True)[1]
     if g in BITS_B:
-        # MeshBlocks smaller than the rays' band (cart 17 cells, sp 30): it reaches over the
-        # neighbour block, on cart past the vacuum wall behind it
+        # MeshBlocks smaller than the rays' band (cart 17 cells, sp 30): it reaches over
+        # the neighbour block, on cart past the vacuum wall behind it
         n, m = BITS_B[g]
         t = {'mesh/layout_tile': m}
         out['band_past_block'] = vett.compare_dirs(
