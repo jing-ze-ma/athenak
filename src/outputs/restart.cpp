@@ -1372,38 +1372,10 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
         }
       }
     };
-    {
-      resfile.PackShape(nout1+1, nout2, nout3);
-      for (int m=0;  m<noutmbs_max; ++m) {
-        if (m < noutmbs_min) {
-          auto mbptr = Kokkos::subview(outarray_vetf, m, Kokkos::ALL, Kokkos::ALL,
-                                       Kokkos::ALL);
-          int mbcnt = mbptr.size();
-          if (resfile.Write_any_type_at_all(mbptr.data(),mbcnt,myoffset,"Real",
-                                            single_file_per_rank) != mbcnt) {
-            std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-            << std::endl << "rad_vet face data not written correctly to rst file, "
-            << "restart file is broken." << std::endl;
-            exit(EXIT_FAILURE);
-          }
-          myoffset += data_size;
-        } else if (m < pm->nmb_thisrank) {
-          auto mbptr = Kokkos::subview(outarray_vetf, m, Kokkos::ALL, Kokkos::ALL,
-                                       Kokkos::ALL);
-          int mbcnt = mbptr.size();
-          if (resfile.Write_any_type_at(mbptr.data(),mbcnt,myoffset,"Real",
-                                        single_file_per_rank) != mbcnt) {
-            std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                      << std::endl << "rad_vet face data not written correctly"
-                      << " to rst file, restart file is broken." << std::endl;
-            exit(EXIT_FAILURE);
-          }
-          myoffset += data_size;
-        }
-      }
-      offset_myrank += (nout1+1)*nout2*nout3*sizeof(Real);   // rad_vet f0x1
-      myoffset = offset_myrank;
-    }
+    resfile.PackShape(nout1+1, nout2, nout3);
+    wrface(outarray_vetf);
+    offset_myrank += (nout1+1)*nout2*nout3*sizeof(Real);   // rad_vet f0x1
+    myoffset = offset_myrank;
     if (pradvet->trans_on) {
       resfile.PackShape(nout1, nout2+1, nout3);
       wrface(outarray_vetf2);
