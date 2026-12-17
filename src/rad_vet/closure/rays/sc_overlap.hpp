@@ -191,6 +191,28 @@ struct ScOvK {
     if (cf(m,i,1) != 0.0) {x += cf(m,i,1)*Sum(c0 + na(m,i,1));}
     return ScPos(x);   // (a sum of terms >= 0 up to the last bit)
   }
+  //! ray_strip: the row's strips, f(donor, weight, y, z) per entry: the light weight
+  //! times its donor's value at its mean point (y, z) of the donor's index square
+  //! [0, 1]^2 (along j, k), clipped into it: an entry at round-off keeps its light
+  template <class F> KOKKOS_INLINE_FUNCTION
+  void Each(const int c0, const int m, const int i, const F &f) const {
+    for (int t = 0; t < 2; ++t) {
+      if (cf(m,i,t) == 0.0) {continue;}
+      const int c = c0 + na(m,i,t);
+      for (int e = st(c); e < st(c+1); ++e) {
+        const Real a = w(e,0), h = (a > 0.0) ? 1.0/a : 0.0;
+        f(of(e), cf(m,i,t)*a, fmin(fmax(0.5 + w(e,1)*h, 0.0), 1.0),
+          fmin(fmax(0.5 + w(e,2)*h, 0.0), 1.0));
+      }
+    }
+  }
+  //! has row r of a table turned light?
+  KOKKOS_INLINE_FUNCTION
+  bool Turns(const int r) const {
+    bool t = false;
+    for (int e = st(r); e < st(r+1) && !t; ++e) {t = (of(e) >= n0);}
+    return t;
+  }
   // the row's turned light share
   KOKKOS_INLINE_FUNCTION
   Real TurnedW(const int c0, const int m, const int i) const {
@@ -230,6 +252,23 @@ struct ScOvK {
     }
     return ScPos((sw > 0.0) ? x/sw : 0.0);
   }
+};
+
+//! one call of ScOvFoot | ScCsOvFoot for shell i from slot iu: its donors c0 .. c1 - 1,
+//! the slot of the turned ones, the index (into the radii) of the donors' and of the
+//! readers' sphere, the shell ig whose light the check adds it to; id: the donors' shell.
+//! ray_strip (face): the turned light in a call of its own (turn), from the slot it is in
+struct ScOvStep {
+  bool face, turn;
+  int c0, c1, it, qu, qr, ig;
+  ScOvStep(const bool face_, const bool inw, const bool turn_, const int i, const int iu,
+           const int id, const int n0, const int nt)
+      : face(face_), turn(turn_), c0(turn ? n0 : 0), c1((face && !turn) ? n0 : nt),
+        it(face ? iu : i), qu(!face ? id : (inw ? (i + 1) : i)),
+        qr(!face ? i : (inw ? i : (i + 1))), ig(face ? i : iu) {}
+  // an entry of the other call (t: turned)
+  KOKKOS_INLINE_FUNCTION
+  bool Other(const bool t) const {return face && t != turn;}
 };
 
 //! the checks' maximum: a NaN stays
@@ -289,7 +328,7 @@ struct ScOverlap {
   std::vector<int> as, to;
   DvceArray1D<int> tc;
   std::string Turned(const std::vector<int> &lf, const int n1, const int nc,
-                     const int per, const DvceArray2D<int> &on);
+                     const int per);
   double wface = 0.0;                     // how far a shell's two tables miss its ratio
   bool sw = false;                        // the mixed rows' surface moments (FootSurf)
   int sq = 0;                             // their true-sphere quadrature (ScOvBuild::sq)
@@ -297,7 +336,8 @@ struct ScOverlap {
   DvceArray3D<int> na[2];                 // ScOvK's
   DvceArray3D<Real> cf[2];
   DvceArray1D<int> sh;                    // (block): from its codes to its column's
-  DvceArray2D<int> mc;                    // (level along x1, column): block | -1
+  DvceArray2D<int> mc;                    // (level along x1, column): block | -1 (cs: a
+                                          // column per block)
   DvceArray1D<int> st[2], of[2];   // row starts; donor per entry
   DvceArray1D<int64_t> dl[2];      // donors (codes below nx n)
   // (donor): d, k, j, column from bits 0, 10, 24, 38; 60 its neighbours have its branch

@@ -696,13 +696,13 @@ void RadiationVet::ScCsOvTable() {
   }
   T.H.assign(2*nl*n1*2*n, 0.0);
   if (T.face) {
-    DvceArray2D<int> on("vet_cs_on", nl, nmb);   // (the blocks of each level)
-    auto oh = Kokkos::create_mirror_view(on);
+    RV_REALLOC(T.mc, nl, nmb);
+    auto mh = Kokkos::create_mirror_view(T.mc);
     for (int x = 0; x < nl*nmb; ++x) {
-      oh(x/nmb,x % nmb) = (vgd_x1lv[x % nmb] == x/nmb) ? 0 : -1;
+      mh(x/nmb,x % nmb) = (vgd_x1lv[x % nmb] == x/nmb) ? (x % nmb) : -1;
     }
-    Kokkos::deep_copy(on, oh);
-    const std::string t = T.Turned(lf, n1, nc1, nkj*n, on);
+    Kokkos::deep_copy(T.mc, mh);
+    const std::string t = T.Turned(lf, n1, nc1, nkj*n);
     if (say) {std::cout << t;}
   }
   if (say) {
@@ -782,11 +782,12 @@ void RadiationVet::ScCsOvFoot(const bool inw, const int i, const int iu,
   auto q_ = T.q;
   auto vi_ = vgd_i;
   const bool face = T.face;
-  Kokkos::parallel_for("vet_vgdcs_donor", Kokkos::RangePolicy<>(DevExeSpace(),
-                       turn ? n0 : 0, (face && !turn) ? n0 : nt),
+  ScOvStep Q(face, inw, turn, i, iu, iu, n0, nt);
+  Kokkos::parallel_for("vet_vgdcs_donor", Kokkos::RangePolicy<>(DevExeSpace(), Q.c0,
+                                                              Q.c1),
   KOKKOS_LAMBDA(const int c) {
     if (c >= na && c < n0) {return;}   // (across an interface: ScCsOvHand)
-    const int s = (c < n0 || face) ? iu : i, d = A_(c,5);
+    const int s = (c < n0) ? iu : Q.it, d = A_(c,5);
     auto rd = [&](const int f) -> Real {
       const int x = A_(c,f);
       return vi_(x/(c3*c2),d,(x/c2) % c3,x % c2,s);
@@ -828,10 +829,8 @@ void RadiationVet::ScCsOvFoot(const bool inw, const int i, const int iu,
   const ScOvK ov_ = T.Get(p);
   auto ar_ = T.ar;
   auto mr_ = vgd_mr;
-  // (the donors' and the readers' radius; ray_strip: both classes by the shell crossed)
   auto xu = face ? pmy_pack->pcoord->xx1f : pmy_pack->pcoord->x1v;
-  const int qu = !face ? sb : (inw ? (i + 1) : i), qr = !face ? i : (inw ? i : (i + 1));
-  const int ig = face ? i : iu;
+  if (!face) {Q.qu = sb;}
   // (per cell, each written by one thread, added up on the host in a fixed order: the
   // same bits on every run, no atomics)
   const int nca = T.ar.extent_int(0);
@@ -843,7 +842,7 @@ void RadiationVet::ScCsOvFoot(const bool inw, const int i, const int iu,
     const int d = c % n, j = (c/n) % nx2, k = (c/(n*nx2)) % nx3, m = c/(n*nx2*nx3);
     if (ScInward(mr_(m,ks + k,ks + j,d)) != inw) {return;}
     if ((xf_(m) >> 3) == lb && !turn) {
-      B(0,c) = SQR(xu(m,qu))*ar_(c)*vi_(m,d,ks + k,ks + j,sb);
+      B(0,c) = SQR(xu(m,Q.qu))*ar_(c)*vi_(m,d,ks + k,ks + j,sb);
     }
     if ((xf_(m) >> 3) != lv) {return;}
     Real x = 0.0;
@@ -851,11 +850,11 @@ void RadiationVet::ScCsOvFoot(const bool inw, const int i, const int iu,
       const int s = c + ov_.na(m,i,z);
       for (int e = ov_.st(s); ov_.cf(m,i,z) != 0.0 && e < ov_.st(s+1); ++e) {
         const int o = ov_.of(e);
-        if (face && (o >= n0) != turn) {continue;}   // (in their own calls)
+        if (Q.Other(o >= n0)) {continue;}
         const Real y = ov_.cf(m,i,z)*(ov_.w(e,0)*q_(o,0) +
                                       (ov_.w(e,1)*q_(o,1) + ov_.w(e,2)*q_(o,2)));
         x += y;
-        B((o < n0) ? 1 : 2,c) += SQR(xu(m,qr))*ar_(c)*y;
+        B((o < n0) ? 1 : 2,c) += SQR(xu(m,Q.qr))*ar_(c)*y;
       }
     }
     v = fmin(v, x);
@@ -866,8 +865,8 @@ void RadiationVet::ScCsOvFoot(const bool inw, const int i, const int iu,
   for (int c = 0; c < 3*nca; ++c) {Bh(c/nca,(c % nca) % n) += Bc(c/nca,c % nca);}
   for (int d = 0; d < n; ++d) {
     if (!turn) {
-      T.H[((p*ng1 + g0 + ig)*2)*n + d] = Bh(0,d);
-      T.H[((p*ng1 + g0 + ig)*2 + 1)*n + d] = Bh(1,d);
+      T.H[((p*ng1 + g0 + Q.ig)*2)*n + d] = Bh(0,d);
+      T.H[((p*ng1 + g0 + Q.ig)*2 + 1)*n + d] = Bh(1,d);
     }
     if (p == 1) {T.H[((g0 + i)*2 + 1)*n + d] += Bh(2,d);}
   }

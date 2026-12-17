@@ -163,16 +163,15 @@ void ScOverlap::Ratios(const std::vector<double> &r, const std::vector<int> &lev
 //! \fn std::string ScOverlap::Turned
 //! \brief ray_strip: the outward rows with turned light (tc, to), from the tables of pass
 //! 1; lf: the levels' widths; n1: shells per level; nc: codes per table, per of them per
-//! block (or column of blocks) b; on(lv,b) >= 0: level lv has it.  Returns the line that
-//! says how many (row, shell) there are
+//! block (or column of blocks, mc).  Returns the line that says how many (row, shell)
+//! there are
 
 std::string ScOverlap::Turned(const std::vector<int> &lf, const int n1, const int nc,
-                              const int per, const DvceArray2D<int> &on) {
+                              const int per) {
   const int nlv = static_cast<int>(lf.size()), nk = static_cast<int>(lam.size());
-  const int n0 = nd[1][0];
   to.assign(nlv*nk + 1, 0);
-  auto st_ = st[1];
-  auto of_ = of[1];
+  const ScOvK ov_ = Get(1);
+  auto on = mc;
   for (int go = 0; go < 2; ++go) {   // (count, then write)
     auto tc_ = tc;
     for (int x = 0; x < nlv*nk; ++x) {
@@ -183,13 +182,7 @@ std::string ScOverlap::Turned(const std::vector<int> &lf, const int n1, const in
       Kokkos::parallel_scan("vet_foot_turned", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                                                                      u ? nc : 0),
       KOKKOS_LAMBDA(const int c, int &s, const bool fin) {
-        if (on(lv,c/per) < 0) {return;}
-        bool t = false;
-        for (int z = 0; z < 2; ++z) {
-          const int r = c + (z ? b : a)*nc;
-          for (int e = st_(r); e < st_(r+1) && !t; ++e) {t = (of_(e) >= n0);}
-        }
-        if (!t) {return;}
+        if (on(lv,c/per) < 0 || !(ov_.Turns(c + a*nc) || ov_.Turns(c + b*nc))) {return;}
         if (fin && go) {tc_(o + s) = c;}
         s += 1;
       }, cnt);
@@ -1025,7 +1018,7 @@ void RadiationVet::ScOvTable() {
   MPI_Allreduce(MPI_IN_PLACE, nfk, 2, MPI_DOUBLE, MPI_SUM, MPI_COMM_WORLD);
 #endif
   if (T.face) {
-    const std::string t = T.Turned(lf, n1, nc1, nkj*n, T.mc);
+    const std::string t = T.Turned(lf, n1, nc1, nkj*n);
     if (say) {std::cout << t;}
   }
   if (say) {
@@ -1282,6 +1275,9 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu,
   // cells, the interface's table being a step of its own)
   const bool face = T.face, gh = (i == (inw ? indcs.ie : indcs.is)) && !face;
   const int lu = gh ? (inw ? (lv + 1) : (lv - 1)) : lv;
+  // (id: the donors' own shell on level lu)
+  const int id = gh ? (inw ? indcs.is : indcs.ie) : iu;
+  const ScOvStep S(face, inw, turn, i, iu, id, n0, n0 + T.nd[p][1]);
   const bool xi = (!inw && pmy_pack->pmesh->LayF(lu) != pmy_pack->pmesh->LayF(lv));
   // the donors' intensities and limited slopes: the same values on every layout
   auto gj_ = T.gj;
@@ -1292,7 +1288,6 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu,
   // donors and their columns' blocks do not depend on the state); the same work per
   // donor (bitwise), without a launch over every level's donors
   const int ndt = n0 + T.nd[p][1], pl = turn ? 2 : p;
-  const int c0 = turn ? n0 : 0, c1 = (face && !turn) ? n0 : ndt;
   if (static_cast<int>(T.dln[pl].size()) != vgd_nb1) {
     T.dln[pl].assign(vgd_nb1, -1);
     T.dlv[pl].assign(vgd_nb1, DvceArray1D<int>());
@@ -1300,7 +1295,7 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu,
   if (T.dln[pl][lv] < 0) {
     auto mk = DvceArray1D<int>("vet_foot_dlv", std::max(ndt, 1));
     int cnt = 0;
-    Kokkos::parallel_scan("vet_foot_dlv", Kokkos::RangePolicy<>(vgd_cur, c0, c1),
+    Kokkos::parallel_scan("vet_foot_dlv", Kokkos::RangePolicy<>(vgd_cur, S.c0, S.c1),
     KOKKOS_LAMBDA(const int c, int &u, const bool fin) {
       const bool on = !(c >= na && c < n0) && mc_(lv,(dp_(c) >> 38) & 0xffff) >= 0;
       if (on && fin) {mk(u) = c;}
@@ -1315,7 +1310,7 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu,
     const int d = x & 0x3ff, k = (x >> 10) & 0x3fff, j = (x >> 24) & 0x3fff;
     const int m = mc_(lv,(x >> 38) & 0xffff);   // (the column's block on this level)
     if (m < 0) {return;}
-    const int s = (c < n0 || face) ? iu : i;
+    const int s = (c < n0) ? iu : S.it;
     const bool sl = ((x >> 60) & 1) &&
                     !(xi && c >= n0 && (wl_(m,k-1,j) != 0 || wl_(m,k+1,j) != 0 ||
                                         wl_(m,k,j-1) != 0 || wl_(m,k,j+1) != 0));
@@ -1354,9 +1349,8 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu,
   // outward
   const int N2 = pmy_pack->pmesh->mesh_indcs.nx2, N3 = pmy_pack->pmesh->mesh_indcs.nx3;
   const int is = indcs.is - vgd_hlv*indcs.nx1, n1 = indcs.nx1*vgd_nb1;
-  // the donors' own shell: index id on level lu; fu, fr: the donors' and the readers'
+  // fu, fr: the donors' and the readers'
   // lateral factors; io: the donors' flags
-  const int id = gh ? (inw ? indcs.is : indcs.ie) : iu;
   const int fu = pmy_pack->pmesh->LayF(lu), fr = pmy_pack->pmesh->LayF(lv), Nu = N2/fu;
   const size_t ng = static_cast<size_t>(N3)*N2*n;
   size_t io = lv*2*ng;
@@ -1371,9 +1365,7 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu,
   // (per cell, each written by one thread, added up on the host in a fixed order: the
   // same bits on every run, no atomics)
   DvceArray4D<Real> B("vet_foot_b", 6, n, N3, N2);
-  // (the donors' and the readers' radius)
   auto xu = face ? pmy_pack->pcoord->xx1f : pmy_pack->pcoord->x1v;
-  const int qu = !face ? id : (inw ? (i + 1) : i), qr = !face ? i : (inw ? i : (i + 1));
   Real mn = 0.0;
   const ScOvK ov_ = T.Get(p);
   Kokkos::parallel_for("vet_foot_given", Kokkos::RangePolicy<>(vgd_cur, vgd_shlv[p][lu],
@@ -1382,7 +1374,7 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu,
     int d, m, k, j;
     ScShCode(L_(c), n, nkj, nj, wb, wb, d, m, k, j);
     if (ScInward(mr_.a(m,k-wb,j-wb,d)) != inw || turn) {return;}
-    const Real ru = xu(m,qu);
+    const Real ru = xu(m,S.qu);
     const Real g = ru*ru*ar_(L_(c) + sh_(m))*vi_(m,d,k,j,id);
     const int K = lg_.o(m,1) + k - wb, J = lg_.o(m,0) + j - wb;
     B(2,d,K,J) = g;
@@ -1397,14 +1389,14 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu,
     ScShCode(L_(c), n, nkj, nj, wb, wb, d, m, k, j);
     const int r0 = L_(c) + ov_.na(m,i,0);
     if (st_(r0+1) == st_(r0)) {return;}
-    const Real r = xu(m,qr), A = ar_(L_(c) + sh_(m));
+    const Real r = xu(m,S.qr), A = ar_(L_(c) + sh_(m));
     const int K = lg_.o(m,1) + k - wb, J = lg_.o(m,0) + j - wb;
     Real x = 0.0;
     for (int z = 0; z < ((ov_.cf(m,i,1) != 0.0) ? 2 : 1); ++z) {
     const int rz = L_(c) + ov_.na(m,i,z);
     for (int e = st_(rz); e < st_(rz+1); ++e) {
       const int o = of_(e), t = (o >= n0);
-      if (face && (t != 0) != turn) {continue;}   // (in their own calls)
+      if (S.Other(t)) {continue;}
       Real y = wt_(e,0)*q_(o,0);
       y += wt_(e,1)*q_(o,1) + wt_(e,2)*q_(o,2);
       y *= ov_.cf(m,i,z);
@@ -1438,16 +1430,16 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu,
   T.mn = fmin(T.mn, mn);
   for (int d = 0; d < n; ++d) {
     // (turned light: below; ray_strip: both classes by the shell that they cross)
-    for (int a = 0; a < 4 && !turn; ++a) {at(p,face ? i : iu,a,d) = Bh(a,d);}
+    for (int a = 0; a < 4 && !turn; ++a) {at(p,S.ig,a,d) = Bh(a,d);}
     if (p == 1) {
       at(0,i,1,d) += Bh(4,d);
       at(0,i,3,d) += Bh(5,d);
     }
   }
   if (p == 0 || turn || i - is != n1 - 1) {return;}
-  std::vector<double> S = T.H;
+  std::vector<double> Hs = T.H;
 #if MPI_PARALLEL_ENABLED
-  MPI_Allreduce(T.H.data(), S.data(), static_cast<int>(S.size()), MPI_DOUBLE, MPI_SUM,
+  MPI_Allreduce(T.H.data(), Hs.data(), static_cast<int>(Hs.size()), MPI_DOUBLE, MPI_SUM,
                 MPI_COMM_WORLD);
   MPI_Allreduce(MPI_IN_PLACE, &T.mn, 1, MPI_DOUBLE, MPI_MIN, MPI_COMM_WORLD);
 #endif
@@ -1463,7 +1455,7 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu,
       const bool x = (l + cl) % indcs.nx1 == 0 &&
                      std::count(T.fl.begin(), T.fl.end(), (l + cl)/indcs.nx1 - 1) > 0;
       for (int d = 0; d < n; ++d) {
-        const double *b = &S[((cl*n1 + l)*4)*n + d];
+        const double *b = &Hs[((cl*n1 + l)*4)*n + d];
         for (int a = 0; a < 4; ++a) {s[a] += dh(d,3)*b[a*n];}
         if (b[0] <= 0.0) {continue;}
         const double e = fabs(b[n]/b[0] - 1.0);
