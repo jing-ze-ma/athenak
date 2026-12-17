@@ -209,9 +209,7 @@ void RadiationVet::ScStripSweep() {
       const int i = is + t % n1, d = (t/n1) % n, m = t/(n1*n);
       const Real l = (x1f(m,i+1) - x1f(m,i))/fabs(dir_(d,0));
       a = Kokkos::max(a, static_cast<int>(l*fabs(dir_(d,1))/lg_.Dx2(sz, m)) + 1);
-      if (thr) {
-        b = Kokkos::max(b, static_cast<int>(l*fabs(dir_(d,2))/lg_.Dx3(sz, m)) + 1);
-      }
+      b = Kokkos::max(b, thr ? static_cast<int>(l*fabs(dir_(d,2))/lg_.Dx3(sz, m)) + 1 : 0);
     }, Kokkos::Max<int>(jr), Kokkos::Max<int>(kr));
   }
   // (a near cell and its neighbours, for the slopes)
