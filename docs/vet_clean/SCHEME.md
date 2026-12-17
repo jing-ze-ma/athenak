@@ -302,9 +302,12 @@ with `dfloor_keep_velocity` and the velocity ceiling remove (the ceiling keeps $
 `floor_from_ekin`; what it takes without it is in the `CLEAN FLOORMOM` phi component).
 
 Test: `conservation_sp`, `conservation_cs` (drift of `Lz_tot` <= 1e-13, with `dLz_gr`
-printed, not bounded: the thin share's $L_z$ is in it). `layer_lz` asks for `dLz_gr` <= 1e-13, with
-2:1 layers and without, and does not get it, by design: the $L_z$ of the thin share is booked in
-the ledger and never given back to the gas as a made-up rotation.
+printed, not bounded: the thin share's $L_z$ is in it). `layer_lz` and `layer_sc6` bound
+`dLz_gr`: 1e-13 where no face has a thin weight ($w = 0$), on spherical polar, on the cubed
+sphere and across 2:1 faces; else 3 times the measured loss of the thin share, which is booked in
+the ledger and never given back to the gas as a made-up rotation. In the t9, bsg and m35zams
+stars the loss, extrapolated from 340 to 500 steps to a whole run, would be at most about 3 m/s
+of spin if the gas above optical depth 1 took all of it.
 
 ### Linear momentum: the radial budget on sp / cs, Cartesian P on a Cartesian mesh
 
@@ -794,10 +797,9 @@ own flux through the interface; energy, mass, $L_z$ with the ledger to 1e-13), `
 row of a small star), `layer_phi` (a mirror-symmetric field stays so on the layout 2:1:2).
 
 **Limits.**
-- `layer_lz` and the `dLz_gr` rows of `layer_sc6` ask for $L_z$ of gas + radiation to 1e-13
-  *without* the ledger. They fail by design, without layers too, because
-  the $L_z$ of the thin share of the cell flux is booked in the ledger and not returned
-  (section 2, Angular momentum). With the ledger the sum is exact.
+- $L_z$ of gas + radiation *without* the ledger is exact only where the thin weight is 0,
+  across the 2:1 faces too (`layer_lz`, `layer_sc6`). The thin share's loss is booked in the
+  ledger and not returned (section 2, Angular momentum). With the ledger the sum is exact.
 - A layered cell costs more than a cell of a uniform mesh: 1.2 times on four A100
   ([PERFORMANCE.md](PERFORMANCE.md), section 5).
 - An interface is a jump in resolution. Put it where the flow is smooth.

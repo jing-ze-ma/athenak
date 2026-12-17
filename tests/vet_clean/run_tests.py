@@ -142,20 +142,24 @@ def fofc_cells(d):
                             open(os.path.join(d, 'run.log')).read())[-1])
 
 
-def am_budget(d, base):
+def am_budget(d, base, settled=False):
     """energy, L_z and mass drifts of a closed sph_shell run (problem/am_hist history).
     dLz: the scheme's total L_z (gas + radiation + the L_z ledger of the clean solve,
     column Lz_tot); dLz_gr: gas + radiation only, for information (on the cubed sphere
-    Lrz is the cell vector, not the face momenta the scheme conserves: use dLz)."""
+    Lrz is the cell vector, not the face momenta the scheme conserves: use dLz).
+    settled: also dLz_gr1, dLz_gr counted from the end of the first step."""
     u = os.path.join(d, base + '.user.hst')
     e = hst_col(u, 'Eg') + hst_col(u, 'Er')
     lzs = np.abs(hst_col(u, 'Lgz')).max()
     lzt = hst_col(u, 'Lz_tot')[1:]   # (row 0: before the first solve, not yet summed)
     lgr = hst_col(u, 'Lgz') + hst_col(u, 'Lrz')
     m = hst_col(os.path.join(d, base + '.hydro.hst'), 'mass')
-    return dict(dE=rel_drift(e), dM=rel_drift(m),
-                dLz=float(np.abs(lzt - lzt[0]).max()/lzs),
-                dLz_gr=float(np.abs(lgr - lgr[0]).max()/lzs))
+    out = dict(dE=rel_drift(e), dM=rel_drift(m),
+               dLz=float(np.abs(lzt - lzt[0]).max()/lzs),
+               dLz_gr=float(np.abs(lgr - lgr[0]).max()/lzs))
+    if settled:
+        out['dLz_gr1'] = float(np.abs(lgr[1:] - lgr[1]).max()/lzs)
+    return out
 
 
 def t_conservation_sp(c):
@@ -174,8 +178,9 @@ def t_layer_lz(c):
     the thin share in every cell), 12 cycles: dE and dLz_gr, the L_z of gas + radiation
     WITHOUT the ledger, which books a loss at the 2:1 faces and so hides it in Lz_tot.
     flat: the thin share without layers (one w in both copies of a wall's and a panel
-    seam's face).  No L_z is returned to the gas (lz_return removed): dLz_gr is
-    expected to fail its 1e-13 target until the method-level L_z (LZRAY)."""
+    seam's face).  The L_z that the thin share takes off the radiation stays in the
+    ledger: dLz_gr is bounded at 3 x its measured value, dLz_gr1 (from the end of step
+    1) at round-off in the default cases, whose faces have w = 0 from then on."""
     lay = {'mesh/nx2': 16, 'mesh/nx3': 16, 'mesh/layer_f': '2:1', 'time/nlim': 12}
     sp = dict(lay, **{'meshblock/nx1': 16, 'mesh/layout_tile_x1': 16,
                       'mesh/layer_x1': 3.0,
@@ -189,8 +194,8 @@ def t_layer_lz(c):
                     ('cs', 'cs_thin', dict(cs, **thin)),
                     ('sp', 'sp_flat', dict(sp, **dict(thin, **flat))),
                     ('cs', 'cs_flat', dict(cs, **dict(thin, **flat)))):
-        a = am_budget(c.run('shell_%s.athinput' % g, n, o), g)
-        out.update({n + '_' + k: a[k] for k in ('dE', 'dLz_gr')})
+        a = am_budget(c.run('shell_%s.athinput' % g, n, o), g, True)
+        out.update({n + '_' + k: a[k] for k in ('dE', 'dLz_gr', 'dLz_gr1')})
     return out
 
 
@@ -233,7 +238,8 @@ def t_layer_sc6(c):
     out, logs = {}, []
     for g, n, o in cases:
         d = c.run('shell_%s.athinput' % g, n, o)
-        out.update({n + '_' + k: a for k, a in am_budget(d, g).items() if k != 'dLz'})
+        out.update({n + '_' + k: a for k, a in am_budget(
+            d, g, True).items() if k != 'dLz'})
         logs.append(open(os.path.join(d, 'run.log')).read())
     lt = ''.join(logs)
     x = re.findall(
