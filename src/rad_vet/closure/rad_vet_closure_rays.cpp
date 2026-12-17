@@ -413,7 +413,7 @@ void RadiationVet::ClosureFromSc() {
     }
     q[CLN_JR] = q[CLN_J];
     // Cartesian slab: the face sums the sweep made (ScSlabFaceSum)
-    for (int c = 0; c < 4 && slb; ++c) {
+    for (int c = 0; c < 4 && (slb || nfs > 0); ++c) {
       q[CLN_F2+c] = cs(m,CLN_F2+c,k,j,i);
       q[CLN_FX+c] = cs(m,CLN_FX+c,k,j,i);
       q[CLN_F3+c] = cs(m,CLN_F3+c,k,j,i);

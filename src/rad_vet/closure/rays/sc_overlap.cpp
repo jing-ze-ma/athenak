@@ -1031,8 +1031,10 @@ void RadiationVet::ScOvTable() {
       }, bad);
       if (bad > 0) {ScFatal("ray_foot: a reader's branch differs from the sweep's");}
       auto rim_ = T.rim;
+      const int nrm = T.nrim;
       par_for("vet_foot_rr", DevExeSpace(), 0, T.nrim - 1, KOKKOS_LAMBDA(const int t) {
         rr(t) = (rim_(l,d,t) < 0) ? -1 : rcl(l,rim_(l,d,t));
+        ar_((ncl*nkj + l*nrm + t)*n + d) = (rr(t) < 0) ? 0.0 : g.S(rr(t),0);
       });
       std::vector<int> ka;
       std::vector<double> la;
@@ -1315,7 +1317,7 @@ void RadiationVet::ScOvTable() {
     Kokkos::deep_copy(T.cv, ch);
     T.H.assign(2*n1*vgd_nb1*4*n, 0.0);
   } else {
-    T.ar = DvceArray1D<Real>();
+    if (!T.face) {T.ar = DvceArray1D<Real>();}
     T.cv = DvceArray1D<Real>();
   }
 }

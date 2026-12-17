@@ -52,7 +52,7 @@ namespace radvet {
 void RadiationVet::ScSweep() {
   // (the intensities lie under the mem_arena's binds, MemArenaBind)
   if (marena_k2live) ScFatal("a sweep while the mem_arena holds this step's K2");
-  if (cln_strip) {
+  if (cln_strip && vgd_slab == 1) {
     ScStripSweep();
     return;
   }

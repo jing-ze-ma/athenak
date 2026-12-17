@@ -910,7 +910,8 @@ void FaceWeights(const SA &x, const int dir, const int m, const int k,
   al = 0.0;
   ar = 0.0;
   // (an open r end's net outflow h+ + h- in area form: the end cell's half ranges)
-  const bool ba = dir == 0 && (x.sph || x.cub);
+  // (ray_strip's are per area of the face itself)
+  const bool ba = dir == 0 && (x.sph || x.cub) && !x.stp;
   if (pos == lo && FaceBc(x, m, 2*dir) != VET_IBC_PERIODIC) {
     if (!IsOpenFace(x, m, 2*dir)) return;   // (a wall; an imposed flux is all source)
     const bool beam = x.use_beam && dir == 0 && x.beam(m,k-x.ks,j-x.js) > 0.0;

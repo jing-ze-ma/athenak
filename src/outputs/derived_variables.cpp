@@ -1283,11 +1283,15 @@ void BaseTypeOutput::ComputeDerivedVariable(std::string name, Mesh *pm) {
     auto dv = derived_var;
     auto vc_ = pm->pmb_pack->pradvet->vet_cell;
     const bool hv = pm->pmb_pack->pradvet->vet_sc && (vc_.extent_int(0) >= nmb);
+    auto cjr_ = pm->pmb_pack->pradvet->cln_s;
+    const bool hjr_ = (cjr_.extent_int(0) >= nmb) && (cjr_.extent_int(1) > radvet::CLN_JR);
+    std::cout << "DIAG hv " << hv << " jr " << hjr_ << " slots " << cjr_.extent_int(1) << std::endl;
     par_for("vet_vsc_out", DevExeSpace(), 0, (nmb-1), ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(int m, int k, int j, int i) {
       for (int c = 0; c < 4; ++c) {
         dv(m,i_dv+c,k,j,i) = hv ? vc_(m,radvet::VETRAY_J+((c == 0) ? 0 : (6 + c)),k,j,i)
                                 : 0.0;
+        if (!hv && c == 0 && hjr_) dv(m,i_dv+c,k,j,i) = cjr_(m,radvet::CLN_JR,k,j,i);
       }
     });
     i_dv += 4;

@@ -174,6 +174,12 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   // the overlap foot (the slab: PLM corners)
   const bool ovt_ = !VET_VGD_SWEEP_SLAB;
   if (ovt_) {ScOvTable();}
+#if !VET_VGD_SWEEP_SLAB
+  if (cln_strip) {   // (strips from x1 face to x1 face, sc_strip_sph.cpp)
+    ScStripShells();
+    return;
+  }
+#endif
   // the exact lists of every (pass, shell) whose record does not match (new set, cut or
   // depth), in a few batched collectives (ScHxBatch)
   if (vgd_ipc_on && vgd_ipc_state == 0 && vgd_hx_on && vgd_hmpi && (vgd_hcomp > 0)) {
