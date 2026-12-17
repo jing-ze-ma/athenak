@@ -174,9 +174,9 @@ constexpr int VET_VGD_HRNX = 9;
 // sweeps (I^n, I^{n-1}, V, the stage vectors); HistReal, the closure's moment history.
 // Not float rays: the change of a step below a float's last digit is lost in the same
 // direction every step, which costs the second order in time.  Not a float history: its
-// 6e-8 keeps the first step's closure redo (1e-3 of components down to 1e-8 of their
-// tensor's max) from settling.  Not the sweep's own intensities: rounded there, the star
-// decks' first closure and L_z do not settle
+// 6e-8 drives a star at rest (wb_sp, wb_cs) and breaks its symmetry (wedge_sym).  Not
+// the sweep's own intensities: rounded there, the star decks' first closure and L_z do
+// not settle
 
 //! \struct PackReal
 //! \brief a Real in 5 bytes, to nearest: a float's sign and exponent, 31 mantissa bits
@@ -264,9 +264,11 @@ struct Rst40 {
 static_assert(sizeof(Real) == 8, "Athena_VET_RAY_FLOAT with single precision");
 using RayReal = PackReal;
 using HistReal = PackReal;
+constexpr Real kRayRound = 1.0/4294967296.0;   // a stored ray's rounding: 2^-32 of it
 #else
 using RayReal = Real;
 using HistReal = Real;
+constexpr Real kRayRound = 0.0;
 #endif
 using HistArr5D = DvceArray5D<HistReal>;
 using RayArr5D = DvceArray5D<RayReal>;

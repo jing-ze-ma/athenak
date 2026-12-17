@@ -742,11 +742,13 @@ void RadiationVet::ClosureAfterSolve() {
 //! c dt/dx >> 1 its end state has other rays (large_step).  The end state's moments are
 //! the accepted step's own sweep (HrTdAccept, not repeated); while its D, H+- or J differ
 //! from those the step took by > 1e-3 (each over its max, at least 1e-8 of its tensor's
-//! max: a component zero by symmetry was round-off over round-off), at most 20 times (a
-//! cap reached is a CLEAN WARNING), the step is redone (dt_retry, same dt) with them:
-//! backward Euler's closure at t^n+1.  A redo starts the rays from I^0 again (the ray
-//! state is not in the dt_retry checkpoint).  closure_redo_relax w < 1: the redo takes
-//! closure + w (end state's - closure), which damps a period-2 of the redo map
+//! max: a component zero by symmetry was round-off over round-off; a difference the
+//! stored rays do not resolve, kRayRound J of each side, counts 0: no redo removes it),
+//! at most 20 times (a cap reached is a CLEAN WARNING), the step is redone (dt_retry,
+//! same dt) with them: backward Euler's closure at t^n+1.  A redo starts the rays from
+//! I^0 again (the ray state is not in the dt_retry checkpoint).  closure_redo_relax w <
+//! 1: the redo takes closure + w (end state's - closure), which damps a period-2 of the
+//! redo map
 
 bool RadiationVet::ClosureRedo() {
   if (!cln_redo_c.is_allocated() || cln_redo_n < 0) return false;
@@ -761,7 +763,8 @@ bool RadiationVet::ClosureRedo() {
     KOKKOS_LAMBDA(const int q, Real &x, Real &y) {
       const int n4 = b.extent(4), n3 = b.extent(3), n2 = b.extent(2);
       const int i = q%n4, j = (q/n4)%n3, k = (q/(n4*n3))%n2, m = q/(n4*n3*n2);
-      x = fmax(x, fabs(Real(a(m,n,k,j,i)) - Real(b(m,n,k,j,i))));
+      x = fmax(x, fabs(Real(a(m,n,k,j,i)) - Real(b(m,n,k,j,i))) -
+                  kRayRound*(Real(a(m,CLN_J,k,j,i)) + Real(b(m,CLN_J,k,j,i))));
       y = fmax(y, fabs(Real(b(m,n,k,j,i))));
     }, Kokkos::Max<Real>(r[0]), Kokkos::Max<Real>(r[1]));
     r[0] = GlobalReduce(r[0], true);
