@@ -331,13 +331,16 @@ Real ScSegLine(const A &acc, const FI &fI, const FG &fG, const FC &fC,
 
 //----------------------------------------------------------------------------------------
 //! \fn ScSegFinish
-//! \brief ScSegLine, and with wk (ray_walk) the ray's path through its OWN shell where it
-//! leaves the cell through a side face before the shell's: the side cells with their own
-//! chi and S (constant in each), from the shell's face to the centre; one crossing per
-//! side axis, the rest of the path in the last cell.  Blended with ScSegLine by the share
-//! f = 1 - exp(-d^2), d^2 = (d ln chi)^2 + (d ln S)^2 of the side cell that differs most:
-//! O(dx^2) in smooth gas, 1 at a surface.  The lateral index along the ray is linear to
-//! its foot (the stencil's), in every geometry
+//! \brief ScSegLine, and with wk (ray_walk) the segment through the cells the ray really
+//! crosses, each with its own chi and S (constant in each): the upwind shell's from the
+//! foot to the shared face, then the own shell's to the centre; one crossing per side
+//! axis and shell, the rest of that half in the last cell.  The walked value replaces
+//! ScSegLine's (its corner share too) by f = 1 - exp(-d^2), d^2 the largest
+//! (d ln chi)^2 + (d ln S)^2 of a cell on the path, in the own shell against the own
+//! cell, in the upwind one against the foot's blend: O(dx^2) in smooth gas, 1 at a
+//! surface.  The lateral index along the ray is linear to its foot (the stencil's), in
+//! every geometry.  Direct rays only (typ 1): a turned ray (typ 3) and the inner face's
+//! (typ 2) keep ScSegLine
 template <typename A, typename FI, typename FG, typename FC>
 KOKKOS_INLINE_FUNCTION
 Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
@@ -350,53 +353,66 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
                  Real *ifc = nullptr, const bool wk = false) {
   Real v = ScSegLine(acc, fI, fG, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0, s0, ds,
                      dso, spl, spe, typ, l, lcut, p2, rfi, zr, vim, iuu, idd, ifc);
-  if (!wk || typ != 1 || !spl || !(dso > 0.0)) {return v;}
+  if (!wk || typ != 1 || !spl || !(dso > 0.0) || !(ds > dso)) {return v;}
   // (the foot's distance in cells; differences first: the same on every block layout)
   const Real dj = acc.Interp([&](const int, const int jj) {return Real(jj - j);});
   const Real dk = acc.Interp([&](const int kk, const int) {return Real(kk - k);});
-  // (the path to the side faces, half a cell away)
-  Real tj = 0.5*ds/fmax(fabs(dj), 1.0e-30), tk = 0.5*ds/fmax(fabs(dk), 1.0e-30);
-  const Real h0 = fmin(tj, tk);
+  const Real aj = fabs(dj)/ds, ak = fabs(dk)/ds;   // (cells per path length)
+  const int gj = (dj > 0.0) ? 1 : -1, gk = (dk > 0.0) ? 1 : -1;
+  // the cells of shell ii from path a to b (back from the centre); returns their number.
   // (ties at round-off, a 45-degree ray on square cells: the same way in mirror images)
-  const Real eps = 1.0e-5*dso;
-  if (!(h0 < dso - eps)) {return v;}
-  constexpr int nc = 2;
-  Real len[nc], lc[nc], sc[nc];
-  int n = 0, jj = j, kk = k;
-  Real pos = h0, d = 0.0;
-  const Real l0 = fC(0, k, j, i), m0 = fC(1, k, j, i);
-  while (n < nc && pos < dso - eps) {
-    if (tj <= tk) {
-      jj += (dj > 0.0) ? 1 : -1;
-      tj = 1.0e300;
-    } else {
-      kk += (dk > 0.0) ? 1 : -1;
-      tk = 1.0e300;
+  constexpr int nc = 3;
+  const Real eps = 1.0e-5;
+  auto path = [&](const int ii, const Real a, const Real b, Real *len, Real *lc,
+                  Real *sc) {
+    int mj = static_cast<int>(aj*a + 0.5 - eps), mk = static_cast<int>(ak*a + 0.5 - eps);
+    Real tj = (mj + 0.5)/fmax(aj, 1.0e-30), tk = (mk + 0.5)/fmax(ak, 1.0e-30);
+    const Real tol = eps*(b - a);
+    Real pos = a;
+    int n = 0;
+    while (n < nc && pos < b - tol) {
+      const Real e = fmin(fmin(tj, tk), b);
+      if (e > pos + tol) {   // (else through the edge between two side faces)
+        len[n] = e - pos;
+        lc[n] = fC(0, k + gk*mk, j + gj*mj, ii);
+        sc[n] = fC(1, k + gk*mk, j + gj*mj, ii);
+        pos = e;
+        ++n;
+      }
+      if (!(pos < b - tol)) {break;}
+      if (tj <= tk) {
+        ++mj;
+        tj = 1.0e300;
+      } else {
+        ++mk;
+        tk = 1.0e300;
+      }
     }
-    const Real e = fmin(fmin(tj, tk), dso);
-    if (!(e > pos + eps)) {continue;}   // (through the edge between two side faces)
-    len[n] = e - pos;
-    lc[n] = fC(0, kk, jj, i);
-    sc[n] = fC(1, kk, jj, i);
-    d = fmax(d, SQR(lc[n] - l0) + SQR(sc[n] - m0));
-    pos = e;
-    ++n;
+    return n;
+  };
+  Real len[nc], lc[nc], sc[nc], leu[nc], lcu[nc], scu[nc];
+  const int n = path(i, 0.0, dso, len, lc, sc);
+  const int nu = path(iu, dso, ds, leu, lcu, scu);
+  if (n < 1 || nu < 1) {return v;}
+  Real d = 0.0;
+  for (int q = 1; q < n; ++q) {
+    d = fmax(d, SQR(lc[q] - lc[0]) + SQR(sc[q] - sc[0]));
   }
+  const Real lb = log(chu), mb = log(su);
+  for (int q = 0; q < nu; ++q) {d = fmax(d, SQR(lcu[q] - lb) + SQR(scu[q] - mb));}
   const Real f = -expm1(-d);
   if (!(f > 0.0)) {return v;}
-  // the shell's face: the upwind shell's part toward the last side cell
-  Real ia = 0.0;
-  ScSegLine(acc, fI, fG, fC, ok, iu, k, j, i, ivu, ivg, chu, su, exp(lc[n-1]),
-            exp(sc[n-1]), ds, dso, spl, spe, typ, l, lcut, p2, rfi, zr, vim, iuu, idd,
-            &ia);
-  ia = ScPos(ia);
-  const Real iw = ia;
-  for (int q = n - 1; q >= 0; --q) {
-    const Real ex = exp(-exp(lc[q])*len[q]);
-    ia = ia*ex + exp(sc[q])*(1.0 - ex);
+  Real ia = (ivu < 0.0) ? exp(scu[nu-1]) : ivu;
+  for (int q = nu - 1; q >= 0; --q) {
+    const Real ex = exp(-exp(lcu[q])*leu[q]);
+    ia = ia*ex + exp(scu[q])*(1.0 - ex);
   }
-  const Real ex0 = exp(-ch0*h0);
-  v = (1.0 - f)*v + f*(ia*ex0 + s0*(1.0 - ex0));
+  const Real iw = ia;   // (at the shared face)
+  for (int q = n - 1; q >= 0; --q) {
+    const Real ex = exp(-((q > 0) ? exp(lc[q]) : ch0)*len[q]);
+    ia = ia*ex + ((q > 0) ? exp(sc[q]) : s0)*(1.0 - ex);
+  }
+  v = (1.0 - f)*v + f*ia;
   if (ifc != nullptr) {*ifc = (1.0 - f)*(*ifc) + f*iw;}
   return v;
 }
