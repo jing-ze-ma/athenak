@@ -17,7 +17,8 @@
 //! not depend on dt, second order in both.  x is linear in the far rate kf: walk once
 //! without booking, x = x0 + r kf, kf = q (g - x), then book.  A strip's
 //! light does not go below 0: a rate takes no more than there is, and the light before is
-//! as it was; k = q (g - x) of what came out is then the next shell's.
+//! as it was; k = q (g - x) of what came out is then the next shell's.  kf <= q g (the
+//! same as x >= 0): else a cut strip gained light from nothing further on.
 
 #include "athena.hpp"
 #include "rad_vet/closure/rays/sc_segment.hpp"
@@ -302,7 +303,7 @@ Real ScStripTimed(ScStripTime &t, const F &walk, Real &cut) {
   const bool on = (t.q > 0.0 && t.g >= 0.0);
   if (on) {
     walk(0.0, false, u);
-    t.kf = (t.g - u[0])/(u[1] + 1.0/t.q);
+    t.kf = fmin((t.g - u[0])/(u[1] + 1.0/t.q), t.q*t.g);
   }
   walk(t.kf, true, u);
   cut = u[2];
