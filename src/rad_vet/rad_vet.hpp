@@ -745,6 +745,7 @@ class RadiationVet {
   bool cln_bon = false;         // this solve takes it (Newton passes with a valid K1)
   Real cln_tolb = 0.0;          // its tolerance of the pass (kappa x time error)
   Real cln_bmax = 1.0e-7;       // newton_conv_max
+  bool cln_dmk = true;         // newton_dm_start = slope (false: zero)
   Real cln_dvtol = 1.0e-7;     // newton_dv_tol (0: the velocity test takes tol_nl)
   DvceArray5D<Real> cln_wci;    // E before a backward-Euler solve's last pass
   Real cln_ewr = -1.0, cln_eta = 0.1;   // Eisenstat-Walker: last |r0|_S, forcing

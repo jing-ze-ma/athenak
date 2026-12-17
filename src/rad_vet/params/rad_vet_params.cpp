@@ -428,6 +428,17 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
         std::exit(EXIT_FAILURE);
       }
     }
+    // newton_dm_start = slope | zero (read only when named): the passes' first momentum
+    // change (FirstIterate)
+    if (pin->DoesParameterExist("rad_vet","newton_dm_start")) {
+      const std::string v = pin->GetString("rad_vet","newton_dm_start");
+      if (v.compare("slope") != 0 && v.compare("zero") != 0) {
+        std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+          << std::endl << "<rad_vet>/newton_dm_start must be slope or zero" << std::endl;
+        std::exit(EXIT_FAILURE);
+      }
+      cln_dmk = (v.compare("slope") == 0);
+    }
     // steady_init = given | steady: steady relaxes the radiation before step 1
     {
       const std::string ci = pin->GetOrAddString("rad_vet","steady_init","given");

@@ -191,10 +191,11 @@ void RadiationVet::FirstPass() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FirstIterate
-//! \brief first Newton iterate: E of the old vector, no momentum change, gas T in local
-//! exchange equilibrium with that E.  implicit_predictor: E + h K1_E instead (K1 the
-//! slope of U^n), where that changes the radiation temperature by less than
-//! implicit_predictor_tcap.  Only the starting point: the solution does not move.
+//! \brief first Newton iterate: E of the old vector, the momentum change of the last
+//! slope (none without one), gas T in local exchange equilibrium with that E.
+//! implicit_predictor: E + h K1_E instead (K1 the slope of U^n), where that changes the
+//! radiation temperature by less than implicit_predictor_tcap.  Only the starting point:
+//! the solution does not move.
 
 void RadiationVet::FirstIterate() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -218,6 +219,7 @@ void RadiationVet::FirstIterate() {
   const Real ch = chat;
   const bool pred = (t2_ok || cln_k1ok) &&
                     t2_solve != VET_T2S_NONE && !cln_vzero && t2k1.extent_int(0) > nmb1;
+  const bool pdm = pred && feedback && cln_dmk;   // (newton_dm_start)
   const Real h = dt_sub, ecap = SQR(SQR(kPredTcap)), rtol = cln_trtol;
   const Real cl = c_light;
   SolveArgs x = MakeArgs();   // (GasMomentum: the metric |m|^2 on the cubed sphere)
@@ -237,7 +239,11 @@ void RadiationVet::FirstIterate() {
     const Real e = (ep > eo/ecap && ep < eo*ecap) ? ep : eo;
     w(m,CLW_EK,k,j,i) = e;
     w(m,CLW_RR,k,j,i) = 0.0;
-    for (int n = 0; n < 3; ++n) w(m,CLW_DM+n,k,j,i) = 0.0;
+    // (the momentum change too, h K: pass 0's E pays its work (v + dm/rho).dm, and the
+    // stage-2 sweep takes that E: at dm = 0 the rays' source lagged by O(dt))
+    Real dk[3] = {0.0, 0.0, 0.0};
+    if (pdm) FaceFrameGasMomentum(x, pxc ? ks1 : k1, m, k, j, i, dk);
+    for (int n = 0; n < 3; ++n) w(m,CLW_DM+n,k,j,i) = h*dk[n];
     if (feedback) {
       w(m,CLW_EP,k,j,i) = 0.0;   // beta terms of this T (RightHandSide)
       Real pg[3];   // (cubed sphere: the metric |m|^2, GasMomentum)

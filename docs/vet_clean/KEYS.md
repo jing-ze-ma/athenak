@@ -298,7 +298,11 @@ The ray foot (no key): the intensity with which a ray enters a cell is the mean 
 Solver internals (in brackets the templates' values): `newton_conv_max`
 (1e-7; 1e-5 before 2026-12-07: a restart file that holds 1e-5 keeps it),
 `newton_dv_tol` (1e-7; 0 = the old test: the velocity test |dv|/v_max of the
-passes at max(the budget's tolerance, this value)), `newton_first_norm` (budget;
+passes at max(the budget's tolerance, this value)), `newton_dm_start` (slope, read
+only when named: a stage's first pass starts from the gas momentum change of the last
+stored slope, so that the E it hands to the stage's one ray sweep has paid the work of
+the radiation force; zero = start from no change, first order in time where the gas
+moves with the radiation), `newton_first_norm` (budget;
 strict = the old pass 0: a stage's pass 0 without a closure pass in the strict norm),
 `solver_tol`, `newton_tol`, `solver_maxit` (200), `newton_maxit` (200),
 `solver_mg_levels` (default 2, the levels of the
