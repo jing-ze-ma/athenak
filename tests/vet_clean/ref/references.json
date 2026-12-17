@@ -1810,7 +1810,8 @@
    "order_T": 1.9
   }
  },
- "order_thin_shell": {"_about": "second order in time in thin gas at c dt/dr 64 ... 8. Measured, double: E 2.21 2.09; with a real flux through gas of fixed temperature F_r 1.91 1.92 (0.87 0.87 before the cures of 12-16: advect_cross_share, face_flux_bound), E 2.0 1.6 at errors of 1.5e-6 ... 1.2e-7: its size is bounded, not its order",
+ "order_thin_shell": {
+  "_known": "RED by a hair, known (12-17): with face_flux_share = flux the last pair of F_r with a flux has order 1.88 (cells: 1.92) at the same error, 3.5e-7 against 3.4e-7. The bound stays","_about": "second order in time in thin gas at c dt/dr 64 ... 8. Measured, double: E 2.21 2.09; with a real flux through gas of fixed temperature F_r 1.91 1.92 (0.87 0.87 before the cures of 12-16: advect_cross_share, face_flux_bound), E 2.0 1.6 at errors of 1.5e-6 ... 1.2e-7: its size is bounded, not its order",
   "min": {"order_E": 1.9, "order_F_flux": 1.9},
   "max": {"err_E_flux": 2.5e-06, "err_F_flux": 7.0e-06},
   "near": {"err_E": [5.19e-07, 0.1]}},
@@ -1974,6 +1975,7 @@
   }
  },
  "geo_wall_cart": {
+  "_known": "RED, known, not in the stars (12-17): the light beside an OPEN inner wall is a third too dark on a Cartesian grid (ratio 0.733, L1 0.324, float and double): the rays' face flux and their cell light are not balanced there. Cure: a balanced ray flux, after the launch. None of the four launch decks has an open side wall. The bounds are what is right, not what is measured",
   "_about": "no light above the hottest source, 10 % beside an open inner wall. Without ray_strip light stays in the cells at the edge of the hollow core's shadow: E_max 11 (spf), 3.8 (cs) on 9ada29787",
   "max": {
    "E_max": 1.0,
