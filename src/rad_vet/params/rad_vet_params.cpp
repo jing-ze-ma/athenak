@@ -282,7 +282,12 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // thick neighbour at their face, not at its centre (RayFaceIn): beside a staircase of
     // thick cells the centre misses a third of it (3-D opaque spheres: E 10-13 % high)
     if (named("face_in")) cln_fin = pin->GetBoolean("rad_vet","face_in");
-    cln_fin_ch = cln_fin ? CLN_NFI : 0;
+    // ray_strip (read only when named, false = off): the rays carried from x1 face to x1
+    // face as strips, booked into every cell and side face they cross, J = the cells'
+    // means, h+- = the one-sided face fluxes over J: E = J (rays/sc_strip.cpp)
+    if (named("ray_strip")) cln_strip = pin->GetBoolean("rad_vet","ray_strip");
+    if (cln_strip && cln_fin) RadVetFatal("ray_strip has no use for face_in");
+    cln_fin_ch = (cln_fin || cln_strip) ? CLN_NFI : 0;
     // ray_walk (read only when named, false = off): a ray's path through the side cells
     // of its own shell, with their chi and S (ScSegFinish)
     if (named("ray_walk")) cln_walk = pin->GetBoolean("rad_vet","ray_walk");

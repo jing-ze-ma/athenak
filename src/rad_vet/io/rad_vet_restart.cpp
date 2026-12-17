@@ -143,7 +143,7 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
 
 int RadiationVet::Time2RstNch() {
   fref_lvl_nofile = false;   // (the writer: this run's layout)
-  cln_fin_ch = cln_fin ? CLN_NFI : 0;
+  cln_fin_ch = (cln_fin || cln_strip) ? CLN_NFI : 0;
   // the clean state (and K1 with cln_k1ok) is written in backward-Euler steps too;
   // restart.cpp stores t2_ok
   return Time2RstNchWant();
@@ -402,7 +402,7 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
     if (ch < 2*nq) {
       auto &mx = (ch < nq) ? cln_mn : cln_mc;
       const int ns = NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, true) +
-                     (cln_fin ? CLN_NFI : 0);
+                     ((cln_fin || cln_strip) ? CLN_NFI : 0);
       const int s = RstCs(ch%nq);
       auto &id = pmy_pack->pmesh->mb_indcs;
       const int is = id.is, js = id.js, ks = id.ks;

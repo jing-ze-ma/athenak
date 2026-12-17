@@ -686,7 +686,7 @@ void RadiationVet::ScSweepX1() {
     vgd_x1p = (p > 0 || warm) ? 2 : 1;
     // several MeshBlocks along x1: the other end's exit shells to the end levels' x1
     // ghosts (the wrap links of vgd_x1nb), read as the periodic image
-    if (vgd_x1p == 2 && vgd_nb1 > 1) {
+    if (vgd_x1p == 2 && vgd_nb1 > 1 && !cln_strip) {
       ScX1Hand(false);
       ScX1Hand(true);
     }
@@ -733,12 +733,14 @@ Real RadiationVet::ScX1Exit(const bool cmp, Real &amax) {
   auto dir_ = vgd_dir;
   auto ent_ = vet_x1ent;
   auto xf_ = vgd_x1f;
+  const bool stp = cln_strip;   // (the light on the end faces)
+  auto stx_ = vgd_stx;
   Real dmax = 0.0;
   amax = 0.0;
   Kokkos::parallel_reduce("vet_vgd_x1exit", Kokkos::RangePolicy<>(DevExeSpace(), 0, ntot),
   KOKKOS_LAMBDA(const int t, Real &dl, Real &al) {
     const int j = t % nj, k = (t/nj) % nk, d = (t/(nj*nk)) % n, m = t/(nj*nk*n);
-    const Real v = vi_(m,d,k+w,j+w,(dir_(d,0) < 0.0) ? is : ie);
+    const Real v = stp ? stx_(m,d,k,j) : vi_(m,d,k+w,j+w,(dir_(d,0) < 0.0) ? is : ie);
     // (several MeshBlocks along x1: only the mesh's ends are exit planes)
     if (!(xf_(m) & ((dir_(d,0) < 0.0) ? 1 : 2))) {return;}
     if (cmp) {dl = fmax(dl, fabs(v - ent_(m,d,k+ks,j+js)));}
@@ -766,6 +768,16 @@ void RadiationVet::ScX1Load() {
   auto vi_ = vgd_i;
   auto dir_ = vgd_dir;
   auto ent_ = vet_x1ent;
+  if (cln_strip) {   // (the light on the end faces: ScStripSweep's exit planes)
+    ScStripAlloc();
+    auto stx_ = vgd_stx;
+    par_for("vet_strip_x1load", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0, n - 1,
+            0, indcs.nx3 - 1, 0, indcs.nx2 - 1,
+    KOKKOS_LAMBDA(const int m, const int d, const int k, const int j) {
+      stx_(m,d,k,j) = ent_(m,d,k+ks,j+js);
+    });
+    return;
+  }
   par_for("vet_vgd_x1load", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0, n - 1, 0,
           indcs.nx3 - 1, 0, indcs.nx2 - 1,
   KOKKOS_LAMBDA(const int m, const int d, const int k, const int j) {

@@ -679,9 +679,18 @@ class RadiationVet {
   bool cln_fdb = false;         // face_donor_both
   Real cln_ftd = 0.0;           // face_thick_depth (0: off)
   bool cln_walk = false;        // ray_walk
+  // ray_strip: the rays carried as strips from x1 face to x1 face (rays/sc_strip.cpp);
+  // planes (block + nmb x parity, direction, light | slopes, k, j), exit planes, the
+  // shell's integer sums (mean I, light out by the sides), its cells with the band
+  bool cln_strip = false;
+  void ScStripSweep();
+  void ScStripAlloc();
+  DvceArray5D<Real> vgd_stp, vgd_stc;
+  DvceArray4D<Real> vgd_stx;
+  DvceArray5D<int64_t> vgd_sti;
   bool cln_fin = false;         // face_in; _rst: the run that wrote the restart file;
   bool cln_fin_rst = false;     //   _ch: its channels per closure record (RstNq)
-  int cln_fin_ch = 0;
+  int cln_fin_ch = 0;           //   (ray_strip: the one-sided face fluxes' slots)
   Kokkos::View<int, DevMemSpace> cln_fin_n;   // cells the last RayFaceIn worked on
   void RayFaceIn();
   Real cln_raymin = 1.0e-3;     // closure_ray_min: centre of the rays' closure share

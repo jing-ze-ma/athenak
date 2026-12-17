@@ -325,6 +325,8 @@ void RadiationVet::ClosureFromSc() {
   const bool kp = cs.extent_int(1) > kb + 8;   // k+
   // Cartesian slab: the raw moments J, K, H also into vet_cell (outputs)
   const bool slb = (vgd_slab == 1);
+  // ray_strip: the one-sided face fluxes the sweep made, after the other slots
+  const int f0 = FiSlot(false), nfs = cln_strip ? CLN_NFI : 0;
   auto vc_ = vet_cell;
   SolveArgs x = MakeArgs();
   ScSlabArgs(x);
@@ -416,6 +418,7 @@ void RadiationVet::ClosureFromSc() {
       q[CLN_FX+c] = cs(m,CLN_FX+c,k,j,i);
       q[CLN_F3+c] = cs(m,CLN_F3+c,k,j,i);
     }
+    for (int c = 0; c < nfs; ++c) {q[f0+c] = cs(m,f0+c,k,j,i);}
     for (int c = 0; c < 10 && slb; ++c) {
       vc_(m,VETRAY_J+c,k,j,i) = (c == 0) ? q[CLN_J] : ((c < 7) ? q[CLN_D11+c-1]
                                                               : hp[c-7] + hm[c-7]);

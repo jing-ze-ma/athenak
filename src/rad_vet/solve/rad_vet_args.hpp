@@ -367,6 +367,7 @@ struct SolveArgs {
   bool fsf;                    // face_surface (SurfaceFace)
   bool fdb;                    // face_donor_both (RayFaceDepth)
   bool fin;                    // face_in (FaceBracket)
+  bool stp;                    // ray_strip: h+- of a face from the rays' books
   Real ftd;                    // face_thick_depth (RayFaceDepth; 0: off)
   bool fsl = true;             //   with its flux of E* (FaceSource)
   bool rfl = true;             // a reflecting wall on some side of the mesh
