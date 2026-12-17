@@ -717,6 +717,7 @@ class RadiationVet {
   bool cln_fsf = false;         // face_surface
   bool cln_fdb = false;         // face_donor_both
   bool cln_ffs = true;          // face_flux_share = flux (else cells)
+  int cln_frt = 0;              // face_rays_thin: 0 none, 1 side, 2 all
   Real cln_ftd = 0.0;           // face_thick_depth (0: off)
   bool cln_walk = false;        // ray_walk
   bool cln_fin = false;         // face_in; _rst: the run that wrote the restart file;

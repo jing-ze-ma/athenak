@@ -436,7 +436,11 @@ void HcTauW(const SA &x, const int dir, const int m, const int k, const int j,
 //! face_flux_share = flux (default): e also counts how far fr is from the interpolation.
 //! Two cells whose centres the light misses hold only the rays' last old light, alike in
 //! both (|g H_L - g H_R| << max), and the light that crosses their corners (fr >> H)
-//! would be dropped: it enters a cell and cannot leave
+//! would be dropped: it enters a cell and cannot leave.
+//! face_rays_thin: e^-tau_d becomes 1 - (1 - e^-tau_L)(1 - e^-tau_R), 1 where either cell is
+//! thin.  From a glowing cell into a thin one the interpolation takes the thin cell's H,
+//! which lacks the light that crosses cells between two shells; the rays' sum is the
+//! glowing cell's own light.  Symmetric in the two cells; smooth regions keep e ~ O(dx)
 
 template <typename SA>
 KOKKOS_INLINE_FUNCTION
@@ -459,16 +463,18 @@ Real RayFaceDepth(const SA &x, const int dir, const int m, const int k,
   Real dh = fabs(tg[2]*hl - tg[3]*hr);
   if (x.ffs) dh = fmax(dh, fabs(fr + ga - (wl*hl + wr*hr)));
   const Real ej = (hx > 0.0) ? fmin(dh/hx, 1.0) : 1.0;
+  const bool rt = (x.frt > ((dir == 0) ? 1 : 0));
+  const Real et = rt ? 1.0 - expm1(-tg[0])*expm1(-tg[1]) : 0.0;
   if (x.fdb) {
     const Real hp = tg[2]*hpl*jrl, hm = tg[3]*hmr*jrr;
     const Real q = (hp - hm > 0.0) ? hp/(hp - hm) : 1.0 - u;
-    const Real e = ej*(q*exp(-tg[0]) + (1.0 - q)*exp(-tg[1]));
+    const Real e = ej*(rt ? et : q*exp(-tg[0]) + (1.0 - q)*exp(-tg[1]));
     const Real fy = (1.0 - e)*(wl*hl + wr*hr) + e*(fr + ga);
     const Real b = q*SQR(expm1(-tg[0]))*exp(-tg[1]) +
                    (1.0 - q)*SQR(expm1(-tg[1]))*exp(-tg[0]);
     return fy + b*(gb*(hpl*jrl + hmr*jrr) - fy);
   }
-  const Real e = ej*exp(-tg[u]);
+  const Real e = ej*(rt ? et : exp(-tg[u]));
   const Real fy = (1.0 - e)*(wl*hl + wr*hr) + e*(fr + ga);
   // (b = (1 - e^-tau_d)^2 e^-tau_r: thick donor, thin cell)
   const Real b = SQR(expm1(-tg[u]))*exp(-tg[1-u]);

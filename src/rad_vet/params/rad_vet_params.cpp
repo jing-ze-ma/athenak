@@ -325,6 +325,16 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       }
       cln_ffs = (v == "flux");
     }
+    // face_rays_thin = none | side | all (read only when named): faces (side: x2, x3) that
+    // keep the rays' own sum where either of their two cells is thin, not only where the
+    // donor is (RayFaceDepth)
+    if (named("face_rays_thin")) {
+      const std::string v = pin->GetString("rad_vet","face_rays_thin");
+      if (v != "none" && v != "side" && v != "all") {
+        RadVetFatal("<rad_vet>/face_rays_thin = none | side | all");
+      }
+      cln_frt = (v == "none") ? 0 : ((v == "side") ? 1 : 2);
+    }
     // closure_redo_min (read only when named; default 1, 0 before): first-step closure
     // redos made whatever the change is
     if (named("closure_redo_min")) {
