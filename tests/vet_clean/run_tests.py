@@ -4687,6 +4687,11 @@ TESTS = [  # name, function, in --quick
         ('pulse', geotests.pulse), ('thick', geotests.thick_order),
         ('time_w', geotests.time_w), ('steady', geotests.steady))
     for g in ('cart', 'sp', 'cs')] + [
+    ('geo_shadow_spw', functools.partial(geotests.shadow, g='spw'), False)] + [
+    ('geo_%s_%s' % (n, g), functools.partial(f, g=g), False) for n, f in (
+        ('exact', geotests.exact), ('wall', geotests.wall), ('bits', geotests.bits),
+        ('ranks', geotests.ranks)) for g in ('cart', 'sp', 'spf', 'cs')
+] + [
     ('star_layer_' + g, functools.partial(t_star_layer, g=g), False)
     for g in ('sp', 'cs')]
 
@@ -4790,7 +4795,8 @@ def main():
                       '-D PROBLEM=star_vet)' % n)
                 sel = [t for t in sel if t[0] != n]
     for n in ('mpi_ranks', 'hst_ranks', 'restart_packed', 'star_cs_ring', 'star_layer_cs',
-              'layer_limits'):
+              'layer_limits', 'geo_ranks_cart', 'geo_ranks_sp', 'geo_ranks_spf',
+              'geo_ranks_cs'):
         if any(t[0] == n for t in sel) and not has_mpi(a):
             print('SKIP %-16s        needs an MPI build and an MPI launcher '
                   '(--mpirun)' % n)

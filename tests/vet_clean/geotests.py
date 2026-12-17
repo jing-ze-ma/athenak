@@ -5,6 +5,7 @@ The objects (opaque or half-opaque spheres at rest in near-vacuum, vet_test = cy
 the same Cartesian places in every geometry.  Their exact light is traced here through the
 STAIRCASE of cells that the grid makes of them (rho, T of the run's own hydro_w dump), so
 the score holds the scheme's error only, not the grid's shape of the sphere."""
+import os
 import re
 
 import numpy as np
@@ -287,8 +288,9 @@ def shadow(c, g, n=16, steps=32):
     lateral axis, in steady light.  shade: over the cells behind the cold
     sphere that it darkens most (exact E below half of that without it), E over the exact
     E; dark: the exact E there over that without it; L1 over all cells within 0.25 of the
-    cold sphere.  sp: the full sphere (spf)."""
-    out, g = {}, 'spf' if g == 'sp' else g
+    cold sphere.  sp: the full sphere (spf); spw: the 90 deg wedge, whose periodic walls
+    send light back into the shade."""
+    out, g = {}, {'sp': 'spf', 'spw': 'sp'}.get(g, g)
     for ax in ('radial', 'lateral'):
         e1 = axes(ax)
         sph = [(CENTRE - 0.18*e1, 0.07, 1.0e4, 1.0), (CENTRE, 0.08, 1.0e4, 1.0e-3)]
@@ -362,6 +364,138 @@ def order_face_in(c, g='cart', n=16):
     e = [float(np.abs(a - b).sum()/np.abs(b).sum()) for a, b in zip(f, f[1:])]
     return {'err': e, 'order': [float(np.log2(a/b)) for a, b in zip(e, e[1:])],
             'raises': raises, 'acts': float(off/f[0].sum() - 1)}
+
+
+# ---- light with an exact answer; the open inner wall; bitwise --------------------------
+VSC = {'output3/file_type': 'bin', 'output3/variable': 'vet_vsc', 'output3/bin_double':
+       'true', 'output3/dt': 1.0e30}
+
+
+def rays_j(d):
+    """the rays' J in the last vet_vsc dump of d, or None where the build writes none"""
+    j = vett.last_bin(d, 'vet_vsc')['vet_vj']
+    return j if np.abs(j).max() > 0.0 else None
+
+
+def bath_keys(g, n, r0=3.0, r1=5.0):
+    """bath_uniform.athinput on geometry g: sp the full sphere, w60 a 60 deg wedge, cs"""
+    o = {'mesh/nx1': n, 'meshblock/nx1': n, 'mesh/x1min': r0, 'mesh/x1max': r1}
+    if g == 'w60':
+        o.update({'mesh/nx2': n, 'meshblock/nx2': n, 'mesh/nx3': n, 'meshblock/nx3': n,
+                  'mesh/x2min': repr(PI/3), 'mesh/x2max': repr(2*PI/3),
+                  'mesh/x3max': repr(PI/3), 'mesh/ix2_bc': 'periodic',
+                  'mesh/ox2_bc': 'periodic', 'mesh/use_polar_boundary': None})
+    elif g == 'cs':
+        for d in '23':
+            o.update({'mesh/nx' + d: n, 'meshblock/nx' + d: n, 'mesh/x%smin' % d: -1.0,
+                      'mesh/x%smax' % d: 1.0, 'mesh/ix%s_bc' % d: 'panel',
+                      'mesh/ox%s_bc' % d: 'panel'})
+        o.update({'mesh/use_spherical_polar': None, 'mesh/use_polar_boundary': None,
+                  'mesh/use_cubed_sphere': 'true'})
+    return dict(o, **VSC)
+
+
+def exact(c, g, n=16):
+    """light with an exact answer (sp: a wedge, 60 deg for the first two; spf: the full
+    sphere).  uniform: walls and gas at E = 1, largest |E - 1|, |J - 1| and |F|/c.
+    vacuum: an inner sphere that shines with I = 1 into nothing, J = (1 - sqrt(1 -
+    r0^2/r^2))/2, F r^2 = c r0^2/4, both as cell means: E_vac, J_vac, F_vac the largest
+    difference of their means over the sphere from it, E_spread, J_spread the largest
+    spread over the sphere at one radius (the ray set's).  ball: clump's glowing sphere at
+    1 and 20 depths a cell.  J: only from builds that write the rays' J on this grid."""
+    out, h = {}, 'w60' if g == 'sp' else g
+    if g != 'cart':
+        d = c.run('bath_uniform.athinput', 'uniform', bath_keys(h, n))
+        v, j = vett.last_bin(d, 'vet'), rays_j(d)
+        out['uniform_E'] = float(np.abs(v['vet_e'] - 1.0).max())
+        out['uniform_F'] = float(max(np.abs(v['vet_f%d' % q]).max()
+                                     for q in (1, 2, 3))/10.0)
+        if j is not None:
+            out['uniform_J'] = float(np.abs(j - 1.0).max())
+        r0, r1 = 1.0, 3.0
+        d = c.run('bath_uniform.athinput', 'vacuum', dict(bath_keys(h, n, r0, r1), **{
+            'problem/gas_rho': 1.0e-8, 'problem/e_out': 1.0e-12, 'time/nlim': 40,
+            'rad_vet/implicit_ebath_x1max': 0.0}))
+        v, j = vett.last_bin(d, 'vet'), rays_j(d)
+        f = r0 + (r1 - r0)*np.arange(n + 1)/n
+        je = np.zeros(n)                 # (16 points a cell)
+        for x, w in zip(*np.polynomial.legendre.leggauss(16)):
+            r = 0.5*(f[1:] + f[:-1]) + 0.5*x*(f[1:] - f[:-1])
+            je += 0.5*w*r**2*0.5*(1.0 - np.sqrt(1.0 - np.minimum(r0/r, 1.0)**2))
+        v3 = (f[1:]**3 - f[:-1]**3)/3.0
+        je *= (f[1:] - f[:-1])/v3
+        for k, y, ex in (('E', v['vet_e'], je), ('J', j, je), (
+                'F', v['vet_f1'], 0.25*10.0*r0**2*(f[1:] - f[:-1])/v3)):
+            if y is not None:
+                out[k + '_vac'] = float(np.abs(y.mean((0, 1))/ex - 1.0).max())
+                out[k + '_spread'] = float(((y.max((0, 1)) - y.min((0, 1)))/ex).max())
+    b = clump(c, g, n, taus=(1.0, 20.0), faces=('off',))
+    out.update({k.replace('_off', '_ball'): v for k, v in b.items()})
+    out['finite'] = bool(all(np.all(np.isfinite(v)) for v in out.values()))
+    return out
+
+
+def wall(c, g, n=16):
+    """two small spheres (T = 1 and 1e-3) in near-vacuum on a grid with an open inner
+    wall, 6 light crossings: light that enters a cell at the edge of the hollow core's
+    shadow must leave it.  E_max: the largest E anywhere (no source is above 1); L1,
+    ratio: E against the exact light in thin cells of the three rows nearest the wall."""
+    e1 = axes('radial')
+    gr, e, chi, s, _ = objects(c, g, 'two', face_in(c), n, [
+        (CENTRE - 0.18*e1, 0.07, 20.0, 1.0), (CENTRE, 0.08, 20.0, 1.0e-3)], 32, 4.0/CL)
+    row = np.zeros(e.shape, dtype=bool)
+    row[..., :3] = True
+    q = np.nonzero((row & (chi < 1e-3)).ravel())[0]
+    q = np.sort(np.random.default_rng(5).choice(q, min(len(q), 600), replace=False))
+    w = np.broadcast_to(gr.vol, e.shape).ravel()[q]
+    ref, y = trace(gr, chi, s, gr.x.reshape(-1, 3)[q], PATH), e.ravel()[q]
+    return {'E_max': float(e.max()), 'ratio': float((y*w).sum()/(ref*w).sum()),
+            'L1': float((np.abs(y - ref)*w).sum()/(ref*w).sum())}
+
+
+# the cells across of bits and ranks: blocks of half of them must hold the rays' band on a
+# wedge (spf: phi is cut into blocks of n, cs: into its panels)
+BITS_N = {'cart': 32, 'sp': 32, 'spf': 16, 'cs': 16}
+
+
+def bits_run(c, g, tag, over, **kw):
+    """8 steps of wall's two spheres in tile mode, tiles of half the cells"""
+    e1, n = axes('radial'), BITS_N[g]
+    o, t = geo_keys(g, n), n//2 if g in ('cart', 'sp') else n
+    o.update(face_in(c), **{'problem/cyl_n': 2, 'time/nlim': 8, 'time/tlim': 1.0,
+                            'time/dt_fixed': 6.25e-5, 'mesh/layout_invariant_mode':
+                            'tile', 'mesh/layout_tile': t, 'mesh/layout_tile_x1': n//2})
+    for q, s in enumerate([(CENTRE - 0.18*e1, 0.07, 20.0, 1.0),
+                           (CENTRE, 0.08, 20.0, 1.0e-3)]):
+        o.update(sphere_keys(q, *s))
+    return c.run('geo_objects.athinput', tag, dict(o, **over), **kw)
+
+
+def bits(c, g):
+    """wall's two spheres, 8 steps on one rank: the fewest MeshBlocks (1; spf 2, cs 6)
+    against blocks of half the cells along x1, x2 and x3 (cs x1 only, spf not x2), and 4 +
+    4 steps with a restart: the largest difference of the dumps; finite: no NaN."""
+    n, a = BITS_N[g], bits_run(c, g, 'one', {})
+    out = {'finite': bool(np.all(np.isfinite(vett.last_bin(a, 'vet')['vet_e'])))}
+    for k in {'cs': '1', 'spf': '13'}.get(g, '123'):
+        m = n if g == 'spf' and k == '3' else n//2
+        out['blocks_x' + k] = vett.compare_dirs(
+            a, bits_run(c, g, 'x' + k, {'meshblock/nx' + k: m}), last_only=True)[1]
+    d = bits_run(c, g, 'half', {'time/nlim': 4, 'output9/file_type': 'rst',
+                                'output9/dcycle': 4})
+    b = c.run('', 'restart', {'time/nlim': 8, 'output9/dcycle': 1000},
+              restart=os.path.abspath(vett.glob_rst(d)[-1]))
+    out['restart'] = vett.compare_dirs(a, b, last_only=True)[1]
+    return out
+
+
+def ranks(c, g):
+    """bits' run on 1 rank against 4 (2 x 2 blocks; spf 4 along phi, cs its 6 panels)"""
+    n = BITS_N[g]
+    o = {'cs': {}, 'spf': {'meshblock/nx3': n}}.get(g, {
+        'meshblock/nx2': n//2, 'meshblock/nx3': n//2})
+    a, b = [bits_run(c, g, 'np%d' % q, o, ranks=q) for q in (1, 4)]
+    return {'ranks': vett.compare_dirs(a, b, last_only=True)[1]}
 
 
 # ---- a diffusing pulse in thick gas, at rest and advected ------------------------------

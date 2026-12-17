@@ -1906,5 +1906,214 @@
   "min": {
    "acts": 1
   }
+ },
+ "geo_exact_cart": {
+  "_about": "light with an exact answer. Bounds from physics: uniform light to round-off; the dilution of a bright sphere within 2 % in E, 1 % in F; E_spread: the ray set's; ball as geo_clump (a known weak spot without ray_strip). uniform_J, J_vac, J_spread are reported by builds that write the rays' J here",
+  "max": {
+   "E_ball": 1.05,
+   "front_ball": 1.1,
+   "side_ball": 1.1,
+   "diag_ball": 1.1,
+   "L1_ball": 0.1
+  },
+  "min": {
+   "E_ball": 0.95,
+   "front_ball": 0.9,
+   "side_ball": 0.9,
+   "diag_ball": 0.9
+  },
+  "equal": {
+   "finite": true
+  }
+ },
+ "geo_exact_sp": {
+  "_about": "light with an exact answer. Bounds from physics: uniform light to round-off; the dilution of a bright sphere within 2 % in E, 1 % in F; E_spread: the ray set's; ball as geo_clump (a known weak spot without ray_strip). uniform_J, J_vac, J_spread are reported by builds that write the rays' J here",
+  "max": {
+   "E_ball": 1.05,
+   "front_ball": 1.1,
+   "side_ball": 1.1,
+   "diag_ball": 1.1,
+   "L1_ball": 0.1,
+   "uniform_E": 1e-12,
+   "uniform_F": 1e-12,
+   "E_vac": 0.02,
+   "F_vac": 0.01,
+   "E_spread": 0.15
+  },
+  "min": {
+   "E_ball": 0.95,
+   "front_ball": 0.9,
+   "side_ball": 0.9,
+   "diag_ball": 0.9
+  },
+  "equal": {
+   "finite": true
+  }
+ },
+ "geo_exact_spf": {
+  "_about": "light with an exact answer. Bounds from physics: uniform light to round-off; the dilution of a bright sphere within 2 % in E, 1 % in F; E_spread: the ray set's; ball as geo_clump (a known weak spot without ray_strip). uniform_J, J_vac, J_spread are reported by builds that write the rays' J here",
+  "max": {
+   "E_ball": 1.05,
+   "front_ball": 1.1,
+   "side_ball": 1.1,
+   "diag_ball": 1.1,
+   "L1_ball": 0.1,
+   "uniform_E": 1e-12,
+   "uniform_F": 1e-12,
+   "E_vac": 0.02,
+   "F_vac": 0.01,
+   "E_spread": 0.15
+  },
+  "min": {
+   "E_ball": 0.95,
+   "front_ball": 0.9,
+   "side_ball": 0.9,
+   "diag_ball": 0.9
+  },
+  "equal": {
+   "finite": true
+  }
+ },
+ "geo_exact_cs": {
+  "_about": "light with an exact answer. Bounds from physics: uniform light to round-off; the dilution of a bright sphere within 2 % in E, 1 % in F; E_spread: the ray set's; ball as geo_clump (a known weak spot without ray_strip). uniform_J, J_vac, J_spread are reported by builds that write the rays' J here",
+  "max": {
+   "E_ball": 1.05,
+   "front_ball": 1.1,
+   "side_ball": 1.1,
+   "diag_ball": 1.1,
+   "L1_ball": 0.1,
+   "uniform_E": 1e-12,
+   "uniform_F": 1e-12,
+   "E_vac": 0.02,
+   "F_vac": 0.01,
+   "E_spread": 0.15
+  },
+  "min": {
+   "E_ball": 0.95,
+   "front_ball": 0.9,
+   "side_ball": 0.9,
+   "diag_ball": 0.9
+  },
+  "equal": {
+   "finite": true
+  }
+ },
+ "geo_wall_cart": {
+  "_about": "no light above the hottest source, 10 % beside an open inner wall. Without ray_strip light stays in the cells at the edge of the hollow core's shadow: E_max 11 (spf), 3.8 (cs) on 9ada29787",
+  "max": {
+   "E_max": 1.0,
+   "L1": 0.1,
+   "ratio": 1.05
+  },
+  "min": {
+   "ratio": 0.95
+  }
+ },
+ "geo_wall_sp": {
+  "_about": "no light above the hottest source, 10 % beside an open inner wall. Without ray_strip light stays in the cells at the edge of the hollow core's shadow: E_max 11 (spf), 3.8 (cs) on 9ada29787",
+  "max": {
+   "E_max": 1.0,
+   "L1": 0.1,
+   "ratio": 1.05
+  },
+  "min": {
+   "ratio": 0.95
+  }
+ },
+ "geo_wall_spf": {
+  "_about": "no light above the hottest source, 10 % beside an open inner wall. Without ray_strip light stays in the cells at the edge of the hollow core's shadow: E_max 11 (spf), 3.8 (cs) on 9ada29787",
+  "max": {
+   "E_max": 1.0,
+   "L1": 0.1,
+   "ratio": 1.05
+  },
+  "min": {
+   "ratio": 0.95
+  }
+ },
+ "geo_wall_cs": {
+  "_about": "no light above the hottest source, 10 % beside an open inner wall. Without ray_strip light stays in the cells at the edge of the hollow core's shadow: E_max 11 (spf), 3.8 (cs) on 9ada29787",
+  "max": {
+   "E_max": 1.0,
+   "L1": 0.1,
+   "ratio": 1.05
+  },
+  "min": {
+   "ratio": 0.95
+  }
+ },
+ "geo_bits_cart": {
+  "_about": "bitwise on one rank: MeshBlocks along x1, x2, x3 (tile mode) and a restart",
+  "equal": {
+   "finite": true,
+   "restart": 0.0,
+   "blocks_x1": 0.0,
+   "blocks_x2": 0.0,
+   "blocks_x3": 0.0
+  }
+ },
+ "geo_bits_sp": {
+  "_about": "bitwise on one rank: MeshBlocks along x1, x2, x3 (tile mode) and a restart",
+  "equal": {
+   "finite": true,
+   "restart": 0.0,
+   "blocks_x1": 0.0,
+   "blocks_x2": 0.0,
+   "blocks_x3": 0.0
+  }
+ },
+ "geo_bits_spf": {
+  "_about": "bitwise on one rank: MeshBlocks along x1, x2, x3 (tile mode) and a restart",
+  "equal": {
+   "finite": true,
+   "restart": 0.0,
+   "blocks_x1": 0.0,
+   "blocks_x3": 0.0
+  }
+ },
+ "geo_bits_cs": {
+  "_about": "bitwise on one rank: MeshBlocks along x1, x2, x3 (tile mode) and a restart",
+  "equal": {
+   "finite": true,
+   "restart": 0.0,
+   "blocks_x1": 0.0
+  }
+ },
+ "geo_ranks_cart": {
+  "_about": "4 ranks bitwise to 1",
+  "equal": {
+   "ranks": 0.0
+  }
+ },
+ "geo_ranks_sp": {
+  "_about": "4 ranks bitwise to 1",
+  "equal": {
+   "ranks": 0.0
+  }
+ },
+ "geo_ranks_spf": {
+  "_about": "4 ranks bitwise to 1",
+  "equal": {
+   "ranks": 0.0
+  }
+ },
+ "geo_ranks_cs": {
+  "_about": "4 ranks bitwise to 1",
+  "equal": {
+   "ranks": 0.0
+  }
+ },
+ "geo_shadow_spw": {
+  "_about": "geo_shadow_sp on a 90 deg wedge (periodic walls; their light is part of the exact value)",
+  "max": {
+   "shade_radial": 1.25,
+   "shade_lateral": 1.25,
+   "L1_radial": 0.1,
+   "L1_lateral": 0.1
+  },
+  "min": {
+   "shade_radial": 0.75,
+   "shade_lateral": 0.75
+  }
  }
 }
