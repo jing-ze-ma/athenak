@@ -66,6 +66,7 @@ gamma                      = 1.6666666666666667
 dfloor                     = 1.0e-17
 pfloor                     = 1.0e-12
 vceil                      = 3.0e8
+dfloor_flux_wall           = true   # gas held at the floor does not press on or pull at the cell below
 tfloor                     = 133780565496.86447
 wb_rmax                    = 1.097072e+12
 dt_floor_courant           = 0.6   # the default

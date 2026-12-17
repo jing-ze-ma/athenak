@@ -61,6 +61,7 @@ gamma                      = 1.6666666666666667
 dfloor                     = 6.15245e-16   # his / 100: at his floor the held gas took 0.26 L/c of push
 pfloor                     = 8.9014e-5     # his / 100 (his: 1e-12 x rho_unit c_s,unit^2)
 vceil                      = 1.0e8
+dfloor_flux_wall           = true   # gas held at the floor does not press on or pull at the cell below
 tfloor                     = 134104228155.32465
 wb_rmax                    = 4.231839e+12
 dt_floor_courant           = 0   # the default

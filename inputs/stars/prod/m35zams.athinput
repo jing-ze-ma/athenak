@@ -61,6 +61,7 @@ gamma                      = 1.6666666666666667
 dfloor                     = 1.0e-17                # [NS] = the IC density floor above the photosphere (r > 8.007 Rsun)
 pfloor                     = 1.0e-12                # [NS]
 vceil                      = 3.0e8                  # [NS] > escape speed at the base (1.4e+08)
+dfloor_flux_wall           = true   # gas held at the floor does not press on or pull at the cell below
 tfloor                     = 133673032492.78598     # 1000 K / temp_unit_kelvin (as M35MMS)
 wb_rmax                    = 6.691526e+11           # 1.25 x he_ic_balance_rmax; > x1max
 merge_lat_rc = 4.7294e11
