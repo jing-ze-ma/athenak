@@ -73,6 +73,7 @@ is a FAIL with the path of its `run.log`.
 | `order_thin_shell` | `deckD` | periodic theta, 0.025 optical depths a cell, c dt / dr = 64, 32, 16, 8 from one settled state: gas that cools with the light, and (`_flux`) gas at a fixed temperature with a real flux through it | E: order >= 1.9, error within 10 % of the reference; `_flux`: F_r order >= 1.9, errors within a bound |
 | `kinematic_visc` | `inputs/hydro/viscosity` | viscosity in kinematic gas (`rsolver = advect`), `<hydro>` and `<mhd>`: a velocity jump that spreads, against the error function at 64, 128, 256 cells; the same with a density jump moving at v_x = 1, the step halved three times (Cartesian only: viscosity has no curvilinear form) | order >= 1.9 in space and in time, v_x kept to 1e-12 |
 | `order_star_column` | `star_small` | a star column with cell noise and the damping layer, lateral merging off, 8 steps at dt, dt/2, dt/4, dt/8 from one state: v_r, F_r, E, T in the layer (cells 4 - 7), in the star above it (16 - 47) and around the surface (reported only) (needs `--star-exe`) | order >= 1.9 at both pairs in the layer and in the star |
+| `order_star_column_cs` | `star3d_cs_small` | the same on the cubed sphere (6 ranks), a seed of 1 % over the whole star, lateral groups 8, 4, 2 cells wide as one cell of the radiation solve (`merge_lat_one`) | order >= 1.9 at both pairs: v_r, F, E, T in the layer and in the star, v_r at the wall and above the change of the groups; OPEN: E at the wall and in cells 12 - 14 |
 | `order_face_in` | `geo_objects` | the time ladder of `face_in` itself beside an opaque sphere (14 depths a cell), 32 to 512 steps | order >= 1.9, no E floor raise, `face_in` takes >= 5 % of the thin gas's light |
 | `order_thick`, `order_space_mid` | `deckD` | cells halved at a fixed time step: 10 / 5 / 2.5 optical depths per cell, and 1 / 0.5 / 0.25 | `order_thick` >= 1.9 (E, F_r, T); `order_space_mid` >= 1.0 |
 | `order_mhd` | `mhd_wave` | the fast wave of `mhd_radwave` (P_rad/P_gas 1, along x1, 32 cells) under `<mhd>`, time step T/64 ... T/512: x = 1e-6 (exchange stiffness z 2.9 ... 0.36; E at the solve tolerance, reported), and x = 100 (stiff) and x = 1 with Ohmic and ambipolar diffusion, explicit in the stages and (`_rkg`) by the Strang RKG super-steps around the step (full only) | order of the finest pair of v_x, B_t (and E of the stiff arms) >= 1.7; errors within 5 % of the reference |
@@ -225,7 +226,7 @@ What exists on which grid ("-": no test; "n/a": meaningless there):
 | light of opaque / half-opaque bodies, `face_in` | `geo_clump_cart`, `idort_cylinder` | `geo_clump_sp` | `geo_clump_cs` |
 | shadow, crossing beams | `shadow`, `idort_shadow*`, `idort_beams`, `geo_*_cart` | `geo_shadow_sp`, `geo_crossing_sp` | `geo_shadow_cs`, `geo_crossing_cs` |
 | order in time, smooth | `order_stiff`, `geo_time_w_cart` | `order_time*`, `order_steady*`, `order_thin_shell`, `geo_time_w_sp` | `geo_time_w_cs` |
-| order in time, a star | n/a | `order_star_column` | - |
+| order in time, a star | n/a | `order_star_column` | `order_star_column_cs` |
 | order in time beside a body | `geo_time_cart`, `order_face_in` | `geo_time_sp` | `geo_time_cs` |
 | order in space, thick | `geo_thick_cart` | `order_thick` (radial structure only), `geo_thick_sp` | `geo_thick_cs` |
 | diffusion, advected diffusion | `diffusion`, `advect_pulse`, `geo_pulse_cart` | `geo_pulse_sp` | `geo_pulse_cs` |
@@ -332,6 +333,8 @@ no reference: they compare two runs of the same binary. `momentum_box` has only
 `references.json` format, per test: `"max": {name: bound}`, `"min": {name: bound}`,
 `"equal": {name: value}`, `"near": {name: [reference, relative tolerance]}`; `"last": true`
 applies list-valued bounds (orders) to the last element only.
+`"open": {name: bound}` is a `min` bound the scheme must reach and does not yet: the test
+prints an `OPEN` line every time instead of failing.
 
 ## The decks
 

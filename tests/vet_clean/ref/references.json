@@ -1779,6 +1779,33 @@
    "layer": true
   }
  },
+ "order_star_column_cs": {
+  "_about": "the same on the cubed sphere with merged groups as one cell (merge_lat_one). Measured 84648e6c7, double, epl 40512: star 1.94-1.99, damp v_r 2.12 1.81, F 2.13 1.79, E, T 1.99 2.02; merging off (40513) v_r 1.9-2.0 in cells 0-47. The older merging: v_r 0.1-0.6, E 0.5-0.9: FAIL. FAILS on the finest pair, stops 1e-14 (dad6f7e03, epl 40850, 40926): v_r 1.84 at the wall, v_r 1.88, F 1.86 in the layer; merging off there 1.93 - 1.96 (40513). open: E in the shell mean above the change of the groups from 4 to 2 cells and at the wall",
+  "min": {
+   "order_vr_damp": 1.9,
+   "order_F_damp": 1.9,
+   "order_E_damp": 1.9,
+   "order_T_damp": 1.9,
+   "order_vr_star": 1.9,
+   "order_F_star": 1.9,
+   "order_E_star": 1.9,
+   "order_T_star": 1.9,
+   "order_vr_wall": 1.9,
+   "order_vr_merge": 1.9
+  },
+  "open": {
+   "order_E_wall": 1.9,
+   "order_E_merge": 1.9
+  },
+  "max": {
+   "err_E_wall": 1.5e-08,
+   "err_E_merge": 3e-07,
+   "warnings": 0
+  },
+  "equal": {
+   "layer": true
+  }
+ },
  "order_face_in": {
   "_about": "second order in time is required of every part of the scheme; no E floor raises. FAILS on e4eff16aa (-0.01 0.68 0.10): open, face_in is off in the launch decks",
   "min": {
