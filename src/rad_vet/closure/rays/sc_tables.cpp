@@ -159,6 +159,42 @@ static void ScMirPick(const std::vector<double> &d, const int n, const double mx
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn static void ScWallPick
+//! \brief vet_gd_wall_interp: direction m = (mx, my, mz) at the image cell (radial unit
+//! vector r) from its 3 nearest set directions of the branch in (barycentric when all >=
+//! 0, else inverse-angle, sum 1); an exact match keeps the single direction.  ring: a phi
+//! wall, linear in azimuth on m's ring (ScMirPick: positive, mirror-paired)
+
+static void ScWallPick(const std::vector<double> &d, const int n, const double mx,
+                       const double my, const double mz, const double rx, const double ry,
+                       const double rz, const bool in, const bool ring, int r3[3],
+                       double w3[3]) {
+  if (ring) {
+    ScMirPick(d, n, mx, my, mz, rx, ry, rz, true, r3, w3, true);
+    return;
+  }
+  int best = 0;
+  double bd = -2.0, b3[3] = {-2.0, -2.0, -2.0};
+  for (int r = 0; r < n; ++r) {
+    const double dd = mx*d[4*r] + my*d[4*r+1] + mz*d[4*r+2];
+    if (dd > bd) {bd = dd; best = r;}
+  }
+  r3[0] = r3[1] = r3[2] = best;
+  w3[0] = 1.0;
+  w3[1] = w3[2] = 0.0;
+  if (bd > 1.0 - 1.0e-12) {return;}
+  for (int r = 0; r < n; ++r) {
+    if (ScInward(d[4*r]*rx + d[4*r+1]*ry + d[4*r+2]*rz) != in) {continue;}
+    ScTop3(d, mx*d[4*r] + my*d[4*r+1] + mz*d[4*r+2], r, b3, r3);
+  }
+  if (b3[2] > -2.0) {
+    ScBary3(d, mx, my, mz, r3, b3, w3);
+  } else {
+    r3[0] = r3[1] = r3[2] = best;
+  }
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScTabCompute
 //! \brief host part of ScTables for angle alpha (rotated set, wall maps, branch
 //! tables) into the pinned host buffers vgd_tabh; touches nothing else (safe on the
@@ -300,30 +336,12 @@ void RadiationVet::ScTabCompute(const Real alpha, const int nthr) {
             ++nthx;   // a theta-only image (a turn about phi_hat: never exact)
           }
           if (wint) {
-            // vet_gd_wall_interp: M n_q from the 3 nearest same-branch set directions at
-            // the source cell (barycentric when all >= 0, else inverse-angle, sum 1); an
-            // exact match keeps the single direction
+            // (vet_gd_wall_sym, phi wall: linear in azimuth on n_q's ring)
             const double mt = nx*st*cp + ny*st*sp + nz*ct;   // target branch n.r_hat
-            int r3[3] = {best, best, best};
-            double w3[3] = {1.0, 0.0, 0.0};
-            if (vgd_wsym && thw == th) {
-              // vet_gd_wall_sym, phi wall: ScMirPick, linear in azimuth on n_q's ring
-              // (positive, mirror-paired)
-              ScMirPick(d, n, mx, my, mz, sw*cpw, sw*spw, cw, true, r3, w3, true);
-            } else if (bd <= 1.0 - 1.0e-12) {
-              double b3[3] = {-2.0, -2.0, -2.0};
-              for (int r = 0; r < n; ++r) {
-                const double br = d[4*r]*sw*cpw + d[4*r+1]*sw*spw + d[4*r+2]*cw;
-                if (ScInward(br) != ScInward(mt)) {continue;}
-                const double dd = mx*d[4*r] + my*d[4*r+1] + mz*d[4*r+2];
-                ScTop3(d, dd, r, b3, r3);
-              }
-              if (b3[2] > -2.0) {
-                ScBary3(d, mx, my, mz, r3, b3, w3);
-              } else {
-                r3[0] = r3[1] = r3[2] = best;
-              }
-            }
+            int r3[3];
+            double w3[3];
+            ScWallPick(d, n, mx, my, mz, sw*cpw, sw*spw, cw, ScInward(mt),
+                       vgd_wsym && thw == th, r3, w3);
             for (int t = 0; t < 3; ++t) {
               m3_h(m,k,j,q,t) = r3[t];
               w3_h(m,k,j,q,t) = w3[t];
@@ -507,7 +525,23 @@ void RadiationVet::ScWallFlux(const std::vector<double> &d, const std::vector<ch
     ky += static_cast<char>(u.flip + 2*u.phi);
     ky += u.br;
     const auto it = key.emplace(ky, static_cast<int>(job.size()));
-    if (it.second) {job.push_back(u);}
+    if (it.second) {   // (and the rows of the 3 nearest, for the readers that graze)
+      u.r3.resize(3*n);
+      u.w3.resize(3*n);
+      const double st = std::sin(th), ct = std::cos(th), sp = std::sin(ph);
+      const double cp = std::cos(ph), sw = std::sin(thi), cw = std::cos(thi);
+      const double spw = std::sin(ph + dp), cpw = std::cos(ph + dp);
+      const double z = flip ? -1.0 : 1.0;
+      for (int q = 0; q < n; ++q) {
+        const double *e = &d[4*q];
+        const double a = e[0]*st*cp + e[1]*st*sp + e[2]*ct;
+        const double b = z*(e[0]*ct*cp + e[1]*ct*sp - e[2]*st), c = e[1]*cp - e[0]*sp;
+        ScWallPick(d, n, a*sw*cpw + b*cw*cpw - c*spw, a*sw*spw + b*cw*spw + c*cpw,
+                   a*cw - b*sw, sw*cpw, sw*spw, cw, u.br[q] != 0, vgd_wsym && u.phi,
+                   &u.r3[3*q], &u.w3[3*q]);
+      }
+      job.push_back(u);
+    }
     return it.first->second;
   };
   auto php = [&](const int m, const int k) -> double {

@@ -20,6 +20,11 @@
 //! averaged over its own patch of the sky), lambda from Sum P: the misfit goes to the
 //! directions tangential to the shell, light along the radius comes back exactly.
 //!
+//! A reader that grazes the wall, one of its 3 nearest donors not leaving by it, keeps
+//! these 3: the balance knows donors that leave alone, for it the far ones (a narrow
+//! wedge: a whole ring of the set enters by both walls).  What such readers take of a
+//! donor is counted in its column; ScWallFac's factor makes good the rest.
+//!
 //!  called from: rays/sc_tables.cpp
 
 #include <math.h>
@@ -58,6 +63,7 @@ double Balance(Cls &P, const std::vector<double> &wi, const std::vector<double> 
     if (it > 0 && e < 1.0e-12) {break;}
     std::fill(t.begin(), t.end(), 0.0);
     for (size_t q = 0; q < ne; ++q) {t[P.i[q]] += (P.p[q] *= s[P.o[q]]);}
+    if (!(*std::min_element(t.begin(), t.end()) > 0.0)) {return 1.0;}   // (no donor)
     for (size_t q = 0; q < ne; ++q) {P.p[q] *= wi[P.i[q]]/t[P.i[q]];}
   }
   return e;
@@ -137,31 +143,44 @@ void ScWallWeights(const std::vector<double> &d, const int n, const int nt,
     const char in = cl & 1;
     const double sg = (cl & 2) ? -1.0 : 1.0;
     std::vector<int> I, O;
-    std::vector<double> wi, wo;
-    double tot = 0.0, sum = 0.0;
+    std::vector<double> wi, wo, tk(n, 0.0);
+    double tot = 0.0;
     for (int q = 0; q < n; ++q) {
       const double f0 = sg*x[0][3*q+cf], f1 = sg*x[1][3*q+cf];
       if (a.br[q] == in && f0 > 1.0e-12) {
-        I.push_back(q);
-        wi.push_back(d[4*q+3]*f0);
-        tot += wi.back();
+        bool graze = false;
+        for (int t = 0; t < 3; ++t) {
+          graze = graze || (a.w3[3*q+t] > 0.0 && !(sg*x[1][3*a.r3[3*q+t]+cf] > 1.0e-12));
+        }
+        if (graze) {
+          a.on[q] = 1;
+          for (int t = 0; t < nt; ++t) {
+            a.r[q*nt + t] = a.r3[3*q + ((t < 3) ? t : 0)];
+            a.w[q*nt + t] = (t < 3) ? a.w3[3*q+t] : 0.0;
+            tk[a.r[q*nt + t]] += d[4*q+3]*f0*a.w[q*nt + t];
+          }
+        } else {
+          I.push_back(q);
+          wi.push_back(d[4*q+3]*f0);
+          tot += wi.back();
+        }
       }
       if (a.br[n+q] == in && f1 > 1.0e-12) {
         O.push_back(q);
         wo.push_back(d[4*q+3]*f1);
-        sum += wo.back();
       }
     }
     const int ni = I.size(), no = O.size();
     if (ni == 0 || no == 0) {continue;}
-    // lambda by bisection: Sum W |f1| c rises with it
+    // lambda by bisection: Sum W |f1| c less the grazing readers' share rises with it
     auto c = [&](const double l, const int o) {
       const double b2 = x[1][3*O[o]]*x[1][3*O[o]];
-      return std::exp(std::min(l*(1.0 - b2)/(b2 + d[4*O[o]+3]), 600.0));
+      const double g = std::exp(std::min(l*(1.0 - b2)/(b2 + d[4*O[o]+3]), 600.0));
+      return std::max(wo[o]*g - tk[O[o]], 0.0);
     };
     auto total = [&](const double l) {
       double s = 0.0;
-      for (int o = 0; o < no; ++o) {s += wo[o]*c(l, o);}
+      for (int o = 0; o < no; ++o) {s += c(l, o);}
       return s;
     };
     double lo = -1.0, hi = 1.0;
@@ -173,8 +192,8 @@ void ScWallWeights(const std::vector<double> &d, const int n, const int nt,
     }
     std::vector<double> co(no), an(static_cast<size_t>(ni)*no);
     Cls P;
-    sum = total(0.5*(lo + hi));
-    for (int o = 0; o < no; ++o) {co[o] = wo[o]*c(0.5*(lo + hi), o)*(tot/sum);}
+    const double sum = total(0.5*(lo + hi));
+    for (int o = 0; o < no; ++o) {co[o] = c(0.5*(lo + hi), o)*(tot/sum);}
     for (int i = 0; i < ni; ++i) {
       for (int o = 0; o < no; ++o) {
         const double *u = &x[0][3*I[i]], *v = &x[1][3*O[o]];

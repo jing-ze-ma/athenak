@@ -22,6 +22,8 @@ struct ScWallJob {
   bool flip;           // a mirror: the image's e_theta reversed
   bool phi;            // the wall's normal is e_phi (else e_theta)
   std::string br;      // 2 n: 1 where reader q (donor n + r) points inward at its cell
+  std::vector<int> r3;      // (n, 3), and their weights w3: the 3 nearest donors
+  std::vector<double> w3;
   std::vector<int16_t> r;
   std::vector<double> w;
   std::vector<char> on;   // (n): the row is made (else: the 3 nearest, as before)
