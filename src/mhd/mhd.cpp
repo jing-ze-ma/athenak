@@ -709,14 +709,13 @@ MHD::MHD(MeshBlockPack *ppack, ParameterInput *pin) :
     use_fofc = pin->GetOrAddBoolean("mhd","fofc",fofc_dflt);
     if (use_fofc) {fofc_rep.Init(pin, "mhd");}
     if (use_fofc) {pbval_fofc = fofc_flags::Init(ppack, pin, "mhd");}
-    // <mhd>/dfloor_flux_limit, dfloor_flux_pass: as <hydro>'s (hydro/dfloor_flux.cpp)
+    // <mhd>/dfloor_flux_limit: as <hydro>'s (hydro/dfloor_flux.cpp)
     use_dfl = pin->DoesBlockExist("rad_vet") && nmhd == 5 &&
               !pmy_pack->pmesh->multilevel;
     if (pin->DoesBlockExist("rad_vet")) {   // (recorded, as <hydro>'s)
       use_dfl = pin->GetOrAddBoolean("mhd", "dfloor_flux_limit", use_dfl);
     }
     if (use_dfl) {
-      dfl_pass = pin->GetOrAddBoolean("mhd", "dfloor_flux_pass", true);
       pbval_dfl = new MeshBoundaryValuesCC(ppack, pin, false);
       pbval_dfl->SetVectorPairs(1, {});   // (the factor is a scalar)
       if (ppack->pmesh->use_cubed_sphere) {

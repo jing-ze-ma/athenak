@@ -405,13 +405,11 @@ class MHD : public WbRecon {
   bool wall_closed_ix1 = false;
   // <mhd>/dfloor_flux_limit: the outflow limiter of <hydro> (hydro.hpp, dfloor_flux.cpp)
   bool use_dfl = false;
-  bool dfl_pass = true;
-  Real dfl_n = 0.0, dfl_dp[3] = {0.0, 0.0, 0.0};
+  Real dfl_n = 0.0, dfl_dp[2] = {0.0, 0.0};
   MeshBoundaryValuesCC *pbval_dfl = nullptr, *pbval_dfs = nullptr;
   DvceArray5D<Real> dfl_th, dfl_thc;
   DvceFaceFld5D<Real> *pdfl_fs = nullptr;
   DvceFaceFld4D<Real> *pdfl_f0 = nullptr;
-  DvceArray5D<Real> dfl_g[4];
   DvceArray5D<Real> dfl_lay;     // layered: the interface faces' sums (dfloor_flux.cpp)
   DvceArray1D<int> dfl_sm;
   void DfloorFluxInit();

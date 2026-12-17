@@ -603,9 +603,6 @@ Hydro::Hydro(MeshBlockPack *ppack, ParameterInput *pin) :
     use_dfl = pin->DoesBlockExist("rad_vet") && nhydro == 5 &&
               !pmy_pack->pmesh->multilevel;
     rec("dfloor_flux_limit", use_dfl);
-    // <hydro>/dfloor_flux_pass (default true): the momentum DflMomentum takes leaves by a
-    // face floor flux (false: it vanishes, the old sink; p_ledger flr)
-    if (use_dfl) dfl_pass = pin->GetOrAddBoolean("hydro", "dfloor_flux_pass", true);
     // the v_phi cap where it applies: VphiCap, dfloor_flux.cpp
     const auto &ed = peos->eos_data;
     use_vcap = pin->DoesBlockExist("rad_vet") && ed.ekin_heat && ed.ekin_keep_x3 &&

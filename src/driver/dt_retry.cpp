@@ -971,7 +971,7 @@ void Books(Mesh *pm, Real b[9], const bool save) {
   auto dfl = [&](auto *f) {
     if (f == nullptr) return;
     sw(f->dfl_n, b[0]);
-    for (int q = 0; q < 3; ++q) {sw(f->dfl_dp[q], b[1+q]);}
+    for (int q = 0; q < 2; ++q) {sw(f->dfl_dp[q], b[1+q]);}
   };
   dfl(pm->pmb_pack->phydro);
   if (pm->pmb_pack->phydro == nullptr) {dfl(pm->pmb_pack->pmhd);}

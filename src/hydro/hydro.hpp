@@ -462,13 +462,11 @@ class Hydro : public WbRecon {
   // limited cell-stages, dfl_dp[2] the x1 momentum x vol and the kinetic energy x vol
   // (made heat) DflMomentum took from them
   bool use_dfl = false;
-  bool dfl_pass = true;   // dfloor_flux_pass: DflMomentum's P goes out by the floor flux
-  Real dfl_n = 0.0, dfl_dp[3] = {0.0, 0.0, 0.0};   // (2: P a lighter cell did not take)
+  Real dfl_n = 0.0, dfl_dp[2] = {0.0, 0.0};
   MeshBoundaryValuesCC *pbval_dfl = nullptr, *pbval_dfs = nullptr;
   DvceArray5D<Real> dfl_th, dfl_thc;
   DvceFaceFld5D<Real> *pdfl_fs = nullptr;   // cubed sphere: the seam record
   DvceFaceFld4D<Real> *pdfl_f0 = nullptr;   // the mass fluxes before the limiter
-  DvceArray5D<Real> dfl_g[4];   // DflMomentum: the P taken V/A; 3 donor rho
   DvceArray5D<Real> dfl_lay;     // layered: the interface faces' sums (dfloor_flux.cpp)
   DvceArray1D<int> dfl_sm;                  // cubed sphere: the seam faces of each block
   void DfloorFluxInit();

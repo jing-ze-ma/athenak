@@ -121,6 +121,7 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/closure_c1_line", ""}, {"rad_vet/closure_form", ""},
     {"rad_vet/face_xdonor_freeze", ""},
     {"rad_vet/vet_gd_corner_foot", "=false"},
+    {"hydro/dfloor_flux_pass", "=true"}, {"mhd/dfloor_flux_pass", "=true"},
     {"hydro/ausm_mcut", "=1e-13"}, {"hydro/ausm_mcut_p", "=1"}, {"hydro/dt_report", "=0"},
     {"hydro/floor_tracer_fmax", "=0.01"}, {"hydro/floor_tracer_margin", "=2"},
     {"hydro/rad_signal_speed_inertia", "=false"}, {"hydro/split_bval_fast", "=true"},

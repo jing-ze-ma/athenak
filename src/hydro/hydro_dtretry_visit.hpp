@@ -111,7 +111,6 @@ void hydro::Hydro::DtRetryVisit(V &v) {
   v.view("pfacewb.x2f", pfacewb.x2f);
   v.view("pfacewb.x3f", pfacewb.x3f);
   v.value("use_dfl", use_dfl);
-  v.value("dfl_pass", dfl_pass);
   v.value("dfl_n", dfl_n);
   v.value("dfl_dp", dfl_dp);
   v.value("use_vcap", use_vcap);
@@ -144,7 +143,6 @@ void hydro::Hydro::DtRetryVisit(V &v) {
 //   dfl_thc : DvceArray5D<Real> (DflInit, made at first use, kept)
 //   pdfl_fs : DvceFaceFld5D<Real> *
 //   pdfl_f0 : DvceFaceFld4D<Real> *
-//   dfl_g : DvceArray5D<Real>[4] (DflInit, made at first use, kept)
 //   dfl_lay : DvceArray5D<Real> (DflInit, made at first use, kept)
 //   dfl_sm : DvceArray1D<int> (DflInit, made at first use, kept)
 //   pmy_pack : MeshBlockPack *

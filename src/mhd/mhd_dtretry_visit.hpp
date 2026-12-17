@@ -132,7 +132,6 @@ void mhd::MHD::DtRetryVisit(V &v) {
   v.value("use_wb_x1", use_wb_x1);
   v.value("wall_closed_ix1", wall_closed_ix1);
   v.value("use_dfl", use_dfl);
-  v.value("dfl_pass", dfl_pass);
   v.value("dfl_n", dfl_n);
   v.value("dfl_dp", dfl_dp);
   v.value("wall_wb_onesided", wall_wb_onesided);
@@ -201,7 +200,6 @@ void mhd::MHD::DtRetryVisit(V &v) {
 //   dfl_thc : DvceArray5D<Real> (DflInit, made at first use, kept)
 //   pdfl_fs : DvceFaceFld5D<Real> *
 //   pdfl_f0 : DvceFaceFld4D<Real> *
-//   dfl_g : DvceArray5D<Real>[4] (DflInit, made at first use, kept)
 //   dfl_lay : DvceArray5D<Real> (DflInit, made at first use, kept)
 //   dfl_sm : DvceArray1D<int> (DflInit, made at first use, kept)
 //   id : MHDTaskIDs

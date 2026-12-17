@@ -281,16 +281,6 @@ inline void ConeState(const Real a[3], const bool s1) {
   }
 }
 
-//! the momentum a that dfloor_flux_limit's held cells send out by physical faces
-//! (DflMomentum): out of flr, a boundary flux (hflx, outward +)
-inline void Outflow(const Real a[3]) {
-  if (!on) return;
-  for (int q = 0; q < (lz ? 1 : 3); ++q) {
-    bg[6][q] += a[q];
-    bg[0][q] += a[q];
-  }
-}
-
 //! the momentum a the gas takes through a physical boundary face in a source
 //! (StarGravity: the WB pressure form's boundary-cell face term): out of src, a boundary
 //! flux (hflx, outward +)

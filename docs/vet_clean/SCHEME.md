@@ -319,11 +319,10 @@ spherical-polar and Cartesian meshes a thin cell's flux takes the share $w$ of t
 flux (the thin share), whose radial momentum is printed on spherical polar, signed and absolute
 (`HRFLUX thin share` lines, verbose >= 1).
 
-`dfloor_flux_limit`'s held cells send the momentum they lose by a face floor flux to the
-cells their outflow went to (a physical face's share is a boundary flux), as far as a
-receiver at least as dense as the donor can take it without gaining more than 1e-2 of its
-internal energy as kinetic energy (else that part is not moved, counted: fed into floor
-gas, the held gas's momentum drove it and collapsed the bsg time step). What remains
+The momentum `dfloor_flux_limit` takes from held cells is booked in class `flr`, not handed to
+the cells below: held gas is the floor's, its weight can be far above the pressure of the gas
+under it, and a hand-over from cell to cell acts per step, not per time (no convergence in dt).
+The rest of the class
 is the floor-gas momentum the primitive recovery and the floor-gas cap remove (`floorcap`,
 `dfloor_keep_velocity`, the velocity ceiling: class `flr`; 3e-18 of the gross sum per step
 on the tiny BSG, where none of them acts), and with

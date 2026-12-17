@@ -1303,17 +1303,16 @@ void Driver::Finalize(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
     auto *pdm = pmesh->pmb_pack->pmhd;
     if ((pdh != nullptr && pdh->use_dfl) || (pdm != nullptr && pdm->use_dfl)) {
       const Real *q = (pdh != nullptr) ? pdh->dfl_dp : pdm->dfl_dp;
-      Real dn[4] = {(pdh != nullptr) ? pdh->dfl_n : pdm->dfl_n, q[0], q[1], q[2]};
+      Real dn[3] = {(pdh != nullptr) ? pdh->dfl_n : pdm->dfl_n, q[0], q[1]};
 #if MPI_PARALLEL_ENABLED
-      MPI_Allreduce(MPI_IN_PLACE, dn, 4, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+      MPI_Allreduce(MPI_IN_PLACE, dn, 3, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
 #endif
       if (global_variable::my_rank == 0) {
         std::cout << ((pdh != nullptr) ? "<hydro>" : "<mhd>")
                   << " dfloor_flux_limit: outflow-limited cell-stages (accepted "
                   << "attempts)=" << dn[0] << ", their x1 momentum x vol removed="
                   << dn[1] << ", kinetic energy x vol made heat=" << dn[2]
-                  << ", momentum a lighter cell did not take (not moved) |dp| x vol="
-                  << dn[3] << std::endl;
+                  << std::endl;
       }
     }
     if (pmesh->pmb_pack->phydro != nullptr) pmesh->pmb_pack->phydro->dual.LedgerTotal();

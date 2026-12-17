@@ -108,7 +108,6 @@ floor_pay_skip = 1
 efloor_from_ekin = 0
 efloor_as_tfloor = 0
 dfloor_flux_limit = 1
-dfloor_flux_pass = 1
 fofc_report = 512
 fofc_report_dt = 3.6e3
 wb_rmax = 6.3933004762e+13

@@ -130,17 +130,12 @@ void DflInit(F &flu, MeshBlockPack *pp) {
     const auto &f = (d == 0) ? flu.uflx.x1f : ((d == 1) ? flu.uflx.x2f : flu.uflx.x3f);
     Kokkos::realloc(q, nmb, f.extent_int(2), f.extent_int(3), f.extent_int(4));
   }
-  for (int c = 0; c < 4; ++c) {
-    if (c == 3 || c < ((cs || pm->use_spherical_polar) ? 1 : 3)) {
-      Kokkos::realloc(flu.dfl_g[c], nmb, 1, n3, n2, n1);
-    }
-  }
-  if (pm->play != nullptr) {   // (0: the coarse side's outflow, 1-3: P moved, by face)
+  if (pm->play != nullptr) {   // (0: the coarse side's outflow, by face)
     Kokkos::realloc(flu.dfl_lay, nmb, 4, n3, n2, n1 + 1);
   }
   flu.pbval_dfl->InitializeBuffers(1);
-  if (cs) {   // the panel-seam faces (bits: x2 lo / hi, x3 lo / hi); 5, 6: DflMomentum's
-    flu.pbval_dfs->InitializeBuffers(7);   // g and donor rho
+  if (cs) {   // the panel-seam faces (bits: x2 lo / hi, x3 lo / hi)
+    flu.pbval_dfs->InitializeBuffers(7);   // (6: the donor's rho)
     flu.pdfl_fs = new DvceFaceFld5D<Real>("dfl_fs", nmb, 7, n3, n2, n1);
     Kokkos::realloc(flu.pdfl_fs->x1f, nmb, 7, 1, 1, 1);
     Kokkos::realloc(flu.dfl_sm, nmb);
@@ -349,39 +344,30 @@ void DflLimit(F &flu, MeshBlockPack *pp, Driver *pdrive, int stage) {
 //! (uniform flow: the limiter's th), E fixed (the kinetic energy taken becomes heat).
 //! Otherwise gravity and pressure keep accelerating held gas whose work (the potential
 //! and the enthalpy its mass flux carries, etotgrav) never arrives: KE > E, floors,
-//! infall to the velocity ceiling.  The held gas leans on the cell its momentum points
-//! to: each component taken (spherical polar, cubed sphere: m_r) goes through the face
-//! along its own direction (no torque), P V/A = g by one exchange; a physical boundary
-//! face's share leaves the mesh (p_ledger: hflx).  t, g and the receiver's share are
+//! infall to the velocity ceiling.  The momentum taken is booked (p_ledger flr, dfl_dp),
+//! not handed on: the held gas is the floor's, not the star's, and its weight can be far
+//! above the pressure of the gas below (handed from cell to cell it also moved by one
+//! cell per stage, a push per step and not per time: no convergence in dt).  t is
 //! continuous in rho and m: no round-off decides.  After every momentum source of the
-//! stage; the x1 momentum and the heat are booked.  Layered: the donors' g into the
-//! ghosts (constant), and the P fine donors move into a coarse cell is summed on the
-//! coarse interface face (dfl_lay, LayerBV::FixFlux).
+//! stage.
 
 template <class F>
 void DflMomentumT(F &flu, MeshBlockPack *pp, const Real bdt) {
   auto *pm = pp->pmesh;
   auto &indcs = pm->mb_indcs;
   const int is = indcs.is, js = indcs.js, ks = indcs.ks, nx1 = indcs.nx1;
-  const int ie = indcs.ie, je = indcs.je, ke = indcs.ke;
   const int nx2 = indcs.nx2, nx3 = indcs.nx3, nmb = pp->nmb_thispack;
-  const bool cs = pm->use_cubed_sphere, sp = pm->use_spherical_polar, curv = cs || sp;
-  const bool mt = curv || pm->cart_str1;   // (the metric A_f, V; curv: radial momentum)
-  const int nd = pm->three_d ? 3 : (pm->multi_d ? 2 : 1), nc = curv ? 1 : nd;
+  const bool cs = pm->use_cubed_sphere, sp = pm->use_spherical_polar;
+  const bool mt = cs || sp || pm->cart_str1;   // (the metric A_f, V)
+  const int nd = pm->three_d ? 3 : (pm->multi_d ? 2 : 1);
   auto &vol = pp->pcoord->volume;
   auto a1 = pp->pcoord->area.x1f, a2 = pp->pcoord->area.x2f;
   auto a3 = pp->pcoord->area.x3f;
   auto cosc = cs ? pp->pcoord->cos_cell : DvceArray3D<Real>("dfl_c", 1, 1, 1);
   auto &size = pp->pmb->mb_size;
   auto pnl = pp->pmb->mb_panel.d_view;
-  auto bcs = pp->pmb->mb_bcs;
   auto u0_ = flu.u0;
   const Real dfl = flu.peos->eos_data.dfloor;
-  auto g0 = flu.dfl_g[0], g1 = curv ? g0 : flu.dfl_g[1], g2 = curv ? g0 : flu.dfl_g[2];
-  auto g3 = flu.dfl_g[3];
-  for (int c = 0; c < 4; ++c) {
-    if (c == 3 || c < nc) Kokkos::deep_copy(DevExeSpace(), flu.dfl_g[c], 0.0);
-  }
   // the area (Cartesian: per volume) of the face of cell (k,j,i) along d (0..2), side s
   auto af = [=] KOKKOS_FUNCTION (const int m, const int d, const int s, const int k,
                                  const int j, const int i) {
@@ -389,10 +375,10 @@ void DflMomentumT(F &flu, MeshBlockPack *pp, const Real bdt) {
     if (!mt) return 1.0/((d == 0) ? sz.dx1 : ((d == 1) ? sz.dx2 : sz.dx3));
     return (d == 0) ? a1(m,k,j,i+s) : ((d == 1) ? a2(m,k,j+s,i) : a3(m,k+s,j,i));
   };
-  Real dp = 0.0, dk = 0.0, ob[3] = {0.0, 0.0, 0.0};
+  Real dp = 0.0, dk = 0.0;
   Kokkos::parallel_reduce("dfl_mom", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                           nmb*nx3*nx2*nx1),
-  KOKKOS_LAMBDA(const int n, Real &sdp, Real &sk, Real &b0, Real &b1, Real &b2) {
+  KOKKOS_LAMBDA(const int n, Real &sdp, Real &sk) {
     const int m = n/(nx3*nx2*nx1), k = (n/(nx2*nx1))%nx3 + ks;
     const int j = (n/nx1)%nx2 + js, i = n%nx1 + is;
     const auto &sz = size.d_view(m);
@@ -425,115 +411,15 @@ void DflMomentumT(F &flu, MeshBlockPack *pp, const Real bdt) {
                        : mo[0]*f[0] + mo[1]*f[1] + mo[2]*f[2];
     const Real w = mt ? v : sz.dx1*sz.dx2*sz.dx3;
     sk += 0.5*(1.0 - t*t)*fmax(msq - pf*pf, 0.0)/u0_(m,IDN,k,j,i)*w;
-    g3(m,0,k,j,i) = u0_(m,IDN,k,j,i);
     for (int d = 0; d < 3; ++d) {
-      if (!curv && d >= nd) continue;   // (no face to lean on: kept)
+      if (!(cs || sp) && d >= nd) continue;
       const Real pd = (1.0 - t)*(mo[d] - pf*f[d]);
       u0_(m,IM1+d,k,j,i) = mo[d] - pd;
       if (d == 0) sdp += pd*w;
-      if (d >= nc) continue;
-      const int s = pd > 0.0;
-      ((d == 0) ? g0 : ((d == 1) ? g1 : g2))(m,0,k,j,i) = pd*v/af(m, d, s, k, j, i);
-      const int e = (d == 0) ? (s ? ie : is) : ((d == 1) ? (s ? je : js) : (s ? ke : ks));
-      const BoundaryFlag fl = bcs.d_view(m, 2*d + s);
-      if (((d == 0) ? i : ((d == 1) ? j : k)) == e && fl != BoundaryFlag::block &&
-          fl != BoundaryFlag::periodic) {   // (a physical face: it leaves)
-        ((d == 0) ? b0 : ((d == 1) ? b1 : b2)) += pd*w;
-      }
     }
-  }, Kokkos::Sum<Real>(dp), Kokkos::Sum<Real>(dk), Kokkos::Sum<Real>(ob[0]),
-     Kokkos::Sum<Real>(ob[1]), Kokkos::Sum<Real>(ob[2]));
+  }, Kokkos::Sum<Real>(dp), Kokkos::Sum<Real>(dk));
   flu.dfl_dp[0] += dp;
   flu.dfl_dp[1] += dk;
-  if (!flu.dfl_pass) return;   // (dfloor_flux_pass = false: the momentum taken vanishes)
-#if MPI_PARALLEL_ENABLED
-  MPI_Allreduce(MPI_IN_PLACE, ob, 3, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
-#endif
-  p_ledger::Outflow(ob);
-  for (int c = 0; c < 4; ++c) {   // (g and rho of the donors into the ghosts)
-    if (c != 3 && c >= nc) continue;
-    auto &gc = flu.dfl_g[c];
-    flu.pbval_dfl->ExchangeNow(gc, flu.dfl_thc, 1);
-    if (pm->play != nullptr) pm->play->FillCC(gc, nullptr, -1, nullptr, 0, 1, false);
-  }
-  // the share a receiver of density d takes from a donor of density rd: it gets no faster
-  // than the donor was, so no light gas is driven by the held gas's momentum
-  auto share = [] KOKKOS_FUNCTION (const Real d, const Real rd) {return fmin(1.0, d/rd);};
-  // layered: the P a fine donor moves across an interface (per face area, the receiver's
-  // share on the fine side's ghost), summed onto the coarse face as FixFlux sums fluxes
-  Real drop = 0.0, dlay = 0.0;
-  LayerBV *lay = pm->play;
-  auto pl = flu.dfl_lay;
-  DvceArray2D<int> rl;
-  if (lay != nullptr) {
-    rl = lay->Roles();
-    Kokkos::parallel_reduce("dfl_lay_p", Kokkos::MDRangePolicy<Kokkos::Rank<3>>(
-                            DevExeSpace(), {0, ks, js}, {2*nmb, ke + 1, je + 1}),
-    KOKKOS_LAMBDA(const int ms, const int k, const int j, Real &sd) {
-      const int m = ms/2, s = ms - 2*m, ia = s ? ie : is;
-      if (rl(ms, 0) != 1) return;
-      const Real g = s ? fmax(g0(m,0,k,j,ia), 0.0) : fmin(g0(m,0,k,j,ia), 0.0);
-      const Real a = (g != 0.0) ? share(u0_(m,IDN,k,j,ia + 2*s - 1), g3(m,0,k,j,ia))
-                                : 0.0;
-      pl(m,1,k,j,ia + s) = a*g;
-      const auto &sz = size.d_view(m);
-      sd += (1.0 - a)*fabs(g)*af(m, 0, s, k, j, ia)*(mt ? 1.0 : sz.dx1*sz.dx2*sz.dx3);
-    }, Kokkos::Sum<Real>(dlay));
-    lay->FixFlux(pl, 1, 1);
-  }
-  const bool eg = flu.use_etotgrav, mag = !std::is_same<F, Hydro>::value;
-  auto pc0 = flu.phicc0;
-  DvceArray5D<Real> bc;   // (MHD: the cell field, MagEnergyCC)
-  if constexpr (!std::is_same<F, Hydro>::value) bc = flu.bcc0;
-  const int nji = nx2*nx1;
-  Kokkos::parallel_reduce("dfl_gin", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                          nmb*nx3*nji),
-  KOKKOS_LAMBDA(const int idx, Real &sd) {
-    const int m = idx/(nx3*nji), k = (idx/nji)%nx3 + ks, j = (idx/nx1)%nx2 + js;
-    const int i = idx%nx1 + is;
-    const auto &sz = size.d_view(m);
-    const Real vol0 = mt ? 1.0 : sz.dx1*sz.dx2*sz.dx3;   // (Cartesian: g per volume)
-    const Real d = u0_(m,IDN,k,j,i);
-    Real in[3] = {0.0, 0.0, 0.0};
-    for (int n = 0; n < nc; ++n) {
-      for (int s = 0; s < 2; ++s) {
-        const int x = (n == 0) ? i : ((n == 1) ? j : k);
-        const bool edge = x == ((n == 0) ? (s ? ie : is) : ((n == 1) ? (s ? je : js)
-                                                                     : (s ? ke : ks)));
-        const Real a = af(m, n, s, k, j, i);
-        if (n == 0 && edge && rl.extent_int(0) > 0 && rl(2*m + s, 0) == 2) {
-          in[0] += a*pl(m,1,k,j,i + s);   // (a coarse interface: the fine side's sum)
-          continue;
-        }
-        const BoundaryFlag fl = bcs.d_view(m, 2*n + s);
-        if (edge && fl != BoundaryFlag::block && fl != BoundaryFlag::periodic) continue;
-        const int o = 2*s - 1;   // the neighbour across the face, if its P points here
-        const int kn = k + o*(n == 2), jn = j + o*(n == 1), il = i + o*(n == 0);
-        const Real gn = ((n == 0) ? g0 : ((n == 1) ? g1 : g2))(m,0,kn,jn,il);
-        if (!(gn*o < 0.0)) continue;
-        const Real h = share(d, g3(m,0,kn,jn,il));
-        in[n] += h*a*gn;
-        sd += (1.0 - h)*a*fabs(gn)*vol0;
-      }
-    }
-    const Real iv = mt ? 1.0/vol(m,k,j,i) : 1.0;
-    // (the kinetic energy it adds at most 1e-2 of the cell's eint now, EintFromCons of
-    // u0 (not the stage-start w0): else scaled, the rest not moved, counted)
-    const Real dq[3] = {in[0]*iv, in[1]*iv, in[2]*iv};
-    Real a = 0.0, b = 0.0;
-    for (int n = 0; n < nc; ++n) {
-      a += 0.5*dq[n]*dq[n]/d;
-      b += u0_(m,IM1+n,k,j,i)*dq[n]/d;
-    }
-    const Real cap = 1.0e-2*fmax(EintFromCons(u0_, m, k, j, i, cs ? cosc(m,k,j) : 0.0, cs,
-                                 eg, eg ? pc0(m,k,j,i) : 0.0,
-                                 mag ? MagEnergyCC(bc, m, k, j, i) : 0.0), 0.0);
-    const Real s = (a + b <= cap) ? 1.0 : ((a > 0.0) ? fmin(fmax((-b + sqrt(fmax(b*b +
-                   4.0*a*cap, 0.0)))/(2.0*a), 0.0), 1.0) : 0.0);
-    if (s < 1.0) sd += (1.0 - s)*sqrt(2.0*a*d)/iv*vol0;
-    for (int n = 0; n < nc; ++n) u0_(m,IM1+n,k,j,i) += s*dq[n];
-  }, Kokkos::Sum<Real>(drop));
-  flu.dfl_dp[2] += drop + dlay;
 }
 
 }  // namespace
