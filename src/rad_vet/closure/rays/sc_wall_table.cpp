@@ -25,6 +25,10 @@
 //! wedge: a whole ring of the set enters by both walls).  What such readers take of a
 //! donor is counted in its column; ScWallFac's factor makes good the rest.
 //!
+//! A pair (q,r) may hold light where r is among the K nearest of q or q of r.  Whether
+//! amounts on these pairs can hold both sums is a question of flow (Short), asked before
+//! they are balanced: else the balance runs its 3000 rounds for nothing at every K.
+//!
 //!  called from: rays/sc_tables.cpp
 
 #include <math.h>
@@ -39,11 +43,94 @@ namespace radvet {
 
 namespace {
 
+constexpr double kHeld = 1.0e-11;   // the sums hold: the misfit over the class's light
+constexpr int kNear = 24;           // the largest K (a larger one until one is balanced)
+
 //! the amounts P(i, o) > 0 of one class, row by row
 struct Cls {
   std::vector<int> i, o;
   std::vector<double> p;
 };
+
+//! the share of tot that P's pairs cannot carry from the donors' sums co to the readers'
+//! wi: the rest of the largest flow (Dinic).  Over `no` donors the balance's misfit is at
+//! least Short/no
+double Short(const Cls &P, const std::vector<double> &wi, const std::vector<double> &co,
+             const double tot) {
+  // nodes: the donors, then the readers; ed: the pairs of each node
+  const int ni = wi.size(), no = co.size(), ne = P.p.size(), nv = no + ni;
+  const double eps = 1.0e-16*tot;
+  std::vector<double> wr(wi), cr(co), f(ne, 0.0);   // (left to fill, left to send, sent)
+  std::vector<int> h(nv + 1, 0), ed(2*ne), lv(nv), it(nv), l, path;
+  for (int q = 0; q < ne; ++q) {
+    ++h[P.o[q] + 1];
+    ++h[no + P.i[q] + 1];
+  }
+  for (int v = 0; v < nv; ++v) {h[v+1] += h[v];}
+  it.assign(h.begin(), h.end() - 1);
+  for (int q = 0; q < ne; ++q) {
+    ed[it[P.o[q]]++] = q;
+    ed[it[no + P.i[q]]++] = q;
+  }
+  auto far = [&](const int v, const int q) {return (v < no) ? no + P.i[q] : P.o[q];};
+  while (true) {
+    // levels from the donors with light left; a reader gives light back along its pairs
+    std::fill(lv.begin(), lv.end(), -1);
+    l.clear();
+    for (int o = 0; o < no; ++o) {
+      if (cr[o] > eps) {
+        lv[o] = 0;
+        l.push_back(o);
+      }
+    }
+    bool hit = false;
+    for (size_t a = 0; a < l.size(); ++a) {
+      const int v = l[a];
+      hit = hit || (v >= no && wr[v-no] > eps);
+      for (int c = h[v]; c < h[v+1]; ++c) {
+        const int u = far(v, ed[c]);
+        if (lv[u] >= 0 || (v >= no && !(f[ed[c]] > eps))) {continue;}
+        lv[u] = lv[v] + 1;
+        l.push_back(u);
+      }
+    }
+    if (!hit) {break;}
+    std::copy(h.begin(), h.end() - 1, it.begin());
+    for (int o = 0; o < no; ++o) {
+      int v = o;
+      path.clear();
+      while (cr[o] > eps) {
+        if (v >= no && wr[v-no] > eps) {   // a path: send what it carries, start again
+          double x = std::min(cr[o], wr[v-no]);
+          for (size_t t = 1; t < path.size(); t += 2) {x = std::min(x, f[path[t]]);}
+          for (size_t t = 0; t < path.size(); ++t) {f[path[t]] += (t & 1) ? -x : x;}
+          cr[o] -= x;
+          wr[v-no] -= x;
+          v = o;
+          path.clear();
+          continue;
+        }
+        for (; it[v] < h[v+1]; ++it[v]) {
+          const int q = ed[it[v]];
+          if (lv[far(v, q)] == lv[v] + 1 && (v < no || f[q] > eps)) {break;}
+        }
+        if (it[v] < h[v+1]) {
+          path.push_back(ed[it[v]]);
+          v = far(v, path.back());
+        } else if (path.empty()) {
+          break;
+        } else {
+          v = far(v, path.back());
+          path.pop_back();
+          ++it[v];
+        }
+      }
+    }
+  }
+  double s = 0.0;
+  for (int o = 0; o < no; ++o) {s += cr[o];}
+  return s/tot;
+}
 
 //! scale the columns of P to co and the rows to wi in turn, rows last; the worst
 //! column's misfit over tot = Sum wi
@@ -98,8 +185,9 @@ bool Prune(Cls &P, const std::vector<double> &wi, const std::vector<double> &co,
       Q.p.push_back(P.p[q]);
     }
     if (Q.p.size() == ne) {return false;}
+    if (Short(Q, wi, co, tot) > kHeld*2.0*co.size()) {return false;}
     const double e2 = Balance(Q, wi, co, tot);
-    if (!(e2 < 1.0e-11)) {return false;}
+    if (!(e2 < kHeld)) {return false;}
     P = Q;
     e = e2;
   }
@@ -112,7 +200,12 @@ bool Prune(Cls &P, const std::vector<double> &wi, const std::vector<double> &co,
 //! \brief the table of one wall point, at most nt donors per reader.  Start: 1/angle^2
 //! for the K nearest donors of each reader and the K nearest readers of each donor (ties
 //! included: the same at both walls of a wedge symmetric about its middle), K from 3 up
-//! until the sums hold with nt donors.
+//! until the sums hold with nt donors, at most kNear: the launch stars' walls take K = 3
+//! to 5 (bsg's up to 11), the suite's decks of 126 directions up to 19; what is not held
+//! at 12 misses as much at any larger K.  Where none holds (few readers, more donors than
+//! nt each can serve) the K whose nt largest amounts per reader miss the donors' sums
+//! least: by 1e-12 to 7e-2 of the class's light, where the 3 nearest donors miss them by
+//! 0.1 to 0.9; a.err says by how much.  The 3 nearest where no K can be balanced at all.
 
 void ScWallWeights(const std::vector<double> &d, const int n, const int nt,
                    ScWallJob &a) {
@@ -201,8 +294,35 @@ void ScWallWeights(const std::vector<double> &d, const int n, const int nt,
         an[i*no + o] = std::acos(std::max(std::min(m, 1.0), -1.0));
       }
     }
-    double e = 1.0;
-    for (int K = 3; ; ++K) {
+    // the nt largest amounts of each row, and the donor sums' misfit with the rows' sums
+    // made up again
+    auto rows = [&](const Cls &A, std::vector<std::vector<int>> &row) {
+      std::vector<double> sum(no, 0.0);
+      row.assign(ni, std::vector<int>());
+      for (size_t q = 0; q < A.p.size(); ++q) {
+        if (A.p[q] > 0.0) {row[A.i[q]].push_back(q);}
+      }
+      for (int i = 0; i < ni; ++i) {
+        std::vector<int> &l = row[i];
+        std::sort(l.begin(), l.end(), [&](const int p, const int q) {
+          return (A.p[p] != A.p[q]) ? (A.p[p] > A.p[q]) : (p < q);
+        });
+        if (static_cast<int>(l.size()) > nt) {l.resize(nt);}
+        double s = 0.0;
+        for (const int q : l) {s += A.p[q];}
+        for (const int q : l) {sum[A.o[q]] += A.p[q]*(wi[i]/s);}
+      }
+      double x = 0.0;
+      for (int o = 0; o < no; ++o) {x = std::max(x, std::fabs(sum[o] - co[o])/tot);}
+      return x;
+    };
+    std::vector<std::vector<int>> row;
+    double e = 1.0, eb = 1.0;
+    bool held = false;
+    Cls B;   // the best so far, where none holds
+    size_t last = 0;
+    for (int K = 3; last < static_cast<size_t>(ni)*no &&
+                    (K <= kNear || B.p.empty()); ++K) {
       std::vector<double> ri(ni), ro(no), t;
       for (int i = 0; i < ni; ++i) {
         t.assign(an.begin() + i*no, an.begin() + (i + 1)*no);
@@ -224,26 +344,36 @@ void ScWallWeights(const std::vector<double> &d, const int n, const int nt,
           P.p.push_back(wi[q/no]/(g*g));
         }
       }
+      if (P.p.size() == last) {continue;}   // (no new pair: as the K before)
+      last = P.p.size();
+      if (Short(P, wi, co, tot) > kHeld*2.0*no) {continue;}
       e = Balance(P, wi, co, tot);
-      if (e < 1.0e-11 && Prune(P, wi, co, tot, nt, e)) {break;}
-      if (K >= std::max(ni, no)) {break;}
-    }
-    // rows: the nt largest, their sum 1 (uniform light whatever the sums above)
-    std::vector<std::vector<int>> row(ni);
-    for (size_t q = 0; q < P.p.size(); ++q) {
-      if (P.p[q] > 0.0) {row[P.i[q]].push_back(q);}
-    }
-    for (int i = 0; i < ni; ++i) {
-      std::vector<int> &l = row[i];
-      std::sort(l.begin(), l.end(), [&](const int p, const int q) {
-        return (P.p[p] != P.p[q]) ? (P.p[p] > P.p[q]) : (p < q);
-      });
-      if (static_cast<int>(l.size()) > nt) {
-        double s = 0.0;
-        for (size_t t = nt; t < l.size(); ++t) {s += P.p[l[t]];}
-        e = std::max(e, s/tot);
-        l.resize(nt);
+      if (!(e < kHeld)) {continue;}
+      held = Prune(P, wi, co, tot, nt, e);
+      if (held) {break;}
+      // (by a margin: the two walls of a symmetric wedge differ by round-off)
+      const double x = rows(P, row);
+      if (x < 0.9*eb) {
+        eb = x;
+        B = P;
       }
+    }
+    if (!held) {
+      e = eb;
+      P = B;
+      for (int i = 0; i < ni && B.p.empty(); ++i) {   // (none could be balanced)
+        const int q = I[i];
+        a.on[q] = 1;
+        for (int t = 0; t < nt; ++t) {
+          a.r[q*nt + t] = a.r3[3*q + ((t < 3) ? t : 0)];
+          a.w[q*nt + t] = (t < 3) ? a.w3[3*q+t] : 0.0;
+        }
+      }
+    }
+    rows(P, row);
+    // rows: their sum 1 (uniform light whatever the sums above)
+    for (int i = 0; i < ni; ++i) {
+      const std::vector<int> &l = row[i];
       double s = 0.0;
       for (const int q : l) {s += P.p[q];}
       if (!(s > 0.0)) {continue;}

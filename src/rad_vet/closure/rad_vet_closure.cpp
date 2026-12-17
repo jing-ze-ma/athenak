@@ -27,6 +27,7 @@
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 #include "rad_vet/closure/rad_vet_moments.hpp"
 #include "rad_vet/closure/rays/sc_segment.hpp"
+#include "rad_vet/closure/rays/sc_wall_table.hpp"
 #include "utils/deep_copy_across.hpp"
 #include "utils/imex_sdirk2.hpp"
 #include "utils/repro_sum.hpp"
@@ -796,7 +797,10 @@ Real RadiationVet::RedoMix(const Real sc[]) {
 //! below 1e-3 from one step size to the next, the constant of the time error would jump
 
 bool RadiationVet::ClosureRedo() {
-  if (!cln_redo_c.is_allocated() || cln_redo_n < 0) return false;
+  if (!cln_redo_c.is_allocated() || cln_redo_n < 0) {
+    g_vgd_wkept = ScWallKept();
+    return false;
+  }
   if (cln_redo_n == 0) {
     vgd_td0h = Kokkos::create_mirror(HostMemSpace(), vgd_tds);
     Kokkos::deep_copy(vgd_td0h, vgd_tds);
@@ -898,6 +902,7 @@ bool RadiationVet::ClosureRedo() {
     cln_redo_c = HistArr5D();
     cln_redo_o = cln_redo_r = decltype(cln_redo_r)();
     cln_redo_n = -2;   // HrTdAccept done
+    g_vgd_wkept = ScWallKept();
     vgd_td0h = RayArr5D::HostMirror();
     vgd_td0m = DvceArray1D<int>();
     return false;

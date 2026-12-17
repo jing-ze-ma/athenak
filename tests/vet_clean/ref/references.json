@@ -266,6 +266,8 @@
   "equal": {"warnings": 0}
  },
  "ray_mirror": {
+  "_float": "float rays: mirror images to the rounding of the stored rays, 2^-32 of E, and what it makes of the momentum: measured d 2.6e-11, p 5.0e-10 (7.0e-10 on c92111fd6); double 1e-15 and 5e-14 keep 1e-11",
+  "max_float": {"d": 2.4e-10, "p": 2e-9},
   "_about": "mirror images stay alike where a ray is tangent at a cell centre or its foot lies on a row next to a 10 times denser one",
   "max": {"d": 1e-11, "p": 1e-11},
   "equal": {"warnings": 0}
@@ -701,6 +703,8 @@
   }
  },
  "mhd_geneos": {
+  "_float": "float rays: the layouts agree to one rounding of the stored rays, 2^-32 = 2.3e-10 of the largest E (as ray_foot_geo): measured 2.63e-10 on 5370bf382, 8f4ea1606 and 48cba3922; double 8.9e-14 keeps 1e-12",
+  "max_float": {"cs_layout": 4e-10},
   "equal": {
    "cs_ranks": 0.0,
    "cs_restart": 0.0,
@@ -845,12 +849,12 @@
   "min": {"mhd_cs_moved": 1e-06, "mhd_sp_moved": 1e-06}
  },
  "ray_foot": {
-  "_about": "ray_foot = overlap: light per shell and direction, I >= 0, the closed shell's books, ranks and restart bitwise, uniform light, theta walls (mirror, vacuum); warnings 1: walls_vacuum reaches the first-step closure redo cap (20) at d 2.5e-3, in base too with a digit-identical d sequence (silent before ClosureRedo's CLEAN WARNING, 0c98aac5e)",
+  "_about": "ray_foot = overlap: light per shell and direction, I >= 0, the closed shell's books, ranks and restart bitwise, uniform light, theta walls (mirror, vacuum); warnings 0 (1 until 12-17: walls_vacuum ran into the first step's cap of 20 redos; since a11c47597, which mixes the closures where the redos overshoot, it settles at the 8th, change 6.5e-4)",
   "max": {"light": 1e-13, "dE": 1e-12, "dM": 1e-12, "dLz": 1e-12, "uniform": 1e-12,
           "walls_mirror": 1e-13, "walls_vacuum": 1e-13,
           "walls_dE": 1e-12, "walls_dM": 1e-12},
   "equal": {"neg": 0.0, "ranks": 0.0, "restart": 0.0, "full": 129024,
-            "any": 0.0, "poles": 0.0, "warnings": 1}
+            "any": 0.0, "poles": 0.0, "warnings": 0}
  },
  "ray_foot_layers": {
   "_about": "ray_foot = overlap on layers 2:1:2: light per shell and direction, at the interfaces too, every interface donor in full, I >= 0, ranks and restart bitwise, uniform light",
@@ -907,6 +911,8 @@
   }
  },
  "wedge_sym": {
+  "_float": "float rays, the turning set carries their rounding on: fth_rot 8.1e-9 (8f4ea1606), 1.11e-8 (48cba3922); double 6.1e-9 keeps 1e-8; the fixed sets' numbers stay below 1e-8 with either",
+  "max_float": {"fth_rot": 3e-8},
   "_about": "fphi = max over the dumps of cycles 0 .. 8 (output1/dcycle = 1) of |sum F_phi| / sum |F_r| on the 20 deg (exact), 3.7 and 7.3 deg (vet_gd_wall_sym) wedges; fphi_ng = max of the net-to-gross |sum F_phi| / sum |F_phi| (independent of the F_r scale); fth, fth_ng = the same of F_theta on the theta-periodic 20 deg shell with vet_gd_theta_seam_sym (1.1e-5 before the seam image of the theta-periodic ghost rows, CleanSeamImage); fth_rot, fth_rot_ng = the same on the 30 deg theta-periodic wedge with GL 11 x 12 turning about z (EMA ring, cross-fade); rot_fatal = 1: GL 10 x 12 staggered (no equatorial mirror) stops with the mirror FATAL. The max over cycles, not the last dump: one sample swings with the solver settings. TRUNK LEVEL (11e0988d1, WEDGESTAT 12-07): fphi max 1.1e-10 (default keys), 1.6e-10 (newton_closure_budget = newton_maxnorm = false), 5.5e-9 (solver_mg_levels = 1); fth <= 3.5e-13; fth_rot <= 6.3e-10; fphi_ng <= 3.8e-8 / 6.4e-9 / 2.9e-7; fth_rot_ng <= 6.4e-9. Real breaks above the bars: the pre-41e3f6d98 C3 (TD I^n) w3.7 fphi 1.8e-8, fphi_ng 2.0e-6; C3 + hrflux_pass0_terr = 1 fth_rot 7.8e-6, fphi 4.2e-7",
   "max": {
    "fphi": 1e-08,
@@ -1097,7 +1103,7 @@
    "arena": 1
   }
  },
- "star_smoke": {"_about": "re-pinned 12-16 on rc6 (e4eff16aa, double) for the reference force at the middle of the step (2e0279114: dev 3.05e-4 against the history before, towards the dt/16 answer, epl 38744) and stage 2's closure line (75e7036a9: 3.15e-4 in all); before: re-pinned 12-16 for the closed wall cell's new slope (hydro/wall_wb_onesided, on by default: e57cd3ad2, then 96cd2dd8e: the mean of the two views of the deviation gradient, second order in the wall cell), an intended change: against the 12-15 history dev 3.15e-3 (1-KE), of which e57cd3ad2 2.42e-3; with the key off 225493b88, 12fca749f and 96cd2dd8e are bitwise, so nothing else moved it; 12fca749f is still at 3.4e-5; star_wave L_bot 2.52e-3 -> 2.59e-3 (bound kept), L_mid and L_intE unchanged (epl 37816, 37828); before: re-pinned 12-15 on fixold-a for advect_cross_face = true (USER option 1; FIXA epl fb3): against the 12-13 history dev 0.0158 (L_intE); with a15f8f821's cross 0.527 (L_bot; star_wave L_bot 0.099 there, 2.5e-3 now, 2.25e-3 before a15); before: this path's own stored history ref/star_smoke.user.hst / .hydro.hst (re-pinned 12-13 on c6-int2 7220a1fbb for the stars' recipe (CLEAN6, USER: tests run the recipe): advect_face = hydro and face_average = depth (no old names) replace mean + harmonic/mean; measured against the old history: hydro alone dev 0.318 (L_bot; star_wave: mean is 9e-2 off the 1024 x 32 x 32 answer in L_bot, hydro 2.2e-3), depth alone 0.0143 (3-KE); before: re-pinned 12-13 on c6-int 37366dc64 (ray_foot = overlap, closure_c1_line = true, the task C history columns): the overlap foot moves L_top by 2.6 % already at t = 0 (corners 7.27e40, overlap 7.46e40); by resolution (smooth seed, dt 164) the overlap foot changes less than corners, 0.91x for 2x lateral and 0.74x for 2x radial, and the foot difference (0.4-2.4 %) is below the deck's own resolution error (2-11 %), so this bound guards the scheme against change, not accuracy (star_wave does); advect_face key_fofc re-pinned with it, 0.01059 (corners) -> 0.0114; before: re-pinned for the extrapolated stop only from the third Newton pass on: against a solve at newton_conv_max 1e-11 the old history was off by 4.2e-4 (L_bot), this one by 1.7e-5, every compared column; before: re-pinned for AreaStream off on spherical-polar r faces: the thin zone's E drops by ~dr/r, L_top dev 3.3e-3 against the closure-line history; before: re-pinned 12-09 for the closure line (stage 1 on the line of the last two sets, stage 2 undamped, one realisable weight for the mesh; PHYSTIME): it moves this history by 8.98e-05 (L_intE), Orion 254118; before: re-pinned 12-07 for the fresh start's closure redo and newton_conv_max 1e-7: the redone first step moves it by 1.67e-2 (L_intE), Orion 253250, LSTEP; before: vet-hrflux-c4 c64d362eb, CPU, hrflux + hrflux_rays_td = true; bitwise on 3 OpenMP threads and in the suite, Orion 252921 / 252925; re-pinned for c4's hrflux_pass_contract default: it moves this history by 8.6e-4 (L_intE) against C3's, less than the CFL-step time error, which C with and without the contract share: from row 7 against C's dt/8 run L_intE 1.28e-3 vs 1.29e-3, L_bot 5.46e-3 vs 5.40e-3, L_top 3.41e-5 vs 3.39e-5; INTEGC4); bound 2e-4 over 20 cycles against the stored history; dev_dt8: force_reference_work_stiff on vs off at a fixed dt/8 over the same span. L_intE replaces L_int (run_tests.py star_dev): hrflux's face F f0x1 is the energy flux Phi (hrflux_face_f), the trunk's the face momentum, which is 3 % above its own Phi at row 20 and 2.1x at dt/32, t = 10 (L_intE agrees with the trunk's to 1e-4 from row 7). Against the trunk's history the path differs by its scheme (L_bot 1.5e-2, 2-KE 1.1e-2, at dt/8 too), less than the trunk's own CFL-step time error (L_bot 3.2e-2, 1-KE 1.9e-2), so the trunk's history cannot rank it (FIXACC 12-07)", "max": {"dev": 0.0002}, "equal": {"warnings": 0}},
+ "star_smoke": {"_about": "re-pinned 12-17 on walltab (48cba3922 writes the same two files, double), every src commit since 7741d4d25 run on this deck (obs 643590), dev by commit against the one before: c88991057 (luminosities are the step's energy, no longer the last stage's flux) 0.21 L_intE, 1.6e-2 L_midE, 2.1e-3 L_bot, every other column bitwise; the deck's merge_lat_one = true (8812ddf34) 4.4e-3 3-KE, 3.0e-3 L_intE; 6d76de105 (a redo starts from the steady start's I^0) 2.2e-3 L_intE, 1.3e-3 L_top; 3cc2b1e1a to b5c67d689 (wb_level's reference in the redone first step; 3.4e-2 and back) about 2e-3 1-KE and L_intE; dbe01678d 2.2e-4 KE; all others below 7e-5; before: re-pinned 12-16 on rc6 (e4eff16aa, double) for the reference force at the middle of the step (2e0279114: dev 3.05e-4 against the history before, towards the dt/16 answer, epl 38744) and stage 2's closure line (75e7036a9: 3.15e-4 in all); before: re-pinned 12-16 for the closed wall cell's new slope (hydro/wall_wb_onesided, on by default: e57cd3ad2, then 96cd2dd8e: the mean of the two views of the deviation gradient, second order in the wall cell), an intended change: against the 12-15 history dev 3.15e-3 (1-KE), of which e57cd3ad2 2.42e-3; with the key off 225493b88, 12fca749f and 96cd2dd8e are bitwise, so nothing else moved it; 12fca749f is still at 3.4e-5; star_wave L_bot 2.52e-3 -> 2.59e-3 (bound kept), L_mid and L_intE unchanged (epl 37816, 37828); before: re-pinned 12-15 on fixold-a for advect_cross_face = true (USER option 1; FIXA epl fb3): against the 12-13 history dev 0.0158 (L_intE); with a15f8f821's cross 0.527 (L_bot; star_wave L_bot 0.099 there, 2.5e-3 now, 2.25e-3 before a15); before: this path's own stored history ref/star_smoke.user.hst / .hydro.hst (re-pinned 12-13 on c6-int2 7220a1fbb for the stars' recipe (CLEAN6, USER: tests run the recipe): advect_face = hydro and face_average = depth (no old names) replace mean + harmonic/mean; measured against the old history: hydro alone dev 0.318 (L_bot; star_wave: mean is 9e-2 off the 1024 x 32 x 32 answer in L_bot, hydro 2.2e-3), depth alone 0.0143 (3-KE); before: re-pinned 12-13 on c6-int 37366dc64 (ray_foot = overlap, closure_c1_line = true, the task C history columns): the overlap foot moves L_top by 2.6 % already at t = 0 (corners 7.27e40, overlap 7.46e40); by resolution (smooth seed, dt 164) the overlap foot changes less than corners, 0.91x for 2x lateral and 0.74x for 2x radial, and the foot difference (0.4-2.4 %) is below the deck's own resolution error (2-11 %), so this bound guards the scheme against change, not accuracy (star_wave does); advect_face key_fofc re-pinned with it, 0.01059 (corners) -> 0.0114; before: re-pinned for the extrapolated stop only from the third Newton pass on: against a solve at newton_conv_max 1e-11 the old history was off by 4.2e-4 (L_bot), this one by 1.7e-5, every compared column; before: re-pinned for AreaStream off on spherical-polar r faces: the thin zone's E drops by ~dr/r, L_top dev 3.3e-3 against the closure-line history; before: re-pinned 12-09 for the closure line (stage 1 on the line of the last two sets, stage 2 undamped, one realisable weight for the mesh; PHYSTIME): it moves this history by 8.98e-05 (L_intE), Orion 254118; before: re-pinned 12-07 for the fresh start's closure redo and newton_conv_max 1e-7: the redone first step moves it by 1.67e-2 (L_intE), Orion 253250, LSTEP; before: vet-hrflux-c4 c64d362eb, CPU, hrflux + hrflux_rays_td = true; bitwise on 3 OpenMP threads and in the suite, Orion 252921 / 252925; re-pinned for c4's hrflux_pass_contract default: it moves this history by 8.6e-4 (L_intE) against C3's, less than the CFL-step time error, which C with and without the contract share: from row 7 against C's dt/8 run L_intE 1.28e-3 vs 1.29e-3, L_bot 5.46e-3 vs 5.40e-3, L_top 3.41e-5 vs 3.39e-5; INTEGC4); bound 2e-4 over 20 cycles against the stored history; dev_dt8: force_reference_work_stiff on vs off at a fixed dt/8 over the same span. L_intE replaces L_int (run_tests.py star_dev): hrflux's face F f0x1 is the energy flux Phi (hrflux_face_f), the trunk's the face momentum, which is 3 % above its own Phi at row 20 and 2.1x at dt/32, t = 10 (L_intE agrees with the trunk's to 1e-4 from row 7). Against the trunk's history the path differs by its scheme (L_bot 1.5e-2, 2-KE 1.1e-2, at dt/8 too), less than the trunk's own CFL-step time error (L_bot 3.2e-2, 1-KE 1.9e-2), so the trunk's history cannot rank it (FIXACC 12-07)", "max": {"dev": 0.0002}, "equal": {"warnings": 0}},
 
  "star_wave": {
   "_about": "distance to the answer of 1024 x 32 x 32 cells (dt 41 s), both keys, A100, 12-09. Measured on 256 x 8 x 8: L_bot 2.2e-3, L_mid 4.4e-4, L_intE 4.9e-4; 512: 1.2e-3, 8.3e-5, 1.1e-4. advect_face = mean: L_bot 9e-2; harmonic face opacity: L_mid 1.4e-3, L_intE 2.3e-3. The two forms' difference falls 3.6 and 4.2 (L_bot), 4.0 and 4.0 (L_mid, L_intE) per doubling, so the answer does not depend on the form",
@@ -1859,7 +1865,7 @@
   }
  },
  "order_thin_shell": {
-  "_known": "RED by a hair, known (12-17): with face_flux_share = flux the last pair of F_r with a flux has order 1.88 (cells: 1.92) at the same error, 3.5e-7 against 3.4e-7. The bound stays","_about": "second order in time in thin gas at c dt/dr 64 ... 8. Measured, double: E 2.21 2.09; with a real flux through gas of fixed temperature F_r 1.91 1.92 (0.87 0.87 before the cures of 12-16: advect_cross_share, face_flux_bound), E 2.0 1.6 at errors of 1.5e-6 ... 1.2e-7: its size is bounded, not its order",
+  "_known": "RED by a hair, known (12-17): with face_flux_share = flux the last pair of F_r with a flux has order 1.88 (cells: 1.92) at the same error, 3.5e-7 against 3.4e-7, and with vet_gd_wall_flux = true, the default since, 1.79 at 4.4e-7, the same in float and double. The bound stays","_about": "second order in time in thin gas at c dt/dr 64 ... 8. Measured, double: E 2.21 2.09; with a real flux through gas of fixed temperature F_r 1.91 1.92 (0.87 0.87 before the cures of 12-16: advect_cross_share, face_flux_bound), E 2.0 1.6 at errors of 1.5e-6 ... 1.2e-7: its size is bounded, not its order",
   "min": {"order_E": 1.9, "order_F_flux": 1.9},
   "max": {"err_E_flux": 2.5e-06, "err_F_flux": 7.0e-06},
   "near": {"err_E": [5.19e-07, 0.1]}},
@@ -1987,6 +1993,8 @@
   }
  },
  "geo_exact_sp": {
+  "_float": "float rays: uniform light to one rounding of the stored rays, 2^-32 of E: measured 4.85e-11; double 3e-15 keeps 1e-12",
+  "max_float": {"uniform_F": 2.4e-10},
   "_about": "light with an exact answer: uniform light to round-off; the dilution of a bright sphere within 5 % in E (measured 2.6 - 3.3 % on sum13), 1 % in F (0.3 - 0.5 %); the spreads over the sphere are the ray set's, reported (E 0.11 spf, 0.4 sp and cs), as are uniform_J, J_vac, J_spread in builds that write the rays' J here",
   "max": {
    "uniform_E": 1e-12,
@@ -1999,6 +2007,8 @@
   }
  },
  "geo_exact_spf": {
+  "_float": "float rays: uniform light to one rounding of the stored rays, 2^-32 of E: measured 3.39e-11; double 3e-15 keeps 1e-12",
+  "max_float": {"uniform_F": 2.4e-10},
   "_about": "light with an exact answer: uniform light to round-off; the dilution of a bright sphere within 5 % in E (measured 2.6 - 3.3 % on sum13), 1 % in F (0.3 - 0.5 %); the spreads over the sphere are the ray set's, reported (E 0.11 spf, 0.4 sp and cs), as are uniform_J, J_vac, J_spread in builds that write the rays' J here",
   "max": {
    "uniform_E": 1e-12,

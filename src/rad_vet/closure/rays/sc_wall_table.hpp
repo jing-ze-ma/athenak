@@ -9,6 +9,7 @@
 //! \brief curved-mesh rays: the weights of a wall whose image turns the directions
 
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -29,6 +30,16 @@ struct ScWallJob {
   std::vector<char> on;   // (n): the row is made (else: the 3 nearest, as before)
   double err = 0.0;       // the worst donor sum's misfit over the light of its class
 };
+
+//! the wall points made in a fresh start's first step: its redos (ClosureRedo) put the
+//! tables' state back and make them again for the same directions d.  Not in the
+//! dt_retry checkpoint; dropped once the step stands
+struct ScWallKept {
+  std::vector<double> d;
+  std::map<std::string, int> key;   // (the wall point, its turn and branches: ScWallFlux)
+  std::vector<ScWallJob> job;       // (r, w, on and err alone)
+};
+extern ScWallKept g_vgd_wkept;
 
 void ScWallWeights(const std::vector<double> &d, const int n, const int nt, ScWallJob &a);
 

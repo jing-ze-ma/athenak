@@ -642,7 +642,8 @@ def t_layer_spin(c, add=None):
     above it (v3_ratio; the cell F rows' force, no interface cell kicked); 5 cycles + a
     restart bitwise (maxdiff_restart); no CLEAN WARNING."""
     o = {'hydro/merge_lat_rc': None, 'hydro/merge_lat_f': None,
-         'hydro/merge_lat_diag': None, 'problem/star_ic_profile_seed_group': 'false',
+         'hydro/merge_lat_diag': None, 'hydro/merge_lat_one': None,
+         'problem/star_ic_profile_seed_group': 'false',
          'mesh/layer_f': '2:1:2', 'mesh/layer_rows': '1:2:1',
          'mesh/layer_x1': '2.43495e12:4.52205e12', 'meshblock/nx1': 64,
          'meshblock/nx2': 4, 'meshblock/nx3': 4, 'mesh/layout_tile': 4,
@@ -4018,7 +4019,8 @@ STAR_COLS = {'hydro': ('mass', 'tot-E', '1-KE', '2-KE', '3-KE'),
 
 
 def star_run(c, sub, over, ranks=1, restart=None, g='sp'):
-    """star_small (sp), or the reduced RSG deck on the cubed sphere, 6 ranks (cs)"""
+    """star_small (sp), or the reduced RSG deck on the cubed sphere, 6 ranks (cs).  A
+    star's wall tables must hold their donor sums (vett.WALLS)"""
     d = os.path.join(c.dir, sub)
     os.makedirs(d, exist_ok=True)
     if not os.path.exists(os.path.join(d, 'star3d_data')):
@@ -4027,8 +4029,11 @@ def star_run(c, sub, over, ranks=1, restart=None, g='sp'):
     try:
         deck = 'star_small.athinput' if g == 'sp' else os.path.abspath(
             os.path.join(STAR_DATA, '..', 'star3d_cs_small.athinput'))
-        return c.run('' if restart else deck, sub, over, ranks=6 if g == 'cs' else ranks,
-                     restart=restart, env_add={'GPU_MAX_HW_QUEUES': '2'})
+        r = c.run('' if restart else deck, sub, over, ranks=6 if g == 'cs' else ranks,
+                  restart=restart, env_add={'GPU_MAX_HW_QUEUES': '2'})
+        if vett.WALLS in open(os.path.join(r, 'run.log')).read():
+            raise RuntimeError('%s: %s' % (sub, vett.WALLS))
+        return r
     finally:
         c.exe = exe
 
