@@ -78,6 +78,22 @@ bool CSConstAccelOffRadial(ParameterInput *pin, const std::string &blk) {
           pin->GetInteger(blk, "const_accel_dir") != 1);
 }
 
+//! the q in [lo, hi] with f(q) = t, f increasing: bisection on log q (the ratio of the
+//! geometric radial heads)
+
+template <typename F>
+Real LogBisect(const F &f, const Real t, Real lo, Real hi) {
+  for (int it = 0; it < 200; ++it) {
+    const Real q = std::sqrt(lo*hi);
+    if (f(q) > t) {
+      hi = q;
+    } else {
+      lo = q;
+    }
+  }
+  return std::sqrt(lo*hi);
+}
+
 }  // namespace
 
 // <mesh>/cs_vertex_cc_perturb diagnostic (read by bvals_cc.cpp): the cell-centred
@@ -404,16 +420,7 @@ Mesh::Mesh(ParameterInput *pin) :
         return (lq == 0.0) ? 1.0/nh
             : -std::expm1(lq)*std::exp((nh-1)*lq)/(-std::expm1(nh*lq));
       };
-      Real lo = 1.0e-3, hi = 1.0e3;
-      for (int it = 0; it < 200; ++it) {
-        const Real mq = std::sqrt(lo*hi);
-        if (topf(mq) > tgt) {
-          hi = mq;
-        } else {
-          lo = mq;
-        }
-      }
-      const Real q = std::sqrt(lo*hi);
+      const Real q = LogBisect(topf, tgt, 1.0e-3, 1.0e3);
       Real *chd = fStretchRPoly + NSTRETCH_R_HEAD_OFF;
       chd[0] = static_cast<Real>(nh)/static_cast<Real>(nx1);
       chd[1] = static_cast<Real>(nx1)/static_cast<Real>(nin);
@@ -520,22 +527,14 @@ Mesh::Mesh(ParameterInput *pin) :
     auto dep = [nh, dr0](Real q) {
       return (q == 1.0) ? dr0*nh : dr0*q*std::expm1(nh*std::log(q))/(q - 1.0);
     };
-    Real lo = 1.0e-2, hi = 1.0e2;
+    const Real lo = 1.0e-2, hi = 1.0e2;
     if (!(dep(lo) < dh && dep(hi) > dh)) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
                 << std::endl << "mesh/x1_head_d: no ratio in [0.01, 100] gives it"
                 << std::endl;
       std::exit(EXIT_FAILURE);
     }
-    for (int it = 0; it < 200; ++it) {
-      const Real mq = std::sqrt(lo*hi);
-      if (dep(mq) > dh) {
-        hi = mq;
-      } else {
-        lo = mq;
-      }
-    }
-    const Real q = std::sqrt(lo*hi);
+    const Real q = LogBisect(dep, dh, lo, hi);
     Real *xh = fStretchRPoly + NSTRETCH_R_XHEAD_OFF;
     xh[0] = static_cast<Real>(nh);
     xh[1] = x1a;
