@@ -22,8 +22,6 @@ namespace radvet {
 //! S = s + sum_a [d_a q_a + b_a (1/12 - q_a^2)], q_a in [-1/2, 1/2]
 struct ScStripCell {
   Real c, s, x, j, k, bx = 0.0, bj = 0.0, bk = 0.0;
-  Real q = 0.0, g = 0.0, gx = 0.0, gj = 0.0, gk = 0.0;   // 1/(c dt), the old light's line
-  Real r = 0.0;   // or the time term itself, light per length, one for all strips
 };
 
 //! a neighbour of a cell across one face: its source, the distance of the two centres,
@@ -81,53 +79,46 @@ Real ScStripLow(const Real d, const Real b) {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn ScStripSeg
-//! \brief I through length l of extinction chi (h = chi l), S(x) = a + (b - a) x + c x (1
-//! - x) along it, and the time term q (g - mean I), q = 1/(c dt), g the old light there:
-//! spread evenly over the length, so that what leaves belongs to the NEW mean and the
-//! scheme in time keeps its order (from the old light's own line the operator changes
-//! with dt: first order, or worse, at a fixed grid).  mean: the mean of I: I_in - I_out =
-//! h (mean - mean S) + q l (mean - g) to round-off.  Light that would leave below 0
-//! (steps under half a cell) leaves as 0, the mean from the same balance.  Or kl, light added
-//! evenly along the length, the same rate for all strips of a cell (steady light: 0): at
-//! most as much taken as there is; kl returns what was, re the mean's response to kl = 1
+//! \struct ScStripSeg
+//! \brief light through depth h: the weights, all >= 0, of what comes in and of a source
+//! that is linear, or x (1 - x), along it, in what leaves (Out) and in the mean (Mean):
+//! I_in - I_out = h (mean I - mean S) - added light, to round-off
 
-KOKKOS_INLINE_FUNCTION
-Real ScStripSeg(const Real h, const Real ql, const Real g, const Real iv, const Real a,
-                const Real b, const Real c, Real &mean, Real &kl, Real &re) {
-  // e^-h, (1 - e)/h, (1 - w0)/h, 1/2 - w1; int x (1 - x) e^(-h (1 - x)) dx
-  Real e, w0, w1, b1, w2;
-  if (h < 0.3) {
-    b1 = h*(1.0/6.0 - h*(1.0/24.0 - h*(1.0/120.0 - h*(1.0/720.0 - h*(1.0/5040.0 -
-         h*(1.0/40320.0 - h/362880.0))))));
-    w1 = 0.5 - b1;
-    w0 = 1.0 - h*w1;
-    e = 1.0 - h*w0;
-    w2 = 1.0/6.0 - h*(1.0/12.0 - h*(1.0/40.0 - h*(1.0/180.0 - h*(1.0/1008.0 -
-         h*(1.0/6720.0 - h/51840.0)))));
-  } else {
-    e = exp(-h);
-    w0 = (1.0 - e)/h;
-    w1 = (1.0 - w0)/h;
-    b1 = 0.5 - w1;
-    w2 = ((1.0 + e) - 2.0*w0)/(h*h);
+struct ScStripSeg {
+  // e^-h, (1 - e)/h, (1 - w0)/h, (1/2 - w1)/h; w2 of x (1 - x)
+  Real h, e, w0, w1, b, w2;
+  KOKKOS_INLINE_FUNCTION
+  explicit ScStripSeg(const Real hh) : h(hh) {
+    if (h < 0.3) {
+      b = 1.0/6.0 - h*(1.0/24.0 - h*(1.0/120.0 - h*(1.0/720.0 - h*(1.0/5040.0 -
+          h*(1.0/40320.0 - h/362880.0)))));
+      w1 = 0.5 - h*b;
+      w0 = 1.0 - h*w1;
+      e = 1.0 - h*w0;
+      w2 = 1.0/6.0 - h*(1.0/12.0 - h*(1.0/40.0 - h*(1.0/180.0 - h*(1.0/1008.0 -
+           h*(1.0/6720.0 - h/51840.0)))));
+    } else {
+      e = exp(-h);
+      w0 = (1.0 - e)/h;
+      w1 = (1.0 - w0)/h;
+      b = (0.5 - w1)/h;
+      w2 = ((1.0 + e) - 2.0*w0)/(h*h);
+    }
   }
-  mean = iv*w0 + a*fmax(0.5 - w0 + w1, 0.0) + b*b1 + c*(1.0/6.0 - w2);
-  const Real o = iv*e + h*(a*fmax(w0 - w1, 0.0) + b*w1 + c*w2);
-  re = w1;
-  if (!(ql > 0.0)) {
-    kl = fmax(kl, -o/w0);
-    mean += kl*w1;
-    return ScPos(o + kl*w0);
+  // S from p to q with the bend c; light added along the length, from a to z per length x
+  // length
+  KOKKOS_INLINE_FUNCTION
+  Real Out(const Real iv, const Real p, const Real q, const Real c, const Real a,
+           const Real z) const {
+    return iv*e + (h*p + a)*fmax(w0 - w1, 0.0) + (h*q + z)*w1 + h*c*w2;
   }
-  const Real k = ql*(g - mean)/(1.0 + ql*w1);   // (the time term over the length)
-  if (o + k*w0 < 0.0) {
-    mean = g + o/(w0*ql);
-    return 0.0;
+  KOKKOS_INLINE_FUNCTION
+  Real Mean(const Real iv, const Real p, const Real q, const Real c, const Real a,
+            const Real z) const {
+    return iv*w0 + (h*p + a)*fmax(0.5 - b*(1.0 + h), 0.0) + (h*q + z)*b +
+           c*(1.0/6.0 - w2);
   }
-  mean += k*w1;
-  return o + k*w0;
-}
+};
 
 //! a strip's path through a shell, t from 0 to 1 over its length len: fj, fk the side
 //! cells it crosses (index steps, as a straight line in the indices); its place along x1
@@ -139,18 +130,27 @@ struct ScStripPath {
 //! a strip on its way: light i (per unit area of the strip), the share w of the reader's
 //! cell that it fills, in cell (k, j) after qk, qj of its mk, mj side faces, the share t
 //! of its path g behind it; it came in at (y, z) in [0, 1]^2 of cell (k0, j0)'s x1 face
+//! kn: the time term's rate (light per length) at its near end; r: what a rate that grows
+//! from 0 to 1 along the path adds to its light
 struct ScStripRay {
-  Real i, w, y, z, t;
+  Real i, w, y, z, t, i0, kn = 0.0, r = 0.0;
   int k, j, k0, j0, qk, qj, mk, mj, g;
   bool on;
   //! from cell (k, j) to the far face's cell nk, nj cells on, on path number gv
   KOKKOS_INLINE_FUNCTION
   void Set(const Real iv, const Real wv, const Real yv, const Real zv, const int kv,
            const int jv, const int nk, const int nj, const int gv = 0) {
-    i = iv, w = wv, y = yv, z = zv, t = 0.0;
+    i = i0 = iv, w = wv, y = yv, z = zv, t = 0.0;
     k = k0 = kv, j = j0 = jv, qk = qj = 0, g = gv;
     mk = (nk > 0) ? nk : -nk, mj = (nj > 0) ? nj : -nj;
     sk = (nk > 0) ? 1 : -1, sj = (nj > 0) ? 1 : -1;
+    on = true;
+  }
+  // back to its start
+  KOKKOS_INLINE_FUNCTION
+  void Again() {
+    i = i0, t = 0.0;
+    k = k0, j = j0, qk = qj = 0;
     on = true;
   }
   int sk, sj;   // the sense of its steps
@@ -158,15 +158,14 @@ struct ScStripRay {
 
 //----------------------------------------------------------------------------------------
 //! \fn ScStripWalk
-//! \brief the n strips a that end in one cell of the far x1 face, through the shell in
-//! step: each cell that they cross is read and booked once, their lights stay apart; on
-//! return a[].i is the light at the far face.  path: their paths (a[].g).  cell(k, j):
-//! ScStripCell; mean(k, j, I, l, t, r): the strips' light in cell (k, j), the sum of w x
-//! length x mean I, of w x length, of w x the light added by the cell's rate, of w x
-//! length^2 x the mean's response to it; side(a, g, k, j, I): that which leaves it by its
-//! side face
-//! a (0 along j, 1 along k) in the sense g, the sum of w x I; gone(a, g, k, j): no cell
-//! from here on is wanted (left the block for good)
+//! \brief the n strips a that end in one cell of the far x1 face, through the shell; on
+//! return a[].i is the light at the far face.  path: their paths (a[].g).  kf: the time
+//! term's rate at the far end: along the path it goes linearly from a[].kn to kf.  book
+//! false: nothing is booked, a[].r is made.  cell(k, j): ScStripCell; mean(k, j, I, l):
+//! the strips' light in cell (k, j), the sum of w x length x mean I, and of w x length;
+//! side(a, g, k, j, I): that which leaves it by its side face a (0 along j, 1 along k) in
+//! the sense g, the sum of w x I; gone(a, g, k, j): no cell from here on is wanted (left
+//! the block for good)
 //!
 //! Every step brings a strip one cell nearer to its end, the same cell for all of them,
 //! and the cell with the most steps left goes first: no strip still behind can come to it
@@ -174,8 +173,9 @@ struct ScStripRay {
 
 template <typename FC, typename FM, typename FS, typename FG>
 KOKKOS_INLINE_FUNCTION
-void ScStripWalk(ScStripRay *a, const int n, const ScStripPath *path, const FC &cell,
-                 const FM &mean, const FS &side, const FG &gone) {
+void ScStripWalk(ScStripRay *a, const int n, const ScStripPath *path, const Real kf,
+                 const bool book, const FC &cell, const FM &mean, const FS &side,
+                 const FG &gone) {
   while (true) {
     int b = -1, most = -1;
     for (int p = 0; p < n; ++p) {
@@ -188,7 +188,7 @@ void ScStripWalk(ScStripRay *a, const int n, const ScStripPath *path, const FC &
     if (b < 0) {return;}
     const int k = a[b].k, j = a[b].j;
     const ScStripCell q = cell(k, j);
-    Real in = 0.0, ln = 0.0, ad = 0.0, rs = 0.0, out[4] = {0.0, 0.0, 0.0, 0.0};
+    Real in = 0.0, ln = 0.0, out[4] = {0.0, 0.0, 0.0, 0.0};
     bool by[4] = {false, false, false, false};
     for (int p = 0; p < n; ++p) {
       ScStripRay &r = a[p];
@@ -213,20 +213,16 @@ void ScStripWalk(ScStripRay *a, const int n, const ScStripPath *path, const FC &
         const Real xm = g.xb + (t + te)*g.xc;   // (dx/dt at the middle)
         const Real c = dt*dt*(q.bx*xm*xm + q.bj*g.fj*g.fj + q.bk*g.fk*g.fk - q.x*g.xc);
         const Real l = g.len*dt;
-        Real av;
-        Real go = 0.0;   // (the old light at the piece's middle)
-        if (q.q > 0.0) {
-          const Real tm = 0.5*(t + te), xx = g.xa + tm*(g.xb + tm*g.xc);
-          go = ScPos(q.g + xx*q.gx + fmin(fmax(yc + g.fj*tm, -0.5), 0.5)*q.gj +
-                     fmin(fmax(zc + g.fk*tm, -0.5), 0.5)*q.gk);
+        const Real s0 = ScPos(sv(t)), s1 = ScPos(sv(te));   // (NaN stays)
+        const ScStripSeg f(q.c*l);
+        const Real k0 = l*(r.kn + (kf - r.kn)*t), k1 = l*(r.kn + (kf - r.kn)*te);
+        if (book) {
+          in += r.w*l*f.Mean(r.i, s0, s1, c, k0, k1);
+          ln += r.w*l;
+        } else {
+          r.r = f.Out(r.r, 0.0, 0.0, 0.0, l*t, l*te);
         }
-        Real kl = q.r*l, re;
-        r.i = ScStripSeg(q.c*l, q.q*l, go, r.i, ScPos(sv(t)), ScPos(sv(te)), c, av, kl,
-                         re);
-        ad += r.w*kl;
-        rs += r.w*l*l*re;
-        in += r.w*l*av;   // (NaN stays)
-        ln += r.w*l;
+        r.i = f.Out(r.i, s0, s1, c, k0, k1);
         r.t = te;
       }
       if (r.qj == r.mj && r.qk == r.mk) {
@@ -243,9 +239,10 @@ void ScStripWalk(ScStripRay *a, const int n, const ScStripPath *path, const FC &
         r.k += s;
         ++r.qk;
       }
-      r.on = !gone(e, s, r.k, r.j);
+      r.on = !(book && gone(e, s, r.k, r.j));
     }
-    if (ln > 0.0) {mean(k, j, in, ln, ad, rs);}
+    if (!book) {continue;}
+    if (ln > 0.0) {mean(k, j, in, ln);}
     for (int f = 0; f < 4; ++f) {
       if (by[f]) {side(f/2, (f % 2) ? 1 : -1, k, j, out[f]);}
     }

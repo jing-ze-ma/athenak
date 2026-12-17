@@ -327,6 +327,8 @@ void RadiationVet::ClosureFromSc() {
   const bool slb = (vgd_slab == 1);
   // ray_strip: the one-sided face fluxes the sweep made, after the other slots
   const int f0 = FiSlot(false), nfs = cln_strip ? CLN_NFI : 0;
+  const bool stm = cln_strip && slb;   // (the cells' means; vgd_i: the light on faces)
+  auto mn_ = vgd_stm;
   auto vc_ = vet_cell;
   SolveArgs x = MakeArgs();
   ScSlabArgs(x);
@@ -383,7 +385,7 @@ void RadiationVet::ClosureFromSc() {
         nu[b] = x.cub ? nx*nd[b][0] + ny*nd[b][1] + nz*nd[b][2] : mu[b];
       }
       const Real nv[3] = {nx, ny, nz};
-      const Real iv = r[d];
+      const Real iv = stm ? mn_(m,d,k-ks,j-js,i-is) : r[d];
       const Real a = dir_(d,3)*iv;
       const Real ao = a;   // x1: I_o
       q[CLN_J] += a;

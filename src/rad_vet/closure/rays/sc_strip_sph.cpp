@@ -132,6 +132,7 @@ void RadiationVet::ScStripShells() {
   // sees them, the paths' scale; of all shells: the turned light per row of T's lists
   // (the record: chi, S, its line | its bends | q, G, its line)
   const bool td = (tq > 0.0) && !hold;
+  if (td) {ScFatal("ray_strip on shells: no time term yet (the one on the faces)");}
   const int nt = par ? 8 : 5, nr = nt + 5;
   if (vgd_shs.extent_int(0) != nmb || vgd_shs.extent_int(1) != n) {
     vgd_shs = DvceArray5D<int64_t>("vet_stsh_sum", nmb, n, 6, nx3 + 2, nx2 + 2);
@@ -334,7 +335,7 @@ void RadiationVet::ScStripShells() {
             int na = 0;
             Real sum = 0.0;
             auto go = [&]() {
-              ScStripWalk(a, na, &path,
+              ScStripWalk(a, na, &path, 0.0, true,
                 [&](const int kk, const int jj) {
                   ScStripCell u{0.0, 0.0, 0.0, 0.0, 0.0};
                   if (geo || kk < 0 || kk >= c3 || jj < 0 || jj >= c2) {return u;}
@@ -345,17 +346,9 @@ void RadiationVet::ScStripShells() {
                     u.bj = rc(m,d,kk,jj,6);
                     u.bk = rc(m,d,kk,jj,7);
                   }
-                  if (td) {
-                    u.q = rc(m,d,kk,jj,nt);
-                    u.g = rc(m,d,kk,jj,nt+1);
-                    u.gx = rc(m,d,kk,jj,nt+2);
-                    u.gj = rc(m,d,kk,jj,nt+3);
-                    u.gk = rc(m,d,kk,jj,nt+4);
-                  }
                   return u;
                 },
-                [&](const int kk, const int jj, const Real v, const Real ln, const Real,
-                    const Real) {
+                [&](const int kk, const int jj, const Real v, const Real ln) {
                   if (!in(kk, jj)) {return;}
                   if (geo) {add(1, kk, jj, ap*ln, ul);} else {add(0, kk, jj, ap*v, ut);}
                 },
