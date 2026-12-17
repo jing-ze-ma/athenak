@@ -56,8 +56,8 @@ void RadiationVet::ScStripShells() {
   const int nx2 = indcs.nx2, nx3 = indcs.nx3, nmb = pmy_pack->nmb_thispack, n = vgd_n;
   const int c2 = nx2 + 2*wb, c3 = nx3 + 2*wb, nkj = nx3*nx2, nlv = vgd_nb1;
   if (global_variable::nranks > 1) {ScFatal("ray_strip on shells: one rank only");}
-  if (vgd_pol || pm->layered || vgd_scut != 0) {
-    ScFatal("ray_strip on shells: no poles, 2:1 layers or ray cut yet");
+  if (vgd_pol || pm->layered) {
+    ScFatal("ray_strip on shells: no poles, 2:1 layers yet");
   }
   if (ibc_x1min == VET_IBC_REFLECT || ibc_x1max == VET_IBC_REFLECT || nx3 == 1) {
     ScFatal("ray_strip on shells: no reflecting x1 face, no axisymmetry yet");
@@ -117,7 +117,11 @@ void RadiationVet::ScStripShells() {
     hin(m,kc,jc,0) = u[0]*SQR(x1f(m,is))/x.area[0](m,kc,jc,is);
     hin(m,kc,jc,4) = u[1]*SQR(x1f(m,ie+1))/x.area[0](m,kc,jc,ie+1);
   });
-  const bool emi = VetBcEmit();
+  // the ray cut: each level's own one (ScCutSet; n1: not swept), its lowest swept level
+  auto cut = [&](const int lv) {return (nlv > 1) ? vgd_lcl[lv] : vgd_scut;};
+  int lv0 = 0;
+  while (lv0 < nlv - 1 && cut(lv0) >= n1) {++lv0;}
+  const bool emi = VetBcEmit() && vray_icut == 0;
   const Real iemit = VetBathLo();
   const Real itop = (ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0;
   // a bound of all light of the sweep and the largest cell's solid angle
@@ -263,13 +267,16 @@ void RadiationVet::ScStripShells() {
     const bool inw = (pass == 0);
     vgd_hinw = inw;
     for (int s = 0; s < nlv; ++s) {
-      const int lv = inw ? (nlv - 1 - s) : s;
+      const int lv = inw ? (nlv - 1 - s) : s, lc = cut(lv);
+      if (lc >= n1) {continue;}
       vgd_hlv = lv;
       vgd_hnext[3] = lv;
-      if (s > 0) {ScX1Hand(!inw);}   // (the level before's last far face to the ghost)
+      // (the level before's last far face to the ghost)
+      if (inw ? (s > 0) : (lv > lv0)) {ScX1Hand(!inw);}
       // the light that enters by the mesh's end
-      const int ig = inw ? (ie + 1) : (is - 1);
-      if (s == 0) {
+      // (at the ray cut: the diffusion intensity of the first two shells above it)
+      const int ib = is + lc, ig = inw ? (ie + 1) : (ib - 1);
+      if (inw ? (s == 0) : (lv == lv0)) {
         par_for("vet_stsh_in", DevExeSpace(), 0, nmb - 1, 0, n - 1, wb, wb + nx3 - 1, wb,
                 wb + nx2 - 1,
         KOKKOS_LAMBDA(const int m, const int d, const int k, const int j) {
@@ -285,8 +292,8 @@ void RadiationVet::ScStripShells() {
             return ScLab(cv_, dop, c, m, kk, jj, ii, nx, ny, nz);
           };
           Real v = 0.0;
-          ScInnerFace(st, fC, is, false, 0.0, x1f(m,is), x1v(m,is), x1v(m,is+1), 0.0,
-                      exp(fC(0, k, j, is)), 0.0, exp(fC(1, k, j, is)), mr, 0.0, &v);
+          ScInnerFace(st, fC, ib, false, 0.0, x1f(m,ib), x1v(m,ib), x1v(m,ib+1), 0.0,
+                      exp(fC(0, k, j, ib)), 0.0, exp(fC(1, k, j, ib)), mr, 0.0, &v);
           vi_(m,d,k,j,ig) = v;
         });
       }
@@ -297,8 +304,9 @@ void RadiationVet::ScStripShells() {
           if ((xf_(m) >> 3) == lv) {vi_(m,d,k,j,ie+1) = itop;}
         });
       }
-      for (int q = 0; q < n1; ++q) {
-        const int l = inw ? (n1 - 1 - q) : q, i = is + l, in = inw ? (i + 1) : (i - 1);
+      for (int q = 0; q < n1 - lc; ++q) {
+        const int l = inw ? (n1 - 1 - q) : (lc + q), i = is + l;
+        const int in = inw ? (i + 1) : (i - 1);
         const Real rlo = rad[lv*n1+l], rhi = rad[lv*n1+l+1];
         // the integers' units, one per shell: light x area, length x area (x light)
         const double ua = 4096.0*rhi*rhi*om/4.6e18, ul = 16.0*rhi*rhi*om*
@@ -558,6 +566,7 @@ void RadiationVet::ScStripShells() {
         rates(pass, false, in, lv);
         walk(pass, false);
         // the cells' means (both passes' parts) and the face sums
+        const bool ent = !inw && vray_icut > 0 && lv == lv0 && l == lc;
         par_for("vet_stsh_sum", DevExeSpace(), 0, nmb - 1, 0, nx3 - 1, 0, nx2 - 1,
         KOKKOS_LAMBDA(const int m, const int k, const int j) {
           if ((xf_(m) >> 3) != lv) {return;}
@@ -625,6 +634,11 @@ void RadiationVet::ScStripShells() {
           for (int c = 0; c < 3; ++c) {
             cs(m,f0+2*c,kc,jc,i) += hm[c];
             cs(m,f0+2*c+1,kc,jc,i) += hp[c];
+          }
+          // (the cell below the ray cut gives by its upper face what the strips take)
+          const int mb = (i > is) ? m : nb1(2*m);
+          if (ent && mb >= 0) {
+            cs(mb,f0+1,kc,jc,(i > is) ? i - 1 : ie) = q1[0]/al;
           }
         });
         par_for("vet_stsh_far", DevExeSpace(), 0, nmb - 1, 0, n - 1, 0, nx3 - 1, 0,

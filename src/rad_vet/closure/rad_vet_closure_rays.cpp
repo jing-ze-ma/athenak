@@ -362,12 +362,16 @@ void RadiationVet::ClosureFromSc() {
       });
     });
   }
+  const bool cutb = vgd_on && vray_icut > 0;
+  auto lcs_ = vgd_lcv;   // (each block's first swept shell, ScCutSet)
   SolveForK("cln_gd", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const SolveArgs &x = *px;
     RaySums u;
     Real *q = u.q;
-    if (stm) {   // (the sweep has added them up)
+    // (ray_strip: the sweep has added them up, above the ray cut)
+    const bool sum = stm && !(cutb && i - is < lcs_(m));
+    if (sum) {
       for (int c = 0; c < f0; ++c) {q[c] = CellMoment(c, kb) ? cs(m,c,k,j,i) : 0.0;}
     } else {
       const RayFrame f(x, x2v, x3v, m, k, j, i);
@@ -389,6 +393,17 @@ void RadiationVet::ClosureFromSc() {
       q[CLN_F3+c] = cs(m,CLN_F3+c,k,j,i);
     }
     for (int c = 0; c < nfs; ++c) {q[f0+c] = cs(m,f0+c,k,j,i);}
+    // (below the cut: the cell's own half ranges; at the cut face the sweep's)
+    if (stm && !sum) {
+      const int s[3][3] = {{0, 3, 4}, {3, 1, 5}, {4, 5, 2}};
+      const int f[3] = {CLN_FX, CLN_F2, CLN_F3};
+      for (int b = 0; b < 3; ++b) {
+        q[f0+2*b] = q[CLN_HM+b];
+        if (b > 0 || !(q[f0+1] > 0.0)) {q[f0+2*b+1] = q[CLN_HP+b];}
+        q[f[b]] = q[CLN_HP+b] + q[CLN_HM+b];
+        for (int c = 0; c < 3; ++c) {q[f[b]+1+c] = q[CLN_D11+s[b][c]];}
+      }
+    }
     for (int c = 0; c < 10 && slb; ++c) {
       vc_(m,VETRAY_J+c,k,j,i) = (c == 0) ? q[CLN_J] : ((c < 7) ? q[CLN_D11+c-1]
                                                               : (q[c-1] + q[c+2]));
