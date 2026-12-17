@@ -1558,7 +1558,9 @@ def t_start_given(c):
         o = dict(WB_LVL, **{'rad_vet/kappa_s': 10.0, 'mesh/layout_tile_x1': None,
                             'meshblock/nx1': 48, 'problem/rh_v1': 0.02,
                             'rad_vet/steady_init': 'given',
-                            'rad_vet/closure_redo_min': 3})
+                            'rad_vet/closure_redo_min': 3, 'output1/dcycle': 1,
+                            'output3/file_type': 'bin', 'output3/bin_double': 'true',
+                            'output3/dt': 1e30, 'output3/variable': 'vet'})
         if g == 'sp':
             o.update({'mesh/nx2': 8, 'meshblock/nx2': 8,
                       'rad_vet/vet_gd_theta_wall': 'mirror'})
