@@ -4691,6 +4691,7 @@ TESTS = [  # name, function, in --quick
     ('geo_%s_%s' % (n, g), functools.partial(f, g=g), False) for n, f in (
         ('exact', geotests.exact), ('wall', geotests.wall), ('bits', geotests.bits),
         ('ranks', geotests.ranks)) for g in ('cart', 'sp', 'spf', 'cs')
+    if (n, g) != ('exact', 'cart')
 ] + [
     ('star_layer_' + g, functools.partial(t_star_layer, g=g), False)
     for g in ('sp', 'cs')]

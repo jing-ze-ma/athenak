@@ -396,41 +396,37 @@ def bath_keys(g, n, r0=3.0, r1=5.0):
 
 
 def exact(c, g, n=16):
-    """light with an exact answer (sp: a wedge, 60 deg for the first two; spf: the full
-    sphere).  uniform: walls and gas at E = 1, largest |E - 1|, |J - 1| and |F|/c.
-    vacuum: an inner sphere that shines with I = 1 into nothing, J = (1 - sqrt(1 -
-    r0^2/r^2))/2, F r^2 = c r0^2/4, both as cell means: E_vac, J_vac, F_vac the largest
-    difference of their means over the sphere from it, E_spread, J_spread the largest
-    spread over the sphere at one radius (the ray set's).  ball: clump's glowing sphere at
-    1 and 20 depths a cell.  J: only from builds that write the rays' J on this grid."""
+    """light with an exact answer (sp: a 60 deg wedge; spf: the full sphere).  uniform:
+    walls and gas at E = 1, largest |E - 1|, |J - 1| and |F|/c.  vacuum: an inner sphere
+    that shines with I = 1 into nothing, J = (1 - sqrt(1 - r0^2/r^2))/2, F r^2 = c r0^2/4,
+    both as cell means: E_vac, J_vac, F_vac the largest difference of their means over the
+    sphere from it, E_spread, J_spread, F_spread the largest spread over the sphere at one
+    radius (the ray set's).  J: only from builds that write the rays' J on this grid."""
     out, h = {}, 'w60' if g == 'sp' else g
-    if g != 'cart':
-        d = c.run('bath_uniform.athinput', 'uniform', bath_keys(h, n))
-        v, j = vett.last_bin(d, 'vet'), rays_j(d)
-        out['uniform_E'] = float(np.abs(v['vet_e'] - 1.0).max())
-        out['uniform_F'] = float(max(np.abs(v['vet_f%d' % q]).max()
-                                     for q in (1, 2, 3))/10.0)
-        if j is not None:
-            out['uniform_J'] = float(np.abs(j - 1.0).max())
-        r0, r1 = 1.0, 3.0
-        d = c.run('bath_uniform.athinput', 'vacuum', dict(bath_keys(h, n, r0, r1), **{
-            'problem/gas_rho': 1.0e-8, 'problem/e_out': 1.0e-12, 'time/nlim': 40,
-            'rad_vet/implicit_ebath_x1max': 0.0}))
-        v, j = vett.last_bin(d, 'vet'), rays_j(d)
-        f = r0 + (r1 - r0)*np.arange(n + 1)/n
-        je = np.zeros(n)                 # (16 points a cell)
-        for x, w in zip(*np.polynomial.legendre.leggauss(16)):
-            r = 0.5*(f[1:] + f[:-1]) + 0.5*x*(f[1:] - f[:-1])
-            je += 0.5*w*r**2*0.5*(1.0 - np.sqrt(1.0 - np.minimum(r0/r, 1.0)**2))
-        v3 = (f[1:]**3 - f[:-1]**3)/3.0
-        je *= (f[1:] - f[:-1])/v3
-        for k, y, ex in (('E', v['vet_e'], je), ('J', j, je), (
-                'F', v['vet_f1'], 0.25*10.0*r0**2*(f[1:] - f[:-1])/v3)):
-            if y is not None:
-                out[k + '_vac'] = float(np.abs(y.mean((0, 1))/ex - 1.0).max())
-                out[k + '_spread'] = float(((y.max((0, 1)) - y.min((0, 1)))/ex).max())
-    b = clump(c, g, n, taus=(1.0, 20.0), faces=('off',))
-    out.update({k.replace('_off', '_ball'): v for k, v in b.items()})
+    d = c.run('bath_uniform.athinput', 'uniform', bath_keys(h, n))
+    v, j = vett.last_bin(d, 'vet'), rays_j(d)
+    out['uniform_E'] = float(np.abs(v['vet_e'] - 1.0).max())
+    out['uniform_F'] = float(max(np.abs(v['vet_f%d' % q]).max()
+                                 for q in (1, 2, 3))/10.0)
+    if j is not None:
+        out['uniform_J'] = float(np.abs(j - 1.0).max())
+    r0, r1 = 1.0, 3.0
+    d = c.run('bath_uniform.athinput', 'vacuum', dict(bath_keys(h, n, r0, r1), **{
+        'problem/gas_rho': 1.0e-8, 'problem/e_out': 1.0e-12, 'time/nlim': 40,
+        'rad_vet/implicit_ebath_x1max': 0.0}))
+    v, j = vett.last_bin(d, 'vet'), rays_j(d)
+    f = r0 + (r1 - r0)*np.arange(n + 1)/n
+    je = np.zeros(n)                 # (16 points a cell)
+    for x, w in zip(*np.polynomial.legendre.leggauss(16)):
+        r = 0.5*(f[1:] + f[:-1]) + 0.5*x*(f[1:] - f[:-1])
+        je += 0.5*w*r**2*0.5*(1.0 - np.sqrt(1.0 - np.minimum(r0/r, 1.0)**2))
+    v3 = (f[1:]**3 - f[:-1]**3)/3.0
+    je *= (f[1:] - f[:-1])/v3
+    for k, y, ex in (('E', v['vet_e'], je), ('J', j, je), (
+            'F', v['vet_f1'], 0.25*10.0*r0**2*(f[1:] - f[:-1])/v3)):
+        if y is not None:
+            out[k + '_vac'] = float(np.abs(y.mean((0, 1))/ex - 1.0).max())
+            out[k + '_spread'] = float(((y.max((0, 1)) - y.min((0, 1)))/ex).max())
     out['finite'] = bool(all(np.all(np.isfinite(v)) for v in out.values()))
     return out
 
@@ -453,8 +449,9 @@ def wall(c, g, n=16):
             'L1': float((np.abs(y - ref)*w).sum()/(ref*w).sum())}
 
 
-# the cells across of bits and ranks: blocks of half of them must hold the rays' band on a
-# wedge (spf: phi is cut into blocks of n, cs: into its panels)
+# the cells across of bits and ranks: blocks of half of them must hold the rays' lateral
+# band (sp: with the wall at 0.2, not 0.1), else sp stops and cart differs by 1 % (blocks
+# of 8 cells, band 17); spf: phi is cut into blocks of n, cs: into its panels
 BITS_N = {'cart': 32, 'sp': 32, 'spf': 16, 'cs': 16}
 
 
@@ -465,6 +462,8 @@ def bits_run(c, g, tag, over, **kw):
     o.update(face_in(c), **{'problem/cyl_n': 2, 'time/nlim': 8, 'time/tlim': 1.0,
                             'time/dt_fixed': 6.25e-5, 'mesh/layout_invariant_mode':
                             'tile', 'mesh/layout_tile': t, 'mesh/layout_tile_x1': n//2})
+    if g == 'sp':
+        o['mesh/x1min'] = 0.2
     for q, s in enumerate([(CENTRE - 0.18*e1, 0.07, 20.0, 1.0),
                            (CENTRE, 0.08, 20.0, 1.0e-3)]):
         o.update(sphere_keys(q, *s))

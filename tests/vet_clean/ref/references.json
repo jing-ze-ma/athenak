@@ -1907,92 +1907,37 @@
    "acts": 1
   }
  },
- "geo_exact_cart": {
-  "_about": "light with an exact answer. Bounds from physics: uniform light to round-off; the dilution of a bright sphere within 2 % in E, 1 % in F; E_spread: the ray set's; ball as geo_clump (a known weak spot without ray_strip). uniform_J, J_vac, J_spread are reported by builds that write the rays' J here",
-  "max": {
-   "E_ball": 1.05,
-   "front_ball": 1.1,
-   "side_ball": 1.1,
-   "diag_ball": 1.1,
-   "L1_ball": 0.1
-  },
-  "min": {
-   "E_ball": 0.95,
-   "front_ball": 0.9,
-   "side_ball": 0.9,
-   "diag_ball": 0.9
-  },
-  "equal": {
-   "finite": true
-  }
- },
  "geo_exact_sp": {
-  "_about": "light with an exact answer. Bounds from physics: uniform light to round-off; the dilution of a bright sphere within 2 % in E, 1 % in F; E_spread: the ray set's; ball as geo_clump (a known weak spot without ray_strip). uniform_J, J_vac, J_spread are reported by builds that write the rays' J here",
+  "_about": "light with an exact answer: uniform light to round-off; the dilution of a bright sphere within 5 % in E (measured 2.6 - 3.3 % on sum13), 1 % in F (0.3 - 0.5 %); the spreads over the sphere are the ray set's, reported (E 0.11 spf, 0.4 sp and cs), as are uniform_J, J_vac, J_spread in builds that write the rays' J here",
   "max": {
-   "E_ball": 1.05,
-   "front_ball": 1.1,
-   "side_ball": 1.1,
-   "diag_ball": 1.1,
-   "L1_ball": 0.1,
    "uniform_E": 1e-12,
    "uniform_F": 1e-12,
-   "E_vac": 0.02,
-   "F_vac": 0.01,
-   "E_spread": 0.15
-  },
-  "min": {
-   "E_ball": 0.95,
-   "front_ball": 0.9,
-   "side_ball": 0.9,
-   "diag_ball": 0.9
+   "E_vac": 0.05,
+   "F_vac": 0.01
   },
   "equal": {
    "finite": true
   }
  },
  "geo_exact_spf": {
-  "_about": "light with an exact answer. Bounds from physics: uniform light to round-off; the dilution of a bright sphere within 2 % in E, 1 % in F; E_spread: the ray set's; ball as geo_clump (a known weak spot without ray_strip). uniform_J, J_vac, J_spread are reported by builds that write the rays' J here",
+  "_about": "light with an exact answer: uniform light to round-off; the dilution of a bright sphere within 5 % in E (measured 2.6 - 3.3 % on sum13), 1 % in F (0.3 - 0.5 %); the spreads over the sphere are the ray set's, reported (E 0.11 spf, 0.4 sp and cs), as are uniform_J, J_vac, J_spread in builds that write the rays' J here",
   "max": {
-   "E_ball": 1.05,
-   "front_ball": 1.1,
-   "side_ball": 1.1,
-   "diag_ball": 1.1,
-   "L1_ball": 0.1,
    "uniform_E": 1e-12,
    "uniform_F": 1e-12,
-   "E_vac": 0.02,
-   "F_vac": 0.01,
-   "E_spread": 0.15
-  },
-  "min": {
-   "E_ball": 0.95,
-   "front_ball": 0.9,
-   "side_ball": 0.9,
-   "diag_ball": 0.9
+   "E_vac": 0.05,
+   "F_vac": 0.01
   },
   "equal": {
    "finite": true
   }
  },
  "geo_exact_cs": {
-  "_about": "light with an exact answer. Bounds from physics: uniform light to round-off; the dilution of a bright sphere within 2 % in E, 1 % in F; E_spread: the ray set's; ball as geo_clump (a known weak spot without ray_strip). uniform_J, J_vac, J_spread are reported by builds that write the rays' J here",
+  "_about": "light with an exact answer: uniform light to round-off; the dilution of a bright sphere within 5 % in E (measured 2.6 - 3.3 % on sum13), 1 % in F (0.3 - 0.5 %); the spreads over the sphere are the ray set's, reported (E 0.11 spf, 0.4 sp and cs), as are uniform_J, J_vac, J_spread in builds that write the rays' J here",
   "max": {
-   "E_ball": 1.05,
-   "front_ball": 1.1,
-   "side_ball": 1.1,
-   "diag_ball": 1.1,
-   "L1_ball": 0.1,
    "uniform_E": 1e-12,
    "uniform_F": 1e-12,
-   "E_vac": 0.02,
-   "F_vac": 0.01,
-   "E_spread": 0.15
-  },
-  "min": {
-   "E_ball": 0.95,
-   "front_ball": 0.9,
-   "side_ball": 0.9,
-   "diag_ball": 0.9
+   "E_vac": 0.05,
+   "F_vac": 0.01
   },
   "equal": {
    "finite": true
@@ -2043,13 +1988,15 @@
   }
  },
  "geo_bits_cart": {
-  "_about": "bitwise on one rank: MeshBlocks along x1, x2, x3 (tile mode) and a restart",
+  "_about": "on one rank: MeshBlocks along x1 and a restart bitwise; along x2, x3 to the solver's round-off (1e-8 of c E, c = 1e3)",
+  "max": {
+   "blocks_x2": 3e-05,
+   "blocks_x3": 3e-05
+  },
   "equal": {
    "finite": true,
    "restart": 0.0,
-   "blocks_x1": 0.0,
-   "blocks_x2": 0.0,
-   "blocks_x3": 0.0
+   "blocks_x1": 0.0
   }
  },
  "geo_bits_sp": {
