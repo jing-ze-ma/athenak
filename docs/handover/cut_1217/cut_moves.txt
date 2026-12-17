@@ -1,0 +1,51 @@
+===== t9l62
+t9l62/run/log.c100                 c0-100 verbose ? OLDVEC 0 | moves 0 (first 100 c: 0) | size: {} | larger than one shell: 0 | largest -
+t9l62/run/log.p1000                c100-1000 verbose ? OLDVEC 0 | moves 0 (first 100 c: 0) | size: {} | larger than one shell: 0 | largest -
+t9l62/run/log.w1000                c1000-1064 verbose ? OLDVEC 0 | moves 0 (first 100 c: 0) | size: {} | larger than one shell: 0 | largest -
+t9l62/run/log.p5000.crash4633      c1064-4633 verbose ? OLDVEC 586 | moves 21 (first 100 c: 0) | size: {-101: 1, -1: 20} | larger than one shell: 1 | largest -101
+      big: c4633:164->63 
+      per 2000 cycles: {0: 1, 2000: 2, 4000: 18} | cut first/last 184/63, range 63-184
+      reversals of direction: 0 | shortest gap between moves 10
+t9l62/run/log.p5000                c2600-5000 verbose ? OLDVEC 0 | moves 0 (first 100 c: 0) | size: {} | larger than one shell: 0 | largest -
+t9l62/run/log.w5000                c5000-5064 verbose ? OLDVEC 0 | moves 0 (first 100 c: 0) | size: {} | larger than one shell: 0 | largest -
+t9l62/run/log.p10000               c5064-6441 verbose ? OLDVEC 0 | moves 0 (first 100 c: 0) | size: {} | larger than one shell: 0 | largest -
+   rst t9l62.00006.rst ray_cut_now 47
+   rst t9l62.00007.rst ray_cut_now 44
+   rst t9l62.00008.rst ray_cut_now 49
+===== bsg
+bsg/log.c100                       c0-100 verbose ? OLDVEC 0 | moves 0 (first 100 c: 0) | size: {} | larger than one shell: 0 | largest -
+bsg/log.tl                         c100-29429 verbose ? OLDVEC 17767 | moves 280 (first 100 c: 0) | size: {-5: 1, -2: 1, -1: 145, 1: 129, 2: 2, 3: 2} | larger than one shell: 6 | largest -5
+      big: c10218:122->117 c12266:125->123 c22355:117->120 c28811:115->117 c28827:117->119 c29117:118->121 
+      per 2000 cycles: {0: 4, 2000: 4, 4000: 2, 8000: 24, 10000: 43, 12000: 22, 14000: 21, 16000: 19, 18000: 14, 20000: 27, 22000: 21, 24000: 18, 26000: 27, 28000: 34} | cut first/last 134/121, range 113-145
+      reversals of direction: 89 | shortest gap between moves 1
+   rst bsg3d.00004.rst ray_cut_now 121
+   rst bsg3d.00005.rst ray_cut_now 121
+===== bsgs
+bsgs/setup/log.smoke.keep          c0-5 verbose ? OLDVEC 0 | moves 0 (first 100 c: 0) | size: {} | larger than one shell: 0 | largest -
+bsgs/setup/log.smoke2.keep         c0-5 verbose ? OLDVEC 0 | moves 0 (first 100 c: 0) | size: {} | larger than one shell: 0 | largest -
+bsgs/log.c100                      c0-100 verbose ? OLDVEC 0 | moves 0 (first 100 c: 0) | size: {} | larger than one shell: 0 | largest -
+bsgs/log.tl                        c100-24477 verbose ? OLDVEC 5406 | moves 162 (first 100 c: 0) | size: {-5: 1, -3: 1, -1: 85, 1: 71, 2: 2, 3: 2} | larger than one shell: 6 | largest -5
+      big: c10177:124->119 c10222:119->116 c13533:123->126 c14387:118->121 c14911:119->121 c15513:121->123 
+      per 2000 cycles: {0: 4, 2000: 4, 4000: 2, 8000: 23, 10000: 39, 12000: 31, 14000: 46, 16000: 13} | cut first/last 134/122, range 116-145
+      reversals of direction: 58 | shortest gap between moves 2
+   rst bsgs3d.00003.rst ray_cut_now 122
+   rst bsgs3d.00004.rst ray_cut_now 123
+   rst bsgs3d.00005.rst ray_cut_now 120
+===== m35mms
+m35mms/log.c100                    c0-100 verbose ? OLDVEC 0 | moves 0 (first 100 c: 5) | size: {} | larger than one shell: 0 | largest -
+m35mms/log.tl                      c100-40270 verbose ? OLDVEC 29548 | moves 1128 (first 100 c: 0) | size: {-25: 1, -24: 1, -21: 2, -19: 1, -15: 1, -14: 1, -13: 1, -10: 6, -9: 2, -8: 4, -7: 5, -6: 9, -5: 9, -4: 15, -3: 11, -2: 26, -1: 585, 1: 277, 2: 71, 3: 27, 4: 22, 5: 8, 6: 5, 7: 8, 8: 5, 9: 8, 10: 4, 11: 2, 12: 1, 13: 2, 14: 1, 16: 1, 18: 1, 19: 1, 21: 1, 23: 1, 24: 1, 25: 1} | larger than one shell: 266 | largest -25
+      big: c4150:210->200 c4317:197->199 c4333:199->201 c4356:201->203 c4363:203->201 c4444:195->191 c4585:185->183 c4660:183->181 c4701:181->184 c4726:183->181 c4763:181->185 c4794:185->187 c5361:174->179 c5645:181->183 c5959:178->181 c6021:180->182 c6269:182->185 c6285:185->191 c6404:191->182 c6486:182->187 c6501:187->181 c6517:181->186 c6532:186->179 c6617:178->180 c6742:178->186 ...
+      per 2000 cycles: {2000: 18, 4000: 75, 6000: 74, 8000: 73, 10000: 87, 12000: 82, 14000: 71, 16000: 61, 18000: 71, 20000: 81, 22000: 70, 24000: 76, 26000: 83, 28000: 45, 30000: 70, 32000: 57, 34000: 34} | cut first/last 230/190, range 168-230
+      reversals of direction: 372 | shortest gap between moves 1
+   rst m35mms.00006.rst ray_cut_now 184
+   rst m35mms.00007.rst ray_cut_now 190
+   rst m35mms.00008.rst ray_cut_now 184
+===== m35zams
+m35zams/log.c100                   c0-100 verbose ? OLDVEC 0 | moves 0 (first 100 c: 0) | size: {} | larger than one shell: 0 | largest -
+m35zams/log.tl                     c100-135166 verbose ? OLDVEC 56512 | moves 245 (first 100 c: 0) | size: {-1: 123, 1: 122} | larger than one shell: 0 | largest -1
+      per 2000 cycles: {18000: 1, 20000: 3, 22000: 10, 24000: 21, 26000: 14, 28000: 11, 30000: 10, 32000: 14, 34000: 7, 36000: 5, 38000: 5, 42000: 2, 44000: 2, 46000: 2, 48000: 3, 50000: 1, 52000: 2, 54000: 5, 56000: 1, 58000: 1, 60000: 1, 62000: 3, 64000: 7, 66000: 4, 68000: 7, 70000: 4, 72000: 6, 74000: 4, 76000: 5, 78000: 6, 80000: 6, 82000: 1, 84000: 10, 86000: 3, 88000: 2, 90000: 22, 92000: 7, 94000: 2, 96000: 4, 98000: 4, 100000: 3, 102000: 2, 104000: 2, 106000: 4, 108000: 1, 110000: 1, 112000: 1, 114000: 2, 116000: 1} | cut first/last 272/271, range 259-272
+      reversals of direction: 149 | shortest gap between moves 2
+   rst m35zams.00008.rst ray_cut_now 271
+   rst m35zams.00009.rst ray_cut_now 271
+   rst m35zams.00010.rst ray_cut_now 271
+ALLDONE
