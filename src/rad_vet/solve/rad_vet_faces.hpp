@@ -1306,8 +1306,11 @@ Real CrossCorr(const SA &x, const int dir, const int m, const int k, const int j
 
 //----------------------------------------------------------------------------------------
 //! \fn Real FaceInSource
-//! \brief face_in's part of the streaming share at an inner face: RayFaceIn's light N
-//! into the thick cell on either side, w c (N_L - N_R) (N = slot x J of the thin cell)
+//! \brief face_in's part of the streaming share at an inner face where RayFaceIn's light
+//! N (slot x J of the thin cell) ADDS to what the thin cell sends: w c (N_L - N_R), N over
+//! the thick cell's E/J, so it follows the cells' own light after a dark start (1 when
+//! steady).  Where N takes light away, FaceBracket lowers the thin cell's half range (to 0
+//! at most: a thin cell beside a cold one sends no less than nothing)
 
 template <typename SA>
 KOKKOS_INLINE_FUNCTION
@@ -1322,16 +1325,14 @@ Real FaceInSource(const SA &x, const int dir, const int m, const int k, const in
     sr = CsSlot(x, dir, m, k, j, i, k, j, i, false, sg);
   }
   const int f0 = FiSlot(x.cub);
-  Real nl = x.cs(m,f0+sl,kl,jl,il)*fmax(x.cs(m,CLN_J,kl,jl,il), 0.0);
-  Real nr = x.cs(m,f0+sr,k,j,i)*fmax(x.cs(m,CLN_J,k,j,i), 0.0);
-  // (the rays' light over the cells': the thick cell's where the term brings light, the
-  // thin cell's where it takes some: N follows E's own rise after a start, 1 when steady)
+  Real nl = fmax(x.cs(m,f0+sl,kl,jl,il), 0.0)*fmax(x.cs(m,CLN_J,kl,jl,il), 0.0);
+  Real nr = fmax(x.cs(m,f0+sr,k,j,i), 0.0)*fmax(x.cs(m,CLN_J,k,j,i), 0.0);
   auto r = [&](const int kk, const int jj, const int ii) {
     const Real jr = x.cs(m,CLN_JR,kk,jj,ii);
     return (jr > 0.0) ? fmin(fmax(x.w(m,CLW_EK,kk,jj,ii), 0.0)/jr, 1.0) : 0.0;
   };
-  if (nl != 0.0) nl *= (nl > 0.0) ? r(k, j, i) : r(kl, jl, il);
-  if (nr != 0.0) nr *= (nr > 0.0) ? r(kl, jl, il) : r(k, j, i);
+  if (nl > 0.0) nl *= r(k, j, i);
+  if (nr > 0.0) nr *= r(kl, jl, il);
   return (nl == nr) ? 0.0 : FaceW(x, dir, m, k, j, i)*x.c*(nl - nr);
 }
 
