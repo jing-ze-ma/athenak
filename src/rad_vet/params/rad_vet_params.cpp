@@ -393,6 +393,11 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // boundary shell's donors still walk their stems (Give), so the switch reads the same
     // stems' light (sc_book_sph.cpp ScBkSwitch)
     if (named("ray_book_hybrid")) cln_bkhy = pin->GetReal("rad_vet","ray_book_hybrid");
+    // ray_book_order (read only when named, 0 = off): the order in which the book kernels
+    // (ScBkGive, ScBkRead, ScBkFirst) take a pass's rays: groups of this many directions
+    // across neighbouring cells (1: a warp's rays are one direction in 32 cells), so that
+    // a warp's stems walk alike; the same sums (the books are integers), only faster
+    if (named("ray_book_order")) cln_bkord = pin->GetInteger("rad_vet","ray_book_order");
     cln_fin = cln_fin && !cln_book;   // (the books hold what face_in mends)
     cln_fin_ch = (cln_fin || cln_book) ? CLN_NFI + (cln_book ? CLN_NBK : 0) : 0;
     // ray_walk (read only when named, false = off): a ray's path through the side cells

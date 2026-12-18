@@ -729,6 +729,7 @@ class RadiationVet {
   bool cln_book = false, cln_bkr = false;
   int vgd_bkib = 0;      // the books' switch shell (ScBkSwitch; the cut's shell: all)
   Real cln_bkhy = 0.0;   // ray_book_hybrid: the books above the switch shell (tau), 0 off
+  int cln_bkord = 0;     // ray_book_order: 0 the lists' order, Td > 0 Td directions x cells
   int cln_bkvd = 2;   // ray_book_vd: 0 one volume factor a cell, 1 the ends by direction, 2 all
   int cln_bkjc = 2;   // ray_book_jc: 0 the books' J, 1 thin cells' blend, 2 control variate
   int cln_bkwall = 0;   // ray_book_wall: 0 the ledger's factor, 1 balanced shares (trial)

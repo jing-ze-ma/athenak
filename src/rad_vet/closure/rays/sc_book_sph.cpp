@@ -463,6 +463,29 @@ void RadiationVet::ScBkPrep() {
       }
       lo(c) = a;
     });
+    // ray_book_order Td: the list by (direction group, cell, direction in the group); a
+    // flag per (cell, direction) at its place in that order, compacted by a scan
+    if (cln_bkord > 0) {
+      const int td = std::min(cln_bkord, n), nk = ncl*n;
+      if (B.plk.extent_int(0) != nk) {RV_REALLOC(B.plk, nk);}
+      if (B.pl[p].extent_int(0) != std::max(ns, 1)) {RV_REALLOC(B.pl[p], std::max(ns, 1));}
+      auto fk = B.plk;
+      auto pl = B.pl[p];
+      Kokkos::deep_copy(DevExeSpace(), fk, -1);
+      // (the last group may hold fewer directions: w)
+      par_for("vet_bk_okey", DevExeSpace(), 0, ns - 1, KOKKOS_LAMBDA(const int u) {
+        const int t = L(u), d = t % n, c = t/n, g = d/td, w = Kokkos::min(td, n - g*td);
+        fk(g*ncl*td + c*w + d - g*td) = t;
+      });
+      int cnt = 0;
+      Kokkos::parallel_scan("vet_bk_ord", Kokkos::RangePolicy<>(DevExeSpace(), 0, nk),
+      KOKKOS_LAMBDA(const int e, int &u, const bool fin) {
+        const int t = fk(e);
+        if (fin && t >= 0) {pl(u) = t;}
+        u += (t >= 0);
+      }, cnt);
+      if (cnt != ns) {ScFatal("ray_book_order: the ordered list lost rays");}
+    }
     const int n0 = T.nd[p][0], nd = n0 + T.nd[p][1];
     if (B.ft[p].extent_int(0) < std::max(nd, 1)) {
       RV_REALLOC(B.ft[p], std::max(nd, 1));
@@ -649,7 +672,7 @@ void RadiationVet::ScBkGive(const bool inw, const int i) {
   // (hybrid: the switch shell's inward light leaves through its low face here, as at the cut)
   const bool last = inw ? (i == B.ib) : (i == indcs.ie);
   const int cut = indcs.is + vgd_scut;
-  auto L = vgd_shl[p];
+  auto L = (cln_bkord > 0) ? B.pl[p] : vgd_shl[p];   // (ray_book_order)
   auto vi_ = vgd_i;
   auto ar = vgd_ov->ar;
   auto sh = vgd_ov->sh;
@@ -1116,7 +1139,7 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
   const int c2 = nx2 + 2*wb, c3 = nx3 + 2*wb, nc = c3*c2;
   const int np = pmy_pack->nmb_thispack*nc, p = inw ? 0 : 1, n0 = T.nd[p][0], nt = B.nt;
   const int oi = (i % 2)*np, ou = (iu % 2)*np, face = inw ? 3 : 2;
-  auto L = vgd_shl[p];
+  auto L = (cln_bkord > 0) ? B.pl[p] : vgd_shl[p];   // (ray_book_order)
   auto vi_ = vgd_i;
   auto ar = T.ar;
   auto sh = T.sh;
@@ -1243,7 +1266,7 @@ void RadiationVet::ScBkFirst(const bool inw, const int i) {
   const Real itop = ((ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0);
   const bool emi = !inw && VetBcEmit() && ibc_x1min != VET_IBC_REFLECT;
   const Real iemit = VetBathLo();
-  auto L = vgd_shl[p];
+  auto L = (cln_bkord > 0) ? B.pl[p] : vgd_shl[p];   // (ray_book_order)
   auto vi_ = vgd_i;
   auto ar = vgd_ov->ar;
   auto sh = vgd_ov->sh;

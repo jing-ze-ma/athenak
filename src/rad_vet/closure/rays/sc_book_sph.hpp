@@ -346,6 +346,8 @@ struct ScBkSph {
   int fn[2] = {0, 0};
   // ScBkGive: (pass, block x cell) the first place of the cell's rays in vgd_shl, + 1 end
   DvceArray1D<int> lo[2];
+  // ray_book_order: (pass) its list in the kernels' order (ScBkPrep), else the list itself
+  DvceArray1D<int> pl[2], plk;
   // ray_book_hybrid: books in shells >= ib (today's sweep below); ib = is + cut: all
   int ib = 0;
   DvceArray1D<Real> tmin;      // (shell) the least chi dr over its cells
