@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <type_traits>
 #include <vector>
 
 #include "athena.hpp"
@@ -74,7 +75,11 @@ struct ScOvRay {
 };
 
 // one reader's solve; spe: the segment rule; edge: rays that need the corner rule go to
-// the list El instead (a flag, not two kernels: the same rounding on every layout)
+// the list El instead (a flag, not two kernels: the same rounding on every layout).
+// WK (ray_chord_split): -1 the walk inline (mode wk); 0 none, the rays the walk would
+// change listed in WL (no walk code in this kernel: its registers stay today's); 2 the
+// listed rays again, with the walk (ScSegFinish's wk 2): the same values as inline
+template <int WK>
 struct ScOvSolve {
   bool edge, dop;
   int spe, n, nkj, nx2, wb, c2, c3, i, pu, pi, oi;
@@ -89,9 +94,17 @@ struct ScOvSolve {
   decltype(RadiationVet::ScMrTab::c) br;
   bool fsw;   // surface moments: the mixed rows' FootSurf (outward)
   int wk;     // the walk's mode (cln_wkm; ScSegFinish)
+  int c0;     // (WK 2: the shell list's first item)
+  DvceArray1D<int> WL;
+  Kokkos::View<int, DevMemSpace> WN;
 
   KOKKOS_INLINE_FUNCTION
-  void operator()(const int c) const {
+  void operator()(const int cl) const {
+    int c = cl;
+    if (WK == 2) {
+      if (cl - c0 >= WN()) {return;}
+      c = WL(cl - c0);
+    }
     const int t = L(c);
     int d, m, k, j;
     ScShCode(t, n, nkj, nx2, wb, wb, d, m, k, j);
@@ -166,10 +179,15 @@ struct ScOvSolve {
     // (ray_slope: the own cell's step of S toward the next shell, vet_foot_plane)
     const Real d0 = (spe == 4 && g.typ == 1) ? s0*o(a,ray.inw ? 6 : 7) : 0.0;
     // (no corner rule here: vim = 0)
+    const int wkk = (WK < 0) ? wk : WK;
     const Real iv = ScSegFinish(st, fI, fI, fC, nullptr, g.iu, k, j, i,
                                 fo, ivg, chu, su, ch0, s0, g.ds, g.dso,
                                 true, spe, g.typ, 1, 0, g.p2, rf, g.zr, 0, g.iu, i,
-                                nullptr, wk, d0);
+                                nullptr, wkk, d0);
+    if (WK == 0 && wk == 2 && (g.typ == 1 || g.typ == 3) && g.ds > 0.0 && fo >= 0.0 &&
+        !ScChordFlat(st, fC, k, j, i, g.iu)) {
+      WL(Kokkos::atomic_fetch_add(&WN(), 1)) = c;
+    }
     vi(m,d,k,j,i) = tdk.Step(iv, ch0, g.ds, s0, m, d, k, j, i);
   }
 };
@@ -329,24 +347,44 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe) {
     }
     Kokkos::deep_copy(vgd_cur, vgd_edn, 0);
   }
-  const ScOvSolve s{edge, ScDop(), spe, n, nkj, nx2, wb, c2, c3, i, (iu % (2*kPl))*np,
-                    (i % (2*kPl))*np, (i % (2*kPl))*no, vgd_shl[pp], vgd_edl, vgd_edn,
-                    T.p, T.o, OvRay(this, pmy_pack, inw), vgd_i, ScTd(), vgd_ov->Get(pp),
-                    ScOvReader(), vgd_mrt.c, vgd_ov->sw, cln_wkm};
+  const bool spw = (cln_wkm == 2 && cln_wsplit);
+  if (spw) {
+    if (vgd_wl.extent_int(0) < vgd_shn[pp]) {RV_REALLOC(vgd_wl, vgd_shn[pp]);}
+    if (!vgd_wn.is_allocated()) {vgd_wn = Kokkos::View<int, DevMemSpace>("vet_vgd_wn");}
+    Kokkos::deep_copy(vgd_cur, vgd_wn, 0);
+  }
   const int c0 = vgd_shlv[pp][lv], c1 = vgd_shlv[pp][lv+1];
+  auto mk = [&](auto tag) {
+    using S = ScOvSolve<decltype(tag)::value>;
+    return S{edge, ScDop(), spe, n, nkj, nx2, wb, c2, c3, i, (iu % (2*kPl))*np,
+             (i % (2*kPl))*np, (i % (2*kPl))*no, vgd_shl[pp], vgd_edl, vgd_edn,
+             T.p, T.o, OvRay(this, pmy_pack, inw), vgd_i, ScTd(), vgd_ov->Get(pp),
+             ScOvReader(), vgd_mrt.c, vgd_ov->sw, cln_wkm, c0, vgd_wl, vgd_wn};
+  };
+  auto run = [&](const auto &s, const int a, const int b) {
 #if defined(KOKKOS_ENABLE_CUDA) && !defined(ATHENA_LB_SCOV) && \
     defined(KOKKOS_ARCH_HOPPER90)
 #define ATHENA_LB_SCOV 6   // (H200 c261: -3.7 % s/cycle, bitwise; other archs unmeasured)
 #endif
 #if defined(KOKKOS_ENABLE_CUDA) && defined(ATHENA_LB_SCOV)
-  // (build-time register cap, blocks of 128: 4 = 128, 5 = 102, 6 = 85 registers; the
-  // same arithmetic, only occupancy and spills change: bitwise)
-  Kokkos::parallel_for("vet_foot_shell", Kokkos::Experimental::require(
-      Kokkos::RangePolicy<DevExeSpace, Kokkos::LaunchBounds<128, ATHENA_LB_SCOV>>(
-          vgd_cur, c0, c1), Kokkos::Experimental::WorkItemProperty::HintLightWeight), s);
+    // (build-time register cap, blocks of 128: 4 = 128, 5 = 102, 6 = 85 registers; the
+    // same arithmetic, only occupancy and spills change: bitwise)
+    Kokkos::parallel_for("vet_foot_shell", Kokkos::Experimental::require(
+        Kokkos::RangePolicy<DevExeSpace, Kokkos::LaunchBounds<128, ATHENA_LB_SCOV>>(
+            vgd_cur, a, b), Kokkos::Experimental::WorkItemProperty::HintLightWeight), s);
 #else
-  Kokkos::parallel_for("vet_foot_shell", ScShellPol(vgd_cur, c0, c1), s);
+    Kokkos::parallel_for("vet_foot_shell", ScShellPol(vgd_cur, a, b), s);
 #endif
+  };
+  if (spw) {
+    // (the walk out of line: the shell without it, then its listed rays with it, in
+    // order on the stream; no host read of the count)
+    run(mk(std::integral_constant<int, 0>()), c0, c1);
+    const auto s2 = mk(std::integral_constant<int, 2>());
+    Kokkos::parallel_for("vet_foot_walk", ScShellPol(vgd_cur, c0, c1), s2);
+  } else {
+    run(mk(std::integral_constant<int, -1>()), c0, c1);
+  }
   return edge;
 }
 

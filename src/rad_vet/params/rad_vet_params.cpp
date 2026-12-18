@@ -373,6 +373,11 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     if (named("ray_chord")) chord = pin->GetBoolean("rad_vet","ray_chord");
     cln_wkm = chord ? 2 : (cln_walk ? 1 : 0);
     if (chord) cln_walk = true;
+    // ray_chord_split (read only when named; false): ray_chord's walk in a kernel of its
+    // own over the rays it changes (ScOvSolve), the same values
+    if (named("ray_chord_split")) {
+      cln_wsplit = pin->GetBoolean("rad_vet","ray_chord_split");
+    }
     // ray_slope (read only when named, false = off): an opaque, hotter cell beside a
     // thinner one keeps its slope of S up to their face, not its S (sc_segment.hpp), and
     // an x1 face takes the rays' light at the face, not at the centres (RayCarry)
