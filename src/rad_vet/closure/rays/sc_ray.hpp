@@ -387,7 +387,7 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
     };
     // one chord from the foot point (its intensity ivu); in each piece the overlap
     // mean of the cells that the stencil cells' own chords (from their centres, offsets
-    // K - k, J - j) cross there: chi as the mean, S as the mean emission over it.  A
+    // K - k, J - j) cross there, of their transmission and emission.  A
     // foot across an edge keeps the edge's share along the whole chord, and the pieces
     // end at every member chord's half-integer crossing
     const int nq = acc.N();
@@ -402,23 +402,23 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
       const Real sm = 0.5*(s + e), len = e - s, fr1 = 1.0 - sm/ds;
       const bool up = (sm < sf);
       const int ic = up ? iu : i;
-      Real wsum = 0.0, cw = 0.0, ew = 0.0;
+      // (the members' transmissions and emissions, not their chi: a half-covered
+      // piece of an opaque edge passes half the light)
+      Real wsum = 0.0, xw = 0.0, ew = 0.0;
       for (int q = 0; q < nq; ++q) {
         const Real wq = acc.W(q);
         if (!(wq > 0.0) || (ok != nullptr && !ok[q])) {continue;}
         const int cj = j + static_cast<int>(round(Real(acc.J(q) - j)*fr1));
         const int ck = k + static_cast<int>(round(Real(acc.K(q) - k)*fr1));
-        const Real cq = exp(fC(0, ck, cj, ic));
+        const Real xq = exp(-exp(fC(0, ck, cj, ic))*len);
         wsum += wq;
-        cw += wq*cq;
-        ew += wq*cq*exp(fC(1, ck, cj, ic));
+        xw += wq*xq;
+        ew += wq*(1.0 - xq)*exp(fC(1, ck, cj, ic));
       }
       if (!(wsum > 0.0)) {return v;}
-      const Real sw = ew/fmax(cw, 1.0e-300);
-      cw /= wsum;
       const Real cr = up ? chu : ch0, sr = up ? su : s0;
-      const Real xw = exp(-cw*len), xr = exp(-cr*len);
-      iw = iw*xw + sw*(1.0 - xw);
+      const Real xr = exp(-cr*len);
+      iw = iw*xw/wsum + ew/wsum;
       ir = ir*xr + sr*(1.0 - xr);
       s = e;
       if (fw < 0.0 && !(s < sf - eps)) {fw = iw; fr = ir;}
