@@ -233,6 +233,10 @@ void RadiationVet::VetRaySource(const bool cut) {
   // grey: the scattering share os/(of + os) of the stage's rho (kF + ks), from the
   // opacity law at the state's density and T
   const bool gry = (rsrc == 3) && fl_on;
+  // rosseland: the rays absorb and emit with kR - ks (kP = kE = kR - ks for them alone),
+  // extinction rho kR = the solve's flux extinction rho (kF + ks), so S = (1 - fs) B' +
+  // fs E0', fs = ks/kR the scattering share: a convex mixture; the solve keeps kP, kE
+  const bool ros = (rsrc == 5) && fl_on;
   const int otype = opacity_type;
   const VetOpacTab otb = otab;
   const Real okp = kappa_p, oke = kappa_e, okf = kappa_f, oks = kappa_s;
@@ -267,7 +271,8 @@ void RadiationVet::VetRaySource(const bool cut) {
     const Real dr = fx1 ? (x.x1f(m,i+1) - x.x1f(m,i)) : mbsize.d_view(m).dx1;
     Real chi = fmax(iw_(m,VET_IW_KT,k,j,i), kVetRayTauMin/dr);
     if (rsrc == 1 && thermal) chi = fmax(chi, opac_(m,VET_OP_E,k,j,i));
-    if (gry && thermal) {
+    Real fs = 0.0;   // (grey, rosseland: the scattering share ks/(kF + ks))
+    if ((gry || ros) && thermal) {
       const Real d = ux(m,IDN,k,j,i), t = iw_(m,VET_IW_TP,k,j,i);
       Real op, oe, of, os;
       if (otype == VET_OPAC_TABLE) {
@@ -276,8 +281,11 @@ void RadiationVet::VetRaySource(const bool cut) {
       } else {
         VetOpacities(otype, d, t, okp, oke, okf, oks, orr, otr, oaa, obb, op, oe, of, os);
       }
-      const Real fs = (of + os > 0.0) ? os/(of + os) : 0.0;
-      chi = fmax(opac_(m,VET_OP_E,k,j,i) + fs*opac_(m,VET_OP_T,k,j,i), kVetRayTauMin/dr);
+      fs = (of + os > 0.0) ? os/(of + os) : 0.0;
+      if (gry) {
+        chi = fmax(opac_(m,VET_OP_E,k,j,i) + fs*opac_(m,VET_OP_T,k,j,i),
+                   kVetRayTauMin/dr);
+      }
     }
     Real e = fmax(iw_(m,VET_IW_EN,k,j,i), efl);
     Real z = iw_(m,VET_IW_KT,k,j,i) + iw_(m,VET_IW_EN,k,j,i);
@@ -333,7 +341,9 @@ void RadiationVet::VetRaySource(const bool cut) {
       // (eq. 73): the sweep's chi Gamma (S Gamma^-4 - I) with chi S the bracket's
       // emissivity eta = kP B' + (chi - kE) E0', made term by term (algebraically
       // today's E0 + X/chi)
-      if (rsrc == 4) {
+      if (ros) {
+        s = rea ? e : (1.0 - fs)*ar*t2*t2 + fs*e;
+      } else if (rsrc == 4) {
         s = rea ? e : (opac_(m,VET_OP_P,k,j,i)*ar*t2*t2 +
                        (chi - opac_(m,VET_OP_E,k,j,i))*e)/chi;
       } else {

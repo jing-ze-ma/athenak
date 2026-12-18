@@ -378,7 +378,10 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // grey: extinction rho (kE + ks), the absorption the rays emit and absorb with plus
     // scattering, so S = (kP B + ks E0)/(kE + ks); kF only in the solve's flux;
     // mixed: Ma et al. 2025 (arXiv:2503.16627) eq. (53) term by term, the emissivity
-    // eta = kP B' + (kF + ks - kE) E0' (no E0 + X/chi), S = eta/chi for the segments
+    // eta = kP B' + (kF + ks - kE) E0' (no E0 + X/chi), S = eta/chi for the segments;
+    // rosseland: the rays alone take kP = kE = kF (absorption = emission = rho kF,
+    // extinction rho (kF + ks), the solve's), S = (kF B' + ks E0')/(kF + ks); the solve
+    // keeps kP, kE for the energy exchange: the rays give only the shape
     if (named("ray_source")) {
       const std::string v = pin->GetString("rad_vet","ray_source");
       if (v == "iterate") {cln_rsrc = 0;}
@@ -386,8 +389,9 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       else if (v == "exchange") {cln_rsrc = 2;}
       else if (v == "grey") {cln_rsrc = 3;}
       else if (v == "mixed") {cln_rsrc = 4;}
+      else if (v == "rosseland") {cln_rsrc = 5;}
       else {RadVetFatal("<rad_vet> ray_source = " + v + ": iterate, chi_abs, "
-                        "exchange, grey or mixed");}
+                        "exchange, grey, mixed or rosseland");}
     }
     for (auto &b : pin->block) {
       if (b.block_name != "rad_vet") continue;
