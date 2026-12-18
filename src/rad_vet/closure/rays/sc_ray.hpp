@@ -373,7 +373,10 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
   // (chu, su before the face, ch0, s0 after): v gains the light of the cells the chord
   // crosses that the segment does not see, 0 in a laterally uniform medium
   if (wk == 2) {
-    if (typ != 1 || !spl || !(ds > 0.0) || ivu < 0.0) {return v;}
+    // (a turned ray, typ 3: its whole chord lies in the own shell, iu = i; at middle
+    // angles it is most of the light beside a clump, and the segment sees only the
+    // foot's and the cell's chi and S)
+    if ((typ != 1 && typ != 3) || !spl || !(ds > 0.0) || ivu < 0.0) {return v;}
     const Real sf = ds - dso, eps = 1.0e-9*ds;
     // the next s past s where the offset dx (1 - s/ds) crosses a half-integer (toward 0)
     auto nxt = [&](const Real dx, const Real s) {
@@ -413,7 +416,7 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
       df += wq*((fw >= 0.0) ? (fw - fr) : 0.0);
     }
     if (!(ws > 0.0)) {return v;}
-    if (ifc != nullptr) {*ifc = ScPos(*ifc + df/ws);}
+    if (ifc != nullptr && typ == 1) {*ifc = ScPos(*ifc + df/ws);}
     return ScPos(v + dv/ws);
   }
   if (!wk || typ != 1 || !spl || !(dso > 0.0)) {return v;}
