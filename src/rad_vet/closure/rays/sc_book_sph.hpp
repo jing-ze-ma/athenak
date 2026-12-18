@@ -9,6 +9,7 @@
 //! \brief <rad_vet>/ray_book on spherical polar: the stems of a ray (docs/vet_clean/
 //! RAY_BOOK.md) and the sweep's arrays (sc_book_sph.cpp)
 
+#include <functional>
 #include <vector>
 
 #include "athena.hpp"
@@ -17,6 +18,7 @@
 #include "rad_vet/closure/rays/sc_segment.hpp"
 #include "rad_vet/closure/rays/sc_ray.hpp"
 #include "rad_vet/closure/rays/sc_overlap.hpp"
+#include "rad_vet/closure/rays/sc_cs.hpp"
 
 namespace radvet {
 
@@ -31,6 +33,7 @@ constexpr int BKS_W = 7, BKS_O = 8;
 // a mesh end's bath: the rays' weights that enter the cell through the end's face, per unit
 // of the bath's light (its incoming flux in the books' measure, as their outflow)
 constexpr int BKS_I = 9, BKS_N = 10;
+constexpr int kBkNone = 0x7fffffff;   // (ScBkSph::rv: not a turned donor's ray)
 struct ScBkAdd {
   DvceArray2D<int64_t> b;
   Real sc;     // units per light
@@ -97,6 +100,37 @@ struct ScBkAddSlot {
       Kokkos::atomic_add(&b(c,d - d0), static_cast<int64_t>(a*sc));
     }
   }
+};
+
+//! the books without atomics (ScBkRecRun): a kernel's books go to records, each thread's
+//! from its own first place r0 on, in the same order in every sweep of a class of shells
+//! (the same stems and tables); one thread per book then sums its records (static lists).
+//! The integers are ScBkAdd's: the sums do not change.  mode 0: count the records,
+//! 1: their books, 2: their values, 3: none
+struct ScBkRec {
+  int64_t *rec = nullptr;
+  int *tg = nullptr;
+  Real sc = 1.0;
+  int mode = 3;
+  int np = 0, pli = 0;   // (the planes: shell i's at pli np, the other's at (1 - pli) np)
+  int r0 = 0;
+  mutable int k = 0;
+  KOKKOS_INLINE_FUNCTION
+  void operator()(const int c, const int v, const Real a) const {
+    const int r = r0 + k++;
+    if (mode == 2) {
+      rec[r] = static_cast<int64_t>(a*sc);
+    } else if (mode == 1) {
+      const int pl = (c >= np) ? 1 : 0;
+      tg[r] = ((((pl == pli) ? 0 : 1)*np + c - pl*np)*BKS_N + v);
+    }
+  }
+};
+//! a class of shells' records: (thread) its first place; (book) its records
+struct ScBkRecCl {
+  std::vector<int> key;
+  DvceArray1D<int> r0, off, lst;
+  int nrec = 0;
 };
 
 //! the half of a ray in one shell: from the cell's centre to the face it goes to (sg 1) or
@@ -309,6 +343,12 @@ struct ScBkSph {
   DvceArray2D<Real> sr, sv;
   std::vector<int> kq;        // (shell) its kind
   std::vector<int> ve;        // (shell) its place in vd | -1
+  std::vector<int> vkh;       // the same on the host
+  // the donors' stems (sg 1) of every kind of shell, made with its first shell's radii:
+  // (kind x block x band cell x direction) the moves packed (ScBkPack) + bit 29 inward
+  // (ScInward of n . r_hat) + bit 30 turned; s2, s3, len, ds, top.  Empty: geo() each time
+  DvceArray1D<int> sth;
+  DvceArray2D<Real> stv;
   int nt = 1;
   // several ranks: the band cells whose owner is elsewhere (li: their place | -1; addresses
   // of all blocks x band cells, by the partners pr with offsets so, ro)
@@ -325,9 +365,48 @@ struct ScBkSph {
   DvceArray1D<Real> fw;
   DvceArray1D<Real> sf, rf;
   Kokkos::View<int, DevMemSpace> bad;
+  // ScBkFoot: (pass, donor) the code of the owner's ray whose stem's end it takes as it is
+  // (on this rank, not turned, not beyond a wall that turns the directions) | -1; the
+  // other donors (walked again), how many
+  DvceArray1D<int> ft[2], fc[2];
+  int fn[2] = {0, 0};
+  // ScBkGive: (pass, block x cell) the first place of the cell's rays in vgd_shl, + 1 end
+  DvceArray1D<int> lo[2];
+  // the turned donors of the outward pass on this rank: (ray's code) their place | -1;
+  // (shell, place) the inward light at the stem's end, its factor, its moves (ScBkGive)
+  DvceArray1D<int> rv;
+  DvceArray2D<Real> tsi, tst;
+  DvceArray2D<int> tsh;
+  int tsn = 0;
+  // the books without atomics (ScBkRecRun): the classes, the records, the counts
+  std::vector<ScBkRecCl> rcl;
+  ScBkRecCl rnew;
+  DvceArray1D<int64_t> rec;
+  DvceArray1D<int> rcnt, rtg;
+  std::vector<int> nah[2];     // (pass) the readers' tables (block, shell, z) on the host
+  std::vector<char> cf1[2];    // (pass) (block, shell): a second table
+  // a fold whose messages wait (ScBkFoldPost | End), a close (ScBkClose | End)
+  ScCsEv ev;
+  bool fp = false, cp = false, cinw = false;
+  int fs = 0, fv0 = 0, fv1 = 0, fdep = 0, ci = 0;
+  DvceArray1D<int> lmd;        // (depth, partner) ScBkFoldEnd's limits
   double tmpi = 0.0;          // the books' messages, s (rank 0's wait included)
   int nsw = 0;   // books beyond the lists (must stay 0)
 };
+
+//! a stem of the table (ScBkSph::sth, stv)
+template <class H, class V>
+KOKKOS_INLINE_FUNCTION
+ScBkStem ScBkTab(const H &sth, const V &stv, const int e, bool &inward) {
+  const int x = sth(e), h = x & ((1 << 28) - 1);
+  ScBkStem q;
+  q.h2 = (h & 16383) - 8192;
+  q.h3 = (h >> 14) - 8192;
+  q.s2 = stv(e,0), q.s3 = stv(e,1), q.len = stv(e,2), q.ds = stv(e,3), q.top = stv(e,4);
+  q.turned = (x >> 30) & 1;
+  inward = (x >> 29) & 1;
+  return q;
+}
 
 KOKKOS_INLINE_FUNCTION int ScBkPack(const int h2, const int h3) {
   return (h2 + 8192) + ((h3 + 8192) << 14);

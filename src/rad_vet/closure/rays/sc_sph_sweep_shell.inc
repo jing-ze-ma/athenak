@@ -563,7 +563,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         ScBkFoot(inw, i, inw ? (i + 1) : (i - 1));
         if (!inw && vgd_wf.on) {ScBkWall(i, i - 1);}
         ScBkRead(inw, i, inw ? (i + 1) : (i - 1));
-        ScBkClose(inw, inw ? (i + 1) : (i - 1));
+        ScBkClose(inw, inw ? (i + 1) : (i - 1), true);   // (its messages behind Give)
       } else if (ovt_ && qq > 0) {   // (a level's first shell: from its x1 ghost shell)
         ScOvFoot(inw, i, inw ? (i + 1) : (i - 1));
       }
@@ -585,7 +585,10 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
                  "vet_vgd_shell");
         if (bks) {ScBkFirst(inw, i);}
       }
-      if (bks) {ScBkGive(inw, i);}
+      if (bks) {
+        ScBkGive(inw, i);
+        ScBkCloseEnd();
+      }
       // slab: the shell's face sums, after its interior and edge items (ScSlabFaceSum)
 #if VET_VGD_SWEEP_SLAB
       ScSlabFaceSum(i, l, lv, inw);

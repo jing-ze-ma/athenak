@@ -41,6 +41,8 @@ class Driver;
 namespace radvet {
 struct ScOverlap;   // rays/sc_overlap.hpp
 struct ScBkSph;     // rays/sc_book_sph.hpp
+struct ScBkRec;
+struct ScBkRecCl;
 struct ScOvRd;
 //----------------------------------------------------------------------------------------
 //! \class RadiationVet
@@ -734,6 +736,11 @@ class RadiationVet {
   // spherical polar: the sweep's plain shells (rays/sc_book_sph.cpp)
   ScBkSph *vgd_bks = nullptr;
   void ScBkBegin();
+  void ScBkPrep();
+  int ScBkRecBegin(const std::vector<int> &key, const int nu);
+  ScBkRec ScBkRecArg(const int mode, const int cl, DvceArray1D<int> &r0);
+  int ScBkRecAfter(const int mode, const int nu);
+  void ScBkRecSum(const int cl, const int i, const int iu);
   void ScBkShell(const int i);
   void ScBkGive(const bool inw, const int i);
   void ScBkFoot(const bool inw, const int i, const int iu);
@@ -742,9 +749,12 @@ class RadiationVet {
   void ScBkBalance(const std::vector<int> &rep, const std::vector<int> &kind);
   void ScBkLists();
   void ScBkFold(const int s, const int v0, const int v1, const int dep);
+  void ScBkFoldPost(const int s, const int v0, const int v1, const int dep);
+  void ScBkFoldEnd();
   int ScBkDepth(const int i);
   void ScBkWall(const int i, const int iu);
-  void ScBkClose(const bool inw, const int i);
+  void ScBkClose(const bool inw, const int i, const bool post = false);
+  void ScBkCloseEnd();
   DvceArray5D<Real> vgd_bkb;
   DvceArray4D<Real> vgd_bkf, vgd_bkc;
   bool cln_fin = false;         // face_in; _rst: the run that wrote the restart file;
