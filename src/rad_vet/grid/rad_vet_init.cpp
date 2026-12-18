@@ -377,7 +377,8 @@ SolveArgs RadiationVet::MakeArgs() {
   x.mhd = fl.on && fl_mhd;
   x.phi = fl.phicc0;
   x.emag = emag0;
-  x.ffr = cln_ffr && !cln_fsf;
+  x.bks = cln_book && cln_bkfs && x.sph;
+  x.ffr = cln_ffr && !cln_fsf && !x.bks;
   if (x.ffr && x.sph) {FaceTilt(x);}
   x.ftl = cln_ftl;
   return x;

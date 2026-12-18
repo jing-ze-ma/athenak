@@ -525,7 +525,9 @@ void RadiationVet::TraceRays() {
     if (cln_fin) RayFaceIn();
     // cubed-sphere sc rays: also the face half ranges from cln_fvi (FaceHalf);
     // Cartesian slab: the face sums are made in the sweep
-    if (vgd_slab != 1 || cln_cssc) RayFaceSums();
+    // (ray_book_face_stress: no reader of the ray face sums on spherical polar)
+    const bool bks = cln_book && cln_bkfs && pmy_pack->pmesh->use_spherical_polar;
+    if ((vgd_slab != 1 || cln_cssc) && !bks) RayFaceSums();
     if (cln_cssc) FaceHalf(vgd_dir, 0, true, 0);
     if (cln_cssc) cln_fvi = DvceArray5D<Real>();   // build scratch
   }

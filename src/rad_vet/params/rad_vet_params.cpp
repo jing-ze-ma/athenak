@@ -399,6 +399,14 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // a warp's stems walk alike; -1: by each ray's work (its stem's cells, its overlap
     // entries, turned), per kind of shell (ScBkOrder); the same sums (integer books)
     if (named("ray_book_order")) cln_bkord = pin->GetInteger("rad_vet","ray_book_order");
+    // ray_book_face_stress (read only when named, false = off; spherical polar): the
+    // momentum flux of a face's one-sided light from its books, the cell's half-range
+    // stress k+- (the centre's light) times the face's booked flux over the centre's
+    // half range, as its energy flux (FaceBracket); no ray face sums (RayFaceSums, the
+    // fs kernel) and no FaceRayK (face_force = rays reads those sums)
+    if (named("ray_book_face_stress")) {
+      cln_bkfs = pin->GetBoolean("rad_vet","ray_book_face_stress");
+    }
     cln_fin = cln_fin && !cln_book;   // (the books hold what face_in mends)
     cln_fin_ch = (cln_fin || cln_book) ? CLN_NFI + (cln_book ? CLN_NBK : 0) : 0;
     // ray_walk (read only when named, false = off): a ray's path through the side cells

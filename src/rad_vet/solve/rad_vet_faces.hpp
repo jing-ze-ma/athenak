@@ -583,9 +583,17 @@ Real FaceHalfK(const SA &x, const int dir, const int c, const int m, const int k
     return pl ? 0.5*d + odd : 0.5*d - odd;
   }
   const Real kp = x.cs(m,KpSlot(false)+3*dir+c,kc,jc,ic);
-  if (pl) return kp;
-  return (dir == 0) ? x.cs(m,CLN_KMX+c,kc,jc,ic)
-                    : FaceStressSide(x, dir, c, m, kc, jc, ic, sv, af) - kp;
+  const Real k = pl ? kp : ((dir == 0) ? x.cs(m,CLN_KMX+c,kc,jc,ic)
+                                       : FaceStressSide(x, dir, c, m, kc, jc, ic, sv, af) - kp);
+  if (!x.bks || !(x.cs(m,CLN_J,kc,jc,ic) > 0.0)) return k;
+  // ray_book_face_stress: the face's booked one-sided flux (as FaceBracket's) over the
+  // cell's half range h at the centre, k/h the light's direction there (|k| <= |h|); an
+  // empty half range (h = 0) has k = 0
+  const int f0 = FiSlot(false);
+  const Real h = x.cs(m,(pl ? CLN_HP : CLN_HM)+dir,kc,jc,ic);
+  Real hb = pl ? fmax(x.cs(m,f0+2*dir+1,kc,jc,ic), 0.0) : fmin(x.cs(m,f0+2*dir,kc,jc,ic), 0.0);
+  if (x.bkr) {hb = pl ? fmin(hb, 1.0) : fmax(hb, -1.0);}
+  return (pl ? (h > 0.0) : (h < 0.0)) ? k*(hb/h) : 0.0;
 }
 
 // (rad_vet_momentum.hpp)

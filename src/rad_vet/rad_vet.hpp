@@ -727,6 +727,7 @@ class RadiationVet {
   // ray_book: the light booked on its way (rays/sc_book.cpp); two shells' books (parity x
   // block, slot, k, j, direction), the light on the face between, the shells' gas
   bool cln_book = false, cln_bkr = false;
+  bool cln_bkfs = false;   // ray_book_face_stress: the faces' momentum from the books
   int vgd_bkib = 0;      // the books' switch shell (ScBkSwitch; the cut's shell: all)
   Real cln_bkhy = 0.0;   // ray_book_hybrid: the books above the switch shell (tau), 0 off
   int cln_bkord = 0;     // ray_book_order: 0 the lists' order, Td > 0 Td directions x cells
