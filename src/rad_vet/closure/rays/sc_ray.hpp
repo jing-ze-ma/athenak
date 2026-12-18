@@ -399,7 +399,8 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
         const int ck = static_cast<int>(round(dk*(1.0 - sm/ds)));
         const bool up = (sm < sf);
         const int ic = up ? iu : i;
-        const Real cw = exp(fC(0, k + ck, j + cj, ic)), sw = exp(fC(1, k + ck, j + cj, ic));
+        const Real cw = exp(fC(0, k + ck, j + cj, ic));
+        const Real sw = exp(fC(1, k + ck, j + cj, ic));
         const Real cr = up ? chu : ch0, sr = up ? su : s0;
         const Real ew = exp(-cw*len), er = exp(-cr*len);
         iw = iw*ew + sw*(1.0 - ew);
