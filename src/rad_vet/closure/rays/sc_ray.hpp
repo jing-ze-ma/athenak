@@ -399,9 +399,13 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
       const int ck = static_cast<int>(round(dk*(1.0 - sm/ds)));
       const bool up = (sm < sf);
       const int ic = up ? iu : i;
-      const Real cw = exp(fC(0, k + ck, j + cj, ic));
-      const Real sw = exp(fC(1, k + ck, j + cj, ic));
+      // (the upwind shell's part of a typ-1 chord stays the segment's: the foot's
+      // intensity and its chu, su are the same stencil's blend, and a walk past them
+      // would restore light the blend's chu took off)
       const Real cr = up ? chu : ch0, sr = up ? su : s0;
+      const bool own = !(up && typ == 1);
+      const Real cw = own ? exp(fC(0, k + ck, j + cj, ic)) : cr;
+      const Real sw = own ? exp(fC(1, k + ck, j + cj, ic)) : sr;
       const Real ew = exp(-cw*len), er = exp(-cr*len);
       iw = iw*ew + sw*(1.0 - ew);
       ir = ir*er + sr*(1.0 - er);
