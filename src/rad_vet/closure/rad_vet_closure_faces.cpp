@@ -713,13 +713,14 @@ void RadiationVet::RayFaceSums() {
   // j and along k) by the foot's offsets in cells, at most one cell (the first ghost
   // layers, gi.hjk).  A laterally uniform medium keeps the column's light
   const bool cft = gi.hjk;
+  auto cf_x1v = pmy_pack->pcoord->x1v, cf_x1f = pmy_pack->pcoord->xx1f;
   auto x2fv = x.x2f;
   auto x2vv = x.x2v;
   auto cfoot = [=] KOKKOS_FUNCTION (const int m, const int d, const int k, const int j,
                                     const int i, const int id, const Real mu,
                                     const Real ic) -> Real {
     const SolveArgs &x = *px;
-    const Real rf = x1f(m,i), rc = x1v(m,id), am = fmax(fabs(mu), 1.0e-12);
+    const Real rf = cf_x1f(m,i), rc = cf_x1v(m,id), am = fmax(fabs(mu), 1.0e-12);
     const Real zf = rf*am, p2 = SQR(rf) - SQR(zf);
     const Real l = fabs(zf - sqrt(fmax(SQR(rc) - p2, 0.0)));
     Real e[3][3];
