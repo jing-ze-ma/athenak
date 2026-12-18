@@ -85,7 +85,9 @@ int RadiationVet::RstNq() const {
 int RadiationVet::RstCs(const int n) const {
   const bool cub = pmy_pack->pmesh->use_cubed_sphere;
   const int q = n - (RstNq() - cln_fin_ch);
-  return (q >= 0) ? FiSlot(cub) + q : FileSlot(RstSlot(n), KpSlot(cub));
+  // (a file's books' source in a run that holds none: not held)
+  const int nh = (cln_fin || cln_book) ? CLN_NFI + (cln_book ? CLN_NBK : 0) : 0;
+  return (q >= nh) ? -1 : ((q >= 0) ? FiSlot(cub) + q : FileSlot(RstSlot(n), KpSlot(cub)));
 }
 
 int RadiationVet::RstNfv() const {
@@ -117,7 +119,8 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
                 ", this code reads " + std::to_string(kVetRstVersion) + " only (restart "
                 "files of older codes are not supported: start fresh)");
   }
-  cln_fin_ch = cln_fin_rst ? CLN_NFI : 0;   // (the file's layout)
+  // (the file's layout)
+  cln_fin_ch = cln_fin_rst ? CLN_NFI + (cln_bk_rst ? CLN_NBK : 0) : 0;
   if (cln_fin && !cln_fin_rst && global_variable::my_rank == 0) {
     std::cout << "<rad_vet> NOTE: face_in = true from a file without it: its terms start "
               << "at 0 and are the rays' from the first build on" << std::endl;

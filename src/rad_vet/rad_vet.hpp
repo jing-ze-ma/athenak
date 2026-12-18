@@ -755,6 +755,7 @@ class RadiationVet {
   DvceArray5D<Real> vgd_bkb;
   DvceArray4D<Real> vgd_bkf, vgd_bkc;
   bool cln_fin = false;         // face_in; _rst: the run that wrote the restart file;
+  bool cln_bk_rst = false;      //   ray_book's: and its source (CLN_NBK)
   bool cln_fin_rst = false;     //   _ch: its channels per closure record (RstNq)
   int cln_fin_ch = 0;
   Kokkos::View<int, DevMemSpace> cln_fin_n;   // cells the last RayFaceIn worked on

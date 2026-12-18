@@ -432,6 +432,9 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
         if ((l.param_name == "face_in" || l.param_name == "ray_book") &&
             !l.rst.empty()) {
           cln_fin_rst = cln_fin_rst || ParameterInput::SameValue(l.rst, "true");
+          if (l.param_name == "ray_book") {
+            cln_bk_rst = cln_bk_rst || ParameterInput::SameValue(l.rst, "true");
+          }
         }
       }
     }
