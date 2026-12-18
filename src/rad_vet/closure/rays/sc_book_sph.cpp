@@ -567,8 +567,8 @@ void RadiationVet::ScBkSwitch() {
   for (int i = is + vgd_scut; i <= ie; ++i) {
     if (v[i] >= cln_bkhy) {top = i;}
   }
-  // (at least one shell of each kind: the boundary shell's Give needs a shell below it)
-  B.ib = std::min(std::max(top + 1, is + vgd_scut + 1), ie);
+  // (no shell opaque in every column: books everywhere)
+  B.ib = (top < is + vgd_scut) ? is + vgd_scut : std::min(top + 1, ie);
   vgd_bkib = B.ib;
   static int said = 0;
   if (global_variable::my_rank == 0 && (said < 1 || cln_verbose > 1)) {
