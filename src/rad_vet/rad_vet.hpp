@@ -737,6 +737,7 @@ class RadiationVet {
   // spherical polar: the sweep's plain shells (rays/sc_book_sph.cpp)
   ScBkSph *vgd_bks = nullptr;
   void ScBkBegin();
+  void ScBkOrder(const int p);
   void ScBkPrep();
   void ScBkSwitch();
   void ScBkShell(const int i);

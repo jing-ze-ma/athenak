@@ -348,6 +348,12 @@ struct ScBkSph {
   DvceArray1D<int> lo[2];
   // ray_book_order: (pass) its list in the kernels' order (ScBkPrep), else the list itself
   DvceArray1D<int> pl[2], plk;
+  // ray_book_order -1: (kind x 2 + pass) the list by the work of each ray (Give: its stem's
+  // cells, turned; Read: its stem's cells, its overlap entries, turned), then direction,
+  // then cell; made once per set of directions (oal: the set's angle)
+  std::vector<DvceArray1D<int>> og, orl;
+  Real oal = -9.0;
+  int ons[2] = {-1, -1};
   // ray_book_hybrid: books in shells >= ib (today's sweep below); ib = is + cut: all
   int ib = 0;
   DvceArray1D<Real> tmin;      // (shell) the least chi dr over its cells

@@ -37,6 +37,8 @@
 #include "rad_vet/closure/rays/sc_book_sph.hpp"
 #include "rad_vet/closure/rays/sc_cs.hpp"
 
+#include <Kokkos_Sort.hpp>
+
 namespace radvet {
 
 namespace {
@@ -124,6 +126,7 @@ void RadiationVet::ScBkBegin() {
   if (B.alpha != g_vgd_tab_alpha || B.cut != vgd_scut) {
     B.alpha = g_vgd_tab_alpha;
     B.cut = vgd_scut;
+    B.oal = -9.0;   // (ray_book_order -1: the lists made again)
     // the donors beyond a wall whose map turns the directions: one stem per direction
     B.nt = vgd_wint ? vgd_m3.nt : 1;
     int nw = 1;
@@ -486,6 +489,7 @@ void RadiationVet::ScBkPrep() {
       }, cnt);
       if (cnt != ns) {ScFatal("ray_book_order: the ordered list lost rays");}
     }
+    if (cln_bkord < 0) {ScBkOrder(p);}
     const int n0 = T.nd[p][0], nd = n0 + T.nd[p][1];
     if (B.ft[p].extent_int(0) < std::max(nd, 1)) {
       RV_REALLOC(B.ft[p], std::max(nd, 1));
@@ -552,6 +556,137 @@ void RadiationVet::ScBkPrep() {
       B.tsn = 0;
     }
   }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScBkOrder
+//! \brief ray_book_order -1: pass p's list, per kind of shell, by the work of each ray in
+//! ScBkGive (its stem's cells, turned) and ScBkRead | First (its stem's cells, its overlap
+//! entries, turned), then by direction, then by cell, so that a warp's rays take the same
+//! branches and loops.  Made when the set of directions or the list changes.  Prints the
+//! warps' efficiency (the rays' work over 32 x the warp's most) of the lists' order, of
+//! direction-major and of this order
+
+void RadiationVet::ScBkOrder(const int p) {
+  ScBkSph &B = *vgd_bks;
+  ScOverlap &T = *vgd_ov;
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int nx2 = indcs.nx2, nx3 = indcs.nx3, nkj = nx2*nx3, n = vgd_n, wb = vgd_w;
+  const int c2 = nx2 + 2*wb, nc = (nx3 + 2*wb)*c2, nmb_ = pmy_pack->nmb_thispack;
+  const int ncl = nmb_*nkj, ns = vgd_shn[p], is = indcs.is, ie = indcs.ie;
+  const int nk = B.vf.extent_int(0);
+  if (B.oal == vgd_shl_alpha && B.ons[0] == vgd_shn[0] && B.ons[1] == vgd_shn[1] &&
+      static_cast<int>(B.og.size()) == 2*nk) {return;}
+  B.oal = -9.0;   // (made again: both passes)
+  if (p == 0) {B.og.assign(2*nk, DvceArray1D<int>()); B.orl.assign(2*nk, DvceArray1D<int>());}
+  auto L = vgd_shl[p];
+  const bool inw = (p == 0);
+  const ScBkGeo geo = BkGeo(this, pmy_pack);
+  const bool tab = B.sth.extent_int(0) > 0;
+  auto sth = B.sth;
+  auto stv = B.stv;
+  const ScOvK ov = T.Get(p);
+  DvceArray1D<int> wg("vet_bk_owg", ncl*n), wr("vet_bk_owr", ncl*n);
+  DvceArray1D<int64_t> kg("vet_bk_okg", std::max(ns, 1)), kr("vet_bk_okr", std::max(ns, 1));
+  // (direction-major, for the print: the list's flags at (d, cell), compacted)
+  DvceArray1D<int> dm("vet_bk_odm", std::max(ns, 1)), fk("vet_bk_ofk", ncl*n);
+  Kokkos::deep_copy(DevExeSpace(), fk, -1);
+  par_for("vet_bk_odk", DevExeSpace(), 0, ns - 1, KOKKOS_LAMBDA(const int u) {
+    const int t = L(u);
+    fk((t % n)*ncl + t/n) = t;
+  });
+  Kokkos::parallel_scan("vet_bk_odm", Kokkos::RangePolicy<>(DevExeSpace(), 0, ncl*n),
+  KOKKOS_LAMBDA(const int e, int &u, const bool fin) {
+    const int t = fk(e);
+    if (fin && t >= 0) {dm(u) = t;}
+    u += (t >= 0);
+  });
+  // warp efficiency of order X for work W
+  auto eff = [&](const DvceArray1D<int> &X, const DvceArray1D<int> &W) -> double {
+    double a = 0.0, z = 0.0;
+    const int nw = (ns + 31)/32;
+    Kokkos::parallel_reduce("vet_bk_oeff", Kokkos::RangePolicy<>(DevExeSpace(), 0, nw),
+    KOKKOS_LAMBDA(const int w, double &s, double &m) {
+      int mx = 0, sm = 0;
+      for (int l = 32*w; l < Kokkos::min(32*w + 32, ns); ++l) {
+        const int v = W(X(l));
+        mx = Kokkos::max(mx, v);
+        sm += v;
+      }
+      s += sm;
+      m += 32.0*mx;
+    }, a, z);
+    return (z > 0.0) ? a/z : 1.0;
+  };
+  for (int q = 0; q < nk; ++q) {
+    int rq = -1;   // (the kind's first shell)
+    for (int i = is + vgd_scut; i <= ie; ++i) {
+      if (B.vkh[i] == q) {rq = i; break;}
+    }
+    if (rq < 0) {rq = is + vgd_scut;}
+    // (does pass p read a table in shell rq?  its first shell does not)
+    const bool rd = inw ? (rq < ie) : (rq > is + vgd_scut);
+    Kokkos::parallel_for("vet_bk_owk", Kokkos::RangePolicy<>(DevExeSpace(), 0, ns),
+    KOKKOS_LAMBDA(const int u) {
+      const int t = L(u);
+      int d, m, k, j;
+      ScShCode(t, n, nkj, nx2, wb, wb, d, m, k, j);
+      Real th, ph;
+      geo.Angles(m, k, j, th, ph);
+      const bool on = (ScInward(geo.Mu(d, th, ph)) == inw);
+      int cg = 0, cr = 0, xg = 0, xr = 0;
+      if (on) {
+        ScBkStem g;
+        if (tab) {
+          bool in;
+          g = ScBkTab(sth, stv, ((q*nmb_ + m)*nc + k*c2 + j)*n + d, in);
+        } else {
+          g = geo(d, m, th, ph, rq, 1.0);
+        }
+        const int ng = Kokkos::min(abs(g.h2) + abs(g.h3), 60);
+        cg = 1 + 2*ng + g.turned;
+        xg = ng + 1;
+        const ScBkStem r = geo(d, m, th, ph, rq, -1.0);
+        const int nr = Kokkos::min(abs(r.h2) + abs(r.h3), 60);
+        int ne = 0;
+        if (rd) {
+          for (int z = 0; z < ((ov.cf(m,rq,1) != 0.0) ? 2 : 1); ++z) {
+            const int c = t + ov.na(m,rq,z);
+            ne += ov.st(c+1) - ov.st(c);
+          }
+        }
+        ne = Kokkos::min(ne, 255);
+        cr = 1 + (nr*256 + ne)*2 + r.turned;
+        xr = nr + 1 + ne;
+      }
+      wg(t) = xg;
+      wr(t) = xr;
+      // (out of the pass: last, they return at once)
+      const int64_t big = int64_t(1) << 16;   // (> every class)
+      kg(u) = ((on ? cg : big)*n + d)*int64_t(ncl) + t/n;
+      kr(u) = ((on ? cr : big)*n + d)*int64_t(ncl) + t/n;
+    });
+    Kokkos::sort(DevExeSpace(), kg);
+    Kokkos::sort(DevExeSpace(), kr);
+    DvceArray1D<int> lg("vet_bk_og", std::max(ns, 1)), lr("vet_bk_orl", std::max(ns, 1));
+    par_for("vet_bk_odc", DevExeSpace(), 0, ns - 1, KOKKOS_LAMBDA(const int u) {
+      const int64_t a = kg(u), b = kr(u);
+      lg(u) = static_cast<int>(a % ncl)*n + static_cast<int>((a/ncl) % n);
+      lr(u) = static_cast<int>(b % ncl)*n + static_cast<int>((b/ncl) % n);
+    });
+    B.og[2*q + p] = lg;
+    B.orl[2*q + p] = lr;
+    const double e0 = eff(L, wg), e1 = eff(dm, wg), e2 = eff(lg, wg);
+    const double r0 = eff(L, wr), r1 = eff(dm, wr), r2 = eff(lr, wr);
+    if (global_variable::my_rank == 0) {
+      std::cout << "<rad_vet> ray_book_order -1: kind " << q << " (shell " << rq - is
+                << ") pass " << p << ": warp efficiency, list | direction-major | by work: "
+                << "Give " << e0 << " | " << e1 << " | " << e2 << "; Read " << r0 << " | "
+                << r1 << " | " << r2 << std::endl;
+    }
+  }
+  B.ons[p] = ns;
+  if (p == 1) {B.oal = vgd_shl_alpha;}
 }
 
 //----------------------------------------------------------------------------------------
@@ -672,7 +807,8 @@ void RadiationVet::ScBkGive(const bool inw, const int i) {
   // (hybrid: the switch shell's inward light leaves through its low face here, as at the cut)
   const bool last = inw ? (i == B.ib) : (i == indcs.ie);
   const int cut = indcs.is + vgd_scut;
-  auto L = (cln_bkord > 0) ? B.pl[p] : vgd_shl[p];   // (ray_book_order)
+  auto L = (cln_bkord > 0) ? B.pl[p] : (cln_bkord < 0) ? B.og[2*B.vkh[i] + p] :
+           vgd_shl[p];   // (ray_book_order)
   auto vi_ = vgd_i;
   auto ar = vgd_ov->ar;
   auto sh = vgd_ov->sh;
@@ -1139,7 +1275,8 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
   const int c2 = nx2 + 2*wb, c3 = nx3 + 2*wb, nc = c3*c2;
   const int np = pmy_pack->nmb_thispack*nc, p = inw ? 0 : 1, n0 = T.nd[p][0], nt = B.nt;
   const int oi = (i % 2)*np, ou = (iu % 2)*np, face = inw ? 3 : 2;
-  auto L = (cln_bkord > 0) ? B.pl[p] : vgd_shl[p];   // (ray_book_order)
+  auto L = (cln_bkord > 0) ? B.pl[p] : (cln_bkord < 0) ? B.orl[2*B.vkh[i] + p] :
+           vgd_shl[p];   // (ray_book_order)
   auto vi_ = vgd_i;
   auto ar = T.ar;
   auto sh = T.sh;
@@ -1266,7 +1403,8 @@ void RadiationVet::ScBkFirst(const bool inw, const int i) {
   const Real itop = ((ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0);
   const bool emi = !inw && VetBcEmit() && ibc_x1min != VET_IBC_REFLECT;
   const Real iemit = VetBathLo();
-  auto L = (cln_bkord > 0) ? B.pl[p] : vgd_shl[p];   // (ray_book_order)
+  auto L = (cln_bkord > 0) ? B.pl[p] : (cln_bkord < 0) ? B.orl[2*B.vkh[i] + p] :
+           vgd_shl[p];   // (ray_book_order)
   auto vi_ = vgd_i;
   auto ar = vgd_ov->ar;
   auto sh = vgd_ov->sh;
