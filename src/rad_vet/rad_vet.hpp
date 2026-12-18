@@ -722,7 +722,6 @@ class RadiationVet {
   bool cln_walk = false;        // ray_walk
   int cln_wkm = 0;              // the walk's mode: 0 none, 1 ray_walk, 2 ray_chord
   bool cln_wsplit = false;      // ray_chord_split: the walk in a kernel of its own
-  bool cln_ctrace = false;      // ray_carry_trace: RayCarry's f from the downstream trace
   DvceArray1D<int> vgd_wl;      // (ray_chord_split: a shell's rays the walk changes)
   Kokkos::View<int, DevMemSpace> vgd_wn;
   bool cln_rslope = false;      // ray_slope

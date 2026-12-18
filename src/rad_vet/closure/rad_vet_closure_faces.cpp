@@ -60,13 +60,12 @@ int FvMirror(const DvceArray2D<Real> &dir_, const int d0, const int nd, const in
 
 struct RayCarry {
   Real ch[2], s[2], b[2][3], sb[2], h[2], rc[2], rf = 0.0;
-  bool dop, sph, trc;
+  bool dop, sph;
   template <typename V, typename VX>
   KOKKOS_INLINE_FUNCTION
   RayCarry(const bool on, const V &cw, const VX &x1v, const VX &x1f, const bool dop_,
-           const bool sph_, const int m, const int k, const int j, const int i,
-           const bool trc_ = false) :
-           dop(dop_), sph(sph_), trc(trc_) {
+           const bool sph_, const int m, const int k, const int j, const int i) :
+           dop(dop_), sph(sph_) {
     if (on) {rf = x1f(m,i);}   // (off: nothing read)
     for (int u = 0; on && u < 2; ++u) {
       const int iu = i - 1 + u;
@@ -107,13 +106,6 @@ struct RayCarry {
     const Real q = h[u]/(h[0] + h[1])*((h0 > hu) ? hu/h0 : 1.0);
     VetSegW(h0, ex, w0, wu);
     const Real p = q*exp(-hu)*ex;
-    // (ray_carry_trace: the carried light f is the donor column's centre light, but an
-    // oblique ray reaching the face came half a cell sideways, from the neighbour
-    // columns; the downstream centre's own ray (its foot taken laterally by the sweep)
-    // traced back to the face holds that light.  Its share is the downstream half
-    // cell's transmission ex: through a thin receiver the trace, into a thick one the
-    // carry.  The two agree in a laterally uniform medium)
-    if (trc) {f = ScPos((1.0 - ex)*f + ScPos(io - wu*sf - w0*t[o]));}
     v = (1.0 - p*ex)*f + p*ScPos(io - wu*sf - w0*t[o]);
   }
   // the face's sums q (energy, momentum) from those of the carried light sf, of the means
@@ -709,7 +701,6 @@ void RadiationVet::RayFaceSums() {
   const bool rr = x.sph || (vgd_slab == 1);
   // (ray_slope: both cells' light at the r face, RayCarry; not the slab)
   const bool car = cln_rslope && (x.sph || x.cub), dop = ScDop(), sph = x.sph || x.cub;
-  const bool ctr = cln_ctrace;   // (ray_carry_trace)
   auto x1v = pmy_pack->pcoord->x1v, x1f = pmy_pack->pcoord->xx1f;
   auto rflux = [=] KOKKOS_FUNCTION (const int m, const int k, const int j, const int i,
                                     Real q[4]) {
@@ -734,7 +725,7 @@ void RadiationVet::RayFaceSums() {
     const DirRow rh = gl ? gi.At(m, k, j, i) : DirRow{nullptr, 0};
     const bool cy = car && !IsBoundaryFace(x, 0, m, k, j, i);
     const Real ia = 1.0/an;   // (as the inner faces' kernel, to the last bit)
-    const RayCarry at(cy, cw_, x1v, x1f, dop, sph, m, k+ok, j+og, i, ctr);
+    const RayCarry at(cy, cw_, x1v, x1f, dop, sph, m, k+ok, j+og, i);
     for (int d = 0; d < n; ++d) {
       const Real f = dir_(d,0)*a[0] + dir_(d,1)*a[1] + dir_(d,2)*a[2];
       Real iv = gl ? ((f > 0.0) ? rl[d] : rh[d])
@@ -802,7 +793,7 @@ void RadiationVet::RayFaceSums() {
       FaceVector(x, x3f, 1, m, k, j, i, a1);
       FaceVector(x, x3f, 2, m, k, j, i, a2);
       if (!rb) FaceVector(x, x3f, 0, m, k, j, i, a0);
-      const RayCarry at(car && !rb, cw_, x1v, x1f, dop, sph, m, k+ok, j+og, i, ctr);
+      const RayCarry at(car && !rb, cw_, x1v, x1f, dop, sph, m, k+ok, j+og, i);
       const Real ia = rb ? 0.0 : 1.0/sqrt(a0[0]*a0[0] + a0[1]*a0[1] + a0[2]*a0[2]);
       for (int d = 0; d < n; ++d) {
         addc(d, b1 ? 0.0 : lat(1, m, k, j, i, d, a1, ro, u1), s1);
