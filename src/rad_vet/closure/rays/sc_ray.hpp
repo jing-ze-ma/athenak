@@ -385,26 +385,41 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
       const Real bb = (dx > 0.0) ? (floor(x + 0.5) - 0.5) : (ceil(x - 0.5) + 0.5);
       return ds*(1.0 - bb/dx);
     };
-    // one chord from the foot point itself (the stencil's mean offset, its intensity
-    // ivu), the cells by the line's half-integer crossings (a stencil cell's own chord
-    // would carry a neighbour column's chi and S into a ray that stays in its column)
-    const Real dj = acc.Interp([&](const int, const int jj) {return Real(jj - j);});
-    const Real dk = acc.Interp([&](const int kk, const int) {return Real(kk - k);});
+    // one chord from the foot point (its intensity ivu); in each piece the overlap
+    // mean of the cells that the stencil cells' own chords (from their centres, offsets
+    // K - k, J - j) cross there: chi as the mean, S as the mean emission over it.  A
+    // foot across an edge keeps the edge's share along the whole chord, and the pieces
+    // end at every member chord's half-integer crossing
+    const int nq = acc.N();
     Real s = 0.0, iw = ivu, ir = ivu, fw = -1.0, fr = -1.0;
     for (int stp = 0; stp < 4096 && s < ds - eps; ++stp) {
-      Real e = fmin(fmin(nxt(dj, s + eps), nxt(dk, s + eps)), ds);
+      Real e = ds;
+      for (int q = 0; q < nq; ++q) {
+        e = fmin(e, fmin(nxt(Real(acc.J(q) - j), s + eps),
+                         nxt(Real(acc.K(q) - k), s + eps)));
+      }
       if (s < sf - eps && e > sf) e = sf;
-      const Real sm = 0.5*(s + e), len = e - s;
-      const int cj = static_cast<int>(round(dj*(1.0 - sm/ds)));
-      const int ck = static_cast<int>(round(dk*(1.0 - sm/ds)));
+      const Real sm = 0.5*(s + e), len = e - s, fr1 = 1.0 - sm/ds;
       const bool up = (sm < sf);
       const int ic = up ? iu : i;
-      const Real cw = exp(fC(0, k + ck, j + cj, ic));
-      const Real sw = exp(fC(1, k + ck, j + cj, ic));
+      Real wsum = 0.0, cw = 0.0, ew = 0.0;
+      for (int q = 0; q < nq; ++q) {
+        const Real wq = acc.W(q);
+        if (!(wq > 0.0) || (ok != nullptr && !ok[q])) {continue;}
+        const int cj = j + static_cast<int>(round(Real(acc.J(q) - j)*fr1));
+        const int ck = k + static_cast<int>(round(Real(acc.K(q) - k)*fr1));
+        const Real cq = exp(fC(0, ck, cj, ic));
+        wsum += wq;
+        cw += wq*cq;
+        ew += wq*cq*exp(fC(1, ck, cj, ic));
+      }
+      if (!(wsum > 0.0)) {return v;}
+      const Real sw = ew/fmax(cw, 1.0e-300);
+      cw /= wsum;
       const Real cr = up ? chu : ch0, sr = up ? su : s0;
-      const Real ew = exp(-cw*len), er = exp(-cr*len);
-      iw = iw*ew + sw*(1.0 - ew);
-      ir = ir*er + sr*(1.0 - er);
+      const Real xw = exp(-cw*len), xr = exp(-cr*len);
+      iw = iw*xw + sw*(1.0 - xw);
+      ir = ir*xr + sr*(1.0 - xr);
       s = e;
       if (fw < 0.0 && !(s < sf - eps)) {fw = iw; fr = ir;}
     }
