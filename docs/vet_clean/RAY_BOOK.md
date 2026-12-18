@@ -57,3 +57,38 @@ so that given and taken light meet in the same cell. The readers' stems walk.
 - D, K+-, H and C1 from the light at the centres, over its own J.
 - The face sums of the momentum rows (`RayFaceSums`) as before.
 - `ray_book_rest`: half ranges above 1 are held to 1 and the rest is a known flux.
+
+## 5. Next: several MeshBlocks along x1 and 2:1 layers (bsg) - design, not built
+
+**Blocks along x1.** A level's first shell reads its donors from the x1 ghost shell, which `ScX1Hand` /
+`ScOvHand` fill from the block above (inward) or below (outward), on this rank or another.
+- **Donors' light at the stem's end.** The ghost donors are treated like the band's `sent` donors: their stem is
+  walked again from the ghost's light with the ghost shell's gas (vgd_cs holds the x1 ghost shells) and its
+  radii. That gives the same bits as the owner's own walk.
+- **Books of the ghost shell.** The donors' own stems are booked by their owner (`ScBkGive` in its level's
+  sweep). The reader side books into the ghost shell: inward light crosses down at the reader's start (the x1
+  book), and the rest of the way lies in the upper shell, which is the ghost. So these books go to a ghost
+  plane, and one x1 fold per level boundary and pass sends them to the owner block. Each fold is one message
+  of 9 integers per lateral cell; the walls' ledger travels with it.
+- **Order.** A level's last shell may not be closed (`ScBkClose`) before the next level's first shell has read it
+  and the fold has arrived. Closing it one step later is enough, because the passes run level by level.
+- **Volume factors** need nothing new: the kinds of shell come from the global radii.
+
+**2:1 layers.** Here the overlap table's interface donors (`T.nl`, children z of `ScOvNb`) apply.
+- **Where the rest of the way runs.** As now, in the upper shell's grid. A fine cell's index there is the
+  coarse one's times two (or over two), so donor end E and reader start B are mapped into that grid. Example,
+  inward from the coarse middle layer to a fine one below: the rest runs in coarse cells from E to B/2, and the
+  x1 book is the coarse cell's low face. Outward from fine to coarse: the x1 book is at the fine donor's stem
+  end (`ScBkGive`), and the rest runs in the coarse upper shell from E/2 to B.
+- **The solver's 2:1 interface faces (`cln_lay`).** I have to check which one-sided slot they read:
+  - the coarse cell's own slot, holding the sum over its four fine faces;
+  - or the four fine cells' slots.
+  A one-sided book is always made in the cell the light leaves, so both sides are available.
+- **Turned rays in the fine shell below a coarse one** come from the table as now.
+
+**Poles:** not planned (no star has them).
+
+**Tests:**
+- geo_book on an x1-split sp mesh: bitwise against one block, 1 and 4 ranks, a restart.
+- clump and graze on a layered wedge.
+- bsg's deck: steady start and a few steps, E/J and its warnings.
