@@ -375,6 +375,12 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     if (chord) cln_walk = true;
     // ray_chord_split (read only when named; false): ray_chord's walk in a kernel of its
     // own over the rays it changes (ScOvSolve), the same values
+    // ray_carry_trace (read only when named; false): with ray_slope, an x1 face's carried
+    // light takes the downstream centre's ray traced back to the face, by the
+    // downstream half cell's transmission (RayCarry)
+    if (named("ray_carry_trace")) {
+      cln_ctrace = pin->GetBoolean("rad_vet","ray_carry_trace");
+    }
     if (named("ray_chord_split")) {
       cln_wsplit = pin->GetBoolean("rad_vet","ray_chord_split");
     }
