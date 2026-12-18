@@ -373,6 +373,13 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // volume factor a cell (0: E = J exact everywhere, J biased where the stems of some
     // directions end short, as at an end that shines)
     if (named("ray_book_vd")) cln_bkvd = pin->GetInteger("rad_vet","ray_book_vd");
+    // ray_book_wall (read only when named, 0): at walls that turn the directions, the
+    // ledger's factor on what the wall's readers take, from the light of each sweep (0:
+    // conserves, a uniform field moves by ~0.5 % at the walls), or (1, a TRIAL that does
+    // not converge yet) the shares balanced once per pass on the geometry (Sinkhorn: each
+    // reader's sum 1, each donor's ray taken whole); near-tangent inward rays are taken
+    // across both passes, so one pass's balance has no solution (docs RAY_BOOK.md)
+    if (named("ray_book_wall")) cln_bkwall = pin->GetInteger("rad_vet","ray_book_wall");
     cln_fin = cln_fin && !cln_book;   // (the books hold what face_in mends)
     cln_fin_ch = (cln_fin || cln_book) ? CLN_NFI : 0;
     // ray_walk (read only when named, false = off): a ray's path through the side cells

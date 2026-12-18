@@ -262,6 +262,11 @@ struct ScBkSph {
   DvceArray3D<Real> vf;       // (shell kind, block, band cell) volume factor
   DvceArray1D<int> vk;        // (shell) its kind
   ScBkVd vd;                  // the ends' coverage by direction (ray_book_vd)
+  // balanced shares at the turning walls (ray_book_wall 1): per kind of shell x pass, the
+  // readers' factors (sr: shell list code) and the donors' (sv: band cell x direction)
+  bool bal = false;
+  DvceArray2D<Real> sr, sv;
+  std::vector<int> kq;        // (shell) its kind
   std::vector<int> ve;        // (shell) its place in vd | -1
   int nt = 1;
   // several ranks: the band cells whose owner is elsewhere (li: their place | -1; addresses

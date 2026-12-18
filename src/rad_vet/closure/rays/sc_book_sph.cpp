@@ -327,6 +327,11 @@ void RadiationVet::ScBkBegin() {
         });
       }
     }
+    // the turning walls' shares balanced once (ray_book_wall 1)
+    B.kq.assign(n1 + 2*indcs.ng, -1);
+    for (int i = is + vgd_scut; i <= indcs.ie; ++i) {B.kq[i] = vh(i);}
+    B.bal = B.wall && cln_bkwall == 1;
+    if (B.bal) {ScBkBalance(rep, B.kq);}
   }
   // the books' unit: a power of two, the sum of a cell's light far below 2^63
   Real mx = 0.0;
@@ -414,7 +419,7 @@ void RadiationVet::ScBkGive(const bool inw, const int i) {
   ScBkVd vd = B.vd;
   vd.e = B.ve.empty() ? -1 : B.ve[i];
   const Real iw0 = 1.0/(vgd_lg.dx2*vgd_lg.dx3);
-  const bool led = B.wall && !last;
+  const bool led = B.wall && !last && !B.bal;
   auto ac = B.ac;
   const int l = i - indcs.is;
   Kokkos::parallel_for("vet_bk_give", ScLight(vgd_cur, 0, vgd_shn[p]),
@@ -446,6 +451,198 @@ void RadiationVet::ScBkGive(const bool inw, const int i) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScBkBalance
+//! \brief walls that turn the directions: the shares that a reader takes of its donors
+//! (the table's areas, through the wall's map for donors beyond it) balanced once, on the
+//! geometry alone: a factor r per reader and v per donor's ray, so that each reader's
+//! shares add up to 1 (uniform light stays uniform) and each donor's ray is taken whole by
+//! its readers (no light made or lost at the wall: E = J holds).  Sinkhorn's alternating
+//! scaling; 1 away from the walls, where the table is whole both ways.  The donors' sums
+//! in the books' integers and the factors through the band's exchange: the same on every
+//! layout.  Turned light keeps its shares
+
+void RadiationVet::ScBkBalance(const std::vector<int> &rep, const std::vector<int> &kind) {
+  (void)kind;
+  ScBkSph &B = *vgd_bks;
+  ScOverlap &T = *vgd_ov;
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int nx2 = indcs.nx2, nx3 = indcs.nx3, nkj = nx2*nx3, n = vgd_n, wb = vgd_w;
+  const int nmb = pmy_pack->nmb_thispack, is = indcs.is, ie = indcs.ie;
+  const int c2 = nx2 + 2*wb, c3 = nx3 + 2*wb, nc = c3*c2, np = nmb*nc, ntot = nmb*nkj*n;
+  const int nk = static_cast<int>(rep.size());
+  RV_REALLOC(B.sr, 2*nk, ntot);
+  RV_REALLOC(B.sv, 2*nk*n, np);
+  Kokkos::deep_copy(DevExeSpace(), B.sr, 1.0);
+  Kokkos::deep_copy(DevExeSpace(), B.sv, 1.0);
+  auto sr = B.sr, sv = B.sv;
+  const ScOvRd rd = BkReader(this);
+  const ScBkGeo geo = BkGeo(this, pmy_pack);
+  auto ar = T.ar;
+  auto sh = T.sh;
+  auto mc = T.mc;
+  const Real iw0 = 1.0/(vgd_lg.dx2*vgd_lg.dx3);
+  ScBkAdd add = B.add;
+  add.on = true;
+  add.sc = std::ldexp(1.0, 50);
+  auto b = add.b;
+  const Real isc = 1.0/add.sc;
+  DvceArray5D<Real> td("vet_bk_bal5", nmb, 2, c3, c2, is + n);
+  double res[2] = {0.0, 0.0};
+  constexpr int K = 60;
+  for (int q = 0; q < nk; ++q) {
+    for (int p = 0; p < 2; ++p) {
+      const bool inw = (p == 0);
+      const int i = rep[q], iu = inw ? i + 1 : i - 1;
+      // (a pass's first shell reads no table)
+      if (iu < is + vgd_scut || iu > ie || (inw && i == ie) ||
+          (!inw && i == is + vgd_scut)) {continue;}
+      const int qp = 2*q + p, n0 = T.nd[p][0];
+      const ScOvK ov = T.Get(p);
+      auto dp = T.dp[p];
+      auto wx = B.wx[p];
+      auto L = vgd_shl[p];
+      const int nl = vgd_shn[p];
+      for (int it = 0; it < K; ++it) {
+        // the donors' rays: what their readers take, r x share x area, by direction
+        Kokkos::deep_copy(DevExeSpace(), td, 0.0);
+        for (int e0 = 0; e0 < n; e0 += BKS_N) {
+          Kokkos::parallel_for("vet_bk_balc", Kokkos::RangePolicy<>(DevExeSpace(), 0, nl),
+          KOKKOS_LAMBDA(const int u) {
+            const int t = L(u);
+            int d, m, k, j;
+            ScShCode(t, n, nkj, nx2, wb, wb, d, m, k, j);
+            Real th, ph;
+            geo.Angles(m, k, j, th, ph);
+            if (ScInward(geo.Mu(d, th, ph)) != inw) {return;}
+            const Real ru = SQR(geo.x1v(m,i)/geo.x1v(m,iu));
+            const Real ap = geo.dir(d,3)*ar(t + sh(m))*iw0*ru*sr(qp,t);
+            for (int z = 0; z < ((ov.cf(m,i,1) != 0.0) ? 2 : 1); ++z) {
+              const int c = t + ov.na(m,i,z);
+              const Real cf = ov.cf(m,i,z);
+              for (int e = ov.st(c); e < ov.st(c+1); ++e) {
+                const int o = ov.of(e);
+                if (o >= n0) {continue;}
+                const Real x = cf*ov.w(e,0);
+                const int64_t w64 = dp(o);
+                const int kk = (w64 >> 10) & 0x3fff, jj = (w64 >> 24) & 0x3fff;
+                const int mo = mc(0,(w64 >> 38) & 0xffff), cb = mo*nc + kk*c2 + jj;
+                if (wx(o) < 0) {
+                  if (d >= e0 && d < e0 + BKS_N) {add(cb, d - e0, ap*x);}
+                } else {
+                  rd.Reads(mo, d, kk, jj, [&](const ScOvAt &, const int ee, const Real y,
+                                              const Real f) {
+                    if (ee >= e0 && ee < e0 + BKS_N) {add(cb, ee - e0, ap*x*y*f);}
+                  });
+                }
+              }
+            }
+          });
+          ScBkFold(0, 0, BKS_N, wb);
+          par_for("vet_bk_balt", DevExeSpace(), 0, nmb - 1, 0, nx3 - 1, 0, nx2 - 1,
+          KOKKOS_LAMBDA(const int m, const int k, const int j) {
+            for (int v = 0; v < BKS_N && e0 + v < n; ++v) {
+              td(m,0,k+wb,j+wb,is+e0+v) = isc*b(m*nc + (k + wb)*c2 + j + wb,v);
+            }
+          });
+          Kokkos::deep_copy(DevExeSpace(), b, 0);
+        }
+        // v: each donor's ray over what its readers take (its rays that reach the face;
+        // none taken: 1)
+        const int ld = vgd_shn[p];
+        Kokkos::parallel_for("vet_bk_balv", Kokkos::RangePolicy<>(DevExeSpace(), 0, ld),
+        KOKKOS_LAMBDA(const int u) {
+          const int t = L(u);
+          int d, m, k, j;
+          ScShCode(t, n, nkj, nx2, wb, wb, d, m, k, j);
+          const Real tk = td(m,0,k,j,is+d);
+          Real val = 1.0;
+          Real th, ph;
+          geo.Angles(m, k, j, th, ph);
+          if (ScInward(geo.Mu(d, th, ph)) == inw && tk > 0.0) {
+            const ScBkStem g = geo(d, m, th, ph, iu, 1.0);
+            if (!g.turned) {val = geo.dir(d,3)*ar(t + sh(m))*iw0/tk;}
+          }
+          td(m,1,k,j,is+d) = val;
+        });
+        // (to the band: the owners' factors cell by cell)
+        par_for("vet_bk_balw", DevExeSpace(), 0, nmb - 1, 0, nx3 - 1, 0, nx2 - 1,
+        KOKKOS_LAMBDA(const int m, const int k, const int j) {
+          for (int d = 0; d < n; ++d) {
+            td(m,0,k+wb,j+wb,is+d) = td(m,1,k+wb,j+wb,is+d);
+          }
+        });
+        Kokkos::fence();
+        vgd_cur = DevExeSpace();
+        ScHaloCs(td, is, is + n - 1);
+        Real dv = 0.0;
+        Kokkos::parallel_reduce("vet_bk_balb", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                                                                     np*n),
+        KOKKOS_LAMBDA(const int c, Real &a) {
+          const int cb = c/n, d = c % n, m = cb/nc, k = (cb % nc)/c2, j = cb % c2;
+          const Real v = td(m,0,k,j,is+d);
+          a = fmax(a, fabs(v/sv(qp*n + d, cb) - 1.0));
+          sv(qp*n + d, cb) = v;
+        }, Kokkos::Max<Real>(dv));
+        // r: each reader's shares, with the donors' factors, add up to 1
+        Real dr = 0.0;
+        Kokkos::parallel_reduce("vet_bk_balr", Kokkos::RangePolicy<>(DevExeSpace(), 0, nl),
+        KOKKOS_LAMBDA(const int u, Real &a) {
+          const int t = L(u);
+          int d, m, k, j;
+          ScShCode(t, n, nkj, nx2, wb, wb, d, m, k, j);
+          Real th, ph;
+          geo.Angles(m, k, j, th, ph);
+          if (ScInward(geo.Mu(d, th, ph)) != inw) {return;}
+          Real sum = 0.0, all = 0.0;
+          for (int z = 0; z < ((ov.cf(m,i,1) != 0.0) ? 2 : 1); ++z) {
+            const int c = t + ov.na(m,i,z);
+            const Real cf = ov.cf(m,i,z);
+            for (int e = ov.st(c); e < ov.st(c+1); ++e) {
+              const int o = ov.of(e);
+              const Real x = cf*ov.w(e,0);
+              all += x;
+              if (o >= n0) {continue;}
+              const int64_t w64 = dp(o);
+              const int kk = (w64 >> 10) & 0x3fff, jj = (w64 >> 24) & 0x3fff;
+              const int mo = mc(0,(w64 >> 38) & 0xffff), cb = mo*nc + kk*c2 + jj;
+              if (wx(o) < 0) {
+                sum += x*sv(qp*n + d, cb);
+              } else {
+                rd.Reads(mo, d, kk, jj, [&](const ScOvAt &, const int ee, const Real y,
+                                            const Real f) {
+                  sum += x*y*f*sv(qp*n + ee, cb);
+                });
+              }
+            }
+          }
+          // (turned light keeps its share: the rest of the row made whole)
+          Real tu = 0.0;
+          for (int z = 0; z < ((ov.cf(m,i,1) != 0.0) ? 2 : 1); ++z) {
+            const int c = t + ov.na(m,i,z);
+            const Real cf = ov.cf(m,i,z);
+            for (int e = ov.st(c); e < ov.st(c+1); ++e) {
+              if (ov.of(e) >= n0) {tu += cf*ov.w(e,0);}
+            }
+          }
+          (void)all;
+          const Real r = (sum > 0.0) ? (1.0 - tu)/sum : 1.0;
+          a = fmax(a, fabs(r/sr(qp,t) - 1.0));
+          sr(qp,t) = r;
+        }, Kokkos::Max<Real>(dr));
+        res[0] = dv;
+        res[1] = dr;
+        if (dv < 1.0e-13 && dr < 1.0e-13) {break;}
+      }
+      if (global_variable::my_rank == 0) {
+        std::cout << "<rad_vet> ray_book: wall shares balanced, kind " << q << " pass "
+                  << p << ": last change of the donors' factors " << res[0]
+                  << ", of the readers' " << res[1] << std::endl;
+      }
+    }
+  }
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScBkFoot
 //! \brief the light of the table's donors at the end of their stems for the readers of
 //! shell i from shell iu, with the limited slopes of the centres' light (ScOvFoot)
@@ -469,6 +666,9 @@ void RadiationVet::ScBkFoot(const bool inw, const int i, const int iu) {
   const ScBkGeo geo = BkGeo(this, pmy_pack);
   const ScBkGas gas{B.gas, vgd_dir, ScDop()};
   const ScBkAdd none{B.add.b, 0.0, false};
+  const bool bal = B.bal;
+  auto sv = B.sv;
+  const int qp = bal ? 2*B.kq[i] + p : 0;
   Kokkos::parallel_for("vet_bk_foot", ScLight(vgd_cur, 0, n0 + T.nd[p][1]),
   KOKKOS_LAMBDA(const int c) {
     const int64_t x = dp_(c);
@@ -499,7 +699,7 @@ void RadiationVet::ScBkFoot(const bool inw, const int i, const int iu) {
       return ScBkPack(q.h2, q.h3) | (1 << 30);
     };
     q_(c,0) = 0.0;
-    Real tm = 0.0;
+    Real tm = 0.0, vb = 0.0, yb = 0.0;   // (vb, yb: the wall's balanced shares)
     const int w = wx(c);
     if (w < 0) {
       const ScOvAt a = rd.bd(m, k, j);
@@ -539,6 +739,12 @@ void RadiationVet::ScBkFoot(const bool inw, const int i, const int iu) {
             if ((h >> 30) & 1) {got = q_(c,0);}
             h &= ~(1 << 30);
           }
+          if (bal) {   // (the wall's balanced shares: the owner's ray's factor)
+            const Real vv = sv(qp*n + e, m*nc + k*c2 + j);
+            got *= vv;
+            vb += y*f*vv;
+            yb += y*f;
+          }
           q_(c,0) = q0 + f0*got;
         }
         if (z < nt) {
@@ -556,8 +762,19 @@ void RadiationVet::ScBkFoot(const bool inw, const int i, const int iu) {
                   (e == 0 && !(q_(c,0) > 0.0)) ? 1.0 : 0.0);
       }
     }
-    q_(c,1) = tm*s2;
-    q_(c,2) = tm*s3;
+    // (the wall's balanced shares: a donor's factor on its slopes too; beyond a wall the
+    // mean of its owners')
+    Real vs = 1.0;
+    if (bal && !turn) {
+      if (w < 0) {
+        vs = sv(qp*n + d, m*nc + k*c2 + j);
+        q_(c,0) *= vs;
+      } else {
+        vs = (yb > 0.0) ? vb/yb : 1.0;
+      }
+    }
+    q_(c,1) = vs*tm*s2;
+    q_(c,2) = vs*tm*s3;
   });
 }
 
@@ -596,8 +813,11 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
   ScBkVd vd = B.vd;
   vd.e = B.ve.empty() ? -1 : B.ve[i];
   ScBkAdd led = B.add;   // (the walls' ledger: the light depends on it)
-  led.on = B.wall;
-  const bool fwo = B.wall && !inw;
+  led.on = B.wall && !B.bal;
+  const bool fwo = B.wall && !inw && !B.bal;
+  const bool bal = B.bal;
+  auto sr = B.sr;
+  const int qp = bal ? 2*B.kq[i] + p : 0;
   auto fw = B.fw;
   const Real iw0 = 1.0/(vgd_lg.dx2*vgd_lg.dx3);
   Kokkos::parallel_for("vet_bk_read", ScLight(vgd_cur, 0, vgd_shn[p]),
@@ -641,6 +861,7 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
         Real y = ov.Ld(ov.w(e,0))*ov.q(o,0);
         y += ov.Ld(ov.w(e,1))*ov.q(o,1) + ov.Ld(ov.w(e,2))*ov.q(o,2);
         y *= cf;
+        if (bal && o < n0) {y *= sr(qp,t);}   // (the wall's balanced shares)
         if (!add.on && !led.on) {
           a += y;
           continue;
@@ -955,6 +1176,7 @@ void RadiationVet::ScBkWall(const int i, const int iu) {
   const int ou = (iu % 2)*nmb*nc, l = iu - indcs.is;
   auto fw = B.fw;
   Kokkos::deep_copy(vgd_cur, fw, 1.0);
+  if (B.bal) {return;}   // (the shares are balanced)
   if (l == vgd_scut) {return;}   // (the cut's shell: its turned rays have no table)
   const int n0 = T.nd[1][0];
   auto L = vgd_shl[1];
@@ -1050,14 +1272,15 @@ void RadiationVet::ScBkWall(const int i, const int iu) {
 
 void RadiationVet::ScBkClose(const bool inw, const int i) {
   ScBkSph &B = *vgd_bks;
-  if (!B.add.on && !(B.wall && inw)) {return;}
+  const bool lg = B.wall && !B.bal;   // (the ledger)
+  if (!B.add.on && !(lg && inw)) {return;}
   ScBkFold(i % 2, 0, BKS_N, ScBkDepth(i));
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nx2 = indcs.nx2, wb = vgd_w, nmb = pmy_pack->nmb_thispack;
   const int c2 = nx2 + 2*wb, nc = (indcs.nx3 + 2*wb)*c2, o = (i % 2)*nmb*nc;
   const int ks = indcs.ks, js = indcs.js, f0 = FiSlot(false);
   auto b = B.add.b;
-  if (B.wall && inw) {   // (what the shell below took of the inward light)
+  if (lg && inw) {   // (what the shell below took of the inward light)
     auto ac = B.ac;
     const int l = i - indcs.is, nkj = nx2*indcs.nx3;
     Kokkos::parallel_for("vet_bk_took", ScLight(vgd_cur, 0, nmb*nkj),

@@ -728,6 +728,7 @@ class RadiationVet {
   // block, slot, k, j, direction), the light on the face between, the shells' gas
   bool cln_book = false, cln_bkr = false;
   int cln_bkvd = 1;   // ray_book_vd: 0 one volume factor a cell, 1 the ends by direction, 2 all
+  int cln_bkwall = 0;   // ray_book_wall: 0 the ledger's factor, 1 balanced shares (trial)
   void ScBookSweep();
   // spherical polar: the sweep's plain shells (rays/sc_book_sph.cpp)
   ScBkSph *vgd_bks = nullptr;
@@ -737,6 +738,7 @@ class RadiationVet {
   void ScBkFoot(const bool inw, const int i, const int iu);
   void ScBkRead(const bool inw, const int i, const int iu);
   void ScBkFirst(const bool inw, const int i);
+  void ScBkBalance(const std::vector<int> &rep, const std::vector<int> &kind);
   void ScBkLists();
   void ScBkFold(const int s, const int v0, const int v1, const int dep);
   int ScBkDepth(const int i);
