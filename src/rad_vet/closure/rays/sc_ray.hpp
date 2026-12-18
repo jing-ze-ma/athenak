@@ -398,6 +398,8 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
     const bool nf = (ifc != nullptr && typ == 1);
     constexpr Real tmin = std::numeric_limits<Real>::epsilon();
     Real sh = ds, ac = 0.0, tc = 1.0, af = 0.0, tf = 1.0;
+    int mk[4] = {-1 << 30, -1 << 30, -1 << 30, -1 << 30}, mj[4], mi[4];
+    Real mc[4], ms[4];
     for (int stp = 0; stp < 4096 && sh > eps; ++stp) {
       if (tc < tmin && (!nf || tf < tmin)) {break;}
       Real sl = 0.0;
@@ -409,16 +411,31 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
       const Real sm = 0.5*(sl + sh), len = sh - sl, fr1 = 1.0 - sm/ds;
       const bool up = (sm < sf);
       const int ic = up ? iu : i;
-      Real wsum = 0.0, xw = 0.0, ew = 0.0;
+      // (each member's cell, chi and S kept from the last piece: a piece ends where one
+      // member's chord enters a new cell, so only that one is read again; members in
+      // one cell share its transmission)
+      Real wsum = 0.0, xw = 0.0, ew = 0.0, xm[4];
       for (int q = 0; q < nq; ++q) {
         const Real wq = acc.W(q);
         if (!(wq > 0.0) || (ok != nullptr && !ok[q])) {continue;}
         const int cj = j + static_cast<int>(round(Real(acc.J(q) - j)*fr1));
         const int ck = k + static_cast<int>(round(Real(acc.K(q) - k)*fr1));
-        const Real xq = exp(-exp(fC(0, ck, cj, ic))*len);
+        if (ck != mk[q] || cj != mj[q] || ic != mi[q]) {
+          mk[q] = ck;
+          mj[q] = cj;
+          mi[q] = ic;
+          mc[q] = exp(fC(0, ck, cj, ic));
+          ms[q] = exp(fC(1, ck, cj, ic));
+        }
+        int r = q;
+        for (int p = 0; p < q; ++p) {
+          if (r == q && mk[p] == ck && mj[p] == cj && mi[p] == ic &&
+              acc.W(p) > 0.0 && (ok == nullptr || ok[p])) {r = p;}
+        }
+        xm[q] = (r < q) ? xm[r] : exp(-mc[q]*len);
         wsum += wq;
-        xw += wq*xq;
-        ew += wq*(1.0 - xq)*exp(fC(1, ck, cj, ic));
+        xw += wq*xm[q];
+        ew += wq*(1.0 - xm[q])*ms[q];
       }
       if (!(wsum > 0.0)) {return v;}
       xw /= wsum;
