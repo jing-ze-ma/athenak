@@ -823,6 +823,14 @@ BaseTypeOutput::BaseTypeOutput(ParameterInput *pin, Mesh *pm, OutputParameters o
       out_params.n_derived += 5;
     }
 
+    if (variable.compare("vet_cls") == 0) {   // diagnostic: the closure's cln_s slots
+      out_params.contains_derived = true;
+      const char *nm[13] = {"cls_j", "cls_d11", "cls_d22", "cls_d33", "cls_d12", "cls_d13",
+                            "cls_d23", "cls_f1l", "cls_f1h", "cls_f2l", "cls_f2h",
+                            "cls_f3l", "cls_f3h"};
+      for (int c = 0; c < 13; ++c) {outvars.emplace_back(nm[c],c,&(derived_var));}
+      out_params.n_derived += 13;
+    }
     if (variable.compare("vet_gw") == 0) {   // diagnostic
       out_params.contains_derived = true;
       outvars.emplace_back("vet_gl",0,&(derived_var));

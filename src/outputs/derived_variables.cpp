@@ -1392,6 +1392,26 @@ void BaseTypeOutput::ComputeDerivedVariable(std::string name, Mesh *pm) {
     i_dv += 5;
   }
 
+  // vet_cls (diagnostic): cln_s's J (CLN_JR), D (6) and the six one-sided face slots
+  if (name.compare("vet_cls") == 0) {
+    if (derived_var.extent(4) <= 1)
+      Kokkos::realloc(derived_var, nmb, n_dv, n3, n2, n1);
+    auto dv = derived_var;
+    auto cs_ = pm->pmb_pack->pradvet->cln_s;
+    const int f0 = radvet::FiSlot(false);
+    const bool have = (cs_.extent_int(0) >= nmb) && (cs_.extent_int(1) > f0 + 5) &&
+                      (cs_.extent_int(1) > radvet::CLN_JR);
+    par_for("vet_cls_out", DevExeSpace(), 0, (nmb-1), ks, ke, js, je, is, ie,
+    KOKKOS_LAMBDA(int m, int k, int j, int i) {
+      for (int c = 0; c < 13; ++c) {
+        const int v = (c == 0) ? radvet::CLN_JR : ((c < 7) ? radvet::CLN_D11 + c - 1
+                                                          : f0 + c - 7);
+        dv(m,i_dv+c,k,j,i) = have ? cs_(m,v,k,j,i) : 0.0;
+      }
+    });
+    i_dv += 13;
+  }
+
   // vet_gw: x1-face g_L, g_R and weight AL at the left face of cell i
   if (name.compare("vet_gw") == 0) {
     if (derived_var.extent(4) <= 1)
