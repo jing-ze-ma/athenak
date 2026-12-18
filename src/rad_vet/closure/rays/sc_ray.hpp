@@ -391,6 +391,30 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
     // foot across an edge keeps the edge's share along the whole chord, and the pieces
     // end at every member chord's half-integer crossing
     const int nq = acc.N();
+    // (every cell a chord may cross lies in the box of columns from (k, j) to the
+    // stencil's: where all hold the column's own chi and S in both shells, the walk
+    // equals the segment's reference to round-off, and is skipped: a laterally uniform
+    // star costs no walk)
+    {
+      int k0 = k, k1 = k, j0 = j, j1 = j;
+      for (int q = 0; q < nq; ++q) {
+        const int kq = acc.K(q), jq = acc.J(q);
+        k0 = (kq < k0) ? kq : k0;
+        k1 = (kq > k1) ? kq : k1;
+        j0 = (jq < j0) ? jq : j0;
+        j1 = (jq > j1) ? jq : j1;
+      }
+      const Real a0 = fC(0, k, j, iu), a1 = fC(1, k, j, iu);
+      const Real b0 = fC(0, k, j, i), b1 = fC(1, k, j, i);
+      bool uni = true;
+      for (int kk = k0; uni && kk <= k1; ++kk) {
+        for (int jj = j0; uni && jj <= j1; ++jj) {
+          uni = fC(0, kk, jj, iu) == a0 && fC(1, kk, jj, iu) == a1 &&
+                fC(0, kk, jj, i) == b0 && fC(1, kk, jj, i) == b1;
+        }
+      }
+      if (uni) {return v;}
+    }
     Real s = 0.0, iw = ivu, ir = ivu, fw = -1.0, fr = -1.0;
     for (int stp = 0; stp < 4096 && s < ds - eps; ++stp) {
       Real e = ds;
