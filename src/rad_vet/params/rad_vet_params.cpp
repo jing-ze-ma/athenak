@@ -370,6 +370,19 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // thinner one keeps its slope of S up to their face, not its S (sc_segment.hpp), and
     // an x1 face takes the rays' light at the face, not at the centres (RayCarry)
     if (named("ray_slope")) cln_rslope = pin->GetBoolean("rad_vet","ray_slope");
+    // ray_source (read only when named; iterate): the rays' thermal source where the
+    // absorption mean kE exceeds the extinction rho (kF + ks), where S = E0 + (kP B -
+    // kE E0)/chi weighs E0 by 1 - kE/chi < 0.  chi_abs: the rays' extinction is at least
+    // kE (a convex mixture of E0 and kP B/kE); exchange: kP G B - kE E0 from the gas row
+    // of the Newton iterate (the gas energy it gives the radiation), not from E0 and T
+    if (named("ray_source")) {
+      const std::string v = pin->GetString("rad_vet","ray_source");
+      if (v == "iterate") {cln_rsrc = 0;}
+      else if (v == "chi_abs") {cln_rsrc = 1;}
+      else if (v == "exchange") {cln_rsrc = 2;}
+      else {RadVetFatal("<rad_vet> ray_source = " + v + ": iterate, chi_abs or "
+                        "exchange");}
+    }
     for (auto &b : pin->block) {
       if (b.block_name != "rad_vet") continue;
       for (auto &l : b.line) {

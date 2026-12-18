@@ -721,6 +721,7 @@ class RadiationVet {
   Real cln_ftd = 0.0;           // face_thick_depth (0: off)
   bool cln_walk = false;        // ray_walk
   bool cln_rslope = false;      // ray_slope
+  int cln_rsrc = 0;             // ray_source: 0 iterate, 1 chi_abs, 2 exchange
   bool cln_fin = false;         // face_in; _rst: the run that wrote the restart file;
   bool cln_fin_rst = false;     //   _ch: its channels per closure record (RstNq)
   int cln_fin_ch = 0;

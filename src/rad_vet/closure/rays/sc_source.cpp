@@ -219,6 +219,16 @@ void RadiationVet::VetRaySource(const bool cut) {
   // rays take the thermal source from cycle 0: the gas is not in radiative equilibrium
   // with the steady field)
   const bool rea = cln_insteady;
+  // ray_source (cln_rsrc): chi_abs, the rays' extinction >= kE; exchange, the net
+  // emission of the Newton iterate's gas row (NewtonUpdate's root: e(T) + h c kP G a T^4
+  // = e_old + dm^2/(2 rho) + h c kE E_k + EP), where iw holds that iterate
+  const int rsrc = cln_rsrc;
+  const bool xq = (rsrc == 2) && cln_iwiter && thermal && cln_feedback && !cln_tfix &&
+                  !MlatSolve() && dt_sub > 0.0;
+  auto wk = cln_w;
+  auto ux = FluidRef::Get(pmy_pack).u0;
+  auto eox = FluidRef::Get(pmy_pack).eos;
+  const Real hcx = dt_sub*c_light;
   const Real ar = arad, efl = e_floor;
   // a moving gas (Ma et al. 2025, mixed frame): the rays see chi Gamma and S Gamma^-4
   // (ScGam) of the step's beta (vray_bf, VetRayBeta), and the scattered share takes
@@ -247,7 +257,8 @@ void RadiationVet::VetRaySource(const bool cut) {
     // chi_r S = chi_r E0 + X carries the emissivity X exactly (the segment weights' dtau
     // -> 0 limit gives X ds); the void's extinction error is <= kVetRayTauMin per cell
     const Real dr = fx1 ? (x.x1f(m,i+1) - x.x1f(m,i)) : mbsize.d_view(m).dx1;
-    const Real chi = fmax(iw_(m,VET_IW_KT,k,j,i), kVetRayTauMin/dr);
+    Real chi = fmax(iw_(m,VET_IW_KT,k,j,i), kVetRayTauMin/dr);
+    if (rsrc == 1 && thermal) chi = fmax(chi, opac_(m,VET_OP_E,k,j,i));
     Real e = fmax(iw_(m,VET_IW_EN,k,j,i), efl);
     Real z = iw_(m,VET_IW_KT,k,j,i) + iw_(m,VET_IW_EN,k,j,i);
     if (dop) {
@@ -288,7 +299,15 @@ void RadiationVet::VetRaySource(const bool cut) {
       // ks)(J' - I')], i.e. chi S = chi E0 + kP B - kE E0, J' = E0 and B' = a T^4 of the
       // stage (the energy row's, Sr), chi = rho (kF + ks); unclipped: kP/chi > 1 where
       // the table's Planck mean is (floor gas: kP -> kR by the mass above dfloor, S = B)
-      const Real xex = opac_(m,VET_OP_P,k,j,i)*ar*t2*t2 - opac_(m,VET_OP_E,k,j,i)*e;
+      Real xex = opac_(m,VET_OP_P,k,j,i)*ar*t2*t2 - opac_(m,VET_OP_E,k,j,i)*e;
+      if (xq) {   // (iw's T is the iterate's CLW_T: IterateState)
+        const Real d = ux(m,IDN,k,j,i);
+        Real hf = 0.0, eg, p, cr, ct, cv;
+        for (int c = 0; c < 3; ++c) hf += 0.5*SQR(wk(m,CLW_DM+c,k,j,i))/d;
+        eox.ThermoAt(d, tg, eg, p, cr, ct, cv);
+        xex = (wk(m,CLW_EI,k,j,i) + hf + wk(m,CLW_EP,k,j,i) - eg)/
+              (hcx*wk(m,CLW_GM,k,j,i));
+      }
       s = rea ? e : e + xex/chi;
       if (!(s > 0.0)) ClampCount(x.ccnt, VET_CC_RS);   // (counted, not silent: the start)
     }
