@@ -438,13 +438,23 @@ void RadiationVet::ScBkFoot(const bool inw, const int i, const int iu) {
           // (the walk is not linear in the light: its own light first, then the share)
           const Real f0 = y*f;
           Real one = rd.vi(a.b,e,a.k,a.j,s);
-          Real q0 = q_(c,0);
-          q_(c,0) = 0.0;
-          h = end(a, e, one, tr);
-          const bool moved = (h >> 30) & 1;
-          const Real got = moved ? Real(q_(c,0)) : one;
+          Real q0 = q_(c,0), got = one;
+          if (!a.sent && !turn) {   // (an image on this rank: its owner's own walk)
+            Real th, ph;
+            geo.Angles(a.b, a.k, a.j, th, ph);
+            if (ScInward(geo.Mu(e, th, ph)) == inw) {
+              const int te = ((a.b*nx3 + a.k - wb)*nx2 + a.j - wb)*n + e;
+              got = ip(te);
+              tr = tr_(te);
+              h = hs(te);
+            }
+          } else {
+            q_(c,0) = 0.0;
+            h = end(a, e, one, tr);
+            if ((h >> 30) & 1) {got = q_(c,0);}
+            h &= ~(1 << 30);
+          }
           q_(c,0) = q0 + f0*got;
-          h &= ~(1 << 30);
         }
         if (z < nt) {
           wh(w,z) = h;
@@ -520,16 +530,33 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
     const int zr = ((inw ? ou : oi) + m*nc);
     // from cell (k0, j0) to (kb, jb), half along either axis first where both differ (one
     // share at a time: on a GPU a reader's sum over its shares spills to local memory)
+    // (the last face of every way is one of the reader's own four: summed here, booked
+    // once at the end)
+    Real e3m = 0.0, e3p = 0.0, e2m = 0.0, e2p = 0.0;
     auto rest = [&](const int k0, const int j0, const Real y) {
       const int dk = kb - k0, dj = jb - j0, gk = (dk > 0) ? 1 : -1, gj = (dj > 0) ? 1 : -1;
       const Real h = (dk != 0 && dj != 0) ? 0.5*y : y;
       for (int a = 0; a < 2; ++a) {
         const int kf = a ? kb : k0, jf = a ? j0 : jb;
         if (dj != 0 && (a == 0 || dk != 0)) {
-          for (int q = j0; q != jb; q += gj) {add(zr + kf*c2 + q, BKS_X2 + (gj > 0), h);}
+          const bool tob = (kf == kb);   // (this leg ends in the reader's cell)
+          for (int q = j0; q != jb; q += gj) {
+            if (tob && q + gj == jb) {
+              if (gj > 0) {e2p += h;} else {e2m += h;}
+            } else {
+              add(zr + kf*c2 + q, BKS_X2 + (gj > 0), h);
+            }
+          }
         }
         if (dk != 0 && (a == 0 || dj != 0)) {
-          for (int q = k0; q != kb; q += gk) {add(zr + q*c2 + jf, BKS_X3 + (gk > 0), h);}
+          const bool tob = (jf == jb);
+          for (int q = k0; q != kb; q += gk) {
+            if (tob && q + gk == kb) {
+              if (gk > 0) {e3p += h;} else {e3m += h;}
+            } else {
+              add(zr + q*c2 + jf, BKS_X3 + (gk > 0), h);
+            }
+          }
         }
       }
     };
@@ -575,6 +602,10 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
         }
       }
     }
+    if (e2p != 0.0) {add(zr + kb*c2 + jb - 1, BKS_X2 + 1, e2p);}
+    if (e2m != 0.0) {add(zr + kb*c2 + jb + 1, BKS_X2, e2m);}
+    if (e3p != 0.0) {add(zr + (kb - 1)*c2 + jb, BKS_X3 + 1, e3p);}
+    if (e3m != 0.0) {add(zr + (kb + 1)*c2 + jb, BKS_X3, e3m);}
     a = ScPos(a);
     // inward light crosses down at the reader's stem's start
     if (inw) {add(ou + m*nc + kb*c2 + jb, BKS_X1, ap*up*fu);}
