@@ -1215,22 +1215,22 @@
   }
  },
  "idort_cylinder": {
-  "_about": "L1 along y = 0 of E inside (x < 1) and outside (x > 1.05), and outside of the energy flux Phi_x / c (vet_phi1, F_out; what the paper measures) and of the face momentum F_x / c (vet_f1, FH_out), against the exact transport solution ref/idort_cylinder_exact.npz. FH_out: a bar against the exact solution, 0.0125 = the energy-flux bar (hrflux: 0.0118, F/F_exact 0.995). KNOWN TRUNK DEFECT (USER 12-07): the trunk path (hrflux off) FAILS FH_out (~0.21: its face momentum ~21 % high, the harmonic face opacity at the sharp edge) until that is fixed; the old pin 0.209 was the trunk's own value. 12-08 PLM-remap foot (slab): E_in 0.000523 -> 0.000528, E_out 0.00965 -> 0.01018, F_out 0.0121 -> 0.01092, FH_out 0.0119 -> 0.0110. 12-15 re-pin (FIXB) for the rotating set (the test runs vet_gd_rotate_dt auto since 46344dc27, pins kept then): ROTFIX2 92fd87ebc and its follow-ups (8c0cd6a5c, 41ff11409, 8e3c106eb, 5ad3143e4) moved E_in/E_out/F_out/FH_out from 0.000528/0.0102/0.0109/0.0110 (8da8b1172, epl 37150) to 0.000535/0.00880/0.00875/0.00884 (92fd87ebc, epl 37149) and to 0.000534/0.00924/0.01166/0.01198 on 22d3cf041 and 00b5730a8 (obs vc / u2, identical); FH_out stays under its 0.0125 bar",
+  "_about": "L1 along y = 0 of E inside (x < 1) and outside (x > 1.05), and outside of the energy flux Phi_x / c (vet_phi1, F_out; what the paper measures) and of the face momentum F_x / c (vet_f1, FH_out), against the exact transport solution ref/idort_cylinder_exact.npz. FH_out: a bar against the exact solution, 0.0125 = the energy-flux bar (hrflux: 0.0118, F/F_exact 0.995). KNOWN TRUNK DEFECT (USER 12-07): the trunk path (hrflux off) FAILS FH_out (~0.21: its face momentum ~21 % high, the harmonic face opacity at the sharp edge) until that is fixed; the old pin 0.209 was the trunk's own value. 12-08 PLM-remap foot (slab): E_in 0.000523 -> 0.000528, E_out 0.00965 -> 0.01018, F_out 0.0121 -> 0.01092, FH_out 0.0119 -> 0.0110. 12-15 re-pin (FIXB) for the rotating set (the test runs vet_gd_rotate_dt auto since 46344dc27, pins kept then): ROTFIX2 92fd87ebc and its follow-ups (8c0cd6a5c, 41ff11409, 8e3c106eb, 5ad3143e4) moved E_in/E_out/F_out/FH_out from 0.000528/0.0102/0.0109/0.0110 (8da8b1172, epl 37150) to 0.000535/0.00880/0.00875/0.00884 (92fd87ebc, epl 37149) and to 0.000534/0.00924/0.01166/0.01198 on 22d3cf041 and 00b5730a8 (obs vc / u2, identical); FH_out stays under its 0.0125 bar. 12-18 re-pin (suitefix-ray): 1d1ff3196 (face_flux_share default cells -> flux, so light that crosses cell corners is no longer dropped; geo_wall pile-up 42x -> 1.1x) moved E_in/E_out/F_out/FH_out 0.000533/0.00916/0.01150/0.01184 -> 0.000535/0.00959/0.01228/0.01249 (bisected on obs float builds: 5370bf382 = 0.01150, 48cba3922 = 0.01228; 9afa5c0f3 with face_flux_share = cells = 0.011502, identical to 5370bf382; 5370bf382 with = flux = 0.012284, identical to 9afa5c0f3; nothing else in the range moves it). What changes: about 0.13 % more light leaves the box (the integral of Phi_x over y at x = 1.5 ... 3.95), and E and Phi_x on the y = 0 row are 0.2 % lower, moved to 22-45 deg. That is below the per-cell ray-effect wiggle of +-2 %, which is the same in both. The cylinder is a little less accurate on its axis; the change is kept because it conserves light. FH_out stays under its 0.0125 bar (0.012492 in float and double, obs 644365 and 644407)",
   "_ref": "Ma et al. 2025 (IDORT) sec. 4.1.2; Jiang 2021, ApJS 253, 49 sec. 4.6",
   "max": {
    "FH_out": 0.0125
   },
   "near": {
    "E_in": [
-    0.0005336,
+    0.0005352,
     0.05
    ],
    "E_out": [
-    0.009241,
+    0.009587,
     0.05
    ],
    "F_out": [
-    0.01166,
+    0.01228,
     0.05
    ]
   }
@@ -1542,6 +1542,7 @@
   }
  },
  "geo_crossing_cart": {
+  "_known": "RED, known (12-18, suitefix-ray): this is not an error of the crossing. The code is linear to 1.7 %: E of both spheres over the sum of E of each one alone is 0.983 (0.993 with face_flux_share = cells), so one Eddington tensor per cell costs little. Each sphere alone is wrong. With 64 rays (the cart key is vet_nmu/vet_nphi, and geo_keys names vet_gd_gl_*, which the slab does not read), light coming along x1 is 1.18 of exact and light coming along x2 or x3 is 0.65 (the same with 128-512 rays). The lateral deficit comes from ray_walk = false (the launch decks' value): a flat ray crosses the side cells of its own shell with the chi and S of its start cell, so it misses a source in its own shell. The rays' own J beside the source is 0.42 of exact. With ray_walk = true: lateral 0.90, x1 1.14, crossing ratio 0.982, L1 0.132. The x1 excess (E 1.14-1.18 while the rays' J is 0.79) is of the face sums or the moment solve, and is open. It is shared with geo_crossing_cs (its x1 light is 1.20). 8e840ddd9 ... 5370bf382: 0.915-0.917. 1d1ff3196 (face_flux_share = flux): 0.891 (0.915 with = cells), L1 0.176 -> 0.187. Measured on obs float builds. The bounds are what is right",
   "_about": "crossing light adds up: within 5 % of the exact sum, 10 % in the mean |difference|",
   "max": {
    "ratio": 1.05,
@@ -1716,7 +1717,7 @@
   }
  },
  "geo_crossing_cs": {
-  "_known": "RED, known (12-17): accuracy of today's rays on the cubed sphere, not in the launch stars (spherical polar): the crossing light is 11 % too bright. With 162 directions, as the cs star decks, ratio 1.11 and L1 0.153; with 92 1.11 and 0.167. The bounds are what is right",
+  "_known": "RED, known (12-17): accuracy of today's rays on the cubed sphere, not in the launch stars (spherical polar): the crossing light is 11 % too bright. With 162 directions, as the cs star decks, ratio 1.11 and L1 0.153; with 92 1.11 and 0.167. Decomposed 12-18 (suitefix-ray). The crossing is linear to 0.6 % (E of both over the sum of each alone is 1.006), so this is not the one-tensor-per-cell closure. Each sphere alone: the radial one (its light runs along x1) is 1.20 of exact and the lateral one 1.01. With ray_walk = true they are 1.07 and 1.11, and the pair is still 1.114. The x1 excess is the same as on cart (1.18 there), where cart's lateral deficit (0.65, ray_walk off) partly cancels it. face_flux_share = cells gives 1.112 instead of 1.110. The bounds are what is right",
   "_about": "crossing light adds up: within 5 % of the exact sum, 10 % in the mean |difference|",
   "max": {
    "ratio": 1.05,
