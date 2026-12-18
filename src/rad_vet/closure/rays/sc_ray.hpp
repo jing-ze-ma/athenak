@@ -354,10 +354,15 @@ Real ScOwnD0(const V &cv, const VX &cx1f, const int xf, const int typ, const int
 template <typename A, typename FC>
 KOKKOS_INLINE_FUNCTION
 bool ScChordFlat(const A &acc, const FC &fC, const int k, const int j, const int i,
-                 const int iu) {
+                 const int iu, const Real fx = 1.0) {
+  // (fx: the share of the offsets the walk covers, from its start to the centre)
+  auto ext = [&](const int c, const int cq) {
+    const Real x = Real(cq - c)*fx;
+    return c + static_cast<int>((x > 0.0) ? ceil(x) : floor(x));
+  };
   int k0 = k, k1 = k, j0 = j, j1 = j;
   for (int q = 0; q < acc.N(); ++q) {
-    const int kq = acc.K(q), jq = acc.J(q);
+    const int kq = ext(k, acc.K(q)), jq = ext(j, acc.J(q));
     k0 = (kq < k0) ? kq : k0;
     k1 = (kq > k1) ? kq : k1;
     j0 = (jq < j0) ? jq : j0;
@@ -421,8 +426,24 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
     // foot across an edge keeps the edge's share along the whole chord, and the pieces
     // end at every member chord's half-integer crossing
     const int nq = acc.N();
-    if (ScChordFlat(acc, fC, k, j, i, iu)) {return v;}
-    Real s = 0.0, iw = ivu, ir = ivu, fw = -1.0, fr = -1.0;
+    // (the walk starts where the segment's own optical depth to the centre falls to
+    // kChordTau: the light of the chord's far part reaches the centre at most e^-8
+    // dimmed, and a turned ray across a thin shell walks a few cells, not a hundred)
+    constexpr Real kChordTau = 8.0;
+    Real s = 0.0;
+    if (ch0*dso >= kChordTau) {
+      s = ds - kChordTau/ch0;
+    } else if (chu*(ds - dso) > kChordTau - ch0*dso) {
+      s = sf - (kChordTau - ch0*dso)/chu;
+    }
+    if (ScChordFlat(acc, fC, k, j, i, iu, 1.0 - s/ds)) {return v;}
+    Real ir = ivu;
+    {
+      const Real lu = fmin(s, sf), lo = fmax(s - sf, 0.0);
+      const Real xu = exp(-chu*lu), xo = exp(-ch0*lo);
+      ir = (ir*xu + su*(1.0 - xu))*xo + s0*(1.0 - xo);
+    }
+    Real iw = ir, fw = (s < sf - eps) ? -1.0 : 0.0, fr = 0.0;
     for (int stp = 0; stp < 4096 && s < ds - eps; ++stp) {
       Real e = ds;
       for (int q = 0; q < nq; ++q) {
