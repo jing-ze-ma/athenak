@@ -737,8 +737,12 @@ void RadiationVet::RayFaceSums() {
       const int b = (s < 0) ? 2*dir : 2*dir + 1;
       return (s < 0 ? c == lo : c == hi) && x.mbc(m,b) != BoundaryFlag::block;
     };
-    Real a = edge(1, j, js, je, sj) ? 0.0 : fmin(fabs(dj), 1.0);
-    Real b = edge(2, k, ks, ke, sk) ? 0.0 : fmin(fabs(dk), 1.0);
+    // (a donor in the x1 ghost layer, id outside [is, ie]: its j, k neighbours beyond
+    // the block are corner ghosts, which are not exchanged)
+    const bool xg = (id < is || id > ie);
+    const bool oj = (j + sj < js || j + sj > je), okk = (k + sk < ks || k + sk > ke);
+    Real a = (edge(1, j, js, je, sj) || (xg && oj)) ? 0.0 : fmin(fabs(dj), 1.0);
+    Real b = (edge(2, k, ks, ke, sk) || (xg && okk)) ? 0.0 : fmin(fabs(dk), 1.0);
     if (a + b > 1.0) {
       const Real g = 1.0/(a + b);
       a *= g;
