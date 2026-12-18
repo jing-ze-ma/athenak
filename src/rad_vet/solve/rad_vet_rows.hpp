@@ -122,6 +122,17 @@ void StFace(const SolveArgs &x, const int m, const int k, const int j, const int
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real BookSource
+//! \brief ray_book: h c times the light per volume and J that the remap of the shells
+//! and the walls' maps make in cell (k,j,i) (the books' BKS_S): the row's E takes it as
+//! a source, so that its face fluxes balance as the books' do
+
+KOKKOS_INLINE_FUNCTION
+Real BookSource(const SolveArgs &x, const int m, const int k, const int j, const int i) {
+  return (x.bok && x.sph) ? x.h*x.c*x.cs(m,FiSlot(false) + CLN_NFI,k,j,i) : 0.0;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void StencilRow
 //! \brief c = the row of cell (k,j,i) of ApplyOperator's operator (x.fwc)
 
@@ -130,7 +141,8 @@ void StencilRow(const SolveArgs &x, const int m, const int k, const int j,
                 const int i, Real (&c)[CLN_ST]) {
   for (int s = 0; s < CLN_ST; ++s) c[s] = 0.0;
   const Real qr = x.feedback ? x.w(m,CLW_RY,k,j,i) : 1.0;   // (1 - r)
-  c[0] = 1.0 + x.h*x.c*x.op(m,VET_OP_E,k,j,i)*qr + x.w(m,CLW_PD,k,j,i);
+  c[0] = 1.0 + x.h*x.c*x.op(m,VET_OP_E,k,j,i)*qr + x.w(m,CLW_PD,k,j,i) -
+         BookSource(x, m, k, j, i);
   StFace<0, 0>(x, m, k, j, i, c);
   StFace<0, 1>(x, m, k, j, i, c);
   if (x.multi_d) {

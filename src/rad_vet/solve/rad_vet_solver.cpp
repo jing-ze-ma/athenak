@@ -467,7 +467,8 @@ void RadiationVet::PreconditionerSetup() {
     qw(0, k, j, i+1, al_p, ar_p);
     qw(0, k, j, i, al_m, ar_m);
     const Real qr = x.feedback ? x.w(m,CLW_RY,k,j,i) : 1.0;   // (1 - r)
-    const Real pd = x.w(m,CLW_PD,k,j,i);   // (the work, RightHandSide)
+    // (the work, RightHandSide; the books' source)
+    const Real pd = x.w(m,CLW_PD,k,j,i) - BookSource(x, m, k, j, i);
     Real a0 = 1.0 + x.h*x.c*op(m,VET_OP_E,k,j,i)*qr + pd +
               x.h*InvDx(x, 0, m)*(al_p - ar_m);
     x.w(m,CLW_AM,k,j,i) = -x.h*InvDx(x, 0, m)*al_m;

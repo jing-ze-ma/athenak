@@ -118,7 +118,7 @@ void RadiationVet::ScBkBegin() {
           indcs.je, is, indcs.ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     cs(m,CLN_JR,k,j,i) = 0.0;
-    for (int c = 0; c < CLN_NFI; ++c) {cs(m,f0+c,k,j,i) = 0.0;}
+    for (int c = 0; c < CLN_NFI + CLN_NBK; ++c) {cs(m,f0+c,k,j,i) = 0.0;}
   });
   const ScBkGeo geo = BkGeo(this, pmy_pack);
   if (B.alpha != g_vgd_tab_alpha || B.cut != vgd_scut) {
@@ -648,6 +648,7 @@ void RadiationVet::ScBkGive(const bool inw, const int i) {
   const int p = inw ? 0 : 1, face = inw ? 2 : 3;
   // (hybrid: the switch shell's inward light leaves through its low face here, as at the cut)
   const bool last = inw ? (i == B.ib) : (i == indcs.ie);
+  const int cut = indcs.is + vgd_scut;
   auto L = vgd_shl[p];
   auto vi_ = vgd_i;
   auto ar = vgd_ov->ar;
@@ -704,10 +705,17 @@ void RadiationVet::ScBkGive(const bool inw, const int i) {
     if (led && geo.NearWall(geo.lg.o(m,0) + j - wb, geo.lg.o(m,1) + k - wb, wb)) {
       Kokkos::atomic_add(&ac(t/n,l), static_cast<int64_t>(ap*a*add.sc));
     }
-    // out through the last face; outward light crosses into the next shell at its
-    // stem's end (the rest of its way lies in the upper shell)
-    if ((last && !q.turned) || !inw) {
-      add(o + m*nc + (k + q.h3)*c2 + j + q.h2, BKS_X1 + (inw ? 0 : 1), ap*a);
+    // out through the last face.  Else the light ends its stem here and the readers
+    // take it on (ScBkRead): what they take, less what it gave, is the light that the
+    // remap and a wall's map make here (BKS_S); outward light crosses into the next
+    // shell by what they take
+    // (hybrid: the switch shell's turned light is read in the outward pass as above the
+    // cut; at the cut ScBkFirst reads it)
+    const int ce = o + m*nc + (k + q.h3)*c2 + j + q.h2;
+    if (last && !q.turned) {
+      add(ce, BKS_X1 + (inw ? 0 : 1), ap*a);
+    } else if (!last || (inw && i > cut)) {
+      add(ce, BKS_S, -ap*a);
     }
   });
 }
@@ -1198,12 +1206,13 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
           if (s*y0 == 0.0 && s*y == 0.0) {continue;}
           const int ke = kk + ScBkH3(h), je = jj + ScBkH2(h);
           // (the rest of the way in the upper shell: the reader's outward, the donors'
-          // inward; outward light crossed at the donor's stem's end (ScBkGive), by
-          // the amount it gave: what a wall's factor changes, here)
+          // inward)
           if (ke != kb || je != jb) {rest(ke, je, s*y*((turn || !inw) ? 1.0 : fu));}
-          if (!inw && !turn && y != y0) {
-            add(ou + m*nc + ke*c2 + je, BKS_X1 + 1, s*(y - y0)*fu);
-          }
+          // (what it took of the ray, at the ray's stem's end, ScBkGive: inward and
+          // outward light in the shell before, turned light in its own; outward light
+          // crosses into this shell there)
+          add((turn ? oi : ou) + m*nc + ke*c2 + je, BKS_S, s*y*(turn ? 1.0 : fu));
+          if (!inw && !turn) {add(ou + m*nc + ke*c2 + je, BKS_X1 + 1, s*y*fu);}
         }
       }
     }
@@ -1567,7 +1576,7 @@ void RadiationVet::ScBkWall(const int i, const int iu) {
       }
     }
   });
-  ScBkFold(iu % 2, BKS_W, BKS_N, ScBkDepth(iu));
+  ScBkFold(iu % 2, BKS_W, BKS_I + 1, ScBkDepth(iu));   // (BKS_S: ScBkClose folds it)
   auto b = B.add.b;
   auto ac = B.ac;
   Kokkos::parallel_for("vet_bk_fw", ScLight(vgd_cur, 0, nmb*nkj),
@@ -1680,6 +1689,7 @@ void RadiationVet::ScBkCloseEnd() {
     cs(m,f0+3,k,j,i) += u2*b(c,BKS_X2+1)/a2(m,k,j+1,i);
     cs(m,f0+4,k,j,i) -= u2*b(c,BKS_X3)/a3(m,k,j,i);
     cs(m,f0+5,k,j,i) += u2*b(c,BKS_X3+1)/a3(m,k+1,j,i);
+    cs(m,f0+CLN_NFI,k,j,i) += u2*b(c,BKS_S)/vol(m,k,j,i);
   });
   // a bath at a mesh end: its incoming flux over c E_bath in the books' measure, as their
   // outflow through that face (the set's half sum at the centre is not: E = 1 in a

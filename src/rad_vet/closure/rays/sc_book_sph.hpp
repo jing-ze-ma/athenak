@@ -31,7 +31,12 @@ constexpr int BKS_J = 0, BKS_X1 = 1, BKS_X2 = 3, BKS_X3 = 5;
 constexpr int BKS_W = 7, BKS_O = 8;
 // a mesh end's bath: the rays' weights that enter the cell through the end's face, per unit
 // of the bath's light (its incoming flux in the books' measure, as their outflow)
-constexpr int BKS_I = 9, BKS_N = 10;
+constexpr int BKS_I = 9;
+// light that the remap of the shells and the walls' maps made (> 0) or lost (< 0) at a
+// stem's end: what the readers took of a ray less what it gave (a wall that turns the
+// directions brings a donor's light back c(r) != 1 times, sc_wall_table.cpp); the cells'
+// source, so that the books' face fluxes balance to round-off
+constexpr int BKS_S = 10, BKS_N = 11;
 constexpr int kBkNone = 0x7fffffff;   // (ScBkSph::rv: not a turned donor's ray)
 struct ScBkAdd {
   DvceArray2D<int64_t> b;

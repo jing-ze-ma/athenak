@@ -209,6 +209,9 @@ inline int NumClosureSlots(const bool cub, const bool kp = false) {
 // half range toward its face s (0 low, 1 high) of family q gains at the face, over J
 KOKKOS_INLINE_FUNCTION
 int FiSlot(const bool cub) {return KpSlot(cub) + 9 + (cub ? 9 : 0);}
+// ray_book (spherical polar): after the CLN_NFI face slots the books' source over J,
+// the light that the remap and the walls' maps make per volume (sc_book_sph.hpp BKS_S)
+constexpr int CLN_NBK = 1;
 
 // the first normalised stress slot: off the cubed sphere k-^1 (CLN_KMX), then k+
 KOKKOS_INLINE_FUNCTION

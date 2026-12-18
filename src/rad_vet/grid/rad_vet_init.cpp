@@ -68,9 +68,10 @@ void RadiationVet::InitArrays() {
   int n3 = (indcs.nx3 > 1) ? (indcs.nx3 + 2*indcs.ng) : 1;
   int nmb = pmy_pack->nmb_thispack;
   if (!cln_cip) {
-    RV_REALLOC(cln_s, nmb, NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, true) +
-                           ((cln_fin || cln_book) ? CLN_NFI : 0),
-                    n3, n2, n1);
+    // (face_in's slots; ray_book: and its source, CLN_NBK)
+    const int nfi = (cln_fin || cln_book) ? CLN_NFI + (cln_book ? CLN_NBK : 0) : 0;
+    RV_REALLOC(cln_s, nmb, NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, true) + nfi,
+               n3, n2, n1);
   }
   if (cln_phion && cln_phic.extent_int(0) != nmb) {
     RV_REALLOC(cln_phic, nmb, 3, n3, n2, n1);

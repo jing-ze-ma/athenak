@@ -426,6 +426,7 @@ void RadiationVet::ClosureFromSc() {
         q[f0+2*b] = on ? cs(m,f0+2*b,k,j,i) : hm[b];
         q[f0+2*b+1] = on ? cs(m,f0+2*b+1,k,j,i) : hp[b];
       }
+      q[f0+CLN_NFI] = on ? cs(m,f0+CLN_NFI,k,j,i) : 0.0;   // (the books' source)
     }
     if (bok && slb) {   // (the sweep has added them up, ScBookSweep)
       const int f0 = FiSlot(false);

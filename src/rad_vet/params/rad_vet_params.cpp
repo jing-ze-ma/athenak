@@ -394,7 +394,7 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // stems' light (sc_book_sph.cpp ScBkSwitch)
     if (named("ray_book_hybrid")) cln_bkhy = pin->GetReal("rad_vet","ray_book_hybrid");
     cln_fin = cln_fin && !cln_book;   // (the books hold what face_in mends)
-    cln_fin_ch = (cln_fin || cln_book) ? CLN_NFI : 0;
+    cln_fin_ch = (cln_fin || cln_book) ? CLN_NFI + (cln_book ? CLN_NBK : 0) : 0;
     // ray_walk (read only when named, false = off): a ray's path through the side cells
     // of its own shell, with their chi and S (ScSegFinish)
     if (named("ray_walk")) cln_walk = pin->GetBoolean("rad_vet","ray_walk");
