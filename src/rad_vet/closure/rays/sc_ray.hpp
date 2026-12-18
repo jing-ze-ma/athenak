@@ -12,6 +12,7 @@
 //! Fields: fI(kk,jj) upwind-shell intensity, fC(c,kk,jj,ii) ln chi (c=0) / ln S (c=1).
 
 #include <cmath>
+#include <limits>
 
 #include "athena.hpp"
 #include "rad_vet/closure/rays/sc_segment.hpp"
@@ -346,55 +347,6 @@ Real ScOwnD0(const V &cv, const VX &cx1f, const int xf, const int typ, const int
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn Real ScChordStart
-//! \brief ray_chord: where the walk starts, the point of the chord from which the
-//! segment's own optical depth to the centre is 8 (0 if the whole chord is thinner)
-KOKKOS_INLINE_FUNCTION
-Real ScChordStart(const Real ds, const Real dso, const Real ch0, const Real chu) {
-  constexpr Real kChordTau = 8.0;
-  if (ch0*dso >= kChordTau) {return ds - kChordTau/ch0;}
-  if (chu*(ds - dso) > kChordTau - ch0*dso) {
-    return ds - dso - (kChordTau - ch0*dso)/chu;
-  }
-  return 0.0;
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn bool ScChordFlat
-//! \brief ray_chord: every cell a chord may cross lies in the box of columns from (k, j)
-//! to the stencil's; true where all of them hold the column's own chi and S in both
-//! shells (iu, i): there the walk equals the segment's reference to round-off and is
-//! skipped (a laterally uniform star walks nothing)
-template <typename A, typename FC>
-KOKKOS_INLINE_FUNCTION
-bool ScChordFlat(const A &acc, const FC &fC, const int k, const int j, const int i,
-                 const int iu, const Real fx = 1.0) {
-  // (fx: the share of the offsets the walk covers, from its start to the centre)
-  auto ext = [&](const int c, const int cq) {
-    const Real x = Real(cq - c)*fx;
-    return c + static_cast<int>((x > 0.0) ? ceil(x) : floor(x));
-  };
-  int k0 = k, k1 = k, j0 = j, j1 = j;
-  for (int q = 0; q < acc.N(); ++q) {
-    const int kq = ext(k, acc.K(q)), jq = ext(j, acc.J(q));
-    k0 = (kq < k0) ? kq : k0;
-    k1 = (kq > k1) ? kq : k1;
-    j0 = (jq < j0) ? jq : j0;
-    j1 = (jq > j1) ? jq : j1;
-  }
-  const Real a0 = fC(0, k, j, iu), a1 = fC(1, k, j, iu);
-  const Real b0 = fC(0, k, j, i), b1 = fC(1, k, j, i);
-  bool uni = true;
-  for (int kk = k0; uni && kk <= k1; ++kk) {
-    for (int jj = j0; uni && jj <= j1; ++jj) {
-      uni = fC(0, kk, jj, iu) == a0 && fC(1, kk, jj, iu) == a1 &&
-            fC(0, kk, jj, i) == b0 && fC(1, kk, jj, i) == b1;
-    }
-  }
-  return uni;
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn ScSegFinish
 //! \brief ScSegLine, and with wk (ray_walk) the ray's path through its OWN shell where it
 //! leaves the cell through a side face before the shell's: the side cells with their own
@@ -427,43 +379,36 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
     // foot's and the cell's chi and S)
     if ((typ != 1 && typ != 3) || !spl || !(ds > 0.0) || ivu < 0.0) {return v;}
     const Real sf = ds - dso, eps = 1.0e-9*ds;
-    // the next s past s where the offset dx (1 - s/ds) crosses a half-integer (toward 0)
-    auto nxt = [&](const Real dx, const Real s) {
-      if (!(fabs(dx) > 1.0e-12)) return 1.0e300;
+    // the previous s below s where the offset dx (1 - s/ds) crosses a half-integer (away
+    // from 0); <= 0: none before the foot
+    auto prv = [&](const Real dx, const Real s) {
+      if (!(fabs(dx) > 1.0e-12)) return -1.0;
       const Real x = dx*(1.0 - s/ds);
-      const Real bb = (dx > 0.0) ? (floor(x + 0.5) - 0.5) : (ceil(x - 0.5) + 0.5);
+      const Real bb = (dx > 0.0) ? (floor(x - 0.5) + 1.5) : (ceil(x + 0.5) - 1.5);
       return ds*(1.0 - bb/dx);
     };
     // one chord from the foot point (its intensity ivu); in each piece the overlap
     // mean of the cells that the stencil cells' own chords (from their centres, offsets
-    // K - k, J - j) cross there, of their transmission and emission.  A
-    // foot across an edge keeps the edge's share along the whole chord, and the pieces
-    // end at every member chord's half-integer crossing
+    // K - k, J - j) cross there, of their transmission and emission (a half-covered
+    // piece of an opaque edge passes half the light); the pieces end at every member
+    // chord's half-integer crossing.  Summed back from the centre: the walk ends where
+    // the light still to come is dimmed below round-off (transmission < epsilon), so
+    // only the cells that can change the sum are read
     const int nq = acc.N();
-    // (the walk starts where the segment's own optical depth to the centre falls to
-    // kChordTau: the light of the chord's far part reaches the centre at most e^-8
-    // dimmed, and a turned ray across a thin shell walks a few cells, not a hundred)
-    Real s = ScChordStart(ds, dso, ch0, chu);
-    if (ScChordFlat(acc, fC, k, j, i, iu, 1.0 - s/ds)) {return v;}
-    Real ir = ivu;
-    {
-      const Real lu = fmin(s, sf), lo = fmax(s - sf, 0.0);
-      const Real xu = exp(-chu*lu), xo = exp(-ch0*lo);
-      ir = (ir*xu + su*(1.0 - xu))*xo + s0*(1.0 - xo);
-    }
-    Real iw = ir, fw = (s < sf - eps) ? -1.0 : 0.0, fr = 0.0;
-    for (int stp = 0; stp < 4096 && s < ds - eps; ++stp) {
-      Real e = ds;
+    const bool nf = (ifc != nullptr && typ == 1);
+    constexpr Real tmin = std::numeric_limits<Real>::epsilon();
+    Real sh = ds, ac = 0.0, tc = 1.0, af = 0.0, tf = 1.0;
+    for (int stp = 0; stp < 4096 && sh > eps; ++stp) {
+      if (tc < tmin && (!nf || tf < tmin)) {break;}
+      Real sl = 0.0;
       for (int q = 0; q < nq; ++q) {
-        e = fmin(e, fmin(nxt(Real(acc.J(q) - j), s + eps),
-                         nxt(Real(acc.K(q) - k), s + eps)));
+        sl = fmax(sl, fmax(prv(Real(acc.J(q) - j), sh - eps),
+                           prv(Real(acc.K(q) - k), sh - eps)));
       }
-      if (s < sf - eps && e > sf) e = sf;
-      const Real sm = 0.5*(s + e), len = e - s, fr1 = 1.0 - sm/ds;
+      if (sh > sf + eps && sl < sf) sl = sf;
+      const Real sm = 0.5*(sl + sh), len = sh - sl, fr1 = 1.0 - sm/ds;
       const bool up = (sm < sf);
       const int ic = up ? iu : i;
-      // (the members' transmissions and emissions, not their chi: a half-covered
-      // piece of an opaque edge passes half the light)
       Real wsum = 0.0, xw = 0.0, ew = 0.0;
       for (int q = 0; q < nq; ++q) {
         const Real wq = acc.W(q);
@@ -476,14 +421,22 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
         ew += wq*(1.0 - xq)*exp(fC(1, ck, cj, ic));
       }
       if (!(wsum > 0.0)) {return v;}
-      const Real cr = up ? chu : ch0, sr = up ? su : s0;
-      const Real xr = exp(-cr*len);
-      iw = iw*xw/wsum + ew/wsum;
-      ir = ir*xr + sr*(1.0 - xr);
-      s = e;
-      if (fw < 0.0 && !(s < sf - eps)) {fw = iw; fr = ir;}
+      xw /= wsum;
+      ew /= wsum;
+      ac += tc*ew;
+      tc *= xw;
+      if (up) {
+        af += tf*ew;
+        tf *= xw;
+      }
+      sh = sl;
     }
-    if (ifc != nullptr && typ == 1 && fw >= 0.0) {*ifc = ScPos(*ifc + fw - fr);}
+    const Real iw = ac + tc*ivu;
+    // (the segment's own values, chu, su before the face and ch0, s0 after: the same
+    // sums in closed form)
+    const Real xu = exp(-chu*sf), xo = exp(-ch0*dso);
+    const Real fr = ivu*xu + su*(1.0 - xu), ir = fr*xo + s0*(1.0 - xo);
+    if (nf) {*ifc = ScPos(*ifc + (af + tf*ivu) - fr);}
     return ScPos(v + iw - ir);
   }
   if (!wk || typ != 1 || !spl || !(dso > 0.0)) {return v;}
