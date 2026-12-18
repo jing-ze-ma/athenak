@@ -161,10 +161,12 @@ struct ScBkGas {
   }
 };
 
-//! light a through depth x with S linear from sa to sb; me: the mean of I - S on the way
+//! light a through depth x with S linear from sa to sb; me: the mean of I - S on the way;
+//! w0: the share of the mean light that the way's own S made (0 thin, 1 thick)
 KOKKOS_INLINE_FUNCTION
-void ScBkCell(const Real x, const Real sa, const Real sb, Real &a, Real &me, Real &ex) {
-  Real w0, wu;
+void ScBkCell(const Real x, const Real sa, const Real sb, Real &a, Real &me, Real &ex,
+              Real &w0) {
+  Real wu;
   VetSegW(x, ex, w0, wu);
   const Real o = a*ex + wu*sa + w0*sb, sm = 0.5*(sa + sb);
   me = (x < 1.0e-3) ? a*(1.0 - x*(0.5 - x/6.0)) + x*(sa/3.0 + sb/6.0) - sm : (a - o)/x;
@@ -195,14 +197,18 @@ void ScBkWalk(const AD &add, const ScBkGas &gas, const int g0, const int b0, con
   for (int c = 0; c <= N; ++c) {
     const int e = back ? N - c : c;   // (cells from the centre)
     const Real f0 = (e == 0) ? 0.0 : (e - 0.5)*l1, f1 = (N == 0) ? 1.0 : (e + 0.5)*l1;
-    Real chi, s, sf, me, ex;
+    Real chi, s, sf, me, ex, w0;
     gas(g0 + k*c2 + j, d, face, chi, s, sf);
     const Real sa = s + (sf - s)*q.top*(back ? f1 : f0);
     const Real sb = s + (sf - s)*q.top*(back ? f0 : f1);
     const Real len = (f1 - f0)*q.len;
-    ScBkCell(chi*len, sa, sb, a, me, ex);
+    ScBkCell(chi*len, sa, sb, a, me, ex, w0);
     tr *= ex;
-    add(b0 + k*c2 + j, BKS_J, ap*(len/dr)*(s + me));
+    // the cell's light: the way's mean I, with the S that the way made itself taken at
+    // the centre's (thick: s + me, so that E = J = S stays exact; thin: the mean I alone,
+    // which an S that bends over the cell must not move)
+    const Real sm = 0.5*(sa + sb);
+    add(b0 + k*c2 + j, BKS_J, ap*(len/dr)*(me + sm + w0*(s - sm)));
     if (c == N) {break;}
     if ((mv >> (back ? N - 1 - c : c)) & 1) {
       const int g = back ? -g3 : g3;

@@ -530,37 +530,22 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
     const int zr = ((inw ? ou : oi) + m*nc);
     // from cell (k0, j0) to (kb, jb), half along either axis first where both differ (one
     // share at a time: on a GPU a reader's sum over its shares spills to local memory)
-    // (the last face of every way is one of the reader's own four: summed here, booked
-    // once at the end)
-    Real e3m = 0.0, e3p = 0.0, e2m = 0.0, e2p = 0.0;
     auto rest = [&](const int k0, const int j0, const Real y) {
       const int dk = kb - k0, dj = jb - j0, gk = (dk > 0) ? 1 : -1, gj = (dj > 0) ? 1 : -1;
       const Real h = (dk != 0 && dj != 0) ? 0.5*y : y;
       for (int a = 0; a < 2; ++a) {
         const int kf = a ? kb : k0, jf = a ? j0 : jb;
         if (dj != 0 && (a == 0 || dk != 0)) {
-          const bool tob = (kf == kb);   // (this leg ends in the reader's cell)
-          for (int q = j0; q != jb; q += gj) {
-            if (tob && q + gj == jb) {
-              if (gj > 0) {e2p += h;} else {e2m += h;}
-            } else {
-              add(zr + kf*c2 + q, BKS_X2 + (gj > 0), h);
-            }
-          }
+          for (int q = j0; q != jb; q += gj) {add(zr + kf*c2 + q, BKS_X2 + (gj > 0), h);}
         }
         if (dk != 0 && (a == 0 || dj != 0)) {
-          const bool tob = (jf == jb);
-          for (int q = k0; q != kb; q += gk) {
-            if (tob && q + gk == kb) {
-              if (gk > 0) {e3p += h;} else {e3m += h;}
-            } else {
-              add(zr + q*c2 + jf, BKS_X3 + (gk > 0), h);
-            }
-          }
+          for (int q = k0; q != kb; q += gk) {add(zr + q*c2 + jf, BKS_X3 + (gk > 0), h);}
         }
       }
     };
     Real a = 0.0, up = 0.0;
+    Real rmm = 0.0, rm0 = 0.0, rmp = 0.0, r0m = 0.0, r0p = 0.0, rpm = 0.0, rp0 = 0.0,
+         rpp = 0.0;   // (the shares' ways from the eight neighbours of the reader's cell)
     const int K0 = geo.lg.o(m,1) - wb, J0 = geo.lg.o(m,0) - wb;
     for (int z = 0; z < ((ov.cf(m,i,1) != 0.0) ? 2 : 1); ++z) {
       const int c = t + ov.na(m,i,z);
@@ -595,17 +580,30 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
           // (the rest of the way in the upper shell: the reader's outward, the donors'
           // inward; outward light crossed at the donor's stem's end (ScBkGive), by
           // the amount it gave: what a wall's factor changes, here)
-          if (ke != kb || je != jb) {rest(ke, je, s*y*((turn || !inw) ? 1.0 : fu));}
+          if (ke != kb || je != jb) {
+            const Real v = s*y*((turn || !inw) ? 1.0 : fu);
+            const int dk = ke - kb, dj = je - jb;
+            // (a neighbour's way: summed by its start, booked once below; farther: now)
+            if (dk == -1 && dj == -1) {rmm += v;} else if (dk == -1 && dj == 0) {rm0 += v;}
+            else if (dk == -1 && dj == 1) {rmp += v;} else if (dk == 0 && dj == -1) {r0m += v;}
+            else if (dk == 0 && dj == 1) {r0p += v;} else if (dk == 1 && dj == -1) {rpm += v;}
+            else if (dk == 1 && dj == 0) {rp0 += v;} else if (dk == 1 && dj == 1) {rpp += v;}
+            else {rest(ke, je, v);}
+          }
           if (!inw && !turn && y != y0) {
             add(ou + m*nc + ke*c2 + je, BKS_X1 + 1, s*(y - y0)*fu);
           }
         }
       }
     }
-    if (e2p != 0.0) {add(zr + kb*c2 + jb - 1, BKS_X2 + 1, e2p);}
-    if (e2m != 0.0) {add(zr + kb*c2 + jb + 1, BKS_X2, e2m);}
-    if (e3p != 0.0) {add(zr + (kb - 1)*c2 + jb, BKS_X3 + 1, e3p);}
-    if (e3m != 0.0) {add(zr + (kb + 1)*c2 + jb, BKS_X3, e3m);}
+    if (rmm != 0.0) {rest(kb - 1, jb - 1, rmm);}
+    if (rm0 != 0.0) {rest(kb - 1, jb, rm0);}
+    if (rmp != 0.0) {rest(kb - 1, jb + 1, rmp);}
+    if (r0m != 0.0) {rest(kb, jb - 1, r0m);}
+    if (r0p != 0.0) {rest(kb, jb + 1, r0p);}
+    if (rpm != 0.0) {rest(kb + 1, jb - 1, rpm);}
+    if (rp0 != 0.0) {rest(kb + 1, jb, rp0);}
+    if (rpp != 0.0) {rest(kb + 1, jb + 1, rpp);}
     a = ScPos(a);
     // inward light crosses down at the reader's stem's start
     if (inw) {add(ou + m*nc + kb*c2 + jb, BKS_X1, ap*up*fu);}
@@ -630,6 +628,8 @@ void RadiationVet::ScBkFirst(const bool inw, const int i) {
   const int p = inw ? 0 : 1, face = inw ? 3 : 2;
   const bool top = inw && ibc_x1max != VET_IBC_REFLECT;
   const Real itop = ((ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0);
+  const bool emi = !inw && VetBcEmit() && ibc_x1min != VET_IBC_REFLECT;
+  const Real iemit = VetBathLo();
   auto L = vgd_shl[p];
   auto vi_ = vgd_i;
   auto ar = vgd_ov->ar;
@@ -653,7 +653,12 @@ void RadiationVet::ScBkFirst(const bool inw, const int i) {
     Real ch0, s0, sf, a = itop;
     if (!top) {
       gas(o + m*nc + k*c2 + j, d, face, ch0, s0, sf);
-      a = fmax(sf + (vi_(m,d,k,j,i) - s0), 0.0);
+      // (an inner end that shines: its own light on every ray that starts on it; else
+      // the centre's light back to the face or the turning point: I - S kept where the
+      // half chord is thick, I itself where it is thin)
+      const Real g = -expm1(-ch0*q.len);
+      a = (emi && iemit >= 0.0 && !q.turned) ? iemit :
+          fmax(vi_(m,d,k,j,i) + g*(sf - s0), 0.0);
     }
     ScBkWalk(add, gas, o + m*nc, o + m*nc, c2, k, j, d, q, face, true, ap, dr, a, tr);
     gas(o + m*nc + k*c2 + j, d, face, ch0, s0, sf);
