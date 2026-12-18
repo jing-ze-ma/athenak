@@ -328,7 +328,17 @@ void RadiationVet::VetRaySource(const bool cut) {
         xex = (wk(m,CLW_EI,k,j,i) + hf + wk(m,CLW_EP,k,j,i) - eg)/
               (hcx*wk(m,CLW_GM,k,j,i));
       }
-      s = rea ? e : e + xex/chi;
+      // mixed: Ma et al. 2025 eq. (53), rho Gamma^-3 [(kP B' - kE J') + (kF + ks)(J' -
+      // I')], J' = E0' (the solve's comoving E0, eq. 72 by the moments), I' = Gamma^4 I
+      // (eq. 73): the sweep's chi Gamma (S Gamma^-4 - I) with chi S the bracket's
+      // emissivity eta = kP B' + (chi - kE) E0', made term by term (algebraically
+      // today's E0 + X/chi)
+      if (rsrc == 4) {
+        s = rea ? e : (opac_(m,VET_OP_P,k,j,i)*ar*t2*t2 +
+                       (chi - opac_(m,VET_OP_E,k,j,i))*e)/chi;
+      } else {
+        s = rea ? e : e + xex/chi;
+      }
       if (!(s > 0.0)) ClampCount(x.ccnt, VET_CC_RS);   // (counted, not silent: the start)
     }
     cs_(m,0,k,j,i) = log(chi);
