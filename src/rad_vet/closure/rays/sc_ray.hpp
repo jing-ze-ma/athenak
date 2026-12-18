@@ -449,10 +449,22 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
       sh = sl;
     }
     const Real iw = ac + tc*ivu;
-    // (the segment's own values, chu, su before the face and ch0, s0 after: the same
-    // sums in closed form)
-    const Real xu = exp(-chu*sf), xo = exp(-ch0*dso);
-    const Real fr = ivu*xu + su*(1.0 - xu), ir = fr*xo + s0*(1.0 - xo);
+    // (the reference: before the face each member in its own cell, the same blend of
+    // transmission and emission as the walk's, so the walk adds only what the chord
+    // meets beyond the stencil cells, not the difference between that blend and the
+    // segment's log-mean chu, su; after the face ch0, s0.  Closed form)
+    Real xu = 0.0, eu = 0.0, wu = 0.0;
+    for (int q = 0; q < nq; ++q) {
+      const Real wq = acc.W(q);
+      if (!(wq > 0.0) || (ok != nullptr && !ok[q])) {continue;}
+      const Real xq = exp(-exp(fC(0, acc.K(q), acc.J(q), iu))*sf);
+      wu += wq;
+      xu += wq*xq;
+      eu += wq*(1.0 - xq)*exp(fC(1, acc.K(q), acc.J(q), iu));
+    }
+    const Real xo = exp(-ch0*dso);
+    const Real fr = (wu > 0.0) ? ivu*xu/wu + eu/wu : ivu;
+    const Real ir = fr*xo + s0*(1.0 - xo);
     if (nf) {*ifc = ScPos(*ifc + (af + tf*ivu) - fr);}
     return ScPos(v + iw - ir);
   }
