@@ -216,76 +216,6 @@ void ScBkWalk(const AD &add, const ScBkGas &gas, const int g0, const int b0, con
   }
 }
 
-//! the rest of the way of a reader's shares (sc_book_sph.cpp ScBkRead): from cells (ke,
-//! je) to the reader's (kb, jb), half along either axis first where both differ.  All
-//! shares end in the same cell, so their ways are summed before they are booked: along a
-//! row (column) the light that passes a face is that of all shares that started beyond it
-//! on that side, one book per face and side instead of one per share
-template <int NE> struct ScBkRest {
-  int k[NE], j[NE], n = 0;
-  Real y[NE];
-  KOKKOS_INLINE_FUNCTION void Put(const int ke, const int je, const Real a) {
-    k[n] = ke, j[n] = je, y[n] = a, ++n;
-  }
-  //! the faces of one line (row r of x2 faces if x2, else column r of x3 faces) toward
-  //! the end e, the shares q with weight wt(q) starting at s(q) on this line
-  template <class AD, class ON, class ST, class WT>
-  KOKKOS_INLINE_FUNCTION
-  void Line(const AD &add, const int z, const int c2, const bool x2, const int r,
-            const int e, const ON &on, const ST &st, const WT &wt) const {
-    for (int sd = -1; sd < 2; sd += 2) {   // (shares that start below | above the end)
-      int far = e;
-      for (int q = 0; q < n; ++q) {
-        if (on(q) && (st(q) - e)*sd > 0 && (st(q) - far)*sd > 0) {far = st(q);}
-      }
-      Real a = 0.0;
-      for (int p = far; p != e; p -= sd) {
-        for (int q = 0; q < n; ++q) {
-          if (on(q) && st(q) == p) {a += wt(q);}
-        }
-        // (leaving cell p toward e: its face on e's side)
-        add(z + (x2 ? (r*c2 + p) : (p*c2 + r)), (x2 ? BKS_X2 : BKS_X3) + (sd < 0), a);
-      }
-    }
-  }
-  template <class AD>
-  KOKKOS_INLINE_FUNCTION
-  void Book(const AD &add, const int z, const int c2, const int kb, const int jb) {
-    // (weight of a share in either order: half if it moves along both axes)
-    auto w0 = [&](const int q) {
-      return (k[q] != kb && j[q] != jb) ? 0.5*y[q] : y[q];
-    };
-    auto w1 = [&](const int q) {
-      return (k[q] != kb && j[q] != jb) ? 0.5*y[q] : 0.0;
-    };
-    // order 0: along x2 on its own row, then along x3 on the reader's column; order 1:
-    // along x3 on its own column, then along x2 on the reader's row
-    bool done[NE];
-    for (int q = 0; q < n; ++q) {done[q] = false;}
-    for (int q = 0; q < n; ++q) {   // (rows of order 0)
-      if (done[q] || j[q] == jb) {continue;}
-      const int r = k[q];
-      Line(add, z, c2, true, r, jb, [&](const int p) {return k[p] == r && j[p] != jb;},
-           [&](const int p) {return j[p];}, w0);
-      for (int p = q; p < n; ++p) {if (k[p] == r) {done[p] = true;}}
-    }
-    Line(add, z, c2, false, jb, kb, [&](const int p) {return k[p] != kb;},
-         [&](const int p) {return k[p];}, w0);
-    for (int q = 0; q < n; ++q) {done[q] = false;}
-    for (int q = 0; q < n; ++q) {   // (columns of order 1)
-      if (done[q] || k[q] == kb || j[q] == jb) {continue;}
-      const int c = j[q];
-      Line(add, z, c2, false, c, kb, [&](const int p) {
-             return j[p] == c && k[p] != kb && j[p] != jb;}, [&](const int p) {return k[p];},
-           w1);
-      for (int p = q; p < n; ++p) {if (j[p] == c) {done[p] = true;}}
-    }
-    Line(add, z, c2, true, kb, jb, [&](const int p) {return k[p] != kb && j[p] != jb;},
-         [&](const int p) {return j[p];}, w1);
-    n = 0;
-  }
-};
-
 //! the spherical sweep's books (made and kept by sc_book_sph.cpp)
 struct ScBkSph {
   double alpha = -9.0;        // the set and cut of the volume factors
@@ -306,6 +236,8 @@ struct ScBkSph {
   // of all blocks x band cells, by the partners pr with offsets so, ro)
   DvceArray1D<int> li, ls, lr;
   std::vector<int> pr, so, ro;
+  std::vector<int> sd, rd;     // (partner, depth): how many of its list lie within it
+  DvceArray1D<int> rov;
   DvceArray1D<int64_t> sb, rb;
   // walls that turn the directions: (block x cell, shell) the light that the cell's rays
   // gave less what was taken; (block x band cell) the factor of what they give outward

@@ -737,7 +737,8 @@ class RadiationVet {
   void ScBkRead(const bool inw, const int i, const int iu);
   void ScBkFirst(const bool inw, const int i);
   void ScBkLists();
-  void ScBkFold(const int s, const int v0, const int v1);
+  void ScBkFold(const int s, const int v0, const int v1, const int dep);
+  int ScBkDepth(const int i);
   void ScBkWall(const int i, const int iu);
   void ScBkClose(const bool inw, const int i);
   DvceArray5D<Real> vgd_bkb;

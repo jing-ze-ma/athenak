@@ -211,7 +211,7 @@ void RadiationVet::ScBkBegin() {
           }
         });
       }
-      ScBkFold(0, 0, BKS_N);
+      ScBkFold(0, 0, BKS_N, wb);
       auto b = add.b;
       const Real isc = w0/add.sc;
       par_for("vet_bk_vf", DevExeSpace(), 0, nmb - 1, 0, nx3 - 1, 0, nx2 - 1,
@@ -518,7 +518,21 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
     const int kb = k + q.h3, jb = j + q.h2;   // (where the light comes in)
     // the shares' rest of the way, all into the reader's plane z
     const int zr = ((inw ? ou : oi) + m*nc);
-    ScBkRest<24> rest;
+    // from cell (k0, j0) to (kb, jb), half along either axis first where both differ (one
+    // share at a time: on a GPU a reader's sum over its shares spills to local memory)
+    auto rest = [&](const int k0, const int j0, const Real y) {
+      const int dk = kb - k0, dj = jb - j0, gk = (dk > 0) ? 1 : -1, gj = (dj > 0) ? 1 : -1;
+      const Real h = (dk != 0 && dj != 0) ? 0.5*y : y;
+      for (int a = 0; a < 2; ++a) {
+        const int kf = a ? kb : k0, jf = a ? j0 : jb;
+        if (dj != 0 && (a == 0 || dk != 0)) {
+          for (int q = j0; q != jb; q += gj) {add(zr + kf*c2 + q, BKS_X2 + (gj > 0), h);}
+        }
+        if (dk != 0 && (a == 0 || dj != 0)) {
+          for (int q = k0; q != kb; q += gk) {add(zr + q*c2 + jf, BKS_X3 + (gk > 0), h);}
+        }
+      }
+    };
     Real a = 0.0, up = 0.0;
     const int K0 = geo.lg.o(m,1) - wb, J0 = geo.lg.o(m,0) - wb;
     for (int z = 0; z < ((ov.cf(m,i,1) != 0.0) ? 2 : 1); ++z) {
@@ -554,15 +568,13 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
           // (the rest of the way in the upper shell: the reader's outward, the donors'
           // inward; outward light crossed at the donor's stem's end (ScBkGive), by
           // the amount it gave: what a wall's factor changes, here)
-          if (rest.n == 24) {rest.Book(add, zr, c2, kb, jb);}
-          if (ke != kb || je != jb) {rest.Put(ke, je, s*y*((turn || !inw) ? 1.0 : fu));}
+          if (ke != kb || je != jb) {rest(ke, je, s*y*((turn || !inw) ? 1.0 : fu));}
           if (!inw && !turn && y != y0) {
             add(ou + m*nc + ke*c2 + je, BKS_X1 + 1, s*(y - y0)*fu);
           }
         }
       }
     }
-    if (add.on) {rest.Book(add, zr, c2, kb, jb);}
     a = ScPos(a);
     // inward light crosses down at the reader's stem's start
     if (inw) {add(ou + m*nc + kb*c2 + jb, BKS_X1, ap*up*fu);}
@@ -620,6 +632,21 @@ void RadiationVet::ScBkFirst(const bool inw, const int i) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn int RadiationVet::ScBkDepth
+//! \brief how deep into the band the books of shell i reach: no deeper than the reads of
+//! the shells around it (vgd_wsi, vgd_wso)
+
+int RadiationVet::ScBkDepth(const int i) {
+  int d = 0;
+  for (int q = i - 1; q <= i + 1; ++q) {
+    if (q >= 0 && q < static_cast<int>(vgd_wsi.size())) {
+      d = std::max(d, std::max(vgd_wsi[q], vgd_wso[q]));
+    }
+  }
+  return std::min(d + 1, vgd_w);
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScBkLists
 //! \brief several ranks: which band cells go to which rank, and what comes
 
@@ -635,6 +662,8 @@ void RadiationVet::ScBkLists() {
   RV_REALLOC(B.li, np);
   Kokkos::deep_copy(B.li, -1);
   B.pr.clear();
+  B.sd.clear();
+  B.rd.clear();
   B.so.assign(1, 0);
   B.ro.assign(1, 0);
 #if MPI_PARALLEL_ENABLED
@@ -647,7 +676,7 @@ void RadiationVet::ScBkLists() {
   for (int g = 0; g < pm->nmb_total; ++g) {
     gid[pm->lloc_eachmb[g].lx3*(N2/nx2) + pm->lloc_eachmb[g].lx2] = g;
   }
-  std::vector<std::vector<int>> cs(nr), ad(nr);   // (own address, the owner's)
+  std::vector<std::vector<int>> cs(nr), ad(nr), dp(nr);   // (own address, the owner's, depth)
   for (int m = 0; m < nmb; ++m) {
     for (int k = wb - wb; k < wb + nx3 + wb; ++k) {
       for (int j = wb - wb; j < wb + nx2 + wb; ++j) {
@@ -656,12 +685,29 @@ void RadiationVet::ScBkLists() {
         const int J = ((vgd_lg.oh(m,0) + j - wb) % N2 + N2) % N2;
         const int K = ((vgd_lg.oh(m,1) + k - wb) % N3 + N3) % N3;
         const int g = gid[(K/nx3)*(N2/nx2) + J/nx2], r = pm->rank_eachmb[g];
+        const int dep = std::max(std::max(wb - k, k - (wb + nx3 - 1)),
+                                 std::max(wb - j, j - (wb + nx2 - 1)));
+        dp[r].push_back(dep);
         cs[r].push_back((m*c3 + k)*c2 + j);
         ad[r].push_back(((g - pm->gids_eachrank[r])*c3 + wb + K % nx3)*c2 + wb +
                         J % nx2);
       }
     }
   }
+  // (each partner's cells by their depth in my band, so that a shell sends only what its
+  // reads reach: the first sn(p, d) of them)
+  std::vector<int> nd(nr*(wb + 1), 0), nvd(nr*(wb + 1), 0);
+  for (int r = 0; r < nr; ++r) {
+    std::vector<int> ix(cs[r].size());
+    for (size_t q = 0; q < ix.size(); ++q) {ix[q] = static_cast<int>(q);}
+    std::stable_sort(ix.begin(), ix.end(), [&](int a, int b) {return dp[r][a] < dp[r][b];});
+    std::vector<int> c2v, a2v;
+    for (int q : ix) {c2v.push_back(cs[r][q]); a2v.push_back(ad[r][q]); ++nd[r*(wb + 1) + dp[r][q]];}
+    cs[r] = c2v;
+    ad[r] = a2v;
+    for (int d = 1; d <= wb; ++d) {nd[r*(wb + 1) + d] += nd[r*(wb + 1) + d - 1];}
+  }
+  MPI_Alltoall(nd.data(), wb + 1, MPI_INT, nvd.data(), wb + 1, MPI_INT, MPI_COMM_WORLD);
   std::vector<int> ns(nr), nv(nr);
   for (int r = 0; r < nr; ++r) {ns[r] = static_cast<int>(cs[r].size());}
   MPI_Alltoall(ns.data(), 1, MPI_INT, nv.data(), 1, MPI_INT, MPI_COMM_WORLD);
@@ -670,6 +716,8 @@ void RadiationVet::ScBkLists() {
     B.pr.push_back(r);
     B.so.push_back(B.so.back() + ns[r]);
     B.ro.push_back(B.ro.back() + nv[r]);
+    B.sd.insert(B.sd.end(), nd.begin() + r*(wb + 1), nd.begin() + (r + 1)*(wb + 1));
+    B.rd.insert(B.rd.end(), nvd.begin() + r*(wb + 1), nvd.begin() + (r + 1)*(wb + 1));
   }
   const int npr = static_cast<int>(B.pr.size());
   RV_REALLOC(B.ls, std::max(B.so.back(), 1));
@@ -695,6 +743,10 @@ void RadiationVet::ScBkLists() {
   MPI_Waitall(static_cast<int>(rq.size()), rq.data(), MPI_STATUSES_IGNORE);
   Kokkos::deep_copy(B.ls, lsh);
   Kokkos::deep_copy(B.lr, lrh);
+  B.rov = DvceArray1D<int>("vet_bk_rov", npr + 1);
+  auto rvh = Kokkos::create_mirror_view(B.rov);
+  for (int p = 0; p <= npr; ++p) {rvh(p) = B.ro[p];}
+  Kokkos::deep_copy(B.rov, rvh);
   Kokkos::deep_copy(B.li, lih);
 #endif
 }
@@ -703,7 +755,7 @@ void RadiationVet::ScBkLists() {
 //! \fn void RadiationVet::ScBkFold
 //! \brief the band's books v0 .. v1 - 1 of the shell in slot s to the cells they belong to
 
-void RadiationVet::ScBkFold(const int s, const int v0, const int v1) {
+void RadiationVet::ScBkFold(const int s, const int v0, const int v1, const int dep) {
   ScBkSph &B = *vgd_bks;
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nx2 = indcs.nx2, nx3 = indcs.nx3, wb = vgd_w, nmb = pmy_pack->nmb_thispack;
@@ -711,6 +763,7 @@ void RadiationVet::ScBkFold(const int s, const int v0, const int v1) {
   auto b = B.add.b;
   auto li = B.li;
   auto bad = B.bad;
+  const int dd0 = (B.pr.empty()) ? wb : std::min(std::max(dep, 0), wb);
   const ScOvBand bd = ScOvReader().bd;
   Kokkos::parallel_for("vet_bk_fold", ScLight(vgd_cur, 0, nmb*nc),
   KOKKOS_LAMBDA(const int c) {
@@ -722,8 +775,9 @@ void RadiationVet::ScBkFold(const int s, const int v0, const int v1) {
       if (b(o+c,v) == 0) {continue;}
       if (!a.sent) {
         Kokkos::atomic_add(&b(q,v), b(o+c,v));
-      } else if (li(c) < 0) {
-        Kokkos::atomic_add(&bad(), 1);
+      } else if (li(c) < 0 || Kokkos::max(Kokkos::max(wb - k, k - (wb + nx3 - 1)),
+                                          Kokkos::max(wb - j, j - (wb + nx2 - 1))) > dd0) {
+        Kokkos::atomic_add(&bad(), 1);   // (no list, or deeper than this shell sends)
       }
     }
   });
@@ -738,7 +792,8 @@ void RadiationVet::ScBkFold(const int s, const int v0, const int v1) {
   Kokkos::Timer tm;
   std::vector<MPI_Request> rq;
   for (size_t p = 0; p < B.pr.size(); ++p) {
-    const int ns = (B.so[p+1] - B.so[p])*nv, nr = (B.ro[p+1] - B.ro[p])*nv;
+    const int w = vgd_w + 1, d = std::min(std::max(dep, 0), vgd_w);
+    const int ns = B.sd[p*w + d]*nv, nr = B.rd[p*w + d]*nv;
     if (nr > 0) {
       rq.emplace_back();
       MPI_Irecv(rb.data() + B.ro[p]*nv, nr, MPI_INT64_T, B.pr[p], 7132,
@@ -752,8 +807,20 @@ void RadiationVet::ScBkFold(const int s, const int v0, const int v1) {
   }
   MPI_Waitall(static_cast<int>(rq.size()), rq.data(), MPI_STATUSES_IGNORE);
   B.tmpi += tm.seconds();
+  // (what did not come is not added: the last values of a deeper shell)
+  const int np = static_cast<int>(B.pr.size()), w1 = vgd_w + 1;
+  const int dd = std::min(std::max(dep, 0), vgd_w);
+  Kokkos::View<int*, HostMemSpace> lim("vet_bk_lim", np + 1);
+  for (int p = 0; p < np; ++p) {lim(p) = B.ro[p] + B.rd[p*w1 + dd];}
+  lim(np) = 0;
+  auto lm = Kokkos::create_mirror_view_and_copy(DevMemSpace(), lim);
+  auto ro0 = B.rov;
   Kokkos::parallel_for("vet_bk_take", ScLight(vgd_cur, 0, B.ro.back()*nv),
   KOKKOS_LAMBDA(const int c) {
+    const int q = c/nv;
+    int p = 0;
+    while (p + 1 < np && ro0(p+1) <= q) {++p;}
+    if (q >= lm(p)) {return;}
     if (rb(c) != 0) {Kokkos::atomic_add(&b(o + lr(c/nv),v0 + c % nv), rb(c));}
   });
 #endif
@@ -814,7 +881,7 @@ void RadiationVet::ScBkWall(const int i, const int iu) {
       }
     }
   });
-  ScBkFold(iu % 2, BKS_W, BKS_N);
+  ScBkFold(iu % 2, BKS_W, BKS_N, ScBkDepth(iu));
   auto b = B.add.b;
   auto ac = B.ac;
   Kokkos::parallel_for("vet_bk_fw", ScLight(vgd_cur, 0, nmb*nkj),
@@ -872,7 +939,7 @@ void RadiationVet::ScBkWall(const int i, const int iu) {
 void RadiationVet::ScBkClose(const bool inw, const int i) {
   ScBkSph &B = *vgd_bks;
   if (!B.add.on && !(B.wall && inw)) {return;}
-  ScBkFold(i % 2, 0, BKS_N);
+  ScBkFold(i % 2, 0, BKS_N, ScBkDepth(i));
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nx2 = indcs.nx2, wb = vgd_w, nmb = pmy_pack->nmb_thispack;
   const int c2 = nx2 + 2*wb, nc = (indcs.nx3 + 2*wb)*c2, o = (i % 2)*nmb*nc;
