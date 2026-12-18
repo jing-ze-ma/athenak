@@ -294,7 +294,7 @@ void RadiationVet::ClosureFromSc() {
   const bool kp = cs.extent_int(1) > kb + 8;   // k+
   // Cartesian slab: the raw moments J, K, H also into vet_cell (outputs)
   const bool slb = (vgd_slab == 1);
-  const bool bok = cln_book;
+  const bool bok = cln_book, bjc = cln_bkjc;
   auto vc_ = vet_cell;
   SolveArgs x = MakeArgs();
   ScSlabArgs(x);
@@ -385,7 +385,13 @@ void RadiationVet::ClosureFromSc() {
       // ranges and C1 stay those of the light at the centre, over its own J.  Below the
       // cut, where no ray goes: the centre's all
       const int f0 = FiSlot(false);
-      const Real jb = cs(m,CLN_JR,k,j,i);
+      // (a thin cell: the light at its centre, which the books' track lengths only
+      // estimate, direction by direction unevenly; a thick one: the books, whose J holds
+      // E = J = S at a steady state; between, by the cell's depth across x1)
+      const Real tau = exp(cw_(m,0,k+ok,j+og,i))*(x.x1f(m,i+1) - x.x1f(m,i));
+      const Real gt = bjc ? -expm1(-tau) : 1.0;
+      const Real jb = (cs(m,CLN_JR,k,j,i) > 0.0) ?
+                      gt*cs(m,CLN_JR,k,j,i) + (1.0 - gt)*q[CLN_J] : 0.0;
       const bool on = (jb > 0.0 && q[CLN_J] > 0.0);
       const Real f = on ? jb/q[CLN_J] : 1.0;
       for (int c = 0; c < f0; ++c) {

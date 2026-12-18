@@ -1007,6 +1007,7 @@ void ParameterInput::ReportUnreadParameters() {
       {"rad_vet", "ray_slope", "false"}, {"rad_vet", "ray_book", "false"},
       {"rad_vet", "ray_book_rest", "false"}, {"rad_vet", "ray_book_vd", "1"},
       {"rad_vet", "ray_book_wall", "0"},
+      {"rad_vet", "ray_book_jc", "true"},
       {"hydro", "wb_ext_ref", "false"}, {"mhd", "wb_ext_ref", "false"} };
   bool rst = false;
   for (auto &b : block) {
