@@ -55,6 +55,28 @@ ScOvRd BkReader(const RadiationVet *pr) {
 }
 }  // namespace
 
+namespace {
+//! a book kernel with CUDA/HIP launch bounds (lb blocks of 256 per SM: the registers capped
+//! so that more warps run; the same arithmetic), lb 0: ScLight.  RB_LB (TIMING ONLY)
+template <class F>
+void BkFor(const char *nm, const DevExeSpace &ex, const int n, const F &f) {
+  static const int lb_s = getenv("RB_LB") ? atoi(getenv("RB_LB")) : 0;   // TIMING ONLY
+  const auto hl = Kokkos::Experimental::WorkItemProperty::HintLightWeight;
+  if (lb_s == 2) {
+    Kokkos::parallel_for(nm, Kokkos::Experimental::require(
+        Kokkos::RangePolicy<Kokkos::LaunchBounds<256, 2>>(ex, 0, n), hl), f);
+  } else if (lb_s == 3) {
+    Kokkos::parallel_for(nm, Kokkos::Experimental::require(
+        Kokkos::RangePolicy<Kokkos::LaunchBounds<256, 3>>(ex, 0, n), hl), f);
+  } else if (lb_s == 4) {
+    Kokkos::parallel_for(nm, Kokkos::Experimental::require(
+        Kokkos::RangePolicy<Kokkos::LaunchBounds<256, 4>>(ex, 0, n), hl), f);
+  } else {
+    Kokkos::parallel_for(nm, ScLight(ex, 0, n), f);
+  }
+}
+}  // namespace
+
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScBkBegin
 //! \brief before a sweep: the arrays, the volume factors of the set, the books' unit
@@ -597,7 +619,7 @@ void RadiationVet::ScBkGive(const bool inw, const int i) {
   auto rv = B.rv;
   auto tsi = B.tsi, tst = B.tst;
   auto tsh = B.tsh;
-  Kokkos::parallel_for("vet_bk_give", ScLight(vgd_cur, 0, vgd_shn[p]),
+  BkFor("vet_bk_give", vgd_cur, vgd_shn[p],
   KOKKOS_LAMBDA(const int u) {
     const int t = L(u);
     int d, m, k, j;
@@ -899,7 +921,7 @@ void RadiationVet::ScBkFoot(const bool inw, const int i, const int iu) {
       q_(c,2) = vs*tm*s3;
     });
   }
-  Kokkos::parallel_for("vet_bk_foot_x", ScLight(vgd_cur, 0, B.fn[p]),
+  BkFor("vet_bk_foot_x", vgd_cur, B.fn[p],
   KOKKOS_LAMBDA(const int u) {
     const int c = fc(u);
     const int64_t x = dp_(c);
@@ -1058,7 +1080,7 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
   const int qp = bal ? 2*B.kq[i] + p : 0;
   auto fw = B.fw;
   const Real iw0 = 1.0/(vgd_lg.dx2*vgd_lg.dx3);
-  Kokkos::parallel_for("vet_bk_read", ScLight(vgd_cur, 0, vgd_shn[p]),
+  BkFor("vet_bk_read", vgd_cur, vgd_shn[p],
   KOKKOS_LAMBDA(const int u) {
     const int t = L(u);
     int d, m, k, j;
