@@ -26,7 +26,10 @@ namespace radvet {
 constexpr int BKS_J = 0, BKS_X1 = 1, BKS_X2 = 3, BKS_X3 = 5;
 // light of the cell's rays that readers took by a wall that turns the directions, and by
 // other ways (near such walls)
-constexpr int BKS_W = 7, BKS_O = 8, BKS_N = 9;
+constexpr int BKS_W = 7, BKS_O = 8;
+// a mesh end's bath: the rays' weights that enter the cell through the end's face, per unit
+// of the bath's light (its incoming flux in the books' measure, as their outflow)
+constexpr int BKS_I = 9, BKS_N = 10;
 struct ScBkAdd {
   DvceArray2D<int64_t> b;
   Real sc;     // units per light
@@ -34,6 +37,26 @@ struct ScBkAdd {
   KOKKOS_INLINE_FUNCTION
   void operator()(const int c, const int v, const Real a) const {
     if (on) {Kokkos::atomic_add(&b(c,v), static_cast<int64_t>(a*sc));}
+  }
+};
+
+//! a shell whose stems do not cover its cells alike in every direction (the mesh's ends):
+//! each direction's own coverage, so that J = sum_d w_d <I>_d (e < 0: one factor a cell)
+struct ScBkVd {
+  DvceArray2D<Real> f;   // (end x direction, block x band cell) 1 / (W v_d)
+  int e = -1, n = 1;
+  KOKKOS_INLINE_FUNCTION
+  Real operator()(const int d, const int c) const {return (e < 0) ? 1.0 : f(e*n + d, c);}
+};
+
+//! J alone, into slot v (the ends' coverage by direction, ten directions a pass)
+struct ScBkAddSlot {
+  DvceArray2D<int64_t> b;
+  Real sc;
+  int v;
+  KOKKOS_INLINE_FUNCTION
+  void operator()(const int c, const int s, const Real a) const {
+    if (s == BKS_J) {Kokkos::atomic_add(&b(c,v), static_cast<int64_t>(a*sc));}
   }
 };
 
@@ -181,7 +204,8 @@ template <class AD>
 KOKKOS_INLINE_FUNCTION
 void ScBkWalk(const AD &add, const ScBkGas &gas, const int g0, const int b0, const int c2,
               const int k0, const int j0, const int d, const ScBkStem &q, const int face,
-              const bool back, const Real ap, const Real dr, Real &a, Real &tr) {
+              const bool back, const Real ap, const Real dr, Real &a, Real &tr,
+              const ScBkVd &vd = ScBkVd(), const int cb = 0) {
   const int n2 = abs(q.h2), n3 = abs(q.h3), N = n2 + n3;
   const int g2 = (q.h2 > 0) ? 1 : -1, g3 = (q.h3 > 0) ? 1 : -1;
   const Real t2 = fabs(q.s2), t3 = fabs(q.s3), l1 = 1.0/(N + 0.5);
@@ -208,7 +232,7 @@ void ScBkWalk(const AD &add, const ScBkGas &gas, const int g0, const int b0, con
     // the centre's (thick: s + me, so that E = J = S stays exact; thin: the mean I alone,
     // which an S that bends over the cell must not move)
     const Real sm = 0.5*(sa + sb);
-    add(b0 + k*c2 + j, BKS_J, ap*(len/dr)*(me + sm + w0*(s - sm)));
+    add(b0 + k*c2 + j, BKS_J, ap*(len/dr)*(me + sm + w0*(s - sm))*vd(d, cb + k*c2 + j));
     if (c == N) {break;}
     if ((mv >> (back ? N - 1 - c : c)) & 1) {
       const int g = back ? -g3 : g3;
@@ -237,6 +261,8 @@ struct ScBkSph {
   DvceArray2D<Real> wp;       // their shares of its light
   DvceArray3D<Real> vf;       // (shell kind, block, band cell) volume factor
   DvceArray1D<int> vk;        // (shell) its kind
+  ScBkVd vd;                  // the ends' coverage by direction (ray_book_vd)
+  std::vector<int> ve;        // (shell) its place in vd | -1
   int nt = 1;
   // several ranks: the band cells whose owner is elsewhere (li: their place | -1; addresses
   // of all blocks x band cells, by the partners pr with offsets so, ro)

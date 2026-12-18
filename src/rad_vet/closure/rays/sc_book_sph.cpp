@@ -245,6 +245,88 @@ void RadiationVet::ScBkBegin() {
                 << lo << " to " << hi << " of a cell's volume" << std::endl;
       said = true;
     }
+    // the ends (ray_book_vd 1; 2: every kind): each direction's own coverage v_d of a
+    // cell (its stems' lengths times areas over the volume, per unit of its weight), and
+    // J = sum over the covered directions of w_d <I>_d / W: a stem that ends short (at
+    // an end, a turning point) does not weigh its direction's light by its length
+    std::vector<int> sel;
+    for (int q = 0; q < nk; ++q) {
+      if (cln_bkvd == 2 || (cln_bkvd == 1 && (kd[q][4] > 0.5 || kd[q][5] > 0.5))) {
+        sel.push_back(q);
+      }
+    }
+    B.ve.assign(n1 + 2*indcs.ng, -1);
+    for (int i = is + vgd_scut; i <= indcs.ie; ++i) {
+      for (size_t e = 0; e < sel.size(); ++e) {
+        if (sel[e] == vh(i)) {B.ve[i] = static_cast<int>(e);}
+      }
+    }
+    const int ne = static_cast<int>(sel.size());
+    B.vd.n = n;
+    B.vd.e = -1;
+    if (ne > 0) {
+      RV_REALLOC(B.vd.f, ne*n, std::max(np, 1));
+      DvceArray5D<Real> td("vet_bk_vd5", nmb, 2, c3, c2, is + n);
+      auto fd = B.vd.f;
+      for (int e = 0; e < ne; ++e) {
+        const int i = rep[sel[e]];
+        for (int d0 = 0; d0 < n; d0 += BKS_N) {
+          for (int p = 0; p < 2; ++p) {
+            auto L = vgd_shl[p];
+            const bool inw = (p == 0);
+            Kokkos::parallel_for("vet_bk_vold", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                                                                      vgd_shn[p]),
+            KOKKOS_LAMBDA(const int u) {
+              const int t = L(u);
+              int d, m, k, j;
+              ScShCode(t, n, nkj, nx2, wb, wb, d, m, k, j);
+              if (d < d0 || d >= d0 + BKS_N) {return;}
+              Real th, ph;
+              geo.Angles(m, k, j, th, ph);
+              if (ScInward(geo.Mu(d, th, ph)) != inw) {return;}
+              const Real ap = geo.dir(d,3)*ar(t + sh(m))/w0;
+              const Real dr = (geo.x1f(m,i+1) - geo.x1f(m,i))/geo.x1v(m,i);
+              const ScBkAddSlot ad{add.b, add.sc, d - d0};
+              for (int s = -1; s < 2; s += 2) {
+                const ScBkStem g = geo(d, m, th, ph, i, s);
+                Real a = 1.0, tr;
+                ScBkWalk(ad, gas, m*c3*c2, m*c3*c2, c2, k, j, d, g, 2, (s < 0), ap, dr, a,
+                         tr);
+              }
+            });
+          }
+          ScBkFold(0, 0, BKS_N, wb);
+          auto b = add.b;
+          const Real isc = w0/add.sc;
+          par_for("vet_bk_vfd", DevExeSpace(), 0, nmb - 1, 0, nx3 - 1, 0, nx2 - 1,
+          KOKKOS_LAMBDA(const int m, const int k, const int j) {
+            const Real r = geo.x1v(m,i);
+            const Real u = isc*r*r*(geo.x1f(m,i+1) - geo.x1f(m,i))/vol(m,k+kso,j+jso,i);
+            for (int v = 0; v < BKS_N && d0 + v < n; ++v) {
+              td(m,0,k+wb,j+wb,is+d0+v) = td(m,1,k+wb,j+wb,is+d0+v) =
+                  u*b((m*c3 + k + wb)*c2 + j + wb,v)/geo.dir(d0+v,3);
+            }
+          });
+          Kokkos::deep_copy(DevExeSpace(), b, 0);
+        }
+        vgd_cur = DevExeSpace();
+        ScHaloCs(td, is, is + n - 1);
+        // (a direction that reaches a cell for less than 1e-3 of its volume: not
+        // counted; the others' weights made whole)
+        par_for("vet_bk_vdf", DevExeSpace(), 0, nmb - 1, 0, c3 - 1, 0, c2 - 1,
+        KOKKOS_LAMBDA(const int m, const int k, const int j) {
+          Real w = 0.0;
+          for (int d = 0; d < n; ++d) {
+            if (td(m,0,k,j,is+d) > 1.0e-3) {w += geo.dir(d,3);}
+          }
+          for (int d = 0; d < n; ++d) {
+            const Real v = td(m,0,k,j,is+d);
+            // (the booked light carries w_d already: 1/(W v_d) makes it w_d <I>_d / W)
+            fd(e*n + d, m*c3*c2 + k*c2 + j) = (v > 1.0e-3 && w > 0.0) ? 1.0/(w*v) : 0.0;
+          }
+        });
+      }
+    }
   }
   // the books' unit: a power of two, the sum of a cell's light far below 2^63
   Real mx = 0.0;
@@ -329,6 +411,8 @@ void RadiationVet::ScBkGive(const bool inw, const int i) {
   const ScBkGeo geo = BkGeo(this, pmy_pack);
   const ScBkGas gas{B.gas, vgd_dir, ScDop()};
   const ScBkAdd add = B.add;
+  ScBkVd vd = B.vd;
+  vd.e = B.ve.empty() ? -1 : B.ve[i];
   const Real iw0 = 1.0/(vgd_lg.dx2*vgd_lg.dx3);
   const bool led = B.wall && !last;
   auto ac = B.ac;
@@ -345,7 +429,8 @@ void RadiationVet::ScBkGive(const bool inw, const int i) {
     const Real ap = geo.dir(d,3)*ar(t + sh(m))*iw0;
     const Real dr = (geo.x1f(m,i+1) - geo.x1f(m,i))/geo.x1v(m,i);
     Real a = vi_(m,d,k,j,i);
-    ScBkWalk(add, gas, o + m*nc, o + m*nc, c2, k, j, d, q, face, false, ap, dr, a, tr);
+    ScBkWalk(add, gas, o + m*nc, o + m*nc, c2, k, j, d, q, face, false, ap, dr, a, tr, vd,
+             m*nc);
     ip(t) = a;
     tr_(t) = tr;
     hs(t) = ScBkPack(q.h2, q.h3);
@@ -508,6 +593,8 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
   const ScBkGeo geo = BkGeo(this, pmy_pack);
   const ScBkGas gas{B.gas, vgd_dir, ScDop()};
   const ScBkAdd add = B.add;
+  ScBkVd vd = B.vd;
+  vd.e = B.ve.empty() ? -1 : B.ve[i];
   ScBkAdd led = B.add;   // (the walls' ledger: the light depends on it)
   led.on = B.wall;
   const bool fwo = B.wall && !inw;
@@ -544,8 +631,6 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
       }
     };
     Real a = 0.0, up = 0.0;
-    Real rmm = 0.0, rm0 = 0.0, rmp = 0.0, r0m = 0.0, r0p = 0.0, rpm = 0.0, rp0 = 0.0,
-         rpp = 0.0;   // (the shares' ways from the eight neighbours of the reader's cell)
     const int K0 = geo.lg.o(m,1) - wb, J0 = geo.lg.o(m,0) - wb;
     for (int z = 0; z < ((ov.cf(m,i,1) != 0.0) ? 2 : 1); ++z) {
       const int c = t + ov.na(m,i,z);
@@ -580,34 +665,18 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
           // (the rest of the way in the upper shell: the reader's outward, the donors'
           // inward; outward light crossed at the donor's stem's end (ScBkGive), by
           // the amount it gave: what a wall's factor changes, here)
-          if (ke != kb || je != jb) {
-            const Real v = s*y*((turn || !inw) ? 1.0 : fu);
-            const int dk = ke - kb, dj = je - jb;
-            // (a neighbour's way: summed by its start, booked once below; farther: now)
-            if (dk == -1 && dj == -1) {rmm += v;} else if (dk == -1 && dj == 0) {rm0 += v;}
-            else if (dk == -1 && dj == 1) {rmp += v;} else if (dk == 0 && dj == -1) {r0m += v;}
-            else if (dk == 0 && dj == 1) {r0p += v;} else if (dk == 1 && dj == -1) {rpm += v;}
-            else if (dk == 1 && dj == 0) {rp0 += v;} else if (dk == 1 && dj == 1) {rpp += v;}
-            else {rest(ke, je, v);}
-          }
+          if (ke != kb || je != jb) {rest(ke, je, s*y*((turn || !inw) ? 1.0 : fu));}
           if (!inw && !turn && y != y0) {
             add(ou + m*nc + ke*c2 + je, BKS_X1 + 1, s*(y - y0)*fu);
           }
         }
       }
     }
-    if (rmm != 0.0) {rest(kb - 1, jb - 1, rmm);}
-    if (rm0 != 0.0) {rest(kb - 1, jb, rm0);}
-    if (rmp != 0.0) {rest(kb - 1, jb + 1, rmp);}
-    if (r0m != 0.0) {rest(kb, jb - 1, r0m);}
-    if (r0p != 0.0) {rest(kb, jb + 1, r0p);}
-    if (rpm != 0.0) {rest(kb + 1, jb - 1, rpm);}
-    if (rp0 != 0.0) {rest(kb + 1, jb, rp0);}
-    if (rpp != 0.0) {rest(kb + 1, jb + 1, rpp);}
     a = ScPos(a);
     // inward light crosses down at the reader's stem's start
     if (inw) {add(ou + m*nc + kb*c2 + jb, BKS_X1, ap*up*fu);}
-    ScBkWalk(add, gas, oi + m*nc, oi + m*nc, c2, k, j, d, q, face, true, ap, dr, a, tr);
+    ScBkWalk(add, gas, oi + m*nc, oi + m*nc, c2, k, j, d, q, face, true, ap, dr, a, tr, vd,
+             m*nc);
     Real ch0, s0, sf;
     gas(oi + m*nc + k*c2 + j, d, face, ch0, s0, sf);
     vi_(m,d,k,j,i) = tdk.Step(a, ch0/geo.x1v(m,i), q.ds*geo.x1v(m,i), s0, m, d, k, j, i);
@@ -637,6 +706,8 @@ void RadiationVet::ScBkFirst(const bool inw, const int i) {
   const ScBkGeo geo = BkGeo(this, pmy_pack);
   const ScBkGas gas{B.gas, vgd_dir, ScDop()};
   const ScBkAdd add = B.add;
+  ScBkVd vd = B.vd;
+  vd.e = B.ve.empty() ? -1 : B.ve[i];
   const ScTdK tdk = ScTd();
   const Real iw0 = 1.0/(vgd_lg.dx2*vgd_lg.dx3);
   Kokkos::parallel_for("vet_bk_first", ScLight(vgd_cur, 0, vgd_shn[p]),
@@ -660,7 +731,12 @@ void RadiationVet::ScBkFirst(const bool inw, const int i) {
       a = (emi && iemit >= 0.0 && !q.turned) ? iemit :
           fmax(vi_(m,d,k,j,i) + g*(sf - s0), 0.0);
     }
-    ScBkWalk(add, gas, o + m*nc, o + m*nc, c2, k, j, d, q, face, true, ap, dr, a, tr);
+    // (a bath's ray: its weight through the end's face, where its stem starts)
+    if (top || (emi && iemit >= 0.0 && !q.turned)) {
+      add(o + m*nc + (k + q.h3)*c2 + j + q.h2, BKS_I, ap);
+    }
+    ScBkWalk(add, gas, o + m*nc, o + m*nc, c2, k, j, d, q, face, true, ap, dr, a, tr, vd,
+             m*nc);
     gas(o + m*nc + k*c2 + j, d, face, ch0, s0, sf);
     vi_(m,d,k,j,i) = top ? tdk.Step(a, ch0/geo.x1v(m,i), q.ds*geo.x1v(m,i), s0, m, d, k, j,
                                     i) : a;
@@ -994,6 +1070,7 @@ void RadiationVet::ScBkClose(const bool inw, const int i) {
   auto cs = cln_s;
   auto vf = B.vf;
   auto vk = B.vk;
+  const bool own = !B.ve.empty() && B.ve[i] >= 0;   // (by direction: J is whole)
   auto x1v = pmy_pack->pcoord->x1v, x1f = pmy_pack->pcoord->xx1f;
   const SolveArgs x = MakeArgs();
   auto vol = x.vol, a1 = x.area[0], a2 = x.area[1], a3 = x.area[2];
@@ -1003,7 +1080,7 @@ void RadiationVet::ScBkClose(const bool inw, const int i) {
     const int kb = k - ks + wb, jb = j - js + wb, c = o + m*nc + kb*c2 + jb;
     const Real u2 = un*SQR(x1v(m,i));
     cs(m,CLN_JR,k,j,i) += u2*(x1f(m,i+1) - x1f(m,i))*b(c,BKS_J)/
-                          (vol(m,k,j,i)*vf(vk(i),m,kb*c2+jb));
+                          (vol(m,k,j,i)*(own ? 1.0 : vf(vk(i),m,kb*c2+jb)));
     cs(m,f0,k,j,i) -= u2*b(c,BKS_X1)/a1(m,k,j,i);
     cs(m,f0+1,k,j,i) += u2*b(c,BKS_X1+1)/a1(m,k,j,i+1);
     cs(m,f0+2,k,j,i) -= u2*b(c,BKS_X2)/a2(m,k,j,i);
@@ -1011,6 +1088,21 @@ void RadiationVet::ScBkClose(const bool inw, const int i) {
     cs(m,f0+4,k,j,i) -= u2*b(c,BKS_X3)/a3(m,k,j,i);
     cs(m,f0+5,k,j,i) += u2*b(c,BKS_X3+1)/a3(m,k+1,j,i);
   });
+  // a bath at a mesh end: its incoming flux over c E_bath in the books' measure, as their
+  // outflow through that face (the set's half sum at the centre is not: E = 1 in a
+  // uniform bath moved by the radii of centre and face)
+  const bool bt = inw && i == indcs.ie && ibc_x1max == VET_IBC_MARSHAK;
+  const bool bb = !inw && i == indcs.is && vgd_scut == 0 && VetBcEmit() &&
+                  ibc_x1min != VET_IBC_REFLECT && VetBathLo() >= 0.0;
+  if (bt || bb) {
+    auto hin = vgd_hin;
+    const int sl = bt ? 4 : 0;
+    par_for("vet_bk_hin", vgd_cur, 0, nmb - 1, ks, indcs.ke, js, indcs.je,
+    KOKKOS_LAMBDA(const int m, const int k, const int j) {
+      const int c = o + m*nc + (k - ks + wb)*c2 + j - js + wb;
+      hin(m,k,j,sl) = un*SQR(x1v(m,i))*b(c,BKS_I)/a1(m,k,j,bt ? i + 1 : i);
+    });
+  }
 }
 
 }  // namespace radvet

@@ -368,6 +368,11 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // docs/vet_clean/RAY_BOOK.md)
     if (named("ray_book_rest")) cln_bkr = pin->GetBoolean("rad_vet","ray_book_rest");
     if (named("ray_book")) cln_book = pin->GetBoolean("rad_vet","ray_book");
+    // ray_book_vd (read only when named, 1): the cells' J over each direction's own
+    // coverage by the stems in the mesh's end shells (1), in every shell (2), or one
+    // volume factor a cell (0: E = J exact everywhere, J biased where the stems of some
+    // directions end short, as at an end that shines)
+    if (named("ray_book_vd")) cln_bkvd = pin->GetInteger("rad_vet","ray_book_vd");
     cln_fin = cln_fin && !cln_book;   // (the books hold what face_in mends)
     cln_fin_ch = (cln_fin || cln_book) ? CLN_NFI : 0;
     // ray_walk (read only when named, false = off): a ray's path through the side cells

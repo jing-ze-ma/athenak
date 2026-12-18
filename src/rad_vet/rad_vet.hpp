@@ -727,6 +727,7 @@ class RadiationVet {
   // ray_book: the light booked on its way (rays/sc_book.cpp); two shells' books (parity x
   // block, slot, k, j, direction), the light on the face between, the shells' gas
   bool cln_book = false, cln_bkr = false;
+  int cln_bkvd = 1;   // ray_book_vd: 0 one volume factor a cell, 1 the ends by direction, 2 all
   void ScBookSweep();
   // spherical polar: the sweep's plain shells (rays/sc_book_sph.cpp)
   ScBkSph *vgd_bks = nullptr;
