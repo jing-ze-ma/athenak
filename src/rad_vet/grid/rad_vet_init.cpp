@@ -785,8 +785,11 @@ int64_t RadiationVet::MemArenaTailNeed() const {
   const auto &id = pm->mb_indcs;
   const bool six = pm->use_cubed_sphere && vgd_nb1 == 1 && !cln_scmem;
   const bool gl = (pm->use_spherical_polar && pm->three_d && !cln_scmem) || six;
+  // (ray_carry_foot: the high j, k layers too, RayFaceSums' hjk)
+  const bool hjk = !six && cln_cfoot && cln_rslope && pm->use_spherical_polar;
   const int64_t g = gl ? static_cast<int64_t>(pmy_pack->nmb_thispack)*vgd_n*
-                         (six ? 6 : ((vgd_nb1 > 1) ? 4 : 2))*std::max(id.nx3, id.nx2)*
+                         ((six || hjk) ? 6 : ((vgd_nb1 > 1) ? 4 : 2))*
+                         std::max(id.nx3, id.nx2)*
                          std::max(id.nx1 + 2*id.ng, id.nx2) : 0;
   return static_cast<int64_t>(vgd_cs.span() + vray_cs.span()) + g + 3*64;
 }
