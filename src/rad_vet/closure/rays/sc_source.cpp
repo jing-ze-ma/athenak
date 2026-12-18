@@ -17,6 +17,7 @@
 #include <string>
 
 #include "athena.hpp"
+#include "rad_vet/matter/rad_vet_opacity.hpp"
 #include "tasklist/task_list.hpp"
 #include "mesh/mesh.hpp"
 #include "mesh/mesh_layers.hpp"
@@ -229,6 +230,13 @@ void RadiationVet::VetRaySource(const bool cut) {
   auto ux = FluidRef::Get(pmy_pack).u0;
   auto eox = FluidRef::Get(pmy_pack).eos;
   const Real hcx = dt_sub*c_light;
+  // grey: the scattering share os/(of + os) of the stage's rho (kF + ks), from the
+  // opacity law at the state's density and T
+  const bool gry = (rsrc == 3) && fl_on;
+  const int otype = opacity_type;
+  const VetOpacTab otb = otab;
+  const Real okp = kappa_p, oke = kappa_e, okf = kappa_f, oks = kappa_s;
+  const Real orr = opac_rho_ref, otr = opac_t_ref, oaa = opac_a, obb = opac_b;
   const Real ar = arad, efl = e_floor;
   // a moving gas (Ma et al. 2025, mixed frame): the rays see chi Gamma and S Gamma^-4
   // (ScGam) of the step's beta (vray_bf, VetRayBeta), and the scattered share takes
@@ -259,6 +267,18 @@ void RadiationVet::VetRaySource(const bool cut) {
     const Real dr = fx1 ? (x.x1f(m,i+1) - x.x1f(m,i)) : mbsize.d_view(m).dx1;
     Real chi = fmax(iw_(m,VET_IW_KT,k,j,i), kVetRayTauMin/dr);
     if (rsrc == 1 && thermal) chi = fmax(chi, opac_(m,VET_OP_E,k,j,i));
+    if (gry && thermal) {
+      const Real d = ux(m,IDN,k,j,i), t = iw_(m,VET_IW_TP,k,j,i);
+      Real op, oe, of, os;
+      if (otype == VET_OPAC_TABLE) {
+        VetTableOpacities(otb, d, t, op, oe, of, os);
+        VetScatterEos(otb, eox, d, t, of, os);
+      } else {
+        VetOpacities(otype, d, t, okp, oke, okf, oks, orr, otr, oaa, obb, op, oe, of, os);
+      }
+      const Real fs = (of + os > 0.0) ? os/(of + os) : 0.0;
+      chi = fmax(opac_(m,VET_OP_E,k,j,i) + fs*opac_(m,VET_OP_T,k,j,i), kVetRayTauMin/dr);
+    }
     Real e = fmax(iw_(m,VET_IW_EN,k,j,i), efl);
     Real z = iw_(m,VET_IW_KT,k,j,i) + iw_(m,VET_IW_EN,k,j,i);
     if (dop) {

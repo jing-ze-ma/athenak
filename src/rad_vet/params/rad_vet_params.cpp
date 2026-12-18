@@ -374,14 +374,17 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // absorption mean kE exceeds the extinction rho (kF + ks), where S = E0 + (kP B -
     // kE E0)/chi weighs E0 by 1 - kE/chi < 0.  chi_abs: the rays' extinction is at least
     // kE (a convex mixture of E0 and kP B/kE); exchange: kP G B - kE E0 from the gas row
-    // of the Newton iterate (the gas energy it gives the radiation), not from E0 and T
+    // of the Newton iterate (the gas energy it gives the radiation), not from E0 and T;
+    // grey: extinction rho (kE + ks), the absorption the rays emit and absorb with plus
+    // scattering, so S = (kP B + ks E0)/(kE + ks); kF only in the solve's flux
     if (named("ray_source")) {
       const std::string v = pin->GetString("rad_vet","ray_source");
       if (v == "iterate") {cln_rsrc = 0;}
       else if (v == "chi_abs") {cln_rsrc = 1;}
       else if (v == "exchange") {cln_rsrc = 2;}
-      else {RadVetFatal("<rad_vet> ray_source = " + v + ": iterate, chi_abs or "
-                        "exchange");}
+      else if (v == "grey") {cln_rsrc = 3;}
+      else {RadVetFatal("<rad_vet> ray_source = " + v + ": iterate, chi_abs, "
+                        "exchange or grey");}
     }
     for (auto &b : pin->block) {
       if (b.block_name != "rad_vet") continue;
