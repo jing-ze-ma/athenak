@@ -251,7 +251,7 @@ void RadiationVet::ScBkBegin() {
     // an end, a turning point) does not weigh its direction's light by its length
     std::vector<int> sel;
     for (int q = 0; q < nk; ++q) {
-      if (cln_bkvd == 2 || (cln_bkvd == 1 && (kd[q][4] > 0.5 || kd[q][5] > 0.5))) {
+      if (cln_bkjc == 2 || cln_bkvd == 2 || (cln_bkvd == 1 && (kd[q][4] > 0.5 || kd[q][5] > 0.5))) {
         sel.push_back(q);
       }
     }
@@ -261,8 +261,37 @@ void RadiationVet::ScBkBegin() {
         if (sel[e] == vh(i)) {B.ve[i] = static_cast<int>(e);}
       }
     }
+    // (the control variate takes the coverage of every kind; the books by direction only
+    // where ray_book_vd asks)
+    {
+      RV_REALLOC(B.ved, n1 + 2*indcs.ng);
+      auto vdh = Kokkos::create_mirror_view(B.ved);
+      for (int i = 0; i < n1 + 2*indcs.ng; ++i) {vdh(i) = 0;}
+      for (int i = is + vgd_scut; i <= indcs.ie; ++i) {
+        const int q = vh(i);
+        const bool on = cln_bkvd == 2 || (cln_bkvd == 1 && (kd[q][4] > 0.5 || kd[q][5] > 0.5));
+        if (!on) {B.ve[i] = -1;}
+        vdh(i) = on ? 1 : 0;
+      }
+      Kokkos::deep_copy(B.ved, vdh);
+    }
     const int ne = static_cast<int>(sel.size());
+    if (cln_bkjc == 2) {RV_REALLOC(B.cov, nk*n, std::max(np, 1));}
+    auto cvv = B.cov;
+    const bool cvon = (cln_bkjc == 2);
+    std::vector<int> selq(sel);
     B.vd.n = n;
+    const ScOvRd rdv = BkReader(this);
+    // (a raw band beyond the turning walls: its tracks are the owner's mapped directions'
+    // (ray_book_vd 2 and ray_book_jc 2 only, for now)
+    const bool img = B.wall && (cln_bkvd == 2 || cln_bkjc == 2);
+    B.vd.rd = rdv;
+    B.vd.img = img;
+    B.vd.nc = c3*c2;
+    B.vd.c2 = c2;
+    B.vd.wb = wb;
+    B.vd.nx2 = nx2;
+    B.vd.nx3 = nx3;
     B.vd.e = -1;
     if (ne > 0) {
       RV_REALLOC(B.vd.f, ne*n, std::max(np, 1));
@@ -280,13 +309,12 @@ void RadiationVet::ScBkBegin() {
               const int t = L(u);
               int d, m, k, j;
               ScShCode(t, n, nkj, nx2, wb, wb, d, m, k, j);
-              if (d < d0 || d >= d0 + BKS_N) {return;}
               Real th, ph;
               geo.Angles(m, k, j, th, ph);
               if (ScInward(geo.Mu(d, th, ph)) != inw) {return;}
               const Real ap = geo.dir(d,3)*ar(t + sh(m))/w0;
               const Real dr = (geo.x1f(m,i+1) - geo.x1f(m,i))/geo.x1v(m,i);
-              const ScBkAddSlot ad{add.b, add.sc, d - d0};
+              const ScBkAddSlot ad{add.b, add.sc, d, d0, rdv, img, c3*c2, c2, wb, nx2, nx3};
               for (int s = -1; s < 2; s += 2) {
                 const ScBkStem g = geo(d, m, th, ph, i, s);
                 Real a = 1.0, tr;
@@ -311,6 +339,15 @@ void RadiationVet::ScBkBegin() {
         }
         vgd_cur = DevExeSpace();
         ScHaloCs(td, is, is + n - 1);
+        if (cvon) {
+          const int qk = selq[e];
+          par_for("vet_bk_cov", DevExeSpace(), 0, nmb - 1, 0, c3 - 1, 0, c2 - 1,
+          KOKKOS_LAMBDA(const int m, const int k, const int j) {
+            for (int d = 0; d < n; ++d) {
+              cvv(qk*n + d, m*c3*c2 + k*c2 + j) = td(m,0,k,j,is+d);
+            }
+          });
+        }
         // (a direction that reaches a cell for less than 1e-3 of its volume: not
         // counted; the others' weights made whole)
         par_for("vet_bk_vdf", DevExeSpace(), 0, nmb - 1, 0, c3 - 1, 0, c2 - 1,

@@ -16,6 +16,7 @@
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/closure/rays/sc_segment.hpp"
 #include "rad_vet/closure/rays/sc_ray.hpp"
+#include "rad_vet/closure/rays/sc_overlap.hpp"
 
 namespace radvet {
 
@@ -45,18 +46,56 @@ struct ScBkAdd {
 struct ScBkVd {
   DvceArray2D<Real> f;   // (end x direction, block x band cell) 1 / (W v_d)
   int e = -1, n = 1;
+  // a band cell beyond a wall that turns the directions holds its owner's light of the
+  // directions the map takes: a track there is the owner's track of those directions
+  ScOvRd rd;
+  bool img = false;
+  int nc = 1, c2 = 1, wb = 0, nx2 = 1, nx3 = 1;
   KOKKOS_INLINE_FUNCTION
-  Real operator()(const int d, const int c) const {return (e < 0) ? 1.0 : f(e*n + d, c);}
+  Real operator()(const int d, const int c) const {
+    if (e < 0) {return 1.0;}
+    if (img) {
+      const int m = c/nc, k = (c % nc)/c2, j = c % c2;
+      if (k < wb || k >= wb + nx3 || j < wb || j >= wb + nx2) {
+        if (rd.bd(m, k, j).wall) {
+          Real x = 0.0;
+          rd.Reads(m, d, k, j, [&](const ScOvAt &, const int ee, const Real y, const Real) {
+            x += y*f(e*n + ee, c);
+          });
+          return x;
+        }
+      }
+    }
+    return f(e*n + d, c);
+  }
 };
 
-//! J alone, into slot v (the ends' coverage by direction, ten directions a pass)
+//! J alone, the walker's direction d's light into the slot of the direction it is in the
+//! cell's own frame (beyond a turning wall: the map's), for slots d0 .. d0 + BKS_N - 1
 struct ScBkAddSlot {
   DvceArray2D<int64_t> b;
   Real sc;
-  int v;
+  int d, d0;
+  ScOvRd rd;
+  bool img;
+  int nc, c2, wb, nx2, nx3;
   KOKKOS_INLINE_FUNCTION
   void operator()(const int c, const int s, const Real a) const {
-    if (s == BKS_J) {Kokkos::atomic_add(&b(c,v), static_cast<int64_t>(a*sc));}
+    if (s != BKS_J) {return;}
+    if (img) {
+      const int m = c/nc, k = (c % nc)/c2, j = c % c2;
+      if ((k < wb || k >= wb + nx3 || j < wb || j >= wb + nx2) && rd.bd(m, k, j).wall) {
+        rd.Reads(m, d, k, j, [&](const ScOvAt &, const int ee, const Real y, const Real) {
+          if (ee >= d0 && ee < d0 + BKS_N) {
+            Kokkos::atomic_add(&b(c,ee - d0), static_cast<int64_t>(a*y*sc));
+          }
+        });
+        return;
+      }
+    }
+    if (d >= d0 && d < d0 + BKS_N) {
+      Kokkos::atomic_add(&b(c,d - d0), static_cast<int64_t>(a*sc));
+    }
   }
 };
 
@@ -262,6 +301,8 @@ struct ScBkSph {
   DvceArray3D<Real> vf;       // (shell kind, block, band cell) volume factor
   DvceArray1D<int> vk;        // (shell) its kind
   ScBkVd vd;                  // the ends' coverage by direction (ray_book_vd)
+  DvceArray2D<Real> cov;      // (kind x direction, block x band cell) v_d (ray_book_jc 2)
+  DvceArray1D<int> ved;       // (shell) 1: J by direction already (vd)
   // balanced shares at the turning walls (ray_book_wall 1): per kind of shell x pass, the
   // readers' factors (sr: shell list code) and the donors' (sv: band cell x direction)
   bool bal = false;

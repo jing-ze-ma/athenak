@@ -379,11 +379,13 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // not converge yet) the shares balanced once per pass on the geometry (Sinkhorn: each
     // reader's sum 1, each donor's ray taken whole); near-tangent inward rays are taken
     // across both passes, so one pass's balance has no solution (docs RAY_BOOK.md)
-    // ray_book_jc (read only when named, true): a cell's J between the books' (thick)
-    // and its centre's light (thin) by its depth across x1, 1 - exp(-tau): the books'
-    // track lengths cover a cell unevenly direction by direction (a 2-10 % bias of J
-    // in thin light, geo_exact_sp); false: the books' J everywhere
-    if (named("ray_book_jc")) cln_bkjc = pin->GetBoolean("rad_vet","ray_book_jc");
+    // ray_book_jc (read only when named, 1): the books' track lengths cover a cell
+    // unevenly direction by direction (coverage v_d, their weighted mean the volume
+    // factor vf), so their J is biased where the light depends on the direction (2-10 %
+    // in thin light, geo_exact_sp).  2: J minus the books' own error on the centre's
+    // light, sum_d w_d I_d (v_d/vf - 1) (0 for light alike in all directions: E = J = S
+    // stays); 1: a blend with the centre's J by 1 - exp(-tau) across x1; 0: the books'
+    if (named("ray_book_jc")) cln_bkjc = pin->GetInteger("rad_vet","ray_book_jc");
     if (named("ray_book_wall")) cln_bkwall = pin->GetInteger("rad_vet","ray_book_wall");
     cln_fin = cln_fin && !cln_book;   // (the books hold what face_in mends)
     cln_fin_ch = (cln_fin || cln_book) ? CLN_NFI : 0;

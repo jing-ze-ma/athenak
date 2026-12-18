@@ -728,7 +728,7 @@ class RadiationVet {
   // block, slot, k, j, direction), the light on the face between, the shells' gas
   bool cln_book = false, cln_bkr = false;
   int cln_bkvd = 1;   // ray_book_vd: 0 one volume factor a cell, 1 the ends by direction, 2 all
-  bool cln_bkjc = true;   // ray_book_jc: a thin cell's J from its centre's light
+  int cln_bkjc = 1;   // ray_book_jc: 0 the books' J, 1 thin cells' blend, 2 control variate
   int cln_bkwall = 0;   // ray_book_wall: 0 the ledger's factor, 1 balanced shares (trial)
   void ScBookSweep();
   // spherical polar: the sweep's plain shells (rays/sc_book_sph.cpp)
