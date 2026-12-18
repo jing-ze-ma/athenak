@@ -368,7 +368,7 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // docs/vet_clean/RAY_BOOK.md)
     if (named("ray_book_rest")) cln_bkr = pin->GetBoolean("rad_vet","ray_book_rest");
     if (named("ray_book")) cln_book = pin->GetBoolean("rad_vet","ray_book");
-    // ray_book_vd (read only when named, 1): the cells' J over each direction's own
+    // ray_book_vd (read only when named, 2): the cells' J over each direction's own
     // coverage by the stems in the mesh's end shells (1), in every shell (2), or one
     // volume factor a cell (0: E = J exact everywhere, J biased where the stems of some
     // directions end short, as at an end that shines)
@@ -379,7 +379,7 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // not converge yet) the shares balanced once per pass on the geometry (Sinkhorn: each
     // reader's sum 1, each donor's ray taken whole); near-tangent inward rays are taken
     // across both passes, so one pass's balance has no solution (docs RAY_BOOK.md)
-    // ray_book_jc (read only when named, 1): the books' track lengths cover a cell
+    // ray_book_jc (read only when named, 2): the books' track lengths cover a cell
     // unevenly direction by direction (coverage v_d, their weighted mean the volume
     // factor vf), so their J is biased where the light depends on the direction (2-10 %
     // in thin light, geo_exact_sp).  2: J minus the books' own error on the centre's
