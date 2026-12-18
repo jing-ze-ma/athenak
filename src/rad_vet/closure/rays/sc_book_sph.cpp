@@ -415,6 +415,7 @@ void RadiationVet::ScBkBegin() {
     if (B.bal) {ScBkBalance(rep, B.kq);}
   }
   ScBkPrep();
+  ScBkSwitch();
   // the books' unit: a power of two, the sum of a cell's light far below 2^63
   Real mx = 0.0;
   auto cw = vgd_cs;
@@ -531,6 +532,59 @@ void RadiationVet::ScBkPrep() {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScBkSwitch
+//! \brief ray_book_hybrid: the switch shell ib.  Per shell the least radial optical depth
+//! of its cells, chi dr (all ranks); ib = one above the highest shell whose least depth
+//! is >= tau (every column of it opaque across r), today's sweep at and below it.  Off:
+//! ib = the cut's shell (all shells booked)
+
+void RadiationVet::ScBkSwitch() {
+  ScBkSph &B = *vgd_bks;
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int is = indcs.is, ie = indcs.ie, n1t = indcs.nx1 + 2*indcs.ng;
+  B.ib = is + vgd_scut;
+  vgd_bkib = B.ib;
+  if (!(cln_bkhy > 0.0)) {return;}
+  const int nx2 = indcs.nx2, nx3 = indcs.nx3, nkj = nx2*nx3, wb = vgd_w;
+  const int nmb = pmy_pack->nmb_thispack, ni = ie - is + 1;
+  if (B.tmin.extent_int(0) != n1t) {RV_REALLOC(B.tmin, n1t);}
+  auto tm = B.tmin;
+  Kokkos::deep_copy(DevExeSpace(), tm, 1.0e300);
+  auto cw = vgd_cs;
+  auto x1f = pmy_pack->pcoord->xx1f;
+  Kokkos::parallel_for("vet_bk_tmin", Kokkos::RangePolicy<>(DevExeSpace(), 0, nmb*nkj*ni),
+  KOKKOS_LAMBDA(const int t) {
+    const int i = is + t % ni, j = (t/ni) % nx2, k = (t/(ni*nx2)) % nx3, m = t/(ni*nkj);
+    Kokkos::atomic_min(&tm(i), exp(cw(m,0,k+wb,j+wb,i))*(x1f(m,i+1) - x1f(m,i)));
+  });
+  auto th = Kokkos::create_mirror_view_and_copy(HostMemSpace(), tm);
+  std::vector<double> v(n1t);
+  for (int i = 0; i < n1t; ++i) {v[i] = th(i);}
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, v.data(), n1t, MPI_DOUBLE, MPI_MIN, MPI_COMM_WORLD);
+#endif
+  int top = is + vgd_scut - 1;   // (the highest shell opaque in every column)
+  for (int i = is + vgd_scut; i <= ie; ++i) {
+    if (v[i] >= cln_bkhy) {top = i;}
+  }
+  // (at least one shell of each kind: the boundary shell's Give needs a shell below it)
+  B.ib = std::min(std::max(top + 1, is + vgd_scut + 1), ie);
+  vgd_bkib = B.ib;
+  static int said = 0;
+  if (global_variable::my_rank == 0 && (said < 1 || cln_verbose > 1)) {
+    std::cout << "<rad_vet> ray_book_hybrid: books in shells " << B.ib - is << " .. " << ie - is
+              << " (tau " << cln_bkhy << "); least chi dr by shell:";
+    for (int i = is + vgd_scut; i <= ie; ++i) {
+      if ((i - is) % 4 == 0 || std::abs(i - B.ib) < 3) {
+        std::cout << " " << i - is << ":" << v[i];
+      }
+    }
+    std::cout << std::endl;
+    said += 1;
+  }
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScBkShell
 //! \brief shell i's gas with its band; its books empty
 
@@ -583,7 +637,8 @@ void RadiationVet::ScBkGive(const bool inw, const int i) {
   const int nx2 = indcs.nx2, nx3 = indcs.nx3, nkj = nx2*nx3, n = vgd_n, wb = vgd_w;
   const int c2 = nx2 + 2*wb, nc = (nx3 + 2*wb)*c2, o = (i % 2)*pmy_pack->nmb_thispack*nc;
   const int p = inw ? 0 : 1, face = inw ? 2 : 3;
-  const bool last = inw ? (i == indcs.is + vgd_scut) : (i == indcs.ie);
+  // (hybrid: the switch shell's inward light leaves through its low face here, as at the cut)
+  const bool last = inw ? (i == B.ib) : (i == indcs.ie);
   auto L = vgd_shl[p];
   auto vi_ = vgd_i;
   auto ar = vgd_ov->ar;

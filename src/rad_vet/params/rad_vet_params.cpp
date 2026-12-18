@@ -387,6 +387,12 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // stays); 1: a blend with the centre's J by 1 - exp(-tau) across x1; 0: the books'
     if (named("ray_book_jc")) cln_bkjc = pin->GetInteger("rad_vet","ray_book_jc");
     if (named("ray_book_wall")) cln_bkwall = pin->GetInteger("rad_vet","ray_book_wall");
+    // ray_book_hybrid (read only when named, 0 = off): the books only in the outer shells,
+    // from the lowest shell above which every shell has a column thinner than this across
+    // r (chi dr < tau, its minimum over the shell's cells), today's sweep below; the
+    // boundary shell's donors still walk their stems (Give), so the switch reads the same
+    // stems' light (sc_book_sph.cpp ScBkSwitch)
+    if (named("ray_book_hybrid")) cln_bkhy = pin->GetReal("rad_vet","ray_book_hybrid");
     cln_fin = cln_fin && !cln_book;   // (the books hold what face_in mends)
     cln_fin_ch = (cln_fin || cln_book) ? CLN_NFI : 0;
     // ray_walk (read only when named, false = off): a ray's path through the side cells

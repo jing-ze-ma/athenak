@@ -341,6 +341,9 @@ struct ScBkSph {
   int fn[2] = {0, 0};
   // ScBkGive: (pass, block x cell) the first place of the cell's rays in vgd_shl, + 1 end
   DvceArray1D<int> lo[2];
+  // ray_book_hybrid: books in shells >= ib (today's sweep below); ib = is + cut: all
+  int ib = 0;
+  DvceArray1D<Real> tmin;      // (shell) the least chi dr over its cells
   // the turned donors of the outward pass on this rank: (ray's code) their place | -1;
   // (shell, place) the inward light at the stem's end, its factor, its moves (ScBkGive)
   DvceArray1D<int> rv;

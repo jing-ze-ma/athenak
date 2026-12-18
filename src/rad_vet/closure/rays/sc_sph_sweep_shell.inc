@@ -558,16 +558,22 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         }
         ScRingFlush();
       }
-      if (bks) {ScBkShell(i);}
-      if (bks && qq > 0) {
+      // ray_book_hybrid: the books in shells >= vgd_bkib, today's sweep below; the
+      // boundary shell below them gives its stems' light outward (its books discarded)
+      const bool bki = bks && (i >= vgd_bkib);
+      const bool bkg = bki || (bks && !inw && i == vgd_bkib - 1);
+      if (bkg) {ScBkShell(i);}
+      if (bki && qq > 0) {
         ScBkFoot(inw, i, inw ? (i + 1) : (i - 1));
         if (!inw && vgd_wf.on) {ScBkWall(i, i - 1);}
         ScBkRead(inw, i, inw ? (i + 1) : (i - 1));
-        ScBkClose(inw, inw ? (i + 1) : (i - 1), true);   // (its messages behind Give)
+        if (inw || i - 1 >= vgd_bkib) {
+          ScBkClose(inw, inw ? (i + 1) : (i - 1), true);   // (its messages behind Give)
+        }
       } else if (ovt_ && qq > 0) {   // (a level's first shell: from its x1 ghost shell)
         ScOvFoot(inw, i, inw ? (i + 1) : (i - 1));
       }
-      if (bks && qq > 0) {
+      if (bki && qq > 0) {
         // (done)
       } else if (ovq && qq > 0) {
         if (ScOvSweep(inw, i, spe)) {
@@ -583,11 +589,13 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         // shell list: only this pass's (and level's) (m, k, j, d)
         run_list(vgd_shl[pass], vgd_shlv[pass][lv], vgd_shlv[pass][lv + 1], i, l,
                  "vet_vgd_shell");
-        if (bks) {ScBkFirst(inw, i);}
+        if (bki) {ScBkFirst(inw, i);}
       }
-      if (bks) {
+      if (bkg) {
         ScBkGive(inw, i);
         ScBkCloseEnd();
+        // (hybrid: the switch shell's books close now, today's sweep below it)
+        if (inw && i == vgd_bkib && vgd_bkib > is + lcut) {ScBkClose(inw, i);}
       }
       // slab: the shell's face sums, after its interior and edge items (ScSlabFaceSum)
 #if VET_VGD_SWEEP_SLAB
@@ -658,7 +666,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
       // the next kernel is stream-ordered behind the unpack: no fence needed
       vgd_thalo += th.seconds();
     }
-    if (bks) {ScBkClose(inw, is + lend);}
+    if (bks && is + lend >= vgd_bkib) {ScBkClose(inw, is + lend);}
     if (rga) {rg_last(is + lend, qs.empty() ? 0 : qs.back()[0]);}
 #if VET_VGD_SWEEP_SLAB
     // several MeshBlocks along x1: the sums the pass put in the x1 ghosts
