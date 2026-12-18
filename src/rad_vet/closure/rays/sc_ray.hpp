@@ -385,39 +385,31 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
       const Real bb = (dx > 0.0) ? (floor(x + 0.5) - 0.5) : (ceil(x - 0.5) + 0.5);
       return ds*(1.0 - bb/dx);
     };
-    // each stencil cell of the foot its own chord, from its centre and with its own
-    // intensity, weighted as the foot's overlap mean: a foot across an edge is split
-    Real ws = 0.0, dv = 0.0, df = 0.0;
-    for (int q = 0; q < acc.N(); ++q) {
-      const Real wq = acc.W(q);
-      if (!(wq > 0.0) || (ok != nullptr && !ok[q])) {continue;}
-      const Real dj = Real(acc.J(q) - j), dk = Real(acc.K(q) - k);
-      const Real i0 = fI(acc.K(q), acc.J(q));
-      Real s = 0.0, iw = i0, ir = i0, fw = -1.0, fr = -1.0;
-      for (int stp = 0; stp < 4096 && s < ds - eps; ++stp) {
-        Real e = fmin(fmin(nxt(dj, s + eps), nxt(dk, s + eps)), ds);
-        if (s < sf - eps && e > sf) e = sf;
-        const Real sm = 0.5*(s + e), len = e - s;
-        const int cj = static_cast<int>(round(dj*(1.0 - sm/ds)));
-        const int ck = static_cast<int>(round(dk*(1.0 - sm/ds)));
-        const bool up = (sm < sf);
-        const int ic = up ? iu : i;
-        const Real cw = exp(fC(0, k + ck, j + cj, ic));
-        const Real sw = exp(fC(1, k + ck, j + cj, ic));
-        const Real cr = up ? chu : ch0, sr = up ? su : s0;
-        const Real ew = exp(-cw*len), er = exp(-cr*len);
-        iw = iw*ew + sw*(1.0 - ew);
-        ir = ir*er + sr*(1.0 - er);
-        s = e;
-        if (fw < 0.0 && !(s < sf - eps)) {fw = iw; fr = ir;}
-      }
-      ws += wq;
-      dv += wq*(iw - ir);
-      df += wq*((fw >= 0.0) ? (fw - fr) : 0.0);
+    // one chord from the foot point itself (the stencil's mean offset, its intensity
+    // ivu), the cells by the line's half-integer crossings (a stencil cell's own chord
+    // would carry a neighbour column's chi and S into a ray that stays in its column)
+    const Real dj = acc.Interp([&](const int, const int jj) {return Real(jj - j);});
+    const Real dk = acc.Interp([&](const int kk, const int) {return Real(kk - k);});
+    Real s = 0.0, iw = ivu, ir = ivu, fw = -1.0, fr = -1.0;
+    for (int stp = 0; stp < 4096 && s < ds - eps; ++stp) {
+      Real e = fmin(fmin(nxt(dj, s + eps), nxt(dk, s + eps)), ds);
+      if (s < sf - eps && e > sf) e = sf;
+      const Real sm = 0.5*(s + e), len = e - s;
+      const int cj = static_cast<int>(round(dj*(1.0 - sm/ds)));
+      const int ck = static_cast<int>(round(dk*(1.0 - sm/ds)));
+      const bool up = (sm < sf);
+      const int ic = up ? iu : i;
+      const Real cw = exp(fC(0, k + ck, j + cj, ic));
+      const Real sw = exp(fC(1, k + ck, j + cj, ic));
+      const Real cr = up ? chu : ch0, sr = up ? su : s0;
+      const Real ew = exp(-cw*len), er = exp(-cr*len);
+      iw = iw*ew + sw*(1.0 - ew);
+      ir = ir*er + sr*(1.0 - er);
+      s = e;
+      if (fw < 0.0 && !(s < sf - eps)) {fw = iw; fr = ir;}
     }
-    if (!(ws > 0.0)) {return v;}
-    if (ifc != nullptr && typ == 1) {*ifc = ScPos(*ifc + df/ws);}
-    return ScPos(v + dv/ws);
+    if (ifc != nullptr && typ == 1 && fw >= 0.0) {*ifc = ScPos(*ifc + fw - fr);}
+    return ScPos(v + iw - ir);
   }
   if (!wk || typ != 1 || !spl || !(dso > 0.0)) {return v;}
   // (the foot's distance in cells; differences first: the same on every block layout)
