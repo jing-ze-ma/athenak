@@ -366,6 +366,13 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // ray_walk (read only when named, false = off): a ray's path through the side cells
     // of its own shell, with their chi and S (ScSegFinish)
     if (named("ray_walk")) cln_walk = pin->GetBoolean("rad_vet","ray_walk");
+    // ray_chord (read only when named; false): the closing segment's whole chord, the
+    // upwind shell's part and the own shell's, through every cell it crosses with that
+    // cell's chi and S, as a correction to the segment (ScSegFinish); before ray_walk
+    bool chord = false;
+    if (named("ray_chord")) chord = pin->GetBoolean("rad_vet","ray_chord");
+    cln_wkm = chord ? 2 : (cln_walk ? 1 : 0);
+    if (chord) cln_walk = true;
     // ray_slope (read only when named, false = off): an opaque, hotter cell beside a
     // thinner one keeps its slope of S up to their face, not its S (sc_segment.hpp), and
     // an x1 face takes the rays' light at the face, not at the centres (RayCarry)

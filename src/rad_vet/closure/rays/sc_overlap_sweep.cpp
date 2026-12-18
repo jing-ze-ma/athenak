@@ -88,7 +88,7 @@ struct ScOvSolve {
   ScOvRd rd;
   decltype(RadiationVet::ScMrTab::c) br;
   bool fsw;   // surface moments: the mixed rows' FootSurf (outward)
-  bool wk;    // ray_walk: the path through the own shell (ScSegFinish)
+  int wk;     // the walk's mode (cln_wkm; ScSegFinish)
 
   KOKKOS_INLINE_FUNCTION
   void operator()(const int c) const {
@@ -332,7 +332,7 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe) {
   const ScOvSolve s{edge, ScDop(), spe, n, nkj, nx2, wb, c2, c3, i, (iu % (2*kPl))*np,
                     (i % (2*kPl))*np, (i % (2*kPl))*no, vgd_shl[pp], vgd_edl, vgd_edn,
                     T.p, T.o, OvRay(this, pmy_pack, inw), vgd_i, ScTd(), vgd_ov->Get(pp),
-                    ScOvReader(), vgd_mrt.c, vgd_ov->sw, cln_walk};
+                    ScOvReader(), vgd_mrt.c, vgd_ov->sw, cln_wkm};
   const int c0 = vgd_shlv[pp][lv], c1 = vgd_shlv[pp][lv+1];
 #if defined(KOKKOS_ENABLE_CUDA) && !defined(ATHENA_LB_SCOV) && \
     defined(KOKKOS_ARCH_HOPPER90)

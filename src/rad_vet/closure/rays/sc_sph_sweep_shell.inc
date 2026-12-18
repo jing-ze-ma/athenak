@@ -26,7 +26,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   const bool dop_ = cln_feedback && vray_bf.extent_int(0) > 0;
   const int bko = indcs.ks - wb, bjo = indcs.js - wb;   // (band -> mesh index)
   auto vi_ = vgd_i;
-  const bool wk_ = cln_walk;
+  const int wk_ = cln_wkm;
   const ScTdK tdk_ = ScTd();   // (the time-dependent point step, q = 0 steady)
   auto dir_ = vgd_dir;
   auto cnt_ = vray_cnt;

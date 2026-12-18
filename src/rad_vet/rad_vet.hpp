@@ -720,6 +720,7 @@ class RadiationVet {
   int cln_frt = 0;              // face_rays_thin: 0 none, 1 side, 2 all
   Real cln_ftd = 0.0;           // face_thick_depth (0: off)
   bool cln_walk = false;        // ray_walk
+  int cln_wkm = 0;              // the walk's mode: 0 none, 1 ray_walk, 2 ray_chord
   bool cln_rslope = false;      // ray_slope
   int cln_rsrc = 0;             // ray_source: 0 iterate, 1 chi_abs, 2 exchange, 3 grey,
                                 //   4 mixed, 5 rosseland

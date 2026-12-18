@@ -363,9 +363,48 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
                  const bool spl, const int spe, const int typ,
                  const int l, const int lcut, const Real p2, const Real rfi,
                  const Real zr, const int vim, const int iuu, const int idd,
-                 Real *ifc = nullptr, const bool wk = false, const Real d0 = 0.0) {
+                 Real *ifc = nullptr, const int wk = 0, const Real d0 = 0.0) {
   Real v = ScSegLine(acc, fI, fG, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0, s0, ds,
                      dso, spl, spe, typ, l, lcut, p2, rfi, zr, vim, iuu, idd, ifc, d0);
+  // ray_chord (wk 2): the chord from the foot (the upwind shell, lateral offset dj, dk
+  // cells, linear along the chord) to the centre crosses cells of the upwind shell up to
+  // the shell's face at ds - dso and of the own shell after it; walked with each cell's
+  // chi and S (constant in each), minus the same walk with the segment's two values
+  // (chu, su before the face, ch0, s0 after): v gains the light of the cells the chord
+  // crosses that the segment does not see, 0 in a laterally uniform medium
+  if (wk == 2) {
+    if (typ != 1 || !spl || !(ds > 0.0) || ivu < 0.0) {return v;}
+    const Real dj = acc.Interp([&](const int, const int jj) {return Real(jj - j);});
+    const Real dk = acc.Interp([&](const int kk, const int) {return Real(kk - k);});
+    const Real sf = ds - dso, eps = 1.0e-9*ds;
+      // the next s past s where the offset dx (1 - s/ds) crosses a half-integer
+    auto nxt = [&](const Real dx, const Real s) {
+      if (!(fabs(dx) > 1.0e-12)) return 1.0e300;
+      const Real x = dx*(1.0 - s/ds);
+      // (the boundary of the current cell toward 0: x moves toward 0)
+      const Real bb = (dx > 0.0) ? (floor(x + 0.5) - 0.5) : (ceil(x - 0.5) + 0.5);
+      return ds*(1.0 - bb/dx);
+    };
+    Real s = 0.0, iw = ivu, ir = ivu, fw = -1.0, fr = -1.0;
+    for (int stp = 0; stp < 4096 && s < ds - eps; ++stp) {
+      Real e = fmin(fmin(nxt(dj, s + eps), nxt(dk, s + eps)), ds);
+      if (s < sf - eps && e > sf) e = sf;
+      const Real sm = 0.5*(s + e), len = e - s;
+      const int cj = static_cast<int>(round(dj*(1.0 - sm/ds)));
+      const int ck = static_cast<int>(round(dk*(1.0 - sm/ds)));
+      const bool up = (sm < sf);
+      const int ic = up ? iu : i;
+      const Real cw = exp(fC(0, k + ck, j + cj, ic)), sw = exp(fC(1, k + ck, j + cj, ic));
+      const Real cr = up ? chu : ch0, sr = up ? su : s0;
+      const Real ew = exp(-cw*len), er = exp(-cr*len);
+      iw = iw*ew + sw*(1.0 - ew);
+      ir = ir*er + sr*(1.0 - er);
+      s = e;
+      if (fw < 0.0 && !(s < sf - eps)) {fw = iw; fr = ir;}
+    }
+    if (ifc != nullptr && fw >= 0.0) {*ifc = ScPos(*ifc + (fw - fr));}
+    return ScPos(v + (iw - ir));
+  }
   if (!wk || typ != 1 || !spl || !(dso > 0.0)) {return v;}
   // (the foot's distance in cells; differences first: the same on every block layout)
   const Real dj = acc.Interp([&](const int, const int jj) {return Real(jj - j);});
