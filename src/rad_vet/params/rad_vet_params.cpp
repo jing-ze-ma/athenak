@@ -375,6 +375,13 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     if (chord) cln_walk = true;
     // ray_chord_split (read only when named; false): ray_chord's walk in a kernel of its
     // own over the rays it changes (ScOvSolve), the same values
+    // ray_carry_foot (read only when named; false): with ray_slope on spherical polar,
+    // an x1 face's carried light starts from the donor's light at the foot of the carry
+    // path on its centre radius, interpolated sideways (RayFaceSums: RayCarry), not
+    // from the column's centre
+    if (named("ray_carry_foot")) {
+      cln_cfoot = pin->GetBoolean("rad_vet","ray_carry_foot");
+    }
     if (named("ray_chord_split")) {
       cln_wsplit = pin->GetBoolean("rad_vet","ray_chord_split");
     }

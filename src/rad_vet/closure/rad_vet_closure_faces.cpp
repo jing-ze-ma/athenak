@@ -144,15 +144,17 @@ struct RayIntensity {
   bool six = false;
   int ke = 0, je = 0, is = 0, ie = 0;
   bool x1g = false;
+  bool hjk = false;   // (ray_carry_foot: also the high j, k ghost layers, sides 2, 3)
   // the ghost side of (k, j, i) or -1, and its two indices
   KOKKOS_INLINE_FUNCTION
   int Side(const int k, const int j, const int i, int &r, int &t) const {
-    if (j < js || (six && j > je)) {r = k - ks; t = i; return (j < js) ? 0 : 2;}
-    if (k < ks || (six && k > ke)) {r = j - js; t = i; return (k < ks) ? 1 : 3;}
+    const bool hi = six || hjk;
+    if (j < js || (hi && j > je)) {r = k - ks; t = i; return (j < js) ? 0 : 2;}
+    if (k < ks || (hi && k > ke)) {r = j - js; t = i; return (k < ks) ? 1 : 3;}
     if ((six || x1g) && (i < is || i > ie)) {
       r = k - ks;
       t = j - js;
-      return ((i < is) ? 4 : 5) - (six ? 0 : 2);
+      return ((i < is) ? 4 : 5) - (hi ? 0 : 2);
     }
     return -1;
   }
@@ -431,7 +433,11 @@ void RadiationVet::RayFaceSums() {
     const int nc = std::min(n, six ? std::max(cln_hmax/4, 1) : cln_hmax);
     const int nt = std::max(ke - ks + 1, je - js + 1);
     // persistent scratch; gl's unwritten rows stay zero, ch is written before read
-    const int ns = six ? 6 : (x1g ? 4 : 2), nl = std::max(cs.extent_int(4), je - js + 1);
+    // (ray_carry_foot: the high j, k layers too, as the cubed sphere's)
+    const bool hjk = !six && cln_cfoot && cln_rslope && x.sph && !axi;
+    gi.hjk = hjk;
+    const int ns = (six || hjk) ? 6 : (x1g ? 4 : 2);
+    const int nl = std::max(cs.extent_int(4), je - js + 1);
     if (marena_gl >= 0) {
       cln_gdgl = DvceArray5D<Real>(marena.data() + marena_gl, nmb1 + 1, n, ns, nt, nl);
       Kokkos::deep_copy(DevExeSpace(), cln_gdgl, 0.0);
@@ -470,11 +476,11 @@ void RadiationVet::RayFaceSums() {
       KOKKOS_LAMBDA(const int m, const int c, const int t, const int i) {
         if (t <= ke - ks) gg(m,d0+c,0,t,i) = ch(m,c,ks+t,js-1,i);
         if (t <= je - js) gg(m,d0+c,1,t,i) = ch(m,c,ks-1,js+t,i);
-        if (six && t <= ke - ks) gg(m,d0+c,2,t,i) = ch(m,c,ks+t,je+1,i);
-        if (six && t <= je - js) gg(m,d0+c,3,t,i) = ch(m,c,ke+1,js+t,i);
+        if ((six || hjk) && t <= ke - ks) gg(m,d0+c,2,t,i) = ch(m,c,ks+t,je+1,i);
+        if ((six || hjk) && t <= je - js) gg(m,d0+c,3,t,i) = ch(m,c,ke+1,js+t,i);
       });
       if (!six && !x1g) continue;
-      const int sx = six ? 4 : 2;   // the low r side's row
+      const int sx = (six || hjk) ? 4 : 2;   // the low r side's row
       par_for("cln_gd_glr", DevExeSpace(), 0, nmb1, 0, nd - 1, ks, ke, js, je,
       KOKKOS_LAMBDA(const int m, const int c, const int k, const int j) {
         gg(m,d0+c,sx,k-ks,j-js) = ch(m,c,k,j,is-1);
@@ -701,6 +707,47 @@ void RadiationVet::RayFaceSums() {
   const bool rr = x.sph || (vgd_slab == 1);
   // (ray_slope: both cells' light at the r face, RayCarry; not the slab)
   const bool car = cln_rslope && (x.sph || x.cub), dop = ScDop(), sph = x.sph || x.cub;
+  // ray_carry_foot (spherical polar): the donor's light at the foot of the carry path,
+  // where the ray from the face meets the donor's centre radius, half a cell or more to
+  // the side of the column: the column's and its two neighbours' (toward the foot along
+  // j and along k) by the foot's offsets in cells, at most one cell (the first ghost
+  // layers, gi.hjk).  A laterally uniform medium keeps the column's light
+  const bool cft = gi.hjk;
+  auto x2fv = x.x2f;
+  auto x2vv = x.x2v;
+  auto cfoot = [=] KOKKOS_FUNCTION (const int m, const int d, const int k, const int j,
+                                    const int i, const int id, const Real mu,
+                                    const Real ic) -> Real {
+    const SolveArgs &x = *px;
+    const Real rf = x1f(m,i), rc = x1v(m,id), am = fmax(fabs(mu), 1.0e-12);
+    const Real zf = rf*am, p2 = SQR(rf) - SQR(zf);
+    const Real l = fabs(zf - sqrt(fmax(SQR(rc) - p2, 0.0)));
+    Real e[3][3];
+    LocalBasis(x2vv(m,j), x3v(m,k), e);
+    const Real nt = dir_(d,0)*e[1][0] + dir_(d,1)*e[1][1] + dir_(d,2)*e[1][2];
+    const Real np = dir_(d,0)*e[2][0] + dir_(d,1)*e[2][1];
+    const Real dj = -l*nt/(rc*(x2fv(m,j+1) - x2fv(m,j)));
+    const Real dk = -l*np/(rc*sin(x2vv(m,j))*(x3f(m,k+1) - x3f(m,k)));
+    const int sj = (dj > 0.0) ? 1 : -1, sk = (dk > 0.0) ? 1 : -1;
+    // (no neighbour across a physical or periodic MeshBlock edge: the wall maps turn
+    // the set there)
+    auto edge = [&](const int dir, const int c, const int lo, const int hi,
+                    const int s) {
+      const int b = (s < 0) ? 2*dir : 2*dir + 1;
+      return (s < 0 ? c == lo : c == hi) && x.mbc(m,b) != BoundaryFlag::block;
+    };
+    Real a = edge(1, j, js, je, sj) ? 0.0 : fmin(fabs(dj), 1.0);
+    Real b = edge(2, k, ks, ke, sk) ? 0.0 : fmin(fabs(dk), 1.0);
+    if (a + b > 1.0) {
+      const Real g = 1.0/(a + b);
+      a *= g;
+      b *= g;
+    }
+    Real v = (1.0 - a - b)*ic;
+    if (a > 0.0) v += a*gi(m, d, k, j + sj, id);
+    if (b > 0.0) v += b*gi(m, d, k + sk, j, id);
+    return v;
+  };
   auto x1v = pmy_pack->pcoord->x1v, x1f = pmy_pack->pcoord->xx1f;
   auto rflux = [=] KOKKOS_FUNCTION (const int m, const int k, const int j, const int i,
                                     Real q[4]) {
@@ -732,8 +779,10 @@ void RadiationVet::RayFaceSums() {
                    : inten(m, d, k, j, (f > 0.0) ? i - 1 : i);
       if (cy) {
         Real v, tr;
-        const Real il = gl ? rl[d] : inten(m, d, k, j, i - 1);
-        const Real ir = gl ? rh[d] : inten(m, d, k, j, i);
+        Real il = gl ? rl[d] : inten(m, d, k, j, i - 1);
+        Real ir = gl ? rh[d] : inten(m, d, k, j, i);
+        if (cft && f > 0.0) {il = cfoot(m, d, k, j, i, i - 1, f*ia, il);}
+        if (cft && f < 0.0) {ir = cfoot(m, d, k, j, i, i, f*ia, ir);}
         at(il, ir, f*ia, dir_(d,0), dir_(d,1), dir_(d,2), iv, v, tr);
         xa += dir_(d,3)*fabs(f)*tr;
         xb += dir_(d,3)*fabs(f)*iv;
@@ -803,7 +852,11 @@ void RadiationVet::RayFaceSums() {
           Real iv = (f > 0.0) ? rl[d] : ro[d], v;
           if (car) {
             Real tr;
-            at(rl[d], ro[d], f*ia, dir_(d,0), dir_(d,1), dir_(d,2), iv, v, tr);
+            const Real ilf = (cft && f > 0.0) ? cfoot(m, d, k, j, i, i - 1, f*ia, rl[d])
+                                              : rl[d];
+            const Real irf = (cft && f < 0.0) ? cfoot(m, d, k, j, i, i, f*ia, ro[d])
+                                              : ro[d];
+            at(ilf, irf, f*ia, dir_(d,0), dir_(d,1), dir_(d,2), iv, v, tr);
             xa += dir_(d,3)*fabs(f)*tr;
             xb += dir_(d,3)*fabs(f)*iv;
             addc(d, f*v, sv);
