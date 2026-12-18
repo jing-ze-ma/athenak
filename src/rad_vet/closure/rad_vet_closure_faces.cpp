@@ -132,6 +132,18 @@ struct RayCarry {
 };
 
 //----------------------------------------------------------------------------------------
+//! \struct CFootPre
+//! \brief ray_carry_foot in RayFaceSums' fs kernel: a cell's x1 face radius, its two
+//! donors' centre radii and inverse cell widths, the local theta and phi unit vectors,
+//! and the donors' j-, j+, k-, k+ neighbour rows with their availability
+
+struct CFootPre {
+  Real rf, rc[2], gt[2], gp[2], et[3], ep[3];
+  DirRow nb[2][4];
+  bool av[2][4];
+};
+
+//----------------------------------------------------------------------------------------
 //! \struct RayIntensity
 //! \brief sc ray intensities in the mesh layout without a copy: vgd_i, the first ghost
 //! layer from gl (side 0: j = js - 1, 1: k = ks - 1; six: also 2, 3 high j, k and 4, 5
@@ -716,6 +728,58 @@ void RadiationVet::RayFaceSums() {
   auto cf_x1v = pmy_pack->pcoord->x1v, cf_x1f = pmy_pack->pcoord->xx1f;
   auto x2fv = x.x2f;
   auto x2vv = x.x2v;
+  // (the fs kernel's form: the cell's geometry and its donors' neighbour rows once per
+  // cell, not per direction; the same values as cfoot)
+  auto cfpre = [=] KOKKOS_FUNCTION (const int m, const int k, const int j, const int i,
+                                    CFootPre &c) {
+    const SolveArgs &x = *px;
+    Real e[3][3];
+    LocalBasis(x2vv(m,j), x3v(m,k), e);
+    for (int q = 0; q < 3; ++q) {c.et[q] = e[1][q]; c.ep[q] = e[2][q];}
+    const Real dth = x2fv(m,j+1) - x2fv(m,j), dph = x3f(m,k+1) - x3f(m,k);
+    const Real st = sin(x2vv(m,j));
+    c.rf = cf_x1f(m,i);
+    for (int u = 0; u < 2; ++u) {
+      const int id = i - 1 + u;
+      c.rc[u] = cf_x1v(m,id);
+      c.gt[u] = 1.0/(c.rc[u]*dth);
+      c.gp[u] = 1.0/(c.rc[u]*st*dph);
+      const bool xg = (id < is || id > ie);
+      for (int q = 0; q < 4; ++q) {
+        const int dir = (q < 2) ? 1 : 2, sg = (q & 1) ? 1 : -1;
+        const int cc = (dir == 1) ? j : k, lo = (dir == 1) ? js : ks;
+        const int hi = (dir == 1) ? je : ke, nc = cc + sg;
+        const int b = (sg < 0) ? 2*dir : 2*dir + 1;
+        const bool ed = (sg < 0 ? cc == lo : cc == hi) &&
+                        x.mbc(m,b) != BoundaryFlag::block;
+        const bool out = (nc < lo || nc > hi);
+        c.av[u][q] = !ed && !(xg && out);
+        c.nb[u][q] = c.av[u][q] ? gi.At(m, (dir == 2) ? nc : k, (dir == 1) ? nc : j, id)
+                                : DirRow{nullptr, 0};
+      }
+    }
+  };
+  auto cfuse = [=] KOKKOS_FUNCTION (const CFootPre &c, const int d, const int u,
+                                    const Real mu, const Real ic) -> Real {
+    const Real am = fmax(fabs(mu), 1.0e-12), zf = c.rf*am;
+    const Real p2 = SQR(c.rf) - SQR(zf);
+    const Real l = fabs(zf - sqrt(fmax(SQR(c.rc[u]) - p2, 0.0)));
+    const Real nt = dir_(d,0)*c.et[0] + dir_(d,1)*c.et[1] + dir_(d,2)*c.et[2];
+    const Real np = dir_(d,0)*c.ep[0] + dir_(d,1)*c.ep[1];
+    const Real dj = -l*nt*c.gt[u], dk = -l*np*c.gp[u];
+    const int qj = (dj > 0.0) ? 1 : 0, qk = (dk > 0.0) ? 3 : 2;
+    Real a = c.av[u][qj] ? fmin(fabs(dj), 1.0) : 0.0;
+    Real b = c.av[u][qk] ? fmin(fabs(dk), 1.0) : 0.0;
+    if (a + b > 1.0) {
+      const Real g = 1.0/(a + b);
+      a *= g;
+      b *= g;
+    }
+    Real v = (1.0 - a - b)*ic;
+    if (a > 0.0) v += a*c.nb[u][qj][d];
+    if (b > 0.0) v += b*c.nb[u][qk][d];
+    return v;
+  };
   auto cfoot = [=] KOKKOS_FUNCTION (const int m, const int d, const int k, const int j,
                                     const int i, const int id, const Real mu,
                                     const Real ic) -> Real {
@@ -849,6 +913,8 @@ void RadiationVet::RayFaceSums() {
       if (!rb) FaceVector(x, x3f, 0, m, k, j, i, a0);
       const RayCarry at(car && !rb, cw_, x1v, x1f, dop, sph, m, k+ok, j+og, i);
       const Real ia = rb ? 0.0 : 1.0/sqrt(a0[0]*a0[0] + a0[1]*a0[1] + a0[2]*a0[2]);
+      CFootPre cp;
+      if (cft && car && !rb) {cfpre(m, k, j, i, cp);}
       for (int d = 0; d < n; ++d) {
         addc(d, b1 ? 0.0 : lat(1, m, k, j, i, d, a1, ro, u1), s1);
         addc(d, b2 ? 0.0 : lat(2, m, k, j, i, d, a2, ro, u2), s2);
@@ -857,10 +923,8 @@ void RadiationVet::RayFaceSums() {
           Real iv = (f > 0.0) ? rl[d] : ro[d], v;
           if (car) {
             Real tr;
-            const Real ilf = (cft && f > 0.0) ? cfoot(m, d, k, j, i, i - 1, f*ia, rl[d])
-                                              : rl[d];
-            const Real irf = (cft && f < 0.0) ? cfoot(m, d, k, j, i, i, f*ia, ro[d])
-                                              : ro[d];
+            const Real ilf = (cft && f > 0.0) ? cfuse(cp, d, 0, f*ia, rl[d]) : rl[d];
+            const Real irf = (cft && f < 0.0) ? cfuse(cp, d, 1, f*ia, ro[d]) : ro[d];
             at(ilf, irf, f*ia, dir_(d,0), dir_(d,1), dir_(d,2), iv, v, tr);
             xa += dir_(d,3)*fabs(f)*tr;
             xb += dir_(d,3)*fabs(f)*iv;
