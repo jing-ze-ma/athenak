@@ -346,6 +346,20 @@ Real ScOwnD0(const V &cv, const VX &cx1f, const int xf, const int typ, const int
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real ScChordStart
+//! \brief ray_chord: where the walk starts, the point of the chord from which the
+//! segment's own optical depth to the centre is 8 (0 if the whole chord is thinner)
+KOKKOS_INLINE_FUNCTION
+Real ScChordStart(const Real ds, const Real dso, const Real ch0, const Real chu) {
+  constexpr Real kChordTau = 8.0;
+  if (ch0*dso >= kChordTau) {return ds - kChordTau/ch0;}
+  if (chu*(ds - dso) > kChordTau - ch0*dso) {
+    return ds - dso - (kChordTau - ch0*dso)/chu;
+  }
+  return 0.0;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn bool ScChordFlat
 //! \brief ray_chord: every cell a chord may cross lies in the box of columns from (k, j)
 //! to the stencil's; true where all of them hold the column's own chi and S in both
@@ -429,13 +443,7 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
     // (the walk starts where the segment's own optical depth to the centre falls to
     // kChordTau: the light of the chord's far part reaches the centre at most e^-8
     // dimmed, and a turned ray across a thin shell walks a few cells, not a hundred)
-    constexpr Real kChordTau = 8.0;
-    Real s = 0.0;
-    if (ch0*dso >= kChordTau) {
-      s = ds - kChordTau/ch0;
-    } else if (chu*(ds - dso) > kChordTau - ch0*dso) {
-      s = sf - (kChordTau - ch0*dso)/chu;
-    }
+    Real s = ScChordStart(ds, dso, ch0, chu);
     if (ScChordFlat(acc, fC, k, j, i, iu, 1.0 - s/ds)) {return v;}
     Real ir = ivu;
     {

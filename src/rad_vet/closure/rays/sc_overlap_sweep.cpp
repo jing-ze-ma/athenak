@@ -185,7 +185,8 @@ struct ScOvSolve {
                                 true, spe, g.typ, 1, 0, g.p2, rf, g.zr, 0, g.iu, i,
                                 nullptr, wkk, d0);
     if (WK == 0 && wk == 2 && (g.typ == 1 || g.typ == 3) && g.ds > 0.0 && fo >= 0.0 &&
-        !ScChordFlat(st, fC, k, j, i, g.iu)) {
+        !ScChordFlat(st, fC, k, j, i, g.iu,
+                     1.0 - ScChordStart(g.ds, g.dso, ch0, chu)/g.ds)) {
       WL(Kokkos::atomic_fetch_add(&WN(), 1)) = c;
     }
     vi(m,d,k,j,i) = tdk.Step(iv, ch0, g.ds, s0, m, d, k, j, i);
