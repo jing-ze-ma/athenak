@@ -550,12 +550,16 @@ void RadiationVet::ScBkSwitch() {
   if (B.tmin.extent_int(0) != n1t) {RV_REALLOC(B.tmin, n1t);}
   auto tm = B.tmin;
   Kokkos::deep_copy(DevExeSpace(), tm, 1.0e300);
-  auto cw = vgd_cs;
+  // (the cells' chi from the step's opacities, TraceRays' iw KT: the band arrays hold only
+  // the shells in work)
+  auto iw_ = iw;
   auto x1f = pmy_pack->pcoord->xx1f;
+  const int kso = indcs.ks, jso = indcs.js;
+  (void) wb;
   Kokkos::parallel_for("vet_bk_tmin", Kokkos::RangePolicy<>(DevExeSpace(), 0, nmb*nkj*ni),
   KOKKOS_LAMBDA(const int t) {
     const int i = is + t % ni, j = (t/ni) % nx2, k = (t/(ni*nx2)) % nx3, m = t/(ni*nkj);
-    Kokkos::atomic_min(&tm(i), exp(cw(m,0,k+wb,j+wb,i))*(x1f(m,i+1) - x1f(m,i)));
+    Kokkos::atomic_min(&tm(i), iw_(m,VET_IW_KT,k+kso,j+jso,i)*(x1f(m,i+1) - x1f(m,i)));
   });
   auto th = Kokkos::create_mirror_view_and_copy(HostMemSpace(), tm);
   std::vector<double> v(n1t);
@@ -571,6 +575,11 @@ void RadiationVet::ScBkSwitch() {
   B.ib = (top < is + vgd_scut) ? is + vgd_scut : std::min(top + 1, ie);
   vgd_bkib = B.ib;
   static int said = 0;
+  static int iblast = -1;
+  if (global_variable::my_rank == 0 && B.ib != iblast && said > 0 && cln_verbose > 0) {
+    std::cout << "<rad_vet> ray_book_hybrid: switch shell " << B.ib - is << std::endl;
+  }
+  iblast = B.ib;
   if (global_variable::my_rank == 0 && (said < 1 || cln_verbose > 1)) {
     std::cout << "<rad_vet> ray_book_hybrid: books in shells " << B.ib - is << " .. " << ie - is
               << " (tau " << cln_bkhy << "); least chi dr by shell:";
