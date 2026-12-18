@@ -379,6 +379,12 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // an x1 face's carried light starts from the donor's light at the foot of the carry
     // path on its centre radius, interpolated sideways (RayFaceSums: RayCarry), not
     // from the column's centre
+    // ray_carry_sweep (read only when named; false): with ray_slope on spherical polar,
+    // an x1 face's carried light is the light the sweep's own reader transported to the
+    // face (its segment's face value), not a second reconstruction (RayCarry)
+    if (named("ray_carry_sweep")) {
+      cln_csweep = pin->GetBoolean("rad_vet","ray_carry_sweep");
+    }
     if (named("ray_carry_foot")) {
       cln_cfoot = pin->GetBoolean("rad_vet","ray_carry_foot");
     }

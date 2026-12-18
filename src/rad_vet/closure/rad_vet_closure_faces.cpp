@@ -81,7 +81,8 @@ struct RayCarry {
   // (mu: n . the face's normal, along +x1)
   KOKKOS_INLINE_FUNCTION
   void operator()(const Real il, const Real ir, const Real mu, const Real nx,
-                  const Real ny, const Real nz, Real &f, Real &v, Real &tr) const {
+                  const Real ny, const Real nz, Real &f, Real &v, Real &tr,
+                  const Real fs = -1.0) const {
     const int u = (mu > 0.0) ? 0 : 1, o = 1 - u;
     const Real am = fmax(fabs(mu), 1.0e-12);
     Real l[2] = {h[0]/am, h[1]/am};
@@ -103,6 +104,9 @@ struct RayCarry {
     VetSegW(hu, ex, w0, wu);
     tr = iu*ex;
     f = ScPos(tr + wu*t[u] + w0*sf);
+    // (ray_carry_sweep: fs >= 0, the light the sweep's own reader put at this face:
+    // the same segment as above in one dimension, its lateral foot otherwise)
+    if (fs >= 0.0) {f = fs;}
     const Real q = h[u]/(h[0] + h[1])*((h0 > hu) ? hu/h0 : 1.0);
     VetSegW(h0, ex, w0, wu);
     const Real p = q*exp(-hu)*ex;
@@ -719,6 +723,9 @@ void RadiationVet::RayFaceSums() {
   const bool rr = x.sph || (vgd_slab == 1);
   // (ray_slope: both cells' light at the r face, RayCarry; not the slab)
   const bool car = cln_rslope && (x.sph || x.cub), dop = ScDop(), sph = x.sph || x.cub;
+  // (ray_carry_sweep: the readers' face light, vgd_ifs; the downstream cell's)
+  auto fsw_ = vgd_ifs;
+  const bool fso = x.sph && cln_csweep && cln_rslope && vgd_ifs.extent_int(0) > 0;
   // ray_carry_foot (spherical polar): the donor's light at the foot of the carry path,
   // where the ray from the face meets the donor's centre radius, half a cell or more to
   // the side of the column: the column's and its two neighbours' (toward the foot along
@@ -852,7 +859,8 @@ void RadiationVet::RayFaceSums() {
         Real ir = gl ? rh[d] : inten(m, d, k, j, i);
         if (cft && f > 0.0) {il = cfoot(m, d, k, j, i, i - 1, f*ia, il);}
         if (cft && f < 0.0) {ir = cfoot(m, d, k, j, i, i, f*ia, ir);}
-        at(il, ir, f*ia, dir_(d,0), dir_(d,1), dir_(d,2), iv, v, tr);
+        const Real fsv = fso ? fsw_(m,d,k+ok,j+og,(f > 0.0) ? i : i - 1) : -1.0;
+        at(il, ir, f*ia, dir_(d,0), dir_(d,1), dir_(d,2), iv, v, tr, fsv);
         xa += dir_(d,3)*fabs(f)*tr;
         xb += dir_(d,3)*fabs(f)*iv;
         hl += dir_(d,3)*f*il;
@@ -925,7 +933,8 @@ void RadiationVet::RayFaceSums() {
             Real tr;
             const Real ilf = (cft && f > 0.0) ? cfuse(cp, d, 0, f*ia, rl[d]) : rl[d];
             const Real irf = (cft && f < 0.0) ? cfuse(cp, d, 1, f*ia, ro[d]) : ro[d];
-            at(ilf, irf, f*ia, dir_(d,0), dir_(d,1), dir_(d,2), iv, v, tr);
+            const Real fsv = fso ? fsw_(m,d,k+ok,j+og,(f > 0.0) ? i : i - 1) : -1.0;
+            at(ilf, irf, f*ia, dir_(d,0), dir_(d,1), dir_(d,2), iv, v, tr, fsv);
             xa += dir_(d,3)*fabs(f)*tr;
             xb += dir_(d,3)*fabs(f)*iv;
             addc(d, f*v, sv);

@@ -565,9 +565,12 @@
               auto &fIg = fI4;
 #endif
               auto fIs = [&](const int kk, const int jj) {return mvo(fIg(kk, jj));};
+              Real fcs = -1.0;
+              const bool fsr = fso_ && typ == 1;
               iv = ScSegFinish(st4, fIs, fIg, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0,
                                s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
-                               idd, nullptr, (!clp ? wk_ : 0), d0);
+                               idd, fsr ? &fcs : nullptr, (!clp ? wk_ : 0), d0);
+              if (fsr) {fs_(m,d,k,j,i) = fcs;}
 #endif
             }
           }

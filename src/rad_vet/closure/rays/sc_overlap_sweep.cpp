@@ -94,6 +94,8 @@ struct ScOvSolve {
   decltype(RadiationVet::ScMrTab::c) br;
   bool fsw;   // surface moments: the mixed rows' FootSurf (outward)
   int wk;     // the walk's mode (cln_wkm; ScSegFinish)
+  DvceArray5D<Real> fs;   // (vgd_ifs: ray_carry_sweep's face light)
+  bool fso;
   int c0;     // (WK 2: the shell list's first item)
   DvceArray1D<int> WL;
   Kokkos::View<int, DevMemSpace> WN;
@@ -180,10 +182,13 @@ struct ScOvSolve {
     const Real d0 = (spe == 4 && g.typ == 1) ? s0*o(a,ray.inw ? 6 : 7) : 0.0;
     // (no corner rule here: vim = 0)
     const int wkk = (WK < 0) ? wk : WK;
+    Real fcs = -1.0;
+    const bool fsr = fso && g.typ == 1 && WK != 0;
     const Real iv = ScSegFinish(st, fI, fI, fC, nullptr, g.iu, k, j, i,
                                 fo, ivg, chu, su, ch0, s0, g.ds, g.dso,
                                 true, spe, g.typ, 1, 0, g.p2, rf, g.zr, 0, g.iu, i,
-                                nullptr, wkk, d0);
+                                fsr ? &fcs : nullptr, wkk, d0);
+    if (fsr) {fs(m,d,k,j,i) = fcs;}
     if (WK == 0 && wk == 2 && (g.typ == 1 || g.typ == 3) && g.ds > 0.0 && fo >= 0.0) {
       WL(Kokkos::atomic_fetch_add(&WN(), 1)) = c;
     }
@@ -358,7 +363,8 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe) {
     return S{edge, ScDop(), spe, n, nkj, nx2, wb, c2, c3, i, (iu % (2*kPl))*np,
              (i % (2*kPl))*np, (i % (2*kPl))*no, vgd_shl[pp], vgd_edl, vgd_edn,
              T.p, T.o, OvRay(this, pmy_pack, inw), vgd_i, ScTd(), vgd_ov->Get(pp),
-             ScOvReader(), vgd_mrt.c, vgd_ov->sw, cln_wkm, c0, vgd_wl, vgd_wn};
+             ScOvReader(), vgd_mrt.c, vgd_ov->sw, cln_wkm, vgd_ifs,
+             cln_csweep && cln_rslope && vgd_ifs.extent_int(0) > 0, c0, vgd_wl, vgd_wn};
   };
   auto run = [&](const auto &s, const int a, const int b) {
 #if defined(KOKKOS_ENABLE_CUDA) && !defined(ATHENA_LB_SCOV) && \

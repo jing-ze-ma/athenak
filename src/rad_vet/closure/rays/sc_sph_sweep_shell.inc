@@ -27,6 +27,16 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   const int bko = indcs.ks - wb, bjo = indcs.js - wb;   // (band -> mesh index)
   auto vi_ = vgd_i;
   const int wk_ = cln_wkm;
+#if !VET_VGD_SWEEP_SLAB
+  // (ray_carry_sweep: the readers' x1 face light, ScSegLine's ifc)
+  const bool fso_ = cln_csweep && cln_rslope;
+  if (fso_ && (vgd_ifs.extent_int(0) != nmb1 + 1 || vgd_ifs.extent_int(1) != n)) {
+    vgd_ifs = DvceArray5D<Real>("vet_vgd_ifs", nmb1 + 1, n, indcs.nx3 + 2*wb,
+                                indcs.nx2 + 2*wb, indcs.nx1 + 2*indcs.ng);
+    Kokkos::deep_copy(vgd_ifs, -1.0);
+  }
+  auto fs_ = vgd_ifs;
+#endif
   const ScTdK tdk_ = ScTd();   // (the time-dependent point step, q = 0 steady)
   auto dir_ = vgd_dir;
   auto cnt_ = vray_cnt;

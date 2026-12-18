@@ -723,6 +723,11 @@ class RadiationVet {
   int cln_wkm = 0;              // the walk's mode: 0 none, 1 ray_walk, 2 ray_chord
   bool cln_wsplit = false;      // ray_chord_split: the walk in a kernel of its own
   bool cln_cfoot = false;       // ray_carry_foot: RayCarry from the donor's lateral foot
+  bool cln_csweep = false;      // ray_carry_sweep: RayCarry's f, the sweep's face light
+  // ray_carry_sweep: the light the sweep's own reader puts where its chord crosses its
+  // x1 face toward its upwind shell (ScSegLine's ifc), typ-1 rays, -1 where none; (m, d,
+  // band k, band j, i)
+  DvceArray5D<Real> vgd_ifs;
   DvceArray1D<int> vgd_wl;      // (ray_chord_split: a shell's rays the walk changes)
   Kokkos::View<int, DevMemSpace> vgd_wn;
   bool cln_rslope = false;      // ray_slope
