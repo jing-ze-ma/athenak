@@ -56,24 +56,14 @@ ScOvRd BkReader(const RadiationVet *pr) {
 }  // namespace
 
 namespace {
-//! a book kernel with CUDA/HIP launch bounds (lb blocks of 256 per SM: the registers capped
-//! so that more warps run; the same arithmetic), lb 0: ScLight.  RB_LB (TIMING ONLY)
+//! a book kernel with CUDA/HIP launch bounds: 4 blocks of 256 per SM, the registers capped
+//! at 64 so that more warps run (H200 m35mms: -6.5 % a step, a few spills; the same
+//! arithmetic)
 template <class F>
 void BkFor(const char *nm, const DevExeSpace &ex, const int n, const F &f) {
-  static const int lb_s = getenv("RB_LB") ? atoi(getenv("RB_LB")) : 0;   // TIMING ONLY
-  const auto hl = Kokkos::Experimental::WorkItemProperty::HintLightWeight;
-  if (lb_s == 2) {
-    Kokkos::parallel_for(nm, Kokkos::Experimental::require(
-        Kokkos::RangePolicy<Kokkos::LaunchBounds<256, 2>>(ex, 0, n), hl), f);
-  } else if (lb_s == 3) {
-    Kokkos::parallel_for(nm, Kokkos::Experimental::require(
-        Kokkos::RangePolicy<Kokkos::LaunchBounds<256, 3>>(ex, 0, n), hl), f);
-  } else if (lb_s == 4) {
-    Kokkos::parallel_for(nm, Kokkos::Experimental::require(
-        Kokkos::RangePolicy<Kokkos::LaunchBounds<256, 4>>(ex, 0, n), hl), f);
-  } else {
-    Kokkos::parallel_for(nm, ScLight(ex, 0, n), f);
-  }
+  Kokkos::parallel_for(nm, Kokkos::Experimental::require(
+      Kokkos::RangePolicy<Kokkos::LaunchBounds<256, 4>>(ex, 0, n),
+      Kokkos::Experimental::WorkItemProperty::HintLightWeight), f);
 }
 }  // namespace
 
@@ -348,7 +338,7 @@ void RadiationVet::ScBkBegin() {
     B.vd.nx3 = nx3;
     B.vd.e = -1;
     if (ne > 0) {
-      RV_REALLOC(B.vd.f, ne*n, std::max(np, 1));
+      RV_REALLOC(B.vd.f, std::max(np, 1), ne*n);
       DvceArray5D<Real> td("vet_bk_vd5", nmb, 2, c3, c2, is + n);
       auto fd = B.vd.f;
       for (int e = 0; e < ne; ++e) {
@@ -413,7 +403,7 @@ void RadiationVet::ScBkBegin() {
           for (int d = 0; d < n; ++d) {
             const Real v = td(m,0,k,j,is+d);
             // (the booked light carries w_d already: 1/(W v_d) makes it w_d <I>_d / W)
-            fd(e*n + d, m*c3*c2 + k*c2 + j) = (v > 1.0e-3 && w > 0.0) ? 1.0/(w*v) : 0.0;
+            fd(m*c3*c2 + k*c2 + j, e*n + d) = (v > 1.0e-3 && w > 0.0) ? 1.0/(w*v) : 0.0;
           }
         });
       }
@@ -921,7 +911,7 @@ void RadiationVet::ScBkFoot(const bool inw, const int i, const int iu) {
       q_(c,2) = vs*tm*s3;
     });
   }
-  BkFor("vet_bk_foot_x", vgd_cur, B.fn[p],
+  Kokkos::parallel_for("vet_bk_foot_x", ScLight(vgd_cur, 0, B.fn[p]),
   KOKKOS_LAMBDA(const int u) {
     const int c = fc(u);
     const int64_t x = dp_(c);

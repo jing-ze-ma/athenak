@@ -46,7 +46,8 @@ struct ScBkAdd {
 //! a shell whose stems do not cover its cells alike in every direction (the mesh's ends):
 //! each direction's own coverage, so that J = sum_d w_d <I>_d (e < 0: one factor a cell)
 struct ScBkVd {
-  DvceArray2D<Real> f;   // (end x direction, block x band cell) 1 / (W v_d)
+  DvceArray2D<Real> f;   // (block x band cell, end x direction) 1 / (W v_d): a cell's
+                         // directions side by side (a warp's rays read one line)
   int e = -1, n = 1;
   // a band cell beyond a wall that turns the directions holds its owner's light of the
   // directions the map takes: a track there is the owner's track of those directions
@@ -62,13 +63,13 @@ struct ScBkVd {
         if (rd.bd(m, k, j).wall) {
           Real x = 0.0;
           rd.Reads(m, d, k, j, [&](const ScOvAt &, const int ee, const Real y, const Real) {
-            x += y*f(e*n + ee, c);
+            x += y*f(c, e*n + ee);
           });
           return x;
         }
       }
     }
-    return f(e*n + d, c);
+    return f(c, e*n + d);
   }
 };
 
