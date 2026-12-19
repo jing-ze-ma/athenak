@@ -20,6 +20,7 @@
 #include "rad_vet/closure/rad_vet_moments.hpp"
 #include "rad_vet/closure/rays/sc_segment.hpp"
 #include "rad_vet/closure/rays/sc_local.hpp"
+#include "rad_vet/closure/rays/sc_loc_frame.hpp"
 #include "utils/scratch_view.hpp"
 
 namespace radvet {
@@ -266,7 +267,11 @@ void RadiationVet::RayFaceIn() {
   auto cv_ = vray_cs;
   auto vi_ = vgd_i;
   auto dir_ = vgd_dir;
-  const bool loc = vgd_loc;   // (ray_local: dir_ holds the cell's own components)
+  // ray_local: dir_ holds the cell's own components (sp, locf 1); cs (2): in the cell's
+  // panel frame, to Cartesian first
+  const bool loc = (vgd_locf == 1), lcs = (vgd_locf == 2);
+  auto cr_ = vgd_csr;
+  auto lp_ = vgd_lcp;
   auto x2v = pmy_pack->pcoord->x2v;
   auto x3v = pmy_pack->pcoord->x3v;
   GhostFill(cln_s, CLN_JR, 1, true, 0, 1);
@@ -320,10 +325,13 @@ void RadiationVet::RayFaceIn() {
     if (x.cub) {CsFamily(x, m, k, j, i, e);}
     const DirRow r = ScDirRow(vi_, m, k+ok, j+og, i);
     Real sa[6] = {0.0}, sc[6] = {0.0};
+    Real ec[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0} };
+    if (lcs) {ScLocCsCell(cr_, lp_, m, k+ok, j+og, ec);}
     for (int d = 0; d < n; ++d) {
-      Real nu[3];
+      Real nu[3], nc[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
+      if (lcs) {ScLocToCart(dir_(d,0), dir_(d,1), dir_(d,2), ec, nc);}
       for (int b = 0; b < 3; ++b) {
-        nu[b] = loc ? dir_(d,b) : dir_(d,0)*e[b][0] + dir_(d,1)*e[b][1] + dir_(d,2)*e[b][2];
+        nu[b] = loc ? dir_(d,b) : nc[0]*e[b][0] + nc[1]*e[b][1] + nc[2]*e[b][2];
       }
       const Real iv = r[d], w = dir_(d,3);
       for (int a = 0; a < x.nf; ++a) {

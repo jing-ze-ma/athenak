@@ -172,7 +172,9 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       }
       const auto *pm = ppack->pmesh;
       std::string bad;
-      if (!pm->use_spherical_polar || !pm->three_d) {bad += " a 3-D spherical polar mesh;";}
+      if (!(pm->use_spherical_polar || pm->use_cubed_sphere) || !pm->three_d) {
+        bad += " a 3-D spherical polar or cubed-sphere mesh;";
+      }
       if (pm->use_polar_boundary) {bad += " no poles (use_polar_boundary);";}
       if (vgd_loc_ord != 1 && vgd_loc_ord != 2) {bad += " ray_local_order 1 or 2;";}
       if (vgd_loc_wk != 0 && (vgd_loc_wk < 2 || vgd_loc_wk > 4)) {bad += " ray_local_chord 0, 2, 3 or 4;";}
