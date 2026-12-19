@@ -15,6 +15,7 @@
 
 #include "athena.hpp"
 #include "rad_vet/closure/rays/sc_jlx.hpp"
+#include "rad_vet/closure/rays/sc_ja_mu.hpp"
 
 namespace radvet {
 
@@ -49,6 +50,47 @@ struct ScJlxDirAt {
   KOKKOS_INLINE_FUNCTION
   size_t extent(const int r) const {return jx.dir.extent(r);}
 };
+
+// ScCand's direction table with reader d's direction replaced by n (the others as
+// ScJlxDirAt): the marks of the limb ring's turned part, read on its own line
+struct ScJlxDirMu {
+  ScJlx jx;
+  int m, k, j, d;
+  Real n0, n1, n2;
+  KOKKOS_INLINE_FUNCTION
+  Real operator()(const int q, const int c) const {
+    if (q == d) {return (c == 0) ? n0 : ((c == 1) ? n1 : n2);}
+    Real n[3];
+    jx.N(m, k, j, q, n[0], n[1], n[2]);
+    return n[c];
+  }
+  KOKKOS_INLINE_FUNCTION
+  size_t extent(const int r) const {return jx.dir.extent(r);}
+};
+
+// ray_jiang_lean_limb, the first outward shell: whether reader d's ring straddles the
+// core's limb (rf: x1f / x1v of the shell) and its turned part's Cartesian direction (the
+// part's mu on the node's azimuth, as the kernel reads it)
+KOKKOS_INLINE_FUNCTION
+bool ScJlxLimbTurn(const ScJlx &jx, const int m, const int k, const int j, const int d,
+                   const Real rf, ScJlxDirMu &t) {
+  if (!jx.lb) {return false;}
+  const int rr = jx.rg(d);
+  if (rr > 7) {return false;}
+  const ScJaCone cs = ScJaConeSplit(jx.eg[rr + 1], jx.eg[rr], rf);
+  if (!cs.on) {return false;}
+  Real mt2, mp2;
+  ScJaAtMu(cs.mt, jx.dir(d,1), jx.dir(d,2), mt2, mp2);
+  const int w = jx.wb;
+  t.jx = jx;
+  t.m = m;
+  t.k = k;
+  t.j = j;
+  t.d = d;
+  ScLocCart(cs.mt, mt2, mp2, jx.tg(m,k-w,j-w,0), jx.tg(m,k-w,j-w,1), jx.tg(m,k-w,j-w,2),
+            jx.tg(m,k-w,j-w,3), t.n0, t.n1, t.n2);
+  return true;
+}
 
 }  // namespace radvet
 

@@ -629,7 +629,15 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
             };
             ScCand(m, k, j, d, ir, lr, inwr, n1, lcv_(m), js, ks, jlo, jhi, klo, khi,
                    ScJlxDirAt{jx_, m, k, j}, mbsize, lg_, cx1v, cx1f, sth_, pol_, thn_,
-                   c2w_, imir_, xr_, slbc_, mkj, jx_.lb);
+                   c2w_, imir_, xr_, slbc_, mkj);
+            // (ray_jiang_lean_limb: the limb ring's turned part on its own line)
+            ScJlxDirMu tdm;
+            if (!inwr && lr == lcv_(m) &&
+                ScJlxLimbTurn(jx_, m, k, j, d, cx1f(m,ir)/cx1v(m,ir), tdm)) {
+              ScCand(m, k, j, d, ir, lr, inwr, n1, lcv_(m), js, ks, jlo, jhi, klo, khi,
+                     tdm, mbsize, lg_, cx1v, cx1f, sth_, pol_, thn_, c2w_, imir_, xr_,
+                     slbc_, mkj);
+            }
             return;
           }
           ScCand(m, k, j, d, ir, lr, inwr, n1, lcv_(m), js, ks, jlo, jhi, klo, khi,

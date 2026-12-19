@@ -184,7 +184,7 @@ void ScCand(const int m, const int k, const int j, const int d, const int i, con
             const TB &mbsize, const ScLG &lg_, const TX &cx1v, const TF &cx1f,
             const bool sth,
             const bool pol, const TT &tn, const int c2w, const bool imir, const int xr,
-            const int slb, const FN &f, const bool both = false) {
+            const int slb, const FN &f) {
   if (inw && l == n1 - 1) {return;}          // the top shell reads no intensity
   // Cartesian slab (slb 1: 2-D, 2: 3-D): x1 plays r, the foot is a constant offset per
   // direction (as the shell kernel); the first shell's outward rays read the inner face
@@ -252,9 +252,9 @@ void ScCand(const int m, const int k, const int j, const int d, const int i, con
   if (l > lcut) {
     if (p2 <= t2*(1.0 + 1.0e-13) + tol) {box(i - 1, zr - sqrt(fmax(t2 - p2, 0.0)), d);}
     if (p2 > t2*(1.0 + 1.0e-13) - tol) {box(i, 2.0*zr, d);}
-  } else if (p2 > t2 - tol || both) {
-    box(i, 2.0*zr, d);                      // a turned ray (both: ray_jiang_lean_limb's
-  }                                         // limb ring reads its turned part too)
+  } else if (p2 > t2 - tol) {
+    box(i, 2.0*zr, d);                      // a turned ray
+  }
   // reflecting inner face (imir): the first shell's inward intensity at
   // the face point in the specular image direction (every direction within 1e-9 of it)
   if (imir && l == lcut && p2 <= t2*(1.0 + 1.0e-13) + tol) {
