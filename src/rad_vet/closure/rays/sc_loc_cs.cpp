@@ -234,15 +234,32 @@ struct ScLocCsSolve {
           }
           return 0.0;
         };
+        // (global frame: only the stencil cells where the line is on the pass's branch,
+        // as today's cs; the others are not final.  Local: every cell is, mu per d)
+        bool okv[4] = {true, true, true, true};
+        bool all = true;
+        if (glob) {
+          const bool win = inw || (ty == 3);
+          for (int e = 0; e < G.st.n; ++e) {
+            const int kk = G.st.k[e], jj = G.st.j[e];
+            const Real me = G.nv[0]*cr(m,kk,jj,0) + G.nv[1]*cr(m,kk,jj,1) +
+                            G.nv[2]*cr(m,kk,jj,2);
+            okv[e] = (win == ScInward(me));
+            all = all && okv[e];
+          }
+        }
         Real ivu = 0.0;
-        for (int e = 0; e < G.st.n; ++e) {ivu += G.st.w[e]*iq[e];}
+        if (all) {
+          for (int e = 0; e < G.st.n; ++e) {ivu += G.st.w[e]*iq[e];}
+        } else {
+          ivu = ScUpwindI(acc, fI, okv, false);
+        }
         auto lin = [&](const int v) {
           Real sm = 0.0;
           for (int e = 0; e < G.st.n; ++e) {sm += G.st.w[e]*fC(v, G.st.k[e], G.st.j[e], iu);}
           return exp(sm);
         };
         const Real chu = lin(0), su = lin(1);
-        const bool okv[4] = {true, true, true, true};
         const int iu2 = 2*iu - i;
         const int iuu = (ty == 1 && iu2 >= is && iu2 <= ie) ? iu2 : iu;
         const int id2 = 2*i - iu;
