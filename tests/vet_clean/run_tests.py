@@ -4071,6 +4071,32 @@ def t_star_face_light(c):
     return out
 
 
+def t_star_book_prod(c):
+    """what m35mms does that the geo tests do not, with the --keys (the books on): the
+    star deck (a moving gas's Doppler, a ray cut above shell 0) on 4 MeshBlocks across
+    (x2, x3 halves: blocks smaller than the rays' band, the raw band) for 4 steps, on
+    1 and 2 ranks, and 2 + 2 steps with a restart.  finite: no NaN; fill: the books'
+    volume factors' range in the log within (0.3, 3) (1 if the books are off); ranks,
+    restart: the largest difference of the dumps (bitwise: 0)"""
+    o = {'time/nlim': 4, 'meshblock/nx2': 4, 'meshblock/nx3': 4, 'output2/dcycle': 4}
+    a = star_run(c, 'one', o)
+    b = star_run(c, 'two', o, ranks=2)
+    h = star_run(c, 'half', dict(o, **{'time/nlim': 2, 'output9/file_type': 'rst',
+                                       'output9/dcycle': 2}))
+    r = star_run(c, 'restart', {'time/nlim': 4, 'output9/dcycle': 1000},
+                 restart=os.path.abspath(vett.glob_rst(h)[-1]))
+    e = vett.last_bin(a, 'vet')['vet_e']
+    lo, hi = 1.0, 1.0
+    for d in (a, b, h):
+        m = re.findall(r'ray_book_local: the rays fill (\S+) to (\S+) of',
+                       open(os.path.join(d, 'run.log')).read())
+        for x, y in m:
+            lo, hi = min(lo, float(x)), max(hi, float(y))
+    return {'finite': bool(np.all(np.isfinite(e))), 'fill_lo': lo, 'fill_hi': hi,
+            'ranks': vett.compare_dirs(a, b)[1],
+            'restart': vett.compare_dirs(a, r, last_only=True)[1]}
+
+
 def t_star_layer(c, g='sp'):
     """the balanced start (newton at the anchor, the run's own reference force and wall
     ghosts, one round of star_ic_equil on sp) with the damping layer, the star at rest:
@@ -4928,7 +4954,8 @@ TESTS = [  # name, function, in --quick
         ('exact', geotests.exact), ('wall', geotests.wall), ('bits', geotests.bits),
         ('ranks', geotests.ranks)) for g in ('cart', 'sp', 'spf', 'cs')
     if (n, g) != ('exact', 'cart')
-] + [('star_face_light', t_star_face_light, True)] + [
+] + [('star_face_light', t_star_face_light, True),
+     ('star_book_prod', t_star_book_prod, True)] + [
     ('star_layer_' + g, functools.partial(t_star_layer, g=g), False)
     for g in ('sp', 'cs')]
 

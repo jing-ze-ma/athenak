@@ -2101,6 +2101,16 @@
    "blocks_x1": 0.0
   }
  },
+ "star_book_prod": {
+  "_about": "the star deck as m35mms runs it (Doppler, a ray cut, blocks smaller than the band) with the --keys: finite, the books' fill in range, 1 against 2 ranks and a restart bitwise",
+  "equal": {
+   "finite": true,
+   "ranks": 0.0,
+   "restart": 0.0
+  },
+  "min": {"fill_lo": 0.3},
+  "max": {"fill_hi": 3.0}
+ },
  "geo_book_sp": {
   "_about": "ray_book on sp, bitwise: MeshBlocks along x2, x3, smaller than the band, a restart, 4 ranks",
   "equal": {
