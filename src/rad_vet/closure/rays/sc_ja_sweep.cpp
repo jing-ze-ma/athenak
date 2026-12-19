@@ -188,9 +188,154 @@ struct ScJaSolve {
     return (mu < 0.0) ? log((rf - rf*muf)/(r - r*mu)) : log((r + r*mu)/(rf + rf*muf));
   }
 
+  // ray_jiang_foot = cell (a4ef's T foot): the back ray from the cell's centre to the cell's
+  // own boundary (its radial faces, theta cones, phi half planes; the column at phi = 0:
+  // phi-free), the light there trilinear in the 8 centres around it (radius-linear between
+  // shells), the segment wholly in the cell with its own chi + A, S chi/(chi + A).  The own
+  // shell's light is the previous sweep's (lag, copied before the launch; the band's
+  // remote copies the last exchange's), the upwind shell's final, the downwind shell's not
+  // yet swept (the previous sweep's).  At the mesh's inner face the face light, at the top
+  // the bath (0 in vacuum)
+  bool fc = false;
+  DvceArray4D<Real> lag;   // (m, k - wb, j - wb, d - d0): shell si's pass before the launch
+
+  // the back ray's length to the cell's boundary, from x = r (st, 0, ct) along -u
+  KOKKOS_INLINE_FUNCTION
+  Real CellS(const int m, const int i, const int j, const Real u[3]) const {
+    const Real st = tg(m,0,j-wb,0), ct = tg(m,0,j-wb,1), r = x1v(m,i);
+    const Real x[3] = {r*st, 0.0, r*ct};
+    const Real xu = x[0]*u[0] + x[2]*u[2], x2 = r*r, eps = 1.0e-12*r;
+    Real best = 1.0e300;
+    auto take = [&](const Real s, const bool ok) {
+      if (ok && s > eps && s < best) {best = s;}
+    };
+    for (int f = 0; f < 2; ++f) {   // (the spheres)
+      const Real rf = x1f(m,i+f), disc = xu*xu - x2 + rf*rf;
+      if (disc >= 0.0) {
+        const Real sq = sqrt(disc);
+        take(xu - sq, true);
+        take(xu + sq, true);
+      }
+    }
+    const Real h3 = 0.5*lg.Dx3(sz, m);
+    for (int f = -1; f <= 1; f += 2) {   // (the phi half planes)
+      const Real pf = f*h3, nvx = -sin(pf), nvy = cos(pf);
+      const Real un = u[0]*nvx + u[1]*nvy;
+      if (un != 0.0) {
+        const Real s = (x[0]*nvx)/un;
+        const Real px = x[0] - s*u[0], py = -s*u[1];
+        take(s, px*cos(pf) + py*sin(pf) > 0.0);
+      }
+    }
+    const Real th = lg.Th(sz, m, j, wb), h2 = 0.5*lg.Dx2(sz, m);
+    for (int f = -1; f <= 1; f += 2) {   // (the theta cones)
+      const Real c = cos(th + f*h2), uz = u[2], z = x[2];
+      if (fabs(c) < 1.0e-12) {
+        if (uz != 0.0) {take(z/uz, true);}
+        continue;
+      }
+      const Real a2 = uz*uz - c*c, b2 = -2.0*z*uz + 2.0*c*c*xu, c2q = z*z - c*c*x2;
+      const Real disc = b2*b2 - 4.0*a2*c2q;
+      if (disc < 0.0 || fabs(a2) < 1.0e-300) {continue;}
+      const Real sq = sqrt(disc);
+      for (int g = -1; g <= 1; g += 2) {
+        const Real s = (-b2 + g*sq)/(2.0*a2), pz = z - s*uz;
+        take(s, (pz > 0.0) == (c > 0.0));
+      }
+    }
+    return best;
+  }
+
+  // the own shell's lagged light of direction d at band cell (kk, jj)
+  KOKKOS_INLINE_FUNCTION
+  Real Lag(const int m, const int d, const int kk, const int jj, const int i) const {
+    if (kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2) {
+      return lag(m, kk - wb, jj - wb, d - d0);
+    }
+    const ScOvAt a = rd.bd(m, kk, jj);
+    return a.sent ? vi(m, d, kk, jj, i) : lag(a.b, a.k - wb, a.j - wb, d - d0);
+  }
+
+  KOKKOS_INLINE_FUNCTION
+  void BodyCell(const int d, const int j, const int k, const int m, const int i,
+                const int l, const int c) const {
+    const Real mu = dir(d,0), mt = dir(d,1), mp = dir(d,2);
+    const Real st = tg(m,k-wb,j-wb,0), ct = tg(m,k-wb,j-wb,1);
+    const Real sp = tg(m,k-wb,j-wb,2), cp = tg(m,k-wb,j-wb,3);
+    Real nx, ny, nz;
+    ScLocCart(mu, mt, mp, st, ct, sp, cp, nx, ny, nz);
+    int rr = 0;
+    while (rr < 15 && off[rr + 1] <= d) {++rr;}
+    const Real r = x1v(m,i), cot = ct/st;
+    const Real gc = ScGam(bv, dop, m, k + bko, j + bjo, i, nx, ny, nz);
+    const Real gs = 1.0/SQR(SQR(gc));
+    const Real ch0 = exp(cs(m,0,k,j,i))*gc, s0 = exp(cs(m,1,k,j,i))*gs;
+    // the foot (column phi = 0)
+    const Real st0 = tg(m,0,j-wb,0), ct0 = tg(m,0,j-wb,1);
+    const Real u[3] = {mu*st0 + mt*ct0, mp, mu*ct0 - mt*st0};
+    const Real ds = CellS(m, i, j, u);
+    const Real px = r*st0 - ds*u[0], py = -ds*u[1], pz = r*ct0 - ds*u[2];
+    const Real rp = sqrt(px*px + py*py + pz*pz);
+    const Real thp = acos(fmin(fmax(pz/rp, -1.0), 1.0)), php = atan2(py, px);
+    const int sj = lg.Sj(m, wb);
+    const Real fj = (j + sj) + (thp - lg.Th(sz, m, j, wb))/lg.Dx2(sz, m);
+    const Real fk = php/lg.Dx3(sz, m);
+    int j0 = static_cast<int>(floor(fj)) - sj, k0 = k + static_cast<int>(floor(fk));
+    Real uj = fj - floor(fj), uk = fk - floor(fk);
+    if (j0 < 0) {j0 = 0; uj = 0.0;}
+    if (j0 > c2 - 2) {j0 = c2 - 2; uj = 1.0;}
+    if (k0 < 0) {k0 = 0; uk = 0.0;}
+    if (k0 > c3 - 2) {k0 = c3 - 2; uk = 1.0;}
+    const ScSt4 st4{k0, k0 + 1, j0, j0 + 1, uj, uk};
+    const int lc = Lc(m);
+    // the other layer: below (rp < r) or above; t its weight
+    const bool lo = (rp < r);
+    // (below the pass's first shell, the mesh's inner face or the ray cut: the face)
+    const bool face = lo ? (l == lc) : (l == n1 - 1 && (xf(m) & 2));
+    const int so = lo ? (i - 1) : (i + 1);
+    Real ro = face ? x1f(m, lo ? i : (i + 1)) : x1v(m,so);
+    // (an outward ray above the top's centre: the own layer only)
+    const bool own = (!lo && face && !inw);
+    const Real t = own ? 0.0 : fmin(fmax((rp - r)/(ro - r), 0.0), 1.0);
+    const Real io = st4.Interp([&](const int kk, const int jj) {return Lag(m, d, kk, jj, i);});
+    Real iother = 0.0;
+    if (t > 0.0) {
+      if (face && lo) {   // (the inner face's light, ScInnerFace's)
+        const Real zr = r*fabs(mu), p2 = fmax(r*r - zr*zr, 0.0);
+        ScLabMemo lab;
+        auto fC = [&](const int v, const int kk, const int jj, const int ii) -> Real {
+          return lab(cs, dop, v, m, kk, jj, ii, nx, ny, nz);
+        };
+        ScInnerFace(st4, fC, i, emi, iemit, x1f(m,i), x1v(m,i), x1v(m,i+1), p2, ch0, ds,
+                    s0, -1.0, 0.0, &iother, emi ? nullptr : &cnt(3));
+      } else if (face) {
+        iother = tbh ? itop : 0.0;
+      } else {
+        int c3s;
+        const int64_t b = vi.Base(m, so, c3s);
+        iother = st4.Interp([&](const int kk, const int jj) -> Real {
+          const bool act = (kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2);
+          return act ? vi.d(b + d + static_cast<int64_t>(n)*(kk + static_cast<int64_t>(c3s)*jj))
+                     : Bnd(m, d, kk, jj, so);
+        });
+      }
+    }
+    const Real ifo = (1.0 - t)*io + t*iother;
+    const Real A = rec.Loss(d, rr, 1.0/r, cot);
+    const Real ce = ch0 + A, se = s0*(ch0/ce), tau = ce*ds;
+    const Real ex = exp(-tau);
+    const Real omx = (tau > 1.0e-6) ? (1.0 - ex) : tau*(1.0 - 0.5*tau);
+    vi(m,d,k,j,i) = ifo*ex + se*omx;
+    X(0,c) = (tau > 1.0e-6) ? ds*omx/tau : ds*(1.0 - 0.5*tau);
+    X(1,c) = tdk.Tl(ce, ds);
+    X(2,c) = s0;
+    X(3,c) = 1.0/r;
+  }
+
   KOKKOS_INLINE_FUNCTION
   void Body(const int d, const int j, const int k, const int m, const int i, const int l,
             const int c) const {
+    if (fc) {BodyCell(d, j, k, m, i, l, c); return;}
     const Real mu = dir(d,0), mt = dir(d,1), mp = dir(d,2);
     const Real st = tg(m,k-wb,j-wb,0), ct = tg(m,k-wb,j-wb,1);
     const Real sp = tg(m,k-wb,j-wb,2), cp = tg(m,k-wb,j-wb,3);
@@ -546,9 +691,24 @@ void RadiationVet::ScJaShell(const bool inw, const int i, const int l, const int
   s.emi = VetBcEmit() && (vray_icut == 0) && ibc_x1min != VET_IBC_REFLECT;
   s.tbh = (ibc_x1max == VET_IBC_MARSHAK) && (iebath_x1max != 0.0);
   s.dop = cln_feedback && vray_bf.extent_int(0) > 0;
-  s.xp = (vgd_ja_ang == 1);
+  s.xp = (vgd_ja_ang == 1) && !s.fc;
   s.lin = vgd_ja_lin && !s.xp;
   s.fl = (vgd_ja_foot == 0);
+  s.fc = (vgd_ja_foot == 2);
+  if (s.fc) {
+    // (the own shell's pass as the previous sweep left it: the lateral reads' lag)
+    if (vgd_ja_lag.extent_int(0) != nmb0) {
+      vgd_ja_lag = DvceArray4D<Real>("vet_ja_lag", nmb0, nx3, nx2, 63);
+    }
+    auto lg_ = vgd_ja_lag;
+    auto vi_ = vgd_i;
+    const int wb = vgd_w, d0 = inw ? 63 : 0;
+    par_for("vet_ja_lag", vgd_cur, 0, nmb0 - 1, 0, nx3 - 1, 0, nx2 - 1, 0, 62,
+    KOKKOS_LAMBDA(const int m, const int kq, const int jq, const int dd) {
+      lg_(m,kq,jq,dd) = vi_(m,d0 + dd,kq + wb,jq + wb,i);
+    });
+    s.lag = vgd_ja_lag;
+  }
   s.lev = (vgd_nb1 > 1);
   if (s.lev && !lev) {ScFatal("ray_jiang: several MeshBlocks along x1 need the level");}
   s.mo0 = lev ? vgd_loc_lvo[lv] : 0;

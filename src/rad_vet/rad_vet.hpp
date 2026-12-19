@@ -1161,7 +1161,8 @@ class RadiationVet {
   // the chain's start); per direction the next ring toward mu = -1's overlapping psi cells
   // (oi, ow; -1 unused).  Loss per length A_d = amu/r + g |cot theta|/r
   bool vgd_ja = false;
-  int vgd_ja_foot = 0;      // ray_jiang_foot: 0 line (the straight chord), 1 rhumb
+  int vgd_ja_foot = 0;      // ray_jiang_foot: 0 line (the straight chord), 1 rhumb, 2 cell
+  DvceArray4D<Real> vgd_ja_lag;   // (foot = cell: the own shell before the launch)
   int vgd_ja_ang = 0;       // ray_jiang_ang: 0 imp (pass B, implicit in the cell), 1 exp (at the foot)
   bool vgd_ja_lin = true;   // ray_jiang_lin: the gain linear along the path (Qf at the foot)
   DvceArray2D<Real> vgd_ja_x;

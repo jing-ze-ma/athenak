@@ -385,8 +385,15 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       // or the rhumb line (constant local heading; every foot on the upwind shell)
       if (vgd_ja && pin->DoesParameterExist("rad_vet","ray_jiang_foot")) {
         const std::string ft = pin->GetString("rad_vet","ray_jiang_foot");
-        if (ft != "line" && ft != "rhumb") {bad0 += " ray_jiang_foot line or rhumb;";}
-        vgd_ja_foot = (ft == "rhumb") ? 1 : 0;
+        if (ft != "line" && ft != "rhumb" && ft != "cell") {
+          bad0 += " ray_jiang_foot line, rhumb or cell;";
+        }
+        vgd_ja_foot = (ft == "rhumb") ? 1 : ((ft == "cell") ? 2 : 0);
+      }
+      // (foot = cell: the own shell's lateral light lagged by a sweep, the band kept between
+      // sweeps: not with ray_local_ring's compact slots; implicit angular step, no lin)
+      if (vgd_ja && vgd_ja_foot == 2 && vgd_loc_ring) {
+        bad0 += " ray_jiang_foot = cell without ray_local_ring;";
       }
       // ray_jiang_ang = imp | exp (read only when named, imp): the angular exchange
       // implicit in the cell (pass B, the chain in increasing mu) or explicit along the
