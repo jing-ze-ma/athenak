@@ -636,7 +636,7 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
                  dir_, mbsize, lg_, cx1v, cx1f, sth_, pol_, thn_, c2w_, imir_, xr_, slbc_,
                  mkf);
         });
-        for (int t = 0; vgd_ov != nullptr && t < 2; ++t) {   // (before, turned)
+        for (int t = 0; vgd_ov != nullptr && !vgd_jlx && t < 2; ++t) {   // (before, turned)
           if ((t ? ir : (inwr ? ir + 1 : ir - 1)) == i) {
             ScOvMark(pr, t, ir, stamp, ws, s);
           }
