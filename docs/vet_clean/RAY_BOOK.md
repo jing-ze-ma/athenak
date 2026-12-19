@@ -59,6 +59,34 @@ so that given and taken light meet in the same cell. The readers' stems walk.
 - `ray_book_rest`: half ranges above 1 are held to 1 and the rest is a known flux.
 - `ray_book_face_stress` (default off, NOT for use): the face momentum flux from the books instead of `RayFaceSums`; accuracy fails uniform_F (geo_exact_sp 0.059 against 0.0089) until face coverage is exact (afb9's exact-crossing walk). Only with books in every shell (no live `ray_book_hybrid` switch).
 
+## 4b. Foot, exact crossings, wall factor (12-18, sp, CPU gates on obs, books on)
+
+All keys are read only when named and off by default.
+
+- `ray_book_foot`: a reader walks its own line from the upwind centre sphere. Its rank bug is fixed: a turned reader's donor whose own stem does not turn now gives the centre light on every rank (geo_book_sp ranks 0). Its turned-share bug is fixed too: a reader with turned shares walks the whole ray's light. Uniform end shells J-1 -0.0047/+0.0058 -> +0.0010/+0.0015; star_face_light dF_on 0.011 -> 0.0077 (H200).
+- `ray_book_exact`: the line's own crossings of the theta cones and phi half planes. Coverage is unchanged to 0.1 %, because the linear staircase was already exact.
+- Face coverage in a uniform field, one-sided booked/exact - 1, x2 / x3:
+
+| variant | x2 | x3 |
+|---|---|---|
+| foot | +26 % | +31 % |
+| + `ray_book_net` | +8 % | +12 % |
+| + `ray_book_foot_source` | -1 % | -16 % |
+
+  - The excess comes from the shares' way from the donor cell to the foot. The lines' own deficit (round(|s|) crossings) is -4 / -20 %.
+  - `ray_book_net`: each side crossed both ways by a share and its line books the net once.
+  - `ray_book_foot_source`: shares are taken at the foot as BKS_S. Not for use on sp: the feet of a direction land unevenly, so uniform_E 0.0117 -> 0.0415.
+- `ray_book_wall_scale=false`: no ScBkWall factor; the wall map's excess or loss stays the cells' source BKS_S.
+  - Each direction's light at the theta-seam rows: off by 24 % (foot) / 38 % (no foot) with the factor, 0.7 / 0.8 % without.
+  - geo_wall_sp passes (0.955, both).
+  - uniform_J 0.0083 -> 0.0042.
+  - With foot: E_vac 0.054 -> 0.043 (passes).
+  - geo_clump_sp passes.
+- `ray_book_wall=1` (Sinkhorn shares) is broken: uniform_E 0.115, and 309 with foot.
+- Still failing:
+  - geo_exact_sp uniform_E about 0.011. E-J drifts with steps (max |I_d - 1| 0.006 after 1 step, 0.011 after 40).
+  - geo_shadow_spw lateral 1.4-1.7, the rays' per-shell re-interpolation.
+
 ## 5. Next: several MeshBlocks along x1 and 2:1 layers (bsg) - design, not built
 
 **Blocks along x1.** A level's first shell reads its donors from the x1 ghost shell, which `ScX1Hand` /
