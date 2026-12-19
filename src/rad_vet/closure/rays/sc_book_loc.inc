@@ -162,6 +162,7 @@ struct ScBkLocR {
   DvceArray1D<int> toff, tcnt;
   Kokkos::View<double*, DevMemSpace> tu;
   Kokkos::View<int8_t*, DevMemSpace> tw;
+  Kokkos::View<int8_t*, DevMemSpace> tl;   // (ray_book_local_tlab: empty off)
   // ray_book_local_diag: (2 t, 2 t + 1) min, max of the light at the start by kind t (0
   // top, 1 typ 1, 2 inner face, 3 turned) and (8, 9) of the reader's light at the end
   bool dbg = false;
@@ -414,12 +415,15 @@ struct ScBkLocR {
       bool ok;
       if (trec) {
         ScBkLRec rc;
-        if (tmode == 2) {rc.u = &tu(toff(te)); rc.w = &tw(toff(te));}
+        if (tmode == 2) {
+          rc.u = &tu(toff(te)); rc.w = &tw(toff(te));
+          if (tl.extent(0) > 0) {rc.l = &tl(toff(te));}
+        }
         ok = ScBkLWalk(add, gas, C, p0, nr, U, wap, ii, kk, jj, a, vd, &rc);
         if (tmode == 1) {tcnt(te) = rc.n;}
       } else if (tmode == 3) {
         ok = ScBkLWalkT(add, gas, C, p0, nr, wap, ii, kk, jj, a, vd, tu, tw, toff(te),
-                        toff(te + 1));
+                        toff(te + 1), (tl.extent(0) > 0) ? tl.data() : nullptr);
       } else {
         ok = ScBkLWalk(add, gas, C, p0, nr, U, wap, ii, kk, jj, a, vd);
       }
@@ -478,6 +482,7 @@ struct ScBkLocW {
   DvceArray1D<int> gst, gnp, toff;
   Kokkos::View<double*, DevMemSpace> tu;
   Kokkos::View<int8_t*, DevMemSpace> tw;
+  Kokkos::View<int8_t*, DevMemSpace> tl;   // (ray_book_local_tlab: empty off)
   DvceArray4D<Real> vdf;
   ScBkLDirs dirs;
   decltype(RadiationVet::vgd_trig) tg;
@@ -536,7 +541,8 @@ struct ScBkLocW {
         vd.jw = (gw(2*tr)*gU(2*tr) + gw(2*tr + 1)*gU(2*tr + 1))/U;
       }
       const bool ok = ScBkLWalkT(add, gas, C, p0, nr, ap*wpt, ii, kk, jj, a, vd, tu, tw,
-                                 toff(te), toff(te + 1));
+                                 toff(te), toff(te + 1),
+                                 (tl.extent(0) > 0) ? tl.data() : nullptr);
       if (!ok || ii != i || kk != k || jj != j) {Kokkos::atomic_add(&wf(), 1);}
       return wpt*a;
     };
@@ -747,6 +753,7 @@ void RadiationVet::ScBkLocBegin() {
       vgd_bkgeo.clear();
       vgd_bktu.clear();
       vgd_bktw.clear();
+      vgd_bktl.clear();
       vgd_bktn = 0;
       RV_REALLOC(B.vk, n1 + 2*ng);
       auto vh = Kokkos::create_mirror_view(B.vk);
@@ -779,6 +786,7 @@ void RadiationVet::ScBkLocBegin() {
     vgd_bkgeo.clear();
     vgd_bktu.clear();
     vgd_bktw.clear();
+    vgd_bktl.clear();
     vgd_bktn = 0;
     // one kind of shell per shell: vf (shell - is, block, band cell)
     RV_REALLOC(B.vk, n1 + 2*ng);
@@ -1052,6 +1060,7 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
       vgd_bkto.resize(q + 1);
       vgd_bktu.resize(q + 1);
       vgd_bktw.resize(q + 1);
+      vgd_bktl.resize(q + 1);
     }
     if (!vgd_bkto[q].is_allocated()) {
       const int ne = nmb*indcs.nx2*R.s.nd*2, nr = nmb*indcs.nx2*R.s.nd;
@@ -1075,6 +1084,10 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
       Q.toff = off;
       Q.tu = Kokkos::View<double*, DevMemSpace>("vet_bkl_tu", std::max(tot, 1));
       Q.tw = Kokkos::View<int8_t*, DevMemSpace>("vet_bkl_tw", std::max(tot, 1));
+      if (vgd_bktlab) {   // (ray_book_local_tlab: each piece's label, recorded)
+        if (vgd_n > 127) {ScFatal("ray_book_local_tlab: at most 127 directions");}
+        Q.tl = Kokkos::View<int8_t*, DevMemSpace>("vet_bkl_tl", std::max(tot, 1));
+      }
       if (vgd_bksplit) {   // (and each part's geometry for the walk kernel)
         Q.gU = DvceArray1D<Real>("vet_bkl_gU", ne);
         Q.gw = DvceArray1D<Real>("vet_bkl_gw", ne);
@@ -1088,6 +1101,7 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
       vgd_bkto[q] = off;
       vgd_bktu[q] = Q.tu;
       vgd_bktw[q] = Q.tw;
+      vgd_bktl[q] = Q.tl;
       vgd_bktn += tot;
       if (vgd_bksplit) {
         if (static_cast<int>(vgd_bkgeo.size()) <= q) {vgd_bkgeo.resize(q + 1);}
@@ -1100,6 +1114,7 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
     R.toff = vgd_bkto[q];
     R.tu = vgd_bktu[q];
     R.tw = vgd_bktw[q];
+    R.tl = vgd_bktl[q];
     if (vgd_bksplit) {
       // ray_book_local_split: the feet kernel (shares booked, the parts' start light in
       // fa), then the walk kernel (ScBkLocW)
@@ -1121,7 +1136,7 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
       W.gnp = gt.gnp;
       W.fa = vgd_bkfa;
       W.jo = vgd_bkjo;
-      W.toff = R.toff, W.tu = R.tu, W.tw = R.tw;
+      W.toff = R.toff, W.tu = R.tu, W.tw = R.tw, W.tl = R.tl;
       W.vdf = R.vdf;
       W.dirs = R.dirs;
       W.tg = R.s.tg;

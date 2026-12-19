@@ -320,6 +320,13 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       if (pin->DoesParameterExist("rad_vet","ray_book_local_table")) {
         vgd_bktab = pin->GetBoolean("rad_vet","ray_book_local_table");
       }
+      // ray_book_local_tlab (read only when named, false; with ray_book_local_table): each
+      // piece's direction label recorded in the walk table (ScBkLLab once per table, not
+      // per walk; the same labels, the same bits)
+      if (pin->DoesParameterExist("rad_vet","ray_book_local_tlab")) {
+        vgd_bktlab = pin->GetBoolean("rad_vet","ray_book_local_tlab");
+        if (vgd_bktlab && !vgd_bktab) {bad0 += " ray_book_local_tlab with ray_book_local_table;";}
+      }
       if (pin->DoesParameterExist("rad_vet","ray_book_local_split")) {
         vgd_bksplit = pin->GetBoolean("rad_vet","ray_book_local_split");
         if (vgd_bksplit && !vgd_bktab) {bad0 += " ray_book_local_split with ray_book_local_table;";}

@@ -133,19 +133,37 @@ Real ScBkLS(const ScBkLCells &C, const int s, const Real x, const Real sc, const
 //! the cell the light leaves (weight ap).  On return a is the light at the end and
 //! (ii, kk, jj) the end cell.  false: the line left the two shells or the band, or more
 //! than kMax pieces (nothing more booked)
+//! a piece's direction label in its cell's frame (the reader's column at phi = 0)
+KOKKOS_INLINE_FUNCTION
+int ScBkLLab(const ScBkLDirs &dr, const ScBkLCells &C, const Real n[3], const int kk,
+             const int jj) {
+  const Real th = C.Th(jj), ph = (kk - C.k)*C.dx3;
+  const Real st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
+  const Real mr = n[0]*st*cp + n[1]*st*sp + n[2]*ct;
+  const Real mt = n[0]*ct*cp + n[1]*ct*sp - n[2]*st, mp = -n[0]*sp + n[1]*cp;
+  return dr.Lab(mr, mt, mp);
+}
+
 //! ray_book_local_table: a walk's pieces, recorded (the end of each piece and the side
 //! the line crosses there: 0 .. 5 as BKS_X1 + w, 6 the centre sphere, -1 the end, -2 the
 //! walk failed) and read back (ScBkLWalkT: the same numbers, so the same bits)
 struct ScBkLNoRec {
   KOKKOS_INLINE_FUNCTION void operator()(const Real, const int) const {}
+  KOKKOS_INLINE_FUNCTION void L(const ScBkLDirs &, const ScBkLCells &, const Real *,
+                                const int, const int) const {}
 };
 struct ScBkLRec {
   double *u = nullptr;
   int8_t *w = nullptr;
   int n = 0;
+  int8_t *l = nullptr;   // (ray_book_local_tlab: each piece's label, ScBkLLab)
   KOKKOS_INLINE_FUNCTION void operator()(const Real ub, const int ww) {
     if (u != nullptr) {u[n] = ub; w[n] = static_cast<int8_t>(ww);}
     ++n;
+  }
+  KOKKOS_INLINE_FUNCTION void L(const ScBkLDirs &dr, const ScBkLCells &C, const Real *nv,
+                                const int kk, const int jj) {
+    if (l != nullptr) {l[n - 1] = static_cast<int8_t>(ScBkLLab(dr, C, nv, kk, jj));}
   }
 };
 
@@ -214,7 +232,7 @@ bool ScBkLWalk(const AD &add, const ScBkLGas &gas, const ScBkLCells &C, const Re
       ub = x;
       w = f;
     }
-    if (rec != nullptr) {(*rec)(ub, w);}
+    if (rec != nullptr) {(*rec)(ub, w); rec->L(vd.dr, C, n, kk, jj);}
     // the piece [u, ub] in the cell
     const int q = C.O(s) + C.ix(kk, jj);
     Real chi, sc, sl, sh;
@@ -232,11 +250,7 @@ bool ScBkLWalk(const AD &add, const ScBkLGas &gas, const ScBkLCells &C, const Re
         // (ray_book_local_jown: a piece outside its reader's own shell books no J)
       } else if (vd.Lab()) {
         // (the piece's label in its cell's frame: the reader's column at phi = 0)
-        const Real th = C.Th(jj), ph = (kk - C.k)*C.dx3;
-        const Real st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
-        const Real mr = n[0]*st*cp + n[1]*st*sp + n[2]*ct;
-        const Real mt = n[0]*ct*cp + n[1]*ct*sp - n[2]*st, mp = -n[0]*sp + n[1]*cp;
-        const int lb = (vd.lab >= 0) ? vd.lab : vd.dr.Lab(mr, mt, mp);
+        const int lb = (vd.lab >= 0) ? vd.lab : ScBkLLab(vd.dr, C, n, kk, jj);
         if (vd.d0 >= 0) {
           if (lb >= vd.d0 && lb < vd.d0 + BKS_N) {add(q, lb - vd.d0, amt*vd.jw);}
         } else {
@@ -265,7 +279,8 @@ template <class AD, class UV, class WV>
 KOKKOS_INLINE_FUNCTION
 bool ScBkLWalkT(const AD &add, const ScBkLGas &gas, const ScBkLCells &C, const Real p[3],
                 const Real n[3], const Real ap, int &ii, int &kk, int &jj, Real &a,
-                const ScBkLVd &vd, const UV &uv, const WV &wv, const int e0, const int e1) {
+                const ScBkLVd &vd, const UV &uv, const WV &wv, const int e0, const int e1,
+                const int8_t *tl = nullptr) {
   const Real pn = p[0]*n[0] + p[1]*n[1] + p[2]*n[2];
   const Real pp = p[0]*p[0] + p[1]*p[1] + p[2]*p[2];
   Real u = 0.0;
@@ -293,11 +308,10 @@ bool ScBkLWalkT(const AD &add, const ScBkLGas &gas, const ScBkLCells &C, const R
         // (ray_book_local_jown: a piece outside its reader's own shell books no J)
       } else if (vd.Lab()) {
         // (the piece's label in its cell's frame: the reader's column at phi = 0)
-        const Real th = C.Th(jj), ph = (kk - C.k)*C.dx3;
-        const Real st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
-        const Real mr = n[0]*st*cp + n[1]*st*sp + n[2]*ct;
-        const Real mt = n[0]*ct*cp + n[1]*ct*sp - n[2]*st, mp = -n[0]*sp + n[1]*cp;
-        const int lb = (vd.lab >= 0) ? vd.lab : vd.dr.Lab(mr, mt, mp);
+        // (ray_book_local_tlab: the label the table recorded, ScBkLLab's same value)
+        const int lb = (vd.lab >= 0) ? vd.lab
+                     : ((tl != nullptr) ? static_cast<int>(tl[e])
+                                        : ScBkLLab(vd.dr, C, n, kk, jj));
         if (vd.d0 >= 0) {
           if (lb >= vd.d0 && lb < vd.d0 + BKS_N) {add(q, lb - vd.d0, amt*vd.jw);}
         } else {

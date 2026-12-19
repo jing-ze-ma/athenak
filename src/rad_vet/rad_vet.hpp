@@ -1158,6 +1158,8 @@ class RadiationVet {
   std::vector<DvceArray1D<int>> vgd_bkto;
   std::vector<Kokkos::View<double*, DevMemSpace>> vgd_bktu;
   std::vector<Kokkos::View<int8_t*, DevMemSpace>> vgd_bktw;
+  std::vector<Kokkos::View<int8_t*, DevMemSpace>> vgd_bktl;   // (ray_book_local_tlab)
+  bool vgd_bktlab = false;   // ray_book_local_tlab
   int64_t vgd_bktn = 0;
   // ray_book_local_split (read only when named, false; with ray_book_local_table): the
   // readers as a feet kernel and a walk kernel (same bits); their tables and buffer
