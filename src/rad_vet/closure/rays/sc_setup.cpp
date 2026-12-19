@@ -710,7 +710,8 @@ void RadiationVet::ScInit() {
     // vet_gd_band_ring: only where every band value the sweep reads comes from this
     // sweep's exact-list (cs: compact; vgd_raw: own) exchange and some block has a
     // remote side; without the cs compact lists the rays keep the ragged band
-    if (vgd_csg && vgd_hcomp == 0 && vgd_nb1 == 1) {
+    // (ray_local: the dense band is its own, every direction: ScCsSweepLoc)
+    if (vgd_csg && vgd_hcomp == 0 && vgd_nb1 == 1 && !vgd_loc) {
       ScFatal("vet_gd_halo_compact = 0 on the cubed sphere with the clean sc rays (no "
               "compact lists, no band ring: the full band); name vet_gd_halo_compact "
               "= 2");
