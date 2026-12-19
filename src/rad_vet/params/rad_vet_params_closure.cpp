@@ -196,6 +196,12 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         pin->GetBoolean("rad_vet","ray_jiang_lean_g")) {
       vgd_jlx_mu |= 2;
     }
+    // ray_jiang_lean_lb (read only when named, 1): 0, the lean vet_foot_shell without
+    // today's launch bound (128 x 6 on Hopper; bit 4 of vgd_jlx_mu); the same arithmetic
+    if (vgd_jlx && pin->DoesParameterExist("rad_vet","ray_jiang_lean_lb") &&
+        pin->GetInteger("rad_vet","ray_jiang_lean_lb") == 0) {
+      vgd_jlx_mu |= 4;
+    }
     // ray_local_jout (read only when named, false; output only): the rays' raw J, K, H
     // into vet_cell, as the Cartesian slab's, for the vet_vsc output (local or not)
     if (vgd_on && pin->DoesParameterExist("rad_vet","ray_local_jout")) {

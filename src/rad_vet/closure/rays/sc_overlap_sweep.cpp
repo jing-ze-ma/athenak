@@ -224,7 +224,9 @@ struct ScOvSolve {
     // (ray_slope: the own cell's step of S toward the next shell, vet_foot_plane)
     const Real d0 = (spe == 4 && g.typ == 1) ? s0*o(a,ray.inw ? 6 : 7) : 0.0;
     // (no corner rule here: vim = 0)
-    const Real iv = jl ? ScSegFinish(st, fIm, fIm, fC, nullptr, g.iu, k, j, i,
+    // (vim 0: ScSegFinish reads no corner light, only fo and ivg; today's fI keeps the
+    // mixed reads' code out of it)
+    const Real iv = jl ? ScSegFinish(st, fI, fI, fC, nullptr, g.iu, k, j, i,
                                      fo, ivg, chu, su, ch0, s0, g.ds, g.dso,
                                      true, spe, g.typ, 1, 0, g.p2, rf, g.zr, 0, g.iu, i,
                                      nullptr, wk, d0)
@@ -329,7 +331,13 @@ void RadiationVet::ScOvGeo() {
 
 // vet_foot_shell's launch (today's bounds)
 template <class S>
-void ScOvLaunch(const S &s, const DevExeSpace &ex, const int c0, const int c1) {
+void ScOvLaunch(const S &s, const DevExeSpace &ex, const int c0, const int c1,
+                const bool plain = false) {
+  // (ray_jiang_lean_lb 0: the lean kernel without today's register cap, its own spills)
+  if (plain) {
+    Kokkos::parallel_for("vet_foot_shell", ScShellPol(ex, c0, c1), s);
+    return;
+  }
 #if defined(KOKKOS_ENABLE_CUDA) && !defined(ATHENA_LB_SCOV) && \
     defined(KOKKOS_ARCH_HOPPER90)
 #define ATHENA_LB_SCOV 6   // (H200 c261: -3.7 % s/cycle, bitwise; other archs unmeasured)
@@ -417,7 +425,7 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe) {
   const int c0 = vgd_shlv[pp][lv], c1 = vgd_shlv[pp][lv+1];
   if (vgd_jlx) {ScOvLaunch(ScOvSolve<true>{s.edge, s.dop, s.spe, s.n, s.nkj, s.nx2, s.wb,
       s.c2, s.c3, s.i, s.pu, s.pi, s.oi, s.L, s.El, s.En, s.p, s.o, s.ray, s.vi, s.tdk,
-      s.ovk, s.rd, s.br, s.fsw, s.wk}, vgd_cur, c0, c1);}
+      s.ovk, s.rd, s.br, s.fsw, s.wk}, vgd_cur, c0, c1, (vgd_jlx_mu & 4) != 0);}
   else {ScOvLaunch(s, vgd_cur, c0, c1);}
   return edge;
 }
