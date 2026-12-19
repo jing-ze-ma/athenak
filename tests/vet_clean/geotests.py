@@ -311,7 +311,7 @@ def shadow(c, g, n=16, steps=32):
     for ax in ('radial', 'lateral'):
         e1 = axes(ax)
         sph = [(CENTRE - 0.18*e1, 0.07, 1.0e4, 1.0), (CENTRE, 0.08, 1.0e4, 1.0e-3)]
-        gr, e, chi, s, _ = objects(c, g, ax, face_in(c), n, sph, steps)
+        gr, e, chi, s, dd = objects(c, g, ax, dict(face_in(c), **VSC), n, sph, steps)
         q, w = sample(gr, chi, CENTRE, 0.0, 0.25, 400)
         x = gr.x.reshape(-1, 3)[q]
         ref = trace(gr, chi, s, x, PATH)
@@ -319,6 +319,14 @@ def shadow(c, g, n=16, steps=32):
         dark = (ref < 0.5*bare) & (((x - CENTRE)*e1).sum(1) > 0)
         y = e.ravel()[q]
         out['shade_' + ax] = float((y*w)[dark].sum()/(ref*w)[dark].sum())
+        # (the rays' own J there, where the build writes it)
+        try:
+            jr = rays_j(dd)
+        except Exception:
+            jr = None
+        if jr is not None:
+            yj = jr.ravel()[q]
+            out['shadeJ_' + ax] = float((yj*w)[dark].sum()/(ref*w)[dark].sum())
         out['dark_' + ax] = float((ref*w)[dark].sum()/(bare*w)[dark].sum())
         out['L1_' + ax] = float((np.abs(y - ref)*w).sum()/(ref*w).sum())
         out['cells_' + ax] = int(dark.sum())
