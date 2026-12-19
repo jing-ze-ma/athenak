@@ -205,11 +205,25 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       }
       // ray_local_layout = d | k (read only when named; d): vgd_i's slabs with the
       // directions fastest (today's) or phi (k) fastest per (direction, theta row), and
-      // the shell kernel's gas from a k-fastest copy of vgd_cs; same bits
+      // the shell kernel's gas from a k-fastest copy of vgd_cs; kt: also the kernel's
+      // sin, cos (vgd_trigk) and the time-dependent step's I^n (vgd_tdk) phi-fastest
+      // copies; same bits
       if (pin->DoesParameterExist("rad_vet","ray_local_layout")) {
         const std::string lay = pin->GetString("rad_vet","ray_local_layout");
-        if (lay != "d" && lay != "k") {bad0 += " ray_local_layout d or k;";}
-        vgd_loc_kf = (lay == "k");
+        if (lay != "d" && lay != "k" && lay != "kt") {
+          bad0 += " ray_local_layout d, k or kt;";
+        }
+        vgd_loc_kf = (lay == "k" || lay == "kt");
+        vgd_loc_kt = (lay == "kt");
+      }
+      // ray_local_turned_list (read only when named; false; with ray_local_turned): the
+      // turned rays' launch over the (shell, direction) pairs with a turned ray only,
+      // lanes along phi; same bits
+      if (pin->DoesParameterExist("rad_vet","ray_local_turned_list")) {
+        vgd_loc_tl = pin->GetBoolean("rad_vet","ray_local_turned_list");
+        if (vgd_loc_tl && !vgd_loc_turn) {
+          bad0 += " ray_local_turned_list with ray_local_turned;";
+        }
       }
       const auto *pm = ppack->pmesh;
       std::string bad = bad0;
