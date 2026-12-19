@@ -1326,7 +1326,7 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
   auto hq = B.hq;
   auto wh = B.wh;
   auto wp = B.wp;
-  auto dr = B.dr[p];   // (ray_book_geo 1: a donor's numbers in one line)
+  auto drc = B.dr[p];   // (ray_book_geo 1: a donor's numbers in one line)
   const bool drn = (cln_bkgeo & 1);
   const ScLG lg_ = vgd_lg;
   const ScOvK ov = T.Get(p);
@@ -1384,7 +1384,7 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
         const int o = ov.Ld(ov.of(e));
         ScBkDon dn;
         if (drn) {
-          dn = dr(o);
+          dn = drc(o);
         } else {
           dn.q0 = ov.q(o,0), dn.q1 = ov.q(o,1), dn.q2 = ov.q(o,2);
         }
