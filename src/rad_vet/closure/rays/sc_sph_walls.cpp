@@ -28,6 +28,7 @@
 #include "rad_vet/closure/rays/sc_segment.hpp"
 #include "rad_vet/closure/rays/sc_ray.hpp"
 #include "rad_vet/closure/rays/sc_halo.hpp"
+#include "rad_vet/closure/rays/sc_local.hpp"
 
 #if MPI_PARALLEL_ENABLED
 #include <mpi.h>
@@ -40,7 +41,13 @@ namespace {
 // vgd_csr (k, j + w)
 KOKKOS_INLINE_FUNCTION
 void ScColR(const bool cub, const DvceArray4D<Real> &tg, const DvceArray4D<Real> &cr,
-            const int m, const int k, const int j, const int w, Real r[3]) {
+            const int m, const int k, const int j, const int w, Real r[3],
+            const bool jlx = false) {
+  if (jlx) {   // (ray_jiang_lean: the set's local components, r_hat = (1, 0, 0))
+    r[0] = 1.0;
+    r[1] = r[2] = 0.0;
+    return;
+  }
   if (cub) {
     for (int c = 0; c < 3; ++c) {r[c] = cr(m,k+w,j+w,c);}
     return;
@@ -191,6 +198,9 @@ void RadiationVet::ScTopMirror() {
   auto tg_ = vgd_trig;
   auto cr_ = vgd_csr;
   const bool cub = vgd_csg;
+  // ray_jiang_lean: dir_ holds local components; the specular image is mu -> -mu, the
+  // same psi (ScJlx::Mir), which the nearest-image search below returns exactly
+  const bool jlx_ = vgd_jlx;
   auto mp_ = vgd_rmap;
   if (mp_.extent_int(0) != nmb1 + 1) {
     RV_REALLOC(vgd_rmap, nmb1 + 1, nx3, nx2, n);
@@ -200,7 +210,7 @@ void RadiationVet::ScTopMirror() {
   par_for("vet_vgd_rmap", DevExeSpace(), 0, nmb1, 0, nx3 - 1, 0, nx2 - 1, 0, n - 1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int d) {
     Real r[3];
-    ScColR(cub, tg_, cr_, m, k, j, w, r);
+    ScColR(cub, tg_, cr_, m, k, j, w, r, jlx_);
     const Real mr = dir_(d,0)*r[0] + dir_(d,1)*r[1] + dir_(d,2)*r[2];
     Real best = -2.0;
     for (int q = 0; q < n; ++q) {
@@ -229,7 +239,7 @@ void RadiationVet::ScTopMirror() {
       return all ? fi_(m,off+q,k+ks,j+js,ie) : fi_(m,off+q/n1,k+ks,j+js,q % n1);
     };
     Real r[3];
-    ScColR(cub, tg_, cr_, m, k, j, w, r);
+    ScColR(cub, tg_, cr_, m, k, j, w, r, jlx_);
     Real hp = 0.0, hm = 0.0;
     for (int d = 0; d < n; ++d) {
       const Real mr = dir_(d,0)*r[0] + dir_(d,1)*r[1] + dir_(d,2)*r[2];
@@ -285,6 +295,9 @@ void RadiationVet::ScInnerMirror() {
   auto tg_ = vgd_trig;
   auto cr_ = vgd_csr;
   const bool cub = vgd_csg;
+  // ray_jiang_lean: dir_ holds local components; the specular image is mu -> -mu, the
+  // same psi (ScJlx::Mir), which the nearest-image search below returns exactly
+  const bool jlx_ = vgd_jlx;
   auto vi_ = vgd_i;
   auto mb_ = vgd_mr;   // (cs: the sweep's branch, as ray_foot = overlap may set it)
   auto xf_ = vgd_x1f;
@@ -294,7 +307,7 @@ void RadiationVet::ScInnerMirror() {
     sc_(m,k,j) = 1.0;
     if (!(xf_(m) & 1)) {return;}
     Real r[3];
-    ScColR(cub, tg_, cr_, m, k, j, w, r);
+    ScColR(cub, tg_, cr_, m, k, j, w, r, jlx_);
     Real hi = 0.0, ho = 0.0;
     for (int d = 0; d < n; ++d) {
       const Real mr = dir_(d,0)*r[0] + dir_(d,1)*r[1] + dir_(d,2)*r[2];
@@ -410,11 +423,26 @@ void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums,
   auto mr_ = vgd_mrt.a;   // (sph; the cubed sphere keeps vgd_mr over its band)
   const bool loc_ = vgd_loc;
   auto mc_ = vgd_mr;
-  const bool csg = vgd_csg, ovl = (vgd_ov != nullptr) && !csg && !vgd_loc;
+  const bool csg = vgd_csg, ovl = (vgd_ov != nullptr) && !csg && !vgd_loc && !vgd_jlx;
   auto cs_ = vray_cs;
   auto bv_ = vray_bf;   // (the gas's beta: S Gamma^-4 of direction q, ScGam4)
   const bool dop_ = cln_feedback && vray_bf.extent_int(0) > 0;
   auto dir_ = vgd_dir;
+  // ray_jiang_lean: dir_ is local; S Gamma^-4 takes the cell's Cartesian n (active (k, j)
+  // of vgd_trig)
+  const bool jlx_ = vgd_jlx;
+  auto tg_ = vgd_trig;
+  auto g4 = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i,
+                          const int q) -> Real {
+    if (!dop_) {return 1.0;}
+    Real nx = dir_(q,0), ny = dir_(q,1), nz = dir_(q,2);
+    if (jlx_) {
+      const int ka = k - ks, ja = j - js;
+      ScLocCart(dir_(q,0), dir_(q,1), dir_(q,2), tg_(m,ka,ja,0), tg_(m,ka,ja,1),
+                tg_(m,ka,ja,2), tg_(m,ka,ja,3), nx, ny, nz);
+    }
+    return ScGam4(bv_, dop_, m, k, j, i, nx, ny, nz);
+  };
   // (sums, q/4 = 0 F2, 1 FX, 2 F3: a face family's faces of even index lie on the
   // coarse faces, the odd ones inside a coarse cell)
   const int is = indcs.is, ie = indcs.ie, n2g = indcs.nx2 + 2*ng;
@@ -455,8 +483,7 @@ void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums,
         return;
       }
       to = !st ? f*b_(m,q*nk + t) : ((ro(2*m,0) == 2) ? -1.0 :
-           exp(cs_(m,1,k,j,isrc))*ScGam4(bv_, dop_, m, k, j, isrc, dir_(q,0), dir_(q,1),
-                                         dir_(q,2)));
+           exp(cs_(m,1,k,j,isrc))*g4(m, k, j, isrc, q));
     });
     pm->play->FillCC(t_, nullptr, -1, nullptr, 0, nq, false);
     par_for("vet_vgd_x1lay_take", vgd_cur, 0, nmb1, 0, nq - 1, 0, nk - 1,
@@ -476,8 +503,7 @@ void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums,
       // (inward: a direction the coarse cell sweeps outward has no value yet; the finer
       // receiver takes the cell's S there, as the inward pass's own estimate)
       if (ib && v < 0.0) {
-        v = exp(cs_(m,1,k,j,idst))*ScGam4(bv_, dop_, m, k, j, idst, dir_(q,0), dir_(q,1),
-                                          dir_(q,2));
+        v = exp(cs_(m,1,k,j,idst))*g4(m, k, j, idst, q);
       }
       r_(m,q*nk + t) = v;
     });
