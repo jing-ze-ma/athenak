@@ -1128,6 +1128,7 @@ class RadiationVet {
   bool vgd_bkkf = false;     // ray_book_local_kf: the books' band cells phi fastest
   int vgd_bklb = 4;          // ray_book_local_lb: CUDA blocks per SM of 256 (0: none)
   int vgd_bklbw = 4;         // ray_book_local_lbw: the split walk kernel's (ray_book_local_lb)
+  int vgd_bklbc = 0;         // ray_book_local_lbc: the cshare pre-pass's (0: none)
   DvceArray5D<Real> vgd_bkt5;   // (the unit pass's coverage, m, 2, k, j, i)
   Kokkos::View<int, DevMemSpace> vgd_bkwf;   // (walks that failed, this sweep)
   int vgd_bkvd0 = -1;            // (the unit pass by directions: its first)

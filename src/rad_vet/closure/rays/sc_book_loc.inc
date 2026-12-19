@@ -949,8 +949,7 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
     }
     R.cv = vgd_bkcv;
     ScBkLocC P{R.s, vgd_bkcv};
-    Kokkos::parallel_for("vet_bkl_cpre", Kokkos::RangePolicy<>(vgd_cur, 0,
-                         static_cast<int>(ncv/2)), P);
+    BkLFor("vet_bkl_cpre", vgd_cur, static_cast<int>(ncv/2), vgd_bklbc, P);
   }
   R.dbg = vgd_bkdiag || (std::getenv("BKL_DEBUG") != nullptr);
   if (R.dbg) {
