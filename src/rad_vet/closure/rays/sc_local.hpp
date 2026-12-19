@@ -59,17 +59,63 @@ struct ScLocGrid {
     return fmin(fmax(q, fmin(v0, vb)), fmax(v0, vb));
   }
 
-  // the intensity at (alpha, psi); inonly: only the inward rings (r >= kIn) are read
+  // ray_local_cons: ring r's mean over the psi cell [psi - hw, psi + hw] (the reader's
+  // psi cell carried to the foot) of the ring's light, linear in psi within each node's
+  // cell (2 pi/N_r about the node, its value the cell's mean, slopes MC-limited): every
+  // node's light is taken once over the readers whose psi cells tile its ring (the point
+  // read Ring takes the nodes unevenly between rings of different counts); hw >= pi:
+  // the ring's mean
   template <class F>
   KOKKOS_INLINE_FUNCTION
-  Real At(Real a, const Real psi, const bool inonly, const F &fv) const {
+  Real RingC(const int r, const Real psi, const Real hw, const F &fv) const {
+    const int nn = nr[r], o = off[r];
+    if (nn == 1) {return fv(o);}
+    if (hw >= M_PI*(1.0 - 1.0e-12)) {
+      Real s = 0.0;
+      for (int k = 0; k < nn; ++k) {s += fv(o + k);}
+      return s/nn;
+    }
+    const Real dl = nn/(2.0*M_PI);
+    Real u = psi*dl - 0.5;
+    u -= nn*floor(u/nn);   // [0, nn)
+    const Real h = hw*dl;
+    const int c0 = static_cast<int>(floor(u - h + 0.5));
+    const int c1 = static_cast<int>(floor(u + h + 0.5));
+    Real v = 0.0;
+    for (int c = c0; c <= c1; ++c) {
+      const Real x0 = fmax(u - h, c - 0.5) - c, x1 = fmin(u + h, c + 0.5) - c;
+      if (!(x1 > x0)) {continue;}
+      int q = c % nn;
+      q = (q < 0) ? (q + nn) : q;
+      const int qm = (q == 0) ? (nn - 1) : (q - 1), qp = (q + 1 == nn) ? 0 : (q + 1);
+      const Real v0 = fv(o + q), da = fv(o + qp) - v0, db = v0 - fv(o + qm);
+      const Real ce = 0.5*(da + db);
+      const Real sl = (da*db > 0.0) ?
+                      copysign(fmin(fabs(ce), 2.0*fmin(fabs(da), fabs(db))), ce) : 0.0;
+      v += (x1 - x0)*(v0 + sl*0.5*(x0 + x1));
+    }
+    return v/(2.0*h);
+  }
+  // Ring (hw < 0) or RingC (hw > 0: ray_local_cons)
+  template <class F>
+  KOKKOS_INLINE_FUNCTION
+  Real RingX(const int r, const Real psi, const Real hw, const F &fv) const {
+    return (hw > 0.0) ? RingC(r, psi, hw, fv) : Ring(r, psi, fv);
+  }
+
+  // the intensity at (alpha, psi); inonly: only the inward rings (r >= kIn) are read;
+  // hw > 0 (ray_local_cons): each ring's light by RingC over the psi cell psi +- hw
+  template <class F>
+  KOKKOS_INLINE_FUNCTION
+  Real At(Real a, const Real psi, const bool inonly, const F &fv,
+          const Real hw = -1.0) const {
     const Real lo = inonly ? al[kIn] : 0.0;
     a = fmin(fmax(a, lo), al[kR - 1]);
     int r0 = inonly ? kIn : 0;
     while (r0 < kR - 2 && al[r0 + 1] <= a) {++r0;}
     const Real t = (a - al[r0])/(al[r0 + 1] - al[r0]);
     if (ord == 1) {
-      return (1.0 - t)*Ring(r0, psi, fv) + t*Ring(r0 + 1, psi, fv);
+      return (1.0 - t)*RingX(r0, psi, hw, fv) + t*RingX(r0 + 1, psi, hw, fv);
     }
     // three rings about the nearest: across a pole the ring beyond it at psi + pi
     // (extended alpha -al[1], 2 pi - al[kR - 2]); inward only: one-sided at the equator
@@ -80,13 +126,13 @@ struct ScLocGrid {
       const int r = rc - 1 + q;
       if (r < 0) {
         x[q] = -al[1];
-        v[q] = Ring(1, psi + M_PI, fv);
+        v[q] = RingX(1, psi + M_PI, hw, fv);
       } else if (r > kR - 1) {
         x[q] = 2.0*M_PI - al[kR - 2];
-        v[q] = Ring(kR - 2, psi + M_PI, fv);
+        v[q] = RingX(kR - 2, psi + M_PI, hw, fv);
       } else {
         x[q] = al[r];
-        v[q] = Ring(r, psi, fv);
+        v[q] = RingX(r, psi, hw, fv);
       }
     }
     const Real l0 = (a - x[1])*(a - x[2])/((x[0] - x[1])*(x[0] - x[2]));

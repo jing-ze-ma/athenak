@@ -189,6 +189,15 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       if (pin->DoesParameterExist("rad_vet","ray_local_ringwin")) {
         vgd_loc_rw = pin->GetBoolean("rad_vet","ray_local_ringwin");
       }
+      // ray_local_cons (read only when named, false; ray_local_mu 3): the foot's light
+      // conserved per donor: each ring's psi read is its mean over the reader's psi cell
+      // (ScLocGrid::RingC, limited linear), and an outward turned reader whose ring's mu
+      // cell straddles the turning mu takes the part above it from the foot (as a plain
+      // ray's straddling ring does)
+      if (pin->DoesParameterExist("rad_vet","ray_local_cons")) {
+        vgd_loc_cons = pin->GetBoolean("rad_vet","ray_local_cons");
+        if (vgd_loc_cons && vgd_loc_mu != 3) {bad0 += " ray_local_cons needs ray_local_mu=3;";}
+      }
       // ray_local_chord (read only when named): the closing chord walked through the cells
       // it crosses (ScSegFinish wk: 2 all, 3 turned rays keep the segment, 4 turned rays
       // walk their own column and first lateral cells only)

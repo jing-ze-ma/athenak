@@ -209,6 +209,7 @@ struct ScBkLocR {
     const bool tm0 = false;
     bool tm1 = false;
     int npt = 1;
+    bool alt = false;   // (G0 not the node's own foot: no cshare pre-pass value)
     if (!top) {
       s.Foot(m, j, d, i, l, G0);
       const int row = s.mni*(s.xf(m) >> 3) + i;
@@ -225,6 +226,32 @@ struct ScBkLocR {
           tm1 = true;
           D10 = mr, D11 = mtd*sn, D12 = mpd*sn;
           npt = 2;
+        }
+      }
+      // (ray_local_cons: a turned ray whose ring's mu cell straddles the turning mu: the
+      // lit part above it from the foot at its centre mu, the turned part as above;
+      // ScLocSolve::Body's t3s)
+      if (s.cons && s.mf == 3 && G0.typ == 3 && !s.inw && l != s.lcb && s.mfv(row,rr) < 1.0) {
+        const Real fv0 = s.mfv(row,rr), mr = s.mfv(row,ScLocGrid::kR + rr);
+        const Real ru = s.x1v(m,i-1)/r;
+        const Real mtu = sqrt(fmax(1.0 - ru*ru, 0.0)), eb = s.me[rr];
+        const Real Fb = 0.5*eb*fabs(eb), Ft = 0.5*mtu*fabs(mtu);
+        const Real ml = (eb*eb*fabs(eb) - mtu*mtu*fabs(mtu))/(3.0*(Fb - Ft));
+        ScLocG gl, g2;
+        const Real sl = sqrt(fmax(1.0 - ml*ml, 0.0))/sr;
+        s.GeomV(s.inw, i, l, s.lcb, m, j, ml, mtd*sl, mpd*sl, gl);
+        const Real sn = sqrt(fmax(1.0 - mr*mr, 0.0))/sr;
+        s.GeomV(s.inw, i, l, s.lcb, m, j, mr, mtd*sn, mpd*sn, g2);
+        if (gl.typ == 1 && g2.typ == 3) {
+          G0 = gl;
+          W0 = fv0;
+          D00 = ml, D01 = mtd*sl, D02 = mpd*sl;
+          G1 = g2;
+          W1 = 1.0 - fv0;
+          tm1 = true;
+          D10 = mr, D11 = mtd*sn, D12 = mpd*sn;
+          npt = 2;
+          alt = true;
         }
       }
       if (s.mf > 0 && !s.inw && l == s.lcb && (G0.typ == 2 || G0.typ == 3)) {
@@ -328,7 +355,7 @@ struct ScBkLocR {
           const bool ob = bl && !unit && !tmp && g.typ == 1;
           if (ob) {
             s.Corners(g, tmp, rr, m, i, st4, iq, 4, iqo);
-          } else if (!unit && cs && first && !tmp && g.typ == 1 && k + g.dk >= 0 &&
+          } else if (!unit && cs && first && !tmp && !alt && g.typ == 1 && k + g.dk >= 0 &&
                      k + g.dk <= c3 - 2 && j0 == j + g.dj) {
             const int64_t cb = ((static_cast<int64_t>(m)*nx2 + (j - wb))*nd + (d - s.d0))*nq;
             iq[0] = cv(2*(cb + tq));

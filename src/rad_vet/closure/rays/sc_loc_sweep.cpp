@@ -163,6 +163,9 @@ struct ScLocSolve {
   RadiationVet::ScTdK tdk;
   ScOvRd rd;
   bool rw = false;   // ray_local_ringwin: Corners reads each ring once
+  // ray_local_cons: the psi read conservative (RingC), and a turned reader whose ring's mu
+  // cell straddles the turning mu takes its lit part from the foot (Body)
+  bool cons = false;
   int mf = 0;   // (ray_local_mu: the rings' weights mwt, m1 (i, ring, foot ring), c)
   int mni = 0;  // (the tables' rows: x1 level lv's shell i at mni lv + i, ScLocMuTable)
   DvceArray3D<Real> mwt, mw1;
@@ -246,6 +249,8 @@ struct ScLocSolve {
     const int typ = G.typ, iu = G.iu;
     const Real al = G.al, ps = G.ps;
     const bool ino = inw || (typ == 3);
+    // (ray_local_cons: each ring's light by its mean over the reader's psi cell, RingC)
+    const Real hwr = cons ? M_PI/g.nr[rr] : -1.0;
     int c3s;
     const int64_t b = vi.Base(m, iu, c3s);
     for (int e = 0; e < ne; ++e) {
@@ -274,14 +279,14 @@ struct ScLocSolve {
               const Real w = tm ? mtt((mni*(xf(m) >> 3) + i),rr,q) : mwt((mni*(xf(m) >> 3) + i),rr,q);
               if (w == 0.0) {continue;}
               ws += w;
-              if (!hc) {vc = g.Ring(q, ps, fv); hc = true;}
+              if (!hc) {vc = g.RingX(q, ps, hwr, fv); hc = true;}
               const Real v0 = vc;
               v += w*v0;
               if (mf >= 2 && !tm && mw1((mni*(xf(m) >> 3) + i),rr,q) != 0.0) {   // (the limited slope in mu)
                 Real sl = 0.0;
                 if (q > h0 && q < h1) {
-                  if (!hm) {vm = g.Ring(q - 1, ps, fv); hm = true;}
-                  if (!hp) {vp = g.Ring(q + 1, ps, fv); hp = true;}
+                  if (!hm) {vm = g.RingX(q - 1, ps, hwr, fv); hm = true;}
+                  if (!hp) {vp = g.RingX(q + 1, ps, hwr, fv); hp = true;}
                   const Real ga = (vm - v0)/(mc[q-1] - mc[q]);
                   const Real gb = (v0 - vp)/(mc[q] - mc[q+1]);
                   sl = (ga*gb > 0.0) ? ((fabs(ga) < fabs(gb)) ? ga : gb) : 0.0;
@@ -294,13 +299,13 @@ struct ScLocSolve {
               const Real w = tm ? mtt((mni*(xf(m) >> 3) + i),rr,q) : mwt((mni*(xf(m) >> 3) + i),rr,q);
               if (w == 0.0) {continue;}
               ws += w;
-              const Real v0 = g.Ring(q, ps, fv);
+              const Real v0 = g.RingX(q, ps, hwr, fv);
               v += w*v0;
               if (mf >= 2 && !tm && mw1((mni*(xf(m) >> 3) + i),rr,q) != 0.0) {   // (the limited slope in mu)
                 Real sl = 0.0;
                 if (q > h0 && q < h1) {
-                  const Real ga = (g.Ring(q - 1, ps, fv) - v0)/(mc[q-1] - mc[q]);
-                  const Real gb = (v0 - g.Ring(q + 1, ps, fv))/(mc[q] - mc[q+1]);
+                  const Real ga = (g.RingX(q - 1, ps, hwr, fv) - v0)/(mc[q-1] - mc[q]);
+                  const Real gb = (v0 - g.RingX(q + 1, ps, hwr, fv))/(mc[q] - mc[q+1]);
                   sl = (ga*gb > 0.0) ? ((fabs(ga) < fabs(gb)) ? ga : gb) : 0.0;
                 }
                 v += mw1((mni*(xf(m) >> 3) + i),rr,q)*sl;
@@ -308,9 +313,9 @@ struct ScLocSolve {
             }
           }
           // (a cell straddling the turning mu: today's read, ScLocMuTable)
-          return (ws > 0.0) ? fmax(v, 0.0) : g.At(al, ps, ino, fv);
+          return (ws > 0.0) ? fmax(v, 0.0) : g.At(al, ps, ino, fv, hwr);
         } else {
-          return g.At(al, ps, ino, fv);
+          return g.At(al, ps, ino, fv, hwr);
         }
       };
       // (ray_book_local_blend, iqo: the corner's own light, the foot's ring that holds the
@@ -322,7 +327,7 @@ struct ScLocSolve {
         const Real mf0 = cos(al);
         int q = h0;
         while (q < h1 && mf0 < me[q+1]) {++q;}
-        return g.Ring(q, ps, fv);
+        return g.RingX(q, ps, hwr, fv);
       };
       // (one read for every corner: an active corner's light from vi.d, with or without
       // ray_local_direct, else the band read rd; one instantiation of ang)
@@ -409,12 +414,17 @@ struct ScLocSolve {
       ScLocG gm;
       Foot(m, j, d, i, l, gm);
       const int typ = gm.typ, iu = gm.iu;
-      // (ray_local_turned: the turned rays in their own launch, after the inward pass)
-      if ((tsel == 1 && typ == 3) || (tsel == 2 && typ != 3)) {return;}
-      const Real ds = gm.ds, dso = gm.dso;
-      dst = (typ == 2) ? 0.0 : ds;
       int rr = 0;   // (the ring of d)
       while (rr < ScLocGrid::kR - 1 && g.off[rr + 1] <= d) {++rr;}
+      // (ray_local_cons: an outward turned ray whose ring's mu cell straddles the turning
+      // mu, its lit part read from the foot below: not a turned ray of tsel's)
+      const bool t3s = cons && mf == 3 && typ == 3 && !inw && l != lcb &&
+                       mfv((mni*(xf(m) >> 3) + i),rr) < 1.0;
+      const bool trn = (typ == 3) && !t3s;
+      // (ray_local_turned: the turned rays in their own launch, after the inward pass)
+      if ((tsel == 1 && trn) || (tsel == 2 && !trn)) {return;}
+      const Real ds = gm.ds, dso = gm.dso;
+      dst = (typ == 2) ? 0.0 : ds;
       // the ray's light from its foot: G the geometry; tm, ray_local_mu 3's turned part of a
       // straddling ring (typ 3, the own shell's inward rings by mtt)
       auto ray = [&](const ScLocG &G, const bool tm) -> Real {
@@ -479,6 +489,26 @@ struct ScLocSolve {
         ScLocG g2;
         GeomV(inw, i, l, lcb, m, j, mr, mtd*sn, mpd*sn, g2);
         if (g2.typ == 3) {iv = fv0*iv + (1.0 - fv0)*ray(g2, true);}
+      }
+      // (ray_local_cons: a turned ray (its own mu below the turning mu_t) whose ring's mu
+      // cell straddles mu_t: the cell's part above mu_t is the image of the foot's
+      // near-tangent outward light (ScLocMuTable's weights, the lit share mfv), read along
+      // its own line at the part's |mu|-weighted centre; the part below, the turned light,
+      // as the plain straddling ring's (without it that light is never read)
+      if (t3s) {
+        const int row = mni*(xf(m) >> 3) + i;
+        const Real fv0 = mfv(row,rr), mr = mfv(row,ScLocGrid::kR + rr);
+        const Real ru = x1v(m,i-1)/x1v(m,i);
+        const Real mtu = sqrt(fmax(1.0 - ru*ru, 0.0)), eb = me[rr];
+        const Real Fb = 0.5*eb*fabs(eb), Ft = 0.5*mtu*fabs(mtu);
+        const Real ml = (eb*eb*fabs(eb) - mtu*mtu*fabs(mtu))/(3.0*(Fb - Ft));
+        const Real mtd = dir(d,1), mpd = dir(d,2), sr = sqrt(fmax(mtd*mtd + mpd*mpd, 1.0e-300));
+        ScLocG gl, g2;
+        Real sn = sqrt(fmax(1.0 - ml*ml, 0.0))/sr;
+        GeomV(inw, i, l, lcb, m, j, ml, mtd*sn, mpd*sn, gl);
+        sn = sqrt(fmax(1.0 - mr*mr, 0.0))/sr;
+        GeomV(inw, i, l, lcb, m, j, mr, mtd*sn, mpd*sn, g2);
+        if (gl.typ == 1 && g2.typ == 3) {iv = fv0*ray(gl, false) + (1.0 - fv0)*ray(g2, true);}
       }
       // (ray_local_mu >= 1, the first outward shell on an inner face: the ring whose mu cell
       // holds the face's cone edge mu_c takes the face's light over the lit part of its
@@ -848,6 +878,7 @@ void RadiationVet::ScLocShell(const bool inw, const int i, const int l, const in
   s.rd = ScOvReader();
   s.mf = vgd_loc_mu;
   s.rw = vgd_loc_rw;
+  s.cons = vgd_loc_cons;
   if (s.mf > 0) {
     ScLocMuTable();
     for (int q = 0; q < ScLocGrid::kR; ++q) {s.mc[q] = vgd_loc_c[q];}
