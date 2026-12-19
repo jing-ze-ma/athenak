@@ -1,0 +1,121 @@
+#ifndef RAD_VET_CLOSURE_RAYS_SC_LOCAL_HPP_
+#define RAD_VET_CLOSURE_RAYS_SC_LOCAL_HPP_
+//========================================================================================
+// AthenaK astrophysical fluid dynamics code
+// Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
+// Licensed under the 3-clause BSD License (the "LICENSE")
+//========================================================================================
+//! \file sc_local.hpp
+//! \brief ray_local (spherical polar): directions fixed in each cell's own frame
+//! (e_r, e_theta, e_phi), light moved between them by angular advection, done
+//! semi-Lagrangian: a ray of local direction d arriving at a cell left the upwind shell
+//! along the same straight line, whose direction there, in the foot's own frame, is
+//! (alpha', psi'); its intensity is interpolated in angle on the foot's direction grid.
+//!
+//! The grid: 16 rings in alpha = acos(n . e_r) at the Gauss-Lobatto-Legendre nodes in
+//! mu (both radial directions exact), 1, 4, 6, 8, 10, 10, 12, 12 directions per ring
+//! from mu = +1 to the equator and the mirror below (126); psi = atan2(n . e_phi,
+//! n . e_theta) at (k + 1/2) 2 pi/N_r.  Weights: the ring's GLL weight / 2 N_r.  Exact
+//! for 1, n, nn; every ring even, so psi -> -psi, pi - psi, psi + pi are permutations.
+//! Directions 0 .. 62 outward (mu > 0), 63 .. 125 inward, ring by ring.
+
+#include <cmath>
+
+#include "athena.hpp"
+
+namespace radvet {
+
+struct ScLocGrid {
+  static constexpr int kR = 16;   // rings
+  static constexpr int kIn = 8;   // the first inward ring
+  Kokkos::Array<int, kR + 1> off;   // first direction of ring r (off[kR] = n)
+  Kokkos::Array<int, kR> nr;        // directions in ring r
+  Kokkos::Array<Real, kR> al;       // the ring's alpha
+  int ord = 2;                      // 1: bilinear; 2: limited quadratic (alpha, psi)
+
+  // ring r's value at azimuth psi; fv(d) the intensity of direction d
+  template <class F>
+  KOKKOS_INLINE_FUNCTION
+  Real Ring(const int r, const Real psi, const F &fv) const {
+    const int nn = nr[r], o = off[r];
+    if (nn == 1) {return fv(o);}
+    Real u = psi*(nn/(2.0*M_PI)) - 0.5;
+    u -= nn*floor(u/nn);   // [0, nn)
+    if (ord == 1) {
+      int k0 = static_cast<int>(floor(u));
+      const Real f = u - k0;
+      k0 = (k0 >= nn) ? (k0 - nn) : k0;
+      const int k1 = (k0 + 1 == nn) ? 0 : (k0 + 1);
+      return (1.0 - f)*fv(o + k0) + f*fv(o + k1);
+    }
+    int kc = static_cast<int>(floor(u + 0.5));
+    const Real s = u - kc;   // [-1/2, 1/2)
+    kc = (kc >= nn) ? (kc - nn) : kc;
+    const int km = (kc == 0) ? (nn - 1) : (kc - 1), kp = (kc + 1 == nn) ? 0 : (kc + 1);
+    const Real v0 = fv(o + kc), vm = fv(o + km), vp = fv(o + kp);
+    const Real q = v0 + 0.5*s*(vp - vm) + 0.5*s*s*(vp - 2.0*v0 + vm);
+    const Real vb = (s >= 0.0) ? vp : vm;   // (the bracket's other node)
+    return fmin(fmax(q, fmin(v0, vb)), fmax(v0, vb));
+  }
+
+  // the intensity at (alpha, psi); inonly: only the inward rings (r >= kIn) are read
+  template <class F>
+  KOKKOS_INLINE_FUNCTION
+  Real At(Real a, const Real psi, const bool inonly, const F &fv) const {
+    const Real lo = inonly ? al[kIn] : 0.0;
+    a = fmin(fmax(a, lo), al[kR - 1]);
+    int r0 = inonly ? kIn : 0;
+    while (r0 < kR - 2 && al[r0 + 1] <= a) {++r0;}
+    const Real t = (a - al[r0])/(al[r0 + 1] - al[r0]);
+    if (ord == 1) {
+      return (1.0 - t)*Ring(r0, psi, fv) + t*Ring(r0 + 1, psi, fv);
+    }
+    // three rings about the nearest: across a pole the ring beyond it at psi + pi
+    // (extended alpha -al[1], 2 pi - al[kR - 2]); inward only: one-sided at the equator
+    int rc = (t < 0.5) ? r0 : (r0 + 1);
+    if (inonly && rc - 1 < kIn) {rc = kIn + 1;}
+    Real x[3], v[3];
+    for (int q = 0; q < 3; ++q) {
+      const int r = rc - 1 + q;
+      if (r < 0) {
+        x[q] = -al[1];
+        v[q] = Ring(1, psi + M_PI, fv);
+      } else if (r > kR - 1) {
+        x[q] = 2.0*M_PI - al[kR - 2];
+        v[q] = Ring(kR - 2, psi + M_PI, fv);
+      } else {
+        x[q] = al[r];
+        v[q] = Ring(r, psi, fv);
+      }
+    }
+    const Real l0 = (a - x[1])*(a - x[2])/((x[0] - x[1])*(x[0] - x[2]));
+    const Real l1 = (a - x[0])*(a - x[2])/((x[1] - x[0])*(x[1] - x[2]));
+    const Real l2 = (a - x[0])*(a - x[1])/((x[2] - x[0])*(x[2] - x[1]));
+    const Real qv = l0*v[0] + l1*v[1] + l2*v[2];
+    // (clipped to the bracket's two rings, both among the three)
+    const Real b0 = v[r0 - (rc - 1)], b1 = v[r0 + 1 - (rc - 1)];
+    return fmin(fmax(qv, fmin(b0, b1)), fmax(b0, b1));
+  }
+};
+
+// the direction's Cartesian components from its local ones (mu_r, mu_theta, mu_phi) at
+// (sin, cos theta; sin, cos phi)
+KOKKOS_INLINE_FUNCTION
+void ScLocCart(const Real a, const Real b, const Real c, const Real st, const Real ct,
+               const Real sp, const Real cp, Real &nx, Real &ny, Real &nz) {
+  nx = a*st*cp + b*ct*cp - c*sp;
+  ny = a*st*sp + b*ct*sp + c*cp;
+  nz = a*ct - b*st;
+}
+
+// a direction's Cartesian components from its local ones in the basis e (rows e_r,
+// e_theta, e_phi in Cartesian components, LocalBasis)
+KOKKOS_INLINE_FUNCTION
+void ScLocCartE(const Real l0, const Real l1, const Real l2, const Real e[3][3],
+                Real n[3]) {
+  for (int c = 0; c < 3; ++c) {n[c] = l0*e[0][c] + l1*e[1][c] + l2*e[2][c];}
+}
+
+}  // namespace radvet
+
+#endif  // RAD_VET_CLOSURE_RAYS_SC_LOCAL_HPP_

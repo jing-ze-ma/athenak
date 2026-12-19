@@ -1,0 +1,60 @@
+# ray_local: local-frame rays with angular advection (prototype, default off)
+
+`rad_vet/ray_local = true` (3-D spherical polar, periodic theta/phi walls), `ray_local_order = 1 | 2`
+(default 2). Off: bitwise today's code (every new branch sits behind `vgd_loc`).
+
+## Angle grid (126 directions)
+Directions are stored as components in each cell's own frame (e_r, e_theta, e_phi).
+- 16 rings in mu = n.e_r at the Gauss-Lobatto-Legendre nodes, so mu = +1 and -1 (exact radial
+  streaming) are directions.
+- Directions per ring, pole to equator: 1, 4, 6, 8, 10, 10, 12, 12; then the mirror image below.
+- Azimuth: psi = atan2(n.e_phi, n.e_theta) at (k + 1/2) 2 pi / N_r.
+- Weight of a direction: its ring's GLL weight / (2 N_r).
+- 1, n and nn are integrated exactly (the set's moment check verifies this).
+- Every ring count is even, so psi -> -psi, pi - psi and psi + pi are permutations of the set.
+  A product grid of 126 directions must have an odd azimuth count, which breaks the theta mirror.
+- d = 0..62 are outward and 63..125 inward, so each pass covers one contiguous range.
+
+## Angular advection (semi-Lagrangian)
+- The ray of local direction d at a cell is the straight line along n (Cartesian at the cell).
+  Its foot, chord and own-cell part are today's (ScRayChord).
+- The line's direction at the foot, in the foot's own frame, is (alpha', psi'). This turn over the
+  segment is exact: the mu part (dmu/ds = (1 - mu^2)/r) and the cot(theta)/azimuth part, both senses.
+- At each of the foot's 4 lateral cells, that cell's light is interpolated in angle at
+  (alpha', psi'). The 4 values are then combined bilinearly in space.
+- Order 1: bilinear in (alpha, psi).
+- Order 2: a 3-point Lagrange fit in psi on each ring, then across 3 rings in alpha. Across a pole
+  it uses the ring at psi + pi. Each 1-D fit is clipped to its two bracketing values, so it is
+  monotone, non-negative and exact for constants.
+- Why not flux form (Jiang, Stone & Davis 2014): its theta/phi terms couple directions inside a
+  cell in both senses. The semi-Lagrangian form reads only values that are final when read.
+
+## Fit to the shell sweep
+- mu only increases along a line. So inward rays, and turned rays (foot on their own shell), read
+  only the inward rings of shell i+1 or of their own shell. The fit is one-sided at mu -> 0-.
+- Outward rays read all directions of shell i-1, which are final by then. No iteration.
+- One kernel per shell and pass.
+- Kept from today:
+  - the top inflow and the inner face;
+  - the segment (ScSegFinish, with the corner rule at material edges);
+  - ray_slope, ray_walk and the time-dependent step;
+  - a moving gas's Gamma along the line's Cartesian n.
+- Walls: a periodic seam needs no direction map in the local frame (identity maps).
+- Halo: dense per-shell exchange of all directions.
+
+## Closure
+- J, K and H+- come straight from the local components.
+- C1 and Gamma use the cell's Cartesian n.
+- RayFaceSums: on an r face the cell's own frame is exact. On a lateral face, the upwind cell's
+  I_d is taken in the face basis (a rotation of dtheta/2); momentum is projected as today.
+- ThickI and the bath half sums use the local components directly.
+
+## Refused (FATAL)
+- poles, stretched theta
+- mirror or vacuum theta walls
+- several MeshBlocks along x1, layer_f
+- reflecting x1 faces
+- ray_book, a rotating set
+- vet_gd_gl_nmu, vet_gd_geo or vet_gd_theta_wall named in the deck
+
+Restart files written by today's (Cartesian-frame) rays do not apply: start fresh.

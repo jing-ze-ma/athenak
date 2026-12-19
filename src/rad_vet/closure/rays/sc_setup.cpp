@@ -295,6 +295,33 @@ void RadiationVet::ScInit() {
              pm->mesh_size.x3max - pm->mesh_size.x3min < 2.0*M_PI - 1.0e-12;
   vgd_wst = vgd_wst && sp3 &&
             pm->mesh_bcs[BoundaryFace::inner_x2] == BoundaryFlag::periodic;
+  // ray_local: local-frame directions need no wall maps at periodic seams (identity,
+  // ScTables), so no wall interpolation or pairing; every band value of all directions
+  // (the exact / compact lists mark today's reads only): the dense per-shell halo
+  if (vgd_loc) {
+    std::string bad;
+    if (vgd_csg || vgd_slab == 1 || vgd_sth || vgd_pol || vgd_gband) {
+      bad += " spherical polar with uniform theta, no poles;";
+    }
+    if (vgd_thmir || vgd_thvac) {bad += " periodic theta walls;";}
+    if (vgd_nb1 > 1) {bad += " one MeshBlock along x1;";}
+    if (ScRotOn()) {bad += " a fixed set (no vet_gd_rotate_dt);";}
+    if (ibc_x1min == VET_IBC_REFLECT || ibc_x1max == VET_IBC_REFLECT) {
+      bad += " no reflecting x1 face;";
+    }
+    if (pm->layered) {bad += " no layer_f;";}
+    for (int f = BoundaryFace::inner_x2; f <= BoundaryFace::outer_x3; ++f) {
+      if (pm->mesh_bcs[f] != BoundaryFlag::periodic) {bad += " periodic theta, phi;";}
+    }
+    if (!bad.empty()) {ScFatal("ray_local needs" + bad);}
+    vgd_wint = vgd_wsym = vgd_wst = false;
+    vgd_wfx = false;
+    vgd_hcomp = 0;
+    vgd_hx_on = false;
+    vgd_ipc_on = false;
+    vgd_ring_par = false;
+    vgd_raw = false;
+  }
   // the direction set: any table of unit vectors + weights with sum w = 1,
   // sum w nn = I/3
   if (vgd_gl_nmu > 0 && vgd_slab != 1) {
@@ -753,6 +780,7 @@ void RadiationVet::ScHalfSumOf(const DvceArray2D<Real> &d_, const DvceArray4D<Re
   const int nmb = pmy_pack->nmb_thispack, n = d_.extent_int(0), is = indcs.is;
   const bool sph = pmy_pack->pmesh->use_spherical_polar, cub = vgd_csg;
   const bool two = h.extent_int(3) == 8;
+  const bool loc = vgd_loc;
   auto hin = h;
   auto gn = cln_gn;
   auto x2v = pmy_pack->pcoord->x2v, x3v = pmy_pack->pcoord->x3v;
@@ -760,7 +788,7 @@ void RadiationVet::ScHalfSumOf(const DvceArray2D<Real> &d_, const DvceArray4D<Re
   KOKKOS_LAMBDA(const int m, const int k, const int j) {
     Real e[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0} }, s = 0.0, r[3];
     Real o[3] = {0.0, 0.0, 0.0};
-    if (sph) {LocalBasis(x2v(m,j), x3v(m,k), e);}
+    if (sph && !loc) {LocalBasis(x2v(m,j), x3v(m,k), e);}   // (ray_local: own frame)
     for (int c = 0; c < 3; ++c) {r[c] = cub ? gn.At<CLG_R>(m,c,k,j,is) : e[0][c];}
     for (int d = 0; d < n; ++d) {
       const Real mu = d_(d,0)*r[0] + d_(d,1)*r[1] + d_(d,2)*r[2];

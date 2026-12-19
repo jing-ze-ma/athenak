@@ -60,6 +60,10 @@ void RadiationVet::ScSweep() {
     ScSweepSlab();
     return;
   }
+  if (vgd_loc) {   // ray_local (rays/sc_loc_sweep.cpp)
+    ScSweepLoc();
+    return;
+  }
   ScSweepSp();
 }
 

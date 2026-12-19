@@ -1024,6 +1024,15 @@ class RadiationVet {
   int vgd_gl_nmu = 0;          // vet_gd_gl_nmu > 0: product set GL(nmu in n_z) x nphi
   int vgd_gl_nphi = 12;        // vet_gd_gl_nphi (C_nphi about z)
   bool vgd_gl_stag = true;     // vet_gd_gl_stagger: alternate rings half a step
+  // ray_local (sp prototype, default off): directions fixed in each cell's own frame,
+  // angular advection between them (rays/sc_local.hpp, rays/sc_loc_sweep.cpp);
+  // ray_local_order 1 | 2: angular interpolation bilinear | limited quadratic
+  bool vgd_loc = false;
+  int vgd_loc_ord = 2;
+  bool vgd_loc_said = false;
+  void ScLocSet(std::vector<double> &d) const;
+  void ScSweepLoc();
+  void ScLocShell(const bool inw, const int i, const int l);
   // vet_gd_rotate_dt > 0: rotate in physical time, block b = floor((t + dt/2)/dt_rot);
   // steps land on block boundaries (RotAlignDt)
   Real vgd_rot_dt = 0.0;

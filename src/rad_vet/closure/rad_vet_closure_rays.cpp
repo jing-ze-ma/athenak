@@ -25,6 +25,7 @@
 #include "rad_vet/closure/rad_vet_moments.hpp"
 #include "rad_vet/closure/rays/sc_segment.hpp"
 #include "rad_vet/closure/rays/sc_ray.hpp"
+#include "rad_vet/closure/rays/sc_local.hpp"
 
 namespace radvet {
 
@@ -166,6 +167,7 @@ void RadiationVet::RayCutShare() {
   const int i0 = lev ? 0 : cut, ni = (lev ? n1 : std::min(vray_iall, n1)) - i0;
   auto vi_ = vgd_i;
   auto dir_ = vgd_dir;
+  const bool loc = vgd_loc;
   auto iw_ = iw;
   auto x3v = pmy_pack->pcoord->x3v;
   auto xf_ = vgd_x1f;
@@ -186,6 +188,10 @@ void RadiationVet::RayCutShare() {
     if (l < cut || !(s < 1.0)) return;
     Real e[3][3];
     ThickFrame(*px, x3v, m, k, j, i, e);
+    // (ray_local: the directions' own components, the frame the identity)
+    for (int b = 0; b < 3 && loc; ++b) {
+      for (int c = 0; c < 3; ++c) {e[b][c] = (b == c) ? 1.0 : 0.0;}
+    }
     const Real f[3] = {iw_(m,VET_IW_F1,k,j,i), iw_(m,VET_IW_F2,k,j,i),
                        iw_(m,VET_IW_F3,k,j,i)}, en = iw_(m,VET_IW_EN,k,j,i);
     const DirRow r = ScDirRow(vi_, m, k+ok, j+og, i);
@@ -281,6 +287,7 @@ void RadiationVet::ClosureFromSc() {
   const int n = vgd_n, og = vgd_w - indcs.ng, ok = vgd_w - ks;
   auto vi_ = vgd_i;
   auto dir_ = vgd_dir;
+  const bool loc = vgd_loc;   // (ray_local: dir_ holds the cell's own components)
   auto cw_ = vgd_cs;
   auto x2v = pmy_pack->pcoord->x2v;
   auto bv_ = vray_bf;   // (the gas's beta: ScGam)
@@ -319,6 +326,9 @@ void RadiationVet::ClosureFromSc() {
       const SolveArgs &x = *px;
       Real e[3][3];   // the cell's frame, F and E once, not per direction
       ThickFrame(x, x3v, m, k, j, i, e);
+      for (int b = 0; b < 3 && loc; ++b) {
+        for (int c = 0; c < 3; ++c) {e[b][c] = (b == c) ? 1.0 : 0.0;}
+      }
       const Real f[3] = {iw_(m,VET_IW_F1,k,j,i), iw_(m,VET_IW_F2,k,j,i),
                          iw_(m,VET_IW_F3,k,j,i)}, en = iw_(m,VET_IW_EN,k,j,i);
       const DirRow r = ScDirRow(vi_, m, k+ok, j+og, i);
@@ -343,9 +353,11 @@ void RadiationVet::ClosureFromSc() {
     Real qm[9] = {0.0};   // cs: k- (CLN_KMC)
     const DirRow r = ScDirRow(vi_, m, k+ok, j+og, i);
     for (int d = 0; d < n; ++d) {
-      const Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2);
+      Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2);
+      if (loc) {ScLocCart(dir_(d,0), dir_(d,1), dir_(d,2), st, ct, sp, cp, nx, ny, nz);}
       Real mu[3] = {nx*st*cp + ny*st*sp + nz*ct, nx*ct*cp + ny*ct*sp - nz*st,
                     -nx*sp + ny*cp}, nu[3];
+      for (int b = 0; b < 3 && loc; ++b) {mu[b] = dir_(d,b);}
       for (int b = 0; b < 3; ++b) {
         if (!x.sph) mu[b] = dir_(d,b);
         nu[b] = x.cub ? nx*nd[b][0] + ny*nd[b][1] + nz*nd[b][2] : mu[b];

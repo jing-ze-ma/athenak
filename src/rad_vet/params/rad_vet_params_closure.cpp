@@ -157,6 +157,30 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   } else {
     // spherical polar, cubed sphere (rays/sc_source.cpp, rays/sc_sph_sweep.cpp)
     vgd_on = VetCurvedRays(pin);
+    // ray_local (prototype, default off; read only when named): 3-D spherical polar
+    // directions fixed in the local frame, angular advection (rays/sc_loc_sweep.cpp)
+    if (vgd_on && pin->DoesParameterExist("rad_vet","ray_local")) {
+      vgd_loc = pin->GetBoolean("rad_vet","ray_local");
+    }
+    if (vgd_loc) {
+      vgd_loc_ord = pin->GetOrAddInteger("rad_vet","ray_local_order",2);
+      const auto *pm = ppack->pmesh;
+      std::string bad;
+      if (!pm->use_spherical_polar || !pm->three_d) {bad += " a 3-D spherical polar mesh;";}
+      if (pm->use_polar_boundary) {bad += " no poles (use_polar_boundary);";}
+      if (vgd_loc_ord != 1 && vgd_loc_ord != 2) {bad += " ray_local_order 1 or 2;";}
+      for (const char *k : {"vet_gd_gl_nmu", "vet_gd_geo", "vet_gd_theta_wall"}) {
+        if (pin->DoesParameterExist("rad_vet", k)) {
+          bad += std::string(" no rad_vet/") + k + " (its own 126 directions, periodic "
+                 "walls);";
+        }
+      }
+      if (!bad.empty()) {
+        std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                  << std::endl << "<rad_vet>/ray_local = true needs" << bad << std::endl;
+        std::exit(EXIT_FAILURE);
+      }
+    }
     // Athena++ x2rat / x3rat (not AthenaK keys) noted for VetRayInit
     for (const char *rk : {"x2rat", "x3rat"}) {
       if (pin->DoesParameterExist("mesh", rk) && pin->GetReal("mesh", rk) != 1.0) {
@@ -167,7 +191,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     // (126 directions); 2-D axisymmetric with a phi extent below 2 pi the staggered GL
     // 9 x nphi, nphi nearest 12 with 2 pi/nphi dividing the extent (fatal if none); else
     // the geodesic vet_gd_geo = 3 (92)
-    if (vgd_on && !pin->DoesParameterExist("rad_vet","vet_gd_gl_nmu") &&
+    if (vgd_on && !vgd_loc && !pin->DoesParameterExist("rad_vet","vet_gd_gl_nmu") &&
         !pin->DoesParameterExist("rad_vet","vet_gd_geo")) {
       const auto &ms = ppack->pmesh->mesh_size;
       const double per = ms.x3max - ms.x3min;
