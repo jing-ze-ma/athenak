@@ -210,14 +210,14 @@ struct ScBkLocR {
       const Real p0[3] = {st - U*nr[0], -U*nr[1], ct - U*nr[2]};
       ScBkLPlace(C, p0, kk, jj);
       const int su = ii - lo;
-      // (a start beyond the band, or in a shell not in work: nothing booked, counted)
-      if (su < 0 || su > 1 || C.O(su) < 0 || kk < 0 || kk >= c3 || jj < 0 || jj >= c2) {
-        Kokkos::atomic_add(&wf(), 1);
-        return 0.0;
-      }
+      if (su < 0 || su > 1 || C.O(su) < 0) {Kokkos::atomic_add(&wf(), 1); return 0.0;}
+      // (a start beyond the band, as ray_local's clamped stencil: the light as ray_local
+      // takes it, carried to the centre through the reader's own gas, nothing booked;
+      // counted)
+      const bool inb = (kk >= 0 && kk < c3 && jj >= 0 && jj < c2);
       const int ou = C.O(su);
       if (top) {
-        if (!unit) {add(ou + ix(kk, jj), BKS_I, wap);}
+        if (!unit && inb) {add(ou + ix(kk, jj), BKS_I, wap);}
       } else {
         const ScLocG &g = gp;
         int j0 = j + g.dj, k0 = k + g.dk;
@@ -241,14 +241,14 @@ struct ScBkLocR {
                         r*r*(1.0 - a0*a0), 0.0, 0.0, 0.0, -1.0, 0.0, &ifc, nullptr);
             a = ifc;
           }
-          if (!unit && s.emi && s.iemit >= 0.0) {add(ou + ix(kk, jj), BKS_I, wap);}
+          if (!unit && inb && s.emi && s.iemit >= 0.0) {add(ou + ix(kk, jj), BKS_I, wap);}
         } else {
           Real iq[4] = {1.0, 1.0, 1.0, 1.0};
           if (!unit) {s.Corners(g, tmp, rr, m, i, st4, iq);}
           for (int e = 0; e < 4; ++e) {
             const Real y = st4.W(e)*iq[e];
             a += y;
-            if (unit || y == 0.0) {continue;}
+            if (unit || !inb || y == 0.0) {continue;}
             const int kc = st4.K(e), jc = st4.J(e);
             const Real b = wap*C.Fu(su)*y;
             if (way) {
@@ -273,6 +273,15 @@ struct ScBkLocR {
                "o0 %d o1 %d fu %g %g dr %g %g rc %g %g\n", i, l, d, top ? -1 : gp.typ,
                top ? -1 : gp.iu, U, wap, a, ii, kk, jj, lo, C.o0, C.o1, C.fu0, C.fu1,
                C.dr0, C.dr1, C.rc0, C.rc1);
+      }
+      if (!inb) {
+        Kokkos::atomic_add(&wf(), 1);
+        if (trec && tmode == 1) {return 0.0;}
+        Real chi, sc, sl, sh;
+        gas(C.O(i - lo) + ix(k, j), chi, sc, sl, sh);
+        Real me, ex, w0;
+        ScBkCell(chi*U, sc, sc, a, me, ex, w0);
+        return wpt*a;
       }
       const int te = (((m*nx2 + j - wb)*nd + d - s.d0)*2 + (first ? 0 : 1));
       bool ok;
