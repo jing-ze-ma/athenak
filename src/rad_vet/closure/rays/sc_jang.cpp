@@ -21,6 +21,7 @@
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/closure/rays/sc_segment.hpp"
 #include "rad_vet/closure/rays/sc_local.hpp"
+#include "rad_vet/closure/rays/sc_jang.hpp"
 
 namespace radvet {
 namespace {
@@ -30,12 +31,8 @@ struct ScJaB {
   int i, nx2, nx3, wb, d0, mo0;
   RadiationVet::ScIView vi;
   RadiationVet::ScTdK tdk;
-  DvceArray2D<Real> x;          // (R, tl, s0) x lane, lane = cell*63 + dd
-  DvceArray1D<Real> amu;        // (1 - e_lo^2)/W_r per ring
-  DvceArray2D<Real> g;          // (sign of cot, d): sin z |sin psi_f| / dpsi_r
-  DvceArray2D<int> up;          // (sign of cot, d): the psi-upwind node (-1: chain start)
-  DvceArray2D<int> oi;          // (d, e): ring r + 1's overlapping nodes (-1 unused)
-  DvceArray2D<Real> ow;         // (d, e): their psi-arc fractions
+  DvceArray2D<Real> x;          // (R, tl, s0, path factor) x lane, lane = cell*63 + dd
+  ScJaRec rec;                  // (the angular reconstruction, pass A's: sc_jang.hpp)
   DvceArray2D<Real> x1v;
   decltype(RadiationVet::vgd_trig) tg;
   DvceArray1D<int> mo;
@@ -45,11 +42,9 @@ struct ScJaB {
   void operator()(const int c) const {
     const int jq = c % nx2, kq = (c/nx2) % nx3, mq = c/(nx2*nx3);
     const int m = lev ? mo(mo0 + mq) : mq, j = wb + jq, k = wb + kq;
-    const Real r = x1v(m,i);
     const Real st = tg(m,0,jq,0), ct = tg(m,0,jq,1);
     const Real cot = ct/st;
     const int s = (cot > 0.0) ? 0 : 1;
-    const Real ac = fabs(cot)/r, ri = 1.0/r;
     int c3s;
     const int64_t b0 = vi.Base(m, i, c3s);
     const int n = vi.n;
@@ -61,14 +56,11 @@ struct ScJaB {
     // (one direction: its gain from the final values, the step, stored)
     auto one = [&](const int d, const int rr) {
       const int dd = d - d0;
-      Real ib = 0.0;
-      for (int e = 0; e < 4; ++e) {
-        const int q = oi(d,e);
-        if (q >= 0) {ib += ow(d,e)*vi.d(be + sv*q);}
-      }
-      const int u = up(s,d);
-      const Real ip = (u >= 0) ? vi.d(be + sv*u) : 0.0;
-      const Real qd = amu(rr)*ri*ib + g(s,d)*ac*ip;
+      // (pass A's path factor: Lr/ds of the reader's chord, < 0 a turned ray: no mu term)
+      const Real pf = x(3,lane0 + dd);
+      const Real qd = rec.Gain(d, rr, fabs(pf), cot, [&](const int q) -> Real {
+        return vi.d(be + sv*q);
+      }, pf > 0.0);
       Real iv = vi.d(be + sv*d) + x(0,lane0 + dd)*qd;
       if (tq) {iv = tdk.StepTl(iv, x(1,lane0 + dd), x(2,lane0 + dd), m, d, k, j, i);}
       vi.d(be + sv*d) = iv;
@@ -114,11 +106,7 @@ void RadiationVet::ScJaAng(const bool inw, const int i, const int lv) {
   B.vi = vgd_i;
   B.tdk = ScTd();
   B.x = vgd_ja_x;
-  B.amu = vgd_ja_amu;
-  B.g = vgd_ja_g;
-  B.up = vgd_ja_up;
-  B.oi = vgd_ja_oi;
-  B.ow = vgd_ja_ow;
+  B.rec = ScJaRec{1, vgd_ja_amu, vgd_ja_g, vgd_ja_ow, vgd_ja_up, vgd_ja_oi};
   B.x1v = pmy_pack->pcoord->x1v;
   B.tg = vgd_trig;
   // (ScLocGrid's rings: 1, 4, 6, 8, 10, 10, 12, 12 directions from mu = +1 to the

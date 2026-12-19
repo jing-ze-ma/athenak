@@ -380,6 +380,14 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       if (vgd_ja && pin->DoesParameterExist("rad_vet","ray_jiang_lin")) {
         vgd_ja_lin = pin->GetBoolean("rad_vet","ray_jiang_lin");
       }
+      // ray_jiang_foot = line | rhumb (read only when named, line): the straight chord back
+      // to the upwind shell (ScRayChord, a turned ray reading d's mirror in its own shell),
+      // or the rhumb line (constant local heading; every foot on the upwind shell)
+      if (vgd_ja && pin->DoesParameterExist("rad_vet","ray_jiang_foot")) {
+        const std::string ft = pin->GetString("rad_vet","ray_jiang_foot");
+        if (ft != "line" && ft != "rhumb") {bad0 += " ray_jiang_foot line or rhumb;";}
+        vgd_ja_foot = (ft == "rhumb") ? 1 : 0;
+      }
       if (vgd_ja) {
         if (vgd_bkloc) {bad0 += " ray_jiang without ray_book_local (not built yet);";}
         if (vgd_loc_turn || vgd_loc_tl || vgd_loc_mu != 0 || vgd_loc_cons || vgd_loc_tab ||
