@@ -561,6 +561,32 @@ void RadiationVet::RayFaceSums() {
   // gl: ro, ru the rows of the cell and its lower neighbour
   auto lat = [=] KOKKOS_FUNCTION (const int dir, const int m, const int k, const int j,
                                   const int i, const int d, const Real a[3],
+                                  const DirRow &ro, const DirRow &ru) {
+    const SolveArgs &x = *px;
+    const Real f = dir_(d,0)*a[0] + dir_(d,1)*a[1] + dir_(d,2)*a[2];
+    const int kl = k - (dir == 2), jl = j - (dir == 1);
+    if (!(f > 0.0)) return f*(gl ? ro[d] : inten(m, d, k, j, i));
+    if (axi && dir == 2) return f*inten(m, mp_(m,kl+ok,j+og,d), k, j, i);
+    const bool seam = (dir == 1) ? (j == js && x.mbc(m,2) == BoundaryFlag::periodic)
+                                 : (k == ks && x.mbc(m,4) == BoundaryFlag::periodic);
+    if (!seam || wl_(m,kl+ok,jl+og) == 0)
+      return f*(gl ? ru[d] : inten(m, d, kl, jl, i));
+    if (!wint) {
+      const int e = mp_(m,kl+ok,jl+og,d);
+      return f*(gl ? ru[e] : inten(m, e, kl, jl, i));
+    }
+    Real v = 0.0;
+    for (int t = 0; t < m3_.nt; ++t) {
+      v += w3_(m,kl+ok,jl+og,d,t)*inten(m, m3_(m,kl+ok,jl+og,d,t), kl, jl, i);
+    }
+    if (wfo && gs_(m,kl+ok,jl+og) >= 0 && br_(m,kl+ok,jl+og,d) != 0) {
+      v *= wf_(m,gs_(m,kl+ok,jl+og),kl,jl,i);
+    }
+    return f*v;
+  };
+  // (ray_local: lat with the face basis ef, its own kernel below)
+  auto latL = [=] KOKKOS_FUNCTION (const int dir, const int m, const int k, const int j,
+                                  const int i, const int d, const Real a[3],
                                   const Real ef[3][3], const DirRow &ro,
                                   const DirRow &ru) {
     const SolveArgs &x = *px;
@@ -647,7 +673,12 @@ void RadiationVet::RayFaceSums() {
     }
   };
   // the same with Cartesian momentum, projected and divided by ar once per face (proj)
-  auto addc = [=] KOKKOS_FUNCTION (const int d, const Real ef[3][3], const Real f,
+  auto addc = [=] KOKKOS_FUNCTION (const int d, const Real f, Real s[4]) {
+    const Real w = dir_(d,3)*f;
+    s[0] += w;
+    for (int c = 0; c < 3; ++c) s[1+c] += w*dir_(d,c);
+  };
+  auto addcL = [=] KOKKOS_FUNCTION (const int d, const Real ef[3][3], const Real f,
                                    Real s[4]) {
     const Real w = dir_(d,3)*f;
     Real nv[3];
@@ -697,7 +728,7 @@ void RadiationVet::RayFaceSums() {
     const DirRow ru = (gl && !bd) ? gi.At(m, kf - (dir == 2), jf - (dir == 1), i)
                                     : DirRow{nullptr, 0};
     for (int d = 0; d < n; ++d) {
-      addc(d, e, bd ? 0.0 : lat(dir, m, kf, jf, i, d, a, e, ro, ru), sc);
+      addc(d, bd ? 0.0 : lat(dir, m, kf, jf, i, d, a, ro, ru), sc);
     }
     proj(e, ar, sc, q);
     if (!bd && !up) {seam2(dir, m, kf, jf, i, a, e, ar, q);}
@@ -759,7 +790,7 @@ void RadiationVet::RayFaceSums() {
         xb += dir_(d,3)*fabs(f)*iv;
         hl += dir_(d,3)*f*il;
         hr += dir_(d,3)*f*ir;
-        addc(d, e, f*v, sv);
+        addcL(d, e, f*v, sv);
       }
       if (IsBoundaryFace(x, 0, m, k, j, i)) {   // the sweep's x1 boundary
         const Real s0 = exp(cw_(m,1,k+ok,j+og,is));
@@ -771,7 +802,7 @@ void RadiationVet::RayFaceSums() {
         const int r = msc ? FvMirror(dir_, 0, n, d, t, sg, u) : -1;
         if (r >= 0) iv = sm*inten(m, r, k, j, ic);
       }
-      addc(d, e, f*iv, sc);
+      addcL(d, e, f*iv, sc);
     }
     proj(e, 1.0, sc, q);   // the face's sums, not per area
     if (cy) {
@@ -798,12 +829,12 @@ void RadiationVet::RayFaceSums() {
                        : ScratchView<DvceArray5D<Real>>("cln_gd_rf", rm, 4, rk, rj, ri);
   Kokkos::deep_copy(DevExeSpace(), rf, 0.0);
   if (fs) {
+    if (!loc) {
     SolveForK<ATHENA_LB_GD_FS>("cln_gd_fs", nmb1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const SolveArgs &x = *px;
       const bool rb = (i == is);
       Real a1[3], a2[3], a0[3] = {0.0}, e[3][3], q[4];
-      Real e1[3][3], e2[3][3], e0[3][3];   // (the faces' bases: ray_local's directions)
       Real s1[4] = {0.0}, s2[4] = {0.0}, s0[4] = {0.0}, sv[4] = {0.0};
       Real hl = 0.0, hr = 0.0, xa = 0.0, xb = 0.0;
       const bool b1 = bnd(1, m, k, j, i), b2 = bnd(2, m, k, j, i);
@@ -811,29 +842,27 @@ void RadiationVet::RayFaceSums() {
       const DirRow u1 = b1 ? DirRow{nullptr, 0} : gi.At(m, k, j - 1, i);
       const DirRow u2 = b2 ? DirRow{nullptr, 0} : gi.At(m, k - 1, j, i);
       const DirRow rl = rb ? DirRow{nullptr, 0} : gi.At(m, k, j, i - 1);
-      face(1, m, k, j, i, a1, e1);
-      face(2, m, k, j, i, a2, e2);
-      if (!rb) face(0, m, k, j, i, a0, e0);
+      FaceVector(x, x3f, 1, m, k, j, i, a1);
+      FaceVector(x, x3f, 2, m, k, j, i, a2);
+      if (!rb) FaceVector(x, x3f, 0, m, k, j, i, a0);
       const RayCarry at(car && !rb, cw_, x1v, x1f, dop, sph, m, k+ok, j+og, i);
       const Real ia = rb ? 0.0 : 1.0/sqrt(a0[0]*a0[0] + a0[1]*a0[1] + a0[2]*a0[2]);
       for (int d = 0; d < n; ++d) {
-        addc(d, e1, b1 ? 0.0 : lat(1, m, k, j, i, d, a1, e1, ro, u1), s1);
-        addc(d, e2, b2 ? 0.0 : lat(2, m, k, j, i, d, a2, e2, ro, u2), s2);
+        addc(d, b1 ? 0.0 : lat(1, m, k, j, i, d, a1, ro, u1), s1);
+        addc(d, b2 ? 0.0 : lat(2, m, k, j, i, d, a2, ro, u2), s2);
         if (!rb) {
-          Real nv[3];
-          cart(d, e0, nv);
-          const Real f = nv[0]*a0[0] + nv[1]*a0[1] + nv[2]*a0[2];
+          const Real f = dir_(d,0)*a0[0] + dir_(d,1)*a0[1] + dir_(d,2)*a0[2];
           Real iv = (f > 0.0) ? rl[d] : ro[d], v;
           if (car) {
             Real tr;
-            at(rl[d], ro[d], f*ia, nv[0], nv[1], nv[2], iv, v, tr);
+            at(rl[d], ro[d], f*ia, dir_(d,0), dir_(d,1), dir_(d,2), iv, v, tr);
             xa += dir_(d,3)*fabs(f)*tr;
             xb += dir_(d,3)*fabs(f)*iv;
-            addc(d, e0, f*v, sv);
+            addc(d, f*v, sv);
             hl += dir_(d,3)*f*rl[d];
             hr += dir_(d,3)*f*ro[d];
           }
-          addc(d, e0, f*iv, s0);
+          addc(d, f*iv, s0);
         }
       }
       face(1, m, k, j, i, a1, e);
@@ -853,6 +882,63 @@ void RadiationVet::RayFaceSums() {
       }
       for (int c = 0; c < 4; ++c) rf(m,c,k-ks,j-js,i-is) = q[c];
     });
+    } else {   // (ray_local: the faces' bases, its own kernel: today's registers kept)
+    SolveForK<ATHENA_LB_GD_FS>("cln_gd_fs_loc", nmb1, ks, ke, js, je, is, ie,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      const SolveArgs &x = *px;
+      const bool rb = (i == is);
+      Real a1[3], a2[3], a0[3] = {0.0}, e[3][3], q[4];
+      Real e1[3][3], e2[3][3], e0[3][3];   // (the faces' bases: ray_local's directions)
+      Real s1[4] = {0.0}, s2[4] = {0.0}, s0[4] = {0.0}, sv[4] = {0.0};
+      Real hl = 0.0, hr = 0.0, xa = 0.0, xb = 0.0;
+      const bool b1 = bnd(1, m, k, j, i), b2 = bnd(2, m, k, j, i);
+      const DirRow ro = gi.At(m, k, j, i);
+      const DirRow u1 = b1 ? DirRow{nullptr, 0} : gi.At(m, k, j - 1, i);
+      const DirRow u2 = b2 ? DirRow{nullptr, 0} : gi.At(m, k - 1, j, i);
+      const DirRow rl = rb ? DirRow{nullptr, 0} : gi.At(m, k, j, i - 1);
+      face(1, m, k, j, i, a1, e1);
+      face(2, m, k, j, i, a2, e2);
+      if (!rb) face(0, m, k, j, i, a0, e0);
+      const RayCarry at(car && !rb, cw_, x1v, x1f, dop, sph, m, k+ok, j+og, i);
+      const Real ia = rb ? 0.0 : 1.0/sqrt(a0[0]*a0[0] + a0[1]*a0[1] + a0[2]*a0[2]);
+      for (int d = 0; d < n; ++d) {
+        addcL(d, e1, b1 ? 0.0 : latL(1, m, k, j, i, d, a1, e1, ro, u1), s1);
+        addcL(d, e2, b2 ? 0.0 : latL(2, m, k, j, i, d, a2, e2, ro, u2), s2);
+        if (!rb) {
+          Real nv[3];
+          cart(d, e0, nv);
+          const Real f = nv[0]*a0[0] + nv[1]*a0[1] + nv[2]*a0[2];
+          Real iv = (f > 0.0) ? rl[d] : ro[d], v;
+          if (car) {
+            Real tr;
+            at(rl[d], ro[d], f*ia, nv[0], nv[1], nv[2], iv, v, tr);
+            xa += dir_(d,3)*fabs(f)*tr;
+            xb += dir_(d,3)*fabs(f)*iv;
+            addcL(d, e0, f*v, sv);
+            hl += dir_(d,3)*f*rl[d];
+            hr += dir_(d,3)*f*ro[d];
+          }
+          addcL(d, e0, f*iv, s0);
+        }
+      }
+      face(1, m, k, j, i, a1, e);
+      proj(e, x.area[1](m,k,j,i), s1, q);
+      for (int c = 0; c < 4; ++c) cs(m,CLN_F2+c,k,j,i) = q[c];
+      face(2, m, k, j, i, a2, e);
+      proj(e, x.area[2](m,k,j,i), s2, q);
+      for (int c = 0; c < 4; ++c) cs(m,CLN_F3+c,k,j,i) = q[c];
+      if (rb) return;
+      face(0, m, k, j, i, a0, e);
+      proj(e, 1.0, s0, q);
+      if (car) {
+        const Real sf[4] = {q[0], q[1], q[2], q[3]};
+        Real w[4];
+        proj(e, 1.0, sv, w);
+        at.Sum(sf, w, hl, hr, (xb > 0.0) ? fmin(xa/xb, 1.0) : 1.0, q);
+      }
+      for (int c = 0; c < 4; ++c) rf(m,c,k-ks,j-js,i-is) = q[c];
+    });
+    }
     for (int dir = 1; dir < 3; ++dir) {
       const bool kp = (dir == 2), sm = kp ? wsx : wst;   // a seam's sums, both sides
       for (int up = 0; up < 2; ++up) {
