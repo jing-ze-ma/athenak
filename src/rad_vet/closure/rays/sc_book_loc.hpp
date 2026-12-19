@@ -67,26 +67,37 @@ struct ScBkLGas {
   }
 };
 
-//! ray_book_vd: direction d's factor 1/(W v_d) of book cell (ii, jj) (its own coverage v_d
-//! by the walks of d, phi-free: f(m, ii, jj, d)), so that J = sum over the covered
-//! directions of w_d <I>_d / W; off: 1 (one volume factor a cell)
-struct ScBkLVd {
-  DvceArray4D<Real> f;
-  int m = 0, d = 0;
-  bool on = false;
-  KOKKOS_INLINE_FUNCTION Real operator()(const int ii, const int jj) const {
-    return on ? f(m,ii,jj,d) : 1.0;
+//! ray_book_vd in the local frame: a piece's direction label, the set's direction nearest
+//! to the line's own direction in the frame of the cell it is in (a line's local
+//! direction turns from cell to cell: the reader's own label would book the light of a
+//! foot's direction as its own); its ring by the rings' mu cells (edges me, from mu = 1),
+//! its azimuth cell in the ring (offsets off)
+struct ScBkLDirs {
+  Kokkos::Array<Real, 17> me;
+  Kokkos::Array<int, 17> off;
+  KOKKOS_INLINE_FUNCTION
+  int Lab(const Real mr, const Real mt, const Real mp) const {
+    int r = 0;
+    while (r < 15 && mr < me[r+1]) {++r;}
+    const int nr = off[r+1] - off[r];
+    if (nr == 1) {return off[r];}
+    Real ps = atan2(mp, mt);
+    if (ps < 0.0) {ps += 2.0*M_PI;}
+    const int kq = static_cast<int>(ps*nr/(2.0*M_PI));
+    return off[r] + ((kq < nr) ? kq : (nr - 1));
   }
 };
 
-//! the unit pass by directions: direction d's J into slot d - d0 (d0 .. d0 + BKS_N - 1),
-//! every other book dropped
-struct ScBkLSlot {
-  ScBkAdd a;
-  int d, d0;
-  KOKKOS_INLINE_FUNCTION void operator()(const int c, const int v, const Real x) const {
-    if (v == BKS_J && d >= d0 && d < d0 + BKS_N) {a(c, d - d0, x);}
-  }
+//! ray_book_vd: label q's factor 1/(W v_q) of book cell (ii, jj) (its own coverage v_q by
+//! the pieces labelled q, phi-free: f(m, ii, jj, q)), so that J = sum over the covered
+//! directions of w_q <I>_q / W; d0 >= 0: the unit pass by labels (label q's J into slot
+//! q - d0, d0 .. d0 + BKS_N - 1, every other book dropped); off: one volume factor a cell
+struct ScBkLVd {
+  DvceArray4D<Real> f;
+  ScBkLDirs dr;
+  int m = 0, d0 = -1;
+  bool on = false;
+  KOKKOS_INLINE_FUNCTION bool Lab() const {return on || d0 >= 0;}
 };
 
 //! the band cell (kk, jj) a point p lies in (the reader's column at phi = 0)
@@ -116,11 +127,27 @@ Real ScBkLS(const ScBkLCells &C, const int s, const Real x, const Real sc, const
 //! the cell the light leaves (weight ap).  On return a is the light at the end and
 //! (ii, kk, jj) the end cell.  false: the line left the two shells or the band, or more
 //! than kMax pieces (nothing more booked)
-template <class AD>
+//! ray_book_local_table: a walk's pieces, recorded (the end of each piece and the side
+//! the line crosses there: 0 .. 5 as BKS_X1 + w, 6 the centre sphere, -1 the end, -2 the
+//! walk failed) and read back (ScBkLWalkT: the same numbers, so the same bits)
+struct ScBkLNoRec {
+  KOKKOS_INLINE_FUNCTION void operator()(const Real, const int) const {}
+};
+struct ScBkLRec {
+  double *u = nullptr;
+  int8_t *w = nullptr;
+  int n = 0;
+  KOKKOS_INLINE_FUNCTION void operator()(const Real ub, const int ww) {
+    if (u != nullptr) {u[n] = ub; w[n] = static_cast<int8_t>(ww);}
+    ++n;
+  }
+};
+
+template <class AD, class RC = ScBkLNoRec>
 KOKKOS_INLINE_FUNCTION
 bool ScBkLWalk(const AD &add, const ScBkLGas &gas, const ScBkLCells &C, const Real p[3],
                const Real n[3], const Real U, const Real ap, int &ii, int &kk, int &jj,
-               Real &a, const ScBkLVd &vd = ScBkLVd()) {
+               Real &a, const ScBkLVd &vd = ScBkLVd(), RC *rec = nullptr) {
   const Real pn = p[0]*n[0] + p[1]*n[1] + p[2]*n[2];
   const Real pp = p[0]*p[0] + p[1]*p[1] + p[2]*p[2];
   // (a root counts beyond the current place; the surface just crossed only clearly
@@ -131,6 +158,7 @@ bool ScBkLWalk(const AD &add, const ScBkLGas &gas, const ScBkLCells &C, const Re
   for (int it = 0; it < 4096; ++it) {
     const int s = ii - C.lo;
     if (s < 0 || s > 1 || C.O(s) < 0 || kk < 0 || kk >= C.c3 || jj < 0 || jj >= C.c2) {
+      if (rec != nullptr) {(*rec)(0.0, -2);}
       return false;
     }
     Real ub = U;
@@ -180,6 +208,7 @@ bool ScBkLWalk(const AD &add, const ScBkLGas &gas, const ScBkLCells &C, const Re
       ub = x;
       w = f;
     }
+    if (rec != nullptr) {(*rec)(ub, w);}
     // the piece [u, ub] in the cell
     const int q = C.O(s) + C.ix(kk, jj);
     Real chi, sc, sl, sh;
@@ -192,23 +221,88 @@ bool ScBkLWalk(const AD &add, const ScBkLGas &gas, const ScBkLCells &C, const Re
       Real me, ex, w0;
       ScBkCell(chi*len/C.Rc(s), sa, sb, a, me, ex, w0);
       const Real sm = 0.5*(sa + sb);
-      add(q, BKS_J, ap*C.Fu(s)*(len/C.Dr(s))*(me + sm + w0*(sc - sm))*vd(ii, jj));
-#ifdef BKL_DEBUG_WALK
-      if (it == 0 && C.k == 10 && jj == 10 && ap > 7.6e-4 && ap < 7.7e-4) {
-        printf("BKLWK q %d len %g dr %g me %g sm %g w0 %g sc %g vd %g chi %g amt %g\n", q,
-               len, C.Dr(s), me, sm, w0, sc, vd(ii, jj), chi,
-               ap*C.Fu(s)*(len/C.Dr(s))*(me + sm + w0*(sc - sm))*vd(ii, jj));
+      const Real amt = ap*C.Fu(s)*(len/C.Dr(s))*(me + sm + w0*(sc - sm));
+      if (vd.Lab()) {
+        // (the piece's label in its cell's frame: the reader's column at phi = 0)
+        const Real th = C.Th(jj), ph = (kk - C.k)*C.dx3;
+        const Real st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
+        const Real mr = n[0]*st*cp + n[1]*st*sp + n[2]*ct;
+        const Real mt = n[0]*ct*cp + n[1]*ct*sp - n[2]*st, mp = -n[0]*sp + n[1]*cp;
+        const int lb = vd.dr.Lab(mr, mt, mp);
+        if (vd.d0 >= 0) {
+          if (lb >= vd.d0 && lb < vd.d0 + BKS_N) {add(q, lb - vd.d0, amt);}
+        } else {
+          add(q, BKS_J, amt*vd.f(vd.m,ii,jj,lb));
+        }
+      } else {
+        add(q, BKS_J, amt);
       }
-#endif
     }
     u = ub;
     if (w < 0) {return true;}
     if (w == 6) {lw = 6; continue;}
     // the side crossed: BKS_X1 + w (low, high x1 | x2 | x3), out of this cell
-    add(q, BKS_X1 + w, ap*C.Fu(s)*a);
+    if (vd.d0 < 0) {add(q, BKS_X1 + w, ap*C.Fu(s)*a);}
     if (w == 0) {--ii;} else if (w == 1) {++ii;} else if (w == 2) {--jj;}
     else if (w == 3) {++jj;} else if (w == 4) {--kk;} else {++kk;}
     lw = w ^ 1;
+  }
+  if (rec != nullptr) {(*rec)(0.0, -2);}
+  return false;
+}
+
+//! ray_book_local_table: ScBkLWalk with its pieces e0 .. e1 - 1 read from the table (no
+//! roots), the same bookings
+template <class AD, class UV, class WV>
+KOKKOS_INLINE_FUNCTION
+bool ScBkLWalkT(const AD &add, const ScBkLGas &gas, const ScBkLCells &C, const Real p[3],
+                const Real n[3], const Real ap, int &ii, int &kk, int &jj, Real &a,
+                const ScBkLVd &vd, const UV &uv, const WV &wv, const int e0, const int e1) {
+  const Real pn = p[0]*n[0] + p[1]*n[1] + p[2]*n[2];
+  const Real pp = p[0]*p[0] + p[1]*p[1] + p[2]*p[2];
+  Real u = 0.0;
+  for (int e = e0; e < e1; ++e) {
+    const int w = wv(e);
+    const int s = ii - C.lo;
+    if (w == -2 || s < 0 || s > 1 || C.O(s) < 0 || kk < 0 || kk >= C.c3 || jj < 0 ||
+        jj >= C.c2) {
+      return false;
+    }
+    const Real ub = uv(e);
+    const int q = C.O(s) + C.ix(kk, jj);
+    Real chi, sc, sl, sh;
+    gas(q, chi, sc, sl, sh);
+    const Real ra = sqrt(fmax(pp + 2.0*u*pn + u*u, 0.0));
+    const Real rb = sqrt(fmax(pp + 2.0*ub*pn + ub*ub, 0.0));
+    const Real sa = ScBkLS(C, s, ra, sc, sl, sh), sb = ScBkLS(C, s, rb, sc, sl, sh);
+    const Real len = ub - u;
+    if (len > 0.0) {
+      Real me, ex, w0;
+      ScBkCell(chi*len/C.Rc(s), sa, sb, a, me, ex, w0);
+      const Real sm = 0.5*(sa + sb);
+      const Real amt = ap*C.Fu(s)*(len/C.Dr(s))*(me + sm + w0*(sc - sm));
+      if (vd.Lab()) {
+        // (the piece's label in its cell's frame: the reader's column at phi = 0)
+        const Real th = C.Th(jj), ph = (kk - C.k)*C.dx3;
+        const Real st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
+        const Real mr = n[0]*st*cp + n[1]*st*sp + n[2]*ct;
+        const Real mt = n[0]*ct*cp + n[1]*ct*sp - n[2]*st, mp = -n[0]*sp + n[1]*cp;
+        const int lb = vd.dr.Lab(mr, mt, mp);
+        if (vd.d0 >= 0) {
+          if (lb >= vd.d0 && lb < vd.d0 + BKS_N) {add(q, lb - vd.d0, amt);}
+        } else {
+          add(q, BKS_J, amt*vd.f(vd.m,ii,jj,lb));
+        }
+      } else {
+        add(q, BKS_J, amt);
+      }
+    }
+    u = ub;
+    if (w < 0) {return true;}
+    if (w == 6) {continue;}
+    if (vd.d0 < 0) {add(q, BKS_X1 + w, ap*C.Fu(s)*a);}
+    if (w == 0) {--ii;} else if (w == 1) {++ii;} else if (w == 2) {--jj;}
+    else if (w == 3) {++jj;} else if (w == 4) {--kk;} else {++kk;}
   }
   return false;
 }

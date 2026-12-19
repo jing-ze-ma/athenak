@@ -252,6 +252,9 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         vgd_bkkf = pin->GetBoolean("rad_vet","ray_book_local_kf");
         if (vgd_bkkf && !vgd_bkloc) {bad0 += " ray_book_local_kf with ray_book_local;";}
       }
+      if (pin->DoesParameterExist("rad_vet","ray_book_local_table")) {
+        vgd_bktab = pin->GetBoolean("rad_vet","ray_book_local_table");
+      }
       if (pin->DoesParameterExist("rad_vet","ray_book_local_diag")) {
         vgd_bkdiag = pin->GetBoolean("rad_vet","ray_book_local_diag");
       }

@@ -1120,6 +1120,16 @@ class RadiationVet {
   DvceArray5D<Real> vgd_bkt5;   // (the unit pass's coverage, m, 2, k, j, i)
   Kokkos::View<int, DevMemSpace> vgd_bkwf;   // (walks that failed, this sweep)
   int vgd_bkvd0 = -1;            // (the unit pass by directions: its first)
+  // ray_book_local_table (read only when named, false): each shell's walks recorded once
+  // per set and cut (the pieces' ends and sides), read back by the readers (same bits)
+  bool vgd_bktab = false;
+  // (ray_book_vd's labels' rings: mu cells' edges, offsets; ScBkLDirs, sc_book_loc.hpp)
+  Kokkos::Array<Real, 17> vgd_bkme;
+  Kokkos::Array<int, 17> vgd_bkoff;
+  std::vector<DvceArray1D<int>> vgd_bkto;
+  std::vector<Kokkos::View<double*, DevMemSpace>> vgd_bktu;
+  std::vector<Kokkos::View<int8_t*, DevMemSpace>> vgd_bktw;
+  int64_t vgd_bktn = 0;
   DvceArray4D<Real> vgd_bkvdf;   // (ray_book_vd: 1/(W v_d) per m, shell, band row, d)
   void ScBkLocPasses(const bool unit);
   void ScBkLocBegin();
