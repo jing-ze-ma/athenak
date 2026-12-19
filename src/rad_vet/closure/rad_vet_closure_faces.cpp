@@ -883,7 +883,7 @@ void RadiationVet::RayFaceSums() {
       for (int c = 0; c < 4; ++c) rf(m,c,k-ks,j-js,i-is) = q[c];
     });
     } else {   // (ray_local: the faces' bases, its own kernel: today's registers kept)
-    SolveForK<ATHENA_LB_GD_FS_LOC>("cln_gd_fs_loc", nmb1, ks, ke, js, je, is, ie,
+    SolveForKK<ATHENA_LB_GD_FS_LOC>("cln_gd_fs_loc", nmb1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const SolveArgs &x = *px;
       const bool rb = (i == is);

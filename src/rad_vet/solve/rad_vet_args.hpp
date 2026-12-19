@@ -127,8 +127,9 @@ inline void SolveFor(const char *name, const int nmb1, const int ks, const int k
 #ifndef ATHENA_LB_GD_FS
 #define ATHENA_LB_GD_FS 2
 #endif
-// (ray_local's face sums, cln_gd_fs_loc: 1, 255 registers; m35mms on 4 H200 1.157 s/step
-// against 1.238 at 2, 1.362 at 3, 1.413 at 4)
+// (ray_local's face sums, cln_gd_fs_loc: 1, 255 registers, k fastest (SolveForKK); m35mms
+// on 4 H200 1.140 s/step against 1.238 (i fastest at 2), 1.157 (i fastest at 1), 1.160
+// (k fastest at 2); i fastest at 3 1.362, at 4 1.413)
 #ifndef ATHENA_LB_GD_FS_LOC
 #define ATHENA_LB_GD_FS_LOC 1
 #endif
@@ -156,6 +157,26 @@ inline void SolveForK(const char *name, const int nmb1, const int ks, const int 
   KOKKOS_LAMBDA(const int m, const int i, const int j, const int k) {f(m, k, j, i);});
 #else
   SolveFor<0, kCudaMb>(name, nmb1, ks, ke, js, je, is, ie, f);
+#endif
+}
+
+// SolveForK with k fastest on CUDA too (cln_gd_fs_loc under ray_local_layout = k: a
+// slab's value (v, kk, jj) at kk + c3 (v + n jj), so adjacent lanes read adjacent words); the same cells and arithmetic, only the threads' order:
+// bitwise (independent cells)
+template <int kCudaMb = kSolveForMb, typename F>
+inline void SolveForKK(const char *name, const int nmb1, const int ks, const int ke,
+                       const int js, const int je, const int is, const int ie,
+                       const F &f) {
+#if defined(KOKKOS_ENABLE_CUDA)
+  const int nk = ke - ks + 1, njk = (je - js + 1)*nk, nijk = (ie - is + 1)*njk;
+  AthFor(name, Kokkos::RangePolicy<DevExeSpace, Kokkos::LaunchBounds<256, kCudaMb>>(
+         DevExeSpace(), 0, (nmb1 + 1)*nijk),
+  KOKKOS_LAMBDA(const int idx) {
+    const int m = idx/nijk, r = idx - m*nijk, i = r/njk, j = (r - i*njk)/nk;
+    f(m, ks + r - i*njk - j*nk, js + j, is + i);
+  });
+#else
+  SolveForK<kCudaMb>(name, nmb1, ks, ke, js, je, is, ie, f);
 #endif
 }
 
