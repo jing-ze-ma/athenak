@@ -258,6 +258,24 @@ void RadiationVet::ScGlobalBandInit() {
     Kokkos::deep_copy(vgd_gdps, ds_h);
     Kokkos::deep_copy(vgd_gdpr, dr_h);
   }
+  // the receive entries in (m, j, k) order, k fastest (vgd_gdrp: ScCsHalo's tiled
+  // unpack; the same copies in another thread order)
+  {
+    auto ord = [](const std::vector<int> &l, const int n, DvceArray1D<int> &out) {
+      std::vector<int> p(n);
+      for (int e = 0; e < n; ++e) {p[e] = e;}
+      std::stable_sort(p.begin(), p.end(), [&](const int x, const int y) {
+        if (l[3*x] != l[3*y]) {return l[3*x] < l[3*y];}
+        if (l[3*x+2] != l[3*y+2]) {return l[3*x+2] < l[3*y+2];}
+        return l[3*x+1] < l[3*y+1];
+      });
+      RV_REALLOC(out, std::max(n, 1));
+      auto h = Kokkos::create_mirror_view(out);
+      for (int e = 0; e < n; ++e) {h(e) = p[e];}
+      Kokkos::deep_copy(out, h);
+    };
+    ord(rl, vgd_csnrcv, vgd_gdrp);
+  }
   // message buffers: one shell of every direction, or ln chi and ln S of some shells
   const int nent = std::max(std::max(vgd_csnsnd, vgd_csnrcv), 1);
   // (vgd_raw: the kept values, grown in ScGbHaloC; ScCsHalo chunks to the buffer;

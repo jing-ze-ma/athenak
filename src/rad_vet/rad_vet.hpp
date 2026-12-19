@@ -1767,6 +1767,11 @@ class RadiationVet {
   DvceArray1D<int> vgd_gdps, vgd_gdpr;    // depth of every send / receive entry
   std::vector<int> vgd_gdnl;              // (ws): on-rank entries with depth <= ws
   std::vector<std::vector<int>> vgd_gdsn, vgd_gdrn;   // (ws)(partner): send / recv counts
+  // the receive entries in (m, j, k) order, k fastest (ScGlobalBandInit): under
+  // ray_local_layout = k neighbouring k of a slab are neighbouring words, so the depth-
+  // prefix unpack (vet_vgdgb_unpack) takes tiles of 8 entries of that order by
+  // directions (lanes along k, not along the direction's c3 stride)
+  DvceArray1D<int> vgd_gdrp;
   void ScGlobalBandInit();
   // vet_gd_halo_compact with vet_gd_band_global: only the values ScHaloKeep passes; rows
   // in the polar zone (colatitude < vet_gd_band_colat) keep their whole branch

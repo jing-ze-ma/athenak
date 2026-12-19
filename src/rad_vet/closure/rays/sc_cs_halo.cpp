@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cstdint>
+#include <type_traits>
 #include <iostream>
 #include <limits>
 #include <string>
@@ -588,6 +589,15 @@ void RadiationVet::ScCsHalo(V &a, const int nv, const int i0, const int i1,
   const int wq = dp ? std::min(ws, static_cast<int>(vgd_gdnl.size()) - 1) : 0;
   // (vgd_csgate: the kept entries, packed contiguously; same values where kept)
   const ScCsGate *g = vgd_csgate.empty() ? nullptr : &ScCsGateGet(dp, wq);
+  // (a ray_local_layout = k slab, ScRag kf: the depth-prefix unpack in tiles of 2^pt = 8
+  // entries in (m, j, k) order by directions, vgd_gdrp, so that neighbouring lanes store
+  // neighbouring words of the slab (the entries' own order strides c3 per lane); bsg 4
+  // H200 unpack 0.564 -> 0.202 s/step, 2.096 -> 1.736 s/step; the same copies. The pack
+  // so tiled gained nothing: 0.195 both)
+  int pt = 0;
+  if constexpr (std::is_same_v<V, ScRag>) {
+    if (a.kf && dp && vgd_gdrp.extent_int(0) >= vgd_csnrcv) {pt = 3;}
+  }
   const int nl = loc ? (g ? g->nl : (dp ? vgd_gdnl[wq] : vgd_csnloc)) : 0;
   {
     const int ni = i1 - i0 + 1;
@@ -695,6 +705,22 @@ void RadiationVet::ScCsHalo(V &a, const int nv, const int i0, const int i1,
                 uk[static_cast<size_t>(q)*nvi + v*ni + ii];
           });
         }
+      } else if (vgd_csnrcv > 0 && dp && pt > 0) {
+        auto P_ = vgd_gdrp;
+        const int ne = vgd_csnrcv, te = 1 << pt, tm = te - 1;
+        const int nt = ((ne + tm) >> pt)*te*nvk*ni;
+        Kokkos::parallel_for("vet_vgdgb_unpack", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt),
+        KOKKOS_LAMBDA(const int t) {
+          int u = t >> pt;
+          const int v = u % nvk;
+          u /= nvk;
+          const int ii = u % ni, q = ((u/ni) << pt) + (t & tm);
+          if (q >= ne) {return;}
+          const int e = P_(q);
+          if (DR_(e) > wq) {return;}
+          a_(R_(e,0),vb+v0+v,R_(e,1),R_(e,2),c0+ii) =
+              grb_(static_cast<size_t>(e)*nvi + v*ni + ii);
+        });
       } else if (vgd_csnrcv > 0 && dp) {
         par_for("vet_vgdgb_unpack", DevExeSpace(), 0, vgd_csnrcv - 1, 0, nvk - 1, 0,
                 ni - 1,
