@@ -192,6 +192,13 @@ bool ScBkLWalk(const AD &add, const ScBkLGas &gas, const ScBkLCells &C, const Re
       ScBkCell(chi*len/C.Rc(s), sa, sb, a, me, ex, w0);
       const Real sm = 0.5*(sa + sb);
       add(q, BKS_J, ap*C.Fu(s)*(len/C.Dr(s))*(me + sm + w0*(sc - sm))*vd(ii, jj));
+#ifdef BKL_DEBUG_WALK
+      if (it == 0 && C.k == 10 && jj == 10 && ap > 7.6e-4 && ap < 7.7e-4) {
+        printf("BKLWK q %d len %g dr %g me %g sm %g w0 %g sc %g vd %g chi %g amt %g\n", q,
+               len, C.Dr(s), me, sm, w0, sc, vd(ii, jj), chi,
+               ap*C.Fu(s)*(len/C.Dr(s))*(me + sm + w0*(sc - sm))*vd(ii, jj));
+      }
+#endif
     }
     u = ub;
     if (w < 0) {return true;}

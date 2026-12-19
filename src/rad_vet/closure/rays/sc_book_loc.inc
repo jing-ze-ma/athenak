@@ -251,6 +251,12 @@ struct ScBkLocR {
       }
       ScBkLVd vd;
       vd.f = vdf, vd.m = m, vd.d = d, vd.on = (!unit && vdf.extent_int(0) > 0);
+      if (dbg && c == 0) {
+        printf("BKLRD i %d l %d d %d typ %d iu %d U %g ap %g a %g ii %d kk %d jj %d lo %d "
+               "o0 %d o1 %d fu %g %g dr %g %g rc %g %g\n", i, l, d, top ? -1 : gp.typ,
+               top ? -1 : gp.iu, U, wap, a, ii, kk, jj, lo, C.o0, C.o1, C.fu0, C.fu1,
+               C.dr0, C.dr1, C.rc0, C.rc1);
+      }
       const bool ok = (vd0 >= 0) ?
           ScBkLWalk(ScBkLSlot{add, d, vd0}, gas, C, p0, nr, U, wap, ii, kk, jj, a) :
           ScBkLWalk(add, gas, C, p0, nr, U, wap, ii, kk, jj, a, vd);
@@ -598,7 +604,7 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
   R.add = B.add;
   R.gs.g = B.gas;
   R.gs.fm = (cln_bkgeo & 8) != 0;
-  R.gs.dop = ScDop();
+  R.gs.dop = ScDop() && !unit;   // (the unit pass's gas is all 0, its beta too)
   R.np = nmb*nc;
   R.nc = nc;
   R.lo = inw ? i : i - 1;
@@ -608,8 +614,8 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
   R.wf = vgd_bkwf;
   R.vd0 = vgd_bkvd0;
   R.vdf = vgd_bkvdf;
-  R.dbg = vgd_bkdiag;
-  if (vgd_bkdiag) {
+  R.dbg = vgd_bkdiag || (std::getenv("BKL_DEBUG") != nullptr);
+  if (R.dbg) {
     if (!vgd_bkdv.is_allocated()) {
       vgd_bkdv = Kokkos::View<Real[10], DevMemSpace>("vet_bkl_dv");
       auto h = Kokkos::create_mirror_view(vgd_bkdv);
@@ -639,7 +645,7 @@ void RadiationVet::ScBkLocGive(const bool inw, const int i, const int l, const b
   G.add = B.add;
   G.gs.g = B.gas;
   G.gs.fm = (cln_bkgeo & 8) != 0;
-  G.gs.dop = ScDop();
+  G.gs.dop = ScDop() && !unit;
   G.np = nmb*nc;
   G.nc = nc;
   G.lo = inw ? i : i - 1;
@@ -677,16 +683,19 @@ void RadiationVet::ScBkLocClose(const bool inw, const int i, const bool unit,
   auto vol = x.vol;
   const Real isc = vgd_lg.dx2*vgd_lg.dx3/B.add.sc;
   if (std::getenv("BKL_DEBUG") != nullptr && global_variable::my_rank == 0) {
-    int64_t sm = 0, sa = 0;
     Kokkos::fence();
-    Kokkos::parallel_reduce("vet_bkl_dbs", Kokkos::RangePolicy<>(DevExeSpace(), 0, nmb*nc),
-    KOKKOS_LAMBDA(const int c, int64_t &a, int64_t &z) {
-      a += b(o+c,BKS_J);
-      for (int v = 0; v < BKS_N; ++v) {z += (b(o+c,v) != 0);}
-    }, sm, sa);
-    std::cout << "BKLDBG unit close shell " << i << " inw " << inw << " J sum " << sm
-              << " nonzero books " << sa << " isc " << isc << " sc " << B.add.sc
-              << " on " << B.add.on << std::endl;
+    auto bh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), b);
+    std::cout << "BKLDBG unit close shell " << i << " inw " << inw << " slot sums/nonzero:";
+    for (int v = 0; v < BKS_N; ++v) {
+      double sv = 0.0;
+      int nz = 0;
+      for (int c = 0; c < nmb*nc; ++c) {
+        sv += static_cast<double>(bh(o+c,v));
+        nz += (bh(o+c,v) != 0);
+      }
+      std::cout << " " << v << ":" << sv << "/" << nz;
+    }
+    std::cout << " o " << o << " extent " << b.extent(0) << std::endl;
   }
   par_for("vet_bkl_vsum", vgd_cur, 0, nmb - 1, ks, indcs.ke, js, indcs.je,
   KOKKOS_LAMBDA(const int m, const int k, const int j) {
