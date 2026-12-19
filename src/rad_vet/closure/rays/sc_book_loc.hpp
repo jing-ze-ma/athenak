@@ -153,8 +153,7 @@ template <class AD, class RC = ScBkLNoRec>
 KOKKOS_INLINE_FUNCTION
 bool ScBkLWalk(const AD &add, const ScBkLGas &gas, const ScBkLCells &C, const Real p[3],
                const Real n[3], const Real U, const Real ap, int &ii, int &kk, int &jj,
-               Real &a, const ScBkLVd &vd = ScBkLVd(), RC *rec = nullptr,
-               const Real dl = 0.0) {
+               Real &a, const ScBkLVd &vd = ScBkLVd(), RC *rec = nullptr) {
   const Real pn = p[0]*n[0] + p[1]*n[1] + p[2]*n[2];
   const Real pp = p[0]*p[0] + p[1]*p[1] + p[2]*p[2];
   // (a root counts beyond the current place; the surface just crossed only clearly
@@ -162,9 +161,6 @@ bool ScBkLWalk(const AD &add, const ScBkLGas &gas, const ScBkLCells &C, const Re
   const Real tl = 1.0e-12, tw = 1.0e-9;
   Real u = 0.0;
   int lw = -1;
-  // ray_book_local_blend: the remap's change dl = a_own - a at the foot, carried as
-  // D(s) = dl T(s) (1 - s/U) (T the line's transmission from the foot), 0 at the reader
-  Real tr = 1.0;
   for (int it = 0; it < 4096; ++it) {
     const int s = ii - C.lo;
     if (s < 0 || s > 1 || C.O(s) < 0 || kk < 0 || kk >= C.c3 || jj < 0 || jj >= C.c2) {
@@ -227,18 +223,11 @@ bool ScBkLWalk(const AD &add, const ScBkLGas &gas, const ScBkLCells &C, const Re
     const Real rb = sqrt(fmax(pp + 2.0*ub*pn + ub*ub, 0.0));
     const Real sa = ScBkLS(C, s, ra, sc, sl, sh), sb = ScBkLS(C, s, rb, sc, sl, sh);
     const Real len = ub - u;
-    Real dsrc = 0.0;   // (ray_book_local_blend: the remap's gain in this piece)
     if (len > 0.0) {
       Real me, ex, w0;
       ScBkCell(chi*len/C.Rc(s), sa, sb, a, me, ex, w0);
       const Real sm = 0.5*(sa + sb);
-      Real amt = ap*C.Fu(s)*(len/C.Dr(s))*(me + sm + w0*(sc - sm));
-      if (dl != 0.0) {
-        const Real tb = tr*ex, da = dl*tr*(1.0 - u/U), db = dl*tb*(1.0 - ub/U);
-        amt += ap*C.Fu(s)*(len/C.Dr(s))*0.5*(da + db);
-        dsrc = -dl*0.5*(tr + tb)*(len/U);
-        tr = tb;
-      }
+      const Real amt = ap*C.Fu(s)*(len/C.Dr(s))*(me + sm + w0*(sc - sm));
       if (vd.Lab() && vd.js >= 0 && s != vd.js) {
         // (ray_book_local_jown: a piece outside its reader's own shell books no J)
       } else if (vd.Lab()) {
@@ -257,14 +246,11 @@ bool ScBkLWalk(const AD &add, const ScBkLGas &gas, const ScBkLCells &C, const Re
         add(q, BKS_J, amt);
       }
     }
-    if (dsrc != 0.0 && vd.d0 < 0) {add(q, BKS_S, ap*C.Fu(s)*dsrc);}
     u = ub;
     if (w < 0) {return true;}
     if (w == 6) {lw = 6; continue;}
     // the side crossed: BKS_X1 + w (low, high x1 | x2 | x3), out of this cell
-    if (vd.d0 < 0) {
-      add(q, BKS_X1 + w, ap*C.Fu(s)*((dl != 0.0) ? a + dl*tr*(1.0 - u/U) : a));
-    }
+    if (vd.d0 < 0) {add(q, BKS_X1 + w, ap*C.Fu(s)*a);}
     if (w == 0) {--ii;} else if (w == 1) {++ii;} else if (w == 2) {--jj;}
     else if (w == 3) {++jj;} else if (w == 4) {--kk;} else {++kk;}
     lw = w ^ 1;
@@ -279,12 +265,10 @@ template <class AD, class UV, class WV>
 KOKKOS_INLINE_FUNCTION
 bool ScBkLWalkT(const AD &add, const ScBkLGas &gas, const ScBkLCells &C, const Real p[3],
                 const Real n[3], const Real ap, int &ii, int &kk, int &jj, Real &a,
-                const ScBkLVd &vd, const UV &uv, const WV &wv, const int e0, const int e1,
-                const Real dl = 0.0, const Real U = 1.0) {
+                const ScBkLVd &vd, const UV &uv, const WV &wv, const int e0, const int e1) {
   const Real pn = p[0]*n[0] + p[1]*n[1] + p[2]*n[2];
   const Real pp = p[0]*p[0] + p[1]*p[1] + p[2]*p[2];
   Real u = 0.0;
-  Real tr = 1.0;   // (ray_book_local_blend: as ScBkLWalk)
   for (int e = e0; e < e1; ++e) {
     const int w = wv(e);
     const int s = ii - C.lo;
@@ -300,18 +284,11 @@ bool ScBkLWalkT(const AD &add, const ScBkLGas &gas, const ScBkLCells &C, const R
     const Real rb = sqrt(fmax(pp + 2.0*ub*pn + ub*ub, 0.0));
     const Real sa = ScBkLS(C, s, ra, sc, sl, sh), sb = ScBkLS(C, s, rb, sc, sl, sh);
     const Real len = ub - u;
-    Real dsrc = 0.0;   // (ray_book_local_blend: the remap's gain in this piece)
     if (len > 0.0) {
       Real me, ex, w0;
       ScBkCell(chi*len/C.Rc(s), sa, sb, a, me, ex, w0);
       const Real sm = 0.5*(sa + sb);
-      Real amt = ap*C.Fu(s)*(len/C.Dr(s))*(me + sm + w0*(sc - sm));
-      if (dl != 0.0) {
-        const Real tb = tr*ex, da = dl*tr*(1.0 - u/U), db = dl*tb*(1.0 - ub/U);
-        amt += ap*C.Fu(s)*(len/C.Dr(s))*0.5*(da + db);
-        dsrc = -dl*0.5*(tr + tb)*(len/U);
-        tr = tb;
-      }
+      const Real amt = ap*C.Fu(s)*(len/C.Dr(s))*(me + sm + w0*(sc - sm));
       if (vd.Lab() && vd.js >= 0 && s != vd.js) {
         // (ray_book_local_jown: a piece outside its reader's own shell books no J)
       } else if (vd.Lab()) {
@@ -330,13 +307,10 @@ bool ScBkLWalkT(const AD &add, const ScBkLGas &gas, const ScBkLCells &C, const R
         add(q, BKS_J, amt);
       }
     }
-    if (dsrc != 0.0 && vd.d0 < 0) {add(q, BKS_S, ap*C.Fu(s)*dsrc);}
     u = ub;
     if (w < 0) {return true;}
     if (w == 6) {continue;}
-    if (vd.d0 < 0) {
-      add(q, BKS_X1 + w, ap*C.Fu(s)*((dl != 0.0) ? a + dl*tr*(1.0 - u/U) : a));
-    }
+    if (vd.d0 < 0) {add(q, BKS_X1 + w, ap*C.Fu(s)*a);}
     if (w == 0) {--ii;} else if (w == 1) {++ii;} else if (w == 2) {--jj;}
     else if (w == 3) {++jj;} else if (w == 4) {--kk;} else {++kk;}
   }
