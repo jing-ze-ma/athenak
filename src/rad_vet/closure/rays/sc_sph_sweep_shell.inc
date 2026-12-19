@@ -251,7 +251,8 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     using ScBodymT = decltype(bodym);
     const ScBodyT *bdp = nullptr;
     const ScBodymT *bmp = nullptr;
-    if (thm) {
+    // (ray_jiang_lean: the wall kernel, the only one with its code)
+    if (thm || vgd_jlx) {
       bmp = ScClosureToDevice(bodym, vgd_bbuf1);
     } else {
       bdp = ScClosureToDevice(body, vgd_bbuf0);
