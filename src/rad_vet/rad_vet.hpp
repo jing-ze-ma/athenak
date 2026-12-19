@@ -58,6 +58,7 @@ class RadiationVet {
   ~RadiationVet();
   // the constructor's parts
   void ReadSchemeKeys(ParameterInput *pin);    // rad_vet_params.cpp
+  void BookLocalDefaults(ParameterInput *pin);  // ray_book_local's candidate set
   void CheckGeometry(ParameterInput *pin);     // rad_vet_geometry.cpp
   void ReadMatterKeys(ParameterInput *pin);    // rad_vet_params_matter.cpp
   void ReadClosureKeys(ParameterInput *pin);   // rad_vet_params_closure.cpp

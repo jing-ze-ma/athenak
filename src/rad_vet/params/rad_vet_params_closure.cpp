@@ -189,7 +189,8 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       if (pin->DoesParameterExist("rad_vet","ray_local_ringwin")) {
         vgd_loc_rw = pin->GetBoolean("rad_vet","ray_local_ringwin");
       }
-      // ray_local_cons (read only when named, false; ray_local_mu 3): the foot's light
+      // ray_local_cons (read only when named, false; true with ray_book_local unless named,
+      // BookLocalDefaults; ray_local_mu 3): the foot's light
       // conserved per donor: each ring's psi read is its light over the reader's psi cell
       // (ScLocGrid::RingC), and with ray_book_local an outward turned reader whose ring's
       // mu cell straddles the turning mu takes the part above it from the foot
@@ -262,7 +263,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
           bad0 += " ray_local_turned_list with ray_local_turned;";
         }
       }
-      // ray_local_ring (read only when named, false): the band ring (vet_gd_band_ring's
+      // ray_local_ring (read only when named, false; true with ray_book_local unless named): the band ring (vet_gd_band_ring's
       // compact shells and full-depth slots) for ray_local's intensities, the outward
       // pass's reads of the inward band saved by marks (ScLocRingMarks); same bits
       if (pin->DoesParameterExist("rad_vet","ray_local_ring")) {
@@ -289,7 +290,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       if (pin->DoesParameterExist("rad_vet","ray_book_local_fuse")) {
         vgd_bkfu = pin->GetBoolean("rad_vet","ray_book_local_fuse");
       }
-      // ray_book_local_jown (false): the books' J by labels from the pieces in each line's
+      // ray_book_local_jown (true with ray_book_local unless named, BookLocalDefaults): the books' J by labels from the pieces in each line's
       // reader's own shell (and the coverage the same): the pieces below the reader carry
       // the reader's ring light, remapped for the reader's radius
       if (pin->DoesParameterExist("rad_vet","ray_book_local_jown")) {
@@ -340,7 +341,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       if (pin->DoesParameterExist("rad_vet","ray_book_local_table")) {
         vgd_bktab = pin->GetBoolean("rad_vet","ray_book_local_table");
       }
-      // ray_book_local_tlab (read only when named, false; with ray_book_local_table): each
+      // ray_book_local_tlab (true with ray_book_local unless named; with ray_book_local_table): each
       // piece's direction label recorded in the walk table (ScBkLLab once per table, not
       // per walk; the same labels, the same bits)
       if (pin->DoesParameterExist("rad_vet","ray_book_local_tlab")) {

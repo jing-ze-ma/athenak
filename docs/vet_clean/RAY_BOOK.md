@@ -129,10 +129,19 @@ Branch ray-book-local (worktree /resnick/scratch/jingze/wt_rb_local), local comm
 **Keys** (read only when named): `ray_book_local` (with ray_local, ray_book); `ray_book_local_table`
 (default on with it); `ray_book_local_split` (feet + walk kernels, needs the table); `ray_book_local_way`
 (true); `ray_book_vd` (2: coverage by label); `ray_book_srcw` (the books' source times the faces' w: use
-it); `ray_book_local_jown` (J from the reader's own shell: off until the restart/retry and
-star_face_light items below are understood); `ray_book_local_lb`, `_lbw`, `_lbc` (launch bounds);
+it); `ray_book_local_jown` (J from the reader's own shell); `ray_book_local_lb`, `_lbw`, `_lbc` (launch bounds);
 `ray_book_local_cshare`, `_vfcache`, `_fuse` (a4187's; fuse is refused with split); `ray_book_local_kf`
 (a1e294's numbering); `ray_book_local_diag` (BKS_S / given per shell, BKLBAL cell balance).
+
+**Default candidate set (USER 12-19):** with `ray_local` and `ray_book_local` named true,
+`ray_book_local_jown`, `ray_book_face_f`, `ray_local_cons` (`ray_local_cons_t3` 2), `ray_book_local_tlab`
+and `ray_local_ring` are true unless named (RadiationVet::BookLocalDefaults, rad_vet_params.cpp). Each
+default is added to the deck, so the parameter dump and a restart file name it; a run with none of them
+named is bitwise the run with all five named true. Where a default is illegal it stays false: cons
+without `ray_local_mu=3`, tlab with `ray_book_local_table=false`, ring with cons and t3 1. One startup
+line (the recipe log) gives the effective values. Name any of them false to turn it off. Runs without
+ray_book_local read none of these keys and are unchanged. A restart file written before this default
+that did not name them takes the new defaults.
 
 **Files and owners:** rays/sc_book_loc.hpp (walkers ScBkLWalk, ScBkLWalkT, labels ScBkLDirs) and
 rays/sc_book_loc.inc (Begin with the unit passes for vf and the coverage by label, Load, Read =
@@ -160,7 +169,7 @@ ray_local_cons + tlab + ray_local_ring) on GPU (RBLc, 5c74ee070) and CPU: geo_ex
 E_vac 0.024, F_vac 0.0034), star_face_light 0.0097, star_book_prod, geo_book_sp, geo_clump_sp, geo_x1_sp
 (1 block vs 2, 4 along x1, 4 ranks, 2x2 on 4 ranks, restart) pass; restart_sp, dt_retry bitwise; geo_wall_sp
 (ratio 0.949, L1 0.105) and geo_shadow_spw (L1_lateral) fail (ray_local's foot).  jown, face_f, cons,
-tlab, ring named-only (defaults: the USER's).
+tlab, ring default on with ray_book_local since 12-19 (USER).
 
 **Fixed 12-19:** restart / dt_retry (vgd_hin's books' bath sums in the record, key ray_book_hin_rst, and
 the retry copies); uniform field (the inner face's cone ring mirrored in the walk-out; unit passes at

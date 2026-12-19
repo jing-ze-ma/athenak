@@ -29,7 +29,8 @@ Directions are stored as components in each cell's own frame (e_r, e_theta, e_ph
 - Why not flux form (Jiang, Stone & Davis 2014): its theta/phi terms couple directions inside a
   cell in both senses. The semi-Lagrangian form reads only values that are final when read.
 
-- `ray_local_cons` (with `ray_local_mu=3`; read only when named, false): the foot's read keeps
+- `ray_local_cons` (with `ray_local_mu=3`; read only when named, false; with ray_book_local
+  true unless named, RAY_BOOK.md 6): the foot's read keeps
   each donor's light (r^2 |mu| dmu dpsi through the shell). Two parts:
   - psi (ScLocGrid::RingC): a ring's light over the reader's psi cell carried to the foot.
     The light is linear in psi within each node's cell, with central slopes. Node values are

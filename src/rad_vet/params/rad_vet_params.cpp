@@ -23,6 +23,7 @@
 #include "mhd/mhd.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/solve/rad_vet_args.hpp"
+#include "utils/recipe.hpp"
 #include "utils/repro_sum.hpp"
 
 namespace radvet {
@@ -194,6 +195,44 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::BookLocalDefaults(ParameterInput *pin)
+//! \brief ray_book_local's candidate set (USER 12-19): with rad_vet/ray_local and
+//! rad_vet/ray_book_local named true, ray_book_local_jown, ray_book_face_f, ray_local_cons
+//! (ray_local_cons_t3 stays 2), ray_book_local_tlab and ray_local_ring are true unless
+//! named.  Each is added to the deck (GetOrAdd: the parameter dump and a restart file name
+//! it) where it is legal, else false: cons needs ray_local_mu = 3, tlab the table (named
+//! false: none), ring no ray_local_cons_t3 = 1 under cons.  One line with the effective
+//! values.  Without ray_book_local nothing is read or added
+
+void RadiationVet::BookLocalDefaults(ParameterInput *pin) {
+  auto on = [&](const char *k) {
+    return pin->DoesParameterExist("rad_vet",k) && pin->GetBoolean("rad_vet",k);
+  };
+  if (!on("ray_local") || !on("ray_book_local")) return;
+  auto named = [&](const char *k) {return pin->DoesParameterExist("rad_vet",k);};
+  const int mu = named("ray_local_mu") ? pin->GetInteger("rad_vet","ray_local_mu") : 0;
+  const bool tab = !named("ray_book_local_table") || on("ray_book_local_table");
+  auto def = [&](const char *k, const bool legal) {
+    return named(k) ? pin->GetBoolean("rad_vet",k)
+                    : (legal && pin->GetOrAddBoolean("rad_vet",k,true));
+  };
+  const bool jo = def("ray_book_local_jown", true);
+  const bool ff = def("ray_book_face_f", true);
+  const bool cs = def("ray_local_cons", mu == 3);
+  const bool ct1 = named("ray_local_cons_t3") &&
+                   pin->GetInteger("rad_vet","ray_local_cons_t3") == 1;
+  const bool tl = def("ray_book_local_tlab", tab);
+  const bool rg = def("ray_local_ring", !(cs && ct1));
+  auto b = [](const bool v) {return std::string(v ? "true" : "false");};
+  recipe::Log("<rad_vet>/ray_book_local candidate set (default true with ray_book_local "
+              "unless named): ray_book_local_jown = " + b(jo) + ", ray_book_face_f = " +
+              b(ff) + ", ray_local_cons = " + b(cs) + " (t3 " +
+              std::to_string(named("ray_local_cons_t3") ?
+                             pin->GetInteger("rad_vet","ray_local_cons_t3") : 2) +
+              "), ray_book_local_tlab = " + b(tl) + ", ray_local_ring = " + b(rg));
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ReadSchemeKeys
 //! \brief keys of the implicit scheme
 
@@ -201,6 +240,7 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
   // keys of the clean solve (rad_vet_tasks.cpp)
   {
     CheckKeys(pin);
+    BookLocalDefaults(pin);
     // closure_w_c0/c1: thin share w = smoothstep((g - c0)/(c1 - c0)), g = max(|H|/J,
     // eps C1/1.5), eps = 1 - (1 - min(kappa_P/chi, 1))(1 - exp(-chi V/A_f)): upwind
     // streaming where the field is anisotropic, not merely non-local
@@ -372,7 +412,8 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // at the weight w its faces give the books' half ranges (rad_vet_rows.hpp BookSource)
     if (named("ray_book_srcw")) cln_bksw = pin->GetBoolean("rad_vet","ray_book_srcw");
     if (named("ray_book")) cln_book = pin->GetBoolean("rad_vet","ray_book");
-    // ray_book_face_f (read only when named, false): with ray_book on sp, a thin cell's
+    // ray_book_face_f (read only when named, false; true with ray_book_local unless
+    // named, BookLocalDefaults): with ray_book on sp, a thin cell's
     // x1 F (its thin share's target, HrCellFlux) is the area mean of its two x1 faces'
     // energy fluxes (the E row's), not c E times the centre rays' flux factor: the cell's
     // mean F, not that at its centre (the first shell over a bright inner face: the centre
