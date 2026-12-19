@@ -184,9 +184,11 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         std::exit(EXIT_FAILURE);
       }
     }
-    // ray_jiang_lean_mu (read only when named, 0): 1, the lean ray's mu term the share of
+    // ray_jiang_lean_mu (read only when named, 1): 1, the lean ray's mu term the share of
     // the ring's mu cell that the exact vacuum map r^2 (1 - mu^2) = r_u^2 (1 - mu'^2) sends
-    // below the ring (ScLocMuTable's weights; 0: Jiang's upwind rate a_mu Lr)
+    // below the ring (ScLocMuTable's weights; RJL6: no s/step cost, F_vac 0.020 -> 0.0027);
+    // 0: Jiang's upwind rate a_mu Lr
+    vgd_jlx_mu = 1;
     if (vgd_jlx && pin->DoesParameterExist("rad_vet","ray_jiang_lean_mu")) {
       vgd_jlx_mu = pin->GetInteger("rad_vet","ray_jiang_lean_mu") & 1;
     }
