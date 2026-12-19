@@ -41,6 +41,12 @@ class Driver;
 namespace radvet {
 struct ScOverlap;   // rays/sc_overlap.hpp
 struct ScBkSph;     // rays/sc_book_sph.hpp
+// ray_book_local_split: one shell and pass's parts' geometry (rays/sc_book_loc.inc)
+struct ScBkLGeoT {
+  DvceArray1D<Real> gU, gw, gdst;
+  DvceArray2D<Real> gd;
+  DvceArray1D<int> gst, gnp;
+};
 struct ScOvRd;
 //----------------------------------------------------------------------------------------
 //! \class RadiationVet
@@ -1130,6 +1136,11 @@ class RadiationVet {
   std::vector<Kokkos::View<double*, DevMemSpace>> vgd_bktu;
   std::vector<Kokkos::View<int8_t*, DevMemSpace>> vgd_bktw;
   int64_t vgd_bktn = 0;
+  // ray_book_local_split (read only when named, false; with ray_book_local_table): the
+  // readers as a feet kernel and a walk kernel (same bits); their tables and buffer
+  bool vgd_bksplit = false;
+  std::vector<ScBkLGeoT> vgd_bkgeo;
+  DvceArray1D<Real> vgd_bkfa;
   DvceArray4D<Real> vgd_bkvdf;   // (ray_book_vd: 1/(W v_d) per m, shell, band row, d)
   void ScBkLocPasses(const bool unit);
   void ScBkLocBegin();

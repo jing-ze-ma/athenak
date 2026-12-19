@@ -44,9 +44,17 @@ void BkLFor(const char *nm, const DevExeSpace &ex, const int n, const int lb, co
 
 //! the two shells of a pass's lines at reader (m, k) of shell i (lo: i inward, i - 1
 //! outward); a shell not in work (below the cut, beyond the mesh) has o = -1
+//! (the same from the views alone: the walk kernel, without ScLocSolve)
+struct ScBkLGeoV {
+  DvceArray2D<Real> x1v, x1f;
+  decltype(MeshBlock::mb_size) sz;
+  ScLG lg;
+  int is, ie, lcb, wb, c2, c3;
+};
+
 KOKKOS_INLINE_FUNCTION
-ScBkLCells BkLCells(const ScLocSolve &s, const int m, const int k, const int i,
-                    const int lo, const int np, const int nc, const ScBkIx &ix) {
+ScBkLCells BkLCellsV(const ScBkLGeoV &s, const int m, const int k, const int i,
+                     const int lo, const int np, const int nc, const ScBkIx &ix) {
   ScBkLCells C;
   C.ix = ix;
   const Real r = s.x1v(m,i);
@@ -79,6 +87,13 @@ ScBkLCells BkLCells(const ScLocSolve &s, const int m, const int k, const int i,
   return C;
 }
 
+KOKKOS_INLINE_FUNCTION
+ScBkLCells BkLCells(const ScLocSolve &s, const int m, const int k, const int i,
+                    const int lo, const int np, const int nc, const ScBkIx &ix) {
+  const ScBkLGeoV g{s.x1v, s.x1f, s.sz, s.lg, s.is, s.ie, s.lcb, s.wb, s.c2, s.c3};
+  return BkLCellsV(g, m, k, i, lo, np, nc, ix);
+}
+
 //! the readers of shell i in this pass (c: k fastest, then the pass's direction, then j,
 //! then the block: a warp's lanes share one line's geometry)
 struct ScBkLocR {
@@ -97,6 +112,13 @@ struct ScBkLocR {
   // only, nothing booked); 3 walk them from the table.  Entry t = ((m nx2 + j - wb) nd
   // + d - d0) 2 + part: pieces toff(t) .. toff(t + 1) - 1 of tu, tw; tcnt the count
   int tmode = 0;
+  // (ray_book_local_split: tmode 2 also records each part's geometry, gU, gw, gd (te, 3),
+  // gst packed (shell 0/1, the start cell's offsets + 512, in band, valid), per ray
+  // gdst, gnp; tmode 4 = the feet kernel: each part's start light into fa(te nx3 + k - wb),
+  // no walk, no step)
+  DvceArray1D<Real> gU, gw, gdst, fa;
+  DvceArray2D<Real> gd;
+  DvceArray1D<int> gst, gnp;
   DvceArray1D<int> toff, tcnt;
   Kokkos::View<double*, DevMemSpace> tu;
   Kokkos::View<int8_t*, DevMemSpace> tw;
@@ -274,6 +296,16 @@ struct ScBkLocR {
                top ? -1 : gp.iu, U, wap, a, ii, kk, jj, lo, C.o0, C.o1, C.fu0, C.fu1,
                C.dr0, C.dr1, C.rc0, C.rc1);
       }
+      const int te = (((m*nx2 + j - wb)*nd + d - s.d0)*2 + (first ? 0 : 1));
+      if (tmode == 2 && gU.extent_int(0) > 0) {
+        gU(te) = U, gw(te) = wpt, gd(te,0) = a0, gd(te,1) = a1, gd(te,2) = a2;
+        gst(te) = su | ((kk - k + 512) << 2) | ((jj - j + 512) << 12) | (inb ? (1 << 22) : 0) |
+                  (1 << 23);
+      }
+      if (tmode == 4) {
+        fa(te*nx3 + k - wb) = a;
+        return wpt*a;
+      }
       if (!inb) {
         Kokkos::atomic_add(&wf(), 1);
         if (trec && tmode == 1) {return 0.0;}
@@ -283,7 +315,6 @@ struct ScBkLocR {
         ScBkCell(chi*U, sc, sc, a, me, ex, w0);
         return wpt*a;
       }
-      const int te = (((m*nx2 + j - wb)*nd + d - s.d0)*2 + (first ? 0 : 1));
       bool ok;
       if (trec) {
         ScBkLRec rc;
@@ -301,7 +332,12 @@ struct ScBkLocR {
     };
     Real atot = part(G[0], W[0], D[0][0], D[0][1], D[0][2], tm[0], true);
     if (npt == 2) {atot += part(G[1], W[1], D[1][0], D[1][1], D[1][2], tm[1], false);}
-    if (unit) {return;}
+    if (tmode == 2 && gU.extent_int(0) > 0) {
+      const int tr = (m*nx2 + j - wb)*nd + d - s.d0;
+      gdst(tr) = dst;
+      gnp(tr) = npt;
+    }
+    if (unit || tmode == 4) {return;}
     // the time step at the centre, with the books' chi and S of the reader's cell
     Real gx, gy, gz;
     ScLocCart(mu, mtd, mpd, st, ct, sp, cp, gx, gy, gz);
@@ -314,6 +350,90 @@ struct ScBkLocR {
       Kokkos::atomic_max(&dv(9), atot);
     }
     s.vi(m,d,k,j,i) = s.tdk.Step(ScPos(atot), chi/r, dst, sc, m, d, k, j, i);
+  }
+};
+
+//! ray_book_local_split: the walk kernel.  After the feet kernel (ScBkLocR tmode 4: the
+//! parts' start light in fa, the shares booked), each reader walks its parts from the
+//! table (ScBkLWalkT) with the geometry the table recorded, and steps: no ScLocSolve, no
+//! angle interpolation, no roots (a small kernel; the same bits as ScBkLocR tmode 3)
+struct ScBkLocW {
+  ScBkLGeoV g;
+  ScBkIx ix;
+  ScBkAdd add;
+  ScBkLGas gs;
+  DvceArray1D<Real> gU, gw, gdst, fa;
+  DvceArray2D<Real> gd;
+  DvceArray1D<int> gst, gnp, toff;
+  Kokkos::View<double*, DevMemSpace> tu;
+  Kokkos::View<int8_t*, DevMemSpace> tw;
+  DvceArray4D<Real> vdf;
+  ScBkLDirs dirs;
+  decltype(RadiationVet::vgd_trig) tg;
+  DvceArray4D<Real> tgk;
+  bool kt = false, unit = false;
+  RadiationVet::ScIView vi;
+  RadiationVet::ScTdK tdk;
+  decltype(RadiationVet::vgd_dir) dir;
+  Kokkos::View<int, DevMemSpace> wf;
+  int np, nc, lo, i, d0, nd, nx2, nx3, vd0;
+
+  KOKKOS_INLINE_FUNCTION
+  void operator()(const int c) const {
+    const int wb = g.wb;
+    const int k = wb + c % nx3;
+    int t = c/nx3;
+    const int d = d0 + t % nd;
+    t /= nd;
+    const int j = wb + t % nx2;
+    const int m = t/nx2;
+    const Real st = kt ? tgk(m,j-wb,0,k-wb) : tg(m,k-wb,j-wb,0);
+    const Real ct = kt ? tgk(m,j-wb,1,k-wb) : tg(m,k-wb,j-wb,1);
+    const Real sp = kt ? tgk(m,j-wb,2,k-wb) : tg(m,k-wb,j-wb,2);
+    const Real cp = kt ? tgk(m,j-wb,3,k-wb) : tg(m,k-wb,j-wb,3);
+    const Real r = g.x1v(m,i);
+    const ScBkLCells C = BkLCellsV(g, m, k, i, lo, np, nc, ix);
+    const Real mu = dir(d,0);
+    const Real ap = dir(d,3)*fabs(mu)*st;
+    const int tr = (m*nx2 + j - wb)*nd + d - d0;
+    auto part = [&](const int pt) -> Real {
+      const int te = 2*tr + pt, sq = gst(te);
+      if (!((sq >> 23) & 1)) {return 0.0;}   // (the feet kernel counted it)
+      const int su = sq & 3, dkk = ((sq >> 2) & 1023) - 512, djj = ((sq >> 12) & 1023) - 512;
+      const Real a0 = gd(te,0), a1 = gd(te,1), a2 = gd(te,2), U = gU(te), wpt = gw(te);
+      const Real nr[3] = {a0*st + a1*ct, a2, a0*ct - a1*st};
+      Real gx, gy, gz;
+      ScLocCart(a0, a1, a2, st, ct, sp, cp, gx, gy, gz);
+      ScBkLGas gas = gs;
+      gas.n0 = gx, gas.n1 = gy, gas.n2 = gz;
+      Real a = fa(te*nx3 + k - wb);
+      if (!((sq >> 22) & 1)) {   // (a start beyond the band: as ScBkLocR)
+        Real chi, sc, sl, sh;
+        gas(C.O(i - lo) + ix(k, j), chi, sc, sl, sh);
+        Real me, ex, w0;
+        ScBkCell(chi*U, sc, sc, a, me, ex, w0);
+        return wpt*a;
+      }
+      int ii = lo + su, kk = k + dkk, jj = j + djj;
+      const Real p0[3] = {st - U*nr[0], -U*nr[1], ct - U*nr[2]};
+      ScBkLVd vd;
+      vd.f = vdf, vd.dr = dirs, vd.m = m, vd.d0 = vd0;
+      vd.on = (!unit && vdf.extent_int(0) > 0);
+      const bool ok = ScBkLWalkT(add, gas, C, p0, nr, ap*wpt, ii, kk, jj, a, vd, tu, tw,
+                                 toff(te), toff(te + 1));
+      if (!ok || ii != i || kk != k || jj != j) {Kokkos::atomic_add(&wf(), 1);}
+      return wpt*a;
+    };
+    Real atot = part(0);
+    if (gnp(tr) == 2) {atot += part(1);}
+    if (unit) {return;}
+    Real gx, gy, gz;
+    ScLocCart(mu, dir(d,1), dir(d,2), st, ct, sp, cp, gx, gy, gz);
+    ScBkLGas gas = gs;
+    gas.n0 = gx, gas.n1 = gy, gas.n2 = gz;
+    Real chi, sc, sl, sh;
+    gas(C.O(i - lo) + ix(k, j), chi, sc, sl, sh);
+    vi(m,d,k,j,i) = tdk.Step(ScPos(atot), chi/r, gdst(tr), sc, m, d, k, j, i);
   }
 };
 
@@ -459,6 +579,7 @@ void RadiationVet::ScBkLocBegin() {
     B.alpha = g_vgd_tab_alpha;
     B.cut = vgd_scut;
     vgd_bkto.clear();   // (ray_book_local_table: the walks made again)
+    vgd_bkgeo.clear();
     vgd_bktu.clear();
     vgd_bktw.clear();
     vgd_bktn = 0;
@@ -727,17 +848,67 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
       Q.toff = off;
       Q.tu = Kokkos::View<double*, DevMemSpace>("vet_bkl_tu", std::max(tot, 1));
       Q.tw = Kokkos::View<int8_t*, DevMemSpace>("vet_bkl_tw", std::max(tot, 1));
+      if (vgd_bksplit) {   // (and each part's geometry for the walk kernel)
+        Q.gU = DvceArray1D<Real>("vet_bkl_gU", ne);
+        Q.gw = DvceArray1D<Real>("vet_bkl_gw", ne);
+        Q.gd = DvceArray2D<Real>("vet_bkl_gd", ne, 3);
+        Q.gst = DvceArray1D<int>("vet_bkl_gst", ne);
+        Q.gdst = DvceArray1D<Real>("vet_bkl_gdst", nr);
+        Q.gnp = DvceArray1D<int>("vet_bkl_gnp", nr);
+      }
       Q.tmode = 2;
       Kokkos::parallel_for("vet_bkl_tfill", Kokkos::RangePolicy<>(vgd_cur, 0, nr), Q);
       vgd_bkto[q] = off;
       vgd_bktu[q] = Q.tu;
       vgd_bktw[q] = Q.tw;
       vgd_bktn += tot;
+      if (vgd_bksplit) {
+        if (static_cast<int>(vgd_bkgeo.size()) <= q) {vgd_bkgeo.resize(q + 1);}
+        ScBkLGeoT &gt = vgd_bkgeo[q];
+        gt.gU = Q.gU, gt.gw = Q.gw, gt.gd = Q.gd, gt.gst = Q.gst, gt.gdst = Q.gdst;
+        gt.gnp = Q.gnp;
+      }
     }
     R.tmode = 3;
     R.toff = vgd_bkto[q];
     R.tu = vgd_bktu[q];
     R.tw = vgd_bktw[q];
+    if (vgd_bksplit) {
+      // ray_book_local_split: the feet kernel (shares booked, the parts' start light in
+      // fa), then the walk kernel (ScBkLocW)
+      const int ne = nmb*indcs.nx2*R.s.nd*2;
+      if (vgd_bkfa.extent_int(0) < ne*indcs.nx3) {
+        vgd_bkfa = DvceArray1D<Real>("vet_bkl_fa", ne*indcs.nx3);
+      }
+      R.fa = vgd_bkfa;
+      R.tmode = 4;
+      BkLFor("vet_bkl_feet", vgd_cur, nt, vgd_bklb, R);
+      const ScBkLGeoT &gt = vgd_bkgeo[q];
+      ScBkLocW W;
+      W.g = ScBkLGeoV{R.s.x1v, R.s.x1f, R.s.sz, R.s.lg, R.s.is, R.s.ie, R.s.lcb, R.s.wb,
+                      R.s.c2, R.s.c3};
+      W.ix = R.ix;
+      W.add = R.add;
+      W.gs = R.gs;
+      W.gU = gt.gU, W.gw = gt.gw, W.gd = gt.gd, W.gst = gt.gst, W.gdst = gt.gdst;
+      W.gnp = gt.gnp;
+      W.fa = vgd_bkfa;
+      W.toff = R.toff, W.tu = R.tu, W.tw = R.tw;
+      W.vdf = R.vdf;
+      W.dirs = R.dirs;
+      W.tg = R.s.tg;
+      W.tgk = R.s.tgk;
+      W.kt = R.s.kt;
+      W.unit = unit;
+      W.vi = R.s.vi;
+      W.tdk = R.s.tdk;
+      W.dir = R.s.dir;
+      W.wf = R.wf;
+      W.np = R.np, W.nc = R.nc, W.lo = R.lo, W.i = i, W.d0 = R.s.d0, W.nd = R.s.nd;
+      W.nx2 = indcs.nx2, W.nx3 = indcs.nx3, W.vd0 = R.vd0;
+      BkLFor("vet_bkl_walk", vgd_cur, nt, vgd_bklb, W);
+      return;
+    }
   }
   BkLFor("vet_bkl_read", vgd_cur, nt, vgd_bklb, R);
 }
