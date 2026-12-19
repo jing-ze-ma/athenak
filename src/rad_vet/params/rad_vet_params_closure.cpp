@@ -185,6 +185,9 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         vgd_loc_kl = (pin->GetString("rad_vet","ray_local_map") == "k");
       }
       // ray_local_direct, ray_local_edge (read only when named; false): same bits
+      if (pin->DoesParameterExist("rad_vet","ray_local_turned")) {
+        vgd_loc_turn = pin->GetBoolean("rad_vet","ray_local_turned");
+      }
       if (pin->DoesParameterExist("rad_vet","ray_local_direct")) {
         vgd_loc_dr = pin->GetBoolean("rad_vet","ray_local_direct");
       }

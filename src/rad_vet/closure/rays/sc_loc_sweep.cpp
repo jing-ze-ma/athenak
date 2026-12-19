@@ -133,7 +133,10 @@ struct ScLocG {
 struct ScLocSolve {
   bool inw, emi, tbh, dop;
   int wk;
-  int i, l, lcb, n1, is, ie, wb, nx2, nx3, c2, c3, n, d0, nd, spe, bko, bjo;
+  int si, sl, lcb, n1, is, ie, wb, nx2, nx3, c2, c3, n, d0, nd, spe, bko, bjo;
+  // tsel (ray_local_turned): 0 every ray; 1 (outward pass) all but the turned rays; 2 the
+  // turned rays of every outward shell from sl, one launch after the inward pass
+  int tsel = 0, ncl = 1;
   Real iemit, itop;
   ScLocGrid g;
   decltype(RadiationVet::vgd_dir) dir;
@@ -200,6 +203,16 @@ struct ScLocSolve {
 
   KOKKOS_INLINE_FUNCTION
   void operator()(const int c) const {
+    if (tsel == 2) {   // (c -> shell sl + c / ncl, the shell's item c % ncl)
+      const int l = sl + c/ncl;
+      Run(c % ncl, is + l, l);
+      return;
+    }
+    Run(c, si, sl);
+  }
+
+  KOKKOS_INLINE_FUNCTION
+  void Run(const int c, const int i, const int l) const {
     // (kl, ray_local_map = k: lanes along phi, consecutive k at one (m, j, d): one
     // geometry per warp; else lanes along the directions)
     int d, j, k, m;
@@ -255,6 +268,8 @@ struct ScLocSolve {
         Geom(inw, i, l, lcb, m, j, d, gm);
       }
       const int typ = gm.typ, iu = gm.iu;
+      // (ray_local_turned: the turned rays in their own launch, after the inward pass)
+      if ((tsel == 1 && typ == 3) || (tsel == 2 && typ != 3)) {return;}
       const Real ds = gm.ds, dso = gm.dso;
       dst = (typ == 2) ? 0.0 : ds;
       int rr = 0;   // (the ring of d)
@@ -604,10 +619,13 @@ void RadiationVet::ScSweepLoc() {
   }
   for (int pass = 0; pass < 2; ++pass) {
     const bool inw = (pass == 0);
+    // ray_local_turned: the outward pass's turned rays (own shell's inward light only) of
+    // every shell in one launch before it; the pass then skips them (same bits)
+    if (!inw && vgd_loc_turn) {ScLocShell(false, is + lcut, lcut, 2);}
     for (int q = 0; q < n1 - lcut; ++q) {
       const int l = inw ? (n1 - 1 - q) : (lcut + q);
       const int i = is + l;
-      ScLocShell(inw, i, l);
+      ScLocShell(inw, i, l, (!inw && vgd_loc_turn) ? 1 : 0);
       Kokkos::Timer th;
       vgd_hinw = inw;
       const int ws = inw ? vgd_wsi[i] : vgd_wso[i];
@@ -629,7 +647,7 @@ void RadiationVet::ScSweepLoc() {
 //! \fn void RadiationVet::ScLocShell
 //! \brief the pass's directions of shell i on every block
 
-void RadiationVet::ScLocShell(const bool inw, const int i, const int l) {
+void RadiationVet::ScLocShell(const bool inw, const int i, const int l, const int tsel) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, nx2 = indcs.nx2, nx3 = indcs.nx3;
   const int wb = vgd_w, n = vgd_n;
@@ -642,8 +660,10 @@ void RadiationVet::ScLocShell(const bool inw, const int i, const int l) {
   s.tbh = (ibc_x1max == VET_IBC_MARSHAK) && (iebath_x1max != 0.0);
   s.dop = cln_feedback && vray_bf.extent_int(0) > 0;
   s.wk = (vgd_loc_wk >= 2) ? vgd_loc_wk : (cln_walk ? 1 : 0);
-  s.i = i;
-  s.l = l;
+  s.si = i;
+  s.sl = l;
+  s.tsel = tsel;
+  s.ncl = nmb*nx3*nx2*nd;
   s.lcb = vgd_scut;
   s.n1 = indcs.nx1;
   s.is = indcs.is;
@@ -715,7 +735,7 @@ void RadiationVet::ScLocShell(const bool inw, const int i, const int l) {
   s.dr = vgd_loc_dr;
   s.ve = vgd_loc_ve;
   s.edg = vgd_loced;
-  const int nt = nmb*nx3*nx2*nd;
+  const int nt = nmb*nx3*nx2*nd*((tsel == 2) ? (indcs.nx1 - l) : 1);
 #if defined(KOKKOS_ENABLE_CUDA)
   if (vgd_loc_lb == 1) {   // (ray_local_lb 1: 256 threads, 2 blocks per SM; same bits)
     Kokkos::parallel_for("vet_loc_shell_lb", Kokkos::RangePolicy<DevExeSpace,

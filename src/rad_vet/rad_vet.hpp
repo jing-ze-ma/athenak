@@ -1046,6 +1046,7 @@ class RadiationVet {
   bool vgd_loc_dr = false;       // ray_local_direct: active corners without the band read
   bool vgd_loc_ve = false;       // ray_local_edge: the corner rule only where an edge is
   DvceArray2D<int> vgd_loced;    // (its shell flags, per sweep)
+  bool vgd_loc_turn = false;     // ray_local_turned: turned rays in their own launch
   bool vgd_loc_kl = false;       // ray_local_map = k: lanes along phi
   int vgd_loc_lb = 0;            // ray_local_lb 1: launch bounds 256 x 2 (CUDA)
   bool vgd_loc_tab = false;      // ray_local_table: the feet per (block, shell, theta row, d)
@@ -1056,7 +1057,7 @@ class RadiationVet {
   DvceArray5D<Real> vgd_csk;
   void ScLocSet(std::vector<double> &d) const;
   void ScSweepLoc();
-  void ScLocShell(const bool inw, const int i, const int l);
+  void ScLocShell(const bool inw, const int i, const int l, const int tsel = 0);
   void ScLocMuTable();
   // vet_gd_rotate_dt > 0: rotate in physical time, block b = floor((t + dt/2)/dt_rot);
   // steps land on block boundaries (RotAlignDt)
