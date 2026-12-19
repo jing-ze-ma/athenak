@@ -759,22 +759,32 @@ void RadiationVet::ClosureAfterSolve() {
 Real RadiationVet::RedoMix(const Real sc[]) {
   if (cln_redo_n < (fref_lvl ? 3 : 1)) return 0.0;
   auto a = cln_mc, b = cln_redo_c;
-  auto o = cln_redo_r;
   const int n4 = b.extent(4), n3 = b.extent(3), n2 = b.extent(2);
-  Kokkos::Array<Real, CLN_J + 1> s;
-  for (int n = 0; n <= CLN_J; ++n) s[n] = sc[n];
+  // (the last residual cln_redo_r on the host: one (m, slot) slab at a time through the
+  // device; exact sums, so the slabs' order leaves the value as one pass made it)
+  Kokkos::View<HistReal***, DevMemSpace> o(Kokkos::view_alloc("cln_redo_sr",
+                                           Kokkos::WithoutInitializing), n2, n3, n4);
   repro::ReproVal<2> v;
-  Kokkos::parallel_reduce("cln_redo_mix", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                          b.extent(0)*n2*n3*n4),
-  KOKKOS_LAMBDA(const int q, repro::ReproVal<2> &t) {
-    const int i = q%n4, j = (q/n4)%n3, k = (q/(n4*n3))%n2, m = q/(n4*n3*n2);
+  for (int q = 0; q < 2; ++q) v.s[q].Init();
+  v.mx = 0.0;
+  for (int m = 0; m < static_cast<int>(b.extent(0)); ++m) {
     for (int n = CLN_D11; n <= CLN_J; ++n) {
-      const Real r = s[n]*(Real(a(m,n,k,j,i)) - Real(b(m,n,k,j,i)));
-      const Real dr = r - s[n]*Real(o(m,n,k,j,i));
-      t.s[0].Add(r*dr);
-      t.s[1].Add(dr*dr);
+      Kokkos::deep_copy(o, Kokkos::subview(cln_redo_r, m, n, Kokkos::ALL, Kokkos::ALL,
+                                           Kokkos::ALL));
+      const Real s = sc[n];
+      repro::ReproVal<2> u;
+      Kokkos::parallel_reduce("cln_redo_mix", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                              n2*n3*n4),
+      KOKKOS_LAMBDA(const int q, repro::ReproVal<2> &t) {
+        const int i = q%n4, j = (q/n4)%n3, k = (q/(n4*n3))%n2;
+        const Real r = s*(Real(a(m,n,k,j,i)) - Real(b(m,n,k,j,i)));
+        const Real dr = r - s*Real(o(k,j,i));
+        t.s[0].Add(r*dr);
+        t.s[1].Add(dr*dr);
+      }, repro::ReproRed<2, Kokkos::HostSpace>(u));
+      for (int q = 0; q < 2; ++q) v.s[q].Join(u.s[q]);
     }
-  }, repro::ReproRed<2, Kokkos::HostSpace>(v));
+  }
   repro::AllMerge(v.s, 2);
   const Real th = v.s[0].Value()/v.s[1].Value();
   return (th > 0.0 && th < 1.0) ? th : 0.0;   // (0 for a NaN: no difference at all)
@@ -940,18 +950,36 @@ bool RadiationVet::ClosureRedo() {
     fref_ts.assign(fref_te.size(), 0.0);
     fref_try = true;   // (at the redo's own end time: no rate from the two)
   }
-  auto o = cln_redo_o, ro = cln_redo_r;
+  // (the last redo's closure and residual on the host, one (m, slot) slab at a time
+  // through the device: the same arithmetic per value; read only where th > 0)
   const Real w = cln_redo_w;
-  par_for("cln_redo_next", DevExeSpace(), 0, b.extent_int(0) - 1, 0, b.extent_int(1) - 1,
-          0, b.extent_int(2) - 1, 0, b.extent_int(3) - 1, 0, b.extent_int(4) - 1,
-  KOKKOS_LAMBDA(const int m, const int n, const int k, const int j, const int i) {
-    const Real g = a(m,n,k,j,i), c = b(m,n,k,j,i), r = g - c;
-    Real x = (w < 1.0) ? c + w*r : g;
-    if (th > 0.0) x += th*(Real(o(m,n,k,j,i)) + w*Real(ro(m,n,k,j,i)) - x);
-    o(m,n,k,j,i) = c;
-    ro(m,n,k,j,i) = r;
-    b(m,n,k,j,i) = x;
-  });
+  const int e2 = b.extent_int(2), e3 = b.extent_int(3), e4 = b.extent_int(4);
+  Kokkos::View<HistReal***, DevMemSpace> so(Kokkos::view_alloc("cln_redo_so",
+                                            Kokkos::WithoutInitializing), e2, e3, e4);
+  Kokkos::View<HistReal***, DevMemSpace> sr(Kokkos::view_alloc("cln_redo_sr",
+                                            Kokkos::WithoutInitializing), e2, e3, e4);
+  auto AL = Kokkos::ALL;
+  for (int m = 0; m < b.extent_int(0); ++m) {
+    for (int n = 0; n < b.extent_int(1); ++n) {
+      auto ho = Kokkos::subview(cln_redo_o, m, n, AL, AL, AL);
+      auto hr = Kokkos::subview(cln_redo_r, m, n, AL, AL, AL);
+      if (th > 0.0) {
+        Kokkos::deep_copy(so, ho);
+        Kokkos::deep_copy(sr, hr);
+      }
+      par_for("cln_redo_next", DevExeSpace(), 0, e2 - 1, 0, e3 - 1, 0, e4 - 1,
+      KOKKOS_LAMBDA(const int k, const int j, const int i) {
+        const Real g = a(m,n,k,j,i), c = b(m,n,k,j,i), r = g - c;
+        Real x = (w < 1.0) ? c + w*r : g;
+        if (th > 0.0) x += th*(Real(so(k,j,i)) + w*Real(sr(k,j,i)) - x);
+        so(k,j,i) = c;
+        sr(k,j,i) = r;
+        b(m,n,k,j,i) = x;
+      });
+      Kokkos::deep_copy(ho, so);
+      Kokkos::deep_copy(hr, sr);
+    }
+  }
   Kokkos::fence();
   cln_redo_n += 1;
   return true;

@@ -908,9 +908,10 @@ class RadiationVet {
   int vgd_td0b = 0;                //   _tdmh): the step's last sweep may re-make it
   DvceArray1D<int> vgd_td0m;
   std::vector<int> vgd_td0mh;
-  // the last redo's closure and residual (RedoMix; freed after the first step).  On the
-  // device: a kernel's 5-byte writes to pinned host memory took 40-70 s per redo (H200)
-  HistArr5D cln_redo_o, cln_redo_r;
+  // the last redo's closure and residual (RedoMix; freed after the first step), in host
+  // memory, staged through the device one (m, slot) slab at a time (a kernel's 5-byte
+  // writes to pinned host memory took 40-70 s per redo, H200); off the first step's peak
+  HistArr5D::HostMirror cln_redo_o, cln_redo_r;
   Real RedoMix(const Real sc[]);
   int cln_redo_m = 1;        // closure_redo_min: redos made in any case
   Real cln_redo_w = 1.0;     // closure_redo_relax: a redo's closure moves this share
