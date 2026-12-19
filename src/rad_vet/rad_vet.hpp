@@ -1185,6 +1185,7 @@ class RadiationVet {
   int vgd_bklv = -1;
   int BkLNmb() const;
   bool BkLLast(const bool inw, const int l) const;
+  Real BkLAreaF(const int lv) const;
   void ScBkLocGhost(const bool inw, const bool unit);
   // several MeshBlocks along x1: the books a reader of level lv made in its x1 ghost
   // shell (G: nmb x band cells rows, BKS_N slots) into the x1 neighbour's boundary shell

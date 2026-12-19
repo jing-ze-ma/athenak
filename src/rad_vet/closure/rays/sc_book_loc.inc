@@ -698,6 +698,15 @@ int RadiationVet::BkLNmb() const {
                                   : pmy_pack->nmb_thispack;
 }
 
+//! BkLAreaF: level lv's area factor f^2 (3-D) against the finest layer, 1 without layers
+//! or when no level is named (lv < 0); a level is one x1 row of MeshBlocks, one layer
+Real RadiationVet::BkLAreaF(const int lv) const {
+  Mesh *pm = pmy_pack->pmesh;
+  if (!vgd_x1lay || lv < 0) {return 1.0;}
+  const Real f = static_cast<Real>(pm->LayF(lv));
+  return pm->three_d ? f*f : f;
+}
+
 bool RadiationVet::BkLLast(const bool inw, const int l) const {
   const int n1 = pmy_pack->pmesh->mb_indcs.nx1, lv = vgd_bklv;
   if (!(lv >= 0 && vgd_nb1 > 1)) {return inw ? (l == vgd_scut) : (l == n1 - 1);}
@@ -1101,6 +1110,9 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
   ScLocShell(inw, i, l, 0, &R.s, lv);
   R.s.tsel = 0;
   R.add = B.add;
+  // (2:1 layers: a reader of a layer of lateral factor f stands for f^2 of the finest
+  // layer's rays; the books in that one area unit, ScBkClose's and the fold's)
+  R.add.sc *= BkLAreaF(lv);
   R.gs.g = B.gas;
   R.gs.fm = (cln_bkgeo & 8) != 0;
   R.gs.dop = ScDop() && !unit;   // (the unit pass's gas is all 0, its beta too)
@@ -1280,6 +1292,7 @@ void RadiationVet::ScBkLocGiveSet(const bool inw, const int i, const int l,
   ScLocShell(inw, i, l, 0, &G.s, vgd_bklv);
   G.s.tsel = 0;
   G.add = B.add;
+  G.add.sc *= BkLAreaF(vgd_bklv);
   G.gs.g = B.gas;
   G.gs.fm = (cln_bkgeo & 8) != 0;
   G.gs.dop = ScDop() && !unit;
