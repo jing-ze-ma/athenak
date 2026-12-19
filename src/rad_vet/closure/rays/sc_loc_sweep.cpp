@@ -114,7 +114,8 @@ ScLocGrid LocGrid(const int ord, const std::vector<double> &base) {
 
 // one shell's readers of the pass: c -> (m, k, j, d0 + dd)
 struct ScLocSolve {
-  bool inw, emi, tbh, dop, wk;
+  bool inw, emi, tbh, dop;
+  int wk;
   int i, l, lcb, n1, is, ie, wb, nx2, nx3, c2, c3, n, d0, nd, spe, bko, bjo;
   Real iemit, itop;
   ScLocGrid g;
@@ -229,7 +230,7 @@ struct ScLocSolve {
                         ScOwnD0(cs, x1f, xf(m), 1, m, k, j, i, id2, is, ie, s0) : 0.0;
         iv = ScSegFinish(st4, fI4, fI4, fC, ok, iu, k, j, i, ivu, ivu, chu, su, ch0, s0,
                          ds, dso, true, spe, typ, l, lcb, p2, x1f(m,i), zr, 3, iuu, idd,
-                         nullptr, wk && !clp, dv);
+                         nullptr, clp ? 0 : wk, dv);
       }
     }
     vi(m,d,k,j,i) = tdk.Step(iv, ch0, dst, s0, m, d, k, j, i);
@@ -319,7 +320,7 @@ void RadiationVet::ScLocShell(const bool inw, const int i, const int l) {
   s.emi = VetBcEmit() && (vray_icut == 0) && ibc_x1min != VET_IBC_REFLECT;
   s.tbh = (ibc_x1max == VET_IBC_MARSHAK) && (iebath_x1max != 0.0);
   s.dop = cln_feedback && vray_bf.extent_int(0) > 0;
-  s.wk = cln_walk;
+  s.wk = (vgd_loc_wk >= 2) ? vgd_loc_wk : (cln_walk ? 1 : 0);
   s.i = i;
   s.l = l;
   s.lcb = vgd_scut;

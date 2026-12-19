@@ -164,11 +164,18 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     }
     if (vgd_loc) {
       vgd_loc_ord = pin->GetOrAddInteger("rad_vet","ray_local_order",2);
+      // ray_local_chord (read only when named): the closing chord walked through the cells
+      // it crosses (ScSegFinish wk: 2 all, 3 turned rays keep the segment, 4 turned rays
+      // walk their own column and first lateral cells only)
+      if (pin->DoesParameterExist("rad_vet","ray_local_chord")) {
+        vgd_loc_wk = pin->GetInteger("rad_vet","ray_local_chord");
+      }
       const auto *pm = ppack->pmesh;
       std::string bad;
       if (!pm->use_spherical_polar || !pm->three_d) {bad += " a 3-D spherical polar mesh;";}
       if (pm->use_polar_boundary) {bad += " no poles (use_polar_boundary);";}
       if (vgd_loc_ord != 1 && vgd_loc_ord != 2) {bad += " ray_local_order 1 or 2;";}
+      if (vgd_loc_wk != 0 && (vgd_loc_wk < 2 || vgd_loc_wk > 4)) {bad += " ray_local_chord 0, 2, 3 or 4;";}
       for (const char *k : {"vet_gd_gl_nmu", "vet_gd_geo", "vet_gd_theta_wall"}) {
         if (pin->DoesParameterExist("rad_vet", k)) {
           bad += std::string(" no rad_vet/") + k + " (its own 126 directions, periodic "

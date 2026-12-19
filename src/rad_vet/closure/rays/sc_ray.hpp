@@ -12,6 +12,7 @@
 //! Fields: fI(kk,jj) upwind-shell intensity, fC(c,kk,jj,ii) ln chi (c=0) / ln S (c=1).
 
 #include <cmath>
+#include <limits>
 
 #include "athena.hpp"
 #include "rad_vet/closure/rays/sc_segment.hpp"
@@ -363,9 +364,137 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
                  const bool spl, const int spe, const int typ,
                  const int l, const int lcut, const Real p2, const Real rfi,
                  const Real zr, const int vim, const int iuu, const int idd,
-                 Real *ifc = nullptr, const bool wk = false, const Real d0 = 0.0) {
+                 Real *ifc = nullptr, const int wk = 0, const Real d0 = 0.0) {
   Real v = ScSegLine(acc, fI, fG, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0, s0, ds,
                      dso, spl, spe, typ, l, lcut, p2, rfi, zr, vim, iuu, idd, ifc, d0);
+  // ray_chord (wk 2): the chord from the foot (the upwind shell, lateral offset dj, dk
+  // cells, linear along the chord) to the centre crosses cells of the upwind shell up to
+  // the shell's face at ds - dso and of the own shell after it; walked with each cell's
+  // chi and S (constant in each), minus the same walk with the segment's two values
+  // (chu, su before the face, ch0, s0 after): v gains the light of the cells the chord
+  // crosses that the segment does not see, 0 in a laterally uniform medium
+  // (ray_chord_bound: wk 3 a turned ray keeps the segment (no walk); wk 4 a turned ray
+  // walks back from the centre through its own column and the first lateral cells only,
+  // offset at most 1 cell, and the rest of its chord from the foot is the foot's stencil
+  // cells' blend, as in the reference)
+  if (wk >= 2) {
+    // (a turned ray, typ 3: its whole chord lies in the own shell, iu = i; at middle
+    // angles it is most of the light beside a clump, and the segment sees only the
+    // foot's and the cell's chi and S)
+    if ((typ != 1 && typ != 3) || !spl || !(ds > 0.0) || ivu < 0.0) {return v;}
+    if (typ == 3 && wk == 3) {return v;}
+    const bool bnd = (typ == 3 && wk == 4);
+    const Real sf = ds - dso, eps = 1.0e-9*ds;
+    // the previous s below s where the offset dx (1 - s/ds) crosses a half-integer (away
+    // from 0); <= 0: none before the foot
+    auto prv = [&](const Real dx, const Real s) {
+      if (!(fabs(dx) > 1.0e-12)) return -1.0;
+      const Real x = dx*(1.0 - s/ds);
+      const Real bb = (dx > 0.0) ? (floor(x - 0.5) + 1.5) : (ceil(x + 0.5) - 1.5);
+      return ds*(1.0 - bb/dx);
+    };
+    // one chord from the foot point (its intensity ivu); in each piece the overlap
+    // mean of the cells that the stencil cells' own chords (from their centres, offsets
+    // K - k, J - j) cross there, of their transmission and emission (a half-covered
+    // piece of an opaque edge passes half the light); the pieces end at every member
+    // chord's half-integer crossing.  Summed back from the centre: the walk ends where
+    // the light still to come is dimmed below round-off (transmission < epsilon), so
+    // only the cells that can change the sum are read
+    const int nq = acc.N();
+    const bool nf = (ifc != nullptr && typ == 1);
+    constexpr Real tmin = std::numeric_limits<Real>::epsilon();
+    Real sh = ds, ac = 0.0, tc = 1.0, af = 0.0, tf = 1.0;
+    int mk[4] = {-1 << 30, -1 << 30, -1 << 30, -1 << 30}, mj[4], mi[4];
+    Real mc[4], ms[4];
+    for (int stp = 0; stp < 4096 && sh > eps; ++stp) {
+      if (tc < tmin && (!nf || tf < tmin)) {break;}
+      Real sl = 0.0;
+      for (int q = 0; q < nq; ++q) {
+        sl = fmax(sl, fmax(prv(Real(acc.J(q) - j), sh - eps),
+                           prv(Real(acc.K(q) - k), sh - eps)));
+      }
+      if (sh > sf + eps && sl < sf) sl = sf;
+      const Real sm = 0.5*(sl + sh), len = sh - sl, fr1 = 1.0 - sm/ds;
+      const bool up = (sm < sf);
+      const int ic = up ? iu : i;
+      // (each member's cell, chi and S kept from the last piece: a piece ends where one
+      // member's chord enters a new cell, so only that one is read again; members in
+      // one cell share its transmission)
+      Real wsum = 0.0, xw = 0.0, ew = 0.0, xm[4];
+      bool far = false;
+      for (int q = 0; q < nq; ++q) {
+        const Real wq = acc.W(q);
+        if (!(wq > 0.0) || (ok != nullptr && !ok[q])) {continue;}
+        const int cj = j + static_cast<int>(round(Real(acc.J(q) - j)*fr1));
+        const int ck = k + static_cast<int>(round(Real(acc.K(q) - k)*fr1));
+        if (bnd && (cj - j > 1 || j - cj > 1 || ck - k > 1 || k - ck > 1)) {
+          far = true;
+          break;
+        }
+        if (ck != mk[q] || cj != mj[q] || ic != mi[q]) {
+          mk[q] = ck;
+          mj[q] = cj;
+          mi[q] = ic;
+          mc[q] = exp(fC(0, ck, cj, ic));
+          ms[q] = exp(fC(1, ck, cj, ic));
+        }
+        int r = q;
+        for (int p = 0; p < q; ++p) {
+          if (r == q && mk[p] == ck && mj[p] == cj && mi[p] == ic &&
+              acc.W(p) > 0.0 && (ok == nullptr || ok[p])) {r = p;}
+        }
+        xm[q] = (r < q) ? xm[r] : exp(-mc[q]*len);
+        wsum += wq;
+        xw += wq*xm[q];
+        ew += wq*(1.0 - xm[q])*ms[q];
+      }
+      if (far) {break;}
+      if (!(wsum > 0.0)) {return v;}
+      xw /= wsum;
+      ew /= wsum;
+      ac += tc*ew;
+      tc *= xw;
+      if (up) {
+        af += tf*ew;
+        tf *= xw;
+      }
+      sh = sl;
+    }
+    // (wk 4, a turned ray stopped short at sh > 0: the chord's rest from the foot in the
+    // foot's stencil cells)
+    Real ib = ivu;
+    if (bnd && sh > eps) {
+      Real xb = 0.0, eb = 0.0, wbs = 0.0;
+      for (int q = 0; q < nq; ++q) {
+        const Real wq = acc.W(q);
+        if (!(wq > 0.0) || (ok != nullptr && !ok[q])) {continue;}
+        const Real xq = exp(-exp(fC(0, acc.K(q), acc.J(q), iu))*sh);
+        wbs += wq;
+        xb += wq*xq;
+        eb += wq*(1.0 - xq)*exp(fC(1, acc.K(q), acc.J(q), iu));
+      }
+      if (wbs > 0.0) {ib = ivu*xb/wbs + eb/wbs;}
+    }
+    const Real iw = ac + tc*ib;
+    // (the reference: before the face each member in its own cell, the same blend of
+    // transmission and emission as the walk's, so the walk adds only what the chord
+    // meets beyond the stencil cells, not the difference between that blend and the
+    // segment's log-mean chu, su; after the face ch0, s0.  Closed form)
+    Real xu = 0.0, eu = 0.0, wu = 0.0;
+    for (int q = 0; q < nq; ++q) {
+      const Real wq = acc.W(q);
+      if (!(wq > 0.0) || (ok != nullptr && !ok[q])) {continue;}
+      const Real xq = exp(-exp(fC(0, acc.K(q), acc.J(q), iu))*sf);
+      wu += wq;
+      xu += wq*xq;
+      eu += wq*(1.0 - xq)*exp(fC(1, acc.K(q), acc.J(q), iu));
+    }
+    const Real xo = exp(-ch0*dso);
+    const Real fr = (wu > 0.0) ? ivu*xu/wu + eu/wu : ivu;
+    const Real ir = fr*xo + s0*(1.0 - xo);
+    if (nf) {*ifc = ScPos(*ifc + (af + tf*ivu) - fr);}
+    return ScPos(v + iw - ir);
+  }
   if (!wk || typ != 1 || !spl || !(dso > 0.0)) {return v;}
   // (the foot's distance in cells; differences first: the same on every block layout)
   const Real dj = acc.Interp([&](const int, const int jj) {return Real(jj - j);});

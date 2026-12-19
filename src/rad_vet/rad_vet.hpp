@@ -1029,6 +1029,7 @@ class RadiationVet {
   // ray_local_order 1 | 2: angular interpolation bilinear | limited quadratic
   bool vgd_loc = false;
   int vgd_loc_ord = 2;
+  int vgd_loc_wk = 0;   // ray_local_chord 2 | 3 | 4: ScSegFinish's chord walk (0: ray_walk)
   bool vgd_loc_said = false;
   void ScLocSet(std::vector<double> &d) const;
   void ScSweepLoc();
