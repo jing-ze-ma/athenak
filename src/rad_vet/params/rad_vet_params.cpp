@@ -413,6 +413,14 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     if (named("ray_book_face_stress")) {
       cln_bkfs = pin->GetBoolean("rad_vet","ray_book_face_stress");
     }
+    // ray_book_foot (read only when named, false = off): a reader's light is the formal
+    // solution along its own line from the upwind shell's centre sphere (the donors'
+    // centre light there, as the sweep without books) through the upwind shell's cells to
+    // the face, then its own stem; the donors' stems (Give) are not walked.  An opaque
+    // cell on that line gives I = S whatever the donors' light (the area shares of the
+    // donors' stem ends mixed thin neighbours' light into it: a tau-20 clump read 10-30 %
+    // dark in its radial directions, docs RAY_BOOK.md section 7)
+    if (named("ray_book_foot")) cln_bkfoot = pin->GetBoolean("rad_vet","ray_book_foot");
     cln_fin = cln_fin && !cln_book;   // (the books hold what face_in mends)
     cln_fin_ch = (cln_fin || cln_book) ? CLN_NFI + (cln_book ? CLN_NBK : 0) : 0;
     // ray_walk (read only when named, false = off): a ray's path through the side cells

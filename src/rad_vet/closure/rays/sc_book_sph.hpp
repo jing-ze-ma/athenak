@@ -126,6 +126,11 @@ struct ScBkStem {
   Real ds;       // of the whole segment
   Real top;      // how far toward the face it gets (a turned ray: less than 1)
   bool turned;
+  bool last;     // the pass's last shell: to the mesh's (the cut's) face
+  // ray_book_foot, a reader's stem: the face's place t on the line to the upwind centre
+  // sphere (len/ds); > 0: each cell its own piece of the line (the sides crossed at
+  // t = (e + 1/2)/|s|), else equal pieces
+  Real tf = -1.0;
 };
 
 struct ScBkGeo {
@@ -178,6 +183,7 @@ struct ScBkGeo {
     ScBkStem q;
     Real D;
     q.turned = false;
+    q.last = last;
     q.top = 1.0;
     if (down) {
       const Real rf = x1f(m,i)/r, rn = last ? rf : x1v(m,i-1)/r;
@@ -274,15 +280,27 @@ void ScBkWalk(const AD &add, const ScBkGas &gas, const int g0, const int b0, con
   int k = k0, j = j0, e2 = 0, e3 = 0;
   // the crossings in order from the centre (the straight line's)
   uint64_t mv = 0;
+  // (q.tf > 0: where the line crosses them, as a share of the stem; ScBkWalkUp's places)
+  constexpr int kNx = 64;
+  Real fx[kNx];
+  const bool gl = (q.tf > 0.0) && (N <= kNx);
   for (int c = 0; c < N; ++c) {
     const bool x3 = (e2 == n2) || (e3 < n3 && (e2 + 0.5)*t3 > (e3 + 0.5)*t2);
+    if (gl) {
+      const Real f = x3 ? (e3 + 0.5)/t3 : (e2 + 0.5)/t2;
+      fx[c] = fmin(fmax(f/q.tf, (c > 0) ? fx[c-1] : 0.0), 1.0);
+    }
     if (x3) {mv |= (static_cast<uint64_t>(1) << c), ++e3;} else {++e2;}
   }
   if (back) {k += q.h3, j += q.h2;}
   tr = 1.0;
   for (int c = 0; c <= N; ++c) {
     const int e = back ? N - c : c;   // (cells from the centre)
-    const Real f0 = (e == 0) ? 0.0 : (e - 0.5)*l1, f1 = (N == 0) ? 1.0 : (e + 0.5)*l1;
+    Real f0 = (e == 0) ? 0.0 : (e - 0.5)*l1, f1 = (N == 0) ? 1.0 : (e + 0.5)*l1;
+    if (gl) {
+      f0 = (e == 0) ? 0.0 : fx[e-1];
+      f1 = (e == N) ? 1.0 : fx[e];
+    }
     Real chi, s, sf, me, ex, w0;
     gas(g0 + k*c2 + j, d, face, chi, s, sf);
     const Real sa = s + (sf - s)*q.top*(back ? f1 : f0);
@@ -304,6 +322,72 @@ void ScBkWalk(const AD &add, const ScBkGas &gas, const int g0, const int b0, con
       const int g = back ? -g2 : g2;
       add(b0 + k*c2 + j, BKS_X2 + (g > 0), ap*a);
       j += g;
+    }
+  }
+}
+
+//! ray_book_foot, a reader's stem (sg -1, not turned): the moves to the face that the line
+//! itself makes (round(|s| t_f), t_f = len/ds the face's place on it), its pieces where it
+//! crosses the cells' sides (ScBkWalk with tf > 0)
+KOKKOS_INLINE_FUNCTION
+void ScBkFootStem(ScBkStem &q) {
+  if (q.turned || !(q.ds > 0.0)) {return;}
+  q.tf = fmin(fmax(q.len/q.ds, 0.0), 1.0);
+  q.h2 = static_cast<int>(floor(fabs(q.s2)*q.tf + 0.5))*((q.s2 < 0.0) ? -1 : 1);
+  q.h3 = static_cast<int>(floor(fabs(q.s3)*q.tf + 0.5))*((q.s3 < 0.0) ? -1 : 1);
+}
+
+//! ray_book_foot: the upwind half of a reader's line, from its foot on the upwind shell's
+//! centre sphere to the face it crosses into the reader's shell, through the upwind
+//! shell's cells (g0, b0: their gas and books; c2 its row).  q: the reader's stem (sg -1,
+//! shell of radius r); its line goes from the reader's centre (t = 0) through the face
+//! (t = len/ds) to the foot (t = 1), sideways by (s2, s3) cells, linearly in t; it crosses
+//! the cells' sides at t = (e + 1/2)/|s|, e = |h| .. round|s| - 1 (the reader's stem
+//! takes the first |h|).  Each cell its own piece of the line, S linear across x1 from
+//! the centre sphere to the face (face: 2 low, 3 high).  a: the light at the foot, then at
+//! the face.  ap: the ray's weight in the upwind shell's books, rr = r/r_u, dru its width
+//! over r_u.  kf, jf: the foot's cell, where the donors' shares arrive
+template <class AD>
+KOKKOS_INLINE_FUNCTION
+void ScBkWalkUp(const AD &add, const ScBkGas &gas, const int g0, const int b0, const int c2,
+                const int k, const int j, const int d, const ScBkStem &q, const int face,
+                const Real ap, const Real rr, const Real dru, Real &a, int &kf, int &jf,
+                const ScBkVd &vd = ScBkVd(), const int cb = 0) {
+  const Real t2 = fabs(q.s2), t3 = fabs(q.s3);
+  const int g2 = (q.s2 < 0.0) ? -1 : 1, g3 = (q.s3 < 0.0) ? -1 : 1;
+  const int n2 = static_cast<int>(floor(t2 + 0.5)), n3 = static_cast<int>(floor(t3 + 0.5));
+  const int l2 = abs(q.h2), l3 = abs(q.h3);
+  const Real tf = fmin(fmax(q.len/q.ds, 0.0), 1.0), L = q.ds*rr;
+  // from the foot back toward the face: the crossings in order of decreasing t
+  int e2 = n2 - 1, e3 = n3 - 1;
+  int kk = k + g3*n3, jj = j + g2*n2;
+  kf = kk, jf = jj;
+  Real t = 1.0;
+  while (true) {
+    const Real c2t = (e2 >= l2 && t2 > 0.0) ? fmax((e2 + 0.5)/t2, tf) : -1.0;
+    const Real c3t = (e3 >= l3 && t3 > 0.0) ? fmax((e3 + 0.5)/t3, tf) : -1.0;
+    const bool x3 = (c3t > c2t);
+    const Real tn = fmax(fmax(c2t, c3t), tf);
+    const Real len = (t - tn)*L;
+    if (len > 0.0) {
+      Real chi, s, sf, me, ex, w0;
+      gas(g0 + kk*c2 + jj, d, face, chi, s, sf);
+      const Real sa = s + (sf - s)*(1.0 - t)/(1.0 - tf);
+      const Real sb = s + (sf - s)*(1.0 - tn)/(1.0 - tf);
+      ScBkCell(chi*len, sa, sb, a, me, ex, w0);
+      const Real sm = 0.5*(sa + sb);
+      add(b0 + kk*c2 + jj, BKS_J, ap*(len/dru)*(me + sm + w0*(s - sm))*vd(d, cb + kk*c2 + jj));
+    }
+    t = tn;
+    if (!(c2t > -0.5) && !(c3t > -0.5)) {break;}
+    if (x3) {
+      add(b0 + kk*c2 + jj, BKS_X3 + (g3 < 0), ap*a);
+      kk -= g3;
+      --e3;
+    } else {
+      add(b0 + kk*c2 + jj, BKS_X2 + (g2 < 0), ap*a);
+      jj -= g2;
+      --e2;
     }
   }
 }
@@ -398,6 +482,7 @@ ScBkStem ScBkTab(const H &sth, const V &stv, const int e, bool &inward) {
   q.h3 = (h >> 14) - 8192;
   q.s2 = stv(e,0), q.s3 = stv(e,1), q.len = stv(e,2), q.ds = stv(e,3), q.top = stv(e,4);
   q.turned = (x >> 30) & 1;
+  q.last = false;   // (the table: the donors of shells that have readers)
   inward = (x >> 29) & 1;
   return q;
 }

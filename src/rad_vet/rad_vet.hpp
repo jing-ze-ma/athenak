@@ -729,6 +729,7 @@ class RadiationVet {
   bool cln_book = false, cln_bkr = false;
   bool cln_bkfs = false;   // ray_book_face_stress: the faces' momentum from the books
   int vgd_bkib = 0;      // the books' switch shell (ScBkSwitch; the cut's shell: all)
+  bool cln_bkfoot = false;   // ray_book_foot: readers walk their own line from the upwind centres
   Real cln_bkhy = 0.0;   // ray_book_hybrid: the books above the switch shell (tau), 0 off
   int cln_bkord = 0;     // ray_book_order: 0 the lists' order, Td > 0 Td directions x cells
   int cln_bkvd = 2;   // ray_book_vd: 0 one volume factor a cell, 1 the ends by direction, 2 all
