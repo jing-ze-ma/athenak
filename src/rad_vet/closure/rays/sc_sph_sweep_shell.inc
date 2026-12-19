@@ -530,8 +530,8 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         // level gate: the ghost shell's band from the new level's read marks only
         if (vgd_lvgate) {vgd_gbmk = [&, ig]() {hx_mark(ig, ig - is, vgd_w, true);};}
         vgd_hinw = inw;
-        if (ovt_) {
-          ScOvHand(inw, ig);
+        if (ovt_ && !vgd_jlx) {   // (ray_jiang_lean: no table; the foot at index d
+          ScOvHand(inw, ig);      // reads the ghost shell's band, one resolution)
         } else {
           ScX1Hand(!inw);
         }
@@ -576,7 +576,8 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         if (inw || i - 1 >= vgd_bkib) {
           ScBkClose(inw, inw ? (i + 1) : (i - 1), true);   // (its messages behind Give)
         }
-      } else if (ovt_ && qq > 0) {   // (a level's first shell: from its x1 ghost shell)
+      } else if (ovt_ && qq > 0 && !vgd_jlx) {   // (a level's first shell: from its x1
+                                                  // ghost shell; ray_jiang_lean: no table)
         ScOvFoot(inw, i, inw ? (i + 1) : (i - 1));
       }
       if (bki && qq > 0) {
