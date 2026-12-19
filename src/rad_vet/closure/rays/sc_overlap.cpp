@@ -596,6 +596,16 @@ void RadiationVet::ScOvTable() {
   T.sw = false;
   T.hsf = 1.0;
   T.sq = 0;
+  // ray_jiang_lean: no table (one projection per global direction does not hold for
+  // local-index directions); vet_foot_shell reads its bilinear foot at index d
+  if (vgd_jlx) {
+    if (vgd_nb1 > 1) {ScFatal("ray_jiang_lean: one MeshBlock along x1 (no ScOvFoot yet)");}
+    if (say) {
+      std::cout << "<rad_vet> ray_jiang_lean: no overlap table; the foot bilinear at the "
+                << "reader's local index, Jiang's explicit angular term" << std::endl;
+    }
+    return;
+  }
   const int N2 = pmy_pack->pmesh->mesh_indcs.nx2, N3 = pmy_pack->pmesh->mesh_indcs.nx3;
   const bool pol = vgd_gband;
   if ((vgd_pol && !pol) || !vgd_lg.on ||

@@ -25,6 +25,7 @@
 #include "rad_vet/closure/rays/sc_ray.hpp"
 #include "rad_vet/closure/rays/sc_halo.hpp"
 #include "rad_vet/closure/rays/sc_overlap.hpp"
+#include "rad_vet/closure/rays/sc_jlx.hpp"
 
 namespace radvet {
 
@@ -34,6 +35,7 @@ namespace {
 struct ScOvGm {
   int typ, iu, j0, k0;
   Real mr, ds, dso, zr, p2, uj, uk;
+  Real nx, ny, nz, ir;   // (the reader's Cartesian n; ray_jiang_lean: the path factor Lr/ds)
 };
 struct ScOvRay {
   bool inw;
@@ -43,15 +45,26 @@ struct ScOvRay {
   decltype(RadiationVet::vgd_trig) tg;
   decltype(MeshBlock::mb_size) sz;
   ScLG lg;
+  ScJlx jx;   // (ray_jiang_lean: d at its local index, n the cell's; the pass by mu's sign)
 
   KOKKOS_INLINE_FUNCTION
   bool operator()(const int d, const int m, const int k, const int j, const int i,
                   ScOvGm &g) const {
-    const Real nx = dir(d,0), ny = dir(d,1), nz = dir(d,2);
+    Real nx = dir(d,0), ny = dir(d,1), nz = dir(d,2);
     const Real st = tg(m,k-wb,j-wb,0), ct = tg(m,k-wb,j-wb,1);
     const Real sp = tg(m,k-wb,j-wb,2), cp = tg(m,k-wb,j-wb,3);
-    const Real mr = nx*st*cp + ny*st*sp + nz*ct;
-    if (inw != ScInward(mr)) {return false;}
+    Real mr;
+    if (jx.on) {
+      jx.N(m, k, j, d, nx, ny, nz);
+      mr = dir(d,0);
+      if (inw != jx.In(d)) {return false;}
+    } else {
+      mr = nx*st*cp + ny*st*sp + nz*ct;
+      if (inw != ScInward(mr)) {return false;}
+    }
+    g.nx = nx;
+    g.ny = ny;
+    g.nz = nz;
     const Real r = x1v(m,i);
     g.mr = mr;
     g.zr = r*fabs(mr);
@@ -69,6 +82,11 @@ struct ScOvRay {
     g.k0 = static_cast<int>(floor(fk)) - sk;
     g.uj = fj - floor(fj);
     g.uk = fk - floor(fk);
+    g.ir = 0.0;
+    if (jx.on) {   // (the chord's int ds/r over ds, ScJaSolve::FootLr's)
+      const Real muf = (nx*xu + ny*yu + nz*zu)/ru;
+      g.ir = ScJlx::ChordLr(r, mr, x1v(m,g.iu), muf)/fmax(g.ds, 1.0e-300);
+    }
     return true;
   }
 };
@@ -97,14 +115,14 @@ struct ScOvSolve {
     ScShCode(t, n, nkj, nx2, wb, wb, d, m, k, j);
     // the table's foot first: its dependent loads (row, donors, their I) overlap the
     // geometry below (the same sum, bitwise)
-    Real fo = ovk.Foot(t, m, i);
+    const bool jl = ray.jx.on;
+    Real fo = jl ? 0.0 : ovk.Foot(t, m, i);
     ScOvGm g;
     if (!ray(d, m, k, j, i, g)) {return;}
     const ScSt4 st{g.k0, g.k0 + 1, g.j0, g.j0 + 1, g.uj, g.uk};
     // (a moving gas: each cell its own Gamma, ScLab; the 4 stencil cells' once)
     auto lnG = [&](const int q) {
-      return ScLnGamS(ray.dir(d,0), ray.dir(d,1), ray.dir(d,2), p(q,2), p(q,3), p(q,4),
-                      p(q,5));
+      return ScLnGamS(g.nx, g.ny, g.nz, p(q,2), p(q,3), p(q,4), p(q,5));
     };
     Real lg4[4];
     for (int e = 0; dop && e < 4; ++e) {
@@ -126,11 +144,10 @@ struct ScOvSolve {
       return;
     }
     const int a = oi + t/n;
-    const Real gc = (1.0 - (ray.dir(d,0)*o(a,2) + ray.dir(d,1)*o(a,3) +
-                            ray.dir(d,2)*o(a,4)))/o(a,5);
+    const Real gc = (1.0 - (g.nx*o(a,2) + g.ny*o(a,3) + g.nz*o(a,4)))/o(a,5);
     const Real gs = 1.0/SQR(SQR(gc));
     const Real ch0 = o(a,0)*gc, s0 = o(a,1)*gs;
-    if (fsw && !ray.inw) {fo = ovk.FootSurf(t, m, i, ch0, s0, ray.x1v(m,i-1), g.ds);}
+    if (fsw && !ray.inw && !jl) {fo = ovk.FootSurf(t, m, i, ch0, s0, ray.x1v(m,i-1), g.ds);}
     auto lin = [&](const int v) {
       return exp(st.Interp([&](const int kk, const int jj) {
         return fC(v, kk, jj, g.iu);
@@ -149,7 +166,25 @@ struct ScOvSolve {
                              static_cast<int64_t>(c3s)*jj)) : rd(m, d, kk, jj, g.iu);
     };
     Real ivg = 0.0;
-    if (chu*(g.ds - g.dso) > ch0*g.dso && su > s0) {
+    // ray_jiang_lean: the foot at index d (a turned ray: its mirror), bilinear in the
+    // upwind shell's cells, each corner's light mixed with its angular neighbours (Jiang's
+    // explicit term, ScJlx::At); the jump's corners the same mixed light
+    Real jCc = 0.0, jsc = 1.0, jcot = 0.0;
+    int c3j = 0;
+    const int64_t bj = jl ? vi.Base(m, g.iu, c3j) : 0;
+    auto fIm = [&](const int kk, const int jj) -> Real {
+      const bool aq = (kk >= wb && kk < wb + vi.nx3 && jj >= wb && jj < wb + nx2);
+      return ray.jx.At(d, g.ir, jcot, g.ds, g.typ == 3, jCc, jsc, [&](const int q) -> Real {
+        return aq ? vi.d(bj + q + static_cast<int64_t>(vi.n)*(kk + static_cast<int64_t>(c3j)*jj))
+                  : rd(m, q, kk, jj, g.iu);
+      });
+    };
+    if (jl) {
+      jcot = ray.tg(m,k-wb,j-wb,1)/ray.tg(m,k-wb,j-wb,0);
+      ray.jx.Mix(d, g.ir, jcot, g.ds, g.typ == 3, jCc, jsc);
+      fo = st.Interp(fIm);
+      ivg = fo;
+    } else if (chu*(g.ds - g.dso) > ch0*g.dso && su > s0) {
       const int dj = Kokkos::max(st.j1 - j, j - st.j0);
       const int dk = Kokkos::max(st.k1 - k, k - st.k0);
       const bool sure = act && fabs(g.mr) > 1.0e-12 + (1.0 + 1.0e-9)*
@@ -166,17 +201,21 @@ struct ScOvSolve {
     // (ray_slope: the own cell's step of S toward the next shell, vet_foot_plane)
     const Real d0 = (spe == 4 && g.typ == 1) ? s0*o(a,ray.inw ? 6 : 7) : 0.0;
     // (no corner rule here: vim = 0)
-    const Real iv = ScSegFinish(st, fI, fI, fC, nullptr, g.iu, k, j, i,
-                                fo, ivg, chu, su, ch0, s0, g.ds, g.dso,
-                                true, spe, g.typ, 1, 0, g.p2, rf, g.zr, 0, g.iu, i,
-                                nullptr, wk, d0);
+    const Real iv = jl ? ScSegFinish(st, fIm, fIm, fC, nullptr, g.iu, k, j, i,
+                                     fo, ivg, chu, su, ch0, s0, g.ds, g.dso,
+                                     true, spe, g.typ, 1, 0, g.p2, rf, g.zr, 0, g.iu, i,
+                                     nullptr, wk, d0)
+                       : ScSegFinish(st, fI, fI, fC, nullptr, g.iu, k, j, i,
+                                     fo, ivg, chu, su, ch0, s0, g.ds, g.dso,
+                                     true, spe, g.typ, 1, 0, g.p2, rf, g.zr, 0, g.iu, i,
+                                     nullptr, wk, d0);
     vi(m,d,k,j,i) = tdk.Step(iv, ch0, g.ds, s0, m, d, k, j, i);
   }
 };
 
 ScOvRay OvRay(RadiationVet *pr, MeshBlockPack *pp, const bool inw) {
   return {inw, pr->vgd_w, pp->pcoord->x1v, pp->pcoord->xx1f, pr->vgd_dir, pr->vgd_trig,
-          pp->pmb->mb_size, pr->vgd_lg};
+          pp->pmb->mb_size, pr->vgd_lg, ScJlxMake(pr)};
 }
 }  // namespace
 
