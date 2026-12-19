@@ -83,6 +83,13 @@ struct ScJlx {
           const Real Cc, const Real sc, const FQ &fq, const int i = -1,
           const int m = 0) const {
     const int dr = trn ? mi(d) : d;
+    return (1.0 - Cc)*fq(dr) + G(d, ir, cot, ds, trn, sc, fq, i, m);
+  }
+  // At's gain part alone: sc ds Gain (mu 1: sc (Cm Ibar + ds psi gain)) from fq
+  template <class FQ>
+  KOKKOS_INLINE_FUNCTION
+  Real G(const int d, const Real ir, const Real cot, const Real ds, const bool trn,
+         const Real sc, const FQ &fq, const int i = -1, const int m = 0) const {
     const Real Cm = Cmu(d, i, m, trn);
     if (Cm >= 0.0) {   // (ray_jiang_lean_mu 1: the mu part by the map's share)
       Real ib = 0.0;
@@ -91,11 +98,14 @@ struct ScJlx {
         if (q < 0) {break;}
         ib += rec.ow(d,e)*fq(q);
       }
-      return (1.0 - Cc)*fq(d) + sc*(Cm*ib + ds*rec.Gain(d, rg(d), ir, cot, fq, false));
+      return sc*(Cm*ib + ds*rec.Gain(d, rg(d), ir, cot, fq, false));
     }
-    return (1.0 - Cc)*fq(dr) + sc*ds*rec.Gain(d, rg(d), ir, cot,
+    return sc*ds*rec.Gain(d, rg(d), ir, cot,
         [&](const int q) -> Real {return fq(trn ? mi(q) : q);}, !trn);
   }
+  // ray_jiang_lean_g (bit 2 of vgd_jlx_mu): the gain read at the foot's nearest corner
+  // only (the light of index d still bilinear)
+  bool gn = false;
 };
 
 class RadiationVet;

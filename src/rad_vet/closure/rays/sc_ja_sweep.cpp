@@ -706,7 +706,8 @@ ScJlx ScJlxMake(RadiationVet *pr) {
   x.mi = pr->vgd_ja_mi;
   x.dir = pr->vgd_dir;
   x.tg = pr->vgd_trig;
-  if (pr->vgd_jlx_mu == 1) {   // (the exact map's shares, once)
+  x.gn = (pr->vgd_jlx_mu & 2) != 0;
+  if (pr->vgd_jlx_mu & 1) {   // (the exact map's shares, once)
     if (pr->vgd_jlx_cm.extent_int(0) == 0) {
       pr->ScLocMuTable();
       auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pr->vgd_loc_mt);

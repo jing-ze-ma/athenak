@@ -190,7 +190,22 @@ struct ScOvSolve {
     if (jl) {
       jcot = ray.tg(m,k-wb,j-wb,1)/ray.tg(m,k-wb,j-wb,0);
       ray.jx.Mix(d, g.ir, jcot, g.ds, g.typ == 3, jCc, jsc, (g.typ == 1) ? i : -1, m);
-      fo = st.Interp(fIm);
+      if (ray.jx.gn) {   // (ray_jiang_lean_g: the gain at the nearest corner)
+        const int kn = (g.uk < 0.5) ? st.k0 : st.k1, jn = (g.uj < 0.5) ? st.j0 : st.j1;
+        const bool aq = (kn >= wb && kn < wb + vi.nx3 && jn >= wb && jn < wb + nx2);
+        auto fqn = [&](const int q) -> Real {
+          return aq ? vi.d(bj + q + static_cast<int64_t>(vi.n)*(kn + static_cast<int64_t>(c3j)*jn))
+                    : rd(m, q, kn, jn, g.iu);
+        };
+        const int dr = (g.typ == 3) ? ray.jx.Mir(d) : d;
+        fo = (1.0 - jCc)*st.Interp([&](const int kk, const int jj) -> Real {
+          const bool a2 = (kk >= wb && kk < wb + vi.nx3 && jj >= wb && jj < wb + nx2);
+          return a2 ? vi.d(bj + dr + static_cast<int64_t>(vi.n)*(kk + static_cast<int64_t>(c3j)*jj))
+                    : rd(m, dr, kk, jj, g.iu);
+        }) + ray.jx.G(d, g.ir, jcot, g.ds, g.typ == 3, jsc, fqn, (g.typ == 1) ? i : -1, m);
+      } else {
+        fo = st.Interp(fIm);
+      }
       ivg = fo;
     } else if (chu*(g.ds - g.dso) > ch0*g.dso && su > s0) {
       const int dj = Kokkos::max(st.j1 - j, j - st.j0);

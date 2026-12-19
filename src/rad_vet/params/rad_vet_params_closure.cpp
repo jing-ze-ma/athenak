@@ -188,7 +188,13 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     // the ring's mu cell that the exact vacuum map r^2 (1 - mu^2) = r_u^2 (1 - mu'^2) sends
     // below the ring (ScLocMuTable's weights; 0: Jiang's upwind rate a_mu Lr)
     if (vgd_jlx && pin->DoesParameterExist("rad_vet","ray_jiang_lean_mu")) {
-      vgd_jlx_mu = pin->GetInteger("rad_vet","ray_jiang_lean_mu");
+      vgd_jlx_mu = pin->GetInteger("rad_vet","ray_jiang_lean_mu") & 1;
+    }
+    // ray_jiang_lean_g (read only when named, false): the angular gain read at the foot's
+    // nearest corner only, the light of index d still bilinear (bit 2 of vgd_jlx_mu)
+    if (vgd_jlx && pin->DoesParameterExist("rad_vet","ray_jiang_lean_g") &&
+        pin->GetBoolean("rad_vet","ray_jiang_lean_g")) {
+      vgd_jlx_mu |= 2;
     }
     // ray_local_jout (read only when named, false; output only): the rays' raw J, K, H
     // into vet_cell, as the Cartesian slab's, for the vet_vsc output (local or not)
