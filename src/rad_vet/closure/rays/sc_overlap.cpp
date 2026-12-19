@@ -600,11 +600,9 @@ void RadiationVet::ScOvTable() {
   // local-index directions); vet_foot_shell reads its bilinear foot at index d
   if (vgd_jlx) {
     // (several MeshBlocks along x1: a level's first shell reads its x1 ghost shell's band
-    // at index d, handed by ScX1Hand at one resolution; layer_f's 2:1 hand (ScOvHand's
-    // children) is the table's)
-    if (vgd_nb1 > 1 && pmy_pack->pmesh->layered) {
-      ScFatal("ray_jiang_lean: no layer_f with several MeshBlocks along x1");
-    }
+    // at index d, handed by ScX1Hand at one resolution; across layer_f's 2:1 interface
+    // ScX1Layer's: a finer side takes its coarse cell's intensities, a coarser one the
+    // mean of its 2x2 children, each at the same local index)
     if (say) {
       std::cout << "<rad_vet> ray_jiang_lean: no overlap table; the foot bilinear at the "
                 << "reader's local index, Jiang's explicit angular term" << std::endl;
