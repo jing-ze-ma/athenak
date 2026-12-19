@@ -197,6 +197,9 @@ struct ScJaSolve {
   // yet swept (the previous sweep's).  At the mesh's inner face the face light, at the top
   // the bath (0 in vacuum)
   bool fc = false;
+  // (lok: shell si was swept in this pass before (its lag is light); lok2: the outward
+  // pass's shell si + 1 too.  Else (the first sweep, a restart) the lag is the cells' S)
+  bool lok = true, lok2 = true;
   DvceArray4D<Real> lag;   // (m, k - wb, j - wb, d - d0): shell si's pass before the launch
 
   // the back ray's length to the cell's boundary, from x = r (st, 0, ct) along -u
@@ -249,6 +252,7 @@ struct ScJaSolve {
   // the own shell's lagged light of direction d at band cell (kk, jj)
   KOKKOS_INLINE_FUNCTION
   Real Lag(const int m, const int d, const int kk, const int jj, const int i) const {
+    if (!lok) {return exp(cs(m,1,kk,jj,i));}
     if (kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2) {
       return lag(m, kk - wb, jj - wb, d - d0);
     }
@@ -313,7 +317,9 @@ struct ScJaSolve {
       } else {
         int c3s;
         const int64_t b = vi.Base(m, so, c3s);
+        const bool lg2 = (!inw && so == i + 1);   // (lagged: not swept yet in this pass)
         iother = st4.Interp([&](const int kk, const int jj) -> Real {
+          if (lg2 && !lok2) {return exp(cs(m,1,kk,jj,so));}
           const bool act = (kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2);
           return act ? vi.d(b + d + static_cast<int64_t>(n)*(kk + static_cast<int64_t>(c3s)*jj))
                      : Bnd(m, d, kk, jj, so);
@@ -713,6 +719,15 @@ void RadiationVet::ScJaShell(const bool inw, const int i, const int l, const int
       lg_(m,kq,jq,dd) = vi_(m,d0 + dd,kq + wb,jq + wb,i);
     });
     s.lag = vgd_ja_lag;
+    // (which shells this pass has swept: their lag is light)
+    const int nr = indcs.nx1 + 2*indcs.ng, lvx = std::max(lv, 0);
+    const size_t nk = 2*static_cast<size_t>(std::max(vgd_nb1, 1))*nr;
+    if (vgd_ja_lok.size() != nk) {vgd_ja_lok.assign(nk, 0);}
+    auto key = [&](const int ii) {return (static_cast<size_t>(inw ? 0 : 1)*
+                                          std::max(vgd_nb1, 1) + lvx)*nr + ii;};
+    s.lok = (vgd_ja_lok[key(i)] != 0);
+    s.lok2 = (i + 1 < nr) && (vgd_ja_lok[key(i + 1)] != 0);
+    vgd_ja_lok[key(i)] = 1;
   }
   s.lev = (vgd_nb1 > 1);
   if (s.lev && !lev) {ScFatal("ray_jiang: several MeshBlocks along x1 need the level");}
