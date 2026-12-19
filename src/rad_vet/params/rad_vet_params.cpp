@@ -367,6 +367,9 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // face fluxes over J, not capped: E = J (rays/sc_book.cpp, sc_book_sph.cpp;
     // docs/vet_clean/RAY_BOOK.md)
     if (named("ray_book_rest")) cln_bkr = pin->GetBoolean("rad_vet","ray_book_rest");
+    // ray_book_srcw (read only when named, false): the books' source (BKS_S) in the E row
+    // at the weight w its faces give the books' half ranges (rad_vet_rows.hpp BookSource)
+    if (named("ray_book_srcw")) cln_bksw = pin->GetBoolean("rad_vet","ray_book_srcw");
     if (named("ray_book")) cln_book = pin->GetBoolean("rad_vet","ray_book");
     // ray_book_vd (read only when named, 2): the cells' J over each direction's own
     // coverage by the stems in the mesh's end shells (1), in every shell (2), or one

@@ -734,6 +734,7 @@ class RadiationVet {
   // ray_book: the light booked on its way (rays/sc_book.cpp); two shells' books (parity x
   // block, slot, k, j, direction), the light on the face between, the shells' gas
   bool cln_book = false, cln_bkr = false;
+  bool cln_bksw = false;        // ray_book_srcw (read only when named, false)
   bool cln_bkfs = false;   // ray_book_face_stress: the faces' momentum from the books
   int vgd_bkib = 0;      // the books' switch shell (ScBkSwitch; the cut's shell: all)
   bool cln_bkfoot = false;   // ray_book_foot: readers walk their own line from the upwind centres

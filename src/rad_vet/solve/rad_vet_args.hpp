@@ -379,6 +379,7 @@ struct SolveArgs {
   bool fin;                    // face_in (FaceBracket)
   bool bok = false;            // ray_book: a face's half ranges are the rays' books
   bool bkr = false;            // ray_book_rest: at most 1, the rest a known flux
+  bool bksw = false;           // ray_book_srcw: the books' source at the faces' w
   bool bks = false;            // ray_book_face_stress: k+- of a face by its books (FaceHalfK)
   int bkib = 0;                // ray_book_hybrid: the switch shell, books at and above it
   Real ftd;                    // face_thick_depth (RayFaceDepth; 0: off)

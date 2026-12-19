@@ -316,6 +316,7 @@ SolveArgs RadiationVet::MakeArgs() {
   // also below the cut)
   x.bkib = BkAll() ? -(1 << 20) : vgd_bkib;
   x.bkr = cln_bkr;
+  x.bksw = cln_bksw;
   x.x1w = pmy_pack->pmesh->X1Uneven();
   x.x2w = pmy_pack->pmesh->use_grid_stretch_theta;
   x.ys = !x.cub && cln_ysum;
