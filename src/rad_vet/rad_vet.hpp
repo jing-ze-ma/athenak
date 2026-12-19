@@ -731,6 +731,7 @@ class RadiationVet {
   int vgd_bkib = 0;      // the books' switch shell (ScBkSwitch; the cut's shell: all)
   bool cln_bkfoot = false;   // ray_book_foot: readers walk their own line from the upwind centres
   bool cln_bkex = false;   // ray_book_exact: the readers' lines cross the sides exactly
+  bool cln_bknet = false;  // ray_book_net: a share's way and its line book a side's net
   bool cln_bkfsrc = false;  // ray_book_foot_source: shares taken at the foot (no rest)
   Real cln_bkhy = 0.0;   // ray_book_hybrid: the books above the switch shell (tau), 0 off
   int cln_bkord = 0;     // ray_book_order: 0 the lists' order, Td > 0 Td directions x cells

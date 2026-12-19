@@ -1411,7 +1411,7 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
   auto fw = B.fw;
   const Real iw0 = 1.0/(vgd_lg.dx2*vgd_lg.dx3);
   // (ray_book_foot: the upwind half of each reader's line walked here, in shell iu)
-  const bool foot = cln_bkfoot, exa = cln_bkex, fsr = cln_bkfsrc;
+  const bool foot = cln_bkfoot, exa = cln_bkex, fsr = cln_bkfsrc, nt_ = cln_bknet;
   ScBkVd vdu = B.vd;
   vdu.e = B.ve.empty() ? -1 : B.ve[iu];
   BkFor("vet_bk_read", vgd_cur, vgd_shn[p],
@@ -1458,19 +1458,57 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
     }
     // from cell (k0, j0) to (kb, jb), half along either axis first where both differ (one
     // share at a time: on a GPU a reader's sum over its shares spills to local memory)
+    // (ray_book_net: the line's crossings in the upwind shell, from the foot: the cell
+    // the light leaves, the side (2 x3 + toward higher); ded, what the shares' ways take
+    // back across the same side the other way: the side books the net once)
+    constexpr int kNt = 8;
+    int nu = 0, pk[kNt], pj[kNt], pa[kNt];
+    Real ded[kNt];
+    const bool nw = nt_ && xl;
+    if (nw) {
+      int nf = 0;
+      while (nf < X.n && X.t[nf] < tfx) {++nf;}
+      int kk = kf, jj = jf;
+      for (int c = X.n - 1; c >= nf && nu < kNt; --c, ++nu) {
+        const int g = ((X.up >> c) & 1) ? -1 : 1;
+        const bool x3 = (X.ax >> c) & 1;
+        pk[nu] = kk, pj[nu] = jj, pa[nu] = 2*x3 + (g > 0);
+        ded[nu] = 0.0;
+        if (x3) {kk += g;} else {jj += g;}
+      }
+    }
+    // (a share's step out of cell (ka, ja) toward (kb2, jb2) on side v: false when the
+    // line crosses the same side the other way, its amount then kept off the line's)
+    auto net = [&](const int ka, const int ja, const int kb2, const int jb2, const int x3,
+                   const Real h) -> bool {
+      const int v = 2*x3 + ((kb2 - ka) + (jb2 - ja) < 0);
+      for (int u = 0; u < nu; ++u) {
+        if (pk[u] == kb2 && pj[u] == jb2 && pa[u] == v) {ded[u] += h; return false;}
+      }
+      return true;
+    };
     auto rest = [&](const int k0, const int j0, const Real y, const bool tn) {
       const bool up_ = fw_ && !tn;
       const int zr = up_ ? (ou + m*nc) : ((inw ? ou : oi) + m*nc);
       const int kb = up_ ? kf : kb_, jb = up_ ? jf : jb_;
       const int dk = kb - k0, dj = jb - j0, gk = (dk > 0) ? 1 : -1, gj = (dj > 0) ? 1 : -1;
       const Real h = (dk != 0 && dj != 0) ? 0.5*y : y;
+      const bool nn = nw && up_;
       for (int a = 0; a < 2; ++a) {
         const int kf = a ? kb : k0, jf = a ? j0 : jb;
         if (dj != 0 && (a == 0 || dk != 0)) {
-          for (int q = j0; q != jb; q += gj) {add(zr + kf*c2 + q, BKS_X2 + (gj > 0), h);}
+          for (int q = j0; q != jb; q += gj) {
+            if (!nn || net(kf, q, kf, q + gj, 0, h)) {
+              add(zr + kf*c2 + q, BKS_X2 + (gj > 0), h);
+            }
+          }
         }
         if (dk != 0 && (a == 0 || dj != 0)) {
-          for (int q = k0; q != kb; q += gk) {add(zr + q*c2 + jf, BKS_X3 + (gk > 0), h);}
+          for (int q = k0; q != kb; q += gk) {
+            if (!nn || net(q, jf, q + gk, jf, 1, h)) {
+              add(zr + q*c2 + jf, BKS_X3 + (gk > 0), h);
+            }
+          }
         }
       }
     };
@@ -1549,7 +1587,8 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
         Real tq;
         ScBkLine(add, add, gas, X, tfx, true, false, c2, k, j, d, q, ou + m*nc, ou + m*nc,
                  inw ? 2 : 3, ap*fu, geo.x1v(m,i)/ru, (geo.x1f(m,iu+1) - geo.x1f(m,iu))/ru,
-                 vdu, m*nc, oi + m*nc, oi + m*nc, face, ap, dr, vd, m*nc, au, tq, kf2, jf2);
+                 vdu, m*nc, oi + m*nc, oi + m*nc, face, ap, dr, vd, m*nc, au, tq, kf2, jf2,
+                 nw ? ded : nullptr, nu);
       } else {
         ScBkWalkUp(add, gas, ou + m*nc, ou + m*nc, c2, k, j, d, q, inw ? 2 : 3, ap*fu,
                    geo.x1v(m,i)/ru, (geo.x1f(m,iu+1) - geo.x1f(m,iu))/ru, au, kf2, jf2,

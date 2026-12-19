@@ -439,6 +439,15 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
                 << std::endl;
       std::exit(EXIT_FAILURE);
     }
+    // ray_book_net (read only when named, false = off; with ray_book_exact): a share's way
+    // on the face from its donor's cell to the foot and the reader's line from the foot
+    // cross some sides both ways; each such side books the net light once, out of the
+    // cell it leaves (the sides' net fluxes, and so the cells' balances, unchanged)
+    if (named("ray_book_net")) cln_bknet = pin->GetBoolean("rad_vet","ray_book_net");
+    if (cln_bknet && !cln_bkex) {
+      std::cout << "### FATAL ERROR: rad_vet/ray_book_net needs ray_book_exact" << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
     if (cln_bkex && !cln_bkfoot) {
       std::cout << "### FATAL ERROR: rad_vet/ray_book_exact needs ray_book_foot" << std::endl;
       std::exit(EXIT_FAILURE);

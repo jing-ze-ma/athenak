@@ -438,7 +438,7 @@ void ScBkLine(const AD &add, const AU &addu, const ScBkGas &gas, const ScBkCross
               const int faceu, const Real apu, const Real rr, const Real dru,
               const ScBkVd &vdu, const int cbu, const int g0, const int b0, const int face,
               const Real ap, const Real dr, const ScBkVd &vd, const int cb, Real &a,
-              Real &tr, int &kf, int &jf) {
+              Real &tr, int &kf, int &jf, const Real *ded = nullptr, const int nd = 0) {
   int nf = 0;   // (the sides before the face)
   while (nf < X.n && X.t[nf] < tf) {++nf;}
   int kk = k + X.o3, jj = j + X.o2;
@@ -459,7 +459,23 @@ void ScBkLine(const AD &add, const AU &addu, const ScBkGas &gas, const ScBkCross
     }
     tc = tn;
     if (c >= nf) {
-      ScBkXMove(addu, X, c, b0u, c2, kk, jj, apu*a, up);
+      const int u = X.n - 1 - c;
+      if (up && ded != nullptr && u < nd) {
+        // (ray_book_net: the side books the line's light less what the shares' ways took
+        // back across it, the other way out of the other cell when that is more)
+        const int g = ((X.up >> c) & 1) ? -1 : 1;
+        const bool x3 = (X.ax >> c) & 1;
+        const Real w = apu*a - ded[u];
+        const int kn = kk + (x3 ? g : 0), jn = jj + (x3 ? 0 : g);
+        if (w >= 0.0) {
+          addu(b0u + kk*c2 + jj, (x3 ? BKS_X3 : BKS_X2) + (g > 0), w);
+        } else {
+          addu(b0u + kn*c2 + jn, (x3 ? BKS_X3 : BKS_X2) + (g < 0), -w);
+        }
+        kk = kn, jj = jn;
+      } else {
+        ScBkXMove(addu, X, c, b0u, c2, kk, jj, apu*a, up);
+      }
     }
   }
   kf = kk, jf = jj;
