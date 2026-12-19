@@ -443,6 +443,15 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // on the face from its donor's cell to the foot and the reader's line from the foot
     // cross some sides both ways; each such side books the net light once, out of the
     // cell it leaves (the sides' net fluxes, and so the cells' balances, unchanged)
+    // ray_book_wall_scale (read only when named, true = today): ScBkWall's per-cell factor
+    // on the outward light that the next shell reads through a wall that turns the
+    // directions.  false: none; the wall map's excess or loss stays the cells' source
+    // BKS_S.  The factor scales all of a cell's directions alike, so each direction's
+    // light by the wall comes out 24-38 % off in a uniform field (w60, 126 directions);
+    // without it 0.8 %
+    if (named("ray_book_wall_scale")) {
+      cln_bkws = pin->GetBoolean("rad_vet","ray_book_wall_scale");
+    }
     if (named("ray_book_net")) cln_bknet = pin->GetBoolean("rad_vet","ray_book_net");
     if (cln_bknet && !cln_bkex) {
       std::cout << "### FATAL ERROR: rad_vet/ray_book_net needs ray_book_exact" << std::endl;

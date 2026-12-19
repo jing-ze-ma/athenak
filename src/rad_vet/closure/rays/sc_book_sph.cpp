@@ -1960,6 +1960,9 @@ void RadiationVet::ScBkWall(const int i, const int iu) {
   auto fw = B.fw;
   Kokkos::deep_copy(vgd_cur, fw, 1.0);
   if (B.bal) {return;}   // (the shares are balanced)
+  // (ray_book_wall_scale false: no factor; what the wall's map makes or loses is the
+  // cells' source BKS_S already, as the remap's)
+  if (!cln_bkws) {return;}
   if (l == vgd_scut) {return;}   // (the cut's shell: its turned rays have no table)
   const int n0 = T.nd[1][0];
   auto L = vgd_shl[1];
