@@ -71,6 +71,7 @@ void RadiationVet::ScSweep() {
     ScSweepSlab();
     return;
   }
+  // (ray_jiang_lean, vgd_jlx: today's ScSweepSp below, rays/sc_jlx.hpp)
   if (vgd_loc) {   // ray_local (rays/sc_loc_sweep.cpp)
     ScSweepLoc();
     return;

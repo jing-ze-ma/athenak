@@ -476,6 +476,23 @@ void RadiationVet::ScTabCompute(const Real alpha, const int nthr) {
     }
   }
   if (wint && vgd_wfx) {ScWallFlux(d, inx, nthr);}
+  if (vgd_jlx) {
+    // ray_jiang_lean: local-frame components; a periodic seam joins two cells whose own
+    // frames carry the same light (identity map) and the branch is the local mu itself
+    // (the wall flags w stay: which band columns are wall ghosts)
+    for (int m = 0; m < nmb; ++m) {
+      for (int k = 0; k < c3; ++k) {
+        for (int j = 0; j < c2; ++j) {
+          for (int q = 0; q < n; ++q) {
+            mp_h(m,k,j,q) = static_cast<int16_t>(q);
+            mr_h(m,k,j,q) = d[4*q];
+          }
+        }
+      }
+    }
+    nexact = nmap;
+    nphx = nthx = 0;
+  }
   H.alpha = alpha;
   H.nwall = nwall;
   H.nexact = nexact;
@@ -909,6 +926,18 @@ void RadiationVet::ScTables(const Real alpha) {
   Kokkos::deep_copy(vgd_wall, H.w);
   Kokkos::deep_copy(vgd_map, H.mp);
   const int n = vgd_n;
+  if (vgd_jlx) {
+    // ray_jiang_lean: ScTabCompute made the identity maps and the local-mu branch
+    vgd_alpha = alpha;
+    g_vgd_tab_alpha = alpha;
+    if (global_variable::my_rank == 0 && !vgd_loc_said) {
+      vgd_loc_said = true;
+      std::cout << "<rad_vet> ray_jiang_lean: " << n << " directions fixed in each "
+                << "cell's local frame (GLL rings in mu) on today's sweep; identity wall "
+                << "maps, dense per-shell halo" << std::endl;
+    }
+    return;
+  }
   if (vgd_loc) {
     // ray_local: a periodic seam joins two cells whose own frames carry the same light
     // (the wedge's translation): every wall map is the identity
