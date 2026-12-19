@@ -1132,6 +1132,11 @@ class RadiationVet {
   // restored at its outward lend, by the band positions marked once per cut
   // (ScLocRingMarks: the outward kernel's own reads, no values), record r = i (+ lv c1)
   bool vgd_loc_ring = false;
+  // the raw global band's message width per list entry (ScGlobalBandInit's buffers,
+  // ScCsHalo's chunks; the same on every rank): 16 values, ray_local every direction
+  // (one exchange per shell, not one per 16 directions; the same values)
+  int ScCsHaloRawCap() const {return vgd_raw ? (vgd_loc ? std::max(vgd_n, 2*8) : 2*8)
+                                             : std::max(vgd_n, 2*8);}
   std::vector<DvceArray1D<int>> vgd_rlmk;   // (r): the marked band positions (Rec kind 1)
   std::vector<int> vgd_rlmk_key;            // (the cut of the marks)
   int64_t vgd_rlmk_n = 0;                   // (their total)

@@ -260,8 +260,10 @@ void RadiationVet::ScGlobalBandInit() {
   }
   // message buffers: one shell of every direction, or ln chi and ln S of some shells
   const int nent = std::max(std::max(vgd_csnsnd, vgd_csnrcv), 1);
-  // (vgd_raw: the kept values, grown in ScGbHaloC; ScCsHalo chunks to the buffer)
-  const int nvb = vgd_raw ? 2*8 : std::max(vgd_n, 2*8);
+  // (vgd_raw: the kept values, grown in ScGbHaloC; ScCsHalo chunks to the buffer;
+  // ray_local: every direction of a shell, so that its per-shell exchange is one message
+  // per partner instead of one per 16 directions, ScCsHaloRawCap)
+  const int nvb = ScCsHaloRawCap();
   // device buffers (CUDA-aware MPI); the cs pinned host buffers get one element
   RV_REALLOC(vgd_sbuf, static_cast<size_t>(nent)*nvb);
   RV_REALLOC(vgd_rbuf, static_cast<size_t>(nent)*nvb);

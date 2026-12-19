@@ -610,7 +610,8 @@ void RadiationVet::ScCsHalo(V &a, const int nv, const int i0, const int i1,
     // host. The chunks follow the width per list entry the buffers were made with (the
     // band setups), the same on every rank: a buffer grown on one rank only (ScGbHaloC)
     // must not change the message sizes its partners expect
-    const int cap = (dp || vgd_csg) ? ((dp && vgd_raw) ? 2*8 : std::max(vgd_n, 2*8))
+    const int cap = (dp || vgd_csg) ? ((dp && vgd_raw) ? ScCsHaloRawCap()
+                                                       : std::max(vgd_n, 2*8))
                                     : static_cast<int>(vgd_cssb.extent(0)/nent);
     const int nich = std::max(1, cap/nv);
     // (a buffer below one shell of all nv: also chunks of nvc channels, the same values)
