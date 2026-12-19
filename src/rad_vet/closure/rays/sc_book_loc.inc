@@ -46,8 +46,9 @@ void BkLFor(const char *nm, const DevExeSpace &ex, const int n, const int lb, co
 //! outward); a shell not in work (below the cut, beyond the mesh) has o = -1
 KOKKOS_INLINE_FUNCTION
 ScBkLCells BkLCells(const ScLocSolve &s, const int m, const int k, const int i,
-                    const int lo, const int np, const int nc) {
+                    const int lo, const int np, const int nc, const ScBkIx &ix) {
   ScBkLCells C;
+  C.ix = ix;
   const Real r = s.x1v(m,i);
   C.lo = lo;
   C.c2 = s.c2;
@@ -78,6 +79,7 @@ struct ScBkLocR {
   ScBkAdd add;
   ScBkLGas gs;
   int np, nc, lo;
+  ScBkIx ix;   // (the band cells' numbering)
   bool unit, way;
   Real tlv;   // the top's inflow: the bath's light (or 0)
   Kokkos::View<int, DevMemSpace> wf;
@@ -99,7 +101,7 @@ struct ScBkLocR {
     const Real sp = kt ? s.tgk(m,j-wb,2,k-wb) : s.tg(m,k-wb,j-wb,2);
     const Real cp = kt ? s.tgk(m,j-wb,3,k-wb) : s.tg(m,k-wb,j-wb,3);
     const Real r = s.x1v(m,i);
-    const ScBkLCells C = BkLCells(s, m, k, i, lo, np, nc);
+    const ScBkLCells C = BkLCells(s, m, k, i, lo, np, nc, ix);
     const Real mu = s.dir(d,0), mtd = s.dir(d,1), mpd = s.dir(d,2);
     const Real ap = s.dir(d,3)*fabs(mu)*st;
     int rr = 0;   // (the ring of d)
@@ -188,7 +190,7 @@ struct ScBkLocR {
       if (su < 0 || su > 1 || C.O(su) < 0) {Kokkos::atomic_add(&wf(), 1); return 0.0;}
       const int ou = C.O(su);
       if (top) {
-        add(ou + kk*c2 + jj, BKS_I, wap);
+        add(ou + ix(kk, jj), BKS_I, wap);
       } else {
         const ScLocG &g = gp;
         int j0 = j + g.dj, k0 = k + g.dk;
@@ -212,7 +214,7 @@ struct ScBkLocR {
                         r*r*(1.0 - a0*a0), 0.0, 0.0, 0.0, -1.0, 0.0, &ifc, nullptr);
             a = ifc;
           }
-          if (s.emi && s.iemit >= 0.0) {add(ou + kk*c2 + jj, BKS_I, wap);}
+          if (s.emi && s.iemit >= 0.0) {add(ou + ix(kk, jj), BKS_I, wap);}
         } else {
           Real iq[4] = {1.0, 1.0, 1.0, 1.0};
           if (!unit) {s.Corners(g, tmp, rr, m, i, st4, iq);}
@@ -223,10 +225,10 @@ struct ScBkLocR {
             const int kc = st4.K(e), jc = st4.J(e);
             const Real b = wap*C.Fu(su)*y;
             if (way) {
-              add(ou + kc*c2 + jc, BKS_S, b);
-              ScBkLWay(add, ou, c2, kc, jc, kk, jj, b);
+              add(ou + ix(kc, jc), BKS_S, b);
+              ScBkLWay(add, ou, ix, kc, jc, kk, jj, b);
             } else {
-              add(ou + kk*c2 + jj, BKS_S, b);
+              add(ou + ix(kk, jj), BKS_S, b);
             }
           }
         }
@@ -244,7 +246,7 @@ struct ScBkLocR {
     ScBkLGas gas = gs;
     gas.n0 = gx, gas.n1 = gy, gas.n2 = gz;
     Real chi, sc, sl, sh;
-    gas(C.O(i - lo) + k*c2 + j, chi, sc, sl, sh);
+    gas(C.O(i - lo) + ix(k, j), chi, sc, sl, sh);
     s.vi(m,d,k,j,i) = s.tdk.Step(ScPos(atot), chi/r, dst, sc, m, d, k, j, i);
   }
 };
@@ -258,6 +260,7 @@ struct ScBkLocG {
   ScBkAdd add;
   ScBkLGas gs;
   int np, nc, lo;
+  ScBkIx ix;   // (the band cells' numbering)
   bool unit, last;
   Kokkos::View<int, DevMemSpace> wf;
 
@@ -278,10 +281,10 @@ struct ScBkLocG {
     const Real sp = kt ? s.tgk(m,j-wb,2,k-wb) : s.tg(m,k-wb,j-wb,2);
     const Real cp = kt ? s.tgk(m,j-wb,3,k-wb) : s.tg(m,k-wb,j-wb,3);
     const Real r = s.x1v(m,i);
-    const ScBkLCells C = BkLCells(s, m, k, i, lo, np, nc);
+    const ScBkLCells C = BkLCells(s, m, k, i, lo, np, nc, ix);
     const Real mu = s.dir(d,0), mtd = s.dir(d,1), mpd = s.dir(d,2);
     const Real ap = s.dir(d,3)*fabs(mu)*st;
-    const int si = i - lo, q0 = C.O(si) + k*c2 + j;
+    const int si = i - lo, q0 = C.O(si) + ix(k, j);
     Real a = unit ? 1.0 : s.vi(m,d,k,j,i);
     Real U = -1.0;
     if (last) {
@@ -307,7 +310,7 @@ struct ScBkLocG {
       Kokkos::atomic_add(&wf(), 1);
       return;
     }
-    add(C.O(si) + kk*c2 + jj, BKS_X1 + (s.inw ? 0 : 1), ap*C.Fu(si)*a);
+    add(C.O(si) + ix(kk, jj), BKS_X1 + (s.inw ? 0 : 1), ap*C.Fu(si)*a);
   }
 };
 
@@ -333,6 +336,10 @@ void RadiationVet::ScBkLocBegin() {
                              "readers do the turned rays)");}
   if (vgd_bks == nullptr) {vgd_bks = new ScBkSph;}
   ScBkSph &B = *vgd_bks;
+  // (ray_book_local_kf: band cell (kk, jj) of a block at jj c3 + kk, phi fastest)
+  B.ix.c2 = c2;
+  B.ix.c3 = c3;
+  B.ix.pk = vgd_bkkf;
   if (!vgd_bkwf.is_allocated()) {
     vgd_bkwf = Kokkos::View<int, DevMemSpace>("vet_bkl_wf");
   } else {
@@ -404,13 +411,16 @@ void RadiationVet::ScBkLocBegin() {
     ScHaloCs(vgd_bkt5, is + vgd_scut, ie);
     auto vf = B.vf;
     auto t5 = vgd_bkt5;
+    const ScBkIx ix = B.ix;
     const int icl = is + vgd_scut, ni = ie - icl + 1;
     Real lo = 1.0, hi = 1.0;
     Kokkos::parallel_reduce("vet_bkl_vcp", Kokkos::RangePolicy<>(DevExeSpace(), 0, ni*np),
     KOKKOS_LAMBDA(const int t, Real &a, Real &z) {
-      const int c = t % np, q = t/np, m = c/(c3*c2), k = (c/c2) % c3, j = c % c2;
+      const int c = t % np, q = t/np, m = c/(c3*c2);
+      int k, j;
+      ix.KJ(c % (c3*c2), k, j);
       const Real v = t5(m,0,k,j,icl+q);
-      vf(icl+q-is,m,k*c2+j) = v;
+      vf(icl+q-is,m,ix(k, j)) = v;
       a = fmin(a, v);
       z = fmax(z, v);
     }, Kokkos::Min<Real>(lo), Kokkos::Max<Real>(hi));
@@ -485,6 +495,7 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
   R.gs.fm = (cln_bkgeo & 8) != 0;
   R.gs.dop = ScDop();
   R.np = nmb*nc;
+  R.ix = B.ix;
   R.nc = nc;
   R.lo = inw ? i : i - 1;
   R.unit = unit;
@@ -514,6 +525,7 @@ void RadiationVet::ScBkLocGive(const bool inw, const int i, const int l, const b
   G.gs.fm = (cln_bkgeo & 8) != 0;
   G.gs.dop = ScDop();
   G.np = nmb*nc;
+  G.ix = B.ix;
   G.nc = nc;
   G.lo = inw ? i : i - 1;
   G.unit = unit;
@@ -541,6 +553,7 @@ void RadiationVet::ScBkLocClose(const bool inw, const int i, const bool unit,
   const int c2 = nx2 + 2*wb, nc = (indcs.nx3 + 2*wb)*c2, o = (i % 2)*nmb*nc;
   const int ks = indcs.ks, js = indcs.js;
   auto b = B.add.b;
+  const ScBkIx ix = B.ix;
   auto t5 = vgd_bkt5;
   auto x1v = pmy_pack->pcoord->x1v, x1f = pmy_pack->pcoord->xx1f;
   const SolveArgs x = MakeArgs();
@@ -548,7 +561,7 @@ void RadiationVet::ScBkLocClose(const bool inw, const int i, const bool unit,
   const Real isc = vgd_lg.dx2*vgd_lg.dx3/B.add.sc;
   par_for("vet_bkl_vsum", vgd_cur, 0, nmb - 1, ks, indcs.ke, js, indcs.je,
   KOKKOS_LAMBDA(const int m, const int k, const int j) {
-    const int kb = k - ks + wb, jb = j - js + wb, c = o + m*nc + kb*c2 + jb;
+    const int kb = k - ks + wb, jb = j - js + wb, c = o + m*nc + ix(kb, jb);
     t5(m,0,kb,jb,i) += isc*b(c,BKS_J)*SQR(x1v(m,i))*(x1f(m,i+1) - x1f(m,i))/vol(m,k,j,i);
     t5(m,1,kb,jb,i) = t5(m,0,kb,jb,i);
   });
@@ -571,10 +584,11 @@ void RadiationVet::ScBkLocDiag(const int i, const bool fin) {
   }
   auto dg = vgd_bkdg;
   auto b = B.add.b;
+  const ScBkIx ix = B.ix;
   const Real isc = 1.0/B.add.sc;
   par_for("vet_bkl_dg", vgd_cur, 0, nmb - 1, 0, nx3 - 1, 0, nx2 - 1,
   KOKKOS_LAMBDA(const int m, const int k, const int j) {
-    const int c = o + m*nc + (k + wb)*c2 + j + wb, q = ((i - is)*nx3 + k)*nx2 + j;
+    const int c = o + m*nc + ix(k + wb, j + wb), q = ((i - is)*nx3 + k)*nx2 + j;
     dg(m,0,q) += isc*b(c,BKS_S);
     dg(m,1,q) += isc*b(c,BKS_W);
   });

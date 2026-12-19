@@ -846,15 +846,18 @@ void RadiationVet::ScBkShell(const int i) {
   auto x1f = pmy_pack->pcoord->xx1f;
   auto x1v = pmy_pack->pcoord->x1v;
   const bool dop = ScDop(), sl = cln_rslope, gfm = (cln_bkgeo & 8);
+  const ScBkIx ix = ScBkIxOf(B, c2, nc/c2);
   Kokkos::parallel_for("vet_bk_gas", ScLight(vgd_cur, 0, nmb*nc),
   KOKKOS_LAMBDA(const int c) {
-    const int m = c/nc, k = (c % nc)/c2, j = (c % nc) % c2;
+    const int m = c/nc;
+    int k, j;
+    ix.KJ(c % nc, k, j);
     // (ray_book_geo 8: field-major, the fields np apart)
     Real *gp = gfm ? &g(0,o+c) : &g(o+c,0);
     const int64_t gs = gfm ? static_cast<int64_t>(g.extent(1)) : 1;
     const Real ch = exp(cv(m,0,k,j,i)), s0 = exp(cv(m,1,k,j,i));
     const Real h0 = ch*(x1f(m,i+1) - x1f(m,i));
-    gp[(0)*gs] = ch*x1v(m,i)/vf(vk(i),m,k*c2+j);   // (per radius, as the stems)
+    gp[(0)*gs] = ch*x1v(m,i)/vf(vk(i),m,ix(k, j));   // (per radius, as the stems)
     gp[(1)*gs] = s0;
     for (int e = 0; e < 2; ++e) {
       const int q = i - 1 + 2*e, u = 2*i - q;
@@ -1735,6 +1738,7 @@ void RadiationVet::ScBkLists() {
   const int nx2 = indcs.nx2, nx3 = indcs.nx3, wb = vgd_w, nmb = pmy_pack->nmb_thispack;
   const int c2 = nx2 + 2*wb, c3 = nx3 + 2*wb, np = nmb*c3*c2;
   const int N2 = pm->mesh_indcs.nx2, N3 = pm->mesh_indcs.nx3;
+  const ScBkIx ix = ScBkIxOf(B, c2, c3);
   if (!B.bad.is_allocated()) {B.bad = Kokkos::View<int, DevMemSpace>("vet_bk_bad");}
   Kokkos::deep_copy(B.bad, 0);
   RV_REALLOC(B.li, np);
@@ -1766,9 +1770,9 @@ void RadiationVet::ScBkLists() {
         const int dep = std::max(std::max(wb - k, k - (wb + nx3 - 1)),
                                  std::max(wb - j, j - (wb + nx2 - 1)));
         dp[r].push_back(dep);
-        cs[r].push_back((m*c3 + k)*c2 + j);
-        ad[r].push_back(((g - pm->gids_eachrank[r])*c3 + wb + K % nx3)*c2 + wb +
-                        J % nx2);
+        cs[r].push_back(m*c3*c2 + ix(k, j));
+        ad[r].push_back((g - pm->gids_eachrank[r])*c3*c2 +
+                        ix(wb + K % nx3, wb + J % nx2));
       }
     }
   }
@@ -1860,12 +1864,15 @@ void RadiationVet::ScBkFoldPost(const int s, const int v0, const int v1, const i
   auto bad = B.bad;
   const int dd0 = (B.pr.empty()) ? wb : std::min(std::max(dep, 0), wb);
   const ScOvBand bd = ScOvReader().bd;
+  const ScBkIx ix = ScBkIxOf(B, c2, nc/c2);
   Kokkos::parallel_for("vet_bk_fold", ScLight(vgd_cur, 0, nmb*nc),
   KOKKOS_LAMBDA(const int c) {
-    const int m = c/nc, k = (c % nc)/c2, j = (c % nc) % c2;
+    const int m = c/nc;
+    int k, j;
+    ix.KJ(c % nc, k, j);
     if (k >= wb && k < wb + nx3 && j >= wb && j < wb + nx2) {return;}
     const ScOvAt a = bd(m, k, j);
-    const int q = o + a.b*nc + a.k*c2 + a.j;
+    const int q = o + a.b*nc + ix(a.k, a.j);
     for (int v = v0; v < v1; ++v) {
       if (b(o+c,v) == 0) {continue;}
       if (!a.sent) {
@@ -2084,13 +2091,14 @@ void RadiationVet::ScBkCloseEnd() {
   const int c2 = nx2 + 2*wb, nc = (indcs.nx3 + 2*wb)*c2, o = (i % 2)*nmb*nc;
   const int ks = indcs.ks, js = indcs.js, f0 = FiSlot(false);
   auto b = B.add.b;
+  const ScBkIx ix = ScBkIxOf(B, c2, nc/c2);
   if (lg && inw) {   // (what the shell below took of the inward light)
     auto ac = B.ac;
     const int l = i - indcs.is, nkj = nx2*indcs.nx3;
     Kokkos::parallel_for("vet_bk_took", ScLight(vgd_cur, 0, nmb*nkj),
     KOKKOS_LAMBDA(const int c) {
       const int m = c/nkj, k = (c % nkj)/nx2, j = (c % nkj) % nx2;
-      ac(c,l) -= b(o + m*nc + (k + wb)*c2 + j + wb,BKS_O);
+      ac(c,l) -= b(o + m*nc + ix(k + wb, j + wb),BKS_O);
     });
   }
   if (!B.add.on) {return;}
@@ -2104,10 +2112,10 @@ void RadiationVet::ScBkCloseEnd() {
   const Real un = vgd_lg.dx2*vgd_lg.dx3/B.add.sc;
   par_for("vet_bk_sum", vgd_cur, 0, nmb - 1, ks, indcs.ke, js, indcs.je,
   KOKKOS_LAMBDA(const int m, const int k, const int j) {
-    const int kb = k - ks + wb, jb = j - js + wb, c = o + m*nc + kb*c2 + jb;
+    const int kb = k - ks + wb, jb = j - js + wb, c = o + m*nc + ix(kb, jb);
     const Real u2 = un*SQR(x1v(m,i));
     cs(m,CLN_JR,k,j,i) += u2*(x1f(m,i+1) - x1f(m,i))*b(c,BKS_J)/
-                          (vol(m,k,j,i)*(own ? 1.0 : vf(vk(i),m,kb*c2+jb)));
+                          (vol(m,k,j,i)*(own ? 1.0 : vf(vk(i),m,ix(kb, jb))));
     cs(m,f0,k,j,i) -= u2*b(c,BKS_X1)/a1(m,k,j,i);
     cs(m,f0+1,k,j,i) += u2*b(c,BKS_X1+1)/a1(m,k,j,i+1);
     cs(m,f0+2,k,j,i) -= u2*b(c,BKS_X2)/a2(m,k,j,i);
@@ -2127,7 +2135,7 @@ void RadiationVet::ScBkCloseEnd() {
     const int sl = bt ? 4 : 0;
     par_for("vet_bk_hin", vgd_cur, 0, nmb - 1, ks, indcs.ke, js, indcs.je,
     KOKKOS_LAMBDA(const int m, const int k, const int j) {
-      const int c = o + m*nc + (k - ks + wb)*c2 + j - js + wb;
+      const int c = o + m*nc + ix(k - ks + wb, j - js + wb);
       hin(m,k,j,sl) = un*SQR(x1v(m,i))*b(c,BKS_I)/a1(m,k,j,bt ? i + 1 : i);
     });
   }

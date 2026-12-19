@@ -246,6 +246,12 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
           bad0 += " ray_book_local_lb 0, 2 or 4;";
         }
       }
+      // ray_book_local_kf (read only when named, false): the books' and their gas's band
+      // cells numbered phi fastest (jj c3 + kk; ScBkIx), same bits
+      if (pin->DoesParameterExist("rad_vet","ray_book_local_kf")) {
+        vgd_bkkf = pin->GetBoolean("rad_vet","ray_book_local_kf");
+        if (vgd_bkkf && !vgd_bkloc) {bad0 += " ray_book_local_kf with ray_book_local;";}
+      }
       if (pin->DoesParameterExist("rad_vet","ray_book_local_diag")) {
         vgd_bkdiag = pin->GetBoolean("rad_vet","ray_book_local_diag");
       }
