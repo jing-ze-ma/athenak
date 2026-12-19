@@ -409,12 +409,14 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         vgd_ja_lb = pin->GetInteger("rad_vet","ray_jiang_lb");
         if (vgd_ja_lb < 0 || vgd_ja_lb > 2) {bad0 += " ray_jiang_lb 0, 1 or 2;";}
       }
+      // (ray_local_table under ray_jiang: pass A's line feet from a table made once,
+      // rays/sc_ja_sweep.cpp; the same arithmetic)
       if (vgd_ja) {
         if (vgd_bkloc) {bad0 += " ray_jiang without ray_book_local (not built yet);";}
-        if (vgd_loc_turn || vgd_loc_tl || vgd_loc_mu != 0 || vgd_loc_cons || vgd_loc_tab ||
+        if (vgd_loc_turn || vgd_loc_tl || vgd_loc_mu != 0 || vgd_loc_cons ||
             vgd_loc_kf || vgd_loc_kt || vgd_loc_kl || vgd_loc_wk != 0 || vgd_loc_dr ||
             vgd_loc_ve || vgd_loc_lb != 0 || vgd_loc_rw) {
-          bad0 += " ray_jiang with none of ray_local_turned, _turned_list, _mu, _cons, _table,"
+          bad0 += " ray_jiang with none of ray_local_turned, _turned_list, _mu, _cons,"
                   " _layout, _map, _chord, _direct, _edge, _lb, _ringwin;";
         }
       }

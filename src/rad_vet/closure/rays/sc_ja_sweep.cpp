@@ -194,6 +194,23 @@ struct ScJaSolve {
     muf = (nx*xu + ny*yu + nz*zu)/ru;
   }
 
+  // FootL and the angular terms' path factor ir = Lr/ds (Body's line foot; the table's
+  // entries, ray_local_table)
+  KOKKOS_INLINE_FUNCTION
+  void FootLr(const bool in, const int i, const int l, const int lc, const int m,
+              const int j, const Real mu, const Real mt, const Real mp, int &typ, int &iu,
+              Real &ds, Real &dso, ScJaFoot &o, Real &ir) const {
+    Real muf;
+    FootL(in, i, l, lc, m, j, mu, mt, mp, typ, iu, ds, dso, o, muf);
+    const Real ru = (typ == 2) ? x1f(m,i) : x1v(m,iu);
+    // (turned: Lr over both branches, from r_u at -mu... to r; ds > 0 always)
+    ir = ChordLr(x1v(m,i), mu, ru, muf)/fmax(ds, 1.0e-300);
+  }
+  // ray_local_table under ray_jiang: the line feet of every (block, shell, theta row, d),
+  // both passes as plain shells (lc -1; the first outward shell of a cut in the kernel)
+  bool tab = false;
+  DvceArray5D<Real> T;
+
   // int ds/r over a straight chord from the foot (radius rf, the line's mu there muf) to
   // the cell (r, mu): asinh(z/p) between the ends, z = r mu, in the form without the
   // cancellation of the radial ray
@@ -474,12 +491,19 @@ struct ScJaSolve {
         ds = (rtop - r)/amu_;
       }
       dso = ds;
+    } else if (FL_ && tab && (inw || l != lc)) {   // (ray_local_table: FootT's, once)
+      const int jq = j - wb;
+      typ = static_cast<int>(T(m,l,jq,d,0));
+      iu = i + static_cast<int>(T(m,l,jq,d,1));
+      f.dj = static_cast<int>(T(m,l,jq,d,2));
+      f.dk = static_cast<int>(T(m,l,jq,d,3));
+      ds = T(m,l,jq,d,4);
+      dso = T(m,l,jq,d,5);
+      f.uj = T(m,l,jq,d,6);
+      f.uk = T(m,l,jq,d,7);
+      ir = T(m,l,jq,d,8);
     } else if (FL_) {
-      Real muf;
-      FootL(inw, i, l, lc, m, j, mu, mt, mp, typ, iu, ds, dso, f, muf);
-      ru = (typ == 2) ? x1f(m,i) : x1v(m,iu);
-      // (turned: Lr over both branches, from r_u at -mu... to r; ds > 0 always)
-      ir = ChordLr(r, mu, ru, muf)/fmax(ds, 1.0e-300);
+      FootLr(inw, i, l, lc, m, j, mu, mt, mp, typ, iu, ds, dso, f, ir);
     } else {
       typ = (!inw && l == lc) ? 2 : 1;
       iu = inw ? (i + 1) : ((typ == 2) ? i : (i - 1));
@@ -945,6 +969,33 @@ void RadiationVet::ScJaShell(const bool inw, const int i, const int l, const int
     s.mki = vgd_ja_mki;
     s.mkq0 = vgd_ja_mkq0;
   }
+  s.tab = vgd_loc_tab && s.fl;
+  if (s.tab && vgd_loct.extent_int(0) != nmb0) {
+    const int n1 = indcs.nx1, is = indcs.is;
+    vgd_loct = DvceArray5D<Real>("vet_ja_tab", nmb0, n1, nx2, vgd_n, 10);
+    auto T_ = vgd_loct;
+    const ScJaSolve g0 = s;
+    auto dir_ = vgd_dir;
+    par_for("vet_ja_tab", vgd_cur, 0, nmb0 - 1, 0, n1 - 1, 0, nx2 - 1, 0, vgd_n - 1,
+    KOKKOS_LAMBDA(const int m, const int l, const int jq, const int d) {
+      int typ, iu;
+      Real ds, dso, ir;
+      ScJaFoot o{0, 0, 0.0, 0.0, 0.0};
+      g0.FootLr(d >= 63, is + l, l, -1, m, jq + g0.wb, dir_(d,0), dir_(d,1), dir_(d,2),
+                typ, iu, ds, dso, o, ir);
+      T_(m,l,jq,d,0) = typ;
+      T_(m,l,jq,d,1) = iu - (is + l);
+      T_(m,l,jq,d,2) = o.dj;
+      T_(m,l,jq,d,3) = o.dk;
+      T_(m,l,jq,d,4) = ds;
+      T_(m,l,jq,d,5) = dso;
+      T_(m,l,jq,d,6) = o.uj;
+      T_(m,l,jq,d,7) = o.uk;
+      T_(m,l,jq,d,8) = ir;
+      T_(m,l,jq,d,9) = 0.0;
+    });
+  }
+  s.T = vgd_loct;
   const int ft = s.fc ? 2 : (s.fl ? 0 : 1);
   const char *nm = s.mko ? "vet_ja_rgmark" : "vet_ja_shell";
   const int lb = vgd_ja_lb;
