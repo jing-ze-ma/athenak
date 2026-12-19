@@ -1036,8 +1036,10 @@ class RadiationVet {
   // foot's light limited-linear in mu per cell.  vgd_loc_mt, m1 (shell, ring, foot ring)
   // the weights, vgd_loc_c the cells' centres (ScLocMuTable)
   int vgd_loc_mu = 0;
-  DvceArray3D<Real> vgd_loc_mt, vgd_loc_m1;
+  DvceArray3D<Real> vgd_loc_mt, vgd_loc_m1, vgd_loc_mtt;
+  DvceArray2D<Real> vgd_loc_mfv;
   std::vector<double> vgd_loc_c = std::vector<double>(16, 0.0);
+  std::vector<double> vgd_loc_e = std::vector<double>(17, 0.0);
   bool vgd_loc_said = false;
   int vgd_hd0 = 0;               // the dense ScHalo's first direction (ray_local_halo)
   bool vgd_loc_half = false;     // ray_local_halo = half: each pass sends its own directions
