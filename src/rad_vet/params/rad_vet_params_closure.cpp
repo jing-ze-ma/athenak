@@ -230,6 +230,26 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
           bad0 += " ray_local_turned_list with ray_local_turned;";
         }
       }
+      // ray_book_local (read only when named, false; with rad_vet/ray_book): the books in
+      // the local frame (rays/sc_book_loc.inc); ray_book_local_way (true): a share's way
+      // from its corner cell to the foot's booked (false: taken at the foot's cell);
+      // ray_book_local_lb (4): CUDA/HIP blocks of 256 per SM, 2, 4 or 0 (none)
+      if (pin->DoesParameterExist("rad_vet","ray_book_local")) {
+        vgd_bkloc = pin->GetBoolean("rad_vet","ray_book_local");
+      }
+      if (pin->DoesParameterExist("rad_vet","ray_book_local_way")) {
+        vgd_bkway = pin->GetBoolean("rad_vet","ray_book_local_way");
+      }
+      if (pin->DoesParameterExist("rad_vet","ray_book_local_lb")) {
+        vgd_bklb = pin->GetInteger("rad_vet","ray_book_local_lb");
+        if (vgd_bklb != 0 && vgd_bklb != 2 && vgd_bklb != 4) {
+          bad0 += " ray_book_local_lb 0, 2 or 4;";
+        }
+      }
+      if (pin->DoesParameterExist("rad_vet","ray_book_local_diag")) {
+        vgd_bkdiag = pin->GetBoolean("rad_vet","ray_book_local_diag");
+      }
+      if (vgd_bkloc && vgd_loc_turn) {bad0 += " no ray_local_turned with ray_book_local;";}
       const auto *pm = ppack->pmesh;
       std::string bad = bad0;
       if (!pm->use_spherical_polar || !pm->three_d) {bad += " a 3-D spherical polar mesh;";}

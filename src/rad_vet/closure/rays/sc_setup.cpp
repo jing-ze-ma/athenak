@@ -278,8 +278,8 @@ void RadiationVet::ScInit() {
   if (vgd_slab != 1) {vgd_xr = 3;}
   // (the poles: a donor is read at its owner; a 3-D stretched wedge: the true rows)
   vgd_raw = vgd_gband || (vgd_sth && !vgd_pol && pm->three_d) ||
-            (cln_book && raw_ok && vgd_slab != 1 && pm->three_d);   // (ray_book: the
-            // directions beyond a wall apart, each with its own way)
+            (cln_book && !vgd_loc && raw_ok && vgd_slab != 1 && pm->three_d);   // (ray_book:
+            // the directions beyond a wall apart, each with its own way; ray_local: no maps)
   // nx3 = 1: the dense halo (the compact / exact lists mark 3-D band reads)
   if (!pm->three_d) {vgd_hcomp = 0;}
   auto raw_halo = [&]() {

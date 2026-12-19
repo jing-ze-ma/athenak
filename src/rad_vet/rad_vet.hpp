@@ -1108,7 +1108,26 @@ class RadiationVet {
   int vgd_loc_tln = 0, vgd_loc_tlk = -1;
   void ScLocSet(std::vector<double> &d) const;
   void ScSweepLoc();
-  void ScLocShell(const bool inw, const int i, const int l, const int tsel = 0);
+  void ScLocShell(const bool inw, const int i, const int l, const int tsel = 0,
+                  void *sout = nullptr);
+  // ray_book_local (read only when named, false; with ray_local and ray_book): the books
+  // in the local frame (rays/sc_book_loc.inc; the passes rays/sc_book_loc_drv.inc)
+  bool vgd_bkloc = false;
+  bool vgd_bkway = true;     // ray_book_local_way: a share's way from its corner to the foot
+  int vgd_bklb = 4;          // ray_book_local_lb: CUDA blocks per SM of 256 (0: none)
+  DvceArray5D<Real> vgd_bkt5;   // (the unit pass's coverage, m, 2, k, j, i)
+  Kokkos::View<int, DevMemSpace> vgd_bkwf;   // (walks that failed, this sweep)
+  void ScBkLocPasses(const bool unit);
+  void ScBkLocBegin();
+  void ScBkLocRead(const bool inw, const int i, const int l, const bool unit);
+  void ScBkLocGive(const bool inw, const int i, const int l, const bool unit);
+  void ScBkLocLoad(const int i, const bool unit);
+  void ScBkLocClose(const bool inw, const int i, const bool unit, const bool post);
+  // ray_book_local_diag (read only when named, false): per shell, the remap's source BKS_S
+  // over the light given (both passes), its largest and its spread along phi
+  bool vgd_bkdiag = false;
+  DvceArray3D<Real> vgd_bkdg;   // (m, 2, cell x shell): BKS_S, given
+  void ScBkLocDiag(const int i, const bool fin);
   void ScLocMuTable();
   // vet_gd_rotate_dt > 0: rotate in physical time, block b = floor((t + dt/2)/dt_rot);
   // steps land on block boundaries (RotAlignDt)

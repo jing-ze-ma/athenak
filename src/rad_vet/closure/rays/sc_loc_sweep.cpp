@@ -36,6 +36,9 @@
 #include "rad_vet/closure/rays/sc_halo.hpp"
 #include "rad_vet/closure/rays/sc_overlap.hpp"
 #include "rad_vet/closure/rays/sc_local.hpp"
+#include "rad_vet/closure/rays/sc_book_loc.hpp"
+#include "rad_vet/rad_vet_realloc.hpp"
+#include "rad_vet/solve/rad_vet_args.hpp"
 
 namespace radvet {
 
@@ -230,6 +233,64 @@ struct ScLocSolve {
     }
   }
 
+  // ray_local's read of a foot's four corners: each corner's light at the line's angle
+  // (al, ps in the foot's frame), from its directions' values in shell G.iu (rr: the
+  // reader's ring; tm: ray_local_mu 3's turned part); also ray_book_local's shares
+  KOKKOS_INLINE_FUNCTION
+  void Corners(const ScLocG &G, const bool tm, const int rr, const int m, const int i,
+               const ScSt4 &st4, Real iq[4]) const {
+    const int typ = G.typ, iu = G.iu;
+    const Real al = G.al, ps = G.ps;
+    const bool ino = inw || (typ == 3);
+    int c3s;
+    const int64_t b = vi.Base(m, iu, c3s);
+    for (int e = 0; e < 4; ++e) {
+      const int kk = st4.K(e), jj = st4.J(e);
+      const bool act = (kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2);
+      // (ray_local_layout = k: value (q, kk, jj) at b + kk + c3s (q + n jj); else at
+      // b + q + n (kk + c3s jj))
+      const int64_t be = vi.kf ? (b + kk + static_cast<int64_t>(c3s)*n*jj)
+                               : (b + static_cast<int64_t>(n)*(kk + static_cast<int64_t>(c3s)*jj));
+      const int64_t sq = vi.kf ? static_cast<int64_t>(c3s) : 1;
+      // the corner's light at the line's angle from its directions' values fv(q)
+      auto ang = [&](const auto &fv) -> Real {
+        if (mf > 0 && (typ == 1 || tm)) {   // (flux form in mu; psi ring by ring)
+          // (the hemisphere read: the ring's, the turned part's the other)
+          const int h0 = ((rr < ScLocGrid::kIn) != tm) ? 0 : ScLocGrid::kIn;
+          const int h1 = h0 + ScLocGrid::kIn - 1;
+          Real v = 0.0, ws = 0.0;
+          for (int q = h0; q <= h1; ++q) {
+            const Real w = tm ? mtt((mni*(xf(m) >> 3) + i),rr,q) : mwt((mni*(xf(m) >> 3) + i),rr,q);
+            if (w == 0.0) {continue;}
+            ws += w;
+            const Real v0 = g.Ring(q, ps, fv);
+            v += w*v0;
+            if (mf >= 2 && !tm && mw1((mni*(xf(m) >> 3) + i),rr,q) != 0.0) {   // (the limited slope in mu)
+              Real sl = 0.0;
+              if (q > h0 && q < h1) {
+                const Real ga = (g.Ring(q - 1, ps, fv) - v0)/(mc[q-1] - mc[q]);
+                const Real gb = (v0 - g.Ring(q + 1, ps, fv))/(mc[q] - mc[q+1]);
+                sl = (ga*gb > 0.0) ? ((fabs(ga) < fabs(gb)) ? ga : gb) : 0.0;
+              }
+              v += mw1((mni*(xf(m) >> 3) + i),rr,q)*sl;
+            }
+          }
+          // (a cell straddling the turning mu: today's read, ScLocMuTable)
+          return (ws > 0.0) ? fmax(v, 0.0) : g.At(al, ps, ino, fv);
+        } else {
+          return g.At(al, ps, ino, fv);
+        }
+      };
+      if (act && dr) {   // (ray_local_direct: an active corner without the band read)
+        iq[e] = ang([&](const int q) -> Real {return vi.d(be + sq*q);});
+      } else {
+        iq[e] = ang([&](const int q) -> Real {
+          return act ? vi.d(be + sq*q) : rd(m, q, kk, jj, iu);
+        });
+      }
+    }
+  }
+
   KOKKOS_INLINE_FUNCTION
   void operator()(const int c) const {
     if (tsel == 2 && tlo) {   // (c -> pair c / ncl; (m, j, k) of c % ncl, k fastest)
@@ -335,56 +396,8 @@ struct ScLocSolve {
         iv = ScInnerFace(st4, fC, i, emi, iemit, x1f(m,i), x1v(m,i), x1v(m,i+1), p2, ch0,
                          ds, s0, -1.0, 0.0, nullptr, emi ? nullptr : &cnt(3));
       } else {
-        const Real al = G.al, ps = G.ps;
-        const bool ino = inw || (typ == 3);
-        int c3s;
-        const int64_t b = vi.Base(m, iu, c3s);
         Real iq[4];
-        for (int e = 0; e < 4; ++e) {
-          const int kk = st4.K(e), jj = st4.J(e);
-          const bool act = (kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2);
-          // (ray_local_layout = k: value (q, kk, jj) at b + kk + c3s (q + n jj); else at
-          // b + q + n (kk + c3s jj))
-          const int64_t be = vi.kf ? (b + kk + static_cast<int64_t>(c3s)*n*jj)
-                                   : (b + static_cast<int64_t>(n)*(kk + static_cast<int64_t>(c3s)*jj));
-          const int64_t sq = vi.kf ? static_cast<int64_t>(c3s) : 1;
-          // the corner's light at the line's angle from its directions' values fv(q)
-          auto ang = [&](const auto &fv) -> Real {
-            if (mf > 0 && (typ == 1 || tm)) {   // (flux form in mu; psi ring by ring)
-              // (the hemisphere read: the ring's, the turned part's the other)
-              const int h0 = ((rr < ScLocGrid::kIn) != tm) ? 0 : ScLocGrid::kIn;
-              const int h1 = h0 + ScLocGrid::kIn - 1;
-              Real v = 0.0, ws = 0.0;
-              for (int q = h0; q <= h1; ++q) {
-                const Real w = tm ? mtt((mni*(xf(m) >> 3) + i),rr,q) : mwt((mni*(xf(m) >> 3) + i),rr,q);
-                if (w == 0.0) {continue;}
-                ws += w;
-                const Real v0 = g.Ring(q, ps, fv);
-                v += w*v0;
-                if (mf >= 2 && !tm && mw1((mni*(xf(m) >> 3) + i),rr,q) != 0.0) {   // (the limited slope in mu)
-                  Real sl = 0.0;
-                  if (q > h0 && q < h1) {
-                    const Real ga = (g.Ring(q - 1, ps, fv) - v0)/(mc[q-1] - mc[q]);
-                    const Real gb = (v0 - g.Ring(q + 1, ps, fv))/(mc[q] - mc[q+1]);
-                    sl = (ga*gb > 0.0) ? ((fabs(ga) < fabs(gb)) ? ga : gb) : 0.0;
-                  }
-                  v += mw1((mni*(xf(m) >> 3) + i),rr,q)*sl;
-                }
-              }
-              // (a cell straddling the turning mu: today's read, ScLocMuTable)
-              return (ws > 0.0) ? fmax(v, 0.0) : g.At(al, ps, ino, fv);
-            } else {
-              return g.At(al, ps, ino, fv);
-            }
-          };
-          if (act && dr) {   // (ray_local_direct: an active corner without the band read)
-            iq[e] = ang([&](const int q) -> Real {return vi.d(be + sq*q);});
-          } else {
-            iq[e] = ang([&](const int q) -> Real {
-              return act ? vi.d(be + sq*q) : rd(m, q, kk, jj, iu);
-            });
-          }
-        }
+        Corners(G, tm, rr, m, i, st4, iq);
         auto fI4 = [&](const int kk, const int jj) -> Real {
           return (kk == k0) ? ((jj == j0) ? iq[0] : iq[1]) : ((jj == j0) ? iq[2] : iq[3]);
         };
@@ -699,6 +712,11 @@ void RadiationVet::ScSweepLoc() {
       }
     });
   }
+  // ray_book_local: the books' passes (rays/sc_book_loc_drv.inc)
+  if (cln_book && vgd_bkloc) {
+    ScBkLocPasses(false);
+    return;
+  }
   for (int pass = 0; pass < 2; ++pass) {
     const bool inw = (pass == 0);
     // ray_local_turned: the outward pass's turned rays (own shell's inward light only) of
@@ -729,7 +747,8 @@ void RadiationVet::ScSweepLoc() {
 //! \fn void RadiationVet::ScLocShell
 //! \brief the pass's directions of shell i on every block
 
-void RadiationVet::ScLocShell(const bool inw, const int i, const int l, const int tsel) {
+void RadiationVet::ScLocShell(const bool inw, const int i, const int l, const int tsel,
+                              void *sout) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, nx2 = indcs.nx2, nx3 = indcs.nx3;
   const int wb = vgd_w, n = vgd_n;
@@ -824,6 +843,11 @@ void RadiationVet::ScLocShell(const bool inw, const int i, const int l, const in
   s.dr = vgd_loc_dr;
   s.ve = vgd_loc_ve;
   s.edg = vgd_loced;
+  // (ray_book_local: the solver as set up for this shell, no launch)
+  if (sout != nullptr) {
+    *static_cast<ScLocSolve *>(sout) = s;
+    return;
+  }
   int nt = nmb*nx3*nx2*nd*((tsel == 2) ? (indcs.nx1 - l) : 1);
   if (tsel == 2 && vgd_loc_tl) {
     // ray_local_turned_list: the (shell, direction) pairs of the outward shells from l
@@ -867,3 +891,8 @@ void RadiationVet::ScLocShell(const bool inw, const int i, const int l, const in
 }
 
 }  // namespace radvet
+
+// ray_book_local (rays/sc_book_loc.hpp): its kernels and passes, in this translation unit
+// for ScLocSolve
+#include "rad_vet/closure/rays/sc_book_loc.inc"
+#include "rad_vet/closure/rays/sc_book_loc_drv.inc"

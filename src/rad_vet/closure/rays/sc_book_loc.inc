@@ -1,0 +1,599 @@
+//========================================================================================
+// AthenaK astrophysical fluid dynamics and numerical relativity code
+// Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
+// Licensed under the 3-clause BSD License (the "LICENSE")
+//========================================================================================
+//! \file sc_book_loc.inc
+//! \brief rad_vet/ray_book_local (read only when named, false; with ray_local, ray_book):
+//! the books in ray_local's frame (included by sc_loc_sweep.cpp for ScLocSolve).
+//!
+//! A reader (cell, local direction d) takes its light at its foot as ray_local does: the
+//! foot's four corner cells' light at the line's angle (ScLocSolve::Corners), bilinear.
+//! Each corner's share is what the reader takes of that cell's light, booked as the
+//! remap's source there (BKS_S, + taken; the giver books - its light, ScBkLocGive), then
+//! carried to the foot's cell across the sides between (ray_book_local_way).  The line
+//! is then walked from its foot to the reader's centre through every cell it crosses
+//! (ScBkLWalk, sc_book_loc.hpp), and that walk's light is the reader's (with the time
+//! step).  Turned rays (own shell), the top's inflow and the inner face start the same
+//! way at their own start.  A ray's weight in the books: w_d |mu_d| sin(theta) (the flux
+//! measure r^2 |mu| dmu of ray_local_mu); the volume factors from one unit-light pass of
+//! the same walks.  The books' sums, folds and close are sc_book_sph.cpp's.
+
+namespace radvet {
+namespace {
+
+//! ray_book_local's kernel launch: lb blocks of 256 per SM (CUDA, HIP), 0 none
+template <class F>
+void BkLFor(const char *nm, const DevExeSpace &ex, const int n, const int lb, const F &f) {
+#if defined(KOKKOS_ENABLE_CUDA) || defined(KOKKOS_ENABLE_HIP)
+  if (lb == 4) {
+    Kokkos::parallel_for(nm, Kokkos::RangePolicy<DevExeSpace, Kokkos::LaunchBounds<256, 4>>(
+                             ex, 0, n), f);
+    return;
+  }
+  if (lb == 2) {
+    Kokkos::parallel_for(nm, Kokkos::RangePolicy<DevExeSpace, Kokkos::LaunchBounds<256, 2>>(
+                             ex, 0, n), f);
+    return;
+  }
+#else
+  (void) lb;
+#endif
+  Kokkos::parallel_for(nm, Kokkos::RangePolicy<>(ex, 0, n), f);
+}
+
+//! the two shells of a pass's lines at reader (m, k) of shell i (lo: i inward, i - 1
+//! outward); a shell not in work (below the cut, beyond the mesh) has o = -1
+KOKKOS_INLINE_FUNCTION
+ScBkLCells BkLCells(const ScLocSolve &s, const int m, const int k, const int i,
+                    const int lo, const int np, const int nc) {
+  ScBkLCells C;
+  const Real r = s.x1v(m,i);
+  C.lo = lo;
+  C.c2 = s.c2;
+  C.c3 = s.c3;
+  C.k = k;
+  C.thc0 = s.lg.Th(s.sz, m, 0, s.wb);
+  C.dx2 = s.lg.Dx2(s.sz, m);
+  C.dx3 = s.lg.Dx3(s.sz, m);
+  for (int e = 0; e < 2; ++e) {
+    const int ii = lo + e;
+    const bool on = (ii >= s.is + s.lcb && ii <= s.ie);
+    const int iq = on ? ii : i;
+    C.rl[e] = s.x1f(m,iq)/r;
+    C.rh[e] = s.x1f(m,iq+1)/r;
+    C.rc[e] = s.x1v(m,iq)/r;
+    C.rr[e] = C.rc[e];
+    C.fu[e] = 1.0/SQR(C.rc[e]);
+    C.dr[e] = C.rh[e] - C.rl[e];
+    C.o[e] = on ? ((ii % 2)*np + m*nc) : -1;
+  }
+  return C;
+}
+
+//! the readers of shell i in this pass (c: k fastest, then the pass's direction, then j,
+//! then the block: a warp's lanes share one line's geometry)
+struct ScBkLocR {
+  ScLocSolve s;
+  ScBkAdd add;
+  ScBkLGas gs;
+  int np, nc, lo;
+  bool unit, way;
+  Real tlv;   // the top's inflow: the bath's light (or 0)
+  Kokkos::View<int, DevMemSpace> wf;
+
+  KOKKOS_INLINE_FUNCTION
+  void operator()(const int c) const {
+    const int wb = s.wb, nx2 = s.nx2, nx3 = s.nx3, nd = s.nd, c2 = s.c2, c3 = s.c3;
+    const int k = wb + c % nx3;
+    int t = c/nx3;
+    const int d = s.d0 + t % nd;
+    t /= nd;
+    const int j = wb + t % nx2;
+    const int m = t/nx2;
+    const int i = s.si, l = s.sl;
+    const Real st = s.tg(m,k-wb,j-wb,0), ct = s.tg(m,k-wb,j-wb,1);
+    const Real sp = s.tg(m,k-wb,j-wb,2), cp = s.tg(m,k-wb,j-wb,3);
+    const Real r = s.x1v(m,i);
+    const ScBkLCells C = BkLCells(s, m, k, i, lo, np, nc);
+    const Real mu = s.dir(d,0), mtd = s.dir(d,1), mpd = s.dir(d,2);
+    const Real ap = s.dir(d,3)*fabs(mu)*st;
+    int rr = 0;   // (the ring of d)
+    while (rr < ScLocGrid::kR - 1 && s.g.off[rr + 1] <= d) {++rr;}
+    // the parts of the ray (ray_local's: a straddling ring's turned part, the inner
+    // face's cone ring), each along its own line, by its share
+    const bool top = s.inw && l == s.n1 - 1 && (s.xf(m) & 2);
+    ScLocG G[2];
+    Real W[2] = {1.0, 0.0}, D[2][3] = {{mu, mtd, mpd}, {mu, mtd, mpd}};
+    bool tm[2] = {false, false};
+    int npt = 1;
+    if (!top) {
+      s.Foot(m, j, d, i, l, G[0]);
+      const int row = s.mni*(s.xf(m) >> 3) + i;
+      const Real sr = sqrt(fmax(mtd*mtd + mpd*mpd, 1.0e-300));
+      if (s.mf == 3 && G[0].typ == 1 && !s.inw && s.mfv(row,rr) < 1.0) {
+        const Real fv0 = s.mfv(row,rr), mr = s.mfv(row,ScLocGrid::kR + rr);
+        const Real sn = sqrt(fmax(1.0 - mr*mr, 0.0))/sr;
+        ScLocG g2;
+        s.GeomV(s.inw, i, l, s.lcb, m, j, mr, mtd*sn, mpd*sn, g2);
+        if (g2.typ == 3) {
+          W[0] = fv0;
+          G[1] = g2;
+          W[1] = 1.0 - fv0;
+          tm[1] = true;
+          D[1][0] = mr, D[1][1] = mtd*sn, D[1][2] = mpd*sn;
+          npt = 2;
+        }
+      }
+      if (s.mf > 0 && !s.inw && l == s.lcb && (G[0].typ == 2 || G[0].typ == 3)) {
+        const Real rc = s.x1f(m,i)/r;
+        const Real muc = sqrt(fmax(1.0 - rc*rc, 0.0));
+        const Real ea = s.me[rr+1], eb = s.me[rr];
+        if (rr < ScLocGrid::kIn && ea < muc && muc < eb) {
+          auto F = [](const Real x) {return 0.5*x*fabs(x);};
+          auto Gm = [](const Real x) {return x*x*fabs(x)/3.0;};
+          const Real fl = (F(eb) - F(muc))/(F(eb) - F(ea));
+          const Real ml = (Gm(eb) - Gm(muc))/(F(eb) - F(muc));
+          const Real mt0 = (Gm(muc) - Gm(ea))/(F(muc) - F(ea));
+          ScLocG gl, gt;
+          const Real sl = sqrt(fmax(1.0 - ml*ml, 0.0))/sr;
+          s.GeomV(s.inw, i, l, s.lcb, m, j, ml, mtd*sl, mpd*sl, gl);
+          const Real stt = sqrt(fmax(1.0 - mt0*mt0, 0.0))/sr;
+          s.GeomV(s.inw, i, l, s.lcb, m, j, mt0, mtd*stt, mpd*stt, gt);
+          if (gl.typ == 2 && gt.typ == 3) {
+            G[0] = gl;
+            W[0] = fl;
+            D[0][0] = ml, D[0][1] = mtd*sl, D[0][2] = mpd*sl;
+            G[1] = gt;
+            W[1] = 1.0 - fl;
+            D[1][0] = mt0, D[1][1] = mtd*stt, D[1][2] = mpd*stt;
+            npt = 2;
+          }
+        }
+      }
+    }
+    Real atot = 0.0, dst = 0.0;
+    for (int pt = 0; pt < npt; ++pt) {
+      const Real a0 = D[pt][0], a1 = D[pt][1], a2 = D[pt][2];
+      // (the line's n with the reader's column at phi = 0; Cartesian, for the Doppler)
+      const Real nr[3] = {a0*st + a1*ct, a2, a0*ct - a1*st};
+      Real gx, gy, gz;
+      ScLocCart(a0, a1, a2, st, ct, sp, cp, gx, gy, gz);
+      ScBkLGas gas = gs;
+      gas.n0 = gx, gas.n1 = gy, gas.n2 = gz;
+      const Real wap = ap*W[pt];
+      Real U, a = 0.0;
+      int ii = i, kk = k, jj = j;
+      if (top) {
+        const Real rt = s.x1f(m,s.ie+1)/r, az = fabs(a0);
+        U = sqrt(fmax(rt*rt - (1.0 - az*az), 0.0)) - az;
+        dst = U*r;
+        a = unit ? 1.0 : tlv;
+      } else {
+        const ScLocG &g = G[pt];
+        U = g.ds/r;
+        if (pt == 0) {dst = (g.typ == 2) ? 0.0 : g.ds;}
+        ii = (g.typ == 2) ? i : g.iu;
+      }
+      const Real p0[3] = {st - U*nr[0], -U*nr[1], ct - U*nr[2]};
+      ScBkLPlace(C, p0, kk, jj);
+      const int su = ii - lo;
+      if (su < 0 || su > 1 || C.o[su] < 0) {Kokkos::atomic_add(&wf(), 1); continue;}
+      const int ou = C.o[su];
+      if (top) {
+        add(ou + kk*c2 + jj, BKS_I, wap);
+      } else {
+        const ScLocG &g = G[pt];
+        int j0 = j + g.dj, k0 = k + g.dk;
+        Real uj = g.uj, uk = g.uk;
+        if (j0 < 0) {j0 = 0; uj = 0.0;}
+        if (j0 > c2 - 2) {j0 = c2 - 2; uj = 1.0;}
+        if (k0 < 0) {k0 = 0; uk = 0.0;}
+        if (k0 > c3 - 2) {k0 = c3 - 2; uk = 1.0;}
+        const ScSt4 st4{k0, k0 + 1, j0, j0 + 1, uj, uk};
+        if (g.typ == 2) {
+          // the inner face's light (emission or the diffusion intensity, ray_local's)
+          if (unit) {
+            a = 1.0;
+          } else {
+            ScLabMemo lab;
+            auto fC = [&](const int v, const int k4, const int j4, const int i4) -> Real {
+              return lab(s.cs, s.dop, v, m, k4, j4, i4, gx, gy, gz);
+            };
+            Real ifc = 0.0;
+            ScInnerFace(st4, fC, i, s.emi, s.iemit, s.x1f(m,i), s.x1v(m,i), s.x1v(m,i+1),
+                        r*r*(1.0 - a0*a0), 0.0, 0.0, 0.0, -1.0, 0.0, &ifc, nullptr);
+            a = ifc;
+          }
+          if (s.emi && s.iemit >= 0.0) {add(ou + kk*c2 + jj, BKS_I, wap);}
+        } else {
+          Real iq[4] = {1.0, 1.0, 1.0, 1.0};
+          if (!unit) {s.Corners(g, tm[pt], rr, m, i, st4, iq);}
+          for (int e = 0; e < 4; ++e) {
+            const Real y = st4.W(e)*iq[e];
+            a += y;
+            if (unit || y == 0.0) {continue;}
+            const int kc = st4.K(e), jc = st4.J(e);
+            const Real b = wap*C.fu[su]*y;
+            if (way) {
+              add(ou + kc*c2 + jc, BKS_S, b);
+              ScBkLWay(add, ou, c2, kc, jc, kk, jj, b);
+            } else {
+              add(ou + kk*c2 + jj, BKS_S, b);
+            }
+          }
+        }
+      }
+      const bool ok = ScBkLWalk(add, gas, C, p0, nr, U, wap, ii, kk, jj, a);
+      if (!ok || ii != i || kk != k || jj != j) {Kokkos::atomic_add(&wf(), 1);}
+      atot += W[pt]*a;
+    }
+    if (unit) {return;}
+    // the time step at the centre, with the books' chi and S of the reader's cell
+    Real gx, gy, gz;
+    ScLocCart(mu, mtd, mpd, st, ct, sp, cp, gx, gy, gz);
+    ScBkLGas gas = gs;
+    gas.n0 = gx, gas.n1 = gy, gas.n2 = gz;
+    Real chi, sc, sl, sh;
+    gas(C.o[i - lo] + k*c2 + j, chi, sc, sl, sh);
+    s.vi(m,d,k,j,i) = s.tdk.Step(ScPos(atot), chi/r, dst, sc, m, d, k, j, i);
+  }
+};
+
+//! the light of shell i given in this pass: - its light at the centre into the cell's
+//! BKS_S (its readers book what they take); the pass's last shell walks it to the mesh's
+//! (the cut's) face and out through it (inward rays that turn before that face are read
+//! by the outward pass's turned rays, as given)
+struct ScBkLocG {
+  ScLocSolve s;
+  ScBkAdd add;
+  ScBkLGas gs;
+  int np, nc, lo;
+  bool unit, last;
+  Kokkos::View<int, DevMemSpace> wf;
+
+  KOKKOS_INLINE_FUNCTION
+  void operator()(const int c) const {
+    const int wb = s.wb, nx2 = s.nx2, nx3 = s.nx3, nd = s.nd, c2 = s.c2;
+    const int k = wb + c % nx3;
+    int t = c/nx3;
+    const int d = s.d0 + t % nd;
+    t /= nd;
+    const int j = wb + t % nx2;
+    const int m = t/nx2;
+    const int i = s.si;
+    const Real st = s.tg(m,k-wb,j-wb,0), ct = s.tg(m,k-wb,j-wb,1);
+    const Real sp = s.tg(m,k-wb,j-wb,2), cp = s.tg(m,k-wb,j-wb,3);
+    const Real r = s.x1v(m,i);
+    const ScBkLCells C = BkLCells(s, m, k, i, lo, np, nc);
+    const Real mu = s.dir(d,0), mtd = s.dir(d,1), mpd = s.dir(d,2);
+    const Real ap = s.dir(d,3)*fabs(mu)*st;
+    const int si = i - lo, q0 = C.o[si] + k*c2 + j;
+    Real a = unit ? 1.0 : s.vi(m,d,k,j,i);
+    Real U = -1.0;
+    if (last) {
+      const Real rf = s.inw ? C.rl[si] : C.rh[si];
+      const Real dq = mu*mu - (1.0 - rf*rf);
+      if (dq >= 0.0) {U = s.inw ? (-mu - sqrt(dq)) : (-mu + sqrt(dq));}
+    }
+    if (!(U > 0.0)) {
+      if (!unit) {
+        add(q0, BKS_S, -ap*a);
+        add(q0, BKS_W, ap*a);   // (what was given: ray_book_local_diag)
+      }
+      return;
+    }
+    Real gx, gy, gz;
+    ScLocCart(mu, mtd, mpd, st, ct, sp, cp, gx, gy, gz);
+    ScBkLGas gas = gs;
+    gas.n0 = gx, gas.n1 = gy, gas.n2 = gz;
+    const Real nr[3] = {mu*st + mtd*ct, mpd, mu*ct - mtd*st};
+    const Real p0[3] = {st, 0.0, ct};
+    int ii = i, kk = k, jj = j;
+    if (!ScBkLWalk(add, gas, C, p0, nr, U, ap, ii, kk, jj, a) || ii != i) {
+      Kokkos::atomic_add(&wf(), 1);
+      return;
+    }
+    add(C.o[si] + kk*c2 + jj, BKS_X1 + (s.inw ? 0 : 1), ap*C.fu[si]*a);
+  }
+};
+
+}  // namespace
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScBkLocBegin
+//! \brief before a sweep: the books' arrays, the volume factors (a unit-light pass when
+//! the set or the cut changed), the books' unit
+
+void RadiationVet::ScBkLocBegin() {
+  Mesh *pm = pmy_pack->pmesh;
+  auto &indcs = pm->mb_indcs;
+  const int nx2 = indcs.nx2, nx3 = indcs.nx3, n1 = indcs.nx1, is = indcs.is, ie = indcs.ie;
+  const int wb = vgd_w, nmb = pmy_pack->nmb_thispack, nkj = nx2*nx3, ng = indcs.ng;
+  const int c2 = nx2 + 2*wb, c3 = nx3 + 2*wb, np = nmb*c3*c2;
+  if (vgd_pol || vgd_sth || vgd_thmir || vgd_thvac || vgd_nb1 > 1 || nx3 == 1 ||
+      vgd_n != 126) {
+    ScFatal("ray_book_local: 3-D wedges with periodic walls, uniform theta, one MeshBlock "
+            "along x1, ray_local's 126 directions");
+  }
+  if (vgd_loc_turn) {ScFatal("ray_book_local: not with ray_local_turned (the books' "
+                             "readers do the turned rays)");}
+  if (vgd_bks == nullptr) {vgd_bks = new ScBkSph;}
+  ScBkSph &B = *vgd_bks;
+  if (!vgd_bkwf.is_allocated()) {
+    vgd_bkwf = Kokkos::View<int, DevMemSpace>("vet_bkl_wf");
+  } else {
+    int nw = 0;
+    Kokkos::deep_copy(nw, vgd_bkwf);
+    static int said = 0;
+    if (nw > 0 && global_variable::my_rank == 0 && said < 5) {
+      std::cout << "### WARNING <rad_vet> ray_book_local: " << nw << " walks of the sweep "
+                << "before did not end at their reader's centre" << std::endl;
+      ++said;
+    }
+    Kokkos::deep_copy(vgd_bkwf, 0);
+  }
+  if (B.bad.is_allocated()) {
+    int nb = 0;
+    Kokkos::deep_copy(nb, B.bad);
+    if (nb > 0) {ScFatal("ray_book_local: light booked beyond the band's lists");}
+  }
+  const bool gfm = (cln_bkgeo & 8);
+  if (B.gas.extent_int(gfm ? 1 : 0) != 2*np || B.gas.extent_int(gfm ? 0 : 1) != 8) {
+    if (gfm) {
+      RV_REALLOC(B.gas, 8, 2*np);
+    } else {
+      RV_REALLOC(B.gas, 2*np, 8);
+    }
+    B.add.b = DvceArray2D<int64_t>("vet_bk_b", 2*np, BKS_N);
+  }
+  B.wall = false;
+  B.bal = false;
+  B.ib = is + vgd_scut;
+  vgd_bkib = is + vgd_scut;
+  Kokkos::deep_copy(DevExeSpace(), B.add.b, 0);
+  B.nsw += 1;
+  auto cs = cln_s;
+  const int f0 = FiSlot(false), kso = indcs.ks, jso = indcs.js;
+  const bool on = !vgd_tdnm;
+  par_for("vet_bkl_zero", DevExeSpace(), 0, on ? nmb - 1 : -1, kso, indcs.ke, jso,
+          indcs.je, is, ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    cs(m,CLN_JR,k,j,i) = 0.0;
+    for (int c = 0; c < CLN_NFI + CLN_NBK; ++c) {cs(m,f0+c,k,j,i) = 0.0;}
+  });
+  if (B.alpha != g_vgd_tab_alpha || B.cut != vgd_scut) {
+    B.alpha = g_vgd_tab_alpha;
+    B.cut = vgd_scut;
+    // one kind of shell per shell: vf (shell - is, block, band cell)
+    RV_REALLOC(B.vk, n1 + 2*ng);
+    auto vh = Kokkos::create_mirror_view(B.vk);
+    for (int i = 0; i < n1 + 2*ng; ++i) {vh(i) = std::min(std::max(i - is, 0), n1 - 1);}
+    Kokkos::deep_copy(B.vk, vh);
+    B.vkh.assign(vh.data(), vh.data() + vh.extent(0));
+    RV_REALLOC(B.vf, n1, nmb, c3*c2);
+    Kokkos::deep_copy(B.vf, 1.0);
+    B.ve.clear();
+    RV_REALLOC(B.ved, n1 + 2*ng);
+    Kokkos::deep_copy(B.ved, 1);   // (the closure's control variate off: no v_d here)
+    RV_REALLOC(B.cov, 1, 1);
+    B.vd = ScBkVd();
+    ScBkLists();
+    // the unit-light pass: the walks' lengths times weights over the cells' volumes
+    Kokkos::deep_copy(DevExeSpace(), B.gas, 0.0);
+    vgd_bkt5 = DvceArray5D<Real>("vet_bkl_t5", nmb, 2, c3, c2, n1 + 2*ng);
+    const Real sc0 = B.add.sc;
+    B.add.on = true;
+    B.add.sc = std::ldexp(1.0, 50);
+    ScBkLocPasses(true);
+    B.add.sc = sc0;
+    vgd_cur = DevExeSpace();
+    ScHaloCs(vgd_bkt5, is + vgd_scut, ie);
+    auto vf = B.vf;
+    auto t5 = vgd_bkt5;
+    const int icl = is + vgd_scut, ni = ie - icl + 1;
+    Real lo = 1.0, hi = 1.0;
+    Kokkos::parallel_reduce("vet_bkl_vcp", Kokkos::RangePolicy<>(DevExeSpace(), 0, ni*np),
+    KOKKOS_LAMBDA(const int t, Real &a, Real &z) {
+      const int c = t % np, q = t/np, m = c/(c3*c2), k = (c/c2) % c3, j = c % c2;
+      const Real v = t5(m,0,k,j,icl+q);
+      vf(icl+q-is,m,k*c2+j) = v;
+      a = fmin(a, v);
+      z = fmax(z, v);
+    }, Kokkos::Min<Real>(lo), Kokkos::Max<Real>(hi));
+    lo = -GlobalReduce(-lo, true);
+    hi = GlobalReduce(hi, true);
+    if (!(lo > 0.3 && hi < 3.0)) {
+      ScFatal("ray_book_local: the rays fill " + std::to_string(lo) + " to " +
+              std::to_string(hi) + " of a cell's volume");
+    }
+    if (global_variable::my_rank == 0) {
+      std::cout << "<rad_vet> ray_book_local: the rays fill " << lo << " to " << hi
+                << " of a cell's volume" << std::endl;
+    }
+    Kokkos::deep_copy(vgd_bkwf, 0);
+  }
+  B.add.on = on;
+  // the books' unit: a power of two, the sum of a cell's light far below 2^63
+  Real mx = 0.0;
+  auto cw = vgd_cs;
+  auto iw_ = iw;
+  const int icl = is + vgd_scut, ni = ie - icl + 1;
+  Kokkos::parallel_reduce("vet_bkl_max", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                                                               nmb*nkj*ni),
+  KOKKOS_LAMBDA(const int t, Real &a) {
+    const int i = icl + t % ni, j = (t/ni) % nx2, k = (t/(ni*nx2)) % nx3;
+    const int m = t/(ni*nkj);
+    a = fmax(a, fmax(exp(cw(m,1,k+wb,j+wb,i)), iw_(m,VET_IW_EN,k+kso,j+jso,i)));
+  }, Kokkos::Max<Real>(mx));
+  mx = std::max({mx, iebath_x1max, VetBathLo()});
+  mx = GlobalReduce(mx, true);
+  if (!(mx > 0.0) || !std::isfinite(mx)) {mx = 1.0;}
+  int e;
+  std::frexp(mx, &e);
+  B.add.sc = std::ldexp(1.0, 56 - e);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScBkLocLoad
+//! \brief shell i's gas and empty books (unit: the books only, the gas stays 0)
+
+void RadiationVet::ScBkLocLoad(const int i, const bool unit) {
+  if (!unit) {
+    ScBkShell(i);
+    return;
+  }
+  ScBkSph &B = *vgd_bks;
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int wb = vgd_w, nmb = pmy_pack->nmb_thispack;
+  const int c2 = indcs.nx2 + 2*wb, nc = (indcs.nx3 + 2*wb)*c2, o = (i % 2)*nmb*nc;
+  auto b = B.add.b;
+  Kokkos::parallel_for("vet_bkl_load", ScLight(vgd_cur, 0, nmb*nc),
+  KOKKOS_LAMBDA(const int c) {
+    for (int v = 0; v < BKS_N; ++v) {b(o+c,v) = 0;}
+  });
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScBkLocRead
+//! \brief the readers of shell i in this pass: their light from their feet (top, inner
+//! face, turned rays: their own starts), the lines walked and booked, the time step
+
+void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const bool unit) {
+  ScBkSph &B = *vgd_bks;
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int nmb = pmy_pack->nmb_thispack, wb = vgd_w;
+  const int c2 = indcs.nx2 + 2*wb, nc = (indcs.nx3 + 2*wb)*c2;
+  ScBkLocR R;
+  ScLocShell(inw, i, l, 0, &R.s);
+  R.s.tsel = 0;
+  R.add = B.add;
+  R.gs.g = B.gas;
+  R.gs.fm = (cln_bkgeo & 8) != 0;
+  R.gs.dop = ScDop();
+  R.np = nmb*nc;
+  R.nc = nc;
+  R.lo = inw ? i : i - 1;
+  R.unit = unit;
+  R.way = vgd_bkway;
+  R.tlv = (ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0;
+  R.wf = vgd_bkwf;
+  const int nt = nmb*indcs.nx3*indcs.nx2*R.s.nd;
+  BkLFor("vet_bkl_read", vgd_cur, nt, vgd_bklb, R);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScBkLocGive
+//! \brief shell i's light of this pass given to its readers (ScBkLocG)
+
+void RadiationVet::ScBkLocGive(const bool inw, const int i, const int l, const bool unit) {
+  ScBkSph &B = *vgd_bks;
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int nmb = pmy_pack->nmb_thispack, wb = vgd_w;
+  const int c2 = indcs.nx2 + 2*wb, nc = (indcs.nx3 + 2*wb)*c2;
+  const bool last = inw ? (l == vgd_scut) : (l == indcs.nx1 - 1);
+  if (unit && !last) {return;}
+  ScBkLocG G;
+  ScLocShell(inw, i, l, 0, &G.s);
+  G.s.tsel = 0;
+  G.add = B.add;
+  G.gs.g = B.gas;
+  G.gs.fm = (cln_bkgeo & 8) != 0;
+  G.gs.dop = ScDop();
+  G.np = nmb*nc;
+  G.nc = nc;
+  G.lo = inw ? i : i - 1;
+  G.unit = unit;
+  G.last = last;
+  G.wf = vgd_bkwf;
+  const int nt = nmb*indcs.nx3*indcs.nx2*G.s.nd;
+  BkLFor("vet_bkl_give", vgd_cur, nt, vgd_bklb, G);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScBkLocClose
+//! \brief shell i's books are whole: into the cells (ScBkClose), or (unit) its J into
+//! the volume factors' sums
+
+void RadiationVet::ScBkLocClose(const bool inw, const int i, const bool unit,
+                                const bool post) {
+  if (!unit) {
+    ScBkClose(inw, i, post);
+    return;
+  }
+  ScBkSph &B = *vgd_bks;
+  ScBkFold(i % 2, BKS_J, BKS_J + 1, ScBkDepth(i));
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int nx2 = indcs.nx2, wb = vgd_w, nmb = pmy_pack->nmb_thispack;
+  const int c2 = nx2 + 2*wb, nc = (indcs.nx3 + 2*wb)*c2, o = (i % 2)*nmb*nc;
+  const int ks = indcs.ks, js = indcs.js;
+  auto b = B.add.b;
+  auto t5 = vgd_bkt5;
+  auto x1v = pmy_pack->pcoord->x1v, x1f = pmy_pack->pcoord->xx1f;
+  const SolveArgs x = MakeArgs();
+  auto vol = x.vol;
+  const Real isc = vgd_lg.dx2*vgd_lg.dx3/B.add.sc;
+  par_for("vet_bkl_vsum", vgd_cur, 0, nmb - 1, ks, indcs.ke, js, indcs.je,
+  KOKKOS_LAMBDA(const int m, const int k, const int j) {
+    const int kb = k - ks + wb, jb = j - js + wb, c = o + m*nc + kb*c2 + jb;
+    t5(m,0,kb,jb,i) += isc*b(c,BKS_J)*SQR(x1v(m,i))*(x1f(m,i+1) - x1f(m,i))/vol(m,k,j,i);
+    t5(m,1,kb,jb,i) = t5(m,0,kb,jb,i);
+  });
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScBkLocDiag
+//! \brief ray_book_local_diag: shell i's closed books' BKS_S and given light (BKS_W) added
+//! to the sweep's sums; fin: the sweep's end, per shell max |S|/given and its largest
+//! spread along phi (max - min over a theta row) printed, the sums zeroed
+
+void RadiationVet::ScBkLocDiag(const int i, const bool fin) {
+  ScBkSph &B = *vgd_bks;
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int nx2 = indcs.nx2, nx3 = indcs.nx3, wb = vgd_w, nmb = pmy_pack->nmb_thispack;
+  const int n1 = indcs.nx1, is = indcs.is;
+  const int c2 = nx2 + 2*wb, nc = (nx3 + 2*wb)*c2, o = (i % 2)*nmb*nc;
+  if (vgd_bkdg.extent_int(0) != nmb || vgd_bkdg.extent_int(2) != nx3*nx2*n1) {
+    vgd_bkdg = DvceArray3D<Real>("vet_bkl_dg", nmb, 2, nx3*nx2*n1);
+  }
+  auto dg = vgd_bkdg;
+  auto b = B.add.b;
+  const Real isc = 1.0/B.add.sc;
+  par_for("vet_bkl_dg", vgd_cur, 0, nmb - 1, 0, nx3 - 1, 0, nx2 - 1,
+  KOKKOS_LAMBDA(const int m, const int k, const int j) {
+    const int c = o + m*nc + (k + wb)*c2 + j + wb, q = ((i - is)*nx3 + k)*nx2 + j;
+    dg(m,0,q) += isc*b(c,BKS_S);
+    dg(m,1,q) += isc*b(c,BKS_W);
+  });
+  if (!fin) {return;}
+  auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), dg);
+  if (global_variable::my_rank == 0) {
+    std::cout << "<rad_vet> ray_book_local_diag (rank 0): shell, max |S|/given, max phi "
+              << "spread of S/given, theta rows' S/given (block 0, k 0)" << std::endl;
+    for (int l = vgd_scut; l < n1; ++l) {
+      Real mx = 0.0, sp = 0.0;
+      for (int m = 0; m < nmb; ++m) {
+        for (int j = 0; j < nx2; ++j) {
+          Real lo = 1.0e300, hi = -1.0e300;
+          for (int k = 0; k < nx3; ++k) {
+            const int q = (l*nx3 + k)*nx2 + j;
+            const Real g = h(m,1,q), x = (g > 0.0) ? h(m,0,q)/g : 0.0;
+            mx = std::max(mx, std::fabs(x));
+            lo = std::min(lo, x);
+            hi = std::max(hi, x);
+          }
+          sp = std::max(sp, hi - lo);
+        }
+      }
+      std::cout << "BKLDIAG " << l << " " << mx << " " << sp << " :";
+      for (int j = 0; j < nx2; ++j) {
+        const int q = (l*nx3)*nx2 + j;
+        std::cout << " " << ((h(0,1,q) > 0.0) ? h(0,0,q)/h(0,1,q) : 0.0);
+      }
+      std::cout << std::endl;
+    }
+  }
+  Kokkos::deep_copy(vgd_bkdg, 0.0);
+}
+
+}  // namespace radvet
