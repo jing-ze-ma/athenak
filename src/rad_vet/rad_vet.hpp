@@ -1118,6 +1118,8 @@ class RadiationVet {
   int vgd_bklb = 4;          // ray_book_local_lb: CUDA blocks per SM of 256 (0: none)
   DvceArray5D<Real> vgd_bkt5;   // (the unit pass's coverage, m, 2, k, j, i)
   Kokkos::View<int, DevMemSpace> vgd_bkwf;   // (walks that failed, this sweep)
+  int vgd_bkvd0 = -1;            // (the unit pass by directions: its first)
+  DvceArray4D<Real> vgd_bkvdf;   // (ray_book_vd: 1/(W v_d) per m, shell, band row, d)
   void ScBkLocPasses(const bool unit);
   void ScBkLocBegin();
   void ScBkLocRead(const bool inw, const int i, const int l, const bool unit);
@@ -1128,6 +1130,7 @@ class RadiationVet {
   // over the light given (both passes), its largest and its spread along phi
   bool vgd_bkdiag = false;
   DvceArray3D<Real> vgd_bkdg;   // (m, 2, cell x shell): BKS_S, given
+  Kokkos::View<Real[10], DevMemSpace> vgd_bkdv;   // (the readers' light's range, ScBkLocR)
   void ScBkLocDiag(const int i, const bool fin);
   void ScLocMuTable();
   // vet_gd_rotate_dt > 0: rotate in physical time, block b = floor((t + dt/2)/dt_rot);

@@ -28,7 +28,13 @@ struct ScBkLCells {
   Real dr0, dr1;                       // its width over r
   int o0, o1;                          // its first cell in the books and gas (-1: none)
   int lo, c2, c3, k;          // the lower shell; the band's rows; the reader's column
-  Real thc0, dx2, dx3;        // theta of band row 0's centre, the widths
+  // the widths; theta of band row jj = x2a + (jo + jj + 1/2) dx2 (global: the same bits on
+  // every layout)
+  Real x2a, dx2, dx3;
+  int jo;
+  KOKKOS_INLINE_FUNCTION Real Th(const Real jj) const {
+    return x2a + (static_cast<Real>(jo) + jj + 0.5)*dx2;
+  }
   KOKKOS_INLINE_FUNCTION Real Rl(const int s) const {return s ? rl1 : rl0;}
   KOKKOS_INLINE_FUNCTION Real Rh(const int s) const {return s ? rh1 : rh0;}
   KOKKOS_INLINE_FUNCTION Real Rc(const int s) const {return s ? rc1 : rc0;}
@@ -60,12 +66,34 @@ struct ScBkLGas {
   }
 };
 
+//! ray_book_vd: direction d's factor 1/(W v_d) of book cell (ii, jj) (its own coverage v_d
+//! by the walks of d, phi-free: f(m, ii, jj, d)), so that J = sum over the covered
+//! directions of w_d <I>_d / W; off: 1 (one volume factor a cell)
+struct ScBkLVd {
+  DvceArray4D<Real> f;
+  int m = 0, d = 0;
+  bool on = false;
+  KOKKOS_INLINE_FUNCTION Real operator()(const int ii, const int jj) const {
+    return on ? f(m,ii,jj,d) : 1.0;
+  }
+};
+
+//! the unit pass by directions: direction d's J into slot d - d0 (d0 .. d0 + BKS_N - 1),
+//! every other book dropped
+struct ScBkLSlot {
+  ScBkAdd a;
+  int d, d0;
+  KOKKOS_INLINE_FUNCTION void operator()(const int c, const int v, const Real x) const {
+    if (v == BKS_J && d >= d0 && d < d0 + BKS_N) {a(c, d - d0, x);}
+  }
+};
+
 //! the band cell (kk, jj) a point p lies in (the reader's column at phi = 0)
 KOKKOS_INLINE_FUNCTION
 void ScBkLPlace(const ScBkLCells &C, const Real p[3], int &kk, int &jj) {
   const Real rp = sqrt(p[0]*p[0] + p[1]*p[1] + p[2]*p[2]);
   const Real th = acos(fmin(fmax(p[2]/rp, -1.0), 1.0)), ph = atan2(p[1], p[0]);
-  jj = static_cast<int>(floor((th - C.thc0)/C.dx2 + 0.5));
+  jj = static_cast<int>(floor((th - C.Th(0.0))/C.dx2 + 0.5));
   kk = C.k + static_cast<int>(floor(ph/C.dx3 + 0.5));
 }
 
@@ -91,7 +119,7 @@ template <class AD>
 KOKKOS_INLINE_FUNCTION
 bool ScBkLWalk(const AD &add, const ScBkLGas &gas, const ScBkLCells &C, const Real p[3],
                const Real n[3], const Real U, const Real ap, int &ii, int &kk, int &jj,
-               Real &a) {
+               Real &a, const ScBkLVd &vd = ScBkLVd()) {
   const Real pn = p[0]*n[0] + p[1]*n[1] + p[2]*n[2];
   const Real pp = p[0]*p[0] + p[1]*p[1] + p[2]*p[2];
   // (a root counts beyond the current place; the surface just crossed only clearly
@@ -122,7 +150,7 @@ bool ScBkLWalk(const AD &add, const ScBkLGas &gas, const ScBkLCells &C, const Re
     }
     // the theta cones of row jj: 2 low, 3 high ((P_z)^2 = c^2 |P|^2 on the cone's nappe)
     for (int f = 2; f < 4; ++f) {
-      const Real c = cos(C.thc0 + (jj + ((f == 3) ? 0.5 : -0.5))*C.dx2);
+      const Real c = cos(C.Th(jj + ((f == 3) ? 0.5 : -0.5)));
       const Real A = n[2]*n[2] - c*c, B = p[2]*n[2] - c*c*pn, Cc = p[2]*p[2] - c*c*pp;
       // (B^2 - A C = c^2 G, without the cancellation of the large terms)
       const Real G = n[2]*n[2]*pp + p[2]*p[2] - 2.0*p[2]*n[2]*pn - c*c*(pp - pn*pn);
@@ -163,7 +191,7 @@ bool ScBkLWalk(const AD &add, const ScBkLGas &gas, const ScBkLCells &C, const Re
       Real me, ex, w0;
       ScBkCell(chi*len/C.Rc(s), sa, sb, a, me, ex, w0);
       const Real sm = 0.5*(sa + sb);
-      add(q, BKS_J, ap*C.Fu(s)*(len/C.Dr(s))*(me + sm + w0*(sc - sm)));
+      add(q, BKS_J, ap*C.Fu(s)*(len/C.Dr(s))*(me + sm + w0*(sc - sm))*vd(ii, jj));
     }
     u = ub;
     if (w < 0) {return true;}

@@ -53,7 +53,14 @@ ScBkLCells BkLCells(const ScLocSolve &s, const int m, const int k, const int i,
   C.c2 = s.c2;
   C.c3 = s.c3;
   C.k = k;
-  C.thc0 = s.lg.Th(s.sz, m, 0, s.wb);
+  // (the band's global rows when it is on, else the block's own)
+  if (s.lg.on) {
+    C.x2a = s.lg.x2a;
+    C.jo = s.lg.o(m,0) - s.wb;
+  } else {
+    C.x2a = s.sz.d_view(m).x2min;
+    C.jo = -s.wb;
+  }
   C.dx2 = s.lg.Dx2(s.sz, m);
   C.dx3 = s.lg.Dx3(s.sz, m);
   for (int e = 0; e < 2; ++e) {
@@ -81,6 +88,12 @@ struct ScBkLocR {
   bool unit, way;
   Real tlv;   // the top's inflow: the bath's light (or 0)
   Kokkos::View<int, DevMemSpace> wf;
+  int vd0 = -1;             // (the unit pass by directions: its first direction)
+  DvceArray4D<Real> vdf;    // (ray_book_vd: the factors, ScBkLVd; empty: off)
+  // ray_book_local_diag: (2 t, 2 t + 1) min, max of the light at the start by kind t (0
+  // top, 1 typ 1, 2 inner face, 3 turned) and (8, 9) of the reader's light at the end
+  bool dbg = false;
+  Kokkos::View<Real[10], DevMemSpace> dv;
 
   KOKKOS_INLINE_FUNCTION
   void operator()(const int c) const {
@@ -188,7 +201,7 @@ struct ScBkLocR {
       if (su < 0 || su > 1 || C.O(su) < 0) {Kokkos::atomic_add(&wf(), 1); return 0.0;}
       const int ou = C.O(su);
       if (top) {
-        add(ou + kk*c2 + jj, BKS_I, wap);
+        if (!unit) {add(ou + kk*c2 + jj, BKS_I, wap);}
       } else {
         const ScLocG &g = gp;
         int j0 = j + g.dj, k0 = k + g.dk;
@@ -212,7 +225,7 @@ struct ScBkLocR {
                         r*r*(1.0 - a0*a0), 0.0, 0.0, 0.0, -1.0, 0.0, &ifc, nullptr);
             a = ifc;
           }
-          if (s.emi && s.iemit >= 0.0) {add(ou + kk*c2 + jj, BKS_I, wap);}
+          if (!unit && s.emi && s.iemit >= 0.0) {add(ou + kk*c2 + jj, BKS_I, wap);}
         } else {
           Real iq[4] = {1.0, 1.0, 1.0, 1.0};
           if (!unit) {s.Corners(g, tmp, rr, m, i, st4, iq);}
@@ -231,7 +244,16 @@ struct ScBkLocR {
           }
         }
       }
-      const bool ok = ScBkLWalk(add, gas, C, p0, nr, U, wap, ii, kk, jj, a);
+      if (dbg && !unit) {
+        const int tk = top ? 0 : ((gp.typ == 1) ? 1 : ((gp.typ == 2) ? 2 : 3));
+        Kokkos::atomic_min(&dv(2*tk), a);
+        Kokkos::atomic_max(&dv(2*tk+1), a);
+      }
+      ScBkLVd vd;
+      vd.f = vdf, vd.m = m, vd.d = d, vd.on = (!unit && vdf.extent_int(0) > 0);
+      const bool ok = (vd0 >= 0) ?
+          ScBkLWalk(ScBkLSlot{add, d, vd0}, gas, C, p0, nr, U, wap, ii, kk, jj, a) :
+          ScBkLWalk(add, gas, C, p0, nr, U, wap, ii, kk, jj, a, vd);
       if (!ok || ii != i || kk != k || jj != j) {Kokkos::atomic_add(&wf(), 1);}
       return wpt*a;
     };
@@ -245,6 +267,10 @@ struct ScBkLocR {
     gas.n0 = gx, gas.n1 = gy, gas.n2 = gz;
     Real chi, sc, sl, sh;
     gas(C.O(i - lo) + k*c2 + j, chi, sc, sl, sh);
+    if (dbg) {
+      Kokkos::atomic_min(&dv(8), atot);
+      Kokkos::atomic_max(&dv(9), atot);
+    }
     s.vi(m,d,k,j,i) = s.tdk.Step(ScPos(atot), chi/r, dst, sc, m, d, k, j, i);
   }
 };
@@ -260,6 +286,8 @@ struct ScBkLocG {
   int np, nc, lo;
   bool unit, last;
   Kokkos::View<int, DevMemSpace> wf;
+  int vd0 = -1;
+  DvceArray4D<Real> vdf;
 
   KOKKOS_INLINE_FUNCTION
   void operator()(const int c) const {
@@ -303,11 +331,16 @@ struct ScBkLocG {
     const Real nr[3] = {mu*st + mtd*ct, mpd, mu*ct - mtd*st};
     const Real p0[3] = {st, 0.0, ct};
     int ii = i, kk = k, jj = j;
-    if (!ScBkLWalk(add, gas, C, p0, nr, U, ap, ii, kk, jj, a) || ii != i) {
+    ScBkLVd vd;
+    vd.f = vdf, vd.m = m, vd.d = d, vd.on = (!unit && vdf.extent_int(0) > 0);
+    const bool ok = (vd0 >= 0) ?
+        ScBkLWalk(ScBkLSlot{add, d, vd0}, gas, C, p0, nr, U, ap, ii, kk, jj, a) :
+        ScBkLWalk(add, gas, C, p0, nr, U, ap, ii, kk, jj, a, vd);
+    if (!ok || ii != i) {
       Kokkos::atomic_add(&wf(), 1);
       return;
     }
-    add(C.O(si) + kk*c2 + jj, BKS_X1 + (s.inw ? 0 : 1), ap*C.Fu(si)*a);
+    if (!unit) {add(C.O(si) + kk*c2 + jj, BKS_X1 + (s.inw ? 0 : 1), ap*C.Fu(si)*a);}
   }
 };
 
@@ -397,8 +430,10 @@ void RadiationVet::ScBkLocBegin() {
     vgd_bkt5 = DvceArray5D<Real>("vet_bkl_t5", nmb, 2, c3, c2, n1 + 2*ng);
     const Real sc0 = B.add.sc;
     B.add.on = true;
-    B.add.sc = std::ldexp(1.0, 50);
+    B.add.sc = std::ldexp(1.0, 40);   // (a cell's sum far below 2^63: pieces of 100 cells)
+    Kokkos::fence();
     ScBkLocPasses(true);
+    Kokkos::fence();
     B.add.sc = sc0;
     vgd_cur = DevExeSpace();
     ScHaloCs(vgd_bkt5, is + vgd_scut, ie);
@@ -417,12 +452,89 @@ void RadiationVet::ScBkLocBegin() {
     lo = -GlobalReduce(-lo, true);
     hi = GlobalReduce(hi, true);
     if (!(lo > 0.3 && hi < 3.0)) {
+      int nw = 0;
+      Kokkos::deep_copy(nw, vgd_bkwf);
+      Real ts = 0.0;
+      Kokkos::parallel_reduce("vet_bkl_vsm", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                              ni*np), KOKKOS_LAMBDA(const int t, Real &a) {
+        const int c = t % np, q = t/np, m = c/(c3*c2), k = (c/c2) % c3, j = c % c2;
+        a += t5(m,0,k,j,icl+q);
+      }, ts);
+      std::cout << "ray_book_local: rank " << global_variable::my_rank << " failed walks "
+                << nw << ", the coverage's sum " << ts << " over " << ni*np << " cells, nmb "
+                << nmb << " c2 " << c2 << " c3 " << c3 << " cut " << vgd_scut << std::endl;
       ScFatal("ray_book_local: the rays fill " + std::to_string(lo) + " to " +
               std::to_string(hi) + " of a cell's volume");
     }
     if (global_variable::my_rank == 0) {
       std::cout << "<rad_vet> ray_book_local: the rays fill " << lo << " to " << hi
                 << " of a cell's volume" << std::endl;
+    }
+    // ray_book_vd (2, the default; 0: one volume factor a cell): each direction's own
+    // coverage v_d (its walks' lengths times weights over the volume, per unit of its
+    // weight), phi-free per (block, shell, band row), by unit passes of BKS_N directions
+    vgd_bkvdf = DvceArray4D<Real>();
+    B.ve.clear();
+    if (cln_bkvd != 0) {
+      const int n = vgd_n;
+      DvceArray4D<Real> cov("vet_bkl_cov", nmb, n1 + 2*ng, c2, n);
+      for (int d0 = 0; d0 < n; d0 += BKS_N) {
+        vgd_bkt5 = DvceArray5D<Real>("vet_bkl_t5", nmb, BKS_N, c3, c2, n1 + 2*ng);
+        vgd_bkvd0 = d0;
+        B.add.sc = std::ldexp(1.0, 40);
+        B.add.on = true;
+        Kokkos::fence();
+        ScBkLocPasses(true);
+        Kokkos::fence();
+        vgd_bkvd0 = -1;
+        vgd_cur = DevExeSpace();
+        // (every slot: ScHaloCs sends only 2 fields without a moving gas)
+        {
+          const int nv = BKS_N, per = std::max(nx2, nx3)*vgd_w*nv;
+          const int nch = std::max(1, (per > 0) ? vgd_maxcnt/per : 1);
+          for (int c0 = is + vgd_scut; c0 <= ie; c0 += nch) {
+            ScHalo(vgd_bkt5, nv, c0, std::min(c0 + nch - 1, ie), vgd_w, false);
+          }
+        }
+        Kokkos::fence();
+        auto t5 = vgd_bkt5;
+        auto dir = vgd_dir;
+        par_for("vet_bkl_cov", DevExeSpace(), 0, nmb - 1, is + vgd_scut, ie, 0, c2 - 1,
+        KOKKOS_LAMBDA(const int m, const int i, const int j) {
+          for (int v = 0; v < BKS_N && d0 + v < n; ++v) {
+            cov(m,i,j,d0+v) = t5(m,v,wb,j,i)/dir(d0+v,3);
+          }
+        });
+      }
+      // (a direction that reaches a cell for less than 1e-3 of its volume: not counted;
+      // the others' weights made whole)
+      vgd_bkvdf = DvceArray4D<Real>("vet_bkl_vdf", nmb, n1 + 2*ng, c2, n);
+      auto f = vgd_bkvdf;
+      auto dir = vgd_dir;
+      Real clo = 1.0, chi = 1.0;
+      Kokkos::parallel_reduce("vet_bkl_vdf", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                              nmb*(ie - is - vgd_scut + 1)*c2),
+      KOKKOS_LAMBDA(const int t, Real &a, Real &z) {
+        const int j = t % c2, i = is + vgd_scut + (t/c2) % (ie - is - vgd_scut + 1);
+        const int m = t/(c2*(ie - is - vgd_scut + 1));
+        Real w = 0.0;
+        for (int d = 0; d < n; ++d) {
+          if (cov(m,i,j,d) > 1.0e-3) {w += dir(d,3);}
+        }
+        for (int d = 0; d < n; ++d) {
+          const Real v = cov(m,i,j,d);
+          f(m,i,j,d) = (v > 1.0e-3 && w > 0.0) ? 1.0/(w*v) : 0.0;
+          if (j >= wb && j < c2 - wb && v > 1.0e-3) {a = fmin(a, v); z = fmax(z, v);}
+        }
+      }, Kokkos::Min<Real>(clo), Kokkos::Max<Real>(chi));
+      clo = -GlobalReduce(-clo, true);
+      chi = GlobalReduce(chi, true);
+      if (global_variable::my_rank == 0) {
+        std::cout << "<rad_vet> ray_book_local: each direction's coverage " << clo << " to "
+                  << chi << std::endl;
+      }
+      B.ve.assign(n1 + 2*ng, 0);   // (ScBkClose: J whole by direction, no vf)
+      B.add.sc = sc0;
     }
     Kokkos::deep_copy(vgd_bkwf, 0);
   }
@@ -444,7 +556,10 @@ void RadiationVet::ScBkLocBegin() {
   if (!(mx > 0.0) || !std::isfinite(mx)) {mx = 1.0;}
   int e;
   std::frexp(mx, &e);
-  B.add.sc = std::ldexp(1.0, 56 - e);
+  // (2^50 / the largest light: a walk's piece over its shell's width reaches ~100 near
+  // the tangent, and a cell sums some hundred of them)
+  B.add.sc = std::ldexp(1.0, 50 - e);
+  Kokkos::fence();   // (the zeroed books before the sweep's own stream)
 }
 
 //----------------------------------------------------------------------------------------
@@ -491,6 +606,18 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
   R.way = vgd_bkway;
   R.tlv = (ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0;
   R.wf = vgd_bkwf;
+  R.vd0 = vgd_bkvd0;
+  R.vdf = vgd_bkvdf;
+  R.dbg = vgd_bkdiag;
+  if (vgd_bkdiag) {
+    if (!vgd_bkdv.is_allocated()) {
+      vgd_bkdv = Kokkos::View<Real[10], DevMemSpace>("vet_bkl_dv");
+      auto h = Kokkos::create_mirror_view(vgd_bkdv);
+      for (int q = 0; q < 10; ++q) {h(q) = (q % 2) ? -1.0e300 : 1.0e300;}
+      Kokkos::deep_copy(vgd_bkdv, h);
+    }
+    R.dv = vgd_bkdv;
+  }
   const int nt = nmb*indcs.nx3*indcs.nx2*R.s.nd;
   BkLFor("vet_bkl_read", vgd_cur, nt, vgd_bklb, R);
 }
@@ -519,6 +646,8 @@ void RadiationVet::ScBkLocGive(const bool inw, const int i, const int l, const b
   G.unit = unit;
   G.last = last;
   G.wf = vgd_bkwf;
+  G.vd0 = vgd_bkvd0;
+  G.vdf = vgd_bkvdf;
   const int nt = nmb*indcs.nx3*indcs.nx2*G.s.nd;
   BkLFor("vet_bkl_give", vgd_cur, nt, vgd_bklb, G);
 }
@@ -535,7 +664,8 @@ void RadiationVet::ScBkLocClose(const bool inw, const int i, const bool unit,
     return;
   }
   ScBkSph &B = *vgd_bks;
-  ScBkFold(i % 2, BKS_J, BKS_J + 1, ScBkDepth(i));
+  const bool bd = (vgd_bkvd0 >= 0);   // (by directions: every slot one direction's J)
+  ScBkFold(i % 2, bd ? 0 : BKS_J, bd ? BKS_N : BKS_J + 1, ScBkDepth(i));
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nx2 = indcs.nx2, wb = vgd_w, nmb = pmy_pack->nmb_thispack;
   const int c2 = nx2 + 2*wb, nc = (indcs.nx3 + 2*wb)*c2, o = (i % 2)*nmb*nc;
@@ -546,11 +676,28 @@ void RadiationVet::ScBkLocClose(const bool inw, const int i, const bool unit,
   const SolveArgs x = MakeArgs();
   auto vol = x.vol;
   const Real isc = vgd_lg.dx2*vgd_lg.dx3/B.add.sc;
+  if (std::getenv("BKL_DEBUG") != nullptr && global_variable::my_rank == 0) {
+    int64_t sm = 0, sa = 0;
+    Kokkos::fence();
+    Kokkos::parallel_reduce("vet_bkl_dbs", Kokkos::RangePolicy<>(DevExeSpace(), 0, nmb*nc),
+    KOKKOS_LAMBDA(const int c, int64_t &a, int64_t &z) {
+      a += b(o+c,BKS_J);
+      for (int v = 0; v < BKS_N; ++v) {z += (b(o+c,v) != 0);}
+    }, sm, sa);
+    std::cout << "BKLDBG unit close shell " << i << " inw " << inw << " J sum " << sm
+              << " nonzero books " << sa << " isc " << isc << " sc " << B.add.sc
+              << " on " << B.add.on << std::endl;
+  }
   par_for("vet_bkl_vsum", vgd_cur, 0, nmb - 1, ks, indcs.ke, js, indcs.je,
   KOKKOS_LAMBDA(const int m, const int k, const int j) {
     const int kb = k - ks + wb, jb = j - js + wb, c = o + m*nc + kb*c2 + jb;
-    t5(m,0,kb,jb,i) += isc*b(c,BKS_J)*SQR(x1v(m,i))*(x1f(m,i+1) - x1f(m,i))/vol(m,k,j,i);
-    t5(m,1,kb,jb,i) = t5(m,0,kb,jb,i);
+    const Real u = isc*SQR(x1v(m,i))*(x1f(m,i+1) - x1f(m,i))/vol(m,k,j,i);
+    if (bd) {
+      for (int v = 0; v < BKS_N; ++v) {t5(m,v,kb,jb,i) += u*b(c,v);}
+    } else {
+      t5(m,0,kb,jb,i) += u*b(c,BKS_J);
+      t5(m,1,kb,jb,i) = t5(m,0,kb,jb,i);
+    }
   });
 }
 
@@ -607,6 +754,16 @@ void RadiationVet::ScBkLocDiag(const int i, const bool fin) {
     }
   }
   Kokkos::deep_copy(vgd_bkdg, 0.0);
+  if (vgd_bkdv.is_allocated()) {
+    auto hv = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_bkdv);
+    if (global_variable::my_rank == 0) {
+      std::cout << "BKLDV start light min max: top " << hv(0) << " " << hv(1) << " typ1 "
+                << hv(2) << " " << hv(3) << " face " << hv(4) << " " << hv(5) << " turned "
+                << hv(6) << " " << hv(7) << " end " << hv(8) << " " << hv(9) << std::endl;
+    }
+    for (int q = 0; q < 10; ++q) {hv(q) = (q % 2) ? -1.0e300 : 1.0e300;}
+    Kokkos::deep_copy(vgd_bkdv, hv);
+  }
 }
 
 }  // namespace radvet
