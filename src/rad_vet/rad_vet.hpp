@@ -1169,6 +1169,7 @@ class RadiationVet {
   DvceArray1D<Real> vgd_ja_amu;
   DvceArray2D<Real> vgd_ja_g, vgd_ja_ow;
   DvceArray2D<int> vgd_ja_up, vgd_ja_oi;
+  DvceArray1D<int> vgd_ja_rg, vgd_ja_mi;   // (d): ring, mirror (ScJaTables)
   void ScJaTables();
   // (foot = cell, a steady run: the previous sweep's light, (m, i - is, k - wb + 1, j - wb + 1,
   // d) with a one-cell band; saved per (pass, shell) after the shell's exchange)

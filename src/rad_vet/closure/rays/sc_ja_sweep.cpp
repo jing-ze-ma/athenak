@@ -110,6 +110,7 @@ struct ScJaSolve {
   DvceArray1D<int> mo, lcv;
   ScJaRec rec;   // (the angular reconstruction: loss and gain, sc_jang.hpp)
   DvceArray2D<int> edg;   // (m, i): 1 where a 2x2 stencil of shell i has a material edge
+  DvceArray1D<int> rg, mi;   // (d): its ring, its mirror (ring 15 - r, the same node)
   DvceArray2D<Real> X;
 
   KOKKOS_INLINE_FUNCTION
@@ -304,8 +305,7 @@ struct ScJaSolve {
     const Real sp = tg(m,k-wb,j-wb,2), cp = tg(m,k-wb,j-wb,3);
     Real nx, ny, nz;
     ScLocCart(mu, mt, mp, st, ct, sp, cp, nx, ny, nz);
-    int rr = 0;
-    while (rr < 15 && off[rr + 1] <= d) {++rr;}
+    const int rr = rg(d);
     const Real r = x1v(m,i), cot = ct/st;
     const Real gc = ScGam(bv, dop, m, k + bko, j + bjo, i, nx, ny, nz);
     const Real gs = 1.0/SQR(SQR(gc));
@@ -406,7 +406,7 @@ struct ScJaSolve {
       if (mq == mu) {return ifc;}
       const Real p2q = r*r*(1.0 - mq*mq);
       if (!(mq > 0.0) || (FL_ && p2q > rfi*rfi)) {
-        const int qq = (mq > 0.0) ? ScJaRec::Mirror(q, off) : q;
+        const int qq = (mq > 0.0) ? mi(q) : q;
         return st4.Interp([&](const int kk, const int jj) -> Real {
           const bool act = (kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2);
           return act ? vi.d(bo + qq + static_cast<int64_t>(n)*(kk + static_cast<int64_t>(c3o)*jj))
@@ -448,8 +448,7 @@ struct ScJaSolve {
     const Real sp = tg(m,k-wb,j-wb,2), cp = tg(m,k-wb,j-wb,3);
     Real nx, ny, nz;
     ScLocCart(mu, mt, mp, st, ct, sp, cp, nx, ny, nz);
-    int rr = 0;
-    while (rr < 15 && off[rr + 1] <= d) {++rr;}
+    const int rr = rg(d);
     const Real r = x1v(m,i), cot = ct/st;
     const Real gc = ScGam(bv, dop, m, k + bko, j + bjo, i, nx, ny, nz);
     const Real gs = 1.0/SQR(SQR(gc));
@@ -552,11 +551,11 @@ struct ScJaSolve {
                      : Bnd(m, q, kk, jj, iu);
         };
         // (a turned ray reads d's mirror in its own shell: final after the inward pass)
-        const int dr = trn ? ScJaRec::Mirror(d, off) : d;
+        const int dr = trn ? mi(d) : d;
         auto fI4 = [&](const int kk, const int jj) -> Real {
           if (!XP) {return fIq(dr, kk, jj);}
           return (1.0 - Cc)*fIq(dr, kk, jj) + sc*ds*rec.Gain(d, rr, ir, cot,
-              [&](const int q) -> Real {return fIq(trn ? ScJaRec::Mirror(q, off) : q, kk, jj);},
+              [&](const int q) -> Real {return fIq(trn ? mi(q) : q, kk, jj);},
               mon);
         };
         const Real ivu = st4.Interp(fI4);
@@ -580,7 +579,7 @@ struct ScJaSolve {
         tau = chu*(ds - dso) + ce*dso;
         if (LIN) {   // (the same neighbours' reads at d's foot; turned: their mirrors)
           qf = rec.Gain(d, rr, ir, cot, [&](const int q) -> Real {
-            const int qq = trn ? ScJaRec::Mirror(q, off) : q;
+            const int qq = trn ? mi(q) : q;
             return st4.Interp([&](const int kk, const int jj) {return fIq(qq, kk, jj);});
           }, mon);
         }
@@ -619,7 +618,15 @@ struct ScJaRun {
 };
 template <int FT, bool XP, bool LIN>
 void ScJaLaunch(const char *nm, const DevExeSpace &ex, const int nt, const ScJaSolve &s) {
+#if defined(KOKKOS_ENABLE_CUDA) && defined(ATHENA_LB_JA)
+  // (build-time launch bound, blocks of 256: ATHENA_LB_JA blocks per SM; the same
+  // arithmetic: bitwise)
+  Kokkos::parallel_for(nm, Kokkos::Experimental::require(
+      Kokkos::RangePolicy<DevExeSpace, Kokkos::LaunchBounds<256, ATHENA_LB_JA>>(ex, 0, nt),
+      Kokkos::Experimental::WorkItemProperty::HintLightWeight), ScJaRun<FT, XP, LIN>{s});
+#else
   Kokkos::parallel_for(nm, ScLight(ex, 0, nt), ScJaRun<FT, XP, LIN>{s});
+#endif
 }
 }  // namespace
 
@@ -725,6 +732,20 @@ void RadiationVet::ScJaTables() {
         }
       }
     }
+  }
+  vgd_ja_rg = DvceArray1D<int>("vet_ja_rg", n);
+  vgd_ja_mi = DvceArray1D<int>("vet_ja_mi", n);
+  {
+    auto rh = Kokkos::create_mirror_view(vgd_ja_rg);
+    auto mh = Kokkos::create_mirror_view(vgd_ja_mi);
+    for (int r = 0; r < 16; ++r) {
+      for (int q = 0; q < nr[r]; ++q) {
+        rh(off[r] + q) = r;
+        mh(off[r] + q) = off[15 - r] + q;
+      }
+    }
+    Kokkos::deep_copy(vgd_ja_rg, rh);
+    Kokkos::deep_copy(vgd_ja_mi, mh);
   }
   Kokkos::deep_copy(vgd_ja_amu, ah);
   Kokkos::deep_copy(vgd_ja_g, gh);
@@ -877,6 +898,8 @@ void RadiationVet::ScJaShell(const bool inw, const int i, const int l, const int
   }
   s.rd = ScOvReader();
   s.edg = vgd_loced;
+  s.rg = vgd_ja_rg;
+  s.mi = vgd_ja_mi;
   s.rec = ScJaRec{1, vgd_ja_amu, vgd_ja_g, vgd_ja_ow, vgd_ja_up, vgd_ja_oi};
   s.X = vgd_ja_x;
   s.si = i;
