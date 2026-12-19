@@ -733,11 +733,10 @@ void RadiationVet::ScBkLocBegin() {
   }
   // several MeshBlocks along x1 (the levels, their x1 ghost shells' books folded to the
   // owner, ScBkX1Fold): MeshBlocks of an even nx1 (a level's pending last shell and the
-  // next level's first are in the two planes), no 2:1 layers yet
+  // next level's first are in the two planes); 2:1 layers across them (ScBkX1FoldLay)
   const bool lev = (vgd_nb1 > 1);
-  if (lev && (n1 % 2 != 0 || pmy_pack->pmesh->layered)) {   // (every rank alike)
-    ScFatal("ray_book_local, several MeshBlocks along x1: an even meshblock/nx1, no x1 "
-            "layers");
+  if (lev && n1 % 2 != 0) {
+    ScFatal("ray_book_local, several MeshBlocks along x1: an even meshblock/nx1");
   }
   if (vgd_loc_turn) {ScFatal("ray_book_local: not with ray_local_turned (the books' "
                              "readers do the turned rays)");}

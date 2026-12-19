@@ -170,3 +170,26 @@ the ray cut moves around the restart cycle.  (2) star_face_light with jown dF_on
 (3) F_vac (d3: thin-share x1 target).  (4) bsg: several MeshBlocks along x1 and layers (ray_local step
 1 by ab67a8e7; the books' x1 fold as designed in section 5 after it).  (5) t9l62: run with
 ray_local_layout=k (kt's vet_loc_tdk copy runs out of memory).
+
+
+**2:1 layers (ray_book_local, 12-19; rays/sc_book_loc_x1.cpp).** A reader's x1 ghost shell across an
+interface is in the reader's own lateral grid: its gas from LayerBV, its light from ScX1Layer. So the walk is
+the one used without layers, and the 4 <-> 1 mapping is all in the fold:
+- `ScBkX1FoldLay` first folds the ghost plane laterally inside its own level (ScBkFold of slot 2; its halo
+  rows are then zeroed). Its interior rows then cross through LayerBV's kCC plan, each int64 as two exact
+  Reals of 32 bits.
+- A coarser receiver adds the sum of each cell's 2 x 2 children. Its x2 low/high face takes only the
+  children with even/odd j, and x3 the same by k; a face between two children belongs to neither side.
+- A finer receiver takes an exact integer share of its coarse cell: quarters for J, x1 faces and the other
+  volume slots; halves for a face, given only to the children on it. Unit passes treat every slot as a
+  volume slot.
+- Every book is moved and none is made, so the sums over the mesh are exact on any layout.
+- The units: every level books with add.sc x LayF(lv)^2 (`BkLAreaF`), i.e. in the finest layer's ray area.
+  ScBkClose's global dx2 dx3 then holds on every layer, and vf stays ~1.
+- `ScBkX1VfLay`: a fine ghost takes its coarse cell's factors and a coarse one the mean of its children
+  (vgd_bkvdf by rows, phi-free). The halo of those ghost shells comes from ScHaloCs.
+- ScBkLists takes each row's own lateral grid (N2/f, N3/f).
+- The layered flag is `pm->layered`, not the rank-local `vgd_x1lay`: the lateral fold and the exchange
+  involve every rank.
+- Gate: geo_layer_sp with the books (1 vs 4 ranks and a restart bitwise, MeshBlocks of half the lateral
+  cells at round-off).

@@ -108,6 +108,12 @@ class LayerBV {
   // (2 m + side, 0): the interface's role on side 0 (x1 inner) / 1 of MeshBlock m: 0
   // none, 1 this side is the finer, 2 the coarser (device view)
   DvceArray2D<int> Roles() const {return inf.d_view;}
+  // Roles()' columns: the first global lateral cell of this block (x2, x3) and the
+  // staging bases of the ghost kinds (the other layer's first staged cell, x2, x3)
+  static constexpr int kInfG2 = 2, kInfG3 = 3, kInfB2 = 6, kInfB3 = 7;
+  // the staging of kind k after a blocking Exchange: (2 m + side, v, t3, t2, d), t the
+  // other layer's lateral index less the base, d the depth from the interface
+  const DvceArray5D<Real> &Staged(const int k) const {return stg[k];}
   // cubed sphere: the x1 ghost rows past a panel edge at an interface (seam x interface
   // corners; FillCC / FillFC skip them), after FillCC / FillFC: one blocking exchange of
   // the whole halo through x1_wide twins of the caller's exchanges (bc for u and its

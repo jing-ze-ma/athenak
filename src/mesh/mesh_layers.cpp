@@ -112,6 +112,8 @@ LogicalLocation CsStep(const Mesh *pm, MeshBlockTree *t, LogicalLocation l, cons
 // lateral type (0 same, 1 the other layer is coarser, 2 finer), first global
 // lateral cell, the layer's cells, the staging bases (ghost kinds; face-sum kinds)
 enum {iTyp, iT2, iG2, iG3, iN2, iN3, iB2, iB3, iC2, iC3, iNInf};
+static_assert(iG2 == LayerBV::kInfG2 && iG3 == LayerBV::kInfG3 && iB2 == LayerBV::kInfB2 &&
+              iB3 == LayerBV::kInfB3, "LayerBV's public inf column ids");
 int TypeOf(const int fo, const int f) {return (fo == f) ? 0 : ((fo > f) ? 1 : 2);}
 // row r's interface on side s (0: below, 1: above), or role 0
 void SideTypes(const Mesh *pm, const int r, const int s, int &role, int &t2) {

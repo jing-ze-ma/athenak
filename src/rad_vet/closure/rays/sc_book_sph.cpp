@@ -1776,10 +1776,14 @@ void RadiationVet::ScBkLists() {
       for (int j = wb - wb; j < wb + nx2 + wb; ++j) {
         if (k >= wb && k < wb + nx3 && j >= wb && j < wb + nx2) {continue;}
         if (own(m,k,j,0) >= 0) {continue;}
-        const int J = ((vgd_lg.oh(m,0) + j - wb) % N2 + N2) % N2;
-        const int K = ((vgd_lg.oh(m,1) + k - wb) % N3 + N3) % N3;
+        // (a layered mesh: the row's own lateral grid, N2/f x N3/f cells, f = LayF)
         const int lx1 = (nb1 > 1) ? static_cast<int>(pm->lloc_eachmb[pmy_pack->gids + m].lx1) : 0;
-        const int g = gid[(lx1*nb3 + K/nx3)*nb2 + J/nx2], r = pm->rank_eachmb[g];
+        const int f = pm->LayF(lx1), N2r = N2/f, N3r = pm->three_d ? N3/f : N3;
+        const int J = ((vgd_lg.oh(m,0) + j - wb) % N2r + N2r) % N2r;
+        const int K = ((vgd_lg.oh(m,1) + k - wb) % N3r + N3r) % N3r;
+        const int g = gid[(lx1*nb3 + K/nx3)*nb2 + J/nx2];
+        if (g < 0) {ScFatal("ScBkLists: a band cell without an owner");}
+        const int r = pm->rank_eachmb[g];
         const int dep = std::max(std::max(wb - k, k - (wb + nx3 - 1)),
                                  std::max(wb - j, j - (wb + nx2 - 1)));
         dp[r].push_back(dep);

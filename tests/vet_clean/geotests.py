@@ -646,7 +646,8 @@ def layer(c, g='sp'):
     largest difference relative to the variable's largest |value|: the layered gas's
     own round-off, ~1e-10, not bitwise without rays either); rows_2, two rows per layer
     (relative; the rows' x1 grid differs at round-off); ranks, the two rows per layer on
-    1 against 4 ranks (bitwise); finite: no NaN; E_ratio: the mean of vet_e against the
+    1 against 4 ranks (bitwise); restart, the two rows 4 + 4 steps with a restart against
+    their 8 (bitwise); finite: no NaN; E_ratio: the mean of vet_e against the
     same run without layers."""
     n = BITS_N[g]
     t = {'mesh/layout_tile_x1': 8, 'mesh/layer_f': '2:1', 'mesh/layer_x1': 0.45,
@@ -663,6 +664,12 @@ def layer(c, g='sp'):
     out['rows_2'] = vett.compare_dirs(a, b, last_only=True)[2]
     out['ranks'] = vett.compare_dirs(b, bits_run(c, g, 'lay2_np4', t2, ranks=4),
                                      last_only=True)[1]
+    # (the two rows per layer, 4 + 4 steps with a restart against the 8: bitwise)
+    d = bits_run(c, g, 'lay2_half', dict(t2, **{'time/nlim': 4, 'output9/file_type': 'rst',
+                                               'output9/dcycle': 4}))
+    r = c.run('', 'lay2_rst', {'time/nlim': 8, 'output9/dcycle': 1000},
+              restart=os.path.abspath(vett.glob_rst(d)[-1]))
+    out['restart'] = vett.compare_dirs(b, r, last_only=True)[1]
     f = bits_run(c, g, 'flat', {k: v for k, v in t.items() if 'layer' not in k})
     out['E_ratio'] = float(np.mean(e)/np.mean(vett.last_bin(f, 'vet')['vet_e']))
     return out

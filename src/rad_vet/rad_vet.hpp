@@ -1215,6 +1215,12 @@ class RadiationVet {
   void ScBkX1Vf();
   DvceArray2D<Real> vgd_bkx1vs, vgd_bkx1vr;
   bool ScBkX1VfMsg(const int L);   // (its messages; MPI builds)
+  // 2:1 lateral layers (vgd_x1lay): the same across the interfaces, through LayerBV's
+  // kCC exchange (a coarse cell its 4 children's books summed, a fine one its exact
+  // integer quarter; the factors: a fine ghost its coarse cell's, a coarse one the mean)
+  void ScBkX1FoldLay(const bool inw, const int lv, const DvceArray2D<int64_t> &G,
+                     const bool unit);
+  void ScBkX1VfLay();
   void ScBkLocBegin();
   void ScBkLocRead(const bool inw, const int i, const int l, const bool unit);
   void ScBkLocGive(const bool inw, const int i, const int l, const bool unit);
