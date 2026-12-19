@@ -100,7 +100,8 @@ struct ScOvRay {
 
 // one reader's solve; spe: the segment rule; edge: rays that need the corner rule go to
 // the list El instead (a flag, not two kernels: the same rounding on every layout)
-template <bool JL>
+// JL: 0 today's, 1 ray_jiang_lean with the gain at every corner, 2 at the nearest corner
+template <int JL>
 struct ScOvSolve {
   bool edge, dop;
   int spe, n, nkj, nx2, wb, c2, c3, i, pu, pi, oi;
@@ -123,10 +124,10 @@ struct ScOvSolve {
     ScShCode(t, n, nkj, nx2, wb, wb, d, m, k, j);
     // the table's foot first: its dependent loads (row, donors, their I) overlap the
     // geometry below (the same sum, bitwise)
-    constexpr bool jl = JL;
+    constexpr bool jl = (JL != 0);
     Real fo = jl ? 0.0 : ovk.Foot(t, m, i);
     ScOvGm g;
-    if (!ray.template Geo<JL>(d, m, k, j, i, g)) {return;}
+    if (!ray.template Geo<(JL != 0)>(d, m, k, j, i, g)) {return;}
     const ScSt4 st{g.k0, g.k0 + 1, g.j0, g.j0 + 1, g.uj, g.uk};
     // (a moving gas: each cell its own Gamma, ScLab; the 4 stencil cells' once)
     auto lnG = [&](const int q) {
@@ -190,7 +191,7 @@ struct ScOvSolve {
     if (jl) {
       jcot = ray.tg(m,k-wb,j-wb,1)/ray.tg(m,k-wb,j-wb,0);
       ray.jx.Mix(d, g.ir, jcot, g.ds, g.typ == 3, jCc, jsc, (g.typ == 1) ? i : -1, m);
-      if (ray.jx.gn) {   // (ray_jiang_lean_g: the gain at the nearest corner)
+      if constexpr (JL == 2) {   // (ray_jiang_lean_g: the gain at the nearest corner)
         const int kn = (g.uk < 0.5) ? st.k0 : st.k1, jn = (g.uj < 0.5) ? st.j0 : st.j1;
         const bool aq = (kn >= wb && kn < wb + vi.nx3 && jn >= wb && jn < wb + nx2);
         auto fqn = [&](const int q) -> Real {
@@ -418,15 +419,18 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe) {
     }
     Kokkos::deep_copy(vgd_cur, vgd_edn, 0);
   }
-  const ScOvSolve<false> s{edge, ScDop(), spe, n, nkj, nx2, wb, c2, c3, i,
+  const ScOvSolve<0> s{edge, ScDop(), spe, n, nkj, nx2, wb, c2, c3, i,
                     (iu % (2*kPl))*np, (i % (2*kPl))*np, (i % (2*kPl))*no, vgd_shl[pp],
                     vgd_edl, vgd_edn, T.p, T.o, OvRay(this, pmy_pack, inw), vgd_i, ScTd(),
                     vgd_ov->Get(pp), ScOvReader(), vgd_mrt.c, vgd_ov->sw, cln_walk};
   const int c0 = vgd_shlv[pp][lv], c1 = vgd_shlv[pp][lv+1];
-  if (vgd_jlx) {ScOvLaunch(ScOvSolve<true>{s.edge, s.dop, s.spe, s.n, s.nkj, s.nx2, s.wb,
+  if (vgd_jlx && (vgd_jlx_mu & 2)) {ScOvLaunch(ScOvSolve<2>{s.edge, s.dop, s.spe, s.n, s.nkj,
+      s.nx2, s.wb, s.c2, s.c3, s.i, s.pu, s.pi, s.oi, s.L, s.El, s.En, s.p, s.o, s.ray, s.vi,
+      s.tdk, s.ovk, s.rd, s.br, s.fsw, s.wk}, vgd_cur, c0, c1, (vgd_jlx_mu & 4) != 0);
+  } else if (vgd_jlx) {ScOvLaunch(ScOvSolve<1>{s.edge, s.dop, s.spe, s.n, s.nkj, s.nx2, s.wb,
       s.c2, s.c3, s.i, s.pu, s.pi, s.oi, s.L, s.El, s.En, s.p, s.o, s.ray, s.vi, s.tdk,
-      s.ovk, s.rd, s.br, s.fsw, s.wk}, vgd_cur, c0, c1, (vgd_jlx_mu & 4) != 0);}
-  else {ScOvLaunch(s, vgd_cur, c0, c1);}
+      s.ovk, s.rd, s.br, s.fsw, s.wk}, vgd_cur, c0, c1, (vgd_jlx_mu & 4) != 0);
+  } else {ScOvLaunch(s, vgd_cur, c0, c1);}
   return edge;
 }
 
