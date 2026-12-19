@@ -616,8 +616,9 @@ def x1(c, g='sp'):
     """bits' run with several MeshBlocks along x1 (layout_tile_x1 8 in every run; the
     sweep level by level, a level's first shell from its x1 ghost shell, ScX1Hand): one
     MeshBlock against 2 and 4 along x1 on one rank (x1_2, x1_4), 4 along x1 on 4 ranks
-    (ranks_x1) and 2 along x1 x 2 along x2 on 4 ranks (ranks_x1x2); the largest
-    difference of the last dumps; finite: no NaN."""
+    (ranks_x1), 2 along x1 x 2 along x2 on 4 ranks (ranks_x1x2) and 4 along x1 restarted
+    after 4 of 8 steps (restart_x1); the largest difference of the last dumps; finite: no
+    NaN.  With the books' keys (ray_book_local) the same for the books."""
     n, t = BITS_N[g], {'mesh/layout_tile_x1': 8}
     a = bits_run(c, g, 'one', t)
     out = {'finite': bool(np.all(np.isfinite(vett.last_bin(a, 'vet')['vet_e'])))}
@@ -627,6 +628,13 @@ def x1(c, g='sp'):
                       ('ranks_x1x2', {'meshblock/nx1': n//2, 'meshblock/nx2': n//2}, 4)):
         out[tag] = vett.compare_dirs(a, bits_run(c, g, tag, dict(t, **o), ranks=r),
                                      last_only=True)[1]
+    # 4 along x1: 4 + 4 steps with a restart against one MeshBlock's 8 (restart_x1)
+    d = bits_run(c, g, 'x1_4half', dict(t, **{'meshblock/nx1': n//4, 'time/nlim': 4,
+                                             'output9/file_type': 'rst',
+                                             'output9/dcycle': 4}))
+    r = c.run('', 'x1_4rst', {'time/nlim': 8, 'output9/dcycle': 1000},
+              restart=os.path.abspath(vett.glob_rst(d)[-1]))
+    out['restart_x1'] = vett.compare_dirs(a, r, last_only=True)[1]
     return out
 
 
