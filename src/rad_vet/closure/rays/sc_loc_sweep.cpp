@@ -112,6 +112,16 @@ ScLocGrid LocGrid(const int ord, const std::vector<double> &base) {
   return g;
 }
 
+// the shell kernel's gas: vgd_cs, or (ray_local_layout = k) its copy (m, v, i, j, k)
+struct ScCsL {
+  DvceArray5D<Real> a;
+  bool kf = false;
+  KOKKOS_INLINE_FUNCTION
+  Real operator()(const int m, const int v, const int k, const int j, const int i) const {
+    return kf ? a(m,v,i,j,k) : a(m,v,k,j,i);
+  }
+};
+
 // a reader's foot (ScLocSolve::Geom): chord type, upwind shell, the foot cell's offsets
 // from the reader and fractions, chord and own part, the line's angles at the foot
 struct ScLocG {
@@ -131,7 +141,7 @@ struct ScLocSolve {
   decltype(MeshBlock::mb_size) sz;
   ScLG lg;
   DvceArray2D<Real> x1v, x1f;
-  decltype(RadiationVet::vgd_cs) cs;
+  ScCsL cs;
   decltype(RadiationVet::vray_bf) bv;
   decltype(RadiationVet::vray_cnt) cnt;
   decltype(RadiationVet::vgd_x1f) xf;
@@ -258,6 +268,14 @@ struct ScLocSolve {
         for (int e = 0; e < 4; ++e) {
           const int kk = st4.K(e), jj = st4.J(e);
           const bool act = (kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2);
+          // (ray_local_layout = k: value (q, kk, jj) at b + kk + c3s (q + n jj))
+          if (vi.kf) {
+            const int64_t be = b + kk + static_cast<int64_t>(c3s)*n*jj;
+            iq[e] = g.At(al, ps, ino, [&](const int q) -> Real {
+              return act ? vi.d(be + static_cast<int64_t>(c3s)*q) : rd(m, q, kk, jj, iu);
+            });
+            continue;
+          }
           const int64_t be = b + static_cast<int64_t>(n)*(kk + static_cast<int64_t>(c3s)*jj);
           iq[e] = g.At(al, ps, ino, [&](const int q) -> Real {
             return act ? vi.d(be + q) : rd(m, q, kk, jj, iu);
@@ -344,6 +362,26 @@ void RadiationVet::ScSweepLoc() {
       tw_(m,k-wb,j-wb,3) = cos(ph);
     });
   }
+  if (vgd_loc_kf) {
+    // ray_local_layout = k: the kernel's gas phi-fastest, vgd_cs transposed (the same
+    // values; the closure and the face kernels keep reading vgd_cs)
+    const int nv = ScDop() ? vgd_cs.extent_int(1) : 2;
+    const int c3 = vgd_cs.extent_int(2), c2 = vgd_cs.extent_int(3);
+    const int c1 = vgd_cs.extent_int(4);
+    if (vgd_csk.extent_int(0) != nmb || vgd_csk.extent_int(1) != nv ||
+        vgd_csk.extent_int(2) != c1 || vgd_csk.extent_int(3) != c2 ||
+        vgd_csk.extent_int(4) != c3) {
+      vgd_csk = DvceArray5D<Real>(Kokkos::view_alloc("vet_loc_csk",
+                                  Kokkos::WithoutInitializing), nmb, nv, c1, c2, c3);
+    }
+    auto ck_ = vgd_csk;
+    auto cw_ = vgd_cs;
+    par_for("vet_loc_csk", vgd_cur, 0, nmb - 1, 0, nv - 1, 0, c1 - 1, 0, c2 - 1, 0,
+            c3 - 1,
+    KOKKOS_LAMBDA(const int m, const int v, const int i, const int j, const int k) {
+      ck_(m,v,i,j,k) = cw_(m,v,k,j,i);
+    });
+  }
   for (int pass = 0; pass < 2; ++pass) {
     const bool inw = (pass == 0);
     for (int q = 0; q < n1 - lcut; ++q) {
@@ -407,7 +445,8 @@ void RadiationVet::ScLocShell(const bool inw, const int i, const int l) {
   s.lg = vgd_lg;
   s.x1v = pmy_pack->pcoord->x1v;
   s.x1f = pmy_pack->pcoord->xx1f;
-  s.cs = vgd_cs;
+  s.cs.kf = vgd_loc_kf;
+  s.cs.a = vgd_loc_kf ? vgd_csk : vgd_cs;
   s.bv = vray_bf;
   s.cnt = vray_cnt;
   s.xf = vgd_x1f;

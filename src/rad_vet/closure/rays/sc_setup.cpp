@@ -1259,6 +1259,7 @@ void RadiationVet::ScRagAlloc(ScRag &a) {
   a.nx3 = indcs.nx3;
   a.w = vgd_w;
   a.c1 = c1;
+  a.kf = vgd_loc && vgd_loc_kf;   // (ray_local_layout = k: the slabs phi-fastest)
   RV_REALLOC(a.off, a.nmb, c1);
   RV_REALLOC(a.wi, c1);
   RV_REALLOC(a.sb, a.nmb, 4);
