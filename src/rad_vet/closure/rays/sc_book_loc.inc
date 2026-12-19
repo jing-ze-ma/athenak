@@ -167,7 +167,13 @@ struct ScBkLocR {
   Kokkos::View<Real[10], DevMemSpace> dv;
 
   KOKKOS_INLINE_FUNCTION
-  void operator()(const int c) const {
+  void operator()(const int c) const {Go<false>(c);}
+
+  // FEET (ray_book_local_split's feet kernel, ScBkLocFeet): the walk and the step not
+  // compiled at all (a kernel without the walker's registers and stack)
+  template <bool FEET>
+  KOKKOS_INLINE_FUNCTION
+  void Go(const int c) const {
     const int wb = s.wb, nx2 = s.nx2, nx3 = s.nx3, nd = s.nd, c2 = s.c2, c3 = s.c3;
     // (recording: one column, k = wb)
     const bool trec = (tmode == 1 || tmode == 2);
@@ -353,6 +359,10 @@ struct ScBkLocR {
         gst(te) = su | ((kk - k + 512) << 2) | ((jj - j + 512) << 12) | (inb ? (1 << 22) : 0) |
                   (1 << 23);
       }
+      if constexpr (FEET) {
+        fa(te*nx3 + k - wb) = a;
+        return wpt*a;
+      } else {
       if (tmode == 4) {
         fa(te*nx3 + k - wb) = a;
         return wpt*a;
@@ -380,6 +390,7 @@ struct ScBkLocR {
       }
       if (!ok || ii != i || kk != k || jj != j) {Kokkos::atomic_add(&wf(), 1);}
       return wpt*a;
+      }
     };
     Real atot = part(G[0], W[0], D[0][0], D[0][1], D[0][2], tm[0], true);
     if (npt == 2) {atot += part(G[1], W[1], D[1][0], D[1][1], D[1][2], tm[1], false);}
@@ -388,6 +399,7 @@ struct ScBkLocR {
       gdst(tr) = dst;
       gnp(tr) = npt;
     }
+    if constexpr (FEET) {return;} else {
     if (unit || tmode == 4) {return;}
     // the time step at the centre, with the books' chi and S of the reader's cell
     Real gx, gy, gz;
@@ -401,7 +413,14 @@ struct ScBkLocR {
       Kokkos::atomic_max(&dv(9), atot);
     }
     s.vi(m,d,k,j,i) = s.tdk.Step(ScPos(atot), chi/r, dst, sc, m, d, k, j, i);
+    }
   }
+};
+
+//! ray_book_local_split's feet kernel: ScBkLocR without the walk
+struct ScBkLocFeet {
+  ScBkLocR r;
+  KOKKOS_INLINE_FUNCTION void operator()(const int c) const {r.template Go<true>(c);}
 };
 
 //! ray_book_local_split: the walk kernel.  After the feet kernel (ScBkLocR tmode 4: the
@@ -1008,7 +1027,7 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
       }
       R.fa = vgd_bkfa;
       R.tmode = 4;
-      BkLFor("vet_bkl_feet", vgd_cur, nt, vgd_bklb, R);
+      BkLFor("vet_bkl_feet", vgd_cur, nt, vgd_bklb, ScBkLocFeet{R});
       const ScBkLGeoT &gt = vgd_bkgeo[q];
       ScBkLocW W;
       W.g = ScBkLGeoV{R.s.x1v, R.s.x1f, R.s.sz, R.s.lg, R.s.is, R.s.ie, R.s.lcb, R.s.wb,

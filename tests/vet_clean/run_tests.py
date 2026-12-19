@@ -4087,12 +4087,14 @@ def t_star_book_prod(c):
     r = star_run(c, 'restart', {'time/nlim': 4, 'output9/dcycle': 1000},
                  restart=os.path.abspath(vett.glob_rst(h)[-1]))
     e = vett.last_bin(a, 'vet')['vet_e']
-    lo, hi = 1.0, 1.0
+    lo, hi = 1.0e30, -1.0e30
     for d in (a, b, h):
         m = re.findall(r'ray_book_local: the rays fill (\S+) to (\S+) of',
                        open(os.path.join(d, 'run.log')).read())
         for x, y in m:
             lo, hi = min(lo, float(x)), max(hi, float(y))
+    if hi < lo:   # (the books off: no fill line)
+        lo, hi = 1.0, 1.0
     return {'finite': bool(np.all(np.isfinite(e))), 'fill_lo': lo, 'fill_hi': hi,
             'ranks': vett.compare_dirs(a, b)[1],
             'restart': vett.compare_dirs(a, r, last_only=True)[1]}
