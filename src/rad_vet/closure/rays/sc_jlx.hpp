@@ -36,7 +36,9 @@ struct ScJlx {
   // map sends below the ring (into ring r + 1's psi cells, ow; the rings further down
   // folded into r + 1), replacing Jiang's a_mu Lr; < 0: no image (a turning ring), a_mu Lr
   bool mr = false;
-  DvceArray2D<Real> cm;
+  DvceArray2D<Real> cm;      // (rows lv ni + i: x1 level lv's shell i, ScLocMuTable's)
+  int ni = 0, nl = 1;
+  DvceArray1D<int> xf;       // (vgd_x1f: the block's level in bits 3..)
 
   // a reader's Cartesian direction at band cell (m, k, j)
   KOKKOS_INLINE_FUNCTION
@@ -59,8 +61,8 @@ struct ScJlx {
   // cell, chord ds, trn (typ 3: no mu term, mirrors read)
   KOKKOS_INLINE_FUNCTION
   void Mix(const int d, const Real ir, const Real cot, const Real ds, const bool trn,
-           Real &Cc, Real &sc, const int i = -1) const {
-    const Real Cm = Cmu(d, i, trn);
+           Real &Cc, Real &sc, const int i = -1, const int m = 0) const {
+    const Real Cm = Cmu(d, i, m, trn);
     const Real Cx = (Cm >= 0.0) ? (Cm + rec.Loss(d, rg(d), ir, cot, false)*ds)
                                 : rec.Loss(d, rg(d), ir, cot, !trn)*ds;
     Cc = fmin(Cx, 1.0);
@@ -68,8 +70,9 @@ struct ScJlx {
   }
   // (the exact map's share, or -1: Jiang's rate)
   KOKKOS_INLINE_FUNCTION
-  Real Cmu(const int d, const int i, const bool trn) const {
-    return (mr && !trn && i >= 0) ? cm(i, rg(d)) : -1.0;
+  Real Cmu(const int d, const int i, const int m, const bool trn) const {
+    if (!(mr && !trn && i >= 0)) {return -1.0;}
+    return cm(((nl > 1) ? (xf(m) >> 3)*ni : 0) + i, rg(d));
   }
 
   // the mixed foot light at one place from that place's values fq(q) (q: the index read,
@@ -77,9 +80,10 @@ struct ScJlx {
   template <class FQ>
   KOKKOS_INLINE_FUNCTION
   Real At(const int d, const Real ir, const Real cot, const Real ds, const bool trn,
-          const Real Cc, const Real sc, const FQ &fq, const int i = -1) const {
+          const Real Cc, const Real sc, const FQ &fq, const int i = -1,
+          const int m = 0) const {
     const int dr = trn ? mi(d) : d;
-    const Real Cm = Cmu(d, i, trn);
+    const Real Cm = Cmu(d, i, m, trn);
     if (Cm >= 0.0) {   // (ray_jiang_lean_mu 1: the mu part by the map's share)
       Real ib = 0.0;
       for (int e = 0; e < 4; ++e) {

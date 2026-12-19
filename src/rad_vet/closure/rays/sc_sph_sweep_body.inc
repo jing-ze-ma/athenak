@@ -234,7 +234,7 @@
               jcot = ct/st;
               const Real muf = (nx*xu + ny*yu + nz*zu)/ru;
               jir = ScJlx::ChordLr(r, mr, cx1v(m,iu), muf)/fmax(ds, 1.0e-300);
-              jx_.Mix(d, jir, jcot, ds, jtr, jCc, jsc, (typ == 1) ? i : -1);
+              jx_.Mix(d, jir, jcot, ds, jtr, jCc, jsc, (typ == 1) ? i : -1, m);
             }
 #endif
             const Real fj = fjg - sj_, fk = fkg - sk_;
@@ -292,7 +292,7 @@
               return jx_.At(d, jir, jcot, ds, jtr, jCc, jsc, [&](const int q) -> Real {
                 return aq ? vix.d(ub + q + static_cast<int64_t>(vix.n)*(kk + uc3*jj))
                           : rdq(kk,jj,iu,q);
-              }, (typ == 1) ? i : -1);
+              }, (typ == 1) ? i : -1, m);
             };
 #endif
 #if VET_VGD_SWEEP_SLAB || VET_VGD_SHELL_PREFETCH != 1

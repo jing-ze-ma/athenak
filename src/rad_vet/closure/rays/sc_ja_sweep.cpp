@@ -724,6 +724,9 @@ ScJlx ScJlxMake(RadiationVet *pr) {
     }
     x.mr = true;
     x.cm = pr->vgd_jlx_cm;
+    x.nl = std::max(pr->vgd_nb1, 1);
+    x.ni = pr->vgd_jlx_cm.extent_int(0)/x.nl;   // (ScLocMuTable: nl levels of ni rows)
+    x.xf = pr->vgd_x1f;
   }
   return x;
 }
