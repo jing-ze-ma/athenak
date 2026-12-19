@@ -358,6 +358,65 @@ struct ScJaSolve {
     X(3,c) = 1.0/r;
   }
 
+  // the first outward shell's reader from the inner face (or the cut): the face light,
+  // its segment, Qf from the neighbours' face light (Body's typ 2; out of line)
+  template <bool FL_, bool XP, bool LIN>
+  __attribute__((noinline)) KOKKOS_FUNCTION
+  void Face(const int d, const int rr, const int m, const int k, const int j, const int i,
+            const ScSt4 &st4, const Real mu, const Real r, const Real p2, const Real ch0,
+            const Real ce, const Real se, const Real ds, const Real ir, const Real cot,
+            const Real Cc, const Real sc, const Real nx, const Real ny, const Real nz,
+            Real &iv, Real &tau, Real &qf) const {
+    const Real amu_ = fabs(mu);
+    ScLabMemo lab;
+    auto fC = [&](const int v, const int kk, const int jj, const int ii) -> Real {
+      return lab(cs, dop, v, m, kk, jj, ii, nx, ny, nz);
+    };
+    // the inner face: emission, or the diffusion intensity at the face's mu (line:
+    // from the impact parameter, as today; rhumb: mu kept)
+    const Real mus = FL_ ? -1.0 : amu_;
+    Real ifc = 0.0;
+    ScInnerFace(st4, fC, i, emi, iemit, x1f(m,i), x1v(m,i), x1v(m,i+1), p2, ce, ds,
+                se, mus, 0.0, &ifc, emi ? nullptr : &cnt(3));
+    // the face light of each neighbour at its own mu; an inward neighbour, or one that
+    // does not reach the face: its own shell's light at the foot, final after the
+    // inward pass (a turned outward one its mirror, as the turned rays read)
+    const Real rfi = x1f(m,i);
+    int c3o;
+    const int64_t bo = vi.Base(m, i, c3o);
+    auto fnb = [&](const int q) -> Real {
+      const Real mq = dir(q,0);
+      if (mq == mu) {return ifc;}
+      const Real p2q = r*r*(1.0 - mq*mq);
+      if (!(mq > 0.0) || (FL_ && p2q > rfi*rfi)) {
+        const int qq = (mq > 0.0) ? ScJaRec::Mirror(q, off) : q;
+        return st4.Interp([&](const int kk, const int jj) -> Real {
+          const bool act = (kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2);
+          return act ? vi.d(bo + qq + static_cast<int64_t>(n)*(kk + static_cast<int64_t>(c3o)*jj))
+                     : Bnd(m, qq, kk, jj, i);
+        });
+      }
+      Real iq = 0.0;
+      ScInnerFace(st4, fC, i, emi, iemit, rfi, x1v(m,i), x1v(m,i+1), p2q, ce, ds, se,
+                  FL_ ? -1.0 : mq, 0.0, &iq, nullptr);
+      return iq;
+    };
+    const Real ifx = XP ? ((1.0 - Cc)*ifc + sc*ds*rec.Gain(d, rr, ir, cot, fnb)) : ifc;
+    // (the segment from the face light: ScInnerFace's, with the face S taken as the
+    // cell's S is, times chi/(chi + A), so that the angular gain closes it)
+    {
+      const Real cf = (x1v(m,i) - x1f(m,i))/(x1v(m,i+1) - x1v(m,i));
+      const Real qv = st4.Interp([&](const int kk, const int jj) {
+        return fmax((1.0 + cf)*exp(fC(1,kk,jj,i)) - cf*exp(fC(1,kk,jj,i+1)), 1.0e-300);
+      });
+      Real ex0, w00, wu0;
+      VetSegW(ce*ds, ex0, w00, wu0);
+      iv = ifx*ex0 + wu0*qv*(ch0/ce) + w00*se;
+    }
+    tau = ce*ds;
+    if (LIN) {qf = rec.Gain(d, rr, ir, cot, fnb);}
+  }
+
   template <int FT, bool XP, bool LIN>
   KOKKOS_INLINE_FUNCTION
   void Body(const int d, const int j, const int k, const int m, const int i, const int l,
@@ -447,50 +506,9 @@ struct ScJaSolve {
         const Real a = log1p(A*exp(-lc0));
         return (v == 0) ? (lc0 + a) : (fC(1, kk, jj, ii) - a);
       };
-      if (typ == 2) {
-        // the inner face: emission, or the diffusion intensity at the face's mu (line:
-        // from the impact parameter, as today; rhumb: mu kept)
-        const Real mus = FL_ ? -1.0 : amu_;
-        Real ifc = 0.0;
-        ScInnerFace(st4, fC, i, emi, iemit, x1f(m,i), x1v(m,i), x1v(m,i+1), p2, ce, ds,
-                    se, mus, 0.0, &ifc, emi ? nullptr : &cnt(3));
-        // the face light of each neighbour at its own mu; an inward neighbour, or one that
-        // does not reach the face: its own shell's light at the foot, final after the
-        // inward pass (a turned outward one its mirror, as the turned rays read)
-        const Real rfi = x1f(m,i);
-        int c3o;
-        const int64_t bo = vi.Base(m, i, c3o);
-        auto fnb = [&](const int q) -> Real {
-          const Real mq = dir(q,0);
-          if (mq == mu) {return ifc;}
-          const Real p2q = r*r*(1.0 - mq*mq);
-          if (!(mq > 0.0) || (FL_ && p2q > rfi*rfi)) {
-            const int qq = (mq > 0.0) ? ScJaRec::Mirror(q, off) : q;
-            return st4.Interp([&](const int kk, const int jj) -> Real {
-              const bool act = (kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2);
-              return act ? vi.d(bo + qq + static_cast<int64_t>(n)*(kk + static_cast<int64_t>(c3o)*jj))
-                         : Bnd(m, qq, kk, jj, i);
-            });
-          }
-          Real iq = 0.0;
-          ScInnerFace(st4, fC, i, emi, iemit, rfi, x1v(m,i), x1v(m,i+1), p2q, ce, ds, se,
-                      FL_ ? -1.0 : mq, 0.0, &iq, nullptr);
-          return iq;
-        };
-        const Real ifx = XP ? ((1.0 - Cc)*ifc + sc*ds*rec.Gain(d, rr, ir, cot, fnb)) : ifc;
-        // (the segment from the face light: ScInnerFace's, with the face S taken as the
-        // cell's S is, times chi/(chi + A), so that the angular gain closes it)
-        {
-          const Real cf = (x1v(m,i) - x1f(m,i))/(x1v(m,i+1) - x1v(m,i));
-          const Real qv = st4.Interp([&](const int kk, const int jj) {
-            return fmax((1.0 + cf)*exp(fC(1,kk,jj,i)) - cf*exp(fC(1,kk,jj,i+1)), 1.0e-300);
-          });
-          Real ex0, w00, wu0;
-          VetSegW(ce*ds, ex0, w00, wu0);
-          iv = ifx*ex0 + wu0*qv*(ch0/ce) + w00*se;
-        }
-        tau = ce*ds;
-        if (LIN) {qf = rec.Gain(d, rr, ir, cot, fnb);}
+      if (typ == 2) {   // (the first outward shell: out of line, a rare path)
+        Face<FL_, XP, LIN>(d, rr, m, k, j, i, st4, mu, r, p2, ch0, ce, se, ds, ir, cot, Cc, sc,
+                           nx, ny, nz, iv, tau, qf);
       } else {
         int c3s;
         const int64_t b = vi.Base(m, iu, c3s);
@@ -788,6 +806,9 @@ void RadiationVet::ScJaShell(const bool inw, const int i, const int l, const int
   s.xf = vgd_x1f;
   s.vi = vgd_i;
   s.tdk = ScTd();
+  if (s.fc && s.tdk.q != 0.0 && !s.tdk.a.is_allocated()) {
+    ScFatal("ray_jiang_foot = cell needs I^n on the device (rays_td_old = device)");
+  }
   s.rd = ScOvReader();
   s.rec = ScJaRec{1, vgd_ja_amu, vgd_ja_g, vgd_ja_ow, vgd_ja_up, vgd_ja_oi};
   s.X = vgd_ja_x;
