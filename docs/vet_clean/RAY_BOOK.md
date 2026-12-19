@@ -57,6 +57,7 @@ so that given and taken light meet in the same cell. The readers' stems walk.
 - D, K+-, H and C1 from the light at the centres, over its own J.
 - The face sums of the momentum rows (`RayFaceSums`) as before.
 - `ray_book_rest`: half ranges above 1 are held to 1 and the rest is a known flux.
+- `ray_book_face_stress` (default off, NOT for use): the face momentum flux from the books instead of `RayFaceSums`; accuracy fails uniform_F (geo_exact_sp 0.059 against 0.0089) until face coverage is exact (afb9's exact-crossing walk). Only with books in every shell (no live `ray_book_hybrid` switch).
 
 ## 5. Next: several MeshBlocks along x1 and 2:1 layers (bsg) - design, not built
 
