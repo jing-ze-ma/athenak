@@ -409,6 +409,13 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // C1 in log10(J/(ray_min E)) over [-1, 1]: no cell flips between the rays' closure
     // and the fill's from pass to pass); 0: the rays' closure wherever J > 0
     cln_raymin = pin->GetOrAddReal("rad_vet","closure_ray_min",1.0e-3);
+    // cell_hole_fill (read only when named, false = off): at a face beside a ray hole
+    // (the rays' J at most closure_ray_min E / 10, the closure all fill) the hole's side
+    // keeps its filled half range instead of the rays' face flux over closure_ray_min E
+    // (which -> 0 with J: E entered a hole and never left, piling 1.4-4 x the rays' J)
+    if (pin->DoesParameterExist("rad_vet","cell_hole_fill")) {
+      cln_hfill = pin->GetBoolean("rad_vet","cell_hole_fill");
+    }
     // cubed sphere: the gas phi momentum takes the faces' absorption as its r and theta;
     // the L_z it does not take is booked as the radiation's (LzBook)
     if (pmy_pack->pmesh->use_cubed_sphere) cln_lza = 2;
