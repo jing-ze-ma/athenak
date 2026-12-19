@@ -203,7 +203,8 @@ struct ScOvSolve {
           const bool a2 = (kk >= wb && kk < wb + vi.nx3 && jj >= wb && jj < wb + nx2);
           return a2 ? vi.d(bj + dr + static_cast<int64_t>(vi.n)*(kk + static_cast<int64_t>(c3j)*jj))
                     : rd(m, dr, kk, jj, g.iu);
-        }) + ray.jx.G(d, g.ir, jcot, g.ds, g.typ == 3, jsc, fqn, (g.typ == 1) ? i : -1, m);
+        }) + ray.jx.G(d, g.ir, jcot, g.ds, g.typ == 3, jsc, fqn, (g.typ == 1) ? i : -1, m,
+                      jCc);   // (jCc: ray_jiang_lean_limb's own-part change, at this corner)
       } else {
         fo = st.Interp(fIm);
       }

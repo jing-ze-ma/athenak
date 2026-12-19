@@ -729,6 +729,23 @@ ScJlx ScJlxMake(RadiationVet *pr) {
     x.ni = pr->vgd_jlx_cm.extent_int(0)/x.nl;   // (ScLocMuTable: nl levels of ni rows)
     x.xf = pr->vgd_x1f;
   }
+  if ((pr->vgd_jlx_mu & 8) && (pr->vgd_jlx_mu & 1)) {   // (ray_jiang_lean_limb)
+    // the rings' mu cell edges from the set's weights (a ring's cell width 2 sum w), the
+    // cell radii, the core radius
+    auto dh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pr->vgd_dir);
+    auto rh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pr->vgd_ja_rg);
+    double wr[17] = {0.0};
+    for (int d = 0; d < dh.extent_int(0); ++d) {wr[rh(d)] += dh(d,3);}
+    double e = 1.0;
+    for (int q = 0; q < 17; ++q) {
+      x.eg[q] = static_cast<Real>(e);
+      if (q < 16) {e -= 2.0*wr[q];}
+    }
+    x.eg[16] = -1.0;
+    x.lb = true;
+    x.x1v = pr->pmy_pack->pcoord->x1v;
+    x.rc = pr->pmy_pack->pmesh->mesh_size.x1min;
+  }
   return x;
 }
 

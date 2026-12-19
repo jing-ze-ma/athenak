@@ -672,7 +672,7 @@
         // part's |mu|-weighted centre mu (ScJaConeSplit, ray_local's 33fd97e95), not the
         // node's side alone (a staircase in J of up to a ring's weight)
         ScJaCone cs2{false, 1.0, 0.0, 0.0};
-        if (jx_.on && !inw && l == lcb && (x1f_(m) & 1)) {
+        if (jx_.lb && !inw && l == lcb && (x1f_(m) & 1)) {   // (ray_jiang_lean_limb)
           const int rr = jx_.rg(d);
           Real wa = 0.0, wr = 0.0;
           for (int q = 0; q < n; ++q) {

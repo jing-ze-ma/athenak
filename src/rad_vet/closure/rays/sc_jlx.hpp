@@ -19,11 +19,65 @@
 
 #include <cmath>
 
+#include <Kokkos_Core.hpp>
+
 #include "athena.hpp"
 #include "rad_vet/closure/rays/sc_local.hpp"
 #include "rad_vet/closure/rays/sc_jang.hpp"
 
 namespace radvet {
+
+// the limb-ring profile out of line (CUDA: no registers in the lean kernels' common path)
+#if defined(__CUDACC__)
+#define SC_JLX_NOINLINE __noinline__
+#else
+#define SC_JLX_NOINLINE __attribute__((noinline))
+#endif
+
+// ray_jiang_lean_limb: the reader ring rr's own part and ring rr+1's part as sub-interval
+// means of a two-level profile in the foot ring that straddles the core's limb mu_c
+// (dark below, lit above, the ring's |mu| dmu mean kept); ik, ib: ring rr's and rr+1's
+// values at the foot; r, ru: the reader's and the foot's radii; rc: the core radius;
+// eg: the rings' mu cell edges (eg[q] the top of ring q).  Returns false (own, low
+// untouched) where neither ring straddles mu_c
+SC_JLX_NOINLINE KOKKOS_FUNCTION
+inline bool ScJlxEdge(const int rr, const Real r, const Real ru, const Real rc,
+                      const Kokkos::Array<Real, 17> &eg, const Real ik, const Real ib,
+                      Real &own, Real &low) {
+  if (rr > 7) {return false;}
+  const Real qc = rc/ru, mc = sqrt(fmax(1.0 - qc*qc, 0.0));
+  const Real b = eg[rr], a = eg[rr + 1], a1 = eg[rr + 2];
+  const bool sk = (a < mc && mc < b), sk1 = (rr < 7 && a1 < mc && mc < a);
+  if (!sk && !sk1) {return false;}
+  auto fm = [](const Real x) {return 0.5*x*fabs(x);};          // (int |mu| dmu)
+  const Real s2 = (r/ru)*(r/ru);
+  auto back = [&](const Real x) {return sqrt(fmax(1.0 - s2*(1.0 - x*x), 0.0));};
+  // (the |mu| dmu mean over [lo, hi] of a ring lit (il) above mc, dark (id) below)
+  auto part = [&](const Real il, const Real id, const Real lo, const Real hi) {
+    const Real ml = fmax(fm(hi) - fm(fmax(lo, mc)), 0.0);
+    const Real md = fmax(fm(fmin(hi, mc)) - fm(lo), 0.0);
+    return (ml + md > 0.0) ? (il*ml + id*md)/(ml + md) : il;
+  };
+  if (sk) {   // ring rr straddles: its bottom part [a, image of b]
+    const Real fl = (fm(b) - fm(mc))/(fm(b) - fm(a));
+    const Real id = fmin(ib, ik), il = id + (ik - id)/fl;
+    own = part(il, id, a, fmax(fmin(back(b), b), a));
+  }
+  if (sk1) {   // ring rr+1 straddles: its top slice [image of a, a]
+    const Real fl = (fm(a) - fm(mc))/(fm(a) - fm(a1));
+    Real il = ik, id = (ib - fl*il)/(1.0 - fl);
+    if (id < 0.0) {il = ib/fl; id = 0.0;}
+    if (il < ib) {il = ib; id = ib;}
+    const Real ap = back(a);
+    if (ap >= a1) {
+      low = part(il, id, ap, a);
+    } else {   // (the image reaches below ring rr+1: that part at the dark level)
+      const Real mi = fm(a) - fm(a1), mo = fm(a1) - fm(ap);
+      low = (part(il, id, a1, a)*mi + id*mo)/(mi + mo);
+    }
+  }
+  return true;
+}
 
 struct ScJlx {
   bool on = false;
@@ -83,7 +137,7 @@ struct ScJlx {
           const Real Cc, const Real sc, const FQ &fq, const int i = -1,
           const int m = 0) const {
     const int dr = trn ? mi(d) : d;
-    return (1.0 - Cc)*fq(dr) + G(d, ir, cot, ds, trn, sc, fq, i, m);
+    return (1.0 - Cc)*fq(dr) + G(d, ir, cot, ds, trn, sc, fq, i, m, Cc);
   }
   // At's gain part alone: sc (cmu Ibar + ds psi gain) from fq, one loop for either mu
   // rule: cmu = Cm (ray_jiang_lean_mu 1: the map's share) or Jiang's ds a_mu Lr/ds; a
@@ -91,7 +145,8 @@ struct ScJlx {
   template <class FQ>
   KOKKOS_INLINE_FUNCTION
   Real G(const int d, const Real ir, const Real cot, const Real ds, const bool trn,
-         const Real sc, const FQ &fq, const int i = -1, const int m = 0) const {
+         const Real sc, const FQ &fq, const int i = -1, const int m = 0,
+         const Real Cc = 1.0) const {
     const Real Cm = Cmu(d, i, m, trn);
     const Real cmu = trn ? 0.0 : ((Cm >= 0.0) ? Cm : ds*rec.amu(rg(d))*ir);
     Real ib = 0.0;
@@ -102,11 +157,26 @@ struct ScJlx {
     }
     const int s = ScJaRec::S(cot), u = rec.up(s,d);
     const Real ip = (u >= 0) ? fq(trn ? mi(u) : u) : 0.0;
+    // (ray_jiang_lean_limb: the limb ring's parts as two levels; the own part's change
+    // enters with At's weight 1 - Cc)
+    if (lb && Cm >= 0.0 && i >= 1) {
+      const Real ik = fq(d);
+      Real own = ik, low = ib;
+      if (ScJlxEdge(rg(d), x1v(m,i), x1v(m,i-1), rc, eg, ik, ib, own, low)) {
+        return sc*(cmu*low + ds*(rec.g(s,d)*fabs(cot)*ip)*ir) + (1.0 - Cc)*(own - ik);
+      }
+    }
     return sc*(cmu*ib + ds*(rec.g(s,d)*fabs(cot)*ip)*ir);
   }
   // ray_jiang_lean_g (bit 2 of vgd_jlx_mu): the gain read at the foot's nearest corner
   // only (the light of index d still bilinear)
   bool gn = false;
+  // ray_jiang_lean_limb (bit 8): the core's limb as a known edge (ScJlxEdge): the rings'
+  // mu cell edges, the cell radii, the core radius (the mesh's x1min)
+  bool lb = false;
+  Kokkos::Array<Real, 17> eg;
+  DvceArray2D<Real> x1v;
+  Real rc = 0.0;
 };
 
 class RadiationVet;
