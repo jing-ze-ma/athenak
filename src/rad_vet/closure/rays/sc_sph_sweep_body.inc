@@ -234,7 +234,7 @@
               jcot = ct/st;
               const Real muf = (nx*xu + ny*yu + nz*zu)/ru;
               jir = ScJlx::ChordLr(r, mr, cx1v(m,iu), muf)/fmax(ds, 1.0e-300);
-              jx_.Mix(d, jir, jcot, ds, jtr, jCc, jsc);
+              jx_.Mix(d, jir, jcot, ds, jtr, jCc, jsc, (typ == 1) ? i : -1);
             }
 #endif
             const Real fj = fjg - sj_, fk = fkg - sk_;
@@ -292,7 +292,7 @@
               return jx_.At(d, jir, jcot, ds, jtr, jCc, jsc, [&](const int q) -> Real {
                 return aq ? vix.d(ub + q + static_cast<int64_t>(vix.n)*(kk + uc3*jj))
                           : rdq(kk,jj,iu,q);
-              });
+              }, (typ == 1) ? i : -1);
             };
 #endif
 #if VET_VGD_SWEEP_SLAB || VET_VGD_SHELL_PREFETCH != 1
@@ -491,7 +491,7 @@
 #if !VET_VGD_SWEEP_SLAB
               // ray_foot = overlap: the table's foot; the corners only for the jump's
               // slope (thicker, hotter upwind cell) and the corner rule at an edge
-              const bool ovf = ovt_ && (inw || l > lcb);
+              const bool ovf = ovt_ && !jx_.on && (inw || l > lcb);   // (ray_jiang_lean: no table)
               const bool crn = !ovf || vim == 2 ||
                                (spe >= 3 && chu*(ds - dso) > ch0*dso && su > s0) ||
                                ScEdgeShare(st4, fC, iu) > 0.0;

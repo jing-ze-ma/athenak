@@ -706,6 +706,25 @@ ScJlx ScJlxMake(RadiationVet *pr) {
   x.mi = pr->vgd_ja_mi;
   x.dir = pr->vgd_dir;
   x.tg = pr->vgd_trig;
+  if (pr->vgd_jlx_mu == 1) {   // (the exact map's shares, once)
+    if (pr->vgd_jlx_cm.extent_int(0) == 0) {
+      pr->ScLocMuTable();
+      auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pr->vgd_loc_mt);
+      const int nr = h.extent_int(0), kR = h.extent_int(1);
+      pr->vgd_jlx_cm = DvceArray2D<Real>("vet_jlx_cm", nr, kR);
+      auto c = Kokkos::create_mirror_view(pr->vgd_jlx_cm);
+      for (int i = 0; i < nr; ++i) {
+        for (int r = 0; r < kR; ++r) {
+          Real ws = 0.0;
+          for (int q = 0; q < kR; ++q) {ws += h(i,r,q);}
+          c(i,r) = (ws > 0.0) ? (1.0 - h(i,r,r)/ws) : -1.0;
+        }
+      }
+      Kokkos::deep_copy(pr->vgd_jlx_cm, c);
+    }
+    x.mr = true;
+    x.cm = pr->vgd_jlx_cm;
+  }
   return x;
 }
 

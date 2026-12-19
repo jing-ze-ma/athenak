@@ -177,11 +177,11 @@ struct ScOvSolve {
       return ray.jx.At(d, g.ir, jcot, g.ds, g.typ == 3, jCc, jsc, [&](const int q) -> Real {
         return aq ? vi.d(bj + q + static_cast<int64_t>(vi.n)*(kk + static_cast<int64_t>(c3j)*jj))
                   : rd(m, q, kk, jj, g.iu);
-      });
+      }, (g.typ == 1) ? i : -1);
     };
     if (jl) {
       jcot = ray.tg(m,k-wb,j-wb,1)/ray.tg(m,k-wb,j-wb,0);
-      ray.jx.Mix(d, g.ir, jcot, g.ds, g.typ == 3, jCc, jsc);
+      ray.jx.Mix(d, g.ir, jcot, g.ds, g.typ == 3, jCc, jsc, (g.typ == 1) ? i : -1);
       fo = st.Interp(fIm);
       ivg = fo;
     } else if (chu*(g.ds - g.dso) > ch0*g.dso && su > s0) {

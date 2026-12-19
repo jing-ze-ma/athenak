@@ -32,6 +32,11 @@ struct ScJlx {
   DvceArray1D<int> rg, mi;     // (d): its ring; its mirror (ring 15 - r, the same node)
   DvceArray2D<Real> dir;       // (vgd_dir: local mu, mt, mp, w)
   DvceArray4D<Real> tg;        // (vgd_trig (m, k - wb, j - wb, {st, ct, sp, cp}))
+  // ray_jiang_lean_mu 1: cm(i, ring) the share of the ring's mu cell that the exact vacuum
+  // map sends below the ring (into ring r + 1's psi cells, ow; the rings further down
+  // folded into r + 1), replacing Jiang's a_mu Lr; < 0: no image (a turning ring), a_mu Lr
+  bool mr = false;
+  DvceArray2D<Real> cm;
 
   // a reader's Cartesian direction at band cell (m, k, j)
   KOKKOS_INLINE_FUNCTION
@@ -54,10 +59,17 @@ struct ScJlx {
   // cell, chord ds, trn (typ 3: no mu term, mirrors read)
   KOKKOS_INLINE_FUNCTION
   void Mix(const int d, const Real ir, const Real cot, const Real ds, const bool trn,
-           Real &Cc, Real &sc) const {
-    const Real Cx = rec.Loss(d, rg(d), ir, cot, !trn)*ds;
+           Real &Cc, Real &sc, const int i = -1) const {
+    const Real Cm = Cmu(d, i, trn);
+    const Real Cx = (Cm >= 0.0) ? (Cm + rec.Loss(d, rg(d), ir, cot, false)*ds)
+                                : rec.Loss(d, rg(d), ir, cot, !trn)*ds;
     Cc = fmin(Cx, 1.0);
     sc = (Cx > 1.0) ? 1.0/Cx : 1.0;
+  }
+  // (the exact map's share, or -1: Jiang's rate)
+  KOKKOS_INLINE_FUNCTION
+  Real Cmu(const int d, const int i, const bool trn) const {
+    return (mr && !trn && i >= 0) ? cm(i, rg(d)) : -1.0;
   }
 
   // the mixed foot light at one place from that place's values fq(q) (q: the index read,
@@ -65,8 +77,18 @@ struct ScJlx {
   template <class FQ>
   KOKKOS_INLINE_FUNCTION
   Real At(const int d, const Real ir, const Real cot, const Real ds, const bool trn,
-          const Real Cc, const Real sc, const FQ &fq) const {
+          const Real Cc, const Real sc, const FQ &fq, const int i = -1) const {
     const int dr = trn ? mi(d) : d;
+    const Real Cm = Cmu(d, i, trn);
+    if (Cm >= 0.0) {   // (ray_jiang_lean_mu 1: the mu part by the map's share)
+      Real ib = 0.0;
+      for (int e = 0; e < 4; ++e) {
+        const int q = rec.oi(d,e);
+        if (q < 0) {break;}
+        ib += rec.ow(d,e)*fq(q);
+      }
+      return (1.0 - Cc)*fq(d) + sc*(Cm*ib + ds*rec.Gain(d, rg(d), ir, cot, fq, false));
+    }
     return (1.0 - Cc)*fq(dr) + sc*ds*rec.Gain(d, rg(d), ir, cot,
         [&](const int q) -> Real {return fq(trn ? mi(q) : q);}, !trn);
   }
