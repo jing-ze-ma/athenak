@@ -2143,6 +2143,16 @@
    "ranks_x1x2": 0.0
   }
  },
+ "geo_layer_sp": {
+  "_about": "2:1 lateral layers: 1 against 4 ranks bitwise; MeshBlocks of half the lateral cells at the layered gas's round-off; rows_2 (the rows' grid at round-off) and E_ratio (against no layers) reported",
+  "equal": {
+   "finite": true,
+   "ranks": 0.0
+  },
+  "max": {
+   "blocks_lat": 1e-08
+  }
+ },
  "geo_bits_spf": {
   "_about": "bitwise on one rank: MeshBlocks along x1, x2, x3 (tile mode) and a restart",
   "equal": {

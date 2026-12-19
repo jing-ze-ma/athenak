@@ -49,10 +49,22 @@ Directions are stored as components in each cell's own frame (e_r, e_theta, e_ph
   I_d is taken in the face basis (a rotation of dtheta/2); momentum is projected as today.
 - ThickI and the bath half sums use the local components directly.
 
+## Several MeshBlocks along x1, lateral layers
+- The sweep runs level by level (inward pass top-down, outward bottom-up); each launch takes
+  only its level's blocks (vgd_loc_lvm). A level's first shell reads its foot corners from its
+  x1 ghost shell, handed on by ScX1Hand (all 126 directions, the band exchanged).
+- Each block's first swept shell is its own (vgd_lcv, ScLocSolve::Lc): the cut on level 0,
+  none above. The tables (feet, mu weights) are per block or per x1 level.
+- Bitwise the same as one MeshBlock along x1 (geo_x1_sp: 2 and 4 along x1, 4 ranks).
+- layer_f: across a 2:1 interface the ghost shell comes through ScX1Layer (a finer level takes
+  its coarse cell's light, a coarser one the mean of its 2 x 2 children, each in its own cell's
+  frame: an O(dtheta) smear of the angles there). geo_layer_sp: rows per layer and ranks
+  bitwise.
+
 ## Refused (FATAL)
 - poles, stretched theta
 - mirror or vacuum theta walls
-- several MeshBlocks along x1, layer_f
+- layer_f1 (an x1 factor); ray_local_turned_list with several MeshBlocks along x1
 - reflecting x1 faces
 - ray_book, a rotating set
 - vet_gd_gl_nmu, vet_gd_geo or vet_gd_theta_wall named in the deck

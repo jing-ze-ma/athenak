@@ -315,7 +315,13 @@ void RadiationVet::ScInit() {
     if (ibc_x1min == VET_IBC_REFLECT || ibc_x1max == VET_IBC_REFLECT) {
       bad += " no reflecting x1 face;";
     }
-    if (pm->layered) {bad += " no layer_f;";}
+    // (layer_f: a level's x1 ghost shell across a 2:1 interface through ScX1Layer, a
+    // finer level its coarse cell's light, a coarser the mean of its 2 x 2 children, in
+    // each cell's own frame; no x1 factor, layer_f1)
+    if (pm->layered && pm->lay_f1.size() > 0 &&
+        *std::max_element(pm->lay_f1.begin(), pm->lay_f1.end()) > 1) {
+      bad += " no layer_f1;";
+    }
     for (int f = BoundaryFace::inner_x2; f <= BoundaryFace::outer_x3; ++f) {
       if (pm->mesh_bcs[f] != BoundaryFlag::periodic) {bad += " periodic theta, phi;";}
     }

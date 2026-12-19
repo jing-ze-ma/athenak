@@ -630,6 +630,36 @@ def x1(c, g='sp'):
     return out
 
 
+def layer(c, g='sp'):
+    """bits' run on 2:1 lateral layers (layer_f 2:1, the coarse layer inside, the
+    interface at x1 0.45, layer_rows 1:1; 2 x 2 MeshBlocks across the fine layer, one
+    across the coarse; a level's x1 ghost shell across the interface through
+    ScX1Layer): blocks_lat, the same grid with MeshBlocks of half the lateral cells (the
+    largest difference relative to the variable's largest |value|: the layered gas's
+    own round-off, ~1e-10, not bitwise without rays either); rows_2, two rows per layer
+    (relative; the rows' x1 grid differs at round-off); ranks, the two rows per layer on
+    1 against 4 ranks (bitwise); finite: no NaN; E_ratio: the mean of vet_e against the
+    same run without layers."""
+    n = BITS_N[g]
+    t = {'mesh/layout_tile_x1': 8, 'mesh/layer_f': '2:1', 'mesh/layer_x1': 0.45,
+         'mesh/layer_rows': '1:1', 'meshblock/nx1': n//2, 'meshblock/nx2': n//2,
+         'meshblock/nx3': n//2}
+    a = bits_run(c, g, 'lay1', t)
+    e = vett.last_bin(a, 'vet')['vet_e']
+    out = {'finite': bool(np.all(np.isfinite(e)))}
+    lat = {'meshblock/nx2': n//4, 'meshblock/nx3': n//4, 'mesh/layout_tile': n//4}
+    out['blocks_lat'] = vett.compare_dirs(a, bits_run(c, g, 'lat', dict(t, **lat)),
+                                          last_only=True)[2]
+    t2 = dict(t, **{'mesh/layer_rows': '2:2', 'meshblock/nx1': n//4})
+    b = bits_run(c, g, 'lay2', t2)
+    out['rows_2'] = vett.compare_dirs(a, b, last_only=True)[2]
+    out['ranks'] = vett.compare_dirs(b, bits_run(c, g, 'lay2_np4', t2, ranks=4),
+                                     last_only=True)[1]
+    f = bits_run(c, g, 'flat', {k: v for k, v in t.items() if 'layer' not in k})
+    out['E_ratio'] = float(np.mean(e)/np.mean(vett.last_bin(f, 'vet')['vet_e']))
+    return out
+
+
 def ranks_own(c):
     """bits' run on a narrow wedge whose phi width (0.5 rad) is no multiple of the ray
     set's spacing, one MeshBlock across it, its own neighbour, and two along theta: 1
