@@ -1762,9 +1762,13 @@ void RadiationVet::ScBkLists() {
   auto own = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_own);
   auto lih = Kokkos::create_mirror_view(B.li);
   Kokkos::deep_copy(lih, -1);
-  std::vector<int> gid((N3/nx3)*(N2/nx2), -1);
+  // (by x1 row too: several MeshBlocks along x1, a band cell's owner is the block of the
+  // reader's own row)
+  const int nb2 = N2/nx2, nb3 = N3/nx3, nb1 = std::max(vgd_nb1, 1);
+  std::vector<int> gid(nb1*nb3*nb2, -1);
   for (int g = 0; g < pm->nmb_total; ++g) {
-    gid[pm->lloc_eachmb[g].lx3*(N2/nx2) + pm->lloc_eachmb[g].lx2] = g;
+    const auto &q = pm->lloc_eachmb[g];
+    gid[(static_cast<int>(q.lx1)*nb3 + q.lx3)*nb2 + q.lx2] = g;
   }
   std::vector<std::vector<int>> cs(nr), ad(nr), dp(nr);   // (own address, the owner's, depth)
   for (int m = 0; m < nmb; ++m) {
@@ -1774,7 +1778,8 @@ void RadiationVet::ScBkLists() {
         if (own(m,k,j,0) >= 0) {continue;}
         const int J = ((vgd_lg.oh(m,0) + j - wb) % N2 + N2) % N2;
         const int K = ((vgd_lg.oh(m,1) + k - wb) % N3 + N3) % N3;
-        const int g = gid[(K/nx3)*(N2/nx2) + J/nx2], r = pm->rank_eachmb[g];
+        const int lx1 = (nb1 > 1) ? static_cast<int>(pm->lloc_eachmb[pmy_pack->gids + m].lx1) : 0;
+        const int g = gid[(lx1*nb3 + K/nx3)*nb2 + J/nx2], r = pm->rank_eachmb[g];
         const int dep = std::max(std::max(wb - k, k - (wb + nx3 - 1)),
                                  std::max(wb - j, j - (wb + nx2 - 1)));
         dp[r].push_back(dep);

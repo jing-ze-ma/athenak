@@ -416,7 +416,7 @@ struct ScLocSolve {
       while (rr < ScLocGrid::kR - 1 && g.off[rr + 1] <= d) {++rr;}
       // (ray_local_cons: an outward turned ray whose ring's mu cell straddles the turning
       // mu, its lit part read from the foot below: not a turned ray of tsel's)
-      const bool t3s = cons && mf == 3 && typ == 3 && !inw && l != lcb &&
+      const bool t3s = cons && mf == 3 && typ == 3 && !inw && l != lc &&
                        mfv((mni*(xf(m) >> 3) + i),rr) < 1.0;
       const bool trn = (typ == 3) && !t3s;
       // (ray_local_turned: the turned rays in their own launch, after the inward pass)
@@ -503,9 +503,9 @@ struct ScLocSolve {
         const Real mtd = dir(d,1), mpd = dir(d,2), sr = sqrt(fmax(mtd*mtd + mpd*mpd, 1.0e-300));
         ScLocG gl, g2;
         Real sn = sqrt(fmax(1.0 - ml*ml, 0.0))/sr;
-        GeomV(inw, i, l, lcb, m, j, ml, mtd*sn, mpd*sn, gl);
+        GeomV(inw, i, l, lc, m, j, ml, mtd*sn, mpd*sn, gl);
         sn = sqrt(fmax(1.0 - mr*mr, 0.0))/sr;
-        GeomV(inw, i, l, lcb, m, j, mr, mtd*sn, mpd*sn, g2);
+        GeomV(inw, i, l, lc, m, j, mr, mtd*sn, mpd*sn, g2);
         if (gl.typ == 1 && g2.typ == 3) {iv = fv0*ray(gl, false) + (1.0 - fv0)*ray(g2, true);}
       }
       // (ray_local_mu >= 1, the first outward shell on an inner face: the ring whose mu cell

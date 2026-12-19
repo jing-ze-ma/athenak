@@ -702,7 +702,7 @@ int RadiationVet::BkLNmb() const {
 //! or when no level is named (lv < 0); a level is one x1 row of MeshBlocks, one layer
 Real RadiationVet::BkLAreaF(const int lv) const {
   Mesh *pm = pmy_pack->pmesh;
-  if (!vgd_x1lay || lv < 0) {return 1.0;}
+  if (!pm->layered || lv < 0) {return 1.0;}   // (pm->layered: on every rank)
   const Real f = static_cast<Real>(pm->LayF(lv));
   return pm->three_d ? f*f : f;
 }
@@ -735,7 +735,7 @@ void RadiationVet::ScBkLocBegin() {
   // owner, ScBkX1Fold): MeshBlocks of an even nx1 (a level's pending last shell and the
   // next level's first are in the two planes), no 2:1 layers yet
   const bool lev = (vgd_nb1 > 1);
-  if (lev && (n1 % 2 != 0 || vgd_x1lay)) {
+  if (lev && (n1 % 2 != 0 || pmy_pack->pmesh->layered)) {   // (every rank alike)
     ScFatal("ray_book_local, several MeshBlocks along x1: an even meshblock/nx1, no x1 "
             "layers");
   }
@@ -890,6 +890,9 @@ void RadiationVet::ScBkLocBegin() {
     Kokkos::fence();
     B.add.sc = sc0;
     vgd_cur = DevExeSpace();
+    // (every level's band: the unit passes left vgd_hlv at the last level swept, which
+    // gates the halo's unpack to that level's blocks)
+    vgd_hlv = -1;
     ScHaloCs(vgd_bkt5, is + vgd_scut, ie);
     auto vf = B.vf;
     auto t5 = vgd_bkt5;
@@ -961,6 +964,7 @@ void RadiationVet::ScBkLocBegin() {
           const int nv = BKS_N, per = std::max(nx2, nx3)*vgd_w*nv;
           const int nch = std::max(1, (per > 0) ? vgd_maxcnt/per : 1);
           for (int c0 = is + vgd_scut; c0 <= ie; c0 += nch) {
+            vgd_hlv = -1;   // (every level's band, as above)
             ScHalo(vgd_bkt5, nv, c0, std::min(c0 + nch - 1, ie), vgd_w, false);
           }
         }
