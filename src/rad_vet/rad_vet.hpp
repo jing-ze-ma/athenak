@@ -1126,6 +1126,9 @@ class RadiationVet {
   // ray_book_local_blend (read only when named, false): a line's light from the foot's
   // own ring light to the reader's, the remap's change booked along it (BKS_S)
   bool vgd_bkbl = false;
+  // ray_book_local_jown (read only when named, false): the books' J (by labels) from each
+  // line's pieces in its reader's own shell only
+  bool vgd_bkjo = false;
   DvceArray1D<Real> vgd_bkfd;   // (its split buffer: each part's a_own - a)
   DvceArray1D<Real> vgd_bkcv;   // (its values: m, j, d of the pass, column, 2)
   bool vgd_bkway = true;     // ray_book_local_way: a share's way from its corner to the foot

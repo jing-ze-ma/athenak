@@ -144,6 +144,7 @@ struct ScBkLocR {
   bool cs = false;          // (ray_book_local_cshare: corners from cv)
   DvceArray1D<Real> cv;
   bool bl = false;          // (ray_book_local_blend; the split's per-part dl: fd)
+  bool jo = false;          // (ray_book_local_jown)
   DvceArray1D<Real> fd;
   Kokkos::View<int, DevMemSpace> wf;
   int vd0 = -1;             // (the unit pass by labels: its first label)
@@ -364,6 +365,7 @@ struct ScBkLocR {
       ScBkLVd vd;
       vd.f = vdf, vd.dr = dirs, vd.m = m, vd.d0 = vd0;
       vd.on = (!unit && vdf.extent_int(0) > 0);
+      vd.js = jo ? (i - lo) : -1;
       if (dbg && c == 0) {
         printf("BKLRD i %d l %d d %d typ %d iu %d U %g ap %g a %g ii %d kk %d jj %d lo %d "
                "o0 %d o1 %d fu %g %g dr %g %g rc %g %g\n", i, l, d, top ? -1 : gp.typ,
@@ -467,7 +469,7 @@ struct ScBkLocW {
   ScBkLDirs dirs;
   decltype(RadiationVet::vgd_trig) tg;
   DvceArray4D<Real> tgk;
-  bool kt = false, unit = false;
+  bool kt = false, unit = false, jo = false;
   RadiationVet::ScIView vi;
   RadiationVet::ScTdK tdk;
   decltype(RadiationVet::vgd_dir) dir;
@@ -515,6 +517,7 @@ struct ScBkLocW {
       ScBkLVd vd;
       vd.f = vdf, vd.dr = dirs, vd.m = m, vd.d0 = vd0;
       vd.on = (!unit && vdf.extent_int(0) > 0);
+      vd.js = jo ? (i - lo) : -1;
       const Real dlb = (fd.extent_int(0) > 0) ? fd(te*nx3 + k - wb) : 0.0;
       const bool ok = ScBkLWalkT(add, gas, C, p0, nr, ap*wpt, ii, kk, jj, a, vd, tu, tw,
                                  toff(te), toff(te + 1), dlb, U);
@@ -545,6 +548,7 @@ struct ScBkLocG {
   int np, nc, lo;
   ScBkIx ix;   // (the band cells' numbering)
   bool unit, last;
+  bool jo = false;   // (ray_book_local_jown)
   Kokkos::View<int, DevMemSpace> wf;
   int vd0 = -1;
   DvceArray4D<Real> vdf;
@@ -595,6 +599,7 @@ struct ScBkLocG {
     ScBkLVd vd;
     vd.f = vdf, vd.dr = dirs, vd.m = m, vd.d0 = vd0;
     vd.on = (!unit && vdf.extent_int(0) > 0);
+    vd.js = jo ? (i - lo) : -1;
     const bool ok = ScBkLWalk(add, gas, C, p0, nr, U, ap, ii, kk, jj, a, vd);
     if (!ok || ii != i) {
       Kokkos::atomic_add(&wf(), 1);
@@ -970,6 +975,7 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
   R.dirs.off = vgd_bkoff;
   R.cs = vgd_bkcs && !unit;
   R.bl = vgd_bkbl && !unit;
+  R.jo = vgd_bkjo;
   if (R.cs) {
     const int64_t ncv = 2*static_cast<int64_t>(nmb)*indcs.nx2*R.s.nd*(indcs.nx3 + 1);
     if (vgd_bkcv.extent(0) < static_cast<size_t>(ncv)) {
@@ -1072,6 +1078,7 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
       W.gnp = gt.gnp;
       W.fa = vgd_bkfa;
       if (R.bl) {W.fd = vgd_bkfd;}
+      W.jo = vgd_bkjo;
       W.toff = R.toff, W.tu = R.tu, W.tw = R.tw;
       W.vdf = R.vdf;
       W.dirs = R.dirs;
@@ -1135,6 +1142,7 @@ void RadiationVet::ScBkLocGiveSet(const bool inw, const int i, const int l,
   G.lo = inw ? i : i - 1;
   G.unit = unit;
   G.last = last;
+  G.jo = vgd_bkjo;
   G.wf = vgd_bkwf;
   G.vd0 = vgd_bkvd0;
   G.vdf = vgd_bkvdf;

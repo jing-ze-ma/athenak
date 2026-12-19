@@ -96,6 +96,7 @@ struct ScBkLVd {
   DvceArray4D<Real> f;
   ScBkLDirs dr;
   int m = 0, d0 = -1;
+  int js = -1;   // (ray_book_local_jown: J booked by labels only in shell C.lo + js)
   bool on = false;
   KOKKOS_INLINE_FUNCTION bool Lab() const {return on || d0 >= 0;}
 };
@@ -233,7 +234,9 @@ bool ScBkLWalk(const AD &add, const ScBkLGas &gas, const ScBkLCells &C, const Re
         dsrc = -dl*0.5*(tr + tb)*(len/U);
         tr = tb;
       }
-      if (vd.Lab()) {
+      if (vd.Lab() && vd.js >= 0 && s != vd.js) {
+        // (ray_book_local_jown: a piece outside its reader's own shell books no J)
+      } else if (vd.Lab()) {
         // (the piece's label in its cell's frame: the reader's column at phi = 0)
         const Real th = C.Th(jj), ph = (kk - C.k)*C.dx3;
         const Real st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
@@ -304,7 +307,9 @@ bool ScBkLWalkT(const AD &add, const ScBkLGas &gas, const ScBkLCells &C, const R
         dsrc = -dl*0.5*(tr + tb)*(len/U);
         tr = tb;
       }
-      if (vd.Lab()) {
+      if (vd.Lab() && vd.js >= 0 && s != vd.js) {
+        // (ray_book_local_jown: a piece outside its reader's own shell books no J)
+      } else if (vd.Lab()) {
         // (the piece's label in its cell's frame: the reader's column at phi = 0)
         const Real th = C.Th(jj), ph = (kk - C.k)*C.dx3;
         const Real st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);

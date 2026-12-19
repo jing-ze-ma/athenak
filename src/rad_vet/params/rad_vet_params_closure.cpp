@@ -248,6 +248,12 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       // place, from the foot ring's own light (no remap in mu) at the foot to the reader's
       // (ray_local's remap made along the line, booked there as the books' source): the
       // books' J no longer half a shell toward the readers (E_vac)
+      // ray_book_local_jown (false): the books' J by labels from the pieces in each line's
+      // reader's own shell (and the coverage the same): the pieces below the reader carry
+      // the reader's ring light, remapped for the reader's radius
+      if (pin->DoesParameterExist("rad_vet","ray_book_local_jown")) {
+        vgd_bkjo = pin->GetBoolean("rad_vet","ray_book_local_jown");
+      }
       if (pin->DoesParameterExist("rad_vet","ray_book_local_blend")) {
         vgd_bkbl = pin->GetBoolean("rad_vet","ray_book_local_blend");
       }
