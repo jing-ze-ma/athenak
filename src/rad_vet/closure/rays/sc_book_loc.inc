@@ -609,37 +609,66 @@ struct ScBkLocG {
     const Real mu = s.dir(d,0), mtd = s.dir(d,1), mpd = s.dir(d,2);
     const Real ap = s.dir(d,3)*fabs(mu)*st;
     const int si = i - lo, q0 = C.O(si) + ix(k, j);
-    Real a = unit ? 1.0 : s.vi(m,d,k,j,i);
-    Real U = -1.0;
-    if (last) {
-      const Real rf = s.inw ? C.Rl(si) : C.Rh(si);
-      const Real dq = mu*mu - (1.0 - rf*rf);
-      if (dq >= 0.0) {U = s.inw ? (-mu - sqrt(dq)) : (-mu + sqrt(dq));}
-    }
-    if (!(U > 0.0)) {
-      if (!unit) {
-        add(q0, BKS_S, -ap*a);
-        add(q0, BKS_W, ap*a);   // (what was given: ray_book_local_diag)
+    const Real a = unit ? 1.0 : s.vi(m,d,k,j,i);
+    // the mesh's inner end (the inward pass's last shell): an inward ring whose mu cell
+    // straddles the face's cone edge -mu_c gives the face its lit part (mu < -mu_c) by
+    // its share fl of |mu| dmu, along its own line at the part's centre mu, and the rest
+    // to its own shell's turned readers: the mirror of the outward readers' cone ring
+    // (ScBkLocR, ScLocSolve::Body), so that a uniform field's books balance at that face
+    Real fl = -1.0, ml = mu;
+    if (last && s.inw && s.mf > 0) {
+      int rr = 0;
+      while (rr < ScLocGrid::kR - 1 && s.g.off[rr + 1] <= d) {++rr;}
+      const Real rc = s.x1f(m,i)/r;
+      const Real mc = -sqrt(fmax(1.0 - rc*rc, 0.0));
+      const Real ea = s.me[rr+1], eb = s.me[rr];
+      if (rr >= ScLocGrid::kIn && ea < mc && mc < eb) {
+        auto F = [](const Real x) {return 0.5*x*fabs(x);};
+        auto Gm = [](const Real x) {return x*x*fabs(x)/3.0;};
+        fl = (F(mc) - F(ea))/(F(eb) - F(ea));
+        ml = (Gm(mc) - Gm(ea))/(F(mc) - F(ea));
       }
-      return;
+    }
+    Real U = -1.0, ul = mu, ut = mtd, up = mpd;
+    if (last) {
+      if (fl >= 0.0) {
+        const Real sr = sqrt(fmax(mtd*mtd + mpd*mpd, 1.0e-300));
+        const Real sn = sqrt(fmax(1.0 - ml*ml, 0.0))/sr;
+        ul = ml, ut = mtd*sn, up = mpd*sn;
+      }
+      const Real rf = s.inw ? C.Rl(si) : C.Rh(si);
+      const Real dq = ul*ul - (1.0 - rf*rf);
+      if (dq >= 0.0) {U = s.inw ? (-ul - sqrt(dq)) : (-ul + sqrt(dq));}
+    }
+    // (the share that leaves through the face; the rest is given)
+    const Real wo = (fl >= 0.0) ? fl : 1.0;
+    if (!(U > 0.0) || wo < 1.0) {
+      const Real wg = (U > 0.0) ? 1.0 - wo : 1.0;
+      if (!unit) {
+        add(q0, BKS_S, -ap*wg*a);
+        add(q0, BKS_W, ap*wg*a);   // (what was given: ray_book_local_diag)
+      }
+      if (!(U > 0.0)) {return;}
     }
     Real gx, gy, gz;
-    ScLocCart(mu, mtd, mpd, st, ct, sp, cp, gx, gy, gz);
+    ScLocCart(ul, ut, up, st, ct, sp, cp, gx, gy, gz);
     ScBkLGas gas = gs;
     gas.n0 = gx, gas.n1 = gy, gas.n2 = gz;
-    const Real nr[3] = {mu*st + mtd*ct, mpd, mu*ct - mtd*st};
+    const Real nr[3] = {ul*st + ut*ct, up, ul*ct - ut*st};
     const Real p0[3] = {st, 0.0, ct};
     int ii = i, kk = k, jj = j;
     ScBkLVd vd;
     vd.f = vdf, vd.dr = dirs, vd.m = m, vd.d0 = vd0;
     vd.on = (!unit && vdf.extent_int(0) > 0);
     vd.js = jo ? (i - lo) : -1;
-    const bool ok = ScBkLWalk(add, gas, C, p0, nr, U, ap, ii, kk, jj, a, vd);
+    const Real apo = ap*wo;
+    Real ao = a;
+    const bool ok = ScBkLWalk(add, gas, C, p0, nr, U, apo, ii, kk, jj, ao, vd);
     if (!ok || ii != i) {
       Kokkos::atomic_add(&wf(), 1);
       return;
     }
-    if (!unit) {add(C.O(si) + ix(kk, jj), BKS_X1 + (s.inw ? 0 : 1), ap*C.Fu(si)*a);}
+    if (!unit) {add(C.O(si) + ix(kk, jj), BKS_X1 + (s.inw ? 0 : 1), apo*C.Fu(si)*ao);}
   }
 };
 
