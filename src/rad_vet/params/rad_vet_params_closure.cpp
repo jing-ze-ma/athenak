@@ -256,6 +256,15 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
           bad0 += " ray_book_local_lb 0, 2 or 4;";
         }
       }
+      // ray_book_local_lbw (read only when named; ray_book_local_lb): the split's walk
+      // kernel's own launch bound (the feet kernel keeps ray_book_local_lb)
+      vgd_bklbw = vgd_bklb;
+      if (pin->DoesParameterExist("rad_vet","ray_book_local_lbw")) {
+        vgd_bklbw = pin->GetInteger("rad_vet","ray_book_local_lbw");
+        if (vgd_bklbw != 0 && vgd_bklbw != 2 && vgd_bklbw != 4) {
+          bad0 += " ray_book_local_lbw 0, 2 or 4;";
+        }
+      }
       // ray_book_local_kf (read only when named, false): the books' and their gas's band
       // cells numbered phi fastest (jj c3 + kk; ScBkIx), same bits
       if (pin->DoesParameterExist("rad_vet","ray_book_local_kf")) {

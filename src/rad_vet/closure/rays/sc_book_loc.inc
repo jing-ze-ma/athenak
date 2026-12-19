@@ -1051,7 +1051,7 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
       W.wf = R.wf;
       W.np = R.np, W.nc = R.nc, W.lo = R.lo, W.i = i, W.d0 = R.s.d0, W.nd = R.s.nd;
       W.nx2 = indcs.nx2, W.nx3 = indcs.nx3, W.vd0 = R.vd0;
-      BkLFor("vet_bkl_walk", vgd_cur, nt, vgd_bklb, W);
+      BkLFor("vet_bkl_walk", vgd_cur, nt, vgd_bklbw, W);
       return;
     }
   }
