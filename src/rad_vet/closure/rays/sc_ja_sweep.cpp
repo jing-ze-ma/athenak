@@ -955,13 +955,5 @@ void RadiationVet::ScJaShell(const bool inw, const int i, const int l, const int
   else if (s.lin) {ScJaLaunch<2, false, true>(nm, vgd_cur, nt, s, lb);}
   else {ScJaLaunch<2, false, false>(nm, vgd_cur, nt, s, lb);}
 }
-  else if (ft == 0 && !s.xp) {ScJaLaunch<0, false, false>(nm, vgd_cur, nt, s);}
-  else if (ft == 0) {ScJaLaunch<0, true, false>(nm, vgd_cur, nt, s);}
-  else if (ft == 1 && !s.xp && s.lin) {ScJaLaunch<1, false, true>(nm, vgd_cur, nt, s);}
-  else if (ft == 1 && !s.xp) {ScJaLaunch<1, false, false>(nm, vgd_cur, nt, s);}
-  else if (ft == 1) {ScJaLaunch<1, true, false>(nm, vgd_cur, nt, s);}
-  else if (s.lin) {ScJaLaunch<2, false, true>(nm, vgd_cur, nt, s);}
-  else {ScJaLaunch<2, false, false>(nm, vgd_cur, nt, s);}
-}
 
 }  // namespace radvet
