@@ -773,6 +773,7 @@ void RadiationVet::ScBkLocBegin() {
     }
     // the unit-light pass: the walks' lengths times weights over the cells' volumes
     Kokkos::deep_copy(DevExeSpace(), B.gas, 0.0);
+    vgd_bkt5 = DvceArray5D<Real>();   // (the old one freed before the new is made)
     vgd_bkt5 = DvceArray5D<Real>("vet_bkl_t5", nmb, 2, c3, c2, n1 + 2*ng);
     const Real sc0 = B.add.sc;
     B.add.on = true;
@@ -832,6 +833,7 @@ void RadiationVet::ScBkLocBegin() {
       const int n = vgd_n;
       DvceArray4D<Real> cov("vet_bkl_cov", nmb, n1 + 2*ng, c2, n);
       for (int d0 = 0; d0 < n; d0 += BKS_N) {
+        vgd_bkt5 = DvceArray5D<Real>();
         vgd_bkt5 = DvceArray5D<Real>("vet_bkl_t5", nmb, BKS_N, c3, c2, n1 + 2*ng);
         vgd_bkvd0 = d0;
         B.add.sc = std::ldexp(1.0, 40);
@@ -891,6 +893,7 @@ void RadiationVet::ScBkLocBegin() {
       B.ve.assign(n1 + 2*ng, 0);   // (ScBkClose: J whole by direction, no vf)
       B.add.sc = sc0;
     }
+    vgd_bkt5 = DvceArray5D<Real>();   // (only the unit passes use it: freed until the next)
     Kokkos::deep_copy(vgd_bkwf, 0);
     if (cln_bkvfc > 0) {   // (kept: a copy of vf, the coverage's own new array)
       ScBkVfC e;
