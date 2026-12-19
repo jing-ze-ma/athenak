@@ -307,7 +307,10 @@ void RadiationVet::ScInit() {
       bad += " spherical polar with uniform theta, no poles;";
     }
     if (vgd_thmir || vgd_thvac) {bad += " periodic theta walls;";}
-    if (vgd_nb1 > 1) {bad += " one MeshBlock along x1;";}
+    // (several MeshBlocks along x1: level by level, ScX1Hand; not the turned rays' list)
+    if (vgd_nb1 > 1 && vgd_loc_tl) {
+      bad += " one MeshBlock along x1 for ray_local_turned_list;";
+    }
     if (ScRotOn()) {bad += " a fixed set (no vet_gd_rotate_dt);";}
     if (ibc_x1min == VET_IBC_REFLECT || ibc_x1max == VET_IBC_REFLECT) {
       bad += " no reflecting x1 face;";

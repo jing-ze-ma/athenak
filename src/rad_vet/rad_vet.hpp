@@ -1126,8 +1126,12 @@ class RadiationVet {
   int vgd_loc_tln = 0, vgd_loc_tlk = -1;
   void ScLocSet(std::vector<double> &d) const;
   void ScSweepLoc();
+  // several MeshBlocks along x1: the blocks of each x1 level, vgd_loc_lvm[vgd_loc_lvo[lv]
+  // .. vgd_loc_lvo[lv + 1]) (ScSweepLoc; the shell kernel runs one level's blocks)
+  DvceArray1D<int> vgd_loc_lvm;
+  std::vector<int> vgd_loc_lvo;
   void ScLocShell(const bool inw, const int i, const int l, const int tsel = 0,
-                  void *sout = nullptr);
+                  void *sout = nullptr, const int lv = -1);
   // ray_book_local (read only when named, false; with ray_local and ray_book): the books
   // in the local frame (rays/sc_book_loc.inc; the passes rays/sc_book_loc_drv.inc)
   bool vgd_bkloc = false;

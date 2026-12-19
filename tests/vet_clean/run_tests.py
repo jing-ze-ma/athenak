@@ -4945,6 +4945,7 @@ TESTS = [  # name, function, in --quick
         ('time_w', geotests.time_w), ('steady', geotests.steady))
     for g in ('cart', 'sp', 'cs')] + [
     ('geo_ranks_own', geotests.ranks_own, True),
+    ('geo_x1_sp', geotests.x1, True),
     ('geo_shadow_spw', functools.partial(geotests.shadow, g='spw'), False),
     ('geo_graze_spw', functools.partial(geotests.graze, g='spw'), False),
     ('geo_shadow_spt', functools.partial(geotests.shadow, g='spt', n=32, steps=64), False),

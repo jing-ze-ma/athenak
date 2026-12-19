@@ -612,6 +612,24 @@ def ranks(c, g):
     return {'ranks': vett.compare_dirs(a, b, last_only=True)[1]}
 
 
+def x1(c, g='sp'):
+    """bits' run with several MeshBlocks along x1 (layout_tile_x1 8 in every run; the
+    sweep level by level, a level's first shell from its x1 ghost shell, ScX1Hand): one
+    MeshBlock against 2 and 4 along x1 on one rank (x1_2, x1_4), 4 along x1 on 4 ranks
+    (ranks_x1) and 2 along x1 x 2 along x2 on 4 ranks (ranks_x1x2); the largest
+    difference of the last dumps; finite: no NaN."""
+    n, t = BITS_N[g], {'mesh/layout_tile_x1': 8}
+    a = bits_run(c, g, 'one', t)
+    out = {'finite': bool(np.all(np.isfinite(vett.last_bin(a, 'vet')['vet_e'])))}
+    for tag, o, r in (('x1_2', {'meshblock/nx1': n//2}, 1),
+                      ('x1_4', {'meshblock/nx1': n//4}, 1),
+                      ('ranks_x1', {'meshblock/nx1': n//4}, 4),
+                      ('ranks_x1x2', {'meshblock/nx1': n//2, 'meshblock/nx2': n//2}, 4)):
+        out[tag] = vett.compare_dirs(a, bits_run(c, g, tag, dict(t, **o), ranks=r),
+                                     last_only=True)[1]
+    return out
+
+
 def ranks_own(c):
     """bits' run on a narrow wedge whose phi width (0.5 rad) is no multiple of the ray
     set's spacing, one MeshBlock across it, its own neighbour, and two along theta: 1

@@ -22,6 +22,7 @@
 //! every direction, per shell.
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -180,6 +181,14 @@ struct ScLocSolve {
   DvceArray2D<int> edg;   // (m, i): 1 where some 2x2 stencil of shell i has an edge
   bool tab;               // ray_local_table: the geometry from T
   DvceArray5D<Real> T;    // (m, l, j - wb, d, 10)
+  // several MeshBlocks along x1: the launch runs one level's blocks mo(mo0 + t), t <
+  // its count; each block's first swept shell lcv(m) (ScCutSet: the cut on level 0, -1
+  // above, whose first shell reads its x1 ghost shell, ScX1Hand)
+  bool lev = false;
+  int mo0 = 0;
+  DvceArray1D<int> mo, lcv;
+  KOKKOS_INLINE_FUNCTION
+  int Lc(const int m) const {return lev ? lcv(m) : lcb;}
 
   // the geometry of direction d at (m, j) in shell i (l), phi-free: the column at phi = 0
   // (the foot's phi offset is the same in every column); lc: the pass's first shell
@@ -222,7 +231,7 @@ struct ScLocSolve {
   KOKKOS_INLINE_FUNCTION
   void Foot(const int m, const int j, const int d, const int i, const int l,
             ScLocG &gm) const {
-    if (tab && !(!inw && l == lcb)) {
+    if (tab && !(!inw && l == Lc(m))) {
       const int dq = d;
       gm.typ = static_cast<int>(T(m,l,j-wb,dq,0));
       gm.iu = i + static_cast<int>(T(m,l,j-wb,dq,1));
@@ -235,7 +244,7 @@ struct ScLocSolve {
       gm.al = T(m,l,j-wb,dq,8);
       gm.ps = T(m,l,j-wb,dq,9);
     } else {
-      Geom(inw, i, l, lcb, m, j, d, gm);
+      Geom(inw, i, l, Lc(m), m, j, d, gm);
     }
   }
 
@@ -375,6 +384,7 @@ struct ScLocSolve {
       k = wb + t % nx3;
       m = t/nx3;
     }
+    if (lev) {m = mo(mo0 + m);}
     Body(d, j, k, m, i, l);
   }
 
@@ -382,6 +392,7 @@ struct ScLocSolve {
   void Body(const int d, const int j, const int k, const int m, const int i,
             const int l) const {
     const Real mu = dir(d,0);
+    const int lc = Lc(m);   // (the block's first swept shell)
     Real st, ct, sp, cp;
     if (kt) {
       st = tgk(m,j-wb,0,k-wb);
@@ -474,7 +485,7 @@ struct ScLocSolve {
         const Real dv = (spe == 4 && typ == 1) ?
                         ScOwnD0(cs, x1f, xf(m), 1, m, k, j, i, id2, is, ie, s0) : 0.0;
         iv = ScSegFinish(st4, fI4, fI4, fC, ok, iu, k, j, i, ivu, ivu, chu, su, ch0, s0,
-                         ds, dso, true, spe, typ, l, lcb, p2, x1f(m,i), zr, vm, iuu, idd,
+                         ds, dso, true, spe, typ, l, lc, p2, x1f(m,i), zr, vm, iuu, idd,
                          nullptr, clp ? 0 : wk, dv);
       }
       return iv;
@@ -487,7 +498,7 @@ struct ScLocSolve {
         const Real mtd = dir(d,1), mpd = dir(d,2), sr = sqrt(fmax(mtd*mtd + mpd*mpd, 1.0e-300));
         const Real sn = sqrt(fmax(1.0 - mr*mr, 0.0))/sr;
         ScLocG g2;
-        GeomV(inw, i, l, lcb, m, j, mr, mtd*sn, mpd*sn, g2);
+        GeomV(inw, i, l, lc, m, j, mr, mtd*sn, mpd*sn, g2);
         if (g2.typ == 3) {iv = fv0*iv + (1.0 - fv0)*ray(g2, true);}
       }
       // (ray_local_cons: a turned ray (its own mu below the turning mu_t) whose ring's mu
@@ -514,7 +525,7 @@ struct ScLocSolve {
       // holds the face's cone edge mu_c takes the face's light over the lit part of its
       // cell (mu > mu_c) and the turned light over the rest, each by its share of |mu| dmu,
       // each along its own line at the part's centre mu)
-      if (mf > 0 && !inw && l == lcb && (typ == 2 || typ == 3)) {
+      if (mf > 0 && !inw && l == lc && (typ == 2 || typ == 3)) {
         const Real rc = x1f(m,i)/x1v(m,i);
         const Real muc = sqrt(fmax(1.0 - rc*rc, 0.0));
         const Real ea = me[rr+1], eb = me[rr];
@@ -528,9 +539,9 @@ struct ScLocSolve {
           const Real sr = sqrt(fmax(mtd*mtd + mpd*mpd, 1.0e-300));
           ScLocG gl, gt;
           Real sn = sqrt(fmax(1.0 - ml*ml, 0.0))/sr;
-          GeomV(inw, i, l, lcb, m, j, ml, mtd*sn, mpd*sn, gl);
+          GeomV(inw, i, l, lc, m, j, ml, mtd*sn, mpd*sn, gl);
           sn = sqrt(fmax(1.0 - mt0*mt0, 0.0))/sr;
-          GeomV(inw, i, l, lcb, m, j, mt0, mtd*sn, mpd*sn, gt);
+          GeomV(inw, i, l, lc, m, j, mt0, mtd*sn, mpd*sn, gt);
           if (gl.typ == 2 && gt.typ == 3) {
             iv = fl*ray(gl, false) + (1.0 - fl)*ray(gt, false);
           }
@@ -768,7 +779,10 @@ void RadiationVet::ScSweepLoc() {
     auto ed_ = vgd_loced;
     auto cs_ = vgd_cs;
     const bool dop = ScDop();
-    par_for("vet_loc_edge", vgd_cur, 0, nmb - 1, 0, c3 - 2, 0, c2 - 2, indcs.is, indcs.ie,
+    // (several MeshBlocks along x1: the x1 ghost shells too, read by a level's end shells)
+    const int x1g = (vgd_nb1 > 1) ? 1 : 0;
+    par_for("vet_loc_edge", vgd_cur, 0, nmb - 1, 0, c3 - 2, 0, c2 - 2, indcs.is - x1g,
+            indcs.ie + x1g,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int q) {
       const Real a = cs_(m,0,k,j,q), b = cs_(m,0,k,j+1,q), c = cs_(m,0,k+1,j,q);
       const Real d = cs_(m,0,k+1,j+1,q);
@@ -790,15 +804,54 @@ void RadiationVet::ScSweepLoc() {
     ScBkLocPasses(false);
     return;
   }
+  // several MeshBlocks along x1 (ScCutSet, ScSource): the levels in the pass's order, each
+  // from its own cut (a level below the cut not swept), its first shell from the x1 ghost
+  // shell handed on by ScX1Hand (every direction, its band exchanged); one level: lv -1
+  const int nlv = vgd_nb1;
+  if (nlv > 1 && (static_cast<int>(vgd_loc_lvo.size()) != nlv + 1 ||
+                  vgd_loc_lvm.extent_int(0) != nmb)) {
+    vgd_loc_lvo.assign(nlv + 1, 0);
+    std::vector<int> ml;
+    for (int lv = 0; lv < nlv; ++lv) {
+      vgd_loc_lvo[lv] = static_cast<int>(ml.size());
+      for (int m = 0; m < nmb; ++m) {
+        if (vgd_x1lv[m] == lv) {ml.push_back(m);}
+      }
+    }
+    vgd_loc_lvo[nlv] = static_cast<int>(ml.size());
+    vgd_loc_lvm = DvceArray1D<int>("vet_loc_lvm", std::max(nmb, 1));
+    auto mh = Kokkos::create_mirror_view(vgd_loc_lvm);
+    for (int q = 0; q < static_cast<int>(ml.size()); ++q) {mh(q) = ml[q];}
+    Kokkos::deep_copy(vgd_loc_lvm, mh);
+  }
   for (int pass = 0; pass < 2; ++pass) {
     const bool inw = (pass == 0);
+    // (level, shell, the level's cut) in the pass's order
+    std::vector<std::array<int, 3>> qs;
+    for (int s = 0; s < std::max(nlv, 1); ++s) {
+      const int lv = (nlv > 1) ? (inw ? (nlv - 1 - s) : s) : -1;
+      const int lc = (nlv > 1) ? vgd_lcl[lv] : lcut;
+      for (int q = 0; q < n1 - lc; ++q) {
+        qs.push_back({lv, inw ? (n1 - 1 - q) : (lc + q), lc});
+      }
+    }
     // ray_local_turned: the outward pass's turned rays (own shell's inward light only) of
-    // every shell in one launch before it; the pass then skips them (same bits)
-    if (!inw && vgd_loc_turn) {ScLocShell(false, is + lcut, lcut, 2);}
-    for (int q = 0; q < n1 - lcut; ++q) {
-      const int l = inw ? (n1 - 1 - q) : (lcut + q);
+    // every shell (of each level) in one launch before it; the pass then skips them (same
+    // bits)
+    for (int s = 0; !inw && vgd_loc_turn && s < std::max(nlv, 1); ++s) {
+      const int lv = (nlv > 1) ? s : -1, lc = (nlv > 1) ? vgd_lcl[lv] : lcut;
+      if (lc < n1) {ScLocShell(false, is + lc, lc, 2, nullptr, lv);}
+    }
+    for (int qq = 0; qq < static_cast<int>(qs.size()); ++qq) {
+      const int lv = qs[qq][0], l = qs[qq][1], lc = qs[qq][2];
       const int i = is + l;
-      ScLocShell(inw, i, l, (!inw && vgd_loc_turn) ? 1 : 0);
+      if (nlv > 1) {vgd_hlv = lv;}
+      if (nlv > 1 && qq > 0 && l == (inw ? (n1 - 1) : lc)) {
+        // a level's first shell: the x1 ghost shell from the level swept before
+        vgd_hinw = inw;
+        ScX1Hand(!inw);
+      }
+      ScLocShell(inw, i, l, (!inw && vgd_loc_turn) ? 1 : 0, nullptr, lv);
       Kokkos::Timer th;
       vgd_hinw = inw;
       const int ws = inw ? vgd_wsi[i] : vgd_wso[i];
@@ -821,9 +874,12 @@ void RadiationVet::ScSweepLoc() {
 //! \brief the pass's directions of shell i on every block
 
 void RadiationVet::ScLocShell(const bool inw, const int i, const int l, const int tsel,
-                              void *sout) {
+                              void *sout, const int lv) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
-  const int nmb = pmy_pack->nmb_thispack, nx2 = indcs.nx2, nx3 = indcs.nx3;
+  const int nmb0 = pmy_pack->nmb_thispack, nx2 = indcs.nx2, nx3 = indcs.nx3;
+  // (lv >= 0, several MeshBlocks along x1: the launch's blocks are level lv's)
+  const bool lev = (lv >= 0 && vgd_nb1 > 1);
+  const int nmb = lev ? (vgd_loc_lvo[lv + 1] - vgd_loc_lvo[lv]) : nmb0;
   const int wb = vgd_w, n = vgd_n;
   if (n != 126) {ScFatal("ray_local: the set is not its own 126 directions");}
   // (outward 0 .. 62, inward 63 .. 125)
@@ -836,6 +892,13 @@ void RadiationVet::ScLocShell(const bool inw, const int i, const int l, const in
   s.wk = (vgd_loc_wk >= 2) ? vgd_loc_wk : (cln_walk ? 1 : 0);
   s.si = i;
   s.sl = l;
+  s.lev = (vgd_nb1 > 1);
+  s.mo0 = lev ? vgd_loc_lvo[lv] : 0;
+  s.mo = vgd_loc_lvm;
+  s.lcv = vgd_lcv;
+  if (s.lev && !lev && sout == nullptr) {
+    ScFatal("ray_local: several MeshBlocks along x1, a launch without its level");
+  }
   s.tsel = tsel;
   s.ncl = nmb*nx3*nx2*nd;
   s.lcb = vgd_scut;
@@ -890,14 +953,14 @@ void RadiationVet::ScLocShell(const bool inw, const int i, const int l, const in
   s.mtt = vgd_loc_mtt;
   s.mfv = vgd_loc_mfv;
   s.tab = vgd_loc_tab;
-  if (vgd_loc_tab && vgd_loct.extent_int(0) != nmb) {
+  if (vgd_loc_tab && vgd_loct.extent_int(0) != nmb0) {
     // the table, once: every shell's both passes as plain shells (the first outward
     // shell of a cut is made in the kernel)
     const int n1 = indcs.nx1, is = indcs.is;
-    vgd_loct = DvceArray5D<Real>("vet_loc_tab", nmb, n1, nx2, n, 10);
+    vgd_loct = DvceArray5D<Real>("vet_loc_tab", nmb0, n1, nx2, n, 10);
     auto T_ = vgd_loct;
     const ScLocSolve g0 = s;
-    par_for("vet_loc_tab", vgd_cur, 0, nmb - 1, 0, n1 - 1, 0, nx2 - 1, 0, n - 1,
+    par_for("vet_loc_tab", vgd_cur, 0, nmb0 - 1, 0, n1 - 1, 0, nx2 - 1, 0, n - 1,
     KOKKOS_LAMBDA(const int m, const int l, const int jq, const int d) {
       ScLocG o;
       g0.Geom(d >= 63, is + l, l, -1, m, jq + g0.wb, d, o);
