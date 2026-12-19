@@ -283,6 +283,10 @@ struct ScLocSolve {
           // (the hemisphere read: the ring's, the turned part's the other)
           const int h0 = ((rr < ScLocGrid::kIn) != tm) ? 0 : ScLocGrid::kIn;
           const int h1 = h0 + ScLocGrid::kIn - 1;
+          // (a polar ring, mu = +-1: its mu cell is a cap about the line, whose image at
+          // the foot is a cap about the foot's own radial, every psi alike: each ring's
+          // mean over psi.  The line's psi there, atan2 of round-off, is no azimuth)
+          const Real hq = (g.nr[rr] == 1) ? M_PI : hwr;
           Real v = 0.0, ws = 0.0;
           if (rw) {
             // ray_local_ringwin: each ring's value once (rings q - 1, q, q + 1 kept as
@@ -295,14 +299,14 @@ struct ScLocSolve {
               const Real w = tm ? mtt((mni*(xf(m) >> 3) + i),rr,q) : mwt((mni*(xf(m) >> 3) + i),rr,q);
               if (w == 0.0) {continue;}
               ws += w;
-              if (!hc) {vc = g.RingX(q, ps, hwr, fv); hc = true;}
+              if (!hc) {vc = g.RingX(q, ps, hq, fv); hc = true;}
               const Real v0 = vc;
               v += w*v0;
               if (mf >= 2 && !tm && mw1((mni*(xf(m) >> 3) + i),rr,q) != 0.0) {   // (the limited slope in mu)
                 Real sl = 0.0;
                 if (q > h0 && q < h1) {
-                  if (!hm) {vm = g.RingX(q - 1, ps, hwr, fv); hm = true;}
-                  if (!hp) {vp = g.RingX(q + 1, ps, hwr, fv); hp = true;}
+                  if (!hm) {vm = g.RingX(q - 1, ps, hq, fv); hm = true;}
+                  if (!hp) {vp = g.RingX(q + 1, ps, hq, fv); hp = true;}
                   const Real ga = (vm - v0)/(mc[q-1] - mc[q]);
                   const Real gb = (v0 - vp)/(mc[q] - mc[q+1]);
                   sl = (ga*gb > 0.0) ? ((fabs(ga) < fabs(gb)) ? ga : gb) : 0.0;
@@ -315,13 +319,13 @@ struct ScLocSolve {
               const Real w = tm ? mtt((mni*(xf(m) >> 3) + i),rr,q) : mwt((mni*(xf(m) >> 3) + i),rr,q);
               if (w == 0.0) {continue;}
               ws += w;
-              const Real v0 = g.RingX(q, ps, hwr, fv);
+              const Real v0 = g.RingX(q, ps, hq, fv);
               v += w*v0;
               if (mf >= 2 && !tm && mw1((mni*(xf(m) >> 3) + i),rr,q) != 0.0) {   // (the limited slope in mu)
                 Real sl = 0.0;
                 if (q > h0 && q < h1) {
-                  const Real ga = (g.RingX(q - 1, ps, hwr, fv) - v0)/(mc[q-1] - mc[q]);
-                  const Real gb = (v0 - g.RingX(q + 1, ps, hwr, fv))/(mc[q] - mc[q+1]);
+                  const Real ga = (g.RingX(q - 1, ps, hq, fv) - v0)/(mc[q-1] - mc[q]);
+                  const Real gb = (v0 - g.RingX(q + 1, ps, hq, fv))/(mc[q] - mc[q+1]);
                   sl = (ga*gb > 0.0) ? ((fabs(ga) < fabs(gb)) ? ga : gb) : 0.0;
                 }
                 v += mw1((mni*(xf(m) >> 3) + i),rr,q)*sl;
