@@ -1398,6 +1398,7 @@ void RadiationVet::ScRagAlloc(ScRag &a) {
     vgd_rg_sn.assign(c1*vgd_nb1, 0);
     vgd_rg_sk.assign(c1*vgd_nb1, 0);
     vgd_rg_lv.assign(c1, -1);
+    vgd_rg_hd.assign(c1, -1);
     vgd_rg_se.assign(c1*vgd_nb1, -1);
     vgd_rg_pend.clear();
     RV_REALLOC(a.offc, a.nmb, c1);

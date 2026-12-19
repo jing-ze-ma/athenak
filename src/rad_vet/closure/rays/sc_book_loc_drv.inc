@@ -81,6 +81,7 @@ void RadiationVet::ScBkLocPasses(const bool unit) {
           const int ig = inw ? (is + n1) : (is - 1);
           ScRingAcquire(ig, -1, true, false);
           vgd_rg_lv[ig] = -1;
+          vgd_rg_hd[ig] = -1;
           const int il = is + qs[qq - 1][1];
           if (vgd_rg_state[il] >= 0) {ScRingRelease(il, inw, rgr(il, qs[qq - 1][0]));}
           ScRingFlush();
@@ -95,6 +96,7 @@ void RadiationVet::ScBkLocPasses(const bool unit) {
         if (vgd_rg_state[i] < 0) {
           ScRingAcquire(i, rgr(i, lv), true, !inw);
           vgd_rg_lv[i] = (nlv > 1) ? lv : -1;
+          vgd_rg_hd[i] = inw ? 63 : 0;   // (the pass writes its own 63 directions)
         }
         ScRingFlush();
       }

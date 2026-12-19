@@ -1397,6 +1397,9 @@ class RadiationVet {
                                       // 4 ray_local_ring's marks vgd_rlmk[i]
   std::vector<int> vgd_rg_se;         // (i): exact list record (3: the raw key)
   std::vector<int> vgd_rg_lv;         // (i): x1 level swept in the slot (-1: one level)
+  std::vector<int> vgd_rg_hd;         // (i): ray_local_ring, the first of the 63 directions
+                                      // the pass wrote (the release copies only those
+                                      // back); -1 all
   // vgd_raw: band positions each raw exchange writes, keyed as vgd_gbcf (ScRawRec)
   std::map<int, DvceArray1D<int>> vgd_gbrec;
   int ScRawKey(const int i, const bool inw, const int ws) const;

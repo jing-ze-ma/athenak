@@ -43,6 +43,7 @@ struct ScRingK {
   // shell index read and write every level's band in the slot)
   const int *x1f;
   int rlv;
+  int rhd;   // (ray_local_ring: the release copies directions rhd .. rhd + 62 only; -1 all)
   bool hrl, haq;
   // ray_local_layout = k (ScRag::kf): a slab's value (v, kk, jj) at kk + c3 (v + n jj)
   bool kf;
@@ -125,6 +126,7 @@ struct ScRingK {
       const int jj = r % nx2;
       const int m = r/nx2;
       if (out && rlv >= 0 && (x1f[m] >> 3) != rlv) {return;}
+      if (out && rhd >= 0 && (v < rhd || v >= rhd + 63)) {return;}
       const int64_t qi = kf ? (kk + static_cast<int64_t>(nx3)*(v + static_cast<int64_t>(n)*jj))
                             : (v + static_cast<int64_t>(n)*(kk + static_cast<int64_t>(nx3)*jj));
       const int64_t qc = oc[m*ocs0 + i*ocs1] + qi;
@@ -382,6 +384,7 @@ void RadiationVet::ScRingFlush() {
     k.aqw = aq.kind ? vgd_rg_wfull[aq.i] : 0;
     k.x1f = vgd_x1f.data();
     k.rlv = rl.kind ? vgd_rg_lv[rl.i] : -1;
+    k.rhd = (rl.kind && !vgd_rg_hd.empty()) ? vgd_rg_hd[rl.i] : -1;
     k.hrl = rl.kind;
     k.haq = aq.kind;
     k.kf = vgd_i.kf;
