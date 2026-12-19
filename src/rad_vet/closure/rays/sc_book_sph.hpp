@@ -337,6 +337,173 @@ void ScBkFootStem(ScBkStem &q) {
   q.h3 = static_cast<int>(floor(fabs(q.s3)*q.tf + 0.5))*((q.s3 < 0.0) ? -1 : 1);
 }
 
+//! ray_book_exact: the crossings of a line with the cells' sides, exact.  The line P(t) =
+//! e + t m (unit: the radius of its start, the centre of cell (th, ph); m = +-D n), t from
+//! 0 to t1, crosses the theta cones and the phi half planes of the cells it lies in; the
+//! march finds each next side by its own root (a cone: the quadratic's root on the cone's
+//! own nappe; a half plane: the linear root on its side), so the moves need not keep the
+//! sign of the whole shift (a line whose theta turns), and the end cell is where the line
+//! ends.  t[c] in increasing order; bit c of ax: an x3 side (else x2), of up: toward the
+//! higher index; o2, o3 the end cell's offset; n = -1: more than kBkX sides
+constexpr int kBkX = 48;
+struct ScBkCross {
+  Real t[kBkX];
+  uint64_t ax, up;
+  int n, o2, o3;
+};
+
+KOKKOS_INLINE_FUNCTION
+void ScBkCrossings(const Real th, const Real ph, const Real dx2, const Real dx3,
+                   const Real mx, const Real my, const Real mz, const Real t1,
+                   ScBkCross &X) {
+  const Real st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
+  const Real ex = st*cp, ey = st*sp, ez = ct;
+  const Real em = ex*mx + ey*my + ez*mz, D2 = mx*mx + my*my + mz*mz;
+  X.ax = X.up = 0;
+  X.n = 0;
+  int o2 = 0, o3 = 0, nx = -1;   // nx: the side just crossed (0, 1 theta lo | hi; 2, 3 phi)
+  Real t = 0.0;
+  while (true) {
+    Real tb = t1;
+    int w = -1;
+    for (int f = 0; f < 4; ++f) {
+      if (f == nx) {continue;}
+      if (f < 2) {   // the cone theta_f: (P_z)^2 = c^2 |P|^2, P_z c > 0
+        const Real c = cos(th + (o2 + ((f == 1) ? 0.5 : -0.5))*dx2);
+        const Real A = mz*mz - c*c*D2, B = ez*mz - c*c*em, C = ez*ez - c*c;
+        // (B^2 - A C = c^2 G, with no cancellation of the large terms)
+        const Real G = mz*mz + ez*ez*D2 - 2.0*ez*mz*em - c*c*(D2 - em*em);
+        if (!(G >= 0.0)) {continue;}
+        const Real q = -(B + copysign(fabs(c)*sqrt(G), B));
+        Real r[2];
+        r[0] = (A != 0.0) ? q/A : -1.0;
+        r[1] = (q != 0.0) ? C/q : -1.0;
+        for (int e = 0; e < 2; ++e) {
+          const Real u = r[e];
+          if (!(u > t && u < tb)) {continue;}
+          if (!((ez + u*mz)*c > 0.0) && fabs(c) > 1.0e-12) {continue;}
+          tb = u, w = f;
+        }
+      } else {   // the half plane phi_f: -sin P_x + cos P_y = 0, cos P_x + sin P_y > 0
+        const Real pf = ph + (o3 + ((f == 3) ? 0.5 : -0.5))*dx3;
+        const Real sf = sin(pf), cf = cos(pf);
+        const Real h1 = -sf*mx + cf*my;
+        if (h1 == 0.0) {continue;}
+        const Real u = -(-sf*ex + cf*ey)/h1;
+        if (!(u > t && u < tb)) {continue;}
+        if (!(cf*(ex + u*mx) + sf*(ey + u*my) > 0.0)) {continue;}
+        tb = u, w = f;
+      }
+    }
+    if (w < 0) {break;}
+    if (X.n == kBkX) {X.n = -1; break;}
+    const int c = X.n++;
+    X.t[c] = tb;
+    const bool hi = (w & 1);
+    if (w >= 2) {X.ax |= (static_cast<uint64_t>(1) << c); o3 += hi ? 1 : -1;} else {
+      o2 += hi ? 1 : -1;
+    }
+    if (hi) {X.up |= (static_cast<uint64_t>(1) << c);}
+    nx = w ^ 1;   // (the same side, the new cell's other one)
+    t = tb;
+  }
+  X.o2 = o2, X.o3 = o3;
+}
+
+//! ray_book_exact: the light w crosses side c of X (toward lower t) out of cell (kk, jj)
+template <class A>
+KOKKOS_INLINE_FUNCTION
+void ScBkXMove(const A &ad, const ScBkCross &X, const int c, const int b0, const int c2,
+               int &kk, int &jj, const Real w, const bool book) {
+  const int g = ((X.up >> c) & 1) ? -1 : 1;
+  if ((X.ax >> c) & 1) {
+    if (book) {ad(b0 + kk*c2 + jj, BKS_X3 + (g > 0), w);}
+    kk += g;
+  } else {
+    if (book) {ad(b0 + kk*c2 + jj, BKS_X2 + (g > 0), w);}
+    jj += g;
+  }
+}
+
+//! ray_book_exact, a reader's line (ScBkCrossings from its centre, m = -D n, t1 = 1; the
+//! face at tf): up, the part in the upwind shell iu from the foot to the face (as
+//! ScBkWalkUp: g0u, b0u, rr, dru, vdu, cbu; returns the face's cell kf, jf); stem, the
+//! reader's stem from the face to its centre (as ScBkWalk back: g0, b0, dr, vd, cb).
+//! Light a, its factor tr over the stem
+template <class AD, class AU>
+KOKKOS_INLINE_FUNCTION
+void ScBkLine(const AD &add, const AU &addu, const ScBkGas &gas, const ScBkCross &X,
+              const Real tf, const bool up, const bool stem, const int c2, const int k,
+              const int j, const int d, const ScBkStem &q, const int g0u, const int b0u,
+              const int faceu, const Real apu, const Real rr, const Real dru,
+              const ScBkVd &vdu, const int cbu, const int g0, const int b0, const int face,
+              const Real ap, const Real dr, const ScBkVd &vd, const int cb, Real &a,
+              Real &tr, int &kf, int &jf) {
+  int nf = 0;   // (the sides before the face)
+  while (nf < X.n && X.t[nf] < tf) {++nf;}
+  int kk = k + X.o3, jj = j + X.o2;
+  Real tc = 1.0;
+  const Real L = q.ds*rr;
+  for (int c = X.n - 1; c >= nf - 1; --c) {   // (c = nf - 1: the piece to the face)
+    const Real tn = (c >= nf) ? X.t[c] : tf;
+    const Real len = (tc - tn)*L;
+    if (up && len > 0.0) {
+      Real chi, s, sf, me, ex, w0;
+      gas(g0u + kk*c2 + jj, d, faceu, chi, s, sf);
+      const Real sa = s + (sf - s)*(1.0 - tc)/(1.0 - tf);
+      const Real sb = s + (sf - s)*(1.0 - tn)/(1.0 - tf);
+      ScBkCell(chi*len, sa, sb, a, me, ex, w0);
+      const Real sm = 0.5*(sa + sb);
+      addu(b0u + kk*c2 + jj, BKS_J, apu*(len/dru)*(me + sm + w0*(s - sm))*
+           vdu(d, cbu + kk*c2 + jj));
+    }
+    tc = tn;
+    if (c >= nf) {
+      ScBkXMove(addu, X, c, b0u, c2, kk, jj, apu*a, up);
+    }
+  }
+  kf = kk, jf = jj;
+  tr = 1.0;
+  if (!stem) {return;}
+  for (int c = nf - 1; c >= -1; --c) {   // (c = -1: the piece at the centre)
+    const Real tn = (c >= 0) ? X.t[c] : 0.0;
+    const Real f1 = tc/tf, f0 = tn/tf;
+    Real chi, s, sf, me, ex, w0;
+    gas(g0 + kk*c2 + jj, d, face, chi, s, sf);
+    const Real sa = s + (sf - s)*q.top*f1, sb = s + (sf - s)*q.top*f0;
+    const Real len = (f1 - f0)*q.len;
+    ScBkCell(chi*len, sa, sb, a, me, ex, w0);
+    tr *= ex;
+    const Real sm = 0.5*(sa + sb);
+    add(b0 + kk*c2 + jj, BKS_J, ap*(len/dr)*(me + sm + w0*(s - sm))*vd(d, cb + kk*c2 + jj));
+    tc = tn;
+    if (c >= 0) {ScBkXMove(add, X, c, b0, c2, kk, jj, ap*a, true);}
+  }
+}
+
+//! ray_book_exact in the set's coverage (ScBkBegin): a reader's stem q (sg -1, not turned)
+//! by its exact crossings; up: its upwind part, booked in the shell of plane g0u, else its
+//! own stem (plane g0).  false: not done (the key off, or more than kBkX sides)
+template <class AD>
+KOKKOS_INLINE_FUNCTION
+bool ScBkExLine(const bool on, const ScBkGeo &geo, const Real th, const Real ph,
+                const int d, const ScBkStem &q, const AD &add, const ScBkGas &gas,
+                const bool up, const int c2, const int k, const int j, const int g0u,
+                const int faceu, const Real apu, const Real rr, const Real dru,
+                const int g0, const int face, const Real ap, const Real dr, Real &a) {
+  if (!on || q.turned || !(q.ds > 0.0)) {return false;}
+  ScBkCross X;
+  ScBkCrossings(th, ph, geo.lg.dx2, geo.lg.dx3, -q.ds*geo.dir(d,0), -q.ds*geo.dir(d,1),
+                -q.ds*geo.dir(d,2), 1.0, X);
+  if (X.n < 0) {return false;}
+  const Real tf = fmin(fmax(q.len/q.ds, 0.0), 1.0);
+  Real tr;
+  int kf, jf;
+  ScBkLine(add, add, gas, X, tf, up, !up, c2, k, j, d, q, g0u, g0u, faceu, apu, rr, dru,
+           ScBkVd(), 0, g0, g0, face, ap, dr, ScBkVd(), 0, a, tr, kf, jf);
+  return true;
+}
+
 //! ray_book_foot: the upwind half of a reader's line, from its foot on the upwind shell's
 //! centre sphere to the face it crosses into the reader's shell, through the upwind
 //! shell's cells (g0, b0: their gas and books; c2 its row).  q: the reader's stem (sg -1,

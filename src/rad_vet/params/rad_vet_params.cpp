@@ -421,6 +421,15 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // donors' stem ends mixed thin neighbours' light into it: a tau-20 clump read 10-30 %
     // dark in its radial directions, docs RAY_BOOK.md section 7)
     if (named("ray_book_foot")) cln_bkfoot = pin->GetBoolean("rad_vet","ray_book_foot");
+    // ray_book_exact (read only when named, false = off; with ray_book_foot): a reader's
+    // line crosses the cells' sides where the straight line itself does (the theta cones
+    // and phi half planes, ScBkCrossings), not on the staircase of its shift taken
+    // linearly; its foot's and its face's cells are those the line reaches
+    if (named("ray_book_exact")) cln_bkex = pin->GetBoolean("rad_vet","ray_book_exact");
+    if (cln_bkex && !cln_bkfoot) {
+      std::cout << "### FATAL ERROR: rad_vet/ray_book_exact needs ray_book_foot" << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
     cln_fin = cln_fin && !cln_book;   // (the books hold what face_in mends)
     cln_fin_ch = (cln_fin || cln_book) ? CLN_NFI + (cln_book ? CLN_NBK : 0) : 0;
     // ray_walk (read only when named, false = off): a ray's path through the side cells

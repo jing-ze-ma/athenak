@@ -250,7 +250,7 @@ void RadiationVet::ScBkBegin() {
     auto sh = T.sh;
     const Real w0 = vgd_lg.dx2*vgd_lg.dx3;
     ScBkLists();
-    const bool foot = cln_bkfoot;
+    const bool foot = cln_bkfoot, exa = cln_bkex;
     if (foot && cln_bkhy > 0.0) {
       ScFatal("ray_book_foot: not with ray_book_hybrid (the switch shell's donors walk)");
     }
@@ -283,14 +283,22 @@ void RadiationVet::ScBkBegin() {
                 ScBkFootStem(r);
                 int kf, jf;
                 Real au = 1.0;
-                ScBkWalkUp(add, gas, m*c3*c2, m*c3*c2, c2, k, j, d, r, inw ? 2 : 3,
-                           ap*SQR(geo.x1v(m,id)/geo.x1v(m,i)), geo.x1v(m,id)/geo.x1v(m,i),
-                           dr, au, kf, jf);
+                const Real ru = geo.x1v(m,id)/geo.x1v(m,i);
+                if (!ScBkExLine(exa, geo, th, ph, d, r, add, gas, true, c2, k, j,
+                                m*c3*c2, inw ? 2 : 3, ap*SQR(ru), ru, dr, m*c3*c2, 2, ap,
+                                dr, au)) {
+                  ScBkWalkUp(add, gas, m*c3*c2, m*c3*c2, c2, k, j, d, r, inw ? 2 : 3,
+                             ap*SQR(ru), ru, dr, au, kf, jf);
+                }
               }
               if (!g.turned) {continue;}
             }
-            ScBkWalk(add, gas, m*c3*c2, m*c3*c2, c2, k, j, d, g, 2, (s < 0), ap, dr, a,
-                     tr);
+            if (!(foot && s < 0 && !g.turned &&
+                  ScBkExLine(exa, geo, th, ph, d, g, add, gas, false, c2, k, j, m*c3*c2,
+                             2, ap, 1.0, dr, m*c3*c2, 2, ap, dr, a))) {
+              ScBkWalk(add, gas, m*c3*c2, m*c3*c2, c2, k, j, d, g, 2, (s < 0), ap, dr, a,
+                       tr);
+            }
           }
         });
       }
@@ -415,14 +423,22 @@ void RadiationVet::ScBkBegin() {
                     ScBkFootStem(r);
                     int kf, jf;
                     Real au = 1.0;
-                    ScBkWalkUp(ad, gas, m*c3*c2, m*c3*c2, c2, k, j, d, r, inw ? 2 : 3,
-                               ap*SQR(geo.x1v(m,id)/geo.x1v(m,i)),
-                               geo.x1v(m,id)/geo.x1v(m,i), dr, au, kf, jf);
+                    const Real ru = geo.x1v(m,id)/geo.x1v(m,i);
+                    if (!ScBkExLine(exa, geo, th, ph, d, r, ad, gas, true, c2, k, j,
+                                    m*c3*c2, inw ? 2 : 3, ap*SQR(ru), ru, dr, m*c3*c2, 2,
+                                    ap, dr, au)) {
+                      ScBkWalkUp(ad, gas, m*c3*c2, m*c3*c2, c2, k, j, d, r, inw ? 2 : 3,
+                                 ap*SQR(ru), ru, dr, au, kf, jf);
+                    }
                   }
                   if (!g.turned) {continue;}
                 }
-                ScBkWalk(ad, gas, m*c3*c2, m*c3*c2, c2, k, j, d, g, 2, (s < 0), ap, dr, a,
-                         tr);
+                if (!(foot && s < 0 && !g.turned &&
+                      ScBkExLine(exa, geo, th, ph, d, g, ad, gas, false, c2, k, j, m*c3*c2,
+                                 2, ap, 1.0, dr, m*c3*c2, 2, ap, dr, a))) {
+                  ScBkWalk(ad, gas, m*c3*c2, m*c3*c2, c2, k, j, d, g, 2, (s < 0), ap, dr, a,
+                           tr);
+                }
               }
             });
           }
@@ -1395,7 +1411,7 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
   auto fw = B.fw;
   const Real iw0 = 1.0/(vgd_lg.dx2*vgd_lg.dx3);
   // (ray_book_foot: the upwind half of each reader's line walked here, in shell iu)
-  const bool foot = cln_bkfoot;
+  const bool foot = cln_bkfoot, exa = cln_bkex;
   ScBkVd vdu = B.vd;
   vdu.e = B.ve.empty() ? -1 : B.ve[iu];
   BkFor("vet_bk_read", vgd_cur, vgd_shn[p],
@@ -1411,13 +1427,31 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
     const Real ap = geo.dir(d,3)*ar(t + sh(m))*iw0;
     const Real dr = (geo.x1f(m,i+1) - geo.x1f(m,i))/geo.x1v(m,i);
     const Real fu = SQR(geo.x1v(m,i)/geo.x1v(m,iu));   // (the books of shell iu's unit)
+    const bool fw_ = foot && !q.turned;
+    // (ray_book_exact: the line's own crossings, its face's and foot's cells)
+    ScBkCross X;
+    X.n = -1;
+    const Real tfx = (q.ds > 0.0) ? fmin(fmax(q.len/q.ds, 0.0), 1.0) : 1.0;
+    if (fw_ && exa) {
+      ScBkCrossings(th, ph, geo.lg.dx2, geo.lg.dx3, -q.ds*geo.dir(d,0), -q.ds*geo.dir(d,1),
+                    -q.ds*geo.dir(d,2), 1.0, X);
+    }
+    const bool xl = fw_ && exa && (X.n >= 0);
+    if (xl) {
+      q.h2 = q.h3 = 0;
+      for (int c = 0; c < X.n && X.t[c] < tfx; ++c) {
+        const int g = ((X.up >> c) & 1) ? 1 : -1;
+        if ((X.ax >> c) & 1) {q.h3 += g;} else {q.h2 += g;}
+      }
+    }
     const int kb = k + q.h3, jb = j + q.h2;   // (where the light comes in)
     const int kb_ = kb, jb_ = jb;
     // the shares' rest of the way, all into the reader's plane z (ray_book_foot: the
     // upwind shell's, to the foot's cell kf, jf)
-    const bool fw_ = foot && !q.turned;
     int kf = kb, jf = jb;
-    if (fw_) {
+    if (xl) {
+      kf = k + X.o3, jf = j + X.o2;
+    } else if (fw_) {
       const int n2 = static_cast<int>(floor(fabs(q.s2) + 0.5));
       const int n3 = static_cast<int>(floor(fabs(q.s3) + 0.5));
       kf = k + ((q.s3 < 0.0) ? -n3 : n3), jf = j + ((q.s2 < 0.0) ? -n2 : n2);
@@ -1507,17 +1541,31 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
       au = ScPos(au);
       int kf2, jf2;
       const Real ru = geo.x1v(m,iu);
-      ScBkWalkUp(add, gas, ou + m*nc, ou + m*nc, c2, k, j, d, q, inw ? 2 : 3, ap*fu,
-                 geo.x1v(m,i)/ru, (geo.x1f(m,iu+1) - geo.x1f(m,iu))/ru, au, kf2, jf2,
-                 vdu, m*nc);
+      if (xl) {
+        Real tq;
+        ScBkLine(add, add, gas, X, tfx, true, false, c2, k, j, d, q, ou + m*nc, ou + m*nc,
+                 inw ? 2 : 3, ap*fu, geo.x1v(m,i)/ru, (geo.x1f(m,iu+1) - geo.x1f(m,iu))/ru,
+                 vdu, m*nc, oi + m*nc, oi + m*nc, face, ap, dr, vd, m*nc, au, tq, kf2, jf2);
+      } else {
+        ScBkWalkUp(add, gas, ou + m*nc, ou + m*nc, c2, k, j, d, q, inw ? 2 : 3, ap*fu,
+                   geo.x1v(m,i)/ru, (geo.x1f(m,iu+1) - geo.x1f(m,iu))/ru, au, kf2, jf2,
+                   vdu, m*nc);
+      }
       add(ou + m*nc + kb*c2 + jb, BKS_X1 + (inw ? 0 : 1), ap*au*fu);
       a = au + at;
     }
     a = ScPos(a);
     // inward light crosses down at the reader's stem's start
     if (inw && !fw_) {add(ou + m*nc + kb*c2 + jb, BKS_X1, ap*up*fu);}
-    ScBkWalk(add, gas, oi + m*nc, oi + m*nc, c2, k, j, d, q, face, true, ap, dr, a, tr, vd,
-             m*nc);
+    if (xl) {
+      int k2, j2;
+      ScBkLine(add, add, gas, X, tfx, false, true, c2, k, j, d, q, ou + m*nc, ou + m*nc,
+               inw ? 2 : 3, ap*fu, 1.0, 1.0, vdu, m*nc, oi + m*nc, oi + m*nc, face, ap, dr,
+               vd, m*nc, a, tr, k2, j2);
+    } else {
+      ScBkWalk(add, gas, oi + m*nc, oi + m*nc, c2, k, j, d, q, face, true, ap, dr, a, tr, vd,
+               m*nc);
+    }
     Real ch0, s0, sf;
     gas(oi + m*nc + k*c2 + j, d, face, ch0, s0, sf);
     vi_(m,d,k,j,i) = tdk.Step(a, ch0/geo.x1v(m,i), q.ds*geo.x1v(m,i), s0, m, d, k, j, i);
@@ -1552,7 +1600,7 @@ void RadiationVet::ScBkFirst(const bool inw, const int i) {
   vd.e = B.ve.empty() ? -1 : B.ve[i];
   const ScTdK tdk = ScTd();
   const Real iw0 = 1.0/(vgd_lg.dx2*vgd_lg.dx3);
-  const bool foot = cln_bkfoot;
+  const bool foot = cln_bkfoot, exa = cln_bkex;
   Kokkos::parallel_for("vet_bk_first", ScLight(vgd_cur, 0, vgd_shn[p]),
   KOKKOS_LAMBDA(const int u) {
     const int t = L(u);
@@ -1563,6 +1611,15 @@ void RadiationVet::ScBkFirst(const bool inw, const int i) {
     if (ScInward(geo.Mu(d, th, ph)) != inw) {return;}
     ScBkStem q = geo(d, m, th, ph, i, -1.0);
     if (foot) {ScBkFootStem(q);}
+    // (ray_book_exact: the line's own crossings to the mesh's face)
+    ScBkCross X;
+    X.n = -1;
+    if (foot && exa && !q.turned && q.ds > 0.0) {
+      ScBkCrossings(th, ph, geo.lg.dx2, geo.lg.dx3, -q.ds*geo.dir(d,0), -q.ds*geo.dir(d,1),
+                    -q.ds*geo.dir(d,2), 1.0, X);
+    }
+    const bool xl = (X.n >= 0);
+    if (xl) {q.h2 = X.o2, q.h3 = X.o3;}
     const Real ap = geo.dir(d,3)*ar(t + sh(m))*iw0;
     const Real dr = (geo.x1f(m,i+1) - geo.x1f(m,i))/geo.x1v(m,i);
     Real ch0, s0, sf, a = itop;
@@ -1579,8 +1636,15 @@ void RadiationVet::ScBkFirst(const bool inw, const int i) {
     if (top || (emi && iemit >= 0.0 && !q.turned)) {
       add(o + m*nc + (k + q.h3)*c2 + j + q.h2, BKS_I, ap);
     }
-    ScBkWalk(add, gas, o + m*nc, o + m*nc, c2, k, j, d, q, face, true, ap, dr, a, tr, vd,
-             m*nc);
+    if (xl) {
+      int k2, j2;
+      ScBkLine(add, add, gas, X, 1.0, false, true, c2, k, j, d, q, o + m*nc, o + m*nc, face,
+               ap, 1.0, 1.0, vd, m*nc, o + m*nc, o + m*nc, face, ap, dr, vd, m*nc, a, tr, k2,
+               j2);
+    } else {
+      ScBkWalk(add, gas, o + m*nc, o + m*nc, c2, k, j, d, q, face, true, ap, dr, a, tr, vd,
+               m*nc);
+    }
     gas(o + m*nc + k*c2 + j, d, face, ch0, s0, sf);
     vi_(m,d,k,j,i) = top ? tdk.Step(a, ch0/geo.x1v(m,i), q.ds*geo.x1v(m,i), s0, m, d, k, j,
                                     i) : a;
