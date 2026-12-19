@@ -1254,7 +1254,9 @@ void RadiationVet::ScBkFoot(const bool inw, const int i, const int iu) {
         tr = 1.0;
         return ScBkPack(0, 0);
       }
-      if (foot && !turn && !q.last && !q.turned) {   // (ray_book_foot: the centre's light)
+      // (ray_book_foot: the centre's light, as ScBkGive keeps it; a turned reader's donor
+      // too, when the donor's own stem does not turn: its owner keeps the centre's light)
+      if (foot && !q.last && !q.turned) {
         tr = 1.0;
         q_(c,0) += val;
         return ScBkPack(0, 0) | (1 << 30);
