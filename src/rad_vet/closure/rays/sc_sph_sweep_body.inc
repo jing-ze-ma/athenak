@@ -66,6 +66,9 @@
 #endif
         if (inw != ScInward(mr)) {return false;}
         bool dfd = false;
+#if VET_VGD_BODY_JLX
+        int ftyp_ = 0;   // (ray_jiang_lean, the limb ring: the chord forced to 2 or 3)
+#endif
 #if VET_VGD_SWEEP_SLAB
         // the gd consistency tilt's sums: the ray's x1 face-sum scalars (entry, crossing,
         // exit; the x2 / x3 ones in ScSlabFaceSum), as the Cartesian sweep's
@@ -210,6 +213,20 @@
             }
 #else
             ScRayChord(inw, l, lcb, m, i, zr, p2, cx1v, cx1f, spl, typ, iu, ds, dso);
+#if VET_VGD_BODY_JLX
+            if (ftyp_ == 2) {   // (the limb ring's lit part: from the inner face)
+              const Real rf2 = cx1f(m,i)*cx1f(m,i);
+              typ = 2;
+              iu = i;
+              ds = zr - sqrt(fmax(rf2 - p2, 0.0));
+              dso = 0.5*ds;
+            } else if (ftyp_ == 3) {   // (its dark part: turned in the own shell)
+              typ = 3;
+              iu = i;
+              ds = 2.0*zr;
+              dso = 0.5*ds;
+            }
+#endif
 #endif
             // (a segment from the inner face starts at its boundary value: no TD memory,
             // as the steady sweep's (else the face's mirror choice accumulates in I^n)
@@ -664,8 +681,37 @@
 #endif
           return iv;
         };
+#if VET_VGD_BODY_JLX
+        // ray_jiang_lean: a ring's value is its mu cell's mean.  In the first outward
+        // shell over the inner face the face's limb (mu_c = sqrt(1 - r_f^2/r^2)) cuts one
+        // ring's cell: its value the lit share fr of the cell (from the face) plus the
+        // rest (turned), not the node's side alone (a staircase in J up to a ring weight)
+        Real fr = -1.0;
+        if (jx_.on && !inw && l == lcb && (x1f_(m) & 1)) {
+          const int rr = jx_.rg(d);
+          Real wa = 0.0, wr = 0.0;
+          for (int q = 0; q < n; ++q) {
+            const int rq = jx_.rg(q);
+            if (rq < rr) {wa += dir_(q,3);} else if (rq == rr) {wr += dir_(q,3);}
+          }
+          const Real eh = 1.0 - 2.0*wa, el = eh - 2.0*wr;
+          const Real rc = cx1v(m,i), rfc = cx1f(m,i);
+          const Real muc = sqrt(fmax(1.0 - (rfc*rfc)/(rc*rc), 0.0));
+          if (muc > el && muc < eh) {fr = (eh - muc)/(eh - el);}
+        }
+        Real v = 0.0;
+        const int np2 = (fr > 0.0) ? 2 : 1;
+#pragma unroll 1
+        for (int t2 = 0; t2 < np2; ++t2) {
+          ftyp_ = (np2 == 2) ? (t2 == 0 ? 2 : 3) : 0;
+          const Real vt = solve(cs_, vi_);
+          if (dfd) {return true;}
+          v += (np2 == 2) ? ((t2 == 0) ? fr : (1.0 - fr))*vt : vt;
+        }
+#else
         const Real v = solve(cs_, vi_);
         if (dfd) {return true;}
+#endif
         vi_(m,d,k,j,i) = v;
 #if VET_VGD_SWEEP_SLAB
         for (int q = 0; q < 3; ++q) {
