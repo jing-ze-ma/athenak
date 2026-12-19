@@ -149,6 +149,17 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       std::exit(EXIT_FAILURE);
     }
   }
+  // ray_local, ray_book_local: 3-D spherical-polar vet_gd only; named true elsewhere (a
+  // Cartesian slab, rays off) is refused, not left unread (the slab's own ray_book would act)
+  for (const char *k : {"ray_local", "ray_book_local"}) {
+    if (pin->DoesParameterExist("rad_vet", k) && pin->GetBoolean("rad_vet", k) &&
+        !(sph_geom && VetCurvedRays(pin))) {
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                << std::endl << "<rad_vet>/" << k << " = true needs the spherical-polar "
+                << "vet_gd rays" << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
+  }
   if (!sph_geom) {
     // a Cartesian mesh (the slab, rays/sc_cart_setup.cpp)
     vet_sc = true;
