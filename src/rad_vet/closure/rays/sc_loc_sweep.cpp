@@ -1178,6 +1178,16 @@ void RadiationVet::ScLocRingMarks() {
   int64_t nmax = 0;
   // (the marks of shell ii's outward readers (level lvv) in shell mi, directions >= q0)
   auto mark = [&](const int ii, const int ll, const int lvv, const int mi, const int q0) {
+    if (vgd_ja) {   // (ray_jiang: its own feet and reads, ScJaShell's marks)
+      vgd_ja_mko = true;
+      vgd_ja_mk = mk;
+      vgd_ja_mki = mi;
+      vgd_ja_mkq0 = q0;
+      ScJaShell(false, ii, ll, lvv);
+      vgd_ja_mko = false;
+      vgd_ja_mk = Kokkos::View<uint8_t*, DevMemSpace>();
+      return;
+    }
     ScLocMarkK<> K;
     ScLocShell(false, ii, ll, 0, &K.s, lvv);
     K.s.tsel = 0;

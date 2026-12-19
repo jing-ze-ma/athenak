@@ -59,6 +59,19 @@ Real ScJaBand(const ScOvRd &rd, const int m, const int d, const int kk, const in
   return rd(m, d, kk, jj, s);
 }
 
+// ray_local_ring's marks (ScLocRingMarks): each band position that rd would read for
+// direction d at band cell (kk, jj) of block m, outside that block's interior, set in mk
+// (band index ((b n + q) c3 + k) c2 + j, as ScLocSolve's marks); no value read
+__attribute__((noinline)) KOKKOS_FUNCTION
+void ScJaMark(const ScOvRd &rd, const Kokkos::View<uint8_t*, DevMemSpace> &mk, const int n,
+              const int c2, const int c3, const int wb, const int nx2, const int nx3,
+              const int m, const int d, const int kk, const int jj) {
+  rd.Reads(m, d, kk, jj, [&](const ScOvAt &a, const int qq, const Real, const Real) {
+    if (a.k >= wb && a.k < wb + nx3 && a.j >= wb && a.j < wb + nx2) {return;}
+    mk(((static_cast<int64_t>(a.b)*n + qq)*c3 + a.k)*c2 + a.j) = 1;
+  });
+}
+
 struct ScJaSolve {
   bool inw, emi, tbh, dop, lin, lev;
   bool fl = true;   // (ray_jiang_foot: line, the straight chord; false: rhumb)
@@ -66,6 +79,19 @@ struct ScJaSolve {
   // at the foot: the foot light (1 - C) I_d + C-weighted neighbours, C = A ds (> 1:
   // scaled to 1), the segment with chi, S alone, the step here; no pass B)
   bool xp = false;
+  // ray_local_ring's marks: the same feet and reads, the band reads of shell mki
+  // (directions >= mkq0) marked in mk, nothing written (ScLocRingMarks)
+  bool mko = false;
+  Kokkos::View<uint8_t*, DevMemSpace> mk;
+  int mki = -1, mkq0 = 0;
+  KOKKOS_INLINE_FUNCTION
+  Real Bnd(const int m, const int q, const int kk, const int jj, const int s) const {
+    if (mko) {
+      if (s == mki && q >= mkq0) {ScJaMark(rd, mk, n, c2, c3, wb, nx2, nx3, m, q, kk, jj);}
+      return 0.0;
+    }
+    return ScJaBand(rd, m, q, kk, jj, s);
+  }
   int lcb, n1, is, ie, wb, nx2, nx3, c2, c3, n, d0, spe, bko, bjo, mo0;
   Real iemit, itop;
   Kokkos::Array<int, 17> off;
@@ -233,7 +259,7 @@ struct ScJaSolve {
       if (j0 > c2 - 2) {j0 = c2 - 2; uj = 1.0; clp = true;}
       if (k0 < 0) {k0 = 0; uk = 0.0; clp = true;}
       if (k0 > c3 - 2) {k0 = c3 - 2; uk = 1.0; clp = true;}
-      if (clp) {Kokkos::atomic_add(&cnt(0), 1.0);}
+      if (clp && !mko) {Kokkos::atomic_add(&cnt(0), 1.0);}
       const ScSt4 st4{k0, k0 + 1, j0, j0 + 1, uj, uk};
       ScLabMemo lab;
       auto fC = [&](const int v, const int kk, const int jj, const int ii) -> Real {
@@ -267,7 +293,7 @@ struct ScJaSolve {
             return st4.Interp([&](const int kk, const int jj) -> Real {
               const bool act = (kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2);
               return act ? vi.d(bo + qq + static_cast<int64_t>(n)*(kk + static_cast<int64_t>(c3o)*jj))
-                         : ScJaBand(rd, m, qq, kk, jj, i);
+                         : Bnd(m, qq, kk, jj, i);
             });
           }
           Real iq = 0.0;
@@ -295,7 +321,7 @@ struct ScJaSolve {
         auto fIq = [&](const int q, const int kk, const int jj) -> Real {
           const bool act = (kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2);
           return act ? vi.d(b + q + static_cast<int64_t>(n)*(kk + static_cast<int64_t>(c3s)*jj))
-                     : ScJaBand(rd, m, q, kk, jj, iu);
+                     : Bnd(m, q, kk, jj, iu);
         };
         // (a turned ray reads d's mirror in its own shell: final after the inward pass)
         const int dr = trn ? ScJaRec::Mirror(d, off) : d;
@@ -331,6 +357,7 @@ struct ScJaSolve {
         }
       }
     }
+    if (mko) {return;}   // (the marks: nothing written)
     const Real dst = (typ == 2) ? 0.0 : ds;
     if (xp) {   // (explicit: done; the step here, today's)
       vi(m,d,k,j,i) = tdk.Step(iv, ch0, dst, s0, m, d, k, j, i);
@@ -568,6 +595,14 @@ void RadiationVet::ScJaShell(const bool inw, const int i, const int l, const int
   s.X = vgd_ja_x;
   s.si = i;
   s.sl = l;
+  if (vgd_ja_mko) {   // (ray_local_ring's marks, ScLocRingMarks)
+    s.mko = true;
+    s.mk = vgd_ja_mk;
+    s.mki = vgd_ja_mki;
+    s.mkq0 = vgd_ja_mkq0;
+    Kokkos::parallel_for("vet_ja_rgmark", Kokkos::RangePolicy<>(vgd_cur, 0, nt), s);
+    return;
+  }
   Kokkos::parallel_for("vet_ja_shell", ScLight(vgd_cur, 0, nt), s);
 }
 

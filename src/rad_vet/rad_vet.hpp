@@ -1170,6 +1170,11 @@ class RadiationVet {
   DvceArray2D<int> vgd_ja_up, vgd_ja_oi;
   void ScJaTables();
   void ScJaShell(const bool inw, const int i, const int l, const int lv);
+  // ray_local_ring under ray_jiang (ScLocRingMarks): ScJaShell then only marks, in mk, the
+  // band positions of shell vgd_ja_mki that its readers read (directions >= vgd_ja_mkq0)
+  bool vgd_ja_mko = false;
+  Kokkos::View<uint8_t*, DevMemSpace> vgd_ja_mk;
+  int vgd_ja_mki = -1, vgd_ja_mkq0 = 0;
   void ScJaAng(const bool inw, const int i, const int lv);
   // ray_book_local (read only when named, false; with ray_local and ray_book): the books
   // in the local frame (rays/sc_book_loc.inc; the passes rays/sc_book_loc_drv.inc)

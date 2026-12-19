@@ -400,9 +400,9 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         if (vgd_bkloc) {bad0 += " ray_jiang without ray_book_local (not built yet);";}
         if (vgd_loc_turn || vgd_loc_tl || vgd_loc_mu != 0 || vgd_loc_cons || vgd_loc_tab ||
             vgd_loc_kf || vgd_loc_kt || vgd_loc_kl || vgd_loc_wk != 0 || vgd_loc_dr ||
-            vgd_loc_ve || vgd_loc_lb != 0 || vgd_loc_rw || vgd_loc_ring) {
+            vgd_loc_ve || vgd_loc_lb != 0 || vgd_loc_rw) {
           bad0 += " ray_jiang with none of ray_local_turned, _turned_list, _mu, _cons, _table,"
-                  " _layout, _map, _chord, _direct, _edge, _lb, _ringwin, _ring;";
+                  " _layout, _map, _chord, _direct, _edge, _lb, _ringwin;";
         }
       }
       const auto *pm = ppack->pmesh;
