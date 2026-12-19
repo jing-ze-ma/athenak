@@ -241,8 +241,10 @@ struct ScOvSolve {
 };
 
 ScOvRay OvRay(RadiationVet *pr, MeshBlockPack *pp, const bool inw) {
+  ScJlx jx = ScJlxMake(pr);
+  ScJlxRadii(jx, pp);   // (ray_jiang_lean_limb)
   return {inw, pr->vgd_w, pp->pcoord->x1v, pp->pcoord->xx1f, pr->vgd_dir, pr->vgd_trig,
-          pp->pmb->mb_size, pr->vgd_lg, ScJlxMake(pr)};
+          pp->pmb->mb_size, pr->vgd_lg, jx};
 }
 }  // namespace
 

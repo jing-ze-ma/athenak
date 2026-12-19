@@ -742,9 +742,7 @@ ScJlx ScJlxMake(RadiationVet *pr) {
       if (q < 16) {e -= 2.0*wr[q];}
     }
     x.eg[16] = -1.0;
-    x.lb = true;
-    x.x1v = pr->pmy_pack->pcoord->x1v;
-    x.rc = pr->pmy_pack->pmesh->mesh_size.x1min;
+    x.lb = true;   // (x1v, rc: by the caller, which holds the pack; ScJlxRadii)
   }
   return x;
 }

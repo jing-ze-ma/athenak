@@ -179,6 +179,14 @@ struct ScJlx {
   Real rc = 0.0;
 };
 
+// ray_jiang_lean_limb's radii from the caller's pack (the cell radii, the core radius)
+template <class PK>
+inline void ScJlxRadii(ScJlx &x, PK *pp) {
+  if (!x.lb) {return;}
+  x.x1v = pp->pcoord->x1v;
+  x.rc = pp->pmesh->mesh_size.x1min;
+}
+
 class RadiationVet;
 // the helper of a run with ray_jiang_lean (off without it); makes ScJaTables once
 // (rays/sc_ja_sweep.cpp)
