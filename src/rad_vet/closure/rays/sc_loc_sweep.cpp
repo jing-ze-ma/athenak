@@ -137,6 +137,15 @@ struct ScLocG {
 };
 
 // one shell's readers of the pass: c -> (m, k, j, d0 + dd)
+// the band read of a corner outside the block's interior, out of line: taken by the few
+// lanes at a row's ends, its code (walls, maps, the owner's lookup) kept out of every
+// ring read's inlined copy; the same arithmetic
+KOKKOS_FUNCTION __attribute__((noinline))
+Real ScLocRdOut(const ScOvRd &rd, const int m, const int q, const int kk, const int jj,
+                const int iu) {
+  return rd(m, q, kk, jj, iu);
+}
+
 struct ScLocSolve {
   bool inw, emi, tbh, dop;
   int wk;
@@ -360,7 +369,7 @@ struct ScLocSolve {
           }
           return 0.0;
         } else {
-          return act ? vi.d(be + sq*q) : rd(m, q, kk, jj, iu);
+          return act ? vi.d(be + sq*q) : ScLocRdOut(rd, m, q, kk, jj, iu);
         }
       };
       iq[e] = ang(fvc);
