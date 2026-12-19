@@ -333,7 +333,9 @@ def crossing(c, g, n=16, steps=32):
     g = 'spf' if g == 'sp' else g
     sph = [(CENTRE - 0.2*axes('radial'), 0.07, 1.0e4, 1.0),
            (CENTRE - 0.2*axes('lateral'), 0.07, 1.0e4, 1.0)]
-    o = dict(face_in(c), **({'rad_vet/vet_gd_geo': 4} if g == 'cs' else {}))
+    # (ray_local: its own 126 directions, no set key)
+    loc = str(c.keys.get('rad_vet/ray_local', 'false')).lower() == 'true'
+    o = dict(face_in(c), **({'rad_vet/vet_gd_geo': 4} if g == 'cs' and not loc else {}))
     gr, e, chi, s, _ = objects(c, g, 'two', o, n, sph, steps)
     q, w = sample(gr, chi, CENTRE, 0.0, 0.12, 400)
     ref = trace(gr, chi, s, gr.x.reshape(-1, 3)[q], PATH)
