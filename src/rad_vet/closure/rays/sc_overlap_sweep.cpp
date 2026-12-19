@@ -47,14 +47,21 @@ struct ScOvRay {
   ScLG lg;
   ScJlx jx;   // (ray_jiang_lean: d at its local index, n the cell's; the pass by mu's sign)
 
+  // (JL: ray_jiang_lean at compile time, so that today's kernel holds none of it)
   KOKKOS_INLINE_FUNCTION
   bool operator()(const int d, const int m, const int k, const int j, const int i,
                   ScOvGm &g) const {
+    return jx.on ? Geo<true>(d, m, k, j, i, g) : Geo<false>(d, m, k, j, i, g);
+  }
+  template <bool JL>
+  KOKKOS_INLINE_FUNCTION
+  bool Geo(const int d, const int m, const int k, const int j, const int i,
+           ScOvGm &g) const {
     Real nx = dir(d,0), ny = dir(d,1), nz = dir(d,2);
     const Real st = tg(m,k-wb,j-wb,0), ct = tg(m,k-wb,j-wb,1);
     const Real sp = tg(m,k-wb,j-wb,2), cp = tg(m,k-wb,j-wb,3);
     Real mr;
-    if (jx.on) {
+    if constexpr (JL) {
       jx.N(m, k, j, d, nx, ny, nz);
       mr = dir(d,0);
       if (inw != jx.In(d)) {return false;}
@@ -83,7 +90,7 @@ struct ScOvRay {
     g.uj = fj - floor(fj);
     g.uk = fk - floor(fk);
     g.ir = 0.0;
-    if (jx.on) {   // (the chord's int ds/r over ds, ScJaSolve::FootLr's)
+    if constexpr (JL) {   // (the chord's int ds/r over ds, ScJaSolve::FootLr's)
       const Real muf = (nx*xu + ny*yu + nz*zu)/ru;
       g.ir = ScJlx::ChordLr(r, mr, x1v(m,g.iu), muf)/fmax(g.ds, 1.0e-300);
     }
@@ -93,6 +100,7 @@ struct ScOvRay {
 
 // one reader's solve; spe: the segment rule; edge: rays that need the corner rule go to
 // the list El instead (a flag, not two kernels: the same rounding on every layout)
+template <bool JL>
 struct ScOvSolve {
   bool edge, dop;
   int spe, n, nkj, nx2, wb, c2, c3, i, pu, pi, oi;
@@ -115,10 +123,10 @@ struct ScOvSolve {
     ScShCode(t, n, nkj, nx2, wb, wb, d, m, k, j);
     // the table's foot first: its dependent loads (row, donors, their I) overlap the
     // geometry below (the same sum, bitwise)
-    const bool jl = ray.jx.on;
+    constexpr bool jl = JL;
     Real fo = jl ? 0.0 : ovk.Foot(t, m, i);
     ScOvGm g;
-    if (!ray(d, m, k, j, i, g)) {return;}
+    if (!ray.template Geo<JL>(d, m, k, j, i, g)) {return;}
     const ScSt4 st{g.k0, g.k0 + 1, g.j0, g.j0 + 1, g.uj, g.uk};
     // (a moving gas: each cell its own Gamma, ScLab; the 4 stencil cells' once)
     auto lnG = [&](const int q) {
@@ -304,6 +312,25 @@ void RadiationVet::ScOvGeo() {
   RV_REALLOC(T.o, 2*T.kPl*nmb*nkj, cln_rslope ? 8 : 6);   // (7, 8: ray_slope)
 }
 
+// vet_foot_shell's launch (today's bounds)
+template <class S>
+void ScOvLaunch(const S &s, const DevExeSpace &ex, const int c0, const int c1) {
+#if defined(KOKKOS_ENABLE_CUDA) && !defined(ATHENA_LB_SCOV) && \
+    defined(KOKKOS_ARCH_HOPPER90)
+#define ATHENA_LB_SCOV 6   // (H200 c261: -3.7 % s/cycle, bitwise; other archs unmeasured)
+#endif
+#if defined(KOKKOS_ENABLE_CUDA) && defined(ATHENA_LB_SCOV)
+  // (build-time register cap, blocks of 128: 4 = 128, 5 = 102, 6 = 85 registers; the
+  // same arithmetic, only occupancy and spills change: bitwise)
+  Kokkos::parallel_for("vet_foot_shell", Kokkos::Experimental::require(
+      Kokkos::RangePolicy<DevExeSpace, Kokkos::LaunchBounds<128, ATHENA_LB_SCOV>>(
+          ex, c0, c1), Kokkos::Experimental::WorkItemProperty::HintLightWeight), s);
+#else
+  Kokkos::parallel_for("vet_foot_shell", ScShellPol(ex, c0, c1), s);
+#endif
+}
+
+
 //----------------------------------------------------------------------------------------
 //! \fn bool RadiationVet::ScOvSweep
 //! \brief the swept level's readers of plain shell i; true: some may wait in vgd_edl
@@ -368,24 +395,15 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe) {
     }
     Kokkos::deep_copy(vgd_cur, vgd_edn, 0);
   }
-  const ScOvSolve s{edge, ScDop(), spe, n, nkj, nx2, wb, c2, c3, i, (iu % (2*kPl))*np,
-                    (i % (2*kPl))*np, (i % (2*kPl))*no, vgd_shl[pp], vgd_edl, vgd_edn,
-                    T.p, T.o, OvRay(this, pmy_pack, inw), vgd_i, ScTd(), vgd_ov->Get(pp),
-                    ScOvReader(), vgd_mrt.c, vgd_ov->sw, cln_walk};
+  const ScOvSolve<false> s{edge, ScDop(), spe, n, nkj, nx2, wb, c2, c3, i,
+                    (iu % (2*kPl))*np, (i % (2*kPl))*np, (i % (2*kPl))*no, vgd_shl[pp],
+                    vgd_edl, vgd_edn, T.p, T.o, OvRay(this, pmy_pack, inw), vgd_i, ScTd(),
+                    vgd_ov->Get(pp), ScOvReader(), vgd_mrt.c, vgd_ov->sw, cln_walk};
   const int c0 = vgd_shlv[pp][lv], c1 = vgd_shlv[pp][lv+1];
-#if defined(KOKKOS_ENABLE_CUDA) && !defined(ATHENA_LB_SCOV) && \
-    defined(KOKKOS_ARCH_HOPPER90)
-#define ATHENA_LB_SCOV 6   // (H200 c261: -3.7 % s/cycle, bitwise; other archs unmeasured)
-#endif
-#if defined(KOKKOS_ENABLE_CUDA) && defined(ATHENA_LB_SCOV)
-  // (build-time register cap, blocks of 128: 4 = 128, 5 = 102, 6 = 85 registers; the
-  // same arithmetic, only occupancy and spills change: bitwise)
-  Kokkos::parallel_for("vet_foot_shell", Kokkos::Experimental::require(
-      Kokkos::RangePolicy<DevExeSpace, Kokkos::LaunchBounds<128, ATHENA_LB_SCOV>>(
-          vgd_cur, c0, c1), Kokkos::Experimental::WorkItemProperty::HintLightWeight), s);
-#else
-  Kokkos::parallel_for("vet_foot_shell", ScShellPol(vgd_cur, c0, c1), s);
-#endif
+  if (vgd_jlx) {ScOvLaunch(ScOvSolve<true>{s.edge, s.dop, s.spe, s.n, s.nkj, s.nx2, s.wb,
+      s.c2, s.c3, s.i, s.pu, s.pi, s.oi, s.L, s.El, s.En, s.p, s.o, s.ray, s.vi, s.tdk,
+      s.ovk, s.rd, s.br, s.fsw, s.wk}, vgd_cur, c0, c1);}
+  else {ScOvLaunch(s, vgd_cur, c0, c1);}
   return edge;
 }
 
