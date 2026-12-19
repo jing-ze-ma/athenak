@@ -155,21 +155,21 @@ on obs /scratch/jma/rbl_1218 (ob_build.sbatch, ob_test.sbatch N TEST ARMS, bcmp.
 full (`sinfo -a`).  Suite test star_book_prod: the star deck as m35mms runs it (Doppler, a ray cut,
 blocks smaller than the band), ranks and restart bitwise.
 
-**State (12-19):** GPU on 46076683d (srcw, table, split): star_book_prod, star_face_light, geo_book_sp,
-geo_clump_sp pass; geo_exact_sp (E_vac 0.077), geo_wall_sp (0.931), geo_shadow_spw (L1_lateral 0.123)
-fail.  With jown (CPU): E_vac 0.024, F_vac 0.016, wall 0.949, clump passes, shadow 0.133; the rest of
-wall and shadow is ray_local's own foot (plain ray_local is worse).  Speed m35mms 4 H200: split +
-cshare lb2 1.36 s/step (today 0.638); feet kernel 224 regs + 800 B stack (Corners / At remain).
+**State (12-19, evening, ray-book-local e7318bb4b+):** the candidate set (scheme + jown + face_f +
+ray_local_cons + tlab + ray_local_ring) on GPU (RBLc, 5c74ee070) and CPU: geo_exact_sp whole (uniform 0,
+E_vac 0.024, F_vac 0.0034), star_face_light 0.0097, star_book_prod, geo_book_sp, geo_clump_sp, geo_x1_sp
+(1 block vs 2, 4 along x1, 4 ranks, 2x2 on 4 ranks, restart) pass; restart_sp, dt_retry bitwise; geo_wall_sp
+(ratio 0.949, L1 0.105) and geo_shadow_spw (L1_lateral) fail (ray_local's foot).  jown, face_f, cons,
+tlab, ring named-only (defaults: the USER's).
 
-**Open bugs:** (1) restart and dt_retry not bitwise with the books on (a9f3's variant harness
-restart_sp maxdiff 0.063; 0.005 with srcw and ray_slope off; jown breaks retry 2e-7).  CLN_JR and the
-books' face and source slots are in the restart record.  Suspect: ScBkLocBegin's set/cut-change path
-(unit passes, coverage, tables, their ScHalo on vgd_bkt5) run inside a sweep at a different moment
-after a restart.  Bisect with table=false, vd=0, way=false, kf, vfcache=0, jown off, and check whether
-the ray cut moves around the restart cycle.  (2) star_face_light with jown dF_on 0.0105 (d3).
-(3) F_vac (d3: thin-share x1 target).  (4) bsg: several MeshBlocks along x1 and layers (ray_local step
-1 by ab67a8e7; the books' x1 fold as designed in section 5 after it).  (5) t9l62: run with
-ray_local_layout=k (kt's vet_loc_tdk copy runs out of memory).
+**Fixed 12-19:** restart / dt_retry (vgd_hin's books' bath sums in the record, key ray_book_hin_rst, and
+the retry copies); uniform field (the inner face's cone ring mirrored in the walk-out; unit passes at
+2^49); several MeshBlocks along x1 (levels, ghost plane rows 2 np.., ScBkX1Fold / ScBkX1Vf, the owner's
+last shell closed one step later, even meshblock/nx1; ScBkLists by x1 row; Begin's t5 halos with vgd_hlv
+-1); 2:1 layers (ab85's fold, BkLAreaF f^2 units).
+
+**Open:** wall/shadow (ray_local's foot); layered blocks_lat 3.4e-11 (the layered gas's round-off);
+order_space_mid interior (books + cons 2.42/2.49/2.16 on 9433d6b52; cons lowers plain ray_local).
 
 
 **2:1 layers (ray_book_local, 12-19; rays/sc_book_loc_x1.cpp).** A reader's x1 ghost shell across an
