@@ -850,10 +850,8 @@ void RadiationVet::ScSweepLoc() {
       const int ws = inw ? vgd_wsi[i] : vgd_wso[i];
       // (half: the pass's own 63 directions; outward, only where the inward band is as
       // deep as this exchange)
-      // (the dense slot halo only: the raw global band of blocks smaller than the reach,
-      // ScGbHaloC / ScCsHalo, has no direction offset and sends all)
-      const bool hf = vgd_loc_half && !vgd_raw && !vgd_gband &&
-                      (inw || vgd_wsi[i] >= vgd_wso[i]);
+      // (the dense slot halo and the raw global band's ScCsHalo, both from vgd_hd0)
+      const bool hf = vgd_loc_half && (inw || vgd_wsi[i] >= vgd_wso[i]);
       vgd_hd0 = (hf && inw) ? 63 : 0;
       ScHalo(vgd_i, hf ? 63 : vgd_n, i, i, ws, true);
       vgd_hd0 = 0;

@@ -1180,6 +1180,17 @@ class RadiationVet {
   int vgd_bkvfh = 0;   // (its hits, for the log)
   DvceArray4D<Real> vgd_bkvdf;   // (ray_book_vd: 1/(W v_d) per m, shell, band row, d)
   void ScBkLocPasses(const bool unit);
+  // several MeshBlocks along x1: the books a reader of level lv made in its x1 ghost
+  // shell (G: nmb x band cells rows, BKS_N slots) into the x1 neighbour's boundary shell
+  // (rays/sc_book_loc_x1.cpp); vgd_bkx1r its receive buffer
+  void ScBkX1Fold(const bool inw, const int lv, const DvceArray2D<int64_t> &G,
+                  const bool unit);
+  DvceArray2D<int64_t> vgd_bkx1r;
+  // the owners' volume factors at each block's x1 ghost shells, in place: B.vf(n1 | n1 +
+  // 1, m, c) the block above's is | below's ie, vgd_bkvdf's i = ie + 1 | is - 1 the same
+  void ScBkX1Vf();
+  DvceArray2D<Real> vgd_bkx1vs, vgd_bkx1vr;
+  bool ScBkX1VfMsg(const int L);   // (its messages; MPI builds)
   void ScBkLocBegin();
   void ScBkLocRead(const bool inw, const int i, const int l, const bool unit);
   void ScBkLocGive(const bool inw, const int i, const int l, const bool unit);

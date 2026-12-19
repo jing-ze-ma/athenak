@@ -582,6 +582,8 @@ template <class V>
 void RadiationVet::ScCsHalo(V &a, const int nv, const int i0, const int i1,
                             const bool loc, const int ws) {
   auto a_ = a;
+  // (ray_local_halo = half: the nv directions from vgd_hd0, the pass's own)
+  const int vb = vgd_hd0;
   const bool dp = (ws >= 0) && (vgd_gband || vgd_raw) && !vgd_gdnl.empty();
   const int wq = dp ? std::min(ws, static_cast<int>(vgd_gdnl.size()) - 1) : 0;
   // (vgd_csgate: the kept entries, packed contiguously; same values where kept)
@@ -596,7 +598,7 @@ void RadiationVet::ScCsHalo(V &a, const int nv, const int i0, const int i1,
       par_for("vet_vgdcs_loc", DevExeSpace(), 0, nl - 1, 0, nv - 1, 0, ni - 1,
       KOKKOS_LAMBDA(const int q, const int v, const int ii) {
         const int e = gl ? le_(q) : q;
-        a_(L_(e,0),v,L_(e,1),L_(e,2),i0+ii) = a_(L_(e,3),v,L_(e,4),L_(e,5),i0+ii);
+        a_(L_(e,0),vb+v,L_(e,1),L_(e,2),i0+ii) = a_(L_(e,3),vb+v,L_(e,4),L_(e,5),i0+ii);
       });
     }
   }
@@ -636,7 +638,7 @@ void RadiationVet::ScCsHalo(V &a, const int nv, const int i0, const int i1,
           KOKKOS_LAMBDA(const int q, const int v, const int ii) {
             const int e = se_(q);
             pk[static_cast<size_t>(q)*nvi + v*ni + ii] =
-                a_(S_(e,0),v0+v,S_(e,1),S_(e,2),c0+ii);
+                a_(S_(e,0),vb+v0+v,S_(e,1),S_(e,2),c0+ii);
           });
         }
       } else if (vgd_csnsnd > 0 && dp) {
@@ -645,13 +647,13 @@ void RadiationVet::ScCsHalo(V &a, const int nv, const int i0, const int i1,
         KOKKOS_LAMBDA(const int e, const int v, const int ii) {
           if (DS_(e) > wq) {return;}
           gsb_(static_cast<size_t>(e)*nvi + v*ni + ii) =
-              a_(S_(e,0),v0+v,S_(e,1),S_(e,2),c0+ii);
+              a_(S_(e,0),vb+v0+v,S_(e,1),S_(e,2),c0+ii);
         });
       } else if (vgd_csnsnd > 0) {
         par_for("vet_vgdcs_pack", DevExeSpace(), 0, vgd_csnsnd - 1, 0, nvk - 1, 0, ni - 1,
         KOKKOS_LAMBDA(const int e, const int v, const int ii) {
           sb_(static_cast<size_t>(e)*nvi + v*ni + ii) =
-              a_(S_(e,0),v0+v,S_(e,1),S_(e,2),c0+ii);
+              a_(S_(e,0),vb+v0+v,S_(e,1),S_(e,2),c0+ii);
         });
       }
       Kokkos::fence();
@@ -688,7 +690,7 @@ void RadiationVet::ScCsHalo(V &a, const int nv, const int i0, const int i1,
           par_for("vet_vgdcs_gunpack", DevExeSpace(), 0, g->nr - 1, 0, nvk - 1, 0, ni - 1,
           KOKKOS_LAMBDA(const int q, const int v, const int ii) {
             const int e = re_(q);
-            a_(R_(e,0),v0+v,R_(e,1),R_(e,2),c0+ii) =
+            a_(R_(e,0),vb+v0+v,R_(e,1),R_(e,2),c0+ii) =
                 uk[static_cast<size_t>(q)*nvi + v*ni + ii];
           });
         }
@@ -697,14 +699,14 @@ void RadiationVet::ScCsHalo(V &a, const int nv, const int i0, const int i1,
                 ni - 1,
         KOKKOS_LAMBDA(const int e, const int v, const int ii) {
           if (DR_(e) > wq) {return;}
-          a_(R_(e,0),v0+v,R_(e,1),R_(e,2),c0+ii) =
+          a_(R_(e,0),vb+v0+v,R_(e,1),R_(e,2),c0+ii) =
               grb_(static_cast<size_t>(e)*nvi + v*ni + ii);
         });
       } else if (vgd_csnrcv > 0) {
         par_for("vet_vgdcs_unpack", DevExeSpace(), 0, vgd_csnrcv - 1, 0, nvk - 1, 0,
                 ni - 1,
         KOKKOS_LAMBDA(const int e, const int v, const int ii) {
-          a_(R_(e,0),v0+v,R_(e,1),R_(e,2),c0+ii) =
+          a_(R_(e,0),vb+v0+v,R_(e,1),R_(e,2),c0+ii) =
               rb_(static_cast<size_t>(e)*nvi + v*ni + ii);
         });
       }
