@@ -24,6 +24,7 @@ KOKKOS_INLINE_FUNCTION
 void ScJlxReads(const ScJlx &jx, const int d, const bool trn, const F &f) {
   auto put = [&](const int q) {f(trn ? jx.mi(q) : q);};
   put(d);
+  if (jx.lb && !trn) {f(jx.mi(d));}   // (ray_jiang_lean_limb: a turning share's mirror)
   for (int e = 0; !trn && e < 4; ++e) {
     const int q = jx.rec.oi(d,e);
     if (q < 0) {break;}

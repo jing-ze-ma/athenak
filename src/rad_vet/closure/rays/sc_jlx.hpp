@@ -79,6 +79,21 @@ inline bool ScJlxEdge(const int rr, const Real r, const Real ru, const Real rc,
   return true;
 }
 
+// ray_jiang_lean_limb: the share (|mu| dmu) of reader ring rr's cell below the turning mu
+// mu_t = sqrt(1 - ru^2/r^2): lines that turn inside the reader's shell and never reach the
+// foot's shell (the exact map has no image for them; its table renormalizes them away),
+// 0 where the ring does not straddle mu_t
+SC_JLX_NOINLINE KOKKOS_FUNCTION
+inline Real ScJlxTurn(const int rr, const Real r, const Real ru,
+                      const Kokkos::Array<Real, 17> &eg) {
+  if (rr > 7) {return 0.0;}
+  const Real q = ru/r, mt = sqrt(fmax(1.0 - q*q, 0.0));
+  const Real b = eg[rr], a = eg[rr + 1];
+  if (!(a < mt && mt < b)) {return 0.0;}
+  auto fm = [](const Real x) {return 0.5*x*fabs(x);};
+  return (fm(mt) - fm(a))/(fm(b) - fm(a));
+}
+
 struct ScJlx {
   bool on = false;
   int wb = 0;
@@ -160,10 +175,18 @@ struct ScJlx {
     // (ray_jiang_lean_limb: the limb ring's parts as two levels; the own part's change
     // enters with At's weight 1 - Cc)
     if (lb && Cm >= 0.0 && i >= 1) {
-      const Real ik = fq(d);
+      const Real ik = fq(d), r = x1v(m,i), ru = x1v(m,i-1);
       Real own = ik, low = ib;
-      if (ScJlxEdge(rg(d), x1v(m,i), x1v(m,i-1), rc, eg, ik, ib, own, low)) {
-        return sc*(cmu*low + ds*(rec.g(s,d)*fabs(cot)*ip)*ir) + (1.0 - Cc)*(own - ik);
+      const bool ed = ScJlxEdge(rg(d), r, ru, rc, eg, ik, ib, own, low);
+      // (the ring's turning share: its lines that turn in the reader's shell take the
+      // mirror's light at the foot, not the image's)
+      const Real ft = ScJlxTurn(rg(d), r, ru, eg);
+      if (ed || ft > 0.0) {
+        const Real g0 = sc*(cmu*low + ds*(rec.g(s,d)*fabs(cot)*ip)*ir) +
+                        (1.0 - Cc)*(own - ik);
+        if (!(ft > 0.0)) {return g0;}
+        const Real at = (1.0 - Cc)*ik + g0;
+        return (1.0 - ft)*at + ft*fq(mi(d)) - (1.0 - Cc)*ik;
       }
     }
     return sc*(cmu*ib + ds*(rec.g(s,d)*fabs(cot)*ip)*ir);
