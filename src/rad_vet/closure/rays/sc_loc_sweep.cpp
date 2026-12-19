@@ -152,6 +152,9 @@ struct ScLocSolve {
   DvceArray3D<Real> mwt, mw1;
   Kokkos::Array<Real, ScLocGrid::kR> mc;
   bool kl = false;        // ray_local_map = k
+  bool dr = false;        // ray_local_direct
+  bool ve = false;        // ray_local_edge: the corner rule only in shells with an edge
+  DvceArray2D<int> edg;   // (m, i): 1 where some 2x2 stencil of shell i has an edge
   bool tab;               // ray_local_table: the geometry from T
   DvceArray5D<Real> T;    // (m, l, j - wb, d, 10)
 
@@ -271,42 +274,45 @@ struct ScLocSolve {
         for (int e = 0; e < 4; ++e) {
           const int kk = st4.K(e), jj = st4.J(e);
           const bool act = (kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2);
-          // (ray_local_layout = k: value (q, kk, jj) at b + kk + c3s (q + n jj))
-          if (vi.kf) {
-            const int64_t be = b + kk + static_cast<int64_t>(c3s)*n*jj;
-            iq[e] = g.At(al, ps, ino, [&](const int q) -> Real {
-              return act ? vi.d(be + static_cast<int64_t>(c3s)*q) : rd(m, q, kk, jj, iu);
-            });
-            continue;
-          }
-          const int64_t be = b + static_cast<int64_t>(n)*(kk + static_cast<int64_t>(c3s)*jj);
-          auto fv = [&](const int q) -> Real {
-            return act ? vi.d(be + q) : rd(m, q, kk, jj, iu);
-          };
-          if (mf > 0 && typ == 1) {   // (flux form in mu; psi as today, ring by ring)
-            int rr = 0;
-            while (rr < ScLocGrid::kR - 1 && g.off[rr + 1] <= d) {++rr;}
-            const int h0 = (rr < ScLocGrid::kIn) ? 0 : ScLocGrid::kIn;   // (hemisphere)
-            const int h1 = h0 + ScLocGrid::kIn - 1;
-            Real v = 0.0;
-            for (int q = h0; q <= h1; ++q) {
-              const Real w = mwt(i,rr,q);
-              if (w == 0.0) {continue;}
-              const Real v0 = g.Ring(q, ps, fv);
-              v += w*v0;
-              if (mf == 2 && mw1(i,rr,q) != 0.0) {   // (the limited slope in mu)
-                Real sl = 0.0;
-                if (q > h0 && q < h1) {
-                  const Real ga = (g.Ring(q - 1, ps, fv) - v0)/(mc[q-1] - mc[q]);
-                  const Real gb = (v0 - g.Ring(q + 1, ps, fv))/(mc[q] - mc[q+1]);
-                  sl = (ga*gb > 0.0) ? ((fabs(ga) < fabs(gb)) ? ga : gb) : 0.0;
+          // (ray_local_layout = k: value (q, kk, jj) at b + kk + c3s (q + n jj); else at
+          // b + q + n (kk + c3s jj))
+          const int64_t be = vi.kf ? (b + kk + static_cast<int64_t>(c3s)*n*jj)
+                                   : (b + static_cast<int64_t>(n)*(kk + static_cast<int64_t>(c3s)*jj));
+          const int64_t sq = vi.kf ? static_cast<int64_t>(c3s) : 1;
+          // the corner's light at the line's angle from its directions' values fv(q)
+          auto ang = [&](const auto &fv) -> Real {
+            if (mf > 0 && typ == 1) {   // (flux form in mu; psi as today, ring by ring)
+              int rr = 0;
+              while (rr < ScLocGrid::kR - 1 && g.off[rr + 1] <= d) {++rr;}
+              const int h0 = (rr < ScLocGrid::kIn) ? 0 : ScLocGrid::kIn;   // (hemisphere)
+              const int h1 = h0 + ScLocGrid::kIn - 1;
+              Real v = 0.0;
+              for (int q = h0; q <= h1; ++q) {
+                const Real w = mwt(i,rr,q);
+                if (w == 0.0) {continue;}
+                const Real v0 = g.Ring(q, ps, fv);
+                v += w*v0;
+                if (mf == 2 && mw1(i,rr,q) != 0.0) {   // (the limited slope in mu)
+                  Real sl = 0.0;
+                  if (q > h0 && q < h1) {
+                    const Real ga = (g.Ring(q - 1, ps, fv) - v0)/(mc[q-1] - mc[q]);
+                    const Real gb = (v0 - g.Ring(q + 1, ps, fv))/(mc[q] - mc[q+1]);
+                    sl = (ga*gb > 0.0) ? ((fabs(ga) < fabs(gb)) ? ga : gb) : 0.0;
+                  }
+                  v += mw1(i,rr,q)*sl;
                 }
-                v += mw1(i,rr,q)*sl;
               }
+              return fmax(v, 0.0);
+            } else {
+              return g.At(al, ps, ino, fv);
             }
-            iq[e] = fmax(v, 0.0);
+          };
+          if (act && dr) {   // (ray_local_direct: an active corner without the band read)
+            iq[e] = ang([&](const int q) -> Real {return vi.d(be + sq*q);});
           } else {
-            iq[e] = g.At(al, ps, ino, fv);
+            iq[e] = ang([&](const int q) -> Real {
+              return act ? vi.d(be + sq*q) : rd(m, q, kk, jj, iu);
+            });
           }
         }
         auto fI4 = [&](const int kk, const int jj) -> Real {
@@ -320,6 +326,9 @@ struct ScLocSolve {
         };
         const Real chu = lin(0), su = lin(1);
         const bool ok[4] = {true, true, true, true};
+        // (ray_local_edge: no corner rule where no stencil of shell iu has an edge, whose
+        // share is 0 there: the same bits)
+        const int vm = (ve && edg(m,iu) == 0) ? 0 : 3;
         const int iu2 = 2*iu - i;
         const int iuu = (typ == 1 && iu2 >= is && iu2 <= ie) ? iu2 : iu;
         const int id2 = 2*i - iu;
@@ -329,7 +338,7 @@ struct ScLocSolve {
         const Real dv = (spe == 4 && typ == 1) ?
                         ScOwnD0(cs, x1f, xf(m), 1, m, k, j, i, id2, is, ie, s0) : 0.0;
         iv = ScSegFinish(st4, fI4, fI4, fC, ok, iu, k, j, i, ivu, ivu, chu, su, ch0, s0,
-                         ds, dso, true, spe, typ, l, lcb, p2, x1f(m,i), zr, 3, iuu, idd,
+                         ds, dso, true, spe, typ, l, lcb, p2, x1f(m,i), zr, vm, iuu, idd,
                          nullptr, clp ? 0 : wk, dv);
       }
     }
@@ -485,6 +494,34 @@ void RadiationVet::ScSweepLoc() {
       ck_(m,v,i,j,k) = cw_(m,v,k,j,i);
     });
   }
+  if (vgd_loc_ve) {
+    // ray_local_edge: the shells with a stencil whose chi ratio may exceed the corner
+    // rule's (ScOvGeo's test: conservative, a moving gas widened by 2 atanh|beta|)
+    const int c1 = n1 + 2*indcs.ng, c2 = indcs.nx2 + 2*wb, c3 = indcs.nx3 + 2*wb;
+    if (vgd_loced.extent_int(0) != nmb) {
+      vgd_loced = DvceArray2D<int>("vet_loc_edge", nmb, c1);
+    }
+    Kokkos::deep_copy(vgd_cur, vgd_loced, 0);
+    auto ed_ = vgd_loced;
+    auto cs_ = vgd_cs;
+    const bool dop = ScDop();
+    par_for("vet_loc_edge", vgd_cur, 0, nmb - 1, 0, c3 - 2, 0, c2 - 2, indcs.is, indcs.ie,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int q) {
+      const Real a = cs_(m,0,k,j,q), b = cs_(m,0,k,j+1,q), c = cs_(m,0,k+1,j,q);
+      const Real d = cs_(m,0,k+1,j+1,q);
+      Real bm = 0.0;
+      for (int e = 0; dop && e < 4; ++e) {
+        const int kk = k + e/2, jj = j + e%2;
+        bm = fmax(bm, sqrt(SQR(cs_(m,2,kk,jj,q)) + SQR(cs_(m,3,kk,jj,q)) +
+                           SQR(cs_(m,4,kk,jj,q))));
+      }
+      if (!(fmax(fmax(a, b), fmax(c, d)) - fmin(fmin(a, b), fmin(c, d)) <
+            (1.0 - 1.0e-9)*log(kVetCornerRatio) - (dop ? 2.0*atanh(bm) : 0.0)) &&
+          ed_(m,q) == 0) {
+        ed_(m,q) = 1;
+      }
+    });
+  }
   for (int pass = 0; pass < 2; ++pass) {
     const bool inw = (pass == 0);
     for (int q = 0; q < n1 - lcut; ++q) {
@@ -589,6 +626,9 @@ void RadiationVet::ScLocShell(const bool inw, const int i, const int l) {
   }
   s.T = vgd_loct;
   s.kl = vgd_loc_kl;
+  s.dr = vgd_loc_dr;
+  s.ve = vgd_loc_ve;
+  s.edg = vgd_loced;
   const int nt = nmb*nx3*nx2*nd;
 #if defined(KOKKOS_ENABLE_CUDA)
   if (vgd_loc_lb == 1) {   // (ray_local_lb 1: 256 threads, 2 blocks per SM; same bits)

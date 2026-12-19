@@ -1041,6 +1041,9 @@ class RadiationVet {
   bool vgd_loc_said = false;
   int vgd_hd0 = 0;               // the dense ScHalo's first direction (ray_local_halo)
   bool vgd_loc_half = false;     // ray_local_halo = half: each pass sends its own directions
+  bool vgd_loc_dr = false;       // ray_local_direct: active corners without the band read
+  bool vgd_loc_ve = false;       // ray_local_edge: the corner rule only where an edge is
+  DvceArray2D<int> vgd_loced;    // (its shell flags, per sweep)
   bool vgd_loc_kl = false;       // ray_local_map = k: lanes along phi
   int vgd_loc_lb = 0;            // ray_local_lb 1: launch bounds 256 x 2 (CUDA)
   bool vgd_loc_tab = false;      // ray_local_table: the feet per (block, shell, theta row, d)
