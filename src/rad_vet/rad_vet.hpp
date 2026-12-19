@@ -1030,6 +1030,14 @@ class RadiationVet {
   bool vgd_loc = false;
   int vgd_loc_ord = 2;
   int vgd_loc_wk = 0;   // ray_local_chord 2 | 3 | 4: ScSegFinish's chord walk (0: ray_walk)
+  // ray_local_mu (read only when named): 0 semi-Lagrangian in alpha (ScLocGrid::At); 1
+  // flux form: a ring's light from the foot's rings by the overlap of its mu cell, mapped
+  // along the lines, in the measure |mu| dmu (r^2 F kept in vacuum); 2 the same with the
+  // foot's light limited-linear in mu per cell.  vgd_loc_mt, m1 (shell, ring, foot ring)
+  // the weights, vgd_loc_c the cells' centres (ScLocMuTable)
+  int vgd_loc_mu = 0;
+  DvceArray3D<Real> vgd_loc_mt, vgd_loc_m1;
+  std::vector<double> vgd_loc_c = std::vector<double>(16, 0.0);
   bool vgd_loc_said = false;
   int vgd_hd0 = 0;               // the dense ScHalo's first direction (ray_local_halo)
   bool vgd_loc_half = false;     // ray_local_halo = half: each pass sends its own directions
@@ -1040,6 +1048,7 @@ class RadiationVet {
   void ScLocSet(std::vector<double> &d) const;
   void ScSweepLoc();
   void ScLocShell(const bool inw, const int i, const int l);
+  void ScLocMuTable();
   // vet_gd_rotate_dt > 0: rotate in physical time, block b = floor((t + dt/2)/dt_rot);
   // steps land on block boundaries (RotAlignDt)
   Real vgd_rot_dt = 0.0;
