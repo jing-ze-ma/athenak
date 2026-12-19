@@ -756,7 +756,7 @@ class RadiationVet {
   void ScBkOrder(const int p);
   void ScBkPrep();
   void ScBkSwitch();
-  void ScBkShell(const int i);
+  void ScBkShell(const int i, const int pl = -1);
   void ScBkGive(const bool inw, const int i);
   void ScBkFoot(const bool inw, const int i, const int iu);
   void ScBkRead(const bool inw, const int i, const int iu);
@@ -1180,6 +1180,12 @@ class RadiationVet {
   int vgd_bkvfh = 0;   // (its hits, for the log)
   DvceArray4D<Real> vgd_bkvdf;   // (ray_book_vd: 1/(W v_d) per m, shell, band row, d)
   void ScBkLocPasses(const bool unit);
+  // several MeshBlocks along x1: the books' current level (-1: one level), its blocks'
+  // count and a pass's last shell (sc_book_loc.inc), the books' x1 ghost shells' gas
+  int vgd_bklv = -1;
+  int BkLNmb() const;
+  bool BkLLast(const bool inw, const int l) const;
+  void ScBkLocGhost(const bool inw, const bool unit);
   // several MeshBlocks along x1: the books a reader of level lv made in its x1 ghost
   // shell (G: nmb x band cells rows, BKS_N slots) into the x1 neighbour's boundary shell
   // (rays/sc_book_loc_x1.cpp); vgd_bkx1r its receive buffer

@@ -20,17 +20,75 @@ namespace radvet {
 void RadiationVet::ScBkLocPasses(const bool unit) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int n1 = indcs.nx1, is = indcs.is, ie = indcs.ie, lcut = vgd_scut;
+  const int nmb = pmy_pack->nmb_thispack;
+  // several MeshBlocks along x1 (as ScSweepLoc): the levels in the pass's order, each from
+  // its own cut, a level's first shell from the x1 ghost shell (its light by ScX1Hand,
+  // its gas in the ghost plane); the readers' books in that shell go to its owner
+  // (ScBkX1Fold), whose last shell is closed after them, one step later
+  const int nlv = vgd_nb1;
+  if (nlv > 1 && (static_cast<int>(vgd_loc_lvo.size()) != nlv + 1 ||
+                  vgd_loc_lvm.extent_int(0) != nmb)) {
+    vgd_loc_lvo.assign(nlv + 1, 0);
+    std::vector<int> ml;
+    for (int lv = 0; lv < nlv; ++lv) {
+      vgd_loc_lvo[lv] = static_cast<int>(ml.size());
+      for (int m = 0; m < nmb; ++m) {
+        if (vgd_x1lv[m] == lv) {ml.push_back(m);}
+      }
+    }
+    vgd_loc_lvo[nlv] = static_cast<int>(ml.size());
+    vgd_loc_lvm = DvceArray1D<int>("vet_loc_lvm", std::max(nmb, 1));
+    auto mh = Kokkos::create_mirror_view(vgd_loc_lvm);
+    for (int q = 0; q < static_cast<int>(ml.size()); ++q) {mh(q) = ml[q];}
+    Kokkos::deep_copy(vgd_loc_lvm, mh);
+  }
   if (!unit) {ScBkLocBegin();}
   for (int pass = 0; pass < 2; ++pass) {
     const bool inw = (pass == 0);
-    for (int q = 0; q < n1 - lcut; ++q) {
-      const int l = inw ? (n1 - 1 - q) : (lcut + q);
+    // (level, shell, the level's cut) in the pass's order; one level: lv -1
+    std::vector<std::array<int, 3>> qs;
+    for (int s = 0; s < std::max(nlv, 1); ++s) {
+      const int lv = (nlv > 1) ? (inw ? (nlv - 1 - s) : s) : -1;
+      const int lc = (nlv > 1) ? vgd_lcl[lv] : lcut;
+      for (int q = 0; q < n1 - lc; ++q) {
+        qs.push_back({lv, inw ? (n1 - 1 - q) : (lc + q), lc});
+      }
+    }
+    int pend = -1, plv = -1;   // (the level swept before: its last shell, not closed)
+    for (int qq = 0; qq < static_cast<int>(qs.size()); ++qq) {
+      const int lv = qs[qq][0], l = qs[qq][1], lc = qs[qq][2];
       const int i = is + l;
+      const bool first = inw ? (l == n1 - 1) : (l == lc);
+      vgd_bklv = lv;
+      if (nlv > 1) {vgd_hlv = lv;}
+      // (a level's first shell after another's: the x1 ghost shell's light and gas)
+      const bool gst = (nlv > 1 && first && qq > 0);
+      if (gst) {
+        if (!unit) {
+          vgd_hinw = inw;
+          ScX1Hand(!inw);
+        }
+        ScBkLocGhost(inw, unit);
+      }
       ScBkLocLoad(i, unit);
       ScBkLocRead(inw, i, l, unit);
-      const bool first = inw ? (l == n1 - 1) : (l == lcut);
       if (!first) {ScBkLocClose(inw, inw ? (i + 1) : (i - 1), unit, true);}
+      if (gst) {
+        // the readers' books in the ghost shell into its owner's last shell, then that
+        // shell closed (the level before)
+        auto &B = *vgd_bks;
+        const int np = B.add.b.extent_int(0)/3;
+        ScBkX1Fold(inw, lv, Kokkos::subview(B.add.b, std::make_pair(2*np, 3*np),
+                                            Kokkos::ALL), unit);
+        vgd_bklv = plv;
+        ScBkLocClose(inw, pend, unit, false);
+        if (!unit && vgd_bkdiag) {ScBkLocDiag(pend, false);}
+        vgd_bklv = lv;
+      }
       ScBkLocGive(inw, i, l, unit);
+      // (the last shell of a level before another: closed after the next one's readers)
+      const bool lastl = inw ? (l == lc) : (l == n1 - 1);
+      if (lastl) {pend = i, plv = lv;}
       if (unit) {continue;}
       ScBkCloseEnd();
       if (!first && vgd_bkdiag) {ScBkLocDiag(inw ? (i + 1) : (i - 1), false);}
@@ -45,8 +103,10 @@ void RadiationVet::ScBkLocPasses(const bool unit) {
       vgd_hd0 = 0;
       vgd_thalo += th.seconds();
     }
-    ScBkLocClose(inw, inw ? (is + lcut) : ie, unit, false);
-    if (!unit && vgd_bkdiag) {ScBkLocDiag(inw ? (is + lcut) : ie, !inw);}
+    vgd_bklv = plv;
+    ScBkLocClose(inw, pend, unit, false);
+    if (!unit && vgd_bkdiag) {ScBkLocDiag(pend, !inw);}
+    vgd_bklv = -1;
   }
   if (unit || !vgd_bkdiag) {return;}
   // ray_book_local_diag: each interior cell's balance from the closed books, out - in -

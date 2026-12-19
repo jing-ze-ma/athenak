@@ -830,13 +830,15 @@ void RadiationVet::ScBkSwitch() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScBkShell
-//! \brief shell i's gas with its band; its books empty
+//! \brief shell i's gas with its band; its books empty (pl >= 0: into plane pl, as
+//! ray_book_local's x1 ghost shells, plane 2)
 
-void RadiationVet::ScBkShell(const int i) {
+void RadiationVet::ScBkShell(const int i, const int pl) {
   ScBkSph &B = *vgd_bks;
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int wb = vgd_w, nmb = pmy_pack->nmb_thispack, is = indcs.is, ie = indcs.ie;
-  const int c2 = indcs.nx2 + 2*wb, nc = (indcs.nx3 + 2*wb)*c2, o = (i % 2)*nmb*nc;
+  const int c2 = indcs.nx2 + 2*wb, nc = (indcs.nx3 + 2*wb)*c2;
+  const int o = ((pl >= 0) ? pl : i % 2)*nmb*nc;
   auto g = B.gas;
   auto b = B.add.b;
   auto cv = vgd_cs;
@@ -859,14 +861,17 @@ void RadiationVet::ScBkShell(const int i) {
     const Real h0 = ch*(x1f(m,i+1) - x1f(m,i));
     gp[(0)*gs] = ch*x1v(m,i)/vf(vk(i),m,ix(k, j));   // (per radius, as the stems)
     gp[(1)*gs] = s0;
+    // (the mesh's ends: a block's own end only where it is the mesh's, xf; several
+    // MeshBlocks along x1 read the x1 ghost shells' gas beyond the others)
+    const int ql = (xf(m) & 1) ? is : is - 2, qh = (xf(m) & 2) ? ie : ie + 2;
     for (int e = 0; e < 2; ++e) {
       const int q = i - 1 + 2*e, u = 2*i - q;
       Real sf = s0;
-      if (sl && q >= is && q <= ie) {
+      if (sl && q >= ql && q <= qh) {
         const Real hn = exp(cv(m,0,k,j,q))*(x1f(m,q+1) - x1f(m,q));
         sf = ScCellFaceS(s0, exp(cv(m,1,k,j,q)), h0, hn,
                          ScOwnD0(cv, x1f, xf(m), 1, m, k, j, i, u, is, ie, s0));
-      } else if (sl && u >= is && u <= ie) {   // (the mesh's end: the other side's step)
+      } else if (sl && u >= ql && u <= qh) {   // (the mesh's end: the other side's step)
         sf = fmax(1.5*s0 - 0.5*exp(cv(m,1,k,j,u)), 0.0);
       }
       gp[(2+e)*gs] = sf;
@@ -2131,13 +2136,17 @@ void RadiationVet::ScBkCloseEnd() {
   // outflow through that face (the set's half sum at the centre is not: E = 1 in a
   // uniform bath moved by the radii of centre and face)
   const bool bt = inw && i == indcs.ie && ibc_x1max == VET_IBC_MARSHAK;
-  const bool bb = !inw && i == indcs.is && vgd_scut == 0 && VetBcEmit() &&
+  // (several MeshBlocks along x1: the innermost level's own cut)
+  const bool c0 = (vgd_nb1 > 1) ? (!vgd_lcl.empty() && vgd_lcl[0] == 0) : (vgd_scut == 0);
+  const bool bb = !inw && i == indcs.is && c0 && VetBcEmit() &&
                   ibc_x1min != VET_IBC_REFLECT && VetBathLo() >= 0.0;
   if (bt || bb) {
     auto hin = vgd_hin;
-    const int sl = bt ? 4 : 0;
+    auto xf = vgd_x1f;
+    const int sl = bt ? 4 : 0, xe = bt ? 2 : 1;
     par_for("vet_bk_hin", vgd_cur, 0, nmb - 1, ks, indcs.ke, js, indcs.je,
     KOKKOS_LAMBDA(const int m, const int k, const int j) {
+      if (!(xf(m) & xe)) {return;}   // (the mesh's end only: several MeshBlocks along x1)
       const int c = o + m*nc + ix(k - ks + wb, j - js + wb);
       hin(m,k,j,sl) = un*SQR(x1v(m,i))*b(c,BKS_I)/a1(m,k,j,bt ? i + 1 : i);
     });

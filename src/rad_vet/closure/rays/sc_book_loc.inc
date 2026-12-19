@@ -50,6 +50,11 @@ struct ScBkLGeoV {
   decltype(MeshBlock::mb_size) sz;
   ScLG lg;
   int is, ie, lcb, wb, c2, c3;
+  // several MeshBlocks along x1: each block's first swept shell lcv(m) (-1: it reads
+  // the x1 ghost shell below), xf(m) its ends (1 innermost, 2 outermost); a line's piece
+  // in an x1 ghost shell is booked in the ghost plane (rows 2 np + m nc), ScBkX1Fold
+  bool lev = false;
+  DvceArray1D<int> lcv, xf;
 };
 
 KOKKOS_INLINE_FUNCTION
@@ -72,12 +77,16 @@ ScBkLCells BkLCellsV(const ScBkLGeoV &s, const int m, const int k, const int i,
   }
   C.dx2 = s.lg.Dx2(s.sz, m);
   C.dx3 = s.lg.Dx3(s.sz, m);
+  const int lc = s.lev ? s.lcv(m) : s.lcb;
   for (int e = 0; e < 2; ++e) {
     const int ii = lo + e;
-    const bool on = (ii >= s.is + s.lcb && ii <= s.ie);
+    // (an x1 ghost shell: below, where the block reads it, lc -1; above, but at the top)
+    const bool gh = s.lev && ((ii == s.is - 1 && lc < 0) ||
+                              (ii == s.ie + 1 && !(s.xf(m) & 2)));
+    const bool on = gh || (ii >= s.is + ((lc < 0) ? 0 : lc) && ii <= s.ie);
     const int iq = on ? ii : i;
     const Real rl = s.x1f(m,iq)/r, rh = s.x1f(m,iq+1)/r, rc = s.x1v(m,iq)/r;
-    const int o = on ? ((ii % 2)*np + m*nc) : -1;
+    const int o = gh ? (2*np + m*nc) : (on ? ((ii % 2)*np + m*nc) : -1);
     if (e == 0) {
       C.rl0 = rl, C.rh0 = rh, C.rc0 = rc, C.fu0 = 1.0/SQR(rc), C.dr0 = rh - rl, C.o0 = o;
     } else {
@@ -90,7 +99,8 @@ ScBkLCells BkLCellsV(const ScBkLGeoV &s, const int m, const int k, const int i,
 KOKKOS_INLINE_FUNCTION
 ScBkLCells BkLCells(const ScLocSolve &s, const int m, const int k, const int i,
                     const int lo, const int np, const int nc, const ScBkIx &ix) {
-  const ScBkLGeoV g{s.x1v, s.x1f, s.sz, s.lg, s.is, s.ie, s.lcb, s.wb, s.c2, s.c3};
+  ScBkLGeoV g{s.x1v, s.x1f, s.sz, s.lg, s.is, s.ie, s.lcb, s.wb, s.c2, s.c3};
+  g.lev = s.lev, g.lcv = s.lcv, g.xf = s.xf;
   return BkLCellsV(g, m, k, i, lo, np, nc, ix);
 }
 
@@ -110,7 +120,7 @@ struct ScBkLocC {
     const int d = s.d0 + u % nd;
     u /= nd;
     const int j = wb + u % nx2;
-    const int m = u/nx2;
+    const int m = s.lev ? s.mo(s.mo0 + u/nx2) : u/nx2;
     const int i = s.si, l = s.sl;
     if (s.inw && l == s.n1 - 1 && (s.xf(m) & 2)) {return;}   // (the top: no foot)
     ScLocG g;
@@ -184,7 +194,7 @@ struct ScBkLocR {
     const int d = s.d0 + t % nd;
     t /= nd;
     const int j = wb + t % nx2;
-    const int m = t/nx2;
+    const int m = s.lev ? s.mo(s.mo0 + t/nx2) : t/nx2;
     const int i = s.si, l = s.sl;
     // (ray_local_layout = kt: the phi-fastest copy)
     const bool kt = s.kt;
@@ -217,7 +227,7 @@ struct ScBkLocR {
         const Real fv0 = s.mfv(row,rr), mr = s.mfv(row,ScLocGrid::kR + rr);
         const Real sn = sqrt(fmax(1.0 - mr*mr, 0.0))/sr;
         ScLocG g2;
-        s.GeomV(s.inw, i, l, s.lcb, m, j, mr, mtd*sn, mpd*sn, g2);
+        s.GeomV(s.inw, i, l, s.Lc(m), m, j, mr, mtd*sn, mpd*sn, g2);
         if (g2.typ == 3) {
           W0 = fv0;
           G1 = g2;
@@ -230,7 +240,7 @@ struct ScBkLocR {
       // (ray_local_cons: a turned ray whose ring's mu cell straddles the turning mu: the
       // lit part above it from the foot at its centre mu, the turned part as above;
       // ScLocSolve::Body's t3s)
-      if (s.cons && s.mf == 3 && G0.typ == 3 && !s.inw && l != s.lcb && s.mfv(row,rr) < 1.0) {
+      if (s.cons && s.mf == 3 && G0.typ == 3 && !s.inw && l != s.Lc(m) && s.mfv(row,rr) < 1.0) {
         const Real fv0 = s.mfv(row,rr), mr = s.mfv(row,ScLocGrid::kR + rr);
         const Real ru = s.x1v(m,i-1)/r;
         const Real mtu = sqrt(fmax(1.0 - ru*ru, 0.0)), eb = s.me[rr];
@@ -238,9 +248,9 @@ struct ScBkLocR {
         const Real ml = (eb*eb*fabs(eb) - mtu*mtu*fabs(mtu))/(3.0*(Fb - Ft));
         ScLocG gl, g2;
         const Real sl = sqrt(fmax(1.0 - ml*ml, 0.0))/sr;
-        s.GeomV(s.inw, i, l, s.lcb, m, j, ml, mtd*sl, mpd*sl, gl);
+        s.GeomV(s.inw, i, l, s.Lc(m), m, j, ml, mtd*sl, mpd*sl, gl);
         const Real sn = sqrt(fmax(1.0 - mr*mr, 0.0))/sr;
-        s.GeomV(s.inw, i, l, s.lcb, m, j, mr, mtd*sn, mpd*sn, g2);
+        s.GeomV(s.inw, i, l, s.Lc(m), m, j, mr, mtd*sn, mpd*sn, g2);
         if (gl.typ == 1 && g2.typ == 3) {
           G0 = gl;
           W0 = fv0;
@@ -253,7 +263,7 @@ struct ScBkLocR {
           alt = true;
         }
       }
-      if (s.mf > 0 && !s.inw && l == s.lcb && (G0.typ == 2 || G0.typ == 3)) {
+      if (s.mf > 0 && !s.inw && l == s.Lc(m) && (G0.typ == 2 || G0.typ == 3)) {
         const Real rc = s.x1f(m,i)/r;
         const Real muc = sqrt(fmax(1.0 - rc*rc, 0.0));
         const Real ea = s.me[rr+1], eb = s.me[rr];
@@ -265,9 +275,9 @@ struct ScBkLocR {
           const Real mt0 = (Gm(muc) - Gm(ea))/(F(muc) - F(ea));
           ScLocG gl, gt;
           const Real sl = sqrt(fmax(1.0 - ml*ml, 0.0))/sr;
-          s.GeomV(s.inw, i, l, s.lcb, m, j, ml, mtd*sl, mpd*sl, gl);
+          s.GeomV(s.inw, i, l, s.Lc(m), m, j, ml, mtd*sl, mpd*sl, gl);
           const Real stt = sqrt(fmax(1.0 - mt0*mt0, 0.0))/sr;
-          s.GeomV(s.inw, i, l, s.lcb, m, j, mt0, mtd*stt, mpd*stt, gt);
+          s.GeomV(s.inw, i, l, s.Lc(m), m, j, mt0, mtd*stt, mpd*stt, gt);
           if (gl.typ == 2 && gt.typ == 3) {
             G0 = gl;
             W0 = fl;
@@ -493,6 +503,8 @@ struct ScBkLocW {
   decltype(RadiationVet::vgd_dir) dir;
   Kokkos::View<int, DevMemSpace> wf;
   int np, nc, lo, i, d0, nd, nx2, nx3, vd0;
+  int mo0 = 0;            // (several MeshBlocks along x1: the launch's level, g.lev)
+  DvceArray1D<int> mo;
 
   KOKKOS_INLINE_FUNCTION
   void operator()(const int c) const {
@@ -502,7 +514,7 @@ struct ScBkLocW {
     const int d = d0 + t % nd;
     t /= nd;
     const int j = wb + t % nx2;
-    const int m = t/nx2;
+    const int m = g.lev ? mo(mo0 + t/nx2) : t/nx2;
     const Real st = kt ? tgk(m,j-wb,0,k-wb) : tg(m,k-wb,j-wb,0);
     const Real ct = kt ? tgk(m,j-wb,1,k-wb) : tg(m,k-wb,j-wb,1);
     const Real sp = kt ? tgk(m,j-wb,2,k-wb) : tg(m,k-wb,j-wb,2);
@@ -584,7 +596,7 @@ struct ScBkLocG {
     const int d = s.d0 + t % nd;
     t /= nd;
     const int j = wb + t % nx2;
-    const int m = t/nx2;
+    const int m = s.lev ? s.mo(s.mo0 + t/nx2) : t/nx2;
     const int i = s.si;
     // (ray_local_layout = kt: the phi-fastest copy)
     const bool kt = s.kt;
@@ -675,6 +687,27 @@ struct ScBkLocRG {
 }  // namespace
 
 //----------------------------------------------------------------------------------------
+//! \fn RadiationVet::BkLNmb, BkLLast
+//! \brief several MeshBlocks along x1: the blocks of the books' current level vgd_bklv
+//! (all: one level); a pass's last shell, whose light leaves the mesh: inward the cut's
+//! shell on the lowest swept level, outward the top shell of the top level
+
+int RadiationVet::BkLNmb() const {
+  const int lv = vgd_bklv;
+  return (lv >= 0 && vgd_nb1 > 1) ? vgd_loc_lvo[lv + 1] - vgd_loc_lvo[lv]
+                                  : pmy_pack->nmb_thispack;
+}
+
+bool RadiationVet::BkLLast(const bool inw, const int l) const {
+  const int n1 = pmy_pack->pmesh->mb_indcs.nx1, lv = vgd_bklv;
+  if (!(lv >= 0 && vgd_nb1 > 1)) {return inw ? (l == vgd_scut) : (l == n1 - 1);}
+  if (!inw) {return lv == vgd_nb1 - 1 && l == n1 - 1;}
+  int lc = 0;   // (the lowest swept level)
+  while (lc < vgd_nb1 - 1 && vgd_lcl[lc] >= n1) {++lc;}
+  return lv == lc && l == vgd_lcl[lc];
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScBkLocBegin
 //! \brief before a sweep: the books' arrays, the volume factors (a unit-light pass when
 //! the set or the cut changed), the books' unit
@@ -685,10 +718,17 @@ void RadiationVet::ScBkLocBegin() {
   const int nx2 = indcs.nx2, nx3 = indcs.nx3, n1 = indcs.nx1, is = indcs.is, ie = indcs.ie;
   const int wb = vgd_w, nmb = pmy_pack->nmb_thispack, nkj = nx2*nx3, ng = indcs.ng;
   const int c2 = nx2 + 2*wb, c3 = nx3 + 2*wb, np = nmb*c3*c2;
-  if (vgd_pol || vgd_sth || vgd_thmir || vgd_thvac || vgd_nb1 > 1 || nx3 == 1 ||
-      vgd_n != 126) {
-    ScFatal("ray_book_local: 3-D wedges with periodic walls, uniform theta, one MeshBlock "
-            "along x1, ray_local's 126 directions");
+  if (vgd_pol || vgd_sth || vgd_thmir || vgd_thvac || nx3 == 1 || vgd_n != 126) {
+    ScFatal("ray_book_local: 3-D wedges with periodic walls, uniform theta, ray_local's "
+            "126 directions");
+  }
+  // several MeshBlocks along x1 (the levels, their x1 ghost shells' books folded to the
+  // owner, ScBkX1Fold): MeshBlocks of an even nx1 (a level's pending last shell and the
+  // next level's first are in the two planes), no 2:1 layers yet
+  const bool lev = (vgd_nb1 > 1);
+  if (lev && (n1 % 2 != 0 || vgd_x1lay)) {
+    ScFatal("ray_book_local, several MeshBlocks along x1: an even meshblock/nx1, no x1 "
+            "layers");
   }
   if (vgd_loc_turn) {ScFatal("ray_book_local: not with ray_local_turned (the books' "
                              "readers do the turned rays)");}
@@ -717,13 +757,16 @@ void RadiationVet::ScBkLocBegin() {
     if (nb > 0) {ScFatal("ray_book_local: light booked beyond the band's lists");}
   }
   const bool gfm = (cln_bkgeo & 8);
-  if (B.gas.extent_int(gfm ? 1 : 0) != 2*np || B.gas.extent_int(gfm ? 0 : 1) != 8) {
+  // (the two planes of the shells in work; several MeshBlocks along x1: a third, the x1
+  // ghost shell's, rows 2 np ..)
+  const int npl = (lev ? 3 : 2)*np;
+  if (B.gas.extent_int(gfm ? 1 : 0) != npl || B.gas.extent_int(gfm ? 0 : 1) != 8) {
     if (gfm) {
-      RV_REALLOC(B.gas, 8, 2*np);
+      RV_REALLOC(B.gas, 8, npl);
     } else {
-      RV_REALLOC(B.gas, 2*np, 8);
+      RV_REALLOC(B.gas, npl, 8);
     }
-    B.add.b = DvceArray2D<int64_t>("vet_bk_b", 2*np, BKS_N);
+    B.add.b = DvceArray2D<int64_t>("vet_bk_b", npl, BKS_N);
   }
   B.wall = false;
   B.bal = false;
@@ -758,9 +801,12 @@ void RadiationVet::ScBkLocBegin() {
       RV_REALLOC(B.vk, n1 + 2*ng);
       auto vh = Kokkos::create_mirror_view(B.vk);
       for (int i = 0; i < n1 + 2*ng; ++i) {vh(i) = std::min(std::max(i - is, 0), n1 - 1);}
+      // (several MeshBlocks along x1: the x1 ghost shells' factors, the owners', at n1
+      // above and n1 + 1 below, ScBkX1Vf)
+      if (lev) {vh(ie + 1) = n1, vh(is - 1) = n1 + 1;}
       Kokkos::deep_copy(B.vk, vh);
       B.vkh.assign(vh.data(), vh.data() + vh.extent(0));
-      RV_REALLOC(B.vf, n1, nmb, c3*c2);
+      RV_REALLOC(B.vf, n1 + (lev ? 2 : 0), nmb, c3*c2);
       Kokkos::deep_copy(B.vf, e.vf);
       RV_REALLOC(B.ved, n1 + 2*ng);
       Kokkos::deep_copy(B.ved, 1);
@@ -769,6 +815,7 @@ void RadiationVet::ScBkLocBegin() {
       ScBkLists();
       vgd_bkvdf = e.vdf;
       B.ve = e.ve;
+      if (lev) {ScBkX1Vf();}
       Kokkos::deep_copy(vgd_bkwf, 0);
       vfh = true;
       vgd_bkvfh += 1;
@@ -792,9 +839,12 @@ void RadiationVet::ScBkLocBegin() {
     RV_REALLOC(B.vk, n1 + 2*ng);
     auto vh = Kokkos::create_mirror_view(B.vk);
     for (int i = 0; i < n1 + 2*ng; ++i) {vh(i) = std::min(std::max(i - is, 0), n1 - 1);}
+      // (several MeshBlocks along x1: the x1 ghost shells' factors, the owners', at n1
+      // above and n1 + 1 below, ScBkX1Vf)
+      if (lev) {vh(ie + 1) = n1, vh(is - 1) = n1 + 1;}
     Kokkos::deep_copy(B.vk, vh);
     B.vkh.assign(vh.data(), vh.data() + vh.extent(0));
-    RV_REALLOC(B.vf, n1, nmb, c3*c2);
+    RV_REALLOC(B.vf, n1 + (lev ? 2 : 0), nmb, c3*c2);
     Kokkos::deep_copy(B.vf, 1.0);
     B.ve.clear();
     RV_REALLOC(B.ved, n1 + 2*ng);
@@ -837,9 +887,15 @@ void RadiationVet::ScBkLocBegin() {
     const ScBkIx ix = B.ix;
     const int icl = is + vgd_scut, ni = ie - icl + 1;
     Real lo = 1.0, hi = 1.0;
+    // (several MeshBlocks along x1: each block from its own cut; a level not swept, lcv
+    // nx1, none)
+    auto lcv_ = vgd_lcv;
+    const int sct = vgd_scut;
     Kokkos::parallel_reduce("vet_bkl_vcp", Kokkos::RangePolicy<>(DevExeSpace(), 0, ni*np),
     KOKKOS_LAMBDA(const int t, Real &a, Real &z) {
       const int c = t % np, q = t/np, m = c/(c3*c2);
+      if (lev && icl + q < is + ((lcv_(m) < 0) ? 0 : lcv_(m))) {return;}
+      (void) sct;
       int k, j;
       ix.KJ(c % (c3*c2), k, j);
       const Real v = t5(m,0,k,j,icl+q);
@@ -943,6 +999,8 @@ void RadiationVet::ScBkLocBegin() {
     }
     vgd_bkt5 = DvceArray5D<Real>();   // (only the unit passes use it: freed until the next)
     Kokkos::deep_copy(vgd_bkwf, 0);
+    // (several MeshBlocks along x1: the x1 ghost shells' factors from their owners)
+    if (lev) {ScBkX1Vf();}
     if (cln_bkvfc > 0) {   // (kept: a copy of vf, the coverage's own new array)
       ScBkVfC e;
       e.alpha = B.alpha;
@@ -964,11 +1022,14 @@ void RadiationVet::ScBkLocBegin() {
   auto cw = vgd_cs;
   auto iw_ = iw;
   const int icl = is + vgd_scut, ni = ie - icl + 1;
+  auto lcvm = vgd_lcv;
   Kokkos::parallel_reduce("vet_bkl_max", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                                                                nmb*nkj*ni),
   KOKKOS_LAMBDA(const int t, Real &a) {
     const int i = icl + t % ni, j = (t/ni) % nx2, k = (t/(ni*nx2)) % nx3;
     const int m = t/(ni*nkj);
+    // (several MeshBlocks along x1: each block from its own cut, as one block's)
+    if (lev && i < is + ((lcvm(m) < 0) ? 0 : lcvm(m))) {return;}
     a = fmax(a, fmax(exp(cw(m,1,k+wb,j+wb,i)), iw_(m,VET_IW_EN,k+kso,j+jso,i)));
   }, Kokkos::Max<Real>(mx));
   mx = std::max({mx, iebath_x1max, VetBathLo()});
@@ -1003,6 +1064,28 @@ void RadiationVet::ScBkLocLoad(const int i, const bool unit) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScBkLocGhost
+//! \brief several MeshBlocks along x1, a level's first shell: the x1 ghost shell (above
+//! inward, below outward) as the ghost plane's gas, with the owners' volume factors
+//! (B.vf at n1, n1 + 1, ScBkX1Vf), and its books empty (unit: the books only)
+
+void RadiationVet::ScBkLocGhost(const bool inw, const bool unit) {
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  if (!unit) {
+    ScBkShell(inw ? indcs.ie + 1 : indcs.is - 1, 2);
+    return;
+  }
+  ScBkSph &B = *vgd_bks;
+  const int wb = vgd_w, nmb = pmy_pack->nmb_thispack;
+  const int c2 = indcs.nx2 + 2*wb, nc = (indcs.nx3 + 2*wb)*c2, o = 2*nmb*nc;
+  auto b = B.add.b;
+  Kokkos::parallel_for("vet_bkl_ghz", ScLight(vgd_cur, 0, nmb*nc),
+  KOKKOS_LAMBDA(const int c) {
+    for (int v = 0; v < BKS_N; ++v) {b(o+c,v) = 0;}
+  });
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScBkLocRead
 //! \brief the readers of shell i in this pass: their light from their feet (top, inner
 //! face, turned rays: their own starts), the lines walked and booked, the time step
@@ -1013,7 +1096,9 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
   const int nmb = pmy_pack->nmb_thispack, wb = vgd_w;
   const int c2 = indcs.nx2 + 2*wb, nc = (indcs.nx3 + 2*wb)*c2;
   ScBkLocR R;
-  ScLocShell(inw, i, l, 0, &R.s);
+  // (several MeshBlocks along x1: this launch takes level vgd_bklv's blocks, nml)
+  const int lv = vgd_bklv, nml = BkLNmb();
+  ScLocShell(inw, i, l, 0, &R.s, lv);
   R.s.tsel = 0;
   R.add = B.add;
   R.gs.g = B.gas;
@@ -1040,7 +1125,7 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
     }
     R.cv = vgd_bkcv;
     ScBkLocC P{R.s, vgd_bkcv};
-    BkLFor("vet_bkl_cpre", vgd_cur, static_cast<int>(ncv/2), vgd_bklbc, P);
+    BkLFor("vet_bkl_cpre", vgd_cur, static_cast<int>((ncv/2/nmb)*nml), vgd_bklbc, P);
   }
   R.dbg = vgd_bkdiag || (std::getenv("BKL_DEBUG") != nullptr);
   if (R.dbg) {
@@ -1052,10 +1137,12 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
     }
     R.dv = vgd_bkdv;
   }
-  const int nt = nmb*indcs.nx3*indcs.nx2*R.s.nd;
+  const int nt = nml*indcs.nx3*indcs.nx2*R.s.nd;
   if (vgd_bktab) {
-    // ray_book_local_table: this pass's walks of shell i recorded once (per set and cut)
-    const int q = 2*i + (inw ? 0 : 1);
+    // ray_book_local_table: this pass's walks of shell i recorded once (per set and cut;
+    // several MeshBlocks along x1: per level)
+    const int q = 2*i + (inw ? 0 : 1) +
+                  ((lv >= 0) ? 2*(indcs.nx1 + 2*indcs.ng)*(lv + 1) : 0);
     if (static_cast<int>(vgd_bkto.size()) <= q) {
       vgd_bkto.resize(q + 1);
       vgd_bktu.resize(q + 1);
@@ -1064,6 +1151,7 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
     }
     if (!vgd_bkto[q].is_allocated()) {
       const int ne = nmb*indcs.nx2*R.s.nd*2, nr = nmb*indcs.nx2*R.s.nd;
+      const int nrl = nml*indcs.nx2*R.s.nd;   // (the launch: the level's rays)
       ScBkLocR Q = R;
       Q.unit = true;
       Q.add.on = false;
@@ -1072,7 +1160,7 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
       Q.dbg = false;
       Q.tcnt = DvceArray1D<int>("vet_bkl_tcnt", ne + 1);
       Q.tmode = 1;
-      Kokkos::parallel_for("vet_bkl_tcount", Kokkos::RangePolicy<>(vgd_cur, 0, nr), Q);
+      Kokkos::parallel_for("vet_bkl_tcount", Kokkos::RangePolicy<>(vgd_cur, 0, nrl), Q);
       DvceArray1D<int> off("vet_bkl_toff", ne + 1);
       auto cn = Q.tcnt;
       int tot = 0;
@@ -1097,7 +1185,7 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
         Q.gnp = DvceArray1D<int>("vet_bkl_gnp", nr);
       }
       Q.tmode = 2;
-      Kokkos::parallel_for("vet_bkl_tfill", Kokkos::RangePolicy<>(vgd_cur, 0, nr), Q);
+      Kokkos::parallel_for("vet_bkl_tfill", Kokkos::RangePolicy<>(vgd_cur, 0, nrl), Q);
       vgd_bkto[q] = off;
       vgd_bktu[q] = Q.tu;
       vgd_bktw[q] = Q.tw;
@@ -1129,6 +1217,8 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
       ScBkLocW W;
       W.g = ScBkLGeoV{R.s.x1v, R.s.x1f, R.s.sz, R.s.lg, R.s.is, R.s.ie, R.s.lcb, R.s.wb,
                       R.s.c2, R.s.c3};
+      W.g.lev = R.s.lev, W.g.lcv = R.s.lcv, W.g.xf = R.s.xf;
+      W.mo0 = R.s.mo0, W.mo = R.s.mo;
       W.ix = R.ix;
       W.add = R.add;
       W.gs = R.gs;
@@ -1169,12 +1259,12 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
 
 void RadiationVet::ScBkLocGive(const bool inw, const int i, const int l, const bool unit) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
-  const bool last = inw ? (l == vgd_scut) : (l == indcs.nx1 - 1);
+  const bool last = BkLLast(inw, l);
   if (unit && !last) {return;}
   if (vgd_bkfu && !unit) {return;}   // (ray_book_local_fuse: given in ScBkLocRead)
   ScBkLocG G;
   ScBkLocGiveSet(inw, i, l, unit, &G);
-  const int nt = pmy_pack->nmb_thispack*indcs.nx3*indcs.nx2*G.s.nd;
+  const int nt = BkLNmb()*indcs.nx3*indcs.nx2*G.s.nd;
   BkLFor("vet_bkl_give", vgd_cur, nt, vgd_bklb, G);
 }
 
@@ -1185,9 +1275,9 @@ void RadiationVet::ScBkLocGiveSet(const bool inw, const int i, const int l,
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, wb = vgd_w;
   const int c2 = indcs.nx2 + 2*wb, nc = (indcs.nx3 + 2*wb)*c2;
-  const bool last = inw ? (l == vgd_scut) : (l == indcs.nx1 - 1);
+  const bool last = BkLLast(inw, l);
   ScBkLocG &G = *static_cast<ScBkLocG *>(gv);
-  ScLocShell(inw, i, l, 0, &G.s);
+  ScLocShell(inw, i, l, 0, &G.s, vgd_bklv);
   G.s.tsel = 0;
   G.add = B.add;
   G.gs.g = B.gas;
