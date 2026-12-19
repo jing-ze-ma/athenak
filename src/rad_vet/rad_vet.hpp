@@ -776,6 +776,13 @@ class RadiationVet {
   bool cln_bk_rst = false;      //   ray_book's: and its source (CLN_NBK)
   bool cln_fin_rst = false;     //   _ch: its channels per closure record (RstNq)
   int cln_fin_ch = 0;
+  // ray_book: the x1 ends' bath sums vgd_hin, which the books' close sets from the
+  // sweep (ScBkCloseEnd) and the next step's first solve reads before any sweep: one
+  // restart channel (cln_bkh_ch, the file's or this run's) and its held copy until the
+  // rays' set is made (ScHalfSum)
+  int cln_bkh_ch = 0;
+  bool cln_bkh_rst = false;     // the file holds that channel (ray_book_hin_rst in it)
+  DvceArray4D<Real> cln_bkhin_rst;
   Kokkos::View<int, DevMemSpace> cln_fin_n;   // cells the last RayFaceIn worked on
   void RayFaceIn();
   Real cln_raymin = 1.0e-3;     // closure_ray_min: centre of the rays' closure share

@@ -476,6 +476,7 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     }
     cln_fin = cln_fin && !cln_book;   // (the books hold what face_in mends)
     cln_fin_ch = (cln_fin || cln_book) ? CLN_NFI + (cln_book ? CLN_NBK : 0) : 0;
+    cln_bkh_ch = cln_book ? 1 : 0;
     // ray_walk (read only when named, false = off): a ray's path through the side cells
     // of its own shell, with their chi and S (ScSegFinish)
     if (named("ray_walk")) cln_walk = pin->GetBoolean("rad_vet","ray_walk");
@@ -517,8 +518,17 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
             cln_bk_rst = cln_bk_rst || ParameterInput::SameValue(l.rst, "true");
           }
         }
+        // (a file whose record holds the books' x1 bath sums, cln_bkh_ch)
+        if (l.param_name == "ray_book_hin_rst" && !l.rst.empty()) {
+          cln_bkh_rst = ParameterInput::SameValue(l.rst, "true");
+        }
       }
     }
+    // ray_book: this run's restart files hold the books' x1 bath sums (one channel); the
+    // key in the file says so to the reader (a book file of an older code has no such
+    // channel: it is read in the old layout, Time2RstAccept).  Not written without books
+    // (their files unchanged)
+    if (cln_book) {pin->SetBoolean("rad_vet", "ray_book_hin_rst", true);}
     if (named("face_thick_depth")) {
       cln_ftd = pin->GetReal("rad_vet","face_thick_depth");
       if (!std::isfinite(cln_ftd)) RadVetFatal("<rad_vet>/face_thick_depth: finite");

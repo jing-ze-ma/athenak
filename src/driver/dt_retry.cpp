@@ -87,6 +87,9 @@ const char *kDtrMinimal[] = {
   // them reads the last build's.  Without
   // them a forced retry at fac 1 is not bitwise the straight run
   "vet.vgd_hr",
+  // ray_book: the x1 ends' bath sums, which the books' close rewrites in place each sweep
+  // and the next step's first solve reads (a retry read the failed attempt's)
+  "vet.vgd_hin",
   // scheme = clean (not visited before: a retry read the failed attempt's): the face
   // arrays' clean_stag_fkin energy flux memory d and its slope K1 (CLF_N + 3, CLF_KD;
   // copied to cln_rstd, RadiationVet::FluxMemoryRetry), the sc rays' intensities

@@ -760,6 +760,16 @@ void RadiationVet::ScHalfSum() {
                                       4*s), 0.25);
   }
   ScHalfSumSet();
+  // ray_book: a restart's x1 bath sums, as the books' last close of the straight run
+  // left them (Time2RstSet)
+  if (cln_bkhin_rst.is_allocated()) {
+    if (cln_bkhin_rst.extent_int(0) == vgd_hin.extent_int(0) &&
+        cln_bkhin_rst.extent_int(1) == vgd_hin.extent_int(1) &&
+        cln_bkhin_rst.extent_int(2) == vgd_hin.extent_int(2)) {
+      Kokkos::deep_copy(vgd_hin, cln_bkhin_rst);
+    }
+    cln_bkhin_rst = DvceArray4D<Real>();
+  }
 }
 
 //----------------------------------------------------------------------------------------
