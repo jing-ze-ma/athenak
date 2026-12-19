@@ -127,6 +127,11 @@ inline void SolveFor(const char *name, const int nmb1, const int ks, const int k
 #ifndef ATHENA_LB_GD_FS
 #define ATHENA_LB_GD_FS 2
 #endif
+// (ray_local's face sums, cln_gd_fs_loc: 1, 255 registers; m35mms on 4 H200 1.157 s/step
+// against 1.238 at 2, 1.362 at 3, 1.413 at 4)
+#ifndef ATHENA_LB_GD_FS_LOC
+#define ATHENA_LB_GD_FS_LOC 1
+#endif
 #ifndef ATHENA_LB_DRAG
 #define ATHENA_LB_DRAG 4
 #endif
