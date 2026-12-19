@@ -6,11 +6,12 @@
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
 //! \file sc_jlx_halo.hpp
-//! \brief ray_jiang_lean's halo marks (vet_gd_halo_exact): a reader d at a foot cell reads
-//! its index d (a turned ray: the mirror) and, through Jiang's angular term (ScJlx::At),
-//! the Gain stencil's indices of d (ring r + 1's oi, the psi-upwind up of either sign of
-//! cot theta; a turned ray: their mirrors, no mu term).  ScJlxReads lists them (a superset:
-//! both signs of up); ScJlxDirAt gives ScCand the reader cell's Cartesian n per index.
+//! \brief ray_jiang_lean's halo marks (vet_gd_halo_exact): a reader d at a foot cell
+//! reads its index d (a turned ray: the mirror) and, through Jiang's angular term
+//! (ScJlx::At), the Gain stencil's indices of d (ring r + 1's oi, the psi-upwind up of
+//! either sign of cot theta; a turned ray: their mirrors, no mu term).  ScJlxReads lists
+//! them (a superset: both signs of up); ScJlxDirAt gives ScCand the reader cell's
+//! Cartesian n per index.
 
 #include "athena.hpp"
 #include "rad_vet/closure/rays/sc_jlx.hpp"

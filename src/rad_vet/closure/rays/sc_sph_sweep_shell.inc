@@ -400,7 +400,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         const bool inwr = (pr == 0);
         auto L_ = vgd_shl[pr];
         const bool lg = rw && vgd_lvgate;   // (the swept level's codes only)
-        const bool inwx = inw;   // (the exchange's pass: ray_jiang_lean marks only its own)
+        const bool inwx = inw;   // (the exchange's pass: lean marks only its own)
         Kokkos::parallel_for("vet_vgd_hx_mark", Kokkos::RangePolicy<>(vgd_cur,
             lg ? vgd_shlv[pr][vgd_hlv] : 0, lg ? vgd_shlv[pr][vgd_hlv + 1] : vgd_shn[pr]),
         KOKKOS_LAMBDA(const int c) {

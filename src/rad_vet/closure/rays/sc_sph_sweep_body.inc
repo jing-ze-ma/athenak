@@ -44,8 +44,8 @@
         const Real st = tg_(m,k-ks,j-js,0), ct = tg_(m,k-ks,j-js,1);
         const Real sp = tg_(m,k-ks,j-js,2), cp = tg_(m,k-ks,j-js,3);
         // ray_jiang_lean: d is a LOCAL index (dir_ = (mu, mu_theta, mu_phi)); the pass by
-        // mu's sign, the line's Cartesian n the cell's (ScJlx::N): chords, foot point, top,
-        // theta cone and Gamma below all read this n
+        // mu's sign, the line's Cartesian n the cell's (ScJlx::N): chords, foot point,
+        // top, theta cone and Gamma below all read this n
         const Real mr = jx_.on ? dir_(d,0) : (nx*st*cp + ny*st*sp + nz*ct);
         if (jx_.on) {jx_.N(m, k, j, d, nx, ny, nz);}
 #endif
@@ -539,7 +539,8 @@
 #pragma unroll 1
               for (int q = 0; q < 4; ++q) {
                 if (!((qb >> q) & 1)) {continue;}
-                const Real v = jx_.on ? fJ(st4.K(q), st4.J(q)) : rd(st4.K(q), st4.J(q), iu);
+                const Real v = jx_.on ? fJ(st4.K(q), st4.J(q))
+                                      : rd(st4.K(q), st4.J(q), iu);
                 if (q == 0) {iq0 = v;} else if (q == 1) {iq1 = v;}
                 else if (q == 2) {iq2 = v;} else {iq3 = v;}
               }
