@@ -815,10 +815,21 @@ void RadiationVet::ScBkLocClose(const bool inw, const int i, const bool unit,
     }
     std::cout << " o " << o << " extent " << b.extent(0) << std::endl;
   }
+  // (by labels: the coverage is taken phi-free from one column, so over the cell's volume
+  // from its global row and the mesh's phi width, the same bits in every column and on
+  // every layout; the cells' own volumes differ along phi in their last bits)
+  const ScLG lg_ = vgd_lg;
+  auto sz = pmy_pack->pmb->mb_size;
   par_for("vet_bkl_vsum", vgd_cur, 0, nmb - 1, ks, indcs.ke, js, indcs.je,
   KOKKOS_LAMBDA(const int m, const int k, const int j) {
     const int kb = k - ks + wb, jb = j - js + wb, c = o + m*nc + ix(kb, jb);
-    const Real u = isc*SQR(x1v(m,i))*(x1f(m,i+1) - x1f(m,i))/vol(m,k,j,i);
+    Real vr = vol(m,k,j,i);
+    if (bd) {
+      const Real d2 = lg_.Dx2(sz, m), tc = lg_.Th(sz, m, jb, wb);
+      vr = (x1f(m,i+1)*x1f(m,i+1)*x1f(m,i+1) - x1f(m,i)*x1f(m,i)*x1f(m,i))/3.0*
+           (cos(tc - 0.5*d2) - cos(tc + 0.5*d2))*lg_.Dx3(sz, m);
+    }
+    const Real u = isc*SQR(x1v(m,i))*(x1f(m,i+1) - x1f(m,i))/vr;
     if (bd) {
       for (int v = 0; v < BKS_N; ++v) {t5(m,v,kb,jb,i) += u*b(c,v);}
     } else {

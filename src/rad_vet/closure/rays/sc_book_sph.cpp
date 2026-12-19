@@ -1718,6 +1718,9 @@ void RadiationVet::ScBkFirst(const bool inw, const int i) {
 //! the shells around it (vgd_wsi, vgd_wso)
 
 int RadiationVet::ScBkDepth(const int i) {
+  // (ray_book_local: a walk goes where no read does, the last shells' light out through
+  // the mesh's face, the top's inflow: the whole band)
+  if (vgd_bkloc) {return vgd_w;}
   int d = 0;
   for (int q = i - 1; q <= i + 1; ++q) {
     if (q >= 0 && q < static_cast<int>(vgd_wsi.size())) {
