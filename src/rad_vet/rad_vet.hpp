@@ -1115,6 +1115,7 @@ class RadiationVet {
   // in the local frame (rays/sc_book_loc.inc; the passes rays/sc_book_loc_drv.inc)
   bool vgd_bkloc = false;
   bool vgd_bkway = true;     // ray_book_local_way: a share's way from its corner to the foot
+  bool vgd_bkkf = false;     // ray_book_local_kf: the books' band cells phi fastest
   int vgd_bklb = 4;          // ray_book_local_lb: CUDA blocks per SM of 256 (0: none)
   DvceArray5D<Real> vgd_bkt5;   // (the unit pass's coverage, m, 2, k, j, i)
   Kokkos::View<int, DevMemSpace> vgd_bkwf;   // (walks that failed, this sweep)

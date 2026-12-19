@@ -28,6 +28,7 @@ struct ScBkLCells {
   Real dr0, dr1;                       // its width over r
   int o0, o1;                          // its first cell in the books and gas (-1: none)
   int lo, c2, c3, k;          // the lower shell; the band's rows; the reader's column
+  ScBkIx ix;                  // the band cells' numbering
   // the widths; theta of band row jj = x2a + (jo + jj + 1/2) dx2 (global: the same bits on
   // every layout)
   Real x2a, dx2, dx3;
@@ -180,7 +181,7 @@ bool ScBkLWalk(const AD &add, const ScBkLGas &gas, const ScBkLCells &C, const Re
       w = f;
     }
     // the piece [u, ub] in the cell
-    const int q = C.O(s) + kk*C.c2 + jj;
+    const int q = C.O(s) + C.ix(kk, jj);
     Real chi, sc, sl, sh;
     gas(q, chi, sc, sl, sh);
     const Real ra = sqrt(fmax(pp + 2.0*u*pn + u*u, 0.0));
@@ -216,17 +217,17 @@ bool ScBkLWalk(const AD &add, const ScBkLGas &gas, const ScBkLCells &C, const Re
 //! jf): half along either axis first where both differ (as ScBkRead's rest)
 template <class AD>
 KOKKOS_INLINE_FUNCTION
-void ScBkLWay(const AD &add, const int o, const int c2, const int kc, const int jc,
+void ScBkLWay(const AD &add, const int o, const ScBkIx &ix, const int kc, const int jc,
               const int kf, const int jf, const Real y) {
   const int dk = kf - kc, dj = jf - jc, gk = (dk > 0) ? 1 : -1, gj = (dj > 0) ? 1 : -1;
   const Real h = (dk != 0 && dj != 0) ? 0.5*y : y;
   for (int e = 0; e < 2; ++e) {
     const int kr = e ? kf : kc, jr = e ? jc : jf;
     if (dj != 0 && (e == 0 || dk != 0)) {
-      for (int q = jc; q != jf; q += gj) {add(o + kr*c2 + q, BKS_X2 + (gj > 0), h);}
+      for (int q = jc; q != jf; q += gj) {add(o + ix(kr, q), BKS_X2 + (gj > 0), h);}
     }
     if (dk != 0 && (e == 0 || dj != 0)) {
-      for (int q = kc; q != kf; q += gk) {add(o + q*c2 + jr, BKS_X3 + (gk > 0), h);}
+      for (int q = kc; q != kf; q += gk) {add(o + ix(q, jr), BKS_X3 + (gk > 0), h);}
     }
   }
 }

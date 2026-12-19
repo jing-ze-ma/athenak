@@ -576,8 +576,31 @@ void ScBkWalkUp(const AD &add, const ScBkGas &gas, const int g0, const int b0, c
 }
 
 //! the spherical sweep's books (made and kept by sc_book_sph.cpp)
+//! a band cell's number in a block's books and gas (kk, jj: band indices): kk c2 + jj,
+//! or (ray_book_local_kf) jj c3 + kk, phi fastest
+struct ScBkIx {
+  int c2 = 1, c3 = 1;
+  bool pk = false;
+  KOKKOS_INLINE_FUNCTION int operator()(const int kk, const int jj) const {
+    return pk ? (jj*c3 + kk) : (kk*c2 + jj);
+  }
+  KOKKOS_INLINE_FUNCTION void KJ(const int c, int &kk, int &jj) const {
+    if (pk) {
+      jj = c/c3;
+      kk = c % c3;
+    } else {
+      kk = c/c2;
+      jj = c % c2;
+    }
+  }
+};
+
+struct ScBkSph;
+ScBkIx ScBkIxOf(const ScBkSph &B, const int c2, const int c3);
+
 struct ScBkSph {
   double alpha = -9.0;        // the set and cut of the volume factors
+  ScBkIx ix;                  // (the band cells' numbering, ScBkLocBegin)
   int cut = -1;
   ScBkAdd add;
   DvceArray2D<Real> gas;      // (two shells x band cells, 0..7)
@@ -654,6 +677,15 @@ struct ScBkSph {
   double tmpi = 0.0;          // the books' messages, s (rank 0's wait included)
   int nsw = 0;   // books beyond the lists (must stay 0)
 };
+
+//! the books' numbering at band widths c2, c3 (ray_book_local_kf: B.ix.pk)
+inline ScBkIx ScBkIxOf(const ScBkSph &B, const int c2, const int c3) {
+  ScBkIx x;
+  x.c2 = c2;
+  x.c3 = c3;
+  x.pk = B.ix.pk;
+  return x;
+}
 
 //! a stem of the table (ScBkSph::sth, stv)
 template <class H, class V>
