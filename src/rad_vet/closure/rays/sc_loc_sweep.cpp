@@ -286,10 +286,11 @@ struct ScLocSolve {
               while (rr < ScLocGrid::kR - 1 && g.off[rr + 1] <= d) {++rr;}
               const int h0 = (rr < ScLocGrid::kIn) ? 0 : ScLocGrid::kIn;   // (hemisphere)
               const int h1 = h0 + ScLocGrid::kIn - 1;
-              Real v = 0.0;
+              Real v = 0.0, ws = 0.0;
               for (int q = h0; q <= h1; ++q) {
                 const Real w = mwt(i,rr,q);
                 if (w == 0.0) {continue;}
+                ws += w;
                 const Real v0 = g.Ring(q, ps, fv);
                 v += w*v0;
                 if (mf == 2 && mw1(i,rr,q) != 0.0) {   // (the limited slope in mu)
@@ -302,7 +303,8 @@ struct ScLocSolve {
                   v += mw1(i,rr,q)*sl;
                 }
               }
-              return fmax(v, 0.0);
+              // (a cell straddling the turning mu: today's read, ScLocMuTable)
+              return (ws > 0.0) ? fmax(v, 0.0) : g.At(al, ps, ino, fv);
             } else {
               return g.At(al, ps, ino, fv);
             }
@@ -424,8 +426,9 @@ void RadiationVet::ScLocMuTable() {
       double a = e[r+1], b = e[r];
       if (out) {   // (outward: mu' real for mu >= mu_t)
         const double mt = (q2 > 1.0) ? std::sqrt(1.0 - 1.0/q2) : 0.0;
-        a = std::max(a, mt);
-        if (!(b > a)) {continue;}
+        // (a cell that straddles the turning mu: part of it turns in its own shell, no
+        // image in the foot's; such a ring keeps the semi-Lagrangian read)
+        if (mt > a) {continue;}
       } else {   // (inward: q2 < 1, always real; the same for any mu)
         if (q2 > 1.0) {
           const double mt = -std::sqrt(1.0 - 1.0/q2);
