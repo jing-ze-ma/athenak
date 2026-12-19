@@ -601,11 +601,13 @@ struct ScJaSolve {
         };
         // (a turned ray reads d's mirror in its own shell: final after the inward pass)
         const int dr = trn ? mi(d) : d;
+        // (Gain's stencil once, its mirrors already taken for a turned ray)
+        ScJaGs gs;
+        if (XP || LIN) {gs = ScJaGs(rec, d, rr, ir, cot, mon, trn, mi);}
         auto fI4 = [&](const int kk, const int jj) -> Real {
           if (!XP) {return fIq(dr, kk, jj);}
-          return (1.0 - Cc)*fIq(dr, kk, jj) + sc*ds*rec.Gain(d, rr, ir, cot,
-              [&](const int q) -> Real {return fIq(trn ? mi(q) : q, kk, jj);},
-              mon);
+          return (1.0 - Cc)*fIq(dr, kk, jj) + sc*ds*gs(
+              [&](const int q) -> Real {return fIq(q, kk, jj);});
         };
         const Real ivu = st4.Interp(fI4);
         auto line = [&](const int v) {
@@ -627,10 +629,9 @@ struct ScJaSolve {
                          nullptr, 0, dv);
         tau = chu*(ds - dso) + ce*dso;
         if (LIN) {   // (the same neighbours' reads at d's foot; turned: their mirrors)
-          qf = rec.Gain(d, rr, ir, cot, [&](const int q) -> Real {
-            const int qq = trn ? mi(q) : q;
-            return st4.Interp([&](const int kk, const int jj) {return fIq(qq, kk, jj);});
-          }, mon);
+          qf = gs([&](const int q) -> Real {
+            return st4.Interp([&](const int kk, const int jj) {return fIq(q, kk, jj);});
+          });
         }
       }
     }
