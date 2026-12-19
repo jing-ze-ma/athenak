@@ -121,3 +121,52 @@ All keys are read only when named and off by default.
 - geo_book on an x1-split sp mesh: bitwise against one block, 1 and 4 ranks, a restart.
 - clump and graze on a layered wedge.
 - bsg's deck: steady start and a few steps, E/J and its warnings.
+
+## 6. ray_book_local: the books in ray_local's frame (hand-off 12-19)
+
+Branch ray-book-local (worktree /resnick/scratch/jingze/wt_rb_local), local commits only.
+
+**Keys** (read only when named): `ray_book_local` (with ray_local, ray_book); `ray_book_local_table`
+(default on with it); `ray_book_local_split` (feet + walk kernels, needs the table); `ray_book_local_way`
+(true); `ray_book_vd` (2: coverage by label); `ray_book_srcw` (the books' source times the faces' w: use
+it); `ray_book_local_jown` (J from the reader's own shell: off until the restart/retry and
+star_face_light items below are understood); `ray_book_local_lb`, `_lbw`, `_lbc` (launch bounds);
+`ray_book_local_cshare`, `_vfcache`, `_fuse` (a4187's; fuse is refused with split); `ray_book_local_kf`
+(a1e294's numbering); `ray_book_local_diag` (BKS_S / given per shell, BKLBAL cell balance).
+
+**Files and owners:** rays/sc_book_loc.hpp (walkers ScBkLWalk, ScBkLWalkT, labels ScBkLDirs) and
+rays/sc_book_loc.inc (Begin with the unit passes for vf and the coverage by label, Load, Read =
+ScBkLocR feet / ScBkLocW walk, Give, Close): the books-local owner. rays/sc_book_loc_drv.inc (the
+passes) and launch keys: a4187. ScLocSolve::Corners and the rest of sc_loc_sweep.cpp: ray_local's
+owner (a4187 for ringwin). sc_book_sph.cpp (folds, close, gas): shared with the Cartesian books (a26b).
+
+**How a ray is booked:** the feet take the corners' light (ScLocSolve::Corners, or cshare's pre-pass),
+book each share as BKS_S at its corner and its way to the foot's cell; the walk follows the line from
+the foot to the reader's centre with exact crossings (cones, half planes, the face spheres; the centre
+sphere a split), books J by each piece's label (the set direction nearest the piece's own in its cell's
+frame) and each side crossed out of the cell left; givers book - their light as BKS_S; the pass's last
+shells walk their light out of the mesh.  Weights w |mu| sin(theta); volume factors and per-label
+coverage from unit-light passes, phi-free (a phi-free volume for the labels' coverage: layout bits).
+
+**Build and gate:** tarball the worktree (exclude .git, kokkos), CUDA via
+`CC=1 NJ=32 bash bldtree/fastbld_cc2.sh TGZ rbls_<PROBLEM> <PROBLEM>` in a Caltech CPU sbatch (fixed OUT
+names: incremental); GPU gates one line in dbg_1216/gateq/<ARM>.req "TESTS EXE STAR KEYS"; CPU bitwise
+on obs /scratch/jma/rbl_1218 (ob_build.sbatch, ob_test.sbatch N TEST ARMS, bcmp.py), epl when obs is
+full (`sinfo -a`).  Suite test star_book_prod: the star deck as m35mms runs it (Doppler, a ray cut,
+blocks smaller than the band), ranks and restart bitwise.
+
+**State (12-19):** GPU on 46076683d (srcw, table, split): star_book_prod, star_face_light, geo_book_sp,
+geo_clump_sp pass; geo_exact_sp (E_vac 0.077), geo_wall_sp (0.931), geo_shadow_spw (L1_lateral 0.123)
+fail.  With jown (CPU): E_vac 0.024, F_vac 0.016, wall 0.949, clump passes, shadow 0.133; the rest of
+wall and shadow is ray_local's own foot (plain ray_local is worse).  Speed m35mms 4 H200: split +
+cshare lb2 1.36 s/step (today 0.638); feet kernel 224 regs + 800 B stack (Corners / At remain).
+
+**Open bugs:** (1) restart and dt_retry not bitwise with the books on (a9f3's variant harness
+restart_sp maxdiff 0.063; 0.005 with srcw and ray_slope off; jown breaks retry 2e-7).  CLN_JR and the
+books' face and source slots are in the restart record.  Suspect: ScBkLocBegin's set/cut-change path
+(unit passes, coverage, tables, their ScHalo on vgd_bkt5) run inside a sweep at a different moment
+after a restart.  Bisect with table=false, vd=0, way=false, kf, vfcache=0, jown off, and check whether
+the ray cut moves around the restart cycle.  (2) star_face_light with jown dF_on 0.0105 (d3).
+(3) F_vac (d3: thin-share x1 target).  (4) bsg: several MeshBlocks along x1 and layers (ray_local step
+1 by ab67a8e7; the books' x1 fold as designed in section 5 after it).  (5) t9l62: run with
+ray_local_layout=k (kt's vet_loc_tdk copy runs out of memory).
