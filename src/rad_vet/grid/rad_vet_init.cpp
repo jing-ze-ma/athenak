@@ -68,9 +68,10 @@ void RadiationVet::InitArrays() {
   int n3 = (indcs.nx3 > 1) ? (indcs.nx3 + 2*indcs.ng) : 1;
   int nmb = pmy_pack->nmb_thispack;
   if (!cln_cip) {
-    RV_REALLOC(cln_s, nmb, NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, true) +
-                           (cln_fin ? CLN_NFI : 0),
-                    n3, n2, n1);
+    // (face_in's slots; ray_book: and its source, CLN_NBK)
+    const int nfi = (cln_fin || cln_book) ? CLN_NFI + (cln_book ? CLN_NBK : 0) : 0;
+    RV_REALLOC(cln_s, nmb, NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, true) + nfi,
+               n3, n2, n1);
   }
   if (cln_phion && cln_phic.extent_int(0) != nmb) {
     RV_REALLOC(cln_phic, nmb, 3, n3, n2, n1);
@@ -310,6 +311,11 @@ SolveArgs RadiationVet::MakeArgs() {
   x.frt = cln_frt;
   x.ftd = cln_ftd;
   x.fin = cln_fin;
+  x.bok = cln_book;
+  // (ray_book_hybrid: today's faces below the switch shell; books everywhere: all faces,
+  // also below the cut)
+  x.bkib = BkAll() ? -(1 << 20) : vgd_bkib;
+  x.bkr = cln_bkr;
   x.x1w = pmy_pack->pmesh->X1Uneven();
   x.x2w = pmy_pack->pmesh->use_grid_stretch_theta;
   x.ys = !x.cub && cln_ysum;
@@ -374,7 +380,9 @@ SolveArgs RadiationVet::MakeArgs() {
   x.mhd = fl.on && fl_mhd;
   x.phi = fl.phicc0;
   x.emag = emag0;
-  x.ffr = cln_ffr && !cln_fsf;
+  // (ray_book_hybrid with a switch: today's face sums and stresses, FaceBracket's below)
+  x.bks = cln_book && cln_bkfs && x.sph && BkAll();
+  x.ffr = cln_ffr && !cln_fsf && !x.bks;
   if (x.ffr && x.sph) {FaceTilt(x);}
   x.ftl = cln_ftl;
   return x;

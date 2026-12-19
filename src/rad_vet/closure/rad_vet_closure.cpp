@@ -525,7 +525,10 @@ void RadiationVet::TraceRays() {
     if (cln_fin) RayFaceIn();
     // cubed-sphere sc rays: also the face half ranges from cln_fvi (FaceHalf);
     // Cartesian slab: the face sums are made in the sweep
-    if (vgd_slab != 1 || cln_cssc) RayFaceSums();
+    // (ray_book_face_stress: no reader of the ray face sums on spherical polar)
+    const bool bks = cln_book && cln_bkfs && pmy_pack->pmesh->use_spherical_polar &&
+                     BkAll();   // (hybrid with a switch: today's below it reads the sums)
+    if ((vgd_slab != 1 || cln_cssc) && !bks) RayFaceSums();
     if (cln_cssc) FaceHalf(vgd_dir, 0, true, 0);
     if (cln_cssc) cln_fvi = DvceArray5D<Real>();   // build scratch
   }
@@ -836,8 +839,8 @@ bool RadiationVet::ClosureRedo() {
     if (s > 0.0) d = fmax(d, rn[n][0]/s);
     sc[n] = (s > 0.0) ? 1.0/s : 0.0;
   }
-  if (cln_fin) {
-    // face_in's slots (the S/E of a cell dark at the start is the end state's): each over
+  if (cln_fin || cln_book) {
+    // face_in's (ray_book's) slots (the S/E of a cell dark at the start is the end state's): each over
     // the cell's own half ranges and itself, not over the mesh, where they are round-off
     // beside round-off in a laterally uniform star
     const int f0 = FiSlot(pmy_pack->pmesh->use_cubed_sphere);

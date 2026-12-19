@@ -362,7 +362,107 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // thick neighbour at their face, not at its centre (RayFaceIn): beside a staircase of
     // thick cells the centre misses a third of it (3-D opaque spheres: E 10-13 % high)
     if (named("face_in")) cln_fin = pin->GetBoolean("rad_vet","face_in");
-    cln_fin_ch = cln_fin ? CLN_NFI : 0;
+    // ray_book (read only when named, false = off): the rays' light booked in the cells
+    // and through the faces it crosses, J from the standing light, h+- = the one-sided
+    // face fluxes over J, not capped: E = J (rays/sc_book.cpp, sc_book_sph.cpp;
+    // docs/vet_clean/RAY_BOOK.md)
+    if (named("ray_book_rest")) cln_bkr = pin->GetBoolean("rad_vet","ray_book_rest");
+    if (named("ray_book")) cln_book = pin->GetBoolean("rad_vet","ray_book");
+    // ray_book_vd (read only when named, 2): the cells' J over each direction's own
+    // coverage by the stems in the mesh's end shells (1), in every shell (2), or one
+    // volume factor a cell (0: E = J exact everywhere, J biased where the stems of some
+    // directions end short, as at an end that shines)
+    if (named("ray_book_vd")) cln_bkvd = pin->GetInteger("rad_vet","ray_book_vd");
+    // ray_book_wall (read only when named, 0): at walls that turn the directions, the
+    // ledger's factor on what the wall's readers take, from the light of each sweep (0:
+    // conserves, a uniform field moves by ~0.5 % at the walls), or (1, a TRIAL that does
+    // not converge yet) the shares balanced once per pass on the geometry (Sinkhorn: each
+    // reader's sum 1, each donor's ray taken whole); near-tangent inward rays are taken
+    // across both passes, so one pass's balance has no solution (docs RAY_BOOK.md)
+    // ray_book_jc (read only when named, 2): the books' track lengths cover a cell
+    // unevenly direction by direction (coverage v_d, their weighted mean the volume
+    // factor vf), so their J is biased where the light depends on the direction (2-10 %
+    // in thin light, geo_exact_sp).  2: J minus the books' own error on the centre's
+    // light, sum_d w_d I_d (v_d/vf - 1) (0 for light alike in all directions: E = J = S
+    // stays); 1: a blend with the centre's J by 1 - exp(-tau) across x1; 0: the books'
+    if (named("ray_book_jc")) cln_bkjc = pin->GetInteger("rad_vet","ray_book_jc");
+    if (named("ray_book_wall")) cln_bkwall = pin->GetInteger("rad_vet","ray_book_wall");
+    // ray_book_hybrid (read only when named, 0 = off): the books only in the outer shells,
+    // from the lowest shell above which every shell has a column thinner than this across
+    // r (chi dr < tau, its minimum over the shell's cells), today's sweep below; the
+    // boundary shell's donors still walk their stems (Give), so the switch reads the same
+    // stems' light (sc_book_sph.cpp ScBkSwitch)
+    if (named("ray_book_hybrid")) cln_bkhy = pin->GetReal("rad_vet","ray_book_hybrid");
+    // ray_book_order (read only when named, 0 = off): the order in which the book kernels
+    // (ScBkGive, ScBkRead, ScBkFirst) take a pass's rays: groups of this many directions
+    // across neighbouring cells (1: a warp's rays are one direction in 32 cells), so that
+    // a warp's stems walk alike; -1: by each ray's work (its stem's cells, its overlap
+    // entries, turned), per kind of shell (ScBkOrder); the same sums (integer books)
+    if (named("ray_book_order")) cln_bkord = pin->GetInteger("rad_vet","ray_book_order");
+    // ray_book_geo (read only when named, 0 = off; the same sums): bit 1 ScBkRead's donors
+    // as one 32-byte record (light, slopes, global cell, moves) written by ScBkFoot; bit 2
+    // the ends' coverage (ray_book_vd) direction-major; bit 4 no stem table (ScBkGive and
+    // ScBkFoot walk the stems of geo(), as ScBkRead; round-off: the shell's own radii);
+    // bit 8 the shells' gas field-major (a warp of one direction reads one line a field)
+    if (named("ray_book_geo")) cln_bkgeo = pin->GetInteger("rad_vet","ray_book_geo");
+    // ray_book_face_stress (read only when named, false = off; spherical polar): the
+    // momentum flux of a face's one-sided light from its books, the cell's half-range
+    // stress k+- (the centre's light) times the face's booked flux over the centre's
+    // half range, as its energy flux (FaceBracket); no ray face sums (RayFaceSums, the
+    // fs kernel) and no FaceRayK (face_force = rays reads those sums)
+    if (named("ray_book_face_stress")) {
+      cln_bkfs = pin->GetBoolean("rad_vet","ray_book_face_stress");
+    }
+    // ray_book_foot (read only when named, false = off): a reader's light is the formal
+    // solution along its own line from the upwind shell's centre sphere (the donors'
+    // centre light there, as the sweep without books) through the upwind shell's cells to
+    // the face, then its own stem; the donors' stems (Give) are not walked.  An opaque
+    // cell on that line gives I = S whatever the donors' light (the area shares of the
+    // donors' stem ends mixed thin neighbours' light into it: a tau-20 clump read 10-30 %
+    // dark in its radial directions, docs RAY_BOOK.md section 7)
+    if (named("ray_book_foot")) cln_bkfoot = pin->GetBoolean("rad_vet","ray_book_foot");
+    // ray_book_exact (read only when named, false = off; with ray_book_foot): a reader's
+    // line crosses the cells' sides where the straight line itself does (the theta cones
+    // and phi half planes, ScBkCrossings), not on the staircase of its shift taken
+    // linearly; its foot's and its face's cells are those the line reaches
+    if (named("ray_book_exact")) cln_bkex = pin->GetBoolean("rad_vet","ray_book_exact");
+    // ray_book_foot_source (read only when named, false = off; with ray_book_foot): the
+    // donors' shares are taken at the reader's foot's cell (the remap's source BKS_S there:
+    // what the readers take at their feet less what the cell's rays give, zero in sum),
+    // with no way from each donor's cell to the foot on the face, so only the reader's
+    // line books the sides it crosses (no side booked both ways by a share and its line)
+    if (named("ray_book_foot_source")) {
+      cln_bkfsrc = pin->GetBoolean("rad_vet","ray_book_foot_source");
+    }
+    if (cln_bkfsrc && !cln_bkfoot) {
+      std::cout << "### FATAL ERROR: rad_vet/ray_book_foot_source needs ray_book_foot"
+                << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
+    // ray_book_net (read only when named, false = off; with ray_book_exact): a share's way
+    // on the face from its donor's cell to the foot and the reader's line from the foot
+    // cross some sides both ways; each such side books the net light once, out of the
+    // cell it leaves (the sides' net fluxes, and so the cells' balances, unchanged)
+    // ray_book_wall_scale (read only when named, true = today): ScBkWall's per-cell factor
+    // on the outward light that the next shell reads through a wall that turns the
+    // directions.  false: none; the wall map's excess or loss stays the cells' source
+    // BKS_S.  The factor scales all of a cell's directions alike, so each direction's
+    // light by the wall comes out 24-38 % off in a uniform field (w60, 126 directions);
+    // without it 0.8 %
+    if (named("ray_book_wall_scale")) {
+      cln_bkws = pin->GetBoolean("rad_vet","ray_book_wall_scale");
+    }
+    if (named("ray_book_net")) cln_bknet = pin->GetBoolean("rad_vet","ray_book_net");
+    if (cln_bknet && !cln_bkex) {
+      std::cout << "### FATAL ERROR: rad_vet/ray_book_net needs ray_book_exact" << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
+    if (cln_bkex && !cln_bkfoot) {
+      std::cout << "### FATAL ERROR: rad_vet/ray_book_exact needs ray_book_foot" << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
+    cln_fin = cln_fin && !cln_book;   // (the books hold what face_in mends)
+    cln_fin_ch = (cln_fin || cln_book) ? CLN_NFI + (cln_book ? CLN_NBK : 0) : 0;
     // ray_walk (read only when named, false = off): a ray's path through the side cells
     // of its own shell, with their chi and S (ScSegFinish)
     if (named("ray_walk")) cln_walk = pin->GetBoolean("rad_vet","ray_walk");
@@ -396,8 +496,13 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     for (auto &b : pin->block) {
       if (b.block_name != "rad_vet") continue;
       for (auto &l : b.line) {
-        if (l.param_name == "face_in" && !l.rst.empty()) {
-          cln_fin_rst = ParameterInput::SameValue(l.rst, "true");
+        // (ray_book's records have the same channels)
+        if ((l.param_name == "face_in" || l.param_name == "ray_book") &&
+            !l.rst.empty()) {
+          cln_fin_rst = cln_fin_rst || ParameterInput::SameValue(l.rst, "true");
+          if (l.param_name == "ray_book") {
+            cln_bk_rst = cln_bk_rst || ParameterInput::SameValue(l.rst, "true");
+          }
         }
       }
     }

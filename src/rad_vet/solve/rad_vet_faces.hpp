@@ -583,9 +583,17 @@ Real FaceHalfK(const SA &x, const int dir, const int c, const int m, const int k
     return pl ? 0.5*d + odd : 0.5*d - odd;
   }
   const Real kp = x.cs(m,KpSlot(false)+3*dir+c,kc,jc,ic);
-  if (pl) return kp;
-  return (dir == 0) ? x.cs(m,CLN_KMX+c,kc,jc,ic)
-                    : FaceStressSide(x, dir, c, m, kc, jc, ic, sv, af) - kp;
+  const Real k = pl ? kp : ((dir == 0) ? x.cs(m,CLN_KMX+c,kc,jc,ic)
+                                       : FaceStressSide(x, dir, c, m, kc, jc, ic, sv, af) - kp);
+  if (!x.bks || !(x.cs(m,CLN_J,kc,jc,ic) > 0.0)) return k;
+  // ray_book_face_stress: the face's booked one-sided flux (as FaceBracket's) over the
+  // cell's half range h at the centre, k/h the light's direction there (|k| <= |h|); an
+  // empty half range (h = 0) has k = 0
+  const int f0 = FiSlot(false);
+  const Real h = x.cs(m,(pl ? CLN_HP : CLN_HM)+dir,kc,jc,ic);
+  Real hb = pl ? fmax(x.cs(m,f0+2*dir+1,kc,jc,ic), 0.0) : fmin(x.cs(m,f0+2*dir,kc,jc,ic), 0.0);
+  if (x.bkr) {hb = pl ? fmin(hb, 1.0) : fmax(hb, -1.0);}
+  return (pl ? (h > 0.0) : (h < 0.0)) ? k*(hb/h) : 0.0;
 }
 
 // (rad_vet_momentum.hpp)
@@ -950,11 +958,14 @@ void FaceWeights(const SA &x, const int dir, const int m, const int k,
   al = 0.0;
   ar = 0.0;
   // (an open r end's net outflow h+ + h- in area form: the end cell's half ranges)
-  const bool ba = dir == 0 && (x.sph || x.cub);
+  // (ray_book: the face's own, uncapped: an outflow)
+  // (ray_book_hybrid: below the switch shell today's)
+  const bool bk = x.bok && ((dir == 0) ? ((pos == lo) ? i : i - 1) : i) >= x.bkib;
+  const bool ba = dir == 0 && (x.sph || x.cub) && !bk;
   if (pos == lo && FaceBc(x, m, 2*dir) != VET_IBC_PERIODIC) {
     if (!IsOpenFace(x, m, 2*dir)) return;   // (a wall; an imposed flux is all source)
     const bool beam = x.use_beam && dir == 0 && x.beam(m,k-x.ks,j-x.js) > 0.0;
-    ar = x.c*x.cs(m,CLN_HM+dir,k,j,i);
+    ar = x.c*x.cs(m,(bk ? FiSlot(false) + 2*dir : CLN_HM + dir),k,j,i);
     if (ba) ar += x.c*fmin(x.cs(m,CLN_HP,k,j,i) + x.cs(m,CLN_HM,k,j,i), 0.0)*
                   (AreaRatio(x, 0, m, k, j, i, k, j, i) - 1.0);
     // (an open end carries a E, the end cell's on outflow)
@@ -965,7 +976,7 @@ void FaceWeights(const SA &x, const int dir, const int m, const int k,
   }
   if (pos == hi && FaceBc(x, m, 2*dir+1) != VET_IBC_PERIODIC) {
     if (!IsOpenFace(x, m, 2*dir+1)) return;
-    al = x.c*x.cs(m,CLN_HP+dir,kl,jl,il);
+    al = x.c*x.cs(m,(bk ? FiSlot(false) + 2*dir + 1 : CLN_HP + dir),kl,jl,il);
     if (ba) al += x.c*fmax(x.cs(m,CLN_HP,kl,jl,il) + x.cs(m,CLN_HM,kl,jl,il), 0.0)*
                   (AreaRatio(x, 0, m, k, j, i, kl, jl, il) - 1.0);
     if (x.feedback && !x.hi && IsOpenFace(x, m, 2*dir+1)) {
@@ -1560,6 +1571,19 @@ Real FaceSource(const SA &x, const int dir, const int m, const int k,
   return s;
 }
 
+template <typename SA>
+KOKKOS_INLINE_FUNCTION
+Real FaceInRest(const SA &x, const int dir, const int m, const int k, const int j,
+                const int i) {
+  const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
+  const int f0 = FiSlot(false);
+  const Real up = fmax(x.cs(m,f0+2*dir+1,kl,jl,il) - 1.0, 0.0);
+  const Real dn = fmin(x.cs(m,f0+2*dir,k,j,i) + 1.0, 0.0);
+  if (up == 0.0 && dn == 0.0) {return 0.0;}
+  return FaceW(x, dir, m, k, j, i)*x.c*(up*fmax(x.cs(m,CLN_JR,kl,jl,il), 0.0) +
+                                        dn*fmax(x.cs(m,CLN_JR,k,j,i), 0.0));
+}
+
 //----------------------------------------------------------------------------------------
 //! \fn void XSplit
 //! \brief split the lagged cross flux C(E_k) (slot CLF_XC) and face
@@ -1608,7 +1632,8 @@ void XSplit(const SA &x, const SB &xr, const int dir, const int m,
       if (up) ql += q;
       if (!up) qr -= q;
     };
-    const Real cf = f(m,CLF_XC,k,j,i);
+    const Real cf = f(m,CLF_XC,k,j,i) +
+                    (x.bkr ? FaceInRest(x, dir, m, k, j, i) : 0.0);
     const Real s = share(cf + sr);
     ex += s*(cf + sr);
     put((1.0 - s)*cf, false);

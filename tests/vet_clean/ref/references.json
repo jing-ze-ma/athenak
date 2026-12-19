@@ -2101,6 +2101,17 @@
    "blocks_x1": 0.0
   }
  },
+ "geo_book_sp": {
+  "_about": "ray_book on sp, bitwise: MeshBlocks along x2, x3, smaller than the band, a restart, 4 ranks",
+  "equal": {
+   "finite": true,
+   "restart": 0.0,
+   "band_past_block": 0.0,
+   "blocks_x2": 0.0,
+   "blocks_x3": 0.0,
+   "ranks": 0.0
+  }
+ },
  "geo_bits_sp": {
   "_about": "bitwise on one rank: MeshBlocks along x1, x2, x3 (tile mode) and a restart",
   "equal": {

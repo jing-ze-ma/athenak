@@ -40,6 +40,7 @@ class Driver;
 
 namespace radvet {
 struct ScOverlap;   // rays/sc_overlap.hpp
+struct ScBkSph;     // rays/sc_book_sph.hpp
 struct ScOvRd;
 //----------------------------------------------------------------------------------------
 //! \class RadiationVet
@@ -723,7 +724,47 @@ class RadiationVet {
   bool cln_rslope = false;      // ray_slope
   int cln_rsrc = 0;             // ray_source: 0 iterate, 1 chi_abs, 2 exchange, 3 grey,
                                 //   4 mixed, 5 rosseland
+  // ray_book: the light booked on its way (rays/sc_book.cpp); two shells' books (parity x
+  // block, slot, k, j, direction), the light on the face between, the shells' gas
+  bool cln_book = false, cln_bkr = false;
+  bool cln_bkfs = false;   // ray_book_face_stress: the faces' momentum from the books
+  int vgd_bkib = 0;      // the books' switch shell (ScBkSwitch; the cut's shell: all)
+  bool cln_bkfoot = false;   // ray_book_foot: readers walk their own line from the upwind centres
+  bool cln_bkex = false;   // ray_book_exact: the readers' lines cross the sides exactly
+  bool cln_bkws = true;   // ray_book_wall_scale: ScBkWall's factor on outward light
+  bool cln_bknet = false;  // ray_book_net: a share's way and its line book a side's net
+  bool cln_bkfsrc = false;  // ray_book_foot_source: shares taken at the foot (no rest)
+  Real cln_bkhy = 0.0;   // ray_book_hybrid: the books above the switch shell (tau), 0 off
+  int cln_bkord = 0;     // ray_book_order: 0 the lists' order, Td > 0 Td directions x cells
+  int cln_bkvd = 2;   // ray_book_vd: 0 one volume factor a cell, 1 the ends by direction, 2 all
+  int cln_bkjc = 2;   // ray_book_jc: 0 the books' J, 1 thin cells' blend, 2 control variate
+  int cln_bkwall = 0;   // ray_book_wall: 0 the ledger's factor, 1 balanced shares (trial)
+  int cln_bkgeo = 0;   // ray_book_geo (bits): 1 donor records, 2 vd cell-contiguous, 4 no stem table, 8 gas field-major
+  void ScBookSweep();
+  // spherical polar: the sweep's plain shells (rays/sc_book_sph.cpp)
+  ScBkSph *vgd_bks = nullptr;
+  void ScBkBegin();
+  void ScBkOrder(const int p);
+  void ScBkPrep();
+  void ScBkSwitch();
+  void ScBkShell(const int i);
+  void ScBkGive(const bool inw, const int i);
+  void ScBkFoot(const bool inw, const int i, const int iu);
+  void ScBkRead(const bool inw, const int i, const int iu);
+  void ScBkFirst(const bool inw, const int i);
+  void ScBkBalance(const std::vector<int> &rep, const std::vector<int> &kind);
+  void ScBkLists();
+  void ScBkFold(const int s, const int v0, const int v1, const int dep);
+  void ScBkFoldPost(const int s, const int v0, const int v1, const int dep);
+  void ScBkFoldEnd();
+  int ScBkDepth(const int i);
+  void ScBkWall(const int i, const int iu);
+  void ScBkClose(const bool inw, const int i, const bool post = false);
+  void ScBkCloseEnd();
+  DvceArray5D<Real> vgd_bkb;
+  DvceArray4D<Real> vgd_bkf, vgd_bkc;
   bool cln_fin = false;         // face_in; _rst: the run that wrote the restart file;
+  bool cln_bk_rst = false;      //   ray_book's: and its source (CLN_NBK)
   bool cln_fin_rst = false;     //   _ch: its channels per closure record (RstNq)
   int cln_fin_ch = 0;
   Kokkos::View<int, DevMemSpace> cln_fin_n;   // cells the last RayFaceIn worked on
@@ -1641,6 +1682,8 @@ class RadiationVet {
   bool ScCutSame(const int l, const int a0) const;
   // the halo records' cut key: vgd_scut, several levels the ScCutSet cut
   int ScCutKey() const {return (vgd_nb1 > 1) ? vgd_icl : vgd_scut;}
+  // ray_book: books in every shell (no ray_book_hybrid switch above the cut)
+  bool BkAll() const {return vgd_bkib <= pmy_pack->pmesh->mb_indcs.is + vgd_scut;}
   void ScHxBuild2(const int e, const int i, const int ws);
   // exact lists of many shells in a few collectives (ScHxBatch): scratch, tables, bounds
   DvceArray1D<char> vgd_hxb_tmp;

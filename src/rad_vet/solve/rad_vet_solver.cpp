@@ -256,6 +256,25 @@ void RadiationVet::FaceBracket() {
     SolveFor("cln_sbracket", nmb1, ks, ke+dk, js, je+dj, is, ie+di,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       CLEAN_HIPX(const SolveArgs &x = *px;)   // in device memory: no per-thread copy
+      // ray_book: the faces' own one-sided fluxes over the cells' J (J = 0: the fill's
+      // half ranges), above 1 too where light clips a cell
+      // (ray_book_hybrid: a face below the switch shell, or the switch face itself, is
+      // today's: the books hold no light there and the cells' centre half ranges alone
+      // miss the rays' face flux)
+      if (x.bok && ((dir == 0) ? i - 1 : i) >= x.bkib) {
+        const int f0 = FiSlot(false);
+        if (x.cs(m,CLN_J,k-dk,j-dj,i-di) > 0.0) {
+          x.fc[dir](m,CLF_HP,k,j,i) = fmax(x.cs(m,f0+2*dir+1,k-dk,j-dj,i-di), 0.0);
+        }
+        if (x.cs(m,CLN_J,k,j,i) > 0.0) {
+          x.fc[dir](m,CLF_HM,k,j,i) = fmin(x.cs(m,f0+2*dir,k,j,i), 0.0);
+        }
+        if (x.bkr) {
+          x.fc[dir](m,CLF_HP,k,j,i) = fmin(x.fc[dir](m,CLF_HP,k,j,i), 1.0);
+          x.fc[dir](m,CLF_HM,k,j,i) = fmax(x.fc[dir](m,CLF_HM,k,j,i), -1.0);
+        }
+        return;
+      }
       // cells' half ranges realisable, h+ in [0, 1], h- in [-1, 0]
       const Real h0 = x.fc[dir](m,CLF_HP,k,j,i), h1 = x.fc[dir](m,CLF_HM,k,j,i);
       if (!(h0 >= 0.0 && h0 <= 1.0 && h1 <= 0.0 && h1 >= -1.0)) {
@@ -451,7 +470,8 @@ void RadiationVet::PreconditionerSetup() {
     qw(0, k, j, i+1, al_p, ar_p);
     qw(0, k, j, i, al_m, ar_m);
     const Real qr = x.feedback ? x.w(m,CLW_RY,k,j,i) : 1.0;   // (1 - r)
-    const Real pd = x.w(m,CLW_PD,k,j,i);   // (the work, RightHandSide)
+    // (the work, RightHandSide; the books' source)
+    const Real pd = x.w(m,CLW_PD,k,j,i) - BookSource(x, m, k, j, i);
     Real a0 = 1.0 + x.h*x.c*op(m,VET_OP_E,k,j,i)*qr + pd +
               x.h*InvDx(x, 0, m)*(al_p - ar_m);
     x.w(m,CLW_AM,k,j,i) = -x.h*InvDx(x, 0, m)*al_m;

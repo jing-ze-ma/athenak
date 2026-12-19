@@ -30,6 +30,8 @@
 #include <algorithm>
 #include <array>
 #include <type_traits>
+#include <cstdio>
+#include <cstdlib>
 #include <vector>
 
 #include "athena.hpp"
@@ -57,6 +59,10 @@ void RadiationVet::ScSweep() {
     return;
   }
   if (vgd_slab == 1) {
+    if (cln_book) {
+      ScBookSweep();
+      return;
+    }
     ScSweepSlab();
     return;
   }

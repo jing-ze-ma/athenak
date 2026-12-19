@@ -26,6 +26,7 @@
 #include "rad_vet/closure/rays/sc_segment.hpp"
 #include "rad_vet/closure/rays/sc_ray.hpp"
 #include "rad_vet/closure/rays/sc_local.hpp"
+#include "rad_vet/closure/rays/sc_book_sph.hpp"
 
 namespace radvet {
 
@@ -308,6 +309,21 @@ void RadiationVet::ClosureFromSc() {
                                  indcs.nx3 + 2*indcs.ng, indcs.nx2 + 2*indcs.ng,
                                  indcs.nx1 + 2*indcs.ng);
   }
+  const bool bok = cln_book;
+  const int bjc = (cln_book && vgd_bks != nullptr) ? cln_bkjc : 0;
+  DvceArray2D<Real> bcv;
+  DvceArray3D<Real> bvf;
+  DvceArray1D<int> bvk, bved;
+  int bnc = 1, bc2 = 1, bwb = 0;
+  if (bjc == 2) {
+    bcv = vgd_bks->cov;
+    bvf = vgd_bks->vf;
+    bvk = vgd_bks->vk;
+    bved = vgd_bks->ved;
+    bwb = vgd_w;
+    bc2 = indcs.nx2 + 2*vgd_w;
+    bnc = (indcs.nx3 + 2*vgd_w)*bc2;
+  }
   auto vc_ = vet_cell;
   SolveArgs x = MakeArgs();
   ScSlabArgs(x);
@@ -359,7 +375,7 @@ void RadiationVet::ClosureFromSc() {
     Real q[CLN_N] = {0.0}, hp[3] = {0.0}, hm[3] = {0.0};   // q in registers
     Real qm[9] = {0.0};   // cs: k- (CLN_KMC)
     const DirRow r = ScDirRow(vi_, m, k+ok, j+og, i);
-    for (int d = 0; d < n; ++d) {
+    for (int d = 0; d < ((bok && slb) ? 0 : n); ++d) {
       Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2);
       if (loc) {ScLocCart(dir_(d,0), dir_(d,1), dir_(d,2), st, ct, sp, cp, nx, ny, nz);}
       Real mu[3] = {nx*st*cp + ny*st*sp + nz*ct, nx*ct*cp + ny*ct*sp - nz*st,
@@ -397,6 +413,45 @@ void RadiationVet::ClosureFromSc() {
     for (int b = 0; b < 3; ++b) {
       q[CLN_HP+b] = hp[b];
       q[CLN_HM+b] = hm[b];
+    }
+    if (bok && x.sph) {
+      // the books' J (CLN_JR) and one-sided face fluxes; the tensor, the cell's half
+      // ranges and C1 stay those of the light at the centre, over its own J.  Below the
+      // cut, where no ray goes: the centre's all
+      const int f0 = FiSlot(false);
+      // (a thin cell: the light at its centre, which the books' track lengths only
+      // estimate, direction by direction unevenly; a thick one: the books, whose J holds
+      // E = J = S at a steady state; between, by the cell's depth across x1)
+      const Real tau = exp(cw_(m,0,k+ok,j+og,i))*(x.x1f(m,i+1) - x.x1f(m,i));
+      const Real gt = (bjc == 1) ? -expm1(-tau) : 1.0;
+      Real jb = (cs(m,CLN_JR,k,j,i) > 0.0) ?
+                gt*cs(m,CLN_JR,k,j,i) + (1.0 - gt)*q[CLN_J] : 0.0;
+      // (2: the books' own error on the light at the centre, taken out)
+      if (bjc == 2 && jb > 0.0 && bved(i) == 0) {
+        const int kq = bvk(i), cb = m*bnc + (k - ks + bwb)*bc2 + j - js + bwb;
+        const Real vf = bvf(kq,m,(k - ks + bwb)*bc2 + j - js + bwb);
+        Real e = 0.0;
+        for (int d = 0; d < n; ++d) {e += dir_(d,3)*r[d]*(bcv(kq*n + d, cb)/vf - 1.0);}
+        jb = fmax(jb - e, 0.0);
+      }
+      const bool on = (jb > 0.0 && q[CLN_J] > 0.0);
+      const Real f = on ? jb/q[CLN_J] : 1.0;
+      for (int c = 0; c < f0; ++c) {
+        if (CellMoment(c, kb)) {q[c] *= f;}
+      }
+      for (int b = 0; b < 3; ++b) {
+        hp[b] *= f;
+        hm[b] *= f;
+        q[f0+2*b] = on ? cs(m,f0+2*b,k,j,i) : hm[b];
+        q[f0+2*b+1] = on ? cs(m,f0+2*b+1,k,j,i) : hp[b];
+      }
+      q[f0+CLN_NFI] = on ? cs(m,f0+CLN_NFI,k,j,i) : 0.0;   // (the books' source)
+    }
+    if (bok && slb) {   // (the sweep has added them up, ScBookSweep)
+      const int f0 = FiSlot(false);
+      for (int c = 0; c < f0; ++c) {q[c] = CellMoment(c, kb) ? cs(m,c,k,j,i) : 0.0;}
+      for (int c = 0; c < CLN_NFI; ++c) {q[f0+c] = cs(m,f0+c,k,j,i);}
+      for (int b = 0; b < 3; ++b) {hp[b] = q[CLN_HP+b], hm[b] = q[CLN_HM+b];}
     }
     q[CLN_JR] = q[CLN_J];
     // Cartesian slab: the face sums the sweep made (ScSlabFaceSum)

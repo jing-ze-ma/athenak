@@ -4907,14 +4907,23 @@ TESTS = [  # name, function, in --quick
     ('advect_pulse', t_advect_pulse, False),
     ('shadow', t_shadow, False),
 ] + [('order_face_in', geotests.order_face_in, False)] + [
+    ('qclump_' + g, functools.partial(geotests.clump, g=g, faces=('on',)), False)
+    for g in ('cart', 'sp')] + [
     ('geo_%s_%s' % (n, g), functools.partial(f, g=g), False) for n, f in (
         ('clump', geotests.clump), ('time', geotests.time_order),
-        ('shadow', geotests.shadow), ('crossing', geotests.crossing),
+        ('shadow', geotests.shadow), ('graze', geotests.graze), ('crossing', geotests.crossing),
         ('pulse', geotests.pulse), ('thick', geotests.thick_order),
         ('time_w', geotests.time_w), ('steady', geotests.steady))
     for g in ('cart', 'sp', 'cs')] + [
     ('geo_ranks_own', geotests.ranks_own, True),
-    ('geo_shadow_spw', functools.partial(geotests.shadow, g='spw'), False)] + [
+    ('geo_shadow_spw', functools.partial(geotests.shadow, g='spw'), False),
+    ('geo_graze_spw', functools.partial(geotests.graze, g='spw'), False),
+    ('geo_shadow_spt', functools.partial(geotests.shadow, g='spt', n=32, steps=64), False),
+    ('geo_graze_spt', functools.partial(geotests.graze, g='spt', n=32, steps=64), False),
+    ('qclump_spt', functools.partial(geotests.clump, g='spt', faces=('on',), n=32,
+                                     steps=64), False),
+    ('geo_wall_spt', functools.partial(geotests.wall, g='spt'), False),
+    ('geo_book_sp', geotests.book, False)] + [
     ('geo_%s_%s' % (n, g), functools.partial(f, g=g), False) for n, f in (
         ('exact', geotests.exact), ('wall', geotests.wall), ('bits', geotests.bits),
         ('ranks', geotests.ranks)) for g in ('cart', 'sp', 'spf', 'cs')
@@ -5036,7 +5045,7 @@ def main():
                 sel = [t for t in sel if t[0] != n]
     for n in ('mpi_ranks', 'hst_ranks', 'restart_packed', 'star_cs_ring', 'star_layer_cs',
               'layer_limits', 'geo_ranks_cart', 'geo_ranks_sp', 'geo_ranks_spf',
-              'geo_ranks_cs'):
+              'geo_ranks_cs', 'geo_book_sp'):
         if any(t[0] == n for t in sel) and not has_mpi(a):
             print('SKIP %-16s        needs an MPI build and an MPI launcher '
                   '(--mpirun)' % n)

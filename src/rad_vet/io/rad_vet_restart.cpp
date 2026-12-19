@@ -85,7 +85,9 @@ int RadiationVet::RstNq() const {
 int RadiationVet::RstCs(const int n) const {
   const bool cub = pmy_pack->pmesh->use_cubed_sphere;
   const int q = n - (RstNq() - cln_fin_ch);
-  return (q >= 0) ? FiSlot(cub) + q : FileSlot(RstSlot(n), KpSlot(cub));
+  // (a file's books' source in a run that holds none: not held)
+  const int nh = (cln_fin || cln_book) ? CLN_NFI + (cln_book ? CLN_NBK : 0) : 0;
+  return (q >= nh) ? -1 : ((q >= 0) ? FiSlot(cub) + q : FileSlot(RstSlot(n), KpSlot(cub)));
 }
 
 int RadiationVet::RstNfv() const {
@@ -117,7 +119,8 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
                 ", this code reads " + std::to_string(kVetRstVersion) + " only (restart "
                 "files of older codes are not supported: start fresh)");
   }
-  cln_fin_ch = cln_fin_rst ? CLN_NFI : 0;   // (the file's layout)
+  // (the file's layout)
+  cln_fin_ch = cln_fin_rst ? CLN_NFI + (cln_bk_rst ? CLN_NBK : 0) : 0;
   if (cln_fin && !cln_fin_rst && global_variable::my_rank == 0) {
     std::cout << "<rad_vet> NOTE: face_in = true from a file without it: its terms start "
               << "at 0 and are the rays' from the first build on" << std::endl;
@@ -144,7 +147,7 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
 
 int RadiationVet::Time2RstNch() {
   fref_lvl_nofile = false;   // (the writer: this run's layout)
-  cln_fin_ch = cln_fin ? CLN_NFI : 0;
+  cln_fin_ch = (cln_fin || cln_book) ? CLN_NFI + (cln_book ? CLN_NBK : 0) : 0;
   // the clean state (and K1 with cln_k1ok) is written in backward-Euler steps too;
   // restart.cpp stores t2_ok
   return Time2RstNchWant();
@@ -448,7 +451,7 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
     if (ch < 2*nq) {
       auto &mx = (ch < nq) ? cln_mn : cln_mc;
       const int ns = NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, true) +
-                     (cln_fin ? CLN_NFI : 0);
+                     ((cln_fin || cln_book) ? CLN_NFI + (cln_book ? CLN_NBK : 0) : 0);
       const int s = RstCs(ch%nq);
       auto &id = pmy_pack->pmesh->mb_indcs;
       const int is = id.is, js = id.js, ks = id.ks;

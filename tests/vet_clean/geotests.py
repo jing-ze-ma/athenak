@@ -20,7 +20,9 @@ PANEL = np.array([((0, 1, 0), (0, 0, 1), (1, 0, 0)), ((-1, 0, 0), (0, 0, 1), (0,
                   ((1, 0, 0), (0, 0, 1), (0, -1, 0)), ((0, 1, 0), (1, 0, 0), (0, 0, -1))],
                  dtype=float)
 # the shell r0, r1 (the box: as wide); the cubed sphere's rays at r/dr < 4 reach too far
-SHELL = {'cart': (0.1, 0.7), 'sp': (0.1, 0.7), 'cs': (0.15, 0.65), 'spf': (0.1, 0.7)}
+SHELL = {'cart': (0.1, 0.7), 'sp': (0.1, 0.7), 'cs': (0.15, 0.65), 'spf': (0.1, 0.7),
+         'spt': (0.14, 0.54)}
+# 'spt': a 60 x 60 deg wedge as bsg's, its walls' maps bring every direction's light back
 # 'spf': sp without side walls, the full sphere with its poles (a wedge's periodic walls
 # send the light back in: most of what a shadow holds there)
 CENTRE = np.array([0.4/2**0.5, 0.4/2**0.5, 0.0])   # on a cubed-sphere panel edge
@@ -40,6 +42,10 @@ def geo_keys(g, n):
                       'rad_vet/implicit_bc_x%smax' % d: 'marshak'})
         o.update({'mesh/use_spherical_polar': None, 'mesh/ix2_bc': 'outflow',
                   'rad_vet/vet_gd_gl_nmu': 7, 'rad_vet/vet_gd_gl_nphi': 18})
+    elif g == 'spt':
+        o.update({'mesh/x1min': r0, 'mesh/x1max': r1, 'mesh/x2min': repr(PI/3),
+                  'mesh/x2max': repr(2*PI/3), 'mesh/x3min': repr(PI/12),
+                  'mesh/x3max': repr(5*PI/12)})
     elif g == 'spf':
         o.update({'mesh/nx2': 2*n, 'meshblock/nx2': 2*n, 'mesh/nx3': 4*n,
                   'meshblock/nx3': 2*n, 'mesh/x2min': 0.0, 'mesh/x2max': repr(PI),
@@ -85,18 +91,21 @@ class Grid:
         f = r0 + self.dr*np.arange(n1 + 1)
         rv = 0.75*(f[1:]**4 - f[:-1]**4)/(f[1:]**3 - f[:-1]**3)
         vr = (f[1:]**3 - f[:-1]**3)/3
-        if g in ('sp', 'spf'):     # (th0: the first face, n2, n3 cells of pi/2/n)
-            self.th0, n2, n3 = (PI/4, n, n) if g == 'sp' else (0.0, 2*n, 4*n)
+        if g in ('sp', 'spf', 'spt'):     # (th0: the first face, n2, n3 cells of pi/2/n)
+            self.th0, n2, n3 = {
+                'sp': (PI/4, n, n), 'spt': (PI/3, n, n)}.get(g, (0.0, 2*n, 4*n))
+            self.da = (PI/3 if g == 'spt' else PI/2)/n
+            self.ph0 = PI/12 if g == 'spt' else 0.0
             self.n2, self.n3 = n2, n3
-            t = self.th0 + PI/2*np.arange(n2 + 1)/n
+            t = self.th0 + self.da*np.arange(n2 + 1)
             tv = (np.sin(t[1:]) - t[1:]*np.cos(t[1:]) - np.sin(t[:-1]) +
                   t[:-1]*np.cos(t[:-1]))/(np.cos(t[:-1]) - np.cos(t[1:]))
-            ph = PI/2*(np.arange(n3) + 0.5)/n
+            ph = self.ph0 + self.da*(np.arange(n3) + 0.5)
             p, t2, r = np.meshgrid(ph, tv, rv, indexing='ij')
             self.x = np.stack([r*np.sin(t2)*np.cos(p), r*np.sin(t2)*np.sin(p),
                                r*np.cos(t2)], -1)
             self.vol = np.broadcast_to((np.cos(t[:-1]) - np.cos(t[1:]))[None, :, None] *
-                                       vr*PI/2/n, r.shape)
+                                       vr*self.da, r.shape)
             return
         u = np.tan(PI/4*(2*(np.arange(n) + 0.5)/n - 1))
         b, a = np.meshgrid(u, u, indexing='ij')           # (eta along x3, xi along x2)
@@ -118,10 +127,11 @@ class Grid:
         r = np.sqrt((p**2).sum(-1))
         i = np.floor((r - self.r0)/self.dr).astype(np.int64)
         ok = (i >= 0) & (i < n1)
-        if self.g in ('sp', 'spf'):
+        if self.g in ('sp', 'spf', 'spt'):
             t = np.arccos(np.clip(p[..., 2]/np.maximum(r, 1e-30), -1, 1))
-            j = np.floor((t - self.th0)/(PI/2)*n).astype(np.int64)
-            k = np.floor(np.arctan2(p[..., 1], p[..., 0])/(PI/2)*n).astype(np.int64)
+            j = np.floor((t - self.th0)/self.da).astype(np.int64)
+            k = np.floor((np.arctan2(p[..., 1], p[..., 0]) - self.ph0) /
+                         self.da).astype(np.int64)
             ok &= (j >= 0) & (j < self.n2)
             k %= self.n3                 # (the periodic phi walls: the wedge's images)
             return np.where(ok, (k*self.n2 + j)*n1 + i, -1)
@@ -157,15 +167,15 @@ def directions(n):
     return np.stack([s*np.cos(ph), s*np.sin(ph), mu], 1) @ q.T
 
 
-def theta_wrap(p, u):
+def theta_wrap(p, u, a=PI/4, b=3*PI/4):
     """rays (points p, directions u) beyond a theta wall of the periodic wedge (pi/4 to
     3 pi/4): back in at the other wall with the same components along (r, theta, phi)"""
     r = np.sqrt((p**2).sum(1))
     t = np.arccos(np.clip(p[:, 2]/r, -1, 1))
-    q = np.nonzero((t < PI/4) | (t >= 3*PI/4))[0]
+    q = np.nonzero((t < a) | (t >= b))[0]
     if len(q):
         f = np.arctan2(p[q, 1], p[q, 0])
-        t1 = np.where(t[q] < PI/4, t[q] + PI/2, t[q] - PI/2)
+        t1 = np.where(t[q] < a, t[q] + b - a, t[q] - b + a)
 
         def basis(th):
             st, ct, sf, cf = np.sin(th), np.cos(th), np.sin(f), np.cos(f)
@@ -189,8 +199,8 @@ def trace(grid, chi, src, pts, smax, ndir=1000, nsub=6):
     tr = np.ones(len(p))
     p += 0.5*ds*u
     for _ in range(int(np.ceil(smax/ds))):
-        if grid.g == 'sp':
-            theta_wrap(p, u)
+        if grid.g in ('sp', 'spt'):
+            theta_wrap(p, u, *((PI/3, 2*PI/3) if grid.g == 'spt' else ()))
         c = grid.index(p)
         a = np.exp(-chi[c]*ds)
         out += np.bincount(own, tr*(1 - a)*src[c], len(pts))
@@ -260,8 +270,8 @@ def clump(c, g, n=16, steps=32, taus=(0.5, 1.0, 2.0, 20.0), faces=('off', 'on'),
     for k in faces:
         for tau in taus:
             o = dict({'rad_vet/face_in': 'true' if k == 'on' else 'false'},
-                     **(over or {}))
-            gr, e, chi, s, _ = objects(c, g, '%s_%g' % (k, tau), o, n, [
+                     **dict(VSC, **(over or {})))
+            gr, e, chi, s, d_ = objects(c, g, '%s_%g' % (k, tau), o, n, [
                 (CENTRE, a, tau*n/(0.4*PI/2), 1.0)], steps)
             q, w = sample(gr, chi, CENTRE, 0.0, 0.25, 600)
             qi = np.nonzero(chi.ravel() > 1e-3)[0]
@@ -274,6 +284,14 @@ def clump(c, g, n=16, steps=32, taus=(0.5, 1.0, 2.0, 20.0), faces=('off', 'on'),
             r = {'E': (y*w).sum()/(ref*w).sum(),
                  'inside': e.ravel()[qi].sum()/ri.sum(),
                  'L1': (np.abs(y - ref)*w).sum()/(ref*w).sum()}
+            j = rays_j(d_)
+            if j is not None:
+                yj = j.ravel()[q]
+                r['J'] = (yj*w).sum()/(ref*w).sum()
+                r['L1J'] = (np.abs(yj - ref)*w).sum()/(ref*w).sum()
+                r['Jinside'] = j.ravel()[qi].sum()/ri.sum()
+                for m, v in pattern(g, x[q], CENTRE).items():
+                    r['J' + m] = (yj*w)[v].sum()/(ref*w)[v].sum()
             for m, v in pattern(g, x[q], CENTRE).items():
                 r[m] = (y*w)[v].sum()/(ref*w)[v].sum()
             for m, v in r.items():
@@ -311,7 +329,9 @@ def shadow(c, g, n=16, steps=32):
     for ax in ('radial', 'lateral'):
         e1 = axes(ax)
         sph = [(CENTRE - 0.18*e1, 0.07, 1.0e4, 1.0), (CENTRE, 0.08, 1.0e4, 1.0e-3)]
-        gr, e, chi, s, _ = objects(c, g, ax, face_in(c), n, sph, steps)
+        o = dict(face_in(c), **VSC)
+        gr, e, chi, s, d = objects(c, g, ax, o, n, sph, steps)
+        eb, db = objects(c, g, ax + "_bare", o, n, sph[:1], steps)[1::3]
         q, w = sample(gr, chi, CENTRE, 0.0, 0.25, 400)
         x = gr.x.reshape(-1, 3)[q]
         ref = trace(gr, chi, s, x, PATH)
@@ -322,6 +342,9 @@ def shadow(c, g, n=16, steps=32):
         out['dark_' + ax] = float((ref*w)[dark].sum()/(bare*w)[dark].sum())
         out['L1_' + ax] = float((np.abs(y - ref)*w).sum()/(ref*w).sum())
         out['cells_' + ax] = int(dark.sum())
+        r = lambda v, f: float((v.ravel()[q]*w)[dark].sum()/(f*w)[dark].sum())
+        out['Jshade_' + ax] = r(rays_j(d), ref)
+        out['bareE_' + ax], out['bareJ_' + ax] = r(eb, bare), r(rays_j(db), bare)
     return out
 
 
@@ -449,6 +472,42 @@ def exact(c, g, n=16):
     return out
 
 
+def graze(c, g, n=16, steps=32):
+    """light that crosses a clump at a grazing angle: shadow's two spheres on a line that
+    goes 4 cells along x2 and 4 along x3 for each along x1, the second one opaque or of
+    one optical depth a cell (_half), in steady light.  Over the cells behind the clump
+    that it darkens most (exact E below 0.5, _half: 0.7 of that without it): shade: E over
+    the exact E; EJ: E over the J of the rays; clump, clumpE: J, E minus
+    the exact light in the clump's own cells, over the exact mean of the thin cells (light
+    booked through an opaque cell shows here); L1, L1_J: the mean |difference| of E, of J
+    from the exact light over the thin cells within 0.25 of the clump.  sp: the full
+    sphere (spf)."""
+    out, g = {}, {'sp': 'spf', 'spw': 'sp'}.get(g, g)
+    e1 = np.array([1.0, 4.0, 4.0]) @ frame(g, CENTRE)/33**0.5
+    o = dict(face_in(c), **VSC)
+    for tag, chi2, low in (('', 1.0e4, 0.5), ('_half', 1.0/0.0375, 0.7)):
+        sph = [(CENTRE - 0.18*e1, 0.07, 1.0e4, 1.0), (CENTRE, 0.08, chi2, 1.0e-3)]
+        gr, e, chi, s, d = objects(c, g, 'clump' + tag, o, n, sph, steps)
+        jr = rays_j(d).ravel()
+        q, w = sample(gr, chi, CENTRE, 0.0, 0.25, 400)
+        x = gr.x.reshape(-1, 3)[q]
+        ref = trace(gr, chi, s, x, PATH)
+        bare = trace(gr, np.where(s > 0.5, chi, 1e-10), s, x, PATH)
+        dark = (ref < low*bare) & (((x - CENTRE)*e1).sum(1) > 0)
+        e = e.ravel()
+        own = (chi.ravel() > 1e-3) & (s.ravel() < 0.5)
+        ew, jw, rw = e[q]*w, jr[q]*w, ref*w
+        out['shade' + tag] = float(ew[dark].sum()/rw[dark].sum())
+        out['EJ' + tag] = float(ew[dark].sum()/jw[dark].sum())
+        ro = trace(gr, chi, s, gr.x.reshape(-1, 3)[own], PATH)
+        out['clump' + tag] = float((jr[own] - ro).mean()/ref.mean())
+        out['clumpE' + tag] = float((e[own] - ro).mean()/ref.mean())
+        out['L1' + tag] = float(np.abs(ew - rw).sum()/rw.sum())
+        out['L1_J' + tag] = float(np.abs(jw - rw).sum()/rw.sum())
+        out['cells' + tag] = int(dark.sum())
+    return out
+
+
 def wall(c, g):
     """two small spheres (T = 1 and 1e-3) in near-vacuum on a grid with an open inner
     wall, 6 light crossings: light that enters a cell at the edge of the hollow core's
@@ -513,7 +572,8 @@ def bits(c, g):
     4 steps with a restart: the largest difference of the dumps; finite: no NaN."""
     n, a = BITS_N[g], bits_run(c, g, 'one', {})
     out = {'finite': bool(np.all(np.isfinite(vett.last_bin(a, 'vet')['vet_e'])))}
-    for k in {'cs': '1', 'spf': '13'}.get(g, '123'):
+    book = c.keys.get('rad_vet/ray_book') == 'true'   # (sp: one MeshBlock along x1)
+    for k in {'cs': '1', 'spf': '13', 'sp': '23' if book else '123'}.get(g, '123'):
         m = n if g == 'spf' and k == '3' else n//2
         out['blocks_x' + k] = vett.compare_dirs(
             a, bits_run(c, g, 'x' + k, {'meshblock/nx' + k: m}), last_only=True)[1]
@@ -533,6 +593,14 @@ def bits(c, g):
               restart=os.path.abspath(vett.glob_rst(d)[-1]))
     out['restart'] = vett.compare_dirs(a, b, last_only=True)[1]
     return out
+
+
+def book(c, g='sp'):
+    """ray_book on spherical polar: bits (blocks along x2, x3, smaller than the band, a
+    restart) and 1 against 4 ranks, all with the key on"""
+    c.keys = dict(c.keys, **{'rad_vet/ray_book': 'true', 'rad_vet/ray_book_rest': 'true',
+                             'rad_vet/ray_slope': 'true'})
+    return dict(bits(c, g), **ranks(c, g))
 
 
 def ranks(c, g):

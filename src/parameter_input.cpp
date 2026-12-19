@@ -1004,7 +1004,10 @@ void ParameterInput::ReportUnreadParameters() {
       {"rad_vet", "face_surface", "false"}, {"rad_vet", "face_donor_both", "false"},
       {"rad_vet", "face_flux_share", "flux"}, {"rad_vet", "face_rays_thin", "none"},
       {"rad_vet", "face_thick_depth", "0"}, {"rad_vet", "face_in", "false"},
-      {"rad_vet", "ray_slope", "false"},
+      {"rad_vet", "ray_slope", "false"}, {"rad_vet", "ray_book", "false"},
+      {"rad_vet", "ray_book_rest", "false"}, {"rad_vet", "ray_book_vd", "2"},
+      {"rad_vet", "ray_book_wall", "0"},
+      {"rad_vet", "ray_book_jc", "2"},
       {"hydro", "wb_ext_ref", "false"}, {"mhd", "wb_ext_ref", "false"} };
   bool rst = false;
   for (auto &b : block) {

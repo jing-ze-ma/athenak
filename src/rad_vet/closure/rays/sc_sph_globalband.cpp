@@ -445,7 +445,7 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
   auto fr_ = vgd_gbfr;
   // a value of send entry e, direction v: times its wall's factor (outward)
   const ScWallS wS = ScWallSc();
-  const bool wo = wS.on && !inw, wph = vgd_wf.ph;
+  const bool wo = wS.on && !inw && !cln_book, wph = vgd_wf.ph;
   auto sw_ = vgd_gbsw;
   auto val = [=] KOKKOS_FUNCTION (const int e, const int v) -> Real {
     const Real x = a_(S_(e,0),v,S_(e,1),S_(e,2),i);
