@@ -301,6 +301,13 @@ void RadiationVet::ClosureFromSc() {
   const bool kp = cs.extent_int(1) > kb + 8;   // k+
   // Cartesian slab: the raw moments J, K, H also into vet_cell (outputs)
   const bool slb = (vgd_slab == 1);
+  // (ray_local_jout: the same raw moments of the local rays, output only)
+  const bool jo = vgd_loc_jo;
+  if (jo && vet_cell.extent_int(0) < pmy_pack->nmb_thispack) {
+    vet_cell = DvceArray5D<Real>("vet_cell", pmy_pack->nmb_thispack, VETRAY_NC,
+                                 indcs.nx3 + 2*indcs.ng, indcs.nx2 + 2*indcs.ng,
+                                 indcs.nx1 + 2*indcs.ng);
+  }
   auto vc_ = vet_cell;
   SolveArgs x = MakeArgs();
   ScSlabArgs(x);
@@ -398,7 +405,7 @@ void RadiationVet::ClosureFromSc() {
       q[CLN_FX+c] = cs(m,CLN_FX+c,k,j,i);
       q[CLN_F3+c] = cs(m,CLN_F3+c,k,j,i);
     }
-    for (int c = 0; c < 10 && slb; ++c) {
+    for (int c = 0; c < 10 && (slb || jo); ++c) {
       vc_(m,VETRAY_J+c,k,j,i) = (c == 0) ? q[CLN_J] : ((c < 7) ? q[CLN_D11+c-1]
                                                               : hp[c-7] + hm[c-7]);
     }

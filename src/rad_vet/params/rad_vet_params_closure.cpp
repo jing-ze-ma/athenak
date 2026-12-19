@@ -162,6 +162,11 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     if (vgd_on && pin->DoesParameterExist("rad_vet","ray_local")) {
       vgd_loc = pin->GetBoolean("rad_vet","ray_local");
     }
+    // ray_local_jout (read only when named, false; output only): the rays' raw J, K, H
+    // into vet_cell, as the Cartesian slab's, for the vet_vsc output (local or not)
+    if (vgd_on && pin->DoesParameterExist("rad_vet","ray_local_jout")) {
+      vgd_loc_jo = pin->GetBoolean("rad_vet","ray_local_jout");
+    }
     if (vgd_loc) {
       std::string bad0;
       vgd_loc_ord = pin->GetOrAddInteger("rad_vet","ray_local_order",2);

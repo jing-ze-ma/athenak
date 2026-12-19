@@ -1040,6 +1040,7 @@ class RadiationVet {
   DvceArray2D<Real> vgd_loc_mfv;
   std::vector<double> vgd_loc_c = std::vector<double>(16, 0.0);
   std::vector<double> vgd_loc_e = std::vector<double>(17, 0.0);
+  bool vgd_loc_jo = false;    // ray_local_jout: the rays' raw J, K, H into vet_cell (vet_vsc)
   bool vgd_loc_said = false;
   int vgd_hd0 = 0;               // the dense ScHalo's first direction (ray_local_halo)
   bool vgd_loc_half = false;     // ray_local_halo = half: each pass sends its own directions
