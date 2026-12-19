@@ -112,6 +112,13 @@ ScLocGrid LocGrid(const int ord, const std::vector<double> &base) {
   return g;
 }
 
+// a reader's foot (ScLocSolve::Geom): chord type, upwind shell, the foot cell's offsets
+// from the reader and fractions, chord and own part, the line's angles at the foot
+struct ScLocG {
+  int typ, iu, dj, dk;
+  Real ds, dso, uj, uk, al, ps;
+};
+
 // one shell's readers of the pass: c -> (m, k, j, d0 + dd)
 struct ScLocSolve {
   bool inw, emi, tbh, dop;
@@ -131,15 +138,61 @@ struct ScLocSolve {
   RadiationVet::ScIView vi;
   RadiationVet::ScTdK tdk;
   ScOvRd rd;
+  bool kl = false;        // ray_local_map = k
+  bool tab;               // ray_local_table: the geometry from T
+  DvceArray5D<Real> T;    // (m, l, j - wb, d, 10)
+
+  // the geometry of direction d at (m, j) in shell i (l), phi-free: the column at phi = 0
+  // (the foot's phi offset is the same in every column); lc: the pass's first shell
+  KOKKOS_INLINE_FUNCTION
+  void Geom(const bool in, const int ii, const int ll, const int lc, const int m,
+            const int j, const int d, ScLocG &o) const {
+    const Real mu = dir(d,0), mt = dir(d,1), mp = dir(d,2);
+    const Real st = tg(m,0,j-wb,0), ct = tg(m,0,j-wb,1);
+    // (n at phi = 0: e_r = (st, 0, ct), e_theta = (ct, 0, -st), e_phi = (0, 1, 0))
+    const Real nx = mu*st + mt*ct, ny = mp, nz = mu*ct - mt*st;
+    const Real r = x1v(m,ii), zr = r*fabs(mu), p2 = fmax(r*r - zr*zr, 0.0);
+    ScRayChord(in, ll, lc, m, ii, zr, p2, x1v, x1f, true, o.typ, o.iu, o.ds, o.dso);
+    const Real xu = r*st - o.ds*nx, yu = -o.ds*ny, zu = r*ct - o.ds*nz;
+    const Real ru = sqrt(xu*xu + yu*yu + zu*zu);
+    const Real thu = acos(fmin(fmax(zu/ru, -1.0), 1.0));
+    const Real dph = atan2(yu, xu);
+    const int sj = lg.Sj(m, wb);
+    const Real fj = (j + sj) + (thu - lg.Th(sz, m, j, wb))/lg.Dx2(sz, m);
+    const Real fk = dph/lg.Dx3(sz, m);
+    o.dj = static_cast<int>(floor(fj)) - sj - j;
+    o.dk = static_cast<int>(floor(fk));
+    o.uj = fj - floor(fj);
+    o.uk = fk - floor(fk);
+    // the line's direction at the foot, in the foot's frame
+    const Real stu = sin(thu), ctu = cos(thu), spu = sin(dph), cpu = cos(dph);
+    const Real mur = (nx*xu + ny*yu + nz*zu)/ru;
+    const Real at = nx*ctu*cpu + ny*ctu*spu - nz*stu;
+    const Real ap = -nx*spu + ny*cpu;
+    o.al = atan2(sqrt(at*at + ap*ap), mur);
+    o.ps = atan2(ap, at);
+  }
 
   KOKKOS_INLINE_FUNCTION
   void operator()(const int c) const {
-    const int d = d0 + c % nd;
-    int t = c/nd;
-    const int j = wb + t % nx2;
-    t /= nx2;
-    const int k = wb + t % nx3;
-    const int m = t/nx3;
+    // (kl, ray_local_map = k: lanes along phi, consecutive k at one (m, j, d): one
+    // geometry per warp; else lanes along the directions)
+    int d, j, k, m;
+    if (kl) {
+      k = wb + c % nx3;
+      int t = c/nx3;
+      d = d0 + t % nd;
+      t /= nd;
+      j = wb + t % nx2;
+      m = t/nx2;
+    } else {
+      d = d0 + c % nd;
+      int t = c/nd;
+      j = wb + t % nx2;
+      t /= nx2;
+      k = wb + t % nx3;
+      m = t/nx3;
+    }
     const Real mu = dir(d,0);
     const Real st = tg(m,k-wb,j-wb,0), ct = tg(m,k-wb,j-wb,1);
     const Real sp = tg(m,k-wb,j-wb,2), cp = tg(m,k-wb,j-wb,3);
@@ -158,22 +211,29 @@ struct ScLocSolve {
       iv = ScTopInflow(ch0, ds, s0, sbl, tbh, itop);
       dst = ds;
     } else {
-      int typ, iu;
-      Real ds, dso;
-      ScRayChord(inw, l, lcb, m, i, zr, p2, x1v, x1f, true, typ, iu, ds, dso);
+      // the foot's geometry (phi-free: the same in every column of a theta row), from the
+      // table (ray_local_table) or made here; the first outward shell always here (cut)
+      ScLocG gm;
+      if (tab && !(!inw && l == lcb)) {
+        const int dq = d;
+        gm.typ = static_cast<int>(T(m,l,j-wb,dq,0));
+        gm.iu = i + static_cast<int>(T(m,l,j-wb,dq,1));
+        gm.dj = static_cast<int>(T(m,l,j-wb,dq,2));
+        gm.dk = static_cast<int>(T(m,l,j-wb,dq,3));
+        gm.ds = T(m,l,j-wb,dq,4);
+        gm.dso = T(m,l,j-wb,dq,5);
+        gm.uj = T(m,l,j-wb,dq,6);
+        gm.uk = T(m,l,j-wb,dq,7);
+        gm.al = T(m,l,j-wb,dq,8);
+        gm.ps = T(m,l,j-wb,dq,9);
+      } else {
+        Geom(inw, i, l, lcb, m, j, d, gm);
+      }
+      const int typ = gm.typ, iu = gm.iu;
+      const Real ds = gm.ds, dso = gm.dso;
       dst = (typ == 2) ? 0.0 : ds;
-      // the foot and its lateral cells (index space, as ScOvRay)
-      const Real xu = r*st*cp - ds*nx, yu = r*st*sp - ds*ny, zu = r*ct - ds*nz;
-      const Real ru = sqrt(xu*xu + yu*yu + zu*zu);
-      const Real thu = acos(fmin(fmax(zu/ru, -1.0), 1.0));
-      const Real ph = lg.Ph(sz, m, k, wb);
-      Real dph = atan2(yu, xu) - ph;
-      dph -= 2.0*M_PI*floor((dph + M_PI)/(2.0*M_PI));
-      const int sj = lg.Sj(m, wb), sk = lg.Sk(m, wb);
-      const Real fj = (j + sj) + (thu - lg.Th(sz, m, j, wb))/lg.Dx2(sz, m);
-      const Real fk = (k + sk) + dph/lg.Dx3(sz, m);
-      int j0 = static_cast<int>(floor(fj)) - sj, k0 = static_cast<int>(floor(fk)) - sk;
-      Real uj = fj - floor(fj), uk = fk - floor(fk);
+      int j0 = j + gm.dj, k0 = k + gm.dk;
+      Real uj = gm.uj, uk = gm.uk;
       bool clp = false;
       if (j0 < 0) {j0 = 0; uj = 0.0; clp = true;}
       if (j0 > c2 - 2) {j0 = c2 - 2; uj = 1.0; clp = true;}
@@ -190,13 +250,7 @@ struct ScLocSolve {
         iv = ScInnerFace(st4, fC, i, emi, iemit, x1f(m,i), x1v(m,i), x1v(m,i+1), p2, ch0,
                          ds, s0, -1.0, 0.0, nullptr, emi ? nullptr : &cnt(3));
       } else {
-        // the line's direction at the foot, in the foot's frame
-        const Real stu = sin(thu), ctu = cos(thu);
-        const Real spu = sin(ph + dph), cpu = cos(ph + dph);
-        const Real mur = (nx*xu + ny*yu + nz*zu)/ru;
-        const Real mt = nx*ctu*cpu + ny*ctu*spu - nz*stu;
-        const Real mp = -nx*spu + ny*cpu;
-        const Real al = atan2(sqrt(mt*mt + mp*mp), mur), ps = atan2(mp, mt);
+        const Real al = gm.al, ps = gm.ps;
         const bool ino = inw || (typ == 3);
         int c3s;
         const int64_t b = vi.Base(m, iu, c3s);
@@ -298,7 +352,13 @@ void RadiationVet::ScSweepLoc() {
       ScLocShell(inw, i, l);
       Kokkos::Timer th;
       vgd_hinw = inw;
-      ScHalo(vgd_i, vgd_n, i, i, inw ? vgd_wsi[i] : vgd_wso[i], true);
+      const int ws = inw ? vgd_wsi[i] : vgd_wso[i];
+      // (half: the pass's own 63 directions; outward, only where the inward band is as
+      // deep as this exchange)
+      const bool hf = vgd_loc_half && (inw || vgd_wsi[i] >= vgd_wso[i]);
+      vgd_hd0 = (hf && inw) ? 63 : 0;
+      ScHalo(vgd_i, hf ? 63 : vgd_n, i, i, ws, true);
+      vgd_hd0 = 0;
       vgd_thalo += th.seconds();
     }
   }
@@ -354,8 +414,41 @@ void RadiationVet::ScLocShell(const bool inw, const int i, const int l) {
   s.vi = vgd_i;
   s.tdk = ScTd();
   s.rd = ScOvReader();
-  Kokkos::parallel_for("vet_loc_shell", Kokkos::RangePolicy<>(vgd_cur, 0,
-                       nmb*nx3*nx2*nd), s);
+  s.tab = vgd_loc_tab;
+  if (vgd_loc_tab && vgd_loct.extent_int(0) != nmb) {
+    // the table, once: every shell's both passes as plain shells (the first outward
+    // shell of a cut is made in the kernel)
+    const int n1 = indcs.nx1, is = indcs.is;
+    vgd_loct = DvceArray5D<Real>("vet_loc_tab", nmb, n1, nx2, n, 10);
+    auto T_ = vgd_loct;
+    const ScLocSolve g0 = s;
+    par_for("vet_loc_tab", vgd_cur, 0, nmb - 1, 0, n1 - 1, 0, nx2 - 1, 0, n - 1,
+    KOKKOS_LAMBDA(const int m, const int l, const int jq, const int d) {
+      ScLocG o;
+      g0.Geom(d >= 63, is + l, l, -1, m, jq + g0.wb, d, o);
+      T_(m,l,jq,d,0) = o.typ;
+      T_(m,l,jq,d,1) = o.iu - (is + l);
+      T_(m,l,jq,d,2) = o.dj;
+      T_(m,l,jq,d,3) = o.dk;
+      T_(m,l,jq,d,4) = o.ds;
+      T_(m,l,jq,d,5) = o.dso;
+      T_(m,l,jq,d,6) = o.uj;
+      T_(m,l,jq,d,7) = o.uk;
+      T_(m,l,jq,d,8) = o.al;
+      T_(m,l,jq,d,9) = o.ps;
+    });
+  }
+  s.T = vgd_loct;
+  s.kl = vgd_loc_kl;
+  const int nt = nmb*nx3*nx2*nd;
+#if defined(KOKKOS_ENABLE_CUDA)
+  if (vgd_loc_lb == 1) {   // (ray_local_lb 1: 256 threads, 2 blocks per SM; same bits)
+    Kokkos::parallel_for("vet_loc_shell_lb", Kokkos::RangePolicy<DevExeSpace,
+                         Kokkos::LaunchBounds<256, 2>>(vgd_cur, 0, nt), s);
+    return;
+  }
+#endif
+  Kokkos::parallel_for("vet_loc_shell", Kokkos::RangePolicy<>(vgd_cur, 0, nt), s);
 }
 
 }  // namespace radvet

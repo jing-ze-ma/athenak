@@ -93,6 +93,7 @@ void RadiationVet::ScHalo(V &a, const int nv, const int i0, const int i1, const 
   auto hl_ = vgd_hloc;
   auto hp_ = vgd_hpol;
   auto a_ = a;
+  const int hd0 = vgd_hd0;   // (ray_local: the first direction of the nv exchanged)
   auto wl_ = vgd_wall;
   auto mp_ = vgd_map;
   const bool wint = vgd_wint;
@@ -142,9 +143,9 @@ void RadiationVet::ScHalo(V &a, const int nv, const int i0, const int i1, const 
       const int js_ = (dj < 0) ? (w + nx2 - ws) : w;
       // nx3 = 1: every phi band column is a copy of the one column
       const int ks_ = (nx3 == 1) ? w : (((dk < 0) ? (w + nx3 - ws) : w) + kk);
-      const int vs = (mapd && wl_(m,kd+kk,jd+jj) != 0) ? mp_(m,kd+kk,jd+jj,v) : v;
+      const int vs = (mapd && wl_(m,kd+kk,jd+jj) != 0) ? mp_(m,kd+kk,jd+jj,v+hd0) - hd0 : v;
       const int jsrc = (pl != 0) ? ScPoleRow(jd + jj, w, nx2) : (js_ + jj);
-      a_(m,v,kd+kk,jd+jj,i) = a_(nl,vs,ks_,jsrc,i);
+      a_(m,v+hd0,kd+kk,jd+jj,i) = a_(nl,vs+hd0,ks_,jsrc,i);
     } else if (mpi) {
       // my interior that the remote neighbour needs in its opposite slot (across a
       // pole: my rows reversed)
@@ -152,7 +153,7 @@ void RadiationVet::ScHalo(V &a, const int nv, const int i0, const int i1, const 
       const int ks2 = (nx3 == 1) ? w : (((dk > 0) ? (w + nx3 - ws) : w) + kk);
       const int jsrc = (pl == 0) ? (js2 + jj)
                        : ((pl == 1) ? (w + ws - 1 - jj) : (w + nx2 - 1 - jj));
-      Real x = a_(m,v,ks2,jsrc,i);
+      Real x = a_(m,v+hd0,ks2,jsrc,i);
       if (wo) {
         x *= wS.s(wS.Row(m, ks2, jsrc, v, ScWallX(lx_(m,0), dj, nb2m),
                          ScWallX(lx_(m,1), dk, nb3m), wph));
@@ -216,12 +217,12 @@ void RadiationVet::ScHalo(V &a, const int nv, const int i0, const int i1, const 
           const size_t at = rb0 + ((vq*kn + kk)*jn + jj)*ni + ii;
           val += w3_(m,kd+kk,jd+jj,v,q)*rb_(at);
         }
-        a_(m,v,kd+kk,jd+jj,i0+ii) = val;
+        a_(m,v+hd0,kd+kk,jd+jj,i0+ii) = val;
         return;
       }
-      const int vs = (mapd && wl_(m,kd+kk,jd+jj) != 0) ? mp_(m,kd+kk,jd+jj,v) : v;
+      const int vs = (mapd && wl_(m,kd+kk,jd+jj) != 0) ? mp_(m,kd+kk,jd+jj,v+hd0) - hd0 : v;
       const size_t at = rb0 + ((vs*kn + kk)*jn + jj)*ni + ii;
-      a_(m,v,kd+kk,jd+jj,i0+ii) = rb_(at);
+      a_(m,v+hd0,kd+kk,jd+jj,i0+ii) = rb_(at);
     });
   }
 #endif

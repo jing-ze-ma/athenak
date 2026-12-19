@@ -1031,6 +1031,12 @@ class RadiationVet {
   int vgd_loc_ord = 2;
   int vgd_loc_wk = 0;   // ray_local_chord 2 | 3 | 4: ScSegFinish's chord walk (0: ray_walk)
   bool vgd_loc_said = false;
+  int vgd_hd0 = 0;               // the dense ScHalo's first direction (ray_local_halo)
+  bool vgd_loc_half = false;     // ray_local_halo = half: each pass sends its own directions
+  bool vgd_loc_kl = false;       // ray_local_map = k: lanes along phi
+  int vgd_loc_lb = 0;            // ray_local_lb 1: launch bounds 256 x 2 (CUDA)
+  bool vgd_loc_tab = false;      // ray_local_table: the feet per (block, shell, theta row, d)
+  DvceArray5D<Real> vgd_loct;    // (its table, made at the first sweep)
   void ScLocSet(std::vector<double> &d) const;
   void ScSweepLoc();
   void ScLocShell(const bool inw, const int i, const int l);

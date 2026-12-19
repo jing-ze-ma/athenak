@@ -167,6 +167,25 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       // ray_local_chord (read only when named): the closing chord walked through the cells
       // it crosses (ScSegFinish wk: 2 all, 3 turned rays keep the segment, 4 turned rays
       // walk their own column and first lateral cells only)
+      // ray_local_table (read only when named): the feet tabulated per theta row (phi-free,
+      // bitwise the kernel's own geometry)
+      // ray_local_halo = half (read only when named; all): each pass exchanges only its own
+      // 63 directions (the inward pass's band serves the outward readers' inward reads
+      // where it is as deep, else that shell sends all)
+      if (pin->DoesParameterExist("rad_vet","ray_local_halo")) {
+        vgd_loc_half = (pin->GetString("rad_vet","ray_local_halo") == "half");
+      }
+      // ray_local_map = d | k (read only when named; d): the shell kernel's lanes along the
+      // directions or along phi; ray_local_lb = 0 | 1 (CUDA launch bounds); same bits
+      if (pin->DoesParameterExist("rad_vet","ray_local_map")) {
+        vgd_loc_kl = (pin->GetString("rad_vet","ray_local_map") == "k");
+      }
+      if (pin->DoesParameterExist("rad_vet","ray_local_lb")) {
+        vgd_loc_lb = pin->GetInteger("rad_vet","ray_local_lb");
+      }
+      if (pin->DoesParameterExist("rad_vet","ray_local_table")) {
+        vgd_loc_tab = pin->GetBoolean("rad_vet","ray_local_table");
+      }
       if (pin->DoesParameterExist("rad_vet","ray_local_chord")) {
         vgd_loc_wk = pin->GetInteger("rad_vet","ray_local_chord");
       }
