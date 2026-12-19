@@ -257,6 +257,8 @@ struct ScBkLocR {
     // (one part of the ray along its own line: a lambda called with constant indices, so
     // that the parts' numbers stay in registers)
     Real dst = 0.0;
+    // (ray_book_local_jown: the parts' mean length, ScBkLVd::jw)
+    const Real um = (npt == 2 && !top) ? (W[0]*G[0].ds + W[1]*G[1].ds)/r : 0.0;
     auto part = [&](const ScLocG &gp, const Real wpt, const Real a0, const Real a1,
                     const Real a2, const bool tmp, const bool first) -> Real {
       // (a0, a1, a2: the part's local direction)
@@ -366,6 +368,7 @@ struct ScBkLocR {
       vd.f = vdf, vd.dr = dirs, vd.m = m, vd.d0 = vd0;
       vd.on = (!unit && vdf.extent_int(0) > 0);
       vd.js = jo ? (i - lo) : -1;
+      if (jo && npt == 2 && U > 0.0) {vd.lab = d; vd.jw = um/U;}
       if (dbg && c == 0) {
         printf("BKLRD i %d l %d d %d typ %d iu %d U %g ap %g a %g ii %d kk %d jj %d lo %d "
                "o0 %d o1 %d fu %g %g dr %g %g rc %g %g\n", i, l, d, top ? -1 : gp.typ,
@@ -518,6 +521,10 @@ struct ScBkLocW {
       vd.f = vdf, vd.dr = dirs, vd.m = m, vd.d0 = vd0;
       vd.on = (!unit && vdf.extent_int(0) > 0);
       vd.js = jo ? (i - lo) : -1;
+      if (jo && gnp(tr) == 2 && U > 0.0) {
+        vd.lab = d;
+        vd.jw = (gw(2*tr)*gU(2*tr) + gw(2*tr + 1)*gU(2*tr + 1))/U;
+      }
       const Real dlb = (fd.extent_int(0) > 0) ? fd(te*nx3 + k - wb) : 0.0;
       const bool ok = ScBkLWalkT(add, gas, C, p0, nr, ap*wpt, ii, kk, jj, a, vd, tu, tw,
                                  toff(te), toff(te + 1), dlb, U);

@@ -97,6 +97,11 @@ struct ScBkLVd {
   ScBkLDirs dr;
   int m = 0, d0 = -1;
   int js = -1;   // (ray_book_local_jown: J booked by labels only in shell C.lo + js)
+  // (ray_book_local_jown, a ray in two parts: both book J under the reader's own
+  // direction lab, each at jw = the parts' mean length over its own, so that a label's
+  // mean holds the parts by their shares, not by their lengths)
+  int lab = -1;
+  Real jw = 1.0;
   bool on = false;
   KOKKOS_INLINE_FUNCTION bool Lab() const {return on || d0 >= 0;}
 };
@@ -242,11 +247,11 @@ bool ScBkLWalk(const AD &add, const ScBkLGas &gas, const ScBkLCells &C, const Re
         const Real st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
         const Real mr = n[0]*st*cp + n[1]*st*sp + n[2]*ct;
         const Real mt = n[0]*ct*cp + n[1]*ct*sp - n[2]*st, mp = -n[0]*sp + n[1]*cp;
-        const int lb = vd.dr.Lab(mr, mt, mp);
+        const int lb = (vd.lab >= 0) ? vd.lab : vd.dr.Lab(mr, mt, mp);
         if (vd.d0 >= 0) {
-          if (lb >= vd.d0 && lb < vd.d0 + BKS_N) {add(q, lb - vd.d0, amt);}
+          if (lb >= vd.d0 && lb < vd.d0 + BKS_N) {add(q, lb - vd.d0, amt*vd.jw);}
         } else {
-          add(q, BKS_J, amt*vd.f(vd.m,ii,jj,lb));
+          add(q, BKS_J, amt*vd.jw*vd.f(vd.m,ii,jj,lb));
         }
       } else {
         add(q, BKS_J, amt);
@@ -315,11 +320,11 @@ bool ScBkLWalkT(const AD &add, const ScBkLGas &gas, const ScBkLCells &C, const R
         const Real st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
         const Real mr = n[0]*st*cp + n[1]*st*sp + n[2]*ct;
         const Real mt = n[0]*ct*cp + n[1]*ct*sp - n[2]*st, mp = -n[0]*sp + n[1]*cp;
-        const int lb = vd.dr.Lab(mr, mt, mp);
+        const int lb = (vd.lab >= 0) ? vd.lab : vd.dr.Lab(mr, mt, mp);
         if (vd.d0 >= 0) {
-          if (lb >= vd.d0 && lb < vd.d0 + BKS_N) {add(q, lb - vd.d0, amt);}
+          if (lb >= vd.d0 && lb < vd.d0 + BKS_N) {add(q, lb - vd.d0, amt*vd.jw);}
         } else {
-          add(q, BKS_J, amt*vd.f(vd.m,ii,jj,lb));
+          add(q, BKS_J, amt*vd.jw*vd.f(vd.m,ii,jj,lb));
         }
       } else {
         add(q, BKS_J, amt);
