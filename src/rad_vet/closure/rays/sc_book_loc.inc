@@ -60,13 +60,13 @@ ScBkLCells BkLCells(const ScLocSolve &s, const int m, const int k, const int i,
     const int ii = lo + e;
     const bool on = (ii >= s.is + s.lcb && ii <= s.ie);
     const int iq = on ? ii : i;
-    C.rl[e] = s.x1f(m,iq)/r;
-    C.rh[e] = s.x1f(m,iq+1)/r;
-    C.rc[e] = s.x1v(m,iq)/r;
-    C.rr[e] = C.rc[e];
-    C.fu[e] = 1.0/SQR(C.rc[e]);
-    C.dr[e] = C.rh[e] - C.rl[e];
-    C.o[e] = on ? ((ii % 2)*np + m*nc) : -1;
+    const Real rl = s.x1f(m,iq)/r, rh = s.x1f(m,iq+1)/r, rc = s.x1v(m,iq)/r;
+    const int o = on ? ((ii % 2)*np + m*nc) : -1;
+    if (e == 0) {
+      C.rl0 = rl, C.rh0 = rh, C.rc0 = rc, C.fu0 = 1.0/SQR(rc), C.dr0 = rh - rl, C.o0 = o;
+    } else {
+      C.rl1 = rl, C.rh1 = rh, C.rc1 = rc, C.fu1 = 1.0/SQR(rc), C.dr1 = rh - rl, C.o1 = o;
+    }
   }
   return C;
 }
@@ -92,8 +92,12 @@ struct ScBkLocR {
     const int j = wb + t % nx2;
     const int m = t/nx2;
     const int i = s.si, l = s.sl;
-    const Real st = s.tg(m,k-wb,j-wb,0), ct = s.tg(m,k-wb,j-wb,1);
-    const Real sp = s.tg(m,k-wb,j-wb,2), cp = s.tg(m,k-wb,j-wb,3);
+    // (ray_local_layout = kt: the phi-fastest copy)
+    const bool kt = s.kt;
+    const Real st = kt ? s.tgk(m,j-wb,0,k-wb) : s.tg(m,k-wb,j-wb,0);
+    const Real ct = kt ? s.tgk(m,j-wb,1,k-wb) : s.tg(m,k-wb,j-wb,1);
+    const Real sp = kt ? s.tgk(m,j-wb,2,k-wb) : s.tg(m,k-wb,j-wb,2);
+    const Real cp = kt ? s.tgk(m,j-wb,3,k-wb) : s.tg(m,k-wb,j-wb,3);
     const Real r = s.x1v(m,i);
     const ScBkLCells C = BkLCells(s, m, k, i, lo, np, nc);
     const Real mu = s.dir(d,0), mtd = s.dir(d,1), mpd = s.dir(d,2);
@@ -152,16 +156,19 @@ struct ScBkLocR {
         }
       }
     }
-    Real atot = 0.0, dst = 0.0;
-    for (int pt = 0; pt < npt; ++pt) {
-      const Real a0 = D[pt][0], a1 = D[pt][1], a2 = D[pt][2];
+    // (one part of the ray along its own line: a lambda called with constant indices, so
+    // that the parts' numbers stay in registers)
+    Real dst = 0.0;
+    auto part = [&](const ScLocG &gp, const Real wpt, const Real a0, const Real a1,
+                    const Real a2, const bool tmp, const bool first) -> Real {
+      // (a0, a1, a2: the part's local direction)
       // (the line's n with the reader's column at phi = 0; Cartesian, for the Doppler)
       const Real nr[3] = {a0*st + a1*ct, a2, a0*ct - a1*st};
       Real gx, gy, gz;
       ScLocCart(a0, a1, a2, st, ct, sp, cp, gx, gy, gz);
       ScBkLGas gas = gs;
       gas.n0 = gx, gas.n1 = gy, gas.n2 = gz;
-      const Real wap = ap*W[pt];
+      const Real wap = ap*wpt;
       Real U, a = 0.0;
       int ii = i, kk = k, jj = j;
       if (top) {
@@ -170,20 +177,20 @@ struct ScBkLocR {
         dst = U*r;
         a = unit ? 1.0 : tlv;
       } else {
-        const ScLocG &g = G[pt];
+        const ScLocG &g = gp;
         U = g.ds/r;
-        if (pt == 0) {dst = (g.typ == 2) ? 0.0 : g.ds;}
+        if (first) {dst = (g.typ == 2) ? 0.0 : g.ds;}
         ii = (g.typ == 2) ? i : g.iu;
       }
       const Real p0[3] = {st - U*nr[0], -U*nr[1], ct - U*nr[2]};
       ScBkLPlace(C, p0, kk, jj);
       const int su = ii - lo;
-      if (su < 0 || su > 1 || C.o[su] < 0) {Kokkos::atomic_add(&wf(), 1); continue;}
-      const int ou = C.o[su];
+      if (su < 0 || su > 1 || C.O(su) < 0) {Kokkos::atomic_add(&wf(), 1); return 0.0;}
+      const int ou = C.O(su);
       if (top) {
         add(ou + kk*c2 + jj, BKS_I, wap);
       } else {
-        const ScLocG &g = G[pt];
+        const ScLocG &g = gp;
         int j0 = j + g.dj, k0 = k + g.dk;
         Real uj = g.uj, uk = g.uk;
         if (j0 < 0) {j0 = 0; uj = 0.0;}
@@ -208,13 +215,13 @@ struct ScBkLocR {
           if (s.emi && s.iemit >= 0.0) {add(ou + kk*c2 + jj, BKS_I, wap);}
         } else {
           Real iq[4] = {1.0, 1.0, 1.0, 1.0};
-          if (!unit) {s.Corners(g, tm[pt], rr, m, i, st4, iq);}
+          if (!unit) {s.Corners(g, tmp, rr, m, i, st4, iq);}
           for (int e = 0; e < 4; ++e) {
             const Real y = st4.W(e)*iq[e];
             a += y;
             if (unit || y == 0.0) {continue;}
             const int kc = st4.K(e), jc = st4.J(e);
-            const Real b = wap*C.fu[su]*y;
+            const Real b = wap*C.Fu(su)*y;
             if (way) {
               add(ou + kc*c2 + jc, BKS_S, b);
               ScBkLWay(add, ou, c2, kc, jc, kk, jj, b);
@@ -226,8 +233,10 @@ struct ScBkLocR {
       }
       const bool ok = ScBkLWalk(add, gas, C, p0, nr, U, wap, ii, kk, jj, a);
       if (!ok || ii != i || kk != k || jj != j) {Kokkos::atomic_add(&wf(), 1);}
-      atot += W[pt]*a;
-    }
+      return wpt*a;
+    };
+    Real atot = part(G[0], W[0], D[0][0], D[0][1], D[0][2], tm[0], true);
+    if (npt == 2) {atot += part(G[1], W[1], D[1][0], D[1][1], D[1][2], tm[1], false);}
     if (unit) {return;}
     // the time step at the centre, with the books' chi and S of the reader's cell
     Real gx, gy, gz;
@@ -235,7 +244,7 @@ struct ScBkLocR {
     ScBkLGas gas = gs;
     gas.n0 = gx, gas.n1 = gy, gas.n2 = gz;
     Real chi, sc, sl, sh;
-    gas(C.o[i - lo] + k*c2 + j, chi, sc, sl, sh);
+    gas(C.O(i - lo) + k*c2 + j, chi, sc, sl, sh);
     s.vi(m,d,k,j,i) = s.tdk.Step(ScPos(atot), chi/r, dst, sc, m, d, k, j, i);
   }
 };
@@ -262,17 +271,21 @@ struct ScBkLocG {
     const int j = wb + t % nx2;
     const int m = t/nx2;
     const int i = s.si;
-    const Real st = s.tg(m,k-wb,j-wb,0), ct = s.tg(m,k-wb,j-wb,1);
-    const Real sp = s.tg(m,k-wb,j-wb,2), cp = s.tg(m,k-wb,j-wb,3);
+    // (ray_local_layout = kt: the phi-fastest copy)
+    const bool kt = s.kt;
+    const Real st = kt ? s.tgk(m,j-wb,0,k-wb) : s.tg(m,k-wb,j-wb,0);
+    const Real ct = kt ? s.tgk(m,j-wb,1,k-wb) : s.tg(m,k-wb,j-wb,1);
+    const Real sp = kt ? s.tgk(m,j-wb,2,k-wb) : s.tg(m,k-wb,j-wb,2);
+    const Real cp = kt ? s.tgk(m,j-wb,3,k-wb) : s.tg(m,k-wb,j-wb,3);
     const Real r = s.x1v(m,i);
     const ScBkLCells C = BkLCells(s, m, k, i, lo, np, nc);
     const Real mu = s.dir(d,0), mtd = s.dir(d,1), mpd = s.dir(d,2);
     const Real ap = s.dir(d,3)*fabs(mu)*st;
-    const int si = i - lo, q0 = C.o[si] + k*c2 + j;
+    const int si = i - lo, q0 = C.O(si) + k*c2 + j;
     Real a = unit ? 1.0 : s.vi(m,d,k,j,i);
     Real U = -1.0;
     if (last) {
-      const Real rf = s.inw ? C.rl[si] : C.rh[si];
+      const Real rf = s.inw ? C.Rl(si) : C.Rh(si);
       const Real dq = mu*mu - (1.0 - rf*rf);
       if (dq >= 0.0) {U = s.inw ? (-mu - sqrt(dq)) : (-mu + sqrt(dq));}
     }
@@ -294,7 +307,7 @@ struct ScBkLocG {
       Kokkos::atomic_add(&wf(), 1);
       return;
     }
-    add(C.o[si] + kk*c2 + jj, BKS_X1 + (s.inw ? 0 : 1), ap*C.fu[si]*a);
+    add(C.O(si) + kk*c2 + jj, BKS_X1 + (s.inw ? 0 : 1), ap*C.Fu(si)*a);
   }
 };
 

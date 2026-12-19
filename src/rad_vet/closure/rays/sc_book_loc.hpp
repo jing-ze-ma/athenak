@@ -21,13 +21,20 @@ namespace radvet {
 
 //! the two shells a line may cross (lo, lo + 1), in units of the reader's radius r
 struct ScBkLCells {
-  Real rl[2], rh[2], rc[2];   // low, high face, centre radius over r
-  Real rr[2];                 // r_ii / r
-  Real fu[2];                 // (r/r_ii)^2: the books of shell ii are in its own unit
-  Real dr[2];                 // its width over r
-  int o[2];                   // its first cell in the books and the gas (-1: none)
+  // (scalar pairs, chosen by s: a runtime index into arrays would put them in local
+  // memory on a GPU)
+  Real rl0, rl1, rh0, rh1, rc0, rc1;   // low, high face and centre radius over r
+  Real fu0, fu1;                       // (r/r_ii)^2: the books of shell ii are in its unit
+  Real dr0, dr1;                       // its width over r
+  int o0, o1;                          // its first cell in the books and gas (-1: none)
   int lo, c2, c3, k;          // the lower shell; the band's rows; the reader's column
   Real thc0, dx2, dx3;        // theta of band row 0's centre, the widths
+  KOKKOS_INLINE_FUNCTION Real Rl(const int s) const {return s ? rl1 : rl0;}
+  KOKKOS_INLINE_FUNCTION Real Rh(const int s) const {return s ? rh1 : rh0;}
+  KOKKOS_INLINE_FUNCTION Real Rc(const int s) const {return s ? rc1 : rc0;}
+  KOKKOS_INLINE_FUNCTION Real Fu(const int s) const {return s ? fu1 : fu0;}
+  KOKKOS_INLINE_FUNCTION Real Dr(const int s) const {return s ? dr1 : dr0;}
+  KOKKOS_INLINE_FUNCTION int O(const int s) const {return s ? o1 : o0;}
 };
 
 //! the gas of a book cell: chi per unit of its shell's radius (over the volume factor),
@@ -66,11 +73,12 @@ void ScBkLPlace(const ScBkLCells &C, const Real p[3], int &kk, int &jj) {
 KOKKOS_INLINE_FUNCTION
 Real ScBkLS(const ScBkLCells &C, const int s, const Real x, const Real sc, const Real sl,
             const Real sh) {
-  if (x >= C.rc[s]) {
-    const Real f = fmin(fmax((x - C.rc[s])/(C.rh[s] - C.rc[s]), 0.0), 1.0);
+  const Real rc = C.Rc(s);
+  if (x >= rc) {
+    const Real f = fmin(fmax((x - rc)/(C.Rh(s) - rc), 0.0), 1.0);
     return sc + (sh - sc)*f;
   }
-  const Real f = fmin(fmax((C.rc[s] - x)/(C.rc[s] - C.rl[s]), 0.0), 1.0);
+  const Real f = fmin(fmax((rc - x)/(rc - C.Rl(s)), 0.0), 1.0);
   return sc + (sl - sc)*f;
 }
 
@@ -93,7 +101,7 @@ bool ScBkLWalk(const AD &add, const ScBkLGas &gas, const ScBkLCells &C, const Re
   int lw = -1;
   for (int it = 0; it < 4096; ++it) {
     const int s = ii - C.lo;
-    if (s < 0 || s > 1 || C.o[s] < 0 || kk < 0 || kk >= C.c3 || jj < 0 || jj >= C.c2) {
+    if (s < 0 || s > 1 || C.O(s) < 0 || kk < 0 || kk >= C.c3 || jj < 0 || jj >= C.c2) {
       return false;
     }
     Real ub = U;
@@ -101,7 +109,7 @@ bool ScBkLWalk(const AD &add, const ScBkLGas &gas, const ScBkLCells &C, const Re
     // the spheres: 0 the low face, 1 the high face, 6 the centre (a split)
     for (int f = 0; f < 3; ++f) {
       const int id = (f == 2) ? 6 : f;
-      const Real R = (f == 0) ? C.rl[s] : ((f == 1) ? C.rh[s] : C.rc[s]);
+      const Real R = (f == 0) ? C.Rl(s) : ((f == 1) ? C.Rh(s) : C.Rc(s));
       const Real cq = pp - R*R, ds = pn*pn - cq;
       if (!(ds >= 0.0)) {continue;}
       const Real q = -(pn + copysign(sqrt(ds), pn));
@@ -144,7 +152,7 @@ bool ScBkLWalk(const AD &add, const ScBkLGas &gas, const ScBkLCells &C, const Re
       w = f;
     }
     // the piece [u, ub] in the cell
-    const int q = C.o[s] + kk*C.c2 + jj;
+    const int q = C.O(s) + kk*C.c2 + jj;
     Real chi, sc, sl, sh;
     gas(q, chi, sc, sl, sh);
     const Real ra = sqrt(fmax(pp + 2.0*u*pn + u*u, 0.0));
@@ -153,15 +161,15 @@ bool ScBkLWalk(const AD &add, const ScBkLGas &gas, const ScBkLCells &C, const Re
     const Real len = ub - u;
     if (len > 0.0) {
       Real me, ex, w0;
-      ScBkCell(chi*len/C.rr[s], sa, sb, a, me, ex, w0);
+      ScBkCell(chi*len/C.Rc(s), sa, sb, a, me, ex, w0);
       const Real sm = 0.5*(sa + sb);
-      add(q, BKS_J, ap*C.fu[s]*(len/C.dr[s])*(me + sm + w0*(sc - sm)));
+      add(q, BKS_J, ap*C.Fu(s)*(len/C.Dr(s))*(me + sm + w0*(sc - sm)));
     }
     u = ub;
     if (w < 0) {return true;}
     if (w == 6) {lw = 6; continue;}
     // the side crossed: BKS_X1 + w (low, high x1 | x2 | x3), out of this cell
-    add(q, BKS_X1 + w, ap*C.fu[s]*a);
+    add(q, BKS_X1 + w, ap*C.Fu(s)*a);
     if (w == 0) {--ii;} else if (w == 1) {++ii;} else if (w == 2) {--jj;}
     else if (w == 3) {++jj;} else if (w == 4) {--kk;} else {++kk;}
     lw = w ^ 1;
