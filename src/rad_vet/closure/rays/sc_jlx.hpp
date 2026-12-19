@@ -189,9 +189,7 @@ struct ScJlx {
       const bool ed = cut && ScJlxEdge(rr, r, ru, rc, eg, ik, ib, own, low);
       // (the ring's turning share: its lines that turn in the reader's shell take the
       // mirror's light at the foot, not the image's)
-      // (a foot in the x1 ghost shell, the first shell of an upper level: its band holds
-      // the hand-over pass's directions only, so no mirror read there)
-      const Real ft = (cut && i - 1 >= is) ? ScJlxTurn(rr, r, ru, eg) : 0.0;
+      const Real ft = cut ? ScJlxTurn(rr, r, ru, eg) : 0.0;
       if (ed || ft > 0.0) {
         const Real g0 = sc*(cmu*low + ds*(rec.g(s,d)*fabs(cot)*ip)*ir) +
                         (1.0 - Cc)*(own - ik);
@@ -211,7 +209,6 @@ struct ScJlx {
   Kokkos::Array<Real, 17> eg;
   DvceArray2D<Real> x1v;
   Real rc = 0.0;
-  int is = 0;   // (the first active cell: a foot in the x1 ghost reads no mirror)
 };
 
 // ray_jiang_lean_limb's radii from the caller's pack (the cell radii, the core radius)
@@ -220,7 +217,6 @@ inline void ScJlxRadii(ScJlx &x, PK *pp) {
   if (!x.lb) {return;}
   x.x1v = pp->pcoord->x1v;
   x.rc = pp->pmesh->mesh_size.x1min;
-  x.is = pp->pmesh->mb_indcs.is;
 }
 
 class RadiationVet;
