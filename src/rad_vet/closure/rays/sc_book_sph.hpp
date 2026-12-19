@@ -54,6 +54,8 @@ struct ScBkVd {
   DvceArray2D<Real> f;   // (block x band cell, end x direction) 1 / (W v_d): a cell's
                          // directions side by side (a warp's rays read one line)
   int e = -1, n = 1;
+  bool dm = false;       // (ray_book_geo 2) f is (end x direction, block x band cell): a
+                         // warp of one direction in neighbouring cells reads one line
   // a band cell beyond a wall that turns the directions holds its owner's light of the
   // directions the map takes: a track there is the owner's track of those directions
   ScOvRd rd;
@@ -68,13 +70,13 @@ struct ScBkVd {
         if (rd.bd(m, k, j).wall) {
           Real x = 0.0;
           rd.Reads(m, d, k, j, [&](const ScOvAt &, const int ee, const Real y, const Real) {
-            x += y*f(c, e*n + ee);
+            x += y*(dm ? f(e*n + ee, c) : f(c, e*n + ee));
           });
           return x;
         }
       }
     }
-    return f(c, e*n + d);
+    return dm ? f(e*n + d, c) : f(c, e*n + d);
   }
 };
 
@@ -105,6 +107,14 @@ struct ScBkAddSlot {
       Kokkos::atomic_add(&b(c,d - d0), static_cast<int64_t>(a*sc));
     }
   }
+};
+
+//! (ray_book_geo 1) a donor of the overlap table as ScBkRead takes it, one 32-byte line:
+//! its light and slopes (ScOvK::q), its global cell (ScBkPack) | bit 29: beyond a wall
+//! (ScBkSph::wx >= 0), its stem's moves (ScBkSph::hq)
+struct alignas(32) ScBkDon {
+  Real q0, q1, q2;
+  int g, h;
 };
 
 //! the half of a ray in one shell: from the cell's centre to the face it goes to (sg 1) or
@@ -302,6 +312,7 @@ struct ScBkSph {
   DvceArray1D<Real> ip, tr;   // (ray's code) the light at the end of its stem, its factor
   DvceArray1D<int> hs;        // its moves, packed
   DvceArray1D<int> hq;        // (donor of the table) the same
+  Kokkos::View<ScBkDon*, DevMemSpace> dr[2];   // (pass, donor) ray_book_geo 1
   DvceArray1D<int> dg[2];     // (pass, donor) its global cell, packed (ScBkPack)
   DvceArray1D<int> wx[2];     // (pass, donor) its place among those beyond a wall | -1
   DvceArray2D<int> wh;        // (place, t) the moves of the wall map's directions

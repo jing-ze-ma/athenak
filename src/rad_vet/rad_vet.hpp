@@ -734,6 +734,7 @@ class RadiationVet {
   int cln_bkvd = 2;   // ray_book_vd: 0 one volume factor a cell, 1 the ends by direction, 2 all
   int cln_bkjc = 2;   // ray_book_jc: 0 the books' J, 1 thin cells' blend, 2 control variate
   int cln_bkwall = 0;   // ray_book_wall: 0 the ledger's factor, 1 balanced shares (trial)
+  int cln_bkgeo = 0;   // ray_book_geo (bits): 1 donor records, 2 vd direction-major, 4 no stem table
   void ScBookSweep();
   // spherical polar: the sweep's plain shells (rays/sc_book_sph.cpp)
   ScBkSph *vgd_bks = nullptr;

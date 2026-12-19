@@ -159,6 +159,17 @@ void RadiationVet::ScBkBegin() {
         const int ml = mc(0,l);
         dg(o) = ScBkPack(lg_.o(ml,0) + jj - wb, lg_.o(ml,1) + kk - wb);
       });
+      if (cln_bkgeo & 1) {   // (ray_book_geo 1: the donors' records; ScBkFoot fills the rest)
+        if (B.dr[p].extent_int(0) < std::max(nd, 1)) {
+          B.dr[p] = Kokkos::View<ScBkDon*, DevMemSpace>("vet_bk_dr", std::max(nd, 1));
+        }
+        auto dr = B.dr[p];
+        par_for("vet_bk_drg", DevExeSpace(), 0, nd - 1, KOKKOS_LAMBDA(const int o) {
+          dr(o).g = dg(o) | ((wx(o) >= 0) ? (1 << 29) : 0);
+        });
+      } else {
+        B.dr[p] = Kokkos::View<ScBkDon*, DevMemSpace>();
+      }
     }
     RV_REALLOC(B.wh, nw, B.nt);
     RV_REALLOC(B.wp, nw, B.nt);
@@ -193,7 +204,7 @@ void RadiationVet::ScBkBegin() {
     B.vkh.assign(vh.data(), vh.data() + vh.extent(0));
     // the stems' table (when it is not too big): the same numbers for every reader of them
     const int64_t nst = static_cast<int64_t>(nk)*nmb*c3*c2*n;
-    if (nst*(sizeof(int) + 5*sizeof(Real)) < (int64_t(1) << 31)) {
+    if (nst*(sizeof(int) + 5*sizeof(Real)) < (int64_t(1) << 31) && !(cln_bkgeo & 4)) {
       RV_REALLOC(B.sth, nst);
       RV_REALLOC(B.stv, nst, 5);
       auto sth = B.sth;
@@ -341,7 +352,13 @@ void RadiationVet::ScBkBegin() {
     B.vd.nx3 = nx3;
     B.vd.e = -1;
     if (ne > 0) {
-      RV_REALLOC(B.vd.f, std::max(np, 1), ne*n);
+      B.vd.dm = (cln_bkgeo & 2);
+      if (B.vd.dm) {
+        RV_REALLOC(B.vd.f, ne*n, std::max(np, 1));
+      } else {
+        RV_REALLOC(B.vd.f, std::max(np, 1), ne*n);
+      }
+      const bool vdm = B.vd.dm;
       DvceArray5D<Real> td("vet_bk_vd5", nmb, 2, c3, c2, is + n);
       auto fd = B.vd.f;
       for (int e = 0; e < ne; ++e) {
@@ -406,7 +423,12 @@ void RadiationVet::ScBkBegin() {
           for (int d = 0; d < n; ++d) {
             const Real v = td(m,0,k,j,is+d);
             // (the booked light carries w_d already: 1/(W v_d) makes it w_d <I>_d / W)
-            fd(m*c3*c2 + k*c2 + j, e*n + d) = (v > 1.0e-3 && w > 0.0) ? 1.0/(w*v) : 0.0;
+            const Real fv = (v > 1.0e-3 && w > 0.0) ? 1.0/(w*v) : 0.0;
+            if (vdm) {
+              fd(e*n + d, m*c3*c2 + k*c2 + j) = fv;
+            } else {
+              fd(m*c3*c2 + k*c2 + j, e*n + d) = fv;
+            }
           }
         });
       }
@@ -1105,6 +1127,8 @@ void RadiationVet::ScBkFoot(const bool inw, const int i, const int iu) {
   const bool bal = B.bal;
   auto sv = B.sv;
   const int qp = bal ? 2*B.kq[i] + p : 0;
+  auto dr = B.dr[p];   // (ray_book_geo 1: the donors' records too)
+  const bool drn = (cln_bkgeo & 1);
   {
     // the donors that take the owner's stem's end as it is: a light kernel of their own,
     // the others' walks (ScBkWalk, wall maps) after it
@@ -1140,6 +1164,10 @@ void RadiationVet::ScBkFoot(const bool inw, const int i, const int iu) {
       }
       q_(c,1) = vs*tm*s2;
       q_(c,2) = vs*tm*s3;
+      if (drn) {
+        dr(c).q0 = q_(c,0), dr(c).q1 = q_(c,1), dr(c).q2 = q_(c,2);
+        dr(c).h = hq(c);
+      }
     });
   }
   Kokkos::parallel_for("vet_bk_foot_x", ScLight(vgd_cur, 0, B.fn[p]),
@@ -1256,6 +1284,10 @@ void RadiationVet::ScBkFoot(const bool inw, const int i, const int iu) {
     }
     q_(c,1) = vs*tm*s2;
     q_(c,2) = vs*tm*s3;
+    if (drn) {
+      dr(c).q0 = q_(c,0), dr(c).q1 = q_(c,1), dr(c).q2 = q_(c,2);
+      dr(c).h = hq(c);
+    }
   });
 }
 
@@ -1286,6 +1318,8 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
   auto hq = B.hq;
   auto wh = B.wh;
   auto wp = B.wp;
+  auto dr = B.dr[p];   // (ray_book_geo 1: a donor's numbers in one line)
+  const bool drn = (cln_bkgeo & 1);
   const ScLG lg_ = vgd_lg;
   const ScOvK ov = T.Get(p);
   const ScTdK tdk = ScTd();
@@ -1340,15 +1374,22 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
       const int e1 = ov.Ld(ov.st(c+1));
       for (int e = ov.Ld(ov.st(c)); e < e1; ++e) {
         const int o = ov.Ld(ov.of(e));
-        Real y = ov.Ld(ov.w(e,0))*ov.q(o,0);
-        y += ov.Ld(ov.w(e,1))*ov.q(o,1) + ov.Ld(ov.w(e,2))*ov.q(o,2);
+        ScBkDon dn;
+        if (drn) {
+          dn = dr(o);
+        } else {
+          dn.q0 = ov.q(o,0), dn.q1 = ov.q(o,1), dn.q2 = ov.q(o,2);
+        }
+        Real y = ov.Ld(ov.w(e,0))*dn.q0;
+        y += ov.Ld(ov.w(e,1))*dn.q1 + ov.Ld(ov.w(e,2))*dn.q2;
         y *= cf;
         if (bal && o < n0) {y *= sr(qp,t);}   // (the wall's balanced shares)
         if (!add.on && !led.on) {
           a += y;
           continue;
         }
-        const int g = dg(o), Jd = ScBkH2(g), Kd = ScBkH3(g);
+        const int g = drn ? (dn.g & ((1 << 28) - 1)) : dg(o), Jd = ScBkH2(g),
+                  Kd = ScBkH3(g);
         const int kk = Kd - K0, jj = Jd - J0;
         const bool turn = (o >= n0), near = geo.NearWall(Jd, Kd, wb);
         const Real y0 = y;
@@ -1359,9 +1400,9 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
           led((turn ? oi : ou) + m*nc + kk*c2 + jj, BKS_O, ap*y*(turn ? 1.0 : fu));
         }
         if (!add.on) {continue;}
-        const int w = wx(o);
+        const int w = drn ? (((dn.g >> 29) & 1) ? wx(o) : -1) : wx(o);
         for (int b = 0; b < ((w < 0) ? 1 : nt); ++b) {
-          const int h = (w < 0) ? hq(o) : wh(w,b);
+          const int h = (w < 0) ? (drn ? dn.h : hq(o)) : wh(w,b);
           const Real s = ap*((w < 0) ? 1.0 : wp(w,b));
           if (s*y0 == 0.0 && s*y == 0.0) {continue;}
           const int ke = kk + ScBkH3(h), je = jj + ScBkH2(h);
