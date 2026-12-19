@@ -184,6 +184,15 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       if (pin->DoesParameterExist("rad_vet","ray_local_map")) {
         vgd_loc_kl = (pin->GetString("rad_vet","ray_local_map") == "k");
       }
+      // ray_local_frame = local | global (cubed sphere, read only when named; local): the
+      // directions in each cell's panel frame, or (a diagnostic arm) the same 126 rings
+      // fixed in the global frame (no turn: today's global-direction rays with the point
+      // foot of rays/sc_loc_cs.cpp, so frame and foot can be compared apart)
+      if (pin->DoesParameterExist("rad_vet","ray_local_frame")) {
+        const std::string fr = pin->GetString("rad_vet","ray_local_frame");
+        if (fr != "local" && fr != "global") {bad0 += " ray_local_frame local or global;";}
+        vgd_loc_glob = (fr == "global");
+      }
       // ray_local_direct, ray_local_edge (read only when named; false): same bits
       if (pin->DoesParameterExist("rad_vet","ray_local_turned")) {
         vgd_loc_turn = pin->GetBoolean("rad_vet","ray_local_turned");

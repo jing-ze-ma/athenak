@@ -310,6 +310,9 @@ void RadiationVet::ScInit() {
     if (!vgd_csg && (vgd_thmir || vgd_thvac)) {bad += " periodic theta walls;";}
     if (vgd_nb1 > 1 && !vgd_csg) {bad += " one MeshBlock along x1;";}
     // (the sp levers of rays/sc_loc_sweep.cpp; the cubed sphere has its own kernel)
+    if (vgd_loc_glob && (!vgd_csg || vgd_loc_mu != 0)) {
+      bad += " ray_local_frame = global on the cubed sphere, ray_local_mu 0;";
+    }
     if (vgd_csg && (vgd_loc_half || vgd_loc_dr || vgd_loc_ve || vgd_loc_lb != 0 ||
                     vgd_loc_tab || vgd_loc_kf || vgd_loc_kt || vgd_loc_turn ||
                     vgd_loc_tl)) {
@@ -795,7 +798,7 @@ void RadiationVet::ScHalfSumOf(const DvceArray2D<Real> &d_, const DvceArray4D<Re
   const bool two = h.extent_int(3) == 8;
   const bool loc = (vgd_locf == 1);
   // (ray_local on cs: the local components; the odd part Cartesian, as today's cs)
-  const bool lcs = (vgd_locf == 2);
+  const bool lcs = (vgd_locf == 2), lgl = lcs && vgd_loc_glob;
   const int wk = vgd_w - indcs.ks, wj = vgd_w - indcs.js;
   auto cr_ = vgd_csr;
   auto lp_ = vgd_lcp;
@@ -813,7 +816,7 @@ void RadiationVet::ScHalfSumOf(const DvceArray2D<Real> &d_, const DvceArray4D<Re
     for (int d = 0; d < n; ++d) {
       Real nc[3] = {d_(d,0), d_(d,1), d_(d,2)};
       if (lcs) {ScLocToCart(d_(d,0), d_(d,1), d_(d,2), ec, nc);}
-      const Real mu = lcs ? d_(d,0) : (d_(d,0)*r[0] + d_(d,1)*r[1] + d_(d,2)*r[2]);
+      const Real mu = (lcs && !lgl) ? d_(d,0) : (d_(d,0)*r[0] + d_(d,1)*r[1] + d_(d,2)*r[2]);
       s += d_(d,3)*fmax(mu, 0.0);
       for (int c = 0; c < 3; ++c) {
         o[c] += 0.5*d_(d,3)*fabs(mu)*

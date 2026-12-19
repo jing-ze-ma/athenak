@@ -28,6 +28,12 @@ namespace radvet {
 // the frame of cubed-sphere panel p at the unit vector r: rows e_r, e_a, e_b
 KOKKOS_INLINE_FUNCTION
 void ScLocCsFrame(const int p, const Real r[3], Real e[3][3]) {
+  if (p < 0) {   // (ray_local_frame = global: the global frame)
+    for (int u = 0; u < 3; ++u) {
+      for (int c = 0; c < 3; ++c) {e[u][c] = (u == c) ? 1.0 : 0.0;}
+    }
+    return;
+  }
   Real a[3], b[3], nn[3];
   cubed_sphere::PanelFrame(p, a, b, nn);
   const Real ar = a[0]*r[0] + a[1]*r[1] + a[2]*r[2];

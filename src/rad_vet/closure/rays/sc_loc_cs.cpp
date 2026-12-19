@@ -74,7 +74,7 @@ struct ScLocCsG {
 
 // one shell's readers of the pass: c -> (m, k, j, d0 + dd)
 struct ScLocCsSolve {
-  bool inw, emi, tbh, dop, kl;
+  bool inw, emi, tbh, dop, kl, glob;
   int wk, lv;
   int i, l, n1, is, ie, wb, nx2, nx3, c2, c3, n, d0, nd, spe, bko, bjo, nc;
   Real iemit, itop;
@@ -106,8 +106,9 @@ struct ScLocCsSolve {
   KOKKOS_INLINE_FUNCTION
   void GeomV(const bool in, const int ll, const int lc, const int m, const int k,
              const int j, const Real ec[3][3], const Real rh[3], const Real mu,
-             const Real mt, const Real mp, ScLocCsG &o) const {
-    ScLocToCart(mu, mt, mp, ec, o.nv);
+             const Real l0, const Real mt, const Real mp, ScLocCsG &o) const {
+    // (mu: n . r_hat, the chord's; (l0, mt, mp) the direction in frame ec)
+    ScLocToCart(l0, mt, mp, ec, o.nv);
     const Real r = x1v(m,i), zr = r*fabs(mu), p2 = fmax(r*r - zr*zr, 0.0);
     ScRayChord(in, ll, lc, m, i, zr, p2, x1v, x1f, true, o.typ, o.iu, o.ds, o.dso);
     for (int q = 0; q < 3; ++q) {o.xh[q] = r*rh[q] - o.ds*o.nv[q];}
@@ -147,12 +148,14 @@ struct ScLocCsSolve {
     }
     if ((xf(m) >> 3) != lv) {return;}   // (several MeshBlocks along x1: this level's)
     const int lcb = lcv(m);   // (the block's first swept shell, ScCutSet)
-    const Real mu = dir(d,0);
     const Real rh[3] = {cr(m,k,j,0), cr(m,k,j,1), cr(m,k,j,2)};
     Real ec[3][3];
     ScLocCsFrame(lp(m,k,j), rh, ec);
     Real nv[3];
-    ScLocToCart(mu, dir(d,1), dir(d,2), ec, nv);
+    ScLocToCart(dir(d,0), dir(d,1), dir(d,2), ec, nv);
+    // (ray_local_frame = global: n . r_hat, the pass's branch per cell; else the local mu)
+    const Real mu = glob ? (nv[0]*rh[0] + nv[1]*rh[1] + nv[2]*rh[2]) : dir(d,0);
+    if (glob && inw != ScInward(mu)) {return;}
     const Real nx = nv[0], ny = nv[1], nz = nv[2];
     const Real r = x1v(m,i), zr = r*fabs(mu), p2 = fmax(r*r - zr*zr, 0.0);
     const Real gc = ScGam(bv, dop, m, k + bko, j + bjo, i, nx, ny, nz);
@@ -168,7 +171,7 @@ struct ScLocCsSolve {
       dst = ds;
     } else {
       ScLocCsG gm;
-      GeomV(inw, l, lcb, m, k, j, ec, rh, mu, dir(d,1), dir(d,2), gm);
+      GeomV(inw, l, lcb, m, k, j, ec, rh, mu, dir(d,0), dir(d,1), dir(d,2), gm);
       const int typ = gm.typ;
       dst = (typ == 2) ? 0.0 : gm.ds;
       int rr = 0;   // (the ring of d)
@@ -189,7 +192,8 @@ struct ScLocCsSolve {
         }
         // each stencil cell's light at the line's direction there, in the cell's panel
         // frame at the foot (the seam's turn included)
-        const bool ino = inw || (ty == 3);
+        // (global frame: the cell's own direction, read over the full range)
+        const bool ino = !glob && (inw || (ty == 3));
         Real iq[4] = {0.0, 0.0, 0.0, 0.0};
         for (int e = 0; e < G.st.n; ++e) {
           const int kk = G.st.k[e], jj = G.st.j[e];
@@ -259,7 +263,7 @@ struct ScLocCsSolve {
         const Real sr = sqrt(fmax(mtd*mtd + mpd*mpd, 1.0e-300));
         const Real sn = sqrt(fmax(1.0 - mr*mr, 0.0))/sr;
         ScLocCsG g2;
-        GeomV(inw, l, lcb, m, k, j, ec, rh, mr, mtd*sn, mpd*sn, g2);
+        GeomV(inw, l, lcb, m, k, j, ec, rh, mr, mr, mtd*sn, mpd*sn, g2);
         if (g2.typ == 3) {iv = fv0*iv + (1.0 - fv0)*ray(g2, true);}
       }
       // (ray_local_mu >= 1, the first outward shell on an inner face: the ring whose mu
@@ -280,9 +284,9 @@ struct ScLocCsSolve {
           const Real sr = sqrt(fmax(mtd*mtd + mpd*mpd, 1.0e-300));
           ScLocCsG gl, gt;
           Real sn = sqrt(fmax(1.0 - ml*ml, 0.0))/sr;
-          GeomV(inw, l, lcb, m, k, j, ec, rh, ml, mtd*sn, mpd*sn, gl);
+          GeomV(inw, l, lcb, m, k, j, ec, rh, ml, ml, mtd*sn, mpd*sn, gl);
           sn = sqrt(fmax(1.0 - mt0*mt0, 0.0))/sr;
-          GeomV(inw, l, lcb, m, k, j, ec, rh, mt0, mtd*sn, mpd*sn, gt);
+          GeomV(inw, l, lcb, m, k, j, ec, rh, mt0, mt0, mtd*sn, mpd*sn, gt);
           if (gl.typ == 2 && gt.typ == 3) {
             iv = fl*ray(gl, false) + (1.0 - fl)*ray(gt, false);
           }
@@ -319,7 +323,7 @@ void RadiationVet::ScLocCsInit() {
           const double v = rh[0]*nn[0] + rh[1]*nn[1] + rh[2]*nn[2];
           if (v > bv) {bv = v; best = p;}
         }
-        h(m,k,j) = best;
+        h(m,k,j) = vgd_loc_glob ? -1 : best;   // (-1: the global frame)
       }
     }
   }
@@ -343,6 +347,7 @@ void RadiationVet::ScCsSweepLoc() {
   s.tbh = (ibc_x1max == VET_IBC_MARSHAK) && (iebath_x1max != 0.0);
   s.dop = cln_feedback && vray_bf.extent_int(0) > 0;
   s.kl = vgd_loc_kl;
+  s.glob = vgd_loc_glob;
   s.wk = (vgd_loc_wk >= 2) ? vgd_loc_wk : (cln_walk ? 1 : 0);
   s.n1 = n1;
   s.is = is;
@@ -395,6 +400,7 @@ void RadiationVet::ScCsSweepLoc() {
     const bool inw = (pass == 0);
     s.inw = inw;
     s.d0 = inw ? 63 : 0;   // (outward 0 .. 62, inward 63 .. 125)
+    if (s.glob) {s.d0 = 0; s.nd = n;}   // (global frame: every direction, per-cell branch)
     std::vector<std::array<int, 3>> qs;   // (level, shell, the level's cut)
     for (int t = 0; t < nst; ++t) {
       const int lv = inw ? (nst - 1 - t) : t, lc = (nst > 1) ? vgd_lcl[lv] : lcut;
