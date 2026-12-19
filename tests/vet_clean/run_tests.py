@@ -4078,7 +4078,8 @@ def t_star_book_prod(c):
     1 and 2 ranks, and 2 + 2 steps with a restart.  finite: no NaN; fill: the books'
     volume factors' range in the log within (0.3, 3) (1 if the books are off); ranks,
     restart: the largest difference of the dumps (bitwise: 0)"""
-    o = {'time/nlim': 4, 'meshblock/nx2': 4, 'meshblock/nx3': 4, 'output2/dcycle': 4}
+    o = {'time/nlim': 4, 'meshblock/nx2': 4, 'meshblock/nx3': 4, 'mesh/layout_tile': 4,
+         'output2/dcycle': 4}
     a = star_run(c, 'one', o)
     b = star_run(c, 'two', o, ranks=2)
     h = star_run(c, 'half', dict(o, **{'time/nlim': 2, 'output9/file_type': 'rst',
