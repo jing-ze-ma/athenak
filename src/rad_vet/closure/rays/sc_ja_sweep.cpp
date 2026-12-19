@@ -210,6 +210,11 @@ struct ScJaSolve {
   // above it take the line foot instead
   bool fc = false;
   Real cmu = 2.0;   // (ray_jiang_cell_mu: rings with |mu| >= cmu take the line foot)
+  // (a steady run: the lag from vgd_ja_lst, the previous sweep's light of shells is..ie with
+  // a one-cell band; sok bit 0 shell si saved, bit 1 shell si + 1)
+  bool st = false;
+  int sok = 0;
+  DvceArray5D<Real> lst;
 
   // the back ray's length to the cell's boundary, from x = r (st, 0, ct) along -u
   KOKKOS_INLINE_FUNCTION
@@ -265,6 +270,17 @@ struct ScJaSolve {
   KOKKOS_INLINE_FUNCTION
   Real Lag(const int m, const int d, const int kk, const int jj, const int ii) const {
     const Real sc = exp(cs(m,1,kk,jj,ii));
+    if (st) {   // (a steady run: the previous sweep's light, ScJaLagSave's store)
+      if (ii < is || ii > ie || !(sok & ((ii == si) ? 1 : 2))) {return sc;}
+      const int kr = kk - wb + 1, jr = jj - wb + 1;
+      if (kr < 0 || kr > nx3 + 1 || jr < 0 || jr > nx2 + 1) {return sc;}
+      if (kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2) {
+        return lst(m, ii - is, kr, jr, d);
+      }
+      const ScOvAt a = rd.bd(m, kk, jj);   // (on-rank: the owner's; remote: the band's)
+      return a.sent ? lst(m, ii - is, kr, jr, d)
+                    : lst(a.b, ii - is, a.k - wb + 1, a.j - wb + 1, d);
+    }
     if (tdk.q == 0.0) {return sc;}
     int b = m, ka = kk, ja = jj;
     if (!(kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2)) {
@@ -589,6 +605,29 @@ void ScJaLaunch(const char *nm, const DevExeSpace &ex, const int nt, const ScJaS
 }  // namespace
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScJaLagSave
+//! \brief foot = cell in a steady run: shell i's pass light after its exchange (interior and
+//! a one-cell band) into the lag store for the next sweep
+
+void RadiationVet::ScJaLagSave(const bool inw, const int i) {
+  if (!(vgd_ja && vgd_ja_foot == 2 && !(vgd_tdq > 0.0))) {return;}
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int nmb = pmy_pack->nmb_thispack, nx2 = indcs.nx2, nx3 = indcs.nx3, n1 = indcs.nx1;
+  if (vgd_ja_lst.extent_int(0) != nmb) {
+    vgd_ja_lst = DvceArray5D<Real>("vet_ja_lst", nmb, n1, nx3 + 2, nx2 + 2, vgd_n);
+    vgd_ja_lsk.assign(2*(n1 + 2), 0);
+  }
+  auto L_ = vgd_ja_lst;
+  auto vi_ = vgd_i;
+  const int wb = vgd_w, d0 = inw ? 63 : 0, is = indcs.is;
+  par_for("vet_ja_lsave", vgd_cur, 0, nmb - 1, 0, nx3 + 1, 0, nx2 + 1, 0, 62,
+  KOKKOS_LAMBDA(const int m, const int kr, const int jr, const int dd) {
+    L_(m,i-is,kr,jr,d0+dd) = vi_(m,d0+dd,kr+wb-1,jr+wb-1,i);
+  });
+  vgd_ja_lsk[(inw ? 0 : 1)*(n1 + 2) + (i - is + 1)] = 1;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScJaTables
 //! \brief ray_jiang's angular tables (once), and that every foot lies in the band
 
@@ -762,8 +801,16 @@ void RadiationVet::ScJaShell(const bool inw, const int i, const int l, const int
   s.xp = (vgd_ja_ang == 1) && !s.fc;
   s.lin = vgd_ja_lin && !s.xp;
   s.cmu = vgd_ja_cmu;
-  if (s.fc && vgd_tdq == 0.0) {
-    ScFatal("ray_jiang_foot = cell needs the time-dependent rays (its lag is I^n)");
+  // (a steady run: the lag from the previous sweep's store, ScJaLagSave)
+  s.st = s.fc && !(vgd_tdq > 0.0);
+  if (s.st) {
+    const int nr = indcs.nx1;
+    auto sv = [&](const int ii) {
+      const size_t q = static_cast<size_t>(inw ? 0 : 1)*(nr + 2) + (ii - indcs.is + 1);
+      return (ii >= indcs.is && ii <= indcs.ie && q < vgd_ja_lsk.size()) ? vgd_ja_lsk[q] : 0;
+    };
+    s.sok = (sv(i) ? 1 : 0) | (sv(i + 1) ? 2 : 0);
+    s.lst = vgd_ja_lst;
   }
   s.lev = (vgd_nb1 > 1);
   if (s.lev && !lev) {ScFatal("ray_jiang: several MeshBlocks along x1 need the level");}

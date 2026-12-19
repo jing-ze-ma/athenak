@@ -1137,6 +1137,7 @@ void RadiationVet::ScSweepLoc() {
       vgd_hd0 = (hf && inw) ? 63 : 0;
       ScHalo(vgd_i, hf ? 63 : vgd_n, i, i, ws, true);
       vgd_hd0 = 0;
+      if (vgd_ja) {ScJaLagSave(inw, i);}   // (ray_jiang foot = cell, steady: its lag)
       vgd_thalo += th.seconds();
     }
     if (rg && !qs.empty()) {   // (the pass's last shell: inward saved, and back)

@@ -1170,6 +1170,11 @@ class RadiationVet {
   DvceArray2D<Real> vgd_ja_g, vgd_ja_ow;
   DvceArray2D<int> vgd_ja_up, vgd_ja_oi;
   void ScJaTables();
+  // (foot = cell, a steady run: the previous sweep's light, (m, i - is, k - wb + 1, j - wb + 1,
+  // d) with a one-cell band; saved per (pass, shell) after the shell's exchange)
+  DvceArray5D<Real> vgd_ja_lst;
+  std::vector<char> vgd_ja_lsk;
+  void ScJaLagSave(const bool inw, const int i);
   void ScJaShell(const bool inw, const int i, const int l, const int lv);
   // ray_local_ring under ray_jiang (ScLocRingMarks): ScJaShell then only marks, in mk, the
   // band positions of shell vgd_ja_mki that its readers read (directions >= vgd_ja_mkq0)
