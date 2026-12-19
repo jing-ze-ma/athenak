@@ -26,8 +26,9 @@
 namespace radvet {
 
 struct ScLocGrid {
-  static constexpr int kR = 16;   // rings
-  static constexpr int kIn = 8;   // the first inward ring
+  // (enumerators, not static constexpr members: prvalues, never odr-used in device code)
+  enum : int {kR = 16,   // rings
+              kIn = 8};  // the first inward ring
   Kokkos::Array<int, kR + 1> off;   // first direction of ring r (off[kR] = n)
   Kokkos::Array<int, kR> nr;        // directions in ring r
   Kokkos::Array<Real, kR> al;       // the ring's alpha
