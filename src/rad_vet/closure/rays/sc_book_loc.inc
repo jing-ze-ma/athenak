@@ -648,6 +648,7 @@ void RadiationVet::ScBkLocBegin() {
       B.alpha = e.alpha;
       B.cut = e.cut;
       vgd_bkto.clear();   // (ray_book_local_table: the walks made again, as a miss)
+      vgd_bkgeo.clear();
       vgd_bktu.clear();
       vgd_bktw.clear();
       vgd_bktn = 0;
