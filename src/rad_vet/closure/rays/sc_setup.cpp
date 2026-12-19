@@ -35,6 +35,7 @@
 #include "rad_vet/closure/rad_vet_moments.hpp"
 #include "rad_vet/closure/rays/sc_segment.hpp"
 #include "rad_vet/closure/rays/sc_halo.hpp"
+#include "rad_vet/closure/rays/sc_loc_frame.hpp"
 #include "rad_vet/closure/rays/sc_overlap.hpp"
 
 #if MPI_PARALLEL_ENABLED
@@ -303,10 +304,23 @@ void RadiationVet::ScInit() {
   // (the exact / compact lists mark today's reads only): the dense per-shell halo
   if (vgd_loc) {
     std::string bad;
-    if (vgd_csg || vgd_slab == 1 || vgd_sth || vgd_pol || vgd_gband) {
-      bad += " spherical polar with uniform theta, no poles;";
+    // (the cubed sphere: each cell's (e_r, e_a, e_b), rays/sc_loc_cs.cpp; a Cartesian
+    // mesh never sets vgd_loc: its frame is the global one, vgd_locf = 3)
+    vgd_locf = vgd_csg ? 2 : 1;
+    if (vgd_slab == 1 || (!vgd_csg && (vgd_sth || vgd_pol || vgd_gband))) {
+      bad += " spherical polar with uniform theta, no poles, or the cubed sphere;";
     }
-    if (vgd_thmir || vgd_thvac) {bad += " periodic theta walls;";}
+    if (!vgd_csg && (vgd_thmir || vgd_thvac)) {bad += " periodic theta walls;";}
+    // (the sp levers of rays/sc_loc_sweep.cpp; the cubed sphere has its own kernel)
+    if (vgd_loc_glob && (!vgd_csg || vgd_loc_mu != 0)) {
+      bad += " ray_local_frame = global on the cubed sphere, ray_local_mu 0;";
+    }
+    if (vgd_csg && (vgd_loc_half || vgd_loc_dr || vgd_loc_ve || vgd_loc_lb != 0 ||
+                    vgd_loc_tab || vgd_loc_kf || vgd_loc_kt || vgd_loc_turn ||
+                    vgd_loc_tl)) {
+      bad += " on the cubed sphere none of ray_local_halo, _direct, _edge, _lb, _table,"
+             " _layout, _turned, _turned_list (ray_local_map = k and ray_local_mu are);";
+    }
     // (several MeshBlocks along x1: level by level, ScX1Hand; not the turned rays' list)
     if (vgd_nb1 > 1 && vgd_loc_tl) {
       bad += " one MeshBlock along x1 for ray_local_turned_list;";
@@ -318,11 +332,12 @@ void RadiationVet::ScInit() {
     // (layer_f: a level's x1 ghost shell across a 2:1 interface through ScX1Layer, a
     // finer level its coarse cell's light, a coarser the mean of its 2 x 2 children, in
     // each cell's own frame; no x1 factor, layer_f1)
+    if (vgd_csg && pm->layered) {bad += " no layer_f on the cubed sphere;";}
     if (pm->layered && pm->lay_f1.size() > 0 &&
         *std::max_element(pm->lay_f1.begin(), pm->lay_f1.end()) > 1) {
       bad += " no layer_f1;";
     }
-    for (int f = BoundaryFace::inner_x2; f <= BoundaryFace::outer_x3; ++f) {
+    for (int f = BoundaryFace::inner_x2; f <= BoundaryFace::outer_x3 && !vgd_csg; ++f) {
       if (pm->mesh_bcs[f] != BoundaryFlag::periodic) {bad += " periodic theta, phi;";}
     }
     if (!bad.empty()) {ScFatal("ray_local needs" + bad);}
@@ -528,6 +543,7 @@ void RadiationVet::ScInit() {
   // sizes r dtheta, r sin(theta) dphi); on the cubed sphere ScCsInit
   if (vgd_csg) {
     ScCsInit();
+    if (vgd_loc) {ScLocCsInit();}   // (ray_local: the band positions' frames)
   } else {
     auto x1v_h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), cx1v);
     auto &mbs = pmy_pack->pmb->mb_size;
@@ -721,7 +737,8 @@ void RadiationVet::ScInit() {
     // vet_gd_band_ring: only where every band value the sweep reads comes from this
     // sweep's exact-list (cs: compact; vgd_raw: own) exchange and some block has a
     // remote side; without the cs compact lists the rays keep the ragged band
-    if (vgd_csg && vgd_hcomp == 0 && vgd_nb1 == 1) {
+    // (ray_local: the dense band is its own, every direction: ScCsSweepLoc)
+    if (vgd_csg && vgd_hcomp == 0 && vgd_nb1 == 1 && !vgd_loc) {
       ScFatal("vet_gd_halo_compact = 0 on the cubed sphere with the clean sc rays (no "
               "compact lists, no band ring: the full band); name vet_gd_halo_compact "
               "= 2");
@@ -809,7 +826,12 @@ void RadiationVet::ScHalfSumOf(const DvceArray2D<Real> &d_, const DvceArray4D<Re
   const int nmb = pmy_pack->nmb_thispack, n = d_.extent_int(0), is = indcs.is;
   const bool sph = pmy_pack->pmesh->use_spherical_polar, cub = vgd_csg;
   const bool two = h.extent_int(3) == 8;
-  const bool loc = vgd_loc;
+  const bool loc = (vgd_locf == 1);
+  // (ray_local on cs: the local components; the odd part Cartesian, as today's cs)
+  const bool lcs = (vgd_locf == 2), lgl = lcs && vgd_loc_glob;
+  const int wk = vgd_w - indcs.ks, wj = vgd_w - indcs.js;
+  auto cr_ = vgd_csr;
+  auto lp_ = vgd_lcp;
   auto hin = h;
   auto gn = cln_gn;
   auto x2v = pmy_pack->pcoord->x2v, x3v = pmy_pack->pcoord->x3v;
@@ -818,13 +840,17 @@ void RadiationVet::ScHalfSumOf(const DvceArray2D<Real> &d_, const DvceArray4D<Re
     Real e[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0} }, s = 0.0, r[3];
     Real o[3] = {0.0, 0.0, 0.0};
     if (sph && !loc) {LocalBasis(x2v(m,j), x3v(m,k), e);}   // (ray_local: own frame)
+    Real ec[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0} };
+    if (lcs) {ScLocCsCell(cr_, lp_, m, k + wk, j + wj, ec);}
     for (int c = 0; c < 3; ++c) {r[c] = cub ? gn.At<CLG_R>(m,c,k,j,is) : e[0][c];}
     for (int d = 0; d < n; ++d) {
-      const Real mu = d_(d,0)*r[0] + d_(d,1)*r[1] + d_(d,2)*r[2];
+      Real nc[3] = {d_(d,0), d_(d,1), d_(d,2)};
+      if (lcs) {ScLocToCart(d_(d,0), d_(d,1), d_(d,2), ec, nc);}
+      const Real mu = (lcs && !lgl) ? d_(d,0) : (d_(d,0)*r[0] + d_(d,1)*r[1] + d_(d,2)*r[2]);
       s += d_(d,3)*fmax(mu, 0.0);
       for (int c = 0; c < 3; ++c) {
         o[c] += 0.5*d_(d,3)*fabs(mu)*
-                (d_(d,0)*e[c][0] + d_(d,1)*e[c][1] + d_(d,2)*e[c][2]);
+                (nc[0]*e[c][0] + nc[1]*e[c][1] + nc[2]*e[c][2]);
       }
     }
     for (int t = 0; t < (two ? 2 : 1); ++t) {

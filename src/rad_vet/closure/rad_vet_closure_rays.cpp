@@ -27,6 +27,7 @@
 #include "rad_vet/closure/rays/sc_ray.hpp"
 #include "rad_vet/closure/rays/sc_local.hpp"
 #include "rad_vet/closure/rays/sc_book_sph.hpp"
+#include "rad_vet/closure/rays/sc_loc_frame.hpp"
 
 namespace radvet {
 
@@ -168,7 +169,10 @@ void RadiationVet::RayCutShare() {
   const int i0 = lev ? 0 : cut, ni = (lev ? n1 : std::min(vray_iall, n1)) - i0;
   auto vi_ = vgd_i;
   auto dir_ = vgd_dir;
-  const bool loc = vgd_loc;
+  // ray_local: sp (locf 1) the directions' own components; cs (2) each cell's frame
+  const bool loc = (vgd_locf == 1), lcs = (vgd_locf == 2);
+  auto cr_ = vgd_csr;
+  auto lp_ = vgd_lcp;
   auto iw_ = iw;
   auto x3v = pmy_pack->pcoord->x3v;
   auto xf_ = vgd_x1f;
@@ -196,8 +200,11 @@ void RadiationVet::RayCutShare() {
     const Real f[3] = {iw_(m,VET_IW_F1,k,j,i), iw_(m,VET_IW_F2,k,j,i),
                        iw_(m,VET_IW_F3,k,j,i)}, en = iw_(m,VET_IW_EN,k,j,i);
     const DirRow r = ScDirRow(vi_, m, k+ok, j+og, i);
+    Real ec[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
+    if (lcs) {ScLocCsCell(cr_, lp_, m, k+ok, j+og, ec);}
     Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, n), [&](const int d) {
-      const Real nv[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
+      Real nv[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
+      if (lcs) {ScLocToCart(dir_(d,0), dir_(d,1), dir_(d,2), ec, nv);}
       r.p[d*r.s] = s*r.p[d*r.s] + (1.0 - s)*ThickI(e, f, en, ic, nv);
     });
   });
@@ -288,7 +295,11 @@ void RadiationVet::ClosureFromSc() {
   const int n = vgd_n, og = vgd_w - indcs.ng, ok = vgd_w - ks;
   auto vi_ = vgd_i;
   auto dir_ = vgd_dir;
-  const bool loc = vgd_loc;   // (ray_local: dir_ holds the cell's own components)
+  // ray_local: dir_ holds the cell's own components; sp (locf 1) in (e_r, e_theta,
+  // e_phi), cs (2) in the cell's panel frame (rays/sc_loc_frame.hpp)
+  const bool loc = (vgd_locf == 1), lcs = (vgd_locf == 2);
+  auto cr_ = vgd_csr;
+  auto lp_ = vgd_lcp;
   auto cw_ = vgd_cs;
   auto x2v = pmy_pack->pcoord->x2v;
   auto bv_ = vray_bf;   // (the gas's beta: ScGam)
@@ -380,8 +391,11 @@ void RadiationVet::ClosureFromSc() {
       const Real f[3] = {iw_(m,VET_IW_F1,k,j,i), iw_(m,VET_IW_F2,k,j,i),
                          iw_(m,VET_IW_F3,k,j,i)}, en = iw_(m,VET_IW_EN,k,j,i);
       const DirRow r = ScDirRow(vi_, m, k+ok, j+og, i);
+      Real ec[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
+      if (lcs) {ScLocCsCell(cr_, lp_, m, k+ok, j+og, ec);}
       Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, n), [&](const int d) {
-        const Real nv[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
+        Real nv[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
+        if (lcs) {ScLocToCart(dir_(d,0), dir_(d,1), dir_(d,2), ec, nv);}
         r.p[d*r.s] = ThickI(e, f, en, ic, nv);
       });
     });
@@ -400,14 +414,23 @@ void RadiationVet::ClosureFromSc() {
     Real q[CLN_N] = {0.0}, hp[3] = {0.0}, hm[3] = {0.0};   // q in registers
     Real qm[9] = {0.0};   // cs: k- (CLN_KMC)
     const DirRow r = ScDirRow(vi_, m, k+ok, j+og, i);
+    Real ec[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
+    if (lcs) {ScLocCsCell(cr_, lp_, m, k+ok, j+og, ec);}
     for (int d = 0; d < ((bok && slb) ? 0 : n); ++d) {
       Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2);
       if (loc) {ScLocCart(dir_(d,0), dir_(d,1), dir_(d,2), st, ct, sp, cp, nx, ny, nz);}
+      if (lcs) {
+        Real nc[3];
+        ScLocToCart(dir_(d,0), dir_(d,1), dir_(d,2), ec, nc);
+        nx = nc[0];
+        ny = nc[1];
+        nz = nc[2];
+      }
       Real mu[3] = {nx*st*cp + ny*st*sp + nz*ct, nx*ct*cp + ny*ct*sp - nz*st,
                     -nx*sp + ny*cp}, nu[3];
       for (int b = 0; b < 3 && loc; ++b) {mu[b] = dir_(d,b);}
       for (int b = 0; b < 3; ++b) {
-        if (!x.sph) mu[b] = dir_(d,b);
+        if (!x.sph) mu[b] = lcs ? ((b == 0) ? nx : ((b == 1) ? ny : nz)) : dir_(d,b);
         nu[b] = x.cub ? nx*nd[b][0] + ny*nd[b][1] + nz*nd[b][2] : mu[b];
       }
       const Real nv[3] = {nx, ny, nz};

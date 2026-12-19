@@ -221,7 +221,7 @@ bool ScGeodesic(const int nl, std::vector<double> &d) {
 //! HEALPix (vet_gd_nside); shared by vet_gd and vet_sc_set = gd
 
 void RadiationVet::ScBuildSet(std::vector<double> &d) const {
-  if (vgd_loc) {   // (local-frame components, rays/sc_loc_sweep.cpp)
+  if (vgd_loc || vgd_locset) {   // (local-frame components, rays/sc_loc_sweep.cpp)
     ScLocSet(d);
   } else if (vgd_gl_nmu > 0) {
     ScProduct(vgd_gl_nmu, vgd_gl_nphi, vgd_gl_stag, d);

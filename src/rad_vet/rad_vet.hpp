@@ -1235,6 +1235,17 @@ class RadiationVet {
   DvceArray3D<Real> vgd_bkdg;   // (m, 2, cell x shell): BKS_S, given
   Kokkos::View<Real[10], DevMemSpace> vgd_bkdv;   // (the readers' light's range, ScBkLocR)
   void ScBkLocDiag(const int i, const bool fin);
+  // the frame kind of ray_local: 0 off, 1 spherical polar (vgd_loc), 2 cubed sphere
+  // (vgd_loc; each cell's (e_r, e_a, e_b), rays/sc_loc_cs.cpp), 3 Cartesian (the frame
+  // is the global one: today's slab sweep with the GLL-ring set, vgd_loc stays false)
+  int vgd_locf = 0;
+  bool vgd_loc_glob = false;   // ray_local_frame = global (cs): the rings fixed globally
+  bool vgd_locset = false;   // ScBuildSet: the 126 GLL-ring set (vgd_loc or the slab's)
+  // cs: the owner panel of every band position (m, k, j); with vgd_csr it gives the
+  // cell's frame (ScLocCsFrame), from the owner cell alone (every rank alike)
+  Kokkos::View<int ***, LayoutWrapper, DevMemSpace> vgd_lcp;
+  void ScLocCsInit();
+  void ScCsSweepLoc();
   void ScLocMuTable();
   // vet_gd_rotate_dt > 0: rotate in physical time, block b = floor((t + dt/2)/dt_rot);
   // steps land on block boundaries (RotAlignDt)

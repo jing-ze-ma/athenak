@@ -21,7 +21,7 @@
     #error NHISTORY > NREDUCTION in outputs.hpp
 #endif
 
-#define NOUTPUT_CHOICES 172
+#define NOUTPUT_CHOICES 173
 // choices for output variables used in <ouput> blocks in input file
 // TO ADD MORE CHOICES:
 //   - add more strings to array below, change NOUTPUT_CHOICES above appropriately
@@ -137,7 +137,10 @@ static const char *var_choice[NOUTPUT_CHOICES] = {
 
   // diagnostic: the closure the solves read, cln_s: J (CLN_JR), D11..D23, the six
   // one-sided face slots (FiSlot) (171)
-  "vet_cls"
+  "vet_cls",
+
+  // the curved meshes' (sp, cs) rays: J of the last build (cln_s CLN_JR, E units) (172)
+  "vet_rayj"
 };
 
 

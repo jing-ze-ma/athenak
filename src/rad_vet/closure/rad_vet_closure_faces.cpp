@@ -20,6 +20,7 @@
 #include "rad_vet/closure/rad_vet_moments.hpp"
 #include "rad_vet/closure/rays/sc_segment.hpp"
 #include "rad_vet/closure/rays/sc_local.hpp"
+#include "rad_vet/closure/rays/sc_loc_frame.hpp"
 #include "utils/scratch_view.hpp"
 
 namespace radvet {
@@ -190,6 +191,11 @@ void RadiationVet::FaceHalf(const DvceArray2D<Real> &dv, const int o,
   auto fh = cln_fh;
   auto fi = cln_fvi;
   auto gn = cln_gn;
+  // ray_local (locf 2): each side's light about N in its own cell's frame
+  const bool lcs = (vgd_locf == 2);
+  auto cr_ = vgd_csr;
+  auto lp_ = vgd_lcp;
+  const int ok = vgd_w - ks, og = vgd_w - js;
   // the swept set in vgd_i plus ghost layers; a version-5 restart's in cln_fvi
   const bool fv = cln_fvi.extent_int(0) > 0;
   const RayIntensity gi{vgd_i, cln_gdgl, vgd_w - ks, vgd_w - indcs.ng, ks, js, true, ke,
@@ -207,18 +213,34 @@ void RadiationVet::FaceHalf(const DvceArray2D<Real> &dv, const int o,
       // the two cells' intensity rows once
       const DirRow gl_ = fv ? DirRow{nullptr, 0} : gi.At(m, kl, jl, il);
       const DirRow gr_ = fv ? DirRow{nullptr, 0} : gi.At(m, k, j, i);
+      Real el[3][3], er[3][3];
+      if (lcs) {
+        ScLocCsCell(cr_, lp_, m, kl+ok, jl+og, el);
+        ScLocCsCell(cr_, lp_, m, k+ok, j+og, er);
+      }
 #pragma unroll 4   // (several rays in flight on hipcc)
       for (int e = 0; e < n; ++e) {
         const int d = o + e;
-        Real mu = 0.0;
-        for (int b = 0; b < 3; ++b) mu += dv(d,b)*gn.At<CLG_N>(m,3*dir+b,k,j,i);
+        Real mu = 0.0, mr = 0.0;
+        if (lcs) {
+          Real nl[3], nr[3];
+          ScLocToCart(dv(d,0), dv(d,1), dv(d,2), el, nl);
+          ScLocToCart(dv(d,0), dv(d,1), dv(d,2), er, nr);
+          for (int b = 0; b < 3; ++b) {
+            mu += nl[b]*gn.At<CLG_N>(m,3*dir+b,k,j,i);
+            mr += nr[b]*gn.At<CLG_N>(m,3*dir+b,k,j,i);
+          }
+        } else {
+          for (int b = 0; b < 3; ++b) mu += dv(d,b)*gn.At<CLG_N>(m,3*dir+b,k,j,i);
+          mr = mu;
+        }
         const Real il_ = fv ? fi(m,fo+e,kl,jl,il) : gl_[e];
         const Real ir_ = fv ? fi(m,fo+e,k,j,i) : gr_[e];
         const Real wl = dv(d,3)*il_, wr = dv(d,3)*ir_;
         jl0 += wl;
         jr0 += wr;
         if (mu > 0.0) hp0 += wl*mu;
-        if (!(mu > 0.0)) hm0 += wr*mu;
+        if (!(mr > 0.0)) hm0 += wr*mr;
       }
       fh(m,4*dir,k,j,i) = jl0;
       fh(m,4*dir+1,k,j,i) = jr0;
@@ -266,7 +288,11 @@ void RadiationVet::RayFaceIn() {
   auto cv_ = vray_cs;
   auto vi_ = vgd_i;
   auto dir_ = vgd_dir;
-  const bool loc = vgd_loc;   // (ray_local: dir_ holds the cell's own components)
+  // ray_local: dir_ holds the cell's own components (sp, locf 1); cs (2): in the cell's
+  // panel frame, to Cartesian first
+  const bool loc = (vgd_locf == 1), lcs = (vgd_locf == 2);
+  auto cr_ = vgd_csr;
+  auto lp_ = vgd_lcp;
   auto x2v = pmy_pack->pcoord->x2v;
   auto x3v = pmy_pack->pcoord->x3v;
   GhostFill(cln_s, CLN_JR, 1, true, 0, 1);
@@ -320,10 +346,13 @@ void RadiationVet::RayFaceIn() {
     if (x.cub) {CsFamily(x, m, k, j, i, e);}
     const DirRow r = ScDirRow(vi_, m, k+ok, j+og, i);
     Real sa[6] = {0.0}, sc[6] = {0.0};
+    Real ec[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0} };
+    if (lcs) {ScLocCsCell(cr_, lp_, m, k+ok, j+og, ec);}
     for (int d = 0; d < n; ++d) {
-      Real nu[3];
+      Real nu[3], nc[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
+      if (lcs) {ScLocToCart(dir_(d,0), dir_(d,1), dir_(d,2), ec, nc);}
       for (int b = 0; b < 3; ++b) {
-        nu[b] = loc ? dir_(d,b) : dir_(d,0)*e[b][0] + dir_(d,1)*e[b][1] + dir_(d,2)*e[b][2];
+        nu[b] = loc ? dir_(d,b) : nc[0]*e[b][0] + nc[1]*e[b][1] + nc[2]*e[b][2];
       }
       const Real iv = r[d], w = dir_(d,3);
       for (int a = 0; a < x.nf; ++a) {
@@ -380,12 +409,37 @@ void RadiationVet::RayFaceSums() {
   auto dir_ = vgd_dir;
   // ray_local: direction d's Cartesian components where its light is taken, from its
   // local components in that place's basis e (a face's: today's face basis)
-  const bool loc = vgd_loc;
+  const bool loc = (vgd_locf == 1);
   auto cart = [=] KOKKOS_FUNCTION (const int d, const Real e[3][3], Real nv[3]) {
     if (loc) {
       ScLocCartE(dir_(d,0), dir_(d,1), dir_(d,2), e, nv);
     } else {
       for (int c = 0; c < 3; ++c) {nv[c] = dir_(d,c);}
+    }
+  };
+  // ray_local on cs (locf 2): a cell's light in the cell's own panel frame (band
+  // position (m, kb, jb), rays/sc_loc_frame.hpp); at a face each side's leaving light
+  // in its own frame (two panels at a seam share no face basis)
+  const bool lcs = (vgd_locf == 2);
+  auto cr_ = vgd_csr;
+  auto lp_ = vgd_lcp;
+  auto cellf = [=] KOKKOS_FUNCTION (const int m, const int kb, const int jb,
+                                    Real ec[3][3]) {
+    if (lcs) {
+      ScLocCsCell(cr_, lp_, m, kb, jb, ec);
+    } else {
+      for (int b = 0; b < 3; ++b) {
+        for (int c = 0; c < 3; ++c) ec[b][c] = (b == c) ? 1.0 : 0.0;
+      }
+    }
+  };
+  // direction d's Cartesian n: cs local in the cell frame ec, else cart (face basis e)
+  auto cartC = [=] KOKKOS_FUNCTION (const int d, const Real e[3][3], const Real ec[3][3],
+                                    Real nv[3]) {
+    if (lcs) {
+      ScLocToCart(dir_(d,0), dir_(d,1), dir_(d,2), ec, nv);
+    } else {
+      cart(d, e, nv);
     }
   };
   auto cw_ = vgd_cs;
@@ -686,6 +740,15 @@ void RadiationVet::RayFaceSums() {
     s[0] += w;
     for (int c = 0; c < 3; ++c) s[1+c] += w*nv[c];
   };
+  // (cs local: n from the cell frame ec)
+  auto addcC = [=] KOKKOS_FUNCTION (const int d, const Real e[3][3], const Real ec[3][3],
+                                    const Real f, Real s[4]) {
+    const Real w = dir_(d,3)*f;
+    Real nv[3];
+    cartC(d, e, ec, nv);
+    s[0] += w;
+    for (int c = 0; c < 3; ++c) s[1+c] += w*nv[c];
+  };
   auto proj = [=] KOKKOS_FUNCTION (const Real e[3][3], const Real ar, const Real s[4],
                                    Real q[4]) {
     // (a face of area 0, the pole's theta face: carries nothing, no 0/0)
@@ -713,7 +776,8 @@ void RadiationVet::RayFaceSums() {
   // with gl: a cell's low lateral faces and low r face in one pass over the directions
   // (cln_gd_fs), each sum in the order of the separate kernels; r boundaries,
   // cubed-sphere high faces and seams in kernels of their own
-  const bool fs = gl && !axi;
+  // (cs local: the separate lateral and r face kernels, each side in its own frame)
+  const bool fs = gl && !axi && !lcs;
   // a lateral face of cell (k,j,i): the low (up 0), or cubed sphere the MeshBlock's high
   // one (CLN_FH of its last cell)
   auto latf = [=] KOKKOS_FUNCTION (const int m, const int k, const int j, const int i,
@@ -727,8 +791,25 @@ void RadiationVet::RayFaceSums() {
     const DirRow ro = gl ? gi.At(m, kf, jf, i) : DirRow{nullptr, 0};
     const DirRow ru = (gl && !bd) ? gi.At(m, kf - (dir == 2), jf - (dir == 1), i)
                                     : DirRow{nullptr, 0};
-    for (int d = 0; d < n; ++d) {
-      addc(d, bd ? 0.0 : lat(dir, m, kf, jf, i, d, a, ro, ru), sc);
+    if (lcs) {
+      // each side's leaving light in its own frame (no seam maps on cs)
+      const int kl = kf - (dir == 2), jl = jf - (dir == 1);
+      Real eo[3][3], eu[3][3];
+      cellf(m, kf+ok, jf+og, eo);
+      cellf(m, kl+ok, jl+og, eu);
+      for (int d = 0; d < n && !bd; ++d) {
+        Real no[3], nu[3];
+        ScLocToCart(dir_(d,0), dir_(d,1), dir_(d,2), eo, no);
+        ScLocToCart(dir_(d,0), dir_(d,1), dir_(d,2), eu, nu);
+        const Real fo = no[0]*a[0] + no[1]*a[1] + no[2]*a[2];
+        const Real fu = nu[0]*a[0] + nu[1]*a[1] + nu[2]*a[2];
+        if (!(fo > 0.0)) addcC(d, e, eo, fo*(gl ? ro[d] : inten(m, d, kf, jf, i)), sc);
+        if (fu > 0.0) addcC(d, e, eu, fu*(gl ? ru[d] : inten(m, d, kl, jl, i)), sc);
+      }
+    } else {
+      for (int d = 0; d < n; ++d) {
+        addc(d, bd ? 0.0 : lat(dir, m, kf, jf, i, d, a, ro, ru), sc);
+      }
     }
     proj(e, ar, sc, q);
     if (!bd && !up) {seam2(dir, m, kf, jf, i, a, e, ar, q);}
@@ -775,9 +856,11 @@ void RadiationVet::RayFaceSums() {
     const bool cy = car && !IsBoundaryFace(x, 0, m, k, j, i);
     const Real ia = 1.0/an;   // (as the inner faces' kernel, to the last bit)
     const RayCarry at(cy, cw_, x1v, x1f, dop, sph, m, k+ok, j+og, i);
+    Real ec[3][3];   // (cs local: the column's frame, both cells of an r face)
+    cellf(m, k+ok, j+og, ec);
     for (int d = 0; d < n; ++d) {
       Real nv[3];
-      cart(d, e, nv);
+      cartC(d, e, ec, nv);
       const Real f = nv[0]*a[0] + nv[1]*a[1] + nv[2]*a[2];
       Real iv = gl ? ((f > 0.0) ? rl[d] : rh[d])
                    : inten(m, d, k, j, (f > 0.0) ? i - 1 : i);
@@ -790,7 +873,7 @@ void RadiationVet::RayFaceSums() {
         xb += dir_(d,3)*fabs(f)*iv;
         hl += dir_(d,3)*f*il;
         hr += dir_(d,3)*f*ir;
-        addcL(d, e, f*v, sv);
+        addcC(d, e, ec, f*v, sv);
       }
       if (IsBoundaryFace(x, 0, m, k, j, i)) {   // the sweep's x1 boundary
         const Real s0 = exp(cw_(m,1,k+ok,j+og,is));
@@ -802,7 +885,7 @@ void RadiationVet::RayFaceSums() {
         const int r = msc ? FvMirror(dir_, 0, n, d, t, sg, u) : -1;
         if (r >= 0) iv = sm*inten(m, r, k, j, ic);
       }
-      addcL(d, e, f*iv, sc);
+      addcC(d, e, ec, f*iv, sc);
     }
     proj(e, 1.0, sc, q);   // the face's sums, not per area
     if (cy) {

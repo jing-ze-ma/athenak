@@ -149,16 +149,15 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       std::exit(EXIT_FAILURE);
     }
   }
-  // ray_local, ray_book_local: 3-D spherical-polar vet_gd only; named true elsewhere (a
-  // Cartesian slab, rays off) is refused, not left unread (the slab's own ray_book would act)
-  for (const char *k : {"ray_local", "ray_book_local"}) {
-    if (pin->DoesParameterExist("rad_vet", k) && pin->GetBoolean("rad_vet", k) &&
-        !(sph_geom && VetCurvedRays(pin))) {
-      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                << std::endl << "<rad_vet>/" << k << " = true needs the spherical-polar "
-                << "vet_gd rays" << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
+  // ray_local on a Cartesian mesh: the slab's own rays with ray_local's 126 GLL rings
+  // (ScCartInit; the frame is the global one, no turn).  ray_book_local there: not built
+  // yet (the slab's ray_book would act in its place): refused
+  if (!sph_geom && pin->DoesParameterExist("rad_vet", "ray_book_local") &&
+      pin->GetBoolean("rad_vet", "ray_book_local")) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+              << std::endl << "<rad_vet>/ray_book_local = true: not on a Cartesian mesh "
+              << "yet" << std::endl;
+    std::exit(EXIT_FAILURE);
   }
   if (!sph_geom) {
     // a Cartesian mesh (the slab, rays/sc_cart_setup.cpp)
@@ -221,6 +220,15 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       // directions or along phi; ray_local_lb = 0 | 1 (CUDA launch bounds); same bits
       if (pin->DoesParameterExist("rad_vet","ray_local_map")) {
         vgd_loc_kl = (pin->GetString("rad_vet","ray_local_map") == "k");
+      }
+      // ray_local_frame = local | global (cubed sphere, read only when named; local): the
+      // directions in each cell's panel frame, or (a diagnostic arm) the same 126 rings
+      // fixed in the global frame (no turn: today's global-direction rays with the point
+      // foot of rays/sc_loc_cs.cpp, so frame and foot can be compared apart)
+      if (pin->DoesParameterExist("rad_vet","ray_local_frame")) {
+        const std::string fr = pin->GetString("rad_vet","ray_local_frame");
+        if (fr != "local" && fr != "global") {bad0 += " ray_local_frame local or global;";}
+        vgd_loc_glob = (fr == "global");
       }
       // ray_local_direct, ray_local_edge (read only when named; false): same bits
       if (pin->DoesParameterExist("rad_vet","ray_local_turned")) {
@@ -358,8 +366,11 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       }
       if (vgd_bkloc && vgd_loc_turn) {bad0 += " no ray_local_turned with ray_book_local;";}
       const auto *pm = ppack->pmesh;
+      if (vgd_bkloc && pm->use_cubed_sphere) {bad0 += " ray_book_local not on the cubed sphere yet;";}
       std::string bad = bad0;
-      if (!pm->use_spherical_polar || !pm->three_d) {bad += " a 3-D spherical polar mesh;";}
+      if (!(pm->use_spherical_polar || pm->use_cubed_sphere) || !pm->three_d) {
+        bad += " a 3-D spherical polar or cubed-sphere mesh;";
+      }
       if (pm->use_polar_boundary) {bad += " no poles (use_polar_boundary);";}
       if (vgd_loc_ord != 1 && vgd_loc_ord != 2) {bad += " ray_local_order 1 or 2;";}
       if (vgd_loc_mu < 0 || vgd_loc_mu > 3) {bad += " ray_local_mu 0 .. 3;";}

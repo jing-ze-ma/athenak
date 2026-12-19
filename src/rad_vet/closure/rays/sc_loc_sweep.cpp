@@ -28,6 +28,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
+#include <type_traits>
 #include <vector>
 
 #include "athena.hpp"
@@ -40,6 +41,8 @@
 #include "rad_vet/closure/rays/sc_halo.hpp"
 #include "rad_vet/closure/rays/sc_overlap.hpp"
 #include "rad_vet/closure/rays/sc_local.hpp"
+#include "rad_vet/closure/rays/sc_cs.hpp"
+#include "rad_vet/closure/rays/sc_loc_frame.hpp"
 #include "rad_vet/closure/rays/sc_book_loc.hpp"
 #include "rad_vet/rad_vet_realloc.hpp"
 #include "rad_vet/solve/rad_vet_args.hpp"
@@ -136,7 +139,27 @@ struct ScLocG {
   Real ds, dso, uj, uk, al, ps;
 };
 
-// one shell's readers of the pass: c -> (m, k, j, d0 + dd)
+// the cubed sphere's foot (ScLocSolve::GeomCs): chord type, upwind shell, chord and own
+// part, the line's Cartesian direction, the foot's unit vector and its cs stencil
+// (ScCsStencil: bilinear in a panel, linear across a seam strip, barycentric at a cube
+// vertex)
+struct ScLocCsG {
+  int typ, iu;
+  bool sok;
+  Real ds, dso;
+  Real nv[3], xh[3];
+  ScCsSt st;
+};
+
+// one shell's readers of the pass: c -> (m, k, j, d0 + dd).  The geometry is a policy of
+// the kernel's template CSG (the same reads, rings, mu tables and segment otherwise):
+//  - spherical polar (false): the foot from (theta, phi) (Geom, Foot, the table T), the
+//    2 x 2 corners, one angle (al, ps) at the foot in the foot's own frame (Corners);
+//  - cubed sphere (true): the foot from the cs stencil (GeomCs), each stencil cell read in
+//    its own panel's frame at the foot (CornersCs, ScLocTurn: a seam's turn is part of
+//    the angle read, no seam direction map), a cell's frame from vgd_lcp / vgd_csr.
+//  (Cartesian: the frame is the global one, nothing turns: the slab's own sweep with
+//  ray_local's set, rays/sc_cart_setup.cpp)
 struct ScLocSolve {
   bool inw, emi, tbh, dop;
   int wk;
@@ -200,6 +223,18 @@ struct ScLocSolve {
   // ((b n + q) c3 + k) c2 + j
   Kokkos::View<uint8_t*, DevMemSpace> mk;
   int mki = -1, mkq0 = 0;
+  // the cubed sphere (CSG): the band cells' unit vectors cr and owner panels lp, the
+  // blocks' panels bl, the unfold tables cm, nb, the band's owners ow, cells per panel
+  // edge nc; glob (ray_local_frame = global): the rings fixed in the global frame, each
+  // cell on its pass's branch; lvf (several MeshBlocks along x1): the launch's level
+  bool glob = false;
+  int nc = 0, lvf = -1;
+  decltype(RadiationVet::vgd_csr) cr;
+  decltype(RadiationVet::vgd_lcp) lp;
+  decltype(RadiationVet::vgd_csblk) bl;
+  decltype(RadiationVet::vgd_cscm) cm;
+  decltype(RadiationVet::vgd_csnb) nb;
+  decltype(RadiationVet::vgd_csown) ow;
 
   // the geometry of direction d at (m, j) in shell i (l), phi-free: the column at phi = 0
   // (the foot's phi offset is the same in every column); lc: the pass's first shell
@@ -259,6 +294,187 @@ struct ScLocSolve {
     }
   }
 
+  // the cubed sphere's foot of the line through cell (m, k, j) of shell i (frame ec, unit
+  // vector rh) along the local direction (l0, mt, mp), mu = n . r_hat (the chord's)
+  KOKKOS_INLINE_FUNCTION
+  void GeomCs(const bool in, const int i, const int ll, const int lc, const int m,
+              const int k, const int j, const Real ec[3][3], const Real rh[3],
+              const Real mu, const Real l0, const Real mt, const Real mp,
+              ScLocCsG &o) const {
+    ScLocToCart(l0, mt, mp, ec, o.nv);
+    const Real r = x1v(m,i), zr = r*fabs(mu), p2 = fmax(r*r - zr*zr, 0.0);
+    ScRayChord(in, ll, lc, m, i, zr, p2, x1v, x1f, true, o.typ, o.iu, o.ds, o.dso);
+    for (int q = 0; q < 3; ++q) {o.xh[q] = r*rh[q] - o.ds*o.nv[q];}
+    const Real iru = 1.0/sqrt(o.xh[0]*o.xh[0] + o.xh[1]*o.xh[1] + o.xh[2]*o.xh[2]);
+    for (int q = 0; q < 3; ++q) {o.xh[q] *= iru;}
+    const int lf = bl(m,3), ncm = nc >> lf;
+    o.sok = ScCsStencil(o.xh, bl(m,0), bl(m,1), bl(m,2), wb, c2, c3, ncm, 0.5*M_PI/ncm,
+                        cm, nb, o.st, lf);
+    if (!o.sok) {Kokkos::atomic_add(&cnt(0), 1.0);}
+    if (o.st.n == 0) {   // nothing in the band (counted): own column
+      o.st.n = 1;
+      o.st.k[0] = k;
+      o.st.j[0] = j;
+      o.st.w[0] = 1.0;
+    }
+  }
+
+  // a corner's light at the line's angle (al, ps: in the corner's frame at the foot) from
+  // its directions' values fv(q); rr the reader's ring, tm ray_local_mu 3's turned part,
+  // typ the chord's, ino inward rings only.  Every geometry's
+  template <bool CS, class F>
+  KOKKOS_INLINE_FUNCTION
+  Real Ang(const int typ, const bool tm, const int rr, const bool ino, const int m,
+           const int i, const Real al, const Real ps, const F &fv) const {
+    // (ray_local_cons: each ring's light by its mean over the reader's psi cell, RingC)
+    const Real hwr = CS ? M_PI/g.nr[rr] : -1.0;
+    if (mf > 0 && (typ == 1 || tm)) {   // (flux form in mu; psi ring by ring)
+      // (the hemisphere read: the ring's, the turned part's the other)
+      const int h0 = ((rr < ScLocGrid::kIn) != tm) ? 0 : ScLocGrid::kIn;
+      const int h1 = h0 + ScLocGrid::kIn - 1;
+      // (a polar ring, mu = +-1: its mu cell is a cap about the line, whose image at
+      // the foot is a cap about the foot's own radial, every psi alike: each ring's
+      // mean over psi.  The line's psi there, atan2 of round-off, is no azimuth)
+      const Real hq = (g.nr[rr] == 1) ? M_PI : hwr;
+      Real v = 0.0, ws = 0.0;
+      if (rw) {
+        // ray_local_ringwin: each ring's value once (rings q - 1, q, q + 1 kept as
+        // named scalars and shifted along q; the same values as below, so the same
+        // bits)
+        Real vm = 0.0, vc = 0.0, vp = 0.0;
+        bool hm = false, hc = false, hp = false;
+        for (int q = h0; q <= h1; ++q) {
+          if (q > h0) {vm = vc; hm = hc; vc = vp; hc = hp; hp = false;}
+          const Real w = tm ? mtt((mni*(xf(m) >> 3) + i),rr,q) : mwt((mni*(xf(m) >> 3) + i),rr,q);
+          if (w == 0.0) {continue;}
+          ws += w;
+          if (!hc) {vc = g.RingX(q, ps, hq, fv); hc = true;}
+          const Real v0 = vc;
+          v += w*v0;
+          if (mf >= 2 && !tm && mw1((mni*(xf(m) >> 3) + i),rr,q) != 0.0) {   // (the limited slope in mu)
+            Real sl = 0.0;
+            if (q > h0 && q < h1) {
+              if (!hm) {vm = g.RingX(q - 1, ps, hq, fv); hm = true;}
+              if (!hp) {vp = g.RingX(q + 1, ps, hq, fv); hp = true;}
+              const Real ga = (vm - v0)/(mc[q-1] - mc[q]);
+              const Real gb = (v0 - vp)/(mc[q] - mc[q+1]);
+              sl = (ga*gb > 0.0) ? ((fabs(ga) < fabs(gb)) ? ga : gb) : 0.0;
+            }
+            v += mw1((mni*(xf(m) >> 3) + i),rr,q)*sl;
+          }
+        }
+      } else {
+        for (int q = h0; q <= h1; ++q) {
+          const Real w = tm ? mtt((mni*(xf(m) >> 3) + i),rr,q) : mwt((mni*(xf(m) >> 3) + i),rr,q);
+          if (w == 0.0) {continue;}
+          ws += w;
+          const Real v0 = g.RingX(q, ps, hq, fv);
+          v += w*v0;
+          if (mf >= 2 && !tm && mw1((mni*(xf(m) >> 3) + i),rr,q) != 0.0) {   // (the limited slope in mu)
+            Real sl = 0.0;
+            if (q > h0 && q < h1) {
+              const Real ga = (g.RingX(q - 1, ps, hq, fv) - v0)/(mc[q-1] - mc[q]);
+              const Real gb = (v0 - g.RingX(q + 1, ps, hq, fv))/(mc[q] - mc[q+1]);
+              sl = (ga*gb > 0.0) ? ((fabs(ga) < fabs(gb)) ? ga : gb) : 0.0;
+            }
+            v += mw1((mni*(xf(m) >> 3) + i),rr,q)*sl;
+          }
+        }
+      }
+      // (a cell straddling the turning mu: today's read, ScLocMuTable)
+      return (ws > 0.0) ? fmax(v, 0.0) : g.At(al, ps, ino, fv, hwr);
+    } else {
+      return g.At(al, ps, ino, fv, hwr);
+    }
+  }
+
+  // the cubed sphere's corners: each stencil cell of G read in its own panel's frame at
+  // the foot G.xh (the in-panel turn and a seam's turn in one angle read), from its band
+  // owner's values in shell G.iu
+  template <bool CS = false>
+  KOKKOS_INLINE_FUNCTION
+  void CornersCs(const ScLocCsG &G, const bool tm, const int rr, const bool ino,
+                 const int m, const int i, Real iq[4]) const {
+    const int iu = G.iu;
+    for (int e = 0; e < G.st.n; ++e) {
+      const int kk = G.st.k[e], jj = G.st.j[e];
+      Real ef[3][3], al, ps;
+      ScLocCsFrame(lp(m,kk,jj), G.xh, ef);
+      ScLocTurn(G.nv, ef, al, ps);
+      const int om = ow(m,kk,jj,0), ok = ow(m,kk,jj,1), oj = ow(m,kk,jj,2);
+      auto fv = [&](const int q) -> Real {return vi(om,q,ok,oj,iu);};
+      iq[e] = Ang<CS>(G.typ, tm, rr, ino, m, i, al, ps, fv);
+    }
+  }
+
+  // the cubed sphere's ray from its foot G (Body's ray for CSG): the inner face, or the
+  // stencil cells' light (CornersCs) and the segment (ScSegFinish) as sp's; global frame
+  // (glob): only the stencil cells on the pass's branch (today's cs, ScUpwindI)
+  template <bool CS = false>
+  KOKKOS_INLINE_FUNCTION
+  Real RayCs(const ScLocCsG &G, const bool tm, const int rr, const int m, const int k,
+             const int j, const int i, const int l, const int lc, const Real p2,
+             const Real zr, const Real ch0, const Real s0, const Real nx, const Real ny,
+             const Real nz) const {
+    const int ty = G.typ, iu = G.iu;
+    const ScCsA acc{G.st};
+    ScLabMemo lab;
+    auto fC = [&](const int v, const int kk, const int jj, const int ii) -> Real {
+      return lab(cs, dop, v, m, kk, jj, ii, nx, ny, nz);
+    };
+    if (ty == 2) {
+      // the inner face: emission, or the diffusion intensity (as the body kernel)
+      return ScInnerFace(acc, fC, i, emi, iemit, x1f(m,i), x1v(m,i), x1v(m,i+1), p2,
+                         ch0, G.ds, s0, -1.0, 0.0, nullptr, emi ? nullptr : &cnt(3));
+    }
+    // (global frame: the cell's own direction, read over the full range)
+    const bool ino = !glob && (inw || (ty == 3));
+    Real iq[4] = {0.0, 0.0, 0.0, 0.0};
+    CornersCs<CS>(G, tm, rr, ino, m, i, iq);
+    auto fI = [&](const int kk, const int jj) -> Real {
+      for (int e = 0; e < G.st.n; ++e) {
+        if (G.st.k[e] == kk && G.st.j[e] == jj) {return iq[e];}
+      }
+      return 0.0;
+    };
+    // (global frame: only the stencil cells where the line is on the pass's branch, as
+    // today's cs; the others are not final.  Local: every cell is, mu per d)
+    bool okv[4] = {true, true, true, true};
+    bool all = true;
+    if (glob) {
+      const bool win = inw || (ty == 3);
+      for (int e = 0; e < G.st.n; ++e) {
+        const int kk = G.st.k[e], jj = G.st.j[e];
+        const Real me = G.nv[0]*cr(m,kk,jj,0) + G.nv[1]*cr(m,kk,jj,1) +
+                        G.nv[2]*cr(m,kk,jj,2);
+        okv[e] = (win == ScInward(me));
+        all = all && okv[e];
+      }
+    }
+    Real ivu = 0.0;
+    if (all) {
+      for (int e = 0; e < G.st.n; ++e) {ivu += G.st.w[e]*iq[e];}
+    } else {
+      ivu = ScUpwindI(acc, fI, okv, false);
+    }
+    auto lin = [&](const int v) {
+      Real sm = 0.0;
+      for (int e = 0; e < G.st.n; ++e) {sm += G.st.w[e]*fC(v, G.st.k[e], G.st.j[e], iu);}
+      return exp(sm);
+    };
+    const Real chu = lin(0), su = lin(1);
+    const int iu2 = 2*iu - i;
+    const int iuu = (ty == 1 && iu2 >= is && iu2 <= ie) ? iu2 : iu;
+    const int id2 = 2*i - iu;
+    const int idd = (ty == 1 && id2 >= is && id2 <= ie) ? id2 : i;
+    // (ray_slope: the own cell's step of S toward the next shell, as sp's)
+    const Real dv = (spe == 4 && ty == 1) ?
+                    ScOwnD0(cs, x1f, xf(m), 1, m, k, j, i, id2, is, ie, s0) : 0.0;
+    return ScSegFinish(acc, fI, fI, fC, okv, iu, k, j, i, ivu, ivu, chu, su, ch0, s0,
+                       G.ds, G.dso, true, spe, ty, l, lc, p2, x1f(m,i), zr, 3, iuu, idd,
+                       nullptr, G.sok ? wk : 0, dv);
+  }
+
   // ray_local's read of a foot's four corners: each corner's light at the line's angle
   // (al, ps in the foot's frame), from its directions' values in shell G.iu (rr: the
   // reader's ring; tm: ray_local_mu 3's turned part); also ray_book_local's shares
@@ -269,8 +485,6 @@ struct ScLocSolve {
     const int typ = G.typ, iu = G.iu;
     const Real al = G.al, ps = G.ps;
     const bool ino = inw || (typ == 3);
-    // (ray_local_cons: each ring's light by its mean over the reader's psi cell, RingC)
-    const Real hwr = CS ? M_PI/g.nr[rr] : -1.0;
     int c3s;
     const int64_t b = vi.Base(m, iu, c3s);
     for (int e = 0; e < ne; ++e) {
@@ -283,64 +497,7 @@ struct ScLocSolve {
       const int64_t sq = vi.kf ? static_cast<int64_t>(c3s) : 1;
       // the corner's light at the line's angle from its directions' values fv(q)
       auto ang = [&](const auto &fv) -> Real {
-        if (mf > 0 && (typ == 1 || tm)) {   // (flux form in mu; psi ring by ring)
-          // (the hemisphere read: the ring's, the turned part's the other)
-          const int h0 = ((rr < ScLocGrid::kIn) != tm) ? 0 : ScLocGrid::kIn;
-          const int h1 = h0 + ScLocGrid::kIn - 1;
-          // (a polar ring, mu = +-1: its mu cell is a cap about the line, whose image at
-          // the foot is a cap about the foot's own radial, every psi alike: each ring's
-          // mean over psi.  The line's psi there, atan2 of round-off, is no azimuth)
-          const Real hq = (g.nr[rr] == 1) ? M_PI : hwr;
-          Real v = 0.0, ws = 0.0;
-          if (rw) {
-            // ray_local_ringwin: each ring's value once (rings q - 1, q, q + 1 kept as
-            // named scalars and shifted along q; the same values as below, so the same
-            // bits)
-            Real vm = 0.0, vc = 0.0, vp = 0.0;
-            bool hm = false, hc = false, hp = false;
-            for (int q = h0; q <= h1; ++q) {
-              if (q > h0) {vm = vc; hm = hc; vc = vp; hc = hp; hp = false;}
-              const Real w = tm ? mtt((mni*(xf(m) >> 3) + i),rr,q) : mwt((mni*(xf(m) >> 3) + i),rr,q);
-              if (w == 0.0) {continue;}
-              ws += w;
-              if (!hc) {vc = g.RingX(q, ps, hq, fv); hc = true;}
-              const Real v0 = vc;
-              v += w*v0;
-              if (mf >= 2 && !tm && mw1((mni*(xf(m) >> 3) + i),rr,q) != 0.0) {   // (the limited slope in mu)
-                Real sl = 0.0;
-                if (q > h0 && q < h1) {
-                  if (!hm) {vm = g.RingX(q - 1, ps, hq, fv); hm = true;}
-                  if (!hp) {vp = g.RingX(q + 1, ps, hq, fv); hp = true;}
-                  const Real ga = (vm - v0)/(mc[q-1] - mc[q]);
-                  const Real gb = (v0 - vp)/(mc[q] - mc[q+1]);
-                  sl = (ga*gb > 0.0) ? ((fabs(ga) < fabs(gb)) ? ga : gb) : 0.0;
-                }
-                v += mw1((mni*(xf(m) >> 3) + i),rr,q)*sl;
-              }
-            }
-          } else {
-            for (int q = h0; q <= h1; ++q) {
-              const Real w = tm ? mtt((mni*(xf(m) >> 3) + i),rr,q) : mwt((mni*(xf(m) >> 3) + i),rr,q);
-              if (w == 0.0) {continue;}
-              ws += w;
-              const Real v0 = g.RingX(q, ps, hq, fv);
-              v += w*v0;
-              if (mf >= 2 && !tm && mw1((mni*(xf(m) >> 3) + i),rr,q) != 0.0) {   // (the limited slope in mu)
-                Real sl = 0.0;
-                if (q > h0 && q < h1) {
-                  const Real ga = (g.RingX(q - 1, ps, hq, fv) - v0)/(mc[q-1] - mc[q]);
-                  const Real gb = (v0 - g.RingX(q + 1, ps, hq, fv))/(mc[q] - mc[q+1]);
-                  sl = (ga*gb > 0.0) ? ((fabs(ga) < fabs(gb)) ? ga : gb) : 0.0;
-                }
-                v += mw1((mni*(xf(m) >> 3) + i),rr,q)*sl;
-              }
-            }
-          }
-          // (a cell straddling the turning mu: today's read, ScLocMuTable)
-          return (ws > 0.0) ? fmax(v, 0.0) : g.At(al, ps, ino, fv, hwr);
-        } else {
-          return g.At(al, ps, ino, fv, hwr);
-        }
+        return Ang<CS>(typ, tm, rr, ino, m, i, al, ps, fv);
       };
       // (one read for every corner: an active corner's light from vi.d, with or without
       // ray_local_direct, else the band read rd; one instantiation of ang)
@@ -364,7 +521,7 @@ struct ScLocSolve {
   KOKKOS_INLINE_FUNCTION
   void operator()(const int c) const {Op<false>(c);}
 
-  template <bool CS>
+  template <bool CS, bool CSG = false>
   KOKKOS_INLINE_FUNCTION
   void Op(const int c) const {
     if (tsel == 2 && tlo) {   // (c -> pair c / ncl; (m, j, k) of c % ncl, k fastest)
@@ -378,10 +535,10 @@ struct ScLocSolve {
       Run<false, CS>(c % ncl, is + l, l);
       return;
     }
-    Run<false, CS>(c, si, sl);
+    Run<false, CS, CSG>(c, si, sl);
   }
 
-  template <bool MK = false, bool CS = false>
+  template <bool MK = false, bool CS = false, bool CSG = false>
   KOKKOS_INLINE_FUNCTION
   void Run(const int c, const int i, const int l) const {
     // (kl, ray_local_map = k: lanes along phi, consecutive k at one (m, j, d): one
@@ -403,17 +560,39 @@ struct ScLocSolve {
       m = t/nx3;
     }
     if (lev) {m = mo(mo0 + m);}
-    Body<MK, CS>(d, j, k, m, i, l);
+    Body<MK, CS, CSG>(d, j, k, m, i, l);
   }
 
   // MK (ray_local_ring's marks): the same feet and reads, marked, nothing else; CS:
-  // ray_local_cons
-  template <bool MK = false, bool CS = false>
+  // ray_local_cons; CSG: the cubed sphere's geometry (GeomCs, CornersCs)
+  template <bool MK = false, bool CS = false, bool CSG = false>
   KOKKOS_INLINE_FUNCTION
   void Body(const int d, const int j, const int k, const int m, const int i,
             const int l) const {
-    const Real mu = dir(d,0);
-    const int lc = Lc(m);   // (the block's first swept shell)
+    static_assert(!(MK && CSG), "ray_local_ring: spherical polar only");
+    if constexpr (CSG) {   // (several MeshBlocks along x1: this level's)
+      if (lvf >= 0 && (xf(m) >> 3) != lvf) {return;}
+    }
+    // (the block's first swept shell; the cubed sphere's per block, ScCutSet)
+    const int lc = CSG ? lcv(m) : Lc(m);
+    Real nx, ny, nz;
+    using GT = std::conditional_t<CSG, ScLocCsG, ScLocG>;
+    Real ec[3][3], rh[3];   // (the cubed sphere: the cell's frame and unit vector)
+    // (cubed sphere, ray_local_frame = global: mu = n . r_hat, the pass's branch per cell)
+    Real mu = dir(d,0);
+    if constexpr (CSG) {
+      for (int q = 0; q < 3; ++q) {rh[q] = cr(m,k,j,q);}
+      ScLocCsFrame(lp(m,k,j), rh, ec);
+      Real nv[3];
+      ScLocToCart(dir(d,0), dir(d,1), dir(d,2), ec, nv);
+      if (glob) {
+        mu = nv[0]*rh[0] + nv[1]*rh[1] + nv[2]*rh[2];
+        if (inw != ScInward(mu)) {return;}
+      }
+      nx = nv[0];
+      ny = nv[1];
+      nz = nv[2];
+    } else {
     Real st, ct, sp, cp;
     if (kt) {
       st = tgk(m,j-wb,0,k-wb);
@@ -426,8 +605,8 @@ struct ScLocSolve {
       sp = tg(m,k-wb,j-wb,2);
       cp = tg(m,k-wb,j-wb,3);
     }
-    Real nx, ny, nz;
     ScLocCart(mu, dir(d,1), dir(d,2), st, ct, sp, cp, nx, ny, nz);
+    }
     const Real r = x1v(m,i), zr = r*fabs(mu), p2 = fmax(r*r - zr*zr, 0.0);
     const Real gc = ScGam(bv, dop, m, k + bko, j + bjo, i, nx, ny, nz);
     const Real gs = 1.0/SQR(SQR(gc));
@@ -443,18 +622,32 @@ struct ScLocSolve {
     } else {
       // the foot's geometry (phi-free: the same in every column of a theta row), from the
       // table (ray_local_table) or made here; the first outward shell always here (cut)
-      ScLocG gm;
-      Foot(m, j, d, i, l, gm);
-      const int typ = gm.typ, iu = gm.iu;
+      GT gm;
+      if constexpr (CSG) {
+        GeomCs(inw, i, l, lc, m, k, j, ec, rh, mu, dir(d,0), dir(d,1), dir(d,2), gm);
+      } else {
+        Foot(m, j, d, i, l, gm);
+      }
+      // (the foot of the line along (mu, mt, mp) in the frame of d, the parts below)
+      auto geov = [&](const Real a, const Real b, const Real c, GT &o) {
+        if constexpr (CSG) {
+          GeomCs(inw, i, l, lc, m, k, j, ec, rh, a, a, b, c, o);
+        } else {
+          GeomV(inw, i, l, lc, m, j, a, b, c, o);
+        }
+      };
+      const int typ = gm.typ;
       int rr = 0;   // (the ring of d)
       while (rr < ScLocGrid::kR - 1 && g.off[rr + 1] <= d) {++rr;}
       // (ray_local_turned: the turned rays in their own launch, after the inward pass)
       if ((tsel == 1 && typ == 3) || (tsel == 2 && typ != 3)) {return;}
-      const Real ds = gm.ds, dso = gm.dso;
-      dst = (typ == 2) ? 0.0 : ds;
+      dst = (typ == 2) ? 0.0 : gm.ds;
       // the ray's light from its foot: G the geometry; tm, ray_local_mu 3's turned part of a
       // straddling ring (typ 3, the own shell's inward rings by mtt)
-      auto ray = [&](const ScLocG &G, const bool tm) -> Real {
+      auto ray = [&](const GT &G, const bool tm) -> Real {
+      if constexpr (CSG) {
+        return RayCs<CS>(G, tm, rr, m, k, j, i, l, lc, p2, zr, ch0, s0, nx, ny, nz);
+      } else {
       const int typ = G.typ, iu = G.iu;
       const Real ds = G.ds, dso = G.dso;
       Real iv;
@@ -512,6 +705,7 @@ struct ScLocSolve {
                          nullptr, clp ? 0 : wk, dv);
       }
       return iv;
+      }
       };
       iv = ray(gm, false);
       // (ray_local_mu 3: a straddling ring's turned part, its own line at the part's
@@ -520,8 +714,8 @@ struct ScLocSolve {
         const Real fv0 = mfv((mni*(xf(m) >> 3) + i),rr), mr = mfv((mni*(xf(m) >> 3) + i),ScLocGrid::kR + rr);
         const Real mtd = dir(d,1), mpd = dir(d,2), sr = sqrt(fmax(mtd*mtd + mpd*mpd, 1.0e-300));
         const Real sn = sqrt(fmax(1.0 - mr*mr, 0.0))/sr;
-        ScLocG g2;
-        GeomV(inw, i, l, lc, m, j, mr, mtd*sn, mpd*sn, g2);
+        GT g2;
+        geov(mr, mtd*sn, mpd*sn, g2);
         if (g2.typ == 3) {iv = fv0*iv + (1.0 - fv0)*ray(g2, true);}
       }
       // (ray_local_cons: no lit part for a turned ray whose ring's mu cell straddles mu_t,
@@ -545,11 +739,11 @@ struct ScLocSolve {
           const Real mt0 = (Gm(muc) - Gm(ea))/(F(muc) - F(ea));
           const Real mtd = dir(d,1), mpd = dir(d,2);
           const Real sr = sqrt(fmax(mtd*mtd + mpd*mpd, 1.0e-300));
-          ScLocG gl, gt;
+          GT gl, gt;
           Real sn = sqrt(fmax(1.0 - ml*ml, 0.0))/sr;
-          GeomV(inw, i, l, lc, m, j, ml, mtd*sn, mpd*sn, gl);
+          geov(ml, mtd*sn, mpd*sn, gl);
           sn = sqrt(fmax(1.0 - mt0*mt0, 0.0))/sr;
-          GeomV(inw, i, l, lc, m, j, mt0, mtd*sn, mpd*sn, gt);
+          geov(mt0, mtd*sn, mpd*sn, gt);
           if (gl.typ == 2 && gt.typ == 3) {
             iv = fl*ray(gl, false) + (1.0 - fl)*ray(gt, false);
           }
@@ -567,6 +761,13 @@ struct ScLocMarkK {
   ScLocSolve s;
   KOKKOS_INLINE_FUNCTION
   void operator()(const int c) const {s.template Run<true, CS>(c, s.si, s.sl);}
+};
+
+// the cubed sphere's shell kernel (CS: ray_local_cons's own instantiation)
+template <bool CS>
+struct ScLocSolveCsg {
+  ScLocSolve s;
+  KOKKOS_INLINE_FUNCTION void operator()(const int c) const {s.template Op<CS, true>(c);}
 };
 
 // ray_local_cons: the shell kernel's conservative instantiation (its own kernel)
@@ -1200,6 +1401,118 @@ void RadiationVet::ScLocShell(const bool inw, const int i, const int l, const in
     return;
   }
   Kokkos::parallel_for("vet_loc_shell", Kokkos::RangePolicy<>(vgd_cur, 0, nt), s);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScCsSweepLoc
+//! \brief one sweep of ray_local on the cubed sphere: ScLocSolve with the cubed sphere's
+//! geometry (CSG: GeomCs, CornersCs), inward pass top-down, outward bottom-up, each
+//! shell's dense band exchanged after it (every direction; ScCsHalo, on-rank owners read
+//! directly)
+
+void RadiationVet::ScCsSweepLoc() {
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int n1 = indcs.nx1, is = indcs.is, lcut = vgd_scut, wb = vgd_w;
+  const int nmb = pmy_pack->nmb_thispack, nx2 = indcs.nx2, nx3 = indcs.nx3;
+  const int n = vgd_n;
+  if (n != 126) {ScFatal("ray_local: the set is not its own 126 directions");}
+  vgd_hsweep += 1;
+  ScLocSolve s;
+  s.emi = VetBcEmit() && (vray_icut == 0) && ibc_x1min != VET_IBC_REFLECT;
+  s.tbh = (ibc_x1max == VET_IBC_MARSHAK) && (iebath_x1max != 0.0);
+  s.dop = cln_feedback && vray_bf.extent_int(0) > 0;
+  s.kl = vgd_loc_kl;
+  s.glob = vgd_loc_glob;
+  s.wk = (vgd_loc_wk >= 2) ? vgd_loc_wk : (cln_walk ? 1 : 0);
+  s.lev = false;   // (the levels by lvf: every block launched, the level's run)
+  s.lcv = vgd_lcv;
+  s.lcb = lcut;
+  s.n1 = n1;
+  s.is = is;
+  s.ie = indcs.ie;
+  s.wb = wb;
+  s.nx2 = nx2;
+  s.nx3 = nx3;
+  s.c2 = nx2 + 2*wb;
+  s.c3 = nx3 + 2*wb;
+  s.n = n;
+  s.nd = 63;
+  s.spe = cln_rslope ? 4 : 3;
+  s.bko = indcs.ks - wb;
+  s.bjo = indcs.js - wb;
+  s.nc = vgd_csn;
+  s.iemit = VetBathLo();
+  s.itop = s.tbh ? iebath_x1max : 0.0;
+  s.g = LocGrid(vgd_loc_ord, vgd_base);
+  s.dir = vgd_dir;
+  s.cr = vgd_csr;
+  s.lp = vgd_lcp;
+  s.bl = vgd_csblk;
+  s.cm = vgd_cscm;
+  s.nb = vgd_csnb;
+  s.ow = vgd_csown;
+  s.x1v = pmy_pack->pcoord->x1v;
+  s.x1f = pmy_pack->pcoord->xx1f;
+  s.cs.kf = false;
+  s.cs.a = vgd_cs;
+  s.bv = vray_bf;
+  s.cnt = vray_cnt;
+  s.xf = vgd_x1f;
+  s.vi = vgd_i;
+  s.tdk = ScTd();
+  s.mf = vgd_loc_mu;
+  s.rw = vgd_loc_rw;
+  s.cons = vgd_loc_cons;
+  s.ct3 = vgd_loc_ct3;
+  s.tab = false;
+  if (s.mf > 0) {   // (sp's tables: per shell and ring, radii only)
+    ScLocMuTable();
+    for (int q = 0; q < ScLocGrid::kR; ++q) {s.mc[q] = vgd_loc_c[q];}
+    for (int q = 0; q <= ScLocGrid::kR; ++q) {s.me[q] = vgd_loc_e[q];}
+  }
+  s.mni = indcs.nx1 + 2*indcs.ng;
+  s.mwt = vgd_loc_mt;
+  s.mw1 = vgd_loc_m1;
+  s.mtt = vgd_loc_mtt;
+  s.mfv = vgd_loc_mfv;
+  // several MeshBlocks along x1 (no layer_f): the levels in turn, as ScCsSweep, each
+  // from its own cut; a level's first shell reads the x1 ghost shell (ScX1Hand)
+  const int nst = vgd_nb1;
+  for (int pass = 0; pass < 2; ++pass) {
+    const bool inw = (pass == 0);
+    s.inw = inw;
+    s.d0 = inw ? 63 : 0;   // (outward 0 .. 62, inward 63 .. 125)
+    if (s.glob) {s.d0 = 0; s.nd = n;}   // (global frame: every direction, per-cell branch)
+    std::vector<std::array<int, 3>> qs;   // (level, shell, the level's cut)
+    for (int t = 0; t < nst; ++t) {
+      const int lv = inw ? (nst - 1 - t) : t, lc = (nst > 1) ? vgd_lcl[lv] : lcut;
+      for (int q = 0; q < n1 - lc; ++q) {
+        qs.push_back({lv, inw ? (n1 - 1 - q) : (lc + q), lc});
+      }
+    }
+    for (int qq = 0; qq < static_cast<int>(qs.size()); ++qq) {
+      const int lv = qs[qq][0], l = qs[qq][1];
+      const int q = inw ? (n1 - 1 - l) : (l - qs[qq][2]);
+      vgd_hlv = lv;
+      if (nst > 1 && q == 0 && qq > 0) {ScX1Hand(!inw);}
+      const int i = is + l;
+      s.lvf = lv;
+      s.si = i;
+      s.sl = l;
+      const int nt = nmb*nx3*nx2*s.nd;
+      if (s.cons) {
+        Kokkos::parallel_for("vet_loc_cs_shell_cs", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                             nt), ScLocSolveCsg<true>{s});
+      } else {
+        Kokkos::parallel_for("vet_loc_cs_shell", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                             nt), ScLocSolveCsg<false>{s});
+      }
+      Kokkos::Timer th;
+      ScCsHalo(vgd_i, n, i, i, false);   // (remote band only; on-rank owners read direct)
+      vgd_thalo += th.seconds();
+    }
+  }
+  Kokkos::fence();
 }
 
 }  // namespace radvet

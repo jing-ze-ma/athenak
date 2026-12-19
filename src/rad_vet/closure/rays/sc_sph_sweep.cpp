@@ -54,8 +54,12 @@ namespace radvet {
 void RadiationVet::ScSweep() {
   // (the intensities lie under the mem_arena's binds, MemArenaBind)
   if (marena_k2live) ScFatal("a sweep while the mem_arena holds this step's K2");
-  if (vgd_csg) {   // the cubed-sphere sweep (rays/sc_cs_sweep.cpp)
-    ScCsSweep();
+  if (vgd_csg) {   // the cubed sphere (rays/sc_cs_sweep.cpp; ray_local: sc_loc_cs.cpp)
+    if (vgd_loc) {
+      ScCsSweepLoc();
+    } else {
+      ScCsSweep();
+    }
     return;
   }
   if (vgd_slab == 1) {

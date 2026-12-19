@@ -186,7 +186,21 @@ void RadiationVet::ScCartInit(ParameterInput *pin) {
 
   // vet_sc_set = gd: the vet_gd direction set (product, ls or geodesic) with its pole on
   // x1; vet_gd's z rotation then turns it about x1
-  if (pin->DoesParameterExist("rad_vet", "vet_sc_set") &&
+  // ray_local = true (read only when named) on the Cartesian slab: the local frame is
+  // the global one, so the light never turns and ray_local is today's slab sweep; only
+  // its set is ray_local's own: the 126 GLL rings in mu = n . x1 (poles +-x1, the
+  // slab's r), as vet_sc_set = gd with the set keys vet_gd_gl_* / vet_gd_geo not read
+  const bool lset = pin->DoesParameterExist("rad_vet", "ray_local") &&
+                    pin->GetBoolean("rad_vet", "ray_local");
+  if (lset) {
+    if (vring > 0) VetFatal("<rad_vet>/ray_local replaces vet_ring");
+    vsc_gd = true;
+    vgd_locset = true;
+    vgd_locf = 3;
+    vgd_gl_nmu = 0;
+    vgd_ls = 0;
+    vet_nphi = 1;   // (a rotation about x1: a full turn)
+  } else if (pin->DoesParameterExist("rad_vet", "vet_sc_set") &&
       pin->GetString("rad_vet", "vet_sc_set").compare("gd") == 0) {
     if (vring > 0) VetFatal("<rad_vet>/vet_sc_set = gd replaces vet_ring");
     vsc_gd = true;
@@ -312,6 +326,17 @@ void RadiationVet::ScGdAngles(const Real beta) {
   std::vector<double> d;
   ScBuildSet(d);
   const int n = static_cast<int>(d.size()/4);
+  if (vgd_locset) {
+    // ray_local's set (mu, mu_2, mu_3): its pole to z, so (mu1, mu2, mu3) below are
+    // (mu, mu_2, mu_3) at beta = 0; kept in its own order (rings from +x1), no mirror
+    // reordering (vsc_gdmir = -1)
+    for (int q = 0; q < n; ++q) {
+      const double a = d[4*q], b = d[4*q+1], c = d[4*q+2];
+      d[4*q] = b;
+      d[4*q+1] = c;
+      d[4*q+2] = a;
+    }
+  }
   // pole: the set's z axis, or, when a ray lies in z = 0, the axis p of a 4096-point
   // Fibonacci grid maximising min |n . p| (no ray along the x1 layers)
   double e[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0} }, best = 0.0;
@@ -357,7 +382,7 @@ void RadiationVet::ScGdAngles(const Real beta) {
   }
   const int nh = static_cast<int>(up.size());
   if (2*nh != n) VetFatal("<rad_vet>/vet_sc_set = gd: the set is not half up, half down");
-  vsc_gdmir = 1;
+  vsc_gdmir = vgd_locset ? -1 : 1;
   std::vector<std::array<double, 4>> dm;
   for (int q = 0; q < nh && vsc_gdmir > 0; ++q) {
     for (const auto &b : dn) {
