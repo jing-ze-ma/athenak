@@ -174,13 +174,24 @@ struct ScJlx {
     const Real ip = (u >= 0) ? fq(trn ? mi(u) : u) : 0.0;
     // (ray_jiang_lean_limb: the limb ring's parts as two levels; the own part's change
     // enters with At's weight 1 - Cc)
-    if (lb && Cm >= 0.0 && i >= 1) {
-      const Real ik = fq(d), r = x1v(m,i), ru = x1v(m,i-1);
+    if (lb && Cm >= 0.0 && i >= 1 && rg(d) <= 7) {
+      // (an inline test on squares first: the out-of-line profile only for a ring that
+      // straddles the core's limb at the foot or the turning mu)
+      const int rr = rg(d);
+      const Real r = x1v(m,i), ru = x1v(m,i-1);
+      const Real mc2 = 1.0 - (rc*rc)/(ru*ru), mt2 = 1.0 - (ru*ru)/(r*r);
+      const Real b2 = eg[rr]*eg[rr], a2 = eg[rr + 1]*eg[rr + 1];
+      const Real c2 = (rr < 7) ? eg[rr + 2]*eg[rr + 2] : a2;
+      const bool cut = (a2 < mc2 && mc2 < b2) || (c2 < mc2 && mc2 < a2) ||
+                       (a2 < mt2 && mt2 < b2);
+      const Real ik = cut ? fq(d) : 0.0;
       Real own = ik, low = ib;
-      const bool ed = ScJlxEdge(rg(d), r, ru, rc, eg, ik, ib, own, low);
+      const bool ed = cut && ScJlxEdge(rr, r, ru, rc, eg, ik, ib, own, low);
       // (the ring's turning share: its lines that turn in the reader's shell take the
       // mirror's light at the foot, not the image's)
-      const Real ft = ScJlxTurn(rg(d), r, ru, eg);
+      // (a foot in the x1 ghost shell, the first shell of an upper level: its band holds
+      // the hand-over pass's directions only, so no mirror read there)
+      const Real ft = (cut && i - 1 >= is) ? ScJlxTurn(rr, r, ru, eg) : 0.0;
       if (ed || ft > 0.0) {
         const Real g0 = sc*(cmu*low + ds*(rec.g(s,d)*fabs(cot)*ip)*ir) +
                         (1.0 - Cc)*(own - ik);
@@ -200,6 +211,7 @@ struct ScJlx {
   Kokkos::Array<Real, 17> eg;
   DvceArray2D<Real> x1v;
   Real rc = 0.0;
+  int is = 0;   // (the first active cell: a foot in the x1 ghost reads no mirror)
 };
 
 // ray_jiang_lean_limb's radii from the caller's pack (the cell radii, the core radius)
@@ -208,6 +220,7 @@ inline void ScJlxRadii(ScJlx &x, PK *pp) {
   if (!x.lb) {return;}
   x.x1v = pp->pcoord->x1v;
   x.rc = pp->pmesh->mesh_size.x1min;
+  x.is = pp->pmesh->mb_indcs.is;
 }
 
 class RadiationVet;
