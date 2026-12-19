@@ -258,7 +258,7 @@ struct ScBkLocR {
     // that the parts' numbers stay in registers)
     Real dst = 0.0;
     // (ray_book_local_jown: the parts' mean length, ScBkLVd::jw)
-    const Real um = (npt == 2 && !top) ? (W[0]*G[0].ds + W[1]*G[1].ds)/r : 0.0;
+    const Real um = (npt == 2 && !top) ? (W0*G0.ds + W1*G1.ds)/r : 0.0;
     auto part = [&](const ScLocG &gp, const Real wpt, const Real a0, const Real a1,
                     const Real a2, const bool tmp, const bool first) -> Real {
       // (a0, a1, a2: the part's local direction)
