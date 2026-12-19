@@ -57,8 +57,11 @@ struct ScBkLGeoV {
   DvceArray1D<int> lcv, xf;
 };
 
+// (S: ScBkLGeoV, or ScLocSolve itself, whose members of those names are the same: no copy
+// of its views into a ScBkLGeoV, which the give and the feet built in local memory)
+template <class S>
 KOKKOS_INLINE_FUNCTION
-ScBkLCells BkLCellsV(const ScBkLGeoV &s, const int m, const int k, const int i,
+ScBkLCells BkLCellsV(const S &s, const int m, const int k, const int i,
                      const int lo, const int np, const int nc, const ScBkIx &ix) {
   ScBkLCells C;
   C.ix = ix;
@@ -99,9 +102,7 @@ ScBkLCells BkLCellsV(const ScBkLGeoV &s, const int m, const int k, const int i,
 KOKKOS_INLINE_FUNCTION
 ScBkLCells BkLCells(const ScLocSolve &s, const int m, const int k, const int i,
                     const int lo, const int np, const int nc, const ScBkIx &ix) {
-  ScBkLGeoV g{s.x1v, s.x1f, s.sz, s.lg, s.is, s.ie, s.lcb, s.wb, s.c2, s.c3};
-  g.lev = s.lev, g.lcv = s.lcv, g.xf = s.xf;
-  return BkLCellsV(g, m, k, i, lo, np, nc, ix);
+  return BkLCellsV(s, m, k, i, lo, np, nc, ix);
 }
 
 //! the readers of shell i in this pass (c: k fastest, then the pass's direction, then j,
