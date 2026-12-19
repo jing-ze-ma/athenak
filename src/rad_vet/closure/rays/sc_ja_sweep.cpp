@@ -191,16 +191,13 @@ struct ScJaSolve {
   // ray_jiang_foot = cell (a4ef's T foot): the back ray from the cell's centre to the cell's
   // own boundary (its radial faces, theta cones, phi half planes; the column at phi = 0:
   // phi-free), the light there trilinear in the 8 centres around it (radius-linear between
-  // shells), the segment wholly in the cell with its own chi + A, S chi/(chi + A).  The own
-  // shell's light is the previous sweep's (lag, copied before the launch; the band's
-  // remote copies the last exchange's), the upwind shell's final, the downwind shell's not
-  // yet swept (the previous sweep's).  At the mesh's inner face the face light, at the top
-  // the bath (0 in vacuum)
+  // shells), the segment wholly in the cell with its own chi + A, S chi/(chi + A).  The
+  // upwind shell's light is final; the own shell's and the outward pass's shell above are
+  // lagged: the time step's I^n (Lag).  At the mesh's inner face (or the cut) the face
+  // light, at the top the bath (0 in vacuum).  ray_jiang_cell_mu: rings with |mu| at or
+  // above it take the line foot instead
   bool fc = false;
-  // (lok: shell si was swept in this pass before (its lag is light); lok2: the outward
-  // pass's shell si + 1 too.  Else (the first sweep, a restart) the lag is the cells' S)
-  bool lok = true, lok2 = true;
-  DvceArray4D<Real> lag;   // (m, k - wb, j - wb, d - d0): shell si's pass before the launch
+  Real cmu = 2.0;   // (ray_jiang_cell_mu: rings with |mu| >= cmu take the line foot)
 
   // the back ray's length to the cell's boundary, from x = r (st, 0, ct) along -u
   KOKKOS_INLINE_FUNCTION
@@ -249,15 +246,25 @@ struct ScJaSolve {
     return best;
   }
 
-  // the own shell's lagged light of direction d at band cell (kk, jj)
+  // the lagged light of direction d at band cell (kk, jj) of shell ii: the time step's
+  // I^n (vgd_tds: persistent, in the restart file; vgd_i is not, the mem_arena reuses it
+  // between sweeps).  Where it has none (a steady run, not swept at the last accept, a
+  // remote band cell: its exchange is not built yet) the cell's S
   KOKKOS_INLINE_FUNCTION
-  Real Lag(const int m, const int d, const int kk, const int jj, const int i) const {
-    if (!lok) {return exp(cs(m,1,kk,jj,i));}
-    if (kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2) {
-      return lag(m, kk - wb, jj - wb, d - d0);
+  Real Lag(const int m, const int d, const int kk, const int jj, const int ii) const {
+    const Real sc = exp(cs(m,1,kk,jj,ii));
+    if (tdk.q == 0.0) {return sc;}
+    int b = m, ka = kk, ja = jj;
+    if (!(kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2)) {
+      const ScOvAt a = rd.bd(m, kk, jj);
+      if (a.sent) {return sc;}
+      b = a.b;
+      ka = a.k;
+      ja = a.j;
     }
-    const ScOvAt a = rd.bd(m, kk, jj);
-    return a.sent ? vi(m, d, kk, jj, i) : lag(a.b, a.k - wb, a.j - wb, d - d0);
+    const int ms = tdk.s(b);
+    const Real g = (ms >= 0) ? tdk.a(ms, ii - tdk.b, ja - wb, ka - wb, d) : -1.0;
+    return (g < 0.0) ? sc : g;
   }
 
   KOKKOS_INLINE_FUNCTION
@@ -319,7 +326,7 @@ struct ScJaSolve {
         const int64_t b = vi.Base(m, so, c3s);
         const bool lg2 = (!inw && so == i + 1);   // (lagged: not swept yet in this pass)
         iother = st4.Interp([&](const int kk, const int jj) -> Real {
-          if (lg2 && !lok2) {return exp(cs(m,1,kk,jj,so));}
+          if (lg2) {return Lag(m, d, kk, jj, so);}
           const bool act = (kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2);
           return act ? vi.d(b + d + static_cast<int64_t>(n)*(kk + static_cast<int64_t>(c3s)*jj))
                      : Bnd(m, d, kk, jj, so);
@@ -331,6 +338,7 @@ struct ScJaSolve {
     const Real ce = ch0 + A, se = s0*(ch0/ce), tau = ce*ds;
     const Real ex = exp(-tau);
     const Real omx = (tau > 1.0e-6) ? (1.0 - ex) : tau*(1.0 - 0.5*tau);
+    if (mko) {return;}   // (ray_local_ring's marks: nothing written)
     vi(m,d,k,j,i) = ifo*ex + se*omx;
     X(0,c) = (tau > 1.0e-6) ? ds*omx/tau : ds*(1.0 - 0.5*tau);
     X(1,c) = tdk.Tl(ce, ds);
@@ -341,7 +349,7 @@ struct ScJaSolve {
   KOKKOS_INLINE_FUNCTION
   void Body(const int d, const int j, const int k, const int m, const int i, const int l,
             const int c) const {
-    if (fc) {BodyCell(d, j, k, m, i, l, c); return;}
+    if (fc && fabs(dir(d,0)) < cmu) {BodyCell(d, j, k, m, i, l, c); return;}
     const Real mu = dir(d,0), mt = dir(d,1), mp = dir(d,2);
     const Real st = tg(m,k-wb,j-wb,0), ct = tg(m,k-wb,j-wb,1);
     const Real sp = tg(m,k-wb,j-wb,2), cp = tg(m,k-wb,j-wb,3);
@@ -702,32 +710,14 @@ void RadiationVet::ScJaShell(const bool inw, const int i, const int l, const int
   s.emi = VetBcEmit() && (vray_icut == 0) && ibc_x1min != VET_IBC_REFLECT;
   s.tbh = (ibc_x1max == VET_IBC_MARSHAK) && (iebath_x1max != 0.0);
   s.dop = cln_feedback && vray_bf.extent_int(0) > 0;
+  // (foot = cell's near-radial rings, ray_jiang_cell_mu, take the line foot)
+  s.fl = (vgd_ja_foot == 0 || vgd_ja_foot == 2);
+  s.fc = (vgd_ja_foot == 2);
   s.xp = (vgd_ja_ang == 1) && !s.fc;
   s.lin = vgd_ja_lin && !s.xp;
-  s.fl = (vgd_ja_foot == 0);
-  s.fc = (vgd_ja_foot == 2);
-  if (s.fc) {
-    // (the own shell's pass as the previous sweep left it: the lateral reads' lag)
-    if (vgd_ja_lag.extent_int(0) != nmb0) {
-      vgd_ja_lag = DvceArray4D<Real>("vet_ja_lag", nmb0, nx3, nx2, 63);
-    }
-    auto lg_ = vgd_ja_lag;
-    auto vi_ = vgd_i;
-    const int wb = vgd_w, d0 = inw ? 63 : 0;
-    par_for("vet_ja_lag", vgd_cur, 0, nmb0 - 1, 0, nx3 - 1, 0, nx2 - 1, 0, 62,
-    KOKKOS_LAMBDA(const int m, const int kq, const int jq, const int dd) {
-      lg_(m,kq,jq,dd) = vi_(m,d0 + dd,kq + wb,jq + wb,i);
-    });
-    s.lag = vgd_ja_lag;
-    // (which shells this pass has swept: their lag is light)
-    const int nr = indcs.nx1 + 2*indcs.ng, lvx = std::max(lv, 0);
-    const size_t nk = 2*static_cast<size_t>(std::max(vgd_nb1, 1))*nr;
-    if (vgd_ja_lok.size() != nk) {vgd_ja_lok.assign(nk, 0);}
-    auto key = [&](const int ii) {return (static_cast<size_t>(inw ? 0 : 1)*
-                                          std::max(vgd_nb1, 1) + lvx)*nr + ii;};
-    s.lok = (vgd_ja_lok[key(i)] != 0);
-    s.lok2 = (i + 1 < nr) && (vgd_ja_lok[key(i + 1)] != 0);
-    vgd_ja_lok[key(i)] = 1;
+  s.cmu = vgd_ja_cmu;
+  if (s.fc && vgd_tdq == 0.0) {
+    ScFatal("ray_jiang_foot = cell needs the time-dependent rays (its lag is I^n)");
   }
   s.lev = (vgd_nb1 > 1);
   if (s.lev && !lev) {ScFatal("ray_jiang: several MeshBlocks along x1 need the level");}
