@@ -255,6 +255,15 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
           bad0 += " ray_local_turned_list with ray_local_turned;";
         }
       }
+      // ray_local_ring (read only when named, false): the band ring (vet_gd_band_ring's
+      // compact shells and full-depth slots) for ray_local's intensities, the outward
+      // pass's reads of the inward band saved by marks (ScLocRingMarks); same bits
+      if (pin->DoesParameterExist("rad_vet","ray_local_ring")) {
+        vgd_loc_ring = pin->GetBoolean("rad_vet","ray_local_ring");
+        if (vgd_loc_ring && vgd_loc_turn) {
+          bad0 += " ray_local_ring without ray_local_turned (one launch over every shell);";
+        }
+      }
       // ray_book_local (read only when named, false; with rad_vet/ray_book): the books in
       // the local frame (rays/sc_book_loc.inc); ray_book_local_way (true): a share's way
       // from its corner cell to the foot's booked (false: taken at the foot's cell);

@@ -44,6 +44,8 @@ struct ScRingK {
   const int *x1f;
   int rlv;
   bool hrl, haq;
+  // ray_local_layout = k (ScRag::kf): a slab's value (v, kk, jj) at kk + c3 (v + n jj)
+  bool kf;
   // value of the wide slab of slot s (depth wl) of block m at band index (kb, jb);
   // -1 outside the shell's rectangle
   KOKKOS_INLINE_FUNCTION
@@ -54,6 +56,10 @@ struct ScRingK {
     const int c2 = nx2 + bj0 + sb[m*sbs0 + 3*sbs1]*wl;
     const int kk = kb - (w - bk0), jj = jb - (w - bj0);
     if (kk < 0 || kk >= c3 || jj < 0 || jj >= c2) {return -1;}
+    if (kf) {
+      return so[s*sos0 + m*sos1] + kk +
+             static_cast<int64_t>(c3)*(v + static_cast<int64_t>(n)*jj);
+    }
     return so[s*sos0 + m*sos1] + v +
            static_cast<int64_t>(n)*(kk + static_cast<int64_t>(c3)*jj);
   }
@@ -104,14 +110,23 @@ struct ScRingK {
       const int wl = out ? rlw : aqw;
       // 32-bit index arithmetic (nrl, ncp < 2^31, checked on the host)
       int r = static_cast<int>(t);
-      const int v = r % n;
-      r /= n;
-      const int kk = r % nx3;
-      r /= nx3;
+      int v, kk;
+      if (kf) {   // (kk fastest, as the slabs)
+        kk = r % nx3;
+        r /= nx3;
+        v = r % n;
+        r /= n;
+      } else {
+        v = r % n;
+        r /= n;
+        kk = r % nx3;
+        r /= nx3;
+      }
       const int jj = r % nx2;
       const int m = r/nx2;
       if (out && rlv >= 0 && (x1f[m] >> 3) != rlv) {return;}
-      const int64_t qi = v + static_cast<int64_t>(n)*(kk + static_cast<int64_t>(nx3)*jj);
+      const int64_t qi = kf ? (kk + static_cast<int64_t>(nx3)*(v + static_cast<int64_t>(n)*jj))
+                            : (v + static_cast<int64_t>(n)*(kk + static_cast<int64_t>(nx3)*jj));
       const int64_t qc = oc[m*ocs0 + i*ocs1] + qi;
       const int64_t qw = Wadr(s, wl, m, v, kk + w, jj + w);
       if (out) {
@@ -173,6 +188,7 @@ void RadiationVet::ScRingSweepBegin() {
       }
     }
   }
+  if (vgd_loc) {need = vgd_rlmk_n;}   // (ray_local_ring: the marks, ScLocRingMarks)
   if (static_cast<int64_t>(vgd_rg_store.extent(0)) < need) {
     Kokkos::fence();
     vgd_rg_store = decltype(vgd_rg_store)();
@@ -237,9 +253,14 @@ void RadiationVet::ScRingFlush() {
     if (sv.kind) {
       const int i = (sv.r >= 0) ? sv.r : sv.i;   // (the record)
       const int wl = vgd_rg_wfull[sv.i];
-      if (vgd_rg_sk[i] != 1 && vgd_rg_sk[i] != 3) {vgd_rg_sk[i] = 2;}   // whole band
+      if (vgd_rg_sk[i] < 1 || vgd_rg_sk[i] == 2) {vgd_rg_sk[i] = 2;}   // whole band
       sv_k = vgd_rg_sk[i];
-      if (sv_k == 3) {   // vgd_raw: the positions the raw exchange wrote
+      if (sv_k == 4) {   // ray_local_ring: the marked positions
+        sv_dl = vgd_rlmk[i];
+        sv_nr = sv_dl.extent_int(0);
+        sv_n = sv_nr;
+        sv_k = 1;
+      } else if (sv_k == 3) {   // vgd_raw: the positions the raw exchange wrote
         sv_dl = ScRawRec(vgd_rg_se[i]);
         sv_nr = sv_dl.extent_int(0);
         sv_n = sv_nr;
@@ -274,7 +295,12 @@ void RadiationVet::ScRingFlush() {
       rs_k = vgd_rg_sk[i];
       rs_so = vgd_rg_so[i];
       rs_n = vgd_rg_sn[i];
-      if (rs_k == 3) {
+      if (rs_k == 4) {
+        rs_dl = vgd_rlmk[i];
+        rs_nr = rs_dl.extent_int(0);
+        rs_k = 1;
+        if (rs_nr != rs_n) {ScFatal("ray_local_ring: the marks changed between save and restore");}
+      } else if (rs_k == 3) {
         rs_dl = ScRawRec(vgd_rg_se[i]);
         rs_nr = rs_dl.extent_int(0);
         rs_k = 1;
@@ -358,6 +384,7 @@ void RadiationVet::ScRingFlush() {
     k.rlv = rl.kind ? vgd_rg_lv[rl.i] : -1;
     k.hrl = rl.kind;
     k.haq = aq.kind;
+    k.kf = vgd_i.kf;
     Kokkos::parallel_for("vet_vgd_ring", Kokkos::RangePolicy<>(vgd_cur, 0, ntot), k);
     if (rl.kind) {
       vgd_rg_sown[rl.slot] = -1;

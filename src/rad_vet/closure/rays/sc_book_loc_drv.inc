@@ -43,6 +43,17 @@ void RadiationVet::ScBkLocPasses(const bool unit) {
     Kokkos::deep_copy(vgd_loc_lvm, mh);
   }
   if (!unit) {ScBkLocBegin();}
+  // ray_local_ring (as ScSweepLoc): a shell lent a slot from its readers until the next
+  // shell's have read it, the inward release saving what the outward pass reads of its
+  // band (ScLocRingMarks), the outward lend restoring it; a level's x1 ghost shell lent
+  // while its first shell reads it; record (shell, level); the unit pass reads no light
+  const bool rg = vgd_ring && !unit;
+  const int rgc = static_cast<int>(vgd_rg_state.size());
+  auto rgr = [&](const int il, const int lvl) {return (nlv > 1) ? il + lvl*rgc : il;};
+  if (rg) {
+    ScLocRingMarks();
+    ScRingSweepBegin();
+  }
   for (int pass = 0; pass < 2; ++pass) {
     const bool inw = (pass == 0);
     // (level, shell, the level's cut) in the pass's order; one level: lv -1
@@ -64,11 +75,28 @@ void RadiationVet::ScBkLocPasses(const bool unit) {
       // (a level's first shell after another's: the x1 ghost shell's light and gas)
       const bool gst = (nlv > 1 && first && qq > 0);
       if (gst) {
+        if (rg) {
+          // (the ghost shell's slot, every block's interior; the level before's last
+          // shell saved, inward, and back: ScX1Hand reads its interior there)
+          const int ig = inw ? (is + n1) : (is - 1);
+          ScRingAcquire(ig, -1, true, false);
+          vgd_rg_lv[ig] = -1;
+          const int il = is + qs[qq - 1][1];
+          if (vgd_rg_state[il] >= 0) {ScRingRelease(il, inw, rgr(il, qs[qq - 1][0]));}
+          ScRingFlush();
+        }
         if (!unit) {
           vgd_hinw = inw;
           ScX1Hand(!inw);
         }
         ScBkLocGhost(inw, unit);
+      }
+      if (rg) {   // (this shell's slot: its interior in, outward its saved band)
+        if (vgd_rg_state[i] < 0) {
+          ScRingAcquire(i, rgr(i, lv), true, !inw);
+          vgd_rg_lv[i] = (nlv > 1) ? lv : -1;
+        }
+        ScRingFlush();
       }
       ScBkLocLoad(i, unit);
       ScBkLocRead(inw, i, l, unit);
@@ -86,6 +114,13 @@ void RadiationVet::ScBkLocPasses(const bool unit) {
         vgd_bklv = lv;
       }
       ScBkLocGive(inw, i, l, unit);
+      if (rg) {   // (the shell before has been read: inward, its band saved; back)
+        const int ip = inw ? (i + 1) : (i - 1);
+        if (ip >= 0 && ip < rgc && vgd_rg_state[ip] >= 0) {
+          ScRingRelease(ip, inw && !first, rgr(ip, lv));
+        }
+        ScRingFlush();
+      }
       // (the last shell of a level before another: closed after the next one's readers)
       const bool lastl = inw ? (l == lc) : (l == n1 - 1);
       if (lastl) {pend = i, plv = lv;}
@@ -103,11 +138,17 @@ void RadiationVet::ScBkLocPasses(const bool unit) {
       vgd_hd0 = 0;
       vgd_thalo += th.seconds();
     }
+    if (rg && !qs.empty()) {   // (the pass's last shell: inward saved, and back)
+      const int il = is + qs.back()[1];
+      if (vgd_rg_state[il] >= 0) {ScRingRelease(il, inw, rgr(il, qs.back()[0]));}
+      ScRingFlush();
+    }
     vgd_bklv = plv;
     ScBkLocClose(inw, pend, unit, false);
     if (!unit && vgd_bkdiag) {ScBkLocDiag(pend, !inw);}
     vgd_bklv = -1;
   }
+  if (rg) {ScRingSweepEnd();}
   if (unit || !vgd_bkdiag) {return;}
   // ray_book_local_diag: each interior cell's balance from the closed books, out - in -
   // the remap's source, over out (in a uniform field, where S = J: round-off)

@@ -331,7 +331,9 @@ void RadiationVet::ScInit() {
     vgd_hcomp = 0;
     vgd_hx_on = false;
     vgd_ipc_on = false;
-    vgd_ring_par = false;
+    // (ray_local_ring: the band ring, its own lend / save protocol, ScSweepLoc and
+    // ScBkLocPasses; else the dense per-shell band)
+    vgd_ring_par = vgd_loc_ring;
     // (ray_book: the raw band stays, its owner table vgd_own names the cells the books'
     // lists fold, ScBkLists; without it the lists read an empty table)
     if (!cln_book) {vgd_raw = false;}
@@ -724,7 +726,10 @@ void RadiationVet::ScInit() {
               "compact lists, no band ring: the full band); name vet_gd_halo_compact "
               "= 2");
     }
-    const bool hxok = vgd_raw ? vgd_hmpi
+    // (ray_local: each pass's halo sends every band value of its shell that the pass reads,
+    // what the outward pass reads of the inward band is saved by ScLocRingMarks)
+    const bool hxok = vgd_loc ? true
+                    : vgd_raw ? vgd_hmpi
                     : vgd_csg ? (vgd_cscomp && vgd_hmpi)
                               : (vgd_hx_on && vgd_hmpi && (vgd_hcomp > 0));
     bool anyside = false;

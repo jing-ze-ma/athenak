@@ -24,6 +24,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
@@ -189,6 +190,12 @@ struct ScLocSolve {
   DvceArray1D<int> mo, lcv;
   KOKKOS_INLINE_FUNCTION
   int Lc(const int m) const {return lev ? lcv(m) : lcb;}
+  // ray_local_ring's marks (Body<true>, ScLocRingMarks): no values read or written; each
+  // band position of shell mki that a read of direction >= mkq0 takes (where the reader
+  // ScOvRd's rd would read it, outside that block's interior) set in mk, band index
+  // ((b n + q) c3 + k) c2 + j
+  Kokkos::View<uint8_t*, DevMemSpace> mk;
+  int mki = -1, mkq0 = 0;
 
   // the geometry of direction d at (m, j) in shell i (l), phi-free: the column at phi = 0
   // (the foot's phi offset is the same in every column); lc: the pass's first shell
@@ -251,6 +258,7 @@ struct ScLocSolve {
   // ray_local's read of a foot's four corners: each corner's light at the line's angle
   // (al, ps in the foot's frame), from its directions' values in shell G.iu (rr: the
   // reader's ring; tm: ray_local_mu 3's turned part); also ray_book_local's shares
+  template <bool MK = false>
   KOKKOS_INLINE_FUNCTION
   void Corners(const ScLocG &G, const bool tm, const int rr, const int m, const int i,
                const ScSt4 &st4, Real iq[4], const int ne = 4) const {
@@ -329,7 +337,17 @@ struct ScLocSolve {
       // (one read for every corner: an active corner's light from vi.d, with or without
       // ray_local_direct, else the band read rd; one instantiation of ang)
       auto fvc = [&](const int q) -> Real {
-        return act ? vi.d(be + sq*q) : rd(m, q, kk, jj, iu);
+        if constexpr (MK) {   // (ray_local_ring: mark where rd reads, outside interiors)
+          if (!act && iu == mki && q >= mkq0) {
+            rd.Reads(m, q, kk, jj, [&](const ScOvAt &a, const int qq, const Real, const Real) {
+              if (a.k >= wb && a.k < wb + nx3 && a.j >= wb && a.j < wb + nx2) {return;}
+              mk(((static_cast<int64_t>(a.b)*n + qq)*c3 + a.k)*c2 + a.j) = 1;
+            });
+          }
+          return 0.0;
+        } else {
+          return act ? vi.d(be + sq*q) : rd(m, q, kk, jj, iu);
+        }
       };
       iq[e] = ang(fvc);
     }
@@ -351,6 +369,7 @@ struct ScLocSolve {
     Run(c, si, sl);
   }
 
+  template <bool MK = false>
   KOKKOS_INLINE_FUNCTION
   void Run(const int c, const int i, const int l) const {
     // (kl, ray_local_map = k: lanes along phi, consecutive k at one (m, j, d): one
@@ -372,9 +391,11 @@ struct ScLocSolve {
       m = t/nx3;
     }
     if (lev) {m = mo(mo0 + m);}
-    Body(d, j, k, m, i, l);
+    Body<MK>(d, j, k, m, i, l);
   }
 
+  // MK (ray_local_ring's marks): the same feet and reads, marked, nothing else
+  template <bool MK = false>
   KOKKOS_INLINE_FUNCTION
   void Body(const int d, const int j, const int k, const int m, const int i,
             const int l) const {
@@ -436,8 +457,15 @@ struct ScLocSolve {
       if (j0 > c2 - 2) {j0 = c2 - 2; uj = 1.0; clp = true;}
       if (k0 < 0) {k0 = 0; uk = 0.0; clp = true;}
       if (k0 > c3 - 2) {k0 = c3 - 2; uk = 1.0; clp = true;}
-      if (clp) {Kokkos::atomic_add(&cnt(0), 1.0);}
+      if (clp && !MK) {Kokkos::atomic_add(&cnt(0), 1.0);}
       const ScSt4 st4{k0, k0 + 1, j0, j0 + 1, uj, uk};
+      if constexpr (MK) {
+        if (typ != 2) {
+          Real iq[4];
+          Corners<true>(G, tm, rr, m, i, st4, iq);
+        }
+        return 0.0;
+      }
       ScLabMemo lab;
       auto fC = [&](const int v, const int kk, const int jj, const int ii) -> Real {
         return lab(cs, dop, v, m, kk, jj, ii, nx, ny, nz);
@@ -535,8 +563,15 @@ struct ScLocSolve {
         }
       }
     }
-    vi(m,d,k,j,i) = tdk.Step(iv, ch0, dst, s0, m, d, k, j, i);
+    if constexpr (!MK) {vi(m,d,k,j,i) = tdk.Step(iv, ch0, dst, s0, m, d, k, j, i);}
   }
+};
+
+// ray_local_ring: the marks of one shell's outward readers (ScLocRingMarks)
+struct ScLocMarkK {
+  ScLocSolve s;
+  KOKKOS_INLINE_FUNCTION
+  void operator()(const int c) const {s.Run<true>(c, s.si, s.sl);}
 };
 
 }  // namespace
@@ -811,6 +846,16 @@ void RadiationVet::ScSweepLoc() {
     for (int q = 0; q < static_cast<int>(ml.size()); ++q) {mh(q) = ml[q];}
     Kokkos::deep_copy(vgd_loc_lvm, mh);
   }
+  // ray_local_ring: a shell lent a slot from its kernel until the next shell has read it,
+  // the inward pass's release saving what the outward pass reads of its band
+  // (ScLocRingMarks), the outward lend restoring it; record (shell, level)
+  const bool rg = vgd_ring;
+  const int rgc = static_cast<int>(vgd_rg_state.size());
+  auto rgr = [&](const int il, const int lvl) {return (nlv > 1) ? il + lvl*rgc : il;};
+  if (rg) {
+    ScLocRingMarks();
+    ScRingSweepBegin();
+  }
   for (int pass = 0; pass < 2; ++pass) {
     const bool inw = (pass == 0);
     // (level, shell, the level's cut) in the pass's order
@@ -832,6 +877,7 @@ void RadiationVet::ScSweepLoc() {
     for (int qq = 0; qq < static_cast<int>(qs.size()); ++qq) {
       const int lv = qs[qq][0], l = qs[qq][1], lc = qs[qq][2];
       const int i = is + l;
+      const int q = inw ? (n1 - 1 - l) : (l - lc);   // (in the level's pass)
       if (nlv > 1) {
         vgd_hlv = lv;
         // (the band exchanges of this level's blocks only, vgd_csgate: the other levels'
@@ -841,10 +887,37 @@ void RadiationVet::ScSweepLoc() {
       }
       if (nlv > 1 && qq > 0 && l == (inw ? (n1 - 1) : lc)) {
         // a level's first shell: the x1 ghost shell from the level swept before
+        if (rg) {
+          // (the ghost shell lent until the level's first shell has read it; the level
+          // before's last shell saved, inward, and back)
+          const int ig = inw ? (is + n1) : (is - 1);
+          ScRingAcquire(ig, -1, true, false);
+          vgd_rg_lv[ig] = -1;   // (ScX1Hand writes every block's interior)
+          const int il = is + qs[qq - 1][1];
+          if (vgd_rg_state[il] >= 0) {ScRingRelease(il, inw, rgr(il, qs[qq - 1][0]));}
+          ScRingFlush();
+        }
         vgd_hinw = inw;
         ScX1Hand(!inw);
       }
+      if (rg) {
+        // this shell's slot: its interior in, outward its saved band
+        if (vgd_rg_state[i] < 0) {
+          ScRingAcquire(i, rgr(i, lv), true, !inw);
+          vgd_rg_lv[i] = (nlv > 1) ? lv : -1;
+        }
+        ScRingFlush();
+      }
       ScLocShell(inw, i, l, (!inw && vgd_loc_turn) ? 1 : 0, nullptr, lv);
+      if (rg) {
+        // the shell before has been read (stream order): inward, its band saved; back
+        // to its compact slab (q 0: the x1 ghost shell, or none)
+        const int ip = inw ? (i + 1) : (i - 1);
+        if (ip >= 0 && ip < rgc && vgd_rg_state[ip] >= 0) {
+          ScRingRelease(ip, inw && q > 0, rgr(ip, lv));
+        }
+        ScRingFlush();
+      }
       Kokkos::Timer th;
       vgd_hinw = inw;
       const int ws = inw ? vgd_wsi[i] : vgd_wso[i];
@@ -857,6 +930,98 @@ void RadiationVet::ScSweepLoc() {
       vgd_hd0 = 0;
       vgd_thalo += th.seconds();
     }
+    if (rg && !qs.empty()) {   // (the pass's last shell: inward saved, and back)
+      const int il = is + qs.back()[1];
+      if (vgd_rg_state[il] >= 0) {ScRingRelease(il, inw, rgr(il, qs.back()[0]));}
+      ScRingFlush();
+    }
+  }
+  if (rg) {ScRingSweepEnd();}
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScLocRingMarks
+//! \brief ray_local_ring: per outward shell i (each x1 level), the band positions of
+//! shell i that the outward pass reads from what the inward pass left there: its own
+//! readers' reads in shell i (turned rays, ray_local_mu 3's turned parts, the inner
+//! face's cone ring), and with ray_local_halo = half where shell i's outward exchange
+//! sends only the outward directions, shell i + 1's reads of its inward directions.  Made
+//! by the outward kernel itself (ScLocSolve::Body<true>: the same feet, rings and
+//! corners, ScOvRd's own read positions; no value read or written) once per cut; the
+//! inward release of shell i saves them (vgd_rg_sk 4), its outward lend restores them
+
+void RadiationVet::ScLocRingMarks() {
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int n1 = indcs.nx1, is = indcs.is, nmb = pmy_pack->nmb_thispack;
+  const int nlv = std::max(vgd_nb1, 1), rgc = static_cast<int>(vgd_rg_state.size());
+  std::vector<int> key = vgd_lcl;
+  key.push_back(vgd_scut);
+  key.push_back(nlv);
+  if (key == vgd_rlmk_key && static_cast<int>(vgd_rlmk.size()) == rgc*nlv) {return;}
+  const int c2 = indcs.nx2 + 2*vgd_w, c3 = indcs.nx3 + 2*vgd_w, n = vgd_n;
+  const int64_t nb = static_cast<int64_t>(nmb)*n*c3*c2;
+  if (nb >= static_cast<int64_t>(INT32_MAX)) {
+    ScFatal("ray_local_ring: band index space >= 2^31 (32-bit records)");
+  }
+  Kokkos::View<uint8_t*, DevMemSpace> mk("vet_loc_rgmk", nb);
+  vgd_rlmk.assign(static_cast<size_t>(rgc)*nlv, DvceArray1D<int>());
+  vgd_rlmk_n = 0;
+  int64_t nmax = 0;
+  // (the marks of shell ii's outward readers (level lvv) in shell mi, directions >= q0)
+  auto mark = [&](const int ii, const int ll, const int lvv, const int mi, const int q0) {
+    ScLocMarkK K;
+    ScLocShell(false, ii, ll, 0, &K.s, lvv);
+    K.s.tsel = 0;
+    K.s.mk = mk;
+    K.s.mki = mi;
+    K.s.mkq0 = q0;
+    const int nml = (lvv >= 0 && vgd_nb1 > 1) ? (vgd_loc_lvo[lvv + 1] - vgd_loc_lvo[lvv])
+                                              : nmb;
+    const int nt = nml*indcs.nx3*indcs.nx2*K.s.nd;
+    if (nt > 0) {
+      Kokkos::parallel_for("vet_loc_rgmark", Kokkos::RangePolicy<>(vgd_cur, 0, nt), K);
+    }
+  };
+  using RP64 = Kokkos::RangePolicy<DevExeSpace, Kokkos::IndexType<int64_t>>;
+  for (int lv = 0; lv < nlv; ++lv) {
+    const int lvv = (nlv > 1) ? lv : -1, lc = (nlv > 1) ? vgd_lcl[lv] : vgd_scut;
+    for (int l = lc; l < n1; ++l) {
+      const int i = is + l, r = i + ((nlv > 1) ? lv*rgc : 0);
+      Kokkos::deep_copy(vgd_cur, mk, static_cast<uint8_t>(0));
+      mark(i, l, lvv, i, 0);
+      // (ray_local_halo = half: shell i's outward exchange sends 0 .. 62 only, as the
+      // passes' hf)
+      const bool hf = vgd_loc_half && !vgd_raw && !vgd_gband && (vgd_wsi[i] >= vgd_wso[i]);
+      if (hf && l + 1 < n1) {mark(i + 1, l + 1, lvv, i, 63);}
+      auto mk_ = mk;
+      int64_t tot = 0;
+      Kokkos::parallel_reduce("vet_loc_rgcnt", RP64(vgd_cur, 0, nb),
+      KOKKOS_LAMBDA(const int64_t t, int64_t &a) {a += mk_(t);}, tot);
+      DvceArray1D<int> ls("vet_loc_rglst", tot);
+      if (tot > 0) {
+        Kokkos::parallel_scan("vet_loc_rgscan", RP64(vgd_cur, 0, nb),
+        KOKKOS_LAMBDA(const int64_t t, int64_t &u, const bool fin) {
+          if (fin && mk_(t)) {ls(u) = static_cast<int>(t);}
+          u += mk_(t);
+        });
+      }
+      vgd_rlmk[r] = ls;
+      vgd_rg_sk[r] = 4;
+      vgd_rg_se[r] = r;
+      vgd_rlmk_n += tot;
+      nmax = std::max(nmax, tot);
+    }
+  }
+  Kokkos::fence();
+  vgd_rlmk_key = key;
+  if (global_variable::my_rank == 0) {
+    const double band = static_cast<double>(nmb)*n*(static_cast<double>(c3)*c2 -
+                        static_cast<double>(indcs.nx3)*indcs.nx2)*(n1 - vgd_scut);
+    std::cout << "<rad_vet> ray_local_ring (rank 0): the outward pass's reads of the "
+              << "inward band, " << vgd_rlmk_n << " values marked ("
+              << vgd_rlmk_n*(sizeof(Real) + sizeof(int))/1.0e9 << " GB with their "
+              << "lists; " << 100.0*vgd_rlmk_n/std::max(band, 1.0) << " % of the full "
+              << "band at depth w), the most in one shell " << nmax << std::endl;
   }
   vgd_csgate.clear();
 }

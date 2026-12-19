@@ -1124,6 +1124,18 @@ class RadiationVet {
   bool vgd_loc_tl = false;
   DvceArray1D<int> vgd_loc_tlst;
   int vgd_loc_tln = 0, vgd_loc_tlk = -1;
+  // ray_local_ring (read only when named, false): vet_gd_band_ring for ray_local's sweeps
+  // (ScSweepLoc, ScBkLocPasses): every shell compact, a shell lent a full-depth slot from
+  // its kernel until the next shell has read it; what the outward pass reads of a shell's
+  // band from the inward pass (its turned rays' own-shell reads; ray_local_halo = half:
+  // also the next shell's reads of its inward directions) saved at its inward release and
+  // restored at its outward lend, by the band positions marked once per cut
+  // (ScLocRingMarks: the outward kernel's own reads, no values), record r = i (+ lv c1)
+  bool vgd_loc_ring = false;
+  std::vector<DvceArray1D<int>> vgd_rlmk;   // (r): the marked band positions (Rec kind 1)
+  std::vector<int> vgd_rlmk_key;            // (the cut of the marks)
+  int64_t vgd_rlmk_n = 0;                   // (their total)
+  void ScLocRingMarks();
   void ScLocSet(std::vector<double> &d) const;
   void ScSweepLoc();
   // several MeshBlocks along x1: the blocks of each x1 level, vgd_loc_lvm[vgd_loc_lvo[lv]
@@ -1370,7 +1382,8 @@ class RadiationVet {
   std::vector<int> vgd_rg_state;      // (i): -1 compact, else slot
   std::vector<int> vgd_rg_sown;       // (s): shell holding slot s, -1 free
   std::vector<int64_t> vgd_rg_so, vgd_rg_sn;   // (i): save store offset, count/array
-  std::vector<int> vgd_rg_sk;         // (i): save kind: 1 exact list, 2 dense band, 3 raw
+  std::vector<int> vgd_rg_sk;         // (i): save kind: 1 exact list, 2 dense band, 3 raw,
+                                      // 4 ray_local_ring's marks vgd_rlmk[i]
   std::vector<int> vgd_rg_se;         // (i): exact list record (3: the raw key)
   std::vector<int> vgd_rg_lv;         // (i): x1 level swept in the slot (-1: one level)
   // vgd_raw: band positions each raw exchange writes, keyed as vgd_gbcf (ScRawRec)
