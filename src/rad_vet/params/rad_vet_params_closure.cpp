@@ -239,6 +239,11 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       }
       // ray_book_local_cshare (false): the plain rays' foot corners made once per (row,
       // direction, phi column) and shared by the two readers whose stencils hold them
+      // ray_book_local_fuse (false): a shell's readers give their light in their own
+      // launch (Give after Read in each thread; it books the reader's own shell only)
+      if (pin->DoesParameterExist("rad_vet","ray_book_local_fuse")) {
+        vgd_bkfu = pin->GetBoolean("rad_vet","ray_book_local_fuse");
+      }
       if (pin->DoesParameterExist("rad_vet","ray_book_local_cshare")) {
         vgd_bkcs = pin->GetBoolean("rad_vet","ray_book_local_cshare");
       }

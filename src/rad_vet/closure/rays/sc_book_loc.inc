@@ -558,6 +558,18 @@ struct ScBkLocG {
   }
 };
 
+// ray_book_local_fuse: a reader's read and give in one thread (the give reads only the
+// reader's own new light and books only its own shell)
+struct ScBkLocRG {
+  ScBkLocR r;
+  ScBkLocG g;
+  KOKKOS_INLINE_FUNCTION
+  void operator()(const int c) const {
+    r(c);
+    g(c);
+  }
+};
+
 }  // namespace
 
 //----------------------------------------------------------------------------------------
@@ -1023,6 +1035,13 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
       return;
     }
   }
+  if (vgd_bkfu && !unit) {   // (ray_book_local_fuse: each reader gives after its read)
+    ScBkLocRG F;
+    F.r = R;
+    ScBkLocGiveSet(inw, i, l, unit, &F.g);
+    BkLFor("vet_bkl_rg", vgd_cur, nt, vgd_bklb, F);
+    return;
+  }
   BkLFor("vet_bkl_read", vgd_cur, nt, vgd_bklb, R);
 }
 
@@ -1031,13 +1050,25 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
 //! \brief shell i's light of this pass given to its readers (ScBkLocG)
 
 void RadiationVet::ScBkLocGive(const bool inw, const int i, const int l, const bool unit) {
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const bool last = inw ? (l == vgd_scut) : (l == indcs.nx1 - 1);
+  if (unit && !last) {return;}
+  if (vgd_bkfu && !unit) {return;}   // (ray_book_local_fuse: given in ScBkLocRead)
+  ScBkLocG G;
+  ScBkLocGiveSet(inw, i, l, unit, &G);
+  const int nt = pmy_pack->nmb_thispack*indcs.nx3*indcs.nx2*G.s.nd;
+  BkLFor("vet_bkl_give", vgd_cur, nt, vgd_bklb, G);
+}
+
+//! ScBkLocGiveSet: the give's functor (ScBkLocG) of shell i into g
+void RadiationVet::ScBkLocGiveSet(const bool inw, const int i, const int l,
+                                  const bool unit, void *gv) {
   ScBkSph &B = *vgd_bks;
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, wb = vgd_w;
   const int c2 = indcs.nx2 + 2*wb, nc = (indcs.nx3 + 2*wb)*c2;
   const bool last = inw ? (l == vgd_scut) : (l == indcs.nx1 - 1);
-  if (unit && !last) {return;}
-  ScBkLocG G;
+  ScBkLocG &G = *static_cast<ScBkLocG *>(gv);
   ScLocShell(inw, i, l, 0, &G.s);
   G.s.tsel = 0;
   G.add = B.add;
@@ -1055,8 +1086,6 @@ void RadiationVet::ScBkLocGive(const bool inw, const int i, const int l, const b
   G.vdf = vgd_bkvdf;
   G.dirs.me = vgd_bkme;
   G.dirs.off = vgd_bkoff;
-  const int nt = nmb*indcs.nx3*indcs.nx2*G.s.nd;
-  BkLFor("vet_bkl_give", vgd_cur, nt, vgd_bklb, G);
 }
 
 //----------------------------------------------------------------------------------------

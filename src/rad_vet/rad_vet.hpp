@@ -1121,6 +1121,7 @@ class RadiationVet {
   // ray_book_local (read only when named, false; with ray_local and ray_book): the books
   // in the local frame (rays/sc_book_loc.inc; the passes rays/sc_book_loc_drv.inc)
   bool vgd_bkloc = false;
+  bool vgd_bkfu = false;     // ray_book_local_fuse: the readers give in the same launch
   bool vgd_bkcs = false;     // ray_book_local_cshare: the foot corners once per column
   DvceArray1D<Real> vgd_bkcv;   // (its values: m, j, d of the pass, column, 2)
   bool vgd_bkway = true;     // ray_book_local_way: a share's way from its corner to the foot
@@ -1161,6 +1162,7 @@ class RadiationVet {
   void ScBkLocBegin();
   void ScBkLocRead(const bool inw, const int i, const int l, const bool unit);
   void ScBkLocGive(const bool inw, const int i, const int l, const bool unit);
+  void ScBkLocGiveSet(const bool inw, const int i, const int l, const bool unit, void *g);
   void ScBkLocLoad(const int i, const bool unit);
   void ScBkLocClose(const bool inw, const int i, const bool unit, const bool post);
   // ray_book_local_diag (read only when named, false): per shell, the remap's source BKS_S
