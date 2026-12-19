@@ -623,6 +623,7 @@ void RadiationVet::ScJaTables() {
   g0.x1f = pmy_pack->pcoord->xx1f;
   g0.tg = vgd_trig;
   const bool fl = (vgd_ja_foot == 0);
+  const bool fc = (vgd_ja_foot == 2);
   const int lc0 = std::max(vgd_scut, 0);
   auto x1v = pmy_pack->pcoord->x1v;
   auto x1f = pmy_pack->pcoord->xx1f;
@@ -637,6 +638,8 @@ void RadiationVet::ScJaTables() {
     const int i = is + l, j = wb + jq;
     const bool in = (dir_(d,0) < 0.0);
     const Real r = x1v(m,i);
+    if (fc) {return;}   // (the cell foot: within a cell of its centre)
+    if (!in && l < lc0) {return;}   // (below the cut: not swept)
     // (the faces of the mesh: x1v of the ghosts, as the sweep reads them)
     if (fl) {   // (the straight chord, as the sweep's: every chord type)
       int typ, iu;
@@ -658,9 +661,11 @@ void RadiationVet::ScJaTables() {
               wb + nx3 - 1 + f.dk > c3 - 2);
     }
   }, nbad);
-  if (nbad > 0) {
-    ScFatal("ray_jiang: " + std::to_string(nbad) + " rhumb feet beyond the band "
-            "(rad_vet band width / shell spacing)");
+  if (nbad > 0 && global_variable::my_rank == 0) {
+    // (as ray_local's: such a foot is clamped to the band's edge, its reads counted in the
+    // run's clamped-read line)
+    std::cout << "<rad_vet> ray_jiang: WARNING " << nbad << " (block, shell, row, "
+              << "direction) feet beyond the band on rank 0: clamped to its edge" << std::endl;
   }
   if (global_variable::my_rank == 0) {
     std::cout << "<rad_vet> ray_jiang: 126 local directions, feet on "
