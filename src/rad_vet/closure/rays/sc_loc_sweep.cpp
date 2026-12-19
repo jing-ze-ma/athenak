@@ -154,6 +154,7 @@ struct ScLocSolve {
   DvceArray2D<Real> mfv;   // (ray_local_mu 3: (i, ring) the cell's share imaged in the foot,
                            // its turned part's centre mu (1: none))
   Kokkos::Array<Real, ScLocGrid::kR> mc;
+  Kokkos::Array<Real, ScLocGrid::kR + 1> me;   // (the rings' mu cells' edges, from mu = 1)
   bool kl = false;        // ray_local_map = k
   bool dr = false;        // ray_local_direct
   bool ve = false;        // ray_local_edge: the corner rule only in shells with an edge
@@ -371,6 +372,32 @@ struct ScLocSolve {
         GeomV(inw, i, l, lcb, m, j, mr, mtd*sn, mpd*sn, g2);
         if (g2.typ == 3) {iv = fv0*iv + (1.0 - fv0)*ray(g2, true);}
       }
+      // (ray_local_mu >= 1, the first outward shell on an inner face: the ring whose mu cell
+      // holds the face's cone edge mu_c takes the face's light over the lit part of its
+      // cell (mu > mu_c) and the turned light over the rest, each by its share of |mu| dmu,
+      // each along its own line at the part's centre mu)
+      if (mf > 0 && !inw && l == lcb && (typ == 2 || typ == 3)) {
+        const Real rc = x1f(m,i)/x1v(m,i);
+        const Real muc = sqrt(fmax(1.0 - rc*rc, 0.0));
+        const Real ea = me[rr+1], eb = me[rr];
+        if (rr < ScLocGrid::kIn && ea < muc && muc < eb) {
+          auto F = [](const Real x) {return 0.5*x*fabs(x);};
+          auto Gm = [](const Real x) {return x*x*fabs(x)/3.0;};
+          const Real fl = (F(eb) - F(muc))/(F(eb) - F(ea));
+          const Real ml = (Gm(eb) - Gm(muc))/(F(eb) - F(muc));
+          const Real mt0 = (Gm(muc) - Gm(ea))/(F(muc) - F(ea));
+          const Real mtd = dir(d,1), mpd = dir(d,2);
+          const Real sr = sqrt(fmax(mtd*mtd + mpd*mpd, 1.0e-300));
+          ScLocG gl, gt;
+          Real sn = sqrt(fmax(1.0 - ml*ml, 0.0))/sr;
+          GeomV(inw, i, l, lcb, m, j, ml, mtd*sn, mpd*sn, gl);
+          sn = sqrt(fmax(1.0 - mt0*mt0, 0.0))/sr;
+          GeomV(inw, i, l, lcb, m, j, mt0, mtd*sn, mpd*sn, gt);
+          if (gl.typ == 2 && gt.typ == 3) {
+            iv = fl*ray(gl, false) + (1.0 - fl)*ray(gt, false);
+          }
+        }
+      }
     }
     vi(m,d,k,j,i) = tdk.Step(iv, ch0, dst, s0, m, d, k, j, i);
   }
@@ -436,6 +463,7 @@ void RadiationVet::ScLocMuTable() {
   std::vector<double> e(kR + 1, 1.0);
   for (int r = 0; r < kR; ++r) {e[r+1] = e[r] - w[kR - 1 - r];}
   e[kR] = -1.0;
+  vgd_loc_e = e;
   auto x1v = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmy_pack->pcoord->x1v);
   auto F = [](const double a) {return 0.5*a*std::fabs(a);};   // (int |mu| dmu)
   auto G = [](const double a) {return a*a*std::fabs(a)/3.0;};   // (int |mu| mu dmu)
@@ -649,6 +677,7 @@ void RadiationVet::ScLocShell(const bool inw, const int i, const int l) {
   if (s.mf > 0) {
     ScLocMuTable();
     for (int q = 0; q < ScLocGrid::kR; ++q) {s.mc[q] = vgd_loc_c[q];}
+    for (int q = 0; q <= ScLocGrid::kR; ++q) {s.me[q] = vgd_loc_e[q];}
   }
   s.mwt = vgd_loc_mt;
   s.mw1 = vgd_loc_m1;
