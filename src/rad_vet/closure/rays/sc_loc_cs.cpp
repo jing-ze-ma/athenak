@@ -22,6 +22,7 @@
 #include <math.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -64,8 +65,8 @@ ScLocGrid CsLocGrid(const int ord, const std::vector<double> &d) {
 // one shell's readers of the pass: c -> (m, k, j, d0 + dd)
 struct ScLocCsSolve {
   bool inw, emi, tbh, dop;
-  int wk;
-  int i, l, lcb, n1, is, ie, wb, nx2, nx3, c2, c3, n, d0, nd, spe, bko, bjo, nc;
+  int wk, lv;
+  int i, l, n1, is, ie, wb, nx2, nx3, c2, c3, n, d0, nd, spe, bko, bjo, nc;
   Real iemit, itop;
   ScLocGrid g;
   decltype(RadiationVet::vgd_dir) dir;
@@ -80,6 +81,7 @@ struct ScLocCsSolve {
   decltype(RadiationVet::vray_bf) bv;
   decltype(RadiationVet::vray_cnt) cnt;
   decltype(RadiationVet::vgd_x1f) xf;
+  decltype(RadiationVet::vgd_lcv) lcv;
   RadiationVet::ScIView vi;
   RadiationVet::ScTdK tdk;
 
@@ -91,6 +93,8 @@ struct ScLocCsSolve {
     t /= nx2;
     const int k = wb + t % nx3;
     const int m = t/nx3;
+    if ((xf(m) >> 3) != lv) {return;}   // (several MeshBlocks along x1: this level's)
+    const int lcb = lcv(m);   // (the block's first swept shell, ScCutSet)
     const Real mu = dir(d,0);
     const Real rh[3] = {cr(m,k,j,0), cr(m,k,j,1), cr(m,k,j,2)};
     Real ec[3][3];
@@ -230,13 +234,11 @@ void RadiationVet::ScCsSweepLoc() {
   const int n = vgd_n;
   if (n != 126) {ScCsFatal("ray_local: the set is not its own 126 directions");}
   vgd_hsweep += 1;
-  vgd_hlv = 0;
   ScLocCsSolve s;
   s.emi = VetBcEmit() && (vray_icut == 0) && ibc_x1min != VET_IBC_REFLECT;
   s.tbh = (ibc_x1max == VET_IBC_MARSHAK) && (iebath_x1max != 0.0);
   s.dop = cln_feedback && vray_bf.extent_int(0) > 0;
   s.wk = (vgd_loc_wk >= 2) ? vgd_loc_wk : (cln_walk ? 1 : 0);
-  s.lcb = lcut;
   s.n1 = n1;
   s.is = is;
   s.ie = indcs.ie;
@@ -267,15 +269,30 @@ void RadiationVet::ScCsSweepLoc() {
   s.bv = vray_bf;
   s.cnt = vray_cnt;
   s.xf = vgd_x1f;
+  s.lcv = vgd_lcv;
   s.vi = vgd_i;
   s.tdk = ScTd();
+  // several MeshBlocks along x1 (no layer_f): the levels in turn, as ScCsSweep, each
+  // from its own cut; a level's first shell reads the x1 ghost shell (ScX1Hand)
+  const int nst = vgd_nb1;
   for (int pass = 0; pass < 2; ++pass) {
     const bool inw = (pass == 0);
     s.inw = inw;
     s.d0 = inw ? 63 : 0;   // (outward 0 .. 62, inward 63 .. 125)
-    for (int q = 0; q < n1 - lcut; ++q) {
-      const int l = inw ? (n1 - 1 - q) : (lcut + q);
+    std::vector<std::array<int, 3>> qs;   // (level, shell, the level's cut)
+    for (int t = 0; t < nst; ++t) {
+      const int lv = inw ? (nst - 1 - t) : t, lc = (nst > 1) ? vgd_lcl[lv] : lcut;
+      for (int q = 0; q < n1 - lc; ++q) {
+        qs.push_back({lv, inw ? (n1 - 1 - q) : (lc + q), lc});
+      }
+    }
+    for (int qq = 0; qq < static_cast<int>(qs.size()); ++qq) {
+      const int lv = qs[qq][0], l = qs[qq][1];
+      const int q = inw ? (n1 - 1 - l) : (l - qs[qq][2]);
+      vgd_hlv = lv;
+      if (nst > 1 && q == 0 && qq > 0) {ScX1Hand(!inw);}
       const int i = is + l;
+      s.lv = lv;
       s.i = i;
       s.l = l;
       Kokkos::parallel_for("vet_loc_cs_shell", Kokkos::RangePolicy<>(DevExeSpace(), 0,

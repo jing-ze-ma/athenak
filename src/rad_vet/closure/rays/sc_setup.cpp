@@ -308,7 +308,7 @@ void RadiationVet::ScInit() {
       bad += " spherical polar with uniform theta, no poles, or the cubed sphere;";
     }
     if (!vgd_csg && (vgd_thmir || vgd_thvac)) {bad += " periodic theta walls;";}
-    if (vgd_nb1 > 1) {bad += " one MeshBlock along x1;";}
+    if (vgd_nb1 > 1 && !vgd_csg) {bad += " one MeshBlock along x1;";}
     if (ScRotOn()) {bad += " a fixed set (no vet_gd_rotate_dt);";}
     if (ibc_x1min == VET_IBC_REFLECT || ibc_x1max == VET_IBC_REFLECT) {
       bad += " no reflecting x1 face;";
