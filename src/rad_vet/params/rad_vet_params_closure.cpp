@@ -172,6 +172,18 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     if (vgd_on && pin->DoesParameterExist("rad_vet","ray_local")) {
       vgd_loc = pin->GetBoolean("rad_vet","ray_local");
     }
+    // ray_jiang_lean (read only when named, false; rays/sc_jlx.hpp): Jiang's ray on today's
+    // sweep (ScSweepSp, vet_foot_shell, its band, halo and closure): the 126 GLL directions
+    // held at their local index, the foot at the same index d, the explicit angular term at
+    // the foot (ray_jiang_ang = exp's); without ray_local
+    if (vgd_on && pin->DoesParameterExist("rad_vet","ray_jiang_lean")) {
+      vgd_jlx = pin->GetBoolean("rad_vet","ray_jiang_lean");
+      if (vgd_jlx && vgd_loc) {
+        std::cout << "### FATAL ERROR <rad_vet> ray_jiang_lean replaces ray_local: not both"
+                  << std::endl;
+        std::exit(EXIT_FAILURE);
+      }
+    }
     // ray_local_jout (read only when named, false; output only): the rays' raw J, K, H
     // into vet_cell, as the Cartesian slab's, for the vet_vsc output (local or not)
     if (vgd_on && pin->DoesParameterExist("rad_vet","ray_local_jout")) {
@@ -373,13 +385,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       // ray_local's kernels, unchanged
       if (pin->DoesParameterExist("rad_vet","ray_jiang")) {
         vgd_ja = pin->GetBoolean("rad_vet","ray_jiang");
-      }
-      // ray_jiang_lean (read only when named, false; rays/sc_jlx.hpp): Jiang's ray on today's
-      // sweep (ScSweepSp, vet_foot_shell, its band, halo and closure): the 126 GLL directions
-      // held at their local index, the foot at the same index d, the explicit angular term at
-      // the foot (ray_jiang_ang = exp's); without ray_local
-      if (pin->DoesParameterExist("rad_vet","ray_jiang_lean")) {
-        vgd_jlx = pin->GetBoolean("rad_vet","ray_jiang_lean");
       }
       // ray_jiang_lin (read only when named, true): the cell's angular gain taken linear
       // along the path, from its value at the foot (the same neighbours read at d's foot)
