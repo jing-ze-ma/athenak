@@ -215,7 +215,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       }
       if (pm->use_polar_boundary) {bad += " no poles (use_polar_boundary);";}
       if (vgd_loc_ord != 1 && vgd_loc_ord != 2) {bad += " ray_local_order 1 or 2;";}
-      if (vgd_loc_mu < 0 || vgd_loc_mu > 2) {bad += " ray_local_mu 0, 1 or 2;";}
+      if (vgd_loc_mu < 0 || vgd_loc_mu > 3) {bad += " ray_local_mu 0 .. 3;";}
       if (vgd_loc_wk != 0 && (vgd_loc_wk < 2 || vgd_loc_wk > 4)) {bad += " ray_local_chord 0, 2, 3 or 4;";}
       for (const char *k : {"vet_gd_gl_nmu", "vet_gd_geo", "vet_gd_theta_wall"}) {
         if (pin->DoesParameterExist("rad_vet", k)) {
