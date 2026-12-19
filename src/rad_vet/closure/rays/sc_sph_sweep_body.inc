@@ -30,7 +30,7 @@
 #endif
         // several MeshBlocks in x1: first shell / top face of the innermost / outermost
         const int lcb = lcv_(m);
-        const Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2);
+        Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2);
 #if VET_VGD_SWEEP_SLAB
         const Real mr = nx;   // slab: r_hat = x1_hat
 #else
@@ -43,7 +43,11 @@
         // sin / cos of the cell's (theta, phi), from the per-cell table
         const Real st = tg_(m,k-ks,j-js,0), ct = tg_(m,k-ks,j-js,1);
         const Real sp = tg_(m,k-ks,j-js,2), cp = tg_(m,k-ks,j-js,3);
-        const Real mr = nx*st*cp + ny*st*sp + nz*ct;
+        // ray_jiang_lean: d is a LOCAL index (dir_ = (mu, mu_theta, mu_phi)); the pass by
+        // mu's sign, the line's Cartesian n the cell's (ScJlx::N): chords, foot point, top,
+        // theta cone and Gamma below all read this n
+        const Real mr = jx_.on ? dir_(d,0) : (nx*st*cp + ny*st*sp + nz*ct);
+        if (jx_.on) {jx_.N(m, k, j, d, nx, ny, nz);}
 #endif
         if (inw != ScInward(mr)) {return false;}
         bool dfd = false;
@@ -221,6 +225,17 @@
                          : (j + sj_) + (thu - th)/lg_.Dx2(mbsize, m);
               fkg = (k + sk_) + dph/lg_.Dx3(mbsize, m);
             }
+            // ray_jiang_lean: Jiang's explicit angular mix at the foot (ScJlx::Mix, At),
+            // the same factors as vet_foot_shell's (ScOvRay: ir = Lr/ds of the chord, cot
+            // of the reader's cell); a turned ray (typ 3) reads the mirrors, no mu term
+            const bool jtr = (typ == 3);
+            Real jCc = 0.0, jsc = 1.0, jir = 0.0, jcot = 0.0;
+            if (jx_.on && typ != 2) {
+              jcot = ct/st;
+              const Real muf = (nx*xu + ny*yu + nz*zu)/ru;
+              jir = ScJlx::ChordLr(r, mr, cx1v(m,iu), muf)/fmax(ds, 1.0e-300);
+              jx_.Mix(d, jir, jcot, ds, jtr, jCc, jsc);
+            }
 #endif
             const Real fj = fjg - sj_, fk = fkg - sk_;
             int j0 = static_cast<int>(floor(fjg)) - sj_;
@@ -269,8 +284,22 @@
             // active stencil cells straight from shell iu's slab (the element rd reads)
             int uc3;
             const int64_t ub = vix.Base(m, iu, uc3);
+#if !VET_VGD_SWEEP_SLAB
+            // ray_jiang_lean: a corner's mixed light (1 - Cc) I_d + sc ds Gain from that
+            // cell's other indices (active: the slab, band: rdq)
+            auto fJ = [&](const int kk, const int jj) -> Real {
+              const bool aq = (kk >= wb && kk < wb + nx3b && jj >= wb && jj < wb + nx2b);
+              return jx_.At(d, jir, jcot, ds, jtr, jCc, jsc, [&](const int q) -> Real {
+                return aq ? vix.d(ub + q + static_cast<int64_t>(vix.n)*(kk + uc3*jj))
+                          : rdq(kk,jj,iu,q);
+              });
+            };
+#endif
 #if VET_VGD_SWEEP_SLAB || VET_VGD_SHELL_PREFETCH != 1
             auto fIu = [&](const int kk, const int jj) -> Real {
+#if !VET_VGD_SWEEP_SLAB
+              if (jx_.on) {return fJ(kk, jj);}
+#endif
               if (kk >= wb && kk < wb + nx3b && jj >= wb && jj < wb + nx2b) {
                 return vix.d(ub + d + static_cast<int64_t>(vix.n)*(kk + uc3*jj));
               }
@@ -374,7 +403,14 @@
               const Real mu = nx*ux + ny*uy + nz*uz;
               int dm = 0;
               Real best = -2.0;
-              for (int q = 0; q < n; ++q) {   // nearest inward one, as the ratio
+#if !VET_VGD_SWEEP_SLAB
+              // (ray_jiang_lean: the local mirror, mu -> -mu at the same psi)
+              const bool jm = jx_.on;
+              if (jm) {dm = jx_.Mir(d);}
+#else
+              constexpr bool jm = false;
+#endif
+              for (int q = 0; q < n && !jm; ++q) {   // nearest inward one, as the ratio
                 const Real c = dir_(q,0)*(nx - 2.0*mu*ux) + dir_(q,1)*(ny - 2.0*mu*uy) +
                                dir_(q,2)*(nz - 2.0*mu*uz);
                 const Real mq = dir_(q,0)*ux + dir_(q,1)*uy + dir_(q,2)*uz;
@@ -417,6 +453,14 @@
               // a uniform grid; the slab's n.r_hat is the same everywhere), so the
               // tests below would give exactly these values
               bool sure = false;
+#if !VET_VGD_SWEEP_SLAB
+              // ray_jiang_lean: every corner's index d (typ 3: its mirror) is on the read
+              // pass by construction (the branch is the local mu)
+              if (jx_.on) {
+                sure = true;
+                for (int q = 0; q < 4; ++q) {ok[q] = true;}
+              } else
+#endif
               if (!sth_ && !pol_ && k0 >= wb && k1 < wb + nx3b && j0 >= wb &&
                   j1 < wb + nx2b) {
                 const Real mo = mr_.a(m,k - wb,j - wb,d);
@@ -482,10 +526,10 @@
                 if (!crn) {return;}
 #endif
                 if (!(all || (ok[q] && st4.W(q) > 0.0))) {return;}
-                if (kk >= wb && kk < wb + nx3b && jj >= wb && jj < wb + nx2b) {
+                if (!jx_.on && kk >= wb && kk < wb + nx3b && jj >= wb && jj < wb + nx2b) {
                   v = vix.d(ub + d + static_cast<int64_t>(vix.n)*(kk + uc3*jj));
                 } else {
-                  qb |= 1 << q;
+                  qb |= 1 << q;   // (ray_jiang_lean: every corner mixed, fJ)
                 }
               };
               pre(0, iq0);
@@ -495,7 +539,7 @@
 #pragma unroll 1
               for (int q = 0; q < 4; ++q) {
                 if (!((qb >> q) & 1)) {continue;}
-                const Real v = rd(st4.K(q), st4.J(q), iu);
+                const Real v = jx_.on ? fJ(st4.K(q), st4.J(q)) : rd(st4.K(q), st4.J(q), iu);
                 if (q == 0) {iq0 = v;} else if (q == 1) {iq1 = v;}
                 else if (q == 2) {iq2 = v;} else {iq3 = v;}
               }

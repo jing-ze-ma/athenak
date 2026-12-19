@@ -172,6 +172,11 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     });
   }
   auto tg_ = vgd_trig;
+#if !VET_VGD_SWEEP_SLAB
+  // ray_jiang_lean: the general kernel's local-index helper (rays/sc_jlx.hpp; off without
+  // the key), made after vgd_trig
+  const ScJlx jx_ = ScJlxMake(this);
+#endif
   // the overlap foot (the slab: PLM corners)
   const bool ovt_ = !VET_VGD_SWEEP_SLAB;
   if (ovt_) {ScOvTable();}

@@ -44,6 +44,7 @@
 #include "rad_vet/closure/rays/sc_halo.hpp"
 #include "rad_vet/closure/rays/sc_overlap.hpp"
 #include "rad_vet/closure/rays/sc_cs.hpp"
+#include "rad_vet/closure/rays/sc_jlx.hpp"
 
 namespace radvet {
 
