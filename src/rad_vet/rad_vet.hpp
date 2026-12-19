@@ -1161,6 +1161,7 @@ class RadiationVet {
   // the chain's start); per direction the next ring toward mu = -1's overlapping psi cells
   // (oi, ow; -1 unused).  Loss per length A_d = amu/r + g |cot theta|/r
   bool vgd_ja = false;
+  bool vgd_jlx = false;   // ray_jiang_lean: Jiang's ray on today's sweep (rays/sc_jlx.hpp)
   Real vgd_ja_cmu = 2.0;    // ray_jiang_cell_mu: foot = cell rings with |mu| >= it take the line foot
   int vgd_ja_lb = 0;        // ray_jiang_lb: pass A's CUDA launch bound, 0 none, 1, 2
   int vgd_ja_foot = 0;      // ray_jiang_foot: 0 line (the straight chord), 1 rhumb, 2 cell

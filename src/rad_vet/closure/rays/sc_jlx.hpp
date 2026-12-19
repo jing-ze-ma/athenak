@@ -1,0 +1,82 @@
+#ifndef RAD_VET_CLOSURE_RAYS_SC_JLX_HPP_
+#define RAD_VET_CLOSURE_RAYS_SC_JLX_HPP_
+//========================================================================================
+// AthenaK astrophysical fluid dynamics code
+// Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
+// Licensed under the 3-clause BSD License (the "LICENSE")
+//========================================================================================
+//! \file sc_jlx.hpp
+//! \brief rad_vet/ray_jiang_lean: Jiang's ray on today's sweep.  vgd_dir holds the 126 GLL
+//! directions' LOCAL components (mu, mu_theta, mu_phi, w) in each cell's (e_r, e_theta,
+//! e_phi) (ScLocSet); a reader's Cartesian n is its cell's (N); the foot reads the same
+//! index d (a turned ray, typ 3: the mirror Mir(d), mu -> -mu, final after the inward
+//! pass); the cell's curvature is Jiang's (2021) first-order upwind angular flux, taken
+//! explicitly at the foot (ray_jiang_ang = exp's, rays/sc_ja_sweep.cpp):
+//!   I_foot' = (1 - Cc) I_d,foot + sc ds Gain(neighbours at the foot),
+//!   C = Loss ds (path factor ir = Lr/ds, ChordLr), Cc = min(C, 1), sc = 1/C where C > 1.
+//! One device helper shared by the plain-shell kernel (vet_foot_shell) and the general
+//! kernel (sc_sph_sweep_body.inc), so both see the same arithmetic.
+
+#include <cmath>
+
+#include "athena.hpp"
+#include "rad_vet/closure/rays/sc_local.hpp"
+#include "rad_vet/closure/rays/sc_jang.hpp"
+
+namespace radvet {
+
+struct ScJlx {
+  bool on = false;
+  int wb = 0;
+  ScJaRec rec;                 // (ScJaTables: amu, g, ow, up, oi)
+  DvceArray1D<int> rg, mi;     // (d): its ring; its mirror (ring 15 - r, the same node)
+  DvceArray2D<Real> dir;       // (vgd_dir: local mu, mt, mp, w)
+  DvceArray4D<Real> tg;        // (vgd_trig (m, k - wb, j - wb, {st, ct, sp, cp}))
+
+  // a reader's Cartesian direction at band cell (m, k, j)
+  KOKKOS_INLINE_FUNCTION
+  void N(const int m, const int k, const int j, const int d, Real &nx, Real &ny,
+         Real &nz) const {
+    ScLocCart(dir(d,0), dir(d,1), dir(d,2), tg(m,k-wb,j-wb,0), tg(m,k-wb,j-wb,1),
+              tg(m,k-wb,j-wb,2), tg(m,k-wb,j-wb,3), nx, ny, nz);
+  }
+  KOKKOS_INLINE_FUNCTION bool In(const int d) const {return dir(d,0) < 0.0;}
+  KOKKOS_INLINE_FUNCTION int Mir(const int d) const {return mi(d);}
+
+  // int ds/r over the straight chord from the foot (radius rf, the line's mu there muf)
+  // to the cell (r, mu), without the radial ray's cancellation (ScJaSolve::ChordLr)
+  KOKKOS_INLINE_FUNCTION
+  static Real ChordLr(const Real r, const Real mu, const Real rf, const Real muf) {
+    return (mu < 0.0) ? log((rf - rf*muf)/(r - r*mu)) : log((r + r*mu)/(rf + rf*muf));
+  }
+
+  // the foot's mix factors of reader d: path factor ir (Lr/ds), cot theta of the reader's
+  // cell, chord ds, trn (typ 3: no mu term, mirrors read)
+  KOKKOS_INLINE_FUNCTION
+  void Mix(const int d, const Real ir, const Real cot, const Real ds, const bool trn,
+           Real &Cc, Real &sc) const {
+    const Real Cx = rec.Loss(d, rg(d), ir, cot, !trn)*ds;
+    Cc = fmin(Cx, 1.0);
+    sc = (Cx > 1.0) ? 1.0/Cx : 1.0;
+  }
+
+  // the mixed foot light at one place from that place's values fq(q) (q: the index read,
+  // the mirror already taken for a turned ray): (1 - Cc) I_d + sc ds Gain
+  template <class FQ>
+  KOKKOS_INLINE_FUNCTION
+  Real At(const int d, const Real ir, const Real cot, const Real ds, const bool trn,
+          const Real Cc, const Real sc, const FQ &fq) const {
+    const int dr = trn ? mi(d) : d;
+    return (1.0 - Cc)*fq(dr) + sc*ds*rec.Gain(d, rg(d), ir, cot,
+        [&](const int q) -> Real {return fq(trn ? mi(q) : q);}, !trn);
+  }
+};
+
+class RadiationVet;
+// the helper of a run with ray_jiang_lean (off without it); makes ScJaTables once
+// (rays/sc_ja_sweep.cpp)
+ScJlx ScJlxMake(RadiationVet *pr);
+
+}  // namespace radvet
+
+#endif  // RAD_VET_CLOSURE_RAYS_SC_JLX_HPP_

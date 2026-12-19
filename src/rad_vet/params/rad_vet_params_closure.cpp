@@ -374,6 +374,13 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       if (pin->DoesParameterExist("rad_vet","ray_jiang")) {
         vgd_ja = pin->GetBoolean("rad_vet","ray_jiang");
       }
+      // ray_jiang_lean (read only when named, false; rays/sc_jlx.hpp): Jiang's ray on today's
+      // sweep (ScSweepSp, vet_foot_shell, its band, halo and closure): the 126 GLL directions
+      // held at their local index, the foot at the same index d, the explicit angular term at
+      // the foot (ray_jiang_ang = exp's); without ray_local
+      if (pin->DoesParameterExist("rad_vet","ray_jiang_lean")) {
+        vgd_jlx = pin->GetBoolean("rad_vet","ray_jiang_lean");
+      }
       // ray_jiang_lin (read only when named, true): the cell's angular gain taken linear
       // along the path, from its value at the foot (the same neighbours read at d's foot)
       // to the reader's (false: held at the reader's value)

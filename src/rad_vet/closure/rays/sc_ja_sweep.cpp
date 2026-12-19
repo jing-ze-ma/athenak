@@ -38,6 +38,7 @@
 #include "rad_vet/closure/rays/sc_overlap.hpp"
 #include "rad_vet/closure/rays/sc_local.hpp"
 #include "rad_vet/closure/rays/sc_jang.hpp"
+#include "rad_vet/closure/rays/sc_jlx.hpp"
 
 namespace radvet {
 
@@ -688,6 +689,25 @@ void ScJaLaunch(const char *nm, const DevExeSpace &ex, const int nt, const ScJaS
   Kokkos::parallel_for(nm, ScLight(ex, 0, nt), ScJaRun<FT, XP, LIN>{s});
 }
 }  // namespace
+
+//----------------------------------------------------------------------------------------
+//! \fn ScJlx ScJlxMake
+//! \brief ray_jiang_lean's device helper (rays/sc_jlx.hpp)
+
+ScJlx ScJlxMake(RadiationVet *pr) {
+  ScJlx x;
+  if (!pr->vgd_jlx) {return x;}
+  pr->ScJaTables();
+  x.on = true;
+  x.wb = pr->vgd_w;
+  x.rec = ScJaRec{1, pr->vgd_ja_amu, pr->vgd_ja_g, pr->vgd_ja_ow, pr->vgd_ja_up,
+                  pr->vgd_ja_oi};
+  x.rg = pr->vgd_ja_rg;
+  x.mi = pr->vgd_ja_mi;
+  x.dir = pr->vgd_dir;
+  x.tg = pr->vgd_trig;
+  return x;
+}
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScJaLagSave
