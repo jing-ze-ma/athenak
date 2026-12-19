@@ -90,6 +90,7 @@ struct ScJaB {
 //! time step of the pass's 63 directions, in place in vgd_i
 
 void RadiationVet::ScJaAng(const bool inw, const int i, const int lv) {
+  if (vgd_ja_ang == 1) {return;}   // (ray_jiang_ang = exp: pass A took the step)
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nx2 = indcs.nx2, nx3 = indcs.nx3, nmb = pmy_pack->nmb_thispack;
   ScJaB B;

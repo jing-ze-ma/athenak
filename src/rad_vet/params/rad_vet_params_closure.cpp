@@ -388,6 +388,14 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         if (ft != "line" && ft != "rhumb") {bad0 += " ray_jiang_foot line or rhumb;";}
         vgd_ja_foot = (ft == "rhumb") ? 1 : 0;
       }
+      // ray_jiang_ang = imp | exp (read only when named, imp): the angular exchange
+      // implicit in the cell (pass B, the chain in increasing mu) or explicit along the
+      // path from the neighbours' light at the foot (pass A alone)
+      if (vgd_ja && pin->DoesParameterExist("rad_vet","ray_jiang_ang")) {
+        const std::string an = pin->GetString("rad_vet","ray_jiang_ang");
+        if (an != "imp" && an != "exp") {bad0 += " ray_jiang_ang imp or exp;";}
+        vgd_ja_ang = (an == "exp") ? 1 : 0;
+      }
       if (vgd_ja) {
         if (vgd_bkloc) {bad0 += " ray_jiang without ray_book_local (not built yet);";}
         if (vgd_loc_turn || vgd_loc_tl || vgd_loc_mu != 0 || vgd_loc_cons || vgd_loc_tab ||

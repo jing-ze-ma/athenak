@@ -62,6 +62,10 @@ Real ScJaBand(const ScOvRd &rd, const int m, const int d, const int kk, const in
 struct ScJaSolve {
   bool inw, emi, tbh, dop, lin, lev;
   bool fl = true;   // (ray_jiang_foot: line, the straight chord; false: rhumb)
+  // (ray_jiang_ang = exp: the angular exchange explicit along the path, every input read
+  // at the foot: the foot light (1 - C) I_d + C-weighted neighbours, C = A ds (> 1:
+  // scaled to 1), the segment with chi, S alone, the step here; no pass B)
+  bool xp = false;
   int lcb, n1, is, ie, wb, nx2, nx3, c2, c3, n, d0, spe, bko, bjo, mo0;
   Real iemit, itop;
   Kokkos::Array<int, 17> off;
@@ -209,7 +213,10 @@ struct ScJaSolve {
       Foot(m, j, mu, mt, mp, r, ru, f);
     }
     const bool trn = (typ == 3), mon = !trn;   // (a turned ray: no mu term)
-    const Real A = rec.Loss(d, rr, ir, cot, mon);
+    const Real A = xp ? 0.0 : rec.Loss(d, rr, ir, cot, mon);
+    // (explicit: the foot's mix, (1 - Cc) I_d + sc ds Gain)
+    const Real Cx = xp ? rec.Loss(d, rr, ir, cot, mon)*ds : 0.0;
+    const Real Cc = fmin(Cx, 1.0), sc = (Cx > 1.0) ? 1.0/Cx : 1.0;
     const Real ce = ch0 + A, se = s0*(ch0/ce);
     Real iv, tau, qf = 0.0;
     if (top) {
@@ -243,24 +250,45 @@ struct ScJaSolve {
         // from the impact parameter, as today; rhumb: mu kept)
         const Real mus = fl ? -1.0 : amu_;
         Real ifc = 0.0;
-        iv = ScInnerFace(st4, fC, i, emi, iemit, x1f(m,i), x1v(m,i), x1v(m,i+1), p2, ce,
-                         ds, se, mus, 0.0, &ifc, emi ? nullptr : &cnt(3));
-        tau = ce*ds;
-        if (lin) {
-          // the face light of each neighbour at its own mu (0 where it does not come
-          // from the face)
-          const Real rfi = x1f(m,i);
-          qf = rec.Gain(d, rr, ir, cot, [&](const int q) -> Real {
-            const Real mq = dir(q,0);
-            if (mq == mu) {return ifc;}
-            const Real p2q = r*r*(1.0 - mq*mq);
-            if (!(mq > 0.0) || (fl && p2q > rfi*rfi)) {return 0.0;}
-            Real iq = 0.0;
-            ScInnerFace(st4, fC, i, emi, iemit, rfi, x1v(m,i), x1v(m,i+1), p2q, ce, ds,
-                        se, fl ? -1.0 : mq, 0.0, &iq, nullptr);
-            return iq;
+        ScInnerFace(st4, fC, i, emi, iemit, x1f(m,i), x1v(m,i), x1v(m,i+1), p2, ce, ds,
+                    se, mus, 0.0, &ifc, emi ? nullptr : &cnt(3));
+        // the face light of each neighbour at its own mu; an inward neighbour, or one that
+        // does not reach the face: its own shell's light at the foot, final after the
+        // inward pass (a turned outward one its mirror, as the turned rays read)
+        const Real rfi = x1f(m,i);
+        int c3o;
+        const int64_t bo = vi.Base(m, i, c3o);
+        auto fnb = [&](const int q) -> Real {
+          const Real mq = dir(q,0);
+          if (mq == mu) {return ifc;}
+          const Real p2q = r*r*(1.0 - mq*mq);
+          if (!(mq > 0.0) || (fl && p2q > rfi*rfi)) {
+            const int qq = (mq > 0.0) ? ScJaRec::Mirror(q, off) : q;
+            return st4.Interp([&](const int kk, const int jj) -> Real {
+              const bool act = (kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2);
+              return act ? vi.d(bo + qq + static_cast<int64_t>(n)*(kk + static_cast<int64_t>(c3o)*jj))
+                         : ScJaBand(rd, m, qq, kk, jj, i);
+            });
+          }
+          Real iq = 0.0;
+          ScInnerFace(st4, fC, i, emi, iemit, rfi, x1v(m,i), x1v(m,i+1), p2q, ce, ds, se,
+                      fl ? -1.0 : mq, 0.0, &iq, nullptr);
+          return iq;
+        };
+        const Real ifx = xp ? ((1.0 - Cc)*ifc + sc*ds*rec.Gain(d, rr, ir, cot, fnb)) : ifc;
+        // (the segment from the face light: ScInnerFace's, with the face S taken as the
+        // cell's S is, times chi/(chi + A), so that the angular gain closes it)
+        {
+          const Real cf = (x1v(m,i) - x1f(m,i))/(x1v(m,i+1) - x1v(m,i));
+          const Real qv = st4.Interp([&](const int kk, const int jj) {
+            return fmax((1.0 + cf)*exp(fC(1,kk,jj,i)) - cf*exp(fC(1,kk,jj,i+1)), 1.0e-300);
           });
+          Real ex0, w00, wu0;
+          VetSegW(ce*ds, ex0, w00, wu0);
+          iv = ifx*ex0 + wu0*qv*(ch0/ce) + w00*se;
         }
+        tau = ce*ds;
+        if (lin) {qf = rec.Gain(d, rr, ir, cot, fnb);}
       } else {
         int c3s;
         const int64_t b = vi.Base(m, iu, c3s);
@@ -271,7 +299,12 @@ struct ScJaSolve {
         };
         // (a turned ray reads d's mirror in its own shell: final after the inward pass)
         const int dr = trn ? ScJaRec::Mirror(d, off) : d;
-        auto fI4 = [&](const int kk, const int jj) -> Real {return fIq(dr, kk, jj);};
+        auto fI4 = [&](const int kk, const int jj) -> Real {
+          if (!xp) {return fIq(dr, kk, jj);}
+          return (1.0 - Cc)*fIq(dr, kk, jj) + sc*ds*rec.Gain(d, rr, ir, cot,
+              [&](const int q) -> Real {return fIq(trn ? ScJaRec::Mirror(q, off) : q, kk, jj);},
+              mon);
+        };
         const Real ivu = st4.Interp(fI4);
         auto line = [&](const int v) {
           return exp(st4.Interp([&](const int kk, const int jj) {
@@ -298,6 +331,11 @@ struct ScJaSolve {
         }
       }
     }
+    const Real dst = (typ == 2) ? 0.0 : ds;
+    if (xp) {   // (explicit: done; the step here, today's)
+      vi(m,d,k,j,i) = tdk.Step(iv, ch0, dst, s0, m, d, k, j, i);
+      return;
+    }
     // the Q terms' weights over the path (c = tau/ds)
     const Real ex = exp(-tau);
     const bool big = (tau > 1.0e-6);
@@ -309,7 +347,6 @@ struct ScJaSolve {
     } else {     // (1 - e)/c
       R = ds*(big ? gq : (1.0 - 0.5*tau));
     }
-    const Real dst = (typ == 2) ? 0.0 : ds;
     vi(m,d,k,j,i) = iv;
     X(0,c) = R;
     X(1,c) = tdk.Tl(ce, dst);
@@ -482,7 +519,8 @@ void RadiationVet::ScJaShell(const bool inw, const int i, const int l, const int
   s.emi = VetBcEmit() && (vray_icut == 0) && ibc_x1min != VET_IBC_REFLECT;
   s.tbh = (ibc_x1max == VET_IBC_MARSHAK) && (iebath_x1max != 0.0);
   s.dop = cln_feedback && vray_bf.extent_int(0) > 0;
-  s.lin = vgd_ja_lin;
+  s.xp = (vgd_ja_ang == 1);
+  s.lin = vgd_ja_lin && !s.xp;
   s.fl = (vgd_ja_foot == 0);
   s.lev = (vgd_nb1 > 1);
   if (s.lev && !lev) {ScFatal("ray_jiang: several MeshBlocks along x1 need the level");}
