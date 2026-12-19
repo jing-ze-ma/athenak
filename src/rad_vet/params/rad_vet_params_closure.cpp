@@ -184,6 +184,11 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       if (pin->DoesParameterExist("rad_vet","ray_local_mu")) {
         vgd_loc_mu = pin->GetInteger("rad_vet","ray_local_mu");
       }
+      // ray_local_ringwin (read only when named, false): the corners' mu read (ray_local_mu
+      // >= 1) takes each ring's value once instead of again for the mu slope (same bits)
+      if (pin->DoesParameterExist("rad_vet","ray_local_ringwin")) {
+        vgd_loc_rw = pin->GetBoolean("rad_vet","ray_local_ringwin");
+      }
       // ray_local_chord (read only when named): the closing chord walked through the cells
       // it crosses (ScSegFinish wk: 2 all, 3 turned rays keep the segment, 4 turned rays
       // walk their own column and first lateral cells only)

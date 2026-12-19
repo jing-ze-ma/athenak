@@ -1086,6 +1086,7 @@ class RadiationVet {
   // foot's light limited-linear in mu per cell.  vgd_loc_mt, m1 (shell, ring, foot ring)
   // the weights, vgd_loc_c the cells' centres (ScLocMuTable)
   int vgd_loc_mu = 0;
+  bool vgd_loc_rw = false;   // ray_local_ringwin
   DvceArray3D<Real> vgd_loc_mt, vgd_loc_m1, vgd_loc_mtt;
   DvceArray2D<Real> vgd_loc_mfv;
   std::vector<double> vgd_loc_c = std::vector<double>(16, 0.0);

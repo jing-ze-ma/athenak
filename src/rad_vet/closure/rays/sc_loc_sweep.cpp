@@ -162,6 +162,7 @@ struct ScLocSolve {
   RadiationVet::ScIView vi;
   RadiationVet::ScTdK tdk;
   ScOvRd rd;
+  bool rw = false;   // ray_local_ringwin: Corners reads each ring once
   int mf = 0;   // (ray_local_mu: the rings' weights mwt, m1 (i, ring, foot ring), c)
   int mni = 0;  // (the tables' rows: x1 level lv's shell i at mni lv + i, ScLocMuTable)
   DvceArray3D<Real> mwt, mw1;
@@ -262,20 +263,48 @@ struct ScLocSolve {
           const int h0 = ((rr < ScLocGrid::kIn) != tm) ? 0 : ScLocGrid::kIn;
           const int h1 = h0 + ScLocGrid::kIn - 1;
           Real v = 0.0, ws = 0.0;
-          for (int q = h0; q <= h1; ++q) {
-            const Real w = tm ? mtt((mni*(xf(m) >> 3) + i),rr,q) : mwt((mni*(xf(m) >> 3) + i),rr,q);
-            if (w == 0.0) {continue;}
-            ws += w;
-            const Real v0 = g.Ring(q, ps, fv);
-            v += w*v0;
-            if (mf >= 2 && !tm && mw1((mni*(xf(m) >> 3) + i),rr,q) != 0.0) {   // (the limited slope in mu)
-              Real sl = 0.0;
-              if (q > h0 && q < h1) {
-                const Real ga = (g.Ring(q - 1, ps, fv) - v0)/(mc[q-1] - mc[q]);
-                const Real gb = (v0 - g.Ring(q + 1, ps, fv))/(mc[q] - mc[q+1]);
-                sl = (ga*gb > 0.0) ? ((fabs(ga) < fabs(gb)) ? ga : gb) : 0.0;
+          if (rw) {
+            // ray_local_ringwin: each ring's value once (rings q - 1, q, q + 1 kept as
+            // named scalars and shifted along q; the same values as below, so the same
+            // bits)
+            Real vm = 0.0, vc = 0.0, vp = 0.0;
+            bool hm = false, hc = false, hp = false;
+            for (int q = h0; q <= h1; ++q) {
+              if (q > h0) {vm = vc; hm = hc; vc = vp; hc = hp; hp = false;}
+              const Real w = tm ? mtt((mni*(xf(m) >> 3) + i),rr,q) : mwt((mni*(xf(m) >> 3) + i),rr,q);
+              if (w == 0.0) {continue;}
+              ws += w;
+              if (!hc) {vc = g.Ring(q, ps, fv); hc = true;}
+              const Real v0 = vc;
+              v += w*v0;
+              if (mf >= 2 && !tm && mw1((mni*(xf(m) >> 3) + i),rr,q) != 0.0) {   // (the limited slope in mu)
+                Real sl = 0.0;
+                if (q > h0 && q < h1) {
+                  if (!hm) {vm = g.Ring(q - 1, ps, fv); hm = true;}
+                  if (!hp) {vp = g.Ring(q + 1, ps, fv); hp = true;}
+                  const Real ga = (vm - v0)/(mc[q-1] - mc[q]);
+                  const Real gb = (v0 - vp)/(mc[q] - mc[q+1]);
+                  sl = (ga*gb > 0.0) ? ((fabs(ga) < fabs(gb)) ? ga : gb) : 0.0;
+                }
+                v += mw1((mni*(xf(m) >> 3) + i),rr,q)*sl;
               }
-              v += mw1((mni*(xf(m) >> 3) + i),rr,q)*sl;
+            }
+          } else {
+            for (int q = h0; q <= h1; ++q) {
+              const Real w = tm ? mtt((mni*(xf(m) >> 3) + i),rr,q) : mwt((mni*(xf(m) >> 3) + i),rr,q);
+              if (w == 0.0) {continue;}
+              ws += w;
+              const Real v0 = g.Ring(q, ps, fv);
+              v += w*v0;
+              if (mf >= 2 && !tm && mw1((mni*(xf(m) >> 3) + i),rr,q) != 0.0) {   // (the limited slope in mu)
+                Real sl = 0.0;
+                if (q > h0 && q < h1) {
+                  const Real ga = (g.Ring(q - 1, ps, fv) - v0)/(mc[q-1] - mc[q]);
+                  const Real gb = (v0 - g.Ring(q + 1, ps, fv))/(mc[q] - mc[q+1]);
+                  sl = (ga*gb > 0.0) ? ((fabs(ga) < fabs(gb)) ? ga : gb) : 0.0;
+                }
+                v += mw1((mni*(xf(m) >> 3) + i),rr,q)*sl;
+              }
             }
           }
           // (a cell straddling the turning mu: today's read, ScLocMuTable)
@@ -824,6 +853,7 @@ void RadiationVet::ScLocShell(const bool inw, const int i, const int l, const in
   s.tgk = vgd_trigk;
   s.rd = ScOvReader();
   s.mf = vgd_loc_mu;
+  s.rw = vgd_loc_rw;
   if (s.mf > 0) {
     ScLocMuTable();
     for (int q = 0; q < ScLocGrid::kR; ++q) {s.mc[q] = vgd_loc_c[q];}
