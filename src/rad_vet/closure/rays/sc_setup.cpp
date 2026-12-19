@@ -310,10 +310,14 @@ void RadiationVet::ScInit() {
     if (!vgd_csg && (vgd_thmir || vgd_thvac)) {bad += " periodic theta walls;";}
     if (vgd_nb1 > 1 && !vgd_csg) {bad += " one MeshBlock along x1;";}
     // (the sp levers of rays/sc_loc_sweep.cpp; the cubed sphere has its own kernel)
-    if (vgd_csg && (vgd_loc_mu != 0 || vgd_loc_half || vgd_loc_dr || vgd_loc_ve ||
-                    vgd_loc_lb != 0 || vgd_loc_tab || vgd_loc_kf)) {
-      bad += " on the cubed sphere none of ray_local_mu, _halo, _direct, _edge,"
-             " _lb, _table, _layout (ray_local_map = k is);";
+    if (vgd_csg && (vgd_loc_half || vgd_loc_dr || vgd_loc_ve || vgd_loc_lb != 0 ||
+                    vgd_loc_tab || vgd_loc_kf)) {
+      bad += " on the cubed sphere none of ray_local_halo, _direct, _edge, _lb, _table,"
+             " _layout (ray_local_map = k and ray_local_mu are);";
+    }
+    // (ray_local_mu's tables are made from block 0's radii: one x1 level)
+    if (vgd_csg && vgd_loc_mu != 0 && vgd_nb1 > 1) {
+      bad += " ray_local_mu with one MeshBlock along x1;";
     }
     if (ScRotOn()) {bad += " a fixed set (no vet_gd_rotate_dt);";}
     if (ibc_x1min == VET_IBC_REFLECT || ibc_x1max == VET_IBC_REFLECT) {

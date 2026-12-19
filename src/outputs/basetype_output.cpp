@@ -242,6 +242,10 @@ BaseTypeOutput::BaseTypeOutput(ParameterInput *pin, Mesh *pm, OutputParameters o
     std::cout << "### FATAL ERROR: vet_thsw output needs a <rad_vet> block" << std::endl;
     exit(EXIT_FAILURE);
   }
+  if (ivar==171 && (pm->pmb_pack->pradvet == nullptr)) {
+    std::cout << "### FATAL ERROR: vet_rayj output needs a <rad_vet> block" << std::endl;
+    exit(EXIT_FAILURE);
+  }
   if (ivar==166 && (pm->pmb_pack->pradvet == nullptr)) {
     std::cout << "### FATAL ERROR: vet_vsc output needs a <rad_vet> block" << std::endl;
     exit(EXIT_FAILURE);
@@ -749,6 +753,12 @@ BaseTypeOutput::BaseTypeOutput(ParameterInput *pin, Mesh *pm, OutputParameters o
     // diagonal of the Eddington tensor D = P/E in the coordinate basis (D_11 = D_rr on
     // the spherical-polar wedge), so that P_rad,aa = D_aa E is exact in post-processing.
     // Derived (derived_variables.cpp); not part of variable = vet.
+    // the curved meshes' rays' J of the last build (derived_variables.cpp)
+    if (variable.compare("vet_rayj") == 0) {
+      out_params.contains_derived = true;
+      outvars.emplace_back("vet_rj",0,&(derived_var));
+      out_params.n_derived += 1;
+    }
     if (variable.compare("vet_vsc") == 0) {
       out_params.contains_derived = true;
       outvars.emplace_back("vet_vj",0,&(derived_var));

@@ -311,7 +311,8 @@ def shadow(c, g, n=16, steps=32):
     for ax in ('radial', 'lateral'):
         e1 = axes(ax)
         sph = [(CENTRE - 0.18*e1, 0.07, 1.0e4, 1.0), (CENTRE, 0.08, 1.0e4, 1.0e-3)]
-        gr, e, chi, s, dd = objects(c, g, ax, dict(face_in(c), **VSC), n, sph, steps)
+        gr, e, chi, s, dd = objects(c, g, ax, dict(face_in(c), **VSC, **RAYJ), n, sph,
+                                    steps)
         q, w = sample(gr, chi, CENTRE, 0.0, 0.25, 400)
         x = gr.x.reshape(-1, 3)[q]
         ref = trace(gr, chi, s, x, PATH)
@@ -324,6 +325,7 @@ def shadow(c, g, n=16, steps=32):
             jr = rays_j(dd)
         except Exception:
             jr = None
+        jr = rays_jr(dd) if jr is None else jr
         if jr is not None:
             yj = jr.ravel()[q]
             out['shadeJ_' + ax] = float((yj*w)[dark].sum()/(ref*w)[dark].sum())
@@ -399,6 +401,20 @@ VSC = {'output3/file_type': 'bin', 'output3/variable': 'vet_vsc', 'output3/bin_d
        'true', 'output3/dt': 1.0e30}
 
 
+# the curved meshes' rays' J of the last build (vet_rayj), for E against the rays' J
+RAYJ = {'output4/file_type': 'bin', 'output4/variable': 'vet_rayj', 'output4/bin_double':
+        'true', 'output4/dt': 1.0e30}
+
+
+def rays_jr(d):
+    """the curved meshes' rays' J (vet_rayj) in the last dump of d, or None"""
+    try:
+        j = vett.last_bin(d, 'vet_rayj')['vet_rj']
+    except Exception:
+        return None
+    return j if np.abs(j).max() > 0.0 else None
+
+
 def rays_j(d):
     """the rays' J in the last vet_vsc dump of d, or None where the build writes none"""
     j = vett.last_bin(d, 'vet_vsc')['vet_vj']
@@ -470,7 +486,7 @@ def wall(c, g):
     in both but holds E counts, with a finite number): E the rays do not hold."""
     # (cart: light piled up at 32 cells and 64 steps, not at 16 and 32)
     e1, n, steps = axes('radial'), *((32, 64) if g == 'cart' else (16, 32))
-    gr, e, chi, s, d = objects(c, g, 'two', dict(face_in(c), **VSC), n, [
+    gr, e, chi, s, d = objects(c, g, 'two', dict(face_in(c), **VSC, **RAYJ), n, [
         (CENTRE - 0.18*e1, 0.07, 20.0, 1.0), (CENTRE, 0.08, 20.0, 1.0e-3)], steps,
         4.0/CL)
     row = np.zeros(e.shape, dtype=bool)
@@ -486,7 +502,14 @@ def wall(c, g):
     j = rays_j(d)
     j = 0.0 if j is None else j.ravel()[np.append(q, b)]
     ref, y, z = f[:len(q)], e.ravel()[q], e.ravel()[np.append(q, b)]
-    return {'E_max': float(e.max()), 'ratio': float((y*w).sum()/(ref*w).sum()),
+    # (the rays' own J in the same cells, curved meshes: E against J)
+    jr, xj = rays_jr(d), {}
+    if jr is not None:
+        yj = jr.ravel()[q]
+        xj = {'J_max': float(jr.max()), 'ratioJ': float((yj*w).sum()/(ref*w).sum()),
+              'L1J': float((np.abs(yj - ref)*w).sum()/(ref*w).sum()),
+              'E_over_J': float((y*w).sum()/max((yj*w).sum(), 1e-300))}
+    return {**xj, 'E_max': float(e.max()), 'ratio': float((y*w).sum()/(ref*w).sum()),
             'L1': float((np.abs(y - ref)*w).sum()/(ref*w).sum()),
             'over': float((z/f)[f > 1e-3].max()),
             'pile': float((z/np.maximum(np.maximum(f, j), 1e-3)).max())}

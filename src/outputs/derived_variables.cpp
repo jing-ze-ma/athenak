@@ -30,6 +30,7 @@
 #include "radiation/radiation_tetrad.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
+#include "rad_vet/solve/rad_vet_args.hpp"
 #include "particles/particles.hpp"
 #include "outputs.hpp"
 #include "utils/current.hpp"
@@ -1275,6 +1276,21 @@ void BaseTypeOutput::ComputeDerivedVariable(std::string name, Mesh *pm) {
       }
       pdens(m,0,kp,jp,ip) += 1.0;
     });
+  }
+  // vet_rayj: the curved meshes' (sp, cs) rays' J of the last build (cln_s CLN_JR, also
+  // below closure_ray_min; 0 without curved rays)
+  if (name.compare("vet_rayj") == 0) {
+    if (derived_var.extent(4) <= 1)
+      Kokkos::realloc(derived_var, nmb, n_dv, n3, n2, n1);
+    auto dv = derived_var;
+    auto cl_ = pm->pmb_pack->pradvet->cln_s;
+    const bool hc = pm->pmb_pack->pradvet->vgd_on && cl_.extent_int(0) >= nmb &&
+                    cl_.extent_int(1) > radvet::CLN_JR;
+    par_for("vet_rayj_out", DevExeSpace(), 0, (nmb-1), ks, ke, js, je, is, ie,
+    KOKKOS_LAMBDA(int m, int k, int j, int i) {
+      dv(m,i_dv,k,j,i) = hc ? cl_(m,radvet::CLN_JR,k,j,i) : 0.0;
+    });
+    i_dv += 1;
   }
   // vet_vsc: J and F/c of the vet_sc formal solution
   if (name.compare("vet_vsc") == 0) {

@@ -62,6 +62,16 @@ ScLocGrid CsLocGrid(const int ord, const std::vector<double> &d) {
   return g;
 }
 
+// a reader's foot: chord type, upwind shell, chord and own part, the line's Cartesian
+// direction, the foot's unit vector and its cs stencil (ScCsStencil)
+struct ScLocCsG {
+  int typ, iu;
+  bool sok;
+  Real ds, dso;
+  Real nv[3], xh[3];
+  ScCsSt st;
+};
+
 // one shell's readers of the pass: c -> (m, k, j, d0 + dd)
 struct ScLocCsSolve {
   bool inw, emi, tbh, dop, kl;
@@ -84,6 +94,35 @@ struct ScLocCsSolve {
   decltype(RadiationVet::vgd_lcv) lcv;
   RadiationVet::ScIView vi;
   RadiationVet::ScTdK tdk;
+  int mf = 0;   // (ray_local_mu, as sp's: ScLocMuTable's weights, edges, centres)
+  DvceArray3D<Real> mwt, mw1, mtt;
+  DvceArray2D<Real> mfv;
+  Kokkos::Array<Real, ScLocGrid::kR> mc;
+  Kokkos::Array<Real, ScLocGrid::kR + 1> me;
+
+  // the foot of the line through cell (m, k, j) of shell i (frame ec, unit vector rh)
+  // along the local direction (mu, mt, mp): chord, the foot's unit vector, the cs stencil
+  KOKKOS_INLINE_FUNCTION
+  void GeomV(const bool in, const int ll, const int lc, const int m, const int k,
+             const int j, const Real ec[3][3], const Real rh[3], const Real mu,
+             const Real mt, const Real mp, ScLocCsG &o) const {
+    ScLocToCart(mu, mt, mp, ec, o.nv);
+    const Real r = x1v(m,i), zr = r*fabs(mu), p2 = fmax(r*r - zr*zr, 0.0);
+    ScRayChord(in, ll, lc, m, i, zr, p2, x1v, x1f, true, o.typ, o.iu, o.ds, o.dso);
+    for (int q = 0; q < 3; ++q) {o.xh[q] = r*rh[q] - o.ds*o.nv[q];}
+    const Real iru = 1.0/sqrt(o.xh[0]*o.xh[0] + o.xh[1]*o.xh[1] + o.xh[2]*o.xh[2]);
+    for (int q = 0; q < 3; ++q) {o.xh[q] *= iru;}
+    const int lf = bl(m,3), ncm = nc >> lf;
+    o.sok = ScCsStencil(o.xh, bl(m,0), bl(m,1), bl(m,2), wb, c2, c3, ncm, 0.5*M_PI/ncm,
+                        cm, nb, o.st, lf);
+    if (!o.sok) {Kokkos::atomic_add(&cnt(0), 1.0);}
+    if (o.st.n == 0) {   // nothing in the band (counted): own column
+      o.st.n = 1;
+      o.st.k[0] = k;
+      o.st.j[0] = j;
+      o.st.w[0] = 1.0;
+    }
+  }
 
   KOKKOS_INLINE_FUNCTION
   void operator()(const int c) const {
@@ -127,74 +166,126 @@ struct ScLocCsSolve {
       iv = ScTopInflow(ch0, ds, s0, sbl, tbh, itop);
       dst = ds;
     } else {
-      int typ, iu;
-      Real ds, dso;
-      ScRayChord(inw, l, lcb, m, i, zr, p2, x1v, x1f, true, typ, iu, ds, dso);
-      dst = (typ == 2) ? 0.0 : ds;
-      // the foot (Cartesian, unit) and its cs stencil
-      Real xh[3] = {r*rh[0] - ds*nx, r*rh[1] - ds*ny, r*rh[2] - ds*nz};
-      const Real iru = 1.0/sqrt(xh[0]*xh[0] + xh[1]*xh[1] + xh[2]*xh[2]);
-      for (int q = 0; q < 3; ++q) {xh[q] *= iru;}
-      const int lf = bl(m,3), ncm = nc >> lf;
-      ScCsSt st;
-      const bool sok = ScCsStencil(xh, bl(m,0), bl(m,1), bl(m,2), wb, c2, c3, ncm,
-                                   0.5*M_PI/ncm, cm, nb, st, lf);
-      if (!sok) {Kokkos::atomic_add(&cnt(0), 1.0);}
-      if (st.n == 0) {   // nothing in the band (counted): own column
-        st.n = 1;
-        st.k[0] = k;
-        st.j[0] = j;
-        st.w[0] = 1.0;
-      }
-      const ScCsA acc{st};
+      ScLocCsG gm;
+      GeomV(inw, l, lcb, m, k, j, ec, rh, mu, dir(d,1), dir(d,2), gm);
+      const int typ = gm.typ;
+      dst = (typ == 2) ? 0.0 : gm.ds;
+      int rr = 0;   // (the ring of d)
+      while (rr < ScLocGrid::kR - 1 && g.off[rr + 1] <= d) {++rr;}
       ScLabMemo lab;
       auto fC = [&](const int v, const int kk, const int jj, const int ii) -> Real {
         return lab(cs, dop, v, m, kk, jj, ii, nx, ny, nz);
       };
-      if (typ == 2) {
-        // the inner face: emission, or the diffusion intensity (as the body kernel)
-        iv = ScInnerFace(acc, fC, i, emi, iemit, x1f(m,i), x1v(m,i), x1v(m,i+1), p2, ch0,
-                         ds, s0, -1.0, 0.0, nullptr, emi ? nullptr : &cnt(3));
-      } else {
+      // the ray's light from its foot G (as sp's, rays/sc_loc_sweep.cpp); tm: ray_local_mu
+      // 3's turned part of a straddling ring (typ 3, the own shell's inward rings by mtt)
+      auto ray = [&](const ScLocCsG &G, const bool tm) -> Real {
+        const int ty = G.typ, iu = G.iu;
+        const ScCsA acc{G.st};
+        if (ty == 2) {
+          // the inner face: emission, or the diffusion intensity (as the body kernel)
+          return ScInnerFace(acc, fC, i, emi, iemit, x1f(m,i), x1v(m,i), x1v(m,i+1), p2,
+                             ch0, G.ds, s0, -1.0, 0.0, nullptr, emi ? nullptr : &cnt(3));
+        }
         // each stencil cell's light at the line's direction there, in the cell's panel
         // frame at the foot (the seam's turn included)
-        const bool ino = inw || (typ == 3);
+        const bool ino = inw || (ty == 3);
         Real iq[4] = {0.0, 0.0, 0.0, 0.0};
-        for (int e = 0; e < st.n; ++e) {
-          const int kk = st.k[e], jj = st.j[e];
+        for (int e = 0; e < G.st.n; ++e) {
+          const int kk = G.st.k[e], jj = G.st.j[e];
           Real ef[3][3], al, ps;
-          ScLocCsFrame(lp(m,kk,jj), xh, ef);
-          ScLocTurn(nv, ef, al, ps);
+          ScLocCsFrame(lp(m,kk,jj), G.xh, ef);
+          ScLocTurn(G.nv, ef, al, ps);
           const int om = ow(m,kk,jj,0), ok = ow(m,kk,jj,1), oj = ow(m,kk,jj,2);
-          iq[e] = g.At(al, ps, ino, [&](const int q) -> Real {
-            return vi(om,q,ok,oj,iu);
-          });
+          auto fv = [&](const int q) -> Real {return vi(om,q,ok,oj,iu);};
+          if (mf > 0 && (ty == 1 || tm)) {   // (flux form in mu; psi ring by ring)
+            const int h0 = ((rr < ScLocGrid::kIn) != tm) ? 0 : ScLocGrid::kIn;
+            const int h1 = h0 + ScLocGrid::kIn - 1;
+            Real v = 0.0, ws = 0.0;
+            for (int q = h0; q <= h1; ++q) {
+              const Real w = tm ? mtt(i,rr,q) : mwt(i,rr,q);
+              if (w == 0.0) {continue;}
+              ws += w;
+              const Real v0 = g.Ring(q, ps, fv);
+              v += w*v0;
+              if (mf >= 2 && !tm && mw1(i,rr,q) != 0.0) {   // (the limited slope in mu)
+                Real sl = 0.0;
+                if (q > h0 && q < h1) {
+                  const Real ga = (g.Ring(q - 1, ps, fv) - v0)/(mc[q-1] - mc[q]);
+                  const Real gb = (v0 - g.Ring(q + 1, ps, fv))/(mc[q] - mc[q+1]);
+                  sl = (ga*gb > 0.0) ? ((fabs(ga) < fabs(gb)) ? ga : gb) : 0.0;
+                }
+                v += mw1(i,rr,q)*sl;
+              }
+            }
+            // (a cell straddling the turning mu: the semi-Lagrangian read, ScLocMuTable)
+            iq[e] = (ws > 0.0) ? fmax(v, 0.0) : g.At(al, ps, ino, fv);
+          } else {
+            iq[e] = g.At(al, ps, ino, fv);
+          }
         }
         auto fI = [&](const int kk, const int jj) -> Real {
-          for (int e = 0; e < st.n; ++e) {
-            if (st.k[e] == kk && st.j[e] == jj) {return iq[e];}
+          for (int e = 0; e < G.st.n; ++e) {
+            if (G.st.k[e] == kk && G.st.j[e] == jj) {return iq[e];}
           }
           return 0.0;
         };
         Real ivu = 0.0;
-        for (int e = 0; e < st.n; ++e) {ivu += st.w[e]*iq[e];}
+        for (int e = 0; e < G.st.n; ++e) {ivu += G.st.w[e]*iq[e];}
         auto lin = [&](const int v) {
-          Real s = 0.0;
-          for (int e = 0; e < st.n; ++e) {s += st.w[e]*fC(v, st.k[e], st.j[e], iu);}
-          return exp(s);
+          Real sm = 0.0;
+          for (int e = 0; e < G.st.n; ++e) {sm += G.st.w[e]*fC(v, G.st.k[e], G.st.j[e], iu);}
+          return exp(sm);
         };
         const Real chu = lin(0), su = lin(1);
         const bool okv[4] = {true, true, true, true};
         const int iu2 = 2*iu - i;
-        const int iuu = (typ == 1 && iu2 >= is && iu2 <= ie) ? iu2 : iu;
+        const int iuu = (ty == 1 && iu2 >= is && iu2 <= ie) ? iu2 : iu;
         const int id2 = 2*i - iu;
-        const int idd = (typ == 1 && id2 >= is && id2 <= ie) ? id2 : i;
+        const int idd = (ty == 1 && id2 >= is && id2 <= ie) ? id2 : i;
         // (ray_slope: the own cell's step of S toward the next shell, as sp's)
-        const Real dv = (spe == 4 && typ == 1) ?
+        const Real dv = (spe == 4 && ty == 1) ?
                         ScOwnD0(cs, x1f, xf(m), 1, m, k, j, i, id2, is, ie, s0) : 0.0;
-        iv = ScSegFinish(acc, fI, fI, fC, okv, iu, k, j, i, ivu, ivu, chu, su, ch0, s0,
-                         ds, dso, true, spe, typ, l, lcb, p2, x1f(m,i), zr, 3, iuu, idd,
-                         nullptr, sok ? wk : 0, dv);
+        return ScSegFinish(acc, fI, fI, fC, okv, iu, k, j, i, ivu, ivu, chu, su, ch0, s0,
+                           G.ds, G.dso, true, spe, ty, l, lcb, p2, x1f(m,i), zr, 3, iuu,
+                           idd, nullptr, G.sok ? wk : 0, dv);
+      };
+      iv = ray(gm, false);
+      // (ray_local_mu 3: a straddling ring's turned part, its own line at the part's
+      // centre mu, psi as d's, booked by its share of the cell; as sp's)
+      if (mf == 3 && typ == 1 && !inw && mfv(i,rr) < 1.0) {
+        const Real fv0 = mfv(i,rr), mr = mfv(i,ScLocGrid::kR + rr);
+        const Real mtd = dir(d,1), mpd = dir(d,2);
+        const Real sr = sqrt(fmax(mtd*mtd + mpd*mpd, 1.0e-300));
+        const Real sn = sqrt(fmax(1.0 - mr*mr, 0.0))/sr;
+        ScLocCsG g2;
+        GeomV(inw, l, lcb, m, k, j, ec, rh, mr, mtd*sn, mpd*sn, g2);
+        if (g2.typ == 3) {iv = fv0*iv + (1.0 - fv0)*ray(g2, true);}
+      }
+      // (ray_local_mu >= 1, the first outward shell on an inner face: the ring whose mu
+      // cell holds the face's cone edge mu_c takes the face's light over the lit part of
+      // its cell and the turned light over the rest, each by its share of |mu| dmu, each
+      // along its own line at the part's centre mu; as sp's)
+      if (mf > 0 && !inw && l == lcb && (typ == 2 || typ == 3)) {
+        const Real rc = x1f(m,i)/x1v(m,i);
+        const Real muc = sqrt(fmax(1.0 - rc*rc, 0.0));
+        const Real ea = me[rr+1], eb = me[rr];
+        if (rr < ScLocGrid::kIn && ea < muc && muc < eb) {
+          auto F = [](const Real x) {return 0.5*x*fabs(x);};
+          auto Gm = [](const Real x) {return x*x*fabs(x)/3.0;};
+          const Real fl = (F(eb) - F(muc))/(F(eb) - F(ea));
+          const Real ml = (Gm(eb) - Gm(muc))/(F(eb) - F(muc));
+          const Real mt0 = (Gm(muc) - Gm(ea))/(F(muc) - F(ea));
+          const Real mtd = dir(d,1), mpd = dir(d,2);
+          const Real sr = sqrt(fmax(mtd*mtd + mpd*mpd, 1.0e-300));
+          ScLocCsG gl, gt;
+          Real sn = sqrt(fmax(1.0 - ml*ml, 0.0))/sr;
+          GeomV(inw, l, lcb, m, k, j, ec, rh, ml, mtd*sn, mpd*sn, gl);
+          sn = sqrt(fmax(1.0 - mt0*mt0, 0.0))/sr;
+          GeomV(inw, l, lcb, m, k, j, ec, rh, mt0, mtd*sn, mpd*sn, gt);
+          if (gl.typ == 2 && gt.typ == 3) {
+            iv = fl*ray(gl, false) + (1.0 - fl)*ray(gt, false);
+          }
+        }
       }
     }
     vi(m,d,k,j,i) = tdk.Step(iv, ch0, dst, s0, m, d, k, j, i);
@@ -285,6 +376,16 @@ void RadiationVet::ScCsSweepLoc() {
   s.lcv = vgd_lcv;
   s.vi = vgd_i;
   s.tdk = ScTd();
+  s.mf = vgd_loc_mu;
+  if (s.mf > 0) {   // (sp's tables: per shell and ring, radii only)
+    ScLocMuTable();
+    for (int q = 0; q < ScLocGrid::kR; ++q) {s.mc[q] = vgd_loc_c[q];}
+    for (int q = 0; q <= ScLocGrid::kR; ++q) {s.me[q] = vgd_loc_e[q];}
+  }
+  s.mwt = vgd_loc_mt;
+  s.mw1 = vgd_loc_m1;
+  s.mtt = vgd_loc_mtt;
+  s.mfv = vgd_loc_mfv;
   // several MeshBlocks along x1 (no layer_f): the levels in turn, as ScCsSweep, each
   // from its own cut; a level's first shell reads the x1 ghost shell (ScX1Hand)
   const int nst = vgd_nb1;

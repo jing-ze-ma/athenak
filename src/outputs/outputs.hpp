@@ -21,7 +21,7 @@
     #error NHISTORY > NREDUCTION in outputs.hpp
 #endif
 
-#define NOUTPUT_CHOICES 171
+#define NOUTPUT_CHOICES 172
 // choices for output variables used in <ouput> blocks in input file
 // TO ADD MORE CHOICES:
 //   - add more strings to array below, change NOUTPUT_CHOICES above appropriately
@@ -133,7 +133,10 @@ static const char *var_choice[NOUTPUT_CHOICES] = {
   "mhd_eta",
 
   // (removed, 168)
-  "vet_lat"
+  "vet_lat",
+
+  // the curved meshes' (sp, cs) rays: J of the last build (cln_s CLN_JR, E units) (171)
+  "vet_rayj"
 };
 
 
