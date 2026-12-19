@@ -163,20 +163,59 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       vgd_loc = pin->GetBoolean("rad_vet","ray_local");
     }
     if (vgd_loc) {
+      std::string bad0;
       vgd_loc_ord = pin->GetOrAddInteger("rad_vet","ray_local_order",2);
+      if (pin->DoesParameterExist("rad_vet","ray_local_mu")) {
+        vgd_loc_mu = pin->GetInteger("rad_vet","ray_local_mu");
+      }
       // ray_local_chord (read only when named): the closing chord walked through the cells
       // it crosses (ScSegFinish wk: 2 all, 3 turned rays keep the segment, 4 turned rays
       // walk their own column and first lateral cells only)
+      // ray_local_table (read only when named): the feet tabulated per theta row (phi-free,
+      // bitwise the kernel's own geometry)
+      // ray_local_halo = half (read only when named; all): each pass exchanges only its own
+      // 63 directions (the inward pass's band serves the outward readers' inward reads
+      // where it is as deep, else that shell sends all)
+      if (pin->DoesParameterExist("rad_vet","ray_local_halo")) {
+        vgd_loc_half = (pin->GetString("rad_vet","ray_local_halo") == "half");
+      }
+      // ray_local_map = d | k (read only when named; d): the shell kernel's lanes along the
+      // directions or along phi; ray_local_lb = 0 | 1 (CUDA launch bounds); same bits
+      if (pin->DoesParameterExist("rad_vet","ray_local_map")) {
+        vgd_loc_kl = (pin->GetString("rad_vet","ray_local_map") == "k");
+      }
+      // ray_local_direct, ray_local_edge (read only when named; false): same bits
+      if (pin->DoesParameterExist("rad_vet","ray_local_direct")) {
+        vgd_loc_dr = pin->GetBoolean("rad_vet","ray_local_direct");
+      }
+      if (pin->DoesParameterExist("rad_vet","ray_local_edge")) {
+        vgd_loc_ve = pin->GetBoolean("rad_vet","ray_local_edge");
+      }
+      if (pin->DoesParameterExist("rad_vet","ray_local_lb")) {
+        vgd_loc_lb = pin->GetInteger("rad_vet","ray_local_lb");
+      }
+      if (pin->DoesParameterExist("rad_vet","ray_local_table")) {
+        vgd_loc_tab = pin->GetBoolean("rad_vet","ray_local_table");
+      }
       if (pin->DoesParameterExist("rad_vet","ray_local_chord")) {
         vgd_loc_wk = pin->GetInteger("rad_vet","ray_local_chord");
       }
+      // ray_local_layout = d | k (read only when named; d): vgd_i's slabs with the
+      // directions fastest (today's) or phi (k) fastest per (direction, theta row), and
+      // the shell kernel's gas from a k-fastest copy of vgd_cs; same bits
+      if (pin->DoesParameterExist("rad_vet","ray_local_layout")) {
+        const std::string lay = pin->GetString("rad_vet","ray_local_layout");
+        if (lay != "d" && lay != "k") {bad0 += " ray_local_layout d or k;";}
+        vgd_loc_kf = (lay == "k");
+      }
       const auto *pm = ppack->pmesh;
-      std::string bad;
+      std::string bad = bad0;
       if (!(pm->use_spherical_polar || pm->use_cubed_sphere) || !pm->three_d) {
         bad += " a 3-D spherical polar or cubed-sphere mesh;";
       }
       if (pm->use_polar_boundary) {bad += " no poles (use_polar_boundary);";}
       if (vgd_loc_ord != 1 && vgd_loc_ord != 2) {bad += " ray_local_order 1 or 2;";}
+      if (vgd_loc_mu < 0 || vgd_loc_mu > 2) {bad += " ray_local_mu 0, 1 or 2;";}
       if (vgd_loc_wk != 0 && (vgd_loc_wk < 2 || vgd_loc_wk > 4)) {bad += " ray_local_chord 0, 2, 3 or 4;";}
       for (const char *k : {"vet_gd_gl_nmu", "vet_gd_geo", "vet_gd_theta_wall"}) {
         if (pin->DoesParameterExist("rad_vet", k)) {

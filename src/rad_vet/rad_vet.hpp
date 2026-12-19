@@ -1030,7 +1030,28 @@ class RadiationVet {
   bool vgd_loc = false;
   int vgd_loc_ord = 2;
   int vgd_loc_wk = 0;   // ray_local_chord 2 | 3 | 4: ScSegFinish's chord walk (0: ray_walk)
+  // ray_local_mu (read only when named): 0 semi-Lagrangian in alpha (ScLocGrid::At); 1
+  // flux form: a ring's light from the foot's rings by the overlap of its mu cell, mapped
+  // along the lines, in the measure |mu| dmu (r^2 F kept in vacuum); 2 the same with the
+  // foot's light limited-linear in mu per cell.  vgd_loc_mt, m1 (shell, ring, foot ring)
+  // the weights, vgd_loc_c the cells' centres (ScLocMuTable)
+  int vgd_loc_mu = 0;
+  DvceArray3D<Real> vgd_loc_mt, vgd_loc_m1;
+  std::vector<double> vgd_loc_c = std::vector<double>(16, 0.0);
   bool vgd_loc_said = false;
+  int vgd_hd0 = 0;               // the dense ScHalo's first direction (ray_local_halo)
+  bool vgd_loc_half = false;     // ray_local_halo = half: each pass sends its own directions
+  bool vgd_loc_dr = false;       // ray_local_direct: active corners without the band read
+  bool vgd_loc_ve = false;       // ray_local_edge: the corner rule only where an edge is
+  DvceArray2D<int> vgd_loced;    // (its shell flags, per sweep)
+  bool vgd_loc_kl = false;       // ray_local_map = k: lanes along phi
+  int vgd_loc_lb = 0;            // ray_local_lb 1: launch bounds 256 x 2 (CUDA)
+  bool vgd_loc_tab = false;      // ray_local_table: the feet per (block, shell, theta row, d)
+  DvceArray5D<Real> vgd_loct;    // (its table, made at the first sweep)
+  // ray_local_layout = k: vgd_i.kf (slabs phi-fastest) and the shell kernel's gas from
+  // vgd_csk (m, v, i, j, k), vgd_cs transposed at each sweep
+  bool vgd_loc_kf = false;
+  DvceArray5D<Real> vgd_csk;
   void ScLocSet(std::vector<double> &d) const;
   void ScSweepLoc();
   void ScLocShell(const bool inw, const int i, const int l);
@@ -1044,6 +1065,7 @@ class RadiationVet {
   Kokkos::View<int ***, LayoutWrapper, DevMemSpace> vgd_lcp;
   void ScLocCsInit();
   void ScCsSweepLoc();
+  void ScLocMuTable();
   // vet_gd_rotate_dt > 0: rotate in physical time, block b = floor((t + dt/2)/dt_rot);
   // steps land on block boundaries (RotAlignDt)
   Real vgd_rot_dt = 0.0;
@@ -1080,6 +1102,9 @@ class RadiationVet {
     DvceArray1D<Real> oos;                     // (0): out-of-slab accesses
     int nmb = 0, n = 0, nx2 = 0, nx3 = 0, w = 0, c1 = 0;
     int64_t dummy = 0;
+    // ray_local_layout = k: slab (m, i) holds (v, kk, jj) at kk + c3 (v + n jj), phi
+    // fastest per (direction, theta row); else (today) v + n (kk + c3 jj)
+    bool kf = false;
     Kokkos::View<int64_t**, DevMemSpace> offc;   // (m, i): compact slabs (band ring)
     // is (k, j) of shell i of block m stored? (band index space of depth w)
     KOKKOS_INLINE_FUNCTION
@@ -1100,6 +1125,10 @@ class RadiationVet {
         Kokkos::atomic_add(&oos(0), 1.0);
         return d(dummy);
       }
+      if (kf) {
+        return d(off(m,i) + kk +
+                 static_cast<int64_t>(c3)*(v + static_cast<int64_t>(n)*jj));
+      }
       return d(off(m,i) + v +
                static_cast<int64_t>(n)*(kk + static_cast<int64_t>(c3)*jj));
     }
@@ -1111,8 +1140,18 @@ class RadiationVet {
       const int wl = wi(i);
       const int bk0 = sb(m,0)*wl, bj0 = sb(m,2)*wl;
       c3 = nx3 + bk0 + sb(m,1)*wl;
+      if (kf) {   // (then value (v, k, j) at b + k + c3 (v + n j))
+        return off(m,i) - (w - bk0) - static_cast<int64_t>(n)*c3*(w - bj0);
+      }
       return off(m,i) - static_cast<int64_t>(n)*((w - bk0) +
                                                  static_cast<int64_t>(c3)*(w - bj0));
+    }
+    // the stride between directions of one cell of slab (m, i): 1, or (kf) its c3
+    KOKKOS_INLINE_FUNCTION
+    int64_t Sv(const int m, const int i) const {
+      if (!kf) {return 1;}
+      const int wl = wi(i);
+      return nx3 + (sb(m,0) + sb(m,1))*wl;
     }
     int extent_int(const int r) const {
       return (r == 0) ? nmb : (r == 1) ? n : (r == 2) ? (nx3 + 2*w) : (r == 3) ?

@@ -309,6 +309,12 @@ void RadiationVet::ScInit() {
     }
     if (!vgd_csg && (vgd_thmir || vgd_thvac)) {bad += " periodic theta walls;";}
     if (vgd_nb1 > 1 && !vgd_csg) {bad += " one MeshBlock along x1;";}
+    // (the sp levers of rays/sc_loc_sweep.cpp; the cubed sphere has its own kernel)
+    if (vgd_csg && (vgd_loc_mu != 0 || vgd_loc_half || vgd_loc_dr || vgd_loc_ve ||
+                    vgd_loc_kl || vgd_loc_lb != 0 || vgd_loc_tab || vgd_loc_kf)) {
+      bad += " on the cubed sphere none of ray_local_mu, _halo, _direct, _edge, _map,"
+             " _lb, _table, _layout;";
+    }
     if (ScRotOn()) {bad += " a fixed set (no vet_gd_rotate_dt);";}
     if (ibc_x1min == VET_IBC_REFLECT || ibc_x1max == VET_IBC_REFLECT) {
       bad += " no reflecting x1 face;";
@@ -1274,6 +1280,7 @@ void RadiationVet::ScRagAlloc(ScRag &a) {
   a.nx3 = indcs.nx3;
   a.w = vgd_w;
   a.c1 = c1;
+  a.kf = vgd_loc && vgd_loc_kf;   // (ray_local_layout = k: the slabs phi-fastest)
   RV_REALLOC(a.off, a.nmb, c1);
   RV_REALLOC(a.wi, c1);
   RV_REALLOC(a.sb, a.nmb, 4);
