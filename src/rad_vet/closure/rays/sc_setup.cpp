@@ -311,9 +311,9 @@ void RadiationVet::ScInit() {
     if (vgd_nb1 > 1 && !vgd_csg) {bad += " one MeshBlock along x1;";}
     // (the sp levers of rays/sc_loc_sweep.cpp; the cubed sphere has its own kernel)
     if (vgd_csg && (vgd_loc_mu != 0 || vgd_loc_half || vgd_loc_dr || vgd_loc_ve ||
-                    vgd_loc_kl || vgd_loc_lb != 0 || vgd_loc_tab || vgd_loc_kf)) {
-      bad += " on the cubed sphere none of ray_local_mu, _halo, _direct, _edge, _map,"
-             " _lb, _table, _layout;";
+                    vgd_loc_lb != 0 || vgd_loc_tab || vgd_loc_kf)) {
+      bad += " on the cubed sphere none of ray_local_mu, _halo, _direct, _edge,"
+             " _lb, _table, _layout (ray_local_map = k is);";
     }
     if (ScRotOn()) {bad += " a fixed set (no vet_gd_rotate_dt);";}
     if (ibc_x1min == VET_IBC_REFLECT || ibc_x1max == VET_IBC_REFLECT) {

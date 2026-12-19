@@ -64,7 +64,7 @@ ScLocGrid CsLocGrid(const int ord, const std::vector<double> &d) {
 
 // one shell's readers of the pass: c -> (m, k, j, d0 + dd)
 struct ScLocCsSolve {
-  bool inw, emi, tbh, dop;
+  bool inw, emi, tbh, dop, kl;
   int wk, lv;
   int i, l, n1, is, ie, wb, nx2, nx3, c2, c3, n, d0, nd, spe, bko, bjo, nc;
   Real iemit, itop;
@@ -87,12 +87,24 @@ struct ScLocCsSolve {
 
   KOKKOS_INLINE_FUNCTION
   void operator()(const int c) const {
-    const int d = d0 + c % nd;
-    int t = c/nd;
-    const int j = wb + t % nx2;
-    t /= nx2;
-    const int k = wb + t % nx3;
-    const int m = t/nx3;
+    // (ray_local_map = k: lanes along k, then j, direction, block; else direction fastest)
+    int d, j, k, m;
+    if (kl) {
+      int t = c;
+      k = wb + t % nx3;
+      t /= nx3;
+      j = wb + t % nx2;
+      t /= nx2;
+      d = d0 + t % nd;
+      m = t/nd;
+    } else {
+      d = d0 + c % nd;
+      int t = c/nd;
+      j = wb + t % nx2;
+      t /= nx2;
+      k = wb + t % nx3;
+      m = t/nx3;
+    }
     if ((xf(m) >> 3) != lv) {return;}   // (several MeshBlocks along x1: this level's)
     const int lcb = lcv(m);   // (the block's first swept shell, ScCutSet)
     const Real mu = dir(d,0);
@@ -238,6 +250,7 @@ void RadiationVet::ScCsSweepLoc() {
   s.emi = VetBcEmit() && (vray_icut == 0) && ibc_x1min != VET_IBC_REFLECT;
   s.tbh = (ibc_x1max == VET_IBC_MARSHAK) && (iebath_x1max != 0.0);
   s.dop = cln_feedback && vray_bf.extent_int(0) > 0;
+  s.kl = vgd_loc_kl;
   s.wk = (vgd_loc_wk >= 2) ? vgd_loc_wk : (cln_walk ? 1 : 0);
   s.n1 = n1;
   s.is = is;
