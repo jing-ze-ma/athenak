@@ -1599,6 +1599,22 @@ def t_order_steady_per(c):
         'rad_vet/vet_gd_gl_nmu': 3})
 
 
+
+# ray_local's own 126 directions on periodic theta walls (ray_local, ray_book_local: no
+# vet_gd_gl_nmu / nphi, no theta mirrors), lat_l2 2 as order_steady_per
+ORDER_LOC = {'mesh/ix2_bc': 'periodic', 'mesh/ox2_bc': 'periodic', 'problem/lat_l2': 2.0,
+             'rad_vet/vet_gd_gl_nmu': None, 'rad_vet/vet_gd_gl_nphi': None}
+
+
+def t_order_time_loc(c):
+    """order_time (the fine ladder) on ORDER_LOC's deck D: for ray_local's own set"""
+    return t_order_time(c, ORDER_LOC, fine=True)
+
+
+def t_order_steady_loc(c):
+    """order_steady on ORDER_LOC's deck D: for ray_local's own set"""
+    return t_order_steady(c, ORDER_LOC)
+
 def t_order_thin_shell(c):
     """order in time in optically THIN gas at the production's large steps: deck D at nx1
     64, 0.025 optical depths a cell.  dt 1/4 to t = 32 settles the start; from that one
@@ -4861,6 +4877,8 @@ TESTS = [  # name, function, in --quick
     ('start_given', t_start_given, True),
     ('order_steady_per', t_order_steady_per, False),
     ('order_steady', t_order_steady, False),
+    ('order_time_loc', t_order_time_loc, False),
+    ('order_steady_loc', t_order_steady_loc, False),
     ('rst_fail', t_rst_fail, True),
     ('rot_bath_rst', t_rot_bath_rst, False),
     ('order_stiff', t_order_stiff, False),

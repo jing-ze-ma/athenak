@@ -113,7 +113,10 @@ struct ScBkLocC {
   ScLocSolve s;
   DvceArray1D<Real> cv;
   KOKKOS_INLINE_FUNCTION
-  void operator()(const int c) const {
+  void operator()(const int c) const {GoC<false>(c);}
+  template <bool CS>
+  KOKKOS_INLINE_FUNCTION
+  void GoC(const int c) const {
     const int nx2 = s.nx2, nx3 = s.nx3, nd = s.nd, wb = s.wb, nq = nx3 + 1;
     const int t = c % nq;
     int u = c/nq;
@@ -136,7 +139,7 @@ struct ScBkLocC {
     while (rr < ScLocGrid::kR - 1 && s.g.off[rr + 1] <= d) {++rr;}
     const ScSt4 st4{kc, kc, j0, j0 + 1, uj, 0.0};
     Real iq[4];
-    s.Corners(g, false, rr, m, i, st4, iq, 2);
+    s.template Corners<false, CS>(g, false, rr, m, i, st4, iq, 2);
     const int64_t cb = ((static_cast<int64_t>(m)*nx2 + (j - wb))*nd + (d - s.d0))*nq + t;
     cv(2*cb) = iq[0];
     cv(2*cb + 1) = iq[1];
@@ -179,11 +182,15 @@ struct ScBkLocR {
   Kokkos::View<Real[10], DevMemSpace> dv;
 
   KOKKOS_INLINE_FUNCTION
-  void operator()(const int c) const {Go<false>(c);}
+  void operator()(const int c) const {Go<false, false>(c);}
+  template <bool CS>
+  KOKKOS_INLINE_FUNCTION
+  void GoC(const int c) const {Go<false, CS>(c);}
 
   // FEET (ray_book_local_split's feet kernel, ScBkLocFeet): the walk and the step not
-  // compiled at all (a kernel without the walker's registers and stack)
-  template <bool FEET>
+  // compiled at all (a kernel without the walker's registers and stack); CS:
+  // ray_local_cons (its own instantiation: the key's off kernels are the code before it)
+  template <bool FEET, bool CS = false>
   KOKKOS_INLINE_FUNCTION
   void Go(const int c) const {
     const int wb = s.wb, nx2 = s.nx2, nx3 = s.nx3, nd = s.nd, c2 = s.c2, c3 = s.c3;
@@ -237,10 +244,15 @@ struct ScBkLocR {
           npt = 2;
         }
       }
-      // (ray_local_cons: a turned ray whose ring's mu cell straddles the turning mu: the
-      // lit part above it from the foot at its centre mu, the turned part as above;
-      // ScLocSolve::Body's t3s)
-      if (s.cons && s.mf == 3 && G0.typ == 3 && !s.inw && l != s.Lc(m) && s.mfv(row,rr) < 1.0) {
+      // (ray_local_cons, ray_local_cons_t3 > 0: a turned ray whose ring's mu cell straddles
+      // the turning mu takes the cell's part above it, the image of the foot's near-tangent
+      // outward light (ScLocMuTable's lit weights, share mfv), from the foot along its own
+      // line at the part's |mu|-weighted centre, and the turned part (t3 2: along the
+      // reader's own line; 1: at its centre).  The books carry the cells' means (their light
+      // is booked per cell of |mu| dmu), so the reader takes its whole cell's light; without
+      // it that light is never read.  Plain ray_local does not (ScLocSolve::Body: a point
+      // value per node, along the node's line))
+      if (CS && s.ct3 > 0 && s.mf == 3 && G0.typ == 3 && !s.inw && l != s.Lc(m) && s.mfv(row,rr) < 1.0) {
         const Real fv0 = s.mfv(row,rr), mr = s.mfv(row,ScLocGrid::kR + rr);
         const Real ru = s.x1v(m,i-1)/r;
         const Real mtu = sqrt(fmax(1.0 - ru*ru, 0.0)), eb = s.me[rr];
@@ -251,6 +263,8 @@ struct ScBkLocR {
         s.GeomV(s.inw, i, l, s.Lc(m), m, j, ml, mtd*sl, mpd*sl, gl);
         const Real sn = sqrt(fmax(1.0 - mr*mr, 0.0))/sr;
         s.GeomV(s.inw, i, l, s.Lc(m), m, j, mr, mtd*sn, mpd*sn, g2);
+        const bool own = (s.ct3 == 2);   // (the turned part along the reader's line)
+        if (own) {g2 = G0;}
         if (gl.typ == 1 && g2.typ == 3) {
           G0 = gl;
           W0 = fv0;
@@ -258,7 +272,7 @@ struct ScBkLocR {
           G1 = g2;
           W1 = 1.0 - fv0;
           tm1 = true;
-          D10 = mr, D11 = mtd*sn, D12 = mpd*sn;
+          D10 = own ? mu : mr, D11 = own ? mtd : mtd*sn, D12 = own ? mpd : mpd*sn;
           npt = 2;
           alt = true;
         }
@@ -366,7 +380,7 @@ struct ScBkLocR {
             iq[2] = cv(2*(cb + tq + 1));
             iq[3] = cv(2*(cb + tq + 1) + 1);
           } else if (!unit) {
-            s.Corners(g, tmp, rr, m, i, st4, iq);
+            s.template Corners<false, CS>(g, tmp, rr, m, i, st4, iq);
           }
           for (int e = 0; e < 4; ++e) {
             const Real y = st4.W(e)*iq[e];
@@ -476,7 +490,27 @@ struct ScBkLocR {
 struct ScBkLocFeet {
   ScBkLocR r;
   KOKKOS_INLINE_FUNCTION void operator()(const int c) const {r.template Go<true>(c);}
+  template <bool CS>
+  KOKKOS_INLINE_FUNCTION void GoC(const int c) const {r.template Go<true, CS>(c);}
 };
+
+//! ray_local_cons: a kernel T's conservative instantiation (T::GoC<true>)
+template <class T>
+struct ScBkCs {
+  T t;
+  KOKKOS_INLINE_FUNCTION void operator()(const int c) const {t.template GoC<true>(c);}
+};
+
+//! BkLFor of f, or of its conservative instantiation (cs: ray_local_cons)
+template <class F>
+void BkLForC(const char *nm, const DevExeSpace &ex, const int n, const int lb, const F &f,
+             const bool cs) {
+  if (cs) {
+    BkLFor(nm, ex, n, lb, ScBkCs<F>{f});
+  } else {
+    BkLFor(nm, ex, n, lb, f);
+  }
+}
 
 //! ray_book_local_split: the walk kernel.  After the feet kernel (ScBkLocR tmode 4: the
 //! parts' start light in fa, the shares booked), each reader walks its parts from the
@@ -1140,7 +1174,8 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
     }
     R.cv = vgd_bkcv;
     ScBkLocC P{R.s, vgd_bkcv};
-    BkLFor("vet_bkl_cpre", vgd_cur, static_cast<int>((ncv/2/nmb)*nml), vgd_bklbc, P);
+    BkLForC("vet_bkl_cpre", vgd_cur, static_cast<int>((ncv/2/nmb)*nml), vgd_bklbc, P,
+            R.s.cons);
   }
   R.dbg = vgd_bkdiag || (std::getenv("BKL_DEBUG") != nullptr);
   if (R.dbg) {
@@ -1175,7 +1210,7 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
       Q.dbg = false;
       Q.tcnt = DvceArray1D<int>("vet_bkl_tcnt", ne + 1);
       Q.tmode = 1;
-      Kokkos::parallel_for("vet_bkl_tcount", Kokkos::RangePolicy<>(vgd_cur, 0, nrl), Q);
+      BkLForC("vet_bkl_tcount", vgd_cur, nrl, 0, Q, Q.s.cons);
       DvceArray1D<int> off("vet_bkl_toff", ne + 1);
       auto cn = Q.tcnt;
       int tot = 0;
@@ -1200,7 +1235,7 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
         Q.gnp = DvceArray1D<int>("vet_bkl_gnp", nr);
       }
       Q.tmode = 2;
-      Kokkos::parallel_for("vet_bkl_tfill", Kokkos::RangePolicy<>(vgd_cur, 0, nrl), Q);
+      BkLForC("vet_bkl_tfill", vgd_cur, nrl, 0, Q, Q.s.cons);
       vgd_bkto[q] = off;
       vgd_bktu[q] = Q.tu;
       vgd_bktw[q] = Q.tw;
@@ -1227,7 +1262,7 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
       }
       R.fa = vgd_bkfa;
       R.tmode = 4;
-      BkLFor("vet_bkl_feet", vgd_cur, nt, vgd_bklb, ScBkLocFeet{R});
+      BkLForC("vet_bkl_feet", vgd_cur, nt, vgd_bklb, ScBkLocFeet{R}, R.s.cons);
       const ScBkLGeoT &gt = vgd_bkgeo[q];
       ScBkLocW W;
       W.g = ScBkLGeoV{R.s.x1v, R.s.x1f, R.s.sz, R.s.lg, R.s.is, R.s.ie, R.s.lcb, R.s.wb,
@@ -1259,13 +1294,14 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
     }
   }
   if (vgd_bkfu && !unit) {   // (ray_book_local_fuse: each reader gives after its read)
+    if (R.s.cons) {ScFatal("ray_book_local_fuse: not with ray_local_cons");}
     ScBkLocRG F;
     F.r = R;
     ScBkLocGiveSet(inw, i, l, unit, &F.g);
     BkLFor("vet_bkl_rg", vgd_cur, nt, vgd_bklb, F);
     return;
   }
-  BkLFor("vet_bkl_read", vgd_cur, nt, vgd_bklb, R);
+  BkLForC("vet_bkl_read", vgd_cur, nt, vgd_bklb, R, R.s.cons);
 }
 
 //----------------------------------------------------------------------------------------

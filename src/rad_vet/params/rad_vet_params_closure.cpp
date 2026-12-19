@@ -190,13 +190,20 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         vgd_loc_rw = pin->GetBoolean("rad_vet","ray_local_ringwin");
       }
       // ray_local_cons (read only when named, false; ray_local_mu 3): the foot's light
-      // conserved per donor: each ring's psi read is its mean over the reader's psi cell
-      // (ScLocGrid::RingC, limited linear), and an outward turned reader whose ring's mu
-      // cell straddles the turning mu takes the part above it from the foot (as a plain
-      // ray's straddling ring does)
+      // conserved per donor: each ring's psi read is its light over the reader's psi cell
+      // (ScLocGrid::RingC), and with ray_book_local an outward turned reader whose ring's
+      // mu cell straddles the turning mu takes the part above it from the foot
       if (pin->DoesParameterExist("rad_vet","ray_local_cons")) {
         vgd_loc_cons = pin->GetBoolean("rad_vet","ray_local_cons");
         if (vgd_loc_cons && vgd_loc_mu != 3) {bad0 += " ray_local_cons needs ray_local_mu=3;";}
+      }
+      // ray_local_cons_t3 (read only when named, 2; ray_book_local only): an outward turned
+      // reader whose ring's mu cell straddles the turning mu: 0 read as turned only, 1 the lit
+      // part from the foot and the turned part, each along its own line at its centre mu,
+      // 2 the turned part along the reader's own line (the plain straddling ring's way)
+      if (pin->DoesParameterExist("rad_vet","ray_local_cons_t3")) {
+        vgd_loc_ct3 = pin->GetInteger("rad_vet","ray_local_cons_t3");
+        if (vgd_loc_ct3 < 0 || vgd_loc_ct3 > 2) {bad0 += " ray_local_cons_t3 0, 1 or 2;";}
       }
       // ray_local_chord (read only when named): the closing chord walked through the cells
       // it crosses (ScSegFinish wk: 2 all, 3 turned rays keep the segment, 4 turned rays
@@ -260,6 +267,10 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       // pass's reads of the inward band saved by marks (ScLocRingMarks); same bits
       if (pin->DoesParameterExist("rad_vet","ray_local_ring")) {
         vgd_loc_ring = pin->GetBoolean("rad_vet","ray_local_ring");
+        if (vgd_loc_ring && vgd_loc_cons && vgd_loc_ct3 == 1) {
+          // (the marks follow the reader's own lines: t3 1's turned part is off them)
+          bad0 += " ray_local_ring with ray_local_cons_t3 0 or 2;";
+        }
         if (vgd_loc_ring && vgd_loc_turn) {
           bad0 += " ray_local_ring without ray_local_turned (one launch over every shell);";
         }

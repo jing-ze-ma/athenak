@@ -29,6 +29,26 @@ Directions are stored as components in each cell's own frame (e_r, e_theta, e_ph
 - Why not flux form (Jiang, Stone & Davis 2014): its theta/phi terms couple directions inside a
   cell in both senses. The semi-Lagrangian form reads only values that are final when read.
 
+- `ray_local_cons` (with `ray_local_mu=3`; read only when named, false): the foot's read keeps
+  each donor's light (r^2 |mu| dmu dpsi through the shell). Two parts:
+  - psi (ScLocGrid::RingC): a ring's light over the reader's psi cell carried to the foot.
+    The light is linear in psi within each node's cell, with central slopes. Node values are
+    taken as cell means and the result is taken back to a point value, a shift of
+    f''(4h^2 - 1)/24 (h is the reader cell's half width in node cells). The result stays
+    within the values it touches. The point read (Ring) took a ring's nodes unevenly between
+    rings of different counts: light taken/given per donor was 0.6-1.2. With RingC it is
+    0.95-1.05 (numpy replica on geo's sp wedge). Second order on smooth light.
+  - mu, ray_book_local only (`ray_local_cons_t3`, 2): an outward turned reader whose ring's mu
+    cell straddles mu_t takes the cell's part above mu_t (the image of the foot's
+    near-tangent outward light) from the foot, at that part's centre. Without it, that light
+    is never read: donor rings 6/7 gave 0-0.53 in shells 3-4 of geo's wedge. The books carry
+    cell means, so their reader takes its whole cell. Plain ray_local carries a point value
+    per node, the light along the node's own line, and that line turns. There the split would
+    make the reader a cell mean centred off the node, by a share that changes with dr: order
+    1 (order_space_mid plain 2.01 -> 1.65).
+  - The key's kernels are their own template instantiations, so with the key off the kernels
+    are the code before it.
+
 ## Fit to the shell sweep
 - mu only increases along a line. So inward rays, and turned rays (foot on their own shell), read
   only the inward rings of shell i+1 or of their own shell. The fit is one-sided at mu -> 0-.

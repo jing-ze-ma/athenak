@@ -59,12 +59,16 @@ struct ScLocGrid {
     return fmin(fmax(q, fmin(v0, vb)), fmax(v0, vb));
   }
 
-  // ray_local_cons: ring r's mean over the psi cell [psi - hw, psi + hw] (the reader's
-  // psi cell carried to the foot) of the ring's light, linear in psi within each node's
-  // cell (2 pi/N_r about the node, its value the cell's mean, slopes MC-limited): every
-  // node's light is taken once over the readers whose psi cells tile its ring (the point
-  // read Ring takes the nodes unevenly between rings of different counts); hw >= pi:
-  // the ring's mean
+  // ray_local_cons: ring r's light read conservatively at the psi cell [psi - hw, psi + hw]
+  // (the reader's psi cell carried to the foot): the mean over it of the ring's light,
+  // linear in psi within each node's cell (2 pi/N_r about the node, central slopes; the
+  // nodes' values taken as cell means by their point-to-mean shift f''/24), then back to
+  // the reader's point value (- f'' (2h)^2/24 over its width 2h in node cells): the shift
+  // (4h^2 - 1)/24 times the ring's second difference at the cell's centre; the result
+  // within the touched nodes' values.  Every node's light is taken once over the readers
+  // whose psi cells tile its ring (the point read Ring takes the nodes unevenly between
+  // rings of different counts); the shifts' sum over a ring is ~0.  hw >= pi: the ring's
+  // mean
   template <class F>
   KOKKOS_INLINE_FUNCTION
   Real RingC(const int r, const Real psi, const Real hw, const F &fv) const {
@@ -81,20 +85,25 @@ struct ScLocGrid {
     const Real h = hw*dl;
     const int c0 = static_cast<int>(floor(u - h + 0.5));
     const int c1 = static_cast<int>(floor(u + h + 0.5));
-    Real v = 0.0;
+    const int cc = static_cast<int>(floor(u + 0.5));   // (the cell holding the centre)
+    // (a window along the cells: each node's value read once; c0 >= -2, c1 < nn + 2)
+    auto wr = [nn](const int c) {return (c < 0) ? (c + nn) : ((c >= nn) ? (c - nn) : c);};
+    Real vm = fv(o + wr(wr(c0 - 1))), v0 = fv(o + wr(c0));
+    Real v = 0.0, f2 = 0.0, lo = v0, hi = v0;
     for (int c = c0; c <= c1; ++c) {
+      const Real vp = fv(o + wr(wr(c + 1)));
       const Real x0 = fmax(u - h, c - 0.5) - c, x1 = fmin(u + h, c + 0.5) - c;
-      if (!(x1 > x0)) {continue;}
-      int q = c % nn;
-      q = (q < 0) ? (q + nn) : q;
-      const int qm = (q == 0) ? (nn - 1) : (q - 1), qp = (q + 1 == nn) ? 0 : (q + 1);
-      const Real v0 = fv(o + q), da = fv(o + qp) - v0, db = v0 - fv(o + qm);
-      const Real ce = 0.5*(da + db);
-      const Real sl = (da*db > 0.0) ?
-                      copysign(fmin(fabs(ce), 2.0*fmin(fabs(da), fabs(db))), ce) : 0.0;
-      v += (x1 - x0)*(v0 + sl*0.5*(x0 + x1));
+      if (x1 > x0) {
+        v += (x1 - x0)*(v0 + 0.25*(vp - vm)*(x0 + x1));
+        lo = fmin(lo, v0);
+        hi = fmax(hi, v0);
+      }
+      if (c == cc) {f2 = vp - 2.0*v0 + vm;}
+      vm = v0;
+      v0 = vp;
     }
-    return v/(2.0*h);
+    const Real q = v/(2.0*h) - f2*(4.0*h*h - 1.0)*(1.0/24.0);
+    return fmin(fmax(q, lo), hi);
   }
   // Ring (hw < 0) or RingC (hw > 0: ray_local_cons)
   template <class F>
