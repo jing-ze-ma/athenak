@@ -616,17 +616,26 @@ struct ScJaRun {
   ScJaSolve s;
   KOKKOS_INLINE_FUNCTION void operator()(const int c) const {s.template Op<FT, XP, LIN>(c);}
 };
+// (lb, ray_jiang_lb: 0 none, 1 or 2 blocks of 256 per SM, CUDA: the same arithmetic, only
+// registers and occupancy change: bitwise)
 template <int FT, bool XP, bool LIN>
-void ScJaLaunch(const char *nm, const DevExeSpace &ex, const int nt, const ScJaSolve &s) {
-#if defined(KOKKOS_ENABLE_CUDA) && defined(ATHENA_LB_JA)
-  // (build-time launch bound, blocks of 256: ATHENA_LB_JA blocks per SM; the same
-  // arithmetic: bitwise)
-  Kokkos::parallel_for(nm, Kokkos::Experimental::require(
-      Kokkos::RangePolicy<DevExeSpace, Kokkos::LaunchBounds<256, ATHENA_LB_JA>>(ex, 0, nt),
-      Kokkos::Experimental::WorkItemProperty::HintLightWeight), ScJaRun<FT, XP, LIN>{s});
-#else
-  Kokkos::parallel_for(nm, ScLight(ex, 0, nt), ScJaRun<FT, XP, LIN>{s});
+void ScJaLaunch(const char *nm, const DevExeSpace &ex, const int nt, const ScJaSolve &s,
+                const int lb) {
+#if defined(KOKKOS_ENABLE_CUDA)
+  if (lb == 1) {
+    Kokkos::parallel_for(nm, Kokkos::Experimental::require(
+        Kokkos::RangePolicy<DevExeSpace, Kokkos::LaunchBounds<256, 1>>(ex, 0, nt),
+        Kokkos::Experimental::WorkItemProperty::HintLightWeight), ScJaRun<FT, XP, LIN>{s});
+    return;
+  }
+  if (lb == 2) {
+    Kokkos::parallel_for(nm, Kokkos::Experimental::require(
+        Kokkos::RangePolicy<DevExeSpace, Kokkos::LaunchBounds<256, 2>>(ex, 0, nt),
+        Kokkos::Experimental::WorkItemProperty::HintLightWeight), ScJaRun<FT, XP, LIN>{s});
+    return;
+  }
 #endif
+  Kokkos::parallel_for(nm, ScLight(ex, 0, nt), ScJaRun<FT, XP, LIN>{s});
 }
 }  // namespace
 
@@ -938,7 +947,14 @@ void RadiationVet::ScJaShell(const bool inw, const int i, const int l, const int
   }
   const int ft = s.fc ? 2 : (s.fl ? 0 : 1);
   const char *nm = s.mko ? "vet_ja_rgmark" : "vet_ja_shell";
-  if (ft == 0 && !s.xp && s.lin) {ScJaLaunch<0, false, true>(nm, vgd_cur, nt, s);}
+  const int lb = vgd_ja_lb;
+  if (ft == 1) {ScFatal("ray_jiang_foot = rhumb: not built (dropped, design v1.2)");}
+  if (ft == 0 && !s.xp && s.lin) {ScJaLaunch<0, false, true>(nm, vgd_cur, nt, s, lb);}
+  else if (ft == 0 && !s.xp) {ScJaLaunch<0, false, false>(nm, vgd_cur, nt, s, lb);}
+  else if (ft == 0) {ScJaLaunch<0, true, false>(nm, vgd_cur, nt, s, lb);}
+  else if (s.lin) {ScJaLaunch<2, false, true>(nm, vgd_cur, nt, s, lb);}
+  else {ScJaLaunch<2, false, false>(nm, vgd_cur, nt, s, lb);}
+}
   else if (ft == 0 && !s.xp) {ScJaLaunch<0, false, false>(nm, vgd_cur, nt, s);}
   else if (ft == 0) {ScJaLaunch<0, true, false>(nm, vgd_cur, nt, s);}
   else if (ft == 1 && !s.xp && s.lin) {ScJaLaunch<1, false, true>(nm, vgd_cur, nt, s);}

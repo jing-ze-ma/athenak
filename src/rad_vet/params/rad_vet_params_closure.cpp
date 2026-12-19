@@ -403,6 +403,12 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         if (an != "imp" && an != "exp") {bad0 += " ray_jiang_ang imp or exp;";}
         vgd_ja_ang = (an == "exp") ? 1 : 0;
       }
+      // ray_jiang_lb (read only when named, 0): pass A's CUDA launch bound (blocks of 256
+      // per SM: 0 none, 1, 2); the same arithmetic
+      if (vgd_ja && pin->DoesParameterExist("rad_vet","ray_jiang_lb")) {
+        vgd_ja_lb = pin->GetInteger("rad_vet","ray_jiang_lb");
+        if (vgd_ja_lb < 0 || vgd_ja_lb > 2) {bad0 += " ray_jiang_lb 0, 1 or 2;";}
+      }
       if (vgd_ja) {
         if (vgd_bkloc) {bad0 += " ray_jiang without ray_book_local (not built yet);";}
         if (vgd_loc_turn || vgd_loc_tl || vgd_loc_mu != 0 || vgd_loc_cons || vgd_loc_tab ||
