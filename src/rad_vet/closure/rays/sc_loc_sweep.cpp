@@ -992,7 +992,7 @@ void RadiationVet::ScSweepLoc() {
       });
     }
   }
-  if (vgd_loc_ve) {
+  if (vgd_loc_ve || vgd_ja) {   // (ray_jiang: its corner rule only where an edge is)
     // ray_local_edge: the shells with a stencil whose chi ratio may exceed the corner
     // rule's (ScOvGeo's test: conservative, a moving gas widened by 2 atanh|beta|)
     const int c1 = n1 + 2*indcs.ng, c2 = indcs.nx2 + 2*wb, c3 = indcs.nx3 + 2*wb;

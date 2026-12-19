@@ -109,6 +109,7 @@ struct ScJaSolve {
   ScOvRd rd;
   DvceArray1D<int> mo, lcv;
   ScJaRec rec;   // (the angular reconstruction: loss and gain, sc_jang.hpp)
+  DvceArray2D<int> edg;   // (m, i): 1 where a 2x2 stencil of shell i has a material edge
   DvceArray2D<Real> X;
 
   KOKKOS_INLINE_FUNCTION
@@ -517,9 +518,26 @@ struct ScJaSolve {
         return lab(cs, dop, v, m, kk, jj, ii, nx, ny, nz);
       };
       // (every cell with the reader's angular loss: ln(chi + A), ln(S chi/(chi + A)))
+      // (the foot's four corners in shell iu made once: the segment, the corner rule and
+      // the line read take them from registers, selected, not indexed)
+      Real ce4[4], se4[4];
+      for (int e = 0; e < 4; ++e) {
+        const Real lc0 = fC(0, st4.K(e), st4.J(e), iu);
+        const Real a = (A > 0.0) ? log1p(A*exp(-lc0)) : 0.0;
+        ce4[e] = lc0 + a;
+        se4[e] = fC(1, st4.K(e), st4.J(e), iu) - a;
+      }
       auto fCe = [&](const int v, const int kk, const int jj, const int ii) -> Real {
+        const int dk = kk - st4.k0, dj = jj - st4.j0;
+        if (ii == iu && dk >= 0 && dk < 2 && dj >= 0 && dj < 2) {
+          const Real c0 = (dk == 0) ? ((dj == 0) ? ce4[0] : ce4[1])
+                                    : ((dj == 0) ? ce4[2] : ce4[3]);
+          const Real s1 = (dk == 0) ? ((dj == 0) ? se4[0] : se4[1])
+                                    : ((dj == 0) ? se4[2] : se4[3]);
+          return (v == 0) ? c0 : s1;
+        }
         const Real lc0 = fC(0, kk, jj, ii);
-        const Real a = log1p(A*exp(-lc0));
+        const Real a = (A > 0.0) ? log1p(A*exp(-lc0)) : 0.0;
         return (v == 0) ? (lc0 + a) : (fC(1, kk, jj, ii) - a);
       };
       if (typ == 2) {   // (the first outward shell: out of line, a rare path)
@@ -556,7 +574,8 @@ struct ScJaSolve {
         const Real dv = (spe == 4 && typ == 1) ?
                         ScOwnD0(cs, x1f, xf(m), 1, m, k, j, i, id2, is, ie, s0) : 0.0;
         iv = ScSegFinish(st4, fI4, fI4, fCe, ok, iu, k, j, i, ivu, ivu, chu, su, ce, se,
-                         ds, dso, true, spe, typ, l, lc, p2, x1f(m,i), zr, 3, iuu, idd,
+                         ds, dso, true, spe, typ, l, lc, p2, x1f(m,i), zr,
+                         (edg(m,iu) == 0) ? 0 : 3, iuu, idd,
                          nullptr, 0, dv);
         tau = chu*(ds - dso) + ce*dso;
         if (LIN) {   // (the same neighbours' reads at d's foot; turned: their mirrors)
@@ -857,6 +876,7 @@ void RadiationVet::ScJaShell(const bool inw, const int i, const int l, const int
     ScFatal("ray_jiang_foot = cell needs I^n on the device (rays_td_old = device)");
   }
   s.rd = ScOvReader();
+  s.edg = vgd_loced;
   s.rec = ScJaRec{1, vgd_ja_amu, vgd_ja_g, vgd_ja_ow, vgd_ja_up, vgd_ja_oi};
   s.X = vgd_ja_x;
   s.si = i;
