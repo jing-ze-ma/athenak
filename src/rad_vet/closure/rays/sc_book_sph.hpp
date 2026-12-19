@@ -226,13 +226,18 @@ struct ScBkGas {
   DvceArray2D<Real> g;
   DvceArray2D<Real> dir;
   bool dop;
+  bool fm = false;   // (ray_book_geo 8) g is (field, cell): a warp of one direction in
+                     // neighbouring cells reads one line per field
+  KOKKOS_INLINE_FUNCTION Real G(const int q, const int f) const {
+    return fm ? g(f,q) : g(q,f);
+  }
   //! f: 2 the low, 3 the high face
   KOKKOS_INLINE_FUNCTION
   void operator()(const int q, const int d, const int f, Real &chi, Real &s,
                   Real &sf) const {
-    chi = g(q,0), s = g(q,1), sf = g(q,f);
+    chi = G(q,0), s = G(q,1), sf = G(q,f);
     if (dop) {
-      const Real l = (1.0 - (dir(d,0)*g(q,4) + dir(d,1)*g(q,5) + dir(d,2)*g(q,6)))/g(q,7);
+      const Real l = (1.0 - (dir(d,0)*G(q,4) + dir(d,1)*G(q,5) + dir(d,2)*G(q,6)))/G(q,7);
       const Real l4 = 1.0/SQR(SQR(l));
       chi *= l;
       s *= l4;

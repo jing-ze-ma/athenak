@@ -91,8 +91,13 @@ void RadiationVet::ScBkBegin() {
     Kokkos::deep_copy(nb, B.bad);
     if (nb > 0) {ScFatal("ray_book: light booked beyond the band's lists");}
   }
-  if (B.gas.extent_int(0) != 2*np) {
-    RV_REALLOC(B.gas, 2*np, 8);
+  const bool gfm = (cln_bkgeo & 8);   // (ray_book_geo 8: the gas field-major)
+  if (B.gas.extent_int(gfm ? 1 : 0) != 2*np || B.gas.extent_int(gfm ? 0 : 1) != 8) {
+    if (gfm) {
+      RV_REALLOC(B.gas, 8, 2*np);
+    } else {
+      RV_REALLOC(B.gas, 2*np, 8);
+    }
     RV_REALLOC(B.ip, ntot);
     RV_REALLOC(B.tr, ntot);
     RV_REALLOC(B.hs, ntot);
@@ -240,7 +245,7 @@ void RadiationVet::ScBkBegin() {
     ScBkAdd add = B.add;
     add.on = true;
     add.sc = std::ldexp(1.0, 50);
-    const ScBkGas gas{B.gas, vgd_dir, false};
+    const ScBkGas gas{B.gas, vgd_dir, false, (cln_bkgeo & 8) != 0};
     auto ar = T.ar;
     auto sh = T.sh;
     const Real w0 = vgd_lg.dx2*vgd_lg.dx3;
@@ -790,14 +795,17 @@ void RadiationVet::ScBkShell(const int i) {
   auto xf = vgd_x1f;
   auto x1f = pmy_pack->pcoord->xx1f;
   auto x1v = pmy_pack->pcoord->x1v;
-  const bool dop = ScDop(), sl = cln_rslope;
+  const bool dop = ScDop(), sl = cln_rslope, gfm = (cln_bkgeo & 8);
   Kokkos::parallel_for("vet_bk_gas", ScLight(vgd_cur, 0, nmb*nc),
   KOKKOS_LAMBDA(const int c) {
     const int m = c/nc, k = (c % nc)/c2, j = (c % nc) % c2;
+    // (ray_book_geo 8: field-major, the fields np apart)
+    Real *gp = gfm ? &g(0,o+c) : &g(o+c,0);
+    const int64_t gs = gfm ? static_cast<int64_t>(g.extent(1)) : 1;
     const Real ch = exp(cv(m,0,k,j,i)), s0 = exp(cv(m,1,k,j,i));
     const Real h0 = ch*(x1f(m,i+1) - x1f(m,i));
-    g(o+c,0) = ch*x1v(m,i)/vf(vk(i),m,k*c2+j);   // (per radius, as the stems)
-    g(o+c,1) = s0;
+    gp[(0)*gs] = ch*x1v(m,i)/vf(vk(i),m,k*c2+j);   // (per radius, as the stems)
+    gp[(1)*gs] = s0;
     for (int e = 0; e < 2; ++e) {
       const int q = i - 1 + 2*e, u = 2*i - q;
       Real sf = s0;
@@ -808,10 +816,10 @@ void RadiationVet::ScBkShell(const int i) {
       } else if (sl && u >= is && u <= ie) {   // (the mesh's end: the other side's step)
         sf = fmax(1.5*s0 - 0.5*exp(cv(m,1,k,j,u)), 0.0);
       }
-      g(o+c,2+e) = sf;
+      gp[(2+e)*gs] = sf;
     }
-    for (int e = 0; dop && e < 3; ++e) {g(o+c,4+e) = cv(m,2+e,k,j,i);}
-    g(o+c,7) = dop ? ScBetaS(g(o+c,4), g(o+c,5), g(o+c,6)) : 1.0;
+    for (int e = 0; dop && e < 3; ++e) {gp[(4+e)*gs] = cv(m,2+e,k,j,i);}
+    gp[(7)*gs] = dop ? ScBetaS(gp[(4)*gs], gp[(5)*gs], gp[(6)*gs]) : 1.0;
     for (int v = 0; v < BKS_N; ++v) {b(o+c,v) = 0;}
   });
 }
@@ -837,7 +845,7 @@ void RadiationVet::ScBkGive(const bool inw, const int i) {
   auto ip = B.ip, tr_ = B.tr;
   auto hs = B.hs;
   const ScBkGeo geo = BkGeo(this, pmy_pack);
-  const ScBkGas gas{B.gas, vgd_dir, ScDop()};
+  const ScBkGas gas{B.gas, vgd_dir, ScDop(), (cln_bkgeo & 8) != 0};
   const ScBkAdd add = B.add;
   ScBkVd vd = B.vd;
   vd.e = B.ve.empty() ? -1 : B.ve[i];
@@ -1115,7 +1123,7 @@ void RadiationVet::ScBkFoot(const bool inw, const int i, const int iu) {
   auto wp = B.wp;
   const ScOvRd rd = BkReader(this);
   const ScBkGeo geo = BkGeo(this, pmy_pack);
-  const ScBkGas gas{B.gas, vgd_dir, ScDop()};
+  const ScBkGas gas{B.gas, vgd_dir, ScDop(), (cln_bkgeo & 8) != 0};
   const ScBkAdd none{B.add.b, 0.0, false};
   const bool tab = B.sth.extent_int(0) > 0;
   const int qi = B.vkh[i], qu = B.vkh[iu], nmb_ = pmy_pack->nmb_thispack;
@@ -1324,7 +1332,7 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
   const ScOvK ov = T.Get(p);
   const ScTdK tdk = ScTd();
   const ScBkGeo geo = BkGeo(this, pmy_pack);
-  const ScBkGas gas{B.gas, vgd_dir, ScDop()};
+  const ScBkGas gas{B.gas, vgd_dir, ScDop(), (cln_bkgeo & 8) != 0};
   const ScBkAdd add = B.add;
   ScBkVd vd = B.vd;
   vd.e = B.ve.empty() ? -1 : B.ve[i];
@@ -1450,7 +1458,7 @@ void RadiationVet::ScBkFirst(const bool inw, const int i) {
   auto ar = vgd_ov->ar;
   auto sh = vgd_ov->sh;
   const ScBkGeo geo = BkGeo(this, pmy_pack);
-  const ScBkGas gas{B.gas, vgd_dir, ScDop()};
+  const ScBkGas gas{B.gas, vgd_dir, ScDop(), (cln_bkgeo & 8) != 0};
   const ScBkAdd add = B.add;
   ScBkVd vd = B.vd;
   vd.e = B.ve.empty() ? -1 : B.ve[i];

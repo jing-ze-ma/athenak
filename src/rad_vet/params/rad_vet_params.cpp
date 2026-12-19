@@ -402,7 +402,8 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // ray_book_geo (read only when named, 0 = off; the same sums): bit 1 ScBkRead's donors
     // as one 32-byte record (light, slopes, global cell, moves) written by ScBkFoot; bit 2
     // the ends' coverage (ray_book_vd) direction-major; bit 4 no stem table (ScBkGive and
-    // ScBkFoot walk the stems of geo(), as ScBkRead; round-off: the shell's own radii)
+    // ScBkFoot walk the stems of geo(), as ScBkRead; round-off: the shell's own radii);
+    // bit 8 the shells' gas field-major (a warp of one direction reads one line a field)
     if (named("ray_book_geo")) cln_bkgeo = pin->GetInteger("rad_vet","ray_book_geo");
     // ray_book_face_stress (read only when named, false = off; spherical polar): the
     // momentum flux of a face's one-sided light from its books, the cell's half-range
