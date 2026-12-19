@@ -1513,6 +1513,7 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
       }
     };
     Real a = 0.0, up = 0.0, at = 0.0;   // (at: the turned shares)
+    Real wsa = 0.0, wst = 0.0;   // (ray_book_foot: the shares' weights, all and turned)
     const int K0 = geo.lg.o(m,1) - wb, J0 = geo.lg.o(m,0) - wb;
     for (int z = 0; z < ((ov.cf(m,i,1) != 0.0) ? 2 : 1); ++z) {
       const int c = t + ov.na(m,i,z);
@@ -1531,6 +1532,11 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
         y *= cf;
         if (bal && o < n0) {y *= sr(qp,t);}   // (the wall's balanced shares)
         const bool turn = (o >= n0);
+        if (fw_) {
+          const Real w0 = ov.Ld(ov.w(e,0))*cf*((bal && o < n0) ? sr(qp,t) : 1.0);
+          wsa += w0;
+          if (turn) {wst += w0;}
+        }
         if (!add.on && !led.on) {
           a += y;
           if (turn) {at += y;}
@@ -1581,6 +1587,14 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
       Real au = a - at;
       if (!(au >= 0.0)) {add(ou + m*nc + kf*c2 + jf, BKS_S, -ap*fu*au);}
       au = ScPos(au);
+      // (a reader some of whose shares turn: its line through the upwind shell carries
+      // the light of the whole ray, the unturned shares' light over their weight, so the
+      // shell's emission is not counted again for the turned share; what the line brings
+      // beyond its share at the face is the remap's, booked at the foot and the face)
+      const Real gw = (wst > 0.0 && wsa > wst) ? (wsa - wst)/wsa : 1.0;
+      const Real a0 = au;
+      au /= gw;
+      if (gw < 1.0) {add(ou + m*nc + kf*c2 + jf, BKS_S, ap*fu*(au - a0));}
       int kf2, jf2;
       const Real ru = geo.x1v(m,iu);
       if (xl) {
@@ -1595,7 +1609,8 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
                    vdu, m*nc);
       }
       add(ou + m*nc + kb*c2 + jb, BKS_X1 + (inw ? 0 : 1), ap*au*fu);
-      a = au + at;
+      if (gw < 1.0) {add(oi + m*nc + kb*c2 + jb, BKS_S, -ap*(1.0 - gw)*au);}
+      a = gw*au + at;
     }
     a = ScPos(a);
     // inward light crosses down at the reader's stem's start
