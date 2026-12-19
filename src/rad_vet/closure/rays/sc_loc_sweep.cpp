@@ -832,7 +832,13 @@ void RadiationVet::ScSweepLoc() {
     for (int qq = 0; qq < static_cast<int>(qs.size()); ++qq) {
       const int lv = qs[qq][0], l = qs[qq][1], lc = qs[qq][2];
       const int i = is + l;
-      if (nlv > 1) {vgd_hlv = lv;}
+      if (nlv > 1) {
+        vgd_hlv = lv;
+        // (the band exchanges of this level's blocks only, vgd_csgate: the other levels'
+        // shells are not changed by this one; the raw global band, ScCsHalo)
+        vgd_csgate.assign(nlv, 0);
+        vgd_csgate[lv] = 1;
+      }
       if (nlv > 1 && qq > 0 && l == (inw ? (n1 - 1) : lc)) {
         // a level's first shell: the x1 ghost shell from the level swept before
         vgd_hinw = inw;
@@ -854,6 +860,7 @@ void RadiationVet::ScSweepLoc() {
       vgd_thalo += th.seconds();
     }
   }
+  vgd_csgate.clear();
 }
 
 //----------------------------------------------------------------------------------------
