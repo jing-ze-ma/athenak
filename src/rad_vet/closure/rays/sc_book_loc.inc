@@ -395,8 +395,14 @@ struct ScBkLocR {
       return wpt*a;
       }
     };
-    Real atot = part(G0, W0, D00, D01, D02, tm0, true);
-    if (npt == 2) {atot += part(G1, W1, D10, D11, D12, tm1, false);}
+    // (one call site, the part chosen by selects: the lambda inlined once, its captures
+    // in registers)
+    Real atot = 0.0;
+    for (int pt = 0; pt < npt; ++pt) {
+      const bool p0f = (pt == 0);
+      atot += part(p0f ? G0 : G1, p0f ? W0 : W1, p0f ? D00 : D10, p0f ? D01 : D11,
+                   p0f ? D02 : D12, p0f ? tm0 : tm1, p0f);
+    }
     if (tmode == 2 && gU.extent_int(0) > 0) {
       const int tr = (m*nx2 + j - wb)*nd + d - s.d0;
       gdst(tr) = dst;
