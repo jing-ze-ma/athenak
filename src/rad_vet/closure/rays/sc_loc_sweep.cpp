@@ -1112,7 +1112,12 @@ void RadiationVet::ScSweepLoc() {
         }
         ScRingFlush();
       }
-      ScLocShell(inw, i, l, (!inw && vgd_loc_turn) ? 1 : 0, nullptr, lv);
+      if (vgd_ja) {   // ray_jiang: the rhumb-line readers, then the angular flux
+        ScJaShell(inw, i, l, lv);
+        ScJaAng(inw, i, lv);
+      } else {
+        ScLocShell(inw, i, l, (!inw && vgd_loc_turn) ? 1 : 0, nullptr, lv);
+      }
       if (rg) {
         // the shell before has been read (stream order): inward, its band saved; back
         // to its compact slab (q 0: the x1 ghost shell, or none)

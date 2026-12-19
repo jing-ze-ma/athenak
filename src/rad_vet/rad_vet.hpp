@@ -1151,6 +1151,24 @@ class RadiationVet {
   std::vector<int> vgd_loc_lvo;
   void ScLocShell(const bool inw, const int i, const int l, const int tsel = 0,
                   void *sout = nullptr, const int lv = -1);
+  // ray_jiang (read only when named, false; rays/sc_ja_sweep.cpp pass A, sc_jang.cpp pass
+  // B): ray_local's set held at its local index along the rhumb line, Jiang's angular flux
+  // in the cell.  Pass A leaves P_d in vgd_i and per lane c = ((mq nx3 + kq) nx2 + jq) 63 +
+  // dd (mq the block's place in the level's list) vgd_ja_x(0..2, c) = R_d, the step's
+  // factor tl_d, the cell's S (Step's fallback); pass B I_d = P_d + R_d Q_d, then the step.
+  // Tables (ScJaTables, once): per ring (1 - e_lo^2)/W_r (amu); by the sign of cot theta
+  // (0: > 0) and direction sin(zeta)|sin psi_f|/dpsi (g) and the upwind psi node (up, -1:
+  // the chain's start); per direction the next ring toward mu = -1's overlapping psi cells
+  // (oi, ow; -1 unused).  Loss per length A_d = amu/r + g |cot theta|/r
+  bool vgd_ja = false;
+  bool vgd_ja_lin = true;   // ray_jiang_lin: the gain linear along the path (Qf at the foot)
+  DvceArray2D<Real> vgd_ja_x;
+  DvceArray1D<Real> vgd_ja_amu;
+  DvceArray2D<Real> vgd_ja_g, vgd_ja_ow;
+  DvceArray2D<int> vgd_ja_up, vgd_ja_oi;
+  void ScJaTables();
+  void ScJaShell(const bool inw, const int i, const int l, const int lv);
+  void ScJaAng(const bool inw, const int i, const int lv);
   // ray_book_local (read only when named, false; with ray_local and ray_book): the books
   // in the local frame (rays/sc_book_loc.inc; the passes rays/sc_book_loc_drv.inc)
   bool vgd_bkloc = false;
@@ -2096,6 +2114,22 @@ class RadiationVet {
         g = (ms >= 0) ? a(ms,it,jt,kt,d) : -1.0;
       }
       if (g < 0.0) g = s0;   // not swept at the last accept: S
+      return (q < 0.0) ? g : (iv + tl*g)/(1.0 + tl);
+    }
+    // ray_jiang: the step's factor of a chord (Step's tl), and the step from it
+    KOKKOS_INLINE_FUNCTION
+    Real Tl(const Real ch0, const Real ds) const {
+      if (q == 0.0) return 0.0;
+      return q*((ch0*ds > 1.0e-8) ? (1.0 - exp(-ch0*ds))/ch0 : ds);
+    }
+    KOKKOS_INLINE_FUNCTION
+    Real StepTl(const Real iv, const Real tl, const Real s0, const int m, const int d,
+                const int k, const int j, const int i) const {
+      if (q == 0.0) return iv;
+      const int it = i - b, jt = j - wb, kt = k - wb;
+      const int ms = s(m);
+      Real g = (ms >= 0) ? (kf ? ak(ms,it,jt,d,kt) : a(ms,it,jt,kt,d)) : -1.0;
+      if (g < 0.0) g = s0;
       return (q < 0.0) ? g : (iv + tl*g)/(1.0 + tl);
     }
   };
