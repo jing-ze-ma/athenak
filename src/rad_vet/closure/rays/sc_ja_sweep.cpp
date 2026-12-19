@@ -50,6 +50,12 @@ struct ScJaFoot {
   int dj, dk;
   Real uj, uk, thu;
 };
+// the cell foot (ScJaSolve::CellFoot)
+struct ScJaCellFoot {
+  Real ds, px, py, pz, rp, uj, uk, t;
+  int j0, k0, so;
+  bool lo, face;
+};
 
 // the band read of a value outside the block's interior: out of line (a rare path; its
 // inlined copies made the shell kernels instruction-fetch bound)
@@ -314,20 +320,14 @@ struct ScJaSolve {
     return (g < 0.0) ? sc : g;
   }
 
+  // the cell foot's geometry (BodyCell's; the books read it too, ray_jiang_book): the back
+  // ray's length ds to the own cell's boundary, the point (column phi = 0), its 2 x 2
+  // lateral stencil (k0, j0, uk, uj: clamped to the band), the other layer so = i -+ 1 (lo:
+  // below), face (that layer is the inner face / cut or the top), t its radial weight
   KOKKOS_INLINE_FUNCTION
-  void BodyCell(const int d, const int j, const int k, const int m, const int i,
-                const int l, const int c) const {
-    const Real mu = dir(d,0), mt = dir(d,1), mp = dir(d,2);
-    const Real st = tg(m,k-wb,j-wb,0), ct = tg(m,k-wb,j-wb,1);
-    const Real sp = tg(m,k-wb,j-wb,2), cp = tg(m,k-wb,j-wb,3);
-    Real nx, ny, nz;
-    ScLocCart(mu, mt, mp, st, ct, sp, cp, nx, ny, nz);
-    const int rr = rg(d);
-    const Real r = x1v(m,i), cot = ct/st;
-    const Real gc = ScGam(bv, dop, m, k + bko, j + bjo, i, nx, ny, nz);
-    const Real gs = 1.0/SQR(SQR(gc));
-    const Real ch0 = exp(cs(m,0,k,j,i))*gc, s0 = exp(cs(m,1,k,j,i))*gs;
-    // the foot (column phi = 0)
+  void CellFoot(const int m, const int i, const int j, const int k, const int l,
+                const Real mu, const Real mt, const Real mp, ScJaCellFoot &o) const {
+    const Real r = x1v(m,i);
     const Real st0 = tg(m,0,j-wb,0), ct0 = tg(m,0,j-wb,1);
     const Real u[3] = {mu*st0 + mt*ct0, mp, mu*ct0 - mt*st0};
     const Real ds = CellS(m, i, j, u);
@@ -343,17 +343,42 @@ struct ScJaSolve {
     if (j0 > c2 - 2) {j0 = c2 - 2; uj = 1.0;}
     if (k0 < 0) {k0 = 0; uk = 0.0;}
     if (k0 > c3 - 2) {k0 = c3 - 2; uk = 1.0;}
-    const ScSt4 st4{k0, k0 + 1, j0, j0 + 1, uj, uk};
     const int lc = Lc(m);
     // the other layer: below (rp < r) or above; t its weight
     const bool lo = (rp < r);
     // (below the pass's first shell, the mesh's inner face or the ray cut: the face)
     const bool face = lo ? (l == lc) : (l == n1 - 1 && (xf(m) & 2));
     const int so = lo ? (i - 1) : (i + 1);
-    Real ro = face ? x1f(m, lo ? i : (i + 1)) : x1v(m,so);
+    const Real ro = face ? x1f(m, lo ? i : (i + 1)) : x1v(m,so);
     // (an outward ray above the top's centre: the own layer only)
     const bool own = (!lo && face && !inw);
-    const Real t = own ? 0.0 : fmin(fmax((rp - r)/(ro - r), 0.0), 1.0);
+    o.ds = ds; o.px = px; o.py = py; o.pz = pz; o.rp = rp;
+    o.j0 = j0; o.k0 = k0; o.uj = uj; o.uk = uk;
+    o.lo = lo; o.face = face; o.so = so;
+    o.t = own ? 0.0 : fmin(fmax((rp - r)/(ro - r), 0.0), 1.0);
+  }
+
+  KOKKOS_INLINE_FUNCTION
+  void BodyCell(const int d, const int j, const int k, const int m, const int i,
+                const int l, const int c) const {
+    const Real mu = dir(d,0), mt = dir(d,1), mp = dir(d,2);
+    const Real st = tg(m,k-wb,j-wb,0), ct = tg(m,k-wb,j-wb,1);
+    const Real sp = tg(m,k-wb,j-wb,2), cp = tg(m,k-wb,j-wb,3);
+    Real nx, ny, nz;
+    ScLocCart(mu, mt, mp, st, ct, sp, cp, nx, ny, nz);
+    const int rr = rg(d);
+    const Real r = x1v(m,i), cot = ct/st;
+    const Real gc = ScGam(bv, dop, m, k + bko, j + bjo, i, nx, ny, nz);
+    const Real gs = 1.0/SQR(SQR(gc));
+    const Real ch0 = exp(cs(m,0,k,j,i))*gc, s0 = exp(cs(m,1,k,j,i))*gs;
+    // the foot (column phi = 0)
+    ScJaCellFoot cf;
+    CellFoot(m, i, j, k, l, mu, mt, mp, cf);
+    const Real ds = cf.ds;
+    const ScSt4 st4{cf.k0, cf.k0 + 1, cf.j0, cf.j0 + 1, cf.uj, cf.uk};
+    const bool lo = cf.lo, face = cf.face;
+    const int so = cf.so;
+    const Real t = cf.t;
     const Real io = st4.Interp([&](const int kk, const int jj) {return Lag(m, d, kk, jj, i);});
     Real iother = 0.0;
     if (t > 0.0) {
