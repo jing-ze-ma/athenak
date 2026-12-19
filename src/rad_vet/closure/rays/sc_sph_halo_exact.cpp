@@ -26,6 +26,7 @@
 #include "rad_vet/closure/rays/sc_segment.hpp"
 #include "rad_vet/closure/rays/sc_ray.hpp"
 #include "rad_vet/closure/rays/sc_halo.hpp"
+#include "rad_vet/closure/rays/sc_jlx_halo.hpp"
 
 #if MPI_PARALLEL_ENABLED
 #include <mpi.h>
@@ -433,6 +434,7 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
   auto mp_ = vgd_map;
   auto m3_ = vgd_m3;
   auto dir_ = vgd_dir;
+  const ScJlx jx_ = ScJlxMake(this);   // (ray_jiang_lean: the marks' indices, n)
   auto &mbsize = pmy_pack->pmb->mb_size;
   const ScLG lg_ = vgd_lg;
   auto cx1v = (vgd_slab == 1) ? vgd_sx1v : pmy_pack->pcoord->x1v;
@@ -569,6 +571,7 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
         const bool inwr = (pr == 0);
         auto L_ = vgd_shl[pr];
         const int so = s;
+        const bool inwx = inw;   // (the exchange's pass: lean marks only its own)
         Kokkos::parallel_for("vet_vgd_hxb_mark", Kokkos::RangePolicy<>(ex_, 0,
                                                                        vgd_shn[pr]),
         KOKKOS_LAMBDA(const int c) {
@@ -614,11 +617,27 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
               }
             }
           };
+          if (jx_.on) {
+            // ray_jiang_lean: the reader's Cartesian n for the boxes; in each box every
+            // index its corners read (ScJlxReads) that this exchange carries
+            auto mkj = [&](const int iu, const int ka, const int kb, const int ja,
+                           const int jb, const int) {
+              const bool trn = !inwr && iu == ir;
+              ScJlxReads(jx_, d, trn, [&](const int q) {
+                if (jx_.In(q) == inwx) {mkf(iu, ka, kb, ja, jb, q);}
+              });
+            };
+            ScCand(m, k, j, d, ir, lr, inwr, n1, lcv_(m), js, ks, jlo, jhi, klo, khi,
+                   ScJlxDirAt{jx_, m, k, j}, mbsize, lg_, cx1v, cx1f, sth_, pol_, thn_,
+                   c2w_, imir_, xr_, slbc_, mkj);
+            return;
+          }
           ScCand(m, k, j, d, ir, lr, inwr, n1, lcv_(m), js, ks, jlo, jhi, klo, khi,
                  dir_, mbsize, lg_, cx1v, cx1f, sth_, pol_, thn_, c2w_, imir_, xr_, slbc_,
                  mkf);
         });
-        for (int t = 0; vgd_ov != nullptr && t < 2; ++t) {   // (before, turned)
+        // (before, turned; ray_jiang_lean: no table)
+        for (int t = 0; vgd_ov != nullptr && !vgd_jlx && t < 2; ++t) {
           if ((t ? ir : (inwr ? ir + 1 : ir - 1)) == i) {
             ScOvMark(pr, t, ir, stamp, ws, s);
           }
@@ -627,6 +646,9 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
       if (inw) {
         if (l - 1 >= lcut) {mark(0, i - 1, l - 1);}
         mark(1, i, l);
+        // ray_jiang_lean: outward shell i + 1's angular term reads shell i's inward
+        // ring next to the equator (ring 7's Gain: ring 8)
+        if (jx_.on && l + 1 <= n1 - 1) {mark(1, i + 1, l + 1);}
       } else if (l + 1 <= n1 - 1) {
         mark(1, i + 1, l + 1);
       }

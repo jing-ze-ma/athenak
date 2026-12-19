@@ -452,6 +452,9 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
   const bool hasp = (i < indcs.ie);
   const Real rp = hasp ? vgd_r1v[i+1] : rs;
   auto dir_ = vgd_dir;
+  // ray_jiang_lean: dir_ local; the keep is the local mu's branch (the read marks, when
+  // given, cut it to what the angular term reads)
+  const bool jlx_ = vgd_jlx;
   auto th_ = vgd_gbth;
   auto dt_ = vgd_gbdt;
   auto cp_ = vgd_gbcap;
@@ -510,8 +513,9 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
             const int K = (sd == 0) ? JS_(e,1) : JR_(e,1);
             const Real gam = 2.0*fmax(dt_(J), dph);
             const bool all = (cp_(J) != 0) || (tw != 0);
-            f = ScHaloKeepTP(nx, ny, nz, th_(J), p0 + (K + 0.5)*dph, inw, mode, all, dep,
-                             rs, rm, rp, hasm, hasp, gam, dmin, slb_) ? 1 : 0;
+            f = (jlx_ ? (inw == (nx < 0.0)) :
+                 ScHaloKeepTP(nx, ny, nz, th_(J), p0 + (K + 0.5)*dph, inw, mode, all, dep,
+                              rs, rm, rp, hasm, hasp, gam, dmin, slb_)) ? 1 : 0;
           }
           if (sd == 0) {
             fs_(static_cast<size_t>(e)*nv + v) = f;
@@ -534,7 +538,8 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
           if (e >= nr || DR_(e) > wq || JR_(e,2) != 2) {return;}
           const int m = R_(e,0), kk = R_(e,1), jj = R_(e,2), J = JR_(e,0);
           const Real gam = 2.0*fmax(dt_(J), dph);
-          if (!ScHaloKeepTP(dir_(q,0), dir_(q,1), dir_(q,2), th_(J), phc_(m,kk), inw,
+          if (jlx_ ? (inw != (dir_(q,0) < 0.0)) :
+              !ScHaloKeepTP(dir_(q,0), dir_(q,1), dir_(q,2), th_(J), phc_(m,kk), inw,
                             mode, cp_(J) != 0, DR_(e), rs, rm, rp, hasm, hasp, gam,
                             dmin, slb_)) {
             return;

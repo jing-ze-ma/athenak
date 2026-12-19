@@ -305,6 +305,9 @@ void RadiationVet::ScHcPrep(const int slot, const int i0, const bool inw0,
   auto hl_ = vgd_hloc;
   auto lx_ = vgd_lxy;
   auto dir_ = vgd_dir;
+  // ray_jiang_lean: dir_ is local; the keep is the pass's branch of the local mu alone (a
+  // superset of what the exact lists mark: the angular term reads other indices)
+  const bool jlx_ = vgd_jlx;
   auto so_ = vgd_soff;
   auto ro_ = vgd_roff;
   auto fs_ = vgd_hfs[slot];
@@ -360,9 +363,10 @@ void RadiationVet::ScHcPrep(const int slot, const int i0, const bool inw0,
                         || (lr3 + rdk >= nb3) || (thm && (gj < ws || gj >= nx2m - ws))
                         || lend;
       fs_(static_cast<size_t>(so_(ws,8*m + o))*nvi + t) =
+        (jlx_ ? (inw == (nx < 0.0)) :
         ScHaloKeep(nx, ny, nz, gj, gk, t0, dth, p0, dph, inw, mode, wall,
                    (dpj > dpk) ? dpj : dpk, rs, rm, rp, hasm, hasp, gam, dmin,
-                   slb_) ? 1 : 0;
+                   slb_)) ? 1 : 0;
     }
     {
       // receive (my slot o): the source cell in the neighbour, global indices
@@ -376,9 +380,10 @@ void RadiationVet::ScHcPrep(const int slot, const int i0, const bool inw0,
                         || (lx3 + dk >= nb3) || (thm && (gj < ws || gj >= nx2m - ws))
                         || lend;
       fr_(static_cast<size_t>(ro_(ws,8*m + o))*nvi + t) =
+        (jlx_ ? (inw == (nx < 0.0)) :
         ScHaloKeep(nx, ny, nz, gj, gk, t0, dth, p0, dph, inw, mode, wall,
                    (dpj > dpk) ? dpj : dpk, rs, rm, rp, hasm, hasp, gam, dmin,
-                   slb_) ? 1 : 0;
+                   slb_)) ? 1 : 0;
     }
   });
   // (2) exclusive scans in place (flag -> position, total at n); flag = pos(q+1) -

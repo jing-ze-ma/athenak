@@ -356,8 +356,7 @@ void RadiationVet::ScInit() {
   // ray_jiang_lean (rays/sc_jlx.hpp): ray_local's 126 local-frame directions on today's
   // sweep (ScSweepSp); the closure's local branches (vgd_locf = 1, not vgd_loc: the
   // dispatch stays ScSweepSp); identity seam maps (ScTables), so no wall interpolation or
-  // pairing; the dense per-shell halo (the exact / compact lists mark today's reads, not
-  // the angular term's other indices)
+  // pairing; the compact / exact halo with the angular term's indices marked
   if (vgd_jlx) {
     std::string bad;
     vgd_locf = 1;
@@ -380,14 +379,14 @@ void RadiationVet::ScInit() {
     if (!bad.empty()) {ScFatal("ray_jiang_lean needs" + bad);}
     vgd_wint = vgd_wsym = vgd_wst = false;
     vgd_wfx = false;
-    vgd_hcomp = 0;
-    vgd_hx_on = false;
+    // (today's compact + exact halo: the keep is the local mu's branch, the exact marks
+    // list every index the angular term reads, rays/sc_jlx_halo.hpp; IPC not ported)
     vgd_ipc_on = false;
     vgd_raw = false;
   }
   // the direction set: any table of unit vectors + weights with sum w = 1,
   // sum w nn = I/3
-  if (vgd_gl_nmu > 0 && vgd_slab != 1) {
+  if (vgd_gl_nmu > 0 && vgd_slab != 1 && !vgd_jlx) {   // (lean: its own set)
     // product set: the azimuth step must divide the phi period (exact walls);
     // nphi >= 4 on the cubed sphere
     const double per = pm->mesh_size.x3max - pm->mesh_size.x3min;

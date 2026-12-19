@@ -400,6 +400,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         const bool inwr = (pr == 0);
         auto L_ = vgd_shl[pr];
         const bool lg = rw && vgd_lvgate;   // (the swept level's codes only)
+        const bool inwx = inw;   // (the exchange's pass: lean marks only its own)
         Kokkos::parallel_for("vet_vgd_hx_mark", Kokkos::RangePolicy<>(vgd_cur,
             lg ? vgd_shlv[pr][vgd_hlv] : 0, lg ? vgd_shlv[pr][vgd_hlv + 1] : vgd_shn[pr]),
         KOKKOS_LAMBDA(const int c) {
@@ -454,11 +455,29 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
               }
             }
           };
+#if !VET_VGD_SWEEP_SLAB
+          if (jx_.on) {
+            // ray_jiang_lean: the reader's Cartesian n for the boxes; in each box every
+            // index its corners read (ScJlxReads) that this exchange carries
+            auto mkj = [&](const int iu, const int ka, const int kb, const int ja,
+                           const int jb, const int) {
+              const bool trn = !inwr && iu == ir;
+              ScJlxReads(jx_, d, trn, [&](const int q) {
+                if (jx_.In(q) == inwx) {mkf(iu, ka, kb, ja, jb, q);}
+              });
+            };
+            ScCand(m, k, j, d, ir, lr, inwr, n1, lcv_(m), js, ks, jlo, jhi, klo, khi,
+                   ScJlxDirAt{jx_, m, k, j}, mbsize, lg_, cx1v, cx1f, sth_, pol_, thn_,
+                   c2w_, imir, (ovt_ && rw) ? 0 : xr_, slbc_, mkj);
+            return;
+          }
+#endif
           ScCand(m, k, j, d, ir, lr, inwr, n1, lcv_(m), js, ks, jlo, jhi, klo, khi,
                  dir_, mbsize, lg_, cx1v, cx1f, sth_, pol_, thn_, c2w_, imir,
                  (ovt_ && rw) ? 0 : xr_, slbc_, mkf);
         });
-        for (int t = 0; ovt_ && rw && t < 2; ++t) {   // (the overlap table's reads)
+        // (the overlap table's reads; ray_jiang_lean: no table)
+        for (int t = 0; ovt_ && rw && !vgd_jlx && t < 2; ++t) {
           if ((t ? ir : (inwr ? (ir + 1) : (ir - 1))) == i) {
             ScOvMark(pr, t, ir, stamp, wsx, -1);
           }
@@ -469,6 +488,11 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         // which ScCand takes as no read at the mesh's top shell l = n1 - 1)
         if (l - 1 >= lcut) {mark(0, i - 1, std::min(l - 1, n1 - 2));}
         if (l < n1) {mark(1, i, l);}
+#if !VET_VGD_SWEEP_SLAB
+        // ray_jiang_lean: outward shell i + 1's angular term reads shell i's inward
+        // ring next to the equator (ring 7's Gain: ring 8)
+        if (jx_.on && l + 1 <= n1 - 1) {mark(1, i + 1, l + 1);}
+#endif
       } else if (l + 1 <= n1 - 1) {
         mark(1, i + 1, l + 1);
       }
