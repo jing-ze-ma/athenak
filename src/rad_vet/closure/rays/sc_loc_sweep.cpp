@@ -240,7 +240,8 @@ struct ScLocSolve {
   // reader's ring; tm: ray_local_mu 3's turned part); also ray_book_local's shares
   KOKKOS_INLINE_FUNCTION
   void Corners(const ScLocG &G, const bool tm, const int rr, const int m, const int i,
-               const ScSt4 &st4, Real iq[4], const int ne = 4) const {
+               const ScSt4 &st4, Real iq[4], const int ne = 4,
+               Real *iqo = nullptr) const {
     const int typ = G.typ, iu = G.iu;
     const Real al = G.al, ps = G.ps;
     const bool ino = inw || (typ == 3);
@@ -283,12 +284,29 @@ struct ScLocSolve {
           return g.At(al, ps, ino, fv);
         }
       };
+      // (ray_book_local_blend, iqo: the corner's own light, the foot's ring that holds the
+      // line's mu at the foot, no remap in mu; a turned part, today's read: its own)
+      auto own = [&](const auto &fv) -> Real {
+        if (!(mf > 0 && typ == 1 && !tm)) {return ang(fv);}
+        const int h0 = (rr < ScLocGrid::kIn) ? 0 : ScLocGrid::kIn;
+        const int h1 = h0 + ScLocGrid::kIn - 1;
+        const Real mf0 = cos(al);
+        int q = h0;
+        while (q < h1 && mf0 < me[q+1]) {++q;}
+        return g.Ring(q, ps, fv);
+      };
       if (act && dr) {   // (ray_local_direct: an active corner without the band read)
         iq[e] = ang([&](const int q) -> Real {return vi.d(be + sq*q);});
+        if (iqo != nullptr) {iqo[e] = own([&](const int q) -> Real {return vi.d(be + sq*q);});}
       } else {
         iq[e] = ang([&](const int q) -> Real {
           return act ? vi.d(be + sq*q) : rd(m, q, kk, jj, iu);
         });
+        if (iqo != nullptr) {
+          iqo[e] = own([&](const int q) -> Real {
+            return act ? vi.d(be + sq*q) : rd(m, q, kk, jj, iu);
+          });
+        }
       }
     }
   }

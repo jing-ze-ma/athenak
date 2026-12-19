@@ -143,6 +143,8 @@ struct ScBkLocR {
   Real tlv;   // the top's inflow: the bath's light (or 0)
   bool cs = false;          // (ray_book_local_cshare: corners from cv)
   DvceArray1D<Real> cv;
+  bool bl = false;          // (ray_book_local_blend; the split's per-part dl: fd)
+  DvceArray1D<Real> fd;
   Kokkos::View<int, DevMemSpace> wf;
   int vd0 = -1;             // (the unit pass by labels: its first label)
   DvceArray4D<Real> vdf;    // (ray_book_vd: the factors, ScBkLVd; empty: off)
@@ -265,6 +267,7 @@ struct ScBkLocR {
       gas.n0 = gx, gas.n1 = gy, gas.n2 = gz;
       const Real wap = ap*wpt;
       Real U, a = 0.0;
+      Real dlb = 0.0;   // (ray_book_local_blend: a_own - a at the foot)
       int ii = i, kk = k, jj = j;
       if (top) {
         const Real rt = s.x1f(m,s.ie+1)/r, az = fabs(a0);
@@ -317,8 +320,13 @@ struct ScBkLocR {
           // (ray_book_local_cshare: a plain ray's corners from the columns' pre-pass,
           // where neither its column nor the next is clamped: the same values)
           const int tq = k - wb, nq = nx3 + 1;
-          if (!unit && cs && first && !tmp && g.typ == 1 && k + g.dk >= 0 && k + g.dk <= c3 - 2 &&
-              j0 == j + g.dj) {
+          // (ray_book_local_blend: the corners' own light iqo beside, by ScLocSolve::Corners)
+          Real iqo[4] = {1.0, 1.0, 1.0, 1.0};
+          const bool ob = bl && !unit && !tmp && g.typ == 1;
+          if (ob) {
+            s.Corners(g, tmp, rr, m, i, st4, iq, 4, iqo);
+          } else if (!unit && cs && first && !tmp && g.typ == 1 && k + g.dk >= 0 &&
+                     k + g.dk <= c3 - 2 && j0 == j + g.dj) {
             const int64_t cb = ((static_cast<int64_t>(m)*nx2 + (j - wb))*nd + (d - s.d0))*nq;
             iq[0] = cv(2*(cb + tq));
             iq[1] = cv(2*(cb + tq) + 1);
@@ -327,9 +335,14 @@ struct ScBkLocR {
           } else if (!unit) {
             s.Corners(g, tmp, rr, m, i, st4, iq);
           }
+          Real aw = 0.0;
           for (int e = 0; e < 4; ++e) {
-            const Real y = st4.W(e)*iq[e];
-            a += y;
+            const Real y0 = st4.W(e)*iq[e];
+            a += y0;
+            // (blend: the line starts with the corners' own light; the remap's change
+            // a - a_own is made along the line, booked there as BKS_S, ScBkLWalk)
+            const Real y = ob ? st4.W(e)*iqo[e] : y0;
+            aw += y;
             if (unit || !inb || y == 0.0) {continue;}
             const int kc = st4.K(e), jc = st4.J(e);
             const Real b = wap*C.Fu(su)*y;
@@ -340,6 +353,7 @@ struct ScBkLocR {
               add(ou + ix(kk, jj), BKS_S, b);
             }
           }
+          if (ob) {dlb = aw - a;}
         }
       }
       if (dbg && !unit) {
@@ -364,10 +378,12 @@ struct ScBkLocR {
       }
       if constexpr (FEET) {
         fa(te*nx3 + k - wb) = a;
+        if (bl) {fd(te*nx3 + k - wb) = dlb;}
         return wpt*a;
       } else {
       if (tmode == 4) {
         fa(te*nx3 + k - wb) = a;
+        if (bl) {fd(te*nx3 + k - wb) = dlb;}
         return wpt*a;
       }
       if (!inb) {
@@ -383,13 +399,14 @@ struct ScBkLocR {
       if (trec) {
         ScBkLRec rc;
         if (tmode == 2) {rc.u = &tu(toff(te)); rc.w = &tw(toff(te));}
-        ok = ScBkLWalk(add, gas, C, p0, nr, U, wap, ii, kk, jj, a, vd, &rc);
+        ok = ScBkLWalk(add, gas, C, p0, nr, U, wap, ii, kk, jj, a, vd, &rc, dlb);
         if (tmode == 1) {tcnt(te) = rc.n;}
       } else if (tmode == 3) {
         ok = ScBkLWalkT(add, gas, C, p0, nr, wap, ii, kk, jj, a, vd, tu, tw, toff(te),
-                        toff(te + 1));
+                        toff(te + 1), dlb, U);
       } else {
-        ok = ScBkLWalk(add, gas, C, p0, nr, U, wap, ii, kk, jj, a, vd);
+        ok = ScBkLWalk(add, gas, C, p0, nr, U, wap, ii, kk, jj, a, vd,
+                       static_cast<ScBkLNoRec *>(nullptr), dlb);
       }
       if (!ok || ii != i || kk != k || jj != j) {Kokkos::atomic_add(&wf(), 1);}
       return wpt*a;
@@ -441,7 +458,7 @@ struct ScBkLocW {
   ScBkIx ix;
   ScBkAdd add;
   ScBkLGas gs;
-  DvceArray1D<Real> gU, gw, gdst, fa;
+  DvceArray1D<Real> gU, gw, gdst, fa, fd;   // (fd: ray_book_local_blend's dl, or empty)
   DvceArray2D<Real> gd;
   DvceArray1D<int> gst, gnp, toff;
   Kokkos::View<double*, DevMemSpace> tu;
@@ -498,8 +515,9 @@ struct ScBkLocW {
       ScBkLVd vd;
       vd.f = vdf, vd.dr = dirs, vd.m = m, vd.d0 = vd0;
       vd.on = (!unit && vdf.extent_int(0) > 0);
+      const Real dlb = (fd.extent_int(0) > 0) ? fd(te*nx3 + k - wb) : 0.0;
       const bool ok = ScBkLWalkT(add, gas, C, p0, nr, ap*wpt, ii, kk, jj, a, vd, tu, tw,
-                                 toff(te), toff(te + 1));
+                                 toff(te), toff(te + 1), dlb, U);
       if (!ok || ii != i || kk != k || jj != j) {Kokkos::atomic_add(&wf(), 1);}
       return wpt*a;
     };
@@ -951,6 +969,7 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
   R.dirs.me = vgd_bkme;
   R.dirs.off = vgd_bkoff;
   R.cs = vgd_bkcs && !unit;
+  R.bl = vgd_bkbl && !unit;
   if (R.cs) {
     const int64_t ncv = 2*static_cast<int64_t>(nmb)*indcs.nx2*R.s.nd*(indcs.nx3 + 1);
     if (vgd_bkcv.extent(0) < static_cast<size_t>(ncv)) {
@@ -1034,6 +1053,12 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
         vgd_bkfa = DvceArray1D<Real>("vet_bkl_fa", ne*indcs.nx3);
       }
       R.fa = vgd_bkfa;
+      if (R.bl) {
+        if (vgd_bkfd.extent_int(0) < ne*indcs.nx3) {
+          vgd_bkfd = DvceArray1D<Real>("vet_bkl_fd", ne*indcs.nx3);
+        }
+        R.fd = vgd_bkfd;
+      }
       R.tmode = 4;
       BkLFor("vet_bkl_feet", vgd_cur, nt, vgd_bklb, ScBkLocFeet{R});
       const ScBkLGeoT &gt = vgd_bkgeo[q];
@@ -1046,6 +1071,7 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
       W.gU = gt.gU, W.gw = gt.gw, W.gd = gt.gd, W.gst = gt.gst, W.gdst = gt.gdst;
       W.gnp = gt.gnp;
       W.fa = vgd_bkfa;
+      if (R.bl) {W.fd = vgd_bkfd;}
       W.toff = R.toff, W.tu = R.tu, W.tw = R.tw;
       W.vdf = R.vdf;
       W.dirs = R.dirs;

@@ -1123,6 +1123,10 @@ class RadiationVet {
   bool vgd_bkloc = false;
   bool vgd_bkfu = false;     // ray_book_local_fuse: the readers give in the same launch
   bool vgd_bkcs = false;     // ray_book_local_cshare: the foot corners once per column
+  // ray_book_local_blend (read only when named, false): a line's light from the foot's
+  // own ring light to the reader's, the remap's change booked along it (BKS_S)
+  bool vgd_bkbl = false;
+  DvceArray1D<Real> vgd_bkfd;   // (its split buffer: each part's a_own - a)
   DvceArray1D<Real> vgd_bkcv;   // (its values: m, j, d of the pass, column, 2)
   bool vgd_bkway = true;     // ray_book_local_way: a share's way from its corner to the foot
   bool vgd_bkkf = false;     // ray_book_local_kf: the books' band cells phi fastest
