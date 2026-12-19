@@ -118,6 +118,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
       auto mo_ = vgd_x1mo;
       int cnt = 0;
       const bool gph_ = vgd_gband; auto phc_ = vgd_phc; const int gpw_ = vgd_w;
+      const bool jlx_ = vgd_jlx;   // (ray_jiang_lean: dir_ local, the branch its mu)
       Kokkos::parallel_scan("vet_vgd_shl", Kokkos::RangePolicy<>(vgd_cur, 0, ntot),
       KOKKOS_LAMBDA(const int c, int &acc, const bool fin) {
         int t = c;
@@ -132,7 +133,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
                              : lg_.Th(mbsize, m, j, js);
         const Real ph = (gph_ ? phc_(m, gpw_ + k - ks) : lg_.Ph(mbsize, m, k, ks));
         const Real st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
-        const Real mr = VET_VGD_SWEEP_SLAB ? nx : (nx*st*cp + ny*st*sp + nz*ct);
+        const Real mr = (VET_VGD_SWEEP_SLAB || jlx_) ? nx : (nx*st*cp + ny*st*sp + nz*ct);
         const bool keep = inw ? (mr < 2.0e-12) : (mr >= 0.0);
         if (keep) {
           if (fin) {L_(acc) = (m*nkj + t)*n + d;}

@@ -353,6 +353,34 @@ void RadiationVet::ScInit() {
     // lists fold, ScBkLists; without it the lists read an empty table)
     if (!cln_book) {vgd_raw = false;}
   }
+  // ray_jiang_lean (rays/sc_jlx.hpp): ray_local's 126 local-frame directions on today's
+  // sweep (ScSweepSp); the closure's local branches (vgd_locf = 1, not vgd_loc: the
+  // dispatch stays ScSweepSp); identity seam maps (ScTables), so no wall interpolation or
+  // pairing; the dense per-shell halo (the exact / compact lists mark today's reads, not
+  // the angular term's other indices)
+  if (vgd_jlx) {
+    std::string bad;
+    vgd_locf = 1;
+    if (vgd_csg || vgd_slab == 1 || vgd_sth || vgd_pol || vgd_gband) {
+      bad += " spherical polar with uniform theta, no poles, no vet_gd_band_global;";
+    }
+    if (vgd_thmir || vgd_thvac) {bad += " periodic theta walls;";}
+    if (ScRotOn()) {bad += " a fixed set (no vet_gd_rotate_dt);";}
+    if (ibc_x1min == VET_IBC_REFLECT || ibc_x1max == VET_IBC_REFLECT) {
+      bad += " no reflecting x1 face;";
+    }
+    if (cln_book) {bad += " no ray_book;";}
+    for (int f = BoundaryFace::inner_x2; f <= BoundaryFace::outer_x3; ++f) {
+      if (pm->mesh_bcs[f] != BoundaryFlag::periodic) {bad += " periodic theta, phi;";}
+    }
+    if (!bad.empty()) {ScFatal("ray_jiang_lean needs" + bad);}
+    vgd_wint = vgd_wsym = vgd_wst = false;
+    vgd_wfx = false;
+    vgd_hcomp = 0;
+    vgd_hx_on = false;
+    vgd_ipc_on = false;
+    vgd_raw = false;
+  }
   // the direction set: any table of unit vectors + weights with sum w = 1,
   // sum w nn = I/3
   if (vgd_gl_nmu > 0 && vgd_slab != 1) {
@@ -515,7 +543,8 @@ void RadiationVet::ScInit() {
   vgd_n = static_cast<int>(vgd_base.size()/4);
   // the set's z-rotation period: product 2 pi/nphi, geodesic pi, HEALPix / LQ_N pi/2
   vgd_zper = (vgd_gl_nmu > 0) ? 2.0*M_PI/vgd_gl_nphi : ((vgd_ls < 0) ? M_PI : 0.5*M_PI);
-  if (!pm->three_d && vgd_slab != 1) {
+  // (ray_jiang_lean: local-frame components, a phi turn is the identity)
+  if (!pm->three_d && vgd_slab != 1 && !vgd_jlx) {
     const double per = pm->mesh_size.x3max - pm->mesh_size.x3min;
     const double c = std::cos(per), s = std::sin(per);
     for (int q = 0; q < vgd_n; ++q) {
