@@ -322,7 +322,9 @@ void RadiationVet::ScInit() {
     vgd_hx_on = false;
     vgd_ipc_on = false;
     vgd_ring_par = false;
-    vgd_raw = false;
+    // (ray_book: the raw band stays, its owner table vgd_own names the cells the books'
+    // lists fold, ScBkLists; without it the lists read an empty table)
+    if (!cln_book) {vgd_raw = false;}
   }
   // the direction set: any table of unit vectors + weights with sum w = 1,
   // sum w nn = I/3
