@@ -325,6 +325,12 @@ struct HrRow {
         if (x.rfl && (rl || rh)) {
           tg = 0.5*(rl ? 0.0 : FaceFlux(x, e, c, m, k, j, i, true)) + 0.5*(rh ? 0.0 :
                FaceFlux(x, e, c, m, k + d3[2], j + d3[1], i + d3[0], true));
+        } else if (x.bkff && c == 0 && i >= x.bkib) {
+          // (ray_book_face_f: the area mean of its x1 faces' energy fluxes; in vacuum
+          // r^2 F is kept to second order across the cell)
+          const Real al = x.area[0](m,k,j,i), ah = x.area[0](m,k,j,i+1);
+          tg = (al*FaceFlux(x, e, 0, m, k, j, i, true) +
+                ah*FaceFlux(x, e, 0, m, k, j, i + 1, true))/(al + ah);
         }
         // (the rate sx/(1 - w): continuous into w = 1's F = T; a jump there loses the
         // sdirk2 order where w reaches 1)

@@ -1006,6 +1006,7 @@ void ParameterInput::ReportUnreadParameters() {
       {"rad_vet", "face_thick_depth", "0"}, {"rad_vet", "face_in", "false"},
       {"rad_vet", "ray_slope", "false"}, {"rad_vet", "ray_book", "false"},
       {"rad_vet", "ray_book_rest", "false"}, {"rad_vet", "ray_book_srcw", "false"},
+      {"rad_vet", "ray_book_face_f", "false"},
       {"rad_vet", "ray_book_vd", "2"},
       {"rad_vet", "ray_book_wall", "0"},
       {"rad_vet", "ray_book_jc", "2"},
