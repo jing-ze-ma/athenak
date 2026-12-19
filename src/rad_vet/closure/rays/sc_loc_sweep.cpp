@@ -324,19 +324,13 @@ struct ScLocSolve {
         while (q < h1 && mf0 < me[q+1]) {++q;}
         return g.Ring(q, ps, fv);
       };
-      if (act && dr) {   // (ray_local_direct: an active corner without the band read)
-        iq[e] = ang([&](const int q) -> Real {return vi.d(be + sq*q);});
-        if (iqo != nullptr) {iqo[e] = own([&](const int q) -> Real {return vi.d(be + sq*q);});}
-      } else {
-        iq[e] = ang([&](const int q) -> Real {
-          return act ? vi.d(be + sq*q) : rd(m, q, kk, jj, iu);
-        });
-        if (iqo != nullptr) {
-          iqo[e] = own([&](const int q) -> Real {
-            return act ? vi.d(be + sq*q) : rd(m, q, kk, jj, iu);
-          });
-        }
-      }
+      // (one read for every corner: an active corner's light from vi.d, with or without
+      // ray_local_direct, else the band read rd; one instantiation of ang)
+      auto fvc = [&](const int q) -> Real {
+        return act ? vi.d(be + sq*q) : rd(m, q, kk, jj, iu);
+      };
+      iq[e] = ang(fvc);
+      if (iqo != nullptr) {iqo[e] = own(fvc);}
     }
   }
 

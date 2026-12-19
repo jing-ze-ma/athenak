@@ -94,7 +94,10 @@ struct ScLocGrid {
     const Real l2 = (a - x[0])*(a - x[1])/((x[2] - x[0])*(x[2] - x[1]));
     const Real qv = l0*v[0] + l1*v[1] + l2*v[2];
     // (clipped to the bracket's two rings, both among the three)
-    const Real b0 = v[r0 - (rc - 1)], b1 = v[r0 + 1 - (rc - 1)];
+    // (selected, not indexed at run time: v stays in registers)
+    const int ib = r0 - (rc - 1);   // (0 or 1)
+    const Real b0 = (ib == 0) ? v[0] : ((ib == 1) ? v[1] : v[2]);
+    const Real b1 = (ib == 0) ? v[1] : v[2];
     return fmin(fmax(qv, fmin(b0, b1)), fmax(b0, b1));
   }
 };
