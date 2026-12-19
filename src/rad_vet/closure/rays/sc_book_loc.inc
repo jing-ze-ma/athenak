@@ -833,7 +833,9 @@ void RadiationVet::ScBkLocBegin() {
     vgd_bkt5 = DvceArray5D<Real>("vet_bkl_t5", nmb, 2, c3, c2, n1 + 2*ng);
     const Real sc0 = B.add.sc;
     B.add.on = true;
-    B.add.sc = std::ldexp(1.0, 40);   // (a cell's sum far below 2^63: pieces of 100 cells)
+    // (the unit of a light 1 in the sweep itself, 2^(50 - 1): a uniform field books the
+    // same integers as its volume factors, so J = 1 to round-off)
+    B.add.sc = std::ldexp(1.0, 49);
     Kokkos::fence();
     ScBkLocPasses(true);
     Kokkos::fence();
@@ -892,7 +894,7 @@ void RadiationVet::ScBkLocBegin() {
         vgd_bkt5 = DvceArray5D<Real>();
         vgd_bkt5 = DvceArray5D<Real>("vet_bkl_t5", nmb, BKS_N, c3, c2, n1 + 2*ng);
         vgd_bkvd0 = d0;
-        B.add.sc = std::ldexp(1.0, 40);
+        B.add.sc = std::ldexp(1.0, 49);
         B.add.on = true;
         Kokkos::fence();
         ScBkLocPasses(true);
