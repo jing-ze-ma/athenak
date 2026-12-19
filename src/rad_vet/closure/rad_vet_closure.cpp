@@ -762,15 +762,17 @@ Real RadiationVet::RedoMix(const Real sc[]) {
   const int n4 = b.extent(4), n3 = b.extent(3), n2 = b.extent(2);
   // (the last residual cln_redo_r on the host: one (m, slot) slab at a time through the
   // device; exact sums, so the slabs' order leaves the value as one pass made it)
-  Kokkos::View<HistReal***, DevMemSpace> o(Kokkos::view_alloc("cln_redo_sr",
+  Kokkos::View<HistReal***, Kokkos::LayoutRight, DevMemSpace> o(Kokkos::view_alloc("cln_redo_sr",
                                            Kokkos::WithoutInitializing), n2, n3, n4);
   repro::ReproVal<2> v;
   for (int q = 0; q < 2; ++q) v.s[q].Init();
   v.mx = 0.0;
   for (int m = 0; m < static_cast<int>(b.extent(0)); ++m) {
     for (int n = CLN_D11; n <= CLN_J; ++n) {
-      Kokkos::deep_copy(o, Kokkos::subview(cln_redo_r, m, n, Kokkos::ALL, Kokkos::ALL,
-                                           Kokkos::ALL));
+      // (the (m, slot) slab is contiguous: a plain host view over it, as the device's)
+      Kokkos::deep_copy(o, Kokkos::View<HistReal***, Kokkos::LayoutRight, HostMemSpace,
+                                        Kokkos::MemoryUnmanaged>(&cln_redo_r(m,n,0,0,0),
+                                                                 n2, n3, n4));
       const Real s = sc[n];
       repro::ReproVal<2> u;
       Kokkos::parallel_reduce("cln_redo_mix", Kokkos::RangePolicy<>(DevExeSpace(), 0,
@@ -954,15 +956,16 @@ bool RadiationVet::ClosureRedo() {
   // through the device: the same arithmetic per value; read only where th > 0)
   const Real w = cln_redo_w;
   const int e2 = b.extent_int(2), e3 = b.extent_int(3), e4 = b.extent_int(4);
-  Kokkos::View<HistReal***, DevMemSpace> so(Kokkos::view_alloc("cln_redo_so",
+  Kokkos::View<HistReal***, Kokkos::LayoutRight, DevMemSpace> so(Kokkos::view_alloc("cln_redo_so",
                                             Kokkos::WithoutInitializing), e2, e3, e4);
-  Kokkos::View<HistReal***, DevMemSpace> sr(Kokkos::view_alloc("cln_redo_sr",
+  Kokkos::View<HistReal***, Kokkos::LayoutRight, DevMemSpace> sr(Kokkos::view_alloc("cln_redo_sr",
                                             Kokkos::WithoutInitializing), e2, e3, e4);
-  auto AL = Kokkos::ALL;
   for (int m = 0; m < b.extent_int(0); ++m) {
     for (int n = 0; n < b.extent_int(1); ++n) {
-      auto ho = Kokkos::subview(cln_redo_o, m, n, AL, AL, AL);
-      auto hr = Kokkos::subview(cln_redo_r, m, n, AL, AL, AL);
+      // (the (m, slot) slab is contiguous: plain host views over it, as the device's)
+      using HSlab = Kokkos::View<HistReal***, Kokkos::LayoutRight, HostMemSpace,
+                                 Kokkos::MemoryUnmanaged>;
+      HSlab ho(&cln_redo_o(m,n,0,0,0), e2, e3, e4), hr(&cln_redo_r(m,n,0,0,0), e2, e3, e4);
       if (th > 0.0) {
         Kokkos::deep_copy(so, ho);
         Kokkos::deep_copy(sr, hr);
