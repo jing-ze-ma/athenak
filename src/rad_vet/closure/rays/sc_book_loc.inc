@@ -585,11 +585,13 @@ void RadiationVet::ScBkLocBegin() {
       auto f = vgd_bkvdf;
       auto dir = vgd_dir;
       Real clo = 1.0, chi = 1.0;
+      // (no member in the device lambda: vgd_scut read through this on the host)
+      const int i0 = is + vgd_scut, nsh = ie - i0 + 1;
       Kokkos::parallel_reduce("vet_bkl_vdf", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                              nmb*(ie - is - vgd_scut + 1)*c2),
+                              nmb*nsh*c2),
       KOKKOS_LAMBDA(const int t, Real &a, Real &z) {
-        const int j = t % c2, i = is + vgd_scut + (t/c2) % (ie - is - vgd_scut + 1);
-        const int m = t/(c2*(ie - is - vgd_scut + 1));
+        const int j = t % c2, i = i0 + (t/c2) % nsh;
+        const int m = t/(c2*nsh);
         Real w = 0.0;
         for (int d = 0; d < n; ++d) {
           if (cov(m,i,j,d) > 1.0e-3) {w += dir(d,3);}
