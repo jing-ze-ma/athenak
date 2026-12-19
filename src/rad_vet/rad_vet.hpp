@@ -1614,6 +1614,8 @@ class RadiationVet {
   bool ScCutSame(const int l, const int a0) const;
   // the halo records' cut key: vgd_scut, several levels the ScCutSet cut
   int ScCutKey() const {return (vgd_nb1 > 1) ? vgd_icl : vgd_scut;}
+  // ray_book: books in every shell (no ray_book_hybrid switch above the cut)
+  bool BkAll() const {return vgd_bkib <= pmy_pack->pmesh->mb_indcs.is + vgd_scut;}
   void ScHxBuild2(const int e, const int i, const int ws);
   // exact lists of many shells in a few collectives (ScHxBatch): scratch, tables, bounds
   DvceArray1D<char> vgd_hxb_tmp;

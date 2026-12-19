@@ -312,6 +312,9 @@ SolveArgs RadiationVet::MakeArgs() {
   x.ftd = cln_ftd;
   x.fin = cln_fin;
   x.bok = cln_book;
+  // (ray_book_hybrid: today's faces below the switch shell; books everywhere: all faces,
+  // also below the cut)
+  x.bkib = BkAll() ? -(1 << 20) : vgd_bkib;
   x.bkr = cln_bkr;
   x.x1w = pmy_pack->pmesh->X1Uneven();
   x.x2w = pmy_pack->pmesh->use_grid_stretch_theta;
@@ -377,7 +380,8 @@ SolveArgs RadiationVet::MakeArgs() {
   x.mhd = fl.on && fl_mhd;
   x.phi = fl.phicc0;
   x.emag = emag0;
-  x.bks = cln_book && cln_bkfs && x.sph;
+  // (ray_book_hybrid with a switch: today's face sums and stresses, FaceBracket's below)
+  x.bks = cln_book && cln_bkfs && x.sph && BkAll();
   x.ffr = cln_ffr && !cln_fsf && !x.bks;
   if (x.ffr && x.sph) {FaceTilt(x);}
   x.ftl = cln_ftl;
