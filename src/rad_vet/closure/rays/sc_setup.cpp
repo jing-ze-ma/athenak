@@ -386,7 +386,7 @@ void RadiationVet::ScInit() {
   }
   // the direction set: any table of unit vectors + weights with sum w = 1,
   // sum w nn = I/3
-  if (vgd_gl_nmu > 0 && vgd_slab != 1) {
+  if (vgd_gl_nmu > 0 && vgd_slab != 1 && !vgd_jlx) {   // (lean: its own set)
     // product set: the azimuth step must divide the phi period (exact walls);
     // nphi >= 4 on the cubed sphere
     const double per = pm->mesh_size.x3max - pm->mesh_size.x3min;
