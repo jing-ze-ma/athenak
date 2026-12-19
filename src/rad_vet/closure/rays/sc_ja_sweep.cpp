@@ -151,7 +151,19 @@ struct ScJaSolve {
     const int k = wb + t % nx3;
     int m = t/nx3;
     if (lev) {m = mo(mo0 + m);}
-    Body(d0 + dd, j, k, m, si, sl, c);
+    Body<0, false, true>(d0 + dd, j, k, m, si, sl, c);
+  }
+  template <int FT, bool XP, bool LIN>
+  KOKKOS_INLINE_FUNCTION
+  void Op(const int c) const {
+    const int dd = c % 63;
+    int t = c/63;
+    const int j = wb + t % nx2;
+    t /= nx2;
+    const int k = wb + t % nx3;
+    int m = t/nx3;
+    if (lev) {m = mo(mo0 + m);}
+    Body<FT, XP, LIN>(d0 + dd, j, k, m, si, sl, c);
   }
   int si = 0, sl = 0;
 
@@ -346,10 +358,15 @@ struct ScJaSolve {
     X(3,c) = 1.0/r;
   }
 
+  template <int FT, bool XP, bool LIN>
   KOKKOS_INLINE_FUNCTION
   void Body(const int d, const int j, const int k, const int m, const int i, const int l,
             const int c) const {
-    if (fc && fabs(dir(d,0)) < cmu) {BodyCell(d, j, k, m, i, l, c); return;}
+    // (the policies at compile time: each launch's kernel holds only its own paths)
+    constexpr bool FL_ = (FT != 1), FC_ = (FT == 2);
+    if constexpr (FC_) {
+      if (fabs(dir(d,0)) < cmu) {BodyCell(d, j, k, m, i, l, c); return;}
+    }
     const Real mu = dir(d,0), mt = dir(d,1), mp = dir(d,2);
     const Real st = tg(m,k-wb,j-wb,0), ct = tg(m,k-wb,j-wb,1);
     const Real sp = tg(m,k-wb,j-wb,2), cp = tg(m,k-wb,j-wb,3);
@@ -374,7 +391,7 @@ struct ScJaSolve {
       const Real rtop = x1f(m,ie+1);
       typ = 0;
       ru = rtop;
-      if (fl) {
+      if (FL_) {
         ds = sqrt(fmax(rtop*rtop - p2, 0.0)) - zr;
         const Real zf = -sqrt(fmax(rtop*rtop - p2, 0.0));
         ir = ChordLr(r, mu, rtop, zf/rtop)/fmax(ds, 1.0e-300);
@@ -382,7 +399,7 @@ struct ScJaSolve {
         ds = (rtop - r)/amu_;
       }
       dso = ds;
-    } else if (fl) {
+    } else if (FL_) {
       Real muf;
       FootL(inw, i, l, lc, m, j, mu, mt, mp, typ, iu, ds, dso, f, muf);
       ru = (typ == 2) ? x1f(m,i) : x1v(m,iu);
@@ -398,9 +415,9 @@ struct ScJaSolve {
       Foot(m, j, mu, mt, mp, r, ru, f);
     }
     const bool trn = (typ == 3), mon = !trn;   // (a turned ray: no mu term)
-    const Real A = xp ? 0.0 : rec.Loss(d, rr, ir, cot, mon);
+    const Real A = XP ? 0.0 : rec.Loss(d, rr, ir, cot, mon);
     // (explicit: the foot's mix, (1 - Cc) I_d + sc ds Gain)
-    const Real Cx = xp ? rec.Loss(d, rr, ir, cot, mon)*ds : 0.0;
+    const Real Cx = XP ? rec.Loss(d, rr, ir, cot, mon)*ds : 0.0;
     const Real Cc = fmin(Cx, 1.0), sc = (Cx > 1.0) ? 1.0/Cx : 1.0;
     const Real ce = ch0 + A, se = s0*(ch0/ce);
     Real iv, tau, qf = 0.0;
@@ -409,7 +426,7 @@ struct ScJaSolve {
       const Real sbl = exp(ScLab(cs, dop, 1, m, k, j, i-1, nx, ny, nz));
       iv = ScTopInflow(ce, ds, se, sbl*(ch0/ce), tbh, itop);
       tau = ce*ds;
-      if (lin && tbh) {qf = A*itop;}
+      if (LIN && tbh) {qf = A*itop;}
     } else {
       int j0 = j + f.dj, k0 = k + f.dk;
       Real uj = f.uj, uk = f.uk;
@@ -433,7 +450,7 @@ struct ScJaSolve {
       if (typ == 2) {
         // the inner face: emission, or the diffusion intensity at the face's mu (line:
         // from the impact parameter, as today; rhumb: mu kept)
-        const Real mus = fl ? -1.0 : amu_;
+        const Real mus = FL_ ? -1.0 : amu_;
         Real ifc = 0.0;
         ScInnerFace(st4, fC, i, emi, iemit, x1f(m,i), x1v(m,i), x1v(m,i+1), p2, ce, ds,
                     se, mus, 0.0, &ifc, emi ? nullptr : &cnt(3));
@@ -447,7 +464,7 @@ struct ScJaSolve {
           const Real mq = dir(q,0);
           if (mq == mu) {return ifc;}
           const Real p2q = r*r*(1.0 - mq*mq);
-          if (!(mq > 0.0) || (fl && p2q > rfi*rfi)) {
+          if (!(mq > 0.0) || (FL_ && p2q > rfi*rfi)) {
             const int qq = (mq > 0.0) ? ScJaRec::Mirror(q, off) : q;
             return st4.Interp([&](const int kk, const int jj) -> Real {
               const bool act = (kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2);
@@ -457,10 +474,10 @@ struct ScJaSolve {
           }
           Real iq = 0.0;
           ScInnerFace(st4, fC, i, emi, iemit, rfi, x1v(m,i), x1v(m,i+1), p2q, ce, ds, se,
-                      fl ? -1.0 : mq, 0.0, &iq, nullptr);
+                      FL_ ? -1.0 : mq, 0.0, &iq, nullptr);
           return iq;
         };
-        const Real ifx = xp ? ((1.0 - Cc)*ifc + sc*ds*rec.Gain(d, rr, ir, cot, fnb)) : ifc;
+        const Real ifx = XP ? ((1.0 - Cc)*ifc + sc*ds*rec.Gain(d, rr, ir, cot, fnb)) : ifc;
         // (the segment from the face light: ScInnerFace's, with the face S taken as the
         // cell's S is, times chi/(chi + A), so that the angular gain closes it)
         {
@@ -473,7 +490,7 @@ struct ScJaSolve {
           iv = ifx*ex0 + wu0*qv*(ch0/ce) + w00*se;
         }
         tau = ce*ds;
-        if (lin) {qf = rec.Gain(d, rr, ir, cot, fnb);}
+        if (LIN) {qf = rec.Gain(d, rr, ir, cot, fnb);}
       } else {
         int c3s;
         const int64_t b = vi.Base(m, iu, c3s);
@@ -485,7 +502,7 @@ struct ScJaSolve {
         // (a turned ray reads d's mirror in its own shell: final after the inward pass)
         const int dr = trn ? ScJaRec::Mirror(d, off) : d;
         auto fI4 = [&](const int kk, const int jj) -> Real {
-          if (!xp) {return fIq(dr, kk, jj);}
+          if (!XP) {return fIq(dr, kk, jj);}
           return (1.0 - Cc)*fIq(dr, kk, jj) + sc*ds*rec.Gain(d, rr, ir, cot,
               [&](const int q) -> Real {return fIq(trn ? ScJaRec::Mirror(q, off) : q, kk, jj);},
               mon);
@@ -508,7 +525,7 @@ struct ScJaSolve {
                          ds, dso, true, spe, typ, l, lc, p2, x1f(m,i), zr, 3, iuu, idd,
                          nullptr, 0, dv);
         tau = chu*(ds - dso) + ce*dso;
-        if (lin) {   // (the same neighbours' reads at d's foot; turned: their mirrors)
+        if (LIN) {   // (the same neighbours' reads at d's foot; turned: their mirrors)
           qf = rec.Gain(d, rr, ir, cot, [&](const int q) -> Real {
             const int qq = trn ? ScJaRec::Mirror(q, off) : q;
             return st4.Interp([&](const int kk, const int jj) {return fIq(qq, kk, jj);});
@@ -518,7 +535,7 @@ struct ScJaSolve {
     }
     if (mko) {return;}   // (the marks: nothing written)
     const Real dst = (typ == 2) ? 0.0 : ds;
-    if (xp) {   // (explicit: done; the step here, today's)
+    if (XP) {   // (explicit: done; the step here, today's)
       vi(m,d,k,j,i) = tdk.Step(iv, ch0, dst, s0, m, d, k, j, i);
       return;
     }
@@ -527,7 +544,7 @@ struct ScJaSolve {
     const bool big = (tau > 1.0e-6);
     const Real gq = big ? (1.0 - ex)/tau : 0.0;
     Real R;
-    if (lin) {   // (1 - g)/c and (g - e)/c, small tau by their series
+    if (LIN) {   // (1 - g)/c and (g - e)/c, small tau by their series
       R = ds*(big ? (1.0 - gq)/tau : (0.5 - tau/6.0));
       iv += qf*ds*(big ? (gq - ex)/tau : (0.5 - tau/3.0));
     } else {     // (1 - e)/c
@@ -540,6 +557,17 @@ struct ScJaSolve {
     X(3,c) = mon ? ir : -ir;   // (pass B's path factor; < 0: no mu term)
   }
 };
+// one launch's policies (foot FT: 0 line, 1 rhumb, 2 cell; XP explicit angular step;
+// LIN the gain linear along the path)
+template <int FT, bool XP, bool LIN>
+struct ScJaRun {
+  ScJaSolve s;
+  KOKKOS_INLINE_FUNCTION void operator()(const int c) const {s.template Op<FT, XP, LIN>(c);}
+};
+template <int FT, bool XP, bool LIN>
+void ScJaLaunch(const char *nm, const DevExeSpace &ex, const int nt, const ScJaSolve &s) {
+  Kokkos::parallel_for(nm, ScLight(ex, 0, nt), ScJaRun<FT, XP, LIN>{s});
+}
 }  // namespace
 
 //----------------------------------------------------------------------------------------
@@ -770,10 +798,17 @@ void RadiationVet::ScJaShell(const bool inw, const int i, const int l, const int
     s.mk = vgd_ja_mk;
     s.mki = vgd_ja_mki;
     s.mkq0 = vgd_ja_mkq0;
-    Kokkos::parallel_for("vet_ja_rgmark", Kokkos::RangePolicy<>(vgd_cur, 0, nt), s);
-    return;
   }
-  Kokkos::parallel_for("vet_ja_shell", ScLight(vgd_cur, 0, nt), s);
+  const int ft = s.fc ? 2 : (s.fl ? 0 : 1);
+  const char *nm = s.mko ? "vet_ja_rgmark" : "vet_ja_shell";
+  if (ft == 0 && !s.xp && s.lin) {ScJaLaunch<0, false, true>(nm, vgd_cur, nt, s);}
+  else if (ft == 0 && !s.xp) {ScJaLaunch<0, false, false>(nm, vgd_cur, nt, s);}
+  else if (ft == 0) {ScJaLaunch<0, true, false>(nm, vgd_cur, nt, s);}
+  else if (ft == 1 && !s.xp && s.lin) {ScJaLaunch<1, false, true>(nm, vgd_cur, nt, s);}
+  else if (ft == 1 && !s.xp) {ScJaLaunch<1, false, false>(nm, vgd_cur, nt, s);}
+  else if (ft == 1) {ScJaLaunch<1, true, false>(nm, vgd_cur, nt, s);}
+  else if (s.lin) {ScJaLaunch<2, false, true>(nm, vgd_cur, nt, s);}
+  else {ScJaLaunch<2, false, false>(nm, vgd_cur, nt, s);}
 }
 
 }  // namespace radvet
