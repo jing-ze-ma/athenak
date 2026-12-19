@@ -199,29 +199,32 @@ struct ScBkLocR {
     // the parts of the ray (ray_local's: a straddling ring's turned part, the inner
     // face's cone ring), each along its own line, by its share
     const bool top = s.inw && l == s.n1 - 1 && (s.xf(m) & 2);
-    ScLocG G[2];
-    Real W[2] = {1.0, 0.0}, D[2][3] = {{mu, mtd, mpd}, {mu, mtd, mpd}};
-    bool tm[2] = {false, false};
+    // (the parts as named scalars, no arrays: registers, not the stack)
+    ScLocG G0, G1;
+    Real W0 = 1.0, W1 = 0.0;
+    Real D00 = mu, D01 = mtd, D02 = mpd, D10 = mu, D11 = mtd, D12 = mpd;
+    const bool tm0 = false;
+    bool tm1 = false;
     int npt = 1;
     if (!top) {
-      s.Foot(m, j, d, i, l, G[0]);
+      s.Foot(m, j, d, i, l, G0);
       const int row = s.mni*(s.xf(m) >> 3) + i;
       const Real sr = sqrt(fmax(mtd*mtd + mpd*mpd, 1.0e-300));
-      if (s.mf == 3 && G[0].typ == 1 && !s.inw && s.mfv(row,rr) < 1.0) {
+      if (s.mf == 3 && G0.typ == 1 && !s.inw && s.mfv(row,rr) < 1.0) {
         const Real fv0 = s.mfv(row,rr), mr = s.mfv(row,ScLocGrid::kR + rr);
         const Real sn = sqrt(fmax(1.0 - mr*mr, 0.0))/sr;
         ScLocG g2;
         s.GeomV(s.inw, i, l, s.lcb, m, j, mr, mtd*sn, mpd*sn, g2);
         if (g2.typ == 3) {
-          W[0] = fv0;
-          G[1] = g2;
-          W[1] = 1.0 - fv0;
-          tm[1] = true;
-          D[1][0] = mr, D[1][1] = mtd*sn, D[1][2] = mpd*sn;
+          W0 = fv0;
+          G1 = g2;
+          W1 = 1.0 - fv0;
+          tm1 = true;
+          D10 = mr, D11 = mtd*sn, D12 = mpd*sn;
           npt = 2;
         }
       }
-      if (s.mf > 0 && !s.inw && l == s.lcb && (G[0].typ == 2 || G[0].typ == 3)) {
+      if (s.mf > 0 && !s.inw && l == s.lcb && (G0.typ == 2 || G0.typ == 3)) {
         const Real rc = s.x1f(m,i)/r;
         const Real muc = sqrt(fmax(1.0 - rc*rc, 0.0));
         const Real ea = s.me[rr+1], eb = s.me[rr];
@@ -237,12 +240,12 @@ struct ScBkLocR {
           const Real stt = sqrt(fmax(1.0 - mt0*mt0, 0.0))/sr;
           s.GeomV(s.inw, i, l, s.lcb, m, j, mt0, mtd*stt, mpd*stt, gt);
           if (gl.typ == 2 && gt.typ == 3) {
-            G[0] = gl;
-            W[0] = fl;
-            D[0][0] = ml, D[0][1] = mtd*sl, D[0][2] = mpd*sl;
-            G[1] = gt;
-            W[1] = 1.0 - fl;
-            D[1][0] = mt0, D[1][1] = mtd*stt, D[1][2] = mpd*stt;
+            G0 = gl;
+            W0 = fl;
+            D00 = ml, D01 = mtd*sl, D02 = mpd*sl;
+            G1 = gt;
+            W1 = 1.0 - fl;
+            D10 = mt0, D11 = mtd*stt, D12 = mpd*stt;
             npt = 2;
           }
         }
@@ -299,9 +302,9 @@ struct ScBkLocR {
           if (unit) {
             a = 1.0;
           } else {
-            ScLabMemo lab;
+            // (ScLab itself: ScLabMemo's same expression, without its arrays)
             auto fC = [&](const int v, const int k4, const int j4, const int i4) -> Real {
-              return lab(s.cs, s.dop, v, m, k4, j4, i4, gx, gy, gz);
+              return ScLab(s.cs, s.dop, v, m, k4, j4, i4, gx, gy, gz);
             };
             Real ifc = 0.0;
             ScInnerFace(st4, fC, i, s.emi, s.iemit, s.x1f(m,i), s.x1v(m,i), s.x1v(m,i+1),
@@ -392,8 +395,8 @@ struct ScBkLocR {
       return wpt*a;
       }
     };
-    Real atot = part(G[0], W[0], D[0][0], D[0][1], D[0][2], tm[0], true);
-    if (npt == 2) {atot += part(G[1], W[1], D[1][0], D[1][1], D[1][2], tm[1], false);}
+    Real atot = part(G0, W0, D00, D01, D02, tm0, true);
+    if (npt == 2) {atot += part(G1, W1, D10, D11, D12, tm1, false);}
     if (tmode == 2 && gU.extent_int(0) > 0) {
       const int tr = (m*nx2 + j - wb)*nd + d - s.d0;
       gdst(tr) = dst;
