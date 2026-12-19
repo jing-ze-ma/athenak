@@ -361,6 +361,10 @@ void RadiationVet::ScInit() {
   if (vgd_jlx) {
     std::string bad;
     vgd_locf = 1;
+    // (its own set, ScBuildSet: the deck's product / geodesic set keys not read, as the
+    // slab's ray_local set; their wall-map checks below do not apply)
+    vgd_gl_nmu = 0;
+    vgd_ls = 0;
     if (vgd_csg || vgd_slab == 1 || vgd_sth || vgd_pol || vgd_gband) {
       bad += " spherical polar with uniform theta, no poles, no vet_gd_band_global;";
     }
