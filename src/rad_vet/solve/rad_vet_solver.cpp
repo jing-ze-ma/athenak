@@ -234,6 +234,7 @@ void RadiationVet::FaceBracket() {
   // fixed: not closure_ray_min, which is the closure's switch and 0 by default; with a 0
   // floor E in a ray hole streams along the rays' direction, idort_beams flux_err .9)
   const Real rmn = 1.0e-3;
+  const bool hf = cln_hfill;   // (cell_hole_fill)
   // face_thin: R, what the rays hold of the cell: its J and its faces' fluxes
   SolveFor("cln_rayj", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -306,8 +307,13 @@ void RadiationVet::FaceBracket() {
       const Real dr = fmax(jr, fmin(rmn*er, x.w(m,CLW_Y,k,j,i)));
       const Real gp = fmin(hp/dl, 1.0), gm = fmax(hm/dr, -1.0);
       if ((jl > 0.0 && hp > dl) || (jr > 0.0 && hm < -dr)) ClampCount(x.ccnt, VET_CC_G);
-      if (jl > 0.0) x.fc[dir](m,CLF_HP,k,j,i) = gp;
-      if (jr > 0.0) x.fc[dir](m,CLF_HM,k,j,i) = gm;
+      // (cell_hole_fill: a side whose rays' J is a ray hole, no share of the rays in its
+      // closure (StoreMoments: J <= closure_ray_min E / 10), keeps its filled half range,
+      // so its E leaves it as the fill's light would, not g -> 0 (E kept: piles))
+      const bool okl = jl > 0.0 && !(hf && jl <= 0.1*rmn*el);
+      const bool okr = jr > 0.0 && !(hf && jr <= 0.1*rmn*er);
+      if (okl) x.fc[dir](m,CLF_HP,k,j,i) = gp;
+      if (okr) x.fc[dir](m,CLF_HM,k,j,i) = gm;
       if (x.fin) {   // face_in: less light into a thick cell; more: FaceSource
         const int f0 = FiSlot(x.cub);
         int sl = 2*dir + 1, sr = 2*dir;
@@ -318,8 +324,8 @@ void RadiationVet::FaceBracket() {
         }
         const Real ql = fmin(x.cs(m,f0+sl,k-dk,j-dj,i-di), 0.0);
         const Real qr = fmin(x.cs(m,f0+sr,k,j,i), 0.0);
-        if (jl > 0.0) x.fc[dir](m,CLF_HP,k,j,i) = fmax(gp + ql, 0.0);
-        if (jr > 0.0) x.fc[dir](m,CLF_HM,k,j,i) = fmin(gm - qr, 0.0);
+        if (okl) x.fc[dir](m,CLF_HP,k,j,i) = fmax(gp + ql, 0.0);
+        if (okr) x.fc[dir](m,CLF_HM,k,j,i) = fmin(gm - qr, 0.0);
       }
     });
   }

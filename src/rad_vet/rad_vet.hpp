@@ -193,6 +193,7 @@ class RadiationVet {
   void ImplBeamInit(ParameterInput *pin);
   DvceArray4D<Real> f0x1;       // x1 face F (m,k,j,i), lab frame, last stage; restart
   DvceArray5D<Real> iw;         // per-cell work array of the solve, VET_NIW components
+  bool cln_hfill = false;       // cell_hole_fill: a ray hole's faces keep its fill's half ranges
   Real impl_nstep{}, impl_itsum{}, impl_itmax{};  // Picard counters
   Real impl_res_fatal = 0.0;   // implicit_resid_fatal: stop above this resid (0 off)
   // force_reference_work: full = the solve gives the gas the full force's work; split =
