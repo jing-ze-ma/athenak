@@ -85,23 +85,24 @@ struct ScJlx {
     const int dr = trn ? mi(d) : d;
     return (1.0 - Cc)*fq(dr) + G(d, ir, cot, ds, trn, sc, fq, i, m);
   }
-  // At's gain part alone: sc ds Gain (mu 1: sc (Cm Ibar + ds psi gain)) from fq
+  // At's gain part alone: sc (cmu Ibar + ds psi gain) from fq, one loop for either mu
+  // rule: cmu = Cm (ray_jiang_lean_mu 1: the map's share) or Jiang's ds a_mu Lr/ds; a
+  // turned ray: no mu part, its psi neighbour's mirror
   template <class FQ>
   KOKKOS_INLINE_FUNCTION
   Real G(const int d, const Real ir, const Real cot, const Real ds, const bool trn,
          const Real sc, const FQ &fq, const int i = -1, const int m = 0) const {
     const Real Cm = Cmu(d, i, m, trn);
-    if (Cm >= 0.0) {   // (ray_jiang_lean_mu 1: the mu part by the map's share)
-      Real ib = 0.0;
-      for (int e = 0; e < 4; ++e) {
-        const int q = rec.oi(d,e);
-        if (q < 0) {break;}
-        ib += rec.ow(d,e)*fq(q);
-      }
-      return sc*(Cm*ib + ds*rec.Gain(d, rg(d), ir, cot, fq, false));
+    const Real cmu = trn ? 0.0 : ((Cm >= 0.0) ? Cm : ds*rec.amu(rg(d))*ir);
+    Real ib = 0.0;
+    for (int e = 0; !trn && e < 4; ++e) {
+      const int q = rec.oi(d,e);
+      if (q < 0) {break;}
+      ib += rec.ow(d,e)*fq(q);
     }
-    return sc*ds*rec.Gain(d, rg(d), ir, cot,
-        [&](const int q) -> Real {return fq(trn ? mi(q) : q);}, !trn);
+    const int s = ScJaRec::S(cot), u = rec.up(s,d);
+    const Real ip = (u >= 0) ? fq(trn ? mi(u) : u) : 0.0;
+    return sc*(cmu*ib + ds*(rec.g(s,d)*fabs(cot)*ip)*ir);
   }
   // ray_jiang_lean_g (bit 2 of vgd_jlx_mu): the gain read at the foot's nearest corner
   // only (the light of index d still bilinear)
