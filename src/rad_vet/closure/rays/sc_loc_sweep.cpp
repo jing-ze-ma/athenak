@@ -240,13 +240,13 @@ struct ScLocSolve {
   // reader's ring; tm: ray_local_mu 3's turned part); also ray_book_local's shares
   KOKKOS_INLINE_FUNCTION
   void Corners(const ScLocG &G, const bool tm, const int rr, const int m, const int i,
-               const ScSt4 &st4, Real iq[4]) const {
+               const ScSt4 &st4, Real iq[4], const int ne = 4) const {
     const int typ = G.typ, iu = G.iu;
     const Real al = G.al, ps = G.ps;
     const bool ino = inw || (typ == 3);
     int c3s;
     const int64_t b = vi.Base(m, iu, c3s);
-    for (int e = 0; e < 4; ++e) {
+    for (int e = 0; e < ne; ++e) {
       const int kk = st4.K(e), jj = st4.J(e);
       const bool act = (kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2);
       // (ray_local_layout = k: value (q, kk, jj) at b + kk + c3s (q + n jj); else at

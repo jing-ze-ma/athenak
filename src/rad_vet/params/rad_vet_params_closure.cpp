@@ -237,6 +237,11 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       if (pin->DoesParameterExist("rad_vet","ray_book_local")) {
         vgd_bkloc = pin->GetBoolean("rad_vet","ray_book_local");
       }
+      // ray_book_local_cshare (false): the plain rays' foot corners made once per (row,
+      // direction, phi column) and shared by the two readers whose stencils hold them
+      if (pin->DoesParameterExist("rad_vet","ray_book_local_cshare")) {
+        vgd_bkcs = pin->GetBoolean("rad_vet","ray_book_local_cshare");
+      }
       if (pin->DoesParameterExist("rad_vet","ray_book_local_way")) {
         vgd_bkway = pin->GetBoolean("rad_vet","ray_book_local_way");
       }

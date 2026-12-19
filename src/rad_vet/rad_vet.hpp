@@ -1121,6 +1121,8 @@ class RadiationVet {
   // ray_book_local (read only when named, false; with ray_local and ray_book): the books
   // in the local frame (rays/sc_book_loc.inc; the passes rays/sc_book_loc_drv.inc)
   bool vgd_bkloc = false;
+  bool vgd_bkcs = false;     // ray_book_local_cshare: the foot corners once per column
+  DvceArray1D<Real> vgd_bkcv;   // (its values: m, j, d of the pass, column, 2)
   bool vgd_bkway = true;     // ray_book_local_way: a share's way from its corner to the foot
   bool vgd_bkkf = false;     // ray_book_local_kf: the books' band cells phi fastest
   int vgd_bklb = 4;          // ray_book_local_lb: CUDA blocks per SM of 256 (0: none)

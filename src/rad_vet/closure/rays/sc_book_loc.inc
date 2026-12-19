@@ -96,6 +96,43 @@ ScBkLCells BkLCells(const ScLocSolve &s, const int m, const int k, const int i,
 
 //! the readers of shell i in this pass (c: k fastest, then the pass's direction, then j,
 //! then the block: a warp's lanes share one line's geometry)
+// ray_book_local_cshare: the foot corners of the plain rays (the reader's own line, typ
+// 1) once per (block, row, direction, column t = k0 - dk - wb, t in 0 .. nx3): the
+// readers k = wb + t and k - 1 share column t; the corners as ScLocSolve::Corners
+struct ScBkLocC {
+  ScLocSolve s;
+  DvceArray1D<Real> cv;
+  KOKKOS_INLINE_FUNCTION
+  void operator()(const int c) const {
+    const int nx2 = s.nx2, nx3 = s.nx3, nd = s.nd, wb = s.wb, nq = nx3 + 1;
+    const int t = c % nq;
+    int u = c/nq;
+    const int d = s.d0 + u % nd;
+    u /= nd;
+    const int j = wb + u % nx2;
+    const int m = u/nx2;
+    const int i = s.si, l = s.sl;
+    if (s.inw && l == s.n1 - 1 && (s.xf(m) & 2)) {return;}   // (the top: no foot)
+    ScLocG g;
+    s.Foot(m, j, d, i, l, g);
+    if (g.typ != 1) {return;}
+    int j0 = j + g.dj;
+    Real uj = g.uj;
+    if (j0 < 0) {j0 = 0; uj = 0.0;}
+    if (j0 > s.c2 - 2) {j0 = s.c2 - 2; uj = 1.0;}
+    const int kc = wb + t + g.dk;
+    if (kc < 0 || kc > s.c3 - 1) {return;}
+    int rr = 0;
+    while (rr < ScLocGrid::kR - 1 && s.g.off[rr + 1] <= d) {++rr;}
+    const ScSt4 st4{kc, kc, j0, j0 + 1, uj, 0.0};
+    Real iq[4];
+    s.Corners(g, false, rr, m, i, st4, iq, 2);
+    const int64_t cb = ((static_cast<int64_t>(m)*nx2 + (j - wb))*nd + (d - s.d0))*nq + t;
+    cv(2*cb) = iq[0];
+    cv(2*cb + 1) = iq[1];
+  }
+};
+
 struct ScBkLocR {
   ScLocSolve s;
   ScBkAdd add;
@@ -104,6 +141,8 @@ struct ScBkLocR {
   ScBkIx ix;   // (the band cells' numbering)
   bool unit, way;
   Real tlv;   // the top's inflow: the bath's light (or 0)
+  bool cs = false;          // (ray_book_local_cshare: corners from cv)
+  DvceArray1D<Real> cv;
   Kokkos::View<int, DevMemSpace> wf;
   int vd0 = -1;             // (the unit pass by labels: its first label)
   DvceArray4D<Real> vdf;    // (ray_book_vd: the factors, ScBkLVd; empty: off)
@@ -266,7 +305,19 @@ struct ScBkLocR {
           if (!unit && inb && s.emi && s.iemit >= 0.0) {add(ou + ix(kk, jj), BKS_I, wap);}
         } else {
           Real iq[4] = {1.0, 1.0, 1.0, 1.0};
-          if (!unit) {s.Corners(g, tmp, rr, m, i, st4, iq);}
+          // (ray_book_local_cshare: a plain ray's corners from the columns' pre-pass,
+          // where neither its column nor the next is clamped: the same values)
+          const int tq = k - wb, nq = nx3 + 1;
+          if (!unit && cs && first && !tmp && g.typ == 1 && k + g.dk >= 0 && k + g.dk <= c3 - 2 &&
+              j0 == j + g.dj) {
+            const int64_t cb = ((static_cast<int64_t>(m)*nx2 + (j - wb))*nd + (d - s.d0))*nq;
+            iq[0] = cv(2*(cb + tq));
+            iq[1] = cv(2*(cb + tq) + 1);
+            iq[2] = cv(2*(cb + tq + 1));
+            iq[3] = cv(2*(cb + tq + 1) + 1);
+          } else if (!unit) {
+            s.Corners(g, tmp, rr, m, i, st4, iq);
+          }
           for (int e = 0; e < 4; ++e) {
             const Real y = st4.W(e)*iq[e];
             a += y;
@@ -858,6 +909,17 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
   R.vdf = vgd_bkvdf;
   R.dirs.me = vgd_bkme;
   R.dirs.off = vgd_bkoff;
+  R.cs = vgd_bkcs && !unit;
+  if (R.cs) {
+    const int64_t ncv = 2*static_cast<int64_t>(nmb)*indcs.nx2*R.s.nd*(indcs.nx3 + 1);
+    if (vgd_bkcv.extent(0) < static_cast<size_t>(ncv)) {
+      vgd_bkcv = DvceArray1D<Real>("vet_bkl_cv", ncv);
+    }
+    R.cv = vgd_bkcv;
+    ScBkLocC P{R.s, vgd_bkcv};
+    Kokkos::parallel_for("vet_bkl_cpre", Kokkos::RangePolicy<>(vgd_cur, 0,
+                         static_cast<int>(ncv/2)), P);
+  }
   R.dbg = vgd_bkdiag || (std::getenv("BKL_DEBUG") != nullptr);
   if (R.dbg) {
     if (!vgd_bkdv.is_allocated()) {
