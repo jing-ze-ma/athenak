@@ -413,7 +413,7 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     if (named("ray_book_srcw")) cln_bksw = pin->GetBoolean("rad_vet","ray_book_srcw");
     if (named("ray_book")) cln_book = pin->GetBoolean("rad_vet","ray_book");
     // ray_book_face_f (read only when named, false; true with ray_book_local unless
-    // named, BookLocalDefaults): with ray_book on sp, a thin cell's
+    // named, BookLocalDefaults; also acts under ray_jiang without the books): with ray_book on sp, a thin cell's
     // x1 F (its thin share's target, HrCellFlux) is the area mean of its two x1 faces'
     // energy fluxes (the E row's), not c E times the centre rays' flux factor: the cell's
     // mean F, not that at its centre (the first shell over a bright inner face: the centre
