@@ -1142,6 +1142,18 @@ class RadiationVet {
   bool vgd_bksplit = false;
   std::vector<ScBkLGeoT> vgd_bkgeo;
   DvceArray1D<Real> vgd_bkfa;
+  // ray_book_local_vfcache = N (0 off): the volume factors and each direction's coverage
+  // of the last N (set, cut) pairs, restored when the cut returns to one of them
+  struct ScBkVfC {
+    Real alpha;
+    int cut;
+    DvceArray3D<Real> vf;
+    DvceArray4D<Real> vdf;
+    std::vector<int> ve;
+  };
+  std::vector<ScBkVfC> vgd_bkvfc;
+  int cln_bkvfc = 0;
+  int vgd_bkvfh = 0;   // (its hits, for the log)
   DvceArray4D<Real> vgd_bkvdf;   // (ray_book_vd: 1/(W v_d) per m, shell, band row, d)
   void ScBkLocPasses(const bool unit);
   void ScBkLocBegin();

@@ -7,6 +7,7 @@
 //! \brief keys of the scheme (called by the constructor in rad_vet.cpp), and the checks
 //! of the keys an input names.
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 #include <iostream>
@@ -376,6 +377,9 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // volume factor a cell (0: E = J exact everywhere, J biased where the stems of some
     // directions end short, as at an end that shines)
     if (named("ray_book_vd")) cln_bkvd = pin->GetInteger("rad_vet","ray_book_vd");
+    if (named("ray_book_local_vfcache")) {
+      cln_bkvfc = std::max(pin->GetInteger("rad_vet","ray_book_local_vfcache"), 0);
+    }
     // ray_book_wall (read only when named, 0): at walls that turn the directions, the
     // ledger's factor on what the wall's readers take, from the light of each sweep (0:
     // conserves, a uniform field moves by ~0.5 % at the walls), or (1, a TRIAL that does

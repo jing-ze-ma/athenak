@@ -575,7 +575,44 @@ void RadiationVet::ScBkLocBegin() {
     cs(m,CLN_JR,k,j,i) = 0.0;
     for (int c = 0; c < CLN_NFI + CLN_NBK; ++c) {cs(m,f0+c,k,j,i) = 0.0;}
   });
-  if (B.alpha != g_vgd_tab_alpha || B.cut != vgd_scut) {
+  // ray_book_local_vfcache: a (set, cut) pair seen before takes its stored volume factors
+  // and coverage instead of the unit passes (the same values; what the passes set besides,
+  // set as they do)
+  bool vfh = false;
+  if (cln_bkvfc > 0 && (B.alpha != g_vgd_tab_alpha || B.cut != vgd_scut)) {
+    for (auto &e : vgd_bkvfc) {
+      if (e.alpha != g_vgd_tab_alpha || e.cut != vgd_scut) {continue;}
+      B.alpha = e.alpha;
+      B.cut = e.cut;
+      vgd_bkto.clear();   // (ray_book_local_table: the walks made again, as a miss)
+      vgd_bktu.clear();
+      vgd_bktw.clear();
+      vgd_bktn = 0;
+      RV_REALLOC(B.vk, n1 + 2*ng);
+      auto vh = Kokkos::create_mirror_view(B.vk);
+      for (int i = 0; i < n1 + 2*ng; ++i) {vh(i) = std::min(std::max(i - is, 0), n1 - 1);}
+      Kokkos::deep_copy(B.vk, vh);
+      B.vkh.assign(vh.data(), vh.data() + vh.extent(0));
+      RV_REALLOC(B.vf, n1, nmb, c3*c2);
+      Kokkos::deep_copy(B.vf, e.vf);
+      RV_REALLOC(B.ved, n1 + 2*ng);
+      Kokkos::deep_copy(B.ved, 1);
+      RV_REALLOC(B.cov, 1, 1);
+      B.vd = ScBkVd();
+      ScBkLists();
+      vgd_bkvdf = e.vdf;
+      B.ve = e.ve;
+      Kokkos::deep_copy(vgd_bkwf, 0);
+      vfh = true;
+      vgd_bkvfh += 1;
+      if (global_variable::my_rank == 0 && cln_verbose > 0) {
+        std::cout << "<rad_vet> ray_book_local_vfcache: cut " << e.cut << " restored ("
+                  << vgd_bkvfh << " hits)" << std::endl;
+      }
+      break;
+    }
+  }
+  if (!vfh && (B.alpha != g_vgd_tab_alpha || B.cut != vgd_scut)) {
     B.alpha = g_vgd_tab_alpha;
     B.cut = vgd_scut;
     vgd_bkto.clear();   // (ray_book_local_table: the walks made again)
@@ -733,6 +770,20 @@ void RadiationVet::ScBkLocBegin() {
       B.add.sc = sc0;
     }
     Kokkos::deep_copy(vgd_bkwf, 0);
+    if (cln_bkvfc > 0) {   // (kept: a copy of vf, the coverage's own new array)
+      ScBkVfC e;
+      e.alpha = B.alpha;
+      e.cut = B.cut;
+      e.vf = DvceArray3D<Real>("vet_bkl_vfc", B.vf.extent(0), B.vf.extent(1),
+                               B.vf.extent(2));
+      Kokkos::deep_copy(e.vf, B.vf);
+      e.vdf = vgd_bkvdf;
+      e.ve = B.ve;
+      vgd_bkvfc.push_back(e);
+      if (static_cast<int>(vgd_bkvfc.size()) > cln_bkvfc) {
+        vgd_bkvfc.erase(vgd_bkvfc.begin());
+      }
+    }
   }
   B.add.on = on;
   // the books' unit: a power of two, the sum of a cell's light far below 2^63
