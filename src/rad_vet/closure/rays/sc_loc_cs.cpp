@@ -95,6 +95,7 @@ struct ScLocCsSolve {
   RadiationVet::ScIView vi;
   RadiationVet::ScTdK tdk;
   int mf = 0;   // (ray_local_mu, as sp's: ScLocMuTable's weights, edges, centres)
+  int mni = 0;  // (the tables' rows: x1 level lv's shell i at mni lv + i)
   DvceArray3D<Real> mwt, mw1, mtt;
   DvceArray2D<Real> mfv;
   Kokkos::Array<Real, ScLocGrid::kR> mc;
@@ -202,19 +203,19 @@ struct ScLocCsSolve {
             const int h1 = h0 + ScLocGrid::kIn - 1;
             Real v = 0.0, ws = 0.0;
             for (int q = h0; q <= h1; ++q) {
-              const Real w = tm ? mtt(i,rr,q) : mwt(i,rr,q);
+              const Real w = tm ? mtt((mni*(xf(m) >> 3) + i),rr,q) : mwt((mni*(xf(m) >> 3) + i),rr,q);
               if (w == 0.0) {continue;}
               ws += w;
               const Real v0 = g.Ring(q, ps, fv);
               v += w*v0;
-              if (mf >= 2 && !tm && mw1(i,rr,q) != 0.0) {   // (the limited slope in mu)
+              if (mf >= 2 && !tm && mw1((mni*(xf(m) >> 3) + i),rr,q) != 0.0) {   // (the limited slope in mu)
                 Real sl = 0.0;
                 if (q > h0 && q < h1) {
                   const Real ga = (g.Ring(q - 1, ps, fv) - v0)/(mc[q-1] - mc[q]);
                   const Real gb = (v0 - g.Ring(q + 1, ps, fv))/(mc[q] - mc[q+1]);
                   sl = (ga*gb > 0.0) ? ((fabs(ga) < fabs(gb)) ? ga : gb) : 0.0;
                 }
-                v += mw1(i,rr,q)*sl;
+                v += mw1((mni*(xf(m) >> 3) + i),rr,q)*sl;
               }
             }
             // (a cell straddling the turning mu: the semi-Lagrangian read, ScLocMuTable)
@@ -252,8 +253,8 @@ struct ScLocCsSolve {
       iv = ray(gm, false);
       // (ray_local_mu 3: a straddling ring's turned part, its own line at the part's
       // centre mu, psi as d's, booked by its share of the cell; as sp's)
-      if (mf == 3 && typ == 1 && !inw && mfv(i,rr) < 1.0) {
-        const Real fv0 = mfv(i,rr), mr = mfv(i,ScLocGrid::kR + rr);
+      if (mf == 3 && typ == 1 && !inw && mfv((mni*(xf(m) >> 3) + i),rr) < 1.0) {
+        const Real fv0 = mfv((mni*(xf(m) >> 3) + i),rr), mr = mfv((mni*(xf(m) >> 3) + i),ScLocGrid::kR + rr);
         const Real mtd = dir(d,1), mpd = dir(d,2);
         const Real sr = sqrt(fmax(mtd*mtd + mpd*mpd, 1.0e-300));
         const Real sn = sqrt(fmax(1.0 - mr*mr, 0.0))/sr;
@@ -382,6 +383,7 @@ void RadiationVet::ScCsSweepLoc() {
     for (int q = 0; q < ScLocGrid::kR; ++q) {s.mc[q] = vgd_loc_c[q];}
     for (int q = 0; q <= ScLocGrid::kR; ++q) {s.me[q] = vgd_loc_e[q];}
   }
+  s.mni = indcs.nx1 + 2*indcs.ng;
   s.mwt = vgd_loc_mt;
   s.mw1 = vgd_loc_m1;
   s.mtt = vgd_loc_mtt;

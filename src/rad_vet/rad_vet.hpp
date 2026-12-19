@@ -1046,6 +1046,7 @@ class RadiationVet {
   bool vgd_loc_dr = false;       // ray_local_direct: active corners without the band read
   bool vgd_loc_ve = false;       // ray_local_edge: the corner rule only where an edge is
   DvceArray2D<int> vgd_loced;    // (its shell flags, per sweep)
+  bool vgd_loc_turn = false;     // ray_local_turned: turned rays in their own launch
   bool vgd_loc_kl = false;       // ray_local_map = k: lanes along phi
   int vgd_loc_lb = 0;            // ray_local_lb 1: launch bounds 256 x 2 (CUDA)
   bool vgd_loc_tab = false;      // ray_local_table: the feet per (block, shell, theta row, d)
@@ -1054,9 +1055,18 @@ class RadiationVet {
   // vgd_csk (m, v, i, j, k), vgd_cs transposed at each sweep
   bool vgd_loc_kf = false;
   DvceArray5D<Real> vgd_csk;
+  // ray_local_layout = kt: also vgd_trigk (m, j, 4, k) and vgd_tdk (I^n as (ms, i, j, d,
+  // k)), made at each sweep
+  bool vgd_loc_kt = false;
+  DvceArray4D<Real> vgd_trigk;
+  RayArr5D vgd_tdk;
+  // ray_local_turned_list: the (shell << 8 | d) pairs with a turned ray (cut vgd_loc_tlk)
+  bool vgd_loc_tl = false;
+  DvceArray1D<int> vgd_loc_tlst;
+  int vgd_loc_tln = 0, vgd_loc_tlk = -1;
   void ScLocSet(std::vector<double> &d) const;
   void ScSweepLoc();
-  void ScLocShell(const bool inw, const int i, const int l);
+  void ScLocShell(const bool inw, const int i, const int l, const int tsel = 0);
   // the frame kind of ray_local: 0 off, 1 spherical polar (vgd_loc), 2 cubed sphere
   // (vgd_loc; each cell's (e_r, e_a, e_b), rays/sc_loc_cs.cpp), 3 Cartesian (the frame
   // is the global one: today's slab sweep with the GLL-ring set, vgd_loc stays false)
@@ -1890,6 +1900,8 @@ class RadiationVet {
     RayArr5D a;
     DvceArray1D<int> s;
     int b = 0, wb = 0;
+    bool kf = false;   // ray_local_layout = kt: read ak (ms, i, j, d, k), a's copy
+    RayArr5D ak;
     KOKKOS_INLINE_FUNCTION
     Real Step(const Real iv, const Real ch0, const Real ds, const Real s0, const int m,
               const int d, const int k, const int j, const int i) const {
@@ -1897,7 +1909,12 @@ class RadiationVet {
       const Real tl = q*((ch0*ds > 1.0e-8) ? (1.0 - exp(-ch0*ds))/ch0 : ds);
       const int it = i - b, jt = j - wb, kt = k - wb;
       const int ms = s(m);
-      Real g = (ms >= 0) ? a(ms,it,jt,kt,d) : -1.0;
+      Real g;
+      if (kf) {   // (ray_local_layout = kt: I^n's copy, phi fastest)
+        g = (ms >= 0) ? ak(ms,it,jt,d,kt) : -1.0;
+      } else {
+        g = (ms >= 0) ? a(ms,it,jt,kt,d) : -1.0;
+      }
       if (g < 0.0) g = s0;   // not swept at the last accept: S
       return (q < 0.0) ? g : (iv + tl*g)/(1.0 + tl);
     }
