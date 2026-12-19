@@ -94,7 +94,9 @@ struct ScBkLDirs {
 //! q - d0, d0 .. d0 + BKS_N - 1, every other book dropped); off: one volume factor a cell
 struct ScBkLVd {
   DvceArray4D<Real> f;
-  ScBkLDirs dr;
+  // (the labels' rings by address: the kernel's own copy, not one per part in local
+  // memory; read only by ScBkLLab)
+  const ScBkLDirs *dr = nullptr;
   int m = 0, d0 = -1;
   int js = -1;   // (ray_book_local_jown: J booked by labels only in shell C.lo + js)
   // (ray_book_local_jown, a ray in two parts: both book J under the reader's own
@@ -232,7 +234,7 @@ bool ScBkLWalk(const AD &add, const ScBkLGas &gas, const ScBkLCells &C, const Re
       ub = x;
       w = f;
     }
-    if (rec != nullptr) {(*rec)(ub, w); rec->L(vd.dr, C, n, kk, jj);}
+    if (rec != nullptr) {(*rec)(ub, w); rec->L(*vd.dr, C, n, kk, jj);}
     // the piece [u, ub] in the cell
     const int q = C.O(s) + C.ix(kk, jj);
     Real chi, sc, sl, sh;
@@ -250,7 +252,7 @@ bool ScBkLWalk(const AD &add, const ScBkLGas &gas, const ScBkLCells &C, const Re
         // (ray_book_local_jown: a piece outside its reader's own shell books no J)
       } else if (vd.Lab()) {
         // (the piece's label in its cell's frame: the reader's column at phi = 0)
-        const int lb = (vd.lab >= 0) ? vd.lab : ScBkLLab(vd.dr, C, n, kk, jj);
+        const int lb = (vd.lab >= 0) ? vd.lab : ScBkLLab(*vd.dr, C, n, kk, jj);
         if (vd.d0 >= 0) {
           if (lb >= vd.d0 && lb < vd.d0 + BKS_N) {add(q, lb - vd.d0, amt*vd.jw);}
         } else {
@@ -311,7 +313,7 @@ bool ScBkLWalkT(const AD &add, const ScBkLGas &gas, const ScBkLCells &C, const R
         // (ray_book_local_tlab: the label the table recorded, ScBkLLab's same value)
         const int lb = (vd.lab >= 0) ? vd.lab
                      : ((tl != nullptr) ? static_cast<int>(tl[e])
-                                        : ScBkLLab(vd.dr, C, n, kk, jj));
+                                        : ScBkLLab(*vd.dr, C, n, kk, jj));
         if (vd.d0 >= 0) {
           if (lb >= vd.d0 && lb < vd.d0 + BKS_N) {add(q, lb - vd.d0, amt*vd.jw);}
         } else {

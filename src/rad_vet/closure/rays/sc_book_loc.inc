@@ -389,7 +389,7 @@ struct ScBkLocR {
         Kokkos::atomic_max(&dv(2*tk+1), a);
       }
       ScBkLVd vd;
-      vd.f = vdf, vd.dr = dirs, vd.m = m, vd.d0 = vd0;
+      vd.f = vdf, vd.dr = &dirs, vd.m = m, vd.d0 = vd0;
       vd.on = (!unit && vdf.extent_int(0) > 0);
       vd.js = jo ? (i - lo) : -1;
       if (jo && npt == 2 && U > 0.0) {vd.lab = d; vd.jw = um/U;}
@@ -545,7 +545,7 @@ struct ScBkLocW {
       int ii = lo + su, kk = k + dkk, jj = j + djj;
       const Real p0[3] = {st - U*nr[0], -U*nr[1], ct - U*nr[2]};
       ScBkLVd vd;
-      vd.f = vdf, vd.dr = dirs, vd.m = m, vd.d0 = vd0;
+      vd.f = vdf, vd.dr = &dirs, vd.m = m, vd.d0 = vd0;
       vd.on = (!unit && vdf.extent_int(0) > 0);
       vd.js = jo ? (i - lo) : -1;
       if (jo && gnp(tr) == 2 && U > 0.0) {
@@ -658,7 +658,7 @@ struct ScBkLocG {
     const Real p0[3] = {st, 0.0, ct};
     int ii = i, kk = k, jj = j;
     ScBkLVd vd;
-    vd.f = vdf, vd.dr = dirs, vd.m = m, vd.d0 = vd0;
+    vd.f = vdf, vd.dr = &dirs, vd.m = m, vd.d0 = vd0;
     vd.on = (!unit && vdf.extent_int(0) > 0);
     vd.js = jo ? (i - lo) : -1;
     const Real apo = ap*wo;
