@@ -747,6 +747,32 @@ void RadiationVet::ScJaTables() {
     Kokkos::deep_copy(vgd_ja_rg, rh);
     Kokkos::deep_copy(vgd_ja_mi, mh);
   }
+  // pass B's chain schedule (its team kernel): a direction's step in its pass, by the
+  // sign of cot theta (s 0: cot > 0); rings in increasing mu, in a ring both half-chains
+  // from the repelling psi face (as ScJaB's order and the up table)
+  vgd_ja_st = DvceArray2D<int>("vet_ja_st", 2, n);
+  {
+    auto sh = Kokkos::create_mirror_view(vgd_ja_st);
+    for (int p = 0; p < 2; ++p) {   // (inward rings 15 .. 8, outward 7 .. 0)
+      int base = 0;
+      for (int u = 0; u < 8; ++u) {
+        const int r = (p == 0) ? (15 - u) : (7 - u), N = nr[r], h = (N > 1) ? N/2 : 1;
+        for (int q = 0; q < N; ++q) {
+          const int d = off[r] + q;
+          for (int s2 = 0; s2 < 2; ++s2) {
+            int t = 0;
+            if (N > 1) {
+              if (s2 == 0) {t = (q < h) ? (h - 1 - q) : (q - h);}
+              else {t = (q < h) ? q : (N - 1 - q);}
+            }
+            sh(s2,d) = base + t;
+          }
+        }
+        base += h;
+      }
+    }
+    Kokkos::deep_copy(vgd_ja_st, sh);
+  }
   Kokkos::deep_copy(vgd_ja_amu, ah);
   Kokkos::deep_copy(vgd_ja_g, gh);
   Kokkos::deep_copy(vgd_ja_up, uh);
