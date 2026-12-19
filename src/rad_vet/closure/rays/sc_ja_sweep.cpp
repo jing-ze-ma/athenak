@@ -709,7 +709,13 @@ ScJlx ScJlxMake(RadiationVet *pr) {
   x.gn = (pr->vgd_jlx_mu & 2) != 0;
   if (pr->vgd_jlx_mu & 1) {   // (the exact map's shares, once)
     if (pr->vgd_jlx_cm.extent_int(0) == 0) {
+      // (ray_jiang_lean_limb: a reader ring cut by the turning mu keeps the map for its
+      // part above mu_t (ScLocMuTable's mu 3 rows) instead of an empty row, Jiang's rate;
+      // its turned part is ScJlxTurn's)
+      const int lmu = pr->vgd_loc_mu;
+      if (pr->vgd_jlx_mu & 8) {pr->vgd_loc_mu = 3;}
       pr->ScLocMuTable();
+      pr->vgd_loc_mu = lmu;
       auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pr->vgd_loc_mt);
       const int nr = h.extent_int(0), kR = h.extent_int(1);
       pr->vgd_jlx_cm = DvceArray2D<Real>("vet_jlx_cm", nr, kR);
