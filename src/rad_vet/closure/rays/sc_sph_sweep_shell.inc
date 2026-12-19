@@ -470,7 +470,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
             };
             ScCand(m, k, j, d, ir, lr, inwr, n1, lcv_(m), js, ks, jlo, jhi, klo, khi,
                    ScJlxDirAt{jx_, m, k, j}, mbsize, lg_, cx1v, cx1f, sth_, pol_, thn_,
-                   c2w_, imir, (ovt_ && rw) ? 0 : xr_, slbc_, mkj);
+                   c2w_, imir, (ovt_ && rw) ? 0 : xr_, slbc_, mkj, jx_.lb);
             return;
           }
 #endif
