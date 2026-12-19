@@ -426,6 +426,19 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // and phi half planes, ScBkCrossings), not on the staircase of its shift taken
     // linearly; its foot's and its face's cells are those the line reaches
     if (named("ray_book_exact")) cln_bkex = pin->GetBoolean("rad_vet","ray_book_exact");
+    // ray_book_foot_source (read only when named, false = off; with ray_book_foot): the
+    // donors' shares are taken at the reader's foot's cell (the remap's source BKS_S there:
+    // what the readers take at their feet less what the cell's rays give, zero in sum),
+    // with no way from each donor's cell to the foot on the face, so only the reader's
+    // line books the sides it crosses (no side booked both ways by a share and its line)
+    if (named("ray_book_foot_source")) {
+      cln_bkfsrc = pin->GetBoolean("rad_vet","ray_book_foot_source");
+    }
+    if (cln_bkfsrc && !cln_bkfoot) {
+      std::cout << "### FATAL ERROR: rad_vet/ray_book_foot_source needs ray_book_foot"
+                << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
     if (cln_bkex && !cln_bkfoot) {
       std::cout << "### FATAL ERROR: rad_vet/ray_book_exact needs ray_book_foot" << std::endl;
       std::exit(EXIT_FAILURE);

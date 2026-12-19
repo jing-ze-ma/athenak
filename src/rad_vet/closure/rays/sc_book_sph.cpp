@@ -1411,7 +1411,7 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
   auto fw = B.fw;
   const Real iw0 = 1.0/(vgd_lg.dx2*vgd_lg.dx3);
   // (ray_book_foot: the upwind half of each reader's line walked here, in shell iu)
-  const bool foot = cln_bkfoot, exa = cln_bkex;
+  const bool foot = cln_bkfoot, exa = cln_bkex, fsr = cln_bkfsrc;
   ScBkVd vdu = B.vd;
   vdu.e = B.ve.empty() ? -1 : B.ve[iu];
   BkFor("vet_bk_read", vgd_cur, vgd_shn[p],
@@ -1518,15 +1518,19 @@ void RadiationVet::ScBkRead(const bool inw, const int i, const int iu) {
           const int ke = kk + ScBkH3(h), je = jj + ScBkH2(h);
           // (the rest of the way in the upper shell: the reader's outward, the donors'
           // inward)
+          // (ray_book_foot_source: no way from the donor to the foot; the share is taken at
+          // the foot's cell, as the remap's source there)
+          const bool fs_ = fsr && fw_ && !turn;
           if (fw_ && !turn) {
-            if (ke != kf || je != jf) {rest(ke, je, s*y*fu, turn);}
+            if (!fs_ && (ke != kf || je != jf)) {rest(ke, je, s*y*fu, turn);}
           } else if (ke != kb || je != jb) {
             rest(ke, je, s*y*((turn || !inw) ? 1.0 : fu), turn);
           }
           // (what it took of the ray, at the ray's stem's end, ScBkGive: inward and
           // outward light in the shell before, turned light in its own; outward light
           // crosses into this shell there)
-          add((turn ? oi : ou) + m*nc + ke*c2 + je, BKS_S, s*y*(turn ? 1.0 : fu));
+          add((turn ? oi : ou) + m*nc + (fs_ ? kf*c2 + jf : ke*c2 + je), BKS_S,
+              s*y*(turn ? 1.0 : fu));
           if (!inw && !turn && !fw_) {add(ou + m*nc + ke*c2 + je, BKS_X1 + 1, s*y*fu);}
         }
       }
