@@ -110,6 +110,18 @@ struct RayCarry {
     const Real p = q*exp(-hu)*ex;
     v = (1.0 - p*ex)*f + p*ScPos(io - wu*sf - w0*t[o]);
   }
+  // ray_jiang_lean: the cells' beta in the face's basis e (rows), so that operator()
+  // takes the direction's components in that basis (n . b = l . (e b))
+  KOKKOS_INLINE_FUNCTION
+  void Turn(const Real e[3][3]) {
+    for (int u = 0; dop && u < 2; ++u) {
+      Real t[3];
+      for (int r = 0; r < 3; ++r) {
+        t[r] = e[r][0]*b[u][0] + e[r][1]*b[u][1] + e[r][2]*b[u][2];
+      }
+      for (int r = 0; r < 3; ++r) {b[u][r] = t[r];}
+    }
+  }
   // the face's sums q (energy, momentum) from those of the carried light sf, of the means
   // sv and the two centres' net fluxes hl, hr: the share e of sf, the transport solution
   // at a beam's edge, as RayFaceDepth's (in empty space the face's flux is the same);
@@ -832,12 +844,19 @@ void RadiationVet::RayFaceSums() {
   // (ray_slope: both cells' light at the r face, RayCarry; not the slab)
   const bool car = cln_rslope && (x.sph || x.cub), dop = ScDop(), sph = x.sph || x.cub;
   auto x1v = pmy_pack->pcoord->x1v, x1f = pmy_pack->pcoord->xx1f;
+  const bool jl = vgd_jlx;   // (ray_jiang_lean: rflux as cln_gd_fs_lj)
   auto rflux = [=] KOKKOS_FUNCTION (const int m, const int k, const int j, const int i,
                                     Real q[4]) {
     const SolveArgs &x = *px;
     Real a[3], e[3][3], sc[4] = {0.0}, sv[4] = {0.0};
     Real hl = 0.0, hr = 0.0, xa = 0.0, xb = 0.0;
     face(0, m, k, j, i, a, e);
+    // (ray_jiang_lean: as cln_gd_fs_lj, to the last bit: the face vector in the face's
+    // basis al, dir_'s local components read in it, the sums in it)
+    Real al[3] = {a[0], a[1], a[2]};
+    if (jl) {
+      for (int r = 0; r < 3; ++r) {al[r] = e[r][0]*a[0] + e[r][1]*a[1] + e[r][2]*a[2];}
+    }
     // reflecting x1 face: mirror images of the leaving beams (FvMirror), scaled so the
     // face returns the energy it receives
     const int ic = (i == is) ? is : ie;
@@ -854,14 +873,20 @@ void RadiationVet::RayFaceSums() {
     const DirRow rl = gl ? gi.At(m, k, j, i - 1) : DirRow{nullptr, 0};
     const DirRow rh = gl ? gi.At(m, k, j, i) : DirRow{nullptr, 0};
     const bool cy = car && !IsBoundaryFace(x, 0, m, k, j, i);
-    const Real ia = 1.0/an;   // (as the inner faces' kernel, to the last bit)
-    const RayCarry at(cy, cw_, x1v, x1f, dop, sph, m, k+ok, j+og, i);
+    // (as the inner faces' kernel, to the last bit)
+    const Real ia = jl ? 1.0/sqrt(al[0]*al[0] + al[1]*al[1] + al[2]*al[2]) : 1.0/an;
+    RayCarry at(cy, cw_, x1v, x1f, dop, sph, m, k+ok, j+og, i);
+    if (jl && cy) {at.Turn(e);}
     Real ec[3][3];   // (cs local: the column's frame, both cells of an r face)
     cellf(m, k+ok, j+og, ec);
     for (int d = 0; d < n; ++d) {
       Real nv[3];
-      cartC(d, e, ec, nv);
-      const Real f = nv[0]*a[0] + nv[1]*a[1] + nv[2]*a[2];
+      if (jl) {
+        for (int c = 0; c < 3; ++c) {nv[c] = dir_(d,c);}
+      } else {
+        cartC(d, e, ec, nv);
+      }
+      const Real f = nv[0]*al[0] + nv[1]*al[1] + nv[2]*al[2];
       Real iv = gl ? ((f > 0.0) ? rl[d] : rh[d])
                    : inten(m, d, k, j, (f > 0.0) ? i - 1 : i);
       if (cy) {
@@ -873,7 +898,11 @@ void RadiationVet::RayFaceSums() {
         xb += dir_(d,3)*fabs(f)*iv;
         hl += dir_(d,3)*f*il;
         hr += dir_(d,3)*f*ir;
-        addcC(d, e, ec, f*v, sv);
+        if (jl) {
+          addc(d, f*v, sv);
+        } else {
+          addcC(d, e, ec, f*v, sv);
+        }
       }
       if (IsBoundaryFace(x, 0, m, k, j, i)) {   // the sweep's x1 boundary
         const Real s0 = exp(cw_(m,1,k+ok,j+og,is));
@@ -885,13 +914,25 @@ void RadiationVet::RayFaceSums() {
         const int r = msc ? FvMirror(dir_, 0, n, d, t, sg, u) : -1;
         if (r >= 0) iv = sm*inten(m, r, k, j, ic);
       }
-      addcC(d, e, ec, f*iv, sc);
+      if (jl) {
+        addc(d, f*iv, sc);
+      } else {
+        addcC(d, e, ec, f*iv, sc);
+      }
     }
-    proj(e, 1.0, sc, q);   // the face's sums, not per area
+    // the face's sums, not per area (ray_jiang_lean: already in the face's basis)
+    auto pr = [&](const Real sx[4], Real qx[4]) {
+      if (jl) {
+        for (int c = 0; c < 4; ++c) qx[c] = sx[c]/1.0;
+      } else {
+        proj(e, 1.0, sx, qx);
+      }
+    };
+    pr(sc, q);
     if (cy) {
       const Real sf[4] = {q[0], q[1], q[2], q[3]};
       Real w[4];
-      proj(e, 1.0, sv, w);
+      pr(sv, w);
       at.Sum(sf, w, hl, hr, (xb > 0.0) ? fmin(xa/xb, 1.0) : 1.0, q);
     }
   };
@@ -961,6 +1002,73 @@ void RadiationVet::RayFaceSums() {
         const Real sf[4] = {q[0], q[1], q[2], q[3]};
         Real w[4];
         proj(e, 1.0, sv, w);
+        at.Sum(sf, w, hl, hr, (xb > 0.0) ? fmin(xa/xb, 1.0) : 1.0, q);
+      }
+      for (int c = 0; c < 4; ++c) rf(m,c,k-ks,j-js,i-is) = q[c];
+    });
+    } else if (vgd_jlx) {
+    // ray_jiang_lean: today's kernel in each face's own basis e (face): the face vector
+    // turned into it once per face (e a), dir_'s local components then read as that
+    // basis's, the sums already in it (no projection), RayCarry's beta turned alike;
+    // ray_local's cln_gd_fs_loc's numbers (n . a = l . (e a), e e^T = 1) at today's cost
+    SolveForK<ATHENA_LB_GD_FS>("cln_gd_fs_lj", nmb1, ks, ke, js, je, is, ie,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      const SolveArgs &x = *px;
+      const bool rb = (i == is);
+      Real a1[3], a2[3], a0[3] = {0.0}, e[3][3], q[4];
+      Real s1[4] = {0.0}, s2[4] = {0.0}, s0[4] = {0.0}, sv[4] = {0.0};
+      Real hl = 0.0, hr = 0.0, xa = 0.0, xb = 0.0;
+      const bool b1 = bnd(1, m, k, j, i), b2 = bnd(2, m, k, j, i);
+      const DirRow ro = gi.At(m, k, j, i);
+      const DirRow u1 = b1 ? DirRow{nullptr, 0} : gi.At(m, k, j - 1, i);
+      const DirRow u2 = b2 ? DirRow{nullptr, 0} : gi.At(m, k - 1, j, i);
+      const DirRow rl = rb ? DirRow{nullptr, 0} : gi.At(m, k, j, i - 1);
+      auto turn = [&](const int dir, Real a[3]) {   // (a in the face's basis)
+        Real v[3];
+        face(dir, m, k, j, i, v, e);
+        for (int r = 0; r < 3; ++r) {a[r] = e[r][0]*v[0] + e[r][1]*v[1] + e[r][2]*v[2];}
+      };
+      turn(1, a1);
+      turn(2, a2);
+      RayCarry at(car && !rb, cw_, x1v, x1f, dop, sph, m, k+ok, j+og, i);
+      if (!rb) {
+        turn(0, a0);
+        if (car) {at.Turn(e);}
+      }
+      const Real ia = rb ? 0.0 : 1.0/sqrt(a0[0]*a0[0] + a0[1]*a0[1] + a0[2]*a0[2]);
+      for (int d = 0; d < n; ++d) {
+        addc(d, b1 ? 0.0 : lat(1, m, k, j, i, d, a1, ro, u1), s1);
+        addc(d, b2 ? 0.0 : lat(2, m, k, j, i, d, a2, ro, u2), s2);
+        if (!rb) {
+          const Real f = dir_(d,0)*a0[0] + dir_(d,1)*a0[1] + dir_(d,2)*a0[2];
+          Real iv = (f > 0.0) ? rl[d] : ro[d], v;
+          if (car) {
+            Real tr;
+            at(rl[d], ro[d], f*ia, dir_(d,0), dir_(d,1), dir_(d,2), iv, v, tr);
+            xa += dir_(d,3)*fabs(f)*tr;
+            xb += dir_(d,3)*fabs(f)*iv;
+            addc(d, f*v, sv);
+            hl += dir_(d,3)*f*rl[d];
+            hr += dir_(d,3)*f*ro[d];
+          }
+          addc(d, f*iv, s0);
+        }
+      }
+      // (the sums in the face's basis: e = 1)
+      auto pj = [&](const Real ar, const Real sx[4], Real qx[4]) {
+        if (!(ar > 0.0)) {for (int c = 0; c < 4; ++c) qx[c] = 0.0; return;}
+        for (int c = 0; c < 4; ++c) qx[c] = sx[c]/ar;
+      };
+      pj(x.area[1](m,k,j,i), s1, q);
+      for (int c = 0; c < 4; ++c) cs(m,CLN_F2+c,k,j,i) = q[c];
+      pj(x.area[2](m,k,j,i), s2, q);
+      for (int c = 0; c < 4; ++c) cs(m,CLN_F3+c,k,j,i) = q[c];
+      if (rb) return;
+      pj(1.0, s0, q);
+      if (car) {
+        const Real sf[4] = {q[0], q[1], q[2], q[3]};
+        Real w[4];
+        pj(1.0, sv, w);
         at.Sum(sf, w, hl, hr, (xb > 0.0) ? fmin(xa/xb, 1.0) : 1.0, q);
       }
       for (int c = 0; c < 4; ++c) rf(m,c,k-ks,j-js,i-is) = q[c];

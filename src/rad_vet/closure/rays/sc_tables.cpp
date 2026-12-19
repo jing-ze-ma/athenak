@@ -934,7 +934,7 @@ void RadiationVet::ScTables(const Real alpha) {
       vgd_loc_said = true;
       std::cout << "<rad_vet> ray_jiang_lean: " << n << " directions fixed in each "
                 << "cell's local frame (GLL rings in mu) on today's sweep; identity wall "
-                << "maps, dense per-shell halo" << std::endl;
+                << "maps; face sums cln_gd_fs_lj" << std::endl;
     }
     return;
   }
