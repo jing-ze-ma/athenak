@@ -561,7 +561,7 @@ def graze(c, g, n=16, steps=32):
     sphere (spf)."""
     out, g = {}, {'sp': 'spf', 'spw': 'sp'}.get(g, g)
     e1 = np.array([1.0, 4.0, 4.0]) @ frame(g, CENTRE)/33**0.5
-    o = dict(face_in(c), **VSC)
+    o = dict(face_in(c), **VSC, **RAYJ)
     for tag, chi2, low in (('', 1.0e4, 0.5), ('_half', 1.0/0.0375, 0.7)):
         sph = [(CENTRE - 0.18*e1, 0.07, 1.0e4, 1.0), (CENTRE, 0.08, chi2, 1.0e-3)]
         gr, e, chi, s, d = objects(c, g, 'clump' + tag, o, n, sph, steps)
