@@ -26,29 +26,22 @@
         const int lp0 = lp_(m,k,j);
         Real ef[3][3];
         ScLocCsCell(cr_, lp_, m, k, j, ef);
-        // ray_jiang_lean_limb: in the first outward shell over the inner face the core's
-        // limb cuts one ring's mu cell: the lit and the turned part, each along its own
-        // line at its centre mu (ScJaConeSplit, as sp's general kernel; radial only)
-        ScJaCone cs2{false, 1.0, 0.0, 0.0};
-        // (lcv_: the column's first swept shell, the cut level's or level 0's; -1 above)
-        if (VET_VGDCS_JLX == 2 && jx_.lb && !inw && l == lcv_(m)) {
-          const int rr = jx_.rg(d);
-          if (rr <= 7) {
-            cs2 = ScJaConeSplit(ScJlxPick17(jx_.eg, rr + 1), ScJlxPick17(jx_.eg, rr),
-                                cx1f(m,i)/cx1v(m,i));
-          }
-        }
-        // (the split ring takes the time-dependent step once, on the parts' blended
-        // segment with their blended chord, as sp's f610af1da: its memory I^n consistent)
-        Real vsum = 0.0, dsb = 0.0, ch0b = 0.0, s0b = 0.0;
-        const int np2 = (VET_VGDCS_JLX == 2 && cs2.on) ? 2 : 1;
+        // ray_jiang_lean_limb: the first-shell split, its parts and their blend (the
+        // time-dependent step once) are rays/sc_jlx_kern.hpp's, as sp's general kernel;
+        // only the parts' frame is the cubed sphere's (lcv_: the column's first swept
+        // shell; the plain lean instance has no split at all)
+#if VET_VGDCS_JLX == 2
+        const ScJaCone cs2 = ScJlxCone<true>(jx_, d, inw, l, lcv_(m), cx1f(m,i)/cx1v(m,i));
+#else
+        const ScJaCone cs2{false, 1.0, 0.0, 0.0};
+#endif
+        ScJlxBlend bl;
+        Real ch0b = 0.0, s0b = 0.0;
+        const int np2 = cs2.on ? 2 : 1;
 #pragma unroll 1
         for (int t2 = 0; t2 < np2; ++t2) {
         Real mr = dir_(d,0), mt2 = dir_(d,1), mp2 = dir_(d,2);
-        if (cs2.on) {   // (this part's mu on the node's azimuth)
-          mr = (t2 == 0) ? cs2.ml : cs2.mt;
-          ScJaAtMu(mr, dir_(d,1), dir_(d,2), mt2, mp2);
-        }
+        if (cs2.on) {ScJlxPart(cs2, t2, dir_(d,1), dir_(d,2), mr, mt2, mp2);}
         Real nv[3];
         ScLocToCart(mr, mt2, mp2, ef, nv);
         const Real nx = nv[0], ny = nv[1], nz = nv[2];
@@ -210,10 +203,11 @@
               if (f == 0.0) {return val(m0,q0,k0,j0,iu);}
               return (1.0 - f)*val(m0,q0,k0,j0,iu) + f*val(m0,q1,k0,j0,iu);
             };
+            // (ray_jiang_lean_g: the gain at the stencil's nearest corner, sc_jlx_kern.hpp's
+            // rule for a general stencil: the largest weight)
             Real gnv = 0.0;
             if (jx_.gn) {
-              int en = 0;
-              for (int e = 1; e < st.n; ++e) {if (st.w[e] > st.w[en]) {en = e;}}
+              const int en = ScJlxNearMax(st.n, [&](const int e) {return st.w[e];});
               gnv = gat(st.k[en], st.j[en]);
             }
             // each stencil cell's mixed light once, here (the readers below take it by its
@@ -223,8 +217,8 @@
             Real cv0 = 0.0, cv1 = 0.0, cv2 = 0.0, cv3 = 0.0;
 #pragma unroll 1
             for (int e = 0; e < st.n; ++e) {
-              const Real v = (1.0 - jCc)*ivd(st.k[e], st.j[e]) +
-                             (jx_.gn ? gnv : gat(st.k[e], st.j[e]));
+              const Real v = ScJlxMixG(jCc, ivd(st.k[e], st.j[e]),
+                                       jx_.gn ? gnv : gat(st.k[e], st.j[e]));
               if (e == 0) {cv0 = v;} else if (e == 1) {cv1 = v;}
               else if (e == 2) {cv2 = v;} else {cv3 = v;}
             }
@@ -319,13 +313,12 @@
         }
 #if VET_VGDCS_JLX
         if (!cs2.on) {iv = tdk_.Step(iv, ch0, ds, s0, m, d, k, j, i);}   // (ScTdK)
-        const Real wt = cs2.on ? ((t2 == 0) ? cs2.fl : (1.0 - cs2.fl)) : 1.0;
-        vsum += cs2.on ? wt*iv : iv;
-        dsb += wt*ds;
+        bl.Add(cs2, t2, iv, ds);
         ch0b = ch0;
         s0b = s0;
         }
-        if (cs2.on) {vsum = tdk_.Step(vsum, ch0b, dsb, s0b, m, d, k, j, i);}
+        Real vsum = bl.v;
+        if (cs2.on) {vsum = tdk_.Step(vsum, ch0b, bl.dsb, s0b, m, d, k, j, i);}
         vi_(m,d,k,j,i) = vsum;
 #else
         iv = tdk_.Step(iv, ch0, ds, s0, m, d, k, j, i);   // (the TD rays, ScTdK)
