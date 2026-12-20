@@ -596,6 +596,7 @@ struct MgLevel {
   int t[3];                    // cells of a tile along x1, x2, x3 (layout_tile)
   int a0;                      // diagonal block
   int sm[3], sp[3];            // blocks of the lower and upper neighbour along each dir
+  int lev = 0;                 // the level (0: the mesh)
 };
 
 // slots of a coarse mg level (cln_mg): x1-line coefficients, diagonal and Thomas scratch

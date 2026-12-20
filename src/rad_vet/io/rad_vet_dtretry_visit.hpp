@@ -748,6 +748,8 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   cln_gdx : const SolveArgs *
 //   cln_pcrl : std::map<std::array<int, 7>, DvceArray1D<int>> (protocol counter,
 //              kept monotonic)
+//   cln_pcrf_on : bool (within one SolveBiCGStab only, false at every checkpoint)
+//   cln_pcrf_ok : std::vector<char> (within one SolveBiCGStab only)
 //   cln_dbginf : int (one-shot test injection, kept)
 //   cln_dbgrej : int (one-shot test injection, kept)
 //   cln_dbgcone : int (test injection, kept)

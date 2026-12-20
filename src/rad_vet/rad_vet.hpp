@@ -710,6 +710,14 @@ class RadiationVet {
   int cln_maxit = 800;          // solver_maxit: BiCGStab iterations
   std::array<Real, 2> cln_capr{};   // |r| and tol of the last solve at solver_maxit
   std::map<std::array<int, 7>, DvceArray1D<int>> cln_pcrl;   // PCR lines of a colour
+  // the PCR line factorization of each mg level's x1 rows (cln_pcr2's multipliers per
+  // round and final diagonal, by line), made by the first line solve of a colour in a
+  // SolveBiCGStab and read by the rest of it (cln_pcrf_on); in the arena's solver region
+  // (carve group 4, MemArenaCarves), live only within one linear solve
+  bool cln_pcrf_on = false;
+  std::vector<char> cln_pcrf_ok;   // (level, colour): made in this solve
+  int64_t PcrFactorReals(const int nx, const int64_t nlines) const;
+  int64_t PcrFactorNeed() const;   // all levels' Reals
   static constexpr int cln_optn = 3;   // opacities refreshed in passes < 3
   DvceArray5D<Real> cln_st;     // the operator's rows (CLN_ST per active cell; 7)
   bool cln_ysum = false;        // clean_stag_lat_sums: the sums Y off the cubed sphere
@@ -1286,8 +1294,8 @@ class RadiationVet {
   // ScratchCarve: the carves' and the solver rows' shared region starts at marena_cv;
   // marena_cg: the Reals given out per group of carves never live together
   int64_t marena_cv = 0;
-  std::array<int64_t, 4> marena_cg = {0, 0, 0, 0};
-  std::array<int64_t, 4> MemArenaCarves() const;   // the most Reals per group
+  std::array<int64_t, 5> marena_cg = {0, 0, 0, 0, 0};
+  std::array<int64_t, 5> MemArenaCarves() const;   // the most Reals per group
   void *ScratchCarve(const std::string &k, std::size_t b);   // ScratchHook's provider
   bool MemArenaIn(const Real *p) const {
     return p >= marena.data() && p < marena.data() + marena.extent(0);

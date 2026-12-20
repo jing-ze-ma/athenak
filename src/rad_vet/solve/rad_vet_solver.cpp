@@ -510,6 +510,7 @@ void RadiationVet::PreconditionerSetup() {
 
 MgLevel RadiationVet::GetMgLevel(const int l) {
   MgLevel lv;
+  lv.lev = l;
   if (l == 0) {
     auto &indcs = pmy_pack->pmesh->mb_indcs;
     lv.u = cln_w;
@@ -653,6 +654,97 @@ void RadiationVet::LineSolve(const MgLevel &lv, const int src, const int dst,
       nt = ll.extent_int(0);
     }
     const bool lst = (col >= 0);
+    // the factorization of this level's lines (SolveBiCGStab: cln_pcrf_on): made with the
+    // first solve of the colour (fst), read by the rest (fac); its rows' arithmetic is
+    // that of the full PCR below, so both are bitwise the full PCR
+    const int64_t nall = static_cast<int64_t>(nmb1 + 1)*n32;
+    const int nlev = static_cast<int>(cln_mg.size()) + 1;
+    bool fst = false, fac = false;
+    Real *fb = nullptr;
+    if (cln_pcrf_on && col >= 0) {
+      if (static_cast<int>(cln_pcrf_ok.size()) != 2*nlev) cln_pcrf_ok.assign(2*nlev, 0);
+      // (each level's part at its offset: the levels below it first)
+      const auto &id = pmy_pack->pmesh->mb_indcs;
+      int64_t off = 0;
+      for (int q = 0; q < l.lev; ++q) {
+        off += (q == 0) ? PcrFactorReals(id.nx1, static_cast<int64_t>(nmb1 + 1)*id.nx3*
+                                                 id.nx2) + 64
+                        : PcrFactorReals(cln_mgn[q-1][0], static_cast<int64_t>(nmb1 + 1)*
+                                         cln_mgn[q-1][2]*cln_mgn[q-1][1]) + 64;
+      }
+      // (5-D as the other carves: an arena move drops and re-carves them all)
+      auto all = ScratchView<DvceArray5D<Real>>("cln_pcrf", PcrFactorNeed(), 1, 1, 1, 1);
+      fb = all.data() + off;
+      fac = cln_pcrf_ok[2*l.lev + col] != 0;
+      fst = !fac;
+      cln_pcrf_ok[2*l.lev + col] = 1;
+    }
+    const int64_t fpl = static_cast<int64_t>(nround)*nx;   // (one line's per round)
+    // multipliers f, g of row q, round rd, line ln; the final diagonal
+    auto fi = KOKKOS_LAMBDA(const int64_t ln, const int rd, const int q) {
+      return (ln*nround + rd)*nx + q;
+    };
+    const int64_t gof = nall*fpl, bof = 2*nall*fpl;
+    if (fac) {
+      // the cached solve: the right-hand side's rounds only (r double-buffered)
+      const size_t scr2 = ScrArray1D<Real>::shmem_size(2*nx);
+      static std::map<std::pair<size_t, int>, int> tcap2;
+      int ts2 = ts;
+      for (;;) {
+        auto pol = Kokkos::Experimental::require(
+            Kokkos::TeamPolicy<DevExeSpace>(DevExeSpace(), nt, ts2),
+            Kokkos::Experimental::WorkItemProperty::HintLightWeight);
+        const int lv0 = TeamScratchLevel(scr2, 0, pol.team_size());
+        pol.set_scratch_size(lv0, Kokkos::PerTeam(scr2));
+        auto body = KOKKOS_LAMBDA(TeamMember_t tm) {
+          ScrArray1D<Real> sr(tm.team_scratch(lv0), 2*nx);
+          const int ln = lst ? ll(tm.league_rank()) : tm.league_rank();
+          const int m = ln/n32;
+          const int pk = (ln - m*n32)/n2, pj = ln - m*n32 - pk*n2;
+          const int k = l.o[2] + pk, j = l.o[1] + pj;
+          if (col >= 0 && cl(pj, pk) != c0) return;   // (team-uniform)
+          Kokkos::parallel_for(Kokkos::TeamVectorRange(tm, nx), [&](const int q) {
+            const int i = is + q;
+            Real r = w(m,src,k,j,i);
+            if (lim >= 0) {
+              if (pj%n1 > 0 && on(pj-1, pk)) r -= w(m,l.sm[1],k,j,i)*w(m,dst,k,j-1,i);
+              if (pj%n1 < n1 - 1 && on(pj+1, pk)) r -= w(m,l.sp[1],k,j,i)*w(m,dst,k,j+1,i);
+              if (pk%t2 > 0 && on(pj, pk-1)) r -= w(m,l.sm[2],k,j,i)*w(m,dst,k-1,j,i);
+              if (pk%t2 < t2 - 1 && on(pj, pk+1)) r -= w(m,l.sp[2],k,j,i)*w(m,dst,k+1,j,i);
+            }
+            sr(q) = r;
+          });
+          tm.team_barrier();
+          int o = 0;
+          for (int rd = 0, s = 1; rd < nround; ++rd, s *= 2) {
+            const int d = nx - o;
+            Kokkos::parallel_for(Kokkos::TeamVectorRange(tm, nx), [&](const int q) {
+              Real r = sr(o + q);
+              if (q >= s) r += fb[fi(ln, rd, q)]*sr(o + q - s);
+              if (q + s < nx) r += fb[gof + fi(ln, rd, q)]*sr(o + q + s);
+              sr(d + q) = r;
+            });
+            tm.team_barrier();
+            o = d;
+          }
+          Kokkos::parallel_for(Kokkos::TeamVectorRange(tm, nx), [&](const int q) {
+            w(m,dst,k,j,is+q) = sr(o + q)/fb[bof + static_cast<int64_t>(ln)*nx + q];
+          });
+        };
+        auto it = tcap2.find(std::make_pair(scr2, ts2));
+        if (it == tcap2.end()) {
+          it = tcap2.emplace(std::make_pair(scr2, ts2),
+                             pol.team_size_max(body, Kokkos::ParallelForTag())).first;
+        }
+        if (ts2 > 32 && it->second < ts2) {
+          ts2 = std::max(32, it->second/32*32);
+          continue;
+        }
+        AthFor("cln_pcr2f", pol, body);
+        break;
+      }
+      return;
+    }
     const size_t scr = ScrArray1D<Real>::shmem_size(8*nx);
     // (the line of team r: m, j, k, and its rows loaded into the team's scratch sw)
     auto ld = KOKKOS_LAMBDA(const TeamMember_t &tm, const ScrArray1D<Real> &sw, int &m,
@@ -695,6 +787,7 @@ void RadiationVet::LineSolve(const MgLevel &lv, const int src, const int dst,
         ScrArray1D<Real> sw(tm.team_scratch(lv0), 8*nx);
         int m, k, j;
         if (!ld(tm, sw, m, k, j)) return;
+        const int64_t ln = lst ? ll(tm.league_rank()) : tm.league_rank();
         int o = 0;
         for (int rd = 0, s = 1; rd < nround; ++rd, s *= 2) {
           const int d = 4*nx - o;
@@ -705,12 +798,14 @@ void RadiationVet::LineSolve(const MgLevel &lv, const int src, const int dst,
               a = f*sw(o + q - s);
               b += f*sw(o + 2*nx + q - s);
               r += f*sw(o + 3*nx + q - s);
+              if (fst) fb[fi(ln, rd, q)] = f;
             }
             if (q + s < nx) {
               const Real g = -sw(o + 2*nx + q)/sw(o + nx + q + s);
               c = g*sw(o + 2*nx + q + s);
               b += g*sw(o + q + s);
               r += g*sw(o + 3*nx + q + s);
+              if (fst) fb[gof + fi(ln, rd, q)] = g;
             }
             sw(d + q) = a;
             sw(d + nx + q) = b;
@@ -722,6 +817,7 @@ void RadiationVet::LineSolve(const MgLevel &lv, const int src, const int dst,
         }
         Kokkos::parallel_for(Kokkos::TeamVectorRange(tm, nx), [&](const int q) {
           w(m,dst,k,j,is+q) = sw(o + 3*nx + q)/sw(o + nx + q);
+          if (fst) fb[bof + static_cast<int64_t>(ln)*nx + q] = sw(o + nx + q);
         });
       };
       auto it = tcap.find(std::make_pair(scr, ts));
@@ -827,6 +923,19 @@ void RadiationVet::Precondition(const int src, const int dst) {
 //! the iteration count, negative if not converged
 
 int RadiationVet::SolveBiCGStab() {
+  // the line solves' factorization: made anew in each linear solve, dropped at its end
+  // (its memory is the arena's solver region, ray scratch outside the solve)
+  struct PcrfScope {
+    RadiationVet *p;
+    explicit PcrfScope(RadiationVet *q) : p(q) {
+      p->cln_pcrf_on = true;
+      std::fill(p->cln_pcrf_ok.begin(), p->cln_pcrf_ok.end(), 0);
+    }
+    ~PcrfScope() {
+      p->cln_pcrf_on = false;
+      std::fill(p->cln_pcrf_ok.begin(), p->cln_pcrf_ok.end(), 0);
+    }
+  } pcrf_scope(this);
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   int is = indcs.is, ie = indcs.ie;
   int js = indcs.js, je = indcs.je;

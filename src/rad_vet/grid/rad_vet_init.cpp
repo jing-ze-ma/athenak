@@ -17,6 +17,7 @@
 #include <iterator>
 #include <limits>
 #include <memory>
+#include <type_traits>
 #include <string>
 #include <utility>
 
@@ -48,12 +49,15 @@ namespace {
 // build's scratch above the intensities shares their memory (MemArenaBind)
 // groups: 0 the layers', one after the other; 1 (HrCellFlux, FluxConeState), 2 (the
 // write-back after it) and 3 (the pressure work, the thin h) are never live together nor
-// with the operator's rows and the mg levels (SolveBiCGStab): one shared region
+// with the operator's rows and the mg levels (SolveBiCGStab): one shared region; 4 (the
+// PCR factorization, LineSolve) lives within one SolveBiCGStab, above the operator's
+// rows and the mg levels
 struct Carve {const char *k; int g;};
 const Carve kCarve[] = {{"cln_lay", 0}, {"cln_lays", 0}, {"cln_lsh", 0},
                         {"cln_hrpq", 1}, {"cln_hrrg", 1}, {"cln_fcx", 1}, {"cln_lxx", 1},
                         {"cln_hnd", 2}, {"cln_ekdp", 2}, {"cln_lzw", 2}, {"cln_lzq", 2},
-                        {"cln_pdvq", 3}, {"cln_pdvf", 3}, {"cln_thinh", 3} };
+                        {"cln_pdvq", 3}, {"cln_pdvf", 3}, {"cln_thinh", 3},
+                        {"cln_pcrf", 4} };
 }  // namespace
 
 
@@ -708,7 +712,7 @@ void RadiationVet::MemArenaBind(const bool keep) {
     }
     // the carves' group 0, then one region for the operator's rows and the mg levels (a
     // linear solve's alone, made by each PreconditionerSetup) and the other groups
-    const std::array<int64_t, 4> nc = MemArenaCarves();
+    const std::array<int64_t, 5> nc = MemArenaCarves();
     off = std::max(off, hi);
     const int64_t c0 = off;
     off += nc[0];
@@ -717,10 +721,10 @@ void RadiationVet::MemArenaBind(const bool keep) {
     if (!pmy_pack->pmesh->use_cubed_sphere) bind(cln_st, "cln_st");
     for (auto &a : cln_mg) bind(a, "cln_mg");
     if (dry) {
-      top = std::max(off, c1 + std::max(nc[1], std::max(nc[2], nc[3])));
+      top = std::max(off + nc[4], c1 + std::max(nc[1], std::max(nc[2], nc[3])));
     } else {
       marena_cv = c1;
-      marena_cg = {c0 - c1, 0, 0, 0};
+      marena_cg = {c0 - c1, 0, 0, 0, off - c1};
     }
   }
   ScratchHook() = [this](const std::string &k, std::size_t b) {
@@ -741,11 +745,11 @@ void RadiationVet::MemArenaBind(const bool keep) {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn std::array<int64_t, 4> RadiationVet::MemArenaCarves
+//! \fn std::array<int64_t, 5> RadiationVet::MemArenaCarves
 //! \brief the most Reals of each group of kCarve's carves (a carve that does not fit
 //! gets its own View, with a NOTE)
 
-std::array<int64_t, 4> RadiationVet::MemArenaCarves() const {
+std::array<int64_t, 5> RadiationVet::MemArenaCarves() const {
   const Mesh *pm = pmy_pack->pmesh;
   const auto &id = pm->mb_indcs;
   const int64_t nmb = pmy_pack->nmb_thispack, n1 = id.nx1 + 2*id.ng;
@@ -754,13 +758,38 @@ std::array<int64_t, 4> RadiationVet::MemArenaCarves() const {
   const int64_t a = nmb*id.nx3*id.nx2*id.nx1, pad = 64*8;   // (the alignments)
   const int nf = pm->three_d ? 3 : (pm->multi_d ? 2 : 1);
   const bool curv = pm->use_spherical_polar || pm->use_cubed_sphere;
-  std::array<int64_t, 4> n;
+  std::array<int64_t, 5> n;
   n[0] = pm->layered ? 2*nmb*n3*n2*(n1 + 1) + 3*g + pad : 0;
   n[1] = (pm->use_cubed_sphere ? 0 : 3*nf*g) + ((curv && cln_verbose > 0) ? 3*a : 0) +
          3*a + g + pad;
   n[2] = (4 + (cln_lzbook ? 1 : 0) + (cln_lzro ? 1 : 0))*g + pad;
   n[3] = (cln_pdv ? 7 : 1)*g + pad;
   if (cln_pdv) n[3] += g;
+  n[4] = PcrFactorNeed() + pad;
+  return n;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn int64_t RadiationVet::PcrFactorReals
+//! \brief the PCR factorization's Reals for nlines lines of nx rows: per round the two
+//! multipliers, then the final diagonal
+
+int64_t RadiationVet::PcrFactorReals(const int nx, const int64_t nlines) const {
+  int nround = 0;
+  while ((1 << nround) < nx) ++nround;
+  return (2*static_cast<int64_t>(nround) + 1)*nlines*nx;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn int64_t RadiationVet::PcrFactorNeed
+//! \brief all mg levels' PCR factorizations (LineSolve on the device; 0 on the host)
+
+int64_t RadiationVet::PcrFactorNeed() const {
+  if (std::is_same_v<DevExeSpace, Kokkos::DefaultHostExecutionSpace>) return 0;
+  const auto &id = pmy_pack->pmesh->mb_indcs;
+  const int64_t nmb = pmy_pack->nmb_thispack;
+  int64_t n = PcrFactorReals(id.nx1, nmb*id.nx3*id.nx2) + 64;
+  for (const auto &c : cln_mgn) n += PcrFactorReals(c[0], nmb*c[2]*c[1]) + 64;
   return n;
 }
 
