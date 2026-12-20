@@ -167,28 +167,39 @@ struct ScJlx {
     if (!tw) {return false;}
     const Real rf = sqrt(fx*fx + fy*fy + fz*fz);
     const Real tf = acos(fmin(fmax(fz/rf, -1.0), 1.0));
-    if (tf >= ta && tf < tb) {return false;}
-    const bool lo = (tf < ta);
-    const Real tw0 = lo ? ta : tb, cw = cos(tw0), c2 = cw*cw;
     const Real xn = x0*nx + y0*ny + z0*nz, r2 = x0*x0 + y0*y0 + z0*z0;
-    // (z0 - s nz)^2 = c^2 |X - s n|^2 on the nappe sign(z) = sign(c)
-    const Real qa = nz*nz - c2, qb = 2.0*(c2*xn - z0*nz), qc = z0*z0 - c2*r2;
+    // (the chord can leave the wedge and come back within ds: theta along a line has one
+    // extremum.  Decided on the roots, not on the foot's theta, wherever the foot lies
+    // within the chord's angular reach ds / r_min of a wall)
+    // (the segment's nearest point to the centre: the line's closest approach at s = X.n
+    // if inside the segment, else an end)
+    const Real rho = (xn > 0.0 && xn < ds) ? sqrt(fmax(r2 - xn*xn, 0.0))
+                                           : fmin(sqrt(r2), rf);
+    const Real reach = ds/fmax(rho, 1.0e-300);
+    if (tf >= ta + reach && tf < tb - reach) {return false;}
     Real sw = -1.0;
-    auto tryt = [&](const Real t) {
-      if (!(t > 0.0) || t > ds) {return;}
-      if (fabs(cw) > 1.0e-12 && (z0 - t*nz)*cw < 0.0) {return;}
-      if (sw < 0.0 || t < sw) {sw = t;}
-    };
-    if (fabs(qa) > 1.0e-14) {
-      const Real dsc = qb*qb - 4.0*qa*qc;
-      if (dsc >= 0.0) {
-        const Real sq = sqrt(dsc), qq = -0.5*(qb + ((qb < 0.0) ? -sq : sq));
-        tryt(qq/qa);
-        if (qq != 0.0) {tryt(qc/qq);}
+    bool lo = false;
+    for (int w = 0; w < 2; ++w) {   // (the first crossing of either wall's cone)
+      const Real tw0 = (w == 0) ? ta : tb, cw = cos(tw0), c2 = cw*cw;
+      // (z0 - s nz)^2 = c^2 |X - s n|^2 on the nappe sign(z) = sign(c)
+      const Real qa = nz*nz - c2, qb = 2.0*(c2*xn - z0*nz), qc = z0*z0 - c2*r2;
+      auto tryt = [&](const Real t) {
+        if (!(t > 0.0) || t > ds) {return;}
+        if (fabs(cw) > 1.0e-12 && (z0 - t*nz)*cw < 0.0) {return;}
+        if (sw < 0.0 || t < sw) {sw = t; lo = (w == 0);}
+      };
+      if (fabs(qa) > 1.0e-14) {
+        const Real dsc = qb*qb - 4.0*qa*qc;
+        if (dsc >= 0.0) {
+          const Real sq = sqrt(dsc), qq = -0.5*(qb + ((qb < 0.0) ? -sq : sq));
+          tryt(qq/qa);
+          if (qq != 0.0) {tryt(qc/qq);}
+        }
+      } else if (qb != 0.0) {
+        tryt(-qc/qb);
       }
-    } else if (qb != 0.0) {
-      tryt(-qc/qb);
     }
+    const Real tw0 = lo ? ta : tb;
     if (sw < 0.0) {return false;}
     const Real px = x0 - sw*nx, py = y0 - sw*ny, pz = z0 - sw*nz;
     const Real rw = sqrt(px*px + py*py + pz*pz), ph = atan2(py, px);
