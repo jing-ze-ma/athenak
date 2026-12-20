@@ -653,7 +653,8 @@ def bits_run(c, g, tag, over, n=0, **kw):
 def bits(c, g):
     """wall's two spheres, 8 steps on one rank: the fewest MeshBlocks (1; spf 2, cs 6)
     against blocks of half the cells along x1, x2 and x3 (cs x1 only, spf not x2), and 4 +
-    4 steps with a restart: the largest difference of the dumps; finite: no NaN."""
+    4 steps with a restart from a plain and from a packed file (restart_packed): the
+    largest difference of the dumps; finite: no NaN."""
     n, a = BITS_N[g], bits_run(c, g, 'one', {})
     out = {'finite': bool(np.all(np.isfinite(vett.last_bin(a, 'vet')['vet_e'])))}
     book = c.keys.get('rad_vet/ray_book') == 'true'   # (sp: one MeshBlock along x1)
@@ -671,11 +672,13 @@ def bits(c, g):
             bits_run(c, g, 's2', dict(t, **{'meshblock/nx2': m, 'meshblock/nx3': m}),
                      n=n),
             last_only=True)[1]
-    d = bits_run(c, g, 'half', {'time/nlim': 4, 'output9/file_type': 'rst',
-                                'output9/dcycle': 4})
-    b = c.run('', 'restart', {'time/nlim': 8, 'output9/dcycle': 1000},
-              restart=os.path.abspath(vett.glob_rst(d)[-1]))
-    out['restart'] = vett.compare_dirs(a, b, last_only=True)[1]
+    # (plain, then packed: <output>/compress, the production restart files)
+    for tag, pk in (('', 'false'), ('_packed', 'true')):
+        d = bits_run(c, g, 'half' + tag, {'time/nlim': 4, 'output9/file_type': 'rst',
+                                          'output9/dcycle': 4, 'output9/compress': pk})
+        b = c.run('', 'restart' + tag, {'time/nlim': 8, 'output9/dcycle': 1000},
+                  restart=os.path.abspath(vett.glob_rst(d)[-1]))
+        out['restart' + tag] = vett.compare_dirs(a, b, last_only=True)[1]
     return out
 
 

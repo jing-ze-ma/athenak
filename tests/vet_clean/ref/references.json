@@ -2111,6 +2111,7 @@
   "equal": {
    "finite": true,
    "restart": 0.0,
+   "restart_packed": 0.0,
    "blocks_x1": 0.0
   }
  },
@@ -2140,6 +2141,7 @@
   "equal": {
    "finite": true,
    "restart": 0.0,
+   "restart_packed": 0.0,
    "band_past_block": 0.0,
    "blocks_x1": 0.0,
    "blocks_x2": 0.0,
@@ -2173,6 +2175,7 @@
   "equal": {
    "finite": true,
    "restart": 0.0,
+   "restart_packed": 0.0,
    "blocks_x1": 0.0,
    "blocks_x3": 0.0
   }
@@ -2182,6 +2185,7 @@
   "equal": {
    "finite": true,
    "restart": 0.0,
+   "restart_packed": 0.0,
    "band_past_block": 0.0,
    "blocks_x1": 0.0
   }
