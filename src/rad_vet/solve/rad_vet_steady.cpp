@@ -139,7 +139,7 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
     });
     if (relax && !save) FluidRefresh(pdrive);
   };
-  // icr_hold (pgen, problem/star_ic_equil_conv_hold): the held cells' gas energy of the
+  // icr_hold (pgen, star_ic_equil with mlt_flux_frozen): the held cells' gas energy of the
   // start is restored after every pass (their T stays the IC's), and the pseudo step
   // stays at its cap (problem/star_ic_equil_dtfac): within one pass the held gas moves by
   // its exchange over that step only

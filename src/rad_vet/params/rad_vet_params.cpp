@@ -531,8 +531,23 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
         return (heq && pin->DoesParameterExist("problem", k)) ?
                pin->GetReal("problem", k) : d;
       };
-      cln_steady_n = pin->GetOrAddInteger("rad_vet","steady_n",
-          static_cast<int>(eqk("star_ic_equil_relax_n", heq ? 40.0 : 50.0)));
+      const int sn0 = static_cast<int>(eqk("star_ic_equil_relax_n", heq ? 40.0 : 50.0));
+      // star_ic_equil on a fresh start: each round needs the converged steady relax (its
+      // force and face luminosities are the steady state's); fewer passes than the
+      // default hide a diverging equilibration (the timing decks' steady_n = 2 left the RSG
+      // rounds drifting, L_top 6.5 -> 3.9e38, instead of failing)
+      if (heq && !global_variable::restart_run &&
+          pin->DoesParameterExist("rad_vet","steady_n") &&
+          pin->GetInteger("rad_vet","steady_n") < sn0) {
+        std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+          << std::endl << "<rad_vet>/steady_n = " << pin->GetInteger("rad_vet","steady_n")
+          << " < " << sn0 << " with problem/star_ic_equil: the equilibration needs a "
+          << "converged steady relax in every round (its force and luminosities are the "
+          << "steady state's); a truncated relax hides a diverging equilibration.  Leave "
+          << "steady_n at its default, or turn star_ic_equil off" << std::endl;
+        std::exit(EXIT_FAILURE);
+      }
+      cln_steady_n = pin->GetOrAddInteger("rad_vet","steady_n", sn0);
       cln_steady_dtfac = eqk("star_ic_equil_dtfac", 1.0e6);
       cln_steady_tol = pin->GetOrAddReal("rad_vet","steady_tol",1.0e-11);
     }

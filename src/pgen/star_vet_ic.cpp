@@ -811,7 +811,7 @@ void StarIcEquil(Mesh *pm) {
     finish(std::vector<Real>(ar0.begin() + is, ar0.begin() + ie + 1));
     return;
   }
-  // star_ic_equil_conv_hold: the scaffold is the complement of the code's radiative flux
+  // the convective hold (mlt_flux_frozen): the scaffold is the complement of the code's radiative flux
   // at the held T, F_MLT = (L_in - L_rad)/area where L_rad < L_in, 0 elsewhere
   if (star_eq_hold_) {
     auto hfm = Kokkos::create_mirror_view_and_copy(HostMemSpace(), star_fm_);
@@ -871,7 +871,7 @@ void StarIcEquil(Mesh *pm) {
       star_lmx_ = std::max(star_lmx_, hfm(i)*star_r2o_[i]);
     }
     if (global_variable::my_rank == 0) {
-      std::printf("star_vet: star_ic_equil round %d conv_hold: scaffold = L_in - L_rad, "
+      std::printf("star_vet: star_ic_equil round %d hold: scaffold = L_in - L_rad, "
                   "max |dL_MLT|/L_in %.3e (r %.5e); first face without it %d (r %.5e), "
                   "outermost with it %d (r %.5e); %d faces outside the IC's convection "
                   "zone carry it, max L_MLT/L_in %.3e (r %.5e); %d cells of block 0's "
@@ -1003,7 +1003,7 @@ void StarIcEquil(Mesh *pm) {
   // relaxed T; two growing rounds in a row stop the equilibrium (loud)
   Real dta = 0.0, dra = 0.0;
   for (int i=ian+1; i<=ie; ++i) {
-    // (conv_hold: the floor cells' T, released and without heat capacity to speak of,
+    // (the hold: the floor cells' T, released and without heat capacity to speak of,
     // relaxes over many rounds at the capped pseudo step; not a divergence)
     if (star_eq_hold_ && !above(i)) continue;
     dra = std::max(dra, fabs(bd[i]/d0[i] - 1.0));

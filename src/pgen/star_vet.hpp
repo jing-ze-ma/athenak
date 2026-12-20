@@ -187,7 +187,7 @@ inline Mesh *star_mesh_ = nullptr;   // (StarAdaptiveRstWrite: the rad_vet count
 inline bool star_eq_ = false, star_eq_srad_ = false;
 inline bool star_eq_seed_ = false, star_eq_last_ = false;
 inline bool star_eq_acc_ = false;   // problem/star_ic_equil_accel
-inline bool star_eq_hold_ = false;   // problem/star_ic_equil_conv_hold
+inline bool star_eq_hold_ = false;   // star_ic_equil with mlt_flux_frozen: the hold
 inline int star_eq_it_ = 0, star_eq_maxit_ = 30;
 inline Real star_eq_tol_ = 1.0e-9, star_eq_dfl_ = 0.0;
 inline std::vector<Real> star_eq_a_;

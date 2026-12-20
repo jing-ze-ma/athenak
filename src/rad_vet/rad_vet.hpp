@@ -497,7 +497,7 @@ class RadiationVet {
   bool icr_fmeas = false;
   DvceArray4D<Real> icr_dm;
   Real icr_dm_dt = 0.0;
-  // (pgen, problem/star_ic_equil_conv_hold) > 0: the relax of SteadyStart holds this cell's
+  // (pgen, star_ic_equil with mlt_flux_frozen) > 0: the relax of SteadyStart holds this cell's
   // gas energy (its T stays the column's: convection, not radiative equilibrium, sets it)
   DvceArray4D<Real> icr_hold;
   //! spherical-polar wedge: fatal on an unsupported configuration (after ImplicitInit)
