@@ -3546,6 +3546,55 @@ def t_p_ledger(c):
     return out
 
 
+# open-x1, theta-periodic shells: the conservation books of the local-frame rays
+# (ray_jiang_lean refuses the closed shells' reflecting x1 and theta mirrors)
+LEAN_SHELL = {'mesh/ix1_bc': 'outflow', 'mesh/ox1_bc': 'outflow',
+              'mesh/ix2_bc': 'periodic', 'mesh/ox2_bc': 'periodic',
+              'rad_vet/implicit_bc_x1min': 'marshak', 'rad_vet/implicit_bc_x1max': 'marshak',
+              'rad_vet/implicit_ebath_x1min': 4.5399929762484854e-05}
+LEAN_FULL = dict(LEAN_SHELL, **{'mesh/ix2_bc': 'polar', 'mesh/ox2_bc': 'polar',
+                                'mesh/use_polar_boundary': 'true',
+                                'mesh/x2min': 0.0, 'mesh/x2max': np.pi, 'mesh/nx2': 16,
+                                'meshblock/nx2': 16, 'mesh/x3max': 2*np.pi, 'mesh/nx3': 16,
+                                'meshblock/nx3': 8})
+
+
+def t_conservation_lean(c):
+    """shell_sp's rotating gas and radiation pulse on an open-x1, theta-periodic wedge
+    (and, _full, the whole sphere with poles), the run's own ray scheme (with no ray
+    keys: ray_jiang_lean on 3-D spherical polar): per accepted step the radial momentum
+    ledger (CLEAN PLEDGER: END = P(t+dt) - P(t) - the books, boundary faces' hflx and
+    rad_bnd booked) over the gross sum V |p| (p_end), its rad book (the radiation's
+    write-back residual, p_rad), and the L_z ledger (CLEAN LZLEDGER, the radiation's
+    boundary torque rbt and the gas's hflx booked: END over the sum of its books, lz_end);
+    gas + radiation energy and mass drifts of the history (dE, dM: open faces, so these
+    include the boundary fluxes, reported)"""
+    out, w = {}, 0
+    n = 8
+    for tag, geo in (('', LEAN_SHELL), ('_full', LEAN_FULL)):
+        d = c.run('shell_sp.athinput', 'p' + tag, dict(geo, **{
+            'time/nlim': n, 'hydro/p_ledger': 'true'}))
+        L = pledger(d)
+        rel = lambda k: max(  # noqa: E731
+            float(vett.absdiff(r[k]*r['dt'][0]/r['gross'][0], 0.0).max()) for r in L)
+        out['p_end' + tag], out['p_rad' + tag] = rel('END'), rel('rad')
+        out['p_ncyc' + tag] = len(L)
+        w += warn(d)
+        z = c.run('shell_sp.athinput', 'lz' + tag, dict(geo, **{
+            'time/nlim': n, 'hydro/p_ledger_lz': 'true'}))
+        lg = open(os.path.join(z, 'run.log')).read()
+        zl = [[float(v) for v in re.findall(r' ([-+0-9.e]+|-?nan|-?inf)(?= |$)', ' ' + s)]
+              for s in re.findall(r'CLEAN LZLEDGER cycle \d+ dt (.*)', lg)]
+        out['lz_end' + tag] = max(float(vett.absdiff(abs(q[-1])/max(
+            sum(abs(v) for v in q[1:-2]) + abs(q[-2])/q[0], 1e-300), 0.0)) for q in zl
+                                  ) if zl else float('nan')
+        b = am_budget(z, 'sp')
+        out['dE' + tag], out['dM' + tag] = b['dE'], b['dM']
+        w += vett.warnings(lg)
+    out['warnings'] = w
+    return out
+
+
 # ---------------------------------------------------------------------------------------
 # IDORT literature tests (Ma et al. 2025; Jiang 2021): beams, shadow, emitting cylinder
 # and radiative shocks against exact or semi-analytic solutions
@@ -4914,6 +4963,7 @@ TESTS = [  # name, function, in --quick
     ('ray_clamp', t_ray_clamp, True),
     ('momentum_box', t_momentum_box, True),
     ('p_ledger', t_p_ledger, True),
+    ('conservation_lean', t_conservation_lean, True),
     ('radwave', t_radwave, False),
     ('wedge_sym', t_wedge_sym, True),
     ('large_step', t_large_step, True),

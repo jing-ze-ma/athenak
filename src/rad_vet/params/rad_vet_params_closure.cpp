@@ -199,13 +199,17 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
                     pin->GetBoolean("rad_vet","ray_jiang_lean_limb"))) {
       vgd_jlx_mu |= 8;
     }
-    // ray_jiang_lean_walk (read only when named, 0): 2 | 3 | 4, ScSegFinish's chord walk
+    // ray_jiang_lean_walk (read only when named, 2): 2 | 3 | 4, ScSegFinish's chord walk
     // (sc_ray.hpp: the line's chord through the cells it crosses, each with its chi and S;
     // 3 turned rays keep the segment, 4 turned rays walk their own column and first side
     // cells) in vet_foot_shell's shells whose stencils hold a material edge and in the
     // general kernel (bits 32..128 of vgd_jlx_mu); 0: today's one segment
-    if (vgd_jlx && pin->DoesParameterExist("rad_vet","ray_jiang_lean_walk")) {
-      const int w = pin->GetInteger("rad_vet","ray_jiang_lean_walk");
+    // (default 2 with lean and its lean_g kernels: USER 12-19, RJWF1 bsg walk2 0.458 =
+    // default 0.458 after the edge-flag fix, free on m35 / t9 / zams; named 0: no walk)
+    if (vgd_jlx) {
+      const bool wn = pin->DoesParameterExist("rad_vet","ray_jiang_lean_walk");
+      const int w = wn ? pin->GetInteger("rad_vet","ray_jiang_lean_walk")
+                       : ((vgd_jlx_mu & 2) ? 2 : 0);
       if (w != 0 && (w < 2 || w > 4)) {
         std::cout << "### FATAL ERROR <rad_vet> ray_jiang_lean_walk = 0, 2, 3 or 4"
                   << std::endl;
@@ -219,13 +223,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     if (vgd_jlx && pin->DoesParameterExist("rad_vet","ray_jiang_lean_walk_sel") &&
         pin->GetBoolean("rad_vet","ray_jiang_lean_walk_sel")) {
       vgd_jlx_mu |= 512;
-    }
-    // ray_jiang_lean_ord (read only when named, auto): the plain shells' reader list by
-    // direction with the chord walk (warps of like walks; the same numbers), else the code
-    // order; 0 the code order, 1 by ring, 2 by direction (bits 65536, 131072, 262144)
-    if (vgd_jlx && pin->DoesParameterExist("rad_vet","ray_jiang_lean_ord")) {
-      const int o = pin->GetInteger("rad_vet","ray_jiang_lean_ord");
-      vgd_jlx_mu |= (o == 0) ? 65536 : ((o == 1) ? 131072 : 262144);
     }
     // ray_jiang_lean_wrap (read only when named, false): a back chord that leaves the
     // periodic theta wedge continues in the image with the same (r, theta, phi)

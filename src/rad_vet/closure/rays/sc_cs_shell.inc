@@ -8,8 +8,17 @@
 //! VET_VGDCS_SHELL_NAME and VET_VGDCS_JLX (ray_jiang_lean's instantiations: 1 without,
 //! 2 with the limb / turn tables (jx_.lk, sp's ScOvSolve<5 | 6> split); 0 today's kernel,
 //! which holds none of lean's code).
+#if VET_VGDCS_JLX == 2
+      // (the limb / turn kernel: the shell i, l as arguments, so its closure is the pass's
+      // and goes to device memory once (ScClosureToDevice); nvcc leaves this body out of
+      // line, and through a kernel argument's address the whole functor went to the stack)
+      auto VET_VGDCS_SHELL_NAME = KOKKOS_LAMBDA(const int m, const int k, const int j,
+                                               const int d, const bool cnt, const int i,
+                                               const int l, const int wke_) {
+#else
       auto VET_VGDCS_SHELL_NAME = KOKKOS_LAMBDA(const int m, const int k, const int j,
                                                const int d, const bool cnt) {
+#endif
 #if VET_VGDCS_JLX
         // (ray_jiang_lean: dir_ local in the cell's panel frame; its Cartesian n, the
         // branch its own mu)
@@ -17,29 +26,22 @@
         const int lp0 = lp_(m,k,j);
         Real ef[3][3];
         ScLocCsCell(cr_, lp_, m, k, j, ef);
-        // ray_jiang_lean_limb: in the first outward shell over the inner face the core's
-        // limb cuts one ring's mu cell: the lit and the turned part, each along its own
-        // line at its centre mu (ScJlxConeSplit, as sp's general kernel; radial only)
-        ScJlxCone cs2{false, 1.0, 0.0, 0.0};
-        // (lcv_: the column's first swept shell, the cut level's or level 0's; -1 above)
-        if (VET_VGDCS_JLX == 2 && jx_.lb && !inw && l == lcv_(m)) {
-          const int rr = jx_.rg(d);
-          if (rr <= 7) {
-            cs2 = ScJlxConeSplit(ScJlxPick17(jx_.eg, rr + 1), ScJlxPick17(jx_.eg, rr),
-                                cx1f(m,i)/cx1v(m,i));
-          }
-        }
-        // (the split ring takes the time-dependent step once, on the parts' blended
-        // segment with their blended chord, as sp's f610af1da: its memory I^n consistent)
-        Real vsum = 0.0, dsb = 0.0, ch0b = 0.0, s0b = 0.0;
-        const int np2 = (VET_VGDCS_JLX == 2 && cs2.on) ? 2 : 1;
+        // ray_jiang_lean_limb: the first-shell split, its parts and their blend (the
+        // time-dependent step once) are rays/sc_jlx_kern.hpp's, as sp's general kernel;
+        // only the parts' frame is the cubed sphere's (lcv_: the column's first swept
+        // shell; the plain lean instance has no split at all)
+#if VET_VGDCS_JLX == 2
+        const ScJlxConeParts cs2 = ScJlxCone<true>(jx_, d, inw, l, lcv_(m), cx1f(m,i)/cx1v(m,i));
+#else
+        const ScJlxConeParts cs2{false, 1.0, 0.0, 0.0};
+#endif
+        ScJlxBlend bl;
+        Real ch0b = 0.0, s0b = 0.0;
+        const int np2 = cs2.on ? 2 : 1;
 #pragma unroll 1
         for (int t2 = 0; t2 < np2; ++t2) {
         Real mr = dir_(d,0), mt2 = dir_(d,1), mp2 = dir_(d,2);
-        if (cs2.on) {   // (this part's mu on the node's azimuth)
-          mr = (t2 == 0) ? cs2.ml : cs2.mt;
-          ScJlxAtMu(mr, dir_(d,1), dir_(d,2), mt2, mp2);
-        }
+        if (cs2.on) {ScJlxPart(cs2, t2, dir_(d,1), dir_(d,2), mr, mt2, mp2);}
         Real nv[3];
         ScLocToCart(mr, mt2, mp2, ef, nv);
         const Real nx = nv[0], ny = nv[1], nz = nv[2];
@@ -201,8 +203,9 @@
               if (f == 0.0) {return val(m0,q0,k0,j0,iu);}
               return (1.0 - f)*val(m0,q0,k0,j0,iu) + f*val(m0,q1,k0,j0,iu);
             };
-            int en = 0;   // (the gain at the stencil's nearest corner)
-            for (int e = 1; e < st.n; ++e) {if (st.w[e] > st.w[en]) {en = e;}}
+            // (the gain at the stencil's nearest corner, sc_jlx_kern.hpp's rule for a
+            // general stencil: the largest weight)
+            const int en = ScJlxNearMax(st.n, [&](const int e) {return st.w[e];});
             const Real gnv = gat(st.k[en], st.j[en]);
             // each stencil cell's mixed light once, here (the readers below take it by its
             // position): the angular term and the seam turn inlined once, not at every
@@ -211,7 +214,7 @@
             Real cv0 = 0.0, cv1 = 0.0, cv2 = 0.0, cv3 = 0.0;
 #pragma unroll 1
             for (int e = 0; e < st.n; ++e) {
-              const Real v = (1.0 - jCc)*ivd(st.k[e], st.j[e]) + gnv;
+              const Real v = ScJlxMixG(jCc, ivd(st.k[e], st.j[e]), gnv);
               if (e == 0) {cv0 = v;} else if (e == 1) {cv1 = v;}
               else if (e == 2) {cv2 = v;} else {cv3 = v;}
             }
@@ -284,8 +287,8 @@
             // (ray_jiang_lean_walk_sel: the walk only where the reader's own chi or S
             // differs from a foot corner's by more than the corner rule's ratio, as
             // vet_foot_shell's)
-            int wkr = wk_;
-            if (wks_ && wk_ >= 2) {
+            int wkr = wke_;   // (sp's edge rule per shell, ScCsSweep)
+            if (wks_ && wkr >= 2) {
               const Real l0 = fC(0, k, j, i), l1 = fC(1, k, j, i);
               Real dm = 0.0;
               for (int e = 0; e < st.n; ++e) {
@@ -306,13 +309,12 @@
         }
 #if VET_VGDCS_JLX
         if (!cs2.on) {iv = tdk_.Step(iv, ch0, ds, s0, m, d, k, j, i);}   // (ScTdK)
-        const Real wt = cs2.on ? ((t2 == 0) ? cs2.fl : (1.0 - cs2.fl)) : 1.0;
-        vsum += cs2.on ? wt*iv : iv;
-        dsb += wt*ds;
+        bl.Add(cs2, t2, iv, ds);
         ch0b = ch0;
         s0b = s0;
         }
-        if (cs2.on) {vsum = tdk_.Step(vsum, ch0b, dsb, s0b, m, d, k, j, i);}
+        Real vsum = bl.v;
+        if (cs2.on) {vsum = tdk_.Step(vsum, ch0b, bl.dsb, s0b, m, d, k, j, i);}
         vi_(m,d,k,j,i) = vsum;
 #else
         iv = tdk_.Step(iv, ch0, ds, s0, m, d, k, j, i);   // (the TD rays, ScTdK)

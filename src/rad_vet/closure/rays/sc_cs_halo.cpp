@@ -28,6 +28,9 @@
 #include "rad_vet/closure/rays/sc_cs.hpp"
 #include "rad_vet/closure/rays/sc_overlap.hpp"
 #include "rad_vet/closure/rays/sc_halo.hpp"   // ScIpcIdx: per-partner offsets
+#include "rad_vet/closure/rays/sc_jlx_map.hpp"
+#include "rad_vet/closure/rays/sc_jlx_halo.hpp"
+#include "rad_vet/closure/rays/sc_loc_frame.hpp"
 
 #if MPI_PARALLEL_ENABLED
 #include <mpi.h>
@@ -104,11 +107,29 @@ void RadiationVet::ScCsCompact() {
   auto cx1f = pmy_pack->pcoord->xx1f;
   const int64_t per_ = vgd_csper;   // n*n1 padded to 16
   auto xf_ = vgd_x1f;
+  // ray_jiang_lean: dir_ local in each cell's panel frame (its Cartesian n from vgd_lcp);
+  // a read of index d at a stencil cell marks sp's list of lean reads there (ScJlxReads,
+  // sc_jlx_halo.hpp: d or its mirror, the mu and psi gains, the turning ring's mirror),
+  // at a cell of another panel each through the seam's psi shift (its two ring nodes,
+  // ScJlxTurnCs / ScJlxRings::Shift, as the sweep reads them); each index on its own
+  // branch's pass
+  const bool jlx = vgd_jlx;
+  auto lp_ = vgd_lcp;
+  const ScJlx jx_ = ScJlxMake(this, pmy_pack->pmesh->mesh_size.x2min,
+                              pmy_pack->pmesh->mesh_size.x2max);
   Kokkos::Timer tsub;
   // (1) read mask (ScCsSweep's geometry; values never matter)
   par_for("vet_vgdcs_rmask", DevExeSpace(), 0, nmb1, ks, ke, js, je, 0, n - 1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int d) {
-    const Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2);
+    Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2);
+    if (jlx) {
+      Real ef[3][3], nv[3];
+      ScLocCsCell(cr_, lp_, m, k, j, ef);
+      ScLocToCart(dir_(d,0), dir_(d,1), dir_(d,2), ef, nv);
+      nx = nv[0];
+      ny = nv[1];
+      nz = nv[2];
+    }
     const Real mr = mr_(m,k,j,d);
     const bool inw = ScInward(mr);
     const Real rx = cr_(m,k,j,0), ry = cr_(m,k,j,1), rz = cr_(m,k,j,2);
@@ -128,8 +149,37 @@ void RadiationVet::ScCsCompact() {
       bool ok[4];
       bool all = true;
       for (int e = 0; e < st.n; ++e) {
-        ok[e] = (want_in == ScInward(mr_(m,st.k[e],st.j[e],d)));
+        ok[e] = jlx || (want_in == ScInward(mr_(m,st.k[e],st.j[e],d)));
         all = all && ok[e];
+      }
+      if (jlx) {
+        const bool trn = want_in && !ScInward(mr);   // (a turned ray, typ 3)
+        const int lp0 = lp_(m,k,j);
+        for (int e = 0; e < st.n; ++e) {
+          const int x = rx_(m,st.k[e],st.j[e]);
+          if (x < 0) {continue;}
+          const int lq = lp_(m,st.k[e],st.j[e]);
+          Real be = 0.0;
+          if (lq != lp0) {
+            const Real rc[3] = {cr_(m,st.k[e],st.j[e],0), cr_(m,st.k[e],st.j[e],1),
+                                cr_(m,st.k[e],st.j[e],2)};
+            be = ScJlxTurnCs(lp0, lq, rc);
+          }
+          auto put = [&](const int q) {
+            const int64_t t = static_cast<int64_t>(x)*per_ + q*n1 + (iu - is);
+            Kokkos::atomic_or(&msk_(t >> 4),
+                              (ScInward(dir_(q,0)) ? 1u : 2u) << (2*(t & 15)));
+          };
+          ScJlxReads(jx_, d, trn, [&](const int q) {
+            if (lq == lp0) {put(q); return;}
+            int q0, q1;
+            Real f;
+            ScJlxRings::Shift(q, ScJlxRings::Ring(q), be, q0, q1, f);
+            put(q0);
+            if (f != 0.0) {put(q1);}
+          }, jx_.tu);
+        }
+        return;
       }
       for (int e = 0; e < st.n; ++e) {
         if (!all && !(ok[e] && st.w[e] > 0.0)) {continue;}
@@ -163,10 +213,35 @@ void RadiationVet::ScCsCompact() {
       // as the cut shell (l == lcut): the inner face (no intensity read) or turned
       const Real rf = cx1f(m,i);
       if (!(p2 <= rf*rf)) {mark(r, 2.0*zr, i, true);}
+      // (ray_jiang_lean_limb, as the column's first swept shell: a ring the core's limb
+      // cuts reads its turned part on its own line, ScJlxConeSplit's mu on the node's
+      // azimuth, as the sweep's split; sp's ScJlxLimbTurn marks)
+      if (jlx && jx_.lb) {
+        const int rr = ScJlxRings::Ring(d);
+        if (rr <= 7) {
+          const ScJlxConeParts cs = ScJlxConeSplit(ScJlxPick17(jx_.eg, rr + 1),
+                                            ScJlxPick17(jx_.eg, rr), rf/r);
+          if (cs.on) {
+            Real mt2, mp2, ef[3][3], nv[3];
+            ScJlxAtMu(cs.mt, dir_(d,1), dir_(d,2), mt2, mp2);
+            ScLocCsCell(cr_, lp_, m, k, j, ef);
+            ScLocToCart(cs.mt, mt2, mp2, ef, nv);
+            const Real sx = nx, sy = ny, sz = nz;
+            nx = nv[0];
+            ny = nv[1];
+            nz = nv[2];
+            mark(r, 2.0*r*fabs(cs.mt), i, true);
+            nx = sx;
+            ny = sy;
+            nz = sz;
+          }
+        }
+      }
     }
   });
-  // the overlap table's donors and the cells beside them, every shell
-  for (int p = 0; p < 2; ++p) {
+  // the overlap table's donors and the cells beside them, every shell (ray_jiang_lean: no
+  // table, the point stencil's reads above)
+  for (int p = 0; p < 2 && !jlx; ++p) {
     auto A_ = vgd_ov->ad[p];
     const int n0 = vgd_ov->nd[p][0], nd = n0 + vgd_ov->nd[p][1];
     par_for("vet_vgdcs_rmask_ov", DevExeSpace(), 0, nd - 1, 0, 4,

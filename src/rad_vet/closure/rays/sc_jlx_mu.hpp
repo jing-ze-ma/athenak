@@ -21,14 +21,14 @@
 // the lit part's share of |mu| dmu; ml, mt the lit and turned parts' |mu|-weighted
 // centres.  ea < eb: the ring's mu cell edges (ScLocMuTable's vgd_loc_e[r+1], [r]); rc =
 // r_face / r_cell (x1f(i)/x1v(i) in the first outward shell)
-struct ScJlxCone {
+struct ScJlxConeParts {
   bool on;
   Real fl, ml, mt;
 };
 
 KOKKOS_INLINE_FUNCTION
-ScJlxCone ScJlxConeSplit(const Real ea, const Real eb, const Real rc) {
-  ScJlxCone s{false, 1.0, 0.0, 0.0};
+ScJlxConeParts ScJlxConeSplit(const Real ea, const Real eb, const Real rc) {
+  ScJlxConeParts s{false, 1.0, 0.0, 0.0};
   const Real muc = sqrt(fmax(1.0 - rc*rc, 0.0));
   if (!(ea < muc && muc < eb)) {return s;}
   auto F = [](const Real x) {return 0.5*x*fabs(x);};          // (int |mu| dmu)

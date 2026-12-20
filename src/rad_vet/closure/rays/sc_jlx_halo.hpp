@@ -89,7 +89,7 @@ bool ScJlxLimbTurn(const ScJlx &jx, const int m, const int k, const int j, const
   if (!jx.lb) {return false;}
   const int rr = jx.rg(d);
   if (rr > 7) {return false;}
-  const ScJlxCone cs = ScJlxConeSplit(jx.eg[rr + 1], jx.eg[rr], rf);
+  const ScJlxConeParts cs = ScJlxConeSplit(jx.eg[rr + 1], jx.eg[rr], rf);
   if (!cs.on) {return false;}
   Real mt2, mp2;
   ScJlxAtMu(cs.mt, jx.dir(d,1), jx.dir(d,2), mt2, mp2);

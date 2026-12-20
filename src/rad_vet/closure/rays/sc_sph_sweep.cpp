@@ -46,6 +46,7 @@
 #include "rad_vet/closure/rays/sc_cs.hpp"
 #include "rad_vet/closure/rays/sc_jlx.hpp"
 #include "rad_vet/closure/rays/sc_jlx_halo.hpp"
+#include "rad_vet/closure/rays/sc_jlx_kern.hpp"
 #include "rad_vet/closure/rays/sc_jlx_mu.hpp"
 
 namespace radvet {

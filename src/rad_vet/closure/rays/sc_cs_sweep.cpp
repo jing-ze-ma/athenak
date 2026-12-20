@@ -43,6 +43,8 @@
 #include "rad_vet/closure/rays/sc_jlx.hpp"
 #include "rad_vet/closure/rays/sc_jlx_map.hpp"
 #include "rad_vet/closure/rays/sc_jlx_mu.hpp"
+#include "rad_vet/closure/rays/sc_jlx_kern.hpp"
+#include "rad_vet/closure/rays/sc_edge.hpp"
 #include "rad_vet/closure/rays/sc_loc_frame.hpp"
 
 #if MPI_PARALLEL_ENABLED
@@ -93,6 +95,26 @@ void RadiationVet::ScCsSweep() {
   // (today's kernel: the walk flag a bool, so ScSegFinish's wk >= 2 code is not in it)
   const bool wkb_ = cln_walk;
   const int wk0_ = cln_walk ? 1 : 0;
+  // (ray_jiang_lean_walk: the walk only in shells next to a material edge, sp's rule and
+  // code (rays/sc_edge.hpp, as ScOvGeo / vet_foot_shell): the flags per (block, shell)
+  // once per sweep, of the whole band (ScCsSource fills all of it) and the x1 ghost
+  // shells; a shell walks when a block of its level has an edge there or upwind)
+  DvceArray2D<int>::HostMirror edh;
+  if (jlx && wk_ >= 2) {
+    const int x1g = (vgd_nb1 > 1) ? 1 : 0;
+    DvceArray2D<int> ed("vet_foot_edge", nmb1 + 1, n1 + 2*indcs.ng);
+    ScEdgeScan(DevExeSpace(), vgd_cs, ScDop(), nmb1 + 1, wb, wb, indcs.nx2, indcs.nx3,
+               is - x1g, ie + x1g, ed, ScEdgeCs<DvceArray4D<Real>>{vgd_csr});
+    edh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), ed);
+  }
+  // (per (level, shell) over every rank's blocks, ScEdgeLevels: the same on every layout)
+  const int nse = n1 + 2*indcs.ng;
+  const std::vector<int> edg = (jlx && wk_ >= 2) ?
+      ScEdgeLevels(edh, nmb1 + 1, vgd_x1lv, vgd_nb1, nse) : std::vector<int>();
+  auto edge_at = [&](const int lv, const int i, const int iu) {
+    return edg[static_cast<size_t>(lv)*nse + iu] != 0 ||
+           edg[static_cast<size_t>(lv)*nse + i] != 0;
+  };
   const ScTdK tdk_ = ScTd();   // (the TD rays: the point step, q = 0 steady)
   auto dir_ = vgd_dir;
   auto cnt_ = vray_cnt;
@@ -222,7 +244,8 @@ void RadiationVet::ScCsSweep() {
   }
   auto lst_ = vgd_cslst;
   // cs early send (see the shell loop)
-  bool early = ccl;
+  // (ray_jiang_lean: no early send; its cells would need the lean kernel)
+  bool early = ccl && !jlx;
 #if !MPI_PARALLEL_ENABLED
   early = false;
 #endif
@@ -286,6 +309,16 @@ void RadiationVet::ScCsSweep() {
         qs.push_back({lv, inw ? (n1 - 1 - q) : (lc + q), lc});
       }
     }
+    // ray_jiang_lean_limb / _turn: the shell kernel's body once per pass (the shell i, l
+    // its arguments), its closure in device memory (vgd_bbuf0: sp's sweep, its other
+    // user, never runs on the cubed sphere; ScClosureToDevice fences, once per pass)
+#define VET_VGDCS_SHELL_NAME shelljl_
+#define VET_VGDCS_JLX 2
+#include "rad_vet/closure/rays/sc_cs_shell.inc"
+#undef VET_VGDCS_JLX
+#undef VET_VGDCS_SHELL_NAME
+    const decltype(shelljl_) *pjl_ = (jlx && jx_.lk) ? ScClosureToDevice(shelljl_, vgd_bbuf0)
+                                                    : nullptr;
     for (int qq = 0; qq < static_cast<int>(qs.size()); ++qq) {
       const int lv = qs[qq][0], l = qs[qq][1], nsh = n1 - qs[qq][2];
       const int q = inw ? (n1 - 1 - l) : (l - qs[qq][2]);
@@ -311,6 +344,10 @@ void RadiationVet::ScCsSweep() {
       // flat (m, k, j, d) range, d fastest; with the fused twin one thread computes the
       // geometry once and the values of both fields
       const int nkk = ke - ks + 1, njj = je - js + 1;
+      // (the walk of this shell: sp's edge rule; else today's cln_walk)
+      const int wke_ = (jlx && wk_ >= 2) ?
+                       (edge_at(lv, i, inw ? std::min(i + 1, ie + 1) : std::max(i - 1, is - 1))
+                        ? wk_ : wk0_) : wk_;
       const int nper = nlist[pass][lv];
       const int lo = nlo[pass][lv];
       // shell body for one (cell, direction): run over the pass's list and (early send)
@@ -322,11 +359,6 @@ void RadiationVet::ScCsSweep() {
 #undef VET_VGDCS_SHELL_NAME
 #define VET_VGDCS_SHELL_NAME shellj_
 #define VET_VGDCS_JLX 1
-#include "rad_vet/closure/rays/sc_cs_shell.inc"
-#undef VET_VGDCS_JLX
-#undef VET_VGDCS_SHELL_NAME
-#define VET_VGDCS_SHELL_NAME shelljl_
-#define VET_VGDCS_JLX 2
 #include "rad_vet/closure/rays/sc_cs_shell.inc"
 #undef VET_VGDCS_JLX
 #undef VET_VGDCS_SHELL_NAME
@@ -408,7 +440,7 @@ void RadiationVet::ScCsSweep() {
             t /= njj;                                                                   \
             const int k = ks + t % nkk;                                                 \
             const int m = t/nkk;                                                        \
-            SH(m, k, j, d, true);                                                       \
+            SH;                                                                         \
           };                                                                            \
           Kokkos::parallel_for(NM, Kokkos::Experimental::require(                       \
               Kokkos::RangePolicy<Kokkos::LaunchBounds<128, kLb>>(DevExeSpace(), 0,     \
@@ -416,9 +448,10 @@ void RadiationVet::ScCsSweep() {
               Kokkos::Experimental::WorkItemProperty::HintLightWeight), mj);            \
         }
         if (jx_.lk) {
-          VET_VGDCS_LJ_LAUNCH("vet_vgdcs_shell_ljl", shelljl_)
+          const auto *pj_ = pjl_;
+          VET_VGDCS_LJ_LAUNCH("vet_vgdcs_shell_ljl", (*pj_)(m, k, j, d, true, i, l, wke_))
         } else {
-          VET_VGDCS_LJ_LAUNCH("vet_vgdcs_shell_lj", shellj_)
+          VET_VGDCS_LJ_LAUNCH("vet_vgdcs_shell_lj", shellj_(m, k, j, d, true))
         }
 #undef VET_VGDCS_LJ_LAUNCH
       } else {

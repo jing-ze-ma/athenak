@@ -391,8 +391,6 @@ void RadiationVet::ScInit() {
       }
     }
     if ((vgd_jlx_mu & 4096) && !pm->three_d) {bad += " 3-D;";}
-    // (the cubed sphere: lean runs there when named, not its default yet)
-    if ((vgd_jlx_mu & 4096) && vgd_csg) {bad += " spherical polar (named: the cubed sphere);";}
     if (!bad.empty() && (vgd_jlx_mu & 4096)) {
       // (the default: today's rays here, as ray_jiang_lean = false)
       std::cout << "<rad_vet> ray_jiang_lean (default) off: it needs" << bad << std::endl;
@@ -423,13 +421,8 @@ void RadiationVet::ScInit() {
     // (the cubed sphere: each cell's panel frame, read as ray_local's closure reads it,
     // vgd_locf = 2, vgd_lcp; its sweep ScCsSweep's lean instantiation)
     vgd_locf = vgd_csg ? 2 : 1;
-    if (vgd_csg) {
-      // (the cubed sphere: the dense band of every direction, as ray_local's; the
-      // compact lists and the band ring mark index d's reads only)
-      vgd_hcomp = 0;
-      vgd_hx_on = false;
-      vgd_ring_par = false;
-    }
+    // (the cubed sphere: its compact lists mark the rings lean's reads touch, ScCsCompact;
+    // the band ring as today's)
     // (its own set, ScBuildSet: the deck's product / geodesic set keys not read, as the
     // slab's ray_local set; their wall-map checks below do not apply)
     vgd_gl_nmu = 0;

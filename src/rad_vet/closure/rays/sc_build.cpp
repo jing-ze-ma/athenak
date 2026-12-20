@@ -17,6 +17,7 @@
 #include "globals.hpp"
 #include "mesh/mesh.hpp"
 #include "rad_vet/rad_vet.hpp"
+#include "rad_vet/closure/rays/sc_edge.hpp"
 #include "rad_vet/closure/rays/sc_segment.hpp"
 #include "rad_vet/closure/rays/sc_halo.hpp"
 
@@ -105,13 +106,9 @@ void RadiationVet::ScSource() {
     for (int lv = 0; lv < vgd_nb1; ++lv) {
       vgd_csgate[lv] = (vgd_lcl[lv] < indcs.nx1) ? 1 : 0;
     }
-    if (static_cast<int>(vgd_wlv.size()) == vgd_nb1 && !vgd_thmir && !vgd_thvac) {
-      ws = 0;
-      for (int lv = 0; lv < vgd_nb1; ++lv) {
-        if (vgd_lcl[lv] < indcs.nx1) {ws = std::max(ws, vgd_wlv[lv]);}
-      }
-      ws = std::max(1, std::min(ws, vgd_w));
-    }
+    // (the band's filled depth, the one rule ScOvGeo's edge flags read too)
+    ws = ScBandFillDepth(vgd_w, vgd_nb1, vgd_wlv, vgd_lcl, indcs.nx1,
+                         vgd_thmir || vgd_thvac);
   }
   if (vgd_csg) {   // the cs band copies
     ScCsSource();

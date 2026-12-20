@@ -145,16 +145,15 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         }
       }, cnt);
       vgd_shn[p] = cnt;
-      // ray_jiang_lean with the chord walk: the list ordered by direction, stable, each
-      // level's codes apart: a warp's readers walk chords of like length (RJWO1 bsg walk2
-      // 0.684 -> 0.561 s/step; without the walk no gain beyond noise, so the code order).
-      // The order of independent readers only: the same numbers (ray_jiang_lean_ord, read
-      // only when named, auto; 0 the code order (bit 65536 of vgd_jlx_mu), 1 by ring
-      // (131072), 2 by direction (262144))
-      const bool wko_ = ((vgd_jlx_mu >> 5) & 7) != 0;
-      if (vgd_jlx && !(vgd_jlx_mu & 65536) && cnt > 0 &&
-          (wko_ || (vgd_jlx_mu & (131072 | 262144)))) {
-        const bool bd = (vgd_jlx_mu & 262144) || !(vgd_jlx_mu & 131072);
+      // ray_jiang_lean: the list ordered, stable, each level's codes apart (the order of
+      // independent readers only: the same numbers).  With the chord walk by direction: a
+      // warp's readers walk chords of like length (RJWO1 bsg walk2 0.684 -> 0.561 s/step).
+      // Else with _limb / _turn by ring: their flags are per (shell, ring), so a ring's
+      // readers take the flagged or the plain path together (code order mixed both in a
+      // warp: vet_foot_shell +6 %, the first shell's split solving twice +59 %, RJLC1).
+      // Else the code order (ordering alone: no gain beyond noise, RJWO1)
+      const bool wko_ = ((vgd_jlx_mu >> 5) & 7) != 0, lto_ = (vgd_jlx_mu & 24) != 0;
+      if (vgd_jlx && (wko_ || lto_) && cnt > 0) {
         auto lh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), L_);
         auto dh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_dir);
         std::vector<int> v(lh.data(), lh.data() + cnt);
@@ -162,7 +161,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         std::stable_sort(v.begin(), v.end(), [&](const int a, const int b) {
           const int la = lvl(a), lb = lvl(b);
           if (la != lb) {return la < lb;}
-          if (bd) {return (a % n) < (b % n);}
+          if (wko_) {return (a % n) < (b % n);}
           return dh(a % n, 0) > dh(b % n, 0);
         });
         for (int q = 0; q < cnt; ++q) {lh(q) = v[q];}
@@ -233,7 +232,10 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     ScHxBatch(jobs);
   }
   // its own kernel (sc_overlap_sweep.cpp): no poles, stretched theta or theta walls
-  const bool ovq = ovt_ && !(pol_ || sth_ || thm);
+  // (ray_jiang_lean with lean_g: a stretched theta / the full sphere's global band too,
+  // ScOvRayC's chart; ScOvSweep picks the kernel)
+  const bool ovq = ovt_ && !thm &&
+                   (!(pol_ || sth_) || (vgd_jlx && (vgd_jlx_mu & 2) && pol_ != 1));
   if (ovq) {ScOvGeo();}
   if (ibc_x1max == VET_IBC_REFLECT) {ScTopMirror();}
   // vet_gd_band_ring: shells are lent a wide slab while their band is needed

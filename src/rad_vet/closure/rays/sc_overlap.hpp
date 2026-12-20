@@ -267,6 +267,9 @@ struct ScOvRays {
   DvceArray1D<int> mb;                    // the blocks by level along x1
   std::vector<int> mbl;                   // (level): its first block in mb
   HostArray2D<int> edge;                  // (block, i): the shell has a material edge
+  // (level, i): some block of the level on ANY rank has edge(block, i): the walk's shell
+  // rule, the same on every layout (the rank's own blocks alone made it rank-local)
+  std::vector<int> gedge;
 };
 
 extern Real g_vgd_tab_alpha;   // the angle of the set in vgd_dir (rays/sc_tables.cpp)
