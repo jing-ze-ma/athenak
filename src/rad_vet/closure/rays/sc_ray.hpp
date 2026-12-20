@@ -364,7 +364,12 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
                  const bool spl, const int spe, const int typ,
                  const int l, const int lcut, const Real p2, const Real rfi,
                  const Real zr, const int vim, const int iuu, const int idd,
-                 Real *ifc = nullptr, const int wk = 0, const Real d0 = 0.0) {
+                 Real *ifc = nullptr, const int wkb = 0, const Real d0 = 0.0) {
+  // (bit 8 of wkb, ray_book_lite: the walked reader keeps the line walk's own light, iv =
+  // iw and the x1 face's ifc = the walk's light there, so the face sums booked from the
+  // same line (ScSlabFaceSum) balance chi (S - J) per cell)
+  const int wk = wkb & 7;
+  const bool bl3 = (wkb & 8) != 0;
   Real v = ScSegLine(acc, fI, fG, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0, s0, ds,
                      dso, spl, spe, typ, l, lcut, p2, rfi, zr, vim, iuu, idd, ifc, d0);
   // ray_chord (wk 2): the chord from the foot (the upwind shell, lateral offset dj, dk
@@ -406,6 +411,56 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
     Real sh = ds, ac = 0.0, tc = 1.0, af = 0.0, tf = 1.0;
     int mk[4] = {-1 << 30, -1 << 30, -1 << 30, -1 << 30}, mj[4], mi[4];
     Real mc[4], ms[4];
+    // the chord itself: the foot's offset (the stencil's interpolated position, as
+    // the foot light ivu) shrinking linearly to the centre; each piece in the one cell
+    // the line crosses there (the reference's staircase), not the mean of the members'
+    // own chords' cells (a member's chord beside an opaque corner the line hits passed
+    // its light into the shade: cart shadow 1.48 vs 1.19 in a model sweep)
+    if (!bnd) {
+      const Real fj = acc.Interp([&](const int, const int jj) {return Real(jj - j);});
+      const Real fk = acc.Interp([&](const int kk, const int) {return Real(kk - k);});
+      int lk = -1 << 30, lj = 0, li = 0;
+      Real lcv = 0.0, lsv = 0.0;
+      for (int stp = 0; stp < 4096 && sh > eps; ++stp) {
+        if (tc < tmin && (!nf || tf < tmin)) {break;}
+        // (prv <= 0: no crossing before the foot; the piece ends there, s = 0)
+        Real sl = fmax(fmax(prv(fj, sh - eps), prv(fk, sh - eps)), 0.0);
+        if (sh > sf + eps && sl < sf) sl = sf;
+        const Real sm = 0.5*(sl + sh), len = sh - sl, fr1 = 1.0 - sm/ds;
+        const bool up = (sm < sf);
+        const int ic = up ? iu : i;
+        const int cj = j + static_cast<int>(round(fj*fr1));
+        const int ck = k + static_cast<int>(round(fk*fr1));
+        if (ck != lk || cj != lj || ic != li) {
+          lk = ck;
+          lj = cj;
+          li = ic;
+          lcv = exp(fC(0, ck, cj, ic));
+          lsv = exp(fC(1, ck, cj, ic));
+        }
+        const Real xw = exp(-lcv*len), ew = (1.0 - xw)*lsv;
+        ac += tc*ew;
+        tc *= xw;
+        if (up) {
+          af += tf*ew;
+          tf *= xw;
+        }
+        sh = sl;
+      }
+      // (the reference: the same line with the segment's own two values, chu and su
+      // before the face, ch0 and s0 after, so v + iw - ir is the walk where the
+      // segment's arithmetic is the closed form, and the segment's own higher-order
+      // parts stay)
+      if (bl3) {
+        if (nf) {*ifc = ScPos(af + tf*ivu);}
+        return ScPos(ac + tc*ivu);
+      }
+      const Real xu1 = exp(-chu*sf), xo1 = exp(-ch0*dso);
+      const Real fr1 = ivu*xu1 + su*(1.0 - xu1);
+      const Real ir1 = fr1*xo1 + s0*(1.0 - xo1);
+      if (nf) {*ifc = ScPos(*ifc + (af + tf*ivu) - fr1);}
+      return ScPos(v + (ac + tc*ivu) - ir1);
+    }
     for (int stp = 0; stp < 4096 && sh > eps; ++stp) {
       if (tc < tmin && (!nf || tf < tmin)) {break;}
       Real sl = 0.0;

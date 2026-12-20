@@ -217,6 +217,12 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       }
       vgd_jlx_mu |= (w << 5);
     }
+    // ray_book_lite (read only when named, false): with the walk (ray_jiang_lean_walk
+    // >= 2), a walked reader keeps the line walk's light and the slab's face sums book
+    // the same line's crossings (ScSegFinish bit 8, ScSlabFaceSum)
+    if (pin->DoesParameterExist("rad_vet","ray_book_lite")) {
+      vgd_blite = pin->GetBoolean("rad_vet","ray_book_lite");
+    }
     // ray_jiang_lean_walk_sel (read only when named, false): with ray_jiang_lean_walk, the
     // plain shells' readers walk only where their own cell's chi or S differs from a foot
     // corner's by more than the corner rule's ratio (bit 512 of vgd_jlx_mu)

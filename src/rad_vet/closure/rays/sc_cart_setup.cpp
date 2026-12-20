@@ -19,6 +19,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <cstdlib>
 #include <iostream>
 #include <string>
 #include <type_traits>
@@ -34,7 +35,10 @@
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/solve/rad_vet_args.hpp"
 #include "rad_vet/closure/rays/sc_cart_sum.hpp"
+#include "rad_vet/closure/rays/sc_booklite.hpp"
 #include "rad_vet/closure/rays/sc_foot.hpp"
+#include "rad_vet/closure/rays/sc_segment.hpp"
+#include "rad_vet/closure/rays/sc_ray.hpp"
 
 #if MPI_PARALLEL_ENABLED
 #include <mpi.h>
@@ -860,8 +864,8 @@ void RadiationVet::ScX1Load() {
 void RadiationVet::ScSlabFaceZero() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n;
-  if (vgd_rgs.extent_int(0) != 2*nmb || vgd_rgs.extent_int(1) != 5*n) {
-    RV_REALLOC(vgd_rgs, 2*nmb, 5*n, indcs.nx3, indcs.nx2);
+  if (vgd_rgs.extent_int(0) != 2*nmb || vgd_rgs.extent_int(1) != 7*n) {
+    RV_REALLOC(vgd_rgs, 2*nmb, 7*n, indcs.nx3, indcs.nx2);
   }
   auto cs = cln_s;
   // (and the x1 ghosts, which collect the next level's sums, ScSlabFaceX1)
@@ -919,7 +923,13 @@ void RadiationVet::ScSlabFaceSum(const int i, const int l, const int lv, const b
   auto wl_ = vgd_wall;
   auto mp_ = vgd_map;
   auto cs = cln_s;
-  // (1) the rays' x2 / x3 scalars, slots 3 and 4 of vgd_rgs
+  auto cs_ = vgd_cs;
+  const bool dop_ = cln_feedback && vray_bf.extent_int(0) > 0;
+  const int wkl = ((vgd_jlx || vgd_locset) && ((vgd_jlx_mu >> 5) & 7) != 0) ?
+                  ((vgd_jlx_mu >> 5) & 7) : (cln_walk ? 1 : 0);
+  const bool blt_ = vgd_blite && wkl >= 2;
+  // (1) the rays' x2 / x3 scalars, slots 3 and 4 of vgd_rgs (ray_book_lite: 5, 6 the
+  // own shell's x2 / x3)
   par_for("vet_vgd_slab_phi", vgd_cur, 0, nmb - 1, 0, n - 1, indcs.ks, indcs.ke,
           indcs.js, indcs.je,
   KOKKOS_LAMBDA(const int m, const int r, const int kc, const int jc) {
@@ -957,7 +967,7 @@ void RadiationVet::ScSlabFaceSum(const int i, const int l, const int lv, const b
       const int de = (wl_(m,kk,jj) != 0) ? mp_(m,kk,jj,dd) : dd;
       return vi_(nl,de,kn,jn,iu);
     };
-    Real g12[2] = {0.0, 0.0};
+    Real g12[2] = {0.0, 0.0}, gq5[2] = {0.0, 0.0};
     if (!ent) {
       const Real wd = dir_(r,3), amr = fabs(m1);
       const Real ds = img ? (fabs(cx1f(m,inw ? (ie + 1) : is) - r0)/amr +
@@ -1001,9 +1011,104 @@ void RadiationVet::ScSlabFaceSum(const int i, const int l, const int lv, const b
         g12[c] = wd*amr*((c == 0) ? lg_.Dx2(mbsize, m)
                                   : lg_.Dx3(mbsize, m))/dxl*(sg*p + flp[c]);
       }
+      // ray_book_lite: the walked readers' lines (ScLineWalk, the line ScSegFinish's
+      // walk sums) booked on this cell's low x2 / x3 faces in shells iu and i and its x1
+      // crossing, gathered from the readers whose line crosses them (each recomputed
+      // from the band, as the sweep: no atomics, every layout alike).  Per crossing of
+      // a reader's line: + its light there (shell iu or i), - its foot light in shell
+      // iu (the slab's remap books every member's light over the faces from its cell
+      // to the reader's, g12, and the PLM shift's flux into the reader's column; the
+      // walk carries both from the foot's cell along the line); the x1 crossing at the
+      // line's column, not the reader's
+      if (blt_) {
+        const Real c2 = wd*amr*lg_.Dx2(mbsize, m)/dxl;
+        const Real c3 = thr ? wd*amr*lg_.Dx3(mbsize, m)/dxl : 0.0;
+        const Real dso = img ? fabs(cx1f(m,inw ? (ie + 1) : is) - r0)/amr
+                             : fmin(fabs(cx1f(m,inw ? (i + 1) : i) - r0)/amr, ds);
+        const Real sf = ds - dso;
+        const int nk = nx3b + 2*wb, nj = nx2b + 2*wb;
+        // (the sweep's foot: integer part at its global magnitude, fractions ugj, ugk;
+        // the line's offsets as ScSegFinish's Interp of the corners' offsets: bitwise
+        // the same on every layout)
+        const Real ugj = fjg - floor(fjg), ugk = thr ? (fkg - floor(fkg)) : 0.0;
+        const int jb = static_cast<int>(floor(fjg)) - sj_ - j;
+        const int kb = thr ? (static_cast<int>(floor(fkg)) - sk_ - k) : 0;
+        const Real fjw = Real(jb) + ugj, fkw = thr ? (Real(kb) + ugk) : 0.0;
+        // reader (kr, jr)'s foot light (the sweep's: bilinear corners, the PLM remap's
+        // shift), its linear part il; false: no walk (as the sweep: outside the band)
+        auto foot = [&](const int kr, const int jr, Real &iv, Real &il) -> bool {
+          if (kr < 0 || kr >= nk || jr < 0 || jr >= nj || wl_(m,kr,jr) >= 8) {return false;}
+          const int j0r = jr + jb, k0r = kr + kb;
+          if (j0r - 1 < 0 || j0r + 2 >= nj || (thr && (k0r - 1 < 0 || k0r + 2 >= nk))) {
+            return false;
+          }
+          auto ip = [&](const int dk, const int dj) {return rd(k0r + dk, j0r + dj, r);};
+          const int k1r = thr ? 1 : 0;
+          // (ScLerp's expression, as ScUpwindI's Interp: bitwise the sweep's foot)
+          auto lp = [](const Real a, const Real b, const Real u) {return a + u*(b - a);};
+          il = lp(lp(ip(0,0), ip(0,1), ugj), lp(ip(k1r,0), ip(k1r,1), ugj), ugk);
+          if (!(il >= 0.0)) {return false;}
+          iv = il;
+          if (ScFootPlain([&](const int dk, const int dj) {
+                const int w = wl_(m,k0r + dk,j0r + dj);
+                return w == 0 || w >= 8;
+              }, thr)) {
+            Real fq[2];
+            const Real dv = ScPlmFoot(ip, ugj, ugk, thr, fq);
+            if (dv < 0.0) {
+              iv = (il > 0.0) ? il*(ScPos(il + dv)/il) : 0.0;
+            } else {
+              iv = il + dv;
+            }
+          }
+          return true;
+        };
+        Real gx = 0.0, gl[4] = {0.0, 0.0, 0.0, 0.0};   // (x1; x2 iu, x3 iu, x2 i, x3 i)
+        bool self = false;
+        {
+          Real a, b;
+          self = foot(k, j, a, b);
+        }
+        for (int e = 0; e < 64; ++e) {
+          ScLineEv ev;
+          if (!ScLineWalk(fjw, fkw, ds, sf, false, 0.0, [](int, int, int, bool) {
+                return 0.0;}, e, 128, ev)) {break;}
+          // (the reader whose event e lands on this cell's face)
+          const int kr = k - ((ev.kind == 3) ? ((ev.k1 > ev.k0) ? ev.k1 : ev.k0) : ev.k0);
+          const int jr = j - ((ev.kind == 2) ? ((ev.j1 > ev.j0) ? ev.j1 : ev.j0) : ev.j0);
+          Real ivr, ilr;
+          if (!foot(kr, jr, ivr, ilr)) {continue;}
+          bool inb = true;
+          auto fcr = [&](const int c, const int dk, const int dj, const bool own) {
+            const int kk = kr + dk, jj = jr + dj;
+            if (kk < 0 || kk >= nk || jj < 0 || jj >= nj) {inb = false; return 0.0;}
+            return ScLab(cs_, dop_, c, m, kk, jj, own ? i : iu, m1, m2, m3);
+          };
+          ScLineEv el;
+          if (!ScLineWalk(fjw, fkw, ds, sf, true, ivr, fcr, e, 128, el) || !inb) {continue;}
+          if (ev.kind == 1) {
+            gx += wd*m1*el.I;
+          } else {
+            const int sgn = (ev.kind == 2) ? ((ev.j1 > ev.j0) ? 1 : -1)
+                                           : ((ev.k1 > ev.k0) ? 1 : -1);
+            const int ax = ev.kind - 2;
+            const Real cc = (ax == 0) ? c2 : c3;
+            gl[ax + (ev.own ? 2 : 0)] += cc*sgn*el.I;
+            gl[ax] -= cc*sgn*ivr;
+          }
+        }
+        g12[0] += gl[0];
+        g12[1] += gl[1];
+        gq5[0] = gl[2];
+        gq5[1] = gl[3];
+        Real &x1s = rg_(ib*nmb + m,1*n + r,kc-ks,jc-js);
+        x1s = (self ? 0.0 : x1s) + gx;
+      }
     }
     rg_(ib*nmb + m,3*n + r,kc-ks,jc-js) = g12[0];
     rg_(ib*nmb + m,4*n + r,kc-ks,jc-js) = g12[1];
+    rg_(ib*nmb + m,5*n + r,kc-ks,jc-js) = gq5[0];
+    rg_(ib*nmb + m,6*n + r,kc-ks,jc-js) = gq5[1];
   });
   // (2) the sums per (cell, component c), VetScFaceSum; its scalars q = 0..4
   // (entry, x2, x3, crossing, exit) at the slots 0, 3, 4, 1, 2 of vgd_rgs
@@ -1014,7 +1119,7 @@ void RadiationVet::ScSlabFaceSum(const int i, const int l, const int lv, const b
     VetScFaceSum(c, dir_, n, [&](const int r) {return (dir_(r,0) < 0.0) == inw;},
                  [&](const int q, const int r) {
                    const int sq = (q == 0) ? 0 : ((q == 1) ? 3 : ((q == 2) ? 4
-                                : ((q == 3) ? 1 : 2)));
+                                : ((q == 3) ? 1 : ((q == 4) ? 2 : q))));
                    return rg_(ib*nmb + m,sq*n + r,kc-ks,jc-js);
                  },
                  ScSlabFaceW{cs, m, kc, jc, i, (upi >= 0) ? upi

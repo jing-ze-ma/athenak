@@ -704,7 +704,7 @@
               Real fc = 0.0;
               iv = ScSegFinish(st4, fIs, fI4, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0,
                                s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
-                               idd, &fc, clp ? 0 : wk_, d0);
+                               idd, &fc, clp ? 0 : (wk_ | bl8_), d0);
               // x1: the intensity where the segment crosses the face
               gq[1] = dir_(d,3)*nx*ScPos(fc);
 #else

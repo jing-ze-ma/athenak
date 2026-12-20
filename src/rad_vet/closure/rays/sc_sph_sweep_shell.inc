@@ -105,6 +105,8 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   const int nmbt_ = nmb1 + 1;
   ScSlabFaceZero();
   auto rgs_ = vgd_rgs;
+  // ray_book_lite: walked readers keep the walk's light (ScSegFinish bit 8)
+  const int bl8_ = (vgd_blite && wk_ >= 2) ? 8 : 0;
 #endif
   vgd_hsweep += 1;
   // vet_gd_shell_list: per pass the (m, k, j, d) whose n . r_hat (face midpoints) lies

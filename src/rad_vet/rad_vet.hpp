@@ -1185,6 +1185,7 @@ class RadiationVet {
   // is the global one: today's slab sweep with the GLL-ring set, vgd_loc stays false)
   int vgd_locf = 0;
   bool vgd_loc_glob = false;   // ray_local_frame = global (cs): the rings fixed globally
+  bool vgd_blite = false;    // ray_book_lite: rays and face sums from one line walk
   bool vgd_locset = false;   // ScBuildSet: the 126 GLL-ring set (vgd_loc or the slab's)
   // cs: the owner panel of every band position (m, k, j); with vgd_csr it gives the
   // cell's frame (ScLocCsFrame), from the owner cell alone (every rank alike)

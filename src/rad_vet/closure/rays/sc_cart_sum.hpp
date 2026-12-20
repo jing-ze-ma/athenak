@@ -44,6 +44,9 @@ void VetScFaceSum(const int c, const A &ang, const int nray, const FA &active,
     fn[u][3] += cm(g(2, r));
     if (up) {f2[0][2] += cm(g(3, r));} else {fn[1][2] += cm(g(3, r));}
     f2[u][1] += cm(g(4, r));
+    // (ray_book_lite: the own shell's x2 / x3 crossings of the rays' lines, 0 off)
+    f2[u][0] += cm(g(5, r));
+    f2[u][3] += cm(g(6, r));
   }
   for (int b = 0; b < 4; ++b) {
     w(VSS_F2, 0, 4*b + c, f2[0][b]);
