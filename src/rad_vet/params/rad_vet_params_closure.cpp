@@ -470,64 +470,8 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         vgd_bkdiag = pin->GetBoolean("rad_vet","ray_book_local_diag");
       }
       if (vgd_bkloc && vgd_loc_turn) {bad0 += " no ray_local_turned with ray_book_local;";}
-      // ray_jiang (read only when named, false; rays/sc_ja_sweep.cpp, sc_jang.cpp): each
-      // direction held at its local (mu, psi) index along the fixed-local characteristic
-      // (the rhumb line: every foot on the upwind shell, one spatial read of the same
-      // index), the curvature as Jiang's (2021) conservative angular flux between the
-      // cell's directions (pass B, first-order upwind, one pass in increasing mu); off:
-      // ray_local's kernels, unchanged
-      if (pin->DoesParameterExist("rad_vet","ray_jiang")) {
-        vgd_ja = pin->GetBoolean("rad_vet","ray_jiang");
-      }
-      // ray_jiang_lin (read only when named, true): the cell's angular gain taken linear
-      // along the path, from its value at the foot (the same neighbours read at d's foot)
-      // to the reader's (false: held at the reader's value)
-      if (vgd_ja && pin->DoesParameterExist("rad_vet","ray_jiang_lin")) {
-        vgd_ja_lin = pin->GetBoolean("rad_vet","ray_jiang_lin");
-      }
-      // ray_jiang_foot = line | rhumb (read only when named, line): the straight chord back
-      // to the upwind shell (ScRayChord, a turned ray reading d's mirror in its own shell),
-      // or the rhumb line (constant local heading; every foot on the upwind shell)
-      if (vgd_ja && pin->DoesParameterExist("rad_vet","ray_jiang_foot")) {
-        const std::string ft = pin->GetString("rad_vet","ray_jiang_foot");
-        if (ft != "line" && ft != "rhumb" && ft != "cell") {
-          bad0 += " ray_jiang_foot line, rhumb or cell;";
-        }
-        vgd_ja_foot = (ft == "rhumb") ? 1 : ((ft == "cell") ? 2 : 0);
-      }
-      // ray_jiang_cell_mu (read only when named, 2: none): with foot = cell, the rings with
-      // |mu| at or above it take the line foot (the near-radial rings)
-      if (vgd_ja && pin->DoesParameterExist("rad_vet","ray_jiang_cell_mu")) {
-        vgd_ja_cmu = pin->GetReal("rad_vet","ray_jiang_cell_mu");
-      }
-      // ray_jiang_ang = imp | exp (read only when named, imp): the angular exchange
-      // implicit in the cell (pass B, the chain in increasing mu) or explicit along the
-      // path from the neighbours' light at the foot (pass A alone)
-      if (vgd_ja && pin->DoesParameterExist("rad_vet","ray_jiang_ang")) {
-        const std::string an = pin->GetString("rad_vet","ray_jiang_ang");
-        if (an != "imp" && an != "exp") {bad0 += " ray_jiang_ang imp or exp;";}
-        vgd_ja_ang = (an == "exp") ? 1 : 0;
-      }
-      // ray_jiang_lb (read only when named, 0): pass A's CUDA launch bound (blocks of 256
-      // per SM: 0 none, 1, 2); the same arithmetic
-      if (vgd_ja && pin->DoesParameterExist("rad_vet","ray_jiang_lb")) {
-        vgd_ja_lb = pin->GetInteger("rad_vet","ray_jiang_lb");
-        if (vgd_ja_lb < 0 || vgd_ja_lb > 2) {bad0 += " ray_jiang_lb 0, 1 or 2;";}
-      }
-      // (ray_local_table under ray_jiang: pass A's line feet from a table made once,
-      // rays/sc_ja_sweep.cpp; the same arithmetic)
-      if (vgd_ja) {
-        if (vgd_bkloc) {bad0 += " ray_jiang without ray_book_local (not built yet);";}
-        if (vgd_loc_turn || vgd_loc_tl || vgd_loc_mu != 0 || vgd_loc_cons ||
-            vgd_loc_kf || vgd_loc_kt || vgd_loc_kl || vgd_loc_wk != 0 || vgd_loc_dr ||
-            vgd_loc_ve || vgd_loc_lb != 0 || vgd_loc_rw) {
-          bad0 += " ray_jiang with none of ray_local_turned, _turned_list, _mu, _cons,"
-                  " _layout, _map, _chord, _direct, _edge, _lb, _ringwin;";
-        }
-      }
       const auto *pm = ppack->pmesh;
       if (vgd_bkloc && pm->use_cubed_sphere) {bad0 += " ray_book_local not on the cubed sphere yet;";}
-      if (vgd_ja && pm->use_cubed_sphere) {bad0 += " ray_jiang not on the cubed sphere yet;";}
       std::string bad = bad0;
       if (!(pm->use_spherical_polar || pm->use_cubed_sphere) || !pm->three_d) {
         bad += " a 3-D spherical polar or cubed-sphere mesh;";

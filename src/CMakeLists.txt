@@ -236,7 +236,6 @@ add_executable(
         rad_vet/closure/rays/sc_overlap_sweep.cpp
         rad_vet/closure/rays/sc_loc_sweep.cpp
         rad_vet/closure/rays/sc_ja_sweep.cpp
-        rad_vet/closure/rays/sc_jang.cpp
         rad_vet/closure/rays/sc_book_loc_x1.cpp
         rad_vet/closure/rays/sc_loc_cs.cpp
         rad_vet/closure/rays/sc_overlap_layer.cpp

@@ -97,7 +97,7 @@ struct ScOvRay {
     g.uj = fj - floor(fj);
     g.uk = fk - floor(fk);
     g.ir = 0.0;
-    if constexpr (JL) {   // (the chord's int ds/r over ds, ScJaSolve::FootLr's)
+    if constexpr (JL) {   // (the chord's int ds/r over ds)
       const Real muf = (nx*xu + ny*yu + nz*zu)/ru;
       g.ir = ScJlx::ChordLr(r, mr, x1v(m,g.iu), muf)/fmax(g.ds, 1.0e-300);
     }

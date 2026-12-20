@@ -11,7 +11,7 @@
 //! e_phi) (ScLocSet); a reader's Cartesian n is its cell's (N); the foot reads the same
 //! index d (a turned ray, typ 3: the mirror Mir(d), mu -> -mu, final after the inward
 //! pass); the cell's curvature is Jiang's (2021) first-order upwind angular flux, taken
-//! explicitly at the foot (ray_jiang_ang = exp's, rays/sc_ja_sweep.cpp):
+//! explicitly at the foot (the tables: rays/sc_ja_sweep.cpp):
 //!   I_foot' = (1 - Cc) I_d,foot + sc ds Gain(neighbours at the foot),
 //!   C = Loss ds (path factor ir = Lr/ds, ChordLr), Cc = min(C, 1), sc = 1/C where C > 1.
 //! One device helper shared by the plain-shell kernel (vet_foot_shell) and the general
@@ -53,7 +53,7 @@ struct ScJlx {
   KOKKOS_INLINE_FUNCTION int Mir(const int d) const {return mi(d);}
 
   // int ds/r over the straight chord from the foot (radius rf, the line's mu there muf)
-  // to the cell (r, mu), without the radial ray's cancellation (ScJaSolve::ChordLr)
+  // to the cell (r, mu), without the radial ray's cancellation
   KOKKOS_INLINE_FUNCTION
   static Real ChordLr(const Real r, const Real mu, const Real rf, const Real muf) {
     return (mu < 0.0) ? log((rf - rf*muf)/(r - r*mu)) : log((r + r*mu)/(rf + rf*muf));

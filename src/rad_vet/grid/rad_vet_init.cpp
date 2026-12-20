@@ -317,9 +317,8 @@ SolveArgs RadiationVet::MakeArgs() {
   x.bkib = BkAll() ? -(1 << 20) : vgd_bkib;
   x.bkr = cln_bkr;
   x.bksw = cln_bksw;
-  // (ray_book_face_f: with the books, from their switch shell; with ray_jiang and no
-  // books, every shell: vgd_bkib stays 0, below every interior index)
-  x.bkff = cln_bkff && (cln_book || vgd_ja) && x.sph && !x.cub;
+  // (ray_book_face_f: with the books, from their switch shell)
+  x.bkff = cln_bkff && cln_book && x.sph && !x.cub;
   x.x1w = pmy_pack->pmesh->X1Uneven();
   x.x2w = pmy_pack->pmesh->use_grid_stretch_theta;
   x.ys = !x.cub && cln_ysum;

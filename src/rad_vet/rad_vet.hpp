@@ -1152,43 +1152,19 @@ class RadiationVet {
   std::vector<int> vgd_loc_lvo;
   void ScLocShell(const bool inw, const int i, const int l, const int tsel = 0,
                   void *sout = nullptr, const int lv = -1);
-  // ray_jiang (read only when named, false; rays/sc_ja_sweep.cpp pass A, sc_jang.cpp pass
-  // B): ray_local's set held at its local index along the rhumb line, Jiang's angular flux
-  // in the cell.  Pass A leaves P_d in vgd_i and per lane c = ((mq nx3 + kq) nx2 + jq) 63 +
-  // dd (mq the block's place in the level's list) vgd_ja_x(0..2, c) = R_d, the step's
-  // factor tl_d, the cell's S (Step's fallback); pass B I_d = P_d + R_d Q_d, then the step.
-  // Tables (ScJaTables, once): per ring (1 - e_lo^2)/W_r (amu); by the sign of cot theta
-  // (0: > 0) and direction sin(zeta)|sin psi_f|/dpsi (g) and the upwind psi node (up, -1:
-  // the chain's start); per direction the next ring toward mu = -1's overlapping psi cells
-  // (oi, ow; -1 unused).  Loss per length A_d = amu/r + g |cot theta|/r
-  bool vgd_ja = false;
+  // ray_jiang_lean (rays/sc_jlx.hpp, sc_ja_sweep.cpp): the 126 local directions held at
+  // their local index; the angular tables (ScJaTables, once): per ring (1 - e_lo^2)/W_r
+  // (amu); by the sign of cot theta (0: > 0) and direction sin(zeta)|sin psi_f|/dpsi (g)
+  // and the upwind psi node (up, -1: none); per direction the next ring toward mu = -1's
+  // overlapping psi cells (oi, ow; -1 unused).  Loss per length A_d = amu/r + g |cot|/r
   bool vgd_jlx = false;   // ray_jiang_lean: Jiang's ray on today's sweep (rays/sc_jlx.hpp)
   int vgd_jlx_mu = 0;     // ray_jiang_lean_mu: 1 the mu term by the exact vacuum map (ScJlxMake)
   DvceArray2D<Real> vgd_jlx_cm;   // (its (i, ring) share leaving the ring, < 0: none)
-  Real vgd_ja_cmu = 2.0;    // ray_jiang_cell_mu: foot = cell rings with |mu| >= it take the line foot
-  int vgd_ja_lb = 0;        // ray_jiang_lb: pass A's CUDA launch bound, 0 none, 1, 2
-  int vgd_ja_foot = 0;      // ray_jiang_foot: 0 line (the straight chord), 1 rhumb, 2 cell
-  int vgd_ja_ang = 0;       // ray_jiang_ang: 0 imp (pass B, implicit in the cell), 1 exp (at the foot)
-  bool vgd_ja_lin = true;   // ray_jiang_lin: the gain linear along the path (Qf at the foot)
-  DvceArray2D<Real> vgd_ja_x;
   DvceArray1D<Real> vgd_ja_amu;
   DvceArray2D<Real> vgd_ja_g, vgd_ja_ow;
   DvceArray2D<int> vgd_ja_up, vgd_ja_oi;
   DvceArray1D<int> vgd_ja_rg, vgd_ja_mi;   // (d): ring, mirror (ScJaTables)
-  DvceArray2D<int> vgd_ja_st;   // (s, d): pass B team kernel's chain step
   void ScJaTables();
-  // (foot = cell, a steady run: the previous sweep's light, (m, i - is, k - wb + 1, j - wb + 1,
-  // d) with a one-cell band; saved per (pass, shell) after the shell's exchange)
-  DvceArray5D<Real> vgd_ja_lst;
-  std::vector<char> vgd_ja_lsk;
-  void ScJaLagSave(const bool inw, const int i);
-  void ScJaShell(const bool inw, const int i, const int l, const int lv);
-  // ray_local_ring under ray_jiang (ScLocRingMarks): ScJaShell then only marks, in mk, the
-  // band positions of shell vgd_ja_mki that its readers read (directions >= vgd_ja_mkq0)
-  bool vgd_ja_mko = false;
-  Kokkos::View<uint8_t*, DevMemSpace> vgd_ja_mk;
-  int vgd_ja_mki = -1, vgd_ja_mkq0 = 0;
-  void ScJaAng(const bool inw, const int i, const int lv);
   // ray_book_local (read only when named, false; with ray_local and ray_book): the books
   // in the local frame (rays/sc_book_loc.inc; the passes rays/sc_book_loc_drv.inc)
   bool vgd_bkloc = false;
@@ -2134,22 +2110,6 @@ class RadiationVet {
         g = (ms >= 0) ? a(ms,it,jt,kt,d) : -1.0;
       }
       if (g < 0.0) g = s0;   // not swept at the last accept: S
-      return (q < 0.0) ? g : (iv + tl*g)/(1.0 + tl);
-    }
-    // ray_jiang: the step's factor of a chord (Step's tl), and the step from it
-    KOKKOS_INLINE_FUNCTION
-    Real Tl(const Real ch0, const Real ds) const {
-      if (q == 0.0) return 0.0;
-      return q*((ch0*ds > 1.0e-8) ? (1.0 - exp(-ch0*ds))/ch0 : ds);
-    }
-    KOKKOS_INLINE_FUNCTION
-    Real StepTl(const Real iv, const Real tl, const Real s0, const int m, const int d,
-                const int k, const int j, const int i) const {
-      if (q == 0.0) return iv;
-      const int it = i - b, jt = j - wb, kt = k - wb;
-      const int ms = s(m);
-      Real g = (ms >= 0) ? (kf ? ak(ms,it,jt,d,kt) : a(ms,it,jt,kt,d)) : -1.0;
-      if (g < 0.0) g = s0;
       return (q < 0.0) ? g : (iv + tl*g)/(1.0 + tl);
     }
   };

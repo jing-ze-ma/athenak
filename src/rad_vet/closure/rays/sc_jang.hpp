@@ -6,19 +6,15 @@
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
 //! \file sc_jang.hpp
-//! \brief rad_vet/ray_jiang: the angular reconstruction, one policy shared by pass A (the
-//! loss in the segment's exponent, the gain at the foot) and pass B (the gain in the
-//! cell), so that both see the same A_d and Q_d.
+//! \brief rad_vet/ray_jiang_lean: the angular reconstruction (the loss in the segment's
+//! exponent, the gain at the foot), read by ScJlx (rays/sc_jlx.hpp).
 //!
 //! Advective form per direction d (ring r, node k):
 //!   Aterm_d = (1/r)[a_hi (F_hi - I_d) - a_lo (F_lo - I_d)]/W_r
 //!           + [v_hi (G_hi - I_d) - v_lo (G_lo - I_d)]/dpsi_r,
 //! split as Aterm_d = Q_d - A_d I_d with A_d >= 0 (the part implicit in I_d) and Q_d
-//! from directions final when read.  ord 1 (first-order upwind, DISCRETIZATION.txt v1):
+//! from directions final when read.  ord 1 (first-order upwind, Jiang 2021):
 //! A_d = (amu_r + g_d |cot|)/r, Q_d = (amu_r Ibar_{r+1} + g_d |cot| I_up)/r.
-//! Later orders (a4ef: the lagged defect D_d = Aterm_HO(I^n) - Aterm_1(I^n), Q_d -= D_d,
-//! or the implicit upwind-linear LUD with a changed A_d) are new branches of Loss and
-//! Gain on more tables; the callers do not change.
 
 #include "athena.hpp"
 
@@ -67,49 +63,6 @@ struct ScJaRec {
     const int u = up(s,d);
     const Real ip = (u >= 0) ? fv(u) : 0.0;
     return ((mu ? amu(rr)*ib : 0.0) + g(s,d)*fabs(cot)*ip)*ir;
-  }
-};
-
-// Gain's stencil of one direction held in registers (pass A reads it at the foot's four
-// corners: the tables once, not per corner); mi: the directions' mirrors (a turned ray
-// reads them), used when trn.  The same arithmetic as ScJaRec::Gain: bitwise
-struct ScJaGs {
-  int q[4], u, nq;
-  Real w[4], am, gc, ir;
-  bool mu;
-  KOKKOS_INLINE_FUNCTION ScJaGs() : u(-1), nq(0), am(0.0), gc(0.0), ir(0.0), mu(false) {}
-  template <class MI>
-  KOKKOS_INLINE_FUNCTION
-  ScJaGs(const ScJaRec &rc, const int d, const int rr, const Real ir_, const Real cot,
-         const bool mu_, const bool trn, const MI &mi) : nq(0), ir(ir_), mu(mu_) {
-    const int s = ScJaRec::S(cot);
-    for (int e = 0; e < 4; ++e) {
-      q[e] = 0;
-      w[e] = 0.0;
-    }
-    if (mu) {
-      for (int e = 0; e < 4; ++e) {
-        const int qq = rc.oi(d,e);
-        if (qq < 0) {break;}
-        q[e] = trn ? mi(qq) : qq;
-        w[e] = rc.ow(d,e);
-        nq = e + 1;
-      }
-    }
-    const int uu = rc.up(s,d);
-    u = (uu >= 0) ? (trn ? mi(uu) : uu) : -1;
-    am = mu ? rc.amu(rr) : 0.0;
-    gc = rc.g(s,d)*fabs(cot);
-  }
-  template <class F>
-  KOKKOS_INLINE_FUNCTION
-  Real operator()(const F &fv) const {
-    Real ib = 0.0;
-    for (int e = 0; e < 4; ++e) {
-      if (e < nq) {ib += w[e]*fv(q[e]);}
-    }
-    const Real ip = (u >= 0) ? fv(u) : 0.0;
-    return ((mu ? am*ib : 0.0) + gc*ip)*ir;
   }
 };
 

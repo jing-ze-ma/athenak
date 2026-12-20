@@ -150,7 +150,10 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/vet_x1_periodic_inflow", "=source"},
     {"time/dt_retry_audit", "=false"}, {"time/dt_retry_force_cycle2", "=-1"},
     {"time/dt_retry_poison_cells", ""}, {"time/dt_retry_poison_n", ""},
-    {"time/dt_retry_views_add", ""} };
+    {"time/dt_retry_views_add", ""},
+    {"rad_vet/ray_jiang", ""}, {"rad_vet/ray_jiang_ang", ""},
+    {"rad_vet/ray_jiang_cell_mu", ""}, {"rad_vet/ray_jiang_foot", ""},
+    {"rad_vet/ray_jiang_lb", ""}, {"rad_vet/ray_jiang_lin", ""} };
   // the old defaults of removed keys a restart file records whose default was not one
   // value (GetOrAdd* by the mesh): what a restart file of the last codes that read them
   // (prod2r3, prod2r7) holds unless its deck named another value

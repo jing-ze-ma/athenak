@@ -1061,7 +1061,7 @@ void RadiationVet::ScSweepLoc() {
       });
     }
   }
-  if (vgd_loc_ve || vgd_ja) {   // (ray_jiang: its corner rule only where an edge is)
+  if (vgd_loc_ve) {
     // ray_local_edge: the shells with a stencil whose chi ratio may exceed the corner
     // rule's (ScOvGeo's test: conservative, a moving gas widened by 2 atanh|beta|)
     const int c1 = n1 + 2*indcs.ng, c2 = indcs.nx2 + 2*wb, c3 = indcs.nx3 + 2*wb;
@@ -1181,12 +1181,7 @@ void RadiationVet::ScSweepLoc() {
         }
         ScRingFlush();
       }
-      if (vgd_ja) {   // ray_jiang: the rhumb-line readers, then the angular flux
-        ScJaShell(inw, i, l, lv);
-        ScJaAng(inw, i, lv);
-      } else {
-        ScLocShell(inw, i, l, (!inw && vgd_loc_turn) ? 1 : 0, nullptr, lv);
-      }
+      ScLocShell(inw, i, l, (!inw && vgd_loc_turn) ? 1 : 0, nullptr, lv);
       if (rg) {
         // the shell before has been read (stream order): inward, its band saved; back
         // to its compact slab (q 0: the x1 ghost shell, or none)
@@ -1206,7 +1201,6 @@ void RadiationVet::ScSweepLoc() {
       vgd_hd0 = (hf && inw) ? 63 : 0;
       ScHalo(vgd_i, hf ? 63 : vgd_n, i, i, ws, true);
       vgd_hd0 = 0;
-      if (vgd_ja) {ScJaLagSave(inw, i);}   // (ray_jiang foot = cell, steady: its lag)
       vgd_thalo += th.seconds();
     }
     if (rg && !qs.empty()) {   // (the pass's last shell: inward saved, and back)
@@ -1248,16 +1242,6 @@ void RadiationVet::ScLocRingMarks() {
   int64_t nmax = 0;
   // (the marks of shell ii's outward readers (level lvv) in shell mi, directions >= q0)
   auto mark = [&](const int ii, const int ll, const int lvv, const int mi, const int q0) {
-    if (vgd_ja) {   // (ray_jiang: its own feet and reads, ScJaShell's marks)
-      vgd_ja_mko = true;
-      vgd_ja_mk = mk;
-      vgd_ja_mki = mi;
-      vgd_ja_mkq0 = q0;
-      ScJaShell(false, ii, ll, lvv);
-      vgd_ja_mko = false;
-      vgd_ja_mk = Kokkos::View<uint8_t*, DevMemSpace>();
-      return;
-    }
     ScLocMarkK<> K;
     ScLocShell(false, ii, ll, 0, &K.s, lvv);
     K.s.tsel = 0;
