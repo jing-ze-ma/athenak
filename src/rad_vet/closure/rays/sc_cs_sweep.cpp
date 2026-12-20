@@ -40,6 +40,10 @@
 #include "rad_vet/closure/rays/sc_ray.hpp"
 #include "rad_vet/closure/rays/sc_cs.hpp"
 #include "rad_vet/closure/rays/sc_overlap.hpp"
+#include "rad_vet/closure/rays/sc_jlx.hpp"
+#include "rad_vet/closure/rays/sc_jlx_map.hpp"
+#include "rad_vet/closure/rays/sc_ja_mu.hpp"
+#include "rad_vet/closure/rays/sc_loc_frame.hpp"
 
 #if MPI_PARALLEL_ENABLED
 #include <mpi.h>
@@ -53,7 +57,19 @@ namespace radvet {
 //! the ScSweep body with the cs upwind stencil
 
 void RadiationVet::ScCsSweep() {
-  ScCsOvTable();   // the overlap foot
+  // ray_jiang_lean (rays/sc_jlx.hpp, sc_jlx_map.hpp): the 126 directions at fixed local
+  // indices in each cell's panel frame (e_r, e_a, e_b); the foot is the point stencil
+  // read at the same index d (no overlap table: it projects along one global n), each
+  // corner mixed with Jiang's angular term (the panel's coefficient, ScJlxCoefCs) and,
+  // across a seam, read in the reader panel's frame (ScJlxTurnCs, ScJlxRings::Shift);
+  // the dense band (all directions); its own instantiation of the shell kernel
+  const bool jlx = vgd_jlx;
+  if (!jlx) {ScCsOvTable();}   // the overlap foot
+  // (the wedge's theta for _wrap, refused on the cubed sphere)
+  const ScJlx jx_ = ScJlxMake(this, pmy_pack->pmesh->mesh_size.x2min,
+                              pmy_pack->pmesh->mesh_size.x2max);
+  const ScJlxRings rgs_;
+  auto lp_ = vgd_lcp;
   Mesh *pm = pmy_pack->pmesh;
   auto &indcs = pm->mb_indcs;
   const int is = indcs.is, ie = indcs.ie;
@@ -70,7 +86,14 @@ void RadiationVet::ScCsSweep() {
   const bool dop_ = cln_feedback && vray_bf.extent_int(0) > 0;
   const int bko = indcs.ks - wb, bjo = indcs.js - wb;   // (band -> mesh index)
   auto vi_ = vgd_i;
-  const bool wk_ = cln_walk;
+  // (ray_jiang_lean_walk: ScSegFinish's chord walk for the lean readers, as sp's general
+  // kernel; else today's cln_walk)
+  const int wk_ = (vgd_jlx && ((vgd_jlx_mu >> 5) & 7) != 0) ? ((vgd_jlx_mu >> 5) & 7)
+                                                            : (cln_walk ? 1 : 0);
+  const bool wks_ = vgd_jlx && (vgd_jlx_mu & 512);   // (ray_jiang_lean_walk_sel)
+  // (today's kernel: the walk flag a bool, so ScSegFinish's wk >= 2 code is not in it)
+  const bool wkb_ = cln_walk;
+  const int wk0_ = cln_walk ? 1 : 0;
   const ScTdK tdk_ = ScTd();   // (the TD rays: the point step, q = 0 steady)
   auto dir_ = vgd_dir;
   auto cnt_ = vray_cnt;
@@ -254,8 +277,8 @@ void RadiationVet::ScCsSweep() {
     const bool inw = (pass == 0);
     if (imir && !inw) {ScInnerMirror();}
     auto isc_ = vgd_isc;
-    const ScOvK ovk_ = vgd_ov->Get(pass);
-    const bool fsw_ = vgd_ov->sw;   // (surface moments: FootSurf on the mixed rows)
+    const ScOvK ovk_ = jlx ? ScOvK{} : vgd_ov->Get(pass);
+    const bool fsw_ = !jlx && vgd_ov->sw;   // (surface moments: FootSurf on the mixed rows)
     // (several levels: each from its own cut, the levels below the cut not swept)
     std::vector<std::array<int, 3>> qs;   // (level, shell, the level's cut)
     for (int s = 0; s < nst; ++s) {
@@ -269,7 +292,11 @@ void RadiationVet::ScCsSweep() {
       const int q = inw ? (n1 - 1 - l) : (l - qs[qq][2]);
       vgd_hlv = lv;
       if (nst > 1 && q == 0 && qq > 0) {
-        ScCsOvHand(inw, inw ? (ie + 1) : (is - 1));
+        if (jlx) {
+          ScX1Hand(!inw);   // (no layer_f under the key: the same cells)
+        } else {
+          ScCsOvHand(inw, inw ? (ie + 1) : (is - 1));
+        }
       }
       const int i = is + l;
       if (rga) {
@@ -279,7 +306,7 @@ void RadiationVet::ScCsSweep() {
         if (vgd_rg_state[i] < 0) {ScRingAcquire(i, -1, !inw, !inw);}
         ScRingFlush();
       }
-      if ((inw ? (l < n1 - 1) : (l > lcut)) || (q == 0 && qq > 0)) {
+      if (!jlx && ((inw ? (l < n1 - 1) : (l > lcut)) || (q == 0 && qq > 0))) {
         ScCsOvFoot(inw, i, inw ? (i + 1) : (i - 1));
       }
       // flat (m, k, j, d) range, d fastest; with the fused twin one thread computes the
@@ -290,7 +317,19 @@ void RadiationVet::ScCsSweep() {
       // shell body for one (cell, direction): run over the pass's list and (early send)
       // first over the compact send list with cnt = false (counters counted once)
 #define VET_VGDCS_SHELL_NAME shell_
+#define VET_VGDCS_JLX 0
 #include "rad_vet/closure/rays/sc_cs_shell.inc"
+#undef VET_VGDCS_JLX
+#undef VET_VGDCS_SHELL_NAME
+#define VET_VGDCS_SHELL_NAME shellj_
+#define VET_VGDCS_JLX 1
+#include "rad_vet/closure/rays/sc_cs_shell.inc"
+#undef VET_VGDCS_JLX
+#undef VET_VGDCS_SHELL_NAME
+#define VET_VGDCS_SHELL_NAME shelljl_
+#define VET_VGDCS_JLX 2
+#include "rad_vet/closure/rays/sc_cs_shell.inc"
+#undef VET_VGDCS_JLX
 #undef VET_VGDCS_SHELL_NAME
       // early send: compute and pack this shell's send values first, record an event;
       // the full shell kernel overlaps the host exchange (finished at the halo point)
@@ -357,9 +396,44 @@ void RadiationVet::ScCsSweep() {
                            est_(m, k - ks, j - js, d) == -esid_)) {return;}
         shell_(m, k, j, d, true);
       };
+      if (jlx) {
+        // (the limb / turn tables' readers in their own kernel, as sp's ScOvSolve<5 | 6>)
+        // (a macro, not a generic lambda: no device lambda may be defined inside one)
+#define VET_VGDCS_LJ_LAUNCH(NM, SH)                                                     \
+        {                                                                               \
+          auto mj = KOKKOS_LAMBDA(const int c) {                                        \
+            int t = lst_(lo + c);                                                       \
+            const int d = t % n;                                                        \
+            t /= n;                                                                     \
+            const int j = js + t % njj;                                                 \
+            t /= njj;                                                                   \
+            const int k = ks + t % nkk;                                                 \
+            const int m = t/nkk;                                                        \
+            SH(m, k, j, d, true);                                                       \
+          };                                                                            \
+          if (vgd_jlx_mu & 4) {                                                         \
+            Kokkos::parallel_for(NM, Kokkos::Experimental::require(                     \
+                Kokkos::RangePolicy<>(DevExeSpace(), 0, nper),                          \
+                Kokkos::Experimental::WorkItemProperty::HintLightWeight), mj);          \
+          } else {                                                                      \
+            Kokkos::parallel_for(NM, Kokkos::Experimental::require(                     \
+                Kokkos::RangePolicy<Kokkos::LaunchBounds<128, kLb>>(DevExeSpace(), 0,   \
+                                                                    nper),              \
+                Kokkos::Experimental::WorkItemProperty::HintLightWeight), mj);          \
+          }                                                                             \
+        }
+        // (ray_jiang_lean_lb 0, bit 4: without today's register cap; else today's)
+        if (jx_.lk) {
+          VET_VGDCS_LJ_LAUNCH("vet_vgdcs_shell_ljl", shelljl_)
+        } else {
+          VET_VGDCS_LJ_LAUNCH("vet_vgdcs_shell_lj", shellj_)
+        }
+#undef VET_VGDCS_LJ_LAUNCH
+      } else {
       Kokkos::parallel_for("vet_vgdcs_shell", Kokkos::Experimental::require(
           Kokkos::RangePolicy<Kokkos::LaunchBounds<128, kLb>>(DevExeSpace(), 0, nper),
           Kokkos::Experimental::WorkItemProperty::HintLightWeight), mainf_);
+      }
       if (esid_ != 0) {eev.StreamWait(DevExeSpace());}   // the send cells
       if (rga) {
         // previous shell read: save its inward band values (inward pass), interior back

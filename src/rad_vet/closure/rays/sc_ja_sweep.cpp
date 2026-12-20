@@ -910,6 +910,8 @@ void RadiationVet::ScJaTables() {
   Kokkos::deep_copy(vgd_ja_up, uh);
   Kokkos::deep_copy(vgd_ja_oi, oih);
   Kokkos::deep_copy(vgd_ja_ow, owh);
+  // (the cubed sphere: its stencil counts a read beyond the band itself, ScCsStencil)
+  if (vgd_csg) {return;}
   // every plain foot (both passes, every block, shell, theta row) within the band
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   ScJaSolve g0;

@@ -190,8 +190,31 @@ void RadiationVet::ScCartInit(ParameterInput *pin) {
   // the global one, so the light never turns and ray_local is today's slab sweep; only
   // its set is ray_local's own: the 126 GLL rings in mu = n . x1 (poles +-x1, the
   // slab's r), as vet_sc_set = gd with the set keys vet_gd_gl_* / vet_gd_geo not read
-  const bool lset = pin->DoesParameterExist("rad_vet", "ray_local") &&
+  // ray_jiang_lean = true there is the same: the 126 directions at fixed local indices in
+  // a frame that never turns along a line, so Jiang's angular term is zero (its mu term
+  // too: n . x1 is constant on a line) and lean is this slab sweep with that set, bit
+  // for bit.  Its keys are read in the one block of every geometry (ReadClosureKeys):
+  // here _walk applies (the slab sweep's ScSegFinish, sc_sph_sweep_shell.inc); _limb,
+  // _turn (no core) and _wrap (no theta wedge) do not: refused; the default (bit 4096)
+  // stays off on a Cartesian mesh (one line)
+  if (vgd_jlx && (vgd_jlx_mu & 4096)) {
+    if (global_variable::my_rank == 0) {
+      std::cout << "<rad_vet> ray_jiang_lean (default) off: a Cartesian mesh (today's "
+                << "slab set; name rad_vet/ray_jiang_lean = true for lean's)" << std::endl;
+    }
+    vgd_jlx = false;
+  }
+  const bool llean = vgd_jlx;
+  const bool lloc = pin->DoesParameterExist("rad_vet", "ray_local") &&
                     pin->GetBoolean("rad_vet", "ray_local");
+  if (llean && (vgd_jlx_mu & (8 | 16 | 256))) {
+    VetFatal("<rad_vet>/ray_jiang_lean_limb, _turn, _wrap: not on a Cartesian mesh (no "
+             "core, no theta wedge)");
+  }
+  // (the slab reads only lean's walk bits, with vgd_locset; vgd_jlx off: no sp lean code)
+  vgd_jlx_mu = llean ? (vgd_jlx_mu & (7 << 5)) : 0;
+  vgd_jlx = false;
+  const bool lset = lloc || llean;
   if (lset) {
     if (vring > 0) VetFatal("<rad_vet>/ray_local replaces vet_ring");
     vsc_gd = true;
