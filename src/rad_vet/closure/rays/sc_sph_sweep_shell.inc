@@ -148,22 +148,15 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
       // ray_jiang_lean with the chord walk: the list ordered by direction, stable, each
       // level's codes apart: a warp's readers walk chords of like length (RJWO1 bsg walk2
       // 0.684 -> 0.561 s/step; without the walk no gain beyond noise, so the code order).
-      // The order of independent readers only: the same numbers (ray_jiang_lean_ord, read
-      // only when named, auto; 0 the code order (bit 65536 of vgd_jlx_mu), 1 by ring
-      // (131072), 2 by direction (262144))
-      const bool wko_ = ((vgd_jlx_mu >> 5) & 7) != 0;
-      if (vgd_jlx && !(vgd_jlx_mu & 65536) && cnt > 0 &&
-          (wko_ || (vgd_jlx_mu & (131072 | 262144)))) {
-        const bool bd = (vgd_jlx_mu & 262144) || !(vgd_jlx_mu & 131072);
+      // The order of independent readers only: the same numbers
+      if (vgd_jlx && ((vgd_jlx_mu >> 5) & 7) != 0 && cnt > 0) {
         auto lh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), L_);
-        auto dh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_dir);
         std::vector<int> v(lh.data(), lh.data() + cnt);
         auto lvl = [&](const int c) {return (vgd_nb1 > 1) ? vgd_x1lv[c/(n*nkj)] : 0;};
         std::stable_sort(v.begin(), v.end(), [&](const int a, const int b) {
           const int la = lvl(a), lb = lvl(b);
           if (la != lb) {return la < lb;}
-          if (bd) {return (a % n) < (b % n);}
-          return dh(a % n, 0) > dh(b % n, 0);
+          return (a % n) < (b % n);
         });
         for (int q = 0; q < cnt; ++q) {lh(q) = v[q];}
         Kokkos::deep_copy(L_, lh);

@@ -260,13 +260,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         pin->GetBoolean("rad_vet","ray_jiang_lean_walk_sel")) {
       vgd_jlx_mu |= 512;
     }
-    // ray_jiang_lean_ord (read only when named, auto): the plain shells' reader list by
-    // direction with the chord walk (warps of like walks; the same numbers), else the code
-    // order; 0 the code order, 1 by ring, 2 by direction (bits 65536, 131072, 262144)
-    if (vgd_jlx && pin->DoesParameterExist("rad_vet","ray_jiang_lean_ord")) {
-      const int o = pin->GetInteger("rad_vet","ray_jiang_lean_ord");
-      vgd_jlx_mu |= (o == 0) ? 65536 : ((o == 1) ? 131072 : 262144);
-    }
     // ray_jiang_lean_wrap (read only when named, false): a back chord that leaves the
     // periodic theta wedge continues in the image with the same (r, theta, phi)
     // components, as the periodic seam of the local frame (ScJlx::Wrap; the sweep's feet
