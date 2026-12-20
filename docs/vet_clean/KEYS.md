@@ -267,7 +267,8 @@ removed, with no accepted value: `ray_jiang`, `ray_jiang_ang`, `_cell_mu`, `_foo
 `face_force = rays`, `face_flux_bound = branch`, `face_flux_share = flux`,
 `advect_cross_face = true`, `advect_cross_share = face`, `cs_radial_area = cell`,
 `newton_dm_start = slope`, `newton_first_norm = budget`, `vet_gd_wall_flux = true`,
-`ray_walk = false` (the four production decks name it).  A restart file that stores one
+`ray_walk = false` (the four production decks name it), `ray_jiang_lean_mu = 1`,
+`ray_jiang_lean_g = true`, `ray_jiang_lean_lb = 1`.  A restart file that stores one
 of these at the old default prints a warning and runs.
 
 Removed keys whose value follows from the run (`recipe::Rule`; FATAL when named or stored

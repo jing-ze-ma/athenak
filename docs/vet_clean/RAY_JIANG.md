@@ -36,12 +36,12 @@ ScJaTables), `rays/sc_jang.hpp` (ScJaRec, the angular reconstruction), `rays/sc_
 | key | meaning | default |
 |---|---|---|
 | `ray_jiang_lean` | the scheme (above) | true on 3-D spherical polar with rays, no `ray_local` |
-| `ray_jiang_lean_limb` | the core's limb mu_c = sqrt(1 - x1min^2/r^2) as a known edge in the ring that straddles it: the first outward shell's limb ring split into lit and turned parts (ScJaConeSplit), and in the mu map that ring as two levels | false (E_vac 0.069 -> 0.026 on geo_exact_sp, +3.8 % s/step on m35mms) |
-| `ray_jiang_lean_turn` | a ring cut by the turning mu mu_t = sqrt(1 - r_u^2/r^2) keeps the exact map above mu_t and takes the turned part from the mirror at the foot | false |
+| `ray_jiang_lean_limb` | the core's limb mu_c = sqrt(1 - x1min^2/r^2) as a known edge in the ring that straddles it: the first outward shell's limb ring split into lit and turned parts (ScJaConeSplit), and in the mu map that ring as two levels | true (E_vac 0.069 -> 0.026 on geo_exact_sp) |
+| `ray_jiang_lean_turn` | a ring cut by the turning mu mu_t = sqrt(1 - r_u^2/r^2) keeps the exact map above mu_t and takes the turned part from the mirror at the foot | true (limb and turn: +3.0 % s/step on m35mms) |
 | `ray_jiang_lean_walk` | 2, 3, 4: ScSegFinish's chord walk through the cells the chord crosses, in the shells whose stencils hold a material edge and in the general kernel (3: turned rays keep the segment; 4: turned rays walk their own column) | 0 |
 | `ray_jiang_lean_walk_sel` | with the walk, only readers whose cell differs from a foot corner by more than the corner rule's ratio walk | false |
 | `ray_jiang_lean_wrap` | a back chord that leaves the periodic theta wedge continues in the image with the same (r, theta, phi) components | false |
-| `ray_jiang_lean_mu`, `_g`, `_lb` | the mu map (1), the gain at the nearest corner (true), the launch bound of vet_foot_shell (1) | (being fixed at these values) |
+| (removed) `ray_jiang_lean_mu`, `_g`, `_lb` | the mu map, the gain at the nearest corner and vet_foot_shell's launch bound are always on (named at those values: accepted) | |
 
 The effective set is one startup line (`<rad_vet>/ray_jiang_lean set (default|named): ...`).
 
@@ -50,7 +50,7 @@ The effective set is one startup line (`<rad_vet>/ray_jiang_lean set (default|na
 Passed: geo_exact_sp uniform (exact), geo_bits_sp, geo_ranks_sp, geo_x1_sp, geo_layer_sp,
 star_book_prod, star_face_light, order_space_mid (E 1.91, F 2.09), order_time_loc,
 order_steady_loc (2, 2), restart_sp and dt_retry (bitwise), the star budget (round-off).
-Open: geo_exact_sp vacuum without the limb (E_vac 0.069 > 0.05), geo_wall_sp (L1 0.21, pile
+Open: geo_wall_sp (L1 0.21, pile
 2.8), geo_shadow_spw (L1_lateral 0.28), geo_clump_sp (E_off 0.92 / 0.88 / 0.88 / 1.14).
 
 ## 4. Cost (4 H200, steady_n = 2, 20 steps; s/step, peak GB)

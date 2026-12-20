@@ -34,7 +34,7 @@ struct ScJlx {
   DvceArray1D<int> rg, mi;     // (d): its ring; its mirror (ring 15 - r, the same node)
   DvceArray2D<Real> dir;       // (vgd_dir: local mu, mt, mp, w)
   DvceArray4D<Real> tg;        // (vgd_trig (m, k - wb, j - wb, {st, ct, sp, cp}))
-  // ray_jiang_lean_mu 1: cm(i, ring) the share of the ring's mu cell that the exact vacuum
+  // the mu map: cm(i, ring) the share of the ring's mu cell that the exact vacuum
   // map sends below the ring (into ring r + 1's psi cells, ow; the rings further down
   // folded into r + 1), replacing Jiang's a_mu Lr; < 0: no image (a turning ring), a_mu Lr
   bool mr = false;
@@ -90,7 +90,7 @@ struct ScJlx {
     return (1.0 - Cc)*fq(dr) + G<LB>(d, ir, cot, ds, trn, sc, fq, i, m, Cc);
   }
   // At's gain part alone: sc (cmu Ibar + ds psi gain) from fq, one loop for either mu
-  // rule: cmu = Cm (ray_jiang_lean_mu 1: the map's share) or Jiang's ds a_mu Lr/ds; a
+  // rule: cmu = Cm (the map's share) or Jiang's ds a_mu Lr/ds; a
   // turned ray: no mu part, its psi neighbour's mirror
   template <bool LB = false, class FQ>
   KOKKOS_INLINE_FUNCTION
@@ -142,9 +142,6 @@ struct ScJlx {
     }
     return sc*(cmu*ib + ds*(rec.g(s,d)*fabs(cot)*ip)*ir);
   }
-  // ray_jiang_lean_g (bit 2 of vgd_jlx_mu): the gain read at the foot's nearest corner
-  // only (the light of index d still bilinear)
-  bool gn = false;
   // ray_jiang_lean_limb (bit 8): the rings' mu cell edges (the first shell's split, the
   // marks); lt(row, r, 0..3) its built-once profile per Cm row and outward ring
   // (ScLocMuTable: ft, wo, f1, pl)

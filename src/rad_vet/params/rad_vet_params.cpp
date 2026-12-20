@@ -184,7 +184,9 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/newton_dm_start", "=slope"}, {"rad_vet/newton_first_norm", "=budget"},
     {"rad_vet/closure_builds", "=1"}, {"rad_vet/closure_one", "=late"},
     {"rad_vet/vet_gd_wall_flux", "=true"},
-    {"problem/star_top_diag_rmin", ""}, {"problem/star_top_diag_rmax", ""} };
+    {"problem/star_top_diag_rmin", ""}, {"problem/star_top_diag_rmax", ""},
+    {"rad_vet/ray_jiang_lean_mu", "=1"}, {"rad_vet/ray_jiang_lean_g", "=true"},
+    {"rad_vet/ray_jiang_lean_lb", "=1"} };
   // the old defaults of removed keys a restart file records whose default was not one
   // value (GetOrAdd* by the mesh): what a restart file of the last codes that read them
   // (prod2r3, prod2r7) holds unless its deck named another value

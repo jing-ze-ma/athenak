@@ -107,7 +107,8 @@ struct ScOvRay {
 
 // one reader's solve; spe: the segment rule; edge: rays that need the corner rule go to
 // the list El instead (a flag, not two kernels: the same rounding on every layout)
-// JL: 0 today's, 1 ray_jiang_lean with the gain at every corner, 2 at the nearest corner
+// JL: 0 today's, 2 ray_jiang_lean (the gain at the foot's nearest corner), 6 with its limb
+// (ray_jiang_lean_limb / _turn)
 template <int JL>
 struct ScOvSolve {
   bool edge, dop;
@@ -191,17 +192,10 @@ struct ScOvSolve {
     Real jCc = 0.0, jsc = 1.0, jcot = 0.0;
     int c3j = 0;
     const int64_t bj = jl ? vi.Base(m, g.iu, c3j) : 0;
-    auto fIm = [&](const int kk, const int jj) -> Real {
-      const bool aq = (kk >= wb && kk < wb + vi.nx3 && jj >= wb && jj < wb + nx2);
-      return ray.jx.template At<lbt>(d, g.ir, jcot, g.ds, g.typ == 3, jCc, jsc, [&](const int q) -> Real {
-        return aq ? vi.d(bj + q + static_cast<int64_t>(vi.n)*(kk + static_cast<int64_t>(c3j)*jj))
-                  : rd(m, q, kk, jj, g.iu);
-      }, (g.typ == 1) ? i : -1, m);
-    };
     if (jl) {
       jcot = ray.tg(m,k-wb,j-wb,1)/ray.tg(m,k-wb,j-wb,0);
       ray.jx.Mix(d, g.ir, jcot, g.ds, g.typ == 3, jCc, jsc, (g.typ == 1) ? i : -1, m);
-      if constexpr ((JL & 3) == 2) {   // (ray_jiang_lean_g: the gain at the nearest corner)
+      {   // (the gain at the nearest corner; the light of index d bilinear)
         const int kn = (g.uk < 0.5) ? st.k0 : st.k1, jn = (g.uj < 0.5) ? st.j0 : st.j1;
         const bool aq = (kn >= wb && kn < wb + vi.nx3 && jn >= wb && jn < wb + nx2);
         auto fqn = [&](const int q) -> Real {
@@ -215,8 +209,6 @@ struct ScOvSolve {
                     : rd(m, dr, kk, jj, g.iu);
         }) + ray.jx.template G<lbt>(d, g.ir, jcot, g.ds, g.typ == 3, jsc, fqn, (g.typ == 1) ? i : -1, m,
                       jCc);   // (jCc: ray_jiang_lean_limb's own-part change, at this corner)
-      } else {
-        fo = st.Interp(fIm);
       }
       ivg = fo;
     } else if (chu*(g.ds - g.dso) > ch0*g.dso && su > s0) {
@@ -240,8 +232,7 @@ struct ScOvSolve {
     // mixed reads' code out of it)
     // (ray_jiang_lean_walk_sel: the walk only where the reader's own chi or S differs from
     // a foot corner's by more than the corner rule's ratio, kVetCornerRatio)
-    // (the walk's code only in the lean_g kernels <2 | 6>: <1 | 5> keep their stack)
-    constexpr bool wko = (JL == 2 || JL == 6);
+    constexpr bool wko = jl;
     int wkr = (wko && wkj) ? wkj : (wk ? 1 : 0);
     if (wko && wkj && wks) {
       const Real l0 = fC(0, k, j, i), l1 = fC(1, k, j, i);
@@ -358,13 +349,7 @@ void RadiationVet::ScOvGeo() {
 
 // vet_foot_shell's launch (today's bounds)
 template <class S>
-void ScOvLaunch(const S &s, const DevExeSpace &ex, const int c0, const int c1,
-                const bool plain = false) {
-  // (ray_jiang_lean_lb 0: the lean kernel without today's register cap, its own spills)
-  if (plain) {
-    Kokkos::parallel_for("vet_foot_shell", ScShellPol(ex, c0, c1), s);
-    return;
-  }
+void ScOvLaunch(const S &s, const DevExeSpace &ex, const int c0, const int c1) {
 #if defined(KOKKOS_ENABLE_CUDA) && !defined(ATHENA_LB_SCOV) && \
     defined(KOKKOS_ARCH_HOPPER90)
 #define ATHENA_LB_SCOV 6   // (H200 c261: -3.7 % s/cycle, bitwise; other archs unmeasured)
@@ -458,20 +443,14 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe) {
   auto go = [&](auto sv) {
     sv.wkj = wkj;
     sv.wks = (vgd_jlx_mu & 512) != 0;
-    ScOvLaunch(sv, vgd_cur, c0, c1, (vgd_jlx_mu & 4) != 0);
+    ScOvLaunch(sv, vgd_cur, c0, c1);
   };
-  if (vgd_jlx && (vgd_jlx_mu & 2) && (vgd_jlx_mu & 24)) {go(ScOvSolve<6>{s.edge,
+  if (vgd_jlx && (vgd_jlx_mu & 24)) {go(ScOvSolve<6>{s.edge,
       s.dop, s.spe, s.n, s.nkj, s.nx2, s.wb, s.c2, s.c3, s.i, s.pu, s.pi, s.oi, s.L, s.El,
       s.En, s.p, s.o, s.ray, s.vi, s.tdk, s.ovk, s.rd, s.br, s.fsw, s.wk});
-  } else if (vgd_jlx && (vgd_jlx_mu & 24)) {go(ScOvSolve<5>{s.edge, s.dop, s.spe,
-      s.n, s.nkj, s.nx2, s.wb, s.c2, s.c3, s.i, s.pu, s.pi, s.oi, s.L, s.El, s.En, s.p, s.o,
-      s.ray, s.vi, s.tdk, s.ovk, s.rd, s.br, s.fsw, s.wk});
-  } else if (vgd_jlx && (vgd_jlx_mu & 2)) {go(ScOvSolve<2>{s.edge, s.dop, s.spe, s.n,
+  } else if (vgd_jlx) {go(ScOvSolve<2>{s.edge, s.dop, s.spe, s.n,
       s.nkj, s.nx2, s.wb, s.c2, s.c3, s.i, s.pu, s.pi, s.oi, s.L, s.El, s.En, s.p, s.o,
       s.ray, s.vi, s.tdk, s.ovk, s.rd, s.br, s.fsw, s.wk});
-  } else if (vgd_jlx) {go(ScOvSolve<1>{s.edge, s.dop, s.spe, s.n, s.nkj, s.nx2, s.wb,
-      s.c2, s.c3, s.i, s.pu, s.pi, s.oi, s.L, s.El, s.En, s.p, s.o, s.ray, s.vi, s.tdk,
-      s.ovk, s.rd, s.br, s.fsw, s.wk});
   } else {ScOvLaunch(s, vgd_cur, c0, c1);}
   return edge;
 }

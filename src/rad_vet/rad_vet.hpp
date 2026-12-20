@@ -1095,7 +1095,9 @@ class RadiationVet {
   // and the upwind psi node (up, -1: none); per direction the next ring toward mu = -1's
   // overlapping psi cells (oi, ow; -1 unused).  Loss per length A_d = amu/r + g |cot|/r
   bool vgd_jlx = false;   // ray_jiang_lean: Jiang's ray on today's sweep (rays/sc_jlx.hpp)
-  int vgd_jlx_mu = 0;     // ray_jiang_lean_mu: 1 the mu term by the exact vacuum map (ScJlxMake)
+  // the lean set (bits): 1 the mu map, 2 the gain at the nearest corner, 8 limb, 16 turn,
+  // 32..128 walk, 256 wrap, 512 walk_sel, 4096 on by default (not named)
+  int vgd_jlx_mu = 0;
   DvceArray2D<Real> vgd_jlx_cm;   // (its (i, ring) share leaving the ring, < 0: none)
   DvceArray1D<Real> vgd_ja_amu;
   DvceArray2D<Real> vgd_ja_g, vgd_ja_ow;

@@ -159,28 +159,12 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         std::exit(EXIT_FAILURE);
       }
     }
-    // ray_jiang_lean_mu (read only when named, 1): 1, the lean ray's mu term the share of
-    // the ring's mu cell that the exact vacuum map r^2 (1 - mu^2) = r_u^2 (1 - mu'^2) sends
-    // below the ring (ScLocMuTable's weights; RJL6: no s/step cost, F_vac 0.020 -> 0.0027);
-    // 0: Jiang's upwind rate a_mu Lr
-    vgd_jlx_mu = 1;
-    if (vgd_jlx && pin->DoesParameterExist("rad_vet","ray_jiang_lean_mu")) {
-      vgd_jlx_mu = pin->GetInteger("rad_vet","ray_jiang_lean_mu") & 1;
-    }
-    // ray_jiang_lean_g (read only when named, true): the angular gain read at the foot's
-    // nearest corner only, the light of index d still bilinear (bit 2 of vgd_jlx_mu;
-    // RJL3: -6 % s/step against every corner, geo gates unchanged); false: every corner
-    vgd_jlx_mu |= 2;
-    if (vgd_jlx && pin->DoesParameterExist("rad_vet","ray_jiang_lean_g") &&
-        !pin->GetBoolean("rad_vet","ray_jiang_lean_g")) {
-      vgd_jlx_mu &= ~2;
-    }
-    // ray_jiang_lean_lb (read only when named, 1): 0, the lean vet_foot_shell without
-    // today's launch bound (128 x 6 on Hopper; bit 4 of vgd_jlx_mu); the same arithmetic
-    if (vgd_jlx && pin->DoesParameterExist("rad_vet","ray_jiang_lean_lb") &&
-        pin->GetInteger("rad_vet","ray_jiang_lean_lb") == 0) {
-      vgd_jlx_mu |= 4;
-    }
+    // the lean ray's mu term: the share of the ring's mu cell that the exact vacuum map
+    // r^2 (1 - mu^2) = r_u^2 (1 - mu'^2) sends below the ring (ScLocMuTable's weights; bit
+    // 1 of vgd_jlx_mu; F_vac 0.020 -> 0.0027 against Jiang's upwind rate a_mu Lr, no
+    // s/step cost); its gain read at the foot's nearest corner only, the light of index d
+    // still bilinear (bit 2; -6 % s/step against every corner, geo gates unchanged)
+    vgd_jlx_mu = 1 | 2;
     // ray_jiang_lean_limb (read only when named, true): the core's limb mu_c = sqrt(1 -
     // x1min^2/r^2) as a known edge inside the ring that straddles it: the first outward
     // shell's limb ring split into its lit and turned parts (ScJaConeSplit), and in the
@@ -205,11 +189,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         std::exit(EXIT_FAILURE);
       }
       vgd_jlx_mu |= (w << 5);
-      if (w != 0 && !(vgd_jlx_mu & 2)) {
-        std::cout << "### FATAL ERROR <rad_vet> ray_jiang_lean_walk needs ray_jiang_lean_g "
-                  << "(its kernels)" << std::endl;
-        std::exit(EXIT_FAILURE);
-      }
     }
     // ray_jiang_lean_walk_sel (read only when named, false): with ray_jiang_lean_walk, the
     // plain shells' readers walk only where their own cell's chi or S differs from a foot
@@ -241,9 +220,8 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     if (vgd_jlx) {
       auto b = [&](const int k) {return std::string((vgd_jlx_mu & k) ? "on" : "off");};
       recipe::Log(std::string("<rad_vet>/ray_jiang_lean set (") +
-                  (jlx_def ? "default" : "named") + "): lean_mu " + b(1) + ", lean_g " +
-                  b(2) + ", launch bound " + ((vgd_jlx_mu & 4) ? "off" : "on") +
-                  ", limb " + b(8) + ", turn " + b(16) + ", walk " +
+                  (jlx_def ? "default" : "named") + "): limb " + b(8) + ", turn " +
+                  b(16) + ", walk " +
                   std::to_string((vgd_jlx_mu >> 5) & 7) + ", wrap " + b(256) +
                   ", walk_sel " + b(512));
     }

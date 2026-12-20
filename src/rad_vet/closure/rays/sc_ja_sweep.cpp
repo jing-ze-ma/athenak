@@ -45,7 +45,6 @@ ScJlx ScJlxMake(RadiationVet *pr, const Real ta, const Real tb) {
   x.mi = pr->vgd_ja_mi;
   x.dir = pr->vgd_dir;
   x.tg = pr->vgd_trig;
-  x.gn = (pr->vgd_jlx_mu & 2) != 0;
   // (ray_jiang_lean_wrap, bit 256 of vgd_jlx_mu: the chords across the periodic theta
   // wedge's walls, ScJlx::Wrap)
   x.ta = ta;
