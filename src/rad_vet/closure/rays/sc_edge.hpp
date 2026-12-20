@@ -16,7 +16,9 @@
 //!    flagged every block-shell of bsg's layers); the cubed sphere's ScCsSource fills its
 //!    whole band (it passes vgd_w);
 //!  - ScEdgeScan: the flags of the band to depth ws, skipping quads with a position that
-//!    holds no cell (ok(m, k, j) false: the cubed sphere beyond two panel edges);
+//!    holds no cell (ok(m, k, j) false: the cubed sphere beyond two panel edges); src
+//!    (ray_jiang_lean_edge_s): also a quad whose S spreads by more than the ratio (ScLab's
+//!    Gamma^-4: widened by at most 8 atanh|beta|), a hot spot of low chi contrast;
 //!  - ScEdgeLevels: the walk's flag per (level, shell) from every rank's blocks (one
 //!    MPI_Allreduce): the rank's own blocks alone made the walk depend on the layout.
 
@@ -50,7 +52,8 @@ inline int ScBandFillDepth(const int w, const int nb1, const std::vector<int> &w
 template <class CS, class OK>
 void ScEdgeScan(const DevExeSpace &ex, const CS &cs_, const bool dop, const int nmb,
                 const int wb, const int ws, const int nx2, const int nx3, const int q0,
-                const int q1, const DvceArray2D<int> &ed, const OK &ok) {
+                const int q1, const DvceArray2D<int> &ed, const OK &ok,
+                const bool src = false) {
   par_for("vet_foot_edge", ex, 0, nmb - 1, wb - ws, wb + nx3 + ws - 2, wb - ws,
           wb + nx2 + ws - 2, q0, q1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int q) {
@@ -66,11 +69,15 @@ void ScEdgeScan(const DevExeSpace &ex, const CS &cs_, const bool dop, const int 
     }
     // (atanh(0) = 0 exactly: skipped without the beta slots; a flag already set is not
     // written again, so the threads of one shell do not fight over its cache line)
-    if (!(fmax(fmax(a, b), fmax(c, d)) - fmin(fmin(a, b), fmin(c, d)) <
-          (1.0 - 1.0e-9)*log(kVetCornerRatio) - (dop ? 2.0*atanh(bm) : 0.0)) &&
-        ed(m,q) == 0) {
-      ed(m,q) = 1;
+    bool f = !(fmax(fmax(a, b), fmax(c, d)) - fmin(fmin(a, b), fmin(c, d)) <
+               (1.0 - 1.0e-9)*log(kVetCornerRatio) - (dop ? 2.0*atanh(bm) : 0.0));
+    if (src && !f) {
+      const Real sa = cs_(m,1,k,j,q), sb = cs_(m,1,k,j+1,q), sc = cs_(m,1,k+1,j,q);
+      const Real sd = cs_(m,1,k+1,j+1,q);
+      f = !(fmax(fmax(sa, sb), fmax(sc, sd)) - fmin(fmin(sa, sb), fmin(sc, sd)) <
+            (1.0 - 1.0e-9)*log(kVetCornerRatio) - (dop ? 8.0*atanh(bm) : 0.0));
     }
+    if (f && ed(m,q) == 0) {ed(m,q) = 1;}
   });
 }
 

@@ -224,6 +224,14 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         pin->GetBoolean("rad_vet","ray_jiang_lean_walk_sel")) {
       vgd_jlx_mu |= 512;
     }
+    // ray_jiang_lean_edge_s (default true with the walk; USER 12-19): the walk's edge flag
+    // also where a quad's source S spreads by more than kVetCornerRatio (a hot spot of
+    // low chi contrast; rays/sc_edge.hpp), not only chi (bit 1024 of vgd_jlx_mu)
+    if (vgd_jlx && ((vgd_jlx_mu >> 5) & 7) != 0 &&
+        (!pin->DoesParameterExist("rad_vet","ray_jiang_lean_edge_s") ||
+         pin->GetBoolean("rad_vet","ray_jiang_lean_edge_s"))) {
+      vgd_jlx_mu |= 1024;
+    }
     // ray_jiang_lean_wrap (read only when named, false): a back chord that leaves the
     // periodic theta wedge continues in the image with the same (r, theta, phi)
     // components, as the periodic seam of the local frame (ScJlx::Wrap; the sweep's feet
@@ -250,7 +258,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
                   (jlx_def ? "default" : "named") + "): limb " + b(8) + ", turn " +
                   b(16) + ", walk " +
                   std::to_string((vgd_jlx_mu >> 5) & 7) + ", wrap " + b(256) +
-                  ", walk_sel " + b(512));
+                  ", walk_sel " + b(512) + ", edge_s " + b(1024));
     }
   }
   if (sph_geom) {

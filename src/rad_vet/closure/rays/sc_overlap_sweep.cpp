@@ -366,7 +366,7 @@ void RadiationVet::ScOvGeo() {
   // (a stencil with max/min chi > kVetCornerRatio)
   DvceArray2D<int> ed("vet_foot_edge", nmb, n1 + 2*indcs.ng);
   ScEdgeScan(vgd_cur, cs_, dop, nmb, wb, ws, nx2, nx3, is - x1g, indcs.ie + x1g, ed,
-             ScEdgeAll{});
+             ScEdgeAll{}, vgd_jlx && (vgd_jlx_mu & 1024));
   if (!T.made) {RV_REALLOC(T.edge, nmb, n1 + 2*indcs.ng);}
   Kokkos::deep_copy(vgd_cur, T.edge, ed);
   vgd_cur.fence();
