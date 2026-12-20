@@ -154,9 +154,10 @@ struct ScJlx {
         }
         Real g0;
         if constexpr (PO) {
-          // (the psi neighbour's own part changes as this one's: the psi exchange keeps
-          // the own-part change, weight 1 - sm Cmu, so the axis rows' clamp loses none)
-          const Real cps = sc*(ds*(rec.g(s,d)*fabs(cot))*ir);
+          // (where MixP clamps: the psi neighbour's own part changes as this one's, the
+          // psi exchange keeps the own-part change, weight 1 - sm Cmu, so the axis rows'
+          // clamp loses none; unclamped: the wedge's arithmetic)
+          const Real cps = (sc < 1.0) ? sc*(ds*(rec.g(s,d)*fabs(cot))*ir) : 0.0;
           g0 = sm*(cmu*low) + sc*(ds*(rec.g(s,d)*fabs(cot)*ip)*ir) +
                (1.0 - Cc + cps)*(own - ik);
         } else {
