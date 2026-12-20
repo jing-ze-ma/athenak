@@ -213,6 +213,30 @@ void RadiationVet::ScCsCompact() {
       // as the cut shell (l == lcut): the inner face (no intensity read) or turned
       const Real rf = cx1f(m,i);
       if (!(p2 <= rf*rf)) {mark(r, 2.0*zr, i, true);}
+      // (ray_jiang_lean_limb, as the column's first swept shell: a ring the core's limb
+      // cuts reads its turned part on its own line, ScJaConeSplit's mu on the node's
+      // azimuth, as the sweep's split; sp's ScJlxLimbTurn marks)
+      if (jlx && jx_.lb) {
+        const int rr = ScJlxRings::Ring(d);
+        if (rr <= 7) {
+          const ScJaCone cs = ScJaConeSplit(ScJlxPick17(jx_.eg, rr + 1),
+                                            ScJlxPick17(jx_.eg, rr), rf/r);
+          if (cs.on) {
+            Real mt2, mp2, ef[3][3], nv[3];
+            ScJaAtMu(cs.mt, dir_(d,1), dir_(d,2), mt2, mp2);
+            ScLocCsCell(cr_, lp_, m, k, j, ef);
+            ScLocToCart(cs.mt, mt2, mp2, ef, nv);
+            const Real sx = nx, sy = ny, sz = nz;
+            nx = nv[0];
+            ny = nv[1];
+            nz = nv[2];
+            mark(r, 2.0*r*fabs(cs.mt), i, true);
+            nx = sx;
+            ny = sy;
+            nz = sz;
+          }
+        }
+      }
     }
   });
   // the overlap table's donors and the cells beside them, every shell (ray_jiang_lean: no
