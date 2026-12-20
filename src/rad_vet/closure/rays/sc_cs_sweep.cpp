@@ -91,6 +91,8 @@ void RadiationVet::ScCsSweep() {
   const int wk_ = (vgd_jlx && ((vgd_jlx_mu >> 5) & 7) != 0) ? ((vgd_jlx_mu >> 5) & 7)
                                                             : (cln_walk ? 1 : 0);
   const bool wks_ = vgd_jlx && (vgd_jlx_mu & 512);   // (ray_jiang_lean_walk_sel)
+  // (today's kernel: the walk flag a bool, so ScSegFinish's wk >= 2 code is not in it)
+  const bool wkb_ = cln_walk;
   const int wk0_ = cln_walk ? 1 : 0;
   const ScTdK tdk_ = ScTd();   // (the TD rays: the point step, q = 0 steady)
   auto dir_ = vgd_dir;
@@ -324,6 +326,11 @@ void RadiationVet::ScCsSweep() {
 #include "rad_vet/closure/rays/sc_cs_shell.inc"
 #undef VET_VGDCS_JLX
 #undef VET_VGDCS_SHELL_NAME
+#define VET_VGDCS_SHELL_NAME shelljl_
+#define VET_VGDCS_JLX 2
+#include "rad_vet/closure/rays/sc_cs_shell.inc"
+#undef VET_VGDCS_JLX
+#undef VET_VGDCS_SHELL_NAME
       // early send: compute and pack this shell's send values first, record an event;
       // the full shell kernel overlaps the host exchange (finished at the halo point)
       if (early) {
@@ -390,26 +397,38 @@ void RadiationVet::ScCsSweep() {
         shell_(m, k, j, d, true);
       };
       if (jlx) {
-        auto mainj_ = KOKKOS_LAMBDA(const int c) {
-          int t = lst_(lo + c);
-          const int d = t % n;
-          t /= n;
-          const int j = js + t % njj;
-          t /= njj;
-          const int k = ks + t % nkk;
-          const int m = t/nkk;
-          shellj_(m, k, j, d, true);
-        };
-        // (ray_jiang_lean_lb 0, bit 4: without today's register cap; else today's)
-        if (vgd_jlx_mu & 4) {
-          Kokkos::parallel_for("vet_vgdcs_shell_lj", Kokkos::Experimental::require(
-              Kokkos::RangePolicy<>(DevExeSpace(), 0, nper),
-              Kokkos::Experimental::WorkItemProperty::HintLightWeight), mainj_);
-        } else {
-          Kokkos::parallel_for("vet_vgdcs_shell_lj", Kokkos::Experimental::require(
-              Kokkos::RangePolicy<Kokkos::LaunchBounds<128, kLb>>(DevExeSpace(), 0, nper),
-              Kokkos::Experimental::WorkItemProperty::HintLightWeight), mainj_);
+        // (the limb / turn tables' readers in their own kernel, as sp's ScOvSolve<5 | 6>)
+        // (a macro, not a generic lambda: no device lambda may be defined inside one)
+#define VET_VGDCS_LJ_LAUNCH(NM, SH)                                                     \
+        {                                                                               \
+          auto mj = KOKKOS_LAMBDA(const int c) {                                        \
+            int t = lst_(lo + c);                                                       \
+            const int d = t % n;                                                        \
+            t /= n;                                                                     \
+            const int j = js + t % njj;                                                 \
+            t /= njj;                                                                   \
+            const int k = ks + t % nkk;                                                 \
+            const int m = t/nkk;                                                        \
+            SH(m, k, j, d, true);                                                       \
+          };                                                                            \
+          if (vgd_jlx_mu & 4) {                                                         \
+            Kokkos::parallel_for(NM, Kokkos::Experimental::require(                     \
+                Kokkos::RangePolicy<>(DevExeSpace(), 0, nper),                          \
+                Kokkos::Experimental::WorkItemProperty::HintLightWeight), mj);          \
+          } else {                                                                      \
+            Kokkos::parallel_for(NM, Kokkos::Experimental::require(                     \
+                Kokkos::RangePolicy<Kokkos::LaunchBounds<128, kLb>>(DevExeSpace(), 0,   \
+                                                                    nper),              \
+                Kokkos::Experimental::WorkItemProperty::HintLightWeight), mj);          \
+          }                                                                             \
         }
+        // (ray_jiang_lean_lb 0, bit 4: without today's register cap; else today's)
+        if (jx_.lk) {
+          VET_VGDCS_LJ_LAUNCH("vet_vgdcs_shell_ljl", shelljl_)
+        } else {
+          VET_VGDCS_LJ_LAUNCH("vet_vgdcs_shell_lj", shellj_)
+        }
+#undef VET_VGDCS_LJ_LAUNCH
       } else {
       Kokkos::parallel_for("vet_vgdcs_shell", Kokkos::Experimental::require(
           Kokkos::RangePolicy<Kokkos::LaunchBounds<128, kLb>>(DevExeSpace(), 0, nper),

@@ -58,22 +58,24 @@ Real ScJlxTurnCs(const int p, const int q, const Real rh[3]) {
 // the 126-direction set's ring offsets (ring r: directions off[r] .. off[r+1] - 1, node
 // k at psi_k = (k + 1/2) 2 pi / N_r, ScLocSet)
 struct ScJlxRings {
-  Kokkos::Array<int, 17> off;
-  ScJlxRings() {
-    constexpr int cnt[8] = {1, 4, 6, 8, 10, 10, 12, 12};
-    int o = 0;
-    for (int r = 0; r < 16; ++r) {
-      off[r] = o;
-      o += cnt[(r < 8) ? r : (15 - r)];
+  // (a switch, not a member array: a run-time index into a functor's array puts it on the
+  // stack)
+  KOKKOS_INLINE_FUNCTION
+  static int Off(const int r) {
+    switch (r) {
+      case 0: return 0;     case 1: return 1;     case 2: return 5;     case 3: return 11;
+      case 4: return 19;    case 5: return 29;    case 6: return 39;    case 7: return 51;
+      case 8: return 63;    case 9: return 75;    case 10: return 87;   case 11: return 97;
+      case 12: return 107;  case 13: return 115;  case 14: return 121;  case 15: return 125;
+      default: return 126;
     }
-    off[16] = o;
   }
   // index d's value in a frame turned by beta from the one fq reads in: fq at
   // psi_d - beta, linear between that ring's two nearest nodes (rr: d's ring)
   template <class FQ>
   KOKKOS_INLINE_FUNCTION
   Real Shift(const int d, const int rr, const Real beta, const FQ &fq) const {
-    const int o = off[rr], nr = off[rr + 1] - o;
+    const int o = Off(rr), nr = Off(rr + 1) - o;
     if (nr == 1) {return fq(d);}
     const Real t = static_cast<Real>(d - o) - beta*nr/(2.0*M_PI);
     const Real tf = floor(t);

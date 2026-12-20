@@ -5,8 +5,9 @@
 //========================================================================================
 //! \file sc_cs_shell.inc
 //! \brief cs shell kernel body of RadiationVet::ScCsSweep, included as shell_; needs
-//! VET_VGDCS_SHELL_NAME and VET_VGDCS_JLX (1: ray_jiang_lean's instantiation, today's
-//! kernel holds none of its code).
+//! VET_VGDCS_SHELL_NAME and VET_VGDCS_JLX (ray_jiang_lean's instantiations: 1 without,
+//! 2 with the limb / turn tables (jx_.lk, sp's ScOvSolve<5 | 6> split); 0 today's kernel,
+//! which holds none of lean's code).
       auto VET_VGDCS_SHELL_NAME = KOKKOS_LAMBDA(const int m, const int k, const int j,
                                                const int d, const bool cnt) {
 #if VET_VGDCS_JLX
@@ -20,7 +21,7 @@
         // limb cuts one ring's mu cell: the lit and the turned part, each along its own
         // line at its centre mu (ScJaConeSplit, as sp's general kernel; radial only)
         ScJaCone cs2{false, 1.0, 0.0, 0.0};
-        if (jx_.lb && !inw && l == lcv_(m) && (xf_(m) & 1)) {
+        if (VET_VGDCS_JLX == 2 && jx_.lb && !inw && l == lcv_(m) && (xf_(m) & 1)) {
           const int rr = jx_.rg(d);
           if (rr <= 7) {
             cs2 = ScJaConeSplit(jx_.eg[rr + 1], jx_.eg[rr], cx1f(m,i)/cx1v(m,i));
@@ -29,7 +30,7 @@
         // (the split ring takes the time-dependent step once, on the parts' blended
         // segment with their blended chord, as sp's f610af1da: its memory I^n consistent)
         Real vsum = 0.0, dsb = 0.0, ch0b = 0.0, s0b = 0.0;
-        const int np2 = cs2.on ? 2 : 1;
+        const int np2 = (VET_VGDCS_JLX == 2 && cs2.on) ? 2 : 1;
 #pragma unroll 1
         for (int t2 = 0; t2 < np2; ++t2) {
         Real mr = dir_(d,0), mt2 = dir_(d,1), mp2 = dir_(d,2);
@@ -174,8 +175,8 @@
                   return va(m0,u,k0,j0,iu);
                 });
               };
-              return jx_.lk ? jx_.template G<true>(d, jir, jcot, ds, jtr, jsc, fq, ti, m, jCc)
-                            : jx_.G(d, jir, jcot, ds, jtr, jsc, fq, ti, m, jCc);
+              return jx_.template G<(VET_VGDCS_JLX == 2)>(d, jir, jcot, ds, jtr, jsc, fq,
+                                                         ti, m, jCc);
             };
             auto ivd = [&](const int kk, const int jj) -> Real {
               const int m0 = ow_(m,kk,jj,0), k0 = ow_(m,kk,jj,1), j0 = ow_(m,kk,jj,2);
@@ -269,12 +270,14 @@
               }
               if (!(dm > log(kVetCornerRatio))) {wkr = wk0_;}
             }
-#else
-            const int wkr = wk_;
-#endif
             iv = ScSegFinish(acc, rdo, rdi, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0,
                              s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
                              idd, nullptr, sok ? wkr : 0, d0);
+#else
+            iv = ScSegFinish(acc, rdo, rdi, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0,
+                             s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
+                             idd, nullptr, wkb_ && sok, d0);
+#endif
           }
         }
 #if VET_VGDCS_JLX
