@@ -4302,10 +4302,10 @@ def t_x1_blocks_star(c):
                 warnings=warn(a, b, b2, r))
 
 
-def star_dev(d, ref):
+def star_dev(d, ref, row0=0):
     """largest |x - x_ref| / max|x_ref| of the STAR_COLS histories of run d against ref (a
-    run directory, or None: ref/star_smoke.*.hst) -> (dev, worst column).  Against the
-    stored history L_intE replaces L_intLab (one number)"""
+    run directory, or None: ref/star_smoke.*.hst) from history row row0 on -> (dev, worst
+    column).  Against the stored history L_intE replaces L_intLab (one number)"""
     dev, worst = 0.0, ''
     for kind, cols in STAR_COLS.items():
         cols = [q for q in cols if not (ref is None and q == 'L_intLab')]
@@ -4316,7 +4316,7 @@ def star_dev(d, ref):
             raise RuntimeError('%s history: %s rows x columns, reference %s' % (
                 kind, a.shape, r.shape))
         for q in cols:
-            x, y = a[:, lab.index(q)], r[:, rl.index(q)]
+            x, y = a[row0:, lab.index(q)], r[row0:, rl.index(q)]
             v = float(vett.absdiff(vett.absdiff(x, y).max()/np.abs(y).max(), 0.0))
             if v > dev:
                 dev, worst = v, q
@@ -4329,12 +4329,14 @@ def t_star_smoke(c):
     |x - x_ref| / max|x_ref| over the columns STAR_COLS and all rows.  The stored history
     is a CFL-step answer, whose time error is larger than the bound.  It guards the stars'
     recipe (advect_face = hydro, the faces by optical depth, the code defaults); its start
-    is cell noise, so it cannot tell which form is right (star_wave can).  Stored on the
-    overlap ray foot (12-13): the foot moves L_top by 2.6 %, less than the deck's
-    resolution error, so the bound guards against change, not accuracy."""
+    is cell noise, so it cannot tell which form is right (star_wave can).  Judged from
+    history row 3 on: the first rows are the start's transient (the light of the noise
+    start settling), where the ray scheme alone moves L_top by a share that flips sign
+    with the resolution.  Stored on the lean ray with the fresh star defaults (12-19), so
+    the bound guards against change, not accuracy."""
     d = star_run(c, 'run', {'rad_vet/advect_face': 'hydro'})
     out = {'warnings': warn(d)}
-    out['dev'], out['worst'] = star_dev(d, None)
+    out['dev'], out['worst'] = star_dev(d, None, row0=3)
     return out
 
 
@@ -4592,12 +4594,15 @@ def t_wb_star(c):
     on the code's own operators (star_ic_balance + star_ic_equil): the interior stays at
     rest.  The rounds converge from the wall outwards and never at the surface, where the
     march breaks down from round 8 on: 6 rounds, no march stopped (eq_stopped), the last
-    round's residual / g at r < 2.4e12 (eq_res)."""
+    round's residual / g at r < 2.4e12 (eq_res).  The column balance holds the force
+    (star_ic_equil_accel = false; the fresh default holds the measured acceleration, made
+    for the newton balance at the anchor, and its march stops here)."""
     eq = {'problem/star_ic_profile': 'false', 'problem/star_gm_column': 'true',
           'problem/star_ic_balance': 'true', 'problem/star_ic_balance_t': 'column',
           'problem/star_ic_balance_rmax': '3.6e12',
           'problem/star_ic_equil': 'true', 'problem/star_ic_equil_maxit': 6,
-          'problem/star_ic_equil_last_march': 'true'}
+          'problem/star_ic_equil_last_march': 'true',
+          'problem/star_ic_equil_accel': 'false'}
     out = {'warnings': 0}
     for tag, o in (('prof', {}), ('rigid', {'hydro/merge_lat_mom': 'rigid'}), ('eq', eq)):
         d = star_run(c, tag, dict(o, **{'problem/star_ic_profile_amp': 0.0}))
