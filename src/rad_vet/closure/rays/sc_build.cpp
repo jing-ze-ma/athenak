@@ -221,7 +221,8 @@ void RadiationVet::ScPost() {
   }
   // (vgd_i's out-of-slab reads ride in slot 4: one copy on the device, no extra sync)
   if (vgd_i.oos.extent(0) > 0) {
-    Kokkos::deep_copy(Kokkos::subview(vray_cnt, 4), Kokkos::subview(vgd_i.oos, 0));
+    Kokkos::deep_copy(DevExeSpace(), Kokkos::subview(vray_cnt, 4),
+                      Kokkos::subview(vgd_i.oos, 0));
   }
   Kokkos::deep_copy(vgd_pin_cnt, vray_cnt);
   vray_nclamp = vgd_pin_cnt(0);

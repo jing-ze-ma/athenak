@@ -2273,6 +2273,14 @@
    "ranks_big": 0.0
   }
  },
+ "geo_noise_sp": {
+  "_about": "layout at production-like resolution: one MeshBlock against 2 x 2 (cs: 2 along x1) on 4 ranks, SDIRK2 + time-dependent rays + lean walk, 64 cells, 48 steps: bitwise",
+  "equal": {"finite": true, "diff": 0.0, "diff_mid": 0.0}
+ },
+ "geo_noise_cs": {
+  "_about": "layout at production-like resolution: one MeshBlock against 2 x 2 (cs: 2 along x1) on 4 ranks, SDIRK2 + time-dependent rays + lean walk, 32 cells, 48 steps: bitwise",
+  "equal": {"finite": true, "diff": 0.0, "diff_mid": 0.0}
+ },
  "geo_bits_spf": {
   "_about": "bitwise on one rank: MeshBlocks along x1, x2, x3 (tile mode) and a restart",
   "equal": {

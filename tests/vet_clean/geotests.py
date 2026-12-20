@@ -840,6 +840,27 @@ def poison(c, g):
     return out
 
 
+def noise(c, g='sp', n=64, steps=48):
+    """the layout gate at production-like resolution (the 12-20 TD foot bug grew only at
+    N >= 256 from round-off seeds): bits' two spheres on n cells across, steps steps of
+    SDIRK2 with the time-dependent rays (lean and its chord walk: the defaults), one
+    MeshBlock against 2 x 2 across (x2, x3; cs: 2 along x1, 6 panels) on 4 ranks, both
+    in tile mode (tiles of n/2): bitwise; a layout-dependent read anywhere seeds a
+    difference that the stage extrapolation grows.  diff_mid: the same pair at half the
+    steps (a growing difference shows as diff_mid << diff)."""
+    o = {'cs': {'meshblock/nx1': n//2}}.get(g, {'meshblock/nx2': n//2,
+                                                'meshblock/nx3': n//2})
+    out = {}
+    for tag, st in (('mid', steps//2), ('end', steps)):
+        t = {'time/nlim': st}
+        a = bits_run(c, g, 'one_' + tag, t, n=n)
+        b = bits_run(c, g, 'np4_' + tag, dict(t, **o), n=n, ranks=4)
+        out['diff' if tag == 'end' else 'diff_mid'] = vett.compare_dirs(
+            a, b, last_only=True)[1]
+        out['finite'] = bool(np.all(np.isfinite(vett.last_bin(b, 'vet')['vet_e'])))
+    return out
+
+
 def ranks_own(c):
     """bits' run on a narrow wedge whose phi width (0.5 rad) is no multiple of the ray
     set's spacing, one MeshBlock across it, its own neighbour, and two along theta: 1
