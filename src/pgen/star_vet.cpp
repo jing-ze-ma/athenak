@@ -223,7 +223,9 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     dxhi = gx1f[cie+1] - gx1f[cie];
     // problem/star_grid_dump (default false): rank 0 writes the code's own radial grid
     // (global), "i x1f(i) x1v(i) x1f(i+1)-x1f(i)" for every cell incl. ghosts (i = 0 is
-    // the first ghost; active cells is..ie), to <basename>.x1grid.txt
+    // the first ghost; active cells is..ie), to <basename>.x1grid.txt: a text view of
+    // the x1 column of the general grid output (<outputN> file_type = grid, every
+    // MeshBlock in all three directions), from the same GridPoints (x1rows::Grid)
     if (pin->DoesParameterExist("problem","star_grid_dump") &&
         pin->GetBoolean("problem","star_grid_dump") &&
         global_variable::my_rank == 0) {

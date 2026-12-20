@@ -486,6 +486,29 @@ class MeshBinaryOutput : public BaseTypeOutput {
 };
 
 //----------------------------------------------------------------------------------------
+//! \class GridOutput
+//  \brief file_type = grid: every MeshBlock's grid points (outputs/grid.cpp); written at
+//  the start, after a restart and after an adaptive refinement that changed the mesh
+class GridOutput : public BaseTypeOutput {
+ public:
+  GridOutput(ParameterInput *pin, Mesh *pm, OutputParameters oparams);
+  void LoadOutputData(Mesh *pm) override {}
+  void WriteOutputFile(Mesh *pm, ParameterInput *pin) override {Write(pm, pin, false);}
+  // next_cycle: the file is for the snapshots of the cycles after this one (a restart's
+  // first file, a refinement's); else from this cycle on (the start of a run)
+  void Write(Mesh *pm, ParameterInput *pin, bool next_cycle);
+  void WriteIfMeshChanged(Mesh *pm, ParameterInput *pin);
+  void WriteAfterRestart(Mesh *pm, ParameterInput *pin);
+ private:
+  std::vector<int> Signature(Mesh *pm) const;
+  std::string GeomHeader(Mesh *pm, std::size_t rec) const;
+  void XyzRange(Mesh *pm, int r[6]) const;
+  std::size_t RecordSize(Mesh *pm) const;
+  std::vector<int> sig_;   // the mesh of the last file written
+  bool cart_;              // <output>/cartesian
+};
+
+//----------------------------------------------------------------------------------------
 //! \class RestartOutput
 //  \brief derived BaseTypeOutput class for restarts
 

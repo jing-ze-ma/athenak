@@ -18,7 +18,7 @@
 //! Required parameters that must be specified in an <output[n]> block are:
 //!   - variable  = [list of currently implemented strings for specifing output variables
 //!                  is defined at start of outputs.hpp file]
-//!   - file_type = tab,vtk,hst,bin,rst
+//!   - file_type = tab,vtk,hst,bin,rst (grid: no dt / variable, outputs/grid.cpp)
 //!   - dt        = problem time between outputs
 //!
 //! EXAMPLE of an <output[n]> block for a TAB dump:
@@ -75,7 +75,16 @@ Outputs::Outputs(ParameterInput *pin, Mesh *pm, bool restart) {
       // set time of last output, time or cycles between outputs
       // when last_time < 0, then outputs will always be made
       opar.last_time = pin->GetOrAddReal(opar.block_name,"last_time", -1.0);
-      if (pin->DoesParameterExist(opar.block_name,"dcycle")) {
+      // file_type = grid (outputs/grid.cpp) has no schedule: written at the start, after
+      // a restart and after a refinement that changed the mesh (driver.cpp)
+      const bool grid_out = pin->GetString(opar.block_name,"file_type") == "grid";
+      if (grid_out) {
+        opar.dt = 0.0;
+        opar.dcycle = 0;
+        if (pin->DoesParameterExist(opar.block_name,"dt")) {
+          (void) pin->GetReal(opar.block_name,"dt");   // (ignored)
+        }
+      } else if (pin->DoesParameterExist(opar.block_name,"dcycle")) {
         opar.dcycle = pin->GetInteger(opar.block_name,"dcycle");
         opar.dt = 0.0;
       } else {
@@ -83,7 +92,8 @@ Outputs::Outputs(ParameterInput *pin, Mesh *pm, bool restart) {
         opar.dcycle = 0;
       }
 
-      if (opar.dcycle == 0 && opar.dt <= 0.0) continue;  // only add output if dt>0
+      // only add output if dt>0
+      if (!grid_out && opar.dcycle == 0 && opar.dt <= 0.0) continue;
 
       // set file number, basename, and format
       opar.file_number = pin->GetOrAddInteger(opar.block_name,"file_number",0);
@@ -95,7 +105,7 @@ Outputs::Outputs(ParameterInput *pin, Mesh *pm, bool restart) {
       if (opar.file_type.compare("hst") != 0 &&
           opar.file_type.compare("rst") != 0 &&
           opar.file_type.compare("log") != 0 &&
-          opar.file_type.compare("trk") != 0) {
+          opar.file_type.compare("trk") != 0 && !grid_out) {
         opar.variable = pin->GetString(opar.block_name, "variable");
         opar.file_id = pin->GetOrAddString(opar.block_name,"id",opar.variable);
       }
@@ -185,10 +195,11 @@ Outputs::Outputs(ParameterInput *pin, Mesh *pm, bool restart) {
       // set output variable and optional file id (default is output variable name)
       if (opar.file_type.compare("hst") != 0 &&
           opar.file_type.compare("rst") != 0 &&
-          opar.file_type.compare("log") != 0) {
+          opar.file_type.compare("log") != 0 && !grid_out) {
         opar.variable = pin->GetString(opar.block_name, "variable");
         opar.file_id = pin->GetOrAddString(opar.block_name,"id",opar.variable);
       }
+      if (grid_out) {opar.file_id = pin->GetOrAddString(opar.block_name,"id","grid");}
 
       // two blocks of one file_type and id write the same file names, each with its own
       // number: they overwrite each other's files
@@ -307,6 +318,9 @@ Outputs::Outputs(ParameterInput *pin, Mesh *pm, bool restart) {
                                                  "dens,eint");
         }
         pnode = new MeshBinaryOutput(pin,pm,opar);
+        pout_list.insert(pout_list.begin(),pnode);
+      } else if (grid_out) {
+        pnode = new GridOutput(pin,pm,opar);
         pout_list.insert(pout_list.begin(),pnode);
       } else if (opar.file_type.compare("cart") == 0) {
         pnode = new CartesianGridOutput(pin,pm,opar);

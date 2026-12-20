@@ -531,6 +531,14 @@ void Driver::Initialize(Mesh *pmesh, ParameterInput *pin, Outputs *pout, bool re
       out->WriteOutputFile(pmesh, pin);
       out->FreeOutputData();
     }
+  } else {
+    // a restart: the grid file of the mesh it runs on, unless the previous one holds it
+    // (file_type = grid only)
+    for (auto &out : pout->pout_list) {
+      if (out->out_params.file_type.compare("grid") == 0) {
+        static_cast<GridOutput *>(out)->WriteAfterRestart(pmesh, pin);
+      }
+    }
   }
 
   //---- Step 4.  Initialize various counters, timers, etc.
@@ -978,7 +986,15 @@ void Driver::Execute(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
       }
 
       // AMR
-      if (pmesh->adaptive) {pmesh->pmr->AdaptiveMeshRefinement(this, pin);}
+      if (pmesh->adaptive) {
+        pmesh->pmr->AdaptiveMeshRefinement(this, pin);
+        // file_type = grid: a new file if the refinement changed the mesh
+        for (auto &out : pout->pout_list) {
+          if (out->out_params.file_type.compare("grid") == 0) {
+            static_cast<GridOutput *>(out)->WriteIfMeshChanged(pmesh, pin);
+          }
+        }
+      }
       // compute new timestep AFTER all Meshblocks refined/derefined
       if (pdtr_ != nullptr) {pdtr_->Accept(pmesh);}
       pmesh->NewTimeStep(tlim);
@@ -1235,6 +1251,8 @@ void Driver::Finalize(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
   for (auto &out : pout->pout_list) {
     if (out->out_params.file_type.compare("rst") == 0) {continue;}
     if (out->out_params.file_type.compare("hst") == 0 && !at_tlim) {continue;}
+    // (the grid file of this mesh is written already)
+    if (out->out_params.file_type.compare("grid") == 0) {continue;}
     const std::string &bn = out->out_params.block_name;
     const Real lt = out->out_params.last_time;
     const int fnum = out->out_params.file_number;

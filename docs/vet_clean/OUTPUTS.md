@@ -178,6 +178,20 @@ vet_acl_e vet_acl_f` (`src/outputs/eventlog.cpp`). For this scheme the radiation
 that matter are `vet_pos_flr` (E floor raises) and `vet_pos_un` (energy the E floor created,
 x volume); most of the others are not used by this scheme.
 
+### 2.1 Grid points `bin/<basename>.grid.NNNNN.grid`
+
+An `<outputN>` block with `file_type = grid` (no `dt` or `variable`) writes every MeshBlock's
+logical location, level, extents and the face / centre positions `x1f x1v x2f x2v x3f x3v`
+(ghost cells included, the code's own Coordinates values, double precision; the Athena++
+`.athdf` datasets of the same names), and on spherical-polar and cubed-sphere meshes the
+Cartesian `(x, y, z)` of the cell centres (`cartesian = false` drops them; `ghost_zones =
+true` adds the ghost cells to them). One file at the start, one after every restart and one
+after each refinement that changes the mesh; the header key `first cycle` says from which
+snapshot cycle on a file holds. The MeshBlocks are in gid order, as in a binary snapshot.
+Layout: `src/outputs/grid.cpp`; reader: `vis/python/grid_read.py`
+(`read_grid(file)`, `grid_for(snapshot.bin)`). Same code on Cartesian, stretched,
+spherical-polar and cubed-sphere meshes; nothing else changes when the block is absent.
+
 ## 3. Checking energy and mass conservation from `<basename>.user.hst`
 
 Take a step as the pair of rows i-1 -> i. The rates are those of row i (they describe the

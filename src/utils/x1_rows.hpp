@@ -20,6 +20,7 @@
 #include "globals.hpp"
 #include "mesh/mesh.hpp"
 #include "mesh/meshblock_pack.hpp"
+#include "outputs/grid_points.hpp"
 #if MPI_PARALLEL_ENABLED
 #include <mpi.h>
 #endif
@@ -69,12 +70,12 @@ std::vector<Real> Column(MeshBlockPack *pp, const int nc, const F &q) {
 }
 
 //! the global column's x1 faces (block count incl. ghosts + 1) and centres (Column)
+//! (the block positions are GridPoints', the grid output's own: outputs/grid_points.hpp)
 inline void Grid(MeshBlockPack *pp, std::vector<Real> *x1f, std::vector<Real> *x1v) {
-  const int nc = pp->pmesh->mb_indcs.nx1 + 2*pp->pmesh->mb_indcs.ng;
-  auto hf = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pp->pcoord->xx1f);
-  auto hv = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pp->pcoord->x1v);
-  *x1f = Column(pp, nc + 1, [&](const int m, const int i) {return hf(m,i);});
-  *x1v = Column(pp, nc, [&](const int m, const int i) {return hv(m,i);});
+  const GridPoints gp(pp);
+  const int nc = gp.Ncells(0);
+  *x1f = Column(pp, nc + 1, [&](const int m, const int i) {return gp.Face(0, m, i);});
+  *x1v = Column(pp, nc, [&](const int m, const int i) {return gp.Center(0, m, i);});
 }
 
 }  // namespace x1rows
