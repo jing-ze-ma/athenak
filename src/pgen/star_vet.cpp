@@ -823,6 +823,36 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       StarFatal("problem/star_ic_equil_maxit >= 1, _tol, _dtfac, _relax_tol > 0",
                 __FILE__, __LINE__);
     }
+    // the convective hold (always, with the frozen MLT scaffold): the rounds' relax holds
+    // the gas T of the IC (the column's below the atmosphere, set there by convection,
+    // near the adiabat) and relaxes E and F only; each round the frozen MLT scaffold
+    // becomes the complement of the code's own radiative flux, F_MLT = (L_in - L_rad)/area
+    // on every x1 face where L_rad < L_in (0 elsewhere), so L_rad + L_MLT = L_in, and the
+    // cells without it on both faces are released to radiative equilibrium.  Radiative
+    // equilibrium under the column's T-independent F_MLT has no fixed point near the
+    // column where convection ends at an opacity cliff a cell wide (the RSG's H front at
+    // tau ~ 3: the envelope goes to an isothermal 24500 K plateau and the rounds diverge).
+    // Without mlt_flux_frozen there is no convective flux to complement: the relax is the
+    // radiative equilibrium of a radiative column, and nothing is held
+    star_eq_hold_ = star_mlt_;
+    if (star_eq_hold_) {
+      if (!star_ad_) {
+        StarFatal("problem/star_ic_equil with mlt_flux_frozen = true needs mlt_closure = "
+                  "adaptive: the equilibration rebuilds the frozen MLT scaffold (the "
+                  "complement of the radiative flux) and only the adaptive closure keeps "
+                  "it in the restart files", __FILE__, __LINE__);
+      }
+      MeshBlockPack *pk = pmy_mesh_->pmb_pack;
+      radvet::FluidRef flh = radvet::FluidRef::Get(pk);
+      auto u0 = flh.u0;
+      Kokkos::realloc(pvet->icr_hold, u0.extent(0), u0.extent(2), u0.extent(3),
+                      u0.extent(4));
+      Kokkos::deep_copy(pvet->icr_hold, 1.0);
+      if (global_variable::my_rank == 0) {
+        std::cout << "star_vet: star_ic_equil: the relax holds the gas T (mlt_flux_frozen); "
+                  << "the scaffold is the complement of L_rad (L_rad < L_in)" << std::endl;
+      }
+    }
     pvet->icr_fmeas = true;
     star_eq_it_ = 0;
     user_icpost_func = StarIcEquil;

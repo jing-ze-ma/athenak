@@ -258,6 +258,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("icr_fmeas", icr_fmeas);
   v.view("icr_dm", icr_dm);
   v.value("icr_dm_dt", icr_dm_dt);
+  v.view("icr_hold", icr_hold);
   v.value("sph_geom", sph_geom);
   v.value("cs_geom", cs_geom);
   v.dual("vetbcs", vetbcs);

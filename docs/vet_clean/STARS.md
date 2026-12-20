@@ -138,6 +138,11 @@ Checks:
    does converge, but it moves the RSG surface layers so far from equilibrium that `L_top`
    falls to 0.28 `L_in` within a day and stays there (measured; with the default it stays
    near 1).
+   With `problem/star_ic_equil` (the RSG decks with `mlt_flux_frozen`) the same plateau is what
+   made the equilibration diverge; the equilibration now holds the convective gas T and makes the
+   frozen MLT scaffold the complement of the code's radiative flux (KEYS.md, `star_ic_equil`),
+   and a named `rad_vet/steady_n` below its default is FATAL there (the timing decks' `steady_n = 2`
+   hid the divergence as a slow drift of `L_top`).
 4. Luminosity. `L_in` is the luminosity fed in at the inner boundary, `L_top` the
    luminosity leaving through the outer boundary, `L_bot` the radiative luminosity through
    the innermost faces (erg/s; on the sp wedge these are integrated over the wedge only).

@@ -139,6 +139,29 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
     });
     if (relax && !save) FluidRefresh(pdrive);
   };
+  // icr_hold (pgen, star_ic_equil with mlt_flux_frozen): the held cells' gas energy of the
+  // start is restored after every pass (their T stays the IC's), and the pseudo step
+  // stays at its cap (problem/star_ic_equil_dtfac): within one pass the held gas moves by
+  // its exchange over that step only
+  const bool hld = relax && icr_hold.extent_int(0) == nmb1 + 1;
+  DvceArray4D<Real> eh0("cln_steady_hold", hld ? nmb1 + 1 : 1, u0.extent(2),
+                        u0.extent(3), u0.extent(4));
+  auto hmask = icr_hold;
+  auto hold = [&](const bool save) {
+    Kokkos::parallel_for("cln_steady_hold", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                         eh0.size()),
+    KOKKOS_LAMBDA(const int q) {
+      const int n3 = eh0.extent(3), n2 = eh0.extent(2), n1 = eh0.extent(1);
+      const int i = q%n3, j = (q/n3)%n2, k = (q/(n3*n2))%n1, m = q/(n3*n2*n1);
+      if (save) {
+        eh0(m,k,j,i) = uh(m,IEN,k,j,i);
+      } else if (hmask(m,k,j,i) > 0.0) {
+        uh(m,IEN,k,j,i) = eh0(m,k,j,i);
+      }
+    });
+    if (!save) FluidRefresh(pdrive);
+  };
+  if (hld) hold(true);
   Real t0[4], t1[4];
   sums(t0);
   int n = 0;
@@ -168,6 +191,7 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
       fac = fmax(1.0e-3*fac, dt0/tlc);
       continue;
     }
+    if (hld) hold(false);
     // its largest change of E and F/c over max E
     Real dm = 0.0, em = 0.0;
     Kokkos::parallel_reduce("cln_steady_chg", Kokkos::RangePolicy<>(DevExeSpace(), 0,
@@ -188,8 +212,30 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
       std::printf("<rad_vet> clean_init steady pass %d: max(|dE|, |dF|/c)/max E = %.3e\n",
                   n, d);
     }
+    // (icr_hold: the released cells' gas must be steady too, its largest relative change
+    // of the pass below steady_tol: at the capped step the gas of opaque released cells
+    // relaxes over many passes while E barely changes in one)
+    Real dg = 0.0;
+    if (hld) {
+      Real gl = 0.0;
+      Kokkos::parallel_reduce("cln_steady_gchg", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                              ntot),
+      KOKKOS_LAMBDA(const int q, Real &g) {
+        const int m = q/(ni*nj*nk), k = ks + (q/(ni*nj))%nk;
+        const int j = js + (q/ni)%nj, i = is + q%ni;
+        if (hmask(m,k,j,i) > 0.0) return;
+        const Real e0 = ug(m,0,k,j,i);
+        g = fmax(g, fabs(uh(m,IEN,k,j,i) - e0)/fmax(fabs(e0), 1.0e-300));
+      }, Kokkos::Max<Real>(gl));
+      dg = fmax(GlobalReduce(gl, true), 0.0);   // (none released: 0)
+      if (!qt && global_variable::my_rank == 0) {
+        std::printf("<rad_vet> clean_init steady pass %d: released gas max |de|/e = "
+                    "%.3e\n", n, dg);
+      }
+    }
     // (or it no longer halves below the stored rays' rounding: what is left is theirs)
-    const bool cv = d < cln_steady_tol || (n > 0 && d < kRayRound && d > 0.5*dp);
+    const bool cv = (d < cln_steady_tol || (n > 0 && d < kRayRound && d > 0.5*dp)) &&
+                    !(dg > cln_steady_tol);
     if (cv && (!lad || fac >= cln_steady_dtfac)) {
       ok = true;
       break;
@@ -198,7 +244,7 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
     // change less grows the pseudo step 10x: it is short of the slowest relaxation
     // (opaque columns; dt -> infinity is the fixed point)
     if (lad && fac < cln_steady_dtfac) fac = fmin(10.0*fac, cln_steady_dtfac);
-    else if (n > 0 && d > 0.5*dp) fac = fmin(10.0*fac, 1.0e30);
+    else if (n > 0 && d > 0.5*dp && !hld) fac = fmin(10.0*fac, 1.0e30);
     dp = d;
   }
   cln_insteady = false;
