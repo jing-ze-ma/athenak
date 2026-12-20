@@ -359,11 +359,6 @@ void RadiationVet::ScInit() {
   // pairing; the compact / exact halo with the angular term's indices marked
   if (vgd_jlx) {
     std::string bad;
-    vgd_locf = 1;
-    // (its own set, ScBuildSet: the deck's product / geodesic set keys not read, as the
-    // slab's ray_local set; their wall-map checks below do not apply)
-    vgd_gl_nmu = 0;
-    vgd_ls = 0;
     if (vgd_csg || vgd_slab == 1 || vgd_sth || vgd_pol || vgd_gband) {
       bad += " spherical polar with uniform theta, no poles, no vet_gd_band_global;";
     }
@@ -376,7 +371,22 @@ void RadiationVet::ScInit() {
     for (int f = BoundaryFace::inner_x2; f <= BoundaryFace::outer_x3; ++f) {
       if (pm->mesh_bcs[f] != BoundaryFlag::periodic) {bad += " periodic theta, phi;";}
     }
-    if (!bad.empty()) {ScFatal("ray_jiang_lean needs" + bad);}
+    if ((vgd_jlx_mu & 4096) && !pm->three_d) {bad += " 3-D;";}
+    if (!bad.empty() && (vgd_jlx_mu & 4096)) {
+      // (the default: today's rays here, as ray_jiang_lean = false)
+      std::cout << "<rad_vet> ray_jiang_lean (default) off: it needs" << bad << std::endl;
+      vgd_jlx = false;
+      vgd_jlx_mu &= ~4096;   // (as named false)
+    } else if (!bad.empty()) {
+      ScFatal("ray_jiang_lean needs" + bad);
+    }
+  }
+  if (vgd_jlx) {
+    vgd_locf = 1;
+    // (its own set, ScBuildSet: the deck's product / geodesic set keys not read, as the
+    // slab's ray_local set; their wall-map checks below do not apply)
+    vgd_gl_nmu = 0;
+    vgd_ls = 0;
     vgd_wint = vgd_wsym = vgd_wst = false;
     vgd_wfx = false;
     // (today's compact + exact halo: the keep is the local mu's branch, the exact marks

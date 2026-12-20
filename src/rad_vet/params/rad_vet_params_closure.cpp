@@ -172,10 +172,18 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     if (vgd_on && pin->DoesParameterExist("rad_vet","ray_local")) {
       vgd_loc = pin->GetBoolean("rad_vet","ray_local");
     }
-    // ray_jiang_lean (read only when named, false; rays/sc_jlx.hpp): Jiang's ray on today's
-    // sweep (ScSweepSp, vet_foot_shell, its band, halo and closure): the 126 GLL directions
-    // held at their local index, the foot at the same index d, the explicit angular term at
-    // the foot (ray_jiang_ang = exp's); without ray_local
+    // ray_jiang_lean (rays/sc_jlx.hpp): Jiang's ray on today's sweep (ScSweepSp,
+    // vet_foot_shell, its band, halo and closure): the 126 GLL directions held at their
+    // local index, the foot at the same index d, the explicit angular term at the foot;
+    // without ray_local.  The default ray scheme (USER 12-19) where it is legal: unnamed,
+    // on with curved rays and no ray_local, and turned off again at setup (ScInit, one
+    // line) off 3-D spherical polar or where its needs fail (sc_setup.cpp); named true,
+    // those needs are fatal; named false: today's rays
+    bool jlx_def = false;
+    if (vgd_on && !vgd_loc && !pin->DoesParameterExist("rad_vet","ray_jiang_lean")) {
+      vgd_jlx = true;
+      jlx_def = true;
+    }
     if (vgd_on && pin->DoesParameterExist("rad_vet","ray_jiang_lean")) {
       vgd_jlx = pin->GetBoolean("rad_vet","ray_jiang_lean");
       if (vgd_jlx && vgd_loc) {
@@ -257,6 +265,17 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     if (vgd_jlx && pin->DoesParameterExist("rad_vet","ray_jiang_lean_turn") &&
         pin->GetBoolean("rad_vet","ray_jiang_lean_turn")) {
       vgd_jlx_mu |= 16;
+    }
+    // (bit 4096: the lean ray by default, not named; ScInit may turn it off)
+    if (jlx_def) {vgd_jlx_mu |= 4096;}
+    if (vgd_jlx) {
+      auto b = [&](const int k) {return std::string((vgd_jlx_mu & k) ? "on" : "off");};
+      recipe::Log(std::string("<rad_vet>/ray_jiang_lean set (") +
+                  (jlx_def ? "default" : "named") + "): lean_mu " + b(1) + ", lean_g " +
+                  b(2) + ", launch bound " + ((vgd_jlx_mu & 4) ? "off" : "on") +
+                  ", limb " + b(8) + ", turn " + b(16) + ", walk " +
+                  std::to_string((vgd_jlx_mu >> 5) & 7) + ", wrap " + b(256) +
+                  ", walk_sel " + b(512));
     }
     // ray_local_jout (read only when named, false; output only): the rays' raw J, K, H
     // into vet_cell, as the Cartesian slab's, for the vet_vsc output (local or not)
