@@ -287,6 +287,16 @@ void RadiationVet::ScCsSweep() {
         qs.push_back({lv, inw ? (n1 - 1 - q) : (lc + q), lc});
       }
     }
+    // ray_jiang_lean_limb / _turn: the shell kernel's body once per pass (the shell i, l
+    // its arguments), its closure in device memory (vgd_bbuf0: sp's sweep, its other
+    // user, never runs on the cubed sphere; ScClosureToDevice fences, once per pass)
+#define VET_VGDCS_SHELL_NAME shelljl_
+#define VET_VGDCS_JLX 2
+#include "rad_vet/closure/rays/sc_cs_shell.inc"
+#undef VET_VGDCS_JLX
+#undef VET_VGDCS_SHELL_NAME
+    const decltype(shelljl_) *pjl_ = (jlx && jx_.lk) ? ScClosureToDevice(shelljl_, vgd_bbuf0)
+                                                    : nullptr;
     for (int qq = 0; qq < static_cast<int>(qs.size()); ++qq) {
       const int lv = qs[qq][0], l = qs[qq][1], nsh = n1 - qs[qq][2];
       const int q = inw ? (n1 - 1 - l) : (l - qs[qq][2]);
@@ -323,11 +333,6 @@ void RadiationVet::ScCsSweep() {
 #undef VET_VGDCS_SHELL_NAME
 #define VET_VGDCS_SHELL_NAME shellj_
 #define VET_VGDCS_JLX 1
-#include "rad_vet/closure/rays/sc_cs_shell.inc"
-#undef VET_VGDCS_JLX
-#undef VET_VGDCS_SHELL_NAME
-#define VET_VGDCS_SHELL_NAME shelljl_
-#define VET_VGDCS_JLX 2
 #include "rad_vet/closure/rays/sc_cs_shell.inc"
 #undef VET_VGDCS_JLX
 #undef VET_VGDCS_SHELL_NAME
@@ -409,7 +414,7 @@ void RadiationVet::ScCsSweep() {
             t /= njj;                                                                   \
             const int k = ks + t % nkk;                                                 \
             const int m = t/nkk;                                                        \
-            SH(m, k, j, d, true);                                                       \
+            SH;                                                                         \
           };                                                                            \
           if (vgd_jlx_mu & 4) {                                                         \
             Kokkos::parallel_for(NM, Kokkos::Experimental::require(                     \
@@ -424,9 +429,10 @@ void RadiationVet::ScCsSweep() {
         }
         // (ray_jiang_lean_lb 0, bit 4: without today's register cap; else today's)
         if (jx_.lk) {
-          VET_VGDCS_LJ_LAUNCH("vet_vgdcs_shell_ljl", shelljl_)
+          const auto *pj_ = pjl_;
+          VET_VGDCS_LJ_LAUNCH("vet_vgdcs_shell_ljl", (*pj_)(m, k, j, d, true, i, l))
         } else {
-          VET_VGDCS_LJ_LAUNCH("vet_vgdcs_shell_lj", shellj_)
+          VET_VGDCS_LJ_LAUNCH("vet_vgdcs_shell_lj", shellj_(m, k, j, d, true))
         }
 #undef VET_VGDCS_LJ_LAUNCH
       } else {

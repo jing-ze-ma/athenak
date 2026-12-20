@@ -8,8 +8,17 @@
 //! VET_VGDCS_SHELL_NAME and VET_VGDCS_JLX (ray_jiang_lean's instantiations: 1 without,
 //! 2 with the limb / turn tables (jx_.lk, sp's ScOvSolve<5 | 6> split); 0 today's kernel,
 //! which holds none of lean's code).
+#if VET_VGDCS_JLX == 2
+      // (the limb / turn kernel: the shell i, l as arguments, so its closure is the pass's
+      // and goes to device memory once (ScClosureToDevice); nvcc leaves this body out of
+      // line, and through a kernel argument's address the whole functor went to the stack)
+      auto VET_VGDCS_SHELL_NAME = KOKKOS_LAMBDA(const int m, const int k, const int j,
+                                               const int d, const bool cnt, const int i,
+                                               const int l) {
+#else
       auto VET_VGDCS_SHELL_NAME = KOKKOS_LAMBDA(const int m, const int k, const int j,
                                                const int d, const bool cnt) {
+#endif
 #if VET_VGDCS_JLX
         // (ray_jiang_lean: dir_ local in the cell's panel frame; its Cartesian n, the
         // branch its own mu)
