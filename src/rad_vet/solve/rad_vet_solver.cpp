@@ -829,6 +829,19 @@ void RadiationVet::LineSolve(const MgLevel &lv, const int src, const int dst,
         ts = std::max(32, it->second/32*32);
         continue;
       }
+#if defined(KOKKOS_ENABLE_CUDA)
+      // (a team of <= 384: launch bounds of 3 teams per SM, <= 56 registers, where 61
+      // left 2 (34 % occupancy); register allocation only: bitwise)
+      if (ts <= 384) {
+        auto pl = Kokkos::Experimental::require(
+            Kokkos::TeamPolicy<DevExeSpace, Kokkos::LaunchBounds<384, 3>>(DevExeSpace(),
+                                                                         nt, ts),
+            Kokkos::Experimental::WorkItemProperty::HintLightWeight);
+        pl.set_scratch_size(lv0, Kokkos::PerTeam(scr));
+        AthFor("cln_pcr2", pl, body);
+        break;
+      }
+#endif
       AthFor("cln_pcr2", pol, body);
       break;
     }
