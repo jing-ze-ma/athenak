@@ -234,6 +234,24 @@ struct HrRow {
   bool stg, slopes, rng;
   DvceArray5D<Real> u0_, inc, kk, pf, pq, rg;   // (pf, pq: the faces' momentum fluxes)
 
+  // a reflecting face along c (FaceSource's F = 0): the cell F target as CellVector's
+  // mean of its faces, the wall side 0 and the other face's energy flux; not c E g of a
+  // lagged g.  Every geometry (sp, the slab, the cubed sphere's radial axis)
+  KOKKOS_INLINE_FUNCTION
+  bool WallTarget(const int c, const int m, const int k, const int j, const int i,
+                  Real &tg) const {
+    if (!x.rfl || c >= x.nf) return false;
+    const int p = c ? (c == 1 ? j : k) : i, d3[3] = {c == 0, c == 1, c == 2};
+    const bool rl = p == (c ? (c == 1 ? x.js : x.ks) : x.is) &&
+                    FaceBc(x, m, 2*c) == VET_IBC_REFLECT;
+    const bool rh = p == (c ? (c == 1 ? x.je : x.ke) : x.ie) &&
+                    FaceBc(x, m, 2*c + 1) == VET_IBC_REFLECT;
+    if (!(rl || rh)) return false;
+    tg = 0.5*(rl ? 0.0 : FaceFlux(x, e, c, m, k, j, i, true)) + 0.5*(rh ? 0.0 :
+         FaceFlux(x, e, c, m, k + d3[2], j + d3[1], i + d3[0], true));
+    return true;
+  }
+
   KOKKOS_INLINE_FUNCTION
   void operator()(const int t) const {
     Real ps = 0.0, pa = 0.0;
@@ -315,16 +333,8 @@ struct HrRow {
       // sph phi's L_z: ring, as cs)
       if (!x.cub) {   // (sph and the slab)
         Real tg = x.c*x.w(m,e,k,j,i)*x.fray(m,c,k,j,i);
-        // (a reflecting face (FaceSource's F = 0): the cell F as CellVector's mean of its
-        // faces, the other face's energy flux; not c E g of a lagged g)
-        const int p = c ? (c == 1 ? j : k) : i, d3[3] = {c == 0, c == 1, c == 2};
-        const bool rl = c < x.nf && p == (c ? (c == 1 ? x.js : x.ks) : x.is) &&
-                        FaceBc(x, m, 2*c) == VET_IBC_REFLECT;
-        const bool rh = c < x.nf && p == (c ? (c == 1 ? x.je : x.ke) : x.ie) &&
-                        FaceBc(x, m, 2*c + 1) == VET_IBC_REFLECT;
-        if (x.rfl && (rl || rh)) {
-          tg = 0.5*(rl ? 0.0 : FaceFlux(x, e, c, m, k, j, i, true)) + 0.5*(rh ? 0.0 :
-               FaceFlux(x, e, c, m, k + d3[2], j + d3[1], i + d3[0], true));
+        const int d3[3] = {c == 0, c == 1, c == 2};
+        if (WallTarget(c, m, k, j, i, tg)) {
         } else if (x.bkff && c == 0) {
           // (ray_book_face_f: the area mean of its x1 faces' energy fluxes; in vacuum
           // r^2 F is kept to second order across the cell)
@@ -393,7 +403,10 @@ struct HrRow {
         fb += qf[b][c]*x.fcell(m,c,k,j,i);
         nb += qf[b][c]*q*fn[c];
       }
-      const Real tg = x.c*x.w(m,e,k,j,i)*x.fray(m,b,k,j,i);
+      Real tg = x.c*x.w(m,e,k,j,i)*x.fray(m,b,k,j,i);
+      // (a reflecting x1 face: the radial axis's target as sp's and the slab's; the
+      // frame's r_hat is the x1 faces' normal; no lateral walls on the cubed sphere)
+      if (b == 0) WallTarget(0, m, k, j, i, tg);
       const Real sw = (w < 1.0) ? sx/(1.0 - w) : 0.0;   // (as above)
       // (as the sph / slab rows: one quotient; w = 1: T exactly, w = 0: fb itself)
       fwb[b] = (w < 1.0) ?
