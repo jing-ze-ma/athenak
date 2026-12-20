@@ -6,12 +6,18 @@ periodic theta and phi wedge without poles, do not hold, with one line).  Name i
 global-direction rays.  A restart file's rays carry their frame (global or local) in the header;
 a run in the other frame stops (FATAL), and a file without the tag runs only with the key named.
 
-Files: `rays/sc_jlx.hpp` (the device helper ScJlx: foot, gain, limb), `rays/sc_jlx_halo.hpp`
-(the exact halo's marks), `rays/sc_jlx.cpp` (ScJlxMake and the angular tables
-ScJlxTables), `rays/sc_jlx_rec.hpp` (ScJlxRec, the angular reconstruction), `rays/sc_jlx_mu.hpp`
-(the limb's cone split).  The sweep, its band, halo and closure are the plain sweep's
-(`ScSweepSp`, `vet_foot_shell` in `sc_overlap_sweep.cpp`, the general kernel in
-`sc_sph_sweep_body.inc`).
+Files, by role: `rays/sc_jlx.hpp` (the math: the foot mix Mix / At / G, Cmu, the maps);
+`rays/sc_jlx_map.hpp` (the geometry traits: the cubed sphere's panel coefficient and seam turn
+ScJlxCoefCs / ScJlxTurnCs / ScJlxRings, the spherical-polar wedge, pole chart and stretched-theta
+traits); `rays/sc_jlx_mu.hpp` (the limb's cone split ScJlxConeSplit, ScJlxAtMu);
+`rays/sc_jlx_rec.hpp` (ScJlxRec, the angular reconstruction); `rays/sc_jlx.cpp` (ScJlxMake and
+the built-once angular tables ScJlxTables; the map, limb and turn rows are made in
+ScLocMuTable, `sc_loc_sweep.cpp`); `rays/sc_jlx_halo.hpp` (the exact halo's marks);
+`params/rad_vet_params_closure.cpp` (the one block of lean's keys and defaults, every
+geometry).  The geometry kernels that call them: `sc_sph_sweep_body.inc` (the wedge;
+ScSweepPol for the full sphere), `sc_overlap_sweep.cpp` (vet_foot_shell), `sc_cs_shell.inc`
+(the cubed sphere), and the slab sweep on a Cartesian mesh.  The band, halo and closure are
+the plain sweep's.
 
 ## 1. The ray
 
