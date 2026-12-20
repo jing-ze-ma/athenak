@@ -344,7 +344,7 @@ void RadiationVet::ScInit() {
       bad += " no layer_f1;";
     }
     for (int f = BoundaryFace::inner_x2; f <= BoundaryFace::outer_x3 && !vgd_csg; ++f) {
-      if (pm->mesh_bcs[f] != BoundaryFlag::periodic) {bad += " periodic theta, phi;";}
+      if (pm->mesh_bcs[f] != BoundaryFlag::periodic) {bad += " periodic theta, phi;"; break;}
     }
     if (!bad.empty()) {ScFatal("ray_local needs" + bad);}
     vgd_wint = vgd_wsym = vgd_wst = false;
@@ -375,7 +375,7 @@ void RadiationVet::ScInit() {
     }
     if (cln_book) {bad += " no ray_book;";}
     for (int f = BoundaryFace::inner_x2; f <= BoundaryFace::outer_x3; ++f) {
-      if (pm->mesh_bcs[f] != BoundaryFlag::periodic) {bad += " periodic theta, phi;";}
+      if (pm->mesh_bcs[f] != BoundaryFlag::periodic) {bad += " periodic theta, phi;"; break;}
     }
     if ((vgd_jlx_mu & 4096) && !pm->three_d) {bad += " 3-D;";}
     if (!bad.empty() && (vgd_jlx_mu & 4096)) {
