@@ -5,6 +5,7 @@ The objects (opaque or half-opaque spheres at rest in near-vacuum, vet_test = cy
 the same Cartesian places in every geometry.  Their exact light is traced here through the
 STAIRCASE of cells that the grid makes of them (rho, T of the run's own hydro_w dump), so
 the score holds the scheme's error only, not the grid's shape of the sphere."""
+import multiprocessing as mp
 import os
 import re
 
@@ -160,12 +161,13 @@ class Grid:
         return out
 
 
-def directions(n):
-    """n directions spread evenly over the sphere (Fibonacci), turned off the axes."""
+def directions(n, seed=3):
+    """n directions spread evenly over the sphere (Fibonacci), turned off the axes (seed:
+    the turn)."""
     k = np.arange(n) + 0.5
     mu, ph = 1 - 2*k/n, PI*(1 + 5**0.5)*k
     s = np.sqrt(1 - mu**2)
-    q, _ = np.linalg.qr(np.random.default_rng(3).normal(size=(3, 3)))
+    q, _ = np.linalg.qr(np.random.default_rng(seed).normal(size=(3, 3)))
     return np.stack([s*np.cos(ph), s*np.sin(ph), mu], 1) @ q.T
 
 
@@ -189,16 +191,29 @@ def theta_wrap(p, u, a=PI/4, b=3*PI/4):
         p[q] = r[q, None]*b1[:, 0]
 
 
-def trace(grid, chi, src, pts, smax, ndir=1000, nsub=6):
+def trace(grid, chi, src, pts, smax, ndir=1000, nsub=6, seed=3, first=False, turn=None):
     """E (= mean of I over directions, 4 pi/c = 1) at the points pts: every ray followed
     back over the length smax through the cells' chi and source src in steps of 1/nsub
-    cell; dark where it leaves the mesh, the sp wedge's walls periodic."""
-    ds, u0 = grid.dr/nsub, directions(ndir)
+    cell; dark where it leaves the mesh, the sp wedge's walls periodic.  first: the first
+    half step in the point's own cell (a point nearer a face than half a step would else
+    take its first step's chi beyond the face: inside an opaque cell, the outside light).
+    turn: a seed; each point's directions turned at random (rays of nearby points no
+    longer parallel: their angular errors average out in a cell mean)"""
+    ds, u0 = grid.dr/nsub, directions(ndir, seed)
     chi, src = np.append(chi.ravel(), 1e30), np.append(src.ravel(), 0.0)  # ([-1]: out)
     out = np.zeros(len(pts))
     own = np.repeat(np.arange(len(pts)), ndir)
     p, u = np.repeat(pts, ndir, 0), -np.tile(u0, (len(pts), 1))
+    if turn is not None:
+        rot, _ = np.linalg.qr(np.random.default_rng(turn).normal(size=(len(pts), 3, 3)))
+        u = np.einsum('pdi,pji->pdj', u.reshape(len(pts), ndir, 3), rot).reshape(-1, 3)
     tr = np.ones(len(p))
+    if first:
+        c = grid.index(p)
+        a = np.exp(-chi[c]*0.5*ds)
+        out += np.bincount(own, (1 - a)*src[c], len(pts))
+        tr = tr*a
+        p += 0.5*ds*u
     p += 0.5*ds*u
     for _ in range(int(np.ceil(smax/ds))):
         if grid.g in ('sp', 'spt'):
@@ -211,6 +226,73 @@ def trace(grid, chi, src, pts, smax, ndir=1000, nsub=6):
         own, p, u, tr = own[go], p[go] + ds*u[go], u[go], tr[go]
     return out/ndir
 
+
+
+def cell_points(grid, q, k, seed=0):
+    """points spread evenly over the volume of each cell q (flat index), stratified: one
+    at random in each of k^3 equal boxes over the cell (cart) or over a cube about its
+    centre that holds it (side 1.1 x its diagonal), those the cell holds kept; (points,
+    their cell's place in q)"""
+    rng, x = np.random.default_rng(seed), grid.x.reshape(-1, 3)[q]
+    if grid.g == 'cart':
+        h = grid.dx[None, None]
+    else:
+        da = grid.da if grid.g in ('sp', 'spf', 'spt') else PI/2/grid.n
+        ro = np.sqrt((x**2).sum(-1)) + grid.dr
+        h = 1.1*np.sqrt(grid.dr**2 + 2*(ro*da)**2)[:, None, None]
+    g = np.stack(np.meshgrid(*[np.arange(k)]*3, indexing='ij'), -1).reshape(-1, 3)
+    g = (g + 0.5)/k
+    pts, own = [], []
+    for a in range(0, len(q), 64):
+        b = slice(a, min(a + 64, len(q)))
+        hb = h if grid.g == 'cart' else h[b]
+        r = rng.random((len(x[b]), len(g), 3))
+        p = x[b, None] + hb*(g[None] + (r - 0.5)/k - 0.5)
+        ok = grid.index(p) == q[b, None]
+        pts.append(p[ok])
+        own.append(np.nonzero(ok)[0] + a)
+    return np.concatenate(pts), np.concatenate(own)
+
+
+# trace_mean's worker processes (fork; the chunks are independent, seeded by their place)
+TRACE_PROCS = min(8, os.cpu_count() or 1)
+_TM = {}
+
+
+def _tm_chunk(a):
+    grid, chi, src, p, smax, ndir, nsub, per, seed = _TM['a']
+    return trace(grid, chi, src, p[a:a + per], smax, ndir, nsub, 3, True, 1000*seed + a)
+
+
+def trace_mean(grid, chi, src, q, smax, k=0, ndir=400, nsub=12, seed=0):
+    """the exact light's cell means (the code's E is one) over the cells q (flat index):
+    trace() at cell_points (k^3 strata), each point with its own turn of the ndir
+    directions, the first half step in the point's own cell; steps of 1/nsub cell (k 0:
+    3 on cart, all points kept; 6 on the curved meshes, about 40 of the 216 kept)"""
+    p, own = cell_points(grid, q, k or (3 if grid.g == 'cart' else 6), 7 + seed)
+    per = max(1, min(500_000//ndir, -(-len(p)//8)))   # (chunks: not the machine's)
+    _TM.update(a=(grid, chi, src, p, smax, ndir, nsub, per, seed))
+    jobs = range(0, len(p), per)
+    if TRACE_PROCS > 1 and len(jobs) > 1:
+        with mp.get_context('fork').Pool(min(TRACE_PROCS, len(jobs))) as pool:
+            v = np.concatenate(pool.map(_tm_chunk, jobs))
+    else:
+        v = np.concatenate([_tm_chunk(a) for a in jobs])
+    n = np.bincount(own, minlength=len(q))
+    if not np.all(n > 0):
+        raise ValueError('trace_mean: a cell without points (k too small)')
+    return np.bincount(own, v, len(q))/n
+
+
+def graze_ref(grid, chi, src, q, dark, k=0, ndir=400, seed=0):
+    """graze's exact cell means over the cells q: trace_mean, and again with 8 x the
+    points (twice the strata along each axis) in the darkest cells (dark), whose light
+    changes most across the cell (the shadow's edge)"""
+    ref = trace_mean(grid, chi, src, q, PATH, k, ndir, seed=seed)
+    if dark.any():
+        kd = 2*(k or (3 if grid.g == 'cart' else 6))
+        ref[dark] = trace_mean(grid, chi, src, q[dark], PATH, kd, ndir, seed=seed + 100)
+    return ref
 
 CL = 1.0e3         # the deck's speed of light
 PATH = 2.0         # longest ray followed (c x the end time)
@@ -559,16 +641,19 @@ def exact(c, g, n=16, lay=False):
     return out
 
 
-def graze(c, g, n=16, steps=32):
+def graze(c, g, n=16, steps=32, k=0, ndir=400, seed=0):
     """light that crosses a clump at a grazing angle: shadow's two spheres on a line that
     goes 4 cells along x2 and 4 along x3 for each along x1, the second one opaque or of
-    one optical depth a cell (_half), in steady light.  Over the cells behind the clump
-    that it darkens most (exact E below 0.5, _half: 0.7 of that without it): shade: E over
-    the exact E; EJ: E over the J of the rays; clump, clumpE: J, E minus
-    the exact light in the clump's own cells, over the exact mean of the thin cells (light
-    booked through an opaque cell shows here); L1, L1_J: the mean |difference| of E, of J
-    from the exact light over the thin cells within 0.25 of the clump.  sp: the full
-    sphere (spf)."""
+    one optical depth a cell (_half), in steady light.  The exact light is its CELL MEAN
+    (graze_ref, trace_mean: the code's E is a cell mean; in the shade the mean is up to
+    12 % above the centre's value, which an exact cell-mean solver would be charged
+    with).  Over the cells behind the clump that it darkens most (exact centre E below
+    0.5, _half: 0.7 of that without it; the centre trace picks the cells only): shade: E
+    over the exact E; EJ: E over the J of the rays; clump, clumpE: J, E minus the exact
+    light in the clump's own cells (at most 256 of them), over the exact mean of the thin
+    cells (light booked through an opaque cell shows here); L1, L1_J: the mean
+    |difference| of E, of J from the exact light over the thin cells within 0.25 of the
+    clump.  sp: the full sphere (spf)."""
     out, g = {}, {'sp': 'spf', 'spw': 'sp'}.get(g, g)
     e1 = np.array([1.0, 4.0, 4.0]) @ frame(g, CENTRE)/33**0.5
     o = dict(face_in(c), **VSC, **RAYJ)
@@ -578,15 +663,17 @@ def graze(c, g, n=16, steps=32):
         jr = rays_j(d).ravel()
         q, w = sample(gr, chi, CENTRE, 0.0, 0.25, 400)
         x = gr.x.reshape(-1, 3)[q]
-        ref = trace(gr, chi, s, x, PATH)
         bare = trace(gr, np.where(s > 0.5, chi, 1e-10), s, x, PATH)
-        dark = (ref < low*bare) & (((x - CENTRE)*e1).sum(1) > 0)
+        dark = (trace(gr, chi, s, x, PATH) < low*bare) & (((x - CENTRE)*e1).sum(1) > 0)
+        ref = graze_ref(gr, chi, s, q, dark, k, ndir, seed)
         e = e.ravel()
-        own = (chi.ravel() > 1e-3) & (s.ravel() < 0.5)
+        own = np.nonzero((chi.ravel() > 1e-3) & (s.ravel() < 0.5))[0]
+        if len(own) > 256:          # (spt: 1028 of them; a fixed draw of 256)
+            own = np.sort(np.random.default_rng(5).choice(own, 256, replace=False))
         ew, jw, rw = e[q]*w, jr[q]*w, ref*w
         out['shade' + tag] = float(ew[dark].sum()/rw[dark].sum())
         out['EJ' + tag] = float(ew[dark].sum()/jw[dark].sum())
-        ro = trace(gr, chi, s, gr.x.reshape(-1, 3)[own], PATH)
+        ro = trace_mean(gr, chi, s, own, PATH, k, ndir, seed=seed)
         out['clump' + tag] = float((jr[own] - ro).mean()/ref.mean())
         out['clumpE' + tag] = float((e[own] - ro).mean()/ref.mean())
         out['L1' + tag] = float(np.abs(ew - rw).sum()/rw.sum())

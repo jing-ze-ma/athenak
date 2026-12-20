@@ -1529,6 +1529,146 @@
    "order_half": 1.9
   }
  },
+ "geo_graze_cart": {
+  "_known": "RED, known (12-20): today's rays against the ideal cell-mean bounds: shade 1.12, EJ 0.917, L1 0.114, L1_J 0.215; _half: shade 1.05, EJ 1.25, clump -0.054, clumpE -0.090, L1 0.117, L1_J 0.209 (owner: book-lite)",
+  "_about": "Bounds from the IDEAL cell-mean solver, not from our code (USER 12-20): an independent formal solution of the staircase (tests/vet_clean/graze_ideal.py: cart exact chords, 8^3 jittered points x 1000 directions a cell; curved meshes marched at dr/16, 9^3 strata, 400 directions) gives the exact cell means E = J; scored by this harness (graze_ref / trace_mean, 3 seeds) it gets shade 0.989-0.990, shade_half 1.019, L1 0.020-0.021. Each bound = the ideal's largest distance from its nominal (shade, EJ 1; clump, clumpE 0) or its largest L1 + the reference's estimation error (its spread over the seeds, at least the largest spread on the five grids), rounded up (0.005; clump 0.001). EJ has no reference in it (an exact solver's E is its J): it takes shade's bound. Checked on rj-stage8 9b19df9bb, CPU, bse",
+  "max": {
+   "shade": 1.025,
+   "clump": 0.002,
+   "clumpE": 0.002,
+   "L1": 0.03,
+   "L1_J": 0.03,
+   "EJ": 1.025,
+   "shade_half": 1.025,
+   "clump_half": 0.024,
+   "clumpE_half": 0.024,
+   "L1_half": 0.03,
+   "L1_J_half": 0.03,
+   "EJ_half": 1.025
+  },
+  "min": {
+   "shade": 0.975,
+   "clump": -0.002,
+   "clumpE": -0.002,
+   "EJ": 0.975,
+   "shade_half": 0.975,
+   "clump_half": -0.024,
+   "clumpE_half": -0.024,
+   "EJ_half": 0.975
+  }
+ },
+ "geo_graze_sp": {
+  "_known": "RED, known (12-20): today's rays against the ideal cell-mean bounds: shade 1.15, EJ 1.26, clumpE 0.0016, L1 0.147, L1_J 0.107; _half: shade 1.01, EJ 1.02, clump 0.046, clumpE -0.060, L1 0.140, L1_J 0.103 (owner: book-lite)",
+  "_about": "Bounds from the IDEAL cell-mean solver, not from our code (USER 12-20): an independent formal solution of the staircase (tests/vet_clean/graze_ideal.py: cart exact chords, 8^3 jittered points x 1000 directions a cell; curved meshes marched at dr/16, 9^3 strata, 400 directions) gives the exact cell means E = J; scored by this harness (graze_ref / trace_mean, 3 seeds) it gets shade 0.997-1.002, shade_half 1.004-1.007, L1 0.030-0.035. Each bound = the ideal's largest distance from its nominal (shade, EJ 1; clump, clumpE 0) or its largest L1 + the reference's estimation error (its spread over the seeds, at least the largest spread on the five grids), rounded up (0.005; clump 0.001). EJ has no reference in it (an exact solver's E is its J): it takes shade's bound. Checked on rj-stage8 9b19df9bb, CPU, bse",
+  "max": {
+   "shade": 1.015,
+   "clump": 0.001,
+   "clumpE": 0.001,
+   "L1": 0.045,
+   "L1_J": 0.045,
+   "EJ": 1.015,
+   "shade_half": 1.015,
+   "clump_half": 0.024,
+   "clumpE_half": 0.024,
+   "L1_half": 0.04,
+   "L1_J_half": 0.04,
+   "EJ_half": 1.015
+  },
+  "min": {
+   "shade": 0.985,
+   "clump": -0.001,
+   "clumpE": -0.001,
+   "EJ": 0.985,
+   "shade_half": 0.985,
+   "clump_half": -0.024,
+   "clumpE_half": -0.024,
+   "EJ_half": 0.985
+  }
+ },
+ "geo_graze_spw": {
+  "_known": "RED, known (12-20): today's rays against the ideal cell-mean bounds: shade 1.37, EJ 1.19, clumpE 0.0015, L1 0.165, L1_J 0.110; _half: shade 1.28, EJ 1.18, clumpE -0.038, L1 0.167, L1_J 0.105 (owner: book-lite)",
+  "_about": "Bounds from the IDEAL cell-mean solver, not from our code (USER 12-20): an independent formal solution of the staircase (tests/vet_clean/graze_ideal.py: cart exact chords, 8^3 jittered points x 1000 directions a cell; curved meshes marched at dr/16, 9^3 strata, 400 directions) gives the exact cell means E = J; scored by this harness (graze_ref / trace_mean, 3 seeds) it gets shade 1.002-1.005, shade_half 1.006-1.010, L1 0.025-0.029. Each bound = the ideal's largest distance from its nominal (shade, EJ 1; clump, clumpE 0) or its largest L1 + the reference's estimation error (its spread over the seeds, at least the largest spread on the five grids), rounded up (0.005; clump 0.001). EJ has no reference in it (an exact solver's E is its J): it takes shade's bound. Checked on rj-stage8 9b19df9bb, CPU, bse",
+  "max": {
+   "shade": 1.02,
+   "clump": 0.001,
+   "clumpE": 0.001,
+   "L1": 0.04,
+   "L1_J": 0.04,
+   "EJ": 1.02,
+   "shade_half": 1.015,
+   "clump_half": 0.025,
+   "clumpE_half": 0.025,
+   "L1_half": 0.035,
+   "L1_J_half": 0.035,
+   "EJ_half": 1.015
+  },
+  "min": {
+   "shade": 0.98,
+   "clump": -0.001,
+   "clumpE": -0.001,
+   "EJ": 0.98,
+   "shade_half": 0.985,
+   "clump_half": -0.025,
+   "clumpE_half": -0.025,
+   "EJ_half": 0.985
+  }
+ },
+ "geo_graze_cs": {
+  "_known": "RED, known (12-20): today's rays against the ideal cell-mean bounds: shade 1.40, EJ 1.15, clumpE 0.0016, L1 0.139, L1_J 0.110; _half: shade 1.23, EJ 1.13, clump 0.048, L1 0.134, L1_J 0.102 (owner: book-lite)",
+  "_about": "Bounds from the IDEAL cell-mean solver, not from our code (USER 12-20): an independent formal solution of the staircase (tests/vet_clean/graze_ideal.py: cart exact chords, 8^3 jittered points x 1000 directions a cell; curved meshes marched at dr/16, 9^3 strata, 400 directions) gives the exact cell means E = J; scored by this harness (graze_ref / trace_mean, 3 seeds) it gets shade 0.987-0.997, shade_half 0.990-0.992, L1 0.028-0.035. Each bound = the ideal's largest distance from its nominal (shade, EJ 1; clump, clumpE 0) or its largest L1 + the reference's estimation error (its spread over the seeds, at least the largest spread on the five grids), rounded up (0.005; clump 0.001). EJ has no reference in it (an exact solver's E is its J): it takes shade's bound. Checked on rj-stage8 9b19df9bb, CPU, bse",
+  "max": {
+   "shade": 1.025,
+   "clump": 0.001,
+   "clumpE": 0.001,
+   "L1": 0.045,
+   "L1_J": 0.045,
+   "EJ": 1.025,
+   "shade_half": 1.015,
+   "clump_half": 0.03,
+   "clumpE_half": 0.03,
+   "L1_half": 0.04,
+   "L1_J_half": 0.04,
+   "EJ_half": 1.015
+  },
+  "min": {
+   "shade": 0.975,
+   "clump": -0.001,
+   "clumpE": -0.001,
+   "EJ": 0.975,
+   "shade_half": 0.985,
+   "clump_half": -0.03,
+   "clumpE_half": -0.03,
+   "EJ_half": 0.985
+  }
+ },
+ "geo_graze_spt": {
+  "_known": "RED, known (12-20): today's rays against the ideal cell-mean bounds: shade 1.17, EJ 1.19, clumpE 0.0013, L1 0.101, L1_J 0.084; _half: shade 1.15, EJ 1.22, clumpE 0.031, L1 0.100, L1_J 0.083 (owner: book-lite)",
+  "_about": "Bounds from the IDEAL cell-mean solver, not from our code (USER 12-20): an independent formal solution of the staircase (tests/vet_clean/graze_ideal.py: cart exact chords, 8^3 jittered points x 1000 directions a cell; curved meshes marched at dr/16, 9^3 strata, 400 directions) gives the exact cell means E = J; scored by this harness (graze_ref / trace_mean, 3 seeds) it gets shade 0.992-1.003, shade_half 0.998-1.000, L1 0.012-0.013. Each bound = the ideal's largest distance from its nominal (shade, EJ 1; clump, clumpE 0) or its largest L1 + the reference's estimation error (its spread over the seeds, at least the largest spread on the five grids), rounded up (0.005; clump 0.001). EJ has no reference in it (an exact solver's E is its J): it takes shade's bound. Checked on rj-stage8 9b19df9bb, CPU, bse",
+  "max": {
+   "shade": 1.02,
+   "clump": 0.001,
+   "clumpE": 0.001,
+   "L1": 0.02,
+   "L1_J": 0.02,
+   "EJ": 1.02,
+   "shade_half": 1.01,
+   "clump_half": 0.02,
+   "clumpE_half": 0.02,
+   "L1_half": 0.02,
+   "L1_J_half": 0.02,
+   "EJ_half": 1.01
+  },
+  "min": {
+   "shade": 0.98,
+   "clump": -0.001,
+   "clumpE": -0.001,
+   "EJ": 0.98,
+   "shade_half": 0.99,
+   "clump_half": -0.02,
+   "clumpE_half": -0.02,
+   "EJ_half": 0.99
+  }
+ },
  "geo_shadow_cart": {
   "_known": "RED, known (12-17), accuracy of today's rays, not from a recent change: the shade behind an opaque body takes 2.1 times the exact light along x1, 0.63 beside. The bounds are physics, not what is measured",
   "_about": "the exact light of the staircase: within 25 % in the shade, 10 % in the mean |difference|",
