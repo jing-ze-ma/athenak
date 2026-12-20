@@ -167,8 +167,8 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat, const bool fac
     const Real t = x.w(m,CLW_T,k,j,i);
     const Real hcke = x.h*x.c*op(m,VET_OP_E,k,j,i);
     Real rr = 0.0, work = 0.0, gm = 1.0, sb = 0.0, dop = 0.0, ek = 0.0, gres = 0.0;
-    Real eg = 0.0, wq = 0.0, hf = 0.0;
-    bool gr = false;
+    Real eg = 0.0, wq = 0.0, hf = 0.0, xch = 0.0;
+    bool gr = false, xok = false;
     if (x.feedback) {
       Real b2 = 0.0, ba = 0.0, by = 0.0, fs[3];
       // (the cell F rows' F, which the gas takes; their a E the cell's, bp below)
@@ -253,6 +253,16 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat, const bool fac
       // exchange (r -> r + dop (1 - r), sb kept at E_k), not lagged: where hcke dop >> 1
       // the lagged term diverges
       const Real dc = fmin(fmax(dop, 0.0), 1.0);
+      // the exchange part of B, hckp a T^4 - r hcke E + gres, as (1 - r) hckp a T^4 +
+      // r (EI - e(T) - sb) - dc (1 - r) hcke E (r before the Doppler share; at the gas
+      // row's root T the residual gres is 0): the same in exact arithmetic, without the
+      // two ~ hcke E terms that cancel in opaque gas (h c kappa >> 1: their round-off,
+      // eps h c kappa E, was 1e-7 of E in a star's interior)
+      {
+        const Real ry0 = x.w(m,CLW_RY,k,j,i);
+        xch = ry0*hckp*arad_*SQR(SQR(t)) + rr*(eih - sb - eg) - dc*ry0*hcke*ek;
+        xok = true;
+      }
       rr += dc*(1.0 - rr);
       x.w(m,CLW_RY,k,j,i) *= 1.0 - dc;
       // work of the radiation force on the gas at the stage velocity, (v_old + dm/rho).dm
@@ -288,8 +298,9 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat, const bool fac
     x.w(m,CLW_B,k,j,i) = eqr ?
         x.w(m,CLW_EO,k,j,i) + x.w(m,CLW_EI,k,j,i) + hf - eg - work
         + x.w(m,CLW_RY,k,j,i)*hcke*fmax(x.w(m,CLW_EK,k,j,i), 0.0) - sdv + hes :
-        x.w(m,CLW_EO,k,j,i) + hckp*arad_*SQR(SQR(t))
-        - rr*hcke*fmax(x.w(m,CLW_EK,k,j,i), 0.0) - work - sdv + sb + gres + hes;
+        (xok ? x.w(m,CLW_EO,k,j,i) + xch - work - sdv + sb + hes :
+               x.w(m,CLW_EO,k,j,i) + hckp*arad_*SQR(SQR(t))
+               - rr*hcke*fmax(x.w(m,CLW_EK,k,j,i), 0.0) - work - sdv + sb + gres + hes);
     x.w(m,CLW_PD,k,j,i) = wq;
     if (fsf) {   // (E* = B/d of the row without transport; CLW_Y: what E* may take of B)
       const Real d = 1.0 + hcke*(x.feedback ? x.w(m,CLW_RY,k,j,i) : 1.0) + wq -
