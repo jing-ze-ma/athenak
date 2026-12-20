@@ -440,7 +440,9 @@ void RadiationVet::ClosureFromSc() {
     // across a face did not cancel for an isotropic field (geo_exact_cs uniform_w); sum w
     // nu = 0 makes the + and - half moments equal: one factor per family)
     for (int b = 0; b < 3; ++b) {
-      const Real z = (x.cub && hs[b] > 0.0) ? 0.25/hs[b] : 1.0;
+      // (lateral families only: the r family's half ranges meet the rays' own x1 boundary
+      // fluxes, which hold the set's own half moment)
+      const Real z = (x.cub && b > 0 && hs[b] > 0.0) ? 0.25/hs[b] : 1.0;
       q[CLN_HP+b] = z*hp[b];
       q[CLN_HM+b] = z*hm[b];
     }
