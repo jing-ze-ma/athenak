@@ -1388,6 +1388,9 @@ class RadiationVet {
   Real vgd_wsw = 0.0;         // phi period W
   DvceArray1D<int> vgd_mir;   // (n): mirror image of each direction
   bool vgd_wst = false;   // vet_gd_theta_seam_sym: theta seam faces in both frames
+  // (the seam's mirrored ghost geometry, SeamImage, that vet_gd_theta_seam_sym brings: kept
+  // when a ray frame (ray_jiang_lean, ray_local) turns vgd_wst's face-sum part off)
+  bool vgd_wsg = false;
   DvceArray1D<int> vgd_mirz;  // (n): the equatorial mirror image of each direction
   ScLG vgd_lg;   // the sweep geometry from the global index
   // (m, k, j, d, t) stored for the wall band cells only (ScWallUp): v(sl(m, k, j),

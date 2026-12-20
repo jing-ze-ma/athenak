@@ -305,6 +305,11 @@ void RadiationVet::ScInit() {
              pm->mesh_size.x3max - pm->mesh_size.x3min < 2.0*M_PI - 1.0e-12;
   vgd_wst = vgd_wst && sp3 &&
             pm->mesh_bcs[BoundaryFace::inner_x2] == BoundaryFlag::periodic;
+  // (the seam's ghost geometry is the mesh's, not the rays': kept below where a local
+  // frame turns the seam's face-sum averaging off.  ray_jiang_lean without it: the ghost
+  // rows' own centroid, volume and faces beside a copy of the other wall's cells, the
+  // seam rows' E first order in dt, order_thin_shell's flux 0.8)
+  vgd_wsg = vgd_wst;
   // ray_book off a Cartesian slab: only ray_book_local's books (the global spherical books
   // were removed)
   if (cln_book && vgd_slab != 1 && !(vgd_loc && vgd_bkloc)) {

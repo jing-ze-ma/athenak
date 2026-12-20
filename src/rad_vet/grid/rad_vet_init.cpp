@@ -346,7 +346,7 @@ SolveArgs RadiationVet::MakeArgs() {
       });
     }
     x.tg = cln_tg;
-    if (vgd_wst) {
+    if (vgd_wsg) {   // (the seam's mirrored ghost geometry, any ray frame)
       if (cln_sgv.extent_int(0) != nmb) {SeamImage();}
       x.vol = cln_sgv;
       x.area[0] = cln_sga0;
