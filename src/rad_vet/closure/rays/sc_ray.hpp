@@ -435,8 +435,19 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
           mk[q] = ck;
           mj[q] = cj;
           mi[q] = ic;
-          mc[q] = exp(fC(0, ck, cj, ic));
-          ms[q] = exp(fC(1, ck, cj, ic));
+          // (a member already in this cell this piece: its values, the same numbers;
+          // near the centre the members' chords share the reader's column)
+          int r0 = q;
+          for (int p = 0; p < q; ++p) {
+            if (r0 == q && mk[p] == ck && mj[p] == cj && mi[p] == ic) {r0 = p;}
+          }
+          if (r0 < q) {
+            mc[q] = mc[r0];
+            ms[q] = ms[r0];
+          } else {
+            mc[q] = exp(fC(0, ck, cj, ic));
+            ms[q] = exp(fC(1, ck, cj, ic));
+          }
         }
         int r = q;
         for (int p = 0; p < q; ++p) {

@@ -188,13 +188,15 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     // s/step cost); its gain read at the foot's nearest corner only, the light of index d
     // still bilinear (bit 2; -6 % s/step against every corner, geo gates unchanged)
     vgd_jlx_mu = 1 | 2;
-    // ray_jiang_lean_limb (read only when named, false): the core's limb mu_c = sqrt(1 -
+    // ray_jiang_lean_limb (read only when named, true): the core's limb mu_c = sqrt(1 -
     // x1min^2/r^2) as a known edge inside the ring that straddles it: the first outward
     // shell's limb ring split into its lit and turned parts (ScJlxConeSplit), and in the
     // mu transfer that ring as two levels (dark below mu_c, lit above, its mean kept), so
     // the uniform-ring map does not smear the cone (bit 8 of vgd_jlx_mu; ScJlx::Edge)
-    if (vgd_jlx && pin->DoesParameterExist("rad_vet","ray_jiang_lean_limb") &&
-        pin->GetBoolean("rad_vet","ray_jiang_lean_limb")) {
+    // (default true with lean, with ray_jiang_lean_turn: USER 12-19, RJV5 +3.0 % m35
+    // accepted; limb + turn order_steady_loc 1.99, E_vac 0.0154; either alone fails)
+    if (vgd_jlx && (!pin->DoesParameterExist("rad_vet","ray_jiang_lean_limb") ||
+                    pin->GetBoolean("rad_vet","ray_jiang_lean_limb"))) {
       vgd_jlx_mu |= 8;
     }
     // ray_jiang_lean_walk (read only when named, 0): 2 | 3 | 4, ScSegFinish's chord walk
@@ -218,6 +220,13 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         pin->GetBoolean("rad_vet","ray_jiang_lean_walk_sel")) {
       vgd_jlx_mu |= 512;
     }
+    // ray_jiang_lean_ord (read only when named, auto): the plain shells' reader list by
+    // direction with the chord walk (warps of like walks; the same numbers), else the code
+    // order; 0 the code order, 1 by ring, 2 by direction (bits 65536, 131072, 262144)
+    if (vgd_jlx && pin->DoesParameterExist("rad_vet","ray_jiang_lean_ord")) {
+      const int o = pin->GetInteger("rad_vet","ray_jiang_lean_ord");
+      vgd_jlx_mu |= (o == 0) ? 65536 : ((o == 1) ? 131072 : 262144);
+    }
     // ray_jiang_lean_wrap (read only when named, false): a back chord that leaves the
     // periodic theta wedge continues in the image with the same (r, theta, phi)
     // components, as the periodic seam of the local frame (ScJlx::Wrap; the sweep's feet
@@ -227,12 +236,13 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         pin->GetBoolean("rad_vet","ray_jiang_lean_wrap")) {
       vgd_jlx_mu |= 256;
     }
-    // ray_jiang_lean_turn (read only when named, false): a reader ring cut by the turning
+    // ray_jiang_lean_turn (read only when named, true): a reader ring cut by the turning
     // mu mu_t = sqrt(1 - r_u^2/r^2) keeps the exact map for its part above mu_t
     // (ScLocMuTable's mu 3 rows) and takes the turned part's share from the mirror at the
     // foot, instead of Jiang's a_mu rate (bit 16 of vgd_jlx_mu)
-    if (vgd_jlx && pin->DoesParameterExist("rad_vet","ray_jiang_lean_turn") &&
-        pin->GetBoolean("rad_vet","ray_jiang_lean_turn")) {
+    // (default true with lean, with ray_jiang_lean_limb)
+    if (vgd_jlx && (!pin->DoesParameterExist("rad_vet","ray_jiang_lean_turn") ||
+                    pin->GetBoolean("rad_vet","ray_jiang_lean_turn"))) {
       vgd_jlx_mu |= 16;
     }
     // (bit 4096: the lean ray by default, not named; ScInit may turn it off)
