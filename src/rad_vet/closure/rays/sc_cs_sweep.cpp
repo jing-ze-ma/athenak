@@ -305,6 +305,7 @@ void RadiationVet::ScCsSweep() {
   for (int pass = 0; pass < 2; ++pass) {
     const bool inw = (pass == 0);
     if (imir && !inw) {ScInnerMirror();}
+    if (blx_ && !inw) {BookX1Mid();}   // (ray_book_lite: the inward pass's faces)
     auto isc_ = vgd_isc;
     const ScOvK ovk_ = jlx ? ScOvK{} : vgd_ov->Get(pass);
     const bool fsw_ = !jlx && vgd_ov->sw;   // (surface moments: FootSurf on the mixed rows)

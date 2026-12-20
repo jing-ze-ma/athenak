@@ -878,7 +878,7 @@ void RadiationVet::RayFaceSums() {
   // (ray_book_lite: its additive face terms on the finished lateral sums, cln_fadd; a
   // host-side test: nothing launched without them)
   auto fadd_lat = [&]() {
-    if (cln_fadd.extent_int(0) <= nmb1) return;
+    if (cln_fadd.extent_int(0) <= nmb1 || cln_fadd.extent_int(1) < 12) return;
     auto fa = cln_fadd;
     const bool cub = x.cub;
     par_for("cln_gd_fadd", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
@@ -1382,20 +1382,21 @@ void RadiationVet::RayFaceSums() {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::BookX1Zero
 //! \brief ray_book_lite on sp / cs (ray_jiang_lean), at a sweep's start: cln_fadd (the r
-//! face sums' additive terms, RayFaceSums) zeroed, the shell ring vgd_bxr sized, and the
-//! x1 faces' vector areas in the face basis, as rflux reads them (face, al), in slots
-//! 8 - 10 of the face's cell (is .. ie + 1).  BookX1Shell books each shell's rays' x1
-//! crossings, slots 0 - 3 (outward rays, the cell's low face) and 4 - 7 (inward, its
-//! high face); BookX1Finish puts both on the faces
+//! face sums' additive terms, RayFaceSums; 4 slots, E and 3 momentum) zeroed, the shell
+//! ring vgd_bxr sized, the face vectors' arguments to the device once (BookX1Shell makes
+//! each face's vector itself).  The inward pass books a face's terms in the cell below
+//! it, BookX1Mid moves them onto the face's own cell (i + 1; across a MeshBlock's x1 edge
+//! through one ghost exchange), the outward pass adds its own (the cell's low face) and
+//! BookX1Finish exchanges the edge faces again, so both MeshBlocks of a face hold its sum
 
 void RadiationVet::BookX1Zero() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n;
-  if (cln_fadd.extent_int(0) != nmb || cln_fadd.extent_int(1) != 12 ||
+  if (cln_fadd.extent_int(0) != nmb || cln_fadd.extent_int(1) != 4 ||
       cln_fadd.extent_int(2) != cln_s.extent_int(2) ||
       cln_fadd.extent_int(3) != cln_s.extent_int(3) ||
       cln_fadd.extent_int(4) != cln_s.extent_int(4)) {
-    RV_REALLOC(cln_fadd, nmb, 12, cln_s.extent_int(2), cln_s.extent_int(3),
+    RV_REALLOC(cln_fadd, nmb, 4, cln_s.extent_int(2), cln_s.extent_int(3),
                cln_s.extent_int(4));
   }
   if (vgd_bxr.extent_int(0) != 2*nmb || vgd_bxr.extent_int(1) != n ||
@@ -1406,37 +1407,13 @@ void RadiationVet::BookX1Zero() {
   Kokkos::deep_copy(DevExeSpace(), vgd_bxr, 0.0);   // (BookX1Shell zeroes what it read)
   SolveArgs x = MakeArgs();
   ScSlabArgs(x);
-  const SolveArgs *px = DevArgs(x, 6);
-  const bool axi = !pmy_pack->pmesh->three_d && x.sph;
+  vgd_bxpx = DevArgs(x, 6);   // (slot 6: no other user)
   const auto &msz = pmy_pack->pmesh->mesh_size;
-  const bool fo = axi && vgd_lg.on;
+  vgd_bxax = !pmy_pack->pmesh->three_d && x.sph;
+  const bool fo = vgd_bxax && vgd_lg.on;
   const Real w = msz.x3max - msz.x3min, dw = fo ? vgd_lg.dx3 : w;
   const Real sw = std::sin(0.5*w)/(0.5*w), sdw = std::sin(0.5*dw)/(0.5*dw);
-  auto x3f = pmy_pack->pcoord->xx3f;
-  auto x3v = pmy_pack->pcoord->x3v;
-  auto fa = cln_fadd;
-  // (rflux's face(0, ...) and ray_jiang_lean's al = e a, to the last bit)
-  par_for("vet_book_x1a", DevExeSpace(), 0, nmb - 1, indcs.ks, indcs.ke, indcs.js,
-          indcs.je, indcs.is, indcs.ie + 1,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const SolveArgs &x = *px;
-    Real a[3], e[3][3];
-    FaceVector(x, x3f, 0, m, k, j, i, a);
-    if (axi) {
-      a[0] *= (fo ? sdw : 1.0)/sw;
-      a[1] *= (fo ? sdw : 1.0)/sw;
-    }
-    if (x.sph) {
-      LocalBasis(x.x2v(m,j), x3v(m,k), e);
-    } else {
-      for (int b = 0; b < 3; ++b) {
-        for (int c = 0; c < 3; ++c) e[b][c] = (b == c) ? 1.0 : 0.0;
-      }
-    }
-    for (int r = 0; r < 3; ++r) {
-      fa(m,8+r,k,j,i) = e[r][0]*a[0] + e[r][1]*a[1] + e[r][2]*a[2];
-    }
-  });
+  vgd_bxaf = (fo ? sdw : 1.0)/sw;
   Kokkos::fence();   // (the shells' sums run on the sweep stream)
   vgd_bx_open = true;
 }
@@ -1445,9 +1422,10 @@ void RadiationVet::BookX1Zero() {
 //! \fn void RadiationVet::BookX1Shell
 //! \brief shell i of pass inw (x1 level lv), after its rays: per cell, over this pass's
 //! rays in ray order, sum_d w_d f_d dI_d (1, n_d), f_d = n_d . al of the face the rays
-//! crossed (low face outward, high face inward), dI_d the ray's light at its crossing
-//! less the upwind centre's (vgd_bxr); slots 0 - 3 (outward) or 4 - 7 (inward) of the cell.
-//! cur: on the sweep stream (sp), else the default one (the cubed sphere's shells)
+//! crossed (low face outward, high face inward; al: rflux's face vector in the face
+//! basis, to the last bit), dI_d the ray's light at its crossing less the upwind
+//! centre's (vgd_bxr); into the cell's slots 0 - 3 (inward: set, BookX1Mid moves them;
+//! outward: added).  cur: on the sweep stream (sp), else the default one (cs)
 
 void RadiationVet::BookX1Shell(const int i, const int l, const int lv, const bool inw,
                                const bool cur) {
@@ -1458,17 +1436,35 @@ void RadiationVet::BookX1Shell(const int i, const int l, const int lv, const boo
   auto rg_ = vgd_bxr;
   auto x1f_ = vgd_x1f;
   auto fa = cln_fadd;
-  const int ifa = inw ? (i + 1) : i, s0 = inw ? 4 : 0;
+  const int ifa = inw ? (i + 1) : i;
   // (cubed sphere, ray_local's frames (locf 2): n_d Cartesian from the cell's panel
   // frame, Cartesian sums, as rflux's cartC / addcC; band index = mesh + vgd_w - ks)
   const bool lcs = (vgd_locf == 2);
   auto cr_ = vgd_csr;
   auto lp_ = vgd_lcp;
   const int okb = vgd_w - ks, ojb = vgd_w - js;
+  const SolveArgs *px = vgd_bxpx;
+  const bool axi = vgd_bxax;
+  const Real af = vgd_bxaf;
+  auto x3f = pmy_pack->pcoord->xx3f;
+  auto x3v = pmy_pack->pcoord->x3v;
   par_for("vet_book_x1s", cur ? vgd_cur : DevExeSpace(), 0, nmb - 1, ks, indcs.ke, js, indcs.je,
   KOKKOS_LAMBDA(const int m, const int k, const int j) {
     if ((x1f_(m) >> 3) != lv) {return;}
-    const Real a0 = fa(m,8,k,j,ifa), a1 = fa(m,9,k,j,ifa), a2 = fa(m,10,k,j,ifa);
+    // (rflux's face(0, ...) and ray_jiang_lean's al = e a, to the last bit)
+    const SolveArgs &x = *px;
+    Real a[3], e[3][3], al[3];
+    FaceVector(x, x3f, 0, m, k, j, ifa, a);
+    if (axi) {
+      a[0] *= af;
+      a[1] *= af;
+    }
+    if (x.sph) {
+      LocalBasis(x.x2v(m,j), x3v(m,k), e);
+      for (int r = 0; r < 3; ++r) {al[r] = e[r][0]*a[0] + e[r][1]*a[1] + e[r][2]*a[2];}
+    } else {
+      for (int r = 0; r < 3; ++r) {al[r] = a[r];}
+    }
     Real q[4] = {0.0, 0.0, 0.0, 0.0}, ec[3][3];
     if (lcs) {ScLocCsCell(cr_, lp_, m, k + okb, j + ojb, ec);}
     for (int d = 0; d < n; ++d) {
@@ -1478,39 +1474,57 @@ void RadiationVet::BookX1Shell(const int i, const int l, const int lv, const boo
       rg_(ib*nmb + m,d,k-ks,j-js) = 0.0;   // (a ray not swept in the slot's next shell: 0)
       Real nv[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
       if (lcs) {ScLocToCart(dir_(d,0), dir_(d,1), dir_(d,2), ec, nv);}
-      const Real wf = dir_(d,3)*(nv[0]*a0 + nv[1]*a1 + nv[2]*a2)*dl;
+      const Real wf = dir_(d,3)*(nv[0]*al[0] + nv[1]*al[1] + nv[2]*al[2])*dl;
       q[0] += wf;
       for (int c = 0; c < 3; ++c) {q[1+c] += wf*nv[c];}
     }
-    for (int c = 0; c < 4; ++c) {fa(m,s0+c,k,j,i) = q[c];}
+    if (inw) {
+      for (int c = 0; c < 4; ++c) {fa(m,c,k,j,i) = q[c];}
+    } else {
+      for (int c = 0; c < 4; ++c) {fa(m,c,k,j,i) += q[c];}
+    }
+  });
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::BookX1Mid
+//! \brief between a sweep's passes: the inward pass's terms of face i + 1, booked in cell
+//! i, moved onto cell i + 1 (the face's own; is from the x1 neighbour's ie through one
+//! ghost exchange, 0 at a boundary: no rays come in from below the lowest shell)
+
+void RadiationVet::BookX1Mid() {
+  if (!vgd_bx_open || cln_fadd.extent_int(0) == 0) {return;}
+  Kokkos::fence();   // (the last inward shell's sums, sweep stream)
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int nmb = pmy_pack->nmb_thispack, is = indcs.is, ie = indcs.ie;
+  auto fa = cln_fadd;
+  // (the ghosts below is: no inward pass wrote there; whatever the exchange leaves at a
+  // physical boundary is no face term of this MeshBlock's)
+  par_for("vet_book_x1g", DevExeSpace(), 0, nmb - 1, 0, 3, 0, cln_fadd.extent_int(2) - 1,
+          0, cln_fadd.extent_int(3) - 1,
+  KOKKOS_LAMBDA(const int m, const int c, const int k, const int j) {
+    fa(m,c,k,j,is-1) = 0.0;
+  });
+  GhostFill(cln_fadd, 0, 4, false, 0, 1);
+  par_for("vet_book_x1m", DevExeSpace(), 0, nmb - 1, 0, 3, indcs.ks, indcs.ke, indcs.js,
+          indcs.je,
+  KOKKOS_LAMBDA(const int m, const int c, const int k, const int j) {
+    for (int i = ie + 1; i >= is; --i) {fa(m,c,k,j,i) = fa(m,c,k,j,i-1);}
   });
 }
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::BookX1Finish
-//! \brief before the r face sums read cln_fadd: the cells' x1 slots exchanged (a face on
-//! a MeshBlock's x1 edge gets the rays the neighbour swept), then face i's term = the
-//! outward rays' of cell i (0 - 3) plus the inward rays' of cell i - 1 (4 - 7), in slots
-//! 0 - 3 of cell i; the rest zeroed (no lateral terms).  Once per sweep
+//! \brief before the r face sums read cln_fadd: face i's term is cell i's (is .. ie); a
+//! MeshBlock's top face ie + 1 from the x1 neighbour's is (its outward rays and this
+//! block's inward ones, which BookX1Mid sent it), through one ghost exchange.  Once per
+//! sweep
 
 void RadiationVet::BookX1Finish() {
   if (!vgd_bx_open || cln_fadd.extent_int(0) == 0) {return;}
   vgd_bx_open = false;
   Kokkos::fence();   // (the last shell's sums, sweep stream)
-  auto &indcs = pmy_pack->pmesh->mb_indcs;
-  const int nmb = pmy_pack->nmb_thispack;
-  GhostFill(cln_fadd, 0, 8, false, 0, 1);
-  auto fa = cln_fadd;
-  par_for("vet_book_x1f", DevExeSpace(), 0, nmb - 1, indcs.ks, indcs.ke, indcs.js,
-          indcs.je, indcs.is, indcs.ie + 1,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    for (int c = 0; c < 4; ++c) {fa(m,c,k,j,i) += fa(m,4+c,k,j,i-1);}
-  });
-  par_for("vet_book_x1z", DevExeSpace(), 0, nmb - 1, 4, 11, 0, cln_fadd.extent_int(2) - 1,
-          0, cln_fadd.extent_int(3) - 1, 0, cln_fadd.extent_int(4) - 1,
-  KOKKOS_LAMBDA(const int m, const int c, const int k, const int j, const int i) {
-    fa(m,c,k,j,i) = 0.0;
-  });
+  GhostFill(cln_fadd, 0, 4, false, 0, 1);
 }
 
 }  // namespace radvet

@@ -254,6 +254,9 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   for (int pass = 0; pass < 2; ++pass) {
     const bool inw = (pass == 0);
     if (imir && !inw) {ScInnerMirror();}
+#if !VET_VGD_SWEEP_SLAB
+    if (blx_ && !inw) {BookX1Mid();}   // (ray_book_lite: the inward pass's faces)
+#endif
     auto isc_ = vgd_isc;
     const ScOvK ovk_ = ovt_ ? vgd_ov->Get(pass) : ScOvK{};
     const bool fsw_ = ovt_ && vgd_ov->sw;   // (surface moments: FootSurf, mixed rows)

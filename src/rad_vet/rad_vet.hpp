@@ -551,7 +551,11 @@ class RadiationVet {
   void BookX1Zero();
   void BookX1Shell(const int i, const int l, const int lv, const bool inw,
                    const bool cur = true);
+  void BookX1Mid();
   void BookX1Finish();
+  const SolveArgs *vgd_bxpx = nullptr;   // (BookX1Zero: the face vectors' args, slot 6)
+  Real vgd_bxaf = 1.0;                    // (axisymmetric face scale, rflux's)
+  bool vgd_bxax = false;
   DvceArray4D<Real> vgd_bxr;   // (2 nmb, n, nx3, nx2): per shell, light at the x1
                                // crossing less the upwind centre's
   bool vgd_bx_open = false;    // (cln_fadd holds a sweep's sums not yet finished)
@@ -880,10 +884,10 @@ class RadiationVet {
   int cln_fvn = 0;              // their number
   DvceArray5D<Real> cln_fh;     // the sc rays' face half-range sums (FaceHalf)
   DvceArray5D<Real> cln_gdgl;   // their ghost layers (RayFaceSums, scratch)
-  // RayFaceSums' additive face terms (ray_book_lite): (m, 12, k, j, i), slots 0-3 the low
-  // x1 face (in the r face fluxes' units: the face's sums, not per area), 4-7 low x2,
-  // 8-11 low x3 (per unit area, as CLN_F2..), each E and 3 momentum in the face basis;
-  // added once to the finished sums; unallocated: none (today's bits)
+  // RayFaceSums' additive face terms (ray_book_lite): (m, 4 or 12, k, j, i), slots 0-3 the
+  // low x1 face (in the r face fluxes' units: the face's sums, not per area), with 12
+  // also 4-7 low x2, 8-11 low x3 (per unit area, as CLN_F2..), each E and 3 momentum in
+  // the face basis; added once to the finished sums; unallocated: none (today's bits)
   DvceArray5D<Real> cln_fadd;
   DvceArray5D<Real> cln_v;      // closure fill, bracket, E < 0 flags (m,3,k,j,i)
   DvceArray5D<Real> cln_vf;     // cubed sphere: the F solve's cells, faces (m,18,k,j,i)
