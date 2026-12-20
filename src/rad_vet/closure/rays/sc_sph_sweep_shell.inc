@@ -328,14 +328,21 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
 #if defined(KOKKOS_ENABLE_CUDA)
       // launch-bounds variants of the CUDA gx-false kernel (VET_VGD_CUDA_LB; 0 = the
       // ScShellPol launch): register allocation and block size only (same bits)
-      switch (VET_VGD_CUDA_LB) {
-        case 1: VET_VGD_GF(ScLbPol<128, 4>(vgd_cur, c0, c1)); break;
-        case 2: VET_VGD_GF(ScLbPol<128, 5>(vgd_cur, c0, c1)); break;
-        case 3: VET_VGD_GF(ScLbPol<128, 6>(vgd_cur, c0, c1)); break;
-        case 4: VET_VGD_GF(ScLbPol<256, 2>(vgd_cur, c0, c1)); break;
-        case 5: VET_VGD_GF(ScLbPol<256, 3>(vgd_cur, c0, c1)); break;
-        default: VET_VGD_GF(ScShellPol(vgd_cur, c0, c1)); break;
-      }
+      // (chosen by the preprocessor: a switch on the constant compiled all six variants,
+      // twelve copies of the shell kernel, ~6x the TU's device compile; same kernel)
+#if VET_VGD_CUDA_LB == 1
+      VET_VGD_GF(ScLbPol<128, 4>(vgd_cur, c0, c1));
+#elif VET_VGD_CUDA_LB == 2
+      VET_VGD_GF(ScLbPol<128, 5>(vgd_cur, c0, c1));
+#elif VET_VGD_CUDA_LB == 3
+      VET_VGD_GF(ScLbPol<128, 6>(vgd_cur, c0, c1));
+#elif VET_VGD_CUDA_LB == 4
+      VET_VGD_GF(ScLbPol<256, 2>(vgd_cur, c0, c1));
+#elif VET_VGD_CUDA_LB == 5
+      VET_VGD_GF(ScLbPol<256, 3>(vgd_cur, c0, c1));
+#else
+      VET_VGD_GF(ScShellPol(vgd_cur, c0, c1));
+#endif
 #else
       VET_VGD_GF(ScShellPol(vgd_cur, c0, c1));
 #endif

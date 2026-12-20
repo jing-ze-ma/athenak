@@ -219,6 +219,10 @@ def run(exe, rundir, args, ranks=1, threads=1, mpirun='mpirun', timeout=3600,
         except subprocess.TimeoutExpired:
             rc = 'timeout'
     txt = open(os.path.join(rundir, 'run.log'), errors='replace').read()
+    if os.environ.get('VETT_RUNLOG'):   # (slurm_suite.py: the cores a test keeps busy)
+        with open(os.environ['VETT_RUNLOG'], 'a') as f:
+            f.write('%.1f %.1f %d %d %s %s\n' % (t0, time.time(), ranks, threads, rc,
+                                                 rundir))
     return rc, time.time() - t0, txt
 
 

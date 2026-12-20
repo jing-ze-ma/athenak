@@ -237,6 +237,7 @@ target_include_directories(athena PUBLIC
 )
 
 configure_file(config.hpp.in config.hpp)
+configure_file(problem_config.hpp.in problem_config.hpp)
 
 install( TARGETS athena DESTINATION bin )
 

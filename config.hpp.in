@@ -6,9 +6,9 @@
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
 
-// problem generator (string)
-#define PROBLEM_GENERATOR "@PROBLEM@"
-#define USER_PROBLEM_ENABLED @USER_PROBLEM_ENABLED@
+// (the problem generator: problem_config.hpp, included only by pgen.cpp and show_config.cpp,
+// so that config.hpp, which every TU includes, is the same for every PROBLEM and builds of
+// two PROBLEMs share every other object in ccache)
 
 #define TWO_PUNCTURES @TWO_PUNCTURES@
 

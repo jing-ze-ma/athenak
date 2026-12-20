@@ -19,6 +19,7 @@
 #include <vector>
 
 #include "athena.hpp"
+#include "problem_config.hpp"
 #include "geodesic-grid/geodesic_grid.hpp"
 #include "globals.hpp"
 #include "parameter_input.hpp"
