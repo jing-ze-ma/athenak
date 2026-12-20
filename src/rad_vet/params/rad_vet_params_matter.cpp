@@ -289,8 +289,10 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
     force_ref = VET_FREF_WB_ARAD;
     fref_lvl = true;
     const auto &ms = pmy_pack->pmesh->mesh_indcs;
+    // (a radial x1, spherical polar or the cubed sphere: one bin per shell; else half)
     fref_lvl_nb = pin->GetOrAddInteger("rad_vet", "wb_level_nbin",
-        (pmy_pack->pmesh->use_spherical_polar || ms.nx1 < 2) ? ms.nx1 : ms.nx1/2);
+        (pmy_pack->pmesh->use_spherical_polar || pmy_pack->pmesh->use_cubed_sphere ||
+         ms.nx1 < 2) ? ms.nx1 : ms.nx1/2);
   } else {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
       << std::endl << "<rad_vet>/force_reference = '" << fr << "' is not a valid choice "
