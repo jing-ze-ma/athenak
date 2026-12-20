@@ -14,7 +14,7 @@
       // line, and through a kernel argument's address the whole functor went to the stack)
       auto VET_VGDCS_SHELL_NAME = KOKKOS_LAMBDA(const int m, const int k, const int j,
                                                const int d, const bool cnt, const int i,
-                                               const int l) {
+                                               const int l, const int wke_) {
 #else
       auto VET_VGDCS_SHELL_NAME = KOKKOS_LAMBDA(const int m, const int k, const int j,
                                                const int d, const bool cnt) {
@@ -291,8 +291,8 @@
             // (ray_jiang_lean_walk_sel: the walk only where the reader's own chi or S
             // differs from a foot corner's by more than the corner rule's ratio, as
             // vet_foot_shell's)
-            int wkr = wk_;
-            if (wks_ && wk_ >= 2) {
+            int wkr = wke_;   // (sp's edge rule per shell, ScCsSweep)
+            if (wks_ && wkr >= 2) {
               const Real l0 = fC(0, k, j, i), l1 = fC(1, k, j, i);
               Real dm = 0.0;
               for (int e = 0; e < st.n; ++e) {

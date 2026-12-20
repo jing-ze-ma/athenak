@@ -26,6 +26,7 @@
 #include "rad_vet/closure/rays/sc_ray.hpp"
 #include "rad_vet/closure/rays/sc_halo.hpp"
 #include "rad_vet/closure/rays/sc_overlap.hpp"
+#include "rad_vet/closure/rays/sc_edge.hpp"
 #include "rad_vet/closure/rays/sc_jlx.hpp"
 
 namespace radvet {
@@ -359,40 +360,16 @@ void RadiationVet::ScOvGeo() {
   T.held[0] = T.held[1] = -1;
   auto cs_ = vgd_cs;
   const bool dop = ScDop();
-  // (several levels: the band is filled to the levels' deepest read only, ScSource)
-  int ws = wb;
-  // (as ScBuild's ScHaloCs: the swept levels' deepest read only; deeper band cells, and an
-  // unswept level's, are not filled and must not raise the flag: bsg's layers flagged
-  // every block-shell, RJWD1)
-  if (x1g == 1 && static_cast<int>(vgd_wlv.size()) == vgd_nb1 && !vgd_thmir && !vgd_thvac) {
-    ws = 0;
-    for (int lv = 0; lv < vgd_nb1; ++lv) {
-      if (vgd_lcl[lv] < indcs.nx1) {ws = std::max(ws, vgd_wlv[lv]);}
-    }
-    ws = std::max(1, std::min(ws, wb));
-  }
+  // (several levels: the band is filled to the swept levels' deepest read only, as
+  // ScBuild's; deeper band cells, and an unswept level's, are not filled and must not
+  // raise the flag: bsg's layers flagged every block-shell, RJWD1) -- the one rule of
+  // every geometry, rays/sc_edge.hpp
+  const int ws = ScBandFillDepth(wb, vgd_nb1, vgd_wlv, vgd_lcl, indcs.nx1,
+                                 vgd_thmir || vgd_thvac);
   // (a stencil with max/min chi > kVetCornerRatio)
   DvceArray2D<int> ed("vet_foot_edge", nmb, n1 + 2*indcs.ng);
-  par_for("vet_foot_edge", vgd_cur, 0, nmb - 1, wb - ws, wb + nx3 + ws - 2, wb - ws,
-          wb + nx2 + ws - 2, is - x1g, indcs.ie + x1g,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int q) {
-    const Real a = cs_(m,0,k,j,q), b = cs_(m,0,k,j+1,q), c = cs_(m,0,k+1,j,q);
-    const Real d = cs_(m,0,k+1,j+1,q);
-    // (a moving gas: ScLab's ln Gamma widens the spread by at most 2 atanh|beta|)
-    Real bm = 0.0;
-    for (int e = 0; dop && e < 4; ++e) {
-      const int kk = k + e/2, jj = j + e%2;
-      bm = fmax(bm, sqrt(SQR(cs_(m,2,kk,jj,q)) + SQR(cs_(m,3,kk,jj,q)) +
-                         SQR(cs_(m,4,kk,jj,q))));
-    }
-    // (atanh(0) = 0 exactly: skipped without the beta slots; a flag already set is not
-    // written again, so the threads of one shell do not fight over its cache line)
-    if (!(fmax(fmax(a, b), fmax(c, d)) - fmin(fmin(a, b), fmin(c, d)) <
-          (1.0 - 1.0e-9)*log(kVetCornerRatio) - (dop ? 2.0*atanh(bm) : 0.0)) &&
-        ed(m,q) == 0) {
-      ed(m,q) = 1;
-    }
-  });
+  ScEdgeScan(vgd_cur, cs_, dop, nmb, wb, ws, nx2, nx3, is - x1g, indcs.ie + x1g, ed,
+             ScEdgeAll{});
   if (!T.made) {RV_REALLOC(T.edge, nmb, n1 + 2*indcs.ng);}
   Kokkos::deep_copy(vgd_cur, T.edge, ed);
   vgd_cur.fence();

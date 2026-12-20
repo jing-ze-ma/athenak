@@ -44,6 +44,7 @@
 #include "rad_vet/closure/rays/sc_jlx_map.hpp"
 #include "rad_vet/closure/rays/sc_ja_mu.hpp"
 #include "rad_vet/closure/rays/sc_jlx_kern.hpp"
+#include "rad_vet/closure/rays/sc_edge.hpp"
 #include "rad_vet/closure/rays/sc_loc_frame.hpp"
 
 #if MPI_PARALLEL_ENABLED
@@ -94,6 +95,25 @@ void RadiationVet::ScCsSweep() {
   // (today's kernel: the walk flag a bool, so ScSegFinish's wk >= 2 code is not in it)
   const bool wkb_ = cln_walk;
   const int wk0_ = cln_walk ? 1 : 0;
+  // (ray_jiang_lean_walk: the walk only in shells next to a material edge, sp's rule and
+  // code (rays/sc_edge.hpp, as ScOvGeo / vet_foot_shell): the flags per (block, shell)
+  // once per sweep, of the whole band (ScCsSource fills all of it) and the x1 ghost
+  // shells; a shell walks when a block of its level has an edge there or upwind)
+  DvceArray2D<int>::HostMirror edh;
+  if (jlx && wk_ >= 2) {
+    const int x1g = (vgd_nb1 > 1) ? 1 : 0;
+    DvceArray2D<int> ed("vet_foot_edge", nmb1 + 1, n1 + 2*indcs.ng);
+    ScEdgeScan(DevExeSpace(), vgd_cs, ScDop(), nmb1 + 1, wb, wb, indcs.nx2, indcs.nx3,
+               is - x1g, ie + x1g, ed, ScEdgeCs<decltype(cr_)>{cr_});
+    edh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), ed);
+  }
+  auto edge_at = [&](const int lv, const int i, const int iu) {
+    bool e = false;
+    for (int m = 0; m <= nmb1; ++m) {
+      e = e || (vgd_x1lv[m] == lv && (edh(m,iu) != 0 || edh(m,i) != 0));
+    }
+    return e;
+  };
   const ScTdK tdk_ = ScTd();   // (the TD rays: the point step, q = 0 steady)
   auto dir_ = vgd_dir;
   auto cnt_ = vray_cnt;
@@ -323,6 +343,10 @@ void RadiationVet::ScCsSweep() {
       // flat (m, k, j, d) range, d fastest; with the fused twin one thread computes the
       // geometry once and the values of both fields
       const int nkk = ke - ks + 1, njj = je - js + 1;
+      // (the walk of this shell: sp's edge rule; else today's cln_walk)
+      const int wke_ = (jlx && wk_ >= 2) ?
+                       (edge_at(lv, i, inw ? std::min(i + 1, ie + 1) : std::max(i - 1, is - 1))
+                        ? wk_ : wk0_) : wk_;
       const int nper = nlist[pass][lv];
       const int lo = nlo[pass][lv];
       // shell body for one (cell, direction): run over the pass's list and (early send)
@@ -431,7 +455,7 @@ void RadiationVet::ScCsSweep() {
         // (ray_jiang_lean_lb 0, bit 4: without today's register cap; else today's)
         if (jx_.lk) {
           const auto *pj_ = pjl_;
-          VET_VGDCS_LJ_LAUNCH("vet_vgdcs_shell_ljl", (*pj_)(m, k, j, d, true, i, l))
+          VET_VGDCS_LJ_LAUNCH("vet_vgdcs_shell_ljl", (*pj_)(m, k, j, d, true, i, l, wke_))
         } else {
           VET_VGDCS_LJ_LAUNCH("vet_vgdcs_shell_lj", shellj_(m, k, j, d, true))
         }
