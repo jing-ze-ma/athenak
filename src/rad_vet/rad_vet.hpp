@@ -375,7 +375,7 @@ class RadiationVet {
   Real MlatMomentum(const DvceArray5D<Real> &old);
   void MlatSlopes(const DvceArray5D<Real> &k);
   DvceArray5D<Real> t2hs;
-  // closure_one = late: K2 (t2k2, t2pf2) and U* live only while the spare moment set's
+  // the one build: K2 (t2k2, t2pf2) and U* live only while the spare moment set's
   // buffer holds nothing (a step's start .. its stage-2 sweep): there if they fit
   bool cln_hsmo = false;   // (t2hs there: ClosureExtrap must shift the sets)
   void StageScratch(const bool hs);   // hs: t2hs, before stage 1; else K2, in it
@@ -1928,22 +1928,10 @@ class RadiationVet {
   // order); its I^{n+1} kept in vgd_tdp until HrTdAccept takes it; vgd_td2st: its (t, dt)
   Real vgd_td2st[2] = {-1.0, -1.0};
   bool HrTdStage2Ok() const;
-  // closure_builds = 1 (default): one ray build per step,
-  // closure_one = late (below) by default. closure_one = early: stage 2 takes
-  // the line through the last two stage-1 sets (ClosureExtrap), I^{n+1} the line through
-  // the last two stage-1 sweeps Y1 per ray, clipped at 0 (HrTdOneAccept), not a sweep;
-  // two builds while that history is missing. vgd_y1c: this step's Y1, stamped vgd_y1st
-  // (t, dt); vgd_y1o: the last accepted step's, at time vgd_y1t (valid: vgd_y1ok)
-  static constexpr int cln_builds = 1;   // (one ray build per step)
-  RayArr5D vgd_y1c, vgd_y1o;
-  Real vgd_y1st[2] = {-1.0, -1.0};
-  Real vgd_y1t = -1.0;
-  bool vgd_y1ok = false;
-  bool HrTdOneReady() const;
+  // one ray build per step:
   // the one build is stage 2's sweep, the rays BDF2 from I^n, I^{n-1} (vgd_tdo, at
   // vgd_tdot; HrTdBdfVec) with stage 2's source; stage 1 takes ClosureExtrap's line
   // through the last two t^{n+1} sets (cln_used1)
-  static constexpr bool cln_late = true, cln_ldiag = false;
   bool cln_used1 = false, vgd_tdook = false;
   // vgd_tdoa: the set of I^{n-1} (a rotating set: the one build needs I^n, I^{n-1} on
   // the current set, so the switch step and the next take two builds)
@@ -1971,8 +1959,6 @@ class RadiationVet {
   bool HrTdLate2() const;
   void HrTdBdfVec();
   void HrTdLatePrep();
-  void HrTdOneAccept();
-  void HrTdOneShift();
   // the sweeps' time-dependent point step (sp, slab and cs sweeps); I^n of another set
   // (vgd_tda, a rotation block's switch) is read remapped onto the swept set (vgd_tdx,
   // HrTdRemap); q = 0 (steady) only without I^n; q < 0: I^n itself
@@ -2025,22 +2011,22 @@ class RadiationVet {
   bool vgd_tds1 = false;  // a stage-1 build: HrTdKeep makes the stage vector
   void HrTdKeep();
   void HrTdStage1Vec();
-  // restart channels: I^n, (closure_one = late: I^{n-1} and its time, HrTdRst), iw's
+  // restart channels: I^n, (the one build: I^{n-1} and its time, HrTdRst), iw's
   // E^n, vgd_tda
-  // (closure_one = late: I^{n-1}, its time and, with a rotating set, its set vgd_tdoa)
+  // (the one build: I^{n-1}, its time and, with a rotating set, its set vgd_tdoa)
   int HrTdNch() const {
-    return vgd_n + 2 + (cln_late ? vgd_n + 1 + (ScRotOn() ? 1 : 0) : 0);
+    return 2*vgd_n + 3 + (ScRotOn() ? 1 : 0);
   }
-  // HrTdOff: where a restart's I^n starts (0), -1: not this run's layout (closure_one =
-  // late also reads a file without I^{n-1}, vgd_n + 2 channels, and one with or without
-  // the set of I^{n-1}, HrTdFileOld)
+  // HrTdOff: where a restart's I^n starts (0), -1: not this run's layout (also a file
+  // without I^{n-1}, vgd_n + 2 channels, and one with or without the set of I^{n-1},
+  // HrTdFileOld)
   int HrTdOff() const {
     if (vgd_tdrh.extent_int(1) == HrTdNch()) return 0;
-    return (cln_late && (vgd_tdrh.extent_int(1) == vgd_n + 2 || HrTdFileOld())) ? 0 : -1;
+    return (vgd_tdrh.extent_int(1) == vgd_n + 2 || HrTdFileOld()) ? 0 : -1;
   }
   bool HrTdFileOld() const {
     const int e = vgd_tdrh.extent_int(1);
-    return cln_late && (e == 2*vgd_n + 3 || e == 2*vgd_n + 4);
+    return e == 2*vgd_n + 3 || e == 2*vgd_n + 4;
   }
   ScIView HrTdVi();
   DvceArray1D<int> vgd_tdwi;   // band ring: vgd_i's compact slabs, wi 0

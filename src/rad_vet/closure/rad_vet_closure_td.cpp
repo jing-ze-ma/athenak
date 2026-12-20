@@ -121,7 +121,7 @@ void RadiationVet::HrTdInit() {
   if (rf) {   // I^n's set and iw's E^n, the last two channels
     vgd_tda = vgd_tdrh(0, vgd_tdrh.extent_int(1) - 1, ks, js, id.is);
   }
-  // closure_one = late: the file's BDF2 history I^{n-1} and its time (HrTdRst)
+  // the one build: the file's BDF2 history I^{n-1} and its time (HrTdRst)
   vgd_tdook = false;
   vgd_tdoa = -1.0e300;   // (a file without the set of I^{n-1}: a rotating set sweeps)
   if (rf && HrTdFileOld()) {
@@ -212,11 +212,9 @@ void RadiationVet::HrTdAccept() {
   const bool s2 = sd && vgd_tds2;
   // stage 2 swept the rays (HrTdStage2Ok): its I^{n+1}, in vgd_tdp, is the step's
   const bool done = s2 && vgd_td2st[0] == pm->time && vgd_td2st[1] == pm->dt;
-  // closure_builds = 1: I^{n+1} from the stage-1 history, no sweep
-  const bool one = s2 && !done && HrTdOneReady();
   vgd_td2st[0] = vgd_td2st[1] = -1.0;
   vgd_tdq = 1.0/(c_light*pm->dt*(s2 ? imex_sdirk2::Gamma() : 1.0));
-  if (cln_feedback && vray_ready && !done && !one) {   // (step end)
+  if (cln_feedback && vray_ready && !done) {   // (step end)
     VetRayBeta();
     vray_bft = -1.0;
   }
@@ -224,25 +222,20 @@ void RadiationVet::HrTdAccept() {
     std::swap(vgd_tds, vgd_tdp);
     std::swap(vgd_tda, vgd_tdpa);
   }
-  // closure_one = late: I^n (vgd_tdp after a stage-2 sweep) is the next BDF2 history
-  if (cln_late) {
-    HrTdOldSync();
-    vgd_tdook = done;
-    if (done) {
-      std::swap(vgd_tdp, vgd_tdo);
-      vgd_tdot = pm->time;
-      vgd_tdoa = vgd_tdpa;   // (the set of I^n, swapped above)
-    }
-    vgd_tdohv = false;   // (the host copy is no longer I^{n-1})
+  // I^n (vgd_tdp after a stage-2 sweep) is the next BDF2 history
+  HrTdOldSync();
+  vgd_tdook = done;
+  if (done) {
+    std::swap(vgd_tdp, vgd_tdo);
+    vgd_tdot = pm->time;
+    vgd_tdoa = vgd_tdpa;   // (the set of I^n, swapped above)
   }
+  vgd_tdohv = false;   // (the host copy is no longer I^{n-1})
   vgd_tdx = RayArr5D();   // (a switch's remap: I^n is the new set's now)
   // SDIRK2 rays: vgd_tdp is dead here (HrTdStage1Vec makes it again), so the dump and
   // the builds hold one array
   vgd_tdp = RayArr5D();
   if (done) {
-    cln_havec = false;
-  } else if (one) {
-    HrTdOneAccept();
     cln_havec = false;
   } else if (sd) {
     vgd_tdnm = true;   // the next stage closure rewrites cln_s (ClosureExtrap)
@@ -254,15 +247,14 @@ void RadiationVet::HrTdAccept() {
     CellsWithoutRays();
   }
   if (cln_raybad) RadVetFatal("the rays of an accepted step are not finite");
-  HrTdOneShift();
   vgd_tdq = 0.0;
   vgd_tdst[0] = vgd_tdst[1] = -1.0;
   vgd_tds2ok = false;
   vgd_tdrcyc = -1;
   vgd_tdrtop = DvceArray5D<Real>();
   DbgSums("acc");   // (dbg_rst_sums)
-  // closure_one = late: the new I^{n-1}'s host copy for a redo, overlapped with stage 1
-  if (vgd_tdoh_on && cln_late && vgd_tdook && vgd_tdo.is_allocated()) HrTdOldPut(true);
+  // the new I^{n-1}'s host copy for a redo, overlapped with stage 1
+  if (vgd_tdoh_on && vgd_tdook && vgd_tdo.is_allocated()) HrTdOldPut(true);
   if (vgd_tds2 && cln_verbose > 1) {
     Real nl = 0.0;
     Kokkos::deep_copy(nl, Kokkos::subview(vgd_tdl, 0));
@@ -285,30 +277,12 @@ void RadiationVet::HrTdAccept() {
 bool RadiationVet::HrTdStage2Ok() const {
   const Mesh *pm = pmy_pack->pmesh;
   return vgd_tds2 && vgd_tdp.is_allocated() && vgd_tdst[0] == pm->time &&
-         vgd_tdst[1] == pm->dt && !HrTdOneReady();
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn bool RadiationVet::HrTdOneReady
-//! \brief closure_builds = 1: this step needs no second build. Its stage-1 sweep Y1 is
-//! kept (vgd_y1c, stamp), the last accepted step's (vgd_y1o) is valid and earlier, the
-//! stage-2 closure is ClosureExtrap's line through two stage-1 sets (its usec), no
-//! rotating set (the history would straddle a switch), and the set of I^n is the current
-//! one
-
-bool RadiationVet::HrTdOneReady() const {
-  const Mesh *pm = pmy_pack->pmesh;
-  const Real time = pm->time;
-  return cln_builds == 1 && !cln_late && !ScRotOn() && vgd_tds2 && vgd_y1ok &&
-         vgd_y1st[0] == time && vgd_y1st[1] == pm->dt && vgd_y1t < time &&
-         vgd_alpha == vgd_tda && cln_have_c && !cln_cand_be && cln_have_n &&
-         cln_tn < time && cln_tm > cln_tn && vgd_y1c.is_allocated() &&
-         vgd_y1o.is_allocated();
+         vgd_tdst[1] == pm->dt;
 }
 
 //----------------------------------------------------------------------------------------
 //! \fn bool RadiationVet::HrTdLateReady
-//! \brief closure_one = late, stage 1: no sweep. Its closure is ClosureExtrap's line
+//! \brief the one build, stage 1: no sweep. Its closure is ClosureExtrap's line
 //! through two t^{n+1} sets (cln_used1), the BDF2 history I^{n-1} is valid and earlier,
 //! and I^n and I^{n-1} are on the current set. A rotating set: the step that produced
 //! I^{n-1} made the older of the two sets too, so on the switch step and the next, whose
@@ -327,20 +301,20 @@ bool RadiationVet::HrTdLateReady() const {
     }
     rok = (vgd_tda == key && vgd_tdoa == key);
   }
-  return cln_late && rok && vgd_tds2 && cln_used1 && vgd_tdook &&
+  return rok && vgd_tds2 && cln_used1 && vgd_tdook &&
          vgd_tdot < pm->time && vgd_alpha == vgd_tda && HrTdOldHave() &&
          vgd_tds.is_allocated();
 }
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrTdLatePrep
-//! \brief closure_one = late, a restart's first stage 1 with a file that holds I^n and
+//! \brief the one build, a restart's first stage 1 with a file that holds I^n and
 //! I^{n-1}: the rays' layout, tables and cut, and I^n, I^{n-1} from the file without a
 //! sweep (as ScBuild's start and ScSweepPost's HrTdInit), so the step takes the one
 //! build as the straight run does
 
 void RadiationVet::HrTdLatePrep() {
-  if (!cln_late || vgd_tds.is_allocated()) return;
+  if (vgd_tds.is_allocated()) return;
   const int o = HrTdOff();
   if (vgd_tdrh.extent_int(0) != pmy_pack->nmb_thispack || o < 0 || !HrTdFileOld()) {
     return;
@@ -365,20 +339,20 @@ void RadiationVet::HrTdLatePrep() {
 
 //----------------------------------------------------------------------------------------
 //! \fn bool RadiationVet::HrTdLate2
-//! \brief closure_one = late, stage 2: stage 1 did not sweep (no stage-1 stamp of this
+//! \brief the one build, stage 2: stage 1 did not sweep (no stage-1 stamp of this
 //! step), so stage 2's sweep is the rays' BDF2 step; so is a repeated one (the stage-2
 //! stamp), again from I^n, I^{n-1} (as a stage sweep it would run on from I^{n+1})
 
 bool RadiationVet::HrTdLate2() const {
   const Mesh *pm = pmy_pack->pmesh;
   return HrTdLateReady() &&
-         (cln_ldiag || !(vgd_tdst[0] == pm->time && vgd_tdst[1] == pm->dt) ||
+         (!(vgd_tdst[0] == pm->time && vgd_tdst[1] == pm->dt) ||
           (vgd_td2st[0] == pm->time && vgd_td2st[1] == pm->dt));
 }
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrTdBdfVec
-//! \brief closure_one = late: the BDF2 step as one sweep, I^{n+1} - dt/a0 R(I^{n+1}) = V,
+//! \brief the one build: the BDF2 step as one sweep, I^{n+1} - dt/a0 R(I^{n+1}) = V,
 //! w = dt/dt_{n-1}, a0 = (1 + 2w)/(1 + w), V = ((1 + w) I^n - w^2/(1 + w) I^{n-1})/a0
 //! in vgd_tdp (clipped at 0, counted; -1 where I^n is), q = a0/(c dt); stamps the step
 
@@ -439,7 +413,7 @@ void RadiationVet::HrTdBdfVec() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrTdOldDev
-//! \brief closure_one = late: I^{n-1} back on the device from its pinned host copy (a
+//! \brief the one build: I^{n-1} back on the device from its pinned host copy (a
 //! redo's HrTdBdfVec, a re-make, a dump), in ts's layout; the copy stays valid
 
 void RadiationVet::HrTdOldDev() {
@@ -482,52 +456,6 @@ void RadiationVet::HrTdOldPut(const bool async) {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::HrTdOneAccept
-//! \brief closure_builds = 1: I^{n+1} on the line through the last two stage-1 sweeps,
-//! I = Y1 + w (Y1 - Y1o), w = (t^{n+1} - t1)/(t1 - t1o), t1 = t^n + g dt, per ray and
-//! cell, clipped at 0; below the ray cut -1 (as HrTdCopy); a point without Y1o holds Y1
-
-void RadiationVet::HrTdOneAccept() {
-  Mesh *pm = pmy_pack->pmesh;
-  const Real t1 = pm->time + imex_sdirk2::Gamma()*pm->dt;
-  const Real w = (pm->time + pm->dt - t1)/(t1 - vgd_y1t);
-  auto ts = vgd_tds;
-  auto yc = vgd_y1c;
-  auto yo = vgd_y1o;
-  auto tm = vgd_tdm;
-  par_for("vet_hr_one", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0,
-          ts.extent_int(1) - 1, 0, ts.extent_int(2) - 1, 0, ts.extent_int(3) - 1, 0,
-          ts.extent_int(4) - 1,
-  KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
-    const int s = tm(m);
-    if (s < 0) return;
-    const Real c = yc(s,i,j,k,d), o = yo(s,i,j,k,d);
-    if (c < 0.0) {ts(s,i,j,k,d) = -1.0; return;}
-    const Real v = (o < 0.0) ? c : c + w*(c - o);
-    ts(s,i,j,k,d) = (v > 0.0) ? v : 0.0;
-  });
-  vgd_tda = vgd_alpha;
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::HrTdOneShift
-//! \brief closure_builds = 1, an accepted step: its Y1 becomes the history (at t^n + g
-//! dt), or the history is dropped (no Y1 of this step)
-
-void RadiationVet::HrTdOneShift() {
-  Mesh *pm = pmy_pack->pmesh;
-  if (cln_builds != 1) return;
-  if (vgd_y1st[0] == pm->time && vgd_y1st[1] == pm->dt && vgd_y1c.is_allocated()) {
-    std::swap(vgd_y1c, vgd_y1o);
-    vgd_y1t = pm->time + imex_sdirk2::Gamma()*pm->dt;
-    vgd_y1ok = true;
-  } else {
-    vgd_y1ok = false;
-  }
-  vgd_y1st[0] = vgd_y1st[1] = -1.0;
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrTdKeep
 //! \brief after the sweep of I^n's set: a fresh run's static sweep is I^0, a stage-1
 //! sweep leaves the stage vector, an accepted step's sweep (q > 0) is I^{n+1}.
@@ -560,31 +488,6 @@ void RadiationVet::HrTdStage1Vec() {
   vgd_tdst[1] = pm->dt;
   vgd_tds2ok = false;
   if (!vgd_tds2) return;
-  if (cln_builds == 1 && !cln_late) {   // this step's Y1 (HrTdOneAccept), -1 below cut
-    if (!vgd_y1c.is_allocated()) {
-      vgd_y1c = RayArr5D(Kokkos::view_alloc("vet_hr_y1c",
-                                                     Kokkos::WithoutInitializing),
-                                  vgd_tds.layout());
-      vgd_y1o = RayArr5D(Kokkos::view_alloc("vet_hr_y1o",
-                                                     Kokkos::WithoutInitializing),
-                                  vgd_tds.layout());
-    }
-    auto &id1 = pm->mb_indcs;
-    auto y1 = vgd_y1c;
-    auto tm1 = vgd_tdm;
-    auto vi1 = HrTdVi();
-    auto xf1 = vgd_x1f;
-    const int tc = vray_icut, n1 = id1.nx1, b0 = vgd_tdb0, is = id1.is, w = vgd_w;
-    par_for("vet_hr_y1", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0,
-            y1.extent_int(1) - 1, 0, id1.nx2 - 1, 0, id1.nx3 - 1, 0, vgd_n - 1,
-    KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int d) {
-      if (tm1(m) < 0) return;
-      y1(tm1(m),i,j,k,d) = ((xf1(m) >> 3)*n1 + b0 + i >= tc) ?
-                           vi1(m,d,k+w,j+w,is+b0+i) : -1.0;
-    });
-    vgd_y1st[0] = pm->time;
-    vgd_y1st[1] = pm->dt;
-  }
   vgd_tdpa = vgd_alpha;
   if (!vgd_tdp.is_allocated()) {   // written whole below
     vgd_tdp = RayArr5D(Kokkos::view_alloc("vet_hr_tds",
@@ -744,7 +647,7 @@ void RadiationVet::HrTdBase() {
   DvceArray1D<int> tm("vet_hr_tdm", nmb);
   Kokkos::deep_copy(tm, HostArray1D<int>(sl.data(), nmb));
   auto om = vgd_tdm;
-  // closure_one = late: the BDF2 history I^{n-1} (vgd_tdo) too, read in ts's layout by
+  // the one build: the BDF2 history I^{n-1} (vgd_tdo) too, read in ts's layout by
   // HrTdBdfVec (a dt_retry or stage-fallback redo after a re-make reads it again); held
   // on the host only (vgd_tdoh), it is re-made there and stays there
   // Each device array goes through pinned host memory, its old storage freed before the
@@ -811,8 +714,8 @@ void RadiationVet::HrTdRst(const int mb, const int c0, const int nc) {
   auto tm = vgd_tdm;
   const Real da = vgd_tda;
   auto iw_ = iw;
-  // closure_one = late: I^{n-1} (channels o + n ..) and its time (o + 2n; -1e300: none)
-  const bool lo = cln_late, lok = cln_late && vgd_tdook && HrTdOldHave();
+  // the one build: I^{n-1} (channels o + n ..) and its time (o + 2n; -1e300: none)
+  const bool lo = true, lok = vgd_tdook && HrTdOldHave();
   if (lok) HrTdOldDev();
   const int nm = 2*n;   // (no ring top-shell slots since ROTFIX2)
   const Real lt = lok ? vgd_tdot : -1.0e300, la = lok ? vgd_tdoa : -1.0e300;

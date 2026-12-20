@@ -41,7 +41,7 @@ namespace radvet {
 //! \brief the closure a stage solve starts with
 
 void RadiationVet::StageClosure() {
-  if (t2_solve == VET_T2S_STAGE1) HrTdLatePrep();   // (closure_one = late, restart)
+  if (t2_solve == VET_T2S_STAGE1) HrTdLatePrep();   // (the one build, restart)
   if (t2_solve == VET_T2S_STAGE1) DbgSums("s1");     // (dbg_rst_sums)
   // from the gas before the stage increments
   ClosureExtrap();
@@ -55,7 +55,7 @@ void RadiationVet::StageClosure() {
 //! \brief the stage closure from ray moments of converged solutions, extrapolated
 //! linearly in time (exact for S and inflow linear in t).
 //! sdirk2: stage 1 the line through the last two steps' stage-1 sets, stage 2 the line
-//! through the last and this step's (closure_one = late: stage 1's line to t^{n+1}): a
+//! through the last and this step's (the one build: stage 1's line to t^{n+1}): a
 //! time difference of two converged sets of one kind
 //! (not a backward-Euler set, not across a ring reset), reaching at most cln_reach set
 //! spacings ahead, else the latest set is held. The line's weight is halved until the
@@ -74,7 +74,7 @@ void RadiationVet::ClosureExtrap() {
   // restart or a ring jump
   const bool usec = t2_solve == VET_T2S_STAGE2 && cln_have_c && !cln_cand_be &&
                     cln_have_n && cln_tn < time && cln_tm > cln_tn;
-  // closure_one = late, stage 2: the line through the t^{n-1}, t^n sets to t^{n+1}, for
+  // the one build, stage 2: the line through the t^{n-1}, t^n sets to t^{n+1}, for
   // the solve before the sweep, whose E and F are the rays' source (stage 1's closure
   // would be (1 - g) dt too old: first order in thin moving gas)
   const bool use2 = t2_solve == VET_T2S_STAGE2 && !usec && HrTdLate2() &&
@@ -415,7 +415,7 @@ void RadiationVet::ClosureIterate() {
   // (HrTdKeep). Stage 2: the rays' stage 2 from that vector (in vgd_tds for the sweep,
   // HrTdKeep writes I^{n+1} there), kept in vgd_tdp for HrTdAccept
   // (only with this step's stage-1 vector: else the stage-1 path, I^n untouched)
-  // closure_one = late: stage 2's BDF2 sweep from I^n, I^{n-1} (HrTdBdfVec sets q)
+  // the one build: stage 2's BDF2 sweep from I^n, I^{n-1} (HrTdBdfVec sets q)
   const bool l2 = (t2_solve == VET_T2S_STAGE2) && HrTdLate2();
   const bool s2 = ((t2_solve == VET_T2S_STAGE2) && HrTdStage2Ok()) || l2;
   vgd_tdq = 1.0/(c_light*pmy_pack->pmesh->dt*imex_sdirk2::Gamma());
@@ -435,8 +435,8 @@ void RadiationVet::ClosureIterate() {
   }
   vgd_tds1 = false;
   vgd_tdq = 0.0;
-  // closure_one = late: the t^{n+1} set (stage 2's sweep) is the next line's
-  if (s2 && cln_late) {
+  // the t^{n+1} set (stage 2's sweep) is the next line's
+  if (s2) {
     RayMoments(cln_mc, false);
     cln_tm = pmy_pack->pmesh->time + pmy_pack->pmesh->dt;
     cln_have_c = true;
@@ -695,16 +695,8 @@ Real RadiationVet::CellsWithoutRays() {
 void RadiationVet::ClosureAfterSolve() {
   const Real time = pmy_pack->pmesh->time;
   const Real dt = pmy_pack->pmesh->dt;
-  if (t2_solve == VET_T2S_STAGE2) return;
-  if (t2_solve == VET_T2S_STAGE1) {
-    if (cln_late) return;   // (its sets are stage 2's, ClosureIterate)
-    RayMoments(cln_mc, false);
-    const imex_sdirk2::Tableau tb = imex_sdirk2::Make();
-    cln_tm = time + (tb.a21 + tb.g)*dt;
-    cln_have_c = true;
-    cln_cand_be = false;
-    return;
-  }
+  // (an sdirk2 stage's sets are stage 2's, ClosureIterate)
+  if (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2) return;
   RayMoments(cln_mc);
   cln_tm = time + dt;
   cln_have_c = true;

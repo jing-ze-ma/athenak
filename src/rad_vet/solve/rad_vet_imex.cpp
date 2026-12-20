@@ -136,12 +136,12 @@ bool RadiationVet::Time2Stage(Driver *pdrive, const int stage) {
 //! \fn void RadiationVet::StageScratch
 //! \brief K2 (t2k2, t2pf2; hs false: at stage 1 after ClosureExtrap, zeroed) or U* (t2hs;
 //! hs: before stage 1) over the spare moment set: cln_mc after ClosureExtrap's shift
-//! (no set in it: cln_have_c false), cln_mo before a shift that will come.  closure_one =
-//! late writes cln_mc only after stage 2's sweep, which follows the last read of K2
+//! (no set in it: cln_have_c false), cln_mo before a shift that will come.  The one
+//! build writes cln_mc only after stage 2's sweep, which follows the last read of K2
 //! (the first iterate).  Where they do not fit: their own allocations
 
 void RadiationVet::StageScratch(const bool hs) {
-  const bool ok = cln_late && cln_extrap && cln_init && !cln_insteady &&
+  const bool ok = cln_extrap && cln_init && !cln_insteady &&
                   (hs ? (cln_have_c && cln_tm <= pmy_pack->pmesh->time) : !cln_have_c);
   const HistArr5D &b = hs ? cln_mo : cln_mc;
   const size_t room = ok ? b.span()*sizeof(HistReal)/sizeof(Real) : 0;
