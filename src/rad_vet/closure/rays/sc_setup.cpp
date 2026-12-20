@@ -83,6 +83,12 @@ void ScMomentCheck(const std::vector<double> &d, double e[4]) {
 
 }  // namespace
 
+namespace radvet {
+// the restart file's rays' frame tag (pgen.cpp from the t2 header's bits 8, 16): -2 no
+// restart read, -1 a file without the tag, 0 global directions, 1 local (lean, ray_local)
+int g_rst_frame = -2;
+}  // namespace radvet
+
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScInit
 //! \brief direction table, intensity array, exchange object, wall maps (from VetRayInit)
@@ -379,6 +385,23 @@ void RadiationVet::ScInit() {
       vgd_jlx_mu &= ~4096;   // (as named false)
     } else if (!bad.empty()) {
       ScFatal("ray_jiang_lean needs" + bad);
+    }
+  }
+  // a restart's rays I^n in the other frame would be read as this one's: fatal (the sets
+  // differ, no exact conversion); a file without the tag only with ray_jiang_lean named
+  if (radvet::g_rst_frame != -2 && t2_nfv + t2_ntd > 0) {
+    const bool loc = vgd_jlx || vgd_loc;
+    if (radvet::g_rst_frame == -1 && (vgd_jlx_mu & 4096)) {
+      ScFatal("restart: the file's rays carry no frame tag (an older code) and "
+              "ray_jiang_lean is on by default: name rad_vet/ray_jiang_lean = false if the "
+              "file was written with today's rays, true if with ray_jiang_lean");
+    }
+    if (radvet::g_rst_frame >= 0 && (radvet::g_rst_frame == 1) != loc) {
+      ScFatal(std::string("restart: the file's rays are in the ") +
+              (radvet::g_rst_frame ? "local frame (ray_jiang_lean / ray_local)" :
+               "global frame (today's rays)") + ", this run's are not: set "
+              "rad_vet/ray_jiang_lean = " + (radvet::g_rst_frame ? "true" : "false") +
+              " (or start fresh)");
     }
   }
   if (vgd_jlx) {
