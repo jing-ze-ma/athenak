@@ -873,6 +873,24 @@ void RadiationVet::RayFaceSums() {
       if (px->cub && ((dir == 1) ? j == je : k == ke)) latf(m, k, j, i, dir, 1);
     });
   }
+  // (ray_book_lite: its additive face terms on the finished lateral sums, cln_fadd; a
+  // host-side test: nothing launched without them)
+  auto fadd_lat = [&]() {
+    if (cln_fadd.extent_int(0) <= nmb1) return;
+    auto fa = cln_fadd;
+    const bool cub = x.cub;
+    par_for("cln_gd_fadd", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      for (int c = 0; c < 4; ++c) {
+        cs(m,CLN_F2+c,k,j,i) += fa(m,4+c,k,j,i);
+        cs(m,CLN_F3+c,k,j,i) += fa(m,8+c,k,j,i);
+      }
+      // (cubed sphere: a MeshBlock's high faces in its last cells, CLN_FH)
+      if (cub && j == je) {for (int c = 0; c < 4; ++c) cs(m,CLN_FH+c,k,j,i) += fa(m,4+c,k,j+1,i);}
+      if (cub && k == ke) {for (int c = 0; c < 4; ++c) cs(m,CLN_FH+4+c,k,j,i) += fa(m,8+c,k+1,j,i);}
+    });
+  };
+  if (!fs) fadd_lat();
   if (!fs) GhostFill(cln_s, CLN_F2, 4);
   if (!fs) GhostFill(cln_s, CLN_F3, 4);
   // rr (spherical polar, Cartesian slab): r faces carry the rays' own upwind fluxes, not
@@ -1189,6 +1207,7 @@ void RadiationVet::RayFaceSums() {
         });
       }
     }
+    fadd_lat();
     GhostFill(cln_s, CLN_F2, 4);
     GhostFill(cln_s, CLN_F3, 4);
     par_for("cln_gd_rb", DevExeSpace(), 0, nmb1, i1, 1, ks, ke, js, je,
@@ -1204,6 +1223,14 @@ void RadiationVet::RayFaceSums() {
       Real q[4];
       rflux(m, k, j, i, q);
       for (int c = 0; c < 4; ++c) rf(m,c,k-ks,j-js,i-is) = q[c];
+    });
+  }
+  // (ray_book_lite: its additive x1 face terms on the finished r face fluxes, cln_fadd)
+  if (rf_on && cln_fadd.extent_int(0) > nmb1) {
+    auto fa = cln_fadd;
+    par_for("cln_gd_faddr", DevExeSpace(), 0, nmb1, ks, ke, js, je, is + i1, ie + 1,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      for (int c = 0; c < 4; ++c) rf(m,c,k-ks,j-js,i-is) += fa(m,c,k,j,i);
     });
   }
   // the lateral faces' part of cell (k,j,i): their sums into q
