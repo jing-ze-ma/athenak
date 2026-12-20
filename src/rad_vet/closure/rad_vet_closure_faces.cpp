@@ -103,11 +103,12 @@ struct RayCarry {
     const Real sf = VetSegFace(iu, t[u], t[o], hu, h0, 4);
     Real ex, w0, wu;
     VetSegW(hu, ex, w0, wu);
+    const Real exu = ex;   // (= exp(-hu): p's factor, not evaluated twice)
     tr = iu*ex;
     f = ScPos(tr + wu*t[u] + w0*sf);
     const Real q = h[u]/(h[0] + h[1])*((h0 > hu) ? hu/h0 : 1.0);
     VetSegW(h0, ex, w0, wu);
-    const Real p = q*exp(-hu)*ex;
+    const Real p = q*exu*ex;
     v = (1.0 - p*ex)*f + p*ScPos(io - wu*sf - w0*t[o]);
   }
   // ray_jiang_lean: the cells' beta in the face's basis e (rows), so that operator()

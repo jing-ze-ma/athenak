@@ -96,61 +96,43 @@ void VetLayReduce(const char *name, const int n, const int nkji, DvceArray1D<Rea
     using TP = Kokkos::TeamPolicy<DevExeSpace>;
     using Mem = Kokkos::View<Real*, ScratchMemSpace,
                              Kokkos::MemoryTraits<Kokkos::Unmanaged>>;
-    const size_t sb = Mem::shmem_size(VET_LB_NV*VET_DR_NT);
-    Kokkos::parallel_for("vet_lay_red2", TP(DevExeSpace(), nmb, Kokkos::AUTO)
+    // level 2: one team per (unit, value) of VET_DR_NT threads: thread t sums value c of
+    // slots t, t + VET_DR_NT, ... in the slot order, then the pairwise tree, each value's
+    // own (the values never mix: bitwise the one-team-per-unit form, which ran 2 slots
+    // per thread at the AUTO team size 128 with 5 values each: 32 serial load rounds)
+    const size_t sb = Mem::shmem_size(VET_DR_NT);
+    Kokkos::parallel_for("vet_lay_red2", TP(DevExeSpace(), nmb*VET_LB_NV, VET_DR_NT)
                          .set_scratch_size(0, Kokkos::PerTeam(sb)),
     KOKKOS_LAMBDA(const TP::member_type &tm) {
-      Mem sh(tm.team_scratch(0), VET_LB_NV*VET_DR_NT);
-      const int m = tm.league_rank();
+      Mem sh(tm.team_scratch(0), VET_DR_NT);
+      const int m = tm.league_rank()/VET_LB_NV, c = tm.league_rank() - m*VET_LB_NV;
+      const bool mxv = (c >= 3);   // (values 3, 4: maxima)
       Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, VET_DR_NT), [&](const int t) {
-        Real a0 = 0.0, a1 = 0.0, a2 = 0.0, a3 = 0.0, a4 = 0.0;
-        // (kU slots' values loaded at once, then added in the slot order: bitwise)
-        constexpr int kU = 8;
+        Real a = 0.0;
+        // (kU slots' values loaded at once, then taken in the slot order)
+        constexpr int kU = 16;
         int q = t;
         for (; q + (kU - 1)*VET_DR_NT < ns; q += kU*VET_DR_NT) {
-          Real p[kU][VET_LB_NV];
+          Real p[kU];
           for (int u = 0; u < kU; ++u) {
-            for (int c = 0; c < VET_LB_NV; ++c) {
-              p[u][c] = part(VET_LB_NV*(m*ns + q + u*VET_DR_NT) + c);
-            }
+            p[u] = part(VET_LB_NV*(m*ns + q + u*VET_DR_NT) + c);
           }
-          for (int u = 0; u < kU; ++u) {
-            a0 += p[u][0];
-            a1 += p[u][1];
-            a2 += p[u][2];
-            a3 = (p[u][3] > a3) ? p[u][3] : a3;
-            a4 = (p[u][4] > a4) ? p[u][4] : a4;
-          }
+          for (int u = 0; u < kU; ++u) {a = mxv ? ((p[u] > a) ? p[u] : a) : a + p[u];}
         }
         for (; q < ns; q += VET_DR_NT) {
-          const int b = VET_LB_NV*(m*ns + q);
-          a0 += part(b);
-          a1 += part(b + 1);
-          a2 += part(b + 2);
-          a3 = (part(b + 3) > a3) ? part(b + 3) : a3;
-          a4 = (part(b + 4) > a4) ? part(b + 4) : a4;
+          const Real p = part(VET_LB_NV*(m*ns + q) + c);
+          a = mxv ? ((p > a) ? p : a) : a + p;
         }
-        sh(VET_LB_NV*t) = a0;
-        sh(VET_LB_NV*t + 1) = a1;
-        sh(VET_LB_NV*t + 2) = a2;
-        sh(VET_LB_NV*t + 3) = a3;
-        sh(VET_LB_NV*t + 4) = a4;
+        sh(t) = a;
       });
       tm.team_barrier();
       for (int w = VET_DR_NT/2; w > 0; w /= 2) {
         Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, w), [&](const int t) {
-          const int a = VET_LB_NV*t, b = VET_LB_NV*(t + w);
-          sh(a) += sh(b);
-          sh(a + 1) += sh(b + 1);
-          sh(a + 2) += sh(b + 2);
-          sh(a + 3) = (sh(b + 3) > sh(a + 3)) ? sh(b + 3) : sh(a + 3);
-          sh(a + 4) = (sh(b + 4) > sh(a + 4)) ? sh(b + 4) : sh(a + 4);
+          sh(t) = mxv ? ((sh(t + w) > sh(t)) ? sh(t + w) : sh(t)) : sh(t) + sh(t + w);
         });
         tm.team_barrier();
       }
-      Kokkos::single(Kokkos::PerTeam(tm), [&]() {
-        for (int c = 0; c < VET_LB_NV; ++c) {part(off2 + VET_LB_NV*m + c) = sh(c);}
-      });
+      Kokkos::single(Kokkos::PerTeam(tm), [&]() {part(off2 + VET_LB_NV*m + c) = sh(0);});
     });
     auto hp = Kokkos::subview(hpart, Kokkos::make_pair(0, VET_LB_NV*nmb));
     // (stream-ordered copy + one fence)
