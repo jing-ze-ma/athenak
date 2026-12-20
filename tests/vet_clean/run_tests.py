@@ -54,6 +54,7 @@ class Ctx:
         self.quick = a.quick
         self.mpirun = a.mpirun
         self.keys = dict(kv.split('=', 1) for kv in a.keys.split())
+        self.walls = {}   # run directory -> its wall seconds (dt_ladder's timeouts)
         self.ref = REF.get(name, {})
         shutil.rmtree(self.dir, ignore_errors=True)
         os.makedirs(self.dir)
@@ -105,6 +106,7 @@ class Ctx:
         rc, wall, log = vett.run(self.exe, d, argv + list(args), ranks=ranks,
                                  threads=self.threads, mpirun=self.mpirun,
                                  timeout=timeout, env_add=env_add)
+        self.walls[d] = wall
         if rc != 0:
             raise RuntimeError('%s: return code %s (see %s/run.log)' % (sub, rc, d))
         return d
@@ -4221,19 +4223,28 @@ def dt_ladder(c, s, hst, zones, out, n=8, ranks=1, tag='', star=False,
     h = vett.read_hst(glob.glob(os.path.join(s, hst))[0])[1]
     t0, dt, rst = h[-1, 0], 0.9*h[-1, 1], os.path.abspath(vett.glob_rst(s)[-1])
     exe, c.exe = c.exe, c.star if star else c.exe
-    dirs = ['%sdt%d' % (tag, 2**k) for k in (3, 2, 1, 0)]   # (the longest first)
+    ks = (0, 1, 2, 3)   # dt/1 and dt/2 first: their measured wall per step sets the
+    # timeouts of dt/4 and dt/8 (n 2^k steps each; 3 x the measured cost + 10 min, at
+    # least the default 3600 s: dt/8 of the cubed-sphere column is ~8 x dt/1's 1800 s)
+    dirs = ['%sdt%d' % (tag, 2**k) for k in ks]
     for d in dirs:
         os.makedirs(os.path.join(c.dir, d))
         if star:
             os.symlink(STAR_DATA, os.path.join(c.dir, d, 'star3d_data'))
-    try:
-        ds = c.runs([('', d, {
+
+    def spec(k, d, timeout=3600):
+        return ('', d, {
             'time/dt_fixed': repr(float(dt/2**k)), 'time/tlim': repr(float(t0 + n*dt)),
             'time/nlim': -1, rst_out + '/dcycle': 1000000},
-            {'restart': rst, 'ranks': ranks}) for k, d in zip((3, 2, 1, 0), dirs)],
-            at_once=2)
+            {'restart': rst, 'ranks': ranks, 'timeout': timeout})
+    try:
+        ds = c.runs([spec(k, d) for k, d in zip(ks[:2], dirs[:2])], at_once=2)
+        step = max(c.walls[x]/(n*2**k) for k, x in zip(ks[:2], ds))   # (s per step)
+        ds += c.runs([spec(k, d, max(3600, int(3*step*n*2**k) + 600))
+                      for k, d in zip(ks[2:], dirs[2:])], at_once=2)
     finally:
         c.exe = exe
+    ds = ds[::-1]   # (dt/8 first, as before)
     f = []
     for d in ds[::-1]:
         m, w = [{q: np.stack([g[q] for _, g in vett.read_blocks(vett.bins(d, v)[-1])])
