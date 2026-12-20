@@ -856,14 +856,26 @@ def noise(c, g='sp', n=64, steps=48):
     steps (a growing difference shows as diff_mid << diff)."""
     o = {'cs': {'meshblock/nx1': n//2}}.get(g, {'meshblock/nx2': n//2,
                                                 'meshblock/nx3': n//2})
-    out = {}
-    for tag, st in (('mid', steps//2), ('end', steps)):
+    import concurrent.futures as cf
+    specs = [(tag, lay, st) for tag, st in (('mid', steps//2), ('end', steps))
+             for lay in ('one', 'np4')]
+
+    def one(sp):   # (the four runs are independent: concurrently)
+        tag, lay, st = sp
         t = {'time/nlim': st}
-        a = bits_run(c, g, 'one_' + tag, t, n=n)
-        b = bits_run(c, g, 'np4_' + tag, dict(t, **o), n=n, ranks=4)
+        if lay == 'one':
+            return bits_run(c, g, 'one_' + tag, t, n=n)
+        return bits_run(c, g, 'np4_' + tag, dict(t, **o), n=n, ranks=4)
+
+    with cf.ThreadPoolExecutor(4) as ex:
+        d = dict(zip(specs, ex.map(one, specs)))
+    out = {'finite': True}
+    for tag, st in (('mid', steps//2), ('end', steps)):
+        a, b = d[(tag, 'one', st)], d[(tag, 'np4', st)]
         out['diff' if tag == 'end' else 'diff_mid'] = vett.compare_dirs(
             a, b, last_only=True)[1]
-        out['finite'] = bool(np.all(np.isfinite(vett.last_bin(b, 'vet')['vet_e'])))
+        out['finite'] = out['finite'] and bool(np.all(np.isfinite(
+            vett.last_bin(b, 'vet')['vet_e'])))
     return out
 
 
