@@ -574,7 +574,7 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
         const bool inwx = inw;   // (the exchange's pass: lean marks only its own)
         // (an x1 ghost shell, handed by ScX1Hand with every direction: its band carries
         // every index a reader takes, the turning share's mirror too)
-        const bool gx = (i < indcs.is || i > indcs.ie);
+        const bool gx = jx_.lb && (i < indcs.is || i > indcs.ie);
         Kokkos::parallel_for("vet_vgd_hxb_mark", Kokkos::RangePolicy<>(ex_, 0,
                                                                        vgd_shn[pr]),
         KOKKOS_LAMBDA(const int c) {

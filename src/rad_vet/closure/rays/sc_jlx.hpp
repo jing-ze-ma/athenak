@@ -146,18 +146,20 @@ struct ScJlx {
 
   // the mixed foot light at one place from that place's values fq(q) (q: the index read,
   // the mirror already taken for a turned ray): (1 - Cc) I_d + sc ds Gain
-  template <class FQ>
+  // (LB: ray_jiang_lean_limb compiled in; a separate instantiation, so the lean
+  // kernels without the key hold none of it)
+  template <bool LB = false, class FQ>
   KOKKOS_INLINE_FUNCTION
   Real At(const int d, const Real ir, const Real cot, const Real ds, const bool trn,
           const Real Cc, const Real sc, const FQ &fq, const int i = -1,
           const int m = 0) const {
     const int dr = trn ? mi(d) : d;
-    return (1.0 - Cc)*fq(dr) + G(d, ir, cot, ds, trn, sc, fq, i, m, Cc);
+    return (1.0 - Cc)*fq(dr) + G<LB>(d, ir, cot, ds, trn, sc, fq, i, m, Cc);
   }
   // At's gain part alone: sc (cmu Ibar + ds psi gain) from fq, one loop for either mu
   // rule: cmu = Cm (ray_jiang_lean_mu 1: the map's share) or Jiang's ds a_mu Lr/ds; a
   // turned ray: no mu part, its psi neighbour's mirror
-  template <class FQ>
+  template <bool LB = false, class FQ>
   KOKKOS_INLINE_FUNCTION
   Real G(const int d, const Real ir, const Real cot, const Real ds, const bool trn,
          const Real sc, const FQ &fq, const int i = -1, const int m = 0,
@@ -174,6 +176,7 @@ struct ScJlx {
     const Real ip = (u >= 0) ? fq(trn ? mi(u) : u) : 0.0;
     // (ray_jiang_lean_limb: the limb ring's parts as two levels; the own part's change
     // enters with At's weight 1 - Cc)
+    if constexpr (LB) {
     if (lb && Cm >= 0.0 && i >= 1 && rg(d) <= 7) {
       // (an inline test on squares first: the out-of-line profile only for a ring that
       // straddles the core's limb at the foot or the turning mu)
@@ -197,6 +200,7 @@ struct ScJlx {
         const Real at = (1.0 - Cc)*ik + g0;
         return (1.0 - ft)*at + ft*fq(mi(d)) - (1.0 - Cc)*ik;
       }
+    }
     }
     return sc*(cmu*ib + ds*(rec.g(s,d)*fabs(cot)*ip)*ir);
   }

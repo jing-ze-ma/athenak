@@ -405,7 +405,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         const bool inwx = inw;   // (the exchange's pass: lean marks only its own)
         // (an x1 ghost shell, handed by ScX1Hand with every direction: its band carries
         // every index a reader takes, the turning share's mirror too)
-        const bool gx = (i < indcs.is || i > indcs.ie);
+        const bool gx = jx_.lb && (i < indcs.is || i > indcs.ie);
         Kokkos::parallel_for("vet_vgd_hx_mark", Kokkos::RangePolicy<>(vgd_cur,
             lg ? vgd_shlv[pr][vgd_hlv] : 0, lg ? vgd_shlv[pr][vgd_hlv + 1] : vgd_shn[pr]),
         KOKKOS_LAMBDA(const int c) {

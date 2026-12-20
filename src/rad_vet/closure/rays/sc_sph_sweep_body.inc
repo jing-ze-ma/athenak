@@ -306,10 +306,15 @@
             // cell's other indices (active: the slab, band: rdq)
             auto fJ = [&](const int kk, const int jj) -> Real {
               const bool aq = (kk >= wb && kk < wb + nx3b && jj >= wb && jj < wb + nx2b);
-              return jx_.At(d, jir, jcot, ds, jtr, jCc, jsc, [&](const int q) -> Real {
+              auto fqq = [&](const int q) -> Real {
                 return aq ? vix.d(ub + q + static_cast<int64_t>(vix.n)*(kk + uc3*jj))
                           : rdq(kk,jj,iu,q);
-              }, (typ == 1) ? i : -1, m);
+              };
+              // (ray_jiang_lean_limb's instantiation only under the key)
+              return jx_.lb ? jx_.template At<true>(d, jir, jcot, ds, jtr, jCc, jsc, fqq,
+                                                    (typ == 1) ? i : -1, m)
+                            : jx_.At(d, jir, jcot, ds, jtr, jCc, jsc, fqq,
+                                     (typ == 1) ? i : -1, m);
             };
 #endif
 #if VET_VGD_SWEEP_SLAB || VET_VGD_SHELL_PREFETCH != 1
