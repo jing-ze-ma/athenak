@@ -1387,10 +1387,15 @@ def t_hst_ranks(c):
     per panel (2, 4, 8 ranks); df: the sp shell with no layout_tile named (the fresh
     default 16, df_tile16: runs that logged it), 16 x 64 (1 rank) vs 16 x 16 (4).  The
     runs one at a time: an sp run's first step redoes its closure 6 times, each with a
-    table build; all 17 ranks at once crawled past the time limit beside other tests."""
+    table build; all 17 ranks at once crawled past the time limit beside other tests.
+    GL 8 x 16 (128 directions; the deck's 16 x 32): the mirror walls' tables
+    (vet_gd_wall_flux) cost ~n^2 per wall point and every rank builds its own blocks', 2250
+    CPU-s a run at 512, 22 at 128.  The paths are the same: mirror theta walls, a band of 53
+    cells over 16 theta rows."""
     o = dict(LAYOUT_OFF, **{'time/nlim': 6, 'mesh/nghost': 3, 'mesh/nx2': 16,
                             'mesh/nx3': 64, 'mesh/layout_tile': 8, 'meshblock/nx2': 16,
-                            'rad_vet/vet_gd_theta_wall': 'mirror'})
+                            'rad_vet/vet_gd_theta_wall': 'mirror',
+                            'rad_vet/vet_gd_gl_nmu': 8, 'rad_vet/vet_gd_gl_nphi': 16})
     out = {'warnings': 0}
     for tag, deck, o, runs in (
             ('sp', 'shell_sp.athinput', o,
