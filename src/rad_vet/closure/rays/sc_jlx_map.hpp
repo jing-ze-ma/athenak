@@ -70,22 +70,42 @@ struct ScJlxRings {
       default: return 126;
     }
   }
-  // index d's value in a frame turned by beta from the one fq reads in: fq at
-  // psi_d - beta, linear between that ring's two nearest nodes (rr: d's ring)
-  template <class FQ>
-  KOKKOS_INLINE_FUNCTION
-  Real Shift(const int d, const int rr, const Real beta, const FQ &fq) const {
+  KOKKOS_FORCEINLINE_FUNCTION
+  static int Ring(const int q) {
+    int r = 0;
+#pragma unroll
+    for (int t = 1; t < 16; ++t) {r += (q >= Off(t)) ? 1 : 0;}
+    return r;
+  }
+  // index d's value in a frame turned by beta from the one read in: the read at
+  // psi_d - beta, (1 - f) I(q0) + f I(q1) between that ring's two nearest nodes (rr: d's
+  // ring; f = 0, q0 = d on a one-node ring).  Indices and weight out, no reader passed
+  // in: a lambda handed to a helper can put the kernel's whole functor on the stack
+  KOKKOS_FORCEINLINE_FUNCTION
+  static void Shift(const int d, const int rr, const Real beta, int &q0, int &q1,
+                    Real &f) {
     const int o = Off(rr), nr = Off(rr + 1) - o;
-    if (nr == 1) {return fq(d);}
+    if (nr == 1) {q0 = q1 = d; f = 0.0; return;}
     const Real t = static_cast<Real>(d - o) - beta*nr/(2.0*M_PI);
     const Real tf = floor(t);
-    const Real f = t - tf;
+    f = t - tf;
     int k0 = static_cast<int>(tf) % nr;
     if (k0 < 0) {k0 += nr;}
-    const int k1 = (k0 + 1 == nr) ? 0 : (k0 + 1);
-    return (1.0 - f)*fq(o + k0) + f*fq(o + k1);
+    q0 = o + k0;
+    q1 = o + ((k0 + 1 == nr) ? 0 : (k0 + 1));
   }
 };
+
+// a[r] of a 17-entry array at a run-time r by fixed indices (a run-time index into a
+// functor's member array copies the whole functor to the stack)
+template <class A>
+KOKKOS_FORCEINLINE_FUNCTION
+Real ScJlxPick17(const A &a, const int r) {
+  Real v = a[0];
+#pragma unroll
+  for (int q = 1; q < 17; ++q) {v = (q == r) ? a[q] : v;}
+  return v;
+}
 
 }  // namespace radvet
 
