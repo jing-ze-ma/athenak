@@ -65,7 +65,9 @@ void RadiationVet::ScCsSweep() {
   // the dense band (all directions); its own instantiation of the shell kernel
   const bool jlx = vgd_jlx;
   if (!jlx) {ScCsOvTable();}   // the overlap foot
-  const ScJlx jx_ = ScJlxMake(this);
+  // (the wedge's theta for _wrap, refused on the cubed sphere)
+  const ScJlx jx_ = ScJlxMake(this, pmy_pack->pmesh->mesh_size.x2min,
+                              pmy_pack->pmesh->mesh_size.x2max);
   const ScJlxRings rgs_;
   auto lp_ = vgd_lcp;
   Mesh *pm = pmy_pack->pmesh;

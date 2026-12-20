@@ -286,7 +286,7 @@
         s0b = s0;
         }
         if (cs2.on) {vsum = tdk_.Step(vsum, ch0b, dsb, s0b, m, d, k, j, i);}
-        va(m,d,k,j,i) = vsum;
+        vi_(m,d,k,j,i) = vsum;
 #else
         iv = tdk_.Step(iv, ch0, ds, s0, m, d, k, j, i);   // (the TD rays, ScTdK)
         va(m,d,k,j,i) = iv;
