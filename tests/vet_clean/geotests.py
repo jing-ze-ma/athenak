@@ -777,7 +777,11 @@ def layer(c, g='sp'):
 def arms_at_once():
     """concurrent runs of a multi-arm test: one per 8 CPUs (a 4-rank arm runs 4 ranks x
     the threads; 4 arms on a 6-CPU gate slot oversubscribed it 17x), 1 to 4"""
-    return max(1, min(4, (os.cpu_count() or 8)//8))
+    try:   # (the CPUs this job may use, not the node's)
+        nc = len(os.sched_getaffinity(0))
+    except AttributeError:
+        nc = os.cpu_count() or 8
+    return max(1, min(4, nc//8))
 
 
 POISON = ('nan', 'big')
