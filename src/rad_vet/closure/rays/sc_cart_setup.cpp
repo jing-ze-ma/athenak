@@ -190,8 +190,20 @@ void RadiationVet::ScCartInit(ParameterInput *pin) {
   // the global one, so the light never turns and ray_local is today's slab sweep; only
   // its set is ray_local's own: the 126 GLL rings in mu = n . x1 (poles +-x1, the
   // slab's r), as vet_sc_set = gd with the set keys vet_gd_gl_* / vet_gd_geo not read
-  const bool lset = pin->DoesParameterExist("rad_vet", "ray_local") &&
+  // ray_jiang_lean = true there is the same: the 126 directions at fixed local indices in
+  // a frame that never turns along a line, so Jiang's angular term is zero (its mu term
+  // too: n . x1 is constant on a line) and lean is this slab sweep with that set, bit
+  // for bit; its sp-only refinements (_limb: no core limb) do not apply
+  const bool llean = pin->DoesParameterExist("rad_vet", "ray_jiang_lean") &&
+                     pin->GetBoolean("rad_vet", "ray_jiang_lean");
+  const bool lloc = pin->DoesParameterExist("rad_vet", "ray_local") &&
                     pin->GetBoolean("rad_vet", "ray_local");
+  if (llean && lloc) VetFatal("<rad_vet>/ray_jiang_lean replaces ray_local: not both");
+  if (llean && pin->DoesParameterExist("rad_vet", "ray_jiang_lean_limb") &&
+      pin->GetBoolean("rad_vet", "ray_jiang_lean_limb")) {
+    VetFatal("<rad_vet>/ray_jiang_lean_limb: no core limb on a Cartesian mesh");
+  }
+  const bool lset = lloc || llean;
   if (lset) {
     if (vring > 0) VetFatal("<rad_vet>/ray_local replaces vet_ring");
     vsc_gd = true;
