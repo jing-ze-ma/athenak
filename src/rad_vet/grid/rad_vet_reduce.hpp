@@ -36,8 +36,11 @@ constexpr int VET_LB_NS = 32768;
 
 //----------------------------------------------------------------------------------------
 //! \fn VetLayReduce
-//! \brief <mesh>/layout_invariant: the VetBcgVal reduction of fn(idx, v) over idx in
-//! [0, n) and all ranks with exact order-independent sums (repro::ReproSum).
+//! \brief <mesh>/layout_invariant: the VetBcgVal reduction of fn(m, k, j, i, v) over
+//! the cells idx = ((m nx3 + k) nx2 + j) nx1 + i in [0, n) (MeshBlock m, active indices
+//! from 0; nxb = nx1, nx2, nx3) and all ranks with exact order-independent sums
+//! (repro::ReproSum).  The cells' (m, k, j, i) are carried from slot to slot, not
+//! divided out of idx (the same cells in the same order).
 //! Cell mode: every cell term deposited exactly (independent of layout and backend).
 //! Block mode (default): each MeshBlock's (or tile's) partial in a fixed order
 //! (VET_LB_NS strided slots, then a fixed pairwise tree), partials summed exactly on the
@@ -46,13 +49,14 @@ constexpr int VET_LB_NS = 32768;
 template <class F>
 void VetLayReduce(const char *name, const int n, const int nkji, DvceArray1D<Real> &bpart,
                  Kokkos::View<Real*, Kokkos::HostSpace> &hpart, const F &fn,
-                 VetBcgVal &out, const int *nxb = nullptr) {
+                 VetBcgVal &out, const int *nxb) {
   if (repro::block_mode) {
     // level 1: slot s of VET_LB_NS sums q = s, s + VET_LB_NS, ...; level 2: one team per
     // unit sums slots t, t + VET_DR_NT, ..., then the pairwise tree.  Tile mode (nxb):
     // the units are N x N (x2, x3) tiles (a MeshBlock-sized tile is bitwise the block),
     // with layout_tile_x1 L each cut into x1 segments of L cells
-    const bool tl = (repro::tile_n > 0 || repro::tile_n1 > 0) && nxb != nullptr;
+    const bool tl = (repro::tile_n > 0 || repro::tile_n1 > 0);
+    const int bx = nxb[0], bxj = nxb[1]*nxb[0], by = nxb[1];   // (block mode's cells)
     const int t2 = (tl && nxb[1] > 1) ? (repro::tile_n > 0 ? repro::tile_n : nxb[1]) : 1;
     const int t3 = (tl && nxb[2] > 1) ? (repro::tile_n > 0 ? repro::tile_n : nxb[2]) : 1;
     const int nx = tl ? nxb[0] : 1, n1 = (tl && repro::tile_n1 > 0) ? repro::tile_n1 : nx;
@@ -79,14 +83,35 @@ void VetLayReduce(const char *name, const int n, const int nkji, DvceArray1D<Rea
       if (tl) {
         const int b = m/ntb, u = (m - b*ntb)/nt1, i0 = (m - b*ntb - u*nt1)*n1;
         const int k0 = (u/nt2)*t3, j0 = (u%nt2)*t2;
+        // q = sl, sl + ns, ...: row r = q/n1 (cell i0 + q - r n1) at (k0 + r/t2,
+        // j0 + r%t2); r, its (rk, rj) and the cell ii carried by ns = dr n1 + di
+        int r = sl/n1, ii = sl - r*n1, rk = r/t2, rj = r - rk*t2;
+        const int dr = ns/n1, di = ns - dr*n1, dk = dr/t2, dj = dr - dk*t2;
 #pragma unroll 4
         for (int q = sl; q < ntc; q += ns) {
-          const int r = q/n1, k = k0 + r/t2, j = j0 + r%t2;
-          fn(b*nkji + (k*n2 + j)*nx + i0 + q - r*n1, v);
+          fn(b, k0 + rk, j0 + rj, i0 + ii, v);
+          ii += di;
+          const int c = (ii >= n1) ? 1 : 0;
+          ii -= c*n1;
+          rj += dj + c;
+          rk += dk;
+          if (rj >= t2) {rj -= t2; ++rk;}
         }
       } else {
+        // q = sl, sl + ns, ... of MeshBlock m: (k, j, i) carried as above
+        int kk = sl/bxj, jj = (sl - kk*bxj)/bx, ii = sl - kk*bxj - jj*bx;
+        const int dk = ns/bxj, dj = (ns - dk*bxj)/bx, di = ns - dk*bxj - dj*bx;
 #pragma unroll 4
-        for (int q = sl; q < nkji; q += ns) {fn(m*nkji + q, v);}
+        for (int q = sl; q < nkji; q += ns) {
+          fn(m, kk, jj, ii, v);
+          ii += di;
+          const int c = (ii >= bx) ? 1 : 0;
+          ii -= c*bx;
+          jj += dj + c;
+          const int c2 = (jj >= by) ? 1 : 0;
+          jj -= c2*by;
+          kk += dk + c2;
+        }
       }
       part(VET_LB_NV*idx) = v.s0;
       part(VET_LB_NV*idx + 1) = v.s1;
@@ -160,11 +185,13 @@ void VetLayReduce(const char *name, const int n, const int nkji, DvceArray1D<Rea
     return;
   }
   repro::ReproVal<3> rv;
+  const int bx = nxb[0], bxj = nxb[1]*nxb[0], bkji = nxb[2]*bxj;
   Kokkos::parallel_reduce(name, Kokkos::RangePolicy<DevExeSpace>(DevExeSpace(), 0, n),
   KOKKOS_LAMBDA(const int idx, repro::ReproVal<3> &a) {
     VetBcgVal t;
     t.s0 = t.s1 = t.s2 = t.mx = t.m2 = 0.0;
-    fn(idx, t);
+    const int m = idx/bkji, k = (idx - m*bkji)/bxj, j = (idx - m*bkji - k*bxj)/bx;
+    fn(m, k, j, idx - m*bkji - k*bxj - j*bx, t);
     a.s[0].Add(t.s0);
     a.s[1].Add(t.s1);
     a.s[2].Add(t.s2);
@@ -197,9 +224,8 @@ std::array<Real, 2> GlobalSums(MeshBlockPack *pp, const char *name, const int n,
     auto *r = pp->pradvet;
     const int nxb[3] = {nx1, nx2, nx3};   // (layout_invariant_mode = tile)
     VetLayReduce(name, nmb*nkji, nkji, r->lay_part, r->lay_part_h,
-    KOKKOS_LAMBDA(const int idx, VetBcgVal &a) {
-      int m = idx/nkji, k = (idx - m*nkji)/nji, j = (idx - m*nkji - k*nji)/nx1;
-      f(m, k+ks, j+js, idx - m*nkji - k*nji - j*nx1 + is, a.s0, a.s1);
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, VetBcgVal &a) {
+      f(m, k+ks, j+js, i+is, a.s0, a.s1);
     }, v, nxb);
     return {v.s0, v.s1};
   }
@@ -238,9 +264,8 @@ std::array<Real, 4> GlobalSumsMax(MeshBlockPack *pp, const char *name, const int
     auto *r = pp->pradvet;
     const int nxb[3] = {nx1, nx2, nx3};   // (layout_invariant_mode = tile)
     VetLayReduce(name, nmb*nkji, nkji, r->lay_part, r->lay_part_h,
-    KOKKOS_LAMBDA(const int idx, VetBcgVal &a) {
-      int m = idx/nkji, k = (idx - m*nkji)/nji, j = (idx - m*nkji - k*nji)/nx1;
-      const int i = idx - m*nkji - k*nji - j*nx1 + is;
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i0, VetBcgVal &a) {
+      const int i = i0 + is;
       f(m, k+ks, j+js, i, a.s0, a.s1);
       a.mx = fmax(a.mx, g(m, k+ks, j+js, i));
       if (hq) a.m2 = fmax(a.m2, h(m, k+ks, j+js, i));
