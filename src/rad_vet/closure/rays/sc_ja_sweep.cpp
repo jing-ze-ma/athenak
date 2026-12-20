@@ -933,6 +933,9 @@ void RadiationVet::ScJaTables() {
   const int nx2 = indcs.nx2, nx3 = indcs.nx3, wb = vgd_w;
   const int c2 = nx2 + 2*wb, c3 = nx3 + 2*wb;
   int nbad = 0;
+  // (uniform theta only: a stretched theta / the full sphere reads the node table, the
+  // sweep's own clamp count is fatal)
+  if (!vgd_sth) {
   Kokkos::parallel_reduce("vet_ja_band", Kokkos::MDRangePolicy<Kokkos::Rank<4>>(
       DevExeSpace(), {0, 0, 0, 0}, {nmb, n1, nx2, n}),
   KOKKOS_LAMBDA(const int m, const int l, const int jq, const int d, int &bad) {
@@ -962,6 +965,7 @@ void RadiationVet::ScJaTables() {
               wb + nx3 - 1 + f.dk > c3 - 2);
     }
   }, nbad);
+  }
   if (nbad > 0 && global_variable::my_rank == 0) {
     // (as ray_local's: such a foot is clamped to the band's edge, its reads counted in the
     // run's clamped-read line)
