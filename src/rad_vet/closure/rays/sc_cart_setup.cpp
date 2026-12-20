@@ -207,7 +207,13 @@ void RadiationVet::ScCartInit(ParameterInput *pin) {
   const bool llean = vgd_jlx;
   const bool lloc = pin->DoesParameterExist("rad_vet", "ray_local") &&
                     pin->GetBoolean("rad_vet", "ray_local");
-  if (llean && (vgd_jlx_mu & (8 | 16 | 256))) {
+  // (_limb and _turn are on by default with lean (spherical geometries): only a named
+  // true one is refused here)
+  auto nt = [&](const char *k) {
+    return pin->DoesParameterExist("rad_vet", k) && pin->GetBoolean("rad_vet", k);
+  };
+  if (llean && ((vgd_jlx_mu & 256) || nt("ray_jiang_lean_limb") ||
+                nt("ray_jiang_lean_turn"))) {
     VetFatal("<rad_vet>/ray_jiang_lean_limb, _turn, _wrap: not on a Cartesian mesh (no "
              "core, no theta wedge)");
   }
