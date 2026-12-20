@@ -121,11 +121,15 @@ data_format = %24.16e
 <output2>
 file_type = bin
 variable = hydro_w
+compress = true    # packed; read by bin_convert.py, athpack.py
+round_bits = 14    # all but dens, eint: rel. error <= 3.1e-5 (USER 12-20)
 dt = 1800.0
 
 <output3>
 file_type = bin
 variable = vet
+compress = true    # packed; read by bin_convert.py, athpack.py
+round_bits = 14    # all but dens, eint: rel. error <= 3.1e-5 (USER 12-20)
 dt = 1800.0
 
 <output4>
@@ -140,11 +144,15 @@ dt = 8.64e4
 <output6>
 file_type = bin
 variable = vet_vet
+compress = true    # packed; read by bin_convert.py, athpack.py
+round_bits = 14    # all but dens, eint: rel. error <= 3.1e-5 (USER 12-20)
 dt = 43200
 
 <output7>
 file_type = bin
 variable = vet_face
+compress = true    # packed; read by bin_convert.py, athpack.py
+round_bits = 14    # all but dens, eint: rel. error <= 3.1e-5 (USER 12-20)
 dt = 43200
 
 <output9>

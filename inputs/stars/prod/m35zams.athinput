@@ -115,10 +115,14 @@ data_format = %24.16e
 <output2>
 file_type = bin
 variable  = hydro_w
+compress = true    # packed; read by bin_convert.py, athpack.py
+round_bits = 14    # all but dens, eint: rel. error <= 3.1e-5 (USER 12-20)
 dt = 1800.0   # 30 min
 <output3>
 file_type = bin
 variable  = vet
+compress = true    # packed; read by bin_convert.py, athpack.py
+round_bits = 14    # all but dens, eint: rel. error <= 3.1e-5 (USER 12-20)
 dt = 1800.0   # 30 min (as Caltech m35mms)
 <output4>
 file_type = log
@@ -130,10 +134,14 @@ dt = 8.64e4   # 1 d
 <output6>
 file_type = bin
 variable  = vet_vet
+compress = true    # packed; read by bin_convert.py, athpack.py
+round_bits = 14    # all but dens, eint: rel. error <= 3.1e-5 (USER 12-20)
 dt = 43200   # as m35mms (every 24th output2)
 <output7>
 file_type = bin
 variable  = vet_face
+compress = true    # packed; read by bin_convert.py, athpack.py
+round_bits = 14    # all but dens, eint: rel. error <= 3.1e-5 (USER 12-20)
 dt = 43200   # as m35mms
 
 <output9>

@@ -111,12 +111,16 @@ dcycle = 1
 bin_double = false   # float bins, as the other stars
 file_type = bin
 variable  = hydro_w
+compress = true    # packed; read by bin_convert.py, athpack.py
+round_bits = 14    # all but dens, eint: rel. error <= 3.1e-5 (USER 12-20)
 dt = 4.32e4                      # 0.5 d
 # dt set on the command line
 <output3>
 bin_double = false   # float bins, as the other stars
 file_type = bin
 variable  = m1
+compress = true    # packed; read by bin_convert.py, athpack.py
+round_bits = 14    # all but dens, eint: rel. error <= 3.1e-5 (USER 12-20)
 # dcycle = 2   # PRODAUDIT: dcycle removed, dt set on the command line
 dt = 4.32e4
 
@@ -131,6 +135,8 @@ dt = 8.64e4
 bin_double = false   # float bins, as the other stars
 file_type = bin
 variable  = m1_vet
+compress = true    # packed; read by bin_convert.py, athpack.py
+round_bits = 14    # all but dens, eint: rel. error <= 3.1e-5 (USER 12-20)
 # dcycle = 2   # PRODAUDIT: dcycle removed, dt set on the command line
 dt = 172800
 
@@ -138,4 +144,6 @@ dt = 172800
 bin_double = false   # float bins, as the other stars
 file_type = bin
 variable  = m1_face       # face fluxes fx1/fx1o/fx2/fx3: the thin-atmosphere check (TRUEREPRO.md sect. atm)
+compress = true    # packed; read by bin_convert.py, athpack.py
+round_bits = 14    # all but dens, eint: rel. error <= 3.1e-5 (USER 12-20)
 dt = 172800
