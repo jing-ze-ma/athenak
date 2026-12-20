@@ -739,9 +739,9 @@ def layer(c, g='sp'):
     their 8 (bitwise); finite: no NaN; E_ratio: the mean of vet_e against the
     same run without layers."""
     n = BITS_N[g]
-    t = {'mesh/layout_tile_x1': 8, 'mesh/layer_f': '2:1', 'mesh/layer_x1': 0.45,
+    t = {'mesh/layout_tile_x1': n//4, 'mesh/layer_f': '2:1', 'mesh/layer_x1': 0.45,
          'mesh/layer_rows': '1:1', 'meshblock/nx1': n//2, 'meshblock/nx2': n//2,
-         'meshblock/nx3': n//2, 'mesh/layout_tile': n//2}   # (bits_run's on sp; cs: n)
+         'meshblock/nx3': n//2, 'mesh/layout_tile': n//2}   # (sp: 8, 16 as before)
     a = bits_run(c, g, 'lay1', t)
     e = vett.last_bin(a, 'vet')['vet_e']
     out = {'finite': bool(np.all(np.isfinite(e)))}
