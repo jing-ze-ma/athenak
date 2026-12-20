@@ -215,6 +215,14 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         pin->GetBoolean("rad_vet","ray_jiang_lean_limb")) {
       vgd_jlx_mu |= 8;
     }
+    // ray_jiang_lean_turn (read only when named, false): a reader ring cut by the turning
+    // mu mu_t = sqrt(1 - r_u^2/r^2) keeps the exact map for its part above mu_t
+    // (ScLocMuTable's mu 3 rows) and takes the turned part's share from the mirror at the
+    // foot, instead of Jiang's a_mu rate (bit 16 of vgd_jlx_mu)
+    if (vgd_jlx && pin->DoesParameterExist("rad_vet","ray_jiang_lean_turn") &&
+        pin->GetBoolean("rad_vet","ray_jiang_lean_turn")) {
+      vgd_jlx_mu |= 16;
+    }
     // ray_local_jout (read only when named, false; output only): the rays' raw J, K, H
     // into vet_cell, as the Cartesian slab's, for the vet_vsc output (local or not)
     if (vgd_on && pin->DoesParameterExist("rad_vet","ray_local_jout")) {

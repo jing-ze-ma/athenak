@@ -916,7 +916,8 @@ void RadiationVet::ScLocMuTable() {
   // mu_c at the foot (own = id + (ik - id) wo); [2] f1, the lit share of ring r+1 when it
   // straddles mu_c; [3] pl, the lit weight of r's image slice in ring r+1 (low = pl il +
   // (1 - pl) id).  wo, f1 < 0: none (wo = 0 is a ring whose own part is all dark)
-  if (vgd_jlx && (vgd_jlx_mu & 8)) {
+  if (vgd_jlx && (vgd_jlx_mu & 24)) {
+    const bool lbk = (vgd_jlx_mu & 8) != 0, tuk = (vgd_jlx_mu & 16) != 0;
     const double rcore = pmy_pack->pmesh->mesh_size.x1min;
     for (int lv = 0; lv < nlv; ++lv) {
       if (mlv[lv] < 0) {continue;}
@@ -933,16 +934,17 @@ void RadiationVet::ScLocMuTable() {
           h1(ir,r0,1) = -1.0;
           h1(ir,r0,2) = -1.0;
           h1(ir,r0,3) = 0.0;
+          h1(ir,r0,4) = 0.0;
           const double b = e[r0], a = e[r0+1], a1 = (r0 + 1 < ScLocGrid::kIn) ? e[r0+2] : a;
-          if (a < mt && mt < b) {h1(ir,r0,0) = (F(mt) - F(a))/(F(b) - F(a));}
-          if (a < mc && mc < b) {
+          if (tuk && a < mt && mt < b) {h1(ir,r0,0) = (F(mt) - F(a))/(F(b) - F(a));}
+          if (lbk && a < mc && mc < b) {
             const double fl = (F(b) - F(mc))/(F(b) - F(a));
             const double hi = std::min(std::max(back(b), a), b);
             const double ml = std::max(F(hi) - F(std::max(a, mc)), 0.0);
             const double md = std::max(F(std::min(hi, mc)) - F(a), 0.0);
             h1(ir,r0,1) = ((ml + md > 0.0) ? ml/(ml + md) : 1.0)/fl;
           }
-          if (r0 + 1 < ScLocGrid::kIn && a1 < mc && mc < a) {
+          if (lbk && r0 + 1 < ScLocGrid::kIn && a1 < mc && mc < a) {
             h1(ir,r0,2) = (F(a) - F(mc))/(F(a) - F(a1));
             const double ap = back(a);
             if (ap >= a1) {
@@ -954,6 +956,9 @@ void RadiationVet::ScLocMuTable() {
               h1(ir,r0,3) = (F(a) - F(mc))/(mi + mo);
             }
           }
+          // ([4] the reader's flag: any profile at all, one load in the kernel)
+          h1(ir,r0,4) = (h1(ir,r0,0) > 0.0 || h1(ir,r0,1) >= 0.0 || h1(ir,r0,2) >= 0.0)
+                        ? 1.0 : 0.0;
         }
       }
     }

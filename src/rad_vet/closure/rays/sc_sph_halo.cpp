@@ -309,7 +309,7 @@ void RadiationVet::ScHcPrep(const int slot, const int i0, const bool inw0,
   // superset of what the exact lists mark: the angular term reads other indices)
   const bool jlx_ = vgd_jlx;
   // (an x1 ghost shell: every direction, the readers' turning mirrors too)
-  const bool gx_ = jlx_ && (vgd_jlx_mu & 8) && (i0 < indcs.is || i0 > indcs.ie);
+  const bool gx_ = jlx_ && (vgd_jlx_mu & 16) && (i0 < indcs.is || i0 > indcs.ie);
   auto so_ = vgd_soff;
   auto ro_ = vgd_roff;
   auto fs_ = vgd_hfs[slot];

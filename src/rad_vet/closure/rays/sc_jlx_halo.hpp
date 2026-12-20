@@ -22,10 +22,11 @@ namespace radvet {
 // every index the corners of reader d may read (trn: a turned ray), each to f(q)
 template <class F>
 KOKKOS_INLINE_FUNCTION
-void ScJlxReads(const ScJlx &jx, const int d, const bool trn, const F &f) {
+void ScJlxReads(const ScJlx &jx, const int d, const bool trn, const F &f,
+                const bool mir = false) {
   auto put = [&](const int q) {f(trn ? jx.mi(q) : q);};
   put(d);
-  if (jx.lb && !trn) {f(jx.mi(d));}   // (ray_jiang_lean_limb: a turning share's mirror)
+  if (mir && !trn) {f(jx.mi(d));}   // (ray_jiang_lean_turn: a turning ring's mirror)
   for (int e = 0; !trn && e < 4; ++e) {
     const int q = jx.rec.oi(d,e);
     if (q < 0) {break;}
@@ -50,6 +51,17 @@ struct ScJlxDirAt {
   KOKKOS_INLINE_FUNCTION
   size_t extent(const int r) const {return jx.dir.extent(r);}
 };
+
+// ray_jiang_lean_turn: whether reader d at shell i of block m takes its ring's turned
+// share from the mirror (the table's ft)
+KOKKOS_INLINE_FUNCTION
+bool ScJlxMirRead(const ScJlx &jx, const int m, const int i, const int d) {
+  if (!jx.tu) {return false;}
+  const int rr = jx.rg(d);
+  if (rr > 7 || i < 1) {return false;}
+  const int row = ((jx.nl > 1) ? (jx.xf(m) >> 3)*jx.ni : 0) + i;
+  return jx.lt(row,rr,0) > 0.0;
+}
 
 // ScCand's direction table with reader d's direction replaced by n (the others as
 // ScJlxDirAt): the marks of the limb ring's turned part, read on its own line

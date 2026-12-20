@@ -427,11 +427,11 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe) {
                     vgd_edl, vgd_edn, T.p, T.o, OvRay(this, pmy_pack, inw), vgd_i, ScTd(),
                     vgd_ov->Get(pp), ScOvReader(), vgd_mrt.c, vgd_ov->sw, cln_walk};
   const int c0 = vgd_shlv[pp][lv], c1 = vgd_shlv[pp][lv+1];
-  if (vgd_jlx && (vgd_jlx_mu & 2) && (vgd_jlx_mu & 8)) {ScOvLaunch(ScOvSolve<6>{s.edge,
+  if (vgd_jlx && (vgd_jlx_mu & 2) && (vgd_jlx_mu & 24)) {ScOvLaunch(ScOvSolve<6>{s.edge,
       s.dop, s.spe, s.n, s.nkj, s.nx2, s.wb, s.c2, s.c3, s.i, s.pu, s.pi, s.oi, s.L, s.El,
       s.En, s.p, s.o, s.ray, s.vi, s.tdk, s.ovk, s.rd, s.br, s.fsw, s.wk}, vgd_cur, c0, c1,
       (vgd_jlx_mu & 4) != 0);
-  } else if (vgd_jlx && (vgd_jlx_mu & 8)) {ScOvLaunch(ScOvSolve<5>{s.edge, s.dop, s.spe,
+  } else if (vgd_jlx && (vgd_jlx_mu & 24)) {ScOvLaunch(ScOvSolve<5>{s.edge, s.dop, s.spe,
       s.n, s.nkj, s.nx2, s.wb, s.c2, s.c3, s.i, s.pu, s.pi, s.oi, s.L, s.El, s.En, s.p, s.o,
       s.ray, s.vi, s.tdk, s.ovk, s.rd, s.br, s.fsw, s.wk}, vgd_cur, c0, c1,
       (vgd_jlx_mu & 4) != 0);
