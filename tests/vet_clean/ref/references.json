@@ -822,7 +822,8 @@
    "warnings_slab_1": 0,
    "warnings_cs": 0,
    "warnings_cs_1": 0
-  }
+  },
+  "_about": " The cells at a reflecting x1 face are left out of df (their F row's target is the faces' mean energy flux, the wall's 0, at either share: HrRow::WallTarget on every geometry since 99cebbfcd); df_wall reports them (3.24e-3 there on rj-stage8, the interior 3.06e-4 as before)."
  },
  "bath_uniform": {
   "max": {

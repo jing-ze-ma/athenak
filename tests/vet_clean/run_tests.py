@@ -2830,7 +2830,11 @@ def t_thin_share_moving(c):
     sphere (solid-body rotation about x: no L_z, so the rings' L_z return takes no part;
     one cycle): F is that of a thin share of 1 (c0 = -2, c1 = -1), whose row is F = c E g
     of the rays.  df: max |F - F_1|/max |F_1| of the cells' F at the end.  (The thin
-    share's part of the F row had the gas's a E twice: F up to 1.5 times F_1.)"""
+    share's part of the F row had the gas's a E twice: F up to 1.5 times F_1.)  The cells
+    at a reflecting x1 face (the cubed sphere's shell walls) are not in df: their F row's
+    target is the mean of their faces' energy fluxes, the wall's 0 (HrRow::WallTarget,
+    every geometry since 99cebbfcd), not c E g at either share, so the two runs differ
+    there by construction; df_wall reports them."""
     sl = {'rad_vet/kappa_p': 100/1.2, 'time/nlim': 20}
     cs = {'problem/lat_amp': 0, 'problem/rho_lat_amp': 0, 'problem/gas_vr': 0,
           'problem/e_amp': 0, 'problem/rad_eq_boost': 'true', 'problem/gas_temp': 0.05,
@@ -2843,10 +2847,23 @@ def t_thin_share_moving(c):
         for n, w in (('', (-1, 1)), ('_1', (-2, -1))):
             d = c.run(deck, tag + n, dict(o, **{'rad_vet/closure_w_c0': w[0],
                                                 'rad_vet/closure_w_c1': w[1]}))
-            b = [x for _, x in vett.read_blocks(vett.bins(d, 'vet')[-1])]
-            f.append(np.array([[x['vet_f%d' % q] for x in b] for q in (1, 2, 3)]))
+            bl = vett.read_blocks(vett.bins(d, 'vet')[-1])
+            f.append(np.array([[x['vet_f%d' % q] for _, x in bl] for q in (1, 2, 3)]))
             out['warnings_' + tag + n] = warn(d)
-        out['df_' + tag] = float(np.abs(f[0] - f[1]).max()/np.abs(f[1]).max())
+            # (the cells at a reflecting x1 face: the first / last x1 cell of the
+            # blocks on the mesh's x1 ends, where the deck's x1 bc is reflect)
+            dk = vett.parse_deck_text(open(os.path.join(d, 'in.athinput')).read())
+            rf = [dk.get('mesh', {}).get(k) == 'reflect' for k in ('ix1_bc', 'ox1_bc')]
+            lo = min(e[0] for e, _ in bl)
+            hi = max(e[1] for e, _ in bl)
+            wall = np.zeros(f[-1].shape[1:], dtype=bool)
+            for m, (e, _) in enumerate(bl):
+                wall[m, :, :, 0] |= rf[0] and e[0] == lo
+                wall[m, :, :, -1] |= rf[1] and e[1] == hi
+        dfa, sc = np.abs(f[0] - f[1]), np.abs(f[1]).max()
+        out['df_' + tag] = float(dfa[:, ~wall].max()/sc)
+        if wall.any():
+            out['df_wall_' + tag] = float(dfa[:, wall].max()/sc)
     return out
 
 
