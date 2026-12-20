@@ -215,6 +215,20 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         pin->GetBoolean("rad_vet","ray_jiang_lean_limb")) {
       vgd_jlx_mu |= 8;
     }
+    // ray_jiang_lean_walk (read only when named, 0): 2 | 3 | 4, ScSegFinish's chord walk
+    // (sc_ray.hpp: the line's chord through the cells it crosses, each with its chi and S;
+    // 3 turned rays keep the segment, 4 turned rays walk their own column and first side
+    // cells) in vet_foot_shell's shells whose stencils hold a material edge and in the
+    // general kernel (bits 32..128 of vgd_jlx_mu); 0: today's one segment
+    if (vgd_jlx && pin->DoesParameterExist("rad_vet","ray_jiang_lean_walk")) {
+      const int w = pin->GetInteger("rad_vet","ray_jiang_lean_walk");
+      if (w != 0 && (w < 2 || w > 4)) {
+        std::cout << "### FATAL ERROR <rad_vet> ray_jiang_lean_walk = 0, 2, 3 or 4"
+                  << std::endl;
+        std::exit(EXIT_FAILURE);
+      }
+      vgd_jlx_mu |= (w << 5);
+    }
     // ray_local_jout (read only when named, false; output only): the rays' raw J, K, H
     // into vet_cell, as the Cartesian slab's, for the vet_vsc output (local or not)
     if (vgd_on && pin->DoesParameterExist("rad_vet","ray_local_jout")) {
