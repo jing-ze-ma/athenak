@@ -719,7 +719,7 @@ ScJlx ScJlxMake(RadiationVet *pr, const Real ta, const Real tb) {
       // part above mu_t (ScLocMuTable's mu 3 rows) instead of an empty row, Jiang's rate;
       // its turned part is ScJlxTurn's)
       const int lmu = pr->vgd_loc_mu;
-      if (pr->vgd_jlx_mu & 8) {pr->vgd_loc_mu = 3;}
+      if (pr->vgd_jlx_mu & 16) {pr->vgd_loc_mu = 3;}
       pr->ScLocMuTable();
       pr->vgd_loc_mu = lmu;
       auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pr->vgd_loc_mt);
@@ -741,7 +741,7 @@ ScJlx ScJlxMake(RadiationVet *pr, const Real ta, const Real tb) {
     x.ni = pr->vgd_jlx_cm.extent_int(0)/x.nl;   // (ScLocMuTable: nl levels of ni rows)
     x.xf = pr->vgd_x1f;
   }
-  if ((pr->vgd_jlx_mu & 8) && (pr->vgd_jlx_mu & 1)) {   // (ray_jiang_lean_limb)
+  if ((pr->vgd_jlx_mu & 24) && (pr->vgd_jlx_mu & 1)) {   // (ray_jiang_lean_limb | _turn)
     // the rings' mu cell edges from the set's weights (a ring's cell width 2 sum w), the
     // cell radii, the core radius
     auto dh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pr->vgd_dir);
@@ -754,7 +754,9 @@ ScJlx ScJlxMake(RadiationVet *pr, const Real ta, const Real tb) {
       if (q < 16) {e -= 2.0*wr[q];}
     }
     x.eg[16] = -1.0;
-    x.lb = true;
+    x.lb = (pr->vgd_jlx_mu & 8) != 0;
+    x.tu = (pr->vgd_jlx_mu & 16) != 0;
+    x.lk = true;
     x.lt = pr->vgd_loc_m1;   // (ScLocMuTable's limb rows, made with the table)
   }
   return x;

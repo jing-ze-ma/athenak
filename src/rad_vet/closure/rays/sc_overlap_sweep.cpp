@@ -460,10 +460,10 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe) {
     sv.wks = (vgd_jlx_mu & 512) != 0;
     ScOvLaunch(sv, vgd_cur, c0, c1, (vgd_jlx_mu & 4) != 0);
   };
-  if (vgd_jlx && (vgd_jlx_mu & 2) && (vgd_jlx_mu & 8)) {go(ScOvSolve<6>{s.edge,
+  if (vgd_jlx && (vgd_jlx_mu & 2) && (vgd_jlx_mu & 24)) {go(ScOvSolve<6>{s.edge,
       s.dop, s.spe, s.n, s.nkj, s.nx2, s.wb, s.c2, s.c3, s.i, s.pu, s.pi, s.oi, s.L, s.El,
       s.En, s.p, s.o, s.ray, s.vi, s.tdk, s.ovk, s.rd, s.br, s.fsw, s.wk});
-  } else if (vgd_jlx && (vgd_jlx_mu & 8)) {go(ScOvSolve<5>{s.edge, s.dop, s.spe,
+  } else if (vgd_jlx && (vgd_jlx_mu & 24)) {go(ScOvSolve<5>{s.edge, s.dop, s.spe,
       s.n, s.nkj, s.nx2, s.wb, s.c2, s.c3, s.i, s.pu, s.pi, s.oi, s.L, s.El, s.En, s.p, s.o,
       s.ray, s.vi, s.tdk, s.ovk, s.rd, s.br, s.fsw, s.wk});
   } else if (vgd_jlx && (vgd_jlx_mu & 2)) {go(ScOvSolve<2>{s.edge, s.dop, s.spe, s.n,

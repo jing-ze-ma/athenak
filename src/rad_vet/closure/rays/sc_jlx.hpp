@@ -114,10 +114,11 @@ struct ScJlx {
     // the ring cut by the turning mu its turned share from the mirror; built-once
     // weights lt, a few loads per reader)
     const int rr = rg(d);
-    if (lb && Cm >= 0.0 && i >= 1 && rr <= 7) {
-      const int row = ((nl > 1) ? (xf(m) >> 3)*ni : 0) + i;
+    const int row = (lk && Cm >= 0.0 && i >= 1 && rr <= 7) ?
+                    ((nl > 1) ? (xf(m) >> 3)*ni : 0) + i : -1;
+    if (row >= 0 && lt(row,rr,4) > 0.0) {   // (one load: the reader's flag)
       const Real ft = lt(row,rr,0), wo = lt(row,rr,1), f1 = lt(row,rr,2);
-      if (ft > 0.0 || wo >= 0.0 || f1 >= 0.0) {
+      {
         const Real ik = fq(d);
         Real own = ik, low = ib;
         if (wo >= 0.0) {   // (ring rr straddles: its bottom part)
@@ -147,7 +148,9 @@ struct ScJlx {
   // ray_jiang_lean_limb (bit 8): the rings' mu cell edges (the first shell's split, the
   // marks); lt(row, r, 0..3) its built-once profile per Cm row and outward ring
   // (ScLocMuTable: ft, wo, f1, pl)
-  bool lb = false;
+  bool lb = false;   // (limb: the core's limb edge, the first shell's split)
+  bool tu = false;   // (ray_jiang_lean_turn: the turned share from the mirror)
+  bool lk = false;   // (either: the table lt exists)
   Kokkos::Array<Real, 17> eg;
   DvceArray3D<Real> lt;
 

@@ -322,7 +322,7 @@
                           : rdq(kk,jj,iu,q);
               };
               // (ray_jiang_lean_limb's instantiation only under the key)
-              return jx_.lb ? jx_.template At<true>(d, jir, jcot, ds, jtr, jCc, jsc, fqq,
+              return jx_.lk ? jx_.template At<true>(d, jir, jcot, ds, jtr, jCc, jsc, fqq,
                                                     (typ == 1) ? i : -1, m)
                             : jx_.At(d, jir, jcot, ds, jtr, jCc, jsc, fqq,
                                      (typ == 1) ? i : -1, m);

@@ -456,7 +456,7 @@ bool RadiationVet::ScGbHaloC(V &a, const int i, const int ws) {
   // given, cut it to what the angular term reads)
   const bool jlx_ = vgd_jlx;
   // (an x1 ghost shell: every direction, the readers' turning mirrors too)
-  const bool gx_ = jlx_ && (vgd_jlx_mu & 8) && (i < pmy_pack->pmesh->mb_indcs.is ||
+  const bool gx_ = jlx_ && (vgd_jlx_mu & 16) && (i < pmy_pack->pmesh->mb_indcs.is ||
                             i > pmy_pack->pmesh->mb_indcs.ie);
   auto th_ = vgd_gbth;
   auto dt_ = vgd_gbdt;
