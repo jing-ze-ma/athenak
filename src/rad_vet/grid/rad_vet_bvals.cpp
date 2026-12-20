@@ -749,7 +749,7 @@ void RadiationVet::GhostPhys(DvceArray5D<T> a, const int c0, const int nc) {
     return f != BoundaryFlag::block && f != BoundaryFlag::periodic &&
            f != BoundaryFlag::panel;
   };
-  // (the cubed sphere's D is Cartesian: a radial wall mirrors it about n, not done here)
+  // (the cubed sphere's D is Cartesian: its x1 walls below, in its own frame)
   const bool ts = (static_cast<const void *>(a.data()) ==
                    static_cast<const void *>(cln_s.data())) &&
                   !pmy_pack->pmesh->use_cubed_sphere;
@@ -782,6 +782,58 @@ void RadiationVet::GhostPhys(DvceArray5D<T> a, const int c0, const int nc) {
       if (pf(bc(m,BoundaryFace::outer_x1))) {
         a(m,c0+n,k,j,ie+1+g) = sg(c0+n, 1, m)*a(m,c0+n,k,j,ie);
       }
+    });
+  }
+  // the cubed sphere's x1 walls: its D is Cartesian, so the parity of sp's shear
+  // components (r-theta, r-phi, theta-phi) is applied in each column's own (r, theta, phi)
+  // frame (CsFrame's rows): D' = Q^T S (Q D Q^T) S Q with sp's signs S, the same rule
+  // as sg above (x1min: r-theta even, r-phi odd at a reflecting face; x1max: both odd);
+  // the copies above left every component even (a wall torque and shear at a reflecting
+  // radial face of the cubed sphere, sp's L_z rule broken)
+  const bool tsc = (static_cast<const void *>(a.data()) ==
+                    static_cast<const void *>(cln_s.data())) &&
+                   pmy_pack->pmesh->use_cubed_sphere && c0 <= CLN_D11 &&
+                   c0 + nc >= CLN_D11 + 6 && (rf & 3) != 0;
+  if (tsc && phys(0)) {
+    auto gn = cln_gn;
+    par_for("cln_ghost1cs", DevExeSpace(), 0, nmb1, 0, 1, 0, n3-1, 0, n2-1, 0, ng-1,
+    KOKKOS_LAMBDA(const int m, const int s, const int k, const int j, const int g) {
+      if (!((rf >> s) & 1) || !pf(bc(m,s))) return;
+      const int ic = s ? ie : is, ig = s ? ie + 1 + g : is - 1 - g;
+      Real q[3][3];
+      for (int c = 0; c < 3; ++c) q[0][c] = gn.template At<CLG_R>(m,c,k,j,ic);
+      const Real rho = sqrt(q[0][0]*q[0][0] + q[0][1]*q[0][1]);
+      q[2][0] = -q[0][1]/rho;
+      q[2][1] = q[0][0]/rho;
+      q[2][2] = 0.0;
+      q[1][0] = q[2][1]*q[0][2];
+      q[1][1] = -q[2][0]*q[0][2];
+      q[1][2] = q[2][0]*q[0][1] - q[2][1]*q[0][0];
+      const int ix[3][3] = {{0, 3, 4}, {3, 1, 5}, {4, 5, 2}};   // (D11 D22 D33 D12 D13 D23)
+      Real d[3][3], l[3][3];
+      for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 3; ++c) d[r][c] = a(m,CLN_D11+ix[r][c],k,j,ic);
+      for (int r = 0; r < 3; ++r)
+        for (int c = 0; c < 3; ++c) {
+          Real t = 0.0;
+          for (int u = 0; u < 3; ++u)
+            for (int v = 0; v < 3; ++v) t += q[r][u]*d[u][v]*q[c][v];
+          l[r][c] = t;
+        }
+      // (sp's signs: r-phi odd; r-theta odd at x1max only; theta-phi even)
+      l[0][2] = -l[0][2];
+      l[2][0] = -l[2][0];
+      if (s == 1) {
+        l[0][1] = -l[0][1];
+        l[1][0] = -l[1][0];
+      }
+      for (int r = 0; r < 3; ++r)
+        for (int c = r; c < 3; ++c) {
+          Real t = 0.0;
+          for (int u = 0; u < 3; ++u)
+            for (int v = 0; v < 3; ++v) t += q[u][r]*l[u][v]*q[v][c];
+          a(m,CLN_D11+ix[r][c],k,j,ig) = t;
+        }
     });
   }
   if (pmy_pack->pmesh->multi_d && phys(1)) {
