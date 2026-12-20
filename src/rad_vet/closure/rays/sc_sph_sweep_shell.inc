@@ -145,15 +145,16 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         }
       }, cnt);
       vgd_shn[p] = cnt;
-      // ray_jiang_lean: the list ordered by the direction's ring (its local mu), with the
-      // chord walk by the direction itself, stable, each level's codes apart: a warp's
-      // readers share a ring (direction), so their work and walks are of like length.  The
-      // order of independent readers only: the same numbers (ray_jiang_lean_ord, read only
-      // when named, auto: by ring, by direction with the walk; 0 the code order (bit
-      // 65536 of vgd_jlx_mu), 1 by ring (131072), 2 by direction (262144))
-      if (vgd_jlx && !(vgd_jlx_mu & 65536) && cnt > 0) {
-        const bool bd = (vgd_jlx_mu & 262144) ||
-                        (!(vgd_jlx_mu & 131072) && ((vgd_jlx_mu >> 5) & 7) != 0);
+      // ray_jiang_lean with the chord walk: the list ordered by direction, stable, each
+      // level's codes apart: a warp's readers walk chords of like length (RJWO1 bsg walk2
+      // 0.684 -> 0.561 s/step; without the walk no gain beyond noise, so the code order).
+      // The order of independent readers only: the same numbers (ray_jiang_lean_ord, read
+      // only when named, auto; 0 the code order (bit 65536 of vgd_jlx_mu), 1 by ring
+      // (131072), 2 by direction (262144))
+      const bool wko_ = ((vgd_jlx_mu >> 5) & 7) != 0;
+      if (vgd_jlx && !(vgd_jlx_mu & 65536) && cnt > 0 &&
+          (wko_ || (vgd_jlx_mu & (131072 | 262144)))) {
+        const bool bd = (vgd_jlx_mu & 262144) || !(vgd_jlx_mu & 131072);
         auto lh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), L_);
         auto dh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_dir);
         std::vector<int> v(lh.data(), lh.data() + cnt);
