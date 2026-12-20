@@ -409,7 +409,7 @@ Real ThinG(const SA &x, const int dir, const int m, const int k, const int j,
       const int q = CsSlot(x, dir, m, k, j, i, kk, jj, ii, false, s)/2;
       td = ct*x.g(m,CLG_F+3,kk,jj,ii)/CsG<CLG_A>(x, m,q,kk,jj,ii);
     }
-    ep = 1.0 - (1.0 - ep)*(1.0 - exp(-td));
+    ep += (1.0 - ep)*exp(-td);   // (= 1 - (1 - ep)(1 - e^-td), without the cancellation)
   }
   return fmax(hc, ep*x.cs(m,CLN_C1,kk,jj,ii)/1.5);
 }

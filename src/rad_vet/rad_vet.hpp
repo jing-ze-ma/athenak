@@ -1972,7 +1972,8 @@ class RadiationVet {
     Real Step(const Real iv, const Real ch0, const Real ds, const Real s0, const int m,
               const int d, const int k, const int j, const int i) const {
       if (q == 0.0) return iv;
-      const Real tl = q*((ch0*ds > 1.0e-8) ? (1.0 - exp(-ch0*ds))/ch0 : ds);
+      // (1 - e^-x as -expm1(-x): no cancellation at small x, no switch to ds)
+      const Real tl = q*((ch0*ds > 0.0) ? -expm1(-ch0*ds)/ch0 : ds);
       const int it = i - b, jt = j - wb, kt = k - wb;
       const int ms = s(m);
       Real g = (ms >= 0) ? a(ms,it,jt,kt,d) : -1.0;
