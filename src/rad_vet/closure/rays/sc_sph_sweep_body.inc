@@ -703,7 +703,9 @@
         // part's |mu|-weighted centre mu (ScJaConeSplit, ray_local's 33fd97e95), not the
         // node's side alone (a staircase in J of up to a ring's weight)
         ScJaCone cs2{false, 1.0, 0.0, 0.0};
-        if (jx_.lb && !inw && l == lcb && (x1f_(m) & 1)) {   // (ray_jiang_lean_limb)
+        // (lcb = vgd_lcv: the column's first swept shell, on the cut level or level 0;
+        // -1 on the levels above: one MeshBlock along x1 or several split alike)
+        if (jx_.lb && !inw && l == lcb) {   // (ray_jiang_lean_limb)
           const int rr = jx_.rg(d);
           if (rr <= 7) {cs2 = ScJaConeSplit(jx_.eg[rr + 1], jx_.eg[rr], cx1f(m,i)/cx1v(m,i));}
         }
