@@ -16,7 +16,9 @@
 //!    flagged every block-shell of bsg's layers); the cubed sphere's ScCsSource fills its
 //!    whole band (it passes vgd_w);
 //!  - ScEdgeScan: the flags of the band to depth ws, skipping quads with a position that
-//!    holds no cell (ok(m, k, j) false: the cubed sphere beyond two panel edges).
+//!    holds no cell (ok(m, k, j) false: the cubed sphere beyond two panel edges);
+//!  - ScEdgeLevels: the walk's flag per (level, shell) from every rank's blocks (one
+//!    MPI_Allreduce): the rank's own blocks alone made the walk depend on the layout.
 
 #include <math.h>
 
@@ -70,6 +72,24 @@ void ScEdgeScan(const DevExeSpace &ex, const CS &cs_, const bool dop, const int 
       ed(m,q) = 1;
     }
   });
+}
+
+// the walk's flag of (level lv, shell q) at [lv*ns + q]: some block of level lv on any rank
+// has edh(m, q) (edh: host flags of this rank's nmb blocks, ns shells each)
+template <class H>
+std::vector<int> ScEdgeLevels(const H &edh, const int nmb, const std::vector<int> &x1lv,
+                              const int nb1, const int ns) {
+  std::vector<int> g(static_cast<size_t>(nb1)*ns, 0);
+  for (int m = 0; m < nmb; ++m) {
+    for (int q = 0; q < ns; ++q) {
+      if (edh(m,q) != 0) {g[static_cast<size_t>(x1lv[m])*ns + q] = 1;}
+    }
+  }
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, g.data(), static_cast<int>(g.size()), MPI_INT, MPI_MAX,
+                MPI_COMM_WORLD);
+#endif
+  return g;
 }
 
 // every band position holds a cell (spherical polar)

@@ -107,12 +107,13 @@ void RadiationVet::ScCsSweep() {
                is - x1g, ie + x1g, ed, ScEdgeCs<DvceArray4D<Real>>{vgd_csr});
     edh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), ed);
   }
+  // (per (level, shell) over every rank's blocks, ScEdgeLevels: the same on every layout)
+  const int nse = n1 + 2*indcs.ng;
+  const std::vector<int> edg = (jlx && wk_ >= 2) ?
+      ScEdgeLevels(edh, nmb1 + 1, vgd_x1lv, vgd_nb1, nse) : std::vector<int>();
   auto edge_at = [&](const int lv, const int i, const int iu) {
-    bool e = false;
-    for (int m = 0; m <= nmb1; ++m) {
-      e = e || (vgd_x1lv[m] == lv && (edh(m,iu) != 0 || edh(m,i) != 0));
-    }
-    return e;
+    return edg[static_cast<size_t>(lv)*nse + iu] != 0 ||
+           edg[static_cast<size_t>(lv)*nse + i] != 0;
   };
   const ScTdK tdk_ = ScTd();   // (the TD rays: the point step, q = 0 steady)
   auto dir_ = vgd_dir;

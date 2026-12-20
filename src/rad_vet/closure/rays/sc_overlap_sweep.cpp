@@ -373,6 +373,10 @@ void RadiationVet::ScOvGeo() {
   if (!T.made) {RV_REALLOC(T.edge, nmb, n1 + 2*indcs.ng);}
   Kokkos::deep_copy(vgd_cur, T.edge, ed);
   vgd_cur.fence();
+  // the walk's per-shell flag over the level's blocks on every rank (one small vote per
+  // sweep): with the rank's blocks alone, whether a smooth reader walked depended on which
+  // blocks shared its rank
+  T.gedge = ScEdgeLevels(T.edge, nmb, vgd_x1lv, vgd_nb1, n1 + 2*indcs.ng);
   if (T.made) {return;}
   T.made = true;
   std::vector<int> mb;
@@ -514,7 +518,10 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe) {
   // (the corner rule's flag of shells iu, i): there the line's segment misses a clump's
   // chi and S; elsewhere today's segment (RJW1 m35: no s/step cost; walking every shell
   // +75 %)
-  const int wkj = edge ? ((vgd_jlx_mu >> 5) & 7) : 0;
+  const int ns = indcs.nx1 + 2*indcs.ng;
+  const bool gedge = (T.gedge[static_cast<size_t>(lv)*ns + iu] != 0 ||
+                      T.gedge[static_cast<size_t>(lv)*ns + i] != 0);
+  const int wkj = gedge ? ((vgd_jlx_mu >> 5) & 7) : 0;
   auto go = [&](auto sv) {
     sv.wkj = wkj;
     sv.wks = (vgd_jlx_mu & 512) != 0;
