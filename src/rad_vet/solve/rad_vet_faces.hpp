@@ -1149,7 +1149,13 @@ Real FaceRayK(const SA &x, const int dir, const int c, const int m, const int k,
   const Real lam = SeamShare(x, dir, m, k, j, i, tk, tj);
   Real p = (1.0 - lam)*kj(0, 0);
   if (lam > 0.0) p += lam*kj(tk, tj);
-  return (FaceRayPi(x, dir, c, m, k, j, i, sv, af) - p)/(rl + rr);
+  // (per the light the face itself carries, at least: its normal momentum flux bounds the
+  // face's J from below, P_nn <= J, so lit faces keep rl + rr (P_nn <= (rl + rr)/2 there).
+  // Light that crosses a face but misses both centres (a beam's edge, a shadow's corner:
+  // P_nn 1e-3, the centres' J 1e-14) made this ratio, and the thin stress w K (E_L + E_R)
+  // of a dark cell, grow without bound as the centres darkened (div Pi 1e10 x E))
+  const Real pn = fabs(FaceRayPi(x, dir, dir, m, k, j, i, sv, af));
+  return (FaceRayPi(x, dir, c, m, k, j, i, sv, af) - p)/fmax(rl + rr, pn);
 }
 
 //----------------------------------------------------------------------------------------
