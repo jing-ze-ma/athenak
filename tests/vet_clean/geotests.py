@@ -914,14 +914,16 @@ def poison(c, g, only=None):
     reads outside a valid range.  Layouts that put block edges inside the rays' band and
     the solve's stencils: 2 x 2 MeshBlocks across (x2, x3; cs: 2 along x1, 6 panels),
     MeshBlocks smaller than the band, 4 ranks (with and without the band ring); g = 'lay': sp on 2:1 lateral layers with
-    two rows per layer (the interface hand-overs).  The time-dependent rays, SDIRK2 and
+    two rows per layer (the interface hand-overs), 'laycs' the same on the cubed sphere.  The time-dependent rays, SDIRK2 and
     lean with its chord walk are the deck's defaults.  finite: no NaN in any run."""
-    gg = 'sp' if g == 'lay' else g
+    gg = {'lay': 'sp', 'laycs': 'cs'}.get(g, g)
     n = BITS_N[gg]
-    if g == 'lay':
+    if g in ('lay', 'laycs'):
         lays = {'mesh/layout_tile_x1': 8, 'mesh/layer_f': '2:1', 'mesh/layer_x1': 0.45,
                 'mesh/layer_rows': '2:2', 'meshblock/nx1': n//4,
                 'meshblock/nx2': n//2, 'meshblock/nx3': n//2}
+        if g == 'laycs':   # (geo_layer_cs's tiles)
+            lays.update({'mesh/layout_tile_x1': n//4, 'mesh/layout_tile': n//2})
         arms = {'blocks': (lays, 1, 0), 'ranks': (lays, 4, 0),
                 'ranks_noring': (dict(lays, **{'rad_vet/vet_gd_band_ring': 'false'}),
                                  4, 0)}

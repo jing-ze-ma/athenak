@@ -2419,6 +2419,18 @@
    "ranks_big": 0.0
   }
  },
+ "geo_poison_laycs": {
+  "_about": "geo_poison_lay's arms on the cubed sphere's 2:1 layers (LayerFillFrame's interface fill): dbg_poison: every invalid slot poisoned (NaN, 1e300) gives the same run bitwise (no read outside a valid range)",
+  "equal": {
+   "finite": true,
+   "ranks_noring_nan": 0.0,
+   "ranks_noring_big": 0.0,
+   "blocks_nan": 0.0,
+   "blocks_big": 0.0,
+   "ranks_nan": 0.0,
+   "ranks_big": 0.0
+  }
+ },
  "geo_noise_sp": {
   "_about": "layout at production-like resolution: one MeshBlock against 2 x 2 (cs: 2 along x1) on 4 ranks, SDIRK2 + time-dependent rays + lean walk, 64 cells, 48 steps: bitwise",
   "equal": {"finite": true, "diff": 0.0, "diff_mid": 0.0}
