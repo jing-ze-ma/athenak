@@ -124,6 +124,7 @@ struct ScOvSolve {
   bool fsw;   // surface moments: the mixed rows' FootSurf (outward)
   bool wk;    // ray_walk: the path through the own shell (ScSegFinish)
   int wkj = 0;   // (ray_jiang_lean_walk: ScSegFinish's chord walk 2 | 3 | 4 in this shell)
+  bool wks = false;   // (ray_jiang_lean_walk_sel: only readers whose cell and foot differ)
 
   KOKKOS_INLINE_FUNCTION
   void operator()(const int c) const {
@@ -237,10 +238,22 @@ struct ScOvSolve {
     // (no corner rule here: vim = 0)
     // (vim 0: ScSegFinish reads no corner light, only fo and ivg; today's fI keeps the
     // mixed reads' code out of it)
+    // (ray_jiang_lean_walk_sel: the walk only where the reader's own chi or S differs from
+    // a foot corner's by more than the corner rule's ratio, kVetCornerRatio)
+    int wkr = wkj ? wkj : (wk ? 1 : 0);
+    if (wkj && wks) {
+      const Real l0 = fC(0, k, j, i), l1 = fC(1, k, j, i);
+      Real dm = 0.0;
+      for (int e = 0; e < 4; ++e) {
+        dm = fmax(dm, fmax(fabs(fC(0, st.K(e), st.J(e), g.iu) - l0),
+                           fabs(fC(1, st.K(e), st.J(e), g.iu) - l1)));
+      }
+      if (!(dm > log(kVetCornerRatio))) {wkr = wk ? 1 : 0;}
+    }
     const Real iv = jl ? ScSegFinish(st, fI, fI, fC, nullptr, g.iu, k, j, i,
                                      fo, ivg, chu, su, ch0, s0, g.ds, g.dso,
                                      true, spe, g.typ, 1, 0, g.p2, rf, g.zr, 0, g.iu, i,
-                                     nullptr, wkj ? wkj : (wk ? 1 : 0), d0)
+                                     nullptr, wkr, d0)
                        : ScSegFinish(st, fI, fI, fC, nullptr, g.iu, k, j, i,
                                      fo, ivg, chu, su, ch0, s0, g.ds, g.dso,
                                      true, spe, g.typ, 1, 0, g.p2, rf, g.zr, 0, g.iu, i,
@@ -442,6 +455,7 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe) {
   const int wkj = edge ? ((vgd_jlx_mu >> 5) & 7) : 0;
   auto go = [&](auto sv) {
     sv.wkj = wkj;
+    sv.wks = (vgd_jlx_mu & 512) != 0;
     ScOvLaunch(sv, vgd_cur, c0, c1, (vgd_jlx_mu & 4) != 0);
   };
   if (vgd_jlx && (vgd_jlx_mu & 2) && (vgd_jlx_mu & 8)) {go(ScOvSolve<6>{s.edge,

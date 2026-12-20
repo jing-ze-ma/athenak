@@ -229,6 +229,13 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       }
       vgd_jlx_mu |= (w << 5);
     }
+    // ray_jiang_lean_walk_sel (read only when named, false): with ray_jiang_lean_walk, the
+    // plain shells' readers walk only where their own cell's chi or S differs from a foot
+    // corner's by more than the corner rule's ratio (bit 512 of vgd_jlx_mu)
+    if (vgd_jlx && pin->DoesParameterExist("rad_vet","ray_jiang_lean_walk_sel") &&
+        pin->GetBoolean("rad_vet","ray_jiang_lean_walk_sel")) {
+      vgd_jlx_mu |= 512;
+    }
     // ray_jiang_lean_wrap (read only when named, false): a back chord that leaves the
     // periodic theta wedge continues in the image with the same (r, theta, phi)
     // components, as the periodic seam of the local frame (ScJlx::Wrap; the sweep's feet
