@@ -176,6 +176,16 @@ void ScIpcWaitN(const long long *f, const int np, const long long target, int *e
 // of another compilation: both branches near the threshold (rel 1e-9), every floor
 // within 1e-8. A superset of the reads: used by the overlap split and the halo lists.
 // sth / pol / tn / c2w: stretched-theta node table and full-sphere chart (sph2.inc)
+// ray_jiang_lean's theta-wall wrap of a back chord (ScJlx::Wrap) for ScCand's boxes: none
+// for other direction tables (ScJlxDirAt's overload, rays/sc_jlx_halo.hpp, found by ADL)
+template <class TD>
+KOKKOS_INLINE_FUNCTION
+bool ScCandWrap(const TD &, const Real, const Real, const Real, const Real, const Real,
+                const Real, const Real, Real &, Real &, Real &, Real &sh) {
+  sh = 0.0;
+  return false;
+}
+
 template <class TD, class TB, class TX, class TF, class TT, class FN>
 static KOKKOS_INLINE_FUNCTION
 void ScCand(const int m, const int k, const int j, const int d, const int i, const int l,
@@ -222,7 +232,11 @@ void ScCand(const int m, const int k, const int j, const int d, const int i, con
     const Real zu = r*ct - ds*nz;
     const Real ru = sqrt(xu*xu + yu*yu + zu*zu);
     Real thu = acos(fmin(fmax(zu/ru, -1.0), 1.0));
-    Real dph = atan2(yu, xu) - ph;
+    Real wx = xu, wy = yu, wz = zu, sh = 0.0;
+    if (ScCandWrap(dir_, r*st*cp, r*st*sp, r*ct, nx, ny, nz, ds, wx, wy, wz, sh)) {
+      thu = acos(fmin(fmax(wz/sqrt(wx*wx + wy*wy + wz*wz), -1.0), 1.0)) + sh;
+    }
+    Real dph = atan2(wy, wx) - ph;
     dph -= twopi*floor((dph + M_PI)/twopi);
     ScPoleChart(pol, th, thu, dph);
     const Real fj = sth ? (ScThFj(tn, m, j, thu, c2w, lg_.Sj(m, js)) - lg_.Sj(m, js))

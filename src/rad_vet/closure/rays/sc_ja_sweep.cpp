@@ -24,6 +24,7 @@
 //! B (sc_jang.cpp, per cell, directions in increasing mu) adds R Q and takes the step.
 
 #include <algorithm>
+#include <cstdlib>
 #include <cmath>
 #include <iostream>
 #include <vector>
@@ -694,7 +695,7 @@ void ScJaLaunch(const char *nm, const DevExeSpace &ex, const int nt, const ScJaS
 //! \fn ScJlx ScJlxMake
 //! \brief ray_jiang_lean's device helper (rays/sc_jlx.hpp)
 
-ScJlx ScJlxMake(RadiationVet *pr) {
+ScJlx ScJlxMake(RadiationVet *pr, const Real ta, const Real tb) {
   ScJlx x;
   if (!pr->vgd_jlx) {return x;}
   pr->ScJaTables();
@@ -707,6 +708,11 @@ ScJlx ScJlxMake(RadiationVet *pr) {
   x.dir = pr->vgd_dir;
   x.tg = pr->vgd_trig;
   x.gn = (pr->vgd_jlx_mu & 2) != 0;
+  // (ray_jiang_lean_wrap, bit 256 of vgd_jlx_mu: the chords across the periodic theta
+  // wedge's walls, ScJlx::Wrap)
+  x.ta = ta;
+  x.tb = tb;
+  x.tw = (pr->vgd_jlx_mu & 256) != 0;
   if (pr->vgd_jlx_mu & 1) {   // (the exact map's shares, once)
     if (pr->vgd_jlx_cm.extent_int(0) == 0) {
       // (ray_jiang_lean_limb: a reader ring cut by the turning mu keeps the map for its

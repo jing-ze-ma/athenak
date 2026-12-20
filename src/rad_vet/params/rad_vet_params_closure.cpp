@@ -229,6 +229,15 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       }
       vgd_jlx_mu |= (w << 5);
     }
+    // ray_jiang_lean_wrap (read only when named, false): a back chord that leaves the
+    // periodic theta wedge continues in the image with the same (r, theta, phi)
+    // components, as the periodic seam of the local frame (ScJlx::Wrap; the sweep's feet
+    // and the exact halo's marks; bit 256 of vgd_jlx_mu); false: the straight chord past
+    // the wall, read at the image cells
+    if (vgd_jlx && pin->DoesParameterExist("rad_vet","ray_jiang_lean_wrap") &&
+        pin->GetBoolean("rad_vet","ray_jiang_lean_wrap")) {
+      vgd_jlx_mu |= 256;
+    }
     // ray_local_jout (read only when named, false; output only): the rays' raw J, K, H
     // into vet_cell, as the Cartesian slab's, for the vet_vsc output (local or not)
     if (vgd_on && pin->DoesParameterExist("rad_vet","ray_local_jout")) {

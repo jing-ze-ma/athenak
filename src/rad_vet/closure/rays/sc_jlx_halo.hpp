@@ -92,6 +92,14 @@ bool ScJlxLimbTurn(const ScJlx &jx, const int m, const int k, const int j, const
   return true;
 }
 
+// ScCand's wrap for lean's directions: ScJlx::Wrap (the sweep's own foot)
+KOKKOS_INLINE_FUNCTION
+bool ScCandWrap(const ScJlxDirAt &t, const Real x0, const Real y0, const Real z0,
+                const Real nx, const Real ny, const Real nz, const Real ds, Real &fx,
+                Real &fy, Real &fz, Real &sh) {
+  return t.jx.Wrap(x0, y0, z0, nx, ny, nz, ds, fx, fy, fz, sh);
+}
+
 }  // namespace radvet
 
 #endif  // RAD_VET_CLOSURE_RAYS_SC_JLX_HALO_HPP_

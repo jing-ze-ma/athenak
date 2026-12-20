@@ -79,8 +79,15 @@ struct ScOvRay {
     ScRayChord(inw, 1, 0, m, i, g.zr, g.p2, x1v, x1f, true, g.typ, g.iu, g.ds, g.dso);
     const Real xu = r*st*cp - g.ds*nx, yu = r*st*sp - g.ds*ny, zu = r*ct - g.ds*nz;
     const Real ru = sqrt(xu*xu + yu*yu + zu*zu);
-    const Real thu = acos(fmin(fmax(zu/ru, -1.0), 1.0));
-    Real dph = atan2(yu, xu) - lg.Ph(sz, m, k, wb);
+    Real thu = acos(fmin(fmax(zu/ru, -1.0), 1.0));
+    Real wx = xu, wy = yu;
+    if constexpr (JL) {   // (ray_jiang_lean_wrap: a chord across the theta wall)
+      Real wz = zu, sh = 0.0;
+      if (jx.Wrap(r*st*cp, r*st*sp, r*ct, nx, ny, nz, g.ds, wx, wy, wz, sh)) {
+        thu = acos(fmin(fmax(wz/sqrt(wx*wx + wy*wy + wz*wz), -1.0), 1.0)) + sh;
+      }
+    }
+    Real dph = atan2(wy, wx) - lg.Ph(sz, m, k, wb);
     dph -= 2.0*M_PI*floor((dph + M_PI)/(2.0*M_PI));
     const int sj = lg.Sj(m, wb), sk = lg.Sk(m, wb);
     const Real fj = (j + sj) + (thu - lg.Th(sz, m, j, wb))/lg.Dx2(sz, m);
@@ -243,7 +250,7 @@ struct ScOvSolve {
 };
 
 ScOvRay OvRay(RadiationVet *pr, MeshBlockPack *pp, const bool inw) {
-  ScJlx jx = ScJlxMake(pr);
+  ScJlx jx = ScJlxMake(pr, pp->pmesh->mesh_size.x2min, pp->pmesh->mesh_size.x2max);
   return {inw, pr->vgd_w, pp->pcoord->x1v, pp->pcoord->xx1f, pr->vgd_dir, pr->vgd_trig,
           pp->pmb->mb_size, pr->vgd_lg, jx};
 }
