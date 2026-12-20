@@ -90,6 +90,8 @@
  "layer_phi": {
   "_about": "new SC foot (overlap) + C6 (cone_residual; nda removed CLEAN6 12-13) keep the phi mirror across 2:1 layer interfaces on a wedge: streaming bath, per shell L3 = 0 by symmetry, 2:1:2 and the bsg layout, 1 | 4 ranks bitwise (SMRSC2-SP 12-12)",
   "max": {"l3_212": 1e-14, "l3_bsg": 1e-14},
+  "_float": "float rays: the phi mirror to one rounding of the stored rays (2^-32 of E turns a 1e-16 mirror difference into a 2.3e-10 step): measured l3_bsg 1.49e-14 on p14 float, 1.1e-16 on the same source with double rays (USER 12-19); double keeps 1e-14",
+  "max_float": {"l3_bsg": 1e-13},
   "equal": {"ranks": 0.0, "warnings": 0}
  },
  "mpi_ranks": {
