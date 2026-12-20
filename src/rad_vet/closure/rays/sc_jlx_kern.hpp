@@ -16,7 +16,10 @@
 //!    core's limb cuts is read as two parts, each on its own line (ScJaConeSplit);
 //!  - ScJlxPart: a part's local mu on the node's azimuth;
 //!  - ScJlxBlend: the parts' weighted sum and blended chord; the caller then takes the
-//!    time-dependent step once on the blend (f610af1da).
+//!    time-dependent step once on the blend (f610af1da);
+//!  - ScJlxNearBil / ScJlxNearMax / ScJlxMixG: ray_jiang_lean_g's rule (the gain at the
+//!    foot's nearest corner), the same in vet_foot_shell, the general kernel and the
+//!    cubed sphere.
 
 #include <math.h>
 
@@ -68,6 +71,26 @@ struct ScJlxBlend {
     dsb += wt*ds;
   }
 };
+
+// ray_jiang_lean_g: the gain read once, at the foot's nearest corner; the light of index d
+// still at every corner: a corner's mixed light (1 - Cc) I_dr + G_nearest.  The nearest
+// corner of a bilinear stencil is vet_foot_shell's (the fractions' halves); of a general
+// stencil (the cubed sphere's seam strips and vertex triangles) the largest weight
+KOKKOS_FORCEINLINE_FUNCTION
+void ScJlxNearBil(const int k0, const int k1, const int j0, const int j1, const Real uk,
+                  const Real uj, int &kn, int &jn) {
+  kn = (uk < 0.5) ? k0 : k1;
+  jn = (uj < 0.5) ? j0 : j1;
+}
+template <class W>
+KOKKOS_FORCEINLINE_FUNCTION
+int ScJlxNearMax(const int n, const W &w) {
+  int en = 0;
+  for (int e = 1; e < n; ++e) {if (w(e) > w(en)) {en = e;}}
+  return en;
+}
+KOKKOS_FORCEINLINE_FUNCTION
+Real ScJlxMixG(const Real Cc, const Real idr, const Real g) {return (1.0 - Cc)*idr + g;}
 
 }  // namespace radvet
 
