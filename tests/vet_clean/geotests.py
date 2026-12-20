@@ -36,7 +36,9 @@ def geo_keys(g, n):
     if g == 'cart':
         h = 0.5*(r1 - r0)
         for d, x in zip('123', CENTRE):
-            o.update({'mesh/x%smin' % d: repr(x - h), 'mesh/x%smax' % d: repr(x + h),
+            # (float: numpy >= 2's repr of its scalars, np.float64(...), reads as 0)
+            o.update({'mesh/x%smin' % d: repr(float(x - h)),
+                      'mesh/x%smax' % d: repr(float(x + h)),
                       'mesh/ix%s_bc' % d: 'outflow', 'mesh/ox%s_bc' % d: 'outflow',
                       'rad_vet/implicit_bc_x%smin' % d: 'marshak',
                       'rad_vet/implicit_bc_x%smax' % d: 'marshak'})
@@ -66,9 +68,9 @@ KAPPA = 1.0e-6                     # the deck's opacity
 def sphere_keys(q, x, rad, chi, t):
     """sphere q of radius rad, opacity chi per length, temperature t at the Cartesian
     point x."""
-    p = 'problem/cyl%d_' % q
-    return {p + 'shape': 'sph', p + 'x': repr(x[0]), p + 'y': repr(x[1]),
-            p + 'z': repr(x[2]), p + 'r': rad, p + 'rho': chi/KAPPA,
+    p = 'problem/cyl%d_' % q   # (float: numpy >= 2's repr np.float64(...) reads as 0)
+    return {p + 'shape': 'sph', p + 'x': repr(float(x[0])), p + 'y': repr(float(x[1])),
+            p + 'z': repr(float(x[2])), p + 'r': rad, p + 'rho': chi/KAPPA,
             p + 't': t}
 
 
