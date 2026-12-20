@@ -26,7 +26,9 @@
             cs2 = ScJaConeSplit(jx_.eg[rr + 1], jx_.eg[rr], cx1f(m,i)/cx1v(m,i));
           }
         }
-        Real vsum = 0.0;
+        // (the split ring takes the time-dependent step once, on the parts' blended
+        // segment with their blended chord, as sp's f610af1da: its memory I^n consistent)
+        Real vsum = 0.0, dsb = 0.0, ch0b = 0.0, s0b = 0.0;
         const int np2 = cs2.on ? 2 : 1;
 #pragma unroll 1
         for (int t2 = 0; t2 < np2; ++t2) {
@@ -275,12 +277,18 @@
                              idd, nullptr, sok ? wkr : 0, d0);
           }
         }
-        iv = tdk_.Step(iv, ch0, ds, s0, m, d, k, j, i);   // (the TD rays, ScTdK)
 #if VET_VGDCS_JLX
-        vsum += cs2.on ? ((t2 == 0) ? cs2.fl : (1.0 - cs2.fl))*iv : iv;
+        if (!cs2.on) {iv = tdk_.Step(iv, ch0, ds, s0, m, d, k, j, i);}   // (ScTdK)
+        const Real wt = cs2.on ? ((t2 == 0) ? cs2.fl : (1.0 - cs2.fl)) : 1.0;
+        vsum += cs2.on ? wt*iv : iv;
+        dsb += wt*ds;
+        ch0b = ch0;
+        s0b = s0;
         }
+        if (cs2.on) {vsum = tdk_.Step(vsum, ch0b, dsb, s0b, m, d, k, j, i);}
         va(m,d,k,j,i) = vsum;
 #else
+        iv = tdk_.Step(iv, ch0, ds, s0, m, d, k, j, i);   // (the TD rays, ScTdK)
         va(m,d,k,j,i) = iv;
 #endif
       };
