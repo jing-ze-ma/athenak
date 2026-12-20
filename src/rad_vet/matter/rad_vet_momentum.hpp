@@ -485,21 +485,17 @@ Real RayFaceDepth(const SA &x, const int dir, const int m, const int k,
 //----------------------------------------------------------------------------------------
 //! \fn Real BracketFace
 //! \brief the rays' face flux H that FaceBracket takes: by optical depth
-//! (RayFaceDepth) at every face.  Cubed sphere, lateral: the rays' face sum taken as
-//! h+ J_L + h- J_R, which the faces' upwind half ranges already carry
+//! (RayFaceDepth) at every face, the rays' own face sum on every geometry (the cubed
+//! sphere's lateral faces took h+ J_L + h- J_R: each cell's half range is about its own
+//! family vector, so an isotropic field's two halves did not cancel, eps = h+_L + h-_R
+//! up to 8e-4 at a panel's edge, and the thin share w c (g+ E_L + g- E_R) carried eps J
+//! through a uniform bath: geo_exact_cs uniform_w E 2.5e-3)
 
 template <typename SA>
 KOKKOS_INLINE_FUNCTION
 Real BracketFace(const SA &x, const int dir, const int m, const int k,
                  const int j, const int i) {
-  const int kl = k - (dir == 2), jl = j - (dir == 1);
-  Real fy = RayFace(x, dir, m, k, j, i);
-  if (x.cub && dir > 0) {
-    const Real hp = x.fc[dir](m,CLF_HP,k,j,i), hm = x.fc[dir](m,CLF_HM,k,j,i);
-    const Real rl = x.cs(m,CLN_JR,kl,jl,i), rr = x.cs(m,CLN_JR,k,j,i);
-    fy = hp*rl + hm*rr;
-  }
-  return RayFaceDepth(x, dir, m, k, j, i, fy);
+  return RayFaceDepth(x, dir, m, k, j, i, RayFace(x, dir, m, k, j, i));
 }
 
 //----------------------------------------------------------------------------------------
