@@ -730,8 +730,8 @@ class RadiationVet {
   // dbg_poison (TEST only): the poison of invalid slots (NaN or 1e300), cln_poisonon: on
   Real cln_poison = 0.0;
   bool cln_poisonon = false;
-  // dbg_band_margin (TEST only): the band's cells past the reach (2; 0 puts the slab's
-  // PLM foot reads at the band's edge: the geo_poison_cart arm margin0)
+  // dbg_band_margin (TEST only): the band's cells past the reach (2; -1 puts the slab's
+  // PLM foot reads past the band's edge: the geo_poison_cart arm band_edge)
   int cln_bandmg = 2;
   Real cln_poisoncnt = 0.0;   // ghost slots left poisoned after the fills (rank 0, sum)
   template <typename T>

@@ -458,12 +458,13 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       cln_poisonon = (v != "off");
     }
     // dbg_band_margin M (TEST only, read when named; 2): the rays' band holds M cells
-    // past the reach (sc_setup.cpp); 0 reaches the band's edge with the PLM foot's reads
+    // past the reach (sc_setup.cpp, + vgd_xr); -1 on the slab (vgd_xr 1): the band only
+    // the reach deep, the PLM foot's reads one row past its edge (ScPlmIn)
     if (pin->DoesParameterExist("rad_vet","dbg_band_margin")) {
       cln_bandmg = pin->GetInteger("rad_vet","dbg_band_margin");
-      if (cln_bandmg < 0 || cln_bandmg > 2) {
+      if (cln_bandmg < -1 || cln_bandmg > 2) {
         std::cout << "### FATAL ERROR <rad_vet>/dbg_band_margin = " << cln_bandmg
-                  << ": 0, 1 or 2" << std::endl;
+                  << ": -1, 0, 1 or 2" << std::endl;
         std::exit(EXIT_FAILURE);
       }
     }
