@@ -434,17 +434,22 @@ void RadiationVet::ClosureFromSc() {
       // (a moving gas: the direction's own S Gamma^-4)
       q[CLN_C1] += dir_(d,3)*fabs(iv - s0*ScGam4(bv_, dop_, m, k, j, i, nx, ny, nz));
     }
-    // (cubed sphere: each cell's half ranges about its own family vector, scaled to the
+    // (cubed sphere: each cell's half ranges about its own family vector hold the
     // isotropic half moment 1/4: the set is not symmetric about a family vector (a cell's
     // isotropic half range 0.2488 .. 0.2544, varying cell to cell), so two cells' halves
-    // across a face did not cancel for an isotropic field (geo_exact_cs uniform_w); sum w
-    // nu = 0 makes the + and - half moments equal: one factor per family)
+    // across a face did not cancel for an isotropic field (geo_exact_cs uniform_w).  The
+    // correction moves the set's own isotropic residue only, H+- += -+ I_m (1/4 - u),
+    // u = sum_+ w nu (= -sum_- w nu), I_m = (H+ - H-)/(2 u) the halves' mean light:
+    // H+ + H-, the rays' net flux (a moving gas's Doppler anisotropy, thin_share_moving),
+    // is kept exactly; scaling both halves by 1/(4 u) scaled it too (cs df 3.1e-4 ->
+    // 1.4e-3).  Port of 0a0aa9938's arithmetic, cs scope kept)
     for (int b = 0; b < 3; ++b) {
       // (lateral families only: the r family's half ranges meet the rays' own x1 boundary
       // fluxes, which hold the set's own half moment)
-      const Real z = (x.cub && b > 0 && hs[b] > 0.0) ? 0.25/hs[b] : 1.0;
-      q[CLN_HP+b] = z*hp[b];
-      q[CLN_HM+b] = z*hm[b];
+      const Real dh = (x.cub && b > 0 && hs[b] > 0.0) ?
+                      0.5*(hp[b] - hm[b])/hs[b]*(0.25 - hs[b]) : 0.0;
+      q[CLN_HP+b] = hp[b] + dh;
+      q[CLN_HM+b] = hm[b] - dh;
     }
     if (bok && x.sph) {
       // the books' J (CLN_JR) and one-sided face fluxes; the tensor, the cell's half
