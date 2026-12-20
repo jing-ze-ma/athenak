@@ -1072,10 +1072,21 @@ void RadiationVet::ScSweepLoc() {
     auto ed_ = vgd_loced;
     auto cs_ = vgd_cs;
     const bool dop = ScDop();
-    // (several MeshBlocks along x1: the x1 ghost shells too, read by a level's end shells)
+    // (several MeshBlocks along x1: the x1 ghost shells too, read by a level's end shells;
+    // the band only as deep as ScBuild filled it, the swept levels' deepest read, as
+    // ScOvGeo: deeper cells are not filled on a layered mesh)
     const int x1g = (vgd_nb1 > 1) ? 1 : 0;
-    par_for("vet_loc_edge", vgd_cur, 0, nmb - 1, 0, c3 - 2, 0, c2 - 2, indcs.is - x1g,
-            indcs.ie + x1g,
+    int wf = wb;
+    if (x1g == 1 && static_cast<int>(vgd_wlv.size()) == vgd_nb1 && !vgd_thmir &&
+        !vgd_thvac) {
+      wf = 0;
+      for (int lv = 0; lv < vgd_nb1; ++lv) {
+        if (vgd_lcl[lv] < indcs.nx1) {wf = std::max(wf, vgd_wlv[lv]);}
+      }
+      wf = std::max(1, std::min(wf, wb));
+    }
+    par_for("vet_loc_edge", vgd_cur, 0, nmb - 1, wb - wf, c3 - 2 - (wb - wf), wb - wf,
+            c2 - 2 - (wb - wf), indcs.is - x1g, indcs.ie + x1g,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int q) {
       const Real a = cs_(m,0,k,j,q), b = cs_(m,0,k,j+1,q), c = cs_(m,0,k+1,j,q);
       const Real d = cs_(m,0,k+1,j+1,q);

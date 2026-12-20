@@ -300,13 +300,9 @@ void RadiationVet::ScOvGeo() {
   }
   // (a stencil with max/min chi > kVetCornerRatio)
   DvceArray2D<int> ed("vet_foot_edge", nmb, n1 + 2*indcs.ng);
-  const int ie_ = indcs.ie;
   par_for("vet_foot_edge", vgd_cur, 0, nmb - 1, wb - ws, wb + nx3 + ws - 2, wb - ws,
           wb + nx2 + ws - 2, is - x1g, indcs.ie + x1g,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int q) {
-    // (the x1 ghost shells: their band is not exchanged, only the block's columns count)
-    if ((q < is || q > ie_) &&
-        (k < wb || k > wb + nx3 - 2 || j < wb || j > wb + nx2 - 2)) {return;}
     const Real a = cs_(m,0,k,j,q), b = cs_(m,0,k,j+1,q), c = cs_(m,0,k+1,j,q);
     const Real d = cs_(m,0,k+1,j+1,q);
     // (a moving gas: ScLab's ln Gamma widens the spread by at most 2 atanh|beta|)
