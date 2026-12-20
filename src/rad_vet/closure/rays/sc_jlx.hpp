@@ -117,14 +117,14 @@ struct ScJlx {
     if (lb && Cm >= 0.0 && i >= 1 && rr <= 7) {
       const int row = ((nl > 1) ? (xf(m) >> 3)*ni : 0) + i;
       const Real ft = lt(row,rr,0), wo = lt(row,rr,1), f1 = lt(row,rr,2);
-      if (ft > 0.0 || wo > 0.0 || f1 > 0.0) {
+      if (ft > 0.0 || wo >= 0.0 || f1 >= 0.0) {
         const Real ik = fq(d);
         Real own = ik, low = ib;
-        if (wo > 0.0) {   // (ring rr straddles: its bottom part)
+        if (wo >= 0.0) {   // (ring rr straddles: its bottom part)
           const Real id = fmin(ib, ik);
           own = id + (ik - id)*wo;
         }
-        if (f1 > 0.0) {   // (ring rr+1 straddles: its top slice, lit as ring rr)
+        if (f1 >= 0.0) {   // (ring rr+1 straddles: its top slice, lit as ring rr)
           Real il = ik, id = (ib - f1*il)/(1.0 - f1);
           if (id < 0.0) {il = ib/f1; id = 0.0;}
           if (il < ib) {il = ib; id = ib;}

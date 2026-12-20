@@ -915,7 +915,7 @@ void RadiationVet::ScLocMuTable() {
   // shell); [1] wo, the own part's weight of a two-level ring r straddling the core's limb
   // mu_c at the foot (own = id + (ik - id) wo); [2] f1, the lit share of ring r+1 when it
   // straddles mu_c; [3] pl, the lit weight of r's image slice in ring r+1 (low = pl il +
-  // (1 - pl) id).  0: none
+  // (1 - pl) id).  wo, f1 < 0: none (wo = 0 is a ring whose own part is all dark)
   if (vgd_jlx && (vgd_jlx_mu & 8)) {
     const double rcore = pmy_pack->pmesh->mesh_size.x1min;
     for (int lv = 0; lv < nlv; ++lv) {
@@ -929,7 +929,10 @@ void RadiationVet::ScLocMuTable() {
         const double s2 = (r/ru)*(r/ru);
         auto back = [&](const double x) {return std::sqrt(std::max(1.0 - s2*(1.0 - x*x), 0.0));};
         for (int r0 = 0; r0 < ScLocGrid::kIn; ++r0) {
-          for (int c = 0; c < 4; ++c) {h1(ir,r0,c) = 0.0;}
+          h1(ir,r0,0) = 0.0;
+          h1(ir,r0,1) = -1.0;
+          h1(ir,r0,2) = -1.0;
+          h1(ir,r0,3) = 0.0;
           const double b = e[r0], a = e[r0+1], a1 = (r0 + 1 < ScLocGrid::kIn) ? e[r0+2] : a;
           if (a < mt && mt < b) {h1(ir,r0,0) = (F(mt) - F(a))/(F(b) - F(a));}
           if (a < mc && mc < b) {
