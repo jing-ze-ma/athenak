@@ -892,10 +892,13 @@ void RadiationVet::FaceDrag(const bool first, const bool vel, const bool lat) {
       const Real q = !lag ? fc(m,CLF_G,k,j,i) :
                      (vel ? fq : FaceFlux(xh, CLW_EK, dir, m, k, j, i, true)) +
                      x.h*x.c*x.c*s;
-      // cubed sphere: n.D.n, the owners' half-cell V (as FaceMomentumChange) and the
-      // exchange's rho (CLW_JV + 2: a seam ghost's own cell), so both sides build one b
+      // the cells' V on every curvilinear mesh (FaceShare's x.geo weights, as
+      // FaceMomentumChange takes the momentum: sp and a stretched x1 took chi alone, so
+      // the implicit drag's b missed the rows' share where V jumps); cubed sphere: n.D.n,
+      // the owners' half-cell V and the exchange's rho (CLW_JV + 2: a seam ghost's own
+      // cell), so both sides build one b
       auto vo = [&](const int kk, const int jj, const int ii) {
-        return x.cub ? x.g(m,CLG_F+3,kk,jj,ii) : 1.0;
+        return x.geo ? (x.cub ? x.g(m,CLG_F+3,kk,jj,ii) : x.vol(m,kk,jj,ii)) : 1.0;
       };
       const Real vl = vo(k-dk, j-dj, i-di), vr = vo(k, j, i);
       const Real xl = x.op(m,VET_OP_T,k-dk,j-dj,i-di)*vl;
