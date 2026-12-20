@@ -547,6 +547,14 @@ class RadiationVet {
   DvceArray4D<Real> vgd_rgs;
   void ScSlabFaceZero();
   void ScSlabFaceSum(const int i, const int l, const int lv, const bool inw);
+  // ray_book_lite on sp / cs: the x1 faces' crossing light (rad_vet_closure_book.cpp)
+  void BookX1Zero();
+  void BookX1Shell(const int i, const int l, const int lv, const bool inw,
+                   const bool cur = true);
+  void BookX1Finish();
+  DvceArray4D<Real> vgd_bxr;   // (2 nmb, n, nx3, nx2): per shell, light at the x1
+                               // crossing less the upwind centre's
+  bool vgd_bx_open = false;    // (cln_fadd holds a sweep's sums not yet finished)
   void ScSlabFaceX1(const bool inw);
   // sp and cs (VET_SP_FS): the r-face sums made in the sweep, from the rays' scalars in
   // vgd_rgs into vgd_cfs (nmb, 4, nx3, nx2, nx1 + 1), the Cartesian sums of each cell's

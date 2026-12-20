@@ -751,6 +751,8 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   cln_pcrf_on : bool (within one SolveBiCGStab only, false at every checkpoint)
 //   cln_pcrf_ok : std::vector<char> (within one SolveBiCGStab only)
 //   cln_fadd : DvceArray5D<Real> (ray_book_lite's face terms, made anew per build)
+//   vgd_bxr : DvceArray4D<Real> (ray_book_lite on sp / cs: per-shell scratch of a sweep)
+//   vgd_bx_open : bool (set by a sweep, cleared by the next RayFaceSums)
 //   cln_dbginf : int (one-shot test injection, kept)
 //   cln_dbgrej : int (one-shot test injection, kept)
 //   cln_dbgcone : int (test injection, kept)

@@ -107,6 +107,14 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   auto rgs_ = vgd_rgs;
   // ray_book_lite: walked readers keep the walk's light (ScSegFinish bit 8)
   const int bl8_ = (vgd_blite && wk_ >= 2) ? 8 : 0;
+#else
+  // ray_book_lite on sp / cs (ray_jiang_lean): each ray's light at its x1 face crossing,
+  // less the upwind centre's, per shell in vgd_bxr (two shells, as the slab's vgd_rgs);
+  // summed per face into cln_fadd (BookX1Shell), r face sums (RayFaceSums)
+  const bool blx_ = vgd_blite && vgd_jlx;
+  const int nmbt_ = nmb1 + 1;
+  if (blx_) {BookX1Zero();}
+  auto bxr_ = vgd_bxr;
 #endif
   vgd_hsweep += 1;
   // vet_gd_shell_list: per pass the (m, k, j, d) whose n . r_hat (face midpoints) lies
@@ -663,6 +671,8 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
       // slab: the shell's face sums, after its interior and edge items (ScSlabFaceSum)
 #if VET_VGD_SWEEP_SLAB
       ScSlabFaceSum(i, l, lv, inw);
+#else
+      if (blx_) {BookX1Shell(i, l, lv, inw);}
 #endif
       if (rga) {
         // the previous shell has been read (stream order): save its inward band

@@ -80,6 +80,12 @@ void RadiationVet::ScCsSweep() {
   const int c2b = indcs.nx2 + 2*wb, c3b = indcs.nx3 + 2*wb;
   const int n1 = indcs.nx1;
   const int nmb1 = pmy_pack->nmb_thispack - 1;
+  // ray_book_lite (ray_jiang_lean): the rays' x1 crossings booked per shell, as sp's
+  // (BookX1Zero / BookX1Shell, rad_vet_closure_faces.cpp)
+  const bool blx_ = vgd_blite && jlx;
+  const int nmbt_ = nmb1 + 1;
+  if (blx_) {BookX1Zero();}
+  auto bxr_ = vgd_bxr;
   const int n = vgd_n;
   const int lcut = vgd_scut;
   auto cs_ = vgd_cs;
@@ -465,6 +471,7 @@ void RadiationVet::ScCsSweep() {
           Kokkos::RangePolicy<Kokkos::LaunchBounds<128, kLb>>(DevExeSpace(), 0, nper),
           Kokkos::Experimental::WorkItemProperty::HintLightWeight), mainf_);
       }
+      if (blx_) {BookX1Shell(i, l, lv, inw, false);}
       if (esid_ != 0) {eev.StreamWait(DevExeSpace());}   // the send cells
       if (rga) {
         // previous shell read: save its inward band values (inward pass), interior back
