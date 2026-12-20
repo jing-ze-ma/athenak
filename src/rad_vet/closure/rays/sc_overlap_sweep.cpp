@@ -396,13 +396,15 @@ void RadiationVet::ScOvGeo() {
         ScShCode(L_(c), n, nkj, nx2, wb, wb, d, m, k, j);
         ScOvGm g;
         for (int s = ia; s <= ib; ++s) {
-          clp += ray(d, m, k, j, s, g) && (g.j0 < 0 || g.j0 > c2 - 2 || g.k0 < 0 ||
-                                           g.k0 > c3 - 2);
+          // (against the band's FILLED depth ws, ScBandFillDepth: several x1 levels fill
+          // only the swept levels' deepest read; a foot past it would read stale cells)
+          clp += ray(d, m, k, j, s, g) && (g.j0 < wb - ws || g.j0 > wb + nx2 + ws - 2 ||
+                                           g.k0 < wb - ws || g.k0 > wb + nx3 + ws - 2);
         }
       }, nclp);
       // (a stretched theta / the full sphere: ScOvRayC's chart clamps and counts instead)
       if (nclp > 0 && !vgd_sth) {
-        ScFatal("ray_foot = overlap: an upwind point beyond the band");
+        ScFatal("ray_foot = overlap: an upwind point beyond the band's filled depth");
       }
     }
   }
