@@ -970,7 +970,7 @@ void RadiationVet::RayFaceSums() {
   // the rays' r face fluxes rf, all faces at once (the columns only read them); cubed
   // sphere: above the lowest face, no march there
   const bool rf_on = rr || x.cub;
-  const int nk = ke - ks + 1, i1 = x.cub ? 1 : 0;
+  const int nk = ke - ks + 1, i1 = 0;   // (every r face from rflux, the lowest too)
   // (over the arena above the intensities where it fits, as cln_gd_ch)
   const int rm = rf_on ? nmb1 + 1 : 1, rk = rf_on ? nk : 1, rj = rf_on ? nj : 1;
   const int ri = rf_on ? ie - is + 2 : 1;
@@ -1221,7 +1221,12 @@ void RadiationVet::RayFaceSums() {
   };
   // rr without a reflecting top: no march, one thread per cell; the columns then only
   // close their ends
-  const bool cel = rr && !x.cub && ibc_x1max != VET_IBC_REFLECT;
+  // (rrc: the r faces are the rays' own on sp, the slab and the cubed sphere alike: the
+  // cubed sphere's lowest face too, which took the old march start (each beam's own cell
+  // light, an unscaled mirror, and under ray_jiang_lean dir_'s panel-local components
+  // against a Cartesian area))
+  const bool rrc = rr || x.cub;
+  const bool cel = rrc && ibc_x1max != VET_IBC_REFLECT;
   if (cel) {
     SolveFor("cln_gd_cel", nmb1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -1233,7 +1238,7 @@ void RadiationVet::RayFaceSums() {
   }
   // the level below's column sums are read only without the rays' r-face fluxes or
   // with a reflecting top
-  const bool colx = !rr || ibc_x1max == VET_IBC_REFLECT;
+  const bool colx = !rrc || ibc_x1max == VET_IBC_REFLECT;
   for (int lev = 0; lev < vgd_nb1; ++lev) {
     if (lev > 0 && colx) ScX1Pass(true);
     SolveForCol("cln_gd_col", nmb1, ks, ke, js, je,
@@ -1243,16 +1248,16 @@ void RadiationVet::RayFaceSums() {
       const bool in = (xf_(m) & 1);
       const int kj = (k - ks)*nj + j - js;
       face(0, m, k, j, is, a, e);
-      for (int d = 0; open && in && !rr && d < n; ++d) {   // rr: rf below
+      for (int d = 0; open && in && !rrc && d < n; ++d) {   // rrc: rf below
         const Real f = dir_(d,0)*a[0] + dir_(d,1)*a[1] + dir_(d,2)*a[2];
         const Real iv = (emi && f > 0.0) ? iemit : inten(m, d, k, j, is);
         add(e, x.area[0](m,k,j,is), d, f*iv, q);
       }
-      if (in && !open && !rr) mirror(m, k, j, is, is, -1.0, q);
+      if (in && !open && !rrc) mirror(m, k, j, is, is, -1.0, q);
       for (int c = 0; c < 4; ++c) {
         q[c] = in ? q[c]*x.area[0](m,k,j,is) : qr_(m,c*nkj + kj);
       }
-      for (int c = 0; c < 4 && rr; ++c) q[c] = rf(m,c,k-ks,j-js,0);
+      for (int c = 0; c < 4 && rrc; ++c) q[c] = rf(m,c,k-ks,j-js,0);
       const Real vb = in ? 0.0 : qr_(m,4*nkj + kj);   // the column's volume below
       for (int i = is; i <= ie && !cel; ++i) {
         for (int c = 0; c < 4; ++c) cs(m,CLN_FX+c,k,j,i) = q[c]/x.area[0](m,k,j,i);
