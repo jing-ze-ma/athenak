@@ -2016,6 +2016,7 @@ class RadiationVet {
   void ScBuild();
   void ScSweep();
   void ScSweepSp();     // spherical polar (sc_sph_sweep_shell.inc)
+  void ScSweepPol();    // ray_jiang_lean on the full sphere (sc_sph_sweep_pol.cpp)
   void ScSweepSlab();   // the Cartesian slab (ScSlabSelect)
   // shell body closure in device memory, called through a pointer (ScClosureToDevice)
   DvceArray1D<char> vgd_bbuf0, vgd_bbuf1;

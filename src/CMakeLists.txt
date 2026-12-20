@@ -229,6 +229,7 @@ add_executable(
         rad_vet/closure/rays/sc_sph_halo_exact.cpp
         rad_vet/closure/rays/sc_sph_sweep.cpp
         rad_vet/closure/rays/sc_sph_sweep_slab.cpp
+        rad_vet/closure/rays/sc_sph_sweep_pol.cpp
         rad_vet/closure/rays/sc_book.cpp
         rad_vet/closure/rays/sc_book_sph.cpp
         rad_vet/closure/rays/sc_ov_build.cpp

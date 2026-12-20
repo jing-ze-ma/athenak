@@ -70,7 +70,7 @@ struct ScJlx {
     Cc = fmin(Cx, 1.0);
     sc = (Cx > 1.0) ? 1.0/Cx : 1.0;
   }
-  // the full sphere (po): Mix, and where it clamps (C > 1: the axis rows, |cot theta| ~
+  // the full sphere (ScSweepPol's general kernel): Mix, and where it clamps (C > 1: the axis rows, |cot theta| ~
   // 2/dtheta, the psi rate far above one cell a chord) the mu and psi parts capped apart,
   // mu first, so the psi exchange (no net change in a psi-flat field) does not dilute the
   // mu transfer: Cc = sm Cmu + sc Cpsi <= 1, At<LB, true>'s gain sm cmu Ibar + sc psi
@@ -100,7 +100,7 @@ struct ScJlx {
   // the mirror already taken for a turned ray): (1 - Cc) I_d + sc ds Gain
   // (LB: ray_jiang_lean_limb compiled in; a separate instantiation, so the lean
   // kernels without the key hold none of it)
-  // (PO: MixP's mu scale sm, the full sphere's general kernel only)
+  // (PO: MixP's mu scale sm, ScSweepPol's general kernel only)
   template <bool LB = false, bool PO = false, class FQ>
   KOKKOS_INLINE_FUNCTION
   Real At(const int d, const Real ir, const Real cot, const Real ds, const bool trn,
@@ -184,8 +184,6 @@ struct ScJlx {
   bool lb = false;   // (limb: the core's limb edge, the first shell's split)
   bool tu = false;   // (ray_jiang_lean_turn: the turned share from the mirror)
   bool lk = false;   // (either: the table lt exists)
-  // the full sphere (vgd_pol): the general kernel's MixP / At<LB, true>
-  bool po = false;
   Kokkos::Array<Real, 17> eg;
   DvceArray3D<Real> lt;
 

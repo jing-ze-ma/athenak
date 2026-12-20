@@ -760,7 +760,6 @@ ScJlx ScJlxMake(RadiationVet *pr, const Real ta, const Real tb) {
     x.lk = true;
     x.lt = pr->vgd_loc_m1;   // (ScLocMuTable's limb rows, made with the table)
   }
-  x.po = pr->vgd_pol;   // (the full sphere: the general kernel's MixP)
   return x;
 }
 
