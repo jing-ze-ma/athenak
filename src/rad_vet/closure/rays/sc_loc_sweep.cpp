@@ -160,6 +160,15 @@ struct ScLocCsG {
 //    the angle read, no seam direction map), a cell's frame from vgd_lcp / vgd_csr.
 //  (Cartesian: the frame is the global one, nothing turns: the slab's own sweep with
 //  ray_local's set, rays/sc_cart_setup.cpp)
+// the band read of a corner outside the block's interior, out of line: taken by the few
+// lanes at a row's ends, its code (walls, maps, the owner's lookup) kept out of every
+// ring read's inlined copy; the same arithmetic
+KOKKOS_FUNCTION __attribute__((noinline))
+Real ScLocRdOut(const ScOvRd &rd, const int m, const int q, const int kk, const int jj,
+                const int iu) {
+  return rd(m, q, kk, jj, iu);
+}
+
 struct ScLocSolve {
   bool inw, emi, tbh, dop;
   int wk;
@@ -343,6 +352,7 @@ struct ScLocSolve {
         // bits)
         Real vm = 0.0, vc = 0.0, vp = 0.0;
         bool hm = false, hc = false, hp = false;
+#pragma unroll 1
         for (int q = h0; q <= h1; ++q) {
           if (q > h0) {vm = vc; hm = hc; vc = vp; hc = hp; hp = false;}
           const Real w = tm ? mtt((mni*(xf(m) >> 3) + i),rr,q) : mwt((mni*(xf(m) >> 3) + i),rr,q);
@@ -364,6 +374,7 @@ struct ScLocSolve {
           }
         }
       } else {
+#pragma unroll 1
         for (int q = h0; q <= h1; ++q) {
           const Real w = tm ? mtt((mni*(xf(m) >> 3) + i),rr,q) : mwt((mni*(xf(m) >> 3) + i),rr,q);
           if (w == 0.0) {continue;}
@@ -487,6 +498,10 @@ struct ScLocSolve {
     const bool ino = inw || (typ == 3);
     int c3s;
     const int64_t b = vi.Base(m, iu, c3s);
+    // (loops kept rolled: unrolled, each corner and ring had its own inlined copy of the
+    // ring reads and the band read, and the kernels were instruction-fetch bound; the
+    // same operations in the same order, so the same bits)
+#pragma unroll 1
     for (int e = 0; e < ne; ++e) {
       const int kk = st4.K(e), jj = st4.J(e);
       const bool act = (kk >= wb && kk < wb + nx3 && jj >= wb && jj < wb + nx2);
@@ -511,7 +526,7 @@ struct ScLocSolve {
           }
           return 0.0;
         } else {
-          return act ? vi.d(be + sq*q) : rd(m, q, kk, jj, iu);
+          return act ? vi.d(be + sq*q) : ScLocRdOut(rd, m, q, kk, jj, iu);
         }
       };
       iq[e] = ang(fvc);
