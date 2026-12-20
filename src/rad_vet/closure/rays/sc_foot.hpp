@@ -33,6 +33,19 @@ Real ScVlSlope(const Real dl, const Real dr) {
   return (dl*dr > 0.0) ? 2.0*dl*dr/(dl + dr) : 0.0;
 }
 
+// the remap's reads, rows j0 - 1 .. j0 + 2 (and k0 - 1 .. k0 + 2 in 3-D), all inside the
+// window the bilinear foot may read, [jlo, jhi + 1] x [klo, khi + 1] (the band: j1 = j0
+// + 1 <= jhi + 1).  The ONE validity decision of the sweep's correction and the face
+// sums' flux (ScSlabFaceSum), taken before any read (ScFootPlain reads the wall table at
+// these rows); a clamped foot (j0 = jlo or jhi) fails it too, so neither applies the
+// remap there
+KOKKOS_INLINE_FUNCTION
+bool ScPlmIn(const int j0, const int k0, const int jlo, const int jhi, const int klo,
+             const int khi, const bool thrd) {
+  return j0 - 1 >= jlo && j0 + 2 <= jhi + 1 &&
+         (!thrd || (k0 - 1 >= klo && k0 + 2 <= khi + 1));
+}
+
 // the cells the remap reads beyond the 2 x 2 stencil are plain
 template <class PL>
 KOKKOS_INLINE_FUNCTION

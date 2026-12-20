@@ -981,8 +981,11 @@ void RadiationVet::ScSlabFaceSum(const int i, const int l, const int lv, const b
       };
       // the foot's PLM remap: its own flux across the low face (sc_foot.hpp), on the
       // cells the shell kernel's foot read
+      // (the sweep's window, rad_vet/closure/rays/sc_sph_sweep_shell.inc jlo .. khi; its
+      // foot base j0 = j + o2, k0 = k + o3: the same decision, ScPlmIn)
       Real flp[2] = {0.0, 0.0};
-      if (ScFootPlain([&](const int dk, const int dj) {
+      if (ScPlmIn(j + o2, k + o3, 0, nx2b + 2*wb - 2, 0, nx3b + 2*wb - 2, thr) &&
+          ScFootPlain([&](const int dk, const int dj) {
             const int w = wl_(m,k + o3 + dk,j + o2 + dj);
             return w == 0 || w >= 8;
           }, thr)) {

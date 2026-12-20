@@ -592,7 +592,10 @@
               // the slab's foot: the conservative PLM remap of the upwind plane on every
               // corner (sc_foot.hpp; its low-face flux is in ScSlabFaceSum, same reads)
               Real dvp = 0.0;
+              // (the slab's n.r_hat is one sign everywhere: all holds on its typ 1 rays,
+              // the rays ScSlabFaceSum sums; ScPlmIn is its window test too)
               if (all && !clp && typ == 1 &&
+                  ScPlmIn(j0, k0, jlo_, jhi_, klo_, khi_, nx3b > 1) &&
                   ScFootPlain([&](const int dk, const int dj) {
                     const int w = wl_(m,k0 + dk,j0 + dj);
                     return w == 0 || w >= 8;

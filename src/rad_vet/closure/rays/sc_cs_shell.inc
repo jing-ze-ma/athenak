@@ -236,7 +236,9 @@
             };
 #else
             auto rdi = [&](const int kk, const int jj) -> Real {
-              if (ccl && cnt) {
+              // (the compact mask holds the block's own shells is .. ie: an x1 ghost shell
+              // is - 1 or ie + 1, ScX1Hand / ScTopMirror's, is no entry of it)
+              if (ccl && cnt && iu >= is && iu <= ie) {
                 const int x = rx_(m,kk,jj);
                 if (x >= 0) {
                   const int64_t t = static_cast<int64_t>(x)*per_ + d*n1 + (iu - is);
