@@ -5029,6 +5029,8 @@ TESTS = [  # name, function, in --quick
     ('geo_x1_sp', geotests.x1, True),
     ('geo_layer_sp', geotests.layer, True),
     ('geo_layer_cs', functools.partial(geotests.layer, g='cs'), False),
+    ('geo_exactlay_sp', functools.partial(geotests.exact, g='sp', lay=True), False),
+    ('geo_exactlay_cs', functools.partial(geotests.exact, g='cs', lay=True), False),
     ('geo_shadow_spw', functools.partial(geotests.shadow, g='spw'), False),
     ('geo_pole_spf', geotests.pole, False),
     ('geo_graze_spw', functools.partial(geotests.graze, g='spw'), False),

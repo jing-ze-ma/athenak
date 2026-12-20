@@ -501,7 +501,7 @@ def bath_keys(g, n, r0=3.0, r1=5.0):
     return dict(o, **VSC)
 
 
-def exact(c, g, n=16):
+def exact(c, g, n=16, lay=False):
     """light with an exact answer (sp: a 60 deg wedge; spf: the full sphere).  uniform:
     walls and gas at E = 1, largest |E - 1|, |J - 1| and |F|/c.  vacuum: an inner sphere
     that shines with I = 1 into nothing, J = (1 - sqrt(1 - r0^2/r^2))/2, F r^2 = c r0^2/4,
@@ -509,9 +509,19 @@ def exact(c, g, n=16):
     sphere from it, E_spread, J_spread, F_spread the largest spread over the sphere at one
     radius (the ray set's).  J: only from builds that write the rays' J on this grid.
     uniform_wE, uniform_wF: the uniform bath with the thin share w about 0.5 on every
-    face (the blend between its end points; the cubed sphere since its half ranges and local-frame face sums are scaled to the isotropic half moments)."""
+    face (the blend between its end points; the cubed sphere since its half ranges and local-frame face sums are scaled to the isotropic half moments).
+    lay: the same on 2:1 lateral layers (layer_f 2:1, the coarse layer inside, the
+    interface half way out; 2 x 2 MeshBlocks across the fine layer, one across the coarse;
+    a level's x1 ghost shell across the interface through ScX1Layer)."""
     out, h = {}, 'w60' if g == 'sp' else g
-    d = c.run('bath_uniform.athinput', 'uniform', bath_keys(h, n))
+
+    def bk(g, n, r0=3.0, r1=5.0):
+        return dict(bath_keys(g, n, r0, r1), **({
+            'mesh/layer_f': '2:1', 'mesh/layer_x1': repr(0.5*(r0 + r1)),
+            'meshblock/nx1': n//2, 'meshblock/nx2': n//2, 'meshblock/nx3': n//2,
+            'mesh/layout_invariant_mode': 'tile', 'mesh/layout_tile': n//2,
+            'mesh/layout_tile_x1': n//2} if lay else {}))
+    d = c.run('bath_uniform.athinput', 'uniform', bk(h, n))
     v, j = vett.last_bin(d, 'vet'), rays_j(d)
     out['uniform_E'] = float(np.abs(v['vet_e'] - 1.0).max())
     out['uniform_F'] = float(max(np.abs(v['vet_f%d' % q]).max()
@@ -522,14 +532,14 @@ def exact(c, g, n=16):
     # -1, c1 1: w about 0.5): the face / cell-flux blend must be exact between its end
     # points too (at w = 0 the default bath's C1 = 0 hides it; stars have 0 < w < 1 near
     # the photosphere).  Named only here: the run with the keys of --keys otherwise
-    d = c.run('bath_uniform.athinput', 'uniform_w', dict(bath_keys(h, n), **{
+    d = c.run('bath_uniform.athinput', 'uniform_w', dict(bk(h, n), **{
         'rad_vet/closure_w_c0': -1.0, 'rad_vet/closure_w_c1': 1.0}))
     v = vett.last_bin(d, 'vet')
     out['uniform_wE'] = float(np.abs(v['vet_e'] - 1.0).max())
     out['uniform_wF'] = float(max(np.abs(v['vet_f%d' % q]).max()
                                   for q in (1, 2, 3))/10.0)
     r0, r1 = 1.0, 3.0
-    d = c.run('bath_uniform.athinput', 'vacuum', dict(bath_keys(h, n, r0, r1), **{
+    d = c.run('bath_uniform.athinput', 'vacuum', dict(bk(h, n, r0, r1), **{
         'problem/gas_rho': 1.0e-8, 'problem/e_out': 1.0e-12, 'time/nlim': 40,
         'rad_vet/implicit_ebath_x1max': 0.0}))
     v, j = vett.last_bin(d, 'vet'), rays_j(d)

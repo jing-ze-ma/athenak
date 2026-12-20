@@ -2170,6 +2170,44 @@
    "blocks_lat": 1e-08
   }
  },
+ "geo_exactlay_sp": {
+  "_float": "float rays: uniform light to one rounding of the stored rays, 2^-32 of E: measured 4.85e-11; double 3e-15 keeps 1e-12",
+  "max_float": {
+   "uniform_F": 2.4e-10,
+   "uniform_wF": 2.4e-10
+  },
+  "_about": "geo_exact_sp on 2:1 lateral layers (the coarse layer inside; ScX1Layer's hand-over): uniform light to round-off, the bright sphere's dilution in the bounds of geo_exact_sp",
+  "max": {
+   "uniform_E": 1e-12,
+   "uniform_F": 1e-12,
+   "uniform_wE": 1e-12,
+   "uniform_wF": 1e-12,
+   "E_vac": 0.05,
+   "F_vac": 0.01
+  },
+  "equal": {
+   "finite": true
+  }
+ },
+ "geo_exactlay_cs": {
+  "_float": "float rays: uniform light to one rounding of the stored rays, 2^-32 of E: measured 4.85e-11; double keeps 1e-12",
+  "max_float": {
+   "uniform_F": 2.4e-10,
+   "uniform_wF": 2.4e-10
+  },
+  "_about": "geo_exact_cs on 2:1 lateral layers (the coarse layer inside; ScX1Layer's hand-over): uniform light to round-off, the bright sphere's dilution in the bounds of geo_exact_cs",
+  "max": {
+   "uniform_E": 1e-12,
+   "uniform_F": 1e-12,
+   "uniform_wE": 1e-12,
+   "uniform_wF": 1e-12,
+   "E_vac": 0.05,
+   "F_vac": 0.01
+  },
+  "equal": {
+   "finite": true
+  }
+ },
  "geo_layer_cs": {
   "_about": "geo_layer_sp's run on the cubed sphere (ray_jiang_lean, its 2:1 hand-over ScX1Layer as sp's): 1 against 4 ranks and a restart bitwise; MeshBlocks of half the lateral cells at the layered gas's round-off; rows_2 and E_ratio reported",
   "equal": {
