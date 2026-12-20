@@ -804,6 +804,10 @@ def poison(c, g):
         # slab holds it at full depth: its slots poisoned before each sweep)
         arms = {'blocks': (o, 1, 0), 'ranks': (o, 4, 0),
                 'ranks_noring': (dict(o, **{'rad_vet/vet_gd_band_ring': 'false'}), 4, 0)}
+        if g == 'cart':
+            # (the band only the reach's cells deep, dbg_band_margin 0: the slab's PLM foot
+            # reads at the band's edge, ScPlmIn)
+            arms['margin0'] = (dict(o, **{'rad_vet/dbg_band_margin': 0}), 4, 0)
         if gg in BITS_B:
             nb, m = BITS_B[gg]
             arms['band_past_block'] = ({'mesh/layout_tile': m, 'meshblock/nx2': m,

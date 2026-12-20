@@ -55,6 +55,7 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/dbg_inf", nullptr},
     {"rad_vet/dbg_reject*", nullptr}, {"rad_vet/dbg_cone_state", nullptr},
     {"rad_vet/dbg_rst_sums", nullptr}, {"rad_vet/dbg_poison", nullptr},
+    {"rad_vet/dbg_band_margin", nullptr},
     {"rad_vet/dbg_gas_*", nullptr}, {"rad_vet/lz_ledger*", nullptr},
     {"rad_vet/transport", "=implicit"}, {"rad_vet/closure", "=sc"},
     {"rad_vet/rst_version", "=1"}, {"rad_vet/lz_return", "=none"},
@@ -455,6 +456,16 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
         std::exit(EXIT_FAILURE);
       }
       cln_poisonon = (v != "off");
+    }
+    // dbg_band_margin M (TEST only, read when named; 2): the rays' band holds M cells
+    // past the reach (sc_setup.cpp); 0 reaches the band's edge with the PLM foot's reads
+    if (pin->DoesParameterExist("rad_vet","dbg_band_margin")) {
+      cln_bandmg = pin->GetInteger("rad_vet","dbg_band_margin");
+      if (cln_bandmg < 0 || cln_bandmg > 2) {
+        std::cout << "### FATAL ERROR <rad_vet>/dbg_band_margin = " << cln_bandmg
+                  << ": 0, 1 or 2" << std::endl;
+        std::exit(EXIT_FAILURE);
+      }
     }
     // dbg_rst_sums C (read when named): DbgSums in cycles C .. C + 3
     if (pin->DoesParameterExist("rad_vet","dbg_rst_sums")) {

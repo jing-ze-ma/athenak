@@ -729,8 +729,8 @@ void RadiationVet::ScInit() {
           const bool wpl = !slb && !vgd_sth && !vgd_pol && pm->three_d;
           const double tp = std::min(t0, M_PI - t1);
           auto cells = [&](const double a) {
-            const int c0 = static_cast<int>(std::ceil(slb ? a*tsl : a/(rlo*dmin))) + 2 +
-                           vgd_xr;
+            const int c0 = static_cast<int>(std::ceil(slb ? a*tsl : a/(rlo*dmin))) +
+                           cln_bandmg + vgd_xr;
             if (!wpl || !(tp > 0.0)) {return c0;}
             const double psi = a/rlo;
             const double dph = (psi >= tp) ? M_PI
