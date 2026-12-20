@@ -9,6 +9,7 @@
 //! \brief global sums over the active cells, layout-invariant on request.
 
 #include <array>
+#include <type_traits>
 #include <utility>
 
 #include "athena.hpp"
@@ -101,8 +102,11 @@ void VetLayReduce(const char *name, const int n, const int nkji, DvceArray1D<Rea
     // own (the values never mix: bitwise the one-team-per-unit form, which ran 2 slots
     // per thread at the AUTO team size 128 with 5 values each: 32 serial load rounds)
     const size_t sb = Mem::shmem_size(VET_DR_NT);
-    Kokkos::parallel_for("vet_lay_red2", TP(DevExeSpace(), nmb*VET_LB_NV, VET_DR_NT)
-                         .set_scratch_size(0, Kokkos::PerTeam(sb)),
+    // (the host: the team size Kokkos picks; any size gives each t the same chain)
+    constexpr bool host = std::is_same_v<DevExeSpace, Kokkos::DefaultHostExecutionSpace>;
+    auto pol = host ? TP(DevExeSpace(), nmb*VET_LB_NV, Kokkos::AUTO)
+                    : TP(DevExeSpace(), nmb*VET_LB_NV, VET_DR_NT);
+    Kokkos::parallel_for("vet_lay_red2", pol.set_scratch_size(0, Kokkos::PerTeam(sb)),
     KOKKOS_LAMBDA(const TP::member_type &tm) {
       Mem sh(tm.team_scratch(0), VET_DR_NT);
       const int m = tm.league_rank()/VET_LB_NV, c = tm.league_rank() - m*VET_LB_NV;
