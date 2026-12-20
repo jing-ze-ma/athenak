@@ -229,6 +229,9 @@
             // fractional upwind index at its global magnitude (sj_ = sk_ = 0 without
             // layout_invariant): stencil base and fractions are layout independent
             const int sj_ = lg_.Sj(m, js), sk_ = lg_.Sk(m, ks);
+#if VET_VGD_BODY_JLX
+            Real jcw = 0.0;   // (the chord's cot theta, ScJlx::Wrap)
+#endif
 #if VET_VGD_SWEEP_SLAB
             // slab: a constant offset per direction (2-D: none in x3); r_hat = x1_hat
             // (the inner-face mirror)
@@ -249,7 +252,8 @@
               // ScJlx::Wrap, as vet_foot_shell's)
               if (jx_.on) {
                 Real wz = zu, sh = 0.0;
-                if (jx_.Wrap(r*st*cp, r*st*sp, r*ct, nx, ny, nz, ds, wx, wy, wz, sh)) {
+                jcw = ct/st;
+                if (jx_.Wrap(r*st*cp, r*st*sp, r*ct, nx, ny, nz, ds, wx, wy, wz, sh, &jcw)) {
                   thu = acos(fmin(fmax(wz/sqrt(wx*wx + wy*wy + wz*wz), -1.0), 1.0)) + sh;
                 }
               }
@@ -272,7 +276,7 @@
             Real jsm = 1.0;
 #endif
             if (jx_.on && typ != 2) {
-              jcot = ct/st;
+              jcot = jcw;
               const Real muf = (nx*xu + ny*yu + nz*zu)/ru;
               jir = ScJlx::ChordLr(r, mr, cx1v(m,iu), muf)/fmax(ds, 1.0e-300);
               // (the full sphere, ScSweepPol's instance: the mu and psi parts capped

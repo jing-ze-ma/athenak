@@ -39,6 +39,7 @@ struct ScOvGm {
   int typ, iu, j0, k0;
   Real mr, ds, dso, zr, p2, uj, uk;
   Real nx, ny, nz, ir;   // (the reader's Cartesian n; ray_jiang_lean: the path factor Lr/ds)
+  Real cot;              // (ray_jiang_lean: the chord's cot theta, ScJlx::Wrap)
 };
 struct ScOvNoChart {static constexpr bool on = false;};
 struct ScOvRay {
@@ -96,7 +97,8 @@ struct ScOvRay {
     Real wx = xu, wy = yu;
     if constexpr (JL) {   // (ray_jiang_lean_wrap: a chord across the theta wall)
       Real wz = zu, sh = 0.0;
-      if (jx.Wrap(r*st*cp, r*st*sp, r*ct, nx, ny, nz, g.ds, wx, wy, wz, sh)) {
+      g.cot = ct/st;
+      if (jx.Wrap(r*st*cp, r*st*sp, r*ct, nx, ny, nz, g.ds, wx, wy, wz, sh, &g.cot)) {
         thu = acos(fmin(fmax(wz/sqrt(wx*wx + wy*wy + wz*wz), -1.0), 1.0)) + sh;
       }
     }
@@ -255,7 +257,7 @@ struct ScOvSolve {
     int c3j = 0;
     const int64_t bj = jl ? vi.Base(m, g.iu, c3j) : 0;
     if (jl) {
-      jcot = ray.tg(m,k-wb,j-wb,1)/ray.tg(m,k-wb,j-wb,0);
+      jcot = g.cot;
       if constexpr (pot) {
         ray.jx.MixP(d, g.ir, jcot, g.ds, g.typ == 3, jCc, jsc, jsm, (g.typ == 1) ? i : -1, m);
       } else {

@@ -192,10 +192,15 @@ struct ScJlx {
   bool tw = false;
   // the back chord from X (Cartesian) along -n over ds: its foot F; where it crosses a
   // theta wall first, the image line's foot, and sh the period to add to its theta so that
-  // the band's rows (beyond the wall: the periodic image) continue linearly.  false: no wrap
+  // the band's rows (beyond the wall: the periodic image) continue linearly.  false: no wrap.
+  // cot (when given, wrapped): the reader's cot theta in, the chord's mean cot theta out
+  // (the psi part of Jiang's angular term turns the direction at the rate cot theta of
+  // where the line runs: beyond the crossing that is the image side, the other wall's
+  // sign; the reader's own cot over the whole chord over-turned the image part)
   KOKKOS_INLINE_FUNCTION
   bool Wrap(const Real x0, const Real y0, const Real z0, const Real nx, const Real ny,
-            const Real nz, const Real ds, Real &fx, Real &fy, Real &fz, Real &sh) const {
+            const Real nz, const Real ds, Real &fx, Real &fy, Real &fz, Real &sh,
+            Real *cot = nullptr) const {
     sh = 0.0;
     if (!tw) {return false;}
     const Real rf = sqrt(fx*fx + fy*fy + fz*fz);
@@ -249,6 +254,13 @@ struct ScJlx {
     fx = rw*s1*cp - rest*mx;
     fy = rw*s1*sp - rest*my;
     fz = rw*c1 - rest*mz;
+    if (cot != nullptr && ds > 0.0) {
+      // (the image part's cot at its midpoint, the reader's part's: the reader's own)
+      const Real hx = rw*s1*cp - 0.5*rest*mx, hy = rw*s1*sp - 0.5*rest*my;
+      const Real hz = rw*c1 - 0.5*rest*mz;
+      const Real ci = hz/fmax(sqrt(hx*hx + hy*hy), 1.0e-300);
+      *cot = (sw*(*cot) + rest*ci)/ds;
+    }
     return true;
   }
 };
