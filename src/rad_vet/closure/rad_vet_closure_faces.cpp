@@ -804,20 +804,37 @@ void RadiationVet::RayFaceSums() {
     const DirRow ru = (gl && !bd) ? gi.At(m, kf - (dir == 2), jf - (dir == 1), i)
                                     : DirRow{nullptr, 0};
     if (lcs) {
-      // each side's leaving light in its own frame (no seam maps on cs)
+      // each side's leaving light in its own frame (no seam maps on cs).  The two sides'
+      // sets are rings about their own cells' r_hat, not symmetric about this face's
+      // normal (the gnomonic grid is not orthogonal: least at a panel's centre, most at
+      // its edges), so their half moments about a, sum w max(+-n.a, 0), differ: an
+      // isotropic field's two half fluxes did not cancel (geo_exact_cs uniform_w E
+      // 2.5e-3 through the thin share).  Each side's sums are scaled to the isotropic
+      // half moment |a|/4: an isotropic field's face flux exactly 0 (the r faces: one
+      // set, the column's, exact already)
       const int kl = kf - (dir == 2), jl = jf - (dir == 1);
       Real eo[3][3], eu[3][3];
       cellf(m, kf+ok, jf+og, eo);
       cellf(m, kl+ok, jl+og, eu);
+      Real so[4] = {0.0, 0.0, 0.0, 0.0}, su[4] = {0.0, 0.0, 0.0, 0.0}, hmo = 0.0, hmu = 0.0;
       for (int d = 0; d < n && !bd; ++d) {
         Real no[3], nu[3];
         ScLocToCart(dir_(d,0), dir_(d,1), dir_(d,2), eo, no);
         ScLocToCart(dir_(d,0), dir_(d,1), dir_(d,2), eu, nu);
         const Real fo = no[0]*a[0] + no[1]*a[1] + no[2]*a[2];
         const Real fu = nu[0]*a[0] + nu[1]*a[1] + nu[2]*a[2];
-        if (!(fo > 0.0)) addcC(d, e, eo, fo*(gl ? ro[d] : inten(m, d, kf, jf, i)), sc);
-        if (fu > 0.0) addcC(d, e, eu, fu*(gl ? ru[d] : inten(m, d, kl, jl, i)), sc);
+        if (!(fo > 0.0)) {
+          addcC(d, e, eo, fo*(gl ? ro[d] : inten(m, d, kf, jf, i)), so);
+          hmo -= dir_(d,3)*fo;
+        }
+        if (fu > 0.0) {
+          addcC(d, e, eu, fu*(gl ? ru[d] : inten(m, d, kl, jl, i)), su);
+          hmu += dir_(d,3)*fu;
+        }
       }
+      const Real hq = 0.25*sqrt(a[0]*a[0] + a[1]*a[1] + a[2]*a[2]);
+      const Real zo = (hmo > 0.0) ? hq/hmo : 1.0, zu = (hmu > 0.0) ? hq/hmu : 1.0;
+      for (int c = 0; c < 4; ++c) sc[c] = zo*so[c] + zu*su[c];
     } else {
       for (int d = 0; d < n; ++d) {
         addc(d, bd ? 0.0 : lat(dir, m, kf, jf, i, d, a, ro, ru), sc);
