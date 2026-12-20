@@ -519,8 +519,14 @@ void Driver::Initialize(Mesh *pmesh, ParameterInput *pin, Outputs *pout, bool re
   DualLedger(pmesh, "initial");
 
   //---- Step 3.  Cycle through output Types and load data / write files.
+  // <job>/final_restart = false (read only when named): a timing / test run that writes
+  // no restart file: neither this t = 0 one nor the one at the end (Finalize); read
+  // here so that the unread-key check sees it.  Not named: the t = 0 restart as before
+  const bool no_rst = pin->DoesParameterExist("job", "final_restart") &&
+                      !pin->GetBoolean("job", "final_restart");
   if (!res_flag) { // only write outputs at the beginning of the run
     for (auto &out : pout->pout_list) {
+      if (no_rst && out->out_params.file_type.compare("rst") == 0) {continue;}
       out->LoadOutputData(pmesh);
       out->WriteOutputFile(pmesh, pin);
       out->FreeOutputData();
