@@ -70,6 +70,25 @@ struct ScJlx {
     Cc = fmin(Cx, 1.0);
     sc = (Cx > 1.0) ? 1.0/Cx : 1.0;
   }
+  // the full sphere (po): Mix, and where it clamps (C > 1: the axis rows, |cot theta| ~
+  // 2/dtheta, the psi rate far above one cell a chord) the mu and psi parts capped apart,
+  // mu first, so the psi exchange (no net change in a psi-flat field) does not dilute the
+  // mu transfer: Cc = sm Cmu + sc Cpsi <= 1, At<LB, true>'s gain sm cmu Ibar + sc psi
+  // gain.  Unclamped: sm = sc = 1, Mix's numbers
+  KOKKOS_INLINE_FUNCTION
+  void MixP(const int d, const Real ir, const Real cot, const Real ds, const bool trn,
+            Real &Cc, Real &sc, Real &sm, const int i = -1, const int m = 0) const {
+    Mix(d, ir, cot, ds, trn, Cc, sc, i, m);
+    sm = sc;
+    if (!(sc < 1.0)) {return;}
+    const Real Cm = Cmu(d, i, m, trn);
+    const Real cu = trn ? 0.0 : ((Cm >= 0.0) ? Cm : rec.amu(rg(d))*ir*ds);
+    const Real cp = rec.g(ScJaRec::S(cot),d)*fabs(cot)*ir*ds;
+    const Real cu1 = fmin(cu, 1.0), cp1 = fmin(cp, 1.0 - cu1);
+    Cc = cu1 + cp1;
+    sm = (cu > 0.0) ? cu1/cu : 1.0;
+    sc = (cp > 0.0) ? cp1/cp : 1.0;
+  }
   // (the exact map's share, or -1: Jiang's rate)
   KOKKOS_INLINE_FUNCTION
   Real Cmu(const int d, const int i, const int m, const bool trn) const {
@@ -81,22 +100,23 @@ struct ScJlx {
   // the mirror already taken for a turned ray): (1 - Cc) I_d + sc ds Gain
   // (LB: ray_jiang_lean_limb compiled in; a separate instantiation, so the lean
   // kernels without the key hold none of it)
-  template <bool LB = false, class FQ>
+  // (PO: MixP's mu scale sm, the full sphere's general kernel only)
+  template <bool LB = false, bool PO = false, class FQ>
   KOKKOS_INLINE_FUNCTION
   Real At(const int d, const Real ir, const Real cot, const Real ds, const bool trn,
           const Real Cc, const Real sc, const FQ &fq, const int i = -1,
-          const int m = 0) const {
+          const int m = 0, const Real sm = 1.0) const {
     const int dr = trn ? mi(d) : d;
-    return (1.0 - Cc)*fq(dr) + G<LB>(d, ir, cot, ds, trn, sc, fq, i, m, Cc);
+    return (1.0 - Cc)*fq(dr) + G<LB, PO>(d, ir, cot, ds, trn, sc, fq, i, m, Cc, sm);
   }
   // At's gain part alone: sc (cmu Ibar + ds psi gain) from fq, one loop for either mu
   // rule: cmu = Cm (ray_jiang_lean_mu 1: the map's share) or Jiang's ds a_mu Lr/ds; a
   // turned ray: no mu part, its psi neighbour's mirror
-  template <bool LB = false, class FQ>
+  template <bool LB = false, bool PO = false, class FQ>
   KOKKOS_INLINE_FUNCTION
   Real G(const int d, const Real ir, const Real cot, const Real ds, const bool trn,
          const Real sc, const FQ &fq, const int i = -1, const int m = 0,
-         const Real Cc = 1.0) const {
+         const Real Cc = 1.0, const Real sm = 1.0) const {
     const Real Cm = Cmu(d, i, m, trn);
     const Real cmu = trn ? 0.0 : ((Cm >= 0.0) ? Cm : ds*rec.amu(rg(d))*ir);
     Real ib = 0.0;
@@ -132,15 +152,27 @@ struct ScJlx {
           const Real pl = lt(row,rr,3);
           low = pl*il + (1.0 - pl)*id;
         }
-        const Real g0 = sc*(cmu*low + ds*(rec.g(s,d)*fabs(cot)*ip)*ir) +
-                        (1.0 - Cc)*(own - ik);
+        Real g0;
+        if constexpr (PO) {
+          // (the psi neighbour's own part changes as this one's: the psi exchange keeps
+          // the own-part change, weight 1 - sm Cmu, so the axis rows' clamp loses none)
+          const Real cps = sc*(ds*(rec.g(s,d)*fabs(cot))*ir);
+          g0 = sm*(cmu*low) + sc*(ds*(rec.g(s,d)*fabs(cot)*ip)*ir) +
+               (1.0 - Cc + cps)*(own - ik);
+        } else {
+          g0 = sc*(cmu*low + ds*(rec.g(s,d)*fabs(cot)*ip)*ir) + (1.0 - Cc)*(own - ik);
+        }
         if (!(ft > 0.0)) {return g0;}
         const Real at = (1.0 - Cc)*ik + g0;
         return (1.0 - ft)*at + ft*fq(mi(d)) - (1.0 - Cc)*ik;
       }
     }
     }
-    return sc*(cmu*ib + ds*(rec.g(s,d)*fabs(cot)*ip)*ir);
+    if constexpr (PO) {
+      return sm*(cmu*ib) + sc*(ds*(rec.g(s,d)*fabs(cot)*ip)*ir);
+    } else {
+      return sc*(cmu*ib + ds*(rec.g(s,d)*fabs(cot)*ip)*ir);
+    }
   }
   // ray_jiang_lean_g (bit 2 of vgd_jlx_mu): the gain read at the foot's nearest corner
   // only (the light of index d still bilinear)
@@ -151,6 +183,8 @@ struct ScJlx {
   bool lb = false;   // (limb: the core's limb edge, the first shell's split)
   bool tu = false;   // (ray_jiang_lean_turn: the turned share from the mirror)
   bool lk = false;   // (either: the table lt exists)
+  // the full sphere (vgd_pol): the general kernel's MixP / At<LB, true>
+  bool po = false;
   Kokkos::Array<Real, 17> eg;
   DvceArray3D<Real> lt;
 

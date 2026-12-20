@@ -480,11 +480,35 @@ void RadiationVet::ScTabCompute(const Real alpha, const int nthr) {
     // ray_jiang_lean: local-frame components; a periodic seam joins two cells whose own
     // frames carry the same light (identity map) and the branch is the local mu itself
     // (the wall flags w stay: which band columns are wall ghosts)
+    // the full sphere: a row beyond a pole (extended chart, theta < 0 or > pi) holds the
+    // partner cell (pi - ... , phi + pi), whose e_theta, e_phi are minus the chart's: the
+    // chart's index q is the partner's pq(q), (mu, mu_t, mu_p) -> (mu, -mu_t, -mu_p) (a
+    // turn by pi about e_r; an exact permutation of a set symmetric under it, else FATAL).
+    // Flag 1 there: every reader applies the map at a wall cell (rd0, ScOvRd)
+    std::vector<int> pq;
+    if (vgd_pol) {
+      pq.assign(n, -1);
+      for (int q = 0; q < n; ++q) {
+        for (int r = 0; r < n && pq[q] < 0; ++r) {
+          if (std::fabs(d[4*r] - d[4*q]) < 1.0e-12 &&
+              std::fabs(d[4*r+1] + d[4*q+1]) < 1.0e-12 &&
+              std::fabs(d[4*r+2] + d[4*q+2]) < 1.0e-12 &&
+              std::fabs(d[4*r+3] - d[4*q+3]) <= 1.0e-12*d[4*q+3]) {pq[q] = r;}
+        }
+        if (pq[q] < 0) {
+          ScFatal("ray_jiang_lean on the full sphere: the direction set is not symmetric"
+                  " under the pole's turn (mu_t, mu_p) -> (-mu_t, -mu_p)");
+        }
+      }
+    }
     for (int m = 0; m < nmb; ++m) {
       for (int k = 0; k < c3; ++k) {
         for (int j = 0; j < c2; ++j) {
+          const double th = x2_h(m,j);
+          const bool beyond = vgd_pol && (th < t0 || th > t1);
+          if (beyond) {w_h(m,k,j) = 1;}
           for (int q = 0; q < n; ++q) {
-            mp_h(m,k,j,q) = static_cast<int16_t>(q);
+            mp_h(m,k,j,q) = static_cast<int16_t>(beyond ? pq[q] : q);
             mr_h(m,k,j,q) = d[4*q];
           }
         }

@@ -712,7 +712,8 @@ ScJlx ScJlxMake(RadiationVet *pr, const Real ta, const Real tb) {
   // wedge's walls, ScJlx::Wrap)
   x.ta = ta;
   x.tb = tb;
-  x.tw = (pr->vgd_jlx_mu & 256) != 0;
+  // (the full sphere: no theta wall, the chart continues behind the axis: off)
+  x.tw = (pr->vgd_jlx_mu & 256) != 0 && !pr->vgd_pol;
   if (pr->vgd_jlx_mu & 1) {   // (the exact map's shares, once)
     if (pr->vgd_jlx_cm.extent_int(0) == 0) {
       // (ray_jiang_lean_limb: a reader ring cut by the turning mu keeps the map for its
@@ -759,6 +760,7 @@ ScJlx ScJlxMake(RadiationVet *pr, const Real ta, const Real tb) {
     x.lk = true;
     x.lt = pr->vgd_loc_m1;   // (ScLocMuTable's limb rows, made with the table)
   }
+  x.po = pr->vgd_pol;   // (the full sphere: the general kernel's MixP)
   return x;
 }
 

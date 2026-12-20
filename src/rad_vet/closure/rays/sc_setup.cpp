@@ -365,8 +365,13 @@ void RadiationVet::ScInit() {
   // pairing; the compact / exact halo with the angular term's indices marked
   if (vgd_jlx) {
     std::string bad;
-    if (vgd_slab == 1 || (!vgd_csg && (vgd_sth || vgd_pol || vgd_gband))) {
-      bad += " spherical polar with uniform theta, no poles, no vet_gd_band_global;";
+    // the full sphere (vgd_pol): the global band (vgd_gband: polar x2 faces, 2 pi in phi),
+    // its raw band read at the owner; the rows beyond a pole carry the pole's index map
+    // (ScTabCompute: e_theta, e_phi flip, (mu, mu_t, mu_p) -> (mu, -mu_t, -mu_p))
+    const bool pol = vgd_pol && vgd_gband;
+    if (vgd_slab == 1 || (!vgd_csg && (vgd_sth || vgd_pol || vgd_gband) && !pol)) {
+      bad += " spherical polar with uniform theta and no poles, or the full sphere (polar"
+             " x2 faces, 2 pi in phi);";
     }
     if (vgd_csg) {
       // (a layered row's 2:1 hand-over: sp's only; _wrap: sp's periodic theta wedge)
@@ -380,7 +385,12 @@ void RadiationVet::ScInit() {
     }
     if (cln_book) {bad += " no ray_book;";}
     for (int f = BoundaryFace::inner_x2; f <= BoundaryFace::outer_x3 && !vgd_csg; ++f) {
-      if (pm->mesh_bcs[f] != BoundaryFlag::periodic) {bad += " periodic theta, phi;"; break;}
+      const bool px2 = pol && f <= BoundaryFace::outer_x2 &&
+                       pm->mesh_bcs[f] == BoundaryFlag::polar;
+      if (pm->mesh_bcs[f] != BoundaryFlag::periodic && !px2) {
+        bad += " periodic theta, phi;";
+        break;
+      }
     }
     if ((vgd_jlx_mu & 4096) && !pm->three_d) {bad += " 3-D;";}
     // (the cubed sphere: lean runs there when named, not its default yet)
@@ -431,7 +441,7 @@ void RadiationVet::ScInit() {
     // (today's compact + exact halo: the keep is the local mu's branch, the exact marks
     // list every index the angular term reads, rays/sc_jlx_halo.hpp; IPC not ported)
     vgd_ipc_on = false;
-    vgd_raw = false;
+    vgd_raw = vgd_pol && vgd_gband;   // (the full sphere: the global band's raw reads)
   }
   // the direction set: any table of unit vectors + weights with sum w = 1,
   // sum w nn = I/3
