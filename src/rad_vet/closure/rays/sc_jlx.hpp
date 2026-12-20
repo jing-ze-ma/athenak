@@ -19,6 +19,8 @@
 
 #include <cmath>
 
+#include <Kokkos_Core.hpp>
+
 #include "athena.hpp"
 #include "rad_vet/closure/rays/sc_local.hpp"
 #include "rad_vet/closure/rays/sc_jang.hpp"
@@ -77,21 +79,24 @@ struct ScJlx {
 
   // the mixed foot light at one place from that place's values fq(q) (q: the index read,
   // the mirror already taken for a turned ray): (1 - Cc) I_d + sc ds Gain
-  template <class FQ>
+  // (LB: ray_jiang_lean_limb compiled in; a separate instantiation, so the lean
+  // kernels without the key hold none of it)
+  template <bool LB = false, class FQ>
   KOKKOS_INLINE_FUNCTION
   Real At(const int d, const Real ir, const Real cot, const Real ds, const bool trn,
           const Real Cc, const Real sc, const FQ &fq, const int i = -1,
           const int m = 0) const {
     const int dr = trn ? mi(d) : d;
-    return (1.0 - Cc)*fq(dr) + G(d, ir, cot, ds, trn, sc, fq, i, m);
+    return (1.0 - Cc)*fq(dr) + G<LB>(d, ir, cot, ds, trn, sc, fq, i, m, Cc);
   }
   // At's gain part alone: sc (cmu Ibar + ds psi gain) from fq, one loop for either mu
   // rule: cmu = Cm (ray_jiang_lean_mu 1: the map's share) or Jiang's ds a_mu Lr/ds; a
   // turned ray: no mu part, its psi neighbour's mirror
-  template <class FQ>
+  template <bool LB = false, class FQ>
   KOKKOS_INLINE_FUNCTION
   Real G(const int d, const Real ir, const Real cot, const Real ds, const bool trn,
-         const Real sc, const FQ &fq, const int i = -1, const int m = 0) const {
+         const Real sc, const FQ &fq, const int i = -1, const int m = 0,
+         const Real Cc = 1.0) const {
     const Real Cm = Cmu(d, i, m, trn);
     const Real cmu = trn ? 0.0 : ((Cm >= 0.0) ? Cm : ds*rec.amu(rg(d))*ir);
     Real ib = 0.0;
@@ -102,11 +107,49 @@ struct ScJlx {
     }
     const int s = ScJaRec::S(cot), u = rec.up(s,d);
     const Real ip = (u >= 0) ? fq(trn ? mi(u) : u) : 0.0;
+    // (ray_jiang_lean_limb: the limb ring's parts as two levels; the own part's change
+    // enters with At's weight 1 - Cc)
+    if constexpr (LB) {
+    // (ray_jiang_lean_limb: the ring cut by the core's limb at the foot as two levels,
+    // the ring cut by the turning mu its turned share from the mirror; built-once
+    // weights lt, a few loads per reader)
+    const int rr = rg(d);
+    if (lb && Cm >= 0.0 && i >= 1 && rr <= 7) {
+      const int row = ((nl > 1) ? (xf(m) >> 3)*ni : 0) + i;
+      const Real ft = lt(row,rr,0), wo = lt(row,rr,1), f1 = lt(row,rr,2);
+      if (ft > 0.0 || wo >= 0.0 || f1 >= 0.0) {
+        const Real ik = fq(d);
+        Real own = ik, low = ib;
+        if (wo >= 0.0) {   // (ring rr straddles: its bottom part)
+          const Real id = fmin(ib, ik);
+          own = id + (ik - id)*wo;
+        }
+        if (f1 >= 0.0) {   // (ring rr+1 straddles: its top slice, lit as ring rr)
+          Real il = ik, id = (ib - f1*il)/(1.0 - f1);
+          if (id < 0.0) {il = ib/f1; id = 0.0;}
+          if (il < ib) {il = ib; id = ib;}
+          const Real pl = lt(row,rr,3);
+          low = pl*il + (1.0 - pl)*id;
+        }
+        const Real g0 = sc*(cmu*low + ds*(rec.g(s,d)*fabs(cot)*ip)*ir) +
+                        (1.0 - Cc)*(own - ik);
+        if (!(ft > 0.0)) {return g0;}
+        const Real at = (1.0 - Cc)*ik + g0;
+        return (1.0 - ft)*at + ft*fq(mi(d)) - (1.0 - Cc)*ik;
+      }
+    }
+    }
     return sc*(cmu*ib + ds*(rec.g(s,d)*fabs(cot)*ip)*ir);
   }
   // ray_jiang_lean_g (bit 2 of vgd_jlx_mu): the gain read at the foot's nearest corner
   // only (the light of index d still bilinear)
   bool gn = false;
+  // ray_jiang_lean_limb (bit 8): the rings' mu cell edges (the first shell's split, the
+  // marks); lt(row, r, 0..3) its built-once profile per Cm row and outward ring
+  // (ScLocMuTable: ft, wo, f1, pl)
+  bool lb = false;
+  Kokkos::Array<Real, 17> eg;
+  DvceArray3D<Real> lt;
 };
 
 class RadiationVet;

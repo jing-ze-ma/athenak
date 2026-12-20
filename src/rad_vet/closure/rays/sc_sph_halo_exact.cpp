@@ -572,6 +572,9 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
         auto L_ = vgd_shl[pr];
         const int so = s;
         const bool inwx = inw;   // (the exchange's pass: lean marks only its own)
+        // (an x1 ghost shell, handed by ScX1Hand with every direction: its band carries
+        // every index a reader takes, the turning share's mirror too)
+        const bool gx = jx_.lb && (i < indcs.is || i > indcs.ie);
         Kokkos::parallel_for("vet_vgd_hxb_mark", Kokkos::RangePolicy<>(ex_, 0,
                                                                        vgd_shn[pr]),
         KOKKOS_LAMBDA(const int c) {
@@ -624,12 +627,20 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
                            const int jb, const int) {
               const bool trn = !inwr && iu == ir;
               ScJlxReads(jx_, d, trn, [&](const int q) {
-                if (jx_.In(q) == inwx) {mkf(iu, ka, kb, ja, jb, q);}
+                if (jx_.In(q) == inwx || gx) {mkf(iu, ka, kb, ja, jb, q);}
               });
             };
             ScCand(m, k, j, d, ir, lr, inwr, n1, lcv_(m), js, ks, jlo, jhi, klo, khi,
                    ScJlxDirAt{jx_, m, k, j}, mbsize, lg_, cx1v, cx1f, sth_, pol_, thn_,
                    c2w_, imir_, xr_, slbc_, mkj);
+            // (ray_jiang_lean_limb: the limb ring's turned part on its own line)
+            ScJlxDirMu tdm;
+            if (!inwr && lr == lcv_(m) &&
+                ScJlxLimbTurn(jx_, m, k, j, d, cx1f(m,ir)/cx1v(m,ir), tdm)) {
+              ScCand(m, k, j, d, ir, lr, inwr, n1, lcv_(m), js, ks, jlo, jhi, klo, khi,
+                     tdm, mbsize, lg_, cx1v, cx1f, sth_, pol_, thn_, c2w_, imir_, xr_,
+                     slbc_, mkj);
+            }
             return;
           }
           ScCand(m, k, j, d, ir, lr, inwr, n1, lcv_(m), js, ks, jlo, jhi, klo, khi,
