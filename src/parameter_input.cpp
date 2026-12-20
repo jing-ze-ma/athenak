@@ -55,6 +55,43 @@
 #include <omp.h>
 #endif
 
+
+namespace {
+// a parameter's text as a number, FATAL unless all of it parses (trailing blanks allowed):
+// atof / atoi read "np.float64(0.28)" as 0 and "1e3" as 1 without a word (12-19: a test
+// deck's sphere put at the origin)
+double ParseRealStrict(const std::string &val, const std::string &block,
+                       const std::string &name) {
+  const char *s = val.c_str();
+  char *e = nullptr;
+  const double x = std::strtod(s, &e);
+  while (e != nullptr && (*e == ' ' || *e == '\t' || *e == '\r' || *e == '\n')) {++e;}
+  if (e == s || e == nullptr || *e != '\0') {
+    std::cout << "### FATAL ERROR <" << block << ">/" << name << " = '" << val
+              << "' is not a number" << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
+  return x;
+}
+int ParseIntStrict(const std::string &val, const std::string &block,
+                   const std::string &name) {
+  const char *s = val.c_str();
+  char *e = nullptr;
+  const long v = std::strtol(s, &e, 10);  // NOLINT(runtime/int)
+  const char *t = e;
+  while (t != nullptr && (*t == ' ' || *t == '\t' || *t == '\r' || *t == '\n')) {++t;}
+  if (t != s && t != nullptr && *t == '\0') {return static_cast<int>(v);}
+  // (an integral real, e.g. 1e3 or 64.0: its value; anything else FATAL)
+  const double x = ParseRealStrict(val, block, name);
+  if (x != std::floor(x) || std::fabs(x) > 2147483647.0) {
+    std::cout << "### FATAL ERROR <" << block << ">/" << name << " = '" << val
+              << "' is not an integer" << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
+  return static_cast<int>(x);
+}
+}  // namespace
+
 //----------------------------------------------------------------------------------------
 //! \fn std::string ParameterInput::RealToString(Real value)
 //  \brief convert a Real to the SHORTEST decimal text that parses back (with atof(), the
@@ -547,7 +584,7 @@ int ParameterInput::GetInteger(std::string block, std::string name) {
   Unlock();
 
   // Convert string to integer and return value
-  return atoi(val.c_str());
+  return ParseIntStrict(val, block, name);
 }
 
 //----------------------------------------------------------------------------------------
@@ -583,7 +620,7 @@ Real ParameterInput::GetReal(std::string block, std::string name) {
   Unlock();
 
   // Convert string to real and return value
-  return static_cast<Real>(atof(val.c_str()));
+  return static_cast<Real>(ParseRealStrict(val, block, name));
 }
 
 //----------------------------------------------------------------------------------------
@@ -687,7 +724,7 @@ int ParameterInput::GetOrAddInteger(std::string block, std::string name, int def
     pl = pb->GetPtrToLine(name);
     if (pl->def.empty()) pl->def = std::to_string(def_value);
     std::string val = pl->param_value;
-    ret = atoi(val.c_str());
+    ret = ParseIntStrict(val, block, name);
   } else {
     pb = FindOrAddBlock(block);
     ss_value << def_value;
@@ -716,7 +753,7 @@ Real ParameterInput::GetOrAddReal(std::string block, std::string name, Real def_
     pl = pb->GetPtrToLine(name);
     if (pl->def.empty()) pl->def = RealToString(def_value);
     std::string val = pl->param_value;
-    ret = static_cast<Real>(atof(val.c_str()));
+    ret = static_cast<Real>(ParseRealStrict(val, block, name));
   } else {
     pb = FindOrAddBlock(block);
     // record with round-trip precision: this text is re-parsed after a restart
