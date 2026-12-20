@@ -814,6 +814,11 @@ def poison(c, g, only=None):
         # slab holds it at full depth: its slots poisoned before each sweep)
         arms = {'blocks': (o, 1, 0), 'ranks': (o, 4, 0),
                 'ranks_noring': (dict(o, **{'rad_vet/vet_gd_band_ring': 'false'}), 4, 0)}
+        if g == 'sp':
+            # (lean off: today's rays with the overlap foot's table, as the closed
+            # shells run them; its donors' slopes reach one cell past the donors)
+            arms['ranks_nolean'] = (dict(o, **{'rad_vet/vet_gd_band_ring': 'false',
+                                               'rad_vet/ray_jiang_lean': 'false'}), 4, 0)
         if g == 'cart':
             # (the band only the reach's cells deep, dbg_band_margin -1: the slab's PLM
             # foot would read one row past the band's edge; ScPlmIn turns it off there)

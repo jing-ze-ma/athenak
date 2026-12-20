@@ -2240,6 +2240,8 @@
   "_about": "dbg_poison: every invalid slot poisoned (NaN, 1e300) gives the same run bitwise (no read outside a valid range)",
   "equal": {
    "finite": true,
+   "ranks_nolean_nan": 0.0,
+   "ranks_nolean_big": 0.0,
    "ranks_noring_nan": 0.0,
    "ranks_noring_big": 0.0,
    "blocks_nan": 0.0,

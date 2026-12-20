@@ -727,10 +727,15 @@ void RadiationVet::ScInit() {
           // above by more than its 2 + vgd_xr cells' margin: geo_wall_sp at N = 24, 32,
           // 48 near the inner wall; the production decks' bands are unchanged)
           const bool wpl = !slb && !vgd_sth && !vgd_pol && pm->three_d;
+          // (the sp overlap foot's table, ray_jiang_lean off: its donors' limited slopes
+          // read the donor's k -+ 1, j -+ 1 neighbours, ScOvFoot: one cell past the
+          // deepest donor, which a band of the reach + 2 + vgd_xr only just holds; past it
+          // the ragged slab's stand-in slot was read on several ranks, 0 for the light)
+          const int ovs = (!slb && !vgd_csg && !vgd_jlx && !vgd_loc) ? 1 : 0;
           const double tp = std::min(t0, M_PI - t1);
           auto cells = [&](const double a) {
             const int c0 = static_cast<int>(std::ceil(slb ? a*tsl : a/(rlo*dmin))) +
-                           cln_bandmg + vgd_xr;
+                           cln_bandmg + vgd_xr + ovs;
             if (!wpl || !(tp > 0.0)) {return c0;}
             const double psi = a/rlo;
             const double dph = (psi >= tp) ? M_PI
