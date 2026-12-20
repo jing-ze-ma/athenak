@@ -240,8 +240,10 @@ struct ScOvSolve {
     // mixed reads' code out of it)
     // (ray_jiang_lean_walk_sel: the walk only where the reader's own chi or S differs from
     // a foot corner's by more than the corner rule's ratio, kVetCornerRatio)
-    int wkr = wkj ? wkj : (wk ? 1 : 0);
-    if (wkj && wks) {
+    // (the walk's code only in the lean_g kernels <2 | 6>: <1 | 5> keep their stack)
+    constexpr bool wko = (JL == 2 || JL == 6);
+    int wkr = (wko && wkj) ? wkj : (wk ? 1 : 0);
+    if (wko && wkj && wks) {
       const Real l0 = fC(0, k, j, i), l1 = fC(1, k, j, i);
       Real dm = 0.0;
       for (int e = 0; e < 4; ++e) {

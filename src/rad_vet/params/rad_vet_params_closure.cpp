@@ -228,6 +228,11 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         std::exit(EXIT_FAILURE);
       }
       vgd_jlx_mu |= (w << 5);
+      if (w != 0 && !(vgd_jlx_mu & 2)) {
+        std::cout << "### FATAL ERROR <rad_vet> ray_jiang_lean_walk needs ray_jiang_lean_g "
+                  << "(its kernels)" << std::endl;
+        std::exit(EXIT_FAILURE);
+      }
     }
     // ray_jiang_lean_walk_sel (read only when named, false): with ray_jiang_lean_walk, the
     // plain shells' readers walk only where their own cell's chi or S differs from a foot
