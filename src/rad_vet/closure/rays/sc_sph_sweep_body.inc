@@ -725,31 +725,27 @@
         // by its share of |mu| dmu (r^2 F kept) and each read along its own line at the
         // part's |mu|-weighted centre mu (ScJaConeSplit, ray_local's 33fd97e95), not the
         // node's side alone (a staircase in J of up to a ring's weight)
-        ScJaCone cs2{false, 1.0, 0.0, 0.0};
         // (lcb = vgd_lcv: the column's first swept shell, on the cut level or level 0;
-        // -1 on the levels above: one MeshBlock along x1 or several split alike)
-        if (jx_.lb && !inw && l == lcb) {   // (ray_jiang_lean_limb)
-          const int rr = jx_.rg(d);
-          if (rr <= 7) {cs2 = ScJaConeSplit(jx_.eg[rr + 1], jx_.eg[rr], cx1f(m,i)/cx1v(m,i));}
-        }
-        Real v = 0.0, dstb = 0.0;
+        // -1 on the levels above: one MeshBlock along x1 or several split alike; the
+        // split, the parts and their blend are rays/sc_jlx_kern.hpp's, the cubed
+        // sphere's too)
+        const ScJaCone cs2 = ScJlxCone(jx_, d, inw, l, lcb, cx1f(m,i)/cx1v(m,i));
+        ScJlxBlend bl;
         const int np2 = cs2.on ? 2 : 1;
         nst_ = cs2.on;
 #pragma unroll 1
         for (int t2 = 0; t2 < np2; ++t2) {
-          if (cs2.on) {   // (this part's mu on the node's azimuth)
-            mr = (t2 == 0) ? cs2.ml : cs2.mt;
+          if (cs2.on) {   // (this part's mu on the node's azimuth, in the cell's frame)
             Real mt2, mp2;
-            ScJaAtMu(mr, dir_(d,1), dir_(d,2), mt2, mp2);
+            ScJlxPart(cs2, t2, dir_(d,1), dir_(d,2), mr, mt2, mp2);
             ScLocCart(mr, mt2, mp2, st, ct, sp, cp, nx, ny, nz);
           }
           const Real vt = solve(cs_, vi_);
           if (dfd) {return true;}
-          const Real wt = cs2.on ? ((t2 == 0) ? cs2.fl : (1.0 - cs2.fl)) : 1.0;
-          v += cs2.on ? wt*vt : vt;
-          dstb += wt*dst_o;
+          bl.Add(cs2, t2, vt, dst_o);
         }
-        if (cs2.on) {v = tdk_.Step(v, ch0_o, dstb, s0_o, m, d, k, j, i);}
+        Real v = bl.v;
+        if (cs2.on) {v = tdk_.Step(v, ch0_o, bl.dsb, s0_o, m, d, k, j, i);}
 #else
         const Real v = solve(cs_, vi_);
         if (dfd) {return true;}
