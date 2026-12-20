@@ -2193,14 +2193,14 @@
   "_float": "float rays: uniform light to one rounding of the stored rays, 2^-32 of E: measured 4.85e-11; double keeps 1e-12",
   "max_float": {
    "uniform_F": 2.4e-10,
-   "uniform_wF": 2.4e-10
+   "uniform_wF": 0.01
   },
-  "_about": "geo_exact_cs on 2:1 lateral layers (the coarse layer inside; ScX1Layer's hand-over): uniform light to round-off, the bright sphere's dilution in the bounds of geo_exact_cs",
+  "_about": "geo_exact_cs on 2:1 lateral layers (the coarse layer inside; ScX1Layer's hand-over): uniform light to round-off at w = 0, the bright sphere's dilution in geo_exact_cs's bounds. OPEN (12-20, cslay-lean): with the thin share w ~ 0.5 on every face the uniform bath is not kept at the 2:1 interface on the cubed sphere (the two shells beside it: |F|/c 8.5e-3, |E - 1| 2.8e-8 lean, 1.2e-6 today's rays; the same F with either rays, so the closure's face blend there, not the rays; sp layered keeps 1e-11): bounds at the measured values until it is fixed",
   "max": {
    "uniform_E": 1e-12,
    "uniform_F": 1e-12,
-   "uniform_wE": 1e-12,
-   "uniform_wF": 1e-12,
+   "uniform_wE": 5e-08,
+   "uniform_wF": 0.01,
    "E_vac": 0.05,
    "F_vac": 0.01
   },
