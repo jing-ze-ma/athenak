@@ -1263,7 +1263,7 @@ class RadiationVet {
   void ScRagAlloc(ScRag &a);
   void ScPoisonBand(ScRag &a);   // dbg_poison: band slots and the out-of-slab slot
   // out-of-slab accesses of vgd_i summed over ranks (ScOosAll: at the end of the run;
-  // dbg_poison: every build, fatal)
+  // every build: ScPost, fatal)
   Real vgd_oos_all = 0.0;
   Real ScOosAll();
   bool vgd_rag_said = false;

@@ -2223,6 +2223,8 @@
   "_about": "dbg_poison: every invalid slot poisoned (NaN, 1e300) gives the same run bitwise (no read outside a valid range)",
   "equal": {
    "finite": true,
+   "ranks_noring_nan": 0.0,
+   "ranks_noring_big": 0.0,
    "blocks_nan": 0.0,
    "blocks_big": 0.0,
    "ranks_nan": 0.0,
@@ -2235,6 +2237,8 @@
   "_about": "dbg_poison: every invalid slot poisoned (NaN, 1e300) gives the same run bitwise (no read outside a valid range)",
   "equal": {
    "finite": true,
+   "ranks_noring_nan": 0.0,
+   "ranks_noring_big": 0.0,
    "blocks_nan": 0.0,
    "blocks_big": 0.0,
    "ranks_nan": 0.0,
@@ -2247,6 +2251,8 @@
   "_about": "dbg_poison: every invalid slot poisoned (NaN, 1e300) gives the same run bitwise (no read outside a valid range)",
   "equal": {
    "finite": true,
+   "ranks_noring_nan": 0.0,
+   "ranks_noring_big": 0.0,
    "blocks_nan": 0.0,
    "blocks_big": 0.0,
    "ranks_nan": 0.0,
@@ -2259,6 +2265,8 @@
   "_about": "dbg_poison: every invalid slot poisoned (NaN, 1e300) gives the same run bitwise (no read outside a valid range)",
   "equal": {
    "finite": true,
+   "ranks_noring_nan": 0.0,
+   "ranks_noring_big": 0.0,
    "blocks_nan": 0.0,
    "blocks_big": 0.0,
    "ranks_nan": 0.0,

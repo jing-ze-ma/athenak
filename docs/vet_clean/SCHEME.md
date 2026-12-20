@@ -715,6 +715,40 @@ corrections (paid floor raises, limiter remnants, the automatic backward-Euler b
 after a stage fallback) are reported only in the end-of-run summary; the floor-gas cap prints every
 `floorcap_report` cycles. See [OUTPUTS.md](OUTPUTS.md).
 
+### Valid ranges: no read outside a filled region (code rule)
+
+Every stored array has a declared valid range: interior only, interior plus the ghosts its
+last exchange filled (to the depth `dep` the `GhostFill` / `GhostDefer` call names; all
+`ng` with 0), interior plus the rays' lateral band (`vgd_i`: each shell's slab, depth
+`wi(i)`, sides `sb`; `vgd_cs`: the depth `ScBandFillDepth` fills), or only the shells or
+layers a sweep wrote (`vgd_tds`, I^n: the stored shells from `vgd_tdb0`, the block's own
+nx2 x nx3, no band). Rules for new code:
+
+1. **A new stored array states its valid range** in the comment at its declaration, and its
+   filler fills exactly that range (or the comment names what is left and why nobody
+   reads it).
+2. **Paired stencil reads share one validity decision.** Two quantities read at the same
+   stencil point and combined in one formula (light and its memory at a ray foot, a
+   face's left and right states, a value and the weight it is differenced against) take
+   the same stencil, the same weights and the same fallback: if one of them is missing at
+   a corner, both fall back together. A fallback taken by one and not the other is a
+   layout-dependent operator (the 12-20 TD foot memory: I at the foot bilinear over the
+   band, I^n with no band falling back to the column cell at block edges; SDIRK2's stage
+   extrapolation grew the mismatch into a transverse mode at N >= 256).
+3. **No silent fallback at a block edge.** A bounds test that returns a stand-in (-1, 0,
+   the own cell, a clamped index) is legal only at a physical boundary or where the
+   stand-in is the same on every layout; a read that can fall off a block's valid range
+   for some layout is a missing band, not a case for a fallback.
+
+Test: `geo_poison_{cart,sp,cs,lay}`. With `<rad_vet>/dbg_poison = nan | big` (test only,
+read when named, nothing changes without it) every slot outside a valid range is poisoned
+after each fill: the ghosts an exchange must fill (they stay poisoned where it does not),
+those past the depth it declares, the rays' band slots before each sweep and the
+out-of-slab slot. A poisoned run must equal the unpoisoned one bitwise (NaN, and 1e300
+for reads an `fmax` floor would swallow), on blocks split across x2 and x3, blocks smaller
+than the band, 4 ranks and 2:1 layers. Every test also fails on any out-of-slab ray access
+(the end-of-run count, all ranks).
+
 ### Cartesian, spherical-polar and cubed-sphere meshes, one implementation
 
 The face and cell kernels are written once in terms of cell volumes, face areas,

@@ -119,7 +119,9 @@ void RadiationVet::VetRayInit() {
   // (a shape: MemArenaTail allocates it)
   vray_cs = DvceArray5D<Real>(static_cast<Real *>(nullptr), nmb, ncs, c3, c2, c1);
   RV_REALLOC(vray_cs_c, nmb, ncs, 1, 1, 1);
-  RV_REALLOC(vray_cnt, 4);   // (3: diffusion face intensities clipped, ScPost)
+  // (3: diffusion face intensities clipped; 4: vgd_i's out-of-slab reads, copied in at
+  // each build: ScPost)
+  RV_REALLOC(vray_cnt, 5);
   Kokkos::deep_copy(vray_cnt, 0.0);
   pbval_vs = new MeshBoundaryValuesCC(pmy_pack, nullptr, false);
   pbval_vs->InitializeBuffers(ncs);

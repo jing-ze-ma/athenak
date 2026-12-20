@@ -219,15 +219,27 @@ void RadiationVet::ScPost() {
     vgd_pin_cnt = Kokkos::View<Real*, Kokkos::SharedHostPinnedSpace>("vet_vgd_pin_cnt",
                                                                      vray_cnt.extent(0));
   }
+  // (vgd_i's out-of-slab reads ride in slot 4: one copy on the device, no extra sync)
+  if (vgd_i.oos.extent(0) > 0) {
+    Kokkos::deep_copy(Kokkos::subview(vray_cnt, 4), Kokkos::subview(vgd_i.oos, 0));
+  }
   Kokkos::deep_copy(vgd_pin_cnt, vray_cnt);
   vray_nclamp = vgd_pin_cnt(0);
   // all ranks: the reads beyond the band, clamped and counted (sweep exactness), and the
   // largest beta^2 of a gas at |v|/c >= 1/2 (VetRayBeta); inputs not finite; this
   // build's diffusion intensities at the inner or cut face clipped at 0 (ScInnerFace)
-  Real all[4] = {vray_nclamp, vgd_pin_cnt(1), vgd_pin_cnt(2), vgd_pin_cnt(3)};
+  Real all[5] = {vray_nclamp, vgd_pin_cnt(1), vgd_pin_cnt(2), vgd_pin_cnt(3),
+                 vgd_pin_cnt(4)};
 #if MPI_PARALLEL_ENABLED
-  MPI_Allreduce(MPI_IN_PLACE, all, 4, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+  MPI_Allreduce(MPI_IN_PLACE, all, 5, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
 #endif
+  // a read outside a shell's slab of the ragged rays (it returns a stand-in slot, the
+  // paired chi and S do not): FATAL (the slab is vgd_i's declared valid range)
+  if (all[4] > 0.0) {
+    ScFatal("reads outside a shell's slab of the ragged rays (all ranks: " +
+            std::to_string(all[4]) + ") at cycle " +
+            std::to_string(pmy_pack->pmesh->ncycle) + ": a band too shallow for a reader");
+  }
   vgd_nclamp_all = all[0];
   if (all[3] > 0.0) {
     if (global_variable::my_rank == 0) {
@@ -249,10 +261,6 @@ void RadiationVet::ScPost() {
   // Fatal; on the cubed sphere every clamped read counts (the depth there is a bound with
   // margin, not an exact reach), with the overlap foot and on the full sphere (a depth
   // set for vet_gd_band_colat)
-  if (cln_poisonon && ScOosAll() > 0.0) {   // (dbg_poison: every build, fatal)
-    ScFatal("dbg_poison: reads outside a shell's slab of the ragged rays at cycle " +
-            std::to_string(pmy_pack->pmesh->ncycle));
-  }
   if (vgd_nclamp_all > vgd_nclamp_seen) {
     if (global_variable::my_rank == 0) {
       std::cout << "<rad_vet> vet_gd: " << (vgd_nclamp_all - vgd_nclamp_seen)
