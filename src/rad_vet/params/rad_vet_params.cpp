@@ -414,9 +414,10 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
         pin->SetReal("rad_vet", key, 0.0);
       }
     }
-    // 3-D spherical polar: the radiation's x1-face torque, a flux (LzBook, Lz_rflx);
-    // its total, K1 and last rate in the restart file
-    cln_lzro = cln_lzbook && pmy_pack->pmesh->use_spherical_polar;
+    // a radial x1 (spherical polar, the cubed sphere): the radiation's x1-face torque, a
+    // flux (LzBook, Lz_rflx); its total, K1 and last rate in the restart file
+    cln_lzro = cln_lzbook && (pmy_pack->pmesh->use_spherical_polar ||
+                              pmy_pack->pmesh->use_cubed_sphere);
     if (cln_lzro && pin->DoesParameterExist("rad_vet", "lz_ledger_rbt")) {
       std::istringstream is(pin->GetString("rad_vet", "lz_ledger_rbt"));
       is >> cln_lzr[0] >> cln_lzr[1] >> cln_lzrf >> cln_lzi[0] >> cln_lzi[1] >> cln_lzif;

@@ -400,12 +400,27 @@ void RadiationVet::WriteBack() {
       if (lzr) {   // (the torque of its rows' physical x1 faces, HrPi's phi flux with
         // HrLever's lever, as HrBooks: Lz_rflx)
         Real rb = 0.0;
-        for (int s = 0; s < 2 && !x.vzero; ++s) {
+        for (int s = 0; s < 2 && !x.vzero && !x.cub; ++s) {
           if (!IsBoundaryFace(xh, 0, m, k, j, i+s)) continue;
           rb += (s ? 1.0 : -1.0)*DivW(xh, 0, m, k, j, i, s)*HrLever(xh, 0, 2, m, j, i, s)*
                 HrPi(xh, CLW_X, 0, 2, m, k, j, i, s);
         }
-        lzq(m,k,j,i) = h*x.vol(m,k,j,i)*x.x1v(m,i)*x.tg(m,2,j)*rb;
+        if (x.cub) {   // (the cubed sphere: each physical x1 face's whole torque
+          // (M_f x Pi_f)_z, the rows' lever A_f X_c x Pi_f plus CsTorque's difference
+          // (HrCellFlux), CsTorque about X_c = 0; Pi_f the rows' own, HrPi3)
+          const Real v = CellVolume(x, m, k, j, i);
+          Real tq = 0.0;
+          for (int s = 0; s < 2 && !x.vzero; ++s) {
+            if (!IsBoundaryFace(xh, 0, m, k, j, i+s)) continue;
+            Real p[3];
+            HrPi3(xh, CLW_X, 0, m, k, j, i, s, p);
+            tq += (s ? 1.0 : -1.0)*CsTorque(xh, 0, m, k, j, i, s, v, 0.0, 0.0, p[0], p[1],
+                                            nullptr);
+          }
+          lzq(m,k,j,i) = h*tq;
+        } else {
+          lzq(m,k,j,i) = h*x.vol(m,k,j,i)*x.x1v(m,i)*x.tg(m,2,j)*rb;
+        }
       }
       // the force work at the stage velocity (the E row's W at convergence); wb_arad: wr,
       // the reference work at the velocity after the kick, which E pays
