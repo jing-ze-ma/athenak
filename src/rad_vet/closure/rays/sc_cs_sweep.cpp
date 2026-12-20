@@ -83,7 +83,10 @@ void RadiationVet::ScCsSweep() {
   const bool dop_ = cln_feedback && vray_bf.extent_int(0) > 0;
   const int bko = indcs.ks - wb, bjo = indcs.js - wb;   // (band -> mesh index)
   auto vi_ = vgd_i;
-  const bool wk_ = cln_walk;
+  // (ray_jiang_lean_walk: ScSegFinish's chord walk for the lean readers, as sp's general
+  // kernel; else today's cln_walk)
+  const int wk_ = (vgd_jlx && ((vgd_jlx_mu >> 5) & 7) != 0) ? ((vgd_jlx_mu >> 5) & 7)
+                                                            : (cln_walk ? 1 : 0);
   const ScTdK tdk_ = ScTd();   // (the TD rays: the point step, q = 0 steady)
   auto dir_ = vgd_dir;
   auto cnt_ = vray_cnt;

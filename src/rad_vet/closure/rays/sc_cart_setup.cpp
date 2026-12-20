@@ -199,9 +199,17 @@ void RadiationVet::ScCartInit(ParameterInput *pin) {
   const bool lloc = pin->DoesParameterExist("rad_vet", "ray_local") &&
                     pin->GetBoolean("rad_vet", "ray_local");
   if (llean && lloc) VetFatal("<rad_vet>/ray_jiang_lean replaces ray_local: not both");
-  if (llean && pin->DoesParameterExist("rad_vet", "ray_jiang_lean_limb") &&
-      pin->GetBoolean("rad_vet", "ray_jiang_lean_limb")) {
-    VetFatal("<rad_vet>/ray_jiang_lean_limb: no core limb on a Cartesian mesh");
+  // (_limb, _turn: no core limb or turning mu; _wrap: no theta wedge; _walk: lean's
+  // chord walk is the spherical kernels'; named true they would do nothing here)
+  for (const char *kq : {"ray_jiang_lean_limb", "ray_jiang_lean_turn",
+                         "ray_jiang_lean_wrap"}) {
+    if (llean && pin->DoesParameterExist("rad_vet", kq) && pin->GetBoolean("rad_vet", kq)) {
+      VetFatal(std::string("<rad_vet>/") + kq + ": not on a Cartesian mesh");
+    }
+  }
+  if (llean && pin->DoesParameterExist("rad_vet", "ray_jiang_lean_walk") &&
+      pin->GetInteger("rad_vet", "ray_jiang_lean_walk") != 0) {
+    VetFatal("<rad_vet>/ray_jiang_lean_walk: not on a Cartesian mesh");
   }
   const bool lset = lloc || llean;
   if (lset) {
