@@ -2284,6 +2284,10 @@
   "_about": "layout at production-like resolution: one MeshBlock against 2 x 2 (cs: 2 along x1) on 4 ranks, SDIRK2 + time-dependent rays + lean walk, 32 cells, 48 steps: bitwise",
   "equal": {"finite": true, "diff": 0.0, "diff_mid": 0.0}
  },
+ "geo_poison_cart_edge": {
+  "_about": "geo_poison_cart's band_edge arm alone (dbg_band_margin -1: the slab PLM foot's rows at the band's edge, ScPlmIn)",
+  "equal": {"finite": true, "band_edge_nan": 0.0, "band_edge_big": 0.0}
+ },
  "geo_bits_spf": {
   "_about": "bitwise on one rank: MeshBlocks along x1, x2, x3 (tile mode) and a restart",
   "equal": {

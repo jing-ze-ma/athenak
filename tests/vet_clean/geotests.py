@@ -777,7 +777,7 @@ def layer(c, g='sp'):
 POISON = ('nan', 'big')
 
 
-def poison(c, g):
+def poison(c, g, only=None):
     """the poison gate (dbg_poison, docs/vet_clean/SCHEME.md "Valid ranges"): bits' run
     with every slot outside an array's valid range poisoned after each fill (the ghosts
     an exchange must fill or that lie past its declared depth, the rays' band slots
@@ -812,6 +812,8 @@ def poison(c, g):
             nb, m = BITS_B[gg]
             arms['band_past_block'] = ({'mesh/layout_tile': m, 'meshblock/nx2': m,
                                         'meshblock/nx3': m}, 1, nb)
+    if only:   # (one arm: geo_poison_cart_edge)
+        arms = {a: v for a, v in arms.items() if a in only}
     specs = []
     for a, (o, r, nn) in arms.items():
         for p in ('off',) + POISON:

@@ -5048,6 +5048,8 @@ TESTS = [  # name, function, in --quick
     ('geo_book_sp', geotests.book, False)] + [
     ('geo_poison_' + g, functools.partial(geotests.poison, g=g), True)
     for g in ('cart', 'sp', 'cs', 'lay')] + [
+    ('geo_poison_cart_edge', functools.partial(geotests.poison, g='cart',
+                                               only=('band_edge',)), True)] + [
     ('geo_noise_' + g, functools.partial(geotests.noise, g=g, n=n), False)
     for g, n in (('sp', 64), ('cs', 32))] + [
     ('geo_%s_%s' % (n, g), functools.partial(f, g=g), False) for n, f in (
