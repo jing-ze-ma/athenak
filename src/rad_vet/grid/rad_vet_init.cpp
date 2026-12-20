@@ -385,7 +385,8 @@ SolveArgs RadiationVet::MakeArgs() {
 //! \brief spherical polar: cln_ftl, the vector a of the face normal to dir that the rays
 //! cross (RayFaceSums's) in the local basis there, per face area: a.e_b/A (FaceRayPi).
 //! Free of r and phi and written so, with the mesh's own dphi: the same bits in every
-//! MeshBlock layout.  hs: the axisymmetric cell of width w holds columns of width dw (the
+//! MeshBlock layout.  A periodic theta wedge's top face takes the mesh's bottom face's
+//! (its sums are that face's, through the ghost).  hs: the axisymmetric cell of width w holds columns of width dw (the
 //! overlap foot; else w).  Made once, and again where dw changes; not before the mesh's
 //! arrays are
 
@@ -416,6 +417,12 @@ void RadiationVet::FaceTilt(const SolveArgs &x) {
   auto x2f = x.x2f;
   auto x2v = x.x2v;
   const int js = id.js, je = id.je;
+  // (a periodic theta wedge: the top face's sums are the ghost's copy of the mesh's
+  // bottom face's (RayFaceSums at x2min), summed over that face's chord vector, so the
+  // top face takes that face's tilt; its own turned uniform light's radial part by 2 a_r,
+  // FaceRayPi: uniform_w)
+  auto mbc = x.mbc;
+  const Real x2lo = pm->mesh_size.x2min;
   par_for("cln_ftl", DevExeSpace(), 0, nmb - 1, js, je + 1,
   KOKKOS_LAMBDA(const int m, const int j) {
     const int jc = (j > je) ? je : j;
@@ -429,7 +436,8 @@ void RadiationVet::FaceTilt(const SolveArgs &x) {
     tl(m,0,0,j) = rh*sin(tv) + rz*cos(tv);
     tl(m,0,1,j) = rh*cos(tv) - rz*sin(tv);
     // theta face, per A (its sin theta cancels: finite at the pole)
-    const Real tf = x2f(m,j), th = cos(tf)*h/d, tz = -sin(tf);
+    const Real tf = (j > je && mbc(m,3) == BoundaryFlag::periodic) ? x2lo : x2f(m,j);
+    const Real th = cos(tf)*h/d, tz = -sin(tf);
     tl(m,1,0,j) = th*sin(tf) + tz*cos(tf);
     tl(m,1,1,j) = th*cos(tf) - tz*sin(tf);
     // phi face: plane
