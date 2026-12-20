@@ -104,7 +104,7 @@ void RadiationVet::ScCsSweep() {
     const int x1g = (vgd_nb1 > 1) ? 1 : 0;
     DvceArray2D<int> ed("vet_foot_edge", nmb1 + 1, n1 + 2*indcs.ng);
     ScEdgeScan(DevExeSpace(), vgd_cs, ScDop(), nmb1 + 1, wb, wb, indcs.nx2, indcs.nx3,
-               is - x1g, ie + x1g, ed, ScEdgeCs<decltype(cr_)>{cr_});
+               is - x1g, ie + x1g, ed, ScEdgeCs<DvceArray4D<Real>>{vgd_csr});
     edh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), ed);
   }
   auto edge_at = [&](const int lv, const int i, const int iu) {
