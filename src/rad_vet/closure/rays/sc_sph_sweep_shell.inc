@@ -232,7 +232,10 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     ScHxBatch(jobs);
   }
   // its own kernel (sc_overlap_sweep.cpp): no poles, stretched theta or theta walls
-  const bool ovq = ovt_ && !(pol_ || sth_ || thm);
+  // (ray_jiang_lean with lean_g: a stretched theta / the full sphere's global band too,
+  // ScOvRayC's chart; ScOvSweep picks the kernel)
+  const bool ovq = ovt_ && !thm &&
+                   (!(pol_ || sth_) || (vgd_jlx && (vgd_jlx_mu & 2) && pol_ != 1));
   if (ovq) {ScOvGeo();}
   const bool bks = ovt_ && cln_book;   // (ray_book, sc_book_sph.cpp)
   if (bks) {ScBkBegin();}

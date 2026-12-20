@@ -15,6 +15,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <type_traits>
 #include <vector>
 
 #include "athena.hpp"
@@ -37,6 +38,7 @@ struct ScOvGm {
   Real mr, ds, dso, zr, p2, uj, uk;
   Real nx, ny, nz, ir;   // (the reader's Cartesian n; ray_jiang_lean: the path factor Lr/ds)
 };
+struct ScOvNoChart {static constexpr bool on = false;};
 struct ScOvRay {
   bool inw;
   int wb;
@@ -57,6 +59,15 @@ struct ScOvRay {
   KOKKOS_INLINE_FUNCTION
   bool Geo(const int d, const int m, const int k, const int j, const int i,
            ScOvGm &g) const {
+    return GeoC<JL>(d, m, k, j, i, g, ScOvNoChart{});
+  }
+  // CH: ScOvNoChart (uniform theta, a wedge: today's foot) or ScOvRayC (a stretched theta
+  // / the full sphere: the node table, the pole's chart, the global band's phi and the
+  // cell window, as sc_sph_sweep_body.inc's), at compile time
+  template <bool JL, class CH>
+  KOKKOS_INLINE_FUNCTION
+  bool GeoC(const int d, const int m, const int k, const int j, const int i,
+            ScOvGm &g, const CH &ch) const {
     Real nx = dir(d,0), ny = dir(d,1), nz = dir(d,2);
     const Real st = tg(m,k-wb,j-wb,0), ct = tg(m,k-wb,j-wb,1);
     const Real sp = tg(m,k-wb,j-wb,2), cp = tg(m,k-wb,j-wb,3);
@@ -87,15 +98,45 @@ struct ScOvRay {
         thu = acos(fmin(fmax(wz/sqrt(wx*wx + wy*wy + wz*wz), -1.0), 1.0)) + sh;
       }
     }
+    const int sj = lg.Sj(m, wb), sk = lg.Sk(m, wb);
+    if constexpr (CH::on) {
+      const Real th = ch.sth ? ch.thn(m,j) : lg.Th(sz, m, j, wb);
+      Real dph = atan2(wy, wx) - (ch.gph ? ch.phc(m,k) : lg.Ph(sz, m, k, wb));
+      dph -= 2.0*M_PI*floor((dph + M_PI)/(2.0*M_PI));
+      ScPoleChart(ch.pol != 0, th, thu, dph);   // (behind the pole: the extended chart)
+      const Real fj = ch.sth ? ScThFj(ch.thn, m, j, thu, ch.c2w, sj)
+                             : (j + sj) + (thu - th)/lg.Dx2(sz, m);
+      const Real fk = (k + sk) + dph/lg.Dx3(sz, m);
+      g.j0 = static_cast<int>(floor(fj)) - sj;
+      g.k0 = static_cast<int>(floor(fk)) - sk;
+      g.uj = fj - floor(fj);
+      g.uk = fk - floor(fk);
+      // (the general kernel's clamp: the band, on the full sphere the cell's window of
+      // shell iu's filled depth; counted, a clamp is FATAL at ScPost)
+      int jlo = 0, jhi = ch.c2w - 2, klo = 0, khi = ch.c3w - 2;
+      if (ch.pol) {
+        const int wu = ch.wsd((inw || g.typ == 3) ? 0 : 1, g.iu);
+        klo = k - wu;
+        khi = k + wu - 1;
+        jlo = j - wu;
+        jhi = j + wu - 1;
+      }
+      bool clp = false;
+      if (g.j0 < jlo) {g.j0 = jlo; g.uj = 0.0; clp = true;}
+      if (g.j0 > jhi) {g.j0 = jhi; g.uj = 1.0; clp = true;}
+      if (g.k0 < klo) {g.k0 = klo; g.uk = 0.0; clp = true;}
+      if (g.k0 > khi) {g.k0 = khi; g.uk = 1.0; clp = true;}
+      if (clp) {Kokkos::atomic_add(&ch.cnt(0), 1.0);}
+    } else {
     Real dph = atan2(wy, wx) - lg.Ph(sz, m, k, wb);
     dph -= 2.0*M_PI*floor((dph + M_PI)/(2.0*M_PI));
-    const int sj = lg.Sj(m, wb), sk = lg.Sk(m, wb);
     const Real fj = (j + sj) + (thu - lg.Th(sz, m, j, wb))/lg.Dx2(sz, m);
     const Real fk = (k + sk) + dph/lg.Dx3(sz, m);
     g.j0 = static_cast<int>(floor(fj)) - sj;
     g.k0 = static_cast<int>(floor(fk)) - sk;
     g.uj = fj - floor(fj);
     g.uk = fk - floor(fk);
+    }
     g.ir = 0.0;
     if constexpr (JL) {   // (the chord's int ds/r over ds, ScJaSolve::FootLr's)
       const Real muf = (nx*xu + ny*yu + nz*zu)/ru;
@@ -104,10 +145,29 @@ struct ScOvRay {
     return true;
   }
 };
+// a stretched theta / the full sphere (ray_jiang_lean): ScOvRay with the chart of the
+// general kernel (vgd_thn, ScPoleChart, vgd_phc, the cell window vgd_wsd, the clamp count)
+struct ScOvRayC : ScOvRay {
+  static constexpr bool on = true;
+  int pol, c2w, c3w;
+  bool sth, gph;
+  decltype(RadiationVet::vgd_thn) thn;
+  decltype(RadiationVet::vgd_phc) phc;
+  decltype(RadiationVet::vgd_wsd) wsd;
+  decltype(RadiationVet::vray_cnt) cnt;
+  template <bool JL>
+  KOKKOS_INLINE_FUNCTION
+  bool Geo(const int d, const int m, const int k, const int j, const int i,
+           ScOvGm &g) const {
+    return GeoC<JL>(d, m, k, j, i, g, *this);
+  }
+};
 
 // one reader's solve; spe: the segment rule; edge: rays that need the corner rule go to
 // the list El instead (a flag, not two kernels: the same rounding on every layout)
 // JL: 0 today's, 1 ray_jiang_lean with the gain at every corner, 2 at the nearest corner
+// JL bit 8: a stretched theta / the full sphere (ScOvRayC's chart); 16: the full sphere's
+// MixP / At<LB, true> (ScSweepPol's arithmetic, so either kernel gives a reader the same)
 template <int JL>
 struct ScOvSolve {
   bool edge, dop;
@@ -115,7 +175,7 @@ struct ScOvSolve {
   DvceArray1D<int> L, El;
   Kokkos::View<int, DevMemSpace> En;
   DvceArray2D<Real> p, o;
-  ScOvRay ray;
+  std::conditional_t<(JL & 8) != 0, ScOvRayC, ScOvRay> ray;
   RadiationVet::ScIView vi;
   RadiationVet::ScTdK tdk;
   ScOvK ovk;
@@ -135,6 +195,7 @@ struct ScOvSolve {
     // geometry below (the same sum, bitwise)
     constexpr bool jl = (JL != 0);
     constexpr bool lbt = (JL & 4) != 0;   // (ray_jiang_lean_limb: its own instantiation)
+    constexpr bool pot = (JL & 16) != 0;   // (the full sphere: MixP)
     Real fo = jl ? 0.0 : ovk.Foot(t, m, i);
     ScOvGm g;
     if (!ray.template Geo<(JL != 0)>(d, m, k, j, i, g)) {return;}
@@ -188,19 +249,31 @@ struct ScOvSolve {
     // ray_jiang_lean: the foot at index d (a turned ray: its mirror), bilinear in the
     // upwind shell's cells, each corner's light mixed with its angular neighbours (Jiang's
     // explicit term, ScJlx::At); the jump's corners the same mixed light
-    Real jCc = 0.0, jsc = 1.0, jcot = 0.0;
+    Real jCc = 0.0, jsc = 1.0, jcot = 0.0, jsm = 1.0;
     int c3j = 0;
     const int64_t bj = jl ? vi.Base(m, g.iu, c3j) : 0;
     auto fIm = [&](const int kk, const int jj) -> Real {
       const bool aq = (kk >= wb && kk < wb + vi.nx3 && jj >= wb && jj < wb + nx2);
+      // (the full sphere's MixP scale jsm only in its instances: the others' code as before)
+      if constexpr (pot) {
+        return ray.jx.template At<lbt, true>(d, g.ir, jcot, g.ds, g.typ == 3, jCc, jsc, [&](const int q) -> Real {
+          return aq ? vi.d(bj + q + static_cast<int64_t>(vi.n)*(kk + static_cast<int64_t>(c3j)*jj))
+                    : rd(m, q, kk, jj, g.iu);
+        }, (g.typ == 1) ? i : -1, m, jsm);
+      } else {
       return ray.jx.template At<lbt>(d, g.ir, jcot, g.ds, g.typ == 3, jCc, jsc, [&](const int q) -> Real {
         return aq ? vi.d(bj + q + static_cast<int64_t>(vi.n)*(kk + static_cast<int64_t>(c3j)*jj))
                   : rd(m, q, kk, jj, g.iu);
       }, (g.typ == 1) ? i : -1, m);
+      }
     };
     if (jl) {
       jcot = ray.tg(m,k-wb,j-wb,1)/ray.tg(m,k-wb,j-wb,0);
-      ray.jx.Mix(d, g.ir, jcot, g.ds, g.typ == 3, jCc, jsc, (g.typ == 1) ? i : -1, m);
+      if constexpr (pot) {
+        ray.jx.MixP(d, g.ir, jcot, g.ds, g.typ == 3, jCc, jsc, jsm, (g.typ == 1) ? i : -1, m);
+      } else {
+        ray.jx.Mix(d, g.ir, jcot, g.ds, g.typ == 3, jCc, jsc, (g.typ == 1) ? i : -1, m);
+      }
       if constexpr ((JL & 3) == 2) {   // (ray_jiang_lean_g: the gain at the nearest corner)
         const int kn = (g.uk < 0.5) ? st.k0 : st.k1, jn = (g.uj < 0.5) ? st.j0 : st.j1;
         const bool aq = (kn >= wb && kn < wb + vi.nx3 && jn >= wb && jn < wb + nx2);
@@ -213,8 +286,8 @@ struct ScOvSolve {
           const bool a2 = (kk >= wb && kk < wb + vi.nx3 && jj >= wb && jj < wb + nx2);
           return a2 ? vi.d(bj + dr + static_cast<int64_t>(vi.n)*(kk + static_cast<int64_t>(c3j)*jj))
                     : rd(m, dr, kk, jj, g.iu);
-        }) + ray.jx.template G<lbt>(d, g.ir, jcot, g.ds, g.typ == 3, jsc, fqn, (g.typ == 1) ? i : -1, m,
-                      jCc);   // (jCc: ray_jiang_lean_limb's own-part change, at this corner)
+        }) + ray.jx.template G<lbt, pot>(d, g.ir, jcot, g.ds, g.typ == 3, jsc, fqn, (g.typ == 1) ? i : -1, m,
+                      jCc, jsm);   // (jCc: ray_jiang_lean_limb's own-part change, at this corner)
       } else {
         fo = st.Interp(fIm);
       }
@@ -241,7 +314,7 @@ struct ScOvSolve {
     // (ray_jiang_lean_walk_sel: the walk only where the reader's own chi or S differs from
     // a foot corner's by more than the corner rule's ratio, kVetCornerRatio)
     // (the walk's code only in the lean_g kernels <2 | 6>: <1 | 5> keep their stack)
-    constexpr bool wko = (JL == 2 || JL == 6);
+    constexpr bool wko = ((JL & 7) == 2 || (JL & 7) == 6);
     int wkr = (wko && wkj) ? wkj : (wk ? 1 : 0);
     if (wko && wkj && wks) {
       const Real l0 = fC(0, k, j, i), l1 = fC(1, k, j, i);
@@ -349,7 +422,10 @@ void RadiationVet::ScOvGeo() {
                                            g.k0 > c3 - 2);
         }
       }, nclp);
-      if (nclp > 0) {ScFatal("ray_foot = overlap: an upwind point beyond the band");}
+      // (a stretched theta / the full sphere: ScOvRayC's chart clamps and counts instead)
+      if (nclp > 0 && !vgd_sth) {
+        ScFatal("ray_foot = overlap: an upwind point beyond the band");
+      }
     }
   }
   T.mbl.push_back(nmb);
@@ -467,7 +543,25 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe) {
     sv.wks = (vgd_jlx_mu & 512) != 0;
     ScOvLaunch(sv, vgd_cur, c0, c1, (vgd_jlx_mu & 4) != 0);
   };
-  if (vgd_jlx && (vgd_jlx_mu & 2) && (vgd_jlx_mu & 24)) {go(ScOvSolve<6>{s.edge,
+  // a stretched theta / the full sphere (lean_g kernels only; else the general kernel):
+  // ScOvRayC's chart, the full sphere also MixP (bit 16)
+  if (vgd_jlx && vgd_sth && (vgd_jlx_mu & 2)) {
+    auto &indcs2 = pmy_pack->pmesh->mb_indcs;
+    const ScOvRayC rc{s.ray, vgd_pol ? 2 : 0, indcs2.nx2 + 2*wb, indcs2.nx3 + 2*wb,
+                      vgd_sth, vgd_gband, vgd_thn, vgd_phc, vgd_wsd, vray_cnt};
+    auto goc = [&](auto tag) {
+      constexpr int J = decltype(tag)::value;
+      go(ScOvSolve<J>{s.edge, s.dop, s.spe, s.n, s.nkj, s.nx2, s.wb, s.c2, s.c3, s.i,
+                      s.pu, s.pi, s.oi, s.L, s.El, s.En, s.p, s.o, rc, s.vi, s.tdk, s.ovk,
+                      s.rd, s.br, s.fsw, s.wk});
+    };
+    const bool lk = (vgd_jlx_mu & 24) != 0;
+    if (vgd_pol) {
+      if (lk) {goc(std::integral_constant<int, 30>{});} else {goc(std::integral_constant<int, 26>{});}
+    } else {
+      if (lk) {goc(std::integral_constant<int, 14>{});} else {goc(std::integral_constant<int, 10>{});}
+    }
+  } else if (vgd_jlx && (vgd_jlx_mu & 2) && (vgd_jlx_mu & 24)) {go(ScOvSolve<6>{s.edge,
       s.dop, s.spe, s.n, s.nkj, s.nx2, s.wb, s.c2, s.c3, s.i, s.pu, s.pi, s.oi, s.L, s.El,
       s.En, s.p, s.o, s.ray, s.vi, s.tdk, s.ovk, s.rd, s.br, s.fsw, s.wk});
   } else if (vgd_jlx && (vgd_jlx_mu & 24)) {go(ScOvSolve<5>{s.edge, s.dop, s.spe,
