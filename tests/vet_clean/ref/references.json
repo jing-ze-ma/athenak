@@ -2033,11 +2033,13 @@
  },
  "geo_exact_cs": {
   "_float": "float rays: uniform light to one rounding of the stored rays, 2^-32 of E: measured 4.85e-11; double keeps 1e-12",
-  "max_float": {"uniform_F": 2.4e-10},
+  "max_float": {"uniform_F": 2.4e-10, "uniform_wF": 2.4e-10},
   "_about": "light with an exact answer: uniform light to round-off; the dilution of a bright sphere within 5 % in E (measured 2.6 - 3.3 % on sum13), 1 % in F (0.3 - 0.5 %); the spreads over the sphere are the ray set's, reported (E 0.11 spf, 0.4 sp and cs), as are uniform_J, J_vac, J_spread in builds that write the rays' J here",
   "max": {
    "uniform_E": 1e-12,
    "uniform_F": 1e-12,
+   "uniform_wE": 1e-12,
+   "uniform_wF": 1e-12,
    "E_vac": 0.05,
    "F_vac": 0.01
   },

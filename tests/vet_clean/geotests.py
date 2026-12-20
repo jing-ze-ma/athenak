@@ -509,7 +509,7 @@ def exact(c, g, n=16):
     sphere from it, E_spread, J_spread, F_spread the largest spread over the sphere at one
     radius (the ray set's).  J: only from builds that write the rays' J on this grid.
     uniform_wE, uniform_wF: the uniform bath with the thin share w about 0.5 on every
-    face (the blend between its end points)."""
+    face (the blend between its end points; the cubed sphere since its half ranges and local-frame face sums are scaled to the isotropic half moments)."""
     out, h = {}, 'w60' if g == 'sp' else g
     d = c.run('bath_uniform.athinput', 'uniform', bath_keys(h, n))
     v, j = vett.last_bin(d, 'vet'), rays_j(d)
