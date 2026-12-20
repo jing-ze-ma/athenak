@@ -21,7 +21,8 @@
         // limb cuts one ring's mu cell: the lit and the turned part, each along its own
         // line at its centre mu (ScJlxConeSplit, as sp's general kernel; radial only)
         ScJlxCone cs2{false, 1.0, 0.0, 0.0};
-        if (VET_VGDCS_JLX == 2 && jx_.lb && !inw && l == lcv_(m) && (xf_(m) & 1)) {
+        // (lcv_: the column's first swept shell, the cut level's or level 0's; -1 above)
+        if (VET_VGDCS_JLX == 2 && jx_.lb && !inw && l == lcv_(m)) {
           const int rr = jx_.rg(d);
           if (rr <= 7) {
             cs2 = ScJlxConeSplit(ScJlxPick17(jx_.eg, rr + 1), ScJlxPick17(jx_.eg, rr),

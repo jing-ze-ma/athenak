@@ -349,6 +349,51 @@ def shadow(c, g, n=16, steps=32):
     return out
 
 
+def pole(c, g='spf', n=16, steps=32):
+    """light across the polar axis of the full sphere (spf): a glowing opaque sphere and a
+    cold opaque one 0.2 beyond it on a line that crosses the axis (theta = 0) at z = 0.38,
+    in steady light.  shade, L1: as shadow's, within 0.25 of the cold sphere (the axis
+    cells included); bare: the glowing sphere alone, its beam through the pole:
+    bareE (E over the exact light in the cells it lights most, beyond the axis) and
+    bareL1 (mean |difference| over the thin cells within 0.25 of the axis point), the
+    beam's light kept as it crosses the pole's chart; Jshade, bareJ: the rays' J."""
+    p0 = np.array([0.0, 0.0, 0.38])
+    e1 = np.array([1.0, 0.0, 0.0])
+    a, b = p0 - 0.12*e1, p0 + 0.08*e1
+    sph = [(a, 0.07, 1.0e4, 1.0), (b, 0.08, 1.0e4, 1.0e-3)]
+    o = dict(face_in(c), **VSC, **RAYJ)
+    out = {}
+    gr, e, chi, s, d = objects(c, g, 'pole', o, n, sph, steps)
+    eb, db = objects(c, g, 'pole_bare', o, n, sph[:1], steps)[1::3]
+    q, w = sample(gr, chi, b, 0.0, 0.25, 400)
+    x = gr.x.reshape(-1, 3)[q]
+    ref = trace(gr, chi, s, x, PATH)
+    bare = trace(gr, np.where(s > 0.5, chi, 1e-10), s, x, PATH)
+    dark = (ref < 0.5*bare) & (((x - b)*e1).sum(1) > 0)
+    y = e.ravel()[q]
+    out['shade'] = float((y*w)[dark].sum()/(ref*w)[dark].sum())
+    out['L1'] = float((np.abs(y - ref)*w).sum()/(ref*w).sum())
+    out['cells'] = int(dark.sum())
+    jr = rays_j(d)
+    out['Jshade'] = (float('nan') if jr is None else
+                     float((jr.ravel()[q]*w)[dark].sum()/(ref*w)[dark].sum()))
+    # the bare beam: cells within 0.25 of the axis point, the far side's brightest
+    sb = np.where(s > 0.5, chi, 1e-10)
+    qb, wb = sample(gr, sb, p0, 0.0, 0.25, 400)
+    xb = gr.x.reshape(-1, 3)[qb]
+    rb = trace(gr, sb, s, xb, PATH)
+    yb = eb.ravel()[qb]
+    far = ((xb - p0)*e1).sum(1) > 0.0
+    lit = far & (rb > np.quantile(rb[far], 0.75))
+    out['bareE'] = float((yb*wb)[lit].sum()/(rb*wb)[lit].sum())
+    out['bareL1'] = float((np.abs(yb - rb)*wb).sum()/(rb*wb).sum())
+    jb = rays_j(db)
+    out['bareJ'] = (float('nan') if jb is None else
+                    float((jb.ravel()[qb]*wb)[lit].sum()/(rb*wb)[lit].sum()))
+    out['finite'] = bool(np.all(np.isfinite(e)) and np.all(np.isfinite(eb)))
+    return out
+
+
 def crossing(c, g, n=16, steps=32):
     """the light of two glowing opaque spheres crossing at right angles (one inward along
     x1, one lateral), in steady light: E over the exact sum in the cells

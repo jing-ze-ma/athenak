@@ -12,7 +12,10 @@
 //! cells (oi, ow), each direction's ring (rg) and mirror (mi).
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <map>
+#include <utility>
 #include <vector>
 
 #include "athena.hpp"
@@ -49,7 +52,8 @@ ScJlx ScJlxMake(RadiationVet *pr, const Real ta, const Real tb) {
   // wedge's walls, ScJlx::Wrap)
   x.ta = ta;
   x.tb = tb;
-  x.tw = (pr->vgd_jlx_mu & 256) != 0;
+  // (the full sphere: no theta wall, the chart continues behind the axis: off)
+  x.tw = (pr->vgd_jlx_mu & 256) != 0 && !pr->vgd_pol;
   if (pr->vgd_jlx_mu & 1) {   // (the exact map's shares, once)
     if (pr->vgd_jlx_cm.extent_int(0) == 0) {
       // (ray_jiang_lean_limb: a reader ring cut by the turning mu keeps the map for its
@@ -81,16 +85,26 @@ ScJlx ScJlxMake(RadiationVet *pr, const Real ta, const Real tb) {
   if ((pr->vgd_jlx_mu & 24) && (pr->vgd_jlx_mu & 1)) {   // (ray_jiang_lean_limb | _turn)
     // the rings' mu cell edges from the set's weights (a ring's cell width 2 sum w), the
     // cell radii, the core radius
-    auto dh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pr->vgd_dir);
-    auto rh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pr->vgd_jlx_rg);
-    double wr[17] = {0.0};
-    for (int d = 0; d < dh.extent_int(0); ++d) {wr[rh(d)] += dh(d,3);}
-    double e = 1.0;
-    for (int q = 0; q < 17; ++q) {
-      x.eg[q] = static_cast<Real>(e);
-      if (q < 16) {e -= 2.0*wr[q];}
+    // (made once per set: the two copies to the host fence the device, and this helper is
+    // made for every shell's vet_foot_shell launch)
+    static std::map<const void *, std::pair<std::array<const void *, 2>,
+                                            Kokkos::Array<Real, 17>>> egc;
+    auto &ec = egc[pr];
+    const std::array<const void *, 2> key{pr->vgd_dir.data(), pr->vgd_jlx_rg.data()};
+    if (ec.first != key) {
+      auto dh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pr->vgd_dir);
+      auto rh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pr->vgd_jlx_rg);
+      double wr[17] = {0.0};
+      for (int d = 0; d < dh.extent_int(0); ++d) {wr[rh(d)] += dh(d,3);}
+      double e = 1.0;
+      for (int q = 0; q < 17; ++q) {
+        ec.second[q] = static_cast<Real>(e);
+        if (q < 16) {e -= 2.0*wr[q];}
+      }
+      ec.second[16] = -1.0;
+      ec.first = key;
     }
-    x.eg[16] = -1.0;
+    x.eg = ec.second;
     x.lb = (pr->vgd_jlx_mu & 8) != 0;
     x.tu = (pr->vgd_jlx_mu & 16) != 0;
     x.lk = true;
