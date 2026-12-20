@@ -68,7 +68,6 @@ void RadiationVet::ScCsSweep() {
   // (the wedge's theta for _wrap, refused on the cubed sphere)
   const ScJlx jx_ = ScJlxMake(this, pmy_pack->pmesh->mesh_size.x2min,
                               pmy_pack->pmesh->mesh_size.x2max);
-  const ScJlxRings rgs_;
   auto lp_ = vgd_lcp;
   Mesh *pm = pmy_pack->pmesh;
   auto &indcs = pm->mb_indcs;

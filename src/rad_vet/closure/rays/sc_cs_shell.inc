@@ -24,7 +24,8 @@
         if (VET_VGDCS_JLX == 2 && jx_.lb && !inw && l == lcv_(m) && (xf_(m) & 1)) {
           const int rr = jx_.rg(d);
           if (rr <= 7) {
-            cs2 = ScJaConeSplit(jx_.eg[rr + 1], jx_.eg[rr], cx1f(m,i)/cx1v(m,i));
+            cs2 = ScJaConeSplit(ScJlxPick17(jx_.eg, rr + 1), ScJlxPick17(jx_.eg, rr),
+                                cx1f(m,i)/cx1v(m,i));
           }
         }
         // (the split ring takes the time-dependent step once, on the parts' blended
@@ -161,32 +162,43 @@
             // ray_jiang_lean_g: the gain once, at the stencil's nearest corner, the light of
             // index d still at every corner: vet_foot_shell's rule)
             const int ti = (typ == 1) ? i : -1;
+            // (the corner readers' views as local copies, not the functor's members by
+            // reference: a reference into the kernel's functor from these nested readers put
+            // the whole functor on the stack, 2.9 kB; the same values)
+            const auto owl = ow_;
+            const auto lpl = lp_;
+            const auto crl = cr_;
+            const ScIView val = vi_;
             auto gat = [&](const int kk, const int jj) -> Real {
-              const int m0 = ow_(m,kk,jj,0), k0 = ow_(m,kk,jj,1), j0 = ow_(m,kk,jj,2);
-              const int lq = lp_(m,kk,jj);
+              const int m0 = owl(m,kk,jj,0), k0 = owl(m,kk,jj,1), j0 = owl(m,kk,jj,2);
+              const int lq = lpl(m,kk,jj);
               Real be = 0.0;
               if (lq != lp0) {
-                const Real rc[3] = {cr_(m,kk,jj,0), cr_(m,kk,jj,1), cr_(m,kk,jj,2)};
+                const Real rc[3] = {crl(m,kk,jj,0), crl(m,kk,jj,1), crl(m,kk,jj,2)};
                 be = ScJlxTurnCs(lp0, lq, rc);
               }
               auto fq = [&](const int q) -> Real {
-                if (lq == lp0) {return va(m0,q,k0,j0,iu);}
-                return rgs_.Shift(q, jx_.rg(q), be, [&](const int u) -> Real {
-                  return va(m0,u,k0,j0,iu);
-                });
+                if (lq == lp0) {return val(m0,q,k0,j0,iu);}
+                int q0, q1;
+                Real f;
+                ScJlxRings::Shift(q, ScJlxRings::Ring(q), be, q0, q1, f);
+                if (f == 0.0) {return val(m0,q0,k0,j0,iu);}
+                return (1.0 - f)*val(m0,q0,k0,j0,iu) + f*val(m0,q1,k0,j0,iu);
               };
               return jx_.template G<(VET_VGDCS_JLX == 2)>(d, jir, jcot, ds, jtr, jsc, fq,
                                                          ti, m, jCc);
             };
             auto ivd = [&](const int kk, const int jj) -> Real {
-              const int m0 = ow_(m,kk,jj,0), k0 = ow_(m,kk,jj,1), j0 = ow_(m,kk,jj,2);
-              const int lq = lp_(m,kk,jj), dr = jtr ? jx_.Mir(d) : d;
-              if (lq == lp0) {return va(m0,dr,k0,j0,iu);}
-              const Real rc[3] = {cr_(m,kk,jj,0), cr_(m,kk,jj,1), cr_(m,kk,jj,2)};
+              const int m0 = owl(m,kk,jj,0), k0 = owl(m,kk,jj,1), j0 = owl(m,kk,jj,2);
+              const int lq = lpl(m,kk,jj), dr = jtr ? jx_.Mir(d) : d;
+              if (lq == lp0) {return val(m0,dr,k0,j0,iu);}
+              const Real rc[3] = {crl(m,kk,jj,0), crl(m,kk,jj,1), crl(m,kk,jj,2)};
               const Real be = ScJlxTurnCs(lp0, lq, rc);
-              return rgs_.Shift(dr, jx_.rg(dr), be, [&](const int u) -> Real {
-                return va(m0,u,k0,j0,iu);
-              });
+              int q0, q1;
+              Real f;
+              ScJlxRings::Shift(dr, ScJlxRings::Ring(dr), be, q0, q1, f);
+              if (f == 0.0) {return val(m0,q0,k0,j0,iu);}
+              return (1.0 - f)*val(m0,q0,k0,j0,iu) + f*val(m0,q1,k0,j0,iu);
             };
             Real gnv = 0.0;
             if (jx_.gn) {
@@ -194,8 +206,23 @@
               for (int e = 1; e < st.n; ++e) {if (st.w[e] > st.w[en]) {en = e;}}
               gnv = gat(st.k[en], st.j[en]);
             }
+            // each stencil cell's mixed light once, here (the readers below take it by its
+            // position): the angular term and the seam turn inlined once, not at every
+            // corner read of ScUpwindI / ScSegFinish (code size: the functor went to the
+            // stack, 2.9 kB); the same values
+            Real cv0 = 0.0, cv1 = 0.0, cv2 = 0.0, cv3 = 0.0;
+#pragma unroll 1
+            for (int e = 0; e < st.n; ++e) {
+              const Real v = (1.0 - jCc)*ivd(st.k[e], st.j[e]) +
+                             (jx_.gn ? gnv : gat(st.k[e], st.j[e]));
+              if (e == 0) {cv0 = v;} else if (e == 1) {cv1 = v;}
+              else if (e == 2) {cv2 = v;} else {cv3 = v;}
+            }
             auto rdi = [&](const int kk, const int jj) -> Real {
-              return (1.0 - jCc)*ivd(kk, jj) + (jx_.gn ? gnv : gat(kk, jj));
+              if (kk == st.k[0] && jj == st.j[0]) {return cv0;}
+              if (st.n > 1 && kk == st.k[1] && jj == st.j[1]) {return cv1;}
+              if (st.n > 2 && kk == st.k[2] && jj == st.j[2]) {return cv2;}
+              return cv3;
             };
 #else
             auto rdi = [&](const int kk, const int jj) -> Real {
