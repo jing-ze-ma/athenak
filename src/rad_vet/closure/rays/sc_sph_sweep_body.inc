@@ -71,6 +71,13 @@
         // exit; the x2 / x3 ones in ScSlabFaceSum), as the Cartesian sweep's
         Real gq[3] = {0.0, 0.0, 0.0};
 #endif
+#if VET_VGD_BODY_JLX
+        // (ray_jiang_lean_limb, the first shell's limb ring: its parts' segments without
+        // the time-dependent step, which the ring then takes once, with the parts' blended
+        // chord: the ring's own memory I^n, consistent in time)
+        bool nst_ = false;
+        Real dst_o = 0.0, ch0_o = 0.0, s0_o = 0.0;
+#endif
         // the ray of direction d through cell (k, j, i) on source csx, intensities vix
         auto solve = [&](const DvceArray5D<Real> &csx, const ScIView &vix) -> Real {
           auto rd0 = [&](int kk, const int jj, const int ii, int dq) -> Real {
@@ -668,6 +675,14 @@
           // not sweep the point). Its fixed point is the steady I_sc; thick:
           // (chi S + q g)/(chi + q); only this point's I^n read; q < 0: a build between
           // accepted steps, I = I^n itself)
+#if VET_VGD_BODY_JLX
+          if (nst_) {
+            dst_o = dst;
+            ch0_o = ch0;
+            s0_o = s0;
+            return iv;
+          }
+#endif
           iv = tdk_.Step(iv, ch0, dst, s0, m, d, k, j, i);
 #if VET_VGD_SWEEP_SLAB
           // exit through an x1 boundary face (not periodic): the half cell at chi_0, S_0
@@ -692,8 +707,9 @@
           const int rr = jx_.rg(d);
           if (rr <= 7) {cs2 = ScJaConeSplit(jx_.eg[rr + 1], jx_.eg[rr], cx1f(m,i)/cx1v(m,i));}
         }
-        Real v = 0.0;
+        Real v = 0.0, dstb = 0.0;
         const int np2 = cs2.on ? 2 : 1;
+        nst_ = cs2.on;
 #pragma unroll 1
         for (int t2 = 0; t2 < np2; ++t2) {
           if (cs2.on) {   // (this part's mu on the node's azimuth)
@@ -704,8 +720,11 @@
           }
           const Real vt = solve(cs_, vi_);
           if (dfd) {return true;}
-          v += cs2.on ? ((t2 == 0) ? cs2.fl : (1.0 - cs2.fl))*vt : vt;
+          const Real wt = cs2.on ? ((t2 == 0) ? cs2.fl : (1.0 - cs2.fl)) : 1.0;
+          v += cs2.on ? wt*vt : vt;
+          dstb += wt*dst_o;
         }
+        if (cs2.on) {v = tdk_.Step(v, ch0_o, dstb, s0_o, m, d, k, j, i);}
 #else
         const Real v = solve(cs_, vi_);
         if (dfd) {return true;}
