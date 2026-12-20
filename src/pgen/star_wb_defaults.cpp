@@ -60,8 +60,8 @@ void PgenEarlyDefaults(ParameterInput *pin) {
   // star_vet with <rad_vet> (a fresh start): the well-balanced radiative envelope, the
   // fine IC grid, the outflow top, the star's gravity and history, the steady start (to
   // 1e-8) on the balanced IC (newton), the radiation energy floor, the grid dump, the
-  // imposed inner flux, floored cells keep their velocity and pay from their kinetic
-  // energy
+  // production decks' surface and start keys, the imposed inner flux, floored cells keep
+  // their velocity and pay from their kinetic energy
   if (!star_pgen || !pin->DoesBlockExist("rad_vet") || global_variable::restart_run) {
     return;
   }
@@ -83,6 +83,25 @@ void PgenEarlyDefaults(ParameterInput *pin) {
   if (pin->GetBoolean("problem", "star_ic_balance")) {
     add("problem", "star_ic_balance_t", "newton");
   }
+  // the production decks' choices: a thin cell's light into a thick neighbour at their
+  // face (face_in), a surface on cells of one optical depth (ray_slope), the gas held at
+  // the floor a wall for the cell below (dfloor_flux_wall), the balance anchored at the
+  // column's anchor with live inner ghosts, a_ref from the write-back's cell-row force,
+  // the equilibrium march holding the measured acceleration, a merged lateral group one
+  // cell of the radiation solve
+  add("rad_vet", "face_in", "true");
+  add("rad_vet", "ray_slope", "true");
+  if (pin->GetBoolean("problem", "star_ic_balance") &&
+      pin->GetString("problem", "star_ic_balance_t") == "newton") {
+    add("problem", "star_ic_balance_pin", "anchor");
+    add("problem", "star_ic_balance_ghost", "true");
+  }
+  add("problem", "star_ic_aref_share", "true");
+  if (named("problem", "star_ic_equil") && pin->GetBoolean("problem", "star_ic_equil")) {
+    add("problem", "star_ic_equil_accel", "true");
+  }
+  if (fb == "hydro") add("hydro", "dfloor_flux_wall", "true");
+  if (fb == "hydro" && named("hydro", "merge_lat_rc")) add("hydro", "merge_lat_one", "true");
   if (named("rad_vet", "implicit_flux_x1min")) {
     add("rad_vet", "implicit_bc_x1min", "flux");
   }
