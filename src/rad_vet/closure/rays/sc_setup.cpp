@@ -361,8 +361,13 @@ void RadiationVet::ScInit() {
   // pairing; the compact / exact halo with the angular term's indices marked
   if (vgd_jlx) {
     std::string bad;
-    if (vgd_csg || vgd_slab == 1 || vgd_sth || vgd_pol || vgd_gband) {
+    if (vgd_slab == 1 || (!vgd_csg && (vgd_sth || vgd_pol || vgd_gband))) {
       bad += " spherical polar with uniform theta, no poles, no vet_gd_band_global;";
+    }
+    if (vgd_csg) {
+      // (a layered row's 2:1 hand-over: sp's only; _wrap: sp's periodic theta wedge)
+      if (pm->layered) {bad += " no layer_f on the cubed sphere;";}
+      if (vgd_jlx_mu & 256) {bad += " no ray_jiang_lean_wrap on the cubed sphere;";}
     }
     if (vgd_thmir || vgd_thvac) {bad += " periodic theta walls;";}
     if (ScRotOn()) {bad += " a fixed set (no vet_gd_rotate_dt);";}
@@ -370,10 +375,12 @@ void RadiationVet::ScInit() {
       bad += " no reflecting x1 face;";
     }
     if (cln_book) {bad += " no ray_book;";}
-    for (int f = BoundaryFace::inner_x2; f <= BoundaryFace::outer_x3; ++f) {
+    for (int f = BoundaryFace::inner_x2; f <= BoundaryFace::outer_x3 && !vgd_csg; ++f) {
       if (pm->mesh_bcs[f] != BoundaryFlag::periodic) {bad += " periodic theta, phi;"; break;}
     }
     if ((vgd_jlx_mu & 4096) && !pm->three_d) {bad += " 3-D;";}
+    // (the cubed sphere: lean runs there when named, not its default yet)
+    if ((vgd_jlx_mu & 4096) && vgd_csg) {bad += " spherical polar (named: the cubed sphere);";}
     if (!bad.empty() && (vgd_jlx_mu & 4096)) {
       // (the default: today's rays here, as ray_jiang_lean = false)
       std::cout << "<rad_vet> ray_jiang_lean (default) off: it needs" << bad << std::endl;
@@ -401,7 +408,16 @@ void RadiationVet::ScInit() {
     }
   }
   if (vgd_jlx) {
-    vgd_locf = 1;
+    // (the cubed sphere: each cell's panel frame, read as ray_local's closure reads it,
+    // vgd_locf = 2, vgd_lcp; its sweep ScCsSweep's lean instantiation)
+    vgd_locf = vgd_csg ? 2 : 1;
+    if (vgd_csg) {
+      // (the cubed sphere: the dense band of every direction, as ray_local's; the
+      // compact lists and the band ring mark index d's reads only)
+      vgd_hcomp = 0;
+      vgd_hx_on = false;
+      vgd_ring_par = false;
+    }
     // (its own set, ScBuildSet: the deck's product / geodesic set keys not read, as the
     // slab's ray_local set; their wall-map checks below do not apply)
     vgd_gl_nmu = 0;
@@ -604,7 +620,8 @@ void RadiationVet::ScInit() {
   // sizes r dtheta, r sin(theta) dphi); on the cubed sphere ScCsInit
   if (vgd_csg) {
     ScCsInit();
-    if (vgd_loc) {ScLocCsInit();}   // (ray_local: the band positions' frames)
+    // (ray_local, ray_jiang_lean: the band positions' frames)
+    if (vgd_loc || vgd_jlx) {ScLocCsInit();}
   } else {
     auto x1v_h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), cx1v);
     auto &mbs = pmy_pack->pmb->mb_size;
@@ -688,8 +705,23 @@ void RadiationVet::ScInit() {
                                  : 2.0*std::sqrt(std::max(r*r - rlo*rlo, 0.0));
           const double rup = up ? x1v_h(m,l+1) : r, rd = r - hs*rup;
           const double aout = !up ? 0.0 : slb ? (rup - r) : std::sqrt(rup*rup - rd*rd);
+          // (a wedge's foot can lie beyond its theta walls, where the rows are narrower in
+          // phi: a chord's angular reach psi = a/rlo moves the longitude by up to
+          // asin(sin psi / sin tp), tp the wedge's distance to the nearer pole, and by up
+          // to pi where psi >= tp (over the pole).  Taken where it exceeds the reach
+          // above by more than its 2 + vgd_xr cells' margin: geo_wall_sp at N = 24, 32,
+          // 48 near the inner wall; the production decks' bands are unchanged)
+          const bool wpl = !slb && !vgd_sth && !vgd_pol && pm->three_d;
+          const double tp = std::min(t0, M_PI - t1);
           auto cells = [&](const double a) {
-            return static_cast<int>(std::ceil(slb ? a*tsl : a/(rlo*dmin))) + 2 + vgd_xr;
+            const int c0 = static_cast<int>(std::ceil(slb ? a*tsl : a/(rlo*dmin))) + 2 +
+                           vgd_xr;
+            if (!wpl || !(tp > 0.0)) {return c0;}
+            const double psi = a/rlo;
+            const double dph = (psi >= tp) ? M_PI
+                               : std::asin(std::min(1.0, std::sin(psi)/std::sin(tp)));
+            const int c1 = static_cast<int>(std::ceil(std::max(psi/dx2n(), dph/dx3n()))) + 1;
+            return std::max(c0, c1);
           };
           const int wl = cells(std::max(ain, aout));
           wneed = std::max(wneed, wl);
@@ -799,7 +831,7 @@ void RadiationVet::ScInit() {
     // sweep's exact-list (cs: compact; vgd_raw: own) exchange and some block has a
     // remote side; without the cs compact lists the rays keep the ragged band
     // (ray_local: the dense band is its own, every direction: ScCsSweepLoc)
-    if (vgd_csg && vgd_hcomp == 0 && vgd_nb1 == 1 && !vgd_loc) {
+    if (vgd_csg && vgd_hcomp == 0 && vgd_nb1 == 1 && !vgd_loc && !vgd_jlx) {
       ScFatal("vet_gd_halo_compact = 0 on the cubed sphere with the clean sc rays (no "
               "compact lists, no band ring: the full band); name vet_gd_halo_compact "
               "= 2");
