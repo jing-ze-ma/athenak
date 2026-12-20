@@ -222,7 +222,8 @@ void RadiationVet::ScCsSweep() {
   }
   auto lst_ = vgd_cslst;
   // cs early send (see the shell loop)
-  bool early = ccl;
+  // (ray_jiang_lean: no early send; its cells would need the lean kernel)
+  bool early = ccl && !jlx;
 #if !MPI_PARALLEL_ENABLED
   early = false;
 #endif
