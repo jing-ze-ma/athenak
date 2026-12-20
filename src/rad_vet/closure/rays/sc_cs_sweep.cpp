@@ -319,6 +319,15 @@ void RadiationVet::ScCsSweep() {
 #undef VET_VGDCS_SHELL_NAME
     const decltype(shelljl_) *pjl_ = (jlx && jx_.lk) ? ScClosureToDevice(shelljl_, vgd_bbuf0)
                                                     : nullptr;
+    // (the plain lean kernel alike: with lean_g's own-ring means its body is over nvcc's
+    // inline budget too; the same buffer, one of the two lean kernels runs)
+#define VET_VGDCS_SHELL_NAME shellj_
+#define VET_VGDCS_JLX 1
+#include "rad_vet/closure/rays/sc_cs_shell.inc"
+#undef VET_VGDCS_JLX
+#undef VET_VGDCS_SHELL_NAME
+    const decltype(shellj_) *pj1_ = (jlx && !jx_.lk) ? ScClosureToDevice(shellj_, vgd_bbuf0)
+                                                     : nullptr;
     for (int qq = 0; qq < static_cast<int>(qs.size()); ++qq) {
       const int lv = qs[qq][0], l = qs[qq][1], nsh = n1 - qs[qq][2];
       const int q = inw ? (n1 - 1 - l) : (l - qs[qq][2]);
@@ -354,11 +363,6 @@ void RadiationVet::ScCsSweep() {
       // first over the compact send list with cnt = false (counters counted once)
 #define VET_VGDCS_SHELL_NAME shell_
 #define VET_VGDCS_JLX 0
-#include "rad_vet/closure/rays/sc_cs_shell.inc"
-#undef VET_VGDCS_JLX
-#undef VET_VGDCS_SHELL_NAME
-#define VET_VGDCS_SHELL_NAME shellj_
-#define VET_VGDCS_JLX 1
 #include "rad_vet/closure/rays/sc_cs_shell.inc"
 #undef VET_VGDCS_JLX
 #undef VET_VGDCS_SHELL_NAME
@@ -451,7 +455,8 @@ void RadiationVet::ScCsSweep() {
           const auto *pj_ = pjl_;
           VET_VGDCS_LJ_LAUNCH("vet_vgdcs_shell_ljl", (*pj_)(m, k, j, d, true, i, l, wke_))
         } else {
-          VET_VGDCS_LJ_LAUNCH("vet_vgdcs_shell_lj", shellj_(m, k, j, d, true))
+          const auto *pj_ = pj1_;
+          VET_VGDCS_LJ_LAUNCH("vet_vgdcs_shell_lj", (*pj_)(m, k, j, d, true, i, l, wke_))
         }
 #undef VET_VGDCS_LJ_LAUNCH
       } else {

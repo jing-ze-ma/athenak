@@ -8,8 +8,8 @@
 //! VET_VGDCS_SHELL_NAME and VET_VGDCS_JLX (ray_jiang_lean's instantiations: 1 without,
 //! 2 with the limb / turn tables (jx_.lk, sp's ScOvSolve<5 | 6> split); 0 today's kernel,
 //! which holds none of lean's code).
-#if VET_VGDCS_JLX == 2
-      // (the limb / turn kernel: the shell i, l as arguments, so its closure is the pass's
+#if VET_VGDCS_JLX
+      // (the lean kernels: the shell i, l as arguments, so its closure is the pass's
       // and goes to device memory once (ScClosureToDevice); nvcc leaves this body out of
       // line, and through a kernel argument's address the whole functor went to the stack)
       auto VET_VGDCS_SHELL_NAME = KOKKOS_LAMBDA(const int m, const int k, const int j,
@@ -172,25 +172,6 @@
             const auto lpl = lp_;
             const auto crl = cr_;
             const ScIView val = vi_;
-            auto gat = [&](const int kk, const int jj) -> Real {
-              const int m0 = owl(m,kk,jj,0), k0 = owl(m,kk,jj,1), j0 = owl(m,kk,jj,2);
-              const int lq = lpl(m,kk,jj);
-              Real be = 0.0;
-              if (lq != lp0) {
-                const Real rc[3] = {crl(m,kk,jj,0), crl(m,kk,jj,1), crl(m,kk,jj,2)};
-                be = ScJlxTurnCs(lp0, lq, rc);
-              }
-              auto fq = [&](const int q) -> Real {
-                if (lq == lp0) {return val(m0,q,k0,j0,iu);}
-                int q0, q1;
-                Real f;
-                ScJlxRings::Shift(q, ScJlxRings::Ring(q), be, q0, q1, f);
-                if (f == 0.0) {return val(m0,q0,k0,j0,iu);}
-                return (1.0 - f)*val(m0,q0,k0,j0,iu) + f*val(m0,q1,k0,j0,iu);
-              };
-              return jx_.template G<(VET_VGDCS_JLX == 2)>(d, jir, jcot, ds, jtr, jsc, fq,
-                                                         ti, m, jCc);
-            };
             auto ivd = [&](const int kk, const int jj) -> Real {
               const int m0 = owl(m,kk,jj,0), k0 = owl(m,kk,jj,1), j0 = owl(m,kk,jj,2);
               const int lq = lpl(m,kk,jj), dr = jtr ? jx_.Mir(d) : d;
@@ -203,10 +184,39 @@
               if (f == 0.0) {return val(m0,q0,k0,j0,iu);}
               return (1.0 - f)*val(m0,q0,k0,j0,iu) + f*val(m0,q1,k0,j0,iu);
             };
-            // (the gain at the stencil's nearest corner, sc_jlx_kern.hpp's rule for a
-            // general stencil: the largest weight)
+            // (lean_g, sc_jlx_kern.hpp's rule as vet_foot_shell's: one gain per reader, its
+            // reads at the largest weight's cell except the own ring's (the psi gain's
+            // upwind node, the own index): the stencil's means, made once; each cell read
+            // in the reader panel's frame)
+            auto rdx = [&](const int kk, const int jj, const int q) -> Real {
+              const int m0 = owl(m,kk,jj,0), k0 = owl(m,kk,jj,1), j0 = owl(m,kk,jj,2);
+              const int lq = lpl(m,kk,jj);
+              if (lq == lp0) {return val(m0,q,k0,j0,iu);}
+              const Real rc[3] = {crl(m,kk,jj,0), crl(m,kk,jj,1), crl(m,kk,jj,2)};
+              const Real be = ScJlxTurnCs(lp0, lq, rc);
+              int q0, q1;
+              Real f;
+              ScJlxRings::Shift(q, ScJlxRings::Ring(q), be, q0, q1, f);
+              if (f == 0.0) {return val(m0,q0,k0,j0,iu);}
+              return (1.0 - f)*val(m0,q0,k0,j0,iu) + f*val(m0,q1,k0,j0,iu);
+            };
+            auto mean = [&](const int q) -> Real {
+              Real v = 0.0;
+              for (int e = 0; e < st.n; ++e) {v += st.w[e]*rdx(st.k[e], st.j[e], q);}
+              return v;
+            };
             const int en = ScJlxNearMax(st.n, [&](const int e) {return st.w[e];});
-            const Real gnv = gat(st.k[en], st.j[en]);
+            const int kn = st.k[en], jn = st.j[en];
+            const int us6 = jtr ? -1 : jx_.rec.up(ScJlxRec::S(jcot), d);
+            const Real id6 = jtr ? 0.0 : mean(d);
+            const Real ip6 = (us6 >= 0) ? mean(us6) : 0.0;
+            auto fq6 = [&](const int q) -> Real {
+              if (!jtr && q == d) {return id6;}
+              if (q == us6) {return ip6;}
+              return rdx(kn, jn, q);
+            };
+            const Real gnv = jx_.template G<(VET_VGDCS_JLX == 2)>(d, jir, jcot, ds, jtr, jsc,
+                                                                  fq6, ti, m, jCc);
             // each stencil cell's mixed light once, here (the readers below take it by its
             // position): the angular term and the seam turn inlined once, not at every
             // corner read of ScUpwindI / ScSegFinish (code size: the functor went to the

@@ -333,29 +333,50 @@
             int uc3;
             const int64_t ub = vix.Base(m, iu, uc3);
 #if VET_VGD_BODY_JLX
-            // ray_jiang_lean: a corner's mixed light (1 - Cc) I_d + sc ds Gain from that
-            // cell's other indices (active: the slab, band: rdq)
+            // ray_jiang_lean: a corner's mixed light (1 - Cc) I_dr + G, the gain made once
+            // per reader by lean_g's rule (rays/sc_jlx_kern.hpp, as vet_foot_shell): its
+            // reads at the foot's nearest corner except the own ring's (the psi gain's upwind
+            // node, the own index), the stencil's bilinear means (all of it inside fJ, which
+            // only lean calls: today's kernel the same code)
+            Real jgn = 0.0;
+            bool jgd = false;
             auto fJ = [&](const int kk, const int jj) -> Real {
-              const bool aq = (kk >= wb && kk < wb + nx3b && jj >= wb && jj < wb + nx2b);
-              auto fqq = [&](const int q) -> Real {
-                return aq ? vix.d(ub + q + static_cast<int64_t>(vix.n)*(kk + uc3*jj))
-                          : rdq(kk,jj,iu,q);
+              auto fqat = [&](const int k2, const int j2, const int q) -> Real {
+                const bool aq = (k2 >= wb && k2 < wb + nx3b && j2 >= wb && j2 < wb + nx2b);
+                return aq ? vix.d(ub + q + static_cast<int64_t>(vix.n)*(k2 + uc3*j2))
+                          : rdq(k2,j2,iu,q);
               };
-              // (ray_jiang_lean_limb's instantiation only under the key; the full
-              // sphere's MixP scales, PO)
+              if (!jgd) {
+                int kn, jn;
+                ScJlxNearBil(st4.k0, st4.k1, st4.j0, st4.j1, uk, uj, kn, jn);
+                const int us = jtr ? -1 : jx_.rec.up(ScJlxRec::S(jcot), d);
+                const Real id = jtr ? 0.0 : st4.Interp([&](const int k2, const int j2) {
+                  return fqat(k2, j2, d);
+                });
+                const Real ip = (us >= 0) ? st4.Interp([&](const int k2, const int j2) {
+                  return fqat(k2, j2, us);
+                }) : 0.0;
+                auto fqq = [&](const int q) -> Real {
+                  if (!jtr && q == d) {return id;}
+                  if (q == us) {return ip;}
+                  return fqat(kn, jn, q);
+                };
+                // (ray_jiang_lean_limb's instantiation only under the key; the full
+                // sphere's MixP scales, PO)
 #if VET_VGD_SWEEP_POL
-              return jx_.lk ? jx_.template At<true, true>(d, jir, jcot, ds, jtr, jCc,
-                                                          jsc, fqq, (typ == 1) ? i : -1,
-                                                          m, jsm)
-                            : jx_.template At<false, true>(d, jir, jcot, ds, jtr, jCc,
-                                                           jsc, fqq, (typ == 1) ? i : -1,
-                                                           m, jsm);
+                jgn = jx_.lk ? jx_.template G<true, true>(d, jir, jcot, ds, jtr, jsc, fqq,
+                                                          (typ == 1) ? i : -1, m, jCc, jsm)
+                             : jx_.template G<false, true>(d, jir, jcot, ds, jtr, jsc, fqq,
+                                                           (typ == 1) ? i : -1, m, jCc, jsm);
 #else
-              return jx_.lk ? jx_.template At<true>(d, jir, jcot, ds, jtr, jCc, jsc, fqq,
-                                                    (typ == 1) ? i : -1, m)
-                            : jx_.At(d, jir, jcot, ds, jtr, jCc, jsc, fqq,
-                                     (typ == 1) ? i : -1, m);
+                jgn = jx_.lk ? jx_.template G<true>(d, jir, jcot, ds, jtr, jsc, fqq,
+                                                    (typ == 1) ? i : -1, m, jCc)
+                             : jx_.G(d, jir, jcot, ds, jtr, jsc, fqq, (typ == 1) ? i : -1, m,
+                                     jCc);
 #endif
+                jgd = true;
+              }
+              return ScJlxMixG(jCc, fqat(kk, jj, jtr ? jx_.Mir(d) : d), jgn);
             };
 #endif
 #if VET_VGD_SWEEP_SLAB || VET_VGD_SHELL_PREFETCH != 1

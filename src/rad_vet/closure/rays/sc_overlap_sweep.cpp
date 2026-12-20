@@ -27,6 +27,7 @@
 #include "rad_vet/closure/rays/sc_halo.hpp"
 #include "rad_vet/closure/rays/sc_overlap.hpp"
 #include "rad_vet/closure/rays/sc_edge.hpp"
+#include "rad_vet/closure/rays/sc_jlx_kern.hpp"
 #include "rad_vet/closure/rays/sc_jlx.hpp"
 
 namespace radvet {
@@ -260,20 +261,34 @@ struct ScOvSolve {
       } else {
         ray.jx.Mix(d, g.ir, jcot, g.ds, g.typ == 3, jCc, jsc, (g.typ == 1) ? i : -1, m);
       }
-      {   // (the gain at the nearest corner; the light of index d bilinear)
-        const int kn = (g.uk < 0.5) ? st.k0 : st.k1, jn = (g.uj < 0.5) ? st.j0 : st.j1;
+      {   // (lean_g, rays/sc_jlx_kern.hpp: one gain per reader, its reads at the nearest
+          // corner except the own ring's (the psi gain's upwind node, the own index): the
+          // stencil's bilinear means, made here once; the light of index d bilinear)
+        int kn, jn;
+        ScJlxNearBil(st.k0, st.k1, st.j0, st.j1, g.uk, g.uj, kn, jn);
         const bool aq = (kn >= wb && kn < wb + vi.nx3 && jn >= wb && jn < wb + nx2);
+        auto fqc = [&](const int kk, const int jj, const int q) -> Real {
+          const bool a2 = (kk >= wb && kk < wb + vi.nx3 && jj >= wb && jj < wb + nx2);
+          return a2 ? vi.d(bj + q + static_cast<int64_t>(vi.n)*(kk + static_cast<int64_t>(c3j)*jj))
+                    : rd(m, q, kk, jj, g.iu);
+        };
+        const int dr = (g.typ == 3) ? ray.jx.Mir(d) : d;
+        const Real ib = st.Interp([&](const int kk, const int jj) -> Real {
+          return fqc(kk, jj, dr);
+        });
+        const bool trn = (g.typ == 3);
+        const int us = trn ? -1 : ray.jx.rec.up(ScJlxRec::S(jcot), d);
+        const Real ipb = (us >= 0) ?
+            st.Interp([&](const int kk, const int jj) -> Real {return fqc(kk, jj, us);}) : 0.0;
         auto fqn = [&](const int q) -> Real {
+          if (!trn && q == d) {return ib;}
+          if (q == us) {return ipb;}
           return aq ? vi.d(bj + q + static_cast<int64_t>(vi.n)*(kn + static_cast<int64_t>(c3j)*jn))
                     : rd(m, q, kn, jn, g.iu);
         };
-        const int dr = (g.typ == 3) ? ray.jx.Mir(d) : d;
-        fo = (1.0 - jCc)*st.Interp([&](const int kk, const int jj) -> Real {
-          const bool a2 = (kk >= wb && kk < wb + vi.nx3 && jj >= wb && jj < wb + nx2);
-          return a2 ? vi.d(bj + dr + static_cast<int64_t>(vi.n)*(kk + static_cast<int64_t>(c3j)*jj))
-                    : rd(m, dr, kk, jj, g.iu);
-        }) + ray.jx.template G<lbt, pot>(d, g.ir, jcot, g.ds, g.typ == 3, jsc, fqn, (g.typ == 1) ? i : -1, m,
-                      jCc, jsm);   // (jCc: ray_jiang_lean_limb's own-part change, at this corner)
+        fo = ScJlxMixG(jCc, ib, ray.jx.template G<lbt, pot>(d, g.ir, jcot, g.ds, trn, jsc, fqn,
+                                                            (g.typ == 1) ? i : -1, m, jCc,
+                                                            jsm));
       }
       ivg = fo;
     } else if (chu*(g.ds - g.dso) > ch0*g.dso && su > s0) {
