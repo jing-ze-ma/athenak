@@ -1,7 +1,11 @@
-# ray_local: local-frame rays with angular advection (prototype, default off)
+# ray_local: local-frame rays with angular advection (the fallback's rays, default off)
 
-`rad_vet/ray_local = true` (3-D spherical polar, periodic theta/phi walls), `ray_local_order = 1 | 2`
-(default 2). Off: bitwise today's code (every new branch sits behind `vgd_loc`).
+`rad_vet/ray_local = true` (3-D spherical polar, periodic theta/phi walls): the rays of the
+fallback scheme, with `ray_book_local` ([RAY_BOOK.md](RAY_BOOK.md), section 2).  Its keys:
+`ray_local_mu` (0, 1, 2, 3: the mu read; the fallback names 3), `ray_local_cons`,
+`ray_local_ring`, `ray_local_table` (the feet tabulated per theta row, the same bits),
+`ray_local_jout` (output: the rays' raw J, K, H in vet_cell).  The kernel's lanes run along phi
+(map k).  Not with `ray_jiang_lean` (FATAL).
 
 ## Angle grid (126 directions)
 Directions are stored as components in each cell's own frame (e_r, e_theta, e_phi).
@@ -22,15 +26,14 @@ Directions are stored as components in each cell's own frame (e_r, e_theta, e_ph
   segment is exact: the mu part (dmu/ds = (1 - mu^2)/r) and the cot(theta)/azimuth part, both senses.
 - At each of the foot's 4 lateral cells, that cell's light is interpolated in angle at
   (alpha', psi'). The 4 values are then combined bilinearly in space.
-- Order 1: bilinear in (alpha, psi).
-- Order 2: a 3-point Lagrange fit in psi on each ring, then across 3 rings in alpha. Across a pole
+- A 3-point Lagrange fit in psi on each ring, then across 3 rings in alpha. Across a pole
   it uses the ring at psi + pi. Each 1-D fit is clipped to its two bracketing values, so it is
   monotone, non-negative and exact for constants.
 - Why not flux form (Jiang, Stone & Davis 2014): its theta/phi terms couple directions inside a
   cell in both senses. The semi-Lagrangian form reads only values that are final when read.
 
 - `ray_local_cons` (with `ray_local_mu=3`; read only when named, false; with ray_book_local
-  true unless named, RAY_BOOK.md 6): the foot's read keeps
+  true unless named, RAY_BOOK.md 2): the foot's read keeps
   each donor's light (r^2 |mu| dmu dpsi through the shell). Two parts:
   - psi (ScLocGrid::RingC): a ring's light over the reader's psi cell carried to the foot.
     The light is linear in psi within each node's cell, with central slopes. Node values are
@@ -39,9 +42,9 @@ Directions are stored as components in each cell's own frame (e_r, e_theta, e_ph
     within the values it touches. The point read (Ring) took a ring's nodes unevenly between
     rings of different counts: light taken/given per donor was 0.6-1.2. With RingC it is
     0.95-1.05 (numpy replica on geo's sp wedge). Second order on smooth light.
-  - mu, ray_book_local only (`ray_local_cons_t3`, 2): an outward turned reader whose ring's mu
-    cell straddles mu_t takes the cell's part above mu_t (the image of the foot's
-    near-tangent outward light) from the foot, at that part's centre. Without it, that light
+  - mu, ray_book_local only: an outward turned reader whose ring's mu cell straddles mu_t
+    takes the cell's part above mu_t (the image of the foot's near-tangent outward light)
+    from the foot, at that part's centre, and the turned part along its own line. Without it, that light
     is never read: donor rings 6/7 gave 0-0.53 in shells 3-4 of geo's wedge. The books carry
     cell means, so their reader takes its whole cell. Plain ray_local carries a point value
     per node, the light along the node's own line, and that line turns. There the split would
@@ -58,7 +61,7 @@ Directions are stored as components in each cell's own frame (e_r, e_theta, e_ph
 - Kept from today:
   - the top inflow and the inner face;
   - the segment (ScSegFinish, with the corner rule at material edges);
-  - ray_slope, ray_walk and the time-dependent step;
+  - ray_slope and the time-dependent step;
   - a moving gas's Gamma along the line's Cartesian n.
 - Walls: a periodic seam needs no direction map in the local frame (identity maps).
 - Halo: dense per-shell exchange of all directions.
@@ -85,9 +88,9 @@ Directions are stored as components in each cell's own frame (e_r, e_theta, e_ph
 ## Refused (FATAL)
 - poles, stretched theta
 - mirror or vacuum theta walls
-- layer_f1 (an x1 factor); ray_local_turned_list with several MeshBlocks along x1
+- layer_f1 (an x1 factor)
 - reflecting x1 faces
-- ray_book, a rotating set
+- a rotating set; ray_book without ray_book_local
 - vet_gd_gl_nmu, vet_gd_geo or vet_gd_theta_wall named in the deck
 
 Restart files written by today's (Cartesian-frame) rays do not apply: start fresh.

@@ -6,8 +6,9 @@ closed by a variable Eddington tensor from time-dependent short-characteristic r
 an IMEX SDIRK2 scheme (implicit radiation and gas-radiation exchange, explicit AthenaK
 hydrodynamics), in a well-balanced formulation for stellar envelopes.
 
-Branch: **`prodnext`**. It is the version that the four production stars (t9l62, bsg, m35mms,
-m35zams; decks in `inputs/stars/prod/`) start on.
+Branch: **`prod-clean`**. It is the version that the four production stars (t9l62, bsg, m35mms,
+m35zams; decks in `inputs/stars/prod/`) start on, with the lean Jiang ray
+([RAY_JIANG.md](RAY_JIANG.md)) on spherical polar.
 
 Properties (wording, mechanism and the test of each: [SCHEME.md](SCHEME.md)):
 
@@ -42,6 +43,8 @@ Properties (wording, mechanism and the test of each: [SCHEME.md](SCHEME.md)):
 | [SCHEME.md, section 4](SCHEME.md#4-the-inner-boundary-closed-wall-damping-attached-cells) | the inner boundary: closed wall, damping layer, attached cells, balanced start |
 | [SCHEME.md, section 5](SCHEME.md#5-time-dependent-rays) | time-dependent short characteristics: what is swept, stored and restarted |
 | [SCHEME.md, section 6](SCHEME.md#6-mixed-precision-the-build-with-smaller-rays) | double and mixed precision: memory, accuracy, what cannot be mixed |
+| [RAY_JIANG.md](RAY_JIANG.md) | the production ray scheme on spherical polar (ray_jiang_lean): directions, foot, keys, gates, cost |
+| [RAY_LOCAL.md](RAY_LOCAL.md), [RAY_BOOK.md](RAY_BOOK.md) | the fallback ray scheme (ray_local with ray_book_local) and the Cartesian slab's books |
 | [WORKFLOW.md](WORKFLOW.md) | flow charts of a step, a stage, the closure and the solve; where to read the code |
 | [BUILD.md](BUILD.md) | building on CPU, NVIDIA (CUDA) and AMD (HIP); known-good toolchains |
 | [RUN.md](RUN.md) | a first run, the production star decks, restarts, dt retries |

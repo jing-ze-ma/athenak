@@ -1085,9 +1085,8 @@ $I^{n-1}$, the ray set they belong to, the last two moment sets with their times
 with its counters. A restarted run therefore takes the same single sweep in its first step and
 continues bit for bit (`restart_sp`, `restart_cs`). The intensities are most of the file.
 
-**Keys.** `closure_builds = 1`, `closure_one = late` (the defaults, described here);
-`closure_builds = 2` sweeps in both stages every step, for comparison; `hrflux_rays_td_init`;
-`rays_td_old`; `ray_cut_*`. The production decks name only `rays_td_old`.
+**Keys.** None for the one build (the form described here; `closure_builds` and `closure_one`
+were removed); `hrflux_rays_td_init`; `rays_td_old`; `ray_cut_*`. The production decks name only `rays_td_old`.
 
 **Tests.** `order_time`, `order_time_mixed`, `order_time_mid` and `order_steady` (order in
 time, section 2), `restart_*`, `dt_retry`, `rot_restart` (a turning set), `ray_foot_cut` (a moving

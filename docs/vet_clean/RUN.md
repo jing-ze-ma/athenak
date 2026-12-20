@@ -37,9 +37,10 @@ from the defaults (the start of the log lists both).
 | `m35zams.athinput` | 35 Msun, zero-age main sequence | 424 x 128 x 128 | 4 of 424 x 64 x 64 | 40 attached cells |
 
 The layers, the attached cells, the damping and the start are explained in
-[SCHEME.md](SCHEME.md), sections 3 and 4. All four use 126 fixed ray directions, start with
+[SCHEME.md](SCHEME.md), sections 3 and 4. All four run `ray_jiang_lean`, the default ray
+scheme on 3-D spherical polar (126 local directions, [RAY_JIANG.md](RAY_JIANG.md)), start with
 `star_ic_balance_pin = anchor`, `star_ic_aref_share = true` and three `star_ic_equil` rounds, switch
-`face_in` on and leave `ray_walk` off ([SCHEME.md](SCHEME.md), section 2),
+`face_in` and `ray_slope` on ([SCHEME.md](SCHEME.md), section 2),
 and keep their state on the GPU (`rays_td_old = device`, `time/dt_retry_host = false`). The launch
 build has `-D Athena_VET_RAY_FLOAT=ON`. All four write packed restart files. t9l62 also writes its snapshots packed and, except density and
 internal energy, rounded to 14 bits (below).
