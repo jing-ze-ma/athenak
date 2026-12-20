@@ -29,6 +29,7 @@
 #include "rad_vet/closure/rays/sc_ray.hpp"
 #include "rad_vet/closure/rays/sc_halo.hpp"
 #include "rad_vet/closure/rays/sc_local.hpp"
+#include "rad_vet/closure/rays/sc_loc_frame.hpp"
 
 #if MPI_PARALLEL_ENABLED
 #include <mpi.h>
@@ -428,15 +429,25 @@ void RadiationVet::ScX1Layer(const bool up, const int nv, const bool sums,
   auto bv_ = vray_bf;   // (the gas's beta: S Gamma^-4 of direction q, ScGam4)
   const bool dop_ = cln_feedback && vray_bf.extent_int(0) > 0;
   auto dir_ = vgd_dir;
-  // ray_jiang_lean: dir_ is local; S Gamma^-4 takes the cell's Cartesian n (active (k, j)
-  // of vgd_trig)
+  // ray_jiang_lean: dir_ is local; S Gamma^-4 takes the cell's Cartesian n (sp: active
+  // (k, j) of vgd_trig; the cubed sphere: its panel frame at band position (k, j) + w,
+  // vgd_csr and vgd_lcp, as its sweep; it has no vgd_trig)
   const bool jlx_ = vgd_jlx;
   auto tg_ = vgd_trig;
+  auto ccr_ = vgd_csr;
+  auto clp_ = vgd_lcp;
   auto g4 = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i,
                           const int q) -> Real {
     if (!dop_) {return 1.0;}
     Real nx = dir_(q,0), ny = dir_(q,1), nz = dir_(q,2);
-    if (jlx_) {
+    if (jlx_ && csg) {
+      Real ef[3][3], nv[3];
+      ScLocCsCell(ccr_, clp_, m, k - ks + w, j - js + w, ef);
+      ScLocToCart(dir_(q,0), dir_(q,1), dir_(q,2), ef, nv);
+      nx = nv[0];
+      ny = nv[1];
+      nz = nv[2];
+    } else if (jlx_) {
       const int ka = k - ks, ja = j - js;
       ScLocCart(dir_(q,0), dir_(q,1), dir_(q,2), tg_(m,ka,ja,0), tg_(m,ka,ja,1),
                 tg_(m,ka,ja,2), tg_(m,ka,ja,3), nx, ny, nz);
