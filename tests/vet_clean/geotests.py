@@ -507,7 +507,9 @@ def exact(c, g, n=16):
     that shines with I = 1 into nothing, J = (1 - sqrt(1 - r0^2/r^2))/2, F r^2 = c r0^2/4,
     both as cell means: E_vac, J_vac, F_vac the largest difference of their means over the
     sphere from it, E_spread, J_spread, F_spread the largest spread over the sphere at one
-    radius (the ray set's).  J: only from builds that write the rays' J on this grid."""
+    radius (the ray set's).  J: only from builds that write the rays' J on this grid.
+    uniform_wE, uniform_wF: the uniform bath with the thin share w about 0.5 on every
+    face (the blend between its end points)."""
     out, h = {}, 'w60' if g == 'sp' else g
     d = c.run('bath_uniform.athinput', 'uniform', bath_keys(h, n))
     v, j = vett.last_bin(d, 'vet'), rays_j(d)
@@ -516,6 +518,16 @@ def exact(c, g, n=16):
                                  for q in (1, 2, 3))/10.0)
     if j is not None:
         out['uniform_J'] = float(np.abs(j - 1.0).max())
+    # uniform_w: the same bath with a fractional thin share on every face (closure_w_c0
+    # -1, c1 1: w about 0.5): the face / cell-flux blend must be exact between its end
+    # points too (at w = 0 the default bath's C1 = 0 hides it; stars have 0 < w < 1 near
+    # the photosphere).  Named only here: the run with the keys of --keys otherwise
+    d = c.run('bath_uniform.athinput', 'uniform_w', dict(bath_keys(h, n), **{
+        'rad_vet/closure_w_c0': -1.0, 'rad_vet/closure_w_c1': 1.0}))
+    v = vett.last_bin(d, 'vet')
+    out['uniform_wE'] = float(np.abs(v['vet_e'] - 1.0).max())
+    out['uniform_wF'] = float(max(np.abs(v['vet_f%d' % q]).max()
+                                  for q in (1, 2, 3))/10.0)
     r0, r1 = 1.0, 3.0
     d = c.run('bath_uniform.athinput', 'vacuum', dict(bath_keys(h, n, r0, r1), **{
         'problem/gas_rho': 1.0e-8, 'problem/e_out': 1.0e-12, 'time/nlim': 40,
