@@ -612,6 +612,11 @@ void RadiationVet::ScWallFlux(const std::vector<double> &d, const std::vector<ch
       thi = thp(m, ScMirRow(g, j >= wb, wb, nx2));
       flip = ((g/nx2) % 2 == 0);
       if (!flip) {dt = (t1 - t0)*std::round((thi - th)/(t1 - t0));}
+      // (more than one width beyond the mirror, as more than one width beyond a periodic
+      // wall below: the 3 nearest.  No table holds the donor sums there (hst_ranks' band
+      // of 53 over 16 rows: 10880 wall points, misfit 5e-2, an hour of one core; its 5440
+      // within one width hold them to 1e-11), and the wall factor reads none of these rows)
+      if (g >= nx2) {continue;}
     } else {
       if (!vgd_pol && (th < t0 || th > t1)) {
         dt = (t1 - t0)*((th < t0) ? std::ceil((t0 - th)/(t1 - t0))
