@@ -1,0 +1,15 @@
+#ifndef PROBLEM_CONFIG_HPP_
+#define PROBLEM_CONFIG_HPP_
+//========================================================================================
+// AthenaXXX astrophysical plasma code
+// Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
+// Licensed under the 3-clause BSD License (the "LICENSE")
+//========================================================================================
+// the -D PROBLEM of the build; kept out of config.hpp (included by every TU) so that only
+// the TUs that include this header depend on PROBLEM
+
+// problem generator (string)
+#define PROBLEM_GENERATOR "@PROBLEM@"
+#define USER_PROBLEM_ENABLED @USER_PROBLEM_ENABLED@
+
+#endif // PROBLEM_CONFIG_HPP_

@@ -9,6 +9,7 @@
 #include <sstream>
 
 #include "athena.hpp"
+#include "problem_config.hpp"
 
 //----------------------------------------------------------------------------------------
 //! \fn void ShowConfig()
