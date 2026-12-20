@@ -42,6 +42,7 @@
 #include "rad_vet/closure/rays/sc_overlap.hpp"
 #include "rad_vet/closure/rays/sc_jlx.hpp"
 #include "rad_vet/closure/rays/sc_jlx_map.hpp"
+#include "rad_vet/closure/rays/sc_ja_mu.hpp"
 #include "rad_vet/closure/rays/sc_loc_frame.hpp"
 
 #if MPI_PARALLEL_ENABLED
@@ -87,6 +88,8 @@ void RadiationVet::ScCsSweep() {
   // kernel; else today's cln_walk)
   const int wk_ = (vgd_jlx && ((vgd_jlx_mu >> 5) & 7) != 0) ? ((vgd_jlx_mu >> 5) & 7)
                                                             : (cln_walk ? 1 : 0);
+  const bool wks_ = vgd_jlx && (vgd_jlx_mu & 512);   // (ray_jiang_lean_walk_sel)
+  const int wk0_ = cln_walk ? 1 : 0;
   const ScTdK tdk_ = ScTd();   // (the TD rays: the point step, q = 0 steady)
   auto dir_ = vgd_dir;
   auto cnt_ = vray_cnt;
@@ -395,9 +398,16 @@ void RadiationVet::ScCsSweep() {
           const int m = t/nkk;
           shellj_(m, k, j, d, true);
         };
-        Kokkos::parallel_for("vet_vgdcs_shell_lj", Kokkos::Experimental::require(
-            Kokkos::RangePolicy<Kokkos::LaunchBounds<128, kLb>>(DevExeSpace(), 0, nper),
-            Kokkos::Experimental::WorkItemProperty::HintLightWeight), mainj_);
+        // (ray_jiang_lean_lb 0, bit 4: without today's register cap; else today's)
+        if (vgd_jlx_mu & 4) {
+          Kokkos::parallel_for("vet_vgdcs_shell_lj", Kokkos::Experimental::require(
+              Kokkos::RangePolicy<>(DevExeSpace(), 0, nper),
+              Kokkos::Experimental::WorkItemProperty::HintLightWeight), mainj_);
+        } else {
+          Kokkos::parallel_for("vet_vgdcs_shell_lj", Kokkos::Experimental::require(
+              Kokkos::RangePolicy<Kokkos::LaunchBounds<128, kLb>>(DevExeSpace(), 0, nper),
+              Kokkos::Experimental::WorkItemProperty::HintLightWeight), mainj_);
+        }
       } else {
       Kokkos::parallel_for("vet_vgdcs_shell", Kokkos::Experimental::require(
           Kokkos::RangePolicy<Kokkos::LaunchBounds<128, kLb>>(DevExeSpace(), 0, nper),

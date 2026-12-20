@@ -12,20 +12,37 @@
 #if VET_VGDCS_JLX
         // (ray_jiang_lean: dir_ local in the cell's panel frame; its Cartesian n, the
         // branch its own mu)
+        if (inw != ScInward(dir_(d,0))) {return;}
         const int lp0 = lp_(m,k,j);
-        Real nv[3];
-        {
-          Real ef[3][3];
-          ScLocCsCell(cr_, lp_, m, k, j, ef);
-          ScLocToCart(dir_(d,0), dir_(d,1), dir_(d,2), ef, nv);
+        Real ef[3][3];
+        ScLocCsCell(cr_, lp_, m, k, j, ef);
+        // ray_jiang_lean_limb: in the first outward shell over the inner face the core's
+        // limb cuts one ring's mu cell: the lit and the turned part, each along its own
+        // line at its centre mu (ScJaConeSplit, as sp's general kernel; radial only)
+        ScJaCone cs2{false, 1.0, 0.0, 0.0};
+        if (jx_.lb && !inw && l == lcv_(m) && (xf_(m) & 1)) {
+          const int rr = jx_.rg(d);
+          if (rr <= 7) {
+            cs2 = ScJaConeSplit(jx_.eg[rr + 1], jx_.eg[rr], cx1f(m,i)/cx1v(m,i));
+          }
         }
+        Real vsum = 0.0;
+        const int np2 = cs2.on ? 2 : 1;
+#pragma unroll 1
+        for (int t2 = 0; t2 < np2; ++t2) {
+        Real mr = dir_(d,0), mt2 = dir_(d,1), mp2 = dir_(d,2);
+        if (cs2.on) {   // (this part's mu on the node's azimuth)
+          mr = (t2 == 0) ? cs2.ml : cs2.mt;
+          ScJaAtMu(mr, dir_(d,1), dir_(d,2), mt2, mp2);
+        }
+        Real nv[3];
+        ScLocToCart(mr, mt2, mp2, ef, nv);
         const Real nx = nv[0], ny = nv[1], nz = nv[2];
-        const Real mr = dir_(d,0);
 #else
         const Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2);
         const Real mr = mr_(m,k,j,d);
-#endif
         if (inw != ScInward(mr)) {return;}
+#endif
         const Real rx = cr_(m,k,j,0), ry = cr_(m,k,j,1), rz = cr_(m,k,j,2);
         const Real r = cx1v(m,i);
         const Real zr = r*fabs(mr);
@@ -137,22 +154,45 @@
             // ray_jiang_lean: a corner's mixed light (1 - Cc) I_d + sc ds Gain from that
             // cell's other indices; a corner of another panel read in the reader panel's
             // frame there (its light turned by beta about e_r: a psi shift on each ring)
-            auto rdi = [&](const int kk, const int jj) -> Real {
+            // (ray_jiang_lean_limb / _turn: the table's readers, G<true>, under either key;
+            // ray_jiang_lean_g: the gain once, at the stencil's nearest corner, the light of
+            // index d still at every corner: vet_foot_shell's rule)
+            const int ti = (typ == 1) ? i : -1;
+            auto gat = [&](const int kk, const int jj) -> Real {
               const int m0 = ow_(m,kk,jj,0), k0 = ow_(m,kk,jj,1), j0 = ow_(m,kk,jj,2);
               const int lq = lp_(m,kk,jj);
-              const int ti = (typ == 1) ? i : -1;
-              if (lq == lp0) {
-                auto fq = [&](const int q) -> Real {return va(m0,q,k0,j0,iu);};
-                return jx_.At(d, jir, jcot, ds, jtr, jCc, jsc, fq, ti, m);
+              Real be = 0.0;
+              if (lq != lp0) {
+                const Real rc[3] = {cr_(m,kk,jj,0), cr_(m,kk,jj,1), cr_(m,kk,jj,2)};
+                be = ScJlxTurnCs(lp0, lq, rc);
               }
-              const Real rc[3] = {cr_(m,kk,jj,0), cr_(m,kk,jj,1), cr_(m,kk,jj,2)};
-              const Real be = ScJlxTurnCs(lp0, lq, rc);
               auto fq = [&](const int q) -> Real {
+                if (lq == lp0) {return va(m0,q,k0,j0,iu);}
                 return rgs_.Shift(q, jx_.rg(q), be, [&](const int u) -> Real {
                   return va(m0,u,k0,j0,iu);
                 });
               };
-              return jx_.At(d, jir, jcot, ds, jtr, jCc, jsc, fq, ti, m);
+              return jx_.lk ? jx_.template G<true>(d, jir, jcot, ds, jtr, jsc, fq, ti, m, jCc)
+                            : jx_.G(d, jir, jcot, ds, jtr, jsc, fq, ti, m, jCc);
+            };
+            auto ivd = [&](const int kk, const int jj) -> Real {
+              const int m0 = ow_(m,kk,jj,0), k0 = ow_(m,kk,jj,1), j0 = ow_(m,kk,jj,2);
+              const int lq = lp_(m,kk,jj), dr = jtr ? jx_.Mir(d) : d;
+              if (lq == lp0) {return va(m0,dr,k0,j0,iu);}
+              const Real rc[3] = {cr_(m,kk,jj,0), cr_(m,kk,jj,1), cr_(m,kk,jj,2)};
+              const Real be = ScJlxTurnCs(lp0, lq, rc);
+              return rgs_.Shift(dr, jx_.rg(dr), be, [&](const int u) -> Real {
+                return va(m0,u,k0,j0,iu);
+              });
+            };
+            Real gnv = 0.0;
+            if (jx_.gn) {
+              int en = 0;
+              for (int e = 1; e < st.n; ++e) {if (st.w[e] > st.w[en]) {en = e;}}
+              gnv = gat(st.k[en], st.j[en]);
+            }
+            auto rdi = [&](const int kk, const int jj) -> Real {
+              return (1.0 - jCc)*ivd(kk, jj) + (jx_.gn ? gnv : gat(kk, jj));
             };
 #else
             auto rdi = [&](const int kk, const int jj) -> Real {
@@ -213,11 +253,34 @@
             const Real d0 = (spe == 4 && ch0*dso > chu*(ds - dso) && s0 > su) ?
                             ScOwnD0(cv, cx1f, xf_(m), typ, m, k, j, i, id2, is, ie, s0)
                             : 0.0;
+#if VET_VGDCS_JLX
+            // (ray_jiang_lean_walk_sel: the walk only where the reader's own chi or S
+            // differs from a foot corner's by more than the corner rule's ratio, as
+            // vet_foot_shell's)
+            int wkr = wk_;
+            if (wks_ && wk_ >= 2) {
+              const Real l0 = fC(0, k, j, i), l1 = fC(1, k, j, i);
+              Real dm = 0.0;
+              for (int e = 0; e < st.n; ++e) {
+                dm = fmax(dm, fmax(fabs(fC(0, st.k[e], st.j[e], iu) - l0),
+                                   fabs(fC(1, st.k[e], st.j[e], iu) - l1)));
+              }
+              if (!(dm > log(kVetCornerRatio))) {wkr = wk0_;}
+            }
+#else
+            const int wkr = wk_;
+#endif
             iv = ScSegFinish(acc, rdo, rdi, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0,
                              s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
-                             idd, nullptr, sok ? wk_ : 0, d0);
+                             idd, nullptr, sok ? wkr : 0, d0);
           }
         }
         iv = tdk_.Step(iv, ch0, ds, s0, m, d, k, j, i);   // (the TD rays, ScTdK)
+#if VET_VGDCS_JLX
+        vsum += cs2.on ? ((t2 == 0) ? cs2.fl : (1.0 - cs2.fl))*iv : iv;
+        }
+        va(m,d,k,j,i) = vsum;
+#else
         va(m,d,k,j,i) = iv;
+#endif
       };

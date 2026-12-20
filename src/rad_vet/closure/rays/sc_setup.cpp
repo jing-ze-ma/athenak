@@ -369,11 +369,9 @@ void RadiationVet::ScInit() {
       bad += " spherical polar with uniform theta, no poles, no vet_gd_band_global;";
     }
     if (vgd_csg) {
-      // (a layered row's 2:1 hand-over and the limb's first-shell split: sp's only)
+      // (a layered row's 2:1 hand-over: sp's only; _wrap: sp's periodic theta wedge)
       if (pm->layered) {bad += " no layer_f on the cubed sphere;";}
-      if (vgd_jlx_mu & (8 | 16 | 256)) {
-        bad += " none of ray_jiang_lean_limb, _turn, _wrap on the cubed sphere (yet);";
-      }
+      if (vgd_jlx_mu & 256) {bad += " no ray_jiang_lean_wrap on the cubed sphere;";}
     }
     if (vgd_thmir || vgd_thvac) {bad += " periodic theta walls;";}
     if (ScRotOn()) {bad += " a fixed set (no vet_gd_rotate_dt);";}

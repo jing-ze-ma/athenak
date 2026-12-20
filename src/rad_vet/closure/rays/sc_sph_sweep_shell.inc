@@ -28,8 +28,9 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   auto vi_ = vgd_i;
   // (ray_jiang_lean_walk: the general kernel's readers, the passes' first shells and the
   // corner rule's edge rays, take ScSegFinish's chord walk)
-  const int wk_ = (vgd_jlx && ((vgd_jlx_mu >> 5) & 7) != 0) ? ((vgd_jlx_mu >> 5) & 7)
-                                                            : (cln_walk ? 1 : 0);
+  // (the Cartesian slab's lean, vgd_locset: the same walk, ScCartInit)
+  const int wk_ = ((vgd_jlx || vgd_locset) && ((vgd_jlx_mu >> 5) & 7) != 0) ?
+                  ((vgd_jlx_mu >> 5) & 7) : (cln_walk ? 1 : 0);
   const ScTdK tdk_ = ScTd();   // (the time-dependent point step, q = 0 steady)
   auto dir_ = vgd_dir;
   auto cnt_ = vray_cnt;
