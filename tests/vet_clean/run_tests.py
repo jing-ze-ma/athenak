@@ -1633,7 +1633,7 @@ def t_order_thin_shell(c):
             'mesh/nx1': 64, 'meshblock/nx1': 64, 'problem/gas_teq': 'true',
             'problem/gas_temp': 1.0e-6, 'problem/gas_rho': rho, 'rad_vet/kappa_p': kap,
             'rad_vet/kappa_s': kap, 'rad_vet/arad': 1.0e23, 'rad_vet/implicit_cfl': 1.0e6,
-            'rad_vet/hrflux_rays_td_init': 'static', 'rad_vet/steady_init': 'given',
+            'rad_vet/rays_td_init': 'static', 'rad_vet/steady_init': 'given',
             'time/evolution': 'dynamic', 'hydro/rsolver': 'hllc', 'time/tlim': t0,
             'time/dt_fixed': 0.25, 'output9/file_type': 'rst', 'output9/dt': 1.0e30}))
         rst = os.path.abspath(vett.glob_rst(s0)[-1])

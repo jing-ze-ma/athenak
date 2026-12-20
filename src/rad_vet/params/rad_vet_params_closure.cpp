@@ -105,15 +105,29 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   vgd_tdl = DvceArray1D<Real>("vet_hr_tdl", 1);
   // rays_td_init = static (default, equilibrium starts: stars, prod): I^0 the first
   // build's steady sweep; local (time-evolving tests: switched-on sources, pulses):
-  // I^0_d = the cell's E, isotropic. A restart file with I^n starts from it (HrTdInit)
-  if (pin->DoesParameterExist("rad_vet","hrflux_rays_td_init")) {
-    const std::string ti = pin->GetString("rad_vet","hrflux_rays_td_init");
-    vgd_tdloc = (ti == "local");
-    if (!vgd_tdloc && ti != "static") {
-      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-        << std::endl << "<rad_vet>/hrflux_rays_td_init = '" << ti << "': name static "
-        << "or local" << std::endl;
+  // I^0_d = the cell's E, isotropic. A restart file with I^n starts from it (HrTdInit).
+  // The older name hrflux_rays_td_init is read as it (NOTE); not both
+  {
+    const bool nw = pin->DoesParameterExist("rad_vet","rays_td_init");
+    const bool od = pin->DoesParameterExist("rad_vet","hrflux_rays_td_init");
+    if (nw && od) {
+      std::cout << "### FATAL ERROR <rad_vet> rays_td_init and its older name "
+                << "hrflux_rays_td_init both named" << std::endl;
       std::exit(EXIT_FAILURE);
+    }
+    if (nw || od) {
+      const char *k = nw ? "rays_td_init" : "hrflux_rays_td_init";
+      const std::string ti = pin->GetString("rad_vet", k);
+      vgd_tdloc = (ti == "local");
+      if (!vgd_tdloc && ti != "static") {
+        std::cout << "### FATAL ERROR <rad_vet>/" << k << " = '" << ti << "': name static "
+                  << "or local" << std::endl;
+        std::exit(EXIT_FAILURE);
+      }
+      if (od && global_variable::my_rank == 0) {
+        std::cout << "### NOTE <rad_vet>/hrflux_rays_td_init is read as rays_td_init"
+                  << std::endl;
+      }
     }
   }
   // ray_local on a Cartesian mesh: the slab's own rays with ray_local's 126 GLL rings

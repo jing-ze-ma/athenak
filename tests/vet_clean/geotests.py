@@ -377,7 +377,7 @@ def time_order(c, g, n=16):
         f = []
         for m in (8, 16, 32, 64, 128):
             gr, e, chi, _, _ = objects(c, g, '%s_%d' % (tag, m), {
-                **face_in(c), 'rad_vet/hrflux_rays_td_init': 'static'},
+                **face_in(c), 'rad_vet/rays_td_init': 'static'},
                 n, [(CENTRE, 0.11, rho, 1.0)], m, 0.28/CL)
             f.append((e*gr.vol)[chi < 1e-3])
         d = [float(np.abs(a - b).sum()/np.abs(b).sum()) for a, b in zip(f, f[1:])]
@@ -396,7 +396,7 @@ def order_face_in(c, g='cart', n=16):
     for m in (0, 32, 64, 128, 256, 512):
         _, e, chi, _, d = objects(c, g, 'dt%d' % m if m else 'off', {
             'rad_vet/face_in': 'true' if m else 'false',
-            'rad_vet/hrflux_rays_td_init': 'static'},
+            'rad_vet/rays_td_init': 'static'},
             n, [(CENTRE, 0.11, 375.0, 1.0)], m or 32, 0.28/CL)
         if not m:
             off = e[chi < 1e-3].sum()
@@ -958,7 +958,7 @@ def steady(c, g, n=12):
     o.update(TIGHT)
     o.update({'problem/gas_rho': 1.0e11, 'rad_vet/kappa_p': 2.5e-11, 'rad_vet/kappa_s':
               2.5e-11, 'rad_vet/gas_feedback': 'false', 'rad_vet/arad': 1.0e23,
-              'rad_vet/hrflux_rays_td_init': 'static', 'time/tlim': 32.0,
+              'rad_vet/rays_td_init': 'static', 'time/tlim': 32.0,
               'rad_vet/closure_w_c0': 2.0, 'rad_vet/closure_w_c1': 3.0})
     if g == 'cart':
         o.update({'problem/gas_eint': 1.5e5, 'problem/pulse_bg': 0.1, 'problem/gas_lat':

@@ -52,7 +52,7 @@ void RadiationVet::HrTdStart() {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrTdInit
 //! \brief makes I^n at the first sweep: a restart file's channels, else the start
-//! state's: hrflux_rays_td_init = static the first build's static sweep (TraceRays),
+//! state's: rays_td_init = static the first build's static sweep (TraceRays),
 //! local the cells' E, isotropic
 
 void RadiationVet::HrTdInit() {
@@ -68,7 +68,7 @@ void RadiationVet::HrTdInit() {
   const bool rf = vgd_tdrh.extent_int(0) == nmb && o >= 0;
   if (pm->ncycle > 0 && !rf && global_variable::my_rank == 0) {
     std::cout << "<rad_vet> NOTE hrflux_rays_td: the restart file has no I^n, the rays "
-              << "start from the restart state (hrflux_rays_td_init = "
+              << "start from the restart state (rays_td_init = "
               << (vgd_tdloc ? "local" : "static") << ")"
               << std::endl;
   }
