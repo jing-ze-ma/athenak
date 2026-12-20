@@ -176,7 +176,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
 #if !VET_VGD_SWEEP_SLAB
   // ray_jiang_lean: the general kernel's local-index helper (rays/sc_jlx.hpp; off without
   // the key), made after vgd_trig
-  const ScJlx jx_ = ScJlxMake(this);
+  ScJlx jx_ = ScJlxMake(this);
 #endif
   // the overlap foot (the slab: PLM corners)
   const bool ovt_ = !VET_VGD_SWEEP_SLAB;
@@ -402,6 +402,13 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         auto L_ = vgd_shl[pr];
         const bool lg = rw && vgd_lvgate;   // (the swept level's codes only)
         const bool inwx = inw;   // (the exchange's pass: lean marks only its own)
+        // (an x1 ghost shell, handed by ScX1Hand with every direction: its band carries
+        // every index a reader takes, the turning share's mirror too)
+#if !VET_VGD_SWEEP_SLAB
+        const bool gx = jx_.lb && (i < indcs.is || i > indcs.ie);
+#else
+        constexpr bool gx = false;
+#endif
         Kokkos::parallel_for("vet_vgd_hx_mark", Kokkos::RangePolicy<>(vgd_cur,
             lg ? vgd_shlv[pr][vgd_hlv] : 0, lg ? vgd_shlv[pr][vgd_hlv + 1] : vgd_shn[pr]),
         KOKKOS_LAMBDA(const int c) {
@@ -464,12 +471,20 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
                            const int jb, const int) {
               const bool trn = !inwr && iu == ir;
               ScJlxReads(jx_, d, trn, [&](const int q) {
-                if (jx_.In(q) == inwx) {mkf(iu, ka, kb, ja, jb, q);}
+                if (jx_.In(q) == inwx || gx) {mkf(iu, ka, kb, ja, jb, q);}
               });
             };
             ScCand(m, k, j, d, ir, lr, inwr, n1, lcv_(m), js, ks, jlo, jhi, klo, khi,
                    ScJlxDirAt{jx_, m, k, j}, mbsize, lg_, cx1v, cx1f, sth_, pol_, thn_,
                    c2w_, imir, (ovt_ && rw) ? 0 : xr_, slbc_, mkj);
+            // (ray_jiang_lean_limb: the limb ring's turned part on its own line)
+            ScJlxDirMu tdm;
+            if (!inwr && lr == lcv_(m) &&
+                ScJlxLimbTurn(jx_, m, k, j, d, cx1f(m,ir)/cx1v(m,ir), tdm)) {
+              ScCand(m, k, j, d, ir, lr, inwr, n1, lcv_(m), js, ks, jlo, jhi, klo, khi,
+                     tdm, mbsize, lg_, cx1v, cx1f, sth_, pol_, thn_, c2w_, imir,
+                     (ovt_ && rw) ? 0 : xr_, slbc_, mkj);
+            }
             return;
           }
 #endif

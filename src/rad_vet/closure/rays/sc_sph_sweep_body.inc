@@ -58,7 +58,7 @@
         // mu's sign, the line's Cartesian n the cell's (ScJlx::N): chords, foot point,
         // top, theta cone and Gamma below all read this n
 #if VET_VGD_BODY_JLX
-        const Real mr = jx_.on ? dir_(d,0) : (nx*st*cp + ny*st*sp + nz*ct);
+        Real mr = jx_.on ? dir_(d,0) : (nx*st*cp + ny*st*sp + nz*ct);
         if (jx_.on) {jx_.N(m, k, j, d, nx, ny, nz);}
 #else
         const Real mr = nx*st*cp + ny*st*sp + nz*ct;
@@ -306,10 +306,15 @@
             // cell's other indices (active: the slab, band: rdq)
             auto fJ = [&](const int kk, const int jj) -> Real {
               const bool aq = (kk >= wb && kk < wb + nx3b && jj >= wb && jj < wb + nx2b);
-              return jx_.At(d, jir, jcot, ds, jtr, jCc, jsc, [&](const int q) -> Real {
+              auto fqq = [&](const int q) -> Real {
                 return aq ? vix.d(ub + q + static_cast<int64_t>(vix.n)*(kk + uc3*jj))
                           : rdq(kk,jj,iu,q);
-              }, (typ == 1) ? i : -1, m);
+              };
+              // (ray_jiang_lean_limb's instantiation only under the key)
+              return jx_.lb ? jx_.template At<true>(d, jir, jcot, ds, jtr, jCc, jsc, fqq,
+                                                    (typ == 1) ? i : -1, m)
+                            : jx_.At(d, jir, jcot, ds, jtr, jCc, jsc, fqq,
+                                     (typ == 1) ? i : -1, m);
             };
 #endif
 #if VET_VGD_SWEEP_SLAB || VET_VGD_SHELL_PREFETCH != 1
@@ -664,8 +669,36 @@
 #endif
           return iv;
         };
+#if VET_VGD_BODY_JLX
+        // ray_jiang_lean: a ring's value is its mu cell's mean.  In the first outward
+        // shell over the inner face the face's limb (mu_c = sqrt(1 - r_f^2/r^2)) cuts one
+        // ring's cell: the lit part (mu > mu_c, from the face) and the turned part, each
+        // by its share of |mu| dmu (r^2 F kept) and each read along its own line at the
+        // part's |mu|-weighted centre mu (ScJaConeSplit, ray_local's 33fd97e95), not the
+        // node's side alone (a staircase in J of up to a ring's weight)
+        ScJaCone cs2{false, 1.0, 0.0, 0.0};
+        if (jx_.lb && !inw && l == lcb && (x1f_(m) & 1)) {   // (ray_jiang_lean_limb)
+          const int rr = jx_.rg(d);
+          if (rr <= 7) {cs2 = ScJaConeSplit(jx_.eg[rr + 1], jx_.eg[rr], cx1f(m,i)/cx1v(m,i));}
+        }
+        Real v = 0.0;
+        const int np2 = cs2.on ? 2 : 1;
+#pragma unroll 1
+        for (int t2 = 0; t2 < np2; ++t2) {
+          if (cs2.on) {   // (this part's mu on the node's azimuth)
+            mr = (t2 == 0) ? cs2.ml : cs2.mt;
+            Real mt2, mp2;
+            ScJaAtMu(mr, dir_(d,1), dir_(d,2), mt2, mp2);
+            ScLocCart(mr, mt2, mp2, st, ct, sp, cp, nx, ny, nz);
+          }
+          const Real vt = solve(cs_, vi_);
+          if (dfd) {return true;}
+          v += cs2.on ? ((t2 == 0) ? cs2.fl : (1.0 - cs2.fl))*vt : vt;
+        }
+#else
         const Real v = solve(cs_, vi_);
         if (dfd) {return true;}
+#endif
         vi_(m,d,k,j,i) = v;
 #if VET_VGD_SWEEP_SLAB
         for (int q = 0; q < 3; ++q) {
