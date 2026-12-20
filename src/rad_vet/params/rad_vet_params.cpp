@@ -54,7 +54,7 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/hrflux_rays_td_init", nullptr}, {"rad_vet/rays_td_init", nullptr},
     {"rad_vet/dbg_inf", nullptr},
     {"rad_vet/dbg_reject*", nullptr}, {"rad_vet/dbg_cone_state", nullptr},
-    {"rad_vet/dbg_rst_sums", nullptr},
+    {"rad_vet/dbg_rst_sums", nullptr}, {"rad_vet/dbg_poison", nullptr},
     {"rad_vet/dbg_gas_*", nullptr}, {"rad_vet/lz_ledger*", nullptr},
     {"rad_vet/transport", "=implicit"}, {"rad_vet/closure", "=sc"},
     {"rad_vet/rst_version", "=1"}, {"rad_vet/lz_return", "=none"},
