@@ -37,7 +37,7 @@
 #endif
         ScJlxBlend bl;
         Real ch0b = 0.0, s0b = 0.0;
-        Real bxd = 0.0;   // (ray_book_lite: x1 crossing less upwind centre, as sp's)
+        Real bxd = 0.0, bxf = -1.0, bxv = 0.0, bxu = 0.0;   // (ray_book_lite, as sp's)
         const int np2 = cs2.on ? 2 : 1;
 #pragma unroll 1
         for (int t2 = 0; t2 < np2; ++t2) {
@@ -316,7 +316,11 @@
                              idd, blx_ ? &fcx : nullptr, sok ? wkr : 0, d0);
             // (ray_book_lite: the own column's upwind centre, the value the r face sums
             // read, sp's sc_sph_sweep_body.inc)
-            if (blx_ && typ == 1 && fcx > -1.0e300) {bxd = ScPos(fcx) - ivd(k, j);}
+            if (blx_ && typ == 1 && fcx > -1.0e300) {
+              bxf = ScPos(fcx);
+              bxv = iv;
+              bxu = ivd(k, j);
+            }
 #else
             iv = ScSegFinish(acc, rdo, rdi, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0,
                              s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
@@ -326,6 +330,7 @@
         }
 #if VET_VGDCS_JLX
         if (!cs2.on) {iv = tdk_.Step(iv, ch0, ds, s0, m, d, k, j, i);}   // (ScTdK)
+        if (bxf >= 0.0) {bxd = ((bxv > 0.0) ? bxf*(iv/bxv) : 0.0) - bxu;}
         bl.Add(cs2, t2, iv, ds);
         ch0b = ch0;
         s0b = s0;

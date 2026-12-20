@@ -1403,6 +1403,7 @@ void RadiationVet::BookX1Zero() {
     RV_REALLOC(vgd_bxr, 2*nmb, n, indcs.nx3, indcs.nx2);
   }
   Kokkos::deep_copy(DevExeSpace(), cln_fadd, 0.0);
+  Kokkos::deep_copy(DevExeSpace(), vgd_bxr, 0.0);   // (BookX1Shell zeroes what it read)
   SolveArgs x = MakeArgs();
   ScSlabArgs(x);
   const SolveArgs *px = DevArgs(x, 6);
@@ -1474,6 +1475,7 @@ void RadiationVet::BookX1Shell(const int i, const int l, const int lv, const boo
       if (ScInward(dir_(d,0)) != inw) {continue;}
       const Real dl = rg_(ib*nmb + m,d,k-ks,j-js);
       if (dl == 0.0) {continue;}
+      rg_(ib*nmb + m,d,k-ks,j-js) = 0.0;   // (a ray not swept in the slot's next shell: 0)
       Real nv[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
       if (lcs) {ScLocToCart(dir_(d,0), dir_(d,1), dir_(d,2), ec, nv);}
       const Real wf = dir_(d,3)*(nv[0]*a0 + nv[1]*a1 + nv[2]*a2)*dl;

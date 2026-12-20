@@ -73,7 +73,7 @@
 #if !VET_VGD_SWEEP_SLAB
         // ray_book_lite (sp, cs): this ray's light where its segment crosses the x1
         // face, less the upwind centre's light that the r face sums read (0: none)
-        Real bxd = 0.0;
+        Real bxd = 0.0, bxf = -1.0, bxv = 0.0, bxu = 0.0;
 #endif
 #if VET_VGD_SWEEP_SLAB
         // the gd consistency tilt's sums: the ray's x1 face-sum scalars (entry, crossing,
@@ -727,7 +727,9 @@
               // with the light the walk carries there; rd: the own column's upwind
               // centre, the value the r face sums read)
               if (VET_VGD_BODY_JLX && blx_ && typ == 1 && !clp && fcx > -1.0e300) {
-                bxd = ScPos(fcx) - rd(k, j, iu);
+                bxf = ScPos(fcx);
+                bxv = iv;
+                bxu = rd(k, j, iu);
               }
 #endif
             }
@@ -747,6 +749,12 @@
           }
 #endif
           iv = tdk_.Step(iv, ch0, dst, s0, m, d, k, j, i);
+#if !VET_VGD_SWEEP_SLAB
+          // (ray_book_lite: the face's light under the time-dependent step as the
+          // reader's, its ratio stored / steady: the steady crossing at a steady state,
+          // the memory I^n where the build keeps it (q < 0))
+          if (bxf >= 0.0) {bxd = ((bxv > 0.0) ? bxf*(iv/bxv) : 0.0) - bxu;}
+#endif
 #if VET_VGD_SWEEP_SLAB
           // exit through an x1 boundary face (not periodic): the half cell at chi_0, S_0
           // (and from a fine side above a 1:2 x1 interface, ScX1Layer)
