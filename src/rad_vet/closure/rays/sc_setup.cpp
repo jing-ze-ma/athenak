@@ -377,8 +377,10 @@ void RadiationVet::ScInit() {
              "the full sphere (polar x2 faces, 2 pi in phi);";
     }
     if (vgd_csg) {
-      // (a layered row's 2:1 hand-over: sp's only; _wrap: sp's periodic theta wedge)
-      if (pm->layered) {bad += " no layer_f on the cubed sphere;";}
+      // (a layered row's 2:1 hand-over: ScX1Hand through ScX1Layer, as sp: a finer row's
+      // x1 ghost cell takes its coarse cell's light, a coarser one the mean of its 2 x 2
+      // children, index by index in each cell's own panel frame; _wrap: sp's periodic
+      // theta wedge)
       if (vgd_jlx_mu & 8192) {vgd_jlx_mu &= ~(256 | 8192);}   // (the default: off here)
       if (vgd_jlx_mu & 256) {bad += " no ray_jiang_lean_wrap on the cubed sphere;";}
     }
