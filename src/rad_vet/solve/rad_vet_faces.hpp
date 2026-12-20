@@ -1255,7 +1255,9 @@ Real FaceStress(const SA &x, const int e, const int dir, const int m,
   if (!x.multi_d || IsBoundaryFace(x, dir, m, k, j, i)) return div;
   // (lateral sums Y over V_f; sph phi faces keep the torque form)
   if (x.ys && !(x.sph && dir == 2)) {
-    const Real vf = x.sph ? 0.5*(x.vol(m,k,j,i) + x.vol(m,kl,jl,il)) : 1.0;
+    // (the lateral sums' A over V_f on every curvilinear mesh, a stretched x1 too, as
+    // CsLateralStress weights them; uniform Cartesian 1/dx, V = 1)
+    const Real vf = (x.sph || x.str1) ? 0.5*(x.vol(m,k,j,i) + x.vol(m,kl,jl,il)) : 1.0;
     return div + (CsLat(x, dir, m, k, j, i, kl, jl, il) +
                   CsLat(x, dir, m, k, j, i, k, j, i))/vf;
   }
