@@ -692,8 +692,23 @@ void RadiationVet::ScInit() {
                                  : 2.0*std::sqrt(std::max(r*r - rlo*rlo, 0.0));
           const double rup = up ? x1v_h(m,l+1) : r, rd = r - hs*rup;
           const double aout = !up ? 0.0 : slb ? (rup - r) : std::sqrt(rup*rup - rd*rd);
+          // (a wedge's foot can lie beyond its theta walls, where the rows are narrower in
+          // phi: a chord's angular reach psi = a/rlo moves the longitude by up to
+          // asin(sin psi / sin tp), tp the wedge's distance to the nearer pole, and by up
+          // to pi where psi >= tp (over the pole).  Taken where it exceeds the reach
+          // above by more than its 2 + vgd_xr cells' margin: geo_wall_sp at N = 24, 32,
+          // 48 near the inner wall; the production decks' bands are unchanged)
+          const bool wpl = !slb && !vgd_sth && !vgd_pol && pm->three_d;
+          const double tp = std::min(t0, M_PI - t1);
           auto cells = [&](const double a) {
-            return static_cast<int>(std::ceil(slb ? a*tsl : a/(rlo*dmin))) + 2 + vgd_xr;
+            const int c0 = static_cast<int>(std::ceil(slb ? a*tsl : a/(rlo*dmin))) + 2 +
+                           vgd_xr;
+            if (!wpl || !(tp > 0.0)) {return c0;}
+            const double psi = a/rlo;
+            const double dph = (psi >= tp) ? M_PI
+                               : std::asin(std::min(1.0, std::sin(psi)/std::sin(tp)));
+            const int c1 = static_cast<int>(std::ceil(std::max(psi/dx2n(), dph/dx3n()))) + 1;
+            return std::max(c0, c1);
           };
           const int wl = cells(std::max(ain, aout));
           wneed = std::max(wneed, wl);
