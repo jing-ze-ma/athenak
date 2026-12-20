@@ -83,11 +83,11 @@ void ScMomentCheck(const std::vector<double> &d, double e[4]) {
 
 }  // namespace
 
-namespace radvet {
 // the restart file's rays' frame tag (pgen.cpp from the t2 header's bits 8, 16): -2 no
 // restart read, -1 a file without the tag, 0 global directions, 1 local (lean, ray_local)
+// (already inside namespace radvet: a nested radvet::radvet left pgen.cpp's extern
+// radvet::g_rst_frame undefined at link)
 int g_rst_frame = -2;
-}  // namespace radvet
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScInit
