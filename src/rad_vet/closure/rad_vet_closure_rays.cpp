@@ -386,6 +386,7 @@ void RadiationVet::ClosureFromSc() {
     Real nd[3][3];
     if (x.cub) CsFamily(x, m, k, j, i, nd);
     Real q[CLN_N] = {0.0}, hp[3] = {0.0}, hm[3] = {0.0};   // q in registers
+    Real hs[3] = {0.0, 0.0, 0.0};   // (cs: the set's half moments about the families)
     Real qm[9] = {0.0};   // cs: k- (CLN_KMC)
     const DirRow r = ScDirRow(vi_, m, k+ok, j+og, i);
     Real ec[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
@@ -421,6 +422,7 @@ void RadiationVet::ClosureFromSc() {
           continue;
         }
         hp[b] += ab*nu[b];
+        hs[b] += dir_(d,3)*nu[b];
         for (int c = 0; c < 3 && kp; ++c) q[kb+3*b+c] += ab*mu[c]*nu[b];
       }
       for (int c = 0; c < 3 && !x.cub && !(nu[0] > 0.0); ++c) {
@@ -432,9 +434,15 @@ void RadiationVet::ClosureFromSc() {
       // (a moving gas: the direction's own S Gamma^-4)
       q[CLN_C1] += dir_(d,3)*fabs(iv - s0*ScGam4(bv_, dop_, m, k, j, i, nx, ny, nz));
     }
+    // (cubed sphere: each cell's half ranges about its own family vector, scaled to the
+    // isotropic half moment 1/4: the set is not symmetric about a family vector (a cell's
+    // isotropic half range 0.2488 .. 0.2544, varying cell to cell), so two cells' halves
+    // across a face did not cancel for an isotropic field (geo_exact_cs uniform_w); sum w
+    // nu = 0 makes the + and - half moments equal: one factor per family)
     for (int b = 0; b < 3; ++b) {
-      q[CLN_HP+b] = hp[b];
-      q[CLN_HM+b] = hm[b];
+      const Real z = (x.cub && hs[b] > 0.0) ? 0.25/hs[b] : 1.0;
+      q[CLN_HP+b] = z*hp[b];
+      q[CLN_HM+b] = z*hm[b];
     }
     if (bok && x.sph) {
       // the books' J (CLN_JR) and one-sided face fluxes; the tensor, the cell's half
