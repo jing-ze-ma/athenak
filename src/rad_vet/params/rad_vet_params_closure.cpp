@@ -296,14 +296,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         vgd_loc_cons = pin->GetBoolean("rad_vet","ray_local_cons");
         if (vgd_loc_cons && vgd_loc_mu != 3) {bad0 += " ray_local_cons needs ray_local_mu=3;";}
       }
-      // ray_local_cons_t3 (read only when named, 2; ray_book_local only): an outward turned
-      // reader whose ring's mu cell straddles the turning mu: 0 read as turned only, 1 the lit
-      // part from the foot and the turned part, each along its own line at its centre mu,
-      // 2 the turned part along the reader's own line (the plain straddling ring's way)
-      if (pin->DoesParameterExist("rad_vet","ray_local_cons_t3")) {
-        vgd_loc_ct3 = pin->GetInteger("rad_vet","ray_local_cons_t3");
-        if (vgd_loc_ct3 < 0 || vgd_loc_ct3 > 2) {bad0 += " ray_local_cons_t3 0, 1 or 2;";}
-      }
       // ray_local_frame = local | global (cubed sphere, read only when named; local): the
       // directions in each cell's panel frame, or (a diagnostic arm) the same 126 rings
       // fixed in the global frame (no turn: today's global-direction rays with the point
@@ -324,90 +316,25 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       // pass's reads of the inward band saved by marks (ScLocRingMarks); same bits
       if (pin->DoesParameterExist("rad_vet","ray_local_ring")) {
         vgd_loc_ring = pin->GetBoolean("rad_vet","ray_local_ring");
-        if (vgd_loc_ring && vgd_loc_cons && vgd_loc_ct3 == 1) {
-          // (the marks follow the reader's own lines: t3 1's turned part is off them)
-          bad0 += " ray_local_ring with ray_local_cons_t3 0 or 2;";
-        }
       }
       // ray_book_local (read only when named, false; with rad_vet/ray_book): the books in
-      // the local frame (rays/sc_book_loc.inc); ray_book_local_way (true): a share's way
-      // from its corner cell to the foot's booked (false: taken at the foot's cell);
-      // ray_book_local_lb (4): CUDA/HIP blocks of 256 per SM, 2, 4 or 0 (none)
+      // the local frame (rays/sc_book_loc.inc): each shell's walks recorded once per set
+      // and cut, the readers as a feet kernel and a walk kernel
       if (pin->DoesParameterExist("rad_vet","ray_book_local")) {
         vgd_bkloc = pin->GetBoolean("rad_vet","ray_book_local");
       }
-      // ray_book_local_cshare (false): the plain rays' foot corners made once per (row,
-      // direction, phi column) and shared by the two readers whose stencils hold them
-      // ray_book_local_fuse (false): a shell's readers give their light in their own
-      // launch (Give after Read in each thread; it books the reader's own shell only)
-      if (pin->DoesParameterExist("rad_vet","ray_book_local_fuse")) {
-        vgd_bkfu = pin->GetBoolean("rad_vet","ray_book_local_fuse");
-      }
-      // ray_book_local_jown (true with ray_book_local unless named, BookLocalDefaults): the books' J by labels from the pieces in each line's
-      // reader's own shell (and the coverage the same): the pieces below the reader carry
-      // the reader's ring light, remapped for the reader's radius
+      // ray_book_local_jown (true with ray_book_local unless named, BookLocalDefaults): the
+      // books' J by labels from the pieces in each line's reader's own shell (and the
+      // coverage the same): the pieces below the reader carry the reader's ring light,
+      // remapped for the reader's radius
       if (pin->DoesParameterExist("rad_vet","ray_book_local_jown")) {
         vgd_bkjo = pin->GetBoolean("rad_vet","ray_book_local_jown");
       }
-      // (ray_book_local_blend: removed, rejected on accuracy; its off code cost 1.8 %)
-      if (pin->DoesParameterExist("rad_vet","ray_book_local_blend")) {
-        bad0 += " ray_book_local_blend was removed;";
-      }
-      if (pin->DoesParameterExist("rad_vet","ray_book_local_cshare")) {
-        vgd_bkcs = pin->GetBoolean("rad_vet","ray_book_local_cshare");
-      }
-      if (pin->DoesParameterExist("rad_vet","ray_book_local_way")) {
-        vgd_bkway = pin->GetBoolean("rad_vet","ray_book_local_way");
-      }
-      if (pin->DoesParameterExist("rad_vet","ray_book_local_lb")) {
-        vgd_bklb = pin->GetInteger("rad_vet","ray_book_local_lb");
-        if (vgd_bklb != 0 && vgd_bklb != 2 && vgd_bklb != 4) {
-          bad0 += " ray_book_local_lb 0, 2 or 4;";
-        }
-      }
-      // ray_book_local_lbw (read only when named; ray_book_local_lb): the split's walk
-      // kernel's own launch bound (the feet kernel keeps ray_book_local_lb)
-      vgd_bklbw = vgd_bklb;
-      if (pin->DoesParameterExist("rad_vet","ray_book_local_lbw")) {
-        vgd_bklbw = pin->GetInteger("rad_vet","ray_book_local_lbw");
-        if (vgd_bklbw != 0 && vgd_bklbw != 2 && vgd_bklbw != 4) {
-          bad0 += " ray_book_local_lbw 0, 2 or 4;";
-        }
-      }
-      // ray_book_local_lbc (read only when named, 0: none): the cshare pre-pass's launch
-      // bound, 0, 2 or 4
-      if (pin->DoesParameterExist("rad_vet","ray_book_local_lbc")) {
-        vgd_bklbc = pin->GetInteger("rad_vet","ray_book_local_lbc");
-        if (vgd_bklbc != 0 && vgd_bklbc != 2 && vgd_bklbc != 4) {
-          bad0 += " ray_book_local_lbc 0, 2 or 4;";
-        }
-      }
-      // ray_book_local_kf (read only when named, false): the books' and their gas's band
-      // cells numbered phi fastest (jj c3 + kk; ScBkIx), same bits
-      if (pin->DoesParameterExist("rad_vet","ray_book_local_kf")) {
-        vgd_bkkf = pin->GetBoolean("rad_vet","ray_book_local_kf");
-        if (vgd_bkkf && !vgd_bkloc) {bad0 += " ray_book_local_kf with ray_book_local;";}
-      }
-      // (ray_book_local_table: on with ray_book_local unless named false; the walker's
-      // own roots gave other bits on other layouts on the GPU, band_past_block 2.9e-12)
-      vgd_bktab = vgd_bkloc;
-      if (pin->DoesParameterExist("rad_vet","ray_book_local_table")) {
-        vgd_bktab = pin->GetBoolean("rad_vet","ray_book_local_table");
-      }
-      // ray_book_local_tlab (true with ray_book_local unless named; with ray_book_local_table): each
-      // piece's direction label recorded in the walk table (ScBkLLab once per table, not
-      // per walk; the same labels, the same bits)
+      // ray_book_local_tlab (true with ray_book_local unless named): each piece's direction
+      // label recorded in the walk table (ScBkLLab once per table, not per walk; the same
+      // labels, the same bits)
       if (pin->DoesParameterExist("rad_vet","ray_book_local_tlab")) {
         vgd_bktlab = pin->GetBoolean("rad_vet","ray_book_local_tlab");
-        if (vgd_bktlab && !vgd_bktab) {bad0 += " ray_book_local_tlab with ray_book_local_table;";}
-      }
-      if (pin->DoesParameterExist("rad_vet","ray_book_local_split")) {
-        vgd_bksplit = pin->GetBoolean("rad_vet","ray_book_local_split");
-        if (vgd_bksplit && !vgd_bktab) {bad0 += " ray_book_local_split with ray_book_local_table;";}
-        if (vgd_bksplit && vgd_bkfu) {bad0 += " no ray_book_local_fuse with ray_book_local_split;";}
-      }
-      if (pin->DoesParameterExist("rad_vet","ray_book_local_diag")) {
-        vgd_bkdiag = pin->GetBoolean("rad_vet","ray_book_local_diag");
       }
       const auto *pm = ppack->pmesh;
       if (vgd_bkloc && pm->use_cubed_sphere) {bad0 += " ray_book_local not on the cubed sphere yet;";}

@@ -48,10 +48,10 @@ struct ScBkLCells {
 //! S at the centre and at the low and high face; Doppler along the line's Cartesian n
 struct ScBkLGas {
   DvceArray2D<Real> g;
-  bool fm = false, dop = false;
+  bool dop = false;
   Real n0 = 0.0, n1 = 0.0, n2 = 0.0;
   KOKKOS_INLINE_FUNCTION Real G(const int q, const int f) const {
-    return fm ? g(f,q) : g(q,f);
+    return g(q,f);
   }
   KOKKOS_INLINE_FUNCTION
   void operator()(const int q, Real &chi, Real &s, Real &sl, Real &sh) const {

@@ -188,11 +188,9 @@ struct ScLocSolve {
   ScOvRd rd;
   // ray_local_cons: the psi read conservative (RingC); with ray_book_local, a turned reader
   // whose ring's mu cell straddles the turning mu also takes its lit part from the foot
-  // (ScBkLocR, ray_local_cons_t3: 0 none, 1 both parts at their centres, 2 the turned part
-  // along the reader's own line).  CS: the key's own kernel instantiations (ScLocSolveCs,
+  // (ScBkLocR; the turned part along the reader's own line).  CS: the key's own kernel instantiations (ScLocSolveCs,
   // ScBkCs), so that the key's off kernels are the code before it
   bool cons = false;
-  int ct3 = 2;
   int mf = 0;   // (ray_local_mu: the rings' weights mwt, m1 (i, ring, foot ring), c)
   int mni = 0;  // (the tables' rows: x1 level lv's shell i at mni lv + i, ScLocMuTable)
   DvceArray3D<Real> mwt, mw1;
@@ -1180,7 +1178,6 @@ void RadiationVet::ScLocShell(const bool inw, const int i, const int l, void *so
   s.rd = ScOvReader();
   s.mf = vgd_loc_mu;
   s.cons = vgd_loc_cons;
-  s.ct3 = vgd_loc_ct3;
   if (s.mf > 0) {
     ScLocMuTable();
     for (int q = 0; q < ScLocGrid::kR; ++q) {s.mc[q] = vgd_loc_c[q];}
@@ -1287,7 +1284,6 @@ void RadiationVet::ScCsSweepLoc() {
   s.tdk = ScTd();
   s.mf = vgd_loc_mu;
   s.cons = vgd_loc_cons;
-  s.ct3 = vgd_loc_ct3;
   s.tab = false;
   if (s.mf > 0) {   // (sp's tables: per shell and ring, radii only)
     ScLocMuTable();

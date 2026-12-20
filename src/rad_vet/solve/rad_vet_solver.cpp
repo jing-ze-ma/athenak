@@ -259,10 +259,7 @@ void RadiationVet::FaceBracket() {
       CLEAN_HIPX(const SolveArgs &x = *px;)   // in device memory: no per-thread copy
       // ray_book: the faces' own one-sided fluxes over the cells' J (J = 0: the fill's
       // half ranges), above 1 too where light clips a cell
-      // (ray_book_hybrid: a face below the switch shell, or the switch face itself, is
-      // today's: the books hold no light there and the cells' centre half ranges alone
-      // miss the rays' face flux)
-      if (x.bok && ((dir == 0) ? i - 1 : i) >= x.bkib) {
+      if (x.bok) {
         const int f0 = FiSlot(false);
         if (x.cs(m,CLN_J,k-dk,j-dj,i-di) > 0.0) {
           x.fc[dir](m,CLF_HP,k,j,i) = fmax(x.cs(m,f0+2*dir+1,k-dk,j-dj,i-di), 0.0);

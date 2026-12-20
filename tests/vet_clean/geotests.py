@@ -621,10 +621,12 @@ def bits(c, g):
 
 
 def book(c, g='sp'):
-    """ray_book on spherical polar: bits (blocks along x2, x3, smaller than the band, a
-    restart) and 1 against 4 ranks, all with the key on"""
-    c.keys = dict(c.keys, **{'rad_vet/ray_book': 'true', 'rad_vet/ray_book_rest': 'true',
-                             'rad_vet/ray_slope': 'true'})
+    """ray_book on spherical polar (with ray_local and ray_book_local, its candidate set's
+    defaults): bits (blocks along x2, x3, smaller than the band, a restart) and 1 against
+    4 ranks"""
+    c.keys = dict(c.keys, **{'rad_vet/ray_book': 'true', 'rad_vet/ray_slope': 'true',
+                             'rad_vet/ray_local': 'true', 'rad_vet/ray_local_mu': 3,
+                             'rad_vet/ray_book_local': 'true'})
     return dict(bits(c, g), **ranks(c, g))
 
 

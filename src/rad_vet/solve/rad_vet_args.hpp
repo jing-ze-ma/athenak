@@ -406,8 +406,6 @@ struct SolveArgs {
   bool bkr = false;            // ray_book_rest: at most 1, the rest a known flux
   bool bksw = false;           // ray_book_srcw: the books' source at the faces' w
   bool bkff = false;           // ray_book_face_f: a thin cell's x1 F from its x1 faces
-  bool bks = false;            // ray_book_face_stress: k+- of a face by its books (FaceHalfK)
-  int bkib = 0;                // ray_book_hybrid: the switch shell, books at and above it
   Real ftd;                    // face_thick_depth (RayFaceDepth; 0: off)
   bool fsl = true;             //   with its flux of E* (FaceSource)
   bool rfl = true;             // a reflecting wall on some side of the mesh

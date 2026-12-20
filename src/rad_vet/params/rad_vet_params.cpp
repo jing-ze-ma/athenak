@@ -159,7 +159,20 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/ray_local_layout", ""}, {"rad_vet/ray_local_lb", ""},
     {"rad_vet/ray_local_ringwin", ""}, {"rad_vet/ray_local_turned", ""},
     {"rad_vet/ray_local_turned_list", ""}, {"rad_vet/ray_local_order", "=2"},
-    {"rad_vet/ray_local_map", "=k"} };
+    {"rad_vet/ray_local_map", "=k"}, {"rad_vet/ray_local_cons_t3", "=2"},
+    {"rad_vet/ray_book_rest", "=true"}, {"rad_vet/ray_book_srcw", "=true"},
+    {"rad_vet/ray_book_vd", "=2"}, {"rad_vet/ray_book_jc", "=2"},
+    {"rad_vet/ray_book_wall", ""}, {"rad_vet/ray_book_wall_scale", ""},
+    {"rad_vet/ray_book_face_stress", ""}, {"rad_vet/ray_book_exact", ""},
+    {"rad_vet/ray_book_foot", ""}, {"rad_vet/ray_book_foot_source", ""},
+    {"rad_vet/ray_book_net", ""}, {"rad_vet/ray_book_hybrid", ""},
+    {"rad_vet/ray_book_order", ""}, {"rad_vet/ray_book_geo", ""},
+    {"rad_vet/ray_book_local_table", "=true"}, {"rad_vet/ray_book_local_split", "=true"},
+    {"rad_vet/ray_book_local_way", "=true"}, {"rad_vet/ray_book_local_lb", "=4"},
+    {"rad_vet/ray_book_local_cshare", ""}, {"rad_vet/ray_book_local_diag", ""},
+    {"rad_vet/ray_book_local_fuse", ""}, {"rad_vet/ray_book_local_kf", ""},
+    {"rad_vet/ray_book_local_lbc", ""}, {"rad_vet/ray_book_local_lbw", ""},
+    {"rad_vet/ray_book_local_vfcache", ""}, {"rad_vet/ray_book_local_blend", ""} };
   // the old defaults of removed keys a restart file records whose default was not one
   // value (GetOrAdd* by the mesh): what a restart file of the last codes that read them
   // (prod2r3, prod2r7) holds unless its deck named another value
@@ -205,13 +218,12 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::BookLocalDefaults(ParameterInput *pin)
-//! \brief ray_book_local's candidate set (USER 12-19): with rad_vet/ray_local and
-//! rad_vet/ray_book_local named true, ray_book_local_jown, ray_book_face_f, ray_local_cons
-//! (ray_local_cons_t3 stays 2), ray_book_local_tlab and ray_local_ring are true unless
-//! named.  Each is added to the deck (GetOrAdd: the parameter dump and a restart file name
-//! it) where it is legal, else false: cons needs ray_local_mu = 3, tlab the table (named
-//! false: none), ring no ray_local_cons_t3 = 1 under cons.  One line with the effective
-//! values.  Without ray_book_local nothing is read or added
+//! \brief ray_book_local's candidate set: with rad_vet/ray_local and rad_vet/ray_book_local
+//! named true, ray_book_local_jown, ray_book_face_f, ray_local_cons, ray_book_local_tlab
+//! and ray_local_ring are true unless named.  Each is added to the deck (GetOrAdd: the
+//! parameter dump and a restart file name it) where it is legal, else false (cons needs
+//! ray_local_mu = 3).  One line with the effective values.  Without ray_book_local nothing
+//! is read or added
 
 void RadiationVet::BookLocalDefaults(ParameterInput *pin) {
   auto on = [&](const char *k) {
@@ -220,7 +232,6 @@ void RadiationVet::BookLocalDefaults(ParameterInput *pin) {
   if (!on("ray_local") || !on("ray_book_local")) return;
   auto named = [&](const char *k) {return pin->DoesParameterExist("rad_vet",k);};
   const int mu = named("ray_local_mu") ? pin->GetInteger("rad_vet","ray_local_mu") : 0;
-  const bool tab = !named("ray_book_local_table") || on("ray_book_local_table");
   auto def = [&](const char *k, const bool legal) {
     return named(k) ? pin->GetBoolean("rad_vet",k)
                     : (legal && pin->GetOrAddBoolean("rad_vet",k,true));
@@ -228,17 +239,13 @@ void RadiationVet::BookLocalDefaults(ParameterInput *pin) {
   const bool jo = def("ray_book_local_jown", true);
   const bool ff = def("ray_book_face_f", true);
   const bool cs = def("ray_local_cons", mu == 3);
-  const bool ct1 = named("ray_local_cons_t3") &&
-                   pin->GetInteger("rad_vet","ray_local_cons_t3") == 1;
-  const bool tl = def("ray_book_local_tlab", tab);
-  const bool rg = def("ray_local_ring", !(cs && ct1));
+  const bool tl = def("ray_book_local_tlab", true);
+  const bool rg = def("ray_local_ring", true);
   auto b = [](const bool v) {return std::string(v ? "true" : "false");};
   recipe::Log("<rad_vet>/ray_book_local candidate set (default true with ray_book_local "
               "unless named): ray_book_local_jown = " + b(jo) + ", ray_book_face_f = " +
-              b(ff) + ", ray_local_cons = " + b(cs) + " (t3 " +
-              std::to_string(named("ray_local_cons_t3") ?
-                             pin->GetInteger("rad_vet","ray_local_cons_t3") : 2) +
-              "), ray_book_local_tlab = " + b(tl) + ", ray_local_ring = " + b(rg));
+              b(ff) + ", ray_local_cons = " + b(cs) + ", ray_book_local_tlab = " + b(tl) +
+              ", ray_local_ring = " + b(rg));
 }
 
 //----------------------------------------------------------------------------------------
@@ -414,116 +421,18 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     if (named("face_in")) cln_fin = pin->GetBoolean("rad_vet","face_in");
     // ray_book (read only when named, false = off): the rays' light booked in the cells
     // and through the faces it crosses, J from the standing light, h+- = the one-sided
-    // face fluxes over J, not capped: E = J (rays/sc_book.cpp, sc_book_sph.cpp;
-    // docs/vet_clean/RAY_BOOK.md)
-    if (named("ray_book_rest")) cln_bkr = pin->GetBoolean("rad_vet","ray_book_rest");
-    // ray_book_srcw (read only when named, false): the books' source (BKS_S) in the E row
-    // at the weight w its faces give the books' half ranges (rad_vet_rows.hpp BookSource)
-    if (named("ray_book_srcw")) cln_bksw = pin->GetBoolean("rad_vet","ray_book_srcw");
+    // face fluxes over J, above 1 a known flux (the rest), the books' source (BKS_S) in
+    // the E row at the weight w its faces give the books' half ranges (rad_vet_rows.hpp
+    // BookSource): E = J (rays/sc_book.cpp; spherical polar with ray_book_local,
+    // rays/sc_book_loc.inc; docs/vet_clean/RAY_BOOK.md)
     if (named("ray_book")) cln_book = pin->GetBoolean("rad_vet","ray_book");
     // ray_book_face_f (read only when named, false; true with ray_book_local unless
-    // named, BookLocalDefaults; also acts under ray_jiang without the books): with ray_book on sp, a thin cell's
-    // x1 F (its thin share's target, HrCellFlux) is the area mean of its two x1 faces'
-    // energy fluxes (the E row's), not c E times the centre rays' flux factor: the cell's
-    // mean F, not that at its centre (the first shell over a bright inner face: the centre
-    // flux factor 2.8 % above the cell's <H>/<J>, geo_exact_sp F_vac)
+    // named, BookLocalDefaults): with ray_book on sp, a thin cell's x1 F (its thin share's
+    // target, HrCellFlux) is the area mean of its two x1 faces' energy fluxes (the E
+    // row's), not c E times the centre rays' flux factor: the cell's mean F, not that at
+    // its centre (the first shell over a bright inner face: the centre flux factor 2.8 %
+    // above the cell's <H>/<J>, geo_exact_sp F_vac)
     if (named("ray_book_face_f")) cln_bkff = pin->GetBoolean("rad_vet","ray_book_face_f");
-    // ray_book_vd (read only when named, 2): the cells' J over each direction's own
-    // coverage by the stems in the mesh's end shells (1), in every shell (2), or one
-    // volume factor a cell (0: E = J exact everywhere, J biased where the stems of some
-    // directions end short, as at an end that shines)
-    if (named("ray_book_vd")) cln_bkvd = pin->GetInteger("rad_vet","ray_book_vd");
-    if (named("ray_book_local_vfcache")) {
-      cln_bkvfc = std::max(pin->GetInteger("rad_vet","ray_book_local_vfcache"), 0);
-    }
-    // ray_book_wall (read only when named, 0): at walls that turn the directions, the
-    // ledger's factor on what the wall's readers take, from the light of each sweep (0:
-    // conserves, a uniform field moves by ~0.5 % at the walls), or (1, a TRIAL that does
-    // not converge yet) the shares balanced once per pass on the geometry (Sinkhorn: each
-    // reader's sum 1, each donor's ray taken whole); near-tangent inward rays are taken
-    // across both passes, so one pass's balance has no solution (docs RAY_BOOK.md)
-    // ray_book_jc (read only when named, 2): the books' track lengths cover a cell
-    // unevenly direction by direction (coverage v_d, their weighted mean the volume
-    // factor vf), so their J is biased where the light depends on the direction (2-10 %
-    // in thin light, geo_exact_sp).  2: J minus the books' own error on the centre's
-    // light, sum_d w_d I_d (v_d/vf - 1) (0 for light alike in all directions: E = J = S
-    // stays); 1: a blend with the centre's J by 1 - exp(-tau) across x1; 0: the books'
-    if (named("ray_book_jc")) cln_bkjc = pin->GetInteger("rad_vet","ray_book_jc");
-    if (named("ray_book_wall")) cln_bkwall = pin->GetInteger("rad_vet","ray_book_wall");
-    // ray_book_hybrid (read only when named, 0 = off): the books only in the outer shells,
-    // from the lowest shell above which every shell has a column thinner than this across
-    // r (chi dr < tau, its minimum over the shell's cells), today's sweep below; the
-    // boundary shell's donors still walk their stems (Give), so the switch reads the same
-    // stems' light (sc_book_sph.cpp ScBkSwitch)
-    if (named("ray_book_hybrid")) cln_bkhy = pin->GetReal("rad_vet","ray_book_hybrid");
-    // ray_book_order (read only when named, 0 = off): the order in which the book kernels
-    // (ScBkGive, ScBkRead, ScBkFirst) take a pass's rays: groups of this many directions
-    // across neighbouring cells (1: a warp's rays are one direction in 32 cells), so that
-    // a warp's stems walk alike; -1: by each ray's work (its stem's cells, its overlap
-    // entries, turned), per kind of shell (ScBkOrder); the same sums (integer books)
-    if (named("ray_book_order")) cln_bkord = pin->GetInteger("rad_vet","ray_book_order");
-    // ray_book_geo (read only when named, 0 = off; the same sums): bit 1 ScBkRead's donors
-    // as one 32-byte record (light, slopes, global cell, moves) written by ScBkFoot; bit 2
-    // the ends' coverage (ray_book_vd) direction-major; bit 4 no stem table (ScBkGive and
-    // ScBkFoot walk the stems of geo(), as ScBkRead; round-off: the shell's own radii);
-    // bit 8 the shells' gas field-major (a warp of one direction reads one line a field)
-    if (named("ray_book_geo")) cln_bkgeo = pin->GetInteger("rad_vet","ray_book_geo");
-    // ray_book_face_stress (read only when named, false = off; spherical polar): the
-    // momentum flux of a face's one-sided light from its books, the cell's half-range
-    // stress k+- (the centre's light) times the face's booked flux over the centre's
-    // half range, as its energy flux (FaceBracket); no ray face sums (RayFaceSums, the
-    // fs kernel) and no FaceRayK (face_force = rays reads those sums)
-    if (named("ray_book_face_stress")) {
-      cln_bkfs = pin->GetBoolean("rad_vet","ray_book_face_stress");
-    }
-    // ray_book_foot (read only when named, false = off): a reader's light is the formal
-    // solution along its own line from the upwind shell's centre sphere (the donors'
-    // centre light there, as the sweep without books) through the upwind shell's cells to
-    // the face, then its own stem; the donors' stems (Give) are not walked.  An opaque
-    // cell on that line gives I = S whatever the donors' light (the area shares of the
-    // donors' stem ends mixed thin neighbours' light into it: a tau-20 clump read 10-30 %
-    // dark in its radial directions, docs RAY_BOOK.md section 7)
-    if (named("ray_book_foot")) cln_bkfoot = pin->GetBoolean("rad_vet","ray_book_foot");
-    // ray_book_exact (read only when named, false = off; with ray_book_foot): a reader's
-    // line crosses the cells' sides where the straight line itself does (the theta cones
-    // and phi half planes, ScBkCrossings), not on the staircase of its shift taken
-    // linearly; its foot's and its face's cells are those the line reaches
-    if (named("ray_book_exact")) cln_bkex = pin->GetBoolean("rad_vet","ray_book_exact");
-    // ray_book_foot_source (read only when named, false = off; with ray_book_foot): the
-    // donors' shares are taken at the reader's foot's cell (the remap's source BKS_S there:
-    // what the readers take at their feet less what the cell's rays give, zero in sum),
-    // with no way from each donor's cell to the foot on the face, so only the reader's
-    // line books the sides it crosses (no side booked both ways by a share and its line)
-    if (named("ray_book_foot_source")) {
-      cln_bkfsrc = pin->GetBoolean("rad_vet","ray_book_foot_source");
-    }
-    if (cln_bkfsrc && !cln_bkfoot) {
-      std::cout << "### FATAL ERROR: rad_vet/ray_book_foot_source needs ray_book_foot"
-                << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
-    // ray_book_net (read only when named, false = off; with ray_book_exact): a share's way
-    // on the face from its donor's cell to the foot and the reader's line from the foot
-    // cross some sides both ways; each such side books the net light once, out of the
-    // cell it leaves (the sides' net fluxes, and so the cells' balances, unchanged)
-    // ray_book_wall_scale (read only when named, true = today): ScBkWall's per-cell factor
-    // on the outward light that the next shell reads through a wall that turns the
-    // directions.  false: none; the wall map's excess or loss stays the cells' source
-    // BKS_S.  The factor scales all of a cell's directions alike, so each direction's
-    // light by the wall comes out 24-38 % off in a uniform field (w60, 126 directions);
-    // without it 0.8 %
-    if (named("ray_book_wall_scale")) {
-      cln_bkws = pin->GetBoolean("rad_vet","ray_book_wall_scale");
-    }
-    if (named("ray_book_net")) cln_bknet = pin->GetBoolean("rad_vet","ray_book_net");
-    if (cln_bknet && !cln_bkex) {
-      std::cout << "### FATAL ERROR: rad_vet/ray_book_net needs ray_book_exact" << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
-    if (cln_bkex && !cln_bkfoot) {
-      std::cout << "### FATAL ERROR: rad_vet/ray_book_exact needs ray_book_foot" << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
     cln_fin = cln_fin && !cln_book;   // (the books hold what face_in mends)
     cln_fin_ch = (cln_fin || cln_book) ? CLN_NFI + (cln_book ? CLN_NBK : 0) : 0;
     cln_bkh_ch = cln_book ? 1 : 0;

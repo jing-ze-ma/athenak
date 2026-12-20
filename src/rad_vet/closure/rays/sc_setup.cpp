@@ -305,6 +305,11 @@ void RadiationVet::ScInit() {
              pm->mesh_size.x3max - pm->mesh_size.x3min < 2.0*M_PI - 1.0e-12;
   vgd_wst = vgd_wst && sp3 &&
             pm->mesh_bcs[BoundaryFace::inner_x2] == BoundaryFlag::periodic;
+  // ray_book off a Cartesian slab: only ray_book_local's books (the global spherical books
+  // were removed)
+  if (cln_book && vgd_slab != 1 && !(vgd_loc && vgd_bkloc)) {
+    ScFatal("ray_book on a curved mesh needs ray_local and ray_book_local");
+  }
   // ray_local: local-frame directions need no wall maps at periodic seams (identity,
   // ScTables), so no wall interpolation or pairing; every band value of all directions
   // (the exact / compact lists mark today's reads only): the dense per-shell halo

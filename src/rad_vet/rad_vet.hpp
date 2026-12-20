@@ -734,41 +734,18 @@ class RadiationVet {
                                 //   4 mixed, 5 rosseland
   // ray_book: the light booked on its way (rays/sc_book.cpp); two shells' books (parity x
   // block, slot, k, j, direction), the light on the face between, the shells' gas
-  bool cln_book = false, cln_bkr = false;
+  // (with them the rest above 1 a known flux and the books' source at the faces' w)
+  bool cln_book = false;
   bool cln_bkff = false;   // ray_book_face_f (read only when named, false)
-  bool cln_bksw = false;        // ray_book_srcw (read only when named, false)
-  bool cln_bkfs = false;   // ray_book_face_stress: the faces' momentum from the books
-  int vgd_bkib = 0;      // the books' switch shell (ScBkSwitch; the cut's shell: all)
-  bool cln_bkfoot = false;   // ray_book_foot: readers walk their own line from the upwind centres
-  bool cln_bkex = false;   // ray_book_exact: the readers' lines cross the sides exactly
-  bool cln_bkws = true;   // ray_book_wall_scale: ScBkWall's factor on outward light
-  bool cln_bknet = false;  // ray_book_net: a share's way and its line book a side's net
-  bool cln_bkfsrc = false;  // ray_book_foot_source: shares taken at the foot (no rest)
-  Real cln_bkhy = 0.0;   // ray_book_hybrid: the books above the switch shell (tau), 0 off
-  int cln_bkord = 0;     // ray_book_order: 0 the lists' order, Td > 0 Td directions x cells
-  int cln_bkvd = 2;   // ray_book_vd: 0 one volume factor a cell, 1 the ends by direction, 2 all
-  int cln_bkjc = 2;   // ray_book_jc: 0 the books' J, 1 thin cells' blend, 2 control variate
-  int cln_bkwall = 0;   // ray_book_wall: 0 the ledger's factor, 1 balanced shares (trial)
-  int cln_bkgeo = 0;   // ray_book_geo (bits): 1 donor records, 2 vd cell-contiguous, 4 no stem table, 8 gas field-major
   void ScBookSweep();
-  // spherical polar: the sweep's plain shells (rays/sc_book_sph.cpp)
+  // spherical polar: ray_book_local's shells, folds and sums (rays/sc_book_sph.cpp)
   ScBkSph *vgd_bks = nullptr;
-  void ScBkBegin();
-  void ScBkOrder(const int p);
-  void ScBkPrep();
-  void ScBkSwitch();
   void ScBkShell(const int i, const int pl = -1);
-  void ScBkGive(const bool inw, const int i);
-  void ScBkFoot(const bool inw, const int i, const int iu);
-  void ScBkRead(const bool inw, const int i, const int iu);
-  void ScBkFirst(const bool inw, const int i);
-  void ScBkBalance(const std::vector<int> &rep, const std::vector<int> &kind);
   void ScBkLists();
   void ScBkFold(const int s, const int v0, const int v1, const int dep);
   void ScBkFoldPost(const int s, const int v0, const int v1, const int dep);
   void ScBkFoldEnd();
   int ScBkDepth(const int i);
-  void ScBkWall(const int i, const int iu);
   void ScBkClose(const bool inw, const int i, const bool post = false);
   void ScBkCloseEnd();
   DvceArray5D<Real> vgd_bkb;
@@ -1095,7 +1072,6 @@ class RadiationVet {
   // the weights, vgd_loc_c the cells' centres (ScLocMuTable)
   int vgd_loc_mu = 0;
   bool vgd_loc_cons = false;   // ray_local_cons
-  int vgd_loc_ct3 = 2;   // ray_local_cons_t3
   DvceArray3D<Real> vgd_loc_mt, vgd_loc_m1, vgd_loc_mtt;
   DvceArray2D<Real> vgd_loc_mfv;
   std::vector<double> vgd_loc_c = std::vector<double>(16, 0.0);
@@ -1144,23 +1120,15 @@ class RadiationVet {
   // ray_book_local (read only when named, false; with ray_local and ray_book): the books
   // in the local frame (rays/sc_book_loc.inc; the passes rays/sc_book_loc_drv.inc)
   bool vgd_bkloc = false;
-  bool vgd_bkfu = false;     // ray_book_local_fuse: the readers give in the same launch
-  bool vgd_bkcs = false;     // ray_book_local_cshare: the foot corners once per column
   // ray_book_local_jown (read only when named, false): the books' J (by labels) from each
   // line's pieces in its reader's own shell only
   bool vgd_bkjo = false;
-  DvceArray1D<Real> vgd_bkcv;   // (its values: m, j, d of the pass, column, 2)
-  bool vgd_bkway = true;     // ray_book_local_way: a share's way from its corner to the foot
-  bool vgd_bkkf = false;     // ray_book_local_kf: the books' band cells phi fastest
-  int vgd_bklb = 4;          // ray_book_local_lb: CUDA blocks per SM of 256 (0: none)
-  int vgd_bklbw = 4;         // ray_book_local_lbw: the split walk kernel's (ray_book_local_lb)
-  int vgd_bklbc = 0;         // ray_book_local_lbc: the cshare pre-pass's (0: none)
+  static constexpr int vgd_bklb = 4;   // (the book kernels: CUDA blocks of 256 per SM)
   DvceArray5D<Real> vgd_bkt5;   // (the unit pass's coverage, m, 2, k, j, i)
   Kokkos::View<int, DevMemSpace> vgd_bkwf;   // (walks that failed, this sweep)
   int vgd_bkvd0 = -1;            // (the unit pass by directions: its first)
-  // ray_book_local_table (read only when named, false): each shell's walks recorded once
-  // per set and cut (the pieces' ends and sides), read back by the readers (same bits)
-  bool vgd_bktab = false;
+  // the walk table: each shell's walks recorded once per set and cut (the pieces' ends
+  // and sides), read back by the readers' walk kernel
   // (ray_book_vd's labels' rings: mu cells' edges, offsets; ScBkLDirs, sc_book_loc.hpp)
   Kokkos::Array<Real, 17> vgd_bkme;
   Kokkos::Array<int, 17> vgd_bkoff;
@@ -1170,23 +1138,9 @@ class RadiationVet {
   std::vector<Kokkos::View<int8_t*, DevMemSpace>> vgd_bktl;   // (ray_book_local_tlab)
   bool vgd_bktlab = false;   // ray_book_local_tlab
   int64_t vgd_bktn = 0;
-  // ray_book_local_split (read only when named, false; with ray_book_local_table): the
-  // readers as a feet kernel and a walk kernel (same bits); their tables and buffer
-  bool vgd_bksplit = false;
+  // the readers as a feet kernel and a walk kernel: their tables and buffer
   std::vector<ScBkLGeoT> vgd_bkgeo;
   DvceArray1D<Real> vgd_bkfa;
-  // ray_book_local_vfcache = N (0 off): the volume factors and each direction's coverage
-  // of the last N (set, cut) pairs, restored when the cut returns to one of them
-  struct ScBkVfC {
-    Real alpha;
-    int cut;
-    DvceArray3D<Real> vf;
-    DvceArray4D<Real> vdf;
-    std::vector<int> ve;
-  };
-  std::vector<ScBkVfC> vgd_bkvfc;
-  int cln_bkvfc = 0;
-  int vgd_bkvfh = 0;   // (its hits, for the log)
   DvceArray4D<Real> vgd_bkvdf;   // (ray_book_vd: 1/(W v_d) per m, shell, band row, d)
   void ScBkLocPasses(const bool unit);
   // several MeshBlocks along x1: the books' current level (-1: one level), its blocks'
@@ -1219,12 +1173,6 @@ class RadiationVet {
   void ScBkLocGiveSet(const bool inw, const int i, const int l, const bool unit, void *g);
   void ScBkLocLoad(const int i, const bool unit);
   void ScBkLocClose(const bool inw, const int i, const bool unit, const bool post);
-  // ray_book_local_diag (read only when named, false): per shell, the remap's source BKS_S
-  // over the light given (both passes), its largest and its spread along phi
-  bool vgd_bkdiag = false;
-  DvceArray3D<Real> vgd_bkdg;   // (m, 2, cell x shell): BKS_S, given
-  Kokkos::View<Real[10], DevMemSpace> vgd_bkdv;   // (the readers' light's range, ScBkLocR)
-  void ScBkLocDiag(const int i, const bool fin);
   // the frame kind of ray_local: 0 off, 1 spherical polar (vgd_loc), 2 cubed sphere
   // (vgd_loc; each cell's (e_r, e_a, e_b), rays/sc_loc_cs.cpp), 3 Cartesian (the frame
   // is the global one: today's slab sweep with the GLL-ring set, vgd_loc stays false)
@@ -1797,7 +1745,6 @@ class RadiationVet {
   // the halo records' cut key: vgd_scut, several levels the ScCutSet cut
   int ScCutKey() const {return (vgd_nb1 > 1) ? vgd_icl : vgd_scut;}
   // ray_book: books in every shell (no ray_book_hybrid switch above the cut)
-  bool BkAll() const {return vgd_bkib <= pmy_pack->pmesh->mb_indcs.is + vgd_scut;}
   void ScHxBuild2(const int e, const int i, const int ws);
   // exact lists of many shells in a few collectives (ScHxBatch): scratch, tables, bounds
   DvceArray1D<char> vgd_hxb_tmp;

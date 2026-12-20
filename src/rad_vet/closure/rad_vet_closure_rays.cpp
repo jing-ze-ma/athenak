@@ -321,7 +321,7 @@ void RadiationVet::ClosureFromSc() {
                                  indcs.nx1 + 2*indcs.ng);
   }
   const bool bok = cln_book;
-  const int bjc = (cln_book && vgd_bks != nullptr) ? cln_bkjc : 0;
+  const int bjc = (cln_book && vgd_bks != nullptr) ? 2 : 0;
   DvceArray2D<Real> bcv;
   DvceArray3D<Real> bvf;
   DvceArray1D<int> bvk, bved;
