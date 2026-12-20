@@ -186,8 +186,8 @@
   "_about": "advect_face = hydro: convection of an opaque unstable layer, 8 cells per wave (linear theory 1.29e3 cm/s, wall share 0.17; mean 0.96e3, 0.002); layer_spin with the key",
   "max": {"v3_ratio": 2.0, "v_in": 1400.0, "x3": 1e-5, "dE_fofc": 1e-13, "dLz_fofc": 1e-13},
   "min": {"v_in": 1100.0, "wall": 0.08, "fo_fofc": 1, "order_dt": 1.9},
-  "near": {"key_fofc": [0.00124, 0.05]},
-  "_key_fofc": "a sensitivity (F_r of hydro less mean on the same rays), not an error: 0.0114 on the overlap foot (step 3); 0.0097 with B5's thin share from all faces (C6CAP3 bisect 26d9b76a5); 0.0227 with option A's extra closure sweep (d431ffd88, reverted in 2347c5273, which gives 0.0097 again); 0.00756 on c6-batch1 52029fd49 (cb4) and with the hydro default (ahd), MEASURED obs/bse (ADVHYD); 0.0226 on batch 3 (1e5388d04, cd5 obs) = option A again (SPACEORD b890295b6, stage 2 takes its own closure), as 0.0227 above (C6CAP5); 0.00124 with advect_cross_face = true (option 1, USER 12-15, FIXA epl fb2); the mean-path control (22d3cf041, advect_pressure = mean) gives 0.00125: the 0.0226 pin was stale before option 1",
+  "near": {"key_fofc": [0.00179, 0.05]},
+  "_key_fofc": "a sensitivity (F_r of hydro less mean on the same rays), not an error: 0.0114 on the overlap foot (step 3); 0.0097 with B5's thin share from all faces (C6CAP3 bisect 26d9b76a5); 0.0227 with option A's extra closure sweep (d431ffd88, reverted in 2347c5273, which gives 0.0097 again); 0.00756 on c6-batch1 52029fd49 (cb4) and with the hydro default (ahd), MEASURED obs/bse (ADVHYD); 0.0226 on batch 3 (1e5388d04, cd5 obs) = option A again (SPACEORD b890295b6, stage 2 takes its own closure), as 0.0227 above (C6CAP5); 0.00124 with advect_cross_face = true (option 1, USER 12-15, FIXA epl fb2); the mean-path control (22d3cf041, advect_pressure = mean) gives 0.00125: the 0.0226 pin was stale before option 1; 0.00179 (USER 12-20): e4eff16aa (stage-2 closure extrapolated to t^{n+1}, an intended time-order fix) plus the vet_gd_wall_flux series (+3.6 %); single and double rays give the same value; the new value is closer under dt refinement, though at the deck's dt the metric is ~10x below its converged value",
   "equal": {"maxdiff_restart": 0.0, "maxdiff_retry": 0.0, "maxdiff_fofc": 0.0, "warnings": 0}
  },
  "advect_face_cs": {
@@ -1369,12 +1369,13 @@
  },
  "advect_pulse": {
   "_about": "advecting radiation pulse (Krumholz, Klein, McKee & Bolstad 2007 ApJ 667 626; Jiang 2021 sec. 4.4): L1 of the moving pulse shifted back by v t against the pulse at rest, per dump (Galilean invariance of the comoving diffusion); near: the last dump",
+  "_L1_repin": "0.000776 -> 0.000911 (USER 12-20): the move is a15f8f821 (advect_pressure = cross default, USER-approved); cross converges at order 2.3-2.4 but is ~20 % less accurate than mean (mean 7.61e-4 at 256): a known trade-off",
   "max": {
    "L1": 0.003
   },
   "near": {
    "L1": [
-    0.0007761,
+    0.000911,
     0.05
    ]
   },
