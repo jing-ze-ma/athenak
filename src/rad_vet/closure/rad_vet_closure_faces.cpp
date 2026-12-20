@@ -1458,18 +1458,27 @@ void RadiationVet::BookX1Shell(const int i, const int l, const int lv, const boo
   auto x1f_ = vgd_x1f;
   auto fa = cln_fadd;
   const int ifa = inw ? (i + 1) : i, s0 = inw ? 4 : 0;
+  // (cubed sphere, ray_local's frames (locf 2): n_d Cartesian from the cell's panel
+  // frame, Cartesian sums, as rflux's cartC / addcC; band index = mesh + vgd_w - ks)
+  const bool lcs = (vgd_locf == 2);
+  auto cr_ = vgd_csr;
+  auto lp_ = vgd_lcp;
+  const int okb = vgd_w - ks, ojb = vgd_w - js;
   par_for("vet_book_x1s", cur ? vgd_cur : DevExeSpace(), 0, nmb - 1, ks, indcs.ke, js, indcs.je,
   KOKKOS_LAMBDA(const int m, const int k, const int j) {
     if ((x1f_(m) >> 3) != lv) {return;}
     const Real a0 = fa(m,8,k,j,ifa), a1 = fa(m,9,k,j,ifa), a2 = fa(m,10,k,j,ifa);
-    Real q[4] = {0.0, 0.0, 0.0, 0.0};
+    Real q[4] = {0.0, 0.0, 0.0, 0.0}, ec[3][3];
+    if (lcs) {ScLocCsCell(cr_, lp_, m, k + okb, j + ojb, ec);}
     for (int d = 0; d < n; ++d) {
       if (ScInward(dir_(d,0)) != inw) {continue;}
       const Real dl = rg_(ib*nmb + m,d,k-ks,j-js);
       if (dl == 0.0) {continue;}
-      const Real wf = dir_(d,3)*(dir_(d,0)*a0 + dir_(d,1)*a1 + dir_(d,2)*a2)*dl;
+      Real nv[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
+      if (lcs) {ScLocToCart(dir_(d,0), dir_(d,1), dir_(d,2), ec, nv);}
+      const Real wf = dir_(d,3)*(nv[0]*a0 + nv[1]*a1 + nv[2]*a2)*dl;
       q[0] += wf;
-      for (int c = 0; c < 3; ++c) {q[1+c] += wf*dir_(d,c);}
+      for (int c = 0; c < 3; ++c) {q[1+c] += wf*nv[c];}
     }
     for (int c = 0; c < 4; ++c) {fa(m,s0+c,k,j,i) = q[c];}
   });
