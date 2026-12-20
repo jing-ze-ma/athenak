@@ -320,6 +320,11 @@
               bxf = ScPos(fcx);
               bxv = iv;
               bxu = ivd(k, j);
+              // the face's light in its own frame: the angular mix of the foot -> face
+              // share of the chord only (rdi mixes for foot -> reader), as sp's
+              // (the foot's mean as the reader's, ScUpwindI: mixed ivg, unmixed alike)
+              const Real mI = ScUpwindI(acc, ivd, ok, all);
+              bxf -= (dso/fmax(ds, 1.0e-300))*exp(-chu*(ds - dso))*(ivg - mI);
             }
 #else
             iv = ScSegFinish(acc, rdo, rdi, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0,

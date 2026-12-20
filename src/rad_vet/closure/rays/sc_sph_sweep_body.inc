@@ -730,6 +730,22 @@
                 bxf = ScPos(fcx);
                 bxv = iv;
                 bxu = rd(k, j, iu);
+#if VET_VGD_BODY_JLX
+                // the face's light in its own frame: the angular mix of the foot -> face
+                // share of the chord only (fJ mixes for foot -> reader): the face ->
+                // reader share of the mix, carried to the face, taken off.  Uniform light:
+                // no mix, nothing taken off
+                if (jx_.on) {
+                  // (the foot's mean as the reader's, ScUpwindI: mixed ivg, unmixed alike)
+                  const Real mI = ScUpwindI(st4, [&](const int kk, const int jj) -> Real {
+                    if (kk >= wb && kk < wb + nx3b && jj >= wb && jj < wb + nx2b) {
+                      return vix.d(ub + d + static_cast<int64_t>(vix.n)*(kk + uc3*jj));
+                    }
+                    return rd(kk, jj, iu);
+                  }, ok, all);
+                  bxf -= (dso/fmax(ds, 1.0e-300))*exp(-chu*(ds - dso))*(ivg - mI);
+                }
+#endif
               }
 #endif
             }
