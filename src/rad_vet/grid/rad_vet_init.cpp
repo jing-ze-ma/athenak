@@ -271,11 +271,8 @@ SolveArgs RadiationVet::MakeArgs() {
   x.feedback = cln_feedback;
   x.slp = cln_slip.size() > 0;
   x.slip = cln_slip;
-  x.cxf = cln_cross_face;
-  x.cxm = cln_cross_mem;
   x.mg = MlatSolve();
   if (x.mg) x.mf = pmy_pack->phydro->pmlat->fi;
-  x.csr = cln_cs_rarea;
   x.vzero = cln_vzero;
   x.hi = false;
   x.mcl = false;
@@ -306,10 +303,7 @@ SolveArgs RadiationVet::MakeArgs() {
   x.geo = x.sph || x.cub || x.str1;
   x.fsf = cln_fsf;
   x.fdb = cln_fdb;
-  x.ffs = cln_ffs;
   x.rsl = cln_rslope && vgd_slab != 1;
-  x.frt = cln_frt;
-  x.ftd = cln_ftd;
   x.fin = cln_fin;
   x.bok = cln_book;
   // (ray_book: the rest above 1 a known flux, the source at the faces' w)
@@ -380,7 +374,7 @@ SolveArgs RadiationVet::MakeArgs() {
   x.mhd = fl.on && fl_mhd;
   x.phi = fl.phicc0;
   x.emag = emag0;
-  x.ffr = cln_ffr && !cln_fsf;
+  x.ffr = !cln_fsf;
   if (x.ffr && x.sph) {FaceTilt(x);}
   x.ftl = cln_ftl;
   return x;

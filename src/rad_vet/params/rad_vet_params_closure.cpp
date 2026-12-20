@@ -86,34 +86,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   // swept as a time-dependent closure with SDIRK2 stages (backward Euler under
   // time_scheme = be), I^0 the first build's steady sweep
   vgd_tds2 = true;
-  // closure_builds: 1 one ray build per step (default), 2 the stage-2 closure sweep
-  // (rotating sets take it with either value); read
-  // without GetOrAdd so a restart file keeps the keys it was written with
-  if (pin->DoesParameterExist("rad_vet","closure_builds")) {
-    cln_builds = pin->GetInteger("rad_vet","closure_builds");
-    if (cln_builds != 1 && cln_builds != 2) {
-      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-        << std::endl << "<rad_vet>/closure_builds = " << cln_builds << ": name 1 or 2"
-        << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
-  }
-  // closure_one (closure_builds = 1): late (default) the one build is stage 2's BDF2
-  // sweep; early the stage-1 sweep (HrTdOneReady); late_bdf diagnostic
-  {
-    const std::string co = pin->DoesParameterExist("rad_vet","closure_one")
-                           ? pin->GetString("rad_vet","closure_one") : "late";
-    if (co != "early" && co != "late" && co != "late_bdf") {
-      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-        << std::endl << "<rad_vet>/closure_one = " << co
-        << ": name early, late or late_bdf"
-        << std::endl;
-      std::exit(EXIT_FAILURE);
-    }
-    cln_late = (co == "late" || co == "late_bdf") && cln_builds == 1;
-    cln_ldiag = cln_late && co == "late_bdf";
-  }
-  // rays_td_old (read only when named): where closure_one = late keeps I^{n-1}
+  // rays_td_old (read only when named): where the one build keeps I^{n-1}
   // through the stage-2 sweep: device (default, H200 c467: prod2r3's speed; V in its own
   // array: one ray array more, no host traffic) or host (a pinned copy per step, V over
   // it on the device: less device memory)
@@ -126,12 +99,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       std::exit(EXIT_FAILURE);
     }
     vgd_tdoh_on = (to == "host");
-  }
-  // closure_fsc_persist (read only when named): ClosureFill's blend array held across
-  // calls (true) or a per-call View (false, default, H200 c467: holding it costs 3.4 GB
-  // per GPU for 0.2 %)
-  if (pin->DoesParameterExist("rad_vet", "closure_fsc_persist")) {
-    cln_fsc_persist = pin->GetBoolean("rad_vet", "closure_fsc_persist");
   }
   // the stage vector's clip count: made before the first dt_retry checkpoint, whose
   // put-back of a View made later is an empty handle (a retried first step)
@@ -463,12 +430,8 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     // (vet_gd_wall_sym) and a periodic theta seam taken from both sides
     // (vet_gd_theta_seam_sym), where they apply (ScInit): symmetric and exact
     vgd_wint = vgd_wsym = vgd_wst = vgd_on;
-    // vet_gd_wall_flux = true | false (read only when named): where a wall's image turns
-    // the directions, weights that bring the light leaving by it back (ScWallWeights),
-    // or the 3 nearest directions alone
-    if (vgd_on && pin->DoesParameterExist("rad_vet","vet_gd_wall_flux")) {
-      vgd_wfx = pin->GetBoolean("rad_vet","vet_gd_wall_flux");
-    }
+    // where a wall's image turns the directions, weights that bring the light leaving by
+    // it back (ScWallWeights; vgd_wfx, off where no wall turns them)
     // vet_gd_theta_wall: periodic | mirror (specular) | vacuum (no incoming intensity at
     // a physical theta wall)
     if (vgd_on && pin->DoesParameterExist("rad_vet","vet_gd_theta_wall")) {

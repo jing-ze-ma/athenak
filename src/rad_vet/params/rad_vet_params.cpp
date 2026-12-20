@@ -172,7 +172,19 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/ray_book_local_cshare", ""}, {"rad_vet/ray_book_local_diag", ""},
     {"rad_vet/ray_book_local_fuse", ""}, {"rad_vet/ray_book_local_kf", ""},
     {"rad_vet/ray_book_local_lbc", ""}, {"rad_vet/ray_book_local_lbw", ""},
-    {"rad_vet/ray_book_local_vfcache", ""}, {"rad_vet/ray_book_local_blend", ""} };
+    {"rad_vet/ray_book_local_vfcache", ""}, {"rad_vet/ray_book_local_blend", ""},
+    {"rad_vet/face_rays_thin", ""}, {"rad_vet/face_thick_depth", ""},
+    {"rad_vet/cell_hole_fill", ""}, {"rad_vet/closure_fsc_persist", ""},
+    {"rad_vet/ray_source", "=iterate"}, {"rad_vet/ray_walk", "=false"},
+    {"rad_vet/moving_order2", "=true"}, {"rad_vet/closure_line_reach", "=2"},
+    {"rad_vet/closure_line_scope", "=2"}, {"rad_vet/closure_w_beta", "=iterate"},
+    {"rad_vet/face_force", "=rays"}, {"rad_vet/face_flux_bound", "=branch"},
+    {"rad_vet/advect_cross_face", "=true"}, {"rad_vet/advect_cross_share", "=face"},
+    {"rad_vet/cs_radial_area", "=cell"}, {"rad_vet/face_flux_share", "=flux"},
+    {"rad_vet/newton_dm_start", "=slope"}, {"rad_vet/newton_first_norm", "=budget"},
+    {"rad_vet/closure_builds", "=1"}, {"rad_vet/closure_one", "=late"},
+    {"rad_vet/vet_gd_wall_flux", "=true"},
+    {"problem/star_top_diag_rmin", ""}, {"problem/star_top_diag_rmax", ""} };
   // the old defaults of removed keys a restart file records whose default was not one
   // value (GetOrAdd* by the mesh): what a restart file of the last codes that read them
   // (prod2r3, prod2r7) holds unless its deck named another value
@@ -287,10 +299,6 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
         const int n3 = pm->three_d ? id.nx3 + 2*id.ng : 1;
         RV_REALLOC(cln_slip, nmb, 3, n3, n2, n1);
         Kokkos::realloc((pb != nullptr) ? pb->rhof : ph->rhof, nmb, 3, n3, n2, n1);
-        // advect_cross_face (default true): FaceCross carries both
-        // sides' P with the face's one velocity (the cells' mean plus the slip), as E;
-        // false: each with the other cell's v (per-cell closure)
-        cln_cross_face = pin->GetOrAddBoolean("rad_vet","advect_cross_face",true);
       }
     }
     cln_tol = pin->GetOrAddReal("rad_vet","solver_tol",1.0e-10);
@@ -300,98 +308,19 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     cln_maxit = pin->GetOrAddInteger("rad_vet","solver_maxit",200);
     // newton_conv_max: the cap is also for symmetry (iterates settled only to the time
     // error leave a mirror asymmetry that a lateral mode grows)
-    // moving_order2 (default true): second order in time where gas moves fast: the rays
-    // take the state after the second pass (cln_cpass) and one more pass follows
-    // (cln_cpost), and the reference force's work is paid at each solve's own time
-    // (fref_wstage).  Its newton_conv_max is 1e-9: at 1e-7, of a cell's energy budget, E
-    // itself was ten times further off than the step's time error.  false: the older
-    // scheme, bitwise
-    const bool mo2 = pin->GetOrAddBoolean("rad_vet","moving_order2",true);
-    cln_cpass = mo2 ? 2 : 1;
-    cln_cpost = mo2 ? 1 : 0;
-    cln_bmax = pin->GetOrAddReal("rad_vet","newton_conv_max",mo2 ? 1.0e-9 : 1.0e-7);
+    // second order in time where gas moves fast: the rays take the state after the second
+    // pass and one more pass follows, and the reference force's work is paid at each
+    // solve's own time (fref_wstage).  newton_conv_max 1e-9: at 1e-7, of a cell's energy
+    // budget, E itself was ten times further off than the step's time error
+    cln_bmax = pin->GetOrAddReal("rad_vet","newton_conv_max",1.0e-9);
     cln_tol_nl = pin->GetOrAddReal("rad_vet","newton_tol",1.0e-11);
     // face_surface (read only when named): an opaque cell shines into thin gas from its
     // surface, not from its centre (SurfaceFace)
     auto named = [&](const char *key) {return pin->DoesParameterExist("rad_vet",key);};
     if (named("face_surface")) cln_fsf = pin->GetBoolean("rad_vet","face_surface");
-    // closure_line_reach (read only when named; default 2, the most dt may grow in a
-    // step; 1.5 before): how many set spacings ahead the closure line reaches
-    if (named("closure_line_reach")) {
-      cln_reach = pin->GetReal("rad_vet","closure_line_reach");
-      if (!(cln_reach >= 1.0)) RadVetFatal("<rad_vet>/closure_line_reach must be >= 1");
-    }
-    // closure_w_beta = iterate | start (read only when named): the gas velocity of the
-    // blend weight's thin measure, each pass's or the solve's start (first order in time
-    // in moving gas at 0 < w < 1)
-    if (named("closure_w_beta")) {
-      const std::string v = pin->GetString("rad_vet","closure_w_beta");
-      if (v != "iterate" && v != "start") {
-        RadVetFatal("<rad_vet>/closure_w_beta = iterate | start");
-      }
-      cln_wbeta = (v == "iterate");
-    }
-    // face_force = rays | cells (read only when named): the thin share of the faces'
-    // momentum flux tied to the rays' own (FaceRayK), or the cells' half ranges k+- alone
-    if (named("face_force")) {
-      const std::string v = pin->GetString("rad_vet","face_force");
-      if (v != "rays" && v != "cells") {
-        RadVetFatal("<rad_vet>/face_force = rays | cells");
-      }
-      cln_ffr = (v == "rays");
-    }
-    // face_flux_bound = branch | memory (read only when named): the diffusion branch of a
-    // face's flux is bounded at c E as a whole (FluxCeiling), or its memory alone (the
-    // steady light then depends on the step: first order in time where the cut acts)
-    if (named("face_flux_bound")) {
-      const std::string v = pin->GetString("rad_vet","face_flux_bound");
-      if (v != "branch" && v != "memory") {
-        RadVetFatal("<rad_vet>/face_flux_bound = branch | memory");
-      }
-      cln_mem_cut = (v == "memory");
-    }
-    // advect_cross_share = face | cell (read only when named): FaceCross in the face's
-    // share (1 - w)(1 - theta), as a E, or at the cells' shares of the step (first order
-    // in time at 0 < w < 1)
-    if (named("advect_cross_share")) {
-      const std::string v = pin->GetString("rad_vet","advect_cross_share");
-      if (v != "face" && v != "cell") {
-        RadVetFatal("<rad_vet>/advect_cross_share = face | cell");
-      }
-      cln_cross_mem = (v == "face");
-    }
-    // cs_radial_area = cell | closed (read only when named; cubed sphere): the radial
-    // part of a cell's div Pi over its whole curved r faces, as sph, or their vector
-    // areas
-    if (named("cs_radial_area")) {
-      const std::string v = pin->GetString("rad_vet","cs_radial_area");
-      if (v != "cell" && v != "closed") {
-        RadVetFatal("<rad_vet>/cs_radial_area = cell | closed");
-      }
-      cln_cs_rarea = (v == "cell");
-    }
     // face_donor_both (read only when named): the rays' face flux by depth takes both
     // cells as donors, each by its half range: no jump where the net flux changes sign
     if (named("face_donor_both")) cln_fdb = pin->GetBoolean("rad_vet","face_donor_both");
-    // face_flux_share = flux | cells (read only when named): what the share of the rays'
-    // own face sum in a face's flux compares (RayFaceDepth)
-    if (named("face_flux_share")) {
-      const std::string v = pin->GetString("rad_vet","face_flux_share");
-      if (v != "flux" && v != "cells") {
-        RadVetFatal("<rad_vet>/face_flux_share = flux | cells");
-      }
-      cln_ffs = (v == "flux");
-    }
-    // face_rays_thin = none | side | all (read only when named): faces (side: x2, x3) that
-    // keep the rays' own sum where either of their two cells is thin, not only where the
-    // donor is (RayFaceDepth)
-    if (named("face_rays_thin")) {
-      const std::string v = pin->GetString("rad_vet","face_rays_thin");
-      if (v != "none" && v != "side" && v != "all") {
-        RadVetFatal("<rad_vet>/face_rays_thin = none | side | all");
-      }
-      cln_frt = (v == "none") ? 0 : ((v == "side") ? 1 : 2);
-    }
     // closure_redo_min (read only when named; default 1, 0 before): first-step closure
     // redos made whatever the change is
     if (named("closure_redo_min")) {
@@ -410,11 +339,6 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     if (cln_fdb && !cln_fsf) {
       RadVetFatal("<rad_vet>/face_donor_both: only with face_surface = true");
     }
-    // face_thick_depth (read only when named, 0 = off): t0 > 0, a face whose donor's
-    // half-cell depth exceeds t0 drops the thick-donor planar term of RayFaceDepth; -t0,
-    // that term's weight b times 1/(1 + (tau_d/t0)^4), continuous (each exposed face of
-    // a staircase corner cell otherwise emits the full plane-parallel flux: sqrt(2) on a
-    // 45 degree surface, IDORT2 cylinder)
     // face_in (read only when named, false = off): the flux a thin cell sends back into a
     // thick neighbour at their face, not at its centre (RayFaceIn): beside a staircase of
     // thick cells the centre misses a third of it (3-D opaque spheres: E 10-13 % high)
@@ -436,36 +360,10 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     cln_fin = cln_fin && !cln_book;   // (the books hold what face_in mends)
     cln_fin_ch = (cln_fin || cln_book) ? CLN_NFI + (cln_book ? CLN_NBK : 0) : 0;
     cln_bkh_ch = cln_book ? 1 : 0;
-    // ray_walk (read only when named, false = off): a ray's path through the side cells
-    // of its own shell, with their chi and S (ScSegFinish)
-    if (named("ray_walk")) cln_walk = pin->GetBoolean("rad_vet","ray_walk");
     // ray_slope (read only when named, false = off): an opaque, hotter cell beside a
     // thinner one keeps its slope of S up to their face, not its S (sc_segment.hpp), and
     // an x1 face takes the rays' light at the face, not at the centres (RayCarry)
     if (named("ray_slope")) cln_rslope = pin->GetBoolean("rad_vet","ray_slope");
-    // ray_source (read only when named; iterate): the rays' thermal source where the
-    // absorption mean kE exceeds the extinction rho (kF + ks), where S = E0 + (kP B -
-    // kE E0)/chi weighs E0 by 1 - kE/chi < 0.  chi_abs: the rays' extinction is at least
-    // kE (a convex mixture of E0 and kP B/kE); exchange: kP G B - kE E0 from the gas row
-    // of the Newton iterate (the gas energy it gives the radiation), not from E0 and T;
-    // grey: extinction rho (kE + ks), the absorption the rays emit and absorb with plus
-    // scattering, so S = (kP B + ks E0)/(kE + ks); kF only in the solve's flux;
-    // mixed: Ma et al. 2025 (arXiv:2503.16627) eq. (53) term by term, the emissivity
-    // eta = kP B' + (kF + ks - kE) E0' (no E0 + X/chi), S = eta/chi for the segments;
-    // rosseland: the rays alone take kP = kE = kF (absorption = emission = rho kF,
-    // extinction rho (kF + ks), the solve's), S = (kF B' + ks E0')/(kF + ks); the solve
-    // keeps kP, kE for the energy exchange: the rays give only the shape
-    if (named("ray_source")) {
-      const std::string v = pin->GetString("rad_vet","ray_source");
-      if (v == "iterate") {cln_rsrc = 0;}
-      else if (v == "chi_abs") {cln_rsrc = 1;}
-      else if (v == "exchange") {cln_rsrc = 2;}
-      else if (v == "grey") {cln_rsrc = 3;}
-      else if (v == "mixed") {cln_rsrc = 4;}
-      else if (v == "rosseland") {cln_rsrc = 5;}
-      else {RadVetFatal("<rad_vet> ray_source = " + v + ": iterate, chi_abs, "
-                        "exchange, grey, mixed or rosseland");}
-    }
     for (auto &b : pin->block) {
       if (b.block_name != "rad_vet") continue;
       for (auto &l : b.line) {
@@ -488,21 +386,10 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // channel: it is read in the old layout, Time2RstAccept).  Not written without books
     // (their files unchanged)
     if (cln_book) {pin->SetBoolean("rad_vet", "ray_book_hin_rst", true);}
-    if (named("face_thick_depth")) {
-      cln_ftd = pin->GetReal("rad_vet","face_thick_depth");
-      if (!std::isfinite(cln_ftd)) RadVetFatal("<rad_vet>/face_thick_depth: finite");
-    }
     // closure_ray_min: the centre of the rays' smooth share of the closure (StoreMoments:
     // C1 in log10(J/(ray_min E)) over [-1, 1]: no cell flips between the rays' closure
     // and the fill's from pass to pass); 0: the rays' closure wherever J > 0
     cln_raymin = pin->GetOrAddReal("rad_vet","closure_ray_min",1.0e-3);
-    // cell_hole_fill (read only when named, false = off): at a face beside a ray hole
-    // (the rays' J at most closure_ray_min E / 10, the closure all fill) the hole's side
-    // keeps its filled half range instead of the rays' face flux over closure_ray_min E
-    // (which -> 0 with J: E entered a hole and never left, piling 1.4-4 x the rays' J)
-    if (pin->DoesParameterExist("rad_vet","cell_hole_fill")) {
-      cln_hfill = pin->GetBoolean("rad_vet","cell_hole_fill");
-    }
     // cubed sphere: the gas phi momentum takes the faces' absorption as its r and theta;
     // the L_z it does not take is booked as the radiation's (LzBook)
     if (pmy_pack->pmesh->use_cubed_sphere) cln_lza = 2;
@@ -588,20 +475,6 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
                 << std::endl << "<rad_vet>/solver_mg_levels N >= 0" << std::endl;
       std::exit(EXIT_FAILURE);
     }
-    // newton_first_norm: budget (default, H200 c491: Krylov -15/-20 %) a stage's pass 0
-    // without a closure pass is solved in the budget norm to the closure pass's tolerance
-    // (0.1 newton_conv_max), as a stage with a closure pass (closure_builds 2) already
-    // does; strict: in the strict norm (solver_tol and the per-cell round-off test)
-    {
-      const std::string v = pin->GetOrAddString("rad_vet","newton_first_norm","budget");
-      if (v != "strict" && v != "budget") {
-        std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                  << std::endl << "<rad_vet>/newton_first_norm strict or budget"
-                  << std::endl;
-        std::exit(EXIT_FAILURE);
-      }
-      cln_p0b = (v == "budget");
-    }
     }
     // sp / Cartesian: the faces' lateral stress from the cells' sums Y
     // (CsLateralStress), the cs form
@@ -610,16 +483,6 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // the per-solve diagnostics; 2 also the CLEAN PASS line of every pass
     if (pin->DoesParameterExist("rad_vet","verbose")) {
       cln_verbose = pin->GetInteger("rad_vet","verbose");
-    }
-    // the closure line's realisability halvings taken over the mesh (0), each cell (1)
-    // or each x1 shell (2, the default; the mesh where the MeshBlocks do not span x1):
-    // ClosureExtrap
-    cln_line_scope = pin->GetOrAddInteger("rad_vet", "closure_line_scope", 2);
-    if (cln_line_scope < 0 || cln_line_scope > 2) {
-      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                << std::endl << "<rad_vet>/closure_line_scope must be 0, 1 or 2"
-                << std::endl;
-      std::exit(EXIT_FAILURE);
     }
     // the Newton passes' budget: each row relative to the cell's step budget (sum of its
     // gross terms), tolerance the step's time-error estimate within [newton_tol,
@@ -646,17 +509,6 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
           pin->GetString(it->block_name, "variable").compare("vet") == 0) {
         cln_phion = true;
       }
-    }
-    // newton_dm_start = slope | zero (read only when named): the passes' first momentum
-    // change (FirstIterate)
-    if (pin->DoesParameterExist("rad_vet","newton_dm_start")) {
-      const std::string v = pin->GetString("rad_vet","newton_dm_start");
-      if (v.compare("slope") != 0 && v.compare("zero") != 0) {
-        std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-          << std::endl << "<rad_vet>/newton_dm_start must be slope or zero" << std::endl;
-        std::exit(EXIT_FAILURE);
-      }
-      cln_dmk = (v.compare("slope") == 0);
     }
     // steady_init = given | steady: steady relaxes the radiation before step 1
     {

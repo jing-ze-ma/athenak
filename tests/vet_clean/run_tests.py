@@ -1668,8 +1668,7 @@ def t_order_fref(c):
     rest has an error of its own), and runs to 0.128 with dt 0.004, 0.002, 0.001;
     successive differences.  Without exchange the reference's work is all that E takes
     from the moving gas.  The file's reference is for dt 0.004: the finer rungs must make
-    their own.  off: the older booking of the work (moving_order2 = false), first order in
-    E on every grid: must show."""
+    their own."""
     o = dict(WB_LVL, **dict(TIGHT, **{
         'mesh/layout_tile_x1': None, 'meshblock/nx1': 48, 'rad_vet/kappa_s': 10.0,
         'problem/rh_v1': 0.02, 'time/tlim': 1e30, 'output3/file_type': 'bin',
@@ -1677,11 +1676,9 @@ def t_order_fref(c):
         'output9/file_type': 'rst', 'output9/dcycle': 16, 'time/dt_fixed': 0.004,
         'time/nlim': 16}))
     sp = {'mesh/nx2': 8, 'meshblock/nx2': 8, 'rad_vet/vet_gd_theta_wall': 'mirror'}
-    sets = [(g, a) for g in ('cart', 'sp', 'cs') for a in ('', '_off')]
+    sets = [(g, '') for g in ('cart', 'sp', 'cs')]
     first = c.runs([('rhse_%s.athinput' % g, '%s%s_start' % (g, a), dict(
-        o, **dict(sp if g == 'sp' else {}, **{
-            'rad_vet/moving_order2': 'false' if a else 'true'})), {})
-        for g, a in sets], at_once=6)
+        o, **(sp if g == 'sp' else {})), {}) for g, a in sets], at_once=6)
     rst = [os.path.abspath(vett.glob_rst(d)[-1]) for d in first]
     jobs = [(n, q) for q in range(len(sets)) for n in range(3)]
     dirs = c.runs([('rhse_%s.athinput' % sets[q][0], '%s%s_%d' % (*sets[q], n), {
@@ -3310,7 +3307,7 @@ def t_key_fatal(c):
     wb_dirs = all, ix2_bc = polar without use_polar_boundary, the key off spherical polar,
     wb_rho without wellbalance_dynamic, <mhd>/fofc_rsolver = hlle without fofc,
     polar_emf_diss without a polar boundary, dt_retry_views = all on the cubed sphere,
-    face_donor_both without face_surface, closure_one = early with the ray cut (3-D
+    face_donor_both without face_surface, a removed key named (closure_one = early; 3-D
     spherical polar, open top); a removed key named, even at the value the one
     scheme runs (rm_closure: face_closure = trunk, rm_average: face_average = depth), or
     at another value than the one it runs (rm_lz: lz_return = star).
@@ -3340,8 +3337,8 @@ def t_key_fatal(c):
              'the key was removed'),
             ('donor_alone', 'shell_sp', {'rad_vet/face_donor_both': 'true'},
              'face_donor_both'),
-            ('early_cut', 'bath_uniform', {'rad_vet/closure_one': 'early'},
-             'closure_one'),
+            ('rm_one', 'bath_uniform', {'rad_vet/closure_one': 'early'},
+             'the key was removed'),
             ('emf_diss', 'mhd_noise', {'mhd/polar_emf_diss': 'true'}, 'polar_emf_diss'),
             ('views_cs', 'shell_cs', {'rad_vet/advect_face': 'mean',
                                       'time/dt_retry': 'true',

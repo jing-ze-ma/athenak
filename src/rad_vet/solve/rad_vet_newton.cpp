@@ -181,13 +181,13 @@ SolvePass RadiationVet::PassSetup() {
   // TD stage 1 or 2 (ClosureIterate).
   // An SDIRK2 stage iterates without feedback too: the lagged pieces the passes refresh
   // (donor q, nda w, cross flux) at the first iterate left it first order.
-  const bool l1 = cln_ldiag || !HrTdLateReady();   // (closure_one = late: no sweep)
+  const bool l1 = !HrTdLateReady();   // (the one build is stage 2's: no sweep)
   p.clos1 = cln_extrap && ((t2_solve == VET_T2S_STAGE1 && l1) ||
                            (t2_solve == VET_T2S_STAGE2 && (HrTdStage2Ok() ||
                                                            HrTdLate2())));
   // (a stage 1 that sweeps has no valid line in time, e.g. between two sets of a rotating
   // one: its closure goes as soon as there is an iterate)
-  p.cpass = (t2_solve == VET_T2S_STAGE1) ? 1 : cln_cpass;
+  p.cpass = (t2_solve == VET_T2S_STAGE1) ? 1 : 2;
   p.iterate = cln_feedback || p.clos1 || t2_solve != VET_T2S_NONE;
   p.t2stage = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
   p.converged = !p.iterate;
@@ -259,7 +259,7 @@ void RadiationVet::FirstIterate() {
   const Real ch = chat;
   const bool pred = (t2_ok || cln_k1ok) &&
                     t2_solve != VET_T2S_NONE && !cln_vzero && t2k1.extent_int(0) > nmb1;
-  const bool pdm = pred && feedback && cln_dmk;   // (newton_dm_start)
+  const bool pdm = pred && feedback;   // (the passes' first dm: the last slope's)
   const Real h = dt_sub, ecap = SQR(SQR(kPredTcap)), rtol = cln_trtol;
   const Real cl = c_light;
   SolveArgs x = MakeArgs();   // (GasMomentum: the metric |m|^2 on the cubed sphere)
@@ -327,7 +327,7 @@ void RadiationVet::FirstIterate() {
 //! that take them.  There is one sweep per step, so its state must be the stage's to
 //! O(dt^2).  Pass 0's is not where gas moves fast (its E row takes the force's work and
 //! the lagged pieces of the first iterate): E, T and F were first order in time there.
-//! One pass follows the sweep's (cln_cpost): the pieces lagged in that pass, F's most of
+//! One pass follows the sweep's: the pieces lagged in that pass, F's most of
 //! all, see the new closure
 
 void RadiationVet::PassClosure(SolvePass &p) {
@@ -391,7 +391,7 @@ void RadiationVet::StageOpacity() {
       op(m,VET_OP_T,k,j,i) = d*(o[2] + o[3]);
     });
   }
-  if (cln_wbeta && vray_ready) {
+  if (vray_ready) {
     VetRayBeta(true);
     vray_bft = -1.0;
   }
@@ -460,7 +460,9 @@ bool RadiationVet::PassSolve(SolvePass &p) {
   // pass 0 always (the budget's row scale holds the streaming c dt/dx E of thin cells,
   // which would leave their E unconverged)
   const bool cnext = p.n == 0 || (p.clos1 && p.n == p.cpass - 1);
-  if (cnext) cln_ewr = (p.clos1 || cln_p0b) ? -3.0 : -2.0;   // (newton_first_norm)
+  // (a stage's pass 0 without a closure pass too: in the budget norm to the closure
+  // pass's tolerance, 0.1 newton_conv_max; H200 c491: Krylov -15/-20 %)
+  if (cnext) cln_ewr = -3.0;
   cln_layc = true;    // (layered mesh: the Krylov vectors' ghosts piecewise constant)
   hostpump::Poke(15.0);
   p.nit = SolveBiCGStab();
@@ -1006,7 +1008,7 @@ bool RadiationVet::PassSettled(SolvePass &p) {
   const Real tv = fmax(p.tol_nl, cln_dvtol);
   const bool lo = (p.Settled(p.de, p.de0, cln_fe) || rem(p.de, p.de0, p.tol_nl)) &&
                   (p.Settled(p.dv, p.dv0, cln_fv, tv) || rem(p.dv, p.dv0, tv)) &&
-                  !(p.clos1 && p.n < p.cpass + cln_cpost) &&
+                  !(p.clos1 && p.n < p.cpass + 1) &&
                   !(p.clos1 && cln_rotx && t2_solve == VET_T2S_STAGE1 &&
                     p.n < p.cpass + kRotClosPasses - 1);
   if (lo) {

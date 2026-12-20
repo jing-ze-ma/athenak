@@ -200,7 +200,6 @@ class RadiationVet {
   void ImplBeamInit(ParameterInput *pin);
   DvceArray4D<Real> f0x1;       // x1 face F (m,k,j,i), lab frame, last stage; restart
   DvceArray5D<Real> iw;         // per-cell work array of the solve, VET_NIW components
-  bool cln_hfill = false;       // cell_hole_fill: a ray hole's faces keep its fill's half ranges
   Real impl_nstep{}, impl_itsum{}, impl_itmax{};  // Picard counters
   Real impl_res_fatal = 0.0;   // implicit_resid_fatal: stop above this resid (0 off)
   // force_reference_work: full = the solve gives the gas the full force's work; split =
@@ -725,13 +724,8 @@ class RadiationVet {
   void DbgSums(const char *where);
   bool cln_fsf = false;         // face_surface
   bool cln_fdb = false;         // face_donor_both
-  bool cln_ffs = true;          // face_flux_share = flux (else cells)
-  int cln_frt = 0;              // face_rays_thin: 0 none, 1 side, 2 all
-  Real cln_ftd = 0.0;           // face_thick_depth (0: off)
-  bool cln_walk = false;        // ray_walk
+  static constexpr bool cln_walk = false;   // (the side cells' walk: removed, ray_walk)
   bool cln_rslope = false;      // ray_slope
-  int cln_rsrc = 0;             // ray_source: 0 iterate, 1 chi_abs, 2 exchange, 3 grey,
-                                //   4 mixed, 5 rosseland
   // ray_book: the light booked on its way (rays/sc_book.cpp); two shells' books (parity x
   // block, slot, k, j, direction), the light on the face between, the shells' gas
   // (with them the rest above 1 a known flux and the books' source at the faces' w)
@@ -821,16 +815,11 @@ class RadiationVet {
   bool cln_bon = false;         // this solve takes it (Newton passes with a valid K1)
   Real cln_tolb = 0.0;          // its tolerance of the pass (kappa x time error)
   Real cln_bmax = 1.0e-7;       // newton_conv_max
-  int cln_cpass = 2;            // the pass that sweeps the rays (moving_order2; else 1)
-  int cln_cpost = 1;            // passes that must follow it (moving_order2; else 0)
-  bool cln_dmk = true;         // newton_dm_start = slope (false: zero)
-  bool cln_wbeta = true;       // closure_w_beta = iterate (false: start)
-  bool cln_ffr = true;         // face_force = rays (false: cells)
   DvceArray4D<Real> cln_ftl;   // sph: (m, dir, b, j) the rays' face vector a.e_b/area
   Real cln_ftw = -1.0;         // the column width it was made with
   void FaceTilt(const SolveArgs &x);
   // (the gas-coupled passes < cln_optn remake opacities and face coefficients)
-  bool PassCoefs() const {return cln_feedback && (cln_opt || cln_wbeta);}
+  bool PassCoefs() const {return cln_feedback;}
   Real cln_dvtol = 1.0e-7;     // newton_dv_tol (0: the velocity test takes tol_nl)
   DvceArray5D<Real> cln_wci;    // E before a backward-Euler solve's last pass
   Real cln_ewr = -1.0, cln_eta = 0.1;   // Eisenstat-Walker: last |r0|_S, forcing
@@ -842,7 +831,6 @@ class RadiationVet {
   std::vector<std::array<int, 3>> cln_mgn;        //   and their cells along x1..x3
   std::array<int, 3> cln_mgt = {0, 0, 0};       //   its tiles' cells (layout_tile)
   int cln_mgnl = 2;             //   most coarse levels (solver_mg_levels)
-  bool cln_p0b = true;          //   pass 0 in the budget norm (newton_first_norm)
   bool cln_dok = true;          // fkin: the last solve converged (memory d)
   int cln_nr1 = 0, cln_nr2 = 0;  // cells E < 0, faces |F| > c E_donor
   Real cln_fe = 0.0, cln_fv = 0.0;  // round-off levels of the Newton changes dE, dv
@@ -865,8 +853,6 @@ class RadiationVet {
   DvceArray5D<Real> cln_fh;     // the sc rays' face half-range sums (FaceHalf)
   DvceArray5D<Real> cln_gdgl;   // their ghost layers (RayFaceSums, scratch)
   DvceArray5D<Real> cln_v;      // closure fill, bracket, E < 0 flags (m,3,k,j,i)
-  DvceArray5D<Real> cln_fsc;    // ClosureFill: the blended closure of partly lit cells
-  bool cln_fsc_persist = false;  // <rad_vet>/closure_fsc_persist: cln_fsc held
   DvceArray5D<Real> cln_vf;     // cubed sphere: the F solve's cells, faces (m,18,k,j,i)
   DvceArray5D<Real> cln_opb;    // opacities of the stage, kept during the closure build
   // closure_form = extrap1: ray moments (CLN_*, not normalised) at t^n (cln_mn) and of
@@ -899,14 +885,13 @@ class RadiationVet {
   // the closure line reaches at most this many set spacings ahead: 2, the most dt may
   // grow in a step (Mesh::NewTimeStep, dt_retry's regrowth), so a step after a retry is
   // one as any other; farther (a backward-Euler set's spacing g dt) it holds
-  Real cln_reach = 2.0;        // closure_line_reach
+  static constexpr Real cln_reach = 2.0;   // (set spacings the line reaches ahead)
   bool LineReaches(const Real ts, const Real tb, const Real ta) const {
     // (the times' round-off: dt doubled exactly counts as 2)
     const Real tol = 16.0*std::numeric_limits<Real>::epsilon()*std::abs(ts);
     return ts - tb <= cln_reach*(tb - ta) + tol;
   }
   static constexpr int kLineHalvings = 8;   // the closure line's halvings: then hold
-  int cln_line_scope = 2;       // the halvings' scope: 0 mesh, 1 cell, 2 x1 shell
   bool cln_scope_said = false;  // (the scope that ran, printed once)
   // a rotating set: stage 1's line reaches across a set switch (an anchor in another
   // rotation block than the stage: the switch step and the next), so its O(1) set jump
@@ -1947,18 +1932,17 @@ class RadiationVet {
   // the last two stage-1 sweeps Y1 per ray, clipped at 0 (HrTdOneAccept), not a sweep;
   // two builds while that history is missing. vgd_y1c: this step's Y1, stamped vgd_y1st
   // (t, dt); vgd_y1o: the last accepted step's, at time vgd_y1t (valid: vgd_y1ok)
-  int cln_builds = 1;
+  static constexpr int cln_builds = 1;   // (one ray build per step)
   RayArr5D vgd_y1c, vgd_y1o;
   Real vgd_y1st[2] = {-1.0, -1.0};
   Real vgd_y1t = -1.0;
   bool vgd_y1ok = false;
   bool HrTdOneReady() const;
-  // closure_one = late (default, with closure_builds = 1): the one build is stage 2's
-  // sweep, the rays BDF2 from I^n, I^{n-1} (vgd_tdo, at vgd_tdot; HrTdBdfVec) with
-  // stage 2's source; stage 1 takes ClosureExtrap's line through the last two t^{n+1}
-  // sets (cln_used1)
-  // (late_bdf: diagnostic, stage 1 sweeps as usual, stage 2 the BDF2 sweep: two builds)
-  bool cln_late = false, cln_used1 = false, vgd_tdook = false, cln_ldiag = false;
+  // the one build is stage 2's sweep, the rays BDF2 from I^n, I^{n-1} (vgd_tdo, at
+  // vgd_tdot; HrTdBdfVec) with stage 2's source; stage 1 takes ClosureExtrap's line
+  // through the last two t^{n+1} sets (cln_used1)
+  static constexpr bool cln_late = true, cln_ldiag = false;
+  bool cln_used1 = false, vgd_tdook = false;
   // vgd_tdoa: the set of I^{n-1} (a rotating set: the one build needs I^n, I^{n-1} on
   // the current set, so the switch step and the next take two builds)
   RayArr5D vgd_tdo;
@@ -2106,10 +2090,6 @@ class RadiationVet {
   // advect_face = hydro: the mass flux's normal velocity less the two cells' mean at each
   // low face (m, dir, k, j, i), for this stage's solve (FaceSlip); else empty
   DvceArray5D<Real> cln_slip;
-  bool cln_cross_face = true;    // advect_cross_face (default true)
-  bool cln_cross_mem = true;     // advect_cross_share = face (false: cell)
-  bool cln_cs_rarea = true;      // cs_radial_area = cell (false: closed)
-  bool cln_mem_cut = false;      // face_flux_bound = branch (true: memory)
   void FaceSlip(Driver *pdrive, const int stage);
   // implicit pdv: the gas pressure work, face flux P = p_f v_f, in the stage solves at
   // the pass iterate (PdvStage), not in the hydro's explicit stages (PdvHydro); cln_pdq

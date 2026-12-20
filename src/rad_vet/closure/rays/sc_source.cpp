@@ -220,27 +220,6 @@ void RadiationVet::VetRaySource(const bool cut) {
   // rays take the thermal source from cycle 0: the gas is not in radiative equilibrium
   // with the steady field)
   const bool rea = cln_insteady;
-  // ray_source (cln_rsrc): chi_abs, the rays' extinction >= kE; exchange, the net
-  // emission of the Newton iterate's gas row (NewtonUpdate's root: e(T) + h c kP G a T^4
-  // = e_old + dm^2/(2 rho) + h c kE E_k + EP), where iw holds that iterate
-  const int rsrc = cln_rsrc;
-  const bool xq = (rsrc == 2) && cln_iwiter && thermal && cln_feedback && !cln_tfix &&
-                  !MlatSolve() && dt_sub > 0.0;
-  auto wk = cln_w;
-  auto ux = FluidRef::Get(pmy_pack).u0;
-  auto eox = FluidRef::Get(pmy_pack).eos;
-  const Real hcx = dt_sub*c_light;
-  // grey: the scattering share os/(of + os) of the stage's rho (kF + ks), from the
-  // opacity law at the state's density and T
-  const bool gry = (rsrc == 3) && fl_on;
-  // rosseland: the rays absorb and emit with kR - ks (kP = kE = kR - ks for them alone),
-  // extinction rho kR = the solve's flux extinction rho (kF + ks), so S = (1 - fs) B' +
-  // fs E0', fs = ks/kR the scattering share: a convex mixture; the solve keeps kP, kE
-  const bool ros = (rsrc == 5) && fl_on;
-  const int otype = opacity_type;
-  const VetOpacTab otb = otab;
-  const Real okp = kappa_p, oke = kappa_e, okf = kappa_f, oks = kappa_s;
-  const Real orr = opac_rho_ref, otr = opac_t_ref, oaa = opac_a, obb = opac_b;
   const Real ar = arad, efl = e_floor;
   // a moving gas (Ma et al. 2025, mixed frame): the rays see chi Gamma and S Gamma^-4
   // (ScGam) of the step's beta (vray_bf, VetRayBeta), and the scattered share takes
@@ -270,23 +249,6 @@ void RadiationVet::VetRaySource(const bool cut) {
     // -> 0 limit gives X ds); the void's extinction error is <= kVetRayTauMin per cell
     const Real dr = fx1 ? (x.x1f(m,i+1) - x.x1f(m,i)) : mbsize.d_view(m).dx1;
     Real chi = fmax(iw_(m,VET_IW_KT,k,j,i), kVetRayTauMin/dr);
-    if (rsrc == 1 && thermal) chi = fmax(chi, opac_(m,VET_OP_E,k,j,i));
-    Real fs = 0.0;   // (grey, rosseland: the scattering share ks/(kF + ks))
-    if ((gry || ros) && thermal) {
-      const Real d = ux(m,IDN,k,j,i), t = iw_(m,VET_IW_TP,k,j,i);
-      Real op, oe, of, os;
-      if (otype == VET_OPAC_TABLE) {
-        VetTableOpacities(otb, d, t, op, oe, of, os);
-        VetScatterEos(otb, eox, d, t, of, os);
-      } else {
-        VetOpacities(otype, d, t, okp, oke, okf, oks, orr, otr, oaa, obb, op, oe, of, os);
-      }
-      fs = (of + os > 0.0) ? os/(of + os) : 0.0;
-      if (gry) {
-        chi = fmax(opac_(m,VET_OP_E,k,j,i) + fs*opac_(m,VET_OP_T,k,j,i),
-                   kVetRayTauMin/dr);
-      }
-    }
     Real e = fmax(iw_(m,VET_IW_EN,k,j,i), efl);
     Real z = iw_(m,VET_IW_KT,k,j,i) + iw_(m,VET_IW_EN,k,j,i);
     if (dop) {
@@ -327,28 +289,8 @@ void RadiationVet::VetRaySource(const bool cut) {
       // ks)(J' - I')], i.e. chi S = chi E0 + kP B - kE E0, J' = E0 and B' = a T^4 of the
       // stage (the energy row's, Sr), chi = rho (kF + ks); unclipped: kP/chi > 1 where
       // the table's Planck mean is (floor gas: kP -> kR by the mass above dfloor, S = B)
-      Real xex = opac_(m,VET_OP_P,k,j,i)*ar*t2*t2 - opac_(m,VET_OP_E,k,j,i)*e;
-      if (xq) {   // (iw's T is the iterate's CLW_T: IterateState)
-        const Real d = ux(m,IDN,k,j,i);
-        Real hf = 0.0, eg, p, cr, ct, cv;
-        for (int c = 0; c < 3; ++c) hf += 0.5*SQR(wk(m,CLW_DM+c,k,j,i))/d;
-        eox.ThermoAt(d, tg, eg, p, cr, ct, cv);
-        xex = (wk(m,CLW_EI,k,j,i) + hf + wk(m,CLW_EP,k,j,i) - eg)/
-              (hcx*wk(m,CLW_GM,k,j,i));
-      }
-      // mixed: Ma et al. 2025 eq. (53), rho Gamma^-3 [(kP B' - kE J') + (kF + ks)(J' -
-      // I')], J' = E0' (the solve's comoving E0, eq. 72 by the moments), I' = Gamma^4 I
-      // (eq. 73): the sweep's chi Gamma (S Gamma^-4 - I) with chi S the bracket's
-      // emissivity eta = kP B' + (chi - kE) E0', made term by term (algebraically
-      // today's E0 + X/chi)
-      if (ros) {
-        s = rea ? e : (1.0 - fs)*ar*t2*t2 + fs*e;
-      } else if (rsrc == 4) {
-        s = rea ? e : (opac_(m,VET_OP_P,k,j,i)*ar*t2*t2 +
-                       (chi - opac_(m,VET_OP_E,k,j,i))*e)/chi;
-      } else {
-        s = rea ? e : e + xex/chi;
-      }
+      const Real xex = opac_(m,VET_OP_P,k,j,i)*ar*t2*t2 - opac_(m,VET_OP_E,k,j,i)*e;
+      s = rea ? e : e + xex/chi;
       if (!(s > 0.0)) ClampCount(x.ccnt, VET_CC_RS);   // (counted, not silent: the start)
     }
     cs_(m,0,k,j,i) = log(chi);

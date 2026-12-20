@@ -164,16 +164,13 @@ void RadiationVet::ClosureExtrap() {
   SolveArgs x = MakeArgs();
   // the line's realisability halvings h (weight wx 2^-h, kLineHalvings: hold, w = 0),
   // the fewest at which the cells with rays in both sets have a realisable extrapolate,
-  // taken over a scope (closure_line_scope): 0 the mesh (one bad thin cell
-  // halves every cell's weight, a hold in thick gas too), 1 each cell its own (BPRIME
-  // 12-14: the weight then jumps between neighbouring thin cells, the moments of the
-  // line differ cell to cell where the rays changed most, and the thin top's L_z grows
-  // 10x a cycle, c444), 2 each x1 shell, by the global x1 cell index lx1 nx1 + i (any
-  // MeshBlocks along x1, a layered mesh's rows too; SMR/AMR: the mesh): the weight
-  // smooth laterally, the thick shells at wx.  First the line at wx itself (one
+  // taken over each x1 shell, by the global x1 cell index lx1 nx1 + i (any MeshBlocks
+  // along x1, a layered mesh's rows too; SMR/AMR: the mesh, scope 0): the weight smooth
+  // laterally, the thick shells at wx (the mesh's scope held thick gas at one bad thin
+  // cell; each cell's own made the weight jump between neighbouring thin cells, c444).  First the line at wx itself (one
   // pass, the common case: bitwise in every scope); only if a cell fails there the
   // halvings and a second pass
-  int scope = cln_line_scope;
+  int scope = 2;
   if (scope == 2 && pmy_pack->pmesh->multilevel) scope = 0;
   int nb1 = 1;   // (MeshBlocks, or a layered mesh's rows, along x1)
   for (int g = 0; scope == 2 && g < pmy_pack->pmesh->nmb_total; ++g) {
@@ -181,9 +178,8 @@ void RadiationVet::ClosureExtrap() {
   }
   const int nsh = (scope == 2) ? nb1*ni : 1;
   if (line && !cln_scope_said && global_variable::my_rank == 0) {   // (once: which ran)
-    std::printf("<rad_vet> closure line halvings: scope %d (%s; closure_line_scope %d)\n",
-                scope, (scope == 0) ? "mesh" : ((scope == 1) ? "cell" : "x1 shell"),
-                cln_line_scope);
+    std::printf("<rad_vet> closure line halvings: scope %d (%s)\n",
+                scope, (scope == 0) ? "mesh" : "x1 shell");
   }
   if (line) cln_scope_said = true;
   DvceArray1D<int> hsh, shx;   // (the shells' halvings; each MeshBlock's lx1 nx1)
@@ -195,7 +191,7 @@ void RadiationVet::ClosureExtrap() {
     }
     Kokkos::deep_copy(shx, h);
   }
-  int nguard = 0, nbad = 0, hmax = 0, nh = 0, hm1 = 0, nh1 = 0;
+  int nguard = 0, nbad = 0, hmax = 0, nh = 0;
   bool halved = false;
   for (int tr = 0; tr < 2; ++tr) {
     if (tr == 1) {
@@ -232,10 +228,9 @@ void RadiationVet::ClosureExtrap() {
     halved = (tr == 1);
     auto hs = hsh;
     auto sx = shx;
-    const bool own = (tr == 1 && scope == 1);
     Kokkos::parallel_reduce("cln_extrap",
                             Kokkos::RangePolicy<DevExeSpace>(0, (nmb1 + 1)*nk*nj*ni),
-    KOKKOS_LAMBDA(const int t, int &ng, int &nb, int &hm, int &nc) {
+    KOKKOS_LAMBDA(const int t, int &ng, int &nb) {
       const int i = is + t%ni;
       const int j = js + (t/ni)%nj;
       const int k = ks + (t/(ni*nj))%nk;
@@ -244,19 +239,7 @@ void RadiationVet::ClosureExtrap() {
       const int kr = k - ks, jr = j - js, ir = i - is;
       const bool both = ma(m,CLN_J,kr,jr,ir) > 0.0 && mb(m,CLN_J,kr,jr,ir) > 0.0;
       Real wm = wx;
-      if (own && line && both) {   // scope 1: the cell's own fewest halvings
-        int h = 0;
-        for (; h < kLineHalvings; ++h, wm *= 0.5) {
-          for (int n = 0; n < CLN_NQ; ++n) {
-            q[n] = (n >= ns) ? 0.0 :
-                   mb(m,n,kr,jr,ir) + wm*(Real(mb(m,n,kr,jr,ir)) - ma(m,n,kr,jr,ir));
-          }
-          if (q[CLN_J] > 0.0 && Realizable(x, q, m, k, j, i, hk)) break;
-        }
-        if (h >= kLineHalvings) wm = 0.0;
-        hm = (h > hm) ? h : hm;
-        nc += (h > 0);
-      } else if (tr == 1 && !own) {   // scope 0, 2: the mesh's or the shell's
+      if (tr == 1) {   // (the mesh's or the shell's)
         const int h = hs(nsh > 1 ? sx(m) + ir : 0);
         wm = (h >= kLineHalvings) ? 0.0 : wx;
         for (int c = 0; c < h && c < kLineHalvings; ++c) wm *= 0.5;
@@ -281,9 +264,7 @@ void RadiationVet::ClosureExtrap() {
         }
       }
       StoreMoments(cs, valid, q, m, k, j, i, KpSlot(x.cub), CLN_NQ);
-    }, Kokkos::Sum<int>(nguard), Kokkos::Sum<int>(nbad), Kokkos::Max<int>(hm1),
-       Kokkos::Sum<int>(nh1));
-    if (own) {hmax = hm1; nh = nh1;}
+    }, Kokkos::Sum<int>(nguard), Kokkos::Sum<int>(nbad));
     if (tr == 1 || !line || !(GlobalReduce(static_cast<Real>(nbad), true) > 0.0)) break;
   }
   if (halved && cln_verbose > 0) {   // (verbose: the halvings)
@@ -623,21 +604,10 @@ void RadiationVet::ClosureFill() {
   });
   GhostFill(cln_v, 2, 1);
 
-  // closure_fsc_persist (default): held across calls; false: a per-call View (its
-  // memory free between the calls, but a GB-sized allocation and free, a device sync
-  // without an async allocator, several times per cycle; c459-c463)
-  DvceArray5D<Real> fsc;
-  if (cln_fsc_persist) {
-    if (cln_fsc.extent_int(1) != nfl || cln_fsc.extent_int(0) != cln_s.extent_int(0)) {
-      RV_REALLOC(cln_fsc, cln_s.extent_int(0), nfl, cln_s.extent_int(2),
-                      cln_s.extent_int(3), cln_s.extent_int(4));
-    }
-    fsc = cln_fsc;
-  } else {
-    fsc = DvceArray5D<Real>(Kokkos::view_alloc("cln_fsc", Kokkos::WithoutInitializing),
-                            cln_s.extent_int(0), nfl, cln_s.extent_int(2),
-                            cln_s.extent_int(3), cln_s.extent_int(4));
-  }
+  // a per-call View (holding it across calls cost 3.4 GB per GPU for 0.2 %, H200 c467)
+  const DvceArray5D<Real> fsc(Kokkos::view_alloc("cln_fsc", Kokkos::WithoutInitializing),
+                              cln_s.extent_int(0), nfl, cln_s.extent_int(2),
+                              cln_s.extent_int(3), cln_s.extent_int(4));
   constexpr int npass = 8;   // fill layers
   for (int pass = 0; pass < npass; ++pass) {
     // only what cln_fill reads: D, h+- (and the held k+), valid(0), at depth 1; callers

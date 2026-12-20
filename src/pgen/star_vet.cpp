@@ -592,10 +592,6 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
 
   // ---- problem/star_ic_balance (StarBalance; default false)
   star_bal_ = pin->GetOrAddBoolean("problem","star_ic_balance",false);
-  if (pin->DoesParameterExist("problem","star_top_diag_rmax")) {
-    star_tdg_lo_ = pin->GetReal("problem","star_top_diag_rmin");
-    star_tdg_hi_ = pin->GetReal("problem","star_top_diag_rmax");
-  }
   // problem/star_ic_profile (old name star_ic_linhao): the initial state of the BSG
   // reference setup bsg_star.cpp (StarProfileState) from its own
   // profile, which star_ic_balance re-marches (also on a restart)
@@ -916,64 +912,6 @@ void StarGravity(Mesh *pm, const Real bdt) {
     return s;
   };
   StarGravMom(pmbp, bdt, u0, is, ie, js, je, ks, ke);
-  if (star_tdg_hi_ > 0.0 && pm->ncycle <= 3 && star_tdg_cyc_ != pm->ncycle) {
-    // problem/star_top_diag_*: at the first stage of cycles 0-3, per cell of one column,
-    // the accelerations / g: hydro = the face momentum fluxes of this stage (uflx), the
-    // spherical p (A+ - A-) and the WB pressure form (StarGravMom), net of each other
-    // (zero for the WB background); a_ref; v_r of the stage start (dv/dt = measured)
-    star_tdg_cyc_ = pm->ncycle;
-    auto fx = fl.uflx->x1f;
-    auto &ar1 = pmbp->pcoord->area.x1f;
-    auto &vl = pmbp->pcoord->volume;
-    auto &xv = pmbp->pcoord->x1v;
-    auto &xf = pmbp->pcoord->xx1f;
-    auto pwc = ph->phicc_wb, pwf = ph->phi_wb_x1f;
-    auto pc0 = fl.phicc0;
-    auto *pv = pmbp->pradvet;
-    const bool har = (pv != nullptr && pv->arad_ref.extent_int(0) > 0);
-    auto arf = har ? pv->arad_ref : DvceArray4D<Real>();
-    const Real wrmax = fl.mhd ? fl.pm->wb_rmax : fl.ph->wb_rmax;
-    const int n1 = indcs.nx1 + 2*indcs.ng;
-    DvceArray3D<Real> dq("star_tdq", nmb1 + 1, n1, 10);
-    const int k0 = ks, j0 = js;
-    par_for("star_tdiag", DevExeSpace(), 0, nmb1, is, ie,
-    KOKKOS_LAMBDA(const int m, const int i) {
-      const Real d = w0(m,IDN,k0,j0,i);
-      Real pl, pr, d1, d2, d3;
-      WBReadCache(wbq0, WBVar::wb_pres, m, k0, j0, i, d1, pl, d2, pr, d3);
-      const Real p = eos.Pressure(d, w0(m,IEN,k0,j0,i));
-      const bool fl_ = WBFlat(d1, pl, d2, pr, d3);
-      if ((wrmax > 0.0 && xv(m,i) > wrmax) || fl_) {
-        pl = p + d*(pwc(m,k0,j0,i) - pwf(m,k0,j0,i));
-        pr = p - d*(pwf(m,k0,j0,i+1) - pwc(m,k0,j0,i));
-      }
-      const Real ap = ar1(m,k0,j0,i+1), am = ar1(m,k0,j0,i), iv = 1.0/vl(m,k0,j0,i);
-      const Real dr = xf(m,i+1) - xf(m,i);
-      dq(m,i,0) = xv(m,i);
-      dq(m,i,1) = d;
-      dq(m,i,2) = w0(m,IVX,k0,j0,i);
-      dq(m,i,3) = -(ap*fx(m,IM1,k0,j0,i+1) - am*fx(m,IM1,k0,j0,i))*iv/d;   // flux
-      dq(m,i,4) = p*(ap - am)*iv/d;                                       // sph p
-      dq(m,i,5) = (ap*(pr - p) + am*(p - pl))*iv/d;                       // WB form
-      dq(m,i,6) = har ? arf(m,k0,j0,i) : 0.0;
-      dq(m,i,7) = -(pc0(m,k0,j0,i+1) - pc0(m,k0,j0,i - 1))/(xv(m,i+1) - xv(m,i-1));
-      dq(m,i,8) = fl_ ? 1.0 : 0.0;
-      dq(m,i,9) = (pr - pl)/(-d*dr);
-    });
-    auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), dq);
-    for (int m = 0; m <= nmb1; ++m) {
-      for (int i = is; i <= ie; ++i) {
-        if (h(m,i,0) < star_tdg_lo_ || h(m,i,0) > star_tdg_hi_) continue;
-        const Real g = fabs(h(m,i,7));
-        std::printf("TDIAG cycle %d dt %.6e gid %d i %d r %.6e rho %.4e v_r %.6e g %.6e "
-                    "a/g: flux %.6e sph %.6e wb %.6e hydro %.6e ref %.6e | wbflat %.0f "
-                    "wbpair/(rho g) %.6e\n", pm->ncycle, pm->dt, pmbp->gids + m, i,
-                    h(m,i,0), h(m,i,1), h(m,i,2), g, h(m,i,3)/g, h(m,i,4)/g,
-                    h(m,i,5)/g, (h(m,i,3) + h(m,i,4) + h(m,i,5))/g, h(m,i,6)/g,
-                    h(m,i,8), h(m,i,9)/g);
-      }
-    }
-  }
   // <rad_vet>/force_reference_work = split: the work of the rho a_ref part of the WB kick
   // at the stage-start velocity; the radiation pays it in its solve
   auto *pvet = pmbp->pradvet;

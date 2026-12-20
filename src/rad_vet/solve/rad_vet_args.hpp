@@ -40,16 +40,6 @@
 #define CLEAN_HIP_INLINE
 #define CLEAN_HIP_NOINLINE
 #endif
-// CUDA: the face-source call tree of the RHS (FaceWeights, FaceSource, FaceStress, the
-// two FaceCross) and HrCellFlux's HrPi, HrPi3 forced inline where ATHENA_RHSAF_INLINE
-// is set (build-time, default off): as calls their spill frames and the FacePre passed
-// by pointer live in local memory.  Same operations in the same order (--fmad=false:
-// bitwise)
-#if defined(__CUDACC__) && defined(ATHENA_RHSAF_INLINE)
-#define CLEAN_RHS_INLINE __attribute__((always_inline))
-#else
-#define CLEAN_RHS_INLINE
-#endif
 // HIP: kernels read SolveArgs from a device copy (DevArgs), since a capture indexed
 // at run time is copied to each lane's stack; CUDA keeps the capture
 #if defined(KOKKOS_ENABLE_HIP)
@@ -368,12 +358,10 @@ struct SolveArgs {
   bool feedback;               // gas coupling (advective flux, exchange linearisation)
   bool slp;                    // advect_face = hydro:
   DvceArray5D<Real> slip;      //   the faces' mass-flux velocity less the cells' mean
-  bool cxf;                    // advect_cross_face: FaceCross's P by the face's velocity
-  bool cxm;                    // advect_cross_share = face: FaceCross in the face's s
   bool mg;                     // merge_lat_one: merged lateral groups, their
   DvceArray2D<int> mf;         //   factor mf(m, i) (GroupWidth)
-  bool ffr;                    // face_force = rays: FaceRayK
-  bool csr;                    // cs_radial_area = cell: div Pi_r on the curved faces
+  bool ffr;                    // the thin share of a face's momentum tied to the rays' own
+                               // (FaceRayK; not with face_surface)
   bool vzero;                  // gas momentum frozen (cln_vzero, steady start)
   bool fs;                     // face F stored (CLF_N)
   bool hi;                     // face momentum state F^H (w = 0)
@@ -398,15 +386,12 @@ struct SolveArgs {
   bool geo;                    // sph, cub or str1: the metric arrays below are set
   bool fsf;                    // face_surface (SurfaceFace)
   bool fdb;                    // face_donor_both (RayFaceDepth)
-  bool ffs;                    // face_flux_share = flux (RayFaceDepth)
   bool rsl;                    // ray_slope (RayFaceDepth, x1 faces)
-  int frt = 0;                 // face_rays_thin: faces 0 none, 1 x2, x3, 2 all
   bool fin;                    // face_in (FaceBracket)
   bool bok = false;            // ray_book: a face's half ranges are the rays' books
   bool bkr = false;            // ray_book_rest: at most 1, the rest a known flux
   bool bksw = false;           // ray_book_srcw: the books' source at the faces' w
   bool bkff = false;           // ray_book_face_f: a thin cell's x1 F from its x1 faces
-  Real ftd;                    // face_thick_depth (RayFaceDepth; 0: off)
   bool fsl = true;             //   with its flux of E* (FaceSource)
   bool rfl = true;             // a reflecting wall on some side of the mesh
   DvceArray4D<Real> vol;       // cell volumes

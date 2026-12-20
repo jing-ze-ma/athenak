@@ -464,28 +464,22 @@ Real RayFaceDepth(const SA &x, const int dir, const int m, const int k,
   const Real hx = fmax(al, ar);   // (x1's form everywhere: 1 - min/max, 1 at a sign
   // change or where both H vanish, the transport solution's share)
   Real dh = fabs(tg[2]*hl - tg[3]*hr);
-  if (x.ffs) dh = fmax(dh, fabs(fr + ga - (wl*hl + wr*hr)));
+  dh = fmax(dh, fabs(fr + ga - (wl*hl + wr*hr)));
   const Real ej = (hx > 0.0) ? fmin(dh/hx, 1.0) : 1.0;
-  const bool rt = (x.frt > ((dir == 0) ? 1 : 0));
-  const Real et = rt ? 1.0 - expm1(-tg[0])*expm1(-tg[1]) : 0.0;
   if (x.fdb) {
     const Real hp = tg[2]*hpl*jrl, hm = tg[3]*hmr*jrr;
     const Real q = (hp - hm > 0.0) ? hp/(hp - hm) : 1.0 - u;
-    const Real e = ej*(rt ? et : q*exp(-tg[0]) + (1.0 - q)*exp(-tg[1]));
+    const Real e = ej*(q*exp(-tg[0]) + (1.0 - q)*exp(-tg[1]));
     const Real fy = (1.0 - e)*(wl*hl + wr*hr) + e*(fr + ga);
     const Real b = q*SQR(expm1(-tg[0]))*exp(-tg[1]) +
                    (1.0 - q)*SQR(expm1(-tg[1]))*exp(-tg[0]);
     return fy + b*(gb*(hpl*jrl + hmr*jrr) - fy);
   }
-  const Real e = ej*(rt ? et : exp(-tg[u]));
+  const Real e = ej*exp(-tg[u]);
   const Real fy = (1.0 - e)*(wl*hl + wr*hr) + e*(fr + ga);
   // (b = (1 - e^-tau_d)^2 e^-tau_r: thick donor, thin cell)
   const Real b = SQR(expm1(-tg[u]))*exp(-tg[1-u]);
-  // face_thick_depth t0 > 0: no planar term from a donor deeper than t0 (the face takes
-  // fy); -t0 < 0: the planar term's b times 1/(1 + (tau_d/t0)^4) (continuous)
-  if (x.ftd > 0.0 && tg[u] > x.ftd) return fy;
-  const Real bs = (x.ftd < 0.0) ? b/(1.0 + SQR(SQR(tg[u]/x.ftd))) : b;
-  return fy + bs*(gb*(hpl*jrl + hmr*jrr) - fy);
+  return fy + b*(gb*(hpl*jrl + hmr*jrr) - fy);
 }
 
 //----------------------------------------------------------------------------------------
@@ -723,7 +717,7 @@ Real DragSlope(const SA &x, const int e, const int m, const int k, const int j,
 //! \brief the share g of a face stress's divergence that cell (k,j,i)'s F row hands the
 //! gas: chi_T/c B, B = (1 - w)/(q + chi_T/c + w sw), sw = sx/(1 - w), w its thin share
 //! (CellThinW), q = 1/(c^2 h) (HrCellFlux's rows; w = 1: F = c E g, 0).
-//! x.cxm: its value without the step and the faces' 1 - w, chi_T/(chi_T + c w sw), which
+//! Its value without the step and the faces' 1 - w, chi_T/(chi_T + c w sw), which
 //! FaceWeights takes with the face's (1 - w)(1 - theta), the rate of the branch's memory
 
 template <typename SA>
@@ -733,10 +727,9 @@ Real CellStressShare(const SA &x, const int m, const int k, const int j,
   Real sx;
   const Real w = CellThinW(x, m, k, j, i, sx);
   if (w >= 1.0) return 0.0;
-  const Real ct = x.op(m,VET_OP_T,k,j,i)/x.c, q = 1.0/(x.c*x.c*x.h);
+  const Real ct = x.op(m,VET_OP_T,k,j,i)/x.c;
   const Real ws = w*sx/(1.0 - w);
-  if (x.cxm) return (ct > 0.0) ? ct/(ct + ws) : 0.0;
-  return ct*(1.0 - w)/(q + ct + ws);
+  return (ct > 0.0) ? ct/(ct + ws) : 0.0;
 }
 
 //----------------------------------------------------------------------------------------
@@ -754,7 +747,7 @@ Real CellStressShare(const SA &x, const int m, const int k, const int j,
 //! Not covered: face_surface's E*, a layered mesh's x1 sub-faces, the rings' L_z return
 
 template <typename SA>
-CLEAN_RHS_INLINE KOKKOS_INLINE_FUNCTION
+KOKKOS_INLINE_FUNCTION
 void FaceCross(const SA &x, const int dir, const int m, const int k, const int j,
                const int i, Real &cl, Real &cr, Real *own) {
   const int dk = (dir == 2), dj = (dir == 1), di = (dir == 0);
@@ -764,7 +757,7 @@ void FaceCross(const SA &x, const int dir, const int m, const int k, const int j
   Real u[2][3];   // (0: R, 1: L, whose high face this is)
   // (advect_cross_face: the solve's beta, CLW_BT, whose layer ghosts are sloped as
   // FaceAdvect's E part reads them)
-  const int ib = (x.cxf && x.slp) ? CLW_BT : CLW_BC;
+  const int ib = x.slp ? CLW_BT : CLW_BC;
   for (int s = 0; s < 2; ++s) {
     const int kc = k - s*dk, jc = j - s*dj, ic = i - s*di;
     for (int c = 0; c < 3; ++c) {
@@ -779,7 +772,7 @@ void FaceCross(const SA &x, const int dir, const int m, const int k, const int j
     u[s][0] -= my*vp - x.w(m,CLW_VP+2,kc,jc,ic);
     u[s][1] += mx*vp - x.w(m,CLW_VP+1,kc,jc,ic);
   }
-  if (x.cxf && x.slp) {
+  if (x.slp) {
     // (advect_cross_face, advect_face = hydro: both sides' P carried by the face's one
     // velocity, FaceAdvect's mean (FaceMeanL) plus the slip along the face normal)
     const Real gm = (dir == 1) ? FaceMeanL(x.x2f, x.x2w, m, j) :

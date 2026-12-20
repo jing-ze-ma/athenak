@@ -322,9 +322,8 @@ void RadiationVet::ReadMatterKeys(ParameterInput *pin) {
     if (fref_wnsplit) pin->SetString("rad_vet", "force_reference_work", "auto");
   }
   // the split work's stiff form (force_reference_work_stiff)
-  // moving_order2 (default true; false = the older booking: stage 1 pays its whole work
-  // and the gas eint funds sigma of it, first order in time)
-  fref_wstage = fwb && pin->GetOrAddBoolean("rad_vet","moving_order2",true);
+  // the reference force's work paid at each solve's own time (second order in time)
+  fref_wstage = fwb;
   fref_wstiff = fref_wsplit && !fref_wstage;
   // the hydro integrator's stage weights (driver.cpp), for fref_wacc
   {

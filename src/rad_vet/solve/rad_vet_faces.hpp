@@ -933,7 +933,7 @@ void FacePreFill(const SA &x, const int dir, const int m, const int k,
 }
 
 template <typename SA>
-CLEAN_RHS_INLINE KOKKOS_INLINE_FUNCTION
+KOKKOS_INLINE_FUNCTION
 void FaceWeights(const SA &x, const int dir, const int m, const int k,
                  const int j, const int i, Real &al, Real &ar, Real *up = nullptr,
                  const FacePre *pp = nullptr) {
@@ -1021,10 +1021,8 @@ void FaceWeights(const SA &x, const int dir, const int m, const int k,
     al += sl;
     ar += sr;
     // (the stress's P v, FaceCross, in s as a E: the flux relaxes to it at the rate of
-    // the branch's memory theta F_v^n, which holds the rest.  x.cxm false: outside s, its
-    // g with the step and the cells' thin shares: w g sigma.v ~ h, first order in time at
-    // 0 < w < 1)
-    const Real sc = x.cxm ? s : 1.0;
+    // the branch's memory theta F_v^n, which holds the rest)
+    const Real sc = s;
     Real xl = 0.0, xr = 0.0;
     if (pre) {
       xl = pp->xl;
@@ -1135,7 +1133,7 @@ Real FaceRayPi(const SA &x, const int dir, const int c, const int m, const int k
 //! face_force = cells
 
 template <typename SA>
-CLEAN_RHS_INLINE KOKKOS_INLINE_FUNCTION
+KOKKOS_INLINE_FUNCTION
 Real FaceRayK(const SA &x, const int dir, const int c, const int m, const int k,
               const int j, const int i, const Real sv[3], const Real sa, const Real af) {
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
@@ -1208,7 +1206,7 @@ void CsSeamCoef(const SA &x, const int n, const int q, const int m,
 //! rb (spherical polar x3 faces): adds the torque form's terms at the physical x1 faces
 
 template <typename SA>
-CLEAN_RHS_INLINE CLEAN_HIP_INLINE KOKKOS_INLINE_FUNCTION
+CLEAN_HIP_INLINE KOKKOS_INLINE_FUNCTION
 Real FaceStress(const SA &x, const int e, const int dir, const int m,
                 const int k, const int j, const int i, const bool normal,
                 Real *rb = nullptr) {
@@ -1328,7 +1326,7 @@ Real GroupStress(const SA &x, const int e, const int dir, const int m, const int
 //! for b != dir.  E is work vector e.
 
 template <typename SA>
-CLEAN_RHS_INLINE KOKKOS_INLINE_FUNCTION
+KOKKOS_INLINE_FUNCTION
 Real FaceCross(const SA &x, const int e, const int dir, const int m,
                const int k, const int j, const int i) {
   if (!x.multi_d || (x.xq >= 0 && !x.hi) || IsBoundaryFace(x, dir, m, k, j, i)) {
@@ -1471,7 +1469,7 @@ Real FaceInSource(const SA &x, const int dir, const int m, const int k, const in
 //! incoming (beam, bath) or imposed flux on physical boundaries
 
 template <typename SA>
-CLEAN_RHS_INLINE CLEAN_HIP_INLINE KOKKOS_INLINE_FUNCTION
+CLEAN_HIP_INLINE KOKKOS_INLINE_FUNCTION
 Real FaceSource(const SA &x, const int dir, const int m, const int k,
                 const int j, const int i, const Real *phw = nullptr,
                 FacePre *pp = nullptr) {
@@ -1541,7 +1539,7 @@ Real FaceSource(const SA &x, const int dir, const int m, const int k,
     if (!phw) FaceWeights(x, dir, m, k, j, i, al, ar, u, pp);
     const Real phi = phw ? *phw : u[0];
     if (phi > 0.0) {
-      const Real sc = x.cxm ? (1.0 - w) - tg : 1.0;   // (as FaceWeights')
+      const Real sc = (1.0 - w) - tg;   // (as FaceWeights')
       if (pre) {   // (the rests are w- and variant-free: once per face)
         if (pp->na) {
           pp->ac = AdvectCorr(x, dir, m, k, j, i, pp);
@@ -1584,7 +1582,7 @@ Real FaceInRest(const SA &x, const int dir, const int m, const int k, const int 
 //! FaceSource's
 
 template <typename SA, typename SB>
-CLEAN_RHS_INLINE KOKKOS_INLINE_FUNCTION
+KOKKOS_INLINE_FUNCTION
 void XSplit(const SA &x, const SB &xr, const int dir, const int m,
             const int k, const int j, const int i, const Real *phw,
             FacePre *pp = nullptr) {

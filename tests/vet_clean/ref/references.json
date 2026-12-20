@@ -416,20 +416,14 @@
  "rot_bath_rst": {"_about": "rotating set + x1 Marshak end, sp/cs, the overlap foot (corners arms removed with the ray_foot key, CLEAN6 12-13), 4 ranks: straight vs 4 + 4 restart bitwise (ROTBATH 12-12; needs 472e22122, FAILs on C6 NEXT 2b94c105b)", "max": {"sp_overlap": 0, "cs_overlap": 0}},
  "rst_fail": {"_about": "an unwritable restart file (read-only rst/, ulimit -f 2 MB) is FATAL, rc != 0 (rule 12, PRODLAND3 12-12)", "min": {"ok": 1, "ro": 1, "full": 1}},
  "order_fref": {
-  "_about": "AVGAUDIT 12-17: the reference force's work at the solve's own time (moving_order2) and the reference made for each rung's dt, from one settled restart file. epl 40315, dt 0.004: err_E cart 6.4e-8, sp 2.6e-8, cs 1.9e-8, every order 1.98-2.05 (off: 9.9e-7, 3.2e-6, 3.0e-6 at order 0.98-1.00). off's min/max: the test must see the old booking",
+  "_about": "AVGAUDIT 12-17: the reference force's work at the solve's own time and the reference made for each rung's dt, from one settled restart file. epl 40315, dt 0.004: err_E cart 6.4e-8, sp 2.6e-8, cs 1.9e-8, every order 1.98-2.05 (the older booking, removed with moving_order2: 9.9e-7, 3.2e-6, 3.0e-6 at order 0.98-1.00)",
   "max": {
    "err_E_cart": 1.3e-07,
    "err_E_sp": 6e-08,
    "err_E_cs": 4e-08,
-   "order_E_cart_off": 1.15,
-   "order_E_sp_off": 1.15,
-   "order_E_cs_off": 1.15,
    "warnings": 0
   },
   "min": {
-   "err_E_cart_off": 5e-07,
-   "err_E_sp_off": 1e-06,
-   "err_E_cs_off": 1e-06,
    "order_E_cart": 1.9,
    "order_T_cart": 1.9,
    "order_v_cart": 1.9,
@@ -1014,10 +1008,10 @@
   }
  },
  "key_fatal": {
-  "_about": "a key the code would ignore stops the run: reconstruct other than plm on spherical polar (hydro, mhd) or with wb_dirs = all, polar x2 bcs without use_polar_boundary, the key off spherical polar, wb_rho without wellbalance_dynamic, mhd fofc_rsolver = hlle without fofc, polar_emf_diss without a polar boundary, dt_retry_views = all on the cubed sphere, face_donor_both without face_surface (donor_alone), closure_one = early with the ray cut (early_cut), a removed key named (rm_closure: face_closure = trunk, rm_average: face_average = depth; CLEAN6 12-13; rm_lz: lz_return = star, CLEAN6-RV2 12-14); reconstruct = plm named runs as not named",
+  "_about": "a key the code would ignore stops the run: reconstruct other than plm on spherical polar (hydro, mhd) or with wb_dirs = all, polar x2 bcs without use_polar_boundary, the key off spherical polar, wb_rho without wellbalance_dynamic, mhd fofc_rsolver = hlle without fofc, polar_emf_diss without a polar boundary, dt_retry_views = all on the cubed sphere, face_donor_both without face_surface (donor_alone), a removed key named (rm_closure: face_closure = trunk, rm_average: face_average = depth; CLEAN6 12-13; rm_lz: lz_return = star, CLEAN6-RV2 12-14; rm_one: closure_one = early, 12-19); reconstruct = plm named runs as not named",
   "equal": {"same": 0.0, "sp_ppm4": 1, "mhd_wenoz": 1, "polar": 1, "polar_cart": 1,
             "wb_all_ppm4": 1, "wb_rho": 1, "fofc_hlle": 1, "emf_diss": 1,
-            "views_cs": 1, "rm_closure": 1, "donor_alone": 1, "early_cut": 1,
+            "views_cs": 1, "rm_closure": 1, "donor_alone": 1, "rm_one": 1,
             "rm_average": 1, "rm_lz": 1}
  },
  "restart_keys": {

@@ -373,7 +373,7 @@ struct HrRow {
     // cell's curved r faces comes out short by |S|/A = 1 - O(dxi^2); as a radial
     // component, the gas's, sph's and F's own meaning, its div Pi takes the whole area A.
     // Along r_hat: no torque, L_z unchanged)
-    if (x.csr) {
+    {
       Real sv[3], sa;
       const Real af = CsFaceS(x, 0, m, k, j, i, 0, sv, sa);
       const Real dr = (af/sa - 1.0)*(dvc[0]*rh[0] + dvc[1]*rh[1] + dvc[2]*rh[2])/dd;
