@@ -395,8 +395,6 @@ void RadiationVet::ScInit() {
       }
     }
     if ((vgd_jlx_mu & 4096) && !pm->three_d) {bad += " 3-D;";}
-    // (the cubed sphere: lean runs there when named, not its default yet)
-    if ((vgd_jlx_mu & 4096) && vgd_csg) {bad += " spherical polar (named: the cubed sphere);";}
     if (!bad.empty() && (vgd_jlx_mu & 4096)) {
       // (the default: today's rays here, as ray_jiang_lean = false)
       std::cout << "<rad_vet> ray_jiang_lean (default) off: it needs" << bad << std::endl;
