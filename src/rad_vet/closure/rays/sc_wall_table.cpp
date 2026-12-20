@@ -133,25 +133,39 @@ double Short(const Cls &P, const std::vector<double> &wi, const std::vector<doub
 }
 
 //! scale the columns of P to co and the rows to wi in turn, rows last; the worst
-//! column's misfit over tot = Sum wi
+//! column's misfit over tot = Sum wi.  (The rows' scale wi/t once per row, and applied in
+//! the next round's column pass: the same products and sums in the same order, bit for
+//! bit, at two passes over the pairs a round, not three, and no division per pair)
 double Balance(Cls &P, const std::vector<double> &wi, const std::vector<double> &co,
                const double tot) {
-  const size_t ne = P.p.size();
-  std::vector<double> s(co.size()), t(wi.size());
+  const size_t ne = P.p.size(), no = co.size(), ni = wi.size();
+  std::vector<double> s(no), t(ni), sc(ni);
+  double *p = P.p.data(), *ps = s.data(), *pt = t.data(), *pc = sc.data();
+  const int *pi = P.i.data(), *po = P.o.data();
+  bool row = false;   // the rows' scale sc waits for the next pass
   double e = 0.0;
   for (int it = 0; it < 3000; ++it) {
     std::fill(s.begin(), s.end(), 0.0);
-    for (size_t q = 0; q < ne; ++q) {s[P.o[q]] += P.p[q];}
+    if (row) {
+      for (size_t q = 0; q < ne; ++q) {ps[po[q]] += (p[q] *= pc[pi[q]]);}
+      row = false;
+    } else {
+      for (size_t q = 0; q < ne; ++q) {ps[po[q]] += p[q];}
+    }
     e = 0.0;
-    for (size_t o = 0; o < s.size(); ++o) {
-      e = std::max(e, std::fabs(s[o] - co[o])/tot);
-      s[o] = (s[o] > 0.0) ? co[o]/s[o] : 0.0;
+    for (size_t o = 0; o < no; ++o) {
+      e = std::max(e, std::fabs(ps[o] - co[o])/tot);
+      ps[o] = (ps[o] > 0.0) ? co[o]/ps[o] : 0.0;
     }
     if (it > 0 && e < 1.0e-12) {break;}
     std::fill(t.begin(), t.end(), 0.0);
-    for (size_t q = 0; q < ne; ++q) {t[P.i[q]] += (P.p[q] *= s[P.o[q]]);}
+    for (size_t q = 0; q < ne; ++q) {pt[pi[q]] += (p[q] *= ps[po[q]]);}
     if (!(*std::min_element(t.begin(), t.end()) > 0.0)) {return 1.0;}   // (no donor)
-    for (size_t q = 0; q < ne; ++q) {P.p[q] *= wi[P.i[q]]/t[P.i[q]];}
+    for (size_t i = 0; i < ni; ++i) {pc[i] = wi[i]/pt[i];}
+    row = true;
+  }
+  if (row) {
+    for (size_t q = 0; q < ne; ++q) {p[q] *= pc[pi[q]];}
   }
   return e;
 }
