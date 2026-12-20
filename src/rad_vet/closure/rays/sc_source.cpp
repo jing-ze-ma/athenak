@@ -289,8 +289,12 @@ void RadiationVet::VetRaySource(const bool cut) {
       // ks)(J' - I')], i.e. chi S = chi E0 + kP B - kE E0, J' = E0 and B' = a T^4 of the
       // stage (the energy row's, Sr), chi = rho (kF + ks); unclipped: kP/chi > 1 where
       // the table's Planck mean is (floor gas: kP -> kR by the mass above dfloor, S = B)
-      const Real xex = opac_(m,VET_OP_P,k,j,i)*ar*t2*t2 - opac_(m,VET_OP_E,k,j,i)*e;
-      s = rea ? e : e + xex/chi;
+      // (as ((chi - kE) E + kP B)/chi, not E + (kP B - kE E)/chi: in thin gas under a
+      // bright field (kE = chi, B << E) the latter cancels to B with E's round-off left
+      // over, 1e-16 E/B of S itself, which the foot's ln-S interpolation then carried
+      // into the bright corners' light; chi - kE is exact, 0 for pure absorption)
+      s = rea ? e : ((chi - opac_(m,VET_OP_E,k,j,i))*e +
+                     opac_(m,VET_OP_P,k,j,i)*ar*t2*t2)/chi;
       if (!(s > 0.0)) ClampCount(x.ccnt, VET_CC_RS);   // (counted, not silent: the start)
     }
     cs_(m,0,k,j,i) = log(chi);
