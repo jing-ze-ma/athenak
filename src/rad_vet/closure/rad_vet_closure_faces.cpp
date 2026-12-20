@@ -80,36 +80,45 @@ struct RayCarry {
       if (dop) {sb[u] = sqrt(1.0 - (SQR(b[u][0]) + SQR(b[u][1]) + SQR(b[u][2])));}
     }
   }
-  // (mu: n . the face's normal, along +x1)
+  // (mu: n . the face's normal, along +x1).  The upwind / downwind cell's values by
+  // selects, not by a run-time index into the member arrays (which put them in local
+  // memory: the face-sum kernels' 464-496 B stack frames); the same operations
   KOKKOS_INLINE_FUNCTION
   void operator()(const Real il, const Real ir, const Real mu, const Real nx,
                   const Real ny, const Real nz, Real &f, Real &v, Real &tr) const {
-    const int u = (mu > 0.0) ? 0 : 1, o = 1 - u;
+    const bool u0 = (mu > 0.0);   // (u = 0: the upwind cell is cell 0, below the face)
     const Real am = fmax(fabs(mu), 1.0e-12);
-    Real l[2] = {h[0]/am, h[1]/am};
+    Real l0, l1;
     if (sph) {
       const Real zf = rf*am, p2 = SQR(rf) - SQR(zf);
-      for (int q = 0; q < 2; ++q) {
-        l[q] = fabs(zf - sqrt(fmax(SQR(rc[q]) - p2, 0.0)));
-      }
+      l0 = fabs(zf - sqrt(fmax(SQR(rc[0]) - p2, 0.0)));
+      l1 = fabs(zf - sqrt(fmax(SQR(rc[1]) - p2, 0.0)));
+    } else {
+      l0 = h[0]/am;
+      l1 = h[1]/am;
     }
-    Real c[2] = {ch[0], ch[1]}, t[2] = {s[0], s[1]};
-    for (int q = 0; dop && q < 2; ++q) {
-      const Real g = (1.0 - (nx*b[q][0] + ny*b[q][1] + nz*b[q][2]))/sb[q];
-      c[q] *= g;
-      t[q] /= SQR(SQR(g));
+    Real c0 = ch[0], c1 = ch[1], t0 = s[0], t1 = s[1];
+    if (dop) {
+      const Real g0 = (1.0 - (nx*b[0][0] + ny*b[0][1] + nz*b[0][2]))/sb[0];
+      c0 *= g0;
+      t0 /= SQR(SQR(g0));
+      const Real g1 = (1.0 - (nx*b[1][0] + ny*b[1][1] + nz*b[1][2]))/sb[1];
+      c1 *= g1;
+      t1 /= SQR(SQR(g1));
     }
-    const Real hu = c[u]*l[u], h0 = c[o]*l[o], iu = u ? ir : il, io = u ? il : ir;
-    const Real sf = VetSegFace(iu, t[u], t[o], hu, h0, 4);
+    const Real cu = u0 ? c0 : c1, co = u0 ? c1 : c0, lu = u0 ? l0 : l1, lo = u0 ? l1 : l0;
+    const Real tu = u0 ? t0 : t1, to = u0 ? t1 : t0, hhu = u0 ? h[0] : h[1];
+    const Real hu = cu*lu, h0 = co*lo, iu = u0 ? il : ir, io = u0 ? ir : il;
+    const Real sf = VetSegFace(iu, tu, to, hu, h0, 4);
     Real ex, w0, wu;
     VetSegW(hu, ex, w0, wu);
     const Real exu = ex;   // (= exp(-hu): p's factor, not evaluated twice)
     tr = iu*ex;
-    f = ScPos(tr + wu*t[u] + w0*sf);
-    const Real q = h[u]/(h[0] + h[1])*((h0 > hu) ? hu/h0 : 1.0);
+    f = ScPos(tr + wu*tu + w0*sf);
+    const Real q = hhu/(h[0] + h[1])*((h0 > hu) ? hu/h0 : 1.0);
     VetSegW(h0, ex, w0, wu);
     const Real p = q*exu*ex;
-    v = (1.0 - p*ex)*f + p*ScPos(io - wu*sf - w0*t[o]);
+    v = (1.0 - p*ex)*f + p*ScPos(io - wu*sf - w0*to);
   }
   // ray_jiang_lean: the cells' beta in the face's basis e (rows), so that operator()
   // takes the direction's components in that basis (n . b = l . (e b))
@@ -132,8 +141,9 @@ struct RayCarry {
   void Sum(const Real sf[4], const Real sv[4], const Real hl, const Real hr,
            const Real x, Real q[4]) const {
     const int u = (sf[0] > 0.0) ? 0 : 1;
-    const Real gu = 1.0 + x*(SQR(rc[u]/rf) - 1.0), go = 1.0 + x*(SQR(rc[1-u]/rf) - 1.0);
-    const Real w = h[u]/(h[0] + h[1]);
+    const Real rcu = u ? rc[1] : rc[0], rco = u ? rc[0] : rc[1];   // (selects, as above)
+    const Real gu = 1.0 + x*(SQR(rcu/rf) - 1.0), go = 1.0 + x*(SQR(rco/rf) - 1.0);
+    const Real w = (u ? h[1] : h[0])/(h[0] + h[1]);
     const Real gl = hl*(u ? go : gu), gr = hr*(u ? gu : go);
     // (the mean of area x flux, not the product of the means)
     const Real gf = sf[0]*gu, gv = sv[0]*(gu + w*(go - gu)) +
