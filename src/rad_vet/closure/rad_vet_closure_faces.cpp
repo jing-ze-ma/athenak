@@ -816,7 +816,10 @@ void RadiationVet::RayFaceSums() {
       Real eo[3][3], eu[3][3];
       cellf(m, kf+ok, jf+og, eo);
       cellf(m, kl+ok, jl+og, eu);
+      // (the momentum likewise: each side's isotropic momentum flux, sum w (n.a) n, set to
+      // a/6 through the side's flux-weighted mean light: P.a of an isotropic field exact)
       Real so[4] = {0.0, 0.0, 0.0, 0.0}, su[4] = {0.0, 0.0, 0.0, 0.0}, hmo = 0.0, hmu = 0.0;
+      Real mo[3] = {0.0, 0.0, 0.0}, mu3[3] = {0.0, 0.0, 0.0};
       for (int d = 0; d < n && !bd; ++d) {
         Real no[3], nu[3];
         ScLocToCart(dir_(d,0), dir_(d,1), dir_(d,2), eo, no);
@@ -826,15 +829,21 @@ void RadiationVet::RayFaceSums() {
         if (!(fo > 0.0)) {
           addcC(d, e, eo, fo*(gl ? ro[d] : inten(m, d, kf, jf, i)), so);
           hmo -= dir_(d,3)*fo;
+          for (int c = 0; c < 3; ++c) {mo[c] += dir_(d,3)*fo*no[c];}
         }
         if (fu > 0.0) {
           addcC(d, e, eu, fu*(gl ? ru[d] : inten(m, d, kl, jl, i)), su);
           hmu += dir_(d,3)*fu;
+          for (int c = 0; c < 3; ++c) {mu3[c] += dir_(d,3)*fu*nu[c];}
         }
       }
       const Real hq = 0.25*sqrt(a[0]*a[0] + a[1]*a[1] + a[2]*a[2]);
       const Real zo = (hmo > 0.0) ? hq/hmo : 1.0, zu = (hmu > 0.0) ? hq/hmu : 1.0;
-      for (int c = 0; c < 4; ++c) sc[c] = zo*so[c] + zu*su[c];
+      const Real io = (hmo > 0.0) ? -so[0]/hmo : 0.0, iu = (hmu > 0.0) ? su[0]/hmu : 0.0;
+      sc[0] = zo*so[0] + zu*su[0];
+      for (int c = 0; c < 3; ++c) {
+        sc[1+c] = so[1+c] + io*(a[c]/6.0 - mo[c]) + su[1+c] + iu*(a[c]/6.0 - mu3[c]);
+      }
     } else {
       for (int d = 0; d < n; ++d) {
         addc(d, bd ? 0.0 : lat(dir, m, kf, jf, i, d, a, ro, ru), sc);
