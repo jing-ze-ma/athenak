@@ -176,7 +176,7 @@ void RadiationVet::GhostPoison(const GSeg<T> &s, const bool pre) {
     auto &id = pmy_pack->pmesh->mb_indcs;
     const int is = id.is, ie = id.ie, js = id.js, je = id.je, ks = id.ks, ke = id.ke;
     const int ng = id.ng, dep = s.dep;
-    if (!pre && (dep <= 0 || dep >= ng)) return;
+    const bool deep = !pre && dep > 0 && dep < ng;   // (!pre: poison past dep, count)
     const int nmb1 = pmy_pack->nmb_thispack - 1, c0 = s.c0;
     const int n1 = s.a.extent_int(4), n2 = s.a.extent_int(3), n3 = s.a.extent_int(2);
     auto a = s.a;
@@ -190,7 +190,7 @@ void RadiationVet::GhostPoison(const GSeg<T> &s, const bool pre) {
       const int d3 = (k < ks) ? ks - k : (k > ke) ? k - ke : 0;
       if (d1 + d2 + d3 == 0) return;
       if (!pre) {
-        if (d1 > dep || d2 > dep || d3 > dep) a(m,c0+n,k,j,i) = pv;
+        if (deep && (d1 > dep || d2 > dep || d3 > dep)) a(m,c0+n,k,j,i) = pv;
         return;
       }
       auto nb = [&](const int f) {
@@ -204,6 +204,20 @@ void RadiationVet::GhostPoison(const GSeg<T> &s, const bool pre) {
       if (d3 > 0) all = all && nb((k < ks) ? BoundaryFace::inner_x3 : BoundaryFace::outer_x3);
       if (all) a(m,c0+n,k,j,i) = pv;
     });
+    if (pre) return;
+    // (the ghosts left poisoned after the fill: the slots a stray read would hit)
+    const int snc = s.nc;
+    const int64_t n21 = static_cast<int64_t>(n2)*n1, n321 = n3*n21, nt = n321*snc;
+    const bool isn = (pv != pv);
+    Real cnt = 0.0;
+    Kokkos::parallel_reduce("cln_poison_cnt", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                            (nmb1 + 1)*nt),
+    KOKKOS_LAMBDA(const int64_t q, Real &c) {
+      const int m = q/nt, n = (q/n321)%snc, k = (q/n21)%n3, j = (q/n1)%n2, i = q%n1;
+      const Real v = a(m,c0+n,k,j,i);
+      if (isn ? (v != v) : (v == pv)) c += 1.0;
+    }, cnt);
+    cln_poisoncnt += cnt;
   }
 }
 

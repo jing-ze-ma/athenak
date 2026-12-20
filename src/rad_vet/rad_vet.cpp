@@ -201,6 +201,10 @@ RadiationVet::~RadiationVet() {
   }
 #endif
   if (vgd_on) {vgd_oos_all = ScOosAll();}   // (every rank: a sum)
+  if (cln_poisonon && global_variable::my_rank == 0) {
+    std::cout << "<rad_vet> dbg_poison (rank 0): ghost slots left poisoned after the "
+              << "exchanges (summed over fills) " << cln_poisoncnt << std::endl;
+  }
   VetRayReport();
   ReportCounters();
   ImplicitReport();

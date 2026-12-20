@@ -722,6 +722,7 @@ class RadiationVet {
   // dbg_poison (TEST only): the poison of invalid slots (NaN or 1e300), cln_poisonon: on
   Real cln_poison = 0.0;
   bool cln_poisonon = false;
+  Real cln_poisoncnt = 0.0;   // ghost slots left poisoned after the fills (rank 0, sum)
   template <typename T>
   void GhostPoison(const GSeg<T> &s, const bool pre);
   int cln_dbgrej = -1;          // dbg_reject (test): the cycle of the injected value
