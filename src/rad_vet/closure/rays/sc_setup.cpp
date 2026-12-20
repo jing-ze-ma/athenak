@@ -83,11 +83,11 @@ void ScMomentCheck(const std::vector<double> &d, double e[4]) {
 
 }  // namespace
 
-namespace radvet {
 // the restart file's rays' frame tag (pgen.cpp from the t2 header's bits 8, 16): -2 no
 // restart read, -1 a file without the tag, 0 global directions, 1 local (lean, ray_local)
+// (already inside namespace radvet: a nested radvet::radvet left pgen.cpp's extern
+// radvet::g_rst_frame undefined at link)
 int g_rst_frame = -2;
-}  // namespace radvet
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScInit
@@ -335,7 +335,7 @@ void RadiationVet::ScInit() {
       bad += " no layer_f1;";
     }
     for (int f = BoundaryFace::inner_x2; f <= BoundaryFace::outer_x3 && !vgd_csg; ++f) {
-      if (pm->mesh_bcs[f] != BoundaryFlag::periodic) {bad += " periodic theta, phi;";}
+      if (pm->mesh_bcs[f] != BoundaryFlag::periodic) {bad += " periodic theta, phi;"; break;}
     }
     if (!bad.empty()) {ScFatal("ray_local needs" + bad);}
     vgd_wint = vgd_wsym = vgd_wst = false;
@@ -366,7 +366,7 @@ void RadiationVet::ScInit() {
     }
     if (cln_book) {bad += " no ray_book;";}
     for (int f = BoundaryFace::inner_x2; f <= BoundaryFace::outer_x3; ++f) {
-      if (pm->mesh_bcs[f] != BoundaryFlag::periodic) {bad += " periodic theta, phi;";}
+      if (pm->mesh_bcs[f] != BoundaryFlag::periodic) {bad += " periodic theta, phi;"; break;}
     }
     if ((vgd_jlx_mu & 4096) && !pm->three_d) {bad += " 3-D;";}
     if (!bad.empty() && (vgd_jlx_mu & 4096)) {
