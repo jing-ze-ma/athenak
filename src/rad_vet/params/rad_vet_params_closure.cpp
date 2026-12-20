@@ -257,7 +257,11 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     // (bit 4096: the lean ray by default, not named; ScInit may turn it off)
     if (jlx_def) {vgd_jlx_mu |= 4096;}
     if (vgd_jlx) {
-      auto b = [&](const int k) {return std::string((vgd_jlx_mu & k) ? "on" : "off");};
+      // (the Cartesian slab, ScCartInit: the walk only; limb, turn, wrap, walk_sel and
+      // edge_s have no core, wedge or edge scan there)
+      auto b = [&](const int k) {
+        return std::string((sph_geom && (vgd_jlx_mu & k)) ? "on" : "off");
+      };
       recipe::Log(std::string("<rad_vet>/ray_jiang_lean set (") +
                   (jlx_def ? "default" : "named") + "): limb " + b(8) + ", turn " +
                   b(16) + ", walk " +

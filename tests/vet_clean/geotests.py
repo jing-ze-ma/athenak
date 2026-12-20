@@ -1020,8 +1020,12 @@ def steady(c, g, n=12):
               'rad_vet/rays_td_init': 'static', 'time/tlim': 32.0,
               'rad_vet/closure_w_c0': 2.0, 'rad_vet/closure_w_c1': 3.0})
     if g == 'cart':
+        # (the slab's own 64-ray set, named: its lateral pattern brings faces to the
+        # bound c E, which is what this test holds; the lean 126 set at this pattern
+        # leaves every face below it, acts 0, dE 5.8e-11)
         o.update({'problem/gas_eint': 1.5e5, 'problem/pulse_bg': 0.1, 'problem/gas_lat':
-                  0.9, 'rad_vet/vet_x1_npass': 40, 'rad_vet/vet_x1_ptol': 1.0e-14})
+                  0.9, 'rad_vet/vet_x1_npass': 40, 'rad_vet/vet_x1_ptol': 1.0e-14,
+                  'rad_vet/vet_nmu': 4, 'rad_vet/vet_nphi': 8})
     else:
         o.update({'problem/gas_temp': 1.0e-6, 'problem/gas_teq': 'true',
                   'problem/lat_amp': 0.9, 'problem/e_out': 0.1, 'mesh/ix1_bc': 'outflow',
