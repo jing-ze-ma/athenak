@@ -42,7 +42,7 @@
 #include "rad_vet/closure/rays/sc_overlap.hpp"
 #include "rad_vet/closure/rays/sc_jlx.hpp"
 #include "rad_vet/closure/rays/sc_jlx_map.hpp"
-#include "rad_vet/closure/rays/sc_ja_mu.hpp"
+#include "rad_vet/closure/rays/sc_jlx_mu.hpp"
 #include "rad_vet/closure/rays/sc_loc_frame.hpp"
 
 #if MPI_PARALLEL_ENABLED

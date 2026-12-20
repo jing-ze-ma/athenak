@@ -700,12 +700,12 @@
         // shell over the inner face the face's limb (mu_c = sqrt(1 - r_f^2/r^2)) cuts one
         // ring's cell: the lit part (mu > mu_c, from the face) and the turned part, each
         // by its share of |mu| dmu (r^2 F kept) and each read along its own line at the
-        // part's |mu|-weighted centre mu (ScJaConeSplit, ray_local's 33fd97e95), not the
+        // part's |mu|-weighted centre mu (ScJlxConeSplit, ray_local's 33fd97e95), not the
         // node's side alone (a staircase in J of up to a ring's weight)
-        ScJaCone cs2{false, 1.0, 0.0, 0.0};
+        ScJlxCone cs2{false, 1.0, 0.0, 0.0};
         if (jx_.lb && !inw && l == lcb && (x1f_(m) & 1)) {   // (ray_jiang_lean_limb)
           const int rr = jx_.rg(d);
-          if (rr <= 7) {cs2 = ScJaConeSplit(jx_.eg[rr + 1], jx_.eg[rr], cx1f(m,i)/cx1v(m,i));}
+          if (rr <= 7) {cs2 = ScJlxConeSplit(jx_.eg[rr + 1], jx_.eg[rr], cx1f(m,i)/cx1v(m,i));}
         }
         Real v = 0.0, dstb = 0.0;
         const int np2 = cs2.on ? 2 : 1;
@@ -715,7 +715,7 @@
           if (cs2.on) {   // (this part's mu on the node's azimuth)
             mr = (t2 == 0) ? cs2.ml : cs2.mt;
             Real mt2, mp2;
-            ScJaAtMu(mr, dir_(d,1), dir_(d,2), mt2, mp2);
+            ScJlxAtMu(mr, dir_(d,1), dir_(d,2), mt2, mp2);
             ScLocCart(mr, mt2, mp2, st, ct, sp, cp, nx, ny, nz);
           }
           const Real vt = solve(cs_, vi_);

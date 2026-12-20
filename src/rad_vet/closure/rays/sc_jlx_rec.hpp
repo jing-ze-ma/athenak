@@ -1,11 +1,11 @@
-#ifndef RAD_VET_CLOSURE_RAYS_SC_JANG_HPP_
-#define RAD_VET_CLOSURE_RAYS_SC_JANG_HPP_
+#ifndef RAD_VET_CLOSURE_RAYS_SC_JLX_REC_HPP_
+#define RAD_VET_CLOSURE_RAYS_SC_JLX_REC_HPP_
 //========================================================================================
 // AthenaK astrophysical fluid dynamics code
 // Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
-//! \file sc_jang.hpp
+//! \file sc_jlx_rec.hpp
 //! \brief rad_vet/ray_jiang_lean: the angular reconstruction (the loss in the segment's
 //! exponent, the gain at the foot), read by ScJlx (rays/sc_jlx.hpp).
 //!
@@ -20,7 +20,7 @@
 
 namespace radvet {
 
-struct ScJaRec {
+struct ScJlxRec {
   int ord = 1;
   DvceArray1D<Real> amu;     // (ring): (1 - e_lo^2)/W_r
   DvceArray2D<Real> g, ow;   // (s, d): sin(zeta)|sin psi_f|/dpsi (s 0: cot > 0); (d, e)
@@ -68,4 +68,4 @@ struct ScJaRec {
 
 }  // namespace radvet
 
-#endif  // RAD_VET_CLOSURE_RAYS_SC_JANG_HPP_
+#endif  // RAD_VET_CLOSURE_RAYS_SC_JLX_REC_HPP_

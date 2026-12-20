@@ -7,8 +7,8 @@ global-direction rays.  A restart file's rays carry their frame (global or local
 a run in the other frame stops (FATAL), and a file without the tag runs only with the key named.
 
 Files: `rays/sc_jlx.hpp` (the device helper ScJlx: foot, gain, limb), `rays/sc_jlx_halo.hpp`
-(the exact halo's marks), `rays/sc_ja_sweep.cpp` (ScJlxMake and the angular tables
-ScJaTables), `rays/sc_jang.hpp` (ScJaRec, the angular reconstruction), `rays/sc_ja_mu.hpp`
+(the exact halo's marks), `rays/sc_jlx.cpp` (ScJlxMake and the angular tables
+ScJlxTables), `rays/sc_jlx_rec.hpp` (ScJlxRec, the angular reconstruction), `rays/sc_jlx_mu.hpp`
 (the limb's cone split).  The sweep, its band, halo and closure are the plain sweep's
 (`ScSweepSp`, `vet_foot_shell` in `sc_overlap_sweep.cpp`, the general kernel in
 `sc_sph_sweep_body.inc`).
@@ -25,7 +25,7 @@ ScJaTables), `rays/sc_jang.hpp` (ScJaRec, the angular reconstruction), `rays/sc_
   I_foot' = (1 - Cc) I_d,foot + sc ds Gain(neighbours at the foot), C = Loss ds, Cc = min(C, 1),
   sc = 1/C where C > 1.  Loss per length A_d = amu/r + g |cot theta|/r; the gain from the next
   ring toward mu = -1 (overlapping psi cells) and the upwind psi node (the tables of
-  ScJaTables, made once).  The gain is read at the foot's nearest corner only.
+  ScJlxTables, made once).  The gain is read at the foot's nearest corner only.
 - **The mu term** by the exact vacuum map r^2 (1 - mu^2) = r_u^2 (1 - mu'^2): the share of the
   ring's mu cell that the map sends below the ring (ScLocMuTable's weights), not the upwind
   rate a_mu ds (F_vac 0.020 -> 0.0027 on geo_exact_sp, no cost).
@@ -36,7 +36,7 @@ ScJaTables), `rays/sc_jang.hpp` (ScJaRec, the angular reconstruction), `rays/sc_
 | key | meaning | default |
 |---|---|---|
 | `ray_jiang_lean` | the scheme (above) | true on 3-D spherical polar with rays, no `ray_local` |
-| `ray_jiang_lean_limb` | the core's limb mu_c = sqrt(1 - x1min^2/r^2) as a known edge in the ring that straddles it: the first outward shell's limb ring split into lit and turned parts (ScJaConeSplit), and in the mu map that ring as two levels | false (E_vac 0.069 -> 0.026 on geo_exact_sp; with the turn on by default x1_blocks_star failed, the default was reverted) |
+| `ray_jiang_lean_limb` | the core's limb mu_c = sqrt(1 - x1min^2/r^2) as a known edge in the ring that straddles it: the first outward shell's limb ring split into lit and turned parts (ScJlxConeSplit), and in the mu map that ring as two levels | false (E_vac 0.069 -> 0.026 on geo_exact_sp; with the turn on by default x1_blocks_star failed, the default was reverted) |
 | `ray_jiang_lean_turn` | a ring cut by the turning mu mu_t = sqrt(1 - r_u^2/r^2) keeps the exact map above mu_t and takes the turned part from the mirror at the foot | false (limb and turn: +3.0 % s/step on m35mms) |
 | `ray_jiang_lean_walk` | 2, 3, 4: ScSegFinish's chord walk through the cells the chord crosses, in the shells whose stencils hold a material edge and in the general kernel (3: turned rays keep the segment; 4: turned rays walk their own column) | 0 |
 | `ray_jiang_lean_walk_sel` | with the walk, only readers whose cell differs from a foot corner by more than the corner rule's ratio walk | false |

@@ -11,7 +11,7 @@
 //! e_phi) (ScLocSet); a reader's Cartesian n is its cell's (N); the foot reads the same
 //! index d (a turned ray, typ 3: the mirror Mir(d), mu -> -mu, final after the inward
 //! pass); the cell's curvature is Jiang's (2021) first-order upwind angular flux, taken
-//! explicitly at the foot (the tables: rays/sc_ja_sweep.cpp):
+//! explicitly at the foot (the tables: rays/sc_jlx.cpp):
 //!   I_foot' = (1 - Cc) I_d,foot + sc ds Gain(neighbours at the foot),
 //!   C = Loss ds (path factor ir = Lr/ds, ChordLr), Cc = min(C, 1), sc = 1/C where C > 1.
 //! One device helper shared by the plain-shell kernel (vet_foot_shell) and the general
@@ -23,14 +23,14 @@
 
 #include "athena.hpp"
 #include "rad_vet/closure/rays/sc_local.hpp"
-#include "rad_vet/closure/rays/sc_jang.hpp"
+#include "rad_vet/closure/rays/sc_jlx_rec.hpp"
 
 namespace radvet {
 
 struct ScJlx {
   bool on = false;
   int wb = 0;
-  ScJaRec rec;                 // (ScJaTables: amu, g, ow, up, oi)
+  ScJlxRec rec;                 // (ScJlxTables: amu, g, ow, up, oi)
   DvceArray1D<int> rg, mi;     // (d): its ring; its mirror (ring 15 - r, the same node)
   DvceArray2D<Real> dir;       // (vgd_dir: local mu, mt, mp, w)
   DvceArray4D<Real> tg;        // (vgd_trig (m, k - wb, j - wb, {st, ct, sp, cp}))
@@ -105,7 +105,7 @@ struct ScJlx {
       if (q < 0) {break;}
       ib += rec.ow(d,e)*fq(q);
     }
-    const int s = ScJaRec::S(cot), u = rec.up(s,d);
+    const int s = ScJlxRec::S(cot), u = rec.up(s,d);
     const Real ip = (u >= 0) ? fq(trn ? mi(u) : u) : 0.0;
     // (ray_jiang_lean_limb: the limb ring's parts as two levels; the own part's change
     // enters with At's weight 1 - Cc)
@@ -221,8 +221,8 @@ struct ScJlx {
 };
 
 class RadiationVet;
-// the helper of a run with ray_jiang_lean (off without it); makes ScJaTables once
-// (rays/sc_ja_sweep.cpp)
+// the helper of a run with ray_jiang_lean (off without it); makes ScJlxTables once
+// (rays/sc_jlx.cpp)
 ScJlx ScJlxMake(RadiationVet *pr, const Real ta, const Real tb);   // (ta, tb: x2min, x2max)
 
 }  // namespace radvet

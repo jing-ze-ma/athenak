@@ -190,7 +190,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     vgd_jlx_mu = 1 | 2;
     // ray_jiang_lean_limb (read only when named, false): the core's limb mu_c = sqrt(1 -
     // x1min^2/r^2) as a known edge inside the ring that straddles it: the first outward
-    // shell's limb ring split into its lit and turned parts (ScJaConeSplit), and in the
+    // shell's limb ring split into its lit and turned parts (ScJlxConeSplit), and in the
     // mu transfer that ring as two levels (dark below mu_c, lit above, its mean kept), so
     // the uniform-ring map does not smear the cone (bit 8 of vgd_jlx_mu; ScJlx::Edge)
     if (vgd_jlx && pin->DoesParameterExist("rad_vet","ray_jiang_lean_limb") &&

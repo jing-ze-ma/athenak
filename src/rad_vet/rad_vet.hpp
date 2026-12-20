@@ -1089,8 +1089,8 @@ class RadiationVet {
   std::vector<int> vgd_loc_lvo;
   void ScLocShell(const bool inw, const int i, const int l, void *sout = nullptr,
                   const int lv = -1);
-  // ray_jiang_lean (rays/sc_jlx.hpp, sc_ja_sweep.cpp): the 126 local directions held at
-  // their local index; the angular tables (ScJaTables, once): per ring (1 - e_lo^2)/W_r
+  // ray_jiang_lean (rays/sc_jlx.hpp, sc_jlx.cpp): the 126 local directions held at
+  // their local index; the angular tables (ScJlxTables, once): per ring (1 - e_lo^2)/W_r
   // (amu); by the sign of cot theta (0: > 0) and direction sin(zeta)|sin psi_f|/dpsi (g)
   // and the upwind psi node (up, -1: none); per direction the next ring toward mu = -1's
   // overlapping psi cells (oi, ow; -1 unused).  Loss per length A_d = amu/r + g |cot|/r
@@ -1099,11 +1099,11 @@ class RadiationVet {
   // 32..128 walk, 256 wrap, 512 walk_sel, 4096 on by default (not named)
   int vgd_jlx_mu = 0;
   DvceArray2D<Real> vgd_jlx_cm;   // (its (i, ring) share leaving the ring, < 0: none)
-  DvceArray1D<Real> vgd_ja_amu;
-  DvceArray2D<Real> vgd_ja_g, vgd_ja_ow;
-  DvceArray2D<int> vgd_ja_up, vgd_ja_oi;
-  DvceArray1D<int> vgd_ja_rg, vgd_ja_mi;   // (d): ring, mirror (ScJaTables)
-  void ScJaTables();
+  DvceArray1D<Real> vgd_jlx_amu;
+  DvceArray2D<Real> vgd_jlx_g, vgd_jlx_ow;
+  DvceArray2D<int> vgd_jlx_up, vgd_jlx_oi;
+  DvceArray1D<int> vgd_jlx_rg, vgd_jlx_mi;   // (d): ring, mirror (ScJlxTables)
+  void ScJlxTables();
   // ray_book_local (read only when named, false; with ray_local and ray_book): the books
   // in the local frame (rays/sc_book_loc.inc; the passes rays/sc_book_loc_drv.inc)
   bool vgd_bkloc = false;

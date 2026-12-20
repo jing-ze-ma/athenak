@@ -15,7 +15,7 @@
 
 #include "athena.hpp"
 #include "rad_vet/closure/rays/sc_jlx.hpp"
-#include "rad_vet/closure/rays/sc_ja_mu.hpp"
+#include "rad_vet/closure/rays/sc_jlx_mu.hpp"
 
 namespace radvet {
 
@@ -89,10 +89,10 @@ bool ScJlxLimbTurn(const ScJlx &jx, const int m, const int k, const int j, const
   if (!jx.lb) {return false;}
   const int rr = jx.rg(d);
   if (rr > 7) {return false;}
-  const ScJaCone cs = ScJaConeSplit(jx.eg[rr + 1], jx.eg[rr], rf);
+  const ScJlxCone cs = ScJlxConeSplit(jx.eg[rr + 1], jx.eg[rr], rf);
   if (!cs.on) {return false;}
   Real mt2, mp2;
-  ScJaAtMu(cs.mt, jx.dir(d,1), jx.dir(d,2), mt2, mp2);
+  ScJlxAtMu(cs.mt, jx.dir(d,1), jx.dir(d,2), mt2, mp2);
   const int w = jx.wb;
   t.jx = jx;
   t.m = m;

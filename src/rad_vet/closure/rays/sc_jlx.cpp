@@ -3,9 +3,9 @@
 // Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
-//! \file sc_ja_sweep.cpp
+//! \file sc_jlx.cpp
 //! \brief rad_vet/ray_jiang_lean: the device helper ScJlx (rays/sc_jlx.hpp) and the
-//! angular tables it reads (ScJaTables, made once).  The 126 local directions are held
+//! angular tables it reads (ScJlxTables, made once).  The 126 local directions are held
 //! at their local (mu, psi) index (frame e_r, e_theta, e_phi); per ring (1 - e_lo^2)/W_r
 //! (amu), by the sign of cot theta the gain sin(zeta)|sin psi_f|/dpsi (g) and the
 //! upwind psi node (up), per direction the next ring toward mu = -1's overlapping psi
@@ -21,7 +21,7 @@
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/closure/rays/sc_halo.hpp"
 #include "rad_vet/closure/rays/sc_local.hpp"
-#include "rad_vet/closure/rays/sc_jang.hpp"
+#include "rad_vet/closure/rays/sc_jlx_rec.hpp"
 #include "rad_vet/closure/rays/sc_jlx.hpp"
 
 namespace radvet {
@@ -36,13 +36,13 @@ constexpr int kJaCnt[8] = {1, 4, 6, 8, 10, 10, 12, 12};   // (the rings' directi
 ScJlx ScJlxMake(RadiationVet *pr, const Real ta, const Real tb) {
   ScJlx x;
   if (!pr->vgd_jlx) {return x;}
-  pr->ScJaTables();
+  pr->ScJlxTables();
   x.on = true;
   x.wb = pr->vgd_w;
-  x.rec = ScJaRec{1, pr->vgd_ja_amu, pr->vgd_ja_g, pr->vgd_ja_ow, pr->vgd_ja_up,
-                  pr->vgd_ja_oi};
-  x.rg = pr->vgd_ja_rg;
-  x.mi = pr->vgd_ja_mi;
+  x.rec = ScJlxRec{1, pr->vgd_jlx_amu, pr->vgd_jlx_g, pr->vgd_jlx_ow, pr->vgd_jlx_up,
+                  pr->vgd_jlx_oi};
+  x.rg = pr->vgd_jlx_rg;
+  x.mi = pr->vgd_jlx_mi;
   x.dir = pr->vgd_dir;
   x.tg = pr->vgd_trig;
   // (ray_jiang_lean_wrap, bit 256 of vgd_jlx_mu: the chords across the periodic theta
@@ -82,7 +82,7 @@ ScJlx ScJlxMake(RadiationVet *pr, const Real ta, const Real tb) {
     // the rings' mu cell edges from the set's weights (a ring's cell width 2 sum w), the
     // cell radii, the core radius
     auto dh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pr->vgd_dir);
-    auto rh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pr->vgd_ja_rg);
+    auto rh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pr->vgd_jlx_rg);
     double wr[17] = {0.0};
     for (int d = 0; d < dh.extent_int(0); ++d) {wr[rh(d)] += dh(d,3);}
     double e = 1.0;
@@ -99,11 +99,11 @@ ScJlx ScJlxMake(RadiationVet *pr, const Real ta, const Real tb) {
   return x;
 }
 
-//! \fn void RadiationVet::ScJaTables
+//! \fn void RadiationVet::ScJlxTables
 //! \brief ray_jiang_lean's angular tables (once)
 
-void RadiationVet::ScJaTables() {
-  if (vgd_ja_amu.extent_int(0) == 16) {return;}
+void RadiationVet::ScJlxTables() {
+  if (vgd_jlx_amu.extent_int(0) == 16) {return;}
   const int n = vgd_n;
   if (n != 126) {ScFatal("ray_jiang_lean: the set is not the 126 local directions");}
   const std::vector<double> &B = vgd_base;
@@ -125,16 +125,16 @@ void RadiationVet::ScJaTables() {
   }
   e[8] = 0.0;
   e[16] = -1.0;
-  vgd_ja_amu = DvceArray1D<Real>("vet_ja_amu", 16);
-  vgd_ja_g = DvceArray2D<Real>("vet_ja_g", 2, n);
-  vgd_ja_up = DvceArray2D<int>("vet_ja_up", 2, n);
-  vgd_ja_oi = DvceArray2D<int>("vet_ja_oi", n, 4);
-  vgd_ja_ow = DvceArray2D<Real>("vet_ja_ow", n, 4);
-  auto ah = Kokkos::create_mirror_view(vgd_ja_amu);
-  auto gh = Kokkos::create_mirror_view(vgd_ja_g);
-  auto uh = Kokkos::create_mirror_view(vgd_ja_up);
-  auto oih = Kokkos::create_mirror_view(vgd_ja_oi);
-  auto owh = Kokkos::create_mirror_view(vgd_ja_ow);
+  vgd_jlx_amu = DvceArray1D<Real>("vet_jlx_amu", 16);
+  vgd_jlx_g = DvceArray2D<Real>("vet_jlx_g", 2, n);
+  vgd_jlx_up = DvceArray2D<int>("vet_jlx_up", 2, n);
+  vgd_jlx_oi = DvceArray2D<int>("vet_jlx_oi", n, 4);
+  vgd_jlx_ow = DvceArray2D<Real>("vet_jlx_ow", n, 4);
+  auto ah = Kokkos::create_mirror_view(vgd_jlx_amu);
+  auto gh = Kokkos::create_mirror_view(vgd_jlx_g);
+  auto uh = Kokkos::create_mirror_view(vgd_jlx_up);
+  auto oih = Kokkos::create_mirror_view(vgd_jlx_oi);
+  auto owh = Kokkos::create_mirror_view(vgd_jlx_ow);
   for (int r = 0; r < 16; ++r) {
     ah(r) = (r == 15) ? 0.0 : (1.0 - e[r+1]*e[r+1])/W[r];
     const int N = nr[r];
@@ -178,25 +178,25 @@ void RadiationVet::ScJaTables() {
       }
     }
   }
-  vgd_ja_rg = DvceArray1D<int>("vet_ja_rg", n);
-  vgd_ja_mi = DvceArray1D<int>("vet_ja_mi", n);
+  vgd_jlx_rg = DvceArray1D<int>("vet_jlx_rg", n);
+  vgd_jlx_mi = DvceArray1D<int>("vet_jlx_mi", n);
   {
-    auto rh = Kokkos::create_mirror_view(vgd_ja_rg);
-    auto mh = Kokkos::create_mirror_view(vgd_ja_mi);
+    auto rh = Kokkos::create_mirror_view(vgd_jlx_rg);
+    auto mh = Kokkos::create_mirror_view(vgd_jlx_mi);
     for (int r = 0; r < 16; ++r) {
       for (int q = 0; q < nr[r]; ++q) {
         rh(off[r] + q) = r;
         mh(off[r] + q) = off[15 - r] + q;
       }
     }
-    Kokkos::deep_copy(vgd_ja_rg, rh);
-    Kokkos::deep_copy(vgd_ja_mi, mh);
+    Kokkos::deep_copy(vgd_jlx_rg, rh);
+    Kokkos::deep_copy(vgd_jlx_mi, mh);
   }
-  Kokkos::deep_copy(vgd_ja_amu, ah);
-  Kokkos::deep_copy(vgd_ja_g, gh);
-  Kokkos::deep_copy(vgd_ja_up, uh);
-  Kokkos::deep_copy(vgd_ja_oi, oih);
-  Kokkos::deep_copy(vgd_ja_ow, owh);
+  Kokkos::deep_copy(vgd_jlx_amu, ah);
+  Kokkos::deep_copy(vgd_jlx_g, gh);
+  Kokkos::deep_copy(vgd_jlx_up, uh);
+  Kokkos::deep_copy(vgd_jlx_oi, oih);
+  Kokkos::deep_copy(vgd_jlx_ow, owh);
 }
 
 }  // namespace radvet

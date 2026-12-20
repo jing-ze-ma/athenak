@@ -19,12 +19,12 @@
         ScLocCsCell(cr_, lp_, m, k, j, ef);
         // ray_jiang_lean_limb: in the first outward shell over the inner face the core's
         // limb cuts one ring's mu cell: the lit and the turned part, each along its own
-        // line at its centre mu (ScJaConeSplit, as sp's general kernel; radial only)
-        ScJaCone cs2{false, 1.0, 0.0, 0.0};
+        // line at its centre mu (ScJlxConeSplit, as sp's general kernel; radial only)
+        ScJlxCone cs2{false, 1.0, 0.0, 0.0};
         if (VET_VGDCS_JLX == 2 && jx_.lb && !inw && l == lcv_(m) && (xf_(m) & 1)) {
           const int rr = jx_.rg(d);
           if (rr <= 7) {
-            cs2 = ScJaConeSplit(ScJlxPick17(jx_.eg, rr + 1), ScJlxPick17(jx_.eg, rr),
+            cs2 = ScJlxConeSplit(ScJlxPick17(jx_.eg, rr + 1), ScJlxPick17(jx_.eg, rr),
                                 cx1f(m,i)/cx1v(m,i));
           }
         }
@@ -37,7 +37,7 @@
         Real mr = dir_(d,0), mt2 = dir_(d,1), mp2 = dir_(d,2);
         if (cs2.on) {   // (this part's mu on the node's azimuth)
           mr = (t2 == 0) ? cs2.ml : cs2.mt;
-          ScJaAtMu(mr, dir_(d,1), dir_(d,2), mt2, mp2);
+          ScJlxAtMu(mr, dir_(d,1), dir_(d,2), mt2, mp2);
         }
         Real nv[3];
         ScLocToCart(mr, mt2, mp2, ef, nv);
