@@ -78,6 +78,12 @@ void RadiationVet::ScSweep() {
     ScSweepLoc();
     return;
   }
+  // (ray_jiang_lean on the full sphere: its own instance, MixP; the wedge's kernels hold
+  // none of it)
+  if (vgd_jlx && vgd_pol) {
+    ScSweepPol();
+    return;
+  }
   ScSweepSp();
 }
 

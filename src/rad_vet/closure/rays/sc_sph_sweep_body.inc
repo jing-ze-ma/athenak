@@ -14,6 +14,10 @@
 
 // ray_jiang_lean's code (jx_) only in the wall kernel bodym, which the sweep runs under
 // the key (sc_sph_sweep_shell.inc): today's kernel body stays the code without it
+// (VET_VGD_SWEEP_POL 1: ScSweepPol's instance, ray_jiang_lean on the full sphere)
+#ifndef VET_VGD_SWEEP_POL
+#define VET_VGD_SWEEP_POL 0
+#endif
 #if VET_VGD_BODY_MIR && !VET_VGD_SWEEP_SLAB
 #define VET_VGD_BODY_JLX 1
 #else
@@ -264,11 +268,20 @@
 #if VET_VGD_BODY_JLX
             const bool jtr = (typ == 3);
             Real jCc = 0.0, jsc = 1.0, jir = 0.0, jcot = 0.0;
+#if VET_VGD_SWEEP_POL
+            Real jsm = 1.0;
+#endif
             if (jx_.on && typ != 2) {
               jcot = ct/st;
               const Real muf = (nx*xu + ny*yu + nz*zu)/ru;
               jir = ScJlx::ChordLr(r, mr, cx1v(m,iu), muf)/fmax(ds, 1.0e-300);
+              // (the full sphere, ScSweepPol's instance: the mu and psi parts capped
+              // apart where they clamp)
+#if VET_VGD_SWEEP_POL
+              jx_.MixP(d, jir, jcot, ds, jtr, jCc, jsc, jsm, (typ == 1) ? i : -1, m);
+#else
               jx_.Mix(d, jir, jcot, ds, jtr, jCc, jsc, (typ == 1) ? i : -1, m);
+#endif
             }
 #endif
 #endif
@@ -328,11 +341,21 @@
                 return aq ? vix.d(ub + q + static_cast<int64_t>(vix.n)*(kk + uc3*jj))
                           : rdq(kk,jj,iu,q);
               };
-              // (ray_jiang_lean_limb's instantiation only under the key)
+              // (ray_jiang_lean_limb's instantiation only under the key; the full
+              // sphere's MixP scales, PO)
+#if VET_VGD_SWEEP_POL
+              return jx_.lk ? jx_.template At<true, true>(d, jir, jcot, ds, jtr, jCc,
+                                                          jsc, fqq, (typ == 1) ? i : -1,
+                                                          m, jsm)
+                            : jx_.template At<false, true>(d, jir, jcot, ds, jtr, jCc,
+                                                           jsc, fqq, (typ == 1) ? i : -1,
+                                                           m, jsm);
+#else
               return jx_.lk ? jx_.template At<true>(d, jir, jcot, ds, jtr, jCc, jsc, fqq,
                                                     (typ == 1) ? i : -1, m)
                             : jx_.At(d, jir, jcot, ds, jtr, jCc, jsc, fqq,
                                      (typ == 1) ? i : -1, m);
+#endif
             };
 #endif
 #if VET_VGD_SWEEP_SLAB || VET_VGD_SHELL_PREFETCH != 1

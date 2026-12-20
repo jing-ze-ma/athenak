@@ -1611,6 +1611,12 @@
    "order_half": 1.9
   }
  },
+ "geo_pole_spf": {
+  "_about": "light across the polar axis (full sphere, n 16, 32 x 64 lateral): today's and lean within these; shade (today 6.5, lean 1.8-2.8) reported only",
+  "max": {"L1": 0.35, "bareL1": 0.3, "bareE": 1.4},
+  "min": {"bareE": 0.8},
+  "equal": {"finite": true}
+ },
  "geo_shadow_sp": {
   "_about": "the exact light of the staircase: within 25 % in the shade, 10 % in the mean |difference|",
   "max": {
