@@ -142,8 +142,11 @@ void ThickFrame(const SolveArgs &x, const DvceArray2D<Real> &x3v, const int m,
                 const int k, const int j, const int i, Real e[3][3]) {
   if (x.cub) {
     CsFrame(x, m, k, j, i, e);
-  } else {
+  } else if (x.sph) {
     LocalBasis(x.x2v(m,j), x3v(m,k), e);
+  } else {   // (Cartesian: the cell's E, F are in the global frame already)
+    for (int a = 0; a < 3; ++a)
+      for (int b = 0; b < 3; ++b) e[a][b] = (a == b) ? 1.0 : 0.0;
   }
 }
 
