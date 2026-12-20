@@ -27,73 +27,6 @@
 
 namespace radvet {
 
-// the limb-ring profile out of line (CUDA: no registers in the lean kernels' common path)
-#if defined(__CUDACC__)
-#define SC_JLX_NOINLINE __noinline__
-#else
-#define SC_JLX_NOINLINE __attribute__((noinline))
-#endif
-
-// ray_jiang_lean_limb: the reader ring rr's own part and ring rr+1's part as sub-interval
-// means of a two-level profile in the foot ring that straddles the core's limb mu_c
-// (dark below, lit above, the ring's |mu| dmu mean kept); ik, ib: ring rr's and rr+1's
-// values at the foot; r, ru: the reader's and the foot's radii; rc: the core radius;
-// eg: the rings' mu cell edges (eg[q] the top of ring q).  Returns false (own, low
-// untouched) where neither ring straddles mu_c
-SC_JLX_NOINLINE KOKKOS_FUNCTION
-inline bool ScJlxEdge(const int rr, const Real r, const Real ru, const Real rc,
-                      const Kokkos::Array<Real, 17> &eg, const Real ik, const Real ib,
-                      Real &own, Real &low) {
-  if (rr > 7) {return false;}
-  const Real qc = rc/ru, mc = sqrt(fmax(1.0 - qc*qc, 0.0));
-  const Real b = eg[rr], a = eg[rr + 1], a1 = eg[rr + 2];
-  const bool sk = (a < mc && mc < b), sk1 = (rr < 7 && a1 < mc && mc < a);
-  if (!sk && !sk1) {return false;}
-  auto fm = [](const Real x) {return 0.5*x*fabs(x);};          // (int |mu| dmu)
-  const Real s2 = (r/ru)*(r/ru);
-  auto back = [&](const Real x) {return sqrt(fmax(1.0 - s2*(1.0 - x*x), 0.0));};
-  // (the |mu| dmu mean over [lo, hi] of a ring lit (il) above mc, dark (id) below)
-  auto part = [&](const Real il, const Real id, const Real lo, const Real hi) {
-    const Real ml = fmax(fm(hi) - fm(fmax(lo, mc)), 0.0);
-    const Real md = fmax(fm(fmin(hi, mc)) - fm(lo), 0.0);
-    return (ml + md > 0.0) ? (il*ml + id*md)/(ml + md) : il;
-  };
-  if (sk) {   // ring rr straddles: its bottom part [a, image of b]
-    const Real fl = (fm(b) - fm(mc))/(fm(b) - fm(a));
-    const Real id = fmin(ib, ik), il = id + (ik - id)/fl;
-    own = part(il, id, a, fmax(fmin(back(b), b), a));
-  }
-  if (sk1) {   // ring rr+1 straddles: its top slice [image of a, a]
-    const Real fl = (fm(a) - fm(mc))/(fm(a) - fm(a1));
-    Real il = ik, id = (ib - fl*il)/(1.0 - fl);
-    if (id < 0.0) {il = ib/fl; id = 0.0;}
-    if (il < ib) {il = ib; id = ib;}
-    const Real ap = back(a);
-    if (ap >= a1) {
-      low = part(il, id, ap, a);
-    } else {   // (the image reaches below ring rr+1: that part at the dark level)
-      const Real mi = fm(a) - fm(a1), mo = fm(a1) - fm(ap);
-      low = (part(il, id, a1, a)*mi + id*mo)/(mi + mo);
-    }
-  }
-  return true;
-}
-
-// ray_jiang_lean_limb: the share (|mu| dmu) of reader ring rr's cell below the turning mu
-// mu_t = sqrt(1 - ru^2/r^2): lines that turn inside the reader's shell and never reach the
-// foot's shell (the exact map has no image for them; its table renormalizes them away),
-// 0 where the ring does not straddle mu_t
-SC_JLX_NOINLINE KOKKOS_FUNCTION
-inline Real ScJlxTurn(const int rr, const Real r, const Real ru,
-                      const Kokkos::Array<Real, 17> &eg) {
-  if (rr > 7) {return 0.0;}
-  const Real q = ru/r, mt = sqrt(fmax(1.0 - q*q, 0.0));
-  const Real b = eg[rr], a = eg[rr + 1];
-  if (!(a < mt && mt < b)) {return 0.0;}
-  auto fm = [](const Real x) {return 0.5*x*fabs(x);};
-  return (fm(mt) - fm(a))/(fm(b) - fm(a));
-}
-
 struct ScJlx {
   bool on = false;
   int wb = 0;
@@ -177,23 +110,27 @@ struct ScJlx {
     // (ray_jiang_lean_limb: the limb ring's parts as two levels; the own part's change
     // enters with At's weight 1 - Cc)
     if constexpr (LB) {
-    if (lb && Cm >= 0.0 && i >= 1 && rg(d) <= 7) {
-      // (an inline test on squares first: the out-of-line profile only for a ring that
-      // straddles the core's limb at the foot or the turning mu)
-      const int rr = rg(d);
-      const Real r = x1v(m,i), ru = x1v(m,i-1);
-      const Real mc2 = 1.0 - (rc*rc)/(ru*ru), mt2 = 1.0 - (ru*ru)/(r*r);
-      const Real b2 = eg[rr]*eg[rr], a2 = eg[rr + 1]*eg[rr + 1];
-      const Real c2 = (rr < 7) ? eg[rr + 2]*eg[rr + 2] : a2;
-      const bool cut = (a2 < mc2 && mc2 < b2) || (c2 < mc2 && mc2 < a2) ||
-                       (a2 < mt2 && mt2 < b2);
-      const Real ik = cut ? fq(d) : 0.0;
-      Real own = ik, low = ib;
-      const bool ed = cut && ScJlxEdge(rr, r, ru, rc, eg, ik, ib, own, low);
-      // (the ring's turning share: its lines that turn in the reader's shell take the
-      // mirror's light at the foot, not the image's)
-      const Real ft = cut ? ScJlxTurn(rr, r, ru, eg) : 0.0;
-      if (ed || ft > 0.0) {
+    // (ray_jiang_lean_limb: the ring cut by the core's limb at the foot as two levels,
+    // the ring cut by the turning mu its turned share from the mirror; built-once
+    // weights lt, a few loads per reader)
+    const int rr = rg(d);
+    if (lb && Cm >= 0.0 && i >= 1 && rr <= 7) {
+      const int row = ((nl > 1) ? (xf(m) >> 3)*ni : 0) + i;
+      const Real ft = lt(row,rr,0), wo = lt(row,rr,1), f1 = lt(row,rr,2);
+      if (ft > 0.0 || wo > 0.0 || f1 > 0.0) {
+        const Real ik = fq(d);
+        Real own = ik, low = ib;
+        if (wo > 0.0) {   // (ring rr straddles: its bottom part)
+          const Real id = fmin(ib, ik);
+          own = id + (ik - id)*wo;
+        }
+        if (f1 > 0.0) {   // (ring rr+1 straddles: its top slice, lit as ring rr)
+          Real il = ik, id = (ib - f1*il)/(1.0 - f1);
+          if (id < 0.0) {il = ib/f1; id = 0.0;}
+          if (il < ib) {il = ib; id = ib;}
+          const Real pl = lt(row,rr,3);
+          low = pl*il + (1.0 - pl)*id;
+        }
         const Real g0 = sc*(cmu*low + ds*(rec.g(s,d)*fabs(cot)*ip)*ir) +
                         (1.0 - Cc)*(own - ik);
         if (!(ft > 0.0)) {return g0;}
@@ -207,21 +144,13 @@ struct ScJlx {
   // ray_jiang_lean_g (bit 2 of vgd_jlx_mu): the gain read at the foot's nearest corner
   // only (the light of index d still bilinear)
   bool gn = false;
-  // ray_jiang_lean_limb (bit 8): the core's limb as a known edge (ScJlxEdge): the rings'
-  // mu cell edges, the cell radii, the core radius (the mesh's x1min)
+  // ray_jiang_lean_limb (bit 8): the rings' mu cell edges (the first shell's split, the
+  // marks); lt(row, r, 0..3) its built-once profile per Cm row and outward ring
+  // (ScLocMuTable: ft, wo, f1, pl)
   bool lb = false;
   Kokkos::Array<Real, 17> eg;
-  DvceArray2D<Real> x1v;
-  Real rc = 0.0;
+  DvceArray3D<Real> lt;
 };
-
-// ray_jiang_lean_limb's radii from the caller's pack (the cell radii, the core radius)
-template <class PK>
-inline void ScJlxRadii(ScJlx &x, PK *pp) {
-  if (!x.lb) {return;}
-  x.x1v = pp->pcoord->x1v;
-  x.rc = pp->pmesh->mesh_size.x1min;
-}
 
 class RadiationVet;
 // the helper of a run with ray_jiang_lean (off without it); makes ScJaTables once

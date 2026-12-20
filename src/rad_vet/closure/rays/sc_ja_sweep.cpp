@@ -748,7 +748,8 @@ ScJlx ScJlxMake(RadiationVet *pr) {
       if (q < 16) {e -= 2.0*wr[q];}
     }
     x.eg[16] = -1.0;
-    x.lb = true;   // (x1v, rc: by the caller, which holds the pack; ScJlxRadii)
+    x.lb = true;
+    x.lt = pr->vgd_loc_m1;   // (ScLocMuTable's limb rows, made with the table)
   }
   return x;
 }
