@@ -1135,7 +1135,8 @@ Real FaceRayPi(const SA &x, const int dir, const int c, const int m, const int k
 template <typename SA>
 KOKKOS_INLINE_FUNCTION
 Real FaceRayK(const SA &x, const int dir, const int c, const int m, const int k,
-              const int j, const int i, const Real sv[3], const Real sa, const Real af) {
+              const int j, const int i, const Real sv[3], const Real sa, const Real af,
+              Real *den = nullptr) {
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
   const Real rl = x.cs(m,CLN_JR,kl,jl,il), rr = x.cs(m,CLN_JR,k,j,i);
   if (!(rl > 0.0 && rr > 0.0)) return 0.0;
@@ -1154,8 +1155,15 @@ Real FaceRayK(const SA &x, const int dir, const int c, const int m, const int k,
   // Light that crosses a face but misses both centres (a beam's edge, a shadow's corner:
   // P_nn 1e-3, the centres' J 1e-14) made this ratio, and the thin stress w K (E_L + E_R)
   // of a dark cell, grow without bound as the centres darkened (div Pi 1e10 x E))
-  const Real pn = fabs(FaceRayPi(x, dir, dir, m, k, j, i, sv, af));
-  return (FaceRayPi(x, dir, c, m, k, j, i, sv, af) - p)/fmax(rl + rr, pn);
+  // (den: the face's denominator, one per face; HrPi3's three components share it)
+  Real d;
+  if (den != nullptr && *den >= 0.0) {
+    d = *den;
+  } else {
+    d = fmax(rl + rr, fabs(FaceRayPi(x, dir, dir, m, k, j, i, sv, af)));
+    if (den != nullptr) *den = d;
+  }
+  return (FaceRayPi(x, dir, c, m, k, j, i, sv, af) - p)/d;
 }
 
 //----------------------------------------------------------------------------------------

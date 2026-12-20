@@ -103,7 +103,7 @@ template <bool S = true, typename SA>
 KOKKOS_INLINE_FUNCTION
 Real HrPi(const SA &x, const int e, const int dir, const int c, const int m,
           const int k, const int j, const int i, const int s,
-          const FaceSurf *fp = nullptr, const Real drop = 0.0) {
+          const FaceSurf *fp = nullptr, const Real drop = 0.0, Real *den = nullptr) {
   const int dk = (dir == 2), dj = (dir == 1), di = (dir == 0);
   const int dc = CLN_D11 + ((dir == c) ? c : 2 + dir + c);
   // (cs: the momentum through the face's closed vector area S (lateral: A n; x1: r_f^2 K,
@@ -165,7 +165,7 @@ Real HrPi(const SA &x, const int e, const int dir, const int c, const int m,
     };
     // (face_force = rays: the thin share carries the rays' own momentum flux)
     const Real pr = (x.ffr && w > 0.0) ?
-        w*FaceRayK(x, dir, c, m, kf, jf, iff, sv, sa, af)*(ec(s - 1) + ec(s)) : 0.0;
+        w*FaceRayK(x, dir, c, m, kf, jf, iff, sv, sa, af, den)*(ec(s - 1) + ec(s)) : 0.0;
     const Real p = pf(), lam = SeamShare(x, dir, m, kf, jf, iff, tk, tj);
     if (lam == 0.0) return p + pr;
     return (1.0 - lam)*p + lam*pf() + pr;
@@ -230,7 +230,8 @@ void HrPi3(const SA &x, const int e, const int dir, const int m, const int k,
     f.l = 0.0;
   }
   const Real dp = HrDrop(x, e, dir, m, k, j, i, s, &f);
-  for (int c = 0; c < 3; ++c) p[c] = HrPi<S>(x, e, dir, c, m, k, j, i, s, &f, dp);
+  Real dn = -1.0;   // (FaceRayK's denominator, once per face)
+  for (int c = 0; c < 3; ++c) p[c] = HrPi<S>(x, e, dir, c, m, k, j, i, s, &f, dp, &dn);
 }
 
 //----------------------------------------------------------------------------------------
