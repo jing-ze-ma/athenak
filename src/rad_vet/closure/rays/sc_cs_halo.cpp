@@ -29,6 +29,7 @@
 #include "rad_vet/closure/rays/sc_overlap.hpp"
 #include "rad_vet/closure/rays/sc_halo.hpp"   // ScIpcIdx: per-partner offsets
 #include "rad_vet/closure/rays/sc_jlx_map.hpp"
+#include "rad_vet/closure/rays/sc_jlx_halo.hpp"
 #include "rad_vet/closure/rays/sc_loc_frame.hpp"
 
 #if MPI_PARALLEL_ENABLED
@@ -107,12 +108,15 @@ void RadiationVet::ScCsCompact() {
   const int64_t per_ = vgd_csper;   // n*n1 padded to 16
   auto xf_ = vgd_x1f;
   // ray_jiang_lean: dir_ local in each cell's panel frame (its Cartesian n from vgd_lcp);
-  // a read of index d at a stencil cell reads there every index of d's ring (the psi
-  // gain and the seam's psi shift), of ring r + 1 (the mu gain) and of the mirror ring
-  // 15 - r (a turned ray's and the limb's mirror reads): those rings are marked, each
-  // index on its own branch's pass (ScCsSweep's lean instantiation)
+  // a read of index d at a stencil cell marks sp's list of lean reads there (ScJlxReads,
+  // sc_jlx_halo.hpp: d or its mirror, the mu and psi gains, the turning ring's mirror),
+  // at a cell of another panel each through the seam's psi shift (its two ring nodes,
+  // ScJlxTurnCs / ScJlxRings::Shift, as the sweep reads them); each index on its own
+  // branch's pass
   const bool jlx = vgd_jlx;
   auto lp_ = vgd_lcp;
+  const ScJlx jx_ = ScJlxMake(this, pmy_pack->pmesh->mesh_size.x2min,
+                              pmy_pack->pmesh->mesh_size.x2max);
   Kokkos::Timer tsub;
   // (1) read mask (ScCsSweep's geometry; values never matter)
   par_for("vet_vgdcs_rmask", DevExeSpace(), 0, nmb1, ks, ke, js, je, 0, n - 1,
@@ -149,19 +153,31 @@ void RadiationVet::ScCsCompact() {
         all = all && ok[e];
       }
       if (jlx) {
-        const int rr = ScJlxRings::Ring(d);
+        const bool trn = want_in && !ScInward(mr);   // (a turned ray, typ 3)
+        const int lp0 = lp_(m,k,j);
         for (int e = 0; e < st.n; ++e) {
           const int x = rx_(m,st.k[e],st.j[e]);
           if (x < 0) {continue;}
-          for (int h = 0; h < 3; ++h) {
-            const int rq = (h == 0) ? rr : ((h == 1) ? rr + 1 : 15 - rr);
-            if (rq > 15 || (h == 2 && rq == rr)) {continue;}
-            for (int q = ScJlxRings::Off(rq); q < ScJlxRings::Off(rq + 1); ++q) {
-              const int64_t t = static_cast<int64_t>(x)*per_ + q*n1 + (iu - is);
-              Kokkos::atomic_or(&msk_(t >> 4),
-                                (ScInward(dir_(q,0)) ? 1u : 2u) << (2*(t & 15)));
-            }
+          const int lq = lp_(m,st.k[e],st.j[e]);
+          Real be = 0.0;
+          if (lq != lp0) {
+            const Real rc[3] = {cr_(m,st.k[e],st.j[e],0), cr_(m,st.k[e],st.j[e],1),
+                                cr_(m,st.k[e],st.j[e],2)};
+            be = ScJlxTurnCs(lp0, lq, rc);
           }
+          auto put = [&](const int q) {
+            const int64_t t = static_cast<int64_t>(x)*per_ + q*n1 + (iu - is);
+            Kokkos::atomic_or(&msk_(t >> 4),
+                              (ScInward(dir_(q,0)) ? 1u : 2u) << (2*(t & 15)));
+          };
+          ScJlxReads(jx_, d, trn, [&](const int q) {
+            if (lq == lp0) {put(q); return;}
+            int q0, q1;
+            Real f;
+            ScJlxRings::Shift(q, ScJlxRings::Ring(q), be, q0, q1, f);
+            put(q0);
+            if (f != 0.0) {put(q1);}
+          }, jx_.tu);
         }
         return;
       }
