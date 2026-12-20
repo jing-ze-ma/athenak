@@ -28,6 +28,8 @@
 #include "rad_vet/closure/rays/sc_cs.hpp"
 #include "rad_vet/closure/rays/sc_overlap.hpp"
 #include "rad_vet/closure/rays/sc_halo.hpp"   // ScIpcIdx: per-partner offsets
+#include "rad_vet/closure/rays/sc_jlx_map.hpp"
+#include "rad_vet/closure/rays/sc_loc_frame.hpp"
 
 #if MPI_PARALLEL_ENABLED
 #include <mpi.h>
@@ -104,11 +106,26 @@ void RadiationVet::ScCsCompact() {
   auto cx1f = pmy_pack->pcoord->xx1f;
   const int64_t per_ = vgd_csper;   // n*n1 padded to 16
   auto xf_ = vgd_x1f;
+  // ray_jiang_lean: dir_ local in each cell's panel frame (its Cartesian n from vgd_lcp);
+  // a read of index d at a stencil cell reads there every index of d's ring (the psi
+  // gain and the seam's psi shift), of ring r + 1 (the mu gain) and of the mirror ring
+  // 15 - r (a turned ray's and the limb's mirror reads): those rings are marked, each
+  // index on its own branch's pass (ScCsSweep's lean instantiation)
+  const bool jlx = vgd_jlx;
+  auto lp_ = vgd_lcp;
   Kokkos::Timer tsub;
   // (1) read mask (ScCsSweep's geometry; values never matter)
   par_for("vet_vgdcs_rmask", DevExeSpace(), 0, nmb1, ks, ke, js, je, 0, n - 1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int d) {
-    const Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2);
+    Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2);
+    if (jlx) {
+      Real ef[3][3], nv[3];
+      ScLocCsCell(cr_, lp_, m, k, j, ef);
+      ScLocToCart(dir_(d,0), dir_(d,1), dir_(d,2), ef, nv);
+      nx = nv[0];
+      ny = nv[1];
+      nz = nv[2];
+    }
     const Real mr = mr_(m,k,j,d);
     const bool inw = ScInward(mr);
     const Real rx = cr_(m,k,j,0), ry = cr_(m,k,j,1), rz = cr_(m,k,j,2);
@@ -128,8 +145,25 @@ void RadiationVet::ScCsCompact() {
       bool ok[4];
       bool all = true;
       for (int e = 0; e < st.n; ++e) {
-        ok[e] = (want_in == ScInward(mr_(m,st.k[e],st.j[e],d)));
+        ok[e] = jlx || (want_in == ScInward(mr_(m,st.k[e],st.j[e],d)));
         all = all && ok[e];
+      }
+      if (jlx) {
+        const int rr = ScJlxRings::Ring(d);
+        for (int e = 0; e < st.n; ++e) {
+          const int x = rx_(m,st.k[e],st.j[e]);
+          if (x < 0) {continue;}
+          for (int h = 0; h < 3; ++h) {
+            const int rq = (h == 0) ? rr : ((h == 1) ? rr + 1 : 15 - rr);
+            if (rq > 15 || (h == 2 && rq == rr)) {continue;}
+            for (int q = ScJlxRings::Off(rq); q < ScJlxRings::Off(rq + 1); ++q) {
+              const int64_t t = static_cast<int64_t>(x)*per_ + q*n1 + (iu - is);
+              Kokkos::atomic_or(&msk_(t >> 4),
+                                (ScInward(dir_(q,0)) ? 1u : 2u) << (2*(t & 15)));
+            }
+          }
+        }
+        return;
       }
       for (int e = 0; e < st.n; ++e) {
         if (!all && !(ok[e] && st.w[e] > 0.0)) {continue;}
@@ -165,8 +199,9 @@ void RadiationVet::ScCsCompact() {
       if (!(p2 <= rf*rf)) {mark(r, 2.0*zr, i, true);}
     }
   });
-  // the overlap table's donors and the cells beside them, every shell
-  for (int p = 0; p < 2; ++p) {
+  // the overlap table's donors and the cells beside them, every shell (ray_jiang_lean: no
+  // table, the point stencil's reads above)
+  for (int p = 0; p < 2 && !jlx; ++p) {
     auto A_ = vgd_ov->ad[p];
     const int n0 = vgd_ov->nd[p][0], nd = n0 + vgd_ov->nd[p][1];
     par_for("vet_vgdcs_rmask_ov", DevExeSpace(), 0, nd - 1, 0, 4,
