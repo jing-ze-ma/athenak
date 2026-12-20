@@ -335,10 +335,17 @@ struct HrRow {
         // (the rate sx/(1 - w): continuous into w = 1's F = T; a jump there loses the
         // sdirk2 order where w reaches 1)
         const Real sw = (w < 1.0) ? sx/(1.0 - w) : 0.0;
-        const Real df = (w < 1.0) ?
-            w*(q*fo + (ct + sw)*tg - (dd + sw)*x.fcell(m,c,k,j,i))/(dd + w*sw) :
-            tg - x.fcell(m,c,k,j,i);
-        x.fcell(m,c,k,j,i) += df;
+        // (the blend as one quotient, F (dd + w sw) = (1 - w) dd F1 + w (q F^n + (ct + sw)
+        // T), not F1 + dF: F1 = (q F^n - div Pi + ae)/dd is the telegraph row's alone,
+        // huge where w = 1 makes it irrelevant (a dark cell: div Pi 1e8 x T), and F1 +
+        // (T - F1) kept its round-off, eps |F1|, layout dependent (geo_bits_cart rayt
+        // blocks_x2 7e-7); w = 1: F = T exactly, w = 0: F1 itself)
+        const Real f1 = x.fcell(m,c,k,j,i);
+        const Real fw = (w < 1.0) ?
+            ((w > 0.0) ? ((1.0 - w)*dd*f1 + w*(q*fo + (ct + sw)*tg))/(dd + w*sw) : f1) :
+            tg;
+        const Real df = fw - f1;
+        x.fcell(m,c,k,j,i) = fw;
         const Real v = CellVolume(x, m, k, j, i), a = (c == 0) ? v*df*h*dd : 0.0;
         ps += a;
         pa += fabs(a);
@@ -379,6 +386,7 @@ struct HrRow {
       const Real dr = (af/sa - 1.0)*(dvc[0]*rh[0] + dvc[1]*rh[1] + dvc[2]*rh[2])/dd;
       for (int c = 0; c < 3; ++c) x.fcell(m,c,k,j,i) -= dr*rh[c];
     }
+    Real fwb[3];   // (each axis's blended F; F rebuilt from them below, not F1 + dF)
     for (int b = 0; b < 3; ++b) {
       Real fb = 0.0, nb = 0.0;
       for (int c = 0; c < 3; ++c) {
@@ -387,12 +395,16 @@ struct HrRow {
       }
       const Real tg = x.c*x.w(m,e,k,j,i)*x.fray(m,b,k,j,i);
       const Real sw = (w < 1.0) ? sx/(1.0 - w) : 0.0;   // (as above)
-      const Real df = (w < 1.0) ? w*(nb + (ct + sw)*tg - (dd + sw)*fb)/(dd + w*sw) :
-                                  tg - fb;
-      for (int c = 0; c < 3; ++c) x.fcell(m,c,k,j,i) += df*qf[b][c];
+      // (as the sph / slab rows: one quotient; w = 1: T exactly, w = 0: fb itself)
+      fwb[b] = (w < 1.0) ?
+          ((w > 0.0) ? ((1.0 - w)*dd*fb + w*(nb + (ct + sw)*tg))/(dd + w*sw) : fb) : tg;
+      const Real df = fwb[b] - fb;
       const Real a = v*df*h*dd;
       if (b == 0) {ps += a; pa += fabs(a);}
       if (b == 2) lz_back(w, rc, v, df);
+    }
+    for (int c = 0; c < 3; ++c) {   // (qf orthonormal: F = sum_b F_b qf_b)
+      x.fcell(m,c,k,j,i) = fwb[0]*qf[0][c] + fwb[1]*qf[1][c] + fwb[2]*qf[2][c];
     }
     Real sl[3];   // (the slopes in the frame of y, as u0's F)
     for (int c = 0; c < 3; ++c) {
