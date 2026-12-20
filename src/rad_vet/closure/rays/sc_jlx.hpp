@@ -150,12 +150,80 @@ struct ScJlx {
   bool lb = false;
   Kokkos::Array<Real, 17> eg;
   DvceArray3D<Real> lt;
+
+  // the periodic theta wedge [ta, tb) (lean needs periodic theta): a back chord that leaves
+  // it continues in the image with the same (r, theta, phi) components (a periodic seam
+  // in the local frame, the geo tests' reference theta_wrap); r along the line is the same
+  // (the radial component is kept), so only the foot's angles move
+  Real ta = 0.0, tb = 0.0;
+  bool tw = false;
+  // the back chord from X (Cartesian) along -n over ds: its foot F; where it crosses a
+  // theta wall first, the image line's foot, and sh the period to add to its theta so that
+  // the band's rows (beyond the wall: the periodic image) continue linearly.  false: no wrap
+  KOKKOS_INLINE_FUNCTION
+  bool Wrap(const Real x0, const Real y0, const Real z0, const Real nx, const Real ny,
+            const Real nz, const Real ds, Real &fx, Real &fy, Real &fz, Real &sh) const {
+    sh = 0.0;
+    if (!tw) {return false;}
+    const Real rf = sqrt(fx*fx + fy*fy + fz*fz);
+    const Real tf = acos(fmin(fmax(fz/rf, -1.0), 1.0));
+    const Real xn = x0*nx + y0*ny + z0*nz, r2 = x0*x0 + y0*y0 + z0*z0;
+    // (the chord can leave the wedge and come back within ds: theta along a line has one
+    // extremum.  Decided on the roots, not on the foot's theta, wherever the foot lies
+    // within the chord's angular reach ds / r_min of a wall)
+    // (the segment's nearest point to the centre: the line's closest approach at s = X.n
+    // if inside the segment, else an end)
+    const Real rho = (xn > 0.0 && xn < ds) ? sqrt(fmax(r2 - xn*xn, 0.0))
+                                           : fmin(sqrt(r2), rf);
+    const Real reach = ds/fmax(rho, 1.0e-300);
+    if (tf >= ta + reach && tf < tb - reach) {return false;}
+    Real sw = -1.0;
+    bool lo = false;
+    for (int w = 0; w < 2; ++w) {   // (the first crossing of either wall's cone)
+      const Real tw0 = (w == 0) ? ta : tb, cw = cos(tw0), c2 = cw*cw;
+      // (z0 - s nz)^2 = c^2 |X - s n|^2 on the nappe sign(z) = sign(c)
+      const Real qa = nz*nz - c2, qb = 2.0*(c2*xn - z0*nz), qc = z0*z0 - c2*r2;
+      auto tryt = [&](const Real t) {
+        if (!(t > 0.0) || t > ds) {return;}
+        if (fabs(cw) > 1.0e-12 && (z0 - t*nz)*cw < 0.0) {return;}
+        if (sw < 0.0 || t < sw) {sw = t; lo = (w == 0);}
+      };
+      if (fabs(qa) > 1.0e-14) {
+        const Real dsc = qb*qb - 4.0*qa*qc;
+        if (dsc >= 0.0) {
+          const Real sq = sqrt(dsc), qq = -0.5*(qb + ((qb < 0.0) ? -sq : sq));
+          tryt(qq/qa);
+          if (qq != 0.0) {tryt(qc/qq);}
+        }
+      } else if (qb != 0.0) {
+        tryt(-qc/qb);
+      }
+    }
+    const Real tw0 = lo ? ta : tb;
+    if (sw < 0.0) {return false;}
+    const Real px = x0 - sw*nx, py = y0 - sw*ny, pz = z0 - sw*nz;
+    const Real rw = sqrt(px*px + py*py + pz*pz), ph = atan2(py, px);
+    const Real sp = sin(ph), cp = cos(ph);
+    const Real st = sin(tw0), ct = cos(tw0);
+    // (the components along e_r, e_theta, e_phi at the crossing)
+    const Real ur = nx*st*cp + ny*st*sp + nz*ct, ut = nx*ct*cp + ny*ct*sp - nz*st;
+    const Real up = -nx*sp + ny*cp;
+    sh = lo ? (ta - tb) : (tb - ta);
+    const Real t1 = tw0 - sh, s1 = sin(t1), c1 = cos(t1);
+    const Real mx = ur*s1*cp + ut*c1*cp - up*sp, my = ur*s1*sp + ut*c1*sp + up*cp;
+    const Real mz = ur*c1 - ut*s1;
+    const Real rest = ds - sw;
+    fx = rw*s1*cp - rest*mx;
+    fy = rw*s1*sp - rest*my;
+    fz = rw*c1 - rest*mz;
+    return true;
+  }
 };
 
 class RadiationVet;
 // the helper of a run with ray_jiang_lean (off without it); makes ScJaTables once
 // (rays/sc_ja_sweep.cpp)
-ScJlx ScJlxMake(RadiationVet *pr);
+ScJlx ScJlxMake(RadiationVet *pr, const Real ta, const Real tb);   // (ta, tb: x2min, x2max)
 
 }  // namespace radvet
 

@@ -232,7 +232,18 @@
               zu = r*ct - ds*nz;
               ru = sqrt(xu*xu + yu*yu + zu*zu);
               thu = acos(fmin(fmax(zu/ru, -1.0), 1.0));
-              Real dph = atan2(yu, xu) - ph;
+              Real wx = xu, wy = yu;
+#if VET_VGD_BODY_JLX
+              // (ray_jiang_lean: a chord across the theta wall: the image line's foot,
+              // ScJlx::Wrap, as vet_foot_shell's)
+              if (jx_.on) {
+                Real wz = zu, sh = 0.0;
+                if (jx_.Wrap(r*st*cp, r*st*sp, r*ct, nx, ny, nz, ds, wx, wy, wz, sh)) {
+                  thu = acos(fmin(fmax(wz/sqrt(wx*wx + wy*wy + wz*wz), -1.0), 1.0)) + sh;
+                }
+              }
+#endif
+              Real dph = atan2(wy, wx) - ph;
               dph -= twopi*floor((dph + M_PI)/twopi);
               // behind the pole -> extended chart; fractional row from the node table
               ScPoleChart(pol_, th, thu, dph);
@@ -635,7 +646,7 @@
               Real fc = 0.0;
               iv = ScSegFinish(st4, fIs, fI4, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0,
                                s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
-                               idd, &fc, wk_ && !clp, d0);
+                               idd, &fc, clp ? 0 : wk_, d0);
               // x1: the intensity where the segment crosses the face
               gq[1] = dir_(d,3)*nx*ScPos(fc);
 #else
@@ -647,7 +658,7 @@
               auto fIs = [&](const int kk, const int jj) {return mvo(fIg(kk, jj));};
               iv = ScSegFinish(st4, fIs, fIg, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0,
                                s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
-                               idd, nullptr, wk_ && !clp, d0);
+                               idd, nullptr, clp ? 0 : wk_, d0);
 #endif
             }
           }

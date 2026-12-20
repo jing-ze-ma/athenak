@@ -79,8 +79,15 @@ struct ScOvRay {
     ScRayChord(inw, 1, 0, m, i, g.zr, g.p2, x1v, x1f, true, g.typ, g.iu, g.ds, g.dso);
     const Real xu = r*st*cp - g.ds*nx, yu = r*st*sp - g.ds*ny, zu = r*ct - g.ds*nz;
     const Real ru = sqrt(xu*xu + yu*yu + zu*zu);
-    const Real thu = acos(fmin(fmax(zu/ru, -1.0), 1.0));
-    Real dph = atan2(yu, xu) - lg.Ph(sz, m, k, wb);
+    Real thu = acos(fmin(fmax(zu/ru, -1.0), 1.0));
+    Real wx = xu, wy = yu;
+    if constexpr (JL) {   // (ray_jiang_lean_wrap: a chord across the theta wall)
+      Real wz = zu, sh = 0.0;
+      if (jx.Wrap(r*st*cp, r*st*sp, r*ct, nx, ny, nz, g.ds, wx, wy, wz, sh)) {
+        thu = acos(fmin(fmax(wz/sqrt(wx*wx + wy*wy + wz*wz), -1.0), 1.0)) + sh;
+      }
+    }
+    Real dph = atan2(wy, wx) - lg.Ph(sz, m, k, wb);
     dph -= 2.0*M_PI*floor((dph + M_PI)/(2.0*M_PI));
     const int sj = lg.Sj(m, wb), sk = lg.Sk(m, wb);
     const Real fj = (j + sj) + (thu - lg.Th(sz, m, j, wb))/lg.Dx2(sz, m);
@@ -116,6 +123,8 @@ struct ScOvSolve {
   decltype(RadiationVet::ScMrTab::c) br;
   bool fsw;   // surface moments: the mixed rows' FootSurf (outward)
   bool wk;    // ray_walk: the path through the own shell (ScSegFinish)
+  int wkj = 0;   // (ray_jiang_lean_walk: ScSegFinish's chord walk 2 | 3 | 4 in this shell)
+  bool wks = false;   // (ray_jiang_lean_walk_sel: only readers whose cell and foot differ)
 
   KOKKOS_INLINE_FUNCTION
   void operator()(const int c) const {
@@ -229,10 +238,24 @@ struct ScOvSolve {
     // (no corner rule here: vim = 0)
     // (vim 0: ScSegFinish reads no corner light, only fo and ivg; today's fI keeps the
     // mixed reads' code out of it)
+    // (ray_jiang_lean_walk_sel: the walk only where the reader's own chi or S differs from
+    // a foot corner's by more than the corner rule's ratio, kVetCornerRatio)
+    // (the walk's code only in the lean_g kernels <2 | 6>: <1 | 5> keep their stack)
+    constexpr bool wko = (JL == 2 || JL == 6);
+    int wkr = (wko && wkj) ? wkj : (wk ? 1 : 0);
+    if (wko && wkj && wks) {
+      const Real l0 = fC(0, k, j, i), l1 = fC(1, k, j, i);
+      Real dm = 0.0;
+      for (int e = 0; e < 4; ++e) {
+        dm = fmax(dm, fmax(fabs(fC(0, st.K(e), st.J(e), g.iu) - l0),
+                           fabs(fC(1, st.K(e), st.J(e), g.iu) - l1)));
+      }
+      if (!(dm > log(kVetCornerRatio))) {wkr = wk ? 1 : 0;}
+    }
     const Real iv = jl ? ScSegFinish(st, fI, fI, fC, nullptr, g.iu, k, j, i,
                                      fo, ivg, chu, su, ch0, s0, g.ds, g.dso,
                                      true, spe, g.typ, 1, 0, g.p2, rf, g.zr, 0, g.iu, i,
-                                     nullptr, wk, d0)
+                                     nullptr, wkr, d0)
                        : ScSegFinish(st, fI, fI, fC, nullptr, g.iu, k, j, i,
                                      fo, ivg, chu, su, ch0, s0, g.ds, g.dso,
                                      true, spe, g.typ, 1, 0, g.p2, rf, g.zr, 0, g.iu, i,
@@ -242,7 +265,7 @@ struct ScOvSolve {
 };
 
 ScOvRay OvRay(RadiationVet *pr, MeshBlockPack *pp, const bool inw) {
-  ScJlx jx = ScJlxMake(pr);
+  ScJlx jx = ScJlxMake(pr, pp->pmesh->mesh_size.x2min, pp->pmesh->mesh_size.x2max);
   return {inw, pr->vgd_w, pp->pcoord->x1v, pp->pcoord->xx1f, pr->vgd_dir, pr->vgd_trig,
           pp->pmb->mb_size, pr->vgd_lg, jx};
 }
@@ -427,20 +450,28 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe) {
                     vgd_edl, vgd_edn, T.p, T.o, OvRay(this, pmy_pack, inw), vgd_i, ScTd(),
                     vgd_ov->Get(pp), ScOvReader(), vgd_mrt.c, vgd_ov->sw, cln_walk};
   const int c0 = vgd_shlv[pp][lv], c1 = vgd_shlv[pp][lv+1];
-  if (vgd_jlx && (vgd_jlx_mu & 2) && (vgd_jlx_mu & 8)) {ScOvLaunch(ScOvSolve<6>{s.edge,
+  // ray_jiang_lean_walk: the chord walk only in shells whose stencils hold a material edge
+  // (the corner rule's flag of shells iu, i): there the line's segment misses a clump's
+  // chi and S; elsewhere today's segment (RJW1 m35: no s/step cost; walking every shell
+  // +75 %)
+  const int wkj = edge ? ((vgd_jlx_mu >> 5) & 7) : 0;
+  auto go = [&](auto sv) {
+    sv.wkj = wkj;
+    sv.wks = (vgd_jlx_mu & 512) != 0;
+    ScOvLaunch(sv, vgd_cur, c0, c1, (vgd_jlx_mu & 4) != 0);
+  };
+  if (vgd_jlx && (vgd_jlx_mu & 2) && (vgd_jlx_mu & 8)) {go(ScOvSolve<6>{s.edge,
       s.dop, s.spe, s.n, s.nkj, s.nx2, s.wb, s.c2, s.c3, s.i, s.pu, s.pi, s.oi, s.L, s.El,
-      s.En, s.p, s.o, s.ray, s.vi, s.tdk, s.ovk, s.rd, s.br, s.fsw, s.wk}, vgd_cur, c0, c1,
-      (vgd_jlx_mu & 4) != 0);
-  } else if (vgd_jlx && (vgd_jlx_mu & 8)) {ScOvLaunch(ScOvSolve<5>{s.edge, s.dop, s.spe,
+      s.En, s.p, s.o, s.ray, s.vi, s.tdk, s.ovk, s.rd, s.br, s.fsw, s.wk});
+  } else if (vgd_jlx && (vgd_jlx_mu & 8)) {go(ScOvSolve<5>{s.edge, s.dop, s.spe,
       s.n, s.nkj, s.nx2, s.wb, s.c2, s.c3, s.i, s.pu, s.pi, s.oi, s.L, s.El, s.En, s.p, s.o,
-      s.ray, s.vi, s.tdk, s.ovk, s.rd, s.br, s.fsw, s.wk}, vgd_cur, c0, c1,
-      (vgd_jlx_mu & 4) != 0);
-  } else if (vgd_jlx && (vgd_jlx_mu & 2)) {ScOvLaunch(ScOvSolve<2>{s.edge, s.dop, s.spe, s.n, s.nkj,
-      s.nx2, s.wb, s.c2, s.c3, s.i, s.pu, s.pi, s.oi, s.L, s.El, s.En, s.p, s.o, s.ray, s.vi,
-      s.tdk, s.ovk, s.rd, s.br, s.fsw, s.wk}, vgd_cur, c0, c1, (vgd_jlx_mu & 4) != 0);
-  } else if (vgd_jlx) {ScOvLaunch(ScOvSolve<1>{s.edge, s.dop, s.spe, s.n, s.nkj, s.nx2, s.wb,
+      s.ray, s.vi, s.tdk, s.ovk, s.rd, s.br, s.fsw, s.wk});
+  } else if (vgd_jlx && (vgd_jlx_mu & 2)) {go(ScOvSolve<2>{s.edge, s.dop, s.spe, s.n,
+      s.nkj, s.nx2, s.wb, s.c2, s.c3, s.i, s.pu, s.pi, s.oi, s.L, s.El, s.En, s.p, s.o,
+      s.ray, s.vi, s.tdk, s.ovk, s.rd, s.br, s.fsw, s.wk});
+  } else if (vgd_jlx) {go(ScOvSolve<1>{s.edge, s.dop, s.spe, s.n, s.nkj, s.nx2, s.wb,
       s.c2, s.c3, s.i, s.pu, s.pi, s.oi, s.L, s.El, s.En, s.p, s.o, s.ray, s.vi, s.tdk,
-      s.ovk, s.rd, s.br, s.fsw, s.wk}, vgd_cur, c0, c1, (vgd_jlx_mu & 4) != 0);
+      s.ovk, s.rd, s.br, s.fsw, s.wk});
   } else {ScOvLaunch(s, vgd_cur, c0, c1);}
   return edge;
 }

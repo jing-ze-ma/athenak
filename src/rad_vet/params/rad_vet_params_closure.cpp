@@ -215,6 +215,41 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         pin->GetBoolean("rad_vet","ray_jiang_lean_limb")) {
       vgd_jlx_mu |= 8;
     }
+    // ray_jiang_lean_walk (read only when named, 0): 2 | 3 | 4, ScSegFinish's chord walk
+    // (sc_ray.hpp: the line's chord through the cells it crosses, each with its chi and S;
+    // 3 turned rays keep the segment, 4 turned rays walk their own column and first side
+    // cells) in vet_foot_shell's shells whose stencils hold a material edge and in the
+    // general kernel (bits 32..128 of vgd_jlx_mu); 0: today's one segment
+    if (vgd_jlx && pin->DoesParameterExist("rad_vet","ray_jiang_lean_walk")) {
+      const int w = pin->GetInteger("rad_vet","ray_jiang_lean_walk");
+      if (w != 0 && (w < 2 || w > 4)) {
+        std::cout << "### FATAL ERROR <rad_vet> ray_jiang_lean_walk = 0, 2, 3 or 4"
+                  << std::endl;
+        std::exit(EXIT_FAILURE);
+      }
+      vgd_jlx_mu |= (w << 5);
+      if (w != 0 && !(vgd_jlx_mu & 2)) {
+        std::cout << "### FATAL ERROR <rad_vet> ray_jiang_lean_walk needs ray_jiang_lean_g "
+                  << "(its kernels)" << std::endl;
+        std::exit(EXIT_FAILURE);
+      }
+    }
+    // ray_jiang_lean_walk_sel (read only when named, false): with ray_jiang_lean_walk, the
+    // plain shells' readers walk only where their own cell's chi or S differs from a foot
+    // corner's by more than the corner rule's ratio (bit 512 of vgd_jlx_mu)
+    if (vgd_jlx && pin->DoesParameterExist("rad_vet","ray_jiang_lean_walk_sel") &&
+        pin->GetBoolean("rad_vet","ray_jiang_lean_walk_sel")) {
+      vgd_jlx_mu |= 512;
+    }
+    // ray_jiang_lean_wrap (read only when named, false): a back chord that leaves the
+    // periodic theta wedge continues in the image with the same (r, theta, phi)
+    // components, as the periodic seam of the local frame (ScJlx::Wrap; the sweep's feet
+    // and the exact halo's marks; bit 256 of vgd_jlx_mu); false: the straight chord past
+    // the wall, read at the image cells
+    if (vgd_jlx && pin->DoesParameterExist("rad_vet","ray_jiang_lean_wrap") &&
+        pin->GetBoolean("rad_vet","ray_jiang_lean_wrap")) {
+      vgd_jlx_mu |= 256;
+    }
     // ray_local_jout (read only when named, false; output only): the rays' raw J, K, H
     // into vet_cell, as the Cartesian slab's, for the vet_vsc output (local or not)
     if (vgd_on && pin->DoesParameterExist("rad_vet","ray_local_jout")) {

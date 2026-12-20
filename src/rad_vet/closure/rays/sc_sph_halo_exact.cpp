@@ -434,7 +434,8 @@ void RadiationVet::ScHxBatch(const std::vector<std::array<int, 4>> &jobs) {
   auto mp_ = vgd_map;
   auto m3_ = vgd_m3;
   auto dir_ = vgd_dir;
-  const ScJlx jx_ = ScJlxMake(this);   // (ray_jiang_lean: the marks' indices, n)
+  const ScJlx jx_ = ScJlxMake(this, pmy_pack->pmesh->mesh_size.x2min,
+                               pmy_pack->pmesh->mesh_size.x2max);   // (ray_jiang_lean: the marks' indices, n)
   auto &mbsize = pmy_pack->pmb->mb_size;
   const ScLG lg_ = vgd_lg;
   auto cx1v = (vgd_slab == 1) ? vgd_sx1v : pmy_pack->pcoord->x1v;

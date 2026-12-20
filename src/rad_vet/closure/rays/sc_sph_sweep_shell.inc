@@ -26,7 +26,10 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   const bool dop_ = cln_feedback && vray_bf.extent_int(0) > 0;
   const int bko = indcs.ks - wb, bjo = indcs.js - wb;   // (band -> mesh index)
   auto vi_ = vgd_i;
-  const bool wk_ = cln_walk;
+  // (ray_jiang_lean_walk: the general kernel's readers, the passes' first shells and the
+  // corner rule's edge rays, take ScSegFinish's chord walk)
+  const int wk_ = (vgd_jlx && ((vgd_jlx_mu >> 5) & 7) != 0) ? ((vgd_jlx_mu >> 5) & 7)
+                                                            : (cln_walk ? 1 : 0);
   const ScTdK tdk_ = ScTd();   // (the time-dependent point step, q = 0 steady)
   auto dir_ = vgd_dir;
   auto cnt_ = vray_cnt;
@@ -176,7 +179,8 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
 #if !VET_VGD_SWEEP_SLAB
   // ray_jiang_lean: the general kernel's local-index helper (rays/sc_jlx.hpp; off without
   // the key), made after vgd_trig
-  ScJlx jx_ = ScJlxMake(this);
+  ScJlx jx_ = ScJlxMake(this, pmy_pack->pmesh->mesh_size.x2min,
+                         pmy_pack->pmesh->mesh_size.x2max);
 #endif
   // the overlap foot (the slab: PLM corners)
   const bool ovt_ = !VET_VGD_SWEEP_SLAB;
