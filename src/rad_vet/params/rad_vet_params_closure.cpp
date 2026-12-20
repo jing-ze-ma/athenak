@@ -232,14 +232,18 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
          pin->GetBoolean("rad_vet","ray_jiang_lean_edge_s"))) {
       vgd_jlx_mu |= 1024;
     }
-    // ray_jiang_lean_wrap (read only when named, false): a back chord that leaves the
-    // periodic theta wedge continues in the image with the same (r, theta, phi)
-    // components, as the periodic seam of the local frame (ScJlx::Wrap; the sweep's feet
-    // and the exact halo's marks; bit 256 of vgd_jlx_mu); false: the straight chord past
-    // the wall, read at the image cells
-    if (vgd_jlx && pin->DoesParameterExist("rad_vet","ray_jiang_lean_wrap") &&
-        pin->GetBoolean("rad_vet","ray_jiang_lean_wrap")) {
+    // ray_jiang_lean_wrap (default true with lean on a periodic theta wedge, USER 12-19):
+    // a back chord that leaves the periodic theta wedge continues in the image with the
+    // same (r, theta, phi) components, as the periodic seam of the local frame
+    // (ScJlx::Wrap; the sweep's feet and the exact halo's marks; bit 256 of vgd_jlx_mu;
+    // the wall test's seam cells J 0.64-0.78 -> 0.82-0.93 of exact; RJWR1 m35 +0.9 %,
+    // t9 +3.0 %, bsg +0.1 % s/step); false: the straight chord past the wall, read at the
+    // image cells.  Unnamed (bit 8192): off without a theta wedge (the cubed sphere, the
+    // Cartesian slab; the full sphere has no theta wall); named true there: refused
+    if (vgd_jlx && (!pin->DoesParameterExist("rad_vet","ray_jiang_lean_wrap") ||
+                    pin->GetBoolean("rad_vet","ray_jiang_lean_wrap"))) {
       vgd_jlx_mu |= 256;
+      if (!pin->DoesParameterExist("rad_vet","ray_jiang_lean_wrap")) {vgd_jlx_mu |= 8192;}
     }
     // ray_jiang_lean_turn (read only when named, true): a reader ring cut by the turning
     // mu mu_t = sqrt(1 - r_u^2/r^2) keeps the exact map for its part above mu_t

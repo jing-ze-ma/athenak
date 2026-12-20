@@ -212,6 +212,7 @@ void RadiationVet::ScCartInit(ParameterInput *pin) {
   auto nt = [&](const char *k) {
     return pin->DoesParameterExist("rad_vet", k) && pin->GetBoolean("rad_vet", k);
   };
+  if (vgd_jlx_mu & 8192) {vgd_jlx_mu &= ~(256 | 8192);}   // (_wrap's default: no wedge)
   if (llean && ((vgd_jlx_mu & 256) || nt("ray_jiang_lean_limb") ||
                 nt("ray_jiang_lean_turn"))) {
     VetFatal("<rad_vet>/ray_jiang_lean_limb, _turn, _wrap: not on a Cartesian mesh (no "
