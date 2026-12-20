@@ -204,12 +204,8 @@ struct ScBkLocR {
     const int j = wb + t % nx2;
     const int m = s.lev ? s.mo(s.mo0 + t/nx2) : t/nx2;
     const int i = s.si, l = s.sl;
-    // (ray_local_layout = kt: the phi-fastest copy)
-    const bool kt = s.kt;
-    const Real st = kt ? s.tgk(m,j-wb,0,k-wb) : s.tg(m,k-wb,j-wb,0);
-    const Real ct = kt ? s.tgk(m,j-wb,1,k-wb) : s.tg(m,k-wb,j-wb,1);
-    const Real sp = kt ? s.tgk(m,j-wb,2,k-wb) : s.tg(m,k-wb,j-wb,2);
-    const Real cp = kt ? s.tgk(m,j-wb,3,k-wb) : s.tg(m,k-wb,j-wb,3);
+    const Real st = s.tg(m,k-wb,j-wb,0), ct = s.tg(m,k-wb,j-wb,1);
+    const Real sp = s.tg(m,k-wb,j-wb,2), cp = s.tg(m,k-wb,j-wb,3);
     const Real r = s.x1v(m,i);
     const ScBkLCells C = BkLCells(s, m, k, i, lo, np, nc, ix);
     const Real mu = s.dir(d,0), mtd = s.dir(d,1), mpd = s.dir(d,2);
@@ -531,8 +527,7 @@ struct ScBkLocW {
   DvceArray4D<Real> vdf;
   ScBkLDirs dirs;
   decltype(RadiationVet::vgd_trig) tg;
-  DvceArray4D<Real> tgk;
-  bool kt = false, unit = false, jo = false;
+  bool unit = false, jo = false;
   RadiationVet::ScIView vi;
   RadiationVet::ScTdK tdk;
   decltype(RadiationVet::vgd_dir) dir;
@@ -550,10 +545,8 @@ struct ScBkLocW {
     t /= nd;
     const int j = wb + t % nx2;
     const int m = g.lev ? mo(mo0 + t/nx2) : t/nx2;
-    const Real st = kt ? tgk(m,j-wb,0,k-wb) : tg(m,k-wb,j-wb,0);
-    const Real ct = kt ? tgk(m,j-wb,1,k-wb) : tg(m,k-wb,j-wb,1);
-    const Real sp = kt ? tgk(m,j-wb,2,k-wb) : tg(m,k-wb,j-wb,2);
-    const Real cp = kt ? tgk(m,j-wb,3,k-wb) : tg(m,k-wb,j-wb,3);
+    const Real st = tg(m,k-wb,j-wb,0), ct = tg(m,k-wb,j-wb,1);
+    const Real sp = tg(m,k-wb,j-wb,2), cp = tg(m,k-wb,j-wb,3);
     const Real r = g.x1v(m,i);
     const ScBkLCells C = BkLCellsV(g, m, k, i, lo, np, nc, ix);
     const Real mu = dir(d,0);
@@ -633,12 +626,8 @@ struct ScBkLocG {
     const int j = wb + t % nx2;
     const int m = s.lev ? s.mo(s.mo0 + t/nx2) : t/nx2;
     const int i = s.si;
-    // (ray_local_layout = kt: the phi-fastest copy)
-    const bool kt = s.kt;
-    const Real st = kt ? s.tgk(m,j-wb,0,k-wb) : s.tg(m,k-wb,j-wb,0);
-    const Real ct = kt ? s.tgk(m,j-wb,1,k-wb) : s.tg(m,k-wb,j-wb,1);
-    const Real sp = kt ? s.tgk(m,j-wb,2,k-wb) : s.tg(m,k-wb,j-wb,2);
-    const Real cp = kt ? s.tgk(m,j-wb,3,k-wb) : s.tg(m,k-wb,j-wb,3);
+    const Real st = s.tg(m,k-wb,j-wb,0), ct = s.tg(m,k-wb,j-wb,1);
+    const Real sp = s.tg(m,k-wb,j-wb,2), cp = s.tg(m,k-wb,j-wb,3);
     const Real r = s.x1v(m,i);
     const ScBkLCells C = BkLCells(s, m, k, i, lo, np, nc, ix);
     const Real mu = s.dir(d,0), mtd = s.dir(d,1), mpd = s.dir(d,2);
@@ -773,8 +762,6 @@ void RadiationVet::ScBkLocBegin() {
   if (lev && n1 % 2 != 0) {
     ScFatal("ray_book_local, several MeshBlocks along x1: an even meshblock/nx1");
   }
-  if (vgd_loc_turn) {ScFatal("ray_book_local: not with ray_local_turned (the books' "
-                             "readers do the turned rays)");}
   if (vgd_bks == nullptr) {vgd_bks = new ScBkSph;}
   ScBkSph &B = *vgd_bks;
   // (ray_book_local_kf: band cell (kk, jj) of a block at jj c3 + kk, phi fastest)
@@ -1145,8 +1132,7 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
   ScBkLocR R;
   // (several MeshBlocks along x1: this launch takes level vgd_bklv's blocks, nml)
   const int lv = vgd_bklv, nml = BkLNmb();
-  ScLocShell(inw, i, l, 0, &R.s, lv);
-  R.s.tsel = 0;
+  ScLocShell(inw, i, l, &R.s, lv);
   R.add = B.add;
   // (2:1 layers: a reader of a layer of lateral factor f stands for f^2 of the finest
   // layer's rays; the books in that one area unit, ScBkClose's and the fold's)
@@ -1281,8 +1267,6 @@ void RadiationVet::ScBkLocRead(const bool inw, const int i, const int l, const b
       W.vdf = R.vdf;
       W.dirs = R.dirs;
       W.tg = R.s.tg;
-      W.tgk = R.s.tgk;
-      W.kt = R.s.kt;
       W.unit = unit;
       W.vi = R.s.vi;
       W.tdk = R.s.tdk;
@@ -1329,8 +1313,7 @@ void RadiationVet::ScBkLocGiveSet(const bool inw, const int i, const int l,
   const int c2 = indcs.nx2 + 2*wb, nc = (indcs.nx3 + 2*wb)*c2;
   const bool last = BkLLast(inw, l);
   ScBkLocG &G = *static_cast<ScBkLocG *>(gv);
-  ScLocShell(inw, i, l, 0, &G.s, vgd_bklv);
-  G.s.tsel = 0;
+  ScLocShell(inw, i, l, &G.s, vgd_bklv);
   G.add = B.add;
   G.add.sc *= BkLAreaF(vgd_bklv);
   G.gs.g = B.gas;

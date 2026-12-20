@@ -271,7 +271,6 @@ KOKKOS_INLINE_FUNCTION
 DirRow ScDirRow(const RadiationVet::ScRag &vi, const int m, const int kb, const int jb,
                 const int i) {
   Real *p = &vi(m,0,kb,jb,i);
-  if (vi.kf) {return DirRow{p, (p == vi.d.data() + vi.dummy) ? 0 : vi.Sv(m, i)};}
   return DirRow{p, (p == vi.d.data() + vi.dummy) ? 0 : 1};
 }
 

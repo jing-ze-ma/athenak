@@ -952,9 +952,8 @@ void RadiationVet::ScTables(const Real alpha) {
     if (global_variable::my_rank == 0 && !vgd_loc_said) {
       vgd_loc_said = true;
       std::cout << "<rad_vet> ray_local: " << n << " directions fixed in each cell's "
-                << "local frame (GLL rings in mu), angular advection order "
-                << vgd_loc_ord << " (1 bilinear, 2 limited quadratic); identity wall "
-                << "maps, dense per-shell halo" << std::endl;
+                << "local frame (GLL rings in mu), angular advection limited "
+                << "quadratic; identity wall maps, dense per-shell halo" << std::endl;
     }
     return;
   }

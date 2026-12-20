@@ -321,16 +321,7 @@ void RadiationVet::ScInit() {
     if (vgd_loc_glob && (!vgd_csg || vgd_loc_mu != 0)) {
       bad += " ray_local_frame = global on the cubed sphere, ray_local_mu 0;";
     }
-    if (vgd_csg && (vgd_loc_half || vgd_loc_dr || vgd_loc_ve || vgd_loc_lb != 0 ||
-                    vgd_loc_tab || vgd_loc_kf || vgd_loc_kt || vgd_loc_turn ||
-                    vgd_loc_tl)) {
-      bad += " on the cubed sphere none of ray_local_halo, _direct, _edge, _lb, _table,"
-             " _layout, _turned, _turned_list (ray_local_map = k and ray_local_mu are);";
-    }
-    // (several MeshBlocks along x1: level by level, ScX1Hand; not the turned rays' list)
-    if (vgd_nb1 > 1 && vgd_loc_tl) {
-      bad += " one MeshBlock along x1 for ray_local_turned_list;";
-    }
+    if (vgd_csg && vgd_loc_tab) {bad += " no ray_local_table on the cubed sphere;";}
     if (ScRotOn()) {bad += " a fixed set (no vet_gd_rotate_dt);";}
     if (ibc_x1min == VET_IBC_REFLECT || ibc_x1max == VET_IBC_REFLECT) {
       bad += " no reflecting x1 face;";
@@ -1379,7 +1370,6 @@ void RadiationVet::ScRagAlloc(ScRag &a) {
   a.nx3 = indcs.nx3;
   a.w = vgd_w;
   a.c1 = c1;
-  a.kf = vgd_loc && vgd_loc_kf;   // (ray_local_layout = k: the slabs phi-fastest)
   RV_REALLOC(a.off, a.nmb, c1);
   RV_REALLOC(a.wi, c1);
   RV_REALLOC(a.sb, a.nmb, 4);

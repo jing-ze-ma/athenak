@@ -160,9 +160,8 @@ inline void SolveForK(const char *name, const int nmb1, const int ks, const int 
 #endif
 }
 
-// SolveForK with k fastest on CUDA too (cln_gd_fs_loc under ray_local_layout = k: a
-// slab's value (v, kk, jj) at kk + c3 (v + n jj), so adjacent lanes read adjacent words); the same cells and arithmetic, only the threads' order:
-// bitwise (independent cells)
+// SolveForK with k fastest on CUDA too (cln_gd_fs_loc); the same cells and arithmetic,
+// only the threads' order: bitwise (independent cells)
 template <int kCudaMb = kSolveForMb, typename F>
 inline void SolveForKK(const char *name, const int nmb1, const int ks, const int ke,
                        const int js, const int je, const int is, const int ie,

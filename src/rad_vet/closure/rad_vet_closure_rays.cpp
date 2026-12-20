@@ -351,31 +351,6 @@ void RadiationVet::ClosureFromSc() {
     const int nc = lev ? indcs.nx1 : vray_icut, nj = je - js + 1, nk = ke - ks + 1;
     const int tsz =
         std::is_same_v<DevExeSpace, Kokkos::DefaultHostExecutionSpace> ? 1 : 32;
-    // (ray_local_layout = k, vi.kf: one thread per cell, k fastest, the directions in a
-    // loop, so adjacent lanes store adjacent words; m35mms 4 H200 -2.2 % with cln_gd's
-    // below; the same values)
-    if (vi_.kf) {
-    Kokkos::parallel_for("cln_gd_thk",
-                         Kokkos::RangePolicy<>(DevExeSpace(), 0, (nmb1 + 1)*nk*nj*nc),
-    KOKKOS_LAMBDA(const int t) {
-      const int k = ks + t % nk, j = js + (t/nk) % nj;
-      const int i = is + (t/(nk*nj)) % nc, m = t/(nc*nj*nk);
-      if (lev && i - is >= lcv_(m)) return;
-      const SolveArgs &x = *px;
-      Real e[3][3];
-      ThickFrame(x, x3v, m, k, j, i, e);
-      for (int b = 0; b < 3 && loc; ++b) {
-        for (int c = 0; c < 3; ++c) {e[b][c] = (b == c) ? 1.0 : 0.0;}
-      }
-      const Real f[3] = {iw_(m,VET_IW_F1,k,j,i), iw_(m,VET_IW_F2,k,j,i),
-                         iw_(m,VET_IW_F3,k,j,i)}, en = iw_(m,VET_IW_EN,k,j,i);
-      const DirRow r = ScDirRow(vi_, m, k+ok, j+og, i);
-      for (int d = 0; d < n; ++d) {
-        const Real nv[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
-        r.p[d*r.s] = ThickI(e, f, en, ic, nv);
-      }
-    });
-    } else {
     Kokkos::parallel_for("cln_gd_thk",
                          Kokkos::TeamPolicy<>(DevExeSpace(), (nmb1 + 1)*nk*nj*nc, tsz),
     KOKKOS_LAMBDA(TeamMember_t tm) {
@@ -399,7 +374,6 @@ void RadiationVet::ClosureFromSc() {
         r.p[d*r.s] = ThickI(e, f, en, ic, nv);
       });
     });
-    }
   }
   RayCutShare();
   auto gdl = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -519,12 +493,7 @@ void RadiationVet::ClosureFromSc() {
                               ((a%4 == 0) ? 1.0/6.0 : 0.0);
     }
   };
-  // (ray_local_layout = k, vi.kf: k fastest on CUDA, SolveForKK; the same cells)
-  if (vi_.kf) {
-    SolveForKK("cln_gd", nmb1, ks, ke, js, je, is, ie, gdl);
-  } else {
-    SolveForK("cln_gd", nmb1, ks, ke, js, je, is, ie, gdl);
-  }
+  SolveForK("cln_gd", nmb1, ks, ke, js, je, is, ie, gdl);
   HrShapes();
 }
 

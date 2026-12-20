@@ -153,7 +153,13 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"time/dt_retry_views_add", ""},
     {"rad_vet/ray_jiang", ""}, {"rad_vet/ray_jiang_ang", ""},
     {"rad_vet/ray_jiang_cell_mu", ""}, {"rad_vet/ray_jiang_foot", ""},
-    {"rad_vet/ray_jiang_lb", ""}, {"rad_vet/ray_jiang_lin", ""} };
+    {"rad_vet/ray_jiang_lb", ""}, {"rad_vet/ray_jiang_lin", ""},
+    {"rad_vet/ray_local_chord", ""}, {"rad_vet/ray_local_direct", ""},
+    {"rad_vet/ray_local_edge", ""}, {"rad_vet/ray_local_halo", ""},
+    {"rad_vet/ray_local_layout", ""}, {"rad_vet/ray_local_lb", ""},
+    {"rad_vet/ray_local_ringwin", ""}, {"rad_vet/ray_local_turned", ""},
+    {"rad_vet/ray_local_turned_list", ""}, {"rad_vet/ray_local_order", "=2"},
+    {"rad_vet/ray_local_map", "=k"} };
   // the old defaults of removed keys a restart file records whose default was not one
   // value (GetOrAdd* by the mesh): what a restart file of the last codes that read them
   // (prod2r3, prod2r7) holds unless its deck named another value

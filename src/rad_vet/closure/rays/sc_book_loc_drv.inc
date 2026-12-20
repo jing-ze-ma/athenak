@@ -132,12 +132,7 @@ void RadiationVet::ScBkLocPasses(const bool unit) {
       Kokkos::Timer th;
       vgd_hinw = inw;
       const int ws = inw ? vgd_wsi[i] : vgd_wso[i];
-      // (as ScSweepLoc: ray_local_halo = half sends the pass's own directions)
-      const bool hf = vgd_loc_half && !vgd_raw && !vgd_gband &&
-                      (inw || vgd_wsi[i] >= vgd_wso[i]);
-      vgd_hd0 = (hf && inw) ? 63 : 0;
-      ScHalo(vgd_i, hf ? 63 : vgd_n, i, i, ws, true);
-      vgd_hd0 = 0;
+      ScHalo(vgd_i, vgd_n, i, i, ws, true);
       vgd_thalo += th.seconds();
     }
     if (rg && !qs.empty()) {   // (the pass's last shell: inward saved, and back)

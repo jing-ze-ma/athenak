@@ -45,8 +45,6 @@ struct ScRingK {
   int rlv;
   int rhd;   // (ray_local_ring: the release copies directions rhd .. rhd + 62 only; -1 all)
   bool hrl, haq;
-  // ray_local_layout = k (ScRag::kf): a slab's value (v, kk, jj) at kk + c3 (v + n jj)
-  bool kf;
   // value of the wide slab of slot s (depth wl) of block m at band index (kb, jb);
   // -1 outside the shell's rectangle
   KOKKOS_INLINE_FUNCTION
@@ -57,10 +55,6 @@ struct ScRingK {
     const int c2 = nx2 + bj0 + sb[m*sbs0 + 3*sbs1]*wl;
     const int kk = kb - (w - bk0), jj = jb - (w - bj0);
     if (kk < 0 || kk >= c3 || jj < 0 || jj >= c2) {return -1;}
-    if (kf) {
-      return so[s*sos0 + m*sos1] + kk +
-             static_cast<int64_t>(c3)*(v + static_cast<int64_t>(n)*jj);
-    }
     return so[s*sos0 + m*sos1] + v +
            static_cast<int64_t>(n)*(kk + static_cast<int64_t>(c3)*jj);
   }
@@ -111,24 +105,15 @@ struct ScRingK {
       const int wl = out ? rlw : aqw;
       // 32-bit index arithmetic (nrl, ncp < 2^31, checked on the host)
       int r = static_cast<int>(t);
-      int v, kk;
-      if (kf) {   // (kk fastest, as the slabs)
-        kk = r % nx3;
-        r /= nx3;
-        v = r % n;
-        r /= n;
-      } else {
-        v = r % n;
-        r /= n;
-        kk = r % nx3;
-        r /= nx3;
-      }
+      const int v = r % n;
+      r /= n;
+      const int kk = r % nx3;
+      r /= nx3;
       const int jj = r % nx2;
       const int m = r/nx2;
       if (out && rlv >= 0 && (x1f[m] >> 3) != rlv) {return;}
       if (out && rhd >= 0 && (v < rhd || v >= rhd + 63)) {return;}
-      const int64_t qi = kf ? (kk + static_cast<int64_t>(nx3)*(v + static_cast<int64_t>(n)*jj))
-                            : (v + static_cast<int64_t>(n)*(kk + static_cast<int64_t>(nx3)*jj));
+      const int64_t qi = v + static_cast<int64_t>(n)*(kk + static_cast<int64_t>(nx3)*jj);
       const int64_t qc = oc[m*ocs0 + i*ocs1] + qi;
       const int64_t qw = Wadr(s, wl, m, v, kk + w, jj + w);
       if (out) {
@@ -387,7 +372,6 @@ void RadiationVet::ScRingFlush() {
     k.rhd = (rl.kind && !vgd_rg_hd.empty()) ? vgd_rg_hd[rl.i] : -1;
     k.hrl = rl.kind;
     k.haq = aq.kind;
-    k.kf = vgd_i.kf;
     Kokkos::parallel_for("vet_vgd_ring", Kokkos::RangePolicy<>(vgd_cur, 0, ntot), k);
     if (rl.kind) {
       vgd_rg_sown[rl.slot] = -1;

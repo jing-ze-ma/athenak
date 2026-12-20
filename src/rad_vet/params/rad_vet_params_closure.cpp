@@ -284,14 +284,8 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     }
     if (vgd_loc) {
       std::string bad0;
-      vgd_loc_ord = pin->GetOrAddInteger("rad_vet","ray_local_order",2);
       if (pin->DoesParameterExist("rad_vet","ray_local_mu")) {
         vgd_loc_mu = pin->GetInteger("rad_vet","ray_local_mu");
-      }
-      // ray_local_ringwin (read only when named, false): the corners' mu read (ray_local_mu
-      // >= 1) takes each ring's value once instead of again for the mu slope (same bits)
-      if (pin->DoesParameterExist("rad_vet","ray_local_ringwin")) {
-        vgd_loc_rw = pin->GetBoolean("rad_vet","ray_local_ringwin");
       }
       // ray_local_cons (read only when named, false; true with ray_book_local unless named,
       // BookLocalDefaults; ray_local_mu 3): the foot's light
@@ -310,22 +304,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         vgd_loc_ct3 = pin->GetInteger("rad_vet","ray_local_cons_t3");
         if (vgd_loc_ct3 < 0 || vgd_loc_ct3 > 2) {bad0 += " ray_local_cons_t3 0, 1 or 2;";}
       }
-      // ray_local_chord (read only when named): the closing chord walked through the cells
-      // it crosses (ScSegFinish wk: 2 all, 3 turned rays keep the segment, 4 turned rays
-      // walk their own column and first lateral cells only)
-      // ray_local_table (read only when named): the feet tabulated per theta row (phi-free,
-      // bitwise the kernel's own geometry)
-      // ray_local_halo = half (read only when named; all): each pass exchanges only its own
-      // 63 directions (the inward pass's band serves the outward readers' inward reads
-      // where it is as deep, else that shell sends all)
-      if (pin->DoesParameterExist("rad_vet","ray_local_halo")) {
-        vgd_loc_half = (pin->GetString("rad_vet","ray_local_halo") == "half");
-      }
-      // ray_local_map = d | k (read only when named; d): the shell kernel's lanes along the
-      // directions or along phi; ray_local_lb = 0 | 1 (CUDA launch bounds); same bits
-      if (pin->DoesParameterExist("rad_vet","ray_local_map")) {
-        vgd_loc_kl = (pin->GetString("rad_vet","ray_local_map") == "k");
-      }
       // ray_local_frame = local | global (cubed sphere, read only when named; local): the
       // directions in each cell's panel frame, or (a diagnostic arm) the same 126 rings
       // fixed in the global frame (no turn: today's global-direction rays with the point
@@ -335,58 +313,20 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         if (fr != "local" && fr != "global") {bad0 += " ray_local_frame local or global;";}
         vgd_loc_glob = (fr == "global");
       }
-      // ray_local_direct, ray_local_edge (read only when named; false): same bits
-      if (pin->DoesParameterExist("rad_vet","ray_local_turned")) {
-        vgd_loc_turn = pin->GetBoolean("rad_vet","ray_local_turned");
-      }
-      if (pin->DoesParameterExist("rad_vet","ray_local_direct")) {
-        vgd_loc_dr = pin->GetBoolean("rad_vet","ray_local_direct");
-      }
-      if (pin->DoesParameterExist("rad_vet","ray_local_edge")) {
-        vgd_loc_ve = pin->GetBoolean("rad_vet","ray_local_edge");
-      }
-      if (pin->DoesParameterExist("rad_vet","ray_local_lb")) {
-        vgd_loc_lb = pin->GetInteger("rad_vet","ray_local_lb");
-      }
+      // ray_local_table (read only when named, false): the feet tabulated per theta row
+      // (phi-free, bitwise the kernel's own geometry)
       if (pin->DoesParameterExist("rad_vet","ray_local_table")) {
         vgd_loc_tab = pin->GetBoolean("rad_vet","ray_local_table");
       }
-      if (pin->DoesParameterExist("rad_vet","ray_local_chord")) {
-        vgd_loc_wk = pin->GetInteger("rad_vet","ray_local_chord");
-      }
-      // ray_local_layout = d | k (read only when named; d): vgd_i's slabs with the
-      // directions fastest (today's) or phi (k) fastest per (direction, theta row), and
-      // the shell kernel's gas from a k-fastest copy of vgd_cs; kt: also the kernel's
-      // sin, cos (vgd_trigk) and the time-dependent step's I^n (vgd_tdk) phi-fastest
-      // copies; same bits
-      if (pin->DoesParameterExist("rad_vet","ray_local_layout")) {
-        const std::string lay = pin->GetString("rad_vet","ray_local_layout");
-        if (lay != "d" && lay != "k" && lay != "kt") {
-          bad0 += " ray_local_layout d, k or kt;";
-        }
-        vgd_loc_kf = (lay == "k" || lay == "kt");
-        vgd_loc_kt = (lay == "kt");
-      }
-      // ray_local_turned_list (read only when named; false; with ray_local_turned): the
-      // turned rays' launch over the (shell, direction) pairs with a turned ray only,
-      // lanes along phi; same bits
-      if (pin->DoesParameterExist("rad_vet","ray_local_turned_list")) {
-        vgd_loc_tl = pin->GetBoolean("rad_vet","ray_local_turned_list");
-        if (vgd_loc_tl && !vgd_loc_turn) {
-          bad0 += " ray_local_turned_list with ray_local_turned;";
-        }
-      }
-      // ray_local_ring (read only when named, false; true with ray_book_local unless named): the band ring (vet_gd_band_ring's
-      // compact shells and full-depth slots) for ray_local's intensities, the outward
+      // ray_local_ring (read only when named, false; true with ray_book_local unless
+      // named): the band ring (vet_gd_band_ring's compact shells and full-depth slots) for
+      // ray_local's intensities, the outward
       // pass's reads of the inward band saved by marks (ScLocRingMarks); same bits
       if (pin->DoesParameterExist("rad_vet","ray_local_ring")) {
         vgd_loc_ring = pin->GetBoolean("rad_vet","ray_local_ring");
         if (vgd_loc_ring && vgd_loc_cons && vgd_loc_ct3 == 1) {
           // (the marks follow the reader's own lines: t3 1's turned part is off them)
           bad0 += " ray_local_ring with ray_local_cons_t3 0 or 2;";
-        }
-        if (vgd_loc_ring && vgd_loc_turn) {
-          bad0 += " ray_local_ring without ray_local_turned (one launch over every shell);";
         }
       }
       // ray_book_local (read only when named, false; with rad_vet/ray_book): the books in
@@ -469,7 +409,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       if (pin->DoesParameterExist("rad_vet","ray_book_local_diag")) {
         vgd_bkdiag = pin->GetBoolean("rad_vet","ray_book_local_diag");
       }
-      if (vgd_bkloc && vgd_loc_turn) {bad0 += " no ray_local_turned with ray_book_local;";}
       const auto *pm = ppack->pmesh;
       if (vgd_bkloc && pm->use_cubed_sphere) {bad0 += " ray_book_local not on the cubed sphere yet;";}
       std::string bad = bad0;
@@ -477,9 +416,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         bad += " a 3-D spherical polar or cubed-sphere mesh;";
       }
       if (pm->use_polar_boundary) {bad += " no poles (use_polar_boundary);";}
-      if (vgd_loc_ord != 1 && vgd_loc_ord != 2) {bad += " ray_local_order 1 or 2;";}
       if (vgd_loc_mu < 0 || vgd_loc_mu > 3) {bad += " ray_local_mu 0 .. 3;";}
-      if (vgd_loc_wk != 0 && (vgd_loc_wk < 2 || vgd_loc_wk > 4)) {bad += " ray_local_chord 0, 2, 3 or 4;";}
       for (const char *k : {"vet_gd_gl_nmu", "vet_gd_geo", "vet_gd_theta_wall"}) {
         if (pin->DoesParameterExist("rad_vet", k)) {
           bad += std::string(" no rad_vet/") + k + " (its own 126 directions, periodic "
