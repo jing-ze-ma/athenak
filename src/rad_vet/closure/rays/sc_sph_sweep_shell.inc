@@ -145,6 +145,28 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         }
       }, cnt);
       vgd_shn[p] = cnt;
+      // ray_jiang_lean: the list ordered by the direction's ring (its local mu), with the
+      // chord walk by the direction itself, stable, each level's codes apart: a warp's
+      // readers share a ring (direction), so their work and walks are of like length.  The
+      // order of independent readers only: the same numbers (ray_jiang_lean_ord, read only
+      // when named, auto: by ring, by direction with the walk; 0 the code order (bit
+      // 65536 of vgd_jlx_mu), 1 by ring (131072), 2 by direction (262144))
+      if (vgd_jlx && !(vgd_jlx_mu & 65536) && cnt > 0) {
+        const bool bd = (vgd_jlx_mu & 262144) ||
+                        (!(vgd_jlx_mu & 131072) && ((vgd_jlx_mu >> 5) & 7) != 0);
+        auto lh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), L_);
+        auto dh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_dir);
+        std::vector<int> v(lh.data(), lh.data() + cnt);
+        auto lvl = [&](const int c) {return (vgd_nb1 > 1) ? vgd_x1lv[c/(n*nkj)] : 0;};
+        std::stable_sort(v.begin(), v.end(), [&](const int a, const int b) {
+          const int la = lvl(a), lb = lvl(b);
+          if (la != lb) {return la < lb;}
+          if (bd) {return (a % n) < (b % n);}
+          return dh(a % n, 0) > dh(b % n, 0);
+        });
+        for (int q = 0; q < cnt; ++q) {lh(q) = v[q];}
+        Kokkos::deep_copy(L_, lh);
+      }
       // several MeshBlocks along x1: the code range of each level
       vgd_shlv[p].assign(vgd_nb1 + 1, cnt);
       vgd_shlv[p][0] = 0;
