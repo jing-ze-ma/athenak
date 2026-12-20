@@ -12,6 +12,7 @@
 #include <cstdlib>
 #include <iostream>
 #include <sstream>
+#include <limits>
 #include <string>
 
 #include "athena.hpp"
@@ -437,6 +438,23 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // so its cut and the cut's L_z booking are exercised where the floors leave no cut
     if (pin->DoesParameterExist("rad_vet","dbg_cone_state")) {
       cln_dbgcone = pin->GetInteger("rad_vet","dbg_cone_state");
+    }
+    // dbg_poison = nan | big (TEST only, read when named; off in production): after each
+    // fill, every slot outside an array's valid range gets a poison (NaN, or +1e300 where
+    // fmax / fmin floors would swallow a NaN): the cell arrays' ghosts no exchange fills
+    // and those past the depth a fill declares (GhostExchange, dep), the ragged rays'
+    // out-of-slab slot and their band slots before each sweep (ScPoisonBand).  A legal
+    // code never reads one: a poisoned run equals the unpoisoned one bitwise (geo_poison)
+    if (pin->DoesParameterExist("rad_vet","dbg_poison")) {
+      const std::string v = pin->GetString("rad_vet","dbg_poison");
+      if (v == "nan") {cln_poison = std::numeric_limits<Real>::quiet_NaN();
+      } else if (v == "big") {cln_poison = 1.0e300;
+      } else if (v != "off") {
+        std::cout << "### FATAL ERROR <rad_vet>/dbg_poison = " << v
+                  << ": name nan, big or off" << std::endl;
+        std::exit(EXIT_FAILURE);
+      }
+      cln_poisonon = (v != "off");
     }
     // dbg_rst_sums C (read when named): DbgSums in cycles C .. C + 3
     if (pin->DoesParameterExist("rad_vet","dbg_rst_sums")) {

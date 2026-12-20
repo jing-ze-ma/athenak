@@ -467,6 +467,23 @@ void RadiationVet::ScCartReport() {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real RadiationVet::ScOosAll
+//! \brief vgd_i's out-of-slab accesses (reads of a slot outside a shell's slab, which
+//! return the out-of-slab slot) summed over the ranks; every rank calls it
+
+Real RadiationVet::ScOosAll() {
+  Real no = 0.0;
+  if (vgd_i.oos.extent(0) > 0) {
+    auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_i.oos);
+    no = h(0);
+  }
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, &no, 1, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+#endif
+  return no;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::VetRayReport
 //! \brief one cost line at the end of the run (rank 0)
 
@@ -508,14 +525,9 @@ void RadiationVet::VetRayReport() {
               << std::endl;
   }
   {
-    // ragged band: accesses outside a shell's slab (must be 0)
-    Real no = 0.0;
-    if (vgd_i.oos.extent(0) > 0) {
-      auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_i.oos);
-      no = h(0);
-    }
-    std::cout << "<rad_vet> vet_gd ragged band (rank 0): out-of-slab accesses "
-              << no << std::endl;
+    // ragged band: accesses outside a shell's slab (must be 0; the tests fail on it)
+    std::cout << "<rad_vet> vet_gd ragged band (all ranks): out-of-slab accesses "
+              << vgd_oos_all << std::endl;
     if (vgd_ring) {
       std::cout << "<rad_vet> vet_gd_band_ring (rank 0): sweeps " << vgd_rg_nk
                 << ", dense band saves " << vgd_rg_ndense << ", save store "

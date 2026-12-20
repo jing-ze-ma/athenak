@@ -200,6 +200,7 @@ RadiationVet::~RadiationVet() {
     (void)hipFree(vgd_ipc_err);
   }
 #endif
+  if (vgd_on) {vgd_oos_all = ScOosAll();}   // (every rank: a sum)
   VetRayReport();
   ReportCounters();
   ImplicitReport();

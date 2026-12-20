@@ -161,6 +161,52 @@ void RadiationVet::GhostFillT(DvceArray5D<T> a, const int c0, const int nc,
   }
 }
 
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::GhostPoison
+//! \brief dbg_poison (TEST only): components [c0, c0+nc) of s.a get cln_poison in
+//! pre: every ghost whose sides are all MeshBlock neighbours (block, periodic, panel), so
+//! a ghost the exchange does not fill (an edge or corner of a masked family, a seam or
+//! interface corner) stays poisoned; !pre: every ghost deeper than the fill's declared
+//! depth s.dep (0: all ng), which no reader may take.  Physical sides are left to their
+//! caller (phys false) or GhostPhys
+
+template <typename T>
+void RadiationVet::GhostPoison(const GSeg<T> &s, const bool pre) {
+  if constexpr (std::is_same<T, Real>::value) {
+    auto &id = pmy_pack->pmesh->mb_indcs;
+    const int is = id.is, ie = id.ie, js = id.js, je = id.je, ks = id.ks, ke = id.ke;
+    const int ng = id.ng, dep = s.dep;
+    if (!pre && (dep <= 0 || dep >= ng)) return;
+    const int nmb1 = pmy_pack->nmb_thispack - 1, c0 = s.c0;
+    const int n1 = s.a.extent_int(4), n2 = s.a.extent_int(3), n3 = s.a.extent_int(2);
+    auto a = s.a;
+    auto bc = pmy_pack->pmb->mb_bcs.d_view;
+    const Real pv = cln_poison;
+    par_for("cln_poison", DevExeSpace(), 0, nmb1, 0, s.nc-1, 0, n3-1, 0, n2-1, 0, n1-1,
+    KOKKOS_LAMBDA(const int m, const int n, const int k, const int j, const int i) {
+      // (distance outside the interior along each axis, and the side it lies past)
+      const int d1 = (i < is) ? is - i : (i > ie) ? i - ie : 0;
+      const int d2 = (j < js) ? js - j : (j > je) ? j - je : 0;
+      const int d3 = (k < ks) ? ks - k : (k > ke) ? k - ke : 0;
+      if (d1 + d2 + d3 == 0) return;
+      if (!pre) {
+        if (d1 > dep || d2 > dep || d3 > dep) a(m,c0+n,k,j,i) = pv;
+        return;
+      }
+      auto nb = [&](const int f) {
+        const BoundaryFlag b = bc(m,f);
+        return b == BoundaryFlag::block || b == BoundaryFlag::periodic ||
+               b == BoundaryFlag::panel;
+      };
+      bool all = true;
+      if (d1 > 0) all = all && nb((i < is) ? BoundaryFace::inner_x1 : BoundaryFace::outer_x1);
+      if (d2 > 0) all = all && nb((j < js) ? BoundaryFace::inner_x2 : BoundaryFace::outer_x2);
+      if (d3 > 0) all = all && nb((k < ks) ? BoundaryFace::inner_x3 : BoundaryFace::outer_x3);
+      if (all) a(m,c0+n,k,j,i) = pv;
+    });
+  }
+}
+
 template <typename T>
 void RadiationVet::GhostExchange(const std::vector<GSeg<T>> &sg,
                                  const int part) {
@@ -179,6 +225,11 @@ void RadiationVet::GhostExchange(const std::vector<GSeg<T>> &sg,
               << "GhostExchange: " << nc << " variables > cln_hmax " << cln_hmax
               << std::endl;
     std::exit(EXIT_FAILURE);
+  }
+  // (dbg_poison: what the exchange must fill; not in HaloInit's id exchanges and check)
+  const bool poi = cln_poisonon;
+  if (poi && part != 2) {
+    for (auto &s : sg) GhostPoison(s, true);
   }
   if (!cln_hpb) {
     cln_hpb.reset(new MeshBoundaryValuesCC(pmy_pack, nullptr, false));
@@ -309,6 +360,9 @@ void RadiationVet::GhostExchange(const std::vector<GSeg<T>> &sg,
   for (auto &s : sg) {
     if (s.phys) GhostPhys(s.a, s.c0, s.nc);
   }
+  if (poi) {   // (dbg_poison: the ghosts past the depth the fill declared)
+    for (auto &s : sg) GhostPoison(s, false);
+  }
 }
 
 //----------------------------------------------------------------------------------------
@@ -319,6 +373,12 @@ void RadiationVet::GhostExchange(const std::vector<GSeg<T>> &sg,
 //! come out bitwise equal through both paths, else the run stops
 
 void RadiationVet::HaloInit(const int n3, const int n2, const int n1) {
+  // (dbg_poison off while the lists are made: their ids and self-check read every ghost)
+  struct PoisonOff {
+    bool &f; const bool v;
+    explicit PoisonOff(bool &b) : f(b), v(b) {f = false;}
+    ~PoisonOff() {f = v;}
+  } poff(cln_poisonon);
   SolveHaloList &q = cln_hdl;
   auto *pm = pmy_pack->pmesh;
   const int me = global_variable::my_rank;

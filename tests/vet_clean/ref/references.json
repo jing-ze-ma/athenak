@@ -2219,6 +2219,52 @@
    "blocks_lat": 1e-08
   }
  },
+ "geo_poison_cart": {
+  "_about": "dbg_poison: every invalid slot poisoned (NaN, 1e300) gives the same run bitwise (no read outside a valid range)",
+  "equal": {
+   "finite": true,
+   "blocks_nan": 0.0,
+   "blocks_big": 0.0,
+   "ranks_nan": 0.0,
+   "ranks_big": 0.0,
+   "band_past_block_nan": 0.0,
+   "band_past_block_big": 0.0
+  }
+ },
+ "geo_poison_sp": {
+  "_about": "dbg_poison: every invalid slot poisoned (NaN, 1e300) gives the same run bitwise (no read outside a valid range)",
+  "equal": {
+   "finite": true,
+   "blocks_nan": 0.0,
+   "blocks_big": 0.0,
+   "ranks_nan": 0.0,
+   "ranks_big": 0.0,
+   "band_past_block_nan": 0.0,
+   "band_past_block_big": 0.0
+  }
+ },
+ "geo_poison_cs": {
+  "_about": "dbg_poison: every invalid slot poisoned (NaN, 1e300) gives the same run bitwise (no read outside a valid range)",
+  "equal": {
+   "finite": true,
+   "blocks_nan": 0.0,
+   "blocks_big": 0.0,
+   "ranks_nan": 0.0,
+   "ranks_big": 0.0,
+   "band_past_block_nan": 0.0,
+   "band_past_block_big": 0.0
+  }
+ },
+ "geo_poison_lay": {
+  "_about": "dbg_poison: every invalid slot poisoned (NaN, 1e300) gives the same run bitwise (no read outside a valid range)",
+  "equal": {
+   "finite": true,
+   "blocks_nan": 0.0,
+   "blocks_big": 0.0,
+   "ranks_nan": 0.0,
+   "ranks_big": 0.0
+  }
+ },
  "geo_bits_spf": {
   "_about": "bitwise on one rank: MeshBlocks along x1, x2, x3 (tile mode) and a restart",
   "equal": {

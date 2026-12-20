@@ -1573,6 +1573,7 @@ void RadiationVet::ScRagAlloc(ScRag &a) {
   if (!MemArenaRays(a, nd)) {RV_REALLOC(a.d, nd);}
   Kokkos::deep_copy(a.d, 0.0);
   Kokkos::deep_copy(a.oos, 0.0);
+  ScPoisonBand(a);
   if (global_variable::my_rank == 0) {
     const double dense = static_cast<double>(a.nmb)*a.n*(a.nx3 + 2*vgd_w)*
                          (a.nx2 + 2*vgd_w)*c1;
@@ -1580,6 +1581,48 @@ void RadiationVet::ScRagAlloc(ScRag &a) {
               << nd*sizeof(Real)/1.0e9 << " GB on rank 0 (dense band "
               << dense*sizeof(Real)/1.0e9 << " GB)" << std::endl;
   }
+}
+
+}  // namespace radvet
+
+namespace radvet {
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScPoisonBand
+//! \brief dbg_poison (TEST only): the ragged array's out-of-slab slot (what a read
+//! outside a shell's slab returns) and every band slot of every slab get cln_poison,
+//! before a sweep: the band's fill (ScHalo, ScCsHalo) overwrites what it fills, a read
+//! of the rest is a poisoned value.  The active cells are kept (a reflecting outer x1
+//! face reads the previous build).  Band ring (compact slabs): the slot only
+
+void RadiationVet::ScPoisonBand(ScRag &a) {
+  if (!cln_poisonon || !a.d.is_allocated()) return;
+  const Real pv = cln_poison;
+  auto d = a.d;
+  const int64_t dm = a.dummy;
+  par_for("vgd_poison_slot", DevExeSpace(), 0, 0, KOKKOS_LAMBDA(const int) {
+    d(dm) = pv;
+  });
+  if (vgd_ring) return;
+  const int nx2 = a.nx2, nx3 = a.nx3, n = a.n;
+  auto off = a.off;
+  auto wi = a.wi;
+  auto sb = a.sb;
+  par_for("vgd_poison_band", DevExeSpace(), 0, a.nmb - 1, 0, a.c1 - 1,
+  KOKKOS_LAMBDA(const int m, const int i) {
+    const int wl = wi(i);
+    const int bk0 = sb(m,0)*wl, bj0 = sb(m,2)*wl;
+    const int c3 = nx3 + bk0 + sb(m,1)*wl, c2 = nx2 + bj0 + sb(m,3)*wl;
+    if (c3 == nx3 && c2 == nx2) return;
+    for (int jj = 0; jj < c2; ++jj) {
+      for (int kk = 0; kk < c3; ++kk) {
+        if (kk >= bk0 && kk < bk0 + nx3 && jj >= bj0 && jj < bj0 + nx2) continue;
+        const int64_t b = off(m,i) + static_cast<int64_t>(n)*(kk +
+                          static_cast<int64_t>(c3)*jj);
+        for (int v = 0; v < n; ++v) d(b + v) = pv;
+      }
+    }
+  });
 }
 
 }  // namespace radvet

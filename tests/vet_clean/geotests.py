@@ -774,6 +774,67 @@ def layer(c, g='sp'):
     return out
 
 
+POISON = ('nan', 'big')
+
+
+def poison(c, g):
+    """the poison gate (dbg_poison, docs/vet_clean/SCHEME.md "Valid ranges"): bits' run
+    with every slot outside an array's valid range poisoned after each fill (the ghosts
+    an exchange must fill or that lie past its declared depth, the rays' band slots
+    before each sweep, the out-of-slab slot) by NaN and by 1e300 (what an fmax floor
+    would swallow of a NaN), against the same run unpoisoned: bitwise, else some kernel
+    reads outside a valid range.  Layouts that put block edges inside the rays' band and
+    the solve's stencils: 2 x 2 MeshBlocks across (x2, x3; cs: 2 along x1, 6 panels),
+    MeshBlocks smaller than the band, 4 ranks; g = 'lay': sp on 2:1 lateral layers with
+    two rows per layer (the interface hand-overs).  The time-dependent rays, SDIRK2 and
+    lean with its chord walk are the deck's defaults.  finite: no NaN in any run."""
+    gg = 'sp' if g == 'lay' else g
+    n = BITS_N[gg]
+    if g == 'lay':
+        lays = {'mesh/layout_tile_x1': 8, 'mesh/layer_f': '2:1', 'mesh/layer_x1': 0.45,
+                'mesh/layer_rows': '2:2', 'meshblock/nx1': n//4,
+                'meshblock/nx2': n//2, 'meshblock/nx3': n//2}
+        arms = {'blocks': (lays, 1, 0), 'ranks': (lays, 4, 0)}
+    else:
+        o = {'cs': {'meshblock/nx1': n//2}}.get(g, {'meshblock/nx2': n//2,
+                                                    'meshblock/nx3': n//2})
+        arms = {'blocks': (o, 1, 0), 'ranks': (o, 4, 0)}
+        if gg in BITS_B:
+            nb, m = BITS_B[gg]
+            arms['band_past_block'] = ({'mesh/layout_tile': m, 'meshblock/nx2': m,
+                                        'meshblock/nx3': m}, 1, nb)
+    specs = []
+    for a, (o, r, nn) in arms.items():
+        for p in ('off',) + POISON:
+            ov = dict(o, **({} if p == 'off' else {'rad_vet/dbg_poison': p}))
+            specs.append(('geo_objects.athinput', '%s_%s' % (a, p), ov, r, nn))
+    out, dirs = {'finite': True}, {}
+
+    def one(sp):
+        dk, tag, ov, r, nn = sp
+        try:
+            return tag, bits_run(c, gg, tag, ov, n=nn, ranks=r)
+        except RuntimeError as e:   # (a poisoned read can stop the run: no result)
+            print('geo_poison %s: %s' % (tag, e))
+            return tag, None
+
+    import concurrent.futures as cf
+    with cf.ThreadPoolExecutor(4) as ex:
+        for tag, d in ex.map(one, specs):
+            dirs[tag] = d
+    for a in arms:
+        base = dirs[a + '_off']
+        for p in POISON:
+            d = dirs[a + '_' + p]
+            ok = base is not None and d is not None
+            out['%s_%s' % (a, p)] = (vett.compare_dirs(base, d)[1] if ok
+                                     else float('inf'))
+            if d is not None:
+                out['finite'] = out['finite'] and bool(np.all(np.isfinite(
+                    vett.last_bin(d, 'vet')['vet_e'])))
+    return out
+
+
 def ranks_own(c):
     """bits' run on a narrow wedge whose phi width (0.5 rad) is no multiple of the ray
     set's spacing, one MeshBlock across it, its own neighbour, and two along theta: 1

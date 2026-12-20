@@ -109,6 +109,12 @@ class Ctx:
         self.walls[d] = wall
         if rc != 0:
             raise RuntimeError('%s: return code %s (see %s/run.log)' % (sub, rc, d))
+        # a read outside a shell's slab of the ragged rays returns a stand-in slot: any is
+        # a bug (the slab is each array's declared valid range), in every test
+        m = re.findall(r'out-of-slab accesses (\S+)', log)
+        if m and float(m[-1]) != 0.0:
+            raise RuntimeError('%s: %s out-of-slab ray accesses (see %s/run.log)'
+                               % (sub, m[-1], d))
         return d
 
     def runs(self, specs, at_once=6):
@@ -5040,6 +5046,8 @@ TESTS = [  # name, function, in --quick
                                      steps=64), False),
     ('geo_wall_spt', functools.partial(geotests.wall, g='spt'), False),
     ('geo_book_sp', geotests.book, False)] + [
+    ('geo_poison_' + g, functools.partial(geotests.poison, g=g), True)
+    for g in ('cart', 'sp', 'cs', 'lay')] + [
     ('geo_%s_%s' % (n, g), functools.partial(f, g=g), False) for n, f in (
         ('exact', geotests.exact), ('wall', geotests.wall), ('bits', geotests.bits),
         ('ranks', geotests.ranks)) for g in ('cart', 'sp', 'spf', 'cs')

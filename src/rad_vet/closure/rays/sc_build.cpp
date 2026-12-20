@@ -74,6 +74,17 @@ void RadiationVet::ScSource() {
   auto phc_ = vgd_phc;
   const ScLG lg_ = vgd_lg;
   auto &mbsize = pmy_pack->pmb->mb_size;
+  if (cln_poisonon) {   // (dbg_poison: the lateral band before its fill, shells ilo .. ie)
+    const int k0 = indcs.ks + ok, k1 = indcs.ke + ok, j0 = indcs.js + og;
+    const int j1 = indcs.je + og;
+    const Real pv = cln_poison;
+    par_for("vet_vgd_cspoison", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0,
+            cw_.extent_int(1) - 1, 0, cw_.extent_int(2) - 1, 0, cw_.extent_int(3) - 1,
+            ilo, ie,
+    KOKKOS_LAMBDA(const int m, const int v, const int k, const int j, const int i) {
+      if (k < k0 || k > k1 || j < j0 || j > j1) cw_(m,v,k,j,i) = pv;
+    });
+  }
   par_for("vet_vgd_csw", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, indcs.ks,
           indcs.ke, indcs.js, indcs.je, ilo, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -187,6 +198,7 @@ void RadiationVet::ScSweepPost() {
     }
   }
   tm.reset();
+  ScPoisonBand(vgd_i);   // (dbg_poison only)
   ScSweepX1();   // (ScSweep; x1 periodic slab: its passes)
   Kokkos::fence();
   vgd_tswp += tm.seconds();
@@ -237,6 +249,10 @@ void RadiationVet::ScPost() {
   // Fatal; on the cubed sphere every clamped read counts (the depth there is a bound with
   // margin, not an exact reach), with the overlap foot and on the full sphere (a depth
   // set for vet_gd_band_colat)
+  if (cln_poisonon && ScOosAll() > 0.0) {   // (dbg_poison: every build, fatal)
+    ScFatal("dbg_poison: reads outside a shell's slab of the ragged rays at cycle " +
+            std::to_string(pmy_pack->pmesh->ncycle));
+  }
   if (vgd_nclamp_all > vgd_nclamp_seen) {
     if (global_variable::my_rank == 0) {
       std::cout << "<rad_vet> vet_gd: " << (vgd_nclamp_all - vgd_nclamp_seen)

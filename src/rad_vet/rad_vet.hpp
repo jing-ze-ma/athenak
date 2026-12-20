@@ -719,6 +719,11 @@ class RadiationVet {
   Real cln_flrun = 0.0;         // the last write-back's implicit_pos_floor creation
   int cln_flrid = -1;           // its cycle and t2s, 4 ncycle + t2_solve
   int cln_dbginf = -1;          // dbg_inf (test): the cycle of the injected inf
+  // dbg_poison (TEST only): the poison of invalid slots (NaN or 1e300), cln_poisonon: on
+  Real cln_poison = 0.0;
+  bool cln_poisonon = false;
+  template <typename T>
+  void GhostPoison(const GSeg<T> &s, const bool pre);
   int cln_dbgrej = -1;          // dbg_reject (test): the cycle of the injected value
   int cln_dbgcone = -1;         // dbg_cone_state (test): the cycle of a stored-state cut
   // dbg_rst_sums C (diagnostic, read when named): cycles C .. C + 3 print layout-free
@@ -1256,6 +1261,11 @@ class RadiationVet {
   std::vector<int64_t> vgd_io;   // (m c1 + i): vgd_i's slab starts (host; the compact
                                  // slabs of a band ring), the last one's end at nmb c1
   void ScRagAlloc(ScRag &a);
+  void ScPoisonBand(ScRag &a);   // dbg_poison: band slots and the out-of-slab slot
+  // out-of-slab accesses of vgd_i summed over ranks (ScOosAll: at the end of the run;
+  // dbg_poison: every build, fatal)
+  Real vgd_oos_all = 0.0;
+  Real ScOosAll();
   bool vgd_rag_said = false;
   // memory arena: the intensity arrays and the solve scratch dead across a ScBuild in
   // one allocation
