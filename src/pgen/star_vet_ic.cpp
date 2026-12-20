@@ -811,6 +811,75 @@ void StarIcEquil(Mesh *pm) {
     finish(std::vector<Real>(ar0.begin() + is, ar0.begin() + ie + 1));
     return;
   }
+  // star_ic_equil_conv_hold: the scaffold is the complement of the code's radiative flux
+  // at the held T, F_MLT = (L_in - L_rad)/area where L_rad < L_in, 0 elsewhere
+  if (star_eq_hold_) {
+    auto hfm = Kokkos::create_mirror_view_and_copy(HostMemSpace(), star_fm_);
+    const int nff = hfm.extent_int(0);
+    Real dmx = 0.0, rdx = 0.0, lmo = 0.0, rmo = 0.0;
+    int nsc = 0, ibd = -1, icl = -1;
+    for (int i=is; i<=ie+1 && i<nff; ++i) {
+      if (!(af[i] > 0.0)) continue;
+      const Real fn = std::max((lin - lf[i])/af[i], static_cast<Real>(0.0));
+      const Real dl = std::fabs(fn - hfm(i))*af[i]/lin;
+      if (dl > dmx) {
+        dmx = dl;
+        rdx = x1f[i];
+      }
+      // (faces where the column had no F_MLT but the code's radiation needs one)
+      if (fn > 0.0 && !(i < static_cast<int>(star_fmf_.size()) && star_fmf_[i] > 0.0)) {
+        ++nsc;
+        if (fn*af[i]/lin > lmo) {
+          lmo = fn*af[i]/lin;
+          rmo = x1f[i];
+        }
+      }
+      if (fn > 0.0) {
+        ibd = i;
+      } else if (icl < 0) {
+        icl = i;
+      }
+      hfm(i) = fn;
+    }
+    Kokkos::deep_copy(star_fm_, hfm);
+    if (star_ad_) Kokkos::deep_copy(star_fsub_, star_fm_);
+    StarApplyMltW(pm, star_mw_, 0.0);
+    // the cells without the scaffold on either x1 face are released to radiative
+    // equilibrium (never held again): the atmosphere, where the radiation carries L
+    int nrl = 0;
+    if (pvet->icr_hold.extent_int(0) == nmb) {
+      auto hh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pvet->icr_hold);
+      for (int m=0; m<nmb; ++m) {
+        const int o = row0(m);
+        for (int k=ks; k<=ke; ++k) {
+          for (int j=js; j<=je; ++j) {
+            for (int i=is; i<=ieb; ++i) {
+              const int g = i + o;
+              if (hh(m,k,j,i) > 0.0 && g + 1 < nff && !(hfm(g) > 0.0) &&
+                  !(hfm(g+1) > 0.0)) {
+                hh(m,k,j,i) = 0.0;
+                if (m == 0 && k == ks && j == js) ++nrl;
+              }
+            }
+          }
+        }
+      }
+      Kokkos::deep_copy(pvet->icr_hold, hh);
+    }
+    star_lmx_ = 0.0;
+    for (int i=0; i<nff && i<static_cast<int>(star_r2o_.size()); ++i) {
+      star_lmx_ = std::max(star_lmx_, hfm(i)*star_r2o_[i]);
+    }
+    if (global_variable::my_rank == 0) {
+      std::printf("star_vet: star_ic_equil round %d conv_hold: scaffold = L_in - L_rad, "
+                  "max |dL_MLT|/L_in %.3e (r %.5e); first face without it %d (r %.5e), "
+                  "outermost with it %d (r %.5e); %d faces outside the IC's convection "
+                  "zone carry it, max L_MLT/L_in %.3e (r %.5e); %d cells of block 0's "
+                  "first row released\n", star_eq_it_, dmx, rdx,
+                  icl - is, icl >= 0 ? x1f[icl] : 0.0, ibd - is,
+                  ibd >= 0 ? x1f[ibd] : 0.0, nsc, lmo, rmo, nrl);
+    }
+  }
   // ---- the update: a = f/rho, Phi_eff from a above x1f(is), rho re-marched
   // star_ic_equil_accel: f/rho itself is held (kappa F/c: at the steady state F is L's,
   // whatever rho), not f, whose a = f/rho grows as rho falls in the optically thin cells
@@ -934,6 +1003,9 @@ void StarIcEquil(Mesh *pm) {
   // relaxed T; two growing rounds in a row stop the equilibrium (loud)
   Real dta = 0.0, dra = 0.0;
   for (int i=ian+1; i<=ie; ++i) {
+    // (conv_hold: the floor cells' T, released and without heat capacity to speak of,
+    // relaxes over many rounds at the capped pseudo step; not a divergence)
+    if (star_eq_hold_ && !above(i)) continue;
     dra = std::max(dra, fabs(bd[i]/d0[i] - 1.0));
     if (star_eq_tprev_.size() == static_cast<std::size_t>(n1)) {
       dta = std::max(dta, fabs(tc[i]/star_eq_tprev_[i] - 1.0));

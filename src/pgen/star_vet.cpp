@@ -823,6 +823,34 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       StarFatal("problem/star_ic_equil_maxit >= 1, _tol, _dtfac, _relax_tol > 0",
                 __FILE__, __LINE__);
     }
+    // star_ic_equil_conv_hold = true (read only when named; default false): the rounds'
+    // relax holds the gas T of the IC (the column's below the atmosphere, set there by
+    // convection, near the adiabat) and relaxes E and F only; each round the frozen MLT
+    // scaffold becomes the complement of the code's own radiative flux, F_MLT = (L_in -
+    // L_rad)/area on every x1 face where L_rad < L_in (0 elsewhere), so L_rad + L_MLT =
+    // L_in.  Without it the relax puts the gas in radiative equilibrium under the
+    // T-independent F_MLT of the column, which has no fixed point near the column where
+    // convection ends at an opacity cliff a cell wide (the RSG's H front at tau ~ 3: the
+    // envelope goes to an isothermal 24500 K plateau and the rounds diverge)
+    star_eq_hold_ = pin->DoesParameterExist("problem","star_ic_equil_conv_hold") &&
+                    pin->GetBoolean("problem","star_ic_equil_conv_hold");
+    if (star_eq_hold_) {
+      if (!star_mlt_ || !star_ad_) {
+        StarFatal("problem/star_ic_equil_conv_hold = true needs mlt_flux_frozen = true "
+                  "and mlt_closure = adaptive (the scaffold travels in its restart block)",
+                  __FILE__, __LINE__);
+      }
+      MeshBlockPack *pk = pmy_mesh_->pmb_pack;
+      radvet::FluidRef flh = radvet::FluidRef::Get(pk);
+      auto u0 = flh.u0;
+      Kokkos::realloc(pvet->icr_hold, u0.extent(0), u0.extent(2), u0.extent(3),
+                      u0.extent(4));
+      Kokkos::deep_copy(pvet->icr_hold, 1.0);
+      if (global_variable::my_rank == 0) {
+        std::cout << "star_vet: star_ic_equil_conv_hold: the relax holds the gas T; the "
+                  << "scaffold is the complement of L_rad (L_rad < L_in)" << std::endl;
+      }
+    }
     pvet->icr_fmeas = true;
     star_eq_it_ = 0;
     user_icpost_func = StarIcEquil;
