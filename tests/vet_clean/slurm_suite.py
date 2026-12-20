@@ -140,9 +140,11 @@ def status(a):
             npass += 1
         elif line.startswith('SKIP'):
             v = 'SKIP'
-        elif line.startswith('FAIL') or st not in ('PENDING', 'RUNNING', 'REQUEUED',
-                                                    'PREEMPTED', 'REQUEUE_HOLD'):
-            v = 'FAIL' if line else st
+        elif line.startswith('FAIL'):
+            v = 'FAIL'
+            nfail += 1
+        elif st not in ('PENDING', 'RUNNING', 'REQUEUED', 'REQUEUE_HOLD'):
+            v = st   # (no verdict: preempted, timeout, cancelled, node fail)
             nfail += 1
         else:
             v = st
@@ -160,6 +162,9 @@ def status(a):
         print('%-7s %-24s %8s %6d s %s -c %2d peak %s  %.1f GB  %s' % (
             v, n, jid, el, 'SLOW' if el > SLOW else '    ', cpus, pk, rss,
             line[:160] if v != 'PASS' else ''))
+    redo = [r[0] for r in rows if r[2] not in ('PASS', 'FAIL', 'SKIP', 'PENDING', 'RUNNING')]
+    if redo:   # (preempted, timed out, node failure: no verdict; submit them again)
+        print('no verdict (resubmit with submit --only): %s' % ','.join(sorted(redo)))
     print('%d passed, %d failed, %d pending/running, of %d; longest %d s' % (
         npass, nfail, nwait, len(rows), max([r[3] for r in rows] or [0])))
     if a.update_sizes:
