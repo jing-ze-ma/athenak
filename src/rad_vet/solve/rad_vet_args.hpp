@@ -387,6 +387,7 @@ struct SolveArgs {
   bool fsf;                    // face_surface (SurfaceFace)
   bool fdb;                    // face_donor_both (RayFaceDepth)
   bool rsl;                    // ray_slope (RayFaceDepth, x1 faces)
+  bool bfr = false;            // ray_face_own: the bracket takes the rays' own face sum
   bool fin;                    // face_in (FaceBracket)
   bool bok = false;            // ray_book: a face's half ranges are the rays' books
   bool bkr = false;            // ray_book_rest: at most 1, the rest a known flux

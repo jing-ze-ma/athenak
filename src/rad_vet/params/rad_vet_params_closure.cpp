@@ -223,6 +223,11 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     if (pin->DoesParameterExist("rad_vet","ray_book_lite")) {
       vgd_blite = pin->GetBoolean("rad_vet","ray_book_lite");
     }
+    // ray_face_own (read only when named, false): FaceBracket fits the half ranges to the
+    // rays' own face sum (RayFace), not RayFaceDepth's blend with the cells' fluxes
+    if (pin->DoesParameterExist("rad_vet","ray_face_own")) {
+      cln_rfown = pin->GetBoolean("rad_vet","ray_face_own");
+    }
     // ray_jiang_lean_walk_sel (read only when named, false): with ray_jiang_lean_walk, the
     // plain shells' readers walk only where their own cell's chi or S differs from a foot
     // corner's by more than the corner rule's ratio (bit 512 of vgd_jlx_mu)

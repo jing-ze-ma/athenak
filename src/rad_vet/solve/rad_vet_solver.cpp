@@ -298,8 +298,20 @@ void RadiationVet::FaceBracket() {
       const Real hm = !(s > 0.0) ? hr : (cut ? ((tl < 0.0) ? fmin(fr, 0.0) : 0.0) : tr);
       const Real el = fmax(x.w(m,CLW_EO,k-dk,j-dj,i-di), 0.0);
       const Real er = fmax(x.w(m,CLW_EO,k,j,i), 0.0);
-      const Real dl = fmax(jl, fmin(rmn*el, x.w(m,CLW_Y,k-dk,j-dj,i-di)));
-      const Real dr = fmax(jr, fmin(rmn*er, x.w(m,CLW_Y,k,j,i)));
+      // ray_face_own: per J blended toward the donor's E_old by the cell's opacity,
+      // q = 1 - e^-tau (tau: twice HcTauW's half-cell depth): an opaque donor's face
+      // light is made in its surface layer, not by its E (a cell mean, which differs from the rays' centre
+      // J there), so a steady face carries the rays' flux fy itself; a thin donor's light
+      // is its E's (E = J steady), which keeps E determined where chi ~ 0
+      Real dl = fmax(jl, fmin(rmn*el, x.w(m,CLW_Y,k-dk,j-dj,i-di)));
+      Real dr = fmax(jr, fmin(rmn*er, x.w(m,CLW_Y,k,j,i)));
+      if (x.bfr) {
+        Real wl, wr, tg[4];
+        HcTauW(x, dir, m, k, j, i, wl, wr, tg);
+        const Real ql = -expm1(-2.0*tg[0]), qr = -expm1(-2.0*tg[1]);
+        if (el > 0.0) dl += ql*(el - dl);
+        if (er > 0.0) dr += qr*(er - dr);
+      }
       const Real gp = fmin(hp/dl, 1.0), gm = fmax(hm/dr, -1.0);
       if ((jl > 0.0 && hp > dl) || (jr > 0.0 && hm < -dr)) ClampCount(x.ccnt, VET_CC_G);
       if (jl > 0.0) x.fc[dir](m,CLF_HP,k,j,i) = gp;
