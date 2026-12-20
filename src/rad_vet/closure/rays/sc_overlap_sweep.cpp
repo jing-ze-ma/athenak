@@ -288,14 +288,25 @@ void RadiationVet::ScOvGeo() {
   const bool dop = ScDop();
   // (several levels: the band is filled to the levels' deepest read only, ScSource)
   int ws = wb;
-  if (x1g == 1 && static_cast<int>(vgd_wlv.size()) == vgd_nb1) {
-    ws = std::max(1, std::min(wb, *std::max_element(vgd_wlv.begin(), vgd_wlv.end())));
+  // (as ScBuild's ScHaloCs: the swept levels' deepest read only; deeper band cells, and an
+  // unswept level's, are not filled and must not raise the flag: bsg's layers flagged
+  // every block-shell, RJWD1)
+  if (x1g == 1 && static_cast<int>(vgd_wlv.size()) == vgd_nb1 && !vgd_thmir && !vgd_thvac) {
+    ws = 0;
+    for (int lv = 0; lv < vgd_nb1; ++lv) {
+      if (vgd_lcl[lv] < indcs.nx1) {ws = std::max(ws, vgd_wlv[lv]);}
+    }
+    ws = std::max(1, std::min(ws, wb));
   }
   // (a stencil with max/min chi > kVetCornerRatio)
   DvceArray2D<int> ed("vet_foot_edge", nmb, n1 + 2*indcs.ng);
+  const int ie_ = indcs.ie;
   par_for("vet_foot_edge", vgd_cur, 0, nmb - 1, wb - ws, wb + nx3 + ws - 2, wb - ws,
           wb + nx2 + ws - 2, is - x1g, indcs.ie + x1g,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int q) {
+    // (the x1 ghost shells: their band is not exchanged, only the block's columns count)
+    if ((q < is || q > ie_) &&
+        (k < wb || k > wb + nx3 - 2 || j < wb || j > wb + nx2 - 2)) {return;}
     const Real a = cs_(m,0,k,j,q), b = cs_(m,0,k,j+1,q), c = cs_(m,0,k+1,j,q);
     const Real d = cs_(m,0,k+1,j+1,q);
     // (a moving gas: ScLab's ln Gamma widens the spread by at most 2 atanh|beta|)
