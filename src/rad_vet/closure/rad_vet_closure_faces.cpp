@@ -844,7 +844,8 @@ void RadiationVet::RayFaceSums() {
   // (ray_slope: both cells' light at the r face, RayCarry; not the slab)
   const bool car = cln_rslope && (x.sph || x.cub), dop = ScDop(), sph = x.sph || x.cub;
   auto x1v = pmy_pack->pcoord->x1v, x1f = pmy_pack->pcoord->xx1f;
-  const bool jl = vgd_jlx;   // (ray_jiang_lean: rflux as cln_gd_fs_lj)
+  // (ray_jiang_lean: rflux as cln_gd_fs_lj; the cubed sphere: ray_local's, vgd_locf 2)
+  const bool jl = vgd_jlx && (vgd_locf == 1);
   auto rflux = [=] KOKKOS_FUNCTION (const int m, const int k, const int j, const int i,
                                     Real q[4]) {
     const SolveArgs &x = *px;
