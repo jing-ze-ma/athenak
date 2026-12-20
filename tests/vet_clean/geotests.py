@@ -774,6 +774,12 @@ def layer(c, g='sp'):
     return out
 
 
+def arms_at_once():
+    """concurrent runs of a multi-arm test: one per 8 CPUs (a 4-rank arm runs 4 ranks x
+    the threads; 4 arms on a 6-CPU gate slot oversubscribed it 17x), 1 to 4"""
+    return max(1, min(4, (os.cpu_count() or 8)//8))
+
+
 POISON = ('nan', 'big')
 
 
@@ -830,7 +836,7 @@ def poison(c, g, only=None):
             return tag, None
 
     import concurrent.futures as cf
-    with cf.ThreadPoolExecutor(4) as ex:
+    with cf.ThreadPoolExecutor(arms_at_once()) as ex:
         for tag, d in ex.map(one, specs):
             dirs[tag] = d
     for a in arms:
@@ -867,7 +873,7 @@ def noise(c, g='sp', n=64, steps=48):
             return bits_run(c, g, 'one_' + tag, t, n=n)
         return bits_run(c, g, 'np4_' + tag, dict(t, **o), n=n, ranks=4)
 
-    with cf.ThreadPoolExecutor(4) as ex:
+    with cf.ThreadPoolExecutor(arms_at_once()) as ex:
         d = dict(zip(specs, ex.map(one, specs)))
     out = {'finite': True}
     for tag, st in (('mid', steps//2), ('end', steps)):
