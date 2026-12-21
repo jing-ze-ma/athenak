@@ -2151,6 +2151,7 @@ class RadiationVet {
   void HrTdStart();
   void HrTdInit();
   void HrTdAccept();
+  void HrTdMatchE();
   void HrTdCopy();
   void HrTdRst(const int mb = -1, const int c0 = 0, const int nc = 0);
   // dump writer: MeshBlock mb's restart channels q0 .. into dst (ch, k, j, i), kHrTdRstC

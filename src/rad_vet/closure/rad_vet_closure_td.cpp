@@ -467,6 +467,7 @@ void RadiationVet::HrTdKeep() {
   vgd_tdal = false;
   if (vgd_tdf || cln_insteady) {   // I^0
     HrTdCopy();
+    if (vgd_tdf && !cln_insteady) HrTdMatchE();   // (a fresh static start, t = 0 only)
     vgd_tdf = false;
     vgd_tda = vgd_alpha;
     return;
@@ -527,6 +528,38 @@ void RadiationVet::HrTdStage1Vec() {
     par_for("vet_hr_tds1n", DevExeSpace(), 0, 0,
             KOKKOS_LAMBDA(const int) {tdl_(0) += ncl;});
   }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::HrTdMatchE
+//! \brief a fresh static start (t = 0, once): each cell's I^0_d scaled by E^0 / J, so the
+//! rays start with the cells' energy and the static sweep's angular shape (J = sum_d
+//! w_d I_d; J <= 0: isotropic E^0). Never at a later keep (that smeared beams)
+
+void RadiationVet::HrTdMatchE() {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  auto ts = vgd_tds;
+  auto tm = vgd_tdm;
+  auto u0_ = u0;
+  auto dir_ = vgd_dir;
+  const int n = vgd_n, b0 = vgd_tdb0, ks = id.ks, js = id.js;
+  par_for("vet_hr_tdme", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0,
+          ts.extent_int(1) - 1, 0, id.nx2 - 1, 0, id.nx3 - 1,
+  KOKKOS_LAMBDA(const int m, const int i, const int j, const int k) {
+    const int s = tm(m);
+    if (s < 0) return;
+    Real jc = 0.0;
+    for (int d = 0; d < n; ++d) {
+      const Real v = ts(s,i,j,k,d);
+      if (v < 0.0) return;   // (below the ray cut: S is taken, nothing stored)
+      jc += dir_(d,3)*v;
+    }
+    const Real e = fmax(u0_(m,VET_E,k+ks,j+js,i+b0), 0.0);
+    const Real f = (jc > 0.0) ? e/jc : 0.0;
+    for (int d = 0; d < n; ++d) {
+      ts(s,i,j,k,d) = (jc > 0.0) ? f*static_cast<Real>(ts(s,i,j,k,d)) : e;
+    }
+  });
 }
 
 //----------------------------------------------------------------------------------------
