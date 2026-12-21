@@ -1229,6 +1229,7 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
     T.dln[p][lv] = cnt;
     T.dlv[p][lv] = mk;
   }
+  const Real pz_ = cln_poisonon ? cln_poison : 0.0;
   auto slope = KOKKOS_LAMBDA(const int c) {
     if (c >= na && c < n0) {return;}   // (across an interface: ScOvHand)
     const int64_t x = dp_(c);
@@ -1247,6 +1248,24 @@ void RadiationVet::ScOvFoot(const bool inw, const int i, const int iu) {
       v[0] = a[0];
       if (sl) {v[1] = a[-sk]; v[2] = a[sk]; v[3] = a[-sj]; v[4] = a[sj];}
     } else {
+      // a donor no reader of this rank takes (the shells' rows mark the ones they do,
+      // ScOvMark) can lie at its shell's band edge, its slope's neighbour past it: the
+      // band holds the read cells only.  Such a donor is left at the poison (0 without
+      // dbg_poison): no read outside the band, and a reader that took it would show in
+      // the ranks / poison gates
+      bool in = true;
+      for (int f = 0; f < (sl ? 5 : 1); ++f) {
+        rd.Reads(m, d, k + ((f == 1) ? -1 : (f == 2)), j + ((f == 3) ? -1 : (f == 4)),
+                 [&](const ScOvAt &a, const int, const Real, const Real) {
+          in = in && vi_.Has(a.b, a.k, a.j, s);
+        });
+      }
+      if (!in) {
+        q_(c,0) = pz_;
+        q_(c,1) = pz_;
+        q_(c,2) = pz_;
+        return;
+      }
       for (int f = 0; f < (sl ? 5 : 1); ++f) {
         v[f] = rd(m, d, k + ((f == 1) ? -1 : (f == 2)),
                   j + ((f == 3) ? -1 : (f == 4)), s);
