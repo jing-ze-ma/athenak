@@ -470,7 +470,11 @@ void RadiationVet::ScFvcPass() {
   // lagged entries take X^n)
   const bool q0 = ScTd().q == 0.0;
   const bool cvgw = fvc_wave && fvc_per && cyc == fvc_cyc0;
-  const bool cvgf = !fvc_wave && (cln_redo_n >= 0 || q0) && ScTd().q >= 0.0;
+  // (the redos are a fresh start's first step's, ncycle 0 as ClosureRedo's test:
+  // cln_redo_n stays 0 in a restarted run, whose builds are ordinary steps' - one pass,
+  // as the straight run's at that cycle)
+  const bool redo1 = cln_redo_n >= 0 && cyc == 0;
+  const bool cvgf = !fvc_wave && (redo1 || q0) && ScTd().q >= 0.0;
   const bool cvg = cvgw || cvgf;
   const int ncap = cvgw ? fvc_ng[0] + fvc_ng[1] + fvc_ng[2]
                         : np + fvc_np*(fvc_ng[0] + fvc_ng[1] + fvc_ng[2]);
