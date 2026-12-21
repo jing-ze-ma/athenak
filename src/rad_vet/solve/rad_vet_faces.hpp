@@ -1110,6 +1110,9 @@ Real FaceRayPi(const SA &x, const int dir, const int c, const int m, const int k
     jc -= (dir == 1);
   }
   const Real q = x.cs(m,f0+1+c,kc,jc,i);
+  // ray_fvc on sp: the walk books the exact face's own momentum flux per unit area, along
+  // its unit normal, components in the face's (e_r, e_theta, e_phi): no chord-vector turn
+  if (x.ffv && x.sph) return q;
   if (x.sph) {
     const Real t = x.ftl(m,dir,dir,j);
     return q + ((c == dir) - x.ftl(m,dir,c,j))*x.cs(m,f0+1+dir,kc,jc,i)/t;
