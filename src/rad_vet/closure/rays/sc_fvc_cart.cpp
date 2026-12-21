@@ -138,6 +138,12 @@ struct FvcGeoCart {
   template <class R, class X>
   KOKKOS_INLINE_FUNCTION
   Real Comp(const Cell &, const int, const int, const R &, const X &) const {return 0.0;}
+  // the lagged against-order entry's row (cs seams: the whole seam row on X^n)
+  template <class X>
+  KOKKOS_INLINE_FUNCTION
+  Real CompLag(const Cell &c, const int F, const int d, const X &xl) const {
+    return Comp(c, F, d, xl, xl);
+  }
 };
 }  // namespace
 

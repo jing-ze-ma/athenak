@@ -17,7 +17,8 @@
 //!    Mom: the direction's components in the face's frame (the momentum slots +1..3);
 //!  - Pairs: the (entry, exit) sub-tubes (cart: the per-x1 table; sp: FvcCellPairs, once),
 //!    walked twice: e1 (if first) for the pairs' sbar mean, mid, e2 the pieces;
-//!  - Remap / Comp: the face-frame composite rows (sp lateral faces, sc_fvc_remap.hpp).
+//!  - Remap / Comp: the face-frame composite rows (sp lateral faces, sc_fvc_remap.hpp);
+//!    CompLag: the row of a lagged against-order entry (all on X^n);
 //! An entry through a face against the octant's order (sp, decision A of owner #3) takes
 //! the neighbour's memory X^n through the same composite row (lagged); an exit against
 //! the order is booked, not passed on.
@@ -317,7 +318,7 @@
               if (!act[a]) {continue;}
               if (G::kAll && cls[gou[a]] == 1) {   // (lagged: never on cart)
                 auto xl = [&](const int e) -> Real {return xnb(gou[a], e, gs);};
-                ilg[gou[a]] = geo.Remap(a) ? geo.Comp(gc_, gou[a], d, xl, xl) : xl(d);
+                ilg[gou[a]] = geo.Remap(a) ? geo.CompLag(gc_, gou[a], d, xl) : xl(d);
               }
               if (cls[gin[a]] != 1) {continue;}
               const int p = pm3[a];
