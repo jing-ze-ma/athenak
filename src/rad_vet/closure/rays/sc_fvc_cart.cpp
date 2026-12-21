@@ -757,7 +757,7 @@ void RadiationVet::ScFvcSeed(const DvceArray1D<int> &sel, bool dmax) {
     } else {it = cb; jt = cc; kt = (nc[2] < 0.0) ? 0 : t3 - 1;}
     if (it >= t1 || jt >= t2 || kt >= t3) {return;}
     const int i = is + T1*t1 + it, j = wb + T2*t2 + jt, k = wb + T3*t3 + kt;
-    const RayReal v = exp(cs_(m,1,k,j,i));
+    const RayReal v(exp(cs_(m,1,k,j,i)));
     if (sl == frm_.dead) {
       if (dmax) {xm = fmax(xm, fabs(static_cast<Real>(v)));}
     } else {
