@@ -58,13 +58,82 @@
 #include "globals.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/closure/rad_vet_closure.hpp"
+#include "rad_vet/solve/rad_vet_args.hpp"
 #include "pgen/pgen.hpp"
+#include "utils/repro_sum.hpp"
 
 namespace {
 // a UNIFORM field problem/vet_b0_1..3 under <mhd> (force free, div B = 0), so
 // that the uniform-gas tests (equil, marshak, thick_pulse/tophat, advect_uniform) run the
 // |B|^2/2 bookkeeping of every VET temperature; 0 under <hydro> (never read)
 Real vet_emag = 0.0;
+// marshak with problem/b_x1max: arad T^4 linear in x1 (the diffusion slab), DiffSlabHist
+Real vet_ds_x0 = 0.0, vet_ds_x1 = 1.0, vet_ds_b0 = 0.0, vet_ds_b1 = 0.0;
+} // namespace
+
+//----------------------------------------------------------------------------------------
+//! \fn void DiffSlabHist
+//! \brief (marshak, problem/b_x1max) sums over the middle half of x1,
+//! x1min + L/4 <= x1 <= x1max - L/4 (cells by centre, x1 faces by position): nc cells,
+//! sx, sxx, sE, sxE (the least-squares dE/dx), sEB = sum (E/B - 1)^2 (B = arad T^4 of the
+//! linear profile), sEJ = sum (E/J - 1)^2 (J = CLN_JR, the rays'), nf faces, sH = sum
+//! of the rays' booked x1 face sums (CLN_FX, sum_d w_d mu_d I_d = F/c), sF = sum F1/c of
+//! the cells (the F rows)
+
+void DiffSlabHist(HistoryData *pdata, Mesh *pm) {
+  pdata->nhist = 10;
+  const char *lab[10] = {"nc", "sx", "sxx", "sE", "sxE", "sEB", "sEJ", "nf", "sH", "sF"};
+  for (int n = 0; n < pdata->nhist; ++n) {pdata->label[n] = lab[n];}
+  MeshBlockPack *pmbp = pm->pmb_pack;
+  radvet::RadiationVet *pr = pmbp->pradvet;
+  auto u0 = pr->u0;
+  auto cs = pr->cln_s;
+  const bool hc = cs.extent_int(0) >= pmbp->nmb_thispack &&
+                  cs.extent_int(1) > radvet::CLN_JR;
+  auto &size = pmbp->pmb->mb_size;
+  auto &indcs = pm->mb_indcs;
+  const int is = indcs.is, js = indcs.js, ks = indcs.ks;
+  const int nx1 = indcs.nx1, nx2 = indcs.nx2, nx3 = indcs.nx3;
+  const Real x0 = vet_ds_x0, x1 = vet_ds_x1, b0 = vet_ds_b0, b1 = vet_ds_b1;
+  const Real ql = x0 + 0.25*(x1 - x0), qh = x1 - 0.25*(x1 - x0);
+  const Real ic = 1.0/pr->c_light;
+  const int nkji = nx3*nx2*nx1, nji = nx2*nx1;
+  array_sum::GlobalSum sum_this_mb;
+  repro::HistSums("VetDiffSlabHist", pmbp->nmb_thispack, nkji, nx1,
+  KOKKOS_LAMBDA(const int &idx, array_sum::GlobalSum &mb_sum) {
+    int m = idx/nkji;
+    int k = (idx - m*nkji)/nji;
+    int j = (idx - m*nkji - k*nji)/nx1;
+    int i = idx - m*nkji - k*nji - j*nx1;
+    k += ks; j += js; i += is;
+    array_sum::GlobalSum hv;
+    for (int n = 0; n < NHISTORY_VARIABLES; ++n) {hv.the_array[n] = 0.0;}
+    const Real xm = size.d_view(m).x1min, xp = size.d_view(m).x1max;
+    const Real x = CellCenterX(i-is, nx1, xm, xp);
+    const Real xf = LeftEdgeX(i-is, nx1, xm, xp);
+    if (x >= ql && x <= qh) {
+      const Real e = u0(m,radvet::VET_E,k,j,i);
+      const Real b = b0 + (b1 - b0)*(x - x0)/(x1 - x0);
+      hv.the_array[0] = 1.0;
+      hv.the_array[1] = x;
+      hv.the_array[2] = x*x;
+      hv.the_array[3] = e;
+      hv.the_array[4] = x*e;
+      hv.the_array[5] = SQR(e/b - 1.0);
+      const Real jr = hc ? cs(m,radvet::CLN_JR,k,j,i) : 0.0;
+      hv.the_array[6] = (jr > 0.0) ? SQR(e/jr - 1.0) : 1.0;
+      hv.the_array[9] = u0(m,radvet::VET_F1,k,j,i)*ic;
+    }
+    if (xf >= ql && xf <= qh) {
+      hv.the_array[7] = 1.0;
+      hv.the_array[8] = hc ? cs(m,radvet::CLN_FX,k,j,i) : 0.0;
+    }
+    mb_sum += hv;
+  }, sum_this_mb);
+  for (int n = 0; n < 10; ++n) {pdata->hdata[n] = sum_this_mb.the_array[n];}
+}
+
+namespace {
 } // namespace
 
 namespace {
@@ -424,12 +493,44 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
     Real ar = pmbp->pradvet->arad;
     Real gm1 = radvet::FluidRef::Get(pmbp).eos.gamma - 1.0;
     Real e_ini = fmax(ar*tini*tini*tini*tini, efl);
+    // (read only when named) b_x1max: the diffusion slab, arad T^4 linear in x1 from
+    // arad gas_temp^4 at x1min to b_x1max at x1max, rho uniform (the gas held by
+    // time/evolution = kinematic); its history DiffSlabHist (problem/user_hist)
+    const bool dsl = pin->DoesParameterExist("problem","b_x1max");
+    if (dsl) {
+      vet_ds_x0 = pmy_mesh_->mesh_size.x1min;
+      vet_ds_x1 = pmy_mesh_->mesh_size.x1max;
+      vet_ds_b0 = ar*SQR(SQR(tini));
+      vet_ds_b1 = pin->GetReal("problem","b_x1max");
+      if (!(vet_ds_b1 > 0.0) || !(ar > 0.0)) {
+        std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+          << std::endl << "problem/b_x1max and arad must be positive" << std::endl;
+        std::exit(EXIT_FAILURE);
+      }
+      user_hist_func = DiffSlabHist;
+    }
     if (restart) return;
     VetSetUniformGas(pmbp, dgas, dgas*tini/gm1);
+    if (dsl) {
+      auto uh = radvet::FluidRef::Get(pmbp).u0;
+      const Real x0 = vet_ds_x0, x1 = vet_ds_x1, b0 = vet_ds_b0, b1 = vet_ds_b1;
+      par_for("vet_dslab_ic", DevExeSpace(), 0,nmb1,0,(n3-1),0,(n2-1),0,(n1-1),
+      KOKKOS_LAMBDA(int m, int k, int j, int i) {
+        const Real x = CellCenterX(i-is, nx1, size.d_view(m).x1min, size.d_view(m).x1max);
+        const Real b = fmax(b0 + (b1 - b0)*(x - x0)/(x1 - x0), 0.0);
+        uh(m,IEN,k,j,i) = dgas*sqrt(sqrt(b/ar))/gm1;
+      });
+    }
+    // (the diffusion slab starts at its exact state, E = B, F = -c dB/dx/(3 chi))
+    const Real dx0 = vet_ds_x0, dx1 = vet_ds_x1, db0 = vet_ds_b0, db1 = vet_ds_b1;
+    const Real chf = dgas*(pmbp->pradvet->kappa_f + pmbp->pradvet->kappa_s);
+    const Real fds = (dsl && chf > 0.0) ? -cl*(db1 - db0)/((dx1 - dx0)*3.0*chf) : 0.0;
     par_for("vet_marshak_ic", DevExeSpace(), 0,nmb1,0,(n3-1),0,(n2-1),0,(n1-1),
     KOKKOS_LAMBDA(int m, int k, int j, int i) {
-      u0(m,radvet::VET_E,k,j,i) = e_ini;
-      u0(m,radvet::VET_F1,k,j,i) = 0.0;
+      const Real x = CellCenterX(i-is, nx1, size.d_view(m).x1min, size.d_view(m).x1max);
+      u0(m,radvet::VET_E,k,j,i) = dsl ? fmax(db0 + (db1 - db0)*(x - dx0)/(dx1 - dx0), efl)
+                                      : e_ini;
+      u0(m,radvet::VET_F1,k,j,i) = fds;
       u0(m,radvet::VET_F2,k,j,i) = 0.0;
       u0(m,radvet::VET_F3,k,j,i) = 0.0;
     });

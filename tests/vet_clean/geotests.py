@@ -1293,38 +1293,66 @@ def steady(c, g, n=12):
     return {'dE': float(np.abs(a - b).max()/b.mean()), 'acts': acts}
 
 
-def diffusion_cart(c, taus=(1.0, 10.0, 1000.0), n=32, nl=8):
-    """the thick diffusion limit of the rays on a Cartesian slab: a static pure scatterer
-    between two Marshak baths (E 1 at x1min, 0.5 at x1max), nl x nl cubic cells across
-    x2, x3 (periodic), the lean 126 set; steady (dt 1e3 L/c).  Per tau_cell: Fr = the x1
-    flux over -c/(3 chi) dE/dx in the middle half (1 exact), EJ = max |E/J_rays - 1|
-    there."""
+def diffusion_cart(c, taus=(1.0, 10.0, 100.0, 1000.0), n=32, nl=4, steps=4):
+    """the thick diffusion limit of the rays on a Cartesian slab: a static, purely absorbing
+    slab (kappa_p = chi, rho 1, the gas held: kinematic, no feedback) whose arad T^4 = B is
+    linear in x1, B = 1 at x1min to 2 at x1max (rad_vet_beam marshak, problem/b_x1max),
+    Marshak baths at the boundary B, nl x nl cubic cells across x2, x3 (periodic), the
+    slab's 126 set, started at the exact state.  For linear B the transport solution is exact at
+    every tau: I = B - mu dB/dx/chi, so E = J = B and the flux F/c = -dB/dx/(3 chi) =
+    -dE/dx/(3 chi) (sum w mu^2 = 1/3 exactly for the Gauss-Legendre mu set).  Per
+    tau_cell, over the middle half of x1 (DiffSlabHist, the run's user history: no dumps):
+      Fb_tau = the rays' booked x1 face sums / -dB/dx/(3 chi) (1 exact),
+      Fm_tau = the same over -dE/dx/(3 chi) of the run's E (least squares),
+      Fr_tau = the F rows' F/c over -dB/dx/(3 chi),
+      EB_tau / EJ_tau = rms (E/B - 1) / rms (E/J_rays - 1).
+    Bound (physical, no fit): the band is n/4 cells = tau_b = n tau_cell/4 optical depths
+    from either bath, whose isotropic inflow lacks the exact mu dB/dx/chi part: its flux
+    error decays as 3 E_4(tau_b) < 3 e^-tau_b relative; the pairs' exit-anchored linear S
+    and the conservative face slopes are exact for linear S, so the rest is round-off: the
+    rays' S stored in float (ln S, 2^-24) moves dS/dx by <= 2^-24 n B/dB ~ 1e-5 relative.
+    dF = |F - 1| <= 3 e^-tau_b + 1e-4; E/B and E/J rms <= 1e-5 (float J, 2^-24 ~ 6e-8,
+    and the bath tail of J, ~ e^-tau_b dB/(chi B))."""
     h = 1.0/n
     out = {}
+    specs = []
     for tau in taus:
         chi = tau/h
         o = {'mesh/nx1': n, 'meshblock/nx1': n, 'mesh/nx2': nl, 'meshblock/nx2': nl,
              'mesh/nx3': nl, 'meshblock/nx3': nl, 'mesh/x2min': -0.5*nl*h,
              'mesh/x2max': 0.5*nl*h, 'mesh/x3min': -0.5*nl*h, 'mesh/x3max': 0.5*nl*h,
              'mesh/ix3_bc': 'periodic', 'mesh/ox3_bc': 'periodic', 'mesh/layout_tile': nl,
-             'rad_vet/kappa_p': 0.0, 'rad_vet/kappa_s': chi, 'rad_vet/arad': 1.0,
-             'rad_vet/gas_feedback': 'false', 'rad_vet/implicit_ebath_x1min': 1.0,
-             'rad_vet/implicit_ebath_x1max': 0.5, 'rad_vet/vet_gd_gl_nmu': 7,
-             'rad_vet/vet_gd_gl_nphi': 18, 'time/dt_fixed': 1.0e3, 'time/tlim': 3.0e4,
-             'output1/dt': 1.0e5, 'output2/dt': 1.0e5,
-             'output3/file_type': 'bin', 'output3/variable': 'vet_vsc',
-             'output3/bin_double': 'true', 'output3/dt': 1.0e5}
-        o.update(TIGHT)
-        d = c.run('rad_marshak.athinput', 't%g' % tau, o)
-        a = vett.last_bin(d, 'vet')
-        E, F = a['vet_e'].mean(axis=(0, 1)), a['vet_f1'].mean(axis=(0, 1))
-        J = rays_j(d)
-        q = slice(n//4, 3*n//4)
-        dEdx = np.gradient(E, h)
-        fr = float(F[q].mean()/(-dEdx[q].mean()/(3.0*chi)))
-        ej = float(np.abs(E[q]/J.mean(axis=(0, 1))[q] - 1.0).max()) if J is not None else -1.0
-        out['Fr_%g' % tau] = fr
-        out['EJ_%g' % tau] = ej
+             'time/evolution': 'kinematic', 'hydro/rsolver': 'advect',
+             'rad_vet/kappa_p': chi, 'rad_vet/kappa_s': 0.0, 'rad_vet/vet_scatter': 'false',
+             'rad_vet/arad': 1.0, 'rad_vet/gas_feedback': 'false',
+             'rad_vet/implicit_ebath_x1min': 1.0, 'rad_vet/implicit_ebath_x1max': 2.0,
+             'problem/gas_temp': 1.0, 'problem/b_x1max': 2.0, 'problem/user_hist': 'true',
+             'time/dt_fixed': 1.0, 'time/tlim': 1.0e30, 'time/nlim': steps,
+             'output1/file_type': 'hst', 'output1/variable': None,
+             'output1/bin_double': None, 'output1/dt': None, 'output1/dcycle': 1,
+             'output1/data_format': '%24.16e'}
+        specs.append(('rad_marshak.athinput', 't%g' % tau, o, {}))
+    ds = c.runs(specs, at_once=4)
+    for tau, d in zip(taus, ds):
+        chi = tau/h
+        lab, a = vett.read_hst(os.path.join(d, 'mw.user.hst'))
+        v = dict(zip(lab, a[-1]))
+        hx = -1.0/(3.0*chi)   # (dB/dx = 1)
+        nc, nf = v['nc'], v['nf']
+        dedx = (nc*v['sxE'] - v['sx']*v['sE'])/(nc*v['sxx'] - v['sx']**2)
+        hb = v['sH']/nf
+        out['Fb_%g' % tau] = float(hb/hx)
+        out['Fm_%g' % tau] = float(hb/(-dedx/(3.0*chi)))
+        out['Fr_%g' % tau] = float(v['sF']/nc/hx)
+        out['EB_%g' % tau] = float(np.sqrt(v['sEB']/nc))
+        out['EJ_%g' % tau] = float(np.sqrt(v['sEJ']/nc))
+        tb = 0.25*n*tau
+        out['tolF_%g' % tau] = float(3.0*np.exp(-tb) + 1.0e-4)
+        for q in ('Fb', 'Fm', 'Fr'):
+            out['d%s_%g' % (q, tau)] = abs(out['%s_%g' % (q, tau)] - 1.0)
+    out['dF_over_tol'] = max(out['d%s_%g' % (q, t)]/out['tolF_%g' % t]
+                             for q in ('Fb', 'Fm', 'Fr') for t in taus)
+    out['EBJ_max'] = max(max(out['EB_%g' % t], out['EJ_%g' % t]) for t in taus)
     return out
 
 
