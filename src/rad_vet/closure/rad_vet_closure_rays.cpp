@@ -313,7 +313,7 @@ void RadiationVet::ClosureFromSc() {
   const bool kp = cs.extent_int(1) > kb + 8;   // k+
   // Cartesian slab: the raw moments J, K, H also into vet_cell (outputs)
   const bool slb = (vgd_slab == 1);
-  // (ray_fvc, the slab and sp alike: the walk booked the face sums into cs; kept)
+  // (ray_fvc, the slab, sp and cs alike: the walk booked the face sums into cs; kept)
   const bool wfs = slb || vgd_fvc;
   // (ray_local_jout: the same raw moments of the local rays, output only)
   const bool jo = vgd_loc_jo;
@@ -512,6 +512,11 @@ void RadiationVet::ClosureFromSc() {
       q[CLN_F2+c] = cs(m,CLN_F2+c,k,j,i);
       q[CLN_FX+c] = cs(m,CLN_FX+c,k,j,i);
       q[CLN_F3+c] = cs(m,CLN_F3+c,k,j,i);
+    }
+    // (cs: StoreMoments writes CLN_F2 .. CLN_KP back; ray_fvc's high faces in CLN_FH
+    // (seams, a MeshBlock's last cell) are the rows' too, kept with CLN_F1)
+    for (int c = CLN_FH; c < CLN_KP && wfs && kb == CLN_KP; ++c) {
+      if (c < cs.extent_int(1)) {q[c] = cs(m,c,k,j,i);}
     }
     for (int c = 0; c < 10 && (slb || jo) && vcw; ++c) {
       vc_(m,VETRAY_J+c,k,j,i) = (c == 0) ? q[CLN_J] : ((c < 7) ? q[CLN_D11+c-1]

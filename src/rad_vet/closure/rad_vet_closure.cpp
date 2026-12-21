@@ -505,12 +505,14 @@ void RadiationVet::TraceRays() {
     ClosureFromSc();
     if (cln_fin && !(cln_rfown && (cln_rfmask & 2))) RayFaceIn();   // (ray_face_own: off)
     // cubed-sphere sc rays: also the face half ranges from cln_fvi (FaceHalf);
-    // Cartesian slab: the face sums are made in the sweep; ray_fvc (slab and sp): the
+    // Cartesian slab: the face sums are made in the sweep; ray_fvc (slab, sp and cs): the
     // walk books every face itself (each cell its low faces, a MeshBlock's high faces in
-    // the ghost slots): RayFaceSums would overwrite them with upwind sums of the cells'
-    // mean intensities (vacuum geo_exact_sp: r^2 F_face +2..7 %, O(dx))
-    if ((vgd_slab != 1 && !vgd_fvc) || cln_cssc) RayFaceSums();
-    if (cln_cssc) FaceHalf(vgd_dir, 0, true, 0);
+    // the ghost slots, cs: in CLN_FH, seams once in ScFvcCsSeam): RayFaceSums would
+    // overwrite them with upwind sums of the cells' mean intensities (vacuum
+    // geo_exact_sp: r^2 F_face +2..7 %, O(dx)); cs also no FaceHalf (as sp: cln_fh is
+    // read by no row, only stored; it needs RayFaceSums's ghost layers cln_gdgl)
+    if ((vgd_slab != 1 || cln_cssc) && !vgd_fvc) RayFaceSums();
+    if (cln_cssc && !vgd_fvc) FaceHalf(vgd_dir, 0, true, 0);
     if (cln_cssc) cln_fvi = DvceArray5D<Real>();   // build scratch
   }
 }

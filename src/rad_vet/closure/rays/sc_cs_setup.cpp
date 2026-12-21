@@ -279,6 +279,9 @@ void RadiationVet::ScCsInit() {
                 << " cells (needed " << wneed << ")"
                 << (vgd_capped ? ": capped at N, near-tangent reads beyond are clamped "
                                  "(counted)" : "") << std::endl;
+      // (the local frame rule, ScLocCsFrame; tests key their cached references on it)
+      std::cout << "<rad_vet> cs frame e_1 = panel b tangent (e_r, e_1, e_r x e_1)"
+                << std::endl;
     }
   }
   const int w = vgd_w;

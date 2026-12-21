@@ -1810,6 +1810,7 @@
   }
  },
  "geo_clump_cs": {
+  "_frame": "USER-approved cs frame flip 65e5d2020, frame e_1 = panel b: new-frame values (H200, default keys, c3hh = fvcsh 123e3cb74 vs c3hb = fvck 1ad73581f, FAIL / FAIL; bounds unchanged, they are physics): E_off [0.9901, 0.9602, 0.9671, 1.0978]; E_on [0.99, 0.959, 0.957, 1.0006]; L1_off [0.0732, 0.0744, 0.0729, 0.1209]; L1_on [0.0732, 0.0746, 0.0731, 0.0729]; diag_off [1.0063, 0.9793, 0.9915, 1.1301]; diag_on [1.0062, 0.9777, 0.9775, 0.9999]; front_off [1.0389, 0.9852, 0.9627, 1.0477]; front_on [1.0389, 0.9852, 0.962, 1.0317]; inside_off [1.0202, 1.0184, 1.007, 0.999]; inside_on [1.0202, 1.0187, 1.0084, 1.0003]; side_off [0.9251, 0.9051, 0.9117, 1.0326]; side_on [0.9251, 0.9045, 0.9055, 0.9734]; star_off 1.274e-05; star_on 1.263e-05",
   "_known": "RED, known (12-17), accuracy of today's rays, not from a recent change: 0.86 to 1.1 of the exact light round a glowing body without face_in. The bounds are physics, not what is measured",
   "_about": "Bounds from physics, the same on every grid: within 5 % of the exact light of the grid's own staircase in the sum and inside the body (cell means), 10 % in each direction and in the mean |difference|, at 0.5, 1, 2 and 20 optical depths a cell; without and with face_in. Not loosened where the scheme misses them. star_: the gas coupled, its gas speeds ~1e-3 c",
   "max": {
@@ -1863,6 +1864,7 @@
   }
  },
  "geo_crossing_cs": {
+  "_frame": "USER-approved cs frame flip 65e5d2020, frame e_1 = panel b: new-frame values (H200, default keys, c3hh = fvcsh 123e3cb74 vs c3hb = fvck 1ad73581f, FAIL / FAIL; bounds unchanged, they are physics): L1 0.147; ratio 1.138",
   "_known": "RED, known (12-17): accuracy of today's rays on the cubed sphere, not in the launch stars (spherical polar): the crossing light is 11 % too bright. With 162 directions, as the cs star decks, ratio 1.11 and L1 0.153; with 92 1.11 and 0.167. Decomposed 12-18 (suitefix-ray). The crossing is linear to 0.6 % (E of both over the sum of each alone is 1.006), so this is not the one-tensor-per-cell closure. Each sphere alone: the radial one (its light runs along x1) is 1.20 of exact and the lateral one 1.01. With ray_walk = true they are 1.07 and 1.11, and the pair is still 1.114. The x1 excess is the same as on cart (1.18 there), where cart's lateral deficit (0.65, ray_walk off) partly cancels it. face_flux_share = cells gives 1.112 instead of 1.110. The bounds are what is right",
   "_about": "crossing light adds up: within 5 % of the exact sum, 10 % in the mean |difference|",
   "max": {
@@ -1919,6 +1921,7 @@
   }
  },
  "star_layer_cs": {
+  "_frame": "USER-approved cs frame flip 65e5d2020, frame e_1 = panel b: new-frame values (H200, default keys, c3hh = fvcsh 123e3cb74 vs c3hb = fvck 1ad73581f, PASS / PASS; bounds unchanged, they are physics): L_bot_in 0.002747; v_in 1.282e-05",
   "_about": "as star_layer_sp; the cubed sphere has no star_ic_equil start (its steady start does not converge), so the velocity bound is wider",
   "max": {
    "v_in": 0.01,
@@ -1960,6 +1963,7 @@
   }
  },
  "order_star_column_cs": {
+  "_frame": "USER-approved cs frame flip 65e5d2020, frame e_1 = panel b: new-frame values (H200, default keys, c3hh = fvcsh 123e3cb74 vs c3hb = fvck 1ad73581f, FAIL / FAIL; bounds unchanged, they are physics): order_E_damp [2.0515386693938136, 2.0558693045019067]; order_E_merge [1.6735014143765836, 1.3646790656250367]; order_E_star [1.9642563961422714, 1.9142979662329775]; order_E_top [0.7874710416780895, -1.5178769065410886]; order_E_wall [1.9561754816018304, 1.3363521093719244]; order_F_damp [2.005538222528545, 2.040013482688999]; order_F_merge [2.138301356294765, 1.874430798079741]; order_F_star [1.9769860576069922, 1.9986247712148766]; order_F_top [0.3465207320382215, -0.9812536432172445]; order_F_wall [2.017408720911027, 1.9381570065657718]; order_T_damp [2.049378571539619, 2.0547659640546403]; order_T_merge [1.662600529490843, 1.357747007437898]; order_T_star [1.9669108409177285, 1.9194298473936597]; order_T_top [0.7866976422880675, -1.8946608383609354]; order_T_wall [1.9560662613742557, 1.3419565169264114]; order_vr_damp [1.977235155496397, 2.0600851820808592]; order_vr_merge [2.1299911375181595, 1.872769913871023]; order_vr_star [1.9674620583513591, 1.9821001369016518]; order_vr_top [0.26567870772069885, -0.42764343682683786]; order_vr_wall [2.0501035369331713, 1.9512738378546637]",
   "_about": "the same on the cubed sphere with merged groups as one cell (merge_lat_one). Measured 84648e6c7, double, epl 40512: star 1.94-1.99, damp v_r 2.12 1.81, F 2.13 1.79, E, T 1.99 2.02; merging off (40513) v_r 1.9-2.0 in cells 0-47. The older merging: v_r 0.1-0.6, E 0.5-0.9: FAIL. FAILS on the finest pair, stops 1e-14 (dad6f7e03, epl 40850, 40926): v_r 1.84 at the wall, v_r 1.88, F 1.86 in the layer; merging off there 1.93 - 1.96 (40513). open: E in the shell mean above the change of the groups from 4 to 2 cells and at the wall",
   "min": {
    "order_vr_damp": 1.9,
@@ -2178,6 +2182,7 @@
   }
  },
  "geo_exact_cs": {
+  "_frame": "USER-approved cs frame flip 65e5d2020, frame e_1 = panel b: new-frame values (H200, default keys, c3hh = fvcsh 123e3cb74 vs c3hb = fvck 1ad73581f, PASS / PASS; bounds unchanged, they are physics): E_spread 0.0462; E_vac 0.01696; F_spread 0.0457; F_vac 0.004489; uniform_F 4.851e-11; uniform_wF 1.484e-11",
   "_float": "float rays: uniform light to one rounding of the stored rays, 2^-32 of E: measured 4.85e-11; double keeps 1e-12",
   "max_float": {"uniform_F": 2.4e-10, "uniform_wF": 2.4e-10},
   "_about": "light with an exact answer: uniform light to round-off; the dilution of a bright sphere within 5 % in E (measured 2.6 - 3.3 % on sum13), 1 % in F (0.3 - 0.5 %); the spreads over the sphere are the ray set's, reported (E 0.11 spf, 0.4 sp and cs), as are uniform_J, J_vac, J_spread in builds that write the rays' J here",
@@ -2234,6 +2239,7 @@
   }
  },
  "geo_wall_cs": {
+  "_frame": "USER-approved cs frame flip 65e5d2020, frame e_1 = panel b: new-frame values (H200, default keys, c3hh = fvcsh 123e3cb74 vs c3hb = fvck 1ad73581f, FAIL / FAIL; bounds unchanged, they are physics): E_max 0.6796; E_over_J 1.009; J_max 0.7143; L1 0.2574; L1J 0.1951; over 10.4; pile 294.7; ratio 1.147; ratioJ 1.137",
   "_known": "RED, known, not in the stars (12-17): light piles up beside an OPEN inner wall on the cubed sphere (E_max 4.1, ratio 2.45; 3.8 before the launch sum). Cure: a balanced ray flux, after the launch. No star deck has an open inner wall. The bounds are what is right, not what is measured",
   "_about": "no light above the hottest source, 10 % beside an open inner wall. Without ray_strip light stays in the cells at the edge of the hollow core's shadow: E_max 11 (spf), 3.8 (cs) on 9ada29787; over (largest E / exact light of a wall cell) 42 (cart), 2.6 (sp), 2090 (cs) on 9645e2cad; pile (over the largest of exact light, rays' J and 1e-3, so that a cell dark in both counts with a finite number) on 8f4ea1606 1.1 (cart), 2.6 (sp), 2470 (spf), 2610 (cs)",
   "max": {
@@ -2336,6 +2342,7 @@
   }
  },
  "geo_exactlay_cs": {
+  "_frame": "USER-approved cs frame flip 65e5d2020, frame e_1 = panel b: new-frame values (H200, default keys, c3hh = fvcsh 123e3cb74 vs c3hb = fvck 1ad73581f, PASS / PASS; bounds unchanged, they are physics): E_spread 0.04198; E_vac 0.01691; F_spread 0.04154; F_vac 0.004463; uniform_F 4.851e-11; uniform_wF 1.452e-11",
   "_float": "float rays: uniform light to one rounding of the stored rays, 2^-32 of E: measured 4.85e-11; double keeps 1e-12",
   "max_float": {
    "uniform_F": 2.4e-10,
@@ -2355,6 +2362,7 @@
   }
  },
  "geo_layer_cs": {
+  "_frame": "USER-approved cs frame flip 65e5d2020, frame e_1 = panel b: new-frame values (H200, default keys, c3hh = fvcsh 123e3cb74 vs c3hb = fvck 1ad73581f, PASS / PASS; bounds unchanged, they are physics): E_ratio 1.088; blocks_lat 2.755e-10; rows_2 6.482e-13",
   "_about": "geo_layer_sp's run on the cubed sphere (ray_jiang_lean, its 2:1 hand-over ScX1Layer as sp's): 1 against 4 ranks and a restart bitwise; MeshBlocks of half the lateral cells at the layered gas's round-off; rows_2 and E_ratio reported",
   "equal": {
    "finite": true,
@@ -2398,6 +2406,7 @@
   }
  },
  "geo_poison_cs": {
+  "_frame": "USER-approved cs frame flip 65e5d2020, frame e_1 = panel b: new-frame values (H200, default keys, c3hh = fvcsh 123e3cb74 vs c3hb = fvck 1ad73581f, FAIL / FAIL; bounds unchanged, they are physics): band_past_block_big 135.8; band_past_block_nan 175.4; blocks_big 135.8; blocks_nan 175.4; ranks_big 135.8; ranks_nan 175.4; ranks_noring_big 135.8; ranks_noring_nan 175.4",
   "_about": "dbg_poison: every invalid slot poisoned (NaN, 1e300) gives the same run bitwise (no read outside a valid range)",
   "equal": {
    "finite": true,

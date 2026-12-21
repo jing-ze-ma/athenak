@@ -180,8 +180,8 @@ void RadiationVet::ScFvcSetup() {
     fvc_geo = 0;
   } else if (!vgd_csg) {   // (the set is checked against ray_local's: ScFvcSpSetup)
     fvc_geo = 1;
-  } else {
-    ScFatal("rad_vet/ray_fvc: the Cartesian slab or spherical polar with ray_local only");
+  } else {                 // (cubed sphere: ScFvcCsSetup, sc_fvc_cs.cpp)
+    fvc_geo = 2;
   }
   if (vgd_w < 1) {ScFatal("rad_vet/ray_fvc: needs the lateral band (vgd_w >= 1)");}
   const int rep[3] = {repro::tile_n1, repro::tile_n, repro::tile_n};
@@ -257,7 +257,7 @@ void RadiationVet::ScFvcSetup() {
                                 BoundaryFace::inner_x3, BoundaryFace::outer_x3};
     fvc_nbg.assign(nmb*6, -1);
     fvc_nbf.assign(nmb*6, -1);
-    for (int m = 0; m < nmb; ++m) {
+    for (int m = 0; m < nmb && fvc_geo != 2; ++m) {   // (cs: ScFvcCsSetup)
       LogicalLocation &l = pm->lloc_eachmb[g0 + m];
       const int lx[3] = {static_cast<int>(l.lx1), static_cast<int>(l.lx2),
                          static_cast<int>(l.lx3)};
@@ -341,8 +341,10 @@ void RadiationVet::ScFvcSetup() {
   if (fvc_geo == 0) {
     RV_REALLOC(fvc_pr, nmb, indcs.nx1, FVC_NP*FVC_PS, n);
     RV_REALLOC(fvc_pn, nmb, indcs.nx1, n);
-  } else {
+  } else if (fvc_geo == 1) {
     ScFvcSpSetup();   // (the remap tables, sc_fvc_sp.cpp; pairs on the fly)
+  } else {
+    ScFvcCsSetup();   // (panels, seams, colours, tables: sc_fvc_cs.cpp)
   }
   RV_REALLOC(fvc_od, n);
   RV_REALLOC(fvc_odi, n);
@@ -490,8 +492,10 @@ void RadiationVet::ScFvcPass() {
     if (fvc_trk) {Kokkos::deep_copy(fvc_chg, 0.0);}
     if (fvc_geo == 0) {
       ScFvcOne();
-    } else {
+    } else if (fvc_geo == 1) {
       ScFvcOneSp();
+    } else {
+      ScFvcOneCs();
     }
     ++p;
     fvc_pib = p;
