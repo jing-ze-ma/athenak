@@ -604,6 +604,18 @@
                     : ((p == 0) ? rg_(ridx(dl, a, cu, 0))
                     : rg_(ridx(dl, a, cu, p - 1)) +
                       (ustale ? 0.0 : (raw - rg_(ridx(dl, a, coln[a], p - 1)))));
+                // (curved cells: a neighbour's or the lagged plane's slot that its writer
+                // did not exit in order (-0) is no light of d: no slope along b, both
+                // sides one decision; reading it as 0 put slopes of order raw into an
+                // exact uniform field, cs uniform_E 2e-5)
+                if (G::kAll) {
+                  bool val = !Kokkos::signbit(raw) && (elo || !Kokkos::signbit(vl));
+                  if (!ehi) {   // (the upper neighbour's slot, and the lagged own one)
+                    val = val && !Kokkos::signbit(rg_(ridx(dl, a, cu, (p == 0) ? 0 : p - 1)));
+                    if (p > 0) {val = val && !Kokkos::signbit(rg_(ridx(dl, a, coln[a], p - 1)));}
+                  }
+                  if (!val) {continue;}
+                }
                 const Real dp0 = vu - raw, dm0 = raw - vl;
                 const Real dp = dp0, dm = dm0;
                 slp[a][b] = lmc ? fvcd::FvcMinmod(fvcd::FvcMinmod(2.0*dp, 2.0*dm), 0.5*(dp + dm))
@@ -713,8 +725,11 @@
             for (int a = 0; a < 3; ++a) {
               if (!act[a]) {continue;}
               if (G::kAll || cls[gin[a]] != 0 || cls[gou[a]] != 0) {
+                // (sp / cs: a face this cell does not exit in order holds no light of
+                // direction d for the downstream cell: -0, which every reader adds as 0
+                // and the face slopes read as "no value" (Kokkos::signbit))
                 rg_(ridx(dl, a, coln[a], pm3[a] + 1)) =
-                    (cls[gou[a]] == -1 || !G::kAll) ? fval(gou[a]) : 0.0;
+                    (cls[gou[a]] == -1 || !G::kAll) ? fval(gou[a]) : Real(-0.0);
               }
               if (cls[2*a] != 0) {
                 Real mc[3];
