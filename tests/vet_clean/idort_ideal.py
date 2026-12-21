@@ -9,7 +9,8 @@ The ideal sees what the code sees: the staircase of the cells' gas (the pgen's c
 values: rho of VetShadowRho, T = 1/rho, chi = rho^5.5, emission chi a T^4 = rho^1.5)
 and the beams at the angles the code snapped them to (RUNDIR's run.log).  Its E is the
 exact cell mean of the formal solution:
-  beams: each beam attenuated along its straight ray from x1min, averaged over K x K
+  beams: each beam attenuated along its straight ray from x1min (path 1/mu1 per unit
+    x1 of the code's 3-D ray, an out-of-plane mu3 included), averaged over K x K
     jittered strata of the cell (seeded), the optical depth from a table on 8192 x
     4096 (x, entry height) nodes of the staircase, linear between nodes;
   thermal (shadow only): E_th = 1/(4 pi) int dphi int dl eta 2 Ki1(tau_p) (the polar
@@ -68,9 +69,11 @@ def beam_cells(d, chi, x1, x2, ang_shift, K, seed):
     nx, ny = 8192, 4096
     xn = np.linspace(x1a, x1b, nx + 1)
     yn = x2a + np.arange(ny)*L/ny
-    for e, ang, y0, y1 in RT.beam_list(d):
+    for (e, ang, y0, y1), m1 in zip(RT.beam_list(d), beam_mu1(d)):
         a = np.radians(ang + ang_shift)
         t = np.tan(a)
+        # (the path per unit x1 of the code's 3-D ray: 1/mu1, an out-of-plane mu3 included)
+        cq = m1 if m1 is not None else np.cos(a)
         yent = (ys - (xs - x1a)*t - x2a) % L + x2a   # entry height at x1min
         inb = ((yent - y0) % L) < (y1 - y0)
         if chi is None:
@@ -82,7 +85,7 @@ def beam_cells(d, chi, x1, x2, ang_shift, K, seed):
             ye = yn[c0:c0 + 512, None]
             k = lookup(chi, x1, x2, xn[None, :] + 0.0*ye, ye + (xn[None, :] - x1a)*t)
             tau[c0:c0 + 512, 1:] = np.cumsum(0.5*(k[:, 1:] + k[:, :-1]), axis=1) * \
-                (xn[1] - xn[0])/np.cos(a)
+                (xn[1] - xn[0])/cq
         fx = (xs - x1a)/(xn[1] - xn[0])
         i0 = np.clip(np.floor(fx).astype(int), 0, nx - 1)
         wx = fx - i0
@@ -94,6 +97,14 @@ def beam_cells(d, chi, x1, x2, ang_shift, K, seed):
               wx*((1 - wy)*tau[j0, i0 + 1] + wy*tau[j1, i0 + 1]))
         E += e*(inb*np.exp(-tt)).mean(axis=(2, 3))
     return E
+
+
+def beam_mu1(d):
+    """mu1 of the ray each beam was snapped to (run.log), else None"""
+    import re
+    lg = open(os.path.join(d, 'run.log')).read()
+    m = dict(re.findall(r'implicit_beam(\d+): .*\(mu1 mu2 mu3\) = \((\S+) ', lg))
+    return [float(m[str(b)]) if str(b) in m else None for b in range(len(RT.beam_list(d)))]
 
 
 def ki1_table():
