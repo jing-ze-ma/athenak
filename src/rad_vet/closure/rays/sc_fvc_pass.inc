@@ -266,7 +266,13 @@
 
   const int nlg = nmb*ntile;
 #if defined(KOKKOS_ENABLE_CUDA) || defined(KOKKOS_ENABLE_HIP)
-  const int vl = (maxo <= 8) ? 8 : ((maxo <= 16) ? 16 : 32);
+  // (an octant of 17..32 directions on 16 lanes, two per lane: the 126-direction sets
+  // hold 12..20 per octant, so 32 lanes left half the warp idle. Bitwise the same sums:
+  // Kokkos's vector reduce is the halving shuffle tree (offsets vl/2 .. 1) of the lanes'
+  // values, each lane's value the identity (+0) plus its directions in order; a 32-lane
+  // tree's first level is lane l + lane l + 16, which a 16-lane lane makes in its own
+  // serial sum (0 + c_l) + c_(l+16), the rest of the tree being the 16-lane one)
+  const int vl = (maxo <= 8) ? 8 : ((maxo <= 32) ? 16 : 32);
 #else
   const int vl = 1;
 #endif
