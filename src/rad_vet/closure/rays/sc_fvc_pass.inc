@@ -519,15 +519,11 @@
               xn_(m,km-ks,jm-js,i-is) += acc.v[13];
             });
           };
-          if (hie[0] || hie[1] || hie[2]) {
-            fvcd::FvcAccT<26> acc;
-            Kokkos::parallel_reduce(Kokkos::ThreadVectorRange(tm, nd), lane, acc);
-            book(acc);
-          } else {
-            fvcd::FvcAccT<14> acc;
-            Kokkos::parallel_reduce(Kokkos::ThreadVectorRange(tm, nd), lane, acc);
-            book(acc);
-          }
+          // (one reduction type for every cell: a 14-slot variant for cells without a
+          // high block face made the warp diverge (cells of a warp differ), o3g +14 %)
+          fvcd::FvcAccT<26> acc;
+          Kokkos::parallel_reduce(Kokkos::ThreadVectorRange(tm, nd), lane, acc);
+          book(acc);
         });
         tm.team_barrier();
       }
