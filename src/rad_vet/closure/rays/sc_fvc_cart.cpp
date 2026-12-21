@@ -109,6 +109,10 @@ struct FvcGeoCart {
   }
   KOKKOS_INLINE_FUNCTION
   Real Mu(const Cell &, const int F, const Real nv[3]) const {return nv[F/2];}
+  KOKKOS_INLINE_FUNCTION
+  void Mom(const Cell &, const int, const Real nv[3], Real mc[3]) const {
+    mc[0] = nv[0]; mc[1] = nv[1]; mc[2] = nv[2];
+  }
   template <class E1, class M, class E2>
   KOKKOS_INLINE_FUNCTION
   void Pairs(const Cell &, const int m, const int ib, const int d, const Real *,
@@ -150,7 +154,7 @@ void RadiationVet::ScFvcSetup() {
   // directions (sc_fvc_sp.cpp)
   if (vgd_slab == 1) {
     fvc_geo = 0;
-  } else if (!vgd_csg && vgd_locset && vgd_locf == 1) {
+  } else if (!vgd_csg) {   // (the set is checked against ray_local's: ScFvcSpSetup)
     fvc_geo = 1;
   } else {
     ScFatal("rad_vet/ray_fvc: the Cartesian slab or spherical polar with ray_local only");
