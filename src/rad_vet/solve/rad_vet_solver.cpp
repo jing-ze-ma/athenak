@@ -404,7 +404,8 @@ void RadiationVet::FaceBalance() {
       for (int sd = 0; sd < 2; ++sd) {
         const int kf = k + sd*dk, jf = j + sd*dj, iff = i + sd*di;
         if (IsBoundaryFace(x, n, m, kf, jf, iff)) {return;}   // (keeps 1)
-        const Real a = x.area[n](m,kf,jf,iff);
+        const Real a = x.geo ? x.area[n](m,kf,jf,iff)
+                             : CellVolume(x, m, k, j, i)*InvDx(x, n, m);   // (Cartesian)
         const Real gp = x.fc[n](m,CLF_HP,kf,jf,iff), gm = x.fc[n](m,CLF_HM,kf,jf,iff);
         const Real jo = fmax(x.cs(m,CLN_JR,k-dk+2*sd*dk,j-dj+2*sd*dj,i-di+2*sd*di), 0.0);
         if (sd) {   // (high face: g+ out of this cell, g- in from the upper one)
@@ -416,9 +417,9 @@ void RadiationVet::FaceBalance() {
         }
       }
     }
-    const Real dxm = x1f(m,i+1) - x1f(m,i);   // (the depth along x1)
+    const Real dxm = x.geo ? x1f(m,i+1) - x1f(m,i) : 1.0/InvDx(x, 0, m);   // (depth along x1)
     const Real chi = exp(cv(m,0,k+ok,j+oj,i)), sr = exp(cv(m,1,k+ok,j+oj,i));
-    const Real t = x.vol(m,k,j,i)*chi*(sr - jc);
+    const Real t = CellVolume(x, m, k, j, i)*chi*(sr - jc);
     if (!(out > 0.0)) {return;}
     const Real sv = fmin(fmax((t + in)/out, 0.25), 4.0);
     const Real q = exp(-chi*dxm);
