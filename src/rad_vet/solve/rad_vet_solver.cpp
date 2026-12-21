@@ -168,8 +168,8 @@ void RadiationVet::FaceCoefficients(const bool fop) {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FluxCeiling
 //! \brief the telegraph branch of a face carries at most c E.  Its flux is
-//! F = theta G, G = F^n - h c^2 div P, theta = 1/(1 + h c chi_f), |F^n| <= c E
-//! (MemoryUpwind); where |F| would exceed c E of the donor cell, theta is lowered to
+//! F = theta G, G = F^n - h c^2 div P, theta = 1/(1 + h c chi_f), F^n the memory as
+//! MemoryUpwind takes it (|F^n| <= c E, uncut in sdirk2's stage 2); where |F| would exceed c E of the donor cell, theta is lowered to
 //! c E/|G| (more absorption in the face), so |F| = c E.  Both parts of G shrink alike: a
 //! steady flux there is c E at any step (the cut of F^n alone left theta c E +
 //! (1 - theta) F_s), and the signs of the matrix hold.  E, P: the iterate's; the light
@@ -189,6 +189,10 @@ void RadiationVet::FluxCeiling() {
   // vertex).  Where |F_v| <= c E^k the cut of F_v below is void and the theta cap stays;
   // backward-Euler steps keep the theta cap (their first-step closure settles with it))
   const bool stage = (t2_solve == VET_T2S_STAGE2 || t2_solve == VET_T2S_STAGE1);
+  // (stage 2 takes its memory F_v as the stage carries it, uncut, here as in
+  // MemoryUpwind (x.s2): a G from the cut F_v did not see the flux the face carries,
+  // which then exceeded c E unchecked (flux_cone: the stage solve failed))
+  const bool s2 = (t2_solve == VET_T2S_STAGE2);
   for (int dir = 0; dir < 3; ++dir) {
     if (dir == 1 && !pmy_pack->pmesh->multi_d) continue;
     if (dir == 2 && !pmy_pack->pmesh->three_d) continue;
@@ -201,7 +205,7 @@ void RadiationVet::FluxCeiling() {
       if (IsBoundaryFace(x, dir, m, k, j, i)) return;
       const Real el = x.c*x.w(m,CLW_EK,k-dk,j-dj,i-di), er = x.c*x.w(m,CLW_EK,k,j,i);
       const Real fv = fc(m,CLF_N+3,k,j,i);
-      const Real g = ((fv > 0.0) ? fmin(fv, el) : fmax(fv, -er)) -
+      const Real g = (s2 ? fv : ((fv > 0.0) ? fmin(fv, el) : fmax(fv, -er))) -
                      hc*x.c*(FaceStress(x, CLW_EK, dir, m, k, j, i, true) -
                              GroupStress(x, CLW_EK, dir, m, k, j, i));
       const Real e = (g > 0.0) ? el : er;
