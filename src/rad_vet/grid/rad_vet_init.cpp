@@ -239,6 +239,7 @@ SolveArgs RadiationVet::MakeArgs() {
   x.bstress = ibm_s;
   x.h = dt_sub;
   x.c = c_light;
+  x.s2 = (t2_solve == VET_T2S_STAGE2);
   for (int d = 0; d < 3; ++d) x.idx[d] = 1.0/MeshBlock0Dx(d);
   x.lay = pmy_pack->pmesh->layered;
   if (x.lay && cln_lidx.extent_int(0) != pmy_pack->nmb_thispack) {

@@ -330,12 +330,12 @@ Real FaceTheta(const SA &x, const int dir, const int m, const int k, const int j
 //----------------------------------------------------------------------------------------
 //! \fn Real MemoryUpwind
 //! \brief the flux memory (1 - w) theta (G + d) taken implicitly upwind
-//! as q E_donor, q = theta |F_v|/E^k_donor, not cut at theta c: the memory is the
-//! state the stage carries (sdirk2's stage 2: the extrapolation 2.414 Y1 - 1.414 U^n of
-//! F_v and E alike, |F_v| above c E^k where E^k is not that extrapolation); a cut there
-//! broke the stage's L-stability (geo_steady_cs: a -0.8 per step mode at a cube vertex).
-//! The bound |F| <= c E is the whole branch's, FluxCeiling's.  Returns q (> 0: from L,
-//! < 0: from R), else 0
+//! as q E_donor, q = theta |F_v|/E^k_donor, |q| <= theta c (|f| <= 1: E falls within
+//! the step) except in sdirk2's stage 2 (x.s2), whose memory is the extrapolation
+//! 2.414 Y1 - 1.414 U^n of F_v and E alike, |F_v| above c E^k where E^k is not that
+//! extrapolation: a cut there broke the stage's L-stability (geo_steady_cs: a -0.8 per
+//! step mode at a cube vertex); the bound |F| <= c E is then FluxCeiling's.  Returns q
+//! (> 0: from L, < 0: from R), else 0
 
 template <typename SA>
 KOKKOS_INLINE_FUNCTION
@@ -358,7 +358,7 @@ Real MemoryUpwind(const SA &x, const int dir, const int m, const int k,
     const Real eo = (fv > 0.0) ? x.w(m,CLW_EK,kl,jl,il) : x.w(m,CLW_EK,k,j,i);
     const Real q = (br ? 1.0 : 1.0 - FaceW(x, dir, m, k, j, i))*
                    FaceTheta(x, dir, m, k, j, i)*
-                   ((eo > 0.0) ? fabs(fv)/eo : x.c);
+                   ((eo > 0.0) ? (x.s2 ? fabs(fv)/eo : fmin(fabs(fv)/eo, x.c)) : x.c);
     return (fv == 0.0) ? 0.0 : ((fv > 0.0) ? q : -q);
   }
   return 0.0;

@@ -346,6 +346,7 @@ struct SolveArgs {
   DvceArray3D<Real> beam;      // boundary beam flux at x1min (m, k-ks, j-js)
   DvceArray4D<Real> bstress;   // beam stress column c K_b1 at x1min (m, b, k-ks, j-js)
   Real h, c, idx[3];           // stage step, light speed, inverse cell widths
+  bool s2;                     // sdirk2's stage 2 (MemoryUpwind's memory uncut)
   bool lay;                    // a layered mesh: the inverse widths by MeshBlock,
   DvceArray2D<Real> lidx;      //   lidx(m, d) of its row (InvDx)
   int bc[6];                   // boundary types x1min, x1max, ..., x3max

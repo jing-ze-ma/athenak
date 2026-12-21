@@ -168,9 +168,8 @@ void RadiationVet::FaceCoefficients(const bool fop) {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FluxCeiling
 //! \brief the telegraph branch of a face carries at most c E.  Its flux is
-//! F = theta G, G = F^n - h c^2 div P, theta = 1/(1 + h c chi_f), F^n the memory as
-//! MemoryUpwind takes it (uncut); where |F| would exceed c E of the donor cell, theta is
-//! lowered to
+//! F = theta G, G = F^n - h c^2 div P, theta = 1/(1 + h c chi_f), |F^n| <= c E
+//! (MemoryUpwind); where |F| would exceed c E of the donor cell, theta is lowered to
 //! c E/|G| (more absorption in the face), so |F| = c E.  Both parts of G shrink alike: a
 //! steady flux there is c E at any step (the cut of F^n alone left theta c E +
 //! (1 - theta) F_s), and the signs of the matrix hold.  E, P: the iterate's; the light
@@ -183,11 +182,13 @@ void RadiationVet::FluxCeiling() {
   CsLateralStress(CLW_EK);
   const SolveArgs *px = DevArgs(MakeArgs(), 0);
   const Real hc = dt_sub*c_light;
-  // (CapCode: in the sdirk2 stages a capped face streams c E_donor implicitly upwind
-  // (FaceStream), a coefficient that does not follow stage 2's extrapolated F^n, which
-  // the theta cap c E/|G| did (geo_steady_cs: a -0.8 per step mode at a cube vertex);
+  // (CapCode: in the sdirk2 stages a capped face whose memory is not realisable,
+  // |F_v| > c E^k of its donor (stage 2's extrapolation 2.414 Y1 - 1.414 U^n, or E
+  // draining within the step), streams c E_donor implicitly upwind (FaceStream): the
+  // theta cap c E/|G| followed that memory (geo_steady_cs: a -0.8 per step mode at a cube
+  // vertex).  Where |F_v| <= c E^k the cut of F_v below is void and the theta cap stays;
   // backward-Euler steps keep the theta cap (their first-step closure settles with it))
-  const Real ns = (t2_solve == VET_T2S_STAGE2 || t2_solve == VET_T2S_STAGE1) ? 0.0 : 4.0;
+  const bool stage = (t2_solve == VET_T2S_STAGE2 || t2_solve == VET_T2S_STAGE1);
   for (int dir = 0; dir < 3; ++dir) {
     if (dir == 1 && !pmy_pack->pmesh->multi_d) continue;
     if (dir == 2 && !pmy_pack->pmesh->three_d) continue;
@@ -200,14 +201,15 @@ void RadiationVet::FluxCeiling() {
       if (IsBoundaryFace(x, dir, m, k, j, i)) return;
       const Real el = x.c*x.w(m,CLW_EK,k-dk,j-dj,i-di), er = x.c*x.w(m,CLW_EK,k,j,i);
       const Real fv = fc(m,CLF_N+3,k,j,i);
-      const Real g = fv -
+      const Real g = ((fv > 0.0) ? fmin(fv, el) : fmax(fv, -er)) -
                      hc*x.c*(FaceStress(x, CLW_EK, dir, m, k, j, i, true) -
                              GroupStress(x, CLW_EK, dir, m, k, j, i));
       const Real e = (g > 0.0) ? el : er;
       const Real t0 = fc(m,CLF_TH,k,j,i);
       if (e > 0.0 && t0*fabs(g) > e) {
         // (CapCode: r = theta_cap/theta, the donor's side, the stream switch)
-        fc(m,CLF_TH,k,j,i) = -(e/(t0*fabs(g)) + ((g > 0.0) ? 0.0 : 2.0) + ns);
+        const bool st = stage && fabs(fv) > ((fv > 0.0) ? el : er);
+        fc(m,CLF_TH,k,j,i) = -(e/(t0*fabs(g)) + ((g > 0.0) ? 0.0 : 2.0) + (st ? 0.0 : 4.0));
       }
     });
   }
