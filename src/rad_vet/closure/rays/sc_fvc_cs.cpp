@@ -85,6 +85,11 @@ struct FvcGeoCs {
   DvceArray4D<Real> a0, a1, a2;   // the rows' face areas (DivW): x1, x2, x3
   DvceArray1D<int> cmo, cms, cmxo, cmxs, csi;
   DvceArray1D<Real> cmw, cmxw, cq;
+  // the lagged lateral inflow's energy scaling (as FvcGeoSp): me(b*126 + e) per reader
+  // row block b (table*2 + side), csw the reader's b across a seam per (panel, face, t)
+  static constexpr bool kRho = true;
+  DvceArray1D<Real> me;
+  DvceArray1D<int> csw;
   int np = 1, wb = 0, bko = 0, bjo = 0, nx2 = 1, nx3 = 1;
   struct Cell {
     FvcCell cl;      // local-frame vector areas (panel 0's equivalent cell)
@@ -233,6 +238,23 @@ struct FvcGeoCs {
       return Row(SeamRow(c.p, F, (F < 4) ? c.kg : c.jg, d), xl, xl);
     }
     return Comp(c, F, d, xl, xl);
+  }
+  // m_e of this cell's direction e for the reader across lateral face Fp (2..5): inside
+  // a panel the reader's face is Fp ^ 1 and its row block Comp's (tab, side 1 - s); across
+  // a seam the reader's seam row block (csw); 0 on x1 faces
+  KOKKOS_INLINE_FUNCTION
+  Real MeW(const Cell &c, const int Fp, const int e) const {
+    if (Fp < 2) {return 0.0;}
+    int b;
+    if ((c.sm >> Fp) & 1) {
+      b = csw((c.p*4 + Fp - 2)*np + ((Fp < 4) ? c.kg : c.jg));
+    } else {
+      const int s = Fp & 1;
+      const int tab = (Fp < 4) ? FvcRemapCsX2(np, c.jg + s, c.kg)
+                               : FvcRemapCsX3(np, c.kg + s, c.jg);
+      b = tab*2 + 1 - s;
+    }
+    return me(b*FvcDirs::kN + e);
   }
   KOKKOS_INLINE_FUNCTION bool Seam(const int m, const int F) const {
     return F >= 2 && cb(m,1 + F) >= 0;
@@ -546,6 +568,81 @@ void RadiationVet::ScFvcCsSetup() {
   up_r(fvc_cmw, mw);
   up_r(fvc_cmxw, mxw);
   up_i(fvc_csi, H.seam);
+  // the lagged lateral inflow's energy scaling (as ScFvcSpSetup): per reader row block b
+  // the lagged column measure m_e = sum_d w_d |l_d . a_F|/|a_F| x (b's lagged weight of e:
+  // the cross-octant part if F is d's in-order entry face, else the whole row, CompLag),
+  // over the directions d entering the reader's face F (its exact projections; the
+  // reader's panel-0 cell in its local frame, as CellInit); csw: the reader's b across
+  // each seam face of each panel
+  {
+    auto seamb = [&](const int p, const int F, const int t) {
+      const int v = H.seam[(p*4 + F - 2)*np + t];
+      return (v >> 1)*2 + ((v & 1) ? 1 : 0);
+    };
+    std::vector<double> me(static_cast<size_t>(2*ntab)*N, 0.0);
+    std::vector<char> done(2*ntab, 0);
+    for (int p = 0; p < 6; ++p) {
+      for (int kg = 0; kg < np; ++kg) {
+        for (int jg = 0; jg < np; ++jg) {
+          for (int F = 2; F < 6; ++F) {
+            const int a = F/2, s = F & 1;
+            const bool sm = (F == 2 && jg == 0) || (F == 3 && jg == np - 1) ||
+                            (F == 4 && kg == 0) || (F == 5 && kg == np - 1);
+            if (!sm && p != 0) {continue;}   // (interior tables: panel 0's, any panel)
+            const int b = sm ? seamb(p, F, (F < 4) ? kg : jg)
+                : ((F < 4) ? FvcRemapCsX2(np, jg + s, kg) : FvcRemapCsX3(np, kg + s, jg))*2 + s;
+            if (done[b]) {continue;}
+            done[b] = 1;
+            FvcCell c0, cl;   // (lateral projections: r-invariant up to r^2)
+            FvcCellCs(0, 0.5, 1.0, FvcCsTan(jg, np), FvcCsTan(jg + 1, np), FvcCsTan(kg, np),
+                      FvcCsTan(kg + 1, np), c0);
+            Real e0[3][3];
+            FvcCsFrameAt(0, np, jg, kg, e0);
+            FvcCellLocal(c0, e0, cl);
+            const double am = std::sqrt(SQR(cl.a[F][0]) + SQR(cl.a[F][1]) + SQR(cl.a[F][2]));
+            if (am <= 0.0) {continue;}
+            for (int d = 0; d < N; ++d) {
+              Real nr[3] = {D.l[d][0], D.l[d][1], D.l[d][2]}, nc[3], pr[6];
+              FvcCleanDir(nr, nc);
+              FvcFaceProj(cl, nc, pr);
+              if (!(pr[F] < 0.0)) {continue;}   // (d does not enter by F)
+              const double mu = std::fabs(D.l[d][0]*cl.a[F][0] + D.l[d][1]*cl.a[F][1] +
+                                          D.l[d][2]*cl.a[F][2])/am;
+              const bool ino = ((oct[d] >> a) & 1) == s;   // (F is d's in-order entry)
+              const int bd = b*(N + 1) + d;
+              if (!ino) {
+                for (int e = mo[bd]; e < mo[bd + 1]; ++e) {me[b*N + ms[e]] += D.w[d]*mu*mw[e];}
+              }
+              for (int e = mxo[bd]; e < mxo[bd + 1]; ++e) {
+                me[b*N + mxs[e]] += D.w[d]*mu*mxw[e];
+              }
+            }
+          }
+        }
+      }
+    }
+    for (int b = 0; b < 2*ntab; ++b) {
+      if (!done[b]) {ScFatal("lagged inflow scaling: a row block without its reader");}
+    }
+    up_r(fvc_me, me);
+    std::vector<int> cw(static_cast<size_t>(24)*np, -1);
+    for (int p = 0; p < 6; ++p) {
+      for (int F = 2; F < 6; ++F) {
+        for (int t = 0; t < np; ++t) {
+          const int j = (F == 2) ? 0 : ((F == 3) ? np - 1 : t);
+          const int k = (F == 4) ? 0 : ((F == 5) ? np - 1 : t);
+          int pn, jn, kn, fn;
+          bool rev;
+          FvcCsAcross(p, np, j, k, F, pn, jn, kn, fn, rev);
+          cw[(p*4 + F - 2)*np + t] = seamb(pn, fn, (fn < 4) ? kn : jn);
+        }
+      }
+    }
+    up_i(fvc_csw, cw);
+    auto &ix = pm->mb_indcs;
+    fvc_rn = DvceArray5D<Real>("vet_fvc_rn", nmb, 4, ix.nx3, ix.nx2, ix.nx1);
+    Kokkos::deep_copy(fvc_rn, -1.0);   // (no exit energy yet; rho: the pass's arena)
+  }
   // the booking factors (FvcRemapHost::cq, 4 per table; both senses agree by the set's
   // symmetry, checked)
   {
@@ -703,6 +800,7 @@ void RadiationVet::ScFvcOneCs() {
     geo.cmo = fvc_cmo; geo.cms = fvc_cms; geo.cmw = fvc_cmw;
     geo.cmxo = fvc_cmxo; geo.cmxs = fvc_cmxs; geo.cmxw = fvc_cmxw;
     geo.csi = fvc_csi; geo.cq = fvc_cq;
+    geo.me = fvc_me; geo.csw = fvc_csw;
     geo.np = fvc_cnp; geo.wb = vgd_w;
     geo.bko = ix.ks - vgd_w; geo.bjo = ix.js - vgd_w;
     geo.nx2 = ix.nx2; geo.nx3 = ix.nx3;

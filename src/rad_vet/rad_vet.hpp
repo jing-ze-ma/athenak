@@ -1278,6 +1278,7 @@ class RadiationVet {
   // Seam layout), the seam combination buffer, np per panel edge
   DvceArray2D<int> fvc_cb;
   DvceArray1D<int> fvc_csi;
+  DvceArray1D<int> fvc_csw;   // (rho, MeW) the reader's seam row block per (panel, face, t)
   DvceArray1D<Real> fvc_csb;
   int fvc_cnp = 0;
   void ScFvcCsSetup();

@@ -385,13 +385,18 @@
           auto fre = [&](const int e) -> Real {
             return rem ? hat(mm - nmb, 4, hc, e) : fr_(fidx(pin, mm, Tn, e, an, cn));
           };
+          // (the lagged part times the neighbour's rho of its seam face fn, as xnb's)
+          const int fns = geo.SeamFn(m, fb);
+          const Real rs = !urho ? 1.0
+              : (rem ? Real(hrb_(hr_(mm - nmb,4) + int64_t(hr_(mm - nmb,3))*(kFvcHh + 5 + 4*n) + hc))
+                     : rf_(mm,fns - 2,kk - wb,jj - wb,i1 - is));
           auto xne = [&](const int e) -> Real {   // (its X^n, else its S: lagged)
             Real g = -1.0;
             if (tdk_.q != 0.0 && !xns0) {
               g = rem ? hat(mm - nmb, 1, hc, e) : tdg(mm, i1, jj - wb, kk - wb, e);
             }
-            return (g >= 0.0) ? g
-                 : exp(rem ? hat(mm - nmb, 0, hc, 0) : cs_(mm,1,kk,jj,i1))*gs1;
+            return rs*((g >= 0.0) ? g
+                       : exp(rem ? hat(mm - nmb, 0, hc, 0) : cs_(mm,1,kk,jj,i1))*gs1);
           };
           // (I^n's own moments: the neighbour's X^n through the seam row, planes untouched)
           v = memo ? geo.SeamIn(m, fb, jb1, kb1, d, xne, xne)
@@ -626,10 +631,17 @@
               int mm, jj, kk;
               nbc((a == 2) ? s : 0, (a == 1) ? s : 0, mm, jj, kk);
               const int r = mm - nmb;
+              // (its face toward this cell: F ^ 1, across a cs panel seam the seam's fn)
+              int fnb = F ^ 1;
+              if constexpr (G::kSeam) {
+                const bool edg = (F == 2) ? jb == wb : ((F == 3) ? jb == wb + nx2 - 1
+                               : ((F == 4) ? kb == wb : kb == wb + nx3 - 1));
+                if (edg && geo.Seam(m, F)) {fnb = geo.SeamFn(m, F);}
+              }
               rho[F - 2] = (mm >= nmb)
                   ? hrb_(hr_(r,4) + int64_t(hr_(r,3))*(kFvcHh + 5 + 4*n) +
                          hcl(r, i - is, jj - wb, kk - wb))
-                                       : rf_(mm,(F ^ 1) - 2,kk - wb,jj - wb,i - is);
+                                       : rf_(mm,fnb - 2,kk - wb,jj - wb,i - is);
             }
           }
           auto xnb = [&](const int F, const int e, const Real snb) -> Real {
