@@ -154,7 +154,7 @@ void RadiationVet::ScFvcSetup() {
   // directions (sc_fvc_sp.cpp)
   if (vgd_slab == 1) {
     fvc_geo = 0;
-  } else if (!vgd_csg && vgd_locset && vgd_locf == 1) {
+  } else if (!vgd_csg) {   // (the set is checked against ray_local's: ScFvcSpSetup)
     fvc_geo = 1;
   } else {
     ScFatal("rad_vet/ray_fvc: the Cartesian slab or spherical polar with ray_local only");
