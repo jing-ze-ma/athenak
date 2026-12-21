@@ -406,7 +406,14 @@ struct HrRow {
       Real tg = x.c*x.w(m,e,k,j,i)*x.fray(m,b,k,j,i);
       // (a reflecting x1 face: the radial axis's target as sp's and the slab's; the
       // frame's r_hat is the x1 faces' normal; no lateral walls on the cubed sphere)
-      if (b == 0) WallTarget(0, m, k, j, i, tg);
+      // (ray_book_lite: the radial axis's target the area mean of the cell's two x1
+      // faces' energy fluxes, as sp's ray_book_face_f: the cell's mean F, not c E times the
+      // centre rays' flux factor; in vacuum r^2 F is kept across the cell)
+      if (b == 0 && !WallTarget(0, m, k, j, i, tg) && x.bkff) {
+        const Real al = x.ae0(m,k,j,i), ah = x.ae0(m,k,j,i+1);
+        tg = (al*FaceFlux(x, e, 0, m, k, j, i, true) +
+              ah*FaceFlux(x, e, 0, m, k, j, i + 1, true))/(al + ah);
+      }
       const Real sw = (w < 1.0) ? sx/(1.0 - w) : 0.0;   // (as above)
       // (as the sph / slab rows: one quotient; w = 1: T exactly, w = 0: fb itself)
       fwb[b] = (w < 1.0) ?

@@ -313,7 +313,10 @@ SolveArgs RadiationVet::MakeArgs() {
   // (ray_book: the rest above 1 a known flux, the source at the faces' w)
   x.bkr = cln_book;
   x.bksw = cln_book;
-  x.bkff = cln_bkff && cln_book && x.sph && !x.cub;
+  // (ray_book_face_f; ray_book_lite on sp / cs: the rays' x1 crossings are the r faces'
+  // fluxes, so a thin cell's radial F is their area mean, BookX1Shell)
+  x.bkff = (x.sph || x.cub) &&
+           (cln_book ? (cln_bkff && !x.cub) : (vgd_blite && vgd_jlx));
   x.x1w = pmy_pack->pmesh->X1Uneven();
   x.x2w = pmy_pack->pmesh->use_grid_stretch_theta;
   x.ys = !x.cub && cln_ysum;
