@@ -1,0 +1,147 @@
+#ifndef RAD_VET_CLOSURE_RAYS_SC_FVC_PIECE_HPP_
+#define RAD_VET_CLOSURE_RAYS_SC_FVC_PIECE_HPP_
+//========================================================================================
+// AthenaK astrophysical fluid dynamics code
+// Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
+// Licensed under the 3-clause BSD License (the "LICENSE")
+//========================================================================================
+//! \file sc_fvc_piece.hpp
+//! \brief the one exact-crossing walk (ray_fvc, l3_1220/o2/DESIGN_walk.md): a ray's
+//! update over its piece of one cell and the boundary faces' inflow values.
+//!
+//! A piece: direction d through cell c, tube area A (the cell's projected inflow area
+//! for d), length L = V/A, the cell's lab chi and S constant over it (each cell its own
+//! Gamma: chi Gamma, S Gamma^-4, as ScLab / ScGam; scattering in S from the old E, as
+//! ScSource), and the time-dependent memory: implicit in time with q = 1/(c dt) and
+//! the stored X^n of the piece,
+//!   dI/ds = chi (S - I) - q (I - X^n)  =  k (S* - I),
+//!   k = chi + q,  S* = (chi S + q X^n)/k,  T = k L,
+//!   I_out = I_in + (S* - I_in)(1 - e^-T),
+//!   Ibar  = S* + (I_in - S*)(1 - e^-T)/T        (the piece's mean, the cell's J share).
+//! Both from one om = 1 - e^-T = -expm1(-T) (no cancellation at small T; om/T -> 1 as
+//! T -> 0, -> 1/T as T -> oo), so the piece's balance
+//!   A (I_out - I_in) = chi V (S - Ibar) + q V (X^n - Ibar)          (V = A L)
+//! holds to round-off for every T (relative to its gross terms chi V S, chi V Ibar,
+//! q V X^n: a stored Ibar holds them to its own last bit): both sides are
+//! A L k (S* - I_in) om/T.  Summed over
+//! the directions with their weights, the faces' booked energy (A I_out of the upwind
+//! cell, I_in its sum over the inflow faces) equals the cell's source with J = sum w Ibar.
+//! T = 0 (chi = q = 0, or L = 0): I_out = Ibar = I_in.
+
+#include <cmath>
+
+#ifndef FVC_PIECE_STANDALONE
+#include "athena.hpp"
+#else
+#ifndef KOKKOS_INLINE_FUNCTION
+#define KOKKOS_INLINE_FUNCTION inline
+#endif
+#endif
+
+namespace radvet {
+
+//----------------------------------------------------------------------------------------
+//! \fn FvcPiece
+//! \brief one piece: from the entry light i_in, the cell's lab chi, S, the memory rate q
+//! (0: steady) and memory xn, the length l; out: the exit light iout and the piece's
+//! mean ibar.  Returns T = (chi + q) l
+template <typename R>
+KOKKOS_INLINE_FUNCTION
+R FvcPiece(const R i_in, const R chi, const R s, const R q, const R xn, const R l,
+           R &iout, R &ibar) {
+  const R k = chi + q;
+  const R t = k*l;
+  if (!(t > 0.0)) {   // (no extinction, no memory, or no length: the light passes)
+    iout = i_in;
+    ibar = i_in;
+    return t;
+  }
+  const R ss = (chi*s + q*xn)/k;
+  const R om = -expm1(-t);
+  const R d = ss - i_in;
+  // (I_out from the nearer end: I_in + d om below T = 1, S* - d e^-T above, the same
+  // number to round-off; each keeps I_out >= 0 and between I_in and S* to its last bit)
+  iout = (t < 1.0) ? i_in + d*om : ss - d*exp(-t);
+  // (Ibar likewise: from I_in below T = 1, I_in + d (1 - om/T), 1 - om/T = T/2 - T^2/6
+  // + T^3/24 - T^4/120 below 1e-3 (no cancellation of the small share); from S* above)
+  if (t < 1.0) {
+    const R w = (t < 1.0e-3) ? t*(0.5 - t*(1.0/6.0 - t*(1.0/24.0 - t/120.0)))
+                             : 1.0 - om/t;
+    ibar = i_in + d*w;
+  } else {
+    ibar = ss - d*(om/t);
+  }
+  return t;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn FvcPieceResidual
+//! \brief the piece's balance A (I_out - I_in) - [chi V (S - Ibar) + q V (X^n - Ibar)]
+//! per unit tube area (V/A = l), for checks and the ray_fvc diagnostics
+template <typename R>
+KOKKOS_INLINE_FUNCTION
+R FvcPieceResidual(const R i_in, const R iout, const R ibar, const R chi, const R s,
+                   const R q, const R xn, const R l) {
+  return (iout - i_in) - l*(chi*(s - ibar) + q*(xn - ibar));
+}
+
+//----------------------------------------------------------------------------------------
+// boundary faces: the intensity ON the face for direction d entering the mesh (the face's
+// booked value Phi = |n.A| I_face), from the data today's sweep uses there
+
+//! \brief inner x1 face, emit (VetBcEmit: Marshak / outflow / flux face): the face's
+//! isotropic intensity VetBathLo() (outflow 0, flux 4 F/c, Marshak the bath
+//! implicit_ebath_x1min), plus a boundary beam entering in d (rad_vet_beam's bmv)
+template <typename R>
+KOKKOS_INLINE_FUNCTION
+R FvcInnerEmit(const R ibath, const R beam = 0.0) {
+  return ibath + beam;
+}
+
+//! \brief inner x1 face, diffusion (no emit rule): the diffusion intensity of the first
+//! cell's column at the face, S_f + mu (-dS/dtau_r), S_f linear in r through the first two
+//! shells' S (sa at ra, sb at rb; face rf), dtau_r = chi_a dr; |mu dS/dtau| capped at S_f
+//! (a thin inner gas at the void floor), >= 0.  mu: the face cosine of d (> 0, outward)
+template <typename R>
+KOKKOS_INLINE_FUNCTION
+R FvcInnerDiffusion(const R sa, const R sb, const R chia, const R ra, const R rb,
+                    const R rf, const R mu) {
+  const R cf = (ra - rf)/(rb - ra);
+  const R sf = (1.0 + cf)*sa - cf*sb;
+  const R g0 = -(sb - sa)/(rb - ra)/chia;
+  const R cap = fabs(sf);
+  const R v = sf + fmin(fmax(g0*mu, -cap), cap);
+  return (v > 0.0) ? v : 0.0;
+}
+
+//! \brief top x1 face: the bath (Marshak top with implicit_ebath_x1max, tbh) or nothing
+//! (vacuum).  (ScTopInflow's extrapolated S 1.5 S_0 - 0.5 S_below was the top cell's
+//! sub-cell S; a piece holds the cell's own S, so the face carries the inflow alone)
+template <typename R>
+KOKKOS_INLINE_FUNCTION
+R FvcTopInflow(const bool tbh, const R itop) {
+  return tbh ? itop : R(0.0);
+}
+
+//! \brief a mirror face (reflecting x1 top or inner face, theta mirror wall): the wall
+//! cell's exit light in the specular image direction dm of d (the set's nearest image,
+//! today's vgd_rmap / ScInnerMirror / the wall map), times the face's flux ratio sc
+//! (ScTopMirror's isc: the inflow returns the outflow's normal flux; 1 for an exact
+//! image direction)
+template <typename R>
+KOKKOS_INLINE_FUNCTION
+R FvcMirror(const R iout_image, const R sc = 1.0) {
+  return sc*iout_image;
+}
+
+//! \brief a vacuum face (theta wall = vacuum, the slab's open x2 / x3 faces): nothing
+//! enters
+template <typename R>
+KOKKOS_INLINE_FUNCTION
+R FvcVacuum() {
+  return R(0.0);
+}
+
+}  // namespace radvet
+
+#endif  // RAD_VET_CLOSURE_RAYS_SC_FVC_PIECE_HPP_

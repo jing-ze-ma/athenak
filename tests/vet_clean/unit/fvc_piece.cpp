@@ -1,0 +1,123 @@
+//========================================================================================
+// AthenaK astrophysical fluid dynamics code
+// Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
+// Licensed under the 3-clause BSD License (the "LICENSE")
+//========================================================================================
+// fvc_piece.cpp: host unit test of rays/sc_fvc_piece.hpp (ray_fvc's piece update).
+//   - balance A (I_out - I_in) = chi V (S - Ibar) + q V (X^n - Ibar) to round-off for
+//     T = (chi + q) L from 0 and 1e-300 to 1e4, steady (q = 0) and time-dependent;
+//   - limits: T -> 0: I_out, Ibar -> I_in (first order: Ibar - I_in = (S* - I_in) T/2);
+//     T -> oo: I_out -> S*, Ibar -> S* + (I_in - S*)/T;
+//   - against a fine forward integration of dI/ds = k (S* - I) (I_out and the mean);
+//   - positivity (I_in, S, X^n >= 0: I_out, Ibar >= 0, between I_in and S*);
+//   - the boundary helpers' values.
+// Header only, no Kokkos:
+//   g++ -std=c++17 -O2 -ffp-contract=off -I src -o fvc_piece
+//     tests/vet_clean/unit/fvc_piece.cpp; ./fvc_piece
+#include <cmath>
+#include <cstdio>
+
+#define FVC_PIECE_STANDALONE
+#include "rad_vet/closure/rays/sc_fvc_piece.hpp"
+
+using radvet::FvcPiece;
+using radvet::FvcPieceResidual;
+
+static int nfail = 0;
+static void chk(const bool ok, const char *what, const double a, const double b) {
+  if (!ok) {
+    ++nfail;
+    std::printf("FAIL %s: %.17g vs %.17g\n", what, a, b);
+  }
+}
+
+int main() {
+  const double eps = 2.220446049250313e-16;
+  double wres = 0.0, wfine = 0.0, wlim0 = 0.0, wlimi = 0.0;
+  int ncase = 0;
+  const double ts[] = {0.0, 1e-300, 1e-200, 1e-30, 1e-16, 1e-12, 1e-8, 1e-5, 1e-3, 0.01,
+                       0.1, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 40.0, 80.0, 300.0, 1e4};
+  const double iins[] = {0.0, 1e-12, 0.3, 1.0, 7.0};
+  const double ssv[] = {0.0, 1e-9, 0.5, 1.0, 3.0};
+  const double qfr[] = {0.0, 0.1, 0.5, 0.9, 1.0};   // q / (chi + q)
+  for (const double t : ts) {
+    for (const double iin : iins) {
+      for (const double s : ssv) {
+        for (const double qf : qfr) {
+          const double l = 0.37;
+          const double k = t/l, q = qf*k, chi = k - q, xn = 0.8*s + 0.2*iin + 0.05;
+          double io, ib;
+          FvcPiece(iin, chi, s, q, xn, l, io, ib);
+          ++ncase;
+          // balance per unit tube area, relative to its gross terms: emission chi S l,
+          // absorption chi Ibar l, memory q X^n l, q Ibar l (each ~ T x light at large T;
+          // a stored Ibar holds them to its own round-off), at least the light scale
+          const double sc = std::fmax(std::fmax(iin, s), std::fmax(xn, 1e-300));
+          const double bs = sc + l*(chi*(s + ib) + q*(xn + ib));
+          const double r = std::fabs(FvcPieceResidual(iin, io, ib, chi, s, q, xn, l))/bs;
+          if (r > wres) wres = r;
+          chk(r < 8.0*eps, "balance", r, 8.0*eps);
+          const double ss = (t > 0.0) ? (chi*s + q*xn)/k : iin;
+          // positivity, bounds between I_in and S*
+          const double lo = std::fmin(iin, ss), hi = std::fmax(iin, ss);
+          chk(io >= lo*(1.0 - 4*eps) && io <= hi*(1.0 + 4*eps), "I_out bounds", io, hi);
+          chk(ib >= lo*(1.0 - 4*eps) && ib <= hi*(1.0 + 4*eps), "Ibar bounds", ib, hi);
+          // small T: Ibar = I_in + (S* - I_in) T/2 + O(T^2), I_out = I_in + (S* - I_in) T
+          if (t > 0.0 && t <= 1e-5) {
+            const double e1 = std::fabs(ib - (iin + (ss - iin)*0.5*t))/sc;
+            const double e2 = std::fabs(io - (iin + (ss - iin)*t))/sc;
+            const double e = std::fmax(e1, e2)/(t*t + 8.0*eps);
+            if (e > wlim0) wlim0 = e;
+            chk(e < 1.0, "T->0 limit", e, 1.0);
+          }
+          if (t == 0.0) {chk(io == iin && ib == iin, "T=0 passes", io, iin);}
+          // large T
+          if (t >= 40.0) {
+            const double e = std::fabs(ib - (ss + (iin - ss)/t))/sc +
+                             std::fabs(io - ss)/sc;
+            if (e > wlimi) wlimi = e;
+            chk(e < 1e-15, "T->oo limit", e, 1e-15);
+          }
+          // fine forward integration (RK4 on dI/ds = k (S* - I)) for T <= 20
+          if (t > 1e-8 && t <= 20.0) {
+            const int ns = 20000;
+            const double h = l/ns;
+            double y = iin, sum = 0.0;   // (RK4 on the pair (I, int I ds))
+            auto f = [&](const double v) {return k*(ss - v);};
+            for (int n = 0; n < ns; ++n) {
+              const double k1 = f(y), k2 = f(y + 0.5*h*k1), k3 = f(y + 0.5*h*k2),
+                           k4 = f(y + h*k3);
+              const double m1 = y, m2 = y + 0.5*h*k1, m3 = y + 0.5*h*k2, m4 = y + h*k3;
+              sum += h*(m1 + 2*m2 + 2*m3 + m4)/6.0;
+              y += h*(k1 + 2*k2 + 2*k3 + k4)/6.0;
+            }
+            const double e = std::fmax(std::fabs(io - y), std::fabs(ib - sum/l))/sc;
+            if (e > wfine) wfine = e;
+            chk(e < 1e-8, "fine integration", e, 1e-8);
+          }
+        }
+      }
+    }
+  }
+  // boundary helpers
+  chk(radvet::FvcInnerEmit(0.25, 0.5) == 0.75, "inner emit", radvet::FvcInnerEmit(0.25, 0.5),
+      0.75);
+  chk(radvet::FvcTopInflow(false, 3.0) == 0.0, "top vacuum", 0.0, 0.0);
+  chk(radvet::FvcTopInflow(true, 3.0) == 3.0, "top bath", 3.0, 3.0);
+  chk(radvet::FvcMirror(2.0, 0.5) == 1.0, "mirror", radvet::FvcMirror(2.0, 0.5), 1.0);
+  chk(radvet::FvcVacuum<double>() == 0.0, "vacuum", 0.0, 0.0);
+  {   // diffusion: S linear in r, S = 1 + 2 (r - 1); chi 4: S_f at rf, + mu (-dS/dtau)
+    const double ra = 1.05, rb = 1.15, rf = 1.0, chi = 4.0, mu = 0.6;
+    const double sa = 1.0 + 2.0*(ra - 1.0), sb = 1.0 + 2.0*(rb - 1.0);
+    const double v = radvet::FvcInnerDiffusion(sa, sb, chi, ra, rb, rf, mu);
+    const double ex = 1.0 - mu*2.0/chi;
+    chk(std::fabs(v - ex) < 1e-14, "inner diffusion", v, ex);
+    // a thin gas: |mu dS/dtau| capped at S_f, >= 0
+    const double vt = radvet::FvcInnerDiffusion(sa, sb, 1e-10, ra, rb, rf, mu);
+    chk(vt == 0.0, "inner diffusion cap", vt, 0.0);
+  }
+  std::printf("fvc_piece: %d cases; worst balance %.3g eps, T->0 %.3g (/T^2), T->oo %.3g, "
+              "fine %.3g; %s\n", ncase, wres/eps, wlim0, wlimi, wfine,
+              nfail ? "FAIL" : "PASS");
+  return nfail ? 1 : 0;
+}
