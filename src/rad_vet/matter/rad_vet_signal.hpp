@@ -25,6 +25,7 @@ namespace radvet {
 struct RssArgs {
   bool on = false, diff = false, phase = false;
   int mode = 0;              // 0 isotropic E/3, 4 vet_sc, 5 clean
+  bool vz = false;           // mode 4, vet_cell unmade (vet_cellz): its zeros, D = 0
   Real ch = 1.0;             // c_hat
   DvceArray5D<Real> erad, kopc, vcel;
   CsGeoArrays gn;
@@ -50,6 +51,7 @@ inline RssArgs RssSetup(MeshBlockPack *pp, const std::string &blk, const bool on
   // the same selection decides what a restart file carries (RadiationVet::RssPrime)
   r.mode = prm->RssMode();
   if (r.mode >= 4) r.vcel = (r.mode == 5) ? prm->cln_s : prm->vet_cell;
+  r.vz = (r.mode == 4 && r.vcel.extent(0) == 0);
   if (r.mode == 5) r.gn = prm->cln_gn;   // (cubed sphere: D Cartesian)
   return r;
 }
@@ -84,7 +86,9 @@ void RssSpeed2(const RssArgs &r, const EOS_Data &eos, const bool cub,
   // diagonal of the Eddington tensor, D_dd = P_dd/E
   if (r.mode >= 4) {   // (5: cln_s, 0 before its first closure: 1/3)
     const int d0 = (r.mode == 5) ? CLN_D11 : VETRAY_D11;
-    if (r.mode == 4 || r.vcel(m,d0,k,j,i) > 0.0) {
+    if (r.vz) {
+      for (int a = 0; a < 3; ++a) dd[a] = 0.0;
+    } else if (r.mode == 4 || r.vcel(m,d0,k,j,i) > 0.0) {
       for (int a = 0; a < 3; ++a) {
         dd[a] = (r.mode == 5 && cub) ?
                 ((a == 0) ? DirDuu(r.vcel, r.gn, CLG_R, m, k, j, i)

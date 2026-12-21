@@ -286,9 +286,16 @@ void RadiationVet::ScCartInit(ParameterInput *pin) {
   int ncells1 = indcs.nx1 + 2*(indcs.ng);
   int ncells2 = (indcs.nx2 > 1)? (indcs.nx2 + 2*(indcs.ng)) : 1;
   int ncells3 = (indcs.nx3 > 1)? (indcs.nx3 + 2*(indcs.ng)) : 1;
-  // the slab's raw moments J, K, H for the vet_sc outputs (ClosureFromSc)
-  RV_REALLOC(vet_cell, nmb, VETRAY_NC, ncells3, ncells2, ncells1);
-  Kokkos::deep_copy(vet_cell, 0.0);
+  // the slab's raw moments J, K, H for the vet_sc outputs (ClosureFromSc): only where an
+  // output reads them (vet_cello; 2 x 28 Reals per cell with dt_retry's copy otherwise)
+  if (vet_cello) {
+    RV_REALLOC(vet_cell, nmb, VETRAY_NC, ncells3, ncells2, ncells1);
+    Kokkos::deep_copy(vet_cell, 0.0);
+    vet_cellz = false;
+  } else {
+    vet_cell = DvceArray5D<Real>();
+    vet_cellz = true;
+  }
   // the adaptive x1-periodic sweep's exit planes (ScSweepX1, restart files)
   if (vet_x1per && vet_x1ptol > 0.0) {
     RV_REALLOC(vet_x1ent, nmb, vet_nray, ncells3, ncells2);
@@ -300,6 +307,23 @@ void RadiationVet::ScCartInit(ParameterInput *pin) {
                            " x nphi=" + std::to_string(vet_nphi))
               << ")" << std::endl;
   }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::VetCellMake
+//! \brief vet_cell at the slab's shape, zeros (what ScCartInit makes for an output): a
+//! restart's mode-4 signal-speed tensor needs it
+
+void RadiationVet::VetCellMake() {
+  if (vet_cell.extent(0) > 0) return;
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int nmb = std::max((pmy_pack->nmb_thispack), (pmy_pack->pmesh->nmb_maxperrank));
+  const int ncells1 = indcs.nx1 + 2*(indcs.ng);
+  const int ncells2 = (indcs.nx2 > 1)? (indcs.nx2 + 2*(indcs.ng)) : 1;
+  const int ncells3 = (indcs.nx3 > 1)? (indcs.nx3 + 2*(indcs.ng)) : 1;
+  RV_REALLOC(vet_cell, nmb, VETRAY_NC, ncells3, ncells2, ncells1);
+  Kokkos::deep_copy(vet_cell, 0.0);
+  vet_cellz = false;
 }
 
 //----------------------------------------------------------------------------------------

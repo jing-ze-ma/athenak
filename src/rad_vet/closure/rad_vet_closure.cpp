@@ -310,7 +310,7 @@ void RadiationVet::BuildClosure() {
   PredictState();
   TraceRays();
   if (cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
-  ClosureFill();
+  ClosureFill(true);
   GhostFill(cln_s, 0, cln_s.extent_int(1));
   cln_ysl = -1;   // (a new D)
 
@@ -442,7 +442,7 @@ void RadiationVet::ClosureIterate() {
     cln_have_c = true;
     cln_cand_be = false;   // (no ring jump since ROTFIX2)
   }
-  ClosureFill();
+  ClosureFill(true);
   HrShapes();   // (the filled cells' too, as StageClosure)
   GhostFill(cln_s, 0, cln_s.extent_int(1));
   cln_ysl = -1;   // (a new D)
@@ -580,7 +580,7 @@ void RadiationVet::RaysBad(const int c, const char *what) {
 //! (the fill's mean); every neighbour counts with its mark s as a weight, so the closure
 //! is C1 in each cell's J
 
-void RadiationVet::ClosureFill() {
+void RadiationVet::ClosureFill(const bool built) {
   cln_sout = true;
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   int is = indcs.is, ie = indcs.ie;
@@ -607,10 +607,19 @@ void RadiationVet::ClosureFill() {
   });
   GhostFill(cln_v, 2, 1);
 
-  // a per-call View (holding it across calls cost 3.4 GB per GPU for 0.2 %, H200 c467)
-  const DvceArray5D<Real> fsc(Kokkos::view_alloc("cln_fsc", Kokkos::WithoutInitializing),
-                              cln_s.extent_int(0), nfl, cln_s.extent_int(2),
-                              cln_s.extent_int(3), cln_s.extent_int(4));
+  // a per-call View (holding it across calls cost 3.4 GB per GPU for 0.2 %, H200 c467);
+  // after a build in cln_w.o's own allocation (dead there; its values are only read in
+  // the same pass that wrote them), -1.2 GB at the cart walk's peak (line-3o)
+  const size_t nfsc = static_cast<size_t>(cln_s.extent(0))*nfl*cln_s.extent(2)*
+                      cln_s.extent(3)*cln_s.extent(4);
+  const bool fwo = built && cln_w.o.data() != nullptr && !MemArenaIn(cln_w.o.data()) &&
+                   cln_w.o.span() >= nfsc;
+  const DvceArray5D<Real> fsc = fwo ?
+      DvceArray5D<Real>(cln_w.o.data(), cln_s.extent_int(0), nfl, cln_s.extent_int(2),
+                        cln_s.extent_int(3), cln_s.extent_int(4)) :
+      DvceArray5D<Real>(Kokkos::view_alloc("cln_fsc", Kokkos::WithoutInitializing),
+                        cln_s.extent_int(0), nfl, cln_s.extent_int(2),
+                        cln_s.extent_int(3), cln_s.extent_int(4));
   constexpr int npass = 8;   // fill layers
   for (int pass = 0; pass < npass; ++pass) {
     // only what cln_fill reads: D, h+- (and the held k+), valid(0), at depth 1; callers

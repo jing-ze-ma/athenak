@@ -162,6 +162,12 @@ class RadiationVet {
   Real vet_ncall{};           // formal solutions (the steady start's report)
   DvceArray2D<Real> vet_ang;   // (nray, 4): mu1, mu2, mu3, weight (sum of weights = 1)
   DvceArray5D<Real> vet_cell;  // (nmb, VETRAY_NC, k, j, i), VETRAY_*
+  // vet_cell is read only by the outputs vet_vsc / vet_thsw (and the signal speed before
+  // the first closure, whose zeros it held): made only where an output reads it
+  // (vet_cello); vet_cellz: the slab left it unmade, the tensor's zeros then implied
+  bool vet_cello = false, vet_cellz = false;
+  bool VetCellOn() const {return vet_cell.extent(0) > 0 || vet_cellz;}
+  void VetCellMake();   // (the slab's shape, zeros: a restart's mode-4 tensor)
 
   // fold dtnew into Mesh::NewTimeStep (no sub-cycling, or no other module sets dt)
   bool sets_mesh_dt{};
@@ -611,7 +617,10 @@ class RadiationVet {
   void ScHeadCut();
   void RayFaceSums();
   const SolveArgs *cln_gdx = nullptr;   // SolveArgs in device memory (slot 3)
-  void ClosureFill();
+  // built: right after a ray build (TraceRays), where the solver's work vectors cln_w.o
+  // are dead (the mem_arena lays them over the intensities a build rewrites): the fill's
+  // scratch then lies in cln_w.o when that is its own allocation, else a per-call View
+  void ClosureFill(const bool built = false);
   void FaceCoefficients(const bool fop = false);
   void FluxCeiling();
   void AdvectiveCoefficients();
