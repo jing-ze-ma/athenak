@@ -41,6 +41,13 @@ struct ScJlx {
   DvceArray2D<Real> cm;      // (rows lv ni + i: x1 level lv's shell i, ScLocMuTable's)
   int ni = 0, nl = 1;
   DvceArray1D<int> xf;       // (vgd_x1f: the block's level in bits 3..)
+  // the map's image over several rings (a long chord: the shell's dr/r large, the ray
+  // near its tangent): ring r's share sent below goes to rings r+1, r+2, r+3 (and beyond,
+  // folded into r+3) by the exact map's shares hk(row, r, k-1), each read over its own
+  // psi cells (oq, wq), not all of it to ring r+1
+  static constexpr int kK = 3, kX = 8;
+  DvceArray3D<Real> hk, wq;
+  DvceArray3D<int> oq;
 
   // a reader's Cartesian direction at band cell (m, k, j)
   KOKKOS_INLINE_FUNCTION
@@ -120,10 +127,32 @@ struct ScJlx {
     const Real Cm = Cmu(d, i, m, trn);
     const Real cmu = trn ? 0.0 : ((Cm >= 0.0) ? Cm : ds*rec.amu(rg(d))*ir);
     Real ib = 0.0;
+    // (the image's further rings: hk's share beyond r+1, 0 where the image stays in r+1;
+    // then the r+1 read alone, as before, bit for bit)
+    const int rw = (mr && !trn && i >= 0 && Cm > 0.0) ?
+                   ((nl > 1) ? (xf(m) >> 3)*ni : 0) + i : -1;
+    const int rr0 = rg(d);
+    const Real h2 = (rw >= 0) ? hk(rw,rr0,1) + hk(rw,rr0,2) : 0.0;
     for (int e = 0; !trn && e < 4; ++e) {
       const int q = rec.oi(d,e);
       if (q < 0) {break;}
       ib += rec.ow(d,e)*fq(q);
+    }
+    if (h2 > 0.0) {
+      Real hs = hk(rw,rr0,0), ia = hs*ib;
+      for (int k = 1; k < kK; ++k) {
+        const Real hq = hk(rw,rr0,k);
+        if (!(hq > 0.0)) {continue;}
+        Real ik = 0.0;
+        for (int x = 0; x < kX; ++x) {
+          const int q = oq(d,k,x);
+          if (q < 0) {break;}
+          ik += wq(d,k,x)*fq(q);
+        }
+        ia += hq*ik;
+        hs += hq;
+      }
+      ib = ia/hs;
     }
     const int s = ScJlxRec::S(cot), u = rec.up(s,d);
     const Real ip = (u >= 0) ? fq(trn ? mi(u) : u) : 0.0;

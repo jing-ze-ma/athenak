@@ -1172,6 +1172,11 @@ class RadiationVet {
   DvceArray1D<Real> vgd_jlx_amu;
   DvceArray2D<Real> vgd_jlx_g, vgd_jlx_ow;
   DvceArray2D<int> vgd_jlx_up, vgd_jlx_oi;
+  // (the mu map's image rings r+1 .. r+3 (r+3: and beyond): their shares hk (row, ring,
+  // k), and per direction each image ring's overlapping psi cells oq, wq (d, k, x; -1
+  // unused))
+  DvceArray3D<Real> vgd_jlx_hk, vgd_jlx_wq;
+  DvceArray3D<int> vgd_jlx_oq;
   DvceArray1D<int> vgd_jlx_rg, vgd_jlx_mi;   // (d): ring, mirror (ScJlxTables)
   void ScJlxTables();
   // ray_book_local (read only when named, false; with ray_local and ray_book): the books

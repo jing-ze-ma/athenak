@@ -76,8 +76,30 @@ ScJlx ScJlxMake(RadiationVet *pr, const Real ta, const Real tb) {
       }
       Kokkos::deep_copy(pr->vgd_jlx_cm, c);
     }
+    if (pr->vgd_jlx_hk.extent_int(0) == 0) {
+      auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pr->vgd_loc_mt);
+      const int nr = h.extent_int(0), kR = h.extent_int(1);
+      pr->vgd_jlx_hk = DvceArray3D<Real>("vet_jlx_hk", nr, kR, ScJlx::kK);
+      auto c = Kokkos::create_mirror_view(pr->vgd_jlx_hk);
+      for (int i = 0; i < nr; ++i) {
+        for (int r = 0; r < kR; ++r) {
+          for (int k = 0; k < ScJlx::kK; ++k) {c(i,r,k) = 0.0;}
+          // (the image rings below r, the furthest folded into r + kK; above r (round-off
+          // only) into r + 1, as the one-ring map took every share below)
+          for (int q = 0; q < kR; ++q) {
+            if (q == r) {continue;}
+            const int k = std::min(std::max(q - r, 1), ScJlx::kK) - 1;
+            c(i,r,k) += h(i,r,q);
+          }
+        }
+      }
+      Kokkos::deep_copy(pr->vgd_jlx_hk, c);
+    }
     x.mr = true;
     x.cm = pr->vgd_jlx_cm;
+    x.hk = pr->vgd_jlx_hk;
+    x.oq = pr->vgd_jlx_oq;
+    x.wq = pr->vgd_jlx_wq;
     x.nl = std::max(pr->vgd_nb1, 1);
     x.ni = pr->vgd_jlx_cm.extent_int(0)/x.nl;   // (ScLocMuTable: nl levels of ni rows)
     x.xf = pr->vgd_x1f;
@@ -191,6 +213,40 @@ void RadiationVet::ScJlxTables() {
         }
       }
     }
+  }
+  // the image rings r+1 .. r+kK: each one's psi cells over this direction's
+  {
+    constexpr int K = ScJlx::kK, X = ScJlx::kX;
+    vgd_jlx_oq = DvceArray3D<int>("vet_jlx_oq", n, K, X);
+    vgd_jlx_wq = DvceArray3D<Real>("vet_jlx_wq", n, K, X);
+    auto oq = Kokkos::create_mirror_view(vgd_jlx_oq);
+    auto wq = Kokkos::create_mirror_view(vgd_jlx_wq);
+    for (int r = 0; r < 16; ++r) {
+      const int N = nr[r];
+      const double dp = 2.0*M_PI/N;
+      for (int q = 0; q < N; ++q) {
+        const int d = off[r] + q;
+        for (int k = 0; k < K; ++k) {
+          for (int x = 0; x < X; ++x) {oq(d,k,x) = -1; wq(d,k,x) = 0.0;}
+          const int rq = r + 1 + k;
+          if (rq > 15) {continue;}
+          const int M = nr[rq];
+          const double a0 = q*dp, a1 = (q + 1)*dp, dq = 2.0*M_PI/M;
+          int x = 0;
+          for (int p = 0; p < M; ++p) {
+            const double ov = std::min(a1, (p + 1)*dq) - std::max(a0, p*dq);
+            if (ov > 1.0e-12*dp) {
+              if (x == X) {ScFatal("ray_jiang_lean: more than 8 overlapping psi cells");}
+              oq(d,k,x) = off[rq] + p;
+              wq(d,k,x) = ov/dp;
+              ++x;
+            }
+          }
+        }
+      }
+    }
+    Kokkos::deep_copy(vgd_jlx_oq, oq);
+    Kokkos::deep_copy(vgd_jlx_wq, wq);
   }
   vgd_jlx_rg = DvceArray1D<int>("vet_jlx_rg", n);
   vgd_jlx_mi = DvceArray1D<int>("vet_jlx_mi", n);
