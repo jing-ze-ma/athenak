@@ -1194,26 +1194,24 @@
   }
  },
  "idort_shadow_gl": {
+  "_known": "RED, known (12-20): today's rays L1 0.0126 (o3f A) against the ideal bound 0.01 (owner: line-3 ray_fvc)",
+  "_bound": "IDEAL-SOLVER BOUNDS (USER 12-20), as idort_shadow (tests/vet_clean/idort_ideal.py, the beams on the code's snapped 3-D rays, path 1/mu1): the ideal's L1 0.00581-0.00583 over the 18 members, spread 1e-5 -> max 0.01.",
   "_about": "as idort_shadow, the general 8 x 32 ray set; the exact field uses the snapped beam angle (11.38 deg); 12-08 PLM-remap foot: 0.01955 -> 0.01261",
   "_ref": "Ma et al. 2025 (IDORT) sec. 4.1.4",
-  "near": {
-   "L1": [
-    0.01261,
-    0.05
-   ]
+  "max": {
+   "L1": 0.01
   }
  },
  "idort_shadow_gd": {
+  "_known": "RED, known (12-20): today's rays L1 0.0122 (o3f A) against the ideal bound 0.01 (owner: line-3 ray_fvc)",
+  "_bound": "IDEAL-SOLVER BOUNDS (USER 12-20), as idort_shadow (tests/vet_clean/idort_ideal.py, the beams on the code's snapped 3-D rays, path 1/mu1): the ideal's L1 0.00470-0.00472 over the 18 members, spread 2e-5 -> max 0.01.",
   "_about": "as idort_shadow_gl, vet_sc_set = gd (the global geodesic set of 162 rays, pole on x1); the exact field uses the snapped beam angle; 12-08 PLM-remap foot: 0.02051 -> 0.01227",
   "_ref": "Ma et al. 2025 (IDORT) sec. 4.1.4",
   "equal": {
    "nray": 162
   },
-  "near": {
-   "L1": [
-    0.01227,
-    0.05
-   ]
+  "max": {
+   "L1": 0.01
   }
  },
  "idort_cylinder": {

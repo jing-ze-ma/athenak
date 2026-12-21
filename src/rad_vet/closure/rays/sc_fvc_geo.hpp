@@ -382,16 +382,25 @@ void FvcBoxPairsEach(const Real d[3], const Real nv0[3], Emit &&emit) {
     s[q] = n[q]/d[q];
     sg[q] = (nv[q] < 0.0) ? -1.0 : 1.0;
   }
+  // (c is the same for every entry axis; the side exits' 1/(1 - s_o c/2) depend on the
+  // other exit axis o only: 1 + 3 + 3 divisions per direction, not up to 12)
+  const Real smx = fmax(s[0], fmax(s[1], s[2]));
+  if (!(smx > 0.0)) {return;}
+  const Real c = 1.0/smx;
+  Real is[3], ho[3];
+  for (int q = 0; q < 3; ++q) {
+    is[q] = (s[q] > 0.0) ? 1.0/s[q] : 0.0;
+    ho[q] = 1.0/(1.0 - 0.5*s[q]*c);
+  }
   for (int g = 0; g < 3; ++g) {
     if (!(s[g] > 0.0)) {continue;}
     const int q1 = (g + 1) % 3, q2 = (g + 2) % 3;
     const Real ag = n[g]*d[q1]*d[q2];
-    const Real c = 1.0/fmax(s[g], fmax(s[q1], s[q2]));
     for (int f = 0; f < 3; ++f) {
       Real fr, l, w[3];   // area fraction, chord, mean normalised entry positions
       w[g] = 0.0;
       if (f == g) {
-        const Real ig = 1.0/s[g];
+        const Real ig = is[g];
         fr = fmax(1.0 - s[q1]*ig, 0.0)*fmax(1.0 - s[q2]*ig, 0.0);
         if (!(fr > 0.0)) {continue;}
         l = ig;
@@ -402,10 +411,10 @@ void FvcBoxPairsEach(const Real d[3], const Real nv0[3], Emit &&emit) {
         const Real sf = s[f], so = s[o], sfc = sf*c, soc = so*c;
         fr = sfc*(1.0 - 0.5*soc);
         if (!(fr > 0.0)) {continue;}
-        const Real ifr = 1.0/fr;
-        l = sfc*c*(0.5 - soc*(1.0/3.0))*ifr;
+        // (sfc cancels: l = c (1/2 - soc/3)/(1 - soc/2), w_o = (1 - soc^2/3)/(2 (1 - soc/2)))
+        l = c*(0.5 - soc*(1.0/3.0))*ho[o];
         w[f] = sf*l;
-        w[o] = 0.5*sfc*(1.0 - soc*soc*(1.0/3.0))*ifr;
+        w[o] = 0.5*(1.0 - soc*soc*(1.0/3.0))*ho[o];
       }
       Real xi[3], xe[3];
       for (int q = 0; q < 3; ++q) {
@@ -552,8 +561,13 @@ int FvcCellPairs(const FvcCell &cl, const Real nl[3], FvcPair p[9]) {
     }
   });
   const Real L = cl.vol*iA;
-  for (int q = 0; q < np; ++q) {
-    if (p[q].l < 0.0) {p[q].l = (af[p[q].f] > 0.0) ? 0.5*lf[p[q].f]/af[p[q].f] : L;}
+  bool fil = false;
+  for (int q = 0; q < np; ++q) {fil = fil || (p[q].l < 0.0);}
+  if (fil) {   // (filler lengths: one division per exit face, not per pair)
+    for (int f = 0; f < 6; ++f) {lf[f] = (af[f] > 0.0) ? 0.5*lf[f]/af[f] : L;}
+    for (int q = 0; q < np; ++q) {
+      if (p[q].l < 0.0) {p[q].l = lf[p[q].f];}
+    }
   }
   // balance: rows (entry g), then columns (exit f); the last sweep leaves columns exact
   Real sm[6];
@@ -561,7 +575,10 @@ int FvcCellPairs(const FvcCell &cl, const Real nl[3], FvcPair p[9]) {
     for (int side = 0; side < 2; ++side) {
       for (int f = 0; f < 6; ++f) {sm[f] = 0.0;}
       for (int q = 0; q < np; ++q) {sm[side ? p[q].f : p[q].g] += p[q].a;}
-      for (int f = 0; f < 6; ++f) {sm[f] = (sm[f] > 0.0) ? tg[f]/sm[f] : 0.0;}
+      for (int f = 0; f < 6; ++f) {   // (this side's faces only: no idle divisions)
+        const bool on = side ? (pf[f] > 0.0) : (pf[f] < 0.0);
+        sm[f] = (on && sm[f] > 0.0) ? tg[f]/sm[f] : 0.0;
+      }
       for (int q = 0; q < np; ++q) {p[q].a *= sm[side ? p[q].f : p[q].g];}
     }
   }

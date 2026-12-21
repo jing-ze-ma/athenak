@@ -101,22 +101,79 @@ R FvcPieceLin(const R i_in, const R chi, const R s_out, const R sl, const R q,
   }
   // (xsl: the memory linear along the piece too, dX^n/dtau_chi = xsl about its mean xn:
   // X^n(exit) = xn + xsl chi l/2; Sigma's slope in t then (chi^2 sl + q chi xsl)/k^2)
-  // (one division and one exponential per piece: 1/k = l/T; below T = 1 om = -expm1(-T),
-  // above e^-T and om = 1 - e^-T, whose rounding is 1e-16 of om >= 0.63)
-  const R it = 1.0/t, ik = l*it;
-  const R beta = (chi*sl + q*xsl)*chi*(ik*ik);
+  // (one division and one exponential per piece: 1/k = l/T from 1/T, below T = 1e-3
+  // 1/k itself (T -> 0: l/T and (1/k)^2 overflow, 1e-300 x inf = NaN; 1/T is not
+  // needed there, the series takes 1 - om/T); below T = 1 om = -expm1(-T), above e^-T
+  // and om = 1 - e^-T, whose rounding is 1e-16 of om >= 0.63.  chi/k <= 1 first)
+  const bool tsm = t < 1.0e-3;
+  const R rd = 1.0/(tsm ? k : t);
+  const R it = rd, ik = tsm ? rd : l*rd;
+  const R ck = chi*ik;
+  const R beta = (chi*sl + q*xsl)*ck*ik;
   const R so = (chi*s_out + q*(xn + 0.5*xsl*chi*l))*ik;
   const R u = i_in - (so - beta*t) + beta;
   if (t < 1.0) {
     const R om = -expm1(-t);
-    const R w = (t < 1.0e-3) ? t*(0.5 - t*(1.0/6.0 - t*(1.0/24.0 - t/120.0)))
-                             : 1.0 - om*it;
+    const R w = tsm ? t*(0.5 - t*(1.0/6.0 - t*(1.0/24.0 - t/120.0)))
+                    : 1.0 - om*it;
     iout = i_in + beta*t - u*om;
     ibar = i_in + 0.5*beta*t - u*w;
   } else {
     const R e = exp(-t);
     iout = so - beta + u*e;
     ibar = (so - 0.5*beta*t) - beta + u*((1.0 - e)*it);
+  }
+  return t;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn FvcPieceLinMem
+//! \brief FvcPieceLin split by the memory, which enters linearly: (ioa, iba) the piece
+//! with no memory (xn = xsl = 0); (ioc, ibc) the part per unit constant memory (i_in =
+//! s_out = sl = 0, xn = 1); (ios, ibs) the part per unit memory slope (xsl = 1, about its
+//! mean). One exponential: iout = ioa + xn ioc + xsl ios, ibar likewise, = FvcPieceLin's
+//! numbers to round-off. sbar as FvcPieceLin's. Returns T
+template <typename R>
+KOKKOS_INLINE_FUNCTION
+R FvcPieceLinMem(const R i_in, const R chi, const R s_out, const R sl, const R q,
+                 const R l, R &ioa, R &iba, R &ioc, R &ibc, R &ios, R &ibs, R &sbar) {
+  const R k = chi + q;
+  const R t = k*l;
+  sbar = s_out - 0.5*sl*chi*l;
+  ioc = 0.0; ibc = 0.0; ios = 0.0; ibs = 0.0;
+  if (!(t > 0.0)) {
+    ioa = i_in;
+    iba = i_in;
+    return t;
+  }
+  // (one division: 1/k below T = 1e-3, where 1/T is not used (the series), else 1/T;
+  // chi/k <= 1 formed first: no l^2/T^2 overflow at T -> 0)
+  const bool tsm = t < 1.0e-3;
+  const R rd = 1.0/(tsm ? k : t);
+  const R it = rd, ik = tsm ? rd : l*rd, ck = chi*ik;
+  // (I_in, Sigma_out, beta) of the three parts; each from its nearer end as FvcPieceLin
+  const R ba = chi*sl*ck*ik, sa = s_out*ck;
+  const R bs = q*ck*ik, ss = 0.5*q*l*ck, sc = q*ik;
+  if (t < 1.0) {
+    const R om = -expm1(-t);
+    const R w = tsm ? t*(0.5 - t*(1.0/6.0 - t*(1.0/24.0 - t/120.0)))
+                    : 1.0 - om*it;
+    const R ua = i_in - (sa - ba*t) + ba, us = -(ss - bs*t) + bs;
+    ioa = i_in + ba*t - ua*om;
+    iba = i_in + 0.5*ba*t - ua*w;
+    ioc = sc*om;
+    ibc = sc*w;
+    ios = bs*t - us*om;
+    ibs = 0.5*bs*t - us*w;
+  } else {
+    const R e = exp(-t), oe = (1.0 - e)*it;
+    const R ua = i_in - (sa - ba*t) + ba, us = -(ss - bs*t) + bs;
+    ioa = sa - ba + ua*e;
+    iba = (sa - 0.5*ba*t) - ba + ua*oe;
+    ioc = sc*(1.0 - e);
+    ibc = sc*(1.0 - oe);
+    ios = ss - bs + us*e;
+    ibs = (ss - 0.5*bs*t) - bs + us*oe;
   }
   return t;
 }

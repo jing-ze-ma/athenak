@@ -63,6 +63,9 @@
   ScTdK tdk_ = ScTd();
   if (fvc_dbg & 32) {tdk_.q = 0.0;}   // (diagnostic: no memory)
   const bool xns0 = (fvc_dbg & 64) != 0;   // (diagnostic: memory X^n = S)
+  // a build of I^n's own moments (q < 0: every piece returns X^n): exact in one pass from
+  // the upwind cells' X^n, and it leaves the planes (the walk's lagged solve) untouched
+  const bool memo = tdk_.q < 0.0;
   const bool dbgp = (fvc_dbg & 128) != 0;   // (diagnostic: print runaway pieces)
   // inner x1 face: emission (VetBcEmit) or the diffusion intensity; outer: the bath
   const bool emi = VetBcEmit();
@@ -192,7 +195,31 @@
             }
             return (g >= 0.0) ? g : exp(cs_(mm,1,kk,jj,i1))*gs1;
           };
-          v = geo.SeamIn(m, fb, jb1, kb1, d, fre, xne);
+          // (I^n's own moments: the neighbour's X^n through the seam row, planes untouched)
+          v = memo ? geo.SeamIn(m, fb, jb1, kb1, d, xne, xne)
+                   : geo.SeamIn(m, fb, jb1, kb1, d, fre, xne);
+        } else if (!phys && memo) {
+          // (I^n's own moments: the upwind cell's exit value is its X^n_d, as inside the
+          // tile; the planes keep the walk's solve)
+          const int it = (a == 0) ? ((sg[0] > 0) ? 0 : tt[0] - 1) : cb;
+          const int jt = (a == 0) ? cb : ((a == 1) ? ((sg[1] > 0) ? 0 : tt[1] - 1) : cc);
+          const int kt = (a == 2) ? ((sg[2] > 0) ? 0 : tt[2] - 1) : cc;
+          int iu[3] = {Tc[0]*tt[0] + it, Tc[1]*tt[1] + jt, Tc[2]*tt[2] + kt};
+          const int nxa[3] = {nx1, nx2, nx3};
+          iu[a] -= sg[a];
+          if (iu[a] < 0) {iu[a] += nxa[a];}
+          if (iu[a] >= nxa[a]) {iu[a] -= nxa[a];}
+          const int ms = tdk_.s(mu);
+          const Real g = (ms >= 0) ? tdk_.a(ms, is + iu[0] - tdk_.b, iu[1], iu[2], d) : -1.0;
+          if (g >= 0.0) {
+            v = g;
+          } else {   // (no stored I^n: S, as the cell's own memory)
+            Real ncr[3];
+            geo.CartAt(mu, wb + iu[2], wb + iu[1], nr[0], dir_(d,1), dir_(d,2), ncr);
+            const Real gu = ScGam(bv_, dop_, mu, wb + iu[2] + bko, wb + iu[1] + bjo,
+                                  is + iu[0], ncr[0], ncr[1], ncr[2]);
+            v = exp(cs_(mu,1,wb + iu[2],wb + iu[1],is + iu[0]))/SQR(SQR(gu));
+          }
         } else if (!phys) {
           v = fr_(fidx(pin, mu, Tu[0] + nt1*(Tu[1] + nt2*Tu[2]), d, a, col));
         } else if (a == 0) {
@@ -297,6 +324,16 @@
           }
           typename G::Cell gc_;
           geo.CellInit(m, i, ib, jb, kb, gc_);
+          // (per cell, not per lane: S's slope per unit length, 1/chi, the gas's beta
+          // and 1/sqrt(1 - beta^2) (ScGam's), so a lane divides once, by its Gamma)
+          Real dsh[3];
+          for (int a = 0; a < 3; ++a) {dsh[a] = dsl[a]/geo.Hw(gc_, a);}
+          const Real ichc = (chcc > 0.0) ? 1.0/chcc : 0.0;
+          Real bvc[3] = {0.0, 0.0, 0.0}, isb = 1.0;
+          if (dop_) {
+            for (int c = 0; c < 3; ++c) {bvc[c] = bv_(m,c,km,jm,i);}
+            isb = 1.0/sqrt(1.0 - (bvc[0]*bvc[0] + bvc[1]*bvc[1] + bvc[2]*bvc[2]));
+          }
           const bool hie[3] = {ib == nx1 - 1, act2 && jb == wb + nx2 - 1,
                                act3 && kb == wb + nx3 - 1};
           int coln[3];
@@ -327,19 +364,22 @@
             const int d = od_(d0 + dl);
             const Real nv[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
             const Real wd = dir_(d,3);
-            Real ncr[3];
-            geo.Cart(gc_, nv, ncr);
-            const Real gc = ScGam(bv_, dop_, m, km, jm, i, ncr[0], ncr[1], ncr[2]);
-            const Real gs = 1.0/SQR(SQR(gc));
+            Real gc = 1.0, ig = 1.0;   // (ScGam, its beta per cell; 1/Gamma)
+            if (dop_) {
+              Real ncr[3];
+              geo.Cart(gc_, nv, ncr);
+              gc = (1.0 - (ncr[0]*bvc[0] + ncr[1]*bvc[1] + ncr[2]*bvc[2]))*isb;
+              ig = 1.0/gc;
+            }
+            const Real gs = SQR(SQR(ig));
             const Real chi = chcc*gc;
             const Real s0 = s0cc*gs;
             Real gS[3];
-            for (int a = 0; a < 3; ++a) {gS[a] = dsl[a]*gs/geo.Hw(gc_, a);}
+            for (int a = 0; a < 3; ++a) {gS[a] = dsh[a]*gs;}
             const Real nr[3] = {nv[0], act2 ? nv[1] : 0.0, act3 ? nv[2] : 0.0};
             Real nva[3];
             FvcCleanDir(nr, nva);   // (the shared rule: as the pairs and the octant)
-            const Real sl = (chi > 0.0) ? (gS[0]*nva[0] + gS[1]*nva[1] + gS[2]*nva[2])/chi
-                                        : 0.0;
+            const Real sl = (gS[0]*nva[0] + gS[1]*nva[1] + gS[2]*nva[2])*(ichc*ig);
             // the memory (ScTdK: q, the stored X^n, else S)
             Real q = tdk_.q, xn = s0;
             if (q != 0.0) {
@@ -419,22 +459,35 @@
                 const Real f = (raw > 0.0) ? i0[a]/raw : 0.0;
                 for (int b = 0; b < 3; ++b) {slp[a][b] *= f;}
               }
+              // (positivity: the face's linear profile >= 0 at its corners, |x_b| <= 1/2;
+              // the lagged upper neighbour and the tile-edge step are estimates, so MC
+              // alone does not bound it. The entry centroids tile the face: its mean,
+              // the booked value, is unchanged)
+              {
+                const Real tot = 0.5*(fabs(slp[a][0]) + fabs(slp[a][1]) + fabs(slp[a][2]));
+                if (tot > i0[a]) {
+                  const Real f = (i0[a] > 0.0) ? i0[a]/tot : 0.0;
+                  for (int b = 0; b < 3; ++b) {slp[a][b] *= f;}
+                }
+              }
             }
             // the pairs
             Real ofs[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, oa[6] = {0.0, 0.0, 0.0, 0.0,
                                                                   0.0, 0.0};
-            Real ibs = 0.0, sbv = 0.0, vt = 0.0, xbv = 0.0;
-            // the memory's in-cell profile follows S's (pairs anchored as S) about the
-            // pairs' own volume mean of sbar, so its cell mean is X^n exactly (the E rows'
-            // memory sum_d w_d X^n_d is the rays' own; = the centre value for linear S)
-            Real sbm = s0, sv = 0.0, vv = 0.0;
-            geo.Pairs(gc_, m, ib, d, nva, q > 0.0, [&](const int, const int, const Real,
-                                               const Real vp, const Real lp,
-                                               const Real *, const Real *xe) {
-              const Real so = s0 + gS[0]*xe[0] + gS[1]*xe[1] + gS[2]*xe[2];
-              sv += vp*fvcd::sbr0(so, sl, chi, lp);
-              vv += vp;
-            }, [&]() {if (vv > 0.0) {sbm = sv/vv;}},
+            Real ofm[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+            Real ibs = 0.0, ibm = 0.0, phs = 0.0, sbv = 0.0, vt = 0.0;
+            // the memory's in-cell profile is the light's own: pair p's memory is
+            // r phi_p (+ sl along the piece about its mean), phi_p = the pair's
+            // self-consistent steady mean (Ibar with memory phi_p is phi_p), r = X^n V /
+            // sum V_p phi_p, so the memory's cell mean is X^n exactly (the E rows' memory
+            // sum_d w_d X^n_d is the rays' own), it is >= 0, and in steady light (X^n = the
+            // cell mean) the memory term vanishes piece by piece: the steady state is the
+            // steady transport whatever dt (a uniform X^n relaxed each pair toward the
+            // cell mean, optical depth q l ~ 2 at c dt ~ dx: the 3-D shade's smearing)
+            geo.Pairs(gc_, m, ib, d, nva, false, [&](const int, const int, const Real,
+                                               const Real, const Real,
+                                               const Real *, const Real *) {},
+                      [&]() {},
                                           [&](const int g, const int f, const Real ap,
                                                const Real vp, const Real lp,
                                                const Real *xi, const Real *xe) {
@@ -449,38 +502,54 @@
                 iin = ilg[g];
               }
               const Real sout = s0 + gS[0]*xe[0] + gS[1]*xe[1] + gS[2]*xe[2];
-              Real io, ibr, sbr;
+              Real ioa, iba, ioc, ibc, ios, ibs1, sbr;
               if (q < 0.0) {
-                io = xn; ibr = xn; sbr = sout;
+                ioa = xn; iba = xn; ioc = 0.0; ibc = 0.0; ios = 0.0; ibs1 = 0.0;
+                sbr = sout;
               } else {
-                // (the memory as S: the cell's X^n plus S's linear field about the pairs'
-                // mean sbm, so the pair's own memory mean is xn + (its sbar - sbm) and the
-                // volume mean is xn; exact for a linear field, piece by piece)
-                const Real xp = xn + (fvcd::sbr0(sout, sl, chi, lp) - sbm);
-                xbv += vp*xp;
-                FvcPieceLin(iin, chi, sout, sl, q, xp, lp, io, ibr, sbr, sl);
-                if (dbgp && !(fabs(io) < 1.0e3)) {
-                  printf("FVCPIECE i %d j %d k %d d %d g %d f %d iin %.6e chi %.6e sout %.6e "
-                         "sl %.6e q %.3e xn %.6e l %.6e io %.6e ibar %.6e s0 %.6e\n", i, jb, kb,
-                         d, g, f, iin, chi, sout, sl, q, xn, lp, io, ibr, s0);
-                }
+                FvcPieceLinMem(iin, chi, sout, sl, q, lp, ioa, iba, ioc, ibc, ios, ibs1,
+                               sbr);
               }
-              ofs[f] += ap*io;
+              // (phi_p: Ibar_p = iba + phi ibc + sl ibs1 = phi; 1 - ibc >= e^-T > 0)
+              const Real php = (iba + sl*ibs1)/(1.0 - ibc);
+              // (the memory's slope along the piece stays sl, not scaled by r: bounded
+              // where the light is far below X^n, and its mean is 0)
+              ofs[f] += ap*(ioa + sl*ios);
+              ofm[f] += ap*php*ioc;
               oa[f] += ap;
-              ibs += vp*ibr;
+              ibs += vp*(iba + sl*ibs1);
+              ibm += vp*php*ibc;
+              phs += vp*php;
               sbv += vp*sbr;
               vt += vp;
+              if (dbgp && !(fabs(ioa) < 1.0e3)) {
+                printf("FVCPIECE i %d j %d k %d d %d g %d f %d iin %.6e chi %.6e sout %.6e "
+                       "sl %.6e q %.3e xn %.6e l %.6e io %.6e ibar %.6e s0 %.6e\n", i, jb, kb,
+                       d, g, f, iin, chi, sout, sl, q, xn, lp, ioa, iba, s0);
+              }
             });
-            const Real ibar = (vt > 0.0) ? ibs/vt : i0[0];
+            // r: X^n over the pairs' steady mean (none: no memory, then booked by fvc_xn)
+            const Real rm = (q > 0.0 && phs > 0.0) ? xn*vt/phs : 0.0;
+            for (int F = 0; F < 6; ++F) {ofs[F] += rm*ofm[F];}
+            ibs += rm*ibm;
+            const Real xbv = (q > 0.0) ? rm*phs : xn*vt;
+            const Real ivt = (vt > 0.0) ? 1.0/vt : 0.0;
+            const Real ibar = (vt > 0.0) ? ibs*ivt : i0[0];
             vi_(m,d,kb,jb,i) = ibar;
-            ac.v[12] += wd*chi*((vt > 0.0) ? sbv/vt - s0 : 0.0);
-            ac.v[13] += wd*((vt > 0.0) ? xbv/vt - xn : 0.0);
-            // a face's value: an entry the value read, an exit the pairs' area mean
-            auto fval = [&](const int F) -> Real {
+            ac.v[12] += wd*chi*((vt > 0.0) ? sbv*ivt - s0 : 0.0);
+            ac.v[13] += wd*((vt > 0.0) ? xbv*ivt - xn : 0.0);
+            // a face's value: an entry the value read, an exit the pairs' area mean (once
+            // per face: an exit face is both passed on and booked)
+            Real fvv[6];
+            for (int F = 0; F < 6; ++F) {
               const int a = F/2;
-              if (cls[F] == 1) {return (F == gin[a]) ? i0[a] : ilg[F];}
-              return (oa[F] > 0.0) ? ofs[F]/oa[F] : i0[a];
-            };
+              if (cls[F] == 1) {
+                fvv[F] = (F == gin[a]) ? i0[a] : ilg[F];
+              } else {
+                fvv[F] = (cls[F] == -1 && oa[F] > 0.0) ? ofs[F]/oa[F] : i0[a];
+              }
+            }
+            auto fval = [&](const int F) -> Real {return fvv[F];};
             // exits to the ring; the low faces' booking (and a block's high faces)
             for (int a = 0; a < 3; ++a) {
               if (!act[a]) {continue;}
@@ -533,15 +602,11 @@
               xn_(m,km-ks,jm-js,i-is) += acc.v[13];
             });
           };
-          if (hie[0] || hie[1] || hie[2]) {
-            fvcd::FvcAccT<26> acc;
-            Kokkos::parallel_reduce(Kokkos::ThreadVectorRange(tm, nd), lane, acc);
-            book(acc);
-          } else {
-            fvcd::FvcAccT<14> acc;
-            Kokkos::parallel_reduce(Kokkos::ThreadVectorRange(tm, nd), lane, acc);
-            book(acc);
-          }
+          // (one reduction type for every cell: a 14-slot variant for cells without a
+          // high block face made the warp diverge (cells of a warp differ), o3g +14 %)
+          fvcd::FvcAccT<26> acc;
+          Kokkos::parallel_reduce(Kokkos::ThreadVectorRange(tm, nd), lane, acc);
+          book(acc);
         });
         tm.team_barrier();
       }
@@ -553,7 +618,7 @@
         const Real nr[3] = {dir_(d,0), act2 ? dir_(d,1) : 0.0, act3 ? dir_(d,2) : 0.0};
         Real nc[3];
         FvcCleanDir(nr, nc);
-        if (!act[a] || (!G::kAll && nc[a] == 0.0)) {return;}
+        if (memo || !act[a] || (!G::kAll && nc[a] == 0.0)) {return;}
         const int tb = (a == 0) ? tt[1] : tt[0];
         const int tc = (a == 2) ? tt[1] : tt[2];
         if (col/tb >= tc) {return;}
