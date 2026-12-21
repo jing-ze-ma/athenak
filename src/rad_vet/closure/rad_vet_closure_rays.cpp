@@ -308,6 +308,13 @@ void RadiationVet::ClosureFromSc() {
   auto iw_ = iw;
   auto cs = cln_s;
   auto valid = cln_v;
+  // (cubed sphere: the rays' net over the halves' sum per family, HrShapes)
+  const bool hn = pmy_pack->pmesh->use_cubed_sphere;
+  if (hn) {
+    RV_REALLOC(cln_hnet, pmy_pack->nmb_thispack, 3, cs.extent_int(2), cs.extent_int(3),
+               cs.extent_int(4));
+  }
+  auto hnet_ = cln_hnet;
   Real ray_min = cln_raymin;
   const int kb = KpSlot(pmy_pack->pmesh->use_cubed_sphere);
   const bool kp = cs.extent_int(1) > kb + 8;   // k+
@@ -434,22 +441,23 @@ void RadiationVet::ClosureFromSc() {
       // (a moving gas: the direction's own S Gamma^-4)
       q[CLN_C1] += dir_(d,3)*fabs(iv - s0*ScGam4(bv_, dop_, m, k, j, i, nx, ny, nz));
     }
-    // (cubed sphere: each cell's half ranges about its own family vector hold the
+    // (cubed sphere: each cell's half ranges about its own family vector, scaled to the
     // isotropic half moment 1/4: the set is not symmetric about a family vector (a cell's
-    // isotropic half range 0.2488 .. 0.2544, varying cell to cell), so two cells' halves
-    // across a face did not cancel for an isotropic field (geo_exact_cs uniform_w).  The
-    // correction moves the set's own isotropic residue only, H+- += -+ I_m (1/4 - u),
-    // u = sum_+ w nu (= -sum_- w nu), I_m = (H+ - H-)/(2 u) the halves' mean light:
-    // H+ + H-, the rays' net flux (a moving gas's Doppler anisotropy, thin_share_moving),
-    // is kept exactly; scaling both halves by 1/(4 u) scaled it too (cs df 3.1e-4 ->
-    // 1.4e-3).  Port of 0a0aa9938's arithmetic, cs scope kept)
+    // isotropic half range u = 0.2488 .. 0.2544, varying cell to cell), so two cells'
+    // halves across a face did not cancel for an isotropic field (geo_exact_cs uniform_w).
+    // The scale 1/(4 u) scales the halves' sum too; the rays' net flux H+ + H- itself (a
+    // moving gas's Doppler anisotropy, thin_share_moving: the rows' thin-share target) is
+    // the halves' sum times 4 u, kept in cln_hnet (HrShapes).  The halves' additive form
+    // H+- += -+ I_m (1/4 - u), which kept the sum in the halves, gave FaceBracket's depth
+    // blend of the face sum with the cells' centre sums a steady state that moved with dt
+    // (geo_steady_cs 2.6e-3 at a cube-corner column))
     for (int b = 0; b < 3; ++b) {
       // (lateral families only: the r family's half ranges meet the rays' own x1 boundary
       // fluxes, which hold the set's own half moment)
-      const Real dh = (x.cub && b > 0 && hs[b] > 0.0) ?
-                      0.5*(hp[b] - hm[b])/hs[b]*(0.25 - hs[b]) : 0.0;
-      q[CLN_HP+b] = hp[b] + dh;
-      q[CLN_HM+b] = hm[b] - dh;
+      const bool sc = (x.cub && b > 0 && hs[b] > 0.0);
+      q[CLN_HP+b] = sc ? 0.25*hp[b]/hs[b] : hp[b];
+      q[CLN_HM+b] = sc ? 0.25*hm[b]/hs[b] : hm[b];
+      if (hn) hnet_(m,b,k,j,i) = sc ? 4.0*hs[b] : 1.0;
     }
     if (bok && x.sph) {
       // the books' J (CLN_JR) and one-sided face fluxes; the tensor, the cell's half
@@ -528,11 +536,17 @@ void RadiationVet::HrShapes() {
     auto cs = cln_s;
     if (cub) {
       const SolveArgs *px = DevArgs(MakeArgs(), 5);
+      auto hn_ = cln_hnet;
+      const bool hv = cln_hnet.extent_int(0) >= nmb;   // (before any closure: 1)
       par_for("cln_hr_gdcs", DevExeSpace(), 0, nmb - 1, id.ks, id.ke, id.js, id.je,
               id.is, id.ie,
       KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
         Real s[3], h[3], q[3][3];
-        for (int c = 0; c < 3; ++c) s[c] = cs(m,CLN_HP+c,k,j,i) + cs(m,CLN_HM+c,k,j,i);
+        // (the rays' net, not the halves' scaled sum: ClosureFromSc's 4 u per family)
+        for (int c = 0; c < 3; ++c) {
+          s[c] = (cs(m,CLN_HP+c,k,j,i) + cs(m,CLN_HM+c,k,j,i))*
+                 (hv ? hn_(m,c,k,j,i) : 1.0);
+        }
         RayFlux(*px, m, k, j, i, s, h);
         CsFrame(*px, m, k, j, i, q);
         for (int c = 0; c < 3; ++c) {
