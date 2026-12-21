@@ -304,8 +304,10 @@ void RadiationVet::ScFvcSetup() {
     fvc_ncol = 2;
   }
   // buffers
-  const int64_t npl = static_cast<int64_t>(nmb)*fvc_ntile*n*3*tf;
-  RV_REALLOC(fvc_fr, npl);   // (one buffer: the two colours)
+  // (one buffer: per tile the three axes' exit planes at their own sizes, RayReal)
+  const int64_t npl = static_cast<int64_t>(nmb)*fvc_ntile*n*
+      (fvc_t[1]*fvc_t[2] + fvc_t[0]*fvc_t[2] + fvc_t[0]*fvc_t[1]);
+  RV_REALLOC(fvc_fr, npl);
   RV_REALLOC(fvc_dsb, nmb, indcs.nx3, indcs.nx2, indcs.nx1);
   RV_REALLOC(fvc_xn, nmb, indcs.nx3, indcs.nx2, indcs.nx1);
   if (fvc_geo == 0) {
@@ -355,10 +357,7 @@ void RadiationVet::ScFvcTables() {
   Kokkos::deep_copy(fvc_od, od_h);
   Kokkos::deep_copy(fvc_oo, oo_h);
   Kokkos::deep_copy(fvc_odi, odi_h);
-  if (mx != fvc_maxo || !fvc_rg.is_allocated()) {
-    fvc_maxo = mx;
-    RV_REALLOC(fvc_rg, static_cast<int64_t>(nmb)*fvc_ntile*mx*3*fvc_tf*3);
-  }
+  fvc_maxo = mx;   // (the ring: per-team scratch in the pass)
   if (fvc_geo != 0) {return;}   // (sp: pairs on the fly)
   auto dir_ = vgd_dir;
   auto pr_ = fvc_pr;
@@ -457,11 +456,11 @@ void RadiationVet::ScFvcSeed() {
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n, wb = vgd_w, is = indcs.is;
   const int t1 = fvc_t[0], t2 = fvc_t[1], t3 = fvc_t[2];
   const int nt1 = fvc_nt[0], nt2 = fvc_nt[1], ntile = fvc_ntile, tf = fvc_tf;
-  const int64_t npl = static_cast<int64_t>(nmb)*ntile*n*3*tf;
+  const int ptot = t2*t3 + t1*t3 + t1*t2;
+  const int po[3] = {0, t2*t3, t2*t3 + t1*t3};
   auto fr_ = fvc_fr;
   auto cs_ = vgd_cs;
   auto dir_ = vgd_dir;
-  const int par = fvc_par;
   const bool act2 = indcs.nx2 > 1, act3 = indcs.nx3 > 1;
   par_for("vet_fvc_seed", DevExeSpace(), 0, nmb - 1, 0, ntile - 1, 0, n - 1, 0, 3*tf - 1,
   KOKKOS_LAMBDA(const int m, const int T, const int d, const int ac) {
@@ -478,7 +477,7 @@ void RadiationVet::ScFvcSeed() {
     } else {it = cb; jt = cc; kt = (nc[2] < 0.0) ? 0 : t3 - 1;}
     if (it >= t1 || jt >= t2 || kt >= t3) {return;}
     const int i = is + T1*t1 + it, j = wb + T2*t2 + jt, k = wb + T3*t3 + kt;
-    fr_(par*npl + (((static_cast<int64_t>(m)*ntile + T)*3 + a)*tf + col)*n + d) =
+    fr_(((static_cast<int64_t>(m)*ntile + T)*ptot + po[a] + col)*n + d) =
         exp(cs_(m,1,k,j,i));
   });
 }

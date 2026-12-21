@@ -1220,7 +1220,7 @@ class RadiationVet {
   int fvc_wv = 1, fvc_cyc0 = -1, fvc_ng[3] = {1, 1, 1};
   bool fvc_wave = false;
   DvceArray2D<int> fvc_gt;            // (m, a): the block's first global tile
-  DvceArray1D<Real> fvc_fr, fvc_rg;   // lagged tile exit planes (2 buffers); rings
+  Kokkos::View<RayReal*, DevMemSpace> fvc_fr;   // tile exit planes (ring: team scratch)
   DvceArray4D<Real> fvc_pr;           // (m, i, d, pairs): FvcBoxPairs
   DvceArray3D<int> fvc_pn;            // (m, i, d): number of pairs
   DvceArray1D<int> fvc_od, fvc_oo;    // directions by octant, octant starts

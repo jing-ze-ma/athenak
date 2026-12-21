@@ -36,10 +36,12 @@
   const int t1 = fvc_t[0], t2 = fvc_t[1], t3 = fvc_t[2];
   const int nt1 = fvc_nt[0], nt2 = fvc_nt[1], nt3 = fvc_nt[2];
   const int ntile = fvc_ntile, tf = fvc_tf, maxo = fvc_maxo, nlev = fvc_nlev;
-  const int64_t npl = static_cast<int64_t>(nmb)*ntile*n*3*tf;
+  // the exit planes: per tile the three axes' planes at their own sizes (t2 t3, t1 t3,
+  // t1 t2 columns), stored as the rays are (RayReal)
+  const Kokkos::Array<int, 3> po_ = {0, t2*t3, t2*t3 + t1*t3};
+  const int ptot = t2*t3 + t1*t3 + t1*t2;
   const int pin = 0, pout = 0;   // (one plane buffer: the tiles run in two colours)
   auto fr_ = fvc_fr;
-  auto rg_ = fvc_rg;
   auto od_ = fvc_od;
   auto odi_ = fvc_odi;
   auto oo_ = fvc_oo;
@@ -104,7 +106,14 @@
 #else
   const int vl = 1;
 #endif
-  auto pol = Kokkos::TeamPolicy<>(DevExeSpace(), nlg, Kokkos::AUTO, vl);
+  // the ring (3 positions per direction, axis, column): per-team level-1 scratch, so only
+  // the resident teams hold one (was a global array per tile, nmb*ntile rings)
+  using RgView = Kokkos::View<Real*, DevExeSpace::scratch_memory_space,
+                              Kokkos::MemoryTraits<Kokkos::Unmanaged>>;
+  const int nrg = 3*tf*3*maxo;
+  const size_t rgb = RgView::shmem_size(nrg);
+  auto pol = Kokkos::TeamPolicy<>(DevExeSpace(), nlg, Kokkos::AUTO, vl)
+                 .set_scratch_size(1, Kokkos::PerTeam(rgb));
   // the tile colours (fvc_tcl; cart / sp: two, the parity of the global tile index; cs:
   // more, its corner tiles touch in threes): a tile's face neighbours rest while it
   // runs, so it reads their exit planes and edge cells without a race (a colour reads
@@ -128,13 +137,14 @@
     const int m = lg/ntile, T = lg % ntile;
     const int Tc[3] = {T % nt1, (T/nt1) % nt2, T/(nt1*nt2)};
     if (wcol > 1 && tcl_(lg) != clr) {return;}
+    RgView rg_(tm.team_scratch(1), nrg);
     const int ntc[3] = {nt1, nt2, nt3};
     auto ridx = [&](const int dl, const int a, const int col, const int pos) -> int64_t {
-      return (((static_cast<int64_t>(lg)*3 + a)*tf + col)*3 + (pos % 3))*maxo + dl;
+      return ((static_cast<int64_t>(a)*tf + col)*3 + (pos % 3))*maxo + dl;
     };
     auto fidx = [&](const int par, const int mm, const int TT, const int d, const int a,
                     const int col) -> int64_t {
-      return par*npl + (((static_cast<int64_t>(mm)*ntile + TT)*3 + a)*tf + col)*n + d;
+      return ((static_cast<int64_t>(mm)*ntile + TT)*ptot + po_[a] + col)*n + d + 0*par;
     };
     // column of axis a from tile-local (unmirrored) coordinates
     auto colof = [&](const int a, const int it, const int jt, const int kt) -> int {
