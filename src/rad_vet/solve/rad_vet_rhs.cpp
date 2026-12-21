@@ -97,6 +97,13 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat, const bool fac
   // explicit energy source esrc: h esrc joins the old E (the slope of E carries it)
   const bool eso = esrc_on;
   auto es = esrc;
+  // ray_fvc: the rays' emission beyond the cell's own S, sum_d w_d chi_d (sbar_d - S_c,d)
+  // (the pieces' linear S; fvc_dsb, latest pass), joins B explicitly as h c fvc_dsb, with
+  // gas feedback through sb (the gas eint pays it, CLW_EP, as the Doppler exchange);
+  // kP a T^4 stays implicit.  With the memory sum_d w_d X^n_d (OldVector) and the booked
+  // face sums a converged row gives E = J of the rays (the rest is sigma (J - J_old))
+  const bool fvo = vgd_fvc && fvc_dsb.extent_int(0) > 0;
+  auto dsb = fvc_dsb;
   const bool bud = cln_bon;
   // SteadyStart's equilibrium relax (icr_fmeas): h -> infinity
   const bool eqr = icr_fmeas && x.vzero && x.feedback;
@@ -168,6 +175,9 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat, const bool fac
     const Real hcke = x.h*x.c*op(m,VET_OP_E,k,j,i);
     Real rr = 0.0, work = 0.0, gm = 1.0, sb = 0.0, dop = 0.0, ek = 0.0, gres = 0.0;
     Real eg = 0.0, wq = 0.0, hf = 0.0, xch = 0.0;
+    // ray_fvc: h c sum_d w_d chi_d (sbar_d - S_c,d), the rays' emission beyond kP a T^4's
+    // (not in SteadyStart's equilibrium relax eqr, h -> infinity, whose B has no sb)
+    const Real hfv = (fvo && !eqr) ? x.h*x.c*dsb(m,k-ks,j-js,i-is) : 0.0;
     bool gr = false, xok = false;
     if (x.feedback) {
       Real b2 = 0.0, ba = 0.0, by = 0.0, fs[3];
@@ -192,6 +202,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat, const bool fac
       dop = 0.5*b2 + ba;
       const Real bp = ba*x.w(m,CLW_EK,k,j,i);
       sb = hcke*(dop*x.w(m,CLW_EK,k,j,i) + 2.0*(by - bp));
+      sb += hfv;   // (ray_fvc: the gas pays the rays' extra emission, CLW_EP: energy exact)
       x.w(m,CLW_JV+1,k,j,i) = hcke*dop;   // d sb/dE (NewtonUpdate)
       gr = pdv || sb != -x.w(m,CLW_EP,k,j,i);   // T took the last pass's sb, EI
     }
@@ -294,7 +305,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat, const bool fac
     // EI - e(T) - sb + (1 - r) hcke E, avoiding the cancellation of two ~ hcke E terms
     // (round-off at h -> infinity exceeds E in opaque cells)
     const Real sdv = (fsf || !faces) ? 0.0 : SourceDivergence(x, m, k, j, i);
-    const Real hes = eso ? x.h*es(m,k,j,i) : 0.0;
+    const Real hes = (eso ? x.h*es(m,k,j,i) : 0.0) + (x.feedback ? 0.0 : hfv);
     x.w(m,CLW_B,k,j,i) = eqr ?
         x.w(m,CLW_EO,k,j,i) + x.w(m,CLW_EI,k,j,i) + hf - eg - work
         + x.w(m,CLW_RY,k,j,i)*hcke*fmax(x.w(m,CLW_EK,k,j,i), 0.0) - sdv + hes :
@@ -338,7 +349,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat, const bool fac
     // face flux scale: the old vector's, at least what the cell's E can stream through
     // it in h, c theta E, theta = 1/(1 + h c chi); a physical boundary face takes the
     // cell's streaming alone
-    Real fl = eso ? fabs(es(m,k,j,i)) : 0.0;
+    Real fl = (eso ? fabs(es(m,k,j,i)) : 0.0) + (x.feedback ? 0.0 : fabs(hfv)/x.h);
     const Real eo = fabs(x.w(m,CLW_EO,k,j,i));
     const Real cs = x.c*eo/(1.0 + x.h*x.c*op(m,VET_OP_T,k,j,i));
     for (int n = 0; n < x.nf; ++n) {
@@ -562,6 +573,36 @@ void RadiationVet::OldVector() {
   // has no stage start
   auto un_ = u1;
   const Real eth = t2_ffct_emin;
+  // ray_fvc: the n-level E of the E rows' memory is the rays' own, sum_d w_d X^n_d (the
+  // pieces' memory, ScTdK, stored at the last accept): with it and the booked face sums
+  // and sbar (RightHandSide) a converged E row gives E = J of the rays exactly.  Stage 1
+  // and backward Euler only (stage 2 starts from the stage-1 solution, made from it);
+  // only where every direction holds its X^n in the swept set (else E^n)
+  const ScTdK tdk_ = ScTd();
+  const bool fvm = vgd_fvc && tdk_.q > 0.0 && t2_solve != VET_T2S_STAGE2;
+  auto dir_ = vgd_dir;
+  const int ndir = vgd_n;
+  Real nm[1] = {0.0};
+  if (fvm) {
+    Kokkos::parallel_reduce("cln_fvc_mem", SolveRp256(DevExeSpace(), 0, (nmb1 + 1)*
+        (ke - ks + 1)*(je - js + 1)*(ie - is + 1)),
+    KOKKOS_LAMBDA(const int idx, Real &nn) {
+      const int ni = ie - is + 1, nji = (je - js + 1)*ni, nkji = (ke - ks + 1)*nji;
+      const int m = idx/nkji, k = ks + (idx - m*nkji)/nji;
+      const int j = js + (idx - m*nkji - (k - ks)*nji)/ni, i = is + idx%ni;
+      const int ms = tdk_.s(m);
+      w(m,CLW_EO,k,j,i) = 0.0;   // (no memory: E^n)
+      if (ms < 0) {nn += 1.0; return;}
+      Real s = 0.0;
+      for (int d = 0; d < ndir; ++d) {
+        const Real g = tdk_.a(ms, i - tdk_.b, j - js, k - ks, d);
+        if (!(g >= 0.0)) {nn += 1.0; return;}   // (not swept at the last accept)
+        s += dir_(d,3)*g;
+      }
+      // (CLW_EO is set below from u0 + inc: the shift rides in u0's place)
+      w(m,CLW_EO,k,j,i) = s - u0_(m,VET_E,k,j,i);
+    }, Kokkos::Sum<Real>(nm[0]));
+  }
   Real nn[5] = {0.0, 0.0, 0.0, 0.0, 0.0};
   const int ni = ie - is + 1, nji = (je - js + 1)*ni, nkji = (ke - ks + 1)*nji;
   Kokkos::parallel_reduce("cln_old", SolveRp256(DevExeSpace(), 0, (nmb1 + 1)*nkji),
@@ -570,6 +611,7 @@ void RadiationVet::OldVector() {
     const int j = js + (idx - m*nkji - (k - ks)*nji)/ni, i = is + idx%ni;
     Real t = 0.0;
     Real eo = u0_(m,VET_E,k,j,i) + (stage ? inc(m,VET_T2_E,k,j,i) : 0.0);
+    if (fvm) eo += w(m,CLW_EO,k,j,i);   // ray_fvc: sum_d w_d X^n_d - E^n (cln_fvc_mem)
     if (fluid) {
       if (feedback && stage) {
         for (int n = 0; n < 3; ++n) uh(m,IM1+n,k,j,i) += inc(m,VET_T2_M1+n,k,j,i);
@@ -620,6 +662,13 @@ void RadiationVet::OldVector() {
     }
   }
   SumOverRanks(nn, 5);   // (counts: one reduction)
+  if (fvm) {
+    SumOverRanks(nm, 1);
+    if (global_variable::my_rank == 0 && cln_verbose > 0 && nm[0] > 0.0) {
+      std::printf("CLEAN FVCMEM cycle %d t2s %d: %.0f cells without the rays' X^n (E rows "
+                  "keep E^n there)\n", pmy_pack->pmesh->ncycle, t2_solve, nm[0]);
+    }
+  }
   t2_spos_n += nn[3];
   t2_spos_un += nn[4];
   if (global_variable::my_rank == 0 && cln_verbose > 0 && nn[4] > 0.0) {

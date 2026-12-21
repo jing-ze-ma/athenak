@@ -247,6 +247,10 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     // 4 the donors' E_old blend
     if (pin->DoesParameterExist("rad_vet","ray_face_own_mask")) {
       cln_rfmask = pin->GetInteger("rad_vet","ray_face_own_mask");
+    } else if (vgd_fvc) {
+      // ray_fvc: 3 = the booked face sum, face_in off; no donors' E_old blend (bit 4): J is
+      // the cell mean, which E tracks, so the blend would only move E off J
+      cln_rfmask = 3;
     }
     // ray_jiang_lean_walk_sel (read only when named, false): with ray_jiang_lean_walk, the
     // plain shells' readers walk only where their own cell's chi or S differs from a foot

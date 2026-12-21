@@ -448,6 +448,9 @@ template <typename SA>
 KOKKOS_INLINE_FUNCTION
 Real RayFaceDepth(const SA &x, const int dir, const int m, const int k,
                   const int j, const int i, const Real fr) {
+  // ray_fvc: the face's booked sum, computed once by its upwind cell (exact chords, both
+  // sides of a block / panel seam read the same number): no blend, no area ratio
+  if (x.ffv) return fr;
   const int il = i - (dir == 0), jl = j - (dir == 1), kl = k - (dir == 2);
   const Real jrl = x.cs(m,CLN_JR,kl,jl,il), jrr = x.cs(m,CLN_JR,k,j,i);
   Real wl, wr, tg[4];
@@ -499,7 +502,7 @@ Real BracketFace(const SA &x, const int dir, const int m, const int k,
                  const int j, const int i) {
   const int kl = k - (dir == 2), jl = j - (dir == 1);
   Real fy = RayFace(x, dir, m, k, j, i);
-  if (x.cub && dir > 0) {
+  if (x.cub && dir > 0 && !x.ffv) {   // (ray_fvc: the booked lateral sum itself)
     const Real hp = x.fc[dir](m,CLF_HP,k,j,i), hm = x.fc[dir](m,CLF_HM,k,j,i);
     const Real rl = x.cs(m,CLN_JR,kl,jl,i), rr = x.cs(m,CLN_JR,k,j,i);
     fy = hp*rl + hm*rr;
