@@ -284,17 +284,25 @@
   // in-plane components (on g: (g/2 + 1) % 3, (g/2 + 2) % 3), xe[3] physical), lane
   // fastest; the same values, bits and order as the geometry's PairsEach in the lane.
   // The teams are persistent (nsl slots, each walking tiles lg, lg + nsl, ...: the tiles
-  // of a launch are independent, so the order changes no bits): nsl = the device's
-  // resident teams at this kernel's 255 registers (two 128-thread teams per 2048-thread
-  // SM), so the cache is nsl slots, not one per tile; in the arena's build scratch where
-  // it fits, else its own allocation (fvc_pcown)
+  // of a launch are independent, so the order changes no bits): teams of at most
+  // kFvcTeam threads, at least kFvcMinB resident per SM (launch bounds: the register
+  // cap 65536 / (kFvcTeam kFvcMinB)), nsl = kFvcMinB per SM (2048 threads), so the cache
+  // is nsl slots, not one per tile; in the arena's build scratch where it fits, else its
+  // own allocation (fvc_pcown)
   constexpr bool kPc = G::kPcK < 3;
   constexpr int kPcF = 8, kPcQ = 9;
   const int pcc = (G::kPcK == 1) ? t1 : ((G::kPcK == 2) ? t1*t2 : 0);
   const int64_t pcs = static_cast<int64_t>(maxo)*(1 + kPcQ*kPcF);   // (per column)
   const int64_t pcw = pcc*pcs;
+#ifndef FVC_MINB
+  constexpr int kFvcMinB = 2;   // (255 registers: 2 teams of 128 threads per SM)
+#else
+  constexpr int kFvcMinB = FVC_MINB;   // (timing builds only)
+#endif
+  constexpr int kFvcTeam = 128;
+  using FvcPol = Kokkos::TeamPolicy<Kokkos::LaunchBounds<kFvcTeam, kFvcMinB>>;
 #if defined(KOKKOS_ENABLE_CUDA) || defined(KOKKOS_ENABLE_HIP)
-  const int nsl = std::min(nlg, std::max(1, DevExeSpace().concurrency()/1024));
+  const int nsl = std::min(nlg, std::max(1, kFvcMinB*DevExeSpace().concurrency()/2048));
 #else
   const int nsl = std::min(nlg, std::max(1, DevExeSpace().concurrency()));
 #endif
@@ -309,7 +317,7 @@
       pc_ = fvc_pcown;
     }
   }
-  auto pol = Kokkos::TeamPolicy<>(DevExeSpace(), nsl, Kokkos::AUTO, vl)
+  auto pol = FvcPol(DevExeSpace(), nsl, Kokkos::AUTO, vl)
                  .set_scratch_size(1, Kokkos::PerTeam(rgb));
   // the tile colours (fvc_tcl; cart / sp: two, the parity of the global tile index; cs:
   // more, its corner tiles touch in threes): a tile's face neighbours rest while it
@@ -335,7 +343,7 @@
   for (int wl = 0; wl < nwl; ++wl) {
   for (int clr = 0; clr < wcol; ++clr) {
   Kokkos::parallel_for("vet_fvc_pass", pol,
-  KOKKOS_LAMBDA(const Kokkos::TeamPolicy<>::member_type &tm) {
+  KOKKOS_LAMBDA(const FvcPol::member_type &tm) {
     const int64_t pcb = static_cast<int64_t>(tm.league_rank())*pcw;   // (its cache slot)
     auto tile = [&](const int lg) {
     const int m = lg/ntile, T = lg % ntile;
