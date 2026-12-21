@@ -612,10 +612,14 @@ void RadiationVet::ClosureFill(const bool built) {
   // the same pass that wrote them), -1.2 GB at the cart walk's peak (line-3o)
   const size_t nfsc = static_cast<size_t>(cln_s.extent(0))*nfl*cln_s.extent(2)*
                       cln_s.extent(3)*cln_s.extent(4);
+  // (in the mem_arena: its build scratch above the intensities, which every build's
+  // RayFaceSums rewrites, so nothing there lives across a build; within its size only)
   const bool fwo = built && cln_w.o.data() != nullptr && !MemArenaIn(cln_w.o.data()) &&
                    cln_w.o.span() >= nfsc;
-  const DvceArray5D<Real> fsc = fwo ?
-      DvceArray5D<Real>(cln_w.o.data(), cln_s.extent_int(0), nfl, cln_s.extent_int(2),
+  Real *const fpa = fwo ? cln_w.o.data() : ((built && static_cast<int64_t>(nfsc) <= MemArenaBuildNeed()) ?
+                                MemArenaBuild(nfsc) : nullptr);
+  const DvceArray5D<Real> fsc = (fpa != nullptr) ?
+      DvceArray5D<Real>(fpa, cln_s.extent_int(0), nfl, cln_s.extent_int(2),
                         cln_s.extent_int(3), cln_s.extent_int(4)) :
       DvceArray5D<Real>(Kokkos::view_alloc("cln_fsc", Kokkos::WithoutInitializing),
                         cln_s.extent_int(0), nfl, cln_s.extent_int(2),
