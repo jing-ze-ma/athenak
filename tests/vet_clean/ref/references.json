@@ -2329,6 +2329,18 @@
   },
   "_lay": "ray_fvc (line-3L): lay_book the walk's own coarse-face energy booking against its fine sub-faces' area mean in the converging builds, before the coarse face takes that mean (the frame turn coarse cell vs children, ~dtheta^2/4); conv = L1(n)/L1(n/2) of E layered vs uniform (obs lLb: L1 .341 -> .102, conv .30)"
  },
+ "geo_layer_cart": {
+  "_about": "geo_layer_sp's run on the Cartesian slab (ray_fvc, line-3L: the same interface code): 1 against 4 ranks and a restart bitwise; MeshBlocks of half the lateral cells bitwise (same tiles); lay_book 0 on the slab (no frame turn); conv the layered answer against the uniform one",
+  "equal": {
+   "finite": true,
+   "ranks": 0.0,
+   "restart": 0.0
+  },
+  "max": {
+   "blocks_lat": 1e-08,
+   "conv": 0.8
+  }
+ },
  "geo_exactlay_sp": {
   "_float": "float rays: uniform light to one rounding of the stored rays, 2^-32 of E: measured 4.85e-11; double 3e-15 keeps 1e-12",
   "max_float": {
