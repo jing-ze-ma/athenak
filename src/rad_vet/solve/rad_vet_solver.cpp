@@ -182,7 +182,7 @@ void RadiationVet::FluxCeiling() {
   CsLateralStress(CLW_EK);
   const SolveArgs *px = DevArgs(MakeArgs(), 0);
   const Real hc = dt_sub*c_light;
-  // (CapCode: in the sdirk2 stages a capped face whose memory is not realisable,
+  // (FaceStream: in the sdirk2 stages a capped face whose memory is not realisable,
   // |F_v| > c E^k of its donor (stage 2's extrapolation 2.414 Y1 - 1.414 U^n, or E
   // draining within the step), streams c E_donor implicitly upwind (FaceStream): the
   // theta cap c E/|G| followed that memory (geo_steady_cs: a -0.8 per step mode at a cube
@@ -207,9 +207,9 @@ void RadiationVet::FluxCeiling() {
       const Real e = (g > 0.0) ? el : er;
       const Real t0 = fc(m,CLF_TH,k,j,i);
       if (e > 0.0 && t0*fabs(g) > e) {
-        // (CapCode: r = theta_cap/theta, the donor's side, the stream switch)
+        // (FaceStream's code: -theta_cap, or streaming -2 (donor L) / -3 (donor R))
         const bool st = stage && fabs(fv) > ((fv > 0.0) ? el : er);
-        fc(m,CLF_TH,k,j,i) = -(e/(t0*fabs(g)) + ((g > 0.0) ? 0.0 : 2.0) + (st ? 0.0 : 4.0));
+        fc(m,CLF_TH,k,j,i) = st ? ((g > 0.0) ? -2.0 : -3.0) : -e/fabs(g);
       }
     });
   }

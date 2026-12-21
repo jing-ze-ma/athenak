@@ -260,42 +260,20 @@ FaceMet FaceMetric(const SA &x, const int dir, const int m, const int k,
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn CapCode
-//! \brief a face whose telegraph branch is at its bound c E (FluxCeiling) holds
-//! CLF_TH = -(r + 2 side + 4 ns): r = theta_cap/theta (in [0, 1)), side 0 the donor L,
-//! 1 R, ns 1 where the face does not stream (FaceStream 0: theta_cap alone)
-
-KOKKOS_INLINE_FUNCTION
-void CapCode(const Real th, Real &r, bool &rs, bool &ns) {
-  Real v = -th;
-  ns = (v >= 4.0);
-  if (ns) v -= 4.0;
-  rs = (v >= 2.0);
-  if (rs) v -= 2.0;
-  r = v;
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn Real FaceStream
-//! \brief a face at its bound c E carries the share 1 - r of it as streaming, implicitly
-//! upwind, (1 - r) c E_donor, and r of it as its telegraph branch with theta r theta_cap
-//! (FaceTheta): at the iterate r c E + (1 - r) c E = c E; at the switch (r = 1) the
-//! branch's own coefficients, continuous in the iterate; deep at the bound (r -> 0) the
-//! streaming limit, whose coefficient does not follow the extrapolated F^n of sdirk2's
-//! stage 2 (the theta cap alone cut it: geo_steady_cs dE 2.6e-6).  Returns +(1 - r) c
-//! (from L), -(1 - r) c (from R), else 0
+//! \brief a face at its bound c E (FluxCeiling) holds CLF_TH = -theta_cap (in (0, 1)),
+//! or, where it streams (sdirk2's stages, memory not realisable: |F_v| > c E^k of the
+//! donor), -2 (donor L) or -3 (donor R): it carries c E_donor implicitly upwind, a
+//! coefficient that does not follow the extrapolated F^n of stage 2 (the theta cap did:
+//! geo_steady_cs, a -0.8 per step mode at a cube vertex), FaceTheta 0.  Returns +c (from
+//! L), -c (from R), else 0
 
 template <typename SA>
 KOKKOS_INLINE_FUNCTION
 Real FaceStream(const SA &x, const int dir, const int m, const int k, const int j,
                 const int i) {
   const Real th = x.fc[dir](m,CLF_TH,k,j,i);
-  if (th >= 0.0) return 0.0;
-  Real r;
-  bool rs, ns;
-  CapCode(th, r, rs, ns);
-  if (ns) return 0.0;
-  return rs ? -x.c : x.c;   // (hard: the whole c E streams, FaceTheta 0)
+  return (th > -1.5) ? 0.0 : ((th < -2.5) ? -x.c : x.c);
 }
 
 //----------------------------------------------------------------------------------------
@@ -316,15 +294,10 @@ Real FaceTheta(const SA &x, const int dir, const int m, const int k, const int j
                const int i, const bool gas = false) {
   const Real th = x.fc[dir](m,CLF_TH,k,j,i);
   if (th >= 0.0) return th;
+  if (!gas) return (th > -1.5) ? -th : 0.0;   // (theta_cap; streaming: FaceStream)
   Real wl, wr, tg[4], hw[2];
   HcTauW(x, dir, m, k, j, i, wl, wr, tg, hw);
-  const Real t0 = 1.0/(1.0 + x.h*x.c*(tg[0] + tg[1])/(hw[0] + hw[1]));
-  if (gas) return t0;
-  // (at c E: theta_cap = r t0, of it the share r, FaceStream the rest)
-  Real r;
-  bool rs, ns;
-  CapCode(th, r, rs, ns);
-  return ns ? r*t0 : 0.0;
+  return 1.0/(1.0 + x.h*x.c*(tg[0] + tg[1])/(hw[0] + hw[1]));
 }
 
 //----------------------------------------------------------------------------------------
