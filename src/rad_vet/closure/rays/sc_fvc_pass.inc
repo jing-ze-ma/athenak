@@ -405,22 +405,35 @@
                 const Real f = (raw > 0.0) ? i0[a]/raw : 0.0;
                 for (int b = 0; b < 3; ++b) {slp[a][b] *= f;}
               }
+              // (positivity: the face's linear profile >= 0 at its corners, |x_b| <= 1/2;
+              // the lagged upper neighbour and the tile-edge step are estimates, so MC
+              // alone does not bound it. The entry centroids tile the face: its mean,
+              // the booked value, is unchanged)
+              {
+                const Real tot = 0.5*(fabs(slp[a][0]) + fabs(slp[a][1]) + fabs(slp[a][2]));
+                if (tot > i0[a]) {
+                  const Real f = (i0[a] > 0.0) ? i0[a]/tot : 0.0;
+                  for (int b = 0; b < 3; ++b) {slp[a][b] *= f;}
+                }
+              }
             }
             // the pairs
             Real ofs[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, oa[6] = {0.0, 0.0, 0.0, 0.0,
                                                                   0.0, 0.0};
-            Real ibs = 0.0, sbv = 0.0, vt = 0.0, xbv = 0.0;
-            // the memory's in-cell profile follows S's (pairs anchored as S) about the
-            // pairs' own volume mean of sbar, so its cell mean is X^n exactly (the E rows'
-            // memory sum_d w_d X^n_d is the rays' own; = the centre value for linear S)
-            Real sbm = s0, sv = 0.0, vv = 0.0;
-            geo.Pairs(gc_, m, ib, d, nva, q > 0.0, [&](const int, const int, const Real,
-                                               const Real vp, const Real lp,
-                                               const Real *, const Real *xe) {
-              const Real so = s0 + gS[0]*xe[0] + gS[1]*xe[1] + gS[2]*xe[2];
-              sv += vp*fvcd::sbr0(so, sl, chi, lp);
-              vv += vp;
-            }, [&]() {if (vv > 0.0) {sbm = sv/vv;}},
+            Real ofm[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+            Real ibs = 0.0, ibm = 0.0, phs = 0.0, sbv = 0.0, vt = 0.0;
+            // the memory's in-cell profile is the light's own: pair p's memory is
+            // r phi_p (+ r sl along the piece about its mean), phi_p = the pair's
+            // self-consistent steady mean (Ibar with memory phi_p is phi_p), r = X^n V /
+            // sum V_p phi_p, so the memory's cell mean is X^n exactly (the E rows' memory
+            // sum_d w_d X^n_d is the rays' own), it is >= 0, and in steady light (X^n = the
+            // cell mean) the memory term vanishes piece by piece: the steady state is the
+            // steady transport whatever dt (a uniform X^n relaxed each pair toward the
+            // cell mean, optical depth q l ~ 2 at c dt ~ dx: the 3-D shade's smearing)
+            geo.Pairs(gc_, m, ib, d, nva, false, [&](const int, const int, const Real,
+                                               const Real, const Real,
+                                               const Real *, const Real *) {},
+                      [&]() {},
                                           [&](const int g, const int f, const Real ap,
                                                const Real vp, const Real lp,
                                                const Real *xi, const Real *xe) {
@@ -435,28 +448,35 @@
                 iin = ilg[g];
               }
               const Real sout = s0 + gS[0]*xe[0] + gS[1]*xe[1] + gS[2]*xe[2];
-              Real io, ibr, sbr;
+              Real ioa, iba, ioc, ibc, ios, ibs1, sbr;
               if (q < 0.0) {
-                io = xn; ibr = xn; sbr = sout;
+                ioa = xn; iba = xn; ioc = 0.0; ibc = 0.0; ios = 0.0; ibs1 = 0.0;
+                sbr = sout;
               } else {
-                // (the memory as S: the cell's X^n plus S's linear field about the pairs'
-                // mean sbm, so the pair's own memory mean is xn + (its sbar - sbm) and the
-                // volume mean is xn; exact for a linear field, piece by piece)
-                const Real xp = xn + (fvcd::sbr0(sout, sl, chi, lp) - sbm);
-                xbv += vp*xp;
-                FvcPieceLin(iin, chi, sout, sl, q, xp, lp, io, ibr, sbr, sl);
-                if (dbgp && !(fabs(io) < 1.0e3)) {
-                  printf("FVCPIECE i %d j %d k %d d %d g %d f %d iin %.6e chi %.6e sout %.6e "
-                         "sl %.6e q %.3e xn %.6e l %.6e io %.6e ibar %.6e s0 %.6e\n", i, jb, kb,
-                         d, g, f, iin, chi, sout, sl, q, xn, lp, io, ibr, s0);
-                }
+                FvcPieceLinMem(iin, chi, sout, sl, q, lp, ioa, iba, ioc, ibc, ios, ibs1,
+                               sbr);
               }
-              ofs[f] += ap*io;
+              // (phi_p: Ibar_p = iba + phi ibc + sl ibs1 = phi; 1 - ibc >= e^-T > 0)
+              const Real php = (iba + sl*ibs1)/(1.0 - ibc);
+              ofs[f] += ap*ioa;
+              ofm[f] += ap*(php*ioc + sl*ios);
               oa[f] += ap;
-              ibs += vp*ibr;
+              ibs += vp*iba;
+              ibm += vp*(php - iba);
+              phs += vp*php;
               sbv += vp*sbr;
               vt += vp;
+              if (dbgp && !(fabs(ioa) < 1.0e3)) {
+                printf("FVCPIECE i %d j %d k %d d %d g %d f %d iin %.6e chi %.6e sout %.6e "
+                       "sl %.6e q %.3e xn %.6e l %.6e io %.6e ibar %.6e s0 %.6e\n", i, jb, kb,
+                       d, g, f, iin, chi, sout, sl, q, xn, lp, ioa, iba, s0);
+              }
             });
+            // r: X^n over the pairs' steady mean (none: no memory, then booked by fvc_xn)
+            const Real rm = (q > 0.0 && phs > 0.0) ? xn*vt/phs : 0.0;
+            for (int F = 0; F < 6; ++F) {ofs[F] += rm*ofm[F];}
+            ibs += rm*ibm;
+            const Real xbv = (q > 0.0) ? rm*phs : xn*vt;
             const Real ivt = (vt > 0.0) ? 1.0/vt : 0.0;
             const Real ibar = (vt > 0.0) ? ibs*ivt : i0[0];
             vi_(m,d,kb,jb,i) = ibar;

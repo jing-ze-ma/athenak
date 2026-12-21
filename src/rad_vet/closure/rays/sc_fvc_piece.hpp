@@ -127,6 +127,54 @@ R FvcPieceLin(const R i_in, const R chi, const R s_out, const R sl, const R q,
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn FvcPieceLinMem
+//! \brief FvcPieceLin split by the memory, which enters linearly: (ioa, iba) the piece
+//! with no memory (xn = xsl = 0); (ioc, ibc) the part per unit constant memory (i_in =
+//! s_out = sl = 0, xn = 1); (ios, ibs) the part per unit memory slope (xsl = 1, about its
+//! mean). One exponential: iout = ioa + xn ioc + xsl ios, ibar likewise, = FvcPieceLin's
+//! numbers to round-off. sbar as FvcPieceLin's. Returns T
+template <typename R>
+KOKKOS_INLINE_FUNCTION
+R FvcPieceLinMem(const R i_in, const R chi, const R s_out, const R sl, const R q,
+                 const R l, R &ioa, R &iba, R &ioc, R &ibc, R &ios, R &ibs, R &sbar) {
+  const R k = chi + q;
+  const R t = k*l;
+  sbar = s_out - 0.5*sl*chi*l;
+  ioc = 0.0; ibc = 0.0; ios = 0.0; ibs = 0.0;
+  if (!(t > 0.0)) {
+    ioa = i_in;
+    iba = i_in;
+    return t;
+  }
+  const R it = 1.0/t, ik = l*it;
+  // (I_in, Sigma_out, beta) of the three parts; each from its nearer end as FvcPieceLin
+  const R ba = chi*sl*chi*(ik*ik), sa = chi*s_out*ik;
+  const R bs = q*chi*(ik*ik), ss = 0.5*q*chi*l*ik, sc = q*ik;
+  if (t < 1.0) {
+    const R om = -expm1(-t);
+    const R w = (t < 1.0e-3) ? t*(0.5 - t*(1.0/6.0 - t*(1.0/24.0 - t/120.0)))
+                             : 1.0 - om*it;
+    const R ua = i_in - (sa - ba*t) + ba, us = -(ss - bs*t) + bs;
+    ioa = i_in + ba*t - ua*om;
+    iba = i_in + 0.5*ba*t - ua*w;
+    ioc = sc*om;
+    ibc = sc*w;
+    ios = bs*t - us*om;
+    ibs = 0.5*bs*t - us*w;
+  } else {
+    const R e = exp(-t), oe = (1.0 - e)*it;
+    const R ua = i_in - (sa - ba*t) + ba, us = -(ss - bs*t) + bs;
+    ioa = sa - ba + ua*e;
+    iba = (sa - 0.5*ba*t) - ba + ua*oe;
+    ioc = sc*(1.0 - e);
+    ibc = sc*(1.0 - oe);
+    ios = ss - bs + us*e;
+    ibs = (ss - 0.5*bs*t) - bs + us*oe;
+  }
+  return t;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn FvcPieceResidual
 //! \brief the piece's balance A (I_out - I_in) - [chi V (S - Ibar) + q V (X^n - Ibar)]
 //! per unit tube area (V/A = l), for checks and the ray_fvc diagnostics (linear S: s the
