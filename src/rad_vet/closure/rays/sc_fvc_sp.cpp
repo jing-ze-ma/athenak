@@ -163,11 +163,6 @@ struct FvcGeoSp {
   Real MuP(const Cell &c, const int F, const Real *, const Real mc[3]) const {
     return (c.ia[F] > 0.0) ? mc[F/2] : 0.0;
   }
-  // the momentum slots' normal component (here still Mu; the sp hook follows)
-  KOKKOS_INLINE_FUNCTION
-  Real MuP(const Cell &c, const int F, const Real nv[3], const Real *) const {
-    return Mu(c, F, nv);
-  }
   // the direction's components in face F's frame (e_r, e_theta, e_phi at the face
   // centre): r faces the cell's own; theta faces turned by -+dtheta/2 about e_phi; phi
   // faces by -+dphi/2 about z
