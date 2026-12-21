@@ -364,6 +364,14 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
                     pin->GetBoolean("rad_vet","ray_jiang_lean_turn"))) {
       vgd_jlx_mu |= 16;
     }
+    // ray_jiang_lean_turn_own (TEST, read only when named, false; with _turn): the turned
+    // share of a ring cut by mu_t from the reader cell's own mirror (its inward branch at
+    // this radius) instead of the mirror at the foot, whose shell that line never reaches
+    // (bit 16384 of vgd_jlx_mu; ScJlx::G)
+    if (vgd_jlx && pin->DoesParameterExist("rad_vet","ray_jiang_lean_turn_own") &&
+        pin->GetBoolean("rad_vet","ray_jiang_lean_turn_own")) {
+      vgd_jlx_mu |= 16384;
+    }
     // (bit 4096: the lean ray by default, not named; ScInit may turn it off)
     if (jlx_def) {vgd_jlx_mu |= 4096;}
     if (vgd_jlx) {

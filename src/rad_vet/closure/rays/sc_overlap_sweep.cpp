@@ -291,6 +291,7 @@ struct ScOvSolve {
         const Real ipb = (us >= 0) ?
             st.Interp([&](const int kk, const int jj) -> Real {return fqc(kk, jj, us);}) : 0.0;
         auto fqn = [&](const int q) -> Real {
+          if (q >= ScJlx::kOwn) {return rd(m, q - ScJlx::kOwn, k, j, i);}
           if (!trn && q == d) {return ib;}
           if (q == us) {return ipb;}
           return aq ? vi.d(bj + q + static_cast<int64_t>(vi.n)*(kn + static_cast<int64_t>(c3j)*jn))

@@ -366,6 +366,7 @@
                   return fqat(k2, j2, us);
                 }) : 0.0;
                 auto fqq = [&](const int q) -> Real {
+                  if (q >= ScJlx::kOwn) {return vix(m,q - ScJlx::kOwn,k,j,i);}
                   if (!jtr && q == d) {return id;}
                   if (q == us) {return ip;}
                   return fqat(kn, jn, q);
