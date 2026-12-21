@@ -13,7 +13,8 @@
 //!  - Hw: physical widths (S gradient), Cart / CartAt: the Doppler direction (E^T l);
 //!  - Cls: entry (+1) / exit (-1) / none (0) per face (cart: the octant's signs; sp: the
 //!    exact face projections, so a grazing direction can enter by both theta faces);
-//!  - Mu: a face's booking normal component (flux per unit area along +axis);
+//!  - Mu: a face's booking normal component (flux per unit coordinate area along +axis);
+//!    Mom: the direction's components in the face's frame (the momentum slots +1..3);
 //!  - Pairs: the (entry, exit) sub-tubes (cart: the per-x1 table; sp: FvcCellPairs, once),
 //!    walked twice: e1 (if first) for the pairs' sbar mean, mid, e2 the pieces;
 //!  - Remap / Comp: the face-frame composite rows (sp lateral faces, sc_fvc_remap.hpp).
@@ -50,8 +51,9 @@
   auto bv_ = vray_bf;
   const bool dop_ = cln_feedback && vray_bf.extent_int(0) > 0;
   const int bko = ks - wb, bjo = js - wb;
-  auto x1f_ = vgd_sx1f;
-  auto x1v_ = vgd_sx1v;
+  // (x1 faces / centres: the slab's own, sp the Coordinates')
+  auto x1f_ = (fvc_geo == 0) ? vgd_sx1f : pmy_pack->pcoord->xx1f;
+  auto x1v_ = (fvc_geo == 0) ? vgd_sx1v : pmy_pack->pcoord->x1v;
   ScTdK tdk_ = ScTd();
   if (fvc_dbg & 32) {tdk_.q = 0.0;}   // (diagnostic: no memory)
   const bool xns0 = (fvc_dbg & 64) != 0;   // (diagnostic: memory X^n = S)
@@ -435,19 +437,23 @@
                     (cls[gou[a]] == -1 || !G::kAll) ? fval(gou[a]) : 0.0;
               }
               if (cls[2*a] != 0) {
+                Real mc[3];
+                geo.Mom(gc_, 2*a, nv, mc);
                 const Real w = wd*geo.Mu(gc_, 2*a, nv)*fval(2*a);
                 ac.v[4*a] += w;
-                ac.v[4*a+1] += w*nv[0];
-                ac.v[4*a+2] += w*nv[1];
-                ac.v[4*a+3] += w*nv[2];
+                ac.v[4*a+1] += w*mc[0];
+                ac.v[4*a+2] += w*mc[1];
+                ac.v[4*a+3] += w*mc[2];
               }
               if constexpr (std::remove_reference_t<decltype(ac)>::kN > 14) {
                 if (hie[a] && cls[2*a+1] != 0) {
+                  Real mc[3];
+                  geo.Mom(gc_, 2*a+1, nv, mc);
                   const Real wh = wd*geo.Mu(gc_, 2*a+1, nv)*fval(2*a+1);
                   ac.v[14+4*a] += wh;
-                  ac.v[15+4*a] += wh*nv[0];
-                  ac.v[16+4*a] += wh*nv[1];
-                  ac.v[17+4*a] += wh*nv[2];
+                  ac.v[15+4*a] += wh*mc[0];
+                  ac.v[16+4*a] += wh*mc[1];
+                  ac.v[17+4*a] += wh*mc[2];
                 }
               }
             }
