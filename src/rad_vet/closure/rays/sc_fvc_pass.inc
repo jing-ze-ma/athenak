@@ -552,23 +552,43 @@
                                    geo.Seam(m, 2*b + 1 - sdl);
                   if (slo || shi) {continue;}
                 }
-                // (a tile edge: the neighbour tile's cells are not this pass's where
-                // it runs later, and between builds vgd_i holds the solve's scratch (the
-                // mem_arena): one-sided from the tile's own ring, the side away from the
-                // edge; a tile one cell wide along b: none. The same rule at every tile
-                // edge, so every layout (the tiles are the layout's) and a restart agree)
-                if (elo && ehi) {continue;}
+                // (a tile edge: the neighbour tile's cells of this pass are not there
+                // where it runs later, and between builds vgd_i holds the solve's scratch
+                // (the mem_arena, line-3l): the own face value moved by the step of the
+                // cell memories X^n (else S Gamma^-4, as xnb's lagged entries): data of a
+                // definite time level, the same at every tile edge, so every layout (the
+                // tiles are the layout's), rank count and a restart agree)
+                auto xstep = [&](const int sb) -> Real {   // X^n(cell + sb e_b) - X^n(cell)
+                  int mm = m, ii = i, jj = jb, kk = kb;
+                  if (b == 0) {ii += sb;} else if (b == 1) {jj += sb;} else {kk += sb;}
+                  if (ii < is) {mm = nb_(m,0); ii += nx1;}
+                  if (ii >= is + nx1) {mm = nb_(m,1); ii -= nx1;}
+                  if (jj < wb) {mm = nb_(m,2); jj += nx2;}
+                  if (jj >= wb + nx2) {mm = nb_(m,3); jj -= nx2;}
+                  if (kk < wb) {mm = nb_(m,4); kk += nx3;}
+                  if (kk >= wb + nx3) {mm = nb_(m,5); kk -= nx3;}
+                  const bool rem = mm >= nmb;   // (a remote neighbour: its record)
+                  const int64_t hc = rem ? hcl(mm - nmb, ii - is, jj - wb, kk - wb) : 0;
+                  Real g = -1.0;
+                  if (q != 0.0 && !xns0) {
+                    g = rem ? hat(mm - nmb, 1, hc, d) : tdg(mm, ii, jj - wb, kk - wb, d);
+                  }
+                  const Real xv = (g >= 0.0) ? g
+                      : exp(rem ? hat(mm - nmb, 0, hc, 0) : cs_(mm,1,kk,jj,ii))*gs;
+                  return xv - xn;
+                };
                 int ul[3] = {ut[0], ut[1], ut[2]}, uu[3] = {ut[0], ut[1], ut[2]};
                 ul[b] -= sg[b];
                 uu[b] += sg[b];
-                const Real vl = elo ? 0.0 : rg_(ridx(dl, a, colof(a, ul[0], ul[1], ul[2]), p));
+                const Real vl = elo ? raw + xstep(-sg[b])
+                    : rg_(ridx(dl, a, colof(a, ul[0], ul[1], ul[2]), p));
                 const int cu = ehi ? 0 : colof(a, uu[0], uu[1], uu[2]);
-                const Real vu = ehi ? 0.0
+                const Real vu = ehi ? raw + xstep(sg[b])
                     : ((p == 0) ? rg_(ridx(dl, a, cu, 0))
                     : rg_(ridx(dl, a, cu, p - 1)) +
                       (ustale ? 0.0 : (raw - rg_(ridx(dl, a, coln[a], p - 1)))));
                 const Real dp0 = vu - raw, dm0 = raw - vl;
-                const Real dp = ehi ? dm0 : dp0, dm = elo ? dp0 : dm0;
+                const Real dp = dp0, dm = dm0;
                 slp[a][b] = lmc ? fvcd::FvcMinmod(fvcd::FvcMinmod(2.0*dp, 2.0*dm), 0.5*(dp + dm))
                                 : fvcd::FvcMinmod(dp, dm);
               }
