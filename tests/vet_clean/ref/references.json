@@ -1627,7 +1627,7 @@
  },
  "geo_graze_cs": {
   "_known": "RED, known (12-20): rj-stage8d (s8d, CPU bse) against the code-set reference: shade 2.38, shadeJ 2.07, EJ 1.15, clump 0.000248, clumpE 0.00156, L1 0.163, L1_J 0.124; _half: shade 1.83, shadeJ 1.62, EJ 1.13, clump 0.0374, clumpE -0.0218, L1 0.161, L1_J 0.121",
-  "_about": "Scored against the exact light IN THE CODE'S DIRECTION SET (USER 12-20): long characteristics along ray_jiang_lean's 126 directions (geotests.lean_set: 16 GLL rings in mu, 1-4-6-8-10-10-12-12 a ring, the code's weights) in each cell's own frame (cell_frames: Cartesian axes; sp (e_r, e_theta, e_phi) at the cell's coordinate centre; cs (e_r, e_a, e_b) of the cell's panel), as cell means (graze_do: 216 strata a cell cart, 12^3 strata in a cube about a curved cell (~300 kept), twice per axis in the shade's cells, steps of 1/24 cell; cached in ref/graze_ref_<g>.npz by make_graze_ref.py, recomputed when the start differs). A perfect solver with the code's set scores nominal (shade, shadeJ, EJ 1; clump, clumpE 0; L1, L1_J 0); the set's own ray effects (L1 0.08-0.11 of the angle-converged light, shade 0.59-1.27 of it) are not charged. BOUND RULE (all five grids alike, never from the code's results): bound = nominal +- the perfect solver's largest deviation from its stored self under its own noise and sensitivity (make_graze_ref.py --sens: other strata, seeds 1 and 2; steps of 1/36 cell; the set in float32; the set turned by 0.1 deg about each of its three local axes), per measure and run, rounded up to 0.005 (clump, clumpE: 0.001). shadeJ and EJ take shade's bound, clumpE clump's, L1_J L1's (a perfect solver's J is its E). Deviations: {\"shade\": 0.00374, \"clump\": 0.0, \"L1\": 0.01273, \"shade_half\": 0.0025, \"clump_half\": 0.0004, \"L1_half\": 0.01216}",
+  "_about": "Scored against the exact light IN THE CODE'S DIRECTION SET (USER 12-20): long characteristics along ray_jiang_lean's 126 directions (geotests.lean_set: 16 GLL rings in mu, 1-4-6-8-10-10-12-12 a ring, the code's weights) in each cell's own frame (cell_frames: Cartesian axes; sp (e_r, e_theta, e_phi) at the cell's coordinate centre; cs (e_r, e_a, e_b) of the cell's panel), as cell means (graze_do: 216 strata a cell cart, 12^3 strata in a cube about a curved cell (~300 kept), twice per axis in the shade's cells, steps of 1/24 cell; cached in ref/graze_ref_<g>.npz by make_graze_ref.py, recomputed when the start differs). A perfect solver with the code's set scores nominal (shade, shadeJ, EJ 1; clump, clumpE 0; L1, L1_J 0); the set's own ray effects (L1 0.08-0.11 of the angle-converged light, shade 0.59-1.27 of it) are not charged. BOUND RULE (all five grids alike, never from the code's results): bound = nominal +- the perfect solver's largest deviation from its stored self under its own noise and sensitivity (make_graze_ref.py --sens: other strata, seeds 1 and 2; steps of 1/36 cell; the set in float32; the set turned by 0.1 deg about each of its three local axes), per measure and run, rounded up to 0.005 (clump, clumpE: 0.001). shadeJ and EJ take shade's bound, clumpE clump's, L1_J L1's (a perfect solver's J is its E). Deviations: {\"shade\": 0.00374, \"clump\": 0.00015, \"L1\": 0.01486, \"shade_half\": 0.00295, \"clump_half\": 0.00155, \"L1_half\": 0.01436}",
   "max": {
    "shade": 1.005,
    "shadeJ": 1.005,
@@ -1639,8 +1639,8 @@
    "shade_half": 1.005,
    "shadeJ_half": 1.005,
    "EJ_half": 1.005,
-   "clump_half": 0.001,
-   "clumpE_half": 0.001,
+   "clump_half": 0.002,
+   "clumpE_half": 0.002,
    "L1_half": 0.015,
    "L1_J_half": 0.015
   },
@@ -1653,8 +1653,8 @@
    "shade_half": 0.995,
    "shadeJ_half": 0.995,
    "EJ_half": 0.995,
-   "clump_half": -0.001,
-   "clumpE_half": -0.001
+   "clump_half": -0.002,
+   "clumpE_half": -0.002
   }
  },
  "geo_graze_spt": {
