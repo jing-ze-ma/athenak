@@ -293,6 +293,9 @@
   auto gt_ = fvc_gt;
   const int nwl = wave ? (ng_[0] + ng_[1] + ng_[2] - 2) : 1;
   const int wcol = (!wave || G::kAll || G::kSeam) ? ncol : 1;
+  // the ray cut (line-3y, ScFvcCutSet): the tile rows below fvc_cb(m) are not walked
+  const bool cut_ = fvc_cut;
+  auto cb_ = fvc_cb;
   for (int wl = 0; wl < nwl; ++wl) {
   for (int clr = 0; clr < wcol; ++clr) {
   Kokkos::parallel_for("vet_fvc_pass", pol,
@@ -301,6 +304,7 @@
     const int m = lg/ntile, T = lg % ntile;
     const int Tc[3] = {T % nt1, (T/nt1) % nt2, T/(nt1*nt2)};
     if (wcol > 1 && tcl_(lg) != clr) {return;}
+    if (cut_ && Tc[0]*t1 < cb_(m)) {return;}
     RgView rg_(tm.team_scratch(1), nrg);
     const int ntc[3] = {nt1, nt2, nt3};
     auto ridx = [&](const int dl, const int a, const int col, const int pos) -> int64_t {

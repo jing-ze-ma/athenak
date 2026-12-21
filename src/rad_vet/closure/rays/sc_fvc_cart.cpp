@@ -38,6 +38,7 @@
 #include <limits>
 #include <cstdio>
 #include <string>
+#include <type_traits>
 #include <vector>
 
 #include "athena.hpp"
@@ -53,6 +54,8 @@
 #include "rad_vet/closure/rays/sc_fvc_piece.hpp"
 #include "rad_vet/closure/rays/sc_fvc_common.hpp"
 #include "rad_vet/closure/rays/sc_segment.hpp"
+#include "rad_vet/closure/rad_vet_moments.hpp"
+#include "rad_vet/closure/rays/sc_loc_frame.hpp"
 
 namespace radvet {
 
@@ -423,6 +426,97 @@ void RadiationVet::ScFvcTables() {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScFvcCutSet
+//! \brief the ray cut (line-3y): no walk below the cut's tile row. As the sweeps', the
+//! cut is vray_icut (RayCut: 10 optical depths below the lowest shell with a share of
+//! the rays; below it the closure is the diffusion limit, cln_gd_thk). Block m's first
+//! walked shell fvc_cb(m) = the cut's block-local shell rounded down to the tile (the
+//! mesh's tile counts are the same in every layout, so is the walked set); no new key,
+//! the pad is the tile. No cut (vray_icut 0): every tile, as before
+
+void RadiationVet::ScFvcCutSet() {
+  const int nmb = pmy_pack->nmb_thispack, n1 = pmy_pack->pmesh->mb_indcs.nx1;
+  const int t1 = fvc_t[0];
+  std::vector<int> cb(nmb, 0);
+  bool any = false;
+  for (int m = 0; m < nmb; ++m) {
+    const int lv = (static_cast<int>(vgd_x1lv.size()) > m) ? vgd_x1lv[m] : 0;
+    const int c = vray_icut - lv*n1;   // (block-local; <= 0: all walked)
+    cb[m] = (c <= 0) ? 0 : std::min((c/t1)*t1, n1 + t1);
+    any = any || cb[m] > 0;
+  }
+  if (!fvc_cb.is_allocated() || fvc_cb.extent_int(0) != nmb) {
+    fvc_cb = DvceArray1D<int>("vet_fvc_cb", nmb);
+    fvc_cbh.assign(nmb, -1);
+  }
+  if (cb != fvc_cbh) {
+    auto h = Kokkos::create_mirror_view(fvc_cb);
+    for (int m = 0; m < nmb; ++m) {h(m) = cb[m];}
+    Kokkos::deep_copy(fvc_cb, h);
+    fvc_cbh = cb;
+  }
+  fvc_cut = any;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScFvcCutFill
+//! \brief the exit planes along x1 of the tile row just below the walked ones (fvc_cb):
+//! the light entering the first walked shell is the diffusion limit ThickI of the cell
+//! below (the closure's cln_gd_thk numbers: the same frame, E and F of iw), as the
+//! sweeps' first swept shell takes the light below the cut
+
+void RadiationVet::ScFvcCutFill() {
+  if (!fvc_cut) {return;}
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int nmb = pmy_pack->nmb_thispack, n = vgd_n, n1 = indcs.nx1;
+  const int is = indcs.is, js = indcs.js, ks = indcs.ks, nj = indcs.nx2, nk = indcs.nx3;
+  const int t1 = fvc_t[0], t2 = fvc_t[1], t3 = fvc_t[2];
+  const int nt1 = fvc_nt[0], nt2 = fvc_nt[1], ntile = fvc_ntile;
+  const int ptot = t2*t3 + t1*t3 + t1*t2;
+  const int og = vgd_w - indcs.ng, ok = vgd_w - ks;
+  auto cb_ = fvc_cb;
+  auto fr_ = fvc_fr;
+  auto iw_ = iw;
+  auto dir_ = vgd_dir;
+  auto x3v = pmy_pack->pcoord->x3v;
+  const bool loc = (vgd_locf == 1), lcs = (vgd_locf == 2);
+  auto cr_ = vgd_csr;
+  auto lp_ = vgd_lcp;
+  const Real ic = 1.0/c_light;
+  SolveArgs x = MakeArgs();
+  const SolveArgs *px = DevArgs(x, 3);
+  const int tsz =
+      std::is_same_v<DevExeSpace, Kokkos::DefaultHostExecutionSpace> ? 1 : 32;
+  Kokkos::parallel_for("vet_fvc_cutfill",
+                       Kokkos::TeamPolicy<>(DevExeSpace(), nmb*nk*nj, tsz),
+  KOKKOS_LAMBDA(TeamMember_t tm) {
+    const int t = tm.league_rank(), jj = t % nj, kk = (t/nj) % nk, m = t/(nj*nk);
+    const int c = cb_(m);
+    if (c <= 0 || c > n1) {return;}   // (all walked, or the row below is not walked)
+    const int r = c/t1 - 1;            // (the tile row below the walk)
+    const int i = is + c - 1, j = js + jj, k = ks + kk;
+    const SolveArgs &x = *px;
+    Real e[3][3];
+    ThickFrame(x, x3v, m, k, j, i, e);
+    for (int b = 0; b < 3 && loc; ++b) {
+      for (int q = 0; q < 3; ++q) {e[b][q] = (b == q) ? 1.0 : 0.0;}
+    }
+    const Real f[3] = {iw_(m,VET_IW_F1,k,j,i), iw_(m,VET_IW_F2,k,j,i),
+                       iw_(m,VET_IW_F3,k,j,i)}, en = iw_(m,VET_IW_EN,k,j,i);
+    Real ec[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
+    if (lcs) {ScLocCsCell(cr_, lp_, m, k+ok, j+og, ec);}
+    const int T = r + nt1*(jj/t2 + nt2*(kk/t3));
+    const int col = (jj % t2) + t2*(kk % t3);
+    const int64_t b0 = ((static_cast<int64_t>(m)*ntile + T)*ptot + col)*n;
+    Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, n), [&](const int d) {
+      Real nv[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
+      if (lcs) {ScLocToCart(dir_(d,0), dir_(d,1), dir_(d,2), ec, nv);}
+      fr_(b0 + d) = static_cast<RayReal>(ThickI(e, f, en, ic, nv));
+    });
+  });
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScFvcPass
 //! \brief one ray_fvc pass (on a cold start: as many as the tiles need to cross the
 //! block, so the lagged tile faces start converged)
@@ -455,6 +549,8 @@ void RadiationVet::ScFvcPass() {
     fvc_wave = true;   // (every build of the cold start's step; ray_fvc_wave 2: all)
   }
   if (fvc_wave) {np = 1;}
+  ScFvcCutSet();   // (the ray cut: the walked tile rows; line-3y)
+  ScFvcCutFill();
   // converging builds: their planes are solved, passes until the largest plane change is
   // at a stored ray's rounding, max(kRayRound, 64 eps), of the largest plane: (w) a wave
   // sweep of the cold start's step on a mesh with periodic wraps (the one lagged read
