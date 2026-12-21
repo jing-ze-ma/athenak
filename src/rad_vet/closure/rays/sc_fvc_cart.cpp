@@ -22,9 +22,12 @@
 //! values sit in a ring of three positions per (direction, axis, column) (fvc_rg), so a
 //! cell reads its in-plane neighbours' face values without a race: the lower one at its
 //! own position, the upper one a position behind, moved by its own column's step (exact
-//! for a linear field).  Tile-face inflow: the upwind tile's exit plane of the previous
-//! pass (fvc_fr, two buffers), so every tile-aligned layout gives the same bits; no
-//! atomics.  Booking: each cell books its LOW faces (inflow: the entry value it read,
+//! for a linear field); across a tile edge, the own face value moved by the cell means'
+//! step (vgd_i of the resting neighbour tile).  The tiles run in two colours (parity of
+//! the global tile index): tile-face inflow is the upwind tile's exit plane (fvc_fr, one
+//! buffer) of the previous pass (colour 0) or the present one (colour 1), so every
+//! tile-aligned layout gives the same bits; no atomics.
+//! Booking: each cell books its LOW faces (inflow: the entry value it read,
 //! outflow: its exit value) into cln_s CLN_FX / F2 / F3 (+0 energy, +1..3 momentum),
 //! sum_d w_d n_a I_face {1, n}, in direction order.
 //!
@@ -41,6 +44,7 @@
 #include "mesh/mesh.hpp"
 #include "coordinates/coordinates.hpp"
 #include "rad_vet/rad_vet.hpp"
+#include "utils/repro_sum.hpp"
 #include "rad_vet/solve/rad_vet_args.hpp"
 #include "rad_vet/closure/rays/sc_band.hpp"
 #include "rad_vet/closure/rays/sc_ray.hpp"
@@ -80,12 +84,13 @@ namespace {
 constexpr int FVC_NP = 9;    // pairs per (cell, direction) slot count (FvcBoxPairs)
 constexpr int FVC_PS = 11;   // Reals per pair: g, f, a, V, l, xi[3], xe[3]
 
-// the tile edge along one axis: 16 where it divides the block, else the largest power
-// of two below 16 that does (1 for an inactive axis)
+// the tile edge along one axis: the largest power of two <= 16 dividing the layout tile
+// (<mesh>/layout_tile, layout_tile_x1: it divides every layout's MeshBlock, so every
+// layout gets the same tiles), else the MeshBlock's extent (1 for an inactive axis)
 int FvcTile(const int nb, const int rep) {
-  if (rep > 0 && nb % rep == 0) {return rep;}
+  const int u = (rep > 0 && nb % rep == 0) ? rep : nb;
   for (int t = 16; t > 1; t /= 2) {
-    if (nb % t == 0) {return t;}
+    if (u % t == 0) {return t;}
   }
   return 1;
 }
@@ -113,11 +118,26 @@ void RadiationVet::ScFvcSetup() {
   const int nx[3] = {indcs.nx1, indcs.nx2, indcs.nx3};
   if (vgd_slab != 1) {ScFatal("rad_vet/ray_fvc: Cartesian slab only (stage 1)");}
   if (vgd_w < 1) {ScFatal("rad_vet/ray_fvc: needs the lateral band (vgd_w >= 1)");}
-  const int rep[3] = {0, 0, 0};
+  const int rep[3] = {repro::tile_n1, repro::tile_n, repro::tile_n};
   int tf = 1;
   fvc_ntile = 1;
+  // the tiles run in two colours (the parity of the global tile index), so a tile reads
+  // its face neighbours' planes and edge cells while they rest: a periodic line of tiles
+  // must be one tile or an even number (halve the tile until it is)
+  const BoundaryFace bpf[3] = {BoundaryFace::inner_x1, BoundaryFace::inner_x2,
+                               BoundaryFace::inner_x3};
+  const int nmx[3] = {pm->mesh_indcs.nx1, pm->mesh_indcs.nx2, pm->mesh_indcs.nx3};
   for (int a = 0; a < 3; ++a) {
-    fvc_t[a] = (nx[a] > 1) ? FvcTile(nx[a], rep[a]) : 1;
+    int t = (nx[a] > 1) ? FvcTile(nx[a], rep[a]) : 1;
+    if (pm->mesh_bcs[bpf[a]] == BoundaryFlag::periodic) {
+      while (t > 1 && t % 2 == 0 && nmx[a]/t > 1 && (nmx[a]/t) % 2 == 1) {t /= 2;}
+      if (nmx[a]/t > 1 && (nmx[a]/t) % 2 == 1 && nmx[a] == nx[a]) {t = nx[a];}
+      if (nmx[a]/t > 1 && (nmx[a]/t) % 2 == 1) {
+        ScFatal("rad_vet/ray_fvc: a periodic line of an odd number of tiles (axis " +
+                std::to_string(a + 1) + ")");
+      }
+    }
+    fvc_t[a] = t;
     fvc_nt[a] = nx[a]/fvc_t[a];
     fvc_ntile *= fvc_nt[a];
   }
@@ -152,7 +172,7 @@ void RadiationVet::ScFvcSetup() {
   }
   // face neighbours: local index, -1 physical, -2 remote (fatal in stage 1)
   {
-    RV_REALLOC(fvc_nb, nmb, 6);
+    RV_REALLOC(fvc_nb, nmb, 7);   // (+ column 6: the block's tile colour offset)
     auto nb_h = Kokkos::create_mirror_view(fvc_nb);
     int nbx[3] = {1, 1, 1};
     for (int g = 0; g < pm->nmb_total; ++g) {
@@ -173,6 +193,7 @@ void RadiationVet::ScFvcSetup() {
       LogicalLocation &l = pm->lloc_eachmb[g0 + m];
       const int lx[3] = {static_cast<int>(l.lx1), static_cast<int>(l.lx2),
                          static_cast<int>(l.lx3)};
+      nb_h(m,6) = (lx[0]*fvc_nt[0] + lx[1]*fvc_nt[1] + lx[2]*fvc_nt[2]) & 1;
       for (int f = 0; f < 6; ++f) {
         const int a = f/2, s = (f & 1) ? 1 : -1;
         int q[3] = {lx[0], lx[1], lx[2]};
@@ -203,7 +224,7 @@ void RadiationVet::ScFvcSetup() {
   }
   // buffers
   const int64_t npl = static_cast<int64_t>(nmb)*fvc_ntile*n*3*tf;
-  RV_REALLOC(fvc_fr, 2*npl);
+  RV_REALLOC(fvc_fr, npl);   // (one buffer: the two colours)
   RV_REALLOC(fvc_dsb, nmb, indcs.nx3, indcs.nx2, indcs.nx1);
   RV_REALLOC(fvc_xn, nmb, indcs.nx3, indcs.nx2, indcs.nx1);
   RV_REALLOC(fvc_pr, nmb, indcs.nx1, FVC_NP*FVC_PS, n);
@@ -368,7 +389,7 @@ void RadiationVet::ScFvcOne() {
   const int nt1 = fvc_nt[0], nt2 = fvc_nt[1], nt3 = fvc_nt[2];
   const int ntile = fvc_ntile, tf = fvc_tf, maxo = fvc_maxo, nlev = fvc_nlev;
   const int64_t npl = static_cast<int64_t>(nmb)*ntile*n*3*tf;
-  const int pin = fvc_par, pout = 1 - fvc_par;
+  const int pin = 0, pout = 0;   // (one plane buffer: the tiles run in two colours)
   auto fr_ = fvc_fr;
   auto rg_ = fvc_rg;
   auto pr_ = fvc_pr;
@@ -430,11 +451,16 @@ void RadiationVet::ScFvcOne() {
   const int vl = 1;
 #endif
   auto pol = Kokkos::TeamPolicy<>(DevExeSpace(), nlg, Kokkos::AUTO, vl);
+  // two colours (the parity of the global tile index): a tile's face neighbours rest
+  // while it runs, so it reads their exit planes and edge cells without a race (colour
+  // 0 reads the other colour's previous pass, colour 1 colour 0's present one)
+  for (int clr = 0; clr < 2; ++clr) {
   Kokkos::parallel_for("vet_fvc_pass", pol,
   KOKKOS_LAMBDA(const Kokkos::TeamPolicy<>::member_type &tm) {
     const int lg = tm.league_rank();
     const int m = lg/ntile, T = lg % ntile;
     const int Tc[3] = {T % nt1, (T/nt1) % nt2, T/(nt1*nt2)};
+    if (((nb_(m,6) + Tc[0] + Tc[1] + Tc[2]) & 1) != clr) {return;}
     const int ntc[3] = {nt1, nt2, nt3};
     auto ridx = [&](const int dl, const int a, const int col, const int pos) -> int64_t {
       return (((static_cast<int64_t>(lg)*3 + a)*tf + col)*3 + (pos % 3))*maxo + dl;
@@ -613,18 +639,36 @@ void RadiationVet::ScFvcOne() {
               i0[a] = rg_(ridx(dl, a, coln[a], p));
               for (int b = 0; b < 3; ++b) {
                 if (b == a || !act[b]) {continue;}
-                // in-plane neighbours along b, mirrored lower (upwind) and upper
+                // in-plane neighbours along b, mirrored lower (upwind) and upper; across
+                // a tile edge (the neighbour tile rests: two colours) the own face value
+                // moved by the cell means' step (exact for a linear field); none at a
+                // physical face
                 const int pb = pm3[b];
-                if (nosl || pb == 0 || pb == tt[b] - 1) {continue;}
+                if (nosl) {continue;}
+                const bool elo = (pb == 0), ehi = (pb == tt[b] - 1);
+                const int sdl = (sg[b] > 0) ? 0 : 1;   // (the lower neighbour's side)
+                if ((elo && !hx[b][sdl]) || (ehi && !hx[b][1 - sdl])) {continue;}
+                auto vstep = [&](const int sb) -> Real {   // I(cell + sb e_b) - I(cell)
+                  int mm = m, ii = i, jj = jb, kk = kb;
+                  if (b == 0) {ii += sb;} else if (b == 1) {jj += sb;} else {kk += sb;}
+                  if (ii < is) {mm = nb_(m,0); ii += nx1;}
+                  if (ii >= is + nx1) {mm = nb_(m,1); ii -= nx1;}
+                  if (jj < wb) {mm = nb_(m,2); jj += nx2;}
+                  if (jj >= wb + nx2) {mm = nb_(m,3); jj -= nx2;}
+                  if (kk < wb) {mm = nb_(m,4); kk += nx3;}
+                  if (kk >= wb + nx3) {mm = nb_(m,5); kk -= nx3;}
+                  return vi_(mm,d,kk,jj,ii) - vi_(m,d,kb,jb,i);
+                };
                 int ul[3] = {ut[0], ut[1], ut[2]}, uu[3] = {ut[0], ut[1], ut[2]};
                 ul[b] -= sg[b];
                 uu[b] += sg[b];
-                const int cl = colof(a, ul[0], ul[1], ul[2]);
-                const int cu = colof(a, uu[0], uu[1], uu[2]);
-                const Real vl = rg_(ridx(dl, a, cl, p));
-                const Real vu = (p == 0) ? rg_(ridx(dl, a, cu, 0))
+                const Real vl = elo ? i0[a] + vstep(-sg[b])
+                    : rg_(ridx(dl, a, colof(a, ul[0], ul[1], ul[2]), p));
+                const int cu = ehi ? 0 : colof(a, uu[0], uu[1], uu[2]);
+                const Real vu = ehi ? i0[a] + vstep(sg[b])
+                    : ((p == 0) ? rg_(ridx(dl, a, cu, 0))
                     : rg_(ridx(dl, a, cu, p - 1)) +
-                      (ustale ? 0.0 : (i0[a] - rg_(ridx(dl, a, coln[a], p - 1))));
+                      (ustale ? 0.0 : (i0[a] - rg_(ridx(dl, a, coln[a], p - 1)))));
                 const Real dp = vu - i0[a], dm = i0[a] - vl;
                 slp[a][b] = lmc ? FvcMinmod(FvcMinmod(2.0*dp, 2.0*dm), 0.5*(dp + dm))
                                 : FvcMinmod(dp, dm);
@@ -729,7 +773,9 @@ void RadiationVet::ScFvcOne() {
       tm.team_barrier();
     }
   });
-  fvc_par = pout;
+  }
+  fvc_par = 0;
+  (void) pin;
 }
 
 }  // namespace radvet
