@@ -1226,7 +1226,7 @@ class RadiationVet {
   int fvc_geo = 0, fvc_nx2g = 0, fvc_tw = -1;
   Real fvc_x2a = 0.0, fvc_dx2 = 0.0, fvc_dx3 = 0.0;
   DvceArray1D<int> fvc_gj, fvc_cmo, fvc_cms, fvc_cmxo, fvc_cmxs;
-  DvceArray1D<Real> fvc_cmw, fvc_cmxw;
+  DvceArray1D<Real> fvc_cmw, fvc_cmxw, fvc_cq;   // fvc_cq: FvcRemapHost::cq's booking factors
   void ScFvcSpSetup();
   void ScFvcOneSp();
   // ray_fvc on the cubed sphere (rays/sc_fvc_cs.cpp): fvc_geo 2; per block (panel, first
