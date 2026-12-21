@@ -212,9 +212,6 @@
             const Real id6 = jtr ? 0.0 : mean(d);
             const Real ip6 = (us6 >= 0) ? mean(us6) : 0.0;
             auto fq6 = [&](const int q) -> Real {
-              if (q >= ScJlx::kOwn) {   // (the reader cell's own light, its panel)
-                return val(owl(m,k,j,0),q - ScJlx::kOwn,owl(m,k,j,1),owl(m,k,j,2),i);
-              }
               if (!jtr && q == d) {return id6;}
               if (q == us6) {return ip6;}
               return rdx(kn, jn, q);

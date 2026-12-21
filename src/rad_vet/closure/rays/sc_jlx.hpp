@@ -205,11 +205,7 @@ struct ScJlx {
           at = (1.0 - CcJ)*ik +
                scJ*(ds*rec.amu(rr)*ir*ib0 + ds*(rec.g(s,d)*fabs(cot)*ip)*ir);
         }
-        // (ray_jiang_lean_turn_own: the turned share from the reader cell's own mirror,
-        // fq(kOwn + q): that line turned inside the reader's shell and never reached the
-        // foot's; its light is its inward branch at this radius, final after the inward
-        // pass, exact in vacuum by symmetry.  Off: the mirror at the foot)
-        const Real im = to ? fq(kOwn + mi(d)) : fq(mi(d));
+        const Real im = fq(mi(d));
         return (1.0 - ft)*at + ft*im - (1.0 - Cc)*ik;
       }
     }
@@ -226,13 +222,9 @@ struct ScJlx {
   bool lb = false;   // (limb: the core's limb edge, the first shell's split)
   bool tu = false;   // (ray_jiang_lean_turn: the turned share from the mirror)
   bool lk = false;   // (either: the table lt exists)
-  // ray_jiang_lean_turn_own (TEST key): the turned share's mirror read at the reader's
-  // own cell, index kOwn + q to G's reader fq (every lean fq maps it to the own cell)
-  bool to = false;
   // ray_jiang_lean_turn_jr (TEST key): the turning ring's part above mu_t by Jiang's
   // rate instead of the map row (bit 32768 of vgd_jlx_mu)
   bool tj = false;
-  static constexpr int kOwn = 1 << 20;
   Kokkos::Array<Real, 17> eg;
   DvceArray3D<Real> lt;
 
