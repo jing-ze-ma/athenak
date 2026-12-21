@@ -898,14 +898,53 @@ void RadiationVet::HrBooks(const int phase) {
     }
     return;
   }
+  // ray_fvc: the step's energy against U^n (u1, the gas's u1; t2s 2 or a backward-Euler
+  // solve: the step's own change, a closed box's whole books), all ranks
+  Real st[3] = {0.0, 0.0, 0.0};
+  if (sums && vgd_fvc) {
+    auto u1_ = u1;
+    auto g1 = fl.u1;
+    const bool fon = fl.on;
+    Kokkos::parallel_reduce("cln_hrstep", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                            nmb*nkji),
+    KOKKOS_LAMBDA(const int idx, Real &a, Real &b, Real &c) {
+      int t = idx;
+      const int i = t % nx1 + is;
+      t /= nx1;
+      const int j = t % nx2 + js;
+      t /= nx2;
+      const int k = t % nx3 + ks;
+      const int m = t/nx3;
+      const Real v = CellVolume(x, m, k, j, i);
+      const Real en = u0_(m,VET_E,k,j,i) + (fon ? uh(m,IEN,k,j,i) : 0.0);
+      const Real eo = u1_(m,VET_E,k,j,i) + (fon ? g1(m,IEN,k,j,i) : 0.0);
+      a += v*en;
+      b += v*eo;
+      c += v*(fabs(en) + fabs(eo));
+    }, Kokkos::Sum<Real>(st[0]), Kokkos::Sum<Real>(st[1]), Kokkos::Sum<Real>(st[2]));
+#if MPI_PARALLEL_ENABLED
+    MPI_Allreduce(MPI_IN_PLACE, st, 3, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+#endif
+  }
   if (!sums || global_variable::my_rank != 0) return;
   Real r[4];
+  Real sc0 = 1.0;
   for (int c = 0; c < 4; ++c) {
     const Real sc = cln_books0[4+c] + q[8+c] + fabs(q[4+c]);
     r[c] = (q[c] - cln_books0[c] + q[4+c])/((sc > 0.0) ? sc : 1.0);
+    if (c == 0) sc0 = (sc > 0.0) ? sc : 1.0;
   }
+  // the E rows' memory (ray_fvc, OldVector): sum V (J^n - E^n) is a source of this
+  // solve's energy, booked as mem_E (res_E is net of it); gap_E the same sum where the
+  // memory is E^n
+  r[0] -= cln_fvc_dm/sc0;
   std::printf("HRFLUX books cycle %d res_E %.3e res_p %.3e %.3e %.3e\n",
               pmy_pack->pmesh->ncycle, r[0], r[1], r[2], r[3]);
+  if (vgd_fvc) {
+    std::printf("HRFLUX fvcmem cycle %d t2s %d mem_E %.6e gap_E %.6e step_E %.6e "
+                "(of sum %.6e)\n", pmy_pack->pmesh->ncycle, t2_solve, cln_fvc_dm/sc0,
+                cln_fvc_dg/sc0, (st[0] - st[1])/((st[2] > 0.0) ? st[2] : 1.0), sc0);
+  }
 }
 
 }  // namespace radvet

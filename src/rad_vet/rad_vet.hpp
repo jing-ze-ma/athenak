@@ -2094,6 +2094,17 @@ class RadiationVet {
   bool HrTdRemapped() const {
     return vgd_tdx.is_allocated() && vgd_tdxa == vgd_alpha && vgd_tdxs == vgd_tda;
   }
+  // ray_fvc: the stored rays' memory X^n (vgd_tds, kept at the last accept, I^0 made) is
+  // on the set the E rows read (ScTd's a: its own set or the switch's remap)
+  bool FvcMemReady() const {
+    return vgd_fvc && vgd_tds.is_allocated() && !vgd_tdf &&
+           (vgd_alpha == vgd_tda || HrTdRemapped());
+  }
+  // the E rows' memory: true the rays' sum_d w_d X^n_d (+ fvc_xn), false E^n
+  static constexpr bool kFvcMemRays = false;
+  // OldVector's sum V (sum_d w_d X^n_d - E^n): cln_fvc_dm where the rows use it (the
+  // books' mem_E), cln_fvc_dg wherever the memory is ready (gap_E)
+  Real cln_fvc_dm = 0.0, cln_fvc_dg = 0.0;
   // the remap's table (d of set kb): three directions of set ka (cols 0-2) and their
   // weights (3-5); col 6: set ka's quadrature weight of direction d, col 7 set kb's.
   // vgd_rmgen: the general (spherical barycentric) form, whose E is then rescaled
