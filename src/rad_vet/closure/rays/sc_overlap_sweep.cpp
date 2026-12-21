@@ -589,19 +589,17 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe, const i
 //! line carries its tube's energy w |mu| A_1 (A_1: the x1 face of its reader's column),
 //! per unit area of the face it crosses, so a vacuum cell's lines enter and leave it with
 //! the same energy.  The lines' shape is this column's own (its reader's foot offsets):
-//! on the sphere a neighbour's differs by O(its gradient).  A reader without a foot in
-//! shell iu (the first / top shell, a turned ray) books its own low faces' upwind light,
-//! as RayFaceSums' lat.  Into cln_fadd slots 4 - 7 (x2), 8 - 11 (x3), per unit area in the
+//! on the sphere a neighbour's differs by O(its gradient).  Each book is the line's light less
+//! the face's upwind light, which RayFaceSums' lat sums still (a uniform field: no book);
+//! a reader without a foot in shell iu (the first / top shell, a turned ray) books none.
+//! Into cln_fadd slots 4 - 7 (x2), 8 - 11 (x3), per unit area in the
 //! face basis (ray_jiang_lean: dir_'s local components), added over the sweep
 
 void RadiationVet::ScBookLat(const bool inw, const int i, const int l, const int lv) {
   if (!(vgd_bkl && vgd_blite && vgd_jlx && vgd_bx_open) || cln_fadd.extent_int(1) < 12) {
     return;
   }
-  if (vgd_nb1 > 1 || vgd_sth || vgd_pol || vgd_locf != 1) {
-    ScFatal("ray_book_lat: sp, one MeshBlock along x1, uniform theta, no pole, "
-            "ray_jiang_lean only");
-  }
+  if (vgd_locf != 1) {ScFatal("ray_book_lat: sp with ray_jiang_lean only");}
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n, wb = vgd_w;
   const int nx2 = indcs.nx2, nx3 = indcs.nx3, ks = indcs.ks, js = indcs.js;
@@ -609,6 +607,12 @@ void RadiationVet::ScBookLat(const bool inw, const int i, const int l, const int
   const int nk = nx3 + 2*wb, nj = nx2 + 2*wb;
   const bool thr = (nx3 > 1);
   const ScOvRay ray = OvRay(this, pmy_pack, inw);
+  // (a stretched theta / the full sphere: the foot on ScOvRayC's chart, as ScOvSweep's)
+  const bool chs = vgd_sth;
+  const ScOvRayC rc{ray, vgd_pol ? 2 : 0, nx2 + 2*wb, nx3 + 2*wb, vgd_sth, vgd_gband,
+                    vgd_thn, vgd_phc, vgd_wsd, vray_cnt};
+  const int n1 = indcs.nx1;
+  auto lcv_ = vgd_lcv;   // (each block's first swept shell, ScCutSet)
   const ScOvRd rd = ScOvReader();
   auto cs_ = vgd_cs;
   const bool dop_ = ScDop();
@@ -619,12 +623,20 @@ void RadiationVet::ScBookLat(const bool inw, const int i, const int l, const int
   const SolveArgs *px = vgd_bxpx;
   auto x3f = pmy_pack->pcoord->xx3f;
   auto x3v = pmy_pack->pcoord->x3v;
-  const bool edg = (!inw && i == is) || (inw && i == ie);
+  // (several MeshBlocks along x1: shell iu of a block's edge shell is the x1 ghost, which
+  // the sweep reads (ScSweepX1); its faces are the next block's: not booked here, their
+  // upwind sums stand)
+  const bool ghu = (!inw && i == is) || (inw && i == ie);
   const int iu = inw ? (i + 1) : (i - 1), ifa = inw ? (i + 1) : i;
   const int e3 = cln_s.extent_int(2), e2 = cln_s.extent_int(3);
   par_for("vet_book_lat", vgd_cur, 0, nmb - 1, ks, indcs.ke, js, indcs.je,
   KOKKOS_LAMBDA(const int m, const int kc, const int jc) {
     if ((x1f_(m) >> 3) != lv) {return;}
+    // (the sweep's own segments: the top face's inflow, the first swept shell's inner face
+    // (typ 2): no foot in shell iu, the upwind sums alone)
+    const int lcb = lcv_(m);
+    if (inw ? (l == n1 - 1 && (x1f_(m) & 2)) : (l == lcb)) {return;}
+    const bool edg = ghu;   // (shell iu's faces not this block's)
     const SolveArgs &x = *px;
     const int k = kc - ks + wb, j = jc - js + wb;   // (band index space)
     // a face area of band column (kb, jb) in shell s (mesh index, held in the ghosts)
@@ -642,7 +654,7 @@ void RadiationVet::ScBookLat(const bool inw, const int i, const int l, const int
     // iu, i: each book is a line's light less the face's upwind light, which RayFaceSums'
     // lat sums (an isotropic field: no book, its exact zero kept)
     Real fv[2][2][3] = {};
-    for (int sh = 0; sh < 2 && !edg; ++sh) {
+    for (int sh = 0; sh < 2; ++sh) {
       for (int ax = 0; ax < (thr ? 2 : 1); ++ax) {
         Real v[3], e[3][3];
         FaceVector(x, x3f, 1 + ax, m, kc, jc, sh ? i : iu, v);
@@ -654,7 +666,10 @@ void RadiationVet::ScBookLat(const bool inw, const int i, const int l, const int
     }
     for (int d = 0; d < n; ++d) {
       ScOvGm g;
-      if (!ray.template Geo<true>(d, m, k, j, i, g)) {continue;}   // (the other pass)
+      if (!(chs ? ray.template GeoC<true>(d, m, k, j, i, g, rc)
+                : ray.template GeoC<true>(d, m, k, j, i, g, ScOvNoChart{}))) {
+        continue;   // (the other pass)
+      }
       const Real wd = dir_(d,3), amu = fabs(g.mr);
       auto book = [&](const int sh, const int ax, const Real v) {
         qa[sh][ax][0] += v;
@@ -667,7 +682,7 @@ void RadiationVet::ScBookLat(const bool inw, const int i, const int l, const int
         const int s = sh ? i : iu;
         return (f > 0.0) ? rd(m, d, k - ax, j - (1 - ax), s) : rd(m, d, k, j, s);
       };
-      if (edg || g.typ != 1) {continue;}   // (no foot in shell iu: the upwind sums alone)
+      if (g.typ != 1) {continue;}   // (a turned ray: no foot in shell iu, the upwind sums)
       const Real ds = g.ds, sf = ds - fmin(g.dso, ds);
       const int jb = g.j0 - j, kb = thr ? (g.k0 - k) : 0;
       const Real ugj = g.uj, ugk = thr ? g.uk : 0.0;
@@ -748,9 +763,10 @@ void RadiationVet::ScBookLat(const bool inw, const int i, const int l, const int
       if (self) {bxr(ib*nmb + m,d,kc-ks,jc-js) = gx;}
     }
     for (int c = 0; c < 4; ++c) {
-      if (edg) {break;}
-      fa(m,4+c,kc,jc,iu) += qa[0][0][c];
-      fa(m,8+c,kc,jc,iu) += qa[0][1][c];
+      if (!edg) {
+        fa(m,4+c,kc,jc,iu) += qa[0][0][c];
+        fa(m,8+c,kc,jc,iu) += qa[0][1][c];
+      }
       fa(m,4+c,kc,jc,i) += qa[1][0][c];
       fa(m,8+c,kc,jc,i) += qa[1][1][c];
     }
