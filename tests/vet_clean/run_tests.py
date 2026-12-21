@@ -53,7 +53,9 @@ class Ctx:
         self.threads = a.threads
         self.quick = a.quick
         self.mpirun = a.mpirun
-        self.keys = dict(kv.split('=', 1) for kv in a.keys.split())
+        # (a value NONE removes the deck's key: e.g. a ray scheme that forbids it)
+        self.keys = {k: (None if v == 'NONE' else v)
+                     for k, v in (kv.split('=', 1) for kv in a.keys.split())}
         self.walls = {}   # run directory -> its wall seconds (dt_ladder's timeouts)
         self.ref = REF.get(name, {})
         shutil.rmtree(self.dir, ignore_errors=True)
