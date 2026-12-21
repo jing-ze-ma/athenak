@@ -57,6 +57,9 @@
   ScTdK tdk_ = ScTd();
   if (fvc_dbg & 32) {tdk_.q = 0.0;}   // (diagnostic: no memory)
   const bool xns0 = (fvc_dbg & 64) != 0;   // (diagnostic: memory X^n = S)
+  // a build of I^n's own moments (q < 0: every piece returns X^n): exact in one pass from
+  // the upwind cells' X^n, and it leaves the planes (the walk's lagged solve) untouched
+  const bool memo = tdk_.q < 0.0;
   const bool dbgp = (fvc_dbg & 128) != 0;   // (diagnostic: print runaway pieces)
   // inner x1 face: emission (VetBcEmit) or the diffusion intensity; outer: the bath
   const bool emi = VetBcEmit();
@@ -150,7 +153,29 @@
             Tu[a] = (sg[a] > 0) ? ntc[a] - 1 : 0;
           }
         }
-        if (!phys) {
+        if (!phys && memo) {
+          // (I^n's own moments: the upwind cell's exit value is its X^n_d, as inside the
+          // tile; the planes keep the walk's solve)
+          const int it = (a == 0) ? ((sg[0] > 0) ? 0 : tt[0] - 1) : cb;
+          const int jt = (a == 0) ? cb : ((a == 1) ? ((sg[1] > 0) ? 0 : tt[1] - 1) : cc);
+          const int kt = (a == 2) ? ((sg[2] > 0) ? 0 : tt[2] - 1) : cc;
+          int iu[3] = {Tc[0]*tt[0] + it, Tc[1]*tt[1] + jt, Tc[2]*tt[2] + kt};
+          const int nxa[3] = {nx1, nx2, nx3};
+          iu[a] -= sg[a];
+          if (iu[a] < 0) {iu[a] += nxa[a];}
+          if (iu[a] >= nxa[a]) {iu[a] -= nxa[a];}
+          const int ms = tdk_.s(mu);
+          const Real g = (ms >= 0) ? tdk_.a(ms, is + iu[0] - tdk_.b, iu[1], iu[2], d) : -1.0;
+          if (g >= 0.0) {
+            v = g;
+          } else {   // (no stored I^n: S, as the cell's own memory)
+            Real ncr[3];
+            geo.CartAt(mu, wb + iu[2], wb + iu[1], nr[0], dir_(d,1), dir_(d,2), ncr);
+            const Real gu = ScGam(bv_, dop_, mu, wb + iu[2] + bko, wb + iu[1] + bjo,
+                                  is + iu[0], ncr[0], ncr[1], ncr[2]);
+            v = exp(cs_(mu,1,wb + iu[2],wb + iu[1],is + iu[0]))/SQR(SQR(gu));
+          }
+        } else if (!phys) {
           v = fr_(fidx(pin, mu, Tu[0] + nt1*(Tu[1] + nt2*Tu[2]), d, a, col));
         } else if (a == 0) {
           // the cell (k, j) of the boundary face
@@ -253,6 +278,16 @@
           }
           typename G::Cell gc_;
           geo.CellInit(m, i, ib, jb, kb, gc_);
+          // (per cell, not per lane: S's slope per unit length, 1/chi, the gas's beta
+          // and 1/sqrt(1 - beta^2) (ScGam's), so a lane divides once, by its Gamma)
+          Real dsh[3];
+          for (int a = 0; a < 3; ++a) {dsh[a] = dsl[a]/geo.Hw(gc_, a);}
+          const Real ichc = (chcc > 0.0) ? 1.0/chcc : 0.0;
+          Real bvc[3] = {0.0, 0.0, 0.0}, isb = 1.0;
+          if (dop_) {
+            for (int c = 0; c < 3; ++c) {bvc[c] = bv_(m,c,km,jm,i);}
+            isb = 1.0/sqrt(1.0 - (bvc[0]*bvc[0] + bvc[1]*bvc[1] + bvc[2]*bvc[2]));
+          }
           const bool hie[3] = {ib == nx1 - 1, act2 && jb == wb + nx2 - 1,
                                act3 && kb == wb + nx3 - 1};
           int coln[3];
@@ -283,19 +318,22 @@
             const int d = od_(d0 + dl);
             const Real nv[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
             const Real wd = dir_(d,3);
-            Real ncr[3];
-            geo.Cart(gc_, nv, ncr);
-            const Real gc = ScGam(bv_, dop_, m, km, jm, i, ncr[0], ncr[1], ncr[2]);
-            const Real gs = 1.0/SQR(SQR(gc));
+            Real gc = 1.0, ig = 1.0;   // (ScGam, its beta per cell; 1/Gamma)
+            if (dop_) {
+              Real ncr[3];
+              geo.Cart(gc_, nv, ncr);
+              gc = (1.0 - (ncr[0]*bvc[0] + ncr[1]*bvc[1] + ncr[2]*bvc[2]))*isb;
+              ig = 1.0/gc;
+            }
+            const Real gs = SQR(SQR(ig));
             const Real chi = chcc*gc;
             const Real s0 = s0cc*gs;
             Real gS[3];
-            for (int a = 0; a < 3; ++a) {gS[a] = dsl[a]*gs/geo.Hw(gc_, a);}
+            for (int a = 0; a < 3; ++a) {gS[a] = dsh[a]*gs;}
             const Real nr[3] = {nv[0], act2 ? nv[1] : 0.0, act3 ? nv[2] : 0.0};
             Real nva[3];
             FvcCleanDir(nr, nva);   // (the shared rule: as the pairs and the octant)
-            const Real sl = (chi > 0.0) ? (gS[0]*nva[0] + gS[1]*nva[1] + gS[2]*nva[2])/chi
-                                        : 0.0;
+            const Real sl = (gS[0]*nva[0] + gS[1]*nva[1] + gS[2]*nva[2])*(ichc*ig);
             // the memory (ScTdK: q, the stored X^n, else S)
             Real q = tdk_.q, xn = s0;
             if (q != 0.0) {
@@ -419,16 +457,23 @@
               sbv += vp*sbr;
               vt += vp;
             });
-            const Real ibar = (vt > 0.0) ? ibs/vt : i0[0];
+            const Real ivt = (vt > 0.0) ? 1.0/vt : 0.0;
+            const Real ibar = (vt > 0.0) ? ibs*ivt : i0[0];
             vi_(m,d,kb,jb,i) = ibar;
-            ac.v[12] += wd*chi*((vt > 0.0) ? sbv/vt - s0 : 0.0);
-            ac.v[13] += wd*((vt > 0.0) ? xbv/vt - xn : 0.0);
-            // a face's value: an entry the value read, an exit the pairs' area mean
-            auto fval = [&](const int F) -> Real {
+            ac.v[12] += wd*chi*((vt > 0.0) ? sbv*ivt - s0 : 0.0);
+            ac.v[13] += wd*((vt > 0.0) ? xbv*ivt - xn : 0.0);
+            // a face's value: an entry the value read, an exit the pairs' area mean (once
+            // per face: an exit face is both passed on and booked)
+            Real fvv[6];
+            for (int F = 0; F < 6; ++F) {
               const int a = F/2;
-              if (cls[F] == 1) {return (F == gin[a]) ? i0[a] : ilg[F];}
-              return (oa[F] > 0.0) ? ofs[F]/oa[F] : i0[a];
-            };
+              if (cls[F] == 1) {
+                fvv[F] = (F == gin[a]) ? i0[a] : ilg[F];
+              } else {
+                fvv[F] = (cls[F] == -1 && oa[F] > 0.0) ? ofs[F]/oa[F] : i0[a];
+              }
+            }
+            auto fval = [&](const int F) -> Real {return fvv[F];};
             // exits to the ring; the low faces' booking (and a block's high faces)
             for (int a = 0; a < 3; ++a) {
               if (!act[a]) {continue;}
@@ -494,7 +539,7 @@
         const Real nr[3] = {dir_(d,0), act2 ? dir_(d,1) : 0.0, act3 ? dir_(d,2) : 0.0};
         Real nc[3];
         FvcCleanDir(nr, nc);
-        if (!act[a] || (!G::kAll && nc[a] == 0.0)) {return;}
+        if (memo || !act[a] || (!G::kAll && nc[a] == 0.0)) {return;}
         const int tb = (a == 0) ? tt[1] : tt[0];
         const int tc = (a == 2) ? tt[1] : tt[2];
         if (col/tb >= tc) {return;}
