@@ -196,6 +196,32 @@ int main() {
     const double vt = radvet::FvcInnerDiffusion(sa, sb, 1e-10, ra, rb, rf, mu);
     chk(vt == 0.0, "inner diffusion cap", vt, 0.0);
   }
+  {   // FvcPieceLinMem: = FvcPieceLin with xn, xsl to round-off of the gross terms over
+      // every T of ts (T = 1e-300: finite, no l^2/T^2 overflow); the memory parts >= 0
+    double wm = 0.0;
+    const double chis[] = {0.0, 0.3, 1.0, 50.0}, qs[] = {0.0, 0.7, 3.0};
+    for (const double t : ts) {
+      for (const double chi : chis) {
+        for (const double q : qs) {
+          const double k = chi + q;
+          if (k == 0.0) {continue;}
+          const double l = t/k, iin = 0.8, so = 0.6, sl = 0.2, xn = 0.5, xsl = -0.1;
+          double io, ib, sb, a, b, c, d, e, f, s2;
+          radvet::FvcPieceLin(iin, chi, so, sl, q, xn, l, io, ib, sb, xsl);
+          radvet::FvcPieceLinMem(iin, chi, so, sl, q, l, a, b, c, d, e, f, s2);
+          const double io2 = a + xn*c + xsl*e, ib2 = b + xn*d + xsl*f;
+          const bool fin = std::isfinite(io2) && std::isfinite(ib2);
+          const double r = std::fmax(std::fabs(io - io2), std::fabs(ib - ib2))/
+                           (iin + so + std::fabs(sl) + xn + std::fabs(xsl) + std::fabs(io) + std::fabs(ib));
+          wm = std::fmax(wm, r);
+          chk(fin && r < 64*eps && c >= 0.0 && d >= 0.0 && s2 == sb, "piece lin mem", io,
+              io2);
+          ++ncase;
+        }
+      }
+    }
+    std::printf("fvc_piece: FvcPieceLinMem worst %.3g eps\n", wm/eps);
+  }
   std::printf("fvc_piece: %d cases; worst balance %.3g eps, T->0 %.3g (/T^2), T->oo %.3g, "
               "fine %.3g; %s\n", ncase, wres/eps, wlim0, wlimi, wfine,
               nfail ? "FAIL" : "PASS");

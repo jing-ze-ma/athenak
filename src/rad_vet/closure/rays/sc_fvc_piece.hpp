@@ -146,14 +146,18 @@ R FvcPieceLinMem(const R i_in, const R chi, const R s_out, const R sl, const R q
     iba = i_in;
     return t;
   }
-  const R it = 1.0/t, ik = l*it;
+  // (one division: 1/k below T = 1e-3, where 1/T is not used (the series), else 1/T;
+  // chi/k <= 1 formed first: no l^2/T^2 overflow at T -> 0)
+  const bool tsm = t < 1.0e-3;
+  const R rd = 1.0/(tsm ? k : t);
+  const R it = rd, ik = tsm ? rd : l*rd, ck = chi*ik;
   // (I_in, Sigma_out, beta) of the three parts; each from its nearer end as FvcPieceLin
-  const R ba = chi*sl*chi*(ik*ik), sa = chi*s_out*ik;
-  const R bs = q*chi*(ik*ik), ss = 0.5*q*chi*l*ik, sc = q*ik;
+  const R ba = chi*sl*ck*ik, sa = s_out*ck;
+  const R bs = q*ck*ik, ss = 0.5*q*l*ck, sc = q*ik;
   if (t < 1.0) {
     const R om = -expm1(-t);
-    const R w = (t < 1.0e-3) ? t*(0.5 - t*(1.0/6.0 - t*(1.0/24.0 - t/120.0)))
-                             : 1.0 - om*it;
+    const R w = tsm ? t*(0.5 - t*(1.0/6.0 - t*(1.0/24.0 - t/120.0)))
+                    : 1.0 - om*it;
     const R ua = i_in - (sa - ba*t) + ba, us = -(ss - bs*t) + bs;
     ioa = i_in + ba*t - ua*om;
     iba = i_in + 0.5*ba*t - ua*w;
