@@ -142,6 +142,7 @@ struct FvcGeoCs {
       c.bq[F - 2] = cq(4*tab + side);
     }
   }
+  KOKKOS_INLINE_FUNCTION void CellK(const int, const int, Cell &) const {}   // (kPcK 3: unused)
   KOKKOS_INLINE_FUNCTION Real Hw(const Cell &c, const int a) const {return c.hw[a];}
   KOKKOS_INLINE_FUNCTION
   void Cart(const Cell &c, const Real nv[3], Real n[3]) const {

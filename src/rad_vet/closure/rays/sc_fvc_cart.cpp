@@ -98,6 +98,7 @@ struct FvcGeoCart {
     c.dw[1] = lg.Dx2(mbsize, m);
     c.dw[2] = lg.Dx3(mbsize, m);
   }
+  KOKKOS_INLINE_FUNCTION void CellK(const int, const int, Cell &) const {}   // (none)
   KOKKOS_INLINE_FUNCTION Real Hw(const Cell &c, const int a) const {return c.dw[a];}
   KOKKOS_INLINE_FUNCTION
   void Cart(const Cell &, const Real nv[3], Real n[3]) const {

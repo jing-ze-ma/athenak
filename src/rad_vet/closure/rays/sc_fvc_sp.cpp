@@ -125,6 +125,12 @@ struct FvcGeoSp {
     c.hw[1] = rc*dx2;
     c.hw[2] = rc*c.st*dx3;
   }
+  // the k part of CellInit (the pass's column cells): the centre's phi
+  KOKKOS_INLINE_FUNCTION
+  void CellK(const int m, const int kb, Cell &c) const {
+    const Real ph = lg.Ph(mbsize, m, kb, wb);
+    c.sp = sin(ph); c.cp = cos(ph);
+  }
   KOKKOS_INLINE_FUNCTION Real Hw(const Cell &c, const int a) const {return c.hw[a];}
   // the pairs: a cell's depend on (i, global theta row, direction) only
   // (FvcSpCellLocalRow: the k-invariant row cell; hw k-invariant too): kPcK 2, the pass

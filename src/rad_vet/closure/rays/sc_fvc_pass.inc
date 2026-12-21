@@ -299,7 +299,10 @@
   constexpr int kPcF = 8, kPcQ = 9;
   const int pcc = (G::kPcK == 1) ? t1 : ((G::kPcK == 2) ? t1*t2 : 0);
   const int64_t pcs = static_cast<int64_t>(maxo)*(1 + kPcQ*kPcF);   // (per column)
-  const int64_t pcw = pcc*pcs;
+  // (and after the pairs the columns' cells, G::Cell made at the column's first k: a
+  // cell takes its column's and only its k part, G::CellK, not the whole CellInit)
+  constexpr int64_t kPcC = (sizeof(typename G::Cell) + sizeof(Real) - 1)/sizeof(Real);
+  const int64_t pcw = pcc*(pcs + kPcC);
 #ifndef FVC_MINB
   constexpr int kFvcMinB = 2;   // (255 registers: 2 teams of 128 threads per SM)
 #else
@@ -458,6 +461,9 @@
           const int jb = wb + Tc[1]*tt[1] + cq/tt[0], kb = wb + Tc[2]*tt[2];   // (cq/t1 0: cart)
           typename G::Cell gc_;
           geo.CellInit(m, is + ib, ib, jb, kb, gc_);
+          Kokkos::single(Kokkos::PerThread(tm), [&]() {
+            reinterpret_cast<typename G::Cell *>(&pc_(pcb + pcc*pcs))[cq] = gc_;
+          });
           Kokkos::parallel_for(Kokkos::ThreadVectorRange(tm, nd), [&](const int dl) {
             const int d = od_(d0 + dl);
             const Real nr[3] = {dir_(d,0), act2 ? dir_(d,1) : 0.0, act3 ? dir_(d,2) : 0.0};
@@ -749,7 +755,15 @@
             }
           }
           typename G::Cell &gc_ = gcv_(tm.team_rank());
-          Kokkos::single(Kokkos::PerThread(tm), [&]() {geo.CellInit(m, i, ib, jb, kb, gc_);});
+          Kokkos::single(Kokkos::PerThread(tm), [&]() {
+            if (kPc) {   // (the column's cell, at its own k)
+              const int cq = ut[0] + ((G::kPcK == 2) ? tt[0]*ut[1] : 0);
+              gc_ = reinterpret_cast<const typename G::Cell *>(&pc_(pcb + pcc*pcs))[cq];
+              geo.CellK(m, kb, gc_);
+            } else {
+              geo.CellInit(m, i, ib, jb, kb, gc_);
+            }
+          });
           // (per cell, not per lane: S's slope per unit length, 1/chi, the gas's beta
           // and 1/sqrt(1 - beta^2) (ScGam's), so a lane divides once, by its Gamma)
           Real dsh[3];
