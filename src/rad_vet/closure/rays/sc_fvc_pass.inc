@@ -15,12 +15,18 @@
 //!    exact face projections, so a grazing direction can enter by both theta faces);
 //!  - Mu: a face's booking normal component (flux per unit coordinate area along +axis);
 //!    Mom: the direction's components in the face's frame (the momentum slots +1..3);
+//!    MuP: the momentum slots' normal component (per unit area, given Mom's mc): the
+//!    rows' convention (cart Mu; sp the face's unit normal, as HrPi);
 //!  - Pairs: the (entry, exit) sub-tubes (cart: the per-x1 table; sp: FvcCellPairs, once),
 //!    walked twice: e1 (if first) for the pairs' sbar mean, mid, e2 the pieces;
-//!  - Remap / Comp: the face-frame composite rows (sp lateral faces, sc_fvc_remap.hpp).
+//!  - Remap / Comp: the face-frame composite rows (sp lateral faces, sc_fvc_remap.hpp);
+//!    CompLag: the row of a lagged against-order entry (all on X^n);
 //! An entry through a face against the octant's order (sp, decision A of owner #3) takes
 //! the neighbour's memory X^n through the same composite row (lagged); an exit against
 //! the order is booked, not passed on.
+//!  - kSeam (cs only; cart / sp: false and stubs): Seam(m, F) a block face on a panel
+//!    seam; Nbc maps a band position across it to the neighbour's; SeamFn its face there;
+//!    SeamIn the seam's composite row over the neighbour's exit plane (fre) and X^n (xne).
 //! (no include guard: a function body)
 
   Mesh *pm = pmy_pack->pmesh;
@@ -42,6 +48,8 @@
   auto lv_ = fvc_lv;
   auto lo_ = fvc_lo;
   auto nb_ = fvc_nb;
+  auto tcl_ = fvc_tcl;
+  const int ncol = fvc_ncol;
   auto sb_ = fvc_dsb;
   auto xn_ = fvc_xn;
   auto cs_ = vgd_cs;
@@ -93,6 +101,9 @@
       cl_(m,CLN_F3+q,k,j,i) = 0.0;
     }
     if (k < ks + nx3 && j < js + nx2 && i < is + nx1) {
+      if (G::kSeam) {   // (cs: a panel seam's high faces, booked in the last cells)
+        for (int q = 0; q < 8; ++q) {cl_(m,CLN_FH+q,k,j,i) = 0.0;}
+      }
       sb_(m,k-ks,j-js,i-is) = 0.0;
       xn_(m,k-ks,j-js,i-is) = 0.0;
     }
@@ -105,16 +116,17 @@
   const int vl = 1;
 #endif
   auto pol = Kokkos::TeamPolicy<>(DevExeSpace(), nlg, Kokkos::AUTO, vl);
-  // two colours (the parity of the global tile index): a tile's face neighbours rest
-  // while it runs, so it reads their exit planes and edge cells without a race (colour
-  // 0 reads the other colour's previous pass, colour 1 colour 0's present one)
-  for (int clr = 0; clr < 2; ++clr) {
+  // the tile colours (fvc_tcl; cart / sp: two, the parity of the global tile index; cs:
+  // more, its corner tiles touch in threes): a tile's face neighbours rest while it
+  // runs, so it reads their exit planes and edge cells without a race (a colour reads
+  // the lower colours' present pass, the higher ones' previous)
+  for (int clr = 0; clr < ncol; ++clr) {
   Kokkos::parallel_for("vet_fvc_pass", pol,
   KOKKOS_LAMBDA(const Kokkos::TeamPolicy<>::member_type &tm) {
     const int lg = tm.league_rank();
     const int m = lg/ntile, T = lg % ntile;
     const int Tc[3] = {T % nt1, (T/nt1) % nt2, T/(nt1*nt2)};
-    if (((nb_(m,6) + Tc[0] + Tc[1] + Tc[2]) & 1) != clr) {return;}
+    if (tcl_(lg) != clr) {return;}
     const int ntc[3] = {nt1, nt2, nt3};
     auto ridx = [&](const int dl, const int a, const int col, const int pos) -> int64_t {
       return (((static_cast<int64_t>(lg)*3 + a)*tf + col)*3 + (pos % 3))*maxo + dl;
@@ -153,8 +165,10 @@
         Tu[a] -= sg[a];
         int mu = m;
         bool phys = false;
-        if (Tu[a] < 0 || Tu[a] >= ntc[a]) {
-          const int f = 2*a + ((sg[a] > 0) ? 0 : 1);
+        const bool xbl = (Tu[a] < 0 || Tu[a] >= ntc[a]);   // (across the block face)
+        const int fb = 2*a + ((sg[a] > 0) ? 0 : 1);
+        if (xbl) {
+          const int f = fb;
           mu = nb_(m,f);
           if (mu < 0) {
             phys = true;
@@ -162,7 +176,40 @@
             Tu[a] = (sg[a] > 0) ? ntc[a] - 1 : 0;
           }
         }
-        if (!phys && memo) {
+        // a cs panel seam: the neighbour's exit plane (its face fn, its axis, its
+        // directions) through the seam's composite row, into this cell's frame
+        const bool sea = G::kSeam && xbl && !phys && geo.Seam(m, fb);
+        if (sea) {
+          const int ut1[3] = {(a == 0) ? ((sg[0] > 0) ? 0 : tt[0] - 1) : cb,
+                              (a == 1) ? ((sg[1] > 0) ? 0 : tt[1] - 1) : ((a == 0) ? cb : cc),
+                              (a == 2) ? ((sg[2] > 0) ? 0 : tt[2] - 1) : cc};
+          const int ib1 = Tc[0]*tt[0] + ut1[0];
+          const int jb1 = wb + Tc[1]*tt[1] + ut1[1], kb1 = wb + Tc[2]*tt[2] + ut1[2];
+          int mm = m, jj = jb1 - ((a == 1) ? sg[1] : 0), kk = kb1 - ((a == 2) ? sg[2] : 0);
+          geo.Nbc(m, kk, jj, mm, kk, jj);
+          const int an = geo.SeamFn(m, fb)/2;
+          const int jt = (jj - wb) % tt[1], kt = (kk - wb) % tt[2], it = ib1 % tt[0];
+          const int Tn = ib1/tt[0] + nt1*((jj - wb)/tt[1] + nt2*((kk - wb)/tt[2]));
+          const int cn = colof(an, it, jt, kt);
+          const int i1 = is + ib1;
+          Real ncr[3];
+          geo.CartAt(m, kb1, jb1, dir_(d,0), dir_(d,1), dir_(d,2), ncr);
+          const Real g1 = ScGam(bv_, dop_, m, kb1 + bko, jb1 + bjo, i1, ncr[0], ncr[1],
+                                ncr[2]);
+          const Real gs1 = 1.0/SQR(SQR(g1));
+          auto fre = [&](const int e) -> Real {return fr_(fidx(pin, mm, Tn, e, an, cn));};
+          auto xne = [&](const int e) -> Real {   // (its X^n, else its S: lagged)
+            Real g = -1.0;
+            if (tdk_.q != 0.0 && !xns0) {
+              const int ms = tdk_.s(mm);
+              g = (ms >= 0) ? tdk_.a(ms, i1 - tdk_.b, jj - wb, kk - wb, e) : -1.0;
+            }
+            return (g >= 0.0) ? g : exp(cs_(mm,1,kk,jj,i1))*gs1;
+          };
+          // (I^n's own moments: the neighbour's X^n through the seam row, planes untouched)
+          v = memo ? geo.SeamIn(m, fb, jb1, kb1, d, xne, xne)
+                   : geo.SeamIn(m, fb, jb1, kb1, d, fre, xne);
+        } else if (!phys && memo) {
           // (I^n's own moments: the upwind cell's exit value is its X^n_d, as inside the
           // tile; the planes keep the walk's solve)
           const int it = (a == 0) ? ((sg[0] > 0) ? 0 : tt[0] - 1) : cb;
@@ -249,6 +296,7 @@
           // may be unfilled for on-rank owners (vgd_raw)); out: block, band j, k
           auto nbc = [&](const int dk, const int dj, int &mm, int &jj, int &kk) {
             mm = m; kk = kb + dk; jj = jb + dj;
+            if (G::kSeam && geo.Nbc(m, kk, jj, mm, kk, jj)) {return;}   // (a cs seam)
             if (jj < wb) {mm = nb_(m,2); jj += nx2;}
             if (jj >= wb + nx2) {mm = nb_(m,3); jj -= nx2;}
             if (kk < wb) {mm = nb_(m,4); kk += nx3;}
@@ -358,7 +406,7 @@
               if (!act[a]) {continue;}
               if (G::kAll && cls[gou[a]] == 1) {   // (lagged: never on cart)
                 auto xl = [&](const int e) -> Real {return xnb(gou[a], e, gs);};
-                ilg[gou[a]] = geo.Remap(a) ? geo.Comp(gc_, gou[a], d, xl, xl) : xl(d);
+                ilg[gou[a]] = geo.Remap(a) ? geo.CompLag(gc_, gou[a], d, xl) : xl(d);
               }
               if (cls[gin[a]] != 1) {continue;}
               const int p = pm3[a];
@@ -382,6 +430,14 @@
                 const bool elo = (pb == 0), ehi = (pb == tt[b] - 1);
                 const int sdl = (sg[b] > 0) ? 0 : 1;   // (the lower neighbour's side)
                 if ((elo && !hx[b][sdl]) || (ehi && !hx[b][1 - sdl])) {continue;}
+                if (G::kSeam && b > 0) {   // (cs: none across a panel seam, as above)
+                  const int pb0 = (b == 1) ? jb : kb, nxb = (b == 1) ? nx2 : nx3;
+                  const bool slo = elo && (sdl == 0 ? pb0 == wb : pb0 == wb + nxb - 1) &&
+                                   geo.Seam(m, 2*b + sdl);
+                  const bool shi = ehi && (sdl == 1 ? pb0 == wb : pb0 == wb + nxb - 1) &&
+                                   geo.Seam(m, 2*b + 1 - sdl);
+                  if (slo || shi) {continue;}
+                }
                 auto vstep = [&](const int sb) -> Real {   // I(cell + sb e_b) - I(cell)
                   int mm = m, ii = i, jj = jb, kk = kb;
                   if (b == 0) {ii += sb;} else if (b == 1) {jj += sb;} else {kk += sb;}
@@ -411,22 +467,35 @@
                 const Real f = (raw > 0.0) ? i0[a]/raw : 0.0;
                 for (int b = 0; b < 3; ++b) {slp[a][b] *= f;}
               }
+              // (positivity: the face's linear profile >= 0 at its corners, |x_b| <= 1/2;
+              // the lagged upper neighbour and the tile-edge step are estimates, so MC
+              // alone does not bound it. The entry centroids tile the face: its mean,
+              // the booked value, is unchanged)
+              {
+                const Real tot = 0.5*(fabs(slp[a][0]) + fabs(slp[a][1]) + fabs(slp[a][2]));
+                if (tot > i0[a]) {
+                  const Real f = (i0[a] > 0.0) ? i0[a]/tot : 0.0;
+                  for (int b = 0; b < 3; ++b) {slp[a][b] *= f;}
+                }
+              }
             }
             // the pairs
             Real ofs[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, oa[6] = {0.0, 0.0, 0.0, 0.0,
                                                                   0.0, 0.0};
-            Real ibs = 0.0, sbv = 0.0, vt = 0.0, xbv = 0.0;
-            // the memory's in-cell profile follows S's (pairs anchored as S) about the
-            // pairs' own volume mean of sbar, so its cell mean is X^n exactly (the E rows'
-            // memory sum_d w_d X^n_d is the rays' own; = the centre value for linear S)
-            Real sbm = s0, sv = 0.0, vv = 0.0;
-            geo.Pairs(gc_, m, ib, d, nva, q > 0.0, [&](const int, const int, const Real,
-                                               const Real vp, const Real lp,
-                                               const Real *, const Real *xe) {
-              const Real so = s0 + gS[0]*xe[0] + gS[1]*xe[1] + gS[2]*xe[2];
-              sv += vp*fvcd::sbr0(so, sl, chi, lp);
-              vv += vp;
-            }, [&]() {if (vv > 0.0) {sbm = sv/vv;}},
+            Real ofm[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+            Real ibs = 0.0, ibm = 0.0, phs = 0.0, sbv = 0.0, vt = 0.0;
+            // the memory's in-cell profile is the light's own: pair p's memory is
+            // r phi_p (+ sl along the piece about its mean), phi_p = the pair's
+            // self-consistent steady mean (Ibar with memory phi_p is phi_p), r = X^n V /
+            // sum V_p phi_p, so the memory's cell mean is X^n exactly (the E rows' memory
+            // sum_d w_d X^n_d is the rays' own), it is >= 0, and in steady light (X^n = the
+            // cell mean) the memory term vanishes piece by piece: the steady state is the
+            // steady transport whatever dt (a uniform X^n relaxed each pair toward the
+            // cell mean, optical depth q l ~ 2 at c dt ~ dx: the 3-D shade's smearing)
+            geo.Pairs(gc_, m, ib, d, nva, false, [&](const int, const int, const Real,
+                                               const Real, const Real,
+                                               const Real *, const Real *) {},
+                      [&]() {},
                                           [&](const int g, const int f, const Real ap,
                                                const Real vp, const Real lp,
                                                const Real *xi, const Real *xe) {
@@ -441,28 +510,37 @@
                 iin = ilg[g];
               }
               const Real sout = s0 + gS[0]*xe[0] + gS[1]*xe[1] + gS[2]*xe[2];
-              Real io, ibr, sbr;
+              Real ioa, iba, ioc, ibc, ios, ibs1, sbr;
               if (q < 0.0) {
-                io = xn; ibr = xn; sbr = sout;
+                ioa = xn; iba = xn; ioc = 0.0; ibc = 0.0; ios = 0.0; ibs1 = 0.0;
+                sbr = sout;
               } else {
-                // (the memory as S: the cell's X^n plus S's linear field about the pairs'
-                // mean sbm, so the pair's own memory mean is xn + (its sbar - sbm) and the
-                // volume mean is xn; exact for a linear field, piece by piece)
-                const Real xp = xn + (fvcd::sbr0(sout, sl, chi, lp) - sbm);
-                xbv += vp*xp;
-                FvcPieceLin(iin, chi, sout, sl, q, xp, lp, io, ibr, sbr, sl);
-                if (dbgp && !(fabs(io) < 1.0e3)) {
-                  printf("FVCPIECE i %d j %d k %d d %d g %d f %d iin %.6e chi %.6e sout %.6e "
-                         "sl %.6e q %.3e xn %.6e l %.6e io %.6e ibar %.6e s0 %.6e\n", i, jb, kb,
-                         d, g, f, iin, chi, sout, sl, q, xn, lp, io, ibr, s0);
-                }
+                FvcPieceLinMem(iin, chi, sout, sl, q, lp, ioa, iba, ioc, ibc, ios, ibs1,
+                               sbr);
               }
-              ofs[f] += ap*io;
+              // (phi_p: Ibar_p = iba + phi ibc + sl ibs1 = phi; 1 - ibc >= e^-T > 0)
+              const Real php = (iba + sl*ibs1)/(1.0 - ibc);
+              // (the memory's slope along the piece stays sl, not scaled by r: bounded
+              // where the light is far below X^n, and its mean is 0)
+              ofs[f] += ap*(ioa + sl*ios);
+              ofm[f] += ap*php*ioc;
               oa[f] += ap;
-              ibs += vp*ibr;
+              ibs += vp*(iba + sl*ibs1);
+              ibm += vp*php*ibc;
+              phs += vp*php;
               sbv += vp*sbr;
               vt += vp;
+              if (dbgp && !(fabs(ioa) < 1.0e3)) {
+                printf("FVCPIECE i %d j %d k %d d %d g %d f %d iin %.6e chi %.6e sout %.6e "
+                       "sl %.6e q %.3e xn %.6e l %.6e io %.6e ibar %.6e s0 %.6e\n", i, jb, kb,
+                       d, g, f, iin, chi, sout, sl, q, xn, lp, ioa, iba, s0);
+              }
             });
+            // r: X^n over the pairs' steady mean (none: no memory, then booked by fvc_xn)
+            const Real rm = (q > 0.0 && phs > 0.0) ? xn*vt/phs : 0.0;
+            for (int F = 0; F < 6; ++F) {ofs[F] += rm*ofm[F];}
+            ibs += rm*ibm;
+            const Real xbv = (q > 0.0) ? rm*phs : xn*vt;
             const Real ivt = (vt > 0.0) ? 1.0/vt : 0.0;
             const Real ibar = (vt > 0.0) ? ibs*ivt : i0[0];
             vi_(m,d,kb,jb,i) = ibar;
@@ -491,20 +569,22 @@
                 Real mc[3];
                 geo.Mom(gc_, 2*a, nv, mc);
                 const Real w = wd*geo.Mu(gc_, 2*a, nv)*fval(2*a);
+                const Real wp = wd*geo.MuP(gc_, 2*a, nv, mc)*fval(2*a);
                 ac.v[4*a] += w;
-                ac.v[4*a+1] += w*mc[0];
-                ac.v[4*a+2] += w*mc[1];
-                ac.v[4*a+3] += w*mc[2];
+                ac.v[4*a+1] += wp*mc[0];
+                ac.v[4*a+2] += wp*mc[1];
+                ac.v[4*a+3] += wp*mc[2];
               }
               if constexpr (std::remove_reference_t<decltype(ac)>::kN > 14) {
                 if (hie[a] && cls[2*a+1] != 0) {
                   Real mc[3];
                   geo.Mom(gc_, 2*a+1, nv, mc);
                   const Real wh = wd*geo.Mu(gc_, 2*a+1, nv)*fval(2*a+1);
+                  const Real whp = wd*geo.MuP(gc_, 2*a+1, nv, mc)*fval(2*a+1);
                   ac.v[14+4*a] += wh;
-                  ac.v[15+4*a] += wh*mc[0];
-                  ac.v[16+4*a] += wh*mc[1];
-                  ac.v[17+4*a] += wh*mc[2];
+                  ac.v[15+4*a] += whp*mc[0];
+                  ac.v[16+4*a] += whp*mc[1];
+                  ac.v[17+4*a] += whp*mc[2];
                 }
               }
             }
@@ -517,23 +597,26 @@
                 cl_(m,CLN_F3+c,km,jm,i) += acc.v[8+c];
                 if constexpr (std::remove_reference_t<decltype(acc)>::kN > 14) {
                   if (hie[0]) {cl_(m,CLN_FX+c,km,jm,i+1) += acc.v[14+c];}
-                  if (hie[1]) {cl_(m,CLN_F2+c,km,jm+1,i) += acc.v[18+c];}
-                  if (hie[2]) {cl_(m,CLN_F3+c,km+1,jm,i) += acc.v[22+c];}
+                  // (a cs panel seam's high face: the last cell's CLN_FH, RayFace)
+                  if (hie[1]) {
+                    if (G::kSeam && geo.Seam(m, 3)) {cl_(m,CLN_FH+c,km,jm,i) += acc.v[18+c];
+                    } else {cl_(m,CLN_F2+c,km,jm+1,i) += acc.v[18+c];}
+                  }
+                  if (hie[2]) {
+                    if (G::kSeam && geo.Seam(m, 5)) {cl_(m,CLN_FH+4+c,km,jm,i) += acc.v[22+c];
+                    } else {cl_(m,CLN_F3+c,km+1,jm,i) += acc.v[22+c];}
+                  }
                 }
               }
               sb_(m,km-ks,jm-js,i-is) += acc.v[12];
               xn_(m,km-ks,jm-js,i-is) += acc.v[13];
             });
           };
-          if (hie[0] || hie[1] || hie[2]) {
-            fvcd::FvcAccT<26> acc;
-            Kokkos::parallel_reduce(Kokkos::ThreadVectorRange(tm, nd), lane, acc);
-            book(acc);
-          } else {
-            fvcd::FvcAccT<14> acc;
-            Kokkos::parallel_reduce(Kokkos::ThreadVectorRange(tm, nd), lane, acc);
-            book(acc);
-          }
+          // (one reduction type for every cell: a 14-slot variant for cells without a
+          // high block face made the warp diverge (cells of a warp differ), o3g +14 %)
+          fvcd::FvcAccT<26> acc;
+          Kokkos::parallel_reduce(Kokkos::ThreadVectorRange(tm, nd), lane, acc);
+          book(acc);
         });
         tm.team_barrier();
       }

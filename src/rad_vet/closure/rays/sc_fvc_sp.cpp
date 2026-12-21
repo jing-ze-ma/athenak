@@ -59,6 +59,15 @@ namespace {
 // the spherical-polar geometry hooks of the shared pass (sc_fvc_pass.inc)
 struct FvcGeoSp {
   static constexpr bool kAll = true;   // every axis's ring and planes (grazing senses)
+  static constexpr bool kSeam = false;   // (cs panel seams only: stubs)
+  KOKKOS_INLINE_FUNCTION bool Seam(const int, const int) const {return false;}
+  KOKKOS_INLINE_FUNCTION
+  bool Nbc(const int, const int, const int, int &, int &, int &) const {return false;}
+  KOKKOS_INLINE_FUNCTION int SeamFn(const int, const int) const {return 0;}
+  template <class R, class X>
+  KOKKOS_INLINE_FUNCTION
+  Real SeamIn(const int, const int, const int, const int, const int, const R &,
+              const X &) const {return 0.0;}
   DvceArray2D<Real> x1f;
   ScLG lg;
   DualArray1D<RegionSize> mbsize;
@@ -127,6 +136,11 @@ struct FvcGeoSp {
     const Real pr = nv[0]*c.cl.a[F][0] + nv[1]*c.cl.a[F][1] + nv[2]*c.cl.a[F][2];
     return ((F & 1) ? pr : -pr)*c.ia[F];
   }
+  // the momentum slots' normal component (here still Mu; the sp hook follows)
+  KOKKOS_INLINE_FUNCTION
+  Real MuP(const Cell &c, const int F, const Real nv[3], const Real *) const {
+    return Mu(c, F, nv);
+  }
   // the direction's components in face F's frame (e_r, e_theta, e_phi at the face
   // centre): r faces the cell's own; theta faces turned by -+dtheta/2 about e_phi; phi
   // faces by -+dphi/2 about z
@@ -186,6 +200,11 @@ struct FvcGeoSp {
     for (int e = cmo(b); e < cmo(b + 1); ++e) {v += cmw(e)*rl(cms(e));}
     for (int e = cmxo(b); e < cmxo(b + 1); ++e) {v += cmxw(e)*xl(cmxs(e));}
     return v;
+  }
+  template <class X>
+  KOKKOS_INLINE_FUNCTION
+  Real CompLag(const Cell &c, const int F, const int d, const X &xl) const {
+    return Comp(c, F, d, xl, xl);
   }
 };
 }  // namespace
