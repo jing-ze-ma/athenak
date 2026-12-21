@@ -1115,10 +1115,11 @@ Real FaceRayPi(const SA &x, const int dir, const int c, const int m, const int k
   // ray_fvc on sp: the walk books the exact face's own momentum flux per unit area, along
   // its unit normal, components in the face's (e_r, e_theta, e_phi): no chord-vector turn
   // (the face sums of both: per the area DivW uses, so area x value = the walk's booking)
-  if (x.ffv && x.sph) return q;
+  const bool fwk = x.ffv && !FvcBelow(x, m, i);   // (the walk's face: line-3y)
+  if (fwk && x.sph) return q;
   // ray_fvc on the cubed sphere: Cartesian components of the momentum through the exact
   // face vector a_F, per DivW's area (ae0 radial, area[dir] lateral): no closed-S turn
-  if (x.ffv && x.cub) return q;
+  if (fwk && x.cub) return q;
   if (x.sph) {
     const Real t = x.ftl(m,dir,dir,j);
     return q + ((c == dir) - x.ftl(m,dir,c,j))*x.cs(m,f0+1+dir,kc,jc,i)/t;
@@ -1468,7 +1469,7 @@ template <typename SA>
 KOKKOS_INLINE_FUNCTION
 Real FaceInSource(const SA &x, const int dir, const int m, const int k, const int j,
                   const int i) {
-  if (!x.fin) return 0.0;
+  if (!(FvcBelow(x, m, i) ? x.fina : x.fin)) return 0.0;
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
   int sl = 2*dir + 1, sr = 2*dir;
   if (x.cub) {

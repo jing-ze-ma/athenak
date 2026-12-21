@@ -311,7 +311,8 @@ Real Contrast(const Real tt, const Real tr) {
 //! with a thick neighbour both ahead and beside do any work
 
 void RadiationVet::RayFaceIn() {
-  if (fvc_wire) {   // (dbg_fvc_wire: the walk's face sums carry it; face_in slots NaN)
+  // (under the ray cut the faces below the walk take face_in: line-3y, FvcBelow)
+  if (fvc_wire && !(vgd_fvc && fvc_cut)) {   // (dbg_fvc_wire: the walk's face sums carry it; face_in slots NaN)
     FvcWirePoisonSlots(FiSlot(pmy_pack->pmesh->use_cubed_sphere), CLN_NFI);
     return;
   }
@@ -435,7 +436,10 @@ void RadiationVet::RayFaceIn() {
 //! spreads the remainder over the column. Cubed sphere: Cartesian momentum
 
 void RadiationVet::RayFaceSums() {
-  if (fvc_wire) {   // (dbg_fvc_wire: the walk replaces it; its outputs NaN, rays/sc_fvc_wire)
+  // (ray_fvc under the ray cut, line-3y: the walk's rows keep its books; this makes the
+  // sums of the faces below the walk only (FvcBelow's: cell i below fvc_wcb(m)))
+  const bool fwc = vgd_fvc && fvc_cut;
+  if (fvc_wire && !fwc) {   // (dbg_fvc_wire: the walk replaces it; its outputs NaN, rays/sc_fvc_wire)
     FvcWirePoisonSlots(CLN_F2, 12);
     if (pmy_pack->pmesh->use_cubed_sphere && cln_s.extent_int(1) > CLN_FH) {
       FvcWirePoisonSlots(CLN_FH, std::min(CLN_KP, cln_s.extent_int(1)) - CLN_FH);
@@ -448,6 +452,11 @@ void RadiationVet::RayFaceSums() {
   int js = indcs.js, je = indcs.je;
   int ks = indcs.ks, ke = indcs.ke;
   int nmb1 = pmy_pack->nmb_thispack - 1;
+  auto fcb_ = fwc ? fvc_wcb : DvceArray1D<int>();
+  const int isw = is;
+  auto wk = [=] KOKKOS_FUNCTION (const int m, const int i) -> bool {
+    return fwc && (i - isw) >= fcb_(m);
+  };
   const int n = vgd_n, og = vgd_w - indcs.ng, ok = vgd_w - ks;
   auto vi_ = vgd_i;
   auto fi_ = cln_fvi;
@@ -885,7 +894,7 @@ void RadiationVet::RayFaceSums() {
     proj(e, ar, sc, q);
     if (!bd && !up) {seam2(dir, m, kf, jf, i, a, e, ar, q);}
     const int nf = up ? CLN_FH + 4*(dir - 1) : ((dir == 1) ? CLN_F2 : CLN_F3);
-    for (int c = 0; c < 4; ++c) cs(m,nf+c,k,j,i) = q[c];
+    for (int c = 0; c < 4 && !wk(m, i); ++c) cs(m,nf+c,k,j,i) = q[c];
   };
   for (int dir = 1; dir < 3 && !fs; ++dir) {
     if (!x.sph && dir >= x.nf) continue;
@@ -903,6 +912,7 @@ void RadiationVet::RayFaceSums() {
     const bool cub = x.cub;
     par_for("cln_gd_fadd", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      if (wk(m, i)) {return;}
       for (int c = 0; c < 4; ++c) {
         cs(m,CLN_F2+c,k,j,i) += fa(m,4+c,k,j,i);
         cs(m,CLN_F3+c,k,j,i) += fa(m,8+c,k,j,i);
@@ -1069,10 +1079,10 @@ void RadiationVet::RayFaceSums() {
       }
       face(1, m, k, j, i, a1, e);
       proj(e, x.area[1](m,k,j,i), s1, q);
-      for (int c = 0; c < 4; ++c) cs(m,CLN_F2+c,k,j,i) = q[c];
+      for (int c = 0; c < 4 && !wk(m, i); ++c) cs(m,CLN_F2+c,k,j,i) = q[c];
       face(2, m, k, j, i, a2, e);
       proj(e, x.area[2](m,k,j,i), s2, q);
-      for (int c = 0; c < 4; ++c) cs(m,CLN_F3+c,k,j,i) = q[c];
+      for (int c = 0; c < 4 && !wk(m, i); ++c) cs(m,CLN_F3+c,k,j,i) = q[c];
       if (rb) return;
       face(0, m, k, j, i, a0, e);
       proj(e, 1.0, s0, q);
@@ -1138,9 +1148,9 @@ void RadiationVet::RayFaceSums() {
         for (int c = 0; c < 4; ++c) qx[c] = sx[c]/ar;
       };
       pj(x.area[1](m,k,j,i), s1, q);
-      for (int c = 0; c < 4; ++c) cs(m,CLN_F2+c,k,j,i) = q[c];
+      for (int c = 0; c < 4 && !wk(m, i); ++c) cs(m,CLN_F2+c,k,j,i) = q[c];
       pj(x.area[2](m,k,j,i), s2, q);
-      for (int c = 0; c < 4; ++c) cs(m,CLN_F3+c,k,j,i) = q[c];
+      for (int c = 0; c < 4 && !wk(m, i); ++c) cs(m,CLN_F3+c,k,j,i) = q[c];
       if (rb) return;
       pj(1.0, s0, q);
       if (car) {
@@ -1192,10 +1202,10 @@ void RadiationVet::RayFaceSums() {
       }
       face(1, m, k, j, i, a1, e);
       proj(e, x.area[1](m,k,j,i), s1, q);
-      for (int c = 0; c < 4; ++c) cs(m,CLN_F2+c,k,j,i) = q[c];
+      for (int c = 0; c < 4 && !wk(m, i); ++c) cs(m,CLN_F2+c,k,j,i) = q[c];
       face(2, m, k, j, i, a2, e);
       proj(e, x.area[2](m,k,j,i), s2, q);
-      for (int c = 0; c < 4; ++c) cs(m,CLN_F3+c,k,j,i) = q[c];
+      for (int c = 0; c < 4 && !wk(m, i); ++c) cs(m,CLN_F3+c,k,j,i) = q[c];
       if (rb) return;
       face(0, m, k, j, i, a0, e);
       proj(e, 1.0, s0, q);
@@ -1224,7 +1234,7 @@ void RadiationVet::RayFaceSums() {
             for (int c = 0; c < 4; ++c) q[c] = cs(m,nf+c,k,j,i);
             face(dir, m, k, j, i, a, e);
             seam2(dir, m, k, j, i, a, e, x.area[dir](m,k,j,i), q);
-            for (int c = 0; c < 4; ++c) cs(m,nf+c,k,j,i) = q[c];
+            for (int c = 0; c < 4 && !wk(m, i); ++c) cs(m,nf+c,k,j,i) = q[c];
           }
         });
       }
@@ -1291,7 +1301,7 @@ void RadiationVet::RayFaceSums() {
     SolveFor("cln_gd_cel", nmb1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const SolveArgs &x = *px;
-      for (int c = 0; c < 4; ++c) {
+      for (int c = 0; c < 4 && !wk(m, i); ++c) {
         cs(m,CLN_FX+c,k,j,i) = rf(m,c,k-ks,j-js,i-is)/x.area[0](m,k,j,i);
       }
     });
@@ -1320,7 +1330,7 @@ void RadiationVet::RayFaceSums() {
       for (int c = 0; c < 4 && rrc; ++c) q[c] = rf(m,c,k-ks,j-js,0);
       const Real vb = in ? 0.0 : qr_(m,4*nkj + kj);   // the column's volume below
       for (int i = is; i <= ie && !cel; ++i) {
-        for (int c = 0; c < 4; ++c) cs(m,CLN_FX+c,k,j,i) = q[c]/x.area[0](m,k,j,i);
+        for (int c = 0; c < 4 && !wk(m, i); ++c) cs(m,CLN_FX+c,k,j,i) = q[c]/x.area[0](m,k,j,i);
         if (x.cub || rr) {   // the face fluxes are the rays'
           for (int c = 0; c < 4; ++c) q[c] = rf(m,c,k-ks,j-js,i+1-is);
           continue;

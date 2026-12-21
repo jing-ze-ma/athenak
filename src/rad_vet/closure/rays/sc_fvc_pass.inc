@@ -293,9 +293,9 @@
   auto gt_ = fvc_gt;
   const int nwl = wave ? (ng_[0] + ng_[1] + ng_[2] - 2) : 1;
   const int wcol = (!wave || G::kAll || G::kSeam) ? ncol : 1;
-  // the ray cut (line-3y, ScFvcCutSet): the tile rows below fvc_cb(m) are not walked
+  // the ray cut (line-3y, ScFvcCutSet): the tile rows below fvc_wcb(m) are not walked
   const bool cut_ = fvc_cut;
-  auto cb_ = fvc_cb;
+  auto cb_ = fvc_wcb;
   for (int wl = 0; wl < nwl; ++wl) {
   for (int clr = 0; clr < wcol; ++clr) {
   Kokkos::parallel_for("vet_fvc_pass", pol,

@@ -298,6 +298,7 @@ void RadiationVet::FaceBracket() {
       const Real hm = !(s > 0.0) ? hr : (cut ? ((tl < 0.0) ? fmin(fr, 0.0) : 0.0) : tr);
       const Real el = fmax(x.w(m,CLW_EO,k-dk,j-dj,i-di), 0.0);
       const Real er = fmax(x.w(m,CLW_EO,k,j,i), 0.0);
+      const bool blw = FvcBelow(x, m, i);   // (below the walk: today's face, line-3y)
       // ray_face_own: per J blended toward the donor's E_old by the cell's opacity,
       // q = 1 - e^-tau (tau: twice HcTauW's half-cell depth): an opaque donor's face
       // light is made in its surface layer, not by its E (a cell mean, which differs from the rays' centre
@@ -305,7 +306,7 @@ void RadiationVet::FaceBracket() {
       // is its E's (E = J steady), which keeps E determined where chi ~ 0
       Real dl = fmax(jl, fmin(rmn*el, x.w(m,CLW_Y,k-dk,j-dj,i-di)));
       Real dr = fmax(jr, fmin(rmn*er, x.w(m,CLW_Y,k,j,i)));
-      if (x.bfq) {
+      if (x.bfq && !blw) {
         Real wl, wr, tg[4];
         HcTauW(x, dir, m, k, j, i, wl, wr, tg);
         // (the blend on the ratio E_old / J, dl (el/dl)^q: scale-free, a thin cell's
@@ -324,14 +325,14 @@ void RadiationVet::FaceBracket() {
       // solver takes the uncapped g+- at the capped form's speed with the coarse correction
       // in E^k's shape (MgShape, USER 12-21). Without ray_fvc the rays' face sums are the
       // cells' own and g+- stays capped at 1
-      const Real gp = x.ffv ? hp/dl : fmin(hp/dl, 1.0);
-      const Real gm = x.ffv ? hm/dr : fmax(hm/dr, -1.0);
+      const Real gp = (x.ffv && !blw) ? hp/dl : fmin(hp/dl, 1.0);
+      const Real gm = (x.ffv && !blw) ? hm/dr : fmax(hm/dr, -1.0);
       if ((jl > 0.0 && hp > dl) || (jr > 0.0 && hm < -dr)) {   // (counted capped or not)
         ClampCount(x.ccnt, VET_CC_G);
       }
       if (jl > 0.0) x.fc[dir](m,CLF_HP,k,j,i) = gp;
       if (jr > 0.0) x.fc[dir](m,CLF_HM,k,j,i) = gm;
-      if (x.fin) {   // face_in: less light into a thick cell; more: FaceSource
+      if (blw ? x.fina : x.fin) {   // face_in: less light into a thick cell; more: FaceSource
         const int f0 = FiSlot(x.cub);
         int sl = 2*dir + 1, sr = 2*dir;
         Real sg = 1.0;

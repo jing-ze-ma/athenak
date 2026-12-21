@@ -315,6 +315,9 @@ SolveArgs RadiationVet::MakeArgs() {
   x.bfg = (cln_rfmask & 32) != 0;
   x.bfl = vgd_blite && (x.cub || x.sph);   // (sp / cs: face-local x1 sums, the foot kernel books too)
   x.ffv = vgd_fvc;   // (ray_fvc: RayFaceDepth / BracketFace take the booked sum as is)
+  x.fcut = vgd_fvc && fvc_cut;   // (the ray cut: the walk's rows, FvcBelow)
+  if (x.fcut) {x.fcb = fvc_wcb;}
+  x.fina = cln_fin;
   if (fvc_wire && fvc_wcnt.extent_int(0) < 2) {
     fvc_wcnt = DvceArray1D<Real>("fvc_wcnt", 2);
   }

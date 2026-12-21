@@ -1340,12 +1340,12 @@ class RadiationVet {
   // sum_d w_d (xbar_d - X^n_d), the pieces' memory mean (X^n + S's linear field) less X^n)
   DvceArray4D<Real> fvc_dsb, fvc_xn;
   // the ray cut (line-3y): the walk runs the tile rows from the cut's tile row up
-  // (fvc_cb(m): the block-local first walked shell, a tile multiple, <= 0 all, > nx1
+  // (fvc_wcb(m): the block-local first walked shell, a tile multiple, <= 0 all, > nx1
   // none); the row below takes the diffusion limit ThickI on its exit planes
   // (ScFvcCutFill, as the closure's cells below the cut); faces below today's path
-  DvceArray1D<int> fvc_cb;
-  std::vector<int> fvc_cbh;
-  bool fvc_cut = false;
+  DvceArray1D<int> fvc_wcb;
+  std::vector<int> fvc_wcbh;
+  bool fvc_cut = false, fvc_cutx1 = false;   // (x1: the walk's base on a block face)
   void ScFvcCutSet();
   void ScFvcCutFill();
   void ScFvcSetup();

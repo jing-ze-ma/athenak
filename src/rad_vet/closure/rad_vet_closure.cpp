@@ -503,7 +503,10 @@ void RadiationVet::TraceRays() {
   if (cln_scmem) ScTopCopy();
   if (!vgd_tdnm) {   // an sdirk2 accept needs no moments
     ClosureFromSc();
-    if (cln_fin && !(cln_rfown && (cln_rfmask & 2))) RayFaceIn();   // (ray_face_own: off)
+    // (ray_fvc under the ray cut, line-3y: the faces below the walk are today's, face_in
+    // as cln_fin (FvcBelow) and RayFaceSums's sums there, the walk's rows untouched)
+    const bool fwc = vgd_fvc && fvc_cut;
+    if (cln_fin && (!(cln_rfown && (cln_rfmask & 2)) || fwc)) RayFaceIn();   // (ray_face_own: off)
     // cubed-sphere sc rays: also the face half ranges from cln_fvi (FaceHalf);
     // Cartesian slab: the face sums are made in the sweep; ray_fvc (slab, sp and cs): the
     // walk books every face itself (each cell its low faces, a MeshBlock's high faces in
@@ -511,7 +514,11 @@ void RadiationVet::TraceRays() {
     // overwrite them with upwind sums of the cells' mean intensities (vacuum
     // geo_exact_sp: r^2 F_face +2..7 %, O(dx)); cs also no FaceHalf (as sp: cln_fh is
     // read by no row, only stored; it needs RayFaceSums's ghost layers cln_gdgl)
-    if ((vgd_slab != 1 || cln_cssc) && !vgd_fvc) RayFaceSums();
+    if ((vgd_slab != 1 || cln_cssc) && (!vgd_fvc || fwc)) RayFaceSums();
+    // (several MeshBlocks along x1 with the walk's base on a block face: the block below
+    // walks no cell, its high x1 face is the walk's, booked by the block above in its own
+    // low face: to the block below's ghost slot, as every rank decides alike)
+    if (fwc && fvc_cutx1) {GhostFill(cln_s, CLN_FX, 4);}
     if (cln_cssc && !vgd_fvc) FaceHalf(vgd_dir, 0, true, 0);
     if (cln_cssc) cln_fvi = DvceArray5D<Real>();   // build scratch
   }
