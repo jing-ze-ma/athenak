@@ -478,10 +478,20 @@ void RadiationVet::ScFvcOne() {
             hm[2] = hx[2][0]; hp[2] = hx[2][1];
             sm[0] = hm[0] ? exp(cs_(m,1,kb,jb,i-1)) : s0c;
             sp[0] = hp[0] ? exp(cs_(m,1,kb,jb,i+1)) : s0c;
-            sm[1] = hm[1] ? exp(cs_(m,1,kb,jb-1,i)) : s0c;
-            sp[1] = hp[1] ? exp(cs_(m,1,kb,jb+1,i)) : s0c;
-            sm[2] = hm[2] ? exp(cs_(m,1,kb-1,jb,i)) : s0c;
-            sp[2] = hp[2] ? exp(cs_(m,1,kb+1,jb,i)) : s0c;
+            // (lateral neighbours across a block face: the owner's interior, as the band
+            // may be unfilled for on-rank owners (vgd_raw))
+            auto lsn = [&](const int dk, const int dj) -> Real {
+              int mm = m, kk = kb + dk, jj = jb + dj;
+              if (jj < wb) {mm = nb_(m,2); jj += nx2;}
+              if (jj >= wb + nx2) {mm = nb_(m,3); jj -= nx2;}
+              if (kk < wb) {mm = nb_(m,4); kk += nx3;}
+              if (kk >= wb + nx3) {mm = nb_(m,5); kk -= nx3;}
+              return exp(cs_(mm,1,kk,jj,i));
+            };
+            sm[1] = hm[1] ? lsn(0, -1) : s0c;
+            sp[1] = hp[1] ? lsn(0, 1) : s0c;
+            sm[2] = hm[2] ? lsn(-1, 0) : s0c;
+            sp[2] = hp[2] ? lsn(1, 0) : s0c;
             Real tot = 0.0;
             for (int a = 0; a < 3; ++a) {
               dsl[a] = (hm[a] && hp[a] && !cons) ? FvcMinmod(sp[a] - s0c, s0c - sm[a]) : 0.0;
