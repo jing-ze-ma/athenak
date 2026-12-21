@@ -333,7 +333,11 @@ void RadiationVet::ScFvcCsSetup() {
         }
         continue;
       }
-      nb_h(m,f) = gof[gidx(q, p, l.lx3, l.lx2)];
+      const int g = gof[gidx(q, p, l.lx3, l.lx2)];
+      if (pm->rank_eachmb[g] != me) {
+        ScFatal("a remote MeshBlock neighbour is not in stage 1");
+      }
+      nb_h(m,f) = g - g0;   // (pack-local, as the lateral ones: was the global id)
     }
     // lateral: inside the panel, or across a seam (FvcCsAcross at the face's first cell)
     for (int f = 2; f < 6; ++f) {
