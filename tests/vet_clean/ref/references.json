@@ -2454,6 +2454,12 @@
   "equal": {"finite": true, "diff_one": 0.0, "diff_blocks": 0.0},
   "min": {"face_reads": 1, "mom_reads": 1, "dsb_cells": 1}
  },
+ "fvc_memo_dsb_cart": {
+  "_about": "ray_fvc: a memo build (q < 0) books the pairs' mean S into fvc_dsb as every build (line-3v, audit item 2): linear S at beta = 1e-3 gives dsb = 0 per cell (ratio = sum |dsb| / (sum chi S beta dx g)); the exit point's S gave 0.255 (b37d2ba97)",
+  "_step": "ratio_step_moving is printed, not judged: the moving gas's T is no longer linear by the first step build (sum chi S 4.203619e-8 -> 4.204007e-8), and since the shared face S (550cd31ea) the cell mean of a curved S books dsb != 0 (3.7, a real curvature term; the old per-cell minmod gave ~1e-12 for any S)",
+  "max": {"ratio_memo_moving": 1e-06, "ratio_memo_rest": 1e-06, "ratio_step_rest": 1e-06},
+  "min": {"builds_memo_moving": 1}
+ },
  "fvc_wire_cs": {
   "_about": "ray_fvc wiring (USER 12-20): every output of the replaced path NaN (dbg_fvc_wire) gives the same run bitwise, and the rows read the walk's books (counts > 0)",
   "equal": {"finite": true, "diff_one": 0.0, "diff_blocks": 0.0},
