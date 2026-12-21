@@ -423,7 +423,7 @@
             Real ofm[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
             Real ibs = 0.0, ibm = 0.0, phs = 0.0, sbv = 0.0, vt = 0.0;
             // the memory's in-cell profile is the light's own: pair p's memory is
-            // r phi_p (+ r sl along the piece about its mean), phi_p = the pair's
+            // r phi_p (+ sl along the piece about its mean), phi_p = the pair's
             // self-consistent steady mean (Ibar with memory phi_p is phi_p), r = X^n V /
             // sum V_p phi_p, so the memory's cell mean is X^n exactly (the E rows' memory
             // sum_d w_d X^n_d is the rays' own), it is >= 0, and in steady light (X^n = the
@@ -458,11 +458,13 @@
               }
               // (phi_p: Ibar_p = iba + phi ibc + sl ibs1 = phi; 1 - ibc >= e^-T > 0)
               const Real php = (iba + sl*ibs1)/(1.0 - ibc);
-              ofs[f] += ap*ioa;
-              ofm[f] += ap*(php*ioc + sl*ios);
+              // (the memory's slope along the piece stays sl, not scaled by r: bounded
+              // where the light is far below X^n, and its mean is 0)
+              ofs[f] += ap*(ioa + sl*ios);
+              ofm[f] += ap*php*ioc;
               oa[f] += ap;
-              ibs += vp*iba;
-              ibm += vp*(php - iba);
+              ibs += vp*(iba + sl*ibs1);
+              ibm += vp*php*ibc;
               phs += vp*php;
               sbv += vp*sbr;
               vt += vp;
