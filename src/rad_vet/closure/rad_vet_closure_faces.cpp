@@ -1503,16 +1503,26 @@ void RadiationVet::BookX1Shell(const int i, const int l, const int lv, const boo
     }
     Real q[4] = {0.0, 0.0, 0.0, 0.0}, ec[3][3];
     if (lcs) {ScLocCsCell(cr_, lp_, m, k + okb, j + ojb, ec);}
-    for (int d = 0; d < n; ++d) {
-      if (ScInward(dir_(d,0)) != inw) {continue;}
-      const Real dl = rg_(ib*nmb + m,d,k-ks,j-js);
-      if (dl == 0.0) {continue;}
-      rg_(ib*nmb + m,d,k-ks,j-js) = 0.0;   // (a ray not swept in the slot's next shell: 0)
-      Real nv[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
-      if (lcs) {ScLocToCart(dir_(d,0), dir_(d,1), dir_(d,2), ec, nv);}
-      const Real wf = dir_(d,3)*(nv[0]*al[0] + nv[1]*al[1] + nv[2]*al[2])*dl;
-      q[0] += wf;
-      for (int c = 0; c < 3; ++c) {q[1+c] += wf*nv[c];}
+    // (the column's loads first, kU at a time, then the sums in d order: the same sum,
+    // bitwise; the loads no longer wait on the previous direction's zeroing store)
+    constexpr int kU = 8;
+    for (int d0 = 0; d0 < n; d0 += kU) {
+      Real dlu[kU];
+      for (int u = 0; u < kU; ++u) {
+        const int d = d0 + u;
+        dlu[u] = (d < n && ScInward(dir_(d,0)) == inw) ? rg_(ib*nmb + m,d,k-ks,j-js) : 0.0;
+      }
+      for (int u = 0; u < kU; ++u) {
+        const int d = d0 + u;
+        const Real dl = dlu[u];
+        if (dl == 0.0) {continue;}
+        rg_(ib*nmb + m,d,k-ks,j-js) = 0.0;   // (a ray not swept in the slot's next shell: 0)
+        Real nv[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
+        if (lcs) {ScLocToCart(dir_(d,0), dir_(d,1), dir_(d,2), ec, nv);}
+        const Real wf = dir_(d,3)*(nv[0]*al[0] + nv[1]*al[1] + nv[2]*al[2])*dl;
+        q[0] += wf;
+        for (int c = 0; c < 3; ++c) {q[1+c] += wf*nv[c];}
+      }
     }
     if (inw) {
       for (int c = 0; c < 4; ++c) {fa(m,c,k,j,i) = q[c];}

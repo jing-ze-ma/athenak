@@ -291,6 +291,28 @@ struct HrRow {
       ae[c] = x.feedback ? ct*x.w(m,CLW_A1+c,k,j,i)*x.w(m,e,k,j,i) +
                            HrBeta(x, e, c, m, k, j, i) : 0.0;
     }
+    // (ray_book_lite / ray_book_face_f, x.bkff: the target's x1 faces' energy fluxes
+    // fl (face i), fh (face i + 1), read below only where w != 0 off a wall.  CUDA: the
+    // next lane's cell (t + 1, the same row) made face i + 1 as its own face i: taken
+    // from it (one NOINLINE FaceFlux, the same call: bitwise), else made here)
+    Real fl = 0.0, fh = 0.0;
+    const bool nfx = x.bkff && w != 0.0;
+    if (nfx) fl = FaceFlux(x, e, 0, m, k, j, i, true);
+    if (x.bkff) {
+#if defined(__CUDA_ARCH__)
+      const unsigned am = __activemask();
+      unsigned ln;
+      asm("mov.u32 %0, %%laneid;" : "=r"(ln));
+      const Real vn = __shfl_down_sync(am, fl, 1);
+      const int tn = __shfl_down_sync(am, t, 1);
+      const int nn = __shfl_down_sync(am, static_cast<int>(nfx), 1);
+      const bool sh = ln < 31 && ((am >> (ln + 1)) & 1u) && tn == t + 1 && nn != 0 &&
+                      i < is + n1 - 1;
+      if (nfx) fh = sh ? vn : FaceFlux(x, e, 0, m, k, j, i + 1, true);
+#else
+      if (nfx) fh = FaceFlux(x, e, 0, m, k, j, i + 1, true);
+#endif
+    }
     Real pi[3][2][3];   // (cs: each face's momentum flux once; else from pf, pq below)
     Real dvc[3];
     for (int dir = 0; dir < x.nf && x.cub && !sf; ++dir) {
@@ -341,8 +363,7 @@ struct HrRow {
           // (ray_book_face_f: the area mean of its x1 faces' energy fluxes; in vacuum
           // r^2 F is kept to second order across the cell)
           const Real al = x.area[0](m,k,j,i), ah = x.area[0](m,k,j,i+1);
-          tg = (al*FaceFlux(x, e, 0, m, k, j, i, true) +
-                ah*FaceFlux(x, e, 0, m, k, j, i + 1, true))/(al + ah);
+          tg = (al*fl + ah*fh)/(al + ah);
         }
         // (the rate sx/(1 - w): continuous into w = 1's F = T; a jump there loses the
         // sdirk2 order where w reaches 1)
@@ -414,8 +435,7 @@ struct HrRow {
       // (tg read only where w != 0, as the sph / slab rows)
       if (b == 0 && w != 0.0 && !WallTarget(0, m, k, j, i, tg) && x.bkff) {
         const Real al = x.ae0(m,k,j,i), ah = x.ae0(m,k,j,i+1);
-        tg = (al*FaceFlux(x, e, 0, m, k, j, i, true) +
-              ah*FaceFlux(x, e, 0, m, k, j, i + 1, true))/(al + ah);
+        tg = (al*fl + ah*fh)/(al + ah);
       }
       const Real sw = (w < 1.0) ? sx/(1.0 - w) : 0.0;   // (as above)
       // (as the sph / slab rows: one quotient; w = 1: T exactly, w = 0: fb itself)
