@@ -99,12 +99,16 @@
   // (rho lives only through this pass: in the mem_arena's build scratch above the
   // intensities, dead during the walk (RayFaceSums, ClosureFill use it after a build),
   // within its size only, below the sources' tail; else its own View, once)
+  // (pcb0: the build scratch's Reals taken by rho; the pair cache, live in the same
+  // pass, goes above them)
+  int64_t pcb0 = 0;
   if (urho) {
     const int64_t nrf = int64_t(nmb)*4*nx3*nx2*nx1;
     const bool ina = marena_on && MemArenaIn(vgd_i.d.data()) && nrf <= MemArenaBuildNeed();
     Real *const p = ina ? MemArenaBuild(nrf) : nullptr;
     if (p != nullptr) {
       fvc_rf = DvceArray5D<Real>(p, nmb, 4, nx3, nx2, nx1);
+      pcb0 = nrf + ((64 - (nrf % 64)) % 64);
     } else {
       if (fvc_rfo.extent_int(0) != nmb) {
         fvc_rfo = DvceArray5D<Real>(Kokkos::view_alloc("vet_fvc_rf",
@@ -316,9 +320,9 @@
   DvceArray1D<Real> pc_;
   if (kPc) {
     const int64_t npc = nsl*pcw;
-    Real *const pa = MemArenaBuild(static_cast<std::size_t>(npc));
-    if (pa != nullptr && npc <= MemArenaBuildNeed()) {
-      pc_ = DvceArray1D<Real>(pa, npc);
+    Real *const pa = MemArenaBuild(static_cast<std::size_t>(pcb0 + npc));
+    if (pa != nullptr && pcb0 + npc <= MemArenaBuildNeed()) {
+      pc_ = DvceArray1D<Real>(pa + pcb0, npc);
     } else {
       if (fvc_pcown.extent_int(0) < npc) {RV_REALLOC(fvc_pcown, npc);}
       pc_ = fvc_pcown;
