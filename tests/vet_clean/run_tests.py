@@ -1349,6 +1349,11 @@ def t_layout_tile(c):
          'mesh/layout_invariant_mode': 'tile', 'mesh/layout_tile': 8,
          'meshblock/nx2': 16, 'meshblock/nx3': 16}
     o.update(LAYOUT_OFF)
+    # (GL 8 x 16, 128 directions, not LAYOUT_OFF's 16 x 32: the mirror walls' tables
+    # (vet_gd_wall_flux) cost ~n^2 per wall point, 239 of a run's 320 s at 512 (hangA);
+    # the same paths: tile mode, mirror and vacuum theta walls, a band of 27 cells over
+    # 16 theta rows, as hst_ranks 4746d9c25)
+    o.update({'rad_vet/vet_gd_gl_nmu': 8, 'rad_vet/vet_gd_gl_nphi': 16})
     out = {}
     for tag, wall, mb2 in (('1x2', 'mirror', 16), ('2x2', 'vacuum', 8)):
         o['rad_vet/vet_gd_theta_wall'] = wall
