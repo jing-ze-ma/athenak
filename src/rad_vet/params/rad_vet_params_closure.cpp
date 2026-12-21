@@ -230,6 +230,12 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     if (pin->DoesParameterExist("rad_vet","ray_book_lat")) {
       vgd_bkl = pin->GetBoolean("rad_vet","ray_book_lat");
     }
+    // face_balance (read only when named, false): FaceBracket scales each cell's
+    // out-going half ranges so that its faces' net flux at E = J is the rays' own
+    // balance V chi (S - J) of the cell (thin cells; e^-tau toward 1 in thick ones)
+    if (pin->DoesParameterExist("rad_vet","face_balance")) {
+      cln_fbal = pin->GetBoolean("rad_vet","face_balance");
+    }
     // ray_fvc (read only when named, false): the one exact-crossing walk (Cartesian slab,
     // rays/sc_fvc_cart.cpp); the E rows then take the rays' booked face sums
     // (ray_face_own true unless named)

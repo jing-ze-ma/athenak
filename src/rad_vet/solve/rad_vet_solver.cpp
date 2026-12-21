@@ -366,6 +366,74 @@ void RadiationVet::FaceBracket() {
       }
     });
   }
+  if (cln_fbal) FaceBalance();
+}
+
+//----------------------------------------------------------------------------------------
+//! n void RadiationVet::FaceBalance
+//! rief face_balance: the rays' face sums need not close a cell's balance with the
+//! rays' own J (A's interpolated feet, the sphere's foot geometry), and E = J then is no
+//! steady state of the E rows.  Each cell's out-going half ranges (g+ of its high faces,
+//! g- of its low ones) take the factor s = (T + In)/Out: Out, In the cell's faces' out-
+//! and in-going fluxes at E = J (sum A g J), T = V chi (S - J) the rays' own balance
+//! (their chi, S: vgd_cs), so the faces' net flux at E = J is T and E = J is steady.
+//! Thin cells only: s -> 1 as e^-tau (tau = chi dx1) in thick ones; s in [1/4, 4];
+//! cells at a physical boundary keep 1.  The upwind signs (M-matrix) are kept.
+
+void RadiationVet::FaceBalance() {
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
+  const int ks = indcs.ks, ke = indcs.ke, nmb1 = pmy_pack->nmb_thispack - 1;
+  if (cln_fbs.extent_int(0) != nmb1 + 1 || cln_fbs.extent_int(4) != cln_s.extent_int(4)) {
+    RV_REALLOC(cln_fbs, nmb1 + 1, 1, cln_s.extent_int(2), cln_s.extent_int(3),
+               cln_s.extent_int(4));
+  }
+  Kokkos::deep_copy(DevExeSpace(), cln_fbs, 1.0);
+  if (vgd_cs.extent_int(0) <= nmb1) {return;}
+  SolveArgs x = MakeArgs();
+  auto fb = cln_fbs;
+  auto cv = vgd_cs;
+  const int ok = vgd_w - ks, oj = vgd_w - js;   // (band index = mesh + vgd_w - ks)
+  auto x1f = pmy_pack->pcoord->xx1f;
+  SolveFor("cln_fbal", nmb1, ks, ke, js, je, is, ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const Real jc = fmax(x.cs(m,CLN_JR,k,j,i), 0.0);
+    Real out = 0.0, in = 0.0;
+    for (int n = 0; n < x.nf; ++n) {
+      const int dk = (n == 2), dj = (n == 1), di = (n == 0);
+      for (int sd = 0; sd < 2; ++sd) {
+        const int kf = k + sd*dk, jf = j + sd*dj, iff = i + sd*di;
+        if (IsBoundaryFace(x, n, m, kf, jf, iff)) {return;}   // (keeps 1)
+        const Real a = x.area[n](m,kf,jf,iff);
+        const Real gp = x.fc[n](m,CLF_HP,kf,jf,iff), gm = x.fc[n](m,CLF_HM,kf,jf,iff);
+        const Real jo = fmax(x.cs(m,CLN_JR,k-dk+2*sd*dk,j-dj+2*sd*dj,i-di+2*sd*di), 0.0);
+        if (sd) {   // (high face: g+ out of this cell, g- in from the upper one)
+          out += a*gp*jc;
+          in += -a*gm*jo;
+        } else {    // (low face: g- out, g+ in from the lower one)
+          out += -a*gm*jc;
+          in += a*gp*jo;
+        }
+      }
+    }
+    const Real dxm = x1f(m,i+1) - x1f(m,i);   // (the depth along x1)
+    const Real chi = exp(cv(m,0,k+ok,j+oj,i)), sr = exp(cv(m,1,k+ok,j+oj,i));
+    const Real t = x.vol(m,k,j,i)*chi*(sr - jc);
+    if (!(out > 0.0)) {return;}
+    const Real sv = fmin(fmax((t + in)/out, 0.25), 4.0);
+    const Real q = exp(-chi*dxm);
+    fb(m,0,k,j,i) = 1.0 + q*(sv - 1.0);
+  });
+  GhostFill(cln_fbs, 0, 1);
+  for (int dir = 0; dir < x.nf; ++dir) {
+    const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
+    SolveFor("cln_fbal_g", nmb1, ks, ke+dk, js, je+dj, is, ie+di,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      if (IsBoundaryFace(x, dir, m, k, j, i)) return;
+      x.fc[dir](m,CLF_HP,k,j,i) *= fb(m,0,k-dk,j-dj,i-di);
+      x.fc[dir](m,CLF_HM,k,j,i) *= fb(m,0,k,j,i);
+    });
+  }
 }
 
 //----------------------------------------------------------------------------------------

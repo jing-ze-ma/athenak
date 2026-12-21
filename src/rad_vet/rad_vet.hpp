@@ -661,6 +661,7 @@ class RadiationVet {
   void CopyIterate();
   int CountUnrealizable();
   void FaceBracket();
+  void FaceBalance();   // (face_balance, rad_vet_solver.cpp)
   void FluxMemoryKeep(const bool save);
   // ray history a failed stage's builds change: kept at the stage-loop start, put back
   // with U^n (Time2Stash, Time2Restore) for the backward-Euler redo
@@ -978,7 +979,9 @@ class RadiationVet {
   void LayerMatch(const FaceVars &f, const int n);   // rad_vet_update.cpp
   void LayerShare(const SolveArgs &x);   // rad_vet_update.cpp
   void LayerOperatorMatch(const int src, const int dst);   // rad_vet_solver.cpp
-  DvceArray5D<Real> cln_lay;    // its scratch: the interface faces' flux, own and matched
+  DvceArray5D<Real> cln_lay;
+  bool cln_fbal = false;        // face_balance (FaceBracket): out-going half ranges to the rays' cell balance
+  DvceArray5D<Real> cln_fbs;    // (its per-cell factor, with ghosts)    // its scratch: the interface faces' flux, own and matched
   void LayerSlopeRHS();          // rad_vet_rhs.cpp
   void RhsFaces();
   DvceArray5D<Real> cln_lays;   // its scratch: E with sloped (0) / constant (1) ghosts
