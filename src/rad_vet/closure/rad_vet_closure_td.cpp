@@ -171,6 +171,9 @@ void RadiationVet::HrTdInit() {
   if (rf) {
     vgd_tdrcyc = pm->ncycle;
     vgd_tdrta = vgd_tda;
+    vgd_tdrok = vgd_tdook;
+    vgd_tdrot = vgd_tdot;
+    vgd_tdroa = vgd_tdoa;
     if (cln_top.is_allocated()) {
       vgd_tdrtop = DvceArray5D<Real>("vet_hr_rtop", cln_top.layout());
       Kokkos::deep_copy(vgd_tdrtop, cln_top);
@@ -185,7 +188,9 @@ void RadiationVet::HrTdInit() {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrTdRedo
 //! \brief a redo of a restart's first step (dt_retry, stage fallback): the checkpoints
-//! precede its load, so cln_top and vgd_tda are the file's again (HrTdInit). A file
+//! precede its load, so cln_top, vgd_tda and I^{n-1}'s flags (vgd_tdook, vgd_tdot,
+//! vgd_tdoa; vgd_tdo is kept) are the file's again (HrTdInit): else the redo ran without
+//! the one build's BDF2 history (cs moving gas, a retried first step: restart 3e5). A file
 //! without I^n: the discarded attempt's I^0 goes, so the redo's first build makes it
 //! again and takes the same closure (kept, the build would read I^0's moments instead)
 
@@ -197,6 +202,9 @@ void RadiationVet::HrTdRedo() {
   }
   if (vgd_tdrcyc != pmy_pack->pmesh->ncycle) return;
   vgd_tda = vgd_tdrta;
+  vgd_tdook = vgd_tdrok;
+  vgd_tdot = vgd_tdrot;
+  vgd_tdoa = vgd_tdroa;
   if (vgd_tdrtop.is_allocated()) {
     cln_top = DvceArray5D<Real>("cln_top", vgd_tdrtop.layout());
     Kokkos::deep_copy(cln_top, vgd_tdrtop);

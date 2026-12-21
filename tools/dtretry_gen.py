@@ -54,7 +54,8 @@ SKIP_RE = [r'^std::thread', r'^std::future', r'Timer$', r'^MPI_', r'DevExeSpace'
 # slot whose bytes differ; kept together, a rolled-back tag would skip a needed copy)
 # vgd_tabh.mt: ScTabCompute's scratch, remade each call std::unique_ptr members (cln_hpb,
 # cln_hpw): owned objects made at first use and kept, never copied vgd_tdrtop / vgd_tdrta
-# / vgd_tdrcyc: a restart's first-step load of cln_top and vgd_tda (HrTdInit), loaded
+# / vgd_tdrcyc / vgd_tdrot / vgd_tdroa / vgd_tdrok: a restart's first-step load of cln_top,
+# vgd_tda and I^{n-1}'s flags (HrTdInit), loaded
 # after the checkpoints, which a redo of that step takes again (HrTdRedo): not rolled back
 # dfl_th/thc/g/lay/sm: <hydro|mhd>/dfloor_flux_limit's arrays (DflInit, written before
 # read in every call): made at the first step, after its checkpoint; rolled back to none,
@@ -97,6 +98,7 @@ SKIP_NAMES = {'cln_pcrl', 'cln_sgv', 'cln_sga0', 'cln_sga1', 'cln_sgd1', 'cln_sg
               # (the redo state, carried into the redo; vgd_td*: changed only by an
               # accepted step)
               'cln_redo_c', 'cln_redo_n', 'vgd_tdrtop', 'vgd_tdrta', 'vgd_tdrcyc',
+              'vgd_tdrot', 'vgd_tdroa', 'vgd_tdrok',
               'vray_bf'}
 # structs holding Views
 NESTED = ['ScTabHost', 'VetOpacTab', 'WorkVec', 'FaceVars', 'CsGeoArrays']

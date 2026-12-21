@@ -2282,10 +2282,12 @@ class RadiationVet {
   // I^n and I^{n-1} they are 2 vgd_n + 3 channels with ghosts, more than vgd_tds and
   // vgd_tdo together, and held on the device they overflowed it at a t9 restart (c408)
   HostArray5D<Real> vgd_tdrh;
-  // a restart's first step: cln_top and vgd_tda as its first build loaded them
+  // a restart's first step: cln_top, vgd_tda and the BDF2 history's flags (vgd_tdook,
+  // vgd_tdot, vgd_tdoa: vgd_tdo itself is not rolled back) as its first build loaded them
   // (HrTdInit, after the cycle's checkpoints); a redo of that step takes them again
   DvceArray5D<Real> vgd_tdrtop;
-  Real vgd_tdrta = 0.0;
+  Real vgd_tdrta = 0.0, vgd_tdrot = -1.0, vgd_tdroa = -1.0e300;
+  bool vgd_tdrok = false;
   int vgd_tdrcyc = -1;   // that step's cycle n (-2 - n: a file without I^n), else -1
   void HrTdRedo();
   void HrTdStart();
