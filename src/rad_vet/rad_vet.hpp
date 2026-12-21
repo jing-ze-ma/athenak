@@ -1205,6 +1205,28 @@ class RadiationVet {
   int vgd_locf = 0;
   bool vgd_loc_glob = false;   // ray_local_frame = global (cs): the rings fixed globally
   bool vgd_blite = false;    // ray_book_lite: rays and face sums from one line walk
+  // ray_fvc (rays/sc_fvc_cart.cpp): the one exact-crossing walk, Cartesian slab
+  bool vgd_fvc = false, fvc_on = false, fvc_cold = true;
+  int fvc_t[3] = {1, 1, 1}, fvc_nt[3] = {1, 1, 1}, fvc_ntile = 1, fvc_tf = 1;
+  int fvc_par = 0, fvc_maxo = 0, fvc_nlev = 0;
+  int fvc_dbg = 0, fvc_np = 1;   // ray_fvc_dbg (1 no face slopes, 2 constant S), ray_fvc_npass
+  Real fvc_alpha = -1.0e300;
+  DvceArray1D<Real> fvc_fr, fvc_rg;   // lagged tile exit planes (2 buffers); rings
+  DvceArray4D<Real> fvc_pr;           // (m, i, d, pairs): FvcBoxPairs
+  DvceArray3D<int> fvc_pn;            // (m, i, d): number of pairs
+  DvceArray1D<int> fvc_od, fvc_oo;    // directions by octant, octant starts
+  DvceArray2D<int> fvc_lv, fvc_nb;    // tile level cells (mirrored); block neighbours
+  DvceArray1D<int> fvc_lo;            // level starts
+  // (m, k, j, i) interior cells, 0-based (k - ks, j - js, i - is), weights sum_d w_d = 1,
+  // the latest pass: fvc_dsb = sum_d w_d (sbar_d - S_c,d) (the pieces' mean source less the
+  // cell's own lab S, for the E rows' explicit correction), fvc_xn = sum_d w_d X^n_d (the
+  // memory the pieces used; S_c,d where no X^n is stored)
+  DvceArray4D<Real> fvc_dsb, fvc_xn;
+  void ScFvcSetup();
+  void ScFvcTables();
+  void ScFvcPass();
+  void ScFvcSeed();
+  void ScFvcOne();
   bool vgd_locset = false;   // ScBuildSet: the 126 GLL-ring set (vgd_loc or the slab's)
   // cs: the owner panel of every band position (m, k, j); with vgd_csr it gives the
   // cell's frame (ScLocCsFrame), from the owner cell alone (every rank alike)

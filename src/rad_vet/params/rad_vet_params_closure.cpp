@@ -223,6 +223,21 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     if (pin->DoesParameterExist("rad_vet","ray_book_lite")) {
       vgd_blite = pin->GetBoolean("rad_vet","ray_book_lite");
     }
+    // ray_fvc (read only when named, false): the one exact-crossing walk (Cartesian slab,
+    // rays/sc_fvc_cart.cpp); the E rows then take the rays' booked face sums
+    // (ray_face_own true unless named)
+    if (pin->DoesParameterExist("rad_vet","ray_fvc")) {
+      vgd_fvc = pin->GetBoolean("rad_vet","ray_fvc");
+      if (vgd_fvc && !pin->DoesParameterExist("rad_vet","ray_face_own")) {cln_rfown = true;}
+      // (diagnostics, read only when named: ray_fvc_dbg bits 1 no face slopes, 2 constant
+      // S; ray_fvc_npass passes per build)
+      if (pin->DoesParameterExist("rad_vet","ray_fvc_dbg")) {
+        fvc_dbg = pin->GetInteger("rad_vet","ray_fvc_dbg");
+      }
+      if (pin->DoesParameterExist("rad_vet","ray_fvc_npass")) {
+        fvc_np = pin->GetInteger("rad_vet","ray_fvc_npass");
+      }
+    }
     // ray_face_own (read only when named, false): FaceBracket fits the half ranges to the
     // rays' own face sum (RayFace), not RayFaceDepth's blend with the cells' fluxes
     if (pin->DoesParameterExist("rad_vet","ray_face_own")) {

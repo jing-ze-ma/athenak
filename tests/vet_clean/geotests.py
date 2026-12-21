@@ -1293,6 +1293,41 @@ def steady(c, g, n=12):
     return {'dE': float(np.abs(a - b).max()/b.mean()), 'acts': acts}
 
 
+def diffusion_cart(c, taus=(1.0, 10.0, 1000.0), n=32, nl=8):
+    """the thick diffusion limit of the rays on a Cartesian slab: a static pure scatterer
+    between two Marshak baths (E 1 at x1min, 0.5 at x1max), nl x nl cubic cells across
+    x2, x3 (periodic), the lean 126 set; steady (dt 1e3 L/c).  Per tau_cell: Fr = the x1
+    flux over -c/(3 chi) dE/dx in the middle half (1 exact), EJ = max |E/J_rays - 1|
+    there."""
+    h = 1.0/n
+    out = {}
+    for tau in taus:
+        chi = tau/h
+        o = {'mesh/nx1': n, 'meshblock/nx1': n, 'mesh/nx2': nl, 'meshblock/nx2': nl,
+             'mesh/nx3': nl, 'meshblock/nx3': nl, 'mesh/x2min': -0.5*nl*h,
+             'mesh/x2max': 0.5*nl*h, 'mesh/x3min': -0.5*nl*h, 'mesh/x3max': 0.5*nl*h,
+             'mesh/ix3_bc': 'periodic', 'mesh/ox3_bc': 'periodic', 'mesh/layout_tile': nl,
+             'rad_vet/kappa_p': 0.0, 'rad_vet/kappa_s': chi, 'rad_vet/arad': 1.0,
+             'rad_vet/gas_feedback': 'false', 'rad_vet/implicit_ebath_x1min': 1.0,
+             'rad_vet/implicit_ebath_x1max': 0.5, 'rad_vet/vet_gd_gl_nmu': 7,
+             'rad_vet/vet_gd_gl_nphi': 18, 'time/dt_fixed': 1.0e3, 'time/tlim': 3.0e4,
+             'output1/dt': 1.0e5, 'output2/dt': 1.0e5,
+             'output3/file_type': 'bin', 'output3/variable': 'vet_vsc',
+             'output3/bin_double': 'true', 'output3/dt': 1.0e5}
+        o.update(TIGHT)
+        d = c.run('rad_marshak.athinput', 't%g' % tau, o)
+        a = vett.last_bin(d, 'vet')
+        E, F = a['vet_e'].mean(axis=(0, 1)), a['vet_f1'].mean(axis=(0, 1))
+        J = rays_j(d)
+        q = slice(n//4, 3*n//4)
+        dEdx = np.gradient(E, h)
+        fr = float(F[q].mean()/(-dEdx[q].mean()/(3.0*chi)))
+        ej = float(np.abs(E[q]/J.mean(axis=(0, 1))[q] - 1.0).max()) if J is not None else -1.0
+        out['Fr_%g' % tau] = fr
+        out['EJ_%g' % tau] = ej
+    return out
+
+
 def thick_order(c, g, ns=(12, 24, 48)):
     """space order in optically thick gas with structure in all three directions: the
     pulse at rest, 20 / 10 / 5 optical depths a cell, the time step fixed; every grid
