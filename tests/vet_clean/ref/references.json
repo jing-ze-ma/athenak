@@ -1687,6 +1687,10 @@
   "_about": "rays' thick diffusion limit (ray_fvc): linear-B absorbing slab, tau_cell 1/10/100/1000; booked x1 face sums, the run's -dE/dx/(3 chi) and the F rows' F/c within 3 e^-tau_b + 1e-4 of the exact -dB/dx/(3 chi) (dF_over_tol <= 1); E/B and E/J rms <= 1e-5 (geotests.diffusion_cart docstring: bath tail + float round-off)",
   "max": {"dF_over_tol": 1.0, "EBJ_max": 1e-05}
  },
+ "geo_diffusion_exp": {
+  "_about": "the photosphere's S slope (line-3u, audit l3s item 1): absorbing slab chi ~ e^-x/H (h/H 0.3 and 1, tau_cell 0.01-1e3) with B linear in the cells' optical depth; every x1 face >= 13 optical depths from both baths books F/c = -dB/dtau/3 within float S and float rays (geotests.diffusion_exp: dF_over_tol <= 1); the old S slope booked 1.2x at tau_cell 4, 13x at 150",
+  "max": {"dF_over_tol": 1.0}
+ },
  "geo_crossing_cart": {
   "_known": "RED, known (12-18, suitefix-ray): this is not an error of the crossing. The code is linear to 1.7 %: E of both spheres over the sum of E of each one alone is 0.983 (0.993 with face_flux_share = cells), so one Eddington tensor per cell costs little. Each sphere alone is wrong. With 64 rays (the cart key is vet_nmu/vet_nphi, and geo_keys names vet_gd_gl_*, which the slab does not read), light coming along x1 is 1.18 of exact and light coming along x2 or x3 is 0.65 (the same with 128-512 rays). The lateral deficit comes from ray_walk = false (the launch decks' value): a flat ray crosses the side cells of its own shell with the chi and S of its start cell, so it misses a source in its own shell. The rays' own J beside the source is 0.42 of exact. With ray_walk = true: lateral 0.90, x1 1.14, crossing ratio 0.982, L1 0.132. The x1 excess (E 1.14-1.18 while the rays' J is 0.79) is of the face sums or the moment solve, and is open. It is shared with geo_crossing_cs (its x1 light is 1.20). 8e840ddd9 ... 5370bf382: 0.915-0.917. 1d1ff3196 (face_flux_share = flux): 0.891 (0.915 with = cells), L1 0.176 -> 0.187. Measured on obs float builds. The bounds are what is right",
   "_about": "crossing light adds up: within 5 % of the exact sum, 10 % in the mean |difference|",

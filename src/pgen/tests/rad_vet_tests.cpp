@@ -69,7 +69,20 @@ namespace {
 Real vet_emag = 0.0;
 // marshak with problem/b_x1max: arad T^4 linear in x1 (the diffusion slab), DiffSlabHist
 Real vet_ds_x0 = 0.0, vet_ds_x1 = 1.0, vet_ds_b0 = 0.0, vet_ds_b1 = 0.0;
+// problem/b_hrho > 0 (line-3u): the exponential slab, rho = gas_rho r^i per cell (global
+// x1 index i, r = e^-dx/H, cell-constant chi = chi0 r^i) and arad T^4 linear in the
+// cells' optical depth tau from x1min (B = b0 + bs tau, tau at a centre = chi0 dx
+// ((1 - r^i)/(1 - r) + r^i/2), at a face chi0 dx (1 - r^i)/(1 - r)): the transport
+// solution is I = B - mu dB/dtau wherever both baths are optically far, F/c = -bs/3
+Real vet_ds_h = 0.0, vet_ds_dx = 1.0, vet_ds_c0 = 0.0, vet_ds_bs = 0.0, vet_ds_tt = 0.0;
 } // namespace
+
+// (the exponential slab: tau from x1min at cell i's lower face (c = 0) or centre (c = 1))
+KOKKOS_INLINE_FUNCTION
+Real DiffSlabTau(const int i, const int c, const Real r, const Real c0dx) {
+  const Real ri = pow(r, static_cast<Real>(i));
+  return c0dx*((1.0 - ri)/(1.0 - r) + 0.5*c*ri);
+}
 
 //----------------------------------------------------------------------------------------
 //! \fn void DiffSlabHist
@@ -80,9 +93,15 @@ Real vet_ds_x0 = 0.0, vet_ds_x1 = 1.0, vet_ds_b0 = 0.0, vet_ds_b1 = 0.0;
 //! of the rays' booked x1 face sums (CLN_FX, sum_d w_d mu_d I_d = F/c), sF = sum F1/c of
 //! the cells (the F rows)
 
+//! The exponential slab (problem/b_hrho) adds, over the x1 faces at least tau_v = 13
+//! optical depths from both baths (their isotropic inflow's flux error 3 E_4(tau) <
+//! 3 e^-tau < 7e-6): nv faces, sv = sum (F_booked/F_exact - 1), sv2 its squares,
+//! st = sum of the faces' upper-cell tau_cell, svm = sum |F/F_ex - 1|^8 (a max proxy)
+
 void DiffSlabHist(HistoryData *pdata, Mesh *pm) {
-  pdata->nhist = 10;
-  const char *lab[10] = {"nc", "sx", "sxx", "sE", "sxE", "sEB", "sEJ", "nf", "sH", "sF"};
+  pdata->nhist = 15;
+  const char *lab[15] = {"nc", "sx", "sxx", "sE", "sxE", "sEB", "sEJ", "nf", "sH", "sF",
+                         "nv", "sv", "sv2", "st", "svm"};
   for (int n = 0; n < pdata->nhist; ++n) {pdata->label[n] = lab[n];}
   MeshBlockPack *pmbp = pm->pmb_pack;
   radvet::RadiationVet *pr = pmbp->pradvet;
@@ -97,6 +116,9 @@ void DiffSlabHist(HistoryData *pdata, Mesh *pm) {
   const Real x0 = vet_ds_x0, x1 = vet_ds_x1, b0 = vet_ds_b0, b1 = vet_ds_b1;
   const Real ql = x0 + 0.25*(x1 - x0), qh = x1 - 0.25*(x1 - x0);
   const Real ic = 1.0/pr->c_light;
+  const bool ex = vet_ds_h > 0.0;
+  const Real er = ex ? exp(-vet_ds_dx/vet_ds_h) : 1.0, c0dx = vet_ds_c0*vet_ds_dx;
+  const Real bs = vet_ds_bs, tt = vet_ds_tt, dxc = vet_ds_dx;
   const int nkji = nx3*nx2*nx1, nji = nx2*nx1;
   array_sum::GlobalSum sum_this_mb;
   repro::HistSums("VetDiffSlabHist", pmbp->nmb_thispack, nkji, nx1,
@@ -111,9 +133,11 @@ void DiffSlabHist(HistoryData *pdata, Mesh *pm) {
     const Real xm = size.d_view(m).x1min, xp = size.d_view(m).x1max;
     const Real x = CellCenterX(i-is, nx1, xm, xp);
     const Real xf = LeftEdgeX(i-is, nx1, xm, xp);
+    const int ig = static_cast<int>(floor((x - x0)/dxc));   // (global x1 index)
     if (x >= ql && x <= qh) {
       const Real e = u0(m,radvet::VET_E,k,j,i);
-      const Real b = b0 + (b1 - b0)*(x - x0)/(x1 - x0);
+      const Real b = ex ? b0 + bs*DiffSlabTau(ig, 1, er, c0dx)
+                        : b0 + (b1 - b0)*(x - x0)/(x1 - x0);
       hv.the_array[0] = 1.0;
       hv.the_array[1] = x;
       hv.the_array[2] = x*x;
@@ -128,9 +152,20 @@ void DiffSlabHist(HistoryData *pdata, Mesh *pm) {
       hv.the_array[7] = 1.0;
       hv.the_array[8] = hc ? cs(m,radvet::CLN_FX,k,j,i) : 0.0;
     }
+    if (ex && ig > 0) {
+      const Real tf = DiffSlabTau(ig, 0, er, c0dx);
+      if (tf >= 13.0 && tt - tf >= 13.0) {
+        const Real d = (hc ? cs(m,radvet::CLN_FX,k,j,i) : 0.0)/(-bs/3.0) - 1.0;
+        hv.the_array[10] = 1.0;
+        hv.the_array[11] = d;
+        hv.the_array[12] = d*d;
+        hv.the_array[13] = c0dx*pow(er, static_cast<Real>(ig));
+        hv.the_array[14] = SQR(SQR(SQR(d)));
+      }
+    }
     mb_sum += hv;
   }, sum_this_mb);
-  for (int n = 0; n < 10; ++n) {pdata->hdata[n] = sum_this_mb.the_array[n];}
+  for (int n = 0; n < 15; ++n) {pdata->hdata[n] = sum_this_mb.the_array[n];}
 }
 
 namespace {
@@ -502,6 +537,14 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
       vet_ds_x1 = pmy_mesh_->mesh_size.x1max;
       vet_ds_b0 = ar*SQR(SQR(tini));
       vet_ds_b1 = pin->GetReal("problem","b_x1max");
+      vet_ds_h = pin->GetOrAddReal("problem","b_hrho",0.0);
+      vet_ds_dx = (vet_ds_x1 - vet_ds_x0)/pmy_mesh_->mesh_indcs.nx1;
+      vet_ds_c0 = dgas*(pmbp->pradvet->kappa_f + pmbp->pradvet->kappa_s);
+      if (vet_ds_h > 0.0) {
+        const Real r = exp(-vet_ds_dx/vet_ds_h);
+        vet_ds_tt = DiffSlabTau(pmy_mesh_->mesh_indcs.nx1, 0, r, vet_ds_c0*vet_ds_dx);
+        vet_ds_bs = (vet_ds_b1 - vet_ds_b0)/vet_ds_tt;
+      }
       if (!(vet_ds_b1 > 0.0) || !(ar > 0.0)) {
         std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
           << std::endl << "problem/b_x1max and arad must be positive" << std::endl;
@@ -514,22 +557,35 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
     if (dsl) {
       auto uh = radvet::FluidRef::Get(pmbp).u0;
       const Real x0 = vet_ds_x0, x1 = vet_ds_x1, b0 = vet_ds_b0, b1 = vet_ds_b1;
+      const bool ex = vet_ds_h > 0.0;
+      const Real er = ex ? exp(-vet_ds_dx/vet_ds_h) : 1.0, c0dx = vet_ds_c0*vet_ds_dx;
+      const Real bs = vet_ds_bs, dxc = vet_ds_dx;
       par_for("vet_dslab_ic", DevExeSpace(), 0,nmb1,0,(n3-1),0,(n2-1),0,(n1-1),
       KOKKOS_LAMBDA(int m, int k, int j, int i) {
         const Real x = CellCenterX(i-is, nx1, size.d_view(m).x1min, size.d_view(m).x1max);
-        const Real b = fmax(b0 + (b1 - b0)*(x - x0)/(x1 - x0), 0.0);
-        uh(m,IEN,k,j,i) = dgas*sqrt(sqrt(b/ar))/gm1;
+        const int ig = static_cast<int>(floor((x - x0)/dxc));
+        const Real b = ex ? b0 + bs*DiffSlabTau(ig, 1, er, c0dx)
+                          : fmax(b0 + (b1 - b0)*(x - x0)/(x1 - x0), 0.0);
+        const Real rh = ex ? dgas*pow(er, static_cast<Real>(ig)) : dgas;
+        uh(m,IDN,k,j,i) = rh;
+        uh(m,IEN,k,j,i) = rh*sqrt(sqrt(b/ar))/gm1;
       });
     }
     // (the diffusion slab starts at its exact state, E = B, F = -c dB/dx/(3 chi))
     const Real dx0 = vet_ds_x0, dx1 = vet_ds_x1, db0 = vet_ds_b0, db1 = vet_ds_b1;
     const Real chf = dgas*(pmbp->pradvet->kappa_f + pmbp->pradvet->kappa_s);
-    const Real fds = (dsl && chf > 0.0) ? -cl*(db1 - db0)/((dx1 - dx0)*3.0*chf) : 0.0;
+    const bool dex = dsl && vet_ds_h > 0.0;
+    const Real fds = dex ? -cl*vet_ds_bs/3.0
+                   : ((dsl && chf > 0.0) ? -cl*(db1 - db0)/((dx1 - dx0)*3.0*chf) : 0.0);
+    const Real der = dex ? exp(-vet_ds_dx/vet_ds_h) : 1.0, dc0 = vet_ds_c0*vet_ds_dx;
+    const Real dbs = vet_ds_bs, ddx = vet_ds_dx;
     par_for("vet_marshak_ic", DevExeSpace(), 0,nmb1,0,(n3-1),0,(n2-1),0,(n1-1),
     KOKKOS_LAMBDA(int m, int k, int j, int i) {
       const Real x = CellCenterX(i-is, nx1, size.d_view(m).x1min, size.d_view(m).x1max);
-      u0(m,radvet::VET_E,k,j,i) = dsl ? fmax(db0 + (db1 - db0)*(x - dx0)/(dx1 - dx0), efl)
-                                      : e_ini;
+      const Real bl = dex ? db0 + dbs*DiffSlabTau(static_cast<int>(floor((x - dx0)/ddx)), 1,
+                                                  der, dc0)
+                          : db0 + (db1 - db0)*(x - dx0)/(dx1 - dx0);
+      u0(m,radvet::VET_E,k,j,i) = dsl ? fmax(bl, efl) : e_ini;
       u0(m,radvet::VET_F1,k,j,i) = fds;
       u0(m,radvet::VET_F2,k,j,i) = 0.0;
       u0(m,radvet::VET_F3,k,j,i) = 0.0;

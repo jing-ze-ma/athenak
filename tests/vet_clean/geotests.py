@@ -1425,6 +1425,74 @@ def diffusion_cart(c, taus=(1.0, 10.0, 100.0, 1000.0), n=32, nl=4, steps=4):
     return out
 
 
+
+def diffusion_exp(c, cases=((0.3, 32, 0.01), (1.0, 10, 0.1)), nl=4, steps=4, b1=100.0):
+    """the photosphere's S slope (line-3u, audit l3s item 1): diffusion_cart's absorbing
+    slab with chi = chi0 e^-x/H cell-constant (rho = r^i per cell, r = e^-h/H, the gas held)
+    and B = arad T^4 linear in the cells' optical depth from x1min (problem/b_hrho;
+    rad_vet_tests DiffSlabHist), B = 1 at x1min to b1 at x1max.  Per case (h/H, n cells,
+    tau of the top cell): the top is thin, the bottom tau_cell 1e2-1e3.  For S linear in
+    tau the transport solution is I = B - mu dB/dtau wherever both baths are optically far,
+    so every x1 face at >= 13 optical depths from both baths (the baths' isotropic inflow:
+    flux error 3 E_4(tau) < 7e-6 each) books F/c = -dB/dtau/3 exactly.  Today's S (one S
+    per face, interpolated in optical depth, the cell linear in tau between its faces) is
+    exact for linear S at every tau_cell and chi contrast; the old one (centre differences
+    over the own width and chi, each cell's own face S) booked 1.2x at tau_cell 4 and grew
+    like tau_cell (13x at 150, l3s/slope_tau.py).  Bound (physical, no fit): float S (ln S,
+    2^-24 per cell: the face slope 2^-23 B/(dB/dtau tau_cell)) and float rays (2^-24 B on
+    sum w |mu| = 1/2 against F = dB/dtau/3): dv = 2^-23 b1/(bs tau_min) + 1.5 2^-24 b1/bs
+    + 1.4e-5 for the rms and the max (svm^(1/8)) over those faces.  Reported: mean tau_cell
+    of the gated faces, nv; Fr (F rows) and EB over diffusion_cart's middle band."""
+    out = {}
+    specs = []
+    for hH, n, ttop in cases:
+        h = 1.0/n
+        r = np.exp(-hH)
+        chi0 = ttop/(h*r**(n - 1))
+        o = {'mesh/nx1': n, 'meshblock/nx1': n, 'mesh/nx2': nl, 'meshblock/nx2': nl,
+             'mesh/nx3': nl, 'meshblock/nx3': nl, 'mesh/x2min': -0.5*nl*h,
+             'mesh/x2max': 0.5*nl*h, 'mesh/x3min': -0.5*nl*h, 'mesh/x3max': 0.5*nl*h,
+             'mesh/ix3_bc': 'periodic', 'mesh/ox3_bc': 'periodic', 'mesh/layout_tile': nl,
+             'time/evolution': 'kinematic', 'hydro/rsolver': 'advect',
+             'rad_vet/kappa_p': chi0, 'rad_vet/kappa_s': 0.0, 'rad_vet/vet_scatter': 'false',
+             'rad_vet/arad': 1.0, 'rad_vet/gas_feedback': 'false',
+             'rad_vet/implicit_ebath_x1min': 1.0, 'rad_vet/implicit_ebath_x1max': b1,
+             'problem/gas_temp': 1.0, 'problem/b_x1max': b1, 'problem/b_hrho': h/hH,
+             'problem/user_hist': 'true',
+             'time/dt_fixed': 1.0, 'time/tlim': 1.0e30, 'time/nlim': steps,
+             'output1/file_type': 'hst', 'output1/variable': None,
+             'output1/bin_double': None, 'output1/dt': None, 'output1/dcycle': 1,
+             'output1/data_format': '%24.16e'}
+        specs.append(('rad_marshak.athinput', 'e%g' % hH, o, {}))
+    ds = c.runs(specs, at_once=2)
+    worst = 0.0
+    for (hH, n, ttop), d in zip(cases, ds):
+        h = 1.0/n
+        r = np.exp(-hH)
+        c0dx = ttop/r**(n - 1)
+        ttot = c0dx*(1.0 - r**n)/(1.0 - r)
+        bs = (b1 - 1.0)/ttot
+        tf = c0dx*(1.0 - r**np.arange(n + 1))/(1.0 - r)
+        ok = (tf >= 13.0) & (ttot - tf >= 13.0)
+        ok[0] = False
+        tmin = min(c0dx*r**i for i in range(1, n + 1) if ok[i]) if ok.any() else 1.0
+        lab, a = vett.read_hst(os.path.join(d, 'mw.user.hst'))
+        v = dict(zip(lab, a[-1]))
+        k = '%g' % hH
+        nv = v['nv']
+        out['nv_' + k] = float(nv)
+        out['tcell_' + k] = float(v['st']/nv) if nv > 0 else 0.0
+        out['mean_' + k] = float(v['sv']/nv) if nv > 0 else float('inf')
+        out['rms_' + k] = float(np.sqrt(v['sv2']/nv)) if nv > 0 else float('inf')
+        out['max_' + k] = float((v['svm']/1.0)**0.125) if nv > 0 else float('inf')
+        out['Fr_' + k] = float(v['sF']/v['nc']/(-bs/3.0))
+        out['EB_' + k] = float(np.sqrt(v['sEB']/v['nc']))
+        tol = 2.0**-23*b1/(bs*tmin) + 1.5*2.0**-24*b1/bs + 1.4e-5
+        out['tol_' + k] = float(tol)
+        worst = max(worst, out['max_' + k]/tol, out['rms_' + k]/tol)
+    out['dF_over_tol'] = worst
+    return out
+
 def thick_order(c, g, ns=(12, 24, 48)):
     """space order in optically thick gas with structure in all three directions: the
     pulse at rest, 20 / 10 / 5 optical depths a cell, the time step fixed; every grid
