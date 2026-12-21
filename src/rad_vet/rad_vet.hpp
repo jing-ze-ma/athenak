@@ -662,6 +662,7 @@ class RadiationVet {
   int CountUnrealizable();
   void FaceBracket();
   void FaceBalance();   // (face_balance, rad_vet_solver.cpp)
+  void FaceBalanceOp();   // (face_balance_op, rad_vet_solver.cpp; PassRows)
   void FluxMemoryKeep(const bool save);
   // ray history a failed stage's builds change: kept at the stage-loop start, put back
   // with U^n (Time2Stash, Time2Restore) for the backward-Euler redo
@@ -982,6 +983,7 @@ class RadiationVet {
   DvceArray5D<Real> cln_lay;
   bool cln_fbal = false;        // face_balance (FaceBracket): out-going half ranges to the rays' cell balance
   int cln_fbnp = 1;             // face_balance_pass: its Jacobi passes
+  bool cln_fbop = false;        // face_balance_op (PassRows): the assembled rows' residual at E = J
   Real cln_fbsm = 4.0;          // face_balance_smax: s in [1/smax, smax]
   Real cln_fbtk = 1.0;          // face_balance_tau: the thick blend e^-(tau/this) (0: none, s everywhere)
   DvceArray5D<Real> cln_fbs;    // (its per-cell factor, with ghosts)    // its scratch: the interface faces' flux, own and matched

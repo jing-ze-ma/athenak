@@ -412,6 +412,7 @@ void RadiationVet::PassRows(const SolvePass &p) {
     RightHandSide();
   }
   PreconditionerSetup();
+  if (cln_fbop) FaceBalanceOp();   // (face_balance_op: the rows' own residual at E = J)
 }
 
 //----------------------------------------------------------------------------------------

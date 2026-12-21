@@ -443,6 +443,91 @@ void RadiationVet::FaceBalance() {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::FaceBalanceOp
+//! \brief face_balance_op: E = J (the rays' J) a steady state of the ASSEMBLED E rows.
+//! r = (A J)_c - J_c - (B_c - EO_c), the rows' residual at E = J less the time term
+//! (B holds E_old in every branch, A's diagonal the 1): the faces' net flux plus the
+//! gas exchange the rows give the rays' J.  Each cell's out-going coefficients (its
+//! column's off-diagonals in the neighbours' rows and its own transport diagonal, the
+//! row's diagonal less 1 + h c kE (1 - r) + PD - books) take s = 1 - r/Out, Out = that
+//! transport diagonal times J_c: the cell's out-flux at E = J moves by -r.  Column
+//! scaling keeps conservation and the M-matrix (s > 0); a uniform field where the rows
+//! already balance gives r = 0, s = 1 exactly.  s in [1/smax, smax], e^-(tau/tau_b)
+//! toward 1 in thick cells (tau = chi_T dx1), J = 0 cells keep 1.  The x1-line /
+//! mg rows (CLW_AM, A0, AP, TM) take the same factors, then CoarseSetup.
+//! face_balance_pass: passes, each from the rows the last left (s multiplies).
+//! Not scaled: the face fluxes F of the write-back (fc g+-) and LayerOperatorMatch's.
+
+void RadiationVet::FaceBalanceOp() {
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
+  const int ks = indcs.ks, ke = indcs.ke, nmb1 = pmy_pack->nmb_thispack - 1;
+  if (cln_fbs.extent_int(0) != nmb1 + 1 || cln_fbs.extent_int(4) != cln_s.extent_int(4)) {
+    RV_REALLOC(cln_fbs, nmb1 + 1, 1, cln_s.extent_int(2), cln_s.extent_int(3),
+               cln_s.extent_int(4));
+  }
+  SolveArgs x = MakeArgs();
+  auto fb = cln_fbs;
+  auto st = cln_st;
+  auto op = opac;
+  auto x1f = pmy_pack->pcoord->xx1f;
+  const Real smx = cln_fbsm, tks = cln_fbtk;
+  const bool s7 = cln_st7;
+  const int nst = s7 ? 7 : CLN_ST;
+  const bool md = pmy_pack->pmesh->multi_d, td = pmy_pack->pmesh->three_d;
+  for (int ps = 0; ps < cln_fbnp; ++ps) {
+    Kokkos::deep_copy(DevExeSpace(), fb, 1.0);
+    SolveFor("cln_fbop_j", nmb1, ks, ke, js, je, is, ie,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      x.w(m,CLW_Z,k,j,i) = fmax(x.cs(m,CLN_JR,k,j,i), 0.0);
+    });
+    ApplyOperator(CLW_Z, CLW_S);   // (A J)
+    SolveFor("cln_fbop_s", nmb1, ks, ke, js, je, is, ie,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      const Real jc = x.w(m,CLW_Z,k,j,i);
+      if (!(jc > 0.0)) return;   // (keeps 1)
+      const Real qr = x.feedback ? x.w(m,CLW_RY,k,j,i) : 1.0;
+      const Real base = 1.0 + x.h*x.c*op(m,VET_OP_E,k,j,i)*qr +
+                        x.w(m,CLW_PD,k,j,i) - BookSource(x, m, k, j, i);
+      const Real out = (st(m,0,k-ks,j-js,i-is) - base)*jc;
+      if (!(out > 0.0)) return;
+      const Real r = x.w(m,CLW_S,k,j,i) - jc - (x.w(m,CLW_B,k,j,i) - x.w(m,CLW_EO,k,j,i));
+      const Real sv = fmin(fmax(1.0 - r/out, 1.0/smx), smx);
+      const Real dxm = x.geo ? x1f(m,i+1) - x1f(m,i) : 1.0/InvDx(x, 0, m);
+      const Real q = (tks > 0.0) ? exp(-op(m,VET_OP_T,k,j,i)*dxm/tks) : 1.0;
+      fb(m,0,k,j,i) = 1.0 + q*(sv - 1.0);
+    });
+    GhostFill(cln_fbs, 0, 1);
+    SolveFor("cln_fbop_a", nmb1, ks, ke, js, je, is, ie,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      const Real qr = x.feedback ? x.w(m,CLW_RY,k,j,i) : 1.0;
+      const Real base = 1.0 + x.h*x.c*op(m,VET_OP_E,k,j,i)*qr +
+                        x.w(m,CLW_PD,k,j,i) - BookSource(x, m, k, j, i);
+      const Real fc0 = fb(m,0,k,j,i);
+      for (int s = 0; s < nst; ++s) {
+        int dk, dj, di;
+        StOff(s, dk, dj, di);
+        if ((dj != 0 && !md) || (dk != 0 && !td)) continue;
+        Real &a = st(m,s,k-ks,j-js,i-is);
+        a = (s == 0) ? base + fc0*(a - base) : a*fb(m,0,k+dk,j+dj,i+di);
+      }
+      x.w(m,CLW_A0,k,j,i) = base + fc0*(x.w(m,CLW_A0,k,j,i) - base);
+      x.w(m,CLW_AM,k,j,i) *= fb(m,0,k,j,i-1);
+      x.w(m,CLW_AP,k,j,i) *= fb(m,0,k,j,i+1);
+      if (md) {
+        x.w(m,CLW_TM,k,j,i) *= fb(m,0,k,j-1,i);
+        x.w(m,CLW_TM+1,k,j,i) *= fb(m,0,k,j+1,i);
+      }
+      if (td) {
+        x.w(m,CLW_TM+2,k,j,i) *= fb(m,0,k-1,j,i);
+        x.w(m,CLW_TM+3,k,j,i) *= fb(m,0,k+1,j,i);
+      }
+    });
+  }
+  CoarseSetup();
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ApplyOperator
 //! \brief w(dst) = A w(src) over the active cells; src's exchange overlaps the inner
 //! cells (the cross flux is the xdonor's, in the right-hand side)

@@ -236,6 +236,15 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     if (pin->DoesParameterExist("rad_vet","face_balance")) {
       cln_fbal = pin->GetBoolean("rad_vet","face_balance");
     }
+    // face_balance_op (read only when named, false): PassRows scales each cell's out-going
+    // coefficients (its column's off-diagonals and its transport diagonal) by
+    // s = 1 - r/Out, r the steady part of the ASSEMBLED rows' residual at E = J (the rays'
+    // J), Out the cell's transport diagonal times J: E = J a steady state of the E rows
+    // where the rays conserve (uniform: s = 1 exactly).  face_balance_pass / _smax / _tau
+    // shared with face_balance
+    if (pin->DoesParameterExist("rad_vet","face_balance_op")) {
+      cln_fbop = pin->GetBoolean("rad_vet","face_balance_op");
+    }
     if (pin->DoesParameterExist("rad_vet","face_balance_pass")) {   // (read only when named, 1)
       const int np = pin->GetInteger("rad_vet","face_balance_pass");
       cln_fbnp = (np > 1) ? np : 1;
