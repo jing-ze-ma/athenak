@@ -521,7 +521,14 @@ int FvcCellPairs(const FvcCell &cl, const Real nl[3], FvcPair p[9]) {
   // the mean box length into each exit (filler lengths)
   const Real iV = 1.0/cl.vol;
   const Real d1[3] = {1.0, 1.0, 1.0};
-  const Real nb3[3] = {0.5*(pf[1] - pf[0])*iV, 0.5*(pf[3] - pf[2])*iV, 0.5*(pf[5] - pf[4])*iV};
+  Real nb3[3] = {0.5*(pf[1] - pf[0])*iV, 0.5*(pf[3] - pf[2])*iV, 0.5*(pf[5] - pf[4])*iV};
+  {   // (a component 0 in exact arithmetic, a pole direction's phi part of the box, comes
+      // out as +-1e-19: below 1e-12 of the largest it is 0, else the box grows a 1e14-cell
+      // pair through that face, and the same cell turned to another phi branches
+      // differently (line-3d; owner #3 snaps direction components the same way))
+    const Real nm = fmax(fabs(nb3[0]), fmax(fabs(nb3[1]), fabs(nb3[2])));
+    for (int k = 0; k < 3; ++k) {if (fabs(nb3[k]) < 1.0e-12*nm) {nb3[k] = 0.0;}}
+  }
   Real lf[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, af[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
   FvcBoxPairsEach(d1, nb3, [&](const int g, const int f, const Real a, const Real l,
                                const Real xi[3], const Real xe[3]) {
