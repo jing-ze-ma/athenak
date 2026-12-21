@@ -760,6 +760,9 @@ class RadiationVet {
   bool cln_rslope = false;      // ray_slope
   bool cln_rfown = false;       // ray_face_own (FaceBracket: RayFace itself)
   int cln_rfmask = 7;          // ray_face_own_mask (bisect)
+  // ray_fvc: the rays' extra emission over kP a T^4 at the old vector's T, per cell
+  // (OldVector from fvc_dsb; RightHandSide's emission factor)
+  DvceArray4D<Real> fvc_er;
   // ray_book: the light booked on its way (rays/sc_book.cpp); two shells' books (parity x
   // block, slot, k, j, direction), the light on the face between, the shells' gas
   // (with them the rest above 1 a known flux and the books' source at the faces' w)

@@ -98,12 +98,14 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat, const bool fac
   const bool eso = esrc_on;
   auto es = esrc;
   // ray_fvc: the rays' emission beyond the cell's own S, sum_d w_d chi_d (sbar_d - S_c,d)
-  // (the pieces' linear S; fvc_dsb, latest pass), joins B explicitly as h c fvc_dsb, with
-  // gas feedback through sb (the gas eint pays it, CLW_EP, as the Doppler exchange);
-  // kP a T^4 stays implicit.  With the memory sum_d w_d X^n_d (OldVector) and the booked
-  // face sums a converged row gives E = J of the rays (the rest is sigma (J - J_old))
-  const bool fvo = vgd_fvc && fvc_dsb.extent_int(0) > 0;
-  auto dsb = fvc_dsb;
+  // (the pieces' linear S; fvc_dsb, latest pass), as a factor on the implicit emission:
+  // kP a T^4 (1 + r), r = fvc_dsb/(kP a T_o^4) at the old vector's T (OldVector, fvc_er).
+  // Exact at T = T_o; the gas pays it through the implicit exchange (an explicit h c
+  // fvc_dsb paid by the gas drove thin hot gas negative: geo_clump star_off |v|/c FATAL).
+  // With the memory sum_d w_d X^n_d (OldVector) and the booked face sums a converged row
+  // gives E = J of the rays (the rest is sigma (J - J_old))
+  const bool fvo = vgd_fvc && fvc_er.extent_int(0) > 0;
+  auto fer = fvc_er;
   const bool bud = cln_bon;
   // SteadyStart's equilibrium relax (icr_fmeas): h -> infinity
   const bool eqr = icr_fmeas && x.vzero && x.feedback;
@@ -175,9 +177,6 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat, const bool fac
     const Real hcke = x.h*x.c*op(m,VET_OP_E,k,j,i);
     Real rr = 0.0, work = 0.0, gm = 1.0, sb = 0.0, dop = 0.0, ek = 0.0, gres = 0.0;
     Real eg = 0.0, wq = 0.0, hf = 0.0, xch = 0.0;
-    // ray_fvc: h c sum_d w_d chi_d (sbar_d - S_c,d), the rays' emission beyond kP a T^4's
-    // (not in SteadyStart's equilibrium relax eqr, h -> infinity, whose B has no sb)
-    const Real hfv = (fvo && !eqr) ? x.h*x.c*dsb(m,k-ks,j-js,i-is) : 0.0;
     bool gr = false, xok = false;
     if (x.feedback) {
       Real b2 = 0.0, ba = 0.0, by = 0.0, fs[3];
@@ -202,11 +201,12 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat, const bool fac
       dop = 0.5*b2 + ba;
       const Real bp = ba*x.w(m,CLW_EK,k,j,i);
       sb = hcke*(dop*x.w(m,CLW_EK,k,j,i) + 2.0*(by - bp));
-      sb += hfv;   // (ray_fvc: the gas pays the rays' extra emission, CLW_EP: energy exact)
       x.w(m,CLW_JV+1,k,j,i) = hcke*dop;   // d sb/dE (NewtonUpdate)
       gr = pdv || sb != -x.w(m,CLW_EP,k,j,i);   // T took the last pass's sb, EI
     }
-    const Real hckp = x.h*x.c*op(m,VET_OP_P,k,j,i)*gm;
+    // (ray_fvc: kP a T^4 (gm + r), r = the rays' extra emission over kP a T_o^4, fvc_er)
+    const Real hckp = x.h*x.c*op(m,VET_OP_P,k,j,i)*
+                      (fvo ? fmax(gm + fer(m,k-ks,j-js,i-is), 0.0) : gm);
     x.w(m,CLW_GM,k,j,i) = gm;
     x.w(m,CLW_EP,k,j,i) = -sb;
     if (x.feedback) {
@@ -305,7 +305,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat, const bool fac
     // EI - e(T) - sb + (1 - r) hcke E, avoiding the cancellation of two ~ hcke E terms
     // (round-off at h -> infinity exceeds E in opaque cells)
     const Real sdv = (fsf || !faces) ? 0.0 : SourceDivergence(x, m, k, j, i);
-    const Real hes = (eso ? x.h*es(m,k,j,i) : 0.0) + (x.feedback ? 0.0 : hfv);
+    const Real hes = eso ? x.h*es(m,k,j,i) : 0.0;
     x.w(m,CLW_B,k,j,i) = eqr ?
         x.w(m,CLW_EO,k,j,i) + x.w(m,CLW_EI,k,j,i) + hf - eg - work
         + x.w(m,CLW_RY,k,j,i)*hcke*fmax(x.w(m,CLW_EK,k,j,i), 0.0) - sdv + hes :
@@ -349,7 +349,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat, const bool fac
     // face flux scale: the old vector's, at least what the cell's E can stream through
     // it in h, c theta E, theta = 1/(1 + h c chi); a physical boundary face takes the
     // cell's streaming alone
-    Real fl = (eso ? fabs(es(m,k,j,i)) : 0.0) + (x.feedback ? 0.0 : fabs(hfv)/x.h);
+    Real fl = eso ? fabs(es(m,k,j,i)) : 0.0;
     const Real eo = fabs(x.w(m,CLW_EO,k,j,i));
     const Real cs = x.c*eo/(1.0 + x.h*x.c*op(m,VET_OP_T,k,j,i));
     for (int n = 0; n < x.nf; ++n) {
@@ -583,6 +583,12 @@ void RadiationVet::OldVector() {
   auto dir_ = vgd_dir;
   const int ndir = vgd_n;
   Real nm[1] = {0.0};
+  const bool fve = vgd_fvc && fvc_dsb.extent_int(0) > 0;
+  if (fve) RV_REALLOC(fvc_er, nmb1 + 1, ke - ks + 1, je - js + 1, ie - is + 1);
+  auto dsb = fvc_dsb;
+  auto fer = fvc_er;
+  auto op = opac;
+  const Real arad_ = arad;
   if (fvm) {
     Kokkos::parallel_reduce("cln_fvc_mem", SolveRp256(DevExeSpace(), 0, (nmb1 + 1)*
         (ke - ks + 1)*(je - js + 1)*(ie - is + 1)),
@@ -643,6 +649,10 @@ void RadiationVet::OldVector() {
     }
     w(m,CLW_T,k,j,i) = t;
     w(m,CLW_EO,k,j,i) = eo;
+    if (fve) {   // (ray_fvc: r = fvc_dsb/(kP a T_o^4); none where kP a T_o^4 = 0)
+      const Real em = op(m,VET_OP_P,k,j,i)*arad_*SQR(SQR(t));
+      fer(m,k-ks,j-js,i-is) = (em > 0.0) ? dsb(m,k-ks,j-js,i-is)/em : 0.0;
+    }
     if (eo < 0.0) ne += 1.0;
     if (!Kokkos::isfinite(eo)) nf += 1.0;
   }, Kokkos::Sum<Real>(nn[0]), Kokkos::Sum<Real>(nn[1]), Kokkos::Sum<Real>(nn[2]),
