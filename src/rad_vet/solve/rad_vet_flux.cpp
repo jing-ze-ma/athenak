@@ -614,7 +614,11 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
 #endif
     const int ntt = row.h31 ? ((nt + 30)/31)*32 : nt;
     if (diag) {
-      Kokkos::parallel_reduce("cln_hrcf", HrPol(DevExeSpace(), 0, ntt), row, dp[0], dp[1]);
+      // (the warps of 31 cells need each block's work to start on a multiple of 32: the
+      // reduce's parts rounded to it; dp printed only)
+      HrPol pol(DevExeSpace(), 0, ntt);
+      if (row.h31) pol.set_chunk_size(32);
+      Kokkos::parallel_reduce("cln_hrcf", pol, row, dp[0], dp[1]);
     } else {
       Kokkos::parallel_for("cln_hrcf", HrPol(DevExeSpace(), 0, ntt), row);
     }
