@@ -571,10 +571,35 @@ MgLevel RadiationVet::GetMgLevel(const int l) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real MgShape
+//! \brief P's entry of mesh cell (k,j,i) (level 0, f): E^k over the mean of E^k on the
+//! cell's r[1] x r[2] (x2,x3) aggregate (E^k floored at e_floor), so that P carries a
+//! coarse correction in the shape of the Newton iterate; 1 for a uniform E^k
+
+KOKKOS_INLINE_FUNCTION
+Real MgShape(const MgLevel &f, const int (&r)[3], const Real efl, const int m,
+             const int k, const int j, const int i) {
+  const int k0 = f.o[2] + (k - f.o[2])/r[2]*r[2], j0 = f.o[1] + (j - f.o[1])/r[1]*r[1];
+  Real s = 0.0;
+  for (int a2 = 0; a2 < r[2]; ++a2) {
+    for (int a1 = 0; a1 < r[1]; ++a1) {
+      s += fmax(fabs(f.u(m,CLW_EK,k0+a2,j0+a1,i)), efl);
+    }
+  }
+  const Real e = fmax(fabs(f.u(m,CLW_EK,k,j,i)), efl);
+  return (s > 0.0) ? e*(r[1]*r[2])/s : 1.0;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::CoarseSetup
-//! \brief coarse rows of the mg, Galerkin R A P: P constant over 2 x 2 (x2,x3)
-//! aggregates at fixed x1 within a MeshBlock, R = P^T; in-aggregate couplings go onto
-//! the diagonal.  Curved meshes: the mesh rows weighted by cell volume
+//! \brief coarse rows of the mg, Galerkin R A P over 2 x 2 (x2,x3) aggregates at fixed
+//! x1 within a MeshBlock (a tile), R the aggregate's sum; in-aggregate couplings go onto
+//! the diagonal.  Curved meshes: the mesh rows weighted by cell volume.  P from the
+//! first coarse level to the mesh takes the shape of the Newton iterate E^k within the
+//! aggregate (MgShape: E^k over its aggregate mean), deeper levels constant: where E
+//! varies by orders of magnitude across an aggregate (beam and shadow edges of thin
+//! gas) a constant correction puts the dark cells' share into the lit ones; the light
+//! the walk books past the donor's mean (g > 1) made that 2.3x the Krylov count
 
 void RadiationVet::CoarseSetup() {
   int nmb1 = pmy_pack->nmb_thispack - 1;
@@ -586,6 +611,8 @@ void RadiationVet::CoarseSetup() {
     const MgLevel f = GetMgLevel(lc-1), c = GetMgLevel(lc);
     const int r[3] = {1, f.n[1]/c.n[1], f.n[2]/c.n[2]};
     const bool vw = (lc == 1) && curv;
+    const bool sh = (lc == 1);   // (P of the mesh: E^k's shape, MgShape)
+    const Real efl = e_floor;
 
     par_for("cls_galerkin", DevExeSpace(), 0, nmb1, 0, c.n[2]-1, 0, c.n[1]-1,
             0, c.n[0]-1,
@@ -596,11 +623,20 @@ void RadiationVet::CoarseSetup() {
           const int k = f.o[2] + r[2]*kc + a2, j = f.o[1] + r[1]*jc + a1;
           const int i = f.o[0] + ic;
           const int a[3] = {0, a1, a2};
+          const int pos[3] = {ic%f.t[0], (j - f.o[1])%f.t[1], (k - f.o[2])%f.t[2]};
           const Real v = vw ? vol(m,k,j,i) : 1.0;
-          a0 += v*f.u(m,f.a0,k,j,i);
+          // (A P: each coefficient times P's entry of its column's cell; a neighbour
+          // past the tile's edge: its coupling is not read, P 1)
+          const Real p0 = sh ? MgShape(f, r, efl, m, k, j, i) : 1.0;
+          a0 += v*f.u(m,f.a0,k,j,i)*p0;
           for (int d = 0; d < 3; ++d) {
             if (f.n[d] == 1) continue;
-            const Real lo = v*f.u(m,f.sm[d],k,j,i), hi = v*f.u(m,f.sp[d],k,j,i);
+            const int dk = (d == 2), dj = (d == 1), di = (d == 0);
+            const Real pl = (sh && pos[d] > 0) ?
+                            MgShape(f, r, efl, m, k-dk, j-dj, i-di) : 1.0;
+            const Real ph = (sh && pos[d] < f.t[d] - 1) ?
+                            MgShape(f, r, efl, m, k+dk, j+dj, i+di) : 1.0;
+            const Real lo = v*f.u(m,f.sm[d],k,j,i)*pl, hi = v*f.u(m,f.sp[d],k,j,i)*ph;
             if (a[d] > 0) {
               a0 += lo;
             } else {
@@ -940,10 +976,13 @@ void RadiationVet::VCycle(const int l, const int src, const int dst) {
     c.u(m,CLS_B,kc,jc,ic) = s;
   });
   VCycle(l+1, CLS_B, CLS_X);
+  const bool sh = (l == 0);   // (CoarseSetup's P: E^k's shape on the mesh)
+  const Real efl = e_floor;
   par_for("cls_prolong", DevExeSpace(), 0, nmb1, f.o[2], f.o[2]+f.n[2]-1,
           f.o[1], f.o[1]+f.n[1]-1, f.o[0], f.o[0]+f.n[0]-1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    f.u(m,dst,k,j,i) += c.u(m,CLS_X,(k - f.o[2])/r[2],(j - f.o[1])/r[1],i - f.o[0]);
+    const Real p = sh ? MgShape(f, r, efl, m, k, j, i) : 1.0;
+    f.u(m,dst,k,j,i) += p*c.u(m,CLS_X,(k - f.o[2])/r[2],(j - f.o[1])/r[1],i - f.o[0]);
   });
 }
 
