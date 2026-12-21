@@ -85,6 +85,8 @@
   const int bmn_ = ibm_nr;
   const Kokkos::Array<int, 4> bmr_ = {ibm_ray[0], ibm_ray[1], ibm_ray[2], ibm_ray[3]};
   const bool nosl = (fvc_dbg & 1) != 0, cons = (fvc_dbg & 2) != 0;
+  const bool noedge = (fvc_dbg & 256) != 0;   // (diagnostic: no slope at a tile edge)
+  const bool nox1sl = (fvc_dbg & 512) != 0;   // (diagnostic: no slope along x1)
   const bool lmc = (fvc_dbg & 4) == 0, ustale = (fvc_dbg & 8) != 0;
   const Kokkos::Array<int, 3> tt = {t1, t2, t3};
 
@@ -285,7 +287,6 @@
             {ib > 0 || nb_(m,0) >= 0, ib < nx1 - 1 || nb_(m,1) >= 0},
             {act2 && (jb > wb || nb_(m,2) >= 0), act2 && (jb < wb + nx2 - 1 || nb_(m,3) >= 0)},
             {act3 && (kb > wb || nb_(m,4) >= 0), act3 && (kb < wb + nx3 - 1 || nb_(m,5) >= 0)}};
-          const bool x1in[2] = {ib > 0, ib < nx1 - 1};   // (x1: inside the block only)
           const Real lsc = cs_(m,1,kb,jb,i);
           const Real lcc = cs_(m,0,kb,jb,i);
           // (the cell's comoving S and chi: once per cell, not per direction lane)
@@ -305,11 +306,15 @@
             const Real s0c = s0cc;
             Real sm[3], sp[3];
             bool hm[3], hp[3];
-            hm[0] = x1in[0] && hx[0][0]; hp[0] = x1in[1] && hx[0][1];
+            hm[0] = hx[0][0]; hp[0] = hx[0][1];
             hm[1] = hx[1][0]; hp[1] = hx[1][1];
             hm[2] = hx[2][0]; hp[2] = hx[2][1];
-            sm[0] = hm[0] ? exp(cs_(m,1,kb,jb,i-1)) : s0c;
-            sp[0] = hp[0] ? exp(cs_(m,1,kb,jb,i+1)) : s0c;
+            // (x1 across a block face: the neighbour's interior, as laterally: the
+            // gradient must not depend on where the MeshBlocks end)
+            sm[0] = hm[0] ? exp((ib > 0) ? cs_(m,1,kb,jb,i-1)
+                                         : cs_(nb_(m,0),1,kb,jb,i-1+nx1)) : s0c;
+            sp[0] = hp[0] ? exp((ib < nx1 - 1) ? cs_(m,1,kb,jb,i+1)
+                                               : cs_(nb_(m,1),1,kb,jb,i+1-nx1)) : s0c;
             auto lsn = [&](const int dk, const int dj) -> Real {
               int mm, jj, kk;
               nbc(dk, dj, mm, jj, kk);
@@ -426,6 +431,7 @@
                 const int pb = pm3[b];
                 if (nosl) {continue;}
                 const bool elo = (pb == 0), ehi = (pb == tt[b] - 1);
+                if ((noedge && (elo || ehi)) || (nox1sl && b == 0)) {continue;}
                 const int sdl = (sg[b] > 0) ? 0 : 1;   // (the lower neighbour's side)
                 if ((elo && !hx[b][sdl]) || (ehi && !hx[b][1 - sdl])) {continue;}
                 if (G::kSeam && b > 0) {   // (cs: none across a panel seam, as above)
