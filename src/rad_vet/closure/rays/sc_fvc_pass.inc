@@ -135,7 +135,7 @@
   const bool nosl = (fvc_dbg & 1) != 0, cons = (fvc_dbg & 2) != 0;
   const bool noedge = (fvc_dbg & 256) != 0;   // (diagnostic: no slope at a tile edge)
   const bool nox1sl = (fvc_dbg & 512) != 0;   // (diagnostic: no slope along x1)
-  const bool lmc = (fvc_dbg & 4) == 0, ustale = (fvc_dbg & 8) != 0;
+  const bool lmc = (fvc_dbg & 4) == 0;
   const Kokkos::Array<int, 3> tt = {t1, t2, t3};
 
   // the face sums and the sbar sum: zeroed, then added per octant in order
@@ -772,20 +772,25 @@
                 uu[b] += sg[b];
                 const Real vl = elo ? raw + xstep(-sg[b])
                     : rg_(ridx(dl, a, colof(a, ul[0], ul[1], ul[2]), p));
+                // the upper (downwind along b) neighbour's own entry value at p is made in
+                // this same level (not there yet): its nearest value of this pass, the
+                // entry one cell upwind along a (p - 1; p 0: the inflow plane, exact).
+                // Was that plus the own column's change raw - own(p - 1), which assumes the
+                // light changes along a alike in both columns: wrong exactly at a beam's or
+                // a shadow's edge (one column lit, the other dark), where it made slopes of
+                // the wrong size and filled the shade (geo_graze_cart shade 1.133 -> 1.100,
+                // L1 .080 -> .067 code-set, line-3z); cost 0 (one read less)
                 const int cu = ehi ? 0 : colof(a, uu[0], uu[1], uu[2]);
                 const Real vu = ehi ? raw + xstep(sg[b])
-                    : ((p == 0) ? rg_(ridx(dl, a, cu, 0))
-                    : rg_(ridx(dl, a, cu, p - 1)) +
-                      (ustale ? 0.0 : (raw - rg_(ridx(dl, a, coln[a], p - 1)))));
+                    : rg_(ridx(dl, a, cu, (p == 0) ? 0 : p - 1));
                 // (curved cells: a neighbour's or the lagged plane's slot that its writer
                 // did not exit in order (-0) is no light of d: no slope along b, both
                 // sides one decision; reading it as 0 put slopes of order raw into an
                 // exact uniform field, cs uniform_E 2e-5)
                 if (G::kAll) {
                   bool val = !Kokkos::signbit(raw) && (elo || !Kokkos::signbit(vl));
-                  if (!ehi) {   // (the upper neighbour's slot, and the lagged own one)
-                    val = val && !Kokkos::signbit(rg_(ridx(dl, a, cu, (p == 0) ? 0 : p - 1)));
-                    if (p > 0) {val = val && !Kokkos::signbit(rg_(ridx(dl, a, coln[a], p - 1)));}
+                  if (!ehi) {   // (the upper neighbour's slot: the one vu reads)
+                    val = val && !Kokkos::signbit(vu);
                   }
                   if (!val) {continue;}
                 }
