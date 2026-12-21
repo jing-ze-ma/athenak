@@ -388,8 +388,11 @@ void RadiationVet::FaceBalance() {
     RV_REALLOC(cln_fbs, nmb1 + 1, 1, cln_s.extent_int(2), cln_s.extent_int(3),
                cln_s.extent_int(4));
   }
-  Kokkos::deep_copy(DevExeSpace(), cln_fbs, 1.0);
   if (vgd_cs.extent_int(0) <= nmb1) {return;}
+  // (face_balance_pass: Jacobi passes, each from the half ranges the last one left: a
+  // cell's factor moves its neighbours' in-flux)
+  for (int ps = 0; ps < cln_fbnp; ++ps) {
+  Kokkos::deep_copy(DevExeSpace(), cln_fbs, 1.0);
   SolveArgs x = MakeArgs();
   auto fb = cln_fbs;
   auto cv = vgd_cs;
@@ -434,6 +437,7 @@ void RadiationVet::FaceBalance() {
       x.fc[dir](m,CLF_HP,k,j,i) *= fb(m,0,k-dk,j-dj,i-di);
       x.fc[dir](m,CLF_HM,k,j,i) *= fb(m,0,k,j,i);
     });
+  }
   }
 }
 

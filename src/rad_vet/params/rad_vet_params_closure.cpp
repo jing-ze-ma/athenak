@@ -236,6 +236,10 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     if (pin->DoesParameterExist("rad_vet","face_balance")) {
       cln_fbal = pin->GetBoolean("rad_vet","face_balance");
     }
+    if (pin->DoesParameterExist("rad_vet","face_balance_pass")) {   // (read only when named, 1)
+      const int np = pin->GetInteger("rad_vet","face_balance_pass");
+      cln_fbnp = (np > 1) ? np : 1;
+    }
     // ray_fvc (read only when named, false): the one exact-crossing walk (Cartesian slab,
     // rays/sc_fvc_cart.cpp); the E rows then take the rays' booked face sums
     // (ray_face_own true unless named)
