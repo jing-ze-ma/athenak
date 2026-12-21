@@ -75,9 +75,51 @@ R FvcPiece(const R i_in, const R chi, const R s, const R q, const R xn, const R 
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn FvcPieceLin
+//! \brief one piece with S linear in optical depth along the ray, anchored at the exit:
+//! S(exit) = s_out, dS/dtau_chi = sl, so S(entry) = s_out - sl chi l and the piece's mean
+//! sbar = s_out - sl chi l/2 (the E rows' emission of this piece).  With the memory,
+//! Sigma(t) = (chi S + q X^n)/k is linear in t = k s, slope beta = sl chi^2/k^2,
+//! Sigma_out = (chi s_out + q xn)/k, Sigma_0 = Sigma_out - beta T; dI/dt = Sigma - I gives
+//!   I = Sigma(t) - beta + u e^-t,   u = I_in - Sigma_0 + beta,
+//!   I_out = Sigma_out - beta + u e^-T  =  I_in + beta T - u om,
+//!   Ibar  = Sigma_bar - beta + u om/T  =  I_in + beta T/2 - u (1 - om/T),
+//! each from its nearer end as FvcPiece (T < 1: from I_in).  Balance, to round-off of the
+//! gross terms: I_out - I_in = l (chi (sbar - Ibar) + q (X^n - Ibar)).  sl = 0: FvcPiece's
+//! numbers.  Returns T; sbar always (T = 0: I_out = Ibar = I_in)
+template <typename R>
+KOKKOS_INLINE_FUNCTION
+R FvcPieceLin(const R i_in, const R chi, const R s_out, const R sl, const R q,
+              const R xn, const R l, R &iout, R &ibar, R &sbar) {
+  const R k = chi + q;
+  const R t = k*l;
+  sbar = s_out - 0.5*sl*chi*l;
+  if (!(t > 0.0)) {
+    iout = i_in;
+    ibar = i_in;
+    return t;
+  }
+  const R beta = sl*(chi/k)*(chi/k);
+  const R so = (chi*s_out + q*xn)/k;
+  const R u = i_in - (so - beta*t) + beta;
+  const R om = -expm1(-t);
+  if (t < 1.0) {
+    const R w = (t < 1.0e-3) ? t*(0.5 - t*(1.0/6.0 - t*(1.0/24.0 - t/120.0)))
+                             : 1.0 - om/t;
+    iout = i_in + beta*t - u*om;
+    ibar = i_in + 0.5*beta*t - u*w;
+  } else {
+    iout = so - beta + u*exp(-t);
+    ibar = (so - 0.5*beta*t) - beta + u*(om/t);
+  }
+  return t;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn FvcPieceResidual
 //! \brief the piece's balance A (I_out - I_in) - [chi V (S - Ibar) + q V (X^n - Ibar)]
-//! per unit tube area (V/A = l), for checks and the ray_fvc diagnostics
+//! per unit tube area (V/A = l), for checks and the ray_fvc diagnostics (linear S: s the
+//! piece's mean sbar)
 template <typename R>
 KOKKOS_INLINE_FUNCTION
 R FvcPieceResidual(const R i_in, const R iout, const R ibar, const R chi, const R s,

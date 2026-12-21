@@ -22,6 +22,7 @@
 
 using radvet::FvcPiece;
 using radvet::FvcPieceResidual;
+using radvet::FvcPieceLin;
 
 static int nfail = 0;
 static void chk(const bool ok, const char *what, const double a, const double b) {
@@ -99,6 +100,85 @@ int main() {
       }
     }
   }
+  // linear S (FvcPieceLin), exit-anchored: S(exit) = s_out, dS/dtau = sl
+  double lres = 0.0, lfine = 0.0, l0 = 0.0, linf = 0.0, lsl0 = 0.0;
+  int nlin = 0;
+  const double sls[] = {0.0, 1e-6, 0.05, 0.3, -0.2};
+  for (const double t : ts) {
+    for (const double iin : iins) {
+      for (const double so : ssv) {
+        for (const double sl : sls) {
+          for (const double qf : qfr) {
+            const double l = 0.37, k = t/l, q = qf*k, chi = k - q;
+            const double xn = 0.8*so + 0.2*iin + 0.05;
+            double io, ib, sb;
+            FvcPieceLin(iin, chi, so, sl, q, xn, l, io, ib, sb);
+            ++nlin;
+            const double sin_ = so - sl*chi*l;   // (S at the entry)
+            const double sc = std::fmax(std::fmax(std::fmax(iin, std::fabs(so)),
+                                                  std::fabs(sin_)), std::fmax(xn, 1e-300));
+            // (gross terms: the exit and entry S, Ibar, the memory; sbar = s_out - sl chi l/2
+            // is itself a difference of them)
+            const double bs = sc + l*(chi*(std::fabs(so) + std::fabs(sin_) + std::fabs(ib)) +
+                                      q*(xn + std::fabs(ib)));
+            const double r = std::fabs(FvcPieceResidual(iin, io, ib, chi, sb, q, xn, l))/bs;
+            if (r > lres) lres = r;
+            chk(r < 8.0*eps, "lin balance", r, 8.0*eps);
+            chk(std::fabs(sb - 0.5*(so + sin_)) <= 4*eps*sc, "lin sbar", sb, 0.5*(so + sin_));
+            if (t == 0.0) {chk(io == iin && ib == iin, "lin T=0 passes", io, iin);}
+            if (sl == 0.0) {   // (FvcPiece's numbers)
+              double io0, ib0;
+              FvcPiece(iin, chi, so, q, xn, l, io0, ib0);
+              const double e = std::fmax(std::fabs(io - io0), std::fabs(ib - ib0))/sc;
+              if (e > lsl0) lsl0 = e;
+              chk(e < 4*eps, "lin sl=0 = FvcPiece", e, 4*eps);
+            }
+            if (!(t > 0.0)) continue;
+            const double ss0 = (chi*sin_ + q*xn)/k;   // (Sigma at the entry)
+            if (t <= 1e-5) {   // first order: I_out = I_in + (Sigma_0 - I_in) T
+              const double e = std::fmax(std::fabs(io - (iin + (ss0 - iin)*t)),
+                                         std::fabs(ib - (iin + (ss0 - iin)*0.5*t)))/sc/
+                               (t*t*(1.0 + std::fabs(sl)) + 8.0*eps);
+              if (e > l0) l0 = e;
+              // (the T^2 coefficients: I_out (Sigma_0 - I_in)/2 + beta/2 in size, at most
+              // 2 (1 + |sl|) of the light scale; Ibar a third of that)
+              chk(e < 4.0, "lin T->0 limit", e, 4.0);
+            }
+            if (t >= 40.0) {   // I_out -> Sigma_out - beta, Ibar -> mean Sigma - beta + u/T
+              const double beta = sl*(chi/k)*(chi/k), sgo = (chi*so + q*xn)/k;
+              const double u = iin - (sgo - beta*t) + beta;
+              const double e = (std::fabs(io - (sgo - beta)) +
+                                std::fabs(ib - (sgo - 0.5*beta*t - beta + u/t)))/bs;
+              if (e > linf) linf = e;
+              chk(e < 1e-14, "lin T->oo limit", e, 1e-14);
+            }
+            if (t > 1e-8 && t <= 20.0) {   // RK4 on dI/ds = chi (S(s) - I) + q (X^n - I)
+              const int ns = 20000;
+              const double h = l/ns;
+              auto f = [&](const double s, const double v) {
+                const double sv = sin_ + sl*chi*s;
+                return chi*(sv - v) + q*(xn - v);
+              };
+              double y = iin, sum = 0.0, s = 0.0;
+              for (int n = 0; n < ns; ++n) {
+                const double k1 = f(s, y), k2 = f(s + 0.5*h, y + 0.5*h*k1),
+                             k3 = f(s + 0.5*h, y + 0.5*h*k2), k4 = f(s + h, y + h*k3);
+                const double m1 = y, m2 = y + 0.5*h*k1, m3 = y + 0.5*h*k2, m4 = y + h*k3;
+                sum += h*(m1 + 2*m2 + 2*m3 + m4)/6.0;
+                y += h*(k1 + 2*k2 + 2*k3 + k4)/6.0;
+                s += h;
+              }
+              const double e = std::fmax(std::fabs(io - y), std::fabs(ib - sum/l))/sc;
+              if (e > lfine) lfine = e;
+              chk(e < 1e-8, "lin fine integration", e, 1e-8);
+            }
+          }
+        }
+      }
+    }
+  }
+  std::printf("fvc_piece lin: %d cases; worst balance %.3g eps, sl=0 vs FvcPiece %.3g, "
+              "T->0 %.3g, T->oo %.3g, fine %.3g\n", nlin, lres/eps, lsl0, l0, linf, lfine);
   // boundary helpers
   chk(radvet::FvcInnerEmit(0.25, 0.5) == 0.75, "inner emit", radvet::FvcInnerEmit(0.25, 0.5),
       0.75);
