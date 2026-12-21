@@ -49,6 +49,29 @@
 #include "rad_vet/closure/rays/sc_segment.hpp"
 
 namespace radvet {
+namespace fvcd {
+// a cell's sums over an octant's directions (the vector lanes' reduction)
+struct FvcAcc {
+  Real v[26];
+  KOKKOS_INLINE_FUNCTION FvcAcc() {for (int q = 0; q < 26; ++q) {v[q] = 0.0;}}
+  KOKKOS_INLINE_FUNCTION FvcAcc &operator+=(const FvcAcc &o) {
+    for (int q = 0; q < 26; ++q) {v[q] += o.v[q];}
+    return *this;
+  }
+};
+
+}  // namespace fvcd
+}  // namespace radvet
+
+namespace Kokkos {
+template <> struct reduction_identity<radvet::fvcd::FvcAcc> {
+  KOKKOS_FORCEINLINE_FUNCTION static radvet::fvcd::FvcAcc sum() {
+    return radvet::fvcd::FvcAcc();
+  }
+};
+}  // namespace Kokkos
+
+namespace radvet {
 
 namespace {
 [[noreturn]] void ScFatal(const std::string &msg) {
@@ -177,7 +200,7 @@ void RadiationVet::ScFvcSetup() {
   RV_REALLOC(fvc_fr, 2*npl);
   RV_REALLOC(fvc_dsb, nmb, indcs.nx3, indcs.nx2, indcs.nx1);
   RV_REALLOC(fvc_xn, nmb, indcs.nx3, indcs.nx2, indcs.nx1);
-  RV_REALLOC(fvc_pr, nmb, indcs.nx1, n, FVC_NP*FVC_PS);
+  RV_REALLOC(fvc_pr, nmb, indcs.nx1, FVC_NP*FVC_PS, n);
   RV_REALLOC(fvc_pn, nmb, indcs.nx1, n);
   RV_REALLOC(fvc_od, n);
   RV_REALLOC(fvc_oo, 9);
@@ -234,14 +257,14 @@ void RadiationVet::ScFvcTables() {
     pn_(m,i,d) = np;
     for (int q = 0; q < np; ++q) {
       const int b = q*FVC_PS;
-      pr_(m,i,d,b) = p[q].g;
-      pr_(m,i,d,b+1) = p[q].f;
-      pr_(m,i,d,b+2) = p[q].a;
-      pr_(m,i,d,b+3) = p[q].V;
-      pr_(m,i,d,b+4) = p[q].l;
+      pr_(m,i,b,d) = p[q].g;
+      pr_(m,i,b+1,d) = p[q].f;
+      pr_(m,i,b+2,d) = p[q].a;
+      pr_(m,i,b+3,d) = p[q].V;
+      pr_(m,i,b+4,d) = p[q].l;
       for (int r = 0; r < 3; ++r) {
-        pr_(m,i,d,b+5+r) = p[q].xi[r]/dw[r];   // (in cells)
-        pr_(m,i,d,b+8+r) = p[q].xe[r];
+        pr_(m,i,b+5+r,d) = p[q].xi[r]/dw[r];   // (in cells)
+        pr_(m,i,b+8+r,d) = p[q].xe[r];
       }
     }
   });
@@ -312,7 +335,7 @@ void RadiationVet::ScFvcSeed() {
     } else {it = cb; jt = cc; kt = (dir_(d,2) < 0.0) ? 0 : t3 - 1;}
     if (it >= t1 || jt >= t2 || kt >= t3) {return;}
     const int i = is + T1*t1 + it, j = wb + T2*t2 + jt, k = wb + T3*t3 + kt;
-    fr_(par*npl + ((((static_cast<int64_t>(m)*ntile + T)*n + d)*3 + a)*tf + col)) =
+    fr_(par*npl + (((static_cast<int64_t>(m)*ntile + T)*3 + a)*tf + col)*n + d) =
         exp(cs_(m,1,k,j,i));
   });
 }
@@ -385,7 +408,12 @@ void RadiationVet::ScFvcOne() {
   });
 
   const int nlg = nmb*ntile;
-  auto pol = Kokkos::TeamPolicy<>(DevExeSpace(), nlg, Kokkos::AUTO);
+#if defined(KOKKOS_ENABLE_CUDA) || defined(KOKKOS_ENABLE_HIP)
+  const int vl = (maxo <= 8) ? 8 : ((maxo <= 16) ? 16 : 32);
+#else
+  const int vl = 1;
+#endif
+  auto pol = Kokkos::TeamPolicy<>(DevExeSpace(), nlg, Kokkos::AUTO, vl);
   Kokkos::parallel_for("vet_fvc_pass", pol,
   KOKKOS_LAMBDA(const Kokkos::TeamPolicy<>::member_type &tm) {
     const int lg = tm.league_rank();
@@ -393,11 +421,11 @@ void RadiationVet::ScFvcOne() {
     const int Tc[3] = {T % nt1, (T/nt1) % nt2, T/(nt1*nt2)};
     const int ntc[3] = {nt1, nt2, nt3};
     auto ridx = [&](const int dl, const int a, const int col, const int pos) -> int64_t {
-      return ((((static_cast<int64_t>(lg)*maxo + dl)*3 + a)*tf + col)*3 + (pos % 3));
+      return (((static_cast<int64_t>(lg)*3 + a)*tf + col)*3 + (pos % 3))*maxo + dl;
     };
     auto fidx = [&](const int par, const int mm, const int TT, const int d, const int a,
                     const int col) -> int64_t {
-      return par*npl + ((((static_cast<int64_t>(mm)*ntile + TT)*n + d)*3 + a)*tf + col);
+      return par*npl + (((static_cast<int64_t>(mm)*ntile + TT)*3 + a)*tf + col)*n + d;
     };
     // column of axis a from tile-local (unmirrored) coordinates
     auto colof = [&](const int a, const int it, const int jt, const int kt) -> int {
@@ -409,8 +437,9 @@ void RadiationVet::ScFvcOne() {
       const int sg[3] = {(o & 1) ? -1 : 1, (o & 2) ? -1 : 1, (o & 4) ? -1 : 1};
       const bool act[3] = {true, act2, act3};
       // (1) the ring's position 0: the tile's inflow planes
-      Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, nd*3*tf), [&](const int q) {
-        const int dl = q/(3*tf), a = (q/tf) % 3, col = q % tf;
+      Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, 3*tf), [&](const int q) {
+       Kokkos::parallel_for(Kokkos::ThreadVectorRange(tm, nd), [&](const int dl) {
+        const int a = q/tf, col = q % tf;
         const int d = od_(d0 + dl);
         if (!act[a] || dir_(d,a) == 0.0) {return;}
         const int tb = (a == 0) ? tt[1] : tt[0];
@@ -462,6 +491,7 @@ void RadiationVet::ScFvcOne() {
           v = FvcVacuum<Real>();
         }
         rg_(ridx(dl, a, col, 0)) = v;
+       });
       });
       tm.team_barrier();
       // (2) the levels
@@ -525,16 +555,15 @@ void RadiationVet::ScFvcOne() {
           const Real dw[3] = {x1f_(m,i+1) - x1f_(m,i), lg_.Dx2(mbsize, m),
                               lg_.Dx3(mbsize, m)};
           const Real vol = dw[0]*dw[1]*dw[2];
-          Real fe[3][4] = {{0.0, 0.0, 0.0, 0.0}, {0.0, 0.0, 0.0, 0.0},
-                           {0.0, 0.0, 0.0, 0.0}};
-          Real fh[3][4] = {{0.0, 0.0, 0.0, 0.0}, {0.0, 0.0, 0.0, 0.0},
-                           {0.0, 0.0, 0.0, 0.0}};
           const bool hie[3] = {ib == nx1 - 1, act2 && jb == wb + nx2 - 1,
                                act3 && kb == wb + nx3 - 1};
-          Real sbs = 0.0, xns = 0.0;
           int coln[3];
           for (int a = 0; a < 3; ++a) {coln[a] = colof(a, ut[0], ut[1], ut[2]);}
-          for (int dl = 0; dl < nd; ++dl) {
+          // (the octant's directions on the vector lanes; the cell's sums reduced over
+          // them in a fixed tree: fe 0..11, fh 12..23, sbar 24, X^n 25)
+          fvcd::FvcAcc acc;
+          Kokkos::parallel_reduce(Kokkos::ThreadVectorRange(tm, nd),
+                                  [&](const int dl, fvcd::FvcAcc &ac) {
             const int d = od_(d0 + dl);
             const Real nv[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
             const Real wd = dir_(d,3);
@@ -587,17 +616,17 @@ void RadiationVet::ScFvcOne() {
             const int npp = pn_(m,ib,d);
             for (int pq = 0; pq < npp; ++pq) {
               const int bq = pq*FVC_PS;
-              const int g = static_cast<int>(pr_(m,ib,d,bq));
-              const int f = static_cast<int>(pr_(m,ib,d,bq+1));
-              const Real ap = pr_(m,ib,d,bq+2), vp = pr_(m,ib,d,bq+3);
-              const Real lp = pr_(m,ib,d,bq+4);
+              const int g = static_cast<int>(pr_(m,ib,bq,d));
+              const int f = static_cast<int>(pr_(m,ib,bq+1,d));
+              const Real ap = pr_(m,ib,bq+2,d), vp = pr_(m,ib,bq+3,d);
+              const Real lp = pr_(m,ib,bq+4,d);
               const int ag = g/2;
               Real iin = i0[ag];
               for (int b = 0; b < 3; ++b) {
-                if (b != ag) {iin += slp[ag][b]*sg[b]*pr_(m,ib,d,bq+5+b);}
+                if (b != ag) {iin += slp[ag][b]*sg[b]*pr_(m,ib,bq+5+b,d);}
               }
-              const Real sout = s0 + gS[0]*pr_(m,ib,d,bq+8) + gS[1]*pr_(m,ib,d,bq+9) +
-                                gS[2]*pr_(m,ib,d,bq+10);
+              const Real sout = s0 + gS[0]*pr_(m,ib,bq+8,d) + gS[1]*pr_(m,ib,bq+9,d) +
+                                gS[2]*pr_(m,ib,bq+10,d);
               Real io, ibr, sbr;
               if (q < 0.0) {
                 io = xn; ibr = xn; sbr = sout;
@@ -612,8 +641,8 @@ void RadiationVet::ScFvcOne() {
             }
             const Real ibar = (vt > 0.0) ? ibs/vt : i0[0];
             vi_(m,d,kb,jb,i) = ibar;
-            sbs += wd*chi*((vt > 0.0) ? sbv/vt - s0 : 0.0);
-            xns += wd*xn;
+            ac.v[24] += wd*chi*((vt > 0.0) ? sbv/vt - s0 : 0.0);
+            ac.v[25] += wd*xn;
             (void) vol;
             // exits to the ring; the low faces' booking
             for (int a = 0; a < 3; ++a) {
@@ -623,43 +652,45 @@ void RadiationVet::ScFvcOne() {
               rg_(ridx(dl, a, coln[a], pm3[a] + 1)) = ie;
               const Real ilow = (sg[a] > 0) ? i0[a] : ie;
               const Real w = wd*nv[a]*ilow;
-              fe[a][0] += w;
-              fe[a][1] += w*nv[0];
-              fe[a][2] += w*nv[1];
-              fe[a][3] += w*nv[2];
+              ac.v[4*a] += w;
+              ac.v[4*a+1] += w*nv[0];
+              ac.v[4*a+2] += w*nv[1];
+              ac.v[4*a+3] += w*nv[2];
               if (hie[a]) {
                 const Real wh = wd*nv[a]*((sg[a] > 0) ? ie : i0[a]);
-                fh[a][0] += wh;
-                fh[a][1] += wh*nv[0];
-                fh[a][2] += wh*nv[1];
-                fh[a][3] += wh*nv[2];
+                ac.v[12+4*a] += wh;
+                ac.v[13+4*a] += wh*nv[0];
+                ac.v[14+4*a] += wh*nv[1];
+                ac.v[15+4*a] += wh*nv[2];
               }
             }
-          }
-          for (int c = 0; c < 4; ++c) {
-            cl_(m,CLN_FX+c,km,jm,i) += fe[0][c];
-            cl_(m,CLN_F2+c,km,jm,i) += fe[1][c];
-            cl_(m,CLN_F3+c,km,jm,i) += fe[2][c];
-          }
-          sb_(m,km-ks,jm-js,i-is) += sbs;
-          xn_(m,km-ks,jm-js,i-is) += xns;
-          for (int c = 0; c < 4; ++c) {
-            if (hie[0]) {cl_(m,CLN_FX+c,km,jm,i+1) += fh[0][c];}
-            if (hie[1]) {cl_(m,CLN_F2+c,km,jm+1,i) += fh[1][c];}
-            if (hie[2]) {cl_(m,CLN_F3+c,km+1,jm,i) += fh[2][c];}
-          }
+          }, acc);
+          Kokkos::single(Kokkos::PerThread(tm), [&]() {
+            for (int c = 0; c < 4; ++c) {
+              cl_(m,CLN_FX+c,km,jm,i) += acc.v[c];
+              cl_(m,CLN_F2+c,km,jm,i) += acc.v[4+c];
+              cl_(m,CLN_F3+c,km,jm,i) += acc.v[8+c];
+              if (hie[0]) {cl_(m,CLN_FX+c,km,jm,i+1) += acc.v[12+c];}
+              if (hie[1]) {cl_(m,CLN_F2+c,km,jm+1,i) += acc.v[16+c];}
+              if (hie[2]) {cl_(m,CLN_F3+c,km+1,jm,i) += acc.v[20+c];}
+            }
+            sb_(m,km-ks,jm-js,i-is) += acc.v[24];
+            xn_(m,km-ks,jm-js,i-is) += acc.v[25];
+          });
         });
         tm.team_barrier();
       }
       // (3) the tile's exit planes (position t_a) for the next pass
-      Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, nd*3*tf), [&](const int qq) {
-        const int dl = qq/(3*tf), a = (qq/tf) % 3, col = qq % tf;
+      Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, 3*tf), [&](const int qq) {
+       Kokkos::parallel_for(Kokkos::ThreadVectorRange(tm, nd), [&](const int dl) {
+        const int a = qq/tf, col = qq % tf;
         const int d = od_(d0 + dl);
         if (!act[a] || dir_(d,a) == 0.0) {return;}
         const int tb = (a == 0) ? tt[1] : tt[0];
         const int tc = (a == 2) ? tt[1] : tt[2];
         if (col/tb >= tc) {return;}
         fr_(fidx(pout, m, T, d, a, col)) = rg_(ridx(dl, a, col, tt[a]));
+       });
       });
       tm.team_barrier();
     }
