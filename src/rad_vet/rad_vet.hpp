@@ -1223,7 +1223,8 @@ class RadiationVet {
   // (m, k, j, i) interior cells, 0-based (k - ks, j - js, i - is), weights sum_d w_d = 1,
   // the latest pass: fvc_dsb = sum_d w_d chi_d (sbar_d - S_c,d) (the pieces' mean source less
   // the cell's own lab S, times the lab chi_d, for the E rows' explicit correction), fvc_xn = sum_d w_d X^n_d (the
-  // memory the pieces used; S_c,d where no X^n is stored)
+  // memory the pieces used; S_c,d where no X^n is stored) -> since b58718: fvc_xn =
+  // sum_d w_d (xbar_d - X^n_d), the pieces' memory mean (X^n + S's linear field) less X^n)
   DvceArray4D<Real> fvc_dsb, fvc_xn;
   void ScFvcSetup();
   void ScFvcTables();

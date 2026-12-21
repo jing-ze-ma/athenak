@@ -93,6 +93,12 @@ int FvcTile(const int nb, const int rep) {
   return 1;
 }
 
+// a piece's mean S (FvcPieceLin's sbar)
+KOKKOS_INLINE_FUNCTION
+Real sbr0(const Real sout, const Real sl, const Real chi, const Real l) {
+  return sout - 0.5*sl*chi*l;
+}
+
 KOKKOS_INLINE_FUNCTION
 Real FvcMinmod(const Real a, const Real b) {   // (and MC from it)
   return (a*b <= 0.0) ? 0.0 : ((fabs(a) < fabs(b)) ? a : b);
@@ -620,7 +626,7 @@ void RadiationVet::ScFvcOne() {
             // the pairs
             Real ofs[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, oa[6] = {0.0, 0.0, 0.0, 0.0,
                                                                   0.0, 0.0};
-            Real ibs = 0.0, sbv = 0.0, vt = 0.0;
+            Real ibs = 0.0, sbv = 0.0, vt = 0.0, xbv = 0.0;
             const int npp = pn_(m,ib,d);
             for (int pq = 0; pq < npp; ++pq) {
               const int bq = pq*FVC_PS;
@@ -639,7 +645,12 @@ void RadiationVet::ScFvcOne() {
               if (q < 0.0) {
                 io = xn; ibr = xn; sbr = sout;
               } else {
-                FvcPieceLin(iin, chi, sout, sl, q, xn, lp, io, ibr, sbr, sl);
+                // (the memory as S: the cell's X^n plus S's linear field about the centre,
+                // so the pair's own memory mean is xn + (sout - s0) - sl chi l/2 = xn +
+                // (its sbar - s0); exact for a linear field, piece by piece)
+                const Real xp = xn + (sbr0(sout, sl, chi, lp) - s0);
+                xbv += vp*xp;
+                FvcPieceLin(iin, chi, sout, sl, q, xp, lp, io, ibr, sbr, sl);
                 if (dbgp && !(fabs(io) < 1.0e3)) {
                   printf("FVCPIECE i %d j %d k %d d %d g %d f %d iin %.6e chi %.6e sout %.6e "
                          "sl %.6e q %.3e xn %.6e l %.6e io %.6e ibar %.6e s0 %.6e\n", i, jb, kb,
@@ -655,7 +666,7 @@ void RadiationVet::ScFvcOne() {
             const Real ibar = (vt > 0.0) ? ibs/vt : i0[0];
             vi_(m,d,kb,jb,i) = ibar;
             ac.v[24] += wd*chi*((vt > 0.0) ? sbv/vt - s0 : 0.0);
-            ac.v[25] += wd*xn;
+            ac.v[25] += wd*((vt > 0.0) ? xbv/vt - xn : 0.0);
             (void) vol;
             // exits to the ring; the low faces' booking
             for (int a = 0; a < 3; ++a) {
