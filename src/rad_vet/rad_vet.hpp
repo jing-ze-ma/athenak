@@ -2101,6 +2101,7 @@ class RadiationVet {
   DvceArray5D<Real> cln_fray;     // the rays' flux factor (cs: frame of y)
   DvceArray5D<Real> cln_hnet;     // cs: the rays' net H+ + H- over the halves' (4 u_b)
   void HrShapes();
+  void CsHalfNorm();   // cs: cln_hnet (4 u per family) of the current set
   void HrCellFlux(const int e, const bool diag = true);
   int cln_wbrej = 0;    // this solve's state is rejected: its dtr_why
   Real cln_wbres = 0.0;   // and dtr_resid

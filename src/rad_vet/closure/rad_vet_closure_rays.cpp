@@ -521,6 +521,45 @@ void RadiationVet::ClosureFromSc() {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::CsHalfNorm
+//! \brief cubed sphere: cln_hnet = 4 u_b per lateral family b (1: the r family), u_b =
+//! sum_(n.nd_b > 0) w n.nd_b of the cell's own set, as ClosureFromSc's hs (which writes
+//! the same values): for HrShapes before the first closure of a run (a restart, whose
+//! cln_s is read from the file)
+
+void RadiationVet::CsHalfNorm() {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int nmb = pmy_pack->nmb_thispack;
+  auto cs = cln_s;
+  RV_REALLOC(cln_hnet, nmb, 3, cs.extent_int(2), cs.extent_int(3), cs.extent_int(4));
+  auto hn_ = cln_hnet;
+  auto dir_ = vgd_dir;
+  auto cr_ = vgd_csr;
+  auto lp_ = vgd_lcp;
+  const int n = vgd_n, og = vgd_w - id.ng, ok = vgd_w - id.ks;
+  const bool lcs = (vgd_locf == 2);
+  const SolveArgs *px = DevArgs(MakeArgs(), 5);
+  par_for("cln_hnet", DevExeSpace(), 0, nmb - 1, id.ks, id.ke, id.js, id.je, id.is, id.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const SolveArgs &x = *px;
+    Real nd[3][3];
+    CsFamily(x, m, k, j, i, nd);
+    Real ec[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
+    if (lcs) {ScLocCsCell(cr_, lp_, m, k+ok, j+og, ec);}
+    Real hs[3] = {0.0, 0.0, 0.0};
+    for (int d = 0; d < n; ++d) {
+      Real nv[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
+      if (lcs) {ScLocToCart(dir_(d,0), dir_(d,1), dir_(d,2), ec, nv);}
+      for (int b = 0; b < 3; ++b) {
+        const Real nu = nv[0]*nd[b][0] + nv[1]*nd[b][1] + nv[2]*nd[b][2];
+        if (nu > 0.0) hs[b] += dir_(d,3)*nu;
+      }
+    }
+    for (int b = 0; b < 3; ++b) hn_(m,b,k,j,i) = (b > 0 && hs[b] > 0.0) ? 4.0*hs[b] : 1.0;
+  });
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrShapes
 //! \brief the cells' half-range sums per face family into cln_fray (cubed sphere:
 //! the rays' flux factor about the families in the frame of y, RayFlux)
@@ -536,16 +575,15 @@ void RadiationVet::HrShapes() {
     auto cs = cln_s;
     if (cub) {
       const SolveArgs *px = DevArgs(MakeArgs(), 5);
+      if (cln_hnet.extent_int(0) < nmb) CsHalfNorm();   // (a restart: no closure yet)
       auto hn_ = cln_hnet;
-      const bool hv = cln_hnet.extent_int(0) >= nmb;   // (before any closure: 1)
       par_for("cln_hr_gdcs", DevExeSpace(), 0, nmb - 1, id.ks, id.ke, id.js, id.je,
               id.is, id.ie,
       KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
         Real s[3], h[3], q[3][3];
         // (the rays' net, not the halves' scaled sum: ClosureFromSc's 4 u per family)
         for (int c = 0; c < 3; ++c) {
-          s[c] = (cs(m,CLN_HP+c,k,j,i) + cs(m,CLN_HM+c,k,j,i))*
-                 (hv ? hn_(m,c,k,j,i) : 1.0);
+          s[c] = (cs(m,CLN_HP+c,k,j,i) + cs(m,CLN_HM+c,k,j,i))*hn_(m,c,k,j,i);
         }
         RayFlux(*px, m, k, j, i, s, h);
         CsFrame(*px, m, k, j, i, q);
