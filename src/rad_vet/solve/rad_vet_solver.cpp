@@ -321,9 +321,10 @@ void RadiationVet::FaceBracket() {
       // its exit face lit and half its volume, F / (c J) = sqrt 2, and the cap raised its
       // E to F / c, idort_beams lum_top 1.10. The M-matrix needs only the upwind signs:
       // a cell's out-fluxes are its column's off-diagonals, the diagonal exceeds them)
-      const Real gp = x.ffv ? hp/dl : fmin(hp/dl, 1.0);
-      const Real gm = x.ffv ? hm/dr : fmax(hm/dr, -1.0);
-      if (!x.ffv && ((jl > 0.0 && hp > dl) || (jr > 0.0 && hm < -dr))) {
+      const bool unc = x.ffv && !x.fgc;
+      const Real gp = unc ? hp/dl : fmin(hp/dl, 1.0);
+      const Real gm = unc ? hm/dr : fmax(hm/dr, -1.0);
+      if ((jl > 0.0 && hp > dl) || (jr > 0.0 && hm < -dr)) {   // (counted capped or not)
         ClampCount(x.ccnt, VET_CC_G);
       }
       if (jl > 0.0) x.fc[dir](m,CLF_HP,k,j,i) = gp;
