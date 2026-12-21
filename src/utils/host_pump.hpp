@@ -134,5 +134,12 @@ inline void Poke(const double ms) {
   (void) late.Send(early.Send(static_cast<std::size_t>(ms*kBytesPerMs)));
 }
 
+//! before a kernel that outlasts the copy of everything queued (the ray walk's pass:
+//! its time and the ray copies both scale with the ray points, the pass by far more)
+inline void Behind() {
+  if (!early.Waiting() && !late.Waiting()) {return;}
+  (void) late.Send(early.Send(~static_cast<std::size_t>(0)));
+}
+
 }  // namespace hostpump
 #endif  // UTILS_HOST_PUMP_HPP_

@@ -259,8 +259,19 @@ void RadiationVet::HrTdAccept() {
   vgd_tdrcyc = -1;
   vgd_tdrtop = DvceArray5D<Real>();
   DbgSums("acc");   // (dbg_rst_sums)
-  // the new I^{n-1}'s host copy for a redo, overlapped with stage 1
-  if (vgd_tdoh_on && vgd_tdook && vgd_tdo.is_allocated()) HrTdOldPut(true);
+  // the new I^{n-1}'s host copy for a redo: made behind this step's walk (HrTdBdfVec),
+  // else overlapped with stage 1
+  if (vgd_tdoh_on && vgd_tdook && vgd_tdo.is_allocated()) {
+    if (vgd_tdo2p == vgd_tdo.data() && vgd_tdo2t[0] == pm->time &&
+        vgd_tdo2t[1] == pm->dt) {
+      HrTdOldSync();
+      std::swap(vgd_tdoh, vgd_tdoh2);
+      vgd_tdohv = true;
+    } else {
+      HrTdOldPut(true);
+    }
+  }
+  vgd_tdo2p = nullptr;
   if (vgd_tds2 && cln_verbose > 1) {
     Real nl = 0.0;
     Kokkos::deep_copy(nl, Kokkos::subview(vgd_tdl, 0));
@@ -411,6 +422,23 @@ void RadiationVet::HrTdBdfVec() {
   if (vgd_tdoh_on) {
     vgd_tdp = vgd_tdo;
     vgd_tdo = RayArr5D();
+    // I^n, the next step's I^{n-1}, into the second host copy (sent behind the walk's
+    // pass; the sweeps without the walk copy at the accept, HrTdOldPut)
+  }
+  if (vgd_tdoh_on && vgd_fvc) {
+    bool same = true;
+    for (int r = 0; r < 5; ++r) same = same && vgd_tdoh2.extent(r) == ts.extent(r);
+    if (!same) {
+      vgd_tdoh2 = decltype(vgd_tdoh2)();
+      vgd_tdoh2 = decltype(vgd_tdoh2)(Kokkos::view_alloc("vet_hr_tdoh",
+                                                         Kokkos::WithoutInitializing),
+                                      ts.layout());
+    }
+    hostpump::late.Add(vgd_tdoh2.data(), ts.data(), ts.span()*sizeof(RayReal));
+    vgd_tdoxp = true;
+    vgd_tdo2p = ts.data();
+    vgd_tdo2t[0] = pm->time;
+    vgd_tdo2t[1] = pm->dt;
   }
   vgd_tdq = a0/(c_light*pm->dt);
   vgd_tdst[0] = pm->time;
@@ -650,6 +678,7 @@ void RadiationVet::HrTdBase() {
               << bo << " -> " << bn << " (cut " << vray_icut << ")" << std::endl;
   }
   HrTdOldSync();
+  vgd_tdo2p = nullptr;   // (vgd_tdoh2 holds I^n in the old layout)
   DvceArray1D<int> tm("vet_hr_tdm", nmb);
   Kokkos::deep_copy(tm, HostArray1D<int>(sl.data(), nmb));
   auto om = vgd_tdm;

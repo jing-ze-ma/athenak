@@ -296,6 +296,7 @@
   // the ray cut (line-3y, ScFvcCutSet): the tile rows below fvc_wcb(m) are not walked
   const bool cut_ = fvc_cut;
   auto cb_ = fvc_wcb;
+  hostpump::Behind();   // (queued host copies go behind the pass: rays_td_old = host)
   for (int wl = 0; wl < nwl; ++wl) {
   for (int clr = 0; clr < wcol; ++clr) {
   Kokkos::parallel_for("vet_fvc_pass", pol,

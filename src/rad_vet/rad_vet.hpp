@@ -2139,10 +2139,19 @@ class RadiationVet {
   // it again from its pinned HOST copy vgd_tdoh (made there, async, in ts's layout; a
   // re-make of the layout, HrTdBase, takes it back first). vgd_tdohv: vgd_tdoh holds
   // the current I^{n-1} (vgd_tdo then may be unallocated); HrTdOldDev: back on the device
-  // (the copy goes from the accepted step's end behind the kernels of the next stage 1,
-  // hostpump::late; vgd_tdoxp: pending, HrTdOldSync finishes it)
-  Kokkos::View<RayReal*****, LayoutWrapper, Kokkos::SharedHostPinnedSpace> vgd_tdoh;
+  // (hostpump::late; vgd_tdoxp: pending, HrTdOldSync finishes it). The next step's
+  // I^{n-1} is this step's I^n, which no kernel writes from HrTdBdfVec to the accept:
+  // HrTdBdfVec queues it into a second pinned copy vgd_tdoh2 (vgd_tdoh still holds this
+  // step's I^{n-1} for a redo), sent behind the walk's first pass (hostpump::Behind, the
+  // step's longest kernel, far longer than the copy: both scale with the ray points);
+  // the accept swaps the two when vgd_tdo is that array (vgd_tdo2p, at this step's
+  // time vgd_tdo2t), else copies as before (HrTdOldPut behind the next stage 1, whose
+  // short kernels between device-wide waits held the copy back: +2.1 % s/step, nsys L3O3n)
+  Kokkos::View<RayReal*****, LayoutWrapper, Kokkos::SharedHostPinnedSpace> vgd_tdoh,
+      vgd_tdoh2;
   bool vgd_tdohv = false, vgd_tdoxp = false;
+  const void *vgd_tdo2p = nullptr;
+  Real vgd_tdo2t[2] = {-1.0, -1.0};
   // <rad_vet>/rays_td_old = device (default) | host: device keeps I^{n-1} and V
   // apart on the device (three ray arrays in the stage-2 sweep, no host copy per step)
   bool vgd_tdoh_on = false;
