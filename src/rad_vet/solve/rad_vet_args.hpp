@@ -388,6 +388,7 @@ struct SolveArgs {
   bool fdb;                    // face_donor_both (RayFaceDepth)
   bool rsl;                    // ray_slope (RayFaceDepth, x1 faces)
   bool bfr = false;            // ray_face_own: the bracket takes the rays' own face sum
+  bool bfq = false;            // ray_face_own: the donors' E_old blend
   bool bfl = false;            // ray_book_lite on cs: the x1 face sums are the face's own
   bool fin;                    // face_in (FaceBracket)
   bool bok = false;            // ray_book: a face's half ranges are the rays' books

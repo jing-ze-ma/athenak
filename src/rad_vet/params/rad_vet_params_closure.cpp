@@ -228,6 +228,11 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     if (pin->DoesParameterExist("rad_vet","ray_face_own")) {
       cln_rfown = pin->GetBoolean("rad_vet","ray_face_own");
     }
+    // ray_face_own_mask (bisect, read only when named, 7): 1 the face sum, 2 face_in off,
+    // 4 the donors' E_old blend
+    if (pin->DoesParameterExist("rad_vet","ray_face_own_mask")) {
+      cln_rfmask = pin->GetInteger("rad_vet","ray_face_own_mask");
+    }
     // ray_jiang_lean_walk_sel (read only when named, false): with ray_jiang_lean_walk, the
     // plain shells' readers walk only where their own cell's chi or S differs from a foot
     // corner's by more than the corner rule's ratio (bit 512 of vgd_jlx_mu)

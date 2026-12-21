@@ -308,9 +308,10 @@ SolveArgs RadiationVet::MakeArgs() {
   x.fsf = cln_fsf;
   x.fdb = cln_fdb;
   x.rsl = cln_rslope && vgd_slab != 1;
-  x.bfr = cln_rfown;
+  x.bfr = cln_rfown && (cln_rfmask & 1);
+  x.bfq = cln_rfown && (cln_rfmask & 4);
   x.bfl = vgd_blite && x.cub;   // (cs: face-local x1 sums; sp's CLN_FX stay the donor's)
-  x.fin = cln_fin && !cln_rfown;   // (ray_face_own: the rays' face sums carry it)
+  x.fin = cln_fin && !(cln_rfown && (cln_rfmask & 2));   // (ray_face_own: the rays' face sums carry it)
   x.bok = cln_book;
   // (ray_book: the rest above 1 a known flux, the source at the faces' w)
   x.bkr = cln_book;

@@ -305,7 +305,7 @@ void RadiationVet::FaceBracket() {
       // is its E's (E = J steady), which keeps E determined where chi ~ 0
       Real dl = fmax(jl, fmin(rmn*el, x.w(m,CLW_Y,k-dk,j-dj,i-di)));
       Real dr = fmax(jr, fmin(rmn*er, x.w(m,CLW_Y,k,j,i)));
-      if (x.bfr) {
+      if (x.bfq) {
         Real wl, wr, tg[4];
         HcTauW(x, dir, m, k, j, i, wl, wr, tg);
         const Real ql = -expm1(-2.0*tg[0]), qr = -expm1(-2.0*tg[1]);

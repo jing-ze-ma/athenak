@@ -503,7 +503,7 @@ void RadiationVet::TraceRays() {
   if (cln_scmem) ScTopCopy();
   if (!vgd_tdnm) {   // an sdirk2 accept needs no moments
     ClosureFromSc();
-    if (cln_fin && !cln_rfown) RayFaceIn();   // (ray_face_own: off)
+    if (cln_fin && !(cln_rfown && (cln_rfmask & 2))) RayFaceIn();   // (ray_face_own: off)
     // cubed-sphere sc rays: also the face half ranges from cln_fvi (FaceHalf);
     // Cartesian slab: the face sums are made in the sweep
     if (vgd_slab != 1 || cln_cssc) RayFaceSums();
