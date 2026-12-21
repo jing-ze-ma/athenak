@@ -149,10 +149,19 @@ struct FvcGeoSp {
     const Real pr = nv[0]*c.cl.a[F][0] + nv[1]*c.cl.a[F][1] + nv[2]*c.cl.a[F][2];
     return ((F & 1) ? pr : -pr)*c.ia[F]*((F < 2) ? 1.0 : c.bq[F - 2]);
   }
-  // the momentum slots' normal component (here still Mu; the sp hook follows)
+  // the momentum slots' normal component: l . n_F, n_F the face's unit normal at its
+  // centre (+axis), i.e. Mom's face-frame component along the axis (mc).  HrPi reads the
+  // slots under ffv as the face's P . n_F per its coordinate area (FaceRayPi, no turn):
+  // uniform light books K n_F exactly (sum_d w_d l l = 1/3); through Mu's exact vector
+  // area a_F/A_F it booked |a_F|/A_F x K, 1 - O(dtheta^2) on the curved faces
+  // (uniform_wF 4.1e-5).  The energy slot keeps Mu (a_F: closed cells, div of a uniform
+  // flux 0).  No half-range factor c (bq, Mu's lateral one-way energy measure): the
+  // momentum is a second moment over both senses, and the face-frame directions'
+  // sum_d w_d (l.n)^2 = 1/3 exactly (the set's 2nd moments, any rotation); with c the
+  // theta faces booked K_nn (1/3) x (1 - 1e-3) in uniform light.  0 at a pole (no face)
   KOKKOS_INLINE_FUNCTION
-  Real MuP(const Cell &c, const int F, const Real nv[3], const Real *) const {
-    return Mu(c, F, nv);
+  Real MuP(const Cell &c, const int F, const Real *, const Real mc[3]) const {
+    return (c.ia[F] > 0.0) ? mc[F/2] : 0.0;
   }
   // the direction's components in face F's frame (e_r, e_theta, e_phi at the face
   // centre): r faces the cell's own; theta faces turned by -+dtheta/2 about e_phi; phi
