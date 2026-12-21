@@ -3672,7 +3672,8 @@ def l1(a, b):
 
 def t_idort_beams(c):
     """two crossing beams in vacuum: E against the exact straight beams (L1 over the box;
-    lum_top: the energy of the third row below the x1max face relative to the exact);
+    lum_top: the energy of the third row below the x1max face relative to the exact row
+    sum);
     flux_err: the largest |x1 energy flux through a row (sum of vet_phi1) / injected - 1|;
     F_nocone: the largest |F|/(c E_max)"""
     d = c.run('idort_beams.athinput', 'run')
@@ -3682,7 +3683,11 @@ def t_idort_beams(c):
                ['rad_vet']['c_light'])
     fin = sum(e*np.cos(np.radians(a))*(y1 - y0) for e, a, y0, y1 in beam_list(d))
     fx = m['vet_phi1'][0].sum(axis=0)*(x2[1] - x2[0])/cl
-    return dict(L1=l1(E, Ex), lum_top=float(E[:, -3].sum()/Ex[:, -3].sum()),
+    # lum_top: against the exact row sum, sum_b E_b (y1 - y0)/dx2 (a column's sum of
+    # exact cell means of straight beams, any angle; beams_exact's sub-samples sit on
+    # the 45 deg beam edges and undercount it by 0.8 %)
+    row = sum(e*(y1 - y0) for e, _, y0, y1 in beam_list(d))/(x2[1] - x2[0])
+    return dict(L1=l1(E, Ex), lum_top=float(E[:, -3].sum()/row),
                 flux_err=float(np.abs(fx/fin - 1.0).max()),
                 F_nocone=float(max(np.abs(m['vet_f%d' % a]).max() for a in (1, 2)) /
                                (cl*m['vet_e'].max())))

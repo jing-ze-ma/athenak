@@ -9,19 +9,25 @@
 //! \brief the small pieces of the shared ray_fvc pass (sc_fvc_pass.inc) every geometry's
 //! translation unit takes: the lanes' reduction type, a piece's mean S, the limiters
 
+#include <type_traits>
+
 #include "athena.hpp"
 
 namespace radvet {
 namespace fvcd {
-// a cell's sums over an octant's directions (the vector lanes' reduction)
-struct FvcAcc {
-  Real v[26];
-  KOKKOS_INLINE_FUNCTION FvcAcc() {for (int q = 0; q < 26; ++q) {v[q] = 0.0;}}
-  KOKKOS_INLINE_FUNCTION FvcAcc &operator+=(const FvcAcc &o) {
-    for (int q = 0; q < 26; ++q) {v[q] += o.v[q];}
+// a cell's sums over an octant's directions (the vector lanes' reduction): NR slots,
+// low faces 0..11, sbar 12, X^n 13 and (NR 26) a block's high faces 14..25
+template <int NR>
+struct FvcAccT {
+  static constexpr int kN = NR;
+  Real v[NR];
+  KOKKOS_INLINE_FUNCTION FvcAccT() {for (int q = 0; q < NR; ++q) {v[q] = 0.0;}}
+  KOKKOS_INLINE_FUNCTION FvcAccT &operator+=(const FvcAccT &o) {
+    for (int q = 0; q < NR; ++q) {v[q] += o.v[q];}
     return *this;
   }
 };
+using FvcAcc = FvcAccT<26>;
 
 // a piece's mean S (FvcPieceLin's sbar)
 KOKKOS_INLINE_FUNCTION
@@ -37,9 +43,9 @@ Real FvcMinmod(const Real a, const Real b) {   // (and MC from it)
 }  // namespace radvet
 
 namespace Kokkos {
-template <> struct reduction_identity<radvet::fvcd::FvcAcc> {
-  KOKKOS_FORCEINLINE_FUNCTION static radvet::fvcd::FvcAcc sum() {
-    return radvet::fvcd::FvcAcc();
+template <int NR> struct reduction_identity<radvet::fvcd::FvcAccT<NR>> {
+  KOKKOS_FORCEINLINE_FUNCTION static radvet::fvcd::FvcAccT<NR> sum() {
+    return radvet::fvcd::FvcAccT<NR>();
   }
 };
 }  // namespace Kokkos
