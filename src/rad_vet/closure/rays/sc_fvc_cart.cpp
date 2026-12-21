@@ -109,6 +109,10 @@ struct FvcGeoCart {
   }
   KOKKOS_INLINE_FUNCTION
   Real Mu(const Cell &, const int F, const Real nv[3]) const {return nv[F/2];}
+  KOKKOS_INLINE_FUNCTION
+  void Mom(const Cell &, const int, const Real nv[3], Real mc[3]) const {
+    mc[0] = nv[0]; mc[1] = nv[1]; mc[2] = nv[2];
+  }
   template <class E1, class M, class E2>
   KOKKOS_INLINE_FUNCTION
   void Pairs(const Cell &, const int m, const int ib, const int d, const Real *,

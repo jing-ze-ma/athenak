@@ -13,7 +13,8 @@
 //!  - Hw: physical widths (S gradient), Cart / CartAt: the Doppler direction (E^T l);
 //!  - Cls: entry (+1) / exit (-1) / none (0) per face (cart: the octant's signs; sp: the
 //!    exact face projections, so a grazing direction can enter by both theta faces);
-//!  - Mu: a face's booking normal component (flux per unit area along +axis);
+//!  - Mu: a face's booking normal component (flux per unit coordinate area along +axis);
+//!    Mom: the direction's components in the face's frame (the momentum slots +1..3);
 //!  - Pairs: the (entry, exit) sub-tubes (cart: the per-x1 table; sp: FvcCellPairs, once),
 //!    walked twice: e1 (if first) for the pairs' sbar mean, mid, e2 the pieces;
 //!  - Remap / Comp: the face-frame composite rows (sp lateral faces, sc_fvc_remap.hpp).
@@ -433,18 +434,22 @@
                     (cls[gou[a]] == -1 || !G::kAll) ? fval(gou[a]) : 0.0;
               }
               if (cls[2*a] != 0) {
+                Real mc[3];
+                geo.Mom(gc_, 2*a, nv, mc);
                 const Real w = wd*geo.Mu(gc_, 2*a, nv)*fval(2*a);
                 ac.v[4*a] += w;
-                ac.v[4*a+1] += w*nv[0];
-                ac.v[4*a+2] += w*nv[1];
-                ac.v[4*a+3] += w*nv[2];
+                ac.v[4*a+1] += w*mc[0];
+                ac.v[4*a+2] += w*mc[1];
+                ac.v[4*a+3] += w*mc[2];
               }
               if (hie[a] && cls[2*a+1] != 0) {
+                Real mc[3];
+                geo.Mom(gc_, 2*a+1, nv, mc);
                 const Real wh = wd*geo.Mu(gc_, 2*a+1, nv)*fval(2*a+1);
                 ac.v[12+4*a] += wh;
-                ac.v[13+4*a] += wh*nv[0];
-                ac.v[14+4*a] += wh*nv[1];
-                ac.v[15+4*a] += wh*nv[2];
+                ac.v[13+4*a] += wh*mc[0];
+                ac.v[14+4*a] += wh*mc[1];
+                ac.v[15+4*a] += wh*mc[2];
               }
             }
           }, acc);

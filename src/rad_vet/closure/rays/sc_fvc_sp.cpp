@@ -68,7 +68,8 @@ struct FvcGeoSp {
   int nx2g = 0, tw = -1, wb = 0;
   struct Cell {
     FvcCell cl;     // local-frame vector areas (k-invariant row cell)
-    Real ia[6];     // 1/|a_F| (0: no area)
+    Real ia[6];     // 1/(the face's coordinate area) (0: none: a pole)
+    Real cd, sd, ce, se;   // cos, sin of dtheta/2 and dphi/2 (the face frames' turns)
     Real hw[3];     // physical widths dr, r dth, r sin th dph at the centre
     Real st, ct, sp, cp;
     int jg;         // global theta row
@@ -81,10 +82,18 @@ struct FvcGeoSp {
     const Real tc = x2a + (c.jg + 0.5)*dx2;
     const Real r1 = x1f(m,i), r2 = x1f(m,i+1);
     FvcSpCellLocalRow(r1, r2, t1, t2, tc, dx3, c.cl);
-    for (int f = 0; f < 6; ++f) {
-      const Real s = sqrt(SQR(c.cl.a[f][0]) + SQR(c.cl.a[f][1]) + SQR(c.cl.a[f][2]));
-      c.ia[f] = (s > 0.0) ? 1.0/s : 0.0;
+    // (the E rows multiply the booked density by the Coordinates' face areas: sphere
+    // r^2 (cos t1 - cos t2) dphi, cone (r2^2 - r1^2)/2 sin t dphi, half plane
+    // (r2^2 - r1^2)/2 dtheta)
+    {
+      const Real ar[6] = {SQR(r1)*(cos(t1) - cos(t2))*dx3, SQR(r2)*(cos(t1) - cos(t2))*dx3,
+                          0.5*(SQR(r2) - SQR(r1))*sin(t1)*dx3,
+                          0.5*(SQR(r2) - SQR(r1))*sin(t2)*dx3,
+                          0.5*(SQR(r2) - SQR(r1))*dx2, 0.5*(SQR(r2) - SQR(r1))*dx2};
+      for (int f = 0; f < 6; ++f) {c.ia[f] = (ar[f] > 0.0) ? 1.0/ar[f] : 0.0;}
     }
+    c.cd = cos(0.5*dx2); c.sd = sin(0.5*dx2);
+    c.ce = cos(0.5*dx3); c.se = sin(0.5*dx3);
     const Real ph = lg.Ph(mbsize, m, kb, wb);
     c.st = sin(tc); c.ct = cos(tc); c.sp = sin(ph); c.cp = cos(ph);
     const Real rc = 0.5*(r1 + r2);
@@ -111,11 +120,34 @@ struct FvcGeoSp {
     FvcFaceProj(c.cl, nva, p);
     for (int f = 0; f < 6; ++f) {cls[f] = (p[f] < 0.0) ? 1 : ((p[f] > 0.0) ? -1 : 0);}
   }
-  // the direction's component along face F's unit normal, oriented along +axis
+  // the direction's flux component through face F per unit coordinate area, oriented
+  // along +axis: (l . a_F)/area_F (a_F the exact vector area)
   KOKKOS_INLINE_FUNCTION
   Real Mu(const Cell &c, const int F, const Real nv[3]) const {
     const Real pr = nv[0]*c.cl.a[F][0] + nv[1]*c.cl.a[F][1] + nv[2]*c.cl.a[F][2];
     return ((F & 1) ? pr : -pr)*c.ia[F];
+  }
+  // the direction's components in face F's frame (e_r, e_theta, e_phi at the face
+  // centre): r faces the cell's own; theta faces turned by -+dtheta/2 about e_phi; phi
+  // faces by -+dphi/2 about z
+  KOKKOS_INLINE_FUNCTION
+  void Mom(const Cell &c, const int F, const Real nv[3], Real mc[3]) const {
+    const int a = F/2;
+    const Real sg = (F & 1) ? 1.0 : -1.0;
+    if (a == 0) {
+      mc[0] = nv[0]; mc[1] = nv[1]; mc[2] = nv[2];
+    } else if (a == 1) {
+      const Real sd = sg*c.sd;
+      mc[0] = c.cd*nv[0] + sd*nv[1];
+      mc[1] = -sd*nv[0] + c.cd*nv[1];
+      mc[2] = nv[2];
+    } else {
+      const Real se = sg*c.se, cm = c.ce - 1.0;
+      const Real st = c.st, ct = c.ct;
+      mc[0] = (SQR(st)*c.ce + SQR(ct))*nv[0] + st*ct*cm*nv[1] + st*se*nv[2];
+      mc[1] = st*ct*cm*nv[0] + (SQR(ct)*c.ce + SQR(st))*nv[1] + ct*se*nv[2];
+      mc[2] = -st*se*nv[0] - ct*se*nv[1] + c.ce*nv[2];
+    }
   }
   template <class E1, class M, class E2>
   KOKKOS_INLINE_FUNCTION
