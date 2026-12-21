@@ -245,6 +245,9 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     if (pin->DoesParameterExist("rad_vet","face_balance_op")) {
       cln_fbop = pin->GetBoolean("rad_vet","face_balance_op");
     }
+    if (pin->DoesParameterExist("rad_vet","face_balance_op_dbg")) {   // (wiring check)
+      cln_fbod = pin->GetBoolean("rad_vet","face_balance_op_dbg");
+    }
     if (pin->DoesParameterExist("rad_vet","face_balance_pass")) {   // (read only when named, 1)
       const int np = pin->GetInteger("rad_vet","face_balance_pass");
       cln_fbnp = (np > 1) ? np : 1;

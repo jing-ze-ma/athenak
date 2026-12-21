@@ -12,6 +12,7 @@
 //!  calls into: rad_vet_bvals.cpp, rad_vet_seam.cpp, rad_vet_init.cpp
 
 #include <algorithm>
+#include <cstdio>
 #include <array>
 #include <cmath>
 #include <functional>
@@ -22,6 +23,7 @@
 #include <vector>
 
 #include "athena.hpp"
+#include "globals.hpp"
 #include "mesh/mesh.hpp"
 #include "mesh/mesh_layers.hpp"
 #include "bvals/bvals.hpp"
@@ -497,6 +499,23 @@ void RadiationVet::FaceBalanceOp() {
       const Real q = (tks > 0.0) ? exp(-op(m,VET_OP_T,k,j,i)*dxm/tks) : 1.0;
       fb(m,0,k,j,i) = 1.0 + q*(sv - 1.0);
     });
+    if (cln_fbod) {   // (face_balance_op_dbg: wiring check, this rank's active cells)
+      Real smn = 1.0, smx2 = 1.0;
+      int nch = 0;
+      const int n1 = ie - is + 1, n2 = je - js + 1, n3 = ke - ks + 1;
+      Kokkos::parallel_reduce("cln_fbop_dbg",
+          Kokkos::RangePolicy<DevExeSpace>(0, (nmb1 + 1)*n3*n2*n1),
+      KOKKOS_LAMBDA(const int t, Real &a, Real &b, int &c) {
+        const int i = is + t%n1, j = js + (t/n1)%n2, k = ks + (t/(n1*n2))%n3;
+        const int m = t/(n1*n2*n3);
+        const Real v = fb(m,0,k,j,i);
+        a = fmin(a, v);
+        b = fmax(b, v);
+        if (v != 1.0) ++c;
+      }, Kokkos::Min<Real>(smn), Kokkos::Max<Real>(smx2), Kokkos::Sum<int>(nch));
+      std::printf("FBOP rank %d pass %d: s != 1 in %d cells, s [%.4g %.4g]\n",
+                  global_variable::my_rank, ps, nch, smn, smx2);
+    }
     GhostFill(cln_fbs, 0, 1);
     SolveFor("cln_fbop_a", nmb1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
