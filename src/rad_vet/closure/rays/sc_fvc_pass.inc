@@ -287,7 +287,15 @@
   // values, each lane's value the identity (+0) plus its directions in order; a 32-lane
   // tree's first level is lane l + lane l + 16, which a 16-lane lane makes in its own
   // serial sum (0 + c_l) + c_(l+16), the rest of the tree being the 16-lane one)
-  const int vl = (maxo <= 8) ? 8 : ((maxo <= 32) ? 16 : 32);
+  // (line-3y-b #6) and on 8 lanes, the same 16-lane sums: the 126-direction sets hold
+  // 18/14/14/17 directions per octant and hemisphere (the pole and psi = 90/270 cleaned
+  // to the + side), so 16 lanes took two rounds for 18 and 17 (ncu m35: 18.5 of 32
+  // threads active per warp); on 8 lanes lane l takes l, l+8, l+16, l+24, the 16-lane
+  // lane l's directions (l, l+16) in one sum and lane l+8's (l+8, l+24) in a second,
+  // added at the end as the 16-lane tree's first level (offset 8) does; the rest of the
+  // tree is the 8-lane one. Each direction adds once to each slot, from +0 (lane() into
+  // a fresh sum), so the sums are those bits (no contraction: fmad=false)
+  const int vl = (maxo <= 32) ? 8 : 32;
 #else
   const int vl = 1;
 #endif
@@ -1374,8 +1382,16 @@
           };
           // (one reduction type for every cell: a 14-slot variant for cells without a
           // high block face made the warp diverge (cells of a warp differ), o3g +14 %)
-          fvcd::FvcAccT<krho ? 30 : 26> acc;   // (30: rho's N_F)
-          Kokkos::parallel_reduce(Kokkos::ThreadVectorRange(tm, nd), lane, acc);
+          using AccT = fvcd::FvcAccT<krho ? 30 : 26>;   // (30: rho's N_F)
+          AccT acc, alo, ahi;   // (alo: the 16-lane lane l's sum, ahi: lane l+8's)
+          Kokkos::parallel_for(Kokkos::ThreadVectorRange(tm, nd), [&](const int dl) {
+            AccT t;
+            lane(dl, t);
+            if (vl == 8 && ((dl/8) & 1)) {ahi += t;} else {alo += t;}
+          });
+          alo += ahi;
+          Kokkos::parallel_reduce(Kokkos::ThreadVectorRange(tm, vl),
+                                  [&](const int, AccT &v) {v += alo;}, acc);
           book(acc);
         });
         tm.team_barrier();
