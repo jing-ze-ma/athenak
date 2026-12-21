@@ -240,6 +240,14 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       const int np = pin->GetInteger("rad_vet","face_balance_pass");
       cln_fbnp = (np > 1) ? np : 1;
     }
+    // face_balance_smax (read only when named, 4): s within [1/smax, smax];
+    // face_balance_tau (read only when named, 1): the thick blend e^-(tau/this), 0 = none
+    if (pin->DoesParameterExist("rad_vet","face_balance_smax")) {
+      cln_fbsm = fmax(pin->GetReal("rad_vet","face_balance_smax"), 1.0);
+    }
+    if (pin->DoesParameterExist("rad_vet","face_balance_tau")) {
+      cln_fbtk = fmax(pin->GetReal("rad_vet","face_balance_tau"), 0.0);
+    }
     // ray_fvc (read only when named, false): the one exact-crossing walk (Cartesian slab,
     // rays/sc_fvc_cart.cpp); the E rows then take the rays' booked face sums
     // (ray_face_own true unless named)

@@ -982,6 +982,8 @@ class RadiationVet {
   DvceArray5D<Real> cln_lay;
   bool cln_fbal = false;        // face_balance (FaceBracket): out-going half ranges to the rays' cell balance
   int cln_fbnp = 1;             // face_balance_pass: its Jacobi passes
+  Real cln_fbsm = 4.0;          // face_balance_smax: s in [1/smax, smax]
+  Real cln_fbtk = 1.0;          // face_balance_tau: the thick blend e^-(tau/this) (0: none, s everywhere)
   DvceArray5D<Real> cln_fbs;    // (its per-cell factor, with ghosts)    // its scratch: the interface faces' flux, own and matched
   void LayerSlopeRHS();          // rad_vet_rhs.cpp
   void RhsFaces();

@@ -398,6 +398,7 @@ void RadiationVet::FaceBalance() {
   auto cv = vgd_cs;
   const int ok = vgd_w - ks, oj = vgd_w - js;   // (band index = mesh + vgd_w - ks)
   auto x1f = pmy_pack->pcoord->xx1f;
+  const Real smx = cln_fbsm, tks = cln_fbtk;
   SolveFor("cln_fbal", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const Real jc = fmax(x.cs(m,CLN_JR,k,j,i), 0.0);
@@ -424,8 +425,8 @@ void RadiationVet::FaceBalance() {
     const Real chi = exp(cv(m,0,k+ok,j+oj,i)), sr = exp(cv(m,1,k+ok,j+oj,i));
     const Real t = CellVolume(x, m, k, j, i)*chi*(sr - jc);
     if (!(out > 0.0)) {return;}
-    const Real sv = fmin(fmax((t + in)/out, 0.25), 4.0);
-    const Real q = exp(-chi*dxm);
+    const Real sv = fmin(fmax((t + in)/out, 1.0/smx), smx);
+    const Real q = (tks > 0.0) ? exp(-chi*dxm/tks) : 1.0;
     fb(m,0,k,j,i) = 1.0 + q*(sv - 1.0);
   });
   GhostFill(cln_fbs, 0, 1);
