@@ -15,6 +15,8 @@
 //!    exact face projections, so a grazing direction can enter by both theta faces);
 //!  - Mu: a face's booking normal component (flux per unit coordinate area along +axis);
 //!    Mom: the direction's components in the face's frame (the momentum slots +1..3);
+//!    MuP: the momentum slots' normal component (per unit area, given Mom's mc): the
+//!    rows' convention (cart Mu; sp the face's unit normal, as HrPi);
 //!  - Pairs: the (entry, exit) sub-tubes (cart: the per-x1 table; sp: FvcCellPairs, once),
 //!    walked twice: e1 (if first) for the pairs' sbar mean, mid, e2 the pieces;
 //!  - Remap / Comp: the face-frame composite rows (sp lateral faces, sc_fvc_remap.hpp);
@@ -561,20 +563,22 @@
                 Real mc[3];
                 geo.Mom(gc_, 2*a, nv, mc);
                 const Real w = wd*geo.Mu(gc_, 2*a, nv)*fval(2*a);
+                const Real wp = wd*geo.MuP(gc_, 2*a, nv, mc)*fval(2*a);
                 ac.v[4*a] += w;
-                ac.v[4*a+1] += w*mc[0];
-                ac.v[4*a+2] += w*mc[1];
-                ac.v[4*a+3] += w*mc[2];
+                ac.v[4*a+1] += wp*mc[0];
+                ac.v[4*a+2] += wp*mc[1];
+                ac.v[4*a+3] += wp*mc[2];
               }
               if constexpr (std::remove_reference_t<decltype(ac)>::kN > 14) {
                 if (hie[a] && cls[2*a+1] != 0) {
                   Real mc[3];
                   geo.Mom(gc_, 2*a+1, nv, mc);
                   const Real wh = wd*geo.Mu(gc_, 2*a+1, nv)*fval(2*a+1);
+                  const Real whp = wd*geo.MuP(gc_, 2*a+1, nv, mc)*fval(2*a+1);
                   ac.v[14+4*a] += wh;
-                  ac.v[15+4*a] += wh*mc[0];
-                  ac.v[16+4*a] += wh*mc[1];
-                  ac.v[17+4*a] += wh*mc[2];
+                  ac.v[15+4*a] += whp*mc[0];
+                  ac.v[16+4*a] += whp*mc[1];
+                  ac.v[17+4*a] += whp*mc[2];
                 }
               }
             }

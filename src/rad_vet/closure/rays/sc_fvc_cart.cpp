@@ -118,6 +118,11 @@ struct FvcGeoCart {
   }
   KOKKOS_INLINE_FUNCTION
   Real Mu(const Cell &, const int F, const Real nv[3]) const {return nv[F/2];}
+  // the momentum slots' normal component: the same (the face's unit normal)
+  KOKKOS_INLINE_FUNCTION
+  Real MuP(const Cell &, const int F, const Real nv[3], const Real *) const {
+    return nv[F/2];
+  }
   KOKKOS_INLINE_FUNCTION
   void Mom(const Cell &, const int, const Real nv[3], Real mc[3]) const {
     mc[0] = nv[0]; mc[1] = nv[1]; mc[2] = nv[2];
