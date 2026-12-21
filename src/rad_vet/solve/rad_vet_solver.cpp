@@ -316,16 +316,17 @@ void RadiationVet::FaceBracket() {
         if (el > 0.0 && dl > 0.0) dl *= exp(ql*log(el/dl));
         if (er > 0.0 && dr > 0.0) dr *= exp(qr*log(er/dr));
       }
-      // g+- capped at 1 on every path, ray_fvc too (USER 12-20). Under ray_fvc the walk
-      // books each face's own light, its exit value, so a face's flux over the donor's
-      // cell-mean J can exceed 1 (a diagonal beam's edge cell: F / (c J) = sqrt 2; the cap
-      // raises its E to F / c, idort_beams lum_top 1.10), but uncapped g+- > 1 made the
-      // solver crawl (CMB9zr: steady F 2.607 s/step uncapped, 2.109 = A capped; pcr2f
-      // 2999 vs 1226 calls/step). The uncapped form returns only with a solver or corner
-      // transport fix at today's speed
-      const Real gp = fmin(hp/dl, 1.0);
-      const Real gm = fmax(hm/dr, -1.0);
-      if ((jl > 0.0 && hp > dl) || (jr > 0.0 && hm < -dr)) {
+      // Under ray_fvc the walk books each face's own light, its exit value, so a face's
+      // flux over the donor's cell-mean J is not bounded by 1: a diagonal beam's edge cell
+      // has its exit face lit and half its volume, F / (c J) = sqrt 2, and a cap at 1 raised
+      // its E to F / c (idort_beams lum_top 1.10). The M-matrix needs only the upwind signs:
+      // a cell's out-fluxes are its column's off-diagonals, the diagonal exceeds them. The
+      // solver takes the uncapped g+- at the capped form's speed with the coarse correction
+      // in E^k's shape (MgShape, USER 12-21). Without ray_fvc the rays' face sums are the
+      // cells' own and g+- stays capped at 1
+      const Real gp = x.ffv ? hp/dl : fmin(hp/dl, 1.0);
+      const Real gm = x.ffv ? hm/dr : fmax(hm/dr, -1.0);
+      if ((jl > 0.0 && hp > dl) || (jr > 0.0 && hm < -dr)) {   // (counted capped or not)
         ClampCount(x.ccnt, VET_CC_G);
       }
       if (jl > 0.0) x.fc[dir](m,CLF_HP,k,j,i) = gp;
