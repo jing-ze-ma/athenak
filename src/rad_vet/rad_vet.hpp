@@ -1248,8 +1248,6 @@ class RadiationVet {
   DvceArray1D<Real> fvc_chg;          // (0): the pass's largest plane change (fvc_trk)
   DvceArray2D<int> fvc_gt;            // (m, a): the block's first global tile
   Kokkos::View<RayReal*, DevMemSpace> fvc_fr;   // tile exit planes (ring: team scratch)
-  DvceArray4D<Real> fvc_pr;           // (m, i, d, pairs): FvcBoxPairs
-  DvceArray3D<int> fvc_pn;            // (m, i, d): number of pairs
   DvceArray1D<int> fvc_od, fvc_oo;    // directions by octant, octant starts
   DvceArray1D<int> fvc_odi;           // d -> its place in its octant's list
   // ray_fvc on spherical polar (rays/sc_fvc_sp.cpp): fvc_geo 1; the global theta row of
@@ -1271,6 +1269,11 @@ class RadiationVet {
   // one array: a reader takes rho during the pass while its upwind sums N over its octants
   DvceArray1D<Real> fvc_me;
   DvceArray5D<Real> fvc_rf, fvc_rfo, fvc_rn;
+  // the pair cache of every geometry whose pairs repeat along a tile axis (sc_fvc_pass.inc,
+  // G::kPcK: cart x1 only, sp x1 and theta): per team slot the pairs of the tile's
+  // columns for the octant's directions, filled per tile and octant; in the mem_arena's
+  // build scratch where it fits (MemArenaBuild), else fvc_pcown
+  DvceArray1D<Real> fvc_pcown;
   void ScFvcSpSetup();
   void ScFvcOneSp();
   // ray_fvc on the cubed sphere (rays/sc_fvc_cs.cpp): fvc_geo 2; per block (panel, first

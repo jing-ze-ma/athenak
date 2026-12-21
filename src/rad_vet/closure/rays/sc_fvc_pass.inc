@@ -17,8 +17,10 @@
 //!    Mom: the direction's components in the face's frame (the momentum slots +1..3);
 //!    MuP: the momentum slots' normal component (per unit area, given Mom's mc): the
 //!    rows' convention (cart Mu; sp the face's unit normal, as HrPi);
-//!  - Pairs: the (entry, exit) sub-tubes (cart: the per-x1 table; sp: FvcCellPairs, once),
-//!    walked twice: e1 (if first) for the pairs' sbar mean, mid, e2 the pieces;
+//!  - PairsEach: the (entry, exit) sub-tubes (cart FvcBoxPairsFast, sp / cs FvcCellPairs);
+//!    kPcK: the tile axes they depend on (1 cart: x1; 2 sp: x1, theta; 3 cs: all): below
+//!    3 the pass caches them per tile column and octant (one fill, read by the column's
+//!    cells), at 3 the lane makes its cell's own;
 //!  - Remap / Comp: the face-frame composite rows (sp lateral faces, sc_fvc_remap.hpp);
 //!    CompLag: the row of a lagged against-order entry (all on X^n);
 //! An entry through a face against the octant's order (sp, decision A of owner #3) takes
@@ -274,7 +276,40 @@
                               Kokkos::MemoryTraits<Kokkos::Unmanaged>>;
   const int nrg = 3*tf*3*maxo;
   const size_t rgb = RgView::shmem_size(nrg);
-  auto pol = Kokkos::TeamPolicy<>(DevExeSpace(), nlg, Kokkos::AUTO, vl)
+  // the pair cache, one path for every geometry whose pairs repeat along tile axes
+  // (G::kPcK: 1 cart, x1 only; 2 sp, x1 and theta; 3 cs, per cell: none, on the fly):
+  // per team slot the pairs of the tile's columns (t1, or t1 t2) for the octant's
+  // directions, filled per tile and octant (step 0) and read by every cell of the column:
+  // per (column, lane) the count, then 9 pairs of 8 Reals (g + 8 f, a, l, xi's two
+  // in-plane components (on g: (g/2 + 1) % 3, (g/2 + 2) % 3), xe[3] physical), lane
+  // fastest; the same values, bits and order as the geometry's PairsEach in the lane.
+  // The teams are persistent (nsl slots, each walking tiles lg, lg + nsl, ...: the tiles
+  // of a launch are independent, so the order changes no bits): nsl = the device's
+  // resident teams at this kernel's 255 registers (two 128-thread teams per 2048-thread
+  // SM), so the cache is nsl slots, not one per tile; in the arena's build scratch where
+  // it fits, else its own allocation (fvc_pcown)
+  constexpr bool kPc = G::kPcK < 3;
+  constexpr int kPcF = 8, kPcQ = 9;
+  const int pcc = (G::kPcK == 1) ? t1 : ((G::kPcK == 2) ? t1*t2 : 0);
+  const int64_t pcs = static_cast<int64_t>(maxo)*(1 + kPcQ*kPcF);   // (per column)
+  const int64_t pcw = pcc*pcs;
+#if defined(KOKKOS_ENABLE_CUDA) || defined(KOKKOS_ENABLE_HIP)
+  const int nsl = std::min(nlg, std::max(1, DevExeSpace().concurrency()/1024));
+#else
+  const int nsl = std::min(nlg, std::max(1, DevExeSpace().concurrency()));
+#endif
+  DvceArray1D<Real> pc_;
+  if (kPc) {
+    const int64_t npc = nsl*pcw;
+    Real *const pa = MemArenaBuild(static_cast<std::size_t>(npc));
+    if (pa != nullptr && npc <= MemArenaBuildNeed()) {
+      pc_ = DvceArray1D<Real>(pa, npc);
+    } else {
+      if (fvc_pcown.extent_int(0) < npc) {RV_REALLOC(fvc_pcown, npc);}
+      pc_ = fvc_pcown;
+    }
+  }
+  auto pol = Kokkos::TeamPolicy<>(DevExeSpace(), nsl, Kokkos::AUTO, vl)
                  .set_scratch_size(1, Kokkos::PerTeam(rgb));
   // the tile colours (fvc_tcl; cart / sp: two, the parity of the global tile index; cs:
   // more, its corner tiles touch in threes): a tile's face neighbours rest while it
@@ -301,7 +336,8 @@
   for (int clr = 0; clr < wcol; ++clr) {
   Kokkos::parallel_for("vet_fvc_pass", pol,
   KOKKOS_LAMBDA(const Kokkos::TeamPolicy<>::member_type &tm) {
-    const int lg = tm.league_rank();
+    const int64_t pcb = static_cast<int64_t>(tm.league_rank())*pcw;   // (its cache slot)
+    auto tile = [&](const int lg) {
     const int m = lg/ntile, T = lg % ntile;
     const int Tc[3] = {T % nt1, (T/nt1) % nt2, T/(nt1*nt2)};
     if (wcol > 1 && tcl_(lg) != clr) {return;}
@@ -335,6 +371,36 @@
       // the in-order entry / exit face of each axis
       const int gin[3] = {(sg[0] > 0) ? 0 : 1, (sg[1] > 0) ? 2 : 3, (sg[2] > 0) ? 4 : 5};
       const int gou[3] = {gin[0] ^ 1, gin[1] ^ 1, gin[2] ^ 1};
+      // (0) the pair cache: the tile's columns (x1, theta) for the octant's directions,
+      // read by the levels after the barrier below
+      if (kPc) {
+        Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, pcc), [&](const int cq) {
+          const int ib = Tc[0]*tt[0] + cq % tt[0];
+          const int jb = wb + Tc[1]*tt[1] + cq/tt[0], kb = wb + Tc[2]*tt[2];   // (cq/t1 0: cart)
+          typename G::Cell gc_;
+          geo.CellInit(m, is + ib, ib, jb, kb, gc_);
+          Kokkos::parallel_for(Kokkos::ThreadVectorRange(tm, nd), [&](const int dl) {
+            const int d = od_(d0 + dl);
+            const Real nr[3] = {dir_(d,0), act2 ? dir_(d,1) : 0.0, act3 ? dir_(d,2) : 0.0};
+            Real nva[3];
+            FvcCleanDir(nr, nva);   // (as the lane's)
+            const int64_t b0 = pcb + cq*pcs;
+            int npr = 0;
+            geo.PairsEach(gc_, nva, [&](const int q, const int g, const int f, const Real a,
+                                        const Real l, const Real *xi, const Real *xe) {
+              const int64_t b = b0 + (1 + q*kPcF)*maxo + dl;
+              pc_(b) = g + 8*f;
+              pc_(b + maxo) = a;
+              pc_(b + 2*maxo) = l;
+              pc_(b + 3*maxo) = xi[(g/2 + 1) % 3];
+              pc_(b + 4*maxo) = xi[(g/2 + 2) % 3];
+              for (int u = 0; u < 3; ++u) {pc_(b + (5 + u)*maxo) = xe[u];}
+              npr = q + 1;
+            });
+            pc_(b0 + dl) = npr;
+          });
+        });
+      }
       // (1) the ring's position 0: the tile's inflow planes
       Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, 3*tf), [&](const int q) {
        Kokkos::parallel_for(Kokkos::ThreadVectorRange(tm, nd), [&](const int dl) {
@@ -849,19 +915,43 @@
             // steady inward 1.7e-6 of the radiation force).  The box pairs of a
             // Cartesian cell sample the centre itself (|delta| < 1e-16 of the width per
             // direction): no anchor (bitwise)
-            Real s0a = sm, dv[3] = {0.0, 0.0, 0.0}, dvt = 0.0;
-            geo.Pairs(gc_, m, ib, d0 + dl, nva, G::kAll, [&](const int, const int, const Real,
-                                               const Real vp, const Real lp,
-                                               const Real *, const Real *xe) {
-                        for (int a = 0; a < 3; ++a) {dv[a] += vp*(xe[a] - 0.5*lp*nva[a]);}
-                        dvt += vp;
-                      },
-                      [&]() {
-                        if (G::kAll && dvt > 0.0) {
-                          s0a = sm - (gS[0]*dv[0] + gS[1]*dv[1] + gS[2]*dv[2])/dvt;
-                        }
-                      },
-                                          [&](const int g, const int f, const Real ap,
+            // (the pairs: the tile column's cached ones, kPcK 3 the cell's own on the fly;
+            // curved cells walk them twice, the anchor's sum first)
+            auto forpairs = [&](auto &&em) {
+              if (kPc) {
+                const int cq = ut[0] + ((G::kPcK == 2) ? tt[0]*ut[1] : 0);
+                const int64_t b0 = pcb + cq*pcs + dl;
+                const int npr = static_cast<int>(pc_(b0));
+                for (int q = 0; q < npr; ++q) {
+                  const int64_t b = b0 + (1 + q*kPcF)*maxo;
+                  const int gf = static_cast<int>(pc_(b));
+                  const int g = gf & 7, ag = g/2;
+                  const Real ap = pc_(b + maxo), lp = pc_(b + 2*maxo);
+                  Real xi[3];   // (on face g: its normal coordinate +-1/2, as built)
+                  xi[ag] = (g & 1) ? 0.5 : -0.5;
+                  xi[(ag + 1) % 3] = pc_(b + 3*maxo);
+                  xi[(ag + 2) % 3] = pc_(b + 4*maxo);
+                  const Real xe[3] = {pc_(b + 5*maxo), pc_(b + 6*maxo), pc_(b + 7*maxo)};
+                  em(g, gf >> 3, ap, ap*lp, lp, xi, xe);
+                }
+              } else {
+                geo.PairsEach(gc_, nva, [&](const int, const int g, const int f, const Real ap,
+                                            const Real lp, const Real *xi, const Real *xe) {
+                  em(g, f, ap, ap*lp, lp, xi, xe);
+                });
+              }
+            };
+            Real s0a = sm;
+            if (G::kAll) {
+              Real dv[3] = {0.0, 0.0, 0.0}, dvt = 0.0;
+              forpairs([&](const int, const int, const Real, const Real vp, const Real lp,
+                           const Real *, const Real *xe) {
+                for (int a = 0; a < 3; ++a) {dv[a] += vp*(xe[a] - 0.5*lp*nva[a]);}
+                dvt += vp;
+              });
+              if (dvt > 0.0) {s0a = sm - (gS[0]*dv[0] + gS[1]*dv[1] + gS[2]*dv[2])/dvt;}
+            }
+            auto pe2 = [&](const int g, const int f, const Real ap,
                                                const Real vp, const Real lp,
                                                const Real *xi, const Real *xe) {
               const int ag = g/2;
@@ -917,7 +1007,8 @@
                        "sl %.6e q %.3e xn %.6e l %.6e io %.6e ibar %.6e s0 %.6e\n", i, jb, kb,
                        d, g, f, iin, chi, sout, sl, q, xn, lp, ioa, iba, s0);
               }
-            });
+            };
+            forpairs(pe2);
             // r: X^n over the pairs' steady mean (none: no memory, then booked by fvc_xn)
             const Real rm = (q > 0.0 && phs > 0.0) ? xn*vt/phs : 0.0;
             for (int F = 0; F < 6; ++F) {ofs[F] += rm*ofm[F];}
@@ -1061,6 +1152,8 @@
       }
       tm.team_barrier();
     }
+    };
+    for (int lg = tm.league_rank(); lg < nlg; lg += nsl) {tile(lg);}
   });
   // (what this launch made on a remote neighbour's face: to it, before the next launch)
   if (fvc_hon) {FvcHaloLaunch(wave ? 1 : 0, wl*wcol + clr);}

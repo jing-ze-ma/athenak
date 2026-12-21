@@ -8,8 +8,9 @@
 //! the same pass as the Cartesian slab (sc_fvc_pass.inc), with the sp geometry hooks
 //! (FvcGeoSp):
 //!  - the cell: FvcSpCellLocalRow (r1..r2, t1..t2, phi about 0, the frame at the cell's
-//!    theta: k-invariant), its exact vector areas in the local frame; the pairs on the
-//!    fly from it (FvcCellPairs, sc_fvc_geo.hpp), centroids logical;
+//!    theta: k-invariant), its exact vector areas in the local frame; the pairs from
+//!    it (FvcCellPairs, sc_fvc_geo.hpp; cached per tile column by the pass), centroids
+//!    logical;
 //!  - the faces' entry / exit sense from the exact projections, so a grazing direction
 //!    enters (or leaves) by both theta (phi) faces; the one against the octant's order is
 //!    lagged (owner #3 decision A): its entry is the neighbour's memory X^n through the
@@ -125,6 +126,23 @@ struct FvcGeoSp {
     c.hw[2] = rc*c.st*dx3;
   }
   KOKKOS_INLINE_FUNCTION Real Hw(const Cell &c, const int a) const {return c.hw[a];}
+  // the pairs: a cell's depend on (i, global theta row, direction) only
+  // (FvcSpCellLocalRow: the k-invariant row cell; hw k-invariant too): kPcK 2, the pass
+  // caches them per tile (x1, theta) column and octant, read by the column's t3 cells
+  static constexpr int kPcK = 2;
+  // emit(g, f, a, l, xi[3], xe[3]) per pair, xe physical (V = a l in the reader, as
+  // FvcCellPairs's own V)
+  template <class Em>
+  KOKKOS_INLINE_FUNCTION
+  void PairsEach(const Cell &c, const Real *nva, Em &&emit) const {
+    FvcPair p[9];
+    const int np = FvcCellPairs(c.cl, nva, p);
+    for (int q = 0; q < np; ++q) {
+      Real xe[3];
+      for (int a = 0; a < 3; ++a) {xe[a] = p[q].xe[a]*c.hw[a];}   // (physical offsets)
+      emit(q, p[q].g, p[q].f, p[q].a, p[q].l, p[q].xi, xe);
+    }
+  }
   KOKKOS_INLINE_FUNCTION
   void Cart(const Cell &c, const Real nv[3], Real n[3]) const {
     ScLocCart(nv[0], nv[1], nv[2], c.st, c.ct, c.sp, c.cp, n[0], n[1], n[2]);
@@ -186,24 +204,6 @@ struct FvcGeoSp {
       mc[0] = (SQR(st)*c.ce + SQR(ct))*nv[0] + st*ct*cm*nv[1] + st*se*nv[2];
       mc[1] = st*ct*cm*nv[0] + (SQR(ct)*c.ce + SQR(st))*nv[1] + ct*se*nv[2];
       mc[2] = -st*se*nv[0] - ct*se*nv[1] + c.ce*nv[2];
-    }
-  }
-  template <class E1, class M, class E2>
-  KOKKOS_INLINE_FUNCTION
-  void Pairs(const Cell &c, const int, const int, const int, const Real *nva,
-             const bool first, E1 &&e1, M &&mid, E2 &&e2) const {
-    FvcPair p[9];
-    const int np = FvcCellPairs(c.cl, nva, p);
-    for (int q = 0; q < np; ++q) {
-      for (int a = 0; a < 3; ++a) {p[q].xe[a] *= c.hw[a];}   // (physical offsets)
-    }
-    if (first) {
-      for (int q = 0; q < np; ++q) {e1(p[q].g, p[q].f, p[q].a, p[q].V, p[q].l, p[q].xi,
-                                       p[q].xe);}
-    }
-    mid();
-    for (int q = 0; q < np; ++q) {
-      e2(p[q].g, p[q].f, p[q].a, p[q].V, p[q].l, p[q].xi, p[q].xe);
     }
   }
   KOKKOS_INLINE_FUNCTION bool Remap(const int a) const {return a != 0;}

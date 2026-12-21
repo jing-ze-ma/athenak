@@ -187,22 +187,19 @@ struct FvcGeoCs {
   void Mom(const Cell &c, const int, const Real nv[3], Real mc[3]) const {
     ScLocToCart(nv[0], nv[1], nv[2], c.e, mc);
   }
-  template <class E1, class M, class E2>
+  // the pairs (FvcCellPairs) of panel 0's equivalent cell: they depend on (i, j, k), no
+  // tile axis repeats them (kPcK 3: on the fly in the lane); emit(q, g, f, a, l, xi[3]
+  // logical, xe[3] physical)
+  static constexpr int kPcK = 3;
+  template <class Em>
   KOKKOS_INLINE_FUNCTION
-  void Pairs(const Cell &c, const int, const int, const int, const Real *nva,
-             const bool first, E1 &&e1, M &&mid, E2 &&e2) const {
+  void PairsEach(const Cell &c, const Real *nva, Em &&emit) const {
     FvcPair p[9];
-    const int npr = FvcCellPairs(c.cl, nva, p);
-    for (int q = 0; q < npr; ++q) {
-      for (int a = 0; a < 3; ++a) {p[q].xe[a] *= c.hw[a];}   // (physical offsets)
-    }
-    if (first) {
-      for (int q = 0; q < npr; ++q) {e1(p[q].g, p[q].f, p[q].a, p[q].V, p[q].l, p[q].xi,
-                                        p[q].xe);}
-    }
-    mid();
-    for (int q = 0; q < npr; ++q) {
-      e2(p[q].g, p[q].f, p[q].a, p[q].V, p[q].l, p[q].xi, p[q].xe);
+    const int np = FvcCellPairs(c.cl, nva, p);
+    for (int q = 0; q < np; ++q) {
+      Real xe[3];
+      for (int a = 0; a < 3; ++a) {xe[a] = p[q].xe[a]*c.hw[a];}   // (physical offsets)
+      emit(q, p[q].g, p[q].f, p[q].a, p[q].l, p[q].xi, xe);
     }
   }
   KOKKOS_INLINE_FUNCTION bool Remap(const int a) const {return a != 0;}

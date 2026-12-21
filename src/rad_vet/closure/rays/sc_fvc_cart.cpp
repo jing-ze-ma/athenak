@@ -64,9 +64,6 @@ namespace {
   ScFatalAt(__FILE__, "<rad_vet>/ray_fvc: ", msg);
 }
 constexpr int FVC_NP = 9;    // pairs per (cell, direction) slot count (FvcBoxPairs)
-// Reals per pair: g + 8 f, a, l, xi[3] (in cells); V = a l and xe = xi dw + l n are
-// formed in the lane (round-off), so a lane loads 6 Reals per pair, not 11
-constexpr int FVC_PS = 6;
 
 // the tile edge along one axis: the largest power of two <= 16 dividing the layout tile
 // (<mesh>/layout_tile, layout_tile_x1: it divides every layout's MeshBlock, so every
@@ -92,8 +89,6 @@ struct FvcGeoCart {
   KOKKOS_INLINE_FUNCTION
   Real SeamIn(const int, const int, const int, const int, const int, const R &,
               const X &) const {return 0.0;}
-  DvceArray4D<Real> pr;
-  DvceArray3D<int> pn;
   DvceArray2D<Real> x1f;
   ScLG lg;
   DualArray1D<RegionSize> mbsize;
@@ -133,27 +128,21 @@ struct FvcGeoCart {
   void Mom(const Cell &, const int, const Real nv[3], Real mc[3]) const {
     mc[0] = nv[0]; mc[1] = nv[1]; mc[2] = nv[2];
   }
-  // c: the direction's place in the octant-ordered list (od_), so the lanes of an
-  // octant read consecutive table entries (one cache line per load, not one per lane)
-  template <class E1, class M, class E2>
+  // the pairs (FvcBoxPairsFast): a Cartesian cell's depend on its widths only, along a
+  // tile's x1 column (kPcK 1: the pass caches them per tile column and octant); emit(q,
+  // g, f, a, l, xi[3] in cells, xe[3] physical = xi dw + l n)
+  static constexpr int kPcK = 1;
+  template <class Em>
   KOKKOS_INLINE_FUNCTION
-  void Pairs(const Cell &cc, const int m, const int ib, const int c, const Real *nva,
-             const bool first, E1 &&e1, M &&mid, E2 &&e2) const {
-    const int npp = pn(m,ib,c);
-    auto one = [&](const int pq, auto &&em) {
-      const int bq = pq*FVC_PS;
-      const int gf = static_cast<int>(pr(m,ib,bq,c));
-      const Real a = pr(m,ib,bq+1,c), l = pr(m,ib,bq+2,c);
-      const Real xi[3] = {pr(m,ib,bq+3,c), pr(m,ib,bq+4,c), pr(m,ib,bq+5,c)};
-      const Real xe[3] = {xi[0]*cc.dw[0] + l*nva[0], xi[1]*cc.dw[1] + l*nva[1],
-                          xi[2]*cc.dw[2] + l*nva[2]};
-      em(gf & 7, gf >> 3, a, a*l, l, xi, xe);
-    };
-    if (first) {
-      for (int pq = 0; pq < npp; ++pq) {one(pq, e1);}
+  void PairsEach(const Cell &cc, const Real *nva, Em &&emit) const {
+    FvcPair p[FVC_NP];
+    const int np = FvcBoxPairsFast(cc.dw, nva, p);
+    for (int q = 0; q < np; ++q) {
+      Real xi[3], xe[3];
+      for (int r = 0; r < 3; ++r) {xi[r] = p[q].xi[r]/cc.dw[r];}   // (in cells)
+      for (int r = 0; r < 3; ++r) {xe[r] = xi[r]*cc.dw[r] + p[q].l*nva[r];}
+      emit(q, p[q].g, p[q].f, p[q].a, p[q].l, xi, xe);
     }
-    mid();
-    for (int pq = 0; pq < npp; ++pq) {one(pq, e2);}
   }
   KOKKOS_INLINE_FUNCTION bool Remap(const int) const {return false;}
   template <class R, class X>
@@ -341,12 +330,9 @@ void RadiationVet::ScFvcSetup() {
   RV_REALLOC(fvc_fr, npl);
   RV_REALLOC(fvc_dsb, nmb, indcs.nx3, indcs.nx2, indcs.nx1);
   RV_REALLOC(fvc_xn, nmb, indcs.nx3, indcs.nx2, indcs.nx1);
-  if (fvc_geo == 0) {
-    RV_REALLOC(fvc_pr, nmb, indcs.nx1, FVC_NP*FVC_PS, n);
-    RV_REALLOC(fvc_pn, nmb, indcs.nx1, n);
-  } else if (fvc_geo == 1) {
-    ScFvcSpSetup();   // (the remap tables, sc_fvc_sp.cpp; pairs on the fly)
-  } else {
+  if (fvc_geo == 1) {
+    ScFvcSpSetup();   // (the remap tables, sc_fvc_sp.cpp)
+  } else if (fvc_geo == 2) {
     ScFvcCsSetup();   // (panels, seams, colours, tables: sc_fvc_cs.cpp)
   }
   RV_REALLOC(fvc_od, n);
@@ -395,34 +381,6 @@ void RadiationVet::ScFvcTables() {
   Kokkos::deep_copy(fvc_oo, oo_h);
   Kokkos::deep_copy(fvc_odi, odi_h);
   fvc_maxo = mx;   // (the ring: per-team scratch in the pass)
-  if (fvc_geo != 0) {return;}   // (sp: pairs on the fly)
-  auto dir_ = vgd_dir;
-  auto pr_ = fvc_pr;
-  auto pn_ = fvc_pn;
-  auto odc_ = fvc_od;
-  auto x1f_ = vgd_sx1f;
-  auto &mbsize = pmy_pack->pmb->mb_size;
-  const ScLG lg_ = vgd_lg;
-  par_for("vet_fvc_pairs", DevExeSpace(), 0, nmb - 1, 0, indcs.nx1 - 1, 0, n - 1,
-  KOKKOS_LAMBDA(const int m, const int i, const int c) {
-    // (c: the octant-ordered place of direction d = od_(c), as the lanes read it)
-    const int d = odc_(c);
-    const Real dw[3] = {x1f_(m,is + i + 1) - x1f_(m,is + i), lg_.Dx2(mbsize, m),
-                        lg_.Dx3(mbsize, m)};
-    const Real nv[3] = {dir_(d,0), act2 ? dir_(d,1) : 0.0, act3 ? dir_(d,2) : 0.0};
-    FvcPair p[FVC_NP];
-    const int np = FvcBoxPairsFast(dw, nv, p);
-    pn_(m,i,c) = np;
-    for (int q = 0; q < np; ++q) {
-      const int b = q*FVC_PS;
-      pr_(m,i,b,c) = p[q].g + 8*p[q].f;
-      pr_(m,i,b+1,c) = p[q].a;
-      pr_(m,i,b+2,c) = p[q].l;
-      for (int r = 0; r < 3; ++r) {
-        pr_(m,i,b+3+r,c) = p[q].xi[r]/dw[r];   // (in cells)
-      }
-    }
-  });
 }
 
 //----------------------------------------------------------------------------------------
@@ -712,7 +670,7 @@ void RadiationVet::ScFvcSeed() {
 
 void RadiationVet::ScFvcOne() {
   using G = FvcGeoCart;
-  const G geo = {fvc_pr, fvc_pn, vgd_sx1f, vgd_lg, pmy_pack->pmb->mb_size};
+  const G geo = {vgd_sx1f, vgd_lg, pmy_pack->pmb->mb_size};
 #include "rad_vet/closure/rays/sc_fvc_pass.inc"
 }
 
