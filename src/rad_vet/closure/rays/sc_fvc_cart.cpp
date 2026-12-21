@@ -433,6 +433,7 @@ void RadiationVet::ScFvcPass() {
     np = 1;
   } else if (fvc_cold) {
     ScFvcSeed();
+    fvc_psol = false;
     fvc_cold = false;
     fvc_cyc0 = cyc;
     if (fvc_wv > 0) {   // (the wave sweep: the tiles in global upwind order, one pass)
@@ -454,9 +455,16 @@ void RadiationVet::ScFvcPass() {
   // 1ab875a29): each redo starts from I^0 again, so planes one pass behind would feed
   // every redo a lagged light and the redos never settle (obs star_smoke sp: 20 redos),
   // at most np + the cold start's DAG length (the mesh's tile counts). A warning if the
-  // cap is reached. A time step's ordinary build keeps one pass (the planes lag by dt)
+  // cap is reached. Builds without memory (q = 0: the static start, clean_init's steady
+  // passes) converge too, at least two passes: their lagged entries read the neighbours'
+  // cell means of this build (vgd_i, valid only after a pass of the build: the mem_arena
+  // puts the solve's scratch over it between builds), not S, which in the thin top is far
+  // below the light and made the steady passes a slow lambda iteration (line-3l
+  // 8a885990d). A time step's ordinary build keeps one pass (the planes lag by dt; its
+  // lagged entries take X^n)
+  const bool q0 = ScTd().q == 0.0;
   const bool cvgw = fvc_wave && fvc_per && cyc == fvc_cyc0;
-  const bool cvgf = !fvc_wave && cln_redo_n >= 0 && !cln_insteady && ScTd().q >= 0.0;
+  const bool cvgf = !fvc_wave && (cln_redo_n >= 0 || q0) && ScTd().q >= 0.0;
   const bool cvg = cvgw || cvgf;
   const int ncap = cvgw ? fvc_ng[0] + fvc_ng[1] + fvc_ng[2]
                         : np + fvc_np*(fvc_ng[0] + fvc_ng[1] + fvc_ng[2]);
@@ -464,8 +472,11 @@ void RadiationVet::ScFvcPass() {
   if (cvg && !fvc_chg.is_allocated()) {RV_REALLOC(fvc_chg, 1);}
   int p = 0;
   Real crel = 0.0;
+  fvc_pib = 0;
   for (;;) {
-    fvc_trk = cvg && p >= np - 1;   // (np's passes as before; then until solved)
+    // (q = 0 over solved planes: the first pass only makes this build's vgd_i)
+    fvc_nwp = q0 && cvgf && p == 0 && fvc_psol;
+    fvc_trk = cvg && p >= np - 1 && !fvc_nwp;   // (np's passes as before; then until solved)
     if (fvc_trk) {Kokkos::deep_copy(fvc_chg, 0.0);}
     if (fvc_geo == 0) {
       ScFvcOne();
@@ -473,6 +484,8 @@ void RadiationVet::ScFvcPass() {
       ScFvcOneSp();
     }
     ++p;
+    fvc_pib = p;
+    if (fvc_nwp) {fvc_nwp = false; continue;}
     if (!fvc_trk) {
       if (p >= np) {break;}
       continue;
@@ -491,10 +504,13 @@ void RadiationVet::ScFvcPass() {
     if (fvc_dbg & 256) {
       std::printf("FVCCVG sweep %d max plane %.6e change %.6e\n", p - 1, c1, c0);
     }
-    // (w: the first sweep's change is from the seed, not a test)
-    if ((!(crel > ptol) && !(cvgw && p < 2)) || p >= ncap) {break;}
+    // (w: the first sweep's change is from the seed, not a test; q = 0: the lagged
+    // entries read this build's vgd_i from the second pass on)
+    if ((!(crel > ptol) && !((cvgw || q0) && p < 2)) || p >= ncap) {break;}
   }
   fvc_trk = false;
+  fvc_pib = 0;   // (between builds vgd_i is the solve's scratch)
+  if (cvg && !(crel > ptol)) {fvc_psol = true;}
   if (cvg && (cln_verbose > 0 || crel > ptol) && global_variable::my_rank == 0) {
     std::printf("%s<rad_vet> ray_fvc converging build: %d passes, planes' last change "
                 "%.3e (cap %d)\n", (crel > ptol) ? "CLEAN WARNING " : "", p, crel, ncap);

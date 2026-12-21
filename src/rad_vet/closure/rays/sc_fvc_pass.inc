@@ -70,6 +70,15 @@
   // a build of I^n's own moments (q < 0: every piece returns X^n): exact in one pass from
   // the upwind cells' X^n, and it leaves the planes (the walk's lagged solve) untouched
   const bool memo = tdk_.q < 0.0;
+  // the walk's cell means vgd_i are valid only after a pass of this build (fvc_pib > 0):
+  // between builds the mem_arena puts the solve's scratch over the intensities. Without
+  // memory (q = 0) the lagged entries read them from a build's second pass on (line-3l
+  // 8a885990d); a remote neighbour's from its record's rays (kind 1, sent per launch, so
+  // the same launches' values as an owner's read)
+  const bool vil = fvc_pib > 0 && tdk_.q == 0.0 && !xns0;
+  // (a q = 0 build's first pass over solved planes only makes vgd_i: its lagged entries
+  // are S, so its exits would undo the solved planes; ScFvcPass, fvc_nwp)
+  const bool nwp = fvc_nwp;
   // the stored X^n of cell (block mm, shell i, band-free j, k) for direction d, -1 where
   // none: I^n lives only on the shells from the ray cut's base up (HrTdBase); below it,
   // and on blocks without a slot, the point takes S (as ScTdK::Step's unswept points)
@@ -475,6 +484,11 @@
             Real g = -1.0;
             if (tdk_.q != 0.0 && !xns0) {
               g = rem ? hat(mm - nmb, 1, hc, e) : tdg(mm, i, jj - wb, kk - wb, e);
+            } else if (vil) {
+              // (no memory, q = 0: the static and steady builds: the neighbour's latest
+              // cell mean of the walk, as X^n is in a time step, not its S: in the thin
+              // top S << I, and S(T(E)) made the steady passes a slow lambda iteration)
+              g = rem ? hat(mm - nmb, 3, hc, e) : Real(vi_(mm,e,kk,jj,i));
             }
             return (g >= 0.0) ? g
                  : exp(rem ? hat(mm - nmb, 0, hc, 0) : cs_(mm,1,kk,jj,i))*snb;
@@ -762,7 +776,7 @@
         const Real nr[3] = {dir_(d,0), act2 ? dir_(d,1) : 0.0, act3 ? dir_(d,2) : 0.0};
         Real nc[3];
         FvcCleanDir(nr, nc);
-        if (memo || !act[a] || (!G::kAll && nc[a] == 0.0)) {return 0.0;}
+        if (memo || nwp || !act[a] || (!G::kAll && nc[a] == 0.0)) {return 0.0;}
         const int tb = (a == 0) ? tt[1] : tt[0];
         const int tc = (a == 2) ? tt[1] : tt[2];
         if (col/tb >= tc) {return 0.0;}

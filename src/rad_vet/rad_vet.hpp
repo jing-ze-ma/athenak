@@ -1236,6 +1236,8 @@ class RadiationVet {
   bool vgd_fvc = false, fvc_on = false, fvc_cold = true;
   int fvc_t[3] = {1, 1, 1}, fvc_nt[3] = {1, 1, 1}, fvc_ntile = 1, fvc_tf = 1;
   int fvc_par = 0, fvc_maxo = 0, fvc_nlev = 0;
+  bool fvc_nwp = false, fvc_psol = false;   // pass writes no planes; planes solved once
+  int fvc_pib = 0;   // passes made in this build (vgd_i valid after one: mem_arena)
   int fvc_dbg = 0, fvc_np = 1;   // ray_fvc_dbg (1 no face slopes, 2 constant S), ray_fvc_npass
   Real fvc_alpha = -1.0e300;
   // ray_fvc_wave (default 1): the wave sweep runs each octant of every tile in the global

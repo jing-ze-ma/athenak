@@ -187,9 +187,9 @@ void RadiationVet::FvcHaloLists() {
                 ((wcol > 1) ? fvc_tclg[static_cast<size_t>(gid)*fvc_ntile + T] : 0);
             auto &v = out[static_cast<size_t>(lam)*fvc_nhr + r];
             const bool lv = (fe & 1) ? (sg[a] > 0) : (sg[a] < 0);   // (leaves via fe)
-            // (kind 1, the face cells' rays, is not sent: the pass reads no neighbour
-            // tile's rays since the one-sided tile-edge slopes)
-            for (int kind = (lv ? 0 : 2); kind < 1; ++kind) {
+            // (kind 1, the face cells' rays: read by a q = 0 build's lagged entries from
+            // its second pass on, line-3l 8a885990d)
+            for (int kind = (lv ? 0 : 1); kind < 2; ++kind) {
               for (int cc = 0; cc < tt[c]; ++cc) {
                 for (int cb = 0; cb < tt[b]; ++cb) {
                   int x[3];
