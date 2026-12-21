@@ -466,7 +466,26 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
         return ScPos(ac + tc*ivu);
       }
       const Real xu1 = exp(-chu*sf), xo1 = exp(-ch0*dso);
-      const Real fr1 = ivu*xu1 + su*(1.0 - xu1);
+      Real fr1 = ivu*xu1 + su*(1.0 - xu1);
+      // (at a material edge v is the corner rule's blend (share fe, ScSegLine): each
+      // stencil cell's own light through its own chi and S.  Its reference is that same
+      // blend at constant S, so v - ir1 keeps only the segment's higher-order part; the
+      // log-mean reference alone left the corners' light in v and the walk added the
+      // edge's light again: wall_sp rays' J 1.24 of exact, cart shade J 2.2x.  Off an
+      // edge, fe = 0: unchanged)
+      const Real fe = (vim == 3) ? ScEdgeShare(acc, fC, iu) : ((vim == 2) ? 1.0 : 0.0);
+      if (fe > 0.0) {
+        Real ws = 0.0, fs = 0.0;
+        for (int e = 0; e < nq; ++e) {
+          const Real we = acc.W(e);
+          if (!(we > 0.0) || (ok != nullptr && !ok[e])) {continue;}
+          const int kk = acc.K(e), jj = acc.J(e);
+          const Real xq = exp(-exp(fC(0,kk,jj,iu))*sf);
+          ws += we;
+          fs += we*(fI(kk, jj)*xq + exp(fC(1,kk,jj,iu))*(1.0 - xq));
+        }
+        if (ws > 0.0) {fr1 = (1.0 - fe)*fr1 + fe*fs/ws;}
+      }
       const Real ir1 = fr1*xo1 + s0*(1.0 - xo1);
       if (nf) {*ifc = ScPos(*ifc + (af + tf*ivu) - fr1);}
       return ScPos(v + (ac + tc*ivu) - ir1);
