@@ -863,6 +863,18 @@ void RadiationVet::ScInit() {
     // (several levels: sp)
     vgd_ring = vgd_ring_par && hxok && anyside && (vgd_nb1 == 1 || !vgd_csg);
   }
+  // ray_fvc (cart, sp, cs alike): the walk replaces the sweep (ScSweep) and reads a
+  // lateral neighbour at its owner's interior (on-rank: the pass's nbc) or from its own
+  // halo records (remote); RayFaceSums's ghost layers come from interiors too (gl). No
+  // reader of vgd_i's lateral band is left, so the band holds no cells: interior slabs
+  // only (t9l62 NR=4: 63.65 -> 17.1 GB on rank 0; the band was 3.7x the interior on
+  // 128 x 128 blocks with a 60-cell band). vgd_w stays the index offset; the TD restore's
+  // exchanges (HrTdLoad) then have depth 0; any read left counts out-of-slab (ledger)
+  if (vgd_fvc) {
+    std::fill(vgd_wsh.begin(), vgd_wsh.end(), 0);
+    std::fill(vgd_wsi.begin(), vgd_wsi.end(), 0);
+    std::fill(vgd_wso.begin(), vgd_wso.end(), 0);
+  }
   ScRagAlloc(vgd_i);   // after the halo init: band sides follow vgd_hloc
   vgd_alpha = -1.0;
   // table prefetch (own device instance for the upload)
