@@ -381,6 +381,7 @@ void RadiationVet::ScFvcOne() {
   ScTdK tdk_ = ScTd();
   if (fvc_dbg & 32) {tdk_.q = 0.0;}   // (diagnostic: no memory)
   const bool xns0 = (fvc_dbg & 64) != 0;   // (diagnostic: memory X^n = S)
+  const bool dbgp = (fvc_dbg & 128) != 0;   // (diagnostic: print runaway pieces)
   // inner x1 face: emission (VetBcEmit) or the diffusion intensity; outer: the bath
   const bool emi = VetBcEmit();
   const Real iemit = VetBathLo();
@@ -634,6 +635,11 @@ void RadiationVet::ScFvcOne() {
                 io = xn; ibr = xn; sbr = sout;
               } else {
                 FvcPieceLin(iin, chi, sout, sl, q, xn, lp, io, ibr, sbr);
+                if (dbgp && !(fabs(io) < 1.0e3)) {
+                  printf("FVCPIECE i %d j %d k %d d %d g %d f %d iin %.6e chi %.6e sout %.6e "
+                         "sl %.6e q %.3e xn %.6e l %.6e io %.6e ibar %.6e s0 %.6e\n", i, jb, kb,
+                         d, g, f, iin, chi, sout, sl, q, xn, lp, io, ibr, s0);
+                }
               }
               ofs[f] += ap*io;
               oa[f] += ap;
