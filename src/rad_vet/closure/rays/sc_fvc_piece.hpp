@@ -204,16 +204,22 @@ R FvcInnerEmit(const R ibath, const R beam = 0.0) {
 }
 
 //! \brief inner x1 face, diffusion (no emit rule): the diffusion intensity of the first
-//! cell's column at the face, S_f + mu (-dS/dtau_r), S_f linear in r through the first two
-//! shells' S (sa at ra, sb at rb; face rf), dtau_r = chi_a dr; |mu dS/dtau| capped at S_f
-//! (a thin inner gas at the void floor), >= 0.  mu: the face cosine of d (> 0, outward)
+//! cell's column at the face, S_f + mu (-dS/dtau_r), with the first cell's S as the pass
+//! takes it (sc_fvc_pass.inc, line-3u): linear in optical depth from its outer face's S
+//! (one S per face, (tb sa + ta sb)/(ta + tb)) through its centre's sa, so S_f = 2 sa -
+//! S_out and dS/dtau = (S_out - S_f)/ta.  sa, sb: the first two shells' comoving S;
+//! ta, tb: their comoving x1 optical depths chi dr; gs, ig: the first cell's Gamma^-4
+//! and 1/Gamma for d (the lab S = S gs, lab dtau = dtau_com Gamma: the lane's own); |mu
+//! dS/dtau| capped at S_f (a thin inner gas at the void floor), >= 0.  mu: the face
+//! cosine of d (> 0, outward)
 template <typename R>
 KOKKOS_INLINE_FUNCTION
-R FvcInnerDiffusion(const R sa, const R sb, const R chia, const R ra, const R rb,
-                    const R rf, const R mu) {
-  const R cf = (ra - rf)/(rb - ra);
-  const R sf = (1.0 + cf)*sa - cf*sb;
-  const R g0 = -(sb - sa)/(rb - ra)/chia;
+R FvcInnerDiffusion(const R sa, const R sb, const R ta, const R tb, const R gs,
+                    const R ig, const R mu) {
+  const R dn = ta + tb;
+  const R so = (dn > 0.0) ? (tb*sa + ta*sb)/dn : 0.5*(sa + sb);
+  const R sf = (2.0*sa - so)*gs;
+  const R g0 = (ta > 0.0) ? -2.0*(so - sa)/ta*gs*ig : 0.0;
   const R cap = fabs(sf);
   const R v = sf + fmin(fmax(g0*mu, -cap), cap);
   return (v > 0.0) ? v : 0.0;

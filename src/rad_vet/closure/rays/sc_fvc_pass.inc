@@ -61,9 +61,8 @@
   auto bv_ = vray_bf;
   const bool dop_ = cln_feedback && vray_bf.extent_int(0) > 0;
   const int bko = ks - wb, bjo = js - wb;
-  // (x1 faces / centres: the slab's own, sp the Coordinates')
+  // (x1 faces: the slab's own, sp the Coordinates')
   auto x1f_ = (fvc_geo == 0) ? vgd_sx1f : pmy_pack->pcoord->xx1f;
-  auto x1v_ = (fvc_geo == 0) ? vgd_sx1v : pmy_pack->pcoord->x1v;
   ScTdK tdk_ = ScTd();
   if (fvc_dbg & 32) {tdk_.q = 0.0;}   // (diagnostic: no memory)
   const bool xns0 = (fvc_dbg & 64) != 0;   // (diagnostic: memory X^n = S)
@@ -134,11 +133,14 @@
     const int as = hr_(r,2)/2;
     return (as == 0) ? jj + nx2*kk : ((as == 1) ? ii + nx1*kk : ii + nx1*jj);
   };
-  // (its parts: 0 S, 1 X^n, 2 the memo fallback, 3 the rays, 4 the planes)
+  // (its parts: 0 log S, 5 chi L (the S face weight: chi times the width along the
+  // record's axis, x1; lateral chi), the per-cell head (kFvcHh); 1 X^n, 2 the memo
+  // fallback, 3 the rays, 4 the planes, per direction)
   auto hat = [=] KOKKOS_FUNCTION (const int r, const int part, const int64_t c,
                                   const int d) -> Real {
     const int64_t N = hr_(r,3), B = hr_(r,4);
-    return (part == 0) ? hrb_(B + c) : hrb_(B + N + (part - 1)*N*n + c*n + d);
+    return (part == 0) ? hrb_(B + c) : ((part == 5) ? hrb_(B + N + c)
+         : hrb_(B + kFvcHh*N + (part - 1)*N*n + c*n + d));
   };
   if (fvc_hon) {
     // the pass start: my records' face cells as I hold them now (the previous pass's
@@ -160,12 +162,13 @@
       const int i = is + x[0], jb = wb + x[1], kb = wb + x[2];
       const Real ls = cs_(m,1,kb,jb,i);
       hsb_(B + c) = ls;
+      hsb_(B + Ns + c) = exp(cs_(m,0,kb,jb,i))*((a == 0) ? x1f_(m,i+1) - x1f_(m,i) : 1.0);
       const bool tdq = tdk_.q != 0.0;   // (X^n: tdg's, in a time-dependent build)
       const int T = x[0]/t1 + nt1*(x[1]/t2 + nt2*(x[2]/t3));
       const int it = x[0] % t1, jt = x[1] % t2, kt = x[2] % t3;
       const int col = (a == 0) ? (jt + t2*kt) : ((a == 1) ? (it + t1*kt) : (it + t1*jt));
       for (int d = 0; d < n; ++d) {
-        const int64_t q = B + Ns + static_cast<int64_t>(c)*n + d;
+        const int64_t q = B + kFvcHh*Ns + static_cast<int64_t>(c)*n + d;
         hsb_(q) = tdq ? tdg(m, i, x[1], x[2], d) : -1.0;
         Real ncr[3];
         geo.CartAt(m, kb, jb, dir_(d,0), dir_(d,1), dir_(d,2), ncr);
@@ -362,13 +365,13 @@
               geo.CartAt(m, k, j, nr[0], dir_(d,1), dir_(d,2), ncr);
               const Real ga = ScGam(bv_, dop_, m, k + bko, j + bjo, is, ncr[0], ncr[1],
                                     ncr[2]);
-              const Real gb = ScGam(bv_, dop_, m, k + bko, j + bjo, is + 1, ncr[0], ncr[1],
-                                    ncr[2]);
-              const Real sa = exp(cs_(m,1,k,j,is))/SQR(SQR(ga));
-              const Real sbb = exp(cs_(m,1,k,j,is+1))/SQR(SQR(gb));
-              const Real cha = exp(cs_(m,0,k,j,is))*ga;
-              v = FvcInnerDiffusion(sa, sbb, cha, x1v_(m,is), x1v_(m,is+1),
-                                    x1f_(m,is), dir_(d,0));
+              // (the first cell's own face S and slope, as its pieces take them: the
+              // comoving S and chi dr of the first two shells, its Gamma)
+              const Real iga = 1.0/ga;
+              v = FvcInnerDiffusion(exp(cs_(m,1,k,j,is)), exp(cs_(m,1,k,j,is+1)),
+                                    exp(cs_(m,0,k,j,is))*(x1f_(m,is+1) - x1f_(m,is)),
+                                    exp(cs_(m,0,k,j,is+1))*(x1f_(m,is+2) - x1f_(m,is+1)),
+                                    SQR(SQR(iga)), iga, dir_(d,0));
             }
           } else {
             v = FvcTopInflow(tbh, itop);
@@ -414,45 +417,101 @@
             if (kk < wb) {mm = nb_(m,4); kk += nx3;}
             if (kk >= wb + nx3) {mm = nb_(m,5); kk -= nx3;}
           };
-          Real dsl[3] = {0.0, 0.0, 0.0};   // comoving S per cell, minmod
+          // the cell's S: linear in optical depth between ONE S per face (line-3u, audit
+          // l3s item 1), S_f = (t_nb S_c + t_c S_nb)/(t_c + t_nb), t = chi L the cells'
+          // optical depths across the face (L: x1 the width, lateral 1: there the two
+          // widths are equal (cart, sp) or nearly (cs), so both sides form the same
+          // number), shared by both cells: no face jump of S, which became a spurious
+          // flux growing with tau_cell (1-D: 1.39 at tau_cell 4, 13x at 80); exact for S
+          // linear in tau whatever the chi contrast or the grid stretch. Per axis the
+          // cell's S runs between its two face values: slope dsl = S_hi - S_lo, mean
+          // (S_lo + S_hi)/2; the cell's mean smc = S_c + sum_a (mean_a - S_c) (exact for
+          // a field varying along one axis; the E rows take smc - S_c through fvc_dsb),
+          // unless MC limits the axis (a jump of S: there S_c and the limited slope).
+          // A physical face (no neighbour): S linear in tau through S_c, the other face's
+          // value extrapolated (mean S_c), as FvcInnerDiffusion's face. Comoving S and
+          // chi, per cell (each lane its Gamma^-4, as before). The neighbours: the
+          // owner's interior, or a remote neighbour's record (S, chi L): one decision
+          // per read, the same numbers on every layout and rank count
+          Real dsl[3] = {0.0, 0.0, 0.0};   // comoving S_hi - S_lo per axis
+          Real smc = s0cc;                 // comoving mean S of the cell
           {
             const Real s0c = s0cc;
-            Real sm[3], sp[3];
-            bool hm[3], hp[3];
-            for (int a = 0; a < 3; ++a) {hm[a] = hx[a][0]; hp[a] = hx[a][1];}
             // (x1: across a block face the owner's interior, the decision hx's: the slab's
             // x1 ghosts of S are not filled; was block-local, so layouts differed)
-            auto x1s = [&](const int s) -> Real {
+            auto x1n = [&](const int s, Real &sv, Real &tv) {
               int mm = m, ii = i + s;
               if (ii < is) {mm = nb_(m,0); ii += nx1;}
               if (ii >= is + nx1) {mm = nb_(m,1); ii -= nx1;}
-              return exp((mm >= nmb) ? hat(mm - nmb, 0, hcl(mm - nmb, ii - is, jb - wb,
-                                                             kb - wb), 0)
-                                     : cs_(mm,1,kb,jb,ii));
+              if (mm >= nmb) {
+                const int64_t hc = hcl(mm - nmb, ii - is, jb - wb, kb - wb);
+                sv = exp(hat(mm - nmb, 0, hc, 0));
+                tv = hat(mm - nmb, 5, hc, 0);
+              } else {
+                sv = exp(cs_(mm,1,kb,jb,ii));
+                tv = exp(cs_(mm,0,kb,jb,ii))*(x1f_(mm,ii+1) - x1f_(mm,ii));
+              }
             };
-            sm[0] = hm[0] ? x1s(-1) : s0c;
-            sp[0] = hp[0] ? x1s(1) : s0c;
-            auto lsn = [&](const int dk, const int dj) -> Real {
+            auto lsn = [&](const int dk, const int dj, Real &sv, Real &tv) {
               int mm, jj, kk;
               nbc(dk, dj, mm, jj, kk);
-              return exp((mm >= nmb) ? hat(mm - nmb, 0, hcl(mm - nmb, i - is, jj - wb,
-                                                             kk - wb), 0)
-                                     : cs_(mm,1,kk,jj,i));
+              if (mm >= nmb) {
+                const int64_t hc = hcl(mm - nmb, i - is, jj - wb, kk - wb);
+                sv = exp(hat(mm - nmb, 0, hc, 0));
+                tv = hat(mm - nmb, 5, hc, 0);
+              } else {
+                sv = exp(cs_(mm,1,kk,jj,i));
+                tv = exp(cs_(mm,0,kk,jj,i));
+              }
             };
-            sm[1] = hm[1] ? lsn(0, -1) : s0c;
-            sp[1] = hp[1] ? lsn(0, 1) : s0c;
-            sm[2] = hm[2] ? lsn(-1, 0) : s0c;
-            sp[2] = hp[2] ? lsn(1, 0) : s0c;
-            Real tot = 0.0;
+            const Real tc[3] = {chcc*(x1f_(m,i+1) - x1f_(m,i)), chcc, chcc};
+            // (the face value from the cell and a neighbour; no optical depth on either
+            // side (chi = 0): the plain mean, S does not matter there)
+            auto fsv = [&](const int a, const Real sv, const Real tv) -> Real {
+              const Real dn = tc[a] + tv;
+              return (dn > 0.0) ? (tv*s0c + tc[a]*sv)/dn : 0.5*(s0c + sv);
+            };
+            Real dm = 0.0, tot = 0.0;
             for (int a = 0; a < 3; ++a) {
-              dsl[a] = (hm[a] && hp[a] && !cons) ? fvcd::FvcMinmod(sp[a] - s0c, s0c - sm[a]) : 0.0;
+              const bool hm = hx[a][0], hp = hx[a][1];
+              if (cons || !(hm || hp)) {continue;}
+              Real sv, tv, slo = s0c, shi = s0c;
+              if (hm) {
+                if (a == 0) {x1n(-1, sv, tv);
+                } else {lsn((a == 2) ? -1 : 0, (a == 1) ? -1 : 0, sv, tv);}
+                slo = fsv(a, sv, tv);
+              }
+              if (hp) {
+                if (a == 0) {x1n(1, sv, tv);
+                } else {lsn((a == 2) ? 1 : 0, (a == 1) ? 1 : 0, sv, tv);}
+                shi = fsv(a, sv, tv);
+              }
+              if (hm && hp) {
+                // (MC on the half-cell differences: the cell's own profile may not
+                // overshoot its face values; where it would (a T jump: a hot cell beside
+                // a cold or empty one, whose S the tau weights would pull into the hot
+                // cell) the limited slope about S_c, the cell's own mean)
+                const Real cen = shi - slo, up = 4.0*(shi - s0c), dn = 4.0*(s0c - slo);
+                const bool mo = (cen > 0.0 && up > 0.0 && dn > 0.0) ||
+                                (cen < 0.0 && up < 0.0 && dn < 0.0);
+                const bool unl = mo && fabs(cen) <= fabs(up) && fabs(cen) <= fabs(dn);
+                dsl[a] = !mo ? 0.0 : (unl ? cen : ((fabs(up) < fabs(dn)) ? up : dn));
+                if (unl) {dm += 0.5*(slo + shi) - s0c;}
+              } else {
+                dsl[a] = hm ? 2.0*(s0c - slo) : 2.0*(shi - s0c);
+              }
               tot += fabs(dsl[a]);
             }
-            // (positivity: S >= 0 over the whole cell, |x| <= half a cell per axis)
-            if (0.5*tot > s0c && tot > 0.0) {
-              const Real f = s0c/(0.5*tot);
+            // (positivity: S >= 0 over the whole cell, |x| <= half a cell per axis: the
+            // cell's deviations from S_c scaled by one factor where its lowest corner
+            // would be negative (the face values are >= 0; an S maximum's means can
+            // pull the corner down))
+            if (s0c + dm - 0.5*tot < 0.0) {
+              const Real f = s0c/(0.5*tot - dm);
+              dm *= f;
               for (int a = 0; a < 3; ++a) {dsl[a] *= f;}
             }
+            smc = s0c + dm;
           }
           typename G::Cell gc_;
           geo.CellInit(m, i, ib, jb, kb, gc_);
@@ -513,6 +572,7 @@
             const Real gs = SQR(SQR(ig));
             const Real chi = chcc*gc;
             const Real s0 = s0cc*gs;
+            const Real sm = smc*gs;   // (the S profile's cell mean: its anchor)
             Real gS[3];
             for (int a = 0; a < 3; ++a) {gS[a] = dsh[a]*gs;}
             const Real nr[3] = {nv[0], act2 ? nv[1] : 0.0, act3 ? nv[2] : 0.0};
@@ -667,7 +727,7 @@
               } else {
                 iin = ilg[g];
               }
-              const Real sout = s0 + gS[0]*xe[0] + gS[1]*xe[1] + gS[2]*xe[2];
+              const Real sout = sm + gS[0]*xe[0] + gS[1]*xe[1] + gS[2]*xe[2];
               Real ioa, iba, ioc, ibc, ios, ibs1, sbr;
               if (q < 0.0) {
                 ioa = xn; iba = xn; ioc = 0.0; ibc = 0.0; ios = 0.0; ibs1 = 0.0;

@@ -79,7 +79,7 @@ void RadiationVet::FvcHaloSetup() {
       if (g < 0 || pm->rank_eachmb[g] == me) {continue;}
       const int fs = fvc_nbf[m*6 + f];
       const int nr = nfa[fs/2], ns = nfa[f/2];
-      const int64_t rec = static_cast<int64_t>(6 + 4*n);
+      const int64_t rec = static_cast<int64_t>(kFvcHh + 5 + 4*n);
       if (bs + ns*rec > 2147483647LL || br + nr*rec > 2147483647LL) {
         HaloFatal("records too large for int offsets");
       }
@@ -277,14 +277,14 @@ void RadiationVet::FvcHaloMsg(const DvceArray1D<Real> &sb, const DvceArray1D<Rea
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FvcHaloStart
 //! \brief the pass start: each record's S, X^n, memo fallback, rays and planes (packed
-//! by the pass into fvc_hsb, its first N (1 + 4 n) values)
+//! by the pass into fvc_hsb, its first N (kFvcHh + 4 n) values)
 
 void RadiationVet::FvcHaloStart() {
   const int n = vgd_n;
   std::vector<int64_t> so(2*fvc_nhr), ro(2*fvc_nhr);
   for (int r = 0; r < fvc_nhr; ++r) {
-    so[2*r] = fvc_hrh[r*7 + 6]; so[2*r + 1] = static_cast<int64_t>(fvc_hrh[r*7 + 5])*(1 + 4*n);
-    ro[2*r] = fvc_hrh[r*7 + 4]; ro[2*r + 1] = static_cast<int64_t>(fvc_hrh[r*7 + 3])*(1 + 4*n);
+    so[2*r] = fvc_hrh[r*7 + 6]; so[2*r + 1] = static_cast<int64_t>(fvc_hrh[r*7 + 5])*(kFvcHh + 4*n);
+    ro[2*r] = fvc_hrh[r*7 + 4]; ro[2*r + 1] = static_cast<int64_t>(fvc_hrh[r*7 + 3])*(kFvcHh + 4*n);
   }
   FvcHaloMsg(fvc_hsb, fvc_hrb, so, ro);
 }
@@ -292,16 +292,16 @@ void RadiationVet::FvcHaloStart() {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FvcHaloSeam
 //! \brief cs after the pass: the seam books (5 per face cell, packed by ScFvcCsSeam after
-//! the first N (1 + 4 n) values of each record)
+//! the first N (kFvcHh + 4 n) values of each record)
 
 void RadiationVet::FvcHaloSeam() {
   const int n = vgd_n;
   std::vector<int64_t> so(2*fvc_nhr), ro(2*fvc_nhr);
   for (int r = 0; r < fvc_nhr; ++r) {
     const int ns = fvc_hrh[r*7 + 5], nr = fvc_hrh[r*7 + 3];
-    so[2*r] = fvc_hrh[r*7 + 6] + static_cast<int64_t>(ns)*(1 + 4*n);
+    so[2*r] = fvc_hrh[r*7 + 6] + static_cast<int64_t>(ns)*(kFvcHh + 4*n);
     so[2*r + 1] = 5*static_cast<int64_t>(ns);
-    ro[2*r] = fvc_hrh[r*7 + 4] + static_cast<int64_t>(nr)*(1 + 4*n);
+    ro[2*r] = fvc_hrh[r*7 + 4] + static_cast<int64_t>(nr)*(kFvcHh + 4*n);
     ro[2*r + 1] = 5*static_cast<int64_t>(nr);
   }
   FvcHaloMsg(fvc_hsb, fvc_hrb, so, ro);
@@ -381,8 +381,8 @@ void RadiationVet::FvcHaloLaunch(const int mode, const int lam) {
       const int kind = static_cast<int>((key/(static_cast<int64_t>(n)*nfm)) % 2);
       const int r = static_cast<int>(key/(static_cast<int64_t>(n)*nfm*2));
       const int64_t N = hr_(r,3), B = hr_(r,4);
-      // (kind 0: the planes part, N + 3 N n; 1: the rays part, N + 2 N n)
-      rb_(B + N + ((kind == 0) ? 3 : 2)*N*n + static_cast<int64_t>(cell)*n + d) =
+      // (kind 0: the planes part, kFvcHh N + 3 N n; 1: the rays part, kFvcHh N + 2 N n)
+      rb_(B + kFvcHh*N + ((kind == 0) ? 3 : 2)*N*n + static_cast<int64_t>(cell)*n + d) =
           lr_(e - r0);
     });
   }

@@ -637,7 +637,7 @@ void RadiationVet::ScFvcCsSeam() {
       int base, km, jm, ka, ja;
       slot(F, kb, jb, base, km, jm, ka, ja);
       const int64_t Ns = hr_(r,5);
-      const int64_t q = hr_(r,6) + Ns*(1 + 4*n) + (static_cast<int64_t>(ii) + nx1*t)*5;
+      const int64_t q = hr_(r,6) + Ns*(kFvcHh + 4*n) + (static_cast<int64_t>(ii) + nx1*t)*5;
       for (int c = 0; c < 4; ++c) {hsb_(q + c) = cl_(m,base+c,km,jm,i);}
       hsb_(q + 4) = (F < 4) ? a1_(m,ka,ja,i) : a2_(m,ka,ja,i);
     });
@@ -671,7 +671,7 @@ void RadiationVet::ScFvcCsSeam() {
       int64_t hq = 0;
       if (rem) {
         const int64_t N = hr_(mm - nmb,3);
-        hq = hr_(mm - nmb,4) + N*(1 + 4*n) + (static_cast<int64_t>(ii) + nx1*tn)*5;
+        hq = hr_(mm - nmb,4) + N*(kFvcHh + 4*n) + (static_cast<int64_t>(ii) + nx1*tn)*5;
       }
       const Real an = rem ? hrb_(hq + 4)
                           : ((fn < 4) ? a1_(mm,kan,jan,i) : a2_(mm,kan,jan,i));

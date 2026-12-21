@@ -1302,7 +1302,9 @@ class RadiationVet {
   // cells Ns, send base
   DvceArray2D<int> fvc_hr;
   std::vector<int> fvc_hrh;           // its host copy (r*7 + c)
-  DvceArray1D<Real> fvc_hsb, fvc_hrb; // per record N (6 + 4 n): send (mine) / received
+  // (a record's per-cell head: log S, chi L (the face S weight, sc_fvc_pass.inc))
+  static constexpr int kFvcHh = 2;
+  DvceArray1D<Real> fvc_hsb, fvc_hrb; // per record N (kFvcHh + 5 + 4 n): send / received
   std::vector<int> fvc_hrk, fvc_hps, fvc_hpr;   // ranks; send / receive order (tags)
   Kokkos::View<int64_t*, DevMemSpace> fvc_hks[2], fvc_hkr[2];   // per-launch keys
   std::vector<int64_t> fvc_hos[2], fvc_hor[2];   // (launch*nhr + r) offsets

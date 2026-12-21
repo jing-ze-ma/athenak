@@ -186,14 +186,21 @@ int main() {
   chk(radvet::FvcTopInflow(true, 3.0) == 3.0, "top bath", 3.0, 3.0);
   chk(radvet::FvcMirror(2.0, 0.5) == 1.0, "mirror", radvet::FvcMirror(2.0, 0.5), 1.0);
   chk(radvet::FvcVacuum<double>() == 0.0, "vacuum", 0.0, 0.0);
-  {   // diffusion: S linear in r, S = 1 + 2 (r - 1); chi 4: S_f at rf, + mu (-dS/dtau)
-    const double ra = 1.05, rb = 1.15, rf = 1.0, chi = 4.0, mu = 0.6;
-    const double sa = 1.0 + 2.0*(ra - 1.0), sb = 1.0 + 2.0*(rb - 1.0);
-    const double v = radvet::FvcInnerDiffusion(sa, sb, chi, ra, rb, rf, mu);
-    const double ex = 1.0 - mu*2.0/chi;
+  {   // diffusion: S linear in tau along r, chi 4 in [1, 1.1], 8 in [1.1, 1.3] (the face
+      // S in optical depth): S = 1 + 0.5 tau_r from the inner face, tau_r = chi (r - 1)
+    const double chia = 4.0, chib = 8.0, mu = 0.6;
+    const double ta = chia*0.1, tb = chib*0.2;
+    const double sa = 1.0 + 0.5*(0.5*ta), sb = 1.0 + 0.5*(ta + 0.5*tb);
+    const double v = radvet::FvcInnerDiffusion(sa, sb, ta, tb, 1.0, 1.0, mu);
+    const double ex = 1.0 - mu*0.5;
     chk(std::fabs(v - ex) < 1e-14, "inner diffusion", v, ex);
+    // the lab frame: S gs, dS/dtau gs/Gamma
+    const double g = 1.25, gs = 1.0/(g*g*g*g);
+    const double vg = radvet::FvcInnerDiffusion(sa, sb, ta, tb, gs, 1.0/g, mu);
+    const double exg = gs*(1.0 - mu*0.5/g);
+    chk(std::fabs(vg - exg) < 1e-14, "inner diffusion lab", vg, exg);
     // a thin gas: |mu dS/dtau| capped at S_f, >= 0
-    const double vt = radvet::FvcInnerDiffusion(sa, sb, 1e-10, ra, rb, rf, mu);
+    const double vt = radvet::FvcInnerDiffusion(1.0, 3.0, 1e-10, 1e-10, 1.0, 1.0, mu);
     chk(vt == 0.0, "inner diffusion cap", vt, 0.0);
   }
   {   // FvcPieceLinMem: = FvcPieceLin with xn, xsl to round-off of the gross terms over
