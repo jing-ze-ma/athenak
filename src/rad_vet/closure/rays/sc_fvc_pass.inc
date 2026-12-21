@@ -51,8 +51,9 @@
   auto bv_ = vray_bf;
   const bool dop_ = cln_feedback && vray_bf.extent_int(0) > 0;
   const int bko = ks - wb, bjo = js - wb;
-  auto x1f_ = vgd_sx1f;
-  auto x1v_ = vgd_sx1v;
+  // (x1 faces / centres: the slab's own, sp the Coordinates')
+  auto x1f_ = (fvc_geo == 0) ? vgd_sx1f : pmy_pack->pcoord->xx1f;
+  auto x1v_ = (fvc_geo == 0) ? vgd_sx1v : pmy_pack->pcoord->x1v;
   ScTdK tdk_ = ScTd();
   if (fvc_dbg & 32) {tdk_.q = 0.0;}   // (diagnostic: no memory)
   const bool xns0 = (fvc_dbg & 64) != 0;   // (diagnostic: memory X^n = S)

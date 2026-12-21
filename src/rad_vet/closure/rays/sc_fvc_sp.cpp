@@ -336,7 +336,7 @@ void RadiationVet::ScFvcSpSetup() {
 void RadiationVet::ScFvcOneSp() {
   using G = FvcGeoSp;
   G geo;
-  geo.x1f = vgd_sx1f;
+  geo.x1f = pmy_pack->pcoord->xx1f;
   geo.lg = vgd_lg;
   geo.mbsize = pmy_pack->pmb->mb_size;
   geo.gj = fvc_gj;
