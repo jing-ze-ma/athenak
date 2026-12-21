@@ -3605,7 +3605,8 @@ def t_conservation_lean(c):
     write-back residual, p_rad), and the L_z ledger (CLEAN LZLEDGER, the radiation's
     boundary torque rbt and the gas's hflx booked: END over the sum of its books, lz_end);
     gas + radiation energy and mass drifts of the history (dE, dM: open faces, so these
-    include the boundary fluxes, reported)"""
+    include the boundary fluxes, reported); fvc_E: the ray_fvc walk's energy books on a
+    Cartesian box (radiation waves, open x2 walls) at round-off"""
     out, w = {}, 0
     n = 8
     for tag, geo in (('', LEAN_SHELL), ('_full', LEAN_FULL)):
@@ -3628,6 +3629,23 @@ def t_conservation_lean(c):
         b = am_budget(z, 'sp')
         out['dE' + tag], out['dM' + tag] = b['dE'], b['dM']
         w += vett.warnings(lg)
+    # ray_fvc (the Cartesian exact-crossing walk, its booked face sums in the E rows, the
+    # E rows' memory E^n): radiation waves of 10 % along xyz in a 16^3
+    # box with open x2 walls (ray_foot's box), the HRFLUX books' energy per solve
+    # (d sum V (E + gas energy) + the outflow, over the sums of magnitudes): fvc_E
+    box = {'mesh/nghost': 3, 'mesh/nx1': 16, 'mesh/nx2': 16, 'mesh/nx3': 16,
+           'mesh/x3max': 1.0, 'mesh/layout_tile': 8, 'meshblock/nx1': 16,
+           'meshblock/nx2': 8, 'meshblock/nx3': 8, 'time/tlim': 1e30, 'time/nlim': n,
+           'problem/radwave_dir': 'xyz', 'problem/radwave_eig': 'false',
+           'problem/radwave_amp': 0.1, 'mesh/ix2_bc': 'outflow', 'mesh/ox2_bc': 'outflow',
+           'rad_vet/implicit_bc_x2min': 'marshak', 'rad_vet/implicit_bc_x2max': 'marshak',
+           'rad_vet/ray_fvc': 'true', 'rad_vet/verbose': 1}
+    f = c.run('wave_cart.athinput', 'fvc', box)
+    lg = open(os.path.join(f, 'run.log')).read()
+    e = re.findall(r'HRFLUX books .* res_E (\S+)', lg)
+    out['fvc_E'] = float(np.abs(np.array(e, dtype=float)).max()) if e else float('nan')
+    out['fvc_nbooks'] = len(e)
+    w += warn(f)
     out['warnings'] = w
     return out
 

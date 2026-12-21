@@ -1214,7 +1214,14 @@ class RadiationVet {
   int fvc_par = 0, fvc_maxo = 0, fvc_nlev = 0;
   int fvc_dbg = 0, fvc_np = 1;   // ray_fvc_dbg (1 no face slopes, 2 constant S), ray_fvc_npass
   Real fvc_alpha = -1.0e300;
-  DvceArray1D<Real> fvc_fr, fvc_rg;   // lagged tile exit planes (2 buffers); rings
+  // ray_fvc_wave (default 1): the wave sweep runs each octant of every tile in the global
+  // upwind order of its tile (launch per level: exact in one pass but for periodic wraps);
+  // 1 on the cold start and every build of its step, 2 every build, 0 off (lagged planes)
+  int fvc_wv = 1, fvc_cyc0 = -1, fvc_ng[3] = {1, 1, 1};
+  bool fvc_wave = false, fvc_per = false, fvc_trk = false;   // (periodic wraps; tracking)
+  DvceArray1D<Real> fvc_chg;          // (0): the pass's largest plane change (fvc_trk)
+  DvceArray2D<int> fvc_gt;            // (m, a): the block's first global tile
+  Kokkos::View<RayReal*, DevMemSpace> fvc_fr;   // tile exit planes (ring: team scratch)
   DvceArray4D<Real> fvc_pr;           // (m, i, d, pairs): FvcBoxPairs
   DvceArray3D<int> fvc_pn;            // (m, i, d): number of pairs
   DvceArray1D<int> fvc_od, fvc_oo;    // directions by octant, octant starts
@@ -2098,6 +2105,17 @@ class RadiationVet {
   bool HrTdRemapped() const {
     return vgd_tdx.is_allocated() && vgd_tdxa == vgd_alpha && vgd_tdxs == vgd_tda;
   }
+  // ray_fvc: the stored rays' memory X^n (vgd_tds, kept at the last accept, I^0 made) is
+  // on the set the E rows read (ScTd's a: its own set or the switch's remap)
+  bool FvcMemReady() const {
+    return vgd_fvc && vgd_tds.is_allocated() && !vgd_tdf &&
+           (vgd_alpha == vgd_tda || HrTdRemapped());
+  }
+  // the E rows' memory: true the rays' sum_d w_d X^n_d (+ fvc_xn), false E^n
+  static constexpr bool kFvcMemRays = false;
+  // OldVector's sum V (sum_d w_d X^n_d - E^n): cln_fvc_dm where the rows use it (the
+  // books' mem_E), cln_fvc_dg wherever the memory is ready (gap_E)
+  Real cln_fvc_dm = 0.0, cln_fvc_dg = 0.0;
   // the remap's table (d of set kb): three directions of set ka (cols 0-2) and their
   // weights (3-5); col 6: set ka's quadrature weight of direction d, col 7 set kb's.
   // vgd_rmgen: the general (spherical barycentric) form, whose E is then rescaled

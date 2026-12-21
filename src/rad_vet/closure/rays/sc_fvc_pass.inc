@@ -15,6 +15,8 @@
 //!    exact face projections, so a grazing direction can enter by both theta faces);
 //!  - Mu: a face's booking normal component (flux per unit coordinate area along +axis);
 //!    Mom: the direction's components in the face's frame (the momentum slots +1..3);
+//!    MuP: the momentum slots' normal component (per unit area, given Mom's mc): the
+//!    rows' convention (cart Mu; sp the face's unit normal, as HrPi);
 //!  - Pairs: the (entry, exit) sub-tubes (cart: the per-x1 table; sp: FvcCellPairs, once),
 //!    walked twice: e1 (if first) for the pairs' sbar mean, mid, e2 the pieces;
 //!  - Remap / Comp: the face-frame composite rows (sp lateral faces, sc_fvc_remap.hpp);
@@ -36,10 +38,12 @@
   const int t1 = fvc_t[0], t2 = fvc_t[1], t3 = fvc_t[2];
   const int nt1 = fvc_nt[0], nt2 = fvc_nt[1], nt3 = fvc_nt[2];
   const int ntile = fvc_ntile, tf = fvc_tf, maxo = fvc_maxo, nlev = fvc_nlev;
-  const int64_t npl = static_cast<int64_t>(nmb)*ntile*n*3*tf;
+  // the exit planes: per tile the three axes' planes at their own sizes (t2 t3, t1 t3,
+  // t1 t2 columns), stored as the rays are (RayReal)
+  const Kokkos::Array<int, 3> po_ = {0, t2*t3, t2*t3 + t1*t3};
+  const int ptot = t2*t3 + t1*t3 + t1*t2;
   const int pin = 0, pout = 0;   // (one plane buffer: the tiles run in two colours)
   auto fr_ = fvc_fr;
-  auto rg_ = fvc_rg;
   auto od_ = fvc_od;
   auto odi_ = fvc_odi;
   auto oo_ = fvc_oo;
@@ -76,6 +80,7 @@
     return (ms >= 0 && it >= 0 && it < tdn1) ? Real(tdk_.a(ms, it, j, k, d)) : -1.0;
   };
   const bool dbgp = (fvc_dbg & 128) != 0;   // (diagnostic: print runaway pieces)
+  const bool dbgx = (fvc_dbg & 512) != 0;   // (diagnostic: memory profile at inflow X^n)
   // inner x1 face: emission (VetBcEmit) or the diffusion intensity; outer: the bath
   const bool emi = VetBcEmit();
   const Real iemit = VetBathLo();
@@ -115,25 +120,47 @@
 #else
   const int vl = 1;
 #endif
-  auto pol = Kokkos::TeamPolicy<>(DevExeSpace(), nlg, Kokkos::AUTO, vl);
+  // the ring (3 positions per direction, axis, column): per-team level-1 scratch, so only
+  // the resident teams hold one (was a global array per tile, nmb*ntile rings)
+  using RgView = Kokkos::View<Real*, DevExeSpace::scratch_memory_space,
+                              Kokkos::MemoryTraits<Kokkos::Unmanaged>>;
+  const int nrg = 3*tf*3*maxo;
+  const size_t rgb = RgView::shmem_size(nrg);
+  auto pol = Kokkos::TeamPolicy<>(DevExeSpace(), nlg, Kokkos::AUTO, vl)
+                 .set_scratch_size(1, Kokkos::PerTeam(rgb));
   // the tile colours (fvc_tcl; cart / sp: two, the parity of the global tile index; cs:
   // more, its corner tiles touch in threes): a tile's face neighbours rest while it
   // runs, so it reads their exit planes and edge cells without a race (a colour reads
   // the lower colours' present pass, the higher ones' previous)
-  for (int clr = 0; clr < ncol; ++clr) {
+  // the wave sweep (fvc_wave): launch wl runs each tile's octants o whose global mirrored
+  // tile level sum_a (sg_a > 0 ? G_a : NG_a - 1 - G_a) is wl, so every upwind tile plane
+  // and edge cell of the octant is this pass's (exact in one pass but for periodic wraps,
+  // which read the last pass). Cart reads only the octant's own directions of its
+  // neighbours (no lagged cross-octant rows), whose levels differ by 1: one launch per
+  // level; sp / cs (cross-octant and seam rows) keep the colours inside each level.
+  const bool wave = fvc_wave;
+  const bool trk = fvc_trk;   // (track the planes' largest change in fvc_chg)
+  auto chg_ = fvc_chg;
+  const Kokkos::Array<int, 3> ng_ = {fvc_ng[0], fvc_ng[1], fvc_ng[2]};
+  auto gt_ = fvc_gt;
+  const int nwl = wave ? (ng_[0] + ng_[1] + ng_[2] - 2) : 1;
+  const int wcol = (!wave || G::kAll || G::kSeam) ? ncol : 1;
+  for (int wl = 0; wl < nwl; ++wl) {
+  for (int clr = 0; clr < wcol; ++clr) {
   Kokkos::parallel_for("vet_fvc_pass", pol,
   KOKKOS_LAMBDA(const Kokkos::TeamPolicy<>::member_type &tm) {
     const int lg = tm.league_rank();
     const int m = lg/ntile, T = lg % ntile;
     const int Tc[3] = {T % nt1, (T/nt1) % nt2, T/(nt1*nt2)};
-    if (tcl_(lg) != clr) {return;}
+    if (wcol > 1 && tcl_(lg) != clr) {return;}
+    RgView rg_(tm.team_scratch(1), nrg);
     const int ntc[3] = {nt1, nt2, nt3};
     auto ridx = [&](const int dl, const int a, const int col, const int pos) -> int64_t {
-      return (((static_cast<int64_t>(lg)*3 + a)*tf + col)*3 + (pos % 3))*maxo + dl;
+      return ((static_cast<int64_t>(a)*tf + col)*3 + (pos % 3))*maxo + dl;
     };
     auto fidx = [&](const int par, const int mm, const int TT, const int d, const int a,
                     const int col) -> int64_t {
-      return par*npl + (((static_cast<int64_t>(mm)*ntile + TT)*3 + a)*tf + col)*n + d;
+      return ((static_cast<int64_t>(mm)*ntile + TT)*ptot + po_[a] + col)*n + d + 0*par;
     };
     // column of axis a from tile-local (unmirrored) coordinates
     auto colof = [&](const int a, const int it, const int jt, const int kt) -> int {
@@ -143,6 +170,14 @@
       const int d0 = oo_(o), nd = oo_(o+1) - d0;
       if (nd == 0) {continue;}
       const int sg[3] = {(o & 1) ? -1 : 1, (o & 2) ? -1 : 1, (o & 4) ? -1 : 1};
+      if (wave) {
+        int L = 0;
+        for (int a = 0; a < 3; ++a) {
+          const int Ga = gt_(m,a) + Tc[a];
+          L += (sg[a] > 0) ? Ga : ng_[a] - 1 - Ga;
+        }
+        if (L != wl) {continue;}
+      }
       const bool act[3] = {true, act2, act3};
       // the in-order entry / exit face of each axis
       const int gin[3] = {(sg[0] > 0) ? 0 : 1, (sg[1] > 0) ? 2 : 3, (sg[2] > 0) ? 4 : 5};
@@ -200,10 +235,7 @@
           auto fre = [&](const int e) -> Real {return fr_(fidx(pin, mm, Tn, e, an, cn));};
           auto xne = [&](const int e) -> Real {   // (its X^n, else its S: lagged)
             Real g = -1.0;
-            if (tdk_.q != 0.0 && !xns0) {
-              const int ms = tdk_.s(mm);
-              g = (ms >= 0) ? tdk_.a(ms, i1 - tdk_.b, jj - wb, kk - wb, e) : -1.0;
-            }
+            if (tdk_.q != 0.0 && !xns0) {g = tdg(mm, i1, jj - wb, kk - wb, e);}
             return (g >= 0.0) ? g : exp(cs_(mm,1,kk,jj,i1))*gs1;
           };
           // (I^n's own moments: the neighbour's X^n through the seam row, planes untouched)
@@ -523,7 +555,12 @@
                                sbr);
               }
               // (phi_p: Ibar_p = iba + phi ibc + sl ibs1 = phi; 1 - ibc >= e^-T > 0)
-              const Real php = (iba + sl*ibs1)/(1.0 - ibc);
+              Real php = (iba + sl*ibs1)/(1.0 - ibc);
+              if (dbgx && q >= 0.0) {   // (diagnostic: phi_p with the inflow X^n)
+                Real t0, t1, t2, t3, t4, t5, t6;
+                FvcPieceLinMem(xn, chi, sout, sl, q, lp, t0, t1, t2, t3, t4, t5, t6);
+                php = (t1 + sl*t5)/(1.0 - t3);
+              }
               // (the memory's slope along the piece stays sl, not scaled by r: bounded
               // where the light is far below X^n, and its mean is 0)
               ofs[f] += ap*(ioa + sl*ios);
@@ -573,20 +610,22 @@
                 Real mc[3];
                 geo.Mom(gc_, 2*a, nv, mc);
                 const Real w = wd*geo.Mu(gc_, 2*a, nv)*fval(2*a);
+                const Real wp = wd*geo.MuP(gc_, 2*a, nv, mc)*fval(2*a);
                 ac.v[4*a] += w;
-                ac.v[4*a+1] += w*mc[0];
-                ac.v[4*a+2] += w*mc[1];
-                ac.v[4*a+3] += w*mc[2];
+                ac.v[4*a+1] += wp*mc[0];
+                ac.v[4*a+2] += wp*mc[1];
+                ac.v[4*a+3] += wp*mc[2];
               }
               if constexpr (std::remove_reference_t<decltype(ac)>::kN > 14) {
                 if (hie[a] && cls[2*a+1] != 0) {
                   Real mc[3];
                   geo.Mom(gc_, 2*a+1, nv, mc);
                   const Real wh = wd*geo.Mu(gc_, 2*a+1, nv)*fval(2*a+1);
+                  const Real whp = wd*geo.MuP(gc_, 2*a+1, nv, mc)*fval(2*a+1);
                   ac.v[14+4*a] += wh;
-                  ac.v[15+4*a] += wh*mc[0];
-                  ac.v[16+4*a] += wh*mc[1];
-                  ac.v[17+4*a] += wh*mc[2];
+                  ac.v[15+4*a] += whp*mc[0];
+                  ac.v[16+4*a] += whp*mc[1];
+                  ac.v[17+4*a] += whp*mc[2];
                 }
               }
             }
@@ -622,24 +661,45 @@
         });
         tm.team_barrier();
       }
-      // (3) the tile's exit planes (position t_a) for the next pass
-      Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, 3*tf), [&](const int qq) {
-       Kokkos::parallel_for(Kokkos::ThreadVectorRange(tm, nd), [&](const int dl) {
+      // (3) the tile's exit planes (position t_a) for the next pass; trk: the largest
+      // change of a plane value (ScFvcPass's convergence of the periodic wraps)
+      auto exw = [&](const int qq, const int dl) -> Real {
         const int a = qq/tf, col = qq % tf;
         const int d = od_(d0 + dl);
         const Real nr[3] = {dir_(d,0), act2 ? dir_(d,1) : 0.0, act3 ? dir_(d,2) : 0.0};
         Real nc[3];
         FvcCleanDir(nr, nc);
-        if (memo || !act[a] || (!G::kAll && nc[a] == 0.0)) {return;}
+        if (memo || !act[a] || (!G::kAll && nc[a] == 0.0)) {return 0.0;}
         const int tb = (a == 0) ? tt[1] : tt[0];
         const int tc = (a == 2) ? tt[1] : tt[2];
-        if (col/tb >= tc) {return;}
-        fr_(fidx(pout, m, T, d, a, col)) = rg_(ridx(dl, a, col, tt[a]));
-       });
-      });
+        if (col/tb >= tc) {return 0.0;}
+        const int64_t q = fidx(pout, m, T, d, a, col);
+        const Real vn = rg_(ridx(dl, a, col, tt[a]));
+        const Real dv = trk ? fabs(vn - static_cast<Real>(fr_(q))) : 0.0;
+        fr_(q) = vn;
+        return dv;
+      };
+      if (trk) {
+        Real tmx = 0.0;
+        Kokkos::parallel_reduce(Kokkos::TeamThreadRange(tm, 3*tf),
+        [&](const int qq, Real &lmx) {
+          Real vmx = 0.0;
+          Kokkos::parallel_reduce(Kokkos::ThreadVectorRange(tm, nd),
+          [&](const int dl, Real &v) {v = fmax(v, exw(qq, dl));}, Kokkos::Max<Real>(vmx));
+          lmx = fmax(lmx, vmx);
+        }, Kokkos::Max<Real>(tmx));
+        Kokkos::single(Kokkos::PerTeam(tm), [&]() {Kokkos::atomic_max(&chg_(0), tmx);});
+      } else {
+        Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, 3*tf), [&](const int qq) {
+          Kokkos::parallel_for(Kokkos::ThreadVectorRange(tm, nd), [&](const int dl) {
+            (void) exw(qq, dl);
+          });
+        });
+      }
       tm.team_barrier();
     }
   });
+  }
   }
   fvc_par = 0;
   (void) pin;

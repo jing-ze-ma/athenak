@@ -35,6 +35,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <cstdio>
 #include <string>
 #include <vector>
@@ -118,6 +119,11 @@ struct FvcGeoCart {
   }
   KOKKOS_INLINE_FUNCTION
   Real Mu(const Cell &, const int F, const Real nv[3]) const {return nv[F/2];}
+  // the momentum slots' normal component: the same (the face's unit normal)
+  KOKKOS_INLINE_FUNCTION
+  Real MuP(const Cell &, const int F, const Real nv[3], const Real *) const {
+    return nv[F/2];
+  }
   KOKKOS_INLINE_FUNCTION
   void Mom(const Cell &, const int, const Real nv[3], Real mc[3]) const {
     mc[0] = nv[0]; mc[1] = nv[1]; mc[2] = nv[2];
@@ -268,6 +274,7 @@ void RadiationVet::ScFvcSetup() {
             continue;
           }
           q[a] = (q[a] + nbx[a]) % nbx[a];
+          fvc_per = true;
         }
         const int g = gof[(q[2]*nbx[1] + q[1])*nbx[0] + q[0]];
         if (g < 0) {ScFatal("rad_vet/ray_fvc: incomplete MeshBlock grid");}
@@ -278,6 +285,18 @@ void RadiationVet::ScFvcSetup() {
       }
     }
     Kokkos::deep_copy(fvc_nb, nb_h);
+    // the global tile grid (the wave sweep's levels): each block's first global tile and
+    // the global tile counts
+    RV_REALLOC(fvc_gt, nmb, 3);
+    auto gt_h = Kokkos::create_mirror_view(fvc_gt);
+    for (int a = 0; a < 3; ++a) {fvc_ng[a] = nbx[a]*fvc_nt[a];}
+    for (int m = 0; m < nmb; ++m) {
+      LogicalLocation &l = pm->lloc_eachmb[g0 + m];
+      gt_h(m,0) = static_cast<int>(l.lx1)*fvc_nt[0];
+      gt_h(m,1) = static_cast<int>(l.lx2)*fvc_nt[1];
+      gt_h(m,2) = static_cast<int>(l.lx3)*fvc_nt[2];
+    }
+    Kokkos::deep_copy(fvc_gt, gt_h);
     // the tile colours: two, the parity of the global tile index
     RV_REALLOC(fvc_tcl, nmb*fvc_ntile);
     auto tcl_h = Kokkos::create_mirror_view(fvc_tcl);
@@ -292,8 +311,10 @@ void RadiationVet::ScFvcSetup() {
     fvc_ncol = 2;
   }
   // buffers
-  const int64_t npl = static_cast<int64_t>(nmb)*fvc_ntile*n*3*tf;
-  RV_REALLOC(fvc_fr, npl);   // (one buffer: the two colours)
+  // (one buffer: per tile the three axes' exit planes at their own sizes, RayReal)
+  const int64_t npl = static_cast<int64_t>(nmb)*fvc_ntile*n*
+      (fvc_t[1]*fvc_t[2] + fvc_t[0]*fvc_t[2] + fvc_t[0]*fvc_t[1]);
+  RV_REALLOC(fvc_fr, npl);
   RV_REALLOC(fvc_dsb, nmb, indcs.nx3, indcs.nx2, indcs.nx1);
   RV_REALLOC(fvc_xn, nmb, indcs.nx3, indcs.nx2, indcs.nx1);
   if (fvc_geo == 0) {
@@ -345,10 +366,7 @@ void RadiationVet::ScFvcTables() {
   Kokkos::deep_copy(fvc_od, od_h);
   Kokkos::deep_copy(fvc_oo, oo_h);
   Kokkos::deep_copy(fvc_odi, odi_h);
-  if (mx != fvc_maxo || !fvc_rg.is_allocated()) {
-    fvc_maxo = mx;
-    RV_REALLOC(fvc_rg, static_cast<int64_t>(nmb)*fvc_ntile*mx*3*fvc_tf*3);
-  }
+  fvc_maxo = mx;   // (the ring: per-team scratch in the pass)
   if (fvc_geo != 0) {return;}   // (sp: pairs on the fly)
   auto dir_ = vgd_dir;
   auto pr_ = fvc_pr;
@@ -391,18 +409,46 @@ void RadiationVet::ScFvcPass() {
     fvc_alpha = vgd_alpha;
   }
   int np = fvc_np;
+  const int cyc = pmy_pack->pmesh->ncycle;
+  fvc_wave = false;
   if (ScTd().q < 0.0) {   // (I^n's own moments: one pass, planes untouched, cold kept)
     np = 1;
   } else if (fvc_cold) {
-    // (the MESH's tile counts, not the block's: the same number of cold passes in every
-    // layout; on an acyclic order (cart) passes past the longest chain change no bit,
-    // with lagged cycles (sp, cs: against-order entries, seams) the count matters)
-    const auto &mi = pmy_pack->pmesh->mesh_indcs;
-    np = fvc_np*(mi.nx1/fvc_t[0] + mi.nx2/fvc_t[1] + mi.nx3/fvc_t[2]);
     ScFvcSeed();
     fvc_cold = false;
+    fvc_cyc0 = cyc;
+    if (fvc_wv > 0) {   // (the wave sweep: the tiles in global upwind order, one pass)
+      fvc_wave = true;
+    } else {
+      // (the MESH's tile counts, not the block's: the same number of cold passes in every
+      // layout; line-3h a50118667)
+      np = fvc_np*(fvc_ng[0] + fvc_ng[1] + fvc_ng[2]);
+    }
+  } else if (fvc_wv > 1 || (fvc_wv == 1 && cyc == fvc_cyc0)) {
+    fvc_wave = true;   // (every build of the cold start's step; ray_fvc_wave 2: all)
   }
-  for (int p = 0; p < np; ++p) {
+  if (fvc_wave) {np = 1;}
+  // converging builds: their planes are solved, passes until the largest plane change is
+  // at a stored ray's rounding, max(kRayRound, 64 eps), of the largest plane: (w) a wave
+  // sweep of the cold start's step on a mesh with periodic wraps (the one lagged read
+  // left), at most the global tile chain sum_a NG_a sweeps; (f) without the wave sweep,
+  // the first step's builds (its closure redos and a static start's build, line-3l
+  // 1ab875a29): each redo starts from I^0 again, so planes one pass behind would feed
+  // every redo a lagged light and the redos never settle (obs star_smoke sp: 20 redos),
+  // at most np + the cold start's DAG length (the mesh's tile counts). A warning if the
+  // cap is reached. A time step's ordinary build keeps one pass (the planes lag by dt)
+  const bool cvgw = fvc_wave && fvc_per && cyc == fvc_cyc0;
+  const bool cvgf = !fvc_wave && cln_redo_n >= 0 && !cln_insteady && ScTd().q >= 0.0;
+  const bool cvg = cvgw || cvgf;
+  const int ncap = cvgw ? fvc_ng[0] + fvc_ng[1] + fvc_ng[2]
+                        : np + fvc_np*(fvc_ng[0] + fvc_ng[1] + fvc_ng[2]);
+  const Real ptol = std::max(kRayRound, 64.0*std::numeric_limits<Real>::epsilon());
+  if (cvg && !fvc_chg.is_allocated()) {RV_REALLOC(fvc_chg, 1);}
+  int p = 0;
+  Real crel = 0.0;
+  for (;;) {
+    fvc_trk = cvg && p >= np - 1;   // (np's passes as before; then until solved)
+    if (fvc_trk) {Kokkos::deep_copy(fvc_chg, 0.0);}
     if (fvc_geo == 0) {
       ScFvcOne();
     } else if (fvc_geo == 1) {
@@ -410,6 +456,32 @@ void RadiationVet::ScFvcPass() {
     } else {
       ScFvcOneCs();
     }
+    ++p;
+    if (!fvc_trk) {
+      if (p >= np) {break;}
+      continue;
+    }
+    auto ch = Kokkos::create_mirror_view_and_copy(HostMemSpace(), fvc_chg);
+    auto fr_ = fvc_fr;
+    Real fm = 0.0;
+    Kokkos::parallel_reduce("vet_fvc_frmax", Kokkos::RangePolicy<DevExeSpace,
+        Kokkos::IndexType<int64_t>>(0, static_cast<int64_t>(fr_.extent(0))),
+    KOKKOS_LAMBDA(const int64_t q, Real &x) {
+      x = fmax(x, fabs(static_cast<Real>(fr_(q))));
+    }, Kokkos::Max<Real>(fm));
+    // (every rank the same decision: the passes exchange)
+    const Real c0 = GlobalReduce(ch(0), true), c1 = GlobalReduce(fm, true);
+    crel = (c1 > 0.0) ? c0/c1 : 0.0;
+    if (fvc_dbg & 256) {
+      std::printf("FVCCVG sweep %d max plane %.6e change %.6e\n", p - 1, c1, c0);
+    }
+    // (w: the first sweep's change is from the seed, not a test)
+    if ((!(crel > ptol) && !(cvgw && p < 2)) || p >= ncap) {break;}
+  }
+  fvc_trk = false;
+  if (cvg && (cln_verbose > 0 || crel > ptol) && global_variable::my_rank == 0) {
+    std::printf("%s<rad_vet> ray_fvc converging build: %d passes, planes' last change "
+                "%.3e (cap %d)\n", (crel > ptol) ? "CLEAN WARNING " : "", p, crel, ncap);
   }
   if (fvc_dbg & 16) {   // (diagnostic: sums of the pass's products on rank 0)
     auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -441,11 +513,11 @@ void RadiationVet::ScFvcSeed() {
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n, wb = vgd_w, is = indcs.is;
   const int t1 = fvc_t[0], t2 = fvc_t[1], t3 = fvc_t[2];
   const int nt1 = fvc_nt[0], nt2 = fvc_nt[1], ntile = fvc_ntile, tf = fvc_tf;
-  const int64_t npl = static_cast<int64_t>(nmb)*ntile*n*3*tf;
+  const int ptot = t2*t3 + t1*t3 + t1*t2;
+  const int po[3] = {0, t2*t3, t2*t3 + t1*t3};
   auto fr_ = fvc_fr;
   auto cs_ = vgd_cs;
   auto dir_ = vgd_dir;
-  const int par = fvc_par;
   const bool act2 = indcs.nx2 > 1, act3 = indcs.nx3 > 1;
   par_for("vet_fvc_seed", DevExeSpace(), 0, nmb - 1, 0, ntile - 1, 0, n - 1, 0, 3*tf - 1,
   KOKKOS_LAMBDA(const int m, const int T, const int d, const int ac) {
@@ -462,7 +534,7 @@ void RadiationVet::ScFvcSeed() {
     } else {it = cb; jt = cc; kt = (nc[2] < 0.0) ? 0 : t3 - 1;}
     if (it >= t1 || jt >= t2 || kt >= t3) {return;}
     const int i = is + T1*t1 + it, j = wb + T2*t2 + jt, k = wb + T3*t3 + kt;
-    fr_(par*npl + (((static_cast<int64_t>(m)*ntile + T)*3 + a)*tf + col)*n + d) =
+    fr_(((static_cast<int64_t>(m)*ntile + T)*ptot + po[a] + col)*n + d) =
         exp(cs_(m,1,k,j,i));
   });
 }

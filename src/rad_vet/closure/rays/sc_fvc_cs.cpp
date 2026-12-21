@@ -164,6 +164,14 @@ struct FvcGeoCs {
     if (((c.sm >> F) & 1) && !(pr > 0.0)) {return 0.0;}
     return ((F & 1) ? pr : -pr)*c.ia[F]*((F < 2) ? 1.0 : c.bq[F - 2]);
   }
+  // the momentum slots' normal component: Mu itself, i.e. (l.a_F)/A_F with the lateral
+  // half-range factor c (bq) and the seam's own-exits rule, as the momentum slots booked
+  // before the hook (line-3c: HrPi's cs rows divide the Cartesian momentum by the same
+  // area as the energy row); bitwise the pre-hook booking
+  KOKKOS_INLINE_FUNCTION
+  Real MuP(const Cell &c, const int F, const Real nv[3], const Real *) const {
+    return Mu(c, F, nv);
+  }
   // momentum: Cartesian components (line-3c: HrPi's rows are Cartesian)
   KOKKOS_INLINE_FUNCTION
   void Mom(const Cell &c, const int, const Real nv[3], Real mc[3]) const {
