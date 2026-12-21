@@ -639,7 +639,7 @@ void RadiationVet::WriteBack() {
       e = efl;
       Kokkos::atomic_add(&pc_(VET_POS_FLR), 1.0);
     }
-    if (tej && tjm != 1 && tjm != 3 && !prb) {
+    if (tej && (tjm == 0 || tjm == 2) && !prb) {
       const Real jr = x.cs(m,CLN_JR,k,j,i);
       if (jr > 0.0 && Kokkos::isfinite(jr) && Kokkos::isfinite(e)) {
         const Real dxm = x.geo ? tjx(m,i+1) - tjx(m,i) : 1.0/InvDx(x, 0, m);
@@ -691,8 +691,9 @@ void RadiationVet::WriteBack() {
   // by the receivers (layout-invariant; sum zero but for block faces' round-off); physical
   // faces carry none.  Mode 3 also draws a deficit, q (J - E) V, through the in-going
   // interior faces from the donors (shared by A g of each), each donor giving at most
-  // half its E V (its requests scaled down together); gathered by the receivers
-  if (tej && (tjm == 1 || tjm == 3)) {
+  // half its E V (its requests scaled down together); gathered by the receivers.  An open
+  // physical face (mode 4) carries its share of an excess out of the mesh (booked)
+  if (tej && (tjm == 1 || tjm == 3 || tjm == 4)) {   // (4: 3 + open faces)
     constexpr int TS = 5;   // (ex, wout, d, win, donor factor f)
     if (cln_fbs.extent_int(0) != nmb1 + 1 || cln_fbs.extent_int(4) != cln_s.extent_int(4) ||
         cln_fbs.extent_int(1) < TS) {
@@ -701,7 +702,7 @@ void RadiationVet::WriteBack() {
     }
     Kokkos::deep_copy(DevExeSpace(), cln_fbs, 0.0);
     auto ex = cln_fbs;
-    const bool dft = (tjm == 3);
+    const bool dft = (tjm == 3 || tjm == 4), opn = (tjm == 4);
     const Real dcap = 0.5;
     // (face n, side sd of cell (k,j,i): its area and the stream share out of the cell, in)
 #define TJ_AREA(n, kf, jf, iff) \
@@ -720,7 +721,15 @@ void RadiationVet::WriteBack() {
         const int dk = (n == 2), dj = (n == 1), di = (n == 0);
         for (int sd = 0; sd < 2; ++sd) {
           const int kf = k + sd*dk, jf = j + sd*dj, iff = i + sd*di;
-          if (IsBoundaryFace(x, n, m, kf, jf, iff)) continue;
+          if (IsBoundaryFace(x, n, m, kf, jf, iff)) {
+            // (an open physical face takes its out-going share out of the mesh: the
+            // cell's half range there, as FaceWeights' open end; booked as a loss)
+            if (opn && IsOpenFace(x, m, 2*n + sd)) {
+              const Real gb = sd ? x.cs(m,CLN_HP+n,k,j,i) : -x.cs(m,CLN_HM+n,k,j,i);
+              wo += TJ_AREA(n, kf, jf, iff)*fmax(gb, 0.0);
+            }
+            continue;
+          }
           const Real a = TJ_AREA(n, kf, jf, iff);
           wo += a*TJ_GOUT(n, sd, kf, jf, iff);
           wi += a*TJ_GIN(n, sd, kf, jf, iff);
