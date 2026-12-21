@@ -468,28 +468,23 @@
                                    geo.Seam(m, 2*b + 1 - sdl);
                   if (slo || shi) {continue;}
                 }
-                auto vstep = [&](const int sb) -> Real {   // I(cell + sb e_b) - I(cell)
-                  int mm = m, ii = i, jj = jb, kk = kb;
-                  if (b == 0) {ii += sb;} else if (b == 1) {jj += sb;} else {kk += sb;}
-                  if (ii < is) {mm = nb_(m,0); ii += nx1;}
-                  if (ii >= is + nx1) {mm = nb_(m,1); ii -= nx1;}
-                  if (jj < wb) {mm = nb_(m,2); jj += nx2;}
-                  if (jj >= wb + nx2) {mm = nb_(m,3); jj -= nx2;}
-                  if (kk < wb) {mm = nb_(m,4); kk += nx3;}
-                  if (kk >= wb + nx3) {mm = nb_(m,5); kk -= nx3;}
-                  return vi_(mm,d,kk,jj,ii) - vi_(m,d,kb,jb,i);
-                };
+                // (a tile edge: the neighbour tile's cells are not this pass's where
+                // it runs later, and between builds vgd_i holds the solve's scratch (the
+                // mem_arena): one-sided from the tile's own ring, the side away from the
+                // edge; a tile one cell wide along b: none. The same rule at every tile
+                // edge, so every layout (the tiles are the layout's) and a restart agree)
+                if (elo && ehi) {continue;}
                 int ul[3] = {ut[0], ut[1], ut[2]}, uu[3] = {ut[0], ut[1], ut[2]};
                 ul[b] -= sg[b];
                 uu[b] += sg[b];
-                const Real vl = elo ? raw + vstep(-sg[b])
-                    : rg_(ridx(dl, a, colof(a, ul[0], ul[1], ul[2]), p));
+                const Real vl = elo ? 0.0 : rg_(ridx(dl, a, colof(a, ul[0], ul[1], ul[2]), p));
                 const int cu = ehi ? 0 : colof(a, uu[0], uu[1], uu[2]);
-                const Real vu = ehi ? raw + vstep(sg[b])
+                const Real vu = ehi ? 0.0
                     : ((p == 0) ? rg_(ridx(dl, a, cu, 0))
                     : rg_(ridx(dl, a, cu, p - 1)) +
                       (ustale ? 0.0 : (raw - rg_(ridx(dl, a, coln[a], p - 1)))));
-                const Real dp = vu - raw, dm = raw - vl;
+                const Real dp0 = vu - raw, dm0 = raw - vl;
+                const Real dp = ehi ? dm0 : dp0, dm = elo ? dp0 : dm0;
                 slp[a][b] = lmc ? fvcd::FvcMinmod(fvcd::FvcMinmod(2.0*dp, 2.0*dm), 0.5*(dp + dm))
                                 : fvcd::FvcMinmod(dp, dm);
               }
