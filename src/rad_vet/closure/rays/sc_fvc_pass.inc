@@ -877,7 +877,10 @@
               Real ioa, iba, ioc, ibc, ios, ibs1, sbr;
               if (q < 0.0) {
                 ioa = xn; iba = xn; ioc = 0.0; ibc = 0.0; ios = 0.0; ibs1 = 0.0;
-                sbr = sout;
+                // (the pair's mean S, as FvcPieceLinMem's sbar: every build books the
+                // same quantity into fvc_dsb; the exit point's S made dsb ~ chi dx
+                // beta.grad S after a memo build, frozen into OldVector's fvc_er)
+                sbr = sout - 0.5*sl*chi*lp;
               } else {
                 FvcPieceLinMem(iin, chi, sout, sl, q, lp, ioa, iba, ioc, ibc, ios, ibs1,
                                sbr);

@@ -119,6 +119,9 @@ Real vet_cy_p[24][9] = {};
 struct VetCylP {Real v[24][9];};
 Real vet_cy_rhob = 1.0e-6, vet_cy_tb = 1.0e-3, vet_cy_gm1 = 2.0/3.0;
 bool vet_cy_add = false;   // cyl_add: where objects overlap their T - cyl_t_bg add up
+// cyl_vx (Cartesian mesh): a uniform gas velocity along x; cyl_s_grad g: the background's
+// T^4 (so S) linear in the Cartesian x, T_bg (1 + g x)^(1/4) (test fvc_memo_dsb)
+Real vet_cy_vx = 0.0, vet_cy_sg = 0.0;
 
 // radshock: the two Dirichlet end states (rho, v, E_gas, E_rad, F_rad)
 Real vet_rs_l[5] = {1.0, 0.0, 1.0, 0.0, 0.0};
@@ -332,6 +335,19 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
     vet_cy_tb = pin->GetOrAddReal("problem","cyl_t_bg",1.0e-3);
     if (pin->DoesParameterExist("problem","cyl_add")) {
       vet_cy_add = pin->GetBoolean("problem","cyl_add");
+    }
+    // (read only when named: test fvc_memo_dsb)
+    if (pin->DoesParameterExist("problem","cyl_vx")) {
+      vet_cy_vx = pin->GetReal("problem","cyl_vx");
+      if (vet_cy_vx != 0.0 && (pmy_mesh_->use_spherical_polar ||
+                               pmy_mesh_->use_cubed_sphere)) {
+        std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                  << std::endl << "problem/cyl_vx: Cartesian meshes only" << std::endl;
+        std::exit(EXIT_FAILURE);
+      }
+    }
+    if (pin->DoesParameterExist("problem","cyl_s_grad")) {
+      vet_cy_sg = pin->GetReal("problem","cyl_s_grad");
     }
     vet_cy_gm1 = pmbp->phydro->peos->eos_data.gamma - 1.0;
     user_srcs_func = RadVetCylGas;
@@ -1365,6 +1381,7 @@ void RadVetCylGas(Mesh *pm, const Real bdt) {
   }
   const Real rb = vet_cy_rhob, tb = vet_cy_tb, gm1 = vet_cy_gm1;
   const bool add = vet_cy_add;
+  const Real vx = vet_cy_vx, sgr = vet_cy_sg;
   par_for("vet_cyl_reset", DevExeSpace(), 0,nmb1,0,(n3-1),0,(n2-1),0,(n1-1),
   KOKKOS_LAMBDA(int m, int k, int j, int i) {
     Real xv, yv, zv;
@@ -1386,7 +1403,7 @@ void RadVetCylGas(Mesh *pm, const Real bdt) {
       zv = (nx3 > 1) ? CellCenterX(k-ks, nx3, size.d_view(m).x3min, size.d_view(m).x3max)
                      : 0.0;
     }
-    Real d = rb, t = tb;
+    Real d = rb, t = (sgr != 0.0) ? tb*pow(fmax(1.0 + sgr*xv, 0.0), 0.25) : tb;
     for (int c = 0; c < nc; ++c) {
       bool in;
       if (p.v[c][5] > 1.5) {
@@ -1405,10 +1422,10 @@ void RadVetCylGas(Mesh *pm, const Real bdt) {
       }
     }
     uh(m,IDN,k,j,i) = d;
-    uh(m,IM1,k,j,i) = 0.0;
+    uh(m,IM1,k,j,i) = d*vx;
     uh(m,IM2,k,j,i) = 0.0;
     uh(m,IM3,k,j,i) = 0.0;
-    uh(m,IEN,k,j,i) = d*t/gm1;
+    uh(m,IEN,k,j,i) = d*t/gm1 + 0.5*d*vx*vx;
   });
   return;
 }

@@ -5106,6 +5106,7 @@ TESTS = [  # name, function, in --quick
                                                only=('band_edge',)), True)] + [
     ('fvc_wire_' + g, functools.partial(geotests.fvc_wire, g=g), False)
     for g in ('cart', 'sp', 'cs')] + [
+    ('fvc_memo_dsb_cart', geotests.fvc_memo_dsb, False)] + [
     ('geo_noise_' + g, functools.partial(geotests.noise, g=g, n=n), False)
     for g, n in (('sp', 64), ('cs', 32))] + [
     ('geo_%s_%s' % (n, g), functools.partial(f, g=g), False) for n, f in (

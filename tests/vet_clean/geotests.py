@@ -1081,6 +1081,39 @@ def noise(c, g='sp', n=64, steps=48):
     return out
 
 
+DBG_RX = re.compile(r'^FVCDBG passes \d+ q (\S+) .* sum dsb (\S+) \|dsb\| (\S+) chi S (\S+)',
+                    re.M)
+
+
+def fvc_memo_dsb(c, g='cart', n=16):
+    """ray_fvc's emission sum fvc_dsb = sum_d w_d chi_d (sbar_d - S_c,d) after a memo
+    build (q < 0, the moments of I^n: a first step, a restart) against the other builds:
+    every build books the pairs' mean S (line-3v, audit item 2). Uniform gas moving at
+    beta = 1e-3 along x, T^4 (so S) linear in x, tau ~ 0.3 a cell: the pairs' chord
+    midpoints average to the cell centre, so a linear S gives dsb = 0 in every cell, at
+    any beta. ratio_*: sum |dsb| / (sum chi S beta dx g) over a kind of build (the exit
+    point's S, booked before, gives ~0.3); beta = 0 the same runs at rest."""
+    h = 0.5*(SHELL[g][1] - SHELL[g][0])
+    dx, gr, vx = 2.0*h/n, 1.0, 1.0   # (beta = vx/c = 1e-3)
+    out = {}
+    for tag, v in (('moving', vx), ('rest', 0.0)):
+        o = dict(geo_keys(g, n), **sphere_keys(0, CENTRE, 1.0e-9, 8.0, 1.0e-3))
+        o.update({'problem/cyl_n': 1, 'problem/cyl_rho_bg': 8.0/KAPPA,
+                  'problem/cyl_s_grad': gr, 'problem/cyl_vx': v,
+                  'rad_vet/gas_feedback': 'true', 'rad_vet/ray_fvc': 'true',
+                  'rad_vet/ray_fvc_dbg': 16, 'time/nlim': 2, 'time/tlim': 1.0,
+                  'time/dt_fixed': 6.25e-5})
+        d = c.run('geo_objects.athinput', 'dsb_' + tag, o)
+        with open(d + '/run.log', errors='replace') as fp:
+            rows = [tuple(float(x) for x in m) for m in DBG_RX.findall(fp.read())]
+        sc = max(v, vx)/CL*dx*gr
+        for kind, sel in (('memo', lambda q: q < 0.0), ('step', lambda q: q >= 0.0)):
+            r = [a/(s*sc) for q, _, a, s in rows if sel(q) and s > 0.0]
+            out['ratio_%s_%s' % (kind, tag)] = max(r) if r else -1.0
+        out['builds_memo_' + tag] = sum(1 for q, _, _, _ in rows if q < 0.0)
+    return out
+
+
 def ranks_own(c):
     """bits' run on a narrow wedge whose phi width (0.5 rad) is no multiple of the ray
     set's spacing, one MeshBlock across it, its own neighbour, and two along theta: 1
