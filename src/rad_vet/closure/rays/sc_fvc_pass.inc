@@ -68,7 +68,8 @@
   // a build of I^n's own moments (q < 0: every piece returns X^n): exact in one pass from
   // the upwind cells' X^n, and it leaves the planes (the walk's lagged solve) untouched
   const bool memo = tdk_.q < 0.0;
-  const bool dbgp = (fvc_dbg & 128) != 0;   // (diagnostic: print runaway pieces)
+  const bool dbgp = (fvc_dbg & 128) != 0;
+  const bool dbgx = (fvc_dbg & 512) != 0;   // (diagnostic: memory profile at inflow X^n)   // (diagnostic: print runaway pieces)
   // inner x1 face: emission (VetBcEmit) or the diffusion intensity; outer: the bath
   const bool emi = VetBcEmit();
   const Real iemit = VetBathLo();
@@ -125,6 +126,8 @@
   // neighbours (no lagged cross-octant rows), whose levels differ by 1: one launch per
   // level; sp / cs (cross-octant and seam rows) keep the colours inside each level.
   const bool wave = fvc_wave;
+  const bool trk = fvc_trk;   // (track the planes' largest change in fvc_chg)
+  auto chg_ = fvc_chg;
   const Kokkos::Array<int, 3> ng_ = {fvc_ng[0], fvc_ng[1], fvc_ng[2]};
   auto gt_ = fvc_gt;
   const int nwl = wave ? (ng_[0] + ng_[1] + ng_[2] - 2) : 1;
@@ -541,7 +544,12 @@
                                sbr);
               }
               // (phi_p: Ibar_p = iba + phi ibc + sl ibs1 = phi; 1 - ibc >= e^-T > 0)
-              const Real php = (iba + sl*ibs1)/(1.0 - ibc);
+              Real php = (iba + sl*ibs1)/(1.0 - ibc);
+              if (dbgx && q >= 0.0) {   // (diagnostic: phi_p with the inflow X^n)
+                Real t0, t1, t2, t3, t4, t5, t6;
+                FvcPieceLinMem(xn, chi, sout, sl, q, lp, t0, t1, t2, t3, t4, t5, t6);
+                php = (t1 + sl*t5)/(1.0 - t3);
+              }
               // (the memory's slope along the piece stays sl, not scaled by r: bounded
               // where the light is far below X^n, and its mean is 0)
               ofs[f] += ap*(ioa + sl*ios);
@@ -640,21 +648,41 @@
         });
         tm.team_barrier();
       }
-      // (3) the tile's exit planes (position t_a) for the next pass
-      Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, 3*tf), [&](const int qq) {
-       Kokkos::parallel_for(Kokkos::ThreadVectorRange(tm, nd), [&](const int dl) {
+      // (3) the tile's exit planes (position t_a) for the next pass; trk: the largest
+      // change of a plane value (ScFvcPass's convergence of the periodic wraps)
+      auto exw = [&](const int qq, const int dl) -> Real {
         const int a = qq/tf, col = qq % tf;
         const int d = od_(d0 + dl);
         const Real nr[3] = {dir_(d,0), act2 ? dir_(d,1) : 0.0, act3 ? dir_(d,2) : 0.0};
         Real nc[3];
         FvcCleanDir(nr, nc);
-        if (memo || !act[a] || (!G::kAll && nc[a] == 0.0)) {return;}
+        if (memo || !act[a] || (!G::kAll && nc[a] == 0.0)) {return 0.0;}
         const int tb = (a == 0) ? tt[1] : tt[0];
         const int tc = (a == 2) ? tt[1] : tt[2];
-        if (col/tb >= tc) {return;}
-        fr_(fidx(pout, m, T, d, a, col)) = rg_(ridx(dl, a, col, tt[a]));
-       });
-      });
+        if (col/tb >= tc) {return 0.0;}
+        const int64_t q = fidx(pout, m, T, d, a, col);
+        const Real vn = rg_(ridx(dl, a, col, tt[a]));
+        const Real dv = trk ? fabs(vn - static_cast<Real>(fr_(q))) : 0.0;
+        fr_(q) = vn;
+        return dv;
+      };
+      if (trk) {
+        Real tmx = 0.0;
+        Kokkos::parallel_reduce(Kokkos::TeamThreadRange(tm, 3*tf),
+        [&](const int qq, Real &lmx) {
+          Real vmx = 0.0;
+          Kokkos::parallel_reduce(Kokkos::ThreadVectorRange(tm, nd),
+          [&](const int dl, Real &v) {v = fmax(v, exw(qq, dl));}, Kokkos::Max<Real>(vmx));
+          lmx = fmax(lmx, vmx);
+        }, Kokkos::Max<Real>(tmx));
+        Kokkos::single(Kokkos::PerTeam(tm), [&]() {Kokkos::atomic_max(&chg_(0), tmx);});
+      } else {
+        Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, 3*tf), [&](const int qq) {
+          Kokkos::parallel_for(Kokkos::ThreadVectorRange(tm, nd), [&](const int dl) {
+            (void) exw(qq, dl);
+          });
+        });
+      }
       tm.team_barrier();
     }
   });

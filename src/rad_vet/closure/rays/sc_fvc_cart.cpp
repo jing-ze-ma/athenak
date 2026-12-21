@@ -268,6 +268,7 @@ void RadiationVet::ScFvcSetup() {
             continue;
           }
           q[a] = (q[a] + nbx[a]) % nbx[a];
+          fvc_per = true;
         }
         const int g = gof[(q[2]*nbx[1] + q[1])*nbx[0] + q[0]];
         if (g < 0) {ScFatal("rad_vet/ray_fvc: incomplete MeshBlock grid");}
@@ -419,12 +420,43 @@ void RadiationVet::ScFvcPass() {
     fvc_wave = true;   // (every build of the cold start's step; ray_fvc_wave 2: all)
   }
   if (fvc_wave) {np = 1;}
+  // a wave sweep of the cold start's step on a mesh with periodic wraps (the one lagged
+  // read left): sweeps until the planes stop changing (largest change <= 1e-6 of the
+  // largest plane), at most the global tile chain sum_a NG_a
+  const bool cvg = fvc_wave && fvc_per && cyc == fvc_cyc0;
+  if (cvg) {
+    np = fvc_ng[0] + fvc_ng[1] + fvc_ng[2];
+    if (!fvc_chg.is_allocated()) {RV_REALLOC(fvc_chg, 1);}
+  }
+  fvc_trk = cvg;
+  int pdone = 0;
+  Real crel = 0.0;
   for (int p = 0; p < np; ++p) {
+    if (cvg) {Kokkos::deep_copy(fvc_chg, 0.0);}
     if (fvc_geo == 0) {
       ScFvcOne();
     } else {
       ScFvcOneSp();
     }
+    ++pdone;
+    if (cvg) {
+      auto ch = Kokkos::create_mirror_view_and_copy(HostMemSpace(), fvc_chg);
+      auto fr_ = fvc_fr;
+      Real fm = 0.0;
+      Kokkos::parallel_reduce("vet_fvc_frmax", Kokkos::RangePolicy<DevExeSpace,
+          Kokkos::IndexType<int64_t>>(0, static_cast<int64_t>(fr_.extent(0))),
+      KOKKOS_LAMBDA(const int64_t q, Real &x) {
+        x = fmax(x, fabs(static_cast<Real>(fr_(q))));
+      }, Kokkos::Max<Real>(fm));
+      crel = (fm > 0.0) ? ch(0)/fm : 0.0;
+      if (fvc_dbg & 256) {std::printf("FVCCVG sweep %d max plane %.6e change %.6e\n", p, fm, ch(0));}
+      if (p > 0 && crel <= 1.0e-6) {break;}
+    }
+  }
+  fvc_trk = false;
+  if (cvg && cln_verbose > 0 && global_variable::my_rank == 0) {
+    std::printf("<rad_vet> ray_fvc wave: %d sweeps, planes' last change %.3e\n", pdone,
+                crel);
   }
   if (fvc_dbg & 16) {   // (diagnostic: sums of the pass's products on rank 0)
     auto &indcs = pmy_pack->pmesh->mb_indcs;

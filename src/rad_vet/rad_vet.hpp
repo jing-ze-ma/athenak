@@ -1218,7 +1218,8 @@ class RadiationVet {
   // upwind order of its tile (launch per level: exact in one pass but for periodic wraps);
   // 1 on the cold start and every build of its step, 2 every build, 0 off (lagged planes)
   int fvc_wv = 1, fvc_cyc0 = -1, fvc_ng[3] = {1, 1, 1};
-  bool fvc_wave = false;
+  bool fvc_wave = false, fvc_per = false, fvc_trk = false;   // (periodic wraps; tracking)
+  DvceArray1D<Real> fvc_chg;          // (0): the pass's largest plane change (fvc_trk)
   DvceArray2D<int> fvc_gt;            // (m, a): the block's first global tile
   Kokkos::View<RayReal*, DevMemSpace> fvc_fr;   // tile exit planes (ring: team scratch)
   DvceArray4D<Real> fvc_pr;           // (m, i, d, pairs): FvcBoxPairs
