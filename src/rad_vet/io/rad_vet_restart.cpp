@@ -789,6 +789,35 @@ void RadiationVet::DbgSums(const char *where) {
   }
   rays("I_n", vgd_tds);
   rays("I_nm1", vgd_tdo);
+  {   // (ray_fvc's cross-build state: the rays' interior cells and the tile exit planes)
+    auto &id = pm->mb_indcs;
+    if (vgd_i.d.is_allocated() && vgd_i.d.span() > 0) {
+      auto vi = vgd_i;
+      const int nn = vgd_n, w = vgd_w, is = id.is;
+      const int e1 = id.nx1, e2 = id.nx2, e3 = id.nx3;
+      const int64_t nt = static_cast<int64_t>(pmy_pack->nmb_thispack)*nn*e3*e2*e1;
+      std::uint64_t h = 0;
+      Kokkos::parallel_reduce("vet_dbgsumi", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt),
+      KOKKOS_LAMBDA(const int64_t t, std::uint64_t &sh) {
+        const int i = t % e1, j = (t/e1) % e2, k = (t/(e1*e2)) % e3;
+        const int d = (t/(e1*e2*e3)) % nn, m = t/(static_cast<int64_t>(e1)*e2*e3*nn);
+        const std::uint64_t p = ((((static_cast<std::uint64_t>(m + g0)*nn + d)*e3 + k)*e2 +
+                                  j)*e1 + i);
+        sh += DbgMix(DbgBits(vi(m,d,k + w,j + w,i + is)) ^ DbgMix(p));
+      }, Kokkos::Sum<std::uint64_t>(h));
+      tell("vgd_i", h, static_cast<double>(nt));
+    }
+    if (fvc_fr.is_allocated() && fvc_fr.span() > 0) {
+      auto fr = fvc_fr;
+      const int64_t nt = fvc_fr.extent(0);
+      std::uint64_t h = 0;
+      Kokkos::parallel_reduce("vet_dbgsumf", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt),
+      KOKKOS_LAMBDA(const int64_t t, std::uint64_t &sh) {
+        sh += DbgMix(DbgBits(fr(t)) ^ DbgMix(static_cast<std::uint64_t>(t)));
+      }, Kokkos::Sum<std::uint64_t>(h));
+      tell("fvc_fr", h, static_cast<double>(nt));
+    }
+  }
   if (global_variable::my_rank == 0) {
     std::printf("FRDBG cycle %d %s scalars t %.17g dt %.17g tn %.17g tm %.17g hn %d "
                 "hc %d "

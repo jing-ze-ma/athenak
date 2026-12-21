@@ -1240,6 +1240,32 @@ class RadiationVet {
   DvceArray1D<int> fvc_lo;            // level starts
   DvceArray1D<int> fvc_tcl;           // (m*ntile + T): the tile's colour, 0 .. fvc_ncol - 1
   int fvc_ncol = 2;
+  // remote MeshBlock neighbours (rays/sc_fvc_halo.cpp): host tables of every block (the
+  // neighbour gid / its face toward me per (m, f), each gid's first global tile and its
+  // tiles' colours), one record r per (m, f) with a remote neighbour: fvc_nb(m,f) =
+  // nmb + r; a record holds the neighbour's face cells (its layout): S, X^n (-1: none),
+  // the memo fallback S/Gamma^4, the rays' cells, the exit planes, cs seam books (5)
+  std::vector<int> fvc_nbg, fvc_nbf, fvc_gtg, fvc_tclg;
+  bool fvc_hon = false;
+  int fvc_nhr = 0;
+  // (r, 0..6): m, f, the neighbour's face fs, its face cells Nr, received base, my face
+  // cells Ns, send base
+  DvceArray2D<int> fvc_hr;
+  std::vector<int> fvc_hrh;           // its host copy (r*7 + c)
+  DvceArray1D<Real> fvc_hsb, fvc_hrb; // per record N (6 + 4 n): send (mine) / received
+  std::vector<int> fvc_hrk, fvc_hps, fvc_hpr;   // ranks; send / receive order (tags)
+  Kokkos::View<int64_t*, DevMemSpace> fvc_hks[2], fvc_hkr[2];   // per-launch keys
+  std::vector<int64_t> fvc_hos[2], fvc_hor[2];   // (launch*nhr + r) offsets
+  DvceArray1D<Real> fvc_hlb, fvc_hlr; // per-launch send / receive values
+  int fvc_hnl[2] = {0, 0}, fvc_hnfm = 1;
+  void FvcHaloSetup();
+  void FvcHaloLists();
+  void FvcHaloStart();
+  void FvcHaloLaunch(const int mode, const int lam);
+  void FvcHaloSeam();
+  void FvcHaloMsg(const DvceArray1D<Real> &sb, const DvceArray1D<Real> &rb,
+                  const std::vector<int64_t> &so, const std::vector<int64_t> &ro);
+  int FvcHaloCell(const int f, const int ii, const int jj, const int kk) const;
   // (m, k, j, i) interior cells, 0-based (k - ks, j - js, i - is), weights sum_d w_d = 1,
   // the latest pass: fvc_dsb = sum_d w_d chi_d (sbar_d - S_c,d) (the pieces' mean source less
   // the cell's own lab S, times the lab chi_d, for the E rows' explicit correction), fvc_xn = sum_d w_d X^n_d (the
