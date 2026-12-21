@@ -354,6 +354,7 @@ class BaseTypeOutput {
   HostArray5D<Real> outarray_pgs;   // per-cell pgen slabs
   HostArray5D<Real> outarray_fax;   // rad_vet applied face fluxes
   HostArray5D<Real> outarray_x1e;   // rad_vet vet_x1_periodic warm-start plane
+  HostArray5D<Real> outarray_fvc;   // rad_vet ray_fvc tile exit planes
   HostFaceFld4D<Real> outfield;  // FC output field on host
   std::vector<int> noutmbs;   // with MPI, number of output MBs across all ranks
   int noutmbs_min;            // with MPI, minimum number of output MBs across all ranks

@@ -1273,6 +1273,18 @@ class RadiationVet {
   // the memo fallback S/Gamma^4, the rays' cells, the exit planes, cs seam books (5)
   std::vector<int> fvc_nbg, fvc_nbf, fvc_gtg, fvc_tclg;
   bool fvc_hon = false;
+  // the restart file (kVetFvcRstMagic, io/rad_vet_restart.cpp): the planes, whether they
+  // are solved and the cold start's cycle, so a restart neither re-seeds cold nor redoes
+  // the cold start's wave step (bitwise the straight run); the file's slabs wait in
+  // fvc_rst until ScFvcSetup allocates fvc_fr
+  int FvcRstNslab(const int ncell) const;
+  void FvcRstHdr(std::int32_t *h) const;
+  void FvcRstPack(DvceArray5D<Real> &dst, const int nmb) const;
+  void FvcRstStash(const DvceArray5D<Real> &src, const std::int32_t *h);
+  bool FvcRstApply();
+  DvceArray5D<Real> fvc_rst;
+  bool fvc_rst_psol = false;
+  int fvc_rst_cyc0 = -1;
   int fvc_nhr = 0;
   // (r, 0..6): m, f, the neighbour's face fs, its face cells Nr, received base, my face
   // cells Ns, send base

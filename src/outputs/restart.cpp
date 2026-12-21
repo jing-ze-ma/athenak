@@ -502,6 +502,11 @@ void RestartOutput::LoadOutputData(Mesh *pm) {
     pack(outarray_x1e, "rst-x1e", nmb, pradvet->X1eRstNslab(nout1),
          [&](DvceArray5D<Real> &t) {pradvet->X1eRstPack(t, nmb);});
   }
+  // ray_fvc: the tile exit planes (kVetFvcRstMagic)
+  if (pradvet != nullptr && pradvet->FvcRstNslab(nout1*nout2*nout3) > 0) {
+    pack(outarray_fvc, "rst-fvc", nmb, pradvet->FvcRstNslab(nout1*nout2*nout3),
+         [&](DvceArray5D<Real> &t) {pradvet->FvcRstPack(t, nmb);});
+  }
   if (pturb != nullptr) {
     Kokkos::realloc(outarray_force, nmb, nforce, nout3, nout2, nout1);
     Kokkos::deep_copy(outarray_force, Kokkos::subview(pturb->force, std::make_pair(0,nmb),
@@ -684,6 +689,10 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
   // the vet_x1_periodic warm-start plane, behind the fax slabs
   const int nx1e = (pradvet != nullptr) ? pradvet->X1eRstNslab(nout1) : 0;
   const std::int32_t x1e_hdr[4] = {1, static_cast<std::int32_t>(nx1e), 0, 0};
+  // the ray_fvc planes, behind the vet_x1 slabs
+  const int nfvc = (pradvet != nullptr) ? pradvet->FvcRstNslab(nout1*nout2*nout3) : 0;
+  std::int32_t fvc_hdr[4] = {1, static_cast<std::int32_t>(nfvc), 0, 0};
+  if (nfvc > 0) pradvet->FvcRstHdr(&(fvc_hdr[0]));
   char eint_hdr[2*sizeof(std::int32_t)];
   {
     // (hdr[1]: the hydro w0 density and velocity slabs behind the hydro w0(IEN))
@@ -959,6 +968,15 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
       resfile.Write_any_type(&nb, sizeof(IOWrapperSizeT), "byte", single_file_per_rank);
       resfile.Write_any_type(&(x1e_hdr[0]), nb, "byte", single_file_per_rank);
     }
+    // the ray_fvc planes' header, behind the vet_x1 one
+    if (nfvc > 0) {
+      IOWrapperSizeT nb = sizeof(fvc_hdr);
+      resfile.Write_any_type(&(radvet::kVetFvcRstMagic[0]),
+                             sizeof(radvet::kVetFvcRstMagic),
+                             "byte", single_file_per_rank);
+      resfile.Write_any_type(&nb, sizeof(IOWrapperSizeT), "byte", single_file_per_rank);
+      resfile.Write_any_type(&(fvc_hdr[0]), nb, "byte", single_file_per_rank);
+    }
   }
 
   //--- STEP 4.  All ranks write data over all MeshBlocks (5D arrays) in parallel
@@ -1037,6 +1055,7 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
   data_size += npgs*cell_bytes;   // per-cell pgen slabs
   data_size += nfax*cell_bytes;   // fax*
   data_size += nx1e*cell_bytes;   // vet_x1_periodic warm start
+  data_size += nfvc*cell_bytes;   // ray_fvc planes
   if (global_variable::my_rank == 0 || single_file_per_rank) {
     resfile.Write_any_type(&(data_size), sizeof(IOWrapperSizeT), "byte",
                             single_file_per_rank);
@@ -1095,6 +1114,10 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
   if (nx1e > 0) {
     step3size += sizeof(radvet::kVetX1eRstMagic) + sizeof(IOWrapperSizeT) +
         sizeof(x1e_hdr);
+  }
+  if (nfvc > 0) {
+    step3size += sizeof(radvet::kVetFvcRstMagic) + sizeof(IOWrapperSizeT) +
+        sizeof(fvc_hdr);
   }
 
   // write cell-centered variables in parallel
@@ -1717,6 +1740,8 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
   write_group(outarray_fax, nfax, "rad_vet applied face flux");
   // and the vet_x1_periodic warm-start plane behind them (kVetX1eRstMagic)
   write_group(outarray_x1e, nx1e, "rad_vet vet_x1 warm start");
+  // and the ray_fvc planes last (kVetFvcRstMagic)
+  write_group(outarray_fvc, nfvc, "rad_vet ray_fvc planes");
 
   // close file, clean up
   resfile.Close(single_file_per_rank);
@@ -1733,7 +1758,8 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
   outarray_hyd = outarray_mhd = outarray_rad = outarray_vet = outarray_force =
       outarray_z4c = outarray_adm = outarray_ck = outarray_vetp = outarray_vett =
       outarray_vets =
-      outarray_ams = outarray_pgs = outarray_fax = outarray_x1e = outarray_wpv =
+      outarray_ams = outarray_pgs = outarray_fax = outarray_x1e = outarray_fvc =
+      outarray_wpv =
       HostArray5D<Real>();
   outarray_vett_d = DvceArray5D<Real>();
   vett_pin_ = decltype(vett_pin_)();

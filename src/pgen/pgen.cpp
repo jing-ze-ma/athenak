@@ -1234,6 +1234,36 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
     }
     nx1e_file = static_cast<int>(hdr[1]);
   }
+  // --- THE ray_fvc PLANES HEADER (radvet::kVetFvcRstMagic), behind the vet_x1 one:
+  // nfvc_file slabs, the last of each record
+  int nfvc_file = 0;
+  std::int32_t fvc_hdr[4] = {0, 0, 0, 0};
+  if (std::memcmp(variabledata, &(radvet::kVetFvcRstMagic[0]),
+                  sizeof(radvet::kVetFvcRstMagic)) == 0) {
+    IOWrapperSizeT nb = 0;
+    bool ok = true;
+    if (global_variable::my_rank == 0 || single_file_per_rank) {
+      ok = (resfile.Read_bytes(&nb, 1, sizeof(IOWrapperSizeT), single_file_per_rank)
+            == sizeof(IOWrapperSizeT)) && (nb == sizeof(fvc_hdr));
+      ok = ok && (resfile.Read_bytes(&(fvc_hdr[0]), 1, nb, single_file_per_rank) == nb);
+      ok = ok && (resfile.Read_bytes(variabledata, 1, variablesize, single_file_per_rank)
+                  == variablesize);
+    }
+#if MPI_PARALLEL_ENABLED
+    if (!single_file_per_rank) {
+      MPI_Bcast(&ok, sizeof(bool), MPI_CHAR, 0, MPI_COMM_WORLD);
+      MPI_Bcast(&(fvc_hdr[0]), sizeof(fvc_hdr), MPI_CHAR, 0, MPI_COMM_WORLD);
+      MPI_Bcast(variabledata, variablesize, MPI_CHAR, 0, MPI_COMM_WORLD);
+    }
+#endif
+    if (!ok || fvc_hdr[0] != 1 || fvc_hdr[1] < 1 || fvc_hdr[1] > 4096) {
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                << std::endl << "the rad_vet ray_fvc planes header of this restart "
+                << "file is broken." << std::endl;
+      exit(EXIT_FAILURE);
+    }
+    nfvc_file = static_cast<int>(fvc_hdr[1]);
+  }
 
   IOWrapperSizeT data_size;
   std::memcpy(&data_size, &(variabledata[0]), sizeof(IOWrapperSizeT));
@@ -1324,7 +1354,7 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
                             + neint_file + nwpv_file + nck_file + nctr_file + nrss_file
                             + nvgd_file
                             + ncsk_file + nra_file + nams_file + npgs_file + nfax_file
-                            + nthc_file + nxfd_file + nx1e_file)
+                            + nthc_file + nxfd_file + nx1e_file + nfvc_file)
                            *nout1*nout2*nout3
                            *sizeof(Real);
   if ((data_size_ + wt_size + wd_size + wm_size) == data_size) {
@@ -1984,7 +2014,7 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
       neint_file > 0 ||   // an ideal-gas eint slab alone
       rss_read || ams_read ||
       npgs_file > 0 || nfax_file > 0 || nthc_file > 0 || nxfd_file > 0 ||
-      nx1e_file > 0) {
+      nx1e_file > 0 || nfvc_file > 0) {
     const IOWrapperSizeT tail0 = offset_myrank;
     HostArray4D<Real> wtin("rst-wt-in", 1, 1, 1, 1);
     Kokkos::realloc(wtin, nmb, nout3, nout2, nout1);
@@ -2364,6 +2394,30 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
       if (global_variable::my_rank == 0) {
         std::cout << "<rad_vet> restart: vet_x1_periodic warm-start plane (" << nx1e_file
                   << " slabs) " << (got ? "restored" : "IGNORED (no adaptive x1 sweep)")
+                  << std::endl;
+      }
+    }
+    // the ray_fvc planes (kVetFvcRstMagic), last of the record: held until ScFvcSetup
+    if (nfvc_file > 0) {
+      int nprev = (wt_hyd ? 1 : 0) + (wt_mhd ? 1 : 0) + (wd_hyd ? 2 : 0)
+                  + (wd_mhd ? 2 : 0) + nwarm_file + npred_file + nt2_disk + neint_file
+                  + nwpv_file
+                  + nck_file + nctr_file + nrss_file + nvgd_file + ncsk_file + nra_file
+                  + nams_file + npgs_file + nfax_file + nthc_file + nxfd_file
+                  + nx1e_file;
+      offset_myrank = tail0 + static_cast<IOWrapperSizeT>(nprev)*nout1*nout2*nout3
+                              *sizeof(Real);
+      myoffset = offset_myrank;
+      DvceArray5D<Real> fvcin("rst-fvc-in", nmb, nfvc_file, nout3, nout2, nout1);
+      for (int n=0; n<nfvc_file; ++n) {
+        read_slab("rad_vet ray_fvc planes");
+        DeepCopyAcross(Kokkos::subview(fvcin, Kokkos::ALL, n, Kokkos::ALL, Kokkos::ALL,
+                       Kokkos::ALL), wtin);
+      }
+      if (pradvet != nullptr) pradvet->FvcRstStash(fvcin, &(fvc_hdr[0]));
+      if (global_variable::my_rank == 0) {
+        std::cout << "<rad_vet> restart: ray_fvc planes (" << nfvc_file << " slabs) "
+                  << ((pradvet != nullptr) ? "held for the first pass" : "IGNORED")
                   << std::endl;
       }
     }

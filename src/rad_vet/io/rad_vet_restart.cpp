@@ -570,6 +570,97 @@ bool RadiationVet::X1eRstUnpack(const DvceArray5D<Real> &src, const int nmb,
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn RadiationVet::FvcRst*
+//! \brief ray_fvc: the tile exit planes fvc_fr in the restart file (kVetFvcRstMagic).
+//! Without them a restart re-seeds the planes cold (ScFvcSeed: S of the upwind cell) and
+//! sweeps its first step as a cold start, where the straight run's planes lag one pass
+//! (ray_fvc_wave 1): the restart differs from its first step on. Each MeshBlock's planes
+//! (fvc_ntile * ptot * n RayReal, contiguous in fvc_fr) are copied as bytes, 8 to a Real
+//! of the block's slabs (Real q holds bytes 8 q .. 8 q + 7, little-endian; the last Real
+//! padded with 0): exact whatever RayReal is, the packed file's codec lossless on bits.
+//! Written once the planes hold a pass (fvc_cold false); read back after ScFvcSetup
+//! (FvcRstApply), with fvc_psol and fvc_cyc0
+
+int RadiationVet::FvcRstNslab(const int ncell) const {
+  if (!fvc_on || fvc_cold || !fvc_fr.is_allocated() || ncell <= 0) return 0;
+  const int nmb = pmy_pack->nmb_thispack;
+  if (nmb <= 0) return 0;
+  const int64_t nb = static_cast<int64_t>(fvc_fr.extent(0)/nmb)*sizeof(RayReal);
+  const int64_t nr = (nb + 7)/8;
+  return static_cast<int>((nr + ncell - 1)/ncell);
+}
+
+void RadiationVet::FvcRstHdr(std::int32_t *h) const {
+  h[2] = (fvc_psol ? 1 : 0) + 2*static_cast<std::int32_t>(sizeof(RayReal));
+  h[3] = static_cast<std::int32_t>(fvc_cyc0);
+}
+
+void RadiationVet::FvcRstPack(DvceArray5D<Real> &dst, const int nmb) const {
+  static_assert(sizeof(Real) == 8, "FvcRst: 8 bytes per Real");
+  const int64_t nb = static_cast<int64_t>(fvc_fr.extent(0)/nmb)*sizeof(RayReal);
+  const int n3 = dst.extent_int(2), n2 = dst.extent_int(3), n1 = dst.extent_int(4);
+  const int64_t nq = static_cast<int64_t>(dst.extent_int(1))*n3*n2*n1;
+  const unsigned char *src = reinterpret_cast<const unsigned char *>(fvc_fr.data());
+  auto d_ = dst;
+  Kokkos::parallel_for("vet_fvc_rst_pack",
+      Kokkos::MDRangePolicy<DevExeSpace, Kokkos::Rank<2>, Kokkos::IndexType<int64_t>>(
+          {0, 0}, {static_cast<int64_t>(nmb), nq}),
+  KOKKOS_LAMBDA(const int64_t m, const int64_t q) {
+    std::uint64_t u = 0;
+    for (int b = 0; b < 8; ++b) {
+      const int64_t x = 8*q + b;
+      if (x < nb) u |= static_cast<std::uint64_t>(src[m*nb + x]) << (8*b);
+    }
+    const int64_t i = q % n1, j = (q/n1) % n2, k = (q/(n1*n2)) % n3, s = q/(n1*n2*n3);
+    d_(m,s,k,j,i) = Kokkos::bit_cast<Real>(u);
+  });
+}
+
+void RadiationVet::FvcRstStash(const DvceArray5D<Real> &src, const std::int32_t *h) {
+  fvc_rst = src;
+  fvc_rst_psol = (h[2] & 1) != 0;
+  fvc_rst_cyc0 = static_cast<int>(h[3]);
+  if ((h[2] >> 1) != static_cast<std::int32_t>(sizeof(RayReal))) {
+    fvc_rst = DvceArray5D<Real>();   // (another ray precision: planes of other bytes)
+  }
+}
+
+// after ScFvcSetup: the file's planes into fvc_fr (true), or none / not this layout (the
+// tiles, directions or MeshBlocks differ: a cold start, false)
+bool RadiationVet::FvcRstApply() {
+  if (!fvc_rst.is_allocated()) return false;
+  const int nmb = pmy_pack->nmb_thispack;
+  auto s_ = fvc_rst;
+  fvc_rst = DvceArray5D<Real>();
+  const int n3 = s_.extent_int(2), n2 = s_.extent_int(3), n1 = s_.extent_int(4);
+  const int64_t nc = static_cast<int64_t>(n3)*n2*n1;
+  const int64_t nb = (nmb > 0) ? static_cast<int64_t>(fvc_fr.extent(0)/nmb)*
+                                 sizeof(RayReal) : 0;
+  const bool fit = s_.extent_int(0) == nmb && nmb > 0 && nc > 0 &&
+                   s_.extent_int(1) == ((nb + 7)/8 + nc - 1)/nc;
+  if (!fit) {
+    if (global_variable::my_rank == 0) {
+      std::cout << "<rad_vet> NOTE: ray_fvc planes of the restart file do not fit this "
+                << "run's tiles / directions: cold start" << std::endl;
+    }
+    return false;
+  }
+  unsigned char *dst = reinterpret_cast<unsigned char *>(fvc_fr.data());
+  Kokkos::parallel_for("vet_fvc_rst_unpack",
+      Kokkos::MDRangePolicy<DevExeSpace, Kokkos::Rank<2>, Kokkos::IndexType<int64_t>>(
+          {0, 0}, {static_cast<int64_t>(nmb), nb}),
+  KOKKOS_LAMBDA(const int64_t m, const int64_t x) {
+    const int64_t q = x/8;
+    const int64_t i = q % n1, j = (q/n1) % n2, k = (q/(n1*n2)) % n3, s = q/(n1*n2*n3);
+    const std::uint64_t u = Kokkos::bit_cast<std::uint64_t>(s_(m,s,k,j,i));
+    dst[m*nb + x] = static_cast<unsigned char>(u >> (8*(x % 8)));
+  });
+  fvc_psol = fvc_rst_psol;
+  fvc_cyc0 = fvc_rst_cyc0;
+  return true;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::DtRetryQuiesce
 //! \brief before the dt-retry checkpoint is taken (restoring = false): save the state a
 //! retry rewrites; before it is put back (true): join the table prefetch.

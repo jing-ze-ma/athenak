@@ -352,6 +352,9 @@ void RadiationVet::ScFvcSetup() {
   fvc_par = 0;
   fvc_cold = true;
   fvc_alpha = -1.0e300;
+  // a restart: the file's planes, fvc_psol and fvc_cyc0 (the straight run's state), not a
+  // cold seed (io/rad_vet_restart.cpp)
+  if (FvcRstApply()) {fvc_cold = false;}
 }
 
 //----------------------------------------------------------------------------------------
