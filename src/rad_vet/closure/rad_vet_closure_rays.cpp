@@ -313,6 +313,8 @@ void RadiationVet::ClosureFromSc() {
   const bool kp = cs.extent_int(1) > kb + 8;   // k+
   // Cartesian slab: the raw moments J, K, H also into vet_cell (outputs)
   const bool slb = (vgd_slab == 1);
+  // (ray_fvc, the slab and sp alike: the walk booked the face sums into cs; kept)
+  const bool wfs = slb || vgd_fvc;
   // (ray_local_jout: the same raw moments of the local rays, output only)
   const bool jo = vgd_loc_jo;
   if (jo && vet_cell.extent_int(0) < pmy_pack->nmb_thispack) {
@@ -491,8 +493,8 @@ void RadiationVet::ClosureFromSc() {
       for (int b = 0; b < 3; ++b) {hp[b] = q[CLN_HP+b], hm[b] = q[CLN_HM+b];}
     }
     q[CLN_JR] = q[CLN_J];
-    // Cartesian slab: the face sums the sweep made (ScSlabFaceSum)
-    for (int c = 0; c < 4 && slb; ++c) {
+    // Cartesian slab: the face sums the sweep made (ScSlabFaceSum); ray_fvc: the walk's
+    for (int c = 0; c < 4 && wfs; ++c) {
       q[CLN_F2+c] = cs(m,CLN_F2+c,k,j,i);
       q[CLN_FX+c] = cs(m,CLN_FX+c,k,j,i);
       q[CLN_F3+c] = cs(m,CLN_F3+c,k,j,i);

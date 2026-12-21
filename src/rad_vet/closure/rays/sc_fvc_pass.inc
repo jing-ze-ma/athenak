@@ -70,8 +70,17 @@
   // a build of I^n's own moments (q < 0: every piece returns X^n): exact in one pass from
   // the upwind cells' X^n, and it leaves the planes (the walk's lagged solve) untouched
   const bool memo = tdk_.q < 0.0;
-  const bool dbgp = (fvc_dbg & 128) != 0;
-  const bool dbgx = (fvc_dbg & 512) != 0;   // (diagnostic: memory profile at inflow X^n)   // (diagnostic: print runaway pieces)
+  // the stored X^n of cell (block mm, shell i, band-free j, k) for direction d, -1 where
+  // none: I^n lives only on the shells from the ray cut's base up (HrTdBase); below it,
+  // and on blocks without a slot, the point takes S (as ScTdK::Step's unswept points)
+  const int tdn1 = tdk_.a.extent_int(1);
+  auto tdg = KOKKOS_LAMBDA(const int mm, const int i, const int j, const int k,
+                           const int d) -> Real {
+    const int ms = tdk_.s(mm), it = i - tdk_.b;
+    return (ms >= 0 && it >= 0 && it < tdn1) ? Real(tdk_.a(ms, it, j, k, d)) : -1.0;
+  };
+  const bool dbgp = (fvc_dbg & 128) != 0;   // (diagnostic: print runaway pieces)
+  const bool dbgx = (fvc_dbg & 512) != 0;   // (diagnostic: memory profile at inflow X^n)
   // inner x1 face: emission (VetBcEmit) or the diffusion intensity; outer: the bath
   const bool emi = VetBcEmit();
   const Real iemit = VetBathLo();
@@ -224,10 +233,7 @@
           auto fre = [&](const int e) -> Real {return fr_(fidx(pin, mm, Tn, e, an, cn));};
           auto xne = [&](const int e) -> Real {   // (its X^n, else its S: lagged)
             Real g = -1.0;
-            if (tdk_.q != 0.0 && !xns0) {
-              const int ms = tdk_.s(mm);
-              g = (ms >= 0) ? tdk_.a(ms, i1 - tdk_.b, jj - wb, kk - wb, e) : -1.0;
-            }
+            if (tdk_.q != 0.0 && !xns0) {g = tdg(mm, i1, jj - wb, kk - wb, e);}
             return (g >= 0.0) ? g : exp(cs_(mm,1,kk,jj,i1))*gs1;
           };
           // (I^n's own moments: the neighbour's X^n through the seam row, planes untouched)
@@ -244,8 +250,7 @@
           iu[a] -= sg[a];
           if (iu[a] < 0) {iu[a] += nxa[a];}
           if (iu[a] >= nxa[a]) {iu[a] -= nxa[a];}
-          const int ms = tdk_.s(mu);
-          const Real g = (ms >= 0) ? tdk_.a(ms, is + iu[0] - tdk_.b, iu[1], iu[2], d) : -1.0;
+          const Real g = tdg(mu, is + iu[0], iu[1], iu[2], d);
           if (g >= 0.0) {
             v = g;
           } else {   // (no stored I^n: S, as the cell's own memory)
@@ -386,8 +391,7 @@
             nbc((a == 2) ? s : 0, (a == 1) ? s : 0, mm, jj, kk);
             Real g = -1.0;
             if (tdk_.q != 0.0 && !xns0) {
-              const int ms = tdk_.s(mm);
-              g = (ms >= 0) ? tdk_.a(ms, i - tdk_.b, jj - wb, kk - wb, e) : -1.0;
+              g = tdg(mm, i, jj - wb, kk - wb, e);
             }
             return (g >= 0.0) ? g : exp(cs_(mm,1,kk,jj,i))*snb;
           };
@@ -418,8 +422,7 @@
             // the memory (ScTdK: q, the stored X^n, else S)
             Real q = tdk_.q, xn = s0;
             if (q != 0.0) {
-              const int ms = tdk_.s(m);
-              const Real g = (ms >= 0) ? tdk_.a(ms, i - tdk_.b, jb - wb, kb - wb, d) : -1.0;
+              const Real g = tdg(m, i, jb - wb, kb - wb, d);
               if (g >= 0.0 && !xns0) {xn = g;}
             }
             signed char cls[6];
