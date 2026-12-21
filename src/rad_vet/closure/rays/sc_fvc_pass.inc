@@ -42,6 +42,8 @@
   auto lv_ = fvc_lv;
   auto lo_ = fvc_lo;
   auto nb_ = fvc_nb;
+  auto tcl_ = fvc_tcl;
+  const int ncol = fvc_ncol;
   auto sb_ = fvc_dsb;
   auto xn_ = fvc_xn;
   auto cs_ = vgd_cs;
@@ -96,16 +98,17 @@
   const int vl = 1;
 #endif
   auto pol = Kokkos::TeamPolicy<>(DevExeSpace(), nlg, Kokkos::AUTO, vl);
-  // two colours (the parity of the global tile index): a tile's face neighbours rest
-  // while it runs, so it reads their exit planes and edge cells without a race (colour
-  // 0 reads the other colour's previous pass, colour 1 colour 0's present one)
-  for (int clr = 0; clr < 2; ++clr) {
+  // the tile colours (fvc_tcl; cart / sp: two, the parity of the global tile index; cs:
+  // more, its corner tiles touch in threes): a tile's face neighbours rest while it
+  // runs, so it reads their exit planes and edge cells without a race (a colour reads
+  // the lower colours' present pass, the higher ones' previous)
+  for (int clr = 0; clr < ncol; ++clr) {
   Kokkos::parallel_for("vet_fvc_pass", pol,
   KOKKOS_LAMBDA(const Kokkos::TeamPolicy<>::member_type &tm) {
     const int lg = tm.league_rank();
     const int m = lg/ntile, T = lg % ntile;
     const int Tc[3] = {T % nt1, (T/nt1) % nt2, T/(nt1*nt2)};
-    if (((nb_(m,6) + Tc[0] + Tc[1] + Tc[2]) & 1) != clr) {return;}
+    if (tcl_(lg) != clr) {return;}
     const int ntc[3] = {nt1, nt2, nt3};
     auto ridx = [&](const int dl, const int a, const int col, const int pos) -> int64_t {
       return (((static_cast<int64_t>(lg)*3 + a)*tf + col)*3 + (pos % 3))*maxo + dl;

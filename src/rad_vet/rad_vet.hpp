@@ -1231,6 +1231,8 @@ class RadiationVet {
   void ScFvcOneSp();
   DvceArray2D<int> fvc_lv, fvc_nb;    // tile level cells (mirrored); block neighbours
   DvceArray1D<int> fvc_lo;            // level starts
+  DvceArray1D<int> fvc_tcl;           // (m*ntile + T): the tile's colour, 0 .. fvc_ncol - 1
+  int fvc_ncol = 2;
   // (m, k, j, i) interior cells, 0-based (k - ks, j - js, i - is), weights sum_d w_d = 1,
   // the latest pass: fvc_dsb = sum_d w_d chi_d (sbar_d - S_c,d) (the pieces' mean source less
   // the cell's own lab S, times the lab chi_d, for the E rows' explicit correction), fvc_xn = sum_d w_d X^n_d (the
