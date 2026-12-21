@@ -316,8 +316,16 @@ void RadiationVet::FaceBracket() {
         if (el > 0.0 && dl > 0.0) dl *= exp(ql*log(el/dl));
         if (er > 0.0 && dr > 0.0) dr *= exp(qr*log(er/dr));
       }
-      const Real gp = fmin(hp/dl, 1.0), gm = fmax(hm/dr, -1.0);
-      if ((jl > 0.0 && hp > dl) || (jr > 0.0 && hm < -dr)) ClampCount(x.ccnt, VET_CC_G);
+      // (ray_fvc: the walk books each face's own light, its exit value, so a face's flux
+      // over the donor's cell-mean J is not bounded by 1: a diagonal beam's edge cell has
+      // its exit face lit and half its volume, F / (c J) = sqrt 2, and the cap raised its
+      // E to F / c, idort_beams lum_top 1.10. The M-matrix needs only the upwind signs:
+      // a cell's out-fluxes are its column's off-diagonals, the diagonal exceeds them)
+      const Real gp = x.ffv ? hp/dl : fmin(hp/dl, 1.0);
+      const Real gm = x.ffv ? hm/dr : fmax(hm/dr, -1.0);
+      if (!x.ffv && ((jl > 0.0 && hp > dl) || (jr > 0.0 && hm < -dr))) {
+        ClampCount(x.ccnt, VET_CC_G);
+      }
       if (jl > 0.0) x.fc[dir](m,CLF_HP,k,j,i) = gp;
       if (jr > 0.0) x.fc[dir](m,CLF_HM,k,j,i) = gm;
       if (x.fin) {   // face_in: less light into a thick cell; more: FaceSource
