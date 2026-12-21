@@ -345,12 +345,14 @@
   Kokkos::parallel_for("vet_fvc_pass", pol,
   KOKKOS_LAMBDA(const FvcPol::member_type &tm) {
     const int64_t pcb = static_cast<int64_t>(tm.league_rank())*pcw;   // (its cache slot)
+    // (the team's ring, once: a scratch View allocates from the team's pool at each
+    // construction, so it is made outside the tile loop)
+    RgView rg_(tm.team_scratch(1), nrg);
     auto tile = [&](const int lg) {
     const int m = lg/ntile, T = lg % ntile;
     const int Tc[3] = {T % nt1, (T/nt1) % nt2, T/(nt1*nt2)};
     if (wcol > 1 && tcl_(lg) != clr) {return;}
     if (cut_ && Tc[0]*t1 < cb_(m)) {return;}
-    RgView rg_(tm.team_scratch(1), nrg);
     const int ntc[3] = {nt1, nt2, nt3};
     auto ridx = [&](const int dl, const int a, const int col, const int pos) -> int64_t {
       return ((static_cast<int64_t>(a)*tf + col)*3 + (pos % 3))*maxo + dl;
