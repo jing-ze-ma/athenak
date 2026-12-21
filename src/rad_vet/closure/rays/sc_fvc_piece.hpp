@@ -90,7 +90,7 @@ R FvcPiece(const R i_in, const R chi, const R s, const R q, const R xn, const R 
 template <typename R>
 KOKKOS_INLINE_FUNCTION
 R FvcPieceLin(const R i_in, const R chi, const R s_out, const R sl, const R q,
-              const R xn, const R l, R &iout, R &ibar, R &sbar) {
+              const R xn, const R l, R &iout, R &ibar, R &sbar, const R xsl = 0.0) {
   const R k = chi + q;
   const R t = k*l;
   sbar = s_out - 0.5*sl*chi*l;
@@ -99,8 +99,10 @@ R FvcPieceLin(const R i_in, const R chi, const R s_out, const R sl, const R q,
     ibar = i_in;
     return t;
   }
-  const R beta = sl*(chi/k)*(chi/k);
-  const R so = (chi*s_out + q*xn)/k;
+  // (xsl: the memory linear along the piece too, dX^n/dtau_chi = xsl about its mean xn:
+  // X^n(exit) = xn + xsl chi l/2; Sigma's slope in t then (chi^2 sl + q chi xsl)/k^2)
+  const R beta = (chi*sl + q*xsl)*chi/(k*k);
+  const R so = (chi*s_out + q*(xn + 0.5*xsl*chi*l))/k;
   const R u = i_in - (so - beta*t) + beta;
   const R om = -expm1(-t);
   if (t < 1.0) {
