@@ -204,8 +204,11 @@ def trace(grid, chi, src, pts, smax, ndir=1000, nsub=6, seed=3, first=False, tur
     out = np.zeros(len(pts))
     own = np.repeat(np.arange(len(pts)), ndir)
     p, u = np.repeat(pts, ndir, 0), -np.tile(u0, (len(pts), 1))
-    if turn is not None:
-        rot, _ = np.linalg.qr(np.random.default_rng(turn).normal(size=(len(pts), 3, 3)))
+    if turn is not None and len(pts):
+        # (one QR per point: numpy < 1.22, the GPU holders' 1.20, takes no stack; the
+        # same LAPACK call per matrix, the same bits as the stacked form)
+        rot = np.stack([np.linalg.qr(m)[0] for m in np.random.default_rng(turn).normal(
+            size=(len(pts), 3, 3))]).reshape(len(pts), 3, 3)
         u = np.einsum('pdi,pji->pdj', u.reshape(len(pts), ndir, 3), rot).reshape(-1, 3)
     tr = np.ones(len(p))
     if first:
@@ -641,6 +644,35 @@ def exact(c, g, n=16, lay=False):
     return out
 
 
+GRAZE_RUNS = (('', 1.0e4, 0.5), ('_half', 1.0/0.0375, 0.7))
+GRAZE_CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ref',
+                           'graze_ref_%s.npz')
+
+
+def graze_exact(g0, tag, gr, chi, src, q, dark, own, k, ndir, seed):
+    """graze's exact cell means (graze_ref over the sampled cells q, trace_mean over the
+    clump's own cells): minutes of numpy that depend only on the grid and the start's chi
+    and source (kinematic gas without feedback), not on the code under test.  Read from
+    ref/graze_ref_<g>.npz (make_graze_ref.py: these same functions on a run's start) when
+    it holds this start (chi, source to 1e-12, the same q, dark, own, k, ndir, seed), else
+    computed here (the same numbers, slowly)."""
+    f = GRAZE_CACHE % g0
+    if os.path.exists(f):
+        z = np.load(f)
+        if ('ref' + tag in z and all(int(z[a]) == b for a, b in (
+                ('k', k), ('ndir', ndir), ('seed', seed))) and
+                all(z[a + tag].shape == b.shape and np.array_equal(z[a + tag], b)
+                    for a, b in (('q', q), ('dark', dark), ('own', own))) and
+                all(z[a + tag].shape == b.shape and np.allclose(z[a + tag], b, rtol=1e-12,
+                                                                atol=0.0)
+                    for a, b in (('chi', chi), ('src', src)))):
+            return z['ref' + tag], z['ro' + tag]
+        print('geo_graze_%s%s: %s does not hold this start, the exact light computed '
+              '(make_graze_ref.py)' % (g0, tag, os.path.basename(f)), flush=True)
+    return (graze_ref(gr, chi, src, q, dark, k, ndir, seed),
+            trace_mean(gr, chi, src, own, PATH, k, ndir, seed=seed))
+
+
 def graze(c, g, n=16, steps=32, k=0, ndir=400, seed=0):
     """light that crosses a clump at a grazing angle: shadow's two spheres on a line that
     goes 4 cells along x2 and 4 along x3 for each along x1, the second one opaque or of
@@ -654,10 +686,10 @@ def graze(c, g, n=16, steps=32, k=0, ndir=400, seed=0):
     cells (light booked through an opaque cell shows here); L1, L1_J: the mean
     |difference| of E, of J from the exact light over the thin cells within 0.25 of the
     clump.  sp: the full sphere (spf)."""
-    out, g = {}, {'sp': 'spf', 'spw': 'sp'}.get(g, g)
+    out, g0, g = {}, g, {'sp': 'spf', 'spw': 'sp'}.get(g, g)
     e1 = np.array([1.0, 4.0, 4.0]) @ frame(g, CENTRE)/33**0.5
     o = dict(face_in(c), **VSC, **RAYJ)
-    for tag, chi2, low in (('', 1.0e4, 0.5), ('_half', 1.0/0.0375, 0.7)):
+    for tag, chi2, low in GRAZE_RUNS:
         sph = [(CENTRE - 0.18*e1, 0.07, 1.0e4, 1.0), (CENTRE, 0.08, chi2, 1.0e-3)]
         gr, e, chi, s, d = objects(c, g, 'clump' + tag, o, n, sph, steps)
         jr = rays_j(d).ravel()
@@ -665,15 +697,14 @@ def graze(c, g, n=16, steps=32, k=0, ndir=400, seed=0):
         x = gr.x.reshape(-1, 3)[q]
         bare = trace(gr, np.where(s > 0.5, chi, 1e-10), s, x, PATH)
         dark = (trace(gr, chi, s, x, PATH) < low*bare) & (((x - CENTRE)*e1).sum(1) > 0)
-        ref = graze_ref(gr, chi, s, q, dark, k, ndir, seed)
         e = e.ravel()
         own = np.nonzero((chi.ravel() > 1e-3) & (s.ravel() < 0.5))[0]
         if len(own) > 256:          # (spt: 1028 of them; a fixed draw of 256)
             own = np.sort(np.random.default_rng(5).choice(own, 256, replace=False))
+        ref, ro = graze_exact(g0, tag, gr, chi, s, q, dark, own, k, ndir, seed)
         ew, jw, rw = e[q]*w, jr[q]*w, ref*w
         out['shade' + tag] = float(ew[dark].sum()/rw[dark].sum())
         out['EJ' + tag] = float(ew[dark].sum()/jw[dark].sum())
-        ro = trace_mean(gr, chi, s, own, PATH, k, ndir, seed=seed)
         out['clump' + tag] = float((jr[own] - ro).mean()/ref.mean())
         out['clumpE' + tag] = float((e[own] - ro).mean()/ref.mean())
         out['L1' + tag] = float(np.abs(ew - rw).sum()/rw.sum())
