@@ -317,8 +317,19 @@
       pc_ = fvc_pcown;
     }
   }
-  auto pol = FvcPol(DevExeSpace(), nsl, Kokkos::AUTO, vl)
-                 .set_scratch_size(1, Kokkos::PerTeam(rgb));
+  // each team thread's cell data (G::Cell: sp ~45 Reals) in level-0 scratch, made by one
+  // vector lane and read by all (in registers it was held per lane, the same values on
+  // every lane of the thread); teams of kFvcTeam threads (vl lanes each)
+  using CellView = Kokkos::View<typename G::Cell*, DevExeSpace::scratch_memory_space,
+                                Kokkos::MemoryTraits<Kokkos::Unmanaged>>;
+#if defined(KOKKOS_ENABLE_CUDA) || defined(KOKKOS_ENABLE_HIP)
+  const int tsz = std::max(1, kFvcTeam/vl);
+#else
+  const int tsz = 1;
+#endif
+  auto pol = FvcPol(DevExeSpace(), nsl, tsz, vl)
+                 .set_scratch_size(1, Kokkos::PerTeam(rgb))
+                 .set_scratch_size(0, Kokkos::PerTeam(CellView::shmem_size(tsz)));
   // the tile colours (fvc_tcl; cart / sp: two, the parity of the global tile index; cs:
   // more, its corner tiles touch in threes): a tile's face neighbours rest while it
   // runs, so it reads their exit planes and edge cells without a race (a colour reads
@@ -348,6 +359,7 @@
     // (the team's ring, once: a scratch View allocates from the team's pool at each
     // construction, so it is made outside the tile loop)
     RgView rg_(tm.team_scratch(1), nrg);
+    CellView gcv_(tm.team_scratch(0), tsz);
     auto tile = [&](const int lg) {
     const int m = lg/ntile, T = lg % ntile;
     const int Tc[3] = {T % nt1, (T/nt1) % nt2, T/(nt1*nt2)};
@@ -679,8 +691,8 @@
               for (int a = 0; a < 3; ++a) {dsl[a] *= f;}
             }
           }
-          typename G::Cell gc_;
-          geo.CellInit(m, i, ib, jb, kb, gc_);
+          typename G::Cell &gc_ = gcv_(tm.team_rank());
+          Kokkos::single(Kokkos::PerThread(tm), [&]() {geo.CellInit(m, i, ib, jb, kb, gc_);});
           // (per cell, not per lane: S's slope per unit length, 1/chi, the gas's beta
           // and 1/sqrt(1 - beta^2) (ScGam's), so a lane divides once, by its Gamma)
           Real dsh[3];
