@@ -374,7 +374,8 @@ void Resistivity::AddEMFAmbipolarGnomonic(const DvceFaceFld4D<Real> &b0,
 
   // the radial-edge current one cell beyond the active range in x1 (the formula of
   // res_cs_j1, which has no radial derivative)
-  par_for("ad_cs_j1", DevExeSpace(), 0, nmb1, ks, ke+1, js, je+1, 0, 1,
+  // (j one column further each side: the ghost-column x2 edges below)
+  par_for("ad_cs_j1", DevExeSpace(), 0, nmb1, ks, ke+1, js-1, je+2, 0, 1,
   KOKKOS_LAMBDA(int m, int k, int j, int n) {
     const int i = (n == 0) ? is-1 : ie+1;
     auto bxi = [&](int kk, int jj) {   // B.e_xi at the x2 face (kk, jj, i)
@@ -424,8 +425,14 @@ void Resistivity::AddEMFAmbipolarGnomonic(const DvceFaceFld4D<Real> &b0,
   ops.cxi = cxi; ops.sxi = sxi; ops.cet = cet; ops.set = set;
   ops.ccl = ccl; ops.scl = scl;
   ops.SetVertex(v3_, msz_, js, je, ks, ke);   // 3-cell vertex edge
-  par_for("ad_cs_emf", DevExeSpace(), 0, nmb1, ks, ke+1, js, je+1, is, ie+1,
+  // j = js-1 and je+1: the x2 edges of the ghost columns only, which the x2-face
+  // Poynting flux averages (see AddEMFGnomonicResist, which set them to the Ohmic part)
+  par_for("ad_cs_emf", DevExeSpace(), 0, nmb1, ks, ke+1, js-1, je+1, is, ie+1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const bool gh = (j < js);   // j = je+1 is a ghost column for the x2 edge only
+    // (not at a cube vertex: that ghost-column edge is in the made-up corner block)
+    const bool x2e = !(v3_ && (gh || j > je) &&
+                       CsVertexGhostE2(msz_.d_view(m), k, j, js, je, ks, ke));
     // physical radial boundary face: the radial-edge J average uses the active column
     // (as the Cartesian/sp kernel; the Ohmic curl switches stencil there too)
     const bool rin = (mbbcs.d_view(m,BoundaryFace::inner_x1) != BoundaryFlag::block);
@@ -434,17 +441,17 @@ void Resistivity::AddEMFAmbipolarGnomonic(const DvceFaceFld4D<Real> &b0,
     const int ib = (i == ie+1 && rout) ? i-1 : i;
     CsEdgeJB s;
     // ---- x1 edge (r centre, xi face j, eta face k): along rhat
-    if (i <= ie) {
+    if (i <= ie && !gh) {
       ops.X1(m,k,j,i,s);
       e1(m,k,j,i) += CsEdgeAdEmf(1, s);
     }
     // ---- x2 edge (r face i, xi centre j, eta face k): along e_xi
-    if (j <= je) {
+    if (x2e) {
       ops.X2(m,k,j,i,ia,ib,s);
       e2(m,k,j,i) += CsEdgeAdEmf(2, s);
     }
     // ---- x3 edge (r face i, xi face j, eta centre k): along e_eta
-    if (k <= ke) {
+    if (k <= ke && !gh) {
       ops.X3(m,k,j,i,ia,ib,s);
       e3(m,k,j,i) += CsEdgeAdEmf(3, s);
     }
