@@ -994,9 +994,11 @@ def fvc_wire(c, g):
     2 x 2 MeshBlocks across (cs: 2 along x1).  The key's run counts the rows' reads of the
     walk's books (FVCWIRE lines): face_reads (RayFace, the E rows' face sums), mom_reads
     (FaceRayPi, the F rows' momentum sums), dsb_cells / xn_cells (OldVector's cells that
-    took fvc_dsb / fvc_xn); books_rel, books_ghost_rel: the largest relative difference of
-    the books' checksum after the last walk and as the rows read them (interior faces; a
-    MeshBlock's high faces in its ghost slots), informative.  finite: no NaN."""
+    took fvc_dsb / fvc_xn); books_same / lines: the stage lines whose interior face books
+    at the stage's end equal (checksum, exactly) those of the last walk (informative: the
+    rows read the last walk's books when the stage built rays and took no line through
+    older sets, ClosureExtrap; a MeshBlock's high ghost faces are GhostFill's copies of the
+    neighbour's walk books, or boundary values no row reads).  finite: no NaN."""
     keys = {'rad_vet/ray_fvc': 'true'}
     if g == 'cs':
         keys['rad_vet/ray_local'] = 'true'
@@ -1021,7 +1023,7 @@ def fvc_wire(c, g):
     with cf.ThreadPoolExecutor(arms_at_once()) as ex:
         dirs = dict(ex.map(one, specs))
     out = {'finite': True, 'face_reads': 0.0, 'mom_reads': 0.0, 'dsb_cells': 0.0,
-           'xn_cells': 0.0, 'books_rel': 0.0, 'books_ghost_rel': 0.0, 'lines': 0}
+           'xn_cells': 0.0, 'books_same': 0, 'lines': 0}
     for a in lays:
         d0, d1 = dirs[(a, 'off')], dirs[(a, 'on')]
         out['diff_' + a] = (vett.compare_dirs(d0, d1)[1]
@@ -1037,10 +1039,7 @@ def fvc_wire(c, g):
             v = [float(x) for x in r[3:]]
             for k, x in zip(('face_reads', 'mom_reads', 'dsb_cells', 'xn_cells'), v):
                 out[k] += x
-            for k, (bw, br) in (('books_rel', (v[4], v[6])),
-                                ('books_ghost_rel', (v[5], v[7]))):
-                e = abs(br - bw)/max(abs(bw), 1e-300) if np.isfinite(br - bw) else np.inf
-                out[k] = max(out[k], float(e))
+            out['books_same'] += int(r[7] == r[9])
     return out
 
 
