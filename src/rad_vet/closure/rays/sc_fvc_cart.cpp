@@ -639,7 +639,7 @@ void RadiationVet::ScFvcOne() {
               if (q < 0.0) {
                 io = xn; ibr = xn; sbr = sout;
               } else {
-                FvcPieceLin(iin, chi, sout, sl, q, xn, lp, io, ibr, sbr);
+                FvcPieceLin(iin, chi, sout, sl, q, xn, lp, io, ibr, sbr, sl);
                 if (dbgp && !(fabs(io) < 1.0e3)) {
                   printf("FVCPIECE i %d j %d k %d d %d g %d f %d iin %.6e chi %.6e sout %.6e "
                          "sl %.6e q %.3e xn %.6e l %.6e io %.6e ibar %.6e s0 %.6e\n", i, jb, kb,
