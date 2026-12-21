@@ -77,6 +77,15 @@ int FvcTile(const int nb, const int rep) {
 // table, the octant's signs for the faces, n = the direction itself
 struct FvcGeoCart {
   static constexpr bool kAll = false;
+  static constexpr bool kSeam = false;   // (cs panel seams only: stubs)
+  KOKKOS_INLINE_FUNCTION bool Seam(const int, const int) const {return false;}
+  KOKKOS_INLINE_FUNCTION
+  bool Nbc(const int, const int, const int, int &, int &, int &) const {return false;}
+  KOKKOS_INLINE_FUNCTION int SeamFn(const int, const int) const {return 0;}
+  template <class R, class X>
+  KOKKOS_INLINE_FUNCTION
+  Real SeamIn(const int, const int, const int, const int, const int, const R &,
+              const X &) const {return 0.0;}
   DvceArray4D<Real> pr;
   DvceArray3D<int> pn;
   DvceArray2D<Real> x1f;
