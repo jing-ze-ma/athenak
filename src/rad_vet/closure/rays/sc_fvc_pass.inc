@@ -99,6 +99,8 @@
   const int bmn_ = ibm_nr;
   const Kokkos::Array<int, 4> bmr_ = {ibm_ray[0], ibm_ray[1], ibm_ray[2], ibm_ray[3]};
   const bool nosl = (fvc_dbg & 1) != 0, cons = (fvc_dbg & 2) != 0;
+  const bool noedge = (fvc_dbg & 256) != 0;   // (diagnostic: no slope at a tile edge)
+  const bool nox1sl = (fvc_dbg & 512) != 0;   // (diagnostic: no slope along x1)
   const bool lmc = (fvc_dbg & 4) == 0, ustale = (fvc_dbg & 8) != 0;
   const Kokkos::Array<int, 3> tt = {t1, t2, t3};
 
@@ -556,6 +558,7 @@
                 const int pb = pm3[b];
                 if (nosl) {continue;}
                 const bool elo = (pb == 0), ehi = (pb == tt[b] - 1);
+                if ((noedge && (elo || ehi)) || (nox1sl && b == 0)) {continue;}
                 const int sdl = (sg[b] > 0) ? 0 : 1;   // (the lower neighbour's side)
                 if ((elo && !hx[b][sdl]) || (ehi && !hx[b][1 - sdl])) {continue;}
                 if (G::kSeam && b > 0) {   // (cs: none across a panel seam, as above)

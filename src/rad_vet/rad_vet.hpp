@@ -1262,6 +1262,16 @@ class RadiationVet {
   DvceArray1D<Real> fvc_cmw, fvc_cmxw, fvc_cq;   // fvc_cq: FvcRemapHost::cq's booking factors
   void ScFvcSpSetup();
   void ScFvcOneSp();
+  // ray_fvc on the cubed sphere (rays/sc_fvc_cs.cpp): fvc_geo 2; per block (panel, first
+  // global j, k, the seam code of lateral faces 2..5), the seam rows' index (FvcRemapCs
+  // Seam layout), the seam combination buffer, np per panel edge
+  DvceArray2D<int> fvc_cb;
+  DvceArray1D<int> fvc_csi;
+  DvceArray1D<Real> fvc_csb;
+  int fvc_cnp = 0;
+  void ScFvcCsSetup();
+  void ScFvcOneCs();
+  void ScFvcCsSeam();
   DvceArray2D<int> fvc_lv, fvc_nb;    // tile level cells (mirrored); block neighbours
   DvceArray1D<int> fvc_lo;            // level starts
   DvceArray1D<int> fvc_tcl;           // (m*ntile + T): the tile's colour, 0 .. fvc_ncol - 1

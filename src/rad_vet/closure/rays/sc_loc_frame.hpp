@@ -12,8 +12,12 @@
 //! (rays/sc_local.hpp's grid).
 //!  - spherical polar: (e_r, e_theta, e_phi) (LocalBasis);
 //!  - cubed sphere: on panel p (axes a, b, n, coordinates/cubed_sphere.hpp) at the unit
-//!    vector r: e_r = r, e_a = the panel's a orthonormalised against r (the chart's
-//!    d/dxi direction), e_b = e_r x e_a.  It is defined beyond the panel's edge too (the
+//!    vector r: e_r = r, e_1 = the panel's b orthonormalised against r (the chart's
+//!    d/deta direction), e_2 = e_r x e_1.  (USER 12-20: oriented as sp's (e_r, e_theta,
+//!    e_phi): on the equatorial panels b = z, so e_1 = -e_theta and the 126 set's rings
+//!    sit as on sp (the set is symmetric under psi -> psi + pi); the earlier e_1 = a
+//!    turned the rings by 90 deg and darkened shadows, exact discrete-ordinate shade
+//!    0.85 / 0.106 vs sp 1.61 / 1.11.)  It is defined beyond the panel's edge too (the
 //!    gnomonic chart is), so a cell of panel q read at a foot on panel p is read in q's
 //!    frame at the foot: the seam's turn of the light is part of the angle read;
 //!  - Cartesian: the global frame (no turn: today's slab sweep, vgd_locf = 3).
@@ -25,7 +29,7 @@
 
 namespace radvet {
 
-// the frame of cubed-sphere panel p at the unit vector r: rows e_r, e_a, e_b
+// the frame of cubed-sphere panel p at the unit vector r: rows e_r, e_1 (along b), e_r x e_1
 KOKKOS_INLINE_FUNCTION
 void ScLocCsFrame(const int p, const Real r[3], Real e[3][3]) {
   if (p < 0) {   // (ray_local_frame = global: the global frame)
@@ -36,9 +40,12 @@ void ScLocCsFrame(const int p, const Real r[3], Real e[3][3]) {
   }
   Real a[3], b[3], nn[3];
   cubed_sphere::PanelFrame(p, a, b, nn);
-  const Real ar = a[0]*r[0] + a[1]*r[1] + a[2]*r[2];
+  (void) a;
+  (void) nn;
+  // (e_1 along the panel's b tangent: the frame oriented as sp's, see the file note)
+  const Real br = b[0]*r[0] + b[1]*r[1] + b[2]*r[2];
   Real t[3];
-  for (int c = 0; c < 3; ++c) {t[c] = a[c] - ar*r[c];}
+  for (int c = 0; c < 3; ++c) {t[c] = b[c] - br*r[c];}
   const Real it = 1.0/sqrt(t[0]*t[0] + t[1]*t[1] + t[2]*t[2]);
   for (int c = 0; c < 3; ++c) {
     e[0][c] = r[c];
