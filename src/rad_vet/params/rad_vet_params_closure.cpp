@@ -251,6 +251,12 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     if (pin->DoesParameterExist("rad_vet","face_balance_op_stream")) {
       cln_fbost = pin->GetBoolean("rad_vet","face_balance_op_stream");
     }
+    // face_balance_op_freeze (read only when named, false): s computed in a solve's first
+    // pass only and kept for its later passes (the rows' residual at E = J moves with E_k
+    // through B: per-pass factors kept the Newton passes from settling, geo_wall_cs)
+    if (pin->DoesParameterExist("rad_vet","face_balance_op_freeze")) {
+      cln_fbofz = pin->GetBoolean("rad_vet","face_balance_op_freeze");
+    }
     if (pin->DoesParameterExist("rad_vet","face_balance_op_dbg")) {   // (wiring check)
       cln_fbod = pin->GetBoolean("rad_vet","face_balance_op_dbg");
     }

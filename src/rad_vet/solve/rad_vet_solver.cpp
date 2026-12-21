@@ -224,6 +224,7 @@ void RadiationVet::FluxCeiling() {
 //! difference into one side's E.
 
 void RadiationVet::FaceBracket() {
+  cln_fbgs = false;   // (face_balance_op_stream: fresh half ranges)
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   int is = indcs.is, ie = indcs.ie;
   int js = indcs.js, je = indcs.je;
@@ -463,16 +464,20 @@ void RadiationVet::FaceBalance() {
 //! interior faces); s scales the half ranges fc g+- themselves (write-back included) and
 //! the rows are rebuilt (PreconditionerSetup); physical boundary faces keep theirs.
 
-void RadiationVet::FaceBalanceOp() {
+void RadiationVet::FaceBalanceOp(const bool fresh) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
   const int ks = indcs.ks, ke = indcs.ke, nmb1 = pmy_pack->nmb_thispack - 1;
-  if (cln_fbs.extent_int(0) != nmb1 + 1 || cln_fbs.extent_int(4) != cln_s.extent_int(4)) {
-    RV_REALLOC(cln_fbs, nmb1 + 1, 1, cln_s.extent_int(2), cln_s.extent_int(3),
+  // (slot 0: the pass's factor; slot 1: the product kept for face_balance_op_freeze)
+  if (cln_fbs.extent_int(0) != nmb1 + 1 || cln_fbs.extent_int(4) != cln_s.extent_int(4) ||
+      cln_fbs.extent_int(1) < 2) {
+    RV_REALLOC(cln_fbs, nmb1 + 1, 2, cln_s.extent_int(2), cln_s.extent_int(3),
                cln_s.extent_int(4));
+    Kokkos::deep_copy(DevExeSpace(), cln_fbs, 1.0);
   }
   SolveArgs x = MakeArgs();
   auto fb = cln_fbs;
+  const bool keep = cln_fbofz && !fresh;   // (a later pass: the kept product)
   auto st = cln_st;
   auto op = opac;
   auto x1f = pmy_pack->pcoord->xx1f;
@@ -481,8 +486,16 @@ void RadiationVet::FaceBalanceOp() {
   const int nst = s7 ? 7 : CLN_ST;
   const bool md = pmy_pack->pmesh->multi_d, td = pmy_pack->pmesh->three_d;
   const bool fst = cln_fbost;
-  for (int ps = 0; ps < cln_fbnp; ++ps) {
-    Kokkos::deep_copy(DevExeSpace(), fb, 1.0);
+  if (cln_fbofz && fresh) {
+    Kokkos::deep_copy(DevExeSpace(), Kokkos::subview(fb, Kokkos::ALL, 1, Kokkos::ALL,
+                                                     Kokkos::ALL, Kokkos::ALL), 1.0);
+  }
+  const int npass = keep ? 1 : cln_fbnp;
+  const int sl = keep ? 1 : 0;   // (the slot applied)
+  for (int ps = 0; ps < npass; ++ps) {
+  if (!keep) {
+    Kokkos::deep_copy(DevExeSpace(), Kokkos::subview(fb, Kokkos::ALL, 0, Kokkos::ALL,
+                                                     Kokkos::ALL, Kokkos::ALL), 1.0);
     SolveFor("cln_fbop_j", nmb1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       x.w(m,CLW_Z,k,j,i) = fmax(x.cs(m,CLN_JR,k,j,i), 0.0);
@@ -533,17 +546,27 @@ void RadiationVet::FaceBalanceOp() {
       std::printf("FBOP rank %d pass %d: s != 1 in %d cells, s [%.4g %.4g]\n",
                   global_variable::my_rank, ps, nch, smn, smx2);
     }
-    GhostFill(cln_fbs, 0, 1);
+    if (cln_fbofz) {   // (the product of the passes, kept)
+      SolveFor("cln_fbop_k", nmb1, ks, ke, js, je, is, ie,
+      KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+        fb(m,1,k,j,i) *= fb(m,0,k,j,i);
+      });
+    }
+    GhostFill(cln_fbs, 0, cln_fbofz ? 2 : 1);
+  } else if (fst && cln_fbgs) {
+    continue;   // (the half ranges still carry the kept product; the rows were built on them)
+  }
     if (fst) {   // (stream: the out-going half ranges themselves, then the rows anew)
       for (int dir = 0; dir < x.nf; ++dir) {
         const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
         SolveFor("cln_fbop_g", nmb1, ks, ke+dk, js, je+dj, is, ie+di,
         KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
           if (IsBoundaryFace(x, dir, m, k, j, i)) return;
-          x.fc[dir](m,CLF_HP,k,j,i) *= fb(m,0,k-dk,j-dj,i-di);
-          x.fc[dir](m,CLF_HM,k,j,i) *= fb(m,0,k,j,i);
+          x.fc[dir](m,CLF_HP,k,j,i) *= fb(m,sl,k-dk,j-dj,i-di);
+          x.fc[dir](m,CLF_HM,k,j,i) *= fb(m,sl,k,j,i);
         });
       }
+      cln_fbgs = cln_fbofz;
       cln_fwq = false;
       PreconditionerSetup();   // (face weights, rows, preconditioner, CoarseSetup)
       continue;
@@ -553,24 +576,24 @@ void RadiationVet::FaceBalanceOp() {
       const Real qr = x.feedback ? x.w(m,CLW_RY,k,j,i) : 1.0;
       const Real base = 1.0 + x.h*x.c*op(m,VET_OP_E,k,j,i)*qr +
                         x.w(m,CLW_PD,k,j,i) - BookSource(x, m, k, j, i);
-      const Real fc0 = fb(m,0,k,j,i);
+      const Real fc0 = fb(m,sl,k,j,i);
       for (int s = 0; s < nst; ++s) {
         int dk, dj, di;
         StOff(s, dk, dj, di);
         if ((dj != 0 && !md) || (dk != 0 && !td)) continue;
         Real &a = st(m,s,k-ks,j-js,i-is);
-        a = (s == 0) ? base + fc0*(a - base) : a*fb(m,0,k+dk,j+dj,i+di);
+        a = (s == 0) ? base + fc0*(a - base) : a*fb(m,sl,k+dk,j+dj,i+di);
       }
       x.w(m,CLW_A0,k,j,i) = base + fc0*(x.w(m,CLW_A0,k,j,i) - base);
-      x.w(m,CLW_AM,k,j,i) *= fb(m,0,k,j,i-1);
-      x.w(m,CLW_AP,k,j,i) *= fb(m,0,k,j,i+1);
+      x.w(m,CLW_AM,k,j,i) *= fb(m,sl,k,j,i-1);
+      x.w(m,CLW_AP,k,j,i) *= fb(m,sl,k,j,i+1);
       if (md) {
-        x.w(m,CLW_TM,k,j,i) *= fb(m,0,k,j-1,i);
-        x.w(m,CLW_TM+1,k,j,i) *= fb(m,0,k,j+1,i);
+        x.w(m,CLW_TM,k,j,i) *= fb(m,sl,k,j-1,i);
+        x.w(m,CLW_TM+1,k,j,i) *= fb(m,sl,k,j+1,i);
       }
       if (td) {
-        x.w(m,CLW_TM+2,k,j,i) *= fb(m,0,k-1,j,i);
-        x.w(m,CLW_TM+3,k,j,i) *= fb(m,0,k+1,j,i);
+        x.w(m,CLW_TM+2,k,j,i) *= fb(m,sl,k-1,j,i);
+        x.w(m,CLW_TM+3,k,j,i) *= fb(m,sl,k+1,j,i);
       }
     });
   }
@@ -756,7 +779,8 @@ void RadiationVet::PreconditionerSetup() {
     }
     x.w(m,CLW_A0,k,j,i) = a0;
   });
-  CoarseSetup();
+  // (face_balance_op scales these rows next and sets the coarse levels up itself)
+  if (!(cln_fbop && !cln_fbost)) CoarseSetup();
 }
 
 //----------------------------------------------------------------------------------------

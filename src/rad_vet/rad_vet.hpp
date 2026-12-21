@@ -662,7 +662,7 @@ class RadiationVet {
   int CountUnrealizable();
   void FaceBracket();
   void FaceBalance();   // (face_balance, rad_vet_solver.cpp)
-  void FaceBalanceOp();   // (face_balance_op, rad_vet_solver.cpp; PassRows)
+  void FaceBalanceOp(const bool fresh);   // (face_balance_op, rad_vet_solver.cpp; PassRows)
   void FluxMemoryKeep(const bool save);
   // ray history a failed stage's builds change: kept at the stage-loop start, put back
   // with U^n (Time2Stash, Time2Restore) for the backward-Euler redo
@@ -984,6 +984,8 @@ class RadiationVet {
   bool cln_fbal = false;        // face_balance (FaceBracket): out-going half ranges to the rays' cell balance
   int cln_fbnp = 1;             // face_balance_pass: its Jacobi passes
   bool cln_fbop = false;        // face_balance_op (PassRows): the assembled rows' residual at E = J
+  bool cln_fbofz = false;       // face_balance_op_freeze: s from the step's first pass, kept for its later passes
+  bool cln_fbgs = false;        // (stream: fc g+- carry the kept factor; FaceBracket clears)
   bool cln_fbost = false;       // face_balance_op_stream: s on the out-going stream part (fc g+-), rows rebuilt
   bool cln_fbod = false;        // face_balance_op_dbg: per pass count of s != 1, min/max s (stdout)
   Real cln_fbsm = 4.0;          // face_balance_smax: s in [1/smax, smax]
