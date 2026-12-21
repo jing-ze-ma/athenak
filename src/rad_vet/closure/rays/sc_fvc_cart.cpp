@@ -679,6 +679,21 @@ void RadiationVet::ScFvcOne() {
                                                                   0.0, 0.0};
             Real ibs = 0.0, sbv = 0.0, vt = 0.0, xbv = 0.0;
             const int npp = pn_(m,ib,d);
+            // the memory's in-cell profile follows S's (pairs anchored as S) about the
+            // pairs' own volume mean of sbar, so its cell mean is X^n exactly (the E rows'
+            // memory sum_d w_d X^n_d is the rays' own; = the centre value for linear S)
+            Real sbm = s0;
+            if (q > 0.0) {
+              Real sv = 0.0, vv = 0.0;
+              for (int pq = 0; pq < npp; ++pq) {
+                const int bq = pq*FVC_PS;
+                const Real so = s0 + gS[0]*pr_(m,ib,bq+8,d) + gS[1]*pr_(m,ib,bq+9,d) +
+                                gS[2]*pr_(m,ib,bq+10,d);
+                sv += pr_(m,ib,bq+3,d)*sbr0(so, sl, chi, pr_(m,ib,bq+4,d));
+                vv += pr_(m,ib,bq+3,d);
+              }
+              if (vv > 0.0) {sbm = sv/vv;}
+            }
             for (int pq = 0; pq < npp; ++pq) {
               const int bq = pq*FVC_PS;
               const int g = static_cast<int>(pr_(m,ib,bq,d));
@@ -696,10 +711,10 @@ void RadiationVet::ScFvcOne() {
               if (q < 0.0) {
                 io = xn; ibr = xn; sbr = sout;
               } else {
-                // (the memory as S: the cell's X^n plus S's linear field about the centre,
-                // so the pair's own memory mean is xn + (sout - s0) - sl chi l/2 = xn +
-                // (its sbar - s0); exact for a linear field, piece by piece)
-                const Real xp = xn + (sbr0(sout, sl, chi, lp) - s0);
+                // (the memory as S: the cell's X^n plus S's linear field about the pairs'
+                // mean sbm, so the pair's own memory mean is xn + (its sbar - sbm) and the
+                // volume mean is xn; exact for a linear field, piece by piece)
+                const Real xp = xn + (sbr0(sout, sl, chi, lp) - sbm);
                 xbv += vp*xp;
                 FvcPieceLin(iin, chi, sout, sl, q, xp, lp, io, ibr, sbr, sl);
                 if (dbgp && !(fabs(io) < 1.0e3)) {
