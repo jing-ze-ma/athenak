@@ -1292,7 +1292,9 @@ class RadiationVet {
   void FvcRstPack(DvceArray5D<Real> &dst, const int nmb) const;
   void FvcRstStash(const DvceArray5D<Real> &src, const std::int32_t *h);
   bool FvcRstApply();
+  int64_t FvcRstNdsb() const;   // (fvc_dsb's Reals per MeshBlock ahead of the planes)
   DvceArray5D<Real> fvc_rst;
+  int64_t fvc_rst_nd = 0;   // (the file's fvc_dsb Reals per MeshBlock, FvcRstStash)
   bool fvc_rst_psol = false;
   int fvc_rst_cyc0 = -1;
   int fvc_nhr = 0;
