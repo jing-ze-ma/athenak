@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <limits>
 
 #include "athena.hpp"
 #include "mesh/mesh.hpp"
@@ -205,6 +206,14 @@ struct RayIntensity {
 
 void RadiationVet::FaceHalf(const DvceArray2D<Real> &dv, const int o,
                             const bool zero, const int fo) {
+  if (fvc_wire) {   // (dbg_fvc_wire: the walk replaces it; cln_fh NaN)
+    if (cln_fh.extent_int(0) != pmy_pack->nmb_thispack) {
+      RV_REALLOC(cln_fh, pmy_pack->nmb_thispack, 12, cln_s.extent_int(2),
+                 cln_s.extent_int(3), cln_s.extent_int(4));
+    }
+    Kokkos::deep_copy(DevExeSpace(), cln_fh, std::numeric_limits<Real>::quiet_NaN());
+    return;
+  }
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
   const int ks = indcs.ks, ke = indcs.ke, n = vgd_n, nmb1 = pmy_pack->nmb_thispack - 1;
@@ -302,6 +311,10 @@ Real Contrast(const Real tt, const Real tr) {
 //! with a thick neighbour both ahead and beside do any work
 
 void RadiationVet::RayFaceIn() {
+  if (fvc_wire) {   // (dbg_fvc_wire: the walk's face sums carry it; face_in slots NaN)
+    FvcWirePoisonSlots(FiSlot(pmy_pack->pmesh->use_cubed_sphere), CLN_NFI);
+    return;
+  }
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
   const int ks = indcs.ks, ke = indcs.ke, nmb = pmy_pack->nmb_thispack;
@@ -422,6 +435,13 @@ void RadiationVet::RayFaceIn() {
 //! spreads the remainder over the column. Cubed sphere: Cartesian momentum
 
 void RadiationVet::RayFaceSums() {
+  if (fvc_wire) {   // (dbg_fvc_wire: the walk replaces it; its outputs NaN, rays/sc_fvc_wire)
+    FvcWirePoisonSlots(CLN_F2, 12);
+    if (pmy_pack->pmesh->use_cubed_sphere && cln_s.extent_int(1) > CLN_FH) {
+      FvcWirePoisonSlots(CLN_FH, std::min(CLN_KP, cln_s.extent_int(1)) - CLN_FH);
+    }
+    return;
+  }
   BookX1Finish();   // (ray_book_lite on sp / cs: the sweep's x1 crossings)
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   int is = indcs.is, ie = indcs.ie;

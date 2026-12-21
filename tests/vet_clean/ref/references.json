@@ -2431,6 +2431,21 @@
   "_about": "layout at production-like resolution: one MeshBlock against 2 x 2 (cs: 2 along x1) on 4 ranks, SDIRK2 + time-dependent rays + lean walk, 32 cells, 48 steps: bitwise",
   "equal": {"finite": true, "diff": 0.0, "diff_mid": 0.0}
  },
+ "fvc_wire_cart": {
+  "_about": "ray_fvc wiring (USER 12-20): every output of the replaced path NaN (dbg_fvc_wire) gives the same run bitwise, and the rows read the walk's books (counts > 0)",
+  "equal": {"finite": true, "diff_one": 0.0, "diff_blocks": 0.0},
+  "min": {"face_reads": 1, "mom_reads": 1, "dsb_cells": 1}
+ },
+ "fvc_wire_sp": {
+  "_about": "ray_fvc wiring (USER 12-20): every output of the replaced path NaN (dbg_fvc_wire) gives the same run bitwise, and the rows read the walk's books (counts > 0)",
+  "equal": {"finite": true, "diff_one": 0.0, "diff_blocks": 0.0},
+  "min": {"face_reads": 1, "mom_reads": 1, "dsb_cells": 1}
+ },
+ "fvc_wire_cs": {
+  "_about": "ray_fvc wiring (USER 12-20): every output of the replaced path NaN (dbg_fvc_wire) gives the same run bitwise, and the rows read the walk's books (counts > 0)",
+  "equal": {"finite": true, "diff_one": 0.0, "diff_blocks": 0.0},
+  "min": {"face_reads": 1, "mom_reads": 1, "dsb_cells": 1}
+ },
  "geo_poison_cart_edge": {
   "_about": "geo_poison_cart's band_edge arm alone (dbg_band_margin -1: the slab PLM foot's rows at the band's edge, ScPlmIn)",
   "equal": {"finite": true, "band_edge_nan": 0.0, "band_edge_big": 0.0}

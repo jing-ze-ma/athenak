@@ -55,6 +55,7 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/dbg_inf", nullptr},
     {"rad_vet/dbg_reject*", nullptr}, {"rad_vet/dbg_cone_state", nullptr},
     {"rad_vet/dbg_rst_sums", nullptr}, {"rad_vet/dbg_poison", nullptr},
+    {"rad_vet/dbg_fvc_wire", nullptr},
     {"rad_vet/dbg_band_margin", nullptr},
     {"rad_vet/dbg_gas_*", nullptr}, {"rad_vet/lz_ledger*", nullptr},
     {"rad_vet/transport", "=implicit"}, {"rad_vet/closure", "=sc"},

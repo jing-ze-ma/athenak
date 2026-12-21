@@ -103,6 +103,7 @@ TaskStatus RadiationVet::StageSolve(Driver *pdriver, int stage) {
   // 3. the new state: face fluxes, E, cell fluxes, gas, stage slopes, L_z books
   UpdateState(p);                   // WriteBack                             (_update)
   VerdictState(p);                  // gas eint: t2_fail, dt_retry           (_update)
+  if (fvc_wire) FvcWireReport(stage);   // dbg_fvc_wire: the rows' reads (rays/sc_fvc_wire)
   if (!t2_fail && !dtr_fail) HrBooks(1);   // not a discarded try
   cln_xd_on = false;                // the donor q is of this solve's passes only
 

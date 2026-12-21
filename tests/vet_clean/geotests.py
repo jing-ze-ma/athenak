@@ -979,6 +979,71 @@ def poison(c, g, only=None):
     return out
 
 
+WIRE_RX = re.compile(r'^FVCWIRE cycle (\d+) stage (\d+) builds (\d+) face_reads (\S+) '
+                     r'mom_reads (\S+) dsb_cells (\S+) xn_cells (\S+) books_walk (\S+) '
+                     r'(\S+) books_rows (\S+) (\S+)', re.M)
+
+
+def fvc_wire(c, g):
+    """the ray_fvc wiring gate (USER 12-20: walk numbers must not measure the replaced
+    path): bits' run with ray_fvc (cs: ray_local) and dbg_fvc_wire, which makes every
+    output of the path the walk replaces NaN where that path would make it (RayFaceSums,
+    FaceHalf, RayFaceIn, ClosureFromSc's face slots left for RayFaceSums, the old
+    sweeps' book-lite and r-face sums; rays/sc_fvc_wire.cpp), against the same run
+    without the key: bitwise (diff), else a row reads the old path.  One MeshBlock and
+    2 x 2 MeshBlocks across (cs: 2 along x1).  The key's run counts the rows' reads of the
+    walk's books (FVCWIRE lines): face_reads (RayFace, the E rows' face sums), mom_reads
+    (FaceRayPi, the F rows' momentum sums), dsb_cells / xn_cells (OldVector's cells that
+    took fvc_dsb / fvc_xn); books_rel, books_ghost_rel: the largest relative difference of
+    the books' checksum after the last walk and as the rows read them (interior faces; a
+    MeshBlock's high faces in its ghost slots), informative.  finite: no NaN."""
+    keys = {'rad_vet/ray_fvc': 'true'}
+    if g == 'cs':
+        keys['rad_vet/ray_local'] = 'true'
+        keys['rad_vet/vet_gd_gl_nmu'] = None   # (ray_local: its own 126 directions)
+    n = BITS_N[g]
+    lays = {'one': {}, 'blocks': {'cs': {'meshblock/nx1': n//2}}.get(
+        g, {'meshblock/nx2': n//2, 'meshblock/nx3': n//2})}
+    specs = [(a, w) for a in lays for w in ('off', 'on')]
+
+    def one(sp):
+        a, w = sp
+        ov = dict(keys, **lays[a])
+        if w == 'on':
+            ov['rad_vet/dbg_fvc_wire'] = 'true'
+        try:
+            return sp, bits_run(c, g, '%s_%s' % (a, w), ov)
+        except RuntimeError as e:   # (a poisoned read can stop the run: no result)
+            print('fvc_wire %s_%s: %s' % (a, w, e))
+            return sp, None
+
+    import concurrent.futures as cf
+    with cf.ThreadPoolExecutor(arms_at_once()) as ex:
+        dirs = dict(ex.map(one, specs))
+    out = {'finite': True, 'face_reads': 0.0, 'mom_reads': 0.0, 'dsb_cells': 0.0,
+           'xn_cells': 0.0, 'books_rel': 0.0, 'books_ghost_rel': 0.0, 'lines': 0}
+    for a in lays:
+        d0, d1 = dirs[(a, 'off')], dirs[(a, 'on')]
+        out['diff_' + a] = (vett.compare_dirs(d0, d1)[1]
+                            if d0 is not None and d1 is not None else float('inf'))
+        for d in (d0, d1):
+            out['finite'] = out['finite'] and d is not None and bool(np.all(
+                np.isfinite(vett.last_bin(d, 'vet')['vet_e'])))
+        if d1 is None:
+            continue
+        rows = WIRE_RX.findall(open(os.path.join(d1, 'run.log')).read())
+        out['lines'] += len(rows)
+        for r in rows:
+            v = [float(x) for x in r[3:]]
+            for k, x in zip(('face_reads', 'mom_reads', 'dsb_cells', 'xn_cells'), v):
+                out[k] += x
+            for k, (bw, br) in (('books_rel', (v[4], v[6])),
+                                ('books_ghost_rel', (v[5], v[7]))):
+                e = abs(br - bw)/max(abs(bw), 1e-300) if np.isfinite(br - bw) else np.inf
+                out[k] = max(out[k], float(e))
+    return out
+
+
 def noise(c, g='sp', n=64, steps=48):
     """the layout gate at production-like resolution (the 12-20 TD foot bug grew only at
     N >= 256 from round-off seeds): bits' two spheres on n cells across, steps steps of

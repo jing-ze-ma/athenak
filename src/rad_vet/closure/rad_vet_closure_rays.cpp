@@ -323,6 +323,11 @@ void RadiationVet::ClosureFromSc() {
                                  indcs.nx1 + 2*indcs.ng);
   }
   const bool bok = cln_book;
+  // dbg_fvc_wire: what this closure leaves for the replaced path to fill (the face slots
+  // RayFaceSums would write; on the slab with ray_book the book sweep's cell moments) is
+  // NaN, so a row that reads it fails (the walk's books are taken from cs below)
+  const bool wpn = fvc_wire;
+  const Real wnan = std::numeric_limits<Real>::quiet_NaN();
   const int bjc = (cln_book && vgd_bks != nullptr) ? 2 : 0;
   DvceArray2D<Real> bcv;
   DvceArray3D<Real> bvf;
@@ -491,6 +496,14 @@ void RadiationVet::ClosureFromSc() {
       for (int c = 0; c < f0; ++c) {q[c] = CellMoment(c, kb) ? cs(m,c,k,j,i) : 0.0;}
       for (int c = 0; c < CLN_NFI; ++c) {q[f0+c] = cs(m,f0+c,k,j,i);}
       for (int b = 0; b < 3; ++b) {hp[b] = q[CLN_HP+b], hm[b] = q[CLN_HM+b];}
+    }
+    if (wpn) {   // (dbg_fvc_wire)
+      for (int c = CLN_F2; c < KmSlot(kb); ++c) {
+        if (c != CLN_JR) {q[c] = wnan;}
+      }
+      if (bok && slb) {   // (the book sweep did not run: its cell moments)
+        for (int c = 0; c < CLN_F2; ++c) {q[c] = wnan;}
+      }
     }
     q[CLN_JR] = q[CLN_J];
     // Cartesian slab: the face sums the sweep made (ScSlabFaceSum); ray_fvc: the walk's

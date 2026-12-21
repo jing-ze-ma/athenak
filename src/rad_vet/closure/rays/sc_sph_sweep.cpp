@@ -60,6 +60,11 @@ void RadiationVet::ScSweep() {
   if (marena_k2live) ScFatal("a sweep while the mem_arena holds this step's K2");
   if (vgd_fvc) {   // ray_fvc (rays/sc_fvc_cart.cpp)
     ScFvcPass();
+    if (fvc_wire) {   // (dbg_fvc_wire: rays/sc_fvc_wire.cpp)
+      FvcWirePoisonBuild();
+      FvcWireBooks(fvc_wbk);
+      ++fvc_wnb;
+    }
     return;
   }
   if (vgd_csg) {   // the cubed sphere (rays/sc_cs_sweep.cpp; ray_local: sc_loc_cs.cpp)
