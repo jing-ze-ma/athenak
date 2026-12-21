@@ -46,30 +46,8 @@
 #include "rad_vet/closure/rays/sc_ray.hpp"
 #include "rad_vet/closure/rays/sc_fvc_geo.hpp"
 #include "rad_vet/closure/rays/sc_fvc_piece.hpp"
+#include "rad_vet/closure/rays/sc_fvc_common.hpp"
 #include "rad_vet/closure/rays/sc_segment.hpp"
-
-namespace radvet {
-namespace fvcd {
-// a cell's sums over an octant's directions (the vector lanes' reduction)
-struct FvcAcc {
-  Real v[26];
-  KOKKOS_INLINE_FUNCTION FvcAcc() {for (int q = 0; q < 26; ++q) {v[q] = 0.0;}}
-  KOKKOS_INLINE_FUNCTION FvcAcc &operator+=(const FvcAcc &o) {
-    for (int q = 0; q < 26; ++q) {v[q] += o.v[q];}
-    return *this;
-  }
-};
-
-}  // namespace fvcd
-}  // namespace radvet
-
-namespace Kokkos {
-template <> struct reduction_identity<radvet::fvcd::FvcAcc> {
-  KOKKOS_FORCEINLINE_FUNCTION static radvet::fvcd::FvcAcc sum() {
-    return radvet::fvcd::FvcAcc();
-  }
-};
-}  // namespace Kokkos
 
 namespace radvet {
 
@@ -90,16 +68,60 @@ int FvcTile(const int nb, const int rep) {
   return 1;
 }
 
-// a piece's mean S (FvcPieceLin's sbar)
-KOKKOS_INLINE_FUNCTION
-Real sbr0(const Real sout, const Real sl, const Real chi, const Real l) {
-  return sout - 0.5*sl*chi*l;
-}
-
-KOKKOS_INLINE_FUNCTION
-Real FvcMinmod(const Real a, const Real b) {   // (and MC from it)
-  return (a*b <= 0.0) ? 0.0 : ((fabs(a) < fabs(b)) ? a : b);
-}
+// the Cartesian geometry hooks of the shared pass (sc_fvc_pass.inc): the per-x1 pair
+// table, the octant's signs for the faces, n = the direction itself
+struct FvcGeoCart {
+  static constexpr bool kAll = false;
+  DvceArray4D<Real> pr;
+  DvceArray3D<int> pn;
+  DvceArray2D<Real> x1f;
+  ScLG lg;
+  DualArray1D<RegionSize> mbsize;
+  struct Cell {Real dw[3];};
+  KOKKOS_INLINE_FUNCTION
+  void CellInit(const int m, const int i, const int, const int, const int, Cell &c) const {
+    c.dw[0] = x1f(m,i+1) - x1f(m,i);
+    c.dw[1] = lg.Dx2(mbsize, m);
+    c.dw[2] = lg.Dx3(mbsize, m);
+  }
+  KOKKOS_INLINE_FUNCTION Real Hw(const Cell &c, const int a) const {return c.dw[a];}
+  KOKKOS_INLINE_FUNCTION
+  void Cart(const Cell &, const Real nv[3], Real n[3]) const {
+    n[0] = nv[0]; n[1] = nv[1]; n[2] = nv[2];
+  }
+  KOKKOS_INLINE_FUNCTION
+  void CartAt(const int, const int, const int, const Real l0, const Real l1, const Real l2,
+              Real n[3]) const {
+    n[0] = l0; n[1] = l1; n[2] = l2;
+  }
+  KOKKOS_INLINE_FUNCTION
+  void Cls(const Cell &, const Real nva[3], const int gin[3], signed char cls[6]) const {
+    for (int a = 0; a < 3; ++a) {
+      const bool on = nva[a] != 0.0;
+      cls[gin[a]] = on ? 1 : 0;
+      cls[gin[a] ^ 1] = on ? -1 : 0;
+    }
+  }
+  KOKKOS_INLINE_FUNCTION
+  Real Mu(const Cell &, const int F, const Real nv[3]) const {return nv[F/2];}
+  template <class E>
+  KOKKOS_INLINE_FUNCTION
+  void Pairs(const Cell &, const int m, const int ib, const int d, const Real *,
+             E &&emit) const {
+    const int npp = pn(m,ib,d);
+    for (int pq = 0; pq < npp; ++pq) {
+      const int bq = pq*FVC_PS;
+      const Real xi[3] = {pr(m,ib,bq+5,d), pr(m,ib,bq+6,d), pr(m,ib,bq+7,d)};
+      const Real xe[3] = {pr(m,ib,bq+8,d), pr(m,ib,bq+9,d), pr(m,ib,bq+10,d)};
+      emit(static_cast<int>(pr(m,ib,bq,d)), static_cast<int>(pr(m,ib,bq+1,d)),
+           pr(m,ib,bq+2,d), pr(m,ib,bq+3,d), pr(m,ib,bq+4,d), xi, xe);
+    }
+  }
+  KOKKOS_INLINE_FUNCTION bool Remap(const int) const {return false;}
+  template <class R, class X>
+  KOKKOS_INLINE_FUNCTION
+  Real Comp(const Cell &, const int, const int, const R &, const X &) const {return 0.0;}
+};
 }  // namespace
 
 //----------------------------------------------------------------------------------------
@@ -111,7 +133,15 @@ void RadiationVet::ScFvcSetup() {
   auto &indcs = pm->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n;
   const int nx[3] = {indcs.nx1, indcs.nx2, indcs.nx3};
-  if (vgd_slab != 1) {ScFatal("rad_vet/ray_fvc: Cartesian slab only (stage 1)");}
+  // the geometry: 0 the Cartesian slab, 1 spherical polar with ray_local's 126 local
+  // directions (sc_fvc_sp.cpp)
+  if (vgd_slab == 1) {
+    fvc_geo = 0;
+  } else if (!vgd_csg && vgd_locset && vgd_locf == 1) {
+    fvc_geo = 1;
+  } else {
+    ScFatal("rad_vet/ray_fvc: the Cartesian slab or spherical polar with ray_local only");
+  }
   if (vgd_w < 1) {ScFatal("rad_vet/ray_fvc: needs the lateral band (vgd_w >= 1)");}
   const int rep[3] = {0, 0, 0};
   int tf = 1;
@@ -206,9 +236,14 @@ void RadiationVet::ScFvcSetup() {
   RV_REALLOC(fvc_fr, 2*npl);
   RV_REALLOC(fvc_dsb, nmb, indcs.nx3, indcs.nx2, indcs.nx1);
   RV_REALLOC(fvc_xn, nmb, indcs.nx3, indcs.nx2, indcs.nx1);
-  RV_REALLOC(fvc_pr, nmb, indcs.nx1, FVC_NP*FVC_PS, n);
-  RV_REALLOC(fvc_pn, nmb, indcs.nx1, n);
+  if (fvc_geo == 0) {
+    RV_REALLOC(fvc_pr, nmb, indcs.nx1, FVC_NP*FVC_PS, n);
+    RV_REALLOC(fvc_pn, nmb, indcs.nx1, n);
+  } else {
+    ScFvcSpSetup();   // (the remap tables, sc_fvc_sp.cpp; pairs on the fly)
+  }
   RV_REALLOC(fvc_od, n);
+  RV_REALLOC(fvc_odi, n);
   RV_REALLOC(fvc_oo, 9);
   fvc_on = true;
   fvc_par = 0;
@@ -229,6 +264,7 @@ void RadiationVet::ScFvcTables() {
   auto dir_h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_dir);
   auto od_h = Kokkos::create_mirror_view(fvc_od);
   auto oo_h = Kokkos::create_mirror_view(fvc_oo);
+  auto odi_h = Kokkos::create_mirror_view(fvc_odi);
   int c = 0, mx = 0;
   for (int o = 0; o < 8; ++o) {
     oo_h(o) = c;
@@ -239,17 +275,19 @@ void RadiationVet::ScFvcTables() {
       const int s1 = (nc[0] < 0.0) ? 1 : 0;
       const int s2 = (nc[1] < 0.0) ? 2 : 0;
       const int s3 = (nc[2] < 0.0) ? 4 : 0;
-      if ((s1 | s2 | s3) == o) {od_h(c++) = d;}
+      if ((s1 | s2 | s3) == o) {odi_h(d) = c - oo_h(o); od_h(c++) = d;}
     }
     mx = std::max(mx, c - oo_h(o));
   }
   oo_h(8) = c;
   Kokkos::deep_copy(fvc_od, od_h);
   Kokkos::deep_copy(fvc_oo, oo_h);
+  Kokkos::deep_copy(fvc_odi, odi_h);
   if (mx != fvc_maxo || !fvc_rg.is_allocated()) {
     fvc_maxo = mx;
     RV_REALLOC(fvc_rg, static_cast<int64_t>(nmb)*fvc_ntile*mx*3*fvc_tf*3);
   }
+  if (fvc_geo != 0) {return;}   // (sp: pairs on the fly)
   auto dir_ = vgd_dir;
   auto pr_ = fvc_pr;
   auto pn_ = fvc_pn;
@@ -296,7 +334,13 @@ void RadiationVet::ScFvcPass() {
     ScFvcSeed();
     fvc_cold = false;
   }
-  for (int p = 0; p < np; ++p) {ScFvcOne();}
+  for (int p = 0; p < np; ++p) {
+    if (fvc_geo == 0) {
+      ScFvcOne();
+    } else {
+      ScFvcOneSp();
+    }
+  }
   if (fvc_dbg & 16) {   // (diagnostic: sums of the pass's products on rank 0)
     auto &indcs = pmy_pack->pmesh->mb_indcs;
     const int ks = indcs.ks, js = indcs.js, is = indcs.is, wb = vgd_w, n = vgd_n;
@@ -357,378 +401,9 @@ void RadiationVet::ScFvcSeed() {
 //! \brief one pass over every (block, tile)
 
 void RadiationVet::ScFvcOne() {
-  Mesh *pm = pmy_pack->pmesh;
-  auto &indcs = pm->mb_indcs;
-  const int nmb = pmy_pack->nmb_thispack, n = vgd_n, wb = vgd_w;
-  const int is = indcs.is, js = indcs.js, ks = indcs.ks;
-  const int nx1 = indcs.nx1, nx2 = indcs.nx2, nx3 = indcs.nx3;
-  const bool act2 = nx2 > 1, act3 = nx3 > 1;
-  const int t1 = fvc_t[0], t2 = fvc_t[1], t3 = fvc_t[2];
-  const int nt1 = fvc_nt[0], nt2 = fvc_nt[1], nt3 = fvc_nt[2];
-  const int ntile = fvc_ntile, tf = fvc_tf, maxo = fvc_maxo, nlev = fvc_nlev;
-  const int64_t npl = static_cast<int64_t>(nmb)*ntile*n*3*tf;
-  const int pin = fvc_par, pout = 1 - fvc_par;
-  auto fr_ = fvc_fr;
-  auto rg_ = fvc_rg;
-  auto pr_ = fvc_pr;
-  auto pn_ = fvc_pn;
-  auto od_ = fvc_od;
-  auto oo_ = fvc_oo;
-  auto lv_ = fvc_lv;
-  auto lo_ = fvc_lo;
-  auto nb_ = fvc_nb;
-  auto sb_ = fvc_dsb;
-  auto xn_ = fvc_xn;
-  auto cs_ = vgd_cs;
-  auto vi_ = vgd_i;
-  auto dir_ = vgd_dir;
-  auto cl_ = cln_s;
-  auto bv_ = vray_bf;
-  const bool dop_ = cln_feedback && vray_bf.extent_int(0) > 0;
-  const int bko = ks - wb, bjo = js - wb;
-  auto x1f_ = vgd_sx1f;
-  auto x1v_ = vgd_sx1v;
-  auto &mbsize = pmy_pack->pmb->mb_size;
-  const ScLG lg_ = vgd_lg;
-  ScTdK tdk_ = ScTd();
-  if (fvc_dbg & 32) {tdk_.q = 0.0;}   // (diagnostic: no memory)
-  const bool xns0 = (fvc_dbg & 64) != 0;   // (diagnostic: memory X^n = S)
-  const bool dbgp = (fvc_dbg & 128) != 0;   // (diagnostic: print runaway pieces)
-  // inner x1 face: emission (VetBcEmit) or the diffusion intensity; outer: the bath
-  const bool emi = VetBcEmit();
-  const Real iemit = VetBathLo();
-  const bool tbh = (ibc_x1max == VET_IBC_MARSHAK) && (iebath_x1max != 0.0);
-  const Real itop = tbh ? iebath_x1max : 0.0;
-  auto bmi_ = ibm_i;
-  const int bmn_ = ibm_nr;
-  const Kokkos::Array<int, 4> bmr_ = {ibm_ray[0], ibm_ray[1], ibm_ray[2], ibm_ray[3]};
-  const bool nosl = (fvc_dbg & 1) != 0, cons = (fvc_dbg & 2) != 0;
-  const bool lmc = (fvc_dbg & 4) == 0, ustale = (fvc_dbg & 8) != 0;
-  const Kokkos::Array<int, 3> tt = {t1, t2, t3};
-
-  // the face sums and the sbar sum: zeroed, then added per octant in order
-  // (and the high ghosts: a block's high faces, booked by its last cells)
-  par_for("vet_fvc_zero", DevExeSpace(), 0, nmb - 1, ks, ks + nx3 - 1 + (act3 ? 1 : 0),
-          js, js + nx2 - 1 + (act2 ? 1 : 0), is, is + nx1,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    for (int q = 0; q < 4; ++q) {
-      cl_(m,CLN_FX+q,k,j,i) = 0.0;
-      cl_(m,CLN_F2+q,k,j,i) = 0.0;
-      cl_(m,CLN_F3+q,k,j,i) = 0.0;
-    }
-    if (k < ks + nx3 && j < js + nx2 && i < is + nx1) {
-      sb_(m,k-ks,j-js,i-is) = 0.0;
-      xn_(m,k-ks,j-js,i-is) = 0.0;
-    }
-  });
-
-  const int nlg = nmb*ntile;
-#if defined(KOKKOS_ENABLE_CUDA) || defined(KOKKOS_ENABLE_HIP)
-  const int vl = (maxo <= 8) ? 8 : ((maxo <= 16) ? 16 : 32);
-#else
-  const int vl = 1;
-#endif
-  auto pol = Kokkos::TeamPolicy<>(DevExeSpace(), nlg, Kokkos::AUTO, vl);
-  Kokkos::parallel_for("vet_fvc_pass", pol,
-  KOKKOS_LAMBDA(const Kokkos::TeamPolicy<>::member_type &tm) {
-    const int lg = tm.league_rank();
-    const int m = lg/ntile, T = lg % ntile;
-    const int Tc[3] = {T % nt1, (T/nt1) % nt2, T/(nt1*nt2)};
-    const int ntc[3] = {nt1, nt2, nt3};
-    auto ridx = [&](const int dl, const int a, const int col, const int pos) -> int64_t {
-      return (((static_cast<int64_t>(lg)*3 + a)*tf + col)*3 + (pos % 3))*maxo + dl;
-    };
-    auto fidx = [&](const int par, const int mm, const int TT, const int d, const int a,
-                    const int col) -> int64_t {
-      return par*npl + (((static_cast<int64_t>(mm)*ntile + TT)*3 + a)*tf + col)*n + d;
-    };
-    // column of axis a from tile-local (unmirrored) coordinates
-    auto colof = [&](const int a, const int it, const int jt, const int kt) -> int {
-      return (a == 0) ? (jt + tt[1]*kt) : ((a == 1) ? (it + tt[0]*kt) : (it + tt[0]*jt));
-    };
-    for (int o = 0; o < 8; ++o) {
-      const int d0 = oo_(o), nd = oo_(o+1) - d0;
-      if (nd == 0) {continue;}
-      const int sg[3] = {(o & 1) ? -1 : 1, (o & 2) ? -1 : 1, (o & 4) ? -1 : 1};
-      const bool act[3] = {true, act2, act3};
-      // (1) the ring's position 0: the tile's inflow planes
-      Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, 3*tf), [&](const int q) {
-       Kokkos::parallel_for(Kokkos::ThreadVectorRange(tm, nd), [&](const int dl) {
-        const int a = q/tf, col = q % tf;
-        const int d = od_(d0 + dl);
-        const Real nr[3] = {dir_(d,0), act2 ? dir_(d,1) : 0.0, act3 ? dir_(d,2) : 0.0};
-        Real nc[3];
-        FvcCleanDir(nr, nc);
-        if (!act[a] || nc[a] == 0.0) {return;}
-        const int tb = (a == 0) ? tt[1] : tt[0];
-        const int tc = (a == 2) ? tt[1] : tt[2];
-        const int cb = col % tb, cc = col/tb;
-        if (cc >= tc) {return;}
-        Real v = 0.0;
-        int Tu[3] = {Tc[0], Tc[1], Tc[2]};
-        Tu[a] -= sg[a];
-        int mu = m;
-        bool phys = false;
-        if (Tu[a] < 0 || Tu[a] >= ntc[a]) {
-          const int f = 2*a + ((sg[a] > 0) ? 0 : 1);
-          mu = nb_(m,f);
-          if (mu < 0) {
-            phys = true;
-          } else {
-            Tu[a] = (sg[a] > 0) ? ntc[a] - 1 : 0;
-          }
-        }
-        if (!phys) {
-          v = fr_(fidx(pin, mu, Tu[0] + nt1*(Tu[1] + nt2*Tu[2]), d, a, col));
-        } else if (a == 0) {
-          // the cell (k, j) of the boundary face
-          const int jt = cb, kt = cc;
-          const int j = wb + Tc[1]*tt[1] + jt, k = wb + Tc[2]*tt[2] + kt;
-          if (sg[0] > 0) {
-            if (emi) {
-              Real b = 0.0;
-              for (int qb = 0; qb < bmn_; ++qb) {
-                const int kb = (bmi_.extent_int(2) > 1) ? k - wb : 0;
-                if (d == bmr_[qb]) {b += bmi_(m,qb,kb,j - wb);}
-              }
-              v = FvcInnerEmit(iemit, b);
-            } else {
-              const Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2);
-              const Real ga = ScGam(bv_, dop_, m, k + bko, j + bjo, is, nx, ny, nz);
-              const Real gb = ScGam(bv_, dop_, m, k + bko, j + bjo, is + 1, nx, ny, nz);
-              const Real sa = exp(cs_(m,1,k,j,is))/SQR(SQR(ga));
-              const Real sbb = exp(cs_(m,1,k,j,is+1))/SQR(SQR(gb));
-              const Real cha = exp(cs_(m,0,k,j,is))*ga;
-              v = FvcInnerDiffusion(sa, sbb, cha, x1v_(m,is), x1v_(m,is+1),
-                                    x1f_(m,is), nx);
-            }
-          } else {
-            v = FvcTopInflow(tbh, itop);
-          }
-        } else {
-          v = FvcVacuum<Real>();
-        }
-        rg_(ridx(dl, a, col, 0)) = v;
-       });
-      });
-      tm.team_barrier();
-      // (2) the levels
-      for (int L = 0; L < nlev; ++L) {
-        const int c0 = lo_(L), nc = lo_(L+1) - c0;
-        Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, nc), [&](const int cq) {
-          const int pm3[3] = {lv_(c0 + cq,0), lv_(c0 + cq,1), lv_(c0 + cq,2)};  // mirrored
-          int ut[3];   // tile-local unmirrored
-          for (int a = 0; a < 3; ++a) {
-            ut[a] = (sg[a] > 0) ? pm3[a] : tt[a] - 1 - pm3[a];
-          }
-          const int ib = Tc[0]*tt[0] + ut[0];          // block-local x1
-          const int i = is + ib;
-          const int jb = wb + Tc[1]*tt[1] + ut[1];     // band
-          const int kb = wb + Tc[2]*tt[2] + ut[2];
-          const int jm = jb + bjo, km = kb + bko;      // mesh
-          // the S gradient's neighbours: inside the block, or across a block face with a
-          // neighbour (the band); a physical face: missing
-          const bool hx[3][2] = {
-            {ib > 0 || nb_(m,0) >= 0, ib < nx1 - 1 || nb_(m,1) >= 0},
-            {act2 && (jb > wb || nb_(m,2) >= 0), act2 && (jb < wb + nx2 - 1 || nb_(m,3) >= 0)},
-            {act3 && (kb > wb || nb_(m,4) >= 0), act3 && (kb < wb + nx3 - 1 || nb_(m,5) >= 0)}};
-          const bool x1in[2] = {ib > 0, ib < nx1 - 1};   // (x1: inside the block only)
-          const Real lsc = cs_(m,1,kb,jb,i);
-          const Real lcc = cs_(m,0,kb,jb,i);
-          Real dsl[3] = {0.0, 0.0, 0.0};   // comoving S per cell, minmod
-          {
-            const Real s0c = exp(lsc);
-            Real sm[3], sp[3];
-            bool hm[3], hp[3];
-            hm[0] = x1in[0] && hx[0][0]; hp[0] = x1in[1] && hx[0][1];
-            hm[1] = hx[1][0]; hp[1] = hx[1][1];
-            hm[2] = hx[2][0]; hp[2] = hx[2][1];
-            sm[0] = hm[0] ? exp(cs_(m,1,kb,jb,i-1)) : s0c;
-            sp[0] = hp[0] ? exp(cs_(m,1,kb,jb,i+1)) : s0c;
-            // (lateral neighbours across a block face: the owner's interior, as the band
-            // may be unfilled for on-rank owners (vgd_raw))
-            auto lsn = [&](const int dk, const int dj) -> Real {
-              int mm = m, kk = kb + dk, jj = jb + dj;
-              if (jj < wb) {mm = nb_(m,2); jj += nx2;}
-              if (jj >= wb + nx2) {mm = nb_(m,3); jj -= nx2;}
-              if (kk < wb) {mm = nb_(m,4); kk += nx3;}
-              if (kk >= wb + nx3) {mm = nb_(m,5); kk -= nx3;}
-              return exp(cs_(mm,1,kk,jj,i));
-            };
-            sm[1] = hm[1] ? lsn(0, -1) : s0c;
-            sp[1] = hp[1] ? lsn(0, 1) : s0c;
-            sm[2] = hm[2] ? lsn(-1, 0) : s0c;
-            sp[2] = hp[2] ? lsn(1, 0) : s0c;
-            Real tot = 0.0;
-            for (int a = 0; a < 3; ++a) {
-              dsl[a] = (hm[a] && hp[a] && !cons) ? FvcMinmod(sp[a] - s0c, s0c - sm[a]) : 0.0;
-              tot += fabs(dsl[a]);
-            }
-            // (positivity: S >= 0 over the whole cell, |x| <= half a cell per axis)
-            if (0.5*tot > s0c && tot > 0.0) {
-              const Real f = s0c/(0.5*tot);
-              for (int a = 0; a < 3; ++a) {dsl[a] *= f;}
-            }
-          }
-          const Real dw[3] = {x1f_(m,i+1) - x1f_(m,i), lg_.Dx2(mbsize, m),
-                              lg_.Dx3(mbsize, m)};
-          const Real vol = dw[0]*dw[1]*dw[2];
-          const bool hie[3] = {ib == nx1 - 1, act2 && jb == wb + nx2 - 1,
-                               act3 && kb == wb + nx3 - 1};
-          int coln[3];
-          for (int a = 0; a < 3; ++a) {coln[a] = colof(a, ut[0], ut[1], ut[2]);}
-          // (the octant's directions on the vector lanes; the cell's sums reduced over
-          // them in a fixed tree: fe 0..11, fh 12..23, sbar 24, X^n 25)
-          fvcd::FvcAcc acc;
-          Kokkos::parallel_reduce(Kokkos::ThreadVectorRange(tm, nd),
-                                  [&](const int dl, fvcd::FvcAcc &ac) {
-            const int d = od_(d0 + dl);
-            const Real nv[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
-            const Real wd = dir_(d,3);
-            const Real gc = ScGam(bv_, dop_, m, km, jm, i, nv[0], nv[1], nv[2]);
-            const Real gs = 1.0/SQR(SQR(gc));
-            const Real chi = exp(lcc)*gc;
-            const Real s0 = exp(lsc)*gs;
-            Real gS[3];
-            for (int a = 0; a < 3; ++a) {gS[a] = dsl[a]*gs/dw[a];}
-            const Real nr[3] = {nv[0], act2 ? nv[1] : 0.0, act3 ? nv[2] : 0.0};
-            Real nva[3];
-            FvcCleanDir(nr, nva);   // (the shared rule: as the pairs and the octant)
-            const Real sl = (chi > 0.0) ? (gS[0]*nva[0] + gS[1]*nva[1] + gS[2]*nva[2])/chi
-                                        : 0.0;
-            // the memory (ScTdK: q, the stored X^n, else S)
-            Real q = tdk_.q, xn = s0;
-            if (q != 0.0) {
-              const int ms = tdk_.s(m);
-              const Real g = (ms >= 0) ? tdk_.a(ms, i - tdk_.b, jb - wb, kb - wb, d) : -1.0;
-              if (g >= 0.0 && !xns0) {xn = g;}
-            }
-            // the entry faces: value and minmod in-plane slopes (per cell, mirrored)
-            Real i0[3] = {0.0, 0.0, 0.0}, slp[3][3] = {{0.0, 0.0, 0.0}, {0.0, 0.0, 0.0},
-                                                      {0.0, 0.0, 0.0}};
-            for (int a = 0; a < 3; ++a) {
-              if (!act[a] || nva[a] == 0.0) {continue;}
-              const int p = pm3[a];
-              i0[a] = rg_(ridx(dl, a, coln[a], p));
-              for (int b = 0; b < 3; ++b) {
-                if (b == a || !act[b]) {continue;}
-                // in-plane neighbours along b, mirrored lower (upwind) and upper
-                const int pb = pm3[b];
-                if (nosl || pb == 0 || pb == tt[b] - 1) {continue;}
-                int ul[3] = {ut[0], ut[1], ut[2]}, uu[3] = {ut[0], ut[1], ut[2]};
-                ul[b] -= sg[b];
-                uu[b] += sg[b];
-                const int cl = colof(a, ul[0], ul[1], ul[2]);
-                const int cu = colof(a, uu[0], uu[1], uu[2]);
-                const Real vl = rg_(ridx(dl, a, cl, p));
-                const Real vu = (p == 0) ? rg_(ridx(dl, a, cu, 0))
-                    : rg_(ridx(dl, a, cu, p - 1)) +
-                      (ustale ? 0.0 : (i0[a] - rg_(ridx(dl, a, coln[a], p - 1))));
-                const Real dp = vu - i0[a], dm = i0[a] - vl;
-                slp[a][b] = lmc ? FvcMinmod(FvcMinmod(2.0*dp, 2.0*dm), 0.5*(dp + dm))
-                                : FvcMinmod(dp, dm);
-              }
-            }
-            // the pairs
-            Real ofs[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, oa[6] = {0.0, 0.0, 0.0, 0.0,
-                                                                  0.0, 0.0};
-            Real ibs = 0.0, sbv = 0.0, vt = 0.0, xbv = 0.0;
-            const int npp = pn_(m,ib,d);
-            for (int pq = 0; pq < npp; ++pq) {
-              const int bq = pq*FVC_PS;
-              const int g = static_cast<int>(pr_(m,ib,bq,d));
-              const int f = static_cast<int>(pr_(m,ib,bq+1,d));
-              const Real ap = pr_(m,ib,bq+2,d), vp = pr_(m,ib,bq+3,d);
-              const Real lp = pr_(m,ib,bq+4,d);
-              const int ag = g/2;
-              Real iin = i0[ag];
-              for (int b = 0; b < 3; ++b) {
-                if (b != ag) {iin += slp[ag][b]*sg[b]*pr_(m,ib,bq+5+b,d);}
-              }
-              const Real sout = s0 + gS[0]*pr_(m,ib,bq+8,d) + gS[1]*pr_(m,ib,bq+9,d) +
-                                gS[2]*pr_(m,ib,bq+10,d);
-              Real io, ibr, sbr;
-              if (q < 0.0) {
-                io = xn; ibr = xn; sbr = sout;
-              } else {
-                // (the memory as S: the cell's X^n plus S's linear field about the centre,
-                // so the pair's own memory mean is xn + (sout - s0) - sl chi l/2 = xn +
-                // (its sbar - s0); exact for a linear field, piece by piece)
-                const Real xp = xn + (sbr0(sout, sl, chi, lp) - s0);
-                xbv += vp*xp;
-                FvcPieceLin(iin, chi, sout, sl, q, xp, lp, io, ibr, sbr, sl);
-                if (dbgp && !(fabs(io) < 1.0e3)) {
-                  printf("FVCPIECE i %d j %d k %d d %d g %d f %d iin %.6e chi %.6e sout %.6e "
-                         "sl %.6e q %.3e xn %.6e l %.6e io %.6e ibar %.6e s0 %.6e\n", i, jb, kb,
-                         d, g, f, iin, chi, sout, sl, q, xn, lp, io, ibr, s0);
-                }
-              }
-              ofs[f] += ap*io;
-              oa[f] += ap;
-              ibs += vp*ibr;
-              sbv += vp*sbr;
-              vt += vp;
-            }
-            const Real ibar = (vt > 0.0) ? ibs/vt : i0[0];
-            vi_(m,d,kb,jb,i) = ibar;
-            ac.v[24] += wd*chi*((vt > 0.0) ? sbv/vt - s0 : 0.0);
-            ac.v[25] += wd*((vt > 0.0) ? xbv/vt - xn : 0.0);
-            (void) vol;
-            // exits to the ring; the low faces' booking
-            for (int a = 0; a < 3; ++a) {
-              if (!act[a] || nva[a] == 0.0) {continue;}
-              const int fo = 2*a + ((sg[a] > 0) ? 1 : 0);
-              const Real ie = (oa[fo] > 0.0) ? ofs[fo]/oa[fo] : i0[a];
-              rg_(ridx(dl, a, coln[a], pm3[a] + 1)) = ie;
-              const Real ilow = (sg[a] > 0) ? i0[a] : ie;
-              const Real w = wd*nv[a]*ilow;
-              ac.v[4*a] += w;
-              ac.v[4*a+1] += w*nv[0];
-              ac.v[4*a+2] += w*nv[1];
-              ac.v[4*a+3] += w*nv[2];
-              if (hie[a]) {
-                const Real wh = wd*nv[a]*((sg[a] > 0) ? ie : i0[a]);
-                ac.v[12+4*a] += wh;
-                ac.v[13+4*a] += wh*nv[0];
-                ac.v[14+4*a] += wh*nv[1];
-                ac.v[15+4*a] += wh*nv[2];
-              }
-            }
-          }, acc);
-          Kokkos::single(Kokkos::PerThread(tm), [&]() {
-            for (int c = 0; c < 4; ++c) {
-              cl_(m,CLN_FX+c,km,jm,i) += acc.v[c];
-              cl_(m,CLN_F2+c,km,jm,i) += acc.v[4+c];
-              cl_(m,CLN_F3+c,km,jm,i) += acc.v[8+c];
-              if (hie[0]) {cl_(m,CLN_FX+c,km,jm,i+1) += acc.v[12+c];}
-              if (hie[1]) {cl_(m,CLN_F2+c,km,jm+1,i) += acc.v[16+c];}
-              if (hie[2]) {cl_(m,CLN_F3+c,km+1,jm,i) += acc.v[20+c];}
-            }
-            sb_(m,km-ks,jm-js,i-is) += acc.v[24];
-            xn_(m,km-ks,jm-js,i-is) += acc.v[25];
-          });
-        });
-        tm.team_barrier();
-      }
-      // (3) the tile's exit planes (position t_a) for the next pass
-      Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, 3*tf), [&](const int qq) {
-       Kokkos::parallel_for(Kokkos::ThreadVectorRange(tm, nd), [&](const int dl) {
-        const int a = qq/tf, col = qq % tf;
-        const int d = od_(d0 + dl);
-        const Real nr[3] = {dir_(d,0), act2 ? dir_(d,1) : 0.0, act3 ? dir_(d,2) : 0.0};
-        Real nc[3];
-        FvcCleanDir(nr, nc);
-        if (!act[a] || nc[a] == 0.0) {return;}
-        const int tb = (a == 0) ? tt[1] : tt[0];
-        const int tc = (a == 2) ? tt[1] : tt[2];
-        if (col/tb >= tc) {return;}
-        fr_(fidx(pout, m, T, d, a, col)) = rg_(ridx(dl, a, col, tt[a]));
-       });
-      });
-      tm.team_barrier();
-    }
-  });
-  fvc_par = pout;
+  using G = FvcGeoCart;
+  const G geo = {fvc_pr, fvc_pn, vgd_sx1f, vgd_lg, pmy_pack->pmb->mb_size};
+#include "rad_vet/closure/rays/sc_fvc_pass.inc"
 }
 
 }  // namespace radvet

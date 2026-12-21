@@ -1,0 +1,311 @@
+//========================================================================================
+// AthenaK astrophysical fluid dynamics and numerical relativity code
+// Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
+// Licensed under the 3-clause BSD License (the "LICENSE")
+//========================================================================================
+//! \file sc_fvc_sp.cpp
+//! \brief rad_vet/ray_fvc on spherical polar with ray_local's 126 local-frame directions:
+//! the same pass as the Cartesian slab (sc_fvc_pass.inc), with the sp geometry hooks
+//! (FvcGeoSp):
+//!  - the cell: FvcSpCellLocalRow (r1..r2, t1..t2, phi about 0, the frame at the cell's
+//!    theta: k-invariant), its exact vector areas in the local frame; the pairs on the
+//!    fly from it (FvcCellPairs, sc_fvc_geo.hpp), centroids logical;
+//!  - the faces' entry / exit sense from the exact projections, so a grazing direction
+//!    enters (or leaves) by both theta (phi) faces; the one against the octant's order is
+//!    lagged (owner #3 decision A): its entry is the neighbour's memory X^n through the
+//!    same composite row, its exit is booked but not passed on;
+//!  - lateral entries through the reader-applied composite remap rows (sc_fvc_remap.hpp:
+//!    C+ = M1 M0 when the reader is the face's t cell, C- = M3 M2 when it is s) over the
+//!    upwind cell's exit values in its own frame (same octant: the ring, in-pass) plus the
+//!    cross-octant part from the upwind cell's X^n (lagged; exact in uniform fields);
+//!    r faces: the same frame, no remap;
+//!  - the periodic theta wrap is an ordinary theta face: one extra table built between
+//!    the last row's frame and that frame turned by one more dtheta (the reader's own
+//!    face differs from it at O(dphi^2) for grazing directions: a known approximation);
+//!  - booking (owner #3 decision B): flux per unit area along the face's unit normal
+//!    (+axis), sum_d w_d mu_F,d I_F, from the cell's own frame; momentum components in it;
+//!  - Doppler: Gamma from the Cartesian n = E^T l.
+//! Stage 1 as the slab: on-rank MeshBlocks; a mirror face is fatal; a uniform theta grid.
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <iostream>
+#include <string>
+#include <vector>
+
+#include "athena.hpp"
+#include "globals.hpp"
+#include "mesh/mesh.hpp"
+#include "coordinates/coordinates.hpp"
+#include "rad_vet/rad_vet.hpp"
+#include "rad_vet/solve/rad_vet_args.hpp"
+#include "rad_vet/closure/rays/sc_band.hpp"
+#include "rad_vet/closure/rays/sc_ray.hpp"
+#include "rad_vet/closure/rays/sc_local.hpp"
+#include "rad_vet/closure/rays/sc_fvc_geo.hpp"
+#include "rad_vet/closure/rays/sc_fvc_piece.hpp"
+#include "rad_vet/closure/rays/sc_fvc_remap.hpp"
+#include "rad_vet/closure/rays/sc_fvc_common.hpp"
+#include "rad_vet/closure/rays/sc_segment.hpp"
+
+namespace radvet {
+
+namespace {
+[[noreturn]] void ScFatal(const std::string &msg) {
+  ScFatalAt(__FILE__, "<rad_vet>/ray_fvc: ", msg);
+}
+
+// the spherical-polar geometry hooks of the shared pass (sc_fvc_pass.inc)
+struct FvcGeoSp {
+  static constexpr bool kAll = true;   // every axis's ring and planes (grazing senses)
+  DvceArray2D<Real> x1f;
+  ScLG lg;
+  DualArray1D<RegionSize> mbsize;
+  DvceArray1D<int> gj, cmo, cms, cmxo, cmxs;
+  DvceArray1D<Real> cmw, cmxw;
+  Real x2a = 0.0, dx2 = 0.0, dx3 = 0.0;
+  int nx2g = 0, tw = -1, wb = 0;
+  struct Cell {
+    FvcCell cl;     // local-frame vector areas (k-invariant row cell)
+    Real ia[6];     // 1/|a_F| (0: no area)
+    Real hw[3];     // physical widths dr, r dth, r sin th dph at the centre
+    Real st, ct, sp, cp;
+    int jg;         // global theta row
+  };
+  KOKKOS_INLINE_FUNCTION
+  void CellInit(const int m, const int i, const int, const int jb, const int kb,
+                Cell &c) const {
+    c.jg = gj(m) + (jb - wb);
+    const Real t1 = x2a + c.jg*dx2, t2 = x2a + (c.jg + 1)*dx2;
+    const Real tc = x2a + (c.jg + 0.5)*dx2;
+    const Real r1 = x1f(m,i), r2 = x1f(m,i+1);
+    FvcSpCellLocalRow(r1, r2, t1, t2, tc, dx3, c.cl);
+    for (int f = 0; f < 6; ++f) {
+      const Real s = sqrt(SQR(c.cl.a[f][0]) + SQR(c.cl.a[f][1]) + SQR(c.cl.a[f][2]));
+      c.ia[f] = (s > 0.0) ? 1.0/s : 0.0;
+    }
+    const Real ph = lg.Ph(mbsize, m, kb, wb);
+    c.st = sin(tc); c.ct = cos(tc); c.sp = sin(ph); c.cp = cos(ph);
+    const Real rc = 0.5*(r1 + r2);
+    c.hw[0] = r2 - r1;
+    c.hw[1] = rc*dx2;
+    c.hw[2] = rc*c.st*dx3;
+  }
+  KOKKOS_INLINE_FUNCTION Real Hw(const Cell &c, const int a) const {return c.hw[a];}
+  KOKKOS_INLINE_FUNCTION
+  void Cart(const Cell &c, const Real nv[3], Real n[3]) const {
+    ScLocCart(nv[0], nv[1], nv[2], c.st, c.ct, c.sp, c.cp, n[0], n[1], n[2]);
+  }
+  KOKKOS_INLINE_FUNCTION
+  void CartAt(const int m, const int k, const int j, const Real l0, const Real l1,
+              const Real l2, Real n[3]) const {
+    const Real tc = x2a + (gj(m) + (j - wb) + 0.5)*dx2;
+    const Real ph = lg.Ph(mbsize, m, k, wb);
+    ScLocCart(l0, l1, l2, sin(tc), cos(tc), sin(ph), cos(ph), n[0], n[1], n[2]);
+  }
+  // entry (+1) / exit (-1) / none by the exact projections, as FvcCellPairs
+  KOKKOS_INLINE_FUNCTION
+  void Cls(const Cell &c, const Real nva[3], const int *, signed char cls[6]) const {
+    Real p[6];
+    FvcFaceProj(c.cl, nva, p);
+    for (int f = 0; f < 6; ++f) {cls[f] = (p[f] < 0.0) ? 1 : ((p[f] > 0.0) ? -1 : 0);}
+  }
+  // the direction's component along face F's unit normal, oriented along +axis
+  KOKKOS_INLINE_FUNCTION
+  Real Mu(const Cell &c, const int F, const Real nv[3]) const {
+    const Real pr = nv[0]*c.cl.a[F][0] + nv[1]*c.cl.a[F][1] + nv[2]*c.cl.a[F][2];
+    return ((F & 1) ? pr : -pr)*c.ia[F];
+  }
+  template <class E>
+  KOKKOS_INLINE_FUNCTION
+  void Pairs(const Cell &c, const int, const int, const int, const Real *nva,
+             E &&emit) const {
+    FvcPair p[9];
+    const int np = FvcCellPairs(c.cl, nva, p);
+    for (int q = 0; q < np; ++q) {
+      const Real xe[3] = {p[q].xe[0]*c.hw[0], p[q].xe[1]*c.hw[1], p[q].xe[2]*c.hw[2]};
+      emit(p[q].g, p[q].f, p[q].a, p[q].V, p[q].l, p[q].xi, xe);
+    }
+  }
+  KOKKOS_INLINE_FUNCTION bool Remap(const int a) const {return a != 0;}
+  // the composite row of target d for the reader's face F (2..5): rl(e) the upwind
+  // cell's in-pass exit value of direction e (same octant), xl(e) its X^n (lagged)
+  template <class R, class X>
+  KOKKOS_INLINE_FUNCTION
+  Real Comp(const Cell &c, const int F, const int d, const R &rl, const X &xl) const {
+    const int a = F/2, s = F & 1;
+    int tab;
+    if (a == 1) {
+      tab = (s == 0) ? ((c.jg > 0) ? c.jg - 1 : tw) : ((c.jg < nx2g - 1) ? c.jg : tw);
+    } else {
+      tab = nx2g - 1 + c.jg;
+    }
+    if (tab < 0) {return 0.0;}
+    const int b = (tab*2 + s)*127 + d;
+    Real v = 0.0;
+    for (int e = cmo(b); e < cmo(b + 1); ++e) {v += cmw(e)*rl(cms(e));}
+    for (int e = cmxo(b); e < cmxo(b + 1); ++e) {v += cmxw(e)*xl(cmxs(e));}
+    return v;
+  }
+};
+}  // namespace
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScFvcSpSetup
+//! \brief sp: the mesh's theta rows, the direction set check and the composite tables
+
+void RadiationVet::ScFvcSpSetup() {
+  Mesh *pm = pmy_pack->pmesh;
+  const int nmb = pmy_pack->nmb_thispack, n = vgd_n;
+  if (vgd_sth || vgd_pol) {ScFatal("rad_vet/ray_fvc on sp: a uniform theta wedge only");}
+  if (pm->mb_indcs.nx2 < 2 || pm->mb_indcs.nx3 < 2) {
+    ScFatal("rad_vet/ray_fvc on sp: 3-D only");
+  }
+  const int nx2g = pm->mesh_indcs.nx2, nx3g = pm->mesh_indcs.nx3;
+  fvc_nx2g = nx2g;
+  fvc_x2a = pm->mesh_size.x2min;
+  fvc_dx2 = (pm->mesh_size.x2max - pm->mesh_size.x2min)/nx2g;
+  fvc_dx3 = (pm->mesh_size.x3max - pm->mesh_size.x3min)/nx3g;
+  const bool tper = pm->mesh_bcs[BoundaryFace::inner_x2] == BoundaryFlag::periodic;
+  // each block's first global row
+  {
+    RV_REALLOC(fvc_gj, nmb);
+    auto gj_h = Kokkos::create_mirror_view(fvc_gj);
+    auto &mbs = pmy_pack->pmb->mb_size;
+    for (int m = 0; m < nmb; ++m) {
+      gj_h(m) = static_cast<int>(std::lround((mbs.h_view(m).x2min - fvc_x2a)/fvc_dx2));
+    }
+    Kokkos::deep_copy(fvc_gj, gj_h);
+  }
+  // the direction set must be the tables' (FvcLocDirs = ScLocSet)
+  FvcDirs D;
+  FvcLocDirs(D);
+  if (n != FvcDirs::kN) {ScFatal("rad_vet/ray_fvc on sp: needs the 126 local directions");}
+  {
+    auto dir_h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_dir);
+    double dev = 0.0;
+    for (int d = 0; d < n; ++d) {
+      for (int c = 0; c < 3; ++c) {dev = std::max(dev, std::fabs(dir_h(d,c) - D.l[d][c]));}
+      dev = std::max(dev, std::fabs(dir_h(d,3) - D.w[d]));
+    }
+    if (dev > 1.0e-12) {
+      ScFatal("rad_vet/ray_fvc on sp: the direction set is not ray_local's GLL rings");
+    }
+  }
+  // the face tables (4 matrices each): theta faces, phi faces, the theta wrap
+  std::vector<double> x2f(nx2g + 1), x2v(nx2g);
+  for (int j = 0; j <= nx2g; ++j) {x2f[j] = fvc_x2a + j*fvc_dx2;}
+  for (int j = 0; j < nx2g; ++j) {x2v[j] = fvc_x2a + (j + 0.5)*fvc_dx2;}
+  FvcRemapHost H;
+  FvcRemapBuildSp(D, nx2g, x2f.data(), x2v.data(), fvc_dx3, H);
+  fvc_tw = -1;
+  if (tper) {
+    FvcRemapMat M[4];
+    double Es[3][3], Et[3][3], nu[3];
+    FvcSpFrame(x2v[nx2g - 1], 0.0, Es);
+    FvcSpFrame(x2v[nx2g - 1] + fvc_dx2, 0.0, Et);
+    FvcCell c;
+    FvcCellSp(0.5, 1.0, x2f[nx2g - 1], x2f[nx2g], -0.5*fvc_dx3, 0.5*fvc_dx3, c);
+    FvcUnit(c.a[3], nu);
+    FvcRemapBuildFace(D, Es, Et, nu, true, M);
+    fvc_tw = H.ntab;
+    H.Add(M);
+  }
+  // the composites: C+ = M1 M0 (s -> t), C- = M3 M2 (t -> s); entries split by octant
+  const int ntab = H.ntab, N = FvcDirs::kN;
+  int oct[FvcDirs::kN];
+  for (int d = 0; d < N; ++d) {oct[d] = FvcOctantH(D.l[d]);}
+  std::vector<int> mo, mxo, ms, mxs;
+  std::vector<double> mw, mxw;
+  std::vector<double> row(N), col(N);
+  double fmax = 0.0;   // largest relative column-flux defect (check)
+  auto ent = [&](const int tab, const int mt, const int d, auto &&f) {
+    const int b = (tab*4 + mt)*127 + d;
+    for (int e = H.off[b]; e < H.off[b + 1]; ++e) {f(H.src[e], H.wt[e]);}
+    for (int e = H.xoff[b]; e < H.xoff[b + 1]; ++e) {f(H.xsrc[e], H.xwt[e]);}
+  };
+  for (int tab = 0; tab < ntab; ++tab) {
+    for (int s = 0; s < 2; ++s) {
+      const int mA = (s == 0) ? 0 : 2, mB = (s == 0) ? 1 : 3;
+      std::fill(col.begin(), col.end(), 0.0);
+      for (int d = 0; d < N; ++d) {
+        std::fill(row.begin(), row.end(), 0.0);
+        ent(tab, mB, d, [&](const int f, const double wB) {
+          ent(tab, mA, f, [&](const int e, const double wA) {row[e] += wB*wA;});
+        });
+        mo.push_back(static_cast<int>(ms.size()));
+        mxo.push_back(static_cast<int>(mxs.size()));
+        for (int e = 0; e < N; ++e) {
+          if (row[e] == 0.0) {continue;}
+          if (oct[e] == oct[d]) {
+            ms.push_back(e); mw.push_back(row[e]);
+          } else {
+            mxs.push_back(e); mxw.push_back(row[e]);
+          }
+          col[e] += row[e]*D.w[d];
+        }
+      }
+      mo.push_back(static_cast<int>(ms.size()));
+      mxo.push_back(static_cast<int>(mxs.size()));
+      (void) col;
+    }
+  }
+  (void) fmax;
+  auto up_i = [&](DvceArray1D<int> &v, const std::vector<int> &h) {
+    RV_REALLOC(v, std::max<int64_t>(1, h.size()));
+    auto vh = Kokkos::create_mirror_view(v);
+    for (size_t q = 0; q < h.size(); ++q) {vh(q) = h[q];}
+    Kokkos::deep_copy(v, vh);
+  };
+  auto up_r = [&](DvceArray1D<Real> &v, const std::vector<double> &h) {
+    RV_REALLOC(v, std::max<int64_t>(1, h.size()));
+    auto vh = Kokkos::create_mirror_view(v);
+    for (size_t q = 0; q < h.size(); ++q) {vh(q) = h[q];}
+    Kokkos::deep_copy(v, vh);
+  };
+  // (the layout keeps 127 offsets per row block: one past the last row of a matrix is
+  // the next matrix's first; FvcGeoSp::Comp indexes (tab*2 + s)*127 + d)
+  {
+    std::vector<int> o2, x2;
+    for (int b = 0; b < 2*ntab; ++b) {
+      for (int d = 0; d <= N; ++d) {
+        o2.push_back(mo[b*(N + 1) + d]);
+        x2.push_back(mxo[b*(N + 1) + d]);
+      }
+    }
+    up_i(fvc_cmo, o2);
+    up_i(fvc_cmxo, x2);
+  }
+  up_i(fvc_cms, ms);
+  up_i(fvc_cmxs, mxs);
+  up_r(fvc_cmw, mw);
+  up_r(fvc_cmxw, mxw);
+  if (global_variable::my_rank == 0) {
+    std::cout << "rad_vet/ray_fvc sp: " << ntab << " face tables (theta wrap "
+              << ((fvc_tw >= 0) ? "yes" : "no") << "), composite entries " << ms.size()
+              << " in-pass + " << mxs.size() << " lagged (" << ms.size()/(2.0*ntab*N)
+              << " per row), remap max row dev " << H.maxdev << ", max xo flux "
+              << H.maxxflux << std::endl;
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScFvcOneSp
+//! \brief one pass over every (block, tile), spherical polar
+
+void RadiationVet::ScFvcOneSp() {
+  using G = FvcGeoSp;
+  G geo;
+  geo.x1f = vgd_sx1f;
+  geo.lg = vgd_lg;
+  geo.mbsize = pmy_pack->pmb->mb_size;
+  geo.gj = fvc_gj;
+  geo.cmo = fvc_cmo; geo.cms = fvc_cms; geo.cmw = fvc_cmw;
+  geo.cmxo = fvc_cmxo; geo.cmxs = fvc_cmxs; geo.cmxw = fvc_cmxw;
+  geo.x2a = fvc_x2a; geo.dx2 = fvc_dx2; geo.dx3 = fvc_dx3;
+  geo.nx2g = fvc_nx2g; geo.tw = fvc_tw; geo.wb = vgd_w;
+#include "rad_vet/closure/rays/sc_fvc_pass.inc"
+}
+
+}  // namespace radvet

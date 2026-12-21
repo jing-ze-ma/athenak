@@ -1218,6 +1218,17 @@ class RadiationVet {
   DvceArray4D<Real> fvc_pr;           // (m, i, d, pairs): FvcBoxPairs
   DvceArray3D<int> fvc_pn;            // (m, i, d): number of pairs
   DvceArray1D<int> fvc_od, fvc_oo;    // directions by octant, octant starts
+  DvceArray1D<int> fvc_odi;           // d -> its place in its octant's list
+  // ray_fvc on spherical polar (rays/sc_fvc_sp.cpp): fvc_geo 1; the global theta row of
+  // each block's first row (fvc_gj), the global rows, the wrap table (-1: none); the
+  // reader-applied composite remap tables (FvcRemapTab layout, 2 matrices per table:
+  // 0 s -> t, 1 t -> s): main (same octant, in-pass) and cross-octant (lagged) entries
+  int fvc_geo = 0, fvc_nx2g = 0, fvc_tw = -1;
+  Real fvc_x2a = 0.0, fvc_dx2 = 0.0, fvc_dx3 = 0.0;
+  DvceArray1D<int> fvc_gj, fvc_cmo, fvc_cms, fvc_cmxo, fvc_cmxs;
+  DvceArray1D<Real> fvc_cmw, fvc_cmxw;
+  void ScFvcSpSetup();
+  void ScFvcOneSp();
   DvceArray2D<int> fvc_lv, fvc_nb;    // tile level cells (mirrored); block neighbours
   DvceArray1D<int> fvc_lo;            // level starts
   // (m, k, j, i) interior cells, 0-based (k - ks, j - js, i - is), weights sum_d w_d = 1,

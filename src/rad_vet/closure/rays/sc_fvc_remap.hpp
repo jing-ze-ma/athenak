@@ -34,7 +34,7 @@
 //!    psi between the two bracketing nodes of each ring (<= 4 neighbours; 1 node at a
 //!    pole ring);
 //!  - truncation (octant mode, the kernel's ordering, owner #3): a source must have the
-//!    target's octant (FvcOctant), bit k = (l_k < -1e-12) of the local components in its own frame, and
+//!    target's octant (FvcOctant), bit k = (cleaned l_k < 0) of the local components in its own frame, and
 //!    must be in the source's sense set; dropped neighbours' weight goes to the kept ones;
 //!    a row left empty takes its nearest admissible source;
 //!  - flipped directions: a source column no row reads (it changes sense or octant
@@ -120,13 +120,17 @@ Real FvcRemapRowX(const FvcRemapTab &t, const int tab, const int mat, const int 
 KOKKOS_INLINE_FUNCTION int FvcRemapMatOut(const bool is_s) {return is_s ? 0 : 2;}
 KOKKOS_INLINE_FUNCTION int FvcRemapMatIn(const bool is_s) {return is_s ? 3 : 1;}
 
-//! a direction's octant: bit k = (l_k < -1e-12) of its local components.  Components
-//! that are 0 in exact arithmetic (the radial poles' l1, l2; the psi = 90 / 270 deg nodes
-//! of the 6- and 10-rings: l1 = s cos psi = +-1e-16) count as +, not by their round-off
-//! sign.  The kernel must order by this same function.
+//! a direction's octant: bit k = (l_k < 0) of its FvcCleanDir'd local components (the
+//! one round-off rule of every geometry, sc_fvc_geo.hpp: a component below 1e-12 of the
+//! largest is 0).  Components that are 0 in exact arithmetic (the radial poles' l1, l2;
+//! the psi = 90 / 270 deg nodes of the 6- and 10-rings: l1 = s cos psi = +-1e-16) count
+//! as +, not by their round-off sign.  The kernel must order by this same function.
 KOKKOS_INLINE_FUNCTION
 int FvcOctant(const Real l0, const Real l1, const Real l2) {
-  return ((l0 < -1.0e-12) ? 1 : 0) | ((l1 < -1.0e-12) ? 2 : 0) | ((l2 < -1.0e-12) ? 4 : 0);
+  const Real nv[3] = {l0, l1, l2};
+  Real nc[3];
+  FvcCleanDir(nv, nc);
+  return ((nc[0] < 0.0) ? 1 : 0) | ((nc[1] < 0.0) ? 2 : 0) | ((nc[2] < 0.0) ? 4 : 0);
 }
 
 //! table index of a lateral face (index helpers; the host layout of FvcRemapBuildSp /
