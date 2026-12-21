@@ -670,6 +670,11 @@ void RadiationVet::OldVector() {
     if (!Kokkos::isfinite(eo)) nf += 1.0;
   }, Kokkos::Sum<Real>(nn[0]), Kokkos::Sum<Real>(nn[1]), Kokkos::Sum<Real>(nn[2]),
      Kokkos::Sum<Real>(nn[3]), Kokkos::Sum<Real>(nn[4]));
+  if (fvc_wire) {   // (dbg_fvc_wire: this rank's cells that took fvc_dsb, fvc_xn)
+    const Real nc = static_cast<Real>((nmb1 + 1)*nkji);
+    if (fve) {fvc_wrh[0] += nc;}
+    if (fvg && fxs) {fvc_wrh[1] += nc - nm[0];}   // (nm[0]: cells without X^n, local)
+  }
   if (MlatSolve()) {   // (merged groups: one old E, eint and T)
     MlatMean(CLW_EO);
     if (fluid) {

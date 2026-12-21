@@ -240,6 +240,13 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       if (pin->DoesParameterExist("rad_vet","ray_fvc_wave")) {
         fvc_wv = pin->GetInteger("rad_vet","ray_fvc_wave");
       }
+      // dbg_fvc_wire (TEST only, read only when named, false): the wiring check of
+      // ray_fvc (rays/sc_fvc_wire.cpp): every output of the path the walk replaces is
+      // NaN where that path would make it, and the rows count their reads of the walk's
+      // books (one line per stage on rank 0, FVCWIRE)
+      if (pin->DoesParameterExist("rad_vet","dbg_fvc_wire")) {
+        fvc_wire = vgd_fvc && pin->GetBoolean("rad_vet","dbg_fvc_wire");
+      }
     }
     // ray_face_own (read only when named, false): FaceBracket fits the half ranges to the
     // rays' own face sum (RayFace), not RayFaceDepth's blend with the cells' fluxes

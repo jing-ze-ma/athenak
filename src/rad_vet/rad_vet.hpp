@@ -1208,6 +1208,21 @@ class RadiationVet {
   int vgd_locf = 0;
   bool vgd_loc_glob = false;   // ray_local_frame = global (cs): the rings fixed globally
   bool vgd_blite = false;    // ray_book_lite: rays and face sums from one line walk
+  // dbg_fvc_wire (TEST only; rays/sc_fvc_wire.cpp): under ray_fvc the old path's outputs
+  // are NaN where it would make them (RayFaceSums, FaceHalf, RayFaceIn, ClosureFromSc's
+  // face slots left for RayFaceSums, the book-lite and r-face sweep sums), and the rows'
+  // reads of the walk's books are counted: fvc_wcnt (device) 0 RayFace (E rows'
+  // face sums), 1 FaceRayPi (F rows' momentum sums); fvc_wrh (host) 0 fvc_dsb, 1 fvc_xn
+  // (cells read by OldVector); fvc_wbk the books' checksums after the walk (0 interior
+  // faces, 1 a MeshBlock's high faces in its ghost slots), fvc_wbr at the rows
+  bool fvc_wire = false;
+  DvceArray1D<Real> fvc_wcnt;
+  Real fvc_wrh[2] = {0.0, 0.0}, fvc_wbk[2] = {0.0, 0.0}, fvc_wbr[2] = {0.0, 0.0};
+  int fvc_wnb = 0;   // (walk builds since the last report)
+  void FvcWirePoisonSlots(const int s0, const int ns);   // cln_s slots s0 .. s0+ns-1
+  void FvcWirePoisonBuild();   // the old sweeps' arrays, after each walk
+  void FvcWireBooks(Real *sum);   // checksums of the walk's face slots in cln_s
+  void FvcWireReport(const int stage);   // FVCWIRE line (rank 0), counts reset
   // ray_fvc (rays/sc_fvc_cart.cpp): the one exact-crossing walk, Cartesian slab
   bool vgd_fvc = false, fvc_on = false, fvc_cold = true;
   int fvc_t[3] = {1, 1, 1}, fvc_nt[3] = {1, 1, 1}, fvc_ntile = 1, fvc_tf = 1;

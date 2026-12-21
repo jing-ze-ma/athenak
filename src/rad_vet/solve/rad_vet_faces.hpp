@@ -1084,6 +1084,7 @@ template <typename SA>
 KOKKOS_INLINE_FUNCTION
 Real RayFace(const SA &x, const int dir, const int m, const int k,
              const int j, const int i) {
+  if (x.fvw != nullptr) {Kokkos::atomic_add(x.fvw, 1.0);}   // (dbg_fvc_wire)
   if (x.cub && dir > 0 && ((dir == 1) ? j > x.je : k > x.ke) &&
       x.mbc(m,2*dir+1) == BoundaryFlag::panel) {
     return x.cs(m,CLN_FH+4*(dir-1),k-(dir == 2),j-(dir == 1),i);
@@ -1103,6 +1104,7 @@ KOKKOS_INLINE_FUNCTION
 Real FaceRayPi(const SA &x, const int dir, const int c, const int m, const int k,
                const int j, const int i, const Real sv[3], const Real af) {
   int f0 = (dir == 0) ? CLN_FX : ((dir == 1) ? CLN_F2 : CLN_F3), kc = k, jc = j;
+  if (x.fvw != nullptr) {Kokkos::atomic_add(x.fvw + 1, 1.0);}   // (dbg_fvc_wire)
   if (x.cub && dir > 0 && ((dir == 1) ? j > x.je : k > x.ke) &&
       x.mbc(m,2*dir+1) == BoundaryFlag::panel) {   // (as RayFace)
     f0 = CLN_FH + 4*(dir-1);
