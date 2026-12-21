@@ -937,6 +937,11 @@ def poison(c, g, only=None):
             # shells run them; its donors' slopes reach one cell past the donors)
             arms['ranks_nolean'] = (dict(o, **{'rad_vet/vet_gd_band_ring': 'false',
                                                'rad_vet/ray_jiang_lean': 'false'}), 4, 0)
+            # (under ray_fvc the walk on sp needs ray_local's 126 directions; today's
+            # set is refused at setup, so the arm's non-lean rays are ray_local's)
+            if str(c.keys.get('rad_vet/ray_fvc', 'false')).lower() == 'true':
+                arms['ranks_nolean'][0].update({'rad_vet/ray_local': 'true',
+                                                'rad_vet/vet_gd_gl_nmu': None})
         if g == 'cart':
             # (the band only the reach's cells deep, dbg_band_margin -1: the slab's PLM
             # foot would read one row past the band's edge; ScPlmIn turns it off there)
