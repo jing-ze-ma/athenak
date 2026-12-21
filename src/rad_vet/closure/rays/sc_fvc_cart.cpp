@@ -303,8 +303,8 @@ void RadiationVet::ScFvcPass() {
       for (int d = 0; d < n; ++d) {a += vi_(m,d,k + wb,j + wb,i + is);}
       b += cl_(m,CLN_FX,k + ks,j + js,i + is);
     }, sv, sf);
-    std::printf("FVCDBG passes %d sum vgd_i %.6e sum FX %.6e (cells %d, n %d)\n", np, sv,
-                sf, pmy_pack->nmb_thispack*indcs.nx3*indcs.nx2*indcs.nx1, n);
+    std::printf("FVCDBG passes %d q %.3e sum vgd_i %.6e sum FX %.6e (cells %d, n %d)\n", np,
+                ScTd().q, sv, sf, pmy_pack->nmb_thispack*indcs.nx3*indcs.nx2*indcs.nx1, n);
     (void) mx;
   }
 }
@@ -378,7 +378,8 @@ void RadiationVet::ScFvcOne() {
   auto x1v_ = vgd_sx1v;
   auto &mbsize = pmy_pack->pmb->mb_size;
   const ScLG lg_ = vgd_lg;
-  const ScTdK tdk_ = ScTd();
+  ScTdK tdk_ = ScTd();
+  if (fvc_dbg & 32) {tdk_.q = 0.0;}   // (diagnostic: no memory)
   // inner x1 face: emission (VetBcEmit) or the diffusion intensity; outer: the bath
   const bool emi = VetBcEmit();
   const Real iemit = VetBathLo();
