@@ -134,6 +134,15 @@ inline void Poke(const double ms) {
   (void) late.Send(early.Send(static_cast<std::size_t>(ms*kBytesPerMs)));
 }
 
+//! before a short kernel ahead of device-wide waits (hydro stage 1's fluxes: ~1.2 ms on
+//! H200, then a cudaFree and scalar deep_copy fences): only the early copies, due there;
+//! the late ones go at the radiation solve's Pokes, past stage 1's last device-wide wait
+//! (their leftover budget here held the step 9 ms in a cudaFree, nsys L3O3gn_H2)
+inline void PokeEarly(const double ms) {
+  if (!early.Waiting()) {return;}
+  (void) early.Send(static_cast<std::size_t>(ms*kBytesPerMs));
+}
+
 //! before a kernel that outlasts the copy of everything queued (the ray walk's pass:
 //! its time and the ray copies both scale with the ray points, the pass by far more)
 inline void Behind() {
