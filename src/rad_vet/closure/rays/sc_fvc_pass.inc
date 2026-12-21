@@ -736,20 +736,29 @@
                 FvcPieceLinMem(iin, chi, sout, sl, q, lp, ioa, iba, ioc, ibc, ios, ibs1,
                                sbr);
               }
-              // (phi_p: Ibar_p = iba + phi ibc + sl ibs1 = phi; 1 - ibc >= e^-T > 0)
-              Real php = (iba + sl*ibs1)/(1.0 - ibc);
+              // (the memory's slope along the piece: S's relative slope, sg = sl/sbar,
+              // so the memory r phi_p (1 + sg (tau - tau_mid)) has S's shape scaled to its
+              // mean: >= 0 wherever S is (S >= 0 at both ends of every piece), so every
+              // source of the piece is >= 0 and with I_in >= 0 so are I_out and Ibar
+              // (line-3u; was S's absolute slope sl about r phi_p: negative where the
+              // light is far below S, 3-60 % of the d128 lanes had Ibar < 0, the closure's
+              // sets unrealisable); thick light (I = S, r = 1) the same as before)
+              Real sgm = (sbr > 0.0) ? sl/sbr : 0.0;
+              Real dnm = 1.0 - ibc - sgm*ibs1;
+              if (!(dnm > 0.0)) {sgm = 0.0; dnm = 1.0 - ibc;}
+              // (phi_p: Ibar_p = iba + phi_p (ibc + sg ibs1) = phi_p; 1 - ibc >= e^-T > 0)
+              Real php = iba/dnm;
               if (dbgx && q >= 0.0) {   // (diagnostic: phi_p with the inflow X^n)
                 Real t0, t1, t2, t3, t4, t5, t6;
                 FvcPieceLinMem(xn, chi, sout, sl, q, lp, t0, t1, t2, t3, t4, t5, t6);
-                php = (t1 + sl*t5)/(1.0 - t3);
+                const Real dx = 1.0 - t3 - sgm*t5;
+                php = (dx > 0.0) ? t1/dx : t1/(1.0 - t3);
               }
-              // (the memory's slope along the piece stays sl, not scaled by r: bounded
-              // where the light is far below X^n, and its mean is 0)
-              ofs[f] += ap*(ioa + sl*ios);
-              ofm[f] += ap*php*ioc;
+              ofs[f] += ap*ioa;
+              ofm[f] += ap*php*(ioc + sgm*ios);
               oa[f] += ap;
-              ibs += vp*(iba + sl*ibs1);
-              ibm += vp*php*ibc;
+              ibs += vp*iba;
+              ibm += vp*php*(ibc + sgm*ibs1);
               phs += vp*php;
               sbv += vp*sbr;
               vt += vp;
