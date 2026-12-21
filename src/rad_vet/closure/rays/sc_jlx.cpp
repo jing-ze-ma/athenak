@@ -131,6 +131,7 @@ ScJlx ScJlxMake(RadiationVet *pr, const Real ta, const Real tb) {
     x.tu = (pr->vgd_jlx_mu & 16) != 0;
     x.lk = true;
     x.to = x.tu && (pr->vgd_jlx_mu & 16384) != 0;   // (ray_jiang_lean_turn_own)
+    x.tj = x.tu && (pr->vgd_jlx_mu & 32768) != 0;   // (ray_jiang_lean_turn_jr)
     x.lt = pr->vgd_loc_m1;   // (ScLocMuTable's limb rows, made with the table)
   }
   return x;

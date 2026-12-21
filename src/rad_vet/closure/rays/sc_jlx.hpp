@@ -138,6 +138,7 @@ struct ScJlx {
       if (q < 0) {break;}
       ib += rec.ow(d,e)*fq(q);
     }
+    [[maybe_unused]] const Real ib0 = ib;   // (ray_jiang_lean_turn_jr: the ring r+1 read alone)
     if (h2 > 0.0) {
       Real hs = hk(rw,rr0,0), ia = hs*ib;
       for (int k = 1; k < kK; ++k) {
@@ -193,7 +194,17 @@ struct ScJlx {
           g0 = sc*(cmu*low + ds*(rec.g(s,d)*fabs(cot)*ip)*ir) + (1.0 - Cc)*(own - ik);
         }
         if (!(ft > 0.0)) {return g0;}
-        const Real at = (1.0 - Cc)*ik + g0;
+        Real at = (1.0 - Cc)*ik + g0;
+        if (tj) {
+          // (ray_jiang_lean_turn_jr, TEST: the straddling ring's part above mu_t by
+          // Jiang's a_mu rate, as with the turn off (its whole C from rec.Loss with the
+          // mu term, the r+1 read ib0, no map image, no limb parts); the turned share
+          // below stays the mirror's.  No new reads: ib0 and ip are read above)
+          const Real CJ = rec.Loss(d, rr, ir, cot, true)*ds;
+          const Real CcJ = fmin(CJ, 1.0), scJ = (CJ > 1.0) ? 1.0/CJ : 1.0;
+          at = (1.0 - CcJ)*ik +
+               scJ*(ds*rec.amu(rr)*ir*ib0 + ds*(rec.g(s,d)*fabs(cot)*ip)*ir);
+        }
         // (ray_jiang_lean_turn_own: the turned share from the reader cell's own mirror,
         // fq(kOwn + q): that line turned inside the reader's shell and never reached the
         // foot's; its light is its inward branch at this radius, final after the inward
@@ -218,6 +229,9 @@ struct ScJlx {
   // ray_jiang_lean_turn_own (TEST key): the turned share's mirror read at the reader's
   // own cell, index kOwn + q to G's reader fq (every lean fq maps it to the own cell)
   bool to = false;
+  // ray_jiang_lean_turn_jr (TEST key): the turning ring's part above mu_t by Jiang's
+  // rate instead of the map row (bit 32768 of vgd_jlx_mu)
+  bool tj = false;
   static constexpr int kOwn = 1 << 20;
   Kokkos::Array<Real, 17> eg;
   DvceArray3D<Real> lt;
