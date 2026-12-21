@@ -286,6 +286,9 @@
                               Kokkos::MemoryTraits<Kokkos::Unmanaged>>;
   const int nrg = 3*tf*3*maxo;
   const size_t rgb = RgView::shmem_size(nrg);
+  // (the tile's staged face S: S_c, chi_c, dsl[3] per cell; level 1 beside the ring)
+  const int nfs = 5*t1*t2*t3;
+  const size_t fsb = RgView::shmem_size(nfs);
   // the pair cache, one path for every geometry whose pairs repeat along tile axes
   // (G::kPcK: 1 cart, x1 only; 2 sp, x1 and theta; 3 cs, per cell: none, on the fly):
   // per team slot the pairs of the tile's columns (t1, or t1 t2) for the octant's
@@ -412,7 +415,7 @@
   const int li = wl*wcol + clr, lo0 = fvc_lvo[li], nlv = fvc_lvo[li + 1] - lo0;
   if (nlv > 0) {
   auto pol = FvcPol(DevExeSpace(), std::min(nsl, nlv), tsz, vl)
-                 .set_scratch_size(1, Kokkos::PerTeam(rgb))
+                 .set_scratch_size(1, Kokkos::PerTeam(rgb + fsb))
                  .set_scratch_size(0, Kokkos::PerTeam(CellView::shmem_size(tsz)));
   Kokkos::parallel_for("vet_fvc_pass", pol,
   KOKKOS_LAMBDA(const FvcPol::member_type &tm) {
@@ -420,6 +423,7 @@
     // (the team's ring, once: a scratch View allocates from the team's pool at each
     // construction, so it is made outside the tile loop)
     RgView rg_(tm.team_scratch(1), nrg);
+    RgView fs_(tm.team_scratch(1), nfs);
     CellView gcv_(tm.team_scratch(0), tsz);
     auto tile = [&](const int lg) {
     const int m = lg/ntile, T = lg % ntile;
@@ -439,6 +443,154 @@
     auto colof = [&](const int a, const int it, const int jt, const int kt) -> int {
       return (a == 0) ? (jt + tt[1]*kt) : ((a == 1) ? (it + tt[0]*kt) : (it + tt[0]*jt));
     };
+    // (the cell's face S (line-3u): S_c, chi_c and the slopes dsl per axis depend on the
+    // cell, not on the octant: made once per tile and launch for the tile's cells, in
+    // team scratch fs_ (5 Reals per cell, tile-local unmirrored order), read by every
+    // octant's levels; the same expressions, so the same bits (was per cell and octant,
+    // with 6 neighbour reads and up to 14 exp each time)
+    bool fsn = !wave;
+    if (wave) {
+      for (int o = 0; o < 8; ++o) {
+        if (oo_(o+1) == oo_(o)) {continue;}
+        int L = 0;
+        for (int a = 0; a < 3; ++a) {
+          const int Ga = gt_(m,a) + Tc[a];
+          L += (((o >> a) & 1) == 0) ? Ga : ng_[a] - 1 - Ga;
+        }
+        if (L == wl) {fsn = true;}
+      }
+    }
+    if (fsn) {
+      tm.team_barrier();   // (the previous tile's levels are done with fs_)
+      Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, tt[0]*tt[1]*tt[2]), [&](const int q) {
+          const int ut[3] = {q % tt[0], (q/tt[0]) % tt[1], q/(tt[0]*tt[1])};
+          const int ib = Tc[0]*tt[0] + ut[0];          // block-local x1
+          const int i = is + ib;
+          const int jb = wb + Tc[1]*tt[1] + ut[1];     // band
+          const int kb = wb + Tc[2]*tt[2] + ut[2];
+          // the S gradient's neighbours: inside the block, or across a block face with a
+          // neighbour (the band); a physical face: missing
+          const bool hx[3][2] = {
+            {ib > 0 || nb_(m,0) >= 0, ib < nx1 - 1 || nb_(m,1) >= 0},
+            {act2 && (jb > wb || nb_(m,2) >= 0), act2 && (jb < wb + nx2 - 1 || nb_(m,3) >= 0)},
+            {act3 && (kb > wb || nb_(m,4) >= 0), act3 && (kb < wb + nx3 - 1 || nb_(m,5) >= 0)}};
+          const Real lsc = cs_(m,1,kb,jb,i);
+          const Real lcc = cs_(m,0,kb,jb,i);
+          // (the cell's comoving S and chi: once per cell, not per direction lane)
+          const Real s0cc = exp(lsc), chcc = exp(lcc);
+          // (lateral neighbours across a block face: the owner's interior, as the band
+          // may be unfilled for on-rank owners (vgd_raw)); out: block, band j, k
+          auto nbc = [&](const int dk, const int dj, int &mm, int &jj, int &kk) {
+            mm = m; kk = kb + dk; jj = jb + dj;
+            if (G::kSeam && geo.Nbc(m, kk, jj, mm, kk, jj)) {return;}   // (a cs seam)
+            if (jj < wb) {mm = nb_(m,2); jj += nx2;}
+            if (jj >= wb + nx2) {mm = nb_(m,3); jj -= nx2;}
+            if (kk < wb) {mm = nb_(m,4); kk += nx3;}
+            if (kk >= wb + nx3) {mm = nb_(m,5); kk -= nx3;}
+          };
+          // the cell's S: linear in optical depth between ONE S per face (line-3u, audit
+          // l3s item 1), S_f = (t_nb S_c + t_c S_nb)/(t_c + t_nb), t = chi L the cells'
+          // optical depths across the face (L: x1 the width, lateral 1: there the two
+          // widths are equal (cart, sp) or nearly (cs), so both sides form the same
+          // number), shared by both cells: no face jump of S, which became a spurious
+          // flux growing with tau_cell (1-D: 1.39 at tau_cell 4, 13x at 80); exact for S
+          // linear in tau whatever the chi contrast or the grid stretch. Per axis the
+          // cell's S has the slope of its two face values, dsl = S_hi - S_lo, about its
+          // mean S_c: the gas's cell value is its cell mean, so the profile keeps it
+          // (was smc = S_c + sum_a ((S_lo + S_hi)/2 - S_c), which for a curved S is
+          // S_c + S''L^2/4, not the cell mean: on m35 sp the E rows took it through
+          // fvc_dsb and settled at a T^4 (1 + 4.8e-6), the radiation force 5e-6 high;
+          // the profile now meets its neighbour's at a face within dm_i+1 - dm_i, third
+          // order in a smooth star, 0 for S linear in tau), unless MC limits the axis (a
+          // jump of S: there the limited slope).
+          // A physical face (no neighbour): S linear in tau through S_c, the other face's
+          // value extrapolated (mean S_c), as FvcInnerDiffusion's face. Comoving S and
+          // chi, per cell (each lane its Gamma^-4, as before). The neighbours: the
+          // owner's interior, or a remote neighbour's record (S, chi L): one decision
+          // per read, the same numbers on every layout and rank count
+          Real dsl[3] = {0.0, 0.0, 0.0};   // comoving S_hi - S_lo per axis
+          {
+            const Real s0c = s0cc;
+            // (x1: across a block face the owner's interior, the decision hx's: the slab's
+            // x1 ghosts of S are not filled; was block-local, so layouts differed)
+            auto x1n = [&](const int s, Real &sv, Real &tv) {
+              int mm = m, ii = i + s;
+              if (ii < is) {mm = nb_(m,0); ii += nx1;}
+              if (ii >= is + nx1) {mm = nb_(m,1); ii -= nx1;}
+              if (mm >= nmb) {
+                const int64_t hc = hcl(mm - nmb, ii - is, jb - wb, kb - wb);
+                sv = exp(hat(mm - nmb, 0, hc, 0));
+                tv = hat(mm - nmb, 5, hc, 0);
+              } else {
+                sv = exp(cs_(mm,1,kb,jb,ii));
+                tv = exp(cs_(mm,0,kb,jb,ii))*(x1f_(mm,ii+1) - x1f_(mm,ii));
+              }
+            };
+            auto lsn = [&](const int dk, const int dj, Real &sv, Real &tv) {
+              int mm, jj, kk;
+              nbc(dk, dj, mm, jj, kk);
+              if (mm >= nmb) {
+                const int64_t hc = hcl(mm - nmb, i - is, jj - wb, kk - wb);
+                sv = exp(hat(mm - nmb, 0, hc, 0));
+                tv = hat(mm - nmb, 5, hc, 0);
+              } else {
+                sv = exp(cs_(mm,1,kk,jj,i));
+                tv = exp(cs_(mm,0,kk,jj,i));
+              }
+            };
+            const Real tc[3] = {chcc*(x1f_(m,i+1) - x1f_(m,i)), chcc, chcc};
+            // (the face value from the cell and a neighbour; no optical depth on either
+            // side (chi = 0): the plain mean, S does not matter there)
+            auto fsv = [&](const int a, const Real sv, const Real tv) -> Real {
+              const Real dn = tc[a] + tv;
+              return (dn > 0.0) ? (tv*s0c + tc[a]*sv)/dn : 0.5*(s0c + sv);
+            };
+            Real tot = 0.0;
+            for (int a = 0; a < 3; ++a) {
+              const bool hm = hx[a][0], hp = hx[a][1];
+              if (cons || !(hm || hp)) {continue;}
+              Real sv, tv, slo = s0c, shi = s0c;
+              if (hm) {
+                if (a == 0) {x1n(-1, sv, tv);
+                } else {lsn((a == 2) ? -1 : 0, (a == 1) ? -1 : 0, sv, tv);}
+                slo = fsv(a, sv, tv);
+              }
+              if (hp) {
+                if (a == 0) {x1n(1, sv, tv);
+                } else {lsn((a == 2) ? 1 : 0, (a == 1) ? 1 : 0, sv, tv);}
+                shi = fsv(a, sv, tv);
+              }
+              if (hm && hp) {
+                // (MC on the half-cell differences: the cell's own profile may not
+                // overshoot its face values; where it would (a T jump: a hot cell beside
+                // a cold or empty one, whose S the tau weights would pull into the hot
+                // cell) the limited slope about S_c, the cell's own mean)
+                const Real cen = shi - slo, up = 4.0*(shi - s0c), dn = 4.0*(s0c - slo);
+                const bool mo = (cen > 0.0 && up > 0.0 && dn > 0.0) ||
+                                (cen < 0.0 && up < 0.0 && dn < 0.0);
+                const bool unl = mo && fabs(cen) <= fabs(up) && fabs(cen) <= fabs(dn);
+                dsl[a] = !mo ? 0.0 : (unl ? cen : ((fabs(up) < fabs(dn)) ? up : dn));
+              } else {
+                dsl[a] = hm ? 2.0*(s0c - slo) : 2.0*(shi - s0c);
+              }
+              tot += fabs(dsl[a]);
+            }
+            // (positivity: S >= 0 over the whole cell, |x| <= half a cell per axis: the
+            // cell's deviations from S_c scaled by one factor where its lowest corner
+            // would be negative (the face values are >= 0; an S maximum's means can
+            // pull the corner down))
+            if (s0c - 0.5*tot < 0.0) {
+              const Real f = s0c/(0.5*tot);
+              for (int a = 0; a < 3; ++a) {dsl[a] *= f;}
+            }
+          }
+          Kokkos::single(Kokkos::PerThread(tm), [&]() {
+            fs_(5*q) = s0cc; fs_(5*q + 1) = chcc;
+            for (int a = 0; a < 3; ++a) {fs_(5*q + 2 + a) = dsl[a];}
+          });
+      });
+      tm.team_barrier();
+    }
     for (int o = 0; o < 8; ++o) {
       const int d0 = oo_(o), nd = oo_(o+1) - d0;
       if (nd == 0) {continue;}
@@ -646,10 +798,10 @@
             {ib > 0 || nb_(m,0) >= 0, ib < nx1 - 1 || nb_(m,1) >= 0},
             {act2 && (jb > wb || nb_(m,2) >= 0), act2 && (jb < wb + nx2 - 1 || nb_(m,3) >= 0)},
             {act3 && (kb > wb || nb_(m,4) >= 0), act3 && (kb < wb + nx3 - 1 || nb_(m,5) >= 0)}};
-          const Real lsc = cs_(m,1,kb,jb,i);
-          const Real lcc = cs_(m,0,kb,jb,i);
-          // (the cell's comoving S and chi: once per cell, not per direction lane)
-          const Real s0cc = exp(lsc), chcc = exp(lcc);
+          // (S_c, chi_c and the slopes: the tile's staged values, fs_ above)
+          const int fq = 5*(ut[0] + tt[0]*(ut[1] + tt[1]*ut[2]));
+          const Real s0cc = fs_(fq), chcc = fs_(fq + 1);
+          const Real dsl[3] = {fs_(fq + 2), fs_(fq + 3), fs_(fq + 4)};
           // (lateral neighbours across a block face: the owner's interior, as the band
           // may be unfilled for on-rank owners (vgd_raw)); out: block, band j, k
           auto nbc = [&](const int dk, const int dj, int &mm, int &jj, int &kk) {
@@ -660,102 +812,6 @@
             if (kk < wb) {mm = nb_(m,4); kk += nx3;}
             if (kk >= wb + nx3) {mm = nb_(m,5); kk -= nx3;}
           };
-          // the cell's S: linear in optical depth between ONE S per face (line-3u, audit
-          // l3s item 1), S_f = (t_nb S_c + t_c S_nb)/(t_c + t_nb), t = chi L the cells'
-          // optical depths across the face (L: x1 the width, lateral 1: there the two
-          // widths are equal (cart, sp) or nearly (cs), so both sides form the same
-          // number), shared by both cells: no face jump of S, which became a spurious
-          // flux growing with tau_cell (1-D: 1.39 at tau_cell 4, 13x at 80); exact for S
-          // linear in tau whatever the chi contrast or the grid stretch. Per axis the
-          // cell's S has the slope of its two face values, dsl = S_hi - S_lo, about its
-          // mean S_c: the gas's cell value is its cell mean, so the profile keeps it
-          // (was smc = S_c + sum_a ((S_lo + S_hi)/2 - S_c), which for a curved S is
-          // S_c + S''L^2/4, not the cell mean: on m35 sp the E rows took it through
-          // fvc_dsb and settled at a T^4 (1 + 4.8e-6), the radiation force 5e-6 high;
-          // the profile now meets its neighbour's at a face within dm_i+1 - dm_i, third
-          // order in a smooth star, 0 for S linear in tau), unless MC limits the axis (a
-          // jump of S: there the limited slope).
-          // A physical face (no neighbour): S linear in tau through S_c, the other face's
-          // value extrapolated (mean S_c), as FvcInnerDiffusion's face. Comoving S and
-          // chi, per cell (each lane its Gamma^-4, as before). The neighbours: the
-          // owner's interior, or a remote neighbour's record (S, chi L): one decision
-          // per read, the same numbers on every layout and rank count
-          Real dsl[3] = {0.0, 0.0, 0.0};   // comoving S_hi - S_lo per axis
-          {
-            const Real s0c = s0cc;
-            // (x1: across a block face the owner's interior, the decision hx's: the slab's
-            // x1 ghosts of S are not filled; was block-local, so layouts differed)
-            auto x1n = [&](const int s, Real &sv, Real &tv) {
-              int mm = m, ii = i + s;
-              if (ii < is) {mm = nb_(m,0); ii += nx1;}
-              if (ii >= is + nx1) {mm = nb_(m,1); ii -= nx1;}
-              if (mm >= nmb) {
-                const int64_t hc = hcl(mm - nmb, ii - is, jb - wb, kb - wb);
-                sv = exp(hat(mm - nmb, 0, hc, 0));
-                tv = hat(mm - nmb, 5, hc, 0);
-              } else {
-                sv = exp(cs_(mm,1,kb,jb,ii));
-                tv = exp(cs_(mm,0,kb,jb,ii))*(x1f_(mm,ii+1) - x1f_(mm,ii));
-              }
-            };
-            auto lsn = [&](const int dk, const int dj, Real &sv, Real &tv) {
-              int mm, jj, kk;
-              nbc(dk, dj, mm, jj, kk);
-              if (mm >= nmb) {
-                const int64_t hc = hcl(mm - nmb, i - is, jj - wb, kk - wb);
-                sv = exp(hat(mm - nmb, 0, hc, 0));
-                tv = hat(mm - nmb, 5, hc, 0);
-              } else {
-                sv = exp(cs_(mm,1,kk,jj,i));
-                tv = exp(cs_(mm,0,kk,jj,i));
-              }
-            };
-            const Real tc[3] = {chcc*(x1f_(m,i+1) - x1f_(m,i)), chcc, chcc};
-            // (the face value from the cell and a neighbour; no optical depth on either
-            // side (chi = 0): the plain mean, S does not matter there)
-            auto fsv = [&](const int a, const Real sv, const Real tv) -> Real {
-              const Real dn = tc[a] + tv;
-              return (dn > 0.0) ? (tv*s0c + tc[a]*sv)/dn : 0.5*(s0c + sv);
-            };
-            Real tot = 0.0;
-            for (int a = 0; a < 3; ++a) {
-              const bool hm = hx[a][0], hp = hx[a][1];
-              if (cons || !(hm || hp)) {continue;}
-              Real sv, tv, slo = s0c, shi = s0c;
-              if (hm) {
-                if (a == 0) {x1n(-1, sv, tv);
-                } else {lsn((a == 2) ? -1 : 0, (a == 1) ? -1 : 0, sv, tv);}
-                slo = fsv(a, sv, tv);
-              }
-              if (hp) {
-                if (a == 0) {x1n(1, sv, tv);
-                } else {lsn((a == 2) ? 1 : 0, (a == 1) ? 1 : 0, sv, tv);}
-                shi = fsv(a, sv, tv);
-              }
-              if (hm && hp) {
-                // (MC on the half-cell differences: the cell's own profile may not
-                // overshoot its face values; where it would (a T jump: a hot cell beside
-                // a cold or empty one, whose S the tau weights would pull into the hot
-                // cell) the limited slope about S_c, the cell's own mean)
-                const Real cen = shi - slo, up = 4.0*(shi - s0c), dn = 4.0*(s0c - slo);
-                const bool mo = (cen > 0.0 && up > 0.0 && dn > 0.0) ||
-                                (cen < 0.0 && up < 0.0 && dn < 0.0);
-                const bool unl = mo && fabs(cen) <= fabs(up) && fabs(cen) <= fabs(dn);
-                dsl[a] = !mo ? 0.0 : (unl ? cen : ((fabs(up) < fabs(dn)) ? up : dn));
-              } else {
-                dsl[a] = hm ? 2.0*(s0c - slo) : 2.0*(shi - s0c);
-              }
-              tot += fabs(dsl[a]);
-            }
-            // (positivity: S >= 0 over the whole cell, |x| <= half a cell per axis: the
-            // cell's deviations from S_c scaled by one factor where its lowest corner
-            // would be negative (the face values are >= 0; an S maximum's means can
-            // pull the corner down))
-            if (s0c - 0.5*tot < 0.0) {
-              const Real f = s0c/(0.5*tot);
-              for (int a = 0; a < 3; ++a) {dsl[a] *= f;}
-            }
-          }
           typename G::Cell &gc_ = gcv_(tm.team_rank());
           Kokkos::single(Kokkos::PerThread(tm), [&]() {
             if (kPc) {   // (the column's cell, at its own k)
