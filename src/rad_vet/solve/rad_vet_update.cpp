@@ -639,7 +639,7 @@ void RadiationVet::WriteBack() {
       e = efl;
       Kokkos::atomic_add(&pc_(VET_POS_FLR), 1.0);
     }
-    if (tej && tjm != 1 && !prb) {
+    if (tej && tjm != 1 && tjm != 3 && !prb) {
       const Real jr = x.cs(m,CLN_JR,k,j,i);
       if (jr > 0.0 && Kokkos::isfinite(jr) && Kokkos::isfinite(e)) {
         const Real dxm = x.geo ? tjx(m,i+1) - tjx(m,i) : 1.0/InvDx(x, 0, m);
@@ -687,54 +687,102 @@ void RadiationVet::WriteBack() {
     wbc(m, k, j, i, false);
   });
   // thin_ej_mode 1 (faces): a thin cell's E above the rays' J, q (E - J) V, leaves through
-  // its out-going faces (stream share A g of each interior face) into the neighbours,
-  // gathered by the receivers (layout-invariant, sum zero but at block faces' round-off);
-  // a deficit (E < J) is left alone, physical boundary faces carry none
-  if (tej && tjm == 1) {
+  // its out-going interior faces (stream share A g of each) into the neighbours, gathered
+  // by the receivers (layout-invariant; sum zero but for block faces' round-off); physical
+  // faces carry none.  Mode 3 also draws a deficit, q (J - E) V, through the in-going
+  // interior faces from the donors (shared by A g of each), each donor giving at most
+  // half its E V (its requests scaled down together); gathered by the receivers
+  if (tej && (tjm == 1 || tjm == 3)) {
+    constexpr int TS = 5;   // (ex, wout, d, win, donor factor f)
     if (cln_fbs.extent_int(0) != nmb1 + 1 || cln_fbs.extent_int(4) != cln_s.extent_int(4) ||
-        cln_fbs.extent_int(1) < 2) {
-      RV_REALLOC(cln_fbs, nmb1 + 1, 2, cln_s.extent_int(2), cln_s.extent_int(3),
+        cln_fbs.extent_int(1) < TS) {
+      RV_REALLOC(cln_fbs, nmb1 + 1, TS, cln_s.extent_int(2), cln_s.extent_int(3),
                  cln_s.extent_int(4));
     }
     Kokkos::deep_copy(DevExeSpace(), cln_fbs, 0.0);
     auto ex = cln_fbs;
+    const bool dft = (tjm == 3);
+    const Real dcap = 0.5;
+    // (face n, side sd of cell (k,j,i): its area and the stream share out of the cell, in)
+#define TJ_AREA(n, kf, jf, iff) \
+    (x.geo ? x.area[n](m,kf,jf,iff) : CellVolume(x, m, k, j, i)*InvDx(x, n, m))
+#define TJ_GOUT(n, sd, kf, jf, iff) \
+    fmax((sd) ? x.fc[n](m,CLF_HP,kf,jf,iff) : -x.fc[n](m,CLF_HM,kf,jf,iff), 0.0)
+#define TJ_GIN(n, sd, kf, jf, iff) \
+    fmax((sd) ? -x.fc[n](m,CLF_HM,kf,jf,iff) : x.fc[n](m,CLF_HP,kf,jf,iff), 0.0)
     SolveFor("cln_tej_x", nmb1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const Real jr = x.cs(m,CLN_JR,k,j,i), e = u0_(m,VET_E,k,j,i);
-      if (!(jr > 0.0 && Kokkos::isfinite(jr) && Kokkos::isfinite(e) && e > jr)) return;
-      Real ws = 0.0;
+      if (!(jr > 0.0 && Kokkos::isfinite(jr) && Kokkos::isfinite(e))) return;
+      if (!(e > jr) && !dft) return;
+      Real wo = 0.0, wi = 0.0;
       for (int n = 0; n < x.nf; ++n) {
         const int dk = (n == 2), dj = (n == 1), di = (n == 0);
         for (int sd = 0; sd < 2; ++sd) {
           const int kf = k + sd*dk, jf = j + sd*dj, iff = i + sd*di;
           if (IsBoundaryFace(x, n, m, kf, jf, iff)) continue;
-          const Real g = sd ? x.fc[n](m,CLF_HP,kf,jf,iff) : -x.fc[n](m,CLF_HM,kf,jf,iff);
-          ws += (x.geo ? x.area[n](m,kf,jf,iff) : CellVolume(x, m, k, j, i)*InvDx(x, n, m))*fmax(g, 0.0);
+          const Real a = TJ_AREA(n, kf, jf, iff);
+          wo += a*TJ_GOUT(n, sd, kf, jf, iff);
+          wi += a*TJ_GIN(n, sd, kf, jf, iff);
         }
       }
-      if (!(ws > 0.0)) return;
       const Real dxm = x.geo ? tjx(m,i+1) - tjx(m,i) : 1.0/InvDx(x, 0, m);
       const Real q = exp(-tjo(m,VET_OP_T,k,j,i)*dxm/tejt);
-      ex(m,0,k,j,i) = q*(e - jr)*CellVolume(x, m, k, j, i);
-      ex(m,1,k,j,i) = ws;
+      const Real vol = CellVolume(x, m, k, j, i);
+      if (e > jr && wo > 0.0) {
+        ex(m,0,k,j,i) = q*(e - jr)*vol;
+        ex(m,1,k,j,i) = wo;
+      }
+      if (dft && e < jr && wi > 0.0) {
+        ex(m,2,k,j,i) = q*(jr - e)*vol;
+        ex(m,3,k,j,i) = wi;
+      }
     });
-    GhostFill(cln_fbs, 0, 2);
+    GhostFill(cln_fbs, 0, 4);
+    // a donor's requests, R = sum over its out-going faces of the receivers' d A g / win;
+    // its factor f = min(1, dcap E V / R)
+    auto req = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      Real r = 0.0;
+      for (int n = 0; n < x.nf; ++n) {
+        const int dk = (n == 2), dj = (n == 1), di = (n == 0);
+        for (int sd = 0; sd < 2; ++sd) {
+          const int kf = k + sd*dk, jf = j + sd*dj, iff = i + sd*di;
+          if (IsBoundaryFace(x, n, m, kf, jf, iff)) continue;
+          const int kn = k + (2*sd - 1)*dk, jn = j + (2*sd - 1)*dj, in = i + (2*sd - 1)*di;
+          const Real wn = ex(m,3,kn,jn,in);
+          if (!(wn > 0.0)) continue;
+          r += ex(m,2,kn,jn,in)*TJ_AREA(n, kf, jf, iff)*TJ_GOUT(n, sd, kf, jf, iff)/wn;
+        }
+      }
+      return r;
+    };
+    if (dft) {
+      SolveFor("cln_tej_f", nmb1, ks, ke, js, je, is, ie,
+      KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+        const Real r = req(m, k, j, i);
+        const Real ev = fmax(u0_(m,VET_E,k,j,i), 0.0)*CellVolume(x, m, k, j, i);
+        ex(m,4,k,j,i) = (r > 0.0) ? fmin(1.0, dcap*ev/r) : 0.0;
+      });
+      GhostFill(cln_fbs, 4, 1);
+    }
     SolveFor("cln_tej_g", nmb1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       Real dv = -ex(m,0,k,j,i);
+      const Real wi = ex(m,3,k,j,i);
       for (int n = 0; n < x.nf; ++n) {
         const int dk = (n == 2), dj = (n == 1), di = (n == 0);
         for (int sd = 0; sd < 2; ++sd) {
           const int kf = k + sd*dk, jf = j + sd*dj, iff = i + sd*di;
           if (IsBoundaryFace(x, n, m, kf, jf, iff)) continue;
-          // (the neighbour across: its out-going share on this face, g+ low face's, g- high's)
+          // (the neighbour across: its excess through this face, its in-going share for us)
           const int kn = k + (2*sd - 1)*dk, jn = j + (2*sd - 1)*dj, in = i + (2*sd - 1)*di;
+          const Real a = TJ_AREA(n, kf, jf, iff), gi = TJ_GIN(n, sd, kf, jf, iff);
           const Real wn = ex(m,1,kn,jn,in);
-          if (!(wn > 0.0)) continue;
-          const Real g = sd ? -x.fc[n](m,CLF_HM,kf,jf,iff) : x.fc[n](m,CLF_HP,kf,jf,iff);
-          dv += ex(m,0,kn,jn,in)*(x.geo ? x.area[n](m,kf,jf,iff) : CellVolume(x, m, k, j, i)*InvDx(x, n, m))*fmax(g, 0.0)/wn;
+          if (wn > 0.0) dv += ex(m,0,kn,jn,in)*a*gi/wn;
+          if (dft && wi > 0.0) dv += ex(m,2,k,j,i)*a*gi/wi*ex(m,4,kn,jn,in);
         }
       }
+      if (dft) dv -= req(m, k, j, i)*ex(m,4,k,j,i);   // (as a donor)
       if (dv == 0.0) return;
       const Real vol = CellVolume(x, m, k, j, i);
       u0_(m,VET_E,k,j,i) += dv/vol;
@@ -742,6 +790,9 @@ void RadiationVet::WriteBack() {
       SlotAdd(psl, VET_POS_TEJ, m, k, j, i, dv);
       SlotAdd(psl, VET_POS_TEJA, m, k, j, i, fabs(dv));
     });
+#undef TJ_AREA
+#undef TJ_GOUT
+#undef TJ_GIN
   }
   if (ekp) FloorEkinBook(ekd);
   // (the history's energy through every shell: this solve's weight in the step)

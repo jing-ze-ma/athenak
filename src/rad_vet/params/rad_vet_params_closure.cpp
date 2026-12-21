@@ -267,7 +267,8 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     }
     // thin_ej_mode (read only when named, 0): 0 reset (E only, booked); 1 faces: E above
     // J leaves through the cell's out-going faces into its neighbours (sum zero; a deficit
-    // left alone); 2 gas: the cell's gas pays or takes the change (total energy kept; no
+    // left alone; 3: as 1, and a deficit drawn through the in-going faces from the donors,
+    // each giving at most half its E); 2 gas: the cell's gas pays or takes the change (total energy kept; no
     // gas, no change)
     if (pin->DoesParameterExist("rad_vet","thin_ej_mode")) {
       cln_tejm = pin->GetInteger("rad_vet","thin_ej_mode");
