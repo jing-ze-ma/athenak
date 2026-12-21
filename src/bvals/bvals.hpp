@@ -621,8 +621,8 @@ class MeshBoundaryValuesFC : public MeshBoundaryValues {
                          DvceArray2D<int> &nflx);
   void ZeroFluxesAtBoundaryWithFiner(DvceEdgeFld4D<Real> &flx, DvceArray2D<int> &nflx);
   void AverageBoundaryFluxes(DvceEdgeFld4D<Real> &flx, DvceArray2D<int> &nflx);
-  void SavePanelCornerEMF(DvceEdgeFld4D<Real> &flx, DvceArray3D<Real> &save);
-  void AveragePanelCornerEMF(DvceEdgeFld4D<Real> &flx, DvceArray3D<Real> &save);
+  void SavePanelCornerEMF(DvceEdgeFld4D<Real> &flx, DvceArray4D<Real> &save);
+  void AveragePanelCornerEMF(DvceEdgeFld4D<Real> &flx, DvceArray4D<Real> &save);
 
   // CUBED-SPHERE SEAM GEOMETRY TABLES. Everything the seam packer computes from
   // (xi,eta) alone -- the field transform's geometry, the along-seam resample's stencil
@@ -668,7 +668,7 @@ class MeshBoundaryValuesFC : public MeshBoundaryValues {
   // RecvAndUnpackFluxFC work arrays, kept (they were allocated, memset and
   // freed on every call: 2 cudaMalloc/cudaFree pairs and 4 fences per E exchange)
   DvceArray2D<int> nflx_buf;
-  DvceArray3D<Real> cnr_e1_buf;
+  DvceArray4D<Real> cnr_e_buf;
   void BuildPackSegmentsFC();
   void PackAndSendFCFlat(DvceFaceFld4D<Real> &b, DvceFaceFld4D<Real> &cb);
 };
