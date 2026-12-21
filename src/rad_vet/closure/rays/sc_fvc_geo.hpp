@@ -27,6 +27,10 @@
 //! seam map FvcCsAcross gives, for a lateral face of a panel-edge cell, the neighbour
 //! cell (panel, indices), its face, and whether the along-seam index runs reversed.
 //!
+//! Curved cells' (entry, exit) sub-tubes on the fly (no table): FvcCellLocal once per
+//! cell, FvcCellPairs per direction (the cell's affine box via FvcBoxPairsEach, balanced
+//! exactly to the exact face projections and V).
+//!
 //! Header only, KOKKOS_INLINE_FUNCTIONs, no state; host unit test
 //! tests/vet_clean/unit/fvc_geo.cpp (closure, Monte Carlo line counts, seam map).
 
@@ -339,6 +343,266 @@ int FvcBoxPairs(const Real d[3], const Real nv[3], FvcPair p[9]) {
     }
   }
   return np;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn FvcBoxPairsFast
+//! \brief FvcBoxPairs in closed form without polygons (the on-the-fly path of curved
+//! cells, FvcCellPairs): mirrored so that n >= 0, with the rates s_k = n_k/d_k, a line
+//! entering the low face of g at normalised position w_q = 1 - Y_q/d_q (uniform on
+//! [0, 1]) reaches axis q's far face at time w_q/s_q and g's at 1/s_g; it leaves by the
+//! earliest.  Over the (w_q1, w_q2) square, with c = 1/max(s_g, s_q1, s_q2):
+//!  exit q1: area fraction s1 c (1 - s2 c/2), volume / a_g s1 c^2 (1/2 - s2 c/3),
+//!           mean w_q1 = s1 l, mean w_q2 = s1 (c - s2^2 c^3/3) / (2 fraction);
+//!  exit g:  fraction (1 - s1/s_g)+ (1 - s2/s_g)+, l = 1/s_g, mean w_q = (1 + s_q/s_g)/2
+//! (q2 by symmetry).  The same pairs, areas, volumes and centroids as FvcBoxPairs to
+//! round-off (unit test); about 3x fewer flops, no clipping loops.  np <= 9 (7 nonzero)
+
+//! the pairs one by one: emit(g, f, a, l, xi[3], xe[3]) (FvcBoxPairsFast, FvcCellPairs)
+template <class Emit>
+KOKKOS_INLINE_FUNCTION
+void FvcBoxPairsEach(const Real d[3], const Real nv[3], Emit &&emit) {
+  Real n[3], s[3], sg[3];
+  for (int q = 0; q < 3; ++q) {
+    n[q] = fabs(nv[q]);
+    s[q] = n[q]/d[q];
+    sg[q] = (nv[q] < 0.0) ? -1.0 : 1.0;
+  }
+  for (int g = 0; g < 3; ++g) {
+    if (!(s[g] > 0.0)) {continue;}
+    const int q1 = (g + 1) % 3, q2 = (g + 2) % 3;
+    const Real ag = n[g]*d[q1]*d[q2];
+    const Real c = 1.0/fmax(s[g], fmax(s[q1], s[q2]));
+    for (int f = 0; f < 3; ++f) {
+      Real fr, l, w[3];   // area fraction, chord, mean normalised entry positions
+      w[g] = 0.0;
+      if (f == g) {
+        const Real ig = 1.0/s[g];
+        fr = fmax(1.0 - s[q1]*ig, 0.0)*fmax(1.0 - s[q2]*ig, 0.0);
+        if (!(fr > 0.0)) {continue;}
+        l = ig;
+        w[q1] = 0.5*(1.0 + s[q1]*ig);
+        w[q2] = 0.5*(1.0 + s[q2]*ig);
+      } else {
+        const int o = (f == q1) ? q2 : q1;   // the other exit axis
+        const Real sf = s[f], so = s[o], sfc = sf*c, soc = so*c;
+        fr = sfc*(1.0 - 0.5*soc);
+        if (!(fr > 0.0)) {continue;}
+        const Real ifr = 1.0/fr;
+        l = sfc*c*(0.5 - soc*(1.0/3.0))*ifr;
+        w[f] = sf*l;
+        w[o] = 0.5*sfc*(1.0 - soc*soc*(1.0/3.0))*ifr;
+      }
+      Real xi[3], xe[3];
+      for (int q = 0; q < 3; ++q) {
+        // entry Y_q = d_q (1 - w_q) (Y_g = 0), relative to the centre, unmirrored
+        const Real y = (q == g) ? -0.5*d[q] : d[q]*(0.5 - w[q]);
+        xi[q] = sg[q]*y;
+        xe[q] = sg[q]*(y + l*n[q]);
+      }
+      emit(2*g + ((nv[g] < 0.0) ? 1 : 0), 2*f + ((nv[f] < 0.0) ? 0 : 1), ag*fr, l, xi, xe);
+    }
+  }
+}
+
+KOKKOS_INLINE_FUNCTION
+int FvcBoxPairsFast(const Real d[3], const Real nv[3], FvcPair p[9]) {
+  int np = 0;
+  FvcBoxPairsEach(d, nv, [&](const int g, const int f, const Real a, const Real l,
+                             const Real xi[3], const Real xe[3]) {
+    FvcPair &r = p[np++];
+    r.g = g;
+    r.f = f;
+    r.a = a;
+    r.l = l;
+    r.V = a*l;
+    for (int q = 0; q < 3; ++q) {r.xi[q] = xi[q]; r.xe[q] = xe[q];}
+  });
+  return np;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn FvcCellLocal
+//! \brief once per cell: its vector areas in its local frame e (rows e_r, e_1, e_2, as
+//! sc_loc_frame.hpp), so that the walk's local-frame direction index projects directly
+//! (FvcCellPairs then needs only nl.a_f per direction)
+
+KOKKOS_INLINE_FUNCTION
+void FvcCellLocal(const FvcCell &c, const Real e[3][3], FvcCell &cl) {
+  for (int f = 0; f < 6; ++f) {
+    for (int u = 0; u < 3; ++u) {
+      cl.a[f][u] = e[u][0]*c.a[f][0] + e[u][1]*c.a[f][1] + e[u][2]*c.a[f][2];
+    }
+  }
+  cl.vol = c.vol;
+  cl.wall = c.wall;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn FvcCellPairs
+//! \brief a curved (sp, cs) cell's (entry g, exit f) sub-tubes for one direction, on the
+//! fly (no table): cl the cell (any frame; FvcCellLocal for the local frame), nl the
+//! direction in the same frame.
+//!  1. the exact face projections p_f = nl.a_f (FvcFaceProj): entry areas al_g =
+//!     max(-p_g, 0), exit areas be_f = max(p_f, 0) scaled to the same total A;
+//!  2. the cell's parallelepiped (its affine box): the one whose face vector areas are
+//!     the cell's mean ones S_k = (a_2k+1 - a_2k)/2.  An affine map x = M x' of the unit
+//!     cube keeps lines, arc length t (with M n' = n) and the area fractions inside a
+//!     face, and with S = det(M) M^-T, n' = M^-1 n = (S_k.n)/det M: so its pairs are the
+//!     unit cube's (FvcBoxPairsFast, d = 1) for the direction n'_k = pbar_k / V,
+//!     pbar_k = (p_2k+1 - p_2k)/2 (det M taken as V: the lengths are rescaled in 4.).
+//!     This carries the cell's skew (cs panel corners: lateral faces at 60 / 120 deg) and
+//!     taper exactly to first order, at the cost of the 3 pbar; an orthogonal local box
+//!     (dr, r dth, r sin th dph) does not (area errors 0.3 A at cs corners);
+//!     prior area = the box pair's, where the box has it, plus kFvcEps al_g be_f / A on
+//!     every (inflow, outflow) pair of the exact cell (at most 9: k x (6-k)), so faces the
+//!     box does not use the way the curved cell does (both phi faces inflow near the pole)
+//!     get pairs; length = the box's, else half the mean box length into the same exit;
+//!  3. balance: kFvcSweeps (1: more changes nothing measurable) row / column scalings, then the rows closed exactly by
+//!     a_gf += r_g be_f / A (r_g the row residual; the columns stay exact since sum_g r_g
+//!     = 0); if that made any a < 0, a deterministic blend with al be^T / A (exact
+//!     marginals, positive) to the smallest weight that clears it;
+//!  4. volumes V = a l, the lengths scaled so that sum V = V_cell exactly;
+//!  5. centroids xi, xe in the cell's LOGICAL coordinates (the unit cube, [-1/2, 1/2]^3,
+//!     axis k = index direction x_k+1; on a Cartesian cell times d_k is the physical
+//!     offset): the box's (filler pairs: the face centres); each entry face's set shifted
+//!     in its plane so that its a-weighted mean is the face centre (conservative face
+//!     slopes in index space; the exit centroids need no tiling: the exit-anchored piece
+//!     conserves with any anchor).
+//! Exact (round-off): sum_f a_gf = |p_g|, sum_g a_gf = p_f A/aout, sum V = V; only the
+//! split's accuracy depends on the parallelepiped (unit test vs Monte Carlo).
+//! Deterministic, no atomics, fixed-size arrays.  Returns the number of pairs with a > 0
+//! (<= 9)
+
+#ifndef FVC_SWEEPS
+constexpr int kFvcSweeps = 1;
+#else
+constexpr int kFvcSweeps = FVC_SWEEPS;   // (unit test only; >= 1)
+#endif
+constexpr Real kFvcEps = 1.0e-3;
+
+KOKKOS_INLINE_FUNCTION
+int FvcCellPairs(const FvcCell &cl, const Real nl[3], FvcPair p[9]) {
+  Real pf[6];
+  FvcFaceProj(cl, nl, pf);
+  Real A = 0.0, aout = 0.0;
+  for (int f = 0; f < 6; ++f) {
+    if (pf[f] < 0.0) {A -= pf[f];} else {aout += pf[f];}
+  }
+  if (!(A > 0.0) || !(aout > 0.0)) {return 0;}
+  const Real iA = 1.0/A, so = A/aout;
+  // targets (entry |p_g|, exit p_f A/aout) and the slots: inflow rank x outflow count
+  Real tg[6];
+  int rk[6], ni = 0, no = 0;
+  for (int f = 0; f < 6; ++f) {
+    tg[f] = (pf[f] < 0.0) ? -pf[f] : pf[f]*so;
+    rk[f] = (pf[f] < 0.0) ? ni++ : ((pf[f] > 0.0) ? no++ : -1);
+  }
+  const int np = ni*no;
+  {
+    int q = 0;
+    for (int g = 0; g < 6; ++g) {
+      if (!(pf[g] < 0.0)) {continue;}
+      for (int f = 0; f < 6; ++f) {
+        if (!(pf[f] > 0.0)) {continue;}
+        FvcPair &r = p[q++];
+        r.g = g;
+        r.f = f;
+        r.a = kFvcEps*tg[g]*tg[f]*iA;
+        r.l = -1.0;   // (no box pair yet)
+        for (int u = 0; u < 3; ++u) {   // face centres
+          r.xi[u] = (u == g/2) ? ((g & 1) ? 0.5 : -0.5) : 0.0;
+          r.xe[u] = (u == f/2) ? ((f & 1) ? 0.5 : -0.5) : 0.0;
+        }
+      }
+    }
+  }
+  // the parallelepiped's pairs: the unit cube's for n'_k = pbar_k / V, areas times V;
+  // the mean box length into each exit (filler lengths)
+  const Real iV = 1.0/cl.vol;
+  const Real d1[3] = {1.0, 1.0, 1.0};
+  Real nb3[3] = {0.5*(pf[1] - pf[0])*iV, 0.5*(pf[3] - pf[2])*iV, 0.5*(pf[5] - pf[4])*iV};
+  {   // (a component 0 in exact arithmetic, a pole direction's phi part of the box, comes
+      // out as +-1e-19: below 1e-12 of the largest it is 0, else the box grows a 1e14-cell
+      // pair through that face, and the same cell turned to another phi branches
+      // differently (line-3d; owner #3 snaps direction components the same way))
+    const Real nm = fmax(fabs(nb3[0]), fmax(fabs(nb3[1]), fabs(nb3[2])));
+    for (int k = 0; k < 3; ++k) {if (fabs(nb3[k]) < 1.0e-12*nm) {nb3[k] = 0.0;}}
+  }
+  Real lf[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, af[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+  FvcBoxPairsEach(d1, nb3, [&](const int g, const int f, const Real a, const Real l,
+                               const Real xi[3], const Real xe[3]) {
+    const Real av = a*cl.vol;
+    lf[f] += av*l;
+    af[f] += av;
+    if (pf[g] < 0.0 && pf[f] > 0.0) {
+      FvcPair &r = p[rk[g]*no + rk[f]];
+      r.a += av;
+      r.l = l;
+      for (int u = 0; u < 3; ++u) {r.xi[u] = xi[u]; r.xe[u] = xe[u];}
+    }
+  });
+  const Real L = cl.vol*iA;
+  for (int q = 0; q < np; ++q) {
+    if (p[q].l < 0.0) {p[q].l = (af[p[q].f] > 0.0) ? 0.5*lf[p[q].f]/af[p[q].f] : L;}
+  }
+  // balance: rows (entry g), then columns (exit f); the last sweep leaves columns exact
+  Real sm[6];
+  for (int it = 0; it < kFvcSweeps; ++it) {
+    for (int side = 0; side < 2; ++side) {
+      for (int f = 0; f < 6; ++f) {sm[f] = 0.0;}
+      for (int q = 0; q < np; ++q) {sm[side ? p[q].f : p[q].g] += p[q].a;}
+      for (int f = 0; f < 6; ++f) {sm[f] = (sm[f] > 0.0) ? tg[f]/sm[f] : 0.0;}
+      for (int q = 0; q < np; ++q) {p[q].a *= sm[side ? p[q].f : p[q].g];}
+    }
+  }
+  // close the rows exactly: a_gf += r_g be_f / A (column sums unchanged)
+  for (int f = 0; f < 6; ++f) {sm[f] = 0.0;}
+  for (int q = 0; q < np; ++q) {sm[p[q].g] += p[q].a;}
+  for (int f = 0; f < 6; ++f) {sm[f] = (tg[f] - sm[f])*iA;}
+  Real lam = 0.0;
+  for (int q = 0; q < np; ++q) {
+    p[q].a += sm[p[q].g]*tg[p[q].f];
+    if (p[q].a < 0.0) {
+      const Real m0 = tg[p[q].g]*tg[p[q].f]*iA;
+      lam = fmax(lam, -p[q].a/(m0 - p[q].a));
+    }
+  }
+  if (lam > 0.0) {   // (rare) blend with the independent split, exact marginals
+    for (int q = 0; q < np; ++q) {
+      p[q].a = fmax((1.0 - lam)*p[q].a + lam*tg[p[q].g]*tg[p[q].f]*iA, 0.0);
+    }
+  }
+  // volumes: lengths scaled to the exact V
+  Real vs = 0.0;
+  for (int q = 0; q < np; ++q) {vs += p[q].a*p[q].l;}
+  const Real ls = (vs > 0.0) ? cl.vol/vs : 0.0;
+  for (int q = 0; q < np; ++q) {
+    p[q].l *= ls;
+    p[q].V = p[q].a*p[q].l;
+  }
+  // entry centroids: each entry face's a-weighted in-plane mean shifted to its centre
+  // (sum_f a_gf (xi_gf - c_g) = 0: conservative face slopes); exit centroids the box's
+  Real cx[6][2];
+  for (int f = 0; f < 6; ++f) {cx[f][0] = 0.0; cx[f][1] = 0.0;}
+  for (int q = 0; q < np; ++q) {
+    const int g = p[q].g, u1 = (g/2 + 1) % 3, u2 = (g/2 + 2) % 3;
+    cx[g][0] += p[q].a*p[q].xi[u1];
+    cx[g][1] += p[q].a*p[q].xi[u2];
+  }
+  for (int f = 0; f < 6; ++f) {
+    const Real it = (pf[f] < 0.0) ? 1.0/tg[f] : 0.0;
+    cx[f][0] *= it;
+    cx[f][1] *= it;
+  }
+  int m = 0;
+  for (int q = 0; q < np; ++q) {
+    const int g = p[q].g, u1 = (g/2 + 1) % 3, u2 = (g/2 + 2) % 3;
+    p[q].xi[u1] -= cx[g][0];
+    p[q].xi[u2] -= cx[g][1];
+    if (p[q].a > 0.0) {p[m++] = p[q];}   // drop empty pairs (order kept)
+  }
+  return m;
 }
 
 //----------------------------------------------------------------------------------------
