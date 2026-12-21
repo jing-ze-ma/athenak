@@ -342,6 +342,53 @@ int FvcBoxPairs(const Real d[3], const Real nv[3], FvcPair p[9]) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn FvcCellPairs
+//! \brief a curved cell's (entry, exit) sub-tubes on the fly: FvcBoxPairs of its local
+//! box (widths d, e.g. dr, r dth, r sin th dph, axes the rows of the cell frame e: the
+//! direction's local components n_loc = e n), then made to tile the exact cell: the
+//! pair areas balanced (40 deterministic row / column scalings) so that each entry
+//! face's sum is its exact inflow |n.a_g| and each exit face's its exact outflow n.a_f
+//! (FvcFaceProj of c; equal totals, the cell is closed), the volumes scaled to the exact
+//! V, l = V/a.  Conservation exact, the split itself second order; centroids the box's,
+//! in the cell frame.  A pair the box has but the exact cell's faces do not carry (an
+//! inflow face that is an outflow one on the curved cell) is dropped; a face the exact
+//! cell carries but the box does not gets no pair (its |n.a_f| / A, the test's
+//! FvcPairsMiss, is the approximation's error there)
+KOKKOS_INLINE_FUNCTION
+int FvcCellPairs(const FvcCell &c, const Real e[3][3], const Real d[3], const Real n[3],
+                 FvcPair p[9]) {
+  Real nl[3];
+  for (int q = 0; q < 3; ++q) {nl[q] = e[q][0]*n[0] + e[q][1]*n[1] + e[q][2]*n[2];}
+  int np = FvcBoxPairs(d, nl, p);
+  Real pf[6];
+  FvcFaceProj(c, n, pf);
+  // drop pairs whose faces the exact cell does not use that way
+  int m = 0;
+  for (int q = 0; q < np; ++q) {
+    if (pf[p[q].g] < 0.0 && pf[p[q].f] > 0.0) {p[m++] = p[q];}
+  }
+  np = m;
+  // balance: rows (entry g) to |pf_g|, columns (exit f) to pf_f
+  for (int it = 0; it < 40; ++it) {
+    for (int side = 0; side < 2; ++side) {
+      Real sm[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+      for (int q = 0; q < np; ++q) {sm[side ? p[q].f : p[q].g] += p[q].a;}
+      for (int q = 0; q < np; ++q) {
+        const int h = side ? p[q].f : p[q].g;
+        if (sm[h] > 0.0) {p[q].a *= fabs(pf[h])/sm[h];}
+      }
+    }
+  }
+  Real vs = 0.0;
+  for (int q = 0; q < np; ++q) {vs += p[q].V;}
+  for (int q = 0; q < np; ++q) {
+    p[q].V *= (vs > 0.0) ? c.vol/vs : 0.0;
+    p[q].l = (p[q].a > 0.0) ? p[q].V/p[q].a : 0.0;
+  }
+  return np;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn FvcCsAcross
 //! \brief the cubed sphere's seam map: lateral face f (2..5) of cell (j, k) (global
 //! indices 0 .. np - 1 along x2, x3) of panel p, from the cell's side.  Out: the cell on

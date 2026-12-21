@@ -301,6 +301,182 @@ int main() {
     check("box pairs identities (sum a, tiling centroids, sum V)", eid, 1e-13);
     check("box pairs vs MC (V, a, centroids x a/A)", emc, 1e-2);
   }
+  // ---- curved cells' pairs on the fly (FvcCellPairs) against Monte Carlo of the exact
+  // pair definition: uniform points, each one's line through the cell (entry face g and
+  // exit face f by stepping + bisection), weight 1/chord; report-only numbers + loose checks
+  {
+    struct Case {const char *tag; int geo; double r1, r2, a1, a2, b1, b2; int p;};
+    const int npc = 16;
+    const Case cases[] = {
+      {"sp m35-like (dr/r 1e-3, dth 1.4e-3)", 0, 1.0, 1.001, 1.5, 1.5014, 0.0, 0.0014, 0},
+      {"sp ordinary (dr/r .02, dth .02)", 0, 1.0, 1.02, 1.2, 1.22, 0.0, 0.02, 0},
+      {"sp inner wall (dr/r .37)", 0, 1.0, 1.37, 1.2, 1.3, 0.0, 0.1, 0},
+      {"sp next to pole (th .05-.10)", 0, 1.0, 1.05, 0.05, 0.10, 0.0, 0.1, 0},
+      {"sp pole cell (th 0-.05)", 0, 1.0, 1.05, 0.0, 0.05, 0.0, 0.1, 0},
+      {"cs panel corner np 16", 1, 1.0, 1.05, double(npc - 1), double(npc), 0.0, 1.0, 3},
+      {"cs panel corner np 16, dr/r .37", 1, 1.0, 1.37, double(npc - 1), double(npc), 0.0, 1.0, 3},
+    };
+    const double pd[3][3] = {{0.6, 0.48, 0.64}, {-0.3, 0.9, -0.316228}, {0.05, -0.2, 0.978}};
+    for (const Case &K : cases) {
+      FvcCell c;
+      double e[3][3], dw[3], ctr[3], lo[3], hi[3];
+      Inside in;
+      std::function<void(double, double, double, double *)> map;
+      if (K.geo == 0) {
+        radvet::FvcCellSp(K.r1, K.r2, K.a1, K.a2, K.b1, K.b2, c);
+        const double rc = 0.5*(K.r1 + K.r2), tc = 0.5*(K.a1 + K.a2), pc = 0.5*(K.b1 + K.b2);
+        const double st = std::sin(tc), ct = std::cos(tc), sp = std::sin(pc), cp = std::cos(pc);
+        const double E[3][3] = {{st*cp, st*sp, ct}, {ct*cp, ct*sp, -st}, {-sp, cp, 0.0}};
+        for (int a = 0; a < 3; ++a) for (int q = 0; q < 3; ++q) e[a][q] = E[a][q];
+        dw[0] = K.r2 - K.r1; dw[1] = rc*(K.a2 - K.a1); dw[2] = rc*st*(K.b2 - K.b1);
+        for (int q = 0; q < 3; ++q) ctr[q] = rc*E[0][q];
+        const double r1 = K.r1, r2 = K.r2, t1 = K.a1, t2 = K.a2, p1 = K.b1, p2 = K.b2;
+        in = [=](const double *x) {
+          const double r = std::sqrt(x[0]*x[0] + x[1]*x[1] + x[2]*x[2]);
+          const double t = std::acos(x[2]/r), p = std::atan2(x[1], x[0]);
+          const double v[6] = {r1 - r, r - r2, (t1 - t)*r, (t - t2)*r,
+                               (p1 - p)*r*std::sin(t), (p - p2)*r*std::sin(t)};
+          int f = -1; double w = 0;
+          for (int q = 0; q < 6; ++q) if (v[q] > w) {w = v[q]; f = q;}
+          return f;
+        };
+        map = [=](double u, double v, double w, double *x) {
+          const double r = r1 + (r2 - r1)*u, t = t1 + (t2 - t1)*v, p = p1 + (p2 - p1)*w;
+          x[0] = r*std::sin(t)*std::cos(p); x[1] = r*std::sin(t)*std::sin(p); x[2] = r*std::cos(t);
+        };
+      } else {
+        const int p = K.p, j = int(K.a1), k = int(K.b1);
+        const double x0 = radvet::FvcCsTan(j, npc), x1 = radvet::FvcCsTan(j + 1, npc);
+        const double y0 = radvet::FvcCsTan(k, npc), y1 = radvet::FvcCsTan(k + 1, npc);
+        const double r1 = K.r1, r2 = K.r2, rc = 0.5*(r1 + r2);
+        radvet::FvcCellCs(p, r1, r2, x0, x1, y0, y1, c);
+        double A[3], B[3], Nn[3], q0[3], qa[3], qb[3];
+        cubed_sphere::PanelFrame(p, A, B, Nn);
+        const double xc = std::tan(0.5*(std::atan(x0) + std::atan(x1)));
+        const double yc = std::tan(0.5*(std::atan(y0) + std::atan(y1)));
+        auto unit = [&](double X, double Y, double *u) {
+          radvet::FvcCsPoint(p, X, Y, u);
+          const double z = std::sqrt(u[0]*u[0] + u[1]*u[1] + u[2]*u[2]);
+          for (int q = 0; q < 3; ++q) u[q] /= z;
+        };
+        unit(xc, yc, q0);
+        unit(x1, yc, qa); unit(x0, yc, qb);
+        double ex[3], ey[3], t[3];
+        for (int q = 0; q < 3; ++q) ex[q] = qa[q] - qb[q];
+        double s = 0; for (int q = 0; q < 3; ++q) s += ex[q]*q0[q];
+        for (int q = 0; q < 3; ++q) ex[q] -= s*q0[q];
+        s = std::sqrt(ex[0]*ex[0] + ex[1]*ex[1] + ex[2]*ex[2]);
+        for (int q = 0; q < 3; ++q) ex[q] /= s;
+        ey[0] = q0[1]*ex[2] - q0[2]*ex[1]; ey[1] = q0[2]*ex[0] - q0[0]*ex[2]; ey[2] = q0[0]*ex[1] - q0[1]*ex[0];
+        unit(xc, y1, qa); unit(xc, y0, qb);
+        for (int q = 0; q < 3; ++q) t[q] = qa[q] - qb[q];
+        if (t[0]*ey[0] + t[1]*ey[1] + t[2]*ey[2] < 0) for (int q = 0; q < 3; ++q) ey[q] = -ey[q];
+        for (int q = 0; q < 3; ++q) {e[0][q] = q0[q]; e[1][q] = ex[q]; e[2][q] = ey[q]; ctr[q] = rc*q0[q];}
+        double ua[3], ub[3];
+        unit(x0, yc, ua); unit(x1, yc, ub);
+        dw[1] = rc*std::acos(ua[0]*ub[0] + ua[1]*ub[1] + ua[2]*ub[2]);
+        unit(xc, y0, ua); unit(xc, y1, ub);
+        dw[2] = rc*std::acos(ua[0]*ub[0] + ua[1]*ub[1] + ua[2]*ub[2]);
+        dw[0] = r2 - r1;
+        in = [=](const double *x) {
+          const double r = std::sqrt(x[0]*x[0] + x[1]*x[1] + x[2]*x[2]);
+          const double xn = x[0]*Nn[0] + x[1]*Nn[1] + x[2]*Nn[2];
+          if (xn <= 0) return 0;
+          const double X = (x[0]*A[0] + x[1]*A[1] + x[2]*A[2])/xn;
+          const double Y = (x[0]*B[0] + x[1]*B[1] + x[2]*B[2])/xn;
+          const double v[6] = {r1 - r, r - r2, (x0 - X)*r, (X - x1)*r, (y0 - Y)*r, (Y - y1)*r};
+          int f = -1; double w = 0;
+          for (int q = 0; q < 6; ++q) if (v[q] > w) {w = v[q]; f = q;}
+          return f;
+        };
+        map = [=](double u, double v, double w, double *x) {
+          const double r = r1 + (r2 - r1)*u, X = x0 + (x1 - x0)*v, Y = y0 + (y1 - y0)*w;
+          double q[3];
+          radvet::FvcCsPoint(p, X, Y, q);
+          const double z = std::sqrt(q[0]*q[0] + q[1]*q[1] + q[2]*q[2]);
+          for (int cc = 0; cc < 3; ++cc) x[cc] = r*q[cc]/z;
+        };
+      }
+      bbox(map, lo, hi);
+      double hmin = 1e300, hmax = 0;
+      for (int q = 0; q < 3; ++q) {hmin = std::fmin(hmin, dw[q]); hmax = std::fmax(hmax, dw[q]);}
+      double ea = 0, ex = 0, bal = 0, miss = 0;
+      for (auto &n : pd) {
+        radvet::FvcPair pr[9];
+        const int np = radvet::FvcCellPairs(c, e, dw, n, pr);
+        double pf[6];
+        radvet::FvcFaceProj(c, n, pf);
+        double A = 0;
+        for (int f = 0; f < 6; ++f) if (pf[f] > 0) A += pf[f];
+        double rs[6] = {0}, cs[6] = {0};
+        for (int q = 0; q < np; ++q) {rs[pr[q].g] += pr[q].a; cs[pr[q].f] += pr[q].a;}
+        for (int f = 0; f < 6; ++f) {
+          bal = std::fmax(bal, std::fabs(rs[f] - std::fmax(-pf[f], 0.0))/A);
+          bal = std::fmax(bal, std::fabs(cs[f] - std::fmax(pf[f], 0.0))/A);
+        }
+        // MC truth
+        std::mt19937_64 g(13);
+        std::uniform_real_distribution<double> u(0.0, 1.0);
+        const double h = hmin/400.0;
+        auto leave = [&](const double *x, const double sgn, double &len) -> int {
+          double a0 = 0.0, b0 = h, y[3];
+          for (int it = 0; it < 4000000; ++it) {
+            for (int q = 0; q < 3; ++q) y[q] = x[q] + sgn*b0*n[q];
+            if (in(y) >= 0) break;
+            a0 = b0; b0 += h;
+          }
+          for (int it = 0; it < 50; ++it) {
+            const double mm = 0.5*(a0 + b0);
+            for (int q = 0; q < 3; ++q) y[q] = x[q] + sgn*mm*n[q];
+            if (in(y) >= 0) b0 = mm; else a0 = mm;
+          }
+          len = b0;
+          for (int q = 0; q < 3; ++q) y[q] = x[q] + sgn*(b0 + 1e-6*h)*n[q];
+          return in(y);
+        };
+        const int NM = 20000;
+        double mA[6][6] = {{0}}, mX[6][6][3] = {{{0}}};
+        int nin = 0;
+        while (nin < NM) {
+          double x[3];
+          for (int q = 0; q < 3; ++q) x[q] = lo[q] + (hi[q] - lo[q])*u(g);
+          if (in(x) >= 0) continue;
+          ++nin;
+          double lb, lf;
+          const int gb = leave(x, -1.0, lb), ff = leave(x, 1.0, lf);
+          if (gb < 0 || ff < 0) continue;
+          const double w = 1.0/(lb + lf);
+          mA[gb][ff] += w;
+          for (int q = 0; q < 3; ++q) {
+            const double xe = x[q] + lf*n[q] - ctr[q];
+            mX[gb][ff][q] += w*xe;
+          }
+        }
+        for (int gq = 0; gq < 6; ++gq) for (int fq = 0; fq < 6; ++fq) {
+          const double am = c.vol*mA[gq][fq]/NM;
+          int qq = -1;
+          for (int q = 0; q < np; ++q) if (pr[q].g == gq && pr[q].f == fq) qq = q;
+          const double ap = (qq >= 0) ? pr[qq].a : 0.0;
+          ea = std::fmax(ea, std::fabs(am - ap)/A);
+          if (qq < 0) miss += am/A/3.0;
+          if (qq >= 0 && mA[gq][fq] > 0) {
+            double dmax = 0;
+            for (int a = 0; a < 3; ++a) {   // (exit centroid, in the cell frame)
+              double xm = 0;
+              for (int q = 0; q < 3; ++q) xm += e[a][q]*mX[gq][fq][q]/mA[gq][fq];
+              dmax = std::fmax(dmax, std::fabs(xm - pr[qq].xe[a]));
+            }
+            ex = std::fmax(ex, dmax/hmax*std::fmin(am, ap)/A);
+          }
+        }
+      }
+      std::printf("  %-36s pair area err %.2e  exit centroid err %.2e  missed %.2e  balance %.1e\n",
+                  K.tag, ea, ex, miss, bal);
+      char what[96];
+      std::snprintf(what, sizeof(what), "pairs balance (exact face sums) %s", K.tag);
+      check(what, bal, 1e-10);
+    }
+  }
   // ---- cs seam map: every lateral face of every cell, np = 4
   {
     const int np = 4;
