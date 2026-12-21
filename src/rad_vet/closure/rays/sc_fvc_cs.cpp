@@ -10,7 +10,7 @@
 //!  - the cell: FvcCellCs (r spheres, lateral great-circle planes), built on panel 0 for
 //!    every panel (the panels are rotation-equivalent: a cell's local-frame geometry
 //!    depends on its (i, j, k) only), its vector areas in its local frame
-//!    (FvcCellLocal; frame ScLocCsFrame: e_r, the a tangent, e_r x a); the pairs on the
+//!    (FvcCellLocal; frame ScLocCsFrame: e_r, the b tangent, e_r x b: as sp's); the pairs on the
 //!    fly (FvcCellPairs), centroids logical, as sp;
 //!  - entry / exit by the exact projections (kAll, as sp); grazing against-order entries
 //!    lagged (owner #3 decision A);
@@ -64,7 +64,7 @@ namespace {
   ScFatalAt(__FILE__, "<rad_vet>/ray_fvc (cubed sphere): ", msg);
 }
 
-// the frame of panel p's cell (jg, kg) of np: rows e_r, e_a, e_r x e_a (ScLocCsFrame at
+// the frame of panel p's cell (jg, kg) of np: rows e_r, e_1, e_r x e_1 (ScLocCsFrame at
 // the equiangular centre, as sc_cs_setup's cen and FvcCsCellFrame)
 KOKKOS_INLINE_FUNCTION
 void FvcCsFrameAt(const int p, const int np, const int jg, const int kg, Real e[3][3]) {
@@ -90,7 +90,7 @@ struct FvcGeoCs {
     FvcCell cl;      // local-frame vector areas (panel 0's equivalent cell)
     Real e[3][3];    // the cell's frame (Cartesian rows): Doppler, momentum
     Real ia[6];      // 1/(the rows' face area)
-    Real hw[3];      // physical widths along e_r, e_a, e_b (V / mean lateral area)
+    Real hw[3];      // physical widths along x1, x2, x3 (V / mean lateral area)
     int p, jg, kg;
     int sm;          // bit F: lateral face F is a panel seam
   };
