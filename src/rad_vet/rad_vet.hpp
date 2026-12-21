@@ -1349,6 +1349,11 @@ class RadiationVet {
   DvceArray1D<int> fvc_wcb;
   std::vector<int> fvc_wcbh;
   bool fvc_cut = false, fvc_cutx1 = false;   // (x1: the walk's base on a block face)
+  // the pass's live tiles per launch (wave level, colour; the cut's rows out): the list
+  // fvc_lvt from fvc_lvo[launch], rebuilt when its key fvc_lvk changes; fvc_lvc the
+  // launches' tile counters (the persistent teams take the next live tile)
+  DvceArray1D<int> fvc_lvt, fvc_lvc;
+  std::vector<int> fvc_lvo, fvc_lvk;
   void ScFvcCutSet();
   void ScFvcCutFill();
   void ScFvcSetup();

@@ -333,9 +333,6 @@
 #else
   const int tsz = 1;
 #endif
-  auto pol = FvcPol(DevExeSpace(), nsl, tsz, vl)
-                 .set_scratch_size(1, Kokkos::PerTeam(rgb))
-                 .set_scratch_size(0, Kokkos::PerTeam(CellView::shmem_size(tsz)));
   // the tile colours (fvc_tcl; cart / sp: two, the parity of the global tile index; cs:
   // more, its corner tiles touch in threes): a tile's face neighbours rest while it
   // runs, so it reads their exit planes and edge cells without a race (a colour reads
@@ -356,9 +353,62 @@
   // the ray cut (line-3y, ScFvcCutSet): the tile rows below fvc_wcb(m) are not walked
   const bool cut_ = fvc_cut;
   auto cb_ = fvc_wcb;
+  // the live tiles of each launch (a tile of its colour, above the cut, with an octant on
+  // the wave level): the persistent teams take them one by one from a counter, so a
+  // launch's few live tiles (a wave level's diagonal) spread over all its teams (strided
+  // over every tile, a slot got several live tiles while others idled: cart 3.7x). The
+  // tiles of a launch are independent: the order changes no bits
+  {
+    std::vector<int> key(fvc_wcbh);
+    key.insert(key.end(), {cut_ ? 1 : 0, wave ? 1 : 0, wcol, nwl, nlg});
+    if (key != fvc_lvk || !fvc_lvt.is_allocated()) {
+      auto oo_h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), fvc_oo);
+      auto gt_h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), fvc_gt);
+      auto tcl_h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), fvc_tcl);
+      std::vector<int> lst;
+      fvc_lvo.assign(nwl*wcol + 1, 0);
+      for (int wl = 0; wl < nwl; ++wl) {
+        for (int clr = 0; clr < wcol; ++clr) {
+          fvc_lvo[wl*wcol + clr] = static_cast<int>(lst.size());
+          for (int lg = 0; lg < nlg; ++lg) {
+            const int m = lg/ntile, T = lg % ntile;
+            const int Tc[3] = {T % nt1, (T/nt1) % nt2, T/(nt1*nt2)};
+            if (wcol > 1 && tcl_h(lg) != clr) {continue;}
+            if (cut_ && Tc[0]*t1 < fvc_wcbh[m]) {continue;}
+            bool lv = !wave;
+            for (int o = 0; o < 8 && !lv; ++o) {
+              if (oo_h(o+1) == oo_h(o)) {continue;}
+              int L = 0;
+              for (int a = 0; a < 3; ++a) {
+                const int Ga = gt_h(m,a) + Tc[a];
+                L += (!(o & (1 << a))) ? Ga : ng_[a] - 1 - Ga;
+              }
+              lv = (L == wl);
+            }
+            if (lv) {lst.push_back(lg);}
+          }
+        }
+      }
+      fvc_lvo[nwl*wcol] = static_cast<int>(lst.size());
+      RV_REALLOC(fvc_lvt, std::max<std::size_t>(lst.size(), 1));
+      auto lt_h = Kokkos::create_mirror_view(fvc_lvt);
+      for (std::size_t q = 0; q < lst.size(); ++q) {lt_h(q) = lst[q];}
+      Kokkos::deep_copy(fvc_lvt, lt_h);
+      RV_REALLOC(fvc_lvc, nwl*wcol);
+      fvc_lvk = key;
+    }
+  }
+  auto lt_ = fvc_lvt;
+  auto lc_ = fvc_lvc;
+  Kokkos::deep_copy(lc_, 0);
   hostpump::Behind();   // (queued host copies go behind the pass: rays_td_old = host)
   for (int wl = 0; wl < nwl; ++wl) {
   for (int clr = 0; clr < wcol; ++clr) {
+  const int li = wl*wcol + clr, lo0 = fvc_lvo[li], nlv = fvc_lvo[li + 1] - lo0;
+  if (nlv > 0) {
+  auto pol = FvcPol(DevExeSpace(), std::min(nsl, nlv), tsz, vl)
+                 .set_scratch_size(1, Kokkos::PerTeam(rgb))
+                 .set_scratch_size(0, Kokkos::PerTeam(CellView::shmem_size(tsz)));
   Kokkos::parallel_for("vet_fvc_pass", pol,
   KOKKOS_LAMBDA(const FvcPol::member_type &tm) {
     const int64_t pcb = static_cast<int64_t>(tm.league_rank())*pcw;   // (its cache slot)
@@ -372,8 +422,9 @@
     if (wcol > 1 && tcl_(lg) != clr) {return;}
     if (cut_ && Tc[0]*t1 < cb_(m)) {return;}
     const int ntc[3] = {nt1, nt2, nt3};
-    auto ridx = [&](const int dl, const int a, const int col, const int pos) -> int64_t {
-      return ((static_cast<int64_t>(a)*tf + col)*3 + (pos % 3))*maxo + dl;
+    // (32-bit: the ring is one team's, 9 tf maxo entries)
+    auto ridx = [&](const int dl, const int a, const int col, const int pos) -> int {
+      return ((a*tf + col)*3 + (pos % 3))*maxo + dl;
     };
     auto fidx = [&](const int par, const int mm, const int TT, const int d, const int a,
                     const int col) -> int64_t {
@@ -1181,8 +1232,16 @@
       tm.team_barrier();
     }
     };
-    for (int lg = tm.league_rank(); lg < nlg; lg += nsl) {tile(lg);}
+    for (;;) {   // (the launch's next live tile)
+      int r = 0;
+      Kokkos::single(Kokkos::PerTeam(tm), [&](int &v) {
+        v = Kokkos::atomic_fetch_add(&lc_(li), 1);
+      }, r);
+      if (r >= nlv) {break;}
+      tile(lt_(lo0 + r));
+    }
   });
+  }
   // (what this launch made on a remote neighbour's face: to it, before the next launch)
   if (fvc_hon) {FvcHaloLaunch(wave ? 1 : 0, wl*wcol + clr);}
   }
