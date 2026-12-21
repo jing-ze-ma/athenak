@@ -310,6 +310,7 @@ SolveArgs RadiationVet::MakeArgs() {
   x.rsl = cln_rslope && vgd_slab != 1;
   x.bfr = cln_rfown && (cln_rfmask & 1);
   x.bfq = cln_rfown && (cln_rfmask & 4);
+  x.rhi = cln_rhiso;
   x.bfn1 = (cln_rfmask & 8) != 0;
   x.bfnt = (cln_rfmask & 16) != 0;
   x.bfg = (cln_rfmask & 32) != 0;

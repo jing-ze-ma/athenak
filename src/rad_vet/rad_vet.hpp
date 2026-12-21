@@ -787,6 +787,7 @@ class RadiationVet {
   static constexpr bool cln_walk = false;   // (the side cells' walk: removed, ray_walk)
   bool cln_rslope = false;      // ray_slope
   bool cln_rfown = false;       // ray_face_own (FaceBracket: RayFace itself)
+  bool cln_rhiso = false;       // ray_hole_iso (TEST: FaceBracket ray holes isotropic)
   int cln_rfmask = 7;          // ray_face_own_mask (bisect)
   // ray_fvc: the rays' extra emission over kP a T^4 at the old vector's T, per cell
   // (OldVector from fvc_dsb; RightHandSide's emission factor)

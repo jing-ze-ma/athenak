@@ -260,6 +260,11 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     if (pin->DoesParameterExist("rad_vet","ray_face_own")) {
       cln_rfown = pin->GetBoolean("rad_vet","ray_face_own");
     }
+    // ray_hole_iso (TEST, read only when named, false): FaceBracket's half ranges in a ray
+    // hole (R < 1e-3 E_old) blended toward the isotropic +-1/4
+    if (pin->DoesParameterExist("rad_vet","ray_hole_iso")) {
+      cln_rhiso = pin->GetBoolean("rad_vet","ray_hole_iso");
+    }
     // ray_face_own_mask (bisect, read only when named, 7): 1 the face sum, 2 face_in off,
     // 4 the donors' E_old blend
     if (pin->DoesParameterExist("rad_vet","ray_face_own_mask")) {

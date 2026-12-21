@@ -331,8 +331,21 @@ void RadiationVet::FaceBracket() {
       // solver takes the uncapped g+- at the capped form's speed with the coarse correction
       // in E^k's shape (MgShape, USER 12-21). Without ray_fvc the rays' face sums are the
       // cells' own and g+- stays capped at 1
-      const Real gp = (x.ffv && !blw) ? hp/dl : fmin(hp/dl, 1.0);
-      const Real gm = (x.ffv && !blw) ? hm/dr : fmax(hm/dr, -1.0);
+      Real gp = (x.ffv && !blw) ? hp/dl : fmin(hp/dl, 1.0);
+      Real gm = (x.ffv && !blw) ? hm/dr : fmax(hm/dr, -1.0);
+      // a ray hole (the rays hold less than rmn of the donor's E_old: R < rmn E_old): its
+      // rays' direction is the noise of ~0 light (J 1e-20 beside E 0.4), which closed
+      // the out-going half ranges where it pointed elsewhere and kept E (geo_wall_cs dark
+      // panels' i=0, 1 rows).  There the light has no known direction: the isotropic
+      // half range 1/4, blended in smoothly as R/(rmn E_old) falls from 1 to 0 (lit
+      // cells, R >= rmn E_old, unchanged)
+      if (x.rhi && !(x.ffv && !blw)) {   // (TEST key ray_hole_iso)
+        const Real yl = x.w(m,CLW_Y,k-dk,j-dj,i-di), yr = x.w(m,CLW_Y,k,j,i);
+        const Real sl = (el > 0.0) ? SmoothStep(1.0 - yl/(rmn*el)) : 0.0;
+        const Real sr = (er > 0.0) ? SmoothStep(1.0 - yr/(rmn*er)) : 0.0;
+        gp += sl*(0.25 - gp);
+        gm += sr*(-0.25 - gm);
+      }
       if ((jl > 0.0 && hp > dl) || (jr > 0.0 && hm < -dr)) {   // (counted capped or not)
         ClampCount(x.ccnt, VET_CC_G);
       }
