@@ -582,7 +582,7 @@ void RadiationVet::ScFvcOne() {
             }
             const Real ibar = (vt > 0.0) ? ibs/vt : i0[0];
             vi_(m,d,kb,jb,i) = ibar;
-            sbs += wd*((vt > 0.0) ? sbv/vt - s0 : 0.0);
+            sbs += wd*chi*((vt > 0.0) ? sbv/vt - s0 : 0.0);
             xns += wd*xn;
             (void) vol;
             // exits to the ring; the low faces' booking
