@@ -59,6 +59,15 @@ namespace {
 // the spherical-polar geometry hooks of the shared pass (sc_fvc_pass.inc)
 struct FvcGeoSp {
   static constexpr bool kAll = true;   // every axis's ring and planes (grazing senses)
+  static constexpr bool kSeam = false;   // (cs panel seams only: stubs)
+  KOKKOS_INLINE_FUNCTION bool Seam(const int, const int) const {return false;}
+  KOKKOS_INLINE_FUNCTION
+  bool Nbc(const int, const int, const int, int &, int &, int &) const {return false;}
+  KOKKOS_INLINE_FUNCTION int SeamFn(const int, const int) const {return 0;}
+  template <class R, class X>
+  KOKKOS_INLINE_FUNCTION
+  Real SeamIn(const int, const int, const int, const int, const int, const R &,
+              const X &) const {return 0.0;}
   DvceArray2D<Real> x1f;
   ScLG lg;
   DualArray1D<RegionSize> mbsize;

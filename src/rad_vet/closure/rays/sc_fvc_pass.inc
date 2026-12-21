@@ -22,6 +22,9 @@
 //! An entry through a face against the octant's order (sp, decision A of owner #3) takes
 //! the neighbour's memory X^n through the same composite row (lagged); an exit against
 //! the order is booked, not passed on.
+//!  - kSeam (cs only; cart / sp: false and stubs): Seam(m, F) a block face on a panel
+//!    seam; Nbc maps a band position across it to the neighbour's; SeamFn its face there;
+//!    SeamIn the seam's composite row over the neighbour's exit plane (fre) and X^n (xne).
 //! (no include guard: a function body)
 
   Mesh *pm = pmy_pack->pmesh;
@@ -87,6 +90,9 @@
       cl_(m,CLN_F3+q,k,j,i) = 0.0;
     }
     if (k < ks + nx3 && j < js + nx2 && i < is + nx1) {
+      if (G::kSeam) {   // (cs: a panel seam's high faces, booked in the last cells)
+        for (int q = 0; q < 8; ++q) {cl_(m,CLN_FH+q,k,j,i) = 0.0;}
+      }
       sb_(m,k-ks,j-js,i-is) = 0.0;
       xn_(m,k-ks,j-js,i-is) = 0.0;
     }
@@ -148,8 +154,10 @@
         Tu[a] -= sg[a];
         int mu = m;
         bool phys = false;
-        if (Tu[a] < 0 || Tu[a] >= ntc[a]) {
-          const int f = 2*a + ((sg[a] > 0) ? 0 : 1);
+        const bool xbl = (Tu[a] < 0 || Tu[a] >= ntc[a]);   // (across the block face)
+        const int fb = 2*a + ((sg[a] > 0) ? 0 : 1);
+        if (xbl) {
+          const int f = fb;
           mu = nb_(m,f);
           if (mu < 0) {
             phys = true;
@@ -157,7 +165,40 @@
             Tu[a] = (sg[a] > 0) ? ntc[a] - 1 : 0;
           }
         }
-        if (!phys && memo) {
+        // a cs panel seam: the neighbour's exit plane (its face fn, its axis, its
+        // directions) through the seam's composite row, into this cell's frame
+        const bool sea = G::kSeam && xbl && !phys && geo.Seam(m, fb);
+        if (sea) {
+          const int ut1[3] = {(a == 0) ? ((sg[0] > 0) ? 0 : tt[0] - 1) : cb,
+                              (a == 1) ? ((sg[1] > 0) ? 0 : tt[1] - 1) : ((a == 0) ? cb : cc),
+                              (a == 2) ? ((sg[2] > 0) ? 0 : tt[2] - 1) : cc};
+          const int ib1 = Tc[0]*tt[0] + ut1[0];
+          const int jb1 = wb + Tc[1]*tt[1] + ut1[1], kb1 = wb + Tc[2]*tt[2] + ut1[2];
+          int mm = m, jj = jb1 - ((a == 1) ? sg[1] : 0), kk = kb1 - ((a == 2) ? sg[2] : 0);
+          geo.Nbc(m, kk, jj, mm, kk, jj);
+          const int an = geo.SeamFn(m, fb)/2;
+          const int jt = (jj - wb) % tt[1], kt = (kk - wb) % tt[2], it = ib1 % tt[0];
+          const int Tn = ib1/tt[0] + nt1*((jj - wb)/tt[1] + nt2*((kk - wb)/tt[2]));
+          const int cn = colof(an, it, jt, kt);
+          const int i1 = is + ib1;
+          Real ncr[3];
+          geo.CartAt(m, kb1, jb1, dir_(d,0), dir_(d,1), dir_(d,2), ncr);
+          const Real g1 = ScGam(bv_, dop_, m, kb1 + bko, jb1 + bjo, i1, ncr[0], ncr[1],
+                                ncr[2]);
+          const Real gs1 = 1.0/SQR(SQR(g1));
+          auto fre = [&](const int e) -> Real {return fr_(fidx(pin, mm, Tn, e, an, cn));};
+          auto xne = [&](const int e) -> Real {   // (its X^n, else its S: lagged)
+            Real g = -1.0;
+            if (tdk_.q != 0.0 && !xns0) {
+              const int ms = tdk_.s(mm);
+              g = (ms >= 0) ? tdk_.a(ms, i1 - tdk_.b, jj - wb, kk - wb, e) : -1.0;
+            }
+            return (g >= 0.0) ? g : exp(cs_(mm,1,kk,jj,i1))*gs1;
+          };
+          // (I^n's own moments: the neighbour's X^n through the seam row, planes untouched)
+          v = memo ? geo.SeamIn(m, fb, jb1, kb1, d, xne, xne)
+                   : geo.SeamIn(m, fb, jb1, kb1, d, fre, xne);
+        } else if (!phys && memo) {
           // (I^n's own moments: the upwind cell's exit value is its X^n_d, as inside the
           // tile; the planes keep the walk's solve)
           const int it = (a == 0) ? ((sg[0] > 0) ? 0 : tt[0] - 1) : cb;
@@ -245,6 +286,7 @@
           // may be unfilled for on-rank owners (vgd_raw)); out: block, band j, k
           auto nbc = [&](const int dk, const int dj, int &mm, int &jj, int &kk) {
             mm = m; kk = kb + dk; jj = jb + dj;
+            if (G::kSeam && geo.Nbc(m, kk, jj, mm, kk, jj)) {return;}   // (a cs seam)
             if (jj < wb) {mm = nb_(m,2); jj += nx2;}
             if (jj >= wb + nx2) {mm = nb_(m,3); jj -= nx2;}
             if (kk < wb) {mm = nb_(m,4); kk += nx3;}
@@ -380,6 +422,14 @@
                 const bool elo = (pb == 0), ehi = (pb == tt[b] - 1);
                 const int sdl = (sg[b] > 0) ? 0 : 1;   // (the lower neighbour's side)
                 if ((elo && !hx[b][sdl]) || (ehi && !hx[b][1 - sdl])) {continue;}
+                if (G::kSeam && b > 0) {   // (cs: none across a panel seam, as above)
+                  const int pb0 = (b == 1) ? jb : kb, nxb = (b == 1) ? nx2 : nx3;
+                  const bool slo = elo && (sdl == 0 ? pb0 == wb : pb0 == wb + nxb - 1) &&
+                                   geo.Seam(m, 2*b + sdl);
+                  const bool shi = ehi && (sdl == 1 ? pb0 == wb : pb0 == wb + nxb - 1) &&
+                                   geo.Seam(m, 2*b + 1 - sdl);
+                  if (slo || shi) {continue;}
+                }
                 auto vstep = [&](const int sb) -> Real {   // I(cell + sb e_b) - I(cell)
                   int mm = m, ii = i, jj = jb, kk = kb;
                   if (b == 0) {ii += sb;} else if (b == 1) {jj += sb;} else {kk += sb;}
@@ -537,8 +587,15 @@
                 cl_(m,CLN_F3+c,km,jm,i) += acc.v[8+c];
                 if constexpr (std::remove_reference_t<decltype(acc)>::kN > 14) {
                   if (hie[0]) {cl_(m,CLN_FX+c,km,jm,i+1) += acc.v[14+c];}
-                  if (hie[1]) {cl_(m,CLN_F2+c,km,jm+1,i) += acc.v[18+c];}
-                  if (hie[2]) {cl_(m,CLN_F3+c,km+1,jm,i) += acc.v[22+c];}
+                  // (a cs panel seam's high face: the last cell's CLN_FH, RayFace)
+                  if (hie[1]) {
+                    if (G::kSeam && geo.Seam(m, 3)) {cl_(m,CLN_FH+c,km,jm,i) += acc.v[18+c];
+                    } else {cl_(m,CLN_F2+c,km,jm+1,i) += acc.v[18+c];}
+                  }
+                  if (hie[2]) {
+                    if (G::kSeam && geo.Seam(m, 5)) {cl_(m,CLN_FH+4+c,km,jm,i) += acc.v[22+c];
+                    } else {cl_(m,CLN_F3+c,km+1,jm,i) += acc.v[22+c];}
+                  }
                 }
               }
               sb_(m,km-ks,jm-js,i-is) += acc.v[12];
