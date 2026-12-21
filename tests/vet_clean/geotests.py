@@ -297,6 +297,154 @@ def graze_ref(grid, chi, src, q, dark, k=0, ndir=400, seed=0):
         ref[dark] = trace_mean(grid, chi, src, q[dark], PATH, kd, ndir, seed=seed + 100)
     return ref
 
+
+# --- the exact light in the CODE's direction set (USER 12-20, geo_graze) ---------------
+# The code's E and J are discrete-ordinates sums over a fixed set of directions; their
+# angular quadrature alone (ray effects in a grazing shadow) puts a perfect solver far
+# from the angle-converged light above.  geo_graze is scored against the exact long
+# characteristics in the code's own set, orientation and weights instead, so the test
+# measures the rays' transport only.
+
+def lean_set():
+    """ray_jiang_lean's 126 directions (ScLocSet, rays/sc_loc_sweep.cpp; the default ray
+    set on every geometry since 12-19): local components (mu, mu_2, mu_3) and weights.
+    16 rings at the Gauss-Lobatto-Legendre nodes in mu (ScGll: mirror pairs exact), 1, 4,
+    6, 8, 10, 10, 12, 12 directions per ring from mu = +1 to the equator and the mirrors
+    below, psi = (k + 1/2) 2 pi/N_r, weight the ring's GLL weight / 2 N_r"""
+    nd = 15
+    c = np.zeros(nd + 1)
+    c[nd] = 1.0
+    x = np.concatenate([[-1.0], np.sort(np.polynomial.legendre.legroots(
+        np.polynomial.legendre.legder(c))), [1.0]])
+    x = 0.5*(x - x[::-1])
+    w = 2.0/(nd*(nd + 1.0)*np.polynomial.legendre.legval(x, c)**2)
+    d, wt = [], []
+    for r in range(16):
+        h = r if r < 8 else 15 - r
+        mu, wr = (x[15 - h] if r < 8 else -x[15 - h]), w[15 - h]
+        nn = (1, 4, 6, 8, 10, 10, 12, 12)[h]
+        s = 0.0 if h == 0 else np.sqrt(max(1.0 - mu*mu, 0.0))
+        for k in range(nn):
+            p = (k + 0.5)*2*PI/nn
+            d.append([mu, s*np.cos(p), s*np.sin(p)])
+            wt.append(0.5*wr/nn)
+    return np.array(d), np.array(wt)
+
+
+def cell_frames(grid, q):
+    """the code's frame of each cell q (flat index), rows (e_1, e_2, e_3) along which the
+    set's local components lie: Cartesian the axes (vet_sc_set = gd, no tilt: the GLL set
+    has no direction in mu = 0); spherical polar (e_r, e_theta, e_phi) at the cell's
+    coordinate centre (LocalBasis at x2v, x3v); the cubed sphere (e_r, e_a, e_b), e_r the
+    cell centre's unit vector, e_a its panel's a turned normal to e_r (ScLocCsFrame)"""
+    q = np.asarray(q)
+    if grid.g == 'cart':
+        return np.broadcast_to(np.eye(3), (len(q), 3, 3)).copy()
+    if grid.g in ('sp', 'spf', 'spt'):
+        j, k = (q//grid.n) % grid.n2, q//(grid.n*grid.n2)
+        th, ph = grid.th0 + grid.da*(j + 0.5), grid.ph0 + grid.da*(k + 0.5)
+        st, ct, sp, cp = np.sin(th), np.cos(th), np.sin(ph), np.cos(ph)
+        z = np.zeros_like(th)
+        return np.stack([np.stack([st*cp, st*sp, ct], -1),
+                         np.stack([ct*cp, ct*sp, -st], -1),
+                         np.stack([-sp, cp, z], -1)], 1)
+    r = grid.x.reshape(-1, 3)[q]
+    r = r/np.sqrt((r**2).sum(-1))[:, None]
+    a = PANEL[q//(grid.n**3), 0]
+    t = a - (a*r).sum(-1)[:, None]*r
+    t /= np.sqrt((t**2).sum(-1))[:, None]
+    return np.stack([r, t, np.cross(r, t)], 1)
+
+
+def point_frames(grid, p):
+    """(r, e_theta, e_phi) at each point p (Cartesian: the axes): floor.py's frames (each
+    point its own), for the check against it only"""
+    if grid.g == 'cart':
+        return np.broadcast_to(np.eye(3), (len(p), 3, 3)).copy()
+    r = p/np.sqrt((p**2).sum(1))[:, None]
+    e3 = np.cross([0.0, 0.0, 1.0], r)
+    e3 /= np.sqrt((e3**2).sum(1))[:, None]
+    return np.stack([r, np.cross(e3, r), e3], 1)
+
+
+def trace_dirs(grid, chi, src, pts, u, w, smax, nsub=16):
+    """sum_d w_d I_d at the points pts, each with its own directions u (npt, nd, 3): every
+    ray followed back over smax in steps of 1/nsub cell through the cells' chi and source
+    src, the first half step in the point's own cell (trace, first=True); dark where it
+    leaves the mesh, the sp wedge's walls periodic"""
+    ds, npt, nd = grid.dr/nsub, len(pts), u.shape[1]
+    chi, src = np.append(chi.ravel(), 1e30), np.append(src.ravel(), 0.0)
+    own, ww = np.repeat(np.arange(npt), nd), np.tile(w, npt)
+    p, u = np.repeat(pts, nd, 0), -u.reshape(-1, 3)
+    out = np.zeros(npt)
+    c = grid.index(p)
+    a = np.exp(-chi[c]*0.5*ds)
+    out += np.bincount(own, ww*(1 - a)*src[c], npt)
+    tr = a
+    p = p + ds*u
+    for _ in range(int(np.ceil(smax/ds))):
+        if grid.g in ('sp', 'spt'):
+            theta_wrap(p, u, *((PI/3, 2*PI/3) if grid.g == 'spt' else ()))
+        c = grid.index(p)
+        a = np.exp(-chi[c]*ds)
+        out += np.bincount(own, ww*tr*(1 - a)*src[c], npt)
+        tr = tr*a
+        go = tr > 1e-9
+        if not go.any():
+            break
+        own, ww, p, u, tr = own[go], ww[go], p[go] + ds*u[go], u[go], tr[go]
+    return out
+
+
+_DM = {}
+# do_mean's strata per axis (k 0): (curved, cart); ~300 and 216 points a cell, the cell
+# means' own noise L1 ~0.01 (the ray effects make the light streaky inside a cell)
+DO_K = (12, 6)
+
+
+def _dm_chunk(a):
+    grid, chi, src, p, u, w, smax, nsub, per = _DM['a']
+    return trace_dirs(grid, chi, src, p[a:a + per], u[a:a + per], w, smax, nsub)
+
+
+def do_mean(grid, chi, src, q, smax, k=0, nsub=24, seed=0, dset=None, turn=None,
+            pframe=False):
+    """the exact long characteristics in the code's direction set: cell means over the
+    cells q (flat index) of sum_d w_d I_d, the set (dset: (local components, weights),
+    default lean_set) in each cell's own frame (cell_frames), at cell_points (k^3 strata;
+    k 0: DO_K), steps of 1/nsub cell.  turn: a 3x3 rotation
+    of the set's local components first (the bounds' sensitivity); pframe: each point's
+    own frame instead (floor.py's, for the check against it)"""
+    d, w = dset if dset is not None else lean_set()
+    if turn is not None:
+        d = d @ np.asarray(turn).T
+    p, own = cell_points(grid, q, k or DO_K[grid.g == 'cart'], 7 + seed)
+    f = point_frames(grid, p) if pframe else cell_frames(grid, q)[own]
+    u = np.einsum('db,pbc->pdc', d, f)
+    per = max(1, min(500_000//len(d), -(-len(p)//8)))   # (chunks: not the machine's)
+    _DM.update(a=(grid, chi, src, p, u, w, smax, nsub, per))
+    jobs = range(0, len(p), per)
+    if TRACE_PROCS > 1 and len(jobs) > 1:
+        with mp.get_context('fork').Pool(min(TRACE_PROCS, len(jobs))) as pool:
+            v = np.concatenate(pool.map(_dm_chunk, jobs))
+    else:
+        v = np.concatenate([_dm_chunk(a) for a in jobs])
+    n = np.bincount(own, minlength=len(q))
+    if not np.all(n > 0):
+        raise ValueError('do_mean: a cell without points (k too small)')
+    return np.bincount(own, v, len(q))/n
+
+
+def graze_do(grid, chi, src, q, dark, own, k=0, nsub=24, seed=0, **kw):
+    """geo_graze's reference: do_mean over the sampled cells q (again with twice the strata
+    along each axis in the dark ones, whose light changes most across the cell) and over
+    the clump's own cells own"""
+    ref = do_mean(grid, chi, src, q, PATH, k, nsub, seed, **kw)
+    if dark.any():
+        kd = 2*(k or DO_K[grid.g == 'cart'])
+        ref[dark] = do_mean(grid, chi, src, q[dark], PATH, kd, nsub, seed + 100, **kw)
+    return ref, do_mean(grid, chi, src, own, PATH, k, nsub, seed, **kw)
+
 CL = 1.0e3         # the deck's speed of light
 PATH = 2.0         # longest ray followed (c x the end time)
 STEADY = PATH/CL   # 3.3 crossings of the shell
@@ -649,42 +797,63 @@ GRAZE_CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ref',
                            'graze_ref_%s.npz')
 
 
-def graze_exact(g0, tag, gr, chi, src, q, dark, own, k, ndir, seed):
-    """graze's exact cell means (graze_ref over the sampled cells q, trace_mean over the
-    clump's own cells): minutes of numpy that depend only on the grid and the start's chi
-    and source (kinematic gas without feedback), not on the code under test.  Read from
-    ref/graze_ref_<g>.npz (make_graze_ref.py: these same functions on a run's start) when
-    it holds this start (chi, source to 1e-12, the same q, dark, own, k, ndir, seed), else
-    computed here (the same numbers, slowly)."""
+def graze_set_ok(d, g):
+    """the run in d used the set graze's reference is made in (lean_set, fixed, in the
+    frames of cell_frames): run.log names ray_jiang_lean's 126 local GLL directions
+    (curved) or the slab's vet_sc_set = gd with min |mu1| the GLL set's 0.101326 (cart),
+    and no rotating set"""
+    log = open(os.path.join(d, 'run.log')).read()
+    deck = open(os.path.join(d, 'in.athinput')).read()
+    rot = re.search(r'^\s*vet_gd_rotate_dt\s*=\s*(\S+)', deck, re.M)
+    if rot and rot.group(1) not in ('0', '0.0'):
+        return False
+    if g == 'cart':
+        return re.search(r'vet_sc_set = gd: 126 rays, min \|mu1\| 0\.10132',
+                         log) is not None
+    return 'ray_jiang_lean: 126 directions fixed in each cell\'s local frame (GLL' in log
+
+
+def graze_exact(g0, tag, gr, chi, src, q, dark, own, k=0, nsub=24, seed=0):
+    """graze's reference: the exact long characteristics in the code's direction set
+    (graze_do over the sampled cells q and the clump's own cells own): numpy that depends
+    only on the grid and the start's chi and source (kinematic gas without feedback), not
+    on the code under test.  Read from ref/graze_ref_<g>.npz (make_graze_ref.py: graze_do
+    on a run's start) when it holds this start and set (chi, source to 1e-12, the same q,
+    dark, own, the set's directions and weights, k, nsub, seed), else computed here (the
+    same numbers, minutes slower)."""
     f = GRAZE_CACHE % g0
     if os.path.exists(f):
         z = np.load(f)
-        if ('ref' + tag in z and all(int(z[a]) == b for a, b in (
-                ('k', k), ('ndir', ndir), ('seed', seed))) and
+        d, w = lean_set()
+        if ('ref' + tag in z and 'set' in z and all(int(z[a]) == b for a, b in (
+                ('k', k), ('nsub', nsub), ('seed', seed))) and
+                z['set'].shape == (len(d), 4) and
+                np.allclose(z['set'], np.column_stack([d, w]), rtol=0.0, atol=1e-12) and
                 all(z[a + tag].shape == b.shape and np.array_equal(z[a + tag], b)
                     for a, b in (('q', q), ('dark', dark), ('own', own))) and
                 all(z[a + tag].shape == b.shape and np.allclose(z[a + tag], b, rtol=1e-12,
                                                                 atol=0.0)
                     for a, b in (('chi', chi), ('src', src)))):
             return z['ref' + tag], z['ro' + tag]
-        print('geo_graze_%s%s: %s does not hold this start, the exact light computed '
+        print('geo_graze_%s%s: %s does not hold this start, the reference computed '
               '(make_graze_ref.py)' % (g0, tag, os.path.basename(f)), flush=True)
-    return (graze_ref(gr, chi, src, q, dark, k, ndir, seed),
-            trace_mean(gr, chi, src, own, PATH, k, ndir, seed=seed))
+    return graze_do(gr, chi, src, q, dark, own, k, nsub, seed)
 
 
-def graze(c, g, n=16, steps=32, k=0, ndir=400, seed=0):
+def graze(c, g, n=16, steps=32, k=0, nsub=24, seed=0):
     """light that crosses a clump at a grazing angle: shadow's two spheres on a line that
     goes 4 cells along x2 and 4 along x3 for each along x1, the second one opaque or of
-    one optical depth a cell (_half), in steady light.  The exact light is its CELL MEAN
-    (graze_ref, trace_mean: the code's E is a cell mean; in the shade the mean is up to
-    12 % above the centre's value, which an exact cell-mean solver would be charged
-    with).  Over the cells behind the clump that it darkens most (exact centre E below
-    0.5, _half: 0.7 of that without it; the centre trace picks the cells only): shade: E
-    over the exact E; EJ: E over the J of the rays; clump, clumpE: J, E minus the exact
-    light in the clump's own cells (at most 256 of them), over the exact mean of the thin
-    cells (light booked through an opaque cell shows here); L1, L1_J: the mean
-    |difference| of E, of J from the exact light over the thin cells within 0.25 of the
+    one optical depth a cell (_half), in steady light.  The reference (USER 12-20) is the
+    exact light IN THE CODE'S DIRECTION SET: long characteristics along the code's 126
+    directions (lean_set) in each cell's own frame (cell_frames), with its weights, as
+    cell means (graze_exact, graze_do) -- what a perfect solver with this set gives; the
+    set's own ray effects (L1 0.06-0.18 of the angle-converged light) are not charged.
+    Over the cells behind the clump that it darkens most (the angle-converged centre E
+    below 0.5, _half: 0.7 of that without it; it picks the cells only): shade, shadeJ: E,
+    the rays' J over the reference; EJ: E over J; clump, clumpE: J, E minus the reference
+    in the clump's own cells (at most 256 of them), over the reference's mean over the
+    thin cells (light booked through an opaque cell shows here); L1, L1_J: the mean
+    |difference| of E, of J from the reference over the thin cells within 0.25 of the
     clump.  sp: the full sphere (spf)."""
     out, g0, g = {}, g, {'sp': 'spf', 'spw': 'sp'}.get(g, g)
     e1 = np.array([1.0, 4.0, 4.0]) @ frame(g, CENTRE)/33**0.5
@@ -692,6 +861,9 @@ def graze(c, g, n=16, steps=32, k=0, ndir=400, seed=0):
     for tag, chi2, low in GRAZE_RUNS:
         sph = [(CENTRE - 0.18*e1, 0.07, 1.0e4, 1.0), (CENTRE, 0.08, chi2, 1.0e-3)]
         gr, e, chi, s, d = objects(c, g, 'clump' + tag, o, n, sph, steps)
+        if not graze_set_ok(d, g):
+            raise RuntimeError('geo_graze_%s: the run did not use the reference\'s '
+                               'direction set (lean_set, fixed; see %s/run.log)' % (g0, d))
         jr = rays_j(d).ravel()
         q, w = sample(gr, chi, CENTRE, 0.0, 0.25, 400)
         x = gr.x.reshape(-1, 3)[q]
@@ -701,16 +873,23 @@ def graze(c, g, n=16, steps=32, k=0, ndir=400, seed=0):
         own = np.nonzero((chi.ravel() > 1e-3) & (s.ravel() < 0.5))[0]
         if len(own) > 256:          # (spt: 1028 of them; a fixed draw of 256)
             own = np.sort(np.random.default_rng(5).choice(own, 256, replace=False))
-        ref, ro = graze_exact(g0, tag, gr, chi, s, q, dark, own, k, ndir, seed)
-        ew, jw, rw = e[q]*w, jr[q]*w, ref*w
-        out['shade' + tag] = float(ew[dark].sum()/rw[dark].sum())
-        out['EJ' + tag] = float(ew[dark].sum()/jw[dark].sum())
-        out['clump' + tag] = float((jr[own] - ro).mean()/ref.mean())
-        out['clumpE' + tag] = float((e[own] - ro).mean()/ref.mean())
-        out['L1' + tag] = float(np.abs(ew - rw).sum()/rw.sum())
-        out['L1_J' + tag] = float(np.abs(jw - rw).sum()/rw.sum())
-        out['cells' + tag] = int(dark.sum())
+        ref, ro = graze_exact(g0, tag, gr, chi, s, q, dark, own, k, nsub, seed)
+        out.update(graze_measures(e, jr, ref, ro, q, w, dark, own, tag))
     return out
+
+
+def graze_measures(e, jr, ref, ro, q, w, dark, own, tag=''):
+    """graze's measures of E, J (flat, every cell) against the reference ref over the
+    sampled cells q (volumes w; dark: the shade's) and ro over the clump's cells own"""
+    ew, jw, rw = e[q]*w, jr[q]*w, ref*w
+    return {'shade' + tag: float(ew[dark].sum()/rw[dark].sum()),
+            'shadeJ' + tag: float(jw[dark].sum()/rw[dark].sum()),
+            'EJ' + tag: float(ew[dark].sum()/jw[dark].sum()),
+            'clump' + tag: float((jr[own] - ro).mean()/ref.mean()),
+            'clumpE' + tag: float((e[own] - ro).mean()/ref.mean()),
+            'L1' + tag: float(np.abs(ew - rw).sum()/rw.sum()),
+            'L1_J' + tag: float(np.abs(jw - rw).sum()/rw.sum()),
+            'cells' + tag: int(dark.sum())}
 
 
 def wall(c, g):
