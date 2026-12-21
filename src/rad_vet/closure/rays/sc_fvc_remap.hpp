@@ -382,6 +382,8 @@ struct FvcRemapMat {
   double lost = 0.0;               // source flux fraction no row could take (0 expected)
   double xflux = 0.0;              // source flux fraction carried by xo entries
   bool filled = false;             // built with the psi-neighbour filler (retry)
+  double cs = 1.0, ct = 1.0;       // the source / target frame's half-range flux
+                                   // factors (FvcHalfFlux): flux measure c w_d |mu_d|
   int nflip = 0, nxo = 0;          // columns given to their nearest target (xo: across
                                    // an octant plane)
 };
@@ -417,6 +419,23 @@ inline int FvcStencil(const FvcDirs &D, const double x[3], int id[4], double wv[
 
 inline int FvcOctantH(const double l[3]) {return FvcOctant(l[0], l[1], l[2]);}
 
+//! the discrete one-way flux of a uniform unit field through a surface of unit normal n
+//! in a frame: sum_{n.l_d > 0} w_d n.l_d.  Exact (pi I / 4 pi) is 1/4 for every n; the
+//! 126 rings give 1/4 x (0.993 .. 1.018), and it changes with the normal's tilt.  The
+//! remap's flux measure is c w_d |mu_d| with c = q_face/q_cell per face side: the face
+//! frame's value in BOTH frames, so a uniform field's flux is the same seen from either
+//! side and the rows can sum to 1 while the columns keep the flux (c = 1 where the
+//! cell's normal is the face frame's: r faces, Cartesian cells).  The kernel books with
+//! the same c (FvcRemapHost::cq), so the booked flux is the measure the columns keep
+static inline double FvcHalfFlux(const FvcDirs &D, const double n[3]) {
+  double q = 0.0;
+  for (int d = 0; d < FvcDirs::kN; ++d) {
+    const double m = n[0]*D.l[d][0] + n[1]*D.l[d][1] + n[2]*D.l[d][2];
+    if (m > kFvcMuEps) {q += D.w[d]*m;}
+  }
+  return q;
+}
+
 //! build one matrix: l_tgt = R l_src, nut = the face normal in the target frame (the
 //! light's crossing sense); octant: truncate to same-octant sources.  Row groups: the
 //! target's octant (octant mode) or one group; each group's rows balance to their own
@@ -426,17 +445,23 @@ inline int FvcOctantH(const double l[3]) {return FvcOctant(l[0], l[1], l[2]);}
 //! xflux says how much)
 inline void FvcRemapBuildMatTry(const FvcDirs &D, const double R[3][3],
                                 const double nut[3], const bool octant, FvcRemapMat &M,
-                                const int xmode, const double fill) {
+                                const int xmode, const double fill, const double qref) {
   const int N = FvcDirs::kN;
   double Rt[3][3];
   FvcTr(R, Rt);
   double nus[3];
   FvcApply(Rt, nut, nus);
+  // (the flux measure c w |mu| on each side, c = qref/q of that frame: FvcHalfFlux)
+  M.cs = qref/FvcHalfFlux(D, nus);
+  M.ct = qref/FvcHalfFlux(D, nut);
   std::vector<double> mt(N), ms(N);
   std::vector<int> ot(N), gr(N);
+  std::vector<double> wt_(N), ws_(N);
   for (int d = 0; d < N; ++d) {
     mt[d] = nut[0]*D.l[d][0] + nut[1]*D.l[d][1] + nut[2]*D.l[d][2];
     ms[d] = nus[0]*D.l[d][0] + nus[1]*D.l[d][1] + nus[2]*D.l[d][2];
+    wt_[d] = M.ct*D.w[d];   // (target / source measure weights)
+    ws_[d] = M.cs*D.w[d];
     ot[d] = FvcOctantH(D.l[d]);
     gr[d] = octant ? ot[d] : 0;
   }
@@ -487,6 +512,21 @@ inline void FvcRemapBuildMatTry(const FvcDirs &D, const double R[3][3],
     // (xmode 0: a row whose stencil holds no admissible source stays empty: the
     // direction enters through this face only with what the flipped columns give it)
   }
+  // xmode 1: a target row whose stencil holds no source of the right sense (grazing)
+  // reads its nearest one, so every row can sum to 1 (a uniform field stays uniform)
+  for (int d = 0; xmode == 1 && d < N; ++d) {
+    if (!itgt(d) || !rows[d].empty()) {continue;}
+    double x[3];
+    FvcApply(Rt, D.l[d], x);
+    int best = -1;
+    double bd = -2.0;
+    for (int s = 0; s < N; ++s) {
+      if (!isrc(s)) {continue;}
+      const double v = x[0]*D.l[s][0] + x[1]*D.l[s][1] + x[2]*D.l[s][2];
+      if (v > bd) {bd = v; best = s;}
+    }
+    if (best >= 0) {rows[d].push_back({best, 1.0, !adm(best, d)});}
+  }
   // columns no row reads: to the nearest target (same octant first, else xo)
   std::vector<double> cs(N, 0.0);
   for (int d = 0; d < N; ++d) {for (auto &e : rows[d]) {cs[e.s] += e.w;}}
@@ -495,7 +535,7 @@ inline void FvcRemapBuildMatTry(const FvcDirs &D, const double R[3][3],
   double ftot = 0.0, flost = 0.0, fxo = 0.0;
   for (int s = 0; s < N; ++s) {
     if (!isrc(s)) {continue;}
-    ftot += D.w[s]*ms[s];
+    ftot += ws_[s]*ms[s];
     if (cs[s] > 0.0) {continue;}
     double y[3];
     FvcApply(R, D.l[s], y);
@@ -511,10 +551,10 @@ inline void FvcRemapBuildMatTry(const FvcDirs &D, const double R[3][3],
       xo = (pass == 1);
       if (!octant) {break;}
     }
-    if (best < 0) {flost += D.w[s]*ms[s]; continue;}
+    if (best < 0) {flost += ws_[s]*ms[s]; continue;}
     rows[best].push_back({s, 1.0, xo});
     ++M.nflip;
-    if (xo) {++M.nxo; fxo += D.w[s]*ms[s];}
+    if (xo) {++M.nxo; fxo += ws_[s]*ms[s];}
   }
   M.lost = (ftot > 0.0) ? flost/ftot : 0.0;
   M.xflux = (ftot > 0.0) ? fxo/ftot : 0.0;   // (xmode 1: completed after the balance)
@@ -528,11 +568,11 @@ inline void FvcRemapBuildMatTry(const FvcDirs &D, const double R[3][3],
       if (!isrc(s)) {continue;}
       double cap = 0.0;
       for (int d = 0; d < N; ++d) {
-        for (auto &e : rows[d]) {if (e.s == s) {cap += D.w[d]*mt[d];}}
+        for (auto &e : rows[d]) {if (e.s == s) {cap += wt_[d]*mt[d];}}
       }
       double y[3];
       FvcApply(R, D.l[s], y);
-      for (int add = 0; add < 8 && cap < 2.0*D.w[s]*ms[s]; ++add) {
+      for (int add = 0; add < 8 && cap < 2.0*ws_[s]*ms[s]; ++add) {
         int best = -1;
         double bd = -2.0;
         for (int d = 0; d < N; ++d) {
@@ -547,16 +587,16 @@ inline void FvcRemapBuildMatTry(const FvcDirs &D, const double R[3][3],
         double rw = 0.0;
         for (auto &e : rows[best]) {rw += e.w;}
         rows[best].push_back({s, fill*((rw > 0.0) ? rw : 1.0), !adm(s, best)});
-        cap += D.w[best]*mt[best];
+        cap += wt_[best]*mt[best];
       }
     }
     for (int d = 0; d < N; ++d) {
       if (!itgt(d)) {continue;}
       double cap = 0.0;
-      for (auto &e : rows[d]) {cap += D.w[e.s]*ms[e.s];}
+      for (auto &e : rows[d]) {cap += ws_[e.s]*ms[e.s];}
       double x[3];
       FvcApply(Rt, D.l[d], x);
-      for (int add = 0; add < 8 && cap < 2.0*D.w[d]*mt[d]; ++add) {
+      for (int add = 0; add < 8 && cap < 2.0*wt_[d]*mt[d]; ++add) {
         int best = -1;
         double bd = -2.0;
         for (int s = 0; s < N; ++s) {
@@ -571,7 +611,7 @@ inline void FvcRemapBuildMatTry(const FvcDirs &D, const double R[3][3],
         double rw = 0.0;
         for (auto &e : rows[d]) {rw += e.w;}
         rows[d].push_back({best, fill*((rw > 0.0) ? rw : 1.0), !adm(best, d)});
-        cap += D.w[best]*ms[best];
+        cap += ws_[best]*ms[best];
       }
     }
   }
@@ -608,8 +648,8 @@ inline void FvcRemapBuildMatTry(const FvcDirs &D, const double R[3][3],
       std::vector<double> ks(2*N, 0.0), kt(2*N, 0.0);
       std::vector<char> us(N, 0);
       for (int d = 0; d < N; ++d) {for (auto &e : rows[d]) {us[e.s] = 1;}}
-      for (int d = 0; d < N; ++d) {if (!rows[d].empty()) {kt[fnd(d)] += D.w[d]*mt[d];}}
-      for (int s2 = 0; s2 < N; ++s2) {if (us[s2]) {ks[fnd(N + s2)] += D.w[s2]*ms[s2];}}
+      for (int d = 0; d < N; ++d) {if (!rows[d].empty()) {kt[fnd(d)] += wt_[d]*mt[d];}}
+      for (int s2 = 0; s2 < N; ++s2) {if (us[s2]) {ks[fnd(N + s2)] += ws_[s2]*ms[s2];}}
       double lo = 1.0e30, hi = -1.0e30;
       for (int c : cr) {
         if (kt[c] > 0.0) {lo = std::min(lo, ks[c]/kt[c]); hi = std::max(hi, ks[c]/kt[c]);}
@@ -646,10 +686,10 @@ inline void FvcRemapBuildMatTry(const FvcDirs &D, const double R[3][3],
   std::vector<char> used(N, 0);
   for (int d = 0; d < N; ++d) {for (auto &e : rows[d]) {used[e.s] = 1;}}
   for (int d = 0; d < N; ++d) {
-    if (!rows[d].empty()) {comp[d] = fnd(d); ktgt[comp[d]] += D.w[d]*mt[d];}
+    if (!rows[d].empty()) {comp[d] = fnd(d); ktgt[comp[d]] += wt_[d]*mt[d];}
   }
   for (int s = 0; s < N; ++s) {
-    if (used[s]) {comp[N + s] = fnd(N + s); ksrc[comp[N + s]] += D.w[s]*ms[s];}
+    if (used[s]) {comp[N + s] = fnd(N + s); ksrc[comp[N + s]] += ws_[s]*ms[s];}
   }
   M.kmin = 1.0e30;
   M.kmax = -1.0e30;
@@ -664,9 +704,9 @@ inline void FvcRemapBuildMatTry(const FvcDirs &D, const double R[3][3],
   std::vector<double> cf(N);
   auto colstep = [&]() {
     std::fill(cf.begin(), cf.end(), 0.0);
-    for (int d = 0; d < N; ++d) {for (auto &e : rows[d]) {cf[e.s] += D.w[d]*mt[d]*e.w;}}
+    for (int d = 0; d < N; ++d) {for (auto &e : rows[d]) {cf[e.s] += wt_[d]*mt[d]*e.w;}}
     for (int d = 0; d < N; ++d) {
-      for (auto &e : rows[d]) {e.w *= D.w[e.s]*ms[e.s]/cf[e.s];}
+      for (auto &e : rows[d]) {e.w *= ws_[e.s]*ms[e.s]/cf[e.s];}
     }
   };
   auto rowdev = [&]() {
@@ -710,7 +750,7 @@ inline void FvcRemapBuildMatTry(const FvcDirs &D, const double R[3][3],
         if (JJ) {std::fill(JJ->begin(), JJ->end(), 0.0);}
         for (int a = 0; a < nr; ++a) {
           const int d = R[a];
-          const double om = D.w[d]*mt[d];
+          const double om = wt_[d]*mt[d];
           for (auto &e : rows[d]) {
             const int b = ci[e.s];
             const double x = om*e.w*std::exp(uu[a] + vv[b]);
@@ -724,13 +764,13 @@ inline void FvcRemapBuildMatTry(const FvcDirs &D, const double R[3][3],
         }
         double mx = 0.0;
         for (int a = 0; a < nr; ++a) {
-          const double tgt = D.w[R[a]]*mt[R[a]]*kap[c];
+          const double tgt = wt_[R[a]]*mt[R[a]]*kap[c];
           FF[a] = rs[a] - tgt;
           mx = std::max(mx, std::fabs(FF[a])/tgt);
           if (JJ) {(*JJ)[static_cast<size_t>(a)*nu + a] = rs[a];}
         }
         for (int b = 0; b < nc - 1; ++b) {
-          const double tgt = D.w[C[b]]*ms[C[b]];
+          const double tgt = ws_[C[b]]*ms[C[b]];
           FF[nr + b] = cs2[b] - tgt;
           mx = std::max(mx, std::fabs(FF[nr + b])/tgt);
           if (JJ) {(*JJ)[static_cast<size_t>(nr + b)*nu + nr + b] = cs2[b];}
@@ -827,7 +867,7 @@ inline void FvcRemapBuildMatTry(const FvcDirs &D, const double R[3][3],
   if (ftot > 0.0) {   // xo flux fraction: sum over xo entries of w_d mu_t,d M_ds
     double fx = 0.0;
     for (int d = 0; d < N; ++d) {
-      for (int e = M.xoff[d]; e < M.xoff[d + 1]; ++e) {fx += D.w[d]*mt[d]*M.xwt[e];}
+      for (int e = M.xoff[d]; e < M.xoff[d + 1]; ++e) {fx += wt_[d]*mt[d]*M.xwt[e];}
     }
     M.xflux = fx/ftot;
   }
@@ -837,15 +877,16 @@ inline void FvcRemapBuildMatTry(const FvcDirs &D, const double R[3][3],
 //! bilinear pattern too thin for the marginals: large turns, cs seams), once more with
 //! the kept nodes' psi neighbours added at a 1e-3 prior weight
 inline void FvcRemapBuildMat(const FvcDirs &D, const double R[3][3], const double nut[3],
-                             const bool octant, FvcRemapMat &M, const int xmode = 1) {
-  FvcRemapBuildMatTry(D, R, nut, octant, M, xmode, 0.0);
+                             const bool octant, FvcRemapMat &M, const int xmode,
+                             const double qref) {
+  FvcRemapBuildMatTry(D, R, nut, octant, M, xmode, 0.0, qref);
   M.filled = false;
   bool pos = true;
   for (double w : M.wt) {pos = pos && w > 0.0;}
   for (double w : M.xwt) {pos = pos && w > 0.0;}
   if (M.rowdev > 1.0e-10 || !pos) {
     FvcRemapMat M2;
-    FvcRemapBuildMatTry(D, R, nut, octant, M2, xmode, 1.0e-3);
+    FvcRemapBuildMatTry(D, R, nut, octant, M2, xmode, 1.0e-3, qref);
     bool pos2 = true;
     for (double w : M2.wt) {pos2 = pos2 && w > 0.0;}
     for (double w : M2.xwt) {pos2 = pos2 && w > 0.0;}
@@ -868,10 +909,12 @@ inline void FvcRemapBuildFace(const FvcDirs &D, const double Es[3][3],
   FvcApply(Et, nu, nt);
   FvcApply(Es, nu, ns);
   const double mf[3] = {-nf[0], -nf[1], -nf[2]}, mns[3] = {-ns[0], -ns[1], -ns[2]};
-  FvcRemapBuildMat(D, Hs, nf, octant, M[0], xmode);    // s -> f
-  FvcRemapBuildMat(D, Ht, nt, octant, M[1], xmode);    // f -> t
-  FvcRemapBuildMat(D, Htt, mf, octant, M[2], xmode);   // t -> f
-  FvcRemapBuildMat(D, Hst, mns, octant, M[3], xmode);  // f -> s
+  // (the face frame's half-range flux, each sense: the measure's reference on both sides)
+  const double qp = FvcHalfFlux(D, nf), qm = FvcHalfFlux(D, mf);
+  FvcRemapBuildMat(D, Hs, nf, octant, M[0], xmode, qp);    // s -> f
+  FvcRemapBuildMat(D, Ht, nt, octant, M[1], xmode, qp);    // f -> t
+  FvcRemapBuildMat(D, Htt, mf, octant, M[2], xmode, qm);   // t -> f
+  FvcRemapBuildMat(D, Hst, mns, octant, M[3], xmode, qm);  // f -> s
 }
 
 //! the packed host tables (copy each vector to the device and point FvcRemapTab at it)
@@ -881,6 +924,10 @@ struct FvcRemapHost {
   std::vector<unsigned char> src, oct, xsrc;
   std::vector<double> wt, xwt;
   std::vector<int> seam;   // cs only
+  // the kernel's booking factor c of each side's cell frame, per (tab, sense, side):
+  // cq[(tab*2 + l)*2 + c], l = 0 light s -> t, 1 t -> s; c = 0 the s cell, 1 the t cell
+  // (flux measure c w_d |mu_d|, FvcHalfFlux; 1 where the frame's normal is the face's)
+  std::vector<double> cq;
   double maxdev = 0.0, maxlost = 0.0, maxxflux = 0.0, kmin = 1.0, kmax = 1.0;
   void Add(const FvcRemapMat M[4]) {
     for (int m = 0; m < 4; ++m) {
@@ -898,6 +945,8 @@ struct FvcRemapHost {
       kmin = std::min(kmin, M[m].kmin);
       kmax = std::max(kmax, M[m].kmax);
     }
+    cq.push_back(M[0].cs); cq.push_back(M[1].ct);   // s -> t: s cell, t cell
+    cq.push_back(M[3].ct); cq.push_back(M[2].cs);   // t -> s: s cell, t cell
     ++ntab;
   }
   FvcRemapTab View() const {
