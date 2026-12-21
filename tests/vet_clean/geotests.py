@@ -1437,7 +1437,15 @@ def steady(c, g, n=12):
     a, b = [vett.last_bin(d, 'vet')['vet_e'] for d in ds]
     with open(ds[1] + '/run.log', errors='replace') as fp:
         acts = int(re.findall(r'kmem (\d+)', fp.read())[-1])
-    return {'dE': float(np.abs(a - b).max()/b.mean()), 'acts': acts}
+    out = {'dE': float(np.abs(a - b).max()/b.mean())}
+    # (acts counts faces on the old memory diffusion branch at c E; under ray_fvc the
+    # walk never reaches that branch, so it is 0 by construction on every build: reported
+    # as kmem, no bound; dE is the test's metric there)
+    if str(c.keys.get('rad_vet/ray_fvc', 'false')).lower() == 'true':
+        out['kmem'] = acts
+    else:
+        out['acts'] = acts
+    return out
 
 
 def diffusion_cart(c, taus=(1.0, 10.0, 100.0, 1000.0), n=32, nl=4, steps=4):

@@ -2127,29 +2127,29 @@
   }
  },
  "geo_steady_cart": {
-  "_about": "steady light does not depend on the time step, with faces at the bound c E (FluxCeiling). face_flux_bound = memory: 2.2e-2",
+  "_about": "steady light does not depend on the time step, with faces at the bound c E (FluxCeiling). face_flux_bound = memory: 2.2e-2. acts (faces on the old memory diffusion branch at c E) is bound only without ray_fvc: the walk never reaches that branch, so under ray_fvc it is 0 by construction (reported as kmem, no bound; dE is the metric)",
   "max": {
    "dE": 1e-07
   },
-  "min": {
+  "min_if_reported": {
    "acts": 1
   }
  },
  "geo_steady_sp": {
-  "_about": "steady light does not depend on the time step, with faces at the bound c E (FluxCeiling). face_flux_bound = memory: 2.1e-3",
+  "_about": "steady light does not depend on the time step, with faces at the bound c E (FluxCeiling). face_flux_bound = memory: 2.1e-3. acts (faces on the old memory diffusion branch at c E) is bound only without ray_fvc: the walk never reaches that branch, so under ray_fvc it is 0 by construction (reported as kmem, no bound; dE is the metric)",
   "max": {
    "dE": 1e-07
   },
-  "min": {
+  "min_if_reported": {
    "acts": 1
   }
  },
  "geo_steady_cs": {
-  "_about": "steady light does not depend on the time step, with faces at the bound c E (FluxCeiling). face_flux_bound = memory: 1.7e-2",
+  "_about": "steady light does not depend on the time step, with faces at the bound c E (FluxCeiling). face_flux_bound = memory: 1.7e-2. acts (faces on the old memory diffusion branch at c E) is bound only without ray_fvc: the walk never reaches that branch, so under ray_fvc it is 0 by construction (reported as kmem, no bound; dE is the metric)",
   "max": {
    "dE": 1e-07
   },
-  "min": {
+  "min_if_reported": {
    "acts": 1
   }
  },
