@@ -828,10 +828,34 @@
             // cell mean) the memory term vanishes piece by piece: the steady state is the
             // steady transport whatever dt (a uniform X^n relaxed each pair toward the
             // cell mean, optical depth q l ~ 2 at c dt ~ dx: the 3-D shade's smearing)
-            geo.Pairs(gc_, m, ib, d0 + dl, nva, false, [&](const int, const int, const Real,
-                                               const Real, const Real,
-                                               const Real *, const Real *) {},
-                      [&]() {},
+            // the S profile's anchor (curved cells): its mean (smc; S_c without face S) at
+            // the point this direction's
+            // pieces sample on average, sum_p V_p (xe_p - l_p n/2)/V (each piece's S
+            // mean is S at its midpoint), so the pieces' cell mean of S is S_c for any
+            // linear S: S_c is the cell's mean (the gas's T_c), and the rays' J of a thick
+            // cell is S_c, the E rows' E = a T^4, as the other closures have it.  The
+            // curved cells' pairs (FvcCellPairs: an affine box balanced to the exact face
+            // projections) put that point off the logical centre, radially +2.2e5 cm on
+            // an m35 cell (dr 1.2e9 cm, r 9e11 cm; 1.3e5 .. 4e5 with the aspect ratio, cs
+            // likewise and laterally up to 2e7 at np 16 corners), where S_c sat: sbar - S_c
+            // = gS.delta < 0 in every cell of a star (S falls outward), fvc_dsb's E rows
+            // emitted kP a T^4 (1 + r), r ~ -1e-6, below a T^4, the star cooled by 3e-7
+            // in T at its first step and lost its pressure balance (m35 sp from IC: a
+            // steady inward 1.7e-6 of the radiation force).  The box pairs of a
+            // Cartesian cell sample the centre itself (|delta| < 1e-16 of the width per
+            // direction): no anchor (bitwise)
+            Real s0a = sm, dv[3] = {0.0, 0.0, 0.0}, dvt = 0.0;
+            geo.Pairs(gc_, m, ib, d0 + dl, nva, G::kAll, [&](const int, const int, const Real,
+                                               const Real vp, const Real lp,
+                                               const Real *, const Real *xe) {
+                        for (int a = 0; a < 3; ++a) {dv[a] += vp*(xe[a] - 0.5*lp*nva[a]);}
+                        dvt += vp;
+                      },
+                      [&]() {
+                        if (G::kAll && dvt > 0.0) {
+                          s0a = sm - (gS[0]*dv[0] + gS[1]*dv[1] + gS[2]*dv[2])/dvt;
+                        }
+                      },
                                           [&](const int g, const int f, const Real ap,
                                                const Real vp, const Real lp,
                                                const Real *xi, const Real *xe) {
@@ -845,7 +869,7 @@
               } else {
                 iin = ilg[g];
               }
-              const Real sout = sm + gS[0]*xe[0] + gS[1]*xe[1] + gS[2]*xe[2];
+              const Real sout = s0a + gS[0]*xe[0] + gS[1]*xe[1] + gS[2]*xe[2];
               Real ioa, iba, ioc, ibc, ios, ibs1, sbr;
               if (q < 0.0) {
                 ioa = xn; iba = xn; ioc = 0.0; ibc = 0.0; ios = 0.0; ibs1 = 0.0;
