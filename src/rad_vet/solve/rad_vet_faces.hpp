@@ -260,6 +260,45 @@ FaceMet FaceMetric(const SA &x, const int dir, const int m, const int k,
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn CapCode
+//! \brief a face whose telegraph branch is at its bound c E (FluxCeiling) holds
+//! CLF_TH = -(r + 2 side + 4 ns): r = theta_cap/theta (in [0, 1)), side 0 the donor L,
+//! 1 R, ns 1 where the face does not stream (FaceStream 0: theta_cap alone)
+
+KOKKOS_INLINE_FUNCTION
+void CapCode(const Real th, Real &r, bool &rs, bool &ns) {
+  Real v = -th;
+  ns = (v >= 4.0);
+  if (ns) v -= 4.0;
+  rs = (v >= 2.0);
+  if (rs) v -= 2.0;
+  r = v;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn Real FaceStream
+//! \brief a face at its bound c E carries the share 1 - r of it as streaming, implicitly
+//! upwind, (1 - r) c E_donor, and r of it as its telegraph branch with theta r theta_cap
+//! (FaceTheta): at the iterate r c E + (1 - r) c E = c E; at the switch (r = 1) the
+//! branch's own coefficients, continuous in the iterate; deep at the bound (r -> 0) the
+//! streaming limit, whose coefficient does not follow the extrapolated F^n of sdirk2's
+//! stage 2 (the theta cap alone cut it: geo_steady_cs dE 2.6e-6).  Returns +(1 - r) c
+//! (from L), -(1 - r) c (from R), else 0
+
+template <typename SA>
+KOKKOS_INLINE_FUNCTION
+Real FaceStream(const SA &x, const int dir, const int m, const int k, const int j,
+                const int i) {
+  const Real th = x.fc[dir](m,CLF_TH,k,j,i);
+  if (th >= 0.0) return 0.0;
+  Real r;
+  bool rs, ns;
+  CapCode(th, r, rs, ns);
+  if (ns) return 0.0;
+  return rs ? -x.c : x.c;   // (hard: the whole c E streams, FaceTheta 0)
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn Real FaceTheta
 //! \brief theta of a face's telegraph branch, lowered where its flux would exceed c E
 //! (FluxCeiling, which stores it with a minus sign there); gas: the opacity's own
@@ -276,17 +315,27 @@ KOKKOS_INLINE_FUNCTION
 Real FaceTheta(const SA &x, const int dir, const int m, const int k, const int j,
                const int i, const bool gas = false) {
   const Real th = x.fc[dir](m,CLF_TH,k,j,i);
-  if (th >= 0.0 || !gas) return fabs(th);
+  if (th >= 0.0) return th;
   Real wl, wr, tg[4], hw[2];
   HcTauW(x, dir, m, k, j, i, wl, wr, tg, hw);
-  return 1.0/(1.0 + x.h*x.c*(tg[0] + tg[1])/(hw[0] + hw[1]));
+  const Real t0 = 1.0/(1.0 + x.h*x.c*(tg[0] + tg[1])/(hw[0] + hw[1]));
+  if (gas) return t0;
+  // (at c E: theta_cap = r t0, of it the share r, FaceStream the rest)
+  Real r;
+  bool rs, ns;
+  CapCode(th, r, rs, ns);
+  return ns ? r*t0 : 0.0;
 }
 
 //----------------------------------------------------------------------------------------
 //! \fn Real MemoryUpwind
 //! \brief the flux memory (1 - w) theta (G + d) taken implicitly upwind
-//! as q E_donor, q = memory/E_donor, |q| <= theta c: it acts where E falls within the
-//! step (F^n <= c E^n, FluxCeiling).  Returns q (> 0: from L, < 0: from R), else 0
+//! as q E_donor, q = theta |F_v|/E^k_donor, not cut at theta c: the memory is the
+//! state the stage carries (sdirk2's stage 2: the extrapolation 2.414 Y1 - 1.414 U^n of
+//! F_v and E alike, |F_v| above c E^k where E^k is not that extrapolation); a cut there
+//! broke the stage's L-stability (geo_steady_cs: a -0.8 per step mode at a cube vertex).
+//! The bound |F| <= c E is the whole branch's, FluxCeiling's.  Returns q (> 0: from L,
+//! < 0: from R), else 0
 
 template <typename SA>
 KOKKOS_INLINE_FUNCTION
@@ -309,7 +358,7 @@ Real MemoryUpwind(const SA &x, const int dir, const int m, const int k,
     const Real eo = (fv > 0.0) ? x.w(m,CLW_EK,kl,jl,il) : x.w(m,CLW_EK,k,j,i);
     const Real q = (br ? 1.0 : 1.0 - FaceW(x, dir, m, k, j, i))*
                    FaceTheta(x, dir, m, k, j, i)*
-                   ((eo > 0.0) ? fmin(fabs(fv)/eo, x.c) : x.c);
+                   ((eo > 0.0) ? fabs(fv)/eo : x.c);
     return (fv == 0.0) ? 0.0 : ((fv > 0.0) ? q : -q);
   }
   return 0.0;
@@ -992,7 +1041,8 @@ void FaceWeights(const SA &x, const int dir, const int m, const int k,
     al += w*x.c*x.fc[dir](m,CLF_HP,k,j,i);
     ar += w*x.c*x.fc[dir](m,CLF_HM,k,j,i);
   }
-  const Real q = MemoryUpwind(x, dir, m, k, j, i);
+  const Real q = MemoryUpwind(x, dir, m, k, j, i) +
+                 (1.0 - w)*FaceStream(x, dir, m, k, j, i);
   if (q > 0.0) al += q;
   if (q < 0.0) ar += q;
   if (x.feedback) {
@@ -1374,7 +1424,8 @@ Real HrBranch(const SA &x, const int e, const int dir, const int m, const int k,
                       (fm.a*dr + fm.hr*SphFaceFactor(x, 3, dir, m, k, j, i))*er)
                  : g*fm.a/fm.v*(dl*el - dr*er);
   if (x.multi_d && x.xq < 0) f -= g*FaceStress(x, e, dir, m, k, j, i, false);
-  const Real q = MemoryUpwind(x, dir, m, k, j, i, true);
+  const Real q = MemoryUpwind(x, dir, m, k, j, i, true) +
+                 FaceStream(x, dir, m, k, j, i);
   return f + q*((q > 0.0) ? el : er);
 }
 
