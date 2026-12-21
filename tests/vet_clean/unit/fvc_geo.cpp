@@ -11,16 +11,24 @@
 //     inside fraction of a box
 //  3. box (entry, exit) pairs FvcBoxPairs: sum_g a_gf = n.A_f, sum V = V, the pairs'
 //     centroids tile each face; V, a, centroids against Monte Carlo (diff3d_pair.py geo)
-//  4. cs seam map FvcCsAcross: neighbour face antiparallel and equal, the map an involution
-// Build (no Kokkos):
-//   g++ -std=c++17 -O2 -I tests/vet_clean/unit/fvc_shim -I src
+//  4. FvcBoxPairsFast (closed form) = FvcBoxPairs (polygons) to round-off; host cost of
+//     FvcCellPairs per (cell, direction)
+//  5. curved cells' pairs on the fly (FvcCellLocal + FvcCellPairs) vs Monte Carlo of the
+//     exact pair definition: sp m35-like / interior / inner wall / next to pole / pole,
+//     cs interior / seam / panel corner (np 16, 256, dr/r .37), 10 local directions;
+//     exact face sums, entry tiling and sum V (1e-13); areas loosely (5 % A); report table
+//  6. cs seam map FvcCsAcross: neighbour face antiparallel and equal, the map an involution
+// Build (no Kokkos; -fopenmp optional, section 5 takes ~7 min on 16 obs cores):
+//   g++ -std=c++17 -O2 -fopenmp -I tests/vet_clean/unit/fvc_shim -I src
 //       tests/vet_clean/unit/fvc_geo.cpp -o fvc_geo && ./fvc_geo
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <functional>
 #include <random>
 #include "rad_vet/closure/rays/sc_fvc_geo.hpp"
+#include "rad_vet/closure/rays/sc_loc_frame.hpp"
 
 using radvet::FvcCell;
 static int nfail = 0;
@@ -126,6 +134,333 @@ static void bbox(const std::function<void(double, double, double, double *)> &ma
     lo[q] -= m;
     hi[q] += m;
   }
+}
+
+// ---- curved cells' (entry, exit) pairs on the fly (FvcCellLocal + FvcCellPairs) against
+// Monte Carlo of the exact pair definition (uniform points in the exact cell; each point's
+// line along n: backward exit = entry face g, forward exit = exit face f, by stepping +
+// bisection with the geometry's own inside test; pair area = V <1/chord>, pair volume =
+// V <1>, length = volume / area, exit centroid = <(x + t_f n)/chord> / <1/chord>).
+// Directions are given in the cell's local frame (rows e_r, e_1, e_2 of sc_loc_frame.hpp),
+// as the walk indexes them.  Report: per case the worst per-pair area error / A, the worst
+// per-pair length error / l (pairs with a > 2 % A), the area-weighted mean length error,
+// the exit-centroid error / h_max weighted by a/A; exact checks: balance (face sums), V.
+struct CurvedCase {const char *tag; int geo; double r1, r2, a1, a2, b1, b2; int p, np;};
+struct CurvedOut {double ea, el, elw, ex, bal, ev, lam; int npmax;};
+
+using Logical = std::function<void(const double *, double *)>;
+static void curved_setup(const CurvedCase &K, FvcCell &c, double e[3][3], Inside &in,
+                         std::function<void(double, double, double, double *)> &map,
+                         Logical &lg) {
+  if (K.geo == 0) {
+    radvet::FvcCellSp(K.r1, K.r2, K.a1, K.a2, K.b1, K.b2, c);
+    const double tc = 0.5*(K.a1 + K.a2), pc = 0.5*(K.b1 + K.b2);
+    const double st = std::sin(tc), ct = std::cos(tc), sp = std::sin(pc), cp = std::cos(pc);
+    const double E[3][3] = {{st*cp, st*sp, ct}, {ct*cp, ct*sp, -st}, {-sp, cp, 0.0}};
+    for (int a = 0; a < 3; ++a) for (int q = 0; q < 3; ++q) e[a][q] = E[a][q];
+    const double r1 = K.r1, r2 = K.r2, t1 = K.a1, t2 = K.a2, p1 = K.b1, p2 = K.b2;
+    in = [=](const double *x) {
+      const double r = std::sqrt(x[0]*x[0] + x[1]*x[1] + x[2]*x[2]);
+      const double t = std::acos(x[2]/r), p = std::atan2(x[1], x[0]);
+      const double v[6] = {r1 - r, r - r2, (t1 - t)*r, (t - t2)*r,
+                           (p1 - p)*r*std::sin(t), (p - p2)*r*std::sin(t)};
+      int f = -1; double w = 0;
+      for (int q = 0; q < 6; ++q) if (v[q] > w) {w = v[q]; f = q;}
+      return f;
+    };
+    lg = [=](const double *x, double *y) {
+      const double r = std::sqrt(x[0]*x[0] + x[1]*x[1] + x[2]*x[2]);
+      y[0] = (r - 0.5*(r1 + r2))/(r2 - r1);
+      y[1] = (std::acos(x[2]/r) - 0.5*(t1 + t2))/(t2 - t1);
+      y[2] = (std::atan2(x[1], x[0]) - 0.5*(p1 + p2))/(p2 - p1);
+    };
+    map = [=](double u, double v, double w, double *x) {
+      const double r = r1 + (r2 - r1)*u, t = t1 + (t2 - t1)*v, p = p1 + (p2 - p1)*w;
+      x[0] = r*std::sin(t)*std::cos(p); x[1] = r*std::sin(t)*std::sin(p); x[2] = r*std::cos(t);
+    };
+  } else {
+    const int p = K.p, npc = K.np, j = int(K.a1), k = int(K.b1);
+    const double x0 = radvet::FvcCsTan(j, npc), x1 = radvet::FvcCsTan(j + 1, npc);
+    const double y0 = radvet::FvcCsTan(k, npc), y1 = radvet::FvcCsTan(k + 1, npc);
+    const double r1 = K.r1, r2 = K.r2;
+    radvet::FvcCellCs(p, r1, r2, x0, x1, y0, y1, c);
+    double A[3], B[3], Nn[3], q0[3];
+    cubed_sphere::PanelFrame(p, A, B, Nn);
+    // the cell's unit centre ray (mid gnomonic angles), its frame as ScLocCsFrame
+    const double xc = std::tan(0.5*(std::atan(x0) + std::atan(x1)));
+    const double yc = std::tan(0.5*(std::atan(y0) + std::atan(y1)));
+    radvet::FvcCsPoint(p, xc, yc, q0);
+    const double z = std::sqrt(q0[0]*q0[0] + q0[1]*q0[1] + q0[2]*q0[2]);
+    for (int q = 0; q < 3; ++q) q0[q] /= z;
+    radvet::ScLocCsFrame(p, q0, e);
+    in = [=](const double *x) {
+      const double r = std::sqrt(x[0]*x[0] + x[1]*x[1] + x[2]*x[2]);
+      const double xn = x[0]*Nn[0] + x[1]*Nn[1] + x[2]*Nn[2];
+      if (xn <= 0) return 0;
+      const double X = (x[0]*A[0] + x[1]*A[1] + x[2]*A[2])/xn;
+      const double Y = (x[0]*B[0] + x[1]*B[1] + x[2]*B[2])/xn;
+      const double v[6] = {r1 - r, r - r2, (x0 - X)*r, (X - x1)*r, (y0 - Y)*r, (Y - y1)*r};
+      int f = -1; double w = 0;
+      for (int q = 0; q < 6; ++q) if (v[q] > w) {w = v[q]; f = q;}
+      return f;
+    };
+    lg = [=](const double *x, double *y) {
+      const double r = std::sqrt(x[0]*x[0] + x[1]*x[1] + x[2]*x[2]);
+      const double xn = x[0]*Nn[0] + x[1]*Nn[1] + x[2]*Nn[2];
+      const double X = (x[0]*A[0] + x[1]*A[1] + x[2]*A[2])/xn;
+      const double Y = (x[0]*B[0] + x[1]*B[1] + x[2]*B[2])/xn;
+      const double ax0 = std::atan(x0), ax1 = std::atan(x1), ay0 = std::atan(y0), ay1 = std::atan(y1);
+      y[0] = (r - 0.5*(r1 + r2))/(r2 - r1);
+      y[1] = (std::atan(X) - 0.5*(ax0 + ax1))/(ax1 - ax0);
+      y[2] = (std::atan(Y) - 0.5*(ay0 + ay1))/(ay1 - ay0);
+    };
+    map = [=](double u, double v, double w, double *x) {
+      const double r = r1 + (r2 - r1)*u, X = x0 + (x1 - x0)*v, Y = y0 + (y1 - y0)*w;
+      double q[3];
+      radvet::FvcCsPoint(p, X, Y, q);
+      const double zz = std::sqrt(q[0]*q[0] + q[1]*q[1] + q[2]*q[2]);
+      for (int cc = 0; cc < 3; ++cc) x[cc] = r*q[cc]/zz;
+    };
+  }
+}
+
+// one case, one local direction nl: Monte Carlo vs FvcCellPairs
+static void curved_one(const CurvedCase &K, const double nl[3], const int NM,
+                       CurvedOut &o, double tab[6][6][4]) {
+  FvcCell c, cl;
+  double e[3][3], lo[3], hi[3];
+  Inside in;
+  std::function<void(double, double, double, double *)> map;
+  Logical lg;
+  curved_setup(K, c, e, in, map, lg);
+  radvet::FvcCellLocal(c, e, cl);
+  bbox(map, lo, hi);
+  double n[3];
+  for (int q = 0; q < 3; ++q) n[q] = nl[0]*e[0][q] + nl[1]*e[1][q] + nl[2]*e[2][q];
+  radvet::FvcPair pr[9];
+  const int np = radvet::FvcCellPairs(cl, nl, pr);
+  o.npmax = np;
+  double pf[6];
+  radvet::FvcFaceProj(cl, nl, pf);
+  double A = 0, Ao = 0;
+  for (int f = 0; f < 6; ++f) {if (pf[f] < 0) A -= pf[f]; else Ao += pf[f];}
+  double rs[6] = {0}, cs[6] = {0}, sv = 0;
+  for (int q = 0; q < np; ++q) {rs[pr[q].g] += pr[q].a; cs[pr[q].f] += pr[q].a; sv += pr[q].V;}
+  o.bal = 0;
+  for (int f = 0; f < 6; ++f) {
+    o.bal = std::fmax(o.bal, std::fabs(rs[f] - std::fmax(-pf[f], 0.0))/A);
+    o.bal = std::fmax(o.bal, std::fabs(cs[f] - std::fmax(pf[f], 0.0)*A/Ao)/A);
+  }
+  o.ev = std::fabs(sv - c.vol)/c.vol;
+  // entry centroids tile each entry face (logical in-plane coordinates average to 0)
+  double tl[6][3] = {{0}};
+  for (int q = 0; q < np; ++q) for (int k = 0; k < 3; ++k) tl[pr[q].g][k] += pr[q].a*pr[q].xi[k];
+  for (int f = 0; f < 6; ++f) for (int k = 0; k < 3; ++k)
+    if (k != f/2) o.bal = std::fmax(o.bal, std::fabs(tl[f][k])/A);
+  // the cell's centre for centroids: the local box centre = the exact centroid of volume
+  // is not needed; compare exit centroids relative to the MC volume centroid on both sides
+  std::mt19937_64 g(13);
+  std::uniform_real_distribution<double> u(0.0, 1.0);
+  double hmin = 1e300;   // (the bbox's smallest width; a pole wedge: its phi width)
+  for (int q = 0; q < 3; ++q) hmin = std::fmin(hmin, hi[q] - lo[q]);
+  const double h = hmin/80.0;
+  auto leave = [&](const double *x, const double sgn, double &len) -> int {
+    double a0 = 0.0, b0 = h, y[3];
+    for (long it = 0; it < 100000000; ++it) {
+      for (int q = 0; q < 3; ++q) y[q] = x[q] + sgn*b0*n[q];
+      if (in(y) >= 0) break;
+      a0 = b0; b0 += h;
+    }
+    for (int it = 0; it < 50; ++it) {
+      const double mm = 0.5*(a0 + b0);
+      for (int q = 0; q < 3; ++q) y[q] = x[q] + sgn*mm*n[q];
+      if (in(y) >= 0) b0 = mm; else a0 = mm;
+    }
+    len = b0;
+    for (int q = 0; q < 3; ++q) y[q] = x[q] + sgn*(b0 + 1e-6*h)*n[q];
+    return in(y);
+  };
+  double mA[6][6] = {{0}}, mV[6][6] = {{0}}, mX[6][6][3] = {{{0}}};
+  int nin = 0;
+  while (nin < NM) {
+    double x[3];
+    for (int q = 0; q < 3; ++q) x[q] = lo[q] + (hi[q] - lo[q])*u(g);
+    if (in(x) >= 0) continue;
+    ++nin;
+    double lb, lf;
+    const int gb = leave(x, -1.0, lb), ff = leave(x, 1.0, lf);
+    if (gb < 0 || ff < 0) continue;
+    const double w = 1.0/(lb + lf);
+    mA[gb][ff] += w;
+    mV[gb][ff] += 1.0;
+    double xe[3], ye[3];
+    for (int q = 0; q < 3; ++q) xe[q] = x[q] + lf*n[q];
+    lg(xe, ye);
+    for (int q = 0; q < 3; ++q) mX[gb][ff][q] += w*ye[q];
+  }
+  o.ea = o.el = o.elw = o.ex = 0;
+  double wsum = 0;
+  for (int gq = 0; gq < 6; ++gq) for (int fq = 0; fq < 6; ++fq) {
+    const double am = c.vol*mA[gq][fq]/NM, vm = c.vol*mV[gq][fq]/NM;
+    int qq = -1;
+    for (int q = 0; q < np; ++q) if (pr[q].g == gq && pr[q].f == fq) qq = q;
+    const double ap = (qq >= 0) ? pr[qq].a : 0.0, lp = (qq >= 0) ? pr[qq].l : 0.0;
+    tab[gq][fq][0] = am/A; tab[gq][fq][1] = ap/A;
+    tab[gq][fq][2] = (am > 0) ? vm/am : 0.0; tab[gq][fq][3] = lp;
+    o.ea = std::fmax(o.ea, std::fabs(am - ap)/A);
+    if (std::fmin(am, ap) > 0.02*A) {   // (pairs of both: 2 % of A or more)
+      const double lm = vm/am;
+      o.el = std::fmax(o.el, std::fabs(lp - lm)/lm);
+      o.elw += am*std::fabs(lp - lm)/lm;
+      wsum += am;
+      double dmax = 0;
+      for (int a = 0; a < 3; ++a) {   // (logical coordinates: fractions of the cell)
+        dmax = std::fmax(dmax, std::fabs(mX[gq][fq][a]/mA[gq][fq] - pr[qq].xe[a]));
+      }
+      o.ex = std::fmax(o.ex, dmax*std::fmin(am, ap)/A);
+    }
+  }
+  if (wsum > 0) o.elw /= wsum;
+}
+
+// host cost proxy: ns per FvcCellPairs call (one core; GPU cost UNMEASURED)
+static void curved_timing() {
+  FvcCell c, cl;
+  radvet::FvcCellCs(3, 1.0, 1.003, radvet::FvcCsTan(255, 256), 1.0, -1.0, radvet::FvcCsTan(1, 256), c);
+  double e[3][3] = {{1, 0, 0}, {0, 1, 0}, {0, 0, 1}};
+  radvet::FvcCellLocal(c, e, cl);
+  std::mt19937_64 g(3);
+  std::uniform_real_distribution<double> u(-1.0, 1.0);
+  const int ND = 126;
+  double dir[ND][3];
+  for (int d = 0; d < ND; ++d) {
+    double z = 0;
+    for (int q = 0; q < 3; ++q) {dir[d][q] = u(g); z += dir[d][q]*dir[d][q];}
+    for (int q = 0; q < 3; ++q) dir[d][q] /= std::sqrt(z);
+  }
+  radvet::FvcPair pr[9];
+  double sink = 0;
+  const int NR = 20000;
+  auto t0 = std::chrono::steady_clock::now();
+  for (int r = 0; r < NR; ++r)
+    for (int d = 0; d < ND; ++d) {
+      const int np = radvet::FvcCellPairs(cl, dir[d], pr);
+      sink += pr[np - 1].l;
+    }
+  auto t1 = std::chrono::steady_clock::now();
+  const double ns = std::chrono::duration<double, std::nano>(t1 - t0).count()/(double(NR)*ND);
+  std::printf("  FvcCellPairs host cost: %.1f ns per (cell, direction) (sink %.3e)\n", ns, sink);
+}
+
+static void curved_pairs() {
+  const CurvedCase cases[] = {
+    {"sp m35-like (dr/r 1e-3, dth 1.4e-3)", 0, 1.0, 1.001, 1.5, 1.5014, 0.0, 0.0014, 0, 0},
+    {"sp interior (dr/r .02, dth .02)", 0, 1.0, 1.02, 1.2, 1.22, 0.0, 0.02, 0, 0},
+    {"sp inner wall (dr/r .37, dth .1)", 0, 1.0, 1.37, 1.2, 1.3, 0.0, 0.1, 0, 0},
+    {"sp next to pole (th .05-.10, dph .1)", 0, 1.0, 1.05, 0.05, 0.10, 0.0, 0.1, 0, 0},
+    {"sp pole cell (th 0-.05, dph .1)", 0, 1.0, 1.05, 0.0, 0.05, 0.0, 0.1, 0, 0},
+    {"sp pole cell m35-like (th 0-.0014)", 0, 1.0, 1.001, 0.0, 0.0014, 0.0, 0.0014*64, 0, 0},
+    {"cs interior np 16 (dr/r .05)", 1, 1.0, 1.05, 6.0, 7.0, 9.0, 10.0, 1, 16},
+    {"cs seam (edge) np 16", 1, 1.0, 1.05, 15.0, 16.0, 7.0, 8.0, 3, 16},
+    {"cs panel corner np 16", 1, 1.0, 1.05, 15.0, 16.0, 0.0, 1.0, 3, 16},
+    {"cs panel corner np 16, dr/r .37", 1, 1.0, 1.37, 15.0, 16.0, 0.0, 1.0, 3, 16},
+    {"cs panel corner np 256 (m35-like)", 1, 1.0, 1.003, 255.0, 256.0, 0.0, 1.0, 3, 256},
+  };
+  // local-frame directions (e_r, e_1, e_2): generic, near-radial, grazing r faces,
+  // along the axes, the 126-set-like diagonals
+  const double dl[10][3] = {{0.6, 0.48, 0.64}, {-0.3, 0.9, -0.316228}, {0.95, 0.2, -0.24},
+                            {0.02, 0.7, 0.71}, {-0.02, -0.6, 0.8}, {1.0, 0.0, 0.0},
+                            {0.0, 0.0, 1.0}, {0.0, 1.0, 0.0}, {0.577350269, -0.577350269, 0.577350269},
+                            {-0.8, 0.0, 0.6}};
+  const int NC = sizeof(cases)/sizeof(cases[0]), ND = 10;
+  const int NM = 200000;
+  static CurvedOut out[16][10];
+  static double tab[16][10][6][6][4];
+#pragma omp parallel for collapse(2) schedule(dynamic)
+  for (int ic = 0; ic < NC; ++ic)
+    for (int id = 0; id < ND; ++id) {
+      double nl[3], z = 0;
+      for (int q = 0; q < 3; ++q) z += dl[id][q]*dl[id][q];
+      for (int q = 0; q < 3; ++q) nl[q] = dl[id][q]/std::sqrt(z);
+      for (auto &a : tab[ic][id]) for (auto &b : a) for (auto &v : b) v = 0;
+      curved_one(cases[ic], nl, NM, out[ic][id], tab[ic][id]);
+    }
+  std::printf("  curved pairs vs MC (%d points / direction, %d local directions; MC noise ~1 %%):\n", NM, ND);
+  std::printf("  %-38s %9s %9s %9s %9s %9s %9s\n", "case", "area/A", "len max", "len mean", "xe*a/A", "balance", "sumV");
+  for (int ic = 0; ic < NC; ++ic) {
+    CurvedOut w = {0, 0, 0, 0, 0, 0, 0, 0};
+    for (int id = 0; id < ND; ++id) {
+      const CurvedOut &o = out[ic][id];
+      w.ea = std::fmax(w.ea, o.ea); w.el = std::fmax(w.el, o.el); w.elw = std::fmax(w.elw, o.elw);
+      w.ex = std::fmax(w.ex, o.ex); w.bal = std::fmax(w.bal, o.bal); w.ev = std::fmax(w.ev, o.ev);
+    }
+    std::printf("  %-38s %9.2e %9.2e %9.2e %9.2e %9.1e %9.1e\n", cases[ic].tag, w.ea, w.el, w.elw,
+                w.ex, w.bal, w.ev);
+    char what[120];
+    std::snprintf(what, sizeof(what), "pairs exact face sums, entry tiling: %s", cases[ic].tag);
+    check(what, w.bal, 1e-13);
+    std::snprintf(what, sizeof(what), "pairs exact sum V: %s", cases[ic].tag);
+    check(what, w.ev, 1e-13);
+    std::snprintf(what, sizeof(what), "pairs area vs MC (loose, 5 %% A): %s", cases[ic].tag);
+    check(what, w.ea, 5e-2);
+  }
+  // the worst direction's pairs per case (by area error, then length error)
+  for (int ic = 0; ic < NC; ++ic) {
+    int w = 0;
+    for (int id = 1; id < ND; ++id)
+      if (out[ic][id].ea + out[ic][id].elw > out[ic][w].ea + out[ic][w].elw) w = id;
+    std::printf("  %s, direction %d: (g,f) a_MC/A a/A l_MC l\n", cases[ic].tag, w);
+    for (int gq = 0; gq < 6; ++gq) for (int fq = 0; fq < 6; ++fq) {
+      const double *t = tab[ic][w][gq][fq];
+      if (t[0] > 0.003 || t[1] > 0.003)
+        std::printf("     (%d,%d) %.4f %.4f  %.4e %.4e\n", gq, fq, t[0], t[1], t[2], t[3]);
+    }
+  }
+  // per-direction detail of the worst area errors
+  std::printf("  per direction (area/A err, len max err, len mean err):\n");
+  for (int ic = 0; ic < NC; ++ic) {
+    std::printf("  %-38s", cases[ic].tag);
+    for (int id = 0; id < ND; ++id) std::printf(" %.3f/%.2f/%.3f", out[ic][id].ea, out[ic][id].el, out[ic][id].elw);
+    std::printf("\n");
+  }
+}
+
+// FvcBoxPairsFast against FvcBoxPairs (polygons): the same pairs to round-off
+static void fast_box() {
+  std::mt19937_64 g(5);
+  std::uniform_real_distribution<double> u(-1.0, 1.0);
+  double err = 0;
+  int bad = 0;
+  for (int t = 0; t < 20000; ++t) {
+    double d[3] = {0.1 + std::fabs(u(g)), 0.1 + std::fabs(u(g)), 0.1 + std::fabs(u(g))}, n[3];
+    for (int q = 0; q < 3; ++q) n[q] = u(g);
+    if (t % 7 == 0) n[t % 3] = 0.0;
+    if (t % 11 == 0) {n[0] = 0.0; n[1] = 0.0; n[2] = 1.0;}
+    double z = std::sqrt(n[0]*n[0] + n[1]*n[1] + n[2]*n[2]);
+    for (int q = 0; q < 3; ++q) n[q] /= z;
+    radvet::FvcPair a[9], b[9];
+    const int na = radvet::FvcBoxPairs(d, n, a), nb = radvet::FvcBoxPairsFast(d, n, b);
+    double A = 0, V = d[0]*d[1]*d[2];
+    for (int q = 0; q < 3; ++q) A += std::fabs(n[q])*d[(q+1)%3]*d[(q+2)%3];
+    for (int q = 0; q < na; ++q) {
+      int h = -1;
+      for (int r = 0; r < nb; ++r) if (b[r].g == a[q].g && b[r].f == a[q].f) h = r;
+      if (h < 0) {if (a[q].a > 1e-12*A) ++bad; continue;}
+      err = std::fmax(err, std::fabs(a[q].a - b[h].a)/A);
+      err = std::fmax(err, std::fabs(a[q].V - b[h].V)/V);
+      for (int k = 0; k < 3; ++k) {
+        err = std::fmax(err, std::fabs(a[q].xi[k] - b[h].xi[k])/d[k]*a[q].a/A);
+        err = std::fmax(err, std::fabs(a[q].xe[k] - b[h].xe[k])/d[k]*a[q].a/A);
+      }
+    }
+    for (int r = 0; r < nb; ++r) {
+      int h = -1;
+      for (int q = 0; q < na; ++q) if (b[r].g == a[q].g && b[r].f == a[q].f) h = q;
+      if (h < 0 && b[r].a > 1e-12*A) ++bad;
+    }
+  }
+  check("FvcBoxPairsFast = FvcBoxPairs (a, V, centroids)", err, 1e-10);
+  check("FvcBoxPairsFast pair set = FvcBoxPairs'", bad, 0);
 }
 
 int main() {
@@ -301,182 +636,10 @@ int main() {
     check("box pairs identities (sum a, tiling centroids, sum V)", eid, 1e-13);
     check("box pairs vs MC (V, a, centroids x a/A)", emc, 1e-2);
   }
-  // ---- curved cells' pairs on the fly (FvcCellPairs) against Monte Carlo of the exact
-  // pair definition: uniform points, each one's line through the cell (entry face g and
-  // exit face f by stepping + bisection), weight 1/chord; report-only numbers + loose checks
-  {
-    struct Case {const char *tag; int geo; double r1, r2, a1, a2, b1, b2; int p;};
-    const int npc = 16;
-    const Case cases[] = {
-      {"sp m35-like (dr/r 1e-3, dth 1.4e-3)", 0, 1.0, 1.001, 1.5, 1.5014, 0.0, 0.0014, 0},
-      {"sp ordinary (dr/r .02, dth .02)", 0, 1.0, 1.02, 1.2, 1.22, 0.0, 0.02, 0},
-      {"sp inner wall (dr/r .37)", 0, 1.0, 1.37, 1.2, 1.3, 0.0, 0.1, 0},
-      {"sp next to pole (th .05-.10)", 0, 1.0, 1.05, 0.05, 0.10, 0.0, 0.1, 0},
-      {"sp pole cell (th 0-.05)", 0, 1.0, 1.05, 0.0, 0.05, 0.0, 0.1, 0},
-      {"cs panel corner np 16", 1, 1.0, 1.05, double(npc - 1), double(npc), 0.0, 1.0, 3},
-      {"cs panel corner np 16, dr/r .37", 1, 1.0, 1.37, double(npc - 1), double(npc), 0.0, 1.0, 3},
-    };
-    const double pd[3][3] = {{0.6, 0.48, 0.64}, {-0.3, 0.9, -0.316228}, {0.05, -0.2, 0.978}};
-    for (const Case &K : cases) {
-      FvcCell c;
-      double e[3][3], dw[3], ctr[3], lo[3], hi[3];
-      Inside in;
-      std::function<void(double, double, double, double *)> map;
-      if (K.geo == 0) {
-        radvet::FvcCellSp(K.r1, K.r2, K.a1, K.a2, K.b1, K.b2, c);
-        const double rc = 0.5*(K.r1 + K.r2), tc = 0.5*(K.a1 + K.a2), pc = 0.5*(K.b1 + K.b2);
-        const double st = std::sin(tc), ct = std::cos(tc), sp = std::sin(pc), cp = std::cos(pc);
-        const double E[3][3] = {{st*cp, st*sp, ct}, {ct*cp, ct*sp, -st}, {-sp, cp, 0.0}};
-        for (int a = 0; a < 3; ++a) for (int q = 0; q < 3; ++q) e[a][q] = E[a][q];
-        dw[0] = K.r2 - K.r1; dw[1] = rc*(K.a2 - K.a1); dw[2] = rc*st*(K.b2 - K.b1);
-        for (int q = 0; q < 3; ++q) ctr[q] = rc*E[0][q];
-        const double r1 = K.r1, r2 = K.r2, t1 = K.a1, t2 = K.a2, p1 = K.b1, p2 = K.b2;
-        in = [=](const double *x) {
-          const double r = std::sqrt(x[0]*x[0] + x[1]*x[1] + x[2]*x[2]);
-          const double t = std::acos(x[2]/r), p = std::atan2(x[1], x[0]);
-          const double v[6] = {r1 - r, r - r2, (t1 - t)*r, (t - t2)*r,
-                               (p1 - p)*r*std::sin(t), (p - p2)*r*std::sin(t)};
-          int f = -1; double w = 0;
-          for (int q = 0; q < 6; ++q) if (v[q] > w) {w = v[q]; f = q;}
-          return f;
-        };
-        map = [=](double u, double v, double w, double *x) {
-          const double r = r1 + (r2 - r1)*u, t = t1 + (t2 - t1)*v, p = p1 + (p2 - p1)*w;
-          x[0] = r*std::sin(t)*std::cos(p); x[1] = r*std::sin(t)*std::sin(p); x[2] = r*std::cos(t);
-        };
-      } else {
-        const int p = K.p, j = int(K.a1), k = int(K.b1);
-        const double x0 = radvet::FvcCsTan(j, npc), x1 = radvet::FvcCsTan(j + 1, npc);
-        const double y0 = radvet::FvcCsTan(k, npc), y1 = radvet::FvcCsTan(k + 1, npc);
-        const double r1 = K.r1, r2 = K.r2, rc = 0.5*(r1 + r2);
-        radvet::FvcCellCs(p, r1, r2, x0, x1, y0, y1, c);
-        double A[3], B[3], Nn[3], q0[3], qa[3], qb[3];
-        cubed_sphere::PanelFrame(p, A, B, Nn);
-        const double xc = std::tan(0.5*(std::atan(x0) + std::atan(x1)));
-        const double yc = std::tan(0.5*(std::atan(y0) + std::atan(y1)));
-        auto unit = [&](double X, double Y, double *u) {
-          radvet::FvcCsPoint(p, X, Y, u);
-          const double z = std::sqrt(u[0]*u[0] + u[1]*u[1] + u[2]*u[2]);
-          for (int q = 0; q < 3; ++q) u[q] /= z;
-        };
-        unit(xc, yc, q0);
-        unit(x1, yc, qa); unit(x0, yc, qb);
-        double ex[3], ey[3], t[3];
-        for (int q = 0; q < 3; ++q) ex[q] = qa[q] - qb[q];
-        double s = 0; for (int q = 0; q < 3; ++q) s += ex[q]*q0[q];
-        for (int q = 0; q < 3; ++q) ex[q] -= s*q0[q];
-        s = std::sqrt(ex[0]*ex[0] + ex[1]*ex[1] + ex[2]*ex[2]);
-        for (int q = 0; q < 3; ++q) ex[q] /= s;
-        ey[0] = q0[1]*ex[2] - q0[2]*ex[1]; ey[1] = q0[2]*ex[0] - q0[0]*ex[2]; ey[2] = q0[0]*ex[1] - q0[1]*ex[0];
-        unit(xc, y1, qa); unit(xc, y0, qb);
-        for (int q = 0; q < 3; ++q) t[q] = qa[q] - qb[q];
-        if (t[0]*ey[0] + t[1]*ey[1] + t[2]*ey[2] < 0) for (int q = 0; q < 3; ++q) ey[q] = -ey[q];
-        for (int q = 0; q < 3; ++q) {e[0][q] = q0[q]; e[1][q] = ex[q]; e[2][q] = ey[q]; ctr[q] = rc*q0[q];}
-        double ua[3], ub[3];
-        unit(x0, yc, ua); unit(x1, yc, ub);
-        dw[1] = rc*std::acos(ua[0]*ub[0] + ua[1]*ub[1] + ua[2]*ub[2]);
-        unit(xc, y0, ua); unit(xc, y1, ub);
-        dw[2] = rc*std::acos(ua[0]*ub[0] + ua[1]*ub[1] + ua[2]*ub[2]);
-        dw[0] = r2 - r1;
-        in = [=](const double *x) {
-          const double r = std::sqrt(x[0]*x[0] + x[1]*x[1] + x[2]*x[2]);
-          const double xn = x[0]*Nn[0] + x[1]*Nn[1] + x[2]*Nn[2];
-          if (xn <= 0) return 0;
-          const double X = (x[0]*A[0] + x[1]*A[1] + x[2]*A[2])/xn;
-          const double Y = (x[0]*B[0] + x[1]*B[1] + x[2]*B[2])/xn;
-          const double v[6] = {r1 - r, r - r2, (x0 - X)*r, (X - x1)*r, (y0 - Y)*r, (Y - y1)*r};
-          int f = -1; double w = 0;
-          for (int q = 0; q < 6; ++q) if (v[q] > w) {w = v[q]; f = q;}
-          return f;
-        };
-        map = [=](double u, double v, double w, double *x) {
-          const double r = r1 + (r2 - r1)*u, X = x0 + (x1 - x0)*v, Y = y0 + (y1 - y0)*w;
-          double q[3];
-          radvet::FvcCsPoint(p, X, Y, q);
-          const double z = std::sqrt(q[0]*q[0] + q[1]*q[1] + q[2]*q[2]);
-          for (int cc = 0; cc < 3; ++cc) x[cc] = r*q[cc]/z;
-        };
-      }
-      bbox(map, lo, hi);
-      double hmin = 1e300, hmax = 0;
-      for (int q = 0; q < 3; ++q) {hmin = std::fmin(hmin, dw[q]); hmax = std::fmax(hmax, dw[q]);}
-      double ea = 0, ex = 0, bal = 0, miss = 0;
-      for (auto &n : pd) {
-        radvet::FvcPair pr[9];
-        const int np = radvet::FvcCellPairs(c, e, dw, n, pr);
-        double pf[6];
-        radvet::FvcFaceProj(c, n, pf);
-        double A = 0;
-        for (int f = 0; f < 6; ++f) if (pf[f] > 0) A += pf[f];
-        double rs[6] = {0}, cs[6] = {0};
-        for (int q = 0; q < np; ++q) {rs[pr[q].g] += pr[q].a; cs[pr[q].f] += pr[q].a;}
-        for (int f = 0; f < 6; ++f) {
-          bal = std::fmax(bal, std::fabs(rs[f] - std::fmax(-pf[f], 0.0))/A);
-          bal = std::fmax(bal, std::fabs(cs[f] - std::fmax(pf[f], 0.0))/A);
-        }
-        // MC truth
-        std::mt19937_64 g(13);
-        std::uniform_real_distribution<double> u(0.0, 1.0);
-        const double h = hmin/400.0;
-        auto leave = [&](const double *x, const double sgn, double &len) -> int {
-          double a0 = 0.0, b0 = h, y[3];
-          for (int it = 0; it < 4000000; ++it) {
-            for (int q = 0; q < 3; ++q) y[q] = x[q] + sgn*b0*n[q];
-            if (in(y) >= 0) break;
-            a0 = b0; b0 += h;
-          }
-          for (int it = 0; it < 50; ++it) {
-            const double mm = 0.5*(a0 + b0);
-            for (int q = 0; q < 3; ++q) y[q] = x[q] + sgn*mm*n[q];
-            if (in(y) >= 0) b0 = mm; else a0 = mm;
-          }
-          len = b0;
-          for (int q = 0; q < 3; ++q) y[q] = x[q] + sgn*(b0 + 1e-6*h)*n[q];
-          return in(y);
-        };
-        const int NM = 20000;
-        double mA[6][6] = {{0}}, mX[6][6][3] = {{{0}}};
-        int nin = 0;
-        while (nin < NM) {
-          double x[3];
-          for (int q = 0; q < 3; ++q) x[q] = lo[q] + (hi[q] - lo[q])*u(g);
-          if (in(x) >= 0) continue;
-          ++nin;
-          double lb, lf;
-          const int gb = leave(x, -1.0, lb), ff = leave(x, 1.0, lf);
-          if (gb < 0 || ff < 0) continue;
-          const double w = 1.0/(lb + lf);
-          mA[gb][ff] += w;
-          for (int q = 0; q < 3; ++q) {
-            const double xe = x[q] + lf*n[q] - ctr[q];
-            mX[gb][ff][q] += w*xe;
-          }
-        }
-        for (int gq = 0; gq < 6; ++gq) for (int fq = 0; fq < 6; ++fq) {
-          const double am = c.vol*mA[gq][fq]/NM;
-          int qq = -1;
-          for (int q = 0; q < np; ++q) if (pr[q].g == gq && pr[q].f == fq) qq = q;
-          const double ap = (qq >= 0) ? pr[qq].a : 0.0;
-          ea = std::fmax(ea, std::fabs(am - ap)/A);
-          if (qq < 0) miss += am/A/3.0;
-          if (qq >= 0 && mA[gq][fq] > 0) {
-            double dmax = 0;
-            for (int a = 0; a < 3; ++a) {   // (exit centroid, in the cell frame)
-              double xm = 0;
-              for (int q = 0; q < 3; ++q) xm += e[a][q]*mX[gq][fq][q]/mA[gq][fq];
-              dmax = std::fmax(dmax, std::fabs(xm - pr[qq].xe[a]));
-            }
-            ex = std::fmax(ex, dmax/hmax*std::fmin(am, ap)/A);
-          }
-        }
-      }
-      std::printf("  %-36s pair area err %.2e  exit centroid err %.2e  missed %.2e  balance %.1e\n",
-                  K.tag, ea, ex, miss, bal);
-      char what[96];
-      std::snprintf(what, sizeof(what), "pairs balance (exact face sums) %s", K.tag);
-      check(what, bal, 1e-10);
-    }
-  }
+  // ---- box pairs in closed form; curved cells' pairs on the fly vs Monte Carlo
+  fast_box();
+  curved_timing();
+  curved_pairs();
   // ---- cs seam map: every lateral face of every cell, np = 4
   {
     const int np = 4;
