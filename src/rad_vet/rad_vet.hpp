@@ -574,6 +574,10 @@ class RadiationVet {
                    const bool cur = true);
   void BookX1Mid();
   void BookX1Finish();
+  // ray_book_lat (sp, ray_jiang_lean, with ray_book_lite): the lateral face sums booked from
+  // the readers' lines in the sweep (ScBookLat, rays/sc_overlap_sweep.cpp), not the
+  // upwind cells' light (cln_fadd slots 4 - 11)
+  void ScBookLat(const bool inw, const int i, const int l, const int lv);
   const SolveArgs *vgd_bxpx = nullptr;   // (BookX1Zero: the face vectors' args, slot 6)
   Real vgd_bxaf = 1.0;                    // (axisymmetric face scale, rflux's)
   bool vgd_bxax = false;
@@ -1231,6 +1235,7 @@ class RadiationVet {
   // is the global one: today's slab sweep with the GLL-ring set, vgd_loc stays false)
   int vgd_locf = 0;
   bool vgd_loc_glob = false;   // ray_local_frame = global (cs): the rings fixed globally
+  bool vgd_bkl = false;      // ray_book_lat (ScBookLat)
   bool vgd_blite = false;    // ray_book_lite: rays and face sums from one line walk
   // dbg_fvc_wire (TEST only; rays/sc_fvc_wire.cpp): under ray_fvc the old path's outputs
   // are NaN where it would make them (RayFaceSums, FaceHalf, RayFaceIn, ClosureFromSc's

@@ -675,7 +675,10 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
 #if VET_VGD_SWEEP_SLAB
       ScSlabFaceSum(i, l, lv, inw);
 #else
-      if (blx_) {BookX1Shell(i, l, lv, inw);}
+      if (blx_) {
+        ScBookLat(inw, i, l, lv);   // (ray_book_lat: before BookX1Shell reads vgd_bxr)
+        BookX1Shell(i, l, lv, inw);
+      }
 #endif
       if (rga) {
         // the previous shell has been read (stream order): save its inward band

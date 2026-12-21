@@ -223,6 +223,13 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     if (pin->DoesParameterExist("rad_vet","ray_book_lite")) {
       vgd_blite = pin->GetBoolean("rad_vet","ray_book_lite");
     }
+    // ray_book_lat (read only when named, false; sp with ray_jiang_lean and ray_book_lite):
+    // the lateral face sums are the readers' lines' own crossings and the foot's donor-cell
+    // shift in the upwind shell (ScBookLat), as the Cartesian slab's (ScSlabFaceSum), not
+    // the upwind cells' light; the x1 crossing at the line's column
+    if (pin->DoesParameterExist("rad_vet","ray_book_lat")) {
+      vgd_bkl = pin->GetBoolean("rad_vet","ray_book_lat");
+    }
     // ray_fvc (read only when named, false): the one exact-crossing walk (Cartesian slab,
     // rays/sc_fvc_cart.cpp); the E rows then take the rays' booked face sums
     // (ray_face_own true unless named)

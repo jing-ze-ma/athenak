@@ -29,6 +29,8 @@
 #include "rad_vet/closure/rays/sc_edge.hpp"
 #include "rad_vet/closure/rays/sc_jlx_kern.hpp"
 #include "rad_vet/closure/rays/sc_jlx.hpp"
+#include "rad_vet/closure/rays/sc_booklite.hpp"
+#include "rad_vet/closure/rad_vet_moments.hpp"
 
 namespace radvet {
 
@@ -571,6 +573,188 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe, const i
       s.ray, s.vi, s.tdk, s.ovk, s.rd, s.br, s.fsw, s.wk});
   } else {go(s);}
   return edge;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScBookLat
+//! \brief ray_book_lat (sp, ray_jiang_lean, ray_book_lite): shell i of pass inw (x1 level
+//! lv), after its readers.  The Cartesian slab's books (ScSlabFaceSum) on the sphere: per
+//! column (k, j) and direction d of the pass, over the readers whose lines (ScLineWalk,
+//! the line ScSegFinish's walk sums; offsets linear from the foot to the centre) cross
+//! this column's low x2 / x3 faces in shells iu and i or its x1 face, (1) the foot's
+//! donor-cell shift in shell iu (the bilinear foot is the donor-cell remap: the reader's
+//! light crosses the faces between its column and its foot's cells), (2) each crossing's
+//! light less the foot's (shell iu) or the light (shell i), (3) the x1 crossing at the
+//! line's column into vgd_bxr (BookX1Shell's), the light less the upwind centre's.  Each
+//! line carries its tube's energy w |mu| A_1 (A_1: the x1 face of its reader's column),
+//! per unit area of the face it crosses, so a vacuum cell's lines enter and leave it with
+//! the same energy.  The lines' shape is this column's own (its reader's foot offsets):
+//! on the sphere a neighbour's differs by O(its gradient).  A reader without a foot in
+//! shell iu (the first / top shell, a turned ray) books its own low faces' upwind light,
+//! as RayFaceSums' lat.  Into cln_fadd slots 4 - 7 (x2), 8 - 11 (x3), per unit area in the
+//! face basis (ray_jiang_lean: dir_'s local components), added over the sweep
+
+void RadiationVet::ScBookLat(const bool inw, const int i, const int l, const int lv) {
+  if (!(vgd_bkl && vgd_blite && vgd_jlx && vgd_bx_open) || cln_fadd.extent_int(1) < 12) {
+    return;
+  }
+  if (vgd_nb1 > 1 || vgd_sth || vgd_pol || vgd_locf != 1) {
+    ScFatal("ray_book_lat: sp, one MeshBlock along x1, uniform theta, no pole, "
+            "ray_jiang_lean only");
+  }
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int nmb = pmy_pack->nmb_thispack, n = vgd_n, wb = vgd_w;
+  const int nx2 = indcs.nx2, nx3 = indcs.nx3, ks = indcs.ks, js = indcs.js;
+  const int is = indcs.is, ie = indcs.ie, ib = l & 1;
+  const int nk = nx3 + 2*wb, nj = nx2 + 2*wb;
+  const bool thr = (nx3 > 1);
+  const ScOvRay ray = OvRay(this, pmy_pack, inw);
+  const ScOvRd rd = ScOvReader();
+  auto cs_ = vgd_cs;
+  const bool dop_ = ScDop();
+  auto dir_ = vgd_dir;
+  auto fa = cln_fadd;
+  auto bxr = vgd_bxr;
+  auto x1f_ = vgd_x1f;
+  const SolveArgs *px = vgd_bxpx;
+  auto x3f = pmy_pack->pcoord->xx3f;
+  auto x3v = pmy_pack->pcoord->x3v;
+  const bool edg = (!inw && i == is) || (inw && i == ie);
+  const int iu = inw ? (i + 1) : (i - 1), ifa = inw ? (i + 1) : i;
+  const int e3 = cln_s.extent_int(2), e2 = cln_s.extent_int(3);
+  par_for("vet_book_lat", vgd_cur, 0, nmb - 1, ks, indcs.ke, js, indcs.je,
+  KOKKOS_LAMBDA(const int m, const int kc, const int jc) {
+    if ((x1f_(m) >> 3) != lv) {return;}
+    const SolveArgs &x = *px;
+    const int k = kc - ks + wb, j = jc - js + wb;   // (band index space)
+    // a face area of band column (kb, jb) in shell s (mesh index, held in the ghosts)
+    auto am = [&](const int dir, const int kb, const int jb, const int s) -> Real {
+      int kk = kb - wb + ks, jj = jb - wb + js;
+      kk = (kk < 0) ? 0 : ((kk >= e3) ? e3 - 1 : kk);
+      jj = (jj < 0) ? 0 : ((jj >= e2) ? e2 - 1 : jj);
+      return x.area[dir](m,kk,jj,s);
+    };
+    auto inb = [&](const int kk, const int jj) {
+      return kk >= 0 && kk < nk && jj >= 0 && jj < nj;
+    };
+    Real qa[2][2][4] = {};   // (shell iu, i; x2, x3; E and 3 momentum)
+    // the low x2 / x3 faces' vectors in their bases (RayFaceSums' face, turned), shells
+    // iu, i: each book is a line's light less the face's upwind light, which RayFaceSums'
+    // lat sums (an isotropic field: no book, its exact zero kept)
+    Real fv[2][2][3] = {};
+    for (int sh = 0; sh < 2 && !edg; ++sh) {
+      for (int ax = 0; ax < (thr ? 2 : 1); ++ax) {
+        Real v[3], e[3][3];
+        FaceVector(x, x3f, 1 + ax, m, kc, jc, sh ? i : iu, v);
+        LocalBasis((ax == 0) ? x.x2f(m,jc) : x.x2v(m,jc), (ax == 0) ? x3v(m,kc) : x3f(m,kc), e);
+        for (int r = 0; r < 3; ++r) {
+          fv[sh][ax][r] = e[r][0]*v[0] + e[r][1]*v[1] + e[r][2]*v[2];
+        }
+      }
+    }
+    for (int d = 0; d < n; ++d) {
+      ScOvGm g;
+      if (!ray.template Geo<true>(d, m, k, j, i, g)) {continue;}   // (the other pass)
+      const Real wd = dir_(d,3), amu = fabs(g.mr);
+      auto book = [&](const int sh, const int ax, const Real v) {
+        qa[sh][ax][0] += v;
+        for (int c = 0; c < 3; ++c) {qa[sh][ax][1+c] += v*dir_(d,c);}
+      };
+      // (the face's upwind light, as lat: the lower cell's where n . a > 0)
+      auto iup = [&](const int sh, const int ax) -> Real {
+        const Real f = dir_(d,0)*fv[sh][ax][0] + dir_(d,1)*fv[sh][ax][1] +
+                       dir_(d,2)*fv[sh][ax][2];
+        const int s = sh ? i : iu;
+        return (f > 0.0) ? rd(m, d, k - ax, j - (1 - ax), s) : rd(m, d, k, j, s);
+      };
+      if (edg || g.typ != 1) {continue;}   // (no foot in shell iu: the upwind sums alone)
+      const Real ds = g.ds, sf = ds - fmin(g.dso, ds);
+      const int jb = g.j0 - j, kb = thr ? (g.k0 - k) : 0;
+      const Real ugj = g.uj, ugk = thr ? g.uk : 0.0;
+      const Real fjw = Real(jb) + ugj, fkw = thr ? (Real(kb) + ugk) : 0.0;
+      const Real t0 = wd*amu*am(0, k, j, ifa);   // (this column's tube)
+      // (1) the foot's donor-cell shift across this column's low faces in shell iu (the
+      // slab's g12: the x3 (x2) part halved, the two shifts commute)
+      {
+        bool ok = true;
+        auto ipq = [&](const int dk, const int dj) -> Real {
+          if (!inb(k + dk, j + dj)) {ok = false; return 0.0;}
+          return rd(m, d, k + dk, j + dj, iu);
+        };
+        const Real a2 = ugj, a3 = ugk;
+        const int o2 = jb, o3 = kb;
+        auto g2f = [&](const int q) {
+          return thr ? 0.5*(ipq(0,q) + (1.0 - a3)*ipq(o3,q) + a3*ipq(o3+1,q)) : ipq(0,q);
+        };
+        auto g3f = [&](const int q) {
+          return 0.5*(ipq(q,0) + (1.0 - a2)*ipq(q,o2) + a2*ipq(q,o2+1));
+        };
+        Real gg[2] = {0.0, 0.0};
+        for (int c = 0; c < (thr ? 2 : 1); ++c) {
+          const Real sh = (c == 0) ? fjw : fkw, s = fabs(sh), fl = floor(s);
+          const int nn = static_cast<int>(fl), sg = (sh < 0.0) ? 1 : -1;
+          auto gq = [&](const int q) {return (c == 0) ? g2f(q) : g3f(q);};
+          Real p = (s - fl)*gq((sg > 0) ? (-1 - nn) : nn);
+          for (int q = 0; q < nn; ++q) {p += gq((sg > 0) ? (-1 - q) : q);}
+          const Real ar = am(1 + c, k, j, iu);
+          gg[c] = (ar > 0.0) ? t0*sg*(p - s*iup(0, c))/ar : 0.0;
+        }
+        if (ok) {
+          book(0, 0, gg[0]);
+          if (thr) {book(0, 1, gg[1]);}
+        }
+      }
+      // (2) + (3): the readers' lines that cross this column's faces
+      auto foot = [&](const int kr, const int jr, Real &iv) -> bool {
+        const int j0r = jr + jb, k0r = kr + kb, k1r = thr ? 1 : 0;
+        if (!inb(kr, jr) || !inb(k0r, j0r) || !inb(k0r + k1r, j0r + 1)) {return false;}
+        auto lp = [](const Real a, const Real b, const Real u) {return a + u*(b - a);};
+        iv = lp(lp(rd(m, d, k0r, j0r, iu), rd(m, d, k0r, j0r + 1, iu), ugj),
+                lp(rd(m, d, k0r + k1r, j0r, iu), rd(m, d, k0r + k1r, j0r + 1, iu), ugj),
+                ugk);
+        return iv >= 0.0;
+      };
+      Real gx = 0.0, sv;
+      const Real iu0 = rd(m, d, k, j, iu);   // (the x1 face's upwind light, rflux's)
+      const bool self = foot(k, j, sv);
+      for (int e = 0; e < 64; ++e) {
+        ScLineEv ev;
+        if (!ScLineWalk(fjw, fkw, ds, sf, false, 0.0, [](int, int, int, bool) {
+              return 0.0;}, e, 128, ev)) {break;}
+        const int kr = k - ((ev.kind == 3) ? ((ev.k1 > ev.k0) ? ev.k1 : ev.k0) : ev.k0);
+        const int jr = j - ((ev.kind == 2) ? ((ev.j1 > ev.j0) ? ev.j1 : ev.j0) : ev.j0);
+        Real ivr;
+        if (!foot(kr, jr, ivr)) {continue;}
+        bool in = true;
+        auto fcr = [&](const int c, const int dk, const int dj, const bool own) {
+          const int kk = kr + dk, jj = jr + dj;
+          if (!inb(kk, jj)) {in = false; return 0.0;}
+          return ScLab(cs_, dop_, c, m, kk, jj, own ? i : iu, g.nx, g.ny, g.nz);
+        };
+        ScLineEv el;
+        if (!ScLineWalk(fjw, fkw, ds, sf, true, ivr, fcr, e, 128, el) || !in) {continue;}
+        const Real tr = wd*amu*am(0, kr, jr, ifa);   // (the reader's tube)
+        if (ev.kind == 1) {
+          gx += (t0 > 0.0) ? (tr/t0)*(el.I - iu0) : 0.0;
+        } else {
+          const int sgn = (ev.kind == 2) ? ((ev.j1 > ev.j0) ? 1 : -1)
+                                         : ((ev.k1 > ev.k0) ? 1 : -1);
+          const int ax = ev.kind - 2;
+          const Real ar = am(1 + ax, k, j, ev.own ? i : iu);
+          if (!(ar > 0.0)) {continue;}
+          book(ev.own ? 1 : 0, ax, tr*sgn*(el.I - (ev.own ? iup(1, ax) : ivr))/ar);
+        }
+      }
+      if (self) {bxr(ib*nmb + m,d,kc-ks,jc-js) = gx;}
+    }
+    for (int c = 0; c < 4; ++c) {
+      if (edg) {break;}
+      fa(m,4+c,kc,jc,iu) += qa[0][0][c];
+      fa(m,8+c,kc,jc,iu) += qa[0][1][c];
+      fa(m,4+c,kc,jc,i) += qa[1][0][c];
+      fa(m,8+c,kc,jc,i) += qa[1][1][c];
+    }
+  });
 }
 
 }  // namespace radvet

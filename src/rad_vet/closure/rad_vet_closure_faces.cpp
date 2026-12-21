@@ -832,6 +832,10 @@ void RadiationVet::RayFaceSums() {
   // cubed-sphere high faces and seams in kernels of their own
   // (cs local: the separate lateral and r face kernels, each side in its own frame)
   const bool fs = gl && !axi && !lcs;
+  // ray_book_lat (sp): the sweep's books (cln_fadd 4 - 11, ScBookLat: each line's light
+  // less the face's upwind light) added to the upwind sums; a boundary face none
+  const bool bkl = vgd_bkl && vgd_blite && vgd_jlx && x.sph &&
+                   cln_fadd.extent_int(0) > nmb1 && cln_fadd.extent_int(1) >= 12;
   // a lateral face of cell (k,j,i): the low (up 0), or cubed sphere the MeshBlock's high
   // one (CLN_FH of its last cell)
   auto latf = [=] KOKKOS_FUNCTION (const int m, const int k, const int j, const int i,
@@ -913,9 +917,10 @@ void RadiationVet::RayFaceSums() {
     par_for("cln_gd_fadd", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       if (wk(m, i)) {return;}
+      const bool z2 = bkl && bnd(1, m, k, j, i), z3 = bkl && bnd(2, m, k, j, i);
       for (int c = 0; c < 4; ++c) {
-        cs(m,CLN_F2+c,k,j,i) += fa(m,4+c,k,j,i);
-        cs(m,CLN_F3+c,k,j,i) += fa(m,8+c,k,j,i);
+        cs(m,CLN_F2+c,k,j,i) += z2 ? 0.0 : fa(m,4+c,k,j,i);
+        cs(m,CLN_F3+c,k,j,i) += z3 ? 0.0 : fa(m,8+c,k,j,i);
       }
       // (cubed sphere: a MeshBlock's high faces in its last cells, CLN_FH)
       if (cub && j == je) {for (int c = 0; c < 4; ++c) cs(m,CLN_FH+c,k,j,i) += fa(m,4+c,k,j+1,i);}
@@ -1422,11 +1427,12 @@ void RadiationVet::RayFaceSums() {
 void RadiationVet::BookX1Zero() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n;
-  if (cln_fadd.extent_int(0) != nmb || cln_fadd.extent_int(1) != 4 ||
+  const int nsl = vgd_bkl ? 12 : 4;   // (ray_book_lat: also the low x2, x3 faces)
+  if (cln_fadd.extent_int(0) != nmb || cln_fadd.extent_int(1) != nsl ||
       cln_fadd.extent_int(2) != cln_s.extent_int(2) ||
       cln_fadd.extent_int(3) != cln_s.extent_int(3) ||
       cln_fadd.extent_int(4) != cln_s.extent_int(4)) {
-    RV_REALLOC(cln_fadd, nmb, 4, cln_s.extent_int(2), cln_s.extent_int(3),
+    RV_REALLOC(cln_fadd, nmb, nsl, cln_s.extent_int(2), cln_s.extent_int(3),
                cln_s.extent_int(4));
   }
   if (vgd_bxr.extent_int(0) != 2*nmb || vgd_bxr.extent_int(1) != n ||
