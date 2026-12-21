@@ -383,6 +383,7 @@ void RadiationVet::FvcHaloLaunch(const int mode, const int lam) {
   auto kr_ = fvc_hkr[mode];
   auto hr_ = fvc_hr;
   auto fr_ = fvc_fr;
+  const FvcFrMap frm_ = fvc_frm;
   auto vi_ = vgd_i;
   auto lb_ = fvc_hlb;
   auto lr_ = fvc_hlr;
@@ -408,7 +409,7 @@ void RadiationVet::FvcHaloLaunch(const int mode, const int lam) {
         const int it = x[0] % t1, jt = x[1] % t2, kt = x[2] % t3;
         const int col = (a == 0) ? (jt + t2*kt) : ((a == 1) ? (it + t1*kt) : (it + t1*jt));
         const int po = (a == 0) ? 0 : ((a == 1) ? po1 : po2);
-        v = static_cast<Real>(fr_(((static_cast<int64_t>(m)*ntile + T)*ptot + po + col)*n +
+        v = static_cast<Real>(fr_((frm_(m, T)*ptot + po + col)*n +
                                   d));
       }
       lb_(e - s0) = v;

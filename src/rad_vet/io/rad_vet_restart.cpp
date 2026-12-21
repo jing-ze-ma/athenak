@@ -600,8 +600,12 @@ int64_t RadiationVet::FvcRstNdsb() const {
 // rebuilds)
 int64_t RadiationVet::FvcRstBytes(int64_t *nbr) const {
   const int nmb = pmy_pack->nmb_thispack;
-  const int64_t nbp = (nmb > 0) ? static_cast<int64_t>(fvc_fr.extent(0)/nmb)*
-                                  sizeof(RayReal) : 0;
+  // (the full layout, every tile of the block: fvc_fr stores only the walk's rows,
+  // FvcFrMap; a tile it does not store is written as 0xff bytes, which a restart reads
+  // as "not stored then": the seed, as ScFvcFrLayout gives a tile it adds)
+  const int64_t nbp = (nmb > 0 && fvc_fr.is_allocated())
+      ? static_cast<int64_t>(fvc_ntile)*vgd_n*(fvc_t[1]*fvc_t[2] + fvc_t[0]*fvc_t[2] +
+                                               fvc_t[0]*fvc_t[1])*sizeof(RayReal) : 0;
   const int64_t r = (nmb > 0 && fvc_rn.is_allocated())
                     ? static_cast<int64_t>(fvc_rn.span()/nmb)*sizeof(Real) : 0;
   if (nbr != nullptr) *nbr = r;
@@ -633,6 +637,8 @@ void RadiationVet::FvcRstPack(DvceArray5D<Real> &dst, const int nmb) const {
   const unsigned char *src = reinterpret_cast<const unsigned char *>(fvc_fr.data());
   const unsigned char *srn = (nbr > 0) ? reinterpret_cast<const unsigned char *>(
                                          fvc_rn.data()) : nullptr;
+  const FvcFrMap frm_ = fvc_frm;
+  const int64_t tbz = nbp/std::max(fvc_ntile, 1);   // (one tile's bytes)
   auto d_ = dst;
   // (fvc_dsb first: Reals 0 .. nd - 1, cell (k, j, i) of the interior; then the planes)
   const int64_t nd = FvcRstNdsb();
@@ -649,7 +655,9 @@ void RadiationVet::FvcRstPack(DvceArray5D<Real> &dst, const int nmb) const {
     for (int b = 0; b < 8; ++b) {
       const int64_t x = 8*(q - nd) + b;
       if (x < nbp) {
-        u |= static_cast<std::uint64_t>(src[m*nbp + x]) << (8*b);
+        const int64_t sl = frm_(static_cast<int>(m), static_cast<int>(x/tbz));
+        const std::uint64_t c = (sl == frm_.dead) ? 0xffu : src[sl*tbz + x % tbz];
+        u |= c << (8*b);
       } else if (x < nb) {
         u |= static_cast<std::uint64_t>(srn[m*nbr + x - nbp]) << (8*b);
       }
@@ -720,6 +728,8 @@ bool RadiationVet::FvcRstApply() {
   unsigned char *dst = reinterpret_cast<unsigned char *>(fvc_fr.data());
   unsigned char *drn = (nbr > 0) ? reinterpret_cast<unsigned char *>(fvc_rn.data())
                                  : nullptr;
+  const FvcFrMap frm_ = fvc_frm;
+  const int64_t tbz = nbp/std::max(fvc_ntile, 1);
   Kokkos::parallel_for("vet_fvc_rst_unpack",
       Kokkos::MDRangePolicy<DevExeSpace, Kokkos::Rank<2>, Kokkos::IndexType<int64_t>>(
           {0, 0}, {static_cast<int64_t>(nmb), nb}),
@@ -729,11 +739,29 @@ bool RadiationVet::FvcRstApply() {
     const std::uint64_t u = Kokkos::bit_cast<std::uint64_t>(s_(m,s,k,j,i));
     const unsigned char c = static_cast<unsigned char>(u >> (8*(x % 8)));
     if (x < nbp) {
-      dst[m*nbp + x] = c;
+      const int64_t sl = frm_(static_cast<int>(m), static_cast<int>(x/tbz));
+      if (sl != frm_.dead) {dst[sl*tbz + x % tbz] = c;}
     } else {
       drn[m*nbr + x - nbp] = c;
     }
   });
+  // (a tile the writer did not store (its first value 0xff bytes): the seed)
+  {
+    const int ntl = fvc_ntile;
+    DvceArray1D<int> sel("vet_fvc_frsel", frm_.dead + 1);
+    Kokkos::parallel_for("vet_fvc_rst_sel", Kokkos::MDRangePolicy<DevExeSpace,
+                         Kokkos::Rank<2>>({0, 0}, {nmb, ntl}),
+    KOKKOS_LAMBDA(const int m, const int T) {
+      const int64_t sl = frm_(m, T);
+      if (sl == frm_.dead) {return;}
+      bool ff = true;
+      for (int b = 0; b < static_cast<int>(sizeof(RayReal)); ++b) {
+        ff = ff && dst[sl*tbz + b] == 0xff;
+      }
+      if (ff) {sel(sl) = 1;}
+    });
+    ScFvcSeed(sel);
+  }
   fvc_psol = fvc_rst_psol;
   fvc_cyc0 = fvc_rst_cyc0;
   return true;

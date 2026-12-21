@@ -325,10 +325,11 @@ void RadiationVet::ScFvcSetup() {
     fvc_ncol = 2;
   }
   // buffers
-  // (one buffer: per tile the three axes' exit planes at their own sizes, RayReal)
-  const int64_t npl = static_cast<int64_t>(nmb)*fvc_ntile*n*
-      (fvc_t[1]*fvc_t[2] + fvc_t[0]*fvc_t[2] + fvc_t[0]*fvc_t[1]);
-  RV_REALLOC(fvc_fr, npl);
+  // (one buffer: per tile the three axes' exit planes at their own sizes, RayReal; only
+  // the tile rows the walk reads: ScFvcFrLayout)
+  fvc_frr.clear();
+  fvc_frdm = 0.0;
+  ScFvcFrLayout(ScFvcFrRows());
   RV_REALLOC(fvc_dsb, nmb, indcs.nx3, indcs.nx2, indcs.nx1);
   RV_REALLOC(fvc_xn, nmb, indcs.nx3, indcs.nx2, indcs.nx1);
   if (fvc_geo == 1) {
@@ -421,6 +422,101 @@ void RadiationVet::ScFvcCutSet() {
   (void) any;
   // (the walk's base on a face between two MeshBlocks along x1)
   fvc_cutx1 = fvc_cut && vgd_nb1 > 1 && bg % n1 == 0 && bg < vgd_nb1*n1;
+  // (the stored tile rows follow the cut)
+  if (fvc_fr.is_allocated()) {
+    const std::vector<int> r0 = ScFvcFrRows();
+    if (r0 != fvc_frr) {ScFvcFrLayout(r0);}
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn std::vector<int> RadiationVet::ScFvcFrRows
+//! \brief per MeshBlock the first tile row fvc_fr stores, from the cut as ScFvcCutSet
+//! makes it (fvc_wcb): all rows without a cut in the block; else the row below the walked
+//! ones (ScFvcCutFill's) and up; none where that row is not walked either (c > nx1)
+
+std::vector<int> RadiationVet::ScFvcFrRows() const {
+  const int nmb = pmy_pack->nmb_thispack, n1 = pmy_pack->pmesh->mb_indcs.nx1;
+  const int t1 = fvc_t[0], nt1 = fvc_nt[0];
+  std::vector<int> r0(nmb, 0);
+  for (int m = 0; m < nmb; ++m) {
+    const int lv = (static_cast<int>(vgd_x1lv.size()) > m) ? vgd_x1lv[m] : 0;
+    const int c0 = vray_icut - lv*n1;
+    const int c = (c0 <= 0) ? 0 : std::min((c0/t1)*t1, n1 + t1);   // (fvc_wcb's)
+    r0[m] = (c <= 0) ? 0 : ((c > n1) ? nt1 : std::min(c/t1 - 1, nt1));
+  }
+  return r0;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScFvcFrLayout
+//! \brief fvc_fr holds the tile rows r0(m) and up of each block, plus one dead slot
+//! (FvcFrMap). A new layout keeps the tiles both store, bitwise; a tile it adds (the cut
+//! moved down) takes the seed (ScFvcSeed: its exit faces the S of their cells, as a cold
+//! start's; the row below the walk then gets ScFvcCutFill's x1 planes); a tile it drops
+//! adds its largest |plane| to fvc_frdm, which the convergence test's plane maximum takes
+//! as when every row was stored (the dropped rows are never written again there). The
+//! restart file keeps the full layout (io/rad_vet_restart.cpp)
+
+void RadiationVet::ScFvcFrLayout(const std::vector<int> &r0) {
+  const int nmb = pmy_pack->nmb_thispack, n = vgd_n;
+  const int nt1 = fvc_nt[0], ntile = fvc_ntile, nrow = ntile/std::max(nt1, 1);
+  const int64_t tz = static_cast<int64_t>(n)*
+      (fvc_t[1]*fvc_t[2] + fvc_t[0]*fvc_t[2] + fvc_t[0]*fvc_t[1]);   // (one tile's)
+  FvcFrMap nm;
+  nm.nt1 = nt1;
+  nm.b = DvceArray1D<int64_t>("vet_fvc_frb", std::max(nmb, 1));
+  nm.r0 = DvceArray1D<int>("vet_fvc_fr0", std::max(nmb, 1));
+  auto bh = Kokkos::create_mirror_view(nm.b);
+  auto rh = Kokkos::create_mirror_view(nm.r0);
+  int64_t ns = 0;
+  for (int m = 0; m < nmb; ++m) {
+    bh(m) = ns;
+    rh(m) = r0[m];
+    ns += static_cast<int64_t>(nrow)*(nt1 - r0[m]);
+  }
+  nm.dead = ns;
+  Kokkos::deep_copy(nm.b, bh);
+  Kokkos::deep_copy(nm.r0, rh);
+  Kokkos::View<RayReal*, DevMemSpace> nf("vet_fvc_fr", (ns + 1)*tz);
+  const bool old = fvc_fr.is_allocated() && !fvc_frr.empty();
+  DvceArray1D<int> sel("vet_fvc_frsel", ns + 1);
+  if (old) {
+    auto of = fvc_fr;
+    const FvcFrMap om = fvc_frm;
+    Real dm = 0.0;
+    // (the dropped tiles' largest |plane|; NaN (the wiring check's) is skipped, as fmax)
+    Kokkos::parallel_reduce("vet_fvc_frdrop",
+        Kokkos::MDRangePolicy<DevExeSpace, Kokkos::Rank<3>>({0, 0, 0}, {nmb, ntile,
+                                                                 static_cast<int>(tz)}),
+    KOKKOS_LAMBDA(const int m, const int T, const int q, Real &x) {
+      const int64_t so = om(m, T), sn = nm(m, T);
+      if (so == om.dead) {return;}
+      if (sn == nm.dead) {
+        x = fmax(x, fabs(static_cast<Real>(of(so*tz + q))));
+      } else {
+        nf(sn*tz + q) = of(so*tz + q);
+      }
+    }, Kokkos::Max<Real>(dm));
+    fvc_frdm = std::max(fvc_frdm, dm);
+    // (the tiles only the new layout stores: the seed)
+    Kokkos::parallel_for("vet_fvc_frnew", Kokkos::MDRangePolicy<DevExeSpace,
+                         Kokkos::Rank<2>>({0, 0}, {nmb, ntile}),
+    KOKKOS_LAMBDA(const int m, const int T) {
+      const int64_t sn = nm(m, T);
+      if (sn != nm.dead && om(m, T) == om.dead) {sel(sn) = 1;}
+    });
+  }
+  // (the dead slot: 0; NaN under the wiring check, which reads it as a read of a row the
+  // walk does not store)
+  if (fvc_wire) {
+    Kokkos::deep_copy(Kokkos::subview(nf, std::make_pair(ns*tz, (ns + 1)*tz)),
+                      std::numeric_limits<RayReal>::quiet_NaN());
+  }
+  fvc_fr = nf;
+  fvc_frm = nm;
+  fvc_frr = r0;
+  if (old) {ScFvcSeed(sel);}
 }
 
 //----------------------------------------------------------------------------------------
@@ -441,6 +537,7 @@ void RadiationVet::ScFvcCutFill() {
   const int og = vgd_w - indcs.ng, ok = vgd_w - ks;
   auto cb_ = fvc_wcb;
   auto fr_ = fvc_fr;
+  const FvcFrMap frm_ = fvc_frm;
   auto iw_ = iw;
   auto dir_ = vgd_dir;
   auto x3v = pmy_pack->pcoord->x3v;
@@ -472,26 +569,15 @@ void RadiationVet::ScFvcCutFill() {
     if (lcs) {ScLocCsCell(cr_, lp_, m, k+ok, j+og, ec);}
     const int T = r + nt1*(jj/t2 + nt2*(kk/t3));
     const int col = (jj % t2) + t2*(kk % t3);
-    const int64_t b0 = ((static_cast<int64_t>(m)*ntile + T)*ptot + col)*n;
+    const int64_t b0 = (frm_(m, T)*ptot + col)*n;
     Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, n), [&](const int d) {
       Real nv[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
       if (lcs) {ScLocToCart(dir_(d,0), dir_(d,1), dir_(d,2), ec, nv);}
       fr_(b0 + d) = static_cast<RayReal>(ThickI(e, f, en, ic, nv));
     });
   });
-  if (fvc_wire) {
-    // (dbg_fvc_wire: the planes of the rows below the filled one are NaN: no walked cell
-    // reads them; a read shows up in the books)
-    const int64_t np = static_cast<int64_t>(ptot)*n;
-    const RayReal qn = std::numeric_limits<RayReal>::quiet_NaN();
-    par_for("vet_fvc_cutnan", DevExeSpace(), 0, nmb - 1, 0, ntile - 1,
-    KOKKOS_LAMBDA(const int m, const int T) {
-      const int c = cb_(m);
-      if ((T % nt1) >= c/t1 - 1 || c <= 0) {return;}
-      const int64_t b0 = (static_cast<int64_t>(m)*ntile + T)*np;
-      for (int64_t q = 0; q < np; ++q) {fr_(b0 + q) = qn;}
-    });
-  }
+  // (dbg_fvc_wire: the rows below the filled one are not stored; their reads land on the
+  // dead slot, NaN under the wiring check: ScFvcFrLayout)
 }
 
 //----------------------------------------------------------------------------------------
@@ -586,6 +672,7 @@ void RadiationVet::ScFvcPass() {
     KOKKOS_LAMBDA(const int64_t q, Real &x) {
       x = fmax(x, fabs(static_cast<Real>(fr_(q))));
     }, Kokkos::Max<Real>(fm));
+    fm = std::max(fm, fvc_frdm);   // (the rows not stored: as when every row was)
     // (every rank the same decision: the passes exchange)
     const Real c0 = GlobalReduce(ch(0), true), c1 = GlobalReduce(fm, true);
     crel = (c1 > 0.0) ? c0/c1 : 0.0;
@@ -632,9 +719,12 @@ void RadiationVet::ScFvcPass() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ScFvcSeed
-//! \brief the lagged planes before the first pass: each face the S of its upwind cell
+//! \brief the lagged planes before the first pass: each face the S of its upwind cell.
+//! sel (per fvc_fr slot, ScFvcFrLayout): only the slots marked; empty: every stored tile,
+//! and the rows not stored give their largest |seed| to fvc_frdm (frmax's, as when they
+//! were stored and seeded)
 
-void RadiationVet::ScFvcSeed() {
+void RadiationVet::ScFvcSeed(const DvceArray1D<int> &sel, bool dmax) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, n = vgd_n, wb = vgd_w, is = indcs.is;
   const int t1 = fvc_t[0], t2 = fvc_t[1], t3 = fvc_t[2];
@@ -642,11 +732,18 @@ void RadiationVet::ScFvcSeed() {
   const int ptot = t2*t3 + t1*t3 + t1*t2;
   const int po[3] = {0, t2*t3, t2*t3 + t1*t3};
   auto fr_ = fvc_fr;
+  const FvcFrMap frm_ = fvc_frm;
+  const bool all = !sel.is_allocated();
+  dmax = dmax || all;
   auto cs_ = vgd_cs;
   auto dir_ = vgd_dir;
   const bool act2 = indcs.nx2 > 1, act3 = indcs.nx3 > 1;
-  par_for("vet_fvc_seed", DevExeSpace(), 0, nmb - 1, 0, ntile - 1, 0, n - 1, 0, 3*tf - 1,
-  KOKKOS_LAMBDA(const int m, const int T, const int d, const int ac) {
+  Real dm = 0.0;
+  Kokkos::parallel_reduce("vet_fvc_seed", Kokkos::MDRangePolicy<DevExeSpace,
+                          Kokkos::Rank<4>>({0, 0, 0, 0}, {nmb, ntile, n, 3*tf}),
+  KOKKOS_LAMBDA(const int m, const int T, const int d, const int ac, Real &xm) {
+    const int64_t sl = frm_(m, T);
+    if (sl != frm_.dead && !all && sel(sl) == 0) {return;}
     const int a = ac/tf, col = ac % tf;
     const int T1 = T % nt1, T2 = (T/nt1) % nt2, T3 = T/(nt1*nt2);
     const int tb = (a == 0) ? t2 : t1;
@@ -660,9 +757,14 @@ void RadiationVet::ScFvcSeed() {
     } else {it = cb; jt = cc; kt = (nc[2] < 0.0) ? 0 : t3 - 1;}
     if (it >= t1 || jt >= t2 || kt >= t3) {return;}
     const int i = is + T1*t1 + it, j = wb + T2*t2 + jt, k = wb + T3*t3 + kt;
-    fr_(((static_cast<int64_t>(m)*ntile + T)*ptot + po[a] + col)*n + d) =
-        exp(cs_(m,1,k,j,i));
-  });
+    const RayReal v = exp(cs_(m,1,k,j,i));
+    if (sl == frm_.dead) {
+      if (dmax) {xm = fmax(xm, fabs(static_cast<Real>(v)));}
+    } else {
+      fr_((sl*ptot + po[a] + col)*n + d) = v;
+    }
+  }, Kokkos::Max<Real>(dm));
+  if (all) {fvc_frdm = dm;}
 }
 
 //----------------------------------------------------------------------------------------

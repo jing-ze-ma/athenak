@@ -46,6 +46,7 @@
   const int ptot = t2*t3 + t1*t3 + t1*t2;
   const int pin = 0, pout = 0;   // (one plane buffer: the tiles run in two colours)
   auto fr_ = fvc_fr;
+  const FvcFrMap frm_ = fvc_frm;   // (m, T) -> fr_'s slot: the stored rows only
   auto od_ = fvc_od;
   auto odi_ = fvc_odi;
   auto oo_ = fvc_oo;
@@ -216,7 +217,7 @@
         const Real gu = ScGam(bv_, dop_, m, kb + bko, jb + bjo, i, ncr[0], ncr[1], ncr[2]);
         hsb_(q + Ns*n) = exp(ls)/SQR(SQR(gu));
         hsb_(q + 2*Ns*n) = vi_(m,d,kb,jb,i);
-        hsb_(q + 3*Ns*n) = static_cast<Real>(fr_(((static_cast<int64_t>(m)*ntile + T)*ptot +
+        hsb_(q + 3*Ns*n) = static_cast<Real>(fr_((frm_(m, T)*ptot +
                                                   po_[a] + col)*n + d));
       }
     });
@@ -437,7 +438,7 @@
     };
     auto fidx = [&](const int par, const int mm, const int TT, const int d, const int a,
                     const int col) -> int64_t {
-      return ((static_cast<int64_t>(mm)*ntile + TT)*ptot + po_[a] + col)*n + d + 0*par;
+      return (frm_(mm, TT)*ptot + po_[a] + col)*n + d + 0*par;
     };
     // column of axis a from tile-local (unmirrored) coordinates
     auto colof = [&](const int a, const int it, const int jt, const int kt) -> int {

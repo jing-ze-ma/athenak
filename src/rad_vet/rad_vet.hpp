@@ -52,6 +52,21 @@ struct ScOvRd;
 //! \class RadiationVet
 //! \brief the grey M1 / VET radiation module
 
+// ray_fvc: tile T of MeshBlock m -> its slot in fvc_fr. Only the tile rows from r0(m)
+// up are stored: the walked rows (fvc_wcb) and the row below them, which ScFvcCutFill
+// fills; a tile below r0 maps to the one dead slot (never written by a walk; 0, NaN
+// under dbg_fvc_wire: as the rows the wiring check poisoned when every row was stored)
+struct FvcFrMap {
+  DvceArray1D<int64_t> b;   // (m): the block's first slot
+  DvceArray1D<int> r0;      // (m): its first stored tile row
+  int nt1 = 1;
+  int64_t dead = 0;         // the dead slot (= the stored tiles' count)
+  KOKKOS_INLINE_FUNCTION int64_t operator()(const int m, const int T) const {
+    const int r = r0(m), t = T % nt1;
+    return (t >= r) ? b(m) + static_cast<int64_t>(T/nt1)*(nt1 - r) + (t - r) : dead;
+  }
+};
+
 class RadiationVet {
  public:
   RadiationVet(MeshBlockPack *ppack, ParameterInput *pin);
@@ -1248,6 +1263,9 @@ class RadiationVet {
   DvceArray1D<Real> fvc_chg;          // (0): the pass's largest plane change (fvc_trk)
   DvceArray2D<int> fvc_gt;            // (m, a): the block's first global tile
   Kokkos::View<RayReal*, DevMemSpace> fvc_fr;   // tile exit planes (ring: team scratch)
+  FvcFrMap fvc_frm;                   // (m, T) -> fvc_fr's slot (ScFvcFrLayout)
+  std::vector<int> fvc_frr;           // the host's r0 per block (empty: no layout)
+  Real fvc_frdm = 0.0;                // the largest |plane| of the rows not stored (frmax)
   DvceArray1D<int> fvc_od, fvc_oo;    // directions by octant, octant starts
   DvceArray1D<int> fvc_odi;           // d -> its place in its octant's list
   // ray_fvc on spherical polar (rays/sc_fvc_sp.cpp): fvc_geo 1; the global theta row of
@@ -1355,11 +1373,13 @@ class RadiationVet {
   DvceArray1D<int> fvc_lvt, fvc_lvc;
   std::vector<int> fvc_lvo, fvc_lvk;
   void ScFvcCutSet();
+  void ScFvcFrLayout(const std::vector<int> &r0);
+  std::vector<int> ScFvcFrRows() const;
   void ScFvcCutFill();
   void ScFvcSetup();
   void ScFvcTables();
   void ScFvcPass();
-  void ScFvcSeed();
+  void ScFvcSeed(const DvceArray1D<int> &sel = DvceArray1D<int>(), bool dmax = false);
   void ScFvcOne();
   bool vgd_locset = false;   // ScBuildSet: the 126 GLL-ring set (vgd_loc or the slab's)
   // cs: the owner panel of every band position (m, k, j); with vgd_csr it gives the
