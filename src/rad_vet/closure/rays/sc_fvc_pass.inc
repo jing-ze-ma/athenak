@@ -109,13 +109,25 @@
   // more, its corner tiles touch in threes): a tile's face neighbours rest while it
   // runs, so it reads their exit planes and edge cells without a race (a colour reads
   // the lower colours' present pass, the higher ones' previous)
-  for (int clr = 0; clr < ncol; ++clr) {
+  // the wave sweep (fvc_wave): launch wl runs each tile's octants o whose global mirrored
+  // tile level sum_a (sg_a > 0 ? G_a : NG_a - 1 - G_a) is wl, so every upwind tile plane
+  // and edge cell of the octant is this pass's (exact in one pass but for periodic wraps,
+  // which read the last pass). Cart reads only the octant's own directions of its
+  // neighbours (no lagged cross-octant rows), whose levels differ by 1: one launch per
+  // level; sp / cs (cross-octant and seam rows) keep the colours inside each level.
+  const bool wave = fvc_wave;
+  const Kokkos::Array<int, 3> ng_ = {fvc_ng[0], fvc_ng[1], fvc_ng[2]};
+  auto gt_ = fvc_gt;
+  const int nwl = wave ? (ng_[0] + ng_[1] + ng_[2] - 2) : 1;
+  const int wcol = (!wave || G::kAll || G::kSeam) ? ncol : 1;
+  for (int wl = 0; wl < nwl; ++wl) {
+  for (int clr = 0; clr < wcol; ++clr) {
   Kokkos::parallel_for("vet_fvc_pass", pol,
   KOKKOS_LAMBDA(const Kokkos::TeamPolicy<>::member_type &tm) {
     const int lg = tm.league_rank();
     const int m = lg/ntile, T = lg % ntile;
     const int Tc[3] = {T % nt1, (T/nt1) % nt2, T/(nt1*nt2)};
-    if (tcl_(lg) != clr) {return;}
+    if (wcol > 1 && tcl_(lg) != clr) {return;}
     const int ntc[3] = {nt1, nt2, nt3};
     auto ridx = [&](const int dl, const int a, const int col, const int pos) -> int64_t {
       return (((static_cast<int64_t>(lg)*3 + a)*tf + col)*3 + (pos % 3))*maxo + dl;
@@ -132,6 +144,14 @@
       const int d0 = oo_(o), nd = oo_(o+1) - d0;
       if (nd == 0) {continue;}
       const int sg[3] = {(o & 1) ? -1 : 1, (o & 2) ? -1 : 1, (o & 4) ? -1 : 1};
+      if (wave) {
+        int L = 0;
+        for (int a = 0; a < 3; ++a) {
+          const int Ga = gt_(m,a) + Tc[a];
+          L += (sg[a] > 0) ? Ga : ng_[a] - 1 - Ga;
+        }
+        if (L != wl) {continue;}
+      }
       const bool act[3] = {true, act2, act3};
       // the in-order entry / exit face of each axis
       const int gin[3] = {(sg[0] > 0) ? 0 : 1, (sg[1] > 0) ? 2 : 3, (sg[2] > 0) ? 4 : 5};
@@ -628,6 +648,7 @@
       tm.team_barrier();
     }
   });
+  }
   }
   fvc_par = 0;
   (void) pin;

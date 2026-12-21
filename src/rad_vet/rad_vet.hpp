@@ -1214,6 +1214,12 @@ class RadiationVet {
   int fvc_par = 0, fvc_maxo = 0, fvc_nlev = 0;
   int fvc_dbg = 0, fvc_np = 1;   // ray_fvc_dbg (1 no face slopes, 2 constant S), ray_fvc_npass
   Real fvc_alpha = -1.0e300;
+  // ray_fvc_wave (default 1): the wave sweep runs each octant of every tile in the global
+  // upwind order of its tile (launch per level: exact in one pass but for periodic wraps);
+  // 1 on the cold start and every build of its step, 2 every build, 0 off (lagged planes)
+  int fvc_wv = 1, fvc_cyc0 = -1, fvc_ng[3] = {1, 1, 1};
+  bool fvc_wave = false;
+  DvceArray2D<int> fvc_gt;            // (m, a): the block's first global tile
   DvceArray1D<Real> fvc_fr, fvc_rg;   // lagged tile exit planes (2 buffers); rings
   DvceArray4D<Real> fvc_pr;           // (m, i, d, pairs): FvcBoxPairs
   DvceArray3D<int> fvc_pn;            // (m, i, d): number of pairs

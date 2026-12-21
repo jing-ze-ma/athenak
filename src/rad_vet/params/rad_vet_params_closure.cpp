@@ -237,6 +237,9 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       if (pin->DoesParameterExist("rad_vet","ray_fvc_npass")) {
         fvc_np = pin->GetInteger("rad_vet","ray_fvc_npass");
       }
+      if (pin->DoesParameterExist("rad_vet","ray_fvc_wave")) {
+        fvc_wv = pin->GetInteger("rad_vet","ray_fvc_wave");
+      }
     }
     // ray_face_own (read only when named, false): FaceBracket fits the half ranges to the
     // rays' own face sum (RayFace), not RayFaceDepth's blend with the cells' fluxes

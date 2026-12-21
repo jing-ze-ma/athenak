@@ -278,6 +278,18 @@ void RadiationVet::ScFvcSetup() {
       }
     }
     Kokkos::deep_copy(fvc_nb, nb_h);
+    // the global tile grid (the wave sweep's levels): each block's first global tile and
+    // the global tile counts
+    RV_REALLOC(fvc_gt, nmb, 3);
+    auto gt_h = Kokkos::create_mirror_view(fvc_gt);
+    for (int a = 0; a < 3; ++a) {fvc_ng[a] = nbx[a]*fvc_nt[a];}
+    for (int m = 0; m < nmb; ++m) {
+      LogicalLocation &l = pm->lloc_eachmb[g0 + m];
+      gt_h(m,0) = static_cast<int>(l.lx1)*fvc_nt[0];
+      gt_h(m,1) = static_cast<int>(l.lx2)*fvc_nt[1];
+      gt_h(m,2) = static_cast<int>(l.lx3)*fvc_nt[2];
+    }
+    Kokkos::deep_copy(fvc_gt, gt_h);
     // the tile colours: two, the parity of the global tile index
     RV_REALLOC(fvc_tcl, nmb*fvc_ntile);
     auto tcl_h = Kokkos::create_mirror_view(fvc_tcl);
@@ -389,13 +401,25 @@ void RadiationVet::ScFvcPass() {
     fvc_alpha = vgd_alpha;
   }
   int np = fvc_np;
+  const int cyc = pmy_pack->pmesh->ncycle;
+  fvc_wave = false;
   if (ScTd().q < 0.0) {   // (I^n's own moments: one pass, planes untouched, cold kept)
     np = 1;
   } else if (fvc_cold) {
-    np = fvc_np*(fvc_nt[0] + fvc_nt[1] + fvc_nt[2]);
     ScFvcSeed();
     fvc_cold = false;
+    fvc_cyc0 = cyc;
+    if (fvc_wv > 0) {   // (the wave sweep: the tiles in global upwind order, one pass)
+      fvc_wave = true;
+    } else {
+      // (the MESH's tile counts, not the block's: the same number of cold passes in every
+      // layout; line-3h a50118667)
+      np = fvc_np*(fvc_ng[0] + fvc_ng[1] + fvc_ng[2]);
+    }
+  } else if (fvc_wv > 1 || (fvc_wv == 1 && cyc == fvc_cyc0)) {
+    fvc_wave = true;   // (every build of the cold start's step; ray_fvc_wave 2: all)
   }
+  if (fvc_wave) {np = 1;}
   for (int p = 0; p < np; ++p) {
     if (fvc_geo == 0) {
       ScFvcOne();
