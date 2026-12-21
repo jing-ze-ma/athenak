@@ -210,8 +210,9 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       const bool wn = pin->DoesParameterExist("rad_vet","ray_jiang_lean_walk");
       const int w = wn ? pin->GetInteger("rad_vet","ray_jiang_lean_walk")
                        : ((vgd_jlx_mu & 2) ? 2 : 0);
-      if (w != 0 && (w < 2 || w > 4)) {
-        std::cout << "### FATAL ERROR <rad_vet> ray_jiang_lean_walk = 0, 2, 3 or 4"
+      // (5, TEST: walk 2, the walked reader the line walk's own light, ScSegFinish wk 5)
+      if (w != 0 && (w < 2 || w > 5)) {
+        std::cout << "### FATAL ERROR <rad_vet> ray_jiang_lean_walk = 0, 2, 3, 4 or 5"
                   << std::endl;
         std::exit(EXIT_FAILURE);
       }

@@ -378,7 +378,11 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
   // iw and the x1 face's ifc = the walk's light there, so the face sums booked from the
   // same line (ScSlabFaceSum) balance chi (S - J) per cell)
   const int wk = wkb & 7;
-  const bool bl3 = (wkb & 8) != 0;
+  // (wk 5, ray_jiang_lean_walk = 5: walk 2 whose walked reader keeps the line walk's own
+  // light and face light, as ray_book_lite's, without its face books: the segment's
+  // higher-order part v - ir (at a material edge the corner blend's, F1) not added on top
+  // of the walk's crossing of the same cells)
+  const bool bl3 = (wkb & 8) != 0 || wk == 5;
   Real v = ScSegLine(acc, fI, fG, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0, s0, ds,
                      dso, spl, spe, typ, l, lcut, p2, rfi, zr, vim, iuu, idd, ifc, d0);
   // ray_chord (wk 2): the chord from the foot (the upwind shell, lateral offset dj, dk
