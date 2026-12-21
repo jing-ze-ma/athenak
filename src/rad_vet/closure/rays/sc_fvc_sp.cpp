@@ -117,15 +117,22 @@ struct FvcGeoSp {
     const Real pr = nv[0]*c.cl.a[F][0] + nv[1]*c.cl.a[F][1] + nv[2]*c.cl.a[F][2];
     return ((F & 1) ? pr : -pr)*c.ia[F];
   }
-  template <class E>
+  template <class E1, class M, class E2>
   KOKKOS_INLINE_FUNCTION
   void Pairs(const Cell &c, const int, const int, const int, const Real *nva,
-             E &&emit) const {
+             const bool first, E1 &&e1, M &&mid, E2 &&e2) const {
     FvcPair p[9];
     const int np = FvcCellPairs(c.cl, nva, p);
     for (int q = 0; q < np; ++q) {
-      const Real xe[3] = {p[q].xe[0]*c.hw[0], p[q].xe[1]*c.hw[1], p[q].xe[2]*c.hw[2]};
-      emit(p[q].g, p[q].f, p[q].a, p[q].V, p[q].l, p[q].xi, xe);
+      for (int a = 0; a < 3; ++a) {p[q].xe[a] *= c.hw[a];}   // (physical offsets)
+    }
+    if (first) {
+      for (int q = 0; q < np; ++q) {e1(p[q].g, p[q].f, p[q].a, p[q].V, p[q].l, p[q].xi,
+                                       p[q].xe);}
+    }
+    mid();
+    for (int q = 0; q < np; ++q) {
+      e2(p[q].g, p[q].f, p[q].a, p[q].V, p[q].l, p[q].xi, p[q].xe);
     }
   }
   KOKKOS_INLINE_FUNCTION bool Remap(const int a) const {return a != 0;}

@@ -689,8 +689,9 @@ int main() {
         double nv[3] = {0.6, -0.48, 0.64}, n0[3] = {0.6, -0.48, 0.64};
         nv[ax] = tiny[t];
         n0[ax] = 0.0;
-        FvcPair p[9], q[9];
-        const int np = FvcBoxPairsFast(dd, nv, p), nq = FvcBoxPairsFast(dd, n0, q);
+        radvet::FvcPair p[9], q[9];
+        const int np = radvet::FvcBoxPairsFast(dd, nv, p);
+        const int nq = radvet::FvcBoxPairsFast(dd, n0, q);
         for (int k = 0; k < np; ++k) {lmax = std::fmax(lmax, p[k].l);}
         double va = 0.0, vb = 0.0;
         for (int k = 0; k < np; ++k) {va += p[k].V;}

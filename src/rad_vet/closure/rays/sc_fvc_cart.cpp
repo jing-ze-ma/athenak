@@ -22,9 +22,12 @@
 //! values sit in a ring of three positions per (direction, axis, column) (fvc_rg), so a
 //! cell reads its in-plane neighbours' face values without a race: the lower one at its
 //! own position, the upper one a position behind, moved by its own column's step (exact
-//! for a linear field).  Tile-face inflow: the upwind tile's exit plane of the previous
-//! pass (fvc_fr, two buffers), so every tile-aligned layout gives the same bits; no
-//! atomics.  Booking: each cell books its LOW faces (inflow: the entry value it read,
+//! for a linear field); across a tile edge, the own face value moved by the cell means'
+//! step (vgd_i of the resting neighbour tile).  The tiles run in two colours (parity of
+//! the global tile index): tile-face inflow is the upwind tile's exit plane (fvc_fr, one
+//! buffer) of the previous pass (colour 0) or the present one (colour 1), so every
+//! tile-aligned layout gives the same bits; no atomics.
+//! Booking: each cell books its LOW faces (inflow: the entry value it read,
 //! outflow: its exit value) into cln_s CLN_FX / F2 / F3 (+0 energy, +1..3 momentum),
 //! sum_d w_d n_a I_face {1, n}, in direction order.
 //!
@@ -41,6 +44,7 @@
 #include "mesh/mesh.hpp"
 #include "coordinates/coordinates.hpp"
 #include "rad_vet/rad_vet.hpp"
+#include "utils/repro_sum.hpp"
 #include "rad_vet/solve/rad_vet_args.hpp"
 #include "rad_vet/closure/rays/sc_band.hpp"
 #include "rad_vet/closure/rays/sc_ray.hpp"
@@ -58,12 +62,13 @@ namespace {
 constexpr int FVC_NP = 9;    // pairs per (cell, direction) slot count (FvcBoxPairs)
 constexpr int FVC_PS = 11;   // Reals per pair: g, f, a, V, l, xi[3], xe[3]
 
-// the tile edge along one axis: 16 where it divides the block, else the largest power
-// of two below 16 that does (1 for an inactive axis)
+// the tile edge along one axis: the largest power of two <= 16 dividing the layout tile
+// (<mesh>/layout_tile, layout_tile_x1: it divides every layout's MeshBlock, so every
+// layout gets the same tiles), else the MeshBlock's extent (1 for an inactive axis)
 int FvcTile(const int nb, const int rep) {
-  if (rep > 0 && nb % rep == 0) {return rep;}
+  const int u = (rep > 0 && nb % rep == 0) ? rep : nb;
   for (int t = 16; t > 1; t /= 2) {
-    if (nb % t == 0) {return t;}
+    if (u % t == 0) {return t;}
   }
   return 1;
 }
@@ -104,17 +109,25 @@ struct FvcGeoCart {
   }
   KOKKOS_INLINE_FUNCTION
   Real Mu(const Cell &, const int F, const Real nv[3]) const {return nv[F/2];}
-  template <class E>
+  template <class E1, class M, class E2>
   KOKKOS_INLINE_FUNCTION
   void Pairs(const Cell &, const int m, const int ib, const int d, const Real *,
-             E &&emit) const {
+             const bool first, E1 &&e1, M &&mid, E2 &&e2) const {
     const int npp = pn(m,ib,d);
+    if (first) {
+      for (int pq = 0; pq < npp; ++pq) {
+        const int bq = pq*FVC_PS;
+        const Real xe[3] = {pr(m,ib,bq+8,d), pr(m,ib,bq+9,d), pr(m,ib,bq+10,d)};
+        e1(0, 0, 0.0, pr(m,ib,bq+3,d), pr(m,ib,bq+4,d), xe, xe);
+      }
+    }
+    mid();
     for (int pq = 0; pq < npp; ++pq) {
       const int bq = pq*FVC_PS;
       const Real xi[3] = {pr(m,ib,bq+5,d), pr(m,ib,bq+6,d), pr(m,ib,bq+7,d)};
       const Real xe[3] = {pr(m,ib,bq+8,d), pr(m,ib,bq+9,d), pr(m,ib,bq+10,d)};
-      emit(static_cast<int>(pr(m,ib,bq,d)), static_cast<int>(pr(m,ib,bq+1,d)),
-           pr(m,ib,bq+2,d), pr(m,ib,bq+3,d), pr(m,ib,bq+4,d), xi, xe);
+      e2(static_cast<int>(pr(m,ib,bq,d)), static_cast<int>(pr(m,ib,bq+1,d)),
+         pr(m,ib,bq+2,d), pr(m,ib,bq+3,d), pr(m,ib,bq+4,d), xi, xe);
     }
   }
   KOKKOS_INLINE_FUNCTION bool Remap(const int) const {return false;}
@@ -143,11 +156,26 @@ void RadiationVet::ScFvcSetup() {
     ScFatal("rad_vet/ray_fvc: the Cartesian slab or spherical polar with ray_local only");
   }
   if (vgd_w < 1) {ScFatal("rad_vet/ray_fvc: needs the lateral band (vgd_w >= 1)");}
-  const int rep[3] = {0, 0, 0};
+  const int rep[3] = {repro::tile_n1, repro::tile_n, repro::tile_n};
   int tf = 1;
   fvc_ntile = 1;
+  // the tiles run in two colours (the parity of the global tile index), so a tile reads
+  // its face neighbours' planes and edge cells while they rest: a periodic line of tiles
+  // must be one tile or an even number (halve the tile until it is)
+  const BoundaryFace bpf[3] = {BoundaryFace::inner_x1, BoundaryFace::inner_x2,
+                               BoundaryFace::inner_x3};
+  const int nmx[3] = {pm->mesh_indcs.nx1, pm->mesh_indcs.nx2, pm->mesh_indcs.nx3};
   for (int a = 0; a < 3; ++a) {
-    fvc_t[a] = (nx[a] > 1) ? FvcTile(nx[a], rep[a]) : 1;
+    int t = (nx[a] > 1) ? FvcTile(nx[a], rep[a]) : 1;
+    if (pm->mesh_bcs[bpf[a]] == BoundaryFlag::periodic) {
+      while (t > 1 && t % 2 == 0 && nmx[a]/t > 1 && (nmx[a]/t) % 2 == 1) {t /= 2;}
+      if (nmx[a]/t > 1 && (nmx[a]/t) % 2 == 1 && nmx[a] == nx[a]) {t = nx[a];}
+      if (nmx[a]/t > 1 && (nmx[a]/t) % 2 == 1) {
+        ScFatal("rad_vet/ray_fvc: a periodic line of an odd number of tiles (axis " +
+                std::to_string(a + 1) + ")");
+      }
+    }
+    fvc_t[a] = t;
     fvc_nt[a] = nx[a]/fvc_t[a];
     fvc_ntile *= fvc_nt[a];
   }
@@ -182,7 +210,7 @@ void RadiationVet::ScFvcSetup() {
   }
   // face neighbours: local index, -1 physical, -2 remote (fatal in stage 1)
   {
-    RV_REALLOC(fvc_nb, nmb, 6);
+    RV_REALLOC(fvc_nb, nmb, 7);   // (+ column 6: the block's tile colour offset)
     auto nb_h = Kokkos::create_mirror_view(fvc_nb);
     int nbx[3] = {1, 1, 1};
     for (int g = 0; g < pm->nmb_total; ++g) {
@@ -203,6 +231,7 @@ void RadiationVet::ScFvcSetup() {
       LogicalLocation &l = pm->lloc_eachmb[g0 + m];
       const int lx[3] = {static_cast<int>(l.lx1), static_cast<int>(l.lx2),
                          static_cast<int>(l.lx3)};
+      nb_h(m,6) = (lx[0]*fvc_nt[0] + lx[1]*fvc_nt[1] + lx[2]*fvc_nt[2]) & 1;
       for (int f = 0; f < 6; ++f) {
         const int a = f/2, s = (f & 1) ? 1 : -1;
         int q[3] = {lx[0], lx[1], lx[2]};
@@ -233,7 +262,7 @@ void RadiationVet::ScFvcSetup() {
   }
   // buffers
   const int64_t npl = static_cast<int64_t>(nmb)*fvc_ntile*n*3*tf;
-  RV_REALLOC(fvc_fr, 2*npl);
+  RV_REALLOC(fvc_fr, npl);   // (one buffer: the two colours)
   RV_REALLOC(fvc_dsb, nmb, indcs.nx3, indcs.nx2, indcs.nx1);
   RV_REALLOC(fvc_xn, nmb, indcs.nx3, indcs.nx2, indcs.nx1);
   if (fvc_geo == 0) {
@@ -376,6 +405,7 @@ void RadiationVet::ScFvcSeed() {
   auto cs_ = vgd_cs;
   auto dir_ = vgd_dir;
   const int par = fvc_par;
+  const bool act2 = indcs.nx2 > 1, act3 = indcs.nx3 > 1;
   par_for("vet_fvc_seed", DevExeSpace(), 0, nmb - 1, 0, ntile - 1, 0, n - 1, 0, 3*tf - 1,
   KOKKOS_LAMBDA(const int m, const int T, const int d, const int ac) {
     const int a = ac/tf, col = ac % tf;

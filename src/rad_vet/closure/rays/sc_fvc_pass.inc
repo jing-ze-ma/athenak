@@ -14,7 +14,8 @@
 //!  - Cls: entry (+1) / exit (-1) / none (0) per face (cart: the octant's signs; sp: the
 //!    exact face projections, so a grazing direction can enter by both theta faces);
 //!  - Mu: a face's booking normal component (flux per unit area along +axis);
-//!  - Pairs: the (entry, exit) sub-tubes (cart: the per-x1 table; sp: FvcCellPairs);
+//!  - Pairs: the (entry, exit) sub-tubes (cart: the per-x1 table; sp: FvcCellPairs, once),
+//!    walked twice: e1 (if first) for the pairs' sbar mean, mid, e2 the pieces;
 //!  - Remap / Comp: the face-frame composite rows (sp lateral faces, sc_fvc_remap.hpp).
 //! An entry through a face against the octant's order (sp, decision A of owner #3) takes
 //! the neighbour's memory X^n through the same composite row (lagged); an exit against
@@ -31,7 +32,7 @@
   const int nt1 = fvc_nt[0], nt2 = fvc_nt[1], nt3 = fvc_nt[2];
   const int ntile = fvc_ntile, tf = fvc_tf, maxo = fvc_maxo, nlev = fvc_nlev;
   const int64_t npl = static_cast<int64_t>(nmb)*ntile*n*3*tf;
-  const int pin = fvc_par, pout = 1 - fvc_par;
+  const int pin = 0, pout = 0;   // (one plane buffer: the tiles run in two colours)
   auto fr_ = fvc_fr;
   auto rg_ = fvc_rg;
   auto od_ = fvc_od;
@@ -90,11 +91,16 @@
   const int vl = 1;
 #endif
   auto pol = Kokkos::TeamPolicy<>(DevExeSpace(), nlg, Kokkos::AUTO, vl);
+  // two colours (the parity of the global tile index): a tile's face neighbours rest
+  // while it runs, so it reads their exit planes and edge cells without a race (colour
+  // 0 reads the other colour's previous pass, colour 1 colour 0's present one)
+  for (int clr = 0; clr < 2; ++clr) {
   Kokkos::parallel_for("vet_fvc_pass", pol,
   KOKKOS_LAMBDA(const Kokkos::TeamPolicy<>::member_type &tm) {
     const int lg = tm.league_rank();
     const int m = lg/ntile, T = lg % ntile;
     const int Tc[3] = {T % nt1, (T/nt1) % nt2, T/(nt1*nt2)};
+    if (((nb_(m,6) + Tc[0] + Tc[1] + Tc[2]) & 1) != clr) {return;}
     const int ntc[3] = {nt1, nt2, nt3};
     auto ridx = [&](const int dl, const int a, const int col, const int pos) -> int64_t {
       return (((static_cast<int64_t>(lg)*3 + a)*tf + col)*3 + (pos % 3))*maxo + dl;
@@ -319,18 +325,36 @@
               for (int b = 0; b < 3; ++b) {
                 if (b == a || !act[b]) {continue;}
                 // in-plane neighbours along b, mirrored lower (upwind) and upper: the raw
-                // (same index) values; the slope is scaled by i0/raw below (sp)
+                // (same index) values; the slope is scaled by i0/raw below (sp); across
+                // a tile edge (the neighbour tile rests: two colours) the own face value
+                // moved by the cell means' step (exact for a linear field); none at a
+                // physical face
                 const int pb = pm3[b];
-                if (nosl || pb == 0 || pb == tt[b] - 1) {continue;}
+                if (nosl) {continue;}
+                const bool elo = (pb == 0), ehi = (pb == tt[b] - 1);
+                const int sdl = (sg[b] > 0) ? 0 : 1;   // (the lower neighbour's side)
+                if ((elo && !hx[b][sdl]) || (ehi && !hx[b][1 - sdl])) {continue;}
+                auto vstep = [&](const int sb) -> Real {   // I(cell + sb e_b) - I(cell)
+                  int mm = m, ii = i, jj = jb, kk = kb;
+                  if (b == 0) {ii += sb;} else if (b == 1) {jj += sb;} else {kk += sb;}
+                  if (ii < is) {mm = nb_(m,0); ii += nx1;}
+                  if (ii >= is + nx1) {mm = nb_(m,1); ii -= nx1;}
+                  if (jj < wb) {mm = nb_(m,2); jj += nx2;}
+                  if (jj >= wb + nx2) {mm = nb_(m,3); jj -= nx2;}
+                  if (kk < wb) {mm = nb_(m,4); kk += nx3;}
+                  if (kk >= wb + nx3) {mm = nb_(m,5); kk -= nx3;}
+                  return vi_(mm,d,kk,jj,ii) - vi_(m,d,kb,jb,i);
+                };
                 int ul[3] = {ut[0], ut[1], ut[2]}, uu[3] = {ut[0], ut[1], ut[2]};
                 ul[b] -= sg[b];
                 uu[b] += sg[b];
-                const int cl = colof(a, ul[0], ul[1], ul[2]);
-                const int cu = colof(a, uu[0], uu[1], uu[2]);
-                const Real vl = rg_(ridx(dl, a, cl, p));
-                const Real vu = (p == 0) ? rg_(ridx(dl, a, cu, 0))
+                const Real vl = elo ? raw + vstep(-sg[b])
+                    : rg_(ridx(dl, a, colof(a, ul[0], ul[1], ul[2]), p));
+                const int cu = ehi ? 0 : colof(a, uu[0], uu[1], uu[2]);
+                const Real vu = ehi ? raw + vstep(sg[b])
+                    : ((p == 0) ? rg_(ridx(dl, a, cu, 0))
                     : rg_(ridx(dl, a, cu, p - 1)) +
-                      (ustale ? 0.0 : (raw - rg_(ridx(dl, a, coln[a], p - 1))));
+                      (ustale ? 0.0 : (raw - rg_(ridx(dl, a, coln[a], p - 1)))));
                 const Real dp = vu - raw, dm = raw - vl;
                 slp[a][b] = lmc ? fvcd::FvcMinmod(fvcd::FvcMinmod(2.0*dp, 2.0*dm), 0.5*(dp + dm))
                                 : fvcd::FvcMinmod(dp, dm);
@@ -344,7 +368,18 @@
             Real ofs[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, oa[6] = {0.0, 0.0, 0.0, 0.0,
                                                                   0.0, 0.0};
             Real ibs = 0.0, sbv = 0.0, vt = 0.0, xbv = 0.0;
-            geo.Pairs(gc_, m, ib, d, nva, [&](const int g, const int f, const Real ap,
+            // the memory's in-cell profile follows S's (pairs anchored as S) about the
+            // pairs' own volume mean of sbar, so its cell mean is X^n exactly (the E rows'
+            // memory sum_d w_d X^n_d is the rays' own; = the centre value for linear S)
+            Real sbm = s0, sv = 0.0, vv = 0.0;
+            geo.Pairs(gc_, m, ib, d, nva, q > 0.0, [&](const int, const int, const Real,
+                                               const Real vp, const Real lp,
+                                               const Real *, const Real *xe) {
+              const Real so = s0 + gS[0]*xe[0] + gS[1]*xe[1] + gS[2]*xe[2];
+              sv += vp*fvcd::sbr0(so, sl, chi, lp);
+              vv += vp;
+            }, [&]() {if (vv > 0.0) {sbm = sv/vv;}},
+                                          [&](const int g, const int f, const Real ap,
                                                const Real vp, const Real lp,
                                                const Real *xi, const Real *xe) {
               const int ag = g/2;
@@ -362,10 +397,10 @@
               if (q < 0.0) {
                 io = xn; ibr = xn; sbr = sout;
               } else {
-                // (the memory as S: the cell's X^n plus S's linear field about the centre,
-                // so the pair's own memory mean is xn + (sout - s0) - sl chi l/2 = xn +
-                // (its sbar - s0); exact for a linear field, piece by piece)
-                const Real xp = xn + (fvcd::sbr0(sout, sl, chi, lp) - s0);
+                // (the memory as S: the cell's X^n plus S's linear field about the pairs'
+                // mean sbm, so the pair's own memory mean is xn + (its sbar - sbm) and the
+                // volume mean is xn; exact for a linear field, piece by piece)
+                const Real xp = xn + (fvcd::sbr0(sout, sl, chi, lp) - sbm);
                 xbv += vp*xp;
                 FvcPieceLin(iin, chi, sout, sl, q, xp, lp, io, ibr, sbr, sl);
                 if (dbgp && !(fabs(io) < 1.0e3)) {
@@ -446,4 +481,6 @@
       tm.team_barrier();
     }
   });
-  fvc_par = pout;
+  }
+  fvc_par = 0;
+  (void) pin;
