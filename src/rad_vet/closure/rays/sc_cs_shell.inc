@@ -251,6 +251,13 @@
               return va(ow_(m,kk,jj,0),d,ow_(m,kk,jj,1),ow_(m,kk,jj,2),iu);
             };
 #endif
+            // (the walk's band positions that hold a cell: vgd_csr 0 in the cube's
+            // vertex squares, which no exchange fills; ScSegFinish keeps the segment)
+            const auto crh = cr_;
+            auto hcs = [&](const int kk, const int jj) -> bool {
+              return crh(m,kk,jj,0)*crh(m,kk,jj,0) + crh(m,kk,jj,1)*crh(m,kk,jj,1) +
+                     crh(m,kk,jj,2)*crh(m,kk,jj,2) > 0.0;
+            };
             auto lin = [&](const int c, const int ii) {
               Real s = 0.0;
               for (int e = 0; e < st.n; ++e) {s += st.w[e]*fC(c,st.k[e],st.j[e],ii);}
@@ -313,7 +320,7 @@
             Real fcx = -1.0e301;
             iv = ScSegFinish(acc, rdo, rdi, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0,
                              s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
-                             idd, blx_ ? &fcx : nullptr, sok ? wkr : 0, d0);
+                             idd, blx_ ? &fcx : nullptr, sok ? wkr : 0, d0, hcs);
             // (ray_book_lite: the own column's upwind centre, the value the r face sums
             // read, sp's sc_sph_sweep_body.inc)
             if (blx_ && typ == 1 && fcx > -1.0e300) {
@@ -329,7 +336,7 @@
 #else
             iv = ScSegFinish(acc, rdo, rdi, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0,
                              s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
-                             idd, nullptr, wkb_ && sok, d0);
+                             idd, nullptr, wkb_ && sok, d0, hcs);
 #endif
           }
         }

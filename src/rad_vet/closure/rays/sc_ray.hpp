@@ -346,6 +346,11 @@ Real ScOwnD0(const V &cv, const VX &cx1f, const int xf, const int typ, const int
                       (cx1f(m,id+1) - cx1f(m,id))/(cx1f(m,i+1) - cx1f(m,i)));
 }
 
+// ScSegFinish's walk: every band position holds a cell (Cartesian, spherical polar)
+struct ScCellAll {
+  KOKKOS_INLINE_FUNCTION bool operator()(const int, const int) const {return true;}
+};
+
 //----------------------------------------------------------------------------------------
 //! \fn ScSegFinish
 //! \brief ScSegLine, and with wk (ray_walk) the ray's path through its OWN shell where it
@@ -354,8 +359,11 @@ Real ScOwnD0(const V &cv, const VX &cx1f, const int xf, const int typ, const int
 //! side axis, the rest of the path in the last cell.  Blended with ScSegLine by the share
 //! f = 1 - exp(-d^2), d^2 = (d ln chi)^2 + (d ln S)^2 of the side cell that differs most:
 //! O(dx^2) in smooth gas, 1 at a surface.  The lateral index along the ray is linear to
-//! its foot (the stencil's), in every geometry
-template <typename A, typename FI, typename FG, typename FC>
+//! its foot (the stencil's), in every geometry.  hc(k, j): the band position holds a cell
+//! (cubed sphere: none beyond two panel edges, the cube's vertex squares, which no
+//! exchange fills); a chord through such a position keeps the segment (no walk), a
+//! member's (wk 4) ends there as a far one
+template <typename A, typename FI, typename FG, typename FC, typename HC = ScCellAll>
 KOKKOS_INLINE_FUNCTION
 Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
                  const bool *ok, const int iu, const int k, const int j, const int i,
@@ -364,7 +372,8 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
                  const bool spl, const int spe, const int typ,
                  const int l, const int lcut, const Real p2, const Real rfi,
                  const Real zr, const int vim, const int iuu, const int idd,
-                 Real *ifc = nullptr, const int wkb = 0, const Real d0 = 0.0) {
+                 Real *ifc = nullptr, const int wkb = 0, const Real d0 = 0.0,
+                 const HC &hc = HC{}) {
   // (bit 8 of wkb, ray_book_lite: the walked reader keeps the line walk's own light, iv =
   // iw and the x1 face's ifc = the walk's light there, so the face sums booked from the
   // same line (ScSlabFaceSum) balance chi (S - J) per cell)
@@ -431,6 +440,7 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
         const int ic = up ? iu : i;
         const int cj = j + static_cast<int>(round(fj*fr1));
         const int ck = k + static_cast<int>(round(fk*fr1));
+        if (!hc(ck, cj)) {return v;}   // (no cell there: the segment)
         if (ck != lk || cj != lj || ic != li) {
           lk = ck;
           lj = cj;
@@ -482,7 +492,8 @@ Real ScSegFinish(const A &acc, const FI &fI, const FG &fG, const FC &fC,
         if (!(wq > 0.0) || (ok != nullptr && !ok[q])) {continue;}
         const int cj = j + static_cast<int>(round(Real(acc.J(q) - j)*fr1));
         const int ck = k + static_cast<int>(round(Real(acc.K(q) - k)*fr1));
-        if (bnd && (cj - j > 1 || j - cj > 1 || ck - k > 1 || k - ck > 1)) {
+        if ((bnd && (cj - j > 1 || j - cj > 1 || ck - k > 1 || k - ck > 1)) ||
+            !hc(ck, cj)) {
           far = true;
           break;
         }
