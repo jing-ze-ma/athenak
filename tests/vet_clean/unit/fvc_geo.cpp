@@ -679,6 +679,28 @@ int main() {
     check("cs seam map involution / interior adjacency errors", bad, 0);
     check("cs seam face count (6 panels x 4 edges x np)", std::fabs(nseam - 6*4*np), 0);
   }
+  {  // round-off direction components (cos 90 deg = 6e-17, a pole's 1e-19): FvcCleanDir
+     // inside FvcBoxPairsEach makes them 0, so no 1e14-cell pair, same as the exact 0
+    const double dd[3] = {0.3, 0.7, 1.1};
+    double lmax = 0.0, dmax = 0.0;
+    const double tiny[4] = {6.123233995736766e-17, -6.1e-17, 1.0e-19, -3.0e-13};
+    for (int t = 0; t < 4; ++t) {
+      for (int ax = 0; ax < 3; ++ax) {
+        double nv[3] = {0.6, -0.48, 0.64}, n0[3] = {0.6, -0.48, 0.64};
+        nv[ax] = tiny[t];
+        n0[ax] = 0.0;
+        FvcPair p[9], q[9];
+        const int np = FvcBoxPairsFast(dd, nv, p), nq = FvcBoxPairsFast(dd, n0, q);
+        for (int k = 0; k < np; ++k) {lmax = std::fmax(lmax, p[k].l);}
+        double va = 0.0, vb = 0.0;
+        for (int k = 0; k < np; ++k) {va += p[k].V;}
+        for (int k = 0; k < nq; ++k) {vb += q[k].V;}
+        dmax = std::fmax(dmax, std::fabs(va - vb)/vb + ((np == nq) ? 0.0 : 1.0));
+      }
+    }
+    check("tiny components: longest pair / longest box chord", lmax/2.0, 1.0);
+    check("tiny components: pairs and volume as with an exact 0", dmax, 1.0e-14);
+  }
   std::printf("%s (%d failures)\n", nfail ? "FAIL" : "PASS", nfail);
   return nfail ? 1 : 0;
 }
