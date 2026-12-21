@@ -44,7 +44,7 @@ static int g_xmode = 1;   // 0 truncated (per-octant exact), 1 global balance + 
 // per-matrix statistics, accumulated over a face family
 struct Stat {
   double iso = 0, isoin = 0, neg = 0, adm = 0, xflux = 0, sense = 0, octn = 0, rowbad = 0, lost = 0, flux = 0, col = 0, rowdev = 0, kap = 0,
-         bmean = 0, bspread = 0, comp = 0, nent = 0, nrow = 0;
+         bmean = 0, bspread = 0, comp = 0, compiso = 0, nent = 0, nrow = 0;
   int nflip = 0, nmat = 0, nxo = 0, nfill = 0;
 };
 
@@ -108,17 +108,17 @@ static void TestMat(const FvcRemapMat &M, const double R[3][3], const double nut
   }
   // flux, random I
   double ftot = 0.0;
-  for (int d = 0; d < N; ++d) {if (ms[d] > kFvcMuEps) {ftot += D.w[d]*ms[d];}}
+  for (int d = 0; d < N; ++d) {if (ms[d] > kFvcMuEps) {ftot += M.cs*D.w[d]*ms[d];}}
   std::uniform_real_distribution<double> U(0.0, 1.0);
   for (int rep = 0; rep < 4; ++rep) {
     std::vector<double> in(N, 0.0), out;
     double fi = 0.0;
     for (int d = 0; d < N; ++d) {
-      if (ms[d] > kFvcMuEps) {in[d] = U(rng); fi += D.w[d]*ms[d]*in[d];}
+      if (ms[d] > kFvcMuEps) {in[d] = U(rng); fi += M.cs*D.w[d]*ms[d]*in[d];}
     }
     Apply(M, in, out);
     double fo = 0.0;
-    for (int d = 0; d < N; ++d) {fo += D.w[d]*mt[d]*out[d];}
+    for (int d = 0; d < N; ++d) {fo += M.ct*D.w[d]*mt[d]*out[d];}
     S.flux = std::max(S.flux, std::fabs(fo - fi)/fi);
   }
   // uniform field: flux-weighted mean |out - 1| (all entries, and main entries only =
@@ -132,9 +132,9 @@ static void TestMat(const FvcRemapMat &M, const double R[3][3], const double nut
       if (!(mt[d] > kFvcMuEps)) {continue;}
       double om = 0.0;
       for (int e = M.off[d]; e < M.off[d + 1]; ++e) {om += M.wt[e];}
-      a += D.w[d]*mt[d]*std::fabs(out[d] - 1.0);
-      b += D.w[d]*mt[d]*std::fabs(om - 1.0);
-      t += D.w[d]*mt[d];
+      a += M.ct*D.w[d]*mt[d]*std::fabs(out[d] - 1.0);
+      b += M.ct*D.w[d]*mt[d]*std::fabs(om - 1.0);
+      t += M.ct*D.w[d]*mt[d];
     }
     S.iso = std::max(S.iso, a/t);
     S.isoin = std::max(S.isoin, b/t);
@@ -142,13 +142,13 @@ static void TestMat(const FvcRemapMat &M, const double R[3][3], const double nut
   // every column (relative to the face's total flux)
   std::vector<double> cf(N, 0.0);
   for (int d = 0; d < N; ++d) {
-    for (int e = M.off[d]; e < M.off[d + 1]; ++e) {cf[M.src[e]] += D.w[d]*mt[d]*M.wt[e];}
+    for (int e = M.off[d]; e < M.off[d + 1]; ++e) {cf[M.src[e]] += M.ct*D.w[d]*mt[d]*M.wt[e];}
     for (int e = M.xoff[d]; e < M.xoff[d + 1]; ++e) {
-      cf[M.xsrc[e]] += D.w[d]*mt[d]*M.xwt[e];
+      cf[M.xsrc[e]] += M.ct*D.w[d]*mt[d]*M.xwt[e];
     }
   }
   for (int s = 0; s < N; ++s) {
-    const double want = (ms[s] > kFvcMuEps) ? D.w[s]*ms[s] : 0.0;
+    const double want = (ms[s] > kFvcMuEps) ? M.cs*D.w[s]*ms[s] : 0.0;
     S.col = std::max(S.col, std::fabs(cf[s] - want)/ftot);
   }
   // beams: every non-grazing source (|mu_s| > 0.15), flux-weighted mean direction
@@ -200,15 +200,26 @@ static void TestFace(const double Es[3][3], const double Et[3][3], const double 
     double fi = 0.0, fo = 0.0;
     for (int d = 0; d < FvcDirs::kN; ++d) {
       const double mu = sg*(n0[0]*D.l[d][0] + n0[1]*D.l[d][1] + n0[2]*D.l[d][2]);
-      if (mu > kFvcMuEps) {in[d] = U(rng); fi += D.w[d]*mu*in[d];}
+      if (mu > kFvcMuEps) {in[d] = U(rng); fi += a.cs*D.w[d]*mu*in[d];}
     }
     Apply(a, in, mid);
     Apply(b, mid, out);
     for (int d = 0; d < FvcDirs::kN; ++d) {
       const double mu = sg*(n1[0]*D.l[d][0] + n1[1]*D.l[d][1] + n1[2]*D.l[d][2]);
-      fo += D.w[d]*mu*out[d];
+      fo += b.ct*D.w[d]*mu*out[d];
     }
     S.comp = std::max(S.comp, std::fabs(fo - fi)/fi);
+    // composite of a uniform field: every reader row exactly 1
+    for (int d = 0; d < FvcDirs::kN; ++d) {
+      const double mu = sg*(n0[0]*D.l[d][0] + n0[1]*D.l[d][1] + n0[2]*D.l[d][2]);
+      in[d] = (mu > kFvcMuEps) ? 1.0 : 0.0;
+    }
+    Apply(a, in, mid);
+    Apply(b, mid, out);
+    for (int d = 0; d < FvcDirs::kN; ++d) {
+      const double mu = sg*(n1[0]*D.l[d][0] + n1[1]*D.l[d][1] + n1[2]*D.l[d][2]);
+      if (mu > kFvcMuEps) {S.compiso = std::max(S.compiso, std::fabs(out[d] - 1.0));}
+    }
   }
 }
 
@@ -238,12 +249,15 @@ static void Report(const char *name, const Stat &S, const double bm_tol,
   check(b, S.comp, 1.0e-13);
   const bool inf0 = g_info;
   if (g_seam) {g_info = true;}   // (KNOWN OPEN: panel-corner seams, frames turned ~60 deg)
+  std::snprintf(b, sizeof(b), "%s composite of a uniform field: max |row - 1|", name);
+  check(b, S.compiso, 1.0e-12);
   std::snprintf(b, sizeof(b), "%s uniform -> kappa_component: row deviation", name);
   check(b, S.rowdev, 1.0e-10);
-  std::snprintf(b, sizeof(b), "%s max |kappa_octant - 1| (uniform field change)", name);
-  check(b, S.kap, 1.0e-1);
+  // (consistent half-range measures c w |mu|, FvcHalfFlux: kappa = 1, rows sum to 1)
+  std::snprintf(b, sizeof(b), "%s max |kappa - 1| (uniform field change)", name);
+  check(b, S.kap, 1.0e-13);
   std::snprintf(b, sizeof(b), "%s uniform field: flux-wtd mean |out-1|", name);
-  check(b, S.iso, 5.0e-2);
+  check(b, S.iso, 1.0e-12);
   std::snprintf(b, sizeof(b), "%s uniform field, main only: flux-wtd |out-1|", name);
   check(b, S.isoin, g_lagtol);
   std::snprintf(b, sizeof(b), "%s beam mean-direction error (rad)", name);

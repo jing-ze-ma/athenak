@@ -63,12 +63,14 @@ struct FvcGeoSp {
   ScLG lg;
   DualArray1D<RegionSize> mbsize;
   DvceArray1D<int> gj, cmo, cms, cmxo, cmxs;
-  DvceArray1D<Real> cmw, cmxw;
+  DvceArray1D<Real> cmw, cmxw, cq;
   Real x2a = 0.0, dx2 = 0.0, dx3 = 0.0;
   int nx2g = 0, tw = -1, wb = 0;
   struct Cell {
     FvcCell cl;     // local-frame vector areas (k-invariant row cell)
     Real ia[6];     // 1/(the face's coordinate area) (0: none: a pole)
+    Real bq[4];     // faces 2..5: the half-range flux factor c of this cell's frame
+                    // (FvcHalfFlux; the remap's flux measure c w |mu|)
     Real cd, sd, ce, se;   // cos, sin of dtheta/2 and dphi/2 (the face frames' turns)
     Real hw[3];     // physical widths dr, r dth, r sin th dph at the centre
     Real st, ct, sp, cp;
@@ -91,6 +93,15 @@ struct FvcGeoSp {
                           0.5*(SQR(r2) - SQR(r1))*sin(t2)*dx3,
                           0.5*(SQR(r2) - SQR(r1))*dx2, 0.5*(SQR(r2) - SQR(r1))*dx2};
       for (int f = 0; f < 6; ++f) {c.ia[f] = (ar[f] > 0.0) ? 1.0/ar[f] : 0.0;}
+    }
+    {   // (cq per table: [s -> t: s cell, t cell, t -> s: s cell, t cell]; the cell is
+        // its low faces' t and its high faces' s)
+      const int tl = (c.jg > 0) ? c.jg - 1 : tw, th = (c.jg < nx2g - 1) ? c.jg : tw;
+      const int tp = nx2g - 1 + c.jg;
+      c.bq[0] = (tl >= 0) ? cq(4*tl + 1) : 1.0;
+      c.bq[1] = (th >= 0) ? cq(4*th) : 1.0;
+      c.bq[2] = cq(4*tp + 1);
+      c.bq[3] = cq(4*tp);
     }
     c.cd = cos(0.5*dx2); c.sd = sin(0.5*dx2);
     c.ce = cos(0.5*dx3); c.se = sin(0.5*dx3);
@@ -121,11 +132,13 @@ struct FvcGeoSp {
     for (int f = 0; f < 6; ++f) {cls[f] = (p[f] < 0.0) ? 1 : ((p[f] > 0.0) ? -1 : 0);}
   }
   // the direction's flux component through face F per unit coordinate area, oriented
-  // along +axis: (l . a_F)/area_F (a_F the exact vector area)
+  // along +axis: c (l . a_F)/area_F (a_F the exact vector area; c the remap's flux
+  // measure factor of this frame on a lateral face, so the booked flux is what the
+  // composite columns keep and a uniform field's is the same from both sides)
   KOKKOS_INLINE_FUNCTION
   Real Mu(const Cell &c, const int F, const Real nv[3]) const {
     const Real pr = nv[0]*c.cl.a[F][0] + nv[1]*c.cl.a[F][1] + nv[2]*c.cl.a[F][2];
-    return ((F & 1) ? pr : -pr)*c.ia[F];
+    return ((F & 1) ? pr : -pr)*c.ia[F]*((F < 2) ? 1.0 : c.bq[F - 2]);
   }
   // the direction's components in face F's frame (e_r, e_theta, e_phi at the face
   // centre): r faces the cell's own; theta faces turned by -+dtheta/2 about e_phi; phi
@@ -258,7 +271,7 @@ void RadiationVet::ScFvcSpSetup() {
   std::vector<int> mo, mxo, ms, mxs;
   std::vector<double> mw, mxw;
   std::vector<double> row(N), col(N);
-  double fmax = 0.0;   // largest relative column-flux defect (check)
+  double rdev = 0.0;   // largest |composite row sum - 1| (a uniform field: exact)
   auto ent = [&](const int tab, const int mt, const int d, auto &&f) {
     const int b = (tab*4 + mt)*127 + d;
     for (int e = H.off[b]; e < H.off[b + 1]; ++e) {f(H.src[e], H.wt[e]);}
@@ -275,6 +288,9 @@ void RadiationVet::ScFvcSpSetup() {
         });
         mo.push_back(static_cast<int>(ms.size()));
         mxo.push_back(static_cast<int>(mxs.size()));
+        double rs = 0.0;
+        for (int e = 0; e < N; ++e) {rs += row[e];}
+        if (rs > 0.0) {rdev = std::max(rdev, std::fabs(rs - 1.0));}
         for (int e = 0; e < N; ++e) {
           if (row[e] == 0.0) {continue;}
           if (oct[e] == oct[d]) {
@@ -290,7 +306,6 @@ void RadiationVet::ScFvcSpSetup() {
       (void) col;
     }
   }
-  (void) fmax;
   auto up_i = [&](DvceArray1D<int> &v, const std::vector<int> &h) {
     RV_REALLOC(v, std::max<int64_t>(1, h.size()));
     auto vh = Kokkos::create_mirror_view(v);
@@ -320,11 +335,26 @@ void RadiationVet::ScFvcSpSetup() {
   up_i(fvc_cmxs, mxs);
   up_r(fvc_cmw, mw);
   up_r(fvc_cmxw, mxw);
+  // the booking factors (one per table side: both senses agree by the set's symmetry)
+  {
+    std::vector<double> cq(H.cq.size());
+    double asym = 0.0;
+    for (int tab = 0; tab < ntab; ++tab) {
+      for (int c = 0; c < 2; ++c) {
+        cq[4*tab + c] = H.cq[4*tab + c];
+        asym = std::max(asym, std::fabs(H.cq[4*tab + c] - H.cq[4*tab + 2 + c]));
+      }
+    }
+    if (asym > 1.0e-13) {ScFatal("rad_vet/ray_fvc on sp: the half-range flux factors "
+                                 "differ between the two senses of a face");}
+    up_r(fvc_cq, cq);
+  }
   if (global_variable::my_rank == 0) {
     std::cout << "rad_vet/ray_fvc sp: " << ntab << " face tables (theta wrap "
               << ((fvc_tw >= 0) ? "yes" : "no") << "), composite entries " << ms.size()
               << " in-pass + " << mxs.size() << " lagged (" << ms.size()/(2.0*ntab*N)
-              << " per row), remap max row dev " << H.maxdev << ", max xo flux "
+              << " per row), remap max row dev " << H.maxdev << ", composite max |row sum"
+              << " - 1| " << rdev << ", max xo flux "
               << H.maxxflux << std::endl;
   }
 }
@@ -341,7 +371,7 @@ void RadiationVet::ScFvcOneSp() {
   geo.mbsize = pmy_pack->pmb->mb_size;
   geo.gj = fvc_gj;
   geo.cmo = fvc_cmo; geo.cms = fvc_cms; geo.cmw = fvc_cmw;
-  geo.cmxo = fvc_cmxo; geo.cmxs = fvc_cmxs; geo.cmxw = fvc_cmxw;
+  geo.cmxo = fvc_cmxo; geo.cmxs = fvc_cmxs; geo.cmxw = fvc_cmxw; geo.cq = fvc_cq;
   geo.x2a = fvc_x2a; geo.dx2 = fvc_dx2; geo.dx3 = fvc_dx3;
   geo.nx2g = fvc_nx2g; geo.tw = fvc_tw; geo.wb = vgd_w;
 #include "rad_vet/closure/rays/sc_fvc_pass.inc"
