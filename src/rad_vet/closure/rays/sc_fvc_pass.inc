@@ -251,6 +251,16 @@
           }
           typename G::Cell gc_;
           geo.CellInit(m, i, ib, jb, kb, gc_);
+          // (per cell, not per lane: S's slope per unit length, 1/chi, the gas's beta
+          // and 1/sqrt(1 - beta^2) (ScGam's), so a lane divides once, by its Gamma)
+          Real dsh[3];
+          for (int a = 0; a < 3; ++a) {dsh[a] = dsl[a]/geo.Hw(gc_, a);}
+          const Real ichc = (chcc > 0.0) ? 1.0/chcc : 0.0;
+          Real bvc[3] = {0.0, 0.0, 0.0}, isb = 1.0;
+          if (dop_) {
+            for (int c = 0; c < 3; ++c) {bvc[c] = bv_(m,c,km,jm,i);}
+            isb = 1.0/sqrt(1.0 - (bvc[0]*bvc[0] + bvc[1]*bvc[1] + bvc[2]*bvc[2]));
+          }
           const bool hie[3] = {ib == nx1 - 1, act2 && jb == wb + nx2 - 1,
                                act3 && kb == wb + nx3 - 1};
           int coln[3];
@@ -281,19 +291,22 @@
             const int d = od_(d0 + dl);
             const Real nv[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
             const Real wd = dir_(d,3);
-            Real ncr[3];
-            geo.Cart(gc_, nv, ncr);
-            const Real gc = ScGam(bv_, dop_, m, km, jm, i, ncr[0], ncr[1], ncr[2]);
-            const Real gs = 1.0/SQR(SQR(gc));
+            Real gc = 1.0, ig = 1.0;   // (ScGam, its beta per cell; 1/Gamma)
+            if (dop_) {
+              Real ncr[3];
+              geo.Cart(gc_, nv, ncr);
+              gc = (1.0 - (ncr[0]*bvc[0] + ncr[1]*bvc[1] + ncr[2]*bvc[2]))*isb;
+              ig = 1.0/gc;
+            }
+            const Real gs = SQR(SQR(ig));
             const Real chi = chcc*gc;
             const Real s0 = s0cc*gs;
             Real gS[3];
-            for (int a = 0; a < 3; ++a) {gS[a] = dsl[a]*gs/geo.Hw(gc_, a);}
+            for (int a = 0; a < 3; ++a) {gS[a] = dsh[a]*gs;}
             const Real nr[3] = {nv[0], act2 ? nv[1] : 0.0, act3 ? nv[2] : 0.0};
             Real nva[3];
             FvcCleanDir(nr, nva);   // (the shared rule: as the pairs and the octant)
-            const Real sl = (chi > 0.0) ? (gS[0]*nva[0] + gS[1]*nva[1] + gS[2]*nva[2])/chi
-                                        : 0.0;
+            const Real sl = (gS[0]*nva[0] + gS[1]*nva[1] + gS[2]*nva[2])*(ichc*ig);
             // the memory (ScTdK: q, the stored X^n, else S)
             Real q = tdk_.q, xn = s0;
             if (q != 0.0) {
@@ -417,16 +430,23 @@
               sbv += vp*sbr;
               vt += vp;
             });
-            const Real ibar = (vt > 0.0) ? ibs/vt : i0[0];
+            const Real ivt = (vt > 0.0) ? 1.0/vt : 0.0;
+            const Real ibar = (vt > 0.0) ? ibs*ivt : i0[0];
             vi_(m,d,kb,jb,i) = ibar;
-            ac.v[12] += wd*chi*((vt > 0.0) ? sbv/vt - s0 : 0.0);
-            ac.v[13] += wd*((vt > 0.0) ? xbv/vt - xn : 0.0);
-            // a face's value: an entry the value read, an exit the pairs' area mean
-            auto fval = [&](const int F) -> Real {
+            ac.v[12] += wd*chi*((vt > 0.0) ? sbv*ivt - s0 : 0.0);
+            ac.v[13] += wd*((vt > 0.0) ? xbv*ivt - xn : 0.0);
+            // a face's value: an entry the value read, an exit the pairs' area mean (once
+            // per face: an exit face is both passed on and booked)
+            Real fvv[6];
+            for (int F = 0; F < 6; ++F) {
               const int a = F/2;
-              if (cls[F] == 1) {return (F == gin[a]) ? i0[a] : ilg[F];}
-              return (oa[F] > 0.0) ? ofs[F]/oa[F] : i0[a];
-            };
+              if (cls[F] == 1) {
+                fvv[F] = (F == gin[a]) ? i0[a] : ilg[F];
+              } else {
+                fvv[F] = (cls[F] == -1 && oa[F] > 0.0) ? ofs[F]/oa[F] : i0[a];
+              }
+            }
+            auto fval = [&](const int F) -> Real {return fvv[F];};
             // exits to the ring; the low faces' booking (and a block's high faces)
             for (int a = 0; a < 3; ++a) {
               if (!act[a]) {continue;}
