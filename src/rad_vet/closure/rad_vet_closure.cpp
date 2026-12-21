@@ -629,8 +629,13 @@ void RadiationVet::ClosureFill(const bool built) {
   // keep, ClosureFromSc, RayFaceIn / RayFaceSums all read them inside it -- and rewritten
   // by the next build; else the build scratch above them, which every RayFaceSums
   // rewrites)
-  const bool fin = built && !fwo && marena_on && marena.data() != nullptr &&
-                   static_cast<int64_t>(nfsc) <= marena_sw;
+  // The extrap path too (ClosureExtrap, built false): its caller StageClosure is a build
+  // point (ClosureExtrap builds there itself on a first step, restart or backward-Euler
+  // step), so nothing bound over the intensities lives across it; only K2, when bound
+  // there (marena_k2: stage 2 does not sweep), lives from stage 1's write-back on
+  // (line-3o #2: -1.2 GB at the stage-1 peak once I^{n-1} is off the device)
+  const bool fin = (built || !marena_k2) && !fwo && marena_on &&
+                   marena.data() != nullptr && static_cast<int64_t>(nfsc) <= marena_sw;
   Real *const fpa = fwo ? cln_w.o.data() : (fin ? marena.data() :
       ((built && static_cast<int64_t>(nfsc) <= MemArenaBuildNeed()) ?
        MemArenaBuild(nfsc) : nullptr));
