@@ -1157,7 +1157,15 @@
               // (line-3u; was S's absolute slope sl about r phi_p: negative where the
               // light is far below S, 3-60 % of the d128 lanes had Ibar < 0, the closure's
               // sets unrealisable); thick light (I = S, r = 1) the same as before)
-              Real sgm = (sbr > 0.0) ? sl/sbr : 0.0;
+              // (the relative slope about the larger of S and the light: where the light
+              // is far above S (thin cells beside a source, S ~ 1e-10 of it) S's own
+              // relative slope would put a light-sized slope into the memory from a tiny,
+              // e.g. gas-heated, S gradient (geo_clump_cs star 7e-4: the gas-coupled arm's
+              // thin T moves 4 % and with it S's shape); there the absolute S slope sl, as
+              // before line-3u's change, still >= 0 since |sl|/max(sbar, phi) <= |sl|/sbar)
+              const Real ph0 = iba/(1.0 - ibc);   // (phi_p without slope; 1 - ibc > 0)
+              const Real sref = fmax(sbr, ph0);
+              Real sgm = (sref > 0.0) ? sl/sref : 0.0;
               Real dnm = 1.0 - ibc - sgm*ibs1;
               if (!(dnm > 0.0)) {sgm = 0.0; dnm = 1.0 - ibc;}
               // (phi_p: Ibar_p = iba + phi_p (ibc + sg ibs1) = phi_p; 1 - ibc >= e^-T > 0)
