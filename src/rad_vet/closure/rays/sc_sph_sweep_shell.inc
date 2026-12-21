@@ -520,7 +520,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
               const bool trn = !inwr && iu == ir;
               ScJlxReads(jx_, d, trn, [&](const int q) {
                 if (jx_.In(q) == inwx || gx) {mkf(iu, ka, kb, ja, jb, q);}
-              }, !trn && ScJlxMirRead(jx_, m, ir, d));
+              }, !trn && ScJlxMirRead(jx_, m, ir, d), m, ir);
             };
             ScCand(m, k, j, d, ir, lr, inwr, n1, lcv_(m), js, ks, jlo, jhi, klo, khi,
                    ScJlxDirAt{jx_, m, k, j}, mbsize, lg_, cx1v, cx1f, sth_, pol_, thn_,

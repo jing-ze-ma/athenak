@@ -11,7 +11,10 @@
 //! (ScJlx::At), the Gain stencil's indices of d (ring r + 1's oi, the psi-upwind up of
 //! either sign of cot theta; a turned ray: their mirrors, no mu term).  ScJlxReads lists
 //! them (a superset: both signs of up); ScJlxDirAt gives ScCand the reader cell's
-//! Cartesian n per index.
+//! Cartesian n per index.  The mu map's further image rings r+2, r+3 (ScJlx::G's oq
+//! reads, where the reader's row (block m, shell i, typ 1) has hk > 0) are listed too:
+//! unlisted, the exchange did not carry them and the band held a stale value that
+//! depended on the rank layout (geo_ranks_cs).
 
 #include "athena.hpp"
 #include "rad_vet/closure/rays/sc_jlx.hpp"
@@ -23,7 +26,7 @@ namespace radvet {
 template <class F>
 KOKKOS_INLINE_FUNCTION
 void ScJlxReads(const ScJlx &jx, const int d, const bool trn, const F &f,
-                const bool mir = false) {
+                const bool mir = false, const int m = 0, const int i = -1) {
   auto put = [&](const int q) {f(trn ? jx.mi(q) : q);};
   put(d);
   if (mir && !trn) {f(jx.mi(d));}   // (ray_jiang_lean_turn: a turning ring's mirror)
@@ -31,6 +34,21 @@ void ScJlxReads(const ScJlx &jx, const int d, const bool trn, const F &f,
     const int q = jx.rec.oi(d,e);
     if (q < 0) {break;}
     put(q);
+  }
+  // (ScJlx::G's image rings beyond r+1: its own condition, row by row)
+  if (!trn && i >= 0 && jx.mr) {
+    const int rw = ((jx.nl > 1) ? (jx.xf(m) >> 3)*jx.ni : 0) + i;
+    const int r0 = jx.rg(d);
+    if (jx.cm(rw,r0) > 0.0 && jx.hk(rw,r0,1) + jx.hk(rw,r0,2) > 0.0) {
+      for (int k = 1; k < ScJlx::kK; ++k) {
+        if (!(jx.hk(rw,r0,k) > 0.0)) {continue;}
+        for (int x = 0; x < ScJlx::kX; ++x) {
+          const int q = jx.oq(d,k,x);
+          if (q < 0) {break;}
+          put(q);
+        }
+      }
+    }
   }
   for (int s = 0; s < 2; ++s) {
     const int u = jx.rec.up(s,d);

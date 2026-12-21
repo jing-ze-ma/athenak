@@ -133,6 +133,7 @@ void RadiationVet::ScCsCompact() {
     const Real mr = mr_(m,k,j,d);
     const bool inw = ScInward(mr);
     const Real rx = cr_(m,k,j,0), ry = cr_(m,k,j,1), rz = cr_(m,k,j,2);
+    int ird = -1;   // (the reader's shell: ScJlxReads' image-ring rows)
     // mark the reads of one upwind segment (ds, upwind shell iu, branch want_in)
     auto mark = [&](const Real r, const Real ds, const int iu, const bool want_in) {
       Real xu[3] = {r*rx - ds*nx, r*ry - ds*ny, r*rz - ds*nz};
@@ -177,7 +178,7 @@ void RadiationVet::ScCsCompact() {
             ScJlxRings::Shift(q, ScJlxRings::Ring(q), be, q0, q1, f);
             put(q0);
             if (f != 0.0) {put(q1);}
-          }, jx_.tu);
+          }, jx_.tu, m, ird);
         }
         return;
       }
@@ -192,6 +193,7 @@ void RadiationVet::ScCsCompact() {
     };
     for (int l = 0; l < n1; ++l) {
       const int i = is + l;
+      ird = i;
       const Real r = cx1v(m,i);
       const Real zr = r*fabs(mr);
       const Real p2 = fmax(r*r - zr*zr, 0.0);
