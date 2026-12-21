@@ -1871,7 +1871,7 @@ class RadiationVet {
   void ScOvTable();
   void ScOvFoot(const bool inw, const int i, const int iu);
   void ScOvGeo();   // (sc_overlap_sweep.cpp)
-  bool ScOvSweep(const bool inw, const int i, const int spe);
+  bool ScOvSweep(const bool inw, const int i, const int spe, const int l = -1);
   void ScCsOvTable();
   void ScCsOvBranch();
   void ScCsOvFoot(const bool inw, const int i, const int iu);

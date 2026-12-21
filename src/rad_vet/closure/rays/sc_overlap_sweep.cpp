@@ -189,6 +189,11 @@ struct ScOvSolve {
   bool wk;    // ray_walk: the path through the own shell (ScSegFinish)
   int wkj = 0;   // (ray_jiang_lean_walk: ScSegFinish's chord walk 2 | 3 | 4 in this shell)
   bool wks = false;   // (ray_jiang_lean_walk_sel: only readers whose cell and foot differ)
+  // ray_book_lite (sp): the readers' x1 crossings into the shell ring vgd_bxr (slot bxs),
+  // as the body kernel's
+  bool blx = false;
+  int bxs = 0, nmbt = 1;
+  DvceArray4D<Real> bxr;
 
   KOKKOS_INLINE_FUNCTION
   void operator()(const int c) const {
@@ -249,7 +254,7 @@ struct ScOvSolve {
       return act ? vi.d(b + static_cast<int64_t>(vi.n)*(kk +
                              static_cast<int64_t>(c3s)*jj)) : rd(m, d, kk, jj, g.iu);
     };
-    Real ivg = 0.0;
+    Real ivg = 0.0, mI = 0.0;
     // ray_jiang_lean: the foot at index d (a turned ray: its mirror), bilinear in the
     // upwind shell's cells, each corner's light mixed with its angular neighbours (Jiang's
     // explicit term, ScJlx::At); the jump's corners the same mixed light
@@ -278,6 +283,7 @@ struct ScOvSolve {
         const Real ib = st.Interp([&](const int kk, const int jj) -> Real {
           return fqc(kk, jj, dr);
         });
+        mI = ib;
         const bool trn = (g.typ == 3);
         const int us = trn ? -1 : ray.jx.rec.up(ScJlxRec::S(jcot), d);
         const Real ipb = (us >= 0) ?
@@ -325,15 +331,26 @@ struct ScOvSolve {
       }
       if (!(dm > log(kVetCornerRatio))) {wkr = wk ? 1 : 0;}
     }
+    const bool bx1 = jl && blx && g.typ == 1;
+    Real fcx = -1.0e301;
     const Real iv = jl ? ScSegFinish(st, fI, fI, fC, nullptr, g.iu, k, j, i,
                                      fo, ivg, chu, su, ch0, s0, g.ds, g.dso,
                                      true, spe, g.typ, 1, 0, g.p2, rf, g.zr, 0, g.iu, i,
-                                     nullptr, wkr, d0)
+                                     bx1 ? &fcx : nullptr, wkr, d0)
                        : ScSegFinish(st, fI, fI, fC, nullptr, g.iu, k, j, i,
                                      fo, ivg, chu, su, ch0, s0, g.ds, g.dso,
                                      true, spe, g.typ, 1, 0, g.p2, rf, g.zr, 0, g.iu, i,
                                      nullptr, wk, d0);
-    vi(m,d,k,j,i) = tdk.Step(iv, ch0, g.ds, s0, m, d, k, j, i);
+    const Real ivs = tdk.Step(iv, ch0, g.ds, s0, m, d, k, j, i);
+    vi(m,d,k,j,i) = ivs;
+    if (bx1 && fcx > -1.0e300) {
+      // (the face's light in its own frame, the body kernel's: the face -> reader share
+      // of the foot's angular mix taken off)
+      const Real bxf = ScPos(fcx) - (g.dso/fmax(g.ds, 1.0e-300))*exp(-chu*(g.ds - g.dso))*
+                                    (ivg - mI);
+      const Real rat = (iv > 0.0) ? ivs/iv : 0.0;
+      bxr(bxs*nmbt + m,d,k-wb,j-wb) = ((iv > 0.0) ? bxf*rat : 0.0) - rd(m, d, k, j, g.iu);
+    }
   }
 };
 
@@ -445,7 +462,7 @@ void ScOvLaunch(const S &s, const DevExeSpace &ex, const int c0, const int c1) {
 //! \brief the swept level's readers of plain shell i; true: some may wait in vgd_edl
 //! (general kernel)
 
-bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe) {
+bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe, const int l) {
   ScOvRays &T = vgd_ov->ry;
   constexpr int kPl = ScOvRays::kPl;
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -517,7 +534,13 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe) {
   const bool gedge = (T.gedge[static_cast<size_t>(lv)*ns + iu] != 0 ||
                       T.gedge[static_cast<size_t>(lv)*ns + i] != 0);
   const int wkj = gedge ? ((vgd_jlx_mu >> 5) & 7) : 0;
+  // ray_book_lite (sp): the plain shells' readers book their x1 crossing as the body's
+  const bool blx = vgd_blite && vgd_jlx && vgd_bx_open;
   auto go = [&](auto sv) {
+    sv.blx = blx;
+    sv.bxs = (l >= 0) ? (l & 1) : 0;
+    sv.nmbt = nmb;
+    sv.bxr = vgd_bxr;
     sv.wkj = wkj;
     sv.wks = (vgd_jlx_mu & 512) != 0;
     ScOvLaunch(sv, vgd_cur, c0, c1);
@@ -546,7 +569,7 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe) {
   } else if (vgd_jlx) {go(ScOvSolve<2>{s.edge, s.dop, s.spe, s.n,
       s.nkj, s.nx2, s.wb, s.c2, s.c3, s.i, s.pu, s.pi, s.oi, s.L, s.El, s.En, s.p, s.o,
       s.ray, s.vi, s.tdk, s.ovk, s.rd, s.br, s.fsw, s.wk});
-  } else {ScOvLaunch(s, vgd_cur, c0, c1);}
+  } else {go(s);}
   return edge;
 }
 

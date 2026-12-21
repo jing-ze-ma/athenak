@@ -657,7 +657,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         ScOvFoot(inw, i, inw ? (i + 1) : (i - 1));
       }
       if (ovq && qq > 0) {
-        if (ScOvSweep(inw, i, spe)) {
+        if (ScOvSweep(inw, i, spe, l)) {
           run_split(vgd_shl[pass], vgd_shlv[pass][lv], vgd_shlv[pass][lv + 1], i, l, true,
                     vgd_cur);
         }
