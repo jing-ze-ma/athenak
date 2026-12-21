@@ -265,6 +265,25 @@ void RadiationVet::ScFvcPass() {
     fvc_cold = false;
   }
   for (int p = 0; p < np; ++p) {ScFvcOne();}
+  if (fvc_dbg & 16) {   // (diagnostic: sums of the pass's products on rank 0)
+    auto &indcs = pmy_pack->pmesh->mb_indcs;
+    const int ks = indcs.ks, js = indcs.js, is = indcs.is, wb = vgd_w, n = vgd_n;
+    auto vi_ = vgd_i;
+    auto cl_ = cln_s;
+    Real sv = 0.0, sf = 0.0, mx = 0.0;
+    Kokkos::parallel_reduce("vet_fvc_dbg", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+        pmy_pack->nmb_thispack*indcs.nx3*indcs.nx2*indcs.nx1),
+    KOKKOS_LAMBDA(const int q, Real &a, Real &b) {
+      const int i = q % indcs.nx1, j = (q/indcs.nx1) % indcs.nx2;
+      const int k = (q/(indcs.nx1*indcs.nx2)) % indcs.nx3;
+      const int m = q/(indcs.nx1*indcs.nx2*indcs.nx3);
+      for (int d = 0; d < n; ++d) {a += vi_(m,d,k + wb,j + wb,i + is);}
+      b += cl_(m,CLN_FX,k + ks,j + js,i + is);
+    }, sv, sf);
+    std::printf("FVCDBG passes %d sum vgd_i %.6e sum FX %.6e (cells %d, n %d)\n", np, sv,
+                sf, pmy_pack->nmb_thispack*indcs.nx3*indcs.nx2*indcs.nx1, n);
+    (void) mx;
+  }
 }
 
 //----------------------------------------------------------------------------------------
