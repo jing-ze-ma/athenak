@@ -380,6 +380,7 @@ void RadiationVet::ScFvcOne() {
   const ScLG lg_ = vgd_lg;
   ScTdK tdk_ = ScTd();
   if (fvc_dbg & 32) {tdk_.q = 0.0;}   // (diagnostic: no memory)
+  const bool xns0 = (fvc_dbg & 64) != 0;   // (diagnostic: memory X^n = S)
   // inner x1 face: emission (VetBcEmit) or the diffusion intensity; outer: the bath
   const bool emi = VetBcEmit();
   const Real iemit = VetBathLo();
@@ -582,7 +583,7 @@ void RadiationVet::ScFvcOne() {
             if (q != 0.0) {
               const int ms = tdk_.s(m);
               const Real g = (ms >= 0) ? tdk_.a(ms, i - tdk_.b, jb - wb, kb - wb, d) : -1.0;
-              if (g >= 0.0) {xn = g;}
+              if (g >= 0.0 && !xns0) {xn = g;}
             }
             // the entry faces: value and minmod in-plane slopes (per cell, mirrored)
             Real i0[3] = {0.0, 0.0, 0.0}, slp[3][3] = {{0.0, 0.0, 0.0}, {0.0, 0.0, 0.0},
