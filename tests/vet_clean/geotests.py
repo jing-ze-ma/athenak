@@ -349,7 +349,8 @@ def clump(c, g, n=16, steps=32, taus=(0.5, 1.0, 2.0, 20.0), faces=('off', 'on'),
           over=None):
     """a glowing sphere (radius 0.11, T = 1) in near-vacuum, tau optical depths per
     (lateral) cell.  Steady E in the thin cells within 0.25 of its centre over the exact
-    light of the staircase: the volume sum (E, one value per tau), also in front of the
+    light of the staircase (its cell means, trace_mean): the volume sum (E, one value
+    per tau), also in front of the
     sphere along x1, beside it and on the diagonals; inside: the sphere's own cells,
     against the exact light's mean over each; L1: the mean |difference|.  Without and
     with face_in (_off, _on)."""
@@ -363,7 +364,10 @@ def clump(c, g, n=16, steps=32, taus=(0.5, 1.0, 2.0, 20.0), faces=('off', 'on'),
             q, w = sample(gr, chi, CENTRE, 0.0, 0.25, 600)
             qi = np.nonzero(chi.ravel() > 1e-3)[0]
             x = gr.x.reshape(-1, 3)
-            ref, y = trace(gr, chi, s, x[q], PATH), e.ravel()[q]
+            # (the exact light's CELL MEANS, as graze's and inside's: the code's E is a
+            # cell mean; the centre values were 1.3-2.3 % below them over these cells
+            # (the light falls off convexly from the body), charged to the code)
+            ref, y = trace_mean(gr, chi, s, q, PATH), e.ravel()[q]
             # (a cell mean as the code's E: at the surface it is ~5 % below the centre's;
             # an opaque cell's surface layer needs the finer steps)
             ri = trace(gr, chi, s, gr.within(qi, 32).reshape(-1, 3), PATH, 200,
