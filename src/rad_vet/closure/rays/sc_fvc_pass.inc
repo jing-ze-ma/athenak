@@ -303,11 +303,9 @@
   // cell takes its column's and only its k part, G::CellK, not the whole CellInit)
   constexpr int64_t kPcC = (sizeof(typename G::Cell) + sizeof(Real) - 1)/sizeof(Real);
   const int64_t pcw = pcc*(pcs + kPcC);
-#ifndef FVC_MINB
-  constexpr int kFvcMinB = 2;   // (255 registers: 2 teams of 128 threads per SM)
-#else
-  constexpr int kFvcMinB = FVC_MINB;   // (timing builds only)
-#endif
+  // (255 registers: 2 teams of 128 threads per SM; caps of 168 / 128 registers (3 / 4
+  // teams) spilled to a 2.1-2.3 KB stack and were not faster, line-3y-b timing 12-21)
+  constexpr int kFvcMinB = 2;
   constexpr int kFvcTeam = 128;
   using FvcPol = Kokkos::TeamPolicy<Kokkos::LaunchBounds<kFvcTeam, kFvcMinB>>;
 #if defined(KOKKOS_ENABLE_CUDA) || defined(KOKKOS_ENABLE_HIP)
