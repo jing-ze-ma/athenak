@@ -984,6 +984,7 @@ class RadiationVet {
   bool cln_fbal = false;        // face_balance (FaceBracket): out-going half ranges to the rays' cell balance
   int cln_fbnp = 1;             // face_balance_pass: its Jacobi passes
   bool cln_fbop = false;        // face_balance_op (PassRows): the assembled rows' residual at E = J
+  bool cln_fbost = false;       // face_balance_op_stream: s on the out-going stream part (fc g+-), rows rebuilt
   bool cln_fbod = false;        // face_balance_op_dbg: per pass count of s != 1, min/max s (stdout)
   Real cln_fbsm = 4.0;          // face_balance_smax: s in [1/smax, smax]
   Real cln_fbtk = 1.0;          // face_balance_tau: the thick blend e^-(tau/this) (0: none, s everywhere)

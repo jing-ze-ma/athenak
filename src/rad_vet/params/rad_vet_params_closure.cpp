@@ -245,6 +245,11 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     if (pin->DoesParameterExist("rad_vet","face_balance_op")) {
       cln_fbop = pin->GetBoolean("rad_vet","face_balance_op");
     }
+    // face_balance_op_stream (read only when named, false): Out from the out-going stream
+    // part w c g only, s on the half ranges fc g+- (rows rebuilt); needs face_balance_op
+    if (pin->DoesParameterExist("rad_vet","face_balance_op_stream")) {
+      cln_fbost = pin->GetBoolean("rad_vet","face_balance_op_stream");
+    }
     if (pin->DoesParameterExist("rad_vet","face_balance_op_dbg")) {   // (wiring check)
       cln_fbod = pin->GetBoolean("rad_vet","face_balance_op_dbg");
     }

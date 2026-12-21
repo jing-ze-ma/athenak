@@ -459,6 +459,9 @@ void RadiationVet::FaceBalance() {
 //! mg rows (CLW_AM, A0, AP, TM) take the same factors, then CoarseSetup.
 //! face_balance_pass: passes, each from the rows the last left (s multiplies).
 //! Not scaled: the face fluxes F of the write-back (fc g+-) and LayerOperatorMatch's.
+//! face_balance_op_stream: Out = the out-going stream part only (h DivW w c g J_c over
+//! interior faces); s scales the half ranges fc g+- themselves (write-back included) and
+//! the rows are rebuilt (PreconditionerSetup); physical boundary faces keep theirs.
 
 void RadiationVet::FaceBalanceOp() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -477,6 +480,7 @@ void RadiationVet::FaceBalanceOp() {
   const bool s7 = cln_st7;
   const int nst = s7 ? 7 : CLN_ST;
   const bool md = pmy_pack->pmesh->multi_d, td = pmy_pack->pmesh->three_d;
+  const bool fst = cln_fbost;
   for (int ps = 0; ps < cln_fbnp; ++ps) {
     Kokkos::deep_copy(DevExeSpace(), fb, 1.0);
     SolveFor("cln_fbop_j", nmb1, ks, ke, js, je, is, ie,
@@ -491,7 +495,20 @@ void RadiationVet::FaceBalanceOp() {
       const Real qr = x.feedback ? x.w(m,CLW_RY,k,j,i) : 1.0;
       const Real base = 1.0 + x.h*x.c*op(m,VET_OP_E,k,j,i)*qr +
                         x.w(m,CLW_PD,k,j,i) - BookSource(x, m, k, j, i);
-      const Real out = (st(m,0,k-ks,j-js,i-is) - base)*jc;
+      Real out = (st(m,0,k-ks,j-js,i-is) - base)*jc;
+      if (fst) {   // (face_balance_op_stream: the out-going stream part w c g only)
+        out = 0.0;
+        for (int n = 0; n < x.nf; ++n) {
+          const int dk = (n == 2), dj = (n == 1), di = (n == 0);
+          for (int sd = 0; sd < 2; ++sd) {
+            const int kf = k + sd*dk, jf = j + sd*dj, iff = i + sd*di;
+            if (IsBoundaryFace(x, n, m, kf, jf, iff)) {continue;}
+            const Real dw = x.geo ? DivW(x, n, m, k, j, i, sd) : InvDx(x, n, m);
+            const Real g = sd ? x.fc[n](m,CLF_HP,kf,jf,iff) : -x.fc[n](m,CLF_HM,kf,jf,iff);
+            out += x.h*dw*FaceW(x, n, m, kf, jf, iff)*x.c*fmax(g, 0.0)*jc;
+          }
+        }
+      }
       if (!(out > 0.0)) return;
       const Real r = x.w(m,CLW_S,k,j,i) - jc - (x.w(m,CLW_B,k,j,i) - x.w(m,CLW_EO,k,j,i));
       const Real sv = fmin(fmax(1.0 - r/out, 1.0/smx), smx);
@@ -517,6 +534,20 @@ void RadiationVet::FaceBalanceOp() {
                   global_variable::my_rank, ps, nch, smn, smx2);
     }
     GhostFill(cln_fbs, 0, 1);
+    if (fst) {   // (stream: the out-going half ranges themselves, then the rows anew)
+      for (int dir = 0; dir < x.nf; ++dir) {
+        const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
+        SolveFor("cln_fbop_g", nmb1, ks, ke+dk, js, je+dj, is, ie+di,
+        KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+          if (IsBoundaryFace(x, dir, m, k, j, i)) return;
+          x.fc[dir](m,CLF_HP,k,j,i) *= fb(m,0,k-dk,j-dj,i-di);
+          x.fc[dir](m,CLF_HM,k,j,i) *= fb(m,0,k,j,i);
+        });
+      }
+      cln_fwq = false;
+      PreconditionerSetup();   // (face weights, rows, preconditioner, CoarseSetup)
+      continue;
+    }
     SolveFor("cln_fbop_a", nmb1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const Real qr = x.feedback ? x.w(m,CLW_RY,k,j,i) : 1.0;
@@ -543,7 +574,7 @@ void RadiationVet::FaceBalanceOp() {
       }
     });
   }
-  CoarseSetup();
+  if (!fst) CoarseSetup();
 }
 
 //----------------------------------------------------------------------------------------
