@@ -63,7 +63,6 @@ namespace {
 [[noreturn]] void ScFatal(const std::string &msg) {
   ScFatalAt(__FILE__, "<rad_vet>/ray_fvc: ", msg);
 }
-constexpr int FVC_NP = 9;    // pairs per (cell, direction) slot count (FvcBoxPairs)
 
 // the tile edge along one axis: the largest power of two <= 16 dividing the layout tile
 // (<mesh>/layout_tile, layout_tile_x1: it divides every layout's MeshBlock, so every
@@ -135,14 +134,15 @@ struct FvcGeoCart {
   template <class Em>
   KOKKOS_INLINE_FUNCTION
   void PairsEach(const Cell &cc, const Real *nva, Em &&emit) const {
-    FvcPair p[FVC_NP];
-    const int np = FvcBoxPairsFast(cc.dw, nva, p);
-    for (int q = 0; q < np; ++q) {
+    // (streamed from FvcBoxPairsEach: FvcBoxPairsFast's pairs without its array)
+    int q = 0;
+    FvcBoxPairsEach(cc.dw, nva, [&](const int g, const int f, const Real a, const Real l,
+                                    const Real *xb, const Real *) {
       Real xi[3], xe[3];
-      for (int r = 0; r < 3; ++r) {xi[r] = p[q].xi[r]/cc.dw[r];}   // (in cells)
-      for (int r = 0; r < 3; ++r) {xe[r] = xi[r]*cc.dw[r] + p[q].l*nva[r];}
-      emit(q, p[q].g, p[q].f, p[q].a, p[q].l, xi, xe);
-    }
+      for (int r = 0; r < 3; ++r) {xi[r] = xb[r]/cc.dw[r];}   // (in cells)
+      for (int r = 0; r < 3; ++r) {xe[r] = xi[r]*cc.dw[r] + l*nva[r];}
+      emit(q++, g, f, a, l, xi, xe);
+    });
   }
   KOKKOS_INLINE_FUNCTION bool Remap(const int) const {return false;}
   template <class R, class X>
