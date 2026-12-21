@@ -1505,7 +1505,7 @@ void RadiationVet::BookX1Shell(const int i, const int l, const int lv, const boo
     if (lcs) {ScLocCsCell(cr_, lp_, m, k + okb, j + ojb, ec);}
     // (the column's loads first, kU at a time, then the sums in d order: the same sum,
     // bitwise; the loads no longer wait on the previous direction's zeroing store)
-    constexpr int kU = 8;
+    constexpr int kU = 16;
     for (int d0 = 0; d0 < n; d0 += kU) {
       Real dlu[kU];
       for (int u = 0; u < kU; ++u) {

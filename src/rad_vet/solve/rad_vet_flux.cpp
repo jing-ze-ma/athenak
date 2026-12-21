@@ -233,6 +233,11 @@ struct HrRow {
   Real q, h;
   bool stg, slopes, rng;
   DvceArray5D<Real> u0_, inc, kk, pf, pq, rg;   // (pf, pq: the faces' momentum fluxes)
+  // (x.bkff, CUDA: warps of 31 cells, lane 31 makes only the next cell's face i for
+  // lane 30, so no lane makes a second FaceFlux; every cell still once: t of thread tt
+  // is (tt/32) 31 + tt%32 for tt%32 < 31; nt the cells)
+  int nt = 0;
+  bool h31 = false;
 
   // a reflecting face along c (FaceSource's F = 0): the cell F target as CellVector's
   // mean of its faces, the wall side 0 and the other face's energy flux; not c E g of a
@@ -259,7 +264,10 @@ struct HrRow {
   }
 
   KOKKOS_INLINE_FUNCTION
-  void operator()(const int t, Real &ps, Real &pa) const {
+  void operator()(const int tt, Real &ps, Real &pa) const {
+    const bool hl = h31 && (tt & 31) == 31;   // (a helper lane: face i of cell t only)
+    const int t = h31 ? ((tt >> 5)*31 + (tt & 31)) : tt;
+    if (t >= nt) return;
     const bool lay = x.lay, sf = x.fsf;   // (as HrCellFlux's)
     const int i = is + t % n1, j = js + (t/n1) % n2, k = ks + (t/(n1*n2)) % n3;
     const int m = t/(n1*n2*n3);
@@ -277,6 +285,38 @@ struct HrRow {
     const Real ct = x.op(m,VET_OP_T,k,j,i)/x.c, dd = q + ct;
     Real sx;
     const Real w = CellThinW(x, m, k, j, i, sx);
+    // (ray_book_lite / ray_book_face_f, x.bkff: the target's x1 faces' energy fluxes
+    // fl (face i), fh (face i + 1), read below only where w != 0 off a wall.  CUDA: the
+    // next lane's cell (t + 1, the same row) made face i + 1 as its own face i: taken
+    // from it (one NOINLINE FaceFlux, the same call: bitwise), else made here)
+    Real fl = 0.0, fh = 0.0;
+    const bool nfx = x.bkff && w != 0.0;
+#if defined(__CUDA_ARCH__)
+    if (x.bkff) {
+      // (face i made where this cell or the last lane's, cell t - 1 of the same row,
+      // reads it; face i + 1 taken from the next lane where it made it)
+      const unsigned am = __activemask();
+      unsigned ln;
+      asm("mov.u32 %0, %%laneid;" : "=r"(ln));
+      const int tm = __shfl_up_sync(am, t, 1);
+      const int nm = __shfl_up_sync(am, static_cast<int>(nfx), 1);
+      const bool lw = ln > 0 && ((am >> (ln - 1)) & 1u) && tm == t - 1 && i > is && nm != 0;
+      const bool mk = nfx || lw;
+      if (mk) fl = FaceFlux(x, e, 0, m, k, j, i, true);
+      const Real vn = __shfl_down_sync(am, fl, 1);
+      const int tn = __shfl_down_sync(am, t, 1);
+      const int nn = __shfl_down_sync(am, static_cast<int>(mk), 1);
+      const bool sh = ln < 31 && ((am >> (ln + 1)) & 1u) && tn == t + 1 && nn != 0 &&
+                      i < is + n1 - 1;
+      if (hl) return;
+      if (nfx) fh = sh ? vn : FaceFlux(x, e, 0, m, k, j, i + 1, true);
+    }
+#else
+    if (nfx) {
+      fl = FaceFlux(x, e, 0, m, k, j, i, true);
+      fh = FaceFlux(x, e, 0, m, k, j, i + 1, true);
+    }
+#endif
     // the L_z R V dF h dd that the thin share takes off a cell's F_phi, per ring (rg:
     // N = R V dd dF, D = R V dd w R, w R): measured (HRFLUX), not returned
     auto lz_back = [&](const Real w, const Real rc, const Real v, const Real df) {
@@ -290,28 +330,6 @@ struct HrRow {
     for (int c = 0; c < 3; ++c) {
       ae[c] = x.feedback ? ct*x.w(m,CLW_A1+c,k,j,i)*x.w(m,e,k,j,i) +
                            HrBeta(x, e, c, m, k, j, i) : 0.0;
-    }
-    // (ray_book_lite / ray_book_face_f, x.bkff: the target's x1 faces' energy fluxes
-    // fl (face i), fh (face i + 1), read below only where w != 0 off a wall.  CUDA: the
-    // next lane's cell (t + 1, the same row) made face i + 1 as its own face i: taken
-    // from it (one NOINLINE FaceFlux, the same call: bitwise), else made here)
-    Real fl = 0.0, fh = 0.0;
-    const bool nfx = x.bkff && w != 0.0;
-    if (nfx) fl = FaceFlux(x, e, 0, m, k, j, i, true);
-    if (x.bkff) {
-#if defined(__CUDA_ARCH__)
-      const unsigned am = __activemask();
-      unsigned ln;
-      asm("mov.u32 %0, %%laneid;" : "=r"(ln));
-      const Real vn = __shfl_down_sync(am, fl, 1);
-      const int tn = __shfl_down_sync(am, t, 1);
-      const int nn = __shfl_down_sync(am, static_cast<int>(nfx), 1);
-      const bool sh = ln < 31 && ((am >> (ln + 1)) & 1u) && tn == t + 1 && nn != 0 &&
-                      i < is + n1 - 1;
-      if (nfx) fh = sh ? vn : FaceFlux(x, e, 0, m, k, j, i + 1, true);
-#else
-      if (nfx) fh = FaceFlux(x, e, 0, m, k, j, i + 1, true);
-#endif
     }
     Real pi[3][2][3];   // (cs: each face's momentum flux once; else from pf, pq below)
     Real dvc[3];
@@ -588,12 +606,17 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
                                     Kokkos::LaunchBounds<256, ATHENA_LB_HRCF>>;
   auto rows = [&](const auto &xa) {
     using SA = std::decay_t<decltype(xa)>;
-    const HrRow<SA> row{xa, e, is, js, ks, n1, n2, n3, q, h, stg, slopes, rng, u0_, inc,
-                        kk, pf, pq, rg};
+    HrRow<SA> row{xa, e, is, js, ks, n1, n2, n3, q, h, stg, slopes, rng, u0_, inc,
+                  kk, pf, pq, rg};
+    row.nt = nt;
+#if defined(KOKKOS_ENABLE_CUDA)
+    row.h31 = x.bkff;
+#endif
+    const int ntt = row.h31 ? ((nt + 30)/31)*32 : nt;
     if (diag) {
-      Kokkos::parallel_reduce("cln_hrcf", HrPol(DevExeSpace(), 0, nt), row, dp[0], dp[1]);
+      Kokkos::parallel_reduce("cln_hrcf", HrPol(DevExeSpace(), 0, ntt), row, dp[0], dp[1]);
     } else {
-      Kokkos::parallel_for("cln_hrcf", HrPol(DevExeSpace(), 0, nt), row);
+      Kokkos::parallel_for("cln_hrcf", HrPol(DevExeSpace(), 0, ntt), row);
     }
   };
   if (UseSphArgs(x)) {

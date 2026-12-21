@@ -351,7 +351,11 @@ struct ScOvSolve {
       const Real bxf = ScPos(fcx) - (g.dso/fmax(g.ds, 1.0e-300))*exp(-chu*(g.ds - g.dso))*
                                     (ivg - mI);
       const Real rat = (iv > 0.0) ? ivs/iv : 0.0;
-      bxr(bxs*nmbt + m,d,k-wb,j-wb) = ((iv > 0.0) ? bxf*rat : 0.0) - rd(m, d, k, j, g.iu);
+      // (the upwind centre's light at the reader's own (k, j), an interior band cell: its
+      // slab entry straight, rd's read there (no wall, no axis turn), bj as fqc's)
+      const Real icu = vi.d(bj + d + static_cast<int64_t>(vi.n)*(k +
+                                                              static_cast<int64_t>(c3j)*j));
+      bxr(bxs*nmbt + m,d,k-wb,j-wb) = ((iv > 0.0) ? bxf*rat : 0.0) - icu;
     }
   }
 };
