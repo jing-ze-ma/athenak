@@ -152,11 +152,17 @@ void RadiationVet::HrTdInit() {
       vi(m,d,k+w,j+w,i+b0) = (tm(m) >= 0) ? Real(ts(tm(m),i,j,k,d)) : -1.0;
     });
     const bool hw = vgd_hinw;
-    // cubed sphere and a lent band (vet_gd_band_ring): the sweep reads no lagged band
+    // cubed sphere and a lent band (vet_gd_band_ring): the sweep reads no lagged band.
+    // Each pass's exchange at that pass's depth, as the sweep made it (vgd_wsi inward,
+    // vgd_wso outward; ScLocSweep, ScSphSweepShell): shell i's slab holds wi(i) =
+    // max(wsh, wsi, wso) <= vgd_w lateral cells, so an exchange at vgd_w wrote past the
+    // slab of a shallow shell (the inner shells; a restart whose I^n starts there, e.g.
+    // after the ray cut fell to shell 0, FATALed on 2 ranks: out-of-slab writes), and
+    // the outward pass's deeper exchange overwrote the inward-only band the build left
     for (int i = b0; i <= id.ie && !vgd_csg && vgd_i.offc.extent(0) == 0; ++i) {
       for (int p = 0; p < 2; ++p) {
         vgd_hinw = (p == 0);
-        ScHalo(vgd_i, n, i, i, w, true);
+        ScHalo(vgd_i, n, i, i, (p == 0) ? vgd_wsi[i] : vgd_wso[i], true);
       }
     }
     vgd_hinw = hw;
