@@ -50,6 +50,10 @@ using deep_copy_across::DeepCopyAcross;
 //#include "outputs.hpp"
 
 namespace {
+// rad_vet ray_fvc tile exit planes on host between LoadOutputData and WriteOutputFile
+// (file-local, not a BaseTypeOutput member: outputs.hpp reaches every TU via mesh.hpp)
+HostArray5D<Real> outarray_fvc;
+
 // the cells of a channel's box (0: hi < lo)
 IOWrapperSizeT BoxCells(const radvet::RstBox &b) {
   if (b.hi[0] < b.lo[0]) return 0;
@@ -1758,9 +1762,9 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
   outarray_hyd = outarray_mhd = outarray_rad = outarray_vet = outarray_force =
       outarray_z4c = outarray_adm = outarray_ck = outarray_vetp = outarray_vett =
       outarray_vets =
-      outarray_ams = outarray_pgs = outarray_fax = outarray_x1e = outarray_fvc =
-      outarray_wpv =
+      outarray_ams = outarray_pgs = outarray_fax = outarray_x1e = outarray_wpv =
       HostArray5D<Real>();
+  outarray_fvc = HostArray5D<Real>();
   outarray_vett_d = DvceArray5D<Real>();
   vett_pin_ = decltype(vett_pin_)();
   vett_pin2_ = decltype(vett_pin_)();
