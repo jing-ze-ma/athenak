@@ -162,6 +162,12 @@ class RadiationVet {
   Real vet_ncall{};           // formal solutions (the steady start's report)
   DvceArray2D<Real> vet_ang;   // (nray, 4): mu1, mu2, mu3, weight (sum of weights = 1)
   DvceArray5D<Real> vet_cell;  // (nmb, VETRAY_NC, k, j, i), VETRAY_*
+  // vet_cell is read only by the outputs vet_vsc / vet_thsw (and the signal speed before
+  // the first closure, whose zeros it held): made only where an output reads it
+  // (vet_cello); vet_cellz: the slab left it unmade, the tensor's zeros then implied
+  bool vet_cello = false, vet_cellz = false;
+  bool VetCellOn() const {return vet_cell.extent(0) > 0 || vet_cellz;}
+  void VetCellMake();   // (the slab's shape, zeros: a restart's mode-4 tensor)
 
   // fold dtnew into Mesh::NewTimeStep (no sub-cycling, or no other module sets dt)
   bool sets_mesh_dt{};
@@ -611,7 +617,10 @@ class RadiationVet {
   void ScHeadCut();
   void RayFaceSums();
   const SolveArgs *cln_gdx = nullptr;   // SolveArgs in device memory (slot 3)
-  void ClosureFill();
+  // built: right after a ray build (TraceRays), where the solver's work vectors cln_w.o
+  // are dead (the mem_arena lays them over the intensities a build rewrites): the fill's
+  // scratch then lies in cln_w.o when that is its own allocation, else a per-call View
+  void ClosureFill(const bool built = false);
   void FaceCoefficients(const bool fop = false);
   void FluxCeiling();
   void AdvectiveCoefficients();
@@ -1265,6 +1274,32 @@ class RadiationVet {
   DvceArray1D<int> fvc_lo;            // level starts
   DvceArray1D<int> fvc_tcl;           // (m*ntile + T): the tile's colour, 0 .. fvc_ncol - 1
   int fvc_ncol = 2;
+  // remote MeshBlock neighbours (rays/sc_fvc_halo.cpp): host tables of every block (the
+  // neighbour gid / its face toward me per (m, f), each gid's first global tile and its
+  // tiles' colours), one record r per (m, f) with a remote neighbour: fvc_nb(m,f) =
+  // nmb + r; a record holds the neighbour's face cells (its layout): S, X^n (-1: none),
+  // the memo fallback S/Gamma^4, the rays' cells, the exit planes, cs seam books (5)
+  std::vector<int> fvc_nbg, fvc_nbf, fvc_gtg, fvc_tclg;
+  bool fvc_hon = false;
+  int fvc_nhr = 0;
+  // (r, 0..6): m, f, the neighbour's face fs, its face cells Nr, received base, my face
+  // cells Ns, send base
+  DvceArray2D<int> fvc_hr;
+  std::vector<int> fvc_hrh;           // its host copy (r*7 + c)
+  DvceArray1D<Real> fvc_hsb, fvc_hrb; // per record N (6 + 4 n): send (mine) / received
+  std::vector<int> fvc_hrk, fvc_hps, fvc_hpr;   // ranks; send / receive order (tags)
+  Kokkos::View<int64_t*, DevMemSpace> fvc_hks[2], fvc_hkr[2];   // per-launch keys
+  std::vector<int64_t> fvc_hos[2], fvc_hor[2];   // (launch*nhr + r) offsets
+  DvceArray1D<Real> fvc_hlb, fvc_hlr; // per-launch send / receive values
+  int fvc_hnl[2] = {0, 0}, fvc_hnfm = 1;
+  void FvcHaloSetup();
+  void FvcHaloLists();
+  void FvcHaloStart();
+  void FvcHaloLaunch(const int mode, const int lam);
+  void FvcHaloSeam();
+  void FvcHaloMsg(const DvceArray1D<Real> &sb, const DvceArray1D<Real> &rb,
+                  const std::vector<int64_t> &so, const std::vector<int64_t> &ro);
+  int FvcHaloCell(const int f, const int ii, const int jj, const int kk) const;
   // (m, k, j, i) interior cells, 0-based (k - ks, j - js, i - is), weights sum_d w_d = 1,
   // the latest pass: fvc_dsb = sum_d w_d chi_d (sbar_d - S_c,d) (the pieces' mean source less
   // the cell's own lab S, times the lab chi_d, for the E rows' explicit correction), fvc_xn = sum_d w_d X^n_d (the

@@ -252,6 +252,8 @@ void RadiationVet::ScFvcSetup() {
     const BoundaryFace bf[6] = {BoundaryFace::inner_x1, BoundaryFace::outer_x1,
                                 BoundaryFace::inner_x2, BoundaryFace::outer_x2,
                                 BoundaryFace::inner_x3, BoundaryFace::outer_x3};
+    fvc_nbg.assign(nmb*6, -1);
+    fvc_nbf.assign(nmb*6, -1);
     for (int m = 0; m < nmb && fvc_geo != 2; ++m) {   // (cs: ScFvcCsSetup)
       LogicalLocation &l = pm->lloc_eachmb[g0 + m];
       const int lx[3] = {static_cast<int>(l.lx1), static_cast<int>(l.lx2),
@@ -278,10 +280,10 @@ void RadiationVet::ScFvcSetup() {
         }
         const int g = gof[(q[2]*nbx[1] + q[1])*nbx[0] + q[0]];
         if (g < 0) {ScFatal("rad_vet/ray_fvc: incomplete MeshBlock grid");}
-        if (pm->rank_eachmb[g] != me) {
-          ScFatal("rad_vet/ray_fvc: a remote MeshBlock neighbour is not in stage 1");
-        }
-        nb_h(m,f) = g - g0;
+        // (a remote neighbour: a halo record, FvcHaloSetup)
+        fvc_nbg[m*6 + f] = g;
+        fvc_nbf[m*6 + f] = f ^ 1;
+        nb_h(m,f) = (pm->rank_eachmb[g] != me) ? -2 : g - g0;
       }
     }
     Kokkos::deep_copy(fvc_nb, nb_h);
@@ -290,6 +292,22 @@ void RadiationVet::ScFvcSetup() {
     RV_REALLOC(fvc_gt, nmb, 3);
     auto gt_h = Kokkos::create_mirror_view(fvc_gt);
     for (int a = 0; a < 3; ++a) {fvc_ng[a] = nbx[a]*fvc_nt[a];}
+    // (every block's, for the halo's lists of a remote neighbour: FvcHaloLists; cs
+    // overwrites the colours in ScFvcCsSetup)
+    fvc_gtg.assign(pm->nmb_total*3, 0);
+    fvc_tclg.assign(static_cast<size_t>(pm->nmb_total)*fvc_ntile, 0);
+    for (int g = 0; g < pm->nmb_total; ++g) {
+      LogicalLocation &l = pm->lloc_eachmb[g];
+      const int lx[3] = {static_cast<int>(l.lx1), static_cast<int>(l.lx2),
+                         static_cast<int>(l.lx3)};
+      const int c6 = (lx[0]*fvc_nt[0] + lx[1]*fvc_nt[1] + lx[2]*fvc_nt[2]) & 1;
+      for (int a = 0; a < 3; ++a) {fvc_gtg[g*3 + a] = lx[a]*fvc_nt[a];}
+      for (int T = 0; T < fvc_ntile; ++T) {
+        const int Tc[3] = {T % fvc_nt[0], (T/fvc_nt[0]) % fvc_nt[1],
+                           T/(fvc_nt[0]*fvc_nt[1])};
+        fvc_tclg[static_cast<size_t>(g)*fvc_ntile + T] = (c6 + Tc[0] + Tc[1] + Tc[2]) & 1;
+      }
+    }
     for (int m = 0; m < nmb; ++m) {
       LogicalLocation &l = pm->lloc_eachmb[g0 + m];
       gt_h(m,0) = static_cast<int>(l.lx1)*fvc_nt[0];
@@ -328,6 +346,7 @@ void RadiationVet::ScFvcSetup() {
   RV_REALLOC(fvc_od, n);
   RV_REALLOC(fvc_odi, n);
   RV_REALLOC(fvc_oo, 9);
+  FvcHaloSetup();   // (remote neighbours: records, buffers; sc_fvc_halo.cpp)
   fvc_on = true;
   fvc_par = 0;
   fvc_cold = true;
@@ -407,6 +426,7 @@ void RadiationVet::ScFvcPass() {
   if (fvc_alpha != vgd_alpha) {
     ScFvcTables();
     fvc_alpha = vgd_alpha;
+    if (fvc_hon) {FvcHaloLists();}   // (the octants' directions: the per-launch lists)
   }
   int np = fvc_np;
   const int cyc = pmy_pack->pmesh->ncycle;

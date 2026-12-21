@@ -343,6 +343,7 @@ void RadiationVet::ClosureFromSc() {
     bnc = (indcs.nx3 + 2*vgd_w)*bc2;
   }
   auto vc_ = vet_cell;
+  const bool vcw = (vc_.extent_int(0) > 0);   // (unmade: no output reads it)
   SolveArgs x = MakeArgs();
   ScSlabArgs(x);
   // args in device memory, as RayFaceSums
@@ -517,7 +518,7 @@ void RadiationVet::ClosureFromSc() {
     for (int c = CLN_FH; c < CLN_KP && wfs && kb == CLN_KP; ++c) {
       if (c < cs.extent_int(1)) {q[c] = cs(m,c,k,j,i);}
     }
-    for (int c = 0; c < 10 && (slb || jo); ++c) {
+    for (int c = 0; c < 10 && (slb || jo) && vcw; ++c) {
       vc_(m,VETRAY_J+c,k,j,i) = (c == 0) ? q[CLN_J] : ((c < 7) ? q[CLN_D11+c-1]
                                                               : hp[c-7] + hm[c-7]);
     }

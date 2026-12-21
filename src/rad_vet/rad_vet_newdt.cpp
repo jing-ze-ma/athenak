@@ -40,7 +40,7 @@ int RadiationVet::RssRstMode() const {return RssMode() + 16;}
 int RadiationVet::RssMode() const {
   // the Eddington tensor of cln_s, once InitArrays ran
   if (cln_s.extent(0) > 0 && cln_init) return 5;
-  return (vet_sc && vet_full && vet_cell.extent(0) > 0) ? 4 : 0;
+  return (vet_sc && vet_full && VetCellOn()) ? 4 : 0;
 }
 
 int RadiationVet::RssRstNch(int mode) const {
@@ -79,6 +79,11 @@ void RadiationVet::RssRstPack(DvceArray5D<Real> &dst, int nmb, int mode, int m0)
     DvceArray5D<Real> *a = nullptr;
     int c = 0;
     RssSlot(mode, n, a, c);
+    if (a->extent(0) == 0) {   // (vet_cell unmade, vet_cellz: the zeros it held)
+      Kokkos::deep_copy(Kokkos::subview(dst, Kokkos::ALL, n, Kokkos::ALL, Kokkos::ALL,
+                                        Kokkos::ALL), 0.0);
+      continue;
+    }
     Kokkos::deep_copy(Kokkos::subview(dst, Kokkos::ALL, n, Kokkos::ALL, Kokkos::ALL,
                                       Kokkos::ALL),
                       Kokkos::subview(*a, std::make_pair(m0, m0 + nmb), c, Kokkos::ALL,
@@ -97,7 +102,8 @@ void RadiationVet::RssPrime(bool restart) {
     // extended record; the tensor slots only into the same closure
     const int mode = rss_stage_mode, b = mode - 16, nb = RssRstNch(b);
     const bool tens = (b == 5 && RssMode() == 5) ||
-                      (b == 4 && vet_sc && vet_cell.extent(0) > 0 && vet_full);
+                      (b == 4 && vet_sc && VetCellOn() && vet_full);
+    if (tens && b == 4) VetCellMake();   // (the tensor goes there)
     const int nmb = static_cast<int>(rss_stage.extent(0));
     const int nall = static_cast<int>(rss_stage.extent(1));
     const int nop = opac.extent_int(1) - 1;
@@ -121,9 +127,10 @@ void RadiationVet::RssPrime(bool restart) {
     const int mode = rss_stage_mode;
     // the tensor is put back only into the same kind of closure; opac always
     int want = 1;
-    if ((mode == 4 && vet_sc && vet_cell.extent(0) > 0 && vet_full) ||
+    if ((mode == 4 && vet_sc && VetCellOn() && vet_full) ||
         (mode == 5 && RssMode() == 5)) {
       want = RssRstNch(mode);
+      if (mode == 4) VetCellMake();   // (the tensor goes there)
     } else if (mode >= 2 && global_variable::my_rank == 0) {
       std::cout << "### WARNING: <rad_vet> the restart file's signal-speed closure "
                    "tensor "

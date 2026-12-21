@@ -114,6 +114,62 @@
     }
   });
 
+  // a remote neighbour's face cells (sc_fvc_halo.cpp): block index mm >= nmb is record
+  // mm - nmb, its cells in the neighbour's layout (face hr_(r,2)): ONE validity decision
+  // per read, mm < nmb the owner's interior, else the record
+  auto hr_ = fvc_hr;
+  auto hrb_ = fvc_hrb;
+  // (record r's cell c of the neighbour's interior cell (ii, jj, kk), 0-based)
+  auto hcl = [=] KOKKOS_FUNCTION (const int r, const int ii, const int jj, const int kk)
+      -> int64_t {
+    const int as = hr_(r,2)/2;
+    return (as == 0) ? jj + nx2*kk : ((as == 1) ? ii + nx1*kk : ii + nx1*jj);
+  };
+  // (its parts: 0 S, 1 X^n, 2 the memo fallback, 3 the rays, 4 the planes)
+  auto hat = [=] KOKKOS_FUNCTION (const int r, const int part, const int64_t c,
+                                  const int d) -> Real {
+    const int64_t N = hr_(r,3), B = hr_(r,4);
+    return (part == 0) ? hrb_(B + c) : hrb_(B + N + (part - 1)*N*n + c*n + d);
+  };
+  if (fvc_hon) {
+    // the pass start: my records' face cells as I hold them now (the previous pass's
+    // planes and rays: what a later launch still reads on one rank), S, X^n, the memo
+    // fallback (my frame, my Doppler), to the neighbours
+    auto hsb_ = fvc_hsb;
+    const int nhr = fvc_nhr;
+    int nsm = 1;
+    for (int r = 0; r < nhr; ++r) {nsm = std::max(nsm, fvc_hrh[r*7 + 5]);}
+    par_for("vet_fvc_halo_start", DevExeSpace(), 0, nhr - 1, 0, nsm - 1,
+    KOKKOS_LAMBDA(const int r, const int c) {
+      const int64_t Ns = hr_(r,5), B = hr_(r,6);
+      if (c >= Ns) {return;}
+      const int m = hr_(r,0), f = hr_(r,1), a = f/2;
+      int x[3];
+      if (a == 0) {x[1] = c % nx2; x[2] = c/nx2; x[0] = (f & 1) ? nx1 - 1 : 0;
+      } else if (a == 1) {x[0] = c % nx1; x[2] = c/nx1; x[1] = (f & 1) ? nx2 - 1 : 0;
+      } else {x[0] = c % nx1; x[1] = c/nx1; x[2] = (f & 1) ? nx3 - 1 : 0;}
+      const int i = is + x[0], jb = wb + x[1], kb = wb + x[2];
+      const Real ls = cs_(m,1,kb,jb,i);
+      hsb_(B + c) = ls;
+      const bool tdq = tdk_.q != 0.0;   // (X^n: tdg's, in a time-dependent build)
+      const int T = x[0]/t1 + nt1*(x[1]/t2 + nt2*(x[2]/t3));
+      const int it = x[0] % t1, jt = x[1] % t2, kt = x[2] % t3;
+      const int col = (a == 0) ? (jt + t2*kt) : ((a == 1) ? (it + t1*kt) : (it + t1*jt));
+      for (int d = 0; d < n; ++d) {
+        const int64_t q = B + Ns + static_cast<int64_t>(c)*n + d;
+        hsb_(q) = tdq ? tdg(m, i, x[1], x[2], d) : -1.0;
+        Real ncr[3];
+        geo.CartAt(m, kb, jb, dir_(d,0), dir_(d,1), dir_(d,2), ncr);
+        const Real gu = ScGam(bv_, dop_, m, kb + bko, jb + bjo, i, ncr[0], ncr[1], ncr[2]);
+        hsb_(q + Ns*n) = exp(ls)/SQR(SQR(gu));
+        hsb_(q + 2*Ns*n) = vi_(m,d,kb,jb,i);
+        hsb_(q + 3*Ns*n) = static_cast<Real>(fr_(((static_cast<int64_t>(m)*ntile + T)*ptot +
+                                                  po_[a] + col)*n + d));
+      }
+    });
+    FvcHaloStart();
+  }
+
   const int nlg = nmb*ntile;
 #if defined(KOKKOS_ENABLE_CUDA) || defined(KOKKOS_ENABLE_HIP)
   const int vl = (maxo <= 8) ? 8 : ((maxo <= 16) ? 16 : 32);
@@ -232,11 +288,18 @@
           const Real g1 = ScGam(bv_, dop_, m, kb1 + bko, jb1 + bjo, i1, ncr[0], ncr[1],
                                 ncr[2]);
           const Real gs1 = 1.0/SQR(SQR(g1));
-          auto fre = [&](const int e) -> Real {return fr_(fidx(pin, mm, Tn, e, an, cn));};
+          const bool rem = mm >= nmb;   // (a remote neighbour: its record)
+          const int64_t hc = rem ? hcl(mm - nmb, ib1, jj - wb, kk - wb) : 0;
+          auto fre = [&](const int e) -> Real {
+            return rem ? hat(mm - nmb, 4, hc, e) : fr_(fidx(pin, mm, Tn, e, an, cn));
+          };
           auto xne = [&](const int e) -> Real {   // (its X^n, else its S: lagged)
             Real g = -1.0;
-            if (tdk_.q != 0.0 && !xns0) {g = tdg(mm, i1, jj - wb, kk - wb, e);}
-            return (g >= 0.0) ? g : exp(cs_(mm,1,kk,jj,i1))*gs1;
+            if (tdk_.q != 0.0 && !xns0) {
+              g = rem ? hat(mm - nmb, 1, hc, e) : tdg(mm, i1, jj - wb, kk - wb, e);
+            }
+            return (g >= 0.0) ? g
+                 : exp(rem ? hat(mm - nmb, 0, hc, 0) : cs_(mm,1,kk,jj,i1))*gs1;
           };
           // (I^n's own moments: the neighbour's X^n through the seam row, planes untouched)
           v = memo ? geo.SeamIn(m, fb, jb1, kb1, d, xne, xne)
@@ -252,9 +315,13 @@
           iu[a] -= sg[a];
           if (iu[a] < 0) {iu[a] += nxa[a];}
           if (iu[a] >= nxa[a]) {iu[a] -= nxa[a];}
-          const Real g = tdg(mu, is + iu[0], iu[1], iu[2], d);
+          const bool rem = mu >= nmb;   // (a remote neighbour: its record)
+          const int64_t hc = rem ? hcl(mu - nmb, iu[0], iu[1], iu[2]) : 0;
+          const Real g = rem ? hat(mu - nmb, 1, hc, d) : tdg(mu, is + iu[0], iu[1], iu[2], d);
           if (g >= 0.0) {
             v = g;
+          } else if (rem) {   // (its S over its Gamma^4, made by the owner)
+            v = hat(mu - nmb, 2, hc, d);
           } else {   // (no stored I^n: S, as the cell's own memory)
             Real ncr[3];
             geo.CartAt(mu, wb + iu[2], wb + iu[1], nr[0], dir_(d,1), dir_(d,2), ncr);
@@ -262,6 +329,11 @@
                                   is + iu[0], ncr[0], ncr[1], ncr[2]);
             v = exp(cs_(mu,1,wb + iu[2],wb + iu[1],is + iu[0]))/SQR(SQR(gu));
           }
+        } else if (!phys && mu >= nmb) {   // (a remote upwind tile: its record's plane)
+          const int x0 = (a == 0) ? 0 : Tc[0]*tt[0] + cb;
+          const int x1 = (a == 0) ? Tc[1]*tt[1] + cb : ((a == 1) ? 0 : Tc[1]*tt[1] + cc);
+          const int x2 = (a == 2) ? 0 : Tc[2]*tt[2] + cc;
+          v = hat(mu - nmb, 4, hcl(mu - nmb, x0, x1, x2), d);
         } else if (!phys) {
           v = fr_(fidx(pin, mu, Tu[0] + nt1*(Tu[1] + nt2*Tu[2]), d, a, col));
         } else if (a == 0) {
@@ -338,19 +410,25 @@
             const Real s0c = s0cc;
             Real sm[3], sp[3];
             bool hm[3], hp[3];
-            hm[0] = hx[0][0]; hp[0] = hx[0][1];
-            hm[1] = hx[1][0]; hp[1] = hx[1][1];
-            hm[2] = hx[2][0]; hp[2] = hx[2][1];
-            // (x1 across a block face: the neighbour's interior, as laterally: the
-            // gradient must not depend on where the MeshBlocks end)
-            sm[0] = hm[0] ? exp((ib > 0) ? cs_(m,1,kb,jb,i-1)
-                                         : cs_(nb_(m,0),1,kb,jb,i-1+nx1)) : s0c;
-            sp[0] = hp[0] ? exp((ib < nx1 - 1) ? cs_(m,1,kb,jb,i+1)
-                                               : cs_(nb_(m,1),1,kb,jb,i+1-nx1)) : s0c;
+            for (int a = 0; a < 3; ++a) {hm[a] = hx[a][0]; hp[a] = hx[a][1];}
+            // (x1: across a block face the owner's interior, the decision hx's: the slab's
+            // x1 ghosts of S are not filled; was block-local, so layouts differed)
+            auto x1s = [&](const int s) -> Real {
+              int mm = m, ii = i + s;
+              if (ii < is) {mm = nb_(m,0); ii += nx1;}
+              if (ii >= is + nx1) {mm = nb_(m,1); ii -= nx1;}
+              return exp((mm >= nmb) ? hat(mm - nmb, 0, hcl(mm - nmb, ii - is, jb - wb,
+                                                             kb - wb), 0)
+                                     : cs_(mm,1,kb,jb,ii));
+            };
+            sm[0] = hm[0] ? x1s(-1) : s0c;
+            sp[0] = hp[0] ? x1s(1) : s0c;
             auto lsn = [&](const int dk, const int dj) -> Real {
               int mm, jj, kk;
               nbc(dk, dj, mm, jj, kk);
-              return exp(cs_(mm,1,kk,jj,i));
+              return exp((mm >= nmb) ? hat(mm - nmb, 0, hcl(mm - nmb, i - is, jj - wb,
+                                                             kk - wb), 0)
+                                     : cs_(mm,1,kk,jj,i));
             };
             sm[1] = hm[1] ? lsn(0, -1) : s0c;
             sp[1] = hp[1] ? lsn(0, 1) : s0c;
@@ -394,11 +472,14 @@
             }
             int mm, jj, kk;
             nbc((a == 2) ? s : 0, (a == 1) ? s : 0, mm, jj, kk);
+            const bool rem = mm >= nmb;   // (a remote neighbour: its record)
+            const int64_t hc = rem ? hcl(mm - nmb, i - is, jj - wb, kk - wb) : 0;
             Real g = -1.0;
             if (tdk_.q != 0.0 && !xns0) {
-              g = tdg(mm, i, jj - wb, kk - wb, e);
+              g = rem ? hat(mm - nmb, 1, hc, e) : tdg(mm, i, jj - wb, kk - wb, e);
             }
-            return (g >= 0.0) ? g : exp(cs_(mm,1,kk,jj,i))*snb;
+            return (g >= 0.0) ? g
+                 : exp(rem ? hat(mm - nmb, 0, hc, 0) : cs_(mm,1,kk,jj,i))*snb;
           };
           // (the octant's directions on the vector lanes; the cell's sums reduced over
           // them in a fixed tree)
@@ -474,7 +555,13 @@
                                    geo.Seam(m, 2*b + 1 - sdl);
                   if (slo || shi) {continue;}
                 }
-                auto vstep = [&](const int sb) -> Real {   // I(cell + sb e_b) - I(cell)
+                // (a tile edge: the neighbour tile's cells of this pass are not there
+                // where it runs later, and between builds vgd_i holds the solve's scratch
+                // (the mem_arena, line-3l): the own face value moved by the step of the
+                // cell memories X^n (else S Gamma^-4, as xnb's lagged entries): data of a
+                // definite time level, the same at every tile edge, so every layout (the
+                // tiles are the layout's), rank count and a restart agree)
+                auto xstep = [&](const int sb) -> Real {   // X^n(cell + sb e_b) - X^n(cell)
                   int mm = m, ii = i, jj = jb, kk = kb;
                   if (b == 0) {ii += sb;} else if (b == 1) {jj += sb;} else {kk += sb;}
                   if (ii < is) {mm = nb_(m,0); ii += nx1;}
@@ -483,19 +570,28 @@
                   if (jj >= wb + nx2) {mm = nb_(m,3); jj -= nx2;}
                   if (kk < wb) {mm = nb_(m,4); kk += nx3;}
                   if (kk >= wb + nx3) {mm = nb_(m,5); kk -= nx3;}
-                  return vi_(mm,d,kk,jj,ii) - vi_(m,d,kb,jb,i);
+                  const bool rem = mm >= nmb;   // (a remote neighbour: its record)
+                  const int64_t hc = rem ? hcl(mm - nmb, ii - is, jj - wb, kk - wb) : 0;
+                  Real g = -1.0;
+                  if (q != 0.0 && !xns0) {
+                    g = rem ? hat(mm - nmb, 1, hc, d) : tdg(mm, ii, jj - wb, kk - wb, d);
+                  }
+                  const Real xv = (g >= 0.0) ? g
+                      : exp(rem ? hat(mm - nmb, 0, hc, 0) : cs_(mm,1,kk,jj,ii))*gs;
+                  return xv - xn;
                 };
                 int ul[3] = {ut[0], ut[1], ut[2]}, uu[3] = {ut[0], ut[1], ut[2]};
                 ul[b] -= sg[b];
                 uu[b] += sg[b];
-                const Real vl = elo ? raw + vstep(-sg[b])
+                const Real vl = elo ? raw + xstep(-sg[b])
                     : rg_(ridx(dl, a, colof(a, ul[0], ul[1], ul[2]), p));
                 const int cu = ehi ? 0 : colof(a, uu[0], uu[1], uu[2]);
-                const Real vu = ehi ? raw + vstep(sg[b])
+                const Real vu = ehi ? raw + xstep(sg[b])
                     : ((p == 0) ? rg_(ridx(dl, a, cu, 0))
                     : rg_(ridx(dl, a, cu, p - 1)) +
                       (ustale ? 0.0 : (raw - rg_(ridx(dl, a, coln[a], p - 1)))));
-                const Real dp = vu - raw, dm = raw - vl;
+                const Real dp0 = vu - raw, dm0 = raw - vl;
+                const Real dp = dp0, dm = dm0;
                 slp[a][b] = lmc ? fvcd::FvcMinmod(fvcd::FvcMinmod(2.0*dp, 2.0*dm), 0.5*(dp + dm))
                                 : fvcd::FvcMinmod(dp, dm);
               }
@@ -699,6 +795,8 @@
       tm.team_barrier();
     }
   });
+  // (what this launch made on a remote neighbour's face: to it, before the next launch)
+  if (fvc_hon) {FvcHaloLaunch(wave ? 1 : 0, wl*wcol + clr);}
   }
   }
   fvc_par = 0;

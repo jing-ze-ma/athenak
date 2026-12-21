@@ -544,6 +544,13 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
           pin->GetString(it->block_name, "variable").compare("vet") == 0) {
         cln_phion = true;
       }
+      // (vet_cell: only for the outputs that read it)
+      if (it->block_name.compare(0, 6, "output") == 0 &&
+          pin->DoesParameterExist(it->block_name, "variable") &&
+          (pin->GetString(it->block_name, "variable").compare("vet_vsc") == 0 ||
+           pin->GetString(it->block_name, "variable").compare("vet_thsw") == 0)) {
+        vet_cello = true;
+      }
     }
     // steady_init = given | steady: steady relaxes the radiation before step 1
     {

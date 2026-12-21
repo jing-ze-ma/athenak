@@ -1297,6 +1297,11 @@ void BaseTypeOutput::ComputeDerivedVariable(std::string name, Mesh *pm) {
     if (derived_var.extent(4) <= 1)
       Kokkos::realloc(derived_var, nmb, n_dv, n3, n2, n1);
     auto dv = derived_var;
+    if (pm->pmb_pack->pradvet->vet_cellz) {   // (made only for the outputs that read it)
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                << ": vet_cell was not made for this output" << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
     auto vc_ = pm->pmb_pack->pradvet->vet_cell;
     const bool hv = (pm->pmb_pack->pradvet->vet_sc || pm->pmb_pack->pradvet->vgd_loc_jo) &&
                     (vc_.extent_int(0) >= nmb);
@@ -1468,6 +1473,11 @@ void BaseTypeOutput::ComputeDerivedVariable(std::string name, Mesh *pm) {
       Kokkos::realloc(derived_var, nmb, n_dv, n3, n2, n1);
     auto dv = derived_var;
     auto prm = pm->pmb_pack->pradvet;
+    if (pm->pmb_pack->pradvet->vet_cellz) {   // (made only for the outputs that read it)
+      std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                << ": vet_cell was not made for this output" << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
     auto vc_ = prm->vet_cell;
     auto gh_ = prm->vgd_hr;
     const bool hsc = prm->vet_sc && (vc_.extent_int(0) >= nmb) &&
