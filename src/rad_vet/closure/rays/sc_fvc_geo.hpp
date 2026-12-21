@@ -358,10 +358,24 @@ int FvcBoxPairs(const Real d[3], const Real nv[3], FvcPair p[9]) {
 //! (q2 by symmetry).  The same pairs, areas, volumes and centroids as FvcBoxPairs to
 //! round-off (unit test); about 3x fewer flops, no clipping loops.  np <= 9 (7 nonzero)
 
+//! \fn FvcCleanDir
+//! \brief the one rule for a direction's round-off components, every geometry: a
+//! component below 1e-12 of the largest is exactly 0 (a set's cos 90 deg = 6e-17, a
+//! pole direction's phi part 1e-19: else a 1e14-cell pair through that face, and an
+//! order/octant that flips with round-off).  Pairs (FvcBoxPairsEach), octants and the
+//! walk's order all take the cleaned components
+KOKKOS_INLINE_FUNCTION
+void FvcCleanDir(const Real nv[3], Real nc[3]) {
+  const Real nm = fmax(fabs(nv[0]), fmax(fabs(nv[1]), fabs(nv[2])));
+  for (int k = 0; k < 3; ++k) {nc[k] = (fabs(nv[k]) < 1.0e-12*nm) ? 0.0 : nv[k];}
+}
+
 //! the pairs one by one: emit(g, f, a, l, xi[3], xe[3]) (FvcBoxPairsFast, FvcCellPairs)
 template <class Emit>
 KOKKOS_INLINE_FUNCTION
-void FvcBoxPairsEach(const Real d[3], const Real nv[3], Emit &&emit) {
+void FvcBoxPairsEach(const Real d[3], const Real nv0[3], Emit &&emit) {
+  Real nv[3];
+  FvcCleanDir(nv0, nv);
   Real n[3], s[3], sg[3];
   for (int q = 0; q < 3; ++q) {
     n[q] = fabs(nv[q]);
@@ -522,13 +536,8 @@ int FvcCellPairs(const FvcCell &cl, const Real nl[3], FvcPair p[9]) {
   const Real iV = 1.0/cl.vol;
   const Real d1[3] = {1.0, 1.0, 1.0};
   Real nb3[3] = {0.5*(pf[1] - pf[0])*iV, 0.5*(pf[3] - pf[2])*iV, 0.5*(pf[5] - pf[4])*iV};
-  {   // (a component 0 in exact arithmetic, a pole direction's phi part of the box, comes
-      // out as +-1e-19: below 1e-12 of the largest it is 0, else the box grows a 1e14-cell
-      // pair through that face, and the same cell turned to another phi branches
-      // differently (line-3d; owner #3 snaps direction components the same way))
-    const Real nm = fmax(fabs(nb3[0]), fmax(fabs(nb3[1]), fabs(nb3[2])));
-    for (int k = 0; k < 3; ++k) {if (fabs(nb3[k]) < 1.0e-12*nm) {nb3[k] = 0.0;}}
-  }
+  // (round-off components: FvcCleanDir inside FvcBoxPairsEach)
+
   Real lf[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0}, af[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
   FvcBoxPairsEach(d1, nb3, [&](const int g, const int f, const Real a, const Real l,
                                const Real xi[3], const Real xe[3]) {

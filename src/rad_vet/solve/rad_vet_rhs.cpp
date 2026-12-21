@@ -582,6 +582,10 @@ void RadiationVet::OldVector() {
   const bool fvm = vgd_fvc && tdk_.q > 0.0 && t2_solve != VET_T2S_STAGE2;
   auto dir_ = vgd_dir;
   const int ndir = vgd_n;
+  // (the pieces' memory per direction is X^n_d + (sbar_d - S_c,d), each pair anchored as
+  // S: fvc_xn = sum_d w_d (xbar_d - X^n_d) of the latest pass, the shift to add)
+  const bool fxs = vgd_fvc && fvc_xn.extent_int(0) > 0;
+  auto xns = fvc_xn;
   Real nm[1] = {0.0};
   const bool fve = vgd_fvc && fvc_dsb.extent_int(0) > 0;
   if (fve) RV_REALLOC(fvc_er, nmb1 + 1, ke - ks + 1, je - js + 1, ie - is + 1);
@@ -606,6 +610,7 @@ void RadiationVet::OldVector() {
         s += dir_(d,3)*g;
       }
       // (CLW_EO is set below from u0 + inc: the shift rides in u0's place)
+      if (fxs) s += xns(m,k-ks,j-js,i-is);
       w(m,CLW_EO,k,j,i) = s - u0_(m,VET_E,k,j,i);
     }, Kokkos::Sum<Real>(nm[0]));
   }
