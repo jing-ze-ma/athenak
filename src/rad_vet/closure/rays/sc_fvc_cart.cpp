@@ -332,6 +332,7 @@ void RadiationVet::ScFvcSeed() {
   auto cs_ = vgd_cs;
   auto dir_ = vgd_dir;
   const int par = fvc_par;
+  const bool act2 = indcs.nx2 > 1, act3 = indcs.nx3 > 1;
   par_for("vet_fvc_seed", DevExeSpace(), 0, nmb - 1, 0, ntile - 1, 0, n - 1, 0, 3*tf - 1,
   KOKKOS_LAMBDA(const int m, const int T, const int d, const int ac) {
     const int a = ac/tf, col = ac % tf;
