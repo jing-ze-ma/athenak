@@ -129,6 +129,12 @@
     const int ms = tdk_.s(mm), it = i - tdk_.b;
     return (ms >= 0 && it >= 0 && it < tdn1) ? Real(tdk_.a(ms, it, j, k, d)) : -1.0;
   };
+  // (tdg with block mm's slot ms = tdk_.s(mm) already looked up: a face's reader, once)
+  auto tdgs = KOKKOS_LAMBDA(const int ms, const int i, const int j, const int k,
+                            const int d) -> Real {
+    const int it = i - tdk_.b;
+    return (ms >= 0 && it >= 0 && it < tdn1) ? Real(tdk_.a(ms, it, j, k, d)) : -1.0;
+  };
   const bool dbgp = (fvc_dbg & 128) != 0;   // (diagnostic: print runaway pieces)
   const bool dbgx = (fvc_dbg & 512) != 0;   // (diagnostic: memory profile at inflow X^n)
   // inner x1 face: emission (VetBcEmit) or the diffusion intensity; outer: the bath
@@ -847,12 +853,29 @@
           const auto &rnw = rn_;
           const bool urw = urho, vlw = vil;
           (void) rnw; (void) urw; (void) vlw;
+          // (the lateral neighbour across face F: its cell, record cell and X^n slot,
+          // made once per face for rho and every lane's xnb reads)
+          const bool xmo = tdk_.q != 0.0 && !xns0;
+          int fmm[4] = {0, 0, 0, 0}, fjj[4] = {0, 0, 0, 0}, fkk[4] = {0, 0, 0, 0};
+          int fms[4] = {-1, -1, -1, -1};
+          int64_t fhc[4] = {0, 0, 0, 0};
+          for (int F = 2; F < 6; ++F) {
+            const int a = F/2, s = (F & 1) ? 1 : -1;
+            if (!hx[a][F & 1]) {continue;}
+            int mm, jj, kk;
+            nbc((a == 2) ? s : 0, (a == 1) ? s : 0, mm, jj, kk);
+            fmm[F - 2] = mm; fjj[F - 2] = jj; fkk[F - 2] = kk;
+            if (mm >= nmb) {
+              fhc[F - 2] = hcl(mm - nmb, i - is, jj - wb, kk - wb);
+            } else if (xmo) {
+              fms[F - 2] = tdk_.s(mm);
+            }
+          }
           if (urho) {
             for (int F = 2; F < 6; ++F) {
-              const int a = F/2, s = (F & 1) ? 1 : -1;
+              const int a = F/2;
               if (!hx[a][F & 1]) {continue;}
-              int mm, jj, kk;
-              nbc((a == 2) ? s : 0, (a == 1) ? s : 0, mm, jj, kk);
+              const int mm = fmm[F - 2], jj = fjj[F - 2], kk = fkk[F - 2];
               const int r = mm - nmb;
               // (its face toward this cell: F ^ 1, across a cs panel seam the seam's fn)
               int fnb = F ^ 1;
@@ -862,25 +885,24 @@
                 if (edg && geo.Seam(m, F)) {fnb = geo.SeamFn(m, F);}
               }
               rho[F - 2] = (mm >= nmb)
-                  ? hrb_(hr_(r,4) + int64_t(hr_(r,3))*(kFvcHh + 5 + 4*n) +
-                         hcl(r, i - is, jj - wb, kk - wb))
+                  ? hrb_(hr_(r,4) + int64_t(hr_(r,3))*(kFvcHh + 5 + 4*n) + fhc[F - 2])
                                        : rf_(mm,fnb - 2,kk - wb,jj - wb,i - is);
             }
           }
           auto xnb = [&](const int F, const int e, const Real snb) -> Real {
             (void) snb;
-            const int a = F/2, s = (F & 1) ? 1 : -1;
+            const int a = F/2;
             if ((a == 1 && !hx[1][F & 1]) || (a == 2 && !hx[2][F & 1]) || a == 0) {
               return 0.0;
             }
-            const Real rf = rho[F - 2];
-            int mm, jj, kk;
-            nbc((a == 2) ? s : 0, (a == 1) ? s : 0, mm, jj, kk);
+            const int f = F - 2;
+            const Real rf = rho[f];
+            const int mm = fmm[f], jj = fjj[f], kk = fkk[f];
             const bool rem = mm >= nmb;   // (a remote neighbour: its record)
-            const int64_t hc = rem ? hcl(mm - nmb, i - is, jj - wb, kk - wb) : 0;
+            const int64_t hc = fhc[f];
             Real g = -1.0;
-            if (tdk_.q != 0.0 && !xns0) {
-              g = rem ? hat(mm - nmb, 1, hc, e) : tdg(mm, i, jj - wb, kk - wb, e);
+            if (xmo) {
+              g = rem ? hat(mm - nmb, 1, hc, e) : tdgs(fms[f], i, jj - wb, kk - wb, e);
             } else if (vil) {
               // (no memory, q = 0: the static and steady builds: the neighbour's latest
               // cell mean of the walk, as X^n is in a time step, not its S: in the thin
