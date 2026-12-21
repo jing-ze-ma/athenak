@@ -77,9 +77,6 @@ namespace {
 [[noreturn]] void ScFatal(const std::string &msg) {
   ScFatalAt(__FILE__, "<rad_vet>/ray_fvc: ", msg);
 }
-// a direction component below this is 0 for the geometry and the order (a set's
-// cos(90 deg) = 6e-17: a pair through that face would be 1e14 cells long)
-constexpr Real FVC_EPS = 1.0e-12;
 constexpr int FVC_NP = 9;    // pairs per (cell, direction) slot count (FvcBoxPairs)
 constexpr int FVC_PS = 11;   // Reals per pair: g, f, a, V, l, xi[3], xe[3]
 
@@ -236,9 +233,12 @@ void RadiationVet::ScFvcTables() {
   for (int o = 0; o < 8; ++o) {
     oo_h(o) = c;
     for (int d = 0; d < n; ++d) {
-      const int s1 = (dir_h(d,0) < -FVC_EPS) ? 1 : 0;
-      const int s2 = (act2 && dir_h(d,1) < -FVC_EPS) ? 2 : 0;
-      const int s3 = (act3 && dir_h(d,2) < -FVC_EPS) ? 4 : 0;
+      const Real nr[3] = {dir_h(d,0), act2 ? dir_h(d,1) : 0.0, act3 ? dir_h(d,2) : 0.0};
+      Real nc[3];
+      FvcCleanDir(nr, nc);   // (the shared rule, sc_fvc_geo.hpp)
+      const int s1 = (nc[0] < 0.0) ? 1 : 0;
+      const int s2 = (nc[1] < 0.0) ? 2 : 0;
+      const int s3 = (nc[2] < 0.0) ? 4 : 0;
       if ((s1 | s2 | s3) == o) {od_h(c++) = d;}
     }
     mx = std::max(mx, c - oo_h(o));
@@ -260,10 +260,9 @@ void RadiationVet::ScFvcTables() {
   KOKKOS_LAMBDA(const int m, const int i, const int d) {
     const Real dw[3] = {x1f_(m,is + i + 1) - x1f_(m,is + i), lg_.Dx2(mbsize, m),
                         lg_.Dx3(mbsize, m)};
-    Real nv[3] = {dir_(d,0), act2 ? dir_(d,1) : 0.0, act3 ? dir_(d,2) : 0.0};
-    for (int a = 0; a < 3; ++a) {if (fabs(nv[a]) < FVC_EPS) {nv[a] = 0.0;}}
+    const Real nv[3] = {dir_(d,0), act2 ? dir_(d,1) : 0.0, act3 ? dir_(d,2) : 0.0};
     FvcPair p[FVC_NP];
-    const int np = FvcBoxPairs(dw, nv, p);
+    const int np = FvcBoxPairsFast(dw, nv, p);
     pn_(m,i,d) = np;
     for (int q = 0; q < np; ++q) {
       const int b = q*FVC_PS;
@@ -340,9 +339,12 @@ void RadiationVet::ScFvcSeed() {
     const int tb = (a == 0) ? t2 : t1;
     const int cb = col % tb, cc = col/tb;
     int it, jt, kt;
-    if (a == 0) {jt = cb; kt = cc; it = (dir_(d,0) < -FVC_EPS) ? 0 : t1 - 1;
-    } else if (a == 1) {it = cb; kt = cc; jt = (dir_(d,1) < -FVC_EPS) ? 0 : t2 - 1;
-    } else {it = cb; jt = cc; kt = (dir_(d,2) < -FVC_EPS) ? 0 : t3 - 1;}
+    const Real nr[3] = {dir_(d,0), act2 ? dir_(d,1) : 0.0, act3 ? dir_(d,2) : 0.0};
+    Real nc[3];
+    FvcCleanDir(nr, nc);
+    if (a == 0) {jt = cb; kt = cc; it = (nc[0] < 0.0) ? 0 : t1 - 1;
+    } else if (a == 1) {it = cb; kt = cc; jt = (nc[1] < 0.0) ? 0 : t2 - 1;
+    } else {it = cb; jt = cc; kt = (nc[2] < 0.0) ? 0 : t3 - 1;}
     if (it >= t1 || jt >= t2 || kt >= t3) {return;}
     const int i = is + T1*t1 + it, j = wb + T2*t2 + jt, k = wb + T3*t3 + kt;
     fr_(par*npl + (((static_cast<int64_t>(m)*ntile + T)*3 + a)*tf + col)*n + d) =
@@ -454,7 +456,10 @@ void RadiationVet::ScFvcOne() {
        Kokkos::parallel_for(Kokkos::ThreadVectorRange(tm, nd), [&](const int dl) {
         const int a = q/tf, col = q % tf;
         const int d = od_(d0 + dl);
-        if (!act[a] || fabs(dir_(d,a)) < FVC_EPS) {return;}
+        const Real nr[3] = {dir_(d,0), act2 ? dir_(d,1) : 0.0, act3 ? dir_(d,2) : 0.0};
+        Real nc[3];
+        FvcCleanDir(nr, nc);
+        if (!act[a] || nc[a] == 0.0) {return;}
         const int tb = (a == 0) ? tt[1] : tt[0];
         const int tc = (a == 2) ? tt[1] : tt[2];
         const int cb = col % tb, cc = col/tb;
@@ -586,8 +591,9 @@ void RadiationVet::ScFvcOne() {
             const Real s0 = exp(lsc)*gs;
             Real gS[3];
             for (int a = 0; a < 3; ++a) {gS[a] = dsl[a]*gs/dw[a];}
-            Real nva[3] = {nv[0], act2 ? nv[1] : 0.0, act3 ? nv[2] : 0.0};
-            for (int a = 0; a < 3; ++a) {if (fabs(nva[a]) < FVC_EPS) {nva[a] = 0.0;}}
+            const Real nr[3] = {nv[0], act2 ? nv[1] : 0.0, act3 ? nv[2] : 0.0};
+            Real nva[3];
+            FvcCleanDir(nr, nva);   // (the shared rule: as the pairs and the octant)
             const Real sl = (chi > 0.0) ? (gS[0]*nva[0] + gS[1]*nva[1] + gS[2]*nva[2])/chi
                                         : 0.0;
             // the memory (ScTdK: q, the stored X^n, else S)
@@ -709,7 +715,10 @@ void RadiationVet::ScFvcOne() {
        Kokkos::parallel_for(Kokkos::ThreadVectorRange(tm, nd), [&](const int dl) {
         const int a = qq/tf, col = qq % tf;
         const int d = od_(d0 + dl);
-        if (!act[a] || fabs(dir_(d,a)) < FVC_EPS) {return;}
+        const Real nr[3] = {dir_(d,0), act2 ? dir_(d,1) : 0.0, act3 ? dir_(d,2) : 0.0};
+        Real nc[3];
+        FvcCleanDir(nr, nc);
+        if (!act[a] || nc[a] == 0.0) {return;}
         const int tb = (a == 0) ? tt[1] : tt[0];
         const int tc = (a == 2) ? tt[1] : tt[2];
         if (col/tb >= tc) {return;}
