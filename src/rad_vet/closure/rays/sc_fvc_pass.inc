@@ -419,23 +419,22 @@
   auto lt_ = fvc_lvt;
   auto lc_ = fvc_lvc;
   Kokkos::deep_copy(lc_, 0);
-  bool lydty = true;   // (the layer staging is due: the pass start, or a launch ran)
   bool bhd = false;    // (hostpump::Behind done)
   for (int wl = 0; wl < nwl; ++wl) {
   for (int clr = 0; clr < wcol; ++clr) {
   const int li = wl*wcol + clr, lo0 = fvc_lvo[li], nlv = fvc_lvo[li + 1] - lo0;
-  if (nlv > 0) {
   // the 2:1 layer interfaces' staging (sc_fvc_layer.cpp): each local send of a link packs
   // the sender's exit planes at its interface face (memo: its boundary cells' X^n, else
   // S over Gamma^4, as the memo inflow), a finer sender the area mean of each coarse
   // cell's 2 x 2 children (-0, no light of d, only if all four are), a coarser one its
   // quarter's cells; ScFvcLayXfer moves them into the receivers' fvc_lys.  At the pass
-  // start and before every later launch that runs, when a launch ran since the last pack:
-  // a reader sees the other layer's planes as of the launches before its own (its upwind
-  // tiles' of this pass, the rest the last pass's).  The first pack goes before
-  // hostpump::Behind, so the queued host copies go behind the pass kernels, not between
-  // the staging's pack and transfer
-  if (fvc_lay && lydty) {
+  // start and before every later launch: a reader sees the other layer's planes as of the
+  // launches before its own (its upwind tiles' of this pass, the rest the last pass's).
+  // Every rank packs and moves at every launch slot, whether it has live tiles there or
+  // not: the transfer's messages pair rank to rank (a rank-local skip left a peer waiting:
+  // the np4 layered runs hung).  The first pack goes before hostpump::Behind, so the
+  // queued host copies go behind the pass kernels, not between the pack and transfer
+  if (fvc_lay) {
   if (fvc_lynt > 0) {
     auto lyt_ = fvc_lyt;
     auto lydl_ = fvc_lydl;
@@ -488,8 +487,8 @@
   }
   ScFvcLayXfer();
   }
-  lydty = false;
   if (!bhd) {hostpump::Behind(); bhd = true;}   // (queued host copies go behind the pass: rays_td_old = host)
+  if (nlv > 0) {
   auto pol = FvcPol(DevExeSpace(), std::min(nsl, nlv), tsz, vl)
                  .set_scratch_size(1, Kokkos::PerTeam(rgb + fsb))
                  .set_scratch_size(0, Kokkos::PerTeam(CellView::shmem_size(tsz)));
@@ -1428,12 +1427,10 @@
       tile(lt_(lo0 + r));
     }
   });
-  lydty = true;
   }
   // (what this launch made on a remote neighbour's face: to it, before the next launch)
   if (fvc_hon) {FvcHaloLaunch(wave ? 1 : 0, wl*wcol + clr);}
   }
   }
-  if (!bhd) {hostpump::Behind();}   // (no launch ran)
   fvc_par = 0;
   (void) pin;
