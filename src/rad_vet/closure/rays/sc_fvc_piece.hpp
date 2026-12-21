@@ -101,16 +101,21 @@ R FvcPieceLin(const R i_in, const R chi, const R s_out, const R sl, const R q,
   }
   // (xsl: the memory linear along the piece too, dX^n/dtau_chi = xsl about its mean xn:
   // X^n(exit) = xn + xsl chi l/2; Sigma's slope in t then (chi^2 sl + q chi xsl)/k^2)
-  // (one division and one exponential per piece: 1/k = l/T; below T = 1 om = -expm1(-T),
-  // above e^-T and om = 1 - e^-T, whose rounding is 1e-16 of om >= 0.63)
-  const R it = 1.0/t, ik = l*it;
-  const R beta = (chi*sl + q*xsl)*chi*(ik*ik);
+  // (one division and one exponential per piece: 1/k = l/T from 1/T, below T = 1e-3
+  // 1/k itself (T -> 0: l/T and (1/k)^2 overflow, 1e-300 x inf = NaN; 1/T is not
+  // needed there, the series takes 1 - om/T); below T = 1 om = -expm1(-T), above e^-T
+  // and om = 1 - e^-T, whose rounding is 1e-16 of om >= 0.63.  chi/k <= 1 first)
+  const bool tsm = t < 1.0e-3;
+  const R rd = 1.0/(tsm ? k : t);
+  const R it = rd, ik = tsm ? rd : l*rd;
+  const R ck = chi*ik;
+  const R beta = (chi*sl + q*xsl)*ck*ik;
   const R so = (chi*s_out + q*(xn + 0.5*xsl*chi*l))*ik;
   const R u = i_in - (so - beta*t) + beta;
   if (t < 1.0) {
     const R om = -expm1(-t);
-    const R w = (t < 1.0e-3) ? t*(0.5 - t*(1.0/6.0 - t*(1.0/24.0 - t/120.0)))
-                             : 1.0 - om*it;
+    const R w = tsm ? t*(0.5 - t*(1.0/6.0 - t*(1.0/24.0 - t/120.0)))
+                    : 1.0 - om*it;
     iout = i_in + beta*t - u*om;
     ibar = i_in + 0.5*beta*t - u*w;
   } else {
