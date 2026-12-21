@@ -624,10 +624,16 @@ def exact(c, g, n=16, lay=False):
     out['uniform_wF'] = float(max(np.abs(v['vet_f%d' % q]).max()
                                   for q in (1, 2, 3))/10.0)
     r0, r1 = 1.0, 3.0
+    fvl = lay and str(c.keys.get('rad_vet/ray_fvc', 'false')).lower() == 'true'
     d = c.run('bath_uniform.athinput', 'vacuum', dict(bk(h, n, r0, r1), **{
         'problem/gas_rho': 1.0e-8, 'problem/e_out': 1.0e-12, 'time/nlim': 40,
-        'rad_vet/implicit_ebath_x1max': 0.0}))
+        'rad_vet/implicit_ebath_x1max': 0.0}, **({'rad_vet/ray_fvc_dbg': 1024}
+                                                if fvl else {})))
     v, j = vett.last_bin(d, 'vet'), rays_j(d)
+    if fvl:   # (ray_fvc: the interface's energy booking in the steady vacuum, FVCLAY)
+        rx = re.findall(r'^FVCLAY cycle \d+ .* rel (\S+)', open(os.path.join(
+            d, 'run.log'), errors='replace').read(), re.M)
+        out['lay_book'] = float(rx[-1]) if rx else float('inf')
     f = r0 + (r1 - r0)*np.arange(n + 1)/n
     je = np.zeros(n)                 # (16 points a cell)
     for x, w in zip(*np.polynomial.legendre.leggauss(16)):
@@ -867,10 +873,13 @@ def layer(c, g='sp'):
     their 8 (bitwise); finite: no NaN; E_ratio: the mean of vet_e against the
     same run without layers."""
     n = BITS_N[g]
+    fvc = str(c.keys.get('rad_vet/ray_fvc', 'false')).lower() == 'true'
+    # (ray_fvc: its tiles are the layout tile's, so lay1 takes lat's, n/4: the same walk
+    # on both layouts; ray_local n/2 as before)
     t = {'mesh/layout_tile_x1': n//4, 'mesh/layer_f': '2:1', 'mesh/layer_x1': 0.45,
          'mesh/layer_rows': '1:1', 'meshblock/nx1': n//2, 'meshblock/nx2': n//2,
-         'meshblock/nx3': n//2, 'mesh/layout_tile': n//2}   # (sp: 8, 16 as before)
-    a = bits_run(c, g, 'lay1', t)
+         'meshblock/nx3': n//2, 'mesh/layout_tile': n//4 if fvc else n//2}
+    a = bits_run(c, g, 'lay1', dict(t, **({'rad_vet/ray_fvc_dbg': 1024} if fvc else {})))
     e = vett.last_bin(a, 'vet')['vet_e']
     out = {'finite': bool(np.all(np.isfinite(e)))}
     lat = {'meshblock/nx2': n//4, 'meshblock/nx3': n//4, 'mesh/layout_tile': n//4}
@@ -889,6 +898,36 @@ def layer(c, g='sp'):
     out['restart'] = vett.compare_dirs(b, r, last_only=True)[1]
     f = bits_run(c, g, 'flat', {k: v for k, v in t.items() if 'layer' not in k})
     out['E_ratio'] = float(np.mean(e)/np.mean(vett.last_bin(f, 'vet')['vet_e']))
+    # ray_fvc: the interface's energy booking (FVCLAY, ray_fvc_dbg 1024): lay_book, the
+    # coarse face's booked energy against its fine sub-faces' area mean before the
+    # coarse face takes that mean (the walk's own transfer: the frame turn between a coarse
+    # cell and its children); after it the two agree exactly (LayerBV::FixFlux)
+    if fvc:
+        # (the converging builds of cycle 0 only: a time step's one pass reads the
+        # planes one pass behind on one side of the face, its booking lags by a pass)
+        rx = re.findall(r'^FVCLAY cycle 0 .* max \|FX\| (\S+) rel (\S+)', open(
+            os.path.join(a, 'run.log'), errors='replace').read(), re.M)
+        rx = [r for f, r in rx if float(f) > 1.0e-20]
+        out['lay_book'] = max(float(x) for x in rx) if rx else float('inf')
+    # convergence of the layered answer to the uniform one: L1 = sum w |E_lay - E_flat| /
+    # sum w E_flat (w the cell volumes' lateral weight; the coarse layer read on the fine
+    # grid) at n/2 and n; conv = L1(n)/L1(n/2) (< 1: the layered mesh converges to the
+    # uniform answer)
+    def l1(nn, tg):
+        tt = dict(t, **{'mesh/layout_tile_x1': nn//4, 'meshblock/nx1': nn//2,
+                        'meshblock/nx2': nn//2, 'meshblock/nx3': nn//2,
+                        'mesh/layout_tile': nn//4 if fvc else nn//2})
+        la = vett.last_bin(bits_run(c, g, tg + '_lay', tt, n=nn), 'vet')['vet_e']
+        fl = vett.last_bin(bits_run(c, g, tg + '_flat', {k: v for k, v in tt.items()
+                                                       if 'layer' not in k}, n=nn),
+                           'vet')['vet_e']
+        th = np.linspace(np.pi/3, 2*np.pi/3, nn + 1) if g == 'sp' else None
+        w = (np.cos(th[:-1]) - np.cos(th[1:]))[None, :, None] if th is not None and \
+            fl.shape[1] == nn else np.ones((1, fl.shape[1], 1))
+        return float((w*np.abs(la - fl)).sum()/(w*fl).sum())
+    out['L1_half'] = l1(n//2, 'cvh')
+    out['L1'] = l1(n, 'cvf')
+    out['conv'] = out['L1']/out['L1_half'] if out['L1_half'] > 0.0 else 0.0
     return out
 
 

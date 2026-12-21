@@ -1275,6 +1275,11 @@ class RadiationVet {
   int fvc_geo = 0, fvc_nx2g = 0, fvc_tw = -1;
   Real fvc_x2a = 0.0, fvc_dx2 = 0.0, fvc_dx3 = 0.0;
   DvceArray1D<int> fvc_gj, fvc_cmo, fvc_cms, fvc_cmxo, fvc_cmxs;
+  // (per lateral factor class of a layered mesh, one class on a uniform mesh: each
+  // block's class fvc_lcm(m); fvc_lci(3 c): rows, wrap table, table offset; fvc_lcr(2 c):
+  // dtheta, dphi; the classes' tables concatenated in fvc_cm*, fvc_me, fvc_cq)
+  DvceArray1D<int> fvc_lcm, fvc_lci;
+  DvceArray1D<Real> fvc_lcr;
   DvceArray1D<Real> fvc_cmw, fvc_cmxw, fvc_cq;   // fvc_cq: FvcRemapHost::cq's booking factors
   // the lagged lateral inflow's energy scaling (sp; FvcGeo*::kRho): fvc_me ((tab*2 + s)
   // *126 + e) the reader's lagged column measure of source e per table side; fvc_rn (m,
@@ -1354,6 +1359,34 @@ class RadiationVet {
   void FvcHaloMsg(const DvceArray1D<Real> &sb, const DvceArray1D<Real> &rb,
                   const std::vector<int64_t> &so, const std::vector<int64_t> &ro);
   int FvcHaloCell(const int f, const int ii, const int jj, const int kk) const;
+  // the wave levels (sc_fvc_cart.cpp FvcWaveLevels): launch of (m*ntile + T)*8 + o, every
+  // block's (gid*ntile + T)*8 + o for the halo lists; uniform: sum_a of the mirrored
+  // global tile index (as before); layered: finest-tile units, x1 weighted
+  DvceArray1D<int> fvc_wlt;
+  std::vector<int> fvc_wltg;
+  int fvc_nwl = 1;
+  void FvcWaveLevels();
+  // 2:1 lateral layer interfaces (rays/sc_fvc_layer.cpp): fvc_nb(m, x1 face) = -3; the
+  // reader takes its interface inflow from fvc_lys (per receiving block side, in the
+  // interface's coarse cells: a coarser receiver nx2 x nx3, a finer one its quarter; per
+  // cell the directions that enter through that side, fvc_lyd's compact index), filled
+  // at the pass start and after every launch from the senders' exit planes (memo: their
+  // X^n): a coarser receiver the area mean of the 2 x 2 children, a finer one the coarse
+  // value (ScX1Layer's rule); links = (fine block, its coarse neighbour), one transfer
+  // each way, local copies or point-to-point messages
+  bool fvc_lay = false;
+  DvceArray1D<Real> fvc_lys, fvc_lysb, fvc_lyrb;   // staging; send / receive values
+  DvceArray1D<int> fvc_lyo;    // (2 m + s): staging offset (-1: no interface), (+1) W
+  DvceArray1D<int> fvc_lyd;    // (d): place among the directions of its x1 sense
+  DvceArray1D<int> fvc_lydl;   // (s*n + h): direction of place h entering side s
+  DvceArray2D<int> fvc_lyt;    // (e, 8): local sends: m, s, coarse?, qj, qk, recv side, off
+  DvceArray2D<int> fvc_lyu;    // (e, 8): local receives: m, s, fine rcv?, qj, qk, src, off
+  DvceArray2D<Real> fvc_lyw;   // (m, j): the block's x2 child weight (sp: d cos theta)
+  int fvc_lynh[2] = {0, 0}, fvc_lyq = 0, fvc_lynt = 0, fvc_lynu = 0;
+  std::vector<int> fvc_lyth, fvc_lyuh;   // host copies (8 per entry)
+  std::vector<int> fvc_lyrk, fvc_lytg;   // (send e, recv e): peer rank (-1 local), tag
+  void ScFvcLaySetup();
+  void ScFvcLayXfer();
   // (m, k, j, i) interior cells, 0-based (k - ks, j - js, i - is), weights sum_d w_d = 1,
   // the latest pass: fvc_dsb = sum_d w_d chi_d (sbar_d - S_c,d) (the pieces' mean source less
   // the cell's own lab S, times the lab chi_d, for the E rows' explicit correction), fvc_xn = sum_d w_d X^n_d (the

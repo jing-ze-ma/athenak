@@ -175,7 +175,7 @@ void RadiationVet::FvcHaloLists() {
   int64_t mxl = 1;
   for (int mode = 0; mode < 2; ++mode) {
     const int wcol = (mode == 0 || kall) ? fvc_ncol : 1;
-    const int nwl = (mode == 1) ? (fvc_ng[0] + fvc_ng[1] + fvc_ng[2] - 2) : 1;
+    const int nwl = (mode == 1) ? fvc_nwl : 1;
     const int nl = nwl*wcol;
     fvc_hnl[mode] = nl;
     // keys of block gid's face fe as record r, into per-(launch, r) lists
@@ -193,11 +193,7 @@ void RadiationVet::FvcHaloLists() {
             const int d0 = oo_h(o), nd = oo_h(o+1) - d0;
             if (nd == 0) {continue;}
             const int sg[3] = {(o & 1) ? -1 : 1, (o & 2) ? -1 : 1, (o & 4) ? -1 : 1};
-            int L = 0;
-            for (int q = 0; q < 3; ++q) {
-              const int Gq = fvc_gtg[gid*3 + q] + Tc[q];
-              L += (sg[q] > 0) ? Gq : fvc_ng[q] - 1 - Gq;
-            }
+            const int L = fvc_wltg[(static_cast<size_t>(gid)*fvc_ntile + T)*8 + o];
             const int lam = ((mode == 1) ? L : 0)*wcol +
                 ((wcol > 1) ? fvc_tclg[static_cast<size_t>(gid)*fvc_ntile + T] : 0);
             auto &v = out[static_cast<size_t>(lam)*fvc_nhr + r];

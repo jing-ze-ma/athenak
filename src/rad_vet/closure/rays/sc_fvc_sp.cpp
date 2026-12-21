@@ -79,6 +79,10 @@ struct FvcGeoSp {
   DvceArray1D<Real> me;
   Real x2a = 0.0, dx2 = 0.0, dx3 = 0.0;
   int nx2g = 0, tw = -1, wb = 0;
+  // (per lateral factor class, ScFvcSpSetup: a block's class lcm(m); lci(3 c): rows,
+  // wrap table (class-local, -1 none), table offset; lcr(2 c): dtheta, dphi)
+  DvceArray1D<int> lcm, lci;
+  DvceArray1D<Real> lcr;
   struct Cell {
     FvcCell cl;     // local-frame vector areas (k-invariant row cell)
     Real ia[6];     // 1/(the face's coordinate area) (0: none: a pole)
@@ -87,11 +91,16 @@ struct FvcGeoSp {
     Real cd, sd, ce, se;   // cos, sin of dtheta/2 and dphi/2 (the face frames' turns)
     Real hw[3];     // physical widths dr, r dth, r sin th dph at the centre
     Real st, ct, sp, cp;
-    int jg;         // global theta row
+    int jg;         // global theta row (of the block's class)
+    int nxc, twc, toc;   // its class's rows, wrap table, table offset
   };
   KOKKOS_INLINE_FUNCTION
   void CellInit(const int m, const int i, const int, const int jb, const int kb,
                 Cell &c) const {
+    const int cl = lcm(m);
+    c.nxc = lci(3*cl); c.twc = lci(3*cl + 1); c.toc = lci(3*cl + 2);
+    const Real dx2 = lcr(2*cl), dx3 = lcr(2*cl + 1);
+    const int nx2g = c.nxc, tw = c.twc;
     c.jg = gj(m) + (jb - wb);
     const Real t1 = x2a + c.jg*dx2, t2 = x2a + (c.jg + 1)*dx2;
     const Real tc = x2a + (c.jg + 0.5)*dx2;
@@ -110,11 +119,11 @@ struct FvcGeoSp {
     {   // (cq per table: [s -> t: s cell, t cell, t -> s: s cell, t cell]; the cell is
         // its low faces' t and its high faces' s)
       const int tl = (c.jg > 0) ? c.jg - 1 : tw, th = (c.jg < nx2g - 1) ? c.jg : tw;
-      const int tp = nx2g - 1 + c.jg;
-      c.bq[0] = (tl >= 0) ? cq(4*tl + 1) : 1.0;
-      c.bq[1] = (th >= 0) ? cq(4*th) : 1.0;
-      c.bq[2] = cq(4*tp + 1);
-      c.bq[3] = cq(4*tp);
+      const int tp = nx2g - 1 + c.jg, to = c.toc;
+      c.bq[0] = (tl >= 0) ? cq(4*(tl + to) + 1) : 1.0;
+      c.bq[1] = (th >= 0) ? cq(4*(th + to)) : 1.0;
+      c.bq[2] = cq(4*(tp + to) + 1);
+      c.bq[3] = cq(4*(tp + to));
     }
     c.cd = cos(0.5*dx2); c.sd = sin(0.5*dx2);
     c.ce = cos(0.5*dx3); c.se = sin(0.5*dx3);
@@ -156,7 +165,7 @@ struct FvcGeoSp {
   KOKKOS_INLINE_FUNCTION
   void CartAt(const int m, const int k, const int j, const Real l0, const Real l1,
               const Real l2, Real n[3]) const {
-    const Real tc = x2a + (gj(m) + (j - wb) + 0.5)*dx2;
+    const Real tc = x2a + (gj(m) + (j - wb) + 0.5)*lcr(2*lcm(m));
     const Real ph = lg.Ph(mbsize, m, k, wb);
     ScLocCart(l0, l1, l2, sin(tc), cos(tc), sin(ph), cos(ph), n[0], n[1], n[2]);
   }
@@ -219,6 +228,7 @@ struct FvcGeoSp {
   KOKKOS_INLINE_FUNCTION
   Real Comp(const Cell &c, const int F, const int d, const R &rl, const X &xl) const {
     const int a = F/2, s = F & 1;
+    const int nx2g = c.nxc, tw = c.twc;
     int tab;
     if (a == 1) {
       tab = (s == 0) ? ((c.jg > 0) ? c.jg - 1 : tw) : ((c.jg < nx2g - 1) ? c.jg : tw);
@@ -226,7 +236,7 @@ struct FvcGeoSp {
       tab = nx2g - 1 + c.jg;
     }
     if (tab < 0) {return 0.0;}
-    const int b = (tab*2 + s)*127 + d;
+    const int b = ((tab + c.toc)*2 + s)*127 + d;
     Real v = 0.0;
     for (int e = cmo(b); e < cmo(b + 1); ++e) {v += cmw(e)*rl(cms(e));}
     for (int e = cmxo(b); e < cmxo(b + 1); ++e) {v += cmxw(e)*xl(cmxs(e));}
@@ -243,6 +253,7 @@ struct FvcGeoSp {
   KOKKOS_INLINE_FUNCTION
   Real MeW(const Cell &c, const int Fp, const int e) const {
     const int a = Fp/2, s = (Fp ^ 1) & 1;
+    const int nx2g = c.nxc, tw = c.twc;
     int tab;
     if (a == 0) {return 0.0;}
     if (a == 1) {
@@ -250,7 +261,7 @@ struct FvcGeoSp {
     } else {
       tab = nx2g - 1 + c.jg;
     }
-    return (tab < 0) ? 0.0 : me((tab*2 + s)*FvcDirs::kN + e);
+    return (tab < 0) ? 0.0 : me(((tab + c.toc)*2 + s)*FvcDirs::kN + e);
   }
 };
 }  // namespace
@@ -272,16 +283,6 @@ void RadiationVet::ScFvcSpSetup() {
   fvc_dx2 = (pm->mesh_size.x2max - pm->mesh_size.x2min)/nx2g;
   fvc_dx3 = (pm->mesh_size.x3max - pm->mesh_size.x3min)/nx3g;
   const bool tper = pm->mesh_bcs[BoundaryFace::inner_x2] == BoundaryFlag::periodic;
-  // each block's first global row
-  {
-    RV_REALLOC(fvc_gj, nmb);
-    auto gj_h = Kokkos::create_mirror_view(fvc_gj);
-    auto &mbs = pmy_pack->pmb->mb_size;
-    for (int m = 0; m < nmb; ++m) {
-      gj_h(m) = static_cast<int>(std::lround((mbs.h_view(m).x2min - fvc_x2a)/fvc_dx2));
-    }
-    Kokkos::deep_copy(fvc_gj, gj_h);
-  }
   // the direction set must be the tables' (FvcLocDirs = ScLocSet)
   FvcDirs D;
   FvcLocDirs(D);
@@ -297,66 +298,176 @@ void RadiationVet::ScFvcSpSetup() {
       ScFatal("rad_vet/ray_fvc on sp: the direction set is not ray_local's GLL rings");
     }
   }
-  // the face tables (4 matrices each): theta faces, phi faces, the theta wrap
-  std::vector<double> x2f(nx2g + 1), x2v(nx2g);
-  for (int j = 0; j <= nx2g; ++j) {x2f[j] = fvc_x2a + j*fvc_dx2;}
-  for (int j = 0; j < nx2g; ++j) {x2v[j] = fvc_x2a + (j + 0.5)*fvc_dx2;}
-  FvcRemapHost H;
-  FvcRemapBuildSp(D, nx2g, x2f.data(), x2v.data(), fvc_dx3, H);
-  fvc_tw = -1;
-  if (tper) {
-    FvcRemapMat M[4];
-    double Es[3][3], Et[3][3], nu[3];
-    FvcSpFrame(x2v[nx2g - 1], 0.0, Es);
-    FvcSpFrame(x2v[nx2g - 1] + fvc_dx2, 0.0, Et);
-    FvcCell c;
-    FvcCellSp(0.5, 1.0, x2f[nx2g - 1], x2f[nx2g], -0.5*fvc_dx3, 0.5*fvc_dx3, c);
-    FvcUnit(c.a[3], nu);
-    FvcRemapBuildFace(D, Es, Et, nu, true, M);
-    fvc_tw = H.ntab;
-    H.Add(M);
+  // the face tables per lateral factor (a layered mesh: each row's own theta and phi
+  // spacing; class c's tables at fvc_lci(3 c + 2) on: one concatenated set, so FvcGeoSp
+  // indexes them by its block's offset); a uniform mesh: one class, the tables as before
+  std::vector<int> fcl;   // (the mesh's lateral factors, ascending)
+  for (int g = 0; g < pm->nmb_total; ++g) {
+    const int f = pm->LayF(pm->lloc_eachmb[g].lx1);
+    if (std::find(fcl.begin(), fcl.end(), f) == fcl.end()) {fcl.push_back(f);}
   }
-  // the composites: C+ = M1 M0 (s -> t), C- = M3 M2 (t -> s); entries split by octant
-  const int ntab = H.ntab, N = FvcDirs::kN;
-  int oct[FvcDirs::kN];
-  for (int d = 0; d < N; ++d) {oct[d] = FvcOctantH(D.l[d]);}
-  std::vector<int> mo, mxo, ms, mxs;
-  std::vector<double> mw, mxw;
-  std::vector<double> row(N), col(N);
-  double rdev = 0.0;   // largest |composite row sum - 1| (a uniform field: exact)
-  auto ent = [&](const int tab, const int mt, const int d, auto &&f) {
-    const int b = (tab*4 + mt)*127 + d;
-    for (int e = H.off[b]; e < H.off[b + 1]; ++e) {f(H.src[e], H.wt[e]);}
-    for (int e = H.xoff[b]; e < H.xoff[b + 1]; ++e) {f(H.xsrc[e], H.xwt[e]);}
-  };
-  for (int tab = 0; tab < ntab; ++tab) {
-    for (int s = 0; s < 2; ++s) {
-      const int mA = (s == 0) ? 0 : 2, mB = (s == 0) ? 1 : 3;
-      std::fill(col.begin(), col.end(), 0.0);
-      for (int d = 0; d < N; ++d) {
-        std::fill(row.begin(), row.end(), 0.0);
-        ent(tab, mB, d, [&](const int f, const double wB) {
-          ent(tab, mA, f, [&](const int e, const double wA) {row[e] += wB*wA;});
-        });
+  std::sort(fcl.begin(), fcl.end());
+  const int ncl = static_cast<int>(fcl.size());
+  std::vector<int> ms, mxs, Go2, Gx2, lci;
+  std::vector<double> mw, mxw, Gme, Gcq, lcr;
+  int toff = 0;
+  for (int cl = 0; cl < ncl; ++cl) {
+    const int nxc = nx2g/fcl[cl];
+    const int nx3c = nx3g/fcl[cl];
+    const double x2ac = fvc_x2a;
+    const double dx2c = (pm->mesh_size.x2max - pm->mesh_size.x2min)/nxc;
+    const double dx3c = (pm->mesh_size.x3max - pm->mesh_size.x3min)/nx3c;
+    int twc = -1;
+    const size_t ms0 = ms.size(), mxs0 = mxs.size();
+    // the face tables (4 matrices each): theta faces, phi faces, the theta wrap
+    std::vector<double> x2f(nxc + 1), x2v(nxc);
+    for (int j = 0; j <= nxc; ++j) {x2f[j] = x2ac + j*dx2c;}
+    for (int j = 0; j < nxc; ++j) {x2v[j] = x2ac + (j + 0.5)*dx2c;}
+    FvcRemapHost H;
+    FvcRemapBuildSp(D, nxc, x2f.data(), x2v.data(), dx3c, H);
+    twc = -1;
+    if (tper) {
+      FvcRemapMat M[4];
+      double Es[3][3], Et[3][3], nu[3];
+      FvcSpFrame(x2v[nxc - 1], 0.0, Es);
+      FvcSpFrame(x2v[nxc - 1] + dx2c, 0.0, Et);
+      FvcCell c;
+      FvcCellSp(0.5, 1.0, x2f[nxc - 1], x2f[nxc], -0.5*dx3c, 0.5*dx3c, c);
+      FvcUnit(c.a[3], nu);
+      FvcRemapBuildFace(D, Es, Et, nu, true, M);
+      twc = H.ntab;
+      H.Add(M);
+    }
+    // the composites: C+ = M1 M0 (s -> t), C- = M3 M2 (t -> s); entries split by octant
+    const int ntab = H.ntab, N = FvcDirs::kN;
+    int oct[FvcDirs::kN];
+    for (int d = 0; d < N; ++d) {oct[d] = FvcOctantH(D.l[d]);}
+    std::vector<int> mo, mxo;
+    std::vector<double> row(N), col(N);
+    double rdev = 0.0;   // largest |composite row sum - 1| (a uniform field: exact)
+    auto ent = [&](const int tab, const int mt, const int d, auto &&f) {
+      const int b = (tab*4 + mt)*127 + d;
+      for (int e = H.off[b]; e < H.off[b + 1]; ++e) {f(H.src[e], H.wt[e]);}
+      for (int e = H.xoff[b]; e < H.xoff[b + 1]; ++e) {f(H.xsrc[e], H.xwt[e]);}
+    };
+    for (int tab = 0; tab < ntab; ++tab) {
+      for (int s = 0; s < 2; ++s) {
+        const int mA = (s == 0) ? 0 : 2, mB = (s == 0) ? 1 : 3;
+        std::fill(col.begin(), col.end(), 0.0);
+        for (int d = 0; d < N; ++d) {
+          std::fill(row.begin(), row.end(), 0.0);
+          ent(tab, mB, d, [&](const int f, const double wB) {
+            ent(tab, mA, f, [&](const int e, const double wA) {row[e] += wB*wA;});
+          });
+          mo.push_back(static_cast<int>(ms.size()));
+          mxo.push_back(static_cast<int>(mxs.size()));
+          double rs = 0.0;
+          for (int e = 0; e < N; ++e) {rs += row[e];}
+          if (rs > 0.0) {rdev = std::max(rdev, std::fabs(rs - 1.0));}
+          for (int e = 0; e < N; ++e) {
+            if (row[e] == 0.0) {continue;}
+            if (oct[e] == oct[d]) {
+              ms.push_back(e); mw.push_back(row[e]);
+            } else {
+              mxs.push_back(e); mxw.push_back(row[e]);
+            }
+            col[e] += row[e]*D.w[d];
+          }
+        }
         mo.push_back(static_cast<int>(ms.size()));
         mxo.push_back(static_cast<int>(mxs.size()));
-        double rs = 0.0;
-        for (int e = 0; e < N; ++e) {rs += row[e];}
-        if (rs > 0.0) {rdev = std::max(rdev, std::fabs(rs - 1.0));}
-        for (int e = 0; e < N; ++e) {
-          if (row[e] == 0.0) {continue;}
-          if (oct[e] == oct[d]) {
-            ms.push_back(e); mw.push_back(row[e]);
-          } else {
-            mxs.push_back(e); mxw.push_back(row[e]);
-          }
-          col[e] += row[e]*D.w[d];
+        (void) col;
+      }
+    }
+    // (the layout keeps 127 offsets per row block: one past the last row of a matrix is
+    // the next matrix's first; FvcGeoSp::Comp indexes (tab*2 + s)*127 + d)
+    {
+      std::vector<int> o2, x2;
+      for (int b = 0; b < 2*ntab; ++b) {
+        for (int d = 0; d <= N; ++d) {
+          o2.push_back(mo[b*(N + 1) + d]);
+          x2.push_back(mxo[b*(N + 1) + d]);
         }
       }
-      mo.push_back(static_cast<int>(ms.size()));
-      mxo.push_back(static_cast<int>(mxs.size()));
-      (void) col;
+      Go2.insert(Go2.end(), o2.begin(), o2.end());
+      Gx2.insert(Gx2.end(), x2.begin(), x2.end());
     }
+    // the lagged lateral inflow's energy scaling: per table side the reader's lagged column
+    // measure m_e = sum_d c w_d (l_d . a_F)/A_F x (its row's lagged weight of e: the
+    // cross-octant part if F is d's in-order entry face, else the whole row, CompLag), over
+    // the directions d entering the reader's face F (Cls: the exact projections); c (the
+    // side's booking factor) is common to a side and cancels in rho.  The reader's booked
+    // lagged energy through F is then sum_e m_e X_e (x c / A_F), and the upwind cell's
+    // rho_F = sum_e m_e I_exit,e (its last pass) / sum_e m_e X_e makes it that exit energy
+    // (the remap's columns keep c w |mu|: the in-pass part is exact already)
+    {
+      std::vector<double> me(static_cast<size_t>(2*ntab)*N, 0.0);
+      for (int tab = 0; tab < ntab; ++tab) {
+        for (int s = 0; s < 2; ++s) {
+          // the reader's row and face: theta tables (tab < nxc - 1, the wrap twc) s 0
+          // the row above (low face 2), s 1 the row below (high face 3); phi tables the row
+          // tab - (nxc - 1), face 4 + s
+          int jr, F;
+          if (tab == twc) {
+            jr = (s == 0) ? 0 : nxc - 1; F = 2 + s;
+          } else if (tab < nxc - 1) {
+            jr = (s == 0) ? tab + 1 : tab; F = 2 + s;
+          } else {
+            jr = tab - (nxc - 1); F = 4 + s;
+          }
+          const int a = F/2;
+          FvcCell cl;   // (lateral projections: r-invariant)
+          FvcSpCellLocalRow(0.5, 1.0, x2f[jr], x2f[jr + 1], x2v[jr], dx3c, cl);
+          const double am = std::sqrt(SQR(cl.a[F][0]) + SQR(cl.a[F][1]) + SQR(cl.a[F][2]));
+          const int b = tab*2 + s;
+          for (int d = 0; d < N; ++d) {
+            Real nr[3] = {D.l[d][0], D.l[d][1], D.l[d][2]}, nc[3], p[6];
+            FvcCleanDir(nr, nc);
+            FvcFaceProj(cl, nc, p);
+            if (!(p[F] < 0.0) || am <= 0.0) {continue;}   // (d does not enter by F)
+            const double mu = std::fabs(D.l[d][0]*cl.a[F][0] + D.l[d][1]*cl.a[F][1] +
+                                        D.l[d][2]*cl.a[F][2])/am;
+            const bool ino = ((oct[d] >> a) & 1) == s;   // (F is d's in-order entry face)
+            const int bd = b*(N + 1) + d;
+            if (!ino) {
+              for (int e = mo[bd]; e < mo[bd + 1]; ++e) {
+                me[b*N + ms[e]] += D.w[d]*mu*mw[e];
+              }
+            }
+            for (int e = mxo[bd]; e < mxo[bd + 1]; ++e) {
+              me[b*N + mxs[e]] += D.w[d]*mu*mxw[e];
+            }
+          }
+        }
+      }
+      Gme.insert(Gme.end(), me.begin(), me.end());
+    }
+    // the booking factors (one per table side: both senses agree by the set's symmetry)
+    {
+      std::vector<double> cq(H.cq.size());
+      double asym = 0.0;
+      for (int tab = 0; tab < ntab; ++tab) {
+        for (int c = 0; c < 2; ++c) {
+          cq[4*tab + c] = H.cq[4*tab + c];
+          asym = std::max(asym, std::fabs(H.cq[4*tab + c] - H.cq[4*tab + 2 + c]));
+        }
+      }
+      if (asym > 1.0e-13) {ScFatal("rad_vet/ray_fvc on sp: the half-range flux factors "
+                                   "differ between the two senses of a face");}
+      Gcq.insert(Gcq.end(), cq.begin(), cq.end());
+    }
+
+    if (global_variable::my_rank == 0) {
+      std::cout << "rad_vet/ray_fvc sp: " << ntab << " face tables (theta wrap "
+                << ((twc >= 0) ? "yes" : "no") << "), composite entries " << ms.size()
+                << " in-pass + " << mxs.size() - mxs0 << " lagged (" << (ms.size() - ms0)/(2.0*ntab*N)
+                << " per row), remap max row dev " << H.maxdev << ", composite max |row sum"
+                << " - 1| " << rdev << ", max xo flux "
+                << H.maxxflux << std::endl;
+    }
+    lci.insert(lci.end(), {nxc, twc, toff});
+    lcr.insert(lcr.end(), {dx2c, dx3c});
+    toff += ntab;
   }
   auto up_i = [&](DvceArray1D<int> &v, const std::vector<int> &h) {
     RV_REALLOC(v, std::max<int64_t>(1, h.size()));
@@ -370,97 +481,38 @@ void RadiationVet::ScFvcSpSetup() {
     for (size_t q = 0; q < h.size(); ++q) {vh(q) = h[q];}
     Kokkos::deep_copy(v, vh);
   };
-  // (the layout keeps 127 offsets per row block: one past the last row of a matrix is
-  // the next matrix's first; FvcGeoSp::Comp indexes (tab*2 + s)*127 + d)
-  {
-    std::vector<int> o2, x2;
-    for (int b = 0; b < 2*ntab; ++b) {
-      for (int d = 0; d <= N; ++d) {
-        o2.push_back(mo[b*(N + 1) + d]);
-        x2.push_back(mxo[b*(N + 1) + d]);
-      }
-    }
-    up_i(fvc_cmo, o2);
-    up_i(fvc_cmxo, x2);
-  }
+  up_i(fvc_cmo, Go2);
+  up_i(fvc_cmxo, Gx2);
   up_i(fvc_cms, ms);
   up_i(fvc_cmxs, mxs);
   up_r(fvc_cmw, mw);
   up_r(fvc_cmxw, mxw);
-  // the lagged lateral inflow's energy scaling: per table side the reader's lagged column
-  // measure m_e = sum_d c w_d (l_d . a_F)/A_F x (its row's lagged weight of e: the
-  // cross-octant part if F is d's in-order entry face, else the whole row, CompLag), over
-  // the directions d entering the reader's face F (Cls: the exact projections); c (the
-  // side's booking factor) is common to a side and cancels in rho.  The reader's booked
-  // lagged energy through F is then sum_e m_e X_e (x c / A_F), and the upwind cell's
-  // rho_F = sum_e m_e I_exit,e (its last pass) / sum_e m_e X_e makes it that exit energy
-  // (the remap's columns keep c w |mu|: the in-pass part is exact already)
+  up_r(fvc_me, Gme);
+  up_r(fvc_cq, Gcq);
+  up_i(fvc_lci, lci);
+  up_r(fvc_lcr, lcr);
+  // each block's class and its first global row in that class's rows
   {
-    std::vector<double> me(static_cast<size_t>(2*ntab)*N, 0.0);
-    for (int tab = 0; tab < ntab; ++tab) {
-      for (int s = 0; s < 2; ++s) {
-        // the reader's row and face: theta tables (tab < nx2g - 1, the wrap fvc_tw) s 0
-        // the row above (low face 2), s 1 the row below (high face 3); phi tables the row
-        // tab - (nx2g - 1), face 4 + s
-        int jr, F;
-        if (tab == fvc_tw) {
-          jr = (s == 0) ? 0 : nx2g - 1; F = 2 + s;
-        } else if (tab < nx2g - 1) {
-          jr = (s == 0) ? tab + 1 : tab; F = 2 + s;
-        } else {
-          jr = tab - (nx2g - 1); F = 4 + s;
-        }
-        const int a = F/2;
-        FvcCell cl;   // (lateral projections: r-invariant)
-        FvcSpCellLocalRow(0.5, 1.0, x2f[jr], x2f[jr + 1], x2v[jr], fvc_dx3, cl);
-        const double am = std::sqrt(SQR(cl.a[F][0]) + SQR(cl.a[F][1]) + SQR(cl.a[F][2]));
-        const int b = tab*2 + s;
-        for (int d = 0; d < N; ++d) {
-          Real nr[3] = {D.l[d][0], D.l[d][1], D.l[d][2]}, nc[3], p[6];
-          FvcCleanDir(nr, nc);
-          FvcFaceProj(cl, nc, p);
-          if (!(p[F] < 0.0) || am <= 0.0) {continue;}   // (d does not enter by F)
-          const double mu = std::fabs(D.l[d][0]*cl.a[F][0] + D.l[d][1]*cl.a[F][1] +
-                                      D.l[d][2]*cl.a[F][2])/am;
-          const bool ino = ((oct[d] >> a) & 1) == s;   // (F is d's in-order entry face)
-          const int bd = b*(N + 1) + d;
-          if (!ino) {
-            for (int e = mo[bd]; e < mo[bd + 1]; ++e) {
-              me[b*N + ms[e]] += D.w[d]*mu*mw[e];
-            }
-          }
-          for (int e = mxo[bd]; e < mxo[bd + 1]; ++e) {
-            me[b*N + mxs[e]] += D.w[d]*mu*mxw[e];
-          }
-        }
-      }
+    RV_REALLOC(fvc_lcm, nmb);
+    RV_REALLOC(fvc_gj, nmb);
+    auto lc_h = Kokkos::create_mirror_view(fvc_lcm);
+    auto gj_h = Kokkos::create_mirror_view(fvc_gj);
+    auto &mbs = pmy_pack->pmb->mb_size;
+    const int g0 = pm->gids_eachrank[global_variable::my_rank];
+    for (int m = 0; m < nmb; ++m) {
+      const int f = pm->LayF(pm->lloc_eachmb[g0 + m].lx1);
+      const int cl = static_cast<int>(std::find(fcl.begin(), fcl.end(), f) - fcl.begin());
+      lc_h(m) = cl;
+      gj_h(m) = static_cast<int>(std::lround((mbs.h_view(m).x2min - fvc_x2a)/lcr[2*cl]));
     }
-    up_r(fvc_me, me);
+    Kokkos::deep_copy(fvc_lcm, lc_h);
+    Kokkos::deep_copy(fvc_gj, gj_h);
+  }
+  fvc_tw = lci[1];
+  {
     auto &ix = pm->mb_indcs;
     fvc_rn = DvceArray5D<Real>("vet_fvc_rn", nmb, 4, ix.nx3, ix.nx2, ix.nx1);
     Kokkos::deep_copy(fvc_rn, -1.0);   // (no exit energy yet)
-  }
-  // the booking factors (one per table side: both senses agree by the set's symmetry)
-  {
-    std::vector<double> cq(H.cq.size());
-    double asym = 0.0;
-    for (int tab = 0; tab < ntab; ++tab) {
-      for (int c = 0; c < 2; ++c) {
-        cq[4*tab + c] = H.cq[4*tab + c];
-        asym = std::max(asym, std::fabs(H.cq[4*tab + c] - H.cq[4*tab + 2 + c]));
-      }
-    }
-    if (asym > 1.0e-13) {ScFatal("rad_vet/ray_fvc on sp: the half-range flux factors "
-                                 "differ between the two senses of a face");}
-    up_r(fvc_cq, cq);
-  }
-  if (global_variable::my_rank == 0) {
-    std::cout << "rad_vet/ray_fvc sp: " << ntab << " face tables (theta wrap "
-              << ((fvc_tw >= 0) ? "yes" : "no") << "), composite entries " << ms.size()
-              << " in-pass + " << mxs.size() << " lagged (" << ms.size()/(2.0*ntab*N)
-              << " per row), remap max row dev " << H.maxdev << ", composite max |row sum"
-              << " - 1| " << rdev << ", max xo flux "
-              << H.maxxflux << std::endl;
   }
 }
 
@@ -480,6 +532,7 @@ void RadiationVet::ScFvcOneSp() {
   geo.me = fvc_me;
   geo.x2a = fvc_x2a; geo.dx2 = fvc_dx2; geo.dx3 = fvc_dx3;
   geo.nx2g = fvc_nx2g; geo.tw = fvc_tw; geo.wb = vgd_w;
+  geo.lcm = fvc_lcm; geo.lci = fvc_lci; geo.lcr = fvc_lcr;
 #include "rad_vet/closure/rays/sc_fvc_pass.inc"
 }
 

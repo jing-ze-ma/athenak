@@ -53,6 +53,10 @@
   auto lv_ = fvc_lv;
   auto lo_ = fvc_lo;
   auto nb_ = fvc_nb;
+  auto lys_ = fvc_lys;
+  auto lyo_ = fvc_lyo;
+  auto lyd_ = fvc_lyd;
+  const Kokkos::Array<int, 2> lynh_ = {fvc_lynh[0], fvc_lynh[1]};
   auto tcl_ = fvc_tcl;
   const int ncol = fvc_ncol;
   auto sb_ = fvc_dsb;
@@ -361,9 +365,8 @@
   const bool wave = fvc_wave;
   const bool trk = fvc_trk;   // (track the planes' largest change in fvc_chg)
   auto chg_ = fvc_chg;
-  const Kokkos::Array<int, 3> ng_ = {fvc_ng[0], fvc_ng[1], fvc_ng[2]};
-  auto gt_ = fvc_gt;
-  const int nwl = wave ? (ng_[0] + ng_[1] + ng_[2] - 2) : 1;
+  auto wlt_ = fvc_wlt;
+  const int nwl = wave ? fvc_nwl : 1;
   const int wcol = (!wave || G::kAll || G::kSeam) ? ncol : 1;
   // the ray cut (line-3y, ScFvcCutSet): the tile rows below fvc_wcb(m) are not walked
   const bool cut_ = fvc_cut;
@@ -374,11 +377,16 @@
   // over every tile, a slot got several live tiles while others idled: cart 3.7x). The
   // tiles of a launch are independent: the order changes no bits
   {
+    // (the key: the cut's rows, the sweep, and the wave levels' table (FvcWaveLevels:
+    // a layered mesh's levels differ from the uniform sum), whose layout changes with
+    // the layer state; the table itself is set per setup, so its key is its size, the
+    // layer flag and the level count, all a re-setup changes)
+    const int g0w = pmy_pack->pmesh->gids_eachrank[global_variable::my_rank];
     std::vector<int> key(fvc_wcbh);
-    key.insert(key.end(), {cut_ ? 1 : 0, wave ? 1 : 0, wcol, nwl, nlg});
+    key.insert(key.end(), {cut_ ? 1 : 0, wave ? 1 : 0, wcol, nwl, nlg, fvc_lay ? 1 : 0,
+                           fvc_nwl, static_cast<int>(fvc_wltg.size()), g0w});
     if (key != fvc_lvk || !fvc_lvt.is_allocated()) {
       auto oo_h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), fvc_oo);
-      auto gt_h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), fvc_gt);
       auto tcl_h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), fvc_tcl);
       std::vector<int> lst;
       fvc_lvo.assign(nwl*wcol + 1, 0);
@@ -391,14 +399,9 @@
             if (wcol > 1 && tcl_h(lg) != clr) {continue;}
             if (cut_ && Tc[0]*t1 < fvc_wcbh[m]) {continue;}
             bool lv = !wave;
-            for (int o = 0; o < 8 && !lv; ++o) {
+            for (int o = 0; o < 8 && !lv; ++o) {   // (FvcWaveLevels' table)
               if (oo_h(o+1) == oo_h(o)) {continue;}
-              int L = 0;
-              for (int a = 0; a < 3; ++a) {
-                const int Ga = gt_h(m,a) + Tc[a];
-                L += (!(o & (1 << a))) ? Ga : ng_[a] - 1 - Ga;
-              }
-              lv = (L == wl);
+              lv = (fvc_wltg[(static_cast<size_t>(g0w + m)*ntile + T)*8 + o] == wl);
             }
             if (lv) {lst.push_back(lg);}
           }
@@ -416,11 +419,77 @@
   auto lt_ = fvc_lvt;
   auto lc_ = fvc_lvc;
   Kokkos::deep_copy(lc_, 0);
-  hostpump::Behind();   // (queued host copies go behind the pass: rays_td_old = host)
+  bool lydty = true;   // (the layer staging is due: the pass start, or a launch ran)
+  bool bhd = false;    // (hostpump::Behind done)
   for (int wl = 0; wl < nwl; ++wl) {
   for (int clr = 0; clr < wcol; ++clr) {
   const int li = wl*wcol + clr, lo0 = fvc_lvo[li], nlv = fvc_lvo[li + 1] - lo0;
   if (nlv > 0) {
+  // the 2:1 layer interfaces' staging (sc_fvc_layer.cpp): each local send of a link packs
+  // the sender's exit planes at its interface face (memo: its boundary cells' X^n, else
+  // S over Gamma^4, as the memo inflow), a finer sender the area mean of each coarse
+  // cell's 2 x 2 children (-0, no light of d, only if all four are), a coarser one its
+  // quarter's cells; ScFvcLayXfer moves them into the receivers' fvc_lys.  At the pass
+  // start and before every later launch that runs, when a launch ran since the last pack:
+  // a reader sees the other layer's planes as of the launches before its own (its upwind
+  // tiles' of this pass, the rest the last pass's).  The first pack goes before
+  // hostpump::Behind, so the queued host copies go behind the pass kernels, not between
+  // the staging's pack and transfer
+  if (fvc_lay && lydty) {
+  if (fvc_lynt > 0) {
+    auto lyt_ = fvc_lyt;
+    auto lydl_ = fvc_lydl;
+    auto lyw_ = fvc_lyw;
+    auto lsb_ = fvc_lysb;
+    const int hx2 = nx2/2, nq = fvc_lyq, nhm = std::max(fvc_lynh[0], fvc_lynh[1]);
+    par_for("vet_fvc_lay_pack", DevExeSpace(), 0, fvc_lynt - 1, 0, nq - 1, 0, nhm - 1,
+    KOKKOS_LAMBDA(const int e, const int q, const int h) {
+      const int mm = lyt_(e,0), sd = lyt_(e,1), csn = lyt_(e,2), rs = lyt_(e,5);
+      const int nh = lynh_[rs];
+      if (h >= nh) {return;}
+      const int d = lydl_(rs*n + h);
+      const int jj = q % hx2, kk = q/hx2;
+      const int i = is + ((sd == 1) ? nx1 - 1 : 0);
+      const int Tc0 = (sd == 1) ? nt1 - 1 : 0;
+      auto val = [&](const int j, const int k) -> Real {
+        if (memo) {
+          const Real g = tdg(mm, i, j, k, d);
+          if (g >= 0.0) {return g;}
+          Real ncr[3];
+          geo.CartAt(mm, wb + k, wb + j, dir_(d,0), dir_(d,1), dir_(d,2), ncr);
+          const Real gu = ScGam(bv_, dop_, mm, wb + k + bko, wb + j + bjo, i, ncr[0],
+                                ncr[1], ncr[2]);
+          return exp(cs_(mm,1,wb + k,wb + j,i))/SQR(SQR(gu));
+        }
+        const int T = Tc0 + nt1*(j/t2 + nt2*(k/t3));
+        const int col = j % t2 + t2*(k % t3);
+        return static_cast<Real>(fr_((frm_(mm, T)*ptot + col)*n + d));
+      };
+      Real v;
+      if (csn) {   // (a coarser sender: its quarter's cell)
+        v = val(lyt_(e,3)*hx2 + jj, act3 ? lyt_(e,4)*(nx3/2) + kk : 0);
+      } else {     // (a finer sender: the area mean of the 2 x 2 children)
+        const int na3 = act3 ? 2 : 1;
+        const Real w0 = lyw_(mm,2*jj), w1 = lyw_(mm,2*jj + 1);
+        const Real iw = 1.0/((w0 + w1)*na3);
+        Real sum = 0.0;
+        bool any = false;
+        for (int a3 = 0; a3 < na3; ++a3) {
+          for (int a2 = 0; a2 < 2; ++a2) {
+            const Real x = val(2*jj + a2, act3 ? 2*kk + a3 : 0);
+            any = any || !Kokkos::signbit(x);
+            sum += ((a2 == 0) ? w0 : w1)*iw*x;
+          }
+        }
+        v = any ? sum : Real(-0.0);
+      }
+      lsb_(lyt_(e,6) + static_cast<int64_t>(q)*nh + h) = v;
+    });
+  }
+  ScFvcLayXfer();
+  }
+  lydty = false;
+  if (!bhd) {hostpump::Behind(); bhd = true;}   // (queued host copies go behind the pass: rays_td_old = host)
   auto pol = FvcPol(DevExeSpace(), std::min(nsl, nlv), tsz, vl)
                  .set_scratch_size(1, Kokkos::PerTeam(rgb + fsb))
                  .set_scratch_size(0, Kokkos::PerTeam(CellView::shmem_size(tsz)));
@@ -459,12 +528,7 @@
     if (wave) {
       for (int o = 0; o < 8; ++o) {
         if (oo_(o+1) == oo_(o)) {continue;}
-        int L = 0;
-        for (int a = 0; a < 3; ++a) {
-          const int Ga = gt_(m,a) + Tc[a];
-          L += (((o >> a) & 1) == 0) ? Ga : ng_[a] - 1 - Ga;
-        }
-        if (L == wl) {fsn = true;}
+        if (wlt_(lg*8 + o) == wl) {fsn = true;}   // (FvcWaveLevels)
       }
     }
     if (fsn) {
@@ -478,7 +542,8 @@
           // the S gradient's neighbours: inside the block, or across a block face with a
           // neighbour (the band); a physical face: missing
           const bool hx[3][2] = {
-            {ib > 0 || nb_(m,0) >= 0, ib < nx1 - 1 || nb_(m,1) >= 0},
+            {ib > 0 || nb_(m,0) >= 0 || nb_(m,0) == -3,
+             ib < nx1 - 1 || nb_(m,1) >= 0 || nb_(m,1) == -3},
             {act2 && (jb > wb || nb_(m,2) >= 0), act2 && (jb < wb + nx2 - 1 || nb_(m,3) >= 0)},
             {act3 && (kb > wb || nb_(m,4) >= 0), act3 && (kb < wb + nx3 - 1 || nb_(m,5) >= 0)}};
           const Real lsc = cs_(m,1,kb,jb,i);
@@ -522,8 +587,13 @@
             // x1 ghosts of S are not filled; was block-local, so layouts differed)
             auto x1n = [&](const int s, Real &sv, Real &tv) {
               int mm = m, ii = i + s;
-              if (ii < is) {mm = nb_(m,0); ii += nx1;}
-              if (ii >= is + nx1) {mm = nb_(m,1); ii -= nx1;}
+              // (a 2:1 layer interface: the own x1 ghost of the source (LayerBV: a finer
+              // side the coarse cell's ln chi, ln S, a coarser one its children's mean,
+              // VetRaySourceEnd) with the other layer's x1 width there)
+              const bool lyx = (ii < is && nb_(m,0) == -3) ||
+                               (ii >= is + nx1 && nb_(m,1) == -3);
+              if (!lyx && ii < is) {mm = nb_(m,0); ii += nx1;}
+              if (!lyx && ii >= is + nx1) {mm = nb_(m,1); ii -= nx1;}
               if (mm >= nmb) {
                 const int64_t hc = hcl(mm - nmb, ii - is, jb - wb, kb - wb);
                 sv = exp(hat(mm - nmb, 0, hc, 0));
@@ -602,14 +672,7 @@
       const int d0 = oo_(o), nd = oo_(o+1) - d0;
       if (nd == 0) {continue;}
       const int sg[3] = {(o & 1) ? -1 : 1, (o & 2) ? -1 : 1, (o & 4) ? -1 : 1};
-      if (wave) {
-        int L = 0;
-        for (int a = 0; a < 3; ++a) {
-          const int Ga = gt_(m,a) + Tc[a];
-          L += (sg[a] > 0) ? Ga : ng_[a] - 1 - Ga;
-        }
-        if (L != wl) {continue;}
-      }
+      if (wave && wlt_(lg*8 + o) != wl) {continue;}   // (FvcWaveLevels)
       const bool act[3] = {true, act2, act3};
       // the in-order entry / exit face of each axis
       const int gin[3] = {(sg[0] > 0) ? 0 : 1, (sg[1] > 0) ? 2 : 3, (sg[2] > 0) ? 4 : 5};
@@ -667,10 +730,13 @@
         bool phys = false;
         const bool xbl = (Tu[a] < 0 || Tu[a] >= ntc[a]);   // (across the block face)
         const int fb = 2*a + ((sg[a] > 0) ? 0 : 1);
+        bool lyi = false;   // (a 2:1 layer interface: the staging's, fvc_lys)
         if (xbl) {
           const int f = fb;
           mu = nb_(m,f);
-          if (mu < 0) {
+          if (mu == -3) {
+            lyi = true;
+          } else if (mu < 0) {
             phys = true;
           } else {
             Tu[a] = (sg[a] > 0) ? ntc[a] - 1 : 0;
@@ -678,7 +744,7 @@
         }
         // a cs panel seam: the neighbour's exit plane (its face fn, its axis, its
         // directions) through the seam's composite row, into this cell's frame
-        const bool sea = G::kSeam && xbl && !phys && geo.Seam(m, fb);
+        const bool sea = G::kSeam && xbl && !phys && !lyi && geo.Seam(m, fb);
         if (sea) {
           const int ut1[3] = {(a == 0) ? ((sg[0] > 0) ? 0 : tt[0] - 1) : cb,
                               (a == 1) ? ((sg[1] > 0) ? 0 : tt[1] - 1) : ((a == 0) ? cb : cc),
@@ -718,6 +784,15 @@
           // (I^n's own moments: the neighbour's X^n through the seam row, planes untouched)
           v = memo ? geo.SeamIn(m, fb, jb1, kb1, d, xne, xne)
                    : geo.SeamIn(m, fb, jb1, kb1, d, fre, xne);
+        } else if (lyi) {
+          // (the other layer's exit (memo: its X^n) through the interface, ScX1Layer's
+          // rule: a coarser reader the area mean of its 2 x 2 children, a finer one its
+          // coarse cell's; one read, the same on every layout and rank count)
+          const int sd = fb & 1, bo = lyo_(2*(2*m + sd)), W = lyo_(2*(2*m + sd) + 1);
+          const int jc = Tc[1]*tt[1] + cb, kc = Tc[2]*tt[2] + cc;
+          const bool fin = W < nx2;
+          const int js2 = fin ? jc/2 : jc, ks2 = (fin && act3) ? kc/2 : kc;
+          v = lys_(bo + (static_cast<int64_t>(ks2)*W + js2)*lynh_[sd] + lyd_(d));
         } else if (!phys && memo) {
           // (I^n's own moments: the upwind cell's exit value is its X^n_d, as inside the
           // tile; the planes keep the walk's solve)
@@ -802,7 +877,8 @@
           // the S gradient's neighbours: inside the block, or across a block face with a
           // neighbour (the band); a physical face: missing
           const bool hx[3][2] = {
-            {ib > 0 || nb_(m,0) >= 0, ib < nx1 - 1 || nb_(m,1) >= 0},
+            {ib > 0 || nb_(m,0) >= 0 || nb_(m,0) == -3,
+             ib < nx1 - 1 || nb_(m,1) >= 0 || nb_(m,1) == -3},
             {act2 && (jb > wb || nb_(m,2) >= 0), act2 && (jb < wb + nx2 - 1 || nb_(m,3) >= 0)},
             {act3 && (kb > wb || nb_(m,4) >= 0), act3 && (kb < wb + nx3 - 1 || nb_(m,5) >= 0)}};
           // (S_c, chi_c and the slopes: the tile's staged values, fs_ above)
@@ -979,6 +1055,13 @@
                 if ((noedge && (elo || ehi)) || (nox1sl && b == 0)) {continue;}
                 const int sdl = (sg[b] > 0) ? 0 : 1;   // (the lower neighbour's side)
                 if ((elo && !hx[b][sdl]) || (ehi && !hx[b][1 - sdl])) {continue;}
+                // (a 2:1 layer interface along x1: no step of the other layer's memory
+                // (its cells are not this grid's): no slope along x1, both sides one
+                // decision, as a physical face)
+                if (b == 0 && ((elo && ib == ((sdl == 0) ? 0 : nx1 - 1) &&
+                                nb_(m,sdl) == -3) ||
+                               (ehi && ib == ((sdl == 1) ? 0 : nx1 - 1) &&
+                                nb_(m,1 - sdl) == -3))) {continue;}
                 if (G::kSeam && b > 0) {   // (cs: none across a panel seam, as above)
                   const int pb0 = (b == 1) ? jb : kb, nxb = (b == 1) ? nx2 : nx3;
                   const bool slo = elo && (sdl == 0 ? pb0 == wb : pb0 == wb + nxb - 1) &&
@@ -1345,10 +1428,12 @@
       tile(lt_(lo0 + r));
     }
   });
+  lydty = true;
   }
   // (what this launch made on a remote neighbour's face: to it, before the next launch)
   if (fvc_hon) {FvcHaloLaunch(wave ? 1 : 0, wl*wcol + clr);}
   }
   }
+  if (!bhd) {hostpump::Behind();}   // (no launch ran)
   fvc_par = 0;
   (void) pin;

@@ -44,6 +44,7 @@
 #include "athena.hpp"
 #include "globals.hpp"
 #include "mesh/mesh.hpp"
+#include "mesh/mesh_layers.hpp"
 #include "coordinates/coordinates.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "utils/repro_sum.hpp"
@@ -250,6 +251,13 @@ void RadiationVet::ScFvcSetup() {
                                 BoundaryFace::inner_x3, BoundaryFace::outer_x3};
     fvc_nbg.assign(nmb*6, -1);
     fvc_nbf.assign(nmb*6, -1);
+    // (a layered mesh: each x1 row its own lateral block counts; an x1 face between rows
+    // of two lateral factors is a 2:1 interface, fvc_nb -3, its reads ScFvcLaySetup's)
+    fvc_lay = pm->layered && fvc_geo != 2;
+    auto rowb = [&](const int a, const int lx1) -> int {
+      if (!pm->layered || a == 0) {return nbx[a];}
+      return (a == 1) ? pm->nmb_rootx2/pm->LayF(lx1) : pm->nmb_rootx3/pm->LayF(lx1);
+    };
     for (int m = 0; m < nmb && fvc_geo != 2; ++m) {   // (cs: ScFvcCsSetup)
       LogicalLocation &l = pm->lloc_eachmb[g0 + m];
       const int lx[3] = {static_cast<int>(l.lx1), static_cast<int>(l.lx2),
@@ -262,7 +270,8 @@ void RadiationVet::ScFvcSetup() {
         nb_h(m,f) = -1;
         if (nx[a] == 1) {continue;}
         const bool per = (pm->mesh_bcs[bf[f]] == BoundaryFlag::periodic);
-        if (q[a] < 0 || q[a] >= nbx[a]) {
+        const int nba = rowb(a, lx[0]);
+        if (q[a] < 0 || q[a] >= nba) {
           if (!per) {
             if (pm->mesh_bcs[bf[f]] == BoundaryFlag::reflect ||
                 (a == 0 && ((f == 0 && ibc_x1min == VET_IBC_REFLECT) ||
@@ -271,8 +280,12 @@ void RadiationVet::ScFvcSetup() {
             }
             continue;
           }
-          q[a] = (q[a] + nbx[a]) % nbx[a];
+          q[a] = (q[a] + nba) % nba;
           fvc_per = true;
+        }
+        if (a == 0 && pm->layered && pm->LayF(q[0]) != pm->LayF(lx[0])) {
+          nb_h(m,f) = -3;   // (a 2:1 interface: no record, the staging's)
+          continue;
         }
         const int g = gof[(q[2]*nbx[1] + q[1])*nbx[0] + q[0]];
         if (g < 0) {ScFatal("rad_vet/ray_fvc: incomplete MeshBlock grid");}
@@ -340,6 +353,7 @@ void RadiationVet::ScFvcSetup() {
   RV_REALLOC(fvc_od, n);
   RV_REALLOC(fvc_odi, n);
   RV_REALLOC(fvc_oo, 9);
+  FvcWaveLevels();   // (the wave sweep's launch per tile and octant)
   FvcHaloSetup();   // (remote neighbours: records, buffers; sc_fvc_halo.cpp)
   fvc_on = true;
   fvc_par = 0;
@@ -348,6 +362,67 @@ void RadiationVet::ScFvcSetup() {
   // a restart: the file's planes, fvc_psol and fvc_cyc0 (the straight run's state), not a
   // cold seed (io/rad_vet_restart.cpp)
   if (FvcRstApply()) {fvc_cold = false;}
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::FvcWaveLevels
+//! \brief the wave sweep's launch of every (block, tile, octant): a tile runs after every
+//! upwind tile of the octant.  Uniform mesh: sum_a of the mirrored global tile index
+//! (the levels as before, bitwise).  Layered (2:1 lateral interfaces): the lateral index
+//! in the finest row's tiles, a coarse tile at its downwind-most finest tile (its fine
+//! x1 neighbours upwind are then at most level - 1 x1 step), and the x1 index weighted
+//! A = 1 + (lateral axes) (Fmax - 1), so a coarse tile's fine downwind x1 neighbours
+//! (lateral index from its first finest tile) still come later.  One host table for the
+//! pass (fvc_wlt) and the halo lists (fvc_wltg, every block's)
+
+void RadiationVet::FvcWaveLevels() {
+  Mesh *pm = pmy_pack->pmesh;
+  const int nmb = pmy_pack->nmb_thispack, ntile = fvc_ntile;
+  const int g0 = pm->gids_eachrank[global_variable::my_rank];
+  const bool lay = pm->layered && fvc_geo != 2;
+  int fmin = 1 << 30, fmax = 1;
+  for (int g = 0; g < pm->nmb_total && lay; ++g) {
+    const int f = pm->LayF(pm->lloc_eachmb[g].lx1);
+    fmin = std::min(fmin, f);
+    fmax = std::max(fmax, f);
+  }
+  if (!lay) {fmin = 1; fmax = 1;}
+  const int frx = fmax/fmin;
+  const int nlat = (pm->mb_indcs.nx2 > 1 ? 1 : 0) + (pm->mb_indcs.nx3 > 1 ? 1 : 0);
+  const int A = lay ? 1 + nlat*(frx - 1) : 1;
+  fvc_wltg.assign(static_cast<size_t>(pm->nmb_total)*ntile*8, 0);
+  int lmx = 0;
+  for (int g = 0; g < pm->nmb_total; ++g) {
+    const int fr = lay ? pm->LayF(pm->lloc_eachmb[g].lx1)/fmin : 1;
+    for (int T = 0; T < ntile; ++T) {
+      const int Tc[3] = {T % fvc_nt[0], (T/fvc_nt[0]) % fvc_nt[1],
+                         T/(fvc_nt[0]*fvc_nt[1])};
+      for (int o = 0; o < 8; ++o) {
+        int L = 0;
+        for (int a = 0; a < 3; ++a) {
+          const int sg = (o >> a) & 1 ? -1 : 1;
+          const int G = fvc_gtg[g*3 + a] + Tc[a];
+          if (a == 0 || fr == 1) {
+            L += ((a == 0) ? A : 1)*((sg > 0) ? G : fvc_ng[a] - 1 - G);
+          } else {   // (finest tiles: this tile covers fr of them)
+            const int Gf = G*fr;
+            L += (sg > 0) ? Gf + fr - 1 : fvc_ng[a] - 1 - Gf;
+          }
+        }
+        fvc_wltg[(static_cast<size_t>(g)*ntile + T)*8 + o] = L;
+        lmx = std::max(lmx, L);
+      }
+    }
+  }
+  fvc_nwl = lmx + 1;
+  RV_REALLOC(fvc_wlt, std::max(1, nmb*ntile*8));
+  auto w_h = Kokkos::create_mirror_view(fvc_wlt);
+  for (int m = 0; m < nmb; ++m) {
+    for (int q = 0; q < ntile*8; ++q) {
+      w_h(m*ntile*8 + q) = fvc_wltg[static_cast<size_t>(g0 + m)*ntile*8 + q];
+    }
+  }
+  Kokkos::deep_copy(fvc_wlt, w_h);
 }
 
 //----------------------------------------------------------------------------------------
@@ -383,6 +458,7 @@ void RadiationVet::ScFvcTables() {
   Kokkos::deep_copy(fvc_oo, oo_h);
   Kokkos::deep_copy(fvc_odi, odi_h);
   fvc_maxo = mx;   // (the ring: per-team scratch in the pass)
+  if (fvc_lay) {ScFvcLaySetup();}   // (2:1 layer interfaces, per set: sc_fvc_layer.cpp)
 }
 
 //----------------------------------------------------------------------------------------
@@ -684,6 +760,50 @@ void RadiationVet::ScFvcPass() {
     if ((!(crel > ptol) && !((cvgw || q0) && p < 2)) || p >= ncap) {break;}
   }
   fvc_trk = false;
+  // a 2:1 layer interface: the coarse face's booked sums (CLN_FX + 0..3) = the area mean
+  // of its fine sub-faces' (ScX1Layer's sums rule; LayerBV::FixFlux, sum A_f F_f / A_c),
+  // so the interface books the fine side's energy and momentum exactly; the finer side
+  // keeps its own
+  if (fvc_lay) {
+    // (ray_fvc_dbg 1024, diagnostic: the walk's own coarse-face energy booking against
+    // its fine sub-faces' area mean before the fix: FVCLAY max |change| / max |FX| on
+    // the coarse interface faces; the frame turn between a coarse cell and its children,
+    // O(dtheta^2) on sp, 0 on the slab)
+    const bool lyd = (fvc_dbg & 1024) != 0;
+    auto &ixl = pmy_pack->pmesh->mb_indcs;
+    const int nmbl = pmy_pack->nmb_thispack, isl = ixl.is, iel = ixl.ie;
+    const int ksl = ixl.ks, jsl = ixl.js, n2l = ixl.nx2, n3l = ixl.nx3;
+    auto rol = pmy_pack->pmesh->play->Roles();
+    auto csl = cln_s;
+    DvceArray4D<Real> pre;
+    if (lyd) {
+      pre = DvceArray4D<Real>("vet_fvc_laydbg", nmbl, 2, n3l, n2l);
+      par_for("vet_fvc_laydbg0", DevExeSpace(), 0, nmbl - 1, 0, 1, 0, n3l - 1, 0, n2l - 1,
+      KOKKOS_LAMBDA(const int m, const int sd, const int k, const int j) {
+        pre(m,sd,k,j) = csl(m,CLN_FX,ksl + k,jsl + j,sd ? iel + 1 : isl);
+      });
+    }
+    pmy_pack->pmesh->play->FixFlux(cln_s, CLN_FX, 4);
+    if (lyd) {
+      Real dmx = 0.0, fmx = 0.0;
+      Kokkos::parallel_reduce("vet_fvc_laydbg1", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+          nmbl*2*n3l*n2l),
+      KOKKOS_LAMBDA(const int q, Real &a, Real &b) {
+        const int j = q % n2l, k = (q/n2l) % n3l, sd = (q/(n2l*n3l)) % 2;
+        const int m = q/(2*n2l*n3l);
+        if (rol(2*m + sd,0) != 2) {return;}
+        const Real v = csl(m,CLN_FX,ksl + k,jsl + j,sd ? iel + 1 : isl);
+        a = fmax(a, fabs(v - pre(m,sd,k,j)));
+        b = fmax(b, fabs(v));
+      }, Kokkos::Max<Real>(dmx), Kokkos::Max<Real>(fmx));
+      dmx = GlobalReduce(dmx, true);
+      fmx = GlobalReduce(fmx, true);
+      if (global_variable::my_rank == 0) {
+        std::printf("FVCLAY cycle %d coarse-face booking vs fine mean: max change %.6e "
+                    "max |FX| %.6e rel %.6e\n", cyc, dmx, fmx, (fmx > 0.0) ? dmx/fmx : 0.0);
+      }
+    }
+  }
   fvc_pib = 0;   // (between builds vgd_i is the solve's scratch)
   if (cvg && !(crel > ptol)) {fvc_psol = true;}
   if (cvg && (cln_verbose > 0 || crel > ptol) && global_variable::my_rank == 0) {
