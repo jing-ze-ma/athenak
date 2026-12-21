@@ -269,10 +269,9 @@ void RadiationVet::Time2Init(ParameterInput *pin) {
     RV_REALLOC(t2f2, nmb, n3, n2+1, n1);
     if (trans_x3) {RV_REALLOC(t2f3, nmb, n3+1, n2, n1);}
   }
-  if (vet_sc) {
-    RV_REALLOC(vet_prev, nmb, VET_T2_NVET, n3, n2, n1);
-    Kokkos::deep_copy(vet_prev, 0.0);
-  }
+  // (vet_prev: no reader -- the restart record keeps its VET_T2_NVET channels as zeros,
+  // a restart's are read past; was 2 x 6 Reals per ghosted cell with dt_retry's copy)
+  vet_prev = DvceArray5D<Real>();
   t2_ok = false;
   if (global_variable::my_rank == 0) {
     std::cout << "<rad_vet> time_scheme=sdirk2 (g=" << kT2G << "; first step, restarts "

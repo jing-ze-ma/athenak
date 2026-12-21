@@ -240,8 +240,8 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
   int c = 0;
   put(c, VET_T2_NK, t2k1, 0);
   c += VET_T2_NK;
-  if (vet_sc) {
-    put(c, VET_T2_NVET, vet_prev, 0);
+  if (vet_sc) {   // (vet_prev's channels: zeros, the record's layout kept; no reader)
+    for (int k = 0; k < VET_T2_NVET; ++k) one(c + k, 0.0);
     c += VET_T2_NVET;
   }
   // force_reference = clean (wb_level): the reference force (and potentials) and
@@ -427,10 +427,7 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
   }
   ch -= VET_T2_NK;
   if (vet_sc) {
-    if (ch < VET_T2_NVET) {
-      DeepCopyAcross(Kokkos::subview(vet_prev, mb, ch, AL, AL, AL), w);
-      return;
-    }
+    if (ch < VET_T2_NVET) return;   // (vet_prev's channels: read past, no reader)
     ch -= VET_T2_NVET;
   }
   if (force_ref == VET_FREF_CLEAN || FrefLvlRst()) {

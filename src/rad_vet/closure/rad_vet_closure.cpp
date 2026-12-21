@@ -618,8 +618,15 @@ void RadiationVet::ClosureFill(const bool built) {
   // RayFaceSums rewrites, so nothing there lives across a build; within its size only)
   const bool fwo = built && cln_w.o.data() != nullptr && !MemArenaIn(cln_w.o.data()) &&
                    cln_w.o.span() >= nfsc;
-  Real *const fpa = fwo ? cln_w.o.data() : ((built && static_cast<int64_t>(nfsc) <= MemArenaBuildNeed()) ?
-                                MemArenaBuild(nfsc) : nullptr);
+  // (mem_arena: over the intensities themselves, dead once TraceRays is done -- the
+  // keep, ClosureFromSc, RayFaceIn / RayFaceSums all read them inside it -- and rewritten
+  // by the next build; else the build scratch above them, which every RayFaceSums
+  // rewrites)
+  const bool fin = built && !fwo && marena_on && marena.data() != nullptr &&
+                   static_cast<int64_t>(nfsc) <= marena_sw;
+  Real *const fpa = fwo ? cln_w.o.data() : (fin ? marena.data() :
+      ((built && static_cast<int64_t>(nfsc) <= MemArenaBuildNeed()) ?
+       MemArenaBuild(nfsc) : nullptr));
   const DvceArray5D<Real> fsc = (fpa != nullptr) ?
       DvceArray5D<Real>(fpa, cln_s.extent_int(0), nfl, cln_s.extent_int(2),
                         cln_s.extent_int(3), cln_s.extent_int(4)) :
