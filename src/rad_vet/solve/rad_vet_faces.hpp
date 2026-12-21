@@ -1112,7 +1112,11 @@ Real FaceRayPi(const SA &x, const int dir, const int c, const int m, const int k
   const Real q = x.cs(m,f0+1+c,kc,jc,i);
   // ray_fvc on sp: the walk books the exact face's own momentum flux per unit area, along
   // its unit normal, components in the face's (e_r, e_theta, e_phi): no chord-vector turn
+  // (the face sums of both: per the area DivW uses, so area x value = the walk's booking)
   if (x.ffv && x.sph) return q;
+  // ray_fvc on the cubed sphere: Cartesian components of the momentum through the exact
+  // face vector a_F, per DivW's area (ae0 radial, area[dir] lateral): no closed-S turn
+  if (x.ffv && x.cub) return q;
   if (x.sph) {
     const Real t = x.ftl(m,dir,dir,j);
     return q + ((c == dir) - x.ftl(m,dir,c,j))*x.cs(m,f0+1+dir,kc,jc,i)/t;
