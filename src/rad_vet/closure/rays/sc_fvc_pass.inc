@@ -78,6 +78,24 @@
   // (a q = 0 build's first pass over solved planes only makes vgd_i: its lagged entries
   // are S, so its exits would undo the solved planes; ScFvcPass, fvc_nwp)
   const bool nwp = fvc_nwp;
+  // the lagged lateral inflow's energy scaling (geometries with kRho: sp): a lagged
+  // read (the cross-octant part of a composite row, an against-order entry's CompLag
+  // row) takes the upwind cell's X^n, a cell mean, while that cell spent its exit value
+  // through the face (in vacuum X^n is ~3 % below it: the lateral faces did not
+  // conserve, r^2 F lost ~0.3 %/cell, line-3k #2).  The upwind cell sums per lateral face
+  // F its exit energy N_F = sum_e m_e I_exit,e (MeW's m_e: the reader's lagged column
+  // measure; a direction that does not leave by F counts its lagged value, neutral) into
+  // fvc_rn; at the next pass's start it divides by D_F = sum_e m_e X_e of the values that
+  // pass's readers take (X^n, a q = 0 build's vgd_i, else S): rho_F = N_F/D_F (fvc_rf),
+  // and the readers take their lagged values times rho_F.  The booked lagged energy is
+  // then the upwind's exit energy of the last pass in every pass (whatever X changed in
+  // between: N is an energy, not a ratio), the angular shape stays X's.  Not in a build
+  // of I^n's own moments (memo) nor in a q = 0 build's vgd_i-only first pass (nwp):
+  // unscaled, N kept
+  constexpr bool krho = fvcd::FvcHasRho<G>::value;
+  const bool urho = krho && !memo && !nwp;
+  auto rf_ = fvc_rf;
+  auto rn_ = fvc_rn;
   // the stored X^n of cell (block mm, shell i, band-free j, k) for direction d, -1 where
   // none: I^n lives only on the shells from the ray cut's base up (HrTdBase); below it,
   // and on blocks without a slot, the point takes S (as ScTdK::Step's unswept points)
@@ -180,6 +198,52 @@
       }
     });
     FvcHaloStart();
+  }
+
+  // rho_F = N_F (the last pass's exit energy; < 0: none yet) / D_F (this pass's lagged
+  // values), then N_F zeroed for this pass's sums; to the remote neighbours' records
+  if (urho) {
+    const bool tdx = tdk_.q != 0.0 && !xns0;
+    par_for("vet_fvc_rho", DevExeSpace(), 0, nmb - 1, 0, nx3 - 1, 0, nx2 - 1, 0, nx1 - 1,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int ii) {
+      const int i = is + ii, jb = wb + j, kb = wb + k;
+      typename G::Cell gc;
+      geo.CellInit(m, i, ii, jb, kb, gc);
+      Real dd[4] = {0.0, 0.0, 0.0, 0.0};
+      const Real sc = exp(cs_(m,1,kb,jb,i));
+      for (int e = 0; e < n; ++e) {
+        Real me[4], mt = 0.0;
+        for (int f = 0; f < 4; ++f) {
+          me[f] = fvcd::FvcMeW(geo, gc, f + 2, e);
+          mt += me[f];
+        }
+        if (mt == 0.0) {continue;}
+        Real x = -1.0;
+        if (tdx) {
+          x = tdg(m, i, j, k, e);
+        } else if (vil) {
+          x = vi_(m,e,kb,jb,i);
+        }
+        if (x < 0.0) {   // (S over the direction's Gamma^4, as the lane's s0)
+          Real g4 = 1.0;
+          if (dop_) {
+            Real ncr[3];
+            geo.CartAt(m, kb, jb, dir_(e,0), dir_(e,1), dir_(e,2), ncr);
+            g4 = 1.0/SQR(SQR(ScGam(bv_, dop_, m, kb + bko, jb + bjo, i, ncr[0], ncr[1],
+                                   ncr[2])));
+          }
+          x = sc*g4;
+        }
+        for (int f = 0; f < 4; ++f) {dd[f] += me[f]*x;}
+      }
+      for (int f = 0; f < 4; ++f) {
+        const Real nn = static_cast<Real>(rn_(m,f,k,j,ii));
+        rf_(m,f,k,j,ii) = static_cast<RayReal>((nn >= 0.0 && dd[f] > 0.0) ? nn/dd[f]
+                                                                        : 1.0);
+        rn_(m,f,k,j,ii) = 0.0;
+      }
+    });
+    if (fvc_hon) {FvcHaloRho();}
   }
 
   const int nlg = nmb*ntile;
@@ -532,12 +596,28 @@
           // the memory X^n of the lateral neighbour across face F (2..5) for direction e
           // (an against-order entry and the cross-octant remap part: lagged), else S;
           // a physical face: none (vacuum walls; the poles have no area)
+          // (the lateral neighbours' rho_F of their face toward this cell: per cell)
+          Real rho[4] = {1.0, 1.0, 1.0, 1.0};
+          if (urho) {
+            for (int F = 2; F < 6; ++F) {
+              const int a = F/2, s = (F & 1) ? 1 : -1;
+              if (!hx[a][F & 1]) {continue;}
+              int mm, jj, kk;
+              nbc((a == 2) ? s : 0, (a == 1) ? s : 0, mm, jj, kk);
+              const int r = mm - nmb;
+              rho[F - 2] = (mm >= nmb)
+                  ? hrb_(hr_(r,4) + int64_t(hr_(r,3))*(kFvcHh + 5 + 4*n) +
+                         hcl(r, i - is, jj - wb, kk - wb))
+                                       : Real(rf_(mm,(F ^ 1) - 2,kk - wb,jj - wb,i - is));
+            }
+          }
           auto xnb = [&](const int F, const int e, const Real snb) -> Real {
             (void) snb;
             const int a = F/2, s = (F & 1) ? 1 : -1;
             if ((a == 1 && !hx[1][F & 1]) || (a == 2 && !hx[2][F & 1]) || a == 0) {
               return 0.0;
             }
+            const Real rf = rho[F - 2];
             int mm, jj, kk;
             nbc((a == 2) ? s : 0, (a == 1) ? s : 0, mm, jj, kk);
             const bool rem = mm >= nmb;   // (a remote neighbour: its record)
@@ -551,8 +631,8 @@
               // top S << I, and S(T(E)) made the steady passes a slow lambda iteration)
               g = rem ? hat(mm - nmb, 3, hc, e) : Real(vi_(mm,e,kk,jj,i));
             }
-            return (g >= 0.0) ? g
-                 : exp(rem ? hat(mm - nmb, 0, hc, 0) : cs_(mm,1,kk,jj,i))*snb;
+            return rf*((g >= 0.0) ? g
+                       : exp(rem ? hat(mm - nmb, 0, hc, 0) : cs_(mm,1,kk,jj,i))*snb);
           };
           // (the octant's directions on the vector lanes; the cell's sums reduced over
           // them in a fixed tree)
@@ -775,6 +855,7 @@
             const Real xbv = (q > 0.0) ? rm*phs : xn*vt;
             const Real ivt = (vt > 0.0) ? 1.0/vt : 0.0;
             const Real ibar = (vt > 0.0) ? ibs*ivt : i0[0];
+            const Real vio = vil ? Real(vi_(m,d,kb,jb,i)) : 0.0;   // (what readers took)
             vi_(m,d,kb,jb,i) = ibar;
             ac.v[12] += wd*chi*((vt > 0.0) ? sbv*ivt - s0 : 0.0);
             ac.v[13] += wd*((vt > 0.0) ? xbv*ivt - xn : 0.0);
@@ -790,6 +871,19 @@
               }
             }
             auto fval = [&](const int F) -> Real {return fvv[F];};
+            // (N_F: per lateral face the exit value where the direction leaves by it,
+            // else its lagged value as this pass's readers take it (as D_F), times m_e)
+            if constexpr (std::remove_reference_t<decltype(ac)>::kN > 26) {
+              if (urho) {
+                const Real xr = vil ? vio : xn;
+                for (int F = 2; F < 6; ++F) {
+                  if (!act[F/2]) {continue;}
+                  const Real me = fvcd::FvcMeW(geo, gc_, F, d);
+                  if (me == 0.0) {continue;}
+                  ac.v[24 + F] += me*((cls[F] == -1) ? fvv[F] : xr);
+                }
+              }
+            }
             // exits to the ring; the low faces' booking (and a block's high faces)
             for (int a = 0; a < 3; ++a) {
               if (!act[a]) {continue;}
@@ -845,11 +939,16 @@
               }
               sb_(m,km-ks,jm-js,i-is) += acc.v[12];
               xn_(m,km-ks,jm-js,i-is) += acc.v[13];
+              if constexpr (std::remove_reference_t<decltype(acc)>::kN > 26) {
+                if (urho) {
+                  for (int q = 0; q < 4; ++q) {rn_(m,q,kb-wb,jb-wb,i-is) += acc.v[26+q];}
+                }
+              }
             });
           };
           // (one reduction type for every cell: a 14-slot variant for cells without a
           // high block face made the warp diverge (cells of a warp differ), o3g +14 %)
-          fvcd::FvcAccT<26> acc;
+          fvcd::FvcAccT<krho ? 30 : 26> acc;   // (30: rho's N_F)
           Kokkos::parallel_reduce(Kokkos::ThreadVectorRange(tm, nd), lane, acc);
           book(acc);
         });

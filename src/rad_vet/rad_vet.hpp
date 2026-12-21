@@ -1260,6 +1260,15 @@ class RadiationVet {
   Real fvc_x2a = 0.0, fvc_dx2 = 0.0, fvc_dx3 = 0.0;
   DvceArray1D<int> fvc_gj, fvc_cmo, fvc_cms, fvc_cmxo, fvc_cmxs;
   DvceArray1D<Real> fvc_cmw, fvc_cmxw, fvc_cq;   // fvc_cq: FvcRemapHost::cq's booking factors
+  // the lagged lateral inflow's energy scaling (sp; FvcGeo*::kRho): fvc_me ((tab*2 + s)
+  // *126 + e) the reader's lagged column measure of source e per table side; fvc_rn (m,
+  // F - 2, k, j, i) a cell's exit energy N_F = sum_e m_e I_exit,e per lateral face F (the
+  // last pass's; -1 none yet), fvc_rf its rho_F = N_F / sum_e m_e X_e of this pass's X.
+  // Stored as the rays are (RayReal: the 5-byte PackReal in the float-ray builds, 8 x 5 B
+  // = 40 B per cell). Not one array: a reader takes rho during the pass while its upwind
+  // sums N over its octants
+  DvceArray1D<Real> fvc_me;
+  Kokkos::View<RayReal*****, DevMemSpace> fvc_rf, fvc_rn;
   void ScFvcSpSetup();
   void ScFvcOneSp();
   // ray_fvc on the cubed sphere (rays/sc_fvc_cs.cpp): fvc_geo 2; per block (panel, first
@@ -1280,7 +1289,8 @@ class RadiationVet {
   // neighbour gid / its face toward me per (m, f), each gid's first global tile and its
   // tiles' colours), one record r per (m, f) with a remote neighbour: fvc_nb(m,f) =
   // nmb + r; a record holds the neighbour's face cells (its layout): S, X^n (-1: none),
-  // the memo fallback S/Gamma^4, the rays' cells, the exit planes, cs seam books (5)
+  // the memo fallback S/Gamma^4, the rays' cells, the exit planes, cs seam books (5), the
+  // lagged inflow scaling rho of the face (1)
   std::vector<int> fvc_nbg, fvc_nbf, fvc_gtg, fvc_tclg;
   bool fvc_hon = false;
   // the restart file (kVetFvcRstMagic, io/rad_vet_restart.cpp): the planes, whether they
@@ -1304,7 +1314,7 @@ class RadiationVet {
   std::vector<int> fvc_hrh;           // its host copy (r*7 + c)
   // (a record's per-cell head: log S, chi L (the face S weight, sc_fvc_pass.inc))
   static constexpr int kFvcHh = 2;
-  DvceArray1D<Real> fvc_hsb, fvc_hrb; // per record N (kFvcHh + 5 + 4 n): send / received
+  DvceArray1D<Real> fvc_hsb, fvc_hrb; // per record N (kFvcHh + 6 + 4 n): send / received
   std::vector<int> fvc_hrk, fvc_hps, fvc_hpr;   // ranks; send / receive order (tags)
   Kokkos::View<int64_t*, DevMemSpace> fvc_hks[2], fvc_hkr[2];   // per-launch keys
   std::vector<int64_t> fvc_hos[2], fvc_hor[2];   // (launch*nhr + r) offsets
@@ -1315,6 +1325,7 @@ class RadiationVet {
   void FvcHaloStart();
   void FvcHaloLaunch(const int mode, const int lam);
   void FvcHaloSeam();
+  void FvcHaloRho();
   void FvcHaloMsg(const DvceArray1D<Real> &sb, const DvceArray1D<Real> &rb,
                   const std::vector<int64_t> &so, const std::vector<int64_t> &ro);
   int FvcHaloCell(const int f, const int ii, const int jj, const int kk) const;

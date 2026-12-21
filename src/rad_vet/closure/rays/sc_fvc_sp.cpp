@@ -73,6 +73,9 @@ struct FvcGeoSp {
   DualArray1D<RegionSize> mbsize;
   DvceArray1D<int> gj, cmo, cms, cmxo, cmxs;
   DvceArray1D<Real> cmw, cmxw, cq;
+  // the lagged lateral inflow's energy scaling: me((tab*2 + s)*126 + e) (ScFvcSpSetup)
+  static constexpr bool kRho = true;
+  DvceArray1D<Real> me;
   Real x2a = 0.0, dx2 = 0.0, dx3 = 0.0;
   int nx2g = 0, tw = -1, wb = 0;
   struct Cell {
@@ -228,6 +231,21 @@ struct FvcGeoSp {
   Real CompLag(const Cell &c, const int F, const int d, const X &xl) const {
     return Comp(c, F, d, xl, xl);
   }
+  // m_e of this cell's direction e for the reader across lateral face Fp (2..5): the
+  // reader's face is Fp ^ 1 and its table side is Comp's for that face (the reader's row
+  // jg +- 1 on theta faces, the same row on phi faces); 0 on r faces and at a pole
+  KOKKOS_INLINE_FUNCTION
+  Real MeW(const Cell &c, const int Fp, const int e) const {
+    const int a = Fp/2, s = (Fp ^ 1) & 1;
+    int tab;
+    if (a == 0) {return 0.0;}
+    if (a == 1) {
+      tab = (Fp == 3) ? ((c.jg < nx2g - 1) ? c.jg : tw) : ((c.jg > 0) ? c.jg - 1 : tw);
+    } else {
+      tab = nx2g - 1 + c.jg;
+    }
+    return (tab < 0) ? 0.0 : me((tab*2 + s)*FvcDirs::kN + e);
+  }
 };
 }  // namespace
 
@@ -363,6 +381,63 @@ void RadiationVet::ScFvcSpSetup() {
   up_i(fvc_cmxs, mxs);
   up_r(fvc_cmw, mw);
   up_r(fvc_cmxw, mxw);
+  // the lagged lateral inflow's energy scaling: per table side the reader's lagged column
+  // measure m_e = sum_d c w_d (l_d . a_F)/A_F x (its row's lagged weight of e: the
+  // cross-octant part if F is d's in-order entry face, else the whole row, CompLag), over
+  // the directions d entering the reader's face F (Cls: the exact projections); c (the
+  // side's booking factor) is common to a side and cancels in rho.  The reader's booked
+  // lagged energy through F is then sum_e m_e X_e (x c / A_F), and the upwind cell's
+  // rho_F = sum_e m_e I_exit,e (its last pass) / sum_e m_e X_e makes it that exit energy
+  // (the remap's columns keep c w |mu|: the in-pass part is exact already)
+  {
+    std::vector<double> me(static_cast<size_t>(2*ntab)*N, 0.0);
+    for (int tab = 0; tab < ntab; ++tab) {
+      for (int s = 0; s < 2; ++s) {
+        // the reader's row and face: theta tables (tab < nx2g - 1, the wrap fvc_tw) s 0
+        // the row above (low face 2), s 1 the row below (high face 3); phi tables the row
+        // tab - (nx2g - 1), face 4 + s
+        int jr, F;
+        if (tab == fvc_tw) {
+          jr = (s == 0) ? 0 : nx2g - 1; F = 2 + s;
+        } else if (tab < nx2g - 1) {
+          jr = (s == 0) ? tab + 1 : tab; F = 2 + s;
+        } else {
+          jr = tab - (nx2g - 1); F = 4 + s;
+        }
+        const int a = F/2;
+        FvcCell cl;   // (lateral projections: r-invariant)
+        FvcSpCellLocalRow(0.5, 1.0, x2f[jr], x2f[jr + 1], x2v[jr], fvc_dx3, cl);
+        const double am = std::sqrt(SQR(cl.a[F][0]) + SQR(cl.a[F][1]) + SQR(cl.a[F][2]));
+        const int b = tab*2 + s;
+        for (int d = 0; d < N; ++d) {
+          Real nr[3] = {D.l[d][0], D.l[d][1], D.l[d][2]}, nc[3], p[6];
+          FvcCleanDir(nr, nc);
+          FvcFaceProj(cl, nc, p);
+          if (!(p[F] < 0.0) || am <= 0.0) {continue;}   // (d does not enter by F)
+          const double mu = std::fabs(D.l[d][0]*cl.a[F][0] + D.l[d][1]*cl.a[F][1] +
+                                      D.l[d][2]*cl.a[F][2])/am;
+          const bool ino = ((oct[d] >> a) & 1) == s;   // (F is d's in-order entry face)
+          const int bd = b*(N + 1) + d;
+          if (!ino) {
+            for (int e = mo[bd]; e < mo[bd + 1]; ++e) {
+              me[b*N + ms[e]] += D.w[d]*mu*mw[e];
+            }
+          }
+          for (int e = mxo[bd]; e < mxo[bd + 1]; ++e) {
+            me[b*N + mxs[e]] += D.w[d]*mu*mxw[e];
+          }
+        }
+      }
+    }
+    up_r(fvc_me, me);
+    auto &ix = pm->mb_indcs;
+    fvc_rf = Kokkos::View<RayReal*****, DevMemSpace>("vet_fvc_rf", nmb, 4, ix.nx3,
+                                                      ix.nx2, ix.nx1);
+    fvc_rn = Kokkos::View<RayReal*****, DevMemSpace>("vet_fvc_rn", nmb, 4, ix.nx3,
+                                                      ix.nx2, ix.nx1);
+    Kokkos::deep_copy(fvc_rf, static_cast<RayReal>(1.0));
+    Kokkos::deep_copy(fvc_rn, static_cast<RayReal>(-1.0));   // (no exit energy yet)
+  }
   // the booking factors (one per table side: both senses agree by the set's symmetry)
   {
     std::vector<double> cq(H.cq.size());
@@ -400,6 +475,7 @@ void RadiationVet::ScFvcOneSp() {
   geo.gj = fvc_gj;
   geo.cmo = fvc_cmo; geo.cms = fvc_cms; geo.cmw = fvc_cmw;
   geo.cmxo = fvc_cmxo; geo.cmxs = fvc_cmxs; geo.cmxw = fvc_cmxw; geo.cq = fvc_cq;
+  geo.me = fvc_me;
   geo.x2a = fvc_x2a; geo.dx2 = fvc_dx2; geo.dx3 = fvc_dx3;
   geo.nx2g = fvc_nx2g; geo.tw = fvc_tw; geo.wb = vgd_w;
 #include "rad_vet/closure/rays/sc_fvc_pass.inc"

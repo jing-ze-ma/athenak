@@ -18,7 +18,9 @@
 //!    of the (tile, octant)s that launch ran (the present pass's, what a later launch
 //!    reads on one rank).  Both sides build the same per-launch lists from global tables
 //!    (tile levels fvc_gtg, colours fvc_tclg, the octants' directions);
-//!  - cs, after the pass (FvcHaloSeam): the seam faces' books for ScFvcCsSeam.
+//!  - cs, after the pass (FvcHaloSeam): the seam faces' books for ScFvcCsSeam;
+//!  - after the pass (FvcHaloRho, kRho geometries): the face's lagged inflow scaling rho
+//!    (the owner's fvc_rf of face fs), read in the next pass as one rank reads fvc_rf.
 //! Point-to-point only between ranks that share a face; nothing when every neighbour is
 //! local (fvc_hon false).
 
@@ -79,7 +81,7 @@ void RadiationVet::FvcHaloSetup() {
       if (g < 0 || pm->rank_eachmb[g] == me) {continue;}
       const int fs = fvc_nbf[m*6 + f];
       const int nr = nfa[fs/2], ns = nfa[f/2];
-      const int64_t rec = static_cast<int64_t>(kFvcHh + 5 + 4*n);
+      const int64_t rec = static_cast<int64_t>(kFvcHh + 6 + 4*n);   // (+ rho, FvcHaloRho)
       if (bs + ns*rec > 2147483647LL || br + nr*rec > 2147483647LL) {
         HaloFatal("records too large for int offsets");
       }
@@ -130,6 +132,18 @@ void RadiationVet::FvcHaloSetup() {
   Kokkos::deep_copy(fvc_hr, hr_h);
   RV_REALLOC(fvc_hsb, std::max<int64_t>(bs, 1));
   RV_REALLOC(fvc_hrb, std::max<int64_t>(br, 1));
+  {   // (the received rho parts: 1, as fvc_rf starts, until the first FvcHaloRho)
+    auto hr_ = fvc_hr;
+    auto hrb_ = fvc_hrb;
+    int nrm = 1;
+    for (int r = 0; r < fvc_nhr; ++r) {nrm = std::max(nrm, fvc_hrh[r*7 + 3]);}
+    const int64_t rec0 = kFvcHh + 5 + 4*static_cast<int64_t>(n);
+    par_for("vet_fvc_halo_rho1", DevExeSpace(), 0, fvc_nhr - 1, 0, nrm - 1,
+    KOKKOS_LAMBDA(const int r, const int c) {
+      const int64_t N = hr_(r,3), B = hr_(r,4);
+      if (c < N) {hrb_(B + N*rec0 + c) = 1.0;}
+    });
+  }
   auto nb_h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), fvc_nb);
   for (int r = 0; r < fvc_nhr; ++r) {nb_h(fvc_hrh[r*7], fvc_hrh[r*7 + 1]) = nmb + r;}
   Kokkos::deep_copy(fvc_nb, nb_h);
@@ -303,6 +317,42 @@ void RadiationVet::FvcHaloSeam() {
     so[2*r + 1] = 5*static_cast<int64_t>(ns);
     ro[2*r] = fvc_hrh[r*7 + 4] + static_cast<int64_t>(nr)*(kFvcHh + 4*n);
     ro[2*r + 1] = 5*static_cast<int64_t>(nr);
+  }
+  FvcHaloMsg(fvc_hsb, fvc_hrb, so, ro);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::FvcHaloRho
+//! \brief after the pass (sc_fvc_pass.inc, kRho): each record's face cells' rho of that
+//! face (fvc_rf, 1 on x1 faces), at N (kFvcHh + 5 + 4 n) of the record
+
+void RadiationVet::FvcHaloRho() {
+  auto &ix = pmy_pack->pmesh->mb_indcs;
+  const int n = vgd_n, nx1 = ix.nx1, nx2 = ix.nx2, nx3 = ix.nx3;
+  const int nhr = fvc_nhr;
+  int nsm = 1;
+  for (int r = 0; r < nhr; ++r) {nsm = std::max(nsm, fvc_hrh[r*7 + 5]);}
+  auto hr_ = fvc_hr;
+  auto hsb_ = fvc_hsb;
+  auto rf_ = fvc_rf;
+  par_for("vet_fvc_halo_rho", DevExeSpace(), 0, nhr - 1, 0, nsm - 1,
+  KOKKOS_LAMBDA(const int r, const int c) {
+    const int64_t Ns = hr_(r,5), B = hr_(r,6);
+    if (c >= Ns) {return;}
+    const int m = hr_(r,0), f = hr_(r,1), a = f/2;
+    int x[3];
+    if (a == 0) {x[1] = c % nx2; x[2] = c/nx2; x[0] = (f & 1) ? nx1 - 1 : 0;
+    } else if (a == 1) {x[0] = c % nx1; x[2] = c/nx1; x[1] = (f & 1) ? nx2 - 1 : 0;
+    } else {x[0] = c % nx1; x[1] = c/nx1; x[2] = (f & 1) ? nx3 - 1 : 0;}
+    hsb_(B + Ns*(kFvcHh + 5 + 4*n) + c) = (a == 0) ? 1.0 : Real(rf_(m,f - 2,x[2],x[1],x[0]));
+  });
+  std::vector<int64_t> so(2*nhr), ro(2*nhr);
+  for (int r = 0; r < nhr; ++r) {
+    const int ns = fvc_hrh[r*7 + 5], nr = fvc_hrh[r*7 + 3];
+    so[2*r] = fvc_hrh[r*7 + 6] + static_cast<int64_t>(ns)*(kFvcHh + 5 + 4*n);
+    so[2*r + 1] = ns;
+    ro[2*r] = fvc_hrh[r*7 + 4] + static_cast<int64_t>(nr)*(kFvcHh + 5 + 4*n);
+    ro[2*r + 1] = nr;
   }
   FvcHaloMsg(fvc_hsb, fvc_hrb, so, ro);
 }

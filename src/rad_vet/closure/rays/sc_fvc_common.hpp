@@ -29,6 +29,24 @@ struct FvcAccT {
 };
 using FvcAcc = FvcAccT<26>;
 
+// the lagged lateral inflow's energy scaling (sc_fvc_pass.inc): a geometry with lagged
+// lateral reads (sp) declares kRho = true and MeW(cell, Fp, e), the measure m_e with
+// which the reader across its face Fp takes direction e's X^n lagged; others (cart): none
+template <class G, class = void> struct FvcHasRho : std::false_type {};
+template <class G>
+struct FvcHasRho<G, std::void_t<decltype(G::kRho)>>
+    : std::integral_constant<bool, G::kRho> {};
+template <class G>
+KOKKOS_INLINE_FUNCTION
+Real FvcMeW(const G &g, const typename G::Cell &c, const int Fp, const int e) {
+  if constexpr (FvcHasRho<G>::value) {
+    return g.MeW(c, Fp, e);
+  } else {
+    (void) g; (void) c; (void) Fp; (void) e;
+    return 0.0;
+  }
+}
+
 // a piece's mean S (FvcPieceLin's sbar)
 KOKKOS_INLINE_FUNCTION
 Real sbr0(const Real sout, const Real sl, const Real chi, const Real l) {
