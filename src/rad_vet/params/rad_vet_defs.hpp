@@ -491,9 +491,10 @@ constexpr int kVetXfdRstNr = 8;   // Real header words
 // at slab r / n1, cell i = r % n1 (RadiationVet::X1eRst*), behind the fax slabs
 constexpr char kVetX1eRstMagic[8] = {'M', '1', 'X', '1', 'E', 'R', 'S', '1'};
 // ray_fvc: the tile exit planes fvc_fr, each MeshBlock's RayReal bytes in order, 8 per
-// Real of its slabs (RadiationVet::FvcRst*), behind the vet_x1 slabs; header int32
-// {1, slabs, flags (1: planes solved, fvc_psol; + 2 sizeof(RayReal)), the cold start's
-// cycle fvc_cyc0}
+// Real of its slabs (RadiationVet::FvcRst*), behind the vet_x1 slabs, then (kRho
+// geometries) the block's lagged inflow exit energies fvc_rn; header int32 {1, slabs,
+// flags (1: planes solved, fvc_psol; + 2 sizeof(RayReal); + 64: fvc_dsb ahead of the
+// planes; + 128: fvc_rn behind them), the cold start's cycle fvc_cyc0}
 constexpr char kVetFvcRstMagic[8] = {'M', '1', 'F', 'V', 'C', 'R', 'S', '1'};
 
 // boundary types of the implicit solve, as the total normal flux F_f at the face

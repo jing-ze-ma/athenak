@@ -20,7 +20,8 @@
 //!    (tile levels fvc_gtg, colours fvc_tclg, the octants' directions);
 //!  - cs, after the pass (FvcHaloSeam): the seam faces' books for ScFvcCsSeam;
 //!  - after the pass (FvcHaloRho, kRho geometries): the face's lagged inflow scaling rho
-//!    (the owner's fvc_rf of face fs), read in the next pass as one rank reads fvc_rf.
+//!    (the owner's fvc_rf of face fs, made by the pass-start kernel), read in the same
+//!    pass as one rank reads fvc_rf.
 //! Point-to-point only between ranks that share a face; nothing when every neighbour is
 //! local (fvc_hon false).
 
@@ -132,7 +133,7 @@ void RadiationVet::FvcHaloSetup() {
   Kokkos::deep_copy(fvc_hr, hr_h);
   RV_REALLOC(fvc_hsb, std::max<int64_t>(bs, 1));
   RV_REALLOC(fvc_hrb, std::max<int64_t>(br, 1));
-  {   // (the received rho parts: 1, as fvc_rf starts, until the first FvcHaloRho)
+  {   // (the received rho parts: 1, until the first FvcHaloRho)
     auto hr_ = fvc_hr;
     auto hrb_ = fvc_hrb;
     int nrm = 1;
@@ -344,7 +345,7 @@ void RadiationVet::FvcHaloRho() {
     if (a == 0) {x[1] = c % nx2; x[2] = c/nx2; x[0] = (f & 1) ? nx1 - 1 : 0;
     } else if (a == 1) {x[0] = c % nx1; x[2] = c/nx1; x[1] = (f & 1) ? nx2 - 1 : 0;
     } else {x[0] = c % nx1; x[1] = c/nx1; x[2] = (f & 1) ? nx3 - 1 : 0;}
-    hsb_(B + Ns*(kFvcHh + 5 + 4*n) + c) = (a == 0) ? 1.0 : Real(rf_(m,f - 2,x[2],x[1],x[0]));
+    hsb_(B + Ns*(kFvcHh + 5 + 4*n) + c) = (a == 0) ? 1.0 : rf_(m,f - 2,x[2],x[1],x[0]);
   });
   std::vector<int64_t> so(2*nhr), ro(2*nhr);
   for (int r = 0; r < nhr; ++r) {

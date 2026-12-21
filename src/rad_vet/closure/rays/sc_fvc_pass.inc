@@ -94,6 +94,23 @@
   // unscaled, N kept
   constexpr bool krho = fvcd::FvcHasRho<G>::value;
   const bool urho = krho && !memo && !nwp;
+  // (rho lives only through this pass: in the mem_arena's build scratch above the
+  // intensities, dead during the walk (RayFaceSums, ClosureFill use it after a build),
+  // within its size only, below the sources' tail; else its own View, once)
+  if (urho) {
+    const int64_t nrf = int64_t(nmb)*4*nx3*nx2*nx1;
+    const bool ina = marena_on && MemArenaIn(vgd_i.d.data()) && nrf <= MemArenaBuildNeed();
+    Real *const p = ina ? MemArenaBuild(nrf) : nullptr;
+    if (p != nullptr) {
+      fvc_rf = DvceArray5D<Real>(p, nmb, 4, nx3, nx2, nx1);
+    } else {
+      if (fvc_rfo.extent_int(0) != nmb) {
+        fvc_rfo = DvceArray5D<Real>(Kokkos::view_alloc("vet_fvc_rf",
+                                    Kokkos::WithoutInitializing), nmb, 4, nx3, nx2, nx1);
+      }
+      fvc_rf = fvc_rfo;
+    }
+  }
   auto rf_ = fvc_rf;
   auto rn_ = fvc_rn;
   // the stored X^n of cell (block mm, shell i, band-free j, k) for direction d, -1 where
@@ -237,9 +254,8 @@
         for (int f = 0; f < 4; ++f) {dd[f] += me[f]*x;}
       }
       for (int f = 0; f < 4; ++f) {
-        const Real nn = static_cast<Real>(rn_(m,f,k,j,ii));
-        rf_(m,f,k,j,ii) = static_cast<RayReal>((nn >= 0.0 && dd[f] > 0.0) ? nn/dd[f]
-                                                                        : 1.0);
+        const Real nn = rn_(m,f,k,j,ii);
+        rf_(m,f,k,j,ii) = (nn >= 0.0 && dd[f] > 0.0) ? nn/dd[f] : 1.0;
         rn_(m,f,k,j,ii) = 0.0;
       }
     });
@@ -598,6 +614,11 @@
           // a physical face: none (vacuum walls; the poles have no area)
           // (the lateral neighbours' rho_F of their face toward this cell: per cell)
           Real rho[4] = {1.0, 1.0, 1.0, 1.0};
+          // (nvcc: an extended lambda may not first-capture inside if constexpr, where
+          // book and lane use these)
+          const auto &rnw = rn_;
+          const bool urw = urho, vlw = vil;
+          (void) rnw; (void) urw; (void) vlw;
           if (urho) {
             for (int F = 2; F < 6; ++F) {
               const int a = F/2, s = (F & 1) ? 1 : -1;
@@ -608,7 +629,7 @@
               rho[F - 2] = (mm >= nmb)
                   ? hrb_(hr_(r,4) + int64_t(hr_(r,3))*(kFvcHh + 5 + 4*n) +
                          hcl(r, i - is, jj - wb, kk - wb))
-                                       : Real(rf_(mm,(F ^ 1) - 2,kk - wb,jj - wb,i - is));
+                                       : rf_(mm,(F ^ 1) - 2,kk - wb,jj - wb,i - is);
             }
           }
           auto xnb = [&](const int F, const int e, const Real snb) -> Real {
@@ -874,8 +895,8 @@
             // (N_F: per lateral face the exit value where the direction leaves by it,
             // else its lagged value as this pass's readers take it (as D_F), times m_e)
             if constexpr (std::remove_reference_t<decltype(ac)>::kN > 26) {
-              if (urho) {
-                const Real xr = vil ? vio : xn;
+              if (urw) {
+                const Real xr = vlw ? vio : xn;
                 for (int F = 2; F < 6; ++F) {
                   if (!act[F/2]) {continue;}
                   const Real me = fvcd::FvcMeW(geo, gc_, F, d);
@@ -940,8 +961,8 @@
               sb_(m,km-ks,jm-js,i-is) += acc.v[12];
               xn_(m,km-ks,jm-js,i-is) += acc.v[13];
               if constexpr (std::remove_reference_t<decltype(acc)>::kN > 26) {
-                if (urho) {
-                  for (int q = 0; q < 4; ++q) {rn_(m,q,kb-wb,jb-wb,i-is) += acc.v[26+q];}
+                if (urw) {
+                  for (int q = 0; q < 4; ++q) {rnw(m,q,kb-wb,jb-wb,i-is) += acc.v[26+q];}
                 }
               }
             });

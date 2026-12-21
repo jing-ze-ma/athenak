@@ -431,12 +431,8 @@ void RadiationVet::ScFvcSpSetup() {
     }
     up_r(fvc_me, me);
     auto &ix = pm->mb_indcs;
-    fvc_rf = Kokkos::View<RayReal*****, DevMemSpace>("vet_fvc_rf", nmb, 4, ix.nx3,
-                                                      ix.nx2, ix.nx1);
-    fvc_rn = Kokkos::View<RayReal*****, DevMemSpace>("vet_fvc_rn", nmb, 4, ix.nx3,
-                                                      ix.nx2, ix.nx1);
-    Kokkos::deep_copy(fvc_rf, static_cast<RayReal>(1.0));
-    Kokkos::deep_copy(fvc_rn, static_cast<RayReal>(-1.0));   // (no exit energy yet)
+    fvc_rn = DvceArray5D<Real>("vet_fvc_rn", nmb, 4, ix.nx3, ix.nx2, ix.nx1);
+    Kokkos::deep_copy(fvc_rn, -1.0);   // (no exit energy yet)
   }
   // the booking factors (one per table side: both senses agree by the set's symmetry)
   {

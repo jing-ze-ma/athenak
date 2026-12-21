@@ -1263,12 +1263,14 @@ class RadiationVet {
   // the lagged lateral inflow's energy scaling (sp; FvcGeo*::kRho): fvc_me ((tab*2 + s)
   // *126 + e) the reader's lagged column measure of source e per table side; fvc_rn (m,
   // F - 2, k, j, i) a cell's exit energy N_F = sum_e m_e I_exit,e per lateral face F (the
-  // last pass's; -1 none yet), fvc_rf its rho_F = N_F / sum_e m_e X_e of this pass's X.
-  // Stored as the rays are (RayReal: the 5-byte PackReal in the float-ray builds, 8 x 5 B
-  // = 40 B per cell). Not one array: a reader takes rho during the pass while its upwind
-  // sums N over its octants
+  // last pass's; -1 none yet), in Real (32 B per cell; summed over the octants'
+  // launches, a 5-byte PackReal rounded each add at 2^-32: uniform light's rho 1 +- 1e-10,
+  // cs uniform_E 5e-10 > 1e-12, line-3h #4 h4e) and in the restart (FvcRst*); fvc_rf its
+  // rho_F = N_F / sum_e m_e X_e of this pass's X, live only within one pass: over the
+  // mem_arena's build scratch (fvc_rfo: its own View where the arena has no room). Not
+  // one array: a reader takes rho during the pass while its upwind sums N over its octants
   DvceArray1D<Real> fvc_me;
-  Kokkos::View<RayReal*****, DevMemSpace> fvc_rf, fvc_rn;
+  DvceArray5D<Real> fvc_rf, fvc_rfo, fvc_rn;
   void ScFvcSpSetup();
   void ScFvcOneSp();
   // ray_fvc on the cubed sphere (rays/sc_fvc_cs.cpp): fvc_geo 2; per block (panel, first
@@ -1297,6 +1299,7 @@ class RadiationVet {
   // are solved and the cold start's cycle, so a restart neither re-seeds cold nor redoes
   // the cold start's wave step (bitwise the straight run); the file's slabs wait in
   // fvc_rst until ScFvcSetup allocates fvc_fr
+  int64_t FvcRstBytes(int64_t *nbr) const;
   int FvcRstNslab(const int ncell) const;
   void FvcRstHdr(std::int32_t *h) const;
   void FvcRstPack(DvceArray5D<Real> &dst, const int nmb) const;
@@ -1305,7 +1308,7 @@ class RadiationVet {
   int64_t FvcRstNdsb() const;   // (fvc_dsb's Reals per MeshBlock ahead of the planes)
   DvceArray5D<Real> fvc_rst;
   int64_t fvc_rst_nd = 0;   // (the file's fvc_dsb Reals per MeshBlock, FvcRstStash)
-  bool fvc_rst_psol = false;
+  bool fvc_rst_psol = false, fvc_rst_rn = false;
   int fvc_rst_cyc0 = -1;
   int fvc_nhr = 0;
   // (r, 0..6): m, f, the neighbour's face fs, its face cells Nr, received base, my face

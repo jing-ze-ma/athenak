@@ -581,7 +581,9 @@ bool RadiationVet::X1eRstUnpack(const DvceArray5D<Real> &src, const int nmb,
 //! cell (k, j, i), which the next step's OldVector reads before that step's walk (the E
 //! rows' emission factor fvc_er): not rebuildable without the previous step's walk, so
 //! without it a restart's first stage had r = 0 (geo_bits_cs restart 1.1e-13). Put back
-//! when the file is read (FvcRstStash), before the first stage; 8 B per cell
+//! when the file is read (FvcRstStash), before the first stage; 8 B per cell.
+//! Behind each block's planes (header bit 128, kRho geometries): its fvc_rn, N of the
+//! lagged lateral inflow scaling (32 B per cell)
 
 // (fvc_dsb's Reals ahead of the planes: the interior cells per MeshBlock, 0 if none)
 int64_t RadiationVet::FvcRstNdsb() const {
@@ -592,27 +594,45 @@ int64_t RadiationVet::FvcRstNdsb() const {
           static_cast<int64_t>(fvc_dsb.size()) == nmb*nci) ? nci : 0;
 }
 
+// (bytes per MeshBlock behind fvc_dsb: the planes' (returned), then (nbr) the lagged
+// inflow scaling's N, fvc_rn, where the geometry has it (kRho: sp, cs; header bit 128):
+// the last pass's exit energy, which the next pass's rho reads and no saved field
+// rebuilds)
+int64_t RadiationVet::FvcRstBytes(int64_t *nbr) const {
+  const int nmb = pmy_pack->nmb_thispack;
+  const int64_t nbp = (nmb > 0) ? static_cast<int64_t>(fvc_fr.extent(0)/nmb)*
+                                  sizeof(RayReal) : 0;
+  const int64_t r = (nmb > 0 && fvc_rn.is_allocated())
+                    ? static_cast<int64_t>(fvc_rn.span()/nmb)*sizeof(Real) : 0;
+  if (nbr != nullptr) *nbr = r;
+  return nbp;
+}
+
 int RadiationVet::FvcRstNslab(const int ncell) const {
   if (!fvc_on || fvc_cold || !fvc_fr.is_allocated() || ncell <= 0) return 0;
   const int nmb = pmy_pack->nmb_thispack;
   if (nmb <= 0) return 0;
-  const int64_t nb = static_cast<int64_t>(fvc_fr.extent(0)/nmb)*sizeof(RayReal);
+  int64_t nbr = 0;
+  const int64_t nb = FvcRstBytes(&nbr) + nbr;
   const int64_t nr = FvcRstNdsb() + (nb + 7)/8;
   return static_cast<int>((nr + ncell - 1)/ncell);
 }
 
 void RadiationVet::FvcRstHdr(std::int32_t *h) const {
   h[2] = (fvc_psol ? 1 : 0) + 2*static_cast<std::int32_t>(sizeof(RayReal)) +
-         ((FvcRstNdsb() > 0) ? 64 : 0);
+         ((FvcRstNdsb() > 0) ? 64 : 0) + (fvc_rn.is_allocated() ? 128 : 0);
   h[3] = static_cast<std::int32_t>(fvc_cyc0);
 }
 
 void RadiationVet::FvcRstPack(DvceArray5D<Real> &dst, const int nmb) const {
   static_assert(sizeof(Real) == 8, "FvcRst: 8 bytes per Real");
-  const int64_t nb = static_cast<int64_t>(fvc_fr.extent(0)/nmb)*sizeof(RayReal);
+  int64_t nbr = 0;
+  const int64_t nbp = FvcRstBytes(&nbr), nb = nbp + nbr;
   const int n3 = dst.extent_int(2), n2 = dst.extent_int(3), n1 = dst.extent_int(4);
   const int64_t nq = static_cast<int64_t>(dst.extent_int(1))*n3*n2*n1;
   const unsigned char *src = reinterpret_cast<const unsigned char *>(fvc_fr.data());
+  const unsigned char *srn = (nbr > 0) ? reinterpret_cast<const unsigned char *>(
+                                         fvc_rn.data()) : nullptr;
   auto d_ = dst;
   // (fvc_dsb first: Reals 0 .. nd - 1, cell (k, j, i) of the interior; then the planes)
   const int64_t nd = FvcRstNdsb();
@@ -628,7 +648,11 @@ void RadiationVet::FvcRstPack(DvceArray5D<Real> &dst, const int nmb) const {
     std::uint64_t u = 0;
     for (int b = 0; b < 8; ++b) {
       const int64_t x = 8*(q - nd) + b;
-      if (x < nb) u |= static_cast<std::uint64_t>(src[m*nb + x]) << (8*b);
+      if (x < nbp) {
+        u |= static_cast<std::uint64_t>(src[m*nbp + x]) << (8*b);
+      } else if (x < nb) {
+        u |= static_cast<std::uint64_t>(srn[m*nbr + x - nbp]) << (8*b);
+      }
     }
     d_(m,s,k,j,i) = Kokkos::bit_cast<Real>(u);
   });
@@ -637,6 +661,7 @@ void RadiationVet::FvcRstPack(DvceArray5D<Real> &dst, const int nmb) const {
 void RadiationVet::FvcRstStash(const DvceArray5D<Real> &src, const std::int32_t *h) {
   fvc_rst = src;
   fvc_rst_psol = (h[2] & 1) != 0;
+  fvc_rst_rn = (h[2] & 128) != 0;
   fvc_rst_cyc0 = static_cast<int>(h[3]);
   // the latest pass's fvc_dsb (bit 64), ahead of the planes: back at once, as the first
   // stage's OldVector reads it before the step's walk (ScFvcSetup, at that walk, may
@@ -679,10 +704,11 @@ bool RadiationVet::FvcRstApply() {
   fvc_rst = DvceArray5D<Real>();
   const int n3 = s_.extent_int(2), n2 = s_.extent_int(3), n1 = s_.extent_int(4);
   const int64_t nc = static_cast<int64_t>(n3)*n2*n1;
-  const int64_t nb = (nmb > 0) ? static_cast<int64_t>(fvc_fr.extent(0)/nmb)*
-                                 sizeof(RayReal) : 0;
+  int64_t nbr = 0;
+  const int64_t nbp = FvcRstBytes(&nbr), nb = nbp + nbr;
   const int64_t nd = fvc_rst_nd;   // (fvc_dsb's Reals ahead of the planes)
   const bool fit = s_.extent_int(0) == nmb && nmb > 0 && nc > 0 &&
+                   fvc_rst_rn == fvc_rn.is_allocated() &&
                    s_.extent_int(1) == (nd + (nb + 7)/8 + nc - 1)/nc;
   if (!fit) {
     if (global_variable::my_rank == 0) {
@@ -692,6 +718,8 @@ bool RadiationVet::FvcRstApply() {
     return false;
   }
   unsigned char *dst = reinterpret_cast<unsigned char *>(fvc_fr.data());
+  unsigned char *drn = (nbr > 0) ? reinterpret_cast<unsigned char *>(fvc_rn.data())
+                                 : nullptr;
   Kokkos::parallel_for("vet_fvc_rst_unpack",
       Kokkos::MDRangePolicy<DevExeSpace, Kokkos::Rank<2>, Kokkos::IndexType<int64_t>>(
           {0, 0}, {static_cast<int64_t>(nmb), nb}),
@@ -699,7 +727,12 @@ bool RadiationVet::FvcRstApply() {
     const int64_t q = nd + x/8;
     const int64_t i = q % n1, j = (q/n1) % n2, k = (q/(n1*n2)) % n3, s = q/(n1*n2*n3);
     const std::uint64_t u = Kokkos::bit_cast<std::uint64_t>(s_(m,s,k,j,i));
-    dst[m*nb + x] = static_cast<unsigned char>(u >> (8*(x % 8)));
+    const unsigned char c = static_cast<unsigned char>(u >> (8*(x % 8)));
+    if (x < nbp) {
+      dst[m*nbp + x] = c;
+    } else {
+      drn[m*nbr + x - nbp] = c;
+    }
   });
   fvc_psol = fvc_rst_psol;
   fvc_cyc0 = fvc_rst_cyc0;
@@ -953,6 +986,16 @@ void RadiationVet::DbgSums(const char *where) {
         sh += DbgMix(DbgBits(fr(t)) ^ DbgMix(static_cast<std::uint64_t>(t)));
       }, Kokkos::Sum<std::uint64_t>(h));
       tell("fvc_fr", h, static_cast<double>(nt));
+    }
+    if (fvc_rn.is_allocated() && fvc_rn.span() > 0) {
+      const Real *rn = fvc_rn.data();
+      const int64_t nt = fvc_rn.span();
+      std::uint64_t h = 0;
+      Kokkos::parallel_reduce("vet_dbgsumr", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt),
+      KOKKOS_LAMBDA(const int64_t t, std::uint64_t &sh) {
+        sh += DbgMix(DbgBits(rn[t]) ^ DbgMix(static_cast<std::uint64_t>(t)));
+      }, Kokkos::Sum<std::uint64_t>(h));
+      tell("fvc_rn", h, static_cast<double>(nt));
     }
   }
   if (global_variable::my_rank == 0) {
