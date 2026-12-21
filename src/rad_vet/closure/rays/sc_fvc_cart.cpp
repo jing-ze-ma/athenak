@@ -394,7 +394,11 @@ void RadiationVet::ScFvcPass() {
   if (ScTd().q < 0.0) {   // (I^n's own moments: one pass, planes untouched, cold kept)
     np = 1;
   } else if (fvc_cold) {
-    np = fvc_np*(fvc_nt[0] + fvc_nt[1] + fvc_nt[2]);
+    // (the MESH's tile counts, not the block's: the same number of cold passes in every
+    // layout; on an acyclic order (cart) passes past the longest chain change no bit,
+    // with lagged cycles (sp, cs: against-order entries, seams) the count matters)
+    const auto &mi = pmy_pack->pmesh->mesh_indcs;
+    np = fvc_np*(mi.nx1/fvc_t[0] + mi.nx2/fvc_t[1] + mi.nx3/fvc_t[2]);
     ScFvcSeed();
     fvc_cold = false;
   }
