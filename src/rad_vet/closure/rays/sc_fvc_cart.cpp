@@ -8,7 +8,8 @@
 //! (l3_1220/o2/DESIGN_walk.md v2 A + C).  Per (cell, direction) the cell's (entry face g,
 //! exit face f) sub-tubes (FvcBoxPairs, sc_fvc_geo.hpp); the entry light of a pair is
 //! its entry face's value plus a minmod face slope at the pair's entry centroid
-//! (conservative: the pairs' entry centroids tile the face); the piece FvcPieceLin
+//! (conservative: the pairs' entry centroids tile the face; MC-limited: the entry stays
+//! between the face's neighbours, so >= 0); the piece FvcPieceLin
 //! (sc_fvc_piece.hpp: S linear in optical depth, anchored at the exit centroid, with the
 //! time-dependent memory); an exit face's value is the pairs' area mean, the face's
 //! booked value, which the downstream cell reads; the cell's mean (the pairs' volume
@@ -67,7 +68,7 @@ int FvcTile(const int nb, const int rep) {
 }
 
 KOKKOS_INLINE_FUNCTION
-Real FvcMinmod(const Real a, const Real b) {
+Real FvcMinmod(const Real a, const Real b) {   // (and MC from it)
   return (a*b <= 0.0) ? 0.0 : ((fabs(a) < fabs(b)) ? a : b);
 }
 }  // namespace
@@ -345,7 +346,7 @@ void RadiationVet::ScFvcOne() {
   const int bmn_ = ibm_nr;
   const Kokkos::Array<int, 4> bmr_ = {ibm_ray[0], ibm_ray[1], ibm_ray[2], ibm_ray[3]};
   const bool nosl = (fvc_dbg & 1) != 0, cons = (fvc_dbg & 2) != 0;
-  const bool lmc = (fvc_dbg & 4) != 0, ustale = (fvc_dbg & 8) != 0;
+  const bool lmc = (fvc_dbg & 4) == 0, ustale = (fvc_dbg & 8) != 0;
   const Kokkos::Array<int, 3> tt = {t1, t2, t3};
 
   // the face sums and the sbar sum: zeroed, then added per octant in order
