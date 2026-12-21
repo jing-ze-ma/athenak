@@ -876,7 +876,9 @@ def layer(c, g='sp'):
     fvc = str(c.keys.get('rad_vet/ray_fvc', 'false')).lower() == 'true'
     # (ray_fvc: its tiles are the layout tile's, so lay1 takes lat's, n/4: the same walk
     # on both layouts; ray_local n/2 as before)
-    t = {'mesh/layout_tile_x1': n//4, 'mesh/layer_f': '2:1', 'mesh/layer_x1': 0.45,
+    # (the interface half way along x1: sp 0.45 of 0.2 .. 0.7; the slab its centre)
+    x1i = float(CENTRE[0]) if g == 'cart' else 0.45
+    t = {'mesh/layout_tile_x1': n//4, 'mesh/layer_f': '2:1', 'mesh/layer_x1': x1i,
          'mesh/layer_rows': '1:1', 'meshblock/nx1': n//2, 'meshblock/nx2': n//2,
          'meshblock/nx3': n//2, 'mesh/layout_tile': n//4 if fvc else n//2}
     a = bits_run(c, g, 'lay1', dict(t, **({'rad_vet/ray_fvc_dbg': 1024} if fvc else {})))

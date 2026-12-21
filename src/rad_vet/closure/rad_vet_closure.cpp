@@ -18,6 +18,7 @@
 
 #include "athena.hpp"
 #include "mesh/mesh.hpp"
+#include "mesh/mesh_layers.hpp"
 #include "coordinates/coordinates.hpp"
 #include "eos/eos.hpp"
 #include "rad_vet/rad_vet.hpp"
@@ -519,6 +520,17 @@ void RadiationVet::TraceRays() {
     // walks no cell, its high x1 face is the walk's, booked by the block above in its own
     // low face: to the block below's ghost slot, as every rank decides alike)
     if (fwc && fvc_cutx1) {GhostFill(cln_s, CLN_FX, 4);}
+    // (a layered mesh, the walk's base on a 2:1 interface (line-3L): the plain ghost
+    // exchange stops there; ScX1Layer's sums rule through LayerBV: a finer block below
+    // takes the coarse face (its x1 ghost slot ie + 1 = the coarser block's low-face slot
+    // is: FillCC without slopes, the first ghost layer), a coarser block below the area
+    // mean of its fine sub-faces (FixFlux; the walk's pass did it already, again after
+    // the fill's volume mean)
+    if (fwc && fvc_cutx1 && fvc_lay) {
+      pmy_pack->pmesh->play->FillCC(cln_s, nullptr, -1, nullptr, CLN_FX, 4, false, -1,
+                                    true, -1, 1);
+      pmy_pack->pmesh->play->FixFlux(cln_s, CLN_FX, 4);
+    }
     if (cln_cssc && !vgd_fvc) FaceHalf(vgd_dir, 0, true, 0);
     if (cln_cssc) cln_fvi = DvceArray5D<Real>();   // build scratch
   }
