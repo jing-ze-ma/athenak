@@ -84,7 +84,7 @@ struct FvcGeoCs {
   DvceArray2D<int> nb;   // fvc_nb
   DvceArray4D<Real> a0, a1, a2;   // the rows' face areas (DivW): x1, x2, x3
   DvceArray1D<int> cmo, cms, cmxo, cmxs, csi;
-  DvceArray1D<Real> cmw, cmxw;
+  DvceArray1D<Real> cmw, cmxw, cq;
   int np = 1, wb = 0, bko = 0, bjo = 0, nx2 = 1, nx3 = 1;
   struct Cell {
     FvcCell cl;      // local-frame vector areas (panel 0's equivalent cell)
@@ -93,6 +93,8 @@ struct FvcGeoCs {
     Real hw[3];      // physical widths along x1, x2, x3 (V / mean lateral area)
     int p, jg, kg;
     int sm;          // bit F: lateral face F is a panel seam
+    Real bq[4];      // faces 2..5: the half-range flux factor c of this cell's frame
+                     // (FvcHalfFlux; the remap's flux measure c w |mu|, as FvcGeoSp)
   };
   KOKKOS_INLINE_FUNCTION
   void CellInit(const int m, const int i, const int, const int jb, const int kb,
@@ -120,6 +122,20 @@ struct FvcGeoCs {
     c.hw[2] = c.cl.vol/(0.5*(nrm(4) + nrm(5)));
     c.sm = ((c.jg == 0) ? 4 : 0) | ((c.jg == np - 1) ? 8 : 0) |
            ((c.kg == 0) ? 16 : 0) | ((c.kg == np - 1) ? 32 : 0);
+    // (cq per table: [s -> t: s cell, t cell, t -> s: s cell, t cell]; inside a panel the
+    // cell is its low faces' t and its high faces' s; a seam: its side as built, csi)
+    for (int F = 2; F < 6; ++F) {
+      const int s = F & 1, ix = (F < 4) ? c.jg : c.kg, al = (F < 4) ? c.kg : c.jg;
+      int tab, side;
+      if ((c.sm >> F) & 1) {
+        const int v = csi((c.p*4 + F - 2)*np + al);
+        tab = v >> 1; side = (v & 1) ? 0 : 1;
+      } else {
+        tab = (F < 4) ? FvcRemapCsX2(np, ix + s, al) : FvcRemapCsX3(np, ix + s, al);
+        side = 1 - s;
+      }
+      c.bq[F - 2] = cq(4*tab + side);
+    }
   }
   KOKKOS_INLINE_FUNCTION Real Hw(const Cell &c, const int a) const {return c.hw[a];}
   KOKKOS_INLINE_FUNCTION
@@ -146,7 +162,7 @@ struct FvcGeoCs {
   Real Mu(const Cell &c, const int F, const Real nv[3]) const {
     const Real pr = nv[0]*c.cl.a[F][0] + nv[1]*c.cl.a[F][1] + nv[2]*c.cl.a[F][2];
     if (((c.sm >> F) & 1) && !(pr > 0.0)) {return 0.0;}
-    return ((F & 1) ? pr : -pr)*c.ia[F];
+    return ((F & 1) ? pr : -pr)*c.ia[F]*((F < 2) ? 1.0 : c.bq[F - 2]);
   }
   // momentum: Cartesian components (line-3c: HrPi's rows are Cartesian)
   KOKKOS_INLINE_FUNCTION
@@ -503,6 +519,19 @@ void RadiationVet::ScFvcCsSetup() {
   up_r(fvc_cmw, mw);
   up_r(fvc_cmxw, mxw);
   up_i(fvc_csi, H.seam);
+  // the booking factors (FvcRemapHost::cq, 4 per table; both senses agree by the set's
+  // symmetry, checked)
+  {
+    double asym = 0.0;
+    for (int tab = 0; tab < ntab; ++tab) {
+      for (int c = 0; c < 2; ++c) {
+        asym = std::max(asym, std::fabs(H.cq[4*tab + c] - H.cq[4*tab + 2 + c]));
+      }
+    }
+    if (asym > 1.0e-13) {ScFatal("rad_vet/ray_fvc on cs: the half-range flux factors "
+                                 "differ between the two senses of a face");}
+    up_r(fvc_cq, H.cq);
+  }
   RV_REALLOC(fvc_csb, std::max<int64_t>(1, static_cast<int64_t>(nmb)*4*nx2*nx1*4));
   // the rows' geometry against the walk's (one geometry: line-3c / owner #5): the code's
   // cell volume and lateral face areas over FvcCellCs's exact ones (report only)
@@ -614,7 +643,7 @@ void RadiationVet::ScFvcOneCs() {
     geo.a2 = cln_ga[2];
     geo.cmo = fvc_cmo; geo.cms = fvc_cms; geo.cmw = fvc_cmw;
     geo.cmxo = fvc_cmxo; geo.cmxs = fvc_cmxs; geo.cmxw = fvc_cmxw;
-    geo.csi = fvc_csi;
+    geo.csi = fvc_csi; geo.cq = fvc_cq;
     geo.np = fvc_cnp; geo.wb = vgd_w;
     geo.bko = ix.ks - vgd_w; geo.bjo = ix.js - vgd_w;
     geo.nx2 = ix.nx2; geo.nx3 = ix.nx3;
