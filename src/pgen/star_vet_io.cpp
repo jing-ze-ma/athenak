@@ -300,6 +300,18 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
     pdata->label[n] = "v1sq_r0";
     pdata->hdata[n] = sv;
   }
+  // thin_ej (only when on): this rank's cumulative energy E took from the rays' J,
+  // signed and absolute (x volume; the history sums the ranks)
+  if (pvet->cln_tej && pdata->nhist + 2 <= NHISTORY_VARIABLES &&
+      pvet->pos_cnt_d.extent_int(0) >= radvet::VET_POS_N) {
+    auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pvet->pos_cnt_d);
+    int n = pdata->nhist++;
+    pdata->label[n] = "tej_dE";
+    pdata->hdata[n] = h(radvet::VET_POS_TEJ);
+    n = pdata->nhist++;
+    pdata->label[n] = "tej_adE";
+    pdata->hdata[n] = h(radvet::VET_POS_TEJA);
+  }
   p_ledger::Hist(pdata, pm);   // <hydro>/p_ledger: the momentum ledger's columns
 }
 

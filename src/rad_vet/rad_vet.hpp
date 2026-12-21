@@ -989,6 +989,7 @@ class RadiationVet {
   bool cln_fbost = false;       // face_balance_op_stream: s on the out-going stream part (fc g+-), rows rebuilt
   bool cln_tej = false;         // thin_ej (WriteBack): a thin cell's E toward the rays' J, E += e^-(tau/tej_tau) (J - E)
   Real cln_tejt = 1.0;          // thin_ej_tau
+  int cln_tejm = 0;             // thin_ej_mode: 0 reset (E only), 1 faces (excess to the neighbours), 2 gas (the cell's gas pays)
   bool cln_fbod = false;        // face_balance_op_dbg: per pass count of s != 1, min/max s (stdout)
   Real cln_fbsm = 4.0;          // face_balance_smax: s in [1/smax, smax]
   Real cln_fbtk = 1.0;          // face_balance_tau: the thick blend e^-(tau/this) (0: none, s everywhere)

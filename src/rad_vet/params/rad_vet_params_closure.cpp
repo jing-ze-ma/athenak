@@ -265,6 +265,13 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     if (pin->DoesParameterExist("rad_vet","thin_ej")) {
       cln_tej = pin->GetBoolean("rad_vet","thin_ej");
     }
+    // thin_ej_mode (read only when named, 0): 0 reset (E only, booked); 1 faces: E above
+    // J leaves through the cell's out-going faces into its neighbours (sum zero; a deficit
+    // left alone); 2 gas: the cell's gas pays or takes the change (total energy kept; no
+    // gas, no change)
+    if (pin->DoesParameterExist("rad_vet","thin_ej_mode")) {
+      cln_tejm = pin->GetInteger("rad_vet","thin_ej_mode");
+    }
     if (pin->DoesParameterExist("rad_vet","thin_ej_tau")) {   // (read only when named, 1)
       cln_tejt = fmax(pin->GetReal("rad_vet","thin_ej_tau"), 1.0e-30);
     }

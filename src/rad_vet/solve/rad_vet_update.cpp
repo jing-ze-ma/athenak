@@ -236,6 +236,7 @@ void RadiationVet::WriteBack() {
   auto psl = SlotScratch("cln_posl", VET_POS_N);   // (its energies: SlotSum below)
   // thin_ej: E toward the rays' J in thin cells (after the floors; E only, booked)
   const bool tej = cln_tej;
+  const int tjm = cln_tejm;   // (thin_ej_mode: 0 reset, 1 faces, 2 gas)
   const Real tejt = cln_tejt;
   auto tjo = opac;
   auto tjx = pmy_pack->pcoord->xx1f;
@@ -638,12 +639,24 @@ void RadiationVet::WriteBack() {
       e = efl;
       Kokkos::atomic_add(&pc_(VET_POS_FLR), 1.0);
     }
-    if (tej && !prb) {
+    if (tej && tjm != 1 && !prb) {
       const Real jr = x.cs(m,CLN_JR,k,j,i);
       if (jr > 0.0 && Kokkos::isfinite(jr) && Kokkos::isfinite(e)) {
         const Real dxm = x.geo ? tjx(m,i+1) - tjx(m,i) : 1.0/InvDx(x, 0, m);
         const Real q = exp(-tjo(m,VET_OP_T,k,j,i)*dxm/tejt);
-        const Real de = fmax(e + q*(jr - e), efl) - e;
+        Real de = fmax(e + q*(jr - e), efl) - e;
+        if (tjm == 2) {   // (gas: the cell's gas pays or takes dE, total energy kept)
+          if (!(feedback && !x.vzero)) {
+            de = 0.0;     // (no gas to trade with)
+          } else {
+            const Real ei = x.w(m,CLW_EI,k,j,i) - (pdv ? pdq(m,k,j,i) : 0.0);
+            const Real en = ei + x.w(m,CLW_JV,k,j,i);
+            if (de > 0.0) de = fmin(de, fmax(en - pgf*fmax(ei, 0.0), 0.0));
+            den -= de;
+            uh(m,IEN,k,j,i) -= de;
+            x.w(m,CLW_JV,k,j,i) -= de;
+          }
+        }
         e += de;
         const Real vol = CellVolume(x, m, k, j, i);
         SlotAdd(psl, VET_POS_TEJ, m, k, j, i, de*vol);
@@ -673,6 +686,63 @@ void RadiationVet::WriteBack() {
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     wbc(m, k, j, i, false);
   });
+  // thin_ej_mode 1 (faces): a thin cell's E above the rays' J, q (E - J) V, leaves through
+  // its out-going faces (stream share A g of each interior face) into the neighbours,
+  // gathered by the receivers (layout-invariant, sum zero but at block faces' round-off);
+  // a deficit (E < J) is left alone, physical boundary faces carry none
+  if (tej && tjm == 1) {
+    if (cln_fbs.extent_int(0) != nmb1 + 1 || cln_fbs.extent_int(4) != cln_s.extent_int(4) ||
+        cln_fbs.extent_int(1) < 2) {
+      RV_REALLOC(cln_fbs, nmb1 + 1, 2, cln_s.extent_int(2), cln_s.extent_int(3),
+                 cln_s.extent_int(4));
+    }
+    Kokkos::deep_copy(DevExeSpace(), cln_fbs, 0.0);
+    auto ex = cln_fbs;
+    SolveFor("cln_tej_x", nmb1, ks, ke, js, je, is, ie,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      const Real jr = x.cs(m,CLN_JR,k,j,i), e = u0_(m,VET_E,k,j,i);
+      if (!(jr > 0.0 && Kokkos::isfinite(jr) && Kokkos::isfinite(e) && e > jr)) return;
+      Real ws = 0.0;
+      for (int n = 0; n < x.nf; ++n) {
+        const int dk = (n == 2), dj = (n == 1), di = (n == 0);
+        for (int sd = 0; sd < 2; ++sd) {
+          const int kf = k + sd*dk, jf = j + sd*dj, iff = i + sd*di;
+          if (IsBoundaryFace(x, n, m, kf, jf, iff)) continue;
+          const Real g = sd ? x.fc[n](m,CLF_HP,kf,jf,iff) : -x.fc[n](m,CLF_HM,kf,jf,iff);
+          ws += (x.geo ? x.area[n](m,kf,jf,iff) : CellVolume(x, m, k, j, i)*InvDx(x, n, m))*fmax(g, 0.0);
+        }
+      }
+      if (!(ws > 0.0)) return;
+      const Real dxm = x.geo ? tjx(m,i+1) - tjx(m,i) : 1.0/InvDx(x, 0, m);
+      const Real q = exp(-tjo(m,VET_OP_T,k,j,i)*dxm/tejt);
+      ex(m,0,k,j,i) = q*(e - jr)*CellVolume(x, m, k, j, i);
+      ex(m,1,k,j,i) = ws;
+    });
+    GhostFill(cln_fbs, 0, 2);
+    SolveFor("cln_tej_g", nmb1, ks, ke, js, je, is, ie,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      Real dv = -ex(m,0,k,j,i);
+      for (int n = 0; n < x.nf; ++n) {
+        const int dk = (n == 2), dj = (n == 1), di = (n == 0);
+        for (int sd = 0; sd < 2; ++sd) {
+          const int kf = k + sd*dk, jf = j + sd*dj, iff = i + sd*di;
+          if (IsBoundaryFace(x, n, m, kf, jf, iff)) continue;
+          // (the neighbour across: its out-going share on this face, g+ low face's, g- high's)
+          const int kn = k + (2*sd - 1)*dk, jn = j + (2*sd - 1)*dj, in = i + (2*sd - 1)*di;
+          const Real wn = ex(m,1,kn,jn,in);
+          if (!(wn > 0.0)) continue;
+          const Real g = sd ? -x.fc[n](m,CLF_HM,kf,jf,iff) : x.fc[n](m,CLF_HP,kf,jf,iff);
+          dv += ex(m,0,kn,jn,in)*(x.geo ? x.area[n](m,kf,jf,iff) : CellVolume(x, m, k, j, i)*InvDx(x, n, m))*fmax(g, 0.0)/wn;
+        }
+      }
+      if (dv == 0.0) return;
+      const Real vol = CellVolume(x, m, k, j, i);
+      u0_(m,VET_E,k,j,i) += dv/vol;
+      if (slopes) kk(m,VET_T2_E,k,j,i) += dv/(vol*h);
+      SlotAdd(psl, VET_POS_TEJ, m, k, j, i, dv);
+      SlotAdd(psl, VET_POS_TEJA, m, k, j, i, fabs(dv));
+    });
+  }
   if (ekp) FloorEkinBook(ekd);
   // (the history's energy through every shell: this solve's weight in the step)
   if (pfo) {
