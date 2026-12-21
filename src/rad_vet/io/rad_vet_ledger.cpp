@@ -213,7 +213,9 @@ void RadiationVet::ImplicitReport() {
             << pos_cnt[VET_POS_FLR_MV]
             << " | gas raises paid by the kinetic energy (floor_from_ekin) cell-solves="
             << pos_cnt[VET_POS_EKIN] << " energy=" << pos_cnt[VET_POS_EKIN_DE]
-            << " | hydro EOS floors energy created=" << hfl << std::endl;
+            << " | hydro EOS floors energy created=" << hfl
+            << " | thin_ej energy E <- J signed=" << pos_cnt[VET_POS_TEJ]
+            << " abs=" << pos_cnt[VET_POS_TEJA] << std::endl;
 }
 
 namespace {

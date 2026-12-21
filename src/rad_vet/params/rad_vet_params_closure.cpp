@@ -257,6 +257,17 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     if (pin->DoesParameterExist("rad_vet","face_balance_op_freeze")) {
       cln_fbofz = pin->GetBoolean("rad_vet","face_balance_op_freeze");
     }
+    // thin_ej (read only when named, false): after the solve, each cell's E moves toward
+    // the rays' J by q = e^-(tau/thin_ej_tau), tau = chi_T dx1 (J > 0 and finite only):
+    // in thin cells the rays' J is the light, and the E rows' pile where the rays'
+    // feet do not conserve (geo_wall_cs i = 0 row) goes.  E only: the gas and the face
+    // fluxes are untouched, the change is booked (vet-positivity ledger, thin_ej)
+    if (pin->DoesParameterExist("rad_vet","thin_ej")) {
+      cln_tej = pin->GetBoolean("rad_vet","thin_ej");
+    }
+    if (pin->DoesParameterExist("rad_vet","thin_ej_tau")) {   // (read only when named, 1)
+      cln_tejt = fmax(pin->GetReal("rad_vet","thin_ej_tau"), 1.0e-30);
+    }
     if (pin->DoesParameterExist("rad_vet","face_balance_op_dbg")) {   // (wiring check)
       cln_fbod = pin->GetBoolean("rad_vet","face_balance_op_dbg");
     }

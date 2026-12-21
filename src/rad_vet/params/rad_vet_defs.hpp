@@ -521,7 +521,9 @@ constexpr int VET_POS_FLRS   = 8;  // residual raise below 1e-6 e_floor
 constexpr int VET_POS_FLR_MV = 9;  // floor energy taken from the column's radiation
 constexpr int VET_POS_EKIN   = 10; // cell-solves whose gas raise the kinetic energy paid
 constexpr int VET_POS_EKIN_DE = 11; // that energy, kinetic -> internal (floor_from_ekin)
-constexpr int VET_POS_N      = 12;
+constexpr int VET_POS_TEJ    = 12; // thin_ej: the energy E took from the rays' J (signed)
+constexpr int VET_POS_TEJA   = 13; //   and its absolute value (both x volume; non-conservative)
+constexpr int VET_POS_N      = 14;
 
 // implicit work array iw (m,n,k,j,i): per solve, except the start-of-step EN / EGN
 constexpr int VET_IW_EN   = 0;   // E^n

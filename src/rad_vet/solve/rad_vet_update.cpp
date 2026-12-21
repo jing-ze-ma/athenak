@@ -234,6 +234,11 @@ void RadiationVet::WriteBack() {
   const Real pgf = 1.0e-3, efl = e_floor;
   auto pc_ = pos_cnt_d;
   auto psl = SlotScratch("cln_posl", VET_POS_N);   // (its energies: SlotSum below)
+  // thin_ej: E toward the rays' J in thin cells (after the floors; E only, booked)
+  const bool tej = cln_tej;
+  const Real tejt = cln_tejt;
+  auto tjo = opac;
+  auto tjx = pmy_pack->pcoord->xx1f;
   // what the cell could not cover of the raises of E (pfd) and gas (pgd): the column's
   for (auto *a : {&pfc_def, &pgc_def}) {
     if (a->extent_int(0) != nmb1 + 1) {
@@ -632,6 +637,18 @@ void RadiationVet::WriteBack() {
       pfd(m,k,j,i) += (efl - e - take)*vol;
       e = efl;
       Kokkos::atomic_add(&pc_(VET_POS_FLR), 1.0);
+    }
+    if (tej && !prb) {
+      const Real jr = x.cs(m,CLN_JR,k,j,i);
+      if (jr > 0.0 && Kokkos::isfinite(jr) && Kokkos::isfinite(e)) {
+        const Real dxm = x.geo ? tjx(m,i+1) - tjx(m,i) : 1.0/InvDx(x, 0, m);
+        const Real q = exp(-tjo(m,VET_OP_T,k,j,i)*dxm/tejt);
+        const Real de = fmax(e + q*(jr - e), efl) - e;
+        e += de;
+        const Real vol = CellVolume(x, m, k, j, i);
+        SlotAdd(psl, VET_POS_TEJ, m, k, j, i, de*vol);
+        SlotAdd(psl, VET_POS_TEJA, m, k, j, i, fabs(de)*vol);
+      }
     }
     if (slopes) {
       kk(m,VET_T2_E,k,j,i) = (e + wsl - x.w(m,CLW_EO,k,j,i))/h;

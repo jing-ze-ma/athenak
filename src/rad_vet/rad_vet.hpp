@@ -192,7 +192,7 @@ class RadiationVet {
   Real impl_cfl{};              // <rad_vet>/implicit_cfl: dtnew = impl_cfl*dx/c (<=0 off)
   DvceArray1D<Real> opn_nskip_d;
   DvceArray1D<Real> pos_cnt_d;   // positivity counters (VET_POS_*), device
-  Real pos_cnt[12] = {};   // all ranks
+  Real pos_cnt[14] = {};   // all ranks (VET_POS_N)
   Real pos_un_drop = 0.0;   // E-floor energy of discarded attempts (rank-local)
   int dtr_ncut = 0, dtr_maxcut = 8;   // DtRetry cuts of this cycle, limit
   bool dtr_redo = false;   // this cycle's failed step is redone (CLEAN RETRY)
@@ -987,6 +987,8 @@ class RadiationVet {
   bool cln_fbofz = false;       // face_balance_op_freeze: s from the step's first pass, kept for its later passes
   bool cln_fbgs = false;        // (stream: fc g+- carry the kept factor; FaceBracket clears)
   bool cln_fbost = false;       // face_balance_op_stream: s on the out-going stream part (fc g+-), rows rebuilt
+  bool cln_tej = false;         // thin_ej (WriteBack): a thin cell's E toward the rays' J, E += e^-(tau/tej_tau) (J - E)
+  Real cln_tejt = 1.0;          // thin_ej_tau
   bool cln_fbod = false;        // face_balance_op_dbg: per pass count of s != 1, min/max s (stdout)
   Real cln_fbsm = 4.0;          // face_balance_smax: s in [1/smax, smax]
   Real cln_fbtk = 1.0;          // face_balance_tau: the thick blend e^-(tau/this) (0: none, s everywhere)
