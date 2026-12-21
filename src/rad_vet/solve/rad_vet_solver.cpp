@@ -308,9 +308,13 @@ void RadiationVet::FaceBracket() {
       if (x.bfq) {
         Real wl, wr, tg[4];
         HcTauW(x, dir, m, k, j, i, wl, wr, tg);
+        // (the blend on the ratio E_old / J, dl (el/dl)^q: scale-free, a thin cell's
+        // change q ln(el/dl), not q (el - dl): where the moments' E exceeds the rays' J
+        // by orders (a beam's edge in vacuum) a linear blend by q ~ 1e-10 still moved
+        // dl by 1e-4 (idort_beams flux_err 6e-8 -> 3.7e-4))
         const Real ql = -expm1(-2.0*tg[0]), qr = -expm1(-2.0*tg[1]);
-        if (el > 0.0) dl += ql*(el - dl);
-        if (er > 0.0) dr += qr*(er - dr);
+        if (el > 0.0 && dl > 0.0) dl *= exp(ql*log(el/dl));
+        if (er > 0.0 && dr > 0.0) dr *= exp(qr*log(er/dr));
       }
       const Real gp = fmin(hp/dl, 1.0), gm = fmax(hm/dr, -1.0);
       if ((jl > 0.0 && hp > dl) || (jr > 0.0 && hm < -dr)) ClampCount(x.ccnt, VET_CC_G);
