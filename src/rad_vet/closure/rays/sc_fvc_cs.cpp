@@ -164,13 +164,18 @@ struct FvcGeoCs {
     if (((c.sm >> F) & 1) && !(pr > 0.0)) {return 0.0;}
     return ((F & 1) ? pr : -pr)*c.ia[F]*((F < 2) ? 1.0 : c.bq[F - 2]);
   }
-  // the momentum slots' normal component: Mu itself, i.e. (l.a_F)/A_F with the lateral
-  // half-range factor c (bq) and the seam's own-exits rule, as the momentum slots booked
-  // before the hook (line-3c: HrPi's cs rows divide the Cartesian momentum by the same
-  // area as the energy row); bitwise the pre-hook booking
+  // the momentum slots' normal component: (l.a_F)/A_F with the seam's own-exits rule
+  // (line-3c: HrPi's cs rows divide the Cartesian momentum by the same area as the
+  // energy row), WITHOUT the half-range factor c (bq, Mu's one-way energy measure): the
+  // momentum is a second moment, sum_d w_d (l.a) l = a/3 over the set (any rotation) and,
+  // the set being antipodal, a/6 over each half range exactly, so uniform light books
+  // K a_F/A_F inside a panel and across a seam (both sides' own exits); with c it booked
+  // c K a_F/A_F (cs uniform_wF 1.7e-3; sp drops c alike)
   KOKKOS_INLINE_FUNCTION
   Real MuP(const Cell &c, const int F, const Real nv[3], const Real *) const {
-    return Mu(c, F, nv);
+    const Real pr = nv[0]*c.cl.a[F][0] + nv[1]*c.cl.a[F][1] + nv[2]*c.cl.a[F][2];
+    if (((c.sm >> F) & 1) && !(pr > 0.0)) {return 0.0;}
+    return ((F & 1) ? pr : -pr)*c.ia[F];
   }
   // momentum: Cartesian components (line-3c: HrPi's rows are Cartesian)
   KOKKOS_INLINE_FUNCTION
