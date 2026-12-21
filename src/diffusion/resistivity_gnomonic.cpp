@@ -157,18 +157,9 @@ void Resistivity::AddEMFGnomonicResist(const DvceFaceFld4D<Real> &b0,
   auto jn2 = jnorm.x2e;
   auto jn3 = jnorm.x3e;
 
-  // <mesh>/cs_vertex_3cell: jn2 one layer further in k (the vertex point-reflection
-  // pairs of the ambipolar / mean_j vertex J, CsEdgeOps::X1)
+  // <mesh>/cs_vertex_3cell: jn2 one layer further in k and jn3 in j (the vertex
+  // point-reflection pairs of the ambipolar / mean_j vertex J, CsEdgeOps::X1)
   const int v3w = pmy_pack->pmesh->cs_vertex_3cell ? 1 : 0;
-  // The x2-face Poynting flux (AddFluxGeneralResist, oh2_) averages the EIGHT x2 edges
-  // around the face, four of them in the cell column on the far side of the face. At
-  // j = js and je+1 those are this block's ghost columns js-1 and je+1, so the x2 edge
-  // EMF is formed there too (pass 2 below), and jn3 one layer further in j for it; with
-  // ambipolar diffusion also jn1 (its x2 edge reads the radial J on both sides). The
-  // block that owns the face's other side forms the same edges from the same halo data,
-  // so the two copies of every internal-block-face flux are bit-identical and equal the
-  // flux of a layout where the face is not a block face (cs_layout at 4x4 blocks/panel).
-  const int adw = (ad_type != 0) ? 1 : 0;
   // ---- pass 1: J in the face-normal frame, by Stokes' theorem on the dual loop --------
   // Each loop is bounded by the four cell centres around the edge, so every side passes
   // through a face centre and carries that face's field. Pass 2 needs J one layer beyond
@@ -200,9 +191,9 @@ void Resistivity::AddEMFGnomonicResist(const DvceFaceFld4D<Real> &b0,
     };
     // pass 1 as one launch (independent loops)
     par_for_fused3("res_cs_j", DevExeSpace(), nmb1,
-                   LoopBox3{ks, ke+1, js-adw, je+1+adw, is, ie}, j1_,
+                   LoopBox3{ks, ke+1, js, je+1, is, ie}, j1_,
                    LoopBox3{ks-v3w, ke+1+v3w, js-1, je+1, is, ie+1}, j2_,
-                   LoopBox3{ks-1, ke+1, js-1, je+2, is, ie+1}, j3_);
+                   LoopBox3{ks-1, ke+1, js-v3w, je+1+v3w, is, ie+1}, j3_);
   } else {
     auto &rc = pmy_pack->pcoord->x1v;    // cell centroids, ghosts included
     auto &rf = pmy_pack->pcoord->xx1f;   // x1 faces
@@ -257,9 +248,9 @@ void Resistivity::AddEMFGnomonicResist(const DvceFaceFld4D<Real> &b0,
                     + dxf1(m,k,j-1,i)*b.x1f(m,k,j-1,i))/ae3(m,k,j,i);
     };
     par_for_fused3("res_cs_jc", DevExeSpace(), nmb1,
-                   LoopBox3{ks, ke+1, js-adw, je+1+adw, is, ie}, j1_,
+                   LoopBox3{ks, ke+1, js, je+1, is, ie}, j1_,
                    LoopBox3{ks-v3w, ke+1+v3w, js-1, je+1, is, ie+1}, j2c_,
-                   LoopBox3{ks-1, ke+1, js-1, je+2, is, ie+1}, j3c_);
+                   LoopBox3{ks-1, ke+1, js-v3w, je+1+v3w, is, ie+1}, j3c_);
   }
 
   // <mesh>/cs_vertex_3cell: no J entry may read the cube-vertex corner
@@ -293,21 +284,11 @@ void Resistivity::AddEMFGnomonicResist(const DvceFaceFld4D<Real> &b0,
   };
 
   auto e2_ = KOKKOS_LAMBDA(int m, int k, int j, int i) {
-    // ghost columns js-1 / je+1 (for the x2-face Poynting flux only): not cleared by
-    // ClearResistiveEMFs, so set here (the ambipolar EMF adds onto it); at a cube vertex
-    // (cs_vertex_3cell) the edge of the made-up corner block is not formed (oh2_
-    // replaces it)
-    const bool gh = (j < js || j > je);
-    if (gh && v3_ && CsVertexGhostE2(msz_.d_view(m), k, j, js, je, ks, ke)) {
-      e2(m,k,j,i) = 0.0;
-      return;
-    }
     const Real et = 0.25*(eta_b_(m,k,j,i) + eta_b_(m,k,j,i-1)
                         + eta_b_(m,k-1,j,i) + eta_b_(m,k-1,j,i-1));
     const Real j3a = 0.25*(jn3(m,k,j,i) + jn3(m,k,j+1,i)
                          + jn3(m,k-1,j,i) + jn3(m,k-1,j+1,i));
-    e2(m,k,j,i) = (gh ? 0.0 : e2(m,k,j,i))
-                  + et*(jn2(m,k,j,i) + cet(m,k,j)*j3a)/set(m,k,j);
+    e2(m,k,j,i) += et*(jn2(m,k,j,i) + cet(m,k,j)*j3a)/set(m,k,j);
   };
 
   auto e3_ = KOKKOS_LAMBDA(int m, int k, int j, int i) {
@@ -320,7 +301,7 @@ void Resistivity::AddEMFGnomonicResist(const DvceFaceFld4D<Real> &b0,
   // pass 2 as one launch (each edge loop reads only J)
   par_for_fused3("res_cs_e", DevExeSpace(), nmb1,
                  LoopBox3{ks, ke+1, js, je+1, is, ie}, e1_,
-                 LoopBox3{ks, ke+1, js-1, je+1, is, ie+1}, e2_,
+                 LoopBox3{ks, ke+1, js, je, is, ie+1}, e2_,
                  LoopBox3{ks, ke, js, je+1, is, ie+1}, e3_);
   // with ambipolar diffusion the two-chart mean is taken once, after the ambipolar EMF
   // has been added too (AddEMFAmbipolarGnomonic); the own-grid Ohmic part is added here

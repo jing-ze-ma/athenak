@@ -7,32 +7,34 @@ HANDOVER (e36dc530b, in rj-stage8e 25b6dc52e).
 Base: rj-stage8e 25b6dc52e. Worktree /resnick/scratch/jingze/wt_csohm, branch cs-ohm-emf.
 
 ## Cause
-AddFluxGeneralResist oh2_ (the x2-face resistive Poynting flux, cs branch) averages the
-EIGHT x2 edges e2(k..k+1, j-1..j, i..i+1) around the face. At j = js the j-1 edges are
-in the ghost column js-1, at j = je+1 the j edges are in the ghost column je+1. Neither
-AddEMFGnomonicResist (e2 box js..je) nor AddEMFAmbipolarGnomonic (x2 edge j <= je) forms
-them, and ClearResistiveEMFs clears active edges only: efld_resist there is 0 (never
-written). So the flux through an internal x2 block face misses half its e2 average, and
-the two blocks of the face (and the 1-block layout, which has real values there) differ.
-The e2 term enters with the face cos c = -x_l y/(C D): exactly 0 on the panel midline
-(x_l = 0), so 2x2 layouts were bitwise; 4x4 internal faces have c != 0. Panel-edge x2
-faces had the same half-zero average on every layout (no layout signature, but wrong).
-B differed later (cycle 7) only through energy -> pressure -> ideal EMF.
+AddFluxGeneralResist oh2_ (the x2-face resistive Poynting flux, cs branch) formed the
+along-xi EMF at the face as the 8-edge average e2(k..k+1, j-1..j, i..i+1). At j = js /
+je+1 four of those edges are in the ghost column js-1 / je+1, where neither the Ohmic
+(e2 box js..je) nor the ambipolar cs EMF forms anything and ClearResistiveEMFs does not
+clear (efld_resist = 0 there; 1-block layout: real values). In the formula
+  fx2 = s((E3 - c E2)/s B1 - E1 B3) - c(E1 B2 - E2 B1)
+E2 cancels EXACTLY, so the missing edges only changed the last bits: the two blocks of an
+internal x2 block face got fluxes differing by ~1 ulp, only where c != 0 (c = -x_l y/(CD)
+is exactly 0 on the panel midline: 2x2 was bitwise; 4x4 internal faces are off it).
+Float rays magnified it to 1.9e-10; B differed later only via energy -> pressure.
 
-## Fix
-- resistivity_gnomonic.cpp: pass 2 forms e2 on j = js-1..je+1 (ghost columns assigned,
-  not added: they are not cleared); jn3 pass-1 box j = js-1..je+2 always (was only with
-  cs_vertex_3cell); jn1 box j = js-1..je+2 when ambipolar is on.
-- ambipolar.cpp: ad_cs_j1 box j = js-1..je+2; ad_cs_emf j = js-1..je+1, only the x2 edge
-  at the ghost columns.
-- cube vertex (cs_vertex_3cell): the ghost-column x2 edge on the seam face is in the
-  made-up corner block: not formed (CsVertexGhostE2, cs_vertex_res.hpp); oh2_ uses the
-  parallelogram value from the three real edges (quartet = midpoint of the real diagonal
-  pair); a cube vertex is a block corner on every layout, so one decision everywhere.
-- sp/cart: their Poynting flux reads only the edges bounding the face, all formed.
+## Fix (first try, abandoned: 796078764 formed the ghost-column e2, Ohmic + ambipolar,
+plus a cube-vertex rule; it fixed Ohm-alone but WallEmfZero / CsSeamResist only act on
+active edges, so the ghost copies still differed at the radial walls (f2 at i = is, ie))
+Final: oh2_ cs uses the cancelled form fx2 = E3 B1 - E1 (s B3 + c B2): only edges ON the
+face (e3 at i, i+1; e1 at k, k+1), which both blocks form identically. Same math, one
+round-off change on every cs resistive run; fewer loads (8 e2 reads and one divide gone).
+sp/cart: their Poynting flux already reads only face edges (nothing to change).
 
 ## Runs (epl /scratch/jma/csemf_1220; subt.sh REV DEP -> pairk.sbatch; max rel diff 1 block vs layout)
-bins s8e = 25b6dc52e, ohm1 = this fix. Results: pending (jobs 50502-50517).
+bins s8e = 25b6dc52e, ohm1 = 796078764 (abandoned), ohm2 = final.
+| case | s8e | ohm1 | ohm2 |
+| blast cs_test 4x4 Ohm (bo) | mom1 3.4e-17, bcc3 2.4e-18 | 0 | pending |
+| cs passive 4x4 Ohm+AD (cp) | ener 2.8e-16 | ener 7e-17 (1 cell at r wall) | pending |
+| cs coupled 4x4 (cc, float rays) | vet_f2 1.9e-10 | 2.1e-14 | pending |
+| cs passive 4x4 Ohm only (cpo) | ener 7e-17 | 0 | pending |
+Debug dump tool (not committed): scratchpad csohm_dbg (DBG_ER dumps efld_resist, flx IEN,
+bc, jnorm per block per call), epl mhg/erc.py, erq.py, er.sbatch.
 
 ---- predecessor (cs-corner-emf) handover follows ----
 # cs-corner-emf (owner: cs seam EMF agent, 12-20)

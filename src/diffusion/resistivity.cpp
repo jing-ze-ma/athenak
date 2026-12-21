@@ -823,7 +823,6 @@ void Resistivity::AddFluxGeneralResist(const DvceFaceFld4D<Real> &b,
   auto &scell = pmy_pack->pcoord->sin_cell;
   auto &cfxi = pmy_pack->pcoord->cos_face_xi;
   auto &sfxi = pmy_pack->pcoord->sin_face_xi;
-  const bool v3_ = cs_ && pmy_pack->pmesh->cs_vertex_3cell;
 
   //------------------------------
   // energy fluxes in x1-direction
@@ -916,37 +915,18 @@ void Resistivity::AddFluxGeneralResist(const DvceFaceFld4D<Real> &b,
     // E2 = \eta (J X B)_{2} = \eta (J3*B1 - J1*B3)
     Real fx2;
     if (cs_) {
-      // the eight x2 edges around this face average to its centre (at j = js / je+1
-      // four of them are in the ghost column, formed by AddEMFGnomonicResist)
-      Real e2a = 0.125*(e2(m,k,j-1,i) + e2(m,k,j-1,i+1) + e2(m,k,j,i)
-                      + e2(m,k,j,i+1) + e2(m,k+1,j-1,i) + e2(m,k+1,j-1,i+1)
-                      + e2(m,k+1,j,i) + e2(m,k+1,j,i+1));
-      // <mesh>/cs_vertex_3cell: at a cube vertex the ghost-column edge on the seam face
-      // (kc, jn) belongs to the made-up corner block; it takes the parallelogram value
-      // from the three real edges (kc+dk, jn), (kc, jv), (kc+dk, jv), so each quartet
-      // average is the midpoint of the real diagonal pair (linear-exact)
-      if (v3_) {
-        const RegionSize &z = size.d_view(m);
-        const bool pj = (j == js && z.x2min <= -1.0 + 1.0e-12) ||
-                        (j == je+1 && z.x2max >= 1.0 - 1.0e-12);
-        const bool kl = (k == ks && z.x3min <= -1.0 + 1.0e-12);
-        const bool kh = (k == ke && z.x3max >= 1.0 - 1.0e-12);
-        if (pj && (kl || kh)) {
-          const int jn = (j == js) ? j-1 : j, jv = (j == js) ? j : j-1;
-          const int kc = kh ? k+1 : k, ki = kh ? k : k+1;
-          auto q = [&](const int ii) {
-            return 2.0*e2(m,ki,jn,ii) + 2.0*e2(m,kc,jv,ii);
-          };
-          e2a = 0.125*(q(i) + q(i+1));
-        }
-      }
+      // (ExB).nhat_xi = s (ExB)_2 - c (ExB)_3 in the orthonormal frame, with the
+      // orthonormal E_3 = (E3 - c E2)/s.  The along-xi component E2 cancels exactly:
+      //   s ((E3 - c E2)/s B1 - E1 B3) - c (E1 B2 - E2 B1) = E3 B1 - E1 (s B3 + c B2),
+      // so it is left out.  (It was the 8-edge average of e2 around the face, half of
+      // it in the ghost column at j = js / je+1, where no x2 EMF is formed: the two
+      // blocks of an internal x2 block face then got fluxes that differed in the last
+      // bits, cs_layout at 4x4 blocks per panel.)  Only edges ON the face are read.
       const Real c = cfxi(m,k,j), sn = sfxi(m,k,j);
-      const Real eo3 = (e3a - c*e2a)/sn;
       const Real b1 = fr2*bc(m,IBX,k,j,i) + fl2*bc(m,IBX,k,j-1,i);
       const Real b2 = fr2*bc(m,IBY,k,j,i) + fl2*bc(m,IBY,k,j-1,i);
       const Real b3 = fr2*bc(m,IBZ,k,j,i) + fl2*bc(m,IBZ,k,j-1,i);
-      // (ExB).nhat_xi = s (ExB)_2 - c (ExB)_3 in the orthonormal frame
-      fx2 = sn*(eo3*b1 - e1a*b3) - c*(e1a*b2 - e2a*b1);
+      fx2 = e3a*b1 - e1a*(sn*b3 + c*b2);
     } else {
       fx2 = -(fr2*bc(m,IBZ,k,j,i) + fl2*bc(m,IBZ,k,j-1,i))*e1a
         + (fr2*bc(m,IBX,k,j,i) + fl2*bc(m,IBX,k,j-1,i))*e3a;

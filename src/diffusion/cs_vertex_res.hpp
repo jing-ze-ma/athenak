@@ -35,20 +35,6 @@ bool CsVertexAt(const RegionSize &z, const int k, const int j, const int js, con
   return true;
 }
 
-//! whether the x2 edge (k, j) of block m (j a GHOST column, js-1 or je+1) is an edge of
-//! the made-up cube-vertex corner block: the ghost column is across a panel edge and k is
-//! the seam face of a panel edge too.  Such an edge is not formed (its curl loop runs
-//! through the corner block); the x2-face Poynting flux replaces it (CsVertexE2Sum).
-KOKKOS_INLINE_FUNCTION
-bool CsVertexGhostE2(const RegionSize &z, const int k, const int j, const int js,
-                     const int je, const int ks, const int ke) {
-  const bool pj = (j == js-1 && z.x2min <= -1.0 + 1.0e-12) ||
-                  (j == je+1 && z.x2max >= 1.0 - 1.0e-12);
-  const bool pk = (k == ks && z.x3min <= -1.0 + 1.0e-12) ||
-                  (k == ke+1 && z.x3max >= 1.0 - 1.0e-12);
-  return pj && pk;
-}
-
 //! a cell field AT the vertex point.  In this block's own (smoothly
 //! extended) gnomonic chart the two seam ghost cells (kv, jn) and (kn, jv) are point
 //! reflections of each other through the vertex, so their mean is the linear-exact,
