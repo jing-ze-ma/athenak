@@ -635,7 +635,7 @@
             // cell mean) the memory term vanishes piece by piece: the steady state is the
             // steady transport whatever dt (a uniform X^n relaxed each pair toward the
             // cell mean, optical depth q l ~ 2 at c dt ~ dx: the 3-D shade's smearing)
-            geo.Pairs(gc_, m, ib, d, nva, false, [&](const int, const int, const Real,
+            geo.Pairs(gc_, m, ib, d0 + dl, nva, false, [&](const int, const int, const Real,
                                                const Real, const Real,
                                                const Real *, const Real *) {},
                       [&]() {},

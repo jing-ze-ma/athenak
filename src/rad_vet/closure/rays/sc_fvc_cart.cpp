@@ -61,7 +61,9 @@ namespace {
   ScFatalAt(__FILE__, "<rad_vet>/ray_fvc: ", msg);
 }
 constexpr int FVC_NP = 9;    // pairs per (cell, direction) slot count (FvcBoxPairs)
-constexpr int FVC_PS = 11;   // Reals per pair: g, f, a, V, l, xi[3], xe[3]
+// Reals per pair: g + 8 f, a, l, xi[3] (in cells); V = a l and xe = xi dw + l n are
+// formed in the lane (round-off), so a lane loads 6 Reals per pair, not 11
+constexpr int FVC_PS = 6;
 
 // the tile edge along one axis: the largest power of two <= 16 dividing the layout tile
 // (<mesh>/layout_tile, layout_tile_x1: it divides every layout's MeshBlock, so every
@@ -128,26 +130,27 @@ struct FvcGeoCart {
   void Mom(const Cell &, const int, const Real nv[3], Real mc[3]) const {
     mc[0] = nv[0]; mc[1] = nv[1]; mc[2] = nv[2];
   }
+  // c: the direction's place in the octant-ordered list (od_), so the lanes of an
+  // octant read consecutive table entries (one cache line per load, not one per lane)
   template <class E1, class M, class E2>
   KOKKOS_INLINE_FUNCTION
-  void Pairs(const Cell &, const int m, const int ib, const int d, const Real *,
+  void Pairs(const Cell &cc, const int m, const int ib, const int c, const Real *nva,
              const bool first, E1 &&e1, M &&mid, E2 &&e2) const {
-    const int npp = pn(m,ib,d);
+    const int npp = pn(m,ib,c);
+    auto one = [&](const int pq, auto &&em) {
+      const int bq = pq*FVC_PS;
+      const int gf = static_cast<int>(pr(m,ib,bq,c));
+      const Real a = pr(m,ib,bq+1,c), l = pr(m,ib,bq+2,c);
+      const Real xi[3] = {pr(m,ib,bq+3,c), pr(m,ib,bq+4,c), pr(m,ib,bq+5,c)};
+      const Real xe[3] = {xi[0]*cc.dw[0] + l*nva[0], xi[1]*cc.dw[1] + l*nva[1],
+                          xi[2]*cc.dw[2] + l*nva[2]};
+      em(gf & 7, gf >> 3, a, a*l, l, xi, xe);
+    };
     if (first) {
-      for (int pq = 0; pq < npp; ++pq) {
-        const int bq = pq*FVC_PS;
-        const Real xe[3] = {pr(m,ib,bq+8,d), pr(m,ib,bq+9,d), pr(m,ib,bq+10,d)};
-        e1(0, 0, 0.0, pr(m,ib,bq+3,d), pr(m,ib,bq+4,d), xe, xe);
-      }
+      for (int pq = 0; pq < npp; ++pq) {one(pq, e1);}
     }
     mid();
-    for (int pq = 0; pq < npp; ++pq) {
-      const int bq = pq*FVC_PS;
-      const Real xi[3] = {pr(m,ib,bq+5,d), pr(m,ib,bq+6,d), pr(m,ib,bq+7,d)};
-      const Real xe[3] = {pr(m,ib,bq+8,d), pr(m,ib,bq+9,d), pr(m,ib,bq+10,d)};
-      e2(static_cast<int>(pr(m,ib,bq,d)), static_cast<int>(pr(m,ib,bq+1,d)),
-         pr(m,ib,bq+2,d), pr(m,ib,bq+3,d), pr(m,ib,bq+4,d), xi, xe);
-    }
+    for (int pq = 0; pq < npp; ++pq) {one(pq, e2);}
   }
   KOKKOS_INLINE_FUNCTION bool Remap(const int) const {return false;}
   template <class R, class X>
@@ -388,27 +391,27 @@ void RadiationVet::ScFvcTables() {
   auto dir_ = vgd_dir;
   auto pr_ = fvc_pr;
   auto pn_ = fvc_pn;
+  auto odc_ = fvc_od;
   auto x1f_ = vgd_sx1f;
   auto &mbsize = pmy_pack->pmb->mb_size;
   const ScLG lg_ = vgd_lg;
   par_for("vet_fvc_pairs", DevExeSpace(), 0, nmb - 1, 0, indcs.nx1 - 1, 0, n - 1,
-  KOKKOS_LAMBDA(const int m, const int i, const int d) {
+  KOKKOS_LAMBDA(const int m, const int i, const int c) {
+    // (c: the octant-ordered place of direction d = od_(c), as the lanes read it)
+    const int d = odc_(c);
     const Real dw[3] = {x1f_(m,is + i + 1) - x1f_(m,is + i), lg_.Dx2(mbsize, m),
                         lg_.Dx3(mbsize, m)};
     const Real nv[3] = {dir_(d,0), act2 ? dir_(d,1) : 0.0, act3 ? dir_(d,2) : 0.0};
     FvcPair p[FVC_NP];
     const int np = FvcBoxPairsFast(dw, nv, p);
-    pn_(m,i,d) = np;
+    pn_(m,i,c) = np;
     for (int q = 0; q < np; ++q) {
       const int b = q*FVC_PS;
-      pr_(m,i,b,d) = p[q].g;
-      pr_(m,i,b+1,d) = p[q].f;
-      pr_(m,i,b+2,d) = p[q].a;
-      pr_(m,i,b+3,d) = p[q].V;
-      pr_(m,i,b+4,d) = p[q].l;
+      pr_(m,i,b,c) = p[q].g + 8*p[q].f;
+      pr_(m,i,b+1,c) = p[q].a;
+      pr_(m,i,b+2,c) = p[q].l;
       for (int r = 0; r < 3; ++r) {
-        pr_(m,i,b+5+r,d) = p[q].xi[r]/dw[r];   // (in cells)
-        pr_(m,i,b+8+r,d) = p[q].xe[r];
+        pr_(m,i,b+3+r,c) = p[q].xi[r]/dw[r];   // (in cells)
       }
     }
   });
