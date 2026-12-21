@@ -230,7 +230,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       vgd_fvc = pin->GetBoolean("rad_vet","ray_fvc");
       if (vgd_fvc && !pin->DoesParameterExist("rad_vet","ray_face_own")) {cln_rfown = true;}
       // (diagnostics, read only when named: ray_fvc_dbg bits 1 no face slopes, 2 constant
-      // S, 4 minmod face slopes (MC otherwise), 8 the upper in-plane neighbour unshifted, 1024 FaceBracket g+- capped at 1; ray_fvc_npass passes per build)
+      // S, 4 minmod face slopes (MC otherwise), 8 the upper in-plane neighbour unshifted; ray_fvc_npass passes per build)
       if (pin->DoesParameterExist("rad_vet","ray_fvc_dbg")) {
         fvc_dbg = pin->GetInteger("rad_vet","ray_fvc_dbg");
       }

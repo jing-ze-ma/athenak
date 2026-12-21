@@ -392,7 +392,6 @@ struct SolveArgs {
   bool bfl = false;            // ray_book_lite on cs: the x1 face sums are the face's own
   bool bfn1 = false, bfnt = false, bfg = false;   // (ray_face_own_mask 8 / 16, diagnostic: bit 1 not on x1 / lateral; 32: lateral sums without the area ratio)
   bool ffv = false;            // ray_fvc: the rays' booked face sums are the faces' own
-  bool fgc = false;            // (ray_fvc_dbg 1024, diagnostic: g+- capped at 1 as without ray_fvc)
   Real *fvw = nullptr;         // dbg_fvc_wire: the rows' read counts (fvc_wcnt), or none
   bool fin;                    // face_in (FaceBracket)
   bool bok = false;            // ray_book: a face's half ranges are the rays' books
