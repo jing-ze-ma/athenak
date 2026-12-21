@@ -263,6 +263,18 @@ void RadiationVet::ScFvcSetup() {
       }
     }
     Kokkos::deep_copy(fvc_nb, nb_h);
+    // the tile colours: two, the parity of the global tile index
+    RV_REALLOC(fvc_tcl, nmb*fvc_ntile);
+    auto tcl_h = Kokkos::create_mirror_view(fvc_tcl);
+    for (int m = 0; m < nmb; ++m) {
+      for (int T = 0; T < fvc_ntile; ++T) {
+        const int Tc[3] = {T % fvc_nt[0], (T/fvc_nt[0]) % fvc_nt[1],
+                           T/(fvc_nt[0]*fvc_nt[1])};
+        tcl_h(m*fvc_ntile + T) = (nb_h(m,6) + Tc[0] + Tc[1] + Tc[2]) & 1;
+      }
+    }
+    Kokkos::deep_copy(fvc_tcl, tcl_h);
+    fvc_ncol = 2;
   }
   // buffers
   const int64_t npl = static_cast<int64_t>(nmb)*fvc_ntile*n*3*tf;
