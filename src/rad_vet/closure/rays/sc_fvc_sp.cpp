@@ -187,6 +187,11 @@ struct FvcGeoSp {
     for (int e = cmxo(b); e < cmxo(b + 1); ++e) {v += cmxw(e)*xl(cmxs(e));}
     return v;
   }
+  template <class X>
+  KOKKOS_INLINE_FUNCTION
+  Real CompLag(const Cell &c, const int F, const int d, const X &xl) const {
+    return Comp(c, F, d, xl, xl);
+  }
 };
 }  // namespace
 
