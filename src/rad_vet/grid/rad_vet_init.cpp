@@ -516,9 +516,9 @@ void RadiationVet::MemArenaInit(ParameterInput *pin, const int nmb, const int ni
                                 const int n3, const int n2, const int n1) {
   // (the gd rays are built as the extrap1 closure, once per step, read only by its
   // moments). Every geometry's rays (the Cartesian slab too, vet_sc: -5 GB on 176^3):
-  // the intensities are dead outside a build. ray_fvc held out until its tile-edge
-  // slope (vstep, sc_fvc_pass.inc) stops reading an earlier build's vgd_i (line-3n)
-  marena_on = vgd_on || (vet_sc && !vgd_fvc);
+  // the intensities are dead outside a build (ray_fvc too since line-3n's b7f1080e5:
+  // the pass reads no vgd_i but the cell's own, written in the same lane)
+  marena_on = vgd_on || vet_sc;
   RV_REALLOC(iw, nmb, niw, n3, n2, n1);
 }
 
