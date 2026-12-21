@@ -513,17 +513,20 @@
           // number), shared by both cells: no face jump of S, which became a spurious
           // flux growing with tau_cell (1-D: 1.39 at tau_cell 4, 13x at 80); exact for S
           // linear in tau whatever the chi contrast or the grid stretch. Per axis the
-          // cell's S runs between its two face values: slope dsl = S_hi - S_lo, mean
-          // (S_lo + S_hi)/2; the cell's mean smc = S_c + sum_a (mean_a - S_c) (exact for
-          // a field varying along one axis; the E rows take smc - S_c through fvc_dsb),
-          // unless MC limits the axis (a jump of S: there S_c and the limited slope).
+          // cell's S has the slope of its two face values, dsl = S_hi - S_lo, about its
+          // mean S_c: the gas's cell value is its cell mean, so the profile keeps it
+          // (was smc = S_c + sum_a ((S_lo + S_hi)/2 - S_c), which for a curved S is
+          // S_c + S''L^2/4, not the cell mean: on m35 sp the E rows took it through
+          // fvc_dsb and settled at a T^4 (1 + 4.8e-6), the radiation force 5e-6 high;
+          // the profile now meets its neighbour's at a face within dm_i+1 - dm_i, third
+          // order in a smooth star, 0 for S linear in tau), unless MC limits the axis (a
+          // jump of S: there the limited slope).
           // A physical face (no neighbour): S linear in tau through S_c, the other face's
           // value extrapolated (mean S_c), as FvcInnerDiffusion's face. Comoving S and
           // chi, per cell (each lane its Gamma^-4, as before). The neighbours: the
           // owner's interior, or a remote neighbour's record (S, chi L): one decision
           // per read, the same numbers on every layout and rank count
           Real dsl[3] = {0.0, 0.0, 0.0};   // comoving S_hi - S_lo per axis
-          Real smc = s0cc;                 // comoving mean S of the cell
           {
             const Real s0c = s0cc;
             // (x1: across a block face the owner's interior, the decision hx's: the slab's
@@ -560,7 +563,7 @@
               const Real dn = tc[a] + tv;
               return (dn > 0.0) ? (tv*s0c + tc[a]*sv)/dn : 0.5*(s0c + sv);
             };
-            Real dm = 0.0, tot = 0.0;
+            Real tot = 0.0;
             for (int a = 0; a < 3; ++a) {
               const bool hm = hx[a][0], hp = hx[a][1];
               if (cons || !(hm || hp)) {continue;}
@@ -585,7 +588,6 @@
                                 (cen < 0.0 && up < 0.0 && dn < 0.0);
                 const bool unl = mo && fabs(cen) <= fabs(up) && fabs(cen) <= fabs(dn);
                 dsl[a] = !mo ? 0.0 : (unl ? cen : ((fabs(up) < fabs(dn)) ? up : dn));
-                if (unl) {dm += 0.5*(slo + shi) - s0c;}
               } else {
                 dsl[a] = hm ? 2.0*(s0c - slo) : 2.0*(shi - s0c);
               }
@@ -595,12 +597,10 @@
             // cell's deviations from S_c scaled by one factor where its lowest corner
             // would be negative (the face values are >= 0; an S maximum's means can
             // pull the corner down))
-            if (s0c + dm - 0.5*tot < 0.0) {
-              const Real f = s0c/(0.5*tot - dm);
-              dm *= f;
+            if (s0c - 0.5*tot < 0.0) {
+              const Real f = s0c/(0.5*tot);
               for (int a = 0; a < 3; ++a) {dsl[a] *= f;}
             }
-            smc = s0c + dm;
           }
           typename G::Cell gc_;
           geo.CellInit(m, i, ib, jb, kb, gc_);
@@ -689,7 +689,7 @@
             const Real gs = SQR(SQR(ig));
             const Real chi = chcc*gc;
             const Real s0 = s0cc*gs;
-            const Real sm = smc*gs;   // (the S profile's cell mean: its anchor)
+            const Real sm = s0;   // (the S profile's cell mean, S_c: its anchor)
             Real gS[3];
             for (int a = 0; a < 3; ++a) {gS[a] = dsh[a]*gs;}
             const Real nr[3] = {nv[0], act2 ? nv[1] : 0.0, act3 ? nv[2] : 0.0};
@@ -832,7 +832,7 @@
             // cell mean) the memory term vanishes piece by piece: the steady state is the
             // steady transport whatever dt (a uniform X^n relaxed each pair toward the
             // cell mean, optical depth q l ~ 2 at c dt ~ dx: the 3-D shade's smearing)
-            // the S profile's anchor (curved cells): its mean (smc; S_c without face S) at
+            // the S profile's anchor (curved cells): its mean S_c at
             // the point this direction's
             // pieces sample on average, sum_p V_p (xe_p - l_p n/2)/V (each piece's S
             // mean is S at its midpoint), so the pieces' cell mean of S is S_c for any
