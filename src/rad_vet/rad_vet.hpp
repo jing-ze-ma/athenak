@@ -661,8 +661,6 @@ class RadiationVet {
   void CopyIterate();
   int CountUnrealizable();
   void FaceBracket();
-  void FaceBalance();   // (face_balance, rad_vet_solver.cpp)
-  void FaceBalanceOp(const bool fresh);   // (face_balance_op, rad_vet_solver.cpp; PassRows)
   void FluxMemoryKeep(const bool save);
   // ray history a failed stage's builds change: kept at the stage-loop start, put back
   // with U^n (Time2Stash, Time2Restore) for the backward-Euler redo
@@ -789,7 +787,6 @@ class RadiationVet {
   static constexpr bool cln_walk = false;   // (the side cells' walk: removed, ray_walk)
   bool cln_rslope = false;      // ray_slope
   bool cln_rfown = false;       // ray_face_own (FaceBracket: RayFace itself)
-  bool cln_rhiso = false;       // ray_hole_iso (TEST: FaceBracket ray holes isotropic)
   int cln_rfmask = 7;          // ray_face_own_mask (bisect)
   // ray_fvc: the rays' extra emission over kP a T^4 at the old vector's T, per cell
   // (OldVector from fvc_dsb; RightHandSide's emission factor)
@@ -980,20 +977,11 @@ class RadiationVet {
   void LayerMatch(const FaceVars &f, const int n);   // rad_vet_update.cpp
   void LayerShare(const SolveArgs &x);   // rad_vet_update.cpp
   void LayerOperatorMatch(const int src, const int dst);   // rad_vet_solver.cpp
-  DvceArray5D<Real> cln_lay;
-  bool cln_fbal = false;        // face_balance (FaceBracket): out-going half ranges to the rays' cell balance
-  int cln_fbnp = 1;             // face_balance_pass: its Jacobi passes
-  bool cln_fbop = false;        // face_balance_op (PassRows): the assembled rows' residual at E = J
-  bool cln_fbofz = false;       // face_balance_op_freeze: s from the step's first pass, kept for its later passes
-  bool cln_fbgs = false;        // (stream: fc g+- carry the kept factor; FaceBracket clears)
-  bool cln_fbost = false;       // face_balance_op_stream: s on the out-going stream part (fc g+-), rows rebuilt
   bool cln_tej = false;         // thin_ej (WriteBack): a thin cell's E toward the rays' J, E += e^-(tau/tej_tau) (J - E)
   Real cln_tejt = 1.0;          // thin_ej_tau
   int cln_tejm = 0;             // thin_ej_mode: 0 reset (E only), 1 faces (excess to the neighbours), 2 gas (the cell's gas pays)
-  bool cln_fbod = false;        // face_balance_op_dbg: per pass count of s != 1, min/max s (stdout)
-  Real cln_fbsm = 4.0;          // face_balance_smax: s in [1/smax, smax]
-  Real cln_fbtk = 1.0;          // face_balance_tau: the thick blend e^-(tau/this) (0: none, s everywhere)
-  DvceArray5D<Real> cln_fbs;    // (its per-cell factor, with ghosts)    // its scratch: the interface faces' flux, own and matched
+  DvceArray5D<Real> cln_fbs;    // (thin_ej_mode 1 scratch: the cells' out-going excess, with ghosts)
+  DvceArray5D<Real> cln_lay;    // its scratch: the interface faces' flux, own and matched
   void LayerSlopeRHS();          // rad_vet_rhs.cpp
   void RhsFaces();
   DvceArray5D<Real> cln_lays;   // its scratch: E with sloped (0) / constant (1) ghosts

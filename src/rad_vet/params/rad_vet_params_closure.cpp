@@ -231,32 +231,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     if (pin->DoesParameterExist("rad_vet","ray_book_lat")) {
       vgd_bkl = pin->GetBoolean("rad_vet","ray_book_lat");
     }
-    // face_balance (read only when named, false): FaceBracket scales each cell's
-    // out-going half ranges so that its faces' net flux at E = J is the rays' own
-    // balance V chi (S - J) of the cell (thin cells; e^-tau toward 1 in thick ones)
-    if (pin->DoesParameterExist("rad_vet","face_balance")) {
-      cln_fbal = pin->GetBoolean("rad_vet","face_balance");
-    }
-    // face_balance_op (read only when named, false): PassRows scales each cell's out-going
-    // coefficients (its column's off-diagonals and its transport diagonal) by
-    // s = 1 - r/Out, r the steady part of the ASSEMBLED rows' residual at E = J (the rays'
-    // J), Out the cell's transport diagonal times J: E = J a steady state of the E rows
-    // where the rays conserve (uniform: s = 1 exactly).  face_balance_pass / _smax / _tau
-    // shared with face_balance
-    if (pin->DoesParameterExist("rad_vet","face_balance_op")) {
-      cln_fbop = pin->GetBoolean("rad_vet","face_balance_op");
-    }
-    // face_balance_op_stream (read only when named, false): Out from the out-going stream
-    // part w c g only, s on the half ranges fc g+- (rows rebuilt); needs face_balance_op
-    if (pin->DoesParameterExist("rad_vet","face_balance_op_stream")) {
-      cln_fbost = pin->GetBoolean("rad_vet","face_balance_op_stream");
-    }
-    // face_balance_op_freeze (read only when named, false): s computed in a solve's first
-    // pass only and kept for its later passes (the rows' residual at E = J moves with E_k
-    // through B: per-pass factors kept the Newton passes from settling, geo_wall_cs)
-    if (pin->DoesParameterExist("rad_vet","face_balance_op_freeze")) {
-      cln_fbofz = pin->GetBoolean("rad_vet","face_balance_op_freeze");
-    }
     // thin_ej (read only when named, false): after the solve, each cell's E moves toward
     // the rays' J by q = e^-(tau/thin_ej_tau), tau = chi_T dx1 (J > 0 and finite only):
     // in thin cells the rays' J is the light, and the E rows' pile where the rays'
@@ -276,21 +250,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     }
     if (pin->DoesParameterExist("rad_vet","thin_ej_tau")) {   // (read only when named, 1)
       cln_tejt = fmax(pin->GetReal("rad_vet","thin_ej_tau"), 1.0e-30);
-    }
-    if (pin->DoesParameterExist("rad_vet","face_balance_op_dbg")) {   // (wiring check)
-      cln_fbod = pin->GetBoolean("rad_vet","face_balance_op_dbg");
-    }
-    if (pin->DoesParameterExist("rad_vet","face_balance_pass")) {   // (read only when named, 1)
-      const int np = pin->GetInteger("rad_vet","face_balance_pass");
-      cln_fbnp = (np > 1) ? np : 1;
-    }
-    // face_balance_smax (read only when named, 4): s within [1/smax, smax];
-    // face_balance_tau (read only when named, 1): the thick blend e^-(tau/this), 0 = none
-    if (pin->DoesParameterExist("rad_vet","face_balance_smax")) {
-      cln_fbsm = fmax(pin->GetReal("rad_vet","face_balance_smax"), 1.0);
-    }
-    if (pin->DoesParameterExist("rad_vet","face_balance_tau")) {
-      cln_fbtk = fmax(pin->GetReal("rad_vet","face_balance_tau"), 0.0);
     }
     // ray_fvc (read only when named, false): the one exact-crossing walk (Cartesian slab,
     // rays/sc_fvc_cart.cpp); the E rows then take the rays' booked face sums
@@ -321,11 +280,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     // rays' own face sum (RayFace), not RayFaceDepth's blend with the cells' fluxes
     if (pin->DoesParameterExist("rad_vet","ray_face_own")) {
       cln_rfown = pin->GetBoolean("rad_vet","ray_face_own");
-    }
-    // ray_hole_iso (TEST, read only when named, false): FaceBracket's half ranges in a ray
-    // hole (R < 1e-3 E_old) blended toward the isotropic +-1/4
-    if (pin->DoesParameterExist("rad_vet","ray_hole_iso")) {
-      cln_rhiso = pin->GetBoolean("rad_vet","ray_hole_iso");
     }
     // ray_face_own_mask (bisect, read only when named, 7): 1 the face sum, 2 face_in off,
     // 4 the donors' E_old blend

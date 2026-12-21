@@ -224,7 +224,6 @@ void RadiationVet::FluxCeiling() {
 //! difference into one side's E.
 
 void RadiationVet::FaceBracket() {
-  cln_fbgs = false;   // (face_balance_op_stream: fresh half ranges)
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   int is = indcs.is, ie = indcs.ie;
   int js = indcs.js, je = indcs.je;
@@ -336,19 +335,6 @@ void RadiationVet::FaceBracket() {
       // cells' own and g+- stays capped at 1
       Real gp = (x.ffv && !blw) ? hp/dl : fmin(hp/dl, 1.0);
       Real gm = (x.ffv && !blw) ? hm/dr : fmax(hm/dr, -1.0);
-      // a ray hole (the rays hold less than rmn of the donor's E_old: R < rmn E_old): its
-      // rays' direction is the noise of ~0 light (J 1e-20 beside E 0.4), which closed
-      // the out-going half ranges where it pointed elsewhere and kept E (geo_wall_cs dark
-      // panels' i=0, 1 rows).  There the light has no known direction: the isotropic
-      // half range 1/4, blended in smoothly as R/(rmn E_old) falls from 1 to 0 (lit
-      // cells, R >= rmn E_old, unchanged)
-      if (x.rhi && !(x.ffv && !blw)) {   // (TEST key ray_hole_iso)
-        const Real yl = x.w(m,CLW_Y,k-dk,j-dj,i-di), yr = x.w(m,CLW_Y,k,j,i);
-        const Real sl = (el > 0.0) ? SmoothStep(1.0 - yl/(rmn*el)) : 0.0;
-        const Real sr = (er > 0.0) ? SmoothStep(1.0 - yr/(rmn*er)) : 0.0;
-        gp += sl*(0.25 - gp);
-        gm += sr*(-0.25 - gm);
-      }
       if ((jl > 0.0 && hp > dl) || (jr > 0.0 && hm < -dr)) {   // (counted capped or not)
         ClampCount(x.ccnt, VET_CC_G);
       }
@@ -369,235 +355,6 @@ void RadiationVet::FaceBracket() {
       }
     });
   }
-  if (cln_fbal) FaceBalance();
-}
-
-//----------------------------------------------------------------------------------------
-//! n void RadiationVet::FaceBalance
-//! rief face_balance: the rays' face sums need not close a cell's balance with the
-//! rays' own J (A's interpolated feet, the sphere's foot geometry), and E = J then is no
-//! steady state of the E rows.  Each cell's out-going half ranges (g+ of its high faces,
-//! g- of its low ones) take the factor s = (T + In)/Out: Out, In the cell's faces' out-
-//! and in-going fluxes at E = J (sum A g J), T = V chi (S - J) the rays' own balance
-//! (their chi, S: vgd_cs), so the faces' net flux at E = J is T and E = J is steady.
-//! Thin cells only: s -> 1 as e^-tau (tau = chi dx1) in thick ones; s in [1/4, 4];
-//! cells at a physical boundary keep 1.  The upwind signs (M-matrix) are kept.
-
-void RadiationVet::FaceBalance() {
-  auto &indcs = pmy_pack->pmesh->mb_indcs;
-  const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
-  const int ks = indcs.ks, ke = indcs.ke, nmb1 = pmy_pack->nmb_thispack - 1;
-  if (cln_fbs.extent_int(0) != nmb1 + 1 || cln_fbs.extent_int(4) != cln_s.extent_int(4)) {
-    RV_REALLOC(cln_fbs, nmb1 + 1, 1, cln_s.extent_int(2), cln_s.extent_int(3),
-               cln_s.extent_int(4));
-  }
-  if (vgd_cs.extent_int(0) <= nmb1) {return;}
-  // (face_balance_pass: Jacobi passes, each from the half ranges the last one left: a
-  // cell's factor moves its neighbours' in-flux)
-  for (int ps = 0; ps < cln_fbnp; ++ps) {
-  Kokkos::deep_copy(DevExeSpace(), cln_fbs, 1.0);
-  SolveArgs x = MakeArgs();
-  auto fb = cln_fbs;
-  auto cv = vgd_cs;
-  const int ok = vgd_w - ks, oj = vgd_w - js;   // (band index = mesh + vgd_w - ks)
-  auto x1f = pmy_pack->pcoord->xx1f;
-  const Real smx = cln_fbsm, tks = cln_fbtk;
-  SolveFor("cln_fbal", nmb1, ks, ke, js, je, is, ie,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const Real jc = fmax(x.cs(m,CLN_JR,k,j,i), 0.0);
-    Real out = 0.0, in = 0.0;
-    for (int n = 0; n < x.nf; ++n) {
-      const int dk = (n == 2), dj = (n == 1), di = (n == 0);
-      for (int sd = 0; sd < 2; ++sd) {
-        const int kf = k + sd*dk, jf = j + sd*dj, iff = i + sd*di;
-        if (IsBoundaryFace(x, n, m, kf, jf, iff)) {return;}   // (keeps 1)
-        const Real a = x.geo ? x.area[n](m,kf,jf,iff)
-                             : CellVolume(x, m, k, j, i)*InvDx(x, n, m);   // (Cartesian)
-        const Real gp = x.fc[n](m,CLF_HP,kf,jf,iff), gm = x.fc[n](m,CLF_HM,kf,jf,iff);
-        const Real jo = fmax(x.cs(m,CLN_JR,k-dk+2*sd*dk,j-dj+2*sd*dj,i-di+2*sd*di), 0.0);
-        if (sd) {   // (high face: g+ out of this cell, g- in from the upper one)
-          out += a*gp*jc;
-          in += -a*gm*jo;
-        } else {    // (low face: g- out, g+ in from the lower one)
-          out += -a*gm*jc;
-          in += a*gp*jo;
-        }
-      }
-    }
-    const Real dxm = x.geo ? x1f(m,i+1) - x1f(m,i) : 1.0/InvDx(x, 0, m);   // (depth along x1)
-    const Real chi = exp(cv(m,0,k+ok,j+oj,i)), sr = exp(cv(m,1,k+ok,j+oj,i));
-    const Real t = CellVolume(x, m, k, j, i)*chi*(sr - jc);
-    if (!(out > 0.0)) {return;}
-    const Real sv = fmin(fmax((t + in)/out, 1.0/smx), smx);
-    const Real q = (tks > 0.0) ? exp(-chi*dxm/tks) : 1.0;
-    fb(m,0,k,j,i) = 1.0 + q*(sv - 1.0);
-  });
-  GhostFill(cln_fbs, 0, 1);
-  for (int dir = 0; dir < x.nf; ++dir) {
-    const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
-    SolveFor("cln_fbal_g", nmb1, ks, ke+dk, js, je+dj, is, ie+di,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      if (IsBoundaryFace(x, dir, m, k, j, i)) return;
-      x.fc[dir](m,CLF_HP,k,j,i) *= fb(m,0,k-dk,j-dj,i-di);
-      x.fc[dir](m,CLF_HM,k,j,i) *= fb(m,0,k,j,i);
-    });
-  }
-  }
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::FaceBalanceOp
-//! \brief face_balance_op: E = J (the rays' J) a steady state of the ASSEMBLED E rows.
-//! r = (A J)_c - J_c - (B_c - EO_c), the rows' residual at E = J less the time term
-//! (B holds E_old in every branch, A's diagonal the 1): the faces' net flux plus the
-//! gas exchange the rows give the rays' J.  Each cell's out-going coefficients (its
-//! column's off-diagonals in the neighbours' rows and its own transport diagonal, the
-//! row's diagonal less 1 + h c kE (1 - r) + PD - books) take s = 1 - r/Out, Out = that
-//! transport diagonal times J_c: the cell's out-flux at E = J moves by -r.  Column
-//! scaling keeps conservation and the M-matrix (s > 0); a uniform field where the rows
-//! already balance gives r = 0, s = 1 exactly.  s in [1/smax, smax], e^-(tau/tau_b)
-//! toward 1 in thick cells (tau = chi_T dx1), J = 0 cells keep 1.  The x1-line /
-//! mg rows (CLW_AM, A0, AP, TM) take the same factors, then CoarseSetup.
-//! face_balance_pass: passes, each from the rows the last left (s multiplies).
-//! Not scaled: the face fluxes F of the write-back (fc g+-) and LayerOperatorMatch's.
-//! face_balance_op_stream: Out = the out-going stream part only (h DivW w c g J_c over
-//! interior faces); s scales the half ranges fc g+- themselves (write-back included) and
-//! the rows are rebuilt (PreconditionerSetup); physical boundary faces keep theirs.
-
-void RadiationVet::FaceBalanceOp(const bool fresh) {
-  auto &indcs = pmy_pack->pmesh->mb_indcs;
-  const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
-  const int ks = indcs.ks, ke = indcs.ke, nmb1 = pmy_pack->nmb_thispack - 1;
-  // (slot 0: the pass's factor; slot 1: the product kept for face_balance_op_freeze)
-  if (cln_fbs.extent_int(0) != nmb1 + 1 || cln_fbs.extent_int(4) != cln_s.extent_int(4) ||
-      cln_fbs.extent_int(1) < 2) {
-    RV_REALLOC(cln_fbs, nmb1 + 1, 2, cln_s.extent_int(2), cln_s.extent_int(3),
-               cln_s.extent_int(4));
-    Kokkos::deep_copy(DevExeSpace(), cln_fbs, 1.0);
-  }
-  SolveArgs x = MakeArgs();
-  auto fb = cln_fbs;
-  const bool keep = cln_fbofz && !fresh;   // (a later pass: the kept product)
-  auto st = cln_st;
-  auto op = opac;
-  auto x1f = pmy_pack->pcoord->xx1f;
-  const Real smx = cln_fbsm, tks = cln_fbtk;
-  const bool s7 = cln_st7;
-  const int nst = s7 ? 7 : CLN_ST;
-  const bool md = pmy_pack->pmesh->multi_d, td = pmy_pack->pmesh->three_d;
-  const bool fst = cln_fbost;
-  if (cln_fbofz && fresh) {
-    Kokkos::deep_copy(DevExeSpace(), Kokkos::subview(fb, Kokkos::ALL, 1, Kokkos::ALL,
-                                                     Kokkos::ALL, Kokkos::ALL), 1.0);
-  }
-  const int npass = keep ? 1 : cln_fbnp;
-  const int sl = keep ? 1 : 0;   // (the slot applied)
-  for (int ps = 0; ps < npass; ++ps) {
-  if (!keep) {
-    Kokkos::deep_copy(DevExeSpace(), Kokkos::subview(fb, Kokkos::ALL, 0, Kokkos::ALL,
-                                                     Kokkos::ALL, Kokkos::ALL), 1.0);
-    SolveFor("cln_fbop_j", nmb1, ks, ke, js, je, is, ie,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      x.w(m,CLW_Z,k,j,i) = fmax(x.cs(m,CLN_JR,k,j,i), 0.0);
-    });
-    ApplyOperator(CLW_Z, CLW_S);   // (A J)
-    SolveFor("cln_fbop_s", nmb1, ks, ke, js, je, is, ie,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      const Real jc = x.w(m,CLW_Z,k,j,i);
-      if (!(jc > 0.0)) return;   // (keeps 1)
-      const Real qr = x.feedback ? x.w(m,CLW_RY,k,j,i) : 1.0;
-      const Real base = 1.0 + x.h*x.c*op(m,VET_OP_E,k,j,i)*qr +
-                        x.w(m,CLW_PD,k,j,i) - BookSource(x, m, k, j, i);
-      Real out = (st(m,0,k-ks,j-js,i-is) - base)*jc;
-      if (fst) {   // (face_balance_op_stream: the out-going stream part w c g only)
-        out = 0.0;
-        for (int n = 0; n < x.nf; ++n) {
-          const int dk = (n == 2), dj = (n == 1), di = (n == 0);
-          for (int sd = 0; sd < 2; ++sd) {
-            const int kf = k + sd*dk, jf = j + sd*dj, iff = i + sd*di;
-            if (IsBoundaryFace(x, n, m, kf, jf, iff)) {continue;}
-            const Real dw = x.geo ? DivW(x, n, m, k, j, i, sd) : InvDx(x, n, m);
-            const Real g = sd ? x.fc[n](m,CLF_HP,kf,jf,iff) : -x.fc[n](m,CLF_HM,kf,jf,iff);
-            out += x.h*dw*FaceW(x, n, m, kf, jf, iff)*x.c*fmax(g, 0.0)*jc;
-          }
-        }
-      }
-      if (!(out > 0.0)) return;
-      const Real r = x.w(m,CLW_S,k,j,i) - jc - (x.w(m,CLW_B,k,j,i) - x.w(m,CLW_EO,k,j,i));
-      const Real sv = fmin(fmax(1.0 - r/out, 1.0/smx), smx);
-      const Real dxm = x.geo ? x1f(m,i+1) - x1f(m,i) : 1.0/InvDx(x, 0, m);
-      const Real q = (tks > 0.0) ? exp(-op(m,VET_OP_T,k,j,i)*dxm/tks) : 1.0;
-      fb(m,0,k,j,i) = 1.0 + q*(sv - 1.0);
-    });
-    if (cln_fbod) {   // (face_balance_op_dbg: wiring check, this rank's active cells)
-      Real smn = 1.0, smx2 = 1.0;
-      int nch = 0;
-      const int n1 = ie - is + 1, n2 = je - js + 1, n3 = ke - ks + 1;
-      Kokkos::parallel_reduce("cln_fbop_dbg",
-          Kokkos::RangePolicy<DevExeSpace>(0, (nmb1 + 1)*n3*n2*n1),
-      KOKKOS_LAMBDA(const int t, Real &a, Real &b, int &c) {
-        const int i = is + t%n1, j = js + (t/n1)%n2, k = ks + (t/(n1*n2))%n3;
-        const int m = t/(n1*n2*n3);
-        const Real v = fb(m,0,k,j,i);
-        a = fmin(a, v);
-        b = fmax(b, v);
-        if (v != 1.0) ++c;
-      }, Kokkos::Min<Real>(smn), Kokkos::Max<Real>(smx2), Kokkos::Sum<int>(nch));
-      std::printf("FBOP rank %d pass %d: s != 1 in %d cells, s [%.4g %.4g]\n",
-                  global_variable::my_rank, ps, nch, smn, smx2);
-    }
-    if (cln_fbofz) {   // (the product of the passes, kept)
-      SolveFor("cln_fbop_k", nmb1, ks, ke, js, je, is, ie,
-      KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-        fb(m,1,k,j,i) *= fb(m,0,k,j,i);
-      });
-    }
-    GhostFill(cln_fbs, 0, cln_fbofz ? 2 : 1);
-  } else if (fst && cln_fbgs) {
-    continue;   // (the half ranges still carry the kept product; the rows were built on them)
-  }
-    if (fst) {   // (stream: the out-going half ranges themselves, then the rows anew)
-      for (int dir = 0; dir < x.nf; ++dir) {
-        const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
-        SolveFor("cln_fbop_g", nmb1, ks, ke+dk, js, je+dj, is, ie+di,
-        KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-          if (IsBoundaryFace(x, dir, m, k, j, i)) return;
-          x.fc[dir](m,CLF_HP,k,j,i) *= fb(m,sl,k-dk,j-dj,i-di);
-          x.fc[dir](m,CLF_HM,k,j,i) *= fb(m,sl,k,j,i);
-        });
-      }
-      cln_fbgs = cln_fbofz;
-      cln_fwq = false;
-      PreconditionerSetup();   // (face weights, rows, preconditioner, CoarseSetup)
-      continue;
-    }
-    SolveFor("cln_fbop_a", nmb1, ks, ke, js, je, is, ie,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      const Real qr = x.feedback ? x.w(m,CLW_RY,k,j,i) : 1.0;
-      const Real base = 1.0 + x.h*x.c*op(m,VET_OP_E,k,j,i)*qr +
-                        x.w(m,CLW_PD,k,j,i) - BookSource(x, m, k, j, i);
-      const Real fc0 = fb(m,sl,k,j,i);
-      for (int s = 0; s < nst; ++s) {
-        int dk, dj, di;
-        StOff(s, dk, dj, di);
-        if ((dj != 0 && !md) || (dk != 0 && !td)) continue;
-        Real &a = st(m,s,k-ks,j-js,i-is);
-        a = (s == 0) ? base + fc0*(a - base) : a*fb(m,sl,k+dk,j+dj,i+di);
-      }
-      x.w(m,CLW_A0,k,j,i) = base + fc0*(x.w(m,CLW_A0,k,j,i) - base);
-      x.w(m,CLW_AM,k,j,i) *= fb(m,sl,k,j,i-1);
-      x.w(m,CLW_AP,k,j,i) *= fb(m,sl,k,j,i+1);
-      if (md) {
-        x.w(m,CLW_TM,k,j,i) *= fb(m,sl,k,j-1,i);
-        x.w(m,CLW_TM+1,k,j,i) *= fb(m,sl,k,j+1,i);
-      }
-      if (td) {
-        x.w(m,CLW_TM+2,k,j,i) *= fb(m,sl,k-1,j,i);
-        x.w(m,CLW_TM+3,k,j,i) *= fb(m,sl,k+1,j,i);
-      }
-    });
-  }
-  if (!fst) CoarseSetup();
 }
 
 //----------------------------------------------------------------------------------------
@@ -779,8 +536,7 @@ void RadiationVet::PreconditionerSetup() {
     }
     x.w(m,CLW_A0,k,j,i) = a0;
   });
-  // (face_balance_op scales these rows next and sets the coarse levels up itself)
-  if (!(cln_fbop && !cln_fbost)) CoarseSetup();
+  CoarseSetup();
 }
 
 //----------------------------------------------------------------------------------------
