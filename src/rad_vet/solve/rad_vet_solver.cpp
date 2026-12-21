@@ -242,7 +242,13 @@ void RadiationVet::FaceBracket() {
       for (int sd = 0; sd < 2; ++sd) {
         const int kf = k + sd*(n == 2), jf = j + sd*(n == 1), iff = i + sd*(n == 0);
         if (sd > 0 && IsBoundaryFace(x, n, m, kf, jf, iff)) continue;
-        r = fmax(r, fabs(RayFace(x, n, m, kf, jf, iff)));
+        // (only the light the rays carry OUT of the cell: R normalises the cell's own
+        // out-going half ranges, g = h/R.  A face's in-flux above its out-fluxes (rays
+        // that do not conserve a dark cell's light, A's interpolated feet) made R >> the
+        // out-going sums, g_out ~ 1e-5 beside the bright donor's g_in: a sink, E piled to
+        // in/(c g_out) (geo_wall_cs i=0 row: E 1.8 where J 1e-12, pile 1840 -> 404)
+        const Real fy = RayFace(x, n, m, kf, jf, iff);
+        r = fmax(r, sd ? fmax(fy, 0.0) : fmax(-fy, 0.0));
       }
     }
     x.w(m,CLW_Y,k,j,i) = r;
