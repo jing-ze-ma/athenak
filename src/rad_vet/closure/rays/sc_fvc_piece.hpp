@@ -101,18 +101,22 @@ R FvcPieceLin(const R i_in, const R chi, const R s_out, const R sl, const R q,
   }
   // (xsl: the memory linear along the piece too, dX^n/dtau_chi = xsl about its mean xn:
   // X^n(exit) = xn + xsl chi l/2; Sigma's slope in t then (chi^2 sl + q chi xsl)/k^2)
-  const R beta = (chi*sl + q*xsl)*chi/(k*k);
-  const R so = (chi*s_out + q*(xn + 0.5*xsl*chi*l))/k;
+  // (one division and one exponential per piece: 1/k = l/T; below T = 1 om = -expm1(-T),
+  // above e^-T and om = 1 - e^-T, whose rounding is 1e-16 of om >= 0.63)
+  const R it = 1.0/t, ik = l*it;
+  const R beta = (chi*sl + q*xsl)*chi*(ik*ik);
+  const R so = (chi*s_out + q*(xn + 0.5*xsl*chi*l))*ik;
   const R u = i_in - (so - beta*t) + beta;
-  const R om = -expm1(-t);
   if (t < 1.0) {
+    const R om = -expm1(-t);
     const R w = (t < 1.0e-3) ? t*(0.5 - t*(1.0/6.0 - t*(1.0/24.0 - t/120.0)))
-                             : 1.0 - om/t;
+                             : 1.0 - om*it;
     iout = i_in + beta*t - u*om;
     ibar = i_in + 0.5*beta*t - u*w;
   } else {
-    iout = so - beta + u*exp(-t);
-    ibar = (so - 0.5*beta*t) - beta + u*(om/t);
+    const R e = exp(-t);
+    iout = so - beta + u*e;
+    ibar = (so - 0.5*beta*t) - beta + u*((1.0 - e)*it);
   }
   return t;
 }

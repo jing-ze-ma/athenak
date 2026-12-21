@@ -208,6 +208,8 @@
           const bool x1in[2] = {ib > 0, ib < nx1 - 1};   // (x1: inside the block only)
           const Real lsc = cs_(m,1,kb,jb,i);
           const Real lcc = cs_(m,0,kb,jb,i);
+          // (the cell's comoving S and chi: once per cell, not per direction lane)
+          const Real s0cc = exp(lsc), chcc = exp(lcc);
           // (lateral neighbours across a block face: the owner's interior, as the band
           // may be unfilled for on-rank owners (vgd_raw)); out: block, band j, k
           auto nbc = [&](const int dk, const int dj, int &mm, int &jj, int &kk) {
@@ -219,7 +221,7 @@
           };
           Real dsl[3] = {0.0, 0.0, 0.0};   // comoving S per cell, minmod
           {
-            const Real s0c = exp(lsc);
+            const Real s0c = s0cc;
             Real sm[3], sp[3];
             bool hm[3], hp[3];
             hm[0] = x1in[0] && hx[0][0]; hp[0] = x1in[1] && hx[0][1];
@@ -272,10 +274,10 @@
             return (g >= 0.0) ? g : exp(cs_(mm,1,kk,jj,i))*snb;
           };
           // (the octant's directions on the vector lanes; the cell's sums reduced over
-          // them in a fixed tree: fe 0..11, fh 12..23, sbar 24, X^n 25)
-          fvcd::FvcAcc acc;
-          Kokkos::parallel_reduce(Kokkos::ThreadVectorRange(tm, nd),
-                                  [&](const int dl, fvcd::FvcAcc &ac) {
+          // them in a fixed tree)
+          // (the sums: low faces 0..11, sbar 12, X^n 13, a block's high faces 14..25; a
+          // cell without a high block face reduces only the first 14 over the lanes)
+          auto lane = [&](const int dl, auto &ac) {
             const int d = od_(d0 + dl);
             const Real nv[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
             const Real wd = dir_(d,3);
@@ -283,8 +285,8 @@
             geo.Cart(gc_, nv, ncr);
             const Real gc = ScGam(bv_, dop_, m, km, jm, i, ncr[0], ncr[1], ncr[2]);
             const Real gs = 1.0/SQR(SQR(gc));
-            const Real chi = exp(lcc)*gc;
-            const Real s0 = exp(lsc)*gs;
+            const Real chi = chcc*gc;
+            const Real s0 = s0cc*gs;
             Real gS[3];
             for (int a = 0; a < 3; ++a) {gS[a] = dsl[a]*gs/geo.Hw(gc_, a);}
             const Real nr[3] = {nv[0], act2 ? nv[1] : 0.0, act3 ? nv[2] : 0.0};
@@ -417,8 +419,8 @@
             });
             const Real ibar = (vt > 0.0) ? ibs/vt : i0[0];
             vi_(m,d,kb,jb,i) = ibar;
-            ac.v[24] += wd*chi*((vt > 0.0) ? sbv/vt - s0 : 0.0);
-            ac.v[25] += wd*((vt > 0.0) ? xbv/vt - xn : 0.0);
+            ac.v[12] += wd*chi*((vt > 0.0) ? sbv/vt - s0 : 0.0);
+            ac.v[13] += wd*((vt > 0.0) ? xbv/vt - xn : 0.0);
             // a face's value: an entry the value read, an exit the pairs' area mean
             auto fval = [&](const int F) -> Real {
               const int a = F/2;
@@ -439,27 +441,42 @@
                 ac.v[4*a+2] += w*nv[1];
                 ac.v[4*a+3] += w*nv[2];
               }
-              if (hie[a] && cls[2*a+1] != 0) {
-                const Real wh = wd*geo.Mu(gc_, 2*a+1, nv)*fval(2*a+1);
-                ac.v[12+4*a] += wh;
-                ac.v[13+4*a] += wh*nv[0];
-                ac.v[14+4*a] += wh*nv[1];
-                ac.v[15+4*a] += wh*nv[2];
+              if constexpr (std::remove_reference_t<decltype(ac)>::kN > 14) {
+                if (hie[a] && cls[2*a+1] != 0) {
+                  const Real wh = wd*geo.Mu(gc_, 2*a+1, nv)*fval(2*a+1);
+                  ac.v[14+4*a] += wh;
+                  ac.v[15+4*a] += wh*nv[0];
+                  ac.v[16+4*a] += wh*nv[1];
+                  ac.v[17+4*a] += wh*nv[2];
+                }
               }
             }
-          }, acc);
-          Kokkos::single(Kokkos::PerThread(tm), [&]() {
-            for (int c = 0; c < 4; ++c) {
-              cl_(m,CLN_FX+c,km,jm,i) += acc.v[c];
-              cl_(m,CLN_F2+c,km,jm,i) += acc.v[4+c];
-              cl_(m,CLN_F3+c,km,jm,i) += acc.v[8+c];
-              if (hie[0]) {cl_(m,CLN_FX+c,km,jm,i+1) += acc.v[12+c];}
-              if (hie[1]) {cl_(m,CLN_F2+c,km,jm+1,i) += acc.v[16+c];}
-              if (hie[2]) {cl_(m,CLN_F3+c,km+1,jm,i) += acc.v[20+c];}
-            }
-            sb_(m,km-ks,jm-js,i-is) += acc.v[24];
-            xn_(m,km-ks,jm-js,i-is) += acc.v[25];
-          });
+          };
+          auto book = [&](const auto &acc) {
+            Kokkos::single(Kokkos::PerThread(tm), [&]() {
+              for (int c = 0; c < 4; ++c) {
+                cl_(m,CLN_FX+c,km,jm,i) += acc.v[c];
+                cl_(m,CLN_F2+c,km,jm,i) += acc.v[4+c];
+                cl_(m,CLN_F3+c,km,jm,i) += acc.v[8+c];
+                if constexpr (std::remove_reference_t<decltype(acc)>::kN > 14) {
+                  if (hie[0]) {cl_(m,CLN_FX+c,km,jm,i+1) += acc.v[14+c];}
+                  if (hie[1]) {cl_(m,CLN_F2+c,km,jm+1,i) += acc.v[18+c];}
+                  if (hie[2]) {cl_(m,CLN_F3+c,km+1,jm,i) += acc.v[22+c];}
+                }
+              }
+              sb_(m,km-ks,jm-js,i-is) += acc.v[12];
+              xn_(m,km-ks,jm-js,i-is) += acc.v[13];
+            });
+          };
+          if (hie[0] || hie[1] || hie[2]) {
+            fvcd::FvcAccT<26> acc;
+            Kokkos::parallel_reduce(Kokkos::ThreadVectorRange(tm, nd), lane, acc);
+            book(acc);
+          } else {
+            fvcd::FvcAccT<14> acc;
+            Kokkos::parallel_reduce(Kokkos::ThreadVectorRange(tm, nd), lane, acc);
+            book(acc);
+          }
         });
         tm.team_barrier();
       }
