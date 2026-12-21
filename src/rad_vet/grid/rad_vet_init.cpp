@@ -321,9 +321,12 @@ SolveArgs RadiationVet::MakeArgs() {
   x.bkr = cln_book;
   x.bksw = cln_book;
   // (ray_book_face_f; ray_book_lite on sp / cs: the rays' x1 crossings are the r faces'
-  // fluxes, so a thin cell's radial F is their area mean, BookX1Shell)
+  // fluxes, so a thin cell's radial F is their area mean, BookX1Shell; ray_fvc likewise:
+  // the walk books the r faces' exact sums, so a thin cell's radial F is their area mean,
+  // not c E times the cell's own flux factor F_w/J_w, which carries the walk's cell J
+  // through E's denominator (vacuum geo_exact_sp: F/ex .89-.95 from fray 8 % low))
   x.bkff = (x.sph || x.cub) &&
-           (cln_book ? (cln_bkff && !x.cub) : (vgd_blite && vgd_jlx));
+           (cln_book ? (cln_bkff && !x.cub) : ((vgd_blite && vgd_jlx) || vgd_fvc));
   x.x1w = pmy_pack->pmesh->X1Uneven();
   x.x2w = pmy_pack->pmesh->use_grid_stretch_theta;
   x.ys = !x.cub && cln_ysum;
