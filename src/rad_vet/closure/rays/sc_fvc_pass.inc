@@ -55,6 +55,9 @@
   ScTdK tdk_ = ScTd();
   if (fvc_dbg & 32) {tdk_.q = 0.0;}   // (diagnostic: no memory)
   const bool xns0 = (fvc_dbg & 64) != 0;   // (diagnostic: memory X^n = S)
+  // a build of I^n's own moments (q < 0: every piece returns X^n): exact in one pass from
+  // the upwind cells' X^n, and it leaves the planes (the walk's lagged solve) untouched
+  const bool memo = tdk_.q < 0.0;
   const bool dbgp = (fvc_dbg & 128) != 0;   // (diagnostic: print runaway pieces)
   // inner x1 face: emission (VetBcEmit) or the diffusion intensity; outer: the bath
   const bool emi = VetBcEmit();
@@ -148,7 +151,29 @@
             Tu[a] = (sg[a] > 0) ? ntc[a] - 1 : 0;
           }
         }
-        if (!phys) {
+        if (!phys && memo) {
+          // (I^n's own moments: the upwind cell's exit value is its X^n_d, as inside the
+          // tile; the planes keep the walk's solve)
+          const int it = (a == 0) ? ((sg[0] > 0) ? 0 : tt[0] - 1) : cb;
+          const int jt = (a == 0) ? cb : ((a == 1) ? ((sg[1] > 0) ? 0 : tt[1] - 1) : cc);
+          const int kt = (a == 2) ? ((sg[2] > 0) ? 0 : tt[2] - 1) : cc;
+          int iu[3] = {Tc[0]*tt[0] + it, Tc[1]*tt[1] + jt, Tc[2]*tt[2] + kt};
+          const int nxa[3] = {nx1, nx2, nx3};
+          iu[a] -= sg[a];
+          if (iu[a] < 0) {iu[a] += nxa[a];}
+          if (iu[a] >= nxa[a]) {iu[a] -= nxa[a];}
+          const int ms = tdk_.s(mu);
+          const Real g = (ms >= 0) ? tdk_.a(ms, is + iu[0] - tdk_.b, iu[1], iu[2], d) : -1.0;
+          if (g >= 0.0) {
+            v = g;
+          } else {   // (no stored I^n: S, as the cell's own memory)
+            Real ncr[3];
+            geo.CartAt(mu, wb + iu[2], wb + iu[1], nr[0], dir_(d,1), dir_(d,2), ncr);
+            const Real gu = ScGam(bv_, dop_, mu, wb + iu[2] + bko, wb + iu[1] + bjo,
+                                  is + iu[0], ncr[0], ncr[1], ncr[2]);
+            v = exp(cs_(mu,1,wb + iu[2],wb + iu[1],is + iu[0]))/SQR(SQR(gu));
+          }
+        } else if (!phys) {
           v = fr_(fidx(pin, mu, Tu[0] + nt1*(Tu[1] + nt2*Tu[2]), d, a, col));
         } else if (a == 0) {
           // the cell (k, j) of the boundary face
@@ -508,7 +533,7 @@
         const Real nr[3] = {dir_(d,0), act2 ? dir_(d,1) : 0.0, act3 ? dir_(d,2) : 0.0};
         Real nc[3];
         FvcCleanDir(nr, nc);
-        if (!act[a] || (!G::kAll && nc[a] == 0.0)) {return;}
+        if (memo || !act[a] || (!G::kAll && nc[a] == 0.0)) {return;}
         const int tb = (a == 0) ? tt[1] : tt[0];
         const int tc = (a == 2) ? tt[1] : tt[2];
         if (col/tb >= tc) {return;}

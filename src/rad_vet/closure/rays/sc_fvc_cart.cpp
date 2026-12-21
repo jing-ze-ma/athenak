@@ -358,7 +358,9 @@ void RadiationVet::ScFvcPass() {
     fvc_alpha = vgd_alpha;
   }
   int np = fvc_np;
-  if (fvc_cold) {
+  if (ScTd().q < 0.0) {   // (I^n's own moments: one pass, planes untouched, cold kept)
+    np = 1;
+  } else if (fvc_cold) {
     np = fvc_np*(fvc_nt[0] + fvc_nt[1] + fvc_nt[2]);
     ScFvcSeed();
     fvc_cold = false;
