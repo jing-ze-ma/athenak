@@ -291,12 +291,13 @@ void RadiationVet::FaceBracket() {
         }
         return;
       }
-      // cells' half ranges, h+ in [0, 1] and h- in [-1, 0] by the rays' quadrature: counted
-      // outside, not cut
+      // cells' half ranges realisable, h+ in [0, 1], h- in [-1, 0]
       const Real h0 = x.fc[dir](m,CLF_HP,k,j,i), h1 = x.fc[dir](m,CLF_HM,k,j,i);
       if (!(h0 >= 0.0 && h0 <= 1.0 && h1 <= 0.0 && h1 >= -1.0)) {
         ClampCount(x.ccnt, VET_CC_H);
       }
+      x.fc[dir](m,CLF_HP,k,j,i) = fmin(fmax(h0, 0.0), 1.0);
+      x.fc[dir](m,CLF_HM,k,j,i) = fmax(fmin(h1, 0.0), -1.0);
       if (IsBoundaryFace(x, dir, m, k, j, i)) {
         // ray_trk: an open x1 face's outflow per J of its cell, the end cell's half range
         // (TrkClosure: the lines' own through that face)
