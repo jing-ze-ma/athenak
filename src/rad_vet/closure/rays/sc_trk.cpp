@@ -2188,6 +2188,11 @@ void RadiationVet::TrkPass() {
   const bool kn = (D.mn != nullptr);
   const TrkSide sm = kn ? TrkSide{ce, D.kt, D.kb, ar, n1, nct, w0, w1, x0, x1} : si;
   auto kf = D.kf;
+  DvceArray4D<Real> raw;   // (dbg_lay_book: the x1 faces' net light before that)
+  const bool lb = (own.size() > 0);
+  if (lb) {
+    raw = DvceArray4D<Real>("trk_layraw", pmy_pack->nmb_thispack, nx3, nx2, 2);
+  }
   par_for("trk_faces", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0, nx3, 0, nx2, 0,
           nx1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -2297,6 +2302,7 @@ void RadiationVet::TrkPass() {
       const Real wa = (sf > 0.0) ? w4/sf : 0.0;   // (0: the axis)
       Real y[5];
       TrkFace(f, o, wa, dir, y);
+      if (lb && dir == 0 && (i == 0 || i == nx1)) {raw(m,k,j,i == nx1) = y[0];}
       if (kn) {   // less what the lines add to the shell-mean star's light
         Real g[5], v[5];
         sm.Sum(dir, gi, gj, gk, io, top, si, g);
@@ -2315,7 +2321,7 @@ void RadiationVet::TrkPass() {
       for (int c = 0; c < 3; ++c) {cl(m,n+1+c,ks+k,js+j,is+i) = y[2+c];}
     }
   });
-  if (own.size() > 0) {TrkLayBook(own);}
+  if (lb) {TrkLayBook(own, raw);}
   if (D.nld > 0) {pmy_pack->pmesh->play->FixFlux(cln_s, CLN_FX, 4);}
 }
 
@@ -2358,9 +2364,11 @@ void RadiationVet::TrkLayOwn(const int ib, const DvceArray1D<Real> &own) {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::TrkLayBook
 //! \brief dbg_lay_book: TrkLayOwn's sums, all ranks', per area to LayerBook, with the
-//! fine faces' sums as the rows get them
+//! fine faces' own sums raw(m,k,j,side): the lines' light on both sides, before the fine
+//! faces are cleared of the shell-mean star's error (sc_trk_shell.cpp; the coarse face
+//! then takes their mean, FixFlux, so the rows have one flux: LAYROW)
 
-void RadiationVet::TrkLayBook(const DvceArray1D<Real> &sum) {
+void RadiationVet::TrkLayBook(const DvceArray1D<Real> &sum, const DvceArray4D<Real> &raw) {
   TrkData &D = *trk;
 #if MPI_PARALLEL_ENABLED
   if (D.nr > 1) {
@@ -2388,7 +2396,7 @@ void RadiationVet::TrkLayBook(const DvceArray1D<Real> &sum) {
     const int gj = org(m,1) + j, gk = org(m,2) + k;
     Real &y = own(m,0,ks+k,js+j,is+i);
     if (ro(2*m + s,0) != 2) {
-      y = cl(m,CLN_FX,ks+k,js+j,is+i);
+      y = raw(m,k,j,s);
     } else if (gi + s < ic || gi < 0) {
       y = NAN;
     } else {
