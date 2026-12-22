@@ -570,7 +570,7 @@ void RadiationVet::TrkSetup(int i0) {
     for (size_t s = D.bs[b]; s < D.bs[b+1]; ++s) {sb[s] = b;}
   }
   std::vector<TrkSeg> sg(ns);
-  std::vector<unsigned> en(2*ns);
+  std::vector<unsigned> en(2*ns), cg(ns);
   std::vector<unsigned> off(6*static_cast<size_t>(nc)*D.nb + 1, 0);
   for (size_t s = 0; s < ns; ++s) {
     const trk::Seg &g = S.sg[sa+s];
@@ -587,9 +587,12 @@ void RadiationVet::TrkSetup(int i0) {
   for (size_t q = 1; q < off.size(); ++q) {off[q] += off[q-1];}
   {
     std::vector<unsigned> at(off.begin(), off.end() - 1);
+    std::vector<unsigned> ac(static_cast<size_t>(nc)*D.nb);
+    for (size_t q = 0; q < ac.size(); ++q) {ac[q] = off[6*q]/2;}   // (two exits a segment)
     for (size_t s = 0; s < ns; ++s) {
       const trk::Seg &g = S.sg[sa+s];
       const int c = cid(g);
+      cg[ac[c + static_cast<size_t>(nc)*sb[s]]++] = s - D.bs[sb[s]];
       for (int d = 0; d < 2; ++d) {
         en[at[6*(c + static_cast<size_t>(nc)*sb[s]) + (d ? g.xb : g.xf)]++] =
             2*(s - D.bs[sb[s]]) + d;
@@ -658,7 +661,7 @@ void RadiationVet::TrkSetup(int i0) {
     for (int a = 0; a < 3; ++a) {bfh(e,a) = S.sg[sa+s0[bent[e]]].fe[a];}
   }
   Kokkos::deep_copy(D.bf, bfh);
-  Put(D.sg, "trk_sg", sg); Put(D.en, "trk_en", en); Put(D.off, "trk_off", off);
+  Put(D.sg, "trk_sg", sg); Put(D.en, "trk_en", en); Put(D.ce_s, "trk_ce", cg); Put(D.off, "trk_off", off);
   Put(D.lw, "trk_lw", lw);
   Put(D.s0, "trk_s0", s0);
   D.lo = DvceArray1D<int>("trk_lo", nl);
@@ -706,7 +709,7 @@ void RadiationVet::TrkSetup(int i0) {
   }
   size_t own = 0;
   auto add = [&](const auto &... v) {((own += v.span()*sizeof(*v.data())), ...);};
-  add(D.sg, D.en, D.off, D.lw, D.s0, D.lo, D.hi, D.core, D.boff, D.bent, D.bdk, D.bwq, D.cs,
+  add(D.sg, D.en, D.ce_s, D.off, D.lw, D.s0, D.lo, D.hi, D.core, D.boff, D.bent, D.bdk, D.bwq, D.cs,
       D.gd, D.be, D.b0, D.fb, D.bb);
   for (auto &v : D.bus) {add(v);}
   D.own = 1.0e-9*own;
@@ -911,7 +914,9 @@ void TrkCut(TrkData &D, const int ic) {
 KOKKOS_INLINE_FUNCTION
 TrkReal TrkInv(const TrkReal x) {
 #if defined(__CUDA_ARCH__) && !defined(VET_TRK_FLOAT)
-  const double r = __rcp64h(x), e = Kokkos::fma(-x, r, 1.0);
+  double r;
+  asm("rcp.approx.ftz.f64 %0, %1;" : "=d"(r) : "d"(x));
+  const double e = Kokkos::fma(-x, r, 1.0);
   const double y = Kokkos::fma(Kokkos::fma(e, e, e), r, r);
   return Kokkos::fma(Kokkos::fma(-x, y, 1.0), y, y);
 #else
@@ -1270,74 +1275,72 @@ void RadiationVet::TrkBook(const int ib, const Real top, const int lv) {
   const TrkReal tp = top;
   const int ic = D.ic;
   // two slim kernels, the moments and the faces: one of both needs 154 registers a thread
-  // and leaves 3 warps of 16 to wait for the memory (ncu)
+  // and leaves 3 warps of 16 to wait for the memory (ncu).  The moments: both ways of a
+  // crossing at once, which share its geometry; K's r row is the two half ranges' sum
+  auto cg = D.ce_s;
   Kokkos::parallel_for("trk_book", Kokkos::RangePolicy<DevExeSpace>(0, nc*n3),
   KOKKOS_LAMBDA(const int t) {
     const int c = t/n3, k = t % n3;   // (the slot, the lane)
     const TrkSlt pl = ce.sl(c);
     const size_t oc = ob + 6*c;
-    // (below the ray cut: only the light the cell under it sends up)
-    const bool blw = (pl.i < ic);
-    if (pl.i < ic - 1 || (add && off(oc) == off(oc + 6))) {return;}
-    unsigned e = off(oc + (blw ? 1 : 0));
-    const unsigned e1 = off(oc + (blw ? 2 : 6));
+    unsigned e = off(oc)/2;
+    const unsigned e1 = off(oc + 6)/2;
+    // (below the ray cut: only the faces' light, which the cell under it sends up)
+    if (pl.i < ic - 1 || (add && (pl.i < ic || e == e1))) {return;}
+    if (pl.i < ic) {e = e1;}
+    const auto fma = [](const Real x, const Real y, const Real z) {return Kokkos::fma(x, y, z);};
     const TrkCell x = cs(t);
     TrkVec b = {0.0, 0.0, 0.0, 1.0};
     if (dop) {b = be(t);}
-    Real m[TRK_F] = {0.0};
     const TrkSlope G = gd(t);
     const Real wv = w0*iv(c);
-    // (the next exit's segment is asked for before this one's light is worked on)
-    unsigned idn = (e < e1) ? en(e) : 0;
-    TrkSeg gn;
-    if (e < e1) {gn = sg(sb + idn/2);}
+    Real J = 0.0, C1 = 0.0, X = 0.0, K1 = 0.0, K2 = 0.0, K5 = 0.0;
+    Real hp0 = 0.0, hp1 = 0.0, hp2 = 0.0, hm0 = 0.0, hm1 = 0.0, hm2 = 0.0;
+    Real m0 = 0.0, m1 = 0.0, m2 = 0.0, p0 = 0.0, p1 = 0.0, p2 = 0.0, p3 = 0.0, p4 = 0.0,
+         p5 = 0.0, p6 = 0.0, p7 = 0.0, p8 = 0.0;
     for (; e < e1; ++e) {
-      const unsigned id = idn;
-      const TrkSeg g = gn;
-      if (e + 1 < e1) {
-        idn = en(e+1);
-        gn = sg(sb + idn/2);
-      }
-      const TrkReal wq = lw(g.l), sn = (id & 1u) ? -1.0 : 1.0;
-      struct {TrkReal wl, n[3];} E = {wq*g.len*wv, {sn*g.n[0], sn*g.n[1], sn*g.n[2]}};
+      const unsigned s = cg(e);
+      const TrkSeg g = sg(sb + s);
       int a = k - g.dk;
       if (a < 0) {a += n3;}
-      const TrkReal vi = q.I(id, a);
-      // (the mean S along the crossing less the cell's)
-      const TrkReal vx = TrkReal(0.5)*((g.xi[0] + g.xi[3])*G.a + (g.xi[1] + g.xi[4])*G.b +
-                                       (g.xi[2] + g.xi[5])*G.c);
-      const Real wi = E.wl*vi;
-      m[TRK_J] += wi;
-      // (every sum at a fixed place: one found at run time puts them all on the stack)
-      const auto way = [&](const Real wn, const TrkReal nr, Real &K, Real &hp, Real &hm,
-                           Real &p0, Real &p1, Real &p2) {
-        K += wn*nr;
-        if (nr > 0) {
-          hp += wn;
-          p0 += wn*E.n[0]; p1 += wn*E.n[1]; p2 += wn*E.n[2];
-        } else {
-          hm += wn;
-        }
-      };
-      const Real w1 = wi*E.n[0];
-      way(w1, E.n[0], m[TRK_K], m[TRK_HP], m[TRK_HM], m[TRK_KP], m[TRK_KP+1], m[TRK_KP+2]);
-      if (!(E.n[0] > 0)) {
-        m[TRK_KM] += w1*E.n[0]; m[TRK_KM+1] += w1*E.n[1]; m[TRK_KM+2] += w1*E.n[2];
+      const Real i0 = q.I(2*s, a), i1 = q.I(2*s + 1, a);
+      const Real L = lw(g.l)*g.len*wv, n0 = g.n[0], n1_ = g.n[1], n2 = g.n[2];
+      const Real a0 = L*i0, a1 = L*i1, as = a0 + a1;
+      const Real t0 = n0*n0, t1 = n1_*n1_, t2 = n2*n2, t3 = n0*n1_, t4 = n0*n2, t5 = n1_*n2;
+      J += as;
+      K1 = fma(as, t1, K1); K2 = fma(as, t2, K2); K5 = fma(as, t5, K5);
+      {   // (the way that has the axis' component > 0, and the other)
+        const bool up = (n0 > 0);
+        const Real u = up ? a0 : a1, d = up ? a1 : a0, n = Kokkos::fabs(n0);
+        hp0 = fma(u, n, hp0); hm0 = fma(-d, n, hm0);
+        p0 = fma(u, t0, p0); p1 = fma(u, t3, p1); p2 = fma(u, t4, p2);
+        m0 = fma(d, t0, m0); m1 = fma(d, t3, m1); m2 = fma(d, t4, m2);
       }
-      way(wi*E.n[1], E.n[1], m[TRK_K+1], m[TRK_HP+1], m[TRK_HM+1], m[TRK_KP+3],
-          m[TRK_KP+4], m[TRK_KP+5]);
-      way(wi*E.n[2], E.n[2], m[TRK_K+2], m[TRK_HP+2], m[TRK_HM+2], m[TRK_KP+6],
-          m[TRK_KP+7], m[TRK_KP+8]);
-      m[TRK_K+3] += wi*E.n[0]*E.n[1];
-      m[TRK_K+4] += wi*E.n[0]*E.n[2];
-      m[TRK_K+5] += wi*E.n[1]*E.n[2];
-      const Real gm = b.d*(1.0 - (E.n[0]*b.a + E.n[1]*b.b + E.n[2]*b.c));
-      const Real i4 = 1.0/SQR(SQR(gm));
+      {
+        const bool up = (n1_ > 0);
+        const Real u = up ? a0 : a1, d = up ? a1 : a0, n = Kokkos::fabs(n1_);
+        hp1 = fma(u, n, hp1); hm1 = fma(-d, n, hm1);
+        p3 = fma(u, t3, p3); p4 = fma(u, t1, p4); p5 = fma(u, t5, p5);
+      }
+      {
+        const bool up = (n2 > 0);
+        const Real u = up ? a0 : a1, d = up ? a1 : a0, n = Kokkos::fabs(n2);
+        hp2 = fma(u, n, hp2); hm2 = fma(-d, n, hm2);
+        p6 = fma(u, t4, p6); p7 = fma(u, t5, p7); p8 = fma(u, t2, p8);
+      }
+      // (the mean S along the crossing less the cell's)
+      const Real vx = 0.5*fma(g.xi[2] + g.xi[5], G.c, fma(g.xi[1] + g.xi[4], G.b,
+                                                         (g.xi[0] + g.xi[3])*G.a));
+      const Real vs = vx + x.s, ub = fma(n2, b.c, fma(n1_, b.b, n0*b.a));
+      const Real g0 = fma(-ub, b.d, b.d), g1 = fma(ub, b.d, b.d);
+      const Real r0 = TrkInv(g0*g0), r1 = TrkInv(g1*g1), y0 = r0*r0, y1 = r1*r1;
       // (C1: the light against the source of its own crossing: what a cell's S changes
       // across it is no distance from thermal light, an opaque cell on a steep S is thick)
-      m[TRK_C1] += E.wl*fabs(vi - (static_cast<Real>(vx) + x.s)*i4);
-      m[TRK_X] += E.wl*x.chi*gm*i4*vx;   // (chi_l (S_l - S_c,l))
+      C1 = fma(L, Kokkos::fabs(fma(-vs, y0, i0)) + Kokkos::fabs(fma(-vs, y1, i1)), C1);
+      X = fma(L*x.chi*vx, fma(g0, y0, g1*y1), X);   // (chi_l (S_l - S_c,l))
     }
+    const Real m[TRK_F] = {J, p0 + m0, K1, K2, p1 + m1, p2 + m2, K5, hp0, hp1, hp2, hm0, hm1,
+                           hm2, m0, m1, m2, p0, p1, p2, p3, p4, p5, p6, p7, p8, C1, X};
     const int gk = pl.k + ce.sh(pl.i).u*k, gm = mp.Gid(pl.i, pl.j, gk);
     const int64_t ua = mp.At(TRK_N, gm, pl.i, pl.j, gk), un = mp.Num(gm);
     for (int r = 0; r < TRK_F; ++r) {

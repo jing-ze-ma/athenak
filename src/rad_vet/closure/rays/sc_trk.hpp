@@ -158,6 +158,7 @@ struct TrkData {
   DvceArray1D<int> s0;               // line: first segment
   DvceArray1D<char> core;
   DvceArray1D<unsigned> en;          // exits by cell and face: 2*(segment in its batch) + way
+  DvceArray1D<unsigned> ce_s;        // segments by cell (in their batch), a cell's from off/2 on
   DvceArray1D<TrkReal> lw;           // a line's weight over D.w
   DvceArray1D<TrkReal> iv;           // 1/V of a slot's cells
   DvceArray2D<TrkReal> ro;           // (9*(face - 2) + 3*a + b, layer and j): cell frame to a face's
