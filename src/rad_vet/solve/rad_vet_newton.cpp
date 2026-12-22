@@ -205,6 +205,7 @@ SolvePass RadiationVet::PassSetup() {
             t2_solve != VET_T2S_NONE && !cln_vzero &&
             t2k1.extent_int(0) >= pmy_pack->nmb_thispack;
   cln_ewr = -1.0;
+  if (t2_solve != VET_T2S_STAGE2) cln_ctr[0] = cln_ctr[1] = -1.0;   // (this step's own)
   return p;
 }
 
@@ -1014,6 +1015,18 @@ bool RadiationVet::PassSettled(SolvePass &p) {
                   !(p.clos1 && p.n < p.cpass + 1) &&
                   !(p.clos1 && cln_rotx && t2_solve == VET_T2S_STAGE1 &&
                     p.n < p.cpass + kRotClosPasses - 1);
+  if (cln_cearly && cln_bon) {
+    auto left = [&](const Real d, const Real r, const Real t) {
+      return r >= 0.0 && r < 0.5 && d*r <= t*(1.0 - r);
+    };
+    if (t2_solve == VET_T2S_STAGE1 && p.n == 1 && !p.clos1) {
+      cln_ctr[0] = (p.de0 > 0.0) ? p.de/p.de0 : -1.0;
+      cln_ctr[1] = (p.dv0 > 0.0) ? p.dv/p.dv0 : -1.0;
+    } else if (t2_solve == VET_T2S_STAGE2 && p.n == 0 && p.clos1 &&
+               left(p.de, cln_ctr[0], p.tol_nl) && left(p.dv, cln_ctr[1], tv)) {
+      p.cpass = 1;
+    }
+  }
   if (lo) {
     p.converged = true;
     return true;

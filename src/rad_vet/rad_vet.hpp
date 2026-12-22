@@ -886,6 +886,8 @@ class RadiationVet {
   void FaceTilt(const SolveArgs &x);
   // (the gas-coupled passes < cln_optn remake opacities and face coefficients)
   bool PassCoefs() const {return cln_feedback;}
+  bool cln_cearly = false;     // closure_early: stage 2's sweep after pass 0 where stage
+  Real cln_ctr[2] = {-1.0, -1.0};   // 1's contraction (E, v; < 0: none) puts it settled
   int cln_bookn = 1;           // books_every: cycles between HrBooks' printed sums
   Real cln_dvtol = 1.0e-7;     // newton_dv_tol (0: the velocity test takes tol_nl)
   DvceArray5D<Real> cln_wci;    // E before a backward-Euler solve's last pass
