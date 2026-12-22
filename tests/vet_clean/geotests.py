@@ -664,7 +664,10 @@ def lay_book(d, last):
     log = open(os.path.join(d, 'run.log'), errors='replace').read()
     rx = re.findall(r'^(?:FVCLAY|LAYBOOK) cycle (\d+) .* max \|FX\| (\S+) rel (\S+)', log,
                     re.M)
-    rx = [float(e) for q, f, e in rx if last or (q == '0' and float(f) > 1.0e-20)]
+    # (a build with no light at the interface has nothing to compare: no number)
+    rx = [float(e) if float(f) > 1.0e-20 else float('inf') if last else None
+          for q, f, e in rx if last or q == '0']
+    rx = [e for e in rx if e is not None]
     ro = [float(e) for e in re.findall(r'^LAYROW .* rel (\S+)', log, re.M)]
     return dict(lay_book=(rx[-1] if last else max(rx)) if rx else float('inf'),
                 lay_row=max(ro) if ro else None)
