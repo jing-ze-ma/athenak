@@ -333,7 +333,6 @@ SolveArgs RadiationVet::MakeArgs() {
   // through E's denominator (vacuum geo_exact_sp: F/ex .89-.95 from fray 8 % low))
   x.bkff = (x.sph || x.cub) &&
            (cln_book ? (cln_bkff && !x.cub) : ((vgd_blite && vgd_jlx) || vgd_fvc));
-  x.bkv = x.bkff && x.sph && vgd_trk && trk_shell;
   x.x1w = pmy_pack->pmesh->X1Uneven();
   x.x2w = pmy_pack->pmesh->use_grid_stretch_theta;
   x.ys = !x.cub && cln_ysum;

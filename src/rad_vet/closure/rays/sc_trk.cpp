@@ -678,8 +678,7 @@ void RadiationVet::TrkSetup(int i0) {
   if (D.rv.data() != nullptr && (D.us.size() < 2 || D.rv.data() != D.us[1].data())) {
     add(D.rv);
   }
-  add(D.tw, D.rr, D.rg, D.co, D.ci, D.to, D.ti, D.cs1, D.ss, D.ps, D.rs, D.kl, D.sm, D.kt,
-      D.gr);
+  add(D.tw, D.rr, D.rg, D.co, D.ci, D.to, D.ti, D.cs1, D.ss, D.ps, D.rs, D.kl, D.sm, D.kt);
   for (auto &v : D.hk) {add(v);}   // (ray_trk_shell)
   D.own = 1.0e-9*own;
   // the tallies of I = 1: the same for every lane, of all lines on every rank
@@ -1733,7 +1732,7 @@ void RadiationVet::TrkPass() {
   TrkLeaves(top, [&](const int b) {
     walk(b, false);
     if (own.size() > 0) {TrkLayOwn(b, own);}
-    TrkShellLight(D, b, top);
+    TrkShellLight(D, b);
   });
   TrkReduce(D);
   TrkShellTell(D);
@@ -2120,13 +2119,6 @@ void RadiationVet::TrkClosure() {
       for (int b = 0; b < 3; ++b) {
         q[kb+3*a+b] = mo(TRK_KP+3*a+b, (a == b) ? 1.0/6.0 : 0.0);
       }
-    }
-    // (along r the net flux told: off both ways, each by its share of the light)
-    if (kn && q[CLN_HP] > q[CLN_HM]) {
-      const Real d = jm*(kt(TKS_HR,c) - iso(TRK_HP,c) - iso(TRK_HM,c))/
-                     (q[CLN_HP] - q[CLN_HM]);
-      q[CLN_HP] -= d*q[CLN_HP];
-      q[CLN_HM] += d*q[CLN_HM];
     }
     // the end cells' outward half ranges: the light the lines take out through the mesh's
     // x1 face (read by that face only; the face slots beyond the top are x1 ghosts)

@@ -136,8 +136,8 @@ Real TrkTree(Real *x, const int n) {
 constexpr int kTrkRanks = 64;
 
 // TrkData::kt (rays/sc_trk_shell.cpp), a cell's: K and half-range K, its share of light, the
-// half-range fluxes along theta, phi: h+ (2), h- (2), the net flux along r
-enum TrkShellSlot {TKS_K = 0, TKS_KM = 6, TKS_R = 18, TKS_H = 19, TKS_HR = 23, TKS_N = 24};
+// half-range fluxes along theta, phi: h+ (2), h- (2)
+enum TrkShellSlot {TKS_K = 0, TKS_KM = 6, TKS_R = 18, TKS_H = 19, TKS_N = 23};
 
 namespace trk {struct Set;}
 
@@ -204,18 +204,17 @@ struct TrkData {
   DvceArray2D<TrkReal> eo, ei, mw;
   DvceArray2D<int> ms, md;
   // the shell-mean light (rays/sc_trk_shell.cpp).  A ring: the lines of one p; a target:
-  // ring, shell, way (in, out, neither) and exit (lateral, r-, r+)
+  // ring, shell, way (in, out, neither)
   int ntg = 0;
   DvceArray1D<int> rg;               // an own line's ring
   std::vector<int> cb;               // batch b's chunks of crossings of one target
   DvceArray1D<unsigned> co, ci;      // chunk -> ci: 2*(segment in its batch) + way
   DvceArray1D<int> to, ti;           // leaf*ntg + target -> ti: its chunks
   DvceArray1D<double> rr;            // the shells' faces
-  DvceArray2D<double> tw;            // (2, target/3): sums of the weights and places
+  DvceArray2D<double> tw;            // (2, target): sums of the weights and places
   DvceArray2D<Real> cs1, ss, ps;     // sums of a chunk, a crossing, some of its lanes
   DvceArray2D<Real> rs, kl, sm, kt;  // targets' sums, their light, shell means, the tables
   std::vector<DvceArray2D<Real>> hk; // the lines' tallies of it
-  DvceArray1D<Real> gr;              // a shell's net flux over J, from its two faces
   DvceArray1D<Real> hv;              // (ranks' parts)
   // crossings with mean light < 0, with Sx < 0, not second order in time
   Real nneg[4] = {0.0, 0.0, 0.0, 0.0};   // (the last: stored light < 0)
@@ -224,7 +223,7 @@ struct TrkData {
 void TrkCut(TrkData &D, const int ic);   // (the lines' parts below shell ic)
 void TrkShellSet(TrkData &D, const trk::Set &S, const std::vector<double> &x,
                  const size_t mxs);
-void TrkShellLight(TrkData &D, const int ib, const Real top);
+void TrkShellLight(TrkData &D, const int ib);
 void TrkShellTell(TrkData &D);
 
 }  // namespace radvet

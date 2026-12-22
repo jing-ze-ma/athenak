@@ -396,7 +396,6 @@ struct SolveArgs {
   bool bkr = false;            // ray_book_rest: at most 1, the rest a known flux
   bool bksw = false;           // ray_book_srcw: the books' source at the faces' w
   bool bkff = false;           // ray_book_face_f: a thin cell's x1 F from its x1 faces
-  bool bkv = false;            // (ray_trk_shell: and the lines' flux between them)
   bool fsl = true;             //   with its flux of E* (FaceSource)
   bool rfl = true;             // a reflecting wall on some side of the mesh
   DvceArray4D<Real> vol;       // cell volumes
