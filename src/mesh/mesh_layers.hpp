@@ -136,6 +136,13 @@ class LayerBV {
   // (neg: bit v set, variable v changes sign on an element mapped across a pole)
   bool Exchange(Kind k, const Real *src, int mstride, int vstride, int nv, int e2,
                 int e1, const bool wait = true, const int neg = 0);
+  // FillCC's exchange begun early, before the caller's own halo: PackCC launches the pack
+  // (false: nothing for other ranks, or the cubed sphere, which sends seam ghosts), the
+  // caller fences DevExeSpace() once for both packs, SendCC posts the messages.  The next
+  // kCC exchange must be the blocking one of the same variables; it only waits and unpacks
+  void Pack(Kind k, const Real *src, int mstride, int vstride, int nv, int e2, int e1);
+  bool PackCC(const DvceArray5D<Real> &u, const int c0, const int nv);
+  void SendCC();
 
  private:
   struct Plan {
@@ -144,7 +151,10 @@ class LayerBV {
     DvceArray1D<int> rp;                 // recv: 1 = mapped across a pole
     DvceArray1D<Real> sbuf, rbuf;
     int ns = 0, nr = 0;
-    int st = 0;   // 0 idle, 1 in flight, 2 staged (its consumer resets it)
+    int st = 0;   // 0 idle, 1 in flight, 2 staged (its consumer resets it), 3 packed by
+                  // PackCC, 4 sent by SendCC
+    const Real *esrc = nullptr;   // PackCC's first variable and number of variables
+    int env = 0;
     // same-node IPC (IpcInit): own receive buffer (2 parities of hx Reals), flags and
     // spin error; per IPC peer its buffer (2 parities), flags and my slot there; per
     // send element its IPC peer (-1: self) and its element in that peer's receive layout
@@ -179,6 +189,10 @@ class LayerBV {
   MPI_Comm comm;
 #endif
   void BuildPlan(Kind k);
+  // the staging and message buffers for nv variables; the element range of the message to
+  // this rank; true: some message goes to or comes from another rank
+  bool Buffers(Kind k, int nv, int &r0, int &s0, int &nsf);
+  void Post(Kind k, int nv);
   void IpcInit(Kind k, int nvx);   // collective
 };
 #endif  // MESH_MESH_LAYERS_HPP_
