@@ -5310,6 +5310,12 @@ def one(a, name, fn):
     # (which ray solver the runs really used: a pass where no run did is no score of it)
     logs = [open(os.path.join(q, 'run.log'), errors='replace').read()
             for q, _, fs in os.walk(c.dir) if 'run.log' in fs]
+    # (and the line sets they took: nc npsi nt / tangent azimuths, how often)
+    sets = [m for x in logs for m in re.findall(
+        r'ray_trk: set (\S+ \S+ \S+) \(tangent azimuths (\S+)\)', x)[:1]]
+    if sets:
+        print('LINES %-16s %s' % (name, ', '.join('%s/%s x%d' % (*q, sets.count(q))
+                                                 for q in sorted(set(sets)))))
     print('WIRE %-16s %d runs, tracks %d, walk %d' % (name, len(logs), *[
         sum(1 for x in logs if re.search(w, x)) for w in (
             r'<rad_vet> ray_trk: set', r'rad_vet/ray_fvc [a-z]+:')]), flush=True)
