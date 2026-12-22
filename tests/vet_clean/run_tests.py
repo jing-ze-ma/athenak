@@ -1348,6 +1348,48 @@ def t_restart_cs(c):
     return restart_pair(c, 'shell_cs.athinput', 8, 4)
 
 
+def trk_redo(c, o, fr):
+    """dt_retry, tracks: cycle 4 fails at its end and is redone at the same dt, by the
+    retry and by a failed step's redo.  redo_restored: of the arrays the redo starts from
+    (gas, E, F, their old vectors, the closure sets, I^n) those whose bits are not the
+    first attempt's (dbg_rst_sums; the light of two steps before is the one that is gone);
+    redo_twin: the two redone runs, all dumps; redo_dt_err: the redone step against the
+    undisturbed one, over that step's own error in time (the step against two halves), the
+    largest of E and the gas's energy, each the largest cell's; redo_diff, dt_err: E's
+    two numbers over the largest E."""
+    q = dict(o, **{'time/nlim': 6, 'output1/dcycle': 1, 'output2/dcycle': 1,
+                   'rad_vet/dbg_rst_sums': 4})
+    f = dict(q, **{'time/dt_retry_force_cycle': 4, 'time/dt_retry_force_fac': 1.0})
+    deck = 'shell_sp.athinput'
+    s = c.run(deck, 'end_straight', q)
+    a = c.run(deck, 'end_retry', f)
+    b = c.run(deck, 'end_redo', dict(f, **fr, **{'time/dt_retry_force_fac': 1.0}))
+    h = c.run(deck, 'end_half', dict(f, **{'time/dt_retry_force_fac': 0.5,
+                                           'time/dt_retry_regrow': 1.0}))
+    left = 0
+    for d in (a, b):
+        x = re.findall(r'^FRDBG cycle 4 s1 (\S+) ([0-9a-f]{16}) n (\S+)',
+                       open(os.path.join(d, 'run.log')).read(), re.M)
+        n = len(x)//2
+        keep = ('rad_u0', 'hyd_u0', 'hyd_w0', 't2k1', 't2pf1', 'cln_mn', 'cln_mc', 'opac',
+                'vet_prev', 'I_n')
+        one, two = dict((v[0], v[1:]) for v in x[:n]), dict((v[0], v[1:]) for v in x[n:])
+        left += (one.keys() != two.keys()) + sum(one[k] != two[k] for k in keep)
+        left += float(one['I_n'][1]) <= 0
+    rat, e = 0.0, []
+    for var, name in (('vet', 'vet_e'), ('hydro_u', 'ener')):
+        x = {d: vett.read_bin([p for p in vett.bins(d, var)
+                               if vett.read_bin(p)['cycle'] == n][0])
+             for d, n in ((s, 5), (a, 5), (h, 6))}
+        if abs(x[s]['time'] - x[h]['time']) > 1e-12*x[s]['time']:
+            raise RuntimeError('the two halves do not end with the step')
+        d, t = (np.abs(x[p][name] - x[s][name]).max() for p in (a, h))
+        rat = max(rat, d/t)
+        e.append((d/np.abs(x[s][name]).max(), t/np.abs(x[s][name]).max()))
+    return dict(redo_restored=left, redo_twin=vett.compare_dirs(a, b)[1], redo_dt_err=rat,
+                redo_diff=e[0][0], dt_err=e[0][1])
+
+
 def t_dt_retry(c):
     """a forced dt_retry with factor 1 repeats the step exactly; factor 0.5 runs on.  The
     forced retry redone as a failed step (dt_retry_force_redo): the redo keeps the
@@ -1357,11 +1399,18 @@ def t_dt_retry(c):
     cut_*: in the first step, which is redone (ClosureRedo), the ray cut falls from shell
     24 to 0 and the stored rays are re-made below their base (pad 16): as with every shell
     stored from the start (pad 32), and after a restart.  (The redo put I^0 back without
-    its layout: every old ray was read shells off, the top ones past the array's end.)"""
+    its layout: every old ray was read shells off, the top ones past the array's end.)
+    ray_trk with a stored light: a step that fails after its build has written over the
+    light of two steps before, so its redo takes the other second-order formula.  There
+    maxdiff and redo_maxdiff take a failure of stage 1, before the build (bits again), and
+    TrkRedo adds the failure at the step's end."""
     o = {'time/nlim': 16, 'time/dt_retry': 'true'}
+    trk = (str(c.keys.get('rad_vet/ray_trk', 'false')).lower() == 'true' and
+           str(c.keys.get('rad_vet/ray_trk_old', '3')) != '0')
+    st1 = {'time/dt_retry_force_stage': 1} if trk else {}
     a = c.run('shell_sp.athinput', 'straight', o)
-    b = c.run('shell_sp.athinput', 'retry1', dict(o, **{'time/dt_retry_force_cycle': 4,
-                                                        'time/dt_retry_force_fac': 1.0}))
+    b = c.run('shell_sp.athinput', 'retry1', dict(o, **st1, **{
+        'time/dt_retry_force_cycle': 4, 'time/dt_retry_force_fac': 1.0}))
     g = c.run('shell_sp.athinput', 'retry05', dict(o, **{'time/dt_retry_force_cycle': 4,
                                                          'time/dt_retry_force_fac': 0.5}))
     nf, mx, _ = vett.compare_dirs(a, b)
@@ -1370,8 +1419,10 @@ def t_dt_retry(c):
     out = dict(files=nf, maxdiff=mx, retries_fac1=nret[0], retries_fac05=nret[1])
     fr = {'time/dt_retry_force_cycle': 4, 'time/dt_retry_force_redo': 'true'}
     r = c.run('shell_sp.athinput', 'redo1',
-              dict(o, **dict(fr, **{'time/dt_retry_force_fac': 1.0})))
+              dict(o, **dict(fr, **st1, **{'time/dt_retry_force_fac': 1.0})))
     out['redo_maxdiff'] = vett.compare_dirs(a, r)[1]
+    out.update(trk_redo(c, o, fr) if trk else
+               dict(redo_restored=0, redo_twin=0.0, redo_dt_err=0.0))
     fr['time/dt_retry_force_fac'] = 0.5
     lo = dict(o, **dict(fr, **{'time/nlim': 8, 'mesh/nghost': 3, 'mesh/nx2': 16,
                                'mesh/nx3': 16, 'meshblock/nx2': 16, 'meshblock/nx3': 16,
@@ -2906,6 +2957,48 @@ def t_ray_cut_restart(c):
         for f in vett.glob_rst(q):
             os.remove(f)
     return out
+
+
+def t_ray_retry(c):
+    """tracks: a step that is tried again finds its old light whole.  ray_cut_restart's
+    front, whose cut walks down shell by shell through 4 MeshBlocks along x1; the first
+    two attempts of cycle 4 fail at their end, each time after the build that takes the
+    light of two steps before, and dt is halved (retries).  With what a failed attempt
+    leaves of the light set to NaN before the next (diff_poison), on 2 ranks (diff_ranks)
+    and after a restart from the end of that step (diff_restart): bitwise.  moves: the
+    cut's moves told in cycle 4, all attempts.  once: a third run whose stage 1 fails,
+    before the build, tried again at the same dt: as no failure (diff_stage1)."""
+    o = dict(FOOT, **{
+        'mesh/use_polar_boundary': 'false', 'mesh/f_stretch_r': -np.log(5.0/3.0),
+        'mesh/nx1': 32, 'meshblock/nx1': 8, 'mesh/layout_tile_x1': 8,
+        'rad_vet/verbose': 1, 'rad_vet/kappa_s': 0.3, 'rad_vet/ray_cut_pad': 2,
+        'rad_vet/implicit_ebath_x1max': 3.0, 'rad_vet/implicit_cfl': 5, 'time/nlim': 8,
+        'time/dt_retry': 'true', 'rad_vet/ray_trk': 'true', 'rad_vet/ray_trk_ang': 0.3})
+    f = {'time/dt_retry_force_cycle': 4, 'time/dt_retry_force_fac': 0.5,
+         'time/dt_retry_force_n': 2}
+    nan, deck = {'rad_vet/dbg_poison': 'nan'}, 'bath_uniform.athinput'
+    s = c.run(deck, 'straight', o)
+    g = c.run(deck, 'stage1', dict(o, **{
+        'time/dt_retry_force_cycle': 4, 'time/dt_retry_force_fac': 1.0,
+        'time/dt_retry_force_stage': 1}))
+    a = c.run(deck, 'retry', dict(o, **f, **{'output9/file_type': 'rst',
+                                            'output9/dcycle': 5}))
+    b = c.run(deck, 'poison', dict(o, **f, **nan))
+    p = c.run(deck, 'ranks', dict(o, **f, **nan), ranks=2)
+    r = c.run(deck, 'rst', {'time/nlim': 8, 'output9/dcycle': 1000, 'rad_vet/dbg_poison':
+                            'nan'}, ranks=2, restart=os.path.relpath(
+                                sorted(vett.glob_rst(a))[1], os.path.join(c.dir, 'x')))
+    for x in vett.glob_rst(a):
+        os.remove(x)
+    log = open(os.path.join(a, 'run.log')).read()
+    fin = all(np.isfinite(vett.last_bin(d, 'vet')['vet_e']).all() for d in (a, b, p, r))
+
+    def df(x, y, q=False):
+        return vett.compare_dirs(x, y, last_only=q)[1]
+    return dict(finite=int(fin), retries=log.count('DT_RETRY cycle=4 '),
+                moves=len(re.findall(r'CLEAN ray cut cycle 4 shell', log)),
+                diff_poison=df(a, b), diff_ranks=df(a, p), diff_restart=df(a, r, True),
+                diff_stage1=df(s, g), dE=df(s, a))
 
 
 def t_rot_equil_cs(c):
@@ -5222,6 +5315,7 @@ TESTS = [  # name, function, in --quick
     ('ray_foot_layers', t_ray_foot_layers, True),
     ('ray_foot_cut', t_ray_foot_cut, True),
     ('ray_cut_start', t_ray_cut_start, True),
+    ('ray_retry', t_ray_retry, False),
     ('ray_cut_restart', t_ray_cut_restart, True),
     ('init_flux_cs', t_init_flux_cs, True),
     ('thin_share_moving', t_thin_share_moving, True),

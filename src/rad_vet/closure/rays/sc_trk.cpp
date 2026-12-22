@@ -1444,7 +1444,7 @@ DvceArray1D<Real> RadiationVet::TrkMean(const RayArr5D &x) {
 
 void RadiationVet::TrkRoom(const bool ask) {
   const TrkData &D = *trk;
-  const int nl = (trk_old == 0) ? 0 : (dtr_on ? 3 : 2);   // (TrkTdSpare)
+  const int nl = (trk_old == 0) ? 0 : 2;   // (TrkTdSpare)
   const Real gb = 1.0e-9, b = gb*2.0*D.ns*D.n3*sizeof(RayReal);
   Real free = 0.0, all = 0.0;
   size_t fr = 0, tt = 0;
@@ -2348,14 +2348,26 @@ void RadiationVet::TrkRstLoad(const RayArr5D &x, const int q) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::TrkTdPoison
+//! \brief dbg_poison: a discarded attempt's light, which no redo may read
+
+void RadiationVet::TrkTdPoison() {
+  for (const RayArr5D &a : {vgd_tdp, trk_cur}) {
+    if (!a.is_allocated() || SameLight(a, vgd_tds) || SameLight(a, vgd_tdo)) {continue;}
+    Kokkos::deep_copy(a, RayReal(cln_poison));
+  }
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::TrkTdCopy, TrkTdSpare, TrkTdVec
 //! \brief the stored lights: I^n (vgd_tds) and one more, x.  TrkTdVec: x (vgd_tdp) beside
 //! I^n for the second-order build, whose old light V = b0 x + b1 I^n is made crossing by
 //! crossing (TrkWalk), not stored: x = I^{n-1} (BDF2) or the stage 1 light (SDIRK2).
 //! TrkTdSpare: where a build writes: the second-order one over x (a crossing reads its own
-//! value, then writes it), any other over the second light.  Under dt_retry a step tried
-//! again needs I^{n-1}: the BDF2 build then writes into a third light.  TrkTdCopy: the
-//! last build's light is I^{n+1}
+//! value, then writes it), any other over the second light.  So a step tried again after
+//! its BDF2 build has I^n alone: it takes SDIRK2's two builds, as a step without a past
+//! (HrTdLateReady); one that failed before finds I^{n-1} too.  TrkTdCopy: the last build's
+//! light is I^{n+1}
 
 void RadiationVet::TrkTdCopy() {
   std::swap(vgd_tds, trk_cur);
@@ -2365,14 +2377,8 @@ void RadiationVet::TrkTdCopy() {
 void RadiationVet::TrkTdSpare() {
   if (trk_s2) {
     // (x: ClosureIterate and HrTdAccept swap it into vgd_tds for the build)
-    const bool bdf = SameLight(vgd_tdo, vgd_tds);
-    if (!(bdf && dtr_on)) {
-      trk_cur = vgd_tds;
-      if (bdf) {vgd_tdo = RayArr5D();}
-    } else if (!trk_cur.is_allocated()) {
-      trk_cur = RayArr5D(Kokkos::view_alloc("trk_cur", Kokkos::WithoutInitializing),
-                         vgd_tds.layout());
-    }
+    trk_cur = vgd_tds;
+    if (SameLight(vgd_tdo, vgd_tds)) {vgd_tdo = RayArr5D();}
     return;
   }
   RayArr5D a;
@@ -2386,11 +2392,7 @@ void RadiationVet::TrkTdSpare() {
 
 void RadiationVet::TrkTdVec(const bool bdf, const Real b0, const Real b1) {
   if (bdf) {
-    // (a light of no use: the step before's I^{n-1}, or a discarded attempt's)
-    if (!trk_cur.is_allocated() || SameLight(trk_cur, vgd_tdo)) {trk_cur = vgd_tdp;}
-    if (SameLight(trk_cur, vgd_tds) || SameLight(trk_cur, vgd_tdo)) {
-      trk_cur = RayArr5D();
-    }
+    trk_cur = RayArr5D();
     vgd_tdp = vgd_tdo;   // (the same memory)
   } else {
     vgd_tdp = trk_cur;

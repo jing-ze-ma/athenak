@@ -196,6 +196,7 @@ void RadiationVet::HrTdInit() {
 //! again and takes the same closure (kept, the build would read I^0's moments instead)
 
 void RadiationVet::HrTdRedo() {
+  if (vgd_trk && trk_old != 0 && cln_poisonon) {TrkTdPoison();}
   if (vgd_tdrcyc == -2 - pmy_pack->pmesh->ncycle) {
     vgd_tds = RayArr5D();
     vgd_tdp = RayArr5D();
