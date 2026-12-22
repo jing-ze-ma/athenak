@@ -14,7 +14,7 @@ int main(int argc, char **argv) {
   for (auto &l : S.ln) for (int s = l.s0; s < l.s0 + l.ns; ++s) { const Seg &q = S.sg[s]; const int c = l.core ? 0 : 1;
     if (q.xf == 3) A[c][0][id(q.i, q.j)] += l.wd; if (q.xf == 2) A[c][1][id(q.i, q.j-1)] += l.wd;
     if (c == 0) { auto put = [&](int fi, double o) { F1[id(fi, q.j)] += l.wd; if (o > 0) g[id(fi, q.j)] += o*l.wd; else g[id(fi, q.j-1)] += o*l.wd; };   // g: light carried over the theta edge by a bundle one cell wide
-      if (s == l.s0) put(0, q.ob[0]); if (q.xf == 1) put(q.i + 1, q.of[0]); } }
+      if (s == l.s0) put(0, 0.5*q.xi[1]); if (q.xf == 1) put(q.i + 1, 0.5*q.xi[4]); } }
   printf("set %d %d %d %d SHIFT %d TOFF %d: %zu segments\n", lay, nc, np, nt, getenv("SHIFT") != nullptr, getenv("TOFF") != nullptr, S.sg.size());
   printf("shell | true one-way core area | core: rms(A+/true-1) rms(A-/true-1) rms((A+-A-)/F1) |lat|<2 deg / >7 deg | tangent rms((A+-A-)/(A++A-)) | same after bundle: F2/F1, F1 rms before / after | corr(F2, -dg)\n");
   double sm[5] = {0, 0, 0, 0, 0}; int cnt = 0;
