@@ -261,12 +261,17 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         pin->GetBoolean("rad_vet","ray_trk")) {
       vgd_trk = vgd_fvc = true;
       if (!pin->DoesParameterExist("rad_vet","ray_face_own")) {cln_rfown = true;}
-      const char *nm[3] = {"ray_trk_nc", "ray_trk_npsi", "ray_trk_nt"};
-      for (int a = 0; a < 3; ++a) {
+      // ray_trk_nt = 0: the pairs, a tangent family for two shells, their volumes exact (m35:
+      // nc 8 npsi 12; nc 16 npsi 12 lock 4); _nta: tangent azimuths (0: npsi; pairs 4);
+      // _lock: core strata that share one direction and split the start cell
+      const char *nm[5] = {"ray_trk_nc", "ray_trk_npsi", "ray_trk_nt", "ray_trk_nta",
+                           "ray_trk_lock"};
+      for (int a = 0; a < 5; ++a) {
         if (pin->DoesParameterExist("rad_vet",nm[a])) {
           trk_set[a] = pin->GetInteger("rad_vet",nm[a]);
         }
       }
+      if (trk_set[2] == 0 && trk_set[3] == 0) {trk_set[3] = 4;}
       if (pin->DoesParameterExist("rad_vet","ray_trk_old")) {
         trk_old = pin->GetInteger("rad_vet","ray_trk_old");
       }

@@ -207,7 +207,8 @@ void RadiationVet::TrkSetup() {
   M.tf = D.tf;
   M.wt[0] = wt[0]; M.wt[1] = wt[1];
   const int nth = std::min(std::max(1u, std::thread::hardware_concurrency()), 16u);
-  const trk::Set S = trk::Build(M, 4, 0.0, trk_set[0], trk_set[1], trk_set[2], 1, nth);
+  const trk::Set S = trk::Build(M, 4, 0.0, trk_set[0], trk_set[1], trk_set[2], 1, nth,
+                              trk_set[3], trk_set[4]);
   const int n2 = D.n2, n3 = D.n3;
   const size_t ns = S.sg.size();
   D.ns = ns; D.nl = S.ln.size(); D.nc = D.n1*n2; D.w = S.ln[0].wd;
