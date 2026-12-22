@@ -1162,6 +1162,10 @@ int RadiationVet::TrkBase() const {
   return std::max(0, c - 1 - std::max(cln_rcut_pad, 1));
 }
 
+static bool SameLight(const RayArr5D &a, const RayArr5D &b) {
+  return a.is_allocated() && b.is_allocated() && a.data() == b.data();
+}
+
 //----------------------------------------------------------------------------------------
 //! \fn DvceArray1D<Real> RadiationVet::TrkMean
 //! \brief the mean over the crossings of a stored light in every cell (-1: no rays there)
@@ -1875,10 +1879,6 @@ void RadiationVet::TrkRstLoad(const RayArr5D &x, const int q) {
 //! value, then writes it), any other over the second light.  Under dt_retry a step tried
 //! again needs I^{n-1}: the BDF2 build then writes into a third light.  TrkTdCopy: the
 //! last build's light is I^{n+1}
-
-static bool SameLight(const RayArr5D &a, const RayArr5D &b) {
-  return a.is_allocated() && b.is_allocated() && a.data() == b.data();
-}
 
 void RadiationVet::TrkTdCopy() {
   std::swap(vgd_tds, trk_cur);
