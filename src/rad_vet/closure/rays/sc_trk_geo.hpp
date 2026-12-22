@@ -90,14 +90,34 @@ inline bool March(const Mesh &M, double r0, double th0, double ph0, int i, int j
 // lay 0: nc = 0, Kronecker points (p^2, psi, cos theta, phi), nd directions per cell at one track per cell cross-section at the cut.
 // lay 1..3: every surface cell starts one line of each of nc x npsi core strata (p^2, psi) and nt x npsi/2 tangent strata;
 // inside its stratum p^2 (lay >= 2) and psi (lay 3) step with the cell (low-discrepancy), so every shell and cell sees all of it.
-inline Set Build(const Mesh &M, int lay, double nd, int nc, int npsi, int nt_, int m, int nthr) {
+// nt_ = 0 (strict set): the pairs.  One tangent family for two shells i, i+1: its tangent radius, in shell i, and its
+// weight are the two numbers that make the lines' volume of both shells exact, solved from the inside out after the core lines
+// and the inner families (a chord depends on p alone).  The core p: the chord in the first shell is the mean chord of the
+// line's own ring in p^2, so that shell is exact too.  nta: azimuths of a tangent family over 2 pi (two half circles, one line both
+// ways); lock: that many neighbouring core strata share p and psi and split the start cell (less F2 noise)
+inline Set Build(const Mesh &M, int lay, double nd, int nc, int npsi, int nt_, int m, int nthr, int nta = 0, int lock = 1) {
   const double rc = M.rf[0], R = M.rf[M.n1], om = (M.cf[0] - M.cf[M.n2])*M.dp*m, w0 = rc*M.dt*rc*M.dp*4*M_PI/nd;
-  const int nt = nt_ ? nt_ : std::max(1, (int)lround(nc*(R*R/(rc*rc) - 1))), ncol = M.n2*m, npt = npsi/2;
+  const bool pair = lay == 4 && nt_ == 0; const int nt = pair ? (M.n1 + 1)/2 : nt_ ? nt_ : std::max(1, (int)lround(nc*(R*R/(rc*rc) - 1))), ncol = M.n2*m, npt = (nta > 0 ? nta : npsi)/2;
   const int Nc = lay ? nc*npsi*ncol : (int)lround(M_PI*rc*rc*om/w0), Nt = lay ? nt*npt*ncol : (int)lround(M_PI*(R*R - rc*rc)*om/(2*w0)), nl = Nc + Nt;
   double g = 1.0; for (int t = 0; t < 100; ++t) g = pow(1 + g, 0.2);   // root of g^5 = g + 1
   double al[4]; for (int a = 0; a < 4; ++a) al[a] = fmod(pow(1/g, a + 1), 1.0);
   const double q1 = 0.7548776662466927, q2 = 0.5698402909980532; auto fr = [](double x) { return x - floor(x); };
   Set S; S.nfam = nt; S.ln.resize(nl); std::vector<std::vector<Seg>> G(nl); std::vector<std::vector<double>> L(nl);
+  if (lay == 4 && (npsi < 4 || npsi%4 || npt < 2 || npt%2 || lock < 1 || nc%lock)) { std::fprintf(stderr, "ray_trk: npsi, nta multiples of 4, nc of lock\n"); std::exit(1); }
+  std::vector<double> yp(nt), wp(nt);
+  auto corep = [&](int ag, int qf) { const int h = npsi/4; const double ya = rc*rc*lock*(ag + (double)qf/h)/nc, yb = std::min(rc*rc*lock*(ag + (qf + 1.0)/h)/nc, rc*rc), r1 = M.rf[1];
+    if (!pair) return lock*(ag + (qf + 0.5)/h)/nc;
+    auto Q = [&](double y) { return pow(r1*r1 - y, 1.5) - pow(std::max(0.0, rc*rc - y), 1.5); }; const double cm = 2*(Q(ya) - Q(yb))/(3*(yb - ya)); double lo = ya, hi = yb;
+    for (int t = 0; t < 80; ++t) { const double y = 0.5*(lo + hi); (sqrt(r1*r1 - y) - sqrt(std::max(0.0, rc*rc - y)) < cm ? lo : hi) = y; } return 0.5*(lo + hi)/(rc*rc); };
+  if (pair) { const int N = M.n1, h = npsi/4, na = nc/lock;
+    auto ch = [&](int i, double y) { return sqrt(std::max(0.0, M.rf[i+1]*M.rf[i+1] - y)) - sqrt(std::max(0.0, M.rf[i]*M.rf[i] - y)); };   // half chord
+    std::vector<double> V(N); for (int i = 0; i < N; ++i) V[i] = 2*(pow(M.rf[i+1],3) - pow(M.rf[i],3))/3;   // the sum over the rings of d(p^2) x half chord
+    for (int ag = 0; ag < na; ++ag) for (int qf = 0; qf < h; ++qf) { const double y = rc*rc*corep(ag, qf); for (int i = 0; i < N; ++i) V[i] -= rc*rc/(na*h)*ch(i, y); }
+    for (int k = 0; k < nt; ++k) { const int i = 2*k; const double y0 = M.rf[i]*M.rf[i], y1 = M.rf[i+1]*M.rf[i+1]; double y = 0.5*(y0 + y1);
+      if (i + 1 < N) { double lo = y0, hi = y1; for (int t = 0; t < 100; ++t) { y = 0.5*(lo + hi); (ch(i+1, y)*V[i] < V[i+1]*ch(i, y) ? lo : hi) = y; } }
+      const double w = V[i]/ch(i, y); for (int q = 0; q < N; ++q) V[q] -= w*ch(q, y);
+      if (!(w > 0) || (i + 1 < N && fabs(V[i+1]) > 1e-9*w*ch(i+1, y))) { std::fprintf(stderr, "ray_trk: no line pair holds the volumes of shells %d, %d: more core lines (ray_trk_nc)\n", i, i + 1); std::exit(1); }
+      yp[k] = (y - rc*rc)/(R*R - rc*rc); wp[k] = w/(R*R - rc*rc); } }
   std::vector<std::thread> T;
   for (int t = 0; t < nthr; ++t) T.emplace_back([&, t]() { std::vector<Raw> a, b;
     for (int l = t; l < nl; l += nthr) { Line &ln = S.ln[l]; const int core = l < Nc, q0 = core ? l : l - Nc; double u4[4], wst = 1;
@@ -109,12 +129,12 @@ inline Set Build(const Mesh &M, int lay, double nd, int nc, int npsi, int nt_, i
         if (lay == 4) {   // strict: ONE set (p, psi, offset in units of the cell) for every surface cell; psi strata in mirror
           const int h = core ? npsi/4 : npt/2; int qf = q, st = 0, sf = 0;   // pairs with mirrored offsets: no net lateral bias
           if (core) { if (q >= npsi/2) { qf = npsi - 1 - q; sf = 1; } if (qf >= npsi/4) { qf = npsi/2 - 1 - qf; st = 1; } } else if (q >= h) { qf = npt - 1 - q; sf = 1; }
-          const int fb = a0*h + qf + (core ? 0 : nc*(npsi/4)); double oj = fr(0.5 + q1*fb), ok = fr(0.5 + q2*fb); if (st) oj = 1 - oj; if (sf) ok = 1 - ok; if (!core) oj = ok = 0.5;   // tangent lines start at the cell centre: both mirrors hold
+          const int lck = core ? lock : 1, ag = a0/lck, fb = ag*lck*h + qf + (core ? 0 : nc*(npsi/4)); double oj = fr(0.5 + q1*fb), ok = fr(0.5 + q2*fb); if (st) oj = 1 - oj; if (sf) ok = 1 - ok; if (core && lck > 1) { const double lo = (a0%lck + 0.5)/lck; oj = fr(oj + (st ? -lo : lo)); ok = fr(ok + (sf ? -lo : lo)); } if (!core) oj = ok = 0.5;   // tangent lines start at the cell centre: both mirrors hold
          
           u4[1] = (q + 0.5)/np; u4[3] = (kk + ok)/m;
           // p steps inside its stratum from one folded psi to the next (still one set for all cells): h times finer in p.
           // tangent strata: borders ((a/nt)^1.5) of the way from the cut to the top, thin ones next to the cut
-          const double sb = (qf + 0.5)/h; if (core) { u4[0] = (a0 + sb)/nc; } else { const double y0 = pow((double)a0/nt, 1.5), y1 = pow((a0 + 1.0)/nt, 1.5); u4[0] = y0 + sb*(y1 - y0); wst = (y1 - y0)*nt; }
+          const double sb = (qf + 0.5)/h; if (core) { u4[0] = corep(ag, qf); } else if (pair) { u4[0] = yp[a0]; wst = wp[a0]*nt; } else { const double y0 = pow((double)a0/nt, 1.5), y1 = pow((a0 + 1.0)/nt, 1.5); u4[0] = y0 + sb*(y1 - y0); wst = (y1 - y0)*nt; }
           // (w: the cell's own solid angle)
           wst *= (M.cf[jj] - M.cf[jj+1])*M.n2/(M.cf[0] - M.cf[M.n2]); u4[2] = (M.cf[0] - (M.cf[jj] + oj*(M.cf[jj+1] - M.cf[jj])))/(M.cf[0] - M.cf[M.n2]); } }
       const double p2 = core ? rc*rc*u4[0] : rc*rc + (R*R - rc*rc)*u4[0], psi = (core ? 2 : 1)*M_PI*u4[1], cth = M.cf[0] + u4[2]*(M.cf[M.n2] - M.cf[0]);

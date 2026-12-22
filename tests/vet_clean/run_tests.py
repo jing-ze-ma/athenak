@@ -4489,6 +4489,34 @@ def t_star_stop(c):
                 cycles=len(e[1]))
 
 
+def t_star_stop_n(c, nlim=20):
+    """star_stop over nlim cycles: err_E by cycle and the shell of the worst cell (no
+    limit of its own)"""
+    e = []
+    for sub, o in (('run', {}), ('tight', {'rad_vet/newton_conv_max': 1e-10})):
+        d = star_run(c, sub, dict(o, **{'time/nlim': nlim, 'output3/dcycle': 1}))
+        v = [vett.read_bin(f) for f in vett.bins(d) if '.vet.' in f]
+        e.append({x['cycle']: x['vet_e'] for x in v if x['cycle'] >= 1})
+    r = {n: abs(e[0][n]/e[1][n] - 1.0) for n in sorted(e[1])}
+    return dict(err_E=max(float(a.max()) for n, a in r.items() if n >= 6),
+                by_cycle=['%d:%.1e@%d' % (n, a.max(), np.unravel_index(a.argmax(), a.shape)[2])
+                          for n, a in r.items()])
+
+
+def t_star_tols(c, tols=(1e-9, 1e-10, 3e-11, 1e-11, 3e-12), nlim=12):
+    """star_small to nlim cycles at several newton_conv_max: by cycle, the largest change
+    of E against the tightest (no limit)"""
+    e = []
+    for t in tols:
+        d = star_run(c, 't%g' % t, {'time/nlim': nlim, 'output3/dcycle': 1,
+                                    'rad_vet/newton_conv_max': t})
+        v = [vett.read_bin(f) for f in vett.bins(d) if '.vet.' in f]
+        e.append({x['cycle']: x['vet_e'] for x in v if x['cycle'] >= 2})
+    return {'t%g' % t: ['%d:%.0e@%d' % (n, r.max(), np.unravel_index(r.argmax(), r.shape)[2])
+                        for n in sorted(a) for r in [abs(a[n]/e[-1][n] - 1.0)]]
+            for t, a in zip(tols[:-1], e)}
+
+
 def t_star_noscat(c):
     """star_small (opacity table) with vet_scatter = false, 4 cycles: the table path
     without the kappa_e split runs, rc 0 and no CLEAN WARNING."""
@@ -5093,6 +5121,15 @@ TESTS = [  # name, function, in --quick
     ('advect_pulse', t_advect_pulse, False),
     ('shadow', t_shadow, False),
 ] + [('order_face_in', geotests.order_face_in, False)] + [
+    ('tstop20', t_star_stop_n, False),
+    ('tstols', t_star_tols, False),
+    ('tgraze5', functools.partial(geotests.graze, g='spw', ndir=60,
+                                  runs=(('_e4', 1.0e4, 0.5), ('_e5', 1.0e5, 0.5))), False),
+    ('ttimew0', functools.partial(geotests.time_w, g='sp', ms=(128, 256, 512), hold='w0'),
+     False)] + [
+    ('tclump%d' % n, functools.partial(geotests.clump, g='sp', faces=('on',), taus=(t,)),
+     False) for n, t in enumerate((0.5, 1.0, 2.0, 20.0))
+] + [
     ('qclump_' + g, functools.partial(geotests.clump, g=g, faces=('on',)), False)
     for g in ('cart', 'sp')] + [
     ('geo_%s_%s' % (n, g), functools.partial(f, g=g), False) for n, f in (
@@ -5223,7 +5260,7 @@ def one(a, name, fn):
     print('WIRE %-16s %d runs, tracks %d, walk %d' % (name, len(logs), *[
         sum(1 for x in logs if re.search(w, x)) for w in (
             r'<rad_vet> ray_trk: set', r'rad_vet/ray_fvc [a-z]+:')]), flush=True)
-    if not bad and not a.keep:
+    if not bad and not (a.keep or os.environ.get('VET_KEEP')):
         shutil.rmtree(c.dir, ignore_errors=True)
     return name, res, bad, time.time() - t0
 

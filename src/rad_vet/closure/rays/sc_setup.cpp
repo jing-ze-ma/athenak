@@ -929,6 +929,7 @@ void RadiationVet::ScHalfSum() {
 //! place at each switch, ScBuild), the odd part the set's own as a fixed set's
 
 void RadiationVet::ScHalfSumSet() {
+  if (vgd_trk) {TrkHin(); return;}   // (the lines' own)
   const int n = vgd_n;
   const std::vector<double> b = ScRotOn() ? ScRotate(vgd_alpha) : vgd_base;
   DvceArray2D<Real> d_("vgd_base", n, 4);

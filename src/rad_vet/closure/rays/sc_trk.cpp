@@ -207,7 +207,8 @@ void RadiationVet::TrkSetup() {
   M.tf = D.tf;
   M.wt[0] = wt[0]; M.wt[1] = wt[1];
   const int nth = std::min(std::max(1u, std::thread::hardware_concurrency()), 16u);
-  const trk::Set S = trk::Build(M, 4, 0.0, trk_set[0], trk_set[1], trk_set[2], 1, nth);
+  const trk::Set S = trk::Build(M, 4, 0.0, trk_set[0], trk_set[1], trk_set[2], 1, nth,
+                              trk_set[3], trk_set[4]);
   const int n2 = D.n2, n3 = D.n3;
   const size_t ns = S.sg.size();
   D.ns = ns; D.nl = S.ln.size(); D.nc = D.n1*n2; D.w = S.ln[0].wd;
@@ -359,6 +360,32 @@ void RadiationVet::TrkSetup() {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::TrkHin
+//! \brief the baths' inflow per unit intensity (FaceSource, FaceBracket): the lines' own,
+//! so a cell's outflow there is its exits' light, never of the wrong sign.  Set with the
+//! rays' tables: a restart's first rows read it before the first ray build
+
+void RadiationVet::TrkHin() {
+  if (trk == nullptr) {TrkSetup();}
+  TrkData &D = *trk;
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int js = id.js, ks = id.ks, n1 = D.n1, n2 = D.n2;
+  auto org = D.org;
+  auto iso = D.iso, bis = D.biso;
+  auto a1 = D.a1;
+  const Real w4 = D.w/(4.0*M_PI);
+  auto hin = vgd_hin;
+  par_for("trk_hin", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0, id.nx3 - 1, 0,
+          id.nx2 - 1,
+  KOKKOS_LAMBDA(const int m, const int k, const int j) {
+    const int gj = org(m,1) + j;
+    for (int s = 0; s < 8; ++s) {hin(m,ks+k,js+j,s) = 0.0;}
+    hin(m,ks+k,js+j,0) = w4*bis(1,gj)/a1(gj);
+    hin(m,ks+k,js+j,4) = w4*iso(TRK_F+6,(n1 - 1)*n2 + gj)/a1(n1*n2 + gj);
+  });
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::TrkLoad
 //! \brief the rays' source (VetRaySource's, unchanged) on the global cells, and S's slopes
 
@@ -478,7 +505,8 @@ void TrkCross(const TrkReal d, const TrkReal y, const TrkReal Sa, const TrkReal 
   mean = TrkReal(0.5)*(za + zb) + (D - za)*p - dT*h;
 }
 
-// the same with the time term, ql = its depth, Io the stored mean (TrkWalk)
+// the same with the time term, ql = its depth, Io the stored mean (ray_trk_old = 1;
+// TrkWalk)
 KOKKOS_INLINE_FUNCTION
 void TrkCrossOld(const TrkReal d, const TrkReal ql, const TrkReal y, const TrkReal Sa,
                  const TrkReal Sb, const TrkReal D, const TrkReal Io, TrkReal &out,
@@ -496,28 +524,45 @@ void TrkCrossOld(const TrkReal d, const TrkReal ql, const TrkReal y, const TrkRe
   mean = m0 + a1*(m0 - m1) + bt*w*g;
 }
 
-//----------------------------------------------------------------------------------------
-//! \fn void TrkCrossRho
-//! \brief adds the time term q (Io - <I>) to a crossing (ql = q len, Io the stored mean).
-//! out, mean: on entry the static light TrkCross gives for the light that enters now (in
-//! full: o, M).  The light keeps the static ratio rho = o/M of exit to mean light, and the
-//! crossing's balance gives the change
-//!   de = ql (Io - M)/(d + ql + rho);  mean M + de, exit o + rho de.
-//! Io = M: de = 0, the settled state is the static one for any dt.  rho has no dt in it, so
-//! the order in time is that of the steps.  The mean lies between M and Io, the exit is
-//! >= 0; in a vacuum rho = 1.  (Io as a flat source in the exponential decays as
-//! exp(-(chi + q) s): the settled state and the closure move with dt.)  1e-10 Io: with
-//! neither source nor entering light there is no shape, the old light leaves as flat light
-
+// the same with the time term q (Io - <I>), ql = its depth, Io the stored mean (ray_trk_old = 3).
+// M, o: the static mean and exit light for what enters now.  A change that enters slowly
+// reaches the exit after the whole crossing, the mean after half of it: the exit's change is
+// P times the mean's, P = p/h (p = (1 - e^-d)/d, h = (1 - p)/d): 2 in a vacuum, 1 where
+// thick.  With x = mean/M (rho = o/M):
+//   filling (Io < M): exit = o ((2 - P) x + (P - 1) x^2), >= 0, 0 in an empty crossing;
+//   emptying: exit = o + P rho (mean - M);  one value and slope at x = 1.
+// The crossing's balance, (d + ql) mean + exit = d M + o + ql Io, gives x.  Settled: x = 1,
+// the static light for any dt; the closure holds no dt (the order in time is the steps').
+// Io < 0 (sdirk2's second stage where light fell): the filling's line without its square.
+// Sharper fronts than form 1 and the box of a constant exit ratio (kernel: trk_ver frontx,
+// stab).  Io >= 0 as TrkWalk hands it over
 KOKKOS_INLINE_FUNCTION
-void TrkCrossRho(const TrkReal d, const TrkReal ql, const TrkReal Sa, const TrkReal Sb,
-                 const TrkReal Io, TrkReal &out, TrkReal &mean) {
-  const TrkReal M = TrkReal(0.5)*(Sa + Sb) + mean;
-  const TrkReal f = TrkReal(1.0e-10)*Kokkos::fabs(Io) + TrkReal(1.0e-35);
-  const TrkReal rho = Kokkos::fmax(Sb + out + f, TrkReal(0.0))/Kokkos::fmax(M + f, f);
-  const TrkReal de = ql*(Io - M)/(d + ql + rho);
-  mean += de;
-  out += rho*de;
+void TrkCrossFill(const TrkReal d, const TrkReal ql, const TrkReal y, const TrkReal Sa,
+                 const TrkReal Sb, const TrkReal D, const TrkReal Io, TrkReal &out,
+                 TrkReal &mean) {
+  TrkCross(d, y, Sa, Sb, D, out, mean);
+  TrkReal g, h;
+  TrkGH(d, -Kokkos::expm1(-d), g, h);
+  const TrkReal Sm = TrkReal(0.5)*(Sa + Sb), M = Sm + mean, o = Sb + out, P = (1 - g)/h;
+  const bool lit = M > TrkReal(1.0e-10)*Kokkos::fabs(Io) + TrkReal(1.0e-35) && o > 0;
+  const TrkReal rho = lit ? o/M : TrkReal(1.0), b = d + ql + P*rho;
+  if (!lit || Io >= M) {
+    const TrkReal de = ql*(Io - M)/b;
+    mean += de;
+    out += P*rho*de;
+    return;
+  }
+  const TrkReal c = ql*(M - Io)/M, a = rho*(P - 1);   // (z = 1 - x)
+  const TrkReal z = 2*c/(b + Kokkos::sqrt(Kokkos::fmax(b*b - 4*a*c, TrkReal(0.0))));
+  if (z < TrkReal(0.5)) {
+    mean -= M*z;
+    out -= o*z*(P - (P - 1)*z);
+    return;
+  }
+  const TrkReal B = d + ql + rho*(2 - P), C = d + rho + ql*Io/M;
+  const TrkReal x = (C > 0) ? 2*C/(B + Kokkos::sqrt(B*B + 4*a*C)) : C/B;
+  mean = M*x - Sm;
+  out = o*x*((2 - P) + ((C > 0) ? (P - 1)*x : TrkReal(0.0))) - Sb;
 }
 
 //----------------------------------------------------------------------------------------
@@ -531,8 +576,8 @@ void TrkCrossRho(const TrkReal d, const TrkReal ql, const TrkReal Sa, const TrkR
 //! q = q_2 (r + (1 - r) th), q Io = q_2 ((1 - th) r I^n + th V) >= 0; th = 1 (second order)
 //! while the light keeps half of itself.  A line's time term shapes the closure alone (the
 //! row has its own), so its energy balance does not see th.  D.nneg[2] counts th < 1.
-//! The time term of a crossing: TrkCrossRho, or (ray_trk_old = 1) TrkCrossOld: Io(s) = al Is(s) + bt with
-//! the stored mean Io, Is the static light of the crossing for what enters it now, M its
+//! The time term of a crossing: TrkCrossFill, or (ray_trk_old = 1, first order in time)
+//! TrkCrossOld: Io(s) = al Is(s) + bt with the stored mean Io, Is the static light of the crossing for what enters it now, M its
 //! mean.  al = 2 r^2/(1 + r^2), r = Io/M: al, bt >= 0 for Io >= 0, and Io = M gives I =
 //! Is: the settled light does not depend on dt.  (Io put back flat decays as
 //! exp(-(chi + q) s), a settled state of its own for every dt.)  I = Is + (al - 1)(Is - Ia)
@@ -554,8 +599,9 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
   const int n2 = D.n2;
   const int form = trk_old;
   const bool keep = trk_old != 0;
-  auto in0 = trk_s2 ? vgd_tdp : vgd_tds;   // (I^n beside a stage or BDF2 vector)
+  auto in0 = trk_s2 ? vgd_tdp : vgd_tds;   // (I^n beside x, TrkTdVec)
   const bool mix = trk_s2;
+  const TrkReal v0 = trk_b[0], v1 = trk_b[1];
   const bool m0 = D.mir[0], m1 = D.mir[1], mf = first;
   auto eo = D.eo, ei = D.ei;
   const TrkReal rb = trk_s2 ? 1.0/(c_light*pmy_pack->pmesh->dt*vgd_tdq) : 1.0;
@@ -568,18 +614,18 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
   const bool emi = VetBcEmit();
   auto lo = D.lo, hi = D.hi;
   const TrkReal bot = VetBathLo();
-  Real n0 = 0.0, nx = 0.0, nb = 0.0;
+  Real n0 = 0.0, nx = 0.0, nb = 0.0, nn = 0.0;
   Kokkos::parallel_reduce("trk_walk", Kokkos::RangePolicy<DevExeSpace>(D.bl[ib]*n3,
                           D.bl[ib+1]*n3),
-  KOKKOS_LAMBDA(const int t, Real &ng, Real &ns, Real &nt) {
-    (void) in0; (void) rb; (void) mix; (void) form; (void) keep; (void) cur; (void) ei;
+  KOKKOS_LAMBDA(const int t, Real &ng, Real &ns, Real &nt, Real &nv) {
+    (void) v0; (void) v1; (void) in0; (void) rb; (void) mix; (void) form; (void) keep; (void) cur; (void) ei;
     (void) be; (void) old; (void) tq; (void) vr;   // (captured outside the constexpr branches)
     const int l = t/n3, a = t % n3;
     const int64_t sa = s0(l), se = s0(l+1);
     // a crossing: optical depth d, its time term's ql and old light, T = xa Sx; Sx at its
     // two ends from the
     // cell's S and slopes
-    struct Cr {TrkReal d, ql, xa, io, chi, sc, sin, sout, z, be1;};
+    struct Cr {TrkReal d, ql, xa, io, chi, sc, sin, sout, z, be1, neg;};
     auto get = [&](const int64_t s, const int dir) {
       const TrkSeg g = sg(s);
       int k = a + g.dk;
@@ -599,13 +645,16 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
         cl *= gm;
         o.xa = i2*i2;
       }
-      o.ql = o.io = o.be1 = 0.0;
+      o.ql = o.io = o.be1 = o.neg = 0.0;
       if constexpr (TD) {
         o.ql = tq/vr(g.c)*g.len;
         o.io = static_cast<TrkReal>(static_cast<Real>(old(0,0,0,2*s + dir,a)));
         if (mix) {
-          const TrkReal i0 = rb*static_cast<TrkReal>(static_cast<Real>(
+          const TrkReal in = static_cast<TrkReal>(static_cast<Real>(
                              in0(0,0,0,2*s + dir,a)));
+          const TrkReal i0 = rb*in;
+          o.io = v0*o.io + v1*in;
+          if (o.io < 0) {o.neg = 1.0;}
           if (o.io < i0) {
             const TrkReal th = (o.io > 0) ? o.io/i0 : TrkReal(0.0);
             const TrkReal qf = rb + (1 - rb)*th;
@@ -664,6 +713,7 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
         }
         if (cut && s == e0) {b0(t).chi = Dp; b0(t).s = Sa;}
         nt += c.be1;
+        nv += c.neg;
         // the cell's source: its own linear S where it is thin, the crossings' shared one
         // where it is thick
         const TrkReal Ta = Sa + c.z*(c.sin - Sa), Tb = Sb + c.z*(c.sout - Sb);
@@ -673,8 +723,7 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
           if (form == 1) {
             TrkCrossOld(c.d, c.ql, c.xa, Ta, Tb, Dp + (Sa - Ta), c.io, dn, dm);
           } else {
-            TrkCross(c.d, c.xa, Ta, Tb, Dp + (Sa - Ta), dn, dm);
-            TrkCrossRho(c.d, c.ql, Ta, Tb, c.io, dn, dm);
+            TrkCrossFill(c.d, c.ql, c.xa, Ta, Tb, Dp + (Sa - Ta), c.io, dn, dm);
           }
         } else {
           TrkCross(c.d, c.xa, Ta, Tb, Dp + (Sa - Ta), dn, dm);
@@ -711,9 +760,11 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
         s = s1;
       }
     }
-  }, Kokkos::Sum<Real>(n0), Kokkos::Sum<Real>(nx), Kokkos::Sum<Real>(nb));
+  }, Kokkos::Sum<Real>(n0), Kokkos::Sum<Real>(nx), Kokkos::Sum<Real>(nb),
+     Kokkos::Sum<Real>(nn));
   D.nneg[0] += n0;
   D.nneg[2] += nb;
+  D.nneg[3] += nn;
   D.nneg[1] += nx;
 }
 
@@ -844,9 +895,20 @@ void RadiationVet::TrkPass() {
         o(0,0,0,2*s+1,k) = v;
       });
     }
+    if (cln_verbose > 0 && vgd_tds.is_allocated()) {   // (the walk's line, HrTdBase)
+      int64_t nr = 0;
+      Kokkos::parallel_reduce("trk_oldcut_n", Kokkos::RangePolicy<DevExeSpace>(0, D.ns),
+      KOKKOS_LAMBDA(const int q, int64_t &a) {
+        if (sg(q).c >= c0 && sg(q).c < c1) {++a;}
+      }, nr);
+      std::printf("CLEAN ray TD re-make cycle %d base %d -> %d (cut %d): %lld crossings of "
+                  "the lines\n", pmy_pack->pmesh->ncycle, D.ic, vray_icut, vray_icut,
+                  static_cast<long long>(2*nr*n3));
+    }
   }
   TrkCut(D, vray_icut);
-  D.nneg[0] = D.nneg[1] = D.nneg[2] = 0.0;
+  if (trk_old != 0) {TrkTdSpare(vgd_tds1);}
+  D.nneg[0] = D.nneg[1] = D.nneg[2] = D.nneg[3] = 0.0;
   const Real top = ((ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0);
   const bool dop = ScDop(), td = (vgd_tdq != 0.0 && trk_old != 0);
   auto walk = [&](const int b, const bool first) {
@@ -874,7 +936,7 @@ void RadiationVet::TrkPass() {
       std::printf("RAYTRK cycle %d: mirrors, last change %.1e after %d passes\n",
                   pmy_pack->pmesh->ncycle, d0, np);
     }
-    D.nneg[0] = D.nneg[1] = D.nneg[2] = 0.0;
+    D.nneg[0] = D.nneg[1] = D.nneg[2] = D.nneg[3] = 0.0;
   }
   for (int b = 0; b < D.nb; ++b) {
     walk(b, false);
@@ -882,8 +944,8 @@ void RadiationVet::TrkPass() {
   }
   if (cln_verbose > 0 && D.nneg[0] + D.nneg[1] + D.nneg[2] > 0.0) {
     std::printf("RAYTRK cycle %d q %.3e: crossings with mean light < 0: %.0f, with S < 0: "
-                "%.0f, first order in time: %.0f of %.0f\n", pmy_pack->pmesh->ncycle,
-                vgd_tdq, D.nneg[0], D.nneg[1], D.nneg[2], 2.0*D.ns*D.n3);
+                "%.0f, first order in time: %.0f (old light < 0: %.0f) of %.0f\n", pmy_pack->pmesh->ncycle,
+                vgd_tdq, D.nneg[0], D.nneg[1], D.nneg[2], D.nneg[3], 2.0*D.ns*D.n3);
   }
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int is = id.is, js = id.js, ks = id.ks, nx1 = id.nx1, nx2 = id.nx2, nx3 = id.nx3;
@@ -896,16 +958,6 @@ void RadiationVet::TrkPass() {
   auto cs = D.cs;
   auto sb = fvc_dsb, xn = fvc_xn;
   const Real w4 = D.w/(4.0*M_PI);
-  // the baths' inflow per unit intensity (FaceSource, FaceBracket): the lines' own, so a
-  // cell's outflow there is its exits' light, never of the wrong sign
-  auto hin = vgd_hin;
-  par_for("trk_hin", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0, nx3 - 1, 0, nx2 - 1,
-  KOKKOS_LAMBDA(const int m, const int k, const int j) {
-    const int gj = org(m,1) + j;
-    for (int s = 0; s < 8; ++s) {hin(m,ks+k,js+j,s) = 0.0;}
-    hin(m,ks+k,js+j,0) = w4*bis(1,gj)/a1(gj);
-    hin(m,ks+k,js+j,4) = w4*iso(TRK_F+6,(n1 - 1)*n2 + gj)/a1(n1*n2 + gj);
-  });
   const int w0 = D.wt[0], w1 = D.wt[1];
   const bool x0 = D.mir[0], x1 = D.mir[1];
   par_for("trk_faces", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0, nx3, 0, nx2, 0,
@@ -1215,24 +1267,40 @@ void RadiationVet::TrkRstLoad(const RayArr5D &x, const int q0) {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::TrkTdCopy, TrkTdLine
-//! \brief the last build's light is I^{n+1}; dst = b1 x + b2 y (the stage vectors; not
-//! clipped: it would break the sum rule with the moments' own vector)
+//! \fn void RadiationVet::TrkTdCopy, TrkTdSpare, TrkTdVec
+//! \brief the stored lights.  TrkTdCopy: the last build's is I^{n+1}.  TrkTdSpare: a build
+//! writes into trk_cur, never over a light still read (dead: vgd_tdp is not).  TrkTdVec: x
+//! beside I^n for the second-order build; its old light V = b0 x + b1 I^n is made crossing
+//! by crossing (TrkWalk), not stored: x = I^{n-1} (BDF2) or the stage 1 light (SDIRK2)
 
 void RadiationVet::TrkTdCopy() {std::swap(vgd_tds, trk_cur);}
 
-void RadiationVet::TrkTdLine(const RayArr5D &dst, const Real b1, const RayArr5D &x,
-                             const Real b2, const RayArr5D &y) {
-  if (trk_old == 0) {return;}
-  const int n3 = trk->n3;
-  const RayArr5D d = dst, xx = x, yy = y;
-  Kokkos::parallel_for("trk_line", Kokkos::RangePolicy<DevExeSpace,
-                       Kokkos::IndexType<int64_t>>(0, static_cast<int64_t>(2*trk->ns)*n3),
-  KOKKOS_LAMBDA(const int64_t t) {
-    const int64_t h = t/n3;
-    const int a = t % n3;
-    d(0,0,0,h,a) = b1*static_cast<Real>(xx(0,0,0,h,a)) + b2*static_cast<Real>(yy(0,0,0,h,a));
-  });
+void RadiationVet::TrkTdSpare(const bool dead) {
+  auto same = [](const RayArr5D &a, const RayArr5D &b) {
+    return a.is_allocated() && b.is_allocated() && a.data() == b.data();
+  };
+  if (dead && same(vgd_tdp, trk_cur)) {vgd_tdp = RayArr5D();}
+  if (trk_cur.is_allocated() && !same(trk_cur, vgd_tds) && !same(trk_cur, vgd_tdo) &&
+      !same(trk_cur, vgd_tdp)) {return;}
+  trk_cur = RayArr5D();
+  if (dead && vgd_tdp.is_allocated() && !same(vgd_tdp, vgd_tds) &&
+      !same(vgd_tdp, vgd_tdo)) {
+    std::swap(trk_cur, vgd_tdp);
+    return;
+  }
+  trk_cur = RayArr5D(Kokkos::view_alloc("trk_cur", Kokkos::WithoutInitializing),
+                     vgd_tds.layout());
+}
+
+void RadiationVet::TrkTdVec(const bool bdf, const Real b0, const Real b1) {
+  if (bdf) {
+    TrkTdSpare(true);
+    vgd_tdp = vgd_tdo;   // (the same memory)
+  } else {
+    std::swap(vgd_tdp, trk_cur);
+  }
+  trk_b[0] = b0;
+  trk_b[1] = b1;
 }
 
 }  // namespace radvet
