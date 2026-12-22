@@ -1740,7 +1740,14 @@ void RadiationVet::TrkPass() {
     D.nneg[0] = D.nneg[1] = D.nneg[2] = D.nneg[3] = 0.0;
   }
   D.wr = kept;
-  TrkLeaves(top, [&](const int b) {walk(b, false);});
+  DvceArray1D<Real> own;   // (dbg_lay_book)
+  if (cln_laydbg && D.nld > 0) {
+    own = DvceArray1D<Real>("trk_layown", 2*static_cast<size_t>(D.nc)*D.n3);
+  }
+  TrkLeaves(top, [&](const int b) {
+    walk(b, false);
+    if (own.size() > 0) {TrkLayOwn(b, own);}
+  });
   TrkReduce(D);
 #if MPI_PARALLEL_ENABLED
   if (D.nr > 1) {
@@ -1942,7 +1949,88 @@ void RadiationVet::TrkPass() {
       }
     }
   });
+  if (own.size() > 0) {TrkLayBook(own);}
   if (D.nld > 0) {pmy_pack->pmesh->play->FixFlux(cln_s, CLN_FX, 4);}
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::TrkLayOwn
+//! \brief dbg_lay_book: the energy through the faces between a coarse and a finer shell,
+//! summed by the coarse cell from the lines' own segments in it (own(2 t + side), t its
+//! slot and lane, + along r), both ways of every line of batch ib: apart from the
+//! solver's tallies, which sort the same light by the fine cells
+
+void RadiationVet::TrkLayOwn(const int ib, const DvceArray1D<Real> &own) {
+  TrkData &D = *trk;
+  const int n3 = D.n3;
+  const size_t sb = D.bs[ib];
+  auto sg = D.sg;
+  auto s0 = D.s0;
+  auto lw = D.lw;
+  auto q = D.q;
+  const TrkCells ce = D.ce;
+  const DvceArray1D<Real> o = own;
+  Kokkos::parallel_for("trk_layown", Kokkos::RangePolicy<DevExeSpace>(D.bl[ib]*n3,
+                       D.bl[ib+1]*n3),
+  KOKKOS_LAMBDA(const int t) {
+    const int l = t/n3, a = t % n3;
+    for (int64_t s = s0(l); s + 1 < s0(l+1); ++s) {
+      const TrkSeg g = sg(s), h = sg(s+1);
+      const int ig = ce.sl(g.c).i, ih = ce.sl(h.c).i;
+      if (ig == ih || ce.sh(ig).n2 == ce.sh(ih).n2) {continue;}
+      const bool gc = ce.sh(ig).n2 < ce.sh(ih).n2;   // (g is the coarse one)
+      const TrkSeg c = gc ? g : h;
+      const int side = (gc ? ih > ig : ig > ih) ? 1 : 0;
+      const Real up = (ih > ig) ? 1.0 : -1.0;   // (the way from g to h)
+      const Real f = q(2*(s - sb)*n3 + a).d - q((2*(s + 1 - sb) + 1)*n3 + a).d;
+      const int64_t z = static_cast<int64_t>(c.c)*n3 + (a + c.dk) % n3;
+      Kokkos::atomic_add(&o(2*z + side), up*lw(l)*f);
+    }
+  });
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::TrkLayBook
+//! \brief dbg_lay_book: TrkLayOwn's sums, all ranks', per area to LayerBook, with the
+//! fine faces' sums as the rows get them
+
+void RadiationVet::TrkLayBook(const DvceArray1D<Real> &sum) {
+  TrkData &D = *trk;
+#if MPI_PARALLEL_ENABLED
+  if (D.nr > 1) {
+    auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), sum);
+    MPI_Allreduce(MPI_IN_PLACE, h.data(), static_cast<int>(h.size()), MPI_ATHENA_REAL,
+                  MPI_SUM, MPI_COMM_WORLD);
+    Kokkos::deep_copy(sum, h);
+  }
+#endif
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int is = id.is, js = id.js, ks = id.ks, nx1 = id.nx1, nx2 = id.nx2, nx3 = id.nx3;
+  const int ic = D.ic;
+  const Real w4 = D.w/(4.0*M_PI);
+  const TrkCells ce = D.ce;
+  auto org = D.org;
+  auto ar = D.ar;
+  auto cl = cln_s;
+  auto ro = pmy_pack->pmesh->play->Roles();
+  DvceArray5D<Real> own("lay_own", pmy_pack->nmb_thispack, 1, cl.extent_int(2),
+                        cl.extent_int(3), cl.extent_int(4));
+  par_for("trk_laybook", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0, 1, 0, nx3 - 1,
+          0, nx2 - 1,
+  KOKKOS_LAMBDA(const int m, const int s, const int k, const int j) {
+    const int i = s ? nx1 : 0, gi = org(m,0) + (s ? nx1 - 1 : 0);
+    const int gj = org(m,1) + j, gk = org(m,2) + k;
+    Real &y = own(m,0,ks+k,js+j,is+i);
+    if (ro(2*m + s,0) != 2) {
+      y = cl(m,CLN_FX,ks+k,js+j,is+i);
+    } else if (gi + s < ic || gi < 0) {
+      y = NAN;
+    } else {
+      const TrkArea A = ar(ce.sh(gi).r0 + gj);
+      y = w4*sum(2*ce.At(gi, gj, gk) + s)/(s ? A.r1 : A.r0);
+    }
+  });
+  LayerBook(own);
 }
 
 //----------------------------------------------------------------------------------------
