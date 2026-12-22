@@ -1376,6 +1376,14 @@ def graze(c, g, n=16, steps=32, k=0, ndir=400, seed=0, runs=None):
         out['L1' + tag] = float(np.abs(ew - rw).sum()/rw.sum())
         out['L1_J' + tag] = float(np.abs(jw - rw).sum()/rw.sum())
         out['cells' + tag] = int(dark.sum())
+        f = GRAZE_CACHE.replace('_ref_', '_fine_') % g0
+        if os.path.exists(f):           # (beside it, no limit: against a finer reference)
+            z = np.load(f)
+            if 'ref' + tag in z and np.array_equal(z['q' + tag], q):
+                rf = z['ref' + tag]*w
+                out['fine_shade' + tag] = float(ew[dark].sum()/rf[dark].sum())
+                out['fine_L1' + tag] = float(np.abs(ew - rf).sum()/rf.sum())
+                out['fine_ref' + tag] = float(np.abs(rw - rf).sum()/rf.sum())
     return out
 
 
