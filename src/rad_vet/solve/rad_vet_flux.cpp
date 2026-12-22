@@ -292,10 +292,16 @@ struct HrRow {
     Real fl = 0.0, fh = 0.0;
     const bool nfx = x.bkff && w != 0.0;
 #if defined(__CUDA_ARCH__)
-    if (x.bkff) {
+    if (x.bkff && (blockDim.y & 31) == 0) {
       // (face i made where this cell or the last lane's, cell t - 1 of the same row,
       // reads it; face i + 1 taken from the next lane where it made it)
-      const unsigned am = __activemask();
+      // (their mask: the lanes that come here, by count: the warp's cells t0 .. nt - 1, t0 =
+      // (tt/32) 31, all 32 but in the last warp.  Not __activemask(): it names the lanes
+      // that happen to run together, and a shuffle needs every lane of its mask to call it
+      // with the same mask, else its result is undefined (it can wait for ever).  A warp's
+      // lanes are tt = 32 a .. 32 a + 31: blocks of whole warps, ranges cut at 32)
+      const int nl = nt - (tt >> 5)*31;
+      const unsigned am = (nl >= 32) ? 0xffffffffu : (1u << nl) - 1u;
       unsigned ln;
       asm("mov.u32 %0, %%laneid;" : "=r"(ln));
       const int tm = __shfl_up_sync(am, t, 1);
@@ -310,6 +316,11 @@ struct HrRow {
                       i < is + n1 - 1;
       if (hl) return;
       if (nfx) fh = sh ? vn : FaceFlux(x, e, 0, m, k, j, i + 1, true);
+    } else if (hl) {   // (blocks not of whole warps: every lane for itself)
+      return;
+    } else if (nfx) {
+      fl = FaceFlux(x, e, 0, m, k, j, i, true);
+      fh = FaceFlux(x, e, 0, m, k, j, i + 1, true);
     }
 #else
     if (nfx) {
