@@ -38,7 +38,7 @@ struct TrkLight {TrkReal i, d, x, s;};       // mean light, exit's D, <Sx> - S_c
 
 // tally slots (per cell): moments, then per face 5: sum D, sum I, sum f_c I
 enum TrkSlot {TRK_J = 0, TRK_K = 1, TRK_HP = 7, TRK_HM = 10, TRK_KM = 13, TRK_KP = 16,
-              TRK_C1 = 25, TRK_X = 26, TRK_O = 27, TRK_F = 28, TRK_N = 58};
+              TRK_C1 = 25, TRK_X = 26, TRK_F = 27, TRK_N = 57};
 
 struct TrkData {
   int n1 = 0, n2 = 0, n3 = 0, nl = 0, nc = 0, nb = 0;
@@ -58,6 +58,7 @@ struct TrkData {
   DvceArray2D<TrkReal> bf;           // (bent's order) direction in the face's frame
   DvceArray1D<int> bdk;
   DvceArray1D<TrkReal> vr, hr;       // V_s/V of a cell c; shell widths
+  DvceArray1D<TrkVec> cen;           // the crossings' mean place in a cell (as xi)
   DvceArray1D<Real> a1, a2, a3;      // face areas: (i*n2 + j), (i*(n2+1) + j), (i*n2+j)
   DvceArray2D<int> org;              // a MeshBlock's first global cell
   // state
