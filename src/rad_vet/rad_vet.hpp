@@ -1312,7 +1312,7 @@ class RadiationVet {
                const bool last, DvceArray1D<Real> &a, Real &nn);
   void TrkLeaves(TrkData &D, const Real top, const std::function<void(int)> &walk);
   void TrkLayOwn(const int ib, const DvceArray1D<Real> &own);
-  void TrkLayBook(const DvceArray1D<Real> &own);
+  void TrkLayBook(const DvceArray1D<Real> &own, const DvceArray4D<Real> &raw);
   void TrkHin();
   // the tallies and a batch's light, a build's alone, over the solver's scratch
   bool trk_inb = false;            // (a build is on: that scratch is dead)
