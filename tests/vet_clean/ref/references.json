@@ -2564,6 +2564,17 @@
    "ranks": 0.0
   }
  },
+ "trk_leaves": {
+  "_about": "ray_trk with 4 leaves: 1, 2, 4 ranks and restarts across them bitwise",
+  "equal": {
+   "r2": 0.0,
+   "r4": 0.0,
+   "rst1": 0.0,
+   "rst2": 0.0,
+   "rst4": 0.0,
+   "said": 1
+  }
+ },
  "geo_ranks_sp": {
   "_about": "4 ranks bitwise to 1",
   "equal": {

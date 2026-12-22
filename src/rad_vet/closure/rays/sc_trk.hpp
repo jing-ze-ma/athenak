@@ -132,7 +132,7 @@ struct TrkData {
   size_t ns = 0, nsg = 0;     // segments: own, of all ranks
   Real own = 0.0;             // GB of the tables here (TrkRoom)
   int64_t nru = 0;            // runs the lines are dealt in
-  int64_t nu = 0, nq = 0, nv = 0;   // Reals of a tally us[], of q and rv (0: rv is us[1])
+  int64_t nu = 0, nq = 0, nv = 0;   // Reals of a tally us[], of q, of rv
   int ng = 1, nr = 1, me = 0;
   std::vector<int> lr;        // rank r's lines [lr[r], lr[r+1])
   size_t sa = 0;              // own segments: from this one of all on
