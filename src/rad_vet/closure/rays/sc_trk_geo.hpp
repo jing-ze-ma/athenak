@@ -20,7 +20,8 @@
 #include <vector>
 namespace radvet {
 namespace trk {
-struct Mesh { int n1, n2, n3; double ta, dt, dp; std::vector<double> rf, tf, cf; };   // faces: r, theta, cos(theta)
+struct Mesh { int n1, n2, n3; double ta, dt, dp; std::vector<double> rf, tf, cf;   // faces: r, theta, cos(theta)
+  int wt[2] = {0, 0}; };   // the theta ends: 0 periodic, 1 mirror, 2 pole (no face)
 struct Seg { short i, j; short dk; unsigned char xf, xb; float len, n[3], xi[6], fe[3], fx[3]; };   // n: in the cell centre's frame; fe, fx: in the frame of the face entered, left
           // xf, xb: face left through forward /
                                                                                        // backward (0 r-,1 r+,2 t-,3 t+,4 p-,5 p+)
@@ -71,7 +72,11 @@ inline bool March(const Mesh &M, double r0, double th0, double ph0, int i, int j
     if (x == 0) { if (--i < 0) return false; ent = 1; }
     if (x == 4) { --k; ent = 5; } if (x == 5) { ++k; ent = 4; }
     if (x == 2 || x == 3) { ent = 5 - x; j += (x == 3) ? 1 : -1;
-      if (j < 0 || j == M.n2) {   // periodic theta: same r, phi and local direction on the other side
+      if ((j < 0 && M.wt[0] == 1) || (j == M.n2 && M.wt[1] == 1)) {   // mirror: the same cell, u_theta turned
+        const double rc = sqrt(X[0]*X[0] + X[1]*X[1]); r = sqrt(rc*rc + X[2]*X[2]); const double ct = X[2]/r, st = rc/r, cp = X[0]/rc, sp = X[1]/rc;
+        u[0] = st*(cp*n[0] + sp*n[1]) + ct*n[2]; u[1] = -(ct*(cp*n[0] + sp*n[1]) - st*n[2]); u[2] = cp*n[1] - sp*n[0];
+        ph = atan2(X[1], X[0]); j = (j < 0) ? 0 : M.n2 - 1; th = (x == 2) ? M.tf[0] : M.tf[M.n2]; ent = x; set();
+      } else if (j < 0 || j == M.n2) {   // periodic theta: same r, phi and local direction on the other side
         const double rc = sqrt(X[0]*X[0] + X[1]*X[1]); r = sqrt(rc*rc + X[2]*X[2]); const double ct = X[2]/r, st = rc/r, cp = X[0]/rc, sp = X[1]/rc;
         u[0] = st*(cp*n[0] + sp*n[1]) + ct*n[2]; u[1] = ct*(cp*n[0] + sp*n[1]) - st*n[2]; u[2] = cp*n[1] - sp*n[0];
         ph = atan2(X[1], X[0]); j = (j < 0) ? M.n2 - 1 : 0; th = (x == 3) ? M.tf[0] : M.tf[M.n2]; set(); }

@@ -257,6 +257,18 @@ void RadiationVet::FaceBracket() {
   });
   GhostFill(cln_w, CLW_Y, 2);
   CsLateralStress(CLW_Z);
+  // merged lateral groups (MlatSolve): a donor's E is its group's mean, so the lines' face
+  // light is taken per the group's mean J (a member's own J puts F J_group/J_member
+  // through the face: of first order in the light's change across the group)
+  const bool mgj = x.mg && x.ffv;
+  if (mgj) {
+    SolveFor("cln_groupj", nmb1, ks, ke, js, je, is, ie,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      x.w(m,CLW_Z,k,j,i) = fmax(x.cs(m,CLN_JR,k,j,i), 0.0);
+    });
+    MlatMean(CLW_Z);
+    GhostFill(cln_w, CLW_Z, 1);
+  }
   CLEAN_HIPX(const SolveArgs *px = DevArgs(x, 0);)
   for (int dir = 0; dir < x.nf; ++dir) {
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
@@ -324,8 +336,9 @@ void RadiationVet::FaceBracket() {
       // light is made in its surface layer, not by its E (a cell mean, which differs from the rays' centre
       // J there), so a steady face carries the rays' flux fy itself; a thin donor's light
       // is its E's (E = J steady), which keeps E determined where chi ~ 0
-      Real dl = fmax(jl, fmin(rmn*el, x.w(m,CLW_Y,k-dk,j-dj,i-di)));
-      Real dr = fmax(jr, fmin(rmn*er, x.w(m,CLW_Y,k,j,i)));
+      Real dl = fmax(mgj ? x.w(m,CLW_Z,k-dk,j-dj,i-di) : jl,
+                     fmin(rmn*el, x.w(m,CLW_Y,k-dk,j-dj,i-di)));
+      Real dr = fmax(mgj ? x.w(m,CLW_Z,k,j,i) : jr, fmin(rmn*er, x.w(m,CLW_Y,k,j,i)));
       if (x.bfq && !blw) {
         Real wl, wr, tg[4];
         HcTauW(x, dir, m, k, j, i, wl, wr, tg);
