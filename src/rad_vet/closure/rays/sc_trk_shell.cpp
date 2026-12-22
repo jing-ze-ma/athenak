@@ -66,13 +66,6 @@ void TreeSum(TrkData &D, const DvceArray2D<Real> &a) {
 #endif
 }
 
-// uniform light's moment of tally slot s, a unit J
-KOKKOS_INLINE_FUNCTION
-Real Even(const int s) {
-  if (s >= TRK_K && s < TRK_K + 3) {return 1.0/3.0;}
-  if (s >= TRK_HP && s < TRK_KM) {return (s < TRK_HM) ? 0.25 : -0.25;}
-  return (s == TRK_KM || s == TRK_KP || s == TRK_KP + 4 || s == TRK_KP + 8) ? 1.0/6.0 : 0.0;
-}
 }  // namespace
 
 //----------------------------------------------------------------------------------------
@@ -83,7 +76,7 @@ void TrkShellSet(TrkData &D, const size_t mxs) {
   D.mn.reset();
   auto P = std::make_shared<TrkData>(D);
   TrkData &M = *P;
-  const int nc = D.nc, nbu = D.nct + D.nld;
+  const int nc = D.nc, nbu = D.nbu;
   M.n3 = 1;
   M.kd = 0;
   M.cs = DvceArray1D<TrkCell>("trk_mcs", nc);
@@ -103,7 +96,7 @@ void TrkShellSet(TrkData &D, const size_t mxs) {
   // the baths' inflow through each end, one value (TrkHin)
   const TrkCells ce = D.ce;
   auto ar = D.ar;
-  auto iso = D.iso, bis = D.biso;
+  auto bis = D.biso;
   for (int e = 0; e < 2; ++e) {
     const int i = e ? D.n1 - 1 : 0;
     Real a = 0.0;
@@ -112,7 +105,7 @@ void TrkShellSet(TrkData &D, const size_t mxs) {
       Real y = 0.0, w = 0.0;
       for (int c = ce.sh(i).c0; c < ce.sh(i+1).c0; ++c) {
         const TrkArea A = ar(ce.sl(c).r);
-        y += e ? iso(TRK_F+6,c) : bis(1,c);
+        y += bis(1,e ? ce.sh(i).hr + c - ce.sh(i).c0 : c);
         w += e ? A.r1 : A.r0;
       }
       x += y/w;
@@ -200,7 +193,7 @@ void TrkShellTell(TrkData &D, const Real top) {
   auto of = [=] KOKKOS_FUNCTION(const int s, const int c, const Real j) {
     if (s == TRK_C1) {return u(s,c)/j;}
     if (s == TRK_X) {return u(s,c)/(j*cs(c).chi);}
-    return u(s,c)/j - iso(s,c) + Even(s);
+    return u(s,c)/j - iso(s,c) + TrkEven(s);
   };
   DvceArray2D<Real> m("trk_sh_m", TRK_F, n1);
   par_for("trk_sh_cell", DevExeSpace(), ic, n1 - 1, 0, TRK_F - 1,
@@ -221,21 +214,20 @@ void TrkShellTell(TrkData &D, const Real top) {
     const Real j = u(TRK_J,c)/iso(TRK_J,c);
     const bool on = (j > 0.0);   // (no light: as uniform light)
     for (int s = 1; s < TRK_F; ++s) {
-      ks(s,c) = (on ? of(s, c, j) : Even(s)) - Even(s) + ((s < TRK_C1) ? iso(s,c) : 0.0);
+      ks(s,c) = (on ? of(s, c, j) : TrkEven(s)) - TrkEven(s) + ((s < TRK_C1) ? iso(s,c) : 0.0);
     }
     ks(TRK_J,c) = on ? m(TRK_J,i)/j : 1.0;
     // (the target; without light uniform light's)
-    auto sub = [&](const int s, const Real x) {ks(s,c) -= on ? x : Even(s);};
+    auto sub = [&](const int s, const Real x) {ks(s,c) -= on ? x : TrkEven(s);};
     // (theta and phi alike, no shear)
     auto two = [&](const int a, const int b) {return 0.5*(m(a,i) + m(b,i));};
-    sub(TRK_K, m(TRK_K,i));
     sub(TRK_KM, m(TRK_KM,i));
     sub(k, m(k,i));
     sub(TRK_HP, m(TRK_HP,i));
     sub(TRK_HM, m(TRK_HM,i));
     const Real h = 0.5*(two(TRK_HP+1, TRK_HP+2) - two(TRK_HM+1, TRK_HM+2));
     for (int a = 1; a < 3; ++a) {
-      sub(TRK_K+a, two(TRK_K+1, TRK_K+2));
+      sub(TRK_K+a-1, two(TRK_K, TRK_K+1));
       sub(k+3*a, two(k+3, k+6));
       sub(k+4*a, two(k+4, k+8));
       sub(TRK_HP+a, h);
@@ -248,8 +240,8 @@ void TrkShellTell(TrkData &D, const Real top) {
   });
   // the shells' faces: low along r, theta, phi of every cell, those of a finer layer below a
   // coarser one and the mesh's last ones also high along r
-  const TrkSide si = {ce, iso, D.biso, ar, n1, D.nct, D.wt[0], D.wt[1], false, false};
-  const TrkSide sm = {ce, u, D.kb, ar, n1, D.nct, D.wt[0], D.wt[1], false, false};
+  const TrkEdges eg = {ce, ar, n1, D.nct, D.wt[0], D.wt[1], false, false};
+  const TrkSide si = {eg, iso, D.biso}, sm = {eg, u, D.kb};
   const Real w4 = D.w/(4.0*M_PI);
   DvceArray3D<Real> fs("trk_sh_f", 4, 4, nc);   // (way, sum)
   par_for("trk_sh_face", DevExeSpace(), 0, 3, D.hs[ic].c0, nc - 1,
@@ -259,7 +251,7 @@ void TrkShellTell(TrkData &D, const Real top) {
     for (int q = 0; q < 4; ++q) {fs(d,q,c) = 0.0;}
     if (d == 0 && p.i > 0 && ce.sh(p.i-1).n2 > n2) {return;}
     if (d == 3 && p.i < n1 - 1 && ce.sh(p.i+1).n2 >= n2) {return;}
-    const Real A = si.Area(dir, gi, p.j, p.i);
+    const Real A = eg.Area(dir, gi, p.j, p.i);
     if (!(A > 0.0)) {return;}
     Real o[5], g[5], y[5];
     si.Sum(dir, gi, p.j, p.k, p.i, 1.0, si, o);
@@ -291,15 +283,17 @@ void TrkShellTell(TrkData &D, const Real top) {
   });
   // the light out through the mesh's ends (TrkClosure)
   Kokkos::View<Real[4], DevExeSpace> en("trk_sh_en");
+  auto kh = D.kb, bis = D.biso;
   Kokkos::parallel_for("trk_sh_end", Kokkos::RangePolicy<DevExeSpace>(0, 2),
   KOKKOS_LAMBDA(const int e) {
-    const int i = e ? n1 - 1 : 0, s = TRK_F + (e ? 6 : 1);
+    const int i = e ? n1 - 1 : 0, s = TRK_F + 1;
     Real x = 0.0, y = 0.0, w = 0.0;
     for (int c = ce.sh(i).c0; c < ce.sh(i+1).c0; ++c) {
       const TrkArea a = ar(ce.sl(c).r);
       const Real A = e ? a.r1 : a.r0;
-      x += u(s,c);
-      y += A*(u(s+1,c)/iso(s+1,c));
+      const int r = ce.sh(i).hr + c - ce.sh(i).c0;
+      x += e ? kh(1,r) : u(s,c);
+      y += A*(e ? kh(2,r)/bis(2,r) : u(s+1,c)/iso(s+1,c));
       w += A;
     }
     en(e) = x/w;
