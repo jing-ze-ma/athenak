@@ -1272,7 +1272,11 @@ class RadiationVet {
   // (vgd_tds, vgd_tdp, vgd_tdo, trk_cur) one value per crossing and lane
   bool vgd_trk = false;
   bool trk_ntn = false;   // ray_trk_nt named in the deck
-  int trk_set[5] = {16, 24, 24, 0, 1};   // [3], [4]: ray_trk_nta, ray_trk_lock
+  int trk_set[5] = {16, 12, 0, 0, 1};   // [3], [4]: ray_trk_nta, ray_trk_lock
+  // no ray_trk_nt named: the tangent lines follow from the mesh and the angle between the
+  // lines a cell sees near its horizon (TrkSetup)
+  bool trk_angn = false;  // ray_trk_ang named in the deck
+  Real trk_ang = 2.0*M_PI/192.0;
   Real trk_store = 20.0;
   // ray_trk_old: a crossing's time term, 3 TrkCrossFill, 1 TrkCrossOld, 0 none: static
   // lines, no old light held, the time derivative in the E row alone
