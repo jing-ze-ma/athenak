@@ -1201,6 +1201,9 @@ def star_spots(c, draw=0):
                              repr(float(np.exp(z[5]/4)))))
         o['problem/cyl%d_rho' % q] = repr(float(np.exp(z[4])))
     o.update(face_in(c))
+    if 'rad_vet/ray_trk' in c.keys and not any(q.startswith('rad_vet/ray_trk_n') or
+                                               q == 'rad_vet/ray_trk_ang' for q in c.keys):
+        o['rad_vet/ray_trk_ang'] = 0.3                 # (thin shells: a star's angle)
     d = c.run('geo_objects.athinput', 'd%d' % draw, o)
     v, g = vett.last_bin(d, 'vet'), vett.last_bin(d, 'hydro_w')
     ref = np.load(SPOTS % draw)['light'].astype(float)      # (rule, k, j, i, E Fr Ft Fp)

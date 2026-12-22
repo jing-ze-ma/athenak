@@ -4,8 +4,8 @@
 // ln of the factors on chi and S), then the cells' chi and S (phi, theta, r; r fastest).
 // Writes E = mean of I and F/c = mean of I n (r, theta, phi components) as cell means.
 //   spots_ref in out rays step seed rule
-//   rays: per cell, each from its own point of the cell in its own direction (an even
-//   5-D sequence, shifted at random per cell); step: in shell heights; rule: 0 chi and S
+//   rays: per cell, in pairs of opposite directions, each pair from its own point of the
+//   cell in its own direction (an even 5-D sequence, shifted at random per cell); step: in shell heights; rule: 0 chi and S
 //   constant in a cell, 1 ln chi and ln S linear between the cells' centres, 2 the
 //   analytic atmosphere and spots, no cells.
 // Side walls periodic (the direction kept in r, theta, phi); dark beyond both r faces.
@@ -57,7 +57,7 @@ int main(int argc, char **argv) {
     for (long q = 0; q < nr; ++q) {
       double u[5];
       for (int d = 0; d < 5; ++d) {
-        u[d] = sh[d] + (q + 1)*al[d];
+        u[d] = sh[d] + (q/2 + 1)*al[d];
         u[d] -= std::floor(u[d]);
       }
       const double ra = x[0][i], rb = x[0][i+1];
@@ -65,7 +65,8 @@ int main(int argc, char **argv) {
       double ct = std::cos(x[1][j]) + u[1]*(std::cos(x[1][j+1]) - std::cos(x[1][j]));
       double st = std::sqrt(1 - ct*ct), ph = x[2][k] + u[2]*h3;
       double cp = std::cos(ph), sp = std::sin(ph);
-      const double mu = 2*u[3] - 1, sm = std::sqrt(1 - mu*mu), az = 2*M_PI*u[4];
+      const double sg = (q & 1) ? -1.0 : 1.0;      // (both ways: F free of J's noise)
+      const double mu = sg*(2*u[3] - 1), sm = sg*std::sqrt(1 - mu*mu), az = 2*M_PI*u[4];
       const double nl[3] = {mu, sm*std::cos(az), sm*std::sin(az)};   // the light's way
       double p[3] = {r*st*cp, r*st*sp, r*ct};
       auto cart = [&](const double *v, double *w) {

@@ -32,11 +32,11 @@ for draw in (0, 1):
     def light(n, step, seed, rule):
         subprocess.check_call([exe, p, p + '.o', str(n), str(step), str(seed), str(rule)])
         return np.fromfile(p + '.o').reshape(chi.shape + (4,))
-    ref = np.stack([light(rays, 0.125, 1, rule) for rule in (0, 1, 2)])
+    ref = np.stack([light(rays, 0.25, 1, rule) for rule in (0, 1, 2)])
     np.savez_compressed(G.SPOTS % draw, light=ref.astype('f4'))
     for name, y in (('cells constant', ref[0]), ('cells linear', ref[1]),
-                    ('half the rays', light(rays//2, 0.125, 1, 2)),
-                    ('another draw', light(rays, 0.125, 2, 2)),
-                    ('twice the step', light(rays, 0.25, 1, 2))):
+                    ('half the rays', light(rays//2, 0.25, 1, 2)),
+                    ('another draw', light(rays, 0.25, 2, 2)),
+                    ('twice the step', light(rays, 0.5, 1, 2))):
         z = G.spots_score(y, ref[2:], chi, tau, x, at, sp)
         print(draw, '%-15s' % name, ' '.join('%s %.4f' % q for q in z.items()), flush=True)
