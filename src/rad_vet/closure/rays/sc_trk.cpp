@@ -363,10 +363,63 @@ void TrkCut(TrkData &D, const int ic) {
   });
 }
 
+// 1 - (1 - e^-d)/d and that over d
+KOKKOS_INLINE_FUNCTION
+void TrkGH(const TrkReal d, const TrkReal e, TrkReal &g, TrkReal &h) {
+  if (d < TrkReal(0.1)) {
+    h = TrkReal(1.0/5040) - d*(TrkReal(1.0/40320) - d*TrkReal(1.0/362880));
+    h = TrkReal(1.0/120) - d*(TrkReal(1.0/720) - d*h);
+    h = TrkReal(0.5) - d*(TrkReal(1.0/6) - d*(TrkReal(1.0/24) - d*h));
+    g = d*h;
+  } else {
+    const TrkReal di = 1/d;
+    g = 1 - e*di;
+    h = g*di;
+  }
+}
+
+// a crossing of depth d, source y S (S linear, Sa to Sb), entered with I - Sa = D: the
+// exit's I - Sb and the mean I - (Sa + Sb)/2
+KOKKOS_INLINE_FUNCTION
+void TrkCross(const TrkReal d, const TrkReal y, const TrkReal Sa, const TrkReal Sb,
+              const TrkReal D, TrkReal &out, TrkReal &mean) {
+  const TrkReal e = -Kokkos::expm1(-d);
+  TrkReal g, h;
+  TrkGH(d, e, g, h);
+  const TrkReal za = (y - 1)*Sa, zb = (y - 1)*Sb, dT = y*(Sb - Sa), p = 1 - g;
+  out = zb + (D - za)*(1 - e) - dT*p;
+  mean = TrkReal(0.5)*(za + zb) + (D - za)*p - dT*h;
+}
+
+// the same with the time term, ql = its depth, Io the stored mean (TrkWalk)
+KOKKOS_INLINE_FUNCTION
+void TrkCrossOld(const TrkReal d, const TrkReal ql, const TrkReal y, const TrkReal Sa,
+                 const TrkReal Sb, const TrkReal D, const TrkReal Io, TrkReal &out,
+                 TrkReal &mean) {
+  TrkReal o0, m0, o1, m1, g, h;
+  TrkCross(d, y, Sa, Sb, D, o0, m0);
+  const TrkReal d1 = d + ql, w = ql/d1, e = -Kokkos::expm1(-d1);
+  TrkCross(d1, y*d/d1, Sa, Sb, D, o1, m1);
+  TrkGH(d1, e, g, h);
+  const TrkReal M = TrkReal(0.5)*(Sa + Sb) + m0;
+  const TrkReal in = 1/(Kokkos::fabs(Io) + Kokkos::fabs(M) + TrkReal(1e-35));
+  const TrkReal u = Io*in, v = M*in, df = (Io - M)*in, k = 1/(u*u + v*v + TrkReal(1e-30));
+  const TrkReal a1 = df*(u + v)*k, bt = Io*df*df*k;
+  out = o0 + a1*(o0 - o1) + bt*w*e;
+  mean = m0 + a1*(m0 - m1) + bt*w*g;
+}
+
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::TrkWalk
 //! \brief the lines of batch ib, both ways: the light of every crossing into the store and
 //! its mean into trk_cur (the time term's next old light)
+
+//! The time term of a crossing, q (Io(s) - I(s)) (TrkCrossOld): Io(s) = al Is(s) + bt with
+//! the stored mean Io, Is the static light of the crossing for what enters it now, M its
+//! mean.  al = 2 r^2/(1 + r^2), r = Io/M: al, bt >= 0 for Io >= 0, and Io = M gives I =
+//! Is: the settled light does not depend on dt.  (Io put back flat decays as
+//! exp(-(chi + q) s), a settled state of its own for every dt.)  I = Is + (al - 1)(Is - Ia)
+//! + bt W, Ia the light of depth d + ql without old light, W the answer to a unit Io
 
 template <bool DOP, bool TD>
 void RadiationVet::TrkWalk(const int ib) {
@@ -396,9 +449,10 @@ void RadiationVet::TrkWalk(const int ib) {
     (void) be; (void) old; (void) tq; (void) vr;   // (captured outside the constexpr branches)
     const int l = t/n3, a = t % n3;
     const int64_t sa = s0(l), se = s0(l+1);
-    // a crossing: optical depth d, T = xa Sx + xb, chi_l; Sx at its two ends from the
+    // a crossing: optical depth d, its time term's ql and old light, T = xa Sx; Sx at its
+    // two ends from the
     // cell's S and slopes
-    struct Cr {TrkReal d, xa, xb, chi, sc, sin, sout;};
+    struct Cr {TrkReal d, ql, xa, io, chi, sc, sin, sout;};
     auto get = [&](const int64_t s, const int dir) {
       const TrkSeg g = sg(s);
       int k = a + g.dk;
@@ -418,15 +472,12 @@ void RadiationVet::TrkWalk(const int ib) {
         cl *= gm;
         o.xa = i2*i2;
       }
-      TrkReal ch = cl;
-      o.xb = 0.0;
+      o.ql = o.io = 0.0;
       if constexpr (TD) {
-        const TrkReal tc = tq/vr(g.c);
-        ch += tc;
-        o.xa *= cl/ch;
-        o.xb = (tc/ch)*static_cast<TrkReal>(static_cast<Real>(old(0,0,0,2*s + dir,a)));
+        o.ql = tq/vr(g.c)*g.len;
+        o.io = static_cast<TrkReal>(static_cast<Real>(old(0,0,0,2*s + dir,a)));
       }
-      o.d = ch*g.len;
+      o.d = cl*g.len;
       const int e = dir ? 3 : 0, f = 3 - e;
       o.sin = x.s + (g.xi[e]*G.a + g.xi[e+1]*G.b + g.xi[e+2]*G.c);
       o.sout = x.s + (g.xi[f]*G.a + g.xi[f+1]*G.b + g.xi[f+2]*G.c);
@@ -459,23 +510,11 @@ void RadiationVet::TrkWalk(const int ib) {
         Cr n;
         if (nxt) {n = get(s1, dir);}
         const TrkReal Sb = nxt ? cross(c, n) : c.sout;
-        const TrkReal d = c.d, e = -Kokkos::expm1(-d);
-        TrkReal h, g;   // g = 1 - e/d, h = g/d
-        if (d < TrkReal(0.1)) {
-          h = TrkReal(1.0/5040) - d*(TrkReal(1.0/40320) - d*TrkReal(1.0/362880));
-          h = TrkReal(1.0/120) - d*(TrkReal(1.0/720) - d*h);
-          h = TrkReal(0.5) - d*(TrkReal(1.0/6) - d*(TrkReal(1.0/24) - d*h));
-          g = d*h;
-        } else {
-          const TrkReal di = 1/d;
-          g = 1 - e*di;
-          h = g*di;
-        }
-        const TrkReal p = 1 - g, dT = c.xa*(Sb - Sa);
-        // T - Sx at the two ends; I - T is transported within the cell
-        const TrkReal xm = c.xa - 1, za = xm*Sa + c.xb, zb = xm*Sb + c.xb;
         if (dif) {
-          Dp = za - dT/d;
+          Dp = (c.xa - 1)*Sa - c.xa*(Sb - Sa)/c.d;
+          if constexpr (TD) {   // (and its lag behind a changing source)
+            Dp += c.ql/(c.d + c.ql)*(c.io - (Sa + Dp + TrkReal(0.5)*c.xa*(Sb - Sa)));
+          }
           dif = false;
           if (fresh) {   // (the light through the cut face: the exit of the cell below)
             TrkLight o = {Sa + Dp, Dp, 0.0, Sa};
@@ -483,11 +522,16 @@ void RadiationVet::TrkWalk(const int ib) {
           }
         }
         if (cut && s == e0) {b0(t).chi = Dp; b0(t).s = Sa;}
-        const TrkReal D1 = Dp - za, Sm = TrkReal(0.5)*(Sa + Sb);
-        const TrkReal dm = TrkReal(0.5)*(za + zb) + (D1*p - dT*h);   // <I> - <Sx>
+        const TrkReal Sm = TrkReal(0.5)*(Sa + Sb);
+        TrkReal dn, dm;   // (the exit's I - Sb, <I> - <Sx>)
+        if constexpr (TD) {
+          TrkCrossOld(c.d, c.ql, c.xa, Sa, Sb, Dp, c.io, dn, dm);
+        } else {
+          TrkCross(c.d, c.xa, Sa, Sb, Dp, dn, dm);
+        }
         TrkLight o;
         o.i = Sm + dm;
-        Dp = (D1*(1 - e) - dT*p) + zb;
+        Dp = dn;
         o.d = Dp;
         o.s = Sb;
         o.x = Sm - c.sc;
