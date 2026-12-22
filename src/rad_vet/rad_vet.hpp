@@ -1644,7 +1644,7 @@ class RadiationVet {
   void ScRingSweepEnd();
   int ScRingFreeSlot(const int avoid) const;
   Kokkos::View<int ***, LayoutWrapper, DevMemSpace> vgd_wall;    // (m, k, j)
-  bool vgd_nowall = false;   // vgd_wall is 0 everywhere (ScTables)
+  bool vgd_nowall = false;   // no band cell's wall changes a read (ScTables)
   // direction indices: int16_t, vgd_n <= 32767 (ScInit)
   Kokkos::View<int16_t ****, LayoutWrapper, DevMemSpace> vgd_map;    // (m, k, j, d)
   DvceArray4D<Real> vgd_mr;    // (m, k, j, d): n . r_hat of the value stored there (cs)

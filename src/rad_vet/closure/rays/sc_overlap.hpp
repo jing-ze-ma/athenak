@@ -96,8 +96,9 @@ struct ScOvRd {
         (a.wall && wint) ? x*w3(m,kk,jj,d,z) : x, s);
     }
   }
-  //! without walls (vgd_nowall) and turned columns (Axi): where band cell (kk, jj) lies
-  //! in vi, its value of direction q being vi.d(Cell + q): a reader finds each corner once
+  //! without walls that change a read (vgd_nowall) and turned columns (Axi): where band
+  //! cell (kk, jj) lies in vi, its value of direction q being vi.d(Cell + q): a reader
+  //! finds each corner once
   KOKKOS_INLINE_FUNCTION
   int64_t Cell(const int m, const int kk, const int jj, const int s) const {
     const ScOvAt a = bd(m, kk, jj);

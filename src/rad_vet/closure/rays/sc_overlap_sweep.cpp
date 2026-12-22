@@ -177,7 +177,8 @@ struct ScOvRayC : ScOvRay {
 // Run<F>: the launch's switches as constants, so that its kernel holds the one case it
 // runs (all in one: 465 KB of code, a quarter of its stalls waits for instructions):
 // 1 no material edge in the shell and no walk, 2 moving gas (dop), 4 spe = 4 (ray_slope),
-// 8 no walls in the band (ScOvRd::Cell: each corner found once, not at every read)
+// 8 no wall that changes a read (vgd_nowall; ScOvRd::Cell: each corner found once, not
+// at every read)
 template <int JL>
 struct ScOvSolve {
   static constexpr int kJL = JL;
@@ -579,11 +580,18 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe, const i
     sv.wks = (vgd_jlx_mu & 512) != 0;
     using S = decltype(sv);
     if constexpr (S::kJL != 0) {
-      if (sv.dop && sv.spe == 4 && vgd_nowall && (vgd_raw || nx3 > 1)) {
-        if (!sv.edge && !sv.wk && sv.wkj == 0) {
-          ScOvLaunch(ScOvRun<S, 15>{sv}, vgd_cur, c0, c1);
+      if (sv.dop && sv.spe == 4) {
+        const bool pl = !sv.edge && !sv.wk && sv.wkj == 0;
+        if (vgd_nowall && !sv.rd.ws.on && (vgd_raw || nx3 > 1)) {
+          if (pl) {
+            ScOvLaunch(ScOvRun<S, 15>{sv}, vgd_cur, c0, c1);
+          } else {
+            ScOvLaunch(ScOvRun<S, 14>{sv}, vgd_cur, c0, c1);
+          }
+        } else if (pl) {
+          ScOvLaunch(ScOvRun<S, 7>{sv}, vgd_cur, c0, c1);
         } else {
-          ScOvLaunch(ScOvRun<S, 14>{sv}, vgd_cur, c0, c1);
+          ScOvLaunch(ScOvRun<S, 6>{sv}, vgd_cur, c0, c1);
         }
         return;
       }
