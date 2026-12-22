@@ -1082,7 +1082,9 @@ def flux_flash(c, n=32):
         'problem/gas_rho': 1.0e-8, 'problem/e_out': 1.0e-12, 'problem/e_amp': 1.0,
         'problem/r0': 2.0, 'problem/spot_w': w, 'rad_vet/implicit_ebath_x1min': 0.0,
         'rad_vet/implicit_ebath_x1max': 0.0, 'rad_vet/rays_td_init': 'local',
-        'rad_vet/c_light': 1.0, 'rad_vet/implicit_cfl': -1.0, 'time/cfl_number': 1.0e6,
+        'rad_vet/c_light': 1.0, 'rad_vet/implicit_cfl': -1.0,
+        'time/evolution': 'kinematic', 'time/kinematic_momentum': 'hold',
+        'hydro/rsolver': 'advect', 'problem/gas_teq': 'false', 'problem/gas_temp': 1.0e-9, 'time/cfl_number': 1.0e6,
         'time/nlim': int(round(1.6/dr)), 'time/dt_fixed': dr, 'output1/dcycle': 1})
     dark = 1.0
     try:
@@ -1167,8 +1169,16 @@ def breakout_run(c, tag, n, cells, tend=14.0, over=None):
         m = min(m, n - 2)
         xs = r[m] + dr*(s[m] - 0.5*s.max())/max(s[m] - s[m+1], 1e-30)
         out.append((y['time'], (y['vet_e']*vol).sum(), (g*vol).sum(),
-                    9.0*y['vet_fx1o'][-1] if 'vet_fx1o' in y else 0.0, xs, s.max()))
+                    9.0*y['vet_fx1o'][-1], xs, s.max(),
+                    9.0*s[-1]*(g[-1] + (2.0/3.0)*y['eint'][-1])))   # (gas energy leaving)
     return np.array(out).T
+
+
+def breakout_ref(c, n=512, cells=0.5):
+    """the reference run of flux_breakout (15 min): ref.npz in the work directory"""
+    x = breakout_run(c, 'ref', n, cells)
+    np.savez(os.path.join(os.path.dirname(c.dir), 'ref.npz'), x=x)
+    return {'peak_t': flash(x[0], x[3])[0]}
 
 
 def flash(t, lum):
@@ -1185,15 +1195,16 @@ def flux_breakout(c, n=256, cells=(1, 3)):
     """a radiation-dominated shock (v ~ 0.1 c) runs down rho ~ exp(-r/0.2) from optical
     depth 1000 into thin gas, r 1 - 3, c t = 14: total energy, the shock's radius and speed
     before breakout, the time, height and width of the flash at r = 3, all the light that
-    left, against ref/flux_breakout.npz (n 512, c dt half a cell; two_*: how far A and the
-    tracks differ there)."""
+    left, against ref/flux_breakout.npz (n 1024, c dt half a cell: x A's rays, p the
+    tracks' pairs 8 12, which agree to 1 % in height, width, light and .1 in time)."""
     out, z = {}, np.load(BREAK) if os.path.exists(BREAK) else None
     for q in cells:
         x = breakout_run(c, 'dt%d' % q, n, q)
-        t, el, eg, lum, xs, vm = x
+        t, el, eg, lum, xs, vm, go = x
+        gone = np.concatenate([[0.0], np.cumsum(0.5*(go[1:] + go[:-1])*np.diff(t))])
         left = np.concatenate([[0.0], np.cumsum(0.5*(lum[1:] + lum[:-1])*np.diff(t))])
         k = 'dt%d_' % q
-        out[k + 'total'] = float(np.abs((el + eg + left)/(el[0] + eg[0]) - 1).max())
+        out[k + 'total'] = float(np.abs((el + eg + left + gone)/(el[0] + eg[0]) - 1).max())
         pk = flash(t, lum)
         print(k, 'peak t %.3f L %.4e width %.3f left %.4e of %.4e' % (*pk, left[-1], el[0]))
         print(k, 'shock r at t = 1..8', ' '.join('%.3f' % np.interp(a, t, xs)
@@ -1226,7 +1237,7 @@ def flux_heat(c, n=64):
     # (heavy gas, its T low by as much: the light cannot push it to v ~ c)
     chi0, rho0 = 2217.0, 66.7e4*np.exp(2.0)
     sp = []
-    for old in ((0, 2) if trk else (None,)):
+    for old in ((0, 3) if trk else (None,)):
         for cells, steps in ((3, 1140), (28, 122), (285, 12)):
             o = pulse_deck(chi0, chi0/rho0, n, steps, 12*285*2.0/n/steps, **{
                 'rad_vet/kappa_p': chi0/rho0, 'problem/e_out': 1.0e-2,
@@ -1236,7 +1247,7 @@ def flux_heat(c, n=64):
             sp.append(('bath_uniform.athinput', 'o%s_%d' % (old, cells), o, {}))
     ds = c.runs(sp, 2)
     es = {q[1]: shells(d, 'vet', 'vet_e')[0] for d, q in zip(ds, sp)}
-    ref, out = es['o2_3' if trk else 'oNone_3'], {}
+    ref, out = es['o3_3' if trk else 'oNone_3'], {}
     if not trk:                         # (the limits' names)
         es = {k.replace('None', '0'): v for k, v in es.items()}
     for k, e in es.items():
@@ -1366,6 +1377,14 @@ def graze(c, g, n=16, steps=32, k=0, ndir=400, seed=0, runs=None):
         out['L1' + tag] = float(np.abs(ew - rw).sum()/rw.sum())
         out['L1_J' + tag] = float(np.abs(jw - rw).sum()/rw.sum())
         out['cells' + tag] = int(dark.sum())
+        f = GRAZE_CACHE.replace('_ref_', '_fine_') % g0
+        if os.path.exists(f):           # (beside it, no limit: against a finer reference)
+            z = np.load(f)
+            if 'ref' + tag in z and np.array_equal(z['q' + tag], q):
+                rf = z['ref' + tag]*w
+                out['fine_shade' + tag] = float(ew[dark].sum()/rf[dark].sum())
+                out['fine_L1' + tag] = float(np.abs(ew - rf).sum()/rf.sum())
+                out['fine_ref' + tag] = float(np.abs(rw - rf).sum()/rf.sum())
     return out
 
 
