@@ -1291,7 +1291,7 @@ class RadiationVet {
   void TrkRst(const RayArr5D &x, const int m0, const int q0, const int c0);
   void TrkRstLoad(const RayArr5D &x, const int q0);
   void TrkTdCopy();
-  void TrkTdSpare(const bool dead);
+  void TrkTdSpare(const bool own = false);
   void TrkTdVec(const bool bdf, const Real b0, const Real b1);
   int fvc_t[3] = {1, 1, 1}, fvc_nt[3] = {1, 1, 1}, fvc_ntile = 1, fvc_tf = 1;
   int fvc_par = 0, fvc_maxo = 0, fvc_nlev = 0;

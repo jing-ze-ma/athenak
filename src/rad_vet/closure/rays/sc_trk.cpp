@@ -597,7 +597,7 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
   auto q = D.q;
   auto b0 = D.b0;
   const int form = trk_old;
-  const bool keep = trk_old != 0;
+  const bool keep = D.wr;
   auto in0 = trk_s2 ? vgd_tdp : vgd_tds;   // (I^n beside x, TrkTdVec)
   const bool mix = trk_s2;
   const TrkReal v0 = trk_b[0], v1 = trk_b[1];
@@ -734,9 +734,7 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
         o.x = Sm - c.sc;
         if (o.i < 0) {ng += 1.0;}
         if (Sb < 0) {ns += 1.0;}
-        if constexpr (TD) {
-          cur(0,0,0,2*s + dir,a) = static_cast<Real>(o.i);
-        } else if (keep) {
+        if (keep) {
           cur(0,0,0,2*s + dir,a) = static_cast<Real>(o.i);
         }
         q((2*(s - sb) + dir)*n3 + a) = o;
@@ -907,7 +905,10 @@ void RadiationVet::TrkPass() {
     }
   }
   TrkCut(D, vray_icut);
-  if (trk_old != 0) {TrkTdSpare(vgd_tds1);}
+  // (a build that HrTdKeep does not keep, the moments of I^n itself, writes no light)
+  const bool kept = trk_old != 0 &&
+                    (vgd_tdq > 0.0 || vgd_tdf || cln_insteady || vgd_tds1);
+  if (kept) {TrkTdSpare();}
   D.nneg[0] = D.nneg[1] = D.nneg[2] = D.nneg[3] = 0.0;
   const Real top = ((ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0);
   const bool dop = ScDop(), td = (vgd_tdq != 0.0 && trk_old != 0);
@@ -924,6 +925,7 @@ void RadiationVet::TrkPass() {
     Real d0 = 0.0;
     int np = 0;
     bool ok = false;
+    D.wr = false;   // (the last walk alone writes the new light, maybe over the old)
     while (!ok && np < npm) {
       for (int b = 0; b < D.nb; ++b) {walk(b, np == 0);}
       const Real d = TrkTurn(D, np == 0);
@@ -938,6 +940,7 @@ void RadiationVet::TrkPass() {
     }
     D.nneg[0] = D.nneg[1] = D.nneg[2] = D.nneg[3] = 0.0;
   }
+  D.wr = kept;
   for (int b = 0; b < D.nb; ++b) {
     walk(b, false);
     TrkBook(b, top);
@@ -1154,8 +1157,9 @@ void RadiationVet::TrkTdInit() {
   }
   vgd_tds = RayArr5D(Kokkos::view_alloc("trk_old", Kokkos::WithoutInitializing), 1, 1, 1,
                      nst, nsl);
-  trk_cur = RayArr5D(Kokkos::view_alloc("trk_cur", Kokkos::WithoutInitializing), 1, 1, 1,
-                     nst, nsl);
+  if (trk_old == 0) {   // (else TrkTdSpare)
+    trk_cur = RayArr5D("trk_cur", 1, 1, 1, nst, nsl);
+  }
   vgd_tdb0 = 0;
   vgd_tdf = !rf && !vgd_tdloc;
   vgd_tdal = !rf && vgd_tdloc;
@@ -1268,36 +1272,63 @@ void RadiationVet::TrkRstLoad(const RayArr5D &x, const int q0) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::TrkTdCopy, TrkTdSpare, TrkTdVec
-//! \brief the stored lights.  TrkTdCopy: the last build's is I^{n+1}.  TrkTdSpare: a build
-//! writes into trk_cur, never over a light still read (dead: vgd_tdp is not).  TrkTdVec: x
-//! beside I^n for the second-order build; its old light V = b0 x + b1 I^n is made crossing
-//! by crossing (TrkWalk), not stored: x = I^{n-1} (BDF2) or the stage 1 light (SDIRK2)
+//! \brief the stored lights: I^n (vgd_tds) and one more, x.  TrkTdVec: x (vgd_tdp) beside
+//! I^n for the second-order build, whose old light V = b0 x + b1 I^n is made crossing by
+//! crossing (TrkWalk), not stored: x = I^{n-1} (BDF2) or the stage 1 light (SDIRK2).
+//! TrkTdSpare: where a build writes: the second-order one over x (a crossing reads its own
+//! value, then writes it), any other over the second light.  Under dt_retry a step tried
+//! again needs I^{n-1}: the BDF2 build then writes into a third light.  TrkTdCopy: the
+//! last build's light is I^{n+1}
 
-void RadiationVet::TrkTdCopy() {std::swap(vgd_tds, trk_cur);}
+static bool SameLight(const RayArr5D &a, const RayArr5D &b) {
+  return a.is_allocated() && b.is_allocated() && a.data() == b.data();
+}
 
-void RadiationVet::TrkTdSpare(const bool dead) {
-  auto same = [](const RayArr5D &a, const RayArr5D &b) {
-    return a.is_allocated() && b.is_allocated() && a.data() == b.data();
-  };
-  if (dead && same(vgd_tdp, trk_cur)) {vgd_tdp = RayArr5D();}
-  if (trk_cur.is_allocated() && !same(trk_cur, vgd_tds) && !same(trk_cur, vgd_tdo) &&
-      !same(trk_cur, vgd_tdp)) {return;}
-  trk_cur = RayArr5D();
-  if (dead && vgd_tdp.is_allocated() && !same(vgd_tdp, vgd_tds) &&
-      !same(vgd_tdp, vgd_tdo)) {
-    std::swap(trk_cur, vgd_tdp);
+void RadiationVet::TrkTdCopy() {
+  std::swap(vgd_tds, trk_cur);
+  if (SameLight(vgd_tds, trk_cur)) {trk_cur = RayArr5D();}
+}
+
+void RadiationVet::TrkTdSpare(const bool own) {
+  if (own) {   // (memory of its own, for a walk whose light goes into the held ones; the
+    if (!trk_cur.is_allocated()) {   // build's TrkTdSpare() after it frees or takes it)
+      trk_cur = RayArr5D(Kokkos::view_alloc("trk_cur", Kokkos::WithoutInitializing),
+                         vgd_tds.layout());
+    }
     return;
   }
-  trk_cur = RayArr5D(Kokkos::view_alloc("trk_cur", Kokkos::WithoutInitializing),
-                     vgd_tds.layout());
+  if (trk_s2) {
+    // (x: ClosureIterate and HrTdAccept swap it into vgd_tds for the build)
+    const bool bdf = SameLight(vgd_tdo, vgd_tds);
+    if (!(bdf && dtr_on)) {
+      trk_cur = vgd_tds;
+      if (bdf) {vgd_tdo = RayArr5D();}
+    } else if (!trk_cur.is_allocated()) {
+      trk_cur = RayArr5D(Kokkos::view_alloc("trk_cur", Kokkos::WithoutInitializing),
+                         vgd_tds.layout());
+    }
+    return;
+  }
+  RayArr5D a;
+  for (RayArr5D *p : {&trk_cur, &vgd_tdp, &vgd_tdo}) {
+    if (!a.is_allocated() && p->is_allocated() && !SameLight(*p, vgd_tds)) {a = *p;}
+    *p = RayArr5D();
+  }
+  trk_cur = a.is_allocated() ? a : RayArr5D(
+      Kokkos::view_alloc("trk_cur", Kokkos::WithoutInitializing), vgd_tds.layout());
 }
 
 void RadiationVet::TrkTdVec(const bool bdf, const Real b0, const Real b1) {
   if (bdf) {
-    TrkTdSpare(true);
+    // (a light of no use: the step before's I^{n-1}, or a discarded attempt's)
+    if (!trk_cur.is_allocated() || SameLight(trk_cur, vgd_tdo)) {trk_cur = vgd_tdp;}
+    if (SameLight(trk_cur, vgd_tds) || SameLight(trk_cur, vgd_tdo)) {
+      trk_cur = RayArr5D();
+    }
     vgd_tdp = vgd_tdo;   // (the same memory)
   } else {
-    std::swap(vgd_tdp, trk_cur);
+    vgd_tdp = trk_cur;
+    trk_cur = RayArr5D();
   }
   trk_b[0] = b0;
   trk_b[1] = b1;
