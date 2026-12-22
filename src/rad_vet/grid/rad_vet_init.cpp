@@ -278,7 +278,6 @@ SolveArgs RadiationVet::MakeArgs() {
   if (x.mg) x.mf = pmy_pack->phydro->pmlat->fi;
   x.vzero = cln_vzero;
   x.hi = false;
-  x.mcl = false;
   x.fa = false;
   x.fwc = false;
   x.fcell = cln_fcell;
