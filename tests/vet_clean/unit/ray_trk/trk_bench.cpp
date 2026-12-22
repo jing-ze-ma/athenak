@@ -16,18 +16,21 @@ using namespace trk;
 struct alignas(2*sizeof(RF)) R2 { RF a, b; };
 struct alignas(16) R4 { RF a, b, c, d; };
 struct GSeg { int cell; short dl; short core0; RF len, n[3]; };           // cell = (i*n2 + j)*m + k%m, dl = lane shift
-struct Ent { unsigned id; int dl; RF wl, k[5]; };                      // id = 2*seg + dir; weights of J and K11 K22 K12 K13 K23
+struct Ent { unsigned id; unsigned char dl, f; signed char o[2]; RF wl, k[5]; };   // id = 2*seg + dir; f: face left; o: (theta, phi)
+                                                                              // offset there in 1/254 cell; weights of J and K11 K22 K12 K13 K23
+struct Row { unsigned e0, tg; };                                       // the entries of one direction bin; tg = 2*bin row + (first batch)
 static_assert(sizeof(RF) == 8 || sizeof(Ent) == 32, "");
-enum { LIN = 1, DOP = 2, TD = 4 };
+enum { LIN = 1, DOP = 2, TD = 4, TB = 8, TM = 16 };   // time term: TD old light per crossing, TB per direction bin, TM as J + 3 n.H
+enum { BIN = 1, BUN = 2 };              // Book: store the bins; bundle = a line carries its light one cell wide
 struct Dat { int nl, nL, m, n1, n2; size_t ns, nc; View<GSeg*> sg; View<int*> s0; View<char*> core; View<RF*> wr; View<unsigned*> off, boff, bent; View<short*> bdl;
-  View<Ent*> en; View<R2*> cs, q, qo; View<R4*> be, bc; View<RF*> b0; View<RF*[3]> n0; View<int*> c0; View<Real**> U; View<Real*> bin; Real w; RF tq; int nb; std::vector<int> bl; std::vector<size_t> bs; View<RF*> qm; };
+  View<Ent*> en; View<R2*> cs, q, qo; View<R4*> be, bc; View<RF*> b0; View<RF*[3]> n0; View<int*> c0; View<Real**> U; View<Real*> bin; Real w; RF tq; int nb; std::vector<int> bl; std::vector<size_t> bs; View<RF*> qm; View<unsigned*> bx; View<RF*> bo_, bn, wi, mo; View<Row*> row; View<unsigned*> ro; View<float*[8]> g; size_t nrow; };
 
 template <int FL> void Walk(const Dat &D, int ib) {
   const int sb = D.bs[ib]; auto qm = D.qm;
   auto sg = D.sg; auto s0 = D.s0; auto core = D.core; auto wr = D.wr; auto cs = D.cs, q = D.q; auto be = D.be, bc = D.bc; auto b0 = D.b0; auto n0 = D.n0; auto c0 = D.c0;
-  const int nL = D.nL; const RF tq = D.tq;
+  const int nL = D.nL; const RF tq = D.tq; auto bx = D.bx; auto bo = D.bo_, mo = D.mo;
   Kokkos::parallel_for("trk_walk", Kokkos::RangePolicy<Ex, Kokkos::IndexType<int>>(D.bl[ib]*nL, D.bl[ib+1]*nL), KOKKOS_LAMBDA(const int t) {
-    (void)be; (void)qm; (void)sb; (void)tq; (void)q; const int l = t/nL, a = t%nL, sa = s0(l), se = s0(l+1); const bool co = core(l); const RF wq = wr(l);
+    (void)be; (void)bx; (void)bo; (void)mo; (void)qm; (void)sb; (void)tq; (void)q; const int l = t/nL, a = t%nL, sa = s0(l), se = s0(l+1); const bool co = core(l); const RF wq = wr(l);
     for (int dir = 0; dir < 2; ++dir) {
       RF I = 0;
       if (dir == 0) { if (co) { int c = c0(l); int la = a + c%nL; if (la >= nL) la -= nL; const R4 b = bc((c/nL)*nL + la);
@@ -37,6 +40,8 @@ template <int FL> void Walk(const Dat &D, int ib) {
         const GSeg g = sg(s); int la = a + g.dl; if (la >= nL) la -= nL; const R2 c = cs((size_t)g.cell*nL + la); RF chi = c.a; S = c.b;
         if constexpr ((FL & DOP) != 0) { const R4 b = be((size_t)g.cell*nL + la); const RF sg1 = dir ? -1 : 1; const RF G = b.d*(1 - sg1*(g.n[0]*b.a + g.n[1]*b.b + g.n[2]*b.c)); chi *= G; const RF iG = 1/G, i2 = iG*iG; S *= i2*i2; }
         if constexpr ((FL & TD) != 0) { const RF Io = qm((size_t)(2*s + dir)*nL + a); const RF ch = chi + tq; S = (chi*S + tq*Io)/ch; chi = ch; }
+        if constexpr ((FL & TB) != 0) { const RF Io = bo((size_t)bx(2*s + dir)*nL + la); const RF ch = chi + tq; S = (chi*S + tq*Io)/ch; chi = ch; }
+        if constexpr ((FL & TM) != 0) { const size_t c4 = 4*((size_t)g.cell*nL + la); const RF sg1 = dir ? -3 : 3; const RF Io = mo(c4) + sg1*(g.n[0]*mo(c4+1) + g.n[1]*mo(c4+2) + g.n[2]*mo(c4+3)); const RF ch = chi + tq; S = (chi*S + tq*Io)/ch; chi = ch; }
         ld = g.len; d = chi*g.len; };
       const RF thr = sizeof(RF) == 4 ? 0.1 : 0.01;
       RF d, S, ld; get(e0, d, S, ld); RF dp = 0, Sp = S;
@@ -53,32 +58,58 @@ template <int FL> void Walk(const Dat &D, int ib) {
     }
   });
 }
-void Book(const Dat &D, int ib) {
-  auto en = D.en; auto off = D.off; auto q = D.q; auto U = D.U; const int nL = D.nL; const Real w = D.w; const size_t ob = 6*D.nc*ib; const bool add = ib > 0;
+// light carried by the bundles over the edges of the x1 faces: g(edge) is added to the side face above and taken from the one below, and
+// moved between the two x1 faces, so out - in of every cell is untouched (g = 0 on the cut)
+void Bundle(const Dat &D) {
+  auto U = D.U; auto G = D.g; const int n1 = D.n1, n2 = D.n2, nL = D.nL; const size_t sh = (size_t)n2*nL;
+  Kokkos::parallel_for("trk_bundle", Kokkos::RangePolicy<Ex, Kokkos::IndexType<int>>(0, (int)D.nc*nL), KOKKOS_LAMBDA(const int t) {
+    const int i = t/sh, j = (t/nL)%n2, k = t%nL; const size_t b0 = (size_t)i*sh;
+    const size_t cj = b0 + (size_t)(j+1 < n2 ? j+1 : 0)*nL + k, dj = b0 + (size_t)(j ? j-1 : n2-1)*nL + k, r = t - k, ck = r + (k+1 < nL ? k+1 : 0), dk = r + (k ? k-1 : nL-1);
+    // edge between cells a and b (b on the + side) on the top (tp) or bottom face of this shell, axis x (0 theta, 1 phi)
+    auto e = [&](const size_t a, const size_t b, const int x, const bool tp) { Real v = 0; const int p = 2*x;
+      if (tp) { v = (Real)G(a,p) - (Real)G(b,p+1); if (i + 1 < n1) v -= (Real)G(a+sh,4+p) - (Real)G(b+sh,5+p); }
+      else if (i > 0) { v = (Real)G(a-sh,p) - (Real)G(b-sh,p+1); v -= (Real)G(a,4+p) - (Real)G(b,5+p); } return v; };
+    const Real t1 = e(t, cj, 0, true), p1 = e(t, ck, 1, true);
+    U(7,t) -= (t1 - e(dj, t, 0, true)) + (p1 - e(dk, t, 1, true)); U(9,t) += t1 - e(t, cj, 0, false); U(11,t) += p1 - e(t, ck, 1, false);
+  });
+}
+template <int BK> void Book(const Dat &D, int ib) {
+  auto en = D.en; auto ro = D.ro; auto row = D.row; auto wi = D.wi, bn = D.bn; auto G = D.g; auto q = D.q; auto U = D.U; const int nL = D.nL; const Real w = D.w; const size_t ob = D.nc*ib; const bool add = ib > 0;
   Kokkos::parallel_for("trk_book", Kokkos::RangePolicy<Ex, Kokkos::IndexType<int>>(0, (int)D.nc*nL), KOKKOS_LAMBDA(const int t) {
-    const int c = t/nL, L = t%nL; Real J = 0, k0 = 0, k1 = 0, k2 = 0, k3 = 0, k4 = 0; unsigned e = off(ob + 6*c);
-    for (int f = 0; f < 6; ++f) { Real F = 0; const unsigned e1 = off(ob + 6*c+f+1);
-      for (; e < e1; ++e) { const Ent E = en(e); int a = L - E.dl; if (a < 0) a += nL; const R2 v = q((size_t)E.id*nL + a); const Real x = v.a;
-        J += E.wl*x; k0 += E.k[0]*x; k1 += E.k[1]*x; k2 += E.k[2]*x; k3 += E.k[3]*x; k4 += E.k[4]*x; F += v.b; }
-      if (add) U(6+f,t) += w*F; else U(6+f,t) = w*F; }
-    const Real x[6] = {J, k0, k1, k2, k3, k4}; for (int v = 0; v < 6; ++v) { if (add) U(v,t) += x[v]; else U(v,t) = x[v]; }
+    (void)wi; (void)bn; (void)G; const int c = t/nL, L = t%nL; Real J = 0, k0 = 0, k1 = 0, k2 = 0, k3 = 0, k4 = 0, f0 = 0, f1 = 0, f2 = 0, f3 = 0, f4 = 0, f5 = 0; float g[8] = {0, 0, 0, 0, 0, 0, 0, 0};
+    const unsigned r1 = ro(ob + c + 1);
+    for (unsigned r = ro(ob + c); r < r1; ++r) { Real B = 0; const Row R = row(r); const unsigned e1 = row(r+1).e0;
+      for (unsigned e = R.e0; e < e1; ++e) { const Ent E = en(e); int a = L - E.dl; if (a < 0) a += nL; const R2 v = q((size_t)E.id*nL + a); const Real x = v.a, y = v.b; const Real z = E.wl*x;
+        J += z; if constexpr ((BK & BIN) != 0) B += z; k0 += E.k[0]*x; k1 += E.k[1]*x; k2 += E.k[2]*x; k3 += E.k[3]*x; k4 += E.k[4]*x;
+        const int f = E.f; f0 += f == 0 ? y : 0.0; f1 += f == 1 ? y : 0.0; f2 += f == 2 ? y : 0.0; f3 += f == 3 ? y : 0.0; f4 += f == 4 ? y : 0.0; f5 += f == 5 ? y : 0.0;
+        if constexpr ((BK & BUN) != 0) { if (f < 2) { const float vt = v.b*(float)E.o[0], vp = v.b*(float)E.o[1]; const int d = f ? 0 : 4; if (vt > 0) g[d] += vt; else g[d+1] -= vt; if (vp > 0) g[d+2] += vp; else g[d+3] -= vp; } } }
+      if constexpr ((BK & BIN) != 0) { const size_t tg = R.tg >> 1; const RF x = B*wi(tg); if (R.tg & 1) bn(tg*nL + L) = x; else bn(tg*nL + L) += x; } }
+    const Real x[12] = {J, k0, k1, k2, k3, k4, w*f0, w*f1, w*f2, w*f3, w*f4, w*f5}; for (int v = 0; v < 12; ++v) { if (add) U(v,t) += x[v]; else U(v,t) = x[v]; }
+    if constexpr ((BK & BUN) != 0) { for (int v = 0; v < 8; ++v) { const float y = g[v]*(float)(w/254); if (add) G(t,v) += y; else G(t,v) = y; } }
   });
   if (ib + 1 < D.nb) return;
   auto bo = D.boff, bent = D.bent; auto bdl = D.bdl; auto b0 = D.b0; auto bin = D.bin;   // light entering through the cut
   Kokkos::parallel_for("trk_cut", Kokkos::RangePolicy<Ex>(0, D.n2*D.m*nL), KOKKOS_LAMBDA(const int t) { const int c = t/nL, L = t%nL; Real F = 0;
     for (unsigned e = bo(c); e < bo(c+1); ++e) { int a = L - bdl(e); if (a < 0) a += nL; F += b0((size_t)bent(e)*nL + a); } bin(t) = w*F; });
+  if constexpr ((BK & BUN) != 0) Bundle(D);
 }
-void Balance(const Dat &D, View<Real*> vt, const char *nm) {   // out - in = chi V 4 pi (S - J), against the light leaving
-    auto U = D.U; auto bin = D.bin; auto cs = D.cs; const int n1 = D.n1, n2 = D.n2, m = D.m, nL = D.nL; const size_t row = (size_t)m*nL, sh = n2*row; double mx = 0, mg = 0; long bad = 0;
+double Balance(const Dat &D, View<Real*> vt, const char *nm, View<Real*> Jo = View<Real*>(), double tq = 0) {   // out - in = chi V 4 pi (S - J), against the light leaving
+    const bool tm = tq > 0; auto U = D.U; auto bin = D.bin; auto cs = D.cs; const int n1 = D.n1, n2 = D.n2, m = D.m, nL = D.nL; const size_t row = (size_t)m*nL, sh = n2*row; double mx = 0, mg = 0; long bad = 0;
     Kokkos::parallel_reduce("bal", Kokkos::RangePolicy<Ex>(0, (int)(D.nc*nL)), KOKKOS_LAMBDA(const int t, double &x, double &y, long &z) { const int i = t/sh, j = (t/row)%n2, r = (t/nL)%m, L = t%nL; const size_t b = t - ((size_t)r*nL + L);
       const int k = L*m + r, kp = (k+1)%(nL*m), km = (k+nL*m-1)%(nL*m); auto at = [&](size_t bb, int kk) { return bb + (size_t)(kk%m)*nL + kk/m; };
       const size_t jm = (size_t)i*sh + (size_t)((j+n2-1)%n2)*row, jp = (size_t)i*sh + (size_t)((j+1)%n2)*row;
       double out = 0; for (int f = 0; f < 6; ++f) out += U(6+f,t);
       const double in = (i ? U(7,t-sh) : bin(t)) + (i < n1-1 ? U(6,t+sh) : 0.0) + U(9,at(jm,k)) + U(8,at(jp,k)) + U(11,at(b,km)) + U(10,at(b,kp));
-      const double em = (double)cs(t).a*vt(t/nL)*(cs(t).b - U(0,t)); const double e = fabs(out - in - em)/(out + in + 1e-300); if (e > x) x = e; const double g = fabs(out - in)/(out + in + 1e-300); if (g > y) y = g; if (!Kokkos::isfinite(e)) ++z; for (int v = 0; v < 12; ++v) if (!Kokkos::isfinite(U(v,t))) ++z;
+      const double em = vt(t/nL)*((double)cs(t).a*(cs(t).b - U(0,t)) + (tm ? tq*(Jo(t) - U(0,t)) : 0.0)); const double e = fabs(out - in - em)/(out + in + 1e-300); if (e > x) x = e; const double g = fabs(out - in)/(out + in + 1e-300); if (g > y) y = g; if (!Kokkos::isfinite(e)) ++z; for (int v = 0; v < 12; ++v) if (!Kokkos::isfinite(U(v,t))) ++z;
     }, Kokkos::Max<double>(mx), Kokkos::Max<double>(mg), bad);
-    printf("  %s: balance max |out - in - chi V 4pi (S - J)|/(out + in) %.2e (max |out - in|/(out + in) %.2e), not finite %ld\n", nm, mx, mg, bad); }
-template <int FL> void Pass(const Dat &D) { for (int b = 0; b < D.nb; ++b) { Walk<FL>(D, b); Book(D, b); } }
+    printf("  %s: balance max |out - in - chi V 4pi (S - J)|/(out + in) %.2e (max |out - in|/(out + in) %.2e), not finite %ld\n", nm, mx, mg, bad); return mx; }
+template <int FL, int BK = 0> void Pass(const Dat &D) { for (int b = 0; b < D.nb; ++b) { Walk<FL>(D, b); Book<BK>(D, b); } }
+void Moments(const Dat &D, View<RF*> mn, int ib) {   // J, H of a cell from the stored light (accuracy test of the moment form only)
+  auto en = D.en; auto ro = D.ro; auto row = D.row; auto q = D.q; auto sg = D.sg; const int nL = D.nL; const size_t ob = D.nc*ib; const unsigned sb = D.bs[ib]; const bool add = ib > 0;
+  Kokkos::parallel_for("trk_mom", Kokkos::RangePolicy<Ex, Kokkos::IndexType<int>>(0, (int)D.nc*nL), KOKKOS_LAMBDA(const int t) { const int c = t/nL, L = t%nL; Real m[4] = {0, 0, 0, 0};
+    for (unsigned e = row(ro(ob+c)).e0; e < row(ro(ob+c+1)).e0; ++e) { const Ent E = en(e); int a = L - E.dl; if (a < 0) a += nL; const Real x = E.wl*(Real)q((size_t)E.id*nL + a).a; const GSeg s = sg(sb + E.id/2); const Real d = (E.id & 1) ? -1 : 1; m[0] += x; for (int v = 0; v < 3; ++v) m[v+1] += d*x*s.n[v]; }
+    for (int v = 0; v < 4; ++v) { if (add) mn(4*(size_t)t+v) += m[v]; else mn(4*(size_t)t+v) = m[v]; } });
+}
 double Med(std::vector<double> v) { std::sort(v.begin(), v.end()); return v[v.size()/2]; }
 struct Chk { double bal, fin; };
 int main(int argc, char **argv) { Kokkos::ScopeGuard sg_(argc, argv); {
@@ -114,16 +145,30 @@ int main(int argc, char **argv) { Kokkos::ScopeGuard sg_(argc, argv); {
   { const double cap = argc > 12 ? atof(argv[12]) : 1e9; D.bl = {0}; D.bs = {0}; size_t mxs = 0; for (int l = 0; l < nl; ++l) { const size_t e = S.ln[l].s0 + S.ln[l].ns; if ((e - D.bs.back())*2.0*nL*sizeof(R2) > cap*1e9) { D.bl.push_back(l); D.bs.push_back(S.ln[l].s0); } } D.bl.push_back(nl); D.bs.push_back(ns); D.nb = D.bl.size() - 1; for (int b = 0; b < D.nb; ++b) mxs = std::max(mxs, D.bs[b+1] - D.bs[b]);
     printf("batches %d, light store %.2f GB\n", D.nb, mxs*2.0*nL*sizeof(R2)/1e9); D.q = View<R2*>(Kokkos::view_alloc("q", Kokkos::WithoutInitializing), 2*mxs*nL); }
   std::vector<unsigned char> sbt(ns); for (int b = 0; b < D.nb; ++b) for (size_t s = D.bs[b]; s < D.bs[b+1]; ++s) sbt[s] = b;
-  D.off = View<unsigned*>("off", 6*nc*D.nb + 1); auto ho = Kokkos::create_mirror_view(D.off);
-  { std::vector<unsigned> n6(6*nc*D.nb + 1, 0); for (size_t s = 0; s < ns; ++s) { const size_t c = cid(S.sg[s]) + nc*sbt[s]; ++n6[6*c + S.sg[s].xf + 1]; ++n6[6*c + S.sg[s].xb + 1]; } for (size_t c = 0; c < 6*nc*D.nb; ++c) n6[c+1] += n6[c]; for (size_t c = 0; c <= 6*nc*D.nb; ++c) ho(c) = n6[c];
-    unsigned amin = 1u<<30; for (size_t c = 0; c < 6*nc; ++c) { unsigned x = 0; for (int b = 0; b < D.nb; ++b) x += n6[c+6*nc*b+1] - n6[c+6*nc*b]; amin = std::min(amin, x); } printf("least crossings of a face one way %u\n", amin);
-    for (size_t s = 0; s < ns; ++s) for (int d = 0; d < 2; ++d) { const Seg &g = S.sg[s]; const size_t c = cid(g); Ent &E = he(n6[6*(c + nc*sbt[s]) + (d ? g.xb : g.xf)]++); E.id = 2*(s - D.bs[sbt[s]]) + d; E.dl = g.dk/m; const double z[5] = {(double)g.n[0]*g.n[0], (double)g.n[1]*g.n[1], (double)g.n[0]*g.n[1], (double)g.n[0]*g.n[2], (double)g.n[1]*g.n[2]};
-      const double wl = sw[s]*S.wl[s]*fl[s]/Vt[c]; E.wl = wl; for (int a = 0; a < 5; ++a) E.k[a] = wl*z[a]; } }
+  // direction bins: p strata joined to BC core and BT tangent groups x sense along r x BQ (1 or 4) quadrants of the local lateral direction
+  const int BC = getenv("BC") ? atoi(getenv("BC")) : 4, BT = getenv("BT") ? atoi(getenv("BT")) : 6, BQ = getenv("BQ") ? atoi(getenv("BQ")) : 1, nbt = (BC + BT)*2*BQ; if (m != 1 || lay != 4) { printf("strict sets only\n"); return 1; }
+  std::vector<unsigned char> grp(ns); for (int l = 0; l < nl; ++l) { const bool co = S.ln[l].core; const int q = co ? (l/(nps*M.n2))*BC/ncs : BC + ((l - S.nc)/(S.npt*M.n2))*BT/S.nfam; for (int s = S.ln[l].s0; s < S.ln[l].s0 + S.ln[l].ns; ++s) grp[s] = q; }
+  std::vector<unsigned> hbx(2*ns); D.bx = View<unsigned*>("bx", 2*ns); auto hx = Kokkos::create_mirror_view(D.bx);
+  { auto bof = [&](size_t s, int d) { const Seg &g = S.sg[s]; int Q = 0; if (BQ == 4) Q = ((g.n[1] > 0) != (d == 1)) + 2*((g.n[2] > 0) != (d == 1)); return (grp[s]*2 + d)*BQ + Q; };   // d = 0 goes outward on core lines; on tangent lines by the sign of n1
+    auto bin_of = [&](size_t s, int d) { const bool out = (S.sg[s].n[0] > 0) != (d == 1); const int b = bof(s, d); return b - d*BQ + (out ? 0 : BQ); };
+    std::vector<std::vector<unsigned>> cl(nc*D.nb); for (size_t s = 0; s < ns; ++s) { const size_t c = cid(S.sg[s]) + nc*sbt[s]; cl[c].push_back(2*s); cl[c].push_back(2*s+1); }
+    std::vector<int> tgt(nc*nbt, -1); std::vector<double> W; std::vector<Row> rows; std::vector<unsigned> hro(nc*D.nb + 1, 0); size_t ne = 0;
+    std::vector<unsigned> fc(6*nc, 0);
+    for (size_t cb = 0; cb < nc*D.nb; ++cb) { hro[cb] = rows.size(); const size_t c = cb%nc; auto &v = cl[cb]; std::vector<std::pair<int,unsigned>> o; for (unsigned e : v) o.push_back({bin_of(e/2, e&1), e}); std::sort(o.begin(), o.end()); int last = -1;
+      for (auto &pr : o) { const unsigned e = pr.second; const size_t s = e/2; const int d = e&1; const Seg &g = S.sg[s];
+        if (pr.first != last) { last = pr.first; int &t = tgt[c*nbt + last]; const bool first = t < 0; if (first) { t = W.size(); W.push_back(0); } rows.push_back({(unsigned)ne, 2u*t + first}); }
+        Ent &E = he(ne++); const int t = tgt[c*nbt + last]; hx(e) = t; E.id = 2*(s - D.bs[sbt[s]]) + d; E.dl = g.dk/m; E.f = d ? g.xb : g.xf; ++fc[6*c + E.f]; for (int a = 0; a < 2; ++a) E.o[a] = lround(254*(d ? g.ob[a] : g.of[a]));
+        const double z[5] = {(double)g.n[0]*g.n[0], (double)g.n[1]*g.n[1], (double)g.n[0]*g.n[1], (double)g.n[0]*g.n[2], (double)g.n[1]*g.n[2]}; const double wl = sw[s]*S.wl[s]*fl[s]/Vt[c]; E.wl = wl; W[t] += E.wl; for (int a = 0; a < 5; ++a) E.k[a] = wl*z[a]; } }
+    hro[nc*D.nb] = rows.size(); rows.push_back({(unsigned)ne, 0}); printf("least crossings of a face one way %u\n", *std::min_element(fc.begin(), fc.end()));
+    D.ro = View<unsigned*>("ro", hro.size()); auto h1 = Kokkos::create_mirror_view(D.ro); for (size_t a = 0; a < hro.size(); ++a) h1(a) = hro[a]; Kokkos::deep_copy(D.ro, h1);
+    D.row = View<Row*>("row", rows.size()); auto h2 = Kokkos::create_mirror_view(D.row); for (size_t a = 0; a < rows.size(); ++a) h2(a) = rows[a]; Kokkos::deep_copy(D.row, h2);
+    D.nrow = W.size(); D.wi = View<RF*>("wi", D.nrow); auto h3 = Kokkos::create_mirror_view(D.wi); for (size_t a = 0; a < D.nrow; ++a) h3(a) = 1/W[a]; Kokkos::deep_copy(D.wi, h3); Kokkos::deep_copy(D.bx, hx);
+    printf("direction bins: %d core + %d tangent groups x 2 x %d = %d; mean %.1f used per cell, %.3f GB for one copy; bin tables %.3f GB\n", BC, BT, BQ, nbt, (double)D.nrow/nc, D.nrow*(double)nL*sizeof(RF)/1e9, (hx.span()*4 + rows.size()*8 + D.nrow*sizeof(RF))/1e9); }
   std::vector<unsigned> nb(M.n2*m + 1, 0); for (int l = 0; l < nl; ++l) { h0(l) = S.ln[l].s0; hc(l) = S.ln[l].core; hw(l) = S.ln[l].wd/w; for (int a = 0; a < 3; ++a) hn(l,a) = S.ln[l].n0[a]; const int c = S.ln[l].j0*m + S.ln[l].k0%m; hc0(l) = c*nL + S.ln[l].k0/m; if (hc(l)) ++nb[c+1]; } h0(nl) = ns;
   for (int c = 0; c < M.n2*m; ++c) nb[c+1] += nb[c];
   D.boff = View<unsigned*>("boff", nb.size()); D.bent = View<unsigned*>("bent", nb.back()); D.bdl = View<short*>("bdl", nb.back()); auto hbo = Kokkos::create_mirror_view(D.boff); auto hbe = Kokkos::create_mirror_view(D.bent); auto hbd = Kokkos::create_mirror_view(D.bdl);
   for (size_t c = 0; c < nb.size(); ++c) hbo(c) = nb[c]; for (int l = 0; l < nl; ++l) if (hc(l)) { const unsigned e = nb[hc0(l)/nL]++; hbe(e) = l; hbd(e) = hc0(l)%nL; }
-  Kokkos::deep_copy(D.sg, hs); Kokkos::deep_copy(D.s0, h0); Kokkos::deep_copy(D.core, hc); Kokkos::deep_copy(D.n0, hn); Kokkos::deep_copy(D.wr, hw); Kokkos::deep_copy(D.c0, hc0); Kokkos::deep_copy(D.en, he); Kokkos::deep_copy(D.off, ho); Kokkos::deep_copy(D.boff, hbo); Kokkos::deep_copy(D.bent, hbe); Kokkos::deep_copy(D.bdl, hbd);
+  Kokkos::deep_copy(D.sg, hs); Kokkos::deep_copy(D.s0, h0); Kokkos::deep_copy(D.core, hc); Kokkos::deep_copy(D.n0, hn); Kokkos::deep_copy(D.wr, hw); Kokkos::deep_copy(D.c0, hc0); Kokkos::deep_copy(D.en, he); Kokkos::deep_copy(D.boff, hbo); Kokkos::deep_copy(D.bent, hbe); Kokkos::deep_copy(D.bdl, hbd);
   D.cs = View<R2*>("cs", ncl); D.be = View<R4*>("be", ncl); D.bc = View<R4*>("bc", (size_t)M.n2*m*nL); D.b0 = View<RF*>("b0", (size_t)nl*nL); D.U = View<Real**>("U", 12, ncl); D.bin = View<Real*>("bin", (size_t)M.n2*m*nL); D.tq = 0;
   // data (blocks of the dump -> [i][j][k%m][k/m])
   auto H = Kokkos::create_mirror_view(D.cs); auto Hb = Kokkos::create_mirror_view(D.be); auto Hc = Kokkos::create_mirror_view(D.bc); size_t nset = 0;
@@ -160,10 +205,42 @@ int main(int argc, char **argv) { Kokkos::ScopeGuard sg_(argc, argv); {
   if (outf && outf[0] != '-') { std::FILE *f = std::fopen(outf, "wb"); int hd[4] = {M.n1, M.n2, m, nL}; fwrite(hd, 4, 4, f); for (int v = 0; v < 12; ++v) { std::vector<float> x(ncl); for (size_t c = 0; c < ncl; ++c) x[c] = r0(v,c); fwrite(x.data(), 4, ncl, f); } fclose(f); }
   // (4) inputs matter: S x2 in one cell (deep in the thin part) -> only cells on its tracks change
   { auto h = Kokkos::create_mirror_view(D.cs); Kokkos::deep_copy(h, H); const size_t c0 = ((((size_t)(M.n1/2)*M.n2 + 100)*m) + 1)*nL + 7; h(c0).b *= 2; h(c0).a *= 2; Kokkos::deep_copy(D.cs, h); Pass<0>(D); auto r1 = host(); size_t ch = 0; for (size_t c = 0; c < ncl; ++c) ch += r1(0,c) != r0(0,c); printf("(4) one cell (shell %d) chi, S x2: its chi dr %.2e, S/J %.3f, J of it - 1 = %.2e, cells changed %zu of %zu\n", M.n1/2, H(c0).a*(M.rf[M.n1/2+1] - M.rf[M.n1/2]), H(c0).b/r0(0,c0), r1(0,c0)/r0(0,c0) - 1, ch, ncl); Kokkos::deep_copy(D.cs, H); }
+  if (getenv("BUNDLE") || np > 0) D.g = View<float*[8]>("g", ncl);
+  if (getenv("BUNDLE")) { unif(5/dr); Pass<0,BUN>(D); { auto h = host(); double e = 0; const size_t sh = (size_t)M.n2*nL; for (size_t c = 0; c + sh < ncl; ++c) { const int i = c/sh; if (i >= M.n1 - 21) break; const size_t cj = (c/nL)%M.n2 + 1 < (size_t)M.n2 ? c + nL : c - (M.n2-1)*(size_t)nL, ck = c%nL + 1 < (size_t)nL ? c + 1 : c - (nL-1); e = std::max(e, std::max(fabs(h(7,c) - h(6,c+sh)), std::max(fabs(h(9,c) - h(8,cj)), fabs(h(11,c) - h(10,ck))))/h(6,c)); } printf("BUNDLE uniform light: max |net face flux|/one-way %.2e\n", e); }
+    unif(1e-12/dr); Pass<0,BUN>(D); { auto h = host(); splits("vacuum+bundle", h); } Kokkos::deep_copy(D.cs, H); Kokkos::deep_copy(D.bc, Hc); Pass<0,BUN>(D); balance("state + bundle");
+    if (outf && outf[0] != '-') { auto h = host(); std::FILE *f = std::fopen((std::string(outf) + "b").c_str(), "wb"); int hd[4] = {M.n1, M.n2, m, nL}; fwrite(hd, 4, 4, f); for (int v = 0; v < 12; ++v) { std::vector<float> x(ncl); for (size_t c = 0; c < ncl; ++c) x[c] = h(v,c); fwrite(x.data(), 4, ncl, f); } fclose(f); } }
   if (np == 0) return 0;
-  auto timeit = [&](const char *nm, auto walk) { for (int k = 0; k < D.nb; ++k) { walk(k); Book(D, k); } Ex().fence(); std::vector<double> a; for (int p = 0; p < np; ++p) { Kokkos::Timer t; for (int k = 0; k < D.nb; ++k) { walk(k); Book(D, k); } Ex().fence(); a.push_back(t.seconds()); }
-    double tw = 0; for (int k = 0; k < D.nb; ++k) { Kokkos::Timer t; walk(k); Ex().fence(); tw += t.seconds(); Book(D, k); Ex().fence(); }
-    const double A = Med(a); printf("TIME L%d nd %.0f %-14s total %.5f s/pass (min %.5f max %.5f; walk %.5f) %d batches, %.3e crossings/s\n", lay, nd, nm, A, *std::min_element(a.begin(), a.end()), *std::max_element(a.begin(), a.end()), tw, D.nb, X/A); };
-  timeit("const S", [&](int k) { Walk<0>(D, k); }); timeit("+Doppler", [&](int k) { Walk<DOP>(D, k); }); timeit("+linear S", [&](int k) { Walk<LIN>(D, k); }); balance("linear S"); timeit("+lin+Dop", [&](int k) { Walk<LIN|DOP>(D, k); });
-  if (X*sizeof(RF) < 80e9) { D.qm = View<RF*>("qm", 2*ns*nL); D.tq = 0; Pass<LIN|DOP|TD>(D); D.tq = 1/(2.99792458e10*12.0*0.29); printf("  old light %.2f GB\n", X*sizeof(RF)/1e9); timeit("+lin+Dop+time", [&](int k) { Walk<LIN|DOP|TD>(D, k); }); auto h = host(); size_t bad = 0; for (size_t c = 0; c < ncl; ++c) bad += !std::isfinite(h(0,c)); printf("  time term: not finite %zu\n", bad); }
+  D.bn = View<RF*>("bn", D.nrow*nL); D.bo_ = View<RF*>("bo", D.nrow*nL); const double cl_ = 2.99792458e10;
+  auto time1 = [&](const char *nm, auto walk, auto book) { for (int k = 0; k < D.nb; ++k) { walk(k); book(k); } Ex().fence(); std::vector<double> a; for (int p = 0; p < np; ++p) { Kokkos::Timer t; for (int k = 0; k < D.nb; ++k) { walk(k); book(k); } Ex().fence(); a.push_back(t.seconds()); }
+    double tw = 0; for (int k = 0; k < D.nb; ++k) { Kokkos::Timer t; walk(k); Ex().fence(); tw += t.seconds(); book(k); Ex().fence(); }
+    const double A = Med(a); printf("TIME %-28s total %.5f s/pass (min %.5f max %.5f; walk %.5f) %d batches, %.3e crossings/s\n", nm, A, *std::min_element(a.begin(), a.end()), *std::max_element(a.begin(), a.end()), tw, D.nb, X/A); };
+  time1("const S", [&](int k) { Walk<0>(D, k); }, [&](int k) { Book<0>(D, k); });
+  time1("const S +bundle", [&](int k) { Walk<0>(D, k); }, [&](int k) { Book<BUN>(D, k); });
+  time1("+lin+Dop", [&](int k) { Walk<LIN|DOP>(D, k); }, [&](int k) { Book<0>(D, k); });
+  Pass<0,BIN>(D); Kokkos::deep_copy(D.bo_, D.bn); D.tq = 1/(cl_*12.0);
+  time1("+lin+Dop+time bins", [&](int k) { Walk<LIN|DOP|TB>(D, k); }, [&](int k) { Book<BIN>(D, k); });
+  time1("+lin+Dop+time bins+bundle", [&](int k) { Walk<LIN|DOP|TB>(D, k); }, [&](int k) { Book<BIN|BUN>(D, k); });
+  if (getenv("TERR")) {   // several steps: old light per crossing (reference), per bin, J + 3 n.H, isotropic; linear S, no Doppler (the balance is then exact)
+    const bool blob = getenv("BLOB") != nullptr; const size_t sh = (size_t)M.n2*nL; const int nst = 6;
+    auto H0 = Kokkos::create_mirror_view(D.cs); auto Hc0 = Kokkos::create_mirror_view(D.bc); Kokkos::deep_copy(H0, H); Kokkos::deep_copy(Hc0, Hc);   // start: steady light of the smooth shell means (blob) or of half the source
+    if (blob) { for (int i = 0; i < M.n1; ++i) { std::vector<std::pair<float,float>> z(sh); for (size_t c = 0; c < sh; ++c) z[c] = {H(i*sh+c).a, H(i*sh+c).b}; std::nth_element(z.begin(), z.begin() + sh/2, z.end()); for (size_t c = 0; c < sh; ++c) { H0(i*sh+c).a = z[sh/2].first; H0(i*sh+c).b = z[sh/2].second; } } }
+    else { for (size_t c = 0; c < ncl; ++c) H0(c).b *= 0.5; for (size_t c = 0; c < sh; ++c) { Hc0(c).a *= 0.5; Hc0(c).b *= 0.5; Hc0(c).c *= 0.5; Hc0(c).d *= 0.5; } }
+    D.qm = View<RF*>("qm", 2*ns*nL); D.mo = View<RF*>("mo", 4*ncl); View<RF*> mn("mn", 4*ncl); View<Real*> Jo("Jo", ncl); using HU = decltype(host());
+    const int nf = 4; const char *nm[5] = {"per crossing", "bins", "J+3nH", "isotropic", "no time term"}; const char *dts = getenv("TERR"); std::vector<double> dt; for (const char *p = dts; *p;) { char *e; dt.push_back(strtod(p, &e)); p = *e ? e + 1 : e; }
+    for (double DT : dt) { std::vector<std::vector<HU>> R(nf + 1); std::vector<double> wb(nf + 1, 0.0); const double tq = 1/(cl_*DT); printf("STEPS dt %.3g s: c dt/dr %.1f (shell 0) %.1f (top), blob %d\n", DT, cl_*DT/dr, cl_*DT/(M.rf[M.n1] - M.rf[M.n1-1]), blob);
+      for (int fo = 0; fo <= nf; ++fo) { Kokkos::deep_copy(D.cs, H0); Kokkos::deep_copy(D.bc, Hc0); D.tq = 0; Kokkos::deep_copy(D.qm, RF(0));
+        if (fo == 0) Pass<LIN|TD>(D); else for (int b = 0; b < D.nb; ++b) { Walk<LIN>(D, b); Book<BIN>(D, b); Moments(D, mn, b); }
+        for (int st = 1; st <= nst; ++st) { { auto U = D.U; auto J = Jo; Kokkos::parallel_for("jo", Kokkos::RangePolicy<Ex>(0, ncl), KOKKOS_LAMBDA(const int c) { J(c) = U(0,c); }); }
+          std::swap(D.bo_, D.bn); std::swap(D.mo, mn); if (fo == 3) { auto mo = D.mo; Kokkos::parallel_for("iso", Kokkos::RangePolicy<Ex>(0, ncl), KOKKOS_LAMBDA(const int c) { for (int v = 1; v < 4; ++v) mo(4*(size_t)c+v) = 0; }); }
+          { auto a = Kokkos::create_mirror_view(D.cs); for (size_t c = 0; c < ncl; ++c) { const size_t k = c%nL, k1 = blob ? (k + nL - st)%nL : k; a(c) = H(c - k + k1); } Kokkos::deep_copy(D.cs, a); Kokkos::deep_copy(D.bc, Hc); }   // blobs drift one cell per step in phi
+          D.tq = tq; for (int b = 0; b < D.nb; ++b) { if (fo == 0) Walk<LIN|TD>(D, b); else if (fo == 1) Walk<LIN|TB>(D, b); else if (fo == 4) Walk<LIN>(D, b); else Walk<LIN|TM>(D, b); Book<BIN>(D, b); if (fo == 2 || fo == 3) Moments(D, mn, b); }
+          if (fo < 4) { std::string z = std::string("dt ") + nm[fo]; wb[fo] = std::max(wb[fo], Balance(D, vt, z.c_str(), Jo, tq)); }
+          if (st == 1 || st == 2 || st == nst) R[fo].push_back(host()); } }
+      for (int fo = 1; fo <= nf; ++fo) for (int q = 0; q < 3; ++q) { auto &x = R[fo][q]; auto &y = R[0][q]; printf("TERR dt %.3g %-13s step %d: rms J / F1 / F2 / F3 error over shell mean (F1) [%%], worst |J|:", DT, nm[fo], q == 0 ? 1 : q == 1 ? 2 : nst);
+        for (auto ab : {std::pair<int,int>{0,20}, {20,40}, {40,70}, {70,97}}) { double e[4] = {0, 0, 0, 0}, wj = 0; for (int i = ab.first; i < ab.second; ++i) { double Jm = 0, Fm = 0, z[4] = {0, 0, 0, 0};
+            for (size_t c = i*sh; c < (i+1)*sh; ++c) { const size_t j = (c/nL)%M.n2, k = c%nL, cj = j + 1 < (size_t)M.n2 ? c + nL : c - j*nL, ck = k + 1 < (size_t)nL ? c + 1 : c - k; auto F = [&](const HU &h, int a) { return a == 0 ? h(0,c) : a == 1 ? h(7,c) - h(6,c+sh) : a == 2 ? h(9,c) - h(8,cj) : h(11,c) - h(10,ck); };
+              Jm += y(0,c); Fm += F(y,1); for (int a = 0; a < 4; ++a) { const double d = F(x,a) - F(y,a); z[a] += d*d; if (a == 0) wj = std::max(wj, fabs(d)/y(0,c)); } }
+            Jm /= sh; Fm /= sh; const double ra = 1.0*M.rf[i+1]*M.rf[i+1]*M.dt/(0.5*(M.rf[i+1]*M.rf[i+1] - M.rf[i]*M.rf[i])); for (int a = 0; a < 4; ++a) e[a] += z[a]/sh/pow(a ? Fm/(a > 1 ? ra : 1) : Jm, 2)/(ab.second - ab.first); }
+          printf(" [%d,%d) %.3f / %.3f / %.3f / %.3f, %.2f |", ab.first, ab.second, 100*sqrt(e[0]), 100*sqrt(e[1]), 100*sqrt(e[2]), 100*sqrt(e[3]), 100*wj); } printf("\n"); }
+      for (int fo = 0; fo < nf; ++fo) printf("TBAL dt %.3g %-13s worst cell balance over %d steps %.2e\n", DT, nm[fo], nst, wb[fo]); } }
 } return 0; }
