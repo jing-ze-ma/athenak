@@ -259,7 +259,7 @@ void RadiationVet::FluxConeState() {
     for (int c = 0; c < 3; ++c) fx(m,c,k-ks,j-js,i-is) = a*d[c];
   });
   const Real n = cln_fcn[0];
-  FluxConeBook(fx);
+  FluxConeBook(fx, false);
   if (cln_fcn[0] == n || !cln_feedback || !cln_lzbook) return;
   LzBook(GlobalSums(pmy_pack, "cln_lzsx", 1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &s, Real &) {
