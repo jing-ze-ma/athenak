@@ -726,7 +726,7 @@ void RadiationVet::TrkSetup(int i0) {
                 nsg, n3, D.ng, D.nr, ns, D.nb,
                 2.0*mxs*n3*sizeof(TrkLight)/1.0e9, D.us.size(),
                 D.nu*sizeof(Real)/1.0e9, r0, r1,
-                trk_shell ? "told" : (trk_old ? "not told (stored light)" : "not told"));
+                trk_shell ? "told" : "not told");
   }
   if (trk_shell) {
     std::vector<double> x(nc);

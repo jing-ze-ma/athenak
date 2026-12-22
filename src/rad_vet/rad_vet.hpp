@@ -1297,7 +1297,7 @@ class RadiationVet {
   bool trk_s2 = false;
   Real trk_b[2] = {1.0, 0.0};
   std::shared_ptr<TrkData> trk;
-  bool trk_shell = false;  // ray_trk_shell: the shell-mean light told exactly
+  bool trk_shell = true;   // ray_trk_shell: the shell-mean light told exactly
   RayArr5D trk_cur;
   int trk_leaves = 8;     // runs of lines tallied alone: the most ranks (rays/sc_trk.hpp)
   void TrkSetup(int i0 = -1);

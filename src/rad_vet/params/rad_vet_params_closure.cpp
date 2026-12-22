@@ -299,8 +299,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       }
       // (into the restart file's deck: the same bits on another number of ranks)
       trk_leaves = pin->GetOrAddInteger("rad_vet","ray_trk_leaves",trk_leaves);
-      // (with stored light: off, not enough tested there, 12-22)
-      trk_shell = (trk_old == 0);
       if (pin->DoesParameterExist("rad_vet","ray_trk_shell")) {
         trk_shell = pin->GetBoolean("rad_vet","ray_trk_shell");
       }
