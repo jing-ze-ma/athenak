@@ -37,6 +37,7 @@ bool IOWrapper::collective = false;
 //! This function must not be called by multiple threads in shared memory parallel regions
 
 int IOWrapper::Open(const char* fname, FileMode rw, bool single_file_per_rank) {
+  name_ = fname;
   const char* mode;
   switch (rw) {
     case FileMode::read:
