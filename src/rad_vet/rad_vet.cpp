@@ -110,9 +110,7 @@ RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
   // (every geometry with an x1 shell order: spherical polar, the cubed sphere and the
   // Cartesian slab's x1 planes (its sweep starts at vgd_scut too; ThickFrame: the global
   // frame there))
-  // (ray_trk: the lines carry I - S, as good in the thick interior: no cut)
-  const bool ok = vgd_on && pm->three_d && !cln_scmem && !vgd_trk &&
-                  ibc_x1max != VET_IBC_REFLECT;
+  const bool ok = vgd_on && pm->three_d && !cln_scmem && ibc_x1max != VET_IBC_REFLECT;
   cln_rcut_on = ok;
   if (!ok && global_variable::my_rank == 0) {
     std::cout << "<rad_vet> clean_ray_cut: off (not sc rays on a 3-D mesh without a "

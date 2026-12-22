@@ -22,10 +22,12 @@
 
 namespace radvet {
 
-#ifdef VET_TRK_DOUBLE
-using TrkReal = double;
-#else
+// the lines' own arithmetic and storage: double (float, with -D VET_TRK_FLOAT, leaves
+// 6e-8 in uniform light)
+#ifdef VET_TRK_FLOAT
 using TrkReal = float;
+#else
+using TrkReal = double;
 #endif
 
 struct TrkSeg {int c, dk; TrkReal len, n[3], xi[6];};
@@ -44,6 +46,8 @@ struct TrkData {
   int n1 = 0, n2 = 0, n3 = 0, nl = 0, nc = 0, nb = 0;
   size_t ns = 0;
   Real w = 0.0;
+  int ic = 0;                 // the ray cut: first shell walked (TrkCut)
+  DvceArray1D<int> lo, hi;    // a line's segments [lo, hi) below it
   bool iso_done = false;
   std::vector<int> bl;        // batches of lines
   std::vector<size_t> bs;
@@ -70,6 +74,8 @@ struct TrkData {
   DvceArray2D<Real> bu, biso;        // (5, j*n3 + k): the light entering through the cut
   Real nneg[2] = {0.0, 0.0};         // crossings with mean light < 0, with Sx < 0
 };
+
+void TrkCut(TrkData &D, const int ic);   // (the lines' parts below shell ic)
 
 }  // namespace radvet
 #endif  // RAD_VET_CLOSURE_RAYS_SC_TRK_HPP_
