@@ -1594,6 +1594,11 @@ void StarInitialState(ParameterInput *pin, Mesh *pm, const bool hlin,
   // dominated layer is removed by the stiff exchange in the first step).
   const int snk = pin->GetOrAddInteger("problem","star_seed_nk",0);
   const bool srad = pin->GetOrAddBoolean("problem","star_seed_rad",false);
+  // star_seed_rho (TEST, read only when named, false; band old): a DENSITY structure at
+  // fixed gas T and E: rho and eint times exp(star_seed x envelope x modes), so the
+  // opacity varies sideways by order unity (dense / thin edges at the photosphere)
+  const bool srho = pin->DoesParameterExist("problem","star_seed_rho") &&
+                    pin->GetBoolean("problem","star_seed_rho");
   const int skmin = pin->GetOrAddInteger("problem","star_seed_kmin",1);
   const int skmax = pin->GetOrAddInteger("problem","star_seed_kmax",2);
   const int srng = pin->GetOrAddInteger("problem","star_seed_rng",1234);
@@ -1729,6 +1734,10 @@ void StarInitialState(ParameterInput *pin, Mesh *pm, const bool hlin,
   // (star_ic_equil, star_ic_profile): the seed factor is stored and applied after the
   // equilibrium, or to the profile's gas
   const bool sdef = (star_eq_ || hlin) && (seed != 0.0);
+  if (srho && (sn2 || srad || sdef || snk <= 0)) {
+    StarFatal("star_seed_rho needs star_seed_band = old, star_seed_nk > 0, no "
+              "star_seed_rad, star_ic_equil or star_ic_profile", __FILE__, __LINE__);
+  }
   star_eq_seed_ = sdef;
   star_eq_srad_ = srad;
   if (sdef) {
@@ -1740,7 +1749,7 @@ void StarInitialState(ParameterInput *pin, Mesh *pm, const bool hlin,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const Real r = x1v(m,i);
     const int g = i + nx1b*x1r(m);
-    const Real d = bal ? cbd(g) : StarLogInterp(crho, rlo, dr, nf, r);
+    Real d = bal ? cbd(g) : StarLogInterp(crho, rlo, dr, nf, r);
     Real e = bal ? cbe(g) : StarLogInterp(ceint, rlo, dr, nf, r);
     Real er = StarLogInterp(cE, rlo, dr, nf, r);
     if (seed != 0.0 && r >= srlo && r <= srhi) {
@@ -1796,6 +1805,9 @@ void StarInitialState(ParameterInput *pin, Mesh *pm, const bool hlin,
       }
       if (sdef) {
         sfc(m,k,j,i) = fac;
+      } else if (srho) {   // (gamma-law gas: eint ~ rho at fixed T)
+        d *= exp(fac - 1.0);
+        e *= exp(fac - 1.0);
       } else {
         e *= fac;
         if (srad) er *= SQR(SQR(fac));
