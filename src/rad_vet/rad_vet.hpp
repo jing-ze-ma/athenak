@@ -1288,7 +1288,7 @@ class RadiationVet {
   // lines a cell sees near its horizon (TrkSetup)
   bool trk_angn = false;  // ray_trk_ang named in the deck
   Real trk_ang = 2.0*M_PI/192.0;
-  Real trk_store = 8.0;
+  Real trk_store = 8.0;   // (static lines 6)
   // ray_trk_old: a crossing's time term, 3 TrkCrossFill, 1 TrkCrossOld, 0 none: static
   // lines, no old light held, the time derivative in the E row alone
   int trk_old = 3;
