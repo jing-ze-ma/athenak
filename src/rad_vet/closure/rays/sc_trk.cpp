@@ -76,6 +76,74 @@ TrkCol TrkAcross(int j, int k, const int n2, const int n3, const int w0, const i
   }
   return {j, (k + n3) % n3};
 }
+
+// x1 mirrors: a line enters with the light that left the same surface cell towards the
+// mirrored direction ((mu, -t) beside its own (mu, t) outwards), here the mean of the
+// three nearest exits.  Inner face: the line of the same p, psi + pi, exactly
+void TrkMirrors(TrkData &D, const trk::Set &S) {
+  if (!D.mir[0] && !D.mir[1]) {return;}
+  const int nl = D.nl, n3 = D.n3;
+  D.eo = DvceArray2D<TrkReal>("trk_eo", 2*nl, n3);
+  D.ei = DvceArray2D<TrkReal>("trk_ei", 2*nl, n3);
+  D.mw = DvceArray2D<TrkReal>("trk_mw", 2*nl, 3);
+  D.ms = DvceArray2D<int>("trk_ms", 2*nl, 3);
+  D.md = DvceArray2D<int>("trk_md", 2*nl, 3);
+  auto mw = Kokkos::create_mirror_view(D.mw);
+  auto ms = Kokkos::create_mirror_view(D.ms), md = Kokkos::create_mirror_view(D.md);
+  std::vector<std::vector<int>> at(2*D.n2);   // the ends in a surface cell's row
+  auto seg = [&](const int e) {
+    const trk::Line &l = S.ln[e/2];
+    return S.sg[(e % 2) ? l.s0 + l.ns - 1 : l.s0];
+  };
+  for (int e = 0; e < 2*nl; ++e) {
+    const bool in = (e % 2 == 0 && S.ln[e/2].core);
+    at[(in ? 0 : D.n2) + seg(e).j].push_back(e);
+  }
+  for (auto &v : at) {
+    for (int e : v) {
+      const double *u = S.ln[e/2].ue[e % 2];
+      int b[3] = {e, e, e};
+      double d[3] = {1.0e300, 1.0e300, 1.0e300};
+      for (int o : v) {
+        const double *w = S.ln[o/2].ue[o % 2];
+        double q = SQR(w[0] - u[0]) + SQR(w[1] + u[1]) + SQR(w[2] + u[2]);
+        int c = o;
+        for (int a = 0; a < 3; ++a) {
+          if (q < d[a]) {std::swap(q, d[a]); std::swap(c, b[a]);}
+        }
+      }
+      double sw = 0.0, g[3];
+      for (int a = 0; a < 3; ++a) {
+        g[a] = (d[a] < 1.0e299) ? S.ln[b[a]/2].wd/(d[a] + 1.0e-14) : 0.0;
+        sw += g[a];
+      }
+      for (int a = 0; a < 3; ++a) {
+        mw(e,a) = g[a]/sw;
+        ms(e,a) = b[a];
+        md(e,a) = ((seg(e).dk - seg(b[a]).dk) % n3 + n3) % n3;
+      }
+    }
+  }
+  Kokkos::deep_copy(D.mw, mw); Kokkos::deep_copy(D.ms, ms); Kokkos::deep_copy(D.md, md);
+}
+
+// the mirrors' entering light from the last pass's exits; its largest change
+Real TrkTurn(TrkData &D, const bool first) {
+  auto eo = D.eo, ei = D.ei, mw = D.mw;
+  auto ms = D.ms, md = D.md;
+  const int n3 = D.n3;
+  Real dm = 0.0, vm = 0.0;
+  Kokkos::parallel_reduce("trk_turn", Kokkos::RangePolicy<DevExeSpace>(0, 2*D.nl*n3),
+  KOKKOS_LAMBDA(const int t, Real &d, Real &v) {
+    const int e = t/n3, a = t % n3;
+    TrkReal x = 0.0;
+    for (int b = 0; b < 3; ++b) {x += mw(e,b)*eo(ms(e,b),(a + md(e,b)) % n3);}
+    d = fmax(d, first ? fabs(x) : fabs(x - ei(e,a)));
+    v = fmax(v, fabs(x));
+    ei(e,a) = x;
+  }, Kokkos::Max<Real>(dm), Kokkos::Max<Real>(vm));
+  return (vm > 0.0) ? dm/vm : 0.0;
+}
 }  // namespace
 
 //----------------------------------------------------------------------------------------
@@ -106,9 +174,7 @@ void RadiationVet::TrkSetup() {
       TrkFatal("a pole: an even number of cells over 2 pi in x3 only");
     }
   }
-  if (ibc_x1max == VET_IBC_REFLECT || ibc_x1min == VET_IBC_REFLECT || ibm_n > 0) {
-    TrkFatal("no mirror and no beam at the x1 faces");
-  }
+  if (ibm_n > 0) {TrkFatal("no beam at the x1 faces");}
   trk = std::make_shared<TrkData>();
   TrkData &D = *trk;
   auto &mi = pm->mesh_indcs;
@@ -193,6 +259,9 @@ void RadiationVet::TrkSetup() {
   D.bl.push_back(nl);
   D.bs.push_back(ns);
   D.nb = D.bl.size() - 1;
+  D.mir[0] = (ibc_x1min == VET_IBC_REFLECT);
+  D.mir[1] = (ibc_x1max == VET_IBC_REFLECT);
+  TrkMirrors(D, S);
   for (int b = 0; b < D.nb; ++b) {mxs = std::max(mxs, D.bs[b+1] - D.bs[b]);}
   std::vector<int> sb(ns);
   for (int b = 0; b < D.nb; ++b) {
@@ -470,7 +539,7 @@ void TrkCrossRho(const TrkReal d, const TrkReal ql, const TrkReal Sa, const TrkR
 //! + bt W, Ia the light of depth d + ql without old light, W the answer to a unit Io
 
 template <bool DOP, bool TD>
-void RadiationVet::TrkWalk(const int ib) {
+void RadiationVet::TrkWalk(const int ib, const bool first) {
   TrkData &D = *trk;
   const int n3 = D.n3;
   const size_t sb = D.bs[ib];
@@ -487,6 +556,8 @@ void RadiationVet::TrkWalk(const int ib) {
   const bool keep = trk_old != 0;
   auto in0 = trk_s2 ? vgd_tdp : vgd_tds;   // (I^n beside a stage or BDF2 vector)
   const bool mix = trk_s2;
+  const bool m0 = D.mir[0], m1 = D.mir[1], mf = first;
+  auto eo = D.eo, ei = D.ei;
   const TrkReal rb = trk_s2 ? 1.0/(c_light*pmy_pack->pmesh->dt*vgd_tdq) : 1.0;
   auto vr = D.vr;
   auto old = vgd_tds;
@@ -501,7 +572,7 @@ void RadiationVet::TrkWalk(const int ib) {
   Kokkos::parallel_reduce("trk_walk", Kokkos::RangePolicy<DevExeSpace>(D.bl[ib]*n3,
                           D.bl[ib+1]*n3),
   KOKKOS_LAMBDA(const int t, Real &ng, Real &ns, Real &nt) {
-    (void) in0; (void) rb; (void) mix; (void) form; (void) keep; (void) cur;
+    (void) in0; (void) rb; (void) mix; (void) form; (void) keep; (void) cur; (void) ei;
     (void) be; (void) old; (void) tq; (void) vr;   // (captured outside the constexpr branches)
     const int l = t/n3, a = t % n3;
     const int64_t sa = s0(l), se = s0(l+1);
@@ -559,7 +630,7 @@ void RadiationVet::TrkWalk(const int ib) {
       const bool cut = (dir == 0) && core(l);   // (it starts at the mesh's inner face)
       // fresh: the line comes up through the cut; dif: it starts with the diffusion
       // intensity S - n.grad S/chi of its first cell (its S and old light)
-      bool fresh = (e0 >= blo && e0 < bhi), dif = fresh || (cut && !emi);
+      bool fresh = (e0 >= blo && e0 < bhi), dif = fresh || (cut && !emi && !m0);
       int64_t s = fresh ? up : e0;
       if (s == e1) {continue;}
       Cr c = get(s, dir);
@@ -570,7 +641,9 @@ void RadiationVet::TrkWalk(const int ib) {
       if (fresh) {
         Sa = cross(get(s - st, dir), c);
       } else {
-        Dp = (cut ? bot : top) - Sa;
+        // (at a mirror: the light that came out; before the first pass the source)
+        Dp = (cut ? m0 : m1) ? (mf ? TrkReal(0.0) : ei(2*l + dir,a) - Sa) :
+                               (cut ? bot : top) - Sa;
       }
       while (true) {
         const int64_t s1 = s + st;
@@ -620,7 +693,10 @@ void RadiationVet::TrkWalk(const int ib) {
           cur(0,0,0,2*s + dir,a) = static_cast<Real>(o.i);
         }
         q((2*(s - sb) + dir)*n3 + a) = o;
-        if (!nxt) {break;}
+        if (!nxt) {
+          if (m0 || m1) {eo(2*l + 1 - dir,a) = Sb + Dp;}
+          break;
+        }
         if (s1 >= blo && s1 < bhi) {   // (it leaves the rays; past the cut it is new)
           if (up == e1) {break;}
           s = up;
@@ -773,12 +849,35 @@ void RadiationVet::TrkPass() {
   D.nneg[0] = D.nneg[1] = D.nneg[2] = 0.0;
   const Real top = ((ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0);
   const bool dop = ScDop(), td = (vgd_tdq != 0.0 && trk_old != 0);
-  for (int b = 0; b < D.nb; ++b) {
+  auto walk = [&](const int b, const bool first) {
     if (dop) {
-      if (td) {TrkWalk<true, true>(b);} else {TrkWalk<true, false>(b);}
+      if (td) {TrkWalk<true, true>(b, first);} else {TrkWalk<true, false>(b, first);}
     } else {
-      if (td) {TrkWalk<false, true>(b);} else {TrkWalk<false, false>(b);}
+      if (td) {TrkWalk<false, true>(b, first);} else {TrkWalk<false, false>(b, first);}
     }
+  };
+  if (D.mir[0] || D.mir[1]) {   // passes until the mirrors' light stays, from S each time
+    const int npm = 64;         // (so that a restart repeats them)
+    const Real tol = 1.0e-10;
+    Real d0 = 0.0;
+    int np = 0;
+    bool ok = false;
+    while (!ok && np < npm) {
+      for (int b = 0; b < D.nb; ++b) {walk(b, np == 0);}
+      const Real d = TrkTurn(D, np == 0);
+      const Real g = (np > 1 && d0 > 0.0) ? std::min(d/d0, 0.999) : 0.5;
+      ok = (np > 0 && d/(1.0 - g) < tol);
+      d0 = d;
+      ++np;
+    }
+    if (!ok && cln_verbose > 0) {
+      std::printf("RAYTRK cycle %d: mirrors, last change %.1e after %d passes\n",
+                  pmy_pack->pmesh->ncycle, d0, np);
+    }
+    D.nneg[0] = D.nneg[1] = D.nneg[2] = 0.0;
+  }
+  for (int b = 0; b < D.nb; ++b) {
+    walk(b, false);
     TrkBook(b, top);
   }
   if (cln_verbose > 0 && D.nneg[0] + D.nneg[1] + D.nneg[2] > 0.0) {
@@ -808,6 +907,7 @@ void RadiationVet::TrkPass() {
     hin(m,ks+k,js+j,4) = w4*iso(TRK_F+6,(n1 - 1)*n2 + gj)/a1(n1*n2 + gj);
   });
   const int w0 = D.wt[0], w1 = D.wt[1];
+  const bool x0 = D.mir[0], x1 = D.mir[1];
   par_for("trk_faces", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0, nx3, 0, nx2, 0,
           nx1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -832,6 +932,7 @@ void RadiationVet::TrkPass() {
       // a theta mirror: the light that comes back is the cell's own, u_theta turned
       const bool ml = (dir == 1 && gj == 0 && w0 == 1);
       const bool mh = (dir == 1 && gj == n2 && w1 == 1);
+      const bool xl = (dir == 0 && gi == 0 && x0), xh = (dir == 0 && gi == n1 && x1);
       const int cl_ = il*n2 + jl, cr_ = gi*n2 + jr;
       const size_t tl = static_cast<size_t>(cl_)*n3 + kl;
       const size_t tr = static_cast<size_t>(cr_)*n3 + kr;
@@ -865,6 +966,8 @@ void RadiationVet::TrkPass() {
         }
         if (ml) {l = (r == 3) ? -h : h; lo = (r == 3) ? -ho : ho;}
         if (mh) {h = (r == 3) ? -l : l; ho = (r == 3) ? -lo : lo;}
+        if (xl) {l = (r == 2) ? -h : h; lo = (r == 2) ? -ho : ho;}   // (x1: u_r turned)
+        if (xh) {h = (r == 2) ? -l : l; ho = (r == 2) ? -lo : lo;}
         f[r] = l + s*h;
         o[r] = lo + s*ho;
       }
