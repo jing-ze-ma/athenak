@@ -144,6 +144,7 @@ void RadiationVet::WriteBack() {
       for (int d = 0; d < 3; ++d) phq(m,d,k,j,i) = fv[d];
     }
     x.w(m,CLW_Q,k,j,i) = x.h*dv;
+    if (wf) wfp(m,3,k,j,i) = x.h*dv;   // (the probe: the cell's own, below)
   });
   MlatMean(CLW_Q);   // (one cell: a group's fluxes summed)
   if (pfo) {
@@ -535,7 +536,10 @@ void RadiationVet::WriteBack() {
           pfd(m,k,j,i) += (rdl - rd)*CellVolume(x, m, k, j, i);
         }
         if (prb) {   // less E's round-off and e_floor: a limited cell stays above it
-          const Real q = x.w(m,CLW_Q,k,j,i);
+          // (in a merged group the member's own h div Phi: WbFct sums the member's own
+          // faces, whose light differs from the group's mean by many E at large c h/dx;
+          // with the mean, a group's E > 0 looked as if it could not pay them)
+          const Real q = wfp(m,3,k,j,i);
           wfp(m,3,k,j,i) = e + q - efl -
               1.0e-12*(fabs(e) + fabs(q) + fabs(eg) + fabs(wk) +
               fabs(wp) + fabs(x.w(m,CLW_X,k,j,i)) + fabs(x.w(m,CLW_EO,k,j,i)));
