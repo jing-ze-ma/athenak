@@ -166,7 +166,7 @@ void RadiationVet::TrkSetup() {
       a3[c] = h*M.dt;
       vt[c] = 4.0*M_PI*(M.cf[j] - M.cf[j+1])*M.dp*(rb - ra)*(rb*rb + rb*ra + ra*ra)/3.0;
       if (!(vs[c] > 0.0)) {TrkFatal("a cell without a line: a finer set (ray_trk_n)");}
-      vr[c] = vs[c]/vt[c];
+      vr[c] = 1.0;   // (the crossings' lengths are scaled to the true volume, below)
       r0 = std::min(r0, vs[c]/vt[c]);
       r1 = std::max(r1, vs[c]/vt[c]);
     }
@@ -201,7 +201,8 @@ void RadiationVet::TrkSetup() {
     ++off[6*c + g.xf + 1];
     ++off[6*c + g.xb + 1];
     TrkSeg &o = sg[s];
-    o.c = cid(g); o.dk = g.dk; o.len = S.wl[s];
+    // (one scale per cell, so that its crossings sample its true volume)
+    o.c = cid(g); o.dk = g.dk; o.len = S.wl[s]*(vt[cid(g)]/vs[cid(g)]);
     for (int a = 0; a < 3; ++a) {o.n[a] = g.n[a];}
     for (int a = 0; a < 6; ++a) {o.xi[a] = g.xi[a];}
   }
