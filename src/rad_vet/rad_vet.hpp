@@ -1310,7 +1310,7 @@ class RadiationVet {
   void TrkStatic(const int c0, const int c1);
   Real TrkHeld(const RayArr5D &x, const DvceArray1D<Real> &g, const int64_t sh,
                const bool last, DvceArray1D<Real> &a, Real &nn);
-  void TrkLeaves(const Real top, const std::function<void(int)> &walk);
+  void TrkLeaves(TrkData &D, const Real top, const std::function<void(int)> &walk);
   void TrkLayOwn(const int ib, const DvceArray1D<Real> &own);
   void TrkLayBook(const DvceArray1D<Real> &own);
   void TrkHin();
@@ -1321,9 +1321,10 @@ class RadiationVet {
   void TrkScratchDrop();
   void TrkLoad();
   void TrkPass();
-  template <bool DOP, bool TD, bool KEEP> void TrkWalk(const int ib, const bool first);
-  void TrkWalkAs(const bool dop, const bool td, const int ib, const bool first);
-  void TrkBook(const int ib, const Real top, const int lv);
+  template <bool DOP, bool TD, bool KEEP> void TrkWalk(TrkData &D, const int ib, const bool first);
+  void TrkWalkAs(TrkData &D, const bool dop, const bool td, const int ib,
+                 const bool first);
+  void TrkBook(TrkData &D, const int ib, const Real top, const int lv);
   void TrkClosure();
   void TrkTdInit();
   // the old light behind the restart file's records (at: its place, one: a file per rank);

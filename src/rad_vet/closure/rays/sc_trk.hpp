@@ -27,6 +27,7 @@
 //! four .., on a rank and on over the ranks, so the sums are the same bits on any number
 //! of ranks (a power of two up to ng) and in any MeshBlock layout.
 
+#include <memory>
 #include <vector>
 #include "athena.hpp"
 #include "rad_vet/params/rad_vet_defs.hpp"
@@ -169,9 +170,101 @@ constexpr int kTrkRanks = 64;
 
 // TrkData::kt (rays/sc_trk_shell.cpp), a cell's: K and half-range K, its share of light, the
 // half-range fluxes along theta, phi: h+ (2), h- (2)
-enum TrkShellSlot {TKS_K = 0, TKS_KM = 6, TKS_R = 18, TKS_H = 19, TKS_N = 23};
 
-namespace trk {struct Set;}
+
+// the cell in place of (j, k) past a theta end (w0, w1: TrkData::wt) or a phi end
+struct TrkCol {int j, k;};
+KOKKOS_INLINE_FUNCTION
+TrkCol TrkAcross(int j, int k, const int n2, const int n3, const int w0, const int w1) {
+  if (j < 0 || j >= n2) {
+    const int w = (j < 0) ? w0 : w1;
+    if (w == 0) {
+      j = (j + n2) % n2;
+    } else {
+      j = (j < 0) ? 0 : n2 - 1;
+      if (w == 2) {k += n3/2;}
+    }
+  }
+  return {j, (k + n3) % n3};
+}
+
+
+// S's change over half a cell between the neighbours l and u (TrkLoad)
+KOKKOS_INLINE_FUNCTION
+TrkReal TrkRise(const TrkCell c, const TrkCell l, const TrkReal hl, const TrkReal h,
+                const TrkCell u, const TrkReal hu) {
+  const TrkReal tl = l.chi*hl, tc = c.chi*h, tu = u.chi*hu;
+  return tc*(tl*((c.s - l.s)/(tl + tc)) + tu*((u.s - c.s)/(tu + tc)))/
+         Kokkos::fmax(tl + tu, tc);
+}
+
+// the light through a face from one lane's tallies: u (tally slot, slot), b (sum, landing
+// slot).  The face low of cell (gi, gj, gk) along dir, in the layer of the shell io beside
+// it (the finer one); o: net light, light, its momentum along r, theta, phi.  top: the
+// light that enters the mesh over that of w, uniform light
+struct TrkSide {
+  TrkCells ce;
+  DvceArray2D<Real> u, b;
+  DvceArray1D<TrkArea> ar;
+  int n1, nct, w0, w1;
+  bool x0, x1;
+  KOKKOS_INLINE_FUNCTION
+  Real Area(const int dir, const int gi, const int gj, const int io) const {
+    const TrkShell h = ce.sh(io);
+    const bool e = (dir == 1 && gj == h.n2);
+    const TrkArea A = ar(h.r0 + (e ? h.n2 - 1 : gj));
+    const Real s = (dir == 0) ? (io == gi ? A.r0 : A.r1) :
+                                ((dir == 1) ? (e ? A.t1 : A.t0) : A.p);
+    return (s > 1.0e-12*A.r0) ? s : 0.0;   // (0: the axis)
+  }
+  KOKKOS_INLINE_FUNCTION
+  void Sum(const int dir, const int gi, const int gj, const int gk, const int io,
+           const Real top, const TrkSide &w, Real *o) const {
+    const TrkShell e = ce.sh(io);
+    const int n2 = e.n2, il = gi - (dir == 0);
+    const TrkCol l = TrkAcross(gj - (dir == 1), gk - (dir == 2), n2, e.n3, w0, w1);
+    const TrkCol h = TrkAcross(gj, gk, n2, e.n3, w0, w1);
+    const int no = (dir == 0 && gi > 0 && gi < n1) ? ce.sh(io == gi ? il : gi).n2 : n2;
+    const int to = ce.At(io, h.j, h.k)/ce.n;
+    const int zd = (no < n2) ? nct + e.ld[io == gi ? 0 : 1] + to - e.c0 : 0;
+    const int sl = TRK_F + 5*(2*dir + 1), sr = TRK_F + 5*(2*dir);
+    for (int r = 0; r < 5; ++r) {
+      const Real s = (r == 1) ? 1.0 : -1.0;
+      Real x, y;
+      if (dir == 0 && gi == 0) {
+        x = b(r, to);
+      } else if (no < n2 && io == gi) {
+        x = b(r, zd);
+      } else {
+        x = u(sl + r, ce.At(il, l.j, l.k)/ce.n);
+      }
+      if (dir == 0 && gi == n1) {
+        y = (r == 0) ? 0.0 : s*top*w.u(sl + r, ce.At(il, l.j, l.k)/ce.n);
+      } else if (no < n2 && io != gi) {
+        y = b(r, zd);
+      } else {
+        y = u(sr + r, ce.At(gi, h.j, h.k)/ce.n);
+      }
+      if (dir == 1 && gj == 0 && w0 == 1) {x = (r == 3) ? -y : y;}   // (mirrors)
+      if (dir == 1 && gj == n2 && w1 == 1) {y = (r == 3) ? -x : x;}
+      if (dir == 0 && gi == 0 && x0) {x = (r == 2) ? -y : y;}
+      if (dir == 0 && gi == n1 && x1) {y = (r == 2) ? -x : x;}
+      o[r] = x + s*y;
+    }
+  }
+};
+
+// a face's light (sums f, uniform light's o) as the rows take it: the net flux, the light
+// in units of uniform light, the momentum flux with uniform light's exact
+KOKKOS_INLINE_FUNCTION
+void TrkFace(const Real *f, const Real *o, const Real wa, const int dir, Real *y) {
+  const Real mi = (o[1] > 0.0) ? f[1]/o[1] : 0.0;
+  y[0] = wa*f[0];
+  y[1] = mi;
+  for (int c = 0; c < 3; ++c) {
+    y[2+c] = wa*(f[2+c] - mi*o[2+c]) + ((c == dir) ? mi/3.0 : 0.0);
+  }
+}
 
 struct TrkData {
   int n1 = 0, n3 = 0, nl = 0, nc = 0, nb = 0;   // shells, lanes, own lines, slots, batches
@@ -242,28 +335,23 @@ struct TrkData {
   bool mir[2] = {false, false};
   DvceArray2D<TrkReal> eo, ei, mw;
   DvceArray2D<int> ms, md;
-  // the shell-mean light (rays/sc_trk_shell.cpp).  A ring: the lines of one p; a target:
-  // ring, shell, way (in, out, neither)
-  int ntg = 0;
-  DvceArray1D<int> rg;               // an own line's ring
-  std::vector<int> cb;               // batch b's chunks of crossings of one target
-  DvceArray1D<unsigned> co, ci;      // chunk -> ci: 2*(segment in its batch) + way
-  DvceArray1D<int> to, ti;           // leaf*ntg + target -> ti: its chunks
-  DvceArray1D<double> rr;            // the shells' faces
-  DvceArray2D<double> tw;            // (2, target): sums of the weights and places
-  DvceArray2D<Real> cs1, ss, ps;     // sums of a chunk, a crossing, some of its lanes
-  DvceArray2D<Real> rs, kl, sm, kt;  // targets' sums, their light, shell means, the tables
-  std::vector<DvceArray2D<Real>> hk; // the lines' tallies of it
+  // the shell-mean star (rays/sc_trk_shell.cpp): the same lines and one lane, kd = 0 (all
+  // lanes: -1); its exits and moments kt (as iso) and entering light kb (as biso), of them
+  // the cells' shape less the shell's ks (TRK_J: <J>/J), the shells' faces kf (r-, r+ of
+  // the last; 3 on: lateral): light, net light, normal stress a unit light; the ends' means
+  int kd = -1;
+  std::shared_ptr<TrkData> mn;
+  DvceArray2D<Real> kt, kb, ks, kf;
   DvceArray1D<Real> hv;              // (ranks' parts)
+  Real hin[2] = {0.0, 0.0}, end[4] = {0.0, 0.0, 0.0, 0.0};
   // crossings with mean light < 0, with Sx < 0, not second order in time
   Real nneg[4] = {0.0, 0.0, 0.0, 0.0};   // (the last: stored light < 0)
 };
 
 void TrkCut(TrkData &D, const int ic);   // (the lines' parts below shell ic)
-void TrkShellSet(TrkData &D, const trk::Set &S, const std::vector<double> &x,
-                 const size_t mxs);
-void TrkShellLight(TrkData &D, const int ib);
-void TrkShellTell(TrkData &D);
+void TrkShellSet(TrkData &D, const size_t mxs);
+void TrkShellStar(TrkData &D, const bool dop);
+void TrkShellTell(TrkData &D, const Real top);
 
 }  // namespace radvet
 #endif  // RAD_VET_CLOSURE_RAYS_SC_TRK_HPP_
