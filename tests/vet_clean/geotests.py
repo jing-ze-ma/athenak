@@ -1629,6 +1629,23 @@ def book(c, g='sp'):
     return dict(bits(c, g), **ranks(c, g))
 
 
+def trk_edge(c, g='sp'):
+    """ray_trk's held light has more than 2^32 numbers a rank on a production star, no test's
+    run has: bits' run as it is and with dbg_trk_edge (the segments' numbers begin so high
+    that the light's place 2^32 is among the rank's own; ~40 GB more on the GPU), with
+    stored light and with static lines: the largest difference of the dumps, bitwise;
+    finite: no NaN. (star_small with one light read in 32-bit places: F up to 1e-1 off.)"""
+    c.keys = dict(c.keys, **{'rad_vet/ray_trk': 'true'})
+    out = {'finite': True}
+    for tag, o in (('stored', {'rad_vet/ray_trk_old': 3}),
+                   ('static', {'rad_vet/ray_trk_old': 0})):
+        a, b = [bits_run(c, g, tag + e, dict(o, **k)) for e, k in (
+            ('', {}), ('_edge', {'rad_vet/dbg_trk_edge': 'true'}))]
+        out['finite'] &= bool(np.all(np.isfinite(vett.last_bin(a, 'vet')['vet_e'])))
+        out[tag] = vett.compare_dirs(a, b, last_only=True)[1]
+    return out
+
+
 def ranks(c, g):
     """bits' run on 1 rank against 4 (2 x 2 blocks; spf 4 along phi, cs its 6 panels)"""
     n = BITS_N[g]

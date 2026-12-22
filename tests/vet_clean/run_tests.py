@@ -5422,7 +5422,8 @@ TESTS = [  # name, function, in --quick
     ('qclump_spt', functools.partial(geotests.clump, g='spt', faces=('on',), n=32,
                                      steps=64), False),
     ('geo_wall_spt', functools.partial(geotests.wall, g='spt'), False),
-    ('geo_book_sp', geotests.book, False)] + [
+    ('geo_book_sp', geotests.book, False),
+    ('trk_edge_sp', geotests.trk_edge, False)] + [
     ('geo_poison_' + g, functools.partial(geotests.poison, g=g), True)
     for g in ('cart', 'sp', 'cs', 'lay')] + [
     ('geo_poison_cart_edge', functools.partial(geotests.poison, g='cart',
