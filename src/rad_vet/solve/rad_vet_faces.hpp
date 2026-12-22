@@ -953,7 +953,7 @@ void FaceWeights(const SA &x, const int dir, const int m, const int k,
   // (ray_book: the face's own, uncapped: an outflow)
   const bool bk = x.bok;
   const bool ba = dir == 0 && (x.sph || x.cub) && !bk;
-  if (pos == lo && FaceBc(x, m, 2*dir) != VET_IBC_PERIODIC) {
+  if (!SA::inr && pos == lo && FaceBc(x, m, 2*dir) != VET_IBC_PERIODIC) {
     if (!IsOpenFace(x, m, 2*dir)) return;   // (a wall; an imposed flux is all source)
     const bool beam = x.use_beam && dir == 0 && x.beam(m,k-x.ks,j-x.js) > 0.0;
     // (ray_trk: FaceBracket's, so that the net flux at E = J is the lines' own)
@@ -968,7 +968,7 @@ void FaceWeights(const SA &x, const int dir, const int m, const int k,
     }
     return;
   }
-  if (pos == hi && FaceBc(x, m, 2*dir+1) != VET_IBC_PERIODIC) {
+  if (!SA::inr && pos == hi && FaceBc(x, m, 2*dir+1) != VET_IBC_PERIODIC) {
     if (!IsOpenFace(x, m, 2*dir+1)) return;
     const bool tf = x.trk && dir == 0;
     al = tf ? x.c*x.fc[0](m,CLF_HP,k,j,i) :
@@ -1072,6 +1072,7 @@ template <typename SA>
 KOKKOS_INLINE_FUNCTION
 bool IsBoundaryFace(const SA &x, const int dir, const int m, const int k,
                     const int j, const int i) {
+  if (SA::inr) return false;   // (such a kernel asks for its own faces only)
   const int pos = (dir == 0) ? i : ((dir == 1) ? j : k);
   const int lo = (dir == 0) ? x.is : ((dir == 1) ? x.js : x.ks);
   const int hi = (dir == 0) ? x.ie + 1 : ((dir == 1) ? x.je + 1 : x.ke + 1);
@@ -1512,7 +1513,7 @@ Real FaceSource(const SA &x, const int dir, const int m, const int k,
   const int pos = (dir == 0) ? i : ((dir == 1) ? j : k);
   const int lo = (dir == 0) ? x.is : ((dir == 1) ? x.js : x.ks);
   const int hi = (dir == 0) ? x.ie + 1 : ((dir == 1) ? x.je + 1 : x.ke + 1);
-  if (pos == lo && FaceBc(x, m, 2*dir) != VET_IBC_PERIODIC) {
+  if (!SA::inr && pos == lo && FaceBc(x, m, 2*dir) != VET_IBC_PERIODIC) {
     if (FaceBc(x, m, 2*dir) == VET_IBC_REFLECT) return 0.0;
     if (FaceBc(x, m, 2*dir) == VET_IBC_FLUX) return dir ? x.ifx2[0](m,k,i) : x.iflux[0];
     if (x.use_beam && dir == 0 && x.beam(m,k-x.ks,j-x.js) > 0.0) {
@@ -1523,7 +1524,7 @@ Real FaceSource(const SA &x, const int dir, const int m, const int k,
                               0.0) : 0.0;
     return x.hin(m,k,j,0)*x.c*x.ebath[2*dir] + ab*x.ebath[2*dir];
   }
-  if (pos == hi && FaceBc(x, m, 2*dir+1) != VET_IBC_PERIODIC) {
+  if (!SA::inr && pos == hi && FaceBc(x, m, 2*dir+1) != VET_IBC_PERIODIC) {
     if (FaceBc(x, m, 2*dir+1) == VET_IBC_REFLECT) return 0.0;
     if (FaceBc(x, m, 2*dir+1) == VET_IBC_FLUX) return dir ? x.ifx2[1](m,k,i) :
         x.iflux[1];
