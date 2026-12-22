@@ -2164,7 +2164,7 @@ void RadiationVet::TrkLayOwn(const int ib, const DvceArray1D<Real> &own) {
   auto sg = D.sg;
   auto s0 = D.s0;
   auto lw = D.lw;
-  auto q = D.q;
+  const TrkStore q = {D.q, n3};
   const TrkCells ce = D.ce;
   const DvceArray1D<Real> o = own;
   Kokkos::parallel_for("trk_layown", Kokkos::RangePolicy<DevExeSpace>(D.bl[ib]*n3,
@@ -2179,7 +2179,7 @@ void RadiationVet::TrkLayOwn(const int ib, const DvceArray1D<Real> &own) {
       const TrkSeg c = gc ? g : h;
       const int side = (gc ? ih > ig : ig > ih) ? 1 : 0;
       const Real up = (ih > ig) ? 1.0 : -1.0;   // (the way from g to h)
-      const Real f = q(2*(s - sb)*n3 + a).d - q((2*(s + 1 - sb) + 1)*n3 + a).d;
+      const Real f = q.X(2*(s - sb), a).d - q.X(2*(s + 1 - sb) + 1, a).d;
       const int64_t z = static_cast<int64_t>(c.c)*n3 + (a + c.dk) % n3;
       Kokkos::atomic_add(&o(2*z + side), up*lw(l)*f);
     }
