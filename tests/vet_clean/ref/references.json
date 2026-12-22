@@ -176,6 +176,10 @@
   "max": {"v3_ratio": 2.0},
   "equal": {"maxdiff_restart": 0.0, "warnings": 0}
  },
+ "ray_start": {
+  "_about": "tracks starting a step without a stored light (restart of today's rays, of other lines; retry, 1 and 4 ranks, layers), unmade light filled with NaN: the steady light of the state, told in the log",
+  "equal": {"finite": 1, "notes": 0, "diff_poison": 0.0, "diff_ranks": 0.0, "diff_retry": 0.0, "diff_same": 0.0, "diff_pad": 0.0, "diff_fresh": 0.0}
+ },
  "layer_limits": {
   "_about": "WbFct (w_) and Time2FaceFct (t_) on random face fluxes, layer_f 2:1:2 and 1:2:1: no cell below its floor, energy exact, 4 ranks = 1 bitwise",
   "min": {"w_limited": 1000, "t_limited": 1000},

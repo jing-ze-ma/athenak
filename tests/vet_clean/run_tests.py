@@ -675,6 +675,84 @@ def t_layer_spin(c, add=None):
     return out
 
 
+def t_ray_start(c):
+    """tracks that start a step without a stored light: it must be the steady light of the
+    present state.  Every run with dbg_poison = nan, which fills an old light no build has
+    made; star_small on layer_spin's layers, 3 cycles + a restart to 6.  From a restart
+    written by today's rays (walk_*): poisoned against not (diff_poison), 1 rank against 4
+    (diff_ranks), a forced retry of the first step against none (diff_retry).  From one
+    written by the tracks: continued with the same lines (diff_same, no note, as the fresh
+    start, diff_fresh; another ray_cut_pad keeps the file's lines, diff_pad), and with
+    another angle; from today's with another ray cut (finite: all runs).
+    notes: the runs whose number of notes is not what it should be.  dE_start: E after the
+    step that starts without light, today's restart, against the tracks' own run, relative
+    to the row's largest, for information."""
+    o = {'hydro/merge_lat_rc': None, 'hydro/merge_lat_f': None,
+         'hydro/merge_lat_diag': None, 'hydro/merge_lat_one': None,
+         'problem/star_ic_profile_seed_group': 'false',
+         'mesh/layer_f': '2:1:2', 'mesh/layer_rows': '1:2:1',
+         'mesh/layer_x1': '2.43495e12:4.52205e12', 'meshblock/nx1': 64,
+         'meshblock/nx2': 4, 'meshblock/nx3': 4, 'mesh/layout_tile': 4,
+         'mesh/layout_tile_x1': 64, 'output2/dcycle': 1, 'output3/dcycle': 1,
+         'rad_vet/verbose': 1, 'time/nlim': 6}
+    trk, nan = {'rad_vet/ray_trk': 'true'}, {'rad_vet/dbg_poison': 'nan'}
+    wr = {'output9/file_type': 'rst', 'output9/dcycle': 3, 'time/nlim': 3}
+    w = star_run(c, 'walk', dict(o, **wr, **{'rad_vet/ray_trk': 'false'}), ranks=4)
+    t = star_run(c, 'trk', dict(o, **wr, **trk), ranks=4)
+    s0 = star_run(c, 'straight0', dict(o, **trk), ranks=4)
+    s = star_run(c, 'straight', dict(o, **trk, **nan), ranks=4)
+    bad, notes = 0, {s0: 0, s: 0}
+
+    def go(sub, src, over, note, ranks=4):
+        nonlocal bad
+        d = os.path.join(c.dir, sub)
+        os.makedirs(d, exist_ok=True)
+        f = sorted(vett.glob_rst(src))[-1]
+        try:
+            star_run(c, sub, dict({'time/nlim': 6, 'output9/dt': 1.0e30,
+                                   'output9/dcycle': 0}, **trk, **over),
+                     ranks=ranks, restart=os.path.relpath(f, d))
+        except RuntimeError:   # (a run stopped by the poison)
+            bad += 1
+        notes[d] = note
+        return d
+
+    a0 = go('walk_plain', w, {}, 1)
+    a = go('walk_nan', w, nan, 1)
+    a1 = go('walk_np1', w, nan, 1, ranks=1)
+    rt = {'time/dt_retry': 'true'}
+    r0 = go('walk_dtr', w, dict(nan, **rt), 1)
+    r1 = go('walk_retry', w, dict(nan, **rt, **{'time/dt_retry_force_cycle': 3,
+                                               'time/dt_retry_force_fac': 1.0}), None)
+    b = go('same', t, nan, 0)
+    p = go('pad', t, dict(nan, **{'rad_vet/ray_cut_pad': 4}), 0)
+    e = [p, go('angle', t, dict(nan, **{'rad_vet/ray_trk_ang': 0.2}), 1),
+         go('cut', w, dict(nan, **{'rad_vet/ray_cut_thick': 30.0}), 1)]
+    n = 0
+    for d, k in notes.items():
+        log = open(os.path.join(d, 'run.log')).read()
+        m = log.count("no stored light at this step's start")
+        n += (m != k) if k is not None else (m < 1)
+    for d in [a0, a, a1, r0, r1, b, s] + e:
+        try:
+            bad += not all(np.isfinite(vett.read_hst(h)[1]).all() for h in vett.hsts(d))
+            bad += not (np.isfinite(vett.last_bin(d, 'vet')['vet_e']).all())
+        except (OSError, ValueError, IndexError, RuntimeError):
+            bad += 1
+    df = lambda x, y, q=True: vett.compare_dirs(x, y, last_only=q)[1]  # noqa: E731
+    out = dict(finite=int(bad == 0), nbad=bad, notes=n, diff_poison=df(a0, a),
+               diff_ranks=df(a, a1), diff_retry=df(r0, r1), diff_same=df(s, b),
+               diff_fresh=df(s0, s, False), diff_pad=df(s, p))
+    try:
+        x, y = [vett.bins(d, 'vet') for d in (a, s)]
+        x, y = [vett.read_bin(q)['vet_e'] for q in (x[0], y[4])]   # (cycle 4)
+        out['dE_start'] = float((np.abs(x - y)/
+                                 np.abs(y).max((0, 1), keepdims=True)).max())
+    except Exception as err:   # (for information)
+        out['dE_start'] = repr(err)[:60]
+    return out
+
+
 def t_layer_limits(c):
     """the positivity limiters WbFct (w_) and Time2FaceFct (t_) on 50 draws of random face
     energy fluxes (vet_test = limiter; 3-D spherical, layer_f 2:1:2 and 1:2:1), every cell
@@ -5052,6 +5130,7 @@ TESTS = [  # name, function, in --quick
     ('layout_tile', t_layout_tile, True),
     ('layer_rays', t_layer_rays, False),
     ('layer_spin', t_layer_spin, False),
+    ('ray_start', t_ray_start, False),
     ('layer_face', t_layer_face, False),
     ('layer_limits', t_layer_limits, False),
     ('advect_face', t_advect_face, False),
@@ -5353,7 +5432,7 @@ def main():
     sel = [t for t in TESTS if (not a.quick or t[2]) and
            (not a.only or t[0] in a.only.split(','))]
     if not a.star_exe:
-        for n in ('layer_spin', 'advect_face', 'star_smoke', 'star_walk', 'star_wave', 'star_stop',
+        for n in ('layer_spin', 'ray_start', 'advect_face', 'star_smoke', 'star_walk', 'star_wave', 'star_stop',
                   'x1_blocks_star',
                   'flux_cone', 'profile_seed', 'state_reject', 'star_cs_ring',
                   'wb_star', 'mlt_time', 'order_star_column',
