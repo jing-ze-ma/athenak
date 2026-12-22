@@ -315,7 +315,7 @@
   "equal": {"warnings": 0}
  },
   "star_patch": {
-  "_about": "star with patches in its deep layers against the finest line set: limits written 12-22 before any run of this test (seen before: mean flux 1 % off today's rays, spread 1.0 in the worst shell, on a build without the merged-row limiter fix)",
+  "_about": "star with patches in its deep layers against the finest line set: limits written 12-22 before any run of this test (seen before: mean flux 1 % off today's rays, spread 1.0 in the worst shell, on a build without the merged-row limiter fix). Checked 12-22 on the uniform star against exact 1-D light of each run's own chi, S (300 impact parameters): with twice the shells the tracks' E above the photosphere is within 1.5 %, today's rays' 4-5 % too high",
   "max": {"dF_deep": 0.005, "dF_phot": 0.01, "dE_deep": 0.005, "dE_phot": 0.05, "spread_deep": 0.005, "spread_phot": 0.05, "spread_top": 0.05},
   "equal": {"warnings": 0, "cycles": 20}
  },
