@@ -25,12 +25,13 @@ struct Mesh { int n1, n2, n3; double ta, dt, dp; std::vector<double> rf, tf, cf;
 struct Seg { short i, j; short dk; unsigned char xf, xb; float len, n[3], xi[6], fe[3], fx[3]; };   // n: in the cell centre's frame; fe, fx: in the frame of the face entered, left
           // xf, xb: face left through forward /
                                                                                        // backward (0 r-,1 r+,2 t-,3 t+,4 p-,5 p+)
-struct Line { int s0, ns; int core; int j0, k0; float w, n0[3]; double wd; };              // w = p dp dpsi domega (one direction)
+struct Line { int s0, ns; int core; int j0, k0; float w, n0[3]; double wd, ue[2][3]; };   // ue: direction of travel out of the start, the end (at that place)
+              // w = p dp dpsi domega (one direction)
 struct Set { std::vector<Line> ln; std::vector<Seg> sg; std::vector<double> wl; int nfam, nc; };
 
 // one half line from (r0, th0, ph0) along the local direction u = (r,theta,phi): appends segments until the top (or the cut)
 struct Raw { int i, j, k; int x, e; double l, n[3], xi[6], fe[3], fx[3]; };   // xi: place in the cell (r, theta, phi; -1..1 about the volume centre) where the line enters, leaves
-inline bool March(const Mesh &M, double r0, double th0, double ph0, int i, int j, int k, const double u0[3], std::vector<Raw> &out) {
+inline bool March(const Mesh &M, double r0, double th0, double ph0, int i, int j, int k, const double u0[3], std::vector<Raw> &out, double *ue = nullptr) {
   double u[3] = {u0[0], u0[1], u0[2]}, r = r0, th = th0, ph = ph0; int ent = -1;
   double X[3], n[3];
   auto set = [&]() { double st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
@@ -68,7 +69,7 @@ inline bool March(const Mesh &M, double r0, double th0, double ph0, int i, int j
     comp(tvc(j), (k + 0.5)*M.dp, R.n); face(ent < 0 ? 0 : ent, R.fe); face(x, R.fx);
     loc(R.xi); for (int a = 0; a < 3; ++a) X[a] += s*n[a];
     loc(R.xi + 3); out.push_back(R);
-    if (x == 1) { if (++i == M.n1) return true; ent = 0; }
+    if (x == 1) { if (++i == M.n1) { if (ue) comp(atan2(sqrt(X[0]*X[0] + X[1]*X[1]), X[2]), atan2(X[1], X[0]), ue); return true; } ent = 0; }
     if (x == 0) { if (--i < 0) return false; ent = 1; }
     if (x == 4) { --k; ent = 5; } if (x == 5) { ++k; ent = 4; }
     if (x == 2 || x == 3) { ent = 5 - x; j += (x == 3) ? 1 : -1;
@@ -120,11 +121,11 @@ inline Set Build(const Mesh &M, int lay, double nd, int nc, int npsi, int nt_, i
       const double th = acos(cth), ph = u4[3]*m*M.dp, p = sqrt(p2); int j = (int)((th - M.ta)/M.dt), k0 = (int)(u4[3]*m); j = std::min(std::max(j, 0), M.n2 - 1);
       const double mu = core ? sqrt(1 - p2/(rc*rc)) : 0.0, sm = sqrt(1 - mu*mu); double u[3] = {mu, sm*cos(psi), sm*sin(psi)}, v[3] = {-u[0], -u[1], -u[2]};
       a.clear(); b.clear(); int i = 0; if (!core) { while (M.rf[i+1] <= p) ++i; }
-      if (!March(M, core ? rc : p, th, ph, i, j, k0, u, a)) { std::fprintf(stderr, "line fell below the cut\n"); std::exit(1); }
-      if (!core) { if (!March(M, p, th, ph, i, j, k0, v, b)) { std::fprintf(stderr, "tangent below the cut\n"); std::exit(1); }
+      if (!March(M, core ? rc : p, th, ph, i, j, k0, u, a, ln.ue[1])) { std::fprintf(stderr, "line fell below the cut\n"); std::exit(1); }
+      if (!core) { if (!March(M, p, th, ph, i, j, k0, v, b, ln.ue[0])) { std::fprintf(stderr, "tangent below the cut\n"); std::exit(1); }
         std::vector<Raw> c; for (int q = (int)b.size() - 1; q >= 0; --q) { Raw r = b[q]; std::swap(r.x, r.e); for (int z = 0; z < 3; ++z) { std::swap(r.xi[z], r.xi[z+3]); const double q0 = r.fe[z]; r.fe[z] = -r.fx[z]; r.fx[z] = -q0; } for (double &z : r.n) z = -z; c.push_back(r); }
         Raw &mm = c.back(); mm.l += a[0].l; mm.x = a[0].x; for (int z = 3; z < 6; ++z) mm.xi[z] = a[0].xi[z]; for (int q = 0; q < 3; ++q) { mm.n[q] = a[0].n[q]; mm.fx[q] = a[0].fx[q]; } for (size_t q = 1; q < a.size(); ++q) c.push_back(a[q]); a.swap(c); a[0].e = 1; }
-      else a[0].e = 0;
+      else { a[0].e = 0; for (int q = 0; q < 3; ++q) ln.ue[0][q] = v[q]; }
       ln.ns = a.size(); ln.core = core; ln.j0 = j; ln.k0 = k0; ln.wd = (core || !lay) ? M_PI*rc*rc*om/Nc : M_PI*(R*R - rc*rc)*om/(2.0*Nt); ln.wd *= wst; ln.w = ln.wd; for (int q = 0; q < 3; ++q) ln.n0[q] = u[q];
       for (auto &r : a) { Seg s; s.i = r.i; s.j = r.j; s.dk = ((r.k%M.n3) + M.n3)%M.n3; s.xf = r.x; s.xb = r.e; s.len = r.l; for (int q = 0; q < 3; ++q) { s.n[q] = r.n[q]; s.fe[q] = r.fe[q]; s.fx[q] = r.fx[q]; } for (int q = 0; q < 6; ++q) s.xi[q] = r.xi[q]; G[l].push_back(s); L[l].push_back(r.l); } } });
   for (auto &t : T) t.join();
