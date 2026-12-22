@@ -15,9 +15,10 @@
 //!   J' = <I> - <chi_l (T - S_c)>/chi_c
 //! (S_c the cell's own source, the row's) E = J' solves the row: a crossing's source that
 //! does not average to S_c is no exchange with the gas (of scattered light it was some
-//! 1/kP of it), only ratios are told.  T is the cell's own linear S where it is thin (its
-//! mean is S_c to the crossings' mean place in the cell) and the two cells' shared S at a
-//! crossing where it is thick (the diffusion flux needs the one zero point)
+//! 1/kP of it), only ratios are told.  T is the cell's own linear S at every depth (its
+//! mean is S_c to the crossings' mean place in the cell).  Its small steps at the faces of
+//! opaque cells would spoil the lines' face flux there; those faces are the diffusion
+//! branch's (their thin share, TRK_C1, is 0) and take only P = J/3 from the lines
 //! The tallied moments and face stresses are taken exact for isotropic light: P = P(I -
 //! m) + m P_iso, m the mean light of the cell or face (the sampled set's own second
 //! moments are 1/3 to a per cent only); energy fluxes need none of it.
@@ -812,8 +813,6 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
   auto gd = D.gd, be = D.be;
   auto q = D.q;
   auto b0 = D.b0;
-  auto hr = D.hr;
-  const int n2 = D.n2;
   const int form = trk_old;
   const bool keep = trk_old != 0;
   auto in0 = trk_s2 ? vgd_tdp : vgd_tds;   // (I^n beside x, TrkTdVec)
@@ -843,7 +842,7 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
     // a crossing: optical depth d, its time term's ql and old light, T = xa Sx; Sx at its
     // two ends from the
     // cell's S and slopes
-    struct Cr {TrkReal d, ql, xa, io, chi, sc, sin, sout, z, be1, neg;};
+    struct Cr {TrkReal d, ql, xa, io, chi, sc, sin, sout, be1, neg;};
     auto get = [&](const int64_t s, const int dir) {
       const TrkSeg g = sg(s);
       int k = a + g.dk;
@@ -883,7 +882,6 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
         }
       }
       o.d = cl*g.len;
-      o.z = Kokkos::exp(-x.chi*hr(g.c/n2));
       const int e = dir ? 3 : 0, f = 3 - e;
       o.sin = x.s + (g.xi[e]*G.a + g.xi[e+1]*G.b + g.xi[e+2]*G.c);
       o.sout = x.s + (g.xi[f]*G.a + g.xi[f+1]*G.b + g.xi[f+2]*G.c);
@@ -932,9 +930,9 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
         if (cut && s == e0) {b0(t).chi = Dp; b0(t).s = Sa;}
         nt += c.be1;
         nv += c.neg;
-        // the cell's source: its own linear S where it is thin, the crossings' shared one
-        // where it is thick
-        const TrkReal Ta = Sa + c.z*(c.sin - Sa), Tb = Sb + c.z*(c.sout - Sb);
+        // the source: the cell's own linear S at every depth (Sa, Sb, one value on both
+        // sides of a crossing, are only the reference the stored exits are taken from)
+        const TrkReal Ta = c.sin, Tb = c.sout;
         const TrkReal Sm = TrkReal(0.5)*(Ta + Tb);
         TrkReal dn, dm;   // (the exit's I - Sb, <I> - <Sx>)
         if constexpr (TD) {

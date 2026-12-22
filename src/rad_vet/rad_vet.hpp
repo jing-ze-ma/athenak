@@ -694,7 +694,6 @@ class RadiationVet {
   // a dump before the first build after a restart: the file's channels as read, a
   // MeshBlock at a time from the host (vgd_tdrh), not all of them through the device
   bool RstFvHost() const {return !vgd_tds.is_allocated() && vgd_tdrh.is_allocated();}
-  void FaceDrag(const bool first, const bool vel = false, const bool lat = true);
   void CsFaceTie(const int nc, const int c0, const int c1 = 0, const int c2 = 0,
                  const DvceArray5D<Real> &fa = DvceArray5D<Real>(),
                  const bool flux = false);
@@ -852,7 +851,6 @@ class RadiationVet {
   int cln_xqs = -1;
   int cln_lza = 0;          // clean_cs_lz_abs
   bool cln_lzbook = false;  // the L_z ledger: cubed sphere, or 3-D spherical polar
-  DvceArray1D<Real> cln_mclc;    // the Newton passes' momentum cap: the terms it moved
   DvceArray1D<Real> cln_ccnt;    // silent clamps' counts (VET_CC_*, CLEAN CLAMP)
   bool cln_tfix = false;    // passes without gas coupling: T stays the first iterate's
   // L_z ledger (clean_cs_lz_abs = 2; VetLzKey): cln_lzl the L_z the gas does not take,
@@ -887,6 +885,9 @@ class RadiationVet {
   void FaceTilt(const SolveArgs &x);
   // (the gas-coupled passes < cln_optn remake opacities and face coefficients)
   bool PassCoefs() const {return cln_feedback;}
+  bool cln_cearly = false;     // closure_early: stage 2's sweep after pass 0 where stage
+  Real cln_ctr[2] = {-1.0, -1.0};   // 1's contraction (E, v; < 0: none) puts it settled
+  int cln_bookn = 1;           // books_every: cycles between HrBooks' printed sums
   Real cln_dvtol = 1.0e-7;     // newton_dv_tol (0: the velocity test takes tol_nl)
   DvceArray5D<Real> cln_wci;    // E before a backward-Euler solve's last pass
   Real cln_ewr = -1.0, cln_eta = 0.1;   // Eisenstat-Walker: last |r0|_S, forcing
@@ -2428,9 +2429,8 @@ class RadiationVet {
   DvceArray5D<Real> PdvFaces(const DvceArray5D<Real> &q, const bool hyd);
   void PdvHydro(Driver *pdrive, const int stage);
   void PdvStage(const bool first);
-  void FluxConeBook(const DvceArray5D<Real> &fx, const bool wb);
+  void FluxConeBook(const DvceArray5D<Real> &fx);
   void FluxConeState();
-  Real cln_fcb[3] = {0.0, 0.0, 0.0};   // flux_cone: this write-back's cut momentum
   Real cln_fcn[4] = {0.0, 0.0, 0.0, 0.0};   // the run's: cells cut, signed momentum
   void HrFaceF();
   void HrBooks(const int phase);
