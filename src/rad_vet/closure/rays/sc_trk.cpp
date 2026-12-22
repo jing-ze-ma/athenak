@@ -1876,10 +1876,11 @@ void RadiationVet::TrkPass() {
   }
 #endif
   if (D.me == 0 && cln_verbose > 0 && D.nneg[0] + D.nneg[1] + D.nneg[2] > 0.0) {
-    std::printf("RAYTRK cycle %d q %.3e: crossings with mean light < 0: %.0f, with S < 0: "
-                "%.0f, first order in time: %.0f (old light < 0: %.0f) of %.0f\n",
-                pmy_pack->pmesh->ncycle, vgd_tdq, D.nneg[0], D.nneg[1], D.nneg[2],
-                D.nneg[3], 2.0*D.nsg*D.n3);
+    const double nc = 2.0*D.nsg*D.n3;
+    std::printf("RAYTRK cycle %d q %.3e: time order 1 instead of 2 in %.2g %% of all "
+                "crossings (%.0f of %.0f; old light < 0 in %.0f); mean light < 0 in %.0f, "
+                "S < 0 in %.0f\n", pmy_pack->pmesh->ncycle, vgd_tdq, 100.0*D.nneg[2]/nc,
+                D.nneg[2], nc, D.nneg[3], D.nneg[0], D.nneg[1]);
   }
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int is = id.is, js = id.js, ks = id.ks, nx1 = id.nx1, nx2 = id.nx2, nx3 = id.nx3;
