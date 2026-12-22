@@ -13,8 +13,11 @@
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
+#include <cstdio>
+#include <cstdlib>
 #include <iostream>
 #include <string>
+#include <vector>
 
 #include "athena.hpp"
 #include "rad_vet/matter/rad_vet_opacity.hpp"
@@ -309,6 +312,34 @@ void RadiationVet::VetRaySource(const bool cut) {
       Kokkos::atomic_max(&cnt(2), m*nkji + (k-ks)*nji + (j-js)*ni + i - is + 1.0);
     }
   });
+  if (const char *trk = std::getenv("TRK_DUMP")) {   // TEST (ray_trk): active cells of
+    static int ncall = 0;                            // ln chi, ln S, beta, E, F to a file
+    if (cut) {
+      auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vray_cs);
+      auto w = Kokkos::create_mirror_view_and_copy(HostMemSpace(), iw);
+      const int i0 = std::max(is, ie - 105), nc = h.extent_int(1);
+      std::FILE *f = std::fopen((std::string(trk) + "." + std::to_string(global_variable::
+                                 my_rank)).c_str(), "wb");
+      int hd[8] = {nmb1 + 1, ke - ks + 1, je - js + 1, ie - i0 + 1, i0 - is, nc + 4,
+                   ncall, 0};
+      std::fwrite(hd, 4, 8, f);
+      std::vector<double> b(ie - i0 + 1);
+      for (int m = 0; m <= nmb1; ++m) {
+        double xm[2] = {mbsize.h_view(m).x2min, mbsize.h_view(m).x3min};
+        std::fwrite(xm, 8, 2, f);
+        for (int n = 0; n < nc + 4; ++n) for (int k = ks; k <= ke; ++k)
+          for (int j = js; j <= je; ++j) {
+            for (int i = i0; i <= ie; ++i) {
+              b[i-i0] = (n < nc) ? h(m,n,k,j,i)
+                      : (n == nc) ? w(m,VET_IW_EN,k,j,i) : w(m,VET_IW_F1+n-nc-1,k,j,i);
+            }
+            std::fwrite(b.data(), 8, b.size(), f);
+          }
+      }
+      std::fclose(f);
+      ++ncall;
+    }
+  }
   VetRaySourceEnd(cut);
 }
 
