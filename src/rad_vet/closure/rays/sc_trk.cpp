@@ -524,7 +524,6 @@ void RadiationVet::TrkBook(const int ib, const Real top) {
 //! faces, a MeshBlock's high faces in its ghost slots) and X in fvc_dsb
 
 void RadiationVet::TrkPass() {
-  if (vray_icut > 0) {TrkFatal("the ray cut is not wired yet (ray_cut_r)");}
   if (trk == nullptr) {TrkFatal("no lines");}
   TrkData &D = *trk;
   TrkLoad();
