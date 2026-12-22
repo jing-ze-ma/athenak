@@ -644,6 +644,9 @@ void RadiationVet::TrkClosure() {
   auto cs = cln_s;
   auto sc = D.cs;
   auto hr = D.hr;
+  auto a1 = D.a1;
+  const int n1 = D.n1;
+  const Real w4 = D.w/(4.0*M_PI);
   auto valid = cln_v;
   auto iw_ = iw;
   const Real ray_min = cln_raymin;
@@ -668,6 +671,10 @@ void RadiationVet::TrkClosure() {
         q[kb+3*a+b] = mo(TRK_KP+3*a+b, (a == b) ? 1.0/6.0 : 0.0);
       }
     }
+    // the end cells' outward half ranges: the light the lines take out through the mesh's
+    // x1 face (read by that face only; the face slots beyond the top are x1 ghosts)
+    if (gi == 0) {q[CLN_HM] = -w4*u(TRK_F+1,t)/a1(c);}
+    if (gi == n1 - 1) {q[CLN_HP] = w4*u(TRK_F+6,t)/a1(c + n2);}
     q[CLN_C1] = u(TRK_C1,t);
     for (int a = 0; a < 4; ++a) {
       q[CLN_F2+a] = cs(m,CLN_F2+a,k,j,i);
