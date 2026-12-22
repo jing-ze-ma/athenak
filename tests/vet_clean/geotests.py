@@ -683,7 +683,7 @@ def graze_exact(g0, tag, gr, chi, src, q, dark, own, k, ndir, seed):
             trace_mean(gr, chi, src, own, PATH, k, ndir, seed=seed))
 
 
-def graze(c, g, n=16, steps=32, k=0, ndir=400, seed=0):
+def graze(c, g, n=16, steps=32, k=0, ndir=400, seed=0, runs=None):
     """light that crosses a clump at a grazing angle: shadow's two spheres on a line that
     goes 4 cells along x2 and 4 along x3 for each along x1, the second one opaque or of
     one optical depth a cell (_half), in steady light.  The exact light is its CELL MEAN
@@ -699,7 +699,7 @@ def graze(c, g, n=16, steps=32, k=0, ndir=400, seed=0):
     out, g0, g = {}, g, {'sp': 'spf', 'spw': 'sp'}.get(g, g)
     e1 = np.array([1.0, 4.0, 4.0]) @ frame(g, CENTRE)/33**0.5
     o = dict(face_in(c), **VSC, **RAYJ)
-    for tag, chi2, low in GRAZE_RUNS:
+    for tag, chi2, low in (runs or GRAZE_RUNS):
         sph = [(CENTRE - 0.18*e1, 0.07, 1.0e4, 1.0), (CENTRE, 0.08, chi2, 1.0e-3)]
         gr, e, chi, s, d = objects(c, g, 'clump' + tag, o, n, sph, steps)
         jr = rays_j(d).ravel()
@@ -1363,7 +1363,7 @@ HOLD = {'w0': (2.0, 3.0), 'w03': (-363257491.09, 636742508.91), 'w1': (-3.0, -2.
         'wn': (0.0, 0.3)}
 
 
-def time_w(c, g, n=12):
+def time_w(c, g, n=12, ms=(128, 256, 512, 1024), hold=None):
     """order in time of moving gas that the light pushes, with the kinetic share of the
     face flux held at 0, 0.3, 1 and natural between 0 and 1: deck D's numbers on the pulse
     (33 depths over its length, gas pressure = background radiation, v to 0.05 c), dt
@@ -1386,8 +1386,10 @@ def time_w(c, g, n=12):
                   'rad_vet/implicit_flux_x1min': None,
                   'rad_vet/implicit_ebath_x1min': 0.1,
                   'rad_vet/implicit_ebath_x1max': 0.1})
-    out, ms = {'cycles': 0}, (128, 256, 512, 1024)
+    out = {'cycles': 0}
     for w, (c0, c1) in HOLD.items():
+        if hold and w != hold:
+            continue
         f = []
         for m, d in zip(ms, c.runs([('geo_pulse.athinput', '%s_%d' % (w, m), dict(o, **{
                 'rad_vet/closure_w_c0': c0, 'rad_vet/closure_w_c1': c1,

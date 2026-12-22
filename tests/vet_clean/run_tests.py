@@ -5075,6 +5075,13 @@ TESTS = [  # name, function, in --quick
     ('advect_pulse', t_advect_pulse, False),
     ('shadow', t_shadow, False),
 ] + [('order_face_in', geotests.order_face_in, False)] + [
+    ('tgraze5', functools.partial(geotests.graze, g='spw', ndir=60,
+                                  runs=(('_e4', 1.0e4, 0.5), ('_e5', 1.0e5, 0.5))), False),
+    ('ttimew0', functools.partial(geotests.time_w, g='sp', ms=(128, 256, 512), hold='w0'),
+     False)] + [
+    ('tclump%d' % n, functools.partial(geotests.clump, g='sp', faces=('on',), taus=(t,)),
+     False) for n, t in enumerate((0.5, 1.0, 2.0, 20.0))
+] + [
     ('qclump_' + g, functools.partial(geotests.clump, g=g, faces=('on',)), False)
     for g in ('cart', 'sp')] + [
     ('geo_%s_%s' % (n, g), functools.partial(f, g=g), False) for n, f in (
