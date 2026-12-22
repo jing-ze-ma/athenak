@@ -1636,13 +1636,13 @@ void XSplit(const SA &x, const SB &xr, const int dir, const int m,
       }
       return (out > CLN_MEMUP*eo) ? CLN_MEMUP*eo/out : 1.0;
     };
-    // (donor part li: q = |li|/E_donor <= c, E_k for the cross flux (exact at the fixed
-    // point), E_old for a face source (one linear map for the step))
-    auto put = [&](const Real li, const bool src) {
+    // (donor part li: q = |li|/E_donor <= c at E_k, exact at the fixed point.  Not at
+    // E_old: where a stage's old vector has E <= 0 a source of any size became c E, its
+    // side the source's sign, and the passes flipped between two states (mlt_time))
+    auto put = [&](const Real li) {
       if (li == 0.0) return;
       const bool up = (li > 0.0);
-      const int e = src ? CLW_EO : CLW_EK;
-      const Real ed = up ? x.w(m,e,kl,jl,il) : x.w(m,e,k,j,i);
+      const Real ed = up ? x.w(m,CLW_EK,kl,jl,il) : x.w(m,CLW_EK,k,j,i);
       const Real q = (fabs(li) < x.c*ed) ? fabs(li)/ed : x.c;
       if (up) ql += q;
       if (!up) qr -= q;
@@ -1651,8 +1651,8 @@ void XSplit(const SA &x, const SB &xr, const int dir, const int m,
                     (x.bkr ? FaceInRest(x, dir, m, k, j, i) : 0.0);
     const Real s = share(cf + sr);
     ex += s*(cf + sr);
-    put((1.0 - s)*cf, false);
-    put((1.0 - s)*sr, true);
+    put((1.0 - s)*cf);
+    put((1.0 - s)*sr);
   }
   f(m,x.xq,k,j,i) = ql;
   f(m,x.xq+1,k,j,i) = qr;
