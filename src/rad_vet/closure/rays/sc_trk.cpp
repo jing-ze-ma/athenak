@@ -906,6 +906,19 @@ void TrkCut(TrkData &D, const int ic) {
   });
 }
 
+// 1/x of a number far from the ends of its range: Newton's steps from the hardware's first
+// guess, to the last digit or two and without a division's branch
+KOKKOS_INLINE_FUNCTION
+TrkReal TrkInv(const TrkReal x) {
+#if defined(__CUDA_ARCH__) && !defined(VET_TRK_FLOAT)
+  const double r = __rcp64h(x), e = Kokkos::fma(-x, r, 1.0);
+  const double y = Kokkos::fma(Kokkos::fma(e, e, e), r, r);
+  return Kokkos::fma(Kokkos::fma(-x, y, 1.0), y, y);
+#else
+  return 1/x;
+#endif
+}
+
 // of a depth d: t = e^-d, p = (1 - t)/d and h = (1 - p)/d.  d < .1: the series of h alone
 // (no exponential, no division), 1 - t = d p
 KOKKOS_INLINE_FUNCTION
@@ -1080,16 +1093,15 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
     (void) w0; (void) w1;
     (void) be; (void) old; (void) tq;   // (captured outside the constexpr branches)
     const int l = t/n3, a = t % n3;
-    const int64_t sa = s0(l), se = s0(l+1);
+    const int sa = s0(l), se = s0(l+1);
     // a crossing: optical depth d, its time term's ql and old light, T = xa Sx; Sx at its
-    // two ends from the
-    // cell's S and slopes
+    // two ends from the cell's S and slopes
     struct Cr {TrkReal d, ql, xa, io, chi, sin, sout; int fl;};   // (fl: 1 first order, 2 Io < 0)
-    auto get = [&](const int64_t s, const int dir) {
+    auto get = [&](const int s, const int dir) {
       const TrkSeg g = sg(s);
       int k = a + g.dk;
       if (k >= n3) {k -= n3;}
-      const int64_t c = static_cast<int64_t>(g.c)*n3 + k;
+      const unsigned c = static_cast<unsigned>(g.c)*n3 + k;
       const TrkCell x = cs(c);
       const TrkSlope G = gd(c);
       Cr o;
@@ -1098,9 +1110,10 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
       o.xa = 1.0;
       if constexpr (DOP) {
         const TrkVec b = be(c);
-        const TrkReal sn = dir ? -1.0 : 1.0;
-        const TrkReal gm = b.d*(1 - sn*(g.n[0]*b.a + g.n[1]*b.b + g.n[2]*b.c));
-        const TrkReal i2 = 1/(gm*gm);
+        const TrkReal u = Kokkos::fma(static_cast<TrkReal>(g.n[2]), b.c, Kokkos::fma(
+          static_cast<TrkReal>(g.n[1]), b.b, static_cast<TrkReal>(g.n[0])*b.a));
+        const TrkReal gm = Kokkos::fma(dir ? u : -u, b.d, b.d);
+        const TrkReal i2 = TrkInv(gm*gm);
         cl *= gm;
         o.xa = i2*i2;
       }
@@ -1115,104 +1128,112 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
       }
       o.d = cl*g.len;
       // (no index found at run time: it would put the segment on the stack)
-      const TrkReal s0_ = x.s + (g.xi[0]*G.a + g.xi[1]*G.b + g.xi[2]*G.c);
-      const TrkReal s1_ = x.s + (g.xi[3]*G.a + g.xi[4]*G.b + g.xi[5]*G.c);
+      const TrkReal s0_ = Kokkos::fma(static_cast<TrkReal>(g.xi[2]), G.c, Kokkos::fma(
+        static_cast<TrkReal>(g.xi[1]), G.b, Kokkos::fma(static_cast<TrkReal>(g.xi[0]), G.a,
+                                                        x.s)));
+      const TrkReal s1_ = Kokkos::fma(static_cast<TrkReal>(g.xi[5]), G.c, Kokkos::fma(
+        static_cast<TrkReal>(g.xi[4]), G.b, Kokkos::fma(static_cast<TrkReal>(g.xi[3]), G.a,
+                                                        x.s)));
       o.sin = dir ? s1_ : s0_;
       o.sout = dir ? s0_ : s1_;
       return o;
     };
-    const int64_t blo = lo(l), bhi = hi(l);   // (below the ray cut)
+    // Sx between two crossings, one value for both and both ways: the reference the stored
+    // exits are taken from
+    auto cross = [&](const Cr &x, const Cr &y) {
+      return Kokkos::fma(x.chi, x.sout, y.chi*y.sin)*TrkInv(x.chi + y.chi);
+    };
+    int m1_ = 0, m2_ = 0, m3_ = 0, m4_ = 0;   // (a reducer's own number sits in shared memory)
+    const int blo = lo(l), bhi = hi(l);   // (below the ray cut)
     for (int dir = 0; dir < 2; ++dir) {
       const int st = dir ? -1 : 1;
-      const int64_t e0 = dir ? se - 1 : sa, e1 = dir ? sa - 1 : se;
-      const int64_t up = dir ? blo - 1 : bhi;   // (the first segment past the cut)
-      const bool cut = (dir == 0) && core(l);   // (it starts at the mesh's inner face)
-      // fresh: the line comes up through the cut; dif: it starts with the diffusion
-      // intensity S - n.grad S/chi of its first cell (its S and old light)
-      bool fresh = (e0 >= blo && e0 < bhi), dif = fresh || (cut && !emi && !m0);
-      int64_t s = fresh ? up : e0;
-      if (s == e1) {continue;}
-      Cr c = get(s, dir);
-      TrkReal Sa = c.sin, Dp = 0.0;
-      auto cross = [&](const Cr &x, const Cr &y) {
-        return (x.chi*x.sout + y.chi*y.sin)/(x.chi + y.chi);
-      };
-      if (fresh) {
-        Sa = cross(get(s - st, dir), c);
-      } else {
-        // (at a mirror: the light that came out; before the first pass the source)
-        Dp = (cut ? m0 : m1) ? (mf ? TrkReal(0.0) : ei(2*(la + l) + dir,a) - Sa) :
-                               (cut ? bot : top) - Sa;
-      }
-      while (true) {
-        const int64_t s1 = s + st;
-        const bool nxt = (s1 != e1);
-        Cr n;
-        if (nxt) {n = get(s1, dir);}
-        const TrkReal Sb = nxt ? cross(c, n) : c.sout;
-        if (dif) {
+      const int e0 = dir ? se - 1 : sa, e1 = dir ? sa - 1 : se;
+      const int dn_ = dir ? bhi - 1 : blo, up = dir ? blo - 1 : bhi;   // (the cut part)
+      const bool gap = (blo < bhi), cut = (dir == 0) && core(l);   // (cut: it starts at the
+                                                                  // mesh's inner face)
+      // the way's one or two runs: down to the ray cut, and up from it (fresh)
+      const bool in_ = gap && e0 >= blo && e0 < bhi;
+      for (int run = in_ ? 1 : 0; run < (gap ? 2 : 1); ++run) {
+        const bool fresh = (run == 1);
+        int s = fresh ? up : e0;
+        const int f1 = (gap && !fresh) ? dn_ : e1;   // (one past the run)
+        if (s == e1) {break;}
+        Cr c = get(s, dir);
+        TrkReal Sa = c.sin, Dp = 0.0;
+        if (fresh) {
+          Sa = cross(get(s - st, dir), c);
+        } else {
+          // (at a mirror: the light that came out; before the first pass the source)
+          Dp = (cut ? m0 : m1) ? (mf ? TrkReal(0.0) : ei(2*(la + l) + dir,a) - Sa) :
+                                 (cut ? bot : top) - Sa;
+        }
+        int64_t w = static_cast<int64_t>(2*(s - static_cast<int64_t>(sb)) + dir)*(3*n3) + a;
+        const int64_t dw = static_cast<int64_t>(2*st)*(3*n3);   // (TrkStore: I at w, X n + a on)
+        // fresh, or from the mesh's inner face: the line starts with the diffusion
+        // intensity S - n.grad S/chi of its first cell (its S and old light)
+        if (fresh || (cut && !emi && !m0)) {
           // (the cell's own linear S, as the crossing below: the faces' S holds the jump
           // to the cell before, which over a clipped corner's depth is no slope)
           Dp = c.xa*(c.sin - (c.sout - c.sin)/c.d) - Sa;
           if constexpr (TD) {   // (and its lag behind a changing source)
             Dp += c.ql/(c.d + c.ql)*(c.io - (Sa + Dp + TrkReal(0.5)*c.xa*(c.sout - c.sin)));
           }
-          dif = false;
           if (fresh) {   // (the light through the cut face: the exit of the cell below)
-            TrkLight o = {Sa + Dp, Dp, Sa};
-            q.Put(2*(s - st - sb) + dir, a, o);
+            q.Put(2*(s - st - static_cast<int64_t>(sb)) + dir, a, TrkLight{Sa + Dp, Dp, Sa});
           }
         }
-        if (cut && s == e0) {b0(t).chi = Dp; b0(t).s = Sa;}
-        if (c.fl & 1) {nt += 1.0;}
-        if (c.fl & 2) {nv += 1.0;}
-        // the source: the cell's own linear S at every depth (Sa, Sb, one value on both
-        // sides of a crossing, are only the reference the stored exits are taken from)
-        const TrkReal Ta = c.sin, Tb = c.sout;
-        const TrkReal Sm = TrkReal(0.5)*(Ta + Tb);
-        TrkReal dn, dm;   // (the exit's I - Sb, <I> - <Sx>)
-        if constexpr (TD) {
-          if (form == 1) {
-            TrkCrossOld(c.d, c.ql, c.xa, Ta, Tb, Dp + (Sa - Ta), c.io, dn, dm);
+        if (cut && !fresh) {b0(t).chi = Dp; b0(t).s = Sa;}
+        while (true) {
+          const int s1 = s + st;
+          const bool nxt = (s1 != e1);
+          Cr n;
+          if (nxt) {n = get(s1, dir);}
+          const TrkReal Sb = nxt ? cross(c, n) : c.sout;
+          if constexpr (TD) {
+            m3_ += c.fl & 1;
+            m4_ += (c.fl >> 1) & 1;
+          }
+          // the source: the cell's own linear S at every depth (Sa, Sb are only the
+          // reference)
+          const TrkReal Ta = c.sin, Tb = c.sout;
+          TrkReal dn, dm;   // (the exit's I - Sb, <I> - <Sx>)
+          if constexpr (TD) {
+            if (form == 1) {
+              TrkCrossOld(c.d, c.ql, c.xa, Ta, Tb, Dp + (Sa - Ta), c.io, dn, dm);
+            } else {
+              TrkCrossFill(c.d, c.ql, c.xa, Ta, Tb, Dp + (Sa - Ta), c.io, dn, dm);
+            }
           } else {
-            TrkCrossFill(c.d, c.ql, c.xa, Ta, Tb, Dp + (Sa - Ta), c.io, dn, dm);
+            TrkCross(c.d, c.xa, Ta, Tb, Dp + (Sa - Ta), dn, dm);
           }
-        } else {
-          TrkCross(c.d, c.xa, Ta, Tb, Dp + (Sa - Ta), dn, dm);
+          const TrkReal im = Kokkos::fma(TrkReal(0.5), Ta + Tb, dm);
+          Dp = dn + (Tb - Sb);
+          if (im < 0) {++m1_;}
+          if (Sb < 0) {++m2_;}
+          if (keep) {
+            bool put = true;
+            if constexpr (!TD) {const int gc = sg(s).c; put = (gc >= w0 && gc < w1);}
+            if (put) {cur(0,0,0,2*s + dir,a) = static_cast<Real>(im);}
+          }
+          TrkReal *v = &q.v(w);
+          v[0] = im;
+          v[n3 + a] = Dp;
+          v[n3 + a + 1] = Sb;
+          if (s1 == f1) {
+            if (!nxt && (m0 || m1)) {eo(2*(la + l) + 1 - dir,a) = Sb + Dp;}
+            break;
+          }
+          Sa = Sb;
+          c = n;
+          s = s1;
+          w += dw;
         }
-        TrkLight o;
-        o.i = Sm + dm;
-        Dp = dn + (Tb - Sb);
-        o.d = Dp;
-        o.s = Sb;
-        if (o.i < 0) {ng += 1.0;}
-        if (Sb < 0) {ns += 1.0;}
-        bool put = keep;
-        if constexpr (!TD) {
-          if (keep) {const int gc = sg(s).c; put = (gc >= w0 && gc < w1);}
-        }
-        if (put) {
-          cur(0,0,0,2*s + dir,a) = static_cast<Real>(o.i);
-        }
-        q.Put(2*(s - sb) + dir, a, o);
-        if (!nxt) {
-          if (m0 || m1) {eo(2*(la + l) + 1 - dir,a) = Sb + Dp;}
-          break;
-        }
-        if (s1 >= blo && s1 < bhi) {   // (it leaves the rays; past the cut it is new)
-          if (up == e1) {break;}
-          s = up;
-          c = get(s, dir);
-          Sa = cross(get(s - st, dir), c);
-          fresh = dif = true;
-          continue;
-        }
-        fresh = false;
-        Sa = Sb;
-        c = n;
-        s = s1;
       }
     }
+    ng += m1_;
+    ns += m2_;
+    nt += m3_;
+    nv += m4_;
   }, Kokkos::Sum<Real>(n0), Kokkos::Sum<Real>(nx), Kokkos::Sum<Real>(nb),
      Kokkos::Sum<Real>(nn));
   D.nneg[0] += n0;
