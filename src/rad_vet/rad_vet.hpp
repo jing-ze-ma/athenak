@@ -1298,9 +1298,10 @@ class RadiationVet {
   void TrkSetup(int i0 = -1);
   int TrkBase() const;
   void TrkMove(const int i0);
+  void TrkRoom(const bool ask);
   int trk_0[2] = {0, 0};   // I^0's lines (first shell) and cut, for the first step's redos
   void TrkRedo(const bool save);
-  void TrkStatic();
+  void TrkStatic(const int c0, const int c1);
   DvceArray1D<Real> TrkMean(const RayArr5D &x);
   void TrkLeaves(const Real top, const std::function<void(int)> &walk);
   void TrkHin();
@@ -1319,7 +1320,7 @@ class RadiationVet {
   bool TrkRstHave();
   void TrkRstLoad(const RayArr5D &x, const int q);
   void TrkTdCopy();
-  void TrkTdSpare(const bool own = false);
+  void TrkTdSpare();
   void TrkTdVec(const bool bdf, const Real b0, const Real b1);
   int fvc_t[3] = {1, 1, 1}, fvc_nt[3] = {1, 1, 1}, fvc_ntile = 1, fvc_tf = 1;
   int fvc_par = 0, fvc_maxo = 0, fvc_nlev = 0;

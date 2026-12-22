@@ -112,6 +112,7 @@ struct TrkData {
   std::vector<TrkShell> hs;   // (ce.sh on the host)
   int i0 = 0;                 // the mesh's shell that is shell 0 here: the lines' base
   size_t ns = 0, nsg = 0;     // segments: own, of all ranks
+  Real own = 0.0;             // GB of the tables here (TrkRoom)
   int ng = 1, nr = 1, me = 0;
   std::vector<int> lr;        // rank r's lines [lr[r], lr[r+1])
   size_t sa = 0;              // own segments: from this one of all on
@@ -128,6 +129,7 @@ struct TrkData {
   DvceArray1D<int> lo, hi;    // a line's segments [lo, hi) below it
   bool iso_done = false;
   bool wr = false;            // the walk writes the crossings' new light
+  int w0 = 0, w1 = 2147483647;   // of cells w0 to w1 - 1 alone (static walk)
   std::vector<int> bl;        // batches of lines
   std::vector<size_t> bs;
   std::vector<double> rf, tf;
