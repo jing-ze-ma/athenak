@@ -1145,6 +1145,7 @@ def breakout_run(c, tag, n, cells, tend=14.0, over=None):
         'time/evolution': 'dynamic', 'time/kinematic_momentum': None,
         'hydro/rsolver': 'hllc', 'rad_vet/arad': 1.0e20, 'problem/e_out': 1.0e-6,
         'problem/r0': 1.0, 'mesh/ix1_bc': 'reflect',
+        'rad_vet/ray_trk_ang': 0.3,   # (thin shells: read by ray_trk only)
         'rad_vet/kappa_p': 0.01*5000/30, 'rad_vet/kappa_s': 0.99*5000/30,
         'output1/dcycle': every, 'output4/dcycle': every, 'output6/dcycle': every})
     d = c.run('bath_uniform.athinput', tag, dict(o, **(over or {})))
