@@ -1722,14 +1722,13 @@ void RadiationVet::TrkRstWrite(IOWrapper &f, const IOWrapperSizeT at, const bool
   if (two) {HrTdOldDev();}
   int64_t h[kTrkHd/8];
   TrkRstHead(D, trk_set, two ? 2 : 1, h);
-  auto put = [&](const void *p, const IOWrapperSizeT n, const IOWrapperSizeT o,
-                 const char *type) {
-    if (f.Write_any_type_at(p, n, o, type, one) != n) {
+  auto put = [&](const void *p, const IOWrapperSizeT n, const IOWrapperSizeT o) {
+    if (f.Write_any_type_at(p, n, o, "byte", one) != n) {
       TrkFatal("the old light was not written to the restart file");
     }
     f.PackFlush();   // (p is used again)
   };
-  if (D.me == 0 || one) {put(h, kTrkHd, at, "byte");} else {f.PackFlush();}
+  if (D.me == 0 || one) {put(h, kTrkHd, at);} else {f.PackFlush();}
   // (packed files: as many flushes on every rank)
   int64_t n = 2*static_cast<int64_t>(D.ns)*D.n3, nm = n;
 #if MPI_PARALLEL_ENABLED
@@ -1747,8 +1746,13 @@ void RadiationVet::TrkRstWrite(IOWrapper &f, const IOWrapperSizeT at, const bool
       if (m <= 0) {f.PackFlush(); continue;}
       Kokkos::deep_copy(Kokkos::subview(b, std::make_pair(int64_t{0}, m)),
                         DvceArray1D<RayReal>(x.data() + c, m));
-      f.PackShape(D.n3, 1, m/D.n3);
-      put(b.data(), m, at + kTrkHd + (q*nt + s0 + c)*z, (z == 8) ? "double" : "float");
+      const IOWrapperSizeT o = at + kTrkHd + (q*nt + s0 + c)*z;
+      if (f.Packed()) {
+        f.PackAdd(b.data(), z, D.n3, 1, m/D.n3, o);
+        f.PackFlush();
+      } else {
+        put(b.data(), m*z, o);
+      }
     }
   }
 }
