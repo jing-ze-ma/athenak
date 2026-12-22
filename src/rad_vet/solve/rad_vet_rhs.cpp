@@ -412,42 +412,69 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat, const bool fac
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void RhsFacesDir
-//! \brief RhsFaces' kernel for faces normal to n, n a template argument: one face body
+//! \fn void RhsFaceBody
+//! \brief RhsFaces' work on face (k,j,i) normal to n: args x, F^H state xh, source args xr
+
+template <int n, typename SA, typename SH, typename SR>
+KOKKOS_FORCEINLINE_FUNCTION
+void RhsFaceBody(const SA &x, const SH &xh, const SR &xr, const int m, const int k,
+                 const int j, const int i) {
+  const bool xsp = (x.xq >= 0);   // (the donor split)
+  Real al, ar, u[3] = {0.0, 0.0, 0.0};   // (the sources of FaceWeights, once)
+  // (the face's w- and variant-free terms, once for xr's and xh's evaluations)
+  FacePre pre;
+  FacePreFill(x, n, m, k, j, i, pre);
+  if (xsp || x.fsf) FaceWeights(xr, n, m, k, j, i, al, ar, u, &pre);
+  if (xsp) XSplit(x, xr, n, m, k, j, i, u, &pre);
+  // (the operator's face weights, FaceWeights of x = those of xr plus the donor
+  // q XSplit just set; ar in CLF_QL + 2, as CLF_QL + 1 holds CLF_SR until the rows
+  // read it: PreconditionerSetup moves it)
+  if (xsp) {
+    const bool bf = IsBoundaryFace(x, n, m, k, j, i);
+    x.fc[n](m,CLF_QL,k,j,i) = bf ? al : al + x.fc[n](m,x.xq,k,j,i);
+    x.fc[n](m,CLF_QL+2,k,j,i) = bf ? ar : ar + x.fc[n](m,x.xq+1,k,j,i);
+  }
+  x.fc[n](m,CLF_SR,k,j,i) = FaceSource(x, n, m, k, j, i,
+                                       (xsp || x.fsf) ? u : nullptr, &pre);
+  if (x.feedback) {
+    x.fc[n](m,CLF_N,k,j,i) = FaceFluxBody<n>(xh, CLW_EK, n, m, k, j, i, true, &pre);
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RhsFacesDir, RhsFacesEnd
+//! \brief RhsFaces' kernels for faces normal to n, n a template argument: one face body
 //! per kernel (a run-time switch over the three directions left two of the bodies as
-//! device calls with their spill frames); the same operations in the same order
+//! device calls with their spill frames).  RhsFacesDir: the faces inside the MeshBlocks,
+//! on args with inr; RhsFacesEnd: the blocks' two end planes, which may be physical
+//! boundaries.  In one kernel (400 KB) half of the stalls waited for instructions
 
 struct RhsFaceGrid {int nmb1, ks, ke, js, je, is, ie;};
 
 template <int n, typename SA, typename SH, typename SR>
 static void RhsFacesDir(const SA *px, const SH *pxh, const SR *pxr,
                         const RhsFaceGrid &g) {
-  constexpr int dk = (n == 2), dj = (n == 1), di = (n == 0);
-  SolveFor<4, ATHENA_LB_RHSAF>("cln_rhsaf", g.nmb1, g.ks, g.ke+dk, g.js, g.je+dj, g.is,
-                               g.ie+di,
+  static_assert(SA::inr && SH::inr && SR::inr, "inner faces' args");
+  SolveFor<4, ATHENA_LB_RHSAF>("cln_rhsaf", g.nmb1, g.ks+(n == 2), g.ke, g.js+(n == 1),
+                               g.je, g.is+(n == 0), g.ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const SA &x = *px;   // in device memory: no per-thread copy
-    const SH &xh = *pxh;
-    const bool xsp = (x.xq >= 0);   // (the donor split)
-    Real al, ar, u[3] = {0.0, 0.0, 0.0};   // (the sources of FaceWeights, once)
-    // (the face's w- and variant-free terms, once for xr's and xh's evaluations)
-    FacePre pre;
-    FacePreFill(x, n, m, k, j, i, pre);
-    if (xsp || x.fsf) FaceWeights(*pxr, n, m, k, j, i, al, ar, u, &pre);
-    if (xsp) XSplit(x, *pxr, n, m, k, j, i, u, &pre);
-    // (the operator's face weights, FaceWeights of x = those of xr plus the donor
-    // q XSplit just set; ar in CLF_QL + 2, as CLF_QL + 1 holds CLF_SR until the rows
-    // read it: PreconditionerSetup moves it)
-    if (xsp) {
-      const bool bf = IsBoundaryFace(x, n, m, k, j, i);
-      x.fc[n](m,CLF_QL,k,j,i) = bf ? al : al + x.fc[n](m,x.xq,k,j,i);
-      x.fc[n](m,CLF_QL+2,k,j,i) = bf ? ar : ar + x.fc[n](m,x.xq+1,k,j,i);
-    }
-    x.fc[n](m,CLF_SR,k,j,i) = FaceSource(x, n, m, k, j, i,
-                                         (xsp || x.fsf) ? u : nullptr, &pre);
-    if (x.feedback) {
-      x.fc[n](m,CLF_N,k,j,i) = FaceFluxBody<n>(xh, CLW_EK, n, m, k, j, i, true, &pre);
-    }
+    RhsFaceBody<n>(*px, *pxh, *pxr, m, k, j, i);   // (args in device memory)
+  });
+}
+
+template <int n, typename SA, typename SH, typename SR>
+static void RhsFacesEnd(const SA *px, const SH *pxh, const SR *pxr,
+                        const RhsFaceGrid &g) {
+  const int lo = (n == 0) ? g.is : ((n == 1) ? g.js : g.ks);
+  const int hi = (n == 0) ? g.ie + 1 : ((n == 1) ? g.je + 1 : g.ke + 1);
+  SolveFor<4, ATHENA_LB_RHSAF>("cln_rhsafe", g.nmb1, (n == 2) ? 0 : g.ks,
+                               (n == 2) ? 1 : g.ke, (n == 1) ? 0 : g.js,
+                               (n == 1) ? 1 : g.je, (n == 0) ? 0 : g.is,
+                               (n == 0) ? 1 : g.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const int s = (n == 0) ? i : ((n == 1) ? j : k), f = s ? hi : lo;
+    RhsFaceBody<n>(*px, *pxh, *pxr, m, (n == 2) ? f : k, (n == 1) ? f : j,
+                   (n == 0) ? f : i);
   });
 }
 
@@ -477,13 +504,23 @@ void RadiationVet::RhsFaces() {
   // (the pass's operator face weights too, where the donor split is on: cln_fwq)
   cln_fwq = (x.xq >= 0);
   if (UseSphArgs(x)) {   // (the three args differ in SphArgs' constants only: one copy)
-    RhsFacesDir<0>(AsSph(px), AsSph<1>(px), AsSph<2>(px), g);
-    RhsFacesDir<1>(AsSph(px), AsSph<1>(px), AsSph<2>(px), g);
-    RhsFacesDir<2>(AsSph(px), AsSph<1>(px), AsSph<2>(px), g);
+    const auto *q = AsSph<0, true>(px);
+    const auto *qh = AsSph<1, true>(px);
+    const auto *qr = AsSph<2, true>(px);
+    RhsFacesDir<0>(q, qh, qr, g);
+    RhsFacesDir<1>(q, qh, qr, g);
+    RhsFacesDir<2>(q, qh, qr, g);
+    RhsFacesEnd<0>(AsSph(px), AsSph<1>(px), AsSph<2>(px), g);
+    RhsFacesEnd<1>(AsSph(px), AsSph<1>(px), AsSph<2>(px), g);
+    RhsFacesEnd<2>(AsSph(px), AsSph<1>(px), AsSph<2>(px), g);
   } else {
-    RhsFacesDir<0>(px, pxh, pxr, g);
-    if (nf > 1) RhsFacesDir<1>(px, pxh, pxr, g);
-    if (nf > 2) RhsFacesDir<2>(px, pxh, pxr, g);
+    const auto *q = AsInner(px), *qh = AsInner(pxh), *qr = AsInner(pxr);
+    RhsFacesDir<0>(q, qh, qr, g);
+    if (nf > 1) RhsFacesDir<1>(q, qh, qr, g);
+    if (nf > 2) RhsFacesDir<2>(q, qh, qr, g);
+    RhsFacesEnd<0>(px, pxh, pxr, g);
+    if (nf > 1) RhsFacesEnd<1>(px, pxh, pxr, g);
+    if (nf > 2) RhsFacesEnd<2>(px, pxh, pxr, g);
   }
   LayerMatch(cln_fc1, CLF_SR);   // (layered mesh: the sources' divergence telescopes)
 }

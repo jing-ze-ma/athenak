@@ -340,6 +340,8 @@ constexpr int CLW_NX = 65;
 //! \brief everything the device functions of the clean solve read
 
 struct SolveArgs {
+  // (true in InnerArgs, SphArgs<V, true>: a kernel of a direction's inner faces only)
+  static constexpr bool inr = false;
   DvceArray5D<Real> cs;        // closure of the stage
   WorkVec w;                    // work vectors
   FaceVars fc[3];                // face variables in x1, x2, x3
@@ -437,8 +439,9 @@ struct SolveArgs {
 //! A layered mesh (lay) stays a run-time switch.  Adds no data: a SolveArgs pointer
 //! is read as one (AsSph)
 
-template <int V = 0>
+template <int V = 0, bool In = false>
 struct SphArgs : public SolveArgs {
+  static constexpr bool inr = In;
   static constexpr bool sph = true, cub = false, str1 = false, geo = true;
   static constexpr bool multi_d = true, three_d = true, ys = true, feedback = true;
   static constexpr bool fsf = false, fsl = (V != 2 && V != 3), rfl = false, fwc = false;
@@ -452,10 +455,26 @@ inline bool UseSphArgs(const SolveArgs &x) {
          x.nf == 3 && x.xq == CLF_NF;
 }
 
-template <int V = 0>
-inline const SphArgs<V> *AsSph(const SolveArgs *px) {
-  static_assert(sizeof(SphArgs<V>) == sizeof(SolveArgs), "SphArgs adds no data");
-  return static_cast<const SphArgs<V> *>(px);
+template <int V = 0, bool In = false>
+inline const SphArgs<V, In> *AsSph(const SolveArgs *px) {
+  static_assert(sizeof(SphArgs<V, In>) == sizeof(SolveArgs), "SphArgs adds no data");
+  return static_cast<const SphArgs<V, In> *>(px);
+}
+
+//----------------------------------------------------------------------------------------
+//! \struct InnerArgs
+//! \brief SolveArgs (any mesh) of a kernel over a direction's faces that end no
+//! MeshBlock: IsBoundaryFace of its own face is false at compile time, so the boundary
+//! conditions' code and the forms without a FacePre are not in it (a kernel larger than
+//! the GPU's instruction cache waits for its code)
+
+struct InnerArgs : public SolveArgs {
+  static constexpr bool inr = true, fwc = false;   // (fwc: set after the faces' passes)
+};
+
+inline const InnerArgs *AsInner(const SolveArgs *px) {
+  static_assert(sizeof(InnerArgs) == sizeof(SolveArgs), "InnerArgs adds no data");
+  return static_cast<const InnerArgs *>(px);
 }
 
 // the cubed sphere's geometry slot C + n (g.At<C>, for an args type SA)
