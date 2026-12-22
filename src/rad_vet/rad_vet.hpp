@@ -1271,6 +1271,8 @@ class RadiationVet {
   bool vgd_trk = false;
   int trk_set[3] = {16, 24, 24};
   Real trk_store = 20.0;
+  int trk_old = 2;        // ray_trk_old: form of a crossing's time term (TrkCrossRho)
+  bool trk_s2 = false;    // (vgd_tds holds a stage or BDF2 vector, vgd_tdp I^n)
   std::shared_ptr<TrkData> trk;
   RayArr5D trk_cur;
   void TrkSetup();
@@ -1280,6 +1282,8 @@ class RadiationVet {
   void TrkBook(const int ib, const Real top);
   void TrkClosure();
   void TrkTdInit();
+  void TrkRst(const RayArr5D &x, const int m0, const int q0, const int c0);
+  void TrkRstLoad(const RayArr5D &x, const int q0);
   void TrkTdCopy();
   void TrkTdLine(const RayArr5D &dst, const Real b1, const RayArr5D &x, const Real b2,
                  const RayArr5D &y);
@@ -2327,21 +2331,22 @@ class RadiationVet {
   // restart channels: I^n, (the one build: I^{n-1} and its time, HrTdRst), iw's
   // E^n, vgd_tda
   // (the one build: I^{n-1}, its time and, with a rotating set, its set vgd_tdoa)
-  // (ray_trk: none yet, a restart's lines start from the restart state)
+  // HrTdNd: channels of one light: the directions; ray_trk: a cell's crossings (TrkRst)
+  int trk_nch = 0;
+  int HrTdNd() const {return vgd_trk ? trk_nch : vgd_n;}
   int HrTdNch() const {
-    if (vgd_trk) {return 0;}
-    return 2*vgd_n + 3 + (ScRotOn() ? 1 : 0);
+    return 2*HrTdNd() + 3 + (ScRotOn() ? 1 : 0);
   }
   // HrTdOff: where a restart's I^n starts (0), -1: not this run's layout (also a file
   // without I^{n-1}, vgd_n + 2 channels, and one with or without the set of I^{n-1},
   // HrTdFileOld)
   int HrTdOff() const {
     if (vgd_tdrh.extent_int(1) == HrTdNch()) return 0;
-    return (vgd_tdrh.extent_int(1) == vgd_n + 2 || HrTdFileOld()) ? 0 : -1;
+    return (vgd_tdrh.extent_int(1) == HrTdNd() + 2 || HrTdFileOld()) ? 0 : -1;
   }
   bool HrTdFileOld() const {
     const int e = vgd_tdrh.extent_int(1);
-    return e == 2*vgd_n + 3 || e == 2*vgd_n + 4;
+    return e == 2*HrTdNd() + 3 || e == 2*HrTdNd() + 4;
   }
   ScIView HrTdVi();
   DvceArray1D<int> vgd_tdwi;   // band ring: vgd_i's compact slabs, wi 0
@@ -2368,7 +2373,7 @@ class RadiationVet {
   // at a time through vgd_tdr (no nmb-sized scratch), on the device stream (no fence:
   // the writer fences); false: no I^n yet (RstFv's)
   template <typename V> bool HrTdRstTo(const V &dst, const int mb, const int q0 = 0) {
-    if (!vgd_tds.is_allocated() || vgd_trk) return false;
+    if (!vgd_tds.is_allocated()) return false;
     const int nc = dst.extent_int(0);
     for (int c = 0; c < nc; c += kHrTdRstC) {
       const auto cr = std::make_pair(c, std::min(nc, c + kHrTdRstC));
@@ -2382,7 +2387,7 @@ class RadiationVet {
   }
   static constexpr int kHrTdRstC = 8;
   // the record's only ray channels are I^n's: restart.cpp may window them
-  bool HrTdRstWin() const {return vgd_tds.is_allocated() && !vgd_trk && !RstCssc();}
+  bool HrTdRstWin() const {return vgd_tds.is_allocated() && !RstCssc();}
   void HrTdBase();
   DvceArray5D<Real> cln_fcell;    // the cell F rows' solution (HrCellFlux)
   DvceArray5D<Real> cln_fray;     // the rays' flux factor (cs: frame of y)

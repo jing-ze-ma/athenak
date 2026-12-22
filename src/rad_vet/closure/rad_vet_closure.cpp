@@ -427,7 +427,9 @@ void RadiationVet::ClosureIterate() {
     std::swap(vgd_tds, vgd_tdp);
     std::swap(vgd_tda, vgd_tdpa);
   }
+  trk_s2 = s2 && vgd_trk;
   TraceRays();
+  trk_s2 = false;
   if (s2) {
     std::swap(vgd_tds, vgd_tdp);
     std::swap(vgd_tda, vgd_tdpa);

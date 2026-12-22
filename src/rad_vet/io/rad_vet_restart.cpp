@@ -175,7 +175,7 @@ int RadiationVet::Time2RstBytes(const int ch) {
     return static_cast<int>(sizeof(HistReal));
   }
   const int q = ch - (Time2RstNchWant() - HrTdNch());
-  const bool ray = vgd_tds.is_allocated() && q >= 0 && q < 2*vgd_n;
+  const bool ray = vgd_tds.is_allocated() && q >= 0 && q < 2*HrTdNd();
   return static_cast<int>(ray ? sizeof(RayReal) : sizeof(Real));
 }
 
