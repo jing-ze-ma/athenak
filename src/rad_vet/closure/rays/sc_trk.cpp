@@ -1537,7 +1537,10 @@ void RadiationVet::TrkMove(const int i0) {
                     1, 2*D.ns, n3);
   };
   vgd_tds = make("trk_old");
-  if (!keep) {return;}
+  if (!keep) {   // (no light yet: TraceRays makes it)
+    if (cln_poisonon) {Kokkos::deep_copy(vgd_tds, RayReal(cln_poison));}
+    return;
+  }
   TrkLoad();
   TrkCut(D, vray_icut - i0);
   trk_cur = vgd_tds;
@@ -2078,6 +2081,7 @@ void RadiationVet::TrkTdInit() {
   if (trk_old == 0) {   // (else TrkTdSpare)
     trk_cur = RayArr5D("trk_cur", 1, 1, 1, nst, nsl);
   }
+  if (cln_poisonon && trk_old != 0) {Kokkos::deep_copy(vgd_tds, RayReal(cln_poison));}
   vgd_tdb0 = 0;
   vgd_tdf = !rf && !vgd_tdloc;
   vgd_tdal = !rf && vgd_tdloc;
