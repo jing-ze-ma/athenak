@@ -746,6 +746,8 @@ def doppler_sp(c, n=16):
     ds = c.runs([('bath_uniform.athinput', tag, dict(bath_keys('w60', n, r0, r1), **{
         'problem/gas_rho': 1.0e6, 'rad_vet/kappa_p': 1.0e-6, 'rad_vet/kappa_s': 0.0,
         'rad_vet/gas_feedback': 'true', 'problem/gas_rot': om,
+        # (the gas frozen: free to move it spreads and cools, a T^4 falls 4 % in 20 steps)
+        'time/evolution': 'kinematic', 'hydro/rsolver': 'advect', 'time/cfl_number': 1.0e6,
         'rad_vet/implicit_ebath_x1min': 0.0, 'rad_vet/implicit_ebath_x1max': 0.0,
         'time/nlim': 20, 'time/dt_fixed': 0.2}), {})
         for tag, om in (('rest', 0.0), ('moving', 0.2))])
@@ -755,6 +757,7 @@ def doppler_sp(c, n=16):
         y = [v[k].mean(0).T for k in ('vet_e', 'vet_f1', 'vet_f3')]
         for k, a, b, s in zip(('E', 'Fr', 'Fphi'), y, rf, sc):
             out['%s_%s' % (tag, k)] = d1(a, b, s)
+        out['%s_t' % tag] = float(v['time'])
         out['%s_mid_Fphi' % tag] = [float(y[2][n//2, n//2]), float(rf[2][n//2, n//2])]
     out['finite'] = bool(all(np.all(np.isfinite(x)) for x in out.values()))
     return out
