@@ -29,6 +29,7 @@
 #include "parameter_input.hpp"
 #include "tasklist/task_list.hpp"
 #include "bvals/bvals.hpp"
+#include "outputs/io_wrapper.hpp"
 #include "utils/host_pump.hpp"
 #include "utils/time_table.hpp"
 #include "rad_vet/params/rad_vet_defs.hpp"
@@ -1277,15 +1278,27 @@ class RadiationVet {
   bool trk_s2 = false;    // (vgd_tds holds a stage or BDF2 vector, vgd_tdp I^n)
   std::shared_ptr<TrkData> trk;
   RayArr5D trk_cur;
-  void TrkSetup();
+  int trk_leaves = 8;     // runs of lines tallied alone: the most ranks (rays/sc_trk.hpp)
+  void TrkSetup(int i0 = -1);
+  int TrkBase() const;
+  void TrkMove(const int i0);
+  DvceArray1D<Real> TrkMean(const RayArr5D &x);
+  void TrkLeaves(const Real top, const std::function<void(int)> &walk);
+  void TrkHin();
   void TrkLoad();
   void TrkPass();
   template <bool DOP, bool TD> void TrkWalk(const int ib, const bool first);
-  void TrkBook(const int ib, const Real top);
+  void TrkBook(const int ib, const Real top, const int lv);
   void TrkClosure();
   void TrkTdInit();
-  void TrkRst(const RayArr5D &x, const int m0, const int q0, const int c0);
-  void TrkRstLoad(const RayArr5D &x, const int q0);
+  // the old light behind the restart file's records (at: its place, one: a file per rank);
+  // a restart's file, kept until the first build reads it
+  std::string trk_rstf;
+  IOWrapperSizeT trk_rsta = 0;
+  bool trk_rst1 = false;
+  void TrkRstWrite(IOWrapper &f, const IOWrapperSizeT at, const bool one);
+  bool TrkRstHave();
+  void TrkRstLoad(const RayArr5D &x, const int q);
   void TrkTdCopy();
   void TrkTdLine(const RayArr5D &dst, const Real b1, const RayArr5D &x, const Real b2,
                  const RayArr5D &y);
@@ -2333,9 +2346,8 @@ class RadiationVet {
   // restart channels: I^n, (the one build: I^{n-1} and its time, HrTdRst), iw's
   // E^n, vgd_tda
   // (the one build: I^{n-1}, its time and, with a rotating set, its set vgd_tdoa)
-  // HrTdNd: channels of one light: the directions; ray_trk: a cell's crossings (TrkRst)
-  int trk_nch = 0;
-  int HrTdNd() const {return vgd_trk ? trk_nch : vgd_n;}
+  // HrTdNd: channels of one light: the directions; ray_trk: none (TrkRstWrite)
+  int HrTdNd() const {return vgd_trk ? 0 : vgd_n;}
   int HrTdNch() const {
     return 2*HrTdNd() + 3 + (ScRotOn() ? 1 : 0);
   }

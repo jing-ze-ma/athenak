@@ -79,8 +79,10 @@ class IOWrapper {
                IOWrapperSizeT n3, IOWrapperSizeT offset);
   void PackFlush();
   bool Packed() const {return pk_on_;}
+  const std::string &Name() const {return name_;}   // of the file opened last
 
  private:
+  std::string name_;
   struct PackEnt {IOWrapperSizeT at, n, fat, fn;};   // plain file's offset, bytes; file's
   struct PackJob {const char *p; int es; IOWrapperSizeT n1, n2, n3, at;};
   bool pk_on_ = false, pk_single_ = false;

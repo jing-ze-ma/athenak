@@ -8,7 +8,7 @@
 //! \file sc_trk.hpp
 //! \brief rad_vet/ray_trk: the device tables of the shared straight tracks (sc_trk.cpp).
 //!
-//! Cells are global: t = c*n3 + k, c = i*n2 + j.  A line's segment list serves the n3
+//! Cells are global: t = c*n3 + k, c = i*n2 + j, i from the first shell held (TrkData::i0).  A line's segment list serves the n3
 //! lanes (the phi rotation is a symmetry of the mesh): lane a of segment s lies in cell
 //! (sg(s).c, (a + sg(s).dk) mod n3).
 //! Along a line: Sx(x) = the comoving source, linear between two crossings, ONE value per
@@ -16,6 +16,12 @@
 //!   xa = chi_l Gamma^-4/(chi_l + q'), xb = q' I_old/(chi_l + q'), chi_l = chi Gamma,
 //! q' = q V/V_s: the time term's 1/(c dt) over the volume V_s the lines sample of the
 //! cell.  Transported is D = I - Sx, so a face's net light is the sum of the exits' D.
+//!
+//! Several ranks: every rank holds the source of the whole mesh and walks its own lines
+//! (their tables and old light are here alone).  The lines are cut into ng fixed runs
+//! (leaves, ray_trk_leaves), each tallied alone; leaves are added two by two, then four by
+//! four .., on a rank and on over the ranks, so the sums are the same bits on any number
+//! of ranks (a power of two up to ng) and in any MeshBlock layout.
 
 #include <vector>
 #include "athena.hpp"
@@ -42,9 +48,41 @@ struct TrkLight {TrkReal i, d, x, s;};       // mean light, exit's D, <Sx> - S_c
 enum TrkSlot {TRK_J = 0, TRK_K = 1, TRK_HP = 7, TRK_HM = 10, TRK_KM = 13, TRK_KP = 16,
               TRK_C1 = 25, TRK_X = 26, TRK_F = 27, TRK_N = 57};
 
+// where a cell's tallies are: MeshBlock by MeshBlock (a rank's are one run), in one the
+// slots one after the other
+struct TrkMap {
+  int nx1, nx2, nx3, i0, nb1, nb2, n2, n3, g0, g1;   // (own MeshBlocks: g0 .. g1 - 1)
+  DvceArray1D<int> gid;        // of a place in the lattice of MeshBlocks
+  DvceArray2D<int> org;        // a MeshBlock's first cell held (i, j, k), its shells held
+  DvceArray1D<int64_t> base;   // cells held before it
+  KOKKOS_INLINE_FUNCTION int Gid(const int i, const int j, const int k) const {
+    return gid(((k/nx3)*nb2 + j/nx2)*nb1 + (i + i0)/nx1);
+  }
+  KOKKOS_INLINE_FUNCTION int64_t Num(const int g) const {   // (slot v is v Num further)
+    return static_cast<int64_t>(org(g,3))*nx2*nx3;
+  }
+  KOKKOS_INLINE_FUNCTION
+  int64_t At(const int nv, const int g, const int i, const int j, const int k) const {
+    return nv*base(g) +
+           (static_cast<int64_t>(i - org(g,0))*nx2 + j - org(g,1))*nx3 + k - org(g,2);
+  }
+};
+
 struct TrkData {
-  int n1 = 0, n2 = 0, n3 = 0, nl = 0, nc = 0, nb = 0;
-  size_t ns = 0;
+  int n1 = 0, n2 = 0, n3 = 0, nl = 0, nc = 0, nb = 0;   // (own lines, batches)
+  int i0 = 0;                 // the mesh's shell that is shell 0 here: the lines' base
+  size_t ns = 0, nsg = 0;     // segments: own, of all ranks
+  int ng = 1, nr = 1, me = 0;
+  std::vector<int> lr;        // rank r's lines [lr[r], lr[r+1])
+  size_t sa = 0;              // own segments: from this one of all on
+  std::vector<char> b0lf;     // batch b starts a leaf
+  std::vector<int> b1lf;      // the (own) leaf it ends, or -1
+  TrkMap mp;
+  std::vector<int64_t> rb;    // rank r's cells held [rb[r], rb[r+1])
+  std::vector<DvceArray1D<Real>> us;   // tallies of open sums, us[0] the pass's
+  std::vector<DvceArray2D<Real>> bus;
+  DvceArray1D<Real> gb, fb, bb;        // other ranks' source, faces, cut light
+  DvceArray1D<Real> rv;                // and parts of the own tallies
   Real w = 0.0;
   int ic = 0;                 // the ray cut: first shell walked (TrkCut)
   DvceArray1D<int> lo, hi;    // a line's segments [lo, hi) below it
@@ -58,22 +96,20 @@ struct TrkData {
   DvceArray1D<char> core;
   DvceArray1D<TrkEnt> en;
   DvceArray1D<unsigned> off;         // (batch*nc + c)*6 + face -> en
-  DvceArray1D<unsigned> boff, bent;  // per j: the core lines that start there
+  DvceArray1D<unsigned> boff, bent;  // per leaf and j: the core lines that start there
   DvceArray1D<TrkReal> bwq;          // (bent's order) face share
   DvceArray2D<TrkReal> bf;           // (bent's order) direction in the face's frame
   DvceArray1D<int> bdk;
-  int nch = 0;                       // restart channels of one light: 2 x the most
-  DvceArray1D<int> po, pl;           // segments of any cell; cell c's: pl(po(c) ..)
   DvceArray1D<TrkReal> vr, hr;       // V_s/V of a cell c; shell widths
   DvceArray1D<Real> a1, a2, a3;      // face areas: (i*n2 + j), (i*(n2+1) + j), (i*n2+j)
-  DvceArray2D<int> org;              // a MeshBlock's first global cell
+  DvceArray2D<int> org;              // an own MeshBlock's first cell (i < 0: below i0)
   // state
   DvceArray1D<TrkCell> cs;
   DvceArray1D<TrkVec> gd, be;
   DvceArray1D<TrkLight> q;           // one batch
   DvceArray1D<TrkCell> b0;           // (line, lane): the entering D, Sx at the cut
-  DvceArray2D<Real> u, iso;          // (slot, t), (slot, c): the tallies; those of I = 1
-  DvceArray2D<Real> bu, biso;        // (5, j*n3 + k): the light entering through the cut
+  DvceArray2D<Real> iso;             // (slot, c): the tallies of I = 1
+  DvceArray2D<Real> biso;            // (bus: (5, j*n3 + k), biso (5, j)): the light entering through the cut
   // x1 mirrors (mir: inner, outer): the light out of (eo) and into (ei) the line ends
   // 2*line + (0 start, 1 end); end e takes the mean of the exits ms(e,.) with the weights
   // mw(e,.), md(e,.) lanes on

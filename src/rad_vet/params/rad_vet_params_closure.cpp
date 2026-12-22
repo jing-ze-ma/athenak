@@ -254,9 +254,10 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     // ray_fvc (read only when named, false): the one exact-crossing walk (Cartesian slab,
     // rays/sc_fvc_cart.cpp); the E rows then take the rays' booked face sums
     // (ray_face_own true unless named)
-    // ray_trk (read only when named, false): shared straight tracks (sp wedge, one GPU;
+    // ray_trk (read only when named, false): shared straight tracks (sp wedge;
     // rays/sc_trk.cpp); the rows read its face sums as ray_fvc's.  ray_trk_nc, _npsi, _nt
-    // the line set, ray_trk_store GB of light per batch
+    // the line set, ray_trk_store GB of light per batch, ray_trk_leaves
+    // the runs of lines added as a tree (>= the ranks)
     if (pin->DoesParameterExist("rad_vet","ray_trk") &&
         pin->GetBoolean("rad_vet","ray_trk")) {
       vgd_trk = vgd_fvc = true;
@@ -269,6 +270,9 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       }
       if (pin->DoesParameterExist("rad_vet","ray_trk_old")) {
         trk_old = pin->GetInteger("rad_vet","ray_trk_old");
+      }
+      if (pin->DoesParameterExist("rad_vet","ray_trk_leaves")) {
+        trk_leaves = pin->GetInteger("rad_vet","ray_trk_leaves");
       }
       if (pin->DoesParameterExist("rad_vet","ray_trk_store")) {
         trk_store = pin->GetReal("rad_vet","ray_trk_store");
