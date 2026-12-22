@@ -2416,9 +2416,8 @@ class RadiationVet {
   DvceArray5D<Real> PdvFaces(const DvceArray5D<Real> &q, const bool hyd);
   void PdvHydro(Driver *pdrive, const int stage);
   void PdvStage(const bool first);
-  void FluxConeBook(const DvceArray5D<Real> &fx, const bool wb);
+  void FluxConeBook(const DvceArray5D<Real> &fx);
   void FluxConeState();
-  Real cln_fcb[3] = {0.0, 0.0, 0.0};   // flux_cone: this write-back's cut momentum
   Real cln_fcn[4] = {0.0, 0.0, 0.0, 0.0};   // the run's: cells cut, signed momentum
   void HrFaceF();
   void HrBooks(const int phase);
