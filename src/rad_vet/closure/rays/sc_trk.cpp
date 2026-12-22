@@ -81,6 +81,14 @@ TrkCol TrkAcross(int j, int k, const int n2, const int n3, const int w0, const i
   return {j, (k + n3) % n3};
 }
 
+// a build's phases as Kokkos regions, one after the other (nothing without a tool)
+void TrkPhase(const char *s) {
+  static bool open = false;
+  if (open) {Kokkos::Profiling::popRegion();}
+  open = (s != nullptr);
+  if (open) {Kokkos::Profiling::pushRegion(s);}
+}
+
 // every rank's run [o[r], o[r+1]) of a device array to all ranks, in place
 template <class T>
 void TrkAll(const DvceArray1D<T> &a, const std::vector<int64_t> &o, const int me) {
@@ -775,6 +783,7 @@ void RadiationVet::TrkSetup(int i0) {
 //! \brief the rays' source (VetRaySource's, unchanged) on the global cells, and S's slopes
 
 void RadiationVet::TrkLoad() {
+  TrkPhase("ph:trk_fill");
   TrkData &D = *trk;
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int n1 = D.n1, n3 = D.n3;
@@ -806,6 +815,7 @@ void RadiationVet::TrkLoad() {
     }
   });
   if (D.nr > 1) {   // the other ranks' cells
+    TrkPhase("ph:trk_gather");
     const int nv = dop ? 6 : 2;
     if (static_cast<int64_t>(D.gb.size()) < nv*D.rb[D.nr]) {
       D.gb = DvceArray1D<Real>();
@@ -845,6 +855,7 @@ void RadiationVet::TrkLoad() {
     TrkAll(gb, o, D.me);
     copy(false);
   }
+  TrkPhase("ph:trk_grad");
   // S's change over half a cell along r, theta, phi: the two one-sided slopes per optical
   // depth, each weighted by its neighbour's optical depth (exact for S linear in optical
   // depth; an opaque body beside a vacuum keeps its own S)
@@ -1574,9 +1585,12 @@ void RadiationVet::TrkLeaves(const Real top, const std::function<void(int)> &wal
   TrkData &D = *trk;
   std::vector<int> up;   // the open sums' heights
   for (int b = 0; b < D.nb; ++b) {
+    TrkPhase("ph:trk_walk");
     walk(b);
+    TrkPhase("ph:trk_book");
     TrkBook(b, top, up.size());
     if (D.b1lf[b] < 0) {continue;}
+    TrkPhase("ph:trk_tree");
     int h = 0;
     for (; !up.empty() && up.back() == h; ++h) {
       up.pop_back();
@@ -2019,6 +2033,7 @@ void RadiationVet::TrkRedo(const bool save) {
 void RadiationVet::TrkPass() {
   if (trk == nullptr) {TrkFatal("no lines");}
   trk_inb = true;
+  TrkPhase("ph:trk_setup");
   // (the cut near the lines' base, or far above it)
   const bool moved = (trk->i0 > 0 && vray_icut < trk->i0 + 2) ||
                      TrkBase() > trk->i0 + 2*std::max(cln_rcut_pad, 1);
@@ -2028,6 +2043,7 @@ void RadiationVet::TrkPass() {
   TrkData &D = *trk;
   TrkScratch();
   TrkLoad();
+  TrkPhase("ph:trk_setup");
   const int icl = vray_icut - D.i0;
   const int ic0 = D.ic;
   TrkCut(D, icl);
@@ -2117,7 +2133,9 @@ void RadiationVet::TrkPass() {
     if (own.size() > 0) {TrkLayOwn(b, own);}
     TrkShellLight(D, b);
   });
+  TrkPhase("ph:trk_reduce");
   TrkReduce(D);
+  TrkPhase("ph:trk_shell");
   TrkShellTell(D);
 #if MPI_PARALLEL_ENABLED
   if (D.nr > 1) {
@@ -2143,6 +2161,7 @@ void RadiationVet::TrkPass() {
   const int i0 = D.i0, nf = std::max(nx2*nx3, nx1*std::max(nx2, nx3));
   auto fb = D.fb;
   auto vs = vray_cs;
+  TrkPhase("ph:trk_sides");
   if (D.nr > 1) {   // every MeshBlock's exits through its six sides, to all ranks
     auto org_ = mp.org;
     const int g0 = mp.g0;
@@ -2195,6 +2214,7 @@ void RadiationVet::TrkPass() {
   auto cs = D.cs;
   auto sb = fvc_dsb, xn = fvc_xn;
   const Real w4 = D.w/(4.0*M_PI);
+  TrkPhase("ph:trk_faces");
   TrkHin();
   const int w0 = D.wt[0], w1 = D.wt[1];
   const bool x0 = D.mir[0], x1 = D.mir[1];
@@ -2322,6 +2342,7 @@ void RadiationVet::TrkPass() {
   });
   if (own.size() > 0) {TrkLayBook(own);}
   if (D.nld > 0) {pmy_pack->pmesh->play->FixFlux(cln_s, CLN_FX, 4);}
+  TrkPhase(nullptr);
 }
 
 //----------------------------------------------------------------------------------------
@@ -2409,6 +2430,7 @@ void RadiationVet::TrkLayBook(const DvceArray1D<Real> &sum) {
 //! \brief ClosureFromSc's cell moments from the tallies
 
 void RadiationVet::TrkClosure() {
+  TrkPhase("ph:trk_closure");
   TrkData &D = *trk;
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int n3 = D.n3;
@@ -2527,6 +2549,7 @@ void RadiationVet::TrkClosure() {
     StoreMoments(cs, valid, q, m, k, j, i, kb, CLN_N, en, ray_min);
   });
   HrShapes();
+  TrkPhase(nullptr);
   trk_inb = false;
 }
 
