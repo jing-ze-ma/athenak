@@ -886,7 +886,7 @@ def flux_advect(c, n=32, taus=(1.0, 30.0, 1000.0), betas=(0.0, 1e-4, 1e-3, 1e-2)
     kap = 1.0e-8
     f = 3.0 + 2.0*np.arange(n + 1)/n
 
-    def s(r):
+    def s0(r):
         return 0.05 + np.exp(-((r - 3.0)/1.5)**2)
     sp, out = [], {}
     for t in taus:
@@ -905,8 +905,17 @@ def flux_advect(c, n=32, taus=(1.0, 30.0, 1000.0), betas=(0.0, 1e-4, 1e-3, 1e-2)
     for d, (_, tag, o, _) in zip(ds, sp):
         t, b = [float(x[1:]) for x in tag.split('_')]
         chi = t*n/2.0
+        w = [vett.read_bin(p) for p in vett.bins(d) if '.hydro_w.' in p]
+        w = sorted(w, key=lambda y: y['cycle'])
+        # (kinematic gas thins by 2 v t/r and keeps its energy: S as the gas has it)
+        rc = 0.5*(f[1:] + f[:-1])
+        hot = [(y['eint']/y['dens']).mean((0, 1))**4 for y in (w[0], w[-1])]
+        fac = np.polyfit(rc - 4.0, hot[1]/hot[0], 3)
+
+        def s(r):
+            return s0(r)*np.polyval(fac, r - 4.0)
         if t < 5.0:
-            m = transfer1d.rays(r, chi + 0*r, s(r), b, lambda mu: s(3.0) + 0*mu)
+            m = transfer1d.rays(r, chi + 0*r, s(r), b, lambda mu: s0(3.0) + 0*mu)
             j, g = cell_mean(f, r, m[0])[q], cell_mean(f, r, m[3])[q]
             h = cell_mean(f, r, m[1])[q]
         else:
@@ -915,8 +924,6 @@ def flux_advect(c, n=32, taus=(1.0, 30.0, 1000.0), betas=(0.0, 1e-4, 1e-3, 1e-2)
             g0 = f[n//4:3*n//4+1]
             j, g, h = cell_mean(g0, x, jx), cell_mean(g0, x, gx), cell_mean(g0, x, hx)
         e, fl = shells(d, 'vet', 'vet_e', 'vet_f1')
-        w = [vett.read_bin(p) for p in vett.bins(d) if '.hydro_w.' in p]
-        w = sorted(w, key=lambda y: y['cycle'])
         w = [y for y in w if y['cycle'] >= 5][-2:]
         rho = chi/kap
         force = ((w[1]['velx'] - w[0]['velx']).mean((0, 1))*rho/(w[1]['time'] - w[0]['time']))
@@ -951,7 +958,8 @@ def flux_pulse(c, n=64):
     (ref/flux_pulse_mc.npz: all orders in v/c) at c dt = 1, 3 and 10 cells.  total: light
     + what the gas gained (the run less its twin without the pulse); left: the light alone;
     pos (cells), width, L1: the profile; gain, work, absorb: the gas's energy, v times its
-    momentum, the rest."""
+    momentum, the rest.
+    (gamma = 1.01: the pressure of the heated gas would push it as well)"""
     chi0, kap, beta = 2217.0, 1.0e-4, 0.05
     f = 1.0 + 2.0*np.arange(n + 1)/n
     vol, r = (f[1:]**3 - f[:-1]**3)/3.0, 0.5*(f[1:] + f[:-1])
@@ -961,7 +969,7 @@ def flux_pulse(c, n=64):
             o = pulse_deck(chi0, kap, n, steps, 12.0/steps, **{
                 'time/evolution': 'dynamic', 'time/kinematic_momentum': None,
                 'hydro/rsolver': 'hllc', 'problem/gas_teq': 'false',
-                'problem/gas_temp': 1.0e-6, 'problem/gas_vr0': beta,
+                'problem/gas_temp': 1.0e-9, 'problem/gas_vr0': beta, 'hydro/gamma': 1.01,
                 'problem/e_amp': 0.0 if tw else 1.0,
                 'rad_vet/kappa_p': 1.0e-4*kap, 'rad_vet/kappa_s': (1.0 - 1.0e-4)*kap,
                 'output4/variable': 'hydro_u', 'output4/dcycle': steps})
@@ -1003,12 +1011,14 @@ def flux_heat(c, n=64):
     trk = str(c.keys.get('rad_vet/ray_trk', 'false')).lower() == 'true'
     f = 1.0 + 2.0*np.arange(n + 1)/n
     vol = (f[1:]**3 - f[:-1]**3)/3.0
-    chi0, rho0 = 2217.0, 66.7*np.exp(2.0)
+    # (heavy gas, its T low by as much: the light cannot push it to v ~ c)
+    chi0, rho0 = 2217.0, 66.7e4*np.exp(2.0)
     sp = []
     for old in ((0, 2) if trk else (None,)):
         for cells, steps in ((3, 1140), (28, 122), (285, 12)):
             o = pulse_deck(chi0, chi0/rho0, n, steps, 12*285*2.0/n/steps, **{
-                'rad_vet/kappa_p': chi0/rho0, 'problem/e_out': 1.0e-2})
+                'rad_vet/kappa_p': chi0/rho0, 'problem/e_out': 1.0e-2,
+                'rad_vet/arad': 1.0e16})
             if old is not None:
                 o['rad_vet/ray_trk_old'] = old
             sp.append(('bath_uniform.athinput', 'o%s_%d' % (old, cells), o, {}))
@@ -1025,19 +1035,20 @@ def flux_heat(c, n=64):
 def flux_edge(c, n=32):
     """a sharp edge of opacity (chi dr = tau against 0.03, tau = 1000 and 30) that the gas
     carries outward at v = 10 = c/300 (cold: v >> its sound speed; heat 10 times the
-    light's in the thick gas), 0.9 and 0.3 cells a step, 12.6 cells in all, against 1/16
-    of 0.9 cells a step.  T, E: L1 over the shells; Tmax, Emax: the largest of the shells
+    light's in the thick gas), 0.9, 0.3 and 0.1 (_9) cells a step, 12.6 cells in all,
+    against 0.028; half: 0.056, how far the reference itself has converged.  T, E: L1 over the shells; Tmax, Emax: the largest of the shells
     within 4 of the edge; imp: L1 of the velocity the light gave the gas.  rho: the
     hydro's own dependence on the step (no fault of the light)."""
     f = 3.0 + 2.0*np.arange(n + 1)/n
     vol, dr, v = f[1:]**3 - f[:-1]**3, 2.0/n, 10.0
     sp, out = [], {}
     for tau in (1000.0, 30.0):
-        for tag, steps in (('1', 14), ('3', 42), ('ref', 224)):
+        for tag, steps in (('1', 14), ('3', 42), ('9', 126), ('half', 224), ('ref', 448)):
             o = bath_keys('w60', n, 3.0, 5.0)
             o.update(TIGHT)
             o.update({'time/nlim': steps, 'time/dt_fixed': 12.6*dr/v/steps,
                       'time/cfl_number': 1.0e6, 'rad_vet/c_light': 3000.0,
+                      'rad_vet/implicit_cfl': -1.0,
                       'rad_vet/arad': 1.0e12, 'problem/gas_rho': 6700.0,
                       'rad_vet/kappa_p': tau/dr/6700.0, 'rad_vet/kappa_s': 0.0,
                       'rad_vet/gas_feedback': 'true', 'problem/edge_f': 0.03/tau,
@@ -1056,7 +1067,7 @@ def flux_edge(c, n=32):
         ref = res[tau + '_ref']
         i = int(np.argmin(np.diff(np.log(ref[0])))) + 1
         near = slice(i - 4, i + 4)
-        for k in ('1', '3'):
+        for k in ('1', '3', '9', 'half'):
             x = res['%s_%s' % (tau, k)]
             l1 = [float((np.abs(a - b)*vol).sum()/(np.abs(b)*vol).sum())
                   for a, b in zip(x, ref)]
@@ -1065,7 +1076,7 @@ def flux_edge(c, n=32):
             for q, a in (('Tmax', 1), ('Emax', 2)):
                 out['%s_%s_%s' % (tau, k, q)] = float(np.abs(x[a]/ref[a] - 1)[near].max())
         for a, q in enumerate(('rho', 'T', 'E', 'dv')):
-            for k in ('1', '3', 'ref'):
+            for k in ('1', '3', '9', 'half', 'ref'):
                 print(tau, q, '%-4s' % k, ' '.join('%9.2e' % y for y in
                                                    res['%s_%s' % (tau, k)][a][i-5:i+5]))
     return out

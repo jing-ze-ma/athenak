@@ -5107,6 +5107,7 @@ TESTS = [  # name, function, in --quick
     ('geo_front_sp', geotests.front_sp, False),
     ('geo_pulse_wedge', geotests.pulse_wedge, False),
     ('flux_trans', geotests.flux_trans, False),
+    ('flux_trans_fine', functools.partial(geotests.flux_trans, n=192), False),
     ('flux_advect', geotests.flux_advect, False),
     ('flux_pulse', geotests.flux_pulse, False),
     ('flux_heat', geotests.flux_heat, False),
