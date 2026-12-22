@@ -478,13 +478,17 @@ void RadiationVet::PreconditionerSetup() {
   CLEAN_HIPX(const SolveArgs *pxw = DevArgs(x, 0);)
   const bool fwq = cln_fwq && x.xq >= 0;
   cln_fwq = false;
+  cln_phir = cln_phirk && fwq && !pmy_pack->pmesh->layered;
+  const bool pfr = cln_phir;
   for (int dir = 0; fwq && dir < x.nf; ++dir) {
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
     auto fc = x.fc[dir];
     SolveFor("cln_fwq", nmb1, ks, ke+dk, js, je+dj, is, ie+di,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      // (the cross factor is not read at xq >= 0: its slot keeps the source, RealFacesDir)
+      const Real sr = fc(m,CLF_QL+1,k,j,i);
       fc(m,CLF_QL+1,k,j,i) = fc(m,CLF_QL+2,k,j,i);
-      fc(m,CLF_QL+2,k,j,i) = 0.0;
+      fc(m,CLF_QL+2,k,j,i) = pfr ? sr : 0.0;
     });
   }
   for (int dir = 0; !fwq && dir < x.nf; ++dir) {

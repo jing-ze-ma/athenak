@@ -1049,7 +1049,8 @@ void RadiationVet::WorstCell(const Real dnl, const Real dnl0) {
 
 template <int n, typename SA>
 static void RealFacesDir(const SA *px, const int nmb, const int nx1, const int nx2,
-                         const int nx3, const Real zero, Real &n1, Real &n2) {
+                         const int nx3, const Real zero, Real &n1, Real &n2,
+                         const bool phr) {
   constexpr int di = (n == 0), dj = (n == 1), dk = (n == 2);
   const int f1 = nx1 + di, f2 = nx2 + dj, f3 = nx3 + dk, fji = f2*f1, fkji = f3*fji;
   Real r1 = 0.0, r2 = 0.0;
@@ -1061,8 +1062,16 @@ static void RealFacesDir(const SA *px, const int nmb, const int nx1, const int n
     const int k = kr + x.ks, j = jr + x.js, i = ir + x.is;
     const Real el = x.w(m,CLW_X,k-dk,j-dj,i-di), er = x.w(m,CLW_X,k,j,i);
     if (n == 0 && cell && !(er >= -zero)) q1 += 1.0;
-    if (IsBoundaryFace(x, n, m, k, j, i)) return;
-    const Real f = FaceFluxBody<n>(x, CLW_X, n, m, k, j, i, true);
+    const bool bf = IsBoundaryFace(x, n, m, k, j, i);
+    Real f = 0.0;
+    if (phr) {   // phi_rows: al X_L + ar X_R + source of the rows (PreconditionerSetup)
+      const Real al = x.fc[n](m,CLF_QL,k,j,i), ar = x.fc[n](m,CLF_QL+1,k,j,i);
+      f = x.fc[n](m,CLF_QL+2,k,j,i) + (al != 0.0 ? al*el : 0.0) +
+          (ar != 0.0 ? ar*er : 0.0);
+      if (bf) x.fc[n](m,CLF_PT,k,j,i) = f;
+    }
+    if (bf) return;
+    if (!phr) f = FaceFluxBody<n>(x, CLW_X, n, m, k, j, i, true);
     x.fc[n](m,CLF_PT,k,j,i) = f;   // for WriteBack, next (QL is free)
     const Real ed = (f > 0.0) ? el : er;
     const bool r = !(fabs(f) <= (1.0 + 1.0e-12)*x.c*ed + x.c*zero);
@@ -1103,14 +1112,15 @@ int RadiationVet::CountUnrealizable() {
   const Real zero = 10.0*cln_tol*GlobalReduce(bmax, true);
   Real n1 = 0.0, n2 = 0.0;
   const SolveArgs *px = DevArgs(x, 0);
+  const bool phr = cln_phir;
   if (UseSphArgs(x)) {
-    RealFacesDir<0>(AsSph(px), nmb, nx1, nx2, nx3, zero, n1, n2);
-    RealFacesDir<1>(AsSph(px), nmb, nx1, nx2, nx3, zero, n1, n2);
-    RealFacesDir<2>(AsSph(px), nmb, nx1, nx2, nx3, zero, n1, n2);
+    RealFacesDir<0>(AsSph(px), nmb, nx1, nx2, nx3, zero, n1, n2, phr);
+    RealFacesDir<1>(AsSph(px), nmb, nx1, nx2, nx3, zero, n1, n2, phr);
+    RealFacesDir<2>(AsSph(px), nmb, nx1, nx2, nx3, zero, n1, n2, phr);
   } else {
-    RealFacesDir<0>(px, nmb, nx1, nx2, nx3, zero, n1, n2);
-    if (x.nf > 1) RealFacesDir<1>(px, nmb, nx1, nx2, nx3, zero, n1, n2);
-    if (x.nf > 2) RealFacesDir<2>(px, nmb, nx1, nx2, nx3, zero, n1, n2);
+    RealFacesDir<0>(px, nmb, nx1, nx2, nx3, zero, n1, n2, phr);
+    if (x.nf > 1) RealFacesDir<1>(px, nmb, nx1, nx2, nx3, zero, n1, n2, phr);
+    if (x.nf > 2) RealFacesDir<2>(px, nmb, nx1, nx2, nx3, zero, n1, n2, phr);
   }
   Real nr[2] = {n1, n2};
 #if MPI_PARALLEL_ENABLED

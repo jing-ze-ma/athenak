@@ -91,6 +91,7 @@ void RadiationVet::WriteBack() {
   CsFaceTie(1, CLF_PT);
   LayerMatch(cln_fc1, CLF_PT);
   const SolveArgs *px = DevArgs(x, 0), *pxh = DevArgs(xh, 1);
+  const bool phr = cln_phir;   // (phi_rows: the physical faces' in CLF_PT too)
   // time2_face_fct: the energy flux Phi of every face, which moved E, with its slope
   const bool pfo = slopes && t2pf1.extent_int(0) > nmb1;
   auto pf = (t2_solve == VET_T2S_STAGE1) ? t2pf2 : t2pf1;
@@ -119,9 +120,9 @@ void RadiationVet::WriteBack() {
         if (pho) phq(m,n,k,j,i) = 0.0;
         continue;
       }
-      const Real fl = IsBoundaryFace(x, n, m, k, j, i) ?
+      const Real fl = (!phr && IsBoundaryFace(x, n, m, k, j, i)) ?
           FaceFlux(x, CLW_X, n, m, k, j, i, true) : x.fc[n](m,CLF_PT,k,j,i);
-      const bool bh = IsBoundaryFace(x, n, m, k+dk, j+dj, i+di);
+      const bool bh = !phr && IsBoundaryFace(x, n, m, k+dk, j+dj, i+di);
       const Real fu = bh ? FaceFlux(x, CLW_X, n, m, k+dk, j+dj, i+di, true) :
                            x.fc[n](m,CLF_PT,k+dk,j+dj,i+di);
       dv += DivF(x, n, m, k, j, i, fl, fu);
@@ -159,8 +160,8 @@ void RadiationVet::WriteBack() {
     KOKKOS_LAMBDA(const int m, const int s, const int k, const int j) {
       const int i = s ? ie + 1 : is;
       la(m,s,k,j) = !IsBoundaryFace(x, 0, m, k, j, i) ? 0.0 :
-                    la(m,stg ? 2+s : s,k,j) + h*ar(m,k,j,i)*FaceFlux(x, CLW_X, 0, m,
-                                                                     k, j, i, true);
+                    la(m,stg ? 2+s : s,k,j) + h*ar(m,k,j,i)*(phr ? x.fc[0](m,CLF_PT,k,j,i) :
+                                                   FaceFlux(x, CLW_X, 0, m, k, j, i, true));
     });
   }
   // the cell F rows and the face energy flux (lateral sums of X: above)

@@ -320,6 +320,13 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // budget, E itself was ten times further off than the step's time error
     cln_bmax = pin->GetOrAddReal("rad_vet","newton_conv_max",1.0e-9);
     cln_tol_nl = pin->GetOrAddReal("rad_vet","newton_tol",1.0e-11);
+    // phi_rows (read only when named): the state takes the face fluxes of the rows just
+    // solved.  Evaluated anew after the pass (velocity, sources and cross flux of the new
+    // iterate) they differ from the rows' by the lag times c h/dx, all of it put into the
+    // cell's E (1e-3 of E where the passes had settled to 1e-7)
+    if (pin->DoesParameterExist("rad_vet","phi_rows")) {
+      cln_phirk = pin->GetBoolean("rad_vet","phi_rows");
+    }
     // newton_acc > 0 (read only when named): the relative error of E and T a stage's
     // solve may leave, in place of newton_conv_max.  That one is a change over the row's
     // gross terms, h c kappa (E + a T^4) included: they cancel in opaque cells, where it
