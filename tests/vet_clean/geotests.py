@@ -1235,7 +1235,7 @@ def flux_heat(c, n=64):
     # (heavy gas, its T low by as much: the light cannot push it to v ~ c)
     chi0, rho0 = 2217.0, 66.7e4*np.exp(2.0)
     sp = []
-    for old in ((0, 2) if trk else (None,)):
+    for old in ((0, 3) if trk else (None,)):
         for cells, steps in ((3, 1140), (28, 122), (285, 12)):
             o = pulse_deck(chi0, chi0/rho0, n, steps, 12*285*2.0/n/steps, **{
                 'rad_vet/kappa_p': chi0/rho0, 'problem/e_out': 1.0e-2,
@@ -1245,7 +1245,7 @@ def flux_heat(c, n=64):
             sp.append(('bath_uniform.athinput', 'o%s_%d' % (old, cells), o, {}))
     ds = c.runs(sp, 2)
     es = {q[1]: shells(d, 'vet', 'vet_e')[0] for d, q in zip(ds, sp)}
-    ref, out = es['o2_3' if trk else 'oNone_3'], {}
+    ref, out = es['o3_3' if trk else 'oNone_3'], {}
     if not trk:                         # (the limits' names)
         es = {k.replace('None', '0'): v for k, v in es.items()}
     for k, e in es.items():
