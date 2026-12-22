@@ -29,6 +29,7 @@
 
 #include <vector>
 #include "athena.hpp"
+#include "rad_vet/params/rad_vet_defs.hpp"
 
 namespace radvet {
 
