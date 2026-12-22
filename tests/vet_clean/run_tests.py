@@ -5143,6 +5143,8 @@ TESTS = [  # name, function, in --quick
 ] + [('order_face_in', geotests.order_face_in, False)] + [
     ('tstop20', t_star_stop_n, False),
     ('tstols', t_star_tols, False),
+    ('tstols2', functools.partial(t_star_tols, tols=(1e-7, 1e-8, 1e-9, 3e-12), nlim=20),
+     False),
     ('tpatch', t_star_patch, False),
     ('tgraze5', functools.partial(geotests.graze, g='spw', ndir=60,
                                   runs=(('_e4', 1.0e4, 0.5), ('_e5', 1.0e5, 0.5))), False),
