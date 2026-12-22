@@ -56,7 +56,7 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/dbg_reject*", nullptr}, {"rad_vet/dbg_cone_state", nullptr},
     {"rad_vet/dbg_rst_sums", nullptr}, {"rad_vet/dbg_poison", nullptr},
     {"rad_vet/dbg_fvc_wire", nullptr},
-    {"rad_vet/dbg_band_margin", nullptr},
+    {"rad_vet/dbg_band_margin", nullptr}, {"rad_vet/dbg_lay_book", nullptr},
     {"rad_vet/dbg_gas_*", nullptr}, {"rad_vet/lz_ledger*", nullptr},
     {"rad_vet/transport", "=implicit"}, {"rad_vet/closure", "=sc"},
     {"rad_vet/rst_version", "=1"}, {"rad_vet/lz_return", "=none"},
@@ -444,6 +444,14 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // 0's first active cell a non-finite E iterate (tests the non-finite rejection)
     if (pin->DoesParameterExist("rad_vet","dbg_inf")) {
       cln_dbginf = pin->GetInteger("rad_vet","dbg_inf");
+    }
+    // dbg_lay_book (test, read when named): LAYBOOK, the energy flux through the coarse
+    // faces of a layer interface, the coarse cell's own sum against its fine sub-faces'
+    // area mean, before it takes that mean (LayerBook); LAYROW, what is left between the
+    // two sides in the rows' flux (LayerRowBook).  ray_fvc: its own line (FVCLAY)
+    if (pin->DoesParameterExist("rad_vet","dbg_lay_book")) {
+      cln_laydbg = pmy_pack->pmesh->layered && pin->GetBoolean("rad_vet","dbg_lay_book");
+      if (cln_laydbg) {fvc_dbg |= 1024;}
     }
     // dbg_reject C (read when named): once in cycle C a write-back closure above its
     // bound, at the check 2 - t2s of the solve t2s (tests the rejection)
