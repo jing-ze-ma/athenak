@@ -478,7 +478,9 @@ void RadiationVet::PreconditionerSetup() {
   CLEAN_HIPX(const SolveArgs *pxw = DevArgs(x, 0);)
   const bool fwq = cln_fwq && x.xq >= 0;
   cln_fwq = false;
-  cln_phir = cln_phirk && fwq && !pmy_pack->pmesh->layered;
+  // (layered mesh: a coarse interface face takes its fine sub-faces' mean, LayerMatch in
+  // WriteBack, as the rows do; X's ghosts there carry X's slope, the rows' E_k's)
+  cln_phir = cln_phirk && fwq;
   const bool pfr = cln_phir;
   for (int dir = 0; fwq && dir < x.nf; ++dir) {
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
