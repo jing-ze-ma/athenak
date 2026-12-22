@@ -2361,11 +2361,9 @@
    "ranks": 0.0,
    "restart": 0.0
   },
-  "max_if_reported": {
-   "lay_book": 0.002
-  },
   "max": {
    "blocks_lat": 1e-08,
+   "lay_book": 0.002,
    "conv": 0.8
   },
   "_lay": "ray_fvc (line-3L): lay_book the walk's own coarse-face energy booking against its fine sub-faces' area mean in the converging builds, before the coarse face takes that mean (the frame turn coarse cell vs children, ~dtheta^2/4); conv = L1(n)/L1(n/2) of E layered vs uniform (obs lLb: L1 .341 -> .102, conv .30)"
@@ -2389,16 +2387,14 @@
    "uniform_wF": 2.4e-10
   },
   "_about": "geo_exact_sp on 2:1 lateral layers (the coarse layer inside; ScX1Layer's hand-over): uniform light to round-off, the bright sphere's dilution in the bounds of geo_exact_sp",
-  "max_if_reported": {
-   "lay_book": 0.002
-  },
   "max": {
    "uniform_E": 1e-12,
    "uniform_F": 1e-12,
    "uniform_wE": 1e-12,
    "uniform_wF": 1e-12,
    "E_vac": 0.05,
-   "F_vac": 0.01
+   "F_vac": 0.01,
+   "lay_book": 0.002
   },
   "equal": {
    "finite": true
