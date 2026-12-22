@@ -52,7 +52,7 @@ namespace {
 }
 template <class V>
 void Put(V &d, const char *nm, const std::vector<typename V::non_const_value_type> &h) {
-  d = V(nm, std::max<size_t>(h.size(), 1));
+  d = V(std::string(nm), std::max<size_t>(h.size(), 1));
   auto m = Kokkos::create_mirror_view(d);
   for (size_t q = 0; q < h.size(); ++q) {m(q) = h[q];}
   Kokkos::deep_copy(d, m);
