@@ -1255,11 +1255,7 @@ void RadiationVet::TrkMove(const int i0) {
   if (!keep) {vgd_tds = make("trk_old"); return;}
   TrkLoad();
   TrkCut(D, vray_icut - i0);
-  Kokkos::deep_copy(trk_cur, RayReal(0.0));
-  const bool dop = ScDop();
-  for (int b = 0; b < D.nb; ++b) {
-    if (dop) {TrkWalk<true, false>(b, true);} else {TrkWalk<false, false>(b, true);}
-  }
+  TrkStatic();
   const DvceArray1D<Real> js = TrkMean(trk_cur);
   auto sg = D.sg;
   const RayArr5D c = trk_cur;
@@ -1284,6 +1280,18 @@ void RadiationVet::TrkMove(const int i0) {
       y(0,0,0,h,l) = (j < 0.0) ? v : ((js(e) > 0.0) ? v*(j/js(e)) : j);
     });
     a[q] = DvceArray1D<Real>();
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::TrkStatic
+//! \brief the present state's steady light into trk_cur: what shells new to the rays hold
+
+void RadiationVet::TrkStatic() {
+  Kokkos::deep_copy(trk_cur, RayReal(0.0));
+  const bool dop = ScDop();
+  for (int b = 0; b < trk->nb; ++b) {
+    if (dop) {TrkWalk<true, false>(b, true);} else {TrkWalk<false, false>(b, true);}
   }
 }
 
@@ -1328,11 +1336,16 @@ void RadiationVet::TrkPass() {
   TrkData &D = *trk;
   TrkLoad();
   const int icl = vray_icut - D.i0;
-  // shells new to the rays: their old light, isotropic S
-  if (icl < D.ic && trk_old != 0) {
-    const int c0 = icl*D.n2, c1 = D.ic*D.n2, n3 = D.n3;
+  const int ic0 = D.ic;
+  TrkCut(D, icl);
+  if (trk_old != 0) {TrkTdSpare(vgd_tds1);}
+  // shells new to the rays: their old light is the steady one of the present state (it
+  // carries the flux; as TrkMove: the lines' base must not show)
+  if (icl < ic0 && trk_old != 0) {
+    const int c0 = icl*D.n2, c1 = ic0*D.n2, n3 = D.n3;
     auto sg = D.sg;
-    auto cs = D.cs;
+    TrkStatic();
+    const RayArr5D c = trk_cur;
     for (const RayArr5D &a : {vgd_tds, vgd_tdp, vgd_tdo}) {
       if (!a.is_allocated()) {continue;}
       const RayArr5D o = a;
@@ -1343,9 +1356,8 @@ void RadiationVet::TrkPass() {
         const int k = t % n3;
         const TrkSeg g = sg(s);
         if (g.c < c0 || g.c >= c1) {return;}
-        const Real v = cs(static_cast<size_t>(g.c)*n3 + (k + g.dk) % n3).s;
-        o(0,0,0,2*s,k) = v;
-        o(0,0,0,2*s+1,k) = v;
+        o(0,0,0,2*s,k) = c(0,0,0,2*s,k);
+        o(0,0,0,2*s+1,k) = c(0,0,0,2*s+1,k);
       });
     }
     if (cln_verbose > 0 && vgd_tds.is_allocated()) {   // (the walk's line, HrTdBase)
@@ -1359,13 +1371,11 @@ void RadiationVet::TrkPass() {
 #endif
       if (D.me == 0) {
         std::printf("CLEAN ray TD re-make cycle %d base %d -> %d (cut %d): %lld crossings "
-                    "of the lines\n", pmy_pack->pmesh->ncycle, D.ic + D.i0, vray_icut,
+                    "of the lines\n", pmy_pack->pmesh->ncycle, ic0 + D.i0, vray_icut,
                     vray_icut, static_cast<long long>(2*nr*n3));
       }
     }
   }
-  TrkCut(D, icl);
-  if (trk_old != 0) {TrkTdSpare(vgd_tds1);}
   D.nneg[0] = D.nneg[1] = D.nneg[2] = D.nneg[3] = 0.0;
   const Real top = ((ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0);
   const bool dop = ScDop(), td = (vgd_tdq != 0.0 && trk_old != 0);

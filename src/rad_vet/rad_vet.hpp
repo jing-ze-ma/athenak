@@ -1286,6 +1286,7 @@ class RadiationVet {
   void TrkMove(const int i0);
   int trk_0[2] = {0, 0};   // I^0's lines (first shell) and cut, for the first step's redos
   void TrkRedo(const bool save);
+  void TrkStatic();
   DvceArray1D<Real> TrkMean(const RayArr5D &x);
   void TrkLeaves(const Real top, const std::function<void(int)> &walk);
   void TrkHin();
