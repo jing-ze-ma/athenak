@@ -286,7 +286,20 @@ void RadiationVet::FaceBracket() {
       }
       x.fc[dir](m,CLF_HP,k,j,i) = fmin(fmax(h0, 0.0), 1.0);
       x.fc[dir](m,CLF_HM,k,j,i) = fmax(fmin(h1, 0.0), -1.0);
-      if (IsBoundaryFace(x, dir, m, k, j, i)) return;
+      if (IsBoundaryFace(x, dir, m, k, j, i)) {
+        // ray_trk: an open x1 face's outflow per J of its cell, so that with the bath's
+        // inflow (FaceSource) the row's net flux at E = J is the lines' own
+        const bool lo = (i == x.is);
+        if (x.trk && dir == 0 && IsOpenFace(x, m, lo ? 0 : 1)) {
+          const Real jc = x.cs(m,CLN_JR,k,j,lo ? i : i - 1), fx = RayFace(x, 0, m, k, j, i);
+          if (jc > 0.0 && lo) {
+            x.fc[0](m,CLF_HM,k,j,i) = fmin((fx - x.hin(m,k,j,0)*x.ebath[0])/jc, 0.0);
+          } else if (jc > 0.0) {
+            x.fc[0](m,CLF_HP,k,j,i) = fmax((fx + x.hin(m,k,j,4)*x.ebath[1])/jc, 0.0);
+          }
+        }
+        return;
+      }
       // the rays' J also below closure_ray_min E (a diagonal beam's side cells)
       const Real jl = x.cs(m,CLN_JR,k-dk,j-dj,i-di), jr = x.cs(m,CLN_JR,k,j,i);
       const Real fy = BracketFace(x, dir, m, k, j, i);   // (the rays' face flux)

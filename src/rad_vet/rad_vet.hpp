@@ -48,6 +48,7 @@ struct ScBkLGeoT {
   DvceArray1D<int> gst, gnp;
 };
 struct ScOvRd;
+struct TrkData;   // rays/sc_trk.hpp
 //----------------------------------------------------------------------------------------
 //! \class RadiationVet
 //! \brief the grey M1 / VET radiation module
@@ -1263,6 +1264,25 @@ class RadiationVet {
   void FvcWireReport(const int stage);   // FVCWIRE line (rank 0), counts reset
   // ray_fvc (rays/sc_fvc_cart.cpp): the one exact-crossing walk, Cartesian slab
   bool vgd_fvc = false, fvc_on = false, fvc_cold = true;
+  // ray_trk (rays/sc_trk.cpp): shared straight tracks on a sp wedge in place of the walk's
+  // pass (sets vgd_fvc: the rows then read the booked face sums).  trk_set: core p strata,
+  // azimuths, tangent p strata; trk_store: GB of light per batch of lines; the old light
+  // (vgd_tds, vgd_tdp, vgd_tdo, trk_cur) one value per crossing and lane
+  bool vgd_trk = false;
+  int trk_set[3] = {16, 24, 24};
+  Real trk_store = 20.0;
+  std::shared_ptr<TrkData> trk;
+  RayArr5D trk_cur;
+  void TrkSetup();
+  void TrkLoad();
+  void TrkPass();
+  template <bool DOP, bool TD> void TrkWalk(const int ib);
+  void TrkBook(const int ib, const Real top);
+  void TrkClosure();
+  void TrkTdInit();
+  void TrkTdCopy();
+  void TrkTdLine(const RayArr5D &dst, const Real b1, const RayArr5D &x, const Real b2,
+                 const RayArr5D &y);
   int fvc_t[3] = {1, 1, 1}, fvc_nt[3] = {1, 1, 1}, fvc_ntile = 1, fvc_tf = 1;
   int fvc_par = 0, fvc_maxo = 0, fvc_nlev = 0;
   bool fvc_nwp = false, fvc_psol = false;   // pass writes no planes; planes solved once
@@ -2284,7 +2304,7 @@ class RadiationVet {
   // ray_fvc: the stored rays' memory X^n (vgd_tds, kept at the last accept, I^0 made) is
   // on the set the E rows read (ScTd's a: its own set or the switch's remap)
   bool FvcMemReady() const {
-    return vgd_fvc && vgd_tds.is_allocated() && !vgd_tdf &&
+    return vgd_fvc && !vgd_trk && vgd_tds.is_allocated() && !vgd_tdf &&
            (vgd_alpha == vgd_tda || HrTdRemapped());
   }
   // the E rows' memory: true the rays' sum_d w_d X^n_d (+ fvc_xn), false E^n
@@ -2307,7 +2327,9 @@ class RadiationVet {
   // restart channels: I^n, (the one build: I^{n-1} and its time, HrTdRst), iw's
   // E^n, vgd_tda
   // (the one build: I^{n-1}, its time and, with a rotating set, its set vgd_tdoa)
+  // (ray_trk: none yet, a restart's lines start from the restart state)
   int HrTdNch() const {
+    if (vgd_trk) {return 0;}
     return 2*vgd_n + 3 + (ScRotOn() ? 1 : 0);
   }
   // HrTdOff: where a restart's I^n starts (0), -1: not this run's layout (also a file
@@ -2346,7 +2368,7 @@ class RadiationVet {
   // at a time through vgd_tdr (no nmb-sized scratch), on the device stream (no fence:
   // the writer fences); false: no I^n yet (RstFv's)
   template <typename V> bool HrTdRstTo(const V &dst, const int mb, const int q0 = 0) {
-    if (!vgd_tds.is_allocated()) return false;
+    if (!vgd_tds.is_allocated() || vgd_trk) return false;
     const int nc = dst.extent_int(0);
     for (int c = 0; c < nc; c += kHrTdRstC) {
       const auto cr = std::make_pair(c, std::min(nc, c + kHrTdRstC));
@@ -2360,7 +2382,7 @@ class RadiationVet {
   }
   static constexpr int kHrTdRstC = 8;
   // the record's only ray channels are I^n's: restart.cpp may window them
-  bool HrTdRstWin() const {return vgd_tds.is_allocated() && !RstCssc();}
+  bool HrTdRstWin() const {return vgd_tds.is_allocated() && !vgd_trk && !RstCssc();}
   void HrTdBase();
   DvceArray5D<Real> cln_fcell;    // the cell F rows' solution (HrCellFlux)
   DvceArray5D<Real> cln_fray;     // the rays' flux factor (cs: frame of y)

@@ -231,6 +231,7 @@ add_executable(
         rad_vet/closure/rays/sc_sph_sweep.cpp
         rad_vet/closure/rays/sc_sph_sweep_slab.cpp
         rad_vet/closure/rays/sc_fvc_wire.cpp
+        rad_vet/closure/rays/sc_trk.cpp
         rad_vet/closure/rays/sc_fvc_cart.cpp
         rad_vet/closure/rays/sc_fvc_sp.cpp
         rad_vet/closure/rays/sc_fvc_cs.cpp
