@@ -5216,6 +5216,12 @@ def one(a, name, fn):
         bad = check(name, res, ref) if ref else ['no reference in references.json']
     except Exception as e:  # a failed run is a FAIL with its reason
         res, bad = {}, ['ERROR %s' % e]
+    # (which ray solver the runs really used: a pass where no run did is no score of it)
+    logs = [open(os.path.join(q, 'run.log'), errors='replace').read()
+            for q, _, fs in os.walk(c.dir) if 'run.log' in fs]
+    print('WIRE %-16s %d runs, tracks %d, walk %d' % (name, len(logs), *[
+        sum(1 for x in logs if re.search(w, x)) for w in (
+            r'<rad_vet> ray_trk: set', r'rad_vet/ray_fvc [a-z]+:')]), flush=True)
     if not bad and not a.keep:
         shutil.rmtree(c.dir, ignore_errors=True)
     return name, res, bad, time.time() - t0
