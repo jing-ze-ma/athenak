@@ -377,7 +377,7 @@ void RadiationVet::TrkSetup(int i0) {
     }
     const Real two = (sqrt(4.0*x) < trk_ang) ? 2.0 : 1.0;
     const Real nf = std::max(1.0, SQR(trk_ang)/(2.0*two*x));
-    const int mlt = (two > 1.5) ? 4 : 8;   // (the images in the mirrors)
+    const int mlt = 4;   // (the images in the mirrors)
     trk_set[2] = (two > 1.5) ? 0 : -1;
     trk_set[3] = mlt*std::max(1, static_cast<int>(lround(2.0*M_PI/(trk_ang*nf*mlt))));
   }
