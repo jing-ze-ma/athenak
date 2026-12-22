@@ -55,36 +55,6 @@ void RadiationVet::UpdateState(const SolvePass &p) {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void WbCrossFaces
-//! \brief WriteBack's central cross flux of the faces normal to n into v: the inner faces
-//! (args pi, inr) and the blocks' two end planes (args pe), as RhsFacesDir, RhsFacesEnd
-
-struct WbFaceGrid {int nmb1, ks, ke, js, je, is, ie;};
-
-template <int n, typename SI, typename SE>
-static void WbCrossFaces(const SI *pi, const SE *pe, const DvceArray5D<Real> &v,
-                         const WbFaceGrid &g) {
-  static_assert(SI::inr, "inner faces' args");
-  auto v_ = v;
-  SolveFor("cln_wbxc", g.nmb1, g.ks+(n == 2), g.ke, g.js+(n == 1), g.je, g.is+(n == 0),
-           g.ie, KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    FacePre pre;
-    FacePreFill(*pi, n, m, k, j, i, pre);
-    v_(m,n,k,j,i) = FaceFluxBody<n>(*pi, CLW_X, n, m, k, j, i, true, &pre);
-  });
-  const int lo = (n == 0) ? g.is : ((n == 1) ? g.js : g.ks);
-  const int hi = (n == 0) ? g.ie + 1 : ((n == 1) ? g.je + 1 : g.ke + 1);
-  SolveFor("cln_wbxce", g.nmb1, (n == 2) ? 0 : g.ks, (n == 2) ? 1 : g.ke,
-           (n == 1) ? 0 : g.js, (n == 1) ? 1 : g.je, (n == 0) ? 0 : g.is,
-           (n == 0) ? 1 : g.ie,
-  KOKKOS_LAMBDA(const int m, const int k0, const int j0, const int i0) {
-    const int f = ((n == 0) ? i0 : ((n == 1) ? j0 : k0)) ? hi : lo;
-    const int k = (n == 2) ? f : k0, j = (n == 1) ? f : j0, i = (n == 0) ? f : i0;
-    v_(m,n,k,j,i) = FaceFluxBody<n>(*pe, CLW_X, n, m, k, j, i, true);
-  });
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::WriteBack
 //! \brief stores the solution: face fluxes, E, cell fluxes, gas momentum and energy, and
 //! the stage slopes K = (U - U_old)/h.  The gas takes exactly the momentum and energy the
@@ -120,36 +90,16 @@ void RadiationVet::WriteBack() {
   // telescopes across MeshBlock faces and the periodic wraps
   CsFaceTie(1, CLF_PT);
   LayerMatch(cln_fc1, CLF_PT);
-  // the cell flux (radiation momentum) of the central cross flux and face sources, as the
-  // gas momentum's stress: Phi's donor form equals it only at the exact fixed point of q
-  SolveArgs xc = x;
-  xc.xq = -1;
   const SolveArgs *px = DevArgs(x, 0), *pxh = DevArgs(xh, 1);
-  const SolveArgs *pxc = DevArgs(xc, 2);
   // time2_face_fct: the energy flux Phi of every face, which moved E, with its slope
   const bool pfo = slopes && t2pf1.extent_int(0) > nmb1;
   auto pf = (t2_solve == VET_T2S_STAGE1) ? t2pf2 : t2pf1;
-  // xdonor: each face's central cross flux once, for both its cells, in cln_xf's scratch
-  // (its users write it before they read it)
   // the cell flux of the faces' Phi (output vet_phi): not a stage 1's, whose step goes on
   // with stage 2 or its backward-Euler redo
   const bool pho = cln_phion && t2_solve != VET_T2S_STAGE1;
   auto phq = cln_phic;
-  DvceArray5D<Real> xcv;
-  if (pho && x.xq >= 0) {
-    xcv = ScratchView<DvceArray5D<Real>>("cln_xf", nmb1 + 1, 3, cln_w.s.extent_int(2),
-                                         cln_w.s.extent_int(3), cln_w.s.extent_int(4));
-    const WbFaceGrid g{nmb1, ks, ke, js, je, is, ie};
-    if (UseSphArgs(x)) {   // (V = 2: x without the donor split, as xc)
-      WbCrossFaces<0>(AsSph<2, true>(pxc), AsSph<2>(pxc), xcv, g);
-      WbCrossFaces<1>(AsSph<2, true>(pxc), AsSph<2>(pxc), xcv, g);
-      WbCrossFaces<2>(AsSph<2, true>(pxc), AsSph<2>(pxc), xcv, g);
-    } else {
-      WbCrossFaces<0>(AsInner(pxc), pxc, xcv, g);
-      if (x.nf > 1) WbCrossFaces<1>(AsInner(pxc), pxc, xcv, g);
-      if (x.nf > 2) WbCrossFaces<2>(AsInner(pxc), pxc, xcv, g);
-    }
-  }
+  // (the faces' Phi that moved E: the donor form's, at the passes' tolerance the central
+  // one's, so no second flux evaluation for the output)
   // clean_wb_fct: each face's Phi for WbFct, components 0..2 of cln_wbfp
   const bool wf = feedback && !x.vzero;
   const DvceArray5D<Real> wfp = !wf ? DvceArray5D<Real>() :
@@ -176,8 +126,8 @@ void RadiationVet::WriteBack() {
                            x.fc[n](m,CLF_PT,k+dk,j+dj,i+di);
       dv += DivF(x, n, m, k, j, i, fl, fu);
       if (pho) {
-        pc[2*n] = (x.xq >= 0) ? xcv(m,n,k,j,i) : fl;
-        pc[2*n+1] = (x.xq >= 0) ? xcv(m,n,k+dk,j+dj,i+di) : fu;
+        pc[2*n] = fl;
+        pc[2*n+1] = fu;
         phq(m,n,k,j,i) = 0.5*(pc[2*n] + pc[2*n+1]);
       }
       // (hf: the MeshBlock's high face, the Phi that moved E, one flux on both sides)
