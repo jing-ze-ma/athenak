@@ -30,6 +30,7 @@
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "rad_vet/matter/rad_vet_opacity.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
+#include "rad_vet/rad_vet_phase.hpp"
 
 #if MPI_PARALLEL_ENABLED
 #include <mpi.h>
@@ -214,6 +215,7 @@ SolvePass RadiationVet::PassSetup() {
 //! solve's passes
 
 void RadiationVet::FirstPass() {
+  const radvet::PhaseMark ph_mark("ph:mom_start");
   const bool opu = PassCoefs();
   FirstIterate();
   if (opu) StageOpacity();
@@ -328,6 +330,7 @@ void RadiationVet::FirstIterate() {
 //! all, see the new closure
 
 void RadiationVet::PassClosure(SolvePass &p) {
+  const radvet::PhaseMark ph_mark("ph:mom_coef");
   const bool opu = PassCoefs();
   // (from pass p.cpass: moving_order2; a rotating set's stage 1 across a switch:
   // kRotClosPasses passes, cln_rotx)
@@ -400,6 +403,7 @@ void RadiationVet::StageOpacity() {
 //! \brief a pass's linear system: right-hand side, operator rows, preconditioner
 
 void RadiationVet::PassRows(const SolvePass &p) {
+  const radvet::PhaseMark ph_mark("ph:mom_rows");
   // after FaceDonor the lateral sums of E_k are its
   RightHandSide(false, !(p.n > 0 && cln_xd_on), p.n > 0 || !cln_feedback);
   // the first iterate's T from the pass's gas row, then its RHS
@@ -489,6 +493,7 @@ bool RadiationVet::PassSolve(SolvePass &p) {
 //! momentum and drag (change p.dv)
 
 void RadiationVet::PassUpdate(SolvePass &p) {
+  const radvet::PhaseMark ph_mark("ph:mom_newton");
   if (!p.t2stage && p.n + 1 == p.nmax) {   // for WorstCell
     auto sv = Kokkos::subview(cln_w.s, Kokkos::ALL, std::make_pair(CLW_EK,
                               CLW_EK + 1), Kokkos::ALL, Kokkos::ALL, Kokkos::ALL);
@@ -855,6 +860,7 @@ void RadiationVet::CopyIterate() {
 //! \brief the stop test of the passes; also the stall switch of the gas Newton slope
 
 bool RadiationVet::PassSettled(SolvePass &p) {
+  const radvet::PhaseMark ph_mark("ph:mom_newton");
   p.dnl0 = (p.n + 1 == p.nmax) ? p.dnl : -1.0;
   p.dnl = fmax(p.de, p.dv);
   // a change that is not finite (a diverged iterate) settles at no later pass: the solve
@@ -1066,6 +1072,7 @@ int RadiationVet::CountUnrealizable() {
 //! \brief the solution of the passes: its iterate, realizability and positivity counts
 
 void RadiationVet::SolveEnd(SolvePass &p) {
+  const radvet::PhaseMark ph_mark("ph:mom_end");
   if (p.iterate) CopyIterate();
   // R1, R2 of the solution, counted
   CountUnrealizable();

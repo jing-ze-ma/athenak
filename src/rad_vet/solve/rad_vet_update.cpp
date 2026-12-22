@@ -27,6 +27,7 @@
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 #include "rad_vet/solve/rad_vet_flux.hpp"
+#include "rad_vet/rad_vet_phase.hpp"
 #include "utils/imex_sdirk2.hpp"
 #include "utils/p_ledger.hpp"
 #include "utils/repro_sum.hpp"
@@ -49,6 +50,7 @@ static Real RadialPart(const SolveArgs &x, const int m, const int k, const int j
 //! \brief the new state (WriteBack)
 
 void RadiationVet::UpdateState(const SolvePass &p) {
+  const radvet::PhaseMark ph_mark("ph:mom_writeback");
   // a failed solve or a probe does not change the energy flux's memory
   cln_dok = (p.nit >= 0);
   WriteBack();
