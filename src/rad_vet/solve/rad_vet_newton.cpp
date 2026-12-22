@@ -785,10 +785,6 @@ Real RadiationVet::VelocityUpdate() {
   CsLateralStress(CLW_EK);   // E_k's ghosts: NewtonUpdate
   SolveArgs x = MakeArgs(), xh = x;
   xh.hi = true;
-  xh.mcl = true;
-  if (cln_mclc.extent_int(0) != 1) RV_REALLOC(cln_mclc, 1);
-  Kokkos::deep_copy(DevExeSpace(), cln_mclc, 0.0);   // (stream order: no fence)
-  xh.mclc = cln_mclc;
   // the cell F rows of E_k, so the gas momentum of the iterate takes their
   // h chi_T (F - a E_k)/c, not the last write-back's F
   HrCellFlux(CLW_EK, false);
@@ -1223,15 +1219,6 @@ void RadiationVet::VerdictSolve(const SolvePass &p) {
                 pmy_pack->pmesh->ncycle, t2_solve, p.nit, p.nit_sum, p.nneg, cln_nr1,
                 cln_nr2, p.nfirst[0], p.nfirst[1], cln_nguard, p.nsolve,
                 p.ncap);
-  }
-  if (cln_mclc.extent_int(0) == 1) {   // last pass's face momentum terms at the cap
-    auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), cln_mclc);
-    const Real n = GlobalReduce(h(0), false);
-    if (global_variable::my_rank == 0 && cln_verbose > 0 && n > 0.0) {
-      std::printf(
-          "CLEAN MCAP cycle %d t2s %d: %.0f face momentum terms at the cap h chi_f "
-          "E in the last pass\n", pmy_pack->pmesh->ncycle, t2_solve, n);
-    }
   }
   // the silent clamps since the last report (VET_CC_*): rhs cells x passes, faces x
   // brackets, the telegraph branch's faces at c E at this solve's end, opacity
