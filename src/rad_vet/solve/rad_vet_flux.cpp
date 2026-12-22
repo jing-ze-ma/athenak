@@ -738,7 +738,7 @@ void RadiationVet::FluxConeBook(const DvceArray5D<Real> &fx, const bool wb) {
 
 template <int n, typename SA, typename SZ>
 static void HrFaceFDir(const SA *px, const SZ *pz, const HrFaceGrid &g, const bool dok,
-                       const int kd) {
+                       const int kd, const bool phr) {
   constexpr int di = (n == 0), dj = (n == 1), dk = (n == 2);
   SolveFor("cln_hrff", g.nmb1, g.ks, g.ks+g.n3-1+dk, g.js, g.js+g.n2-1+dj, g.is,
            g.is+g.n1-1+di,
@@ -746,7 +746,8 @@ static void HrFaceFDir(const SA *px, const SZ *pz, const HrFaceGrid &g, const bo
     const SA &x = *px;   // in device memory: no per-thread copy
     const auto &fc = x.fc[n];
     const bool b = IsBoundaryFace(x, n, m, k, j, i);
-    const Real f = b ? FaceFlux<n>(x, CLW_X, n, m, k, j, i, true) : fc(m,CLF_PT,k,j,i);
+    const Real f = (b && !phr) ? FaceFlux<n>(x, CLW_X, n, m, k, j, i, true) :
+                                 fc(m,CLF_PT,k,j,i);
     const Real v = b ? 0.0 : FaceFluxBody<n>(*pz, CLW_X, n, m, k, j, i, true);
     if (dok && kd > 0) fc(m,kd,k,j,i) = (v - fc(m,CLF_N+3,k,j,i))/x.h;
     if (dok) fc(m,CLF_N+3,k,j,i) = v;
@@ -781,13 +782,13 @@ void RadiationVet::HrFaceF() {
   const HrFaceGrid g{nmb1, id.is, id.js, id.ks, id.nx1, id.nx2, id.nx3};
   hostpump::Poke(30.0);   // (the launches of HrFaceFDir)
   if (sph) {
-    HrFaceFDir<0>(AsSph<2>(px), AsSph<3>(pz), g, dok, kd);
-    HrFaceFDir<1>(AsSph<2>(px), AsSph<3>(pz), g, dok, kd);
-    HrFaceFDir<2>(AsSph<2>(px), AsSph<3>(pz), g, dok, kd);
+    HrFaceFDir<0>(AsSph<2>(px), AsSph<3>(pz), g, dok, kd, cln_phir);
+    HrFaceFDir<1>(AsSph<2>(px), AsSph<3>(pz), g, dok, kd, cln_phir);
+    HrFaceFDir<2>(AsSph<2>(px), AsSph<3>(pz), g, dok, kd, cln_phir);
   } else {
-    HrFaceFDir<0>(px, pz, g, dok, kd);
-    if (x.nf > 1) HrFaceFDir<1>(px, pz, g, dok, kd);
-    if (x.nf > 2) HrFaceFDir<2>(px, pz, g, dok, kd);
+    HrFaceFDir<0>(px, pz, g, dok, kd, cln_phir);
+    if (x.nf > 1) HrFaceFDir<1>(px, pz, g, dok, kd, cln_phir);
+    if (x.nf > 2) HrFaceFDir<2>(px, pz, g, dok, kd, cln_phir);
   }
   CsFaceTie((kd > 0) ? 2 : 1, CLF_N + 3, kd);
   // (verbose > 0: the force the gas takes this solve, sum V chi_T cln_fcell/c, printed)

@@ -478,13 +478,19 @@ void RadiationVet::PreconditionerSetup() {
   CLEAN_HIPX(const SolveArgs *pxw = DevArgs(x, 0);)
   const bool fwq = cln_fwq && x.xq >= 0;
   cln_fwq = false;
+  // (layered mesh: a coarse interface face takes its fine sub-faces' mean, LayerMatch in
+  // WriteBack, as the rows do; X's ghosts there carry X's slope, the rows' E_k's)
+  cln_phir = cln_phirk && fwq;
+  const bool pfr = cln_phir;
   for (int dir = 0; fwq && dir < x.nf; ++dir) {
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
     auto fc = x.fc[dir];
     SolveFor("cln_fwq", nmb1, ks, ke+dk, js, je+dj, is, ie+di,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      // (the cross factor is not read at xq >= 0: its slot keeps the source, RealFacesDir)
+      const Real sr = fc(m,CLF_QL+1,k,j,i);
       fc(m,CLF_QL+1,k,j,i) = fc(m,CLF_QL+2,k,j,i);
-      fc(m,CLF_QL+2,k,j,i) = 0.0;
+      fc(m,CLF_QL+2,k,j,i) = pfr ? sr : 0.0;
     });
   }
   for (int dir = 0; !fwq && dir < x.nf; ++dir) {
@@ -1161,7 +1167,7 @@ int RadiationVet::SolveBiCGStab() {
   // Eisenstat-Walker forcing (choice 2, safeguarded) on |r0|, the Newton residual of the
   // pass in the budget's norm
   if (bud && cln_ewr < -2.5) {
-    tol = 0.1*cln_bmax;
+    tol = 0.1*((cln_acc > 0.0) ? cln_acc : cln_bmax);
     // at least a factor 10 below the start, which a quiet surface leaves below 0.1
     // newton_conv_max (0 iterations, and a time error of 0)
     tol = fmin(tol, 0.1*fmax(rmx, cln_tol_nl));
@@ -1175,7 +1181,9 @@ int RadiationVet::SolveBiCGStab() {
     }
     cln_ewr = r0;
     cln_eta = eta;
-    tol = fmax(eta*r0, 0.1*cln_tolb);
+    // (newton_acc: a pass that may be the last one to the accuracy itself.  The new state
+    // takes the fluxes of X, so what is left of a row's residual goes into the cell's E)
+    tol = (cln_acc > 0.0 && cln_last) ? 0.5*cln_acc : fmax(eta*r0, 0.1*cln_tolb);
   }
   // not with the budget: also
   // require max_i |r_i|/(a_i E_i) <= cnorm, a_i the diagonal, E_i the max of E^k and |X|
@@ -1209,9 +1217,12 @@ int RadiationVet::SolveBiCGStab() {
     }, Kokkos::Max<Real>(a));
     return GlobalReduce(a, true) <= 1.0;
   };
+  cln_rlin = rmx;
   if (conv(sr, rr, rmx, tol, rcm)) return 0;
   auto done = [&](const int it) {
-    return restart(it, true) && conv(sr, rr, rmx, 10.0*tol, rcm);
+    if (!restart(it, true)) return false;
+    cln_rlin = rmx;
+    return conv(sr, rr, rmx, ((cln_acc > 0.0 && cln_last) ? 2.0 : 10.0)*tol, rcm);
   };
 
   const Real eps = std::numeric_limits<Real>::epsilon();

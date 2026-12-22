@@ -385,6 +385,10 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat, const bool fac
   if (x.feedback) MlatMean(CLW_SG);
   // an empty cell (no energy, no flux): its rows at 1e-12 of the largest scale
   auto w = cln_w;
+  // newton_acc: the E row's scale is its right side B itself (T eliminated), at least the
+  // round-off of the gross terms over the accuracy asked for
+  const bool net = (cln_acc > 0.0);
+  const Real ro = net ? 16.0*std::numeric_limits<Real>::epsilon()/cln_acc : 0.0;
   Real smax[2] = {0.0, 0.0};
   // flat range reduction
   const int n1 = ie - is + 1, n2 = je - js + 1, nji = n2*n1, nkji = (ke - ks + 1)*nji;
@@ -392,7 +396,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat, const bool fac
   KOKKOS_LAMBDA(const int idx, Real &se, Real &sg) {
     const int m = idx/nkji, k = ks + (idx%nkji)/nji, j = js + (idx%nji)/n1;
     const int i = is + idx%n1;
-    se = fmax(se, w(m,CLW_SE,k,j,i));
+    se = fmax(se, net ? fabs(w(m,CLW_EK,k,j,i)) : w(m,CLW_SE,k,j,i));
     sg = fmax(sg, w(m,CLW_SG,k,j,i));
   }, Kokkos::Max<Real>(smax[0]), Kokkos::Max<Real>(smax[1]));
 #if MPI_PARALLEL_ENABLED
@@ -402,7 +406,8 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat, const bool fac
   const Real fsg = fmax(1.0e-12*smax[1], 1.0e-300);
   SolveFor("cln_sfloor", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    w(m,CLW_SE,k,j,i) = fmax(w(m,CLW_SE,k,j,i), fmax(fse, 1.0e-300));
+    const Real s = net ? fmax(w(m,CLW_B,k,j,i), ro*w(m,CLW_SE,k,j,i)) : w(m,CLW_SE,k,j,i);
+    w(m,CLW_SE,k,j,i) = fmax(s, fmax(fse, 1.0e-300));
     w(m,CLW_SG,k,j,i) = fmax(w(m,CLW_SG,k,j,i), fsg);
   });
 }

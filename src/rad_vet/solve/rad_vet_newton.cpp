@@ -460,6 +460,7 @@ bool RadiationVet::PassSolve(SolvePass &p) {
   // (a stage's pass 0 without a closure pass too: in the budget norm to the closure
   // pass's tolerance, 0.1 newton_conv_max; H200 c491: Krylov -15/-20 %)
   if (cnext) cln_ewr = -3.0;
+  cln_last = !cnext && p.n > (p.clos1 ? p.cpass : 1);
   cln_layc = true;    // (layered mesh: the Krylov vectors' ghosts piecewise constant)
   hostpump::Poke(15.0);
   p.nit = SolveBiCGStab();
@@ -498,10 +499,51 @@ void RadiationVet::PassUpdate(SolvePass &p) {
     Kokkos::deep_copy(cln_wci, sv);
   }
   cln_ysl = -1;   // (a new E_k)
+  if (cln_verbose > 1 && cln_bon) NetChange(p.n);
   p.de = NewtonUpdate();
   if (cln_bon) p.tol_nl = cln_tolb;
   p.dv = 0.0;
   if (cln_feedback) p.dv = VelocityUpdate();
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::NetChange
+//! \brief verbose >= 2: the largest |X - E_k|/E of the pass, its x1 index and there the
+//! row's scale over E and h c kappa_E; the largest scale over E of any cell
+
+void RadiationVet::NetChange(const int n) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int ni = id.nx1, nji = id.nx2*ni, nkji = id.nx3*nji, is = id.is, js = id.js;
+  const int ks = id.ks;
+  auto w = cln_w;
+  auto op = opac;
+  const Real hc = dt_sub*c_light;
+  Kokkos::MaxLoc<Real,int>::value_type ml;
+  Real sx = 0.0;
+  Kokkos::parallel_reduce("cln_net", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                          pmy_pack->nmb_thispack*nkji),
+  KOKKOS_LAMBDA(const int q, Kokkos::MaxLoc<Real,int>::value_type &v, Real &s) {
+    const int m = q/nkji, k = ks + (q%nkji)/nji, j = js + (q%nji)/ni, i = is + q%ni;
+    const Real e = fmax(fabs(w(m,CLW_EK,k,j,i)), 1.0e-300);
+    const Real d = fabs(w(m,CLW_X,k,j,i) - w(m,CLW_EK,k,j,i))/e;
+    if (d > v.val) {v.val = d; v.loc = q;}
+    s = fmax(s, w(m,CLW_SE,k,j,i)/e);
+  }, Kokkos::MaxLoc<Real,int>(ml), Kokkos::Max<Real>(sx));
+  const Real gmx = GlobalReduce(ml.val, true);
+  sx = GlobalReduce(sx, true);
+  if (!(ml.loc >= 0 && ml.val >= gmx)) return;
+  const int q = ml.loc, m = q/nkji, k = ks + (q%nkji)/nji, j = js + (q%nji)/ni;
+  const int i = is + q%ni;
+  DvceArray1D<Real> cv("cln_net_cell", 2);
+  par_for("cln_net_cell", DevExeSpace(), 0, 0, KOKKOS_LAMBDA(const int) {
+    cv(0) = w(m,CLW_SE,k,j,i)/fmax(fabs(w(m,CLW_EK,k,j,i)), 1.0e-300);
+    cv(1) = hc*op(m,VET_OP_E,k,j,i);
+  });
+  auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), cv);
+  std::printf("CLEAN NET cycle %d t2s %d pass %d dE/E %.3e at gid %d k %d j %d i %d "
+              "S/E %.3e hck %.3e, largest S/E %.3e\n", pmy_pack->pmesh->ncycle, t2_solve,
+              n, ml.val, pmy_pack->pmb->mb_gid.h_view(m), k - ks, j - js, i - is, h(0),
+              h(1), sx);
 }
 
 //----------------------------------------------------------------------------------------
@@ -527,7 +569,8 @@ Real RadiationVet::NewtonUpdate() {
   // the budget: changes over the rows' gross terms, and the time error
   // h/2 |f(Y) - f(U^n)| of the iterate (Heun against Euler, K1 = f(U^n))
   const bool bud = cln_bon;
-  const bool kok = bud && (t2_ok || cln_k1ok) && t2_solve != VET_T2S_NONE &&
+  const bool net = bud && cln_acc > 0.0;   // (newton_acc: over E and T themselves)
+  const bool kok = bud && !net && (t2_ok || cln_k1ok) && t2_solve != VET_T2S_NONE &&
                    !cln_vzero && t2k1.extent_int(0) >= nmb;
   const Real h = dt_sub, rtol = cln_trtol;
   auto k1 = t2k1;
@@ -599,7 +642,7 @@ Real RadiationVet::NewtonUpdate() {
     w(m,CLW_T,k,j,i) = t;
     const Real de = fabs(e - e_old)/fmax(fmax(fabs(e), fabs(e_old)), efl);
     const Real dt = fabs(t - t_old)/fmax(fmax(t, t_old), tfl);
-    if (bud) {
+    if (bud && !net) {
       const Real d = uh(m,IDN,k,j,i), se = w(m,CLW_SE,k,j,i);
       Real e1, e0, p, chi_rho, chi_t, cv;
       eos.ThermoAt(d, t, e1, p, chi_rho, chi_t, cv);
@@ -623,7 +666,9 @@ Real RadiationVet::NewtonUpdate() {
 #endif
   change = mx[0]; femax = mx[1]; ermax = mx[2];
   cln_fe = std::numeric_limits<Real>::epsilon()*femax;
-  if (bud) {   // (the tolerance of the next test and solve; for settled, the level of a
+  if (net) {
+    cln_tolb = cln_acc;
+  } else if (bud) {   // (the tolerance of the next test and solve; for settled, the level of a
     // change the linear solve fixes at the floor, its 0.1 tfl in the budget's norm)
     // (a step dt_retry redoes keeps it: a cut dt need not lower the change; the time
     // error goes down to newton_tol)
@@ -923,10 +968,12 @@ bool RadiationVet::PassSettled(SolvePass &p) {
     return ct && d < 0.5*d0 && d*d < t*(d0 - d);
   };
   // the velocity test at max(tol_nl, newton_dv_tol) (unnamed: tol_nl, bitwise)
-  const Real tv = fmax(p.tol_nl, cln_dvtol);
+  const Real tv = fmax((cln_bon && cln_acc > 0.0) ? fmin(p.tol_nl, cln_bmax) : p.tol_nl,
+                       cln_dvtol);
   const bool lo = (p.Settled(p.de, p.de0, cln_fe) || rem(p.de, p.de0, p.tol_nl)) &&
                   (p.Settled(p.dv, p.dv0, cln_fv, tv) || rem(p.dv, p.dv0, tv)) &&
                   !(p.clos1 && p.n < p.cpass + 1) &&
+                  !(cln_bon && cln_acc > 0.0 && !(cln_rlin <= cln_acc)) &&
                   !(p.clos1 && cln_rotx && t2_solve == VET_T2S_STAGE1 &&
                     p.n < p.cpass + kRotClosPasses - 1);
   if (cln_cearly && cln_bon) {
@@ -1002,7 +1049,8 @@ void RadiationVet::WorstCell(const Real dnl, const Real dnl0) {
 
 template <int n, typename SA>
 static void RealFacesDir(const SA *px, const int nmb, const int nx1, const int nx2,
-                         const int nx3, const Real zero, Real &n1, Real &n2) {
+                         const int nx3, const Real zero, Real &n1, Real &n2,
+                         const bool phr) {
   constexpr int di = (n == 0), dj = (n == 1), dk = (n == 2);
   const int f1 = nx1 + di, f2 = nx2 + dj, f3 = nx3 + dk, fji = f2*f1, fkji = f3*fji;
   Real r1 = 0.0, r2 = 0.0;
@@ -1014,8 +1062,16 @@ static void RealFacesDir(const SA *px, const int nmb, const int nx1, const int n
     const int k = kr + x.ks, j = jr + x.js, i = ir + x.is;
     const Real el = x.w(m,CLW_X,k-dk,j-dj,i-di), er = x.w(m,CLW_X,k,j,i);
     if (n == 0 && cell && !(er >= -zero)) q1 += 1.0;
-    if (IsBoundaryFace(x, n, m, k, j, i)) return;
-    const Real f = FaceFluxBody<n>(x, CLW_X, n, m, k, j, i, true);
+    const bool bf = IsBoundaryFace(x, n, m, k, j, i);
+    Real f = 0.0;
+    if (phr) {   // phi_rows: al X_L + ar X_R + source of the rows (PreconditionerSetup)
+      const Real al = x.fc[n](m,CLF_QL,k,j,i), ar = x.fc[n](m,CLF_QL+1,k,j,i);
+      f = x.fc[n](m,CLF_QL+2,k,j,i) + (al != 0.0 ? al*el : 0.0) +
+          (ar != 0.0 ? ar*er : 0.0);
+      if (bf) x.fc[n](m,CLF_PT,k,j,i) = f;
+    }
+    if (bf) return;
+    if (!phr) f = FaceFluxBody<n>(x, CLW_X, n, m, k, j, i, true);
     x.fc[n](m,CLF_PT,k,j,i) = f;   // for WriteBack, next (QL is free)
     const Real ed = (f > 0.0) ? el : er;
     const bool r = !(fabs(f) <= (1.0 + 1.0e-12)*x.c*ed + x.c*zero);
@@ -1056,14 +1112,15 @@ int RadiationVet::CountUnrealizable() {
   const Real zero = 10.0*cln_tol*GlobalReduce(bmax, true);
   Real n1 = 0.0, n2 = 0.0;
   const SolveArgs *px = DevArgs(x, 0);
+  const bool phr = cln_phir;
   if (UseSphArgs(x)) {
-    RealFacesDir<0>(AsSph(px), nmb, nx1, nx2, nx3, zero, n1, n2);
-    RealFacesDir<1>(AsSph(px), nmb, nx1, nx2, nx3, zero, n1, n2);
-    RealFacesDir<2>(AsSph(px), nmb, nx1, nx2, nx3, zero, n1, n2);
+    RealFacesDir<0>(AsSph(px), nmb, nx1, nx2, nx3, zero, n1, n2, phr);
+    RealFacesDir<1>(AsSph(px), nmb, nx1, nx2, nx3, zero, n1, n2, phr);
+    RealFacesDir<2>(AsSph(px), nmb, nx1, nx2, nx3, zero, n1, n2, phr);
   } else {
-    RealFacesDir<0>(px, nmb, nx1, nx2, nx3, zero, n1, n2);
-    if (x.nf > 1) RealFacesDir<1>(px, nmb, nx1, nx2, nx3, zero, n1, n2);
-    if (x.nf > 2) RealFacesDir<2>(px, nmb, nx1, nx2, nx3, zero, n1, n2);
+    RealFacesDir<0>(px, nmb, nx1, nx2, nx3, zero, n1, n2, phr);
+    if (x.nf > 1) RealFacesDir<1>(px, nmb, nx1, nx2, nx3, zero, n1, n2, phr);
+    if (x.nf > 2) RealFacesDir<2>(px, nmb, nx1, nx2, nx3, zero, n1, n2, phr);
   }
   Real nr[2] = {n1, n2};
 #if MPI_PARALLEL_ENABLED
