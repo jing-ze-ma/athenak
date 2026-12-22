@@ -1193,8 +1193,8 @@ def flux_breakout(c, n=256, cells=(1, 3)):
     """a radiation-dominated shock (v ~ 0.1 c) runs down rho ~ exp(-r/0.2) from optical
     depth 1000 into thin gas, r 1 - 3, c t = 14: total energy, the shock's radius and speed
     before breakout, the time, height and width of the flash at r = 3, all the light that
-    left, against ref/flux_breakout.npz (tracks, n 512, c dt half a cell; its
-    key a: the same with A)."""
+    left, against ref/flux_breakout.npz (n 1024, c dt half a cell: x A's rays, p the
+    tracks' pairs 8 12, which agree to 1 % in height, width, light and .1 in time)."""
     out, z = {}, np.load(BREAK) if os.path.exists(BREAK) else None
     for q in cells:
         x = breakout_run(c, 'dt%d' % q, n, q)
