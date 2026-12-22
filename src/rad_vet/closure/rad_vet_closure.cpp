@@ -502,6 +502,13 @@ void RadiationVet::TraceRays() {
   HrTdStart();
   ScBuild();
   HrTdKeep();
+  if (vgd_tdnl) {   // (that was the static sweep, now I^n: the step's own)
+    vgd_tdnl = false;
+    vgd_tdq = vgd_tdnq;
+    vgd_tds1 = vgd_tdn1;
+    ScBuild();
+    HrTdKeep();
+  }
   if (vgd_tdq < 0.0) vgd_tdq = 0.0;
   if (cln_scmem && !vgd_trk) ScTopCopy();   // (ray_trk: TrkMirrors)
   if (!vgd_tdnm) {   // an sdirk2 accept needs no moments
