@@ -1154,7 +1154,9 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
     // a crossing: optical depth d, its time term's ql and old light, T = xa Sx; Sx at its
     // two ends from the cell's S and slopes
     struct Cr {TrkReal d, ql, xa, io, chi, sin, sout; int fl;};   // (fl: 1 first order, 2 Io < 0)
-    auto get = [&](const int s, const int dir) {
+    // (h: its held light's place, TrkKept)
+    auto get = [&](const int s, const int dir, const int64_t h) {
+      (void) h;
       const TrkSeg g = sg(s);
       int k = a + g.dk;
       if (k >= n3) {k -= n3;}
@@ -1179,8 +1181,8 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
       if constexpr (TD) {
         o.ql = tq*g.len;
         TrkReal in = 0.0;
-        if (mix) {in = static_cast<TrkReal>(static_cast<Real>(in0(2*s + dir,a)));}
-        TrkOldMix(static_cast<TrkReal>(static_cast<Real>(old(2*s + dir,a))), in,
+        if (mix) {in = static_cast<TrkReal>(static_cast<Real>(in0.p[h]));}
+        TrkOldMix(static_cast<TrkReal>(static_cast<Real>(old.p[h])), in,
                   v0, v1, rb, mix, o.io, o.ql, o.fl);
       }
       o.d = cl*g.len;
@@ -1215,10 +1217,13 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
         int s = fresh ? up : e0;
         const int f1 = (gap && !fresh) ? dn_ : e1;   // (one past the run)
         if (s == e1) {break;}
-        Cr c = get(s, dir);
+        // (running places: no 64-bit product a crossing)
+        int64_t h = static_cast<int64_t>(2*s + dir)*n3 + a;
+        const int64_t dh = 2*st*n3;
+        Cr c = get(s, dir, h);
         TrkReal Sa = c.sin, Dp = 0.0;
         if (fresh) {
-          Sa = cross(get(s - st, dir), c);
+          Sa = cross(get(s - st, dir, h - dh), c);
         } else {
           // (at a mirror: the light that came out; before the first pass the source)
           Dp = (cut ? m0 : m1) ? (mf ? TrkReal(0.0) : ei(2*(la + l) + dir,a) - Sa) :
@@ -1244,7 +1249,7 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
           const int s1 = s + st;
           const bool nxt = (s1 != e1);
           Cr n;
-          if (nxt) {n = get(s1, dir);}
+          if (nxt) {n = get(s1, dir, h + dh);}
           const TrkReal Sb = nxt ? cross(c, n) : c.sout;
           if constexpr (TD) {
             m3_ += c.fl & 1;
@@ -1270,7 +1275,7 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
           if (keep) {
             bool put = true;
             if constexpr (!TD) {const int gc = sg(s).c; put = (gc >= w0 && gc < w1);}
-            if (put) {cur(2*s + dir,a) = static_cast<Real>(im);}
+            if (put) {cur.p[h] = static_cast<Real>(im);}
           }
           TrkReal *v = &q.v(w);
           v[0] = im;
@@ -1284,6 +1289,7 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
           c = n;
           s = s1;
           w += dw;
+          h += dh;
         }
       }
     }
