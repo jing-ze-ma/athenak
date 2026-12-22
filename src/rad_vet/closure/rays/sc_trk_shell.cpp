@@ -16,8 +16,10 @@
 //! stress likewise per its mean light.  The light itself too: what the pressure is made of
 //! is the lines' times <m[I0]>/m[I0] (the cell's J that goes with E is not).  The cell's (the
 //! face's) own light is the scale: a shadow gets the shape's error off, not the shell's
-//! light.  I0 = 1 is the plain correction for uniform light.  Energy: J and the face
-//! fluxes are left alone.  Not told: the first walked shell's inner face (opaque).
+//! light.  I0 = 1 is the plain correction for uniform light.  The cell's half-range fluxes
+//! h+-/J along theta and phi alike (<> one value, both axes and ways): what a thin cell's gas
+//! is pushed by (cln_fray), no part of the energy row.  Energy: J and the face fluxes are
+//! left alone.  Not told: the first walked shell's inner face (opaque).
 //!
 //! Sums in a fixed order: lanes, chunks of a batch, a leaf's chunks, the leaves' tree
 //! (sc_trk.hpp), so the same bits on any number of ranks.
@@ -356,6 +358,9 @@ void TrkShellTell(TrkData &D, const Real top) {
     if (q < TKS_KM) {return (q < 3) ? 1.0/3.0 : 0.0;}
     return (q == TKS_KM || (q >= TKS_KM + 3 && (q - TKS_KM - 3) % 4 == 0)) ? 1.0/6.0 : 0.0;
   };
+  auto hs = [=] KOKKOS_FUNCTION(const int q) {   // (h+-'s tallies)
+    return ((q < 2) ? TRK_HP : TRK_HM) + 1 + (q & 1);
+  };
   Kokkos::parallel_for("trk_sh_shape", Kokkos::RangePolicy<DevExeSpace>(0, nc),
   KOKKOS_LAMBDA(const int c) {
     for (int q = 0; q < TKS_N; ++q) {kt(q,c) = 0.0;}
@@ -368,6 +373,11 @@ void TrkShellTell(TrkData &D, const Real top) {
       kt(q,c) = lit ? u(v,c)*(iso(TRK_J,c)/u(TRK_J,c)) : iso(v,c) - ex(q);
     }
     kt(TKS_R,c) = lit ? u(TRK_J,c)/iso(TRK_J,c) : 0.0;
+    for (int q = 0; q < 4; ++q) {
+      const int v = hs(q);
+      kt(TKS_H+q,c) = lit ? u(v,c)*(iso(TRK_J,c)/u(TRK_J,c)) :
+                            iso(v,c) - ((q < 2) ? 0.25 : -0.25);
+    }
     const TrkShell sh = ce.sh(s.i);
     const TrkArea A = ar(s.r);
     for (int f = 0; f < 5; ++f) {
@@ -434,6 +444,9 @@ void TrkShellTell(TrkData &D, const Real top) {
         if (!(u(TRK_J,c) > 0.0)) {g = 0.0;}
       } else if (q == TKS_R) {
         if (!(v > 0.0)) {g = 0.0;}
+      } else if (q >= TKS_H) {
+        v += ((q < TKS_H + 2) ? 0.25 : -0.25) - iso(hs(q-TKS_H),c);
+        if (!(u(TRK_J,c) > 0.0)) {g = 0.0;}
       } else {
         const int f = (q < TKS_P) ? (q - TKS_F)/4 : (q - TKS_P)/3;
         if (f > 1) {g = (f == 2) ? A.t0 : ((f == 3) ? A.t1 : A.p);}
@@ -456,6 +469,8 @@ void TrkShellTell(TrkData &D, const Real top) {
       kt(k,c) -= sm(k,i);
     }
     kt(TKS_R,c) = lit ? sm(TKS_R,i)/kt(TKS_R,c) : 1.0;
+    const Real hm = 0.25*((sm(TKS_H,i) + sm(TKS_H+1,i)) - (sm(TKS_H+2,i) + sm(TKS_H+3,i)));
+    for (int q = 0; q < 4 && lit; ++q) {kt(TKS_H+q,c) -= (q < 2) ? hm : -hm;}
     for (int a = 1; a < 3 && lit; ++a) {
       kt(TKS_K+a,c) -= two(TKS_K+1, TKS_K+2);
       kt(k+3*a,c) -= two(k+3, k+6);

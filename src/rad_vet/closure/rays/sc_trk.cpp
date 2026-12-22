@@ -2098,6 +2098,9 @@ void RadiationVet::TrkClosure() {
       if (kn && s >= TRK_KM && s < TRK_C1) {
         return kt(TKS_R,c)*(ut(s) - jm*kt(TKS_KM+s-TRK_KM,c));
       }
+      if (kn && s > TRK_HP && s < TRK_KM && s != TRK_HM) {
+        return ut(s) - jm*kt(TKS_H+((s < TRK_HM) ? s-TRK_HP-1 : s-TRK_HM+1),c);
+      }
       return ut(s) + jm*(ex - iso(s,c));
     };
     // (J': file head)
