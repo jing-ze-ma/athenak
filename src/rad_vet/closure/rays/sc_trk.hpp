@@ -117,7 +117,7 @@ struct TrkData {
   DvceArray2D<TrkReal> eo, ei, mw;
   DvceArray2D<int> ms, md;
   // crossings with mean light < 0, with Sx < 0, not second order in time
-  Real nneg[3] = {0.0, 0.0, 0.0};
+  Real nneg[4] = {0.0, 0.0, 0.0, 0.0};   // (the last: stored light < 0)
 };
 
 void TrkCut(TrkData &D, const int ic);   // (the lines' parts below shell ic)
