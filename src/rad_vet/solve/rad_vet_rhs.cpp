@@ -364,12 +364,11 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat, const bool fac
       eos.ThermoAt(d, t, e, pg, chi_rho, chi_t, cv);
       const Real s = 4.0*x.h*x.c*op(m,VET_OP_P,k,j,i)*(1.0 - 0.5*b2)*arad_*t*t*t;
       x.w(m,CLW_GX,k,j,i) = (s > 0.0) ? s/(d*cv + s) : 0.0;
-      if (rx) x.w(m,CLW_JV+2,k,j,i) = d;   // FaceDrag's rho: a seam ghost's own
     });
     // E_k's ghosts are those of its last change; BT, RE, GX in one exchange before the
     // lateral sums
     GhostDefer(cln_w, CLW_BT, 4, 1);   // (depth 1: read by the faces' cells)
-    GhostFill(cln_w, rx ? CLW_JV+2 : CLW_GX, rx ? 2 : 1, 0, 1);
+    GhostFill(cln_w, CLW_GX, 1, 0, 1);
     {   // (FaceCross: a layer ghost is the coarse cell's own beta, unsloped)
       const bool lc = cln_layc;
       cln_layc = true;

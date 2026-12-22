@@ -98,7 +98,7 @@ static void VelocityCell(const SA &x, const SH &xh,
              CLW_EO,k,j,i)) + hc*op(m,VET_OP_P,k,j,i)*arad_*SQR(SQR(x.w(m,CLW_T,k,j,
              i))))/e));
   }
-  // the gas velocity eliminated from the cell F rows exactly (as FaceDrag's faces): the
+  // the gas velocity eliminated from the cell F rows exactly: the
   // rows' dm(v) = dmv - G P A (v - v_k), A = 1 + D (cs: P CsDragDir), so
   // rho v = p + dm(v) is the 3x3 local solve (d + G P A) dv = dm - dm_k; the stiff drag
   // at any R in one pass
@@ -210,7 +210,7 @@ SolvePass RadiationVet::PassSetup() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FirstPass
-//! \brief the first iterate: E, T, opacity, beta, drag, donor fluxes; resets of the
+//! \brief the first iterate: E, T, opacity, beta, donor fluxes; resets of the
 //! solve's passes
 
 void RadiationVet::FirstPass() {
@@ -219,12 +219,9 @@ void RadiationVet::FirstPass() {
   if (opu) StageOpacity();
   FluxCeiling();
   if (cln_feedback) AdvectiveCoefficients();
-  // the drag's face flux from the first iterate's beta and emission (a restart, failed
-  // stage or discarded attempt does not carry the last solve's)
+  // the first iterate's beta (a restart, failed stage or discarded attempt does not carry
+  // the last solve's) and E_k's lateral sums, which FaceDonor reads
   if (cln_feedback) RightHandSide(true);
-  if (cln_feedback) FaceDrag(true);
-  // FaceDonor: q of the first iterate with its drag share b (CLW_L holds E_k's
-  // lateral sums after the first drag)
   FaceDonor(true, !cln_feedback);
   cln_gpic = false;   // (the stall switch: the solve's history)
 }
@@ -348,7 +345,6 @@ void RadiationVet::PassClosure(SolvePass &p) {
   if (p.opr) {
     StageOpacity();
     FluxCeiling();
-    FaceDrag(false);
     AdvectiveCoefficients();
   }
   // FaceDonor: q of the iterate; CLW_L holds E_k's lateral sums unless the
@@ -829,89 +825,11 @@ Real RadiationVet::VelocityUpdate() {
   if (ml) dvmax = fmax(dvmax, MlatMomentum(dmo));
   ReduceMax(dvmax, vmax, fvmax);
   ReduceMax(dvf, vf, fvf);
-  FaceDrag(false, false, false);   // this dm's coefficients
   AdvectiveCoefficients();
   vmax = fmax(vmax, 1.0e-300);
   vf = fmax(vf, 1.0e-300);
   cln_fv = std::numeric_limits<Real>::epsilon()*fmax(fvmax/vmax, fvf/vf);
   return fmax(dvmax/vmax, dvf/vf);
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::FaceDrag
-//! \brief gas coupling: the gas velocity implicit in the
-//! face momentum, eliminated face by face so the E solve stays scalar.  A change dm_f of
-//! face f's momentum moves its two half cells (mass rho_c/2, share wt_c = chi_c/(chi_L +
-//! chi_R)) by dv_c = 2 wt_c dm_f/rho_c, and the advective flux by (1 - theta) dA_f =
-//! beta c^2 dm_f, beta = (1 - theta) sum_c wt_c (1 + D_nn,c) E_c/(rho_c c^2).  So
-//!   F = (1 - b) F^H(E) + b [Q - h c^2 d_n(D E)],  b = beta/(1 + beta),
-//!   Q = F^k + h c^2 d_n(D E^k) = G - c^2 dm_f^k (CLF_DB, CLF_DQ),
-//! and the energy flux takes the same increment; at convergence F = F^H (the lagged
-//! velocity's solution).  first: dm_f^k = 0, Q = G (with a reference force: Q of E^k, no
-//! drag kick); b = 0 while the gas momentum is frozen.  vel (VelocityUpdate with the
-//! F solve's F): first the face's FaceMomentumChange term less its share wt (CLF_PT).
-
-void RadiationVet::FaceDrag(const bool first, const bool vel, const bool lat) {
-  auto &indcs = pmy_pack->pmesh->mb_indcs;
-  int is = indcs.is, ie = indcs.ie;
-  int js = indcs.js, je = indcs.je;
-  int ks = indcs.ks, ke = indcs.ke;
-  int nmb1 = pmy_pack->nmb_thispack - 1;
-  // cubed sphere: the lateral stress of the iterate (lat false: the caller's)
-  if (lat) CsLateralStress(CLW_EK);
-  // no drag slots (CLF_DB, CLF_DQ: InitArrays) and no vel: the faces store nothing
-  if (cln_fc1.s.extent_int(1) <= CLF_DB && !vel) return;
-  SolveArgs x = MakeArgs(), xh = x;
-  xh.hi = true;
-  auto uh = FluidRef::Get(pmy_pack).u0;
-  const bool off = cln_vzero || (first && force_ref == VET_FREF_CLEAN && !cln_fref_set);
-  const bool lag = !first || (force_ref != VET_FREF_NONE);
-  const int nf = x.nf;   // one launch for the faces of all directions
-  const SolveArgs *px = DevArgs(x, 0), *pxh = DevArgs(xh, 1);
-  SolveFor<0, ATHENA_LB_DRAG>("cln_drag", nmb1, ks, ke+(nf > 2), js, je+(nf > 1), is,
-                              ie+1,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const SolveArgs &x = *px, &xh = *pxh;   // in device memory: no per-thread copy
-    for (int dir = 0; dir < nf; ++dir) {
-      const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
-      if (i > ie+di || j > je+dj || k > ke+dk) continue;
-      auto &fc = x.fc[dir];
-      if (IsBoundaryFace(x, dir, m, k, j, i)) continue;   // no F equation
-      const Real s = (vel || lag) ? FaceStress(x, CLW_EK, dir, m, k, j, i, true)
-                                  : 0.0;
-      // vel: the F solve's fs0 just took F^H of E_k with these weights (CLF_PT)
-      const Real fq = (vel && lag) ? fc(m,CLF_PT,k,j,i) : 0.0;
-      if (vel) {
-        fc(m,CLF_PT,k,j,i) = (fc(m,CLF_N,k,j,i) - fc(m,CLF_G,k,j,i))/(x.c*x.c) + x.h*s -
-                             x.h*fc(m,CLF_N+1,k,j,i);
-      }
-      const Real q = !lag ? fc(m,CLF_G,k,j,i) :
-                     (vel ? fq : FaceFlux(xh, CLW_EK, dir, m, k, j, i, true)) +
-                     x.h*x.c*x.c*s;
-      // the cells' V on every curvilinear mesh (FaceShare's x.geo weights, as
-      // FaceMomentumChange takes the momentum: sp and a stretched x1 took chi alone, so
-      // the implicit drag's b missed the rows' share where V jumps); cubed sphere: n.D.n,
-      // the owners' half-cell V and the exchange's rho (CLW_JV + 2: a seam ghost's own
-      // cell), so both sides build one b
-      auto vo = [&](const int kk, const int jj, const int ii) {
-        return x.geo ? (x.cub ? x.g(m,CLG_F+3,kk,jj,ii) : x.vol(m,kk,jj,ii)) : 1.0;
-      };
-      const Real vl = vo(k-dk, j-dj, i-di), vr = vo(k, j, i);
-      const Real xl = x.op(m,VET_OP_T,k-dk,j-dj,i-di)*vl;
-      const Real xs = xl + x.op(m,VET_OP_T,k,j,i)*vr, wl = (xs > 0.0) ? xl/xs : 0.5;
-      auto ce = [&](const int kk, const int jj, const int ii) {
-        const Real d = FaceDnn(x, dir, m, k, j, i, kk, jj, ii);
-        return (1.0 + d)*fmax(x.w(m,CLW_EK,kk,jj,ii), 0.0)*0.5*(vl + vr)/
-               (vo(kk, jj, ii)*(x.cub ? x.w(m,CLW_JV+2,kk,jj,ii) : uh(m,IDN,kk,jj,ii)));
-      };
-      const Real bt = off ? 0.0 : (1.0 - FaceTheta(x, dir, m, k, j, i, true))*
-                      (wl*ce(k-dk, j-dj, i-di) +
-                      (1.0 - wl)*ce(k, j, i))/(x.c*x.c);
-      if (fc.s.extent_int(1) <= CLF_DB) continue;   // (not held, InitArrays)
-      fc(m,CLF_DB,k,j,i) = bt/(1.0 + bt);
-      fc(m,CLF_DQ,k,j,i) = q;
-    }
-  });
 }
 
 //----------------------------------------------------------------------------------------

@@ -620,7 +620,7 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
     });
   }
   const int nt = (nmb1 + 1)*n3*n2*n1;
-#ifndef ATHENA_LB_HRCF   // (build-time register cap of the rows, as ATHENA_LB_DRAG)
+#ifndef ATHENA_LB_HRCF   // (build-time register cap of the rows)
 #define ATHENA_LB_HRCF 2
 #endif
   using HrPol = Kokkos::RangePolicy<DevExeSpace,
