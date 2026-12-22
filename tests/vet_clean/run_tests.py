@@ -5308,6 +5308,8 @@ TESTS = [  # name, function, in --quick
                                           arms=('3', '9')), False),
     ('flux_flash', geotests.flux_flash, False),
     ('flux_breakout', geotests.flux_breakout, False),
+    ('star_spots', geotests.star_spots, False),
+    ('star_spots_b', functools.partial(geotests.star_spots, draw=1), False),
     ('flux_breakout_ref', geotests.breakout_ref, False),
     ('flux_breakout_ref1k', functools.partial(geotests.breakout_ref, n=1024, cells=1), False),
     ('geo_doppler_sp', geotests.doppler_sp, False),
@@ -5325,7 +5327,8 @@ TESTS = [  # name, function, in --quick
     ('qclump_spt', functools.partial(geotests.clump, g='spt', faces=('on',), n=32,
                                      steps=64), False),
     ('geo_wall_spt', functools.partial(geotests.wall, g='spt'), False),
-    ('geo_book_sp', geotests.book, False)] + [
+    ('geo_book_sp', geotests.book, False),
+    ('trk_edge_sp', geotests.trk_edge, False)] + [
     ('geo_poison_' + g, functools.partial(geotests.poison, g=g), True)
     for g in ('cart', 'sp', 'cs', 'lay')] + [
     ('geo_poison_cart_edge', functools.partial(geotests.poison, g='cart',
@@ -5413,6 +5416,12 @@ def one(a, name, fn):
     # (which ray solver the runs really used: a pass where no run did is no score of it)
     logs = [open(os.path.join(q, 'run.log'), errors='replace').read()
             for q, _, fs in os.walk(c.dir) if 'run.log' in fs]
+    # (and the line sets they took: nc npsi nt / tangent azimuths, how often)
+    sets = [m for x in logs for m in re.findall(
+        r'ray_trk: set (\S+ \S+ \S+) \(tangent azimuths (\S+)\)', x)[:1]]
+    if sets:
+        print('LINES %-16s %s' % (name, ', '.join('%s/%s x%d' % (*q, sets.count(q))
+                                                 for q in sorted(set(sets)))))
     print('WIRE %-16s %d runs, tracks %d, walk %d' % (name, len(logs), *[
         sum(1 for x in logs if re.search(w, x)) for w in (
             r'<rad_vet> ray_trk: set', r'rad_vet/ray_fvc [a-z]+:')]), flush=True)

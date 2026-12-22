@@ -311,6 +311,8 @@
   "flux_heat": {"_about": "a pulse leaking from gas that holds 100 times its energy, by c dt, limits written before any run (12-22)", "max": {"L1_o0_3": 0.02, "L1_o0_28": 0.02, "L1_o0_285": 0.02}},
   "flux_edge_short": {"_about": "flux_edge, chi dr 1000 at 0.3 and 0.1 cells a step", "max": {"t1000_3_T": 0.02, "t1000_3_E": 0.05, "t1000_3_imp": 0.1, "t1000_3_Tmax": 0.1, "t1000_3_Emax": 0.2, "t1000_9_T": 0.02, "t1000_9_E": 0.05, "t1000_9_imp": 0.1, "t1000_9_Tmax": 0.1, "t1000_9_Emax": 0.2}},
   "flux_flash": {"_about": "light-travel delay of a flash, limits written before any run (12-22)", "max": {"half": 1.5, "energy": 0.01}, "min": {"dark": 1}},
+  "star_spots": {"_about": "hot spots and cold clumps at the photosphere on star-like shells, limits written before any run (12-22): 10 % in the mean |difference| as geo_shadow_sp's, 25 % on the sideways flux and force", "max": {"gas": 1e-10, "E_thin": 0.1, "Fr_thin": 0.1, "Fs_thin": 0.25, "E_top": 0.1, "Fr_top": 0.1, "Fs_top": 0.25, "E_photo": 0.1, "Fr_photo": 0.1, "Fs_photo": 0.25, "E_deep": 0.1, "Fr_deep": 0.1, "Fs_deep": 0.25, "above_hot": 1.25, "side_hot": 1.25, "above_cold": 1.25, "side_cold": 1.25, "above_hot1": 1.25, "side_hot1": 1.25, "above_cold1": 1.25, "side_cold1": 1.25}, "min": {"above_hot": 0.8, "side_hot": 0.8, "above_cold": 0.8, "side_cold": 0.8, "above_hot1": 0.8, "side_hot1": 0.8, "above_cold1": 0.8, "side_cold1": 0.8}, "equal": {"finite": 1}},
+  "star_spots_b": {"_about": "hot spots and cold clumps at the photosphere on star-like shells, limits written before any run (12-22): 10 % in the mean |difference| as geo_shadow_sp's, 25 % on the sideways flux and force", "max": {"gas": 1e-10, "E_thin": 0.1, "Fr_thin": 0.1, "Fs_thin": 0.25, "E_top": 0.1, "Fr_top": 0.1, "Fs_top": 0.25, "E_photo": 0.1, "Fr_photo": 0.1, "Fs_photo": 0.25, "E_deep": 0.1, "Fr_deep": 0.1, "Fs_deep": 0.25, "above_hot": 1.25, "side_hot": 1.25, "above_cold": 1.25, "side_cold": 1.25, "above_hot1": 1.25, "side_hot1": 1.25, "above_cold1": 1.25, "side_cold1": 1.25}, "min": {"above_hot": 0.8, "side_hot": 0.8, "above_cold": 0.8, "side_cold": 0.8, "above_hot1": 0.8, "side_hot1": 0.8, "above_cold1": 0.8, "side_cold1": 0.8}, "equal": {"finite": 1}},
   "flux_breakout": {"_about": "shock breakout, limits written before any run (12-22)", "max": {"dt1_total": 0.001, "dt1_shock_r": 0.01, "dt1_shock_v": 0.02, "dt1_peak_t": 0.16, "dt1_peak_L": 0.05, "dt1_width": 0.05, "dt1_left": 0.02, "dt3_total": 0.001, "dt3_shock_r": 0.01, "dt3_shock_v": 0.02, "dt3_peak_t": 0.16, "dt3_peak_L": 0.05, "dt3_width": 0.05, "dt3_left": 0.02}},
   "flux_edge": {"_about": "a sharp opacity edge carried by the gas against small steps, limits written before any run (12-22)", "max": {"t1000_1_T": 0.02, "t1000_1_E": 0.05, "t1000_1_imp": 0.1, "t1000_1_Tmax": 0.1, "t1000_1_Emax": 0.2, "t1000_3_T": 0.02, "t1000_3_E": 0.05, "t1000_3_imp": 0.1, "t1000_3_Tmax": 0.1, "t1000_3_Emax": 0.2, "t1000_9_T": 0.02, "t1000_9_E": 0.05, "t1000_9_imp": 0.1, "t1000_9_Tmax": 0.1, "t1000_9_Emax": 0.2, "t30_1_T": 0.02, "t30_1_E": 0.05, "t30_1_imp": 0.1, "t30_1_Tmax": 0.1, "t30_1_Emax": 0.2, "t30_3_T": 0.02, "t30_3_E": 0.05, "t30_3_imp": 0.1, "t30_3_Tmax": 0.1, "t30_3_Emax": 0.2, "t30_9_T": 0.02, "t30_9_E": 0.05, "t30_9_imp": 0.1, "t30_9_Tmax": 0.1, "t30_9_Emax": 0.2}},
   "star_walk": {
@@ -2573,6 +2575,14 @@
    "rst2": 0.0,
    "rst4": 0.0,
    "said": 1
+  }
+ },
+ "trk_edge_sp": {
+  "_about": "ray_trk: the held light across place 2^32 (dbg_trk_edge) changes no bit, stored light and static lines",
+  "equal": {
+   "finite": true,
+   "stored": 0.0,
+   "static": 0.0
   }
  },
  "geo_ranks_sp": {

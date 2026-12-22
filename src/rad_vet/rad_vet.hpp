@@ -767,6 +767,7 @@ class RadiationVet {
   Real cln_tol_nl = 1.0e-11;    // newton_tol: Newton tolerance (relative dE, dT, dv)
   Real cln_flrun = 0.0;         // the last write-back's implicit_pos_floor creation
   int cln_flrid = -1;           // its cycle and t2s, 4 ncycle + t2_solve
+  bool trk_edge = false;        // dbg_trk_edge (test): the held light lies across 2^32
   bool cln_laydbg = false;      // dbg_lay_book (test): the energy at a layer interface
   int cln_dbginf = -1;          // dbg_inf (test): the cycle of the injected inf
   // dbg_poison (TEST only): the poison of invalid slots (NaN or 1e300), cln_poisonon: on
@@ -1305,7 +1306,8 @@ class RadiationVet {
   int trk_0[2] = {0, 0};   // I^0's lines (first shell) and cut, for the first step's redos
   void TrkRedo(const bool save);
   void TrkStatic(const int c0, const int c1);
-  DvceArray1D<Real> TrkMean(const RayArr5D &x);
+  Real TrkHeld(const RayArr5D &x, const DvceArray1D<Real> &g, const int64_t sh,
+               const bool last, DvceArray1D<Real> &a, Real &nn);
   void TrkLeaves(const Real top, const std::function<void(int)> &walk);
   void TrkLayOwn(const int ib, const DvceArray1D<Real> &own);
   void TrkLayBook(const DvceArray1D<Real> &own);
@@ -1317,7 +1319,8 @@ class RadiationVet {
   void TrkScratchDrop();
   void TrkLoad();
   void TrkPass();
-  template <bool DOP, bool TD> void TrkWalk(const int ib, const bool first);
+  template <bool DOP, bool TD, bool KEEP> void TrkWalk(const int ib, const bool first);
+  void TrkWalkAs(const bool dop, const bool td, const int ib, const bool first);
   void TrkBook(const int ib, const Real top, const int lv);
   void TrkClosure();
   void TrkTdInit();
