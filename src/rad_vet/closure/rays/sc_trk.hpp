@@ -76,8 +76,25 @@ struct TrkCells {
     i = s.i; j = s.j; k = s.k + sh(s.i).u*static_cast<int>(t % n);
   }
 };
-struct TrkVec {TrkReal a, b, c, d;};         // slopes of S (half a cell); beta and gamma
+struct TrkVec {TrkReal a, b, c, d;};         // beta and gamma
+struct TrkSlope {TrkReal a, b, c;};          // slopes of S (half a cell)
 struct TrkLight {TrkReal i, d, s;};          // mean light, exit's D, exit's Sx
+struct TrkExit {TrkReal d, s;};
+
+// a batch's light, a record per crossing and way: the n lanes' mean light, then their exits
+// (the moments read the one, the faces the other)
+struct TrkStore {
+  DvceArray1D<TrkReal> v;
+  int n;
+  KOKKOS_INLINE_FUNCTION TrkReal &I(const size_t r, const int a) const {return v(3*r*n + a);}
+  KOKKOS_INLINE_FUNCTION TrkExit &X(const size_t r, const int a) const {
+    return *reinterpret_cast<TrkExit *>(&v((3*r + 1)*n + 2*a));
+  }
+  KOKKOS_INLINE_FUNCTION void Put(const size_t r, const int a, const TrkLight &o) const {
+    I(r,a) = o.i;
+    X(r,a) = TrkExit{o.d, o.s};
+  }
+};
 
 // tally slots (per cell): moments, then per face 5: sum D, sum I, sum f_c I
 enum TrkSlot {TRK_J = 0, TRK_K = 1, TRK_HP = 7, TRK_HM = 10, TRK_KM = 13, TRK_KP = 16,
@@ -87,13 +104,14 @@ enum TrkSlot {TRK_J = 0, TRK_K = 1, TRK_HP = 7, TRK_HM = 10, TRK_KM = 13, TRK_KP
 // slots one after the other
 struct TrkMap {
   int nx1, nx2, nx3, i0, g0, g1;   // (own MeshBlocks: g0 .. g1 - 1)
+  DvceArray2D<int> dv;         // (i + i0)/nx1, j/nx2, k/nx3: the quotients, looked up
   DvceArray1D<int> gid;        // of a place in the lattice of MeshBlocks, x1 row by row
   DvceArray2D<int> row;        // an x1 row's first place, its MeshBlocks along x2
   DvceArray2D<int> org;        // a MeshBlock's first cell held (i, j, k), its shells held
   DvceArray1D<int64_t> base;   // cells held before it
   KOKKOS_INLINE_FUNCTION int Gid(const int i, const int j, const int k) const {
-    const int r = (i + i0)/nx1;
-    return gid(row(r,0) + (k/nx3)*row(r,1) + j/nx2);
+    const int r = dv(0,i);
+    return gid(row(r,0) + dv(2,k)*row(r,1) + dv(1,j));
   }
   KOKKOS_INLINE_FUNCTION int64_t Num(const int g) const {   // (slot v is v Num further)
     return static_cast<int64_t>(org(g,3))*nx2*nx3;
@@ -149,6 +167,8 @@ struct TrkData {
   int i0 = 0;                 // the mesh's shell that is shell 0 here: the lines' base
   size_t ns = 0, nsg = 0;     // segments: own, of all ranks
   Real own = 0.0;             // GB of the tables here (TrkRoom)
+  int64_t nru = 0;            // runs the lines are dealt in
+  int64_t nu = 0, nq = 0, nv = 0;   // Reals of a tally us[], of q and rv (0: rv is us[1])
   int ng = 1, nr = 1, me = 0;
   std::vector<int> lr;        // rank r's lines [lr[r], lr[r+1])
   size_t sa = 0;              // own segments: from this one of all on
@@ -165,6 +185,7 @@ struct TrkData {
   DvceArray1D<int> lo, hi;    // a line's segments [lo, hi) below it
   bool iso_done = false;
   bool wr = false;            // the walk writes the crossings' new light
+  double ev = 0.0;            // the lines' worst volume error of a cell row
   int w0 = 0, w1 = 2147483647;   // of cells w0 to w1 - 1 alone (static walk)
   std::vector<int> bl;        // batches of lines
   std::vector<size_t> bs;
@@ -174,6 +195,7 @@ struct TrkData {
   DvceArray1D<int> s0;               // line: first segment
   DvceArray1D<char> core;
   DvceArray1D<unsigned> en;          // exits by cell and face: 2*(segment in its batch) + way
+  DvceArray1D<unsigned> ce_s;        // segments by cell (in their batch), a cell's from off/2 on
   DvceArray1D<TrkReal> lw;           // a line's weight over D.w
   DvceArray1D<TrkReal> iv;           // 1/V of a slot's cells
   DvceArray2D<TrkReal> ro;           // (9*(face - 2) + 3*a + b, layer and j): cell frame to a face's
@@ -191,8 +213,9 @@ struct TrkData {
                                      // layer's cells in theta and phi
   // state
   DvceArray1D<TrkCell> cs;
-  DvceArray1D<TrkVec> gd, be;
-  DvceArray1D<TrkLight> q;           // one batch
+  DvceArray1D<TrkSlope> gd;
+  DvceArray1D<TrkVec> be;
+  DvceArray1D<TrkReal> q;            // one batch (TrkStore)
   DvceArray1D<TrkCell> b0;           // (line, lane): the entering D, Sx at the cut
   DvceArray2D<Real> iso;             // (slot, c): the tallies of I = 1
   DvceArray2D<Real> biso;            // (5, slot) of bus: (5, slot*n3 + lane), the light entering

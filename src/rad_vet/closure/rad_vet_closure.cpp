@@ -444,6 +444,7 @@ void RadiationVet::ClosureIterate() {
     cln_tm = pmy_pack->pmesh->time + pmy_pack->pmesh->dt;
     cln_have_c = true;
     cln_cand_be = false;   // (no ring jump since ROTFIX2)
+    TrkDelay();
   }
   ClosureFill(true);
   HrShapes();   // (the filled cells' too, as StageClosure)

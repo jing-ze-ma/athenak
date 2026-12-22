@@ -1311,6 +1311,11 @@ class RadiationVet {
   void TrkLayOwn(const int ib, const DvceArray1D<Real> &own);
   void TrkLayBook(const DvceArray1D<Real> &own);
   void TrkHin();
+  // the tallies and a batch's light, a build's alone, over the solver's scratch
+  bool trk_inb = false;            // (a build is on: that scratch is dead)
+  int64_t TrkScratchNeed() const;
+  void TrkScratch();
+  void TrkScratchDrop();
   void TrkLoad();
   void TrkPass();
   template <bool DOP, bool TD> void TrkWalk(const int ib, const bool first);
@@ -1324,6 +1329,9 @@ class RadiationVet {
   bool trk_rst1 = false;
   void TrkRstWrite(IOWrapper &f, const IOWrapperSizeT at, const bool one);
   bool TrkRstHave();
+  // static lines: the light's change while it crosses its path, against the lines' error
+  void TrkDelay();
+  bool trk_dl = false;             // (above it at the last step)
   void TrkRstLoad(const RayArr5D &x, const int q);
   void TrkTdCopy();
   void TrkTdSpare();

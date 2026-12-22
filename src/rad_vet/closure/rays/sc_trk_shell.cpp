@@ -197,7 +197,7 @@ void TrkShellLight(TrkData &D, const int ib, const Real top) {
   const int n1 = D.n1, n3 = D.n3, n = 2*(D.bs[ib+1] - D.bs[ib]);
   const TrkCells ce = D.ce;
   const TrkReal tp = top;
-  auto q = D.q;
+  const TrkStore q = {D.q, n3};
   auto sg = D.sg;
   auto lw = D.lw;
   auto s0 = D.s0;
@@ -215,8 +215,8 @@ void TrkShellLight(TrkData &D, const int ib, const Real top) {
                      static_cast<int64_t>(sb) + e/2 == ((e & 1) ? s0(g.l) : s0(g.l+1) - 1);
     Real x = 0.0, y = 0.0;
     for (int a = b; a < n3; a += kBlk) {
-      const TrkLight v = q(static_cast<size_t>(e)*n3 + a);
-      x += v.i;
+      x += q.I(e, a);
+      const TrkExit v = q.X(e, a);
       y += out ? v.d + (v.s - tp) : v.d;
     }
     ps(2*b,e) = x; ps(2*b+1,e) = y;
