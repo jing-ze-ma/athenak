@@ -19,7 +19,8 @@
 //! has the lines' error of its unevenness alone; the cell's own light is the scale, so a
 //! shadow does not get the shell's light.  Uniform light stays exact, as without this.
 //!
-//! The mean star's light is the static one also where the lines hold old light.
+//! Where the lines hold old light the mean star has its own, one lane more in every row of
+//! it (TrkData::nh): the same step, the same mix of old light.
 //!
 //! Sums over the slots in a fixed order, the lines' in the leaves' tree (sc_trk.hpp): the
 //! same bits on any number of ranks.
@@ -40,9 +41,11 @@
 
 namespace radvet {
 
-namespace {
-// all ranks' parts of a, summed as the leaves are, on every rank
-void TreeSum(TrkData &D, const DvceArray2D<Real> &a) {
+//----------------------------------------------------------------------------------------
+//! \fn void TrkSumRanks
+//! \brief all ranks' parts of a, summed as the leaves are, on every rank
+
+void TrkSumRanks(TrkData &D, const DvceArray2D<Real> &a) {
 #if MPI_PARALLEL_ENABLED
   if (D.nr == 1) {return;}
   const int nr = D.nr, n = a.size(), n0 = a.extent(0);
@@ -66,8 +69,6 @@ void TreeSum(TrkData &D, const DvceArray2D<Real> &a) {
 #endif
 }
 
-}  // namespace
-
 //----------------------------------------------------------------------------------------
 //! \fn void TrkShellSet
 //! \brief the shell-mean star's lines: D's own tables, one lane of light and tallies
@@ -79,6 +80,9 @@ void TrkShellSet(TrkData &D, const size_t mxs) {
   const int nc = D.nc, nbu = D.nbu;
   M.n3 = 1;
   M.kd = 0;
+  D.nh = D.n3 + 1;
+  M.nh = D.nh;
+  M.ah = D.n3;
   M.cs = DvceArray1D<TrkCell>("trk_mcs", nc);
   M.gd = DvceArray1D<TrkSlope>("trk_mgd", nc);
   M.be = DvceArray1D<TrkVec>("trk_mbe", nc);
@@ -122,7 +126,6 @@ void TrkShellSet(TrkData &D, const size_t mxs) {
 void TrkShellStar(TrkData &D, const bool dop) {
   TrkData &M = *D.mn;
   M.ic = D.ic;
-  M.wr = false;
   const int n3 = D.n3, n1 = D.n1;
   const TrkCells ce = D.ce;
   auto cs = D.cs, mc = M.cs;
@@ -181,8 +184,8 @@ void TrkShellStar(TrkData &D, const bool dop) {
 //! \brief from the mean star's tallies what the cells and faces subtract; top: TrkBook's
 
 void TrkShellTell(TrkData &D, const Real top) {
-  TreeSum(D, D.kt);
-  TreeSum(D, D.kb);
+  TrkSumRanks(D, D.kt);
+  TrkSumRanks(D, D.kb);
   const int n1 = D.n1, ic = D.ic, nc = D.nc;
   const TrkCells ce = D.ce;
   auto u = D.kt, ks = D.ks, kf = D.kf, iso = D.iso;

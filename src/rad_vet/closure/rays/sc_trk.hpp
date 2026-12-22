@@ -106,7 +106,7 @@ struct TrkStore {
 // crossing and way.  Not by the View's own operator(): one of three or more dimensions has
 // 32-bit extents and reckons a place in its indices' type, and a rank holds more than 2^32
 // numbers (evolved m35: 6.4e9)
-struct TrkKept {
+struct TrkKept {   // (behind the lanes the shell-mean star's one)
   RayReal *p;
   int n;
   KOKKOS_FORCEINLINE_FUNCTION RayReal &operator()(const int64_t r, const int a) const {
@@ -354,6 +354,7 @@ struct TrkData {
   // the cells' shape less the shell's ks (TRK_J: <J>/J), the shells' faces kf (r-, r+ of
   // the last; 3 on: lateral): light, net light, normal stress a unit light; the ends' means
   int kd = -1;
+  int nh = 0, ah = 0;   // lanes of a row of held light (TrkKept), where the own ones start
   std::shared_ptr<TrkData> mn;
   DvceArray2D<Real> kt, kb, ks, kf;
   DvceArray1D<Real> hv;              // (ranks' parts)
@@ -363,6 +364,7 @@ struct TrkData {
 };
 
 void TrkCut(TrkData &D, const int ic);   // (the lines' parts below shell ic)
+void TrkSumRanks(TrkData &D, const DvceArray2D<Real> &a);
 void TrkShellSet(TrkData &D, const size_t mxs);
 void TrkShellStar(TrkData &D, const bool dop);
 void TrkShellTell(TrkData &D, const Real top);
