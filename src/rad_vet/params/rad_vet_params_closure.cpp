@@ -269,6 +269,11 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       }
       if (pin->DoesParameterExist("rad_vet","ray_trk_old")) {
         trk_old = pin->GetInteger("rad_vet","ray_trk_old");
+        if (trk_old != 0 && trk_old != 1 && trk_old != 3) {
+          std::cout << "### FATAL ERROR in " << __FILE__ << std::endl
+                    << "<rad_vet>/ray_trk_old = 3, 1 or 0" << std::endl;
+          std::exit(EXIT_FAILURE);
+        }
       }
       if (pin->DoesParameterExist("rad_vet","ray_trk_store")) {
         trk_store = pin->GetReal("rad_vet","ray_trk_store");
