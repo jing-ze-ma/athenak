@@ -1731,8 +1731,23 @@ void RadiationVet::TrkClosure() {
     }
     // the end cells' outward half ranges: the light the lines take out through the mesh's
     // x1 face (read by that face only; the face slots beyond the top are x1 ghosts)
-    if (gi == 0 && opn && i00 == 0) {q[CLN_HM] = -w4*ut(TRK_F+1)/a1(c);}
-    if (gi == n1 - 1) {q[CLN_HP] = w4*ut(TRK_F+6)/a1(c + n2);}
+    // Their momentum likewise (HrPi: div Pi, the flux that pushes the gas): the cell's mean
+    // holds less of its outward light the thicker it is.  By the lines' own sum for
+    // uniform light, so that this one is exact: 1/6 along r, 0 across
+    if (gi == 0 && opn && i00 == 0) {
+      q[CLN_HM] = -w4*ut(TRK_F+1)/a1(c);
+      const Real g = ut(TRK_F+2)/iso(TRK_F+2,c);
+      for (int a = 0; a < 3; ++a) {
+        q[CLN_KMX+a] = (a == 0) ? g/6.0 : -w4*(ut(TRK_F+2+a) - g*iso(TRK_F+2+a,c))/a1(c);
+      }
+    }
+    if (gi == n1 - 1) {
+      q[CLN_HP] = w4*ut(TRK_F+6)/a1(c + n2);
+      const Real g = ut(TRK_F+7)/iso(TRK_F+7,c);
+      for (int a = 0; a < 3; ++a) {
+        q[kb+a] = (a == 0) ? g/6.0 : w4*(ut(TRK_F+7+a) - g*iso(TRK_F+7+a,c))/a1(c + n2);
+      }
+    }
     q[CLN_C1] = ut(TRK_C1);
     StoreMoments(cs, valid, q, m, k, j, i, kb, CLN_N, en, ray_min);
   });
