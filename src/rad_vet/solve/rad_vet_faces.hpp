@@ -1403,6 +1403,11 @@ Real HrBranch(const SA &x, const int e, const int dir, const int m, const int k,
 //! hundreds of times brighter would carry the neighbour's E out of the donor and
 //! empty it (bsg inner-wall cells); a rest against the flow (face value
 //! between E_up and E_down, >= 0) and |rest| <= |a_up| E_up are unchanged
+//! (the bound of a linear profile in the donor that is nowhere negative: no tuned
+//! number, one flux for both cells.  Not a TVD bound: where v dE exceeds the diffusive
+//! flux, deep in a star, cuts at extrema of E are errors of the net flux, star_smoke's
+//! L_bot off by .4 to 1.4.  Not implicit as rest/E_up times E_up: flux_pulse grows
+//! without bound at 10 cells a step)
 
 template <typename SA>
 KOKKOS_INLINE_FUNCTION
