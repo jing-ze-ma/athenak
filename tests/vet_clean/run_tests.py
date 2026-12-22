@@ -5243,7 +5243,8 @@ def check(name, res, ref):
     {"max": {k: bound}, "min": {k: bound}, "equal": {k: value},
      "near": {k: [reference, relative tolerance]}}; "open" (still_open) is a bound of
     "min" that is not met yet: no FAIL, but a line of its own; "min_if_reported": a bound of
-    "min" on a value the test reports only in some runs (none when absent); "max_float", "min_float"
+    "min" on a value the test reports only in some runs (none when absent), "max_if_reported"
+    of "max"; "max_float", "min_float"
     replace bounds of "max", "min" in a build that stores the rays as float (their
     round-off);
     list-valued results are checked element by element, or by their last element only
@@ -5265,6 +5266,9 @@ def check(name, res, ref):
     for k, b in ref.get('min_if_reported', {}).items():
         if k in res and not np.all(np.atleast_1d(res[k]) >= b):
             bad.append('%s %s < %g' % (k, fmt(res[k]), b))
+    for k, b in ref.get('max_if_reported', {}).items():
+        if k in res and not np.all(np.atleast_1d(res[k]) <= b):
+            bad.append('%s %s > %g' % (k, fmt(res[k]), b))
     for k, b in ref.get('equal', {}).items():
         if res[k] != b:
             bad.append('%s %s != %s' % (k, fmt(res[k]), b))
