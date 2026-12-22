@@ -136,7 +136,8 @@ void RKUpdateCore(MeshBlockPack *pmy_pack, Driver *pdriver, const int stage,
 
 void KinematicFlux(Driver *pdriver, DvceFaceFld5D<Real> &uflx) {
   if (!pdriver->kin_mom) return;
-  const auto im = std::make_pair(static_cast<int>(IM1), static_cast<int>(IM3) + 1);
+  const auto im = std::make_pair(static_cast<int>(pdriver->kin_hold ? IDN : IM1),
+                                 static_cast<int>(IM3) + 1);
   auto al = Kokkos::ALL;
   for (auto *f : {&uflx.x1f, &uflx.x2f, &uflx.x3f}) {
     Kokkos::deep_copy(DevExeSpace(), Kokkos::subview(*f, al, im, al, al, al), 0.0);

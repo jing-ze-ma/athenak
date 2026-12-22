@@ -912,6 +912,12 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
                      pin->GetReal("problem","lat_l3") : 0.0;
     const Real gvr = pin->DoesParameterExist("problem","gas_vr") ?
                      pin->GetReal("problem","gas_vr") : 0.0;
+    // (read only when named): gas_vr0 a constant v_r, ghosts included; rho_exp = H the
+    // density times exp(-(x1 - x1min)/H)
+    const Real gv0 = pin->DoesParameterExist("problem","gas_vr0") ?
+                     pin->GetReal("problem","gas_vr0") : 0.0;
+    const Real rhx = pin->DoesParameterExist("problem","rho_exp") ?
+                     pin->GetReal("problem","rho_exp") : 0.0;
     // read only when named: gas_vth sets
     // v_theta = gas_vth sin(pi (x2 - x2min)/(x2max - x2min)) (sp: a lateral flow, zero at
     // reflecting theta walls); gas_teq = true puts the gas at T = (E/arad)^(1/4) of the
@@ -1169,12 +1175,17 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
       }
       if (gteq) {
         // CSMHD: the gas in equilibrium with E keeps the field's |B|^2/2 (b_azi) in IEN
-        uh(m,IEN,k,j,i) = dgas*sqrt(sqrt(u0(m,radvet::VET_E,k,j,i)/ara))/gm1 + ebz;
+        uh(m,IEN,k,j,i) = uh(m,IDN,k,j,i)*sqrt(sqrt(u0(m,radvet::VET_E,k,j,i)/ara))/gm1 + ebz;
       }
-      if (gvr != 0.0) {
-        Real vr = gvr*sin(M_PI*(r - x1a)/x1l);
-        uh(m,IM1,k,j,i) = dgas*vr;
-        uh(m,IEN,k,j,i) += 0.5*dgas*vr*vr;
+      if (rhx != 0.0) {
+        const Real fr = exp(-(r - x1a)/rhx);
+        uh(m,IDN,k,j,i) *= fr;
+        uh(m,IEN,k,j,i) *= fr;
+      }
+      if (gvr != 0.0 || gv0 != 0.0) {
+        Real vr = gvr*sin(M_PI*(r - x1a)/x1l) + gv0;
+        uh(m,IM1,k,j,i) = uh(m,IDN,k,j,i)*vr;
+        uh(m,IEN,k,j,i) += 0.5*uh(m,IDN,k,j,i)*vr*vr;
       }
       if (gvt != 0.0 && sp) {
         Real vt = gvt*sin(M_PI*(x2v(m,j) - x2a)/x2l);
