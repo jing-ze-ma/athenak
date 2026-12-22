@@ -342,7 +342,9 @@ bool RadiationVet::HrTdLateReady() const {
 void RadiationVet::HrTdLatePrep() {
   if (vgd_tds.is_allocated()) return;
   const int o = HrTdOff();
-  if (vgd_tdrh.extent_int(0) != pmy_pack->nmb_thispack || o < 0 || !HrTdFileOld()) {
+  // (ray_trk: the lines, so their number of channels, are made in HrTdInit)
+  if (vgd_tdrh.extent_int(0) != pmy_pack->nmb_thispack ||
+      (!vgd_trk && (o < 0 || !HrTdFileOld()))) {
     return;
   }
   if (!vgd_on && vgd_slab < 0) ScSlabSelect();
@@ -751,7 +753,7 @@ void RadiationVet::HrTdBase() {
 void RadiationVet::HrTdRst(const int mb, const int c0, const int nc) {
   if (!vgd_tds.is_allocated()) return;
   auto &id = pmy_pack->pmesh->mb_indcs;
-  const int nmb = pmy_pack->nmb_thispack, n = vgd_n;
+  const int nmb = pmy_pack->nmb_thispack, n = HrTdNd();
   const int js = id.js, ks = id.ks, b0 = id.is + vgd_tdb0;
   const int na = HrTdNch() - 1;   // last: iw's E^n, vgd_tda
   const int m0 = (mb < 0) ? 0 : mb, q0 = (mb < 0) ? 0 : c0, nq = (mb < 0) ? na + 1 : nc;
@@ -782,6 +784,11 @@ void RadiationVet::HrTdRst(const int mb, const int c0, const int nc) {
     if (lo && nm >= q0 && nm < q0 + nq) vr(m,nm-q0,k,j,i) = lt;
     if (ra && nm + 1 >= q0 && nm + 1 < q0 + nq) vr(m,nm+1-q0,k,j,i) = la;
   });
+  if (vgd_trk) {
+    TrkRst(ts, m0, q0, 0);
+    if (lok) {TrkRst(to, m0, q0, n);}
+    return;
+  }
   par_for("vet_hr_tdr", DevExeSpace(), 0, vr.extent_int(0) - 1, 0,
           ts.extent_int(1) - 1, 0, id.nx2 - 1, 0, id.nx3 - 1, 0, nq - 1,
   KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int q) {

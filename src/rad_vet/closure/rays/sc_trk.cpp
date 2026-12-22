@@ -37,6 +37,7 @@
 #include <limits>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include "athena.hpp"
@@ -49,6 +50,7 @@
 #include "rad_vet/closure/rays/sc_segment.hpp"
 #include "rad_vet/closure/rays/sc_trk.hpp"
 #include "rad_vet/closure/rays/sc_trk_geo.hpp"
+#include "utils/deep_copy_across.hpp"
 #include "utils/imex_sdirk2.hpp"
 
 namespace radvet {
@@ -879,7 +881,25 @@ void RadiationVet::TrkTdInit() {
   TrkData &D = *trk;
   const int n3 = D.n3, n2 = D.n2;
   const size_t ns = D.ns;
-  if (pmy_pack->pmesh->ncycle > 0) {
+  if (D.nch == 0) {   // a cell's crossings, in the segments' order
+    auto g = Kokkos::create_mirror_view_and_copy(HostMemSpace(), D.sg);
+    std::vector<int> po(D.nc + 1, 0), pl(ns);
+    for (size_t s = 0; s < ns; ++s) {++po[g(s).c + 1];}
+    for (int c = 0; c < D.nc; ++c) {
+      D.nch = std::max(D.nch, 2*po[c+1]);
+      po[c+1] += po[c];
+    }
+    std::vector<int> at(po.begin(), po.end() - 1);
+    for (size_t s = 0; s < ns; ++s) {pl[at[g(s).c]++] = static_cast<int>(s);}
+    Put(D.po, "trk_po", po);
+    Put(D.pl, "trk_pl", pl);
+    trk_nch = D.nch;
+    std::printf("<rad_vet> ray_trk: a restart file holds %d values per cell and light, "
+                "%.1f used on average\n", D.nch, 2.0*ns/D.nc);
+  }
+  const bool rf = vgd_tdrh.extent_int(0) == pmy_pack->nmb_thispack &&
+                  vgd_tdrh.extent_int(1) == HrTdNch();
+  if (pmy_pack->pmesh->ncycle > 0 && !rf) {
     std::printf("<rad_vet> NOTE ray_trk: the restart file has no old light of the lines, "
                 "they start from the restart state\n");
   }
@@ -888,11 +908,35 @@ void RadiationVet::TrkTdInit() {
   trk_cur = RayArr5D(Kokkos::view_alloc("trk_cur", Kokkos::WithoutInitializing), 1, 1, 1,
                      2*ns, n3);
   vgd_tdb0 = 0;
-  vgd_tdf = !vgd_tdloc;
-  vgd_tdal = vgd_tdloc;
+  vgd_tdf = !rf && !vgd_tdloc;
+  vgd_tdal = !rf && vgd_tdloc;
   vgd_tdook = false;
   vgd_tdoa = -1.0e300;
-  if (!vgd_tdloc) {return;}
+  if (rf) {   // the file's light and its cut, as after the build that made them
+    auto &id = pmy_pack->pmesh->mb_indcs;
+    TrkRstLoad(vgd_tds, 0);
+    TrkCut(D, std::max(cln_rcut, 0));
+    vgd_tda = vgd_tdrh(0, HrTdNch() - 1, id.ks, id.js, id.is);
+    const Real lt = vgd_tdrh(0, 2*D.nch, id.ks, id.js, id.is);
+    if (lt > -1.0e299) {
+      HrTdOldSync();
+      vgd_tdo = RayArr5D(Kokkos::view_alloc("trk_tdo", Kokkos::WithoutInitializing),
+                         vgd_tds.layout());
+      TrkRstLoad(vgd_tdo, D.nch);
+      vgd_tdohv = false;
+      vgd_tdot = lt;
+      vgd_tdoa = vgd_tda;
+      vgd_tdook = true;
+    }
+    vgd_tdrcyc = pmy_pack->pmesh->ncycle;   // (a redo of this step: HrTdRedo)
+    vgd_tdrta = vgd_tda;
+    vgd_tdrok = vgd_tdook;
+    vgd_tdrot = vgd_tdot;
+    vgd_tdroa = vgd_tdoa;
+  }
+  vgd_tdr = DvceArray5D<Real>();
+  vgd_tdrh = HostArray5D<Real>();
+  if (rf || !vgd_tdloc) {return;}
   auto &id = pmy_pack->pmesh->mb_indcs;
   DvceArray1D<Real> e("trk_e", static_cast<size_t>(D.nc)*n3);
   auto org = D.org;
@@ -913,6 +957,62 @@ void RadiationVet::TrkTdInit() {
     const TrkSeg g = sg(h/2);
     ts(0,0,0,h,a) = e(static_cast<size_t>(g.c)*n3 + (a + g.dk) % n3);
   });
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::TrkRst, TrkRstLoad
+//! \brief the old light x in the restart file: a cell's crossings (two ways each) are its
+//! channels, so the file does not depend on the MeshBlocks.  TrkRst: channels c0 .. of the
+//! record into vgd_tdr, which holds q0 .. of MeshBlocks m0 ..; TrkRstLoad: from vgd_tdrh
+
+void RadiationVet::TrkRst(const RayArr5D &x, const int m0, const int q0, const int c0) {
+  TrkData &D = *trk;
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int is = id.is, js = id.js, ks = id.ks, n2 = D.n2, n3 = D.n3, nh = D.nch;
+  const int ic = D.ic;
+  auto vr = vgd_tdr;
+  auto po = D.po, pl = D.pl;
+  auto sg = D.sg;
+  auto org = D.org;
+  par_for("trk_rst", DevExeSpace(), 0, vr.extent_int(0) - 1, 0, vr.extent_int(1) - 1, 0,
+          id.nx3 - 1, 0, id.nx2 - 1, 0, id.nx1 - 1,
+  KOKKOS_LAMBDA(const int m, const int q, const int k, const int j, const int i) {
+    const int h = q + q0 - c0, gi = org(m+m0,0) + i, c = gi*n2 + org(m+m0,1) + j;
+    if (h < 0 || h >= nh || gi < ic || h/2 >= po(c+1) - po(c)) {return;}
+    const int s = pl(po(c) + h/2);
+    const int a = (org(m+m0,2) + k - sg(s).dk + n3) % n3;
+    vr(m,q,ks+k,js+j,is+i) = x(0,0,0,2*static_cast<int64_t>(s) + h % 2,a);
+  });
+}
+
+void RadiationVet::TrkRstLoad(const RayArr5D &x, const int q0) {
+  TrkData &D = *trk;
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int is = id.is, js = id.js, ks = id.ks, n2 = D.n2, n3 = D.n3;
+  auto po = D.po, pl = D.pl;
+  auto sg = D.sg;
+  auto org = D.org;
+  Kokkos::deep_copy(x, RayReal(0.0));
+  for (int m = 0; m < pmy_pack->nmb_thispack; ++m) {
+    for (int c0 = 0; c0 < D.nch; c0 += kHrTdRstC) {
+      const int nc = std::min(D.nch - c0, kHrTdRstC);
+      DvceArray4D<Real> t(Kokkos::view_alloc("trk_rstc", Kokkos::WithoutInitializing), nc,
+                          vgd_tdrh.extent_int(2), vgd_tdrh.extent_int(3),
+                          vgd_tdrh.extent_int(4));
+      deep_copy_across::DeepCopyAcross(t, Kokkos::subview(vgd_tdrh, m, 
+                       std::make_pair(q0 + c0, q0 + c0 + nc), Kokkos::ALL, Kokkos::ALL,
+                       Kokkos::ALL));
+      par_for("trk_rstl", DevExeSpace(), 0, nc - 1, 0, id.nx3 - 1, 0, id.nx2 - 1, 0,
+              id.nx1 - 1,
+      KOKKOS_LAMBDA(const int q, const int k, const int j, const int i) {
+        const int h = q + c0, c = (org(m,0) + i)*n2 + org(m,1) + j;
+        if (h/2 >= po(c+1) - po(c)) {return;}
+        const int s = pl(po(c) + h/2);
+        const int a = (org(m,2) + k - sg(s).dk + n3) % n3;
+        x(0,0,0,2*static_cast<int64_t>(s) + h % 2,a) = t(q,ks+k,js+j,is+i);
+      });
+    }
+  }
 }
 
 //----------------------------------------------------------------------------------------

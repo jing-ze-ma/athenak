@@ -61,6 +61,8 @@ struct TrkData {
   DvceArray1D<TrkReal> bwq;          // (bent's order) face share
   DvceArray2D<TrkReal> bf;           // (bent's order) direction in the face's frame
   DvceArray1D<int> bdk;
+  int nch = 0;                       // restart channels of one light: 2 x the most
+  DvceArray1D<int> po, pl;           // segments of any cell; cell c's: pl(po(c) ..)
   DvceArray1D<TrkReal> vr, hr;       // V_s/V of a cell c; shell widths
   DvceArray1D<TrkVec> cen;           // the crossings' mean place in a cell (as xi)
   DvceArray1D<Real> a1, a2, a3;      // face areas: (i*n2 + j), (i*(n2+1) + j), (i*n2+j)
