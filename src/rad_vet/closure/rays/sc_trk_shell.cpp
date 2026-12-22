@@ -144,7 +144,7 @@ void TrkShellSet(TrkData &D, const trk::Set &S, const std::vector<double> &x,
     for (int l = D.bl[b]; l < D.bl[b+1]; ++l) {
       const trk::Line &q = S.ln[la+l];
       for (int s = q.s0; s < q.s0 + q.ns; ++s) {
-        const size_t e = 2*(s - D.sa - D.bs[b]);
+        const size_t e = 2*(s - D.sa + D.no - D.bs[b]);
         for (int d = 0; d < 2; ++d) {
           t[e+d] = tgt(q.ring, s, d);
           ++at[t[e+d]+1];
