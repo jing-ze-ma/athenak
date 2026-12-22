@@ -60,6 +60,22 @@ void Put(V &d, const char *nm, const std::vector<typename V::non_const_value_typ
   for (size_t q = 0; q < h.size(); ++q) {m(q) = h[q];}
   Kokkos::deep_copy(d, m);
 }
+
+// the cell in place of (j, k) past a theta end (w0, w1: TrkData::wt) or a phi end
+struct TrkCol {int j, k;};
+KOKKOS_INLINE_FUNCTION
+TrkCol TrkAcross(int j, int k, const int n2, const int n3, const int w0, const int w1) {
+  if (j < 0 || j >= n2) {
+    const int w = (j < 0) ? w0 : w1;
+    if (w == 0) {
+      j = (j + n2) % n2;
+    } else {
+      j = (j < 0) ? 0 : n2 - 1;
+      if (w == 2) {k += n3/2;}
+    }
+  }
+  return {j, (k + n3) % n3};
+}
 }  // namespace
 
 //----------------------------------------------------------------------------------------
@@ -70,13 +86,25 @@ void RadiationVet::TrkSetup() {
   Mesh *pm = pmy_pack->pmesh;
   auto &id = pm->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack;
-  if (!pm->use_spherical_polar || !pm->three_d || vgd_sth || vgd_pol || pm->layered) {
+  if (!pm->use_spherical_polar || !pm->three_d || pm->use_grid_stretch_theta || pm->layered) {
     TrkFatal("a 3-D spherical-polar wedge with uniform theta only");
   }
   if (global_variable::nranks > 1) {TrkFatal("one GPU only");}
-  for (auto f : {BoundaryFace::inner_x2, BoundaryFace::outer_x2, BoundaryFace::inner_x3,
-                 BoundaryFace::outer_x3}) {
-    if (pm->mesh_bcs[f] != BoundaryFlag::periodic) {TrkFatal("periodic x2, x3 only");}
+  for (auto f : {BoundaryFace::inner_x3, BoundaryFace::outer_x3}) {
+    if (pm->mesh_bcs[f] != BoundaryFlag::periodic) {TrkFatal("periodic x3 only");}
+  }
+  // the theta ends: periodic, a mirror (a line goes on in the same cell with u_theta
+  // turned) or the pole (a line passes the axis into the cells across it)
+  int wt[2];
+  for (int e = 0; e < 2; ++e) {
+    const auto f = pm->mesh_bcs[e ? BoundaryFace::outer_x2 : BoundaryFace::inner_x2];
+    wt[e] = (f == BoundaryFlag::periodic) ? 0 : ((f == BoundaryFlag::reflect) ? 1 :
+            ((f == BoundaryFlag::polar) ? 2 : -1));
+    if (wt[e] < 0) {TrkFatal("periodic, reflecting or polar x2 only");}
+    if (wt[e] == 2 && (pm->mesh_indcs.nx3 % 2 != 0 ||
+        fabs(pm->mesh_size.x3max - pm->mesh_size.x3min - 2.0*M_PI) > 1.0e-9)) {
+      TrkFatal("a pole: an even number of cells over 2 pi in x3 only");
+    }
   }
   if (ibc_x1max == VET_IBC_REFLECT || ibc_x1min == VET_IBC_REFLECT || ibm_n > 0) {
     TrkFatal("no mirror and no beam at the x1 faces");
@@ -85,6 +113,7 @@ void RadiationVet::TrkSetup() {
   TrkData &D = *trk;
   auto &mi = pm->mesh_indcs;
   D.n1 = mi.nx1; D.n2 = mi.nx2; D.n3 = mi.nx3;
+  D.wt[0] = wt[0]; D.wt[1] = wt[1];
   D.rf.assign(D.n1 + 1, 0.0);
   D.tf.assign(D.n2 + 1, 0.0);
   D.org = DvceArray2D<int>("trk_org", nmb, 3);
@@ -110,6 +139,7 @@ void RadiationVet::TrkSetup() {
     M.cf.push_back(cos(D.tf[j]));
   }
   M.tf = D.tf;
+  M.wt[0] = wt[0]; M.wt[1] = wt[1];
   const int nth = std::min(std::max(1u, std::thread::hardware_concurrency()), 16u);
   const trk::Set S = trk::Build(M, 4, 0.0, trk_set[0], trk_set[1], trk_set[2], 1, nth);
   const int n2 = D.n2, n3 = D.n3;
@@ -297,11 +327,13 @@ void RadiationVet::TrkLoad() {
   // Neighbours together thinner than the cell do not resolve its slope: they count over the
   // cell's own depth.  S >= 0 at every place of the cell if the three changes add up to <=
   // S: the slope is scaled to that where it exceeds it, elsewhere it stays the linear one
+  const int w0 = D.wt[0], w1 = D.wt[1];
   Kokkos::parallel_for("trk_grad", Kokkos::RangePolicy<DevExeSpace>(0, D.nc*n3),
   KOKKOS_LAMBDA(const int t) {
     const int i = t/(n2*n3), j = (t/n3) % n2, k = t % n3;
     auto at = [&](const int ii, const int jj, const int kk) {
-      return (ii*n2 + (jj + n2) % n2)*n3 + (kk + n3) % n3;
+      const TrkCol q = TrkAcross(jj, kk, n2, n3, w0, w1);
+      return (ii*n2 + q.j)*n3 + q.k;
     };
     const TrkCell c = cs(t), z = {0.0, c.s};
     auto sl = [&](const TrkCell l, const TrkReal hl, const TrkReal h, const TrkCell u,
@@ -452,6 +484,7 @@ void RadiationVet::TrkWalk(const int ib) {
   auto hr = D.hr;
   const int n2 = D.n2;
   const int form = trk_old;
+  const bool keep = trk_old != 0;
   auto in0 = trk_s2 ? vgd_tdp : vgd_tds;   // (I^n beside a stage or BDF2 vector)
   const bool mix = trk_s2;
   const TrkReal rb = trk_s2 ? 1.0/(c_light*pmy_pack->pmesh->dt*vgd_tdq) : 1.0;
@@ -468,7 +501,7 @@ void RadiationVet::TrkWalk(const int ib) {
   Kokkos::parallel_reduce("trk_walk", Kokkos::RangePolicy<DevExeSpace>(D.bl[ib]*n3,
                           D.bl[ib+1]*n3),
   KOKKOS_LAMBDA(const int t, Real &ng, Real &ns, Real &nt) {
-    (void) in0; (void) rb; (void) mix; (void) form;
+    (void) in0; (void) rb; (void) mix; (void) form; (void) keep; (void) cur;
     (void) be; (void) old; (void) tq; (void) vr;   // (captured outside the constexpr branches)
     const int l = t/n3, a = t % n3;
     const int64_t sa = s0(l), se = s0(l+1);
@@ -581,7 +614,11 @@ void RadiationVet::TrkWalk(const int ib) {
         o.x = Sm - c.sc;
         if (o.i < 0) {ng += 1.0;}
         if (Sb < 0) {ns += 1.0;}
-        cur(0,0,0,2*s + dir,a) = static_cast<Real>(o.i);
+        if constexpr (TD) {
+          cur(0,0,0,2*s + dir,a) = static_cast<Real>(o.i);
+        } else if (keep) {
+          cur(0,0,0,2*s + dir,a) = static_cast<Real>(o.i);
+        }
         q((2*(s - sb) + dir)*n3 + a) = o;
         if (!nxt) {break;}
         if (s1 >= blo && s1 < bhi) {   // (it leaves the rays; past the cut it is new)
@@ -711,7 +748,8 @@ void RadiationVet::TrkPass() {
   if (trk == nullptr) {TrkFatal("no lines");}
   TrkData &D = *trk;
   TrkLoad();
-  if (vray_icut < D.ic) {   // (shells new to the rays: their old light, isotropic S)
+  // shells new to the rays: their old light, isotropic S
+  if (vray_icut < D.ic && trk_old != 0) {
     const int c0 = vray_icut*D.n2, c1 = D.ic*D.n2, n3 = D.n3;
     auto sg = D.sg;
     auto cs = D.cs;
@@ -734,7 +772,7 @@ void RadiationVet::TrkPass() {
   TrkCut(D, vray_icut);
   D.nneg[0] = D.nneg[1] = D.nneg[2] = 0.0;
   const Real top = ((ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0);
-  const bool dop = ScDop(), td = (vgd_tdq != 0.0);
+  const bool dop = ScDop(), td = (vgd_tdq != 0.0 && trk_old != 0);
   for (int b = 0; b < D.nb; ++b) {
     if (dop) {
       if (td) {TrkWalk<true, true>(b);} else {TrkWalk<true, false>(b);}
@@ -769,6 +807,7 @@ void RadiationVet::TrkPass() {
     hin(m,ks+k,js+j,0) = w4*bis(1,gj)/a1(gj);
     hin(m,ks+k,js+j,4) = w4*iso(TRK_F+6,(n1 - 1)*n2 + gj)/a1(n1*n2 + gj);
   });
+  const int w0 = D.wt[0], w1 = D.wt[1];
   par_for("trk_faces", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0, nx3, 0, nx2, 0,
           nx1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -787,8 +826,12 @@ void RadiationVet::TrkPass() {
       // face and R's through its low one (travel against +dir: its momentum flux along
       // +dir is minus its exit sum)
       const int il = gi - (dir == 0);
-      const int jl = (gj - (dir == 1) + n2) % n2, kl = (gk - (dir == 2) + n3) % n3;
-      const int jr = gj % n2, kr = gk % n3;
+      const TrkCol ql = TrkAcross(gj - (dir == 1), gk - (dir == 2), n2, n3, w0, w1);
+      const TrkCol qr = TrkAcross(gj, gk, n2, n3, w0, w1);
+      const int jl = ql.j, kl = ql.k, jr = qr.j, kr = qr.k;
+      // a theta mirror: the light that comes back is the cell's own, u_theta turned
+      const bool ml = (dir == 1 && gj == 0 && w0 == 1);
+      const bool mh = (dir == 1 && gj == n2 && w1 == 1);
       const int cl_ = il*n2 + jl, cr_ = gi*n2 + jr;
       const size_t tl = static_cast<size_t>(cl_)*n3 + kl;
       const size_t tr = static_cast<size_t>(cr_)*n3 + kr;
@@ -820,13 +863,16 @@ void RadiationVet::TrkPass() {
           h = u(sr + r, tr);
           ho = iso(sr + r, cr_);
         }
+        if (ml) {l = (r == 3) ? -h : h; lo = (r == 3) ? -ho : ho;}
+        if (mh) {h = (r == 3) ? -l : l; ho = (r == 3) ? -lo : lo;}
         f[r] = l + s*h;
         o[r] = lo + s*ho;
       }
       const Real ar = (dir == 0) ? a1(gi*n2 + jr) : ((dir == 1) ?
                       a2(gi*(n2 + 1) + gj) : a3(gi*n2 + jr));
       const int n = (dir == 0) ? CLN_FX : ((dir == 1) ? CLN_F2 : CLN_F3);
-      const Real wa = w4/ar, mi = (o[1] > 0.0) ? f[1]/o[1] : 0.0;
+      const Real wa = (ar > 1.0e-12*a1(gi*n2 + jr)) ? w4/ar : 0.0;   // (0: the axis)
+      const Real mi = (o[1] > 0.0) ? f[1]/o[1] : 0.0;
       cl(m,n,ks+k,js+j,is+i) = wa*f[0];
       for (int c = 0; c < 3; ++c) {
         cl(m,n+1+c,ks+k,js+j,is+i) = wa*(f[2+c] - mi*o[2+c]) + ((c == dir) ? mi/3.0 : 0.0);
@@ -855,6 +901,18 @@ void RadiationVet::TrkClosure() {
   const Real ray_min = cln_raymin;
   const int kb = KpSlot(false);
   const bool opn = (ibc_x1min != VET_IBC_REFLECT && ibc_x1min != VET_IBC_FLUX);
+  if (cln_verbose > 0) {
+    Real nj = 0.0;
+    Kokkos::parallel_reduce("trk_nj", Kokkos::RangePolicy<DevExeSpace>(D.ic*n2*n3,
+                                                                      D.nc*n3),
+    KOKKOS_LAMBDA(const int t, Real &a) {
+      if (!(u(TRK_J,t)/iso(TRK_J,t/n3) > u(TRK_X,t)/sc(t).chi)) {a += 1.0;}
+    }, Kokkos::Sum<Real>(nj));
+    if (nj > 0.0) {
+      std::printf("RAYTRK cycle %d: told J <= 0 in %.0f cells\n", pmy_pack->pmesh->ncycle,
+                  nj);
+    }
+  }
   par_for("trk_closure", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke,
           id.js, id.je, id.is, id.ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -914,7 +972,10 @@ void RadiationVet::TrkTdInit() {
   TrkData &D = *trk;
   const int n3 = D.n3, n2 = D.n2;
   const size_t ns = D.ns;
-  if (D.nch == 0) {   // a cell's crossings, in the segments' order
+  if (trk_old == 0) {trk_nch = 0;}
+  const size_t nst = (trk_old == 0) ? 1 : 2*ns;   // (static lines: none held)
+  const int nsl = (trk_old == 0) ? 1 : n3;
+  if (D.nch == 0 && trk_old != 0) {   // a cell's crossings, in the segments' order
     auto g = Kokkos::create_mirror_view_and_copy(HostMemSpace(), D.sg);
     std::vector<int> po(D.nc + 1, 0), pl(ns);
     for (size_t s = 0; s < ns; ++s) {++po[g(s).c + 1];}
@@ -937,9 +998,9 @@ void RadiationVet::TrkTdInit() {
                 "they start from the restart state\n");
   }
   vgd_tds = RayArr5D(Kokkos::view_alloc("trk_old", Kokkos::WithoutInitializing), 1, 1, 1,
-                     2*ns, n3);
+                     nst, nsl);
   trk_cur = RayArr5D(Kokkos::view_alloc("trk_cur", Kokkos::WithoutInitializing), 1, 1, 1,
-                     2*ns, n3);
+                     nst, nsl);
   vgd_tdb0 = 0;
   vgd_tdf = !rf && !vgd_tdloc;
   vgd_tdal = !rf && vgd_tdloc;
@@ -969,7 +1030,7 @@ void RadiationVet::TrkTdInit() {
   }
   vgd_tdr = DvceArray5D<Real>();
   vgd_tdrh = HostArray5D<Real>();
-  if (rf || !vgd_tdloc) {return;}
+  if (rf || !vgd_tdloc || trk_old == 0) {return;}
   auto &id = pmy_pack->pmesh->mb_indcs;
   DvceArray1D<Real> e("trk_e", static_cast<size_t>(D.nc)*n3);
   auto org = D.org;
@@ -999,6 +1060,7 @@ void RadiationVet::TrkTdInit() {
 //! record into vgd_tdr, which holds q0 .. of MeshBlocks m0 ..; TrkRstLoad: from vgd_tdrh
 
 void RadiationVet::TrkRst(const RayArr5D &x, const int m0, const int q0, const int c0) {
+  if (trk_old == 0) {return;}
   TrkData &D = *trk;
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int is = id.is, js = id.js, ks = id.ks, n2 = D.n2, n3 = D.n3, nh = D.nch;
@@ -1026,6 +1088,7 @@ void RadiationVet::TrkRstLoad(const RayArr5D &x, const int q0) {
   auto sg = D.sg;
   auto org = D.org;
   Kokkos::deep_copy(x, RayReal(0.0));
+  if (trk_old == 0) {return;}
   for (int m = 0; m < pmy_pack->nmb_thispack; ++m) {
     for (int c0 = 0; c0 < D.nch; c0 += kHrTdRstC) {
       const int nc = std::min(D.nch - c0, kHrTdRstC);
@@ -1057,6 +1120,7 @@ void RadiationVet::TrkTdCopy() {std::swap(vgd_tds, trk_cur);}
 
 void RadiationVet::TrkTdLine(const RayArr5D &dst, const Real b1, const RayArr5D &x,
                              const Real b2, const RayArr5D &y) {
+  if (trk_old == 0) {return;}
   const int n3 = trk->n3;
   const RayArr5D d = dst, xx = x, yy = y;
   Kokkos::parallel_for("trk_line", Kokkos::RangePolicy<DevExeSpace,

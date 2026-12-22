@@ -52,6 +52,7 @@ struct TrkData {
   std::vector<int> bl;        // batches of lines
   std::vector<size_t> bs;
   std::vector<double> rf, tf;
+  int wt[2] = {0, 0};         // the theta ends: 0 periodic, 1 mirror, 2 pole
   DvceArray1D<TrkSeg> sg;
   DvceArray1D<int> s0, c0, k0;       // line: first segment, start cell row j, start lane
   DvceArray1D<char> core;

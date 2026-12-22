@@ -1271,7 +1271,9 @@ class RadiationVet {
   bool vgd_trk = false;
   int trk_set[3] = {16, 24, 24};
   Real trk_store = 20.0;
-  int trk_old = 2;        // ray_trk_old: form of a crossing's time term (TrkCrossRho)
+  // ray_trk_old: a crossing's time term, 2 TrkCrossRho, 1 TrkCrossOld, 0 none: static
+  // lines, no old light held, the time derivative in the E row alone
+  int trk_old = 2;
   bool trk_s2 = false;    // (vgd_tds holds a stage or BDF2 vector, vgd_tdp I^n)
   std::shared_ptr<TrkData> trk;
   RayArr5D trk_cur;
