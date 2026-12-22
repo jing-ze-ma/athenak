@@ -131,8 +131,9 @@ void StFace(const SolveArgs &x, const int m, const int k, const int j, const int
 //! sum_f A_f |h_f| over the cell's six faces' own one-sided fluxes h_f (a uniform field,
 //! C1 = 0, w = 0: no books' flux, no source; E = 1 steady)
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real BookSource(const SolveArgs &x, const int m, const int k, const int j, const int i) {
+Real BookSource(const SA &x, const int m, const int k, const int j, const int i) {
   if (!(x.bok && x.sph)) {return 0.0;}
   const int f0 = FiSlot(false);
   const Real s = x.h*x.c*x.cs(m,f0 + CLN_NFI,k,j,i);
@@ -176,8 +177,9 @@ void StencilRow(const SolveArgs &x, const int m, const int k, const int j,
 //! \fn Real SourceDivergence
 //! \brief h div of the stored face sources (CLF_SR) of cell (k,j,i)
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real SourceDivergence(const SolveArgs &x, const int m, const int k, const int j,
+Real SourceDivergence(const SA &x, const int m, const int k, const int j,
                       const int i) {
   Real d = 0.0;
   for (int n = 0; n < 3; ++n) {

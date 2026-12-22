@@ -983,6 +983,8 @@ class RadiationVet {
   DvceArray5D<Real> cln_fbs;    // (thin_ej_mode 1 scratch: the cells' out-going excess, with ghosts)
   DvceArray5D<Real> cln_lay;    // its scratch: the interface faces' flux, own and matched
   void LayerSlopeRHS();          // rad_vet_rhs.cpp
+  template <bool bud, typename SA>
+  void RhsCells(const SA *px, const SolveArgs &xh, const bool faces);
   void RhsFaces();
   DvceArray5D<Real> cln_lays;   // its scratch: E with sloped (0) / constant (1) ghosts
   bool cln_layc = false;        // inside the Krylov solve (GhostExchange: constant)
