@@ -654,6 +654,112 @@ def exact(c, g, n=16, lay=False):
     return out
 
 
+def front_sp(c, n=16):
+    """a light front on the sp wedge: geo_exact's shining sphere (I = 1 at r0 = 1) switched
+    on at t = 0 in a dark, empty shell to r = 3 (rays_td_init = local), c t = 1 in steps of
+    one cell: exact J, H from the directions whose path from the sphere is shorter than
+    c t.  energy: the total against the exact one - 1; half: the radius where E falls below
+    half of the settled light, in cells from the exact one; L1: sum r^2 |E - J|/sum r^2 J;
+    ahead: the share of E beyond c t; ledger-free (the suite's conservation tests)."""
+    r0, r1 = 1.0, 3.0
+    d = c.run('bath_uniform.athinput', 'front', dict(bath_keys('w60', n, r0, r1), **{
+        'problem/gas_rho': 1.0e-8, 'problem/e_out': 1.0e-12, 'time/nlim': 1000,
+        'rad_vet/implicit_ebath_x1max': 0.0, 'rad_vet/rays_td_init': 'local',
+        'time/tlim': 0.1, 'time/dt_fixed': 0.1*(16/n)/8}))
+    v = vett.last_bin(d, 'vet')
+    f = r0 + (r1 - r0)*np.arange(n + 1)/n
+    m, wm = np.polynomial.legendre.leggauss(400)
+
+    def cell(ct):
+        num = np.zeros(n)
+        for x, w in zip(*np.polynomial.legendre.leggauss(16)):
+            r = 0.5*(f[1:] + f[:-1]) + 0.5*x*(f[1:] - f[:-1])
+            lo = np.sqrt(1.0 - (r0/r)**2)            # (the cone of the sphere)
+            mu = lo[:, None] + (1.0 - lo[:, None])*0.5*(1.0 + m)
+            s = r[:, None]*mu - np.sqrt(np.maximum(r0**2 - r[:, None]**2*(1 - mu**2), 0))
+            num += 0.5*w*r**2*(0.25*(1.0 - lo)*((s < ct)*wm).sum(1))
+        return num*(f[1:] - f[:-1])/((f[1:]**3 - f[:-1]**3)/3.0)
+    ex, full = cell(1.0), cell(1e9)
+    e, vol = v['vet_e'].mean((0, 1)), f[1:]**3 - f[:-1]**3
+
+    def half(y):
+        q, x = y/full, 0.5*(f[1:] + f[:-1])
+        i = int(np.nonzero(q > 0.5)[0].max())
+        return (x[i] + (q[i] - 0.5)/(q[i] - q[i+1])*(x[1] - x[0]))/(x[1] - x[0])
+    out = {'energy': abs(float((e*vol).sum()/(ex*vol).sum() - 1)),
+           'half': abs(float(half(e) - half(ex))),
+           'L1': float((np.abs(e - ex)*vol).sum()/(ex*vol).sum()),
+           'ahead': float((e*vol)[f[:-1] >= 2.0].sum()/(e*vol).sum()),
+           'least': float(v['vet_e'].min()), 't': float(v['time'])}
+    print('front E   ' + ' '.join('%.4f' % x for x in e))
+    print('front ref ' + ' '.join('%.4f' % x for x in ex))
+    out['finite'] = bool(np.all(np.isfinite(v['vet_e'])))
+    return out
+
+
+def doppler_sp(c, n=16):
+    """thin moving gas on the sp wedge: an absorber (chi = 1, a T^4 = 1, optical depth 2)
+    that turns rigidly about z, v/c = 0.1 at r1 = 5, between dark walls, run to steady
+    light; the reference follows the rays back with chi Gamma and S Gamma^-4 (Gamma =
+    gamma (1 - n.beta)) through the wedge's periodic walls (theta_wrap).  L1 differences
+    of E, F_r and F_phi (shell and theta rows, means over phi); static: the same at rest
+    (its F_phi in units of the moving one's)."""
+    r0, r1, cl = 3.0, 5.0, 10.0
+    th = PI/3 + PI/3*np.arange(n + 1)/n
+    f = r0 + (r1 - r0)*np.arange(n + 1)/n
+    rng = np.random.default_rng(11)
+    npt, nd, ns = 8, 1500, 6
+
+    def ref(om):
+        i, j = [q.ravel() for q in np.meshgrid(np.arange(n), np.arange(n), indexing='ij')]
+        J, Hr, Hp = np.zeros(n*n), np.zeros(n*n), np.zeros(n*n)
+        for q in range(npt):
+            r = (f[i]**3 + rng.random(n*n)*(f[i+1]**3 - f[i]**3))**(1/3)
+            ct = np.cos(th[j]) + rng.random(n*n)*(np.cos(th[j+1]) - np.cos(th[j]))
+            st = np.sqrt(1 - ct**2)
+            pt = np.stack([r*st, 0*r, r*ct], 1)
+            u0 = directions(nd, 100 + q)
+            own = np.repeat(np.arange(n*n), nd)
+            p, w0 = np.repeat(pt, nd, 0), np.tile(u0, (n*n, 1))
+            hr, hp = (w0*p).sum(1)/np.repeat(r, nd), w0[:, 1].copy()
+            u, ds, tau, L = -w0, (r1 - r0)/n/ns, np.zeros(len(p)), np.zeros(len(p))
+            live = np.arange(len(p))
+            pp, uu = p + 0.5*ds*u, u.copy()
+            for _ in range(int(2.2*r1/ds)):
+                theta_wrap(pp, uu, PI/3, 2*PI/3)
+                rr = np.sqrt((pp**2).sum(1))
+                ok = (rr > r0) & (rr < r1)
+                live, pp, uu = live[ok], pp[ok], uu[ok]
+                if not len(live):
+                    break
+                bx, by = -om*pp[:, 1]/cl, om*pp[:, 0]/cl
+                g = (1 + uu[:, 0]*bx + uu[:, 1]*by)/np.sqrt(1 - bx**2 - by**2)  # (n = -u)
+                L[live] += np.exp(-tau[live])*(-np.expm1(-g*ds))/g**4
+                tau[live] += g*ds
+                pp = pp + ds*uu
+            J += np.bincount(own, L, n*n)/nd/npt
+            Hr += np.bincount(own, L*hr, n*n)/nd/npt
+            Hp += np.bincount(own, L*hp, n*n)/nd/npt
+        return [x.reshape(n, n) for x in (J, cl*Hr, cl*Hp)]
+    vol = np.outer(f[1:]**3 - f[:-1]**3, np.cos(th[:-1]) - np.cos(th[1:]))
+    out, d1 = {}, lambda a, b, s: float((np.abs(a - b)*vol).sum()/(np.abs(s)*vol).sum())
+    ds = c.runs([('bath_uniform.athinput', tag, dict(bath_keys('w60', n, r0, r1), **{
+        'problem/gas_rho': 1.0e6, 'rad_vet/kappa_p': 1.0e-6, 'rad_vet/kappa_s': 0.0,
+        'rad_vet/gas_feedback': 'true', 'problem/gas_rot': om,
+        'rad_vet/implicit_ebath_x1min': 0.0, 'rad_vet/implicit_ebath_x1max': 0.0,
+        'time/nlim': 20, 'time/dt_fixed': 0.2}), {})
+        for tag, om in (('rest', 0.0), ('moving', 0.2))])
+    sc = ref(0.2)
+    for tag, d, rf in (('rest', ds[0], ref(0.0)), ('moving', ds[1], sc)):
+        v = vett.last_bin(d, 'vet')
+        y = [v[k].mean(0).T for k in ('vet_e', 'vet_f1', 'vet_f3')]
+        for k, a, b, s in zip(('E', 'Fr', 'Fphi'), y, rf, sc):
+            out['%s_%s' % (tag, k)] = d1(a, b, s)
+        out['%s_mid_Fphi' % tag] = [float(y[2][n//2, n//2]), float(rf[2][n//2, n//2])]
+    out['finite'] = bool(all(np.all(np.isfinite(x)) for x in out.values()))
+    return out
+
+
 GRAZE_RUNS = (('', 1.0e4, 0.5), ('_half', 1.0/0.0375, 0.7))
 GRAZE_CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ref',
                            'graze_ref_%s.npz')
