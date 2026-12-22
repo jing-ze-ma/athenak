@@ -87,6 +87,7 @@ struct TrkData {
   int ic = 0;                 // the ray cut: first shell walked (TrkCut)
   DvceArray1D<int> lo, hi;    // a line's segments [lo, hi) below it
   bool iso_done = false;
+  bool wr = false;            // the walk writes the crossings' new light
   std::vector<int> bl;        // batches of lines
   std::vector<size_t> bs;
   std::vector<double> rf, tf;
