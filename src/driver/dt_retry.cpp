@@ -479,6 +479,8 @@ DtRetry::DtRetry(ParameterInput *pin, Mesh *pm) {
     force_fac_ = pin->GetOrAddReal("time", "dt_retry_force_fac", 0.5);
     // dt_retry_force_redo (read only when named): the forced retry's redo is solved as
     // a failed step's (dtr_redo: clean strict), the twin of a real failure in the tests
+    // dt_retry_force_n (read only when named): the cycle's first n attempts fail
+    recipe::ReadNamed(pin, "time", "dt_retry_force_n", force_n_);
     // dt_retry_force_stage, _force_be (read only when named): ForceStage
     recipe::ReadNamed(pin, "time", "dt_retry_force_stage", force_stage_);
     recipe::ReadNamed(pin, "time", "dt_retry_force_be", force_be_);
@@ -743,7 +745,7 @@ bool DtRetry::Failed(Mesh *pm) {
   if (!on) return false;
   auto *vet = pm->pmb_pack->pradvet;
   if (force_cycle_ >= 0 && !forced_done_ && pm->ncycle == force_cycle_) {
-    forced_done_ = true;
+    forced_done_ = ncut_ + 1 >= force_n_;
     vet->dtr_fail = true;
     vet->dtr_why = 9;
   }

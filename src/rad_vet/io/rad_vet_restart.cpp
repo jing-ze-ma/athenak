@@ -937,6 +937,7 @@ void RadiationVet::DbgSums(const char *where) {
   };
   // the time-dependent rays (slot, shell - base, j, k, d): by gid and absolute shell
   auto rays = [&](const char *name, const auto &a) {
+    if (vgd_trk) {cell(name, a); return;}   // (the tracks': one block of lines a rank)
     if (!a.is_allocated() || a.span() == 0 || !vgd_tdm.is_allocated()) {
       tell(name, 0, -1.0);
       return;
