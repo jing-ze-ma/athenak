@@ -300,6 +300,9 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       if (pin->DoesParameterExist("rad_vet","ray_trk_leaves")) {
         trk_leaves = pin->GetInteger("rad_vet","ray_trk_leaves");
       }
+      if (pin->DoesParameterExist("rad_vet","ray_trk_shell")) {
+        trk_shell = pin->GetBoolean("rad_vet","ray_trk_shell");
+      }
       if (pin->DoesParameterExist("rad_vet","ray_trk_store")) {
         trk_store = pin->GetReal("rad_vet","ray_trk_store");
       }

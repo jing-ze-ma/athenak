@@ -65,22 +65,6 @@ void Put(V &d, const char *nm, const std::vector<typename V::non_const_value_typ
   Kokkos::deep_copy(d, m);
 }
 
-// the cell in place of (j, k) past a theta end (w0, w1: TrkData::wt) or a phi end
-struct TrkCol {int j, k;};
-KOKKOS_INLINE_FUNCTION
-TrkCol TrkAcross(int j, int k, const int n2, const int n3, const int w0, const int w1) {
-  if (j < 0 || j >= n2) {
-    const int w = (j < 0) ? w0 : w1;
-    if (w == 0) {
-      j = (j + n2) % n2;
-    } else {
-      j = (j < 0) ? 0 : n2 - 1;
-      if (w == 2) {k += n3/2;}
-    }
-  }
-  return {j, (k + n3) % n3};
-}
-
 // every rank's run [o[r], o[r+1]) of a device array to all ranks, in place
 template <class T>
 void TrkAll(const DvceArray1D<T> &a, const std::vector<int64_t> &o, const int me) {
@@ -105,16 +89,6 @@ void TrkAll(const DvceArray1D<T> &a, const std::vector<int64_t> &o, const int me
   MPI_Waitall(q.size(), q.data(), MPI_STATUSES_IGNORE);
 #endif
 }
-
-// x[0 .. n-1] summed as the leaves are: pairs, pairs of pairs, ..
-KOKKOS_INLINE_FUNCTION
-Real TrkTree(Real *x, const int n) {
-  for (int m = 1; m < n; m *= 2) {
-    for (int r = 0; r + m < n; r += 2*m) {x[r] += x[r+m];}
-  }
-  return x[0];
-}
-constexpr int kTrkRanks = 64;
 
 // the ranks' parts of the own cells' tallies, summed into us[0]
 void TrkReduce(TrkData &D) {
@@ -673,6 +647,11 @@ void RadiationVet::TrkSetup(int i0) {
                 nsg, n3, D.ng, D.nr, ns, D.nb,
                 2.0*mxs*n3*sizeof(TrkLight)/1.0e9, r0, r1);
   }
+  if (trk_shell) {
+    std::vector<double> x(nc);
+    for (int c = 0; c < nc; ++c) {x[c] = vt[c]/vs[c];}
+    TrkShellSet(D, S, x, mxs);
+  }
   size_t own = 0;
   auto add = [&](const auto &... v) {((own += v.span()*sizeof(*v.data())), ...);};
   add(D.sg, D.en, D.off, D.lw, D.s0, D.lo, D.hi, D.core, D.boff, D.bent, D.bdk, D.bwq, D.cs,
@@ -682,6 +661,8 @@ void RadiationVet::TrkSetup(int i0) {
   if (D.rv.data() != nullptr && (D.us.size() < 2 || D.rv.data() != D.us[1].data())) {
     add(D.rv);
   }
+  add(D.tw, D.rr, D.rg, D.co, D.ci, D.to, D.ti, D.cs1, D.ss, D.ps, D.rs, D.kl, D.sm, D.kt);
+  for (auto &v : D.hk) {add(v);}   // (ray_trk_shell)
   D.own = 1.0e-9*own;
   // the tallies of I = 1: the same for every lane, of all lines on every rank
   Kokkos::deep_copy(D.q, TrkLight{1.0, 0.0, 1.0});
@@ -1230,20 +1211,7 @@ void RadiationVet::TrkBook(const int ib, const Real top, const int lv) {
         const TrkReal vx = TrkReal(0.5)*((g.xi[0] + g.xi[3])*G.a + (g.xi[1] + g.xi[4])*G.b +
                                          (g.xi[2] + g.xi[5])*G.c);
         const Real wi = E.wl*v.i;
-        m[TRK_J] += wi;
-        for (int r = 0; r < 3; ++r) {
-          const Real wn = wi*E.n[r];
-          m[TRK_K+r] += wn*E.n[r];
-          const bool up = E.n[r] > 0;
-          m[(up ? TRK_HP : TRK_HM) + r] += wn;
-          for (int s = 0; s < 3 && up; ++s) {m[TRK_KP+3*r+s] += wn*E.n[s];}
-          if (r == 0 && !up) {
-            for (int s = 0; s < 3; ++s) {m[TRK_KM+s] += wn*E.n[s];}
-          }
-        }
-        m[TRK_K+3] += wi*E.n[0]*E.n[1];
-        m[TRK_K+4] += wi*E.n[0]*E.n[2];
-        m[TRK_K+5] += wi*E.n[1]*E.n[2];
+        TrkMoments(m, wi, E.n);
         const Real gm = b.d*(1.0 - (E.n[0]*b.a + E.n[1]*b.b + E.n[2]*b.c));
         const Real i4 = 1.0/SQR(SQR(gm));
         // (C1: the light against the source of its own crossing: what a cell's S changes
@@ -1747,8 +1715,10 @@ void RadiationVet::TrkPass() {
   TrkLeaves(top, [&](const int b) {
     walk(b, false);
     if (own.size() > 0) {TrkLayOwn(b, own);}
+    TrkShellLight(D, b);
   });
   TrkReduce(D);
+  TrkShellTell(D, top);
 #if MPI_PARALLEL_ENABLED
   if (D.nr > 1) {
     MPI_Allreduce(MPI_IN_PLACE, D.nneg, sizeof(D.nneg)/sizeof(Real), MPI_ATHENA_REAL,
@@ -1826,7 +1796,8 @@ void RadiationVet::TrkPass() {
   const Real w4 = D.w/(4.0*M_PI);
   TrkHin();
   const int w0 = D.wt[0], w1 = D.wt[1];
-  const bool x0 = D.mir[0], x1 = D.mir[1];
+  const bool x0 = D.mir[0], x1 = D.mir[1], kn = D.kt.is_allocated();
+  auto kt = D.kt;
   par_for("trk_faces", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0, nx3, 0, nx2, 0,
           nx1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -1944,6 +1915,16 @@ void RadiationVet::TrkPass() {
       const Real wa = (sf > 1.0e-12*A.r0) ? w4/sf : 0.0;   // (0: the axis)
       const Real mi = (o[1] > 0.0) ? f[1]/o[1] : 0.0;
       cl(m,n,ks+k,js+j,is+i) = wa*f[0];
+      if (kn && !(dir == 0 && gi == ic)) {   // (by the shell-mean light: sc_trk_shell.cpp)
+        const bool up = (dir == 0 && io != gi && (gi == n1 || no < n2)) ||
+                        (dir == 1 && gj == n2 && w1 != 0);
+        const int64_t c = (up ? ce.At(il, jl, kl) : ce.At(gi, jr, kr))/n3;
+        const int q = TKS_F + 4*(2*dir + up);
+        for (int r = 0; r < 3; ++r) {
+          cl(m,n+1+r,ks+k,js+j,is+i) = kt(q+3,c)*(wa*f[2+r] - mi*kt(q+r,c));
+        }
+        continue;
+      }
       for (int c = 0; c < 3; ++c) {
         cl(m,n+1+c,ks+k,js+j,is+i) = wa*(f[2+c] - mi*o[2+c]) + ((c == dir) ? mi/3.0 : 0.0);
       }
@@ -2054,6 +2035,8 @@ void RadiationVet::TrkClosure() {
   auto valid = cln_v;
   auto iw_ = iw;
   const Real ray_min = cln_raymin;
+  const bool kn = D.kt.is_allocated();
+  auto kt = D.kt;
   const int kb = KpSlot(false);
   const bool opn = (ibc_x1min != VET_IBC_REFLECT && ibc_x1min != VET_IBC_FLUX);
   if (cln_verbose > 0) {
@@ -2107,7 +2090,12 @@ void RadiationVet::TrkClosure() {
     auto ut = [&](const int s) {return u(ua + s*un);};
     const Real jm = ut(TRK_J)/iso(TRK_J,c);   // (the shares' float sum taken out)
     // (a moment: the sampled one of I - J, J's exact)
-    auto mo = [&](const int s, const Real ex) {return ut(s) + jm*(ex - iso(s,c));};
+    // (ray_trk_shell: less what the lines add to the shell-mean light's)
+    auto mo = [&](const int s, const Real ex) {
+      if (kn && s >= TRK_K && s < TRK_HP) {return ut(s) - jm*kt(TKS_K+s-TRK_K,c);}
+      if (kn && s >= TRK_KM && s < TRK_C1) {return ut(s) - jm*kt(TKS_KM+s-TRK_KM,c);}
+      return ut(s) + jm*(ex - iso(s,c));
+    };
     // (J': file head)
     q[CLN_J] = q[CLN_JR] = jm - ut(TRK_X)/static_cast<Real>(sc(t).chi);
     for (int a = 0; a < 6; ++a) {q[CLN_D11+a] = mo(TRK_K+a, (a < 3) ? 1.0/3.0 : 0.0);}
@@ -2136,6 +2124,10 @@ void RadiationVet::TrkClosure() {
       const Real g = ut(TRK_F+7)/iso(TRK_F+7,c);
       for (int a = 0; a < 3; ++a) {
         q[kb+a] = (a == 0) ? g/6.0 : w4*(ut(TRK_F+7+a) - g*iso(TRK_F+7+a,c))/A.r1;
+        if (kn && a > 0) {   // (as the face's own)
+          q[kb+a] = kt(TKS_F+7,c)*(w4*ut(TRK_F+7+a)/A.r1 -
+                                   0.5*ut(TRK_F+6)/iso(TRK_F+6,c)*kt(TKS_F+4+a,c));
+        }
       }
     }
     q[CLN_C1] = ut(TRK_C1);
