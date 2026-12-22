@@ -1308,7 +1308,8 @@ class RadiationVet {
   void TrkRedo(const bool save);
   void TrkStatic(const int c0, const int c1);
   Real TrkHeld(const RayArr5D &x, const DvceArray1D<Real> &g, const int64_t sh,
-               const bool last, DvceArray1D<Real> &a, Real &nn);
+               const bool last, DvceArray1D<Real> &a, Real &nn,
+               const DvceArray1D<Real> &gm, DvceArray1D<Real> &am);
   void TrkLeaves(TrkData &D, const Real top, const std::function<void(int)> &walk);
   void TrkLayOwn(const int ib, const DvceArray1D<Real> &own);
   void TrkLayBook(const DvceArray1D<Real> &own, const DvceArray4D<Real> &raw);
