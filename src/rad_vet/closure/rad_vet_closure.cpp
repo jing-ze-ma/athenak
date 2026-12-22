@@ -832,6 +832,7 @@ bool RadiationVet::ClosureRedo() {
     vgd_td0b = vgd_tdb0;
     vgd_td0m = vgd_tdm;
     vgd_td0mh = vgd_tdmh;
+    if (vgd_trk) {TrkRedo(true);}
   }
   HrTdAccept();
   auto a = cln_mc, b = cln_redo_c;
@@ -941,6 +942,7 @@ bool RadiationVet::ClosureRedo() {
   vgd_tdm = vgd_td0m;
   vgd_tdmh = vgd_td0mh;
   if (pin_rcut_ != nullptr) pin_rcut_->SetInteger("rad_vet", "ray_td_base", vgd_tdb0);
+  if (vgd_trk) {TrkRedo(false);}
   if (cln_redo_r.size() != b.size()) {
     cln_redo_o = decltype(cln_redo_o)(Kokkos::view_alloc("vet_hr_redo_o",
                                       Kokkos::WithoutInitializing), b.layout());

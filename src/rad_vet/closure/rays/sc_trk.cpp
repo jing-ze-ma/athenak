@@ -1286,6 +1286,32 @@ void RadiationVet::TrkMove(const int i0) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::TrkRedo
+//! \brief the first step's redos (ClosureRedo) take I^0 again: on the lines and with the
+//! ray cut it was made with
+
+void RadiationVet::TrkRedo(const bool save) {
+  if (save) {
+    trk_0[0] = trk->i0;
+    trk_0[1] = trk->ic;
+    return;
+  }
+  if (trk->i0 != trk_0[0]) {
+    trk_cur = RayArr5D();
+    vgd_tdo = RayArr5D();
+    vgd_tdohv = false;
+    vgd_tdook = false;
+    trk = nullptr;
+    TrkSetup(trk_0[0]);
+  }
+  TrkCut(*trk, trk_0[1]);
+  if (cln_rcut_on) {
+    vgd_tdb0_rst = trk->i0;
+    pin_rcut_->SetInteger("rad_vet", "ray_td_base", trk->i0);
+  }
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::TrkPass
 //! \brief one ray build: the tallies, then the face sums in cln_s (each cell its low
 //! faces, a MeshBlock's high faces in its ghost slots) and X in fvc_dsb
