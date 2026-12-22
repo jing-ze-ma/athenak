@@ -9,6 +9,7 @@
 //! \brief global sums over the active cells, layout-invariant on request.
 
 #include <array>
+#include <cstdint>
 #include <type_traits>
 #include <utility>
 
@@ -34,6 +35,19 @@ constexpr int VET_DR_NT = 256;    // slots per team (a power of 2)
 // block mode: level-1 slots per MeshBlock (fills the GPU)
 constexpr int VET_LB_NS = 32768;
 
+// the most cells of a sum's unit: 8 a slot.  A larger MeshBlock or tile is cut along x1
+// (VetLayPiece), so its sums run on as many threads a cell as a small one's
+constexpr int VET_LB_NC = 8*VET_LB_NS;
+
+//! the x1 length of the pieces of a unit of n1 x nlat cells: n1 over its smallest divisor
+//! that leaves at most VET_LB_NC cells (at least 1 cell).  Of the unit's own shape only,
+//! so the sums stay the same for every rank count and layout that keeps the unit
+inline int VetLayPiece(const int n1, const int nlat) {
+  int d = 1;
+  while (d < n1 && (n1 % d != 0 || static_cast<int64_t>(n1/d)*nlat > VET_LB_NC)) ++d;
+  return n1/d;
+}
+
 //----------------------------------------------------------------------------------------
 //! \fn VetLayReduce
 //! \brief <mesh>/layout_invariant: the VetBcgVal reduction of fn(m, k, j, i, v) over
@@ -54,12 +68,16 @@ void VetLayReduce(const char *name, const int n, const int nkji, DvceArray1D<Rea
     // level 1: slot s of VET_LB_NS sums q = s, s + VET_LB_NS, ...; level 2: one team per
     // unit sums slots t, t + VET_DR_NT, ..., then the pairwise tree.  Tile mode (nxb):
     // the units are N x N (x2, x3) tiles (a MeshBlock-sized tile is bitwise the block),
-    // with layout_tile_x1 L each cut into x1 segments of L cells
-    const bool tl = (repro::tile_n > 0 || repro::tile_n1 > 0);
+    // with layout_tile_x1 L each cut into x1 segments of L cells; a unit of more than
+    // VET_LB_NC cells into x1 pieces (the sums only, not the preconditioner's tiles)
+    const int lt2 = (repro::tile_n > 0 && nxb[1] > 1) ? repro::tile_n : nxb[1];
+    const int lt3 = (repro::tile_n > 0 && nxb[2] > 1) ? repro::tile_n : nxb[2];
+    const int un1 = (repro::tile_n1 > 0) ? repro::tile_n1 : nxb[0];
+    const int pn1 = VetLayPiece(un1, lt2*lt3);
+    const bool tl = (repro::tile_n > 0 || repro::tile_n1 > 0 || pn1 < un1);
     const int bx = nxb[0], bxj = nxb[1]*nxb[0], by = nxb[1];   // (block mode's cells)
-    const int t2 = (tl && nxb[1] > 1) ? (repro::tile_n > 0 ? repro::tile_n : nxb[1]) : 1;
-    const int t3 = (tl && nxb[2] > 1) ? (repro::tile_n > 0 ? repro::tile_n : nxb[2]) : 1;
-    const int nx = tl ? nxb[0] : 1, n1 = (tl && repro::tile_n1 > 0) ? repro::tile_n1 : nx;
+    const int t2 = tl ? lt2 : 1, t3 = tl ? lt3 : 1;
+    const int nx = tl ? nxb[0] : 1, n1 = tl ? pn1 : nx;
     const int n2 = tl ? nxb[1] : 1, nt2 = n2/t2, nt1 = nx/n1;
     const int ntb = tl ? nt1*nt2*(nxb[2]/t3) : 1;
     const int nmb = (n/nkji)*ntb;   // (the units)
