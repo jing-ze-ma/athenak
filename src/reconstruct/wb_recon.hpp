@@ -95,12 +95,16 @@ struct WbRecon {
       //! \brief a local extremum along x1 (slopes sL, sR) that drops the well-balanced
       //! faces.  eos.wb_ext_ref: not where the background q0 turns round the same way.
       //! That is balance (the effective gravity changes sign), and the gravity source
-      //! keeps the background
+      //! keeps the background.  eos.wb_ext_keep: nowhere.  The source keeps the background
+      //! in every cell, so a cell that drops it feels a jump of the order rho g dx when its
+      //! slopes change sign.  A shock needs no fallback: the limiter flattens the
+      //! deviation, and the face passes the cell's value by the background's half cell
+      //! alone, the weight of the gas in it, as in cells without an extremum
 
       KOKKOS_INLINE_FUNCTION
       static bool WbGasExtremum(const EOS_Data &eos, const Real sL, const Real sR,
                                 const Real q0_im1, const Real q0_i, const Real q0_ip1) {
-        return sL*sR <= 0.0 &&
+        return sL*sR <= 0.0 && !eos.wb_ext_keep &&
                !(eos.wb_ext_ref && (q0_i - q0_im1)*sL > 0.0 &&
                  (q0_i - q0_im1)*(q0_ip1 - q0_i) < 0.0);
       }
