@@ -4517,6 +4517,26 @@ def t_star_tols(c, tols=(1e-9, 1e-10, 3e-11, 1e-11, 3e-12), nlim=12):
             for t, a in zip(tols[:-1], e)}
 
 
+def t_star_patch(c, nlim=20):
+    """star_small with its deep layers in patches (star_ic_profile_amp .3), nlim cycles:
+    the shells' mean flux and E and the largest spread of E over a shell, the run's rays
+    against today's (ray_trk, ray_fvc off).  Above the patches (from x1 cell 100) the two
+    stars are one (the photosphere at ~ 165); no limit of its own"""
+    v = []
+    for sub, o in (('run', {}), ('ref', {'rad_vet/ray_trk': 'false',
+                                         'rad_vet/ray_fvc': 'false'})):
+        d = star_run(c, sub, dict(o, **{'time/nlim': nlim, 'output3/dcycle': nlim,
+                                        'problem/star_ic_profile_amp': 0.3}))
+        v.append(vett.read_bin([f for f in vett.bins(d) if '.vet.' in f][-1]))
+    a, b = [{q: x[q][:, :, 100:] for q in ('vet_e', 'vet_f1')} for x in v]
+    m = lambda x, q: x[q].mean((0, 1))
+    return dict(cycles=v[0]['cycle'],
+                dF=float(np.abs(m(a, 'vet_f1')/m(b, 'vet_f1') - 1).max()),
+                dE=float(np.abs(m(a, 'vet_e')/m(b, 'vet_e') - 1).max()),
+                spread=float((a['vet_e'].max((0, 1))/a['vet_e'].min((0, 1)) - 1).max()),
+                spread_ref=float((b['vet_e'].max((0, 1))/b['vet_e'].min((0, 1)) - 1).max()))
+
+
 def t_star_noscat(c):
     """star_small (opacity table) with vet_scatter = false, 4 cycles: the table path
     without the kappa_e split runs, rc 0 and no CLEAN WARNING."""
@@ -5123,6 +5143,7 @@ TESTS = [  # name, function, in --quick
 ] + [('order_face_in', geotests.order_face_in, False)] + [
     ('tstop20', t_star_stop_n, False),
     ('tstols', t_star_tols, False),
+    ('tpatch', t_star_patch, False),
     ('tgraze5', functools.partial(geotests.graze, g='spw', ndir=60,
                                   runs=(('_e4', 1.0e4, 0.5), ('_e5', 1.0e5, 0.5))), False),
     ('ttimew0', functools.partial(geotests.time_w, g='sp', ms=(128, 256, 512), hold='w0'),

@@ -531,6 +531,12 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // Krylov) only finish the velocity test once E is settled
     {
       cln_dvtol = pin->GetOrAddReal("rad_vet","newton_dv_tol",1.0e-7);
+      // closure_early: the step's one ray sweep takes stage 2's iterate as soon as its
+      // remaining error, change x r/(1 - r) with stage 1's measured contraction r, is
+      // below the pass tolerance (after pass 0), not always after pass 1
+      cln_cearly = pin->GetOrAddBoolean("rad_vet","closure_early",false);
+      // books_every: the printed energy and momentum books (verbose > 0) every n cycles
+      cln_bookn = std::max(pin->GetOrAddInteger("rad_vet","books_every",1), 1);
       if (!(cln_dvtol >= 0.0)) {
         std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
           << std::endl << "<rad_vet>/newton_dv_tol must be >= 0" << std::endl;

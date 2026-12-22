@@ -90,35 +90,16 @@ void RadiationVet::WriteBack() {
   // telescopes across MeshBlock faces and the periodic wraps
   CsFaceTie(1, CLF_PT);
   LayerMatch(cln_fc1, CLF_PT);
-  // the cell flux (radiation momentum) of the central cross flux and face sources, as the
-  // gas momentum's stress: Phi's donor form equals it only at the exact fixed point of q
-  SolveArgs xc = x;
-  xc.xq = -1;
   const SolveArgs *px = DevArgs(x, 0), *pxh = DevArgs(xh, 1);
-  const SolveArgs *pxc = DevArgs(xc, 2);
   // time2_face_fct: the energy flux Phi of every face, which moved E, with its slope
   const bool pfo = slopes && t2pf1.extent_int(0) > nmb1;
   auto pf = (t2_solve == VET_T2S_STAGE1) ? t2pf2 : t2pf1;
-  // xdonor: each face's central cross flux once, for both its cells, in cln_xf's scratch
-  // (its users write it before they read it)
   // the cell flux of the faces' Phi (output vet_phi): not a stage 1's, whose step goes on
   // with stage 2 or its backward-Euler redo
   const bool pho = cln_phion && t2_solve != VET_T2S_STAGE1;
   auto phq = cln_phic;
-  DvceArray5D<Real> xcv;
-  if (pho && x.xq >= 0) {
-    xcv = ScratchView<DvceArray5D<Real>>("cln_xf", nmb1 + 1, 3, cln_w.s.extent_int(2),
-                                         cln_w.s.extent_int(3), cln_w.s.extent_int(4));
-    for (int n = 0; n < x.nf; ++n) {
-      SolveFor("cln_wbxc", nmb1, ks, ke+(n == 2), js, je+(n == 1), is, ie+(n == 0),
-      KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-        DirCase(n, [&](auto d) {
-          constexpr int nd = decltype(d)::value;
-          xcv(m,nd,k,j,i) = FaceFlux<nd>(*pxc, CLW_X, nd, m, k, j, i, true);
-        });
-      });
-    }
-  }
+  // (the faces' Phi that moved E: the donor form's, at the passes' tolerance the central
+  // one's, so no second flux evaluation for the output)
   // clean_wb_fct: each face's Phi for WbFct, components 0..2 of cln_wbfp
   const bool wf = feedback && !x.vzero;
   const DvceArray5D<Real> wfp = !wf ? DvceArray5D<Real>() :
@@ -145,8 +126,8 @@ void RadiationVet::WriteBack() {
                            x.fc[n](m,CLF_PT,k+dk,j+dj,i+di);
       dv += DivF(x, n, m, k, j, i, fl, fu);
       if (pho) {
-        pc[2*n] = (x.xq >= 0) ? xcv(m,n,k,j,i) : fl;
-        pc[2*n+1] = (x.xq >= 0) ? xcv(m,n,k+dk,j+dj,i+di) : fu;
+        pc[2*n] = fl;
+        pc[2*n+1] = fu;
         phq(m,n,k,j,i) = 0.5*(pc[2*n] + pc[2*n+1]);
       }
       // (hf: the MeshBlock's high face, the Phi that moved E, one flux on both sides)
@@ -163,6 +144,7 @@ void RadiationVet::WriteBack() {
       for (int d = 0; d < 3; ++d) phq(m,d,k,j,i) = fv[d];
     }
     x.w(m,CLW_Q,k,j,i) = x.h*dv;
+    if (wf) wfp(m,3,k,j,i) = x.h*dv;   // (the probe: the cell's own, below)
   });
   MlatMean(CLW_Q);   // (one cell: a group's fluxes summed)
   if (pfo) {
@@ -540,7 +522,8 @@ void RadiationVet::WriteBack() {
         const Real fcn = mg1 ? mlb(m,3,k,j,i) :
                          sqrt(SQR(x.fcell(m,0,k,j,i)) + SQR(x.fcell(m,1,k,j,i)) +
                               SQR(x.fcell(m,2,k,j,i)))/x.c;
-        const Real rdl = (rd < 0.0) ? fmin(fmax(rd, fmax(efl, fcn) - e), 0.0) : rd;
+        const Real rdl = (rd < 0.0) ?
+                         fmin(fmax(rd, fmax(efl, fcn) - e), 0.0) : rd;
         e += rdl;
         // (a remainder at the round-off of the cell's books, gas eint included, stays
         // with the gas: on a cold E, arad 1e-12, the column cannot cover it;
@@ -553,7 +536,10 @@ void RadiationVet::WriteBack() {
           pfd(m,k,j,i) += (rdl - rd)*CellVolume(x, m, k, j, i);
         }
         if (prb) {   // less E's round-off and e_floor: a limited cell stays above it
-          const Real q = x.w(m,CLW_Q,k,j,i);
+          // (in a merged group the member's own h div Phi: WbFct sums the member's own
+          // faces, whose light differs from the group's mean by many E at large c h/dx;
+          // with the mean, a group's E > 0 looked as if it could not pay them)
+          const Real q = wfp(m,3,k,j,i);
           wfp(m,3,k,j,i) = e + q - efl -
               1.0e-12*(fabs(e) + fabs(q) + fabs(eg) + fabs(wk) +
               fabs(wp) + fabs(x.w(m,CLW_X,k,j,i)) + fabs(x.w(m,CLW_EO,k,j,i)));
@@ -842,8 +828,6 @@ void RadiationVet::WriteBack() {
     const bool lay = pm->layered;
     auto ro = lay ? pm->play->Roles() : DvceArray2D<int>("cln_pnr", 1, 1);
     const bool crw = xh.sph && !lay;   // (the cell rows' rad_bnd / rad_geo)
-    SolveArgs xu = xh;   // (the uncapped terms: update_mcap's cap is mcap's)
-    xu.mcl = false;
     repro::ReproVal<6> v;
     Kokkos::parallel_reduce("cln_prad", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                             (nmb1 + 1)*nkji),
@@ -857,8 +841,8 @@ void RadiationVet::WriteBack() {
         Real cf[6], wf[6], cb[6], ua[3], ub[3], tl = 0.0, bf = 0.0;
         const Real hw[6] = {0.5, 0.5, 0.5, 0.5, 0.5, 0.5};
         for (int n = 0; n < 6; ++n) cf[n] = 0.0;
-        for (int d = 0; d < xu.nf; ++d) {
-          FaceMomentumChange(xu, CLW_X, d, m, k, j, i, nullptr, &cf[2*d], &wf[2*d]);
+        for (int d = 0; d < xh.nf; ++d) {
+          FaceMomentumChange(xh, CLW_X, d, m, k, j, i, nullptr, &cf[2*d], &wf[2*d]);
         }
         for (int n = 0; n < 6; ++n) {
           const int d = n/2, sd = n % 2;
