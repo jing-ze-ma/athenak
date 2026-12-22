@@ -1280,7 +1280,7 @@ class RadiationVet {
   void TrkSetup();
   void TrkLoad();
   void TrkPass();
-  template <bool DOP, bool TD> void TrkWalk(const int ib);
+  template <bool DOP, bool TD> void TrkWalk(const int ib, const bool first);
   void TrkBook(const int ib, const Real top);
   void TrkClosure();
   void TrkTdInit();

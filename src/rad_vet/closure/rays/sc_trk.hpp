@@ -74,6 +74,12 @@ struct TrkData {
   DvceArray1D<TrkCell> b0;           // (line, lane): the entering D, Sx at the cut
   DvceArray2D<Real> u, iso;          // (slot, t), (slot, c): the tallies; those of I = 1
   DvceArray2D<Real> bu, biso;        // (5, j*n3 + k): the light entering through the cut
+  // x1 mirrors (mir: inner, outer): the light out of (eo) and into (ei) the line ends
+  // 2*line + (0 start, 1 end); end e takes the mean of the exits ms(e,.) with the weights
+  // mw(e,.), md(e,.) lanes on
+  bool mir[2] = {false, false};
+  DvceArray2D<TrkReal> eo, ei, mw;
+  DvceArray2D<int> ms, md;
   // crossings with mean light < 0, with Sx < 0, not second order in time
   Real nneg[3] = {0.0, 0.0, 0.0};
 };
