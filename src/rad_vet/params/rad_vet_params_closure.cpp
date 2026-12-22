@@ -258,6 +258,11 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     // rays/sc_trk.cpp); the rows read its face sums as ray_fvc's.  ray_trk_nc, _npsi, _nt
     // the line set, ray_trk_store GB of light per batch, ray_trk_leaves
     // the runs of lines added as a tree (>= the ranks)
+    // (the angle: also without ray_trk, as a star's deck names it for either rays)
+    if (pin->DoesParameterExist("rad_vet","ray_trk_ang")) {
+      trk_angn = true;
+      trk_ang = pin->GetReal("rad_vet","ray_trk_ang");
+    }
     if (pin->DoesParameterExist("rad_vet","ray_trk") &&
         pin->GetBoolean("rad_vet","ray_trk")) {
       vgd_trk = vgd_fvc = true;
@@ -276,10 +281,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
           trk_set[a] = pin->GetInteger("rad_vet",nm[a]);
           if (a == 2) {trk_ntn = true;}
         }
-      }
-      if (pin->DoesParameterExist("rad_vet","ray_trk_ang")) {
-        trk_angn = true;
-        trk_ang = pin->GetReal("rad_vet","ray_trk_ang");
       }
       if (!(trk_ang > 0.0) || (!trk_ntn && trk_set[3] > 0)) {
         std::cout << "### FATAL ERROR in " << __FILE__ << std::endl

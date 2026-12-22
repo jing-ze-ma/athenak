@@ -8,9 +8,14 @@
 //! \file sc_trk.hpp
 //! \brief rad_vet/ray_trk: the device tables of the shared straight tracks (sc_trk.cpp).
 //!
-//! Cells are global: t = c*n3 + k, c = i*n2 + j, i from the first shell held (TrkData::i0).  A line's segment list serves the n3
-//! lanes (the phi rotation is a symmetry of the mesh): lane a of segment s lies in cell
+//! Cells are global, t = c*n3 + lane (TrkCells; c the slot, without layers i*n2 + j), i from
+//! the first shell held (TrkData::i0).  A line's segment list serves the n3 lanes (the phi
+//! rotation is a symmetry of the mesh): lane a of segment s lies in cell
 //! (sg(s).c, (a + sg(s).dk) mod n3).
+//! Layers (2:1 in theta and phi between shells): a line starts once a cell of the finest
+//! layer it meets.  A face between layers is the finer cells': their own exits and the
+//! light that lands in them (the coarser cells' exits, sorted by the cell they enter: the
+//! line's next segment); the coarser face is its sub-faces' sum (LayerBV::FixFlux).
 //! Along a line: Sx(x) = the comoving source, linear between two crossings, ONE value per
 //! crossing for both cells and both ways; the source a way sees is T = xa Sx + xb, with
 //!   xa = chi_l Gamma^-4/(chi_l + q'), xb = q' I_old/(chi_l + q'), chi_l = chi Gamma,
@@ -46,6 +51,31 @@ struct TrkSeg {
   float n[3], xi[6];
 };
 struct TrkCell {TrkReal chi, s;};            // comoving
+struct TrkArea {Real r0, r1, t0, t1, p;};    // a cell's faces: r, theta (low, high), phi
+
+// The cells held.  A lane is one phi step of the coarsest layer of the mesh (n of them); in
+// a shell of cells u times finer in phi (u = 1: no layers) lane a of a crossing lies u a
+// cells on.  So the cells are counted slot by slot, a slot the n cells of one shell, one
+// row j and one k mod u: t = slot*n + lane, and a crossing keeps its slot in every lane
+struct TrkShell {
+  int c0, r0, u, n2, n3;   // first slot, first row (i, j), u, the shell's rows and phi cells
+  int ld[2];               // its r-, r+ face on a coarser shell: first landing slot, or -1
+};
+struct TrkSlt {int i, j, k, r, o;};   // a slot's shell, row j, k mod u, row (i, j), TrkData::ro's
+struct TrkCells {
+  int n;
+  DvceArray1D<TrkShell> sh;   // (one more: the ends)
+  DvceArray1D<TrkSlt> sl;
+  KOKKOS_INLINE_FUNCTION int64_t At(const int i, const int j, const int k) const {
+    const TrkShell s = sh(i);
+    if (s.u == 1) {return static_cast<int64_t>(s.c0 + j)*n + k;}
+    return static_cast<int64_t>(s.c0 + j*s.u + k % s.u)*n + k/s.u;
+  }
+  KOKKOS_INLINE_FUNCTION void Of(const int64_t t, int &i, int &j, int &k) const {
+    const TrkSlt s = sl(t/n);
+    i = s.i; j = s.j; k = s.k + sh(s.i).u*static_cast<int>(t % n);
+  }
+};
 struct TrkVec {TrkReal a, b, c, d;};         // slopes of S (half a cell); beta and gamma
 struct TrkLight {TrkReal i, d, s;};          // mean light, exit's D, exit's Sx
 
@@ -56,12 +86,14 @@ enum TrkSlot {TRK_J = 0, TRK_K = 1, TRK_HP = 7, TRK_HM = 10, TRK_KM = 13, TRK_KP
 // where a cell's tallies are: MeshBlock by MeshBlock (a rank's are one run), in one the
 // slots one after the other
 struct TrkMap {
-  int nx1, nx2, nx3, i0, nb1, nb2, n2, n3, g0, g1;   // (own MeshBlocks: g0 .. g1 - 1)
-  DvceArray1D<int> gid;        // of a place in the lattice of MeshBlocks
+  int nx1, nx2, nx3, i0, g0, g1;   // (own MeshBlocks: g0 .. g1 - 1)
+  DvceArray1D<int> gid;        // of a place in the lattice of MeshBlocks, x1 row by row
+  DvceArray2D<int> row;        // an x1 row's first place, its MeshBlocks along x2
   DvceArray2D<int> org;        // a MeshBlock's first cell held (i, j, k), its shells held
   DvceArray1D<int64_t> base;   // cells held before it
   KOKKOS_INLINE_FUNCTION int Gid(const int i, const int j, const int k) const {
-    return gid(((k/nx3)*nb2 + j/nx2)*nb1 + (i + i0)/nx1);
+    const int r = (i + i0)/nx1;
+    return gid(row(r,0) + (k/nx3)*row(r,1) + j/nx2);
   }
   KOKKOS_INLINE_FUNCTION int64_t Num(const int g) const {   // (slot v is v Num further)
     return static_cast<int64_t>(org(g,3))*nx2*nx3;
@@ -74,7 +106,10 @@ struct TrkMap {
 };
 
 struct TrkData {
-  int n1 = 0, n2 = 0, n3 = 0, nl = 0, nc = 0, nb = 0;   // (own lines, batches)
+  int n1 = 0, n3 = 0, nl = 0, nc = 0, nb = 0;   // shells, lanes, own lines, slots, batches
+  int nct = 0, nld = 0;       // slots of the first shell; landing slots (layers)
+  TrkCells ce;
+  std::vector<TrkShell> hs;   // (ce.sh on the host)
   int i0 = 0;                 // the mesh's shell that is shell 0 here: the lines' base
   size_t ns = 0, nsg = 0;     // segments: own, of all ranks
   int ng = 1, nr = 1, me = 0;
@@ -98,27 +133,32 @@ struct TrkData {
   std::vector<double> rf, tf;
   int wt[2] = {0, 0};         // the theta ends: 0 periodic, 1 mirror, 2 pole
   DvceArray1D<TrkSeg> sg;
-  DvceArray1D<int> s0, c0, k0;       // line: first segment, start cell row j, start lane
+  DvceArray1D<int> s0;               // line: first segment
   DvceArray1D<char> core;
   DvceArray1D<unsigned> en;          // exits by cell and face: 2*(segment in its batch) + way
   DvceArray1D<TrkReal> lw;           // a line's weight over D.w
-  DvceArray1D<TrkReal> iv;           // 1/V of a cell (i, j)
-  DvceArray2D<TrkReal> ro;           // (9*(face - 2) + 3*a + b, j): cell frame to a face's
+  DvceArray1D<TrkReal> iv;           // 1/V of a slot's cells
+  DvceArray2D<TrkReal> ro;           // (9*(face - 2) + 3*a + b, layer and j): cell frame to a face's
   DvceArray1D<unsigned> off;         // (batch*nc + c)*6 + face -> en
-  DvceArray1D<unsigned> boff, bent;  // per leaf and j: the core lines that start there
+  DvceArray1D<unsigned> boff, bent;  // per leaf and first shell's slot: the core lines there
+  // layers: batch*nld + landing slot -> le, the coarser cells' exits that enter there (as en)
+  DvceArray1D<unsigned> lof, le;
+  DvceArray1D<int> ldi;              // a landing slot's shell
   DvceArray1D<TrkReal> bwq;          // (bent's order) face share
   DvceArray2D<TrkReal> bf;           // (bent's order) direction in the face's frame
   DvceArray1D<int> bdk;
   DvceArray1D<TrkReal> hr;           // shell widths
-  DvceArray1D<Real> a1, a2, a3;      // face areas: (i*n2 + j), (i*(n2+1) + j), (i*n2+j)
-  DvceArray2D<int> org;              // an own MeshBlock's first cell (i < 0: below i0)
+  DvceArray1D<TrkArea> ar;           // (row (i, j))
+  DvceArray2D<int> org;              // an own MeshBlock's first cell (i < 0: below i0), its
+                                     // layer's cells in theta and phi
   // state
   DvceArray1D<TrkCell> cs;
   DvceArray1D<TrkVec> gd, be;
   DvceArray1D<TrkLight> q;           // one batch
   DvceArray1D<TrkCell> b0;           // (line, lane): the entering D, Sx at the cut
   DvceArray2D<Real> iso;             // (slot, c): the tallies of I = 1
-  DvceArray2D<Real> biso;            // (bus: (5, j*n3 + k), biso (5, j)): the light entering through the cut
+  DvceArray2D<Real> biso;            // (5, slot) of bus: (5, slot*n3 + lane), the light entering
+                                     // through the inner face, then the landing slots'
   // x1 mirrors (mir: inner, outer): the light out of (eo) and into (ei) the line ends
   // 2*line + (0 start, 1 end); end e takes the mean of the exits ms(e,.) with the weights
   // mw(e,.), md(e,.) lanes on
