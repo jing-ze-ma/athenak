@@ -8,8 +8,8 @@
 //! \file sc_jlx_map.hpp
 //! \brief ray_jiang_lean's geometry pieces, shared by every geometry.  A local frame is
 //! (e_r, e_1, e_2), right-handed, e_1 the unit projection of a fixed axis a against
-//! r_hat (sp: a = -z, e_1 = e_theta; cubed sphere: a = the panel's a axis,
-//! rays/sc_loc_frame.hpp; Cartesian: no turn, the slab's own sweep).
+//! r_hat (sp: a = -z, e_1 = e_theta; cubed sphere: a = the panel's b axis since
+//! 65e5d2020, rays/sc_loc_frame.hpp; Cartesian: no turn, the slab's own sweep).
 //!  - The angular coefficient: along a straight line the frame turns about e_r at the
 //!    rate (de_1 . e_2)/ds = c (n . e_2)/r, c = -(a . r_hat)/sqrt(1 - (a . r_hat)^2)
 //!    (sp: c = cot theta).  ScJlx::Mix / At / G take c where sp passes cot theta.
@@ -40,7 +40,10 @@ KOKKOS_INLINE_FUNCTION
 Real ScJlxCoefCs(const int p, const Real rh[3]) {
   Real a[3], b[3], nn[3];
   cubed_sphere::PanelFrame(p, a, b, nn);
-  return ScJlxCoef(a, rh);
+  (void) a;
+  // (the axis of ScLocCsFrame's e_1: b, USER 12-20 65e5d2020; a here turned every cs
+  // lean ray's psi at the old frame's rate)
+  return ScJlxCoef(b, rh);
 }
 
 // the turn beta of frame q's e_1 in frame p's (e_1, e_2) at the unit vector rh (both
