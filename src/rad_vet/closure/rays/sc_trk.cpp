@@ -827,7 +827,9 @@ void RadiationVet::TrkBook(const int ib, const Real top) {
         m[TRK_K+4] += wi*E.n[0]*E.n[2];
         m[TRK_K+5] += wi*E.n[1]*E.n[2];
         const Real g = b.d*(1.0 - (E.n[0]*b.a + E.n[1]*b.b + E.n[2]*b.c));
-        m[TRK_C1] += E.wl*fabs(v.i - x.s/SQR(SQR(g)));
+        // (C1: the light against the source of its own crossing: what a cell's S changes
+        // across it is no distance from thermal light, an opaque cell on a steep S is thick)
+        m[TRK_C1] += E.wl*fabs(v.i - (static_cast<Real>(v.x) + x.s)/SQR(SQR(g)));
         // (X: r chi_l (S_l - I) less the cell's own chi_l (S_c,l - I))
         const Real cl = x.chi*g, i4 = 1.0/SQR(SQR(g)), rr = vr(c);
         m[TRK_X] += E.wl*cl*(i4*v.x + (rr - 1.0)*(i4*(static_cast<Real>(v.x) + x.s) - v.i));

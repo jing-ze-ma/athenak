@@ -13,7 +13,7 @@ struct Mesh { int n1, n2, n3; double ta, dt, dp; std::vector<double> rf, tf, cf;
 struct Seg { short i, j; short dk; unsigned char xf, xb; float len, n[3], xi[6]; };          // xf, xb: face left through forward /
                                                                                        // backward (0 r-,1 r+,2 t-,3 t+,4 p-,5 p+)
 struct Line { int s0, ns; int core; int j0, k0; float w, n0[3]; double wd; };              // w = p dp dpsi domega (one direction)
-struct Set { std::vector<Line> ln; std::vector<Seg> sg; std::vector<double> wl; int nfam, nc; };
+struct Set { std::vector<Line> ln; std::vector<Seg> sg; std::vector<double> wl; int nfam, nc, npt; };
 
 // one half line from (r0, th0, ph0) along the local direction u = (r,theta,phi): appends segments until the top (or the cut)
 struct Raw { int i, j, k; int x, e; double l, n[3], xi[6]; };   // xi: place in the cell (r, theta, phi; -1..1 about the volume centre) where the line enters, leaves
@@ -71,12 +71,12 @@ inline bool March(const Mesh &M, double r0, double th0, double ph0, int i, int j
 // inside its stratum p^2 (lay >= 2) and psi (lay 3) step with the cell (low-discrepancy), so every shell and cell sees all of it.
 inline Set Build(const Mesh &M, int lay, double nd, int nc, int npsi, int nt_, int m, int nthr) {
   const double rc = M.rf[0], R = M.rf[M.n1], om = (M.cf[0] - M.cf[M.n2])*M.dp*m, w0 = rc*M.dt*rc*M.dp*4*M_PI/nd;
-  const int nt = nt_ ? nt_ : std::max(1, (int)lround(nc*(R*R/(rc*rc) - 1))), ncol = M.n2*m, npt = npsi/2;
+  const int nt = nt_ ? nt_ : std::max(1, (int)lround(nc*(R*R/(rc*rc) - 1))), ncol = M.n2*m, npt = (std::getenv("NPT") ? atoi(std::getenv("NPT")) : npsi)/2;   // NPT: own number of azimuths of the tangent lines
   const int Nc = lay ? nc*npsi*ncol : (int)lround(M_PI*rc*rc*om/w0), Nt = lay ? nt*npt*ncol : (int)lround(M_PI*(R*R - rc*rc)*om/(2*w0)), nl = Nc + Nt;
   double g = 1.0; for (int t = 0; t < 100; ++t) g = pow(1 + g, 0.2);   // root of g^5 = g + 1
   double al[4]; for (int a = 0; a < 4; ++a) al[a] = fmod(pow(1/g, a + 1), 1.0);
   const double q1 = 0.7548776662466927, q2 = 0.5698402909980532; auto fr = [](double x) { return x - floor(x); };
-  Set S; S.nfam = nt; S.ln.resize(nl); std::vector<std::vector<Seg>> G(nl); std::vector<std::vector<double>> L(nl);
+  Set S; S.nfam = nt; S.npt = npt; S.ln.resize(nl); std::vector<std::vector<Seg>> G(nl); std::vector<std::vector<double>> L(nl);
   std::vector<std::thread> T;
   for (int t = 0; t < nthr; ++t) T.emplace_back([&, t]() { std::vector<Raw> a, b;
     for (int l = t; l < nl; l += nthr) { Line &ln = S.ln[l]; const int core = l < Nc, q0 = core ? l : l - Nc; double u4[4], wst = 1;
@@ -88,12 +88,19 @@ inline Set Build(const Mesh &M, int lay, double nd, int nc, int npsi, int nt_, i
         if (lay == 4) {   // strict: ONE set (p, psi, offset in units of the cell) for every surface cell; psi strata in mirror
           const int h = core ? npsi/4 : npt/2; int qf = q, st = 0, sf = 0;   // pairs with mirrored offsets: no net lateral bias
           if (core) { if (q >= npsi/2) { qf = npsi - 1 - q; sf = 1; } if (qf >= npsi/4) { qf = npsi/2 - 1 - qf; st = 1; } } else if (q >= h) { qf = npt - 1 - q; sf = 1; }
-          const int fb = a0*h + qf + (core ? 0 : nc*(npsi/4)); double oj = fr(0.5 + q1*fb), ok = fr(0.5 + q2*fb); if (st) oj = 1 - oj; if (sf) ok = 1 - ok; if (!core && !std::getenv("TOFF")) oj = ok = 0.5;   // tangent lines start at the cell centre: both mirrors hold
+          // LOCK L: L neighbouring core strata share one p and azimuth and split the cell into L (the mirror pairs stay pairs)
+          // ROT: the azimuths turn inside their strata from one p to the next (pairs v, 1 - v: the lateral second moments stay even)
+          static const int L_ = std::getenv("LOCK") ? atoi(std::getenv("LOCK")) : 1; static const bool rot = std::getenv("ROT") != nullptr, shft = std::getenv("SHIFT") != nullptr; const int lck = core ? L_ : 1, ag = a0/lck;
+          double pv = 0.5; if (rot) { pv = fr(0.5 + 0.6180339887498949*(ag/2)); if (ag & 1) pv = 1 - pv; }
+          const int fb = ag*lck*h + qf + (core ? 0 : nc*(npsi/4)); double oj = fr(0.5 + q1*fb), ok = fr(0.5 + q2*fb); if (st) oj = 1 - oj; if (sf) ok = 1 - ok; if (!core && !std::getenv("TOFF")) oj = ok = (shft ? (sf ? 0.75 : 0.25) : 0.5);   // tangent lines start at the cell centre: both mirrors hold
+          if (shft && core) { if (sf) oj = fr(oj + 0.5); if (st) ok = fr(ok + 0.5); }
+          if (lck > 1) { const double lo = ((a0%lck)*(shft ? 0.5 : 1.0) + 0.5)/lck; oj = fr(oj + (st ? -lo : lo)); ok = fr(ok + (sf ? -lo : lo)); }
          
-          u4[1] = (q + 0.5)/np; u4[3] = (kk + ok)/m;
+          { const int nq = core ? npsi : 2*npt; const double f4 = (qf + pv)/nq; double a = f4; if (st) a = 0.5 - a; if (sf) a = core ? 1 - a : 0.5 - a; u4[1] = core ? a : 2*a; }
+          u4[3] = (kk + ok)/m;
           // p steps inside its stratum from one folded psi to the next (still one set for all cells): h times finer in p.
           // tangent strata: borders ((a/nt)^1.5) of the way from the cut to the top, thin ones next to the cut
-          const double sb = (qf + 0.5)/h; if (core) { u4[0] = (a0 + sb)/nc; } else { const double y0 = pow((double)a0/nt, 1.5), y1 = pow((a0 + 1.0)/nt, 1.5); u4[0] = y0 + sb*(y1 - y0); wst = (y1 - y0)*nt; }
+          const double sb = (qf + 0.5)/h; if (core) { u4[0] = lck*(ag + sb)/nc; } else { const double y0 = pow((double)a0/nt, 1.5), y1 = pow((a0 + 1.0)/nt, 1.5); u4[0] = y0 + sb*(y1 - y0); wst = (y1 - y0)*nt; }
           // (w: the cell's own solid angle)
           wst *= (M.cf[jj] - M.cf[jj+1])*M.n2/(M.cf[0] - M.cf[M.n2]); u4[2] = (M.cf[0] - (M.cf[jj] + oj*(M.cf[jj+1] - M.cf[jj])))/(M.cf[0] - M.cf[M.n2]); } }
       const double p2 = core ? rc*rc*u4[0] : rc*rc + (R*R - rc*rc)*u4[0], psi = (core ? 2 : 1)*M_PI*u4[1], cth = M.cf[0] + u4[2]*(M.cf[M.n2] - M.cf[0]);
