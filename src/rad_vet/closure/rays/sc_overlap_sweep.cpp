@@ -174,8 +174,14 @@ struct ScOvRayC : ScOvRay {
 // JL: 0 today's, 2 ray_jiang_lean (the gain at the foot's nearest corner), 6 with its limb
 // (ray_jiang_lean_limb / _turn); JL bit 8: a stretched theta / the full sphere (ScOvRayC's chart); 16: the full sphere's
 // MixP / At<LB, true> (ScSweepPol's arithmetic, so either kernel gives a reader the same)
+// Run<F>: the launch's switches as constants, so that its kernel holds the one case it
+// runs (all in one: 465 KB of code, a quarter of its stalls waits for instructions):
+// 1 no material edge in the shell and no walk, 2 moving gas (dop), 4 spe = 4 (ray_slope),
+// 8 no wall that changes a read (vgd_nowall; ScOvRd::Cell: each corner found once, not
+// at every read)
 template <int JL>
 struct ScOvSolve {
+  static constexpr int kJL = JL;
   bool edge, dop;
   int spe, n, nkj, nx2, wb, c2, c3, i, pu, pi, oi;
   DvceArray1D<int> L, El;
@@ -197,8 +203,13 @@ struct ScOvSolve {
   int bxs = 0, nmbt = 1;
   DvceArray4D<Real> bxr;
 
+  template <int F>
   KOKKOS_INLINE_FUNCTION
-  void operator()(const int c) const {
+  void Run(const int c) const {
+    constexpr bool pl = (F & 1) != 0, nwl = (F & 8) != 0;
+    const bool edge = !pl && this->edge, dop = (F & 2) != 0 || this->dop;
+    const bool wk = !pl && this->wk;
+    const int wkj = pl ? 0 : this->wkj, spe = ((F & 4) != 0) ? 4 : this->spe;
     const int t = L(c);
     int d, m, k, j;
     ScShCode(t, n, nkj, nx2, wb, wb, d, m, k, j);
@@ -276,7 +287,16 @@ struct ScOvSolve {
         int kn, jn;
         ScJlxNearBil(st.k0, st.k1, st.j0, st.j1, g.uk, g.uj, kn, jn);
         const bool aq = (kn >= wb && kn < wb + vi.nx3 && jn >= wb && jn < wb + nx2);
+        const int64_t b00 = nwl ? rd.Cell(m, st.k0, st.j0, g.iu) : 0;
+        const int64_t b01 = nwl ? rd.Cell(m, st.k0, st.j1, g.iu) : 0;
+        const int64_t b10 = nwl ? rd.Cell(m, st.k1, st.j0, g.iu) : 0;
+        const int64_t b11 = nwl ? rd.Cell(m, st.k1, st.j1, g.iu) : 0;
+        auto bc = [&](const int kk, const int jj) -> int64_t {
+          return (kk == st.k0) ? ((jj == st.j0) ? b00 : b01) : ((jj == st.j0) ? b10 : b11);
+        };
+        const int64_t bn = bc(kn, jn);
         auto fqc = [&](const int kk, const int jj, const int q) -> Real {
+          if (nwl) {return vi.d(bc(kk, jj) + q);}
           const bool a2 = (kk >= wb && kk < wb + vi.nx3 && jj >= wb && jj < wb + nx2);
           return a2 ? vi.d(bj + q + static_cast<int64_t>(vi.n)*(kk + static_cast<int64_t>(c3j)*jj))
                     : rd(m, q, kk, jj, g.iu);
@@ -293,6 +313,7 @@ struct ScOvSolve {
         auto fqn = [&](const int q) -> Real {
           if (!trn && q == d) {return ib;}
           if (q == us) {return ipb;}
+          if (nwl) {return vi.d(bn + q);}
           return aq ? vi.d(bj + q + static_cast<int64_t>(vi.n)*(kn + static_cast<int64_t>(c3j)*jn))
                     : rd(m, q, kn, jn, g.iu);
         };
@@ -358,6 +379,14 @@ struct ScOvSolve {
       bxr(bxs*nmbt + m,d,k-wb,j-wb) = ((iv > 0.0) ? bxf*rat : 0.0) - icu;
     }
   }
+};
+
+// vet_foot_shell's functor: S = ScOvSolve<JL> with the switches F
+template <class S, int F>
+struct ScOvRun {
+  S s;
+  KOKKOS_INLINE_FUNCTION
+  void operator()(const int c) const {s.template Run<F>(c);}
 };
 
 ScOvRay OvRay(RadiationVet *pr, MeshBlockPack *pp, const bool inw) {
@@ -549,7 +578,25 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe, const i
     sv.bxr = vgd_bxr;
     sv.wkj = wkj;
     sv.wks = (vgd_jlx_mu & 512) != 0;
-    ScOvLaunch(sv, vgd_cur, c0, c1);
+    using S = decltype(sv);
+    if constexpr (S::kJL != 0) {
+      if (sv.dop && sv.spe == 4) {
+        const bool pl = !sv.edge && !sv.wk && sv.wkj == 0;
+        if (vgd_nowall && !sv.rd.ws.on && (vgd_raw || nx3 > 1)) {
+          if (pl) {
+            ScOvLaunch(ScOvRun<S, 15>{sv}, vgd_cur, c0, c1);
+          } else {
+            ScOvLaunch(ScOvRun<S, 14>{sv}, vgd_cur, c0, c1);
+          }
+        } else if (pl) {
+          ScOvLaunch(ScOvRun<S, 7>{sv}, vgd_cur, c0, c1);
+        } else {
+          ScOvLaunch(ScOvRun<S, 6>{sv}, vgd_cur, c0, c1);
+        }
+        return;
+      }
+    }
+    ScOvLaunch(ScOvRun<S, 0>{sv}, vgd_cur, c0, c1);
   };
   // a stretched theta / the full sphere:
   // ScOvRayC's chart, the full sphere also MixP (bit 16)

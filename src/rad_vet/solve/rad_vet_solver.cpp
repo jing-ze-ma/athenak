@@ -239,7 +239,6 @@ void RadiationVet::FaceBracket() {
   // face_thin: R, what the rays hold of the cell: its J and its faces' fluxes
   SolveFor("cln_rayj", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    x.w(m,CLW_Z,k,j,i) = x.cs(m,CLN_J,k,j,i);
     Real r = fmax(x.cs(m,CLN_JR,k,j,i), 0.0);
     for (int n = 0; n < x.nf; ++n) {
       for (int sd = 0; sd < 2; ++sd) {
@@ -256,8 +255,7 @@ void RadiationVet::FaceBracket() {
     }
     x.w(m,CLW_Y,k,j,i) = r;
   });
-  GhostFill(cln_w, CLW_Y, 2);
-  CsLateralStress(CLW_Z);
+  GhostFill(cln_w, CLW_Y, 1);
   // merged lateral groups (MlatSolve): a donor's E is its group's mean, so the lines' face
   // light is taken per the group's mean J (a member's own J puts F J_group/J_member
   // through the face: of first order in the light's change across the group)
