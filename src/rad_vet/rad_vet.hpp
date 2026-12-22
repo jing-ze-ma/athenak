@@ -1271,6 +1271,7 @@ class RadiationVet {
   // azimuths, tangent p strata; trk_store: GB of light per batch of lines; the old light
   // (vgd_tds, vgd_tdp, vgd_tdo, trk_cur) one value per crossing and lane
   bool vgd_trk = false;
+  bool trk_ntn = false;   // ray_trk_nt named in the deck
   int trk_set[5] = {16, 24, 24, 0, 1};   // [3], [4]: ray_trk_nta, ray_trk_lock
   Real trk_store = 20.0;
   // ray_trk_old: a crossing's time term, 3 TrkCrossFill, 1 TrkCrossOld, 0 none: static

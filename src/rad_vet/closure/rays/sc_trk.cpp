@@ -363,6 +363,29 @@ void RadiationVet::TrkSetup(int i0) {
   }
   M.tf = D.tf;
   M.wt[0] = wt[0]; M.wt[1] = wt[1];
+  if (!trk_ntn && trk_set[2] > 0) {
+    // the unnamed 24 tangent strata: a shell is covered when a line turns in it or in a
+    // neighbour (the pairs' own spacing); else the light near the horizontal is missing
+    const int nt = trk_set[2], h = std::max((trk_set[3] > 0 ? trk_set[3] : trk_set[1])/4, 1);
+    const double a = SQR(M.rf[0]), b = SQR(M.rf[M.n1]) - a;
+    std::vector<int> has(M.n1 + 2, 0);
+    for (int q = 0; q < nt; ++q) {
+      const double y0 = pow(static_cast<double>(q)/nt, 1.5), y1 = pow((q + 1.0)/nt, 1.5);
+      for (int s = 0; s < h; ++s) {
+        const double p = sqrt(a + b*(y0 + (s + 0.5)/h*(y1 - y0)));
+        const int i = std::upper_bound(M.rf.begin(), M.rf.end(), p) - M.rf.begin();
+        has[std::min(std::max(i, 1), M.n1)] = 1;
+      }
+    }
+    int bare = 0;
+    for (int i = 1; i <= M.n1; ++i) {bare += (has[i-1] + has[i] + has[i+1] == 0);}
+    if (bare > 0) {
+      TrkFatal("the default lines (ray_trk_nt = 24) leave " + std::to_string(bare) + " of " +
+               std::to_string(M.n1) + " shells without a line that turns in them or next to "
+               "them. For a star name ray_trk_nt = 0 (with ray_trk_nc = 8, ray_trk_npsi = 12); "
+               "to keep these lines name ray_trk_nt = 24");
+    }
+  }
   const int nth = std::min(std::max(1u, std::thread::hardware_concurrency()/D.nr), 16u);
   const trk::Set S = trk::Build(M, 4, 0.0, trk_set[0], trk_set[1], trk_set[2], 1, nth,
                               trk_set[3], trk_set[4]);
