@@ -1098,9 +1098,11 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
         if (nxt) {n = get(s1, dir);}
         const TrkReal Sb = nxt ? cross(c, n) : c.sout;
         if (dif) {
-          Dp = (c.xa - 1)*Sa - c.xa*(Sb - Sa)/c.d;
+          // (the cell's own linear S, as the crossing below: the faces' S holds the jump
+          // to the cell before, which over a clipped corner's depth is no slope)
+          Dp = c.xa*(c.sin - (c.sout - c.sin)/c.d) - Sa;
           if constexpr (TD) {   // (and its lag behind a changing source)
-            Dp += c.ql/(c.d + c.ql)*(c.io - (Sa + Dp + TrkReal(0.5)*c.xa*(Sb - Sa)));
+            Dp += c.ql/(c.d + c.ql)*(c.io - (Sa + Dp + TrkReal(0.5)*c.xa*(c.sout - c.sin)));
           }
           dif = false;
           if (fresh) {   // (the light through the cut face: the exit of the cell below)
