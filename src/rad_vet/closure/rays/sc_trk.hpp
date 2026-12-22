@@ -104,13 +104,14 @@ enum TrkSlot {TRK_J = 0, TRK_K = 1, TRK_HP = 7, TRK_HM = 10, TRK_KM = 13, TRK_KP
 // slots one after the other
 struct TrkMap {
   int nx1, nx2, nx3, i0, g0, g1;   // (own MeshBlocks: g0 .. g1 - 1)
+  DvceArray2D<int> dv;         // (i + i0)/nx1, j/nx2, k/nx3: the quotients, looked up
   DvceArray1D<int> gid;        // of a place in the lattice of MeshBlocks, x1 row by row
   DvceArray2D<int> row;        // an x1 row's first place, its MeshBlocks along x2
   DvceArray2D<int> org;        // a MeshBlock's first cell held (i, j, k), its shells held
   DvceArray1D<int64_t> base;   // cells held before it
   KOKKOS_INLINE_FUNCTION int Gid(const int i, const int j, const int k) const {
-    const int r = (i + i0)/nx1;
-    return gid(row(r,0) + (k/nx3)*row(r,1) + j/nx2);
+    const int r = dv(0,i);
+    return gid(row(r,0) + dv(2,k)*row(r,1) + dv(1,j));
   }
   KOKKOS_INLINE_FUNCTION int64_t Num(const int g) const {   // (slot v is v Num further)
     return static_cast<int64_t>(org(g,3))*nx2*nx3;

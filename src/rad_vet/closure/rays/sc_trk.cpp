@@ -332,6 +332,14 @@ void RadiationVet::TrkSetup(int i0) {
       a += rh(r,1)*(n3f/f/id.nx3);
     }
     Kokkos::deep_copy(P.row, rh);
+    P.dv = DvceArray2D<int>("trk_gdv", 3, std::max({n1, n2, n3f}));
+    auto dh = Kokkos::create_mirror_view(P.dv);
+    for (int q = 0; q < static_cast<int>(dh.extent(1)); ++q) {
+      dh(0,q) = std::min((q + i0)/id.nx1, nsh/id.nx1 - 1);
+      dh(1,q) = q/id.nx2;
+      dh(2,q) = q/id.nx3;
+    }
+    Kokkos::deep_copy(P.dv, dh);
     bh(0) = 0;
     for (int g = 0; g < pm->nmb_total; ++g) {
       auto &l = pm->lloc_eachmb[g];
@@ -1150,7 +1158,7 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
     };
     int m1_ = 0, m2_ = 0, m3_ = 0, m4_ = 0;   // (a reducer's own number sits in shared memory)
     const int blo = lo(l), bhi = hi(l);   // (below the ray cut)
-    for (int dir = 0; dir < 2; ++dir) {
+    for (int dir = 0; dir < 2; ++dir) {   // (a thread each way: 25 registers more, slower)
       const int st = dir ? -1 : 1;
       const int e0 = dir ? se - 1 : sa, e1 = dir ? sa - 1 : se;
       const int dn_ = dir ? bhi - 1 : blo, up = dir ? blo - 1 : bhi;   // (the cut part)
@@ -1187,7 +1195,7 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
             q.Put(2*(s - st - static_cast<int64_t>(sb)) + dir, a, TrkLight{Sa + Dp, Dp, Sa});
           }
         }
-        if (cut && !fresh) {b0(t).chi = Dp; b0(t).s = Sa;}
+        if (cut && !fresh) {b0(t) = TrkCell{Dp, Sa};}
         while (true) {
           const int s1 = s + st;
           const bool nxt = (s1 != e1);
@@ -1348,39 +1356,45 @@ void RadiationVet::TrkBook(const int ib, const Real top, const int lv) {
       y = (add ? y : 0.0) + m[r];
     }
   });
-  Kokkos::parallel_for("trk_bookf", Kokkos::RangePolicy<DevExeSpace>(0, 6*nc*n3),
+  Kokkos::parallel_for("trk_bookf", Kokkos::RangePolicy<DevExeSpace>(0, nc*n3),
   KOKKOS_LAMBDA(const int t) {
-    const int c = t/(6*n3), f = (t/n3) % 6, k = t % n3;
+    const int c = t/n3, k = t % n3;
     const TrkSlt pl = ce.sl(c);
     const size_t oc = ob + 6*c;
     if (pl.i < ic - 1 || (add && off(oc) == off(oc + 6))) {return;}
-    const bool out = (pl.i == n1 - 1 && f == 1);
-    Real D = 0.0, w = 0.0, H[3] = {0.0};
-    if (pl.i >= ic || f == 1) {
+    const int gk = pl.k + ce.sh(pl.i).u*k, gm = mp.Gid(pl.i, pl.j, gk);
+    const int64_t ua = mp.At(TRK_N, gm, pl.i, pl.j, gk), un = mp.Num(gm);
+    unsigned e = off(oc);
+    for (int f = 0; f < 6; ++f) {
+      const bool out = (pl.i == n1 - 1 && f == 1);
       const unsigned e1 = off(oc + f + 1);
-      for (unsigned e = off(oc + f); e < e1; ++e) {
+      if (pl.i < ic && f != 1) {e = e1;}
+      Real D = 0.0, w = 0.0, h0 = 0.0, h1 = 0.0, h2 = 0.0;
+      for (; e < e1; ++e) {
         const unsigned id = en(e);
         const TrkSeg &g = sg(sb + id/2);
-        const TrkReal wq = lw(g.l), sn = (id & 1u) ? -1.0 : 1.0;
+        const Real wq = lw(g.l);
         int a = k - g.dk;
         if (a < 0) {a += n3;}
         const TrkExit v = q.X(id, a);
-        D += wq*(out ? v.d + (v.s - tp) : v.d);
-        const Real wi = wq*(static_cast<Real>(v.d) + v.s);
+        D = Kokkos::fma(wq, out ? v.d + (v.s - tp) : v.d, D);
+        const Real wi = wq*(v.d + v.s), ws = (id & 1u) ? -wi : wi;
         w += wi;
-        for (int r = 0; r < 3; ++r) {H[r] += wi*(sn*g.n[r]);}
+        h0 = Kokkos::fma(ws, static_cast<Real>(g.n[0]), h0);
+        h1 = Kokkos::fma(ws, static_cast<Real>(g.n[1]), h1);
+        h2 = Kokkos::fma(ws, static_cast<Real>(g.n[2]), h2);
       }
-    }
-    Real F[5] = {D, w};
-    for (int r = 0; r < 3; ++r) {   // (into the face's frame)
-      const int y = 9*(f - 2) + 3*r;
-      F[2+r] = (f < 2) ? H[r] : ro(y,pl.o)*H[0] + ro(y+1,pl.o)*H[1] + ro(y+2,pl.o)*H[2];
-    }
-    const int gk = pl.k + ce.sh(pl.i).u*k, gm = mp.Gid(pl.i, pl.j, gk);
-    const int64_t ua = mp.At(TRK_N, gm, pl.i, pl.j, gk), un = mp.Num(gm);
-    for (int r = 0; r < 5; ++r) {
-      Real &y = u(ua + (TRK_F+5*f+r)*un);
-      y = (add ? y : 0.0) + F[r];
+      Real F[5] = {D, w, h0, h1, h2};
+      if (f > 1) {   // (into the face's frame)
+        for (int r = 0; r < 3; ++r) {
+          const int y = 9*(f - 2) + 3*r;
+          F[2+r] = ro(y,pl.o)*h0 + ro(y+1,pl.o)*h1 + ro(y+2,pl.o)*h2;
+        }
+      }
+      for (int r = 0; r < 5; ++r) {
+        Real &y = u(ua + (TRK_F+5*f+r)*un);
+        y = (add ? y : 0.0) + F[r];
+      }
     }
   });
   const int nct = D.nct;
