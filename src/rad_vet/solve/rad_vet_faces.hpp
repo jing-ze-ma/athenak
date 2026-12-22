@@ -956,8 +956,11 @@ void FaceWeights(const SA &x, const int dir, const int m, const int k,
   if (pos == lo && FaceBc(x, m, 2*dir) != VET_IBC_PERIODIC) {
     if (!IsOpenFace(x, m, 2*dir)) return;   // (a wall; an imposed flux is all source)
     const bool beam = x.use_beam && dir == 0 && x.beam(m,k-x.ks,j-x.js) > 0.0;
-    ar = x.c*x.cs(m,(bk ? FiSlot(false) + 2*dir : CLN_HM + dir),k,j,i);
-    if (ba) ar += x.c*fmin(x.cs(m,CLN_HP,k,j,i) + x.cs(m,CLN_HM,k,j,i), 0.0)*
+    // (ray_trk: FaceBracket's, so that the net flux at E = J is the lines' own)
+    const bool tf = x.trk && dir == 0;
+    ar = tf ? x.c*x.fc[0](m,CLF_HM,k,j,i) :
+         x.c*x.cs(m,(bk ? FiSlot(false) + 2*dir : CLN_HM + dir),k,j,i);
+    if (ba && !tf) ar += x.c*fmin(x.cs(m,CLN_HP,k,j,i) + x.cs(m,CLN_HM,k,j,i), 0.0)*
                   (AreaRatio(x, 0, m, k, j, i, k, j, i) - 1.0);
     // (an open end carries a E, the end cell's on outflow)
     if (x.feedback && !x.hi && IsOpenFace(x, m, 2*dir) && !beam) {
@@ -967,8 +970,10 @@ void FaceWeights(const SA &x, const int dir, const int m, const int k,
   }
   if (pos == hi && FaceBc(x, m, 2*dir+1) != VET_IBC_PERIODIC) {
     if (!IsOpenFace(x, m, 2*dir+1)) return;
-    al = x.c*x.cs(m,(bk ? FiSlot(false) + 2*dir + 1 : CLN_HP + dir),kl,jl,il);
-    if (ba) al += x.c*fmax(x.cs(m,CLN_HP,kl,jl,il) + x.cs(m,CLN_HM,kl,jl,il), 0.0)*
+    const bool tf = x.trk && dir == 0;
+    al = tf ? x.c*x.fc[0](m,CLF_HP,k,j,i) :
+         x.c*x.cs(m,(bk ? FiSlot(false) + 2*dir + 1 : CLN_HP + dir),kl,jl,il);
+    if (ba && !tf) al += x.c*fmax(x.cs(m,CLN_HP,kl,jl,il) + x.cs(m,CLN_HM,kl,jl,il), 0.0)*
                   (AreaRatio(x, 0, m, k, j, i, kl, jl, il) - 1.0);
     if (x.feedback && !x.hi && IsOpenFace(x, m, 2*dir+1)) {
       al += fmax(FaceNormalPart(x, CLW_A1, dir, m, k, j, i, kl, jl, il), 0.0);

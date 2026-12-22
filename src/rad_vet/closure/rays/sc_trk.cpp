@@ -17,6 +17,11 @@
 //! conservative on the true volumes with one flux per face whatever X is, and the gas
 //! pays X through its emission; X = 0 in uniform light.  X is fvc_dsb, the slot of the
 //! walk's like term.
+//! The part chi o, o = <Sx> - S_c (the crossings' mean source is not the cell's, some 1e-3
+//! S), would hold a thick cell's gas off T(E) by chi o/kP.  So the cell's light is told
+//! as J - w o and X gets - w chi o (the same exchange for any w), w = 1 - exp(-chi dr): a
+//! thick cell has E = J = S_c, a thin one the lines' J (w o is < o's share of the cell's
+//! own emission).
 //! The tallied moments and face stresses are taken exact for isotropic light: P = P(I -
 //! m) + m P_iso, m the mean light of the cell or face (the sampled set's own second
 //! moments are 1/3 to a per cent only); energy fluxes need none of it.
@@ -340,12 +345,12 @@ void RadiationVet::TrkWalk(const int ib) {
   Kokkos::parallel_reduce("trk_walk", Kokkos::RangePolicy<DevExeSpace>(D.bl[ib]*n3,
                           D.bl[ib+1]*n3),
   KOKKOS_LAMBDA(const int t, Real &ng, Real &ns) {
-    (void) be; (void) old; (void) tq;   // (captured outside the constexpr branches)
+    (void) be; (void) old; (void) tq; (void) vr;   // (captured outside the constexpr branches)
     const int l = t/n3, a = t % n3;
     const int64_t sa = s0(l), se = s0(l+1);
     // a crossing: optical depth d, T = xa Sx + xb, chi_l; Sx at its two ends from the
     // cell's S and slopes
-    struct Cr {TrkReal d, xa, xb, cl, i4, chi, sc, sin, sout, r;};
+    struct Cr {TrkReal d, xa, xb, chi, sc, sin, sout;};
     auto get = [&](const int64_t s, const int dir) {
       const TrkSeg g = sg(s);
       int k = a + g.dk;
@@ -354,22 +359,23 @@ void RadiationVet::TrkWalk(const int ib) {
       const TrkCell x = cs(c);
       const TrkVec G = gd(c);
       Cr o;
-      o.chi = x.chi; o.sc = x.s; o.cl = x.chi; o.i4 = 1.0; o.r = vr(g.c);
+      o.chi = x.chi; o.sc = x.s;
+      TrkReal cl = x.chi;
+      o.xa = 1.0;
       if constexpr (DOP) {
         const TrkVec b = be(c);
         const TrkReal sn = dir ? -1.0 : 1.0;
         const TrkReal gm = b.d*(1 - sn*(g.n[0]*b.a + g.n[1]*b.b + g.n[2]*b.c));
         const TrkReal i2 = 1/(gm*gm);
-        o.cl *= gm;
-        o.i4 = i2*i2;
+        cl *= gm;
+        o.xa = i2*i2;
       }
-      TrkReal ch = o.cl;
-      o.xa = o.i4;
+      TrkReal ch = cl;
       o.xb = 0.0;
       if constexpr (TD) {
-        const TrkReal tc = tq/o.r;
+        const TrkReal tc = tq/vr(g.c);
         ch += tc;
-        o.xa *= o.cl/ch;
+        o.xa *= cl/ch;
         o.xb = (tc/ch)*static_cast<TrkReal>(static_cast<Real>(old(0,0,0,2*s + dir,a)));
       }
       o.d = ch*g.len;
@@ -415,9 +421,7 @@ void RadiationVet::TrkWalk(const int ib) {
         Dp = (D1*(1 - e) - dT*p) + zb;
         o.d = Dp;
         o.s = Sb;
-        // X: r chi_l (S_l - I) less the cell's own chi_l (S_c,l - I)
-        const TrkReal si = (c.i4 - 1)*Sm - dm;   // <S_l> - <I>
-        o.x = c.cl*(c.i4*(Sm - c.sc) + (c.r - 1)*si);
+        o.x = Sm - c.sc;
         if (o.i < 0) {ng += 1.0;}
         if (Sb < 0) {ns += 1.0;}
         cur(0,0,0,2*s + dir,a) = static_cast<Real>(o.i);
@@ -445,6 +449,7 @@ void RadiationVet::TrkBook(const int ib, const Real top) {
   auto u = D.u;
   auto cs = D.cs;
   auto be = D.be;
+  auto vr = D.vr;
   const bool dop = D.iso.is_allocated() && ScDop(), add = ib > 0;
   const size_t ob = 6*static_cast<size_t>(nc)*ib;
   const TrkReal tp = top;
@@ -482,7 +487,10 @@ void RadiationVet::TrkBook(const int ib, const Real top) {
         m[TRK_K+5] += wi*E.n[1]*E.n[2];
         const Real g = b.d*(1.0 - (E.n[0]*b.a + E.n[1]*b.b + E.n[2]*b.c));
         m[TRK_C1] += E.wl*fabs(v.i - x.s/SQR(SQR(g)));
-        m[TRK_X] += E.wl*v.x;
+        // (X: r chi_l (S_l - I) less the cell's own chi_l (S_c,l - I))
+        const Real cl = x.chi*g, i4 = 1.0/SQR(SQR(g)), rr = vr(c);
+        m[TRK_X] += E.wl*cl*(i4*v.x + (rr - 1.0)*(i4*(static_cast<Real>(v.x) + x.s) - v.i));
+        m[TRK_O] += E.wl*v.x;
         F[0] += E.wq*((out && f == 1) ? v.d + (v.s - tp) : v.d);
         const Real w = E.wq*(static_cast<Real>(v.d) + v.s);
         F[1] += w;
@@ -524,7 +532,6 @@ void RadiationVet::TrkBook(const int ib, const Real top) {
 //! faces, a MeshBlock's high faces in its ghost slots) and X in fvc_dsb
 
 void RadiationVet::TrkPass() {
-  if (vray_icut > 0) {TrkFatal("the ray cut is not wired yet (ray_cut_r)");}
   if (trk == nullptr) {TrkFatal("no lines");}
   TrkData &D = *trk;
   TrkLoad();
@@ -551,8 +558,24 @@ void RadiationVet::TrkPass() {
   auto u = D.u, iso = D.iso, bu = D.bu, bis = D.biso;
   auto a1 = D.a1, a2 = D.a2, a3 = D.a3;
   auto cl = cln_s;
+  auto cs = D.cs;
+  auto hr = D.hr;
   auto sb = fvc_dsb, xn = fvc_xn;
   const Real w4 = D.w/(4.0*M_PI);
+  // the baths' inflow per unit intensity (FaceSource, FaceBracket): the lines' own, so a
+  // cell's outflow there is its exits' light, never of the wrong sign
+  auto hin = vgd_hin;
+  auto iso = D.iso, bis = D.biso;
+  auto a1 = D.a1;
+  const int n1 = D.n1;
+  const Real w4 = D.w/(4.0*M_PI);
+  par_for("trk_hin", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0, nx3 - 1, 0, nx2 - 1,
+  KOKKOS_LAMBDA(const int m, const int k, const int j) {
+    const int gj = org(m,1) + j;
+    for (int s = 0; s < 8; ++s) {hin(m,ks+k,js+j,s) = 0.0;}
+    hin(m,ks+k,js+j,0) = w4*bis(1,gj)/a1(gj);
+    hin(m,ks+k,js+j,4) = w4*iso(TRK_F+6,(n1 - 1)*n2 + gj)/a1(n1*n2 + gj);
+  });
   par_for("trk_faces", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0, nx3, 0, nx2, 0,
           nx1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -560,7 +583,9 @@ void RadiationVet::TrkPass() {
     if (hi > 1) {return;}
     const int gi = org(m,0) + i, gj = org(m,1) + j, gk = org(m,2) + k;
     if (hi == 0) {
-      sb(m,k,j,i) = u(TRK_X, static_cast<size_t>(gi*n2 + gj)*n3 + gk);
+      const size_t t = static_cast<size_t>(gi*n2 + gj)*n3 + gk;
+      const Real chi = cs(t).chi;
+      sb(m,k,j,i) = u(TRK_X,t) + chi*expm1(-chi*hr(gi))*u(TRK_O,t);
       xn(m,k,j,i) = 0.0;
     }
     for (int dir = 0; dir < 3; ++dir) {
@@ -621,6 +646,8 @@ void RadiationVet::TrkClosure() {
   auto org = D.org;
   auto u = D.u, iso = D.iso;
   auto cs = cln_s;
+  auto sc = D.cs;
+  auto hr = D.hr;
   auto valid = cln_v;
   auto iw_ = iw;
   const Real ray_min = cln_raymin;
@@ -628,13 +655,14 @@ void RadiationVet::TrkClosure() {
   par_for("trk_closure", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke,
           id.js, id.je, id.is, id.ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const int c = (org(m,0) + i - id.is)*n2 + org(m,1) + j - id.js;
+    const int gi = org(m,0) + i - id.is, c = gi*n2 + org(m,1) + j - id.js;
     const size_t t = static_cast<size_t>(c)*n3 + org(m,2) + k - id.ks;
     const Real jm = u(TRK_J,t)/iso(TRK_J,c);   // (the shares' float sum taken out)
     // (a moment: the sampled one of I - J, J's exact)
     auto mo = [&](const int s, const Real ex) {return u(s,t) + jm*(ex - iso(s,c));};
     Real q[CLN_N] = {0.0};
-    q[CLN_J] = q[CLN_JR] = jm;
+    // (J - w o: file head)
+    q[CLN_J] = q[CLN_JR] = jm + expm1(-static_cast<Real>(sc(t).chi)*hr(gi))*u(TRK_O,t);
     for (int a = 0; a < 6; ++a) {q[CLN_D11+a] = mo(TRK_K+a, (a < 3) ? 1.0/3.0 : 0.0);}
     for (int a = 0; a < 3; ++a) {
       q[CLN_HP+a] = mo(TRK_HP+a, 0.25);
@@ -662,7 +690,7 @@ void RadiationVet::TrkClosure() {
 
 void RadiationVet::TrkTdInit() {
   if (t2_beonly) {vgd_tds2 = false;}
-  TrkSetup();
+  if (trk == nullptr) {TrkSetup();}   // (a redo of the start makes I^0 again)
   TrkData &D = *trk;
   const int n3 = D.n3, n2 = D.n2;
   const size_t ns = D.ns;
