@@ -922,6 +922,10 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
     const Real edf = pin->DoesParameterExist("problem","edge_f") ?
                      pin->GetReal("problem","edge_f") : 1.0;
     const Real edr = (edf != 1.0) ? pin->GetReal("problem","edge_r") : 0.0;
+    // (sp, read only when named): spot_w, the light e_amp in a ball of that width about
+    // the point r0 in the middle of the wedge
+    const Real spw = pin->DoesParameterExist("problem","spot_w") ?
+                     pin->GetReal("problem","spot_w") : 0.0;
     // read only when named: gas_vth sets
     // v_theta = gas_vth sin(pi (x2 - x2min)/(x2max - x2min)) (sp: a lateral flow, zero at
     // reflecting theta walls); gas_teq = true puts the gas at T = (E/arad)^(1/4) of the
@@ -1147,6 +1151,11 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
         uh(m,IEN,k,j,i) += ebz;
       }
       Real x = (r - r0)/wid;
+      if (spw > 0.0 && sp) {
+        const Real tc = x2a + 0.5*x2l, dp = x3v(m,k) - x3a - 0.5*x3l;
+        const Real ca = cos(x2v(m,j))*cos(tc) + sin(x2v(m,j))*sin(tc)*cos(dp);
+        x = sqrt(fmax(r*r + r0*r0 - 2.0*r*r0*ca, 0.0))/spw;
+      }
       u0(m,radvet::VET_E,k,j,i) = fmax(eout + eamp*exp(-x*x), efl);
       if (lamp != 0.0 && sp) {
         u0(m,radvet::VET_E,k,j,i) *= 1.0 + lamp*cos(ll2*M_PI*(x2v(m,j) - x2a)/x2l)

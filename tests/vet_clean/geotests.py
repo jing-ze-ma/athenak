@@ -836,7 +836,7 @@ def flux_trans(c, n=96):
     only, the flux given below; abs, eps01: S given, absorbed share 1 and 0.1.  Largest
     errors over ALL shells of E, F r^2 (relative), f = P/E and F/(cE) (absolute) against
     transfer1d.static."""
-    kap, chi0 = 1.0e-9, 100.0*n
+    kap, chi0 = 1.0e-9, 9600.0
     f = 1.0 + np.arange(n + 1)/n
     r = np.linspace(1.0, 2.0, 12*n + 1)
     chi, b = chi0*np.exp(-12.0*(r - 1.0)), 1.0e-3 + np.exp(-((r - 1.0)/0.25)**2)
@@ -1003,6 +1003,145 @@ def flux_pulse(c, n=64):
     return {k: float(v) for k, v in out.items()}
 
 
+def flux_flash(c, n=32):
+    """light-travel delay: a flash at t = 0 in a ball of width 0.1 at r = 2 in the middle of
+    the wedge, empty shell r 1 - 3, c dt = one cell.  Over the outermost cells within 20 deg
+    of the flash: the time by which a cell has had half of its light (to c t = 1.6, before
+    the wedge's images arrive) against the exact free streaming, rms in cells of r (half)
+    and the largest (halfmax); fluence: rms relative error of all the light a cell had;
+    energy: the total at c t = 0.75, before any leaves."""
+    dr, w = 2.0/n, 0.1
+    o = dict(bath_keys('w60', n, 1.0, 3.0), **{
+        'mesh/nx2': n, 'mesh/nx3': n, 'meshblock/nx2': n, 'meshblock/nx3': n,
+        'problem/gas_rho': 1.0e-8, 'problem/e_out': 1.0e-12, 'problem/e_amp': 1.0,
+        'problem/r0': 2.0, 'problem/spot_w': w, 'rad_vet/implicit_ebath_x1min': 0.0,
+        'rad_vet/implicit_ebath_x1max': 0.0, 'rad_vet/rays_td_init': 'local',
+        'rad_vet/c_light': 1.0, 'rad_vet/implicit_cfl': -1.0, 'time/cfl_number': 1.0e6,
+        'time/nlim': int(round(1.6/dr)), 'time/dt_fixed': dr, 'output1/dcycle': 1})
+    d = c.run('bath_uniform.athinput', 'flash', o)
+    v = sorted((vett.read_bin(p) for p in vett.bins(d) if '.vet.' in p),
+               key=lambda y: y['cycle'])
+    t = np.array([y['time'] for y in v])
+    f = 1.0 + dr*np.arange(n + 1)
+    th, ph = PI/3 + PI/3*(np.arange(n) + 0.5)/n, PI/3*(np.arange(n) + 0.5)/n
+    vol = (f[1:]**3 - f[:-1]**3)*np.sin(th)[:, None]
+    tot = np.array([(y['vet_e']*vol).sum() for y in v])
+    rm = 0.5*(f[-1] + f[-2])
+    n3 = np.stack([np.sin(th)*np.cos(ph)[:, None], np.sin(th)*np.sin(ph)[:, None],
+                   np.cos(th)*np.ones((n, 1))], -1)
+    ctr = np.array([np.cos(PI/6), np.sin(PI/6), 0.0])
+    lit = n3.dot(ctr) > np.cos(PI/9)
+    x = rm*n3[lit]
+    q = np.arange(40000) + 0.5                     # (directions: even on the sphere)
+    mu, az = 1.0 - q/20000, q*PI*(1.0 + 5**0.5)
+    om = np.stack([np.sqrt(1 - mu**2)*np.cos(az), np.sqrt(1 - mu**2)*np.sin(az), mu], -1)
+    ex = np.zeros((len(t), len(x)))
+    for i, ti in enumerate(t):
+        for k in range(len(x)):
+            y = x[k] - ti*om - 2.0*ctr
+            ex[i, k] = np.exp(-(y**2).sum(1)/w**2).mean()
+    e = np.array([y['vet_e'][:, :, -1][lit] for y in v])
+
+    def half(y):
+        s = np.concatenate([np.zeros((1, y.shape[1])),
+                            np.cumsum(0.5*(y[1:] + y[:-1])*np.diff(t)[:, None], 0)])
+        return np.array([np.interp(0.5*a[-1], a, t) for a in s.T]), s[-1]
+    (h, s), (hx, sx) = half(e), half(ex)
+    ang = np.degrees(np.arccos(np.clip(n3[lit].dot(ctr), -1, 1)))
+    print('angle  half time, exact (cells later than in front)  light/exact')
+    for a in range(0, 20, 4):
+        m = (ang >= a) & (ang < a + 4)
+        print('%4d %8.3f %8.3f  %.4f' % (a + 2, h[m].mean()/dr, hx[m].mean()/dr,
+                                         (s[m]/sx[m]).mean()))
+    return {'half': float(np.sqrt(((h - hx)**2).mean())/dr),
+            'halfmax': float(np.abs(h - hx).max()/dr),
+            'fluence': float(np.sqrt(((s/sx - 1)**2).mean())),
+            'energy': float(abs(np.interp(0.75, t, tot)/tot[0] - 1))}
+
+
+BREAK = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ref', 'flux_breakout.npz')
+
+
+def breakout_run(c, tag, n, cells, tend=14.0, over=None):
+    """one breakout: t, light, gas energy, L = r^2 F at r = 3, the shock's radius"""
+    dr = 2.0/n
+    steps = int(round(tend/(cells*dr)))
+    every = max(steps//int(round(tend/0.1)), 1)
+    o = pulse_deck(5000.0, 5000.0/30.0, n, steps, tend/steps, **{
+        'time/evolution': 'dynamic', 'time/kinematic_momentum': None,
+        'hydro/rsolver': 'hllc', 'rad_vet/arad': 1.0e20, 'problem/e_out': 1.0e-6,
+        'problem/r0': 1.0, 'mesh/ix1_bc': 'reflect',
+        'rad_vet/kappa_p': 0.01*5000/30, 'rad_vet/kappa_s': 0.99*5000/30,
+        'output1/dcycle': every, 'output4/dcycle': every, 'output6/dcycle': every})
+    o.update({'output5/' + k: None for k in ('file_type', 'variable', 'bin_double', 'dt',
+                                             'dcycle')})
+    d = c.run('bath_uniform.athinput', tag, dict(o, **(over or {})))
+    f = 1.0 + dr*np.arange(n + 1)
+    vol, r = (f[1:]**3 - f[:-1]**3)/3.0, 0.5*(f[1:] + f[:-1])
+    by = {}
+    for p in vett.bins(d):
+        y = vett.read_bin(p)
+        by.setdefault(y['cycle'], {}).update({k: (z.mean((0, 1)) if getattr(z, 'ndim', 0) == 3
+                                                  else z) for k, z in y.items()})
+    out = []
+    for k in sorted(by):
+        y = by[k]
+        if 'vet_e' not in y or 'dens' not in y:
+            continue
+        g = y['eint'] + 0.5*y['dens']*y['velx']**2
+        s = y['velx']                              # (the front: v falls to half its maximum)
+        m = int(np.nonzero(s > 0.5*s.max())[0].max()) if s.max() > 1e-6 else 0
+        m = min(m, n - 2)
+        xs = r[m] + dr*(s[m] - 0.5*s.max())/max(s[m] - s[m+1], 1e-30)
+        out.append((y['time'], (y['vet_e']*vol).sum(), (g*vol).sum(),
+                    9.0*y['vet_fx1o'][-1] if 'vet_fx1o' in y else 0.0, xs, s.max()))
+    return np.array(out).T
+
+
+def flash(t, lum):
+    """time of the peak, its height, the width at half height"""
+    i = int(np.argmax(lum))
+    a, b = lum[:i+1], lum[i:]
+    h = 0.5*lum[i]
+    lo = np.interp(h, a, t[:i+1]) if a[0] < h else t[0]
+    hi = np.interp(-h, -b, t[i:]) if b[-1] < h else np.nan
+    return t[i], lum[i], hi - lo
+
+
+def flux_breakout(c, n=256, cells=(1, 3)):
+    """a radiation-dominated shock (v ~ 0.1 c) runs down rho ~ exp(-r/0.2) from optical
+    depth 1000 into thin gas, r 1 - 3, c t = 14: total energy, the shock's radius and speed
+    before breakout, the time, height and width of the flash at r = 3, all the light that
+    left, against ref/flux_breakout.npz (n 512, c dt half a cell; two_*: how far A and the
+    tracks differ there)."""
+    out, z = {}, np.load(BREAK) if os.path.exists(BREAK) else None
+    for q in cells:
+        x = breakout_run(c, 'dt%d' % q, n, q)
+        t, el, eg, lum, xs, vm = x
+        left = np.concatenate([[0.0], np.cumsum(0.5*(lum[1:] + lum[:-1])*np.diff(t))])
+        k = 'dt%d_' % q
+        out[k + 'total'] = float(np.abs((el + eg + left)/(el[0] + eg[0]) - 1).max())
+        pk = flash(t, lum)
+        print(k, 'peak t %.3f L %.4e width %.3f left %.4e of %.4e' % (*pk, left[-1], el[0]))
+        print(k, 'shock r at t = 1..8', ' '.join('%.3f' % np.interp(a, t, xs)
+                                                for a in range(1, 9)))
+        if z is None:
+            np.savez(os.path.join(c.dir, k + 'run.npz'), x=x)
+            continue
+        y = z['x']
+        py = flash(y[0], y[3])
+        ly = np.interp(t[-1], y[0], np.concatenate([[0.0], np.cumsum(
+            0.5*(y[3][1:] + y[3][:-1])*np.diff(y[0]))]))
+        ts = np.interp([1.4, 1.6, 1.8], y[4][y[0] < py[0]], y[0][y[0] < py[0]])
+        rs = np.interp(ts, t, xs)
+        out.update({k + 'shock_r': float(np.abs(rs/np.array([1.4, 1.6, 1.8]) - 1).max()),
+                    k + 'shock_v': float(abs((rs[2] - rs[0])/0.4 - 1)),
+                    k + 'peak_t': float(abs(pk[0] - py[0])), k + 'peak_L':
+                    float(abs(pk[1]/py[1] - 1)), k + 'width': float(abs(pk[2]/py[2] - 1)),
+                    k + 'left': float(abs(left[-1]/ly - 1))})
+    return out
+
+
 def flux_heat(c, n=64):
     """the same pulse without motion in gas that absorbs and holds 100 times the light's
     energy where it starts (LTE; the light leaks as slowly as from a star), c t = 107 at
@@ -1025,6 +1164,8 @@ def flux_heat(c, n=64):
     ds = c.runs(sp, 2)
     es = {q[1]: shells(d, 'vet', 'vet_e')[0] for d, q in zip(ds, sp)}
     ref, out = es['o2_3' if trk else 'oNone_3'], {}
+    if not trk:                         # (the limits' names)
+        es = {k.replace('None', '0'): v for k, v in es.items()}
     for k, e in es.items():
         out['L1_' + k] = float((np.abs(e - ref)*vol).sum()/(ref*vol).sum())
         out['thin_' + k] = float((np.abs(e - ref)*vol)[n//2:].sum()/(ref*vol)[n//2:].sum())
