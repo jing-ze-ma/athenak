@@ -97,23 +97,24 @@ inline bool March(const Mesh &M, double r0, double th0, double ph0, int i, int j
 // ways); lock: that many neighbouring core strata share p and psi and split the start cell (less F2 noise)
 inline Set Build(const Mesh &M, int lay, double nd, int nc, int npsi, int nt_, int m, int nthr, int nta = 0, int lock = 1) {
   const double rc = M.rf[0], R = M.rf[M.n1], om = (M.cf[0] - M.cf[M.n2])*M.dp*m, w0 = rc*M.dt*rc*M.dp*4*M_PI/nd;
-  const bool vol = lay == 4 && nt_ == 0, pair = vol && nta <= 4; const int nt = pair ? (M.n1 + 1)/2 : vol ? M.n1 : nt_ ? nt_ : std::max(1, (int)lround(nc*(R*R/(rc*rc) - 1))), ncol = M.n2*m, npt = (nta > 0 ? nta : npsi)/2;
+  const bool vol = lay == 4 && nt_ <= 0, pair = vol && nt_ == 0; const int nt = pair ? (M.n1 + 1)/2 : vol ? M.n1 : nt_ > 0 ? nt_ : std::max(1, (int)lround(nc*(R*R/(rc*rc) - 1))), ncol = M.n2*m, npt = (nta > 0 ? nta : npsi)/2;
   const int Nc = lay ? nc*npsi*ncol : (int)lround(M_PI*rc*rc*om/w0), Nt = lay ? nt*npt*ncol : (int)lround(M_PI*(R*R - rc*rc)*om/(2*w0)), nl = Nc + Nt;
   double g = 1.0; for (int t = 0; t < 100; ++t) g = pow(1 + g, 0.2);   // root of g^5 = g + 1
   double al[4]; for (int a = 0; a < 4; ++a) al[a] = fmod(pow(1/g, a + 1), 1.0);
   const double q1 = 0.7548776662466927, q2 = 0.5698402909980532; auto fr = [](double x) { return x - floor(x); };
   Set S; S.nfam = nt; S.ln.resize(nl); std::vector<std::vector<Seg>> G(nl); std::vector<std::vector<double>> L(nl);
-  if (vol && !pair && nta%8) { std::fprintf(stderr, "ray_trk: nta 4 or a multiple of 8\n"); std::exit(1); }
+  if (vol && !pair && nta%8) { std::fprintf(stderr, "ray_trk: nt -1 needs nta a multiple of 8\n"); std::exit(1); }
   if (lay == 4 && (npsi < 4 || npsi%4 || npt < 2 || npt%2 || lock < 1 || nc%lock)) { std::fprintf(stderr, "ray_trk: npsi, nta multiples of 4, nc of lock\n"); std::exit(1); }
   std::vector<double> yp(nt), wp(nt);
   auto corep = [&](int ag, int qf) { const int h = npsi/4; const double ya = rc*rc*lock*(ag + (double)qf/h)/nc, yb = std::min(rc*rc*lock*(ag + (qf + 1.0)/h)/nc, rc*rc), r1 = M.rf[1];
     if (!vol) return lock*(ag + (qf + 0.5)/h)/nc;
     auto Q = [&](double y) { return pow(r1*r1 - y, 1.5) - pow(std::max(0.0, rc*rc - y), 1.5); }; const double cm = 2*(Q(ya) - Q(yb))/(3*(yb - ya)); double lo = ya, hi = yb;
     for (int t = 0; t < 80; ++t) { const double y = 0.5*(lo + hi); (sqrt(r1*r1 - y) - sqrt(std::max(0.0, rc*rc - y)) < cm ? lo : hi) = y; } return 0.5*(lo + hi)/(rc*rc); };
-  // nta >= 8: a family for each shell, nta/8 lines and their images in both mirrors (theta, phi); p in the shell and the start in the cell a
-  // 3-D low-discrepancy sequence of the line's number (a family's p, azimuth and start all differ); one weight a family, from the volumes
+  // nt_ = -1: a family for each shell, nta/8 lines and their images in both mirrors (theta, phi); p^2 in nta/8 equal
+  // layers of the shell, in an order and with starts in the cell that follow a low-discrepancy sequence; one weight a family, from the volumes
   const int nl4 = std::max(1, npt/4); const double g1 = 0.8191725133961645, g2 = 0.6710436067037893, g3 = 0.5497004779019703;
-  auto tanp = [&](int k, int id) { const double z = 0.5 + g1*(k*nl4 + id); return M.rf[k]*M.rf[k] + (z - floor(z))*(M.rf[k+1]*M.rf[k+1] - M.rf[k]*M.rf[k]); };
+  auto tanp = [&](int k, int id) { const double z = fr(0.5 + g1*(k*nl4 + id)); int rk = 0; for (int q = 0; q < nl4; ++q) rk += fr(0.5 + g1*(k*nl4 + q)) < z;
+    return M.rf[k]*M.rf[k] + (rk + 0.5)/nl4*(M.rf[k+1]*M.rf[k+1] - M.rf[k]*M.rf[k]); };
   if (vol) { const int N = M.n1, h = npsi/4, na = nc/lock;
     auto ch = [&](int i, double y) { return sqrt(std::max(0.0, M.rf[i+1]*M.rf[i+1] - y)) - sqrt(std::max(0.0, M.rf[i]*M.rf[i] - y)); };   // half chord
     std::vector<double> V(N); for (int i = 0; i < N; ++i) V[i] = 2*(pow(M.rf[i+1],3) - pow(M.rf[i],3))/3;   // the sum over the rings of d(p^2) x half chord
