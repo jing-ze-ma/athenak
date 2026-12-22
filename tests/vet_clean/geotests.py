@@ -1171,6 +1171,13 @@ def breakout_run(c, tag, n, cells, tend=14.0, over=None):
     return np.array(out).T
 
 
+def breakout_ref(c):
+    """the reference run of flux_breakout (15 min): ref.npz in the work directory"""
+    x = breakout_run(c, 'ref', 512, 0.5)
+    np.savez(os.path.join(os.path.dirname(c.dir), 'ref.npz'), x=x)
+    return {'peak_t': flash(x[0], x[3])[0]}
+
+
 def flash(t, lum):
     """time of the peak, its height, the width at half height"""
     i = int(np.argmax(lum))

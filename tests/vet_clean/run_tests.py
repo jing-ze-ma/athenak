@@ -5116,6 +5116,7 @@ TESTS = [  # name, function, in --quick
                                           arms=('3', '9')), False),
     ('flux_flash', geotests.flux_flash, False),
     ('flux_breakout', geotests.flux_breakout, False),
+    ('flux_breakout_ref', geotests.breakout_ref, False),
     ('geo_doppler_sp', geotests.doppler_sp, False),
     ('geo_x1_sp', geotests.x1, True),
     ('geo_layer_sp', geotests.layer, True),
