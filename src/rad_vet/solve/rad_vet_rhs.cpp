@@ -190,14 +190,11 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat, const bool fac
         ba += bt*x.w(m,CLW_A1+n,k,j,i)/x.c;
       }
       // the comoving E the gas exchanges with, E (1 - beta^2/2 + beta.a/c) - 2 beta.y >=
-      // 0: a cut only past that bound, |y| > E/(2 |beta|) (none at |y| ~ E, a free
-      // stream); the gas eint takes the same sb (CLW_EP): energy exact
+      // 0 for |y| <= E/(2 |beta|), any realisable flux: past it only counted; the gas eint
+      // takes the same sb (CLW_EP): energy exact
       ek = fmax(x.w(m,CLW_EK,k,j,i), 0.0);
       gm = 1.0 - 0.5*b2;
-      if (2.0*by > (gm + ba)*ek) {
-        by = 0.5*(gm + ba)*ek;
-        ClampCount(x.ccnt, VET_CC_Y);
-      }
+      if (2.0*by > (gm + ba)*ek) ClampCount(x.ccnt, VET_CC_Y);
       // sb = hcke [dop E + 2 beta.F'/c] with the comoving flux F' = F - a E
       dop = 0.5*b2 + ba;
       const Real bp = ba*x.w(m,CLW_EK,k,j,i);
