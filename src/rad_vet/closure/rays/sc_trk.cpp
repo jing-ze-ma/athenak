@@ -462,8 +462,9 @@ void RadiationVet::TrkWalk(const int ib) {
         const TrkReal d = c.d, e = -Kokkos::expm1(-d);
         TrkReal h, g;   // g = 1 - e/d, h = g/d
         if (d < TrkReal(0.1)) {
-          h = TrkReal(0.5) - d*(TrkReal(1.0/6) - d*(TrkReal(1.0/24) - d*(TrkReal(1.0/120) -
-              d*(TrkReal(1.0/720) - d*TrkReal(1.0/5040)))));
+          h = TrkReal(1.0/5040) - d*(TrkReal(1.0/40320) - d*TrkReal(1.0/362880));
+          h = TrkReal(1.0/120) - d*(TrkReal(1.0/720) - d*h);
+          h = TrkReal(0.5) - d*(TrkReal(1.0/6) - d*(TrkReal(1.0/24) - d*h));
           g = d*h;
         } else {
           const TrkReal di = 1/d;
