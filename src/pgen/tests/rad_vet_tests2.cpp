@@ -918,6 +918,10 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
                      pin->GetReal("problem","gas_vr0") : 0.0;
     const Real rhx = pin->DoesParameterExist("problem","rho_exp") ?
                      pin->GetReal("problem","rho_exp") : 0.0;
+    // (read only when named): edge_f the density times it beyond x1 = edge_r
+    const Real edf = pin->DoesParameterExist("problem","edge_f") ?
+                     pin->GetReal("problem","edge_f") : 1.0;
+    const Real edr = (edf != 1.0) ? pin->GetReal("problem","edge_r") : 0.0;
     // read only when named: gas_vth sets
     // v_theta = gas_vth sin(pi (x2 - x2min)/(x2max - x2min)) (sp: a lateral flow, zero at
     // reflecting theta walls); gas_teq = true puts the gas at T = (E/arad)^(1/4) of the
@@ -1181,6 +1185,10 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
         const Real fr = exp(-(r - x1a)/rhx);
         uh(m,IDN,k,j,i) *= fr;
         uh(m,IEN,k,j,i) *= fr;
+      }
+      if (edf != 1.0 && r > edr) {
+        uh(m,IDN,k,j,i) *= edf;
+        uh(m,IEN,k,j,i) *= edf;
       }
       if (gvr != 0.0 || gv0 != 0.0) {
         Real vr = gvr*sin(M_PI*(r - x1a)/x1l) + gv0;

@@ -11,6 +11,7 @@ import re
 
 import numpy as np
 
+import transfer1d
 import vett
 
 PI = np.pi
@@ -792,6 +793,281 @@ def doppler_sp(c, n=16):
         out['%s_t' % tag] = float(v['time'])
         out['%s_mid_Fphi' % tag] = [float(y[2][n//2, n//2]), float(rf[2][n//2, n//2])]
     out['finite'] = bool(all(np.all(np.isfinite(x)) for x in out.values()))
+    return out
+
+
+def held(chi0, kap, n, r0, r1, steps, dt, **o):
+    """gas held in place (rho, v, T) on the 60 deg wedge, chi0 = kap rho at r0, c = 1"""
+    out = bath_keys('w60', n, r0, r1)
+    for k in ('mesh/nx2', 'mesh/nx3', 'meshblock/nx2', 'meshblock/nx3'):
+        out[k] = 16
+    out.update(TIGHT)
+    out.update({'time/evolution': 'kinematic', 'time/kinematic_momentum': 'hold',
+                'hydro/rsolver': 'advect', 'time/cfl_number': 1.0e6, 'time/nlim': steps,
+                'time/dt_fixed': dt, 'rad_vet/c_light': 1.0, 'problem/gas_rho': chi0/kap,
+                'rad_vet/kappa_p': 0.0, 'rad_vet/kappa_s': 0.0, 'output1/dcycle': steps,
+                'rad_vet/gas_feedback': 'true', 'rad_vet/rays_td_init': 'static',
+                'rad_vet/implicit_cfl': -1.0})
+    for q, v in enumerate(('hydro_w', 'vet_vet', 'vet_face')):
+        out.update({'output%d/file_type' % (q + 4): 'bin', 'output%d/variable' % (q + 4): v,
+                    'output%d/bin_double' % (q + 4): 'true', 'output%d/dt' % (q + 4): 0.0,
+                    'output%d/dcycle' % (q + 4): max(steps - 1, 1) if q == 0 else steps})
+    return dict(out, **o)
+
+
+def shells(d, var, *names):
+    """shell means of the last dump"""
+    v = vett.last_bin(d, var)
+    return [v[k].mean((0, 1)) for k in names]
+
+
+def cell_mean(f, r, y):
+    """volume means over the cells f of y given at the radii r (a whole number a cell)"""
+    n = len(f) - 1
+    m = (len(r) - 1)//n
+    w = r**2*y
+    return np.array([(0.5*(w[i*m+1:(i+1)*m+1] + w[i*m:(i+1)*m])*np.diff(
+        r[i*m:(i+1)*m+1])).sum() for i in range(n)])/((f[1:]**3 - f[:-1]**3)/3.0)
+
+
+def flux_trans(c, n=96):
+    """from diffusion to free streaming in one static shell, chi falling as exp(-12 r):
+    a cell's optical depth 100 -> 6e-4, the scale height's 800 -> 5e-3.  scat: scattering
+    only, the flux given below; abs, eps01: S given, absorbed share 1 and 0.1.  Largest
+    errors over ALL shells of E, F r^2 (relative), f = P/E and F/(cE) (absolute) against
+    transfer1d.static."""
+    kap, chi0 = 1.0e-9, 100.0*n
+    f = 1.0 + np.arange(n + 1)/n
+    r = np.linspace(1.0, 2.0, 12*n + 1)
+    chi, b = chi0*np.exp(-12.0*(r - 1.0)), 1.0e-3 + np.exp(-((r - 1.0)/0.25)**2)
+    out, sp = {}, []
+    wall = {'rad_vet/implicit_ebath_x1min': float(b[0]), 'rad_vet/implicit_ebath_x1max': 0.0}
+    prof = {'problem/rho_exp': 1.0/12.0, 'problem/e_out': 1.0e-3, 'problem/e_amp': 1.0,
+            'problem/r0': 1.0, 'problem/width': 0.25}
+    for tag, eps in (('scat', 0.0), ('abs', 1.0), ('eps01', 0.1)):
+        o = held(chi0, kap, n, 1.0, 2.0, 16, 1.0e4 if eps == 0 else 100.0, **dict(prof, **wall))
+        o.update({'rad_vet/kappa_p': eps*kap, 'rad_vet/kappa_s': (1.0 - eps)*kap})
+        if eps == 0.0:
+            o.update({'rad_vet/implicit_bc_x1min': 'flux', 'rad_vet/implicit_flux_x1min':
+                      1.0e-3, 'rad_vet/implicit_ebath_x1min': None, 'problem/gas_teq': 'false',
+                      'problem/gas_temp': 1.0e-6})
+        sp.append(('bath_uniform.athinput', tag, o, {}))
+    ds = c.runs(sp)
+    for d, (_, tag, _, _), eps in zip(ds, sp, (0.0, 1.0, 0.1)):
+        j, h, k = transfer1d.static(r, chi, eps, b, 1.0e-3, lambda m: b[0] + 0*m)[:3]
+        j, h, k = [cell_mean(f, r, y) for y in (j, h, k)]
+        e, = shells(d, 'vet', 'vet_e')
+        d11, = shells(d, 'vet_vet', 'vet_d11')
+        lo, hi, p1 = shells(d, 'vet_face', 'vet_fx1', 'vet_fx1o', 'vet_ex1')
+        rm = 0.5*(f[1:] + f[:-1])
+        hc = 0.5*(lo*f[:-1]**2 + hi*f[1:]**2)/rm**2
+        hx = h
+        if eps == 0.0:
+            hx = 1.0e-3/rm**2
+        er = {'E': np.abs(e/j - 1), 'F': np.abs(hc/hx - 1), 'f': np.abs(d11 - k/j),
+              'FcE': np.abs(hc/e - hx/j)}
+        for q, x in er.items():
+            out['%s_%s' % (tag, q)] = float(x.max())
+            out['%s_%s_at' % (tag, q)] = int(x.argmax())
+        print(tag, 'shell chi*dr  E/ref-1  F/ref-1  f fref  F/cE ref')
+        for i in list(range(0, n, 6)) + [n - 1]:
+            print('%3d %9.2e %9.2e %9.2e %.4f %.4f %.4f %.4f' % (
+                i, chi0/n*np.exp(-12*(rm[i] - 1)), e[i]/j[i] - 1, hc[i]/hx[i] - 1, d11[i],
+                k[i]/j[i], hc[i]/e[i], hx[i]/j[i]))
+    return out
+
+
+def flux_advect(c, n=32, taus=(1.0, 30.0, 1000.0), betas=(0.0, 1e-4, 1e-3, 1e-2)):
+    """gas at constant v_r = beta c through a gradient of S (absorption, chi dr = tau):
+    L1 errors over the shells r = 3.5 .. 4.5 of E, of the lab flux and of the force on the
+    gas (chi F0/c with F0 the comoving flux: the small difference of the lab flux and
+    4/3 v E), taken from the gas's momentum gain in the last step (its inertia is huge),
+    against transfer1d (tau 1: along the lines; else the series in 1/chi)."""
+    kap = 1.0e-8
+    f = 3.0 + 2.0*np.arange(n + 1)/n
+
+    def s(r):
+        return 0.05 + np.exp(-((r - 3.0)/1.5)**2)
+    sp, out = [], {}
+    for t in taus:
+        for b in betas:
+            o = held(t*n/2.0, kap, n, 3.0, 5.0, 6, 0.1, **{
+                'time/kinematic_momentum': 'velocity',
+                'rad_vet/kappa_p': kap, 'problem/e_out': 0.05, 'problem/e_amp': 1.0,
+                'problem/r0': 3.0, 'problem/width': 1.5,
+                'rad_vet/implicit_ebath_x1min': 1.05, 'rad_vet/implicit_ebath_x1max': 0.0})
+            if b:
+                o['problem/gas_vr0'] = b
+            sp.append(('bath_uniform.athinput', 't%g_b%g' % (t, b), o, {}))
+    ds = c.runs(sp)
+    r = np.linspace(3.0, 5.0, 50*n + 1)
+    q = slice(n//4, 3*n//4)
+    for d, (_, tag, o, _) in zip(ds, sp):
+        t, b = [float(x[1:]) for x in tag.split('_')]
+        chi = t*n/2.0
+        if t < 5.0:
+            m = transfer1d.rays(r, chi + 0*r, s(r), b, lambda mu: s(3.0) + 0*mu)
+            j, g = cell_mean(f, r, m[0])[q], cell_mean(f, r, m[3])[q]
+            h = cell_mean(f, r, m[1])[q]
+        else:
+            x = np.linspace(f[n//4], f[3*n//4], 50*(n//2) + 1)
+            jx, hx, gx = transfer1d.thick(x, chi, s, b)
+            g0 = f[n//4:3*n//4+1]
+            j, g, h = cell_mean(g0, x, jx), cell_mean(g0, x, gx), cell_mean(g0, x, hx)
+        e, fl = shells(d, 'vet', 'vet_e', 'vet_f1')
+        w = [vett.read_bin(p) for p in vett.bins(d) if '.hydro_w.' in p]
+        w = sorted(w, key=lambda y: y['cycle'])
+        w = [y for y in w if y['cycle'] >= 5][-2:]
+        rho = chi/kap
+        force = ((w[1]['velx'] - w[0]['velx']).mean((0, 1))*rho/(w[1]['time'] - w[0]['time']))
+        er = [float(np.abs(a - x).sum()/np.abs(x).sum()) for a, x in (
+            (e[q], j), (fl[q], h), (force[q], g))]
+        for k, x in zip(('E', 'F', 'force'), er):
+            out['%s_%s' % (tag, k)] = x
+        i = n//4
+        print('%-12s E %.2e F %.2e force %.2e | mid: force/exact %.4f  F0/cE exact %.2e '
+              'F/cE exact %.2e run %.2e' % (tag, *er, force[q][i]/g[i], g[i]/chi/j[i],
+                                            h[i]/j[i], fl[q][i]/e[q][i]))
+    return out
+
+
+MC = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ref', 'flux_pulse_mc.npz')
+
+
+def pulse_deck(chi0, kap, n, steps, dt, **o):
+    """a pulse of light at r = 1.4 in gas whose chi falls as exp(-(r - 1)/0.2), r 1-3"""
+    return held(chi0, kap, n, 1.0, 3.0, steps, dt, **dict({
+        'problem/rho_exp': 0.2, 'problem/e_out': 1.0e-4, 'problem/e_amp': 1.0,
+        'problem/r0': 1.4, 'problem/width': 0.1, 'rad_vet/implicit_bc_x1min': 'flux',
+        'rad_vet/implicit_flux_x1min': 0.0, 'rad_vet/implicit_ebath_x1min': None,
+        'rad_vet/implicit_ebath_x1max': 0.0, 'rad_vet/rays_td_init': 'local',
+        'output1/dcycle': max(steps//2, 1)}, **o))
+
+
+def flux_pulse(c, n=64):
+    """a pulse of light in gas that moves at v_r = 0.05 c with its density profile (chi dr
+    = 9 at the pulse, falling as exp(-r/0.2) outward), so that it leaks from thick into thin
+    gas while it is carried, c t = 12, absorbed share 1e-4, against photon packets
+    (ref/flux_pulse_mc.npz: all orders in v/c) at c dt = 1, 3 and 10 cells.  total: light
+    + what the gas gained (the run less its twin without the pulse); left: the light alone;
+    pos (cells), width, L1: the profile; gain, work, absorb: the gas's energy, v times its
+    momentum, the rest."""
+    chi0, kap, beta = 2217.0, 1.0e-4, 0.05
+    f = 1.0 + 2.0*np.arange(n + 1)/n
+    vol, r = (f[1:]**3 - f[:-1]**3)/3.0, 0.5*(f[1:] + f[:-1])
+    z, out, sp = np.load(MC), {}, []
+    for tag, steps in (('dt1', 384), ('dt3', 128), ('dt10', 38)):
+        for tw in ('', '_twin'):
+            o = pulse_deck(chi0, kap, n, steps, 12.0/steps, **{
+                'time/evolution': 'dynamic', 'time/kinematic_momentum': None,
+                'hydro/rsolver': 'hllc', 'problem/gas_teq': 'false',
+                'problem/gas_temp': 1.0e-6, 'problem/gas_vr0': beta,
+                'problem/e_amp': 0.0 if tw else 1.0,
+                'rad_vet/kappa_p': 1.0e-4*kap, 'rad_vet/kappa_s': (1.0 - 1.0e-4)*kap,
+                'output4/variable': 'hydro_u', 'output4/dcycle': steps})
+            sp.append(('bath_uniform.athinput', tag + tw, o, {}))
+    ds = c.runs(sp)
+    e0 = float(z['e0'])
+
+    def mom(e):
+        a = (e*vol).sum()
+        x = (e*vol*r).sum()/a
+        return a/e0, x, ((e*vol*(r - x)**2).sum()/a)**0.5
+    x = z['late']                       # (per cell: E, F, P, gas energy, momentum, absorbed)
+    m = mom(x[:, 0]/vol)
+    gain, work = x[:, 3].sum()/e0, beta*x[:, 4].sum()/e0
+    print('exact left %.4f pos %.4f width %.4f gain %.4f work %.4f' % (*m, gain, work))
+    for q in range(0, len(ds), 2):
+        tag, res = sp[q][1], []
+        for d in ds[q:q+2]:
+            w = vett.last_bin(d, 'hydro_u')
+            res.append((shells(d, 'vet', 'vet_e')[0], w['ener'], w['mom1']))
+        e = res[0][0] - res[1][0]
+        de, dm = [((res[0][k] - res[1][k]).mean((0, 1))*vol).sum()/e0 for k in (1, 2)]
+        a = mom(e)
+        print('%s left %.4f pos %.4f width %.4f gain %.4f work %.4f' % (tag, *a, de, beta*dm))
+        out.update({tag + '_total': abs((a[0] + de)/(m[0] + gain) - 1), tag + '_left':
+                    abs(a[0]/m[0] - 1), tag + '_pos': abs(a[1] - m[1])*n/2.0,
+                    tag + '_width': abs(a[2]/m[2] - 1), tag + '_gain': abs(de/gain - 1),
+                    tag + '_work': abs(beta*dm/work - 1),
+                    tag + '_absorb': abs((de - beta*dm)/(gain - work) - 1),
+                    tag + '_L1': np.abs(e*vol - x[:, 0]).sum()/x[:, 0].sum()})
+    return {k: float(v) for k, v in out.items()}
+
+
+def flux_heat(c, n=64):
+    """the same pulse without motion in gas that absorbs and holds 100 times the light's
+    energy where it starts (LTE; the light leaks as slowly as from a star), c t = 107 at
+    c dt = 285, 28 and 3 cells.  L1 of E against the run at 3 cells with the lines' time
+    term (--keys' ray_trk_old named here).  Without tracks: against its own 3 cells."""
+    trk = str(c.keys.get('rad_vet/ray_trk', 'false')).lower() == 'true'
+    f = 1.0 + 2.0*np.arange(n + 1)/n
+    vol = (f[1:]**3 - f[:-1]**3)/3.0
+    chi0, rho0 = 2217.0, 66.7*np.exp(2.0)
+    sp = []
+    for old in ((0, 2) if trk else (None,)):
+        for cells, steps in ((3, 1140), (28, 122), (285, 12)):
+            o = pulse_deck(chi0, chi0/rho0, n, steps, 12*285*2.0/n/steps, **{
+                'rad_vet/kappa_p': chi0/rho0, 'problem/e_out': 1.0e-2})
+            if old is not None:
+                o['rad_vet/ray_trk_old'] = old
+            sp.append(('bath_uniform.athinput', 'o%s_%d' % (old, cells), o, {}))
+    ds = c.runs(sp, 2)
+    es = {q[1]: shells(d, 'vet', 'vet_e')[0] for d, q in zip(ds, sp)}
+    ref, out = es['o2_3' if trk else 'oNone_3'], {}
+    for k, e in es.items():
+        out['L1_' + k] = float((np.abs(e - ref)*vol).sum()/(ref*vol).sum())
+        out['thin_' + k] = float((np.abs(e - ref)*vol)[n//2:].sum()/(ref*vol)[n//2:].sum())
+    print('E ref', ' '.join('%.3e' % x for x in ref[::4]))
+    return out
+
+
+def flux_edge(c, n=32):
+    """a sharp edge of opacity (chi dr = tau against 0.03, tau = 1000 and 30) that the gas
+    carries outward at v = 10 = c/300 (cold: v >> its sound speed; heat 10 times the
+    light's in the thick gas), 0.9 and 0.3 cells a step, 12.6 cells in all, against 1/16
+    of 0.9 cells a step.  T, E: L1 over the shells; Tmax, Emax: the largest of the shells
+    within 4 of the edge; imp: L1 of the velocity the light gave the gas.  rho: the
+    hydro's own dependence on the step (no fault of the light)."""
+    f = 3.0 + 2.0*np.arange(n + 1)/n
+    vol, dr, v = f[1:]**3 - f[:-1]**3, 2.0/n, 10.0
+    sp, out = [], {}
+    for tau in (1000.0, 30.0):
+        for tag, steps in (('1', 14), ('3', 42), ('ref', 224)):
+            o = bath_keys('w60', n, 3.0, 5.0)
+            o.update(TIGHT)
+            o.update({'time/nlim': steps, 'time/dt_fixed': 12.6*dr/v/steps,
+                      'time/cfl_number': 1.0e6, 'rad_vet/c_light': 3000.0,
+                      'rad_vet/arad': 1.0e12, 'problem/gas_rho': 6700.0,
+                      'rad_vet/kappa_p': tau/dr/6700.0, 'rad_vet/kappa_s': 0.0,
+                      'rad_vet/gas_feedback': 'true', 'problem/edge_f': 0.03/tau,
+                      'problem/edge_r': 3.5, 'problem/gas_vr0': v, 'hydro/rsolver': 'hllc',
+                      'rad_vet/implicit_ebath_x1max': 0.0, 'output1/dcycle': steps,
+                      'output4/file_type': 'bin', 'output4/variable': 'hydro_w',
+                      'output4/bin_double': 'true', 'output4/dcycle': steps,
+                      'output4/dt': 0.0})
+            sp.append(('bath_uniform.athinput', 't%g_%s' % (tau, tag), o, {}))
+    ds = c.runs(sp)
+    res = {}
+    for d, (_, tag, _, _) in zip(ds, sp):
+        r, u, p = shells(d, 'hydro_w', 'dens', 'velx', 'eint')
+        res[tag] = (r, p*(2.0/3.0)/r, shells(d, 'vet', 'vet_e')[0], u - v)
+    for tau in ('t1000', 't30'):
+        ref = res[tau + '_ref']
+        i = int(np.argmin(np.diff(np.log(ref[0])))) + 1
+        near = slice(i - 4, i + 4)
+        for k in ('1', '3'):
+            x = res['%s_%s' % (tau, k)]
+            l1 = [float((np.abs(a - b)*vol).sum()/(np.abs(b)*vol).sum())
+                  for a, b in zip(x, ref)]
+            for q, z in zip(('rho', 'T', 'E', 'imp'), l1):
+                out['%s_%s_%s' % (tau, k, q)] = z
+            for q, a in (('Tmax', 1), ('Emax', 2)):
+                out['%s_%s_%s' % (tau, k, q)] = float(np.abs(x[a]/ref[a] - 1)[near].max())
+        for a, q in enumerate(('rho', 'T', 'E', 'dv')):
+            for k in ('1', '3', 'ref'):
+                print(tau, q, '%-4s' % k, ' '.join('%9.2e' % y for y in
+                                                   res['%s_%s' % (tau, k)][a][i-5:i+5]))
     return out
 
 
