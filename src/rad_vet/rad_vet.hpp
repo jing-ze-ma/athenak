@@ -1305,7 +1305,8 @@ class RadiationVet {
   int trk_0[2] = {0, 0};   // I^0's lines (first shell) and cut, for the first step's redos
   void TrkRedo(const bool save);
   void TrkStatic(const int c0, const int c1);
-  DvceArray1D<Real> TrkMean(const RayArr5D &x);
+  Real TrkHeld(const RayArr5D &x, const DvceArray1D<Real> &g, const int64_t sh,
+               const bool last, DvceArray1D<Real> &a, Real &nn);
   void TrkLeaves(const Real top, const std::function<void(int)> &walk);
   void TrkLayOwn(const int ib, const DvceArray1D<Real> &own);
   void TrkLayBook(const DvceArray1D<Real> &own);
