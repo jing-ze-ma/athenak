@@ -4517,24 +4517,31 @@ def t_star_tols(c, tols=(1e-9, 1e-10, 3e-11, 1e-11, 3e-12), nlim=12):
             for t, a in zip(tols[:-1], e)}
 
 
+PATCH_REF = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ref',
+                         'star_patch.npz')
+
+
 def t_star_patch(c, nlim=20):
-    """star_small with its deep layers in patches (star_ic_profile_amp .3), nlim cycles:
-    the shells' mean flux and E and the largest spread of E over a shell, the run's rays
-    against today's (ray_trk, ray_fvc off).  Above the patches (from x1 cell 100) the two
-    stars are one (the photosphere at ~ 165); no limit of its own"""
-    v = []
-    for sub, o in (('run', {}), ('ref', {'rad_vet/ray_trk': 'false',
-                                         'rad_vet/ray_fvc': 'false'})):
-        d = star_run(c, sub, dict(o, **{'time/nlim': nlim, 'output3/dcycle': nlim,
-                                        'problem/star_ic_profile_amp': 0.3}))
-        v.append(vett.read_bin([f for f in vett.bins(d) if '.vet.' in f][-1]))
-    a, b = [{q: x[q][:, :, 100:] for q in ('vet_e', 'vet_f1')} for x in v]
-    m = lambda x, q: x[q].mean((0, 1))
-    return dict(cycles=v[0]['cycle'],
-                dF=float(np.abs(m(a, 'vet_f1')/m(b, 'vet_f1') - 1).max()),
-                dE=float(np.abs(m(a, 'vet_e')/m(b, 'vet_e') - 1).max()),
-                spread=float((a['vet_e'].max((0, 1))/a['vet_e'].min((0, 1)) - 1).max()),
-                spread_ref=float((b['vet_e'].max((0, 1))/b['vet_e'].min((0, 1)) - 1).max()))
+    """star_small with its deep layers in patches (star_ic_profile_amp .3) for nlim cycles.
+    The patches lie under ~ 80 opaque shells, so from x1 cell 100 out the star is the
+    symmetric one.  Against the shells' means of the finest line set (ref/star_patch.npz,
+    make_star_patch_ref.py: 48 x 72 x 72 lines): dF, dE the largest error of a shell's mean
+    flux and E, deep (cells 100-149) and through the photosphere to the top (150-255);
+    spread: the largest max/min - 1 of E over a shell, there and in the top cell.  (A star
+    whose tracks were 51 % wrong here passed star_smoke and star_stop, 12-22.)"""
+    d = star_run(c, 'run', {'time/nlim': nlim, 'output3/dcycle': nlim,
+                            'problem/star_ic_profile_amp': 0.3})
+    v = vett.read_bin([f for f in vett.bins(d) if '.vet.' in f][-1])
+    z = np.load(PATCH_REF)
+    out = {'cycles': v['cycle'], 'warnings': warn(d)}
+    for q, k in (('dF', 'vet_f1'), ('dE', 'vet_e')):
+        r = np.abs(v[k].mean((0, 1))/z[k] - 1.0)
+        out[q + '_deep'], out[q + '_phot'] = float(r[100:150].max()), float(r[150:].max())
+    e = v['vet_e']
+    r = e.max((0, 1))/e.min((0, 1)) - 1.0
+    out.update(spread_deep=float(r[100:150].max()), spread_phot=float(r[150:-1].max()),
+               spread_top=float(r[-1]))
+    return out
 
 
 def t_star_noscat(c):
@@ -5145,7 +5152,7 @@ TESTS = [  # name, function, in --quick
     ('tstols', t_star_tols, False),
     ('tstols2', functools.partial(t_star_tols, tols=(1e-7, 1e-8, 1e-9, 3e-12), nlim=20),
      False),
-    ('tpatch', t_star_patch, False),
+    ('star_patch', t_star_patch, True),
     ('tgraze5', functools.partial(geotests.graze, g='spw', ndir=60,
                                   runs=(('_e4', 1.0e4, 0.5), ('_e5', 1.0e5, 0.5))), False),
     ('ttimew0', functools.partial(geotests.time_w, g='sp', ms=(128, 256, 512), hold='w0'),
