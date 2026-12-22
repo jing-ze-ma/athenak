@@ -6,7 +6,7 @@ graze computes them itself: the same numbers, minutes slower).
 RUNDIR holds a geo_graze_G run (its clump/ and clump_half/ run directories; any binary:
 the exact light depends on the grid and the start's chi and source only, kinematic gas
 without feedback).  Stored per run: the start's chi and source, the sampled cells q, the
-dark ones, the clump's own cells, and graze_ref / trace_mean over them (k 0, ndir 400,
+dark ones, the clump's own cells, and graze_ref / cell_light over them (k 0, ndir 400,
 seed 0: graze's defaults).  Run it again when the geo_objects deck, the spheres, the
 grid or the exact-light code of graze change.  N: cells across (16; spt 32)."""
 import os
@@ -37,9 +37,9 @@ def main(g0, rundir, n, k=0, ndir=400, seed=0):
         z.update({'chi' + tag: chi, 'src' + tag: s, 'q' + tag: q, 'dark' + tag: dark,
                   'own' + tag: own,
                   'ref' + tag: G.graze_ref(gr, chi, s, q, dark, k, ndir, seed),
-                  'ro' + tag: G.trace_mean(gr, chi, s, own, G.PATH, k, ndir, seed=seed)})
+                  'ro' + tag: G.cell_light(gr, chi, s, own, G.PATH, seed=seed)})
     f = G.GRAZE_CACHE % g0
-    np.savez_compressed(f, k=k, ndir=ndir, seed=seed, **z)
+    np.savez_compressed(f, skin=1, k=k, ndir=ndir, seed=seed, **z)
     print(f, ' '.join('%s %s' % (a, np.shape(b)) for a, b in z.items()))
 
 

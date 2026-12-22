@@ -249,13 +249,17 @@ void RadiationVet::HrTdAccept() {
   vgd_tdx = RayArr5D();   // (a switch's remap: I^n is the new set's now)
   // SDIRK2 rays: vgd_tdp is dead here (HrTdStage1Vec makes it again), so the dump and
   // the builds hold one array
-  vgd_tdp = RayArr5D();
+  const bool tv = vgd_trk && sd && !done;   // (the lines' stage 2 below reads I^n)
+  if (!tv) {vgd_tdp = RayArr5D();}
   if (done) {
     cln_havec = false;
   } else if (sd) {
     vgd_tdnm = true;   // the next stage closure rewrites cln_s (ClosureExtrap)
+    trk_s2 = tv && vgd_tds2;
     RayBuild();
+    trk_s2 = false;
     vgd_tdnm = false;
+    if (tv) {vgd_tdp = RayArr5D();}
     cln_havec = false;
   } else {
     ClosureAfterSolve();
@@ -394,7 +398,9 @@ void RadiationVet::HrTdBdfVec() {
   // I^{n-1} to the pinned host first (async, ordered before the kernel on the stream;
   // read only by a redo, HrTdOldDev), unless that copy is already the current one
   // (rays_td_old = device: V in its own array, I^{n-1} kept on the device)
-  if (vgd_tdoh_on) {
+  if (vgd_trk) {
+    TrkTdVec(true, -b2, b1);
+  } else if (vgd_tdoh_on) {
     vgd_tdp = RayArr5D();
     HrTdOldDev();
     HrTdOldSync();   // (the accepted step's copy, HrTdOldPut)
@@ -412,7 +418,6 @@ void RadiationVet::HrTdBdfVec() {
   const int nd = ts.extent_int(4), nk3 = ts.extent_int(3), nj2 = ts.extent_int(2);
   const int ni1 = ts.extent_int(1);
   Real ncl = 0.0;
-  if (vgd_trk) {TrkTdLine(tp, b1, ts, -b2, to);}
   const int64_t nmt = vgd_trk ? 0 : pmy_pack->nmb_thispack;
   Kokkos::parallel_reduce("vet_hr_bdf", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                           nmt*ni1*nj2*nk3*nd),
@@ -535,16 +540,17 @@ void RadiationVet::HrTdStage1Vec() {
   vgd_tds2ok = false;
   if (!vgd_tds2) return;
   vgd_tdpa = vgd_alpha;
+  if (vgd_trk) {
+    const Real g = imex_sdirk2::Gamma();
+    TrkTdVec(false, (1.0 - g)/g, (2.0*g - 1.0)/g);
+    return;
+  }
   if (!vgd_tdp.is_allocated()) {   // written whole below
     vgd_tdp = RayArr5D(Kokkos::view_alloc("vet_hr_tds",
                                                    Kokkos::WithoutInitializing),
                                 vgd_tds.layout());
   }
   const Real g = imex_sdirk2::Gamma();
-  if (vgd_trk) {
-    TrkTdLine(vgd_tdp, (1.0 - g)/g, trk_cur, (2.0*g - 1.0)/g, vgd_tds);
-    return;
-  }
   auto &id = pm->mb_indcs;
   auto ts = HrTdRemapped() ? vgd_tdx : vgd_tds;   // (I^n on the swept set)
   auto tp = vgd_tdp;

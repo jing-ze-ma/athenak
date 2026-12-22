@@ -191,6 +191,23 @@ def theta_wrap(p, u, a=PI/4, b=3*PI/4):
         p[q] = r[q, None]*b1[:, 0]
 
 
+def follow(grid, chi, src, p, u, own, tr, out, ds, smax):
+    """trace's loop: the light the rays (points p, directions u away from the reader,
+    transmission tr so far) pick up over the length smax in steps ds, added to out[own];
+    chi, src flat with the entry [-1] for outside the mesh"""
+    p = p + 0.5*ds*u
+    for _ in range(int(np.ceil(smax/ds))):
+        if grid.g in ('sp', 'spt'):
+            theta_wrap(p, u, *((PI/3, 2*PI/3) if grid.g == 'spt' else ()))
+        c = grid.index(p)
+        a = np.exp(-chi[c]*ds)
+        out += np.bincount(own, tr*(1 - a)*src[c], len(out))
+        tr = tr*a
+        go = tr > 1e-6
+        own, p, u, tr = own[go], p[go] + ds*u[go], u[go], tr[go]
+    return out
+
+
 def trace(grid, chi, src, pts, smax, ndir=1000, nsub=6, seed=3, first=False, turn=None):
     """E (= mean of I over directions, 4 pi/c = 1) at the points pts: every ray followed
     back over the length smax through the cells' chi and source src in steps of 1/nsub
@@ -217,17 +234,7 @@ def trace(grid, chi, src, pts, smax, ndir=1000, nsub=6, seed=3, first=False, tur
         out += np.bincount(own, (1 - a)*src[c], len(pts))
         tr = tr*a
         p += 0.5*ds*u
-    p += 0.5*ds*u
-    for _ in range(int(np.ceil(smax/ds))):
-        if grid.g in ('sp', 'spt'):
-            theta_wrap(p, u, *((PI/3, 2*PI/3) if grid.g == 'spt' else ()))
-        c = grid.index(p)
-        a = np.exp(-chi[c]*ds)
-        out += np.bincount(own, tr*(1 - a)*src[c], len(pts))
-        tr = tr*a
-        go = tr > 1e-6
-        own, p, u, tr = own[go], p[go] + ds*u[go], u[go], tr[go]
-    return out/ndir
+    return follow(grid, chi, src, p, u, own, tr, out, ds, smax)/ndir
 
 
 
@@ -284,6 +291,62 @@ def trace_mean(grid, chi, src, q, smax, k=0, ndir=400, nsub=12, seed=0):
     n = np.bincount(own, minlength=len(q))
     if not np.all(n > 0):
         raise ValueError('trace_mean: a cell without points (k too small)')
+    return np.bincount(own, v, len(q))/n
+
+
+def cell_exit(grid, c, p, u):
+    """the distance from the points p of the cells c along u to where the ray leaves its
+    cell (index: any geometry): steps of 1/8 cell, then bisection to 1e-10 cell"""
+    lo, st = np.zeros(len(p)), grid.dr/8
+    act = np.arange(len(p))
+    while len(act):
+        act = act[grid.index(p[act] + (lo[act] + st)[:, None]*u[act]) == c[act]]
+        lo[act] += st
+    for _ in range(30):
+        st *= 0.5
+        lo += st*(grid.index(p + (lo + st)[:, None]*u) == c)
+    return lo + 0.5*st
+
+
+def _cl_chunk(a):
+    grid, chi, src, q, p, own, smax, ndir, nsub, per, seed = _TM['a']
+    p, c = p[a:a + per], q[own[a:a + per]]
+    rng = np.random.default_rng(1000*seed + a)
+    rot = np.stack([np.linalg.qr(m)[0] for m in rng.normal(size=(len(p), 3, 3))])
+    u = np.einsum('di,pji->pdj', directions(ndir), rot).reshape(-1, 3)
+    p, c, ds = np.repeat(p, ndir, 0), np.repeat(c, ndir), grid.dr/nsub
+    back = cell_exit(grid, c, p, u)
+    tau = chi.ravel()[c]*(back + cell_exit(grid, c, p, -u))
+    x, s = np.append(chi.ravel(), 1e30), np.append(src.ravel(), 0.0)
+    into = follow(grid, x, s, p + back[:, None]*u, u, np.arange(len(p)),
+                  np.ones(len(p)), np.zeros(len(p)), ds, smax)
+    f = -np.expm1(-tau)/np.maximum(tau, 1e-300)       # (the mean of e^-tau over the chord)
+    return (s[c] + (into - s[c])*f).reshape(-1, ndir).mean(1)
+
+
+def cell_light(grid, chi, src, q, smax, k=10, ndir=1600, nsub=24, seed=0):
+    """the exact light's cell means in cells q of any opacity, the light they absorb in
+    their skin included.  A point even in the cell and a direction even on the sphere pick
+    a chord through the cell in proportion to its length L; the mean of I along the chord
+    is S + (I_in - S) (1 - e^-tau)/tau, tau = chi L, in closed form, I_in the exact light
+    where the chord enters (follow).  So the skin is resolved at any tau: an opaque cell
+    holds S + (light onto it)/(chi V).  (trace_mean's steps of 1/12 cell pass over a skin
+    of 1/375 cell.)  k, ndir, nsub, seed as trace_mean's; the graze clump's mean at the
+    defaults: 1.523, 1.531, 1.534e-3 of the thin cells' for three seeds, 1/10 of it at ten
+    times the opacity"""
+    q = np.asarray(q)
+    p, own = cell_points(grid, q, k, 7 + seed)
+    per = max(1, min(200_000//ndir, -(-len(p)//8)))
+    _TM.update(a=(grid, chi, src, q, p, own, smax, ndir, nsub, per, seed))
+    jobs = range(0, len(p), per)
+    if TRACE_PROCS > 1 and len(jobs) > 1:
+        with mp.get_context('fork').Pool(min(TRACE_PROCS, len(jobs))) as pool:
+            v = np.concatenate(pool.map(_cl_chunk, jobs))
+    else:
+        v = np.concatenate([_cl_chunk(a) for a in jobs])
+    n = np.bincount(own, minlength=len(q))
+    if not np.all(n > 0):
+        raise ValueError('cell_light: a cell without points (k too small)')
     return np.bincount(own, v, len(q))/n
 
 
@@ -598,7 +661,8 @@ def exact(c, g, n=16, lay=False):
     sphere from it, E_spread, J_spread, F_spread the largest spread over the sphere at one
     radius (the ray set's).  J: only from builds that write the rays' J on this grid.
     uniform_wE, uniform_wF: the uniform bath with the thin share w about 0.5 on every
-    face (the blend between its end points; the cubed sphere since its half ranges and local-frame face sums are scaled to the isotropic half moments).
+    face (the blend between its end points; the cubed sphere since its half ranges and
+    local-frame face sums are scaled to the isotropic half moments).
     lay: the same on 2:1 lateral layers (layer_f 2:1, the coarse layer inside, the
     interface half way out; 2 x 2 MeshBlocks across the fine layer, one across the coarse;
     a level's x1 ghost shell across the interface through ScX1Layer)."""
@@ -660,7 +724,7 @@ GRAZE_CACHE = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ref',
 
 
 def graze_exact(g0, tag, gr, chi, src, q, dark, own, k, ndir, seed):
-    """graze's exact cell means (graze_ref over the sampled cells q, trace_mean over the
+    """graze's exact cell means (graze_ref over the sampled cells q, cell_light over the
     clump's own cells): minutes of numpy that depend only on the grid and the start's chi
     and source (kinematic gas without feedback), not on the code under test.  Read from
     ref/graze_ref_<g>.npz (make_graze_ref.py: these same functions on a run's start) when
@@ -669,7 +733,7 @@ def graze_exact(g0, tag, gr, chi, src, q, dark, own, k, ndir, seed):
     f = GRAZE_CACHE % g0
     if os.path.exists(f):
         z = np.load(f)
-        if ('ref' + tag in z and all(int(z[a]) == b for a, b in (
+        if ('ref' + tag in z and 'skin' in z and all(int(z[a]) == b for a, b in (
                 ('k', k), ('ndir', ndir), ('seed', seed))) and
                 all(z[a + tag].shape == b.shape and np.array_equal(z[a + tag], b)
                     for a, b in (('q', q), ('dark', dark), ('own', own))) and
@@ -680,10 +744,10 @@ def graze_exact(g0, tag, gr, chi, src, q, dark, own, k, ndir, seed):
         print('geo_graze_%s%s: %s does not hold this start, the exact light computed '
               '(make_graze_ref.py)' % (g0, tag, os.path.basename(f)), flush=True)
     return (graze_ref(gr, chi, src, q, dark, k, ndir, seed),
-            trace_mean(gr, chi, src, own, PATH, k, ndir, seed=seed))
+            cell_light(gr, chi, src, own, PATH, seed=seed))
 
 
-def graze(c, g, n=16, steps=32, k=0, ndir=400, seed=0):
+def graze(c, g, n=16, steps=32, k=0, ndir=400, seed=0, runs=None):
     """light that crosses a clump at a grazing angle: shadow's two spheres on a line that
     goes 4 cells along x2 and 4 along x3 for each along x1, the second one opaque or of
     one optical depth a cell (_half), in steady light.  The exact light is its CELL MEAN
@@ -692,14 +756,16 @@ def graze(c, g, n=16, steps=32, k=0, ndir=400, seed=0):
     with).  Over the cells behind the clump that it darkens most (exact centre E below
     0.5, _half: 0.7 of that without it; the centre trace picks the cells only): shade: E
     over the exact E; EJ: E over the J of the rays; clump, clumpE: J, E minus the exact
-    light in the clump's own cells (at most 256 of them), over the exact mean of the thin
-    cells (light booked through an opaque cell shows here); L1, L1_J: the mean
+    light in the clump's own cells (at most 256 of them; cell_light: with the light they
+    absorb in their skin, about .0015 here for the opaque clump), over the exact mean of the
+    thin cells (light booked through an opaque cell shows here, a skin without its too); L1,
+    L1_J: the mean
     |difference| of E, of J from the exact light over the thin cells within 0.25 of the
     clump.  sp: the full sphere (spf)."""
     out, g0, g = {}, g, {'sp': 'spf', 'spw': 'sp'}.get(g, g)
     e1 = np.array([1.0, 4.0, 4.0]) @ frame(g, CENTRE)/33**0.5
     o = dict(face_in(c), **VSC, **RAYJ)
-    for tag, chi2, low in GRAZE_RUNS:
+    for tag, chi2, low in (runs or GRAZE_RUNS):
         sph = [(CENTRE - 0.18*e1, 0.07, 1.0e4, 1.0), (CENTRE, 0.08, chi2, 1.0e-3)]
         gr, e, chi, s, d = objects(c, g, 'clump' + tag, o, n, sph, steps)
         jr = rays_j(d).ravel()
@@ -958,7 +1024,8 @@ def poison(c, g, only=None):
     would swallow of a NaN), against the same run unpoisoned: bitwise, else some kernel
     reads outside a valid range.  Layouts that put block edges inside the rays' band and
     the solve's stencils: 2 x 2 MeshBlocks across (x2, x3; cs: 2 along x1, 6 panels),
-    MeshBlocks smaller than the band, 4 ranks (with and without the band ring); g = 'lay': sp on 2:1 lateral layers with
+    MeshBlocks smaller than the band, 4 ranks (with and without the band ring); g = 'lay':
+    sp on 2:1 lateral layers with
     two rows per layer (the interface hand-overs).  The time-dependent rays, SDIRK2 and
     lean with its chord walk are the deck's defaults.  finite: no NaN in any run."""
     gg = 'sp' if g == 'lay' else g
@@ -1363,7 +1430,7 @@ HOLD = {'w0': (2.0, 3.0), 'w03': (-363257491.09, 636742508.91), 'w1': (-3.0, -2.
         'wn': (0.0, 0.3)}
 
 
-def time_w(c, g, n=12):
+def time_w(c, g, n=12, ms=(128, 256, 512, 1024), hold=None):
     """order in time of moving gas that the light pushes, with the kinetic share of the
     face flux held at 0, 0.3, 1 and natural between 0 and 1: deck D's numbers on the pulse
     (33 depths over its length, gas pressure = background radiation, v to 0.05 c), dt
@@ -1386,8 +1453,10 @@ def time_w(c, g, n=12):
                   'rad_vet/implicit_flux_x1min': None,
                   'rad_vet/implicit_ebath_x1min': 0.1,
                   'rad_vet/implicit_ebath_x1max': 0.1})
-    out, ms = {'cycles': 0}, (128, 256, 512, 1024)
+    out = {'cycles': 0}
     for w, (c0, c1) in HOLD.items():
+        if hold and w != hold:
+            continue
         f = []
         for m, d in zip(ms, c.runs([('geo_pulse.athinput', '%s_%d' % (w, m), dict(o, **{
                 'rad_vet/closure_w_c0': c0, 'rad_vet/closure_w_c1': c1,
