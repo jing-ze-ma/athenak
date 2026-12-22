@@ -2831,6 +2831,32 @@ def t_ray_foot_cut(c):
     return out
 
 
+def t_ray_cut_start(c):
+    """the tracks' light at the ray cut: S - n.grad S/chi of the line's first cell, also
+    where the line only clips a corner of it and S jumps to the cell before.  An opaque
+    thin wedge (5 optical depths a cell), E up and down by 25 % from two cells to the next
+    two along theta and phi, one step, the cut at shell 8, then where the step puts it.
+    neg: crossings with a negative mean light and cells with J <= 0, all builds."""
+    half = 0.048
+    o = dict(FOOT, **{
+        'rad_vet/implicit_bc_x1max': 'marshak', 'rad_vet/ray_cut_r': 1.0,
+        'time/nlim': 1, 'rad_vet/ray_cut_pad': 4, 'rad_vet/ray_cut_thick': 0,
+        'mesh/nx1': 16, 'meshblock/nx1': 16, 'mesh/nx2': 16, 'mesh/nx3': 16,
+        'meshblock/nx2': 16, 'meshblock/nx3': 16, 'mesh/use_grid_stretch_r': 'false',
+        'mesh/x1max': 1.05, 'mesh/x2min': 0.5*np.pi - half,
+        'mesh/x2max': 0.5*np.pi + half, 'mesh/x3max': 2.0*half, 'problem/r0': 1.025,
+        'problem/width': 1.0, 'rad_vet/kappa_s': 16.0, 'problem/lat_amp': 0.5,
+        'problem/lat_l2': 8, 'problem/lat_l3': 4,
+        'rad_vet/ray_trk': 'true', 'rad_vet/ray_trk_ang': 0.3})
+    d = c.run('shell_sp.athinput', 'run', dict(o, **{'rad_vet/ray_cut_now': 8}))
+    log = open(os.path.join(d, 'run.log')).read()
+    neg = sum(int(v) for v in re.findall(r'mean light < 0: (\d+)', log) +
+              re.findall(r'told J <= 0 in (\d+)', log))
+    return dict(neg=neg, warnings=warn(d),
+                cut='%s>%s' % re.search(r'CLEAN ray cut cycle 0 shell (\d+) -> (\d+)',
+                                        log).groups())
+
+
 def t_ray_cut_restart(c):
     """a ray cut that moves during the run, each with a restart across it, on an opaque
     spherical-polar wedge; largest difference of the dumps.  drop: light of 3 between
@@ -5195,6 +5221,7 @@ TESTS = [  # name, function, in --quick
     ('ray_foot_geo', t_ray_foot_geo, True),
     ('ray_foot_layers', t_ray_foot_layers, True),
     ('ray_foot_cut', t_ray_foot_cut, True),
+    ('ray_cut_start', t_ray_cut_start, True),
     ('ray_cut_restart', t_ray_cut_restart, True),
     ('init_flux_cs', t_init_flux_cs, True),
     ('thin_share_moving', t_thin_share_moving, True),
