@@ -34,11 +34,11 @@ struct TrkSeg {int c, dk; TrkReal len, n[3], xi[6];};
 struct TrkEnt {unsigned id; int dk; TrkReal wl, wq, n[3], f[3];};
 struct TrkCell {TrkReal chi, s;};            // comoving
 struct TrkVec {TrkReal a, b, c, d;};         // slopes of S (half a cell); beta and gamma
-struct TrkLight {TrkReal i, d, x, s;};       // mean light, exit's D, X (below), exit's Sx
+struct TrkLight {TrkReal i, d, x, s;};       // mean light, exit's D, <Sx> - S_c, exit's Sx
 
 // tally slots (per cell): moments, then per face 5: sum D, sum I, sum f_c I
 enum TrkSlot {TRK_J = 0, TRK_K = 1, TRK_HP = 7, TRK_HM = 10, TRK_KM = 13, TRK_KP = 16,
-              TRK_C1 = 25, TRK_X = 26, TRK_F = 27, TRK_N = 57};
+              TRK_C1 = 25, TRK_X = 26, TRK_O = 27, TRK_F = 28, TRK_N = 58};
 
 struct TrkData {
   int n1 = 0, n2 = 0, n3 = 0, nl = 0, nc = 0, nb = 0;
