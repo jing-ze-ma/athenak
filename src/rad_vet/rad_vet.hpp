@@ -880,6 +880,14 @@ class RadiationVet {
   bool cln_bon = false;         // this solve takes it (Newton passes with a valid K1)
   Real cln_tolb = 0.0;          // its tolerance of the pass (kappa x time error)
   Real cln_bmax = 1.0e-7;       // newton_conv_max
+  bool cln_phirk = false;       // phi_rows (key)
+  bool cln_phir = false;        // the write-back's Phi = the rows' flux, al, ar, source of
+                                // the last linear solve (CLF_QL) at its solution
+  Real cln_acc = 0.0;           // newton_acc: relative error wanted of E and T (0: the
+                                // changes over the rows' gross terms, newton_conv_max)
+  bool cln_last = false;        // the pass may be the last (its linear solve to newton_acc)
+  Real cln_rlin = 0.0;          // largest residual a linear solve left (its rows' norm)
+  void NetChange(const int n);  // verbose >= 2: the pass's change of E over E itself
   DvceArray4D<Real> cln_ftl;   // sph: (m, dir, b, j) the rays' face vector a.e_b/area
   Real cln_ftw = -1.0;         // the column width it was made with
   void FaceTilt(const SolveArgs &x);
@@ -1290,9 +1298,10 @@ class RadiationVet {
   void TrkSetup(int i0 = -1);
   int TrkBase() const;
   void TrkMove(const int i0);
+  void TrkRoom(const bool ask);
   int trk_0[2] = {0, 0};   // I^0's lines (first shell) and cut, for the first step's redos
   void TrkRedo(const bool save);
-  void TrkStatic();
+  void TrkStatic(const int c0, const int c1);
   DvceArray1D<Real> TrkMean(const RayArr5D &x);
   void TrkLeaves(const Real top, const std::function<void(int)> &walk);
   void TrkHin();
@@ -1311,7 +1320,7 @@ class RadiationVet {
   bool TrkRstHave();
   void TrkRstLoad(const RayArr5D &x, const int q);
   void TrkTdCopy();
-  void TrkTdSpare(const bool own = false);
+  void TrkTdSpare();
   void TrkTdVec(const bool bdf, const Real b0, const Real b1);
   int fvc_t[3] = {1, 1, 1}, fvc_nt[3] = {1, 1, 1}, fvc_ntile = 1, fvc_tf = 1;
   int fvc_par = 0, fvc_maxo = 0, fvc_nlev = 0;
@@ -2242,6 +2251,10 @@ class RadiationVet {
   // Y1 = I^n + g dt R(Y1) leaves vgd_tdp = I^n + (1 - g)/g (Y1 - I^n) (clipped at 0),
   // the accepted step's sweep Y2 = vgd_tdp + g dt R(Y2); vgd_tdst: (t, dt) of stage 1
   bool vgd_tdnm = false;   // a build without moments (HrTdAccept)
+  // a time step without I^n: the first of its two sweeps is the static one that makes it;
+  // the step's q and stage flag meanwhile (ScSweepPost, TraceRays)
+  bool vgd_tdnl = false, vgd_tdn1 = false;
+  Real vgd_tdnq = 0.0;
   // ok: stage 2 solved
   bool vgd_tds2 = false, vgd_tds2ok = false;
   Real vgd_tdst[2] = {-1.0, -1.0};

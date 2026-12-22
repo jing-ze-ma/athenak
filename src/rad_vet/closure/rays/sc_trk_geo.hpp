@@ -122,12 +122,13 @@ inline Set Build(const Mesh &M, int lay, double nd, int nc, int npsi, int nt_, i
     auto Q = [&](double y) { return pow(r1*r1 - y, 1.5) - pow(std::max(0.0, rc*rc - y), 1.5); }; const double cm = 2*(Q(ya) - Q(yb))/(3*(yb - ya)); double lo = ya, hi = yb;
     for (int t = 0; t < 80; ++t) { const double y = 0.5*(lo + hi); (sqrt(r1*r1 - y) - sqrt(std::max(0.0, rc*rc - y)) < cm ? lo : hi) = y; } return 0.5*(lo + hi)/(rc*rc); };
   // nt_ = -1: a family for each shell, nta/4 lines and their images in the phi mirror; p^2 in nta/4 equal
-  // layers of the shell, in an order that follows a low-discrepancy sequence; one weight a family, from the volumes.  All start at the cell's
-  // centre: only there is a line's phi image its theta image too (a line runs both ways), and the set holds both mirrors
+  // layers of the shell, in an order and with starts in the cell that follow a low-discrepancy sequence; one weight a family, from the volumes.
+  // The theta mirror: a row and its image about the wedge's middle hold each other's mirrored starts (a middle row: the cell's centre).  All
+  // starts at the centre would hold it too, but bias the light at the edge of a shadow by some %
   // nt_ <= 0: the azimuths turn inside their strata from family to family (v, then 1 - v, both mirrors in each family): a cell sees the light
   // near its horizon along several families, whose azimuths would else all be the same few
   auto turn = [&](int f) { const double v = fr(0.5 + 0.6180339887498949*(f/2)); return (f & 1) ? 1 - v : v; };
-  const int nl4 = std::max(1, npt/2); const double g1 = 0.8191725133961645;
+  const int nl4 = std::max(1, npt/2); const double g1 = 0.8191725133961645, g2 = 0.6710436067037893, g3 = 0.5497004779019703;
   auto tanp = [&](int k, int id) { const double z = fr(0.5 + g1*(k*nl4 + id)); int rk = 0; for (int q = 0; q < nl4; ++q) rk += fr(0.5 + g1*(k*nl4 + q)) < z;
     return M.rf[k]*M.rf[k] + (rk + 0.5)/nl4*(M.rf[k+1]*M.rf[k+1] - M.rf[k]*M.rf[k]); };
   if (vol) { const int N = M.n1, h = npsi/4, na = nc/lock;
@@ -153,9 +154,8 @@ inline Set Build(const Mesh &M, int lay, double nd, int nc, int npsi, int nt_, i
         if (lay == 4) {   // strict: ONE set (p, psi, offset in units of the cell) for every surface cell; psi strata in mirror
           const int h = core ? npsi/4 : npt/2; int qf = q, st = 0, sf = 0;   // pairs with mirrored offsets: no net lateral bias
           if (core) { if (q >= npsi/2) { qf = npsi - 1 - q; sf = 1; } if (qf >= npsi/4) { qf = npsi/2 - 1 - qf; st = 1; } } else if (q >= h) { qf = npt - 1 - q; sf = 1; }
-          const int lck = core ? lock : 1, ag = a0/lck, fb = ag*lck*h + qf + (core ? 0 : nc*(npsi/4)); double oj = fr(0.5 + q1*fb), ok = fr(0.5 + q2*fb); if (st) oj = 1 - oj; if (sf) ok = 1 - ok; if (core && lck > 1) { const double lo = (a0%lck + 0.5)/lck; oj = fr(oj + (st ? -lo : lo)); ok = fr(ok + (sf ? -lo : lo)); } if (!core) oj = ok = 0.5;   // tangent lines start at the cell centre: both mirrors hold
-         
-          u4[1] = (q + 0.5)/np; u4[3] = (kk + ok)/m;
+          const int lck = core ? lock : 1, ag = a0/lck, fb = ag*lck*h + qf + (core ? 0 : nc*(npsi/4)); double oj = fr(0.5 + q1*fb), ok = fr(0.5 + q2*fb); if (st) oj = 1 - oj; if (sf) ok = 1 - ok; if (core && lck > 1) { const double lo = (a0%lck + 0.5)/lck; oj = fr(oj + (st ? -lo : lo)); ok = fr(ok + (sf ? -lo : lo)); } if (!core) oj = ok = 0.5;   // the pairs start at the cell centre: both mirrors hold
+          u4[1] = (q + 0.5)/np;
           if (vol) { double x = (qf + turn(core ? ag : a0))/np; if (st) x = 0.5 - x; if (sf) x = 1 - x; u4[1] = x; }
           // p steps inside its stratum from one folded psi to the next (still one set for all cells): h times finer in p.
           // tangent strata: borders ((a/nt)^1.5) of the way from the cut to the top, thin ones next to the cut
@@ -163,7 +163,10 @@ inline Set Build(const Mesh &M, int lay, double nd, int nc, int npsi, int nt_, i
           else if (vol) { u4[0] = (tanp(a0, qf) - rc*rc)/(R*R - rc*rc); wst = wp[a0]*nt; } else { const double y0 = pow((double)a0/nt, 1.5), y1 = pow((a0 + 1.0)/nt, 1.5); u4[0] = y0 + sb*(y1 - y0); wst = (y1 - y0)*nt; }
           int FL = 1;
           if (!M.f.empty()) { FL = M.lf; if (!FL) { const double p = core ? 0 : sqrt(rc*rc + (R*R - rc*rc)*u4[0]); int i = 0; while (M.rf[i+1] <= p) ++i; FL = M.f[i]; for (; i < M.n1; ++i) FL = std::min(FL, M.f[i]); }
-            if (jj%FL || kk%FL) { ln.ns = 0; ln.wd = 0; continue; } wst *= FL; u4[3] = (kk + ok*FL)/m; }
+            if (jj%FL || kk%FL) { ln.ns = 0; ln.wd = 0; continue; } wst *= FL; }
+          if (vol && !pair && !core && 2*jj + FL != M.n2) { const int id = a0*nl4 + qf; oj = fr(0.5 + g2*id); ok = fr(0.5 + g3*id); if (sf) ok = 1 - ok;
+            if (2*jj + FL > M.n2) { oj = 1 - oj; ok = 1 - ok; } }   // (a line runs both ways: its theta image is the phi image of the start turned by half a turn)
+          u4[3] = (kk + ok*FL)/m;
           // (w: the cell's own solid angle)
           wst *= (M.cf[jj] - M.cf[jj+FL])*M.n2/(M.cf[0] - M.cf[M.n2]); u4[2] = (M.cf[0] - (M.cf[jj] + oj*(M.cf[jj+FL] - M.cf[jj])))/(M.cf[0] - M.cf[M.n2]); } }
       const double p2 = core ? rc*rc*u4[0] : rc*rc + (R*R - rc*rc)*u4[0], psi = (core ? 2 : 1)*M_PI*u4[1], cth = M.cf[0] + u4[2]*(M.cf[M.n2] - M.cf[0]);

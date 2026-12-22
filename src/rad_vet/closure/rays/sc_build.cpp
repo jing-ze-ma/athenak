@@ -11,6 +11,7 @@
 //!    rays/sc_source.cpp, rays/sc_sph_halo.cpp, rays/sc_sph_sweep.cpp, rays/sc_tables.cpp
 
 #include <algorithm>
+#include <cstdio>
 #include <iostream>
 
 #include "athena.hpp"
@@ -199,6 +200,21 @@ void RadiationVet::ScSweepPost() {
     if (!ok) {
       ScFatal("the stored rays (from shell " + std::to_string(vgd_tdb0) + ") do not "
               "cover the sweep from the ray cut " + std::to_string(vray_icut));
+    }
+  }
+  // a time step without a stored light (a restart file without one, or of other lines): its
+  // old light is the steady light of the present state, swept first (TraceRays)
+  if (vgd_tdf && vgd_tdq > 0.0 && !(vgd_trk && trk_old == 0)) {
+    vgd_tdnl = true;
+    vgd_tdnq = vgd_tdq;
+    vgd_tdn1 = vgd_tds1;
+    vgd_tdq = 0.0;
+    vgd_tds1 = false;
+    ScSource();   // (as I^0's: from the state alone)
+    if (global_variable::my_rank == 0) {
+      std::printf("<rad_vet> NOTE cycle %d: no stored light at this step's start, it starts "
+                  "from the steady light of the present state\n",
+                  pmy_pack->pmesh->ncycle);
     }
   }
   tm.reset();
