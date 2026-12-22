@@ -2092,8 +2092,12 @@ void RadiationVet::TrkClosure() {
     // (a moment: the sampled one of I - J, J's exact)
     // (ray_trk_shell: less what the lines add to the shell-mean light's)
     auto mo = [&](const int s, const Real ex) {
-      if (kn && s >= TRK_K && s < TRK_HP) {return ut(s) - jm*kt(TKS_K+s-TRK_K,c);}
-      if (kn && s >= TRK_KM && s < TRK_C1) {return ut(s) - jm*kt(TKS_KM+s-TRK_KM,c);}
+      if (kn && s >= TRK_K && s < TRK_HP) {
+        return kt(TKS_R,c)*(ut(s) - jm*kt(TKS_K+s-TRK_K,c));
+      }
+      if (kn && s >= TRK_KM && s < TRK_C1) {
+        return kt(TKS_R,c)*(ut(s) - jm*kt(TKS_KM+s-TRK_KM,c));
+      }
       return ut(s) + jm*(ex - iso(s,c));
     };
     // (J': file head)

@@ -153,8 +153,9 @@ constexpr int kTrkRanks = 64;
 
 // TrkData::kt (rays/sc_trk_shell.cpp): the cell's K and half-range K, then for its faces r-,
 // r+, theta-, theta+, phi- the three stresses and the light's share; (own use:) the
-// stresses as uniform light corrects them
-enum TrkShellSlot {TKS_K = 0, TKS_KM = 6, TKS_F = 18, TKS_P = 38, TKS_N = 53};
+// stresses as uniform light corrects them; TKS_R the cell's share of light
+enum TrkShellSlot {TKS_K = 0, TKS_KM = 6, TKS_F = 18, TKS_P = 38, TKS_R = 53,
+                   TKS_N = 54};
 
 namespace trk {struct Set;}
 

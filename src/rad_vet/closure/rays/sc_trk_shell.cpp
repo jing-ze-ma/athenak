@@ -13,7 +13,8 @@
 //! means in the shells beside).  The lines tally I0 as they do I, and
 //!   K/J = (K/J)[I] - (K/J)[I0] + <(K/J)[I0]>,
 //! <> the mean over the rows, with what holds for any I0: K_tt = K_pp, no shear.  A face's
-//! stress likewise per its mean light, and that light times <m[I0]>/m[I0].  The cell's (the
+//! stress likewise per its mean light.  The light itself too: what the pressure is made of
+//! is the lines' times <m[I0]>/m[I0] (the cell's J that goes with E is not).  The cell's (the
 //! face's) own light is the scale: a shadow gets the shape's error off, not the shell's
 //! light.  I0 = 1 is the plain correction for uniform light.  Energy: J and the face
 //! fluxes are left alone.  Not told: the first walked shell's inner face (opaque).
@@ -366,6 +367,7 @@ void TrkShellTell(TrkData &D, const Real top) {
       const int v = (q < TKS_KM) ? TRK_K + q : TRK_KM + q - TKS_KM;
       kt(q,c) = lit ? u(v,c)*(iso(TRK_J,c)/u(TRK_J,c)) : iso(v,c) - ex(q);
     }
+    kt(TKS_R,c) = lit ? u(TRK_J,c)/iso(TRK_J,c) : 0.0;
     const TrkShell sh = ce.sh(s.i);
     const TrkArea A = ar(s.r);
     for (int f = 0; f < 5; ++f) {
@@ -430,6 +432,8 @@ void TrkShellTell(TrkData &D, const Real top) {
         const int s = (q < TKS_KM) ? TRK_K + q : TRK_KM + q - TKS_KM;
         v += ex(q) - iso(s,c);
         if (!(u(TRK_J,c) > 0.0)) {g = 0.0;}
+      } else if (q == TKS_R) {
+        if (!(v > 0.0)) {g = 0.0;}
       } else {
         const int f = (q < TKS_P) ? (q - TKS_F)/4 : (q - TKS_P)/3;
         if (f > 1) {g = (f == 2) ? A.t0 : ((f == 3) ? A.t1 : A.p);}
@@ -451,6 +455,7 @@ void TrkShellTell(TrkData &D, const Real top) {
       kt(TKS_KM,c) -= sm(TKS_KM,i);
       kt(k,c) -= sm(k,i);
     }
+    kt(TKS_R,c) = lit ? sm(TKS_R,i)/kt(TKS_R,c) : 1.0;
     for (int a = 1; a < 3 && lit; ++a) {
       kt(TKS_K+a,c) -= two(TKS_K+1, TKS_K+2);
       kt(k+3*a,c) -= two(k+3, k+6);
