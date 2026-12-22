@@ -1163,16 +1163,20 @@ def spots_state(draw=0):
     (x, y, z, width, ln of the factors on chi and S), (r, theta, phi) of the spots, the
     cells' coordinates and chi, S.  Wide spots: e-fold 2.8 cells to the side and 6 shells;
     small: .7 cell, 1.5 shells.  draw 1: the same spots moved by fractions of a cell, so
-    that other lines meet them (the lines themselves are the same in every phi cell)"""
+    that other lines meet them (the lines themselves are the same in every phi cell).
+    draws 2, 3: the same two places, as harsh as an evolved m35's photosphere: H 2 shells
+    (4 in draws 0, 1), S x 16 for x 4, chi x 100 for x 10"""
+    harsh, draw = draw > 1, draw % 2
+    hot, thick = (16.0, 100.0) if harsh else (4.0, 10.0)
     n1, n2, n3 = SPN
     f = [SPR + SPDR*np.arange(n1 + 1), SPT + SPH/n2*np.arange(n2 + 1),
          SPP + SPH/n3*np.arange(n3 + 1)]
-    h, ra = 4*SPDR, f[0][28]
+    h, ra = (2 if harsh else 4)*SPDR, f[0][28]
     da = SPH/n2
     mv = np.array([(0, 0, 0), (0.3, 1.37, 0.43)][draw])*np.array([SPDR, da, da])
     sp, at = [], []
-    for j, k, w, x, s in ((8.5, 8.5, 0.018, 1.0, 4.0), (8.5, 23.5, 0.018, 10.0, 0.3),
-                          (23.5, 8.5, 0.0045, 1.0, 4.0), (23.5, 23.5, 0.0045, 10.0, 0.3)):
+    for j, k, w, x, s in ((8.5, 8.5, 0.018, 1.0, hot), (8.5, 23.5, 0.018, thick, 0.3),
+                          (23.5, 8.5, 0.0045, 1.0, hot), (23.5, 23.5, 0.0045, thick, 0.3)):
         r, t, p = np.array([ra, SPT + j*da, SPP + k*da]) + mv
         at.append((r, t, p))
         sp.append((r*np.sin(t)*np.cos(p), r*np.sin(t)*np.sin(p), r*np.cos(t), w,
@@ -1201,7 +1205,8 @@ def star_spots(c, draw=0):
     Fs: that of the sideways flux vector over its own mean size.  Per spot (hot, cold, hot1,
     cold1: the small ones): above: E in the 2-8 shells over it; side: the force (chi F) away
     from its axis beside it at .3 < tau < 3; both over the exact.  own_*: the same score for
-    the light of cells constant inside (what the source rule alone moves)."""
+    the light of cells constant inside (what the source rule alone moves).
+    draws 2, 3 (star_spots_h, _hb): H 2 shells, S x 16, chi x 100 (spots_state)."""
     f, atm, sp, at, (r, t, p), tau, chi, s = spots_state(draw)
     n1, n2, n3 = SPN
     o = {'mesh/nx1': n1, 'mesh/nx2': n2, 'mesh/nx3': n3, 'meshblock/nx1': n1,
