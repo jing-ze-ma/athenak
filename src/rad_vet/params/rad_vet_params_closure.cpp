@@ -262,7 +262,8 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       vgd_trk = vgd_fvc = true;
       if (!pin->DoesParameterExist("rad_vet","ray_face_own")) {cln_rfown = true;}
       // ray_trk_nt = 0: the pairs, a tangent family for two shells, their volumes exact (m35:
-      // nc 8 npsi 12; nc 16 npsi 12 lock 4); _nta: tangent azimuths (0: npsi; pairs 4);
+      // nc 8 npsi 12; nc 16 npsi 12 lock 4), with _nta >= 8 (coarse shells) a family a
+      // shell of nta/2 lines; _nta: tangent azimuths (0: npsi; 4 with nt 0);
       // _lock: core strata that share one direction and split the start cell
       const char *nm[5] = {"ray_trk_nc", "ray_trk_npsi", "ray_trk_nt", "ray_trk_nta",
                            "ray_trk_lock"};
