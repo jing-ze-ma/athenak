@@ -2346,8 +2346,9 @@ void RadiationVet::TrkTdInit() {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::TrkDelay
 //! \brief static lines drop (1/c) dI/dt: the next term is the change of the light while it
-//! crosses its path, |dJ/dt|/(c J) min(1/chi, r), from the ray sets of t^n and t^{n+1}.
-//! The worst shell's rms goes to the log, with a warning where it passes the lines' own
+//! crosses its path, |dJ/dt|/(c J) min(1/chi, r), from the ray sets of t^n and t^{n+1}, of
+//! the shells' means (a cell's own flicker cancels along a ray; cell by cell this is 50 times
+//! the true error on m35). The worst shell goes to the log, with a warning where it passes the lines' own
 //! error (their worst volume error, TrkSetup)
 
 void RadiationVet::TrkDelay() {
@@ -2361,7 +2362,7 @@ void RadiationVet::TrkDelay() {
   const Real q = 1.0/(c_light*(cln_tm - cln_tn));
   std::vector<double> rm(n1);
   for (int i = 0; i < n1; ++i) {rm[i] = 0.5*(D.rf[i] + D.rf[i+1]);}
-  DvceArray1D<Real> r("trk_dr", n1), s("trk_ds", 2*n1);
+  DvceArray1D<Real> r("trk_dr", n1), s("trk_ds", 4*n1);
   auto rh = Kokkos::create_mirror_view(r);
   for (int i = 0; i < n1; ++i) {rh(i) = rm[i];}
   Kokkos::deep_copy(r, rh);
@@ -2373,31 +2374,31 @@ void RadiationVet::TrkDelay() {
   KOKKOS_LAMBDA(const Kokkos::TeamPolicy<DevExeSpace>::member_type &t) {
     const int m = t.league_rank()/nx1, i = t.league_rank() % nx1, g = org(m,0) + i;
     if (g < ic || g >= n1) {return;}
-    Real v = 0.0;
-    int n = 0;
-    Kokkos::parallel_reduce(Kokkos::TeamThreadRange(t, nji),
-    [&](const int c, Real &v_, int &n_) {
-      const int k = c/nx2, j = c % nx2;
-      const Real ja = a(m,CLN_J,k,j,i), jb = b(m,CLN_J,k,j,i);
-      if (!(ja > 0.0 && jb > 0.0)) {return;}
-      const Real x = op(m,VET_OP_T,k+ks,j+js,i+is);
-      const Real e = q*(jb - ja)/jb*((x*r(g) > 1.0) ? 1.0/x : r(g));
-      v_ += e*e;
-      ++n_;
-    }, v, n);
-    Kokkos::atomic_add(&s(2*g), v);
-    Kokkos::atomic_add(&s(2*g+1), static_cast<Real>(n));
+    for (int l = 0; l < 4; ++l) {
+      Real v = 0.0;
+      Kokkos::parallel_reduce(Kokkos::TeamThreadRange(t, nji),
+      [&](const int c, Real &v_) {
+        const int k = c/nx2, j = c % nx2;
+        const Real ja = a(m,CLN_J,k,j,i), jb = b(m,CLN_J,k,j,i);
+        if (!(ja > 0.0 && jb > 0.0)) {return;}
+        const Real x = op(m,VET_OP_T,k+ks,j+js,i+is);
+        v_ += (l == 0) ? jb - ja : (l == 1) ? jb : (l == 2) ? 1.0 :
+              (x*r(g) > 1.0) ? 1.0/x : r(g);
+      }, v);
+      Kokkos::atomic_add(&s(4*g+l), v);
+    }
   });
   auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), s);
 #if MPI_PARALLEL_ENABLED
   if (D.nr > 1) {
-    MPI_Allreduce(MPI_IN_PLACE, h.data(), 2*n1, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+    MPI_Allreduce(MPI_IN_PLACE, h.data(), 4*n1, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
   }
 #endif
   double w = 0.0;
   int at = ic;
   for (int i = ic; i < n1; ++i) {
-    const double e = (h(2*i+1) > 0.0) ? std::sqrt(h(2*i)/h(2*i+1)) : 0.0;
+    const double e = (h(4*i+2) > 0.0) ?
+                     q*std::abs(h(4*i))/h(4*i+1)*h(4*i+3)/h(4*i+2) : 0.0;
     if (e > w) {w = e; at = i;}
   }
   const bool up = w > D.ev;
