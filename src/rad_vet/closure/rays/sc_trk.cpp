@@ -17,11 +17,13 @@
 //! conservative on the true volumes with one flux per face whatever X is, and the gas
 //! pays X through its emission; X = 0 in uniform light.  X is fvc_dsb, the slot of the
 //! walk's like term.
-//! The part chi o, o = <Sx> - S_c (the crossings' mean source is not the cell's, some 1e-3
-//! S), would hold a thick cell's gas off T(E) by chi o/kP.  So the cell's light is told
-//! as J - w o and X gets - w chi o (the same exchange for any w), w = 1 - exp(-chi dr): a
-//! thick cell has E = J = S_c, a thin one the lines' J (w o is < o's share of the cell's
-//! own emission).
+//! The crossings' mean place in a cell is not its centre: with the cell's slope of S their
+//! mean source is off S_c by o = cen . grad S (some 1e-3 S), which would hold a thick
+//! cell's gas off T(E) by chi o/kP.  So the cell's light is told as J - w o and X gets
+//! - w chi o (the same exchange for any w), w = 1 - exp(-chi dr): J at the cell's centre
+//! where it is thick, the lines' own where it is thin (w o: < o's share of the cell's own
+//! emission).  Not all of <Sx> - S_c: its rest is S's cell to cell noise, which the lines
+//! smooth and E = J damps (taken out too, star_smoke blew up).
 //! The tallied moments and face stresses are taken exact for isotropic light: P = P(I -
 //! m) + m P_iso, m the mean light of the cell or face (the sampled set's own second
 //! moments are 1/3 to a per cent only); energy fluxes need none of it.
@@ -127,6 +129,24 @@ void RadiationVet::TrkSetup() {
       vs[cid(S.sg[s])] += 2.0*l.wd*S.wl[s];
     }
   }
+  std::vector<TrkVec> cen(nc, TrkVec{0.0, 0.0, 0.0, 0.0});
+  {
+    std::vector<double> x(3*static_cast<size_t>(nc), 0.0);
+    for (size_t s = 0; s < ns; ++s) {
+      const trk::Seg &g = S.sg[s];
+      for (int a = 0; a < 3; ++a) {
+        x[3*static_cast<size_t>(cid(g)) + a] += sw[s]*S.wl[s]*(g.xi[a] + g.xi[3+a]);
+      }
+    }
+    for (int c = 0; c < nc; ++c) {   // (both ways: 2 w l each, half the ends' sum)
+      if (vs[c] > 0.0) {
+        cen[c].a = x[3*static_cast<size_t>(c)]/vs[c];
+        cen[c].b = x[3*static_cast<size_t>(c) + 1]/vs[c];
+        cen[c].c = x[3*static_cast<size_t>(c) + 2]/vs[c];
+      }
+    }
+  }
+  Put(D.cen, "trk_cen", cen);
   std::vector<TrkReal> vr(nc), hr(D.n1);
   std::vector<Real> a1((D.n1 + 1)*n2), a2(D.n1*(n2 + 1)), a3(D.n1*n2);
   double r0 = 1.0e300, r1 = 0.0;
@@ -490,7 +510,6 @@ void RadiationVet::TrkBook(const int ib, const Real top) {
         // (X: r chi_l (S_l - I) less the cell's own chi_l (S_c,l - I))
         const Real cl = x.chi*g, i4 = 1.0/SQR(SQR(g)), rr = vr(c);
         m[TRK_X] += E.wl*cl*(i4*v.x + (rr - 1.0)*(i4*(static_cast<Real>(v.x) + x.s) - v.i));
-        m[TRK_O] += E.wl*v.x;
         F[0] += E.wq*((out && f == 1) ? v.d + (v.s - tp) : v.d);
         const Real w = E.wq*(static_cast<Real>(v.d) + v.s);
         F[1] += w;
@@ -559,6 +578,7 @@ void RadiationVet::TrkPass() {
   auto a1 = D.a1, a2 = D.a2, a3 = D.a3;
   auto cl = cln_s;
   auto cs = D.cs;
+  auto gd = D.gd, cen = D.cen;
   auto hr = D.hr;
   auto sb = fvc_dsb, xn = fvc_xn;
   const Real w4 = D.w/(4.0*M_PI);
@@ -581,7 +601,8 @@ void RadiationVet::TrkPass() {
     if (hi == 0) {
       const size_t t = static_cast<size_t>(gi*n2 + gj)*n3 + gk;
       const Real chi = cs(t).chi;
-      sb(m,k,j,i) = u(TRK_X,t) + chi*expm1(-chi*hr(gi))*u(TRK_O,t);
+      const TrkVec g = gd(t), p = cen(gi*n2 + gj);
+      sb(m,k,j,i) = u(TRK_X,t) + chi*expm1(-chi*hr(gi))*(p.a*g.a + p.b*g.b + p.c*g.c);
       xn(m,k,j,i) = 0.0;
     }
     for (int dir = 0; dir < 3; ++dir) {
@@ -643,6 +664,7 @@ void RadiationVet::TrkClosure() {
   auto u = D.u, iso = D.iso;
   auto cs = cln_s;
   auto sc = D.cs;
+  auto gd = D.gd, cen = D.cen;
   auto hr = D.hr;
   auto a1 = D.a1;
   const int n1 = D.n1;
@@ -661,7 +683,9 @@ void RadiationVet::TrkClosure() {
     auto mo = [&](const int s, const Real ex) {return u(s,t) + jm*(ex - iso(s,c));};
     Real q[CLN_N] = {0.0};
     // (J - w o: file head)
-    q[CLN_J] = q[CLN_JR] = jm + expm1(-static_cast<Real>(sc(t).chi)*hr(gi))*u(TRK_O,t);
+    const TrkVec g = gd(t), p = cen(c);
+    q[CLN_J] = q[CLN_JR] = jm + expm1(-static_cast<Real>(sc(t).chi)*hr(gi))*
+                                (p.a*g.a + p.b*g.b + p.c*g.c);
     for (int a = 0; a < 6; ++a) {q[CLN_D11+a] = mo(TRK_K+a, (a < 3) ? 1.0/3.0 : 0.0);}
     for (int a = 0; a < 3; ++a) {
       q[CLN_HP+a] = mo(TRK_HP+a, 0.25);
