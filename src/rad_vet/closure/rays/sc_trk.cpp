@@ -1112,7 +1112,7 @@ void TrkOldMix(const TrkReal old, const TrkReal in, const TrkReal v0, const TrkR
 //! exp(-(chi + q) s), a settled state of its own for every dt.)  I = Is + (al - 1)(Is - Ia)
 //! + bt W, Ia the light of depth d + ql without old light, W the answer to a unit Io
 
-template <bool DOP, bool TD>
+template <bool DOP, bool TD, bool KEEP>
 void RadiationVet::TrkWalk(const int ib, const bool first) {
   TrkData &D = *trk;
   const int n3 = D.n3;
@@ -1126,7 +1126,6 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
   const TrkStore q = {D.q, n3};
   auto b0 = D.b0;
   const int form = trk_old;
-  const bool keep = D.wr;
   const int w0 = D.w0, w1 = D.w1;   // (TrkStatic)
   const TrkKept in0 = TrkKeep(trk_s2 ? vgd_tdp : vgd_tds);   // (I^n beside x, TrkTdVec)
   const bool mix = trk_s2;
@@ -1146,7 +1145,7 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
   Kokkos::parallel_reduce("trk_walk", Kokkos::RangePolicy<DevExeSpace>(D.bl[ib]*n3,
                           D.bl[ib+1]*n3),
   KOKKOS_LAMBDA(const int t, Real &ng, Real &ns, Real &nt, Real &nv) {
-    (void) v0; (void) v1; (void) in0; (void) rb; (void) mix; (void) form; (void) keep; (void) cur; (void) ei;
+    (void) v0; (void) v1; (void) in0; (void) rb; (void) mix; (void) form; (void) cur; (void) ei;
     (void) w0; (void) w1;
     (void) be; (void) old; (void) tq;   // (captured outside the constexpr branches)
     const int l = t/n3, a = t % n3;
@@ -1272,7 +1271,7 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
           Dp = dn + (Tb - Sb);
           if (im < 0) {++m1_;}
           if (Sb < 0) {++m2_;}
-          if (keep) {
+          if constexpr (KEEP) {
             bool put = true;
             if constexpr (!TD) {const int gc = sg(s).c; put = (gc >= w0 && gc < w1);}
             if (put) {cur.p[h] = static_cast<Real>(im);}
@@ -1289,7 +1288,7 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
           c = n;
           s = s1;
           w += dw;
-          h += dh;
+          if constexpr (TD || KEEP) {h += dh;}
         }
       }
     }
@@ -1303,6 +1302,19 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
   D.nneg[2] += nb;
   D.nneg[3] += nn;
   D.nneg[1] += nx;
+}
+
+// the walk's kernels: with the frame shifts, the old light, the new light written; what a
+// kernel does not do costs it no registers
+void RadiationVet::TrkWalkAs(const bool dop, const bool td, const int ib,
+                             const bool first) {
+  using W = void (RadiationVet::*)(const int, const bool);
+  using R = RadiationVet;
+  static const W w[8] = {&R::TrkWalk<false, false, false>, &R::TrkWalk<false, false, true>,
+                         &R::TrkWalk<false, true, false>, &R::TrkWalk<false, true, true>,
+                         &R::TrkWalk<true, false, false>, &R::TrkWalk<true, false, true>,
+                         &R::TrkWalk<true, true, false>, &R::TrkWalk<true, true, true>};
+  (this->*w[4*dop + 2*td + trk->wr])(ib, first);
 }
 
 //----------------------------------------------------------------------------------------
@@ -1953,7 +1965,7 @@ void RadiationVet::TrkStatic(const int c0, const int c1) {
   trk->wr = true;
   const bool dop = ScDop();
   for (int b = 0; b < trk->nb; ++b) {
-    if (dop) {TrkWalk<true, false>(b, true);} else {TrkWalk<false, false>(b, true);}
+    TrkWalkAs(dop, false, b, true);
   }
   trk->w0 = 0;
   trk->w1 = std::numeric_limits<int>::max();
@@ -2061,13 +2073,7 @@ void RadiationVet::TrkPass() {
   D.nneg[0] = D.nneg[1] = D.nneg[2] = D.nneg[3] = 0.0;
   const Real top = ((ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0);
   const bool dop = ScDop(), td = (vgd_tdq != 0.0 && trk_old != 0);
-  auto walk = [&](const int b, const bool first) {
-    if (dop) {
-      if (td) {TrkWalk<true, true>(b, first);} else {TrkWalk<true, false>(b, first);}
-    } else {
-      if (td) {TrkWalk<false, true>(b, first);} else {TrkWalk<false, false>(b, first);}
-    }
-  };
+  auto walk = [&](const int b, const bool first) {TrkWalkAs(dop, td, b, first);};
   if (D.mir[0] || D.mir[1]) {   // passes until the mirrors' light stays, from S each time
     const int npm = 64;         // (so that a restart repeats them)
     const Real tol = 1.0e-10;
