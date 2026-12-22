@@ -856,8 +856,8 @@ void RadiationVet::HrBooks(const int phase) {
   const bool stg = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
   auto inc = t2inc;
   // q: 0..3 the state's E and momenta; 4..7 the boundary outflows; 8..11 magnitudes
-  // (summed for the printed books only: verbose > 0)
-  const bool sums = cln_verbose > 0;
+  // (summed for the printed books only: verbose > 0, every books_every cycles)
+  const bool sums = cln_verbose > 0 && pmy_pack->pmesh->ncycle % cln_bookn == 0;
   Real q[12] = {0.0};
   // (one launch: the twelve sums of one pass over the cells, each in its own reducer)
   auto one = KOKKOS_LAMBDA(const int idx, const int n, Real &sum) {
