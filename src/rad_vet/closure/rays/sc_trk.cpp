@@ -460,7 +460,6 @@ void RadiationVet::TrkSetup(int i0) {
     D.nru = nru;
     trk::Set T;
     T.nfam = S.nfam; T.nc = S.nc; T.nring = S.nring;
-    T.nfam = S.nfam; T.nc = S.nc;
     T.ln.reserve(nlg); T.sg.reserve(nsg); T.wl.reserve(nsg);
     for (int f = 0; f < D.ng; ++f) {
       lf.push_back(T.ln.size());
