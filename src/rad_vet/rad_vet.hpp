@@ -692,7 +692,6 @@ class RadiationVet {
   // a dump before the first build after a restart: the file's channels as read, a
   // MeshBlock at a time from the host (vgd_tdrh), not all of them through the device
   bool RstFvHost() const {return !vgd_tds.is_allocated() && vgd_tdrh.is_allocated();}
-  void FaceDrag(const bool first, const bool vel = false, const bool lat = true);
   void CsFaceTie(const int nc, const int c0, const int c1 = 0, const int c2 = 0,
                  const DvceArray5D<Real> &fa = DvceArray5D<Real>(),
                  const bool flux = false);
@@ -850,7 +849,6 @@ class RadiationVet {
   int cln_xqs = -1;
   int cln_lza = 0;          // clean_cs_lz_abs
   bool cln_lzbook = false;  // the L_z ledger: cubed sphere, or 3-D spherical polar
-  DvceArray1D<Real> cln_mclc;    // the Newton passes' momentum cap: the terms it moved
   DvceArray1D<Real> cln_ccnt;    // silent clamps' counts (VET_CC_*, CLEAN CLAMP)
   bool cln_tfix = false;    // passes without gas coupling: T stays the first iterate's
   // L_z ledger (clean_cs_lz_abs = 2; VetLzKey): cln_lzl the L_z the gas does not take,
@@ -885,6 +883,7 @@ class RadiationVet {
   void FaceTilt(const SolveArgs &x);
   // (the gas-coupled passes < cln_optn remake opacities and face coefficients)
   bool PassCoefs() const {return cln_feedback;}
+  int cln_bookn = 1;           // books_every: cycles between HrBooks' printed sums
   Real cln_dvtol = 1.0e-7;     // newton_dv_tol (0: the velocity test takes tol_nl)
   DvceArray5D<Real> cln_wci;    // E before a backward-Euler solve's last pass
   Real cln_ewr = -1.0, cln_eta = 0.1;   // Eisenstat-Walker: last |r0|_S, forcing
@@ -983,6 +982,8 @@ class RadiationVet {
   DvceArray5D<Real> cln_fbs;    // (thin_ej_mode 1 scratch: the cells' out-going excess, with ghosts)
   DvceArray5D<Real> cln_lay;    // its scratch: the interface faces' flux, own and matched
   void LayerSlopeRHS();          // rad_vet_rhs.cpp
+  template <bool bud, typename SA>
+  void RhsCells(const SA *px, const SolveArgs &xh, const bool faces);
   void RhsFaces();
   DvceArray5D<Real> cln_lays;   // its scratch: E with sloped (0) / constant (1) ghosts
   bool cln_layc = false;        // inside the Krylov solve (GhostExchange: constant)
@@ -1494,6 +1495,20 @@ class RadiationVet {
       return d(off(m,i) + v +
                static_cast<int64_t>(n)*(kk + static_cast<int64_t>(c3)*jj));
     }
+    // the index of value 0 of band cell (k, j): value v is d(Cell + v), the element
+    // operator() returns.  Out of the slab: counted as there (fatal, ScPost)
+    KOKKOS_INLINE_FUNCTION
+    int64_t Cell(const int m, const int k, const int j, const int i) const {
+      const int wl = wi(i);
+      const int bk0 = sb(m,0)*wl, bj0 = sb(m,2)*wl;
+      const int c3 = nx3 + bk0 + sb(m,1)*wl, c2 = nx2 + bj0 + sb(m,3)*wl;
+      const int kk = k - (w - bk0), jj = j - (w - bj0);
+      if (kk < 0 || kk >= c3 || jj < 0 || jj >= c2) {
+        Kokkos::atomic_add(&oos(0), 1.0);
+        return off(m,i);
+      }
+      return off(m,i) + static_cast<int64_t>(n)*(kk + static_cast<int64_t>(c3)*jj);
+    }
     // slab (m, i) for repeated interior reads of one thread: value (v, k, j) of an
     // active cell (w <= k < w + nx3, w <= j < w + nx2) is d(b + v + n*(k + c3*j)),
     // the element operator() returns (no band test needed there)
@@ -1629,6 +1644,7 @@ class RadiationVet {
   void ScRingSweepEnd();
   int ScRingFreeSlot(const int avoid) const;
   Kokkos::View<int ***, LayoutWrapper, DevMemSpace> vgd_wall;    // (m, k, j)
+  bool vgd_nowall = false;   // no band cell's wall changes a read (ScTables)
   // direction indices: int16_t, vgd_n <= 32767 (ScInit)
   Kokkos::View<int16_t ****, LayoutWrapper, DevMemSpace> vgd_map;    // (m, k, j, d)
   DvceArray4D<Real> vgd_mr;    // (m, k, j, d): n . r_hat of the value stored there (cs)

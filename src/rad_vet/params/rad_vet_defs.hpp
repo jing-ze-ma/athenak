@@ -58,7 +58,7 @@ struct WorkVec {
 //! \brief the face variables of one direction (CLF_*): slots n < CLF_NS in s, the others
 //! (dead across a closure build) in o (n - CLF_NS; over the intensities, MemArenaBind)
 
-constexpr int CLF_NS = 11;
+constexpr int CLF_NS = 9;
 
 struct FaceVars {
   DvceArray5D<Real> s, o;

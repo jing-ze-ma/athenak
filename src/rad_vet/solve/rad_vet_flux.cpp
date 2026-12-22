@@ -222,6 +222,33 @@ static void HrPiFacesDir(const SA *px, const int e, const DvceArray5D<Real> &pq,
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void HrPiLayerFaces
+//! \brief HrCellFlux's x1 face momentum fluxes of a layered mesh into pf (sph: slot 2
+//! times sin(x2v), cs: slot 3 the torque), before FixFlux.  On SphArgs where they apply:
+//! with the args' switches at run time this kernel took 5.5 ms a call against .25 of
+//! HrPiFacesDir's
+
+template <typename SA>
+static void HrPiLayerFaces(const SA *px, const int e, const DvceArray5D<Real> &pf,
+                           const HrFaceGrid &g) {
+  auto pf_ = pf;
+  const int nl = g.is + g.n1;
+  SolveFor("cln_hrpf", g.nmb1, g.ks, g.ks+g.n3-1, g.js, g.js+g.n2-1, g.is, nl,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const SA &x = *px;   // in device memory: no per-thread copy
+    const int s = (i == nl) ? 1 : 0;   // (the last face from its own cell)
+    Real p[3];
+    HrPi3(x, e, 0, m, k, j, i - s, s, p);
+    for (int c = 0; c < 3; ++c) pf_(m,c,k,j,i) = p[c];
+    if (x.sph) pf_(m,2,k,j,i) *= x.tg(m,2,j);
+    if (!x.cub) return;
+    Real sv[3], sa;
+    CsFaceS(x, 0, m, k, j, i - s, s, sv, sa);
+    pf_(m,3,k,j,i) = x.x1f(m,i)*(sv[0]*pf_(m,1,k,j,i) - sv[1]*pf_(m,0,k,j,i))/sa;
+  });
+}
+
+//----------------------------------------------------------------------------------------
 //! \struct HrRow
 //! \brief HrCellFlux's rows: the cell F of cell t of the pack, ps, pa the sums of the
 //! radial momentum the thin share adds.  SA: SolveArgs, or SphArgs' one case
@@ -520,19 +547,14 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
   auto pf = (lay || sf) ? ScratchView<DvceArray5D<Real>>("cln_hrpf", nmb1 + 1, 3 + x.cub,
                               u0.extent_int(2), u0.extent_int(3), u0.extent_int(4))
                         : DvceArray5D<Real>();
+  const SolveArgs *px = (lay || sf || !x.cub) ? DevArgs(x, 0) : nullptr;
   if (lay) {
-    par_for("cln_hrpf", DevExeSpace(), 0, nmb1, ks, ks + n3 - 1, js, js + n2 - 1, is,
-            is + n1, KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      const int s = (i == is + n1) ? 1 : 0;   // (the last face from its own cell)
-      Real p[3];
-      HrPi3(x, e, 0, m, k, j, i - s, s, p);
-      for (int c = 0; c < 3; ++c) pf(m,c,k,j,i) = p[c];
-      if (x.sph) pf(m,2,k,j,i) *= x.tg(m,2,j);
-      if (!x.cub) return;
-      Real sv[3], sa;
-      CsFaceS(x, 0, m, k, j, i - s, s, sv, sa);
-      pf(m,3,k,j,i) = x.x1f(m,i)*(sv[0]*pf(m,1,k,j,i) - sv[1]*pf(m,0,k,j,i))/sa;
-    });
+    const HrFaceGrid g{nmb1, is, js, ks, n1, n2, n3};
+    if (UseSphArgs(x)) {
+      HrPiLayerFaces(AsSph(px), e, pf, g);
+    } else {
+      HrPiLayerFaces(px, e, pf, g);
+    }
     pmy_pack->pmesh->play->FixFlux(pf);
   }
   // (no face_surface, sph and the slab: each face's three HrPi once, in a kernel per
@@ -545,7 +567,6 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
                      u0.extent_int(2), u0.extent_int(3), u0.extent_int(4))
                : DvceArray5D<Real>();
   // (face_surface: div Pi summed in cln_fcell, one direction's faces after the other)
-  const SolveArgs *px = (sf || fo) ? DevArgs(x, 0) : nullptr;
   if (fo) {   // (one kernel per direction, n a template argument: HrPiFacesDir)
     const HrFaceGrid g{nmb1, is, js, ks, n1, n2, n3};
     if (UseSphArgs(x)) {
@@ -599,7 +620,7 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
     });
   }
   const int nt = (nmb1 + 1)*n3*n2*n1;
-#ifndef ATHENA_LB_HRCF   // (build-time register cap of the rows, as ATHENA_LB_DRAG)
+#ifndef ATHENA_LB_HRCF   // (build-time register cap of the rows)
 #define ATHENA_LB_HRCF 2
 #endif
   using HrPol = Kokkos::RangePolicy<DevExeSpace,
@@ -835,8 +856,8 @@ void RadiationVet::HrBooks(const int phase) {
   const bool stg = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
   auto inc = t2inc;
   // q: 0..3 the state's E and momenta; 4..7 the boundary outflows; 8..11 magnitudes
-  // (summed for the printed books only: verbose > 0)
-  const bool sums = cln_verbose > 0;
+  // (summed for the printed books only: verbose > 0, every books_every cycles)
+  const bool sums = cln_verbose > 0 && pmy_pack->pmesh->ncycle % cln_bookn == 0;
   Real q[12] = {0.0};
   // (one launch: the twelve sums of one pass over the cells, each in its own reducer)
   auto one = KOKKOS_LAMBDA(const int idx, const int n, Real &sum) {

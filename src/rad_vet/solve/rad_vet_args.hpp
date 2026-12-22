@@ -123,9 +123,6 @@ inline void SolveFor(const char *name, const int nmb1, const int ks, const int k
 #ifndef ATHENA_LB_GD_FS_LOC
 #define ATHENA_LB_GD_FS_LOC 1
 #endif
-#ifndef ATHENA_LB_DRAG
-#define ATHENA_LB_DRAG 4
-#endif
 #ifndef ATHENA_LB_RHSAF
 #define ATHENA_LB_RHSAF 4
 #endif
@@ -263,10 +260,7 @@ constexpr int CLF_N = 0;     // CLF_N .. CLF_N + 3: face F, the dissipation term
 constexpr int CLF_DS = 4;    // d at the stage-loop start
 constexpr int CLF_KD = 5;    // slopes K1, K2 of d (2)
 constexpr int CLF_XC = 7;    // cross donor: C(E_k) and its last change (2)
-constexpr int CLF_DB = 9;    // drag share b = beta/(1 + beta),
-constexpr int CLF_DQ = 10;   //   face momentum Q = G - c^2 dm_f of the iterate (both
-                             //   held with the drag only, x.drag)
-// (CLF_NS = 11, rad_vet.hpp)
+// (CLF_NS = 9, rad_vet_defs.hpp)
 constexpr int CLF_W = CLF_NS;         // blend weight w
 constexpr int CLF_TH = CLF_NS + 1;    // theta = 1/(1 + h c chi_f)
 constexpr int CLF_G = CLF_NS + 2;     // flux of the old vector G_f
@@ -275,7 +269,7 @@ constexpr int CLF_HM = CLF_NS + 4;    // h-_f
 constexpr int CLF_QL = CLF_NS + 5;    // al, ar (FaceWeights), cross factor
                                       // -(1-w) theta h c^2 (3)
 constexpr int CLF_PT = CLF_QL;        // outside the solve: face momentum terms
-                                      // (FaceDrag) and the RHS's a E (cln_rhsaf)
+                                      // and the RHS's a E (cln_rhsaf)
 constexpr int CLF_SR = CLF_QL + 1;    //   and the RHS's face sources (FaceSource)
 constexpr int CLF_NF = CLF_QL + 3;    // (cross donor, the bracket: more slots)
 constexpr Real CLN_MEMUP = 1.0/6.0;  // memory outflow above this share
@@ -340,6 +334,8 @@ constexpr int CLW_NX = 65;
 //! \brief everything the device functions of the clean solve read
 
 struct SolveArgs {
+  // (true in InnerArgs, SphArgs<V, true>: a kernel of a direction's inner faces only)
+  static constexpr bool inr = false;
   DvceArray5D<Real> cs;        // closure of the stage
   WorkVec w;                    // work vectors
   FaceVars fc[3];                // face variables in x1, x2, x3
@@ -367,9 +363,6 @@ struct SolveArgs {
   bool hi;                     // face momentum state F^H (w = 0)
   int xq;                      // face slots qL, qR of the lagged cross donor part,
                                // explicit part, C(E_k) (-1: central)
-  bool mcl;                    // face momentum term capped at h chi_f E (realisable)
-  DvceArray1D<Real> mclc;      // (mcl: count of face terms the cap moved)
-  DvceArray1D<std::int64_t> mcls;   // (and the write-back's momentum, SlotAdd)
   DvceArray1D<Real> ccnt;      // clamp counts (VET_CC_*, ClampReport)
   bool fa;                     // the faces' momentum terms in CLF_PT (LayerShare)
   bool fwc;                    // al, ar and the cross factor from CLF_QL
@@ -437,8 +430,9 @@ struct SolveArgs {
 //! A layered mesh (lay) stays a run-time switch.  Adds no data: a SolveArgs pointer
 //! is read as one (AsSph)
 
-template <int V = 0>
+template <int V = 0, bool In = false>
 struct SphArgs : public SolveArgs {
+  static constexpr bool inr = In;
   static constexpr bool sph = true, cub = false, str1 = false, geo = true;
   static constexpr bool multi_d = true, three_d = true, ys = true, feedback = true;
   static constexpr bool fsf = false, fsl = (V != 2 && V != 3), rfl = false, fwc = false;
@@ -452,10 +446,26 @@ inline bool UseSphArgs(const SolveArgs &x) {
          x.nf == 3 && x.xq == CLF_NF;
 }
 
-template <int V = 0>
-inline const SphArgs<V> *AsSph(const SolveArgs *px) {
-  static_assert(sizeof(SphArgs<V>) == sizeof(SolveArgs), "SphArgs adds no data");
-  return static_cast<const SphArgs<V> *>(px);
+template <int V = 0, bool In = false>
+inline const SphArgs<V, In> *AsSph(const SolveArgs *px) {
+  static_assert(sizeof(SphArgs<V, In>) == sizeof(SolveArgs), "SphArgs adds no data");
+  return static_cast<const SphArgs<V, In> *>(px);
+}
+
+//----------------------------------------------------------------------------------------
+//! \struct InnerArgs
+//! \brief SolveArgs (any mesh) of a kernel over a direction's faces that end no
+//! MeshBlock: IsBoundaryFace of its own face is false at compile time, so the boundary
+//! conditions' code and the forms without a FacePre are not in it (a kernel larger than
+//! the GPU's instruction cache waits for its code)
+
+struct InnerArgs : public SolveArgs {
+  static constexpr bool inr = true, fwc = false;   // (fwc: set after the faces' passes)
+};
+
+inline const InnerArgs *AsInner(const SolveArgs *px) {
+  static_assert(sizeof(InnerArgs) == sizeof(SolveArgs), "InnerArgs adds no data");
+  return static_cast<const InnerArgs *>(px);
 }
 
 // the cubed sphere's geometry slot C + n (g.At<C>, for an args type SA)
