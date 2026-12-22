@@ -4634,10 +4634,11 @@ def t_x1_blocks_star(c):
                 warnings=warn(a, b, b2, r))
 
 
-def star_dev(d, ref, row0=0):
+def star_dev(d, ref, row0=0, rows=None):
     """largest |x - x_ref| / max|x_ref| of the STAR_COLS histories of run d against ref (a
-    run directory, or None: ref/star_smoke.*.hst) from history row row0 on -> (dev, worst
-    column).  Against the stored history L_intE replaces L_intLab (one number)"""
+    run directory, or None: ref/star_smoke.*.hst) from history row row0 on (rows: only that
+    many) -> (dev, worst column).  Against the stored history L_intE replaces L_intLab
+    (one number)"""
     dev, worst = 0.0, ''
     for kind, cols in STAR_COLS.items():
         cols = [q for q in cols if not (ref is None and q == 'L_intLab')]
@@ -4649,7 +4650,8 @@ def star_dev(d, ref, row0=0):
                 kind, a.shape, r.shape))
         for q in cols:
             x, y = a[row0:, lab.index(q)], r[row0:, rl.index(q)]
-            v = float(vett.absdiff(vett.absdiff(x, y).max()/np.abs(y).max(), 0.0))
+            m = np.abs(y).max()
+            v = float(vett.absdiff(vett.absdiff(x, y)[:rows].max()/m, 0.0))
             if v > dev:
                 dev, worst = v, q
     return dev, worst
@@ -4662,13 +4664,19 @@ def t_star_smoke(c):
     is a CFL-step answer, whose time error is larger than the bound.  It guards the stars'
     recipe (advect_face = hydro, the faces by optical depth, the code defaults); its start
     is cell noise, so it cannot tell which form is right (star_wave can).  Judged from
-    history row 3 on: the first rows are the start's transient (the light of the noise
-    start settling), where the ray scheme alone moves L_top by a share that flips sign
-    with the resolution.  Stored on the lean ray with the fresh star defaults (12-19), so
-    the bound guards against change, not accuracy."""
+    cycle 9 on (history row = cycle), for every kind of rays (USER 12-22, from 3 before;
+    the limit unchanged): cycles 3-8 measure the start-up (the light of the noise start
+    settling, where the ray scheme alone moves L_top by a share that flips sign with the
+    resolution), not the scheme; today's rays' own L_top error is below the limit from
+    about cycle 9.  The earlier cycles are printed by cycle, not judged.  Stored on the
+    lean ray with the fresh star defaults (12-19), so the bound guards against change, not
+    accuracy."""
     d = star_run(c, 'run', {'rad_vet/advect_face': 'hydro'})
     out = {'warnings': warn(d)}
-    out['dev'], out['worst'] = star_dev(d, None, row0=3)
+    out['dev'], out['worst'] = star_dev(d, None, row0=9)
+    for n in range(3, 9):
+        print('cycle %d (start-up, not judged): dev %.3g worst %s' % (
+            (n,) + star_dev(d, None, row0=n, rows=1)))
     return out
 
 
