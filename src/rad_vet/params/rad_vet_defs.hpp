@@ -357,12 +357,9 @@ KOKKOS_INLINE_FUNCTION
 void ClampCount(const DvceArray1D<Real> &c, const int n) {
   if (c.extent_int(0) <= n) return;
 #if defined(__CUDA_ARCH__)
-  // one atomic per warp and counter, not per thread: a clamp that hits most cells
-  // serialises on one address (an integer count, exact in any order)
-  const unsigned g = __match_any_sync(__activemask(), n);
-  unsigned l;
-  asm("mov.u32 %0, %%laneid;" : "=r"(l));
-  if (l == __ffs(g) - 1) atomicAdd(&c(n), static_cast<Real>(__popc(g)));
+  // (one atomic per lane: this is called inside branches, where a warp-synchronising
+  // call has no mask it could name; an integer count, exact in any order)
+  atomicAdd(&c(n), static_cast<Real>(1.0));
 #else
   Kokkos::atomic_add(&c(n), 1.0);
 #endif
