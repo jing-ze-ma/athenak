@@ -124,22 +124,6 @@ void TrkMoments(Real *m, const Real wi, const TrkReal *n) {
   m[TRK_K+5] += wi*n[1]*n[2];
 }
 
-// the cell in place of (j, k) past a theta end (w0, w1: TrkData::wt) or a phi end
-struct TrkCol {int j, k;};
-KOKKOS_INLINE_FUNCTION
-TrkCol TrkAcross(int j, int k, const int n2, const int n3, const int w0, const int w1) {
-  if (j < 0 || j >= n2) {
-    const int w = (j < 0) ? w0 : w1;
-    if (w == 0) {
-      j = (j + n2) % n2;
-    } else {
-      j = (j < 0) ? 0 : n2 - 1;
-      if (w == 2) {k += n3/2;}
-    }
-  }
-  return {j, (k + n3) % n3};
-}
-
 // x[0 .. n-1] summed as the leaves are: pairs, pairs of pairs, ..
 KOKKOS_INLINE_FUNCTION
 Real TrkTree(Real *x, const int n) {
@@ -151,12 +135,9 @@ Real TrkTree(Real *x, const int n) {
 
 constexpr int kTrkRanks = 64;
 
-// TrkData::kt (rays/sc_trk_shell.cpp): the cell's K and half-range K, then for its faces r-,
-// r+, theta-, theta+, phi- the three stresses and the light's share; (own use:) the
-// stresses as uniform light corrects them; TKS_R the cell's share of light;
-// TKS_H its half-range fluxes along theta, phi: h+ (2), h- (2)
-enum TrkShellSlot {TKS_K = 0, TKS_KM = 6, TKS_F = 18, TKS_P = 38, TKS_R = 53,
-                   TKS_H = 54, TKS_N = 58};
+// TrkData::kt (rays/sc_trk_shell.cpp), a cell's: K and half-range K, its share of light, the
+// half-range fluxes along theta, phi: h+ (2), h- (2), the net flux along r
+enum TrkShellSlot {TKS_K = 0, TKS_KM = 6, TKS_R = 18, TKS_H = 19, TKS_HR = 23, TKS_N = 24};
 
 namespace trk {struct Set;}
 
@@ -223,17 +204,18 @@ struct TrkData {
   DvceArray2D<TrkReal> eo, ei, mw;
   DvceArray2D<int> ms, md;
   // the shell-mean light (rays/sc_trk_shell.cpp).  A ring: the lines of one p; a target:
-  // ring, shell, way (towards larger r) and the exit's side (lateral, radial)
+  // ring, shell, way (in, out, neither) and exit (lateral, r-, r+)
   int ntg = 0;
   DvceArray1D<int> rg;               // an own line's ring
   std::vector<int> cb;               // batch b's chunks of crossings of one target
   DvceArray1D<unsigned> co, ci;      // chunk -> ci: 2*(segment in its batch) + way
   DvceArray1D<int> to, ti;           // leaf*ntg + target -> ti: its chunks
   DvceArray1D<double> rr;            // the shells' faces
-  DvceArray2D<double> tw;            // (5, target/2): sums of the weights and places
+  DvceArray2D<double> tw;            // (2, target/3): sums of the weights and places
   DvceArray2D<Real> cs1, ss, ps;     // sums of a chunk, a crossing, some of its lanes
   DvceArray2D<Real> rs, kl, sm, kt;  // targets' sums, their light, shell means, the tables
-  std::vector<DvceArray2D<Real>> hk; // the lines' tallies of it (slot, and landing slot)
+  std::vector<DvceArray2D<Real>> hk; // the lines' tallies of it
+  DvceArray1D<Real> gr;              // a shell's net flux over J, from its two faces
   DvceArray1D<Real> hv;              // (ranks' parts)
   // crossings with mean light < 0, with Sx < 0, not second order in time
   Real nneg[4] = {0.0, 0.0, 0.0, 0.0};   // (the last: stored light < 0)
@@ -242,8 +224,8 @@ struct TrkData {
 void TrkCut(TrkData &D, const int ic);   // (the lines' parts below shell ic)
 void TrkShellSet(TrkData &D, const trk::Set &S, const std::vector<double> &x,
                  const size_t mxs);
-void TrkShellLight(TrkData &D, const int ib);
-void TrkShellTell(TrkData &D, const Real top);
+void TrkShellLight(TrkData &D, const int ib, const Real top);
+void TrkShellTell(TrkData &D);
 
 }  // namespace radvet
 #endif  // RAD_VET_CLOSURE_RAYS_SC_TRK_HPP_

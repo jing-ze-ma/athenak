@@ -239,6 +239,13 @@ struct HrRow {
   int nt = 0;
   bool h31 = false;
 
+  // (x.bke) a cell at an end of the mesh along x1
+  KOKKOS_INLINE_FUNCTION
+  bool EndCell(const int m, const int i) const {
+    return x.bke && ((i == x.is && FaceBc(x, m, 0) != VET_IBC_PERIODIC) ||
+                     (i == x.ie && FaceBc(x, m, 1) != VET_IBC_PERIODIC));
+  }
+
   // a reflecting face along c (FaceSource's F = 0): the cell F target as CellVector's
   // mean of its faces, the wall side 0 and the other face's energy flux; not c E g of a
   // lagged g.  Every geometry (sp, the slab, the cubed sphere's radial axis)
@@ -377,7 +384,11 @@ struct HrRow {
         // (tg is read only where w != 0: a thick cell (w = 0) skips the face fluxes, two
         // FaceFlux calls per cell under ray_fvc / ray_book_face_f; the same bits)
         if (w == 0.0 || WallTarget(c, m, k, j, i, tg)) {
-        } else if (x.bkff && c == 0) {
+        } else if (c == 0 && (x.bkff || EndCell(m, i))) {
+          if (!x.bkff) {
+            fl = FaceFlux(x, e, 0, m, k, j, i, true);
+            fh = FaceFlux(x, e, 0, m, k, j, i + 1, true);
+          }
           // (ray_book_face_f: the area mean of its x1 faces' energy fluxes; in vacuum
           // r^2 F is kept to second order across the cell)
           const Real al = x.area[0](m,k,j,i), ah = x.area[0](m,k,j,i+1);

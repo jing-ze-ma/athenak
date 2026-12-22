@@ -65,6 +65,22 @@ void Put(V &d, const char *nm, const std::vector<typename V::non_const_value_typ
   Kokkos::deep_copy(d, m);
 }
 
+// the cell in place of (j, k) past a theta end (w0, w1: TrkData::wt) or a phi end
+struct TrkCol {int j, k;};
+KOKKOS_INLINE_FUNCTION
+TrkCol TrkAcross(int j, int k, const int n2, const int n3, const int w0, const int w1) {
+  if (j < 0 || j >= n2) {
+    const int w = (j < 0) ? w0 : w1;
+    if (w == 0) {
+      j = (j + n2) % n2;
+    } else {
+      j = (j < 0) ? 0 : n2 - 1;
+      if (w == 2) {k += n3/2;}
+    }
+  }
+  return {j, (k + n3) % n3};
+}
+
 // every rank's run [o[r], o[r+1]) of a device array to all ranks, in place
 template <class T>
 void TrkAll(const DvceArray1D<T> &a, const std::vector<int64_t> &o, const int me) {
@@ -643,9 +659,10 @@ void RadiationVet::TrkSetup(int i0) {
     std::printf("<rad_vet> ray_trk: set %d %d %d (tangent azimuths %d) from shell %d up, "
                 "%d lines, %zu segments x %d lanes, %d leaves on %d ranks; rank 0: %zu "
                 "segments, %d batches (%.2f GB light), sampled/true volume "
-                "%.4f .. %.4f\n", trk_set[0], trk_set[1], trk_set[2], trk_set[3], i0, nlg,
+                "%.4f .. %.4f; shell-mean light %s\n", trk_set[0], trk_set[1], trk_set[2], trk_set[3], i0, nlg,
                 nsg, n3, D.ng, D.nr, ns, D.nb,
-                2.0*mxs*n3*sizeof(TrkLight)/1.0e9, r0, r1);
+                2.0*mxs*n3*sizeof(TrkLight)/1.0e9, r0, r1,
+                trk_shell ? "told" : (trk_old ? "not told (stored light)" : "not told"));
   }
   if (trk_shell) {
     std::vector<double> x(nc);
@@ -661,7 +678,8 @@ void RadiationVet::TrkSetup(int i0) {
   if (D.rv.data() != nullptr && (D.us.size() < 2 || D.rv.data() != D.us[1].data())) {
     add(D.rv);
   }
-  add(D.tw, D.rr, D.rg, D.co, D.ci, D.to, D.ti, D.cs1, D.ss, D.ps, D.rs, D.kl, D.sm, D.kt);
+  add(D.tw, D.rr, D.rg, D.co, D.ci, D.to, D.ti, D.cs1, D.ss, D.ps, D.rs, D.kl, D.sm, D.kt,
+      D.gr);
   for (auto &v : D.hk) {add(v);}   // (ray_trk_shell)
   D.own = 1.0e-9*own;
   // the tallies of I = 1: the same for every lane, of all lines on every rank
@@ -1715,10 +1733,10 @@ void RadiationVet::TrkPass() {
   TrkLeaves(top, [&](const int b) {
     walk(b, false);
     if (own.size() > 0) {TrkLayOwn(b, own);}
-    TrkShellLight(D, b);
+    TrkShellLight(D, b, top);
   });
   TrkReduce(D);
-  TrkShellTell(D, top);
+  TrkShellTell(D);
 #if MPI_PARALLEL_ENABLED
   if (D.nr > 1) {
     MPI_Allreduce(MPI_IN_PLACE, D.nneg, sizeof(D.nneg)/sizeof(Real), MPI_ATHENA_REAL,
@@ -1796,8 +1814,7 @@ void RadiationVet::TrkPass() {
   const Real w4 = D.w/(4.0*M_PI);
   TrkHin();
   const int w0 = D.wt[0], w1 = D.wt[1];
-  const bool x0 = D.mir[0], x1 = D.mir[1], kn = D.kt.is_allocated();
-  auto kt = D.kt;
+  const bool x0 = D.mir[0], x1 = D.mir[1];
   par_for("trk_faces", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0, nx3, 0, nx2, 0,
           nx1,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -1915,16 +1932,6 @@ void RadiationVet::TrkPass() {
       const Real wa = (sf > 1.0e-12*A.r0) ? w4/sf : 0.0;   // (0: the axis)
       const Real mi = (o[1] > 0.0) ? f[1]/o[1] : 0.0;
       cl(m,n,ks+k,js+j,is+i) = wa*f[0];
-      if (kn && !(dir == 0 && gi == ic)) {   // (by the shell-mean light: sc_trk_shell.cpp)
-        const bool up = (dir == 0 && io != gi && (gi == n1 || no < n2)) ||
-                        (dir == 1 && gj == n2 && w1 != 0);
-        const int64_t c = (up ? ce.At(il, jl, kl) : ce.At(gi, jr, kr))/n3;
-        const int q = TKS_F + 4*(2*dir + up);
-        for (int r = 0; r < 3; ++r) {
-          cl(m,n+1+r,ks+k,js+j,is+i) = kt(q+3,c)*(wa*f[2+r] - mi*kt(q+r,c));
-        }
-        continue;
-      }
       for (int c = 0; c < 3; ++c) {
         cl(m,n+1+c,ks+k,js+j,is+i) = wa*(f[2+c] - mi*o[2+c]) + ((c == dir) ? mi/3.0 : 0.0);
       }
@@ -2114,6 +2121,13 @@ void RadiationVet::TrkClosure() {
         q[kb+3*a+b] = mo(TRK_KP+3*a+b, (a == b) ? 1.0/6.0 : 0.0);
       }
     }
+    // (along r the net flux told: off both ways, each by its share of the light)
+    if (kn && q[CLN_HP] > q[CLN_HM]) {
+      const Real d = jm*(kt(TKS_HR,c) - iso(TRK_HP,c) - iso(TRK_HM,c))/
+                     (q[CLN_HP] - q[CLN_HM]);
+      q[CLN_HP] -= d*q[CLN_HP];
+      q[CLN_HM] += d*q[CLN_HM];
+    }
     // the end cells' outward half ranges: the light the lines take out through the mesh's
     // x1 face (read by that face only; the face slots beyond the top are x1 ghosts)
     // Their momentum likewise (HrPi: div Pi, the flux that pushes the gas): the cell's mean
@@ -2131,10 +2145,6 @@ void RadiationVet::TrkClosure() {
       const Real g = ut(TRK_F+7)/iso(TRK_F+7,c);
       for (int a = 0; a < 3; ++a) {
         q[kb+a] = (a == 0) ? g/6.0 : w4*(ut(TRK_F+7+a) - g*iso(TRK_F+7+a,c))/A.r1;
-        if (kn && a > 0) {   // (as the face's own)
-          q[kb+a] = kt(TKS_F+7,c)*(w4*ut(TRK_F+7+a)/A.r1 -
-                                   0.5*ut(TRK_F+6)/iso(TRK_F+6,c)*kt(TKS_F+4+a,c));
-        }
       }
     }
     q[CLN_C1] = ut(TRK_C1);

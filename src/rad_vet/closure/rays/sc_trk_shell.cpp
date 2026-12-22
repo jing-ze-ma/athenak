@@ -4,23 +4,23 @@
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
 //! \file sc_trk_shell.cpp
-//! \brief ray_trk: the pressure tensor of the shell-mean light, told exactly.
+//! \brief ray_trk: the pressure and the push of the shell-mean light, told exactly.
 //!
 //! The rows of a shell see the lines of one p (a ring) at places and in directions that
 //! differ from row to row, so on a star that is the same in every column the tallied
 //! pressure is not: a steady force along theta.  The light behind it is known: I0(p, r,
 //! way), the mean of a ring's light over the shell, with its own slope along r (from the
-//! means in the shells beside; none for the chords about the ring's lowest point, which go
-//! neither in nor out).  The lines tally I0 as they do I, and
+//! means in the shells beside; none for the chords about the ring's lowest point, which
+//! go neither in nor out).  The lines tally I0 as they do I, and
 //!   K/J = (K/J)[I] - (K/J)[I0] + <(K/J)[I0]>,
-//! <> the mean over the rows, with what holds for any I0: K_tt = K_pp, no shear.  A face's
-//! stress likewise per its mean light.  The light itself too: what the pressure is made of
-//! is the lines' times <m[I0]>/m[I0] (the cell's J that goes with E is not).  The cell's (the
-//! face's) own light is the scale: a shadow gets the shape's error off, not the shell's
-//! light.  I0 = 1 is the plain correction for uniform light.  The cell's half-range fluxes
-//! h+-/J along theta and phi alike (<> one value, both axes and ways): what a thin cell's gas
-//! is pushed by (cln_fray), no part of the energy row.  Energy: J and the face fluxes are
-//! left alone.  Not told: the first walked shell's inner face (opaque).
+//! <> the mean over the rows, with what holds for any I0: K_tt = K_pp, no shear.  The light
+//! itself too: what the pressure is made of is the lines' times <J[I0]>/J[I0] (the cell's J
+//! that goes with E is not).  The cell's own light is the scale: a shadow gets the shape's
+//! error off, not the shell's light.  I0 = 1 is the plain correction for uniform light.
+//! What pushes a thin cell's gas, the cell's half ranges h+-/J, no part of the energy row:
+//! along theta and phi alike (<> one value, both axes and ways); along r the net flux, whose shell mean is that of the shell's two faces, all lines' light
+//! through them: L is the same there, the lines' mean over a cell's volume is not.
+//! J and the face fluxes and stresses are left alone.
 //!
 //! Sums in a fixed order: lanes, chunks of a batch, a leaf's chunks, the leaves' tree
 //! (sc_trk.hpp), so the same bits on any number of ranks.
@@ -80,15 +80,10 @@ void TreeSum(TrkData &D, const DvceArray2D<Real> &a) {
 #endif
 }
 
-// a crossing's mean place and its exit's in r, about the cell's volume centre and about the
-// middle of its lateral faces (light linear in r: exact for these)
+// a crossing's mean place in r about the cell's volume centre (light linear in r: exact)
 KOKKOS_INLINE_FUNCTION
-void Places(const double ra, const double rb, const float *xi, const int d, double &xm,
-            double &xx) {
-  const double h = rb - ra, m = 0.5*(ra + rb);
-  const double rv = m*(1.0 + h*h/(6.0*m*m))/(1.0 + h*h/(12.0*m*m));
-  xm = 0.25*h*(static_cast<double>(xi[0]) + xi[3]);
-  xx = rv + 0.5*h*xi[d ? 0 : 3] - 2.0*(rb*rb + rb*ra + ra*ra)/(3.0*(rb + ra));
+double Place(const double ra, const double rb, const float *xi) {
+  return 0.25*(rb - ra)*(static_cast<double>(xi[0]) + xi[3]);
 }
 
 // a crossing's way: 0 in, 1 out; 2: its middle is nearer the line's lowest point than its
@@ -111,17 +106,18 @@ int Way(const double ra, const double rb, const float *xi, const double len, con
 void TrkShellSet(TrkData &D, const trk::Set &S, const std::vector<double> &x,
                  const size_t mxs) {
   const int n1 = D.n1;
-  D.ntg = 6*S.nring*n1;
+  D.ntg = 9*S.nring*n1;
   const int nt = D.ntg, la = D.lr[D.me];
   auto cid = [&](const trk::Seg &g) {
     return D.hs[g.i].c0 + g.j*D.hs[g.i].u + g.dk % D.hs[g.i].u;
   };
   auto tgt = [&](const int ring, const int s, const int d) {
     const trk::Seg &g = S.sg[s];
-    return 6*(ring*n1 + g.i) + ((d ? g.xb : g.xf) < 2) +
-           2*Way(D.rf[g.i], D.rf[g.i+1], g.xi, S.wl[s]*x[cid(g)], d);
+    const int x1 = d ? g.xb : g.xf;
+    return 9*(ring*n1 + g.i) + ((x1 < 2) ? x1 + 1 : 0) +
+           3*Way(D.rf[g.i], D.rf[g.i+1], g.xi, S.wl[s]*x[cid(g)], d);
   };
-  D.tw = DvceArray2D<double>("trk_tw", 5, nt/2);
+  D.tw = DvceArray2D<double>("trk_tw", 2, nt/3);
   Put(D.rr, "trk_rr", D.rf);
   auto tw = Kokkos::create_mirror_view(D.tw);
   Kokkos::deep_copy(tw, 0.0);
@@ -131,15 +127,8 @@ void TrkShellSet(TrkData &D, const trk::Set &S, const std::vector<double> &x,
       const trk::Seg &g = S.sg[s];
       const double w = a*S.wl[s]*x[cid(g)];
       for (int d = 0; d < 2; ++d) {
-        const int t = tgt(l.ring, s, d);
-        double xm, xx;
-        Places(D.rf[g.i], D.rf[g.i+1], g.xi, d, xm, xx);
-        tw(0,t/2) += w; tw(1,t/2) += w*xm;
-        if (t & 1) {
-          tw(4,t/2) += a;
-        } else {
-          tw(2,t/2) += a; tw(3,t/2) += a*xx;
-        }
+        const int t = tgt(l.ring, s, d)/3;
+        tw(0,t) += w; tw(1,t) += w*Place(D.rf[g.i], D.rf[g.i+1], g.xi);
       }
     }
   }
@@ -189,24 +178,29 @@ void TrkShellSet(TrkData &D, const trk::Set &S, const std::vector<double> &x,
   D.ss = DvceArray2D<Real>("trk_ss", 2, 2*mxs);
   D.ps = DvceArray2D<Real>("trk_ps", 2*kBlk, 2*mxs);
   D.rs = DvceArray2D<Real>("trk_rs", 2, nt);
-  D.kl = DvceArray2D<Real>("trk_kl", 4, nt/2);
+  D.kl = DvceArray2D<Real>("trk_kl", 2, nt/3);
+  D.gr = DvceArray1D<Real>("trk_gr", n1);
   D.sm = DvceArray2D<Real>("trk_sm", TKS_N, n1);
   D.kt = DvceArray2D<Real>("trk_kt", TKS_N, D.nc);
   for (int q = nlf; q > 0; q /= 2) {
-    D.hk.push_back(DvceArray2D<Real>("trk_hk", TRK_N, D.nc + D.nld));
+    D.hk.push_back(DvceArray2D<Real>("trk_hk", TRK_F, D.nc));
   }
 }
 
 //----------------------------------------------------------------------------------------
 //! \fn void TrkShellLight
-//! \brief batch ib's light (TrkData::q), summed over the lanes and over chunks of a target
+//! \brief batch ib's mean light and what it takes out through the radial faces (less S, as
+//! TrkBook), summed over the lanes and over chunks of a target; top: TrkShellTell
 
-void TrkShellLight(TrkData &D, const int ib) {
+void TrkShellLight(TrkData &D, const int ib, const Real top) {
   if (!D.kt.is_allocated()) {return;}
-  const int n3 = D.n3, n = 2*(D.bs[ib+1] - D.bs[ib]);
+  const int n1 = D.n1, n3 = D.n3, n = 2*(D.bs[ib+1] - D.bs[ib]);
+  const TrkCells ce = D.ce;
+  const TrkReal tp = top;
   auto q = D.q;
   auto sg = D.sg;
   auto lw = D.lw;
+  auto s0 = D.s0;
   auto ps = D.ps, ss = D.ss, cs = D.cs1;
   auto co = D.co, ci = D.ci;
   const size_t sb = D.bs[ib];
@@ -214,12 +208,16 @@ void TrkShellLight(TrkData &D, const int ib) {
   Kokkos::parallel_for("trk_sh_lane", Kokkos::RangePolicy<DevExeSpace>(0, n*kBlk),
   KOKKOS_LAMBDA(const int t) {
     const int e = t/kBlk, b = t % kBlk;
-    if (sg(sb + e/2).c < c0) {return;}
+    const TrkSeg g = sg(sb + e/2);
+    if (g.c < c0) {return;}
+    // (the line's end at the top)
+    const bool out = ce.sl(g.c).i == n1 - 1 &&
+                     static_cast<int64_t>(sb) + e/2 == ((e & 1) ? s0(g.l) : s0(g.l+1) - 1);
     Real x = 0.0, y = 0.0;
     for (int a = b; a < n3; a += kBlk) {
       const TrkLight v = q(static_cast<size_t>(e)*n3 + a);
       x += v.i;
-      y += static_cast<Real>(v.d) + v.s;
+      y += out ? v.d + (v.s - tp) : v.d;
     }
     ps(2*b,e) = x; ps(2*b+1,e) = y;
   });
@@ -242,12 +240,12 @@ void TrkShellLight(TrkData &D, const int ib) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void TrkShellTell
-//! \brief I0 of all rings, the lines' tallies of it, and the tables kt that TrkPass and
-//! TrkClosure subtract; top: the light entering through the outer face
+//! \brief I0 of all rings, the lines' tallies of it, and the tables kt that TrkClosure
+//! subtracts
 
-void TrkShellTell(TrkData &D, const Real top) {
+void TrkShellTell(TrkData &D) {
   if (!D.kt.is_allocated()) {return;}
-  const int n1 = D.n1, ic = D.ic, nt = D.ntg, nlf = D.ng/D.nr, nc = D.nc, nld = D.nld;
+  const int n1 = D.n1, ic = D.ic, nt = D.ntg, nlf = D.ng/D.nr, nc = D.nc;
   auto cs1 = D.cs1, rs = D.rs, kl = D.kl, kt = D.kt;
   auto to = D.to, ti = D.ti;
   auto tw = D.tw;
@@ -264,9 +262,8 @@ void TrkShellTell(TrkData &D, const Real top) {
   });
   TreeSum(D, rs);
   auto rf = D.rr;
-  // a ring's light at a shell's volume centre and its slope; the same at the middle of the
-  // lateral faces from the exits there; the exits' through the radial faces
-  Kokkos::parallel_for("trk_sh_light", Kokkos::RangePolicy<DevExeSpace>(0, nt/2),
+  // a ring's light at a shell's volume centre and its slope
+  Kokkos::parallel_for("trk_sh_light", Kokkos::RangePolicy<DevExeSpace>(0, nt/3),
   KOKKOS_LAMBDA(const int t) {
     const int i = (t/3) % n1;
     Real r[3], v[3];
@@ -278,25 +275,22 @@ void TrkShellTell(TrkData &D, const Real top) {
       if (!h[e]) {continue;}
       const Real b = rf(j+1) - rf(j), m = 0.5*(rf(j) + rf(j+1)), z = b*b/(12.0*m*m);
       r[e] = m*(1.0 + 2.0*z)/(1.0 + z) + tw(1,y)/tw(0,y);
-      v[e] = (rs(0,2*y) + rs(0,2*y+1))/tw(0,y);
+      v[e] = (rs(0,3*y) + rs(0,3*y+1) + rs(0,3*y+2))/tw(0,y);
     }
-    for (int q = 0; q < 4; ++q) {kl(q,t) = 0.0;}
+    kl(0,t) = kl(1,t) = 0.0;
     if (!h[1]) {return;}
     const int lo = h[0] ? 0 : 1, hi = h[2] ? 2 : 1;
     const Real g = (lo < hi) ? (v[hi] - v[lo])/(r[hi] - r[lo]) : 0.0;
     kl(0,t) = v[1] - g*tw(1,t)/tw(0,t);
     kl(1,t) = g;
-    if (tw(2,t) > 0.0) {kl(2,t) = (rs(1,2*t) - g*tw(3,t))/tw(2,t);}
-    if (tw(4,t) > 0.0) {kl(3,t) = rs(1,2*t+1)/tw(4,t);}
   });
   // the lines' tallies of it, leaf by leaf (TrkBook, TrkLeaves: one lane)
   const TrkCells ce = D.ce;
   auto sg = D.sg;
   auto lw = D.lw;
   auto iv = D.iv;
-  auto ro = D.ro;
   auto rg = D.rg;
-  auto en = D.en, off = D.off, lof = D.lof, le = D.le;
+  auto en = D.en, off = D.off;
   const Real w0 = D.w;
   std::vector<int> up;
   for (int b0 = 0, b1; b0 < D.nb; b0 = b1) {
@@ -309,197 +303,102 @@ void TrkShellTell(TrkData &D, const Real top) {
       Kokkos::parallel_for("trk_sh_book",
                            Kokkos::RangePolicy<DevExeSpace>(D.hs[ic].c0, nc),
       KOKKOS_LAMBDA(const int c) {
-        const TrkSlt pl = ce.sl(c);
-        if (off(ob + 6*c) == off(ob + 6*c + 6)) {return;}
+        const int i = ce.sl(c).i;
         const Real wv = w0*iv(c);
         Real m[TRK_F] = {0.0};
-        for (int f = 0; f < 6; ++f) {
-          Real I = 0.0, H[3] = {0.0};
-          for (unsigned e = off(ob + 6*c + f); e < off(ob + 6*c + f + 1); ++e) {
-            const int id = en(e), d = id & 1;
-            const TrkSeg g = sg(sb + id/2);
-            const TrkReal sn = d ? -1.0 : 1.0, n[3] = {sn*g.n[0], sn*g.n[1], sn*g.n[2]};
-            double xm, xx;
-            Places(rf(pl.i), rf(pl.i+1), g.xi, d, xm, xx);
-            const int t = 3*(rg(g.l)*n1 + pl.i) + Way(rf(pl.i), rf(pl.i+1), g.xi, g.len, d);
-            TrkMoments(m, lw(g.l)*g.len*wv*(kl(0,t) + kl(1,t)*xm), n);
-            const Real w = lw(g.l)*((f < 2) ? kl(3,t) : kl(2,t) + kl(1,t)*xx);
-            I += w;
-            for (int r = 0; r < 3; ++r) {H[r] += w*n[r];}
-          }
-          u(TRK_F+5*f+1,c) += I;
-          for (int r = 0; r < 3; ++r) {
-            const int y = 9*(f - 2) + 3*r;
-            u(TRK_F+5*f+2+r,c) += (f < 2) ? H[r] :
-                ro(y,pl.o)*H[0] + ro(y+1,pl.o)*H[1] + ro(y+2,pl.o)*H[2];
-          }
+        for (unsigned e = off(ob + 6*c); e < off(ob + 6*c + 6); ++e) {
+          const int id = en(e), d = id & 1;
+          const TrkSeg g = sg(sb + id/2);
+          const TrkReal sn = d ? -1.0 : 1.0, n[3] = {sn*g.n[0], sn*g.n[1], sn*g.n[2]};
+          const int t = 3*(rg(g.l)*n1 + i) + Way(rf(i), rf(i+1), g.xi, g.len, d);
+          const Real x = kl(0,t) + kl(1,t)*Place(rf(i), rf(i+1), g.xi);
+          TrkMoments(m, lw(g.l)*g.len*wv*x, n);
         }
         for (int r = 0; r < TRK_F; ++r) {u(r,c) += m[r];}
-      });
-      if (nld == 0) {continue;}
-      const size_t ol = static_cast<size_t>(nld)*b;
-      Kokkos::parallel_for("trk_sh_land", Kokkos::RangePolicy<DevExeSpace>(0, nld),
-      KOKKOS_LAMBDA(const int z) {
-        for (unsigned e = lof(ol+z); e < lof(ol+z+1); ++e) {
-          const int id = le(e), d = id & 1;
-          const TrkSeg g = sg(d ? sb + id/2 - 1 : sb + id/2 + 1), o = sg(sb + id/2);
-          const int i = ce.sl(o.c).i;
-          if (i < ic) {continue;}
-          const int t = 3*(rg(o.l)*n1 + i) + Way(rf(i), rf(i+1), o.xi, o.len, d);
-          const Real w = lw(g.l)*kl(3,t);
-          u(TRK_F+1,nc+z) += w;
-          for (int r = 0; r < 3; ++r) {u(TRK_F+2+r,nc+z) += w*(d ? -g.n[r] : g.n[r]);}
-        }
       });
     }
     int h = 0;
     for (; !up.empty() && up.back() == h; ++h) {
       up.pop_back();
       auto x = D.hk[up.size()], y = D.hk[up.size()+1];
-      par_for("trk_sh_leaf", DevExeSpace(), 0, nc + nld - 1, 0, TRK_N - 1,
+      par_for("trk_sh_leaf", DevExeSpace(), 0, nc - 1, 0, TRK_F - 1,
       KOKKOS_LAMBDA(const int c, const int r) {x(r,c) += y(r,c);});
     }
     up.push_back(h);
   }
   auto u = D.hk[0];
   TreeSum(D, u);
-  // the tables: each cell's shape of I0, and each face's, as uniform light corrects them
-  auto iso = D.iso, bis = D.biso;
+  // the tables: each cell's shape of I0, as uniform light corrects it
+  auto iso = D.iso;
   auto ar = D.ar;
-  const int wt0 = D.wt[0], wt1 = D.wt[1], nct = D.nct, n = D.n3;
-  const bool x1 = D.mir[1];
   const Real w4 = D.w/(4.0*M_PI);
   auto ex = [=] KOKKOS_FUNCTION(const int q) {   // (uniform light's)
     if (q < TKS_KM) {return (q < 3) ? 1.0/3.0 : 0.0;}
+    if (q >= TKS_H) {return (q < TKS_HR) ? ((q < TKS_H + 2) ? 0.25 : -0.25) : 0.0;}
     return (q == TKS_KM || (q >= TKS_KM + 3 && (q - TKS_KM - 3) % 4 == 0)) ? 1.0/6.0 : 0.0;
   };
-  auto hs = [=] KOKKOS_FUNCTION(const int q) {   // (h+-'s tallies)
-    return ((q < 2) ? TRK_HP : TRK_HM) + 1 + (q & 1);
+  auto of = [=] KOKKOS_FUNCTION(const DvceArray2D<Real> &a, const int q, const int c) {
+    if (q < TKS_KM) {return a(TRK_K+q,c);}
+    if (q < TKS_H) {return a(TRK_KM+q-TKS_KM,c);}
+    if (q == TKS_HR) {return a(TRK_HP,c) + a(TRK_HM,c);}
+    return a(((q < TKS_H + 2) ? TRK_HP : TRK_HM) + 1 + ((q - TKS_H) & 1),c);
   };
-  Kokkos::parallel_for("trk_sh_shape", Kokkos::RangePolicy<DevExeSpace>(0, nc),
-  KOKKOS_LAMBDA(const int c) {
-    for (int q = 0; q < TKS_N; ++q) {kt(q,c) = 0.0;}
-    const TrkSlt s = ce.sl(c);
-    if (s.i < ic) {return;}
-    // (no light of I0 in the cell, at the face: as uniform light, and not in the means)
-    const bool lit = u(TRK_J,c) > 0.0;
-    for (int q = 0; q < TKS_F; ++q) {
-      const int v = (q < TKS_KM) ? TRK_K + q : TRK_KM + q - TKS_KM;
-      kt(q,c) = lit ? u(v,c)*(iso(TRK_J,c)/u(TRK_J,c)) : iso(v,c) - ex(q);
-    }
-    kt(TKS_R,c) = lit ? u(TRK_J,c)/iso(TRK_J,c) : 0.0;
-    for (int q = 0; q < 4; ++q) {
-      const int v = hs(q);
-      kt(TKS_H+q,c) = lit ? u(v,c)*(iso(TRK_J,c)/u(TRK_J,c)) :
-                            iso(v,c) - ((q < 2) ? 0.25 : -0.25);
-    }
-    const TrkShell sh = ce.sh(s.i);
-    const TrkArea A = ar(s.r);
-    for (int f = 0; f < 5; ++f) {
-      const int dir = f/2, hi = f % 2, ii = s.i + ((dir == 0) ? 2*hi - 1 : 0);
-      if (ii < ic) {continue;}
-      int o = -1;   // the slot across; none: the mesh's outer face
-      if (dir == 0 && ii < n1) {
-        const int no = ce.sh(ii).n2;
-        if (no > sh.n2) {continue;}   // (the coarser side: LayerBV::FixFlux)
-        o = (no < sh.n2) ? nc + sh.ld[hi] + c - sh.c0 : ce.At(ii, s.j, s.k)/n;
-      } else if (dir > 0) {
-        const TrkCol q = TrkAcross(s.j + (dir == 1)*(2*hi - 1), s.k - (dir == 2), sh.n2,
-                                   sh.n3, wt0, wt1);
-        o = ce.At(s.i, q.j, q.k)/n;
-      }
-      // (a mirror: the cell's own light back, turned)
-      const bool mr = (dir == 1 && ((s.j == 0 && !hi && wt0 == 1) ||
-                                    (s.j == sh.n2 - 1 && hi && wt1 == 1))) ||
-                      (dir == 0 && s.i == n1 - 1 && hi && x1);
-      Real y[2][5];
-      for (int k = 0; k < 2; ++k) {
-        for (int r = 1; r < 5; ++r) {
-          auto at = [&](const int g, const int z) {
-            if (z >= nc) {return k ? u(TRK_F+r,z) : bis(r,nct+z-nc);}
-            return k ? u(TRK_F+5*g+r,z) : iso(TRK_F+5*g+r,z);
-          };
-          const Real own = at(f, c), t = (r == 1) ? 1.0 : -1.0;
-          const Real ac = mr ? ((r == 2 + dir) ? -own : own) :
-                          ((o >= 0) ? at(f ^ 1, o) :
-                                      ((k ? top : 1.0)*t*iso(TRK_F+5*f+r,c)));
-          // (the outer face: the entering light mirrors the exits, t t = 1)
-          y[k][r] = hi ? own + t*ac : ac + t*own;
-        }
-      }
-      const Real sf = (dir == 0) ? (hi ? A.r1 : A.r0) :
-                      ((dir == 1) ? (hi ? A.t1 : A.t0) : static_cast<Real>(A.p));
-      // (the axis; a face no line leaves through)
-      if (!(sf > 1.0e-12*A.r0 && y[0][1] > 0.0)) {continue;}
-      if (!(y[1][1] > 0.0)) {
-        for (int r = 0; r < 3; ++r) {
-          kt(TKS_F+4*f+r,c) = w4/sf*y[0][2+r] - ((r == dir) ? 1.0/3.0 : 0.0);
-        }
-        continue;
-      }
-      const Real m = y[1][1]/y[0][1];
-      for (int r = 0; r < 3; ++r) {kt(TKS_F+4*f+r,c) = w4/sf*y[1][2+r]/m;}
-      kt(TKS_F+4*f+3,c) = m;
-      for (int r = 0; r < 3; ++r) {
-        kt(TKS_P+3*f+r,c) = w4/sf*(y[1][2+r]/m - y[0][2+r]) + ((r == dir) ? 1.0/3.0 : 0.0);
-      }
-    }
-  });
-  // the means over the rows
+  // the means over the rows; sm(TKS_HR): the two faces' net light over the mean of J
   auto sm = D.sm;
-  par_for("trk_sh_mean", DevExeSpace(), 0, n1 - 1, 0, TKS_N - 1,
+  par_for("trk_sh_mean", DevExeSpace(), ic, n1 - 1, 0, TKS_N - 1,
   KOKKOS_LAMBDA(const int i, const int q) {
     Real a = 0.0, w = 0.0;
     for (int c = ce.sh(i).c0; c < ce.sh(i+1).c0; ++c) {
-      const TrkArea A = ar(ce.sl(c).r);
-      Real v = kt(q,c), g = A.r0;
-      if (q < TKS_F) {
-        const int s = (q < TKS_KM) ? TRK_K + q : TRK_KM + q - TKS_KM;
-        v += ex(q) - iso(s,c);
-        if (!(u(TRK_J,c) > 0.0)) {g = 0.0;}
-      } else if (q == TKS_R) {
-        if (!(v > 0.0)) {g = 0.0;}
-      } else if (q >= TKS_H) {
-        v += ((q < TKS_H + 2) ? 0.25 : -0.25) - iso(hs(q-TKS_H),c);
-        if (!(u(TRK_J,c) > 0.0)) {g = 0.0;}
-      } else {
-        const int f = (q < TKS_P) ? (q - TKS_F)/4 : (q - TKS_P)/3;
-        if (f > 1) {g = (f == 2) ? A.t0 : ((f == 3) ? A.t1 : A.p);}
-        if (!(kt(TKS_F+4*f+3,c) > 0.0)) {g = 0.0;}
-      }
-      a += g*v;
+      const Real j = u(TRK_J,c)/iso(TRK_J,c);
+      if (!(j > 0.0)) {continue;}   // (no light of I0: as uniform light, not in the means)
+      const Real g = ar(ce.sl(c).r).r0;
+      a += g*((q == TKS_R || q == TKS_HR) ? j : of(u, q, c)/j + ex(q) - of(iso, q, c));
       w += g;
     }
     sm(q,i) = (w > 0.0) ? a/w : 0.0;
   });
-  // theta and phi alike, no shear: what the lines add to I0, and the share of a face's light
+  auto gr = D.gr;
+  Kokkos::parallel_for("trk_sh_flux", Kokkos::RangePolicy<DevExeSpace>(ic, n1),
+  KOKKOS_LAMBDA(const int i) {
+    Real f = 0.0, s = 0.0;
+    for (int hi = 0; hi < 2; ++hi) {   // (out of shell o over the face, less into it)
+      const int o = i - 1 + hi;
+      for (int e = 0; e < nt/(3*n1); ++e) {
+        if (o >= ic) {f += rs(1,3*(3*(e/3*n1 + o) + e % 3) + 2);}
+        if (o + 1 < n1) {f -= rs(1,3*(3*(e/3*n1 + o + 1) + e % 3) + 1);}
+      }
+    }
+    for (int c = ce.sh(i).c0; c < ce.sh(i+1).c0; ++c) {
+      const TrkArea A = ar(ce.sl(c).r);
+      s += A.r0 + A.r1;
+    }
+    gr(i) = (i > ic && sm(TKS_HR,i) > 0.0) ? w4*f/(s*sm(TKS_HR,i)) : 0.0;
+  });
   Kokkos::parallel_for("trk_sh_told", Kokkos::RangePolicy<DevExeSpace>(D.hs[ic].c0, nc),
   KOKKOS_LAMBDA(const int c) {
     const int i = ce.sl(c).i, k = TKS_KM + 3;
-    auto two = [&](const int a, const int b) {return 0.5*(sm(a,i) + sm(b,i));};
-    const bool lit = u(TRK_J,c) > 0.0;
-    if (lit) {
-      kt(TKS_K,c) -= sm(TKS_K,i);
-      kt(TKS_KM,c) -= sm(TKS_KM,i);
-      kt(k,c) -= sm(k,i);
+    const Real j = u(TRK_J,c)/iso(TRK_J,c);
+    if (!(j > 0.0)) {
+      for (int q = 0; q < TKS_N; ++q) {kt(q,c) = of(iso, q, c) - ex(q);}
+      kt(TKS_R,c) = 1.0;
+      return;
     }
-    kt(TKS_R,c) = lit ? sm(TKS_R,i)/kt(TKS_R,c) : 1.0;
-    const Real hm = 0.25*((sm(TKS_H,i) + sm(TKS_H+1,i)) - (sm(TKS_H+2,i) + sm(TKS_H+3,i)));
-    for (int q = 0; q < 4 && lit; ++q) {kt(TKS_H+q,c) -= (q < 2) ? hm : -hm;}
-    for (int a = 1; a < 3 && lit; ++a) {
+    for (int q = 0; q < TKS_N; ++q) {kt(q,c) = of(u, q, c)/j;}
+    // (theta and phi alike, no shear)
+    auto two = [&](const int a, const int b) {return 0.5*(sm(a,i) + sm(b,i));};
+    kt(TKS_K,c) -= sm(TKS_K,i);
+    kt(TKS_KM,c) -= sm(TKS_KM,i);
+    kt(k,c) -= sm(k,i);
+    for (int a = 1; a < 3; ++a) {
       kt(TKS_K+a,c) -= two(TKS_K+1, TKS_K+2);
       kt(k+3*a,c) -= two(k+3, k+6);
       kt(k+4*a,c) -= two(k+4, k+8);
     }
-    for (int f = 0; f < 5; ++f) {
-      const int q = TKS_F + 4*f;
-      if (!(kt(q+3,c) > 0.0)) {
-        kt(q+3,c) = 1.0;
-        continue;
-      }
-      kt(q+f/2,c) -= (f < 2) ? sm(TKS_P+3*f,i) : two(TKS_P+3*2+1, TKS_P+3*4+2);
-      kt(q+3,c) = sm(q+3,i)/kt(q+3,c);
-    }
+    const Real hm = 0.5*(two(TKS_H, TKS_H+1) - two(TKS_H+2, TKS_H+3));
+    for (int q = 0; q < 4; ++q) {kt(TKS_H+q,c) -= (q < 2) ? hm : -hm;}
+    kt(TKS_R,c) = sm(TKS_R,i)/j;
+    // (the innermost told shell: its lower face is not walked, and it is opaque)
+    kt(TKS_HR,c) = (i > ic) ? kt(TKS_HR,c) - gr(i) : of(iso, TKS_HR, c);
   });
 }
 
