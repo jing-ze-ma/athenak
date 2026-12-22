@@ -361,6 +361,9 @@ struct SolveArgs {
   bool hi;                     // face momentum state F^H (w = 0)
   int xq;                      // face slots qL, qR of the lagged cross donor part,
                                // explicit part, C(E_k) (-1: central)
+  bool mcl;                    // face momentum term capped at h chi_f E (realisable)
+  DvceArray1D<Real> mclc;      // (mcl: count of face terms the cap moved)
+  DvceArray1D<std::int64_t> mcls;   // (and the write-back's momentum, SlotAdd)
   DvceArray1D<Real> ccnt;      // clamp counts (VET_CC_*, ClampReport)
   bool fa;                     // the faces' momentum terms in CLF_PT (LayerShare)
   bool fwc;                    // al, ar and the cross factor from CLF_QL

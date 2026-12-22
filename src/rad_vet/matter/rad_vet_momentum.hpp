@@ -133,7 +133,23 @@ Real FaceMomentumChange(const SA &x, const int e, const int dir, const int m,
                     x.h*FaceStressCall(x, e, dir, m, kf, jf, iff, true) -
                     (fs ? x.h*x.fc[dir](m,CLF_N+1,kf,jf,iff) : 0.0));
     if (tq) tq[side] = tu;
-    const Real t = wt*tu;
+    Real t = wt*tu;
+    // (mcl, the Newton passes: the term equals the face's absorption h chi_f F/c only
+    // where the iterate's F satisfies its equation; capped at the force of a realisable
+    // flux |F| <= c E, so a lagged F does not kick floor gas to ~c; the write-back keeps
+    // the conservative term, with update_mcap the capped one)
+    if (x.mcl) {
+      const Real cap = wt*(1.0/FaceTheta(x, dir, m, kf, jf, iff, true) - 1.0)/x.c*
+                       fmax(fmax(x.w(m,e,kf,jf,iff), x.w(m,e,kf-dk,jf-dj,iff-di)), 0.0);
+      const Real tc = fmin(fmax(t, -cap), cap);
+      if (tc != t) {   // (counted; a write-back's also the gas momentum withheld)
+        Kokkos::atomic_add(&x.mclc(0), 1.0);
+        if (x.mclc.extent_int(0) > 1) {
+          SlotAdd(x.mcls, dir, m, k, j, i, (tc - t)*CellVolume(x, m, k, j, i));
+        }
+      }
+      t = tc;
+    }
     dm -= t;
     if (cf) {
       cf[side] = -t;

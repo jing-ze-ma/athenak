@@ -828,6 +828,8 @@ void RadiationVet::WriteBack() {
     const bool lay = pm->layered;
     auto ro = lay ? pm->play->Roles() : DvceArray2D<int>("cln_pnr", 1, 1);
     const bool crw = xh.sph && !lay;   // (the cell rows' rad_bnd / rad_geo)
+    SolveArgs xu = xh;   // (the uncapped terms: update_mcap's cap is mcap's)
+    xu.mcl = false;
     repro::ReproVal<6> v;
     Kokkos::parallel_reduce("cln_prad", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                             (nmb1 + 1)*nkji),
@@ -841,8 +843,8 @@ void RadiationVet::WriteBack() {
         Real cf[6], wf[6], cb[6], ua[3], ub[3], tl = 0.0, bf = 0.0;
         const Real hw[6] = {0.5, 0.5, 0.5, 0.5, 0.5, 0.5};
         for (int n = 0; n < 6; ++n) cf[n] = 0.0;
-        for (int d = 0; d < xh.nf; ++d) {
-          FaceMomentumChange(xh, CLW_X, d, m, k, j, i, nullptr, &cf[2*d], &wf[2*d]);
+        for (int d = 0; d < xu.nf; ++d) {
+          FaceMomentumChange(xu, CLW_X, d, m, k, j, i, nullptr, &cf[2*d], &wf[2*d]);
         }
         for (int n = 0; n < 6; ++n) {
           const int d = n/2, sd = n % 2;
