@@ -22,10 +22,12 @@
 
 namespace radvet {
 
-#ifdef VET_TRK_DOUBLE
-using TrkReal = double;
-#else
+// the lines' own arithmetic and storage: double (float, with -D VET_TRK_FLOAT, leaves
+// 6e-8 in uniform light)
+#ifdef VET_TRK_FLOAT
 using TrkReal = float;
+#else
+using TrkReal = double;
 #endif
 
 struct TrkSeg {int c, dk; TrkReal len, n[3], xi[6];};
