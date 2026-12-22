@@ -55,6 +55,36 @@ void RadiationVet::UpdateState(const SolvePass &p) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void WbCrossFaces
+//! \brief WriteBack's central cross flux of the faces normal to n into v: the inner faces
+//! (args pi, inr) and the blocks' two end planes (args pe), as RhsFacesDir, RhsFacesEnd
+
+struct WbFaceGrid {int nmb1, ks, ke, js, je, is, ie;};
+
+template <int n, typename SI, typename SE>
+static void WbCrossFaces(const SI *pi, const SE *pe, const DvceArray5D<Real> &v,
+                         const WbFaceGrid &g) {
+  static_assert(SI::inr, "inner faces' args");
+  auto v_ = v;
+  SolveFor("cln_wbxc", g.nmb1, g.ks+(n == 2), g.ke, g.js+(n == 1), g.je, g.is+(n == 0),
+           g.ie, KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    FacePre pre;
+    FacePreFill(*pi, n, m, k, j, i, pre);
+    v_(m,n,k,j,i) = FaceFluxBody<n>(*pi, CLW_X, n, m, k, j, i, true, &pre);
+  });
+  const int lo = (n == 0) ? g.is : ((n == 1) ? g.js : g.ks);
+  const int hi = (n == 0) ? g.ie + 1 : ((n == 1) ? g.je + 1 : g.ke + 1);
+  SolveFor("cln_wbxce", g.nmb1, (n == 2) ? 0 : g.ks, (n == 2) ? 1 : g.ke,
+           (n == 1) ? 0 : g.js, (n == 1) ? 1 : g.je, (n == 0) ? 0 : g.is,
+           (n == 0) ? 1 : g.ie,
+  KOKKOS_LAMBDA(const int m, const int k0, const int j0, const int i0) {
+    const int f = ((n == 0) ? i0 : ((n == 1) ? j0 : k0)) ? hi : lo;
+    const int k = (n == 2) ? f : k0, j = (n == 1) ? f : j0, i = (n == 0) ? f : i0;
+    v_(m,n,k,j,i) = FaceFluxBody<n>(*pe, CLW_X, n, m, k, j, i, true);
+  });
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::WriteBack
 //! \brief stores the solution: face fluxes, E, cell fluxes, gas momentum and energy, and
 //! the stage slopes K = (U - U_old)/h.  The gas takes exactly the momentum and energy the
@@ -109,14 +139,15 @@ void RadiationVet::WriteBack() {
   if (pho && x.xq >= 0) {
     xcv = ScratchView<DvceArray5D<Real>>("cln_xf", nmb1 + 1, 3, cln_w.s.extent_int(2),
                                          cln_w.s.extent_int(3), cln_w.s.extent_int(4));
-    for (int n = 0; n < x.nf; ++n) {
-      SolveFor("cln_wbxc", nmb1, ks, ke+(n == 2), js, je+(n == 1), is, ie+(n == 0),
-      KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-        DirCase(n, [&](auto d) {
-          constexpr int nd = decltype(d)::value;
-          xcv(m,nd,k,j,i) = FaceFlux<nd>(*pxc, CLW_X, nd, m, k, j, i, true);
-        });
-      });
+    const WbFaceGrid g{nmb1, ks, ke, js, je, is, ie};
+    if (UseSphArgs(x)) {   // (V = 2: x without the donor split, as xc)
+      WbCrossFaces<0>(AsSph<2, true>(pxc), AsSph<2>(pxc), xcv, g);
+      WbCrossFaces<1>(AsSph<2, true>(pxc), AsSph<2>(pxc), xcv, g);
+      WbCrossFaces<2>(AsSph<2, true>(pxc), AsSph<2>(pxc), xcv, g);
+    } else {
+      WbCrossFaces<0>(AsInner(pxc), pxc, xcv, g);
+      if (x.nf > 1) WbCrossFaces<1>(AsInner(pxc), pxc, xcv, g);
+      if (x.nf > 2) WbCrossFaces<2>(AsInner(pxc), pxc, xcv, g);
     }
   }
   // clean_wb_fct: each face's Phi for WbFct, components 0..2 of cln_wbfp
