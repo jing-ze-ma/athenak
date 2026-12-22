@@ -415,7 +415,8 @@ void RadiationVet::TrkSetup(int i0) {
       vs[cid(S.sg[s])] += 2.0*l.wd*S.wl[s];
     }
   }
-  std::vector<TrkReal> vr(nc), hr(D.n1);
+  std::vector<TrkReal> hr(D.n1);
+  std::vector<TrkGeo> ge(nc);
   std::vector<Real> a1((D.n1 + 1)*n2), a2(D.n1*(n2 + 1)), a3(D.n1*n2);
   double r0 = 1.0e300, r1 = 0.0;
   for (int i = 0; i <= D.n1; ++i) {
@@ -432,12 +433,42 @@ void RadiationVet::TrkSetup(int i0) {
       a3[c] = h*M.dt;
       vt[c] = 4.0*M_PI*(M.cf[j] - M.cf[j+1])*M.dp*(rb - ra)*(rb*rb + rb*ra + ra*ra)/3.0;
       if (!(vs[c] > 0.0)) {TrkFatal("a cell without a line: a finer set (ray_trk_n)");}
-      vr[c] = 1.0;   // (the crossings' lengths are scaled to the true volume, below)
+      ge[c].iv = 1.0/vt[c];   // (the crossings' lengths are scaled to it, below)
+      const double hh = rb - ra, m = 0.5*(ra + rb);
+      const double rv = m*(1.0 + hh*hh/(6.0*m*m))/(1.0 + hh*hh/(12.0*m*m));
+      ge[c].x[0] = 2.0*(ra - rv)/hh;   ge[c].x[1] = 2.0*(rb - rv)/hh;
+      const double tv = trk::ThetaV(D.tf[j], D.tf[j+1]);
+      ge[c].x[2] = 2.0*(D.tf[j] - tv)/M.dt;   ge[c].x[3] = 2.0*(D.tf[j+1] - tv)/M.dt;
       r0 = std::min(r0, vs[c]/vt[c]);
       r1 = std::max(r1, vs[c]/vt[c]);
     }
   }
-  Put(D.vr, "trk_vr", vr); Put(D.hr, "trk_hr", hr);
+  Put(D.ge, "trk_ge", ge); Put(D.hr, "trk_hr", hr);
+  // a direction's components in the frame at the middle of a theta or phi face, from those
+  // at the cell's centre
+  D.ro = DvceArray2D<TrkReal>("trk_ro", 36, n2);
+  auto ro = Kokkos::create_mirror_view(D.ro);
+  for (int j = 0; j < n2; ++j) {
+    auto frame = [](const double t, const double p, double (&e)[3][3]) {
+      const double st = sin(t), ct = cos(t), sp = sin(p), cp = cos(p);
+      const double x[3][3] = {{st*cp, st*sp, ct}, {ct*cp, ct*sp, -st}, {-sp, cp, 0.0}};
+      for (int a = 0; a < 9; ++a) {e[a/3][a%3] = x[a/3][a%3];}
+    };
+    const double tv = trk::ThetaV(D.tf[j], D.tf[j+1]);
+    const double at[4][2] = {{D.tf[j], 0.0}, {D.tf[j+1], 0.0}, {tv, -0.5*M.dp},
+                             {tv, 0.5*M.dp}};
+    double e0[3][3], e1[3][3];
+    frame(tv, 0.0, e0);
+    for (int f = 0; f < 4; ++f) {
+      frame(at[f][0], at[f][1], e1);
+      for (int a = 0; a < 3; ++a) {
+        for (int b = 0; b < 3; ++b) {
+          ro(9*f+3*a+b,j) = e1[a][0]*e0[b][0] + e1[a][1]*e0[b][1] + e1[a][2]*e0[b][2];
+        }
+      }
+    }
+  }
+  Kokkos::deep_copy(D.ro, ro);
   Put(D.a1, "trk_a1", a1); Put(D.a2, "trk_a2", a2); Put(D.a3, "trk_a3", a3);
   // batches: the light store of one within ray_trk_store GB, none across two leaves (the
   // same batches on any number of ranks)
@@ -468,7 +499,7 @@ void RadiationVet::TrkSetup(int i0) {
     for (size_t s = D.bs[b]; s < D.bs[b+1]; ++s) {sb[s] = b;}
   }
   std::vector<TrkSeg> sg(ns);
-  std::vector<TrkEnt> en(2*ns);
+  std::vector<unsigned> en(2*ns);
   std::vector<unsigned> off(6*static_cast<size_t>(nc)*D.nb + 1, 0);
   for (size_t s = 0; s < ns; ++s) {
     const trk::Seg &g = S.sg[sa+s];
@@ -477,9 +508,14 @@ void RadiationVet::TrkSetup(int i0) {
     ++off[6*c + g.xb + 1];
     TrkSeg &o = sg[s];
     // (one scale per cell, so that its crossings sample its true volume)
-    o.c = cid(g); o.dk = g.dk; o.len = S.wl[sa+s]*(vt[cid(g)]/vs[cid(g)]);
+    o.c = cid(g); o.len = S.wl[sa+s]*(vt[cid(g)]/vs[cid(g)]);
+    o.df = TrkSeg::Pack(g.dk, g.xf, g.xb);
     for (int a = 0; a < 3; ++a) {o.n[a] = g.n[a];}
-    for (int a = 0; a < 6; ++a) {o.xi[a] = g.xi[a];}
+    for (int e = 0; e < 2; ++e) {
+      const int ax = (e ? g.xf : g.xb)/2;
+      o.y[2*e] = g.xi[3*e + (ax == 0 ? 1 : 0)];
+      o.y[2*e+1] = g.xi[3*e + (ax == 2 ? 1 : 2)];
+    }
   }
   for (size_t q = 1; q < off.size(); ++q) {off[q] += off[q-1];}
   {
@@ -488,20 +524,14 @@ void RadiationVet::TrkSetup(int i0) {
       const trk::Seg &g = S.sg[sa+s];
       const int c = cid(g);
       for (int d = 0; d < 2; ++d) {
-        TrkEnt &e = en[at[6*(c + static_cast<size_t>(nc)*sb[s]) + (d ? g.xb : g.xf)]++];
-        e.id = 2*(s - D.bs[sb[s]]) + d;
-        e.dk = g.dk;
-        e.wl = sw[sa+s]*S.wl[sa+s]/vs[c];
-        e.wq = sw[sa+s]/D.w;
-        for (int a = 0; a < 3; ++a) {
-          e.n[a] = d ? -g.n[a] : g.n[a];
-          e.f[a] = d ? -g.fe[a] : g.fx[a];
-        }
+        en[at[6*(c + static_cast<size_t>(nc)*sb[s]) + (d ? g.xb : g.xf)]++] =
+            2*(s - D.bs[sb[s]]) + d;
       }
     }
   }
   std::vector<int> s0(nl + 1), c0(nl), k0(nl), bdk;
   std::vector<char> core(nl);
+  std::vector<TrkReal> lw(nl);
   std::vector<unsigned> bo(nlf*n2 + 1, 0), bent;
   std::vector<TrkReal> bwq;
   std::vector<std::vector<int>> bj(nlf*n2);
@@ -509,6 +539,8 @@ void RadiationVet::TrkSetup(int i0) {
     const trk::Line &q = S.ln[la+l];
     while (la + l >= lf[D.me*nlf + f + 1]) {++f;}
     s0[l] = q.s0 - sa; core[l] = q.core; c0[l] = q.j0; k0[l] = q.k0;
+    lw[l] = q.wd/D.w;
+    for (int s = 0; s < q.ns; ++s) {sg[s0[l]+s].l = l;}
     if (core[l]) {bj[f*n2 + c0[l]].push_back(l);}
   }
   s0[nl] = ns;
@@ -527,6 +559,7 @@ void RadiationVet::TrkSetup(int i0) {
   }
   Kokkos::deep_copy(D.bf, bfh);
   Put(D.sg, "trk_sg", sg); Put(D.en, "trk_en", en); Put(D.off, "trk_off", off);
+  Put(D.lw, "trk_lw", lw);
   Put(D.s0, "trk_s0", s0); Put(D.c0, "trk_c0", c0); Put(D.k0, "trk_k0", k0);
   D.lo = DvceArray1D<int>("trk_lo", nl);
   D.hi = DvceArray1D<int>("trk_hi", nl);
@@ -842,7 +875,7 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
   auto eo = D.eo, ei = D.ei;
   const int la = D.lr[D.me];   // (the ends are of all lines)
   const TrkReal rb = trk_s2 ? 1.0/(c_light*pmy_pack->pmesh->dt*vgd_tdq) : 1.0;
-  auto vr = D.vr;
+  auto ge = D.ge;
   auto old = vgd_tds;
   auto cur = trk_cur;
   // (q < 0: the moments of I^n itself, the limit q -> infinity)
@@ -856,7 +889,7 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
                           D.bl[ib+1]*n3),
   KOKKOS_LAMBDA(const int t, Real &ng, Real &ns, Real &nt, Real &nv) {
     (void) v0; (void) v1; (void) in0; (void) rb; (void) mix; (void) form; (void) keep; (void) cur; (void) ei;
-    (void) be; (void) old; (void) tq; (void) vr;   // (captured outside the constexpr branches)
+    (void) be; (void) old; (void) tq;   // (captured outside the constexpr branches)
     const int l = t/n3, a = t % n3;
     const int64_t sa = s0(l), se = s0(l+1);
     // a crossing: optical depth d, its time term's ql and old light, T = xa Sx; Sx at its
@@ -865,7 +898,7 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
     struct Cr {TrkReal d, ql, xa, io, chi, sc, sin, sout, be1, neg;};
     auto get = [&](const int64_t s, const int dir) {
       const TrkSeg g = sg(s);
-      int k = a + g.dk;
+      int k = a + g.Dk();
       if (k >= n3) {k -= n3;}
       const int64_t c = static_cast<int64_t>(g.c)*n3 + k;
       const TrkCell x = cs(c);
@@ -884,7 +917,7 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
       }
       o.ql = o.io = o.be1 = o.neg = 0.0;
       if constexpr (TD) {
-        o.ql = tq/vr(g.c)*g.len;
+        o.ql = tq*g.len;
         o.io = static_cast<TrkReal>(static_cast<Real>(old(0,0,0,2*s + dir,a)));
         if (mix) {
           const TrkReal in = static_cast<TrkReal>(static_cast<Real>(
@@ -902,9 +935,16 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
         }
       }
       o.d = cl*g.len;
-      const int e = dir ? 3 : 0, f = 3 - e;
-      o.sin = x.s + (g.xi[e]*G.a + g.xi[e+1]*G.b + g.xi[e+2]*G.c);
-      o.sout = x.s + (g.xi[f]*G.a + g.xi[f+1]*G.b + g.xi[f+2]*G.c);
+      const TrkGeo ce = ge(g.c);
+      auto at = [&](const int e) {   // S where the line crosses the face at end e
+        const int f = g.Face(e), ax = f/2;
+        const TrkReal y0 = g.y[2*e], y1 = g.y[2*e+1];
+        const TrkReal z = (ax == 2) ? ((f == 5) ? TrkReal(1) : TrkReal(-1)) : ce.x[f & 3];
+        return x.s + ((ax == 0 ? z : y0)*G.a + (ax == 1 ? z : (ax == 0 ? y0 : y1))*G.b +
+                      (ax == 2 ? z : y1)*G.c);
+      };
+      o.sin = at(dir);
+      o.sout = at(1 - dir);
       return o;
     };
     const int64_t blo = lo(l), bhi = hi(l);   // (below the ray cut)
@@ -1011,13 +1051,18 @@ void RadiationVet::TrkBook(const int ib, const Real top, const int lv) {
   TrkData &D = *trk;
   const int n1 = D.n1, n2 = D.n2, n3 = D.n3, nc = D.nc;
   auto en = D.en;
+  auto sg = D.sg;
+  auto lw = D.lw;
+  auto ge = D.ge;
+  auto ro = D.ro;
+  const size_t sb = D.bs[ib];
+  const Real w0 = D.w;
   auto off = D.off;
   auto q = D.q;
   auto u = D.us[lv];
   const TrkMap mp = D.mp;
   auto cs = D.cs;
   auto be = D.be;
-  auto vr = D.vr;
   const bool dop = D.iso.is_allocated() && ScDop(), add = !D.b0lf[ib];
   const size_t ob = 6*static_cast<size_t>(nc)*ib;
   const TrkReal tp = top;
@@ -1036,18 +1081,22 @@ void RadiationVet::TrkBook(const int ib, const Real top, const int lv) {
     if (dop) {b = be(t);}
     Real m[TRK_F] = {0.0};
     unsigned e = off(ob + 6*c);
+    const Real iv = w0*ge(c).iv;
     for (int f = 0; f < 6; ++f) {
-      Real F[5] = {0.0};
+      Real F[5] = {0.0}, H[3] = {0.0};
       const unsigned e1 = off(ob + 6*c + f + 1);
       if (blw && f != 1) {
         e = e1;
         continue;
       }
       for (; e < e1; ++e) {
-        const TrkEnt E = en(e);
-        int a = k - E.dk;
+        const unsigned id = en(e);
+        const TrkSeg g = sg(sb + id/2);
+        const TrkReal wq = lw(g.l), sn = (id & 1u) ? -1.0 : 1.0;
+        struct {TrkReal wl, n[3];} E = {wq*g.len*iv, {sn*g.n[0], sn*g.n[1], sn*g.n[2]}};
+        int a = k - g.Dk();
         if (a < 0) {a += n3;}
-        const TrkLight v = q(static_cast<size_t>(E.id)*n3 + a);
+        const TrkLight v = q(static_cast<size_t>(id)*n3 + a);
         const Real wi = E.wl*v.i;
         m[TRK_J] += wi;
         for (int r = 0; r < 3; ++r) {
@@ -1063,17 +1112,20 @@ void RadiationVet::TrkBook(const int ib, const Real top, const int lv) {
         m[TRK_K+3] += wi*E.n[0]*E.n[1];
         m[TRK_K+4] += wi*E.n[0]*E.n[2];
         m[TRK_K+5] += wi*E.n[1]*E.n[2];
-        const Real g = b.d*(1.0 - (E.n[0]*b.a + E.n[1]*b.b + E.n[2]*b.c));
+        const Real gm = b.d*(1.0 - (E.n[0]*b.a + E.n[1]*b.b + E.n[2]*b.c));
+        const Real i4 = 1.0/SQR(SQR(gm));
         // (C1: the light against the source of its own crossing: what a cell's S changes
         // across it is no distance from thermal light, an opaque cell on a steep S is thick)
-        m[TRK_C1] += E.wl*fabs(v.i - (static_cast<Real>(v.x) + x.s)/SQR(SQR(g)));
-        // (X: r chi_l (S_l - I) less the cell's own chi_l (S_c,l - I))
-        const Real cl = x.chi*g, i4 = 1.0/SQR(SQR(g)), rr = vr(c);
-        m[TRK_X] += E.wl*cl*(i4*v.x + (rr - 1.0)*(i4*(static_cast<Real>(v.x) + x.s) - v.i));
-        F[0] += E.wq*((out && f == 1) ? v.d + (v.s - tp) : v.d);
-        const Real w = E.wq*(static_cast<Real>(v.d) + v.s);
+        m[TRK_C1] += E.wl*fabs(v.i - (static_cast<Real>(v.x) + x.s)*i4);
+        m[TRK_X] += E.wl*x.chi*gm*i4*v.x;   // (chi_l (S_l - S_c,l))
+        F[0] += wq*((out && f == 1) ? v.d + (v.s - tp) : v.d);
+        const Real w = wq*(static_cast<Real>(v.d) + v.s);
         F[1] += w;
-        for (int r = 0; r < 3; ++r) {F[2+r] += w*E.f[r];}
+        for (int r = 0; r < 3; ++r) {H[r] += w*E.n[r];}
+      }
+      for (int r = 0; r < 3; ++r) {   // (into the face's frame)
+        const int y = 9*(f - 2) + 3*r;
+        F[2+r] = (f < 2) ? H[r] : ro(y,c % n2)*H[0] + ro(y+1,c % n2)*H[1] + ro(y+2,c % n2)*H[2];
       }
       for (int r = 0; r < 5; ++r) {
         Real &y = u(ua + (TRK_F+5*f+r)*un);
@@ -1294,7 +1346,7 @@ void RadiationVet::TrkMove(const int i0) {
       const int64_t h = t/n3;
       const int l = t % n3;
       const TrkSeg g = sg(h/2);
-      const int64_t e = static_cast<int64_t>(g.c)*n3 + (l + g.dk) % n3;
+      const int64_t e = static_cast<int64_t>(g.c)*n3 + (l + g.Dk()) % n3;
       const Real j = (e + sh >= 0) ? ja(e + sh) : -1.0;
       const Real v = static_cast<Real>(c(0,0,0,h,l));   // (j < 0: new to the rays)
       y(0,0,0,h,l) = (j < 0.0) ? v : ((js(e) > 0.0) ? v*(j/js(e)) : j);
@@ -1788,7 +1840,7 @@ void RadiationVet::TrkTdInit() {
     const int64_t h = t/n3;
     const int a = t % n3;
     const TrkSeg g = sg(h/2);
-    ts(0,0,0,h,a) = e(static_cast<size_t>(g.c)*n3 + (a + g.dk) % n3);
+    ts(0,0,0,h,a) = e(static_cast<size_t>(g.c)*n3 + (a + g.Dk()) % n3);
   });
 }
 

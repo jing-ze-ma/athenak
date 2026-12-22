@@ -27,6 +27,8 @@ struct Mesh { int n1, n2, n3; double ta, dt, dp; std::vector<double> rf, tf, cf;
   // each lf x lf fine cells (0: at the finest layer it meets)
   std::vector<int> f; int lf = 0;
   int F(int i) const { return f.empty() ? 1 : f[i]; } };
+// the volume centre of a cell in theta
+inline double ThetaV(const double t0, const double t1) { return t1 - t0 < 1e-3 ? 0.5*(t0 + t1) : (sin(t1) - t1*cos(t1) - sin(t0) + t0*cos(t0))/(cos(t0) - cos(t1)); }
 struct Seg { short i, j; short dk; unsigned char xf, xb; float len, n[3], xi[6], fe[3], fx[3]; };   // n: in the cell centre's frame; fe, fx: in the frame of the face entered, left
           // xf, xb: face left through forward /
                                                                                        // backward (0 r-,1 r+,2 t-,3 t+,4 p-,5 p+)

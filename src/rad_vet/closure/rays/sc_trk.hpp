@@ -10,12 +10,11 @@
 //!
 //! Cells are global: t = c*n3 + k, c = i*n2 + j, i from the first shell held (TrkData::i0).  A line's segment list serves the n3
 //! lanes (the phi rotation is a symmetry of the mesh): lane a of segment s lies in cell
-//! (sg(s).c, (a + sg(s).dk) mod n3).
+//! (sg(s).c, (a + sg(s).Dk()) mod n3).
 //! Along a line: Sx(x) = the comoving source, linear between two crossings, ONE value per
 //! crossing for both cells and both ways; the source a way sees is T = xa Sx + xb, with
 //!   xa = chi_l Gamma^-4/(chi_l + q'), xb = q' I_old/(chi_l + q'), chi_l = chi Gamma,
-//! q' = q V/V_s: the time term's 1/(c dt) over the volume V_s the lines sample of the
-//! cell.  Transported is D = I - Sx, so a face's net light is the sum of the exits' D.
+//! q' = q, the time term's 1/(c dt).  Transported is D = I - Sx, so a face's net light is the sum of the exits' D.
 //!
 //! Several ranks: every rank holds the source of the whole mesh and walks its own lines
 //! (their tables and old light are here alone).  The lines are cut into ng fixed runs
@@ -36,10 +35,26 @@ using TrkReal = float;
 using TrkReal = double;
 #endif
 
-struct TrkSeg {int c, dk; TrkReal len, n[3], xi[6];};
-// an exit of a cell: crossing 2*seg + way, its shares of J (wl) and of the face (wq), the
-// direction of travel in the cell's frame (n) and in the face's (f)
-struct TrkEnt {unsigned id; int dk; TrkReal wl, wq, n[3], f[3];};
+// a crossing, 48 bytes: its cell c and line l, its lane shift and faces (df), its length
+// (scaled to the cell's true volume), the direction n of the line's way 0 in the cell's
+// frame, and where the line crosses the two faces: y[2 e], y[2 e + 1] the cell coordinates
+// (-1 .. 1) along the face, in the order r, theta, phi (e = 0 the start of way 0, 1 its
+// end); the third is the face's own (TrkGeo::x, +-1 in phi).  Directions and places are
+// as the host lines hold them (float); lengths and weights are double
+struct TrkSeg {
+  TrkReal len;
+  int c, l;
+  unsigned df;
+  float n[3], y[4];
+  static unsigned Pack(const int dk, const int xf, const int xb) {
+    return static_cast<unsigned>(dk) | (static_cast<unsigned>(xf) << 26) |
+           (static_cast<unsigned>(xb) << 29);
+  }
+  KOKKOS_INLINE_FUNCTION int Dk() const {return df & 0x3ffffffu;}
+  // the face at an end (0: where way 1 leaves, 1: where way 0 leaves)
+  KOKKOS_INLINE_FUNCTION int Face(const int e) const {return (df >> (e ? 26 : 29)) & 7u;}
+};
+struct TrkGeo {TrkReal x[4], iv;};   // a cell (i, j): its r and theta faces' places, 1/V
 struct TrkCell {TrkReal chi, s;};            // comoving
 struct TrkVec {TrkReal a, b, c, d;};         // slopes of S (half a cell); beta and gamma
 struct TrkLight {TrkReal i, d, x, s;};       // mean light, exit's D, <Sx> - S_c, exit's Sx
@@ -95,13 +110,16 @@ struct TrkData {
   DvceArray1D<TrkSeg> sg;
   DvceArray1D<int> s0, c0, k0;       // line: first segment, start cell row j, start lane
   DvceArray1D<char> core;
-  DvceArray1D<TrkEnt> en;
+  DvceArray1D<unsigned> en;          // exits by cell and face: 2*(segment in its batch) + way
+  DvceArray1D<TrkReal> lw;           // a line's weight over D.w
+  DvceArray1D<TrkGeo> ge;
+  DvceArray2D<TrkReal> ro;           // (9*(face - 2) + 3*a + b, j): cell frame to a face's
   DvceArray1D<unsigned> off;         // (batch*nc + c)*6 + face -> en
   DvceArray1D<unsigned> boff, bent;  // per leaf and j: the core lines that start there
   DvceArray1D<TrkReal> bwq;          // (bent's order) face share
   DvceArray2D<TrkReal> bf;           // (bent's order) direction in the face's frame
   DvceArray1D<int> bdk;
-  DvceArray1D<TrkReal> vr, hr;       // V_s/V of a cell c; shell widths
+  DvceArray1D<TrkReal> hr;           // shell widths
   DvceArray1D<Real> a1, a2, a3;      // face areas: (i*n2 + j), (i*(n2+1) + j), (i*n2+j)
   DvceArray2D<int> org;              // an own MeshBlock's first cell (i < 0: below i0)
   // state
