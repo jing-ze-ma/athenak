@@ -1009,7 +1009,8 @@ def flux_flash(c, n=32):
     of the flash: the time by which a cell has had half of its light (to c t = 1.6, before
     the wedge's images arrive) against the exact free streaming, rms in cells of r (half)
     and the largest (halfmax); fluence: rms relative error of all the light a cell had;
-    energy: the total at c t = 0.75, before any leaves."""
+    energy: the total at c t = 0.75, before any leaves.  dark: 1 if
+    the same flash also runs in a shell without the steady light of 1e-4 of the flash."""
     dr, w = 2.0/n, 0.1
     o = dict(bath_keys('w60', n, 1.0, 3.0), **{
         'mesh/nx2': n, 'mesh/nx3': n, 'meshblock/nx2': n, 'meshblock/nx3': n,
@@ -1018,14 +1019,22 @@ def flux_flash(c, n=32):
         'rad_vet/implicit_ebath_x1max': 0.0, 'rad_vet/rays_td_init': 'local',
         'rad_vet/c_light': 1.0, 'rad_vet/implicit_cfl': -1.0, 'time/cfl_number': 1.0e6,
         'time/nlim': int(round(1.6/dr)), 'time/dt_fixed': dr, 'output1/dcycle': 1})
-    d = c.run('bath_uniform.athinput', 'flash', o)
+    dark = 1.0
+    try:
+        c.run('bath_uniform.athinput', 'dark', o)
+    except Exception as ex:                         # (the error is reported, not hidden)
+        print('dark:', ex)
+        dark = 0.0
+    bg = 1.0e-4                                    # (a steady uniform light, taken off)
+    d = c.run('bath_uniform.athinput', 'flash', dict(o, **{'problem/e_out': bg,
+              'rad_vet/implicit_ebath_x1min': bg, 'rad_vet/implicit_ebath_x1max': bg}))
     v = sorted((vett.read_bin(p) for p in vett.bins(d) if '.vet.' in p),
                key=lambda y: y['cycle'])
     t = np.array([y['time'] for y in v])
     f = 1.0 + dr*np.arange(n + 1)
     th, ph = PI/3 + PI/3*(np.arange(n) + 0.5)/n, PI/3*(np.arange(n) + 0.5)/n
     vol = (f[1:]**3 - f[:-1]**3)*np.sin(th)[:, None]
-    tot = np.array([(y['vet_e']*vol).sum() for y in v])
+    tot = np.array([((y['vet_e'] - bg)*vol).sum() for y in v])
     rm = 0.5*(f[-1] + f[-2])
     n3 = np.stack([np.sin(th)*np.cos(ph)[:, None], np.sin(th)*np.sin(ph)[:, None],
                    np.cos(th)*np.ones((n, 1))], -1)
@@ -1040,7 +1049,7 @@ def flux_flash(c, n=32):
         for k in range(len(x)):
             y = x[k] - ti*om - 2.0*ctr
             ex[i, k] = np.exp(-(y**2).sum(1)/w**2).mean()
-    e = np.array([y['vet_e'][:, :, -1][lit] for y in v])
+    e = np.array([y['vet_e'][:, :, -1][lit] - bg for y in v])
 
     def half(y):
         s = np.concatenate([np.zeros((1, y.shape[1])),
@@ -1053,7 +1062,7 @@ def flux_flash(c, n=32):
         m = (ang >= a) & (ang < a + 4)
         print('%4d %8.3f %8.3f  %.4f' % (a + 2, h[m].mean()/dr, hx[m].mean()/dr,
                                          (s[m]/sx[m]).mean()))
-    return {'half': float(np.sqrt(((h - hx)**2).mean())/dr),
+    return {'dark': dark, 'half': float(np.sqrt(((h - hx)**2).mean())/dr),
             'halfmax': float(np.abs(h - hx).max()/dr),
             'fluence': float(np.sqrt(((s/sx - 1)**2).mean())),
             'energy': float(abs(np.interp(0.75, t, tot)/tot[0] - 1))}
@@ -1073,8 +1082,6 @@ def breakout_run(c, tag, n, cells, tend=14.0, over=None):
         'problem/r0': 1.0, 'mesh/ix1_bc': 'reflect',
         'rad_vet/kappa_p': 0.01*5000/30, 'rad_vet/kappa_s': 0.99*5000/30,
         'output1/dcycle': every, 'output4/dcycle': every, 'output6/dcycle': every})
-    o.update({'output5/' + k: None for k in ('file_type', 'variable', 'bin_double', 'dt',
-                                             'dcycle')})
     d = c.run('bath_uniform.athinput', tag, dict(o, **(over or {})))
     f = 1.0 + dr*np.arange(n + 1)
     vol, r = (f[1:]**3 - f[:-1]**3)/3.0, 0.5*(f[1:] + f[:-1])
@@ -1173,7 +1180,7 @@ def flux_heat(c, n=64):
     return out
 
 
-def flux_edge(c, n=32):
+def flux_edge(c, n=32, taus=(1000.0, 30.0), arms=('1', '3', '9', 'half')):
     """a sharp edge of opacity (chi dr = tau against 0.03, tau = 1000 and 30) that the gas
     carries outward at v = 10 = c/300 (cold: v >> its sound speed; heat 10 times the
     light's in the thick gas), 0.9, 0.3 and 0.1 (_9) cells a step, 12.6 cells in all,
@@ -1183,8 +1190,10 @@ def flux_edge(c, n=32):
     f = 3.0 + 2.0*np.arange(n + 1)/n
     vol, dr, v = f[1:]**3 - f[:-1]**3, 2.0/n, 10.0
     sp, out = [], {}
-    for tau in (1000.0, 30.0):
+    for tau in taus:
         for tag, steps in (('1', 14), ('3', 42), ('9', 126), ('half', 224), ('ref', 448)):
+            if tag != 'ref' and tag not in arms:
+                continue
             o = bath_keys('w60', n, 3.0, 5.0)
             o.update(TIGHT)
             o.update({'time/nlim': steps, 'time/dt_fixed': 12.6*dr/v/steps,
@@ -1204,11 +1213,11 @@ def flux_edge(c, n=32):
     for d, (_, tag, _, _) in zip(ds, sp):
         r, u, p = shells(d, 'hydro_w', 'dens', 'velx', 'eint')
         res[tag] = (r, p*(2.0/3.0)/r, shells(d, 'vet', 'vet_e')[0], u - v)
-    for tau in ('t1000', 't30'):
+    for tau in ('t%g' % x for x in taus):
         ref = res[tau + '_ref']
         i = int(np.argmin(np.diff(np.log(ref[0])))) + 1
         near = slice(i - 4, i + 4)
-        for k in ('1', '3', '9', 'half'):
+        for k in arms:
             x = res['%s_%s' % (tau, k)]
             l1 = [float((np.abs(a - b)*vol).sum()/(np.abs(b)*vol).sum())
                   for a, b in zip(x, ref)]
@@ -1217,7 +1226,7 @@ def flux_edge(c, n=32):
             for q, a in (('Tmax', 1), ('Emax', 2)):
                 out['%s_%s_%s' % (tau, k, q)] = float(np.abs(x[a]/ref[a] - 1)[near].max())
         for a, q in enumerate(('rho', 'T', 'E', 'dv')):
-            for k in ('1', '3', '9', 'half', 'ref'):
+            for k in arms + ('ref',):
                 print(tau, q, '%-4s' % k, ' '.join('%9.2e' % y for y in
                                                    res['%s_%s' % (tau, k)][a][i-5:i+5]))
     return out
