@@ -29,6 +29,7 @@
 #include "rad_vet/closure/rad_vet_moments.hpp"
 #include "rad_vet/closure/rays/sc_segment.hpp"
 #include "rad_vet/closure/rays/sc_wall_table.hpp"
+#include "rad_vet/rad_vet_phase.hpp"
 #include "utils/deep_copy_across.hpp"
 #include "utils/imex_sdirk2.hpp"
 #include "utils/repro_sum.hpp"
@@ -42,6 +43,7 @@ namespace radvet {
 //! \brief the closure a stage solve starts with
 
 void RadiationVet::StageClosure() {
+  const radvet::PhaseMark ph_mark("ph:mom_closure");
   if (t2_solve == VET_T2S_STAGE1) HrTdLatePrep();   // (the one build, restart)
   if (t2_solve == VET_T2S_STAGE1) DbgSums("s1");     // (dbg_rst_sums)
   // from the gas before the stage increments
@@ -304,6 +306,7 @@ void RadiationVet::ClosureExtrap() {
 //! \brief builds the closure once per step and dt: a steady sweep of the current state
 
 void RadiationVet::BuildClosure() {
+  const radvet::PhaseMark ph_mark("ph:mom_closure");
   const Real time = pmy_pack->pmesh->time;
   const Real dt = pmy_pack->pmesh->dt;
   if (cln_havec && time == cln_tc && dt == cln_dtb) return;
@@ -411,6 +414,7 @@ void RadiationVet::PredictState() {
 //! (extrap1: pass 1 of the stage-1 solve)
 
 void RadiationVet::ClosureIterate() {
+  const radvet::PhaseMark ph_mark("ph:mom_closure");
   IterateState(cln_feedback);
   // the rays' stage 1 from I^n, q = 1/(c g dt); SDIRK2 rays keep its stage vector
   // (HrTdKeep). Stage 2: the rays' stage 2 from that vector (in vgd_tds for the sweep,
@@ -488,6 +492,7 @@ void RadiationVet::IterateState(const bool fit) {
 //! state's own source (no dt-dependent relaxation)
 
 void RadiationVet::TraceRays() {
+  const radvet::PhaseMark ph_mark("ph:ray");
   vet_ncall += 1.0;   // (the steady start's count of formal solutions)
   // Cartesian mesh: the slab (rays/sc_cart_setup.cpp)
   if (!vgd_on && vgd_slab < 0) ScSlabSelect();
@@ -752,6 +757,7 @@ Real RadiationVet::CellsWithoutRays() {
 //! t^n + (a21 + g) dt, and a backward-Euler solve's at t^{n+1}
 
 void RadiationVet::ClosureAfterSolve() {
+  const radvet::PhaseMark ph_mark("ph:mom_closure");
   const Real time = pmy_pack->pmesh->time;
   const Real dt = pmy_pack->pmesh->dt;
   // (an sdirk2 stage's sets are stage 2's, ClosureIterate)

@@ -26,6 +26,7 @@
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 #include "rad_vet/solve/rad_vet_flux.hpp"
+#include "rad_vet/rad_vet_phase.hpp"
 #include "utils/p_ledger.hpp"
 #include "utils/repro_sum.hpp"
 #include "utils/scratch_view.hpp"
@@ -824,6 +825,7 @@ void RadiationVet::HrFaceF() {
 //! relative to the sums of their magnitudes; printed once per solve (rank 0)
 
 void RadiationVet::HrBooks(const int phase) {
+  const radvet::PhaseMark ph_mark("ph:mom_books");
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, nx1 = id.nx1, nx2 = id.nx2, nx3 = id.nx3;
   const int is = id.is, js = id.js, ks = id.ks, nkji = nx3*nx2*nx1;

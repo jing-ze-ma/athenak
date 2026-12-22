@@ -36,6 +36,7 @@
 #include "mesh/mesh_layers.hpp"
 #include "rad_vet/solve/rad_vet_args.hpp"
 #include "rad_vet/grid/rad_vet_reduce.hpp"
+#include "rad_vet/rad_vet_phase.hpp"
 
 #if MPI_PARALLEL_ENABLED
 #include <mpi.h>
@@ -224,6 +225,7 @@ void RadiationVet::GhostPoison(const GSeg<T> &s, const bool pre) {
 template <typename T>
 void RadiationVet::GhostExchange(const std::vector<GSeg<T>> &sg,
                                  const int part) {
+  const radvet::PhaseMark ph_mark("ph:mom_halo");
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   int is = indcs.is, ie = indcs.ie;
   int js = indcs.js, je = indcs.je;

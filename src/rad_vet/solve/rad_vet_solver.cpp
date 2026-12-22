@@ -33,6 +33,7 @@
 #include "rad_vet/closure/rad_vet_moments.hpp"
 #include "rad_vet/grid/rad_vet_reduce.hpp"
 #include "rad_vet/solve/rad_vet_flux.hpp"
+#include "rad_vet/rad_vet_phase.hpp"
 #include "utils/scratch_view.hpp"
 
 namespace radvet {
@@ -466,6 +467,7 @@ void RadiationVet::LayerOperatorMatch(const int src, const int dst) {
 //! couplings and the coarse levels.  Also the face weights and the operator rows
 
 void RadiationVet::PreconditionerSetup() {
+  const radvet::PhaseMark ph_mark("ph:mom_setup");
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   int is = indcs.is, ie = indcs.ie;
   int js = indcs.js, je = indcs.je;
@@ -985,6 +987,7 @@ void RadiationVet::LineSolve(const MgLevel &lv, const int src, const int dst,
 //! pass, &2 a post-sweep (odd, then even)
 
 void RadiationVet::VCycle(const int l, const int src, const int dst) {
+  const radvet::PhaseMark ph_mark("ph:mom_mg" + std::to_string(l));
   const MgLevel f = GetMgLevel(l);
   LineSolve(f, src, dst, 0, -1);
   LineSolve(f, src, dst, 1, 1);
@@ -1041,6 +1044,7 @@ void RadiationVet::Precondition(const int src, const int dst) {
 //! the iteration count, negative if not converged
 
 int RadiationVet::SolveBiCGStab() {
+  const radvet::PhaseMark ph_mark("ph:mom_krylov");
   // the line solves' factorization: made anew in each linear solve, dropped at its end
   // (its memory is the arena's solver region, ray scratch outside the solve)
   struct PcrfScope {
