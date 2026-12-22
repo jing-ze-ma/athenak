@@ -363,25 +363,23 @@ void RadiationVet::TrkSetup(int i0) {
   }
   M.tf = D.tf;
   M.wt[0] = wt[0]; M.wt[1] = wt[1];
-  if (!trk_ntn && trk_set[2] > 0) {
-    // the unnamed 24 tangent strata, each a full turn of azimuths: one that spans more than
-    // two shells (the pairs' own spacing) leaves them too few lines near the horizontal
-    const int nt = trk_set[2];
-    const double a = SQR(M.rf[0]), b = SQR(M.rf[M.n1]) - a;
-    int bare = 0;
-    for (int q = 0; q < nt; ++q) {
-      const double p0 = sqrt(a + b*pow(static_cast<double>(q)/nt, 1.5));
-      const double p1 = sqrt(a + b*pow((q + 1.0)/nt, 1.5));
-      const auto f0 = std::upper_bound(M.rf.begin(), M.rf.end(), p0*(1.0 + 1.0e-12));
-      const int in = std::lower_bound(f0, M.rf.end(), p1*(1.0 - 1.0e-12)) - f0;
-      if (in > 2) {bare += in;}   // (radial faces inside the stratum)
+  if (!trk_ntn) {   // the tangent lines from the mesh and one angle, ray_trk_ang
+    // x: the shells' mean dr/r.  Lines tangent to one shell rise to sqrt(2 x) above the
+    // horizon inside it: two shells share a family where both stay below the angle, else a
+    // family a shell.  A cell sees the families of the ang^2/(2 x) shells below it within
+    // the angle: together their azimuths are 2 pi/ang
+    const Real x = log(M.rf[M.n1]/M.rf[0])/M.n1;
+    if (!trk_angn && sqrt(4.0*x) < 0.2) {
+      TrkFatal("the " + std::to_string(M.n1) + " shells are thin (dr/r = " +
+               std::to_string(x) + "): name the angle between the lines, rad_vet/ray_trk_ang "
+               "(0.2 on a star; the default 2 pi/192 is for coarse test meshes and would not "
+               "fit in the memory here), or name the lines, ray_trk_nt and ray_trk_nta");
     }
-    if (bare > 0) {
-      TrkFatal("the default lines (ray_trk_nt = 24) have more than two shells to a set of "
-               "tangent lines at " + std::to_string(bare) + " of " + std::to_string(M.n1) +
-               " shells: too few near the horizontal. For a star name ray_trk_nt = 0 (with "
-               "ray_trk_nc = 8, ray_trk_npsi = 12); to keep these lines name ray_trk_nt = 24");
-    }
+    const Real two = (sqrt(4.0*x) < trk_ang) ? 2.0 : 1.0;
+    const Real nf = std::max(1.0, SQR(trk_ang)/(2.0*two*x));
+    const int mlt = (two > 1.5) ? 4 : 8;   // (the images in the mirrors)
+    trk_set[2] = (two > 1.5) ? 0 : -1;
+    trk_set[3] = mlt*std::max(1, static_cast<int>(lround(2.0*M_PI/(trk_ang*nf*mlt))));
   }
   const int nth = std::min(std::max(1u, std::thread::hardware_concurrency()/D.nr), 16u);
   const trk::Set S = trk::Build(M, 4, 0.0, trk_set[0], trk_set[1], trk_set[2], 1, nth,
@@ -558,10 +556,10 @@ void RadiationVet::TrkSetup(int i0) {
   RV_REALLOC(fvc_dsb, nmb, id.nx3, id.nx2, id.nx1);
   RV_REALLOC(fvc_xn, nmb, id.nx3, id.nx2, id.nx1);
   if (D.me == 0) {
-    std::printf("<rad_vet> ray_trk: set %d %d %d from shell %d up, %d lines, %zu segments x "
+    std::printf("<rad_vet> ray_trk: set %d %d %d (tangent azimuths %d) from shell %d up, %d lines, %zu segments x "
                 "%d lanes, %d leaves on %d ranks; rank 0: %zu segments, %d batches (%.2f GB "
                 "light), sampled/true volume %.4f .. %.4f\n", trk_set[0], trk_set[1],
-                trk_set[2], i0, nlg, nsg, n3, D.ng, D.nr, ns, D.nb,
+                trk_set[2], trk_set[3], i0, nlg, nsg, n3, D.ng, D.nr, ns, D.nb,
                 2.0*mxs*n3*sizeof(TrkLight)/1.0e9, r0, r1);
   }
   // the tallies of I = 1: the same for every lane, of all lines on every rank

@@ -263,11 +263,12 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       vgd_trk = vgd_fvc = true;
       vgd_tdoh_on = false;   // (the lines hold no more than two lights beside the new one)
       if (!pin->DoesParameterExist("rad_vet","ray_face_own")) {cln_rfown = true;}
-      // ray_trk_nt = 0: the pairs, a tangent family for two shells, their volumes exact
-      // (stars, thin shells: nc 8 npsi 12 nta 8, or nc 16 npsi 12 lock 4 nta 12; nta 4
-      // leaves the cells beside a bright spot dark); -1: a family a shell, nta/8 lines
-      // with their mirror images (few, coarse shells).  _nta: tangent azimuths (0: npsi, 8
-      // with nt 0); _lock: core strata that share a direction and split the cell
+      // ray_trk_ang: the angle (radians) between the lines a cell sees near its horizon;
+      // the tangent lines follow from it and the mesh (TrkSetup).  ray_trk_nt names them
+      // instead: 0 a tangent family for two shells (_nta azimuths), -1 a family a shell,
+      // nta/8 lines with their mirror images, both with exact shell volumes; > 0 strata
+      // in p.  _nc, _npsi: the core lines; _lock: core strata that share a direction and
+      // split the cell
       const char *nm[5] = {"ray_trk_nc", "ray_trk_npsi", "ray_trk_nt", "ray_trk_nta",
                            "ray_trk_lock"};
       for (int a = 0; a < 5; ++a) {
@@ -275,6 +276,16 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
           trk_set[a] = pin->GetInteger("rad_vet",nm[a]);
           if (a == 2) {trk_ntn = true;}
         }
+      }
+      if (pin->DoesParameterExist("rad_vet","ray_trk_ang")) {
+        trk_angn = true;
+        trk_ang = pin->GetReal("rad_vet","ray_trk_ang");
+      }
+      if (!(trk_ang > 0.0) || (trk_ntn && trk_angn) || (!trk_ntn && trk_set[3] > 0)) {
+        std::cout << "### FATAL ERROR in " << __FILE__ << std::endl
+                  << "<rad_vet>/ray_trk: name ray_trk_ang > 0, or ray_trk_nt and _nta"
+                  << std::endl;
+        std::exit(EXIT_FAILURE);
       }
       if (trk_set[2] == 0 && trk_set[3] == 0) {trk_set[3] = 8;}
       if (pin->DoesParameterExist("rad_vet","ray_trk_old")) {
