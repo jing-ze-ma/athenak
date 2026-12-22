@@ -642,7 +642,7 @@ void RadiationVet::TrkSetup(int i0) {
   Put(D.bent, "trk_bent", bent); Put(D.bdk, "trk_bdk", bdk); Put(D.bwq, "trk_bwq", bwq);
   const size_t nt = static_cast<size_t>(nc)*n3;
   D.cs = DvceArray1D<TrkCell>("trk_cs", nt);
-  D.gd = DvceArray1D<TrkVec>("trk_gd", nt);
+  D.gd = DvceArray1D<TrkSlope>("trk_gd", nt);
   D.be = DvceArray1D<TrkVec>("trk_be", nt);
   D.q = DvceArray1D<TrkLight>(Kokkos::view_alloc("trk_q", Kokkos::WithoutInitializing),
                               2*mxs*n3);
@@ -715,7 +715,8 @@ void RadiationVet::TrkLoad() {
   const int n1 = D.n1, n3 = D.n3;
   const TrkCells ce = D.ce;
   auto cs = D.cs;
-  auto be = D.be, gd = D.gd;
+  auto be = D.be;
+  auto gd = D.gd;
   auto hr = D.hr;
   auto org = D.org;
   auto v = vray_cs;
@@ -836,13 +837,12 @@ void RadiationVet::TrkLoad() {
       o.s += Kokkos::fmin(f, TrkReal(1.0))*(y*b + x*d);
       return o;
     };
-    TrkVec g;
+    TrkSlope g;
     const int im = (i > 0) ? i - 1 : 0, ip = (i < n1 - 1) ? i + 1 : i;
     g.a = sl(i > 0 ? nb(im) : z, hr(im), hr(i),
              i < n1 - 1 ? nb(ip) : z, hr(ip));
     g.b = sl(cs(at(i,j-1,k)), 1.0, 1.0, cs(at(i,j+1,k)), 1.0);
     g.c = sl(cs(at(i,j,k-1)), 1.0, 1.0, cs(at(i,j,k+1)), 1.0);
-    g.d = 0.0;
     const TrkReal f = TrkReal(1 - 1e-6)*c.s/(Kokkos::fabs(g.a) + Kokkos::fabs(g.b) +
                                              Kokkos::fabs(g.c) + TrkReal(1e-35));
     if (f < 1) {g.a *= f; g.b *= f; g.c *= f;}
@@ -894,13 +894,19 @@ void TrkGH(const TrkReal d, const TrkReal e, TrkReal &g, TrkReal &h) {
 // exit's I - Sb and the mean I - (Sa + Sb)/2
 KOKKOS_INLINE_FUNCTION
 void TrkCross(const TrkReal d, const TrkReal y, const TrkReal Sa, const TrkReal Sb,
-              const TrkReal D, TrkReal &out, TrkReal &mean) {
+              const TrkReal D, TrkReal &out, TrkReal &mean, TrkReal &g, TrkReal &h) {
   const TrkReal e = -Kokkos::expm1(-d);
-  TrkReal g, h;
   TrkGH(d, e, g, h);
   const TrkReal za = (y - 1)*Sa, zb = (y - 1)*Sb, dT = y*(Sb - Sa), p = 1 - g;
   out = zb + (D - za)*(1 - e) - dT*p;
   mean = TrkReal(0.5)*(za + zb) + (D - za)*p - dT*h;
+}
+
+KOKKOS_INLINE_FUNCTION
+void TrkCross(const TrkReal d, const TrkReal y, const TrkReal Sa, const TrkReal Sb,
+              const TrkReal D, TrkReal &out, TrkReal &mean) {
+  TrkReal g, h;
+  TrkCross(d, y, Sa, Sb, D, out, mean, g, h);
 }
 
 // the same with the time term, ql = its depth, Io the stored mean (ray_trk_old = 1;
@@ -938,9 +944,8 @@ KOKKOS_INLINE_FUNCTION
 void TrkCrossFill(const TrkReal d, const TrkReal ql, const TrkReal y, const TrkReal Sa,
                  const TrkReal Sb, const TrkReal D, const TrkReal Io, TrkReal &out,
                  TrkReal &mean) {
-  TrkCross(d, y, Sa, Sb, D, out, mean);
   TrkReal g, h;
-  TrkGH(d, -Kokkos::expm1(-d), g, h);
+  TrkCross(d, y, Sa, Sb, D, out, mean, g, h);
   const TrkReal Sm = TrkReal(0.5)*(Sa + Sb), M = Sm + mean, o = Sb + out, P = (1 - g)/h;
   const bool lit = M > TrkReal(1.0e-10)*Kokkos::fabs(Io) + TrkReal(1.0e-35) && o > 0;
   const TrkReal rho = lit ? o/M : TrkReal(1.0), b = d + ql + P*rho;
@@ -990,7 +995,8 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
   auto s0 = D.s0;
   auto core = D.core;
   auto cs = D.cs;
-  auto gd = D.gd, be = D.be;
+  auto gd = D.gd;
+  auto be = D.be;
   auto q = D.q;
   auto b0 = D.b0;
   const int form = trk_old;
@@ -1023,14 +1029,14 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
     // a crossing: optical depth d, its time term's ql and old light, T = xa Sx; Sx at its
     // two ends from the
     // cell's S and slopes
-    struct Cr {TrkReal d, ql, xa, io, chi, sin, sout, be1, neg;};
+    struct Cr {TrkReal d, ql, xa, io, chi, sin, sout; int fl;};   // (fl: 1 first order, 2 Io < 0)
     auto get = [&](const int64_t s, const int dir) {
       const TrkSeg g = sg(s);
       int k = a + g.dk;
       if (k >= n3) {k -= n3;}
       const int64_t c = static_cast<int64_t>(g.c)*n3 + k;
       const TrkCell x = cs(c);
-      const TrkVec G = gd(c);
+      const TrkSlope G = gd(c);
       Cr o;
       o.chi = x.chi;
       TrkReal cl = x.chi;
@@ -1043,7 +1049,8 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
         cl *= gm;
         o.xa = i2*i2;
       }
-      o.ql = o.io = o.be1 = o.neg = 0.0;
+      o.ql = o.io = 0.0;
+      o.fl = 0;
       if constexpr (TD) {
         o.ql = tq*g.len;
         o.io = static_cast<TrkReal>(static_cast<Real>(old(0,0,0,2*s + dir,a)));
@@ -1052,20 +1059,22 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
                              in0(0,0,0,2*s + dir,a)));
           const TrkReal i0 = rb*in;
           o.io = v0*o.io + v1*in;
-          if (o.io < 0) {o.neg = 1.0;}
+          if (o.io < 0) {o.fl = 2;}
           if (o.io < i0) {
             const TrkReal th = (o.io > 0) ? o.io/i0 : TrkReal(0.0);
             const TrkReal qf = rb + (1 - rb)*th;
             o.io = ((1 - th)*i0 + th*o.io)/qf;
             o.ql *= qf;
-            o.be1 = 1.0;
+            o.fl |= 1;
           }
         }
       }
       o.d = cl*g.len;
-      const int e = dir ? 3 : 0, f = 3 - e;
-      o.sin = x.s + (g.xi[e]*G.a + g.xi[e+1]*G.b + g.xi[e+2]*G.c);
-      o.sout = x.s + (g.xi[f]*G.a + g.xi[f+1]*G.b + g.xi[f+2]*G.c);
+      // (no index found at run time: it would put the segment on the stack)
+      const TrkReal s0_ = x.s + (g.xi[0]*G.a + g.xi[1]*G.b + g.xi[2]*G.c);
+      const TrkReal s1_ = x.s + (g.xi[3]*G.a + g.xi[4]*G.b + g.xi[5]*G.c);
+      o.sin = dir ? s1_ : s0_;
+      o.sout = dir ? s0_ : s1_;
       return o;
     };
     const int64_t blo = lo(l), bhi = hi(l);   // (below the ray cut)
@@ -1111,8 +1120,8 @@ void RadiationVet::TrkWalk(const int ib, const bool first) {
           }
         }
         if (cut && s == e0) {b0(t).chi = Dp; b0(t).s = Sa;}
-        nt += c.be1;
-        nv += c.neg;
+        if (c.fl & 1) {nt += 1.0;}
+        if (c.fl & 2) {nv += 1.0;}
         // the source: the cell's own linear S at every depth (Sa, Sb, one value on both
         // sides of a crossing, are only the reference the stored exits are taken from)
         const TrkReal Ta = c.sin, Tb = c.sout;
@@ -1189,7 +1198,8 @@ void RadiationVet::TrkBook(const int ib, const Real top, const int lv) {
   auto u = D.us[lv];
   const TrkMap mp = D.mp;
   auto cs = D.cs;
-  auto be = D.be, gd = D.gd;
+  auto be = D.be;
+  auto gd = D.gd;
   const bool dop = D.iso.is_allocated() && ScDop(), add = !D.b0lf[ib];
   const size_t ob = 6*static_cast<size_t>(nc)*ib;
   const TrkReal tp = top;
@@ -1209,7 +1219,7 @@ void RadiationVet::TrkBook(const int ib, const Real top, const int lv) {
     if (dop) {b = be(t);}
     Real m[TRK_F] = {0.0};
     unsigned e = off(ob + 6*c);
-    const TrkVec G = gd(t);
+    const TrkSlope G = gd(t);
     const Real wv = w0*iv(c);
     for (int f = 0; f < 6; ++f) {
       Real F[5] = {0.0}, H[3] = {0.0};
@@ -1218,9 +1228,17 @@ void RadiationVet::TrkBook(const int ib, const Real top, const int lv) {
         e = e1;
         continue;
       }
+      // (the next exit's segment is asked for before this one's light is worked on)
+      unsigned idn = (e < e1) ? en(e) : 0;
+      TrkSeg gn;
+      if (e < e1) {gn = sg(sb + idn/2);}
       for (; e < e1; ++e) {
-        const unsigned id = en(e);
-        const TrkSeg g = sg(sb + id/2);
+        const unsigned id = idn;
+        const TrkSeg g = gn;
+        if (e + 1 < e1) {
+          idn = en(e+1);
+          gn = sg(sb + idn/2);
+        }
         const TrkReal wq = lw(g.l), sn = (id & 1u) ? -1.0 : 1.0;
         struct {TrkReal wl, n[3];} E = {wq*g.len*wv, {sn*g.n[0], sn*g.n[1], sn*g.n[2]}};
         int a = k - g.dk;
@@ -1231,16 +1249,26 @@ void RadiationVet::TrkBook(const int ib, const Real top, const int lv) {
                                          (g.xi[2] + g.xi[5])*G.c);
         const Real wi = E.wl*v.i;
         m[TRK_J] += wi;
-        for (int r = 0; r < 3; ++r) {
-          const Real wn = wi*E.n[r];
-          m[TRK_K+r] += wn*E.n[r];
-          const bool up = E.n[r] > 0;
-          m[(up ? TRK_HP : TRK_HM) + r] += wn;
-          for (int s = 0; s < 3 && up; ++s) {m[TRK_KP+3*r+s] += wn*E.n[s];}
-          if (r == 0 && !up) {
-            for (int s = 0; s < 3; ++s) {m[TRK_KM+s] += wn*E.n[s];}
+        // (every sum at a fixed place: one found at run time puts them all on the stack)
+        const auto way = [&](const Real wn, const TrkReal nr, Real &K, Real &hp, Real &hm,
+                             Real &p0, Real &p1, Real &p2) {
+          K += wn*nr;
+          if (nr > 0) {
+            hp += wn;
+            p0 += wn*E.n[0]; p1 += wn*E.n[1]; p2 += wn*E.n[2];
+          } else {
+            hm += wn;
           }
+        };
+        const Real w1 = wi*E.n[0];
+        way(w1, E.n[0], m[TRK_K], m[TRK_HP], m[TRK_HM], m[TRK_KP], m[TRK_KP+1], m[TRK_KP+2]);
+        if (!(E.n[0] > 0)) {
+          m[TRK_KM] += w1*E.n[0]; m[TRK_KM+1] += w1*E.n[1]; m[TRK_KM+2] += w1*E.n[2];
         }
+        way(wi*E.n[1], E.n[1], m[TRK_K+1], m[TRK_HP+1], m[TRK_HM+1], m[TRK_KP+3],
+            m[TRK_KP+4], m[TRK_KP+5]);
+        way(wi*E.n[2], E.n[2], m[TRK_K+2], m[TRK_HP+2], m[TRK_HM+2], m[TRK_KP+6],
+            m[TRK_KP+7], m[TRK_KP+8]);
         m[TRK_K+3] += wi*E.n[0]*E.n[1];
         m[TRK_K+4] += wi*E.n[0]*E.n[2];
         m[TRK_K+5] += wi*E.n[1]*E.n[2];

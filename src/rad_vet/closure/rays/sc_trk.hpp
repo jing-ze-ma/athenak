@@ -76,7 +76,8 @@ struct TrkCells {
     i = s.i; j = s.j; k = s.k + sh(s.i).u*static_cast<int>(t % n);
   }
 };
-struct TrkVec {TrkReal a, b, c, d;};         // slopes of S (half a cell); beta and gamma
+struct TrkVec {TrkReal a, b, c, d;};         // beta and gamma
+struct TrkSlope {TrkReal a, b, c;};          // slopes of S (half a cell)
 struct TrkLight {TrkReal i, d, s;};          // mean light, exit's D, exit's Sx
 
 // tally slots (per cell): moments, then per face 5: sum D, sum I, sum f_c I
@@ -155,7 +156,8 @@ struct TrkData {
                                      // layer's cells in theta and phi
   // state
   DvceArray1D<TrkCell> cs;
-  DvceArray1D<TrkVec> gd, be;
+  DvceArray1D<TrkSlope> gd;
+  DvceArray1D<TrkVec> be;
   DvceArray1D<TrkLight> q;           // one batch
   DvceArray1D<TrkCell> b0;           // (line, lane): the entering D, Sx at the cut
   DvceArray2D<Real> iso;             // (slot, c): the tallies of I = 1
