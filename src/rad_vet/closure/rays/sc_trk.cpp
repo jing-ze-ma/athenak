@@ -400,7 +400,7 @@ void RadiationVet::TrkSetup(int i0) {
     trk_set[3] = mlt*std::max(1, static_cast<int>(lround(2.0*M_PI/(trk_ang*nf*mlt))));
   }
   const int nth = std::min(std::max(1u, std::thread::hardware_concurrency()/D.nr), 16u);
-  const trk::Set S = trk::Build(M, 4, 0.0, trk_set[0], trk_set[1], trk_set[2], fm, nth,
+  trk::Set S = trk::Build(M, 4, 0.0, trk_set[0], trk_set[1], trk_set[2], fm, nth,
                               trk_set[3], trk_set[4]);
   // the slots, the rows (i, j) and the layers' face frames
   std::vector<TrkSlt> sl;
@@ -440,15 +440,46 @@ void RadiationVet::TrkSetup(int i0) {
   const size_t nsg = S.sg.size();
   D.nsg = nsg; D.nc = sl.size(); D.w = S.ln[0].wd;
   const int nlg = S.ln.size(), nc = D.nc;
-  // the leaves: runs of lines of about equal numbers of segments
-  std::vector<int> lf = {0};
-  for (int l = 1; l < nlg; ++l) {
-    if (static_cast<int>(lf.size()) < D.ng &&
-        static_cast<double>(S.ln[l].s0)*D.ng >= static_cast<double>(nsg)*lf.size()) {
-      lf.push_back(l);
+  // batches: runs of lines of about equal numbers of segments, whose light fits in
+  // ray_trk_store GB (the same ones on any number of ranks).  The lines come family by
+  // family and a family's crossings cost their own time, so the leaves take the runs in
+  // turn, up and down: each holds some of every kind
+  std::vector<int> lf, lb;   // first lines: of the leaves, of the batches
+  {
+    const double b = 2.0*n3*sizeof(TrkLight)*nsg/D.ng;
+    const int nbl = std::max(1, static_cast<int>(std::ceil(b/(trk_store*1.0e9))));
+    const int nru = std::min(nbl, nlg/D.ng)*D.ng;
+    if (nru < 1) {TrkFatal("fewer lines than leaves");}
+    std::vector<int> c = {0};
+    for (int l = 1; l < nlg; ++l) {
+      const int left = nru - static_cast<int>(c.size());
+      if (left > 0 && (nlg - l == left || static_cast<double>(S.ln[l].s0)*nru >=
+                                          static_cast<double>(nsg)*c.size())) {
+        c.push_back(l);
+      }
     }
+    c.push_back(nlg);
+    D.nru = nru;
+    trk::Set T;
+    T.nfam = S.nfam; T.nc = S.nc;
+    T.ln.reserve(nlg); T.sg.reserve(nsg); T.wl.reserve(nsg);
+    for (int f = 0; f < D.ng; ++f) {
+      lf.push_back(T.ln.size());
+      for (int q = 0; q < nru/D.ng; ++q) {
+        const int r = q*D.ng + ((q % 2 == 0) ? f : D.ng - 1 - f);
+        lb.push_back(T.ln.size());
+        for (int l = c[r]; l < c[r+1]; ++l) {
+          trk::Line x = S.ln[l];
+          const size_t a = x.s0;
+          x.s0 = T.sg.size();
+          T.ln.push_back(x);
+          T.sg.insert(T.sg.end(), S.sg.begin() + a, S.sg.begin() + a + x.ns);
+          T.wl.insert(T.wl.end(), S.wl.begin() + a, S.wl.begin() + a + x.ns);
+        }
+      }
+    }
+    std::swap(S, T);
   }
-  if (static_cast<int>(lf.size()) != D.ng) {TrkFatal("fewer lines than leaves");}
   lf.push_back(nlg);
   const int nlf = D.ng/D.nr;
   for (int r = 0; r <= D.nr; ++r) {D.lr.push_back(lf[r*nlf]);}
@@ -516,23 +547,17 @@ void RadiationVet::TrkSetup(int i0) {
   }
   Kokkos::deep_copy(D.ro, ro);
   Put(D.ar, "trk_ar", ar);
-  // batches: the light store of one within ray_trk_store GB, none across two leaves (the
-  // same batches on any number of ranks)
   size_t mxs = 0;
-  for (int f = 0; f < nlf; ++f) {
-    const int l0 = lf[D.me*nlf + f], l1 = lf[D.me*nlf + f + 1];
-    size_t b = S.ln[l0].s0;
-    D.bl.push_back(l0 - la); D.bs.push_back(b - sa); D.b0lf.push_back(1);
-    for (int l = l0 + 1; l < l1; ++l) {
-      const size_t e = S.ln[l].s0 + S.ln[l].ns;
-      if ((e - b)*2.0*n3*sizeof(TrkLight) > trk_store*1.0e9) {
-        b = S.ln[l].s0;
-        D.bl.push_back(l - la); D.bs.push_back(b - sa); D.b0lf.push_back(0);
-      }
+  for (int l : lb) {
+    if (l < la || l >= la + nl) {continue;}
+    const bool lead = std::find(lf.begin(), lf.end(), l) != lf.end();
+    if (lead && !D.b1lf.empty()) {   // (the batch before ends its leaf)
+      D.b1lf.back() = std::count(D.b0lf.begin(), D.b0lf.end(), 1) - 1;
     }
-    D.b1lf.resize(D.bl.size(), -1);
-    D.b1lf.back() = f;
+    D.bl.push_back(l - la); D.bs.push_back(S.ln[l].s0 - sa); D.b0lf.push_back(lead);
+    D.b1lf.push_back(-1);
   }
+  D.b1lf.back() = nlf - 1;
   D.nb = D.bl.size();
   D.bl.push_back(nl);
   D.bs.push_back(ns);
@@ -2397,9 +2422,9 @@ constexpr int kTrkHd = 512;                    // the header's bytes
 constexpr int64_t kTrkIo = int64_t{1} << 25;   // values at a time through the host
 
 void TrkRstHead(const TrkData &D, const int *set, const int nl, int64_t *h) {
-  const int64_t v[] = {0x4b52545941524d56, 1, nl, D.i0, D.n1, D.nct, D.n3,
+  const int64_t v[] = {0x4b52545941524d56, 2, nl, D.i0, D.n1, D.nct, D.n3,
                        static_cast<int64_t>(D.nsg), set[0], set[1], set[2], set[3], set[4],
-                       static_cast<int64_t>(sizeof(RayReal))};
+                       static_cast<int64_t>(sizeof(RayReal)), D.nru};
   std::fill(h, h + kTrkHd/8, 0);
   std::copy(std::begin(v), std::end(v), h);
 }
