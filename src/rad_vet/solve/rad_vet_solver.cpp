@@ -1175,7 +1175,9 @@ int RadiationVet::SolveBiCGStab() {
     }
     cln_ewr = r0;
     cln_eta = eta;
-    tol = fmax(eta*r0, 0.1*cln_tolb);
+    // (newton_acc: a pass that may be the last one to the accuracy itself.  The new state
+    // takes the fluxes of X, so what is left of a row's residual goes into the cell's E)
+    tol = (cln_acc > 0.0 && cln_last) ? 0.5*cln_acc : fmax(eta*r0, 0.1*cln_tolb);
   }
   // not with the budget: also
   // require max_i |r_i|/(a_i E_i) <= cnorm, a_i the diagonal, E_i the max of E^k and |X|
@@ -1209,9 +1211,12 @@ int RadiationVet::SolveBiCGStab() {
     }, Kokkos::Max<Real>(a));
     return GlobalReduce(a, true) <= 1.0;
   };
+  cln_rlin = rmx;
   if (conv(sr, rr, rmx, tol, rcm)) return 0;
   auto done = [&](const int it) {
-    return restart(it, true) && conv(sr, rr, rmx, 10.0*tol, rcm);
+    if (!restart(it, true)) return false;
+    cln_rlin = rmx;
+    return conv(sr, rr, rmx, ((cln_acc > 0.0 && cln_last) ? 2.0 : 10.0)*tol, rcm);
   };
 
   const Real eps = std::numeric_limits<Real>::epsilon();

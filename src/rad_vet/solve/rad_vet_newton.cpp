@@ -460,6 +460,7 @@ bool RadiationVet::PassSolve(SolvePass &p) {
   // (a stage's pass 0 without a closure pass too: in the budget norm to the closure
   // pass's tolerance, 0.1 newton_conv_max; H200 c491: Krylov -15/-20 %)
   if (cnext) cln_ewr = -3.0;
+  cln_last = !cnext && p.n > (p.clos1 ? p.cpass : 1);
   cln_layc = true;    // (layered mesh: the Krylov vectors' ghosts piecewise constant)
   hostpump::Poke(15.0);
   p.nit = SolveBiCGStab();
@@ -972,6 +973,7 @@ bool RadiationVet::PassSettled(SolvePass &p) {
   const bool lo = (p.Settled(p.de, p.de0, cln_fe) || rem(p.de, p.de0, p.tol_nl)) &&
                   (p.Settled(p.dv, p.dv0, cln_fv, tv) || rem(p.dv, p.dv0, tv)) &&
                   !(p.clos1 && p.n < p.cpass + 1) &&
+                  !(cln_bon && cln_acc > 0.0 && !(cln_rlin <= cln_acc)) &&
                   !(p.clos1 && cln_rotx && t2_solve == VET_T2S_STAGE1 &&
                     p.n < p.cpass + kRotClosPasses - 1);
   if (cln_cearly && cln_bon) {
