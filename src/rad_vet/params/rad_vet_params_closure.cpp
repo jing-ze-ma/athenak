@@ -265,7 +265,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       if (!pin->DoesParameterExist("rad_vet","ray_face_own")) {cln_rfown = true;}
       // ray_trk_ang: the angle (radians) between the lines a cell sees near its horizon;
       // the tangent lines follow from it and the mesh (TrkSetup).  ray_trk_nt names them
-      // instead: 0 a tangent family for two shells (_nta azimuths), -1 a family a shell,
+      // instead (the angle is then not read): 0 a tangent family for two shells (_nta azimuths), -1 a family a shell,
       // both with exact shell volumes, their azimuths turned from family to family; > 0 strata
       // in p.  _nc, _npsi: the core lines; _lock: core strata that share a direction and
       // split the cell
@@ -281,9 +281,9 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         trk_angn = true;
         trk_ang = pin->GetReal("rad_vet","ray_trk_ang");
       }
-      if (!(trk_ang > 0.0) || (trk_ntn && trk_angn) || (!trk_ntn && trk_set[3] > 0)) {
+      if (!(trk_ang > 0.0) || (!trk_ntn && trk_set[3] > 0)) {
         std::cout << "### FATAL ERROR in " << __FILE__ << std::endl
-                  << "<rad_vet>/ray_trk: name ray_trk_ang > 0, or ray_trk_nt and _nta"
+                  << "<rad_vet>/ray_trk: ray_trk_ang > 0; ray_trk_nta only with ray_trk_nt"
                   << std::endl;
         std::exit(EXIT_FAILURE);
       }

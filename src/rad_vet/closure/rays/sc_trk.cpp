@@ -372,7 +372,7 @@ void RadiationVet::TrkSetup(int i0) {
     if (!trk_angn && sqrt(4.0*x) < 0.2) {
       TrkFatal("the " + std::to_string(M.n1) + " shells are thin (dr/r = " +
                std::to_string(x) + "): name the angle between the lines, rad_vet/ray_trk_ang "
-               "(0.2 on a star; the default 2 pi/192 is for coarse test meshes and would not "
+               "(0.3 on a star; the default 2 pi/192 is for coarse test meshes and would not "
                "fit in the memory here), or name the lines, ray_trk_nt and ray_trk_nta");
     }
     const Real two = (sqrt(4.0*x) < trk_ang) ? 2.0 : 1.0;

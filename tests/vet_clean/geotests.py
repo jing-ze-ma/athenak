@@ -910,7 +910,8 @@ def flux_trans(c, n=96):
             'problem/r0': 1.0, 'problem/width': 0.25}
     for tag, eps in (('scat', 0.0), ('abs', 1.0), ('eps01', 0.1)):
         o = held(chi0, kap, n, 1.0, 2.0, 16, 1.0e4 if eps == 0 else 100.0, **dict(prof, **wall))
-        o.update({'rad_vet/kappa_p': eps*kap, 'rad_vet/kappa_s': (1.0 - eps)*kap})
+        o.update({'rad_vet/kappa_p': eps*kap, 'rad_vet/kappa_s': (1.0 - eps)*kap,
+                  'rad_vet/ray_trk_ang': 0.3})   # (thin shells: read by ray_trk only)
         if eps == 0.0:
             o.update({'rad_vet/implicit_bc_x1min': 'flux', 'rad_vet/implicit_flux_x1min':
                       1.0e-3, 'rad_vet/implicit_ebath_x1min': None, 'problem/gas_teq': 'false',
