@@ -953,6 +953,14 @@ void RadiationVet::ScTables(const Real alpha) {
   ScMrUp(vgd_mrt, DevExeSpace());
   if (vgd_wint) {ScWallUp(vgd_m3, vgd_w3, DevExeSpace(), true);}
   Kokkos::deep_copy(vgd_wall, H.w);
+  vgd_nowall = true;
+  for (int m = 0; m < static_cast<int>(H.w.extent(0)); ++m) {
+    for (int k = 0; k < static_cast<int>(H.w.extent(1)); ++k) {
+      for (int j = 0; j < static_cast<int>(H.w.extent(2)); ++j) {
+        vgd_nowall = vgd_nowall && H.w(m,k,j) == 0;
+      }
+    }
+  }
   Kokkos::deep_copy(vgd_map, H.mp);
   const int n = vgd_n;
   if (vgd_jlx) {

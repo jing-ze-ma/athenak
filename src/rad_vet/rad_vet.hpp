@@ -1494,6 +1494,20 @@ class RadiationVet {
       return d(off(m,i) + v +
                static_cast<int64_t>(n)*(kk + static_cast<int64_t>(c3)*jj));
     }
+    // the index of value 0 of band cell (k, j): value v is d(Cell + v), the element
+    // operator() returns.  Out of the slab: counted as there (fatal, ScPost)
+    KOKKOS_INLINE_FUNCTION
+    int64_t Cell(const int m, const int k, const int j, const int i) const {
+      const int wl = wi(i);
+      const int bk0 = sb(m,0)*wl, bj0 = sb(m,2)*wl;
+      const int c3 = nx3 + bk0 + sb(m,1)*wl, c2 = nx2 + bj0 + sb(m,3)*wl;
+      const int kk = k - (w - bk0), jj = j - (w - bj0);
+      if (kk < 0 || kk >= c3 || jj < 0 || jj >= c2) {
+        Kokkos::atomic_add(&oos(0), 1.0);
+        return off(m,i);
+      }
+      return off(m,i) + static_cast<int64_t>(n)*(kk + static_cast<int64_t>(c3)*jj);
+    }
     // slab (m, i) for repeated interior reads of one thread: value (v, k, j) of an
     // active cell (w <= k < w + nx3, w <= j < w + nx2) is d(b + v + n*(k + c3*j)),
     // the element operator() returns (no band test needed there)
@@ -1629,6 +1643,7 @@ class RadiationVet {
   void ScRingSweepEnd();
   int ScRingFreeSlot(const int avoid) const;
   Kokkos::View<int ***, LayoutWrapper, DevMemSpace> vgd_wall;    // (m, k, j)
+  bool vgd_nowall = false;   // vgd_wall is 0 everywhere (ScTables)
   // direction indices: int16_t, vgd_n <= 32767 (ScInit)
   Kokkos::View<int16_t ****, LayoutWrapper, DevMemSpace> vgd_map;    // (m, k, j, d)
   DvceArray4D<Real> vgd_mr;    // (m, k, j, d): n . r_hat of the value stored there (cs)
