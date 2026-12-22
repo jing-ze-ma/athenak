@@ -824,7 +824,9 @@ int64_t RadiationVet::MemArenaBuildNeed() const {
   const auto &id = pm->mb_indcs;
   const int64_t nmb = pmy_pack->nmb_thispack;
   const bool six = pm->use_cubed_sphere && vgd_nb1 == 1 && !cln_scmem;
-  const bool gl = (pm->use_spherical_polar && pm->three_d && !cln_scmem) || six;
+  // (ray_trk: RayFaceSums does not run)
+  const bool gl = !vgd_trk &&
+                  ((pm->use_spherical_polar && pm->three_d && !cln_scmem) || six);
   const int64_t nc = std::min(vgd_n, six ? std::max(cln_hmax/4, 1) : cln_hmax);
   const int64_t n1 = id.nx1 + 2*id.ng, n2 = (id.nx2 > 1) ? id.nx2 + 2*id.ng : 1;
   const int64_t n3 = (id.nx3 > 1) ? id.nx3 + 2*id.ng : 1;
@@ -842,7 +844,9 @@ int64_t RadiationVet::MemArenaTailNeed() const {
   const Mesh *pm = pmy_pack->pmesh;
   const auto &id = pm->mb_indcs;
   const bool six = pm->use_cubed_sphere && vgd_nb1 == 1 && !cln_scmem;
-  const bool gl = (pm->use_spherical_polar && pm->three_d && !cln_scmem) || six;
+  // (ray_trk: RayFaceSums does not run)
+  const bool gl = !vgd_trk &&
+                  ((pm->use_spherical_polar && pm->three_d && !cln_scmem) || six);
   const int64_t g = gl ? static_cast<int64_t>(pmy_pack->nmb_thispack)*vgd_n*
                          (six ? 6 : ((vgd_nb1 > 1) ? 4 : 2))*std::max(id.nx3, id.nx2)*
                          std::max(id.nx1 + 2*id.ng, id.nx2) : 0;

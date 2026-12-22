@@ -29,6 +29,7 @@
 #include "parameter_input.hpp"
 #include "tasklist/task_list.hpp"
 #include "bvals/bvals.hpp"
+#include "outputs/io_wrapper.hpp"
 #include "utils/host_pump.hpp"
 #include "utils/time_table.hpp"
 #include "rad_vet/params/rad_vet_defs.hpp"
@@ -1270,6 +1271,7 @@ class RadiationVet {
   // azimuths, tangent p strata; trk_store: GB of light per batch of lines; the old light
   // (vgd_tds, vgd_tdp, vgd_tdo, trk_cur) one value per crossing and lane
   bool vgd_trk = false;
+  bool trk_ntn = false;   // ray_trk_nt named in the deck
   int trk_set[5] = {16, 24, 24, 0, 1};   // [3], [4]: ray_trk_nta, ray_trk_lock
   Real trk_store = 20.0;
   // ray_trk_old: a crossing's time term, 3 TrkCrossFill, 1 TrkCrossOld, 0 none: static
@@ -1280,16 +1282,30 @@ class RadiationVet {
   Real trk_b[2] = {1.0, 0.0};
   std::shared_ptr<TrkData> trk;
   RayArr5D trk_cur;
-  void TrkSetup();
+  int trk_leaves = 8;     // runs of lines tallied alone: the most ranks (rays/sc_trk.hpp)
+  void TrkSetup(int i0 = -1);
+  int TrkBase() const;
+  void TrkMove(const int i0);
+  int trk_0[2] = {0, 0};   // I^0's lines (first shell) and cut, for the first step's redos
+  void TrkRedo(const bool save);
+  void TrkStatic();
+  DvceArray1D<Real> TrkMean(const RayArr5D &x);
+  void TrkLeaves(const Real top, const std::function<void(int)> &walk);
   void TrkHin();
   void TrkLoad();
   void TrkPass();
   template <bool DOP, bool TD> void TrkWalk(const int ib, const bool first);
-  void TrkBook(const int ib, const Real top);
+  void TrkBook(const int ib, const Real top, const int lv);
   void TrkClosure();
   void TrkTdInit();
-  void TrkRst(const RayArr5D &x, const int m0, const int q0, const int c0);
-  void TrkRstLoad(const RayArr5D &x, const int q0);
+  // the old light behind the restart file's records (at: its place, one: a file per rank);
+  // a restart's file, kept until the first build reads it
+  std::string trk_rstf;
+  IOWrapperSizeT trk_rsta = 0;
+  bool trk_rst1 = false;
+  void TrkRstWrite(IOWrapper &f, const IOWrapperSizeT at, const bool one);
+  bool TrkRstHave();
+  void TrkRstLoad(const RayArr5D &x, const int q);
   void TrkTdCopy();
   void TrkTdSpare(const bool own = false);
   void TrkTdVec(const bool bdf, const Real b0, const Real b1);
@@ -2337,9 +2353,8 @@ class RadiationVet {
   // restart channels: I^n, (the one build: I^{n-1} and its time, HrTdRst), iw's
   // E^n, vgd_tda
   // (the one build: I^{n-1}, its time and, with a rotating set, its set vgd_tdoa)
-  // HrTdNd: channels of one light: the directions; ray_trk: a cell's crossings (TrkRst)
-  int trk_nch = 0;
-  int HrTdNd() const {return vgd_trk ? trk_nch : vgd_n;}
+  // HrTdNd: channels of one light: the directions; ray_trk: none (TrkRstWrite)
+  int HrTdNd() const {return vgd_trk ? 0 : vgd_n;}
   int HrTdNch() const {
     return 2*HrTdNd() + 3 + (ScRotOn() ? 1 : 0);
   }

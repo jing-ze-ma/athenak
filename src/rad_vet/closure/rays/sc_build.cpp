@@ -53,6 +53,10 @@ void ScChartTrig(const bool sth, const bool gph, const TN &thn, const TP &phc,
 void RadiationVet::ScSource() {
   MemArenaTail();
   VetRaySource();
+  if (vgd_trk) {   // (the lines read vray_cs and fill their own mirrors: no band)
+    vgd_cur = DevExeSpace();
+    return;
+  }
   // every shell: the rays and the closure read the whole column
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int og = vgd_w - indcs.ng, ok = vgd_w - indcs.ks;

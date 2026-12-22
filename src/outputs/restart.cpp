@@ -1127,6 +1127,8 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
   // write cell-centered variables in parallel
   IOWrapperSizeT offset_myrank = (step1size + step2size + step3size
                                   + sizeof(IOWrapperSizeT));
+  const IOWrapperSizeT trk_at = offset_myrank + data_size*(single_file_per_rank ?
+                                pm->nmb_thisrank : pm->nmb_total);
   // <output>/compress: the writes below are noted, packed and written by PackFlush (same
   // offsets; io_wrapper.hpp)
   if (out_params.compress) resfile.PackBegin(offset_myrank, single_file_per_rank);
@@ -1746,6 +1748,11 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
   write_group(outarray_x1e, nx1e, "rad_vet vet_x1 warm start");
   // and the ray_fvc planes last (kVetFvcRstMagic)
   write_group(outarray_fvc, nfvc, "rad_vet ray_fvc planes");
+  // behind all records: the lines' old light (ray_trk)
+  if (pradvet != nullptr) {
+    pradvet->TrkRstWrite(resfile, trk_at, single_file_per_rank);
+    prog("the rays' old light");
+  }
 
   // close file, clean up
   resfile.Close(single_file_per_rank);

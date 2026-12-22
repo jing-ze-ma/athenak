@@ -635,6 +635,8 @@ void RadiationVet::FrefSetSolve(Driver *pdrive, const Real key) {
     return c;
   };
   auto tds = vgd_tds, tdp = vgd_tdp;   // (RayArr5D)
+  auto trk0 = trk;   // (their lines; the side solve makes its own)
+  if (vgd_trk) {trk = nullptr; trk_cur = RayArr5D();}
   auto tdr = vgd_tdr, tdrtop = vgd_tdrtop;
   auto tdm = vgd_tdm;
   auto tdmh = vgd_tdmh;
@@ -711,6 +713,7 @@ void RadiationVet::FrefSetSolve(Driver *pdrive, const Real key) {
   pm->dt = dt0;
   vgd_tds = tds;
   vgd_tdp = tdp;
+  if (vgd_trk) {trk = trk0; trk_cur = RayArr5D();}
   vgd_tdr = tdr;
   vgd_tdrtop = tdrtop;
   vgd_tdm = tdm;
