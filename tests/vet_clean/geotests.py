@@ -1151,6 +1151,119 @@ def flux_flash(c, n=32):
             'energy': float(abs(np.interp(0.75, t, tot)/tot[0] - 1))}
 
 
+SPOTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ref', 'star_spots%d.npz')
+# star_spots' shells and spots: a star's thin shells (dr/r .003), cells 2 wide for 1 high,
+# 12 x 12 deg; grey atmosphere, scale height 4 shells, tau 1 at the face 28 of 48
+SPN, SPH, SPDR = (48, 32, 32), PI/15, 0.003
+SPR, SPT, SPP = 1.0, PI/2 - PI/30, 0.0
+
+
+def spots_state(draw=0):
+    """star_spots' mesh and gas: faces, atmosphere (chi at tau 1, radius, H), the spots'
+    (x, y, z, width, ln of the factors on chi and S), (r, theta, phi) of the spots, the
+    cells' coordinates and chi, S.  Wide spots: e-fold 2.8 cells to the side and 6 shells;
+    small: .7 cell, 1.5 shells.  draw 1: the same spots moved by fractions of a cell, so
+    that other lines meet them (the lines themselves are the same in every phi cell)"""
+    n1, n2, n3 = SPN
+    f = [SPR + SPDR*np.arange(n1 + 1), SPT + SPH/n2*np.arange(n2 + 1),
+         SPP + SPH/n3*np.arange(n3 + 1)]
+    h, ra = 4*SPDR, f[0][28]
+    da = SPH/n2
+    mv = np.array([(0, 0, 0), (0.3, 1.37, 0.43)][draw])*np.array([SPDR, da, da])
+    sp, at = [], []
+    for j, k, w, x, s in ((8.5, 8.5, 0.018, 1.0, 4.0), (8.5, 23.5, 0.018, 10.0, 0.3),
+                          (23.5, 8.5, 0.0045, 1.0, 4.0), (23.5, 23.5, 0.0045, 10.0, 0.3)):
+        r, t, p = np.array([ra, SPT + j*da, SPP + k*da]) + mv
+        at.append((r, t, p))
+        sp.append((r*np.sin(t)*np.cos(p), r*np.sin(t)*np.sin(p), r*np.cos(t), w,
+                   np.log(x), np.log(s)))
+    a, b = f[0][:-1], f[0][1:]
+    rv = 0.75*(b**4 - a**4)/(b**3 - a**3)
+    a, b = f[1][:-1], f[1][1:]
+    tv = (np.sin(b) - b*np.cos(b) - np.sin(a) + a*np.cos(a))/(np.cos(a) - np.cos(b))
+    p, t, r = np.meshgrid(0.5*(f[2][1:] + f[2][:-1]), tv, rv, indexing='ij')
+    x = np.stack([r*np.sin(t)*np.cos(p), r*np.sin(t)*np.sin(p), r*np.cos(t)], -1)
+    tau = np.exp(-(r - ra)/h)
+    lx, ls = np.log(tau/h), np.log(0.75*(tau + 2.0/3.0))
+    for q in sp:
+        g = np.exp(-((x - np.array(q[:3]))**2).sum(-1)/q[3]**2)
+        lx, ls = lx + g*q[4], ls + g*q[5]
+    return f, (1.0/h, ra, h), sp, at, (r, t, p), tau, np.exp(lx), np.exp(ls)
+
+
+def star_spots(c, draw=0):
+    """two hot spots (S x 4) and two cold clumps (chi x 10, S x .3) about tau = 1 of a
+    star-like atmosphere, wide and one cell small, in steady light, against the exact light
+    (ref/spots_ref.cpp: marching of rays through the analytic gas, and through the cells'
+    gas constant or linear in a cell).  How light runs inside a cell is not scored: an
+    error counts from the nearest of the three.  Bands in the atmosphere's tau: thin
+    (.01-.03), top (.03-.3), photo (.3-3), deep (3-10).  E, Fr: mean |error| over the mean;
+    Fs: that of the sideways flux vector over its own mean size.  Per spot (hot, cold, hot1,
+    cold1: the small ones): above: E in the 2-8 shells over it; side: the force (chi F) away
+    from its axis beside it at .3 < tau < 3; both over the exact.  own_*: the same score for
+    the light of cells constant inside (what the source rule alone moves)."""
+    f, atm, sp, at, (r, t, p), tau, chi, s = spots_state(draw)
+    n1, n2, n3 = SPN
+    o = {'mesh/nx1': n1, 'mesh/nx2': n2, 'mesh/nx3': n3, 'meshblock/nx1': n1,
+         'meshblock/nx2': n2//2, 'meshblock/nx3': n3//2, 'time/tlim': 1.0/CL,
+         'time/dt_fixed': 1.0/CL/32, 'problem/cyl_n': len(sp),
+         'problem/cyl_rho_bg': repr(float(atm[0]/KAPPA)), 'problem/cyl_t_bg': 1.0,
+         'problem/cyl_atm_h': repr(float(atm[2])), 'problem/cyl_atm_r': repr(float(atm[1]))}
+    for d in range(3):
+        o['mesh/x%dmin' % (d + 1)] = repr(float(f[d][0]))
+        o['mesh/x%dmax' % (d + 1)] = repr(float(f[d][-1]))
+    for q, z in enumerate(sp):
+        o.update(sphere_keys(q, z[:3], repr(float(z[3])), KAPPA*np.exp(z[4]),
+                             repr(float(np.exp(z[5]/4)))))
+        o['problem/cyl%d_rho' % q] = repr(float(np.exp(z[4])))
+    o.update(face_in(c))
+    if 'rad_vet/ray_trk' in c.keys and not any(q.startswith('rad_vet/ray_trk_n') or
+                                               q == 'rad_vet/ray_trk_ang' for q in c.keys):
+        o['rad_vet/ray_trk_ang'] = 0.3                 # (thin shells: a star's angle)
+    d = c.run('geo_objects.athinput', 'd%d' % draw, o)
+    v, g = vett.last_bin(d, 'vet'), vett.last_bin(d, 'hydro_w')
+    ref = np.load(SPOTS % draw)['light'].astype(float)      # (rule, k, j, i, E Fr Ft Fp)
+    y = np.stack([v['vet_e'], v['vet_f1']/CL, v['vet_f2']/CL, v['vet_f3']/CL], -1)
+    out = {'gas': float(max(np.abs(g['dens']*KAPPA/chi - 1).max(),
+                            np.abs((g['eint']/1.5/g['dens'])**4/s - 1).max())),
+           'finite': int(np.isfinite(y).all())}
+    out.update(spots_score(y, ref, chi, tau, (r, t, p), at, sp))
+    own = spots_score(ref[0], ref[2:], chi, tau, (r, t, p), at, sp)
+    out.update({'own_' + q: w for q, w in own.items()})
+    for b in ('thin', 'top', 'photo', 'deep'):
+        print('%-6s' % b, ' '.join('%s %.3f (own %.3f)' % (q, out[q + '_' + b],
+                                   out['own_' + q + '_' + b]) for q in ('E', 'Fr', 'Fs')))
+    return out
+
+
+def spots_score(y, ref, chi, tau, x, at, sp):
+    """star_spots' scores of the light y against the references ref (the first axis)"""
+    lo, hi, mid = ref.min(0), ref.max(0), ref[-1]
+    err = np.where(y > hi, y - hi, np.where(y < lo, y - lo, 0.0))
+    out = {}
+    for b, t0, t1 in (('thin', 0.01, 0.03), ('top', 0.03, 0.3), ('photo', 0.3, 3.0),
+                      ('deep', 3.0, 10.0)):
+        m = (tau > t0) & (tau < t1)
+        out['E_' + b] = float(np.abs(err[m][:, 0]).mean()/mid[m][:, 0].mean())
+        out['Fr_' + b] = float(np.abs(err[m][:, 1]).mean()/np.abs(mid[m][:, 1]).mean())
+        out['Fs_' + b] = float(np.hypot(*err[m][:, 2:].T).mean() /
+                               np.hypot(*mid[m][:, 2:].T).mean())
+    for name, a, q in zip(('hot', 'cold', 'hot1', 'cold1'), at, sp):
+        u, v = (x[1] - a[1])*a[0], (x[2] - a[2])*a[0]*np.sin(a[1])
+        l, w = np.hypot(u, v), max(q[3], SPH/SPN[1])
+        up = (l < w) & (x[0] > a[0] + q[3] + 2*SPDR) & (x[0] < a[0] + q[3] + 8*SPDR)
+        bs = (l > w) & (l < 2.5*w) & (tau > 0.3) & (tau < 3.0)
+
+        def side(z):
+            return (chi*(z[..., 2]*u + z[..., 3]*v)/np.maximum(l, 1e-30))[bs].mean()
+        for nm, fn in (('above_', lambda z: z[..., 0][up].mean()), ('side_', side)):
+            e = np.array([fn(z) for z in ref])
+            g = fn(y)
+            near = min(max(g, e.min()), e.max())
+            out[nm + name] = float(g/near)
+    return out
+
+
 BREAK = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ref', 'flux_breakout.npz')
 
 
