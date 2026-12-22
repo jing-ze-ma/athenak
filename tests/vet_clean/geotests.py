@@ -1081,7 +1081,9 @@ def flux_flash(c, n=32):
         'problem/gas_rho': 1.0e-8, 'problem/e_out': 1.0e-12, 'problem/e_amp': 1.0,
         'problem/r0': 2.0, 'problem/spot_w': w, 'rad_vet/implicit_ebath_x1min': 0.0,
         'rad_vet/implicit_ebath_x1max': 0.0, 'rad_vet/rays_td_init': 'local',
-        'rad_vet/c_light': 1.0, 'rad_vet/implicit_cfl': -1.0, 'time/cfl_number': 1.0e6,
+        'rad_vet/c_light': 1.0, 'rad_vet/implicit_cfl': -1.0,
+        'time/evolution': 'kinematic', 'time/kinematic_momentum': 'hold',
+        'hydro/rsolver': 'advect', 'problem/gas_teq': 'false', 'problem/gas_temp': 1.0e-9, 'time/cfl_number': 1.0e6,
         'time/nlim': int(round(1.6/dr)), 'time/dt_fixed': dr, 'output1/dcycle': 1})
     dark = 1.0
     try:
