@@ -419,18 +419,16 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat, const bool fac
 
 struct RhsFaceGrid {int nmb1, ks, ke, js, je, is, ie;};
 
-template <int n, typename SA, typename SH, typename SR>
-static void RhsFacesDir(const SA *px, const SH *pxh, const SR *pxr,
-                        const RhsFaceGrid &g) {
+template <int n, typename SA, typename SR>
+static void RhsFacesDir(const SA *px, const SR *pxr, const RhsFaceGrid &g) {
   constexpr int dk = (n == 2), dj = (n == 1), di = (n == 0);
   SolveFor<4, ATHENA_LB_RHSAF>("cln_rhsaf", g.nmb1, g.ks, g.ke+dk, g.js, g.je+dj, g.is,
                                g.ie+di,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const SA &x = *px;   // in device memory: no per-thread copy
-    const SH &xh = *pxh;
     const bool xsp = (x.xq >= 0);   // (the donor split)
     Real al, ar, u[3] = {0.0, 0.0, 0.0};   // (the sources of FaceWeights, once)
-    // (the face's w- and variant-free terms, once for xr's and xh's evaluations)
+    // (the face's w- and variant-free terms, once for xr's and x's evaluations)
     FacePre pre;
     FacePreFill(x, n, m, k, j, i, pre);
     if (xsp || x.fsf) FaceWeights(*pxr, n, m, k, j, i, al, ar, u, &pre);
@@ -445,15 +443,13 @@ static void RhsFacesDir(const SA *px, const SH *pxh, const SR *pxr,
     }
     x.fc[n](m,CLF_SR,k,j,i) = FaceSource(x, n, m, k, j, i,
                                          (xsp || x.fsf) ? u : nullptr, &pre);
-    if (x.feedback) {
-      x.fc[n](m,CLF_N,k,j,i) = FaceFluxBody<n>(xh, CLW_EK, n, m, k, j, i, true, &pre);
-    }
   });
 }
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::RhsFaces
-//! \brief the right-hand side's face sources (CLF_SR) and F^H of the iterate (CLF_N)
+//! \brief the right-hand side's face sources (CLF_SR). (F^H of the iterate, once made here
+//! too, has no reader: the gas takes the cell F rows, and the write-back sets CLF_N)
 
 void RadiationVet::RhsFaces() {
   hostpump::Poke(30.0);   // (the launches of RhsFacesDir)
@@ -461,11 +457,7 @@ void RadiationVet::RhsFaces() {
   const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
   const int ks = indcs.ks, ke = indcs.ke, nmb1 = pmy_pack->nmb_thispack - 1;
   SolveArgs x = MakeArgs();
-  SolveArgs xh = x;   // face momentum state
-  xh.hi = true;
-  // a pass without the F solve's F: its F^H, each face once in cln_rhsaf into CLF_N
-  xh.fs = true;
-  const SolveArgs *px = DevArgs(x, 0), *pxh = DevArgs(xh, 1);
+  const SolveArgs *px = DevArgs(x, 0);
   SolveArgs xr = x;   // the face sources with the central cross flux
   xr.xq = -1;
   xr.fsl = false;
@@ -476,14 +468,14 @@ void RadiationVet::RhsFaces() {
   const RhsFaceGrid g{nmb1, ks, ke, js, je, is, ie};
   // (the pass's operator face weights too, where the donor split is on: cln_fwq)
   cln_fwq = (x.xq >= 0);
-  if (UseSphArgs(x)) {   // (the three args differ in SphArgs' constants only: one copy)
-    RhsFacesDir<0>(AsSph(px), AsSph<1>(px), AsSph<2>(px), g);
-    RhsFacesDir<1>(AsSph(px), AsSph<1>(px), AsSph<2>(px), g);
-    RhsFacesDir<2>(AsSph(px), AsSph<1>(px), AsSph<2>(px), g);
+  if (UseSphArgs(x)) {   // (the two args differ in SphArgs' constants only: one copy)
+    RhsFacesDir<0>(AsSph(px), AsSph<2>(px), g);
+    RhsFacesDir<1>(AsSph(px), AsSph<2>(px), g);
+    RhsFacesDir<2>(AsSph(px), AsSph<2>(px), g);
   } else {
-    RhsFacesDir<0>(px, pxh, pxr, g);
-    if (nf > 1) RhsFacesDir<1>(px, pxh, pxr, g);
-    if (nf > 2) RhsFacesDir<2>(px, pxh, pxr, g);
+    RhsFacesDir<0>(px, pxr, g);
+    if (nf > 1) RhsFacesDir<1>(px, pxr, g);
+    if (nf > 2) RhsFacesDir<2>(px, pxr, g);
   }
   LayerMatch(cln_fc1, CLF_SR);   // (layered mesh: the sources' divergence telescopes)
 }
