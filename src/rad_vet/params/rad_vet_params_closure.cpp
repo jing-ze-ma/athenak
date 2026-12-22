@@ -254,7 +254,26 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     // ray_fvc (read only when named, false): the one exact-crossing walk (Cartesian slab,
     // rays/sc_fvc_cart.cpp); the E rows then take the rays' booked face sums
     // (ray_face_own true unless named)
-    if (pin->DoesParameterExist("rad_vet","ray_fvc")) {
+    // ray_trk (read only when named, false): shared straight tracks (sp wedge, one GPU;
+    // rays/sc_trk.cpp); the rows read its face sums as ray_fvc's.  ray_trk_nc, _npsi, _nt
+    // the line set, ray_trk_store GB of light per batch
+    if (pin->DoesParameterExist("rad_vet","ray_trk") &&
+        pin->GetBoolean("rad_vet","ray_trk")) {
+      vgd_trk = vgd_fvc = true;
+      if (!pin->DoesParameterExist("rad_vet","ray_face_own")) {cln_rfown = true;}
+      const char *nm[3] = {"ray_trk_nc", "ray_trk_npsi", "ray_trk_nt"};
+      for (int a = 0; a < 3; ++a) {
+        if (pin->DoesParameterExist("rad_vet",nm[a])) {
+          trk_set[a] = pin->GetInteger("rad_vet",nm[a]);
+        }
+      }
+      if (pin->DoesParameterExist("rad_vet","ray_trk_store")) {
+        trk_store = pin->GetReal("rad_vet","ray_trk_store");
+      }
+      if (pin->DoesParameterExist("rad_vet","dbg_fvc_wire")) {
+        fvc_wire = pin->GetBoolean("rad_vet","dbg_fvc_wire");
+      }
+    } else if (pin->DoesParameterExist("rad_vet","ray_fvc")) {
       vgd_fvc = pin->GetBoolean("rad_vet","ray_fvc");
       if (vgd_fvc && !pin->DoesParameterExist("rad_vet","ray_face_own")) {cln_rfown = true;}
       // (diagnostics, read only when named: ray_fvc_dbg bits 1 no face slopes, 2 constant

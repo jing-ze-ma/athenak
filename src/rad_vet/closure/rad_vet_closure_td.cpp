@@ -56,6 +56,7 @@ void RadiationVet::HrTdStart() {
 //! local the cells' E, isotropic
 
 void RadiationVet::HrTdInit() {
+  if (vgd_trk) {TrkTdInit(); return;}
   Mesh *pm = pmy_pack->pmesh;
   auto fatal = [](const std::string &w) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
@@ -410,8 +411,10 @@ void RadiationVet::HrTdBdfVec() {
   const int nd = ts.extent_int(4), nk3 = ts.extent_int(3), nj2 = ts.extent_int(2);
   const int ni1 = ts.extent_int(1);
   Real ncl = 0.0;
+  if (vgd_trk) {TrkTdLine(tp, b1, ts, -b2, to);}
+  const int64_t nmt = vgd_trk ? 0 : pmy_pack->nmb_thispack;
   Kokkos::parallel_reduce("vet_hr_bdf", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                          static_cast<int64_t>(pmy_pack->nmb_thispack)*ni1*nj2*nk3*nd),
+                          nmt*ni1*nj2*nk3*nd),
   KOKKOS_LAMBDA(const int64_t t, Real &c) {
     const int d = t % nd, k = (t/nd) % nk3, j = (t/(nd*nk3)) % nj2;
     const int i = (t/(static_cast<int64_t>(nd)*nk3*nj2)) % ni1;
@@ -537,6 +540,10 @@ void RadiationVet::HrTdStage1Vec() {
                                 vgd_tds.layout());
   }
   const Real g = imex_sdirk2::Gamma();
+  if (vgd_trk) {
+    TrkTdLine(vgd_tdp, (1.0 - g)/g, trk_cur, (2.0*g - 1.0)/g, vgd_tds);
+    return;
+  }
   auto &id = pm->mb_indcs;
   auto ts = HrTdRemapped() ? vgd_tdx : vgd_tds;   // (I^n on the swept set)
   auto tp = vgd_tdp;
@@ -577,6 +584,7 @@ void RadiationVet::HrTdStage1Vec() {
 //! (vray_icut), where the next sweep takes S, not the arena's scratch
 
 void RadiationVet::HrTdCopy() {
+  if (vgd_trk) {TrkTdCopy(); return;}
   auto &id = pmy_pack->pmesh->mb_indcs;
   auto ts = vgd_tds;
   auto tm = vgd_tdm;
@@ -653,6 +661,7 @@ static void TdRemake(const VN &nw, const VO &o, const DvceArray1D<int> &tm,
 //! shells above
 
 void RadiationVet::HrTdBase() {
+  if (vgd_trk) return;   // (the lines' store has one layout)
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, n1 = id.nx1;
   int lc = n1 - 1, ns = 0;

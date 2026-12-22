@@ -1,0 +1,132 @@
+//========================================================================================
+// AthenaK astrophysical fluid dynamics and numerical relativity code
+// Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
+// Licensed under the 3-clause BSD License (the "LICENSE")
+//========================================================================================
+//! \file sc_trk_geo.hpp
+//! \brief rad_vet/ray_trk: the line tables (host only; port of
+//! tests/vet_clean/unit/ray_trk/trk_geo.hpp, with the directions in the cells' and faces'
+//! own frames)
+// ray_trk: shared straight tracks on an sp wedge (host tables). A line = (impact parameter p, azimuth psi, theta, phi);
+// the phi rotation is a symmetry of the mesh, so one segment list serves nx3/m lanes. Seg::dk = phi cell of lane 0.
+#ifndef RAD_VET_CLOSURE_RAYS_SC_TRK_GEO_HPP_
+#define RAD_VET_CLOSURE_RAYS_SC_TRK_GEO_HPP_
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+#include <thread>
+#include <vector>
+namespace radvet {
+namespace trk {
+struct Mesh { int n1, n2, n3; double ta, dt, dp; std::vector<double> rf, tf, cf; };   // faces: r, theta, cos(theta)
+struct Seg { short i, j; short dk; unsigned char xf, xb; float len, n[3], xi[6], fe[3], fx[3]; };   // n: in the cell centre's frame; fe, fx: in the frame of the face entered, left
+          // xf, xb: face left through forward /
+                                                                                       // backward (0 r-,1 r+,2 t-,3 t+,4 p-,5 p+)
+struct Line { int s0, ns; int core; int j0, k0; float w, n0[3]; double wd; };              // w = p dp dpsi domega (one direction)
+struct Set { std::vector<Line> ln; std::vector<Seg> sg; std::vector<double> wl; int nfam, nc; };
+
+// one half line from (r0, th0, ph0) along the local direction u = (r,theta,phi): appends segments until the top (or the cut)
+struct Raw { int i, j, k; int x, e; double l, n[3], xi[6], fe[3], fx[3]; };   // xi: place in the cell (r, theta, phi; -1..1 about the volume centre) where the line enters, leaves
+inline bool March(const Mesh &M, double r0, double th0, double ph0, int i, int j, int k, const double u0[3], std::vector<Raw> &out) {
+  double u[3] = {u0[0], u0[1], u0[2]}, r = r0, th = th0, ph = ph0; int ent = -1;
+  double X[3], n[3];
+  auto set = [&]() { double st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
+    double er[3] = {st*cp, st*sp, ct}, et[3] = {ct*cp, ct*sp, -st}, ef[3] = {-sp, cp, 0};
+    for (int a = 0; a < 3; ++a) { X[a] = r*er[a]; n[a] = u[0]*er[a] + u[1]*et[a] + u[2]*ef[a]; } };
+  auto loc = [&](double *q) { const double a = M.rf[i], b = M.rf[i+1], h = b - a, m = 0.5*(a + b), rv = m*(1 + h*h/(6*m*m))/(1 + h*h/(12*m*m)) , t0 = M.ta + j*M.dt, t1 = t0 + M.dt,
+      tv = M.dt < 1e-3 ? 0.5*(t0 + t1) : (sin(t1) - t1*cos(t1) - sin(t0) + t0*cos(t0))/(cos(t0) - cos(t1)), pc = (k + 0.5)*M.dp, c = cos(pc), s = sin(pc), rc = sqrt(X[0]*X[0] + X[1]*X[1]);
+    q[0] = 2*(sqrt(rc*rc + X[2]*X[2]) - rv)/h; q[1] = 2*(atan2(rc, X[2]) - tv)/M.dt; q[2] = 2*atan2(c*X[1] - s*X[0], c*X[0] + s*X[1])/M.dp; };
+  // the direction in the frame (e_r, e_theta, e_phi) at (t, f)
+  auto comp = [&](const double t, const double f, double *q) { const double st = sin(t), ct = cos(t), sp = sin(f), cp = cos(f), h = cp*n[0] + sp*n[1];
+    q[0] = st*h + ct*n[2]; q[1] = ct*h - st*n[2]; q[2] = cp*n[1] - sp*n[0]; };
+  auto tvc = [&](int jj) { const double t0 = M.ta + jj*M.dt, t1 = t0 + M.dt; return M.dt < 1e-3 ? 0.5*(t0 + t1) : (sin(t1) - t1*cos(t1) - sin(t0) + t0*cos(t0))/(cos(t0) - cos(t1)); };
+  auto face = [&](const int f, double *q) { const double pc = (k + 0.5)*M.dp; if (f < 2) comp(tvc(j), pc, q); else if (f < 4) comp(M.ta + (j + (f == 3))*M.dt, pc, q); else comp(tvc(j), (k + (f == 5))*M.dp, q); };
+  set();
+  for (int it = 0; it < 100000; ++it) {
+    const double b = X[0]*n[0] + X[1]*n[1] + X[2]*n[2], r2 = X[0]*X[0] + X[1]*X[1] + X[2]*X[2], p2 = r2 - b*b;
+    double s = 1e300; int x = -1; const double eps = -1e-9*r0;
+    auto cand = [&](double q, int f) { if (q < 0) q = 0; if (q < s) { s = q; x = f; } };
+    { double q = M.rf[i+1]*M.rf[i+1] - p2; if (q > 0) cand(-b + sqrt(q), 1);
+      double qi = M.rf[i]*M.rf[i] - p2; if (qi > 0 && b < 0 && ent != 0) cand(-b - sqrt(qi), 0); }
+    for (int f = 2; f < 4; ++f) {
+      const double c = M.cf[j + (f == 3)], sg = (f == 2) ? 1.0 : -1.0;   // leave t-: z - c r grows
+      if (fabs(c) > 1 - 1e-12) continue;   // the polar axis: no face
+      if (fabs(c) < 1e-12) { if (sg*n[2] > 0 && ent != f) cand(-X[2]/n[2], f); continue; }
+      const double A = n[2]*n[2] - c*c, B = X[2]*n[2] - c*c*b, C = X[2]*X[2] - c*c*r2, D = B*B - A*C;
+      if (D < 0 || fabs(A) < 1e-14) continue;
+      const double sD = sqrt(D), q = -(B + (B >= 0 ? sD : -sD)); double rt[2] = {q/A, q != 0 ? C/q : 1e300};
+      for (double t : rt) { if (!(t > eps) || t > 1e290) continue; const double z = X[2] + t*n[2]; if (z*c < 0) continue;
+        const double rr = sqrt(r2 + 2*t*b + t*t); if (sg*(n[2] - c*(b + t)/rr) <= 0) continue; if (ent == f && t < 1e-9*r0) continue; cand(t, f); }
+    }
+    { const double tz = X[0]*n[1] - X[1]*n[0]; const int f = tz > 0 ? 5 : 4; const double pf = (k + (f == 5))*M.dp;
+      const double m0 = -sin(pf), m1 = cos(pf), nm = n[0]*m0 + n[1]*m1; if (nm != 0) { const double t = -(X[0]*m0 + X[1]*m1)/nm; if (t > eps) cand(t, f); } }
+    if (x < 0) { std::fprintf(stderr, "no exit\n"); std::exit(1); }
+    Raw R; R.i = i; R.j = j; R.k = k; R.x = x; R.e = ent; R.l = s;
+    comp(tvc(j), (k + 0.5)*M.dp, R.n); face(ent < 0 ? 0 : ent, R.fe); face(x, R.fx);
+    loc(R.xi); for (int a = 0; a < 3; ++a) X[a] += s*n[a];
+    loc(R.xi + 3); out.push_back(R);
+    if (x == 1) { if (++i == M.n1) return true; ent = 0; }
+    if (x == 0) { if (--i < 0) return false; ent = 1; }
+    if (x == 4) { --k; ent = 5; } if (x == 5) { ++k; ent = 4; }
+    if (x == 2 || x == 3) { ent = 5 - x; j += (x == 3) ? 1 : -1;
+      if (j < 0 || j == M.n2) {   // periodic theta: same r, phi and local direction on the other side
+        const double rc = sqrt(X[0]*X[0] + X[1]*X[1]); r = sqrt(rc*rc + X[2]*X[2]); const double ct = X[2]/r, st = rc/r, cp = X[0]/rc, sp = X[1]/rc;
+        u[0] = st*(cp*n[0] + sp*n[1]) + ct*n[2]; u[1] = ct*(cp*n[0] + sp*n[1]) - st*n[2]; u[2] = cp*n[1] - sp*n[0];
+        ph = atan2(X[1], X[0]); j = (j < 0) ? M.n2 - 1 : 0; th = (x == 3) ? M.tf[0] : M.tf[M.n2]; set(); }
+    }
+  }
+  std::fprintf(stderr, "track too long\n"); std::exit(1);
+}
+// equal-weight lines, w = p dp dpsi domega; both ways along every line.  Unit cell: all theta rows x m phi cells, repeated
+// nx3/m times in phi.
+// lay 0: nc = 0, Kronecker points (p^2, psi, cos theta, phi), nd directions per cell at one track per cell cross-section at the cut.
+// lay 1..3: every surface cell starts one line of each of nc x npsi core strata (p^2, psi) and nt x npsi/2 tangent strata;
+// inside its stratum p^2 (lay >= 2) and psi (lay 3) step with the cell (low-discrepancy), so every shell and cell sees all of it.
+inline Set Build(const Mesh &M, int lay, double nd, int nc, int npsi, int nt_, int m, int nthr) {
+  const double rc = M.rf[0], R = M.rf[M.n1], om = (M.cf[0] - M.cf[M.n2])*M.dp*m, w0 = rc*M.dt*rc*M.dp*4*M_PI/nd;
+  const int nt = nt_ ? nt_ : std::max(1, (int)lround(nc*(R*R/(rc*rc) - 1))), ncol = M.n2*m, npt = npsi/2;
+  const int Nc = lay ? nc*npsi*ncol : (int)lround(M_PI*rc*rc*om/w0), Nt = lay ? nt*npt*ncol : (int)lround(M_PI*(R*R - rc*rc)*om/(2*w0)), nl = Nc + Nt;
+  double g = 1.0; for (int t = 0; t < 100; ++t) g = pow(1 + g, 0.2);   // root of g^5 = g + 1
+  double al[4]; for (int a = 0; a < 4; ++a) al[a] = fmod(pow(1/g, a + 1), 1.0);
+  const double q1 = 0.7548776662466927, q2 = 0.5698402909980532; auto fr = [](double x) { return x - floor(x); };
+  Set S; S.nfam = nt; S.ln.resize(nl); std::vector<std::vector<Seg>> G(nl); std::vector<std::vector<double>> L(nl);
+  std::vector<std::thread> T;
+  for (int t = 0; t < nthr; ++t) T.emplace_back([&, t]() { std::vector<Raw> a, b;
+    for (int l = t; l < nl; l += nthr) { Line &ln = S.ln[l]; const int core = l < Nc, q0 = core ? l : l - Nc; double u4[4], wst = 1;
+      if (!lay) { for (int c = 0; c < 4; ++c) u4[c] = fr(0.5 + (q0 + 1)*al[c]); }
+      else { const int fam = q0/ncol, col = q0%ncol, jj = col/m, kk = col%m, np = core ? npsi : npt, a0 = fam/np, q = fam%np, f0 = fam + (core ? 0 : nc*npsi);
+        const double z = jj*q1 + kk*q2 + f0*0.6180339887498949, z2 = jj*q2 + kk*0.8191725133961645 + f0*0.4142135623730951;
+        u4[0] = (a0 + ((lay == 2 || lay == 3) ? fr(z) : 0.5))/(core ? nc : nt); u4[1] = (q + (lay == 3 ? fr(z2) : ((a0 & 1) ? 0.75 : 0.25)))/np;
+        u4[2] = (M.cf[0] - (M.cf[jj] + fr(0.5 + q1*f0)*(M.cf[jj+1] - M.cf[jj])))/(M.cf[0] - M.cf[M.n2]); u4[3] = (kk + fr(0.5 + q2*f0))/m;
+        if (lay == 4) {   // strict: ONE set (p, psi, offset in units of the cell) for every surface cell; psi strata in mirror
+          const int h = core ? npsi/4 : npt/2; int qf = q, st = 0, sf = 0;   // pairs with mirrored offsets: no net lateral bias
+          if (core) { if (q >= npsi/2) { qf = npsi - 1 - q; sf = 1; } if (qf >= npsi/4) { qf = npsi/2 - 1 - qf; st = 1; } } else if (q >= h) { qf = npt - 1 - q; sf = 1; }
+          const int fb = a0*h + qf + (core ? 0 : nc*(npsi/4)); double oj = fr(0.5 + q1*fb), ok = fr(0.5 + q2*fb); if (st) oj = 1 - oj; if (sf) ok = 1 - ok; if (!core) oj = ok = 0.5;   // tangent lines start at the cell centre: both mirrors hold
+         
+          u4[1] = (q + 0.5)/np; u4[3] = (kk + ok)/m;
+          // p steps inside its stratum from one folded psi to the next (still one set for all cells): h times finer in p.
+          // tangent strata: borders ((a/nt)^1.5) of the way from the cut to the top, thin ones next to the cut
+          const double sb = (qf + 0.5)/h; if (core) { u4[0] = (a0 + sb)/nc; } else { const double y0 = pow((double)a0/nt, 1.5), y1 = pow((a0 + 1.0)/nt, 1.5); u4[0] = y0 + sb*(y1 - y0); wst = (y1 - y0)*nt; }
+          // (w: the cell's own solid angle)
+          wst *= (M.cf[jj] - M.cf[jj+1])*M.n2/(M.cf[0] - M.cf[M.n2]); u4[2] = (M.cf[0] - (M.cf[jj] + oj*(M.cf[jj+1] - M.cf[jj])))/(M.cf[0] - M.cf[M.n2]); } }
+      const double p2 = core ? rc*rc*u4[0] : rc*rc + (R*R - rc*rc)*u4[0], psi = (core ? 2 : 1)*M_PI*u4[1], cth = M.cf[0] + u4[2]*(M.cf[M.n2] - M.cf[0]);
+      const double th = acos(cth), ph = u4[3]*m*M.dp, p = sqrt(p2); int j = (int)((th - M.ta)/M.dt), k0 = (int)(u4[3]*m); j = std::min(std::max(j, 0), M.n2 - 1);
+      const double mu = core ? sqrt(1 - p2/(rc*rc)) : 0.0, sm = sqrt(1 - mu*mu); double u[3] = {mu, sm*cos(psi), sm*sin(psi)}, v[3] = {-u[0], -u[1], -u[2]};
+      a.clear(); b.clear(); int i = 0; if (!core) { while (M.rf[i+1] <= p) ++i; }
+      if (!March(M, core ? rc : p, th, ph, i, j, k0, u, a)) { std::fprintf(stderr, "line fell below the cut\n"); std::exit(1); }
+      if (!core) { if (!March(M, p, th, ph, i, j, k0, v, b)) { std::fprintf(stderr, "tangent below the cut\n"); std::exit(1); }
+        std::vector<Raw> c; for (int q = (int)b.size() - 1; q >= 0; --q) { Raw r = b[q]; std::swap(r.x, r.e); for (int z = 0; z < 3; ++z) { std::swap(r.xi[z], r.xi[z+3]); const double q0 = r.fe[z]; r.fe[z] = -r.fx[z]; r.fx[z] = -q0; } for (double &z : r.n) z = -z; c.push_back(r); }
+        Raw &mm = c.back(); mm.l += a[0].l; mm.x = a[0].x; for (int z = 3; z < 6; ++z) mm.xi[z] = a[0].xi[z]; for (int q = 0; q < 3; ++q) { mm.n[q] = a[0].n[q]; mm.fx[q] = a[0].fx[q]; } for (size_t q = 1; q < a.size(); ++q) c.push_back(a[q]); a.swap(c); a[0].e = 1; }
+      else a[0].e = 0;
+      ln.ns = a.size(); ln.core = core; ln.j0 = j; ln.k0 = k0; ln.wd = (core || !lay) ? M_PI*rc*rc*om/Nc : M_PI*(R*R - rc*rc)*om/(2.0*Nt); ln.wd *= wst; ln.w = ln.wd; for (int q = 0; q < 3; ++q) ln.n0[q] = u[q];
+      for (auto &r : a) { Seg s; s.i = r.i; s.j = r.j; s.dk = ((r.k%M.n3) + M.n3)%M.n3; s.xf = r.x; s.xb = r.e; s.len = r.l; for (int q = 0; q < 3; ++q) { s.n[q] = r.n[q]; s.fe[q] = r.fe[q]; s.fx[q] = r.fx[q]; } for (int q = 0; q < 6; ++q) s.xi[q] = r.xi[q]; G[l].push_back(s); L[l].push_back(r.l); } } });
+  for (auto &t : T) t.join();
+  size_t n = 0; for (int l = 0; l < nl; ++l) { S.ln[l].s0 = n; n += G[l].size(); } S.sg.reserve(n); S.wl.reserve(n);
+  for (int l = 0; l < nl; ++l) { S.sg.insert(S.sg.end(), G[l].begin(), G[l].end()); S.wl.insert(S.wl.end(), L[l].begin(), L[l].end()); }
+  S.nc = Nc; return S;
+}
+}  // namespace trk
+}  // namespace radvet
+#endif  // RAD_VET_CLOSURE_RAYS_SC_TRK_GEO_HPP_

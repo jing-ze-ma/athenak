@@ -181,16 +181,16 @@ void RadiationVet::ScSweepPost() {
   ScCutSet();
   {   // (the TD rays: I^n's shells; a switched set: I^n remapped onto it)
     if (vgd_tds.is_allocated()) {HrTdBase();} else {HrTdInit();}
-    HrTdRemap();
+    if (!vgd_trk) {HrTdRemap();}
     // (a read below the stored shells is a crash on the host, wrong memory on a GPU)
     const int n1 = pmy_pack->pmesh->mb_indcs.nx1;
     bool ok = true;
     for (const RayArr5D *a : {&vgd_tds, &vgd_tdp, &vgd_tdo}) {
-      ok = ok && (!a->is_allocated() || a->extent_int(1) == n1 - vgd_tdb0);
+      ok = ok && (vgd_trk || !a->is_allocated() || a->extent_int(1) == n1 - vgd_tdb0);
     }
     for (int m = 0; m < pmy_pack->nmb_thispack; ++m) {
       const int c = std::max(vray_icut - vgd_x1lv[m]*n1, 0);
-      ok = ok && (c >= n1 || (vgd_tdmh[m] >= 0 && c >= vgd_tdb0));
+      ok = ok && (vgd_trk || c >= n1 || (vgd_tdmh[m] >= 0 && c >= vgd_tdb0));
     }
     if (!ok) {
       ScFatal("the stored rays (from shell " + std::to_string(vgd_tdb0) + ") do not "

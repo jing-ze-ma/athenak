@@ -1,0 +1,74 @@
+#ifndef RAD_VET_CLOSURE_RAYS_SC_TRK_HPP_
+#define RAD_VET_CLOSURE_RAYS_SC_TRK_HPP_
+//========================================================================================
+// AthenaK astrophysical fluid dynamics and numerical relativity code
+// Copyright(C) 2020 James M. Stone <jmstone@ias.edu> and the Athena code team
+// Licensed under the 3-clause BSD License (the "LICENSE")
+//========================================================================================
+//! \file sc_trk.hpp
+//! \brief rad_vet/ray_trk: the device tables of the shared straight tracks (sc_trk.cpp).
+//!
+//! Cells are global: t = c*n3 + k, c = i*n2 + j.  A line's segment list serves the n3
+//! lanes (the phi rotation is a symmetry of the mesh): lane a of segment s lies in cell
+//! (sg(s).c, (a + sg(s).dk) mod n3).
+//! Along a line: Sx(x) = the comoving source, linear between two crossings, ONE value per
+//! crossing for both cells and both ways; the source a way sees is T = xa Sx + xb, with
+//!   xa = chi_l Gamma^-4/(chi_l + q'), xb = q' I_old/(chi_l + q'), chi_l = chi Gamma,
+//! q' = q V/V_s: the time term's 1/(c dt) over the volume V_s the lines sample of the
+//! cell.  Transported is D = I - Sx, so a face's net light is the sum of the exits' D.
+
+#include <vector>
+#include "athena.hpp"
+
+namespace radvet {
+
+#ifdef VET_TRK_DOUBLE
+using TrkReal = double;
+#else
+using TrkReal = float;
+#endif
+
+struct TrkSeg {int c, dk; TrkReal len, n[3], xi[6];};
+// an exit of a cell: crossing 2*seg + way, its shares of J (wl) and of the face (wq), the
+// direction of travel in the cell's frame (n) and in the face's (f)
+struct TrkEnt {unsigned id; int dk; TrkReal wl, wq, n[3], f[3];};
+struct TrkCell {TrkReal chi, s;};            // comoving
+struct TrkVec {TrkReal a, b, c, d;};         // slopes of S (half a cell); beta and gamma
+struct TrkLight {TrkReal i, d, x, s;};       // mean light, exit's D, X (below), exit's Sx
+
+// tally slots (per cell): moments, then per face 5: sum D, sum I, sum f_c I
+enum TrkSlot {TRK_J = 0, TRK_K = 1, TRK_HP = 7, TRK_HM = 10, TRK_KM = 13, TRK_KP = 16,
+              TRK_C1 = 25, TRK_X = 26, TRK_F = 27, TRK_N = 57};
+
+struct TrkData {
+  int n1 = 0, n2 = 0, n3 = 0, nl = 0, nc = 0, nb = 0;
+  size_t ns = 0;
+  Real w = 0.0;
+  bool iso_done = false;
+  std::vector<int> bl;        // batches of lines
+  std::vector<size_t> bs;
+  std::vector<double> rf, tf;
+  DvceArray1D<TrkSeg> sg;
+  DvceArray1D<int> s0, c0, k0;       // line: first segment, start cell row j, start lane
+  DvceArray1D<char> core;
+  DvceArray1D<TrkEnt> en;
+  DvceArray1D<unsigned> off;         // (batch*nc + c)*6 + face -> en
+  DvceArray1D<unsigned> boff, bent;  // per j: the core lines that start there
+  DvceArray1D<TrkReal> bwq;          // (bent's order) face share
+  DvceArray2D<TrkReal> bf;           // (bent's order) direction in the face's frame
+  DvceArray1D<int> bdk;
+  DvceArray1D<TrkReal> vr, hr;       // V_s/V of a cell c; shell widths
+  DvceArray1D<Real> a1, a2, a3;      // face areas: (i*n2 + j), (i*(n2+1) + j), (i*n2+j)
+  DvceArray2D<int> org;              // a MeshBlock's first global cell
+  // state
+  DvceArray1D<TrkCell> cs;
+  DvceArray1D<TrkVec> gd, be;
+  DvceArray1D<TrkLight> q;           // one batch
+  DvceArray1D<TrkCell> b0;           // (line, lane): the entering D, Sx at the cut
+  DvceArray2D<Real> u, iso;          // (slot, t), (slot, c): the tallies; those of I = 1
+  DvceArray2D<Real> bu, biso;        // (5, j*n3 + k): the light entering through the cut
+  Real nneg[2] = {0.0, 0.0};         // crossings with mean light < 0, with Sx < 0
+};
+
+}  // namespace radvet
+#endif  // RAD_VET_CLOSURE_RAYS_SC_TRK_HPP_
