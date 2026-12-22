@@ -693,7 +693,6 @@ class RadiationVet {
   // a dump before the first build after a restart: the file's channels as read, a
   // MeshBlock at a time from the host (vgd_tdrh), not all of them through the device
   bool RstFvHost() const {return !vgd_tds.is_allocated() && vgd_tdrh.is_allocated();}
-  void FaceDrag(const bool first, const bool vel = false, const bool lat = true);
   void CsFaceTie(const int nc, const int c0, const int c1 = 0, const int c2 = 0,
                  const DvceArray5D<Real> &fa = DvceArray5D<Real>(),
                  const bool flux = false);
