@@ -1310,6 +1310,11 @@ class RadiationVet {
   void TrkLayOwn(const int ib, const DvceArray1D<Real> &own);
   void TrkLayBook(const DvceArray1D<Real> &own);
   void TrkHin();
+  // the tallies and a batch's light, a build's alone, over the solver's scratch
+  bool trk_inb = false;            // (a build is on: that scratch is dead)
+  int64_t TrkScratchNeed() const;
+  void TrkScratch();
+  void TrkScratchDrop();
   void TrkLoad();
   void TrkPass();
   template <bool DOP, bool TD> void TrkWalk(const int ib, const bool first);

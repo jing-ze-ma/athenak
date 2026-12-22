@@ -644,25 +644,25 @@ void RadiationVet::TrkSetup(int i0) {
   D.cs = DvceArray1D<TrkCell>("trk_cs", nt);
   D.gd = DvceArray1D<TrkSlope>("trk_gd", nt);
   D.be = DvceArray1D<TrkVec>("trk_be", nt);
-  D.q = DvceArray1D<TrkLight>(Kokkos::view_alloc("trk_q", Kokkos::WithoutInitializing),
-                              2*mxs*n3);
+  D.nq = (2*mxs*n3*sizeof(TrkLight) + sizeof(Real) - 1)/sizeof(Real);
   D.b0 = DvceArray1D<TrkCell>("trk_b0", static_cast<size_t>(nl)*n3);
   auto na = [](const char *q) {
     return Kokkos::view_alloc(std::string(q), Kokkos::WithoutInitializing);
   };
   for (int q = nlf; q > 0; q /= 2) {
-    D.us.push_back(DvceArray1D<Real>(na("trk_u"), TRK_N*nt));
+    D.us.push_back(DvceArray1D<Real>());
     D.bus.push_back(DvceArray2D<Real>("trk_bu", 5, nbu*n3));
   }
+  D.nu = TRK_N*nt;
   if (D.nr > 1) {
     const int nf = std::max(id.nx2*id.nx3, id.nx1*std::max(id.nx2, id.nx3));
     const int64_t nv = TRK_N*(D.rb[D.me+1] - D.rb[D.me])*D.nr;
     D.fb = DvceArray1D<Real>(na("trk_fb"), static_cast<size_t>(pm->nmb_total)*30*nf);
     D.bb = DvceArray1D<Real>(na("trk_bb"), static_cast<size_t>(D.nr)*5*nbu*n3);
     // (the leaves' second sum is free once the leaves are added)
-    D.rv = (D.us.size() > 1 && static_cast<int64_t>(D.us[1].size()) >= nv) ? D.us[1] :
-           DvceArray1D<Real>(na("trk_rv"), nv);
+    D.nv = (D.us.size() > 1 && D.nu >= nv) ? 0 : nv;
   }
+  TrkScratch();
   RV_REALLOC(fvc_dsb, nmb, id.nx3, id.nx2, id.nx1);
   RV_REALLOC(fvc_xn, nmb, id.nx3, id.nx2, id.nx1);
   D.ev = std::max(1.0 - r0, r1 - 1.0);
@@ -682,12 +682,8 @@ void RadiationVet::TrkSetup(int i0) {
   size_t own = 0;
   auto add = [&](const auto &... v) {((own += v.span()*sizeof(*v.data())), ...);};
   add(D.sg, D.en, D.off, D.lw, D.s0, D.lo, D.hi, D.core, D.boff, D.bent, D.bdk, D.bwq, D.cs,
-      D.gd, D.be, D.q, D.b0, D.fb, D.bb);
-  for (auto &v : D.us) {add(v);}
+      D.gd, D.be, D.b0, D.fb, D.bb);
   for (auto &v : D.bus) {add(v);}
-  if (D.rv.data() != nullptr && (D.us.size() < 2 || D.rv.data() != D.us[1].data())) {
-    add(D.rv);
-  }
   D.own = 1.0e-9*own;
   // the tallies of I = 1: the same for every lane, of all lines on every rank
   Kokkos::deep_copy(D.q, TrkLight{1.0, 0.0, 1.0});
@@ -1357,6 +1353,48 @@ void RadiationVet::TrkBook(const int ib, const Real top, const int lv) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::TrkScratch
+//! \brief the tallies and a batch's light, dead outside a build: over the mem_arena behind
+//! the rays' sources (the solver's and the hydro's scratch, dead in a build), each in its
+//! own memory where there is no room or no build is on (the lines' tallies of I = 1)
+
+int64_t RadiationVet::TrkScratchNeed() const {
+  if (!vgd_trk || trk == nullptr) {return 0;}
+  auto al = [](const int64_t n) {return n + (64 - n % 64) % 64;};
+  const int64_t nus = trk->us.size();
+  return nus*al(trk->nu) + al(trk->nq) + al(trk->nv);
+}
+
+void RadiationVet::TrkScratch() {
+  TrkData &D = *trk;
+  int64_t off = marena_sw + MemArenaBuildNeed() + MemArenaTailNeed();
+  off += (64 - off % 64) % 64;
+  const int64_t have = (trk_inb && marena_on && marena_gl >= 0) ? marena.extent(0) : 0;
+  auto set = [&](auto &x, const char *nm, const int64_t n) {   // (n Reals)
+    using V = std::decay_t<decltype(x)>;
+    using T = typename V::non_const_value_type;
+    const size_t m = n*sizeof(Real)/sizeof(T);
+    if (off + n <= have) {
+      x = V(reinterpret_cast<T *>(marena.data() + off), m);
+      off += n + (64 - n % 64) % 64;
+    } else if (x.use_count() == 0 || x.size() != m) {   // (none, or the arena's)
+      x = V();
+      x = V(Kokkos::view_alloc(std::string(nm), Kokkos::WithoutInitializing), m);
+    }
+  };
+  for (auto &v : D.us) {set(v, "trk_u", D.nu);}
+  set(D.q, "trk_q", D.nq);
+  if (D.nv > 0) {set(D.rv, "trk_rv", D.nv);} else if (D.nr > 1) {D.rv = D.us[1];}
+}
+
+void RadiationVet::TrkScratchDrop() {
+  if (trk == nullptr) {return;}
+  for (auto &v : trk->us) {v = DvceArray1D<Real>();}
+  trk->q = DvceArray1D<TrkLight>();
+  trk->rv = DvceArray1D<Real>();
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::TrkLeaves
 //! \brief the own batches, walked and booked, the leaves added as a tree: this rank's part
 //! in us[0], bus[0]
@@ -1682,6 +1720,7 @@ void RadiationVet::TrkRedo(const bool save) {
 
 void RadiationVet::TrkPass() {
   if (trk == nullptr) {TrkFatal("no lines");}
+  trk_inb = true;
   // (the cut near the lines' base, or far above it)
   const bool moved = (trk->i0 > 0 && vray_icut < trk->i0 + 2) ||
                      TrkBase() > trk->i0 + 2*std::max(cln_rcut_pad, 1);
@@ -1689,6 +1728,7 @@ void RadiationVet::TrkPass() {
     TrkMove(TrkBase());
   }
   TrkData &D = *trk;
+  TrkScratch();
   TrkLoad();
   const int icl = vray_icut - D.i0;
   const int ic0 = D.ic;
@@ -2178,6 +2218,7 @@ void RadiationVet::TrkClosure() {
     StoreMoments(cs, valid, q, m, k, j, i, kb, CLN_N, en, ray_min);
   });
   HrShapes();
+  trk_inb = false;
 }
 
 //----------------------------------------------------------------------------------------

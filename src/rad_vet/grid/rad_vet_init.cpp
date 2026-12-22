@@ -644,7 +644,8 @@ void RadiationVet::MemArenaBind(const bool keep) {
     // room for the build scratch above the intensities, and for the binds and carves
     // (never live together with a build)
     const int64_t room = std::max(top, marena_sw + MemArenaBuildNeed() +
-                                       MemArenaTailNeed());
+                                       MemArenaTailNeed() + TrkScratchNeed());
+    if (!dry) {TrkScratchDrop();}   // (its own memory, of a build before this)
     if (!dry && room > static_cast<int64_t>(marena.extent(0))) {
       MemArenaGrow(room, keep);
       a0 = marena.data();
@@ -755,7 +756,8 @@ void RadiationVet::MemArenaBind(const bool keep) {
     std::cout << "<rad_vet> mem_arena: " << moved*sizeof(Real)/1.0e9
               << " GB of solver and hydro scratch over the intensities (arena "
               << marena.extent(0)*sizeof(Real)/1.0e9 << " GB: rays "
-              << (marena_sw + MemArenaBuildNeed() + MemArenaTailNeed())*sizeof(Real)/1.0e9
+              << (marena_sw + MemArenaBuildNeed() + MemArenaTailNeed() +
+                  TrkScratchNeed())*sizeof(Real)/1.0e9
               << ", solver " << top*sizeof(Real)/1.0e9 << ")" << std::endl;
     if (!skip.empty()) {
       std::cout << "### NOTE: mem_arena: no room over the intensities (own allocations):"
