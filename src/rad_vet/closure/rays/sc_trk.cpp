@@ -89,65 +89,130 @@ void TrkPhase(const char *s) {
   if (open) {Kokkos::Profiling::pushRegion(s);}
 }
 
-// every rank's run [o[r], o[r+1]) of a device array to all ranks, in place
+// the ranks of one node, np of them one after the other on every node (else all count as one
+// node's: one step).  What crosses between nodes goes there once: rank r = np m + l deals with
+// the ranks np m' + l of the other nodes, and with those of its own node
+int TrkNode(const int nr, const int ask) {
+  int np = nr;
+#if MPI_PARALLEL_ENABLED
+  if (nr > 1) {
+    MPI_Comm c;
+    MPI_Comm_split_type(MPI_COMM_WORLD, MPI_COMM_TYPE_SHARED, 0, MPI_INFO_NULL, &c);
+    int me, lo;
+    MPI_Comm_rank(MPI_COMM_WORLD, &me);
+    MPI_Comm_size(c, &np);
+    MPI_Allreduce(&me, &lo, 1, MPI_INT, MPI_MIN, c);
+    MPI_Comm_free(&c);
+    if (ask > 0) {np = ask; lo = me - me % np;}   // (dbg_trk_node)
+    int x[3] = {np, -np, (lo != me - me % np || nr % np != 0) ? 1 : 0};
+    MPI_Allreduce(MPI_IN_PLACE, x, 3, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
+    if (x[0] != -x[1] || x[2] != 0) {np = nr;}
+  }
+#endif
+  return np;
+}
+
+// every rank's run [o[r], o[r+1]) of a device array to all ranks, in place: to the partners
+// on the other nodes, then all that this rank has to the ranks of its node
 template <class T>
-void TrkAll(const DvceArray1D<T> &a, const std::vector<int64_t> &o, const int me) {
+void TrkAll(const DvceArray1D<T> &a, const std::vector<int64_t> &o, const TrkData &D) {
 #if MPI_PARALLEL_ENABLED
   Kokkos::fence();
   std::vector<MPI_Request> q;
   const int64_t mx = 1 << 28;
-  const int nr = o.size() - 1;
-  auto run = [&](const int r, const int to, const bool in) {
+  const int nr = o.size() - 1, me = D.me, np = D.np;
+  auto run = [&](const int r, const int to, const bool in) {   // r's run, from or to rank to
     for (int64_t b = o[r]; b < o[r+1]; b += mx) {
       const int n = std::min(mx, o[r+1] - b)*(sizeof(T)/sizeof(int));
       q.emplace_back();
       if (in) {
-        MPI_Irecv(a.data() + b, n, MPI_INT, r, 7171, MPI_COMM_WORLD, &q.back());
+        MPI_Irecv(a.data() + b, n, MPI_INT, to, 7171, MPI_COMM_WORLD, &q.back());
       } else {
         MPI_Isend(a.data() + b, n, MPI_INT, to, 7171, MPI_COMM_WORLD, &q.back());
       }
     }
   };
-  for (int r = 0; r < nr; ++r) {if (r != me) {run(r, r, true);}}
-  for (int r = 0; r < nr; ++r) {if (r != me) {run(me, r, false);}}
-  MPI_Waitall(q.size(), q.data(), MPI_STATUSES_IGNORE);
+  auto wait = [&]() {MPI_Waitall(q.size(), q.data(), MPI_STATUSES_IGNORE); q.clear();};
+  const int l = me % np, n0 = me - l;
+  for (int r = l; r < nr; r += np) {if (r != me) {run(r, r, true);}}
+  for (int r = l; r < nr; r += np) {if (r != me) {run(me, r, false);}}
+  wait();
+  for (int p = 0; p < np; ++p) {
+    for (int r = p; r < nr && p != l; r += np) {run(r, n0 + p, true);}
+  }
+  for (int p = 0; p < np; ++p) {
+    for (int r = l; r < nr && p != l; r += np) {run(r, n0 + p, false);}
+  }
+  wait();
 #endif
 }
 
-// the ranks' parts of the own cells' tallies, summed into us[0]
+// the ranks' parts of the own cells' tallies, summed into us[0], in the leaves' tree order:
+// this node's ranks sum the cells of rank r on their rank r mod np, then the nodes' sums go
+// to rank r
 void TrkReduce(TrkData &D) {
 #if MPI_PARALLEL_ENABLED
   if (D.nr == 1) {return;}
-  const int nr = D.nr, me = D.me;
-  const int64_t o0 = TRK_N*D.rb[me], n = TRK_N*(D.rb[me+1] - D.rb[me]);
+  const int nr = D.nr, me = D.me, np = D.np, l = me % np, n0 = me - l;
   auto u = D.us[0];
   auto v = D.rv;
   Kokkos::fence();
   std::vector<MPI_Request> q;
   const int64_t mx = 1 << 27;
-  for (int r = 0; r < nr; ++r) {
-    for (int64_t b = 0; b < n && r != me; b += mx) {
+  auto msg = [&](Real *x, const int64_t n, const int r, const bool in) {
+    for (int64_t b = 0; b < n; b += mx) {
+      const int m = std::min(mx, n - b);
       q.emplace_back();
-      MPI_Irecv(v.data() + r*n + b, static_cast<int>(std::min(mx, n - b)),
-                MPI_ATHENA_REAL, r, 7172, MPI_COMM_WORLD, &q.back());
+      if (in) {
+        MPI_Irecv(x + b, m, MPI_ATHENA_REAL, r, 7172, MPI_COMM_WORLD, &q.back());
+      } else {
+        MPI_Isend(x + b, m, MPI_ATHENA_REAL, r, 7172, MPI_COMM_WORLD, &q.back());
+      }
     }
-  }
-  for (int r = 0; r < nr; ++r) {
-    const int64_t a = TRK_N*D.rb[r], m = TRK_N*(D.rb[r+1] - D.rb[r]);
-    for (int64_t b = 0; b < m && r != me; b += mx) {
-      q.emplace_back();
-      MPI_Isend(u.data() + a + b, static_cast<int>(std::min(mx, m - b)), MPI_ATHENA_REAL,
-                r, 7172, MPI_COMM_WORLD, &q.back());
+  };
+  auto at = [&](const int r) {return TRK_N*D.rb[r];};
+  auto num = [&](const int r) {return TRK_N*(D.rb[r+1] - D.rb[r]);};
+  // u's run of rank r: the sum of nx ranks' parts, ix of them the own, the others in v from
+  // o on, n apart
+  auto sum = [&](const int r, const int nx, const int ix, const int64_t o) {
+    const int64_t o0 = at(r), n = num(r);
+    Kokkos::parallel_for("trk_reduce", Kokkos::RangePolicy<DevExeSpace,
+                         Kokkos::IndexType<int64_t>>(0, n),
+    KOKKOS_LAMBDA(const int64_t t) {
+      Real x[kTrkRanks];
+      for (int p = 0; p < nx; ++p) {
+        x[p] = (p == ix) ? u(o0 + t) : v(o + (p - (p > ix))*n + t);
+      }
+      u(o0 + t) = TrkTree(x, nx);
+    });
+  };
+  if (np > 1) {   // on the node
+    int64_t o = 0;
+    for (int r = l; r < nr; r += np) {
+      for (int p = 0; p < np; ++p) {
+        if (p != l) {msg(v.data() + o, num(r), n0 + p, true); o += num(r);}
+      }
     }
+    for (int r = 0; r < nr; ++r) {
+      if (r % np != l) {msg(u.data() + at(r), num(r), n0 + r % np, false);}
+    }
+    MPI_Waitall(q.size(), q.data(), MPI_STATUSES_IGNORE);
+    q.clear();
+    o = 0;
+    for (int r = l; r < nr; r += np) {sum(r, np, l, o); o += (np - 1)*num(r);}
+    Kokkos::fence();
   }
-  MPI_Waitall(q.size(), q.data(), MPI_STATUSES_IGNORE);
-  Kokkos::parallel_for("trk_reduce", Kokkos::RangePolicy<DevExeSpace,
-                       Kokkos::IndexType<int64_t>>(0, n),
-  KOKKOS_LAMBDA(const int64_t t) {
-    Real x[kTrkRanks];
-    for (int r = 0; r < nr; ++r) {x[r] = (r == me) ? u(o0 + t) : v(r*n + t);}
-    u(o0 + t) = TrkTree(x, nr);
-  });
+  if (np < nr) {   // between the nodes
+    int k = 0;
+    for (int r = l; r < nr; r += np) {
+      if (r != me) {msg(v.data() + (k++)*num(me), num(me), r, true);}
+    }
+    for (int r = l; r < nr; r += np) {
+      if (r != me) {msg(u.data() + at(r), num(r), r, false);}
+    }
+    MPI_Waitall(q.size(), q.data(), MPI_STATUSES_IGNORE);
+    sum(me, nr/np, me/np, 0);
+  }
 #endif
 }
 
@@ -229,7 +294,7 @@ Real TrkTurn(TrkData &D, const bool first) {
   if (D.nr > 1) {   // (the ends of all lines)
     std::vector<int64_t> o;
     for (int l : D.lr) {o.push_back(static_cast<int64_t>(2*l)*n3);}
-    TrkAll(DvceArray1D<TrkReal>(eo.data(), eo.size()), o, D.me);
+    TrkAll(DvceArray1D<TrkReal>(eo.data(), eo.size()), o, D);
   }
   const int e0 = 2*D.lr[D.me];
   Kokkos::parallel_reduce("trk_turn", Kokkos::RangePolicy<DevExeSpace>(e0*n3,
@@ -304,6 +369,7 @@ void RadiationVet::TrkSetup(int i0) {
       D.nr > kTrkRanks) {
     TrkFatal("ray_trk_leaves a power of two, the ranks a power of two up to it (64)");
   }
+  D.np = TrkNode(D.nr, trk_node);
   D.wt[0] = wt[0]; D.wt[1] = wt[1];
   D.rf.assign(D.n1 + 1, 0.0);
   D.tf.assign(n2 + 1, 0.0);
@@ -711,7 +777,9 @@ void RadiationVet::TrkSetup(int i0) {
   D.nu = TRK_N*nt;
   if (D.nr > 1) {
     const int nf = std::max(id.nx2*id.nx3, id.nx1*std::max(id.nx2, id.nx3));
-    const int64_t nv = TRK_N*(D.rb[D.me+1] - D.rb[D.me])*D.nr;
+    int64_t nv = 0;   // (TrkReduce: the parts of the node's ranks, then of the nodes)
+    for (int r = D.me % D.np; r < D.nr; r += D.np) {nv += (D.np - 1)*(D.rb[r+1] - D.rb[r]);}
+    nv = TRK_N*std::max(nv, (D.nr/D.np - 1)*(D.rb[D.me+1] - D.rb[D.me]));
     D.fb = DvceArray1D<Real>(na("trk_fb"), static_cast<size_t>(pm->nmb_total)*30*nf);
     D.bb = DvceArray1D<Real>(na("trk_bb"), static_cast<size_t>(D.nr)*5*nbu*n3);
     D.nv = nv;   // (TrkScratch)
@@ -727,11 +795,11 @@ void RadiationVet::TrkSetup(int i0) {
   }
   if (D.me == 0) {
     std::printf("<rad_vet> ray_trk: set %d %d %d (tangent azimuths %d) from shell %d up, "
-                "%d lines, %zu segments x %d lanes, %d leaves on %d ranks; rank 0: %zu "
+                "%d lines, %zu segments x %d lanes, %d leaves on %d ranks (%d a node); rank 0: %zu "
                 "segments, %d batches (%.2f GB light), %zu open tallies of %.2f GB, "
                 "sampled/true volume %.4f .. %.4f; shell-mean light %s\n", trk_set[0],
                 trk_set[1], trk_set[2], trk_set[3], i0, nlg,
-                nsg, n3, D.ng, D.nr, ns, D.nb,
+                nsg, n3, D.ng, D.nr, D.np, ns, D.nb,
                 2.0*mxs*n3*sizeof(TrkLight)/1.0e9, D.us.size(),
                 D.nu*sizeof(Real)/1.0e9, r0, r1,
                 trk_shell ? "told" : "not told");
@@ -852,7 +920,7 @@ void RadiationVet::TrkLoad() {
     copy(true);
     std::vector<int64_t> o;
     for (int64_t r : D.rb) {o.push_back(nv*r);}
-    TrkAll(gb, o, D.me);
+    TrkAll(gb, o, D);
     copy(false);
   }
   TrkPhase("ph:trk_grad");
@@ -1783,7 +1851,7 @@ Real RadiationVet::TrkHeld(const RayArr5D &x, const DvceArray1D<Real> &g, const 
             c(e) = o(4*static_cast<int64_t>(t)+b);
           }
       });
-      if (in == 0) {TrkAll(c, D.rb, D.me);}
+      if (in == 0) {TrkAll(c, D.rb, D);}
     }
   }
 #if MPI_PARALLEL_ENABLED
@@ -2188,7 +2256,7 @@ void RadiationVet::TrkPass() {
     }
     o.push_back(static_cast<int64_t>(pmy_pack->pmesh->nmb_total)*30*nf);
     ob.push_back(static_cast<int64_t>(D.nr)*5*nbu*n3);
-    TrkAll(fb, o, D.me);
+    TrkAll(fb, o, D);
     if (D.ic == 0 || D.nld > 0) {   // the entering light: a sum over the ranks
       auto bb = D.bb;
       const int nr = D.nr, me = D.me;
@@ -2197,7 +2265,7 @@ void RadiationVet::TrkPass() {
       KOKKOS_LAMBDA(const int t) {
         for (int r = 0; r < 5; ++r) {bb(me*nn + static_cast<int64_t>(t)*5 + r) = bu(r,t);}
       });
-      TrkAll(bb, ob, me);
+      TrkAll(bb, ob, D);
       Kokkos::parallel_for("trk_bb1", Kokkos::RangePolicy<DevExeSpace>(0, nbu*n3),
       KOKKOS_LAMBDA(const int t) {
         for (int r = 0; r < 5; ++r) {
@@ -2635,7 +2703,7 @@ void RadiationVet::TrkTdInit() {
         const int64_t a = mp.At(1, m, i, j, k);
         if (q == 1) {e(t) = g(a);} else if (m >= mp.g0 && m < mp.g1) {g(a) = e(t);}
       });
-      if (q == 0) {TrkAll(g, D.rb, D.me);}
+      if (q == 0) {TrkAll(g, D.rb, D);}
     }
   }
   const TrkKept ts = TrkKeep(vgd_tds);

@@ -185,6 +185,7 @@ struct TrkData {
   int64_t nru = 0;            // runs the lines are dealt in
   int64_t nu = 0, nq = 0, nv = 0;   // Reals of a tally us[], of q, of rv
   int ng = 1, nr = 1, me = 0;
+  int np = 1;                 // ranks a node (TrkNode)
   std::vector<int> lr;        // rank r's lines [lr[r], lr[r+1])
   size_t sa = 0;              // own segments: from this one of all on
   std::vector<char> b0lf;     // batch b starts a leaf

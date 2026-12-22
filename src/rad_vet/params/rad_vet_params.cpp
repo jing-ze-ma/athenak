@@ -58,6 +58,7 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/dbg_fvc_wire", nullptr},
     {"rad_vet/dbg_band_margin", nullptr}, {"rad_vet/dbg_lay_book", nullptr},
     {"rad_vet/dbg_trk_edge", nullptr},
+    {"rad_vet/dbg_trk_node", nullptr},
     {"rad_vet/dbg_gas_*", nullptr}, {"rad_vet/lz_ledger*", nullptr},
     {"rad_vet/transport", "=implicit"}, {"rad_vet/closure", "=sc"},
     {"rad_vet/rst_version", "=1"}, {"rad_vet/lz_return", "=none"},
@@ -450,6 +451,11 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // faces of a layer interface, the coarse cell's own sum against its fine sub-faces'
     // area mean, before it takes that mean (LayerBook); LAYROW, what is left between the
     // two sides in the rows' flux (LayerRowBook).  ray_fvc: its own line (FVCLAY)
+    // dbg_trk_node (test, read when named): so many ranks count as one node in ray_trk's
+    // exchanges; the run must not change a bit
+    if (pin->DoesParameterExist("rad_vet","dbg_trk_node")) {
+      trk_node = pin->GetInteger("rad_vet","dbg_trk_node");
+    }
     // dbg_trk_edge (test, read when named): ray_trk's segments begin so far on that the held
     // light's place 2^32 is among them (24 to 48 GB a rank); the run must not change a bit
     if (pin->DoesParameterExist("rad_vet","dbg_trk_edge")) {
