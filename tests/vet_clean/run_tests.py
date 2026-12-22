@@ -5201,6 +5201,8 @@ TESTS = [  # name, function, in --quick
                                           arms=('3', '9')), False),
     ('flux_flash', geotests.flux_flash, False),
     ('flux_breakout', geotests.flux_breakout, False),
+    ('star_spots', geotests.star_spots, False),
+    ('star_spots_b', functools.partial(geotests.star_spots, draw=1), False),
     ('flux_breakout_ref', geotests.breakout_ref, False),
     ('flux_breakout_ref1k', functools.partial(geotests.breakout_ref, n=1024, cells=1), False),
     ('geo_doppler_sp', geotests.doppler_sp, False),

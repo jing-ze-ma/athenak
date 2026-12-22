@@ -122,6 +122,10 @@ bool vet_cy_add = false;   // cyl_add: where objects overlap their T - cyl_t_bg 
 // cyl_vx (Cartesian mesh): a uniform gas velocity along x; cyl_s_grad g: the background's
 // T^4 (so S) linear in the Cartesian x, T_bg (1 + g x)^(1/4) (test fvc_memo_dsb)
 Real vet_cy_vx = 0.0, vet_cy_sg = 0.0;
+// cyl_atm_h H > 0 (sp, objects sph): a grey atmosphere tau = exp(-(r - cyl_atm_r)/H), rho =
+// cyl_rho_bg tau, T = cyl_t_bg (3/4 (tau + 2/3))^(1/4); an object at the distance d is a
+// smooth spot on it: rho and T times (cyl_rho, cyl_t)^exp(-(d/cyl_r)^2) (test star_spots)
+Real vet_cy_ah = 0.0, vet_cy_ar = 1.0;
 
 // radshock: the two Dirichlet end states (rho, v, E_gas, E_rad, F_rad)
 Real vet_rs_l[5] = {1.0, 0.0, 1.0, 0.0, 0.0};
@@ -348,6 +352,10 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
     }
     if (pin->DoesParameterExist("problem","cyl_s_grad")) {
       vet_cy_sg = pin->GetReal("problem","cyl_s_grad");
+    }
+    if (pin->DoesParameterExist("problem","cyl_atm_h")) {
+      vet_cy_ah = pin->GetReal("problem","cyl_atm_h");
+      vet_cy_ar = pin->GetReal("problem","cyl_atm_r");
     }
     vet_cy_gm1 = pmbp->phydro->peos->eos_data.gamma - 1.0;
     user_srcs_func = RadVetCylGas;
@@ -1409,7 +1417,7 @@ void RadVetCylGas(Mesh *pm, const Real bdt) {
   }
   const Real rb = vet_cy_rhob, tb = vet_cy_tb, gm1 = vet_cy_gm1;
   const bool add = vet_cy_add;
-  const Real vx = vet_cy_vx, sgr = vet_cy_sg;
+  const Real vx = vet_cy_vx, sgr = vet_cy_sg, ah = vet_cy_ah, ar = vet_cy_ar;
   par_for("vet_cyl_reset", DevExeSpace(), 0,nmb1,0,(n3-1),0,(n2-1),0,(n1-1),
   KOKKOS_LAMBDA(int m, int k, int j, int i) {
     Real xv, yv, zv;
@@ -1432,7 +1440,18 @@ void RadVetCylGas(Mesh *pm, const Real bdt) {
                      : 0.0;
     }
     Real d = rb, t = (sgr != 0.0) ? tb*pow(fmax(1.0 + sgr*xv, 0.0), 0.25) : tb;
-    for (int c = 0; c < nc; ++c) {
+    if (ah > 0.0) {
+      const Real tau = exp(-(sqrt(SQR(xv) + SQR(yv) + SQR(zv)) - ar)/ah);
+      d = rb*tau;
+      t = tb*pow(0.75*(tau + 2.0/3.0), 0.25);
+      for (int c = 0; c < nc; ++c) {
+        const Real g = exp(-(SQR(xv - p.v[c][0]) + SQR(yv - p.v[c][1]) +
+                             SQR(zv - p.v[c][6]))/SQR(p.v[c][2]));
+        d *= pow(p.v[c][3], g);
+        t *= pow(p.v[c][4], g);
+      }
+    }
+    for (int c = 0; c < ((ah > 0.0) ? 0 : nc); ++c) {
       bool in;
       if (p.v[c][5] > 1.5) {
         in = (SQR(xv - p.v[c][0]) + SQR(yv - p.v[c][1]) + SQR(zv - p.v[c][6])
