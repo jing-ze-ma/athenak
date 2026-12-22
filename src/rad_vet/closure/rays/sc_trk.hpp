@@ -10,7 +10,7 @@
 //!
 //! Cells are global: t = c*n3 + k, c = i*n2 + j, i from the first shell held (TrkData::i0).  A line's segment list serves the n3
 //! lanes (the phi rotation is a symmetry of the mesh): lane a of segment s lies in cell
-//! (sg(s).c, (a + sg(s).Dk()) mod n3).
+//! (sg(s).c, (a + sg(s).dk) mod n3).
 //! Along a line: Sx(x) = the comoving source, linear between two crossings, ONE value per
 //! crossing for both cells and both ways; the source a way sees is T = xa Sx + xb, with
 //!   xa = chi_l Gamma^-4/(chi_l + q'), xb = q' I_old/(chi_l + q'), chi_l = chi Gamma,
@@ -35,29 +35,19 @@ using TrkReal = float;
 using TrkReal = double;
 #endif
 
-// a crossing, 48 bytes: its cell c and line l, its lane shift and faces (df), its length
-// (scaled to the cell's true volume), the direction n of the line's way 0 in the cell's
-// frame, and where the line crosses the two faces: y[2 e], y[2 e + 1] the cell coordinates
-// (-1 .. 1) along the face, in the order r, theta, phi (e = 0 the start of way 0, 1 its
-// end); the third is the face's own (TrkGeo::x, +-1 in phi).  Directions and places are
-// as the host lines hold them (float); lengths and weights are double
+// a crossing, 56 bytes: its length (scaled to the cell's true volume), cell c and line l,
+// its lane shift dk, the direction n of the line's way 0 in the cell's frame, and where the
+// line enters and leaves the cell (r, theta, phi: -1 .. 1; way 0).  Directions and places
+// are as the host lines hold them (float); lengths and weights are double
 struct TrkSeg {
   TrkReal len;
   int c, l;
-  unsigned df;
-  float n[3], y[4];
-  static unsigned Pack(const int dk, const int xf, const int xb) {
-    return static_cast<unsigned>(dk) | (static_cast<unsigned>(xf) << 26) |
-           (static_cast<unsigned>(xb) << 29);
-  }
-  KOKKOS_INLINE_FUNCTION int Dk() const {return df & 0x3ffffffu;}
-  // the face at an end (0: where way 1 leaves, 1: where way 0 leaves)
-  KOKKOS_INLINE_FUNCTION int Face(const int e) const {return (df >> (e ? 26 : 29)) & 7u;}
+  int dk;
+  float n[3], xi[6];
 };
-struct TrkGeo {TrkReal x[4], iv;};   // a cell (i, j): its r and theta faces' places, 1/V
 struct TrkCell {TrkReal chi, s;};            // comoving
 struct TrkVec {TrkReal a, b, c, d;};         // slopes of S (half a cell); beta and gamma
-struct TrkLight {TrkReal i, d, x, s;};       // mean light, exit's D, <Sx> - S_c, exit's Sx
+struct TrkLight {TrkReal i, d, s;};          // mean light, exit's D, exit's Sx
 
 // tally slots (per cell): moments, then per face 5: sum D, sum I, sum f_c I
 enum TrkSlot {TRK_J = 0, TRK_K = 1, TRK_HP = 7, TRK_HM = 10, TRK_KM = 13, TRK_KP = 16,
@@ -112,7 +102,7 @@ struct TrkData {
   DvceArray1D<char> core;
   DvceArray1D<unsigned> en;          // exits by cell and face: 2*(segment in its batch) + way
   DvceArray1D<TrkReal> lw;           // a line's weight over D.w
-  DvceArray1D<TrkGeo> ge;
+  DvceArray1D<TrkReal> iv;           // 1/V of a cell (i, j)
   DvceArray2D<TrkReal> ro;           // (9*(face - 2) + 3*a + b, j): cell frame to a face's
   DvceArray1D<unsigned> off;         // (batch*nc + c)*6 + face -> en
   DvceArray1D<unsigned> boff, bent;  // per leaf and j: the core lines that start there
