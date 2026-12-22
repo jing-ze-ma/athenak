@@ -503,7 +503,7 @@ void RadiationVet::TraceRays() {
   ScBuild();
   HrTdKeep();
   if (vgd_tdq < 0.0) vgd_tdq = 0.0;
-  if (cln_scmem) ScTopCopy();
+  if (cln_scmem && !vgd_trk) ScTopCopy();   // (ray_trk: TrkMirrors)
   if (!vgd_tdnm) {   // an sdirk2 accept needs no moments
     if (vgd_trk) {TrkClosure();} else {ClosureFromSc();}
     // (ray_fvc under the ray cut, line-3y: the faces below the walk are today's, face_in

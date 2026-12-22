@@ -870,6 +870,7 @@ void RadiationVet::ScInit() {
   // only (t9l62 NR=4: 63.65 -> 17.1 GB on rank 0; the band was 3.7x the interior on
   // 128 x 128 blocks with a 60-cell band). vgd_w stays the index offset; the TD restore's
   // exchanges (HrTdLoad) then have depth 0; any read left counts out-of-slab (ledger)
+  if (vgd_trk) {vgd_ring = false;}
   if (vgd_fvc) {
     std::fill(vgd_wsh.begin(), vgd_wsh.end(), 0);
     std::fill(vgd_wsi.begin(), vgd_wsi.end(), 0);
@@ -1431,8 +1432,10 @@ void RadiationVet::ScRagAlloc(ScRag &a) {
   const int c1 = indcs.nx1 + 2*indcs.ng;
   a.nmb = pmy_pack->nmb_thispack;
   a.n = vgd_n;
-  a.nx2 = indcs.nx2;
-  a.nx3 = indcs.nx3;
+  // ray_trk: the lines keep no light by direction: empty slabs (every read is counted
+  // as out of the slab, fatal in ScPost)
+  a.nx2 = vgd_trk ? 0 : indcs.nx2;
+  a.nx3 = vgd_trk ? 0 : indcs.nx3;
   a.w = vgd_w;
   a.c1 = c1;
   RV_REALLOC(a.off, a.nmb, c1);
