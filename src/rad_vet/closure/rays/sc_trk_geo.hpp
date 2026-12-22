@@ -122,11 +122,12 @@ inline Set Build(const Mesh &M, int lay, double nd, int nc, int npsi, int nt_, i
     auto Q = [&](double y) { return pow(r1*r1 - y, 1.5) - pow(std::max(0.0, rc*rc - y), 1.5); }; const double cm = 2*(Q(ya) - Q(yb))/(3*(yb - ya)); double lo = ya, hi = yb;
     for (int t = 0; t < 80; ++t) { const double y = 0.5*(lo + hi); (sqrt(r1*r1 - y) - sqrt(std::max(0.0, rc*rc - y)) < cm ? lo : hi) = y; } return 0.5*(lo + hi)/(rc*rc); };
   // nt_ = -1: a family for each shell, nta/4 lines and their images in the phi mirror; p^2 in nta/4 equal
-  // layers of the shell, in an order and with starts in the cell that follow a low-discrepancy sequence; one weight a family, from the volumes.
+  // layers of the shell, in an order that follows a low-discrepancy sequence; one weight a family, from the volumes.  All start at the cell's
+  // centre: only there is a line's phi image its theta image too (a line runs both ways), and the set holds both mirrors
   // nt_ <= 0: the azimuths turn inside their strata from family to family (v, then 1 - v, both mirrors in each family): a cell sees the light
   // near its horizon along several families, whose azimuths would else all be the same few
   auto turn = [&](int f) { const double v = fr(0.5 + 0.6180339887498949*(f/2)); return (f & 1) ? 1 - v : v; };
-  const int nl4 = std::max(1, npt/2); const double g1 = 0.8191725133961645, g2 = 0.6710436067037893, g3 = 0.5497004779019703;
+  const int nl4 = std::max(1, npt/2); const double g1 = 0.8191725133961645;
   auto tanp = [&](int k, int id) { const double z = fr(0.5 + g1*(k*nl4 + id)); int rk = 0; for (int q = 0; q < nl4; ++q) rk += fr(0.5 + g1*(k*nl4 + q)) < z;
     return M.rf[k]*M.rf[k] + (rk + 0.5)/nl4*(M.rf[k+1]*M.rf[k+1] - M.rf[k]*M.rf[k]); };
   if (vol) { const int N = M.n1, h = npsi/4, na = nc/lock;
@@ -159,8 +160,7 @@ inline Set Build(const Mesh &M, int lay, double nd, int nc, int npsi, int nt_, i
           // p steps inside its stratum from one folded psi to the next (still one set for all cells): h times finer in p.
           // tangent strata: borders ((a/nt)^1.5) of the way from the cut to the top, thin ones next to the cut
           const double sb = (qf + 0.5)/h; if (core) { u4[0] = corep(ag, qf); } else if (pair) { u4[0] = yp[a0]; wst = wp[a0]*nt; }
-          else if (vol) { const int id = a0*nl4 + qf; u4[0] = (tanp(a0, qf) - rc*rc)/(R*R - rc*rc); wst = wp[a0]*nt;
-            oj = fr(0.5 + g2*id); ok = fr(0.5 + g3*id); if (sf) ok = 1 - ok; u4[3] = (kk + ok)/m; } else { const double y0 = pow((double)a0/nt, 1.5), y1 = pow((a0 + 1.0)/nt, 1.5); u4[0] = y0 + sb*(y1 - y0); wst = (y1 - y0)*nt; }
+          else if (vol) { u4[0] = (tanp(a0, qf) - rc*rc)/(R*R - rc*rc); wst = wp[a0]*nt; } else { const double y0 = pow((double)a0/nt, 1.5), y1 = pow((a0 + 1.0)/nt, 1.5); u4[0] = y0 + sb*(y1 - y0); wst = (y1 - y0)*nt; }
           int FL = 1;
           if (!M.f.empty()) { FL = M.lf; if (!FL) { const double p = core ? 0 : sqrt(rc*rc + (R*R - rc*rc)*u4[0]); int i = 0; while (M.rf[i+1] <= p) ++i; FL = M.f[i]; for (; i < M.n1; ++i) FL = std::min(FL, M.f[i]); }
             if (jj%FL || kk%FL) { ln.ns = 0; ln.wd = 0; continue; } wst *= FL; u4[3] = (kk + ok*FL)/m; }
