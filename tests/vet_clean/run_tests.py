@@ -2803,7 +2803,9 @@ def t_ray_rst_light(c):
     the tag of new files, 8 + 16 for local."""
     o = dict(LEAN_SHELL, **{'mesh/nx2': 16, 'mesh/nx3': 16, 'meshblock/nx2': 8,
                             'meshblock/nx3': 8, 'time/nlim': 6, 'rad_vet/verbose': 1,
-                            'output9/file_type': 'rst', 'output9/dcycle': 3})
+                            'output9/file_type': 'rst', 'output9/dcycle': 3,
+                            'output8/file_type': 'bin', 'output8/variable': 'vet_rayj',
+                            'output8/bin_double': 'true', 'output8/dt': 1e30})
     lean, out, st, fl = 'rad_vet/ray_jiang_lean', {}, {}, {}
     go = {'time/nlim': 6, 'output9/dcycle': 1000}
     drop = dict(go, **{lean: 'true', 'rad_vet/ray_rst_light': 'drop'})
@@ -2831,6 +2833,24 @@ def t_ray_rst_light(c):
     i, f = flags(b)
     fl['old'] = fl['global'][:-4] + '_old.rst'
     open(fl['old'], 'wb').write(b[:i] + np.float64(f & ~24).tobytes() + b[i + 8:])
+    # the first step without a stored light starts from the steady light of its state:
+    # steps too short for the state and the light to move (implicit_cfl 0.01), so the
+    # straight run's J of step 2 is still the steady light of the start; the same step
+    # from the file of step 1 without the tag, dropped (first_max, first_rms: J over the
+    # straight run's less 1)
+    s = c.run('shell_sp.athinput', 'still', dict(o, **{
+        lean: 'true', 'time/nlim': 2, 'rad_vet/implicit_cfl': 0.01, 'output9/dcycle': 1}))
+    b = open(sorted(vett.glob_rst(s))[1], 'rb').read()
+    i, f = flags(b)
+    fl['still'] = os.path.abspath(os.path.join(s, 'still_old.rst'))
+    open(fl['still'], 'wb').write(b[:i] + np.float64(f & ~24).tobytes() + b[i + 8:])
+    a = c.run('', 'first', dict(drop, **{'time/nlim': 2}), restart=fl['still'])
+    e = np.concatenate([np.ravel(next(iter(p.values()))/next(iter(q.values()))) - 1.0
+                        for (_, p), (_, q) in zip(*[vett.read_blocks(vett.bins(
+                            d, 'vet_rayj')[-1]) for d in (a, s)])])
+    out['first_max'] = float(np.max(np.abs(e)))
+    out['first_rms'] = float(np.sqrt(np.mean(e*e)))
+    st['still'] = s
     out['stop_old'] = stopped('s_old', fl['old'], 'true')
     out['stop_global'] = stopped('s_global', fl['global'], 'true')
     out['stop_local'] = stopped('s_local', fl['local'], 'false')

@@ -2007,7 +2007,11 @@
   }
  },
  "ray_rst_light": {
-  "_about": "old light of other directions than the run's stops the run; ray_rst_light = drop starts the rays without it, bitwise the same from any such file and on 4 ranks; every matching file goes on bitwise",
+  "_about": "old light of other directions than the run's stops the run; ray_rst_light = drop starts the rays without it, bitwise the same from any such file and on 4 ranks; every matching file goes on bitwise; first_*: a first step without stored light gives the steady light of the state, limit = the step's implicit_cfl, what E may change in it",
+  "max": {
+   "first_max": 0.01,
+   "first_rms": 0.01
+  },
   "equal": {
    "tag_global": 8,
    "tag_local": 24,

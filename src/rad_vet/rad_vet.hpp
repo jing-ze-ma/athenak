@@ -2224,6 +2224,10 @@ class RadiationVet {
   // Y1 = I^n + g dt R(Y1) leaves vgd_tdp = I^n + (1 - g)/g (Y1 - I^n) (clipped at 0),
   // the accepted step's sweep Y2 = vgd_tdp + g dt R(Y2); vgd_tdst: (t, dt) of stage 1
   bool vgd_tdnm = false;   // a build without moments (HrTdAccept)
+  // a time step without I^n: the first of its two sweeps is the static one that makes it;
+  // the step's q and stage flag meanwhile (ScSweepPost, TraceRays)
+  bool vgd_tdnl = false, vgd_tdn1 = false;
+  Real vgd_tdnq = 0.0;
   // ok: stage 2 solved
   bool vgd_tds2 = false, vgd_tds2ok = false;
   Real vgd_tdst[2] = {-1.0, -1.0};
