@@ -160,6 +160,8 @@
    "retries_fac1": 1,
    "retries_fac05": 1,
    "redo_maxdiff": 0.0,
+   "redo_restored": 0,
+   "redo_twin": 0.0,
    "redo05_warnings": 0,
    "redo05_layout_maxdiff": 0.0,
    "redo05_restart_maxdiff": 0.0,
@@ -894,6 +896,11 @@
  "ray_cut_start": {
   "_about": "the tracks' light at the ray cut in cells whose S jumps to the next: before the start took the cell's own slope a clipped corner's light went to large values of either sign",
   "equal": {"neg": 0, "warnings": 0, "cut": "8>12"}
+ },
+ "ray_retry": {
+  "_about": "tracks under dt_retry: a step tried again twice reads nothing of a discarded attempt's light (NaN there), 1 and 2 ranks, a restart behind it, the cut moving in it",
+  "equal": {"finite": 1, "retries": 2, "diff_poison": 0.0, "diff_ranks": 0.0, "diff_restart": 0.0, "diff_stage1": 0.0},
+  "min": {"moves": 1}
  },
  "ray_cut_restart": {
   "_about": "a ray cut that falls to shell 0 in the first step (its redos read past the stored rays' end before e92a013e4), walks down shell by shell, rises at once: restarts across each bitwise",
