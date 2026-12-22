@@ -486,9 +486,9 @@ struct HrRow {
 //! (u0 + t2inc, channels VET_T2_F1 + c), the stage slope K = (F - F^n)/h.
 //! The F_phi a cell takes off its row (cs: the thin share) moves L_z R V dF (1/c^2 +
 //! h chi_T/c).  No L_z goes back to the gas or the rings (USER 12-12, lz_return
-//! removed): the L_z ledger (LzBook, the write-back's dlz) holds the thin share's and
-//! flux_cone's; HRFLUX's "L_z to the rings" (verbose) is the thin share's sum (measured).
-//! F_phi is bounded by flux_cone.
+//! removed): the L_z ledger (LzBook, the write-back's dlz) holds the thin share's;
+//! HRFLUX's "L_z to the rings" (verbose) is the thin share's sum (measured).
+//! F is not cut here: |F| <= c E is tested on the stored state (FluxConeState).
 //! diag = false (VelocityUpdate's per-pass rows): the same rows without the printed
 //! momentum sums (no reduction, no print)
 
@@ -633,27 +633,6 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
     DvceArray4D<Real> rb;
     HrRingSums(pmy_pack, x.cub, rg, rb, tq, !diag);
   }
-  // flux_cone: |F| <= c E (E of work vector e), F scaled towards 0 as the old trunk's
-  // faces were, so the gas's drag is that of a realisable flux.  The momentum cut, V dF
-  // (1/c^2 + h chi_T/c), is booked (FluxConeBook); its L_z (sph, cs) by the write-back's
-  // L_z ledger (dlz: the cell's F_phi after the cut)
-  auto fx = diag ? ScratchView<DvceArray5D<Real>>("cln_fcx", nmb1 + 1, 3, n3, n2, n1)
-                 : DvceArray5D<Real>();
-  par_for("cln_fcone", DevExeSpace(), 0, nmb1, ks, ks + n3 - 1, js, js + n2 - 1, is,
-          is + n1 - 1, KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    Real d[3];
-    const bool cut = FluxConeCut(x.c*x.w(m,e,k,j,i), x.fcell(m,0,k,j,i),
-                                 x.fcell(m,1,k,j,i), x.fcell(m,2,k,j,i), d);
-    const Real a = CellVolume(x, m, k, j, i)*h*(q + x.op(m,VET_OP_T,k,j,i)/x.c);
-    for (int c = 0; c < 3; ++c) {
-      if (diag) fx(m,c,k-ks,j-js,i-is) = a*d[c];
-      if (cut) x.fcell(m,c,k,j,i) -= d[c];
-    }
-    if (!cut) return;
-    ToHydroFrame(x, m, k, j, i, d);
-    for (int c = 0; c < 3 && slopes; ++c) kk(m,VET_T2_F1+c,k,j,i) -= d[c]/h;
-  });
-  if (diag) FluxConeBook(fx, true);
   if ((!x.sph && !x.cub) || !diag || cln_verbose == 0) return;   // (dp: printed only)
 #if MPI_PARALLEL_ENABLED
   MPI_Allreduce(MPI_IN_PLACE, dp, 2, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
@@ -669,11 +648,10 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FluxConeBook
 //! \brief flux_cone's cut momentum fx (cells from 0; Cartesian on cs, else the rows'
-//! components): cln_fcb its sums as HrBooks' components (wb: a write-back's), cln_fcn the
-//! run's cells cut and signed sums (ImplicitReport), p_ledger's class cut; nothing to sum
-//! where no cell is cut
+//! components): cln_fcn the run's cells cut and signed sums (ImplicitReport), p_ledger's
+//! class cut; nothing to sum where no cell is cut
 
-void RadiationVet::FluxConeBook(const DvceArray5D<Real> &fx, const bool wb) {
+void RadiationVet::FluxConeBook(const DvceArray5D<Real> &fx) {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int is = id.is, js = id.js, ks = id.ks;
   const int nc = pmy_pack->nmb_thispack*id.nx3*id.nx2*id.nx1;
@@ -685,14 +663,7 @@ void RadiationVet::FluxConeBook(const DvceArray5D<Real> &fx, const bool wb) {
     if (fx(m,0,k,j,i) != 0.0 || fx(m,1,k,j,i) != 0.0 || fx(m,2,k,j,i) != 0.0) a += 1.0;
   }, n);
   n = GlobalReduce(n, false);
-  for (int c = 0; c < 3 && wb; ++c) cln_fcb[c] = 0.0;
-  if (cln_insteady) return;   // (the steady start: no step, not counted)
-  if (!(n > 0.0)) {   // (the ledger's slope of this stage: 0, not the last cut's)
-    if (wb && cln_feedback) {
-      p_ledger::Withheld(0, cln_fcb, PSlope(t2_solve), dt_sub, true);
-    }
-    return;
-  }
+  if (cln_insteady || !(n > 0.0)) return;   // (the steady start: no step, not counted)
   SolveArgs x = MakeArgs();
   Real p[4];   // (1: r V F_theta on sph, HrBooks'; 3: V F_theta, p_ledger's)
   for (int b = 0; b < 2; ++b) {
@@ -706,7 +677,6 @@ void RadiationVet::FluxConeBook(const DvceArray5D<Real> &fx, const bool wb) {
     p[2*b] = s[0];
     p[2*b+1] = s[1];
   }
-  for (int c = 0; c < 3 && wb; ++c) cln_fcb[c] = p[c];
   cln_fcn[0] += n;
   for (int c = 0; c < 3; ++c) cln_fcn[1+c] += p[c];
   if (p_ledger::on && cln_feedback) {
@@ -718,16 +688,11 @@ void RadiationVet::FluxConeBook(const DvceArray5D<Real> &fx, const bool wb) {
       })[0];
       a[1] = a[2] = 0.0;
     }
-    if (wb) {
-      p_ledger::Withheld(0, a, PSlope(t2_solve), dt_sub, true);
-    } else {
-      p_ledger::ConeState(a, t2_solve == VET_T2S_STAGE1);
-    }
+    p_ledger::ConeState(a, t2_solve == VET_T2S_STAGE1);
   }
   if (cln_verbose > 0 && global_variable::my_rank == 0) {
-    std::printf("CLEAN FCONE cycle %d t2s %d%s cells %.0f momentum cut %.6e %.6e %.6e\n",
-                pmy_pack->pmesh->ncycle, t2_solve, wb ? "" : " state", n, p[0], p[1],
-                p[2]);
+    std::printf("CLEAN FCONE cycle %d t2s %d state cells %.0f momentum cut %.6e %.6e "
+                "%.6e\n", pmy_pack->pmesh->ncycle, t2_solve, n, p[0], p[1], p[2]);
   }
 }
 
@@ -917,11 +882,6 @@ void RadiationVet::HrBooks(const int phase) {
        Kokkos::Sum<Real>(q[3]), Kokkos::Sum<Real>(q[4]), Kokkos::Sum<Real>(q[5]),
        Kokkos::Sum<Real>(q[6]), Kokkos::Sum<Real>(q[7]), Kokkos::Sum<Real>(q[8]),
        Kokkos::Sum<Real>(q[9]), Kokkos::Sum<Real>(q[10]), Kokkos::Sum<Real>(q[11]));
-  }
-  // (flux_cone's cut, rank 0 alone: the gas's share besides CellMomentumChange; sph, cs:
-  // its L_z in the L_z ledger)
-  for (int c = 0; c < 3 && bnd && global_variable::my_rank == 0; ++c) {
-    if (c < 2 || !(x.sph || x.cub)) q[5+c] += cln_fcb[c];
   }
 #if MPI_PARALLEL_ENABLED
   if (sums) MPI_Allreduce(MPI_IN_PLACE, q, 12, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
