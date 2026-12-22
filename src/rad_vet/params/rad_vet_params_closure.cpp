@@ -260,6 +260,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     if (pin->DoesParameterExist("rad_vet","ray_trk") &&
         pin->GetBoolean("rad_vet","ray_trk")) {
       vgd_trk = vgd_fvc = true;
+      vgd_tdoh_on = false;   // (the lines hold no more than two lights beside the new one)
       if (!pin->DoesParameterExist("rad_vet","ray_face_own")) {cln_rfown = true;}
       const char *nm[3] = {"ray_trk_nc", "ray_trk_npsi", "ray_trk_nt"};
       for (int a = 0; a < 3; ++a) {

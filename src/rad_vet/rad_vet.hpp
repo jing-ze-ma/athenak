@@ -1274,7 +1274,9 @@ class RadiationVet {
   // ray_trk_old: a crossing's time term, 3 TrkCrossFill, 1 TrkCrossOld, 0 none: static
   // lines, no old light held, the time derivative in the E row alone
   int trk_old = 3;
-  bool trk_s2 = false;    // (vgd_tds holds a stage or BDF2 vector, vgd_tdp I^n)
+  // a second-order build (vgd_tds: x, vgd_tdp: I^n): old light trk_b[0] x + trk_b[1] I^n
+  bool trk_s2 = false;
+  Real trk_b[2] = {1.0, 0.0};
   std::shared_ptr<TrkData> trk;
   RayArr5D trk_cur;
   void TrkSetup();
@@ -1288,8 +1290,8 @@ class RadiationVet {
   void TrkRst(const RayArr5D &x, const int m0, const int q0, const int c0);
   void TrkRstLoad(const RayArr5D &x, const int q0);
   void TrkTdCopy();
-  void TrkTdLine(const RayArr5D &dst, const Real b1, const RayArr5D &x, const Real b2,
-                 const RayArr5D &y);
+  void TrkTdSpare(const bool dead);
+  void TrkTdVec(const bool bdf, const Real b0, const Real b1);
   int fvc_t[3] = {1, 1, 1}, fvc_nt[3] = {1, 1, 1}, fvc_ntile = 1, fvc_tf = 1;
   int fvc_par = 0, fvc_maxo = 0, fvc_nlev = 0;
   bool fvc_nwp = false, fvc_psol = false;   // pass writes no planes; planes solved once
