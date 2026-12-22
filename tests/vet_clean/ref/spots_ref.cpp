@@ -3,11 +3,12 @@
 // atmosphere (chi at tau 1, its radius, H), the number of spots, per spot (x, y, z, width,
 // ln of the factors on chi and S), then the cells' chi and S (phi, theta, r; r fastest).
 // Writes E = mean of I and F/c = mean of I n (r, theta, phi components) as cell means.
-//   spots_ref in out rays step seed rule
+//   spots_ref in out rays step seed rule [tau]
 //   rays: per cell, in pairs of opposite directions, each pair from its own point of the
 //   cell in its own direction (an even 5-D sequence, shifted at random per cell); step: in shell heights; rule: 0 chi and S
 //   constant in a cell, 1 ln chi and ln S linear between the cells' centres, 2 the
-//   analytic atmosphere and spots, no cells.
+//   analytic atmosphere and spots, no cells; tau: steps also no deeper than this (down to
+//   1/16 of step), by the chi of the step before.
 // Side walls periodic (the direction kept in r, theta, phi); dark beyond both r faces.
 #include <algorithm>
 #include <cmath>
@@ -36,8 +37,9 @@ int main(int argc, char **argv) {
   if (got != size_t(n1 + n2 + n3 + 7 + 6*ns + 2L*nc)) return 1;
   const long nr = std::atol(argv[3]);
   const int seed = std::atoi(argv[5]), rule = std::atoi(argv[6]);
+  const double tl = argc > 7 ? std::atof(argv[7]) : 1e30;
   const double h1 = (x[0][n1]-x[0][0])/n1, h2 = (x[1][n2]-x[1][0])/n2;
-  const double h3 = (x[2][n3]-x[2][0])/n3, ds = std::atof(argv[4])*h1;
+  const double h3 = (x[2][n3]-x[2][0])/n3, dm = std::atof(argv[4])*h1;
   const double r0 = x[0][0], r1 = x[0][n1], t0 = x[1][0], t1 = x[1][n2], p0 = x[2][0];
   const double wt = t1 - t0, wp = x[2][n3] - p0;
   std::vector<double> lc(nc), ls(nc);
@@ -77,6 +79,7 @@ int main(int argc, char **argv) {
       double w[3], tr = 1.0, I = 0.0;
       cart(nl, w);
       for (double &v : w) v = -v;
+      double ds = std::min(dm, std::max(tl/chi[c], dm/16));
       for (int d = 0; d < 3; ++d) p[d] += 0.5*ds*w[d];
       while (tr > 1e-6) {
         r = std::sqrt(p[0]*p[0] + p[1]*p[1] + p[2]*p[2]);
@@ -134,7 +137,9 @@ int main(int argc, char **argv) {
         const double e = std::exp(-X*ds);
         I += tr*(1 - e)*S;
         tr *= e;
-        for (int d = 0; d < 3; ++d) p[d] += ds*w[d];
+        const double dn = std::min(dm, std::max(tl/X, dm/16));
+        for (int d = 0; d < 3; ++d) p[d] += 0.5*(ds + dn)*w[d];
+        ds = dn;
       }
       a[0] += I;
       for (int d = 0; d < 3; ++d) a[d+1] += I*nl[d];

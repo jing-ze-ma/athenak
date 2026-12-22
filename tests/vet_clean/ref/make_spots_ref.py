@@ -1,6 +1,7 @@
-"""make_spots_ref.py [rays]: ref/star_spots{0,1}.npz, the exact light of star_spots
+"""make_spots_ref.py [rays [draws]]: ref/star_spots{0..3}.npz, the exact light of star_spots
 (spots_ref.cpp, compiled here; the cells constant, linear, and the analytic gas), and how far
-it moves with half the rays, another draw and twice the step"""
+it moves with half the rays, another draw and twice the step (draws 2, 3: chi x 100, steps
+also no deeper than tau .1)"""
 import os
 import subprocess
 import sys
@@ -17,7 +18,7 @@ tmp = tempfile.mkdtemp()
 exe = os.path.join(tmp, 'ref')
 subprocess.check_call(['g++', '-O3', '-march=native', '-ffast-math', '-fopenmp', '-o', exe,
                        os.path.join(HERE, 'spots_ref.cpp')])
-for draw in (0, 1):
+for draw in [int(q) for q in sys.argv[2].split(',')] if len(sys.argv) > 2 else range(4):
     f, atm, sp, at, x, tau, chi, s = G.spots_state(draw)
     p = os.path.join(tmp, 'in')
     with open(p, 'wb') as h:
@@ -30,7 +31,8 @@ for draw in (0, 1):
         s.tofile(h)
 
     def light(n, step, seed, rule):
-        subprocess.check_call([exe, p, p + '.o', str(n), str(step), str(seed), str(rule)])
+        tl = [str(0.4*step)] if draw > 1 else []
+        subprocess.check_call([exe, p, p + '.o', str(n), str(step), str(seed), str(rule)] + tl)
         return np.fromfile(p + '.o').reshape(chi.shape + (4,))
     ref = np.stack([light(rays, 0.25, 1, rule) for rule in (0, 1, 2)])
     np.savez_compressed(G.SPOTS % draw, light=ref.astype('f4'))
