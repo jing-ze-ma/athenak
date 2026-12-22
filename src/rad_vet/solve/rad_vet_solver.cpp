@@ -1161,7 +1161,7 @@ int RadiationVet::SolveBiCGStab() {
   // Eisenstat-Walker forcing (choice 2, safeguarded) on |r0|, the Newton residual of the
   // pass in the budget's norm
   if (bud && cln_ewr < -2.5) {
-    tol = 0.1*cln_bmax;
+    tol = 0.1*((cln_acc > 0.0) ? cln_acc : cln_bmax);
     // at least a factor 10 below the start, which a quiet surface leaves below 0.1
     // newton_conv_max (0 iterations, and a time error of 0)
     tol = fmin(tol, 0.1*fmax(rmx, cln_tol_nl));

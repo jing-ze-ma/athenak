@@ -880,6 +880,9 @@ class RadiationVet {
   bool cln_bon = false;         // this solve takes it (Newton passes with a valid K1)
   Real cln_tolb = 0.0;          // its tolerance of the pass (kappa x time error)
   Real cln_bmax = 1.0e-7;       // newton_conv_max
+  Real cln_acc = 0.0;           // newton_acc: relative error wanted of E and T (0: the
+                                // changes over the rows' gross terms, newton_conv_max)
+  void NetChange(const int n);  // verbose >= 2: the pass's change of E over E itself
   DvceArray4D<Real> cln_ftl;   // sph: (m, dir, b, j) the rays' face vector a.e_b/area
   Real cln_ftw = -1.0;         // the column width it was made with
   void FaceTilt(const SolveArgs &x);

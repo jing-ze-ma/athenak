@@ -498,10 +498,51 @@ void RadiationVet::PassUpdate(SolvePass &p) {
     Kokkos::deep_copy(cln_wci, sv);
   }
   cln_ysl = -1;   // (a new E_k)
+  if (cln_verbose > 1 && cln_bon) NetChange(p.n);
   p.de = NewtonUpdate();
   if (cln_bon) p.tol_nl = cln_tolb;
   p.dv = 0.0;
   if (cln_feedback) p.dv = VelocityUpdate();
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::NetChange
+//! \brief verbose >= 2: the largest |X - E_k|/E of the pass, its x1 index and there the
+//! row's scale over E and h c kappa_E; the largest scale over E of any cell
+
+void RadiationVet::NetChange(const int n) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int ni = id.nx1, nji = id.nx2*ni, nkji = id.nx3*nji, is = id.is, js = id.js;
+  const int ks = id.ks;
+  auto w = cln_w;
+  auto op = opac;
+  const Real hc = dt_sub*c_light;
+  Kokkos::MaxLoc<Real,int>::value_type ml;
+  Real sx = 0.0;
+  Kokkos::parallel_reduce("cln_net", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                          pmy_pack->nmb_thispack*nkji),
+  KOKKOS_LAMBDA(const int q, Kokkos::MaxLoc<Real,int>::value_type &v, Real &s) {
+    const int m = q/nkji, k = ks + (q%nkji)/nji, j = js + (q%nji)/ni, i = is + q%ni;
+    const Real e = fmax(fabs(w(m,CLW_EK,k,j,i)), 1.0e-300);
+    const Real d = fabs(w(m,CLW_X,k,j,i) - w(m,CLW_EK,k,j,i))/e;
+    if (d > v.val) {v.val = d; v.loc = q;}
+    s = fmax(s, w(m,CLW_SE,k,j,i)/e);
+  }, Kokkos::MaxLoc<Real,int>(ml), Kokkos::Max<Real>(sx));
+  const Real gmx = GlobalReduce(ml.val, true);
+  sx = GlobalReduce(sx, true);
+  if (!(ml.loc >= 0 && ml.val >= gmx)) return;
+  const int q = ml.loc, m = q/nkji, k = ks + (q%nkji)/nji, j = js + (q%nji)/ni;
+  const int i = is + q%ni;
+  DvceArray1D<Real> cv("cln_net_cell", 2);
+  par_for("cln_net_cell", DevExeSpace(), 0, 0, KOKKOS_LAMBDA(const int) {
+    cv(0) = w(m,CLW_SE,k,j,i)/fmax(fabs(w(m,CLW_EK,k,j,i)), 1.0e-300);
+    cv(1) = hc*op(m,VET_OP_E,k,j,i);
+  });
+  auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), cv);
+  std::printf("CLEAN NET cycle %d t2s %d pass %d dE/E %.3e at gid %d k %d j %d i %d "
+              "S/E %.3e hck %.3e, largest S/E %.3e\n", pmy_pack->pmesh->ncycle, t2_solve,
+              n, ml.val, pmy_pack->pmb->mb_gid.h_view(m), k - ks, j - js, i - is, h(0),
+              h(1), sx);
 }
 
 //----------------------------------------------------------------------------------------
@@ -527,7 +568,8 @@ Real RadiationVet::NewtonUpdate() {
   // the budget: changes over the rows' gross terms, and the time error
   // h/2 |f(Y) - f(U^n)| of the iterate (Heun against Euler, K1 = f(U^n))
   const bool bud = cln_bon;
-  const bool kok = bud && (t2_ok || cln_k1ok) && t2_solve != VET_T2S_NONE &&
+  const bool net = bud && cln_acc > 0.0;   // (newton_acc: over E and T themselves)
+  const bool kok = bud && !net && (t2_ok || cln_k1ok) && t2_solve != VET_T2S_NONE &&
                    !cln_vzero && t2k1.extent_int(0) >= nmb;
   const Real h = dt_sub, rtol = cln_trtol;
   auto k1 = t2k1;
@@ -599,7 +641,7 @@ Real RadiationVet::NewtonUpdate() {
     w(m,CLW_T,k,j,i) = t;
     const Real de = fabs(e - e_old)/fmax(fmax(fabs(e), fabs(e_old)), efl);
     const Real dt = fabs(t - t_old)/fmax(fmax(t, t_old), tfl);
-    if (bud) {
+    if (bud && !net) {
       const Real d = uh(m,IDN,k,j,i), se = w(m,CLW_SE,k,j,i);
       Real e1, e0, p, chi_rho, chi_t, cv;
       eos.ThermoAt(d, t, e1, p, chi_rho, chi_t, cv);
@@ -623,7 +665,9 @@ Real RadiationVet::NewtonUpdate() {
 #endif
   change = mx[0]; femax = mx[1]; ermax = mx[2];
   cln_fe = std::numeric_limits<Real>::epsilon()*femax;
-  if (bud) {   // (the tolerance of the next test and solve; for settled, the level of a
+  if (net) {
+    cln_tolb = cln_acc;
+  } else if (bud) {   // (the tolerance of the next test and solve; for settled, the level of a
     // change the linear solve fixes at the floor, its 0.1 tfl in the budget's norm)
     // (a step dt_retry redoes keeps it: a cut dt need not lower the change; the time
     // error goes down to newton_tol)
@@ -923,7 +967,8 @@ bool RadiationVet::PassSettled(SolvePass &p) {
     return ct && d < 0.5*d0 && d*d < t*(d0 - d);
   };
   // the velocity test at max(tol_nl, newton_dv_tol) (unnamed: tol_nl, bitwise)
-  const Real tv = fmax(p.tol_nl, cln_dvtol);
+  const Real tv = fmax((cln_bon && cln_acc > 0.0) ? fmin(p.tol_nl, cln_bmax) : p.tol_nl,
+                       cln_dvtol);
   const bool lo = (p.Settled(p.de, p.de0, cln_fe) || rem(p.de, p.de0, p.tol_nl)) &&
                   (p.Settled(p.dv, p.dv0, cln_fv, tv) || rem(p.dv, p.dv0, tv)) &&
                   !(p.clos1 && p.n < p.cpass + 1) &&
