@@ -10,7 +10,8 @@
 //! differ from row to row, so on a star that is the same in every column the tallied
 //! pressure is not: a steady force along theta.  The light behind it is known: I0(p, r,
 //! way), the mean of a ring's light over the shell, with its own slope along r (from the
-//! means in the shells beside).  The lines tally I0 as they do I, and
+//! means in the shells beside; none for the chords about the ring's lowest point, which go
+//! neither in nor out).  The lines tally I0 as they do I, and
 //!   K/J = (K/J)[I] - (K/J)[I0] + <(K/J)[I0]>,
 //! <> the mean over the rows, with what holds for any I0: K_tt = K_pp, no shear.  A face's
 //! stress likewise per its mean light.  The light itself too: what the pressure is made of
@@ -89,6 +90,18 @@ void Places(const double ra, const double rb, const float *xi, const int d, doub
   xm = 0.25*h*(static_cast<double>(xi[0]) + xi[3]);
   xx = rv + 0.5*h*xi[d ? 0 : 3] - 2.0*(rb*rb + rb*ra + ra*ra)/(3.0*(rb + ra));
 }
+
+// a crossing's way: 0 in, 1 out; 2: its middle is nearer the line's lowest point than its
+// ends are (len*len/2 against r^2's change = 2 len times the middle's distance).  Such a
+// chord goes neither way: in or out would be the rounding of a zero, and differ in mirror
+// images
+KOKKOS_INLINE_FUNCTION
+int Way(const double ra, const double rb, const float *xi, const double len, const int d) {
+  const double h = 0.5*(rb - ra), m = 0.5*(ra + rb), z = h*h/(3.0*m*m);
+  const double rv = m*(1.0 + 2.0*z)/(1.0 + z);
+  const double x0 = xi[0], x1 = xi[3], a = h*(x1 - x0)*(2.0*rv + h*(x0 + x1));
+  return (fabs(a) < 0.5*len*len) ? 2 : ((a > 0.0) != (d == 1));
+}
 }  // namespace
 
 //----------------------------------------------------------------------------------------
@@ -98,13 +111,15 @@ void Places(const double ra, const double rb, const float *xi, const int d, doub
 void TrkShellSet(TrkData &D, const trk::Set &S, const std::vector<double> &x,
                  const size_t mxs) {
   const int n1 = D.n1;
-  D.ntg = 4*S.nring*n1;
+  D.ntg = 6*S.nring*n1;
   const int nt = D.ntg, la = D.lr[D.me];
   auto cid = [&](const trk::Seg &g) {
     return D.hs[g.i].c0 + g.j*D.hs[g.i].u + g.dk % D.hs[g.i].u;
   };
-  auto tgt = [&](const int ring, const trk::Seg &g, const int d) {
-    return 4*(ring*n1 + g.i) + 2*((d ? -g.n[0] : g.n[0]) > 0) + ((d ? g.xb : g.xf) < 2);
+  auto tgt = [&](const int ring, const int s, const int d) {
+    const trk::Seg &g = S.sg[s];
+    return 6*(ring*n1 + g.i) + ((d ? g.xb : g.xf) < 2) +
+           2*Way(D.rf[g.i], D.rf[g.i+1], g.xi, S.wl[s]*x[cid(g)], d);
   };
   D.tw = DvceArray2D<double>("trk_tw", 5, nt/2);
   Put(D.rr, "trk_rr", D.rf);
@@ -116,7 +131,7 @@ void TrkShellSet(TrkData &D, const trk::Set &S, const std::vector<double> &x,
       const trk::Seg &g = S.sg[s];
       const double w = a*S.wl[s]*x[cid(g)];
       for (int d = 0; d < 2; ++d) {
-        const int t = tgt(l.ring, g, d);
+        const int t = tgt(l.ring, s, d);
         double xm, xx;
         Places(D.rf[g.i], D.rf[g.i+1], g.xi, d, xm, xx);
         tw(0,t/2) += w; tw(1,t/2) += w*xm;
@@ -144,7 +159,7 @@ void TrkShellSet(TrkData &D, const trk::Set &S, const std::vector<double> &x,
       for (int s = q.s0; s < q.s0 + q.ns; ++s) {
         const size_t e = 2*(s - D.sa - D.bs[b]);
         for (int d = 0; d < 2; ++d) {
-          t[e+d] = tgt(q.ring, S.sg[s], d);
+          t[e+d] = tgt(q.ring, s, d);
           ++at[t[e+d]+1];
         }
       }
@@ -253,12 +268,12 @@ void TrkShellTell(TrkData &D, const Real top) {
   // lateral faces from the exits there; the exits' through the radial faces
   Kokkos::parallel_for("trk_sh_light", Kokkos::RangePolicy<DevExeSpace>(0, nt/2),
   KOKKOS_LAMBDA(const int t) {
-    const int i = (t/2) % n1;
+    const int i = (t/3) % n1;
     Real r[3], v[3];
     bool h[3];
     for (int e = 0; e < 3; ++e) {
-      const int j = i + e - 1, y = t + 2*(e - 1);
-      h[e] = (j >= ic && j < n1);
+      const int j = i + e - 1, y = t + 3*(e - 1);
+      h[e] = (j >= ic && j < n1 && (e == 1 || t % 3 < 2));
       h[e] = h[e] && tw(0,y) > 0.0;
       if (!h[e]) {continue;}
       const Real b = rf(j+1) - rf(j), m = 0.5*(rf(j) + rf(j+1)), z = b*b/(12.0*m*m);
@@ -306,7 +321,7 @@ void TrkShellTell(TrkData &D, const Real top) {
             const TrkReal sn = d ? -1.0 : 1.0, n[3] = {sn*g.n[0], sn*g.n[1], sn*g.n[2]};
             double xm, xx;
             Places(rf(pl.i), rf(pl.i+1), g.xi, d, xm, xx);
-            const int t = 2*(rg(g.l)*n1 + pl.i) + (n[0] > 0);
+            const int t = 3*(rg(g.l)*n1 + pl.i) + Way(rf(pl.i), rf(pl.i+1), g.xi, g.len, d);
             TrkMoments(m, lw(g.l)*g.len*wv*(kl(0,t) + kl(1,t)*xm), n);
             const Real w = lw(g.l)*((f < 2) ? kl(3,t) : kl(2,t) + kl(1,t)*xx);
             I += w;
@@ -330,7 +345,7 @@ void TrkShellTell(TrkData &D, const Real top) {
           const TrkSeg g = sg(d ? sb + id/2 - 1 : sb + id/2 + 1), o = sg(sb + id/2);
           const int i = ce.sl(o.c).i;
           if (i < ic) {continue;}
-          const int t = 2*(rg(o.l)*n1 + i) + ((d ? -o.n[0] : o.n[0]) > 0);
+          const int t = 3*(rg(o.l)*n1 + i) + Way(rf(i), rf(i+1), o.xi, o.len, d);
           const Real w = lw(g.l)*kl(3,t);
           u(TRK_F+1,nc+z) += w;
           for (int r = 0; r < 3; ++r) {u(TRK_F+2+r,nc+z) += w*(d ? -g.n[r] : g.n[r]);}
