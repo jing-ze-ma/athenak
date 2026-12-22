@@ -96,6 +96,19 @@ struct TrkStore {
   }
 };
 
+// the light held between builds (vgd_tds, vgd_tdp, vgd_tdo, trk_cur), a row of n lanes per
+// crossing and way.  Not by the View's own operator(): one of three or more dimensions has
+// 32-bit extents and reckons a place in its indices' type, and a rank holds more than 2^32
+// numbers (evolved m35: 6.4e9)
+struct TrkKept {
+  RayReal *p;
+  int n;
+  KOKKOS_FORCEINLINE_FUNCTION RayReal &operator()(const int64_t r, const int a) const {
+    return p[r*n + a];
+  }
+};
+inline TrkKept TrkKeep(const RayArr5D &x) {return {x.data(), x.extent_int(4)};}
+
 // tally slots (per cell): moments, then per face 5: sum D, sum I, sum f_c I
 enum TrkSlot {TRK_J = 0, TRK_K = 1, TRK_HP = 7, TRK_HM = 10, TRK_KM = 13, TRK_KP = 16,
               TRK_C1 = 25, TRK_X = 26, TRK_F = 27, TRK_N = 57};
@@ -129,7 +142,8 @@ struct TrkData {
   TrkCells ce;
   std::vector<TrkShell> hs;   // (ce.sh on the host)
   int i0 = 0;                 // the mesh's shell that is shell 0 here: the lines' base
-  size_t ns = 0, nsg = 0;     // segments: own, of all ranks
+  size_t ns = 0, nsg = 0;     // segments: own (and the no before them), of all ranks
+  int no = 0;                 // dbg_trk_edge: segments of no line before the own ones
   Real own = 0.0;             // GB of the tables here (TrkRoom)
   int64_t nru = 0;            // runs the lines are dealt in
   int64_t nu = 0, nq = 0, nv = 0;   // Reals of a tally us[], of q and rv (0: rv is us[1])

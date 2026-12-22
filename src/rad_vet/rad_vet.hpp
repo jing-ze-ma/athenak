@@ -767,6 +767,7 @@ class RadiationVet {
   Real cln_tol_nl = 1.0e-11;    // newton_tol: Newton tolerance (relative dE, dT, dv)
   Real cln_flrun = 0.0;         // the last write-back's implicit_pos_floor creation
   int cln_flrid = -1;           // its cycle and t2s, 4 ncycle + t2_solve
+  bool trk_edge = false;        // dbg_trk_edge (test): the held light lies across 2^32
   bool cln_laydbg = false;      // dbg_lay_book (test): the energy at a layer interface
   int cln_dbginf = -1;          // dbg_inf (test): the cycle of the injected inf
   // dbg_poison (TEST only): the poison of invalid slots (NaN or 1e300), cln_poisonon: on
