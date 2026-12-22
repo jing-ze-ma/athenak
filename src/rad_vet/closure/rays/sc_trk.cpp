@@ -1238,8 +1238,8 @@ void RadiationVet::TrkMove(const int i0) {
   if (held) {trk_cur = RayArr5D();}
   trk = nullptr;
   TrkSetup(i0);
-  if (global_variable::my_rank == 0) {
-    std::printf("RAYTRK cycle %d: the lines moved from shell %d to %d (ray cut %d)\n",
+  if (global_variable::my_rank == 0 && cln_verbose > 0) {
+    std::printf("CLEAN ray TD re-make cycle %d base %d -> %d (cut %d): new lines\n",
                 pmy_pack->pmesh->ncycle, j0, i0, vray_icut);
   }
   if (!held) {return;}
