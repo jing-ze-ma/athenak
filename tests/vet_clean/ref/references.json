@@ -2153,6 +2153,11 @@
    "acts": 1
   }
  },
+ "geo_pulse_wedge": {
+  "_about": "geo_pulse_sp's thick pulse on a periodic wedge, its limits",
+  "max": {"L1_rest": 0.0126, "L1_moved": 0.0222, "total_rest": 0.01},
+  "min": {"total_rest": -0.01}
+ },
  "geo_front_sp": {
   "_about": "a light front on sp; limits set before any run",
   "max": {"energy": 0.02, "half": 1.0, "L1": 0.15},

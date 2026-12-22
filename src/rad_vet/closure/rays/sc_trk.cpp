@@ -565,10 +565,6 @@ void RadiationVet::TrkPass() {
   // the baths' inflow per unit intensity (FaceSource, FaceBracket): the lines' own, so a
   // cell's outflow there is its exits' light, never of the wrong sign
   auto hin = vgd_hin;
-  auto iso = D.iso, bis = D.biso;
-  auto a1 = D.a1;
-  const int n1 = D.n1;
-  const Real w4 = D.w/(4.0*M_PI);
   par_for("trk_hin", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0, nx3 - 1, 0, nx2 - 1,
   KOKKOS_LAMBDA(const int m, const int k, const int j) {
     const int gj = org(m,1) + j;

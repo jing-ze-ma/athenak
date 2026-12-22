@@ -654,6 +654,38 @@ def exact(c, g, n=16, lay=False):
     return out
 
 
+def pulse_wedge(c, n=24, steps=48):
+    """geo_pulse_sp's thick pulse (40 optical depths a cell) on a 60 deg wedge, theta and
+    phi periodic (no poles).  rest: a spherical shell of light, L1 and total E against the
+    diffusion equation; moved: 1 + 0.5 cos(6 phi) carried 2 cells by gas turning about z,
+    L1 against the same pattern at rest, shifted.  Limits: geo_pulse_sp's."""
+    chi, out = 40.0*n, {}
+    w = {'mesh/x2min': repr(PI/3), 'mesh/x2max': repr(2*PI/3), 'mesh/x3max': repr(PI/3),
+         'mesh/ix2_bc': 'periodic', 'mesh/ox2_bc': 'periodic', 'mesh/nx3': n,
+         'mesh/use_polar_boundary': None}
+    end = PULSE['s']*PULSE['w']**2*1.5*chi
+    turn = 2*PI/3/n*PULSE['r0']                      # 2 cells of pi/3/n
+    azi = {'problem/lat_l2': 0.0, 'problem/lat_l3': 1.0, 'problem/gas_rot_axis': '0,0,1'}
+
+    def one(tag, beta, over):
+        o, t = pulse_keys('sp', n, chi, steps, beta)
+        return vett.last_bin(c.run('geo_pulse.athinput', tag, dict(o, **dict(w, **over))),
+                             'vet')['vet_e'], t
+    f = 1.0 + np.arange(n + 1)/n
+    th = PI/3 + PI/3*np.arange(n + 1)/n
+    v = (np.cos(th[:-1]) - np.cos(th[1:]))[None, :, None]*(f[1:]**3 - f[:-1]**3)
+    e, t = one('rest', 0.0, {'problem/lat_amp': 0.0})
+    r = 0.75*(f[1:]**4 - f[:-1]**4)/(f[1:]**3 - f[:-1]**3)
+    ex = radial_modes(r, chi, t)[0]*np.ones(e.shape)
+    out['L1_rest'] = float((np.abs(e - ex)*v).sum()/(ex*v).sum())
+    out['total_rest'] = float((e*v).sum()/(ex*v).sum() - 1.0)
+    a = one('azi', 0.0, azi)[0]
+    m = one('moved', turn/end, azi)[0]
+    out['L1_moved'] = float((np.abs(m - np.roll(a, 2, 0))*v).sum()/(a*v).sum())
+    out['L1_unshifted'] = float((np.abs(m - a)*v).sum()/(a*v).sum())
+    return out
+
+
 def front_sp(c, n=16):
     """a light front on the sp wedge: geo_exact's shining sphere (I = 1 at r0 = 1) switched
     on at t = 0 in a dark, empty shell to r = 3 (rays_td_init = local), c t = 1 in steps of

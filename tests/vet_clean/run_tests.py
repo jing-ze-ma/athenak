@@ -5087,6 +5087,7 @@ TESTS = [  # name, function, in --quick
     ('geo_diffusion_cart', geotests.diffusion_cart, False),
     ('geo_diffusion_exp', geotests.diffusion_exp, False),
     ('geo_front_sp', geotests.front_sp, False),
+    ('geo_pulse_wedge', geotests.pulse_wedge, False),
     ('geo_doppler_sp', geotests.doppler_sp, False),
     ('geo_x1_sp', geotests.x1, True),
     ('geo_layer_sp', geotests.layer, True),
