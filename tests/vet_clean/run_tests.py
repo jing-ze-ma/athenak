@@ -4458,6 +4458,23 @@ def t_star_smoke(c):
     return out
 
 
+def t_star_walk(c):
+    """star_smoke's run against the history of the exact walk (ray_fvc, build trk_c, ref/
+    star_walk.*.hst) from history row 3 on: per column largest |x - x_walk| / max|x_walk|.
+    The walk's light is noisy (L_top 4.0e37 to 1.3e38 in rows 6-7): A fails L_top and
+    L_intE here too, so these two do not rank a method."""
+    d = star_run(c, 'run', {'rad_vet/advect_face': 'hydro'})
+    out = {'warnings': warn(d)}
+    for h, cols in (('user', ('Etot', 'e_gas', 'E_rad', 'L_bot', 'L_midE', 'L_intE',
+                              'L_top')), ('hydro', ('mass', '1-KE', '2-KE', '3-KE'))):
+        la, a = vett.read_hst(os.path.join(d, 'bsg3d.%s.hst' % h))
+        lb, b = vett.read_hst(os.path.join(HERE, 'ref', 'star_walk.%s.hst' % h))
+        for n in cols:
+            x, y = a[3:, la.index(n)], b[3:, lb.index(n)]
+            out[n] = float(np.abs(x - y).max()/np.abs(y).max())
+    return out
+
+
 def t_star_stop(c):
     """star_small, 10 cycles, newton_conv_max at its default against 1e-10: err_E, the
     largest |E/E_tight - 1| of any cell in cycles 6-10 (in the start's first steps the
@@ -4498,6 +4515,26 @@ def t_star_tols(c, tols=(1e-9, 1e-10, 3e-11, 1e-11, 3e-12), nlim=12):
     return {'t%g' % t: ['%d:%.0e@%d' % (n, r.max(), np.unravel_index(r.argmax(), r.shape)[2])
                         for n in sorted(a) for r in [abs(a[n]/e[-1][n] - 1.0)]]
             for t, a in zip(tols[:-1], e)}
+
+
+def t_star_patch(c, nlim=20):
+    """star_small with its deep layers in patches (star_ic_profile_amp .3), nlim cycles:
+    the shells' mean flux and E and the largest spread of E over a shell, the run's rays
+    against today's (ray_trk, ray_fvc off).  Above the patches (from x1 cell 100) the two
+    stars are one (the photosphere at ~ 165); no limit of its own"""
+    v = []
+    for sub, o in (('run', {}), ('ref', {'rad_vet/ray_trk': 'false',
+                                         'rad_vet/ray_fvc': 'false'})):
+        d = star_run(c, sub, dict(o, **{'time/nlim': nlim, 'output3/dcycle': nlim,
+                                        'problem/star_ic_profile_amp': 0.3}))
+        v.append(vett.read_bin([f for f in vett.bins(d) if '.vet.' in f][-1]))
+    a, b = [{q: x[q][:, :, 100:] for q in ('vet_e', 'vet_f1')} for x in v]
+    m = lambda x, q: x[q].mean((0, 1))
+    return dict(cycles=v[0]['cycle'],
+                dF=float(np.abs(m(a, 'vet_f1')/m(b, 'vet_f1') - 1).max()),
+                dE=float(np.abs(m(a, 'vet_e')/m(b, 'vet_e') - 1).max()),
+                spread=float((a['vet_e'].max((0, 1))/a['vet_e'].min((0, 1)) - 1).max()),
+                spread_ref=float((b['vet_e'].max((0, 1))/b['vet_e'].min((0, 1)) - 1).max()))
 
 
 def t_star_noscat(c):
@@ -5073,6 +5110,7 @@ TESTS = [  # name, function, in --quick
     ('key_fatal', t_key_fatal, True),
     ('restart_keys', t_restart_keys, True),
     ('star_smoke', t_star_smoke, False),
+    ('star_walk', t_star_walk, False),
     ('star_stop', t_star_stop, False),
     ('star_noscat', t_star_noscat, False),
     ('star_wave', t_star_wave, False),
@@ -5105,6 +5143,7 @@ TESTS = [  # name, function, in --quick
 ] + [('order_face_in', geotests.order_face_in, False)] + [
     ('tstop20', t_star_stop_n, False),
     ('tstols', t_star_tols, False),
+    ('tpatch', t_star_patch, False),
     ('tgraze5', functools.partial(geotests.graze, g='spw', ndir=60,
                                   runs=(('_e4', 1.0e4, 0.5), ('_e5', 1.0e5, 0.5))), False),
     ('ttimew0', functools.partial(geotests.time_w, g='sp', ms=(128, 256, 512), hold='w0'),
@@ -5123,6 +5162,19 @@ TESTS = [  # name, function, in --quick
     ('geo_ranks_own', geotests.ranks_own, True),
     ('geo_diffusion_cart', geotests.diffusion_cart, False),
     ('geo_diffusion_exp', geotests.diffusion_exp, False),
+    ('geo_front_sp', geotests.front_sp, False),
+    ('geo_pulse_wedge', geotests.pulse_wedge, False),
+    ('flux_trans', geotests.flux_trans, False),
+    ('flux_trans_fine', functools.partial(geotests.flux_trans, n=192), False),
+    ('flux_advect', geotests.flux_advect, False),
+    ('flux_pulse', geotests.flux_pulse, False),
+    ('flux_heat', geotests.flux_heat, False),
+    ('flux_edge', geotests.flux_edge, False),
+    ('flux_edge_short', functools.partial(geotests.flux_edge, taus=(1000.0,),
+                                          arms=('3', '9')), False),
+    ('flux_flash', geotests.flux_flash, False),
+    ('flux_breakout', geotests.flux_breakout, False),
+    ('geo_doppler_sp', geotests.doppler_sp, False),
     ('geo_x1_sp', geotests.x1, True),
     ('geo_layer_sp', geotests.layer, True),
     ('geo_layer_cs', functools.partial(geotests.layer, g='cs'), False),
@@ -5262,7 +5314,7 @@ def main():
     sel = [t for t in TESTS if (not a.quick or t[2]) and
            (not a.only or t[0] in a.only.split(','))]
     if not a.star_exe:
-        for n in ('layer_spin', 'advect_face', 'star_smoke', 'star_wave', 'star_stop',
+        for n in ('layer_spin', 'advect_face', 'star_smoke', 'star_walk', 'star_wave', 'star_stop',
                   'x1_blocks_star',
                   'flux_cone', 'profile_seed', 'state_reject', 'star_cs_ring',
                   'wb_star', 'mlt_time', 'order_star_column',
