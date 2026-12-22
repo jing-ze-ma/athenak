@@ -287,15 +287,14 @@ void RadiationVet::FaceBracket() {
       x.fc[dir](m,CLF_HP,k,j,i) = fmin(fmax(h0, 0.0), 1.0);
       x.fc[dir](m,CLF_HM,k,j,i) = fmax(fmin(h1, 0.0), -1.0);
       if (IsBoundaryFace(x, dir, m, k, j, i)) {
-        // ray_trk: an open x1 face's outflow per J of its cell, so that with the bath's
-        // inflow (FaceSource) the row's net flux at E = J is the lines' own
+        // ray_trk: an open x1 face's outflow per J of its cell, the end cell's half range
+        // (TrkClosure: the lines' own through that face)
         const bool lo = (i == x.is);
         if (x.trk && dir == 0 && IsOpenFace(x, m, lo ? 0 : 1)) {
-          const Real jc = x.cs(m,CLN_JR,k,j,lo ? i : i - 1), fx = RayFace(x, 0, m, k, j, i);
-          if (jc > 0.0 && lo) {
-            x.fc[0](m,CLF_HM,k,j,i) = fmin((fx - x.hin(m,k,j,0)*x.ebath[0])/jc, 0.0);
-          } else if (jc > 0.0) {
-            x.fc[0](m,CLF_HP,k,j,i) = fmax((fx + x.hin(m,k,j,4)*x.ebath[1])/jc, 0.0);
+          if (lo) {
+            x.fc[0](m,CLF_HM,k,j,i) = fmin(x.cs(m,CLN_HM,k,j,i), 0.0);
+          } else {
+            x.fc[0](m,CLF_HP,k,j,i) = fmax(x.cs(m,CLN_HP,k,j,i-1), 0.0);
           }
         }
         return;
