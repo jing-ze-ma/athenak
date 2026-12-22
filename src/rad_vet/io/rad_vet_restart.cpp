@@ -989,7 +989,7 @@ void RadiationVet::DbgSums(const char *where) {
   rays("I_nm1", vgd_tdo);
   {   // (ray_fvc's cross-build state: the rays' interior cells and the tile exit planes)
     auto &id = pm->mb_indcs;
-    if (vgd_i.d.is_allocated() && vgd_i.d.span() > 0) {
+    if (!vgd_trk && vgd_i.d.is_allocated() && vgd_i.d.span() > 0) {
       auto vi = vgd_i;
       const int nn = vgd_n, w = vgd_w, is = id.is;
       const int e1 = id.nx1, e2 = id.nx2, e3 = id.nx3;
