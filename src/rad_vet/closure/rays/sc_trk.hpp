@@ -79,6 +79,22 @@ struct TrkCells {
 struct TrkVec {TrkReal a, b, c, d;};         // beta and gamma
 struct TrkSlope {TrkReal a, b, c;};          // slopes of S (half a cell)
 struct TrkLight {TrkReal i, d, s;};          // mean light, exit's D, exit's Sx
+struct TrkExit {TrkReal d, s;};
+
+// a batch's light, a record per crossing and way: the n lanes' mean light, then their exits
+// (the moments read the one, the faces the other)
+struct TrkStore {
+  DvceArray1D<TrkReal> v;
+  int n;
+  KOKKOS_INLINE_FUNCTION TrkReal &I(const size_t r, const int a) const {return v(3*r*n + a);}
+  KOKKOS_INLINE_FUNCTION TrkExit &X(const size_t r, const int a) const {
+    return *reinterpret_cast<TrkExit *>(&v((3*r + 1)*n + 2*a));
+  }
+  KOKKOS_INLINE_FUNCTION void Put(const size_t r, const int a, const TrkLight &o) const {
+    I(r,a) = o.i;
+    X(r,a) = TrkExit{o.d, o.s};
+  }
+};
 
 // tally slots (per cell): moments, then per face 5: sum D, sum I, sum f_c I
 enum TrkSlot {TRK_J = 0, TRK_K = 1, TRK_HP = 7, TRK_HM = 10, TRK_KM = 13, TRK_KP = 16,
@@ -161,7 +177,7 @@ struct TrkData {
   DvceArray1D<TrkCell> cs;
   DvceArray1D<TrkSlope> gd;
   DvceArray1D<TrkVec> be;
-  DvceArray1D<TrkLight> q;           // one batch
+  DvceArray1D<TrkReal> q;            // one batch (TrkStore)
   DvceArray1D<TrkCell> b0;           // (line, lane): the entering D, Sx at the cut
   DvceArray2D<Real> iso;             // (slot, c): the tallies of I = 1
   DvceArray2D<Real> biso;            // (5, slot) of bus: (5, slot*n3 + lane), the light entering
