@@ -239,11 +239,17 @@ struct HrRow {
   int nt = 0;
   bool h31 = false;
 
-  // (x.bke) a cell at an end of the mesh along x1
+  // (x.bkv) what the lines' mean flux over a cell has beyond the mean of its two x1 faces:
+  // the solver's fluxes at the faces, the lines' shape between them (no E against J).  An
+  // end cell's half range is the light at the mesh's face; 0: a cell without lines
   KOKKOS_INLINE_FUNCTION
-  bool EndCell(const int m, const int i) const {
-    return x.bke && ((i == x.is && FaceBc(x, m, 0) != VET_IBC_PERIODIC) ||
-                     (i == x.ie && FaceBc(x, m, 1) != VET_IBC_PERIODIC));
+  Real LinesOff(const int m, const int k, const int j, const int i, const Real al,
+                const Real ah) const {
+    const Real g = x.fray(m,0,k,j,i);
+    if (g == 0.0 || (i == x.is && FaceBc(x, m, 0) != VET_IBC_PERIODIC) ||
+        (i == x.ie && FaceBc(x, m, 1) != VET_IBC_PERIODIC)) {return 0.0;}
+    return x.c*(x.cs(m,CLN_JR,k,j,i)*g - (al*x.cs(m,CLN_FX,k,j,i) +
+                                          ah*x.cs(m,CLN_FX,k,j,i+1))/(al + ah));
   }
 
   // a reflecting face along c (FaceSource's F = 0): the cell F target as CellVector's
@@ -384,15 +390,12 @@ struct HrRow {
         // (tg is read only where w != 0: a thick cell (w = 0) skips the face fluxes, two
         // FaceFlux calls per cell under ray_fvc / ray_book_face_f; the same bits)
         if (w == 0.0 || WallTarget(c, m, k, j, i, tg)) {
-        } else if (c == 0 && (x.bkff || EndCell(m, i))) {
-          if (!x.bkff) {
-            fl = FaceFlux(x, e, 0, m, k, j, i, true);
-            fh = FaceFlux(x, e, 0, m, k, j, i + 1, true);
-          }
+        } else if (x.bkff && c == 0) {
           // (ray_book_face_f: the area mean of its x1 faces' energy fluxes; in vacuum
           // r^2 F is kept to second order across the cell)
           const Real al = x.area[0](m,k,j,i), ah = x.area[0](m,k,j,i+1);
           tg = (al*fl + ah*fh)/(al + ah);
+          if (x.bkv) {tg += LinesOff(m, k, j, i, al, ah);}
         }
         // (the rate sx/(1 - w): continuous into w = 1's F = T; a jump there loses the
         // sdirk2 order where w reaches 1)
