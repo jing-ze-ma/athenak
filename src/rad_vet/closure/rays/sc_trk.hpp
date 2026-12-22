@@ -130,6 +130,7 @@ struct TrkData {
   DvceArray1D<int> lo, hi;    // a line's segments [lo, hi) below it
   bool iso_done = false;
   bool wr = false;            // the walk writes the crossings' new light
+  double ev = 0.0;            // the lines' worst volume error of a cell row
   int w0 = 0, w1 = 2147483647;   // of cells w0 to w1 - 1 alone (static walk)
   std::vector<int> bl;        // batches of lines
   std::vector<size_t> bs;

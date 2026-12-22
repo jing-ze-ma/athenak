@@ -665,6 +665,12 @@ void RadiationVet::TrkSetup(int i0) {
   }
   RV_REALLOC(fvc_dsb, nmb, id.nx3, id.nx2, id.nx1);
   RV_REALLOC(fvc_xn, nmb, id.nx3, id.nx2, id.nx1);
+  D.ev = std::max(1.0 - r0, r1 - 1.0);
+  if (D.me == 0 && trk_old == 0) {
+    std::printf("<rad_vet> ray_trk: STATIC lines (ray_trk_old = 0): light crosses the grid "
+                "at once in the closure, the moments keep dE/dt and dF/dt; no old light "
+                "held; for light fronts (shock breakout) take ray_trk_old = 3\n");
+  }
   if (D.me == 0) {
     std::printf("<rad_vet> ray_trk: set %d %d %d (tangent azimuths %d) from shell %d up, "
                 "%d lines, %zu segments x %d lanes, %d leaves on %d ranks; rank 0: %zu "
@@ -1653,10 +1659,12 @@ void RadiationVet::TrkRedo(const bool save) {
     return;
   }
   if (trk->i0 != trk_0[0]) {
-    trk_cur = RayArr5D();
-    vgd_tdo = RayArr5D();
-    vgd_tdohv = false;
-    vgd_tdook = false;
+    if (trk_old != 0) {   // (static lines: no light that lies on the lines)
+      trk_cur = RayArr5D();
+      vgd_tdo = RayArr5D();
+      vgd_tdohv = false;
+      vgd_tdook = false;
+    }
     trk = nullptr;
     TrkSetup(trk_0[0]);
   }
@@ -2189,7 +2197,7 @@ void RadiationVet::TrkTdInit() {
   // (the file's scalars are cell channels, the light its last part: TrkRstLoad)
   const bool rf = vgd_tdrh.extent_int(0) == pmy_pack->nmb_thispack &&
                   vgd_tdrh.extent_int(1) == HrTdNch() && (trk_old == 0 || TrkRstHave());
-  if (pmy_pack->pmesh->ncycle > 0 && !rf && D.me == 0) {
+  if (pmy_pack->pmesh->ncycle > 0 && !rf && trk_old != 0 && D.me == 0) {
     std::printf("<rad_vet> NOTE ray_trk: the restart file has no old light of these lines, "
                 "they start from the restart state\n");
   }
@@ -2201,8 +2209,9 @@ void RadiationVet::TrkTdInit() {
   }
   if (cln_poisonon && trk_old != 0) {Kokkos::deep_copy(vgd_tds, RayReal(cln_poison));}
   vgd_tdb0 = 0;
-  vgd_tdf = !rf && !vgd_tdloc;
-  vgd_tdal = !rf && vgd_tdloc;
+  // (static lines need no first light: every build is made from its state alone)
+  vgd_tdf = !rf && !vgd_tdloc && trk_old != 0;
+  vgd_tdal = !rf && vgd_tdloc && trk_old != 0;
   vgd_tdook = false;
   vgd_tdoa = -1.0e300;
   if (rf) {   // the file's light and its cut, as after the build that made them
@@ -2266,6 +2275,74 @@ void RadiationVet::TrkTdInit() {
     const TrkSeg g = sg(h/2);
     ts(0,0,0,h,a) = e(static_cast<size_t>(g.c)*n3 + (a + g.dk) % n3);
   });
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::TrkDelay
+//! \brief static lines drop (1/c) dI/dt: the next term is the change of the light while it
+//! crosses its path, |dJ/dt|/(c J) min(1/chi, r), from the ray sets of t^n and t^{n+1}.
+//! The worst shell's rms goes to the log, with a warning where it passes the lines' own
+//! error (their worst volume error, TrkSetup)
+
+void RadiationVet::TrkDelay() {
+  if (!vgd_trk || trk_old != 0 || trk == nullptr || !cln_have_n || !(cln_tn < cln_tm)) {
+    return;
+  }
+  const TrkData &D = *trk;
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int is = id.is, js = id.js, ks = id.ks, nx1 = id.nx1, nx2 = id.nx2, nx3 = id.nx3;
+  const int ic = D.ic, n1 = D.n1, nji = nx3*nx2;
+  const Real q = 1.0/(c_light*(cln_tm - cln_tn));
+  std::vector<double> rm(n1);
+  for (int i = 0; i < n1; ++i) {rm[i] = 0.5*(D.rf[i] + D.rf[i+1]);}
+  DvceArray1D<Real> r("trk_dr", n1), s("trk_ds", 2*n1);
+  auto rh = Kokkos::create_mirror_view(r);
+  for (int i = 0; i < n1; ++i) {rh(i) = rm[i];}
+  Kokkos::deep_copy(r, rh);
+  auto org = D.org;
+  auto a = cln_mn, b = cln_mc;
+  auto op = opac;
+  Kokkos::parallel_for("trk_delay", Kokkos::TeamPolicy<DevExeSpace>(
+                       pmy_pack->nmb_thispack*nx1, Kokkos::AUTO),
+  KOKKOS_LAMBDA(const Kokkos::TeamPolicy<DevExeSpace>::member_type &t) {
+    const int m = t.league_rank()/nx1, i = t.league_rank() % nx1, g = org(m,0) + i;
+    if (g < ic || g >= n1) {return;}
+    Real v = 0.0;
+    int n = 0;
+    Kokkos::parallel_reduce(Kokkos::TeamThreadRange(t, nji),
+    [&](const int c, Real &v_, int &n_) {
+      const int k = c/nx2, j = c % nx2;
+      const Real ja = a(m,CLN_J,k,j,i), jb = b(m,CLN_J,k,j,i);
+      if (!(ja > 0.0 && jb > 0.0)) {return;}
+      const Real x = op(m,VET_OP_T,k+ks,j+js,i+is);
+      const Real e = q*(jb - ja)/jb*((x*r(g) > 1.0) ? 1.0/x : r(g));
+      v_ += e*e;
+      ++n_;
+    }, v, n);
+    Kokkos::atomic_add(&s(2*g), v);
+    Kokkos::atomic_add(&s(2*g+1), static_cast<Real>(n));
+  });
+  auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), s);
+#if MPI_PARALLEL_ENABLED
+  if (D.nr > 1) {
+    MPI_Allreduce(MPI_IN_PLACE, h.data(), 2*n1, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+  }
+#endif
+  double w = 0.0;
+  int at = ic;
+  for (int i = ic; i < n1; ++i) {
+    const double e = (h(2*i+1) > 0.0) ? std::sqrt(h(2*i)/h(2*i+1)) : 0.0;
+    if (e > w) {w = e; at = i;}
+  }
+  const bool up = w > D.ev;
+  if (D.me == 0 && (cln_verbose > 0 || (up && !trk_dl))) {
+    std::printf("<rad_vet> ray_trk static, cycle %d: light changes by %.2e over its path "
+                "(shell %d, r %.4e; the lines' own error %.2e)%s\n",
+                pmy_pack->pmesh->ncycle, w, at + D.i0, rm[at], D.ev,
+                !up ? "" : " WARNING: the delay of light matters more than the lines: "
+                "ray_trk_old = 3 keeps it");
+  }
+  trk_dl = up;
 }
 
 //----------------------------------------------------------------------------------------
@@ -2377,6 +2454,7 @@ void RadiationVet::TrkRstLoad(const RayArr5D &x, const int q) {
 //! last build's light is I^{n+1}
 
 void RadiationVet::TrkTdCopy() {
+  if (trk_old == 0) {return;}   // (static lines: vgd_tds is one empty handle)
   std::swap(vgd_tds, trk_cur);
   if (SameLight(vgd_tds, trk_cur)) {trk_cur = RayArr5D();}
 }
@@ -2404,6 +2482,7 @@ void RadiationVet::TrkTdSpare() {
 }
 
 void RadiationVet::TrkTdVec(const bool bdf, const Real b0, const Real b1) {
+  if (trk_old == 0) {vgd_tdp = vgd_tds; return;}   // (nothing to combine)
   if (bdf) {
     // (a light of no use: the step before's I^{n-1}, or a discarded attempt's)
     if (!trk_cur.is_allocated() || SameLight(trk_cur, vgd_tdo)) {trk_cur = vgd_tdp;}

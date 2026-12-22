@@ -1323,6 +1323,9 @@ class RadiationVet {
   bool trk_rst1 = false;
   void TrkRstWrite(IOWrapper &f, const IOWrapperSizeT at, const bool one);
   bool TrkRstHave();
+  // static lines: the light's change while it crosses its path, against the lines' error
+  void TrkDelay();
+  bool trk_dl = false;             // (above it at the last step)
   void TrkRstLoad(const RayArr5D &x, const int q);
   void TrkTdCopy();
   void TrkTdSpare();
