@@ -2533,6 +2533,23 @@ FOOT = {'mesh/nx2': 32, 'mesh/nx3': 32, 'mesh/ix2_bc': 'periodic',
         'rad_vet/verbose': 2}
 
 
+def t_open_end_sp(c):
+    """the light at open x1 faces in cells 1.5 to 2.4 deep: a scattering shell at E = 3 drains
+    into baths E = 1 at both ends, 200 cycles.  The end cells' E and cell flux (what pushes the
+    gas) against exact 1-D light (make_open_end_ref.py: 321 radii, 1500 steps, extrapolated in
+    the step), relative.  Shared-track rays"""
+    r = c.run('bath_uniform.athinput', 'run', dict(FOOT, **{
+        'mesh/use_polar_boundary': 'false', 'mesh/nx1': 32, 'mesh/f_stretch_r': -np.log(5/3),
+        'meshblock/nx1': 32, 'rad_vet/kappa_s': 0.3, 'rad_vet/ray_cut_r': 0.003,
+        'rad_vet/implicit_cfl': 30, 'problem/e_out': 3.0, 'time/nlim': 200,
+        'output1/dcycle': 200, 'rad_vet/ray_trk': 'true'}))
+    x = vett.read_bin(vett.bins(r, 'vet')[-1])
+    e, f = (x[q].mean((0, 1)) for q in ('vet_e', 'vet_f1'))
+    return {'cycle': int(x['cycle']), 'time': float(x['time']),
+            'dE_end': max(abs(e[0]/1.1389 - 1), abs(e[-1]/1.1257 - 1)),
+            'dF_end': max(abs(f[0]/-0.3249 - 1), abs(f[-1]/0.2263 - 1))}
+
+
 def t_ray_foot(c):
     """the overlap foot on a spherical-polar wedge (periodic theta and phi, logarithmic
     shells, fixed directions, the shell_sp gas).  light: the largest error of a shell's
@@ -5094,6 +5111,7 @@ TESTS = [  # name, function, in --quick
     ('shell_force_cs', t_shell_force_cs, False),
     ('rot_equil_cs', t_rot_equil_cs, True),
     ('bath_uniform', t_bath_uniform, True),
+    ('open_end_sp', t_open_end_sp, True),
     ('ray_foot', t_ray_foot, True),
     ('ray_foot_geo', t_ray_foot_geo, True),
     ('ray_foot_layers', t_ray_foot_layers, True),
