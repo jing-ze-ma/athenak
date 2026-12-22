@@ -1655,6 +1655,30 @@ def ranks(c, g):
     return {'ranks': vett.compare_dirs(a, b, last_only=True)[1]}
 
 
+def trk_leaves(c, n=4):
+    """tracks tallied in n leaves (ray_trk_leaves; n ranks then hold one tally each and
+    take the others' parts over the batch's light): bits' run in 2 x 2 blocks on 1, 2 and
+    4 ranks (r2, r4), and 4 steps on 4 ranks carried on by 1, 2 and 4 from the restart
+    file, which holds the leaves: the key is not named again (rst1, rst2, rst4).  said: the
+    log names n leaves in every run"""
+    m = BITS_N['sp']//2
+    o = {'meshblock/nx2': m, 'meshblock/nx3': m, 'rad_vet/ray_trk': 'true'}
+    q = dict(o, **{'rad_vet/ray_trk_leaves': n})
+    d = {r: bits_run(c, 'sp', 'np%d' % r, q, ranks=r) for r in (1, 2, 4)}
+    h = bits_run(c, 'sp', 'half', dict(q, **{'time/nlim': 4, 'output9/file_type': 'rst',
+                                             'output9/dcycle': 4}), ranks=4)
+    f, out = os.path.abspath(vett.glob_rst(h)[-1]), {}
+    for r in (2, 4):
+        out['r%d' % r] = vett.compare_dirs(d[1], d[r], last_only=True)[1]
+    for r in (1, 2, 4):
+        d['s%d' % r] = c.run('', 'rst%d' % r, {'time/nlim': 8, 'output9/dcycle': 1000},
+                             restart=f, ranks=r)
+        out['rst%d' % r] = vett.compare_dirs(d[1], d['s%d' % r], last_only=True)[1]
+    out['said'] = int(all(' %d leaves on ' % n in open(os.path.join(x, 'run.log')).read()
+                          for x in d.values()))
+    return out
+
+
 def x1(c, g='sp'):
     """bits' run with several MeshBlocks along x1 (layout_tile_x1 8 in every run; the
     sweep level by level, a level's first shell from its x1 ghost shell, ScX1Hand): one

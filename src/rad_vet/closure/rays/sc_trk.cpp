@@ -706,8 +706,7 @@ void RadiationVet::TrkSetup(int i0) {
     const int64_t nv = TRK_N*(D.rb[D.me+1] - D.rb[D.me])*D.nr;
     D.fb = DvceArray1D<Real>(na("trk_fb"), static_cast<size_t>(pm->nmb_total)*30*nf);
     D.bb = DvceArray1D<Real>(na("trk_bb"), static_cast<size_t>(D.nr)*5*nbu*n3);
-    // (the leaves' second sum is free once the leaves are added)
-    D.nv = (D.us.size() > 1 && D.nu >= nv) ? 0 : nv;
+    D.nv = nv;   // (TrkScratch)
   }
   TrkScratch();
   RV_REALLOC(fvc_dsb, nmb, id.nx3, id.nx2, id.nx1);
@@ -721,10 +720,12 @@ void RadiationVet::TrkSetup(int i0) {
   if (D.me == 0) {
     std::printf("<rad_vet> ray_trk: set %d %d %d (tangent azimuths %d) from shell %d up, "
                 "%d lines, %zu segments x %d lanes, %d leaves on %d ranks; rank 0: %zu "
-                "segments, %d batches (%.2f GB light), sampled/true volume "
-                "%.4f .. %.4f; shell-mean light %s\n", trk_set[0], trk_set[1], trk_set[2], trk_set[3], i0, nlg,
+                "segments, %d batches (%.2f GB light), %zu open tallies of %.2f GB, "
+                "sampled/true volume %.4f .. %.4f; shell-mean light %s\n", trk_set[0],
+                trk_set[1], trk_set[2], trk_set[3], i0, nlg,
                 nsg, n3, D.ng, D.nr, ns, D.nb,
-                2.0*mxs*n3*sizeof(TrkLight)/1.0e9, r0, r1,
+                2.0*mxs*n3*sizeof(TrkLight)/1.0e9, D.us.size(),
+                D.nu*sizeof(Real)/1.0e9, r0, r1,
                 trk_shell ? "told" : (trk_old ? "not told (stored light)" : "not told"));
   }
   if (trk_shell) {
@@ -743,8 +744,9 @@ void RadiationVet::TrkSetup(int i0) {
   // the tallies of I = 1: the same for every lane, of all lines on every rank
   {
     const TrkStore q = {D.q, n3};
+    const int64_t nq = D.nq*sizeof(Real)/sizeof(TrkLight);   // (D.q may be longer: D.rv)
     Kokkos::parallel_for("trk_q1", Kokkos::RangePolicy<DevExeSpace,
-                         Kokkos::IndexType<int64_t>>(0, D.q.size()/3),
+                         Kokkos::IndexType<int64_t>>(0, nq),
     KOKKOS_LAMBDA(const int64_t t) {q.Put(t/n3, t % n3, TrkLight{1.0, 0.0, 1.0});});
   }
   Kokkos::deep_copy(D.b0, TrkCell{0.0, 1.0});
@@ -765,6 +767,7 @@ void RadiationVet::TrkSetup(int i0) {
   KOKKOS_LAMBDA(const int j, const int v) {bis(v,j) = bu(v,j*n3);});
   TrkTreeHost(D, iso);
   TrkTreeHost(D, bis);
+  if (!trk_inb) {TrkScratchDrop();}   // (the shared scratch is made next: not both at once)
 }
 
 //----------------------------------------------------------------------------------------
@@ -1516,11 +1519,18 @@ void RadiationVet::TrkBook(const int ib, const Real top, const int lv) {
 //! the rays' sources (the solver's and the hydro's scratch, dead in a build), each in its
 //! own memory where there is no room or no build is on (the lines' tallies of I = 1)
 
+// the other ranks' parts (nv) lie in a sum that is free once the leaves are added: the
+// second tally, or with one leaf a rank the batch's light, as large as the larger of both
+static bool TrkSecond(const TrkData &D) {return D.us.size() > 1 && D.nu >= D.nv;}
+static int64_t TrkScratchLight(const TrkData &D) {
+  return TrkSecond(D) ? D.nq : std::max(D.nq, D.nv);
+}
+
 int64_t RadiationVet::TrkScratchNeed() const {
   if (!vgd_trk || trk == nullptr) {return 0;}
   auto al = [](const int64_t n) {return n + (64 - n % 64) % 64;};
   const int64_t nus = trk->us.size();
-  return nus*al(trk->nu) + al(trk->nq) + al(trk->nv);
+  return nus*al(trk->nu) + al(TrkScratchLight(*trk));
 }
 
 void RadiationVet::TrkScratch() {
@@ -1541,8 +1551,11 @@ void RadiationVet::TrkScratch() {
     }
   };
   for (auto &v : D.us) {set(v, "trk_u", D.nu);}
-  set(D.q, "trk_q", D.nq);
-  if (D.nv > 0) {set(D.rv, "trk_rv", D.nv);} else if (D.nr > 1) {D.rv = D.us[1];}
+  set(D.q, "trk_q", TrkScratchLight(D));
+  if (D.nr > 1) {
+    D.rv = TrkSecond(D) ? D.us[1] :
+           DvceArray1D<Real>(reinterpret_cast<Real *>(D.q.data()), D.nv);
+  }
 }
 
 void RadiationVet::TrkScratchDrop() {
@@ -1648,6 +1661,7 @@ static bool SameLight(const RayArr5D &a, const RayArr5D &b) {
 Real RadiationVet::TrkHeld(const RayArr5D &x, const DvceArray1D<Real> &g, const int64_t sh,
                            const bool last, DvceArray1D<Real> &a, Real &nn) {
   TrkData &D = *trk;
+  TrkScratch();
   const int n3 = D.n3, ic = D.ic, nct = D.nc*n3;
   const TrkCells ce = D.ce;
   TrkLeaves(0.0, [&](const int b) {
@@ -2695,7 +2709,7 @@ constexpr int64_t kTrkIo = int64_t{1} << 25;   // values at a time through the h
 void TrkRstHead(const TrkData &D, const int *set, const int nl, int64_t *h) {
   const int64_t v[] = {0x4b52545941524d56, 2, nl, D.i0, D.n1, D.nct, D.n3,
                        static_cast<int64_t>(D.nsg), set[0], set[1], set[2], set[3], set[4],
-                       static_cast<int64_t>(sizeof(RayReal)), D.nru};
+                       static_cast<int64_t>(sizeof(RayReal)), D.nru, D.ng};
   std::fill(h, h + kTrkHd/8, 0);
   std::copy(std::begin(v), std::end(v), h);
 }

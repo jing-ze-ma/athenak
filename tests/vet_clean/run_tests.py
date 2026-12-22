@@ -5404,6 +5404,7 @@ TESTS = [  # name, function, in --quick
     ('flux_advect', geotests.flux_advect, False),
     ('flux_pulse', geotests.flux_pulse, False),
     ('flux_heat', geotests.flux_heat, False),
+    ('trk_leaves', geotests.trk_leaves, True),
     ('flux_edge', geotests.flux_edge, False),
     ('flux_edge_short', functools.partial(geotests.flux_edge, taus=(1000.0,),
                                           arms=('3', '9')), False),
