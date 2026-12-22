@@ -427,28 +427,42 @@ void TrkCrossOld(const TrkReal d, const TrkReal ql, const TrkReal y, const TrkRe
   mean = m0 + a1*(m0 - m1) + bt*w*g;
 }
 
-//----------------------------------------------------------------------------------------
-//! \fn void TrkCrossRho
-//! \brief adds the time term q (Io - <I>) to a crossing (ql = q len, Io the stored mean).
-//! out, mean: on entry the static light TrkCross gives for the light that enters now (in
-//! full: o, M).  The light keeps the static ratio rho = o/M of exit to mean light, and the
-//! crossing's balance gives the change
-//!   de = ql (Io - M)/(d + ql + rho);  mean M + de, exit o + rho de.
-//! Io = M: de = 0, the settled state is the static one for any dt.  rho has no dt in it, so
-//! the order in time is that of the steps.  The mean lies between M and Io, the exit is
-//! >= 0; in a vacuum rho = 1.  (Io as a flat source in the exponential decays as
-//! exp(-(chi + q) s): the settled state and the closure move with dt.)  1e-10 Io: with
-//! neither source nor entering light there is no shape, the old light leaves as flat light
-
+// the same with the time term q (Io - <I>), ql = its depth, Io the stored mean (form 3).
+// M, o: the static mean and exit light for what enters now.  A change that enters slowly
+// reaches the exit after the whole crossing, the mean after half of it: the exit's change is
+// P times the mean's, P = p/h (p = (1 - e^-d)/d, h = (1 - p)/d): 2 in a vacuum, 1 where
+// thick.  With x = mean/M (rho = o/M):
+//   filling (Io < M): exit = o ((2 - P) x + (P - 1) x^2), >= 0, 0 in an empty crossing;
+//   emptying: exit = o + P rho (mean - M);  one value and slope at x = 1.
+// The crossing's balance, (d + ql) mean + exit = d M + o + ql Io, gives x.  Settled: x = 1,
+// the static light for any dt; the closure holds no dt (the order in time is the steps').
+// Io < 0 (sdirk2's second stage where light fell): the filling's line without its square.
+// Kernel (trk_ver frontx, stab): sharper fronts than forms 1, 2.
 KOKKOS_INLINE_FUNCTION
 void TrkCrossRho(const TrkReal d, const TrkReal ql, const TrkReal Sa, const TrkReal Sb,
                  const TrkReal Io, TrkReal &out, TrkReal &mean) {
-  const TrkReal M = TrkReal(0.5)*(Sa + Sb) + mean;
-  const TrkReal f = TrkReal(1.0e-10)*Kokkos::fabs(Io) + TrkReal(1.0e-35);
-  const TrkReal rho = Kokkos::fmax(Sb + out + f, TrkReal(0.0))/Kokkos::fmax(M + f, f);
-  const TrkReal de = ql*(Io - M)/(d + ql + rho);
-  mean += de;
-  out += rho*de;
+  TrkReal g, h;
+  TrkGH(d, -Kokkos::expm1(-d), g, h);
+  const TrkReal Sm = TrkReal(0.5)*(Sa + Sb), M = Sm + mean, o = Sb + out, P = (1 - g)/h;
+  const bool lit = M > TrkReal(1.0e-10)*Kokkos::fabs(Io) + TrkReal(1.0e-35) && o > 0;
+  const TrkReal rho = lit ? o/M : TrkReal(1.0), b = d + ql + P*rho;
+  if (!lit || Io >= M) {
+    const TrkReal de = ql*(Io - M)/b;
+    mean += de;
+    out += P*rho*de;
+    return;
+  }
+  const TrkReal c = ql*(M - Io)/M, a = rho*(P - 1);   // (z = 1 - x)
+  const TrkReal z = 2*c/(b + Kokkos::sqrt(Kokkos::fmax(b*b - 4*a*c, TrkReal(0.0))));
+  if (z < TrkReal(0.5)) {
+    mean -= M*z;
+    out -= o*z*(P - (P - 1)*z);
+    return;
+  }
+  const TrkReal B = d + ql + rho*(2 - P), C = d + rho + ql*Io/M;
+  const TrkReal x = (C > 0) ? 2*C/(B + Kokkos::sqrt(B*B + 4*a*C)) : C/B;
+  mean = M*x - Sm;
+  out = o*x*((2 - P) + ((C > 0) ? (P - 1)*x : TrkReal(0.0))) - Sb;
 }
 
 //----------------------------------------------------------------------------------------
