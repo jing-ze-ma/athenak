@@ -2414,7 +2414,8 @@ def t_wb_ext(c):
     where the potential turns, both turns on a cell face, so a half cell there spans
     almost no potential (a star whose light force crosses gravity): second order too; a
     walk whose density runs off there moves the gas at 0.2 c_s.  off: wb_ext_ref = false,
-    whose faces drop the background at the extrema, must move.  sense: a bump of the gas,
+    whose faces drop the background at the extrema, must move; keep: wb_ext_keep = true
+    in its place, at rest.  sense: a bump of the gas,
     p highest where the background's p is lowest, 4 cycles: the key must change nothing
     (maxdiff)"""
     def vmax(d):
@@ -2426,6 +2427,7 @@ def t_wb_ext(c):
                         'problem/gm': 0.3, 'problem/x0': 0.5*(a + b),
                         'problem/r_ref': 0.5*(a + b), 'problem/soft': (b - a)/np.pi})
     off = {'hydro/wb_ext_ref': 'false'}
+    keep = dict(off, **{'hydro/wb_ext_keep': 'true'})
     fine = {'mesh/nx1': 192, 'meshblock/nx1': 96}
     bump = {'mesh/x1min': 1.6, 'mesh/f_stretch_r': -np.log(1.25), 'mesh/ix1_bc': 'user',
             'mesh/ox1_bc': 'user', 'problem/flow': 'pulse', 'problem/bump': 0.1,
@@ -2433,10 +2435,10 @@ def t_wb_ext(c):
     d = c.runs([('wb_ripple.athinput', t, o, {}) for t, o in (
         ('iso', {}), ('off', off), ('poly', poly), ('poly2', dict(poly, **fine)),
         ('bump', bump), ('bump_off', dict(bump, **off)),
-        ('lin', lin), ('lin2', dict(lin, **fine)))])
+        ('lin', lin), ('lin2', dict(lin, **fine)), ('keep', keep))])
     v = [vmax(x) for x in d[:4] + d[6:]]
     e = hst_col(os.path.join(d[0], 'rip.hydro.hst'), 'tot-E')
-    return {'iso': v[0], 'off': v[1], 'poly': v[2], 'poly2': v[3],
+    return {'iso': v[0], 'off': v[1], 'keep': v[6], 'poly': v[2], 'poly2': v[3],
             'order': float(np.log2(v[2]/v[3])), 'lin': v[4], 'lin2': v[5],
             'order_lin': float(np.log2(v[4]/v[5])),
             'dE': float(np.abs(e/e[0] - 1.0).max()),

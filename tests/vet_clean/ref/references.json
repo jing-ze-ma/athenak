@@ -762,6 +762,7 @@
   "_about": "gas at rest where the effective gravity changes sign (wb_ext_ref = false: off)",
   "max": {
    "iso": 1e-11,
+   "keep": 1e-11,
    "poly": 1e-05,
    "poly2": 1e-06,
    "lin": 1e-04,
