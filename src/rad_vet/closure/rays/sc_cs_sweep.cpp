@@ -89,9 +89,14 @@ void RadiationVet::ScCsSweep() {
   const int n = vgd_n;
   const int lcut = vgd_scut;
   auto cs_ = vgd_cs;
-  auto bv_ = vray_bf;   // (the gas's beta: ScGam)
-  const bool dop_ = cln_feedback && vray_bf.extent_int(0) > 0;
-  const int bko = indcs.ks - wb, bjo = indcs.js - wb;   // (band -> mesh index)
+  const bool dop_ = ScDop();
+  // the shells' data by cell (ScPlanes, sp's)
+  ScPlanesNew();
+  auto pp_ = vgd_pl->p;
+  auto po_ = vgd_pl->o;
+  constexpr int npl_ = 2*ScShPlanes::kPl;
+  const int nx2_ = indcs.nx2, nx3_ = indcs.nx3;
+  const int npp_ = (nmb1 + 1)*c3b*c2b, npo_ = (nmb1 + 1)*nx3_*nx2_;
   auto vi_ = vgd_i;
   // (ray_jiang_lean_walk: ScSegFinish's chord walk for the lean readers, as sp's general
   // kernel; else today's cln_walk)
@@ -365,6 +370,7 @@ void RadiationVet::ScCsSweep() {
       const int wke_ = (jlx && wk_ >= 2) ?
                        (edge_at(lv, i, inw ? std::min(i + 1, ie + 1) : std::max(i - 1, is - 1))
                         ? wk_ : wk0_) : wk_;
+      ScPlanes(DevExeSpace(), lv, i, inw ? (i + 1) : (i - 1));
       const int nper = nlist[pass][lv];
       const int lo = nlo[pass][lv];
       // shell body for one (cell, direction): run over the pass's list and (early send)

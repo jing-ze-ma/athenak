@@ -93,13 +93,6 @@ Real ScBetaS(const Real bx, const Real by, const Real bz) {
   return sqrt(1.0 - (bx*bx + by*by + bz*bz));
 }
 
-// (sb: the cell's ScBetaS, made once per cell)
-KOKKOS_INLINE_FUNCTION
-Real ScLnGamS(const Real nx, const Real ny, const Real nz, const Real bx, const Real by,
-              const Real bz, const Real sb) {
-  return log((1.0 - (nx*bx + ny*by + nz*bz))/sb);
-}
-
 // ln(1 - x) to round-off of 1; |x| < 2^-6 (a gas below 4700 km/s) by its series
 KOKKOS_INLINE_FUNCTION
 Real ScLn1m(const Real x) {
@@ -108,7 +101,7 @@ Real ScLn1m(const Real x) {
              x*(1.0/7.0 + x*(1.0/8.0))))))));
 }
 
-// ScLnGamS with the cell's lsb = ln ScBetaS
+// ln Gamma with the cell's lsb = ln ScBetaS
 KOKKOS_INLINE_FUNCTION
 Real ScLnGamL(const Real nx, const Real ny, const Real nz, const Real bx, const Real by,
               const Real bz, const Real lsb) {
@@ -118,7 +111,7 @@ Real ScLnGamL(const Real nx, const Real ny, const Real nz, const Real bx, const 
 KOKKOS_INLINE_FUNCTION
 Real ScLnGam(const Real nx, const Real ny, const Real nz, const Real bx, const Real by,
              const Real bz) {
-  return ScLnGamS(nx, ny, nz, bx, by, bz, ScBetaS(bx, by, bz));
+  return ScLnGamL(nx, ny, nz, bx, by, bz, 0.5*ScLn1m(bx*bx + by*by + bz*bz));
 }
 
 template <typename V>

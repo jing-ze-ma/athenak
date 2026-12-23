@@ -39,7 +39,8 @@
 class Driver;
 
 namespace radvet {
-struct ScOverlap;   // rays/sc_overlap.hpp
+struct ScOverlap;    // rays/sc_overlap.hpp
+struct ScShPlanes;
 struct ScBkSph;     // rays/sc_book_sph.hpp
 // ray_book_local_split: one shell and pass's parts' geometry (rays/sc_book_loc.inc)
 struct ScBkLGeoT {
@@ -2119,12 +2120,15 @@ class RadiationVet {
   // (a rotating set: the table of the set's angle; the last angles' tables are kept,
   // ScOvKept)
   ScOverlap *vgd_ov = nullptr;
+  ScShPlanes *vgd_pl = nullptr;   // (sc_overlap.hpp)
   std::vector<ScOverlap *> vgd_ovc;
   int vgd_ov_n = 0;   // tables made (the first one's report lines)
   bool ScOvKept();
   void ScOvTable();
   void ScOvFoot(const bool inw, const int i, const int iu);
   void ScOvGeo();   // (sc_overlap_sweep.cpp)
+  void ScPlanesNew();
+  void ScPlanes(const DevExeSpace &ex, const int lv, const int i, const int iu);
   bool ScOvSweep(const bool inw, const int i, const int spe, const int l = -1);
   void ScCsOvTable();
   void ScCsOvBranch();

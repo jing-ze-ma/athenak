@@ -449,7 +449,8 @@ void RadiationVet::ScOvGeo() {
   const int nkj = nx2*nx3, c2 = nx2 + 2*wb, c3 = nx3 + 2*wb;
   const int nmb = pmy_pack->nmb_thispack, is = indcs.is, n1 = indcs.nx1;
   const int x1g = (vgd_nb1 > 1) ? 1 : 0;   // (several levels: also the x1 ghost shells)
-  T.held[0] = T.held[1] = T.heldt[0] = T.heldt[1] = -1;
+  ScPlanesNew();
+  T.heldt[0] = T.heldt[1] = -1;
   auto cs_ = vgd_cs;
   const bool dop = ScDop();
   // (several levels: the band is filled to the swept levels' deepest read only, as
@@ -471,12 +472,7 @@ void RadiationVet::ScOvGeo() {
   T.gedge = ScEdgeLevels(T.edge, nmb, vgd_x1lv, vgd_nb1, n1 + 2*indcs.ng);
   if (T.made) {return;}
   T.made = true;
-  std::vector<int> mb;
   for (int lv = 0; lv < vgd_nb1; ++lv) {
-    T.mbl.push_back(static_cast<int>(mb.size()));
-    for (int m = 0; m < nmb; ++m) {
-      if (vgd_x1lv[m] == lv) {mb.push_back(m);}
-    }
     for (int p = 0; p < 2; ++p) {
       const int l0 = std::max(cln_rcut_lo - lv*n1, 0);   // (ScHeadCut)
       const int ia = is + l0 + ((p == 1 && (lv == 0 || l0 > 0)) ? 1 : 0);
@@ -503,15 +499,6 @@ void RadiationVet::ScOvGeo() {
       }
     }
   }
-  T.mbl.push_back(nmb);
-  RV_REALLOC(T.mb, nmb);
-  auto mh = Kokkos::create_mirror_view(T.mb);
-  for (int m = 0; m < nmb; ++m) {mh(m) = mb[m];}
-  Kokkos::deep_copy(T.mb, mh);
-  // (with the beta slots: + each cell's ln ScBetaS)
-  const int ncs = vgd_cs.extent_int(1);
-  RV_REALLOC(T.p, 2*T.kPl*nmb*c3*c2, ncs + ((ncs >= 5) ? 1 : 0));
-  RV_REALLOC(T.o, 2*T.kPl*nmb*nkj, cln_rslope ? 8 : 6);   // (7, 8: ray_slope)
   if (vgd_jlx) {
     RV_REALLOC(T.t, 2*T.kPl*nmb*nx2*n);
     auto dh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_dir);
@@ -522,15 +509,104 @@ void RadiationVet::ScOvGeo() {
   }
 }
 
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScPlanesNew
+//! \brief a new sweep: no shell's data held (ScPlanes); once: sizes, the blocks by level
+
+void RadiationVet::ScPlanesNew() {
+  if (vgd_pl == nullptr) {
+    vgd_pl = new ScShPlanes;
+    ScShPlanes &T = *vgd_pl;
+    auto &indcs = pmy_pack->pmesh->mb_indcs;
+    const int nmb = pmy_pack->nmb_thispack, wb = vgd_w;
+    const int nkj = indcs.nx2*indcs.nx3, ncs = vgd_cs.extent_int(1);
+    std::vector<int> mb;
+    for (int lv = 0; lv < vgd_nb1; ++lv) {
+      T.mbl.push_back(static_cast<int>(mb.size()));
+      for (int m = 0; m < nmb; ++m) {
+        if (vgd_x1lv[m] == lv) {mb.push_back(m);}
+      }
+    }
+    T.mbl.push_back(nmb);
+    RV_REALLOC(T.mb, nmb);
+    auto mh = Kokkos::create_mirror_view(T.mb);
+    for (int m = 0; m < nmb; ++m) {mh(m) = mb[m];}
+    Kokkos::deep_copy(T.mb, mh);
+    // (with the beta slots: + each cell's ln ScBetaS)
+    RV_REALLOC(T.p, 2*T.kPl*nmb*(indcs.nx3 + 2*wb)*(indcs.nx2 + 2*wb),
+               ncs + ((ncs >= 5) ? 1 : 0));
+    RV_REALLOC(T.o, 2*T.kPl*nmb*nkj, cln_rslope ? 8 : 6);   // (6, 7: ray_slope)
+  }
+  vgd_pl->held[0] = vgd_pl->held[1] = -1;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScPlanes
+//! \brief the level's shells i and iu (the next one upwind) in vgd_pl: made kPl shells at
+//! a time from vgd_cs on ex, before the shell kernel that reads them
+
+void RadiationVet::ScPlanes(const DevExeSpace &ex, const int lv, const int i,
+                            const int iu) {
+  ScShPlanes &T = *vgd_pl;
+  constexpr int kPl = ScShPlanes::kPl;
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int nx2 = indcs.nx2, nx3 = indcs.nx3, wb = vgd_w;
+  const int nkj = nx2*nx3, c2 = nx2 + 2*wb, c3 = nx3 + 2*wb;
+  const int nmb = pmy_pack->nmb_thispack;
+  const int np = nmb*c3*c2, no = nmb*nkj, x1g = (vgd_nb1 > 1) ? 1 : 0;
+  const int m0 = T.mbl[lv], m1 = T.mbl[lv+1], is = indcs.is, ie = indcs.ie;
+  if (m1 == m0) {return;}
+  for (const int s : {iu, i}) {
+    const int h = s/kPl, key = lv*(ie + kPl) + h;
+    if (T.held[h % 2] == key) {continue;}
+    const int bko = indcs.ks - wb, bjo = indcs.js - wb;   // (band -> mesh index)
+    // (none: the top shell's upwind one where no block is above)
+    const int qa = std::max(h*kPl, is - x1g), qb = std::min(h*kPl + kPl - 1, ie + x1g);
+    if (qb < qa) {continue;}
+    T.held[h % 2] = key;
+    auto cs_ = vgd_cs;
+    auto bv_ = vray_bf;
+    const bool dop = ScDop();
+    auto p_ = T.p;
+    auto o_ = T.o;
+    auto mb_ = T.mb;
+    const bool sl = cln_rslope;
+    auto xf_ = vgd_x1f;
+    auto cx1f = pmy_pack->pcoord->xx1f;
+    par_for("vet_foot_plane", ex, m0, m1 - 1, 0, c3 - 1, 0, c2 - 1, qa, qb,
+    KOKKOS_LAMBDA(const int b, const int k, const int j, const int q) {
+      const int m = mb_(b), c = (q % (2*kPl))*np + (m*c3 + k)*c2 + j;
+      p_(c,0) = cs_(m,0,k,j,q);
+      p_(c,1) = cs_(m,1,k,j,q);
+      for (int v = 2; dop && v < 5; ++v) {p_(c,v) = cs_(m,v,k,j,q);}
+      if (dop) {p_(c,5) = log(ScBetaS(p_(c,2), p_(c,3), p_(c,4)));}
+      if (k < wb || k >= wb + nx3 || j < wb || j >= wb + nx2) {return;}
+      if (q < is || q > ie) {return;}
+      const int a = (q % (2*kPl))*no + (m*nx3 + k - wb)*nx2 + j - wb;
+      o_(a,0) = exp(p_(c,0));
+      o_(a,1) = exp(p_(c,1));
+      Real b2 = 0.0;
+      for (int v = 0; v < 3; ++v) {
+        o_(a,2+v) = dop ? bv_(m,v,k+bko,j+bjo,q) : 0.0;
+        b2 += SQR(o_(a,2+v));
+      }
+      o_(a,5) = sqrt(1.0 - b2);
+      for (int s = 0; sl && s < 2; ++s) {   // (toward the shell below, above)
+        o_(a,6+s) = ScOwnD0(cs_, cx1f, xf_(m), 1, m, k, j, q, q - 1 + 2*s, is, ie, 1.0);
+      }
+    });
+  }
+}
+
 // shells qa .. qb of the readers' table (ScOvTb) for one pass and x1 level: every
 // (block, row, direction) of the pass; ray: ScOvRay or, with a chart, ScOvRayC; POT: MixP
 template <bool POT, class R>
-void ScOvGeom(const R &ray, const ScOvRays &T, const DevExeSpace &ex, const int m0,
+void ScOvGeom(const R &ray, const ScOvRays &T, const DvceArray1D<int> &mb_,
+              const DevExeSpace &ex, const int m0,
               const int m1, const int nx2, const int n, const int nb, const int qa,
               const int qb) {
   constexpr int kPl = ScOvRays::kPl;
   auto t_ = T.t;
-  auto mb_ = T.mb;
   const int wb = ray.wb;
   par_for("vet_foot_geom", ex, qa, qb, m0, m1 - 1, 0, nx2 - 1, 0, n - 1,
   KOKKOS_LAMBDA(const int q, const int b, const int jj, const int d) {
@@ -594,47 +670,11 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe, const i
   const int nx2 = indcs.nx2, nx3 = indcs.nx3, n = vgd_n, wb = vgd_w, lv = vgd_hlv;
   const int nkj = nx2*nx3, c2 = nx2 + 2*wb, c3 = nx3 + 2*wb;
   const int nmb = pmy_pack->nmb_thispack, iu = inw ? (i + 1) : (i - 1), pp = inw ? 0 : 1;
-  const int np = nmb*c3*c2, no = nmb*nkj, x1g = (vgd_nb1 > 1) ? 1 : 0;
-  const int m0 = T.mbl[lv], m1 = T.mbl[lv+1], is = indcs.is, ie = indcs.ie;
+  const ScShPlanes &P = *vgd_pl;
+  const int np = nmb*c3*c2, no = nmb*nkj;
+  const int m0 = P.mbl[lv], m1 = P.mbl[lv+1], is = indcs.is, ie = indcs.ie;
   if (m1 == m0) {return false;}
-  for (const int s : {iu, i}) {
-    const int h = s/kPl, key = lv*(ie + kPl) + h;
-    if (T.held[h % 2] == key) {continue;}
-    T.held[h % 2] = key;
-    const int bko = indcs.ks - wb, bjo = indcs.js - wb;   // (band -> mesh index)
-    const int qa = std::max(h*kPl, is - x1g), qb = std::min(h*kPl + kPl - 1, ie + x1g);
-    auto cs_ = vgd_cs;
-    auto bv_ = vray_bf;
-    const bool dop = ScDop();
-    auto p_ = T.p;
-    auto o_ = T.o;
-    auto mb_ = T.mb;
-    const bool sl = (spe == 4);
-    auto xf_ = vgd_x1f;
-    auto cx1f = pmy_pack->pcoord->xx1f;
-    par_for("vet_foot_plane", vgd_cur, m0, m1 - 1, 0, c3 - 1, 0, c2 - 1, qa, qb,
-    KOKKOS_LAMBDA(const int b, const int k, const int j, const int q) {
-      const int m = mb_(b), c = (q % (2*kPl))*np + (m*c3 + k)*c2 + j;
-      p_(c,0) = cs_(m,0,k,j,q);
-      p_(c,1) = cs_(m,1,k,j,q);
-      for (int v = 2; dop && v < 5; ++v) {p_(c,v) = cs_(m,v,k,j,q);}
-      if (dop) {p_(c,5) = log(ScBetaS(p_(c,2), p_(c,3), p_(c,4)));}
-      if (k < wb || k >= wb + nx3 || j < wb || j >= wb + nx2) {return;}
-      if (q < is || q > ie) {return;}
-      const int a = (q % (2*kPl))*no + (m*nx3 + k - wb)*nx2 + j - wb;
-      o_(a,0) = exp(p_(c,0));
-      o_(a,1) = exp(p_(c,1));
-      Real b2 = 0.0;
-      for (int v = 0; v < 3; ++v) {
-        o_(a,2+v) = dop ? bv_(m,v,k+bko,j+bjo,q) : 0.0;
-        b2 += SQR(o_(a,2+v));
-      }
-      o_(a,5) = sqrt(1.0 - b2);
-      for (int s = 0; sl && s < 2; ++s) {   // (toward the shell below, above)
-        o_(a,6+s) = ScOwnD0(cs_, cx1f, xf_(m), 1, m, k, j, q, q - 1 + 2*s, is, ie, 1.0);
-      }
-    });
-  }
+  ScPlanes(vgd_cur, lv, i, iu);
   int64_t neq = 0;   // (edge quads: each the foot of about one reader per direction)
   for (int m = 0; m < nmb; ++m) {
     if (vgd_x1lv[m] == lv) {neq += T.edge(m,iu) + T.edge(m,i);}
@@ -650,7 +690,7 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe, const i
   }
   const ScOvSolve<0> s{edge, ScDop(), spe, n, nkj, nx2, wb, c2, c3, i,
                     (iu % (2*kPl))*np, (i % (2*kPl))*np, (i % (2*kPl))*no, vgd_shl[pp],
-                    vgd_edl, vgd_edn, T.p, T.o, OvRay(this, pmy_pack, inw), vgd_i, ScTd(),
+                    vgd_edl, vgd_edn, P.p, P.o, OvRay(this, pmy_pack, inw), vgd_i, ScTd(),
                     vgd_ov->Get(pp), ScOvReader(), vgd_mrt.c, vgd_ov->sw, cln_walk};
   const int c0 = vgd_shlv[pp][lv], c1 = vgd_shlv[pp][lv+1];
   // ray_jiang_lean_walk: the chord walk only in shells whose stencils hold a material edge
@@ -673,7 +713,7 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe, const i
     const bool lo = (lv == 0 || vgd_lcl[lv - 1] >= indcs.nx1);   // (none swept below)
     const int ia = is + lc + ((!inw && lo) ? 1 : 0);
     const int ib = ie - ((inw && lv == vgd_nb1 - 1) ? 1 : 0);
-    ScOvGeom<decltype(pot)::value>(ray, T, vgd_cur, m0, m1, nx2, n, nmb,
+    ScOvGeom<decltype(pot)::value>(ray, T, P.mb, vgd_cur, m0, m1, nx2, n, nmb,
                                    std::max(h*kPl, ia), std::min(h*kPl + kPl - 1, ib));
   };
   auto go = [&](auto sv) {

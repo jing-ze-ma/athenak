@@ -119,18 +119,50 @@
             all = all && ok[e];
           }
         }
-        const DvceArray5D<Real> &cv = cs_;   // ln chi, ln S
+        const DvceArray5D<Real> &cv = cs_;   // ln chi, ln S (shells beyond i, iu only)
         const ScIView &va = vi_;            // the intensities
-        const Real gc = ScGam(bv_, dop_, m, k + bko, j + bjo, i, nx, ny, nz);
-        const Real gs = 1.0/SQR(SQR(gc));   // (own Gamma, Gamma^-4; the others: ScLab)
-        const Real ch0 = exp(cv(m,0,k,j,i))*gc;
-        const Real s0 = exp(cv(m,1,k,j,i))*gs;
+        // (the shells' data by cell, ScPlanes, as sp's vet_foot_shell reads them)
+        const int ao = (i % npl_)*npo_ + (m*nx3_ + k - wb)*nx2_ + j - wb;
+        const Real gc = dop_ ? (1.0 - (nx*po_(ao,2) + ny*po_(ao,3) + nz*po_(ao,4)))/
+                               po_(ao,5) : 1.0;
+        const Real gs = 1.0/SQR(SQR(gc));   // (own Gamma, Gamma^-4; the others: lnG)
+        const Real ch0 = po_(ao,0)*gc;
+        const Real s0 = po_(ao,1)*gs;
         Real iv;
         // stencil and field reads of the shared upwind core
         const ScCsA acc{st};
-        ScLabMemo lab;   // (each stencil cell's ln Gamma once)
+        // (a moving gas: each stencil cell's ln Gamma once, in scalars)
+        auto lnG = [&](const int q) {
+          return ScLnGamL(nx, ny, nz, pp_(q,2), pp_(q,3), pp_(q,4), pp_(q,5));
+        };
+        const bool lgs = dop_ && !top && typ != 2;
+        Real lg0 = 0.0, lg1 = 0.0, lg2 = 0.0, lg3 = 0.0;
+        if (lgs) {
+          const int qb = (iu % npl_)*npp_ + m*c3b*c2b;
+          lg0 = lnG(qb + st.k[0]*c2b + st.j[0]);
+          if (st.n > 1) {lg1 = lnG(qb + st.k[1]*c2b + st.j[1]);}
+          if (st.n > 2) {lg2 = lnG(qb + st.k[2]*c2b + st.j[2]);}
+          if (st.n > 3) {lg3 = lnG(qb + st.k[3]*c2b + st.j[3]);}
+        }
         auto fC = [&](const int c, const int kk, const int jj, const int ii) -> Real {
-          return lab(cv, dop_, c, m, kk, jj, ii, nx, ny, nz);
+          if (ii != i && (ii != iu || top || typ == 2)) {
+            return ScLab(cv, dop_, c, m, kk, jj, ii, nx, ny, nz);
+          }
+          const int q = (ii % npl_)*npp_ + (m*c3b + kk)*c2b + jj;
+          if (!dop_) {return pp_(q,c);}
+          Real lg;
+          if (lgs && ii == iu && kk == st.k[0] && jj == st.j[0]) {
+            lg = lg0;
+          } else if (lgs && ii == iu && st.n > 1 && kk == st.k[1] && jj == st.j[1]) {
+            lg = lg1;
+          } else if (lgs && ii == iu && st.n > 2 && kk == st.k[2] && jj == st.j[2]) {
+            lg = lg2;
+          } else if (lgs && ii == iu && st.n > 3 && kk == st.k[3] && jj == st.j[3]) {
+            lg = lg3;
+          } else {
+            lg = lnG(q);
+          }
+          return pp_(q,c) + ((c == 0) ? lg : -4.0*lg);
         };
         if (top) {
           // (a reflecting top: the mirrored inflow ScTopMirror put above the top shell)
@@ -300,9 +332,9 @@
             const int iuu = (typ == 1 && iu2 >= is && iu2 <= ie) ? iu2 : iu;
             const int id2 = 2*i - iu;
             const int idd = (typ == 1 && id2 >= is && id2 <= ie) ? id2 : i;
-            const Real d0 = (spe == 4 && ch0*dso > chu*(ds - dso) && s0 > su) ?
-                            ScOwnD0(cv, cx1f, xf_(m), typ, m, k, j, i, id2, is, ie, s0)
-                            : 0.0;
+            // (ray_slope: the own cell's step of S toward the next shell, ScPlanes)
+            const Real d0 = (spe == 4 && typ == 1 && ch0*dso > chu*(ds - dso) && s0 > su) ?
+                            s0*po_(ao,inw ? 6 : 7) : 0.0;
 #if VET_VGDCS_JLX
             // (ray_jiang_lean_walk_sel: the walk only where the reader's own chi or S
             // differs from a foot corner's by more than the corner rule's ratio, as

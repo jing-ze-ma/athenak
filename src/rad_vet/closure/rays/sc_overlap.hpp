@@ -273,18 +273,24 @@ struct ScOvTb {
   int16_t dj, dk, typ, pad;
 };
 
-struct ScOvRays {
+//! the shells' data by cell (sp's and the cubed sphere's shell kernels, ScPlanes): one
+//! read brings all a ray needs of a cell
+struct ScShPlanes {
   static constexpr int kPl = 8;           // shells per plane launch
-  bool made = false;                      // sizes set, every ray's stencil in the band
   // shell i at i % (2 kPl) times the plane's cells: (band cell, 0..1) ln chi, ln S
   // (2..4: beta, a moving gas, ScLab; 5: ln its ScBetaS);
-  // (cell, 0..5) chi, S, beta, sqrt(1 - beta^2)
+  // (cell, 0..5) chi, S, beta, sqrt(1 - beta^2); (6, 7: ray_slope's steps, ScOwnD0)
   DvceArray2D<Real> p, o;
-  int held[2];                            // the halves' shells over kPl, with the level
-  DvceArray1D<ScOvTb> t;                  // shell i at i % (2 kPl) times (block, row, d)
-  int heldt[2];                           // (as held, with the pass)
+  int held[2] = {-1, -1};                 // the halves' shells over kPl, with the level
   DvceArray1D<int> mb;                    // the blocks by level along x1
   std::vector<int> mbl;                   // (level): its first block in mb
+};
+
+struct ScOvRays {
+  static constexpr int kPl = ScShPlanes::kPl;
+  bool made = false;                      // sizes set, every ray's stencil in the band
+  DvceArray1D<ScOvTb> t;                  // shell i at i % (2 kPl) times (block, row, d)
+  int heldt[2];                           // (as held, with the pass)
   HostArray2D<int> edge;                  // (block, i): the shell's material-edge quads
   int hin = -1;   // (ray_jiang_lean: first of the n/2 inward directions, 0 or n/2; -1:
                   // not one block, the ring copies every direction)
