@@ -2763,6 +2763,27 @@ def t_open_end_sp(c):
             'dF_end': max(abs(f[0]/-0.3249 - 1), abs(f[-1]/0.2263 - 1))}
 
 
+def t_trk_equator(c):
+    """shared-track rays on a wedge whose theta limits are given to 10 digits: the face at the
+    equator is then 4.5e-11 off it, and the lines have to meet it like any other.  The shell of
+    open_end_sp, uniform at the start, 5 cycles, against the same wedge with all digits:
+    largest |dE|/E and |dF_r|/max |F_r| of any cell"""
+    x = []
+    for n, lim in (('full', (0.5*np.pi - 0.8, 0.5*np.pi + 0.8)),
+                   ('ten', (0.7707963268, 2.3707963267))):
+        r = c.run('bath_uniform.athinput', n, dict(FOOT, **{
+            'mesh/x2min': lim[0], 'mesh/x2max': lim[1],
+            'mesh/use_polar_boundary': 'false', 'mesh/nx1': 32,
+            'mesh/f_stretch_r': -np.log(5/3), 'meshblock/nx1': 32, 'rad_vet/kappa_s': 0.3,
+            'rad_vet/ray_cut_r': 0.003, 'rad_vet/implicit_cfl': 30, 'problem/e_out': 3.0,
+            'time/nlim': 5, 'output1/dcycle': 5, 'rad_vet/ray_trk': 'true'}))
+        x.append(vett.read_bin(vett.bins(r, 'vet')[-1]))
+    a, b = x
+    return {'cycle': int(b['cycle']),
+            'dE': float(np.abs(b['vet_e']/a['vet_e'] - 1).max()),
+            'dF': float(np.abs(b['vet_f1'] - a['vet_f1']).max()/np.abs(a['vet_f1']).max())}
+
+
 def t_ray_foot(c):
     """the overlap foot on a spherical-polar wedge (periodic theta and phi, logarithmic
     shells, fixed directions, the shell_sp gas).  light: the largest error of a shell's
@@ -5434,6 +5455,7 @@ TESTS = [  # name, function, in --quick
     ('rot_equil_cs', t_rot_equil_cs, True),
     ('bath_uniform', t_bath_uniform, True),
     ('open_end_sp', t_open_end_sp, True),
+    ('trk_equator', t_trk_equator, True),
     ('ray_foot', t_ray_foot, True),
     ('ray_foot_geo', t_ray_foot_geo, True),
     ('ray_foot_layers', t_ray_foot_layers, True),

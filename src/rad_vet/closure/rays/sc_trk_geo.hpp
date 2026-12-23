@@ -74,6 +74,8 @@ struct Rungs { std::vector<char> on; int f0 = -1, nc = 0, npsi = 0, nz = 0, thin
   bool Stops(int f, int core, double mu) const { return f0 >= 0 && on[f] && core != 2 && mu > um; } };
 struct Set { std::vector<Line> ln; std::vector<Seg> sg; std::vector<double> wl; };
 
+// a line left cell (i, j, k) by no face of it: stop, its directions and lengths would be wrong from here on
+inline void Inside(const bool in, const int i, const int j, const int k) { if (!in) { std::fprintf(stderr, "### FATAL ERROR ray_trk: a line left cell (shell %d, slot %d, lane %d) without meeting a face\n", i, j, k); std::exit(1); } }
 // one half line from (r0, th0, ph0) along the local direction u = (r,theta,phi): appends segments until the top (or the cut)
 struct Raw { int i, j, k, a; int x, e; double l, n[3], xi[6], fe[3], fx[3]; };   // xi: place in the cell (r, theta, phi; -1..1 about the volume centre) where the line enters, leaves
 inline bool March(const Mesh &M, double r0, const Mesh::Pt &p0, int i, int j, int k, const double u0[3], std::vector<Raw> &out, double *ue, const Rungs &g_, int core) {
@@ -118,6 +120,10 @@ inline bool March(const Mesh &M, double r0, const Mesh::Pt &p0, int i, int j, in
     comp(tvc(j), (k + 0.5)*(M.dp*F), R.n); face(ent < 0 ? 0 : ent, R.fe); face(x, R.fx);
     loc(R.xi); for (int a = 0; a < 3; ++a) X[a] += s*n[a];
     loc(R.xi + 3); out.push_back(R);
+    // (its end lies in the cell: a missed face would carry it on in the wrong one)
+    { const double r = sqrt(X[0]*X[0] + X[1]*X[1] + X[2]*X[2]), tol = 1e-9*r, p0 = k*(M.dp*F), p1 = (k + 1)*(M.dp*F); const double *cf = M.cf.data();
+      Inside(r - M.rf[i] > -tol && M.rf[i+1] - r > -tol && cf[j*F]*r - X[2] > -tol && X[2] - cf[(j + 1)*F]*r > -tol &&
+             cos(p0)*X[1] - sin(p0)*X[0] > -tol && sin(p1)*X[0] - cos(p1)*X[1] > -tol, i, j, k); }
     if (x == 1) { if (++i == M.n1 || (g_.f0 >= 0 && g_.on[i] && g_.Stops(i, core, (X[0]*n[0] + X[1]*n[1] + X[2]*n[2])/sqrt(X[0]*X[0] + X[1]*X[1] + X[2]*X[2])))) { if (ue) comp(atan2(sqrt(X[0]*X[0] + X[1]*X[1]), X[2]), atan2(X[1], X[0]), ue); return true; } ent = 0; }
     if (x == 0) { if (--i < 0) { if (ue) comp(atan2(sqrt(X[0]*X[0] + X[1]*X[1]), X[2]), atan2(X[1], X[0]), ue); return false; } ent = 1; }
     if (x < 2 && M.F(i) != F) { const int G = M.F(i);   // into another layer: its cell at this point
@@ -220,6 +226,9 @@ inline bool March(const MeshCs &M, double r0, const MeshCs::Pt &p0, int i, int j
     M.Frame(0, j, k, F, e); dot(e, n, R.n); M.Frame(ent < 2 ? 0 : ent, j, k, F, e); dot(e, n, R.fe); M.Frame(x < 2 ? 0 : x, j, k, F, e); dot(e, n, R.fx);
     loc(R.xi); for (int a = 0; a < 3; ++a) X[a] += s*n[a];
     loc(R.xi + 3); out.push_back(R);
+    { const double r = sqrt(X[0]*X[0] + X[1]*X[1] + X[2]*X[2]), tol = 1e-9*r;
+      Inside(r - M.rf[i] > -tol && M.rf[i+1] - r > -tol && X[0] - M.tn[j*F]*X[2] > -tol && M.tn[(j + 1)*F]*X[2] - X[0] > -tol &&
+             X[1] - M.tn[k*F]*X[2] > -tol && M.tn[(k + 1)*F]*X[2] - X[1] > -tol, i, j, k); }
     if (x == 1) { if (++i == M.n1 || (g_.f0 >= 0 && g_.on[i] && g_.Stops(i, core, (X[0]*n[0] + X[1]*n[1] + X[2]*n[2])/sqrt(X[0]*X[0] + X[1]*X[1] + X[2]*X[2])))) { if (ue) way(ue); return true; } ent = 0; }
     if (x == 0) { if (--i < 0) { if (ue) way(ue); return false; } ent = 1; }
     if (x < 2 && M.F(i) != F) { const int H = M.F(i);   // into another layer: its cell at this point
