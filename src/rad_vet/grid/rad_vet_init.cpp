@@ -567,10 +567,7 @@ void RadiationVet::MemArenaGrow(const int64_t need, const bool keep) {
     }
   }
   marena = nb;
-  for (const Carve &c : kCarve) {
-    ScratchMap<DvceArray5D<Real>>().erase(c.k);
-    ScratchMap<DvceArray4D<Real>>().erase(c.k);
-  }
+  for (const Carve &c : kCarve) {ScratchDrop(c.k);}   // (carved from the old one)
 }
 
 //----------------------------------------------------------------------------------------
@@ -676,6 +673,7 @@ void RadiationVet::MemArenaBind(const bool keep) {
     return;
   }
   marena_bound = true;
+  for (const Carve &c : kCarve) {ScratchDrop(c.k);}   // (their places are dealt anew)
   Kokkos::fence();
   auto align = [](const int64_t n) {return n + ((64 - (n % 64)) % 64);};
   hydro::Hydro *ph = pmy_pack->phydro;
