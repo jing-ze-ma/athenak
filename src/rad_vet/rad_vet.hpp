@@ -1309,6 +1309,8 @@ class RadiationVet {
   // photosphere, from the mesh's shell trk_rung on (-1: nowhere; in the restart file)
   bool trk_merge = false;
   int trk_rung = -1;
+  int trk_i0 = -1;        // the lines' first shell (both also in a repeated step's copy)
+  bool trk_thin = true;   // ray_trk_thin: fewer azimuths well below the rungs (trk::Rungs)
   ParameterInput *pin_trk_ = nullptr;
   std::vector<int> trk_faces;   // the rungs, on whole mesh's shells
   void TrkRungMove();

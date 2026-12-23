@@ -5436,6 +5436,8 @@ TESTS = [  # name, function, in --quick
     ('flux_pulse', geotests.flux_pulse, False),
     ('flux_heat', geotests.flux_heat, False),
     ('trk_leaves', geotests.trk_leaves, True),
+    ('trk_merge', geotests.trk_merge, True),
+    ('trk_merge_cs', functools.partial(geotests.trk_merge, g='cs'), False),
     ('flux_edge', geotests.flux_edge, False),
     ('flux_edge_short', functools.partial(geotests.flux_edge, taus=(1000.0,),
                                           arms=('3', '9')), False),

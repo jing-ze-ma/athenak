@@ -419,7 +419,7 @@ void TrkPorts(TrkData &D, const trk::Rungs &g, const std::vector<trk::Line> &all
     }
     N.p.push_back(c.size());
     N.mp = std::max(N.mp, N.p.back() - p0);
-    const int *o = &N.o[N.o.size() - (nr + 1)];
+    const int64_t *o = &N.o[N.o.size() - (nr + 1)];
     N.mo = std::max(N.mo, static_cast<int>(o[D.me+1] - o[D.me]));
     // the own ends that meet here: leaf by leaf, port by port, in the lines' order
     const int np = N.p.back() - p0;
@@ -572,7 +572,7 @@ void RadiationVet::TrkSetup(int i0) {
     vgd_tdb0_rst = i0;
     pin_rcut_->SetInteger("rad_vet", "ray_td_base", i0);
   }
-  D.i0 = i0;
+  D.i0 = trk_i0 = i0;
   const int nsh = pm->layered ? pm->lay_nrow*id.nx1 : mi.nx1;   // the mesh's shells
   const int n1 = nsh - i0, n2 = mi.nx2, n3f = mi.nx3*pm->npanels;   // (its finest cells)
   int fm = 1;   // the coarsest layer (of the whole mesh: the same lanes for any i0)
@@ -687,6 +687,12 @@ void RadiationVet::TrkSetup(int i0) {
         rg.on[i-i0] = 1;
         if (rg.f0 < 0) {rg.f0 = i - i0;}
       }
+    }
+    if (trk_thin) {   // (three rungs below the first: two below the photosphere's at least)
+      const int q = std::lower_bound(trk_faces.begin(), trk_faces.end(), trk_rung) -
+                    trk_faces.begin();
+      rg.thin = (q >= 3) ? trk_faces[q-3] - i0 : 0;
+      rg.fam = i0/2;
     }
     rg.nc = trk_set[0]; rg.npsi = trk_set[1];
     rg.um = sin(0.5*trk_ang); rg.da = trk_ang*2.0/3.0;
@@ -2264,8 +2270,7 @@ void RadiationVet::TrkRedo(const bool save) {
 //! one below has t < 1 too, so that a photosphere at a face does not move it back and forth
 
 void RadiationVet::TrkRungSet(const int k) {
-  if (k == trk_rung) {return;}
-  if (global_variable::my_rank == 0 && cln_verbose > 0) {
+  if (k != trk_rung && global_variable::my_rank == 0 && cln_verbose > 0) {
     std::printf("CLEAN ray merge cycle %d first rung %d -> %d\n", pmy_pack->pmesh->ncycle,
                 trk_rung, k);
   }
@@ -2312,12 +2317,14 @@ void RadiationVet::TrkPass() {
     for (int i : trk_faces) {if (k < 0 && i >= trk_rung && i > vray_icut + 1) {k = i;}}
     TrkRungSet(k);
   }
-  // (the cut near the lines' base, or far above it)
-  const bool base = (trk->i0 > 0 && vray_icut < trk->i0 + 2) ||
-                     TrkBase() > trk->i0 + 2*std::max(cln_rcut_pad, 1);
-  const bool moved = base || (trk_merge && trk->rung != trk_rung);
+  // (the cut near the lines' base, or far above it; static lines: the base a repeated step
+  // began with)
+  const int j0 = (trk_old == 0 && trk_i0 >= 0) ? trk_i0 : trk->i0;
+  const bool base = (j0 > 0 && vray_icut < j0 + 2) ||
+                    TrkBase() > j0 + 2*std::max(cln_rcut_pad, 1);
+  const bool moved = base || j0 != trk->i0 || (trk_merge && trk->rung != trk_rung);
   if (moved) {
-    TrkMove(base ? TrkBase() : trk->i0);
+    TrkMove(base ? TrkBase() : j0);
   }
   TrkData &D = *trk;
   TrkScratch();

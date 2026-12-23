@@ -63,7 +63,10 @@ struct Line { int64_t s0; int id, ns, core, e[2][3]; double wd, ue[2][3], xe[2][
               // start, the end (-1: none)
 // where lines are merged on their way out: the faces of the shells in on, from the lowest one (f0) on; a line within um of
 // the horizon goes on whole
-struct Rungs { std::vector<char> on; int f0 = -1, nc = 0, npsi = 0, nz = 0; double um = 0, da = 0;
+// thin, fam: below shell thin a family of tangents (two shells, one p) keeps one of its pairs of azimuths, the next one in
+// the next family (family 0 is the mesh's fam), at the family's weight: far below the first rung the light is that of the
+// source nearby
+struct Rungs { std::vector<char> on; int f0 = -1, nc = 0, npsi = 0, nz = 0, thin = 0, fam = 0; double um = 0, da = 0;
   bool Stops(int f, int core, double mu) const { return f0 >= 0 && on[f] && core != 2 && mu > um; } };
 struct Set { std::vector<Line> ln; std::vector<Seg> sg; std::vector<double> wl; };
 
@@ -322,11 +325,12 @@ std::vector<Line> Build(const M_ &M, int nc, int npsi, int nt_, int nthr, int nt
       const int h = core ? npsi/4 : npt/2; int qf = q, st = 0, sf = 0;   // pairs with mirrored offsets: no net lateral bias
       if (core) { if (q >= npsi/2) { qf = npsi - 1 - q; sf = 1; } if (qf >= npsi/4) { qf = npsi/2 - 1 - qf; st = 1; } } else if (q >= h) { qf = npt - 1 - q; sf = 1; }
       const int lck = core ? lock : 1, ag = a0/lck, fb = ag*lck*h + qf + (core ? 0 : nc*(npsi/4)); double oj = fr(0.5 + q1*fb), ok = fr(0.5 + q2*fb); if (st) oj = 1 - oj; if (sf) ok = 1 - ok; if (core && lck > 1) { const double lo = (a0%lck + 0.5)/lck; oj = fr(oj + (st ? -lo : lo)); ok = fr(ok + (sf ? -lo : lo)); } if (!core) oj = ok = 0.5;   // tangent lines start at the cell centre: both mirrors hold
+      if (!core && pair && 2*a0 < g_.thin) { if (qf != (g_.fam + a0)%h) { return; } wst = h; }
       double u0, u1 = (q + 0.5)/np;
       if (vol) { double x = (qf + turn(core ? ag : a0))/np; if (st) x = 0.5 - x; if (sf) x = 1 - x; u1 = x; }
       // p steps inside its stratum from one folded psi to the next (still one set for all cells): h times finer in p.
       // tangent strata: borders ((a/nt)^1.5) of the way from the cut to the top, thin ones next to the cut
-      const double sb = (qf + 0.5)/h; if (core) { u0 = corep(ag, qf); } else if (pair) { u0 = yp[a0]; wst = wp[a0]*nt; }
+      const double sb = (qf + 0.5)/h; if (core) { u0 = corep(ag, qf); } else if (pair) { u0 = yp[a0]; wst *= wp[a0]*nt; }
       else if (vol) { u0 = (tanp(a0, qf) - rc*rc)/(R*R - rc*rc); wst = wp[a0]*nt; } else { const double y0 = pow((double)a0/nt, 1.5), y1 = pow((a0 + 1.0)/nt, 1.5); u0 = y0 + sb*(y1 - y0); wst = (y1 - y0)*nt; }
       int FL = 1;
       if (!M.f.empty()) { const double p = core ? 0 : sqrt(rc*rc + (R*R - rc*rc)*u0); int i = 0; while (M.rf[i+1] <= p) ++i; FL = M.f[i]; for (; i < M.n1; ++i) FL = std::min(FL, M.f[i]);
