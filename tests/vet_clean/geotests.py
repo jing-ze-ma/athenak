@@ -568,6 +568,35 @@ def crossing(c, g, n=16, steps=32):
             'L1': float((np.abs(y - ref)*w).sum()/(ref*w).sum())}
 
 
+def turn(c, g='cs', n=16, steps=8):
+    """the same three spheres (glowing, half opaque, cold; no symmetry) turned by rotations
+    of the cube, which take the cubed sphere's cells into each other: the turned run's
+    light in the turned cell over the first run's.  J, E: the largest difference over the
+    largest value; Jrel: the largest relative one of the rays' J.  Rays that treat every
+    panel, edge and corner alike give round-off, whatever their error against the truth."""
+    # (irregular places: no cell centre at round-off from a sphere's surface)
+    sph = [(np.array([0.2831, 0.2513, 0.0617]), 0.1013, 1.0e3, 1.0),
+           (np.array([0.0713, -0.1927, 0.3719]), 0.0891, 9.0, 0.6),
+           (np.array([0.3377, 0.0531, 0.2411]), 0.0671, 1.0e3, 1.0e-3)]
+    rot = {'z90': [[0, -1, 0], [1, 0, 0], [0, 0, 1]], 'x90': [[1, 0, 0], [0, 0, -1], [0, 1, 0]],
+           'd120': [[0, 0, 1], [1, 0, 0], [0, 1, 0]], 'e180': [[0, 1, 0], [1, 0, 0], [0, 0, -1]]}
+    out, o = {}, dict(face_in(c), **VSC, **RAYJ)
+    gr, e, chi, _, d = objects(c, g, 'first', o, n, sph, steps)
+    j = rays_j(d).ravel()
+    for tag, r in rot.items():
+        r = np.array(r, dtype=float)
+        _, f, ch, _, dt = objects(c, g, tag, o, n, [(r @ x, a, k, t) for x, a, k, t in sph],
+                                  steps)
+        q = gr.index(gr.x.reshape(-1, 3) @ r.T)
+        y = rays_j(dt).ravel()[q]
+        if len(np.unique(q)) != q.size or (ch.ravel()[q] != chi.ravel()).any():
+            raise RuntimeError('geo_turn: the turned cells are not the first ones')
+        out['J_' + tag] = float(np.abs(y - j).max()/np.abs(j).max())
+        out['Jrel_' + tag] = float((np.abs(y - j)/np.maximum(np.abs(j), 1e-30)).max())
+        out['E_' + tag] = float(np.abs(f.ravel()[q] - e.ravel()).max()/np.abs(e).max())
+    return out
+
+
 def time_order(c, g, n=16):
     """time order with a lateral contrast, the flux memory of thin faces
     (0 < w < 1) acting: the opaque and the half-opaque sphere switched on at t = 0,

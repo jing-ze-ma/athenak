@@ -5426,6 +5426,7 @@ TESTS = [  # name, function, in --quick
         ('time_w', geotests.time_w), ('steady', geotests.steady))
     for g in ('cart', 'sp', 'cs')] + [
     ('geo_ranks_own', geotests.ranks_own, True),
+    ('geo_turn_cs', geotests.turn, False),
     ('geo_diffusion_cart', geotests.diffusion_cart, False),
     ('geo_diffusion_exp', geotests.diffusion_exp, False),
     ('geo_front_sp', geotests.front_sp, False),
