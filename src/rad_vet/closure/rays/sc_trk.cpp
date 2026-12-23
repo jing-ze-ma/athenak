@@ -719,20 +719,36 @@ void RadiationVet::TrkSetup(int i0) {
   }
   // the volume the lines sample, line by line in one order on any number of ranks: rank
   // after rank adds its own
-  std::vector<double> vs(nc, 0.0), vt(nc);
+  // (and TrkPlace's sums, behind the nc volumes)
+  std::vector<double> vs((1 + 4*TRK_PN)*static_cast<size_t>(nc), 0.0), vt(nc);
 #if MPI_PARALLEL_ENABLED
   if (D.me > 0) {
-    MPI_Recv(vs.data(), nc, MPI_DOUBLE, D.me - 1, 0, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
+    MPI_Recv(vs.data(), vs.size(), MPI_DOUBLE, D.me - 1, 0, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
   }
 #endif
   for (auto &l : S.ln) {
-    for (int64_t s = l.s0; s < l.s0 + l.ns; ++s) {vs[cid(S.sg[s])] += 2.0*l.wd*S.wl[s];}
+    for (int64_t s = l.s0; s < l.s0 + l.ns; ++s) {
+      const trk::Seg &g = S.sg[s];
+      const int c = cid(g);
+      const double w = 2.0*l.wd*S.wl[s];
+      const float n[3] = {static_cast<float>(g.n[0]), static_cast<float>(g.n[1]),
+                          static_cast<float>(g.n[2])};
+      double x[4] = {1.0, 0.0, 0.0, 0.0};   // (the middle, by the digits of the tallies' record)
+      for (int a = 0; a < 3; ++a) {
+        x[1+a] = 0.5*(static_cast<float>(g.xi[a]) + static_cast<float>(g.xi[3+a]));
+      }
+      double *q = &vs[nc + 4*TRK_PN*static_cast<size_t>(c)];
+      vs[c] += w;
+      TrkProducts(n, [&](const int e, const Real, const Real y) {
+        for (int a = 0; a < 4; ++a) {q[4*e+a] += w*y*x[a];}
+      });
+    }
   }
 #if MPI_PARALLEL_ENABLED
   if (D.me + 1 < D.nr) {
-    MPI_Send(vs.data(), nc, MPI_DOUBLE, D.me + 1, 0, MPI_COMM_WORLD);
+    MPI_Send(vs.data(), vs.size(), MPI_DOUBLE, D.me + 1, 0, MPI_COMM_WORLD);
   }
-  if (D.nr > 1) {MPI_Bcast(vs.data(), nc, MPI_DOUBLE, D.nr - 1, MPI_COMM_WORLD);}
+  if (D.nr > 1) {MPI_Bcast(vs.data(), vs.size(), MPI_DOUBLE, D.nr - 1, MPI_COMM_WORLD);}
 #endif
   std::vector<TrkReal> hr(D.n1);
   std::vector<TrkReal> iv(nc);
@@ -771,6 +787,16 @@ void RadiationVet::TrkSetup(int i0) {
     }
   }
   Put(D.iv, "trk_iv", iv); Put(D.hr, "trk_hr", hr);
+  {
+    D.pl.t = DvceArray2D<Real>("trk_pl", 4*TRK_PN, nc);
+    auto h = Kokkos::create_mirror_view(D.pl.t);
+    for (int c = 0; c < nc; ++c) {
+      for (int e = 0; e < 4*TRK_PN; ++e) {
+        h(e,c) = vs[nc + 4*TRK_PN*static_cast<size_t>(c) + e]/vs[c];
+      }
+    }
+    Kokkos::deep_copy(D.pl.t, h);
+  }
   // a direction's components in the frame at the middle of a lateral face, from those at the
   // cell's centre
   D.ro = DvceArray2D<TrkReal>("trk_ro", 36, nro);
@@ -1273,6 +1299,7 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
   // S: the slope is scaled to that where it exceeds it, elsewhere it stays the linear one
   // (w: the cells as they are; as they were at the step's I^n; at x)
   auto iv = D.iv;
+  const TrkPlace pl = D.pl;
   auto grad = [&](const int w) {
   Kokkos::parallel_for("trk_grad", Kokkos::RangePolicy<DevExeSpace>(0, D.nc*n3),
   KOKKOS_LAMBDA(const int t) {
@@ -1333,8 +1360,21 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
              i < n1 - 1 ? nb(ip) : z, hr(ip));
     g.b = sl(next(p, 2), 1.0, 1.0, next(p, 3), 1.0);
     g.c = sl(next(p, 4), 1.0, 1.0, next(p, 5), 1.0);
-    const TrkReal f = TrkReal(1 - 1e-6)*c.s/(Kokkos::fabs(g.a) + Kokkos::fabs(g.b) +
-                                             Kokkos::fabs(g.c) + TrkReal(1e-35));
+    // (from the crossings' mean place on, TrkPlace)
+    float v[3] = {0.0f, 0.0f, 0.0f};
+    if (dop) {
+      const TrkVec b = be(t);
+      const TrkWas r = (w == 0) ? TrkWas() : ((w == 1) ? rt(t).a : rt(t).b);
+      v[0] = static_cast<float>(b.a) - r.b[0];
+      v[1] = static_cast<float>(b.b) - r.b[1];
+      v[2] = static_cast<float>(b.c) - r.b[2];
+    }
+    Real X[3];
+    pl(t/n3, v, X);
+    const TrkReal f = TrkReal(1 - 1e-6)*c.s/(Kokkos::fabs(g.a)*(1 + Kokkos::fabs(X[0])) +
+                                             Kokkos::fabs(g.b)*(1 + Kokkos::fabs(X[1])) +
+                                             Kokkos::fabs(g.c)*(1 + Kokkos::fabs(X[2])) +
+                                             TrkReal(1e-35));
     if (f < 1) {g.a *= f; g.b *= f; g.c *= f;}
     if (w == 0) {
       gd(t) = g;
@@ -1388,7 +1428,9 @@ void TrkWalkRate(TrkData &D) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void TrkPack
-//! \brief the cells as the walk and the tallies read them (TrkOne)
+//! \brief the cells as the walk and the tallies read them (TrkOne), S about their crossings'
+//! mean place (TrkPlace), and with it the past states' S (TrkWas): (S - S_V less the change of
+//! what the place takes off)/(the new S)
 
 void TrkPack(TrkData &D, const bool dop) {
   const int64_t nt = static_cast<int64_t>(D.nc)*D.n3;
@@ -1396,6 +1438,10 @@ void TrkPack(TrkData &D, const bool dop) {
   auto gd = D.gd;
   auto be = D.be;
   auto co = D.co;
+  const TrkPlace pl = D.pl;
+  auto rt = D.rt;
+  const bool old = (D.qr != 0.0 && rt.size() > 0);
+  const int n3 = D.n3;
   Kokkos::parallel_for("trk_pack", Kokkos::RangePolicy<DevExeSpace,
                        Kokkos::IndexType<int64_t>>(0, nt),
   KOKKOS_LAMBDA(const int64_t t) {
@@ -1416,6 +1462,19 @@ void TrkPack(TrkData &D, const bool dop) {
     o.g[0] = static_cast<float>(f*g.a);
     o.g[1] = static_cast<float>(f*g.b);
     o.g[2] = static_cast<float>(f*g.c);
+    const int s = t/n3;
+    const Real s0 = o.s;
+    Real X[3];
+    pl(s, o.b, X);
+    o.o = o.g[0]*X[0] + o.g[1]*X[1] + o.g[2]*X[2];
+    o.s = s0 - o.o;
+    if (old) {
+      TrkRate y = rt(t);
+      const Real i = (o.s > 0.0) ? 1.0/o.s : 0.0;
+      y.a.s = static_cast<float>((s0*y.a.s - TrkShift(pl, s, o, y.a))*i);
+      y.b.s = static_cast<float>((s0*y.b.s - TrkShift(pl, s, o, y.b))*i);
+      rt(t) = y;
+    }
     co(t) = o;
   });
 }

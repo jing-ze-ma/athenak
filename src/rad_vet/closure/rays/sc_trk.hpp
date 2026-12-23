@@ -134,7 +134,64 @@ KOKKOS_INLINE_FUNCTION Real TrkGamWas(const V &b, const TrkWas &r) {
 }
 // what the walk reads of a cell, 48 bytes: chi gamma and S/gamma^4, so that a crossing needs no
 // gamma (depth chi (1 - b.n) len, T = S/(1 - b.n)^4), the slopes of this S, beta
-struct alignas(16) TrkOne {double chi, s; float g[3], b[3];};
+// S is the one at the cell's centre as its crossings' mean place counts it: o less than the
+// cell's (TrkPlace), so that the lines emit chi S_c V whatever the slopes
+struct alignas(16) TrkOne {double chi, s; float g[3], b[3]; double o = 0.0;};
+
+// The mean place X of a slot's crossings, by weight and length, each way by what it emits of a
+// unit chi S, (1 - b.n)^-3: a slope g of S adds g.X to the cell's mean S, and with it to the
+// light the solver is told, whatever chi is.  Both ways run through the same places: together
+// they count sum_m (m + 1)(2m + 1) u^2m, u = b.n, so the means of n's products of degree 2m,
+// alone and times the place, made with the lines, serve any b.  Up to u^6: the rest is 45 b^8
+// of X (b .01: none in a double; .1: 5e-7; .3: 3e-3), and what it leaves of g.X is told as
+// such (TRK_X), so that the light's balance does not see it
+constexpr int TRK_PM = 3, TRK_PN = 50;   // the highest m; products of degree 0, 2, .. 2m
+// f(which, its factor in the sum, the product) of every one, for the vector b
+template <class V, class F>
+KOKKOS_INLINE_FUNCTION void TrkProducts(const V &b, const F &f) {
+  Real p[3][2*TRK_PM+1], q[2*TRK_PM+1];   // (powers; factorials)
+  q[0] = 1.0;
+  for (int i = 1; i <= 2*TRK_PM; ++i) {q[i] = i*q[i-1];}
+  for (int a = 0; a < 3; ++a) {
+    p[a][0] = 1.0;
+    for (int i = 1; i <= 2*TRK_PM; ++i) {p[a][i] = p[a][i-1]*b[a];}
+  }
+  int e = 0;
+  for (int m = 0; m <= TRK_PM; ++m) {
+    for (int i = 0; i <= 2*m; ++i) {
+      for (int j = 0; j <= 2*m - i; ++j) {
+        const int k = 2*m - i - j;
+        f(e++, (m + 1)*(2*m + 1)*(q[2*m]/(q[i]*q[j]*q[k])), p[0][i]*p[1][j]*p[2][k]);
+      }
+    }
+  }
+}
+struct TrkPlace {
+  DvceArray2D<Real> t;   // (4 product + (0: its mean; 1 + a: times x_a), slot)
+  template <class V>
+  KOKKOS_INLINE_FUNCTION void operator()(const int c, const V &b, Real (&X)[3]) const {
+    for (int a = 0; a < 3; ++a) {X[a] = t(1+a,c);}
+    if (b[0] == 0 && b[1] == 0 && b[2] == 0) {return;}
+    Real s[4] = {0.0, 0.0, 0.0, 0.0};
+    TrkProducts(b, [&](const int e, const Real f, const Real y) {
+      for (int a = 0; a < 4; ++a) {s[a] += f*y*t(4*e+a,c);}
+    });
+    for (int a = 0; a < 3; ++a) {X[a] = s[1+a]/s[0];}
+  }
+};
+// what the mean place takes off S less what it took off a past state's: 0 to the last bit
+// where nothing has changed
+KOKKOS_INLINE_FUNCTION
+Real TrkShift(const TrkPlace &pl, const int c, const TrkOne &o, const TrkWas &r) {
+  const float v[3] = {o.b[0] - r.b[0], o.b[1] - r.b[1], o.b[2] - r.b[2]};
+  Real X[3], Y[3], y = 0.0;
+  pl(c, o.b, X);
+  pl(c, v, Y);
+  for (int a = 0; a < 3; ++a) {
+    y += static_cast<Real>(r.g[a])*X[a] + (static_cast<Real>(o.g[a]) - r.g[a])*(X[a] - Y[a]);
+  }
+  return y;
+}
 struct TrkArea {Real r0, r1, t0, t1, p0, p1;};   // a cell's faces: r, theta, phi (low, high)
 
 // The mesh maps onto itself by its lanes: phi steps (sp), the cube's 24 rotations (cs),
@@ -525,6 +582,7 @@ struct TrkData {
   DvceArray1D<unsigned> sx;
   DvceArray1D<TrkReal> lw;           // a line's weight over D.w
   DvceArray1D<TrkReal> iv;           // 1/V of a slot's cells
+  TrkPlace pl;                       // its crossings' mean place
   // cs: a lane's axes (24, 9), a column's frames in them (TrkSlt::o; the cell's, its faces'
   // 2 .. 5: trk::MeshCs::Frame) and the cos, sin between its xi and eta normals
   DvceArray2D<Real> la, fr;

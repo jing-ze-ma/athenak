@@ -119,7 +119,9 @@ void TrkShellStar(TrkData &D, const bool dop) {
   auto gd = M.gd;
   auto t = D.ks;   // (free until TrkShellTell)
   auto rt = D.rt, mr = M.rt;
-  const bool td = (rt.size() > 0);
+  const bool td = (rt.size() > 0), sh = (td && D.qr != 0.0);
+  auto co = D.co;
+  const TrkPlace pl = D.pl;
   Kokkos::parallel_for("trk_sh_lane", Kokkos::RangePolicy<DevExeSpace>(0, D.nc),
   KOKKOS_LAMBDA(const int c) {
     Real x = 0.0, y = 0.0, z = 0.0, f = 0.0, g = 0.0, f1 = 0.0, g1 = 0.0, u = 0.0, u1 = 0.0;
@@ -130,6 +132,12 @@ void TrkShellStar(TrkData &D, const bool dop) {
       if (dop) {z += be(static_cast<int64_t>(c)*n3 + a).a;}
       if (td) {   // (chi and chi S less their pasts)
         TrkRate r = rt(static_cast<int64_t>(c)*n3 + a);
+        if (sh) {   // (about the cell's centre again: TrkPack's way back)
+          const TrkOne o = co(static_cast<int64_t>(c)*n3 + a);
+          const Real s0 = o.s + o.o, i0 = (s0 > 0.0) ? 1.0/s0 : 0.0;
+          r.a.s = static_cast<float>((o.s*r.a.s + TrkShift(pl, c, o, r.a))*i0);
+          r.b.s = static_cast<float>((o.s*r.b.s + TrkShift(pl, c, o, r.b))*i0);
+        }
         if (dop) {   // (comoving again: TrkWalkRate's way back)
           const TrkVec b = be(static_cast<int64_t>(c)*n3 + a);
           for (int e = 0; e < 2; ++e) {
@@ -198,7 +206,13 @@ void TrkShellStar(TrkData &D, const bool dop) {
       const TrkCell y = was(i), z = {0.0, y.s};
       const TrkReal b = TrkRise(y, i > 0 ? was(im) : z, hr(im), hr(i),
                                 i < n1 - 1 ? was(ip) : z, hr(ip));
-      const TrkReal f = TrkReal(1 - 1e-6)*y.s/(Kokkos::fabs(b) + TrkReal(1e-35));
+      const int e = ce.sh(i).c0;
+      const Real u = dop ? t(5,e) - ((w == 0) ? 0.0 : static_cast<float>(t(15+w,e))) : 0.0;
+      const Real v[3] = {u, 0.0, 0.0};
+      Real X[3];
+      pl(c, v, X);
+      const TrkReal f = TrkReal(1 - 1e-6)*y.s/(Kokkos::fabs(b)*(1 + Kokkos::fabs(X[0])) +
+                                               TrkReal(1e-35));
       return (f < 1) ? b*f : b;
     };
     const TrkReal a = rise(0);
