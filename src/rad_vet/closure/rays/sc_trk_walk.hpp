@@ -307,7 +307,8 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   auto pq = D.pt.q;
   const TrkReal xu = D.xu;
   const int64_t nh = D.nh, ah = D.ah;
-  const int cc = D.hs[std::min(D.ic, D.n1)].c0;   // (points below the ray cut: none)
+  // (a past light made with a higher ray cut has no lag below that)
+  const int n0 = la0.size()/(4*nh), n1 = la1.size()/(4*nh);
   const bool loc = D.loc;
   const bool rest = D.rest;   // (de/dt = 0: q = 0)
   const bool now = !rest && (vgd_tdq < 0.0);   // (the moments of I^n itself: e is the held one)
@@ -345,7 +346,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
     (void) ei; (void) sr; (void) se; (void) now; (void) rest; (void) la0; (void) la1; (void) lac;
     (void) rt; (void) qr; (void) w0; (void) w1; (void) two;
     (void) rb; (void) held; (void) keep; (void) pq; (void) xu; (void) nh;
-    (void) ah; (void) cc; (void) loc;
+    (void) ah; (void) n0; (void) n1; (void) loc;
     (void) qf; (void) qn; (void) qp; (void) rf; (void) v0; (void) v1;
     (void) pn; (void) pp; (void) px; (void) go;
     (void) tq;   // (captured outside the constexpr branches)
@@ -452,15 +453,17 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
     int h1 = P.h, X = 2*P.x, he = 0;   // (enter: X from four times the stretch's middle)
     TrkTwo Vm = {0.0f, 0.0f}, Vg = Vm;
     float Le = 0.0f, Lz = 0.0f;
-    auto row = [&](const int k) {return (4*static_cast<int64_t>(k) + 2*dir)*nh + ah + a;};
+    auto row = [&](const TrkSpan &y) {return (4*static_cast<int64_t>(y.p) + 2*dir)*nh + ah + a;};
     auto enter = [&]() {   // (a new stretch)
       const TrkSpan y = pq(h1);
       he = dir ? y.s : y.t;
       X -= y.e;
-      const bool in = held && y.c >= cc;
-      const int64_t r = row(h1);
-      Vm = in ? TrkTwo{la0(r), la1(r)} : TrkTwo{0.0f, 0.0f};
-      Vg = in ? TrkTwo{la0(r + nh), la1(r + nh)} : TrkTwo{0.0f, 0.0f};
+      const int64_t r = row(y);
+      Vm = Vg = {0.0f, 0.0f};
+      if (held) {
+        if (y.p < n0) {Vm.a = la0(r); Vg.a = la0(r + nh);}
+        if (y.p < n1) {Vm.b = la1(r); Vg.b = la1(r + nh);}
+      }
       Le = Lz = 0.0f;
     };
     auto off = [&]() {return static_cast<float>(X);};
@@ -617,7 +620,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         // (a piece's end too: the way may end there, at the ray cut)
         if (keep && (s == he || m == 1)) {
           const TrkSpan y = pq(h1);
-          const int64_t r = row(h1);
+          const int64_t r = row(y);
           lac(r) = Le*y.v;
           lac(r + nh) = Lz*y.w;
         }

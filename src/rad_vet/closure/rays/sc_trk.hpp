@@ -92,8 +92,10 @@ struct TrkPiece {int l, s, n, f, x, h;};
 // radius there (TrkHold).  The units are whole numbers: a place does not depend on where a sum
 // along the line begins
 // (as the walk reads one: its first and last segment, four times its middle, the highest of the
-// two's cells, v, w of TrkPts)
-struct alignas(32) TrkSpan {int s, t, e, c; float v, w; int p[2];};
+// two's cells, v, w of TrkPts, its row p among those that hold a lag: the ones that reach the
+// highest shells first, so that a light's lag is the first up[ic] rows, ic the ray cut it was
+// made with, and those of another cut are the same rows)
+struct alignas(32) TrkSpan {int s, t, e, c; float v, w; int p, o;};
 struct TrkPts {
   int m = -1;                   // 0: every crossing
   int n = 0;                    // own ones
@@ -103,6 +105,8 @@ struct TrkPts {
   DvceArray1D<float> v, w;      // 1/sum(len), 1/sum(len z^2) of its crossings (0: only one), z
                                 // four times the way from its middle to the crossing's
   DvceArray1D<TrkSpan> q;
+  std::vector<int> up;          // shell: how many reach it or a higher one (n1 + 1)
+  int Up(const int ic) const {return up[std::min<size_t>(ic, up.size() - 1)];}
 };
 // the lags of the step's two past states
 struct TrkTwo {float a, b;};
