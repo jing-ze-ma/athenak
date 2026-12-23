@@ -747,10 +747,10 @@ void RadiationVet::TrkSetup(int i0) {
   auto ro = Kokkos::create_mirror_view(D.ro);
   if (cub) {
     D.fr = DvceArray2D<Real>("trk_fr", 45, nro);
-    D.nu = DvceArray2D<TrkReal>("trk_nu", 2, nro);
+    D.ne = DvceArray2D<TrkReal>("trk_nu", 2, nro);
   }
   auto frh = Kokkos::create_mirror_view(D.fr);
-  auto nuh = Kokkos::create_mirror_view(D.nu);
+  auto nuh = Kokkos::create_mirror_view(D.ne);
   for (int i = 0; i < n1 && cub; ++i) {
     const int F = M.F(i);
     if (i > 0 && F == M.F(i-1)) {continue;}
@@ -772,7 +772,7 @@ void RadiationVet::TrkSetup(int i0) {
       }
     }
   }
-  if (cub) {Kokkos::deep_copy(D.fr, frh); Kokkos::deep_copy(D.nu, nuh);}
+  if (cub) {Kokkos::deep_copy(D.fr, frh); Kokkos::deep_copy(D.ne, nuh);}
   for (int o = 0; o < nro && !cub; ++o) {
     auto frame = [](const double t, const double p, double (&e)[3][3]) {
       const double st = sin(t), ct = cos(t), sp = sin(p), cp = cos(p);
@@ -2286,7 +2286,7 @@ void RadiationVet::TrkClosure() {
   const Real a0 = D.end[0], a1 = D.end[1], b0 = D.end[2], b1 = D.end[3];
   const bool cub = (ce.g == TRK_CS);
   auto la = D.la, fr = D.fr;
-  auto nu = D.nu;
+  auto ne = D.ne;
   auto gn = cln_gn;
   const int kb = KpSlot(cub);
   const bool opn = (ibc_x1min != VET_IBC_REFLECT && ibc_x1min != VET_IBC_FLUX);
@@ -2409,7 +2409,7 @@ void RadiationVet::TrkClosure() {
           for (int b = 0; b < 3; ++b) {ax[a][c] += la(at.a,3*c+b)*fr(3*a+b,o);}
         }
       }
-      n3_[0] = nu(0,o); n3_[1] = nu(1,o);
+      n3_[0] = ne(0,o); n3_[1] = ne(1,o);
     }
     const TrkArea A = ar(ce.sl(c).r);
     const int64_t ua = mp.At(TRK_N, gm, gi, gj, gk), un = mp.Num(gm);

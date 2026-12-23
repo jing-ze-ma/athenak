@@ -446,7 +446,7 @@ struct TrkData {
   // cs: a lane's axes (24, 9), a column's frames in them (TrkSlt::o; the cell's, its faces'
   // 2 .. 5: trk::MeshCs::Frame) and the cos, sin between its xi and eta normals
   DvceArray2D<Real> la, fr;
-  DvceArray2D<TrkReal> nu;
+  DvceArray2D<TrkReal> ne;
   DvceArray2D<TrkReal> ro;           // (9*(face - 2) + 3*a + b, layer and j): cell frame to a face's
   DvceArray1D<unsigned> off;         // (batch*nc + c)*6 + face -> en
   DvceArray1D<unsigned> boff, bent;  // per leaf and first shell's slot: the core lines there

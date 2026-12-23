@@ -433,10 +433,10 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
   // and leaves 3 warps of 16 to wait for the memory (ncu).  The moments: both ways of a
   // crossing at once, which share its geometry
   auto cg = D.ce_s;
-  auto nu = D.nu;
+  auto ne = D.ne;
   Kokkos::parallel_for("trk_book", Kokkos::RangePolicy<DevExeSpace>(0, nc*n3),
   KOKKOS_LAMBDA(const int t) {
-    (void) nu;
+    (void) ne;
     const int c = t/n3, k = t % n3;   // (the slot, the lane)
     const TrkSlt pl = ce.sl(c);
     const size_t oc = ob + 6*c;
@@ -449,7 +449,7 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
     if (dop) {b = be(t);}
     const TrkSlope gs = gd(t);
     TrkReal cn = 0.0, sn = 1.0;   // (cs: the eta normal in the cell's frame)
-    if constexpr (G == TRK_CS) {cn = nu(0,pl.o); sn = nu(1,pl.o);}
+    if constexpr (G == TRK_CS) {cn = ne(0,pl.o); sn = ne(1,pl.o);}
     const Real wv = w0*iv(c);
     Real J = 0.0, C1 = 0.0, X = 0.0, K1 = 0.0, K2 = 0.0, K5 = 0.0;
     Real hp0 = 0.0, hp1 = 0.0, hp2 = 0.0, hm0 = 0.0, hm1 = 0.0, hm2 = 0.0;
