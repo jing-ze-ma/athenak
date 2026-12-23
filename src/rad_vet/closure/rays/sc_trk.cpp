@@ -2715,6 +2715,9 @@ void RadiationVet::TrkPass() {
   if (trk == nullptr) {TrkFatal("no lines");}
   trk_inb = true;
   TrkPhase("ph:trk_setup");
+  // (a first step tried again begins before its rung was known: the lines, with I^0's lag on
+  // them, stay)
+  if (trk_merge && trk_rung < -1) {TrkRungSet(trk->rung);}
   if (trk_merge && trk_rung >= 0) {   // (never at the cut)
     int k = -1;
     for (int i : trk_faces) {if (k < 0 && i >= trk_rung && i > vray_icut + 1) {k = i;}}
