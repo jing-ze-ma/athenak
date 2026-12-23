@@ -70,30 +70,38 @@ KOKKOS_INLINE_FUNCTION
 void ClosureLine(const V &a, const V &b, const Real w, const bool ratio, const int ns,
                  const int kb, const int m, const int k, const int j, const int i,
                  Real *q) {
-  for (int n = 0; n < CLN_NQ; ++n) {
-    q[n] = (n >= ns) ? 0.0 : b(m,n,k,j,i) + w*(Real(b(m,n,k,j,i)) - a(m,n,k,j,i));
-  }
-  if (!ratio || w == 0.0) return;
+  // (slots n0 .. n1 - 1, measured in the size sa, sb; dark at one of the times: the line)
   auto put = [&](const Real sa, const Real sb, const int n0, const int n1) {
-    if (!(sa > 0.0 && sb > 0.0)) return;   // (no light at one of the times: the line)
-    const Real r = sb/sa, f = (r < 1.0) ? pow(r, w) : 1.0 + w*(1.0 - 1.0/r);
+    const bool on = (sa > 0.0 && sb > 0.0);
+    const Real r = on ? sb/sa : 1.0;
+    const Real f = (r < 1.0) ? pow(r, w) : 1.0 + w*(1.0 - 1.0/r);
     for (int n = n0; n < n1; ++n) {
       const Real y = b(m,n,k,j,i);
       q[n] = f*(y + w*(y - r*a(m,n,k,j,i)));
     }
   };
+  for (int n = ns; n < CLN_NQ; ++n) {q[n] = 0.0;}
+  if (!ratio || w == 0.0) {
+    put(0.0, 0.0, 0, ns);
+    return;
+  }
   const Real ja = a(m,CLN_J,k,j,i), jb = b(m,CLN_J,k,j,i);
-  const int km = KmSlot(kb);
+  const int km = KmSlot(kb), nf = (ns < km) ? ns : km;
   put(ja, jb, 0, CLN_J + 1);
   put(ja, jb, km, ns);
-  if (ns > CLN_JR) put(a(m,CLN_JR,k,j,i), b(m,CLN_JR,k,j,i), CLN_JR, CLN_JR + 1);
-  for (int n = CLN_F2; n + 3 < ns && n + 3 < km; n += (n + 4 == CLN_JR) ? 5 : 4) {
+  int n = CLN_F2;
+  for (; n + 3 < nf; n += 4) {
     auto p = [&](const V &c) {
       return sqrt(SQR(Real(c(m,n+1,k,j,i))) + SQR(Real(c(m,n+2,k,j,i))) +
                   SQR(Real(c(m,n+3,k,j,i))));
     };
     put(p(a), p(b), n, n + 4);
+    if (n + 4 == CLN_JR && ns > CLN_JR) {
+      put(a(m,CLN_JR,k,j,i), b(m,CLN_JR,k,j,i), CLN_JR, CLN_JR + 1);
+      ++n;
+    }
   }
+  put(0.0, 0.0, n, nf);
 }
 
 //----------------------------------------------------------------------------------------
