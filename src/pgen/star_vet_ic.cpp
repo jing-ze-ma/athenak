@@ -19,6 +19,7 @@
 #include "hydro/hydro_wball.hpp"   // (WbRadRef: the wb_level rr potentials)
 
 namespace star {
+void StarGasFile(const std::string &fn, Mesh *pm);
 
 //----------------------------------------------------------------------------------------
 //! \fn void StarSeedField()
@@ -1912,6 +1913,82 @@ void StarInitialState(ParameterInput *pin, Mesh *pm, const bool hlin,
   }
   if (hlin) StarProfileState(pin, pm, prof, srad, sdef, col);
   if (smhd) StarSeedField(pin, pm);
+  if (pin->DoesParameterExist("problem","star_gas_file")) {
+    StarGasFile(pin->GetString("problem","star_gas_file"), pm);
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void StarGasFile
+//! \brief (TEST) problem/star_gas_file: rho, eint and E of every cell from a file, v = 0
+//! (the light of a given state: with steady_init = steady, nlim = 0 and no star_ic_equil
+//! only E and F change).  File: 4 int32 (panels, nx3, nx2, nx1 of the mesh), then float64
+//! rho, eint, E, each [panel][k][j][i]
+
+void StarGasFile(const std::string &fn, Mesh *pm) {
+  MeshBlockPack *pmbp = pm->pmb_pack;
+  auto &indcs = pm->mb_indcs;
+  const int is = indcs.is, js = indcs.js, ks = indcs.ks;
+  const int nx1 = indcs.nx1, nx2 = indcs.nx2, nx3 = indcs.nx3;
+  const int g1 = pm->mesh_indcs.nx1, g2 = pm->mesh_indcs.nx2, g3 = pm->mesh_indcs.nx3;
+  const int np = pm->use_cubed_sphere ? 6 : 1;
+  FILE *f = std::fopen(fn.c_str(), "rb");
+  int32_t h[4] = {0, 0, 0, 0};
+  if (f == nullptr || std::fread(h, 4, 4, f) != 4 || h[0] != np || h[1] != g3 ||
+      h[2] != g2 || h[3] != g1) {
+    StarFatal("problem/star_gas_file: not there or not of this mesh", __FILE__, __LINE__);
+  }
+  auto fl = radvet::FluidRef::Get(pmbp);
+  auto hu = Kokkos::create_mirror_view_and_copy(HostMemSpace(), fl.u0);
+  auto hr = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmbp->pradvet->u0);
+  const size_t nv = static_cast<size_t>(np)*g3*g2*g1;
+  std::vector<double> b(nx1);
+  for (int m = 0; m < pmbp->nmb_thispack; ++m) {
+    const auto &l = pm->lloc_eachmb[pmbp->gids + m];
+    const int p = pm->use_cubed_sphere ? static_cast<int>(l.panel) : 0;
+    for (int v = 0; v < 3; ++v) {
+      for (int k = 0; k < nx3; ++k) {
+        for (int j = 0; j < nx2; ++j) {
+          const size_t q = v*nv + (((static_cast<size_t>(p)*g3 + l.lx3*nx3 + k)*g2 +
+                                   l.lx2*nx2 + j)*g1 + l.lx1*nx1);
+          if (std::fseek(f, 16 + 8*q, SEEK_SET) != 0 ||
+              std::fread(b.data(), 8, nx1, f) != static_cast<size_t>(nx1)) {
+            StarFatal("problem/star_gas_file: too short", __FILE__, __LINE__);
+          }
+          for (int i = 0; i < nx1; ++i) {
+            if (v == 0) {
+              hu(m,IDN,k+ks,j+js,i+is) = b[i];
+              for (int c : {IM1, IM2, IM3}) hu(m,c,k+ks,j+js,i+is) = 0.0;
+            } else if (v == 1) {
+              hu(m,IEN,k+ks,j+js,i+is) = b[i];   // (+ rho Phi below)
+            } else {
+              hr(m,radvet::VET_E,k+ks,j+js,i+is) = b[i];
+            }
+          }
+        }
+      }
+    }
+  }
+  std::fclose(f);
+  Kokkos::deep_copy(fl.u0, hu);
+  Kokkos::deep_copy(pmbp->pradvet->u0, hr);
+  auto uh = fl.u0;
+  auto x1v = pmbp->pcoord->x1v;
+  auto pg = star_phig_;
+  const bool gmc = star_gmc_;
+  const Real rlo = star_rlo_, dr = star_dr_, gm = star_gm_, rin = star_rin_;
+  const int nf = star_nf_;
+  par_for("star_gasf", DevExeSpace(), 0, pmbp->nmb_thispack - 1, ks, ks + nx3 - 1, js,
+  js + nx2 - 1, is, is + nx1 - 1,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const Real r = x1v(m,i);
+    uh(m,IEN,k,j,i) += uh(m,IDN,k,j,i)*(gmc ? StarLinInterp(pg, rlo, dr, nf, r) :
+                                        gm*(1.0/rin - 1.0/r));
+  });
+  if (global_variable::my_rank == 0) {
+    std::cout << "star_vet: star_gas_file: rho, eint, E of " << fn << ", v = 0"
+              << std::endl;
+  }
 }
 
 }  // namespace star
