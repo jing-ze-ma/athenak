@@ -2427,7 +2427,8 @@ RadiationVet::TrkLagHost *RadiationVet::TrkLagSlot(const Real t, const bool make
   return (h.ok && h.t == vgd_tdot && vgd_tdook) ? &trk_lagm[1] : &h;
 }
 
-// a step tried again: the lag of I^{n-1}, which the attempt wrote over, from the host
+// a step tried again: the lag of I^{n-1}, which the attempt wrote over, from the host.  (In
+// these three I^n is vgd_tdp: ClosureIterate swaps it with x for the build)
 void RadiationVet::TrkLagBack() {
   if (!vgd_tdo.is_allocated() || TrkLag(vgd_tdo, false).size() > 0) {return;}
   const TrkLagHost *h = TrkLagSlot(vgd_tdot, false);
@@ -2435,7 +2436,7 @@ void RadiationVet::TrkLagBack() {
   std::vector<TrkLagOf> k;
   DvceArray1D<float> o;
   for (auto &p : trk_lags) {   // (into the attempt's)
-    if (SameLight(p.first, vgd_tds)) {
+    if (SameLight(p.first, vgd_tdp)) {
       k.push_back(p);
     } else if (p.second.size() == h->n) {
       o = p.second;
@@ -2458,7 +2459,7 @@ DvceArray1D<float> RadiationVet::TrkLagOver() {
   TrkLagOf x = {};
   for (auto &p : trk_lags) {
     if (SameLight(p.first, vgd_tdo)) {x = p;}
-    if (SameLight(p.first, vgd_tds)) {k.push_back(p);}
+    if (SameLight(p.first, vgd_tdp)) {k.push_back(p);}
   }
   trk_lags = k;
   auto o = x.second;
@@ -2489,12 +2490,12 @@ size_t RadiationVet::TrkLagSend(const DvceArray1D<float> &e) {
   if (e.size() > 0 && TrkLagSlot(t, false) == nullptr) {
     TrkLagHost &h = *TrkLagSlot(t, true);
     TrkLagKeep(h, e.size());
-    for (auto &p : trk_lags) {if (SameLight(p.first, vgd_tds)) {h.cut = p.cut;}}
+    for (auto &p : trk_lags) {if (SameLight(p.first, vgd_tdp)) {h.cut = p.cut;}}
     h.t = t; h.m = trk->pt.m; h.ok = true;
     hostpump::late.Add(h.v.data(), e.data(), e.size()*sizeof(float));
   }
   TrkRanges(*trk);
-  return 2*hostpump::late.Left()/std::max(trk->nb, 1) + 1;   // (gone after half of them)
+  return hostpump::late.Left()/std::max(trk->nb, 1) + 1;
 }
 
 // TrkPts::m for this step: stretches of ray_trk_hold c dt, down to the next power of 2^(1/4).
@@ -2890,17 +2891,18 @@ void RadiationVet::TrkPass() {
     if (put && vgd_tdq > 0.0 && D.pt.m > TrkHoldNow()) {TrkHoldTo(TrkHoldNow());}
     // (mirrors: several passes read the past)
     const bool host = trk_lagh && put && two && !D.mir[0] && !D.mir[1];
-    const bool over = host && SameLight(vgd_tdp, vgd_tdo) && TrkLag(vgd_tdo, false).size() > 0;
+    const bool over = host && SameLight(vgd_tds, vgd_tdo) && TrkLag(vgd_tdo, false).size() > 0;
     if (over) {D.lac = TrkLagOver();}
-    D.la0 = over ? D.lac : old ? TrkLag(two ? vgd_tdp : vgd_tds, false) : DvceArray1D<float>();
-    D.la1 = two ? TrkLag(vgd_tds, false) : D.la0;
+    D.la0 = old ? TrkLag(two ? vgd_tdp : vgd_tds, false) : DvceArray1D<float>();
+    D.la1 = over ? D.lac : two ? TrkLag(vgd_tds, false) : D.la0;
     if (cln_verbose > 0 && D.me == 0) {
       std::printf("RAYLAG cycle %d q %.3e: past states %d, their lags held %d %d; kept %d, m %d\n",
                   pmy_pack->pmesh->ncycle, vgd_tdq, old + two, D.la0.size() > 0,
                   D.la1.size() > 0, put, D.pt.m);
     }
-    if (put && !over) {D.lac = TrkLag(trk_cur, true);}
-    if (host) {part = TrkLagSend(D.la1);}
+    // (a settled start: no lag, no memory)
+    if (put && !over && (vgd_tdq != 0.0 || D.loc)) {D.lac = TrkLag(trk_cur, true);}
+    if (host) {part = TrkLagSend(D.la0);}
     if (D.mn != nullptr) {
       TrkData &N = *D.mn;
       N.la0 = D.la0; N.la1 = D.la1; N.lac = D.lac;
