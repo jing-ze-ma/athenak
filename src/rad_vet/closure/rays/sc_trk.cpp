@@ -1082,7 +1082,7 @@ void TrkPack(TrkData &D, const bool dop) {
     const TrkSlope g = gd(t);
     TrkVec b = {0.0, 0.0, 0.0, 1.0};
     if (dop) {b = be(t);}
-    const TrkReal w = TrkInv(b.d*b.d), f = w*w;
+    const TrkReal w = 1.0/(b.d*b.d), f = w*w;
     co(t) = TrkOne{c.chi*b.d, c.s*f,
                    {static_cast<float>(f*g.a), static_cast<float>(f*g.b),
                     static_cast<float>(f*g.c)},
