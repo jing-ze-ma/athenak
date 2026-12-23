@@ -46,6 +46,17 @@ float TrkInv(const float x) {
 #endif
 }
 
+KOKKOS_INLINE_FUNCTION
+float TrkSqrt(const float x) {
+#if defined(__CUDA_ARCH__)
+  float r;
+  asm("sqrt.approx.ftz.f32 %0, %1;" : "=f"(r) : "f"(x));
+  return r;
+#else
+  return Kokkos::sqrt(x);
+#endif
+}
+
 // of a depth d: t = e^-d, p = (1 - t)/d and h = (1 - p)/d.  d < .1: the series of h alone
 // (no exponential, no division), 1 - t = d p
 KOKKOS_INLINE_FUNCTION
@@ -161,23 +172,28 @@ float TrkCrossWas(const float d, const float t, const float p, const float h, co
 // enters slowly reaches the exit after the whole crossing, the mean after half of it, so the
 // exit's change is P times the mean's, P = p/h: 2 in a vacuum, 1 where thick.  With x =
 // mean/M0 (rho = o0/M0):
-//   exit = o0 + P rho (mean - M0), one line for filling and emptying.
-// With the crossing's balance, (d + ql) mean + exit = d M0 + o0 + ql Io, the mean changes by
-// -c0 h M0/k and the exit by -c0 p o0/k, k = (d + ql) h M0 + p o0.  Where that asks for an exit
-// below 0 (what enters is far less than what was: a front) it is 0 and the balance gives the
-// mean, >= 0 then.  Floats: the lag, to which all of it goes, is one
+//   filling (Io < M0): exit = o0 ((2 - P) x + (P - 1) x^2), >= 0, 0 in an empty crossing;
+//   emptying: exit = o0 + P rho (mean - M0);  one value and slope at x = 1.
+// (The line for both is wrong where c dt is much less than a crossing: 8 x the error there.)
+// The crossing's balance, (d + ql) mean + exit = d M0 + o0 + ql Io, gives x.  c0 = 0: x = 1.
+// As coded, with B = (d + ql) h M0 + p o0 and w = c0/B: emptying 1 - x = h w and the exit's change
+// -o0 p w; filling w times 2/(1 + sqrt(1 - s)), s = 4 (p - h) o0 h c0/B^2 <= 1, and the exit's
+// -o0 w (p - (p - h) h w).  Floats: the lag, to which all of it goes, is one
 KOKKOS_INLINE_FUNCTION
 void TrkCrossTime(const float d, const float ql, const float p, const float h, const float M0,
                   const float o0, const float c0, const float qi, float &dm, float &dx) {
+  using Kokkos::fma;
   const bool lit = ql*M0 > 1.0e-10f*qi + ql*1.0e-35f && o0 > 0;
-  const float a = h*(lit ? M0 : 1.0f), b = p*(lit ? o0 : 1.0f), x = d + ql;
-  const float w = -c0*TrkInv(Kokkos::fma(x, a, b));
-  dm = w*a;
-  dx = w*b;
-  if (lit && dx < -o0) {
-    dm = (o0 - c0)/x;
-    dx = -o0;
+  const float M = lit ? M0 : 1.0f, o = lit ? o0 : 1.0f, b = TrkInv(fma((d + ql)*h, M, p*o));
+  float w = c0*b, k = p;
+  if (lit && c0 > 0) {
+    const float q = p - h, s = 4*(q*o*b)*(h*w);
+    w *= 2*TrkInv(1.0f + TrkSqrt(Kokkos::fmax(1.0f - s, 0.0f)));
+    if (w*h > 1.0f) {w = TrkInv(h);}
+    k = fma(-q, h*w, p);
   }
+  dm = -M*(h*w);
+  dx = -o*(k*w);
 }
 
 // the old light io of a crossing and its rate ql from its light at the two past states, in =
@@ -298,9 +314,8 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       (void) ig;
       o.xa = 1.0;
       if constexpr (DOP) {
-        const TrkReal u = Kokkos::fma(static_cast<TrkReal>(g.n[2]), static_cast<TrkReal>(x.b[2]),
-          Kokkos::fma(static_cast<TrkReal>(g.n[1]), static_cast<TrkReal>(x.b[1]),
-                      static_cast<TrkReal>(g.n[0])*static_cast<TrkReal>(x.b[0])));
+        const TrkReal u = Kokkos::fma(g.n[2], x.b[2], Kokkos::fma(g.n[1], x.b[1],
+                                                                  g.n[0]*x.b[0]));
         const TrkReal gm = dir ? 1 + u : 1 - u;
         const TrkReal i2 = TrkInv(gm*gm);
         cl *= gm;
@@ -313,9 +328,8 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       o.d = cl*g.len;
       // (no index found at run time: it would put the segment on the stack)
       auto at = [&](const float a0, const float a1, const float a2) {
-        return Kokkos::fma(static_cast<TrkReal>(a2), static_cast<TrkReal>(x.g[2]), Kokkos::fma(
-          static_cast<TrkReal>(a1), static_cast<TrkReal>(x.g[1]), Kokkos::fma(
-          static_cast<TrkReal>(a0), static_cast<TrkReal>(x.g[0]), static_cast<TrkReal>(x.s))));
+        // (slopes and places are floats: their sum too, one change to double)
+        return x.s + Kokkos::fma(a2, x.g[2], Kokkos::fma(a1, x.g[1], a0*x.g[0]));
       };
       const TrkReal s0_ = at(g.xi[0], g.xi[1], g.xi[2]), s1_ = at(g.xi[3], g.xi[4], g.xi[5]);
       o.sin = dir ? s1_ : s0_;
