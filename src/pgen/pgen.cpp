@@ -2229,9 +2229,17 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
           exit(EXIT_FAILURE);
         }
       };
-      // the rays' light, the last channels, goes into its host array as it is
+      // (version 3: t2_ok and cln_k1ok as written, bits 2 and 4 of t2_hv[2]; before,
+      // the slope was written only with t2_ok)
+      const int fl = static_cast<int>(t2_hv[2] + 0.5);
+      // (the rays' frame tag: -1 a file without it, 0 global, 1 local, + 2 told on a
+      // Cartesian mesh too; ScInit checks it)
+      radvet::g_rst_frame = (fl & 8) ? ((fl & 16) ? 1 : 0) + ((fl & 32) ? 2 : 0) : -1;
+      // the rays' light, the last channels, goes into its host array as it is; not read
+      // where ScInit will drop it
       const int nl = t2bx.empty() ? 0 : pradvet->t2_nfv + pradvet->t2_ntd -
                                         pradvet->Time2RstNfh();
+      const bool rdl = !pradvet->RstLightDrop(radvet::g_rst_frame);
       for (int n=0; n<nt2_file - nl; ++n) {
         if (t2bx.empty()) {
           read_slab("rad_vet sdirk2 slope");
@@ -2240,22 +2248,16 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
         }
         pradvet->Time2RstSet(n, wtin, nmb);
       }
-      if (nl > 0) {
+      if (nl > 0 && rdl) {
         read_boxes(nt2_file - nl, nt2_file,
                    pradvet->Time2RstLight(nmb, nl, nout3, nout2, nout1), nl);
       }
-      // (version 3: t2_ok and cln_k1ok as written, bits 2 and 4 of t2_hv[2]; before,
-      // the slope was written only with t2_ok)
-      const int fl = static_cast<int>(t2_hv[2] + 0.5);
       pradvet->t2_ok = t2_want && (nt2_ver < 3 || (fl & 2));
       pradvet->cln_k1ok = (nt2_ver < 3) ? pradvet->t2_ok : ((fl & 4) != 0);
       pradvet->pred2_ok = (t2_hv[0] > 0.0);
       pradvet->pred2_dt = t2_hv[0];
       pradvet->t2_dtprev = t2_hv[1];
       pradvet->t2_vprev = ((fl & 1) != 0);
-      // (the rays' frame tag: -1 a file without it, 0 global, 1 local, + 2 told on a
-      // Cartesian mesh too; ScInit checks it)
-      radvet::g_rst_frame = (fl & 8) ? ((fl & 16) ? 1 : 0) + ((fl & 32) ? 2 : 0) : -1;
     }
     // the internal energy (kEintRstMagic): only with the full general-EOS tail, which is
     // what makes the first conversion frozen; it goes into w0 in that conversion

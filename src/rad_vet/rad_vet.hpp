@@ -422,6 +422,13 @@ class RadiationVet {
   // t2_nfv + t2_ntd channels those before it (the cubed sphere's cln_fh)
   Real *Time2RstLight(int nmb, int nl, int n3, int n2, int n1);
   int Time2RstNfh() const {return RstCssc() ? t2_nfv : 0;}
+  // ray_rst_light = drop, known before the light is read: this run's rays have local
+  // directions by a named key (the default may turn itself off in ScInit) and the file's
+  // tag is not that of such light
+  bool RstLightDrop(const int tag) const {
+    return vgd_rstdrop && sph_geom && tag != 1 &&
+           (vgd_loc || (vgd_jlx && !(vgd_jlx_mu & 4096)));
+  }
   bool Time2RstFlt(const int ch);   // Time2RstPack's channel ch holds float values
   int Time2RstBytes(const int ch);  // its bytes per value in the file: 4, 5 (Rst40) or
                                     // whole Reals
