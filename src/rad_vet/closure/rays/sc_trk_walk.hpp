@@ -230,7 +230,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   Kokkos::parallel_reduce("trk_walk", Kokkos::RangePolicy<DevExeSpace>(0, (R.p1 - p0)*n3),
   KOKKOS_LAMBDA(const int t, Real &ng, Real &ns, Real &nt, Real &nv) {
     (void) v0; (void) v1; (void) in0; (void) rb; (void) mix; (void) form; (void) cur; (void) ei;
-    (void) w0; (void) w1;
+    (void) w0; (void) w1; (void) nh; (void) ah;
     (void) be; (void) old; (void) tq;   // (captured outside the constexpr branches)
     const TrkPiece P = pc(p0 + t/n3);
     const int l = P.l, a = t % n3, dir = P.f & 1, kind = P.f >> 1;
@@ -239,9 +239,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
     // two ends from the cell's S and slopes
     struct Cr {TrkReal d, ql, xa, io, chi, sin, sout; int fl; unsigned e; int k;};
     // (fl: 1 first order, 2 Io < 0; e, k: its place and the cell's lane)
-    // (h: its held light's place, TrkKept)
-    auto get = [&](const int s, const int64_t h) {
-      (void) h;
+    auto get = [&](const int s) {
       const TrkSeg g = sg(s);
       const int k = st_.To(a, g.dk);
       const unsigned c = static_cast<unsigned>(g.c)*n3 + k;
@@ -265,6 +263,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       o.ql = o.io = 0.0;
       o.fl = 0;
       if constexpr (TD) {
+        const int64_t h = static_cast<int64_t>(dir ? g.e1 : g.e0)*nh + ah + a;   // (TrkRow)
         o.ql = tq*g.len;
         TrkReal in = 0.0;
         if (mix) {in = static_cast<TrkReal>(static_cast<Real>(in0.p[h]));}
@@ -296,10 +295,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       v[n3 + c.k + 1] = sx;
     };
     int s = P.s;
-    // (running places: no 64-bit product a crossing)
-    int64_t h = static_cast<int64_t>(2*s + dir)*nh + ah + a;
-    const int64_t dh = 2*st*nh;
-    Cr c = get(s, h);
+    Cr c = get(s);
     TrkReal Sa, Dp;
     if (kind == 0) {
       const TrkCell z = stt(static_cast<size_t>(2*l + dir)*n3 + a);
@@ -312,7 +308,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       Sa = c.sin;
       Dp = 0.0;
       if (fresh) {
-        b = get(s - st, h - dh);
+        b = get(s - st);
         Sa = cross(b, c);
       } else {
         // (at a mirror: the light that came out; before the first pass the source)
@@ -336,7 +332,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       const int s1 = s + st;
       const bool nxt = (s1 != e1);
       Cr n;
-      if (nxt) {n = get(s1, h + dh);}
+      if (nxt) {n = get(s1);}
       const TrkReal Sb = nxt ? cross(c, n) : c.sout;
       if constexpr (TD) {
         m3_ += c.fl & 1;
@@ -362,6 +358,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       if constexpr (KEEP) {
         bool keep = true;
         if constexpr (!TD) {const int gc = sg(s).c; keep = (gc >= w0 && gc < w1);}
+        const int64_t h = static_cast<int64_t>(c.e + eb)*nh + ah + a;
         if (keep) {cur.p[h] = static_cast<Real>(im);}
       }
       put(c, im, Dp, Sb);
@@ -376,7 +373,6 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       Sa = Sb;
       c = n;
       s = s1;
-      if constexpr (TD || KEEP) {h += dh;}
     }
     ng += m1_;
     ns += m2_;

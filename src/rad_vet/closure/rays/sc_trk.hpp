@@ -261,6 +261,11 @@ struct TrkKept {   // (behind the lanes the shell-mean star's one)
   }
 };
 inline TrkKept TrkKeep(const RayArr5D &x) {return {x.data(), x.extent_int(4)};}
+// its row of segment h/2, way h % 2: the crossing's place, as the tallies' light (a batch
+// reads and writes one stretch of it)
+KOKKOS_FORCEINLINE_FUNCTION int64_t TrkRow(const DvceArray1D<TrkSeg> &sg, const int64_t h) {
+  return (h & 1) ? sg(h/2).e1 : sg(h/2).e0;
+}
 
 // tally slots (per cell): moments (of K theta theta, phi phi, theta phi: the r row is the two
 // half ranges' sum, TrkKat), then of each low face (r, theta, phi) 5: sum D, sum I, sum f_c I,
