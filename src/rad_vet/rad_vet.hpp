@@ -1285,8 +1285,8 @@ class RadiationVet {
   // ray_trk (rays/sc_trk.cpp): shared straight tracks on a sp wedge in place of the walk's
   // pass (sets vgd_fvc: the rows then read the booked face sums).  trk_set: core p strata,
   // azimuths, tangent p strata; trk_store: GB of light per batch of shells (no bit depends on it).  Of
-  // the past the lines hold nothing: vgd_tds, vgd_tdp, vgd_tdo, trk_cur are chi and S of the
-  // MeshBlocks' cells, which TrkLoad takes the time term from
+  // the past the lines hold nothing: vgd_tds, vgd_tdp, vgd_tdo, trk_cur are numbers of the
+  // MeshBlocks' cells (kTrkPast), which TrkLoad takes the time term from
   bool vgd_trk = false;
   bool trk_ntn = false;   // ray_trk_nt named in the deck
   int trk_set[5] = {16, 12, 0, 0, 1};   // [3], [4]: ray_trk_nta, ray_trk_lock
@@ -1297,6 +1297,8 @@ class RadiationVet {
   Real trk_store = 3.0;
   // ray_trk_old: 0 static lines, the time derivative in the E row alone
   int trk_old = 3;
+  static constexpr int kTrkPast = 6;   // numbers a cell and past state: chi, S and,
+  // of the light's lag behind the steady one, the mean and the flux (TRK_E, the cell's frame)
   // a second-order build (vgd_tds: x, vgd_tdp: I^n): old light trk_b[0] x + trk_b[1] I^n
   bool trk_s2 = false;
   Real trk_b[2] = {1.0, 0.0};
@@ -1310,6 +1312,7 @@ class RadiationVet {
   void TrkSetup(int i0 = -1);
   int TrkBase() const;
   void TrkMove(const int i0);
+  void TrkKeepLag();
   int trk_0[2] = {0, 0};   // I^0's lines (first shell) and cut, for the first step's redos
   void TrkRedo(const bool save);
   void TrkLeaves(TrkData &D, const Real top, const std::function<void(int)> &walk,
@@ -2413,7 +2416,7 @@ class RadiationVet {
   // E^n, vgd_tda
   // (the one build: I^{n-1}, its time and, with a rotating set, its set vgd_tdoa)
   // HrTdNd: channels of one light: the directions; ray_trk: chi and S (static lines: none)
-  int HrTdNd() const {return !vgd_trk ? vgd_n : ((trk_old != 0) ? 2 : 0);}
+  int HrTdNd() const {return !vgd_trk ? vgd_n : ((trk_old != 0) ? kTrkPast : 0);}
   int HrTdNch() const {
     return 2*HrTdNd() + 3 + (ScRotOn() ? 1 : 0);
   }

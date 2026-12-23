@@ -83,6 +83,13 @@ struct TrkCell {TrkReal chi, s;};            // comoving
 // how fast a cell's S and chi change, over c and each over itself (1/length): the step's own
 // time formula, from the cells of the last two states (TrkLoad)
 struct TrkRate {float s, c;};
+// the light's lag of the past in a cell, a(b)/(1 - b.n)^4 in direction n, from its mean and
+// flux (TrkBeamOf; the last: crossings of the cell); signed
+struct TrkBeam {float a, b[3];};
+KOKKOS_INLINE_FUNCTION
+TrkBeam TrkBeamOf(const Real, const Real, const Real, const Real, const int) {
+  return {0.0f, {0.0f, 0.0f, 0.0f}};
+}
 struct TrkArea {Real r0, r1, t0, t1, p0, p1;};   // a cell's faces: r, theta, phi (low, high)
 
 // The mesh maps onto itself by its lanes: phi steps (sp), the cube's 24 rotations (cs),
@@ -256,7 +263,7 @@ struct TrkStore {
 // half ranges' sum, TrkKat), then of each low face (r, theta, phi) 5: sum D, sum I, sum f_c I,
 // what the cell below sends up less what the cell sends down (of I: both together)
 enum TrkSlot {TRK_J = 0, TRK_K = 1, TRK_HP = 4, TRK_HM = 7, TRK_KM = 10, TRK_KP = 13,
-              TRK_C1 = 22, TRK_X = 23, TRK_F = 24, TRK_N = 39};
+              TRK_C1 = 22, TRK_X = 23, TRK_F = 24, TRK_E = 39, TRK_N = 43};
 
 // K's component a (rr, tt, pp, rt, rp, tp) from the slots g(s)
 template <class G> KOKKOS_INLINE_FUNCTION
@@ -462,6 +469,7 @@ struct TrkData {
   DvceArray1D<unsigned> sx;
   DvceArray1D<TrkReal> lw;           // a line's weight over D.w
   DvceArray1D<TrkReal> iv;           // 1/V of a slot's cells
+  DvceArray1D<int> ncx;              // crossings of a slot's cells, both ways, all ranks'
   // cs: a lane's axes (24, 9), a column's frames in them (TrkSlt::o; the cell's, its faces'
   // 2 .. 5: trk::MeshCs::Frame) and the cos, sin between its xi and eta normals
   DvceArray2D<Real> la, fr;
@@ -487,9 +495,10 @@ struct TrkData {
   DvceArray1D<TrkSlope> gd;
   DvceArray1D<TrkVec> be;
   DvceArray1D<TrkRate> rt;
+  DvceArray1D<TrkBeam> eb;
   DvceArray1D<TrkReal> q;            // one batch (TrkStore)
   DvceArray1D<TrkCell> st;           // (2*line + way, lane): D, Sx where a piece ended
-  DvceArray1D<float> sr;             // and the light's rate of change there, over c
+  DvceArray1D<float> sr, se;         // the steady light's rate over c, and the lag, there
   DvceArray1D<Real> cnt;             // a walk's nneg
   DvceArray1D<TrkCell> b0;           // (line, lane): the entering D, Sx at the cut
   DvceArray2D<Real> iso;             // (slot, c): the tallies of I = 1
@@ -497,7 +506,7 @@ struct TrkData {
                                      // through the inner face, then the landing slots'
   // x1 mirrors (mir: inner, outer): the light out of (eo) and into (ei) the line ends
   // 2*line + (0 start, 1 end); end e takes the mean of the exits ms(e,.) with the weights
-  // mw(e,.), md(e,.) lanes on.  Behind the n3 lanes of I those of its rate over c
+  // mw(e,.), md(e,.) lanes on.  Behind the n3 lanes of I its rate over c, then the lag
   bool mir[2] = {false, false};
   DvceArray2D<TrkReal> eo, ei, mw;
   DvceArray2D<int> ms, md;
@@ -524,6 +533,7 @@ void TrkRanges(TrkData &D);              // (the batches of the present cut and 
 void TrkSumRanks(TrkData &D, const DvceArray2D<Real> &a);
 void TrkShellSet(TrkData &D);
 void TrkShellStar(TrkData &D, const bool dop);
+void TrkShellLag(TrkData &D);
 void TrkShellTell(TrkData &D, const Real top);
 
 }  // namespace radvet
