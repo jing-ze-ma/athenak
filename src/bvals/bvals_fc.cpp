@@ -1888,6 +1888,7 @@ TaskStatus MeshBoundaryValuesFC::PackAndSendFC(DvceFaceFld4D<Real> &b,
   }
 
 #if MPI_PARALLEL_ENABLED
+  if (RankMsgOn()) return RankMsgSend(3);
   // Send boundary buffer to neighboring MeshBlocks using MPI
   // fence only before the first MPI_Isend: an exchange with no off-rank neighbour
   // (1 rank) has nothing to wait for -- the unpack kernel is on the same stream.
@@ -2119,9 +2120,11 @@ TaskStatus MeshBoundaryValuesFC::RecvAndUnpackFC(DvceFaceFld4D<Real> &b,
 #if MPI_PARALLEL_ENABLED
   //----- STEP 1: check that recv boundary buffer communications have all completed
 
+  if (RankMsgOn() && RankMsgTake() != TaskStatus::complete) return TaskStatus::incomplete;
+  const bool sep_ = !RankMsgOn();   // (one message per buffer)
   bool bflag = false;
   bool no_errors=true;
-  for (int m=0; m<nmb; ++m) {
+  for (int m=0; sep_ && m<nmb; ++m) {
     for (int n=0; n<nnghbr; ++n) {
       if (nghbr.h_view(m,n).gid >= 0 &&
           !(use_cs && IsCubeVertexCorner(nghbr.h_view, mbpanel.h_view, m, n))) {

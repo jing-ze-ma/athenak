@@ -828,31 +828,23 @@ void LayerBV::BuildPlan(Kind kind) {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn bool LayerBV::Exchange
-//! \brief copies the plan's elements of src (flat: m mstride + v vstride + offset) into
-//! the staging stg[kind]; wait false: the first call packs and posts, every call returns
-//! true once the messages are in and staged (the consumer then resets p.st)
+//! \fn bool LayerBV::Buffers / void Pack / void Post / bool PackCC / void SendCC
+//! \brief the parts of Exchange before its wait (see mesh_layers.hpp)
 
-bool LayerBV::Exchange(Kind kind, const Real *src, int mstride, int vstride, int nv,
-                       int e2, int e1, const bool wait, const int neg) {
+bool LayerBV::Buffers(Kind kind, int nv, int &r0, int &s0, int &nsf) {
   Plan &p = plan[kind];
-  if (p.st == 2 && !wait) return true;
-  if (p.st != 0 && wait) LayFatal("internal: a blocking exchange while one is pending");
   const int nmb = pmy_pack->nmb_thispack;
   DvceArray5D<Real> &st = stg[kind];
   // (grown only: the components v < nv of an nvs-wide staging)
   if (st.extent_int(0) != 2*nmb || st.extent_int(1) < nv) {
     st = DvceArray5D<Real>("lay_stg", 2*nmb, nv, n3s, n2s, n1s);
   }
-  const int nvs = st.extent_int(1);
   if (p.sbuf.extent_int(0) < p.ns*nv) p.sbuf = DvceArray1D<Real>("lay_sb", p.ns*nv);
   if (p.rbuf.extent_int(0) < p.nr*nv) p.rbuf = DvceArray1D<Real>("lay_rb", p.nr*nv);
-  auto sb = p.sbuf, rb = p.rbuf;
-  auto smv = p.sm, sov = p.so, rmv = p.rm, rov = p.ro, rpv = p.rp;
   const int me = global_variable::my_rank;
   // the message to this rank (elements r0 .. r0 + nsf - 1 of the receive list are send
   // elements s0 ..): read from src by the unpack of the posting call, no copy
-  int r0 = 0, s0 = 0, nsf = 0;
+  r0 = s0 = nsf = 0;
   bool remote = false;
   for (std::size_t q = 0, a = 0, c = 0; q < p.peer.size(); ++q) {
     if (p.peer[q] == me) {
@@ -866,6 +858,98 @@ bool LayerBV::Exchange(Kind kind, const Real *src, int mstride, int vstride, int
     a += p.scnt[q];
     c += p.rcnt[q];
   }
+  return remote;
+}
+
+void LayerBV::Pack(Kind kind, const Real *src, int mstride, int vstride, int nv, int e2,
+                   int e1) {
+  Plan &p = plan[kind];
+  if (p.ns == 0) return;
+  auto sb = p.sbuf;
+  auto smv = p.sm, sov = p.so;
+  const int s1 = pmy_pack->pmesh->mb_indcs.nx1 + 2*pmy_pack->pmesh->mb_indcs.ng + 1;
+  const int s2 = (pmy_pack->pmesh->multi_d ? pmy_pack->pmesh->mb_indcs.nx2 +
+                  2*pmy_pack->pmesh->mb_indcs.ng : 1) + 1;
+  par_for("lay_pack", DevExeSpace(), 0, p.ns - 1, 0, nv - 1,
+  KOKKOS_LAMBDA(const int e, const int v) {
+    const int o = sov(e), i = o % s1, j = (o/s1) % s2, k = o/(s1*s2);
+    sb(e*nv + v) = src[smv(e)*mstride + v*vstride + (k*e2 + j)*e1 + i];
+  });
+}
+
+void LayerBV::Post(Kind kind, int nv) {
+#if MPI_PARALLEL_ENABLED
+  Plan &p = plan[kind];
+  const int me = global_variable::my_rank;
+  int os = 0, orc = 0;
+  auto &req = p.req;
+  for (std::size_t q = 0; q < p.peer.size(); ++q) {
+    const int ns = p.scnt[q]*nv, nr = p.rcnt[q]*nv;
+    if (p.peer[q] != me) {
+      if (nr > 0) {
+        req.emplace_back();
+        MPI_Irecv(p.rbuf.data() + orc, nr, MPI_ATHENA_REAL, p.peer[q], 9100 + kind, comm,
+                  &req.back());
+      }
+      if (ns > 0) {
+        req.emplace_back();
+        MPI_Isend(p.sbuf.data() + os, ns, MPI_ATHENA_REAL, p.peer[q], 9100 + kind, comm,
+                  &req.back());
+      }
+    }
+    os += ns;
+    orc += nr;
+  }
+#else
+  (void)kind;
+  (void)nv;
+#endif
+}
+
+bool LayerBV::PackCC(const DvceArray5D<Real> &u, const int c0, const int nv) {
+  Plan &p = plan[kCC];
+  if (cs || p.ipc == 1 || p.st != 0) return false;
+  int r0, s0, nsf;
+  if (!Buffers(kCC, nv, r0, s0, nsf)) return false;
+  const int na = u.extent_int(1), n3 = u.extent_int(2), n2 = u.extent_int(3);
+  const int n1 = u.extent_int(4);
+  p.esrc = u.data() + static_cast<size_t>(c0)*n3*n2*n1;
+  p.env = nv;
+  Pack(kCC, p.esrc, na*n3*n2*n1, n3*n2*n1, nv, n2, n1);
+  p.st = 3;
+  return true;
+}
+
+void LayerBV::SendCC() {
+  Plan &p = plan[kCC];
+  if (p.st != 3) LayFatal("internal: SendCC without PackCC");
+  Post(kCC, p.env);
+  p.st = 4;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn bool LayerBV::Exchange
+//! \brief copies the plan's elements of src (flat: m mstride + v vstride + offset) into
+//! the staging stg[kind]; wait false: the first call packs and posts, every call returns
+//! true once the messages are in and staged (the consumer then resets p.st)
+
+bool LayerBV::Exchange(Kind kind, const Real *src, int mstride, int vstride, int nv,
+                       int e2, int e1, const bool wait, const int neg) {
+  Plan &p = plan[kind];
+  if (p.st == 2 && !wait) return true;
+  const bool early = (p.st == 4);   // (PackCC, SendCC)
+  if (p.st == 3 || (early && (!wait || src != p.esrc || nv != p.env))) {
+    LayFatal("internal: not the exchange that PackCC began");
+  }
+  if (p.st != 0 && wait && !early) {
+    LayFatal("internal: a blocking exchange while one is pending");
+  }
+  int r0, s0, nsf;   // (the message to this rank)
+  const bool remote = Buffers(kind, nv, r0, s0, nsf);
+  DvceArray5D<Real> &st = stg[kind];
+  const int nvs = st.extent_int(1);
+  auto sb = p.sbuf, rb = p.rbuf;
+  auto smv = p.sm, sov = p.so, rmv = p.rm, rov = p.ro, rpv = p.rp;
   const bool post = (p.st == 0);
   const int s1 = pmy_pack->pmesh->mb_indcs.nx1 + 2*pmy_pack->pmesh->mb_indcs.ng + 1;
   const int s2 = (pmy_pack->pmesh->multi_d ? pmy_pack->pmesh->mb_indcs.nx2 +
@@ -905,39 +989,14 @@ bool LayerBV::Exchange(Kind kind, const Real *src, int mstride, int vstride, int
     }
 #endif
   }
-  if (post && remote && !ipc && p.ns > 0) {   // (in flight: packed and posted already)
-    par_for("lay_pack", DevExeSpace(), 0, p.ns - 1, 0, nv - 1,
-    KOKKOS_LAMBDA(const int e, const int v) {
-      const int o = sov(e), i = o % s1, j = (o/s1) % s2, k = o/(s1*s2);
-      sb(e*nv + v) = src[smv(e)*mstride + v*vstride + (k*e2 + j)*e1 + i];
-    });
-  }
-  if (post && remote && !ipc) {Kokkos::fence();}
-  int os = 0, orc = 0;
-#if MPI_PARALLEL_ENABLED
-  auto &req = p.req;
-#endif
-  for (std::size_t q = 0; post && !ipc && q < p.peer.size(); ++q) {
-    const int ns = p.scnt[q]*nv, nr = p.rcnt[q]*nv;
-    if (p.peer[q] != me) {
-#if MPI_PARALLEL_ENABLED
-      if (nr > 0) {
-        req.emplace_back();
-        MPI_Irecv(rb.data() + orc, nr, MPI_ATHENA_REAL, p.peer[q], 9100 + kind, comm,
-                  &req.back());
-      }
-      if (ns > 0) {
-        req.emplace_back();
-        MPI_Isend(sb.data() + os, ns, MPI_ATHENA_REAL, p.peer[q], 9100 + kind, comm,
-                  &req.back());
-      }
-#endif
-    }
-    os += ns;
-    orc += nr;
+  if (post && remote && !ipc) {   // (else in flight: packed and posted already)
+    Pack(kind, src, mstride, vstride, nv, e2, e1);
+    Kokkos::fence();
+    Post(kind, nv);
   }
   p.st = 1;
 #if MPI_PARALLEL_ENABLED
+  auto &req = p.req;
   if (!req.empty()) {
     int done = 1;
     if (wait) {
@@ -958,7 +1017,8 @@ bool LayerBV::Exchange(Kind kind, const Real *src, int mstride, int vstride, int
 #endif
   const int sz = n3s*n2s*n1s;
   Real *sp = st.data();
-  const int rs = post ? r0 : 0, nd = post ? nsf : 0;
+  const bool slf = post || early;   // (the self message straight from src)
+  const int rs = slf ? r0 : 0, nd = slf ? nsf : 0;
   if (p.nr > 0) {
     par_for("lay_unpack", DevExeSpace(), 0, p.nr - 1, 0, nv - 1,
     KOKKOS_LAMBDA(const int e, const int v) {
