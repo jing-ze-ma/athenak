@@ -288,6 +288,7 @@ void TrkFace(const Real *f, const Real *o, const Real wa, const int dir, Real *y
 struct TrkData {
   int n1 = 0, n3 = 0, nl = 0, nc = 0, nb = 0;   // shells, lanes, own lines, slots, batches
   int nct = 0, nld = 0;       // slots of the first shell; landing slots (layers)
+  bool whole = false;         // the own lines walked at once, their light all in q (TrkPass)
   int nbu = 0;                // rows of bus: these two, then the high faces' (TrkShell::hr, ht)
   TrkCells ce;
   std::vector<TrkShell> hs;   // (ce.sh on the host)

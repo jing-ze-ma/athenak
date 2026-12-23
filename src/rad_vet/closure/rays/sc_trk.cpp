@@ -1291,8 +1291,9 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   auto lo = D.lo, hi = D.hi;
   const TrkReal bot = VetBathLo();
   Real n0 = 0.0, nx = 0.0, nb = 0.0, nn = 0.0;
+  const int ie = D.whole ? D.nb : ib + 1;
   Kokkos::parallel_reduce("trk_walk", Kokkos::RangePolicy<DevExeSpace>(D.bl[ib]*n3,
-                          D.bl[ib+1]*n3),
+                          D.bl[ie]*n3),
   KOKKOS_LAMBDA(const int t, Real &ng, Real &ns, Real &nt, Real &nv) {
     (void) v0; (void) v1; (void) in0; (void) rb; (void) mix; (void) form; (void) cur; (void) ei;
     (void) w0; (void) w1;
@@ -1482,7 +1483,8 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
   const size_t sb = D.bs[ib];
   const Real w0 = D.w;
   auto off = D.off;
-  const TrkStore q = {D.q, n3};
+  const TrkStore q = {D.whole ? DvceArray1D<TrkReal>(D.q.data() + 6*sb*n3,
+                                                     6*(D.bs[ib+1] - sb)*n3) : D.q, n3};
   auto u = D.us[lv];
   const TrkMap mp = D.mp;
   auto cs = D.cs;
@@ -1786,7 +1788,7 @@ void RadiationVet::TrkLeaves(TrkData &D, const Real top,
   std::vector<int> up;   // the open sums' heights
   for (int b = 0; b < D.nb; ++b) {
     TrkPhase(D.kd == 0 ? "ph:trk_shell" : "ph:trk_walk");
-    walk(b);
+    if (b == 0 || !D.whole) {walk(b);}
     TrkPhase(D.kd == 0 ? "ph:trk_shell" : "ph:trk_book");
     TrkBook(D, b, top, up.size());
     if (D.b1lf[b] < 0) {continue;}
@@ -2407,7 +2409,15 @@ void RadiationVet::TrkPass() {
     TrkData &M = *D.mn;
     TrkShellStar(D, dop);
     M.wr = kept;
+    // (one lane: all its lines at once, their light where the lanes' batches lay; a batch
+    // of them is too few threads for a GPU)
+    const DvceArray1D<TrkReal> mq = M.q;
+    const size_t nl = 6*static_cast<size_t>(D.ns);
+    M.whole = (nl <= D.nq*sizeof(Real)/sizeof(TrkReal));
+    if (M.whole) {M.q = D.q;}
     TrkLeaves(M, top, [&](const int b) {TrkWalkAs(M, dop, td, b, false);});
+    M.q = mq;
+    M.whole = false;
     TrkShellTell(D, top);
     TrkSpent(D.rv);
   }
