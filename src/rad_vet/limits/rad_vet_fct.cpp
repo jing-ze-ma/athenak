@@ -186,37 +186,119 @@ void RadiationVet::WbFct(const SolveArgs &x, const SolveArgs *px,
                        ((f < 0.0) ? iw_(m,ca,k,j,i) : 1.0);
   };
   const int n1 = ie - is + 1, nji = (je - js + 1)*n1, nkji = (ke - ks + 1)*nji;
-  int nr = 0, sa = ca, sb = cb;
+  // cell (m,k,j,i)'s new R from the R of slot c (rc: its own), < 0 (the sign bit) if it
+  // fell, else rc
+  auto fall = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i,
+                            const int c, const Real rc) {
+    Real q, po;
+    qp(m, k, j, i, c, q, po);
+    const Real rq = (q > 0.0 && po > 0.0) ? fmin(1.0, (1.0 - 1.0e-12)*q/po) : 0.0;
+    return (!(q - rc*po > 0.0) && rq < rc) ? -rq : rc;
+  };
+  // the cells whose R fell in a round, as a set: the next round evaluates their
+  // neighbours and the cells at a ghost that fell (its sign bit).  Each round reads the R
+  // of the last one only, so neither the list's order nor a cell met twice matters; more
+  // than cap cells: the round goes over all cells (the same R)
+  const int nc = (nmb1 + 1)*nkji, cap = nc/16;
+  auto lst = ScratchView<DvceArray2D<int>>("cln_wbf_l", 2, std::max(cap, 1));
+  auto cnt = ScratchView<DvceArray1D<int>>("cln_wbf_n", 1);
+  const int n2 = je - js + 1, n3 = ke - ks + 1;
+  const int sf1 = n3*n2, sf2 = (nf > 1) ? n3*n1 : 0, sf3 = (nf > 2) ? n2*n1 : 0;
+  const int nsh = 2*(sf1 + sf2 + sf3);   // (a MeshBlock's cells at its faces)
+  int nr = 0, sa = ca, sb = cb, nl = cap + 1, lo = 0;   // (nl: the cells of list lo)
   for (; nr < 4096; ++nr) {   // R only falls: until none newly limited
     lfix(sa);
     Real nv = 0.0;
-    const bool all = (nr == 0);
-    Kokkos::parallel_reduce("cln_wbfr", SolveRp256(DevExeSpace(), 0, (nmb1 + 1)*nkji),
-    KOKKOS_LAMBDA(const int idx, Real &a) {
-      const int m = idx/nkji, k = ks + (idx%nkji)/nji, j = js + (idx%nji)/n1;
-      const int i = is + idx%n1;
-      const Real rc = fabs(iw_(m,sa,k,j,i));
-      // (a coarse interface cell always: its ghosts don't carry each fine cell's mark)
-      bool act = all || cif(0, m, i, 0) || cif(0, m, i, 1);
-      for (int n = 0; n < nf && !act; ++n) {
-        const int dk = (n == 2), dj = (n == 1), di = (n == 0);
-        act = Kokkos::signbit(iw_(m,sa,k-dk,j-dj,i-di)) ||
-              Kokkos::signbit(iw_(m,sa,k+dk,j+dj,i+di));
-      }
-      Real r = rc;
-      if (act) {
-        Real q, po;
-        qp(m, k, j, i, sa, q, po);
-        const Real rq = (q > 0.0 && po > 0.0) ? fmin(1.0, (1.0 - 1.0e-12)*q/po) : 0.0;
-        if (!(q - rc*po > 0.0) && rq < rc) {
-          r = -rq;
-          a += 1.0;
+    const bool all = (nr == 0), full = (nl > cap);
+    const int ln = 1 - lo;
+    Kokkos::deep_copy(DevExeSpace(), cnt, 0);
+    if (full) {
+      Kokkos::parallel_reduce("cln_wbfr", SolveRp256(DevExeSpace(), 0, nc),
+      KOKKOS_LAMBDA(const int idx, Real &a) {
+        const int m = idx/nkji, k = ks + (idx%nkji)/nji, j = js + (idx%nji)/n1;
+        const int i = is + idx%n1;
+        const Real rc = fabs(iw_(m,sa,k,j,i));
+        // (a coarse interface cell always: its ghosts don't carry each fine cell's mark)
+        bool act = all || cif(0, m, i, 0) || cif(0, m, i, 1);
+        for (int n = 0; n < nf && !act; ++n) {
+          const int dk = (n == 2), dj = (n == 1), di = (n == 0);
+          act = Kokkos::signbit(iw_(m,sa,k-dk,j-dj,i-di)) ||
+                Kokkos::signbit(iw_(m,sa,k+dk,j+dj,i+di));
         }
+        const Real r = act ? fall(m, k, j, i, sa, rc) : rc;
+        iw_(m,sb,k,j,i) = r;
+        if (!Kokkos::signbit(r)) return;
+        a += 1.0;
+        const int l = Kokkos::atomic_fetch_add(&cnt(0), 1);
+        if (l < cap) lst(ln,l) = idx;
+      }, Kokkos::Sum<Real>(nv));
+      Time2FctHalo(sb);
+      std::swap(sa, sb);
+    } else {
+      // (the new R in slot sb first, whose old value of the cell is larger: the first of a
+      // cell's visits finds it there and lists the cell)
+      Kokkos::parallel_reduce("cln_wbfl_r", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                              2*nf*nl + (nmb1 + 1)*nsh),
+      KOKKOS_LAMBDA(const int t, Real &a) {
+        int m, k, j, i;
+        if (t < 2*nf*nl) {   // (neighbour q of cell l of the list)
+          const int l = t/(2*nf), q = t%(2*nf), n = q/2, s = 2*(q%2) - 1;
+          const int idx = lst(lo,l);
+          m = idx/nkji;
+          k = ks + (idx%nkji)/nji + s*(n == 2);
+          j = js + (idx%nji)/n1 + s*(n == 1);
+          i = is + idx%n1 + s*(n == 0);
+          if (k < ks || k > ke || j < js || j > je || i < is || i > ie) return;
+        } else {             // (a cell at a MeshBlock's face, by its ghost)
+          int r = t - 2*nf*nl;
+          m = r/nsh;
+          r -= m*nsh;
+          const int s = (r >= nsh/2);
+          r -= s*(nsh/2);
+          int n = 0;
+          if (r < sf1) {
+            k = ks + r/n2, j = js + r%n2, i = s ? ie : is;
+          } else if (r < sf1 + sf2) {
+            r -= sf1, n = 1;
+            k = ks + r/n1, j = s ? je : js, i = is + r%n1;
+          } else {
+            r -= sf1 + sf2, n = 2;
+            k = s ? ke : ks, j = js + r/n1, i = is + r%n1;
+          }
+          const int d = 2*s - 1;
+          if (!Kokkos::signbit(iw_(m,sa,k+d*(n == 2),j+d*(n == 1),i+d*(n == 0))) &&
+              !cif(n, m, i, s)) return;
+        }
+        const Real r = fall(m, k, j, i, sa, fabs(iw_(m,sa,k,j,i)));
+        if (!Kokkos::signbit(r)) return;
+        if (Kokkos::atomic_exchange(&iw_(m,sb,k,j,i), r) == r) return;
+        a += 1.0;
+        const int l = Kokkos::atomic_fetch_add(&cnt(0), 1);
+        if (l < cap) lst(ln,l) = (((m*n3 + k - ks)*n2) + j - js)*n1 + i - is;
+      }, Kokkos::Sum<Real>(nv));
+      const int nn = static_cast<int>(nv);
+      par_for("cln_wbfl_s", DevExeSpace(), 0, nl - 1, KOKKOS_LAMBDA(const int l) {
+        const int idx = lst(lo,l), m = idx/nkji, k = ks + (idx%nkji)/nji;
+        const int j = js + (idx%nji)/n1, i = is + idx%n1;
+        iw_(m,sa,k,j,i) = fabs(iw_(m,sa,k,j,i));
+      });
+      if (nn <= cap) {
+        par_for("cln_wbfl_s", DevExeSpace(), 0, nn - 1, KOKKOS_LAMBDA(const int l) {
+          const int idx = lst(ln,l), m = idx/nkji, k = ks + (idx%nkji)/nji;
+          const int j = js + (idx%nji)/n1, i = is + idx%n1;
+          iw_(m,sa,k,j,i) = iw_(m,sb,k,j,i);
+        });
+      } else {   // (a cell's sb below its sa: this round's)
+        SolveFor("cln_wbfl_s", nmb1, ks, ke, js, je, is, ie,
+        KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+          const Real r = iw_(m,sb,k,j,i);
+          if (fabs(r) < fabs(iw_(m,sa,k,j,i))) iw_(m,sa,k,j,i) = r;
+        });
       }
-      iw_(m,sb,k,j,i) = r;
-    }, Kokkos::Sum<Real>(nv));
-    Time2FctHalo(sb);
-    std::swap(sa, sb);
+      Time2FctHalo(sa);
+    }
+    nl = static_cast<int>(nv);
+    lo = ln;
     if (!(GlobalReduce(nv, false) > 0.0)) break;
   }
   if (nr == 4096) {
