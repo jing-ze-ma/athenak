@@ -90,6 +90,9 @@ struct TrkPiece {int l, s, n, f, x, h;};
 // as many crossings as fit into the length 2^(m/4)/2 in units 1/xu, and into a share of the
 // radius there (TrkHold).  The units are whole numbers: a place does not depend on where a sum
 // along the line begins
+// (as the walk reads one: its first and last segment, four times its middle, the highest of the
+// two's cells, v, w of TrkPts)
+struct alignas(32) TrkSpan {int s, t, e, c; float v, w; int p[2];};
 struct TrkPts {
   int m = -1;                   // 0: every crossing
   int n = 0;                    // own ones
@@ -98,6 +101,7 @@ struct TrkPts {
   DvceArray1D<int> x, e;        // twice where it begins; four times its middle
   DvceArray1D<float> v, w;      // 1/sum(len), 1/sum(len z^2) of its crossings (0: only one), z
                                 // four times the way from its middle to the crossing's
+  DvceArray1D<TrkSpan> q;
 };
 // the lags of the step's two past states
 struct TrkTwo {float a, b;};
@@ -626,7 +630,10 @@ struct TrkData {
   Real hin[2] = {0.0, 0.0}, end[4] = {0.0, 0.0, 0.0, 0.0};
   // crossings with mean light < 0, with Sx < 0, not of second order in time (TrkOldMix), whose
   // light at a past state is < 0 as it is held
-  Kokkos::View<Real[4], DevMemSpace> cnt{"trk_cnt"};   // (TrkWalk's counts, on the device)
+  // (TrkWalk's counts, on the device, in many places: millions of threads that add to one
+  // number wait for each other)
+  static constexpr int NCNT = 16384;
+  Kokkos::View<Real *[4], Kokkos::LayoutLeft, DevMemSpace> cnt{"trk_cnt", NCNT};
   Real nneg[4] = {0.0, 0.0, 0.0, 0.0};
 };
 

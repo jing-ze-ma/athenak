@@ -1446,8 +1446,11 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
           id.je, id.is, id.ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     if (put) {
-      cur(m,i-id.is,j-id.js,k-id.ks,0) = static_cast<RayReal>(exp(v(m,0,k,j,i)));
-      cur(m,i-id.is,j-id.js,k-id.ks,1) = static_cast<RayReal>(exp(v(m,1,k,j,i)));
+      for (int c = 0; c < 2; ++c) {   // (and what its stored digits leave out)
+        const Real x = exp(v(m,c,k,j,i)), a = static_cast<RayReal>(x);
+        cur(m,i-id.is,j-id.js,k-id.ks,c) = static_cast<RayReal>(x);
+        cur(m,i-id.is,j-id.js,k-id.ks,5+c) = static_cast<RayReal>(x - a);
+      }
       for (int c = 2; c < 5; ++c) {   // (v/c, as vray_cs has it)
         cur(m,i-id.is,j-id.js,k-id.ks,c) = dop ? static_cast<RayReal>(v(m,c,k,j,i)) :
                                                  static_cast<RayReal>(0.0);
@@ -1456,16 +1459,21 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
     if (org(m,0) + i < id.is) {return;}   // (below the lines)
     const int64_t t = ce.Num(org(m,0) + i - id.is, org(m,1) + j - id.js,
                              org(m,2) + k - id.ks);
-    auto now = [&](const int c) {
-      return was ? static_cast<Real>(cur(m,i-id.is,j-id.js,k-id.ks,c)) : exp(v(m,c,k,j,i));
+    // chi or S of a held state: its error, the same for all lines through the cell, is
+    // divided by c dt
+    auto two = [&](const RayArr5D &y, const int c) {
+      return static_cast<Real>(y(m,i-id.is,j-id.js,k-id.ks,c)) +
+             static_cast<Real>(y(m,i-id.is,j-id.js,k-id.ks,5+c));
     };
+    auto now = [&](const int c) {return was ? two(cur, c) : exp(v(m,c,k,j,i));};
     cs(t).chi = now(0);
     cs(t).s = now(1);
     if (td) {
       TrkRate y;
       for (int c = 0; c < 2 && q != 0.0; ++c) {
-        const Real x = static_cast<RayReal>(now(c));   // (rounded as the past)
-        const Real a = h0(m,i-id.is,j-id.js,k-id.ks,c), b = h1(m,i-id.is,j-id.js,k-id.ks,c);
+        const Real z = now(c), z0 = static_cast<RayReal>(z);
+        const Real x = z0 + static_cast<Real>(static_cast<RayReal>(z - z0));   // (as the past)
+        const Real a = two(h0, c), b = two(h1, c);
         ((c == 0) ? y.a.c : y.a.s) = static_cast<float>((x - a)/x);
         ((c == 0) ? y.b.c : y.b.s) = static_cast<float>((x - b)/x);
       }
@@ -1804,8 +1812,10 @@ void TrkHold(TrkData &D, const int m) {
   P.e = DvceArray1D<int>("trk_pe", e);
   P.v = DvceArray1D<float>("trk_pv", e);
   P.w = DvceArray1D<float>("trk_pw", e);
+  P.q = DvceArray1D<TrkSpan>("trk_pq", e);
   auto s_ = P.s, x_ = P.x, e_ = P.e;
   auto v_ = P.v, w_ = P.w;
+  auto q_ = P.q;
   Kokkos::parallel_for("trk_hold", Kokkos::RangePolicy<DevExeSpace>(0, D.nl),
   KOKKOS_LAMBDA(const int l) {
     int k = p0(l);
@@ -1828,6 +1838,8 @@ void TrkHold(TrkData &D, const int m) {
       }
       v_(j) = static_cast<float>(1.0/v);
       w_(j) = (b - s_(j) > 1 && w > 0.0) ? static_cast<float>(1.0/w) : 0.0f;
+      const int ca = sg(s_(j)).c, cb = sg(b-1).c;
+      q_(j) = {s_(j), b - 1, e_(j), (ca > cb) ? ca : cb, v_(j), w_(j), {0, 0}};
     }
   });
   int64_t n = P.n;
@@ -2662,7 +2674,14 @@ void RadiationVet::TrkPass() {
   // (a build that HrTdKeep does not keep, the moments of I^n itself, writes no state)
   trk_put = trk_old != 0 && (vgd_tdq > 0.0 || vgd_tdf || cln_insteady || vgd_tds1);
   if (trk_put) {TrkTdSpare();}
-  TrkLoad();
+  if (trk_old != 0 && vgd_tdq < 0.0 && !vgd_tdf && !cln_insteady) {
+    // the light at t^n: the static one of the cells it was made of (they may have changed
+    // since), and its lag
+    const TrkPast p = {vgd_tds, vgd_tds, 0.0};
+    TrkLoad(&p);
+  } else {
+    TrkLoad();
+  }
   const bool put = trk_put;
   trk_put = false;
   TrkPhase("ph:trk_setup");
@@ -2725,7 +2744,10 @@ void RadiationVet::TrkPass() {
   }
   {
     auto h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), D.cnt);
-    for (int a = 0; a < 4; ++a) {D.nneg[a] = h(a);}
+    for (int a = 0; a < 4; ++a) {
+      D.nneg[a] = 0.0;
+      for (int i = 0; i < D.NCNT; ++i) {D.nneg[a] += h(i,a);}
+    }
   }
 #if MPI_PARALLEL_ENABLED
   if (D.nr > 1) {
@@ -3393,7 +3415,7 @@ constexpr int64_t kTrkIo = int64_t{1} << 26;   // values at a time through the h
 
 // (l: 1 the lag of I^n is there, 2 that of I^{n-1})
 void TrkLagHead(const TrkData &D, const int *set, const int64_t l, int64_t *h) {
-  const int64_t v[] = {0x4b52545941524d56, 7, l, D.pt.m, D.pt.na, D.i0, D.n1, D.nct, D.n3,
+  const int64_t v[] = {0x4b52545941524d56, 8, l, D.pt.m, D.pt.na, D.i0, D.n1, D.nct, D.n3,
                        static_cast<int64_t>(D.nsg), set[0], set[1], set[2], set[3], set[4],
                        D.nru, D.ng, D.nh};
   std::fill(h, h + kTrkHd/8, 0);
@@ -3451,7 +3473,7 @@ void RadiationVet::TrkLagRead() {
   int64_t h[kTrkHd/8], g[kTrkHd/8] = {0};
   IOWrapper f;
   f.Open(trk_rstf.c_str(), IOWrapper::FileMode::read, trk_rst1);
-  bool ok = f.Read_bytes_at(g, 1, kTrkHd, trk_rsta, trk_rst1) == kTrkHd && g[1] == 7 &&
+  bool ok = f.Read_bytes_at(g, 1, kTrkHd, trk_rsta, trk_rst1) == kTrkHd && g[1] == 8 &&
             g[3] >= 0 && g[3] <= 4*30;
   if (ok) {   // (the file's choice of points)
     if (g[3] != D.pt.m) {TrkHold(D, g[3]);}
