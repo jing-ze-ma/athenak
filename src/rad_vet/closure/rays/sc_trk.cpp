@@ -2037,7 +2037,7 @@ void RadiationVet::TrkPass() {
                     (vgd_tdq > 0.0 || vgd_tdf || cln_insteady || vgd_tds1);
   if (kept) {TrkTdSpare();}
   if (icl != ic0 || moved) {TrkRoom(false);}
-  D.nneg[0] = D.nneg[1] = D.nneg[2] = D.nneg[3] = 0.0;
+  Kokkos::deep_copy(DevExeSpace(), D.cnt, 0.0);
   const Real top = ((ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0);
   const bool dop = ScDop(), td = (vgd_tdq != 0.0 && trk_old != 0);
   auto walk = [&](const int b, const bool first) {TrkWalkOn(D, dop, td, b, first);};
@@ -2061,7 +2061,7 @@ void RadiationVet::TrkPass() {
       std::printf("RAYTRK cycle %d: mirrors, last change %.1e after %d passes\n",
                   pmy_pack->pmesh->ncycle, d0, np);
     }
-    D.nneg[0] = D.nneg[1] = D.nneg[2] = D.nneg[3] = 0.0;
+    Kokkos::deep_copy(DevExeSpace(), D.cnt, 0.0);
   }
   D.wr = kept;
   DvceArray1D<Real> own;   // (dbg_lay_book)
@@ -2083,6 +2083,10 @@ void RadiationVet::TrkPass() {
     TrkLeaves(M, top, [&](const int b) {TrkWalkOn(M, dop, td, b, false);});
     TrkShellTell(D, top);
     TrkSpent(D.rv);
+  }
+  {
+    auto h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), D.cnt);
+    for (int a = 0; a < 4; ++a) {D.nneg[a] = h(a);}
   }
 #if MPI_PARALLEL_ENABLED
   if (D.nr > 1) {

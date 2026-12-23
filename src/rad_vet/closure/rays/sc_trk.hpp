@@ -525,6 +525,7 @@ struct TrkData {
   DvceArray2D<Real> kt, kb, ks, kf;
   Real hin[2] = {0.0, 0.0}, end[4] = {0.0, 0.0, 0.0, 0.0};
   // crossings with mean light < 0, with Sx < 0, not second order in time
+  Kokkos::View<Real[4], DevMemSpace> cnt{"trk_cnt"};   // (TrkWalk's counts, on the device)
   Real nneg[4] = {0.0, 0.0, 0.0, 0.0};   // (the last: stored light < 0)
 };
 
