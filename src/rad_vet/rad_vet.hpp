@@ -633,6 +633,8 @@ class RadiationVet {
   void RayBuild();
   void StageOpacity();
   void TraceRays();
+  void RaysNoBath();   // (what the cells alone send: the open x1 faces' row, BathRows)
+  void BathRows();
   void ClosureFromSc();
   void RayCut();
   int RayShares();
@@ -819,6 +821,12 @@ class RadiationVet {
   bool cln_bk_rst = false;      //   ray_book's: and its source (CLN_NBK)
   bool cln_fin_rst = false;     //   _ch: its channels per closure record (RstNq)
   int cln_fin_ch = 0;
+  bool cln_bth = false;         // light falls on an x1 end (a bath, a beam): cln_s holds
+  bool cln_bth_rst = false;     //   BathRows' slots; the file holds them; _ch: its channels
+  int cln_bth_ch = 0;
+  DvceArray4D<Real> cln_bcf;    // RaysNoBath's end faces (m,k,j,end), read by BathRows
+  bool cln_nbon = false;        // in RaysNoBath; cln_nbe: the baths it leaves out (lines
+  Real cln_nbe[2] = {0.0, 0.0};   // that move meanwhile take the light with them, TrkMove)
   // ray_book: the x1 ends' bath sums vgd_hin, which the books' close sets from the
   // sweep (ScBkCloseEnd) and the next step's first solve reads before any sweep: one
   // restart channel (cln_bkh_ch, the file's or this run's) and its held copy until the

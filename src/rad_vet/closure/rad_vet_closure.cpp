@@ -281,6 +281,9 @@ void RadiationVet::ClosureExtrap() {
         for (int c = 0; c < h && c < kLineHalvings; ++c) wm *= 0.5;
       }
       ClosureLine(ma, mb, wm, rat, ns, kbs, m, kr, jr, ir, q);
+      if (x.bsl >= 0 && mb(m,CLN_J,kr,jr,ir) > 0.0) {   // (BathRows: the share, held)
+        q[x.bsl+2] = Real(mb(m,x.bsl+2,kr,jr,ir))/mb(m,CLN_J,kr,jr,ir)*q[CLN_J];
+      }
       // the extrapolated moments must be those of a non-negative intensity
       const bool ok = line && ma(m,CLN_J,kr,jr,ir) > 0.0 && q[CLN_J] > 0.0 &&
                       Realizable(x, q, m, k, j, i, hk);
@@ -547,6 +550,7 @@ void RadiationVet::TraceRays() {
     iw_(m,VET_IW_KT,k,j,i) = opac_(m,VET_OP_T,k,j,i);
   });
   HrTdStart();
+  if (cln_bth && !vgd_tdnm) {RaysNoBath();}
   ScBuild();
   HrTdKeep();
   if (vgd_tdnl) {   // (that was the static sweep, now I^n: the step's own)
@@ -560,6 +564,7 @@ void RadiationVet::TraceRays() {
   if (cln_scmem && !vgd_trk) ScTopCopy();   // (ray_trk: TrkMirrors)
   if (!vgd_tdnm) {   // an sdirk2 accept needs no moments
     if (vgd_trk) {TrkClosure();} else {ClosureFromSc();}
+    if (cln_bth) {BathRows();}
     // (ray_fvc under the ray cut, line-3y: the faces below the walk are today's, face_in
     // as cln_fin (FvcBelow) and RayFaceSums's sums there, the walk's rows untouched)
     const bool fwc = vgd_fvc && fvc_cut;
@@ -590,6 +595,97 @@ void RadiationVet::TraceRays() {
     if (cln_cssc && !vgd_fvc) FaceHalf(vgd_dir, 0, true, 0);
     if (cln_cssc) cln_fvi = DvceArray5D<Real>();   // build scratch
   }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::RaysNoBath
+//! \brief light falls on an x1 end: the steady light of the same state without it, for the
+//! outflow per J of the end cells that the cells alone send, h_c = H_c/J_c (cln_bcf).
+//! Summed as such, not as a difference: under a strong bath the cells' light is a small
+//! rest.  The build leaves nothing else: its closure has an array of its own, old light is
+//! neither read nor kept
+
+void RadiationVet::RaysNoBath() {
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int is = indcs.is, ie = indcs.ie, nmb = pmy_pack->nmb_thispack;
+  const Real e0 = iebath_x1min, e1 = iebath_x1max, q = vgd_tdq, rm = cln_raymin;
+  const bool s1 = vgd_tds1, tf = vgd_tdf, had = vgd_tds.is_allocated();
+  const int nb = ibm_nr;
+  auto cs0 = cln_s, tp0 = cln_top;
+  MakeArgs();   // (makes the clamp counts)
+  auto cc = Kokkos::create_mirror_view_and_copy(HostMemSpace(), cln_ccnt);
+  cln_nbon = true;
+  cln_nbe[0] = e0;
+  cln_nbe[1] = e1;
+  iebath_x1min = iebath_x1max = vgd_tdq = 0.0;
+  cln_raymin = 0.0;   // (any light of the cells, however small beside the bath's)
+  vgd_tds1 = vgd_tdf = false;
+  ibm_nr = 0;
+  cln_s = DvceArray5D<Real>("cln_nobath", cs0.layout());
+  if (tp0.extent_int(0) > 0) {cln_top = DvceArray5D<Real>("cln_topnb", tp0.layout());}
+  ScBuild();
+  if (vgd_trk) {TrkClosure();} else {ClosureFromSc();}
+  if (cln_bcf.extent_int(0) != nmb) {
+    RV_REALLOC(cln_bcf, nmb, indcs.nx3 + 2*indcs.ng, indcs.nx2 + 2*indcs.ng, 2);
+  }
+  auto bc = cln_bcf;
+  SolveArgs x = MakeArgs();
+  par_for("cln_nobath_h", DevExeSpace(), 0, nmb - 1, indcs.ks, indcs.ke, indcs.js,
+          indcs.je, 0, 1,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int s) {
+    const int i = s ? ie : is;
+    const bool on = IsBoundaryFace(x, 0, m, k, j, i + s) && IsOpenFace(x, m, s) &&
+                    x.cs(m,CLN_J,k,j,i) > 0.0;
+    bc(m,k,j,s) = on ? EndOut(x, 0, m, k, j, i + s, s) : 0.0;
+  });
+  Kokkos::deep_copy(cln_ccnt, cc);
+  cln_s = cs0;
+  cln_top = tp0;
+  cln_raymin = rm;
+  iebath_x1min = e0;
+  iebath_x1max = e1;
+  vgd_tdq = q;
+  vgd_tds1 = s1;
+  if (had) {vgd_tdf = tf;}   // (else the sweep has just made the old light: its own)
+  ibm_nr = nb;
+  cln_nbon = false;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::BathRows
+//! \brief light falls on an x1 end: the light out of an open x1 face, H, in two parts,
+//!   H = H_b + h_c (E - J_b),   h_c = (H - H_b)/(J - J_b),
+//! H_b, J_b the incident light that goes straight through (it does not follow the cells'
+//! E), J the end cell's.  As one ratio, H/J E, the share of incident light in H and J
+//! differs, the ratio carried on in time answers a change of E with the wrong sign, and on
+//! steps many times a light-crossing it grows (thin cells, bath >> flux).  Without a bath
+//! this is H/J E.  Stored: h_c (RaysNoBath) and (H - h_c J)/J, the closure's moments in time
+//! and in the restart files; H the row's own at E = J.  The rays may hold light at the far
+//! end before the cells do (static rays: at once): of the part that does not follow E no
+//! more leaves than has arrived, the share min(E/J, 1) of the state the rays were made
+//! from; that share is not carried on in time (ClosureExtrap)
+
+void RadiationVet::BathRows() {
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int is = indcs.is, ie = indcs.ie;
+  auto bc = cln_bcf;
+  auto cs = cln_s;
+  auto iw_ = iw;
+  SolveArgs x = MakeArgs();
+  const int b0 = x.bsl;
+  par_for("cln_bathrows", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, indcs.ks, indcs.ke,
+          indcs.js, indcs.je,
+  KOKKOS_LAMBDA(const int m, const int k, const int j) {
+    for (int s = 0; s < 2; ++s) {
+      const int i = s ? ie : is;
+      const Real h = bc(m,k,j,s);
+      const bool on = (h != 0.0 && x.cs(m,CLN_J,k,j,i) > 0.0);   // (else the one ratio)
+      cs(m,b0,k,j,i) = on ? h : 0.0;
+      cs(m,b0+1,k,j,i) = on ? EndOut(x, 0, m, k, j, i + s, s) - h : 0.0;
+      cs(m,b0+2,k,j,i) = on ? fmin(fmax(iw_(m,VET_IW_EN,k,j,i), 0.0)/x.cs(m,CLN_J,k,j,i),
+                                   1.0) : 0.0;
+    }
+  });
 }
 
 //----------------------------------------------------------------------------------------

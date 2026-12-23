@@ -216,7 +216,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   const TrkReal v0 = trk_b[0], v1 = trk_b[1];
   const bool m0 = D.mir[0], m1 = D.mir[1], mf = first;
   auto eo = D.eo, ei = D.ei, bm = D.bm;
-  const bool beam = (bm.span() > 0);
+  const bool beam = (bm.span() > 0 && !cln_nbon);
   const int la = D.lr[D.me];   // (the ends are of all lines)
   const TrkReal rb = trk_s2 ? 1.0/(c_light*pmy_pack->pmesh->dt*vgd_tdq) : 1.0;
   const TrkKept old = TrkKeep(vgd_tds), cur = TrkKeep(trk_cur);

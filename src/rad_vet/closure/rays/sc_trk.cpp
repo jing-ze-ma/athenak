@@ -1999,7 +1999,17 @@ void RadiationVet::TrkMove(const int i0) {
   TrkLoad();
   TrkCut(D, vray_icut - i0);
   trk_cur = vgd_tds;
+  const Real e0 = iebath_x1min, e1 = iebath_x1max;
+  const bool nb = cln_nbon;
+  if (nb) {   // (all the light also when the lines move in RaysNoBath)
+    cln_nbon = false;
+    iebath_x1min = cln_nbe[0];
+    iebath_x1max = cln_nbe[1];
+  }
   TrkStatic(0, std::numeric_limits<int>::max());
+  cln_nbon = nb;
+  iebath_x1min = e0;
+  iebath_x1max = e1;
   trk_cur = RayArr5D();
   auto sg = D.sg;
   const TrkCells ce = D.ce;

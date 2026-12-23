@@ -74,19 +74,21 @@ using deep_copy_across::DeepCopyAcross;
 //! \fn int RadiationVet::RstNq
 //! \brief closure components per record of the clean extrap history
 //! (RstSlot order): kRstClos (cubed sphere: and the 9 of k-), then face_in's slots where
-//! the file being read (Time2RstAccept) or written (Time2RstNch) holds them, cln_fin_ch
+//! the file being read (Time2RstAccept) or written (Time2RstNch) holds them, cln_fin_ch,
+//! then BathRows', cln_bth_ch
 
 int RadiationVet::RstNq() const {
   // (from the layout, not cln_s: a restart's reader counts channels before InitArrays)
-  return kRstClos + (pmy_pack->pmesh->use_cubed_sphere ? 9 : 0) + cln_fin_ch;
+  return kRstClos + (pmy_pack->pmesh->use_cubed_sphere ? 9 : 0) + cln_fin_ch + cln_bth_ch;
 }
 
 // cln_s's slot of component n of a record (-1: not held)
 int RadiationVet::RstCs(const int n) const {
   const bool cub = pmy_pack->pmesh->use_cubed_sphere;
-  const int q = n - (RstNq() - cln_fin_ch);
+  const int q = n - (RstNq() - cln_bth_ch - cln_fin_ch), b = n - (RstNq() - cln_bth_ch);
   // (a file's books' source in a run that holds none: not held)
   const int nh = (cln_fin || cln_book) ? CLN_NFI + (cln_book ? CLN_NBK : 0) : 0;
+  if (b >= 0) {return cln_bth ? FiSlot(cub) + nh + b : -1;}
   return (q >= nh) ? -1 : ((q >= 0) ? FiSlot(cub) + q : FileSlot(RstSlot(n), KpSlot(cub)));
 }
 
@@ -122,6 +124,7 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
   }
   // (the file's layout)
   cln_fin_ch = cln_fin_rst ? CLN_NFI + (cln_bk_rst ? CLN_NBK : 0) : 0;
+  cln_bth_ch = cln_bth_rst ? CLN_NBT : 0;
   cln_bkh_ch = (cln_bk_rst && cln_bkh_rst) ? 1 : 0;
   if (cln_book && cln_bk_rst && !cln_bkh_rst && global_variable::my_rank == 0) {
     std::cout << "<rad_vet> NOTE: ray_book restart from a file without the books' x1 bath "
@@ -156,6 +159,7 @@ int RadiationVet::Time2RstNch() {
   fref_lvl_nofile = false;   // (the writer: this run's layout)
   cln_fin_ch = (cln_fin || cln_book) ? CLN_NFI + (cln_book ? CLN_NBK : 0) : 0;
   cln_bkh_ch = cln_book ? 1 : 0;
+  cln_bth_ch = cln_bth ? CLN_NBT : 0;
   // the clean state (and K1 with cln_k1ok) is written in backward-Euler steps too;
   // restart.cpp stores t2_ok
   return Time2RstNchWant();
@@ -473,7 +477,8 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
     if (ch < 2*nq) {
       auto &mx = (ch < nq) ? cln_mn : cln_mc;
       const int ns = NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, true) +
-                     ((cln_fin || cln_book) ? CLN_NFI + (cln_book ? CLN_NBK : 0) : 0);
+                     ((cln_fin || cln_book) ? CLN_NFI + (cln_book ? CLN_NBK : 0) : 0) +
+                     (cln_bth ? CLN_NBT : 0);
       const int s = RstCs(ch%nq);
       auto &id = pmy_pack->pmesh->mb_indcs;
       const int is = id.is, js = id.js, ks = id.ks;

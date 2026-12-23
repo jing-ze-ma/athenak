@@ -301,14 +301,20 @@ void RadiationVet::FaceBracket() {
         // (TrkClosure: the lines' own through that face)
         const bool lo = (i == x.is);
         if (x.trk && dir == 0 && IsOpenFace(x, m, lo ? 0 : 1)) {
+          // (under a bath: per what the cells alone send, BathRows)
+          auto ho = [&](const int e) {
+            const Real h = (x.bsl < 0) ? 0.0 : fabs(x.cs(m,x.bsl,k,j,e))/x.c;
+            return (h > 0.0) ? h : (lo ? fmax(-x.cs(m,CLN_HM,k,j,e), 0.0) :
+                                         fmax(x.cs(m,CLN_HP,k,j,e), 0.0));
+          };
           if (lo) {
             Real h, g;
-            EndSlope(x, m, k, j, i, 0, fmax(-x.cs(m,CLN_HM,k,j,i), 0.0), h, g);
+            EndSlope(x, m, k, j, i, 0, ho(i), h, g);
             x.fc[0](m,CLF_HM,k,j,i) = -h;
             x.fc[0](m,CLF_HP,k,j,i) = g;
           } else {
             Real h, g;
-            EndSlope(x, m, k, j, i, 1, fmax(x.cs(m,CLN_HP,k,j,i-1), 0.0), h, g);
+            EndSlope(x, m, k, j, i, 1, ho(i - 1), h, g);
             x.fc[0](m,CLF_HP,k,j,i) = h;
             x.fc[0](m,CLF_HM,k,j,i) = -g;
           }

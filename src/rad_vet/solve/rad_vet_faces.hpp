@@ -933,6 +933,42 @@ void FacePreFill(const SA &x, const int dir, const int m, const int k,
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real EndOut
+//! \brief the light out through an open physical face over c, per E of the end cell (kc,jc,
+//! ic) (signed: < 0 through a low face), from the closure of x: the end cell's half range
+
+template <typename SA>
+KOKKOS_INLINE_FUNCTION
+Real EndOut(const SA &x, const int dir, const int m, const int k, const int j, const int i,
+            const int s) {
+  const int kc = k - s*(dir == 2), jc = j - s*(dir == 1), ic = i - s*(dir == 0);
+  // (an open r end's net outflow h+ + h- in area form: the end cell's half ranges)
+  // (ray_book: the face's own, uncapped: an outflow)
+  Real a = x.c*x.cs(m,(x.bok ? FiSlot(false) + 2*dir + s : (s ? CLN_HP : CLN_HM) + dir),
+                    kc,jc,ic);
+  // (ray_trk: the lines' own through that face)
+  if (dir == 0 && (x.sph || x.cub) && !x.bok && !x.trk) {
+    const Real h = x.cs(m,CLN_HP,kc,jc,ic) + x.cs(m,CLN_HM,kc,jc,ic);
+    a += x.c*(s ? fmax(h, 0.0) : fmin(h, 0.0))*
+         (AreaRatio(x, 0, m, k, j, i, kc, jc, ic) - 1.0);
+  }
+  return a;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn Real EndGiven
+//! \brief under a bath: the part of an open x1 face's flux that does not follow the end
+//! cell's E, at its low (s = 0) or high end: the bath's light that went straight through,
+//! as much of it as has arrived (BathRows); 0 without a bath
+
+template <typename SA>
+KOKKOS_INLINE_FUNCTION
+Real EndGiven(const SA &x, const int m, const int k, const int j, const int i, const int s) {
+  return (x.bsl < 0) ? 0.0 : x.cs(m,x.bsl+1,k,j,i-s)*x.cs(m,x.bsl+2,k,j,i-s)*
+                             x.cs(m,CLN_J,k,j,i-s);
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void EndSlope
 //! \brief ray_trk: the outflow c H of an open x1 face as the row of its end cell e and the
 //! next one n, hp E_e - g E_n.  The lines' light out holds e's own S and S's slope between
@@ -999,19 +1035,15 @@ void FaceWeights(const SA &x, const int dir, const int m, const int k,
   const int hi = (dir == 0) ? x.ie + 1 : ((dir == 1) ? x.je + 1 : x.ke + 1);
   al = 0.0;
   ar = 0.0;
-  // (an open r end's net outflow h+ + h- in area form: the end cell's half ranges)
-  // (ray_book: the face's own, uncapped: an outflow)
-  const bool bk = x.bok;
-  const bool ba = dir == 0 && (x.sph || x.cub) && !bk;
+  // (under a bath: per what the cells alone send, the rest is EndGiven's)
+  const bool bth = (dir == 0 && x.bsl >= 0);
   if (!SA::inr && pos == lo && FaceBc(x, m, 2*dir) != VET_IBC_PERIODIC) {
     if (!IsOpenFace(x, m, 2*dir)) return;   // (a wall; an imposed flux is all source)
     const bool beam = x.use_beam && dir == 0 && x.beam(m,k-x.ks,j-x.js) > 0.0;
     // (ray_trk: FaceBracket's, so that the net flux at E = J is the lines' own)
     const bool tf = x.trk && dir == 0;
-    ar = tf ? x.c*x.fc[0](m,CLF_HM,k,j,i) :
-         x.c*x.cs(m,(bk ? FiSlot(false) + 2*dir : CLN_HM + dir),k,j,i);
-    if (ba && !tf) ar += x.c*fmin(x.cs(m,CLN_HP,k,j,i) + x.cs(m,CLN_HM,k,j,i), 0.0)*
-                  (AreaRatio(x, 0, m, k, j, i, k, j, i) - 1.0);
+    ar = tf ? x.c*x.fc[0](m,CLF_HM,k,j,i) : EndOut(x, dir, m, k, j, i, 0);
+    if (bth && !tf && x.cs(m,x.bsl,k,j,i) != 0.0) {ar = x.cs(m,x.bsl,k,j,i);}
     // (an open end carries a E, the end cell's on outflow)
     if (tf) {al = x.c*x.fc[0](m,CLF_HP,k,j,i);}   // (EndFace)
     if (x.feedback && !x.hi && IsOpenFace(x, m, 2*dir) && !beam) {
@@ -1022,10 +1054,8 @@ void FaceWeights(const SA &x, const int dir, const int m, const int k,
   if (!SA::inr && pos == hi && FaceBc(x, m, 2*dir+1) != VET_IBC_PERIODIC) {
     if (!IsOpenFace(x, m, 2*dir+1)) return;
     const bool tf = x.trk && dir == 0;
-    al = tf ? x.c*x.fc[0](m,CLF_HP,k,j,i) :
-         x.c*x.cs(m,(bk ? FiSlot(false) + 2*dir + 1 : CLN_HP + dir),kl,jl,il);
-    if (ba && !tf) al += x.c*fmax(x.cs(m,CLN_HP,kl,jl,il) + x.cs(m,CLN_HM,kl,jl,il), 0.0)*
-                  (AreaRatio(x, 0, m, k, j, i, kl, jl, il) - 1.0);
+    al = tf ? x.c*x.fc[0](m,CLF_HP,k,j,i) : EndOut(x, dir, m, k, j, i, 1);
+    if (bth && !tf && x.cs(m,x.bsl,kl,jl,il) != 0.0) {al = x.cs(m,x.bsl,kl,jl,il);}
     if (tf) {ar = x.c*x.fc[0](m,CLF_HM,k,j,i);}   // (EndFace)
     if (x.feedback && !x.hi && IsOpenFace(x, m, 2*dir+1)) {
       al += fmax(FaceNormalPart(x, CLW_A1, dir, m, k, j, i, kl, jl, il), 0.0);
@@ -1569,12 +1599,13 @@ Real FaceSource(const SA &x, const int dir, const int m, const int k,
     if (FaceBc(x, m, 2*dir) == VET_IBC_REFLECT) return 0.0;
     if (FaceBc(x, m, 2*dir) == VET_IBC_FLUX) return dir ? x.ifx2[0](m,k,i) : x.iflux[0];
     if (x.use_beam && dir == 0 && x.beam(m,k-x.ks,j-x.js) > 0.0) {
-      return x.beam(m,k-x.ks,j-x.js);
+      return x.beam(m,k-x.ks,j-x.js) + EndGiven(x, m, k, j, i, 0);
     }
     const bool up = x.feedback && !x.hi;
     const Real ab = up ? fmax(FaceNormalPart(x, CLW_A1, dir, m, k, j, i, k, j, i),
                               0.0) : 0.0;
-    return x.hin(m,k,j,0)*x.c*x.ebath[2*dir] + ab*x.ebath[2*dir];
+    const Real f = x.hin(m,k,j,0)*x.c*x.ebath[2*dir] + ab*x.ebath[2*dir];
+    return (dir == 0 && x.bsl >= 0) ? f + EndGiven(x, m, k, j, i, 0) : f;
   }
   if (!SA::inr && pos == hi && FaceBc(x, m, 2*dir+1) != VET_IBC_PERIODIC) {
     if (FaceBc(x, m, 2*dir+1) == VET_IBC_REFLECT) return 0.0;
@@ -1584,7 +1615,8 @@ Real FaceSource(const SA &x, const int dir, const int m, const int k,
     const bool up = x.feedback && !x.hi;
     const Real ab = up ? fmin(FaceNormalPart(x, CLW_A1, dir, m, k, j, i, kl, jl, il), 0.0)
                        : 0.0;
-    return -x.hin(m,k,j,4)*x.c*x.ebath[2*dir+1] + ab*x.ebath[2*dir+1];
+    const Real f = -x.hin(m,k,j,4)*x.c*x.ebath[2*dir+1] + ab*x.ebath[2*dir+1];
+    return (dir == 0 && x.bsl >= 0) ? f + EndGiven(x, m, k, j, i, 1) : f;
   }
   Real up[1], sf = 0.0, sg = 0.0;   // (face_surface: E*'s flux, not split; beta term's)
   if (x.fsf && !x.hi && !x.wz) {
