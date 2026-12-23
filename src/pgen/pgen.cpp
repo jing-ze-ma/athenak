@@ -1280,7 +1280,7 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
     MPI_Bcast(&headeroffset, sizeof(IOWrapperSizeT), MPI_CHAR, 0, MPI_COMM_WORLD);
   }
 #endif
-  // behind all records: the old light of the rays' lines, read at the first ray build
+  // behind all records: the lag of the light on its lines, read at the first ray build
   if (pradvet != nullptr) {
     pradvet->trk_rstf = resfile.Name();
     pradvet->trk_rsta = headeroffset + data_size*(single_file_per_rank ?

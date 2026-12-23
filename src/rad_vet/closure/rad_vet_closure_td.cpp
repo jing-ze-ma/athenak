@@ -43,7 +43,9 @@ namespace radvet {
 void RadiationVet::HrTdStart() {
   Mesh *pm = pmy_pack->pmesh;
   // I^n is made at the first sweep, once the ray cut is known (HrTdInit, ScSweepPost)
-  if (!vgd_tds.is_allocated()) vgd_tdf = !vgd_tdloc && vgd_tdrh.extent_int(0) == 0;
+  if (!vgd_tds.is_allocated()) {
+    vgd_tdf = (!vgd_tdloc || vgd_trk) && vgd_tdrh.extent_int(0) == 0;
+  }
   // a build that is not an accepted step's, once I^n exists: the moments of I^n itself
   // (tdq < 0; TraceRays resets it)
   if (!(vgd_tdq > 0.0) && !vgd_tdf && !cln_insteady) vgd_tdq = -1.0;
@@ -267,6 +269,7 @@ void RadiationVet::HrTdAccept() {
     CellsWithoutRays();
   }
   if (cln_raybad) RadVetFatal("the rays of an accepted step are not finite");
+  if (vgd_trk) {TrkThin();}
   vgd_tdq = 0.0;
   vgd_tdst[0] = vgd_tdst[1] = -1.0;
   vgd_tds2ok = false;
@@ -790,7 +793,7 @@ void RadiationVet::HrTdRst(const int mb, const int c0, const int nc) {
     if (lo && nm >= q0 && nm < q0 + nq) vr(m,nm-q0,k,j,i) = lt;
     if (ra && nm + 1 >= q0 && nm + 1 < q0 + nq) vr(m,nm+1-q0,k,j,i) = la;
   });
-  if (vgd_trk) {return;}   // (the lines' light: TrkRstWrite)
+  if (vgd_trk && trk_old == 0) {return;}
   par_for("vet_hr_tdr", DevExeSpace(), 0, vr.extent_int(0) - 1, 0,
           ts.extent_int(1) - 1, 0, id.nx2 - 1, 0, id.nx3 - 1, 0, nq - 1,
   KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int q) {

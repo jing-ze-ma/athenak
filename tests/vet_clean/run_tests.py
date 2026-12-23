@@ -1681,6 +1681,30 @@ def t_order_time(c, key=None, fine=False):
     return out
 
 
+def t_order_time_cells(c):
+    """order_time's deck on 64 x 16 x 16 cells, where many crossings of the tracks are
+    shorter than c dt, one run of dt 1/256 to t = 0.5625: E and F_r of a phi row against
+    the full store of the old light (a value at every crossing, dt 1/1024; the lines'
+    set 16 12).  err_: relative L1; max_E: the worst cell.  The full store's own errors
+    at dt 1/256: err_E 1.51e-5, err_F 3.63e-5, max_E 7.6e-5; limits twice that.  Values
+    of the lag at points with a curve between them blew up here (max_E 0.96) and passed
+    order_time; without the past velocity in the lag's source max_E is 3.3e-3."""
+    n = {'nx1': 64, 'nx2': 16, 'nx3': 16}
+    o = {'%s/%s' % (b, k): v for b in ('mesh', 'meshblock') for k, v in n.items()}
+    d = c.run('deckD.athinput', 'run', dict(o, **{
+        'time/evolution': 'dynamic', 'hydro/rsolver': 'hllc', 'time/dt_fixed': 0.00390625,
+        'time/tlim': 0.5625, 'rad_vet/ray_trk': 'true', 'rad_vet/ray_trk_ang': 0.3}))
+    m = vett.last_bin(d, 'vet')
+    r = np.loadtxt(os.path.join(HERE, 'ref', 'order_time_cells.txt')).reshape(2, 8, 64)
+    out = {}
+    for k, x, y in (('E', m['vet_e'], r[0]), ('F', m['vet_f1'], r[1])):
+        x = np.asarray(x).reshape(16, 16, 64)[0, ::2]
+        out['err_' + k] = float(np.abs(x - y).sum()/np.abs(y).sum())
+        if k == 'E':
+            out['max_E'] = float(np.abs(x/y - 1.0).max())
+    return out
+
+
 def t_order_steady(c, key=None):
     """order_time from ONE shared start: deck D, gas at T = (E/arad)^1/4 (gas_teq),
     dynamic gas (hllc), steady_init = given; the start is written as a restart file at
@@ -5343,6 +5367,7 @@ TESTS = [  # name, function, in --quick
     ('restart_packed', t_restart_packed, False),
     ('fofc_layout_cs', t_fofc_layout_cs, True),
     ('order_time', t_order_time_fine, True),
+    ('order_time_cells', t_order_time_cells, True),
     ('order_time_mixed', t_order_time_mixed, False),
     ('order_time_mid', t_order_time_mid, False),
     ('order_fref', t_order_fref, True),

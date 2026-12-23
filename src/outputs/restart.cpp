@@ -1748,10 +1748,10 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
   write_group(outarray_x1e, nx1e, "rad_vet vet_x1 warm start");
   // and the ray_fvc planes last (kVetFvcRstMagic)
   write_group(outarray_fvc, nfvc, "rad_vet ray_fvc planes");
-  // behind all records: the lines' old light (ray_trk)
+  // behind all records: the lag of the light on its lines (ray_trk)
   if (pradvet != nullptr) {
-    pradvet->TrkRstWrite(resfile, trk_at, single_file_per_rank);
-    prog("the rays' old light");
+    pradvet->TrkLagWrite(resfile, trk_at, single_file_per_rank);
+    prog("the light's lag");
   }
 
   // close file, clean up

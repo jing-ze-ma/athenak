@@ -83,12 +83,58 @@ struct TrkRange {
 // a piece of a line inside a batch: n crossings from segment s on in way f & 1; f >> 1: 0
 // goes on with TrkData::st, 1 the way's start, 2 the first cell above the ray cut, 3 the way's
 // start at a rung
-struct TrkPiece {int l, s, n, f;};
+// x: twice the middle of s along the line, h its stretch (TrkPts)
+struct TrkPiece {int l, s, n, f, x, h;};
+// The stretches of the lines whose lag is held between builds as a straight line, its mean and
+// its slope (TrkWalk): along each line,
+// as many crossings as fit into the length 2^(m/4)/2 in units 1/xu, and into a share of the
+// radius there (TrkHold).  The units are whole numbers: a place does not depend on where a sum
+// along the line begins
+struct TrkPts {
+  int m = -1;                   // 0: every crossing
+  int n = 0;                    // own ones
+  int64_t a0 = 0, na = 0;       // this rank's first one of all, how many
+  DvceArray1D<int> p0, s;       // line: its first; its first segment
+  DvceArray1D<int> x, e;        // twice where it begins; four times its middle
+  DvceArray1D<float> v, w;      // 1/sum(len), 1/sum(len z^2) of its crossings (0: only one), z
+                                // four times the way from its middle to the crossing's
+};
+// the lags of the step's two past states
+struct TrkTwo {float a, b;};
+KOKKOS_FORCEINLINE_FUNCTION TrkTwo operator+(const TrkTwo x, const TrkTwo y) {
+  return {x.a + y.a, x.b + y.b};
+}
+KOKKOS_FORCEINLINE_FUNCTION TrkTwo operator*(const TrkTwo x, const float f) {
+  return {x.a*f, x.b*f};
+}
+// of a length in the lines' units
+KOKKOS_FORCEINLINE_FUNCTION int TrkLen(const float len, const TrkReal xu) {
+  return static_cast<int>(len*xu + TrkReal(0.5));
+}
 struct TrkCell {TrkReal chi, s;};            // comoving
-// what the rays read of a cell, 48 bytes: chi gamma and S/gamma^4, so that no crossing needs
-// gamma (its depth chi (1 - b.n) len, its T = S/(1 - b.n)^4), this S's slopes, beta, and the
-// rates of S and chi (0: static)
-struct alignas(16) TrkOne {double chi, s; float g[3], b[3], rs, rc;};
+// a cell as it was at one of the step's two past states, V, beside what it is now: 1 - S_V/S and
+// 1 - chi_V/chi, the slopes of S less those of S_V (by the same rule) and beta - beta_V.  As the
+// walk reads it S, chi and the slopes are TrkOne's, with their own gammas (TrkWalkRate); all are
+// 0 for a cell that has not changed
+struct TrkWas {
+  float s = 0.0f, c = 0.0f, g[3] = {0.0f, 0.0f, 0.0f}, b[3] = {0.0f, 0.0f, 0.0f};
+};
+struct alignas(16) TrkRate {TrkWas a, b;};   // the step's I^n; x (TrkLoad)
+// 1 - (gamma_V/gamma)^2 of a cell with beta b
+template <class V>
+KOKKOS_INLINE_FUNCTION Real TrkGamWas(const V &b, const TrkWas &r) {
+  const Real u[3] = {b.a, b.b, b.c};
+  Real d = 0.0, w = 1.0;
+  for (int a = 0; a < 3; ++a) {
+    const Real y = u[a] - r.b[a];
+    d += r.b[a]*(u[a] + y);
+    w -= y*y;
+  }
+  return d/w;
+}
+// what the walk reads of a cell, 48 bytes: chi gamma and S/gamma^4, so that a crossing needs no
+// gamma (depth chi (1 - b.n) len, T = S/(1 - b.n)^4), the slopes of this S, beta
+struct alignas(16) TrkOne {double chi, s; float g[3], b[3];};
 struct TrkArea {Real r0, r1, t0, t1, p0, p1;};   // a cell's faces: r, theta, phi (low, high)
 
 // The mesh maps onto itself by its lanes: phi steps (sp), the cube's 24 rotations (cs),
@@ -103,6 +149,19 @@ enum TrkKind {TRK_SP = 0, TRK_CS = 1, TRK_CART = 2};
 // merged line's.  A line's end: the port that takes its light, its lanes' step to the port's,
 // its row among the ends (rung by rung, own leaf by leaf, port by port); port -1: none
 struct TrkEnd {int g, dk, w;};
+// the light at a rung, a row a port or a line's end: D of the n lanes, then (td) W of the two
+// past states and the lag, floats as in the walk
+struct TrkPort {
+  Real *x;
+  int64_t l;
+  int n;
+  static int64_t Row(const int n, const bool td) {return n + (td ? (3*n + 1)/2 : 0);}
+  TrkPort(Real *x_, const int n_, const bool td) : x(x_), l(Row(n_, td)), n(n_) {}
+  KOKKOS_INLINE_FUNCTION Real &D(const int64_t r, const int a) const {return x[r*l + a];}
+  KOKKOS_INLINE_FUNCTION float &F(const int64_t r, const int c, const int a) const {
+    return reinterpret_cast<float *>(x + r*l + n)[c*n + a];
+  }
+};
 struct TrkRungs {
   int n = 0;                       // the active rungs
   std::vector<int> k;              // their faces (shells of TrkData)
@@ -119,7 +178,8 @@ struct TrkRungs {
   DvceArray1D<int> tl;
   DvceArray1D<int> r, dk;          // (leaf, port) -> first row; a row's step
   DvceArray1D<TrkReal> lw;         // a row's weight
-  DvceArray1D<Real> x;             // light on its way, each I - Sx of the port: Dn, .. (below)
+  DvceArray1D<Real> x;             // light on its way, each I - Sx of the port: Dn, .. (below;
+                                   // l: a row, TrkPort::Row)
   // light down to a rung's ports (all ranks'), of two rungs in turn.  Then, the way out: the
   // ends' own light up, its means at the own ports, the leaves' sums, those of all ranks
   int64_t Dn(const int q, const int l) const {return static_cast<int64_t>(q & 1)*mp*l;}
@@ -290,24 +350,6 @@ struct TrkStore {
     X(r,a) = TrkExit{o.d, o.s};
   }
 };
-
-// the light held between builds (vgd_tds, vgd_tdp, vgd_tdo, trk_cur), a row of n lanes per
-// crossing and way.  Not by the View's own operator(): one of three or more dimensions has
-// 32-bit extents and reckons a place in its indices' type, and a rank holds more than 2^32
-// numbers (evolved m35: 6.4e9)
-struct TrkKept {   // (behind the lanes the shell-mean star's one)
-  RayReal *p;
-  int n;
-  KOKKOS_FORCEINLINE_FUNCTION RayReal &operator()(const int64_t r, const int a) const {
-    return p[r*n + a];
-  }
-};
-inline TrkKept TrkKeep(const RayArr5D &x) {return {x.data(), x.extent_int(4)};}
-// its row of segment h/2, way h % 2: the crossing's place, as the tallies' light (a batch
-// reads and writes one stretch of it)
-KOKKOS_FORCEINLINE_FUNCTION int64_t TrkRow(const DvceArray1D<TrkSeg> &sg, const int64_t h) {
-  return (h & 1) ? sg(h/2).e1 : sg(h/2).e0;
-}
 
 // tally slots (per cell): moments (of K theta theta, phi phi, theta phi: the r row is the two
 // half ranges' sum, TrkKat), then of each low face (r, theta, phi) 5: sum D, sum I, sum f_c I,
@@ -483,7 +525,7 @@ struct TrkData {
   int i0 = 0;                 // the mesh's shell that is shell 0 here: the lines' base
   size_t ns = 0, nsg = 0;     // segments: own (and the no before them), of all ranks
   int no = 0;                 // dbg_trk_edge: segments of no line before the own ones
-  Real own = 0.0;             // GB of the tables here (TrkRoom)
+  Real own = 0.0;             // GB of the tables here
   int64_t nru = 0;            // runs the lines are dealt in
   int64_t nu = 0, nq = 0, nv = 0;   // Reals of a tally us[], of q, of rv
   int nsd = 3;                      // sides of a MeshBlock whose low faces' light crosses ranks
@@ -503,9 +545,7 @@ struct TrkData {
   Real w = 0.0;
   int ic = 0;                 // the ray cut: first shell walked (TrkCut)
   bool iso_done = false;
-  bool wr = false;            // the walk writes the crossings' new light
   double ev = 0.0;            // the lines' worst volume error of a cell row
-  int w0 = 0, w1 = 2147483647;   // of cells w0 to w1 - 1 alone (static walk)
   std::vector<TrkRange> rg;   // the nb batches, for ray cut rgc and rgq rows of light
   int rgc = -1;
   int64_t rgq = 0;
@@ -517,6 +557,16 @@ struct TrkData {
   DvceArray1D<char> core;
   DvceArray1D<int> tu, tv;           // line: its deepest shell's first segment, and one past it
   DvceArray1D<TrkPiece> pc;
+  TrkPts pt;
+  TrkReal xu = 1.0;                  // units of TrkPts in a length
+  Real hor = 0.25;                   // the points' largest distance over the radius there
+  // the lag held at the points, rows (2*point + way) of nh numbers: the lanes from ah on (the
+  // mean star's: the last).  la0, la1: of the step's two past states, I^n and x;
+  // lac: where this build writes (none: a build that is not kept)
+  int nh = 0, ah = 0;
+  DvceArray1D<float> la0, la1, lac;
+  Real qr = 0.0, wv = 0.0;           // the time formula: qr (I - (1 - wv) I^n - wv x)
+  Real rbe = 1.0;                    // backward Euler's q over qr
   DvceArray1D<TrkRec> rc;            // by place, or sx: 2*segment + way (TrkStep::rec)
   DvceArray1D<unsigned> sx;
   DvceArray1D<TrkReal> lw;           // a line's weight over D.w
@@ -545,9 +595,13 @@ struct TrkData {
   DvceArray1D<TrkCell> cs;
   DvceArray1D<TrkSlope> gd;
   DvceArray1D<TrkVec> be;
-  DvceArray1D<TrkOne> co;            // the three as the walk and the tallies read them (TrkPack)
+  DvceArray1D<TrkRate> rt;
+  DvceArray1D<TrkOne> co;            // the four as the walk and the tallies read them (TrkPack)
   DvceArray1D<TrkReal> q;            // one batch (TrkStore)
   DvceArray1D<TrkCell> st;           // (2*line + way, lane): D, Sx where a piece ended
+  bool loc = false;                  // I^0 = S everywhere (rays_td_init = local)
+  bool rest = false;                 // the lag that no longer changes (TrkLagNew)
+  DvceArray1D<float> sr, se;         // there: the steady light less its two pasts, the lag
   DvceArray1D<TrkCell> b0;           // (line, lane): the entering D, Sx at the cut
   TrkRungs rn;
   int rung = -1;                     // (RadiationVet::trk_rung they were made for)
@@ -557,7 +611,7 @@ struct TrkData {
                                      // through the inner face, then the landing slots'
   // x1 mirrors (mir: inner, outer): the light out of (eo) and into (ei) the line ends
   // 2*line + (0 start, 1 end); end e takes the mean of the exits ms(e,.) with the weights
-  // mw(e,.), md(e,.) lanes on
+  // mw(e,.), md(e,.) lanes on.  Behind the n3 lanes of I what it is above its two pasts, then the lag
   bool mir[2] = {false, false};
   DvceArray2D<TrkReal> eo, ei, mw;
   DvceArray2D<int> ms, md;
@@ -566,13 +620,13 @@ struct TrkData {
   // what the cells have above their shell's ks, the shells' faces kf (r-, r+ of the last;
   // 2 on: lateral): net light, normal stress; the ends' means
   int kd = -1;
-  int nh = 0, ah = 0;   // lanes of a row of held light (TrkKept), where the own ones start
   std::shared_ptr<TrkData> mn;
   DvceArray2D<Real> kt, kb, ks, kf;
   Real hin[2] = {0.0, 0.0}, end[4] = {0.0, 0.0, 0.0, 0.0};
-  // crossings with mean light < 0, with Sx < 0, not second order in time
+  // crossings with mean light < 0, with Sx < 0, not of second order in time (TrkOldMix), whose
+  // light at a past state is < 0 as it is held
   Kokkos::View<Real[4], DevMemSpace> cnt{"trk_cnt"};   // (TrkWalk's counts, on the device)
-  Real nneg[4] = {0.0, 0.0, 0.0, 0.0};   // (the last: stored light < 0)
+  Real nneg[4] = {0.0, 0.0, 0.0, 0.0};
 };
 
 template <int G> TrkStep<G> TrkLaneStep(const TrkData &D);
@@ -583,7 +637,9 @@ template <> inline TrkStep<TRK_CS> TrkLaneStep<TRK_CS>(const TrkData &D) {
 
 void TrkCut(TrkData &D, const int ic);   // (the lines' parts below shell ic)
 void TrkRanges(TrkData &D);              // (the batches of the present cut and store)
+void TrkHold(TrkData &D, const int m);   // (TrkPts for the interval m, both stars')
 void TrkSumRanks(TrkData &D, const DvceArray2D<Real> &a);
+void TrkWalkRate(TrkData &D);
 void TrkPack(TrkData &D, const bool dop);   // (cs, gd, be -> co)
 void TrkShellSet(TrkData &D);
 void TrkShellStar(TrkData &D, const bool dop);

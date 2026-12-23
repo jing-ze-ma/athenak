@@ -1286,8 +1286,9 @@ class RadiationVet {
   bool vgd_fvc = false, fvc_on = false, fvc_cold = true;
   // ray_trk (rays/sc_trk.cpp): shared straight tracks on a sp wedge in place of the walk's
   // pass (sets vgd_fvc: the rows then read the booked face sums).  trk_set: core p strata,
-  // azimuths, tangent p strata; trk_store: GB of light per batch of shells (no bit depends on it); the old light
-  // (vgd_tds, vgd_tdp, vgd_tdo, trk_cur) one value per crossing and lane
+  // azimuths, tangent p strata; trk_store: GB of light per batch of shells (no bit depends on it).  Of
+  // the past the lines hold nothing: vgd_tds, vgd_tdp, vgd_tdo, trk_cur are numbers of the
+  // MeshBlocks' cells (kTrkPast), which TrkLoad takes the time term from
   bool vgd_trk = false;
   bool trk_ntn = false;   // ray_trk_nt named in the deck
   int trk_set[5] = {16, 12, 0, 0, 1};   // [3], [4]: ray_trk_nta, ray_trk_lock
@@ -1296,9 +1297,9 @@ class RadiationVet {
   bool trk_angn = false;  // ray_trk_ang named in the deck
   Real trk_ang = 2.0*M_PI/192.0;
   Real trk_store = 3.0;
-  // ray_trk_old: a crossing's time term, 3 TrkCrossFill, 1 TrkCrossOld, 0 none: static
-  // lines, no old light held, the time derivative in the E row alone
+  // ray_trk_old: 0 static lines, the time derivative in the E row alone
   int trk_old = 3;
+  static constexpr int kTrkPast = 5;   // numbers a cell and past state: chi, S, v/c
   // a second-order build (vgd_tds: x, vgd_tdp: I^n): old light trk_b[0] x + trk_b[1] I^n
   bool trk_s2 = false;
   Real trk_b[2] = {1.0, 0.0};
@@ -1311,6 +1312,7 @@ class RadiationVet {
   // first lines wait for the first build's opacity; in the restart file)
   bool trk_merge = false;
   int trk_rung = -2;
+  int trk_rungl = -2;     // (a restart: that of the file's lines, on which its lag lies)
   int trk_hang = -1;      // the ladder's face the core lines hang on (-1: the base)
   int trk_i0 = -1;        // the lines' first shell (both also in a repeated step's copy)
   bool trk_thin = true;   // ray_trk_thin: fewer azimuths well below the rungs (trk::Rungs)
@@ -1319,17 +1321,33 @@ class RadiationVet {
   void TrkRungMove();
   void TrkRungStart(const std::vector<Real> &rf);
   void TrkRungSet(const int k);
+  bool trk_put = false;   // (TrkLoad: this build's cells are kept)
+  std::vector<RayArr5D> trk_free;
+  RayArr5D TrkMake(const char *n) const;
   void TrkSetup(int i0 = -1);
   int TrkBase() const;
   void TrkMove(const int i0);
-  void TrkRoom(const bool ask);
-  // I^0's lines (first shell), cut, first rung and hanging face, for the first step's redos
-  int trk_0[4] = {0, 0, -1, -1};
+  void TrkLagNew();
+  void TrkTurns(const std::function<void(int, bool)> &walk);
+  // the light's lag behind the static one at the lines' points (TrkPts), with each state of
+  // the cells; the stretches ray_trk_hold c dt long (0: every crossing)
+  Real trk_hold = 1.0, trk_holdr = 0.25;   // (and at most ray_trk_hold_r r)
+  std::vector<std::pair<RayArr5D, DvceArray1D<float>>> trk_lags;
+  DvceArray1D<float> TrkLag(const RayArr5D &x, const bool make);
+  int TrkHoldNow() const;
+  void TrkHoldTo(const int m);
+  void TrkThin();   // (an accepted step: fewer points for a longer step)
+  // in the restart file, behind all records (its name, where, a file a rank)
+  std::string trk_rstf;
+  IOWrapperSizeT trk_rsta = 0;
+  bool trk_rst1 = false;
+  void TrkLagWrite(IOWrapper &f, const IOWrapperSizeT at, const bool one);
+  void TrkLagRead();
+  // I^0's lines (first shell), cut, first rung, hanging face, points and lag, for the first
+  // step's redos
+  int trk_0[5] = {0, 0, -1, -1, 0};
+  HostArray1D<float> trk_0l;
   void TrkRedo(const bool save);
-  void TrkStatic(const int c0, const int c1);
-  Real TrkHeld(const RayArr5D &x, const DvceArray1D<Real> &g, const int64_t sh,
-               const bool last, DvceArray1D<Real> &a, Real &nn,
-               const DvceArray1D<Real> &gm, DvceArray1D<Real> &am);
   void TrkLeaves(TrkData &D, const Real top, const std::function<void(int)> &walk,
                  const bool sides = true);
   void TrkLayOwn(const int ib, const DvceArray1D<Real> &own);
@@ -1341,9 +1359,11 @@ class RadiationVet {
   void TrkScratch();
   void TrkScratchDrop();
   void TrkSpent(const DvceArray1D<Real> &a);
-  void TrkLoad();
+  // (o: not the present cells but a state x held of them, its rates q (x - y)/x)
+  struct TrkPast {RayArr5D x, y; Real q;};
+  void TrkLoad(const TrkPast *o = nullptr);
   void TrkPass();
-  template <int G, bool DOP, bool TD, bool KEEP, bool RUNG>
+  template <int G, bool DOP, bool TD, bool RUNG>
   void TrkWalk(TrkData &D, const int ib, const bool first);
   void TrkWalkOn(TrkData &D, const bool dop, const bool td, const int ib, const bool first);
   void TrkBookOn(TrkData &D, const int ib, const Real top, const int lv,
@@ -1354,13 +1374,6 @@ class RadiationVet {
                                 const bool sides);
   void TrkClosure();
   void TrkTdInit();
-  // the old light behind the restart file's records (at: its place, one: a file per rank);
-  // a restart's file, kept until the first build reads it
-  std::string trk_rstf;
-  IOWrapperSizeT trk_rsta = 0;
-  bool trk_rst1 = false;
-  void TrkRstWrite(IOWrapper &f, const IOWrapperSizeT at, const bool one);
-  bool TrkRstHave();
   // static lines: the light's change while it crosses its path, against the lines' error
   void TrkDelay();
   bool trk_dl = false;             // (above it at the last step)
@@ -2437,8 +2450,8 @@ class RadiationVet {
   // restart channels: I^n, (the one build: I^{n-1} and its time, HrTdRst), iw's
   // E^n, vgd_tda
   // (the one build: I^{n-1}, its time and, with a rotating set, its set vgd_tdoa)
-  // HrTdNd: channels of one light: the directions; ray_trk: none (TrkRstWrite)
-  int HrTdNd() const {return vgd_trk ? 0 : vgd_n;}
+  // HrTdNd: channels of one light: the directions; ray_trk: chi and S (static lines: none)
+  int HrTdNd() const {return !vgd_trk ? vgd_n : ((trk_old != 0) ? kTrkPast : 0);}
   int HrTdNch() const {
     return 2*HrTdNd() + 3 + (ScRotOn() ? 1 : 0);
   }

@@ -266,7 +266,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     if (pin->DoesParameterExist("rad_vet","ray_trk") &&
         pin->GetBoolean("rad_vet","ray_trk")) {
       vgd_trk = vgd_fvc = true;
-      vgd_tdoh_on = false;   // (the lines hold no more than two lights beside the new one)
+      vgd_tdoh_on = false;   // (two states of the cells, small)
       if (!pin->DoesParameterExist("rad_vet","ray_face_own")) {cln_rfown = true;}
       // ray_trk_ang: the angle (radians) between the lines a cell sees near its horizon;
       // the tangent lines follow from it and the mesh (TrkSetup).  ray_trk_nt names them
@@ -291,34 +291,31 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       if (trk_set[2] == 0 && trk_set[3] == 0) {trk_set[3] = 8;}
       if (pin->DoesParameterExist("rad_vet","ray_trk_old")) {
         trk_old = pin->GetInteger("rad_vet","ray_trk_old");
-        if (trk_old != 0 && trk_old != 1 && trk_old != 3) {
+        if (trk_old != 0 && trk_old != 3) {
           std::cout << "### FATAL ERROR in " << __FILE__ << std::endl
-                    << "<rad_vet>/ray_trk_old = 3, 1 or 0" << std::endl;
+                    << "<rad_vet>/ray_trk_old = 3 or 0" << std::endl;
           std::exit(EXIT_FAILURE);
         }
       }
+      trk_hold = pin->GetOrAddReal("rad_vet", "ray_trk_hold", trk_hold);
+      trk_holdr = pin->GetOrAddReal("rad_vet", "ray_trk_hold_r", trk_holdr);
       // (into the restart file's deck: the same bits on another number of ranks)
       trk_leaves = pin->GetOrAddInteger("rad_vet","ray_trk_leaves",trk_leaves);
       if (pin->DoesParameterExist("rad_vet","ray_trk_shell")) {
         trk_shell = pin->GetBoolean("rad_vet","ray_trk_shell");
       }
-      // ray_trk_merge (read only when named, false; static lines): lines merge on their way
+      // ray_trk_merge (read only when named, false): lines merge on their way
       // out above the photosphere, on faces ang^2 apart in ln r (rays/sc_trk_geo.hpp, Merge)
       if (pin->DoesParameterExist("rad_vet","ray_trk_merge")) {
         trk_merge = pin->GetBoolean("rad_vet","ray_trk_merge");
       }
       if (trk_merge) {
-        if (trk_old != 0) {
-          std::cout << "### FATAL ERROR in " << __FILE__ << std::endl
-                    << "<rad_vet>/ray_trk_merge: static lines only (ray_trk_old = 0)"
-                    << std::endl;
-          std::exit(EXIT_FAILURE);
-        }
         if (pin->DoesParameterExist("rad_vet","ray_trk_thin")) {
           trk_thin = pin->GetBoolean("rad_vet","ray_trk_thin");
         }
         pin_trk_ = pin;
         trk_rung = pin->GetOrAddInteger("rad_vet","ray_trk_rung_now",-2);
+        trk_rungl = pin->GetOrAddInteger("rad_vet","ray_trk_rung_line",-2);
       }
       if (pin->DoesParameterExist("rad_vet","ray_trk_store")) {
         trk_store = pin->GetReal("rad_vet","ray_trk_store");
