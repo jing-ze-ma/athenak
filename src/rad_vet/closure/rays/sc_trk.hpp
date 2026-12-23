@@ -80,6 +80,10 @@ struct TrkRange {
 // goes on with TrkData::st, 1 the way's start, 2 the first cell above the ray cut
 struct TrkPiece {int l, s, n, f;};
 struct TrkCell {TrkReal chi, s;};            // comoving
+// what the rays read of a cell, 48 bytes: chi gamma and S/gamma^4, so that no crossing needs
+// gamma (its depth chi (1 - b.n) len, its T = S/(1 - b.n)^4), this S's slopes, beta, and the
+// rates of S and chi (0: static)
+struct alignas(16) TrkOne {double chi, s; float g[3], b[3], rs, rc;};
 struct TrkArea {Real r0, r1, t0, t1, p0, p1;};   // a cell's faces: r, theta, phi (low, high)
 
 // The mesh maps onto itself by its lanes: phi steps (sp), the cube's 24 rotations (cs),
@@ -503,6 +507,7 @@ struct TrkData {
   DvceArray1D<TrkCell> cs;
   DvceArray1D<TrkSlope> gd;
   DvceArray1D<TrkVec> be;
+  DvceArray1D<TrkOne> co;            // the three as the walk and the tallies read them (TrkPack)
   DvceArray1D<TrkReal> q;            // one batch (TrkStore)
   DvceArray1D<TrkCell> st;           // (2*line + way, lane): D, Sx where a piece ended
   DvceArray1D<TrkCell> b0;           // (line, lane): the entering D, Sx at the cut
@@ -538,6 +543,7 @@ template <> inline TrkStep<TRK_CS> TrkLaneStep<TRK_CS>(const TrkData &D) {
 void TrkCut(TrkData &D, const int ic);   // (the lines' parts below shell ic)
 void TrkRanges(TrkData &D);              // (the batches of the present cut and store)
 void TrkSumRanks(TrkData &D, const DvceArray2D<Real> &a);
+void TrkPack(TrkData &D, const bool dop);   // (cs, gd, be -> co)
 void TrkShellSet(TrkData &D);
 void TrkShellStar(TrkData &D, const bool dop);
 void TrkShellTell(TrkData &D, const Real top);

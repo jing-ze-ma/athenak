@@ -1038,6 +1038,7 @@ void RadiationVet::TrkSetup(int i0) {
   Kokkos::deep_copy(D.b0, TrkCell{0.0, 1.0});
   Kokkos::deep_copy(D.cs, TrkCell{0.0, 0.0});
   Kokkos::deep_copy(D.gd, TrkSlope{0.0, 0.0, 0.0});
+  TrkPack(D, false);
   TrkLeaves(D, 0.0, [](const int) {});
   D.iso = DvceArray2D<Real>("trk_iso", TRK_N, nc);
   D.biso = DvceArray2D<Real>("trk_biso", 5, nbu);
@@ -1058,11 +1059,36 @@ void RadiationVet::TrkSetup(int i0) {
   if (trk_shell && !D.mir[0] && !D.mir[1]) {
     TrkShellSet(D);
     const TrkData &M = *D.mn;
-    add(M.cs, M.gd, M.be, M.b0, M.st, D.kt, D.ks, D.kf);
+    add(M.cs, M.gd, M.be, M.co, M.b0, M.st, D.kt, D.ks, D.kf);
     for (size_t q = 0; q < M.us.size(); ++q) {add(M.us[q], M.bus[q]);}
   }
   D.own = 1.0e-9*own;
   if (!trk_inb) {TrkScratchDrop();}   // (the shared scratch is made next: not both at once)
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void TrkPack
+//! \brief the cells as the walk and the tallies read them (TrkOne)
+
+void TrkPack(TrkData &D, const bool dop) {
+  auto cs = D.cs;
+  auto gd = D.gd;
+  auto be = D.be;
+  auto co = D.co;
+  Kokkos::parallel_for("trk_pack", Kokkos::RangePolicy<DevExeSpace,
+                       Kokkos::IndexType<int64_t>>(0, static_cast<int64_t>(D.nc)*D.n3),
+  KOKKOS_LAMBDA(const int64_t t) {
+    const TrkCell c = cs(t);
+    const TrkSlope g = gd(t);
+    TrkVec b = {0.0, 0.0, 0.0, 1.0};
+    if (dop) {b = be(t);}
+    const TrkReal w = TrkInv(b.d*b.d), f = w*w;
+    co(t) = TrkOne{c.chi*b.d, c.s*f,
+                   {static_cast<float>(f*g.a), static_cast<float>(f*g.b),
+                    static_cast<float>(f*g.c)},
+                   {static_cast<float>(b.a), static_cast<float>(b.b),
+                    static_cast<float>(b.c)}, 0.0f, 0.0f};
+  });
 }
 
 //----------------------------------------------------------------------------------------
@@ -1215,6 +1241,7 @@ void RadiationVet::TrkLoad() {
     if (f < 1) {g.a *= f; g.b *= f; g.c *= f;}
     gd(t) = g;
   });
+  TrkPack(D, dop);
 }
 
 //----------------------------------------------------------------------------------------
@@ -1367,6 +1394,7 @@ template <class T> static int64_t TrkReals(const int64_t n) {
 static int64_t TrkScratchSource(const TrkData &D) {
   const int64_t nt = static_cast<int64_t>(D.nc)*D.n3, nl = static_cast<int64_t>(D.nl)*D.n3;
   return TrkReals<TrkCell>(nt) + TrkReals<TrkSlope>(nt) + TrkReals<TrkVec>(nt) +
+         TrkReals<TrkOne>(nt) +
          TrkReals<TrkCell>(2*nl) + TrkReals<TrkCell>(nl);
 }
 
@@ -1399,7 +1427,7 @@ void RadiationVet::TrkScratch() {
     MemArenaRemake(need + static_cast<int64_t>(more*(need - off)));
   }
   const int64_t have = in ? marena.extent(0) : 0;
-  D.ow.resize(D.us.size() + 6);
+  D.ow.resize(D.us.size() + 7);
   auto set = [&](const size_t j, const char *nm, const int64_t n) {
     if (off + n <= have) {
       DvceArray1D<Real> x(marena.data() + off, n);
@@ -1423,6 +1451,7 @@ void RadiationVet::TrkScratch() {
     src(D.cs, "trk_cs", nt);
     src(D.gd, "trk_gd", nt);
     src(D.be, "trk_be", nt);
+    src(D.co, "trk_co", nt);
     src(D.st, "trk_st", 2*nw);
     src(D.b0, "trk_b0", nw);
   }
@@ -1449,6 +1478,7 @@ void RadiationVet::TrkScratchDrop() {
   trk->cs = trk->st = trk->b0 = DvceArray1D<TrkCell>();
   trk->gd = DvceArray1D<TrkSlope>();
   trk->be = DvceArray1D<TrkVec>();
+  trk->co = DvceArray1D<TrkOne>();
   trk->ow.clear();
 }
 
