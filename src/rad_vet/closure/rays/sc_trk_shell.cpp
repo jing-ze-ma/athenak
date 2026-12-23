@@ -60,7 +60,7 @@ void TrkShellSet(TrkData &D) {
   M.cs = DvceArray1D<TrkCell>("trk_mcs", nc);
   M.gd = DvceArray1D<TrkSlope>("trk_mgd", nc);
   M.be = DvceArray1D<TrkVec>("trk_mbe", nc);
-  M.co = DvceArray1D<TrkOne>();
+  M.co = DvceArray1D<TrkOne>("trk_mco", nc);
   if (D.rt.size() > 0) {
     M.rt = DvceArray1D<TrkRate>("trk_mrt", nc);
   }
@@ -172,6 +172,7 @@ void TrkShellStar(TrkData &D, const bool dop) {
       mb(c) = TrkVec{u, 0.0, 0.0, 1.0/sqrt(1.0 - u*u)};
     }
   });
+  TrkPack(M, dop);
 }
 
 //----------------------------------------------------------------------------------------

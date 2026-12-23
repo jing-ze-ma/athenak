@@ -514,13 +514,12 @@ struct TrkData {
   DvceArray1D<TrkSlope> gd;
   DvceArray1D<TrkVec> be;
   DvceArray1D<TrkRate> rt;
-  DvceArray1D<TrkOne> co;            // cs, gd, be, rt as the walk reads them (TrkPack)
+  DvceArray1D<TrkOne> co;            // the four as the walk and the tallies read them (TrkPack)
   DvceArray1D<TrkReal> q;            // one batch (TrkStore)
   DvceArray1D<TrkCell> st;           // (2*line + way, lane): D, Sx where a piece ended
   bool loc = false;                  // I^0 = S everywhere (rays_td_init = local)
   bool rest = false;                 // the lag that no longer changes (TrkLagNew)
   DvceArray1D<float> sr, se;         // the steady light's rate over c, and the lag, there
-  DvceArray1D<Real> cnt;             // a walk's nneg
   DvceArray1D<TrkCell> b0;           // (line, lane): the entering D, Sx at the cut
   DvceArray2D<Real> iso;             // (slot, c): the tallies of I = 1
   DvceArray2D<Real> biso;            // (5, slot) of bus: (5, slot*n3 + lane), the light entering
@@ -540,6 +539,7 @@ struct TrkData {
   DvceArray2D<Real> kt, kb, ks, kf;
   Real hin[2] = {0.0, 0.0}, end[4] = {0.0, 0.0, 0.0, 0.0};
   // crossings with mean light < 0, with Sx < 0, whose rate asks for old light < 0
+  Kokkos::View<Real[3], DevMemSpace> cnt{"trk_cnt"};   // (TrkWalk's counts, on the device)
   Real nneg[3] = {0.0, 0.0, 0.0};
 };
 
@@ -553,6 +553,7 @@ void TrkCut(TrkData &D, const int ic);   // (the lines' parts below shell ic)
 void TrkRanges(TrkData &D);              // (the batches of the present cut and store)
 void TrkHold(TrkData &D, const int m);   // (TrkPts for the interval m, both stars')
 void TrkSumRanks(TrkData &D, const DvceArray2D<Real> &a);
+void TrkPack(TrkData &D, const bool dop);   // (cs, gd, be -> co)
 void TrkShellSet(TrkData &D);
 void TrkShellStar(TrkData &D, const bool dop);
 void TrkShellTell(TrkData &D, const Real top);
