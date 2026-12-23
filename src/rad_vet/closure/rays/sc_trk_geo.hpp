@@ -43,6 +43,8 @@ struct Mesh { int n1, n2, n3; double ta, dt, dp; std::vector<double> rf, tf, cf;
     j = std::min(std::max((int)((th - ta)/dt), 0), n2 - 1); k = (int)(u3*m); return {th, u3*m*dp}; }
   // a crossing's slot in its shell and its lane
   void Slot(int i, int j, int k, int, int &c, int &l) const { const int nk = n3/F(i), u = m/F(i), q = ((k%nk) + nk)%nk; c = j*u + q%u; l = q/u; } };
+// the volume centre of a cell in theta
+inline double ThetaV(const double t0, const double t1) { return t1 - t0 < 1e-3 ? 0.5*(t0 + t1) : (sin(t1) - t1*cos(t1) - sin(t0) + t0*cos(t0))/(cos(t0) - cos(t1)); }
 struct Seg { short i, j; int dk; unsigned char xf, xb; float len, n[3], xi[6], fe[3], fx[3]; };   // j: the slot in shell i, dk: lane 0's lane there; n: in the cell centre's frame; fe, fx: in the frame of the face entered, left
           // xf, xb: face left through forward /
                                                                                        // backward (0 r-,1 r+,2 t-,3 t+,4 p-,5 p+)
