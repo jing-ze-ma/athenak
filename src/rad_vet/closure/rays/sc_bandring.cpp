@@ -10,6 +10,7 @@
 //!    rays/sc_sph_sweep.cpp
 //!  calls into: rays/sc_sph_globalband.cpp, rays/sc_sph_halo_exact.cpp
 
+#include <algorithm>
 #include <cstdint>
 
 #include "athena.hpp"
@@ -43,7 +44,9 @@ struct ScRingK {
   // shell index read and write every level's band in the slot)
   const int *x1f;
   int rlv;
-  int rhd;   // (ray_local_ring: the release copies directions rhd .. rhd + 62 only; -1 all)
+  // the directions copied: the release nrh from rhd (ray_local_ring, ray_jiang_lean: the
+  // half the pass wrote), the copy-in nah from ahd (the half it will read), else all
+  int rhd, nrh, ahd, nah;
   bool hrl, haq;
   // value of the wide slab of slot s (depth wl) of block m at band index (kb, jb);
   // -1 outside the shell's rectangle
@@ -105,14 +108,14 @@ struct ScRingK {
       const int wl = out ? rlw : aqw;
       // 32-bit index arithmetic (nrl, ncp < 2^31, checked on the host)
       int r = static_cast<int>(t);
-      const int v = r % n;
-      r /= n;
+      const int nv = out ? nrh : nah;
+      const int v = (out ? rhd : ahd) + r % nv;
+      r /= nv;
       const int kk = r % nx3;
       r /= nx3;
       const int jj = r % nx2;
       const int m = r/nx2;
       if (out && rlv >= 0 && (x1f[m] >> 3) != rlv) {return;}
-      if (out && rhd >= 0 && (v < rhd || v >= rhd + 63)) {return;}
       const int64_t qi = v + static_cast<int64_t>(n)*(kk + static_cast<int64_t>(nx3)*jj);
       const int64_t qc = oc[m*ocs0 + i*ocs1] + qi;
       const int64_t qw = Wadr(s, wl, m, v, kk + w, jj + w);
@@ -311,8 +314,14 @@ void RadiationVet::ScRingFlush() {
     auto st_ = vgd_rg_store;
     const int64_t nsv = sv.kind ? sv_n : 0;
     const int64_t nin = static_cast<int64_t>(nmb)*n*nx3*nx2;
-    const int64_t nrl = rl.kind ? nin : 0;
-    const int64_t ncp = (aq.kind && aq.copyin) ? nin : 0;
+    const int hr = (rl.kind && !vgd_rg_hd.empty()) ? vgd_rg_hd[rl.i] : -1;
+    // (an outward shell of ray_jiang_lean, its band restored: only its inward half)
+    const int ha = (aq.kind && aq.restore && vgd_jlx && vgd_nb1 == 1 &&
+                    !vgd_rg_hd.empty() && vgd_rg_hd[aq.i] >= 0) ?
+                   n/2 - vgd_rg_hd[aq.i] : -1;
+    const int nr = (hr >= 0) ? n/2 : n, na = (ha >= 0) ? n/2 : n;
+    const int64_t nrl = rl.kind ? nin/n*nr : 0;
+    const int64_t ncp = (aq.kind && aq.copyin) ? nin/n*na : 0;
     const int64_t nrs = (aq.kind && aq.restore) ? rs_n : 0;
     const int64_t ntot = nsv + nrl + ncp + nrs + 1;
     if (nin >= static_cast<int64_t>(INT32_MAX)) {
@@ -369,7 +378,10 @@ void RadiationVet::ScRingFlush() {
     k.aqw = aq.kind ? vgd_rg_wfull[aq.i] : 0;
     k.x1f = vgd_x1f.data();
     k.rlv = rl.kind ? vgd_rg_lv[rl.i] : -1;
-    k.rhd = (rl.kind && !vgd_rg_hd.empty()) ? vgd_rg_hd[rl.i] : -1;
+    k.rhd = std::max(hr, 0);
+    k.nrh = nr;
+    k.ahd = std::max(ha, 0);
+    k.nah = na;
     k.hrl = rl.kind;
     k.haq = aq.kind;
     Kokkos::parallel_for("vet_vgd_ring", Kokkos::RangePolicy<>(vgd_cur, 0, ntot), k);

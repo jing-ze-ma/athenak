@@ -47,7 +47,8 @@ inline int ScBandFillDepth(const int w, const int nb1, const std::vector<int> &w
   return ws;
 }
 
-// the edge flags ed(m, q) of shells q0 .. q1 of blocks 0 .. nmb - 1, band depth ws around
+// the edge flags ed(m, q) (0: none, else the number of such quads) of shells q0 .. q1 of
+// blocks 0 .. nmb - 1, band depth ws around
 // the interior (wb .. wb + nx - 1); cs_ (m, v, k, j, q): ln chi (v 0), beta (v 2..4)
 template <class CS, class OK>
 void ScEdgeScan(const DevExeSpace &ex, const CS &cs_, const bool dop, const int nmb,
@@ -67,8 +68,7 @@ void ScEdgeScan(const DevExeSpace &ex, const CS &cs_, const bool dop, const int 
       bm = fmax(bm, sqrt(SQR(cs_(m,2,kk,jj,q)) + SQR(cs_(m,3,kk,jj,q)) +
                          SQR(cs_(m,4,kk,jj,q))));
     }
-    // (atanh(0) = 0 exactly: skipped without the beta slots; a flag already set is not
-    // written again, so the threads of one shell do not fight over its cache line)
+    // (atanh(0) = 0 exactly: skipped without the beta slots)
     bool f = !(fmax(fmax(a, b), fmax(c, d)) - fmin(fmin(a, b), fmin(c, d)) <
                (1.0 - 1.0e-9)*log(kVetCornerRatio) - (dop ? 2.0*atanh(bm) : 0.0));
     if (src && !f) {
@@ -77,7 +77,7 @@ void ScEdgeScan(const DevExeSpace &ex, const CS &cs_, const bool dop, const int 
       f = !(fmax(fmax(sa, sb), fmax(sc, sd)) - fmin(fmin(sa, sb), fmin(sc, sd)) <
             (1.0 - 1.0e-9)*log(kVetCornerRatio) - (dop ? 8.0*atanh(bm) : 0.0));
     }
-    if (f && ed(m,q) == 0) {ed(m,q) = 1;}
+    if (f) {Kokkos::atomic_add(&ed(m,q), 1);}
   });
 }
 

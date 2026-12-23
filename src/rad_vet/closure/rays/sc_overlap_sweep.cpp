@@ -14,6 +14,7 @@
 //! list vgd_edl, run by the general kernel.
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <type_traits>
 #include <vector>
@@ -66,6 +67,10 @@ struct ScOvRay {
            ScOvGm &g) const {
     return GeoC<JL>(d, m, k, j, i, g, ScOvNoChart{});
   }
+  KOKKOS_INLINE_FUNCTION
+  bool GeoAx(const int d, const int m, const int j, const int i, ScOvGm &g) const {
+    return GeoP<true, true>(d, m, wb, j, i, g, ScOvNoChart{}, 0.0, 1.0, 0.0);
+  }
   // CH: ScOvNoChart (uniform theta, a wedge: today's foot) or ScOvRayC (a stretched theta
   // / the full sphere: the node table, the pole's chart, the global band's phi and the
   // cell window, as sc_sph_sweep_body.inc's), at compile time
@@ -73,12 +78,20 @@ struct ScOvRay {
   KOKKOS_INLINE_FUNCTION
   bool GeoC(const int d, const int m, const int k, const int j, const int i,
             ScOvGm &g, const CH &ch) const {
+    return GeoP<JL>(d, m, k, j, i, g, ch, tg(m,k-wb,j-wb,2), tg(m,k-wb,j-wb,3),
+                    ch.on ? 0.0 : lg.Ph(sz, m, k, wb));
+  }
+  // the reader at azimuth ph (sin, cos: sp, cp).  AX: a table's (ScOvTb), at azimuth 0
+  // whatever its column k, whose foot offsets every column takes
+  template <bool JL, bool AX = false, class CH>
+  KOKKOS_INLINE_FUNCTION
+  bool GeoP(const int d, const int m, const int k, const int j, const int i,
+            ScOvGm &g, const CH &ch, const Real sp, const Real cp, const Real ph) const {
     Real nx = dir(d,0), ny = dir(d,1), nz = dir(d,2);
     const Real st = tg(m,k-wb,j-wb,0), ct = tg(m,k-wb,j-wb,1);
-    const Real sp = tg(m,k-wb,j-wb,2), cp = tg(m,k-wb,j-wb,3);
     Real mr;
     if constexpr (JL) {
-      jx.N(m, k, j, d, nx, ny, nz);
+      ScLocCart(dir(d,0), dir(d,1), dir(d,2), st, ct, sp, cp, nx, ny, nz);
       mr = dir(d,0);
       if (inw != jx.In(d)) {return false;}
     } else {
@@ -104,10 +117,12 @@ struct ScOvRay {
         thu = acos(fmin(fmax(wz/sqrt(wx*wx + wy*wy + wz*wz), -1.0), 1.0)) + sh;
       }
     }
-    const int sj = lg.Sj(m, wb), sk = lg.Sk(m, wb);
+    // (a table's one fraction for every column: the foot's offset itself, k + sk = 0, so
+    // rounded alike on every block)
+    const int sj = lg.Sj(m, wb), sk = AX ? -k : lg.Sk(m, wb);
     if constexpr (CH::on) {
       const Real th = ch.sth ? ch.thn(m,j) : lg.Th(sz, m, j, wb);
-      Real dph = atan2(wy, wx) - (ch.gph ? ch.phc(m,k) : lg.Ph(sz, m, k, wb));
+      Real dph = atan2(wy, wx) - (AX ? ph : (ch.gph ? ch.phc(m,k) : lg.Ph(sz, m, k, wb)));
       dph -= 2.0*M_PI*floor((dph + M_PI)/(2.0*M_PI));
       ScPoleChart(ch.pol != 0, th, thu, dph);   // (behind the pole: the extended chart)
       const Real fj = ch.sth ? ScThFj(ch.thn, m, j, thu, ch.c2w, sj)
@@ -119,7 +134,8 @@ struct ScOvRay {
       g.uk = fk - floor(fk);
       // (the general kernel's clamp: the band, on the full sphere the cell's window of
       // shell iu's filled depth; counted, a clamp is FATAL at ScPost)
-      int jlo = 0, jhi = ch.c2w - 2, klo = 0, khi = ch.c3w - 2;
+      // (a table's column k = wb stands for all: every one's stencil inside the band)
+      int jlo = 0, jhi = ch.c2w - 2, klo = 0, khi = AX ? (2*wb - 1) : (ch.c3w - 2);
       if (ch.pol) {
         const int wu = ch.wsd((inw || g.typ == 3) ? 0 : 1, g.iu);
         klo = k - wu;
@@ -134,7 +150,7 @@ struct ScOvRay {
       if (g.k0 > khi) {g.k0 = khi; g.uk = 1.0; clp = true;}
       if (clp) {Kokkos::atomic_add(&ch.cnt(0), 1.0);}
     } else {
-    Real dph = atan2(wy, wx) - lg.Ph(sz, m, k, wb);
+    Real dph = atan2(wy, wx) - ph;
     dph -= 2.0*M_PI*floor((dph + M_PI)/(2.0*M_PI));
     const Real fj = (j + sj) + (thu - lg.Th(sz, m, j, wb))/lg.Dx2(sz, m);
     const Real fk = (k + sk) + dph/lg.Dx3(sz, m);
@@ -166,6 +182,10 @@ struct ScOvRayC : ScOvRay {
   bool Geo(const int d, const int m, const int k, const int j, const int i,
            ScOvGm &g) const {
     return GeoC<JL>(d, m, k, j, i, g, *this);
+  }
+  KOKKOS_INLINE_FUNCTION
+  bool GeoAx(const int d, const int m, const int j, const int i, ScOvGm &g) const {
+    return GeoP<true, true>(d, m, wb, j, i, g, *this, 0.0, 1.0, 0.0);
   }
 };
 
@@ -202,6 +222,8 @@ struct ScOvSolve {
   bool blx = false;
   int bxs = 0, nmbt = 1;
   DvceArray4D<Real> bxr;
+  DvceArray1D<ScOvTb> tb;   // (ray_jiang_lean: the readers' geometry; shell i's from ti)
+  int ti = 0;
 
   template <int F>
   KOKKOS_INLINE_FUNCTION
@@ -220,11 +242,35 @@ struct ScOvSolve {
     constexpr bool pot = (JL & 16) != 0;   // (the full sphere: MixP)
     Real fo = jl ? 0.0 : ovk.Foot(t, m, i);
     ScOvGm g;
-    if (!ray.template Geo<(JL != 0)>(d, m, k, j, i, g)) {return;}
+    Real jCc = 0.0, jsc = 1.0, jsm = 1.0;
+    if constexpr (jl) {
+      if (ray.inw != ray.jx.In(d)) {return;}
+      const ScOvTb &q = tb(ti + (m*nx2 + j - wb)*n + d);
+      g.typ = q.typ;
+      g.iu = (g.typ == 3) ? i : (ray.inw ? (i + 1) : (i - 1));
+      g.j0 = j + q.dj;
+      g.k0 = k + q.dk;
+      g.uj = q.uj;
+      g.uk = q.uk;
+      g.ds = q.ds;
+      g.dso = q.dso;
+      g.ir = q.ir;
+      g.cot = q.cot;
+      jCc = q.Cc;
+      jsc = q.sc;
+      jsm = q.sm;
+      const Real r = ray.x1v(m,i);
+      g.mr = ray.dir(d,0);
+      g.zr = r*fabs(g.mr);
+      g.p2 = fmax(r*r - g.zr*g.zr, 0.0);
+      ray.jx.N(m, k, j, d, g.nx, g.ny, g.nz);
+    } else {
+      if (!ray.template Geo<false>(d, m, k, j, i, g)) {return;}
+    }
     const ScSt4 st{g.k0, g.k0 + 1, g.j0, g.j0 + 1, g.uj, g.uk};
     // (a moving gas: each cell its own Gamma, ScLab; the 4 stencil cells' once)
     auto lnG = [&](const int q) {
-      return ScLnGamS(g.nx, g.ny, g.nz, p(q,2), p(q,3), p(q,4), p(q,5));
+      return ScLnGamL(g.nx, g.ny, g.nz, p(q,2), p(q,3), p(q,4), p(q,5));
     };
     Real lg4[4];
     for (int e = 0; dop && e < 4; ++e) {
@@ -271,16 +317,11 @@ struct ScOvSolve {
     // ray_jiang_lean: the foot at index d (a turned ray: its mirror), bilinear in the
     // upwind shell's cells, each corner's light mixed with its angular neighbours (Jiang's
     // explicit term, ScJlx::At); the jump's corners the same mixed light
-    Real jCc = 0.0, jsc = 1.0, jcot = 0.0, jsm = 1.0;
+    Real jcot = 0.0;
     int c3j = 0;
     const int64_t bj = jl ? vi.Base(m, g.iu, c3j) : 0;
     if (jl) {
       jcot = g.cot;
-      if constexpr (pot) {
-        ray.jx.MixP(d, g.ir, jcot, g.ds, g.typ == 3, jCc, jsc, jsm, (g.typ == 1) ? i : -1, m);
-      } else {
-        ray.jx.Mix(d, g.ir, jcot, g.ds, g.typ == 3, jCc, jsc, (g.typ == 1) ? i : -1, m);
-      }
       {   // (lean_g, rays/sc_jlx_kern.hpp: one gain per reader, its reads at the nearest
           // corner except the own ring's (the psi gain's upwind node, the own index): the
           // stencil's bilinear means, made here once; the light of index d bilinear)
@@ -408,7 +449,7 @@ void RadiationVet::ScOvGeo() {
   const int nkj = nx2*nx3, c2 = nx2 + 2*wb, c3 = nx3 + 2*wb;
   const int nmb = pmy_pack->nmb_thispack, is = indcs.is, n1 = indcs.nx1;
   const int x1g = (vgd_nb1 > 1) ? 1 : 0;   // (several levels: also the x1 ghost shells)
-  T.held[0] = T.held[1] = -1;
+  T.held[0] = T.held[1] = T.heldt[0] = T.heldt[1] = -1;
   auto cs_ = vgd_cs;
   const bool dop = ScDop();
   // (several levels: the band is filled to the swept levels' deepest read only, as
@@ -467,15 +508,64 @@ void RadiationVet::ScOvGeo() {
   auto mh = Kokkos::create_mirror_view(T.mb);
   for (int m = 0; m < nmb; ++m) {mh(m) = mb[m];}
   Kokkos::deep_copy(T.mb, mh);
-  // (with the beta slots: + each cell's ScBetaS)
+  // (with the beta slots: + each cell's ln ScBetaS)
   const int ncs = vgd_cs.extent_int(1);
   RV_REALLOC(T.p, 2*T.kPl*nmb*c3*c2, ncs + ((ncs >= 5) ? 1 : 0));
   RV_REALLOC(T.o, 2*T.kPl*nmb*nkj, cln_rslope ? 8 : 6);   // (7, 8: ray_slope)
+  if (vgd_jlx) {
+    RV_REALLOC(T.t, 2*T.kPl*nmb*nx2*n);
+    auto dh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_dir);
+    T.hin = (n % 2 == 0) ? ((dh(0,0) < 0.0) ? 0 : n/2) : -1;
+    for (int d = 0; d < n && T.hin >= 0; ++d) {
+      if ((dh(d,0) < 0.0) != (d >= T.hin && d < T.hin + n/2)) {T.hin = -1;}
+    }
+  }
+}
+
+// shells qa .. qb of the readers' table (ScOvTb) for one pass and x1 level: every
+// (block, row, direction) of the pass; ray: ScOvRay or, with a chart, ScOvRayC; POT: MixP
+template <bool POT, class R>
+void ScOvGeom(const R &ray, const ScOvRays &T, const DevExeSpace &ex, const int m0,
+              const int m1, const int nx2, const int n, const int nb, const int qa,
+              const int qb) {
+  constexpr int kPl = ScOvRays::kPl;
+  auto t_ = T.t;
+  auto mb_ = T.mb;
+  const int wb = ray.wb;
+  par_for("vet_foot_geom", ex, qa, qb, m0, m1 - 1, 0, nx2 - 1, 0, n - 1,
+  KOKKOS_LAMBDA(const int q, const int b, const int jj, const int d) {
+    const int m = mb_(b);
+    ScOvGm g;
+    if (!ray.GeoAx(d, m, jj + wb, q, g)) {return;}
+    ScOvTb t;
+    t.uj = g.uj;
+    t.uk = g.uk;
+    t.ds = g.ds;
+    t.dso = g.dso;
+    t.ir = g.ir;
+    t.cot = g.cot;
+    t.dj = static_cast<int16_t>(g.j0 - (jj + wb));
+    t.dk = static_cast<int16_t>(g.k0 - wb);
+    t.typ = static_cast<int16_t>(g.typ);
+    t.pad = 0;
+    t.Cc = 0.0;
+    t.sc = t.sm = 1.0;
+    const int im = (g.typ == 1) ? q : -1;
+    if constexpr (POT) {
+      ray.jx.MixP(d, g.ir, g.cot, g.ds, g.typ == 3, t.Cc, t.sc, t.sm, im, m);
+    } else {
+      ray.jx.Mix(d, g.ir, g.cot, g.ds, g.typ == 3, t.Cc, t.sc, im, m);
+    }
+    t_(((q % (2*kPl))*nb + m)*nx2*n + jj*n + d) = t;
+  });
 }
 
 // vet_foot_shell's launch (today's bounds)
+// (its name in a kernel timer: _e where the shell's readers test the corner rule or walk)
 template <class S>
 void ScOvLaunch(const S &s, const DevExeSpace &ex, const int c0, const int c1) {
+  const char *nm = (s.s.edge || s.s.wk || s.s.wkj != 0) ? "vet_foot_shell_e"
+                                                        : "vet_foot_shell";
 #if defined(KOKKOS_ENABLE_CUDA) && !defined(ATHENA_LB_SCOV) && \
     defined(KOKKOS_ARCH_HOPPER90)
 #define ATHENA_LB_SCOV 6   // (H200 c261: -3.7 % s/cycle, bitwise; other archs unmeasured)
@@ -483,11 +573,11 @@ void ScOvLaunch(const S &s, const DevExeSpace &ex, const int c0, const int c1) {
 #if defined(KOKKOS_ENABLE_CUDA) && defined(ATHENA_LB_SCOV)
   // (build-time register cap, blocks of 128: 4 = 128, 5 = 102, 6 = 85 registers; the
   // same arithmetic, only occupancy and spills change: bitwise)
-  Kokkos::parallel_for("vet_foot_shell", Kokkos::Experimental::require(
+  Kokkos::parallel_for(nm, Kokkos::Experimental::require(
       Kokkos::RangePolicy<DevExeSpace, Kokkos::LaunchBounds<128, ATHENA_LB_SCOV>>(
           ex, c0, c1), Kokkos::Experimental::WorkItemProperty::HintLightWeight), s);
 #else
-  Kokkos::parallel_for("vet_foot_shell", ScShellPol(ex, c0, c1), s);
+  Kokkos::parallel_for(nm, ScShellPol(ex, c0, c1), s);
 #endif
 }
 
@@ -495,7 +585,7 @@ void ScOvLaunch(const S &s, const DevExeSpace &ex, const int c0, const int c1) {
 //----------------------------------------------------------------------------------------
 //! \fn bool RadiationVet::ScOvSweep
 //! \brief the swept level's readers of plain shell i; true: some may wait in vgd_edl
-//! (general kernel)
+//! (general kernel), about ScOvRays::ned
 
 bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe, const int l) {
   ScOvRays &T = vgd_ov->ry;
@@ -528,7 +618,7 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe, const i
       p_(c,0) = cs_(m,0,k,j,q);
       p_(c,1) = cs_(m,1,k,j,q);
       for (int v = 2; dop && v < 5; ++v) {p_(c,v) = cs_(m,v,k,j,q);}
-      if (dop) {p_(c,5) = ScBetaS(p_(c,2), p_(c,3), p_(c,4));}
+      if (dop) {p_(c,5) = log(ScBetaS(p_(c,2), p_(c,3), p_(c,4)));}
       if (k < wb || k >= wb + nx3 || j < wb || j >= wb + nx2) {return;}
       if (q < is || q > ie) {return;}
       const int a = (q % (2*kPl))*no + (m*nx3 + k - wb)*nx2 + j - wb;
@@ -545,10 +635,12 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe, const i
       }
     });
   }
-  bool edge = false;
+  int64_t neq = 0;   // (edge quads: each the foot of about one reader per direction)
   for (int m = 0; m < nmb; ++m) {
-    edge = edge || (vgd_x1lv[m] == lv && (T.edge(m,iu) != 0 || T.edge(m,i) != 0));
+    if (vgd_x1lv[m] == lv) {neq += T.edge(m,iu) + T.edge(m,i);}
   }
+  const bool edge = (neq > 0);
+  T.ned = static_cast<int>(std::min<int64_t>(neq*(n/2), INT_MAX));
   if (edge) {
     if (vgd_edl.extent_int(0) < vgd_shn[pp]) {RV_REALLOC(vgd_edl, vgd_shn[pp]);}
     if (!vgd_edn.is_allocated()) {
@@ -571,7 +663,22 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe, const i
   const int wkj = gedge ? ((vgd_jlx_mu >> 5) & 7) : 0;
   // ray_book_lite (sp): the plain shells' readers book their x1 crossing as the body's
   const bool blx = vgd_blite && vgd_jlx && vgd_bx_open;
+  // (the readers' table of shell i's batch: plain shells, the pass's only)
+  auto geom = [&](const auto &ray, auto pot) {
+    const int h = i/kPl, key = 2*(lv*(ie + kPl) + h) + pp;
+    if (T.heldt[h % 2] == key) {return;}
+    T.heldt[h % 2] = key;
+    // (swept shells only: below the cut a chord may leave the band, a counted clamp)
+    const int lc = (vgd_nb1 > 1) ? vgd_lcl[lv] : vgd_scut;
+    const bool lo = (lv == 0 || vgd_lcl[lv - 1] >= indcs.nx1);   // (none swept below)
+    const int ia = is + lc + ((!inw && lo) ? 1 : 0);
+    const int ib = ie - ((inw && lv == vgd_nb1 - 1) ? 1 : 0);
+    ScOvGeom<decltype(pot)::value>(ray, T, vgd_cur, m0, m1, nx2, n, nmb,
+                                   std::max(h*kPl, ia), std::min(h*kPl + kPl - 1, ib));
+  };
   auto go = [&](auto sv) {
+    sv.tb = T.t;
+    sv.ti = (i % (2*kPl))*nmb*nx2*n;
     sv.blx = blx;
     sv.bxs = (l >= 0) ? (l & 1) : 0;
     sv.nmbt = nmb;
@@ -611,12 +718,16 @@ bool RadiationVet::ScOvSweep(const bool inw, const int i, const int spe, const i
                       s.rd, s.br, s.fsw, s.wk});
     };
     const bool lk = (vgd_jlx_mu & 24) != 0;
+    if (vgd_pol) {geom(rc, std::true_type{});} else {geom(rc, std::false_type{});}
     if (vgd_pol) {
       if (lk) {goc(std::integral_constant<int, 30>{});} else {goc(std::integral_constant<int, 26>{});}
     } else {
       if (lk) {goc(std::integral_constant<int, 14>{});} else {goc(std::integral_constant<int, 10>{});}
     }
-  } else if (vgd_jlx && (vgd_jlx_mu & 24)) {go(ScOvSolve<6>{s.edge,
+    return edge;
+  }
+  if (vgd_jlx) {geom(s.ray, std::false_type{});}
+  if (vgd_jlx && (vgd_jlx_mu & 24)) {go(ScOvSolve<6>{s.edge,
       s.dop, s.spe, s.n, s.nkj, s.nx2, s.wb, s.c2, s.c3, s.i, s.pu, s.pi, s.oi, s.L, s.El,
       s.En, s.p, s.o, s.ray, s.vi, s.tdk, s.ovk, s.rd, s.br, s.fsw, s.wk});
   } else if (vgd_jlx) {go(ScOvSolve<2>{s.edge, s.dop, s.spe, s.n,

@@ -366,7 +366,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     // edge = true runs that list (the codes are independent: same bits as one launch)
     auto run_split = [&](const DvceArray1D<int> &cl, const int c0, const int c1,
                          const int i, const int l, const bool edge,
-                         const DevExeSpace &ex) {
+                         const DevExeSpace &ex, const int ned = INT_MAX) {
       if (c1 <= c0) {return;}
       if (vgd_edl.extent_int(0) < c1 - c0) {Kokkos::realloc(vgd_edl, c1 - c0);}
       if (!vgd_edn.is_allocated()) {
@@ -399,15 +399,18 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
 #define VET_VGD_SPOL(a, b) ScShellPol(ex, a, b)
 #endif
       if (edge) {
-        Kokkos::parallel_for("vet_vgd_shell_edge", VET_VGD_SPOL(0, c1 - c0),
-        KOKKOS_LAMBDA(const int c) {
-          if (c >= En_()) {return;}
-          int m, k, j, d;
-          item(E_(c), m, k, j, d);
-          if (bq_ != nullptr) {
-            (*bq_)(m, k, j, d, i, l, f_);
-          } else {
-            (*bp_)(m, k, j, d, i, l, f_);
+        // (nth threads, each every nth-th entry: the list's length stays on the device)
+        const int nth = std::max(1, std::min(c1 - c0, ned));
+        Kokkos::parallel_for("vet_vgd_shell_edge", VET_VGD_SPOL(0, nth),
+        KOKKOS_LAMBDA(const int c0r) {
+          for (int c = c0r; c < En_(); c += nth) {
+            int m, k, j, d;
+            item(E_(c), m, k, j, d);
+            if (bq_ != nullptr) {
+              (*bq_)(m, k, j, d, i, l, f_);
+            } else {
+              (*bp_)(m, k, j, d, i, l, f_);
+            }
           }
         });
         return;
@@ -597,6 +600,12 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
     // (level gate: the save / restore records per shell and level)
     const int rgc = static_cast<int>(vgd_rg_state.size());
     auto rgr = [&](const int il, const int lvl) {return vgd_lvgate ? il + lvl*rgc : il;};
+    // (ray_jiang_lean, one level: a pass writes and hands on its own half of the
+    // directions; the outward one also reads its own shell's inward light)
+    auto rg_half = [&](const int s) {
+      const int hi = (ovq && vgd_jlx && nst == 1) ? vgd_ov->ry.hin : -1;
+      if (hi >= 0) {vgd_rg_hd[s] = inw ? hi : (vgd_n/2 - hi);}
+    };
     auto rg_last = [&](const int il, const int lvl) {
       if (vgd_rg_state[il] >= 0) {ScRingRelease(il, inw, rgr(il, lvl));}
       ScRingFlush();
@@ -648,6 +657,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         if (vgd_rg_state[i] < 0) {
           // (several levels: the others' interiors copied in)
           ScRingAcquire(i, rgr(i, lv), !inw || nst > 1, !inw);
+          rg_half(i);
           vgd_rg_lv[i] = (nst > 1) ? lv : -1;
         }
         ScRingFlush();
@@ -659,7 +669,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
       if (ovq && qq > 0) {
         if (ScOvSweep(inw, i, spe, l)) {
           run_split(vgd_shl[pass], vgd_shlv[pass][lv], vgd_shlv[pass][lv + 1], i, l, true,
-                    vgd_cur);
+                    vgd_cur, vgd_ov->ry.ned);
         }
       } else if (ppl && q > 0) {
         // the interior ran behind the previous exchange: the deferred edge items
@@ -691,6 +701,7 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
         if (q + 1 < nsh) {
           const int in = inw ? (i - 1) : (i + 1);
           ScRingAcquire(in, rgr(in, lv), !inw || nst > 1, !inw);
+          rg_half(in);
           vgd_rg_lv[in] = (nst > 1) ? lv : -1;
         }
       }

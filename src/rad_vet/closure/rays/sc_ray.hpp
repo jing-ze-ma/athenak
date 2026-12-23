@@ -100,6 +100,21 @@ Real ScLnGamS(const Real nx, const Real ny, const Real nz, const Real bx, const 
   return log((1.0 - (nx*bx + ny*by + nz*bz))/sb);
 }
 
+// ln(1 - x) to round-off of 1; |x| < 2^-6 (a gas below 4700 km/s) by its series
+KOKKOS_INLINE_FUNCTION
+Real ScLn1m(const Real x) {
+  if (!(fabs(x) < 0.015625)) {return log1p(-x);}
+  return -x*(1.0 + x*(1.0/2.0 + x*(1.0/3.0 + x*(1.0/4.0 + x*(1.0/5.0 + x*(1.0/6.0 +
+             x*(1.0/7.0 + x*(1.0/8.0))))))));
+}
+
+// ScLnGamS with the cell's lsb = ln ScBetaS
+KOKKOS_INLINE_FUNCTION
+Real ScLnGamL(const Real nx, const Real ny, const Real nz, const Real bx, const Real by,
+              const Real bz, const Real lsb) {
+  return ScLn1m(nx*bx + ny*by + nz*bz) - lsb;
+}
+
 KOKKOS_INLINE_FUNCTION
 Real ScLnGam(const Real nx, const Real ny, const Real nz, const Real bx, const Real by,
              const Real bz) {

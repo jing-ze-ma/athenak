@@ -88,9 +88,14 @@ struct RayCarry {
   KOKKOS_INLINE_FUNCTION
   void operator()(const Real il, const Real ir, const Real mu, const Real nx,
                   const Real ny, const Real nz, Real &f, Real &v, Real &tr) const {
-    const bool u0 = (mu > 0.0);   // (u = 0: the upwind cell is cell 0, below the face)
-    const Real am = fmax(fabs(mu), 1.0e-12);
     Real l0, l1;
+    Paths(mu, l0, l1);
+    (*this)(il, ir, mu, l0, l1, nx, ny, nz, f, v, tr);
+  }
+  // the ray's paths from the two centres to the face: alike for a ring's directions
+  KOKKOS_INLINE_FUNCTION
+  void Paths(const Real mu, Real &l0, Real &l1) const {
+    const Real am = fmax(fabs(mu), 1.0e-12);
     if (sph) {
       const Real zf = rf*am, p2 = SQR(rf) - SQR(zf);
       l0 = fabs(zf - sqrt(fmax(SQR(rc[0]) - p2, 0.0)));
@@ -99,6 +104,12 @@ struct RayCarry {
       l0 = h[0]/am;
       l1 = h[1]/am;
     }
+  }
+  KOKKOS_INLINE_FUNCTION
+  void operator()(const Real il, const Real ir, const Real mu, const Real l0,
+                  const Real l1, const Real nx, const Real ny, const Real nz, Real &f,
+                  Real &v, Real &tr) const {
+    const bool u0 = (mu > 0.0);   // (u = 0: the upwind cell is cell 0, below the face)
     Real c0 = ch[0], c1 = ch[1], t0 = s[0], t1 = s[1];
     if (dop) {
       const Real g0 = (1.0 - (nx*b[0][0] + ny*b[0][1] + nz*b[0][2]))/sb[0];
@@ -112,6 +123,19 @@ struct RayCarry {
     const Real tu = u0 ? t0 : t1, to = u0 ? t1 : t0, hhu = u0 ? h[0] : h[1];
     const Real hu = cu*lu, h0 = co*lo, iu = u0 ? il : ir, io = u0 ? ir : il;
     const Real sf = VetSegFace(iu, tu, to, hu, h0, 4);
+    // both halves deeper than 2^-(54+8): with no light above 2^8 f, what passes them is
+    // below half the last digit of f (53 bits) and 1 - ex = 1: the same bits, no exp
+    constexpr Real hd = (Kokkos::Experimental::digits_v<Real> + 9)*0.6931471805599454;
+    if (hu > hd && h0 > hd) {
+      const Real g = 1.0/hu;
+      const Real fd = ScPos(g*tu + (1.0 - g)*sf);
+      if (fmax(iu, io) < 256.0*fd) {
+        f = fd;
+        v = fd;
+        tr = 0.0;
+        return;
+      }
+    }
     Real ex, w0, wu;
     VetSegW(hu, ex, w0, wu);
     const Real exu = ex;   // (= exp(-hu): p's factor, not evaluated twice)
@@ -967,11 +991,12 @@ void RadiationVet::RayFaceSums() {
     const DirRow rh = gl ? gi.At(m, k, j, i) : DirRow{nullptr, 0};
     const bool cy = car && !IsBoundaryFace(x, 0, m, k, j, i);
     // (as the inner faces' kernel, to the last bit)
-    const Real ia = jl ? 1.0/sqrt(al[0]*al[0] + al[1]*al[1] + al[2]*al[2]) : 1.0/an;
+    const Real ia = 1.0/an;
     RayCarry at(cy, cw_, x1v, x1f, dop, sph, m, k+ok, j+og, i);
     if (jl && cy) {at.Turn(e);}
     Real ec[3][3];   // (cs local: the column's frame, both cells of an r face)
     cellf(m, k+ok, j+og, ec);
+    Real mul = -2.0, l0 = 0.0, l1 = 0.0;   // (jl: the ring's mu and paths)
     for (int d = 0; d < n; ++d) {
       Real nv[3];
       if (jl) {
@@ -986,7 +1011,12 @@ void RadiationVet::RayFaceSums() {
         Real v, tr;
         const Real il = gl ? rl[d] : inten(m, d, k, j, i - 1);
         const Real ir = gl ? rh[d] : inten(m, d, k, j, i);
-        at(il, ir, f*ia, nv[0], nv[1], nv[2], iv, v, tr);
+        if (jl) {
+          if (nv[0] != mul) {mul = nv[0]; at.Paths(mul, l0, l1);}
+          at(il, ir, mul, l0, l1, nv[0], nv[1], nv[2], iv, v, tr);
+        } else {
+          at(il, ir, f*ia, nv[0], nv[1], nv[2], iv, v, tr);
+        }
         xa += dir_(d,3)*fabs(f)*tr;
         xb += dir_(d,3)*fabs(f)*iv;
         hl += dir_(d,3)*f*il;
@@ -1104,7 +1134,7 @@ void RadiationVet::RayFaceSums() {
     // turned into it once per face (e a), dir_'s local components then read as that
     // basis's, the sums already in it (no projection), RayCarry's beta turned alike;
     // ray_local's cln_gd_fs_loc's numbers (n . a = l . (e a), e e^T = 1) at today's cost
-    SolveForK<ATHENA_LB_GD_FS>("cln_gd_fs_lj", nmb1, ks, ke, js, je, is, ie,
+    SolveForKK<ATHENA_LB_GD_FS_LOC>("cln_gd_fs_lj", nmb1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const SolveArgs &x = *px;
       const bool rb = (i == is);
@@ -1128,7 +1158,7 @@ void RadiationVet::RayFaceSums() {
         turn(0, a0);
         if (car) {at.Turn(e);}
       }
-      const Real ia = rb ? 0.0 : 1.0/sqrt(a0[0]*a0[0] + a0[1]*a0[1] + a0[2]*a0[2]);
+      Real mul = -2.0, l0 = 0.0, l1 = 0.0;   // (the ring's mu = n . e_r and paths)
       for (int d = 0; d < n; ++d) {
         addc(d, b1 ? 0.0 : lat(1, m, k, j, i, d, a1, ro, u1), s1);
         addc(d, b2 ? 0.0 : lat(2, m, k, j, i, d, a2, ro, u2), s2);
@@ -1137,7 +1167,9 @@ void RadiationVet::RayFaceSums() {
           Real iv = (f > 0.0) ? rl[d] : ro[d], v;
           if (car) {
             Real tr;
-            at(rl[d], ro[d], f*ia, dir_(d,0), dir_(d,1), dir_(d,2), iv, v, tr);
+            const Real mu = dir_(d,0);
+            if (mu != mul) {mul = mu; at.Paths(mu, l0, l1);}
+            at(rl[d], ro[d], mu, l0, l1, mu, dir_(d,1), dir_(d,2), iv, v, tr);
             xa += dir_(d,3)*fabs(f)*tr;
             xb += dir_(d,3)*fabs(f)*iv;
             addc(d, f*v, sv);

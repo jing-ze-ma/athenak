@@ -30,6 +30,7 @@
 #include <algorithm>
 #include <array>
 #include <type_traits>
+#include <climits>
 #include <cstdio>
 #include <cstdlib>
 #include <vector>

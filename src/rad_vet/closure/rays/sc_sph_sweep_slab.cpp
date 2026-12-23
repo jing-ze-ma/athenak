@@ -13,6 +13,7 @@
 #include <math.h>
 
 #include <algorithm>
+#include <climits>
 #include <array>
 #include <type_traits>
 #include <vector>

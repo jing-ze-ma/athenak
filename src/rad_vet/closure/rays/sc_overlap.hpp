@@ -264,17 +264,31 @@ struct ScOvFull {
 };
 
 //! the sweep's plain shells (sc_overlap_sweep.cpp)
+//! ray_jiang_lean's reader geometry that no azimuth changes: per (block, row, direction,
+//! shell), made kPl shells at a time (vet_foot_geom): the foot's cell offsets dj, dk from
+//! the reader's, its fractions, chord and own part, ScJlx's path factor, mean cot theta
+//! and foot shares; typ: ScRayChord's
+struct ScOvTb {
+  Real uj, uk, ds, dso, ir, cot, Cc, sc, sm;
+  int16_t dj, dk, typ, pad;
+};
+
 struct ScOvRays {
   static constexpr int kPl = 8;           // shells per plane launch
   bool made = false;                      // sizes set, every ray's stencil in the band
   // shell i at i % (2 kPl) times the plane's cells: (band cell, 0..1) ln chi, ln S
-  // (2..4: beta, a moving gas, ScLab; 5: its ScBetaS);
+  // (2..4: beta, a moving gas, ScLab; 5: ln its ScBetaS);
   // (cell, 0..5) chi, S, beta, sqrt(1 - beta^2)
   DvceArray2D<Real> p, o;
   int held[2];                            // the halves' shells over kPl, with the level
+  DvceArray1D<ScOvTb> t;                  // shell i at i % (2 kPl) times (block, row, d)
+  int heldt[2];                           // (as held, with the pass)
   DvceArray1D<int> mb;                    // the blocks by level along x1
   std::vector<int> mbl;                   // (level): its first block in mb
-  HostArray2D<int> edge;                  // (block, i): the shell has a material edge
+  HostArray2D<int> edge;                  // (block, i): the shell's material-edge quads
+  int hin = -1;   // (ray_jiang_lean: first of the n/2 inward directions, 0 or n/2; -1:
+                  // not one block, the ring copies every direction)
+  int ned = 0;                            // about the last ScOvSweep's readers in vgd_edl
   // (level, i): some block of the level on ANY rank has edge(block, i): the walk's shell
   // rule, the same on every layout (the rank's own blocks alone made it rank-local)
   std::vector<int> gedge;
