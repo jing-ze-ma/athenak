@@ -244,7 +244,8 @@ bool TrkOldMix(const float old, const float in, const float v0, const float v1, 
   const float i0 = rb*in, V = Kokkos::fma(v0, old, v1*in);
   io = V;
   if (V >= i0) {return false;}
-  const float th = (i0 > 0) ? Kokkos::fmax(V, 0.0f)*TrkInv(i0) : 0.0f;   // (no light at t^n: io = 0)
+  // (no light at t^n, or less than TrkInv can take, the floats' smallest full number: io = 0)
+  const float th = (i0 >= 1.17549435e-38f) ? Kokkos::fmax(V, 0.0f)*TrkInv(i0) : 0.0f;
   const float x = rb + (1.0f - rb)*th;
   io = i0*(1.0f - th + th*th)*TrkInv(x);
   ql *= x;
