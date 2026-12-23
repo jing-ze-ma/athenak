@@ -1002,6 +1002,7 @@ void RadiationVet::TrkSetup(int i0) {
   D.se = DvceArray1D<float>("trk_se", 2*static_cast<size_t>(nl)*n3);
   // a length's units: a power of two, twice the longest line below 2^30 of them
   D.xu = std::pow(2.0, 30 - std::ceil(std::log2(4.1*D.rf[n1])));
+  D.hor = trk_holdr;
   if (trk_old != 0) {TrkHold(D, TrkHoldNow());}
   for (int q = nlf; q > 0; q /= 2) {
     D.us.push_back(DvceArray1D<Real>());
@@ -1335,18 +1336,18 @@ void TrkCut(TrkData &D, const int ic) {
 //! \fn void TrkHold
 //! \brief the crossings that hold the lag (TrkPts) for the interval m, both stars'
 
-// f(s, x) of a line's held crossings
-template <class S, class F>
+// f(s, x) of a line's held crossings; mr: a slot's own largest interval
+template <class S, class R, class F>
 KOKKOS_INLINE_FUNCTION
-void TrkHoldLine(const S &sg, const int a, const int e, const TrkReal xu, const int m, const F &f) {
-  int x = 0, l = 0, b = 0;
+void TrkHoldLine(const S &sg, const R &mr, const int a, const int e, const TrkReal xu,
+                 const int m, const F &f) {
+  int x = 0, l = 0;
   for (int s = a; s < e; ++s) {
-    const int n = TrkLen(sg(s).len, xu);
+    const auto g = sg(s);
+    const int n = TrkLen(g.len, xu), was = x, o = mr(g.c), k = (o < m) ? o : m;
     x += l + n;
     l = n;
-    const int q = x >> m;
-    if (s == a || s == e - 1 || q != b) {f(s, x);}
-    b = q;
+    if (s == a || s == e - 1 || (x >> k) != (was >> k)) {f(s, x);}
   }
 }
 
@@ -1356,6 +1357,17 @@ void TrkHold(TrkData &D, const int m) {
   const TrkReal xu = D.xu;
   auto sg = D.sg;
   auto s0 = D.s0;
+  // (a line turns against the radius within r, and the lag with it, however long c dt is)
+  DvceArray1D<int> mr("trk_pr", D.nc);
+  {
+    auto h = Kokkos::create_mirror_view(mr);
+    for (int i = 0; i < D.n1; ++i) {
+      const Real y = D.hor * (D.rf[i] + D.rf[i+1])*xu;   // (2 hr_ r)
+      const int k = (y > 1.0) ? std::min(static_cast<int>(std::floor(std::log2(y))), 30) : 0;
+      for (int c = D.hs[i].c0; c < D.hs[i+1].c0; ++c) {h(c) = k;}
+    }
+    Kokkos::deep_copy(mr, h);
+  }
   P.p0 = DvceArray1D<int>("trk_p0", D.nl + 1);
   auto p0 = P.p0;
   Kokkos::parallel_scan("trk_hold0", Kokkos::RangePolicy<DevExeSpace>(0, D.nl + 1),
@@ -1363,7 +1375,7 @@ void TrkHold(TrkData &D, const int m) {
     if (last) {p0(l) = k;}
     if (l == p0.extent_int(0) - 1) {return;}
     int c = 0;
-    TrkHoldLine(sg, s0(l), s0(l+1), xu, m, [&](const int, const int) {++c;});
+    TrkHoldLine(sg, mr, s0(l), s0(l+1), xu, m, [&](const int, const int) {++c;});
     k += c;
   });
   int e = 0;
@@ -1375,7 +1387,7 @@ void TrkHold(TrkData &D, const int m) {
   Kokkos::parallel_for("trk_hold", Kokkos::RangePolicy<DevExeSpace>(0, D.nl),
   KOKKOS_LAMBDA(const int l) {
     int k = p0(l);
-    TrkHoldLine(sg, s0(l), s0(l+1), xu, m, [&](const int s, const int x) {
+    TrkHoldLine(sg, mr, s0(l), s0(l+1), xu, m, [&](const int s, const int x) {
       s_(k) = s;
       x_(k++) = x;
     });

@@ -479,6 +479,7 @@ struct TrkData {
   DvceArray1D<TrkPiece> pc;
   TrkPts pt;
   TrkReal xu = 1.0;                  // units of TrkPts in a length
+  Real hor = 0.25;                   // the points' largest distance over the radius there
   // the lag held at the points, rows (2*point + way) of nh numbers: the lanes from ah on (the
   // mean star's: the last).  la0, la1: of the two past states, la0 + lv (la1 - la0) the
   // step's; lac: where this build writes (none: a build that is not kept)
