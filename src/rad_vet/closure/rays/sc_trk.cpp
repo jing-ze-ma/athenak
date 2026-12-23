@@ -690,10 +690,10 @@ void RadiationVet::TrkSetup(int i0) {
     for (int i = 0; i <= D.n1; ++i) {D.rf[i] = x[i0 + i];}
     rfa.assign(x.begin(), x.end());
   }
-  // the rungs of ray_trk_merge: the faces nearest to r_top cos(ang)^(2 n), each between two
-  // shells of one layer; from the lowest active one (trk_rung) on
+  // the ladder: the faces nearest to r_top cos(ang)^(2 n), each between two shells of one
+  // layer.  Lines merge at them (ray_trk_merge) from the lowest active one (trk_rung) on
   trk::Rungs rg;
-  if (trk_merge && trk_faces.empty()) {
+  if ((trk_merge || cln_rcut_on) && trk_faces.empty()) {
     auto same = [&](const int i) {return pm->LayF((i - 1)/id.nx1) == pm->LayF(i/id.nx1);};
     for (int n = 1; ; ++n) {
       const Real r = rfa[nsh]*pow(cos(trk_ang), 2*n);
@@ -708,6 +708,23 @@ void RadiationVet::TrkSetup(int i0) {
   }
   if (trk_merge && trk_rung < -1) {TrkRungStart(rfa);}
   D.rung = trk_rung;
+  // under a ray cut the core lines hang on a face of the ladder above the base, so that a
+  // moved base draws no line anew (trk::Rungs): the next one up, kept until the base passes
+  // it or a second one fits between them
+  rg.base = i0;
+  if (cln_rcut_on) {
+    const int nk = trk_faces.size();
+    int q = 0;
+    while (q < nk && trk_faces[q] < i0 + 2) {++q;}
+    if (q == nk) {
+      trk_hang = -1;
+    } else if (trk_hang < trk_faces[q] || trk_hang > trk_faces[std::min(q + 1, nk - 1)]) {
+      trk_hang = trk_faces[q];
+    }
+    rg.hang = (trk_hang > 0) ? trk_hang - i0 : 0;
+    D.hang = trk_hang;
+    pin_rcut_->SetInteger("rad_vet", "ray_trk_hang_now", trk_hang);
+  }
   if (trk_merge && trk_rung >= 0 && trk_shell && ibc_x1min != VET_IBC_REFLECT &&
       ibc_x1max != VET_IBC_REFLECT) {
     rg.on.assign(n1 + 1, 0);
@@ -721,7 +738,6 @@ void RadiationVet::TrkSetup(int i0) {
       const int q = std::lower_bound(trk_faces.begin(), trk_faces.end(), trk_rung) -
                     trk_faces.begin();
       rg.thin = (q >= 3) ? trk_faces[q-3] - i0 : 0;
-      rg.fam = i0/2;
     }
     rg.nc = trk_set[0]; rg.npsi = trk_set[1];
     rg.um = sin(0.5*trk_ang); rg.da = trk_ang*2.0/3.0; rg.dl = -2.0*log(cos(trk_ang));
@@ -1852,7 +1868,7 @@ void RadiationVet::TrkHin() {
 
 int RadiationVet::TrkBase() const {
   const int c = cln_rcut_on ? cln_rcut : 0;
-  return std::max(0, c - 1 - std::max(cln_rcut_pad, 1));
+  return std::max(0, c - 1 - std::max(cln_rcut_pad, 1)) & ~1;   // (even: Rungs::base)
 }
 
 static bool SameLight(const RayArr5D &a, const RayArr5D &b) {
@@ -2281,10 +2297,11 @@ void RadiationVet::TrkRedo(const bool save) {
     trk_0[0] = trk->i0;
     trk_0[1] = trk->ic;
     trk_0[2] = trk->rung;
+    trk_0[3] = trk_hang;
     return;
   }
   if (trk_merge) {TrkRungSet(trk_0[2]);}
-  if (trk->i0 != trk_0[0] || trk->rung != trk_rung) {
+  if (trk->i0 != trk_0[0] || trk->hang != trk_0[3] || trk->rung != trk_rung) {
     if (trk_old != 0) {   // (static lines: no light that lies on the lines)
       trk_cur = RayArr5D();
       vgd_tdo = RayArr5D();
@@ -2292,6 +2309,7 @@ void RadiationVet::TrkRedo(const bool save) {
       vgd_tdook = false;
     }
     trk = nullptr;
+    trk_hang = trk_0[3];
     TrkSetup(trk_0[0]);
   }
   TrkCut(*trk, trk_0[1]);
@@ -2395,7 +2413,9 @@ void RadiationVet::TrkPass() {
   const int j0 = (trk_old == 0 && trk_i0 >= 0) ? trk_i0 : trk->i0;
   const bool base = (j0 > 0 && vray_icut < j0 + 2) ||
                     TrkBase() > j0 + 2*std::max(cln_rcut_pad, 1);
-  const bool moved = base || j0 != trk->i0 || (trk_merge && trk->rung != trk_rung);
+  if (trk_hang < 0) {trk_hang = trk->hang;}   // (as trk_i0: a first step tried again)
+  const bool moved = base || j0 != trk->i0 || trk_hang != trk->hang ||
+                     (trk_merge && trk->rung != trk_rung);
   if (moved) {
     TrkMove(base ? TrkBase() : j0);
   }

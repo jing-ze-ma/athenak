@@ -126,10 +126,17 @@ RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
     // a thick cell (chi dr >= ray_cut_thick) asks for no rays by its R (0 off; the thick
     // cell keeps the thick flux)
     cln_rcut_thick = pin->GetOrAddReal("rad_vet","ray_cut_thick",20.0);
+    // ray_cut_err > 0: the cut from the rms error of the limit over a shell (RayShares)
+    // in place of the largest R of its cells, for every kind of rays
+    cln_rcut_err = pin->GetOrAddReal("rad_vet","ray_cut_err",0.0);
+    if (!(cln_rcut_err >= 0.0 && cln_rcut_err < 0.2)) {
+      RadVetFatal("<rad_vet>/ray_cut_err must be in [0, 0.2)");
+    }
     // the cut in a restart file (RayCut)
     cln_rcut = pin->GetOrAddInteger("rad_vet","ray_cut_now",-1);
     // the TD rays' base (HrTdLatePrep, HrTdBase)
     vgd_tdb0_rst = pin->GetOrAddInteger("rad_vet","ray_td_base",-1);
+    if (vgd_trk) {trk_hang = pin->GetOrAddInteger("rad_vet","ray_trk_hang_now",-1);}
     // the bound the file's run had (ScHeadCut; written only with mesh/x1_head_*)
     if (pm->X1HeadCells() > 0 && pin->DoesParameterExist("rad_vet","ray_cut_floor")) {
       cln_rcut_lo_rst = pin->GetInteger("rad_vet","ray_cut_floor");

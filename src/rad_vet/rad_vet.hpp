@@ -840,6 +840,7 @@ class RadiationVet {
   int cln_rcut_pad = 16;
   Real cln_rcut_thick = 20.0;  // ray_cut_thick: chi dr exempting a cell's R (0 off)
   Real cln_rcut_r = 0.003;
+  Real cln_rcut_err = 0.0;     // ray_cut_err: the limit's rms error in K/J where rays start
   // sp and cs, ray_foot = overlap: the mixed rows (direct and turned donors) take the
   // reader-surface entry moments, ScOvK::FootSurf, on a 4x finer ratio lattice
   ParameterInput *pin_rcut_ = nullptr;
@@ -1306,10 +1307,11 @@ class RadiationVet {
   RayArr5D trk_cur;
   int trk_leaves = 8;     // runs of lines tallied alone: the most ranks (rays/sc_trk.hpp)
   // ray_trk_merge (rays/sc_trk.hpp, TrkRungs): lines merged on their way out above the
-  // photosphere, from the mesh's shell trk_rung on (-1: nowhere, -2: not known yet, the first lines wait
-  // for the first build's opacity; in the restart file)
+  // photosphere, from the mesh's shell trk_rung on (-1: nowhere, -2: not known yet, the
+  // first lines wait for the first build's opacity; in the restart file)
   bool trk_merge = false;
   int trk_rung = -2;
+  int trk_hang = -1;      // the ladder's face the core lines hang on (-1: the base)
   int trk_i0 = -1;        // the lines' first shell (both also in a repeated step's copy)
   bool trk_thin = true;   // ray_trk_thin: fewer azimuths well below the rungs (trk::Rungs)
   ParameterInput *pin_trk_ = nullptr;
@@ -1321,7 +1323,8 @@ class RadiationVet {
   int TrkBase() const;
   void TrkMove(const int i0);
   void TrkRoom(const bool ask);
-  int trk_0[3] = {0, 0, -1};   // I^0's lines (first shell), cut and first rung, for the first step's redos
+  // I^0's lines (first shell), cut, first rung and hanging face, for the first step's redos
+  int trk_0[4] = {0, 0, -1, -1};
   void TrkRedo(const bool save);
   void TrkStatic(const int c0, const int c1);
   Real TrkHeld(const RayArr5D &x, const DvceArray1D<Real> &g, const int64_t sh,
