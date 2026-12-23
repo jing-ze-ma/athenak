@@ -109,6 +109,7 @@ void TrkShellStar(TrkData &D, const bool dop) {
   M.ic = D.ic;
   M.qr = D.qr;
   M.wv = D.wv;
+  M.rbe = D.rbe;
   const int n3 = D.n3, n1 = D.n1;
   const TrkCells ce = D.ce;
   auto cs = D.cs, mc = M.cs;
@@ -166,17 +167,37 @@ void TrkShellStar(TrkData &D, const bool dop) {
       const int e = ce.sh(ii).c0;
       return TrkCell{t(3,e), t(4,e)};
     };
-    const TrkCell x = at(i), z = {0.0, x.s};
+    const TrkCell x = at(i);
     const int im = (i > 0) ? i - 1 : 0, ip = (i < n1 - 1) ? i + 1 : i;
-    TrkReal a = TrkRise(x, i > 0 ? at(im) : z, hr(im), hr(i), i < n1 - 1 ? at(ip) : z, hr(ip));
-    const TrkReal f = TrkReal(1 - 1e-6)*x.s/(Kokkos::fabs(a) + TrkReal(1e-35));
-    if (f < 1) {a *= f;}   // (as trk_grad)
+    // (as trk_grad; w: the shells as they are, as they were)
+    auto rise = [&](const int w) {
+      auto was = [&](const int ii) {
+        TrkCell y = at(ii);
+        if (w > 0) {
+          const int e = ce.sh(ii).c0;
+          y.chi *= 1 - static_cast<TrkReal>(static_cast<float>(t(w == 1 ? 8 : 12,e)));
+          y.s *= 1 - static_cast<TrkReal>(static_cast<float>(t(w == 1 ? 9 : 13,e)));
+        }
+        return y;
+      };
+      const TrkCell y = was(i), z = {0.0, y.s};
+      const TrkReal b = TrkRise(y, i > 0 ? was(im) : z, hr(im), hr(i),
+                                i < n1 - 1 ? was(ip) : z, hr(ip));
+      const TrkReal f = TrkReal(1 - 1e-6)*y.s/(Kokkos::fabs(b) + TrkReal(1e-35));
+      return (f < 1) ? b*f : b;
+    };
+    const TrkReal a = rise(0);
     mc(c) = x;
     gd(c) = TrkSlope{a, 0.0, 0.0};
     if (td) {
       const int e = ce.sh(i).c0;
-      mr(c) = TrkRate{static_cast<float>(t(9,e)), static_cast<float>(t(8,e)),
-                      static_cast<float>(t(13,e)), static_cast<float>(t(12,e))};
+      const Real u = dop ? t(5,e) : 0.0, y = (1.0 - u*u)*(1.0 - u*u);
+      TrkRate r;
+      r.s = static_cast<float>(t(9,e)); r.c = static_cast<float>(t(8,e));
+      r.s1 = static_cast<float>(t(13,e)); r.c1 = static_cast<float>(t(12,e));
+      r.g[0] = static_cast<float>(y*(a - rise(1)));
+      r.g1[0] = static_cast<float>(y*(a - rise(2)));
+      mr(c) = r;
     }
     if (dop) {
       const Real u = t(5,ce.sh(i).c0);

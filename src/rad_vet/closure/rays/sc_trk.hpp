@@ -115,9 +115,13 @@ KOKKOS_FORCEINLINE_FUNCTION int TrkLen(const float len, const TrkReal xu) {
   return static_cast<int>(len*xu + TrkReal(0.5));
 }
 struct TrkCell {TrkReal chi, s;};            // comoving
-// 1 - S_V/S and 1 - chi_V/chi, S_V and chi_V the cell's own at the last two states: the step's
-// I^n (s, c) and x (s1, c1; TrkLoad)
-struct alignas(16) TrkRate {float s, c, s1, c1;};
+// 1 - S_V/S and 1 - chi_V/chi, S_V and chi_V the cell's own at the last two states, and the
+// slopes of S less those of S_V (as TrkOne's, by the same rule): the step's I^n (s, c, g) and
+// x (s1, c1, g1; TrkLoad)
+struct alignas(16) TrkRate {
+  float s = 0.0f, c = 0.0f, s1 = 0.0f, c1 = 0.0f, g[3] = {0.0f, 0.0f, 0.0f},
+        g1[3] = {0.0f, 0.0f, 0.0f};
+};
 // what the walk reads of a cell, 48 bytes: chi gamma and S/gamma^4, so that a crossing needs no
 // gamma (depth chi (1 - b.n) len, T = S/(1 - b.n)^4), the slopes of this S, beta
 struct alignas(16) TrkOne {double chi, s; float g[3], b[3];};
@@ -500,12 +504,12 @@ struct TrkData {
   TrkReal xu = 1.0;                  // units of TrkPts in a length
   Real hor = 0.25;                   // the points' largest distance over the radius there
   // the lag held at the points, rows (2*point + way) of nh numbers: the lanes from ah on (the
-  // mean star's: the last).  la0, la1: of the two past states, la0 + lv (la1 - la0) the
-  // step's; lac: where this build writes (none: a build that is not kept)
+  // mean star's: the last).  la0, la1: of the step's two past states, I^n and x;
+  // lac: where this build writes (none: a build that is not kept)
   int nh = 0, ah = 0;
   DvceArray1D<float> la0, la1, lac;
-  float lv = 0.0f;
   Real qr = 0.0, wv = 0.0;           // the time formula: qr (I - (1 - wv) I^n - wv x)
+  Real rbe = 1.0;                    // backward Euler's q over qr
   DvceArray1D<TrkRec> rc;            // by place, or sx: 2*segment + way (TrkStep::rec)
   DvceArray1D<unsigned> sx;
   DvceArray1D<TrkReal> lw;           // a line's weight over D.w
@@ -559,9 +563,10 @@ struct TrkData {
   std::shared_ptr<TrkData> mn;
   DvceArray2D<Real> kt, kb, ks, kf;
   Real hin[2] = {0.0, 0.0}, end[4] = {0.0, 0.0, 0.0, 0.0};
-  // crossings with mean light < 0, with Sx < 0, whose rate asks for old light < 0
-  Kokkos::View<Real[3], DevMemSpace> cnt{"trk_cnt"};   // (TrkWalk's counts, on the device)
-  Real nneg[3] = {0.0, 0.0, 0.0};
+  // crossings with mean light < 0, with Sx < 0, not of second order in time (TrkOldMix), whose
+  // light at a past state is < 0 as it is held
+  Kokkos::View<Real[4], DevMemSpace> cnt{"trk_cnt"};   // (TrkWalk's counts, on the device)
+  Real nneg[4] = {0.0, 0.0, 0.0, 0.0};
 };
 
 template <int G> TrkStep<G> TrkLaneStep(const TrkData &D);
