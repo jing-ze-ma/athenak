@@ -66,7 +66,7 @@ void TrkShellSet(TrkData &D) {
   }
   M.b0 = DvceArray1D<TrkCell>("trk_mb0", D.nl);
   M.st = DvceArray1D<TrkCell>("trk_mst", 2*static_cast<size_t>(D.nl));
-  M.sr = DvceArray1D<float>("trk_msr", 2*static_cast<size_t>(D.nl));
+  M.sr = DvceArray1D<float>("trk_msr", 4*static_cast<size_t>(D.nl));
   M.se = DvceArray1D<float>("trk_mse", 2*static_cast<size_t>(D.nl));
   M.rgc = -1;
   D.kt = DvceArray2D<Real>("trk_kt", TRK_N, nc);
@@ -107,6 +107,8 @@ void TrkShellSet(TrkData &D) {
 void TrkShellStar(TrkData &D, const bool dop) {
   TrkData &M = *D.mn;
   M.ic = D.ic;
+  M.qr = D.qr;
+  M.wv = D.wv;
   const int n3 = D.n3, n1 = D.n1;
   const TrkCells ce = D.ce;
   auto cs = D.cs, mc = M.cs;
@@ -119,35 +121,43 @@ void TrkShellStar(TrkData &D, const bool dop) {
   const bool td = (rt.size() > 0);
   Kokkos::parallel_for("trk_sh_lane", Kokkos::RangePolicy<DevExeSpace>(0, D.nc),
   KOKKOS_LAMBDA(const int c) {
-    Real x = 0.0, y = 0.0, z = 0.0, f = 0.0, g = 0.0;
+    Real x = 0.0, y = 0.0, z = 0.0, f = 0.0, g = 0.0, f1 = 0.0, g1 = 0.0;
     for (int a = 0; a < n3; ++a) {
       const TrkCell q = cs(static_cast<int64_t>(c)*n3 + a);
       x += q.chi;
       y += q.chi*q.s;
       if (dop) {z += be(static_cast<int64_t>(c)*n3 + a).a;}
-      if (td) {   // (the rates of chi, of chi S)
+      if (td) {   // (chi and chi S less their pasts)
         const TrkRate r = rt(static_cast<int64_t>(c)*n3 + a);
-        f += q.chi*r.c;
-        g += q.chi*q.s*(static_cast<Real>(r.s) + r.c);
+        const Real s0 = r.s, c0 = r.c, s1 = r.s1, c1 = r.c1;
+        f += q.chi*c0;
+        g += q.chi*q.s*(s0 + c0 - s0*c0);
+        f1 += q.chi*c1;
+        g1 += q.chi*q.s*(s1 + c1 - s1*c1);
       }
     }
     t(0,c) = x; t(1,c) = y; t(2,c) = z; t(6,c) = f; t(7,c) = g;
+    t(10,c) = f1; t(11,c) = g1;
   });
   Kokkos::parallel_for("trk_sh_mean", Kokkos::RangePolicy<DevExeSpace>(0, n1),
   KOKKOS_LAMBDA(const int i) {
-    Real x = 0.0, y = 0.0, z = 0.0, w = 0.0, f = 0.0, g = 0.0;
+    Real x = 0.0, y = 0.0, z = 0.0, w = 0.0, f = 0.0, g = 0.0, f1 = 0.0, g1 = 0.0;
     const int c0 = ce.sh(i).c0, c1 = ce.sh(i+1).c0;
     for (int c = c0; c < c1; ++c) {
       const Real v = 1.0/iv(c);
       x += v*t(0,c); y += v*t(1,c); z += v*t(2,c);
       f += v*t(6,c); g += v*t(7,c);
+      f1 += v*t(10,c); g1 += v*t(11,c);
       w += v;
     }
     t(3,c0) = x/(w*n3);
     t(4,c0) = y/x;
     t(5,c0) = z/(w*n3);
+    // (1 - S_V/S of the mean emission over the mean opacity)
     t(8,c0) = f/x;
-    t(9,c0) = (y > 0.0) ? g/y - f/x : 0.0;
+    t(9,c0) = (y > 0.0) ? (g/y - f/x)/(1.0 - f/x) : 0.0;
+    t(12,c0) = f1/x;
+    t(13,c0) = (y > 0.0) ? (g1/y - f1/x)/(1.0 - f1/x) : 0.0;
   });
   Kokkos::parallel_for("trk_sh_star", Kokkos::RangePolicy<DevExeSpace>(0, D.nc),
   KOKKOS_LAMBDA(const int c) {
@@ -165,7 +175,8 @@ void TrkShellStar(TrkData &D, const bool dop) {
     gd(c) = TrkSlope{a, 0.0, 0.0};
     if (td) {
       const int e = ce.sh(i).c0;
-      mr(c) = TrkRate{static_cast<float>(t(9,e)), static_cast<float>(t(8,e))};
+      mr(c) = TrkRate{static_cast<float>(t(9,e)), static_cast<float>(t(8,e)),
+                      static_cast<float>(t(13,e)), static_cast<float>(t(12,e))};
     }
     if (dop) {
       const Real u = t(5,ce.sh(i).c0);

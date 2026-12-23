@@ -280,8 +280,8 @@ void TrkTreeHost(const TrkData &D, const DvceArray2D<Real> &a) {
 void TrkMirrors(TrkData &D, const std::vector<trk::Line> &ln) {   // (all ranks' lines)
   if (!D.mir[0] && !D.mir[1]) {return;}
   const int nl = ln.size(), n3 = D.n3;
-  D.eo = DvceArray2D<TrkReal>("trk_eo", 2*nl, 3*n3);
-  D.ei = DvceArray2D<TrkReal>("trk_ei", 2*nl, 3*n3);
+  D.eo = DvceArray2D<TrkReal>("trk_eo", 2*nl, 4*n3);
+  D.ei = DvceArray2D<TrkReal>("trk_ei", 2*nl, 4*n3);
   D.mw = DvceArray2D<TrkReal>("trk_mw", 2*nl, 3);
   D.ms = DvceArray2D<int>("trk_ms", 2*nl, 3);
   D.md = DvceArray2D<int>("trk_md", 2*nl, 3);
@@ -331,7 +331,7 @@ Real TrkTurn(TrkData &D, const bool first) {
   Real dm = 0.0, vm = 0.0;
   if (D.nr > 1) {   // (the ends of all lines)
     std::vector<int64_t> o;
-    for (int l : D.lr) {o.push_back(static_cast<int64_t>(6*l)*n3);}
+    for (int l : D.lr) {o.push_back(static_cast<int64_t>(8*l)*n3);}
     TrkAll(DvceArray1D<TrkReal>(eo.data(), eo.size()), o, D);
   }
   const int e0 = 2*D.lr[D.me];
@@ -344,7 +344,7 @@ Real TrkTurn(TrkData &D, const bool first) {
     d = fmax(d, first ? fabs(x) : fabs(x - ei(e,a)));
     v = fmax(v, fabs(x));
     ei(e,a) = x;
-    for (int q = 1; q < 3; ++q) {   // (its rate and lag go with it)
+    for (int q = 1; q < 4; ++q) {   // (its pasts and lag go with it)
       x = 0.0;
       for (int b = 0; b < 3; ++b) {x += mw(e,b)*eo(ms(e,b),q*n3+ce.Lane(a, md(e,b)));}
       ei(e,q*n3+a) = x;
@@ -1104,7 +1104,7 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
   const bool dop = ScDop(), cub = (ce.g == TRK_CS);
   // (q < 0, the light at t^n itself: the rates of the step that ended there)
   const bool td = (trk_old != 0), was = (o != nullptr), put = td && trk_put && !was;
-  Real q = 0.0, v0 = 0.0, rb = 1.0;
+  Real q = 0.0, v0 = 0.0;
   RayArr5D h0, h1;   // (I^n's cells; x's)
   if (was) {
     q = o->q;
@@ -1114,7 +1114,7 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
       q = vgd_tdq;
       h0 = trk_s2 ? vgd_tdp : vgd_tds;
       h1 = vgd_tds;
-      if (trk_s2) {v0 = trk_b[0]; rb = 1.0/(c_light*pmy_pack->pmesh->dt*q);}
+      if (trk_s2) {v0 = trk_b[0];}
     } else if (vgd_tdq < 0.0 && vgd_tdook && vgd_tdo.is_allocated() &&
                vgd_tdot < pmy_pack->pmesh->time) {
       q = 1.0/(c_light*(pmy_pack->pmesh->time - vgd_tdot));
@@ -1122,6 +1122,8 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
     }
   }
   if (q != 0.0 && !h0.is_allocated()) {TrkFatal("no past state of the cells");}
+  D.qr = q;
+  D.wv = v0;
   auto cur = was ? o->x : trk_cur;   // (written, or a state held before: read)
   auto rt = D.rt;
   par_for("trk_load", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke, id.js,
@@ -1140,19 +1142,15 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
     cs(t).chi = now(0);
     cs(t).s = now(1);
     if (td) {
-      Real r[2] = {0.0, 0.0};
+      Real r[2] = {0.0, 0.0}, r1[2] = {0.0, 0.0};
       for (int c = 0; c < 2 && q != 0.0; ++c) {
         const Real x = static_cast<RayReal>(now(c));   // (rounded as the past)
         const Real a = h0(m,i-id.is,j-id.js,k-id.ks,c), b = h1(m,i-id.is,j-id.js,k-id.ks,c);
-        const Real d = (x - a) - v0*(b - a), w = rb*a, V = x - d;
-        if (V >= w || v0 == 0.0) {
-          r[c] = q*d/x;
-        } else {
-          const Real th = fmax(V/w, 0.0);
-          r[c] = q*((rb + (1.0 - rb)*th)*x - (1.0 - th)*w - th*fmax(V, 0.0))/x;
-        }
+        r[c] = (x - a)/x;
+        r1[c] = (x - b)/x;
       }
-      rt(t) = TrkRate{static_cast<float>(r[1]), static_cast<float>(r[0])};
+      rt(t) = TrkRate{static_cast<float>(r[1]), static_cast<float>(r[0]),
+                      static_cast<float>(r1[1]), static_cast<float>(r1[0])};
     }
     if (dop) {
       const Real bx = v(m,2,k,j,i), by = v(m,3,k,j,i), bz = v(m,4,k,j,i);
@@ -1176,7 +1174,7 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
   });
   if (D.nr > 1) {   // the other ranks' cells
     TrkPhase("ph:trk_gather");
-    const int nc = dop ? 6 : 2, nv = nc + (td ? 2 : 0);
+    const int nc = dop ? 6 : 2, nv = nc + (td ? 4 : 0);
     auto gb = D.rv;
     const TrkMap mp = D.mp;
     auto copy = [&](const bool out) {
@@ -1190,7 +1188,11 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
         if (out) {
           gb(a) = cs(t).chi;
           gb(a+n) = cs(t).s;
-          if (td) {gb(a+nc*n) = rt(t).s; gb(a+(nc+1)*n) = rt(t).c;}
+          if (td) {
+            const TrkRate y = rt(t);
+            gb(a+nc*n) = y.s; gb(a+(nc+1)*n) = y.c;
+            gb(a+(nc+2)*n) = y.s1; gb(a+(nc+3)*n) = y.c1;
+          }
           if (nc > 2) {
             gb(a+2*n) = be(t).a; gb(a+3*n) = be(t).b;
             gb(a+4*n) = be(t).c; gb(a+5*n) = be(t).d;
@@ -1199,7 +1201,9 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
           cs(t).chi = gb(a);
           cs(t).s = gb(a+n);
           if (td) {
-            rt(t) = TrkRate{static_cast<float>(gb(a+nc*n)), static_cast<float>(gb(a+(nc+1)*n))};
+            rt(t) = TrkRate{static_cast<float>(gb(a+nc*n)), static_cast<float>(gb(a+(nc+1)*n)),
+                            static_cast<float>(gb(a+(nc+2)*n)),
+                            static_cast<float>(gb(a+(nc+3)*n))};
           }
           if (nc > 2) {
             be(t).a = gb(a+2*n); be(t).b = gb(a+3*n);
@@ -1289,18 +1293,16 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
 
 void TrkPack(TrkData &D, const bool dop) {
   const int64_t nt = static_cast<int64_t>(D.nc)*D.n3;
-  const bool td = (D.rt.size() > 0);
   auto cs = D.cs;
   auto gd = D.gd;
   auto be = D.be;
-  auto rt = D.rt;
   auto co = D.co;
   Kokkos::parallel_for("trk_pack", Kokkos::RangePolicy<DevExeSpace,
                        Kokkos::IndexType<int64_t>>(0, nt),
   KOKKOS_LAMBDA(const int64_t t) {
     const TrkCell c = cs(t);
     const TrkSlope g = gd(t);
-    TrkOne o = {c.chi, c.s, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, 0.0f, 0.0f};
+    TrkOne o = {c.chi, c.s, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}};
     Real f = 1.0;
     if (dop) {
       const TrkVec b = be(t);
@@ -1315,11 +1317,6 @@ void TrkPack(TrkData &D, const bool dop) {
     o.g[0] = static_cast<float>(f*g.a);
     o.g[1] = static_cast<float>(f*g.b);
     o.g[2] = static_cast<float>(f*g.c);
-    if (td) {
-      const TrkRate y = rt(t);
-      o.rs = y.s;
-      o.rc = y.c;
-    }
     co(t) = o;
   });
 }
@@ -1572,7 +1569,7 @@ static int64_t TrkScratchSource(const TrkData &D, const bool td) {
   return TrkReals<TrkCell>(nt) + TrkReals<TrkSlope>(nt) + TrkReals<TrkVec>(nt) +
          TrkReals<TrkOne>(nt) +
          TrkReals<TrkCell>(2*nl) + TrkReals<TrkCell>(nl) +
-         (td ? TrkReals<TrkRate>(nt) + 2*TrkReals<float>(2*nl) : 0);
+         (td ? TrkReals<TrkRate>(nt) + TrkReals<float>(4*nl) + TrkReals<float>(2*nl) : 0);
 }
 
 // (the arena's Reals with it, from the arena's start)
@@ -1634,7 +1631,7 @@ void RadiationVet::TrkScratch() {
     src(D.b0, "trk_b0", nw);
     if (trk_old != 0) {
       src(D.rt, "trk_rt", nt);
-      src(D.sr, "trk_sr", 2*nw);
+      src(D.sr, "trk_sr", 4*nw);
       src(D.se, "trk_se", 2*nw);
     }
   }

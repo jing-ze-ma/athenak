@@ -96,12 +96,12 @@ KOKKOS_FORCEINLINE_FUNCTION int TrkLen(const float len, const TrkReal xu) {
   return static_cast<int>(len*xu + TrkReal(0.5));
 }
 struct TrkCell {TrkReal chi, s;};            // comoving
-// how fast a cell's S and chi change, over c and each over itself (1/length): the step's own
-// time formula, from the cells of the last two states (TrkLoad)
-struct TrkRate {float s, c;};
+// 1 - S_V/S and 1 - chi_V/chi, S_V and chi_V the cell's own at the last two states: the step's
+// I^n (s, c) and x (s1, c1; TrkLoad)
+struct alignas(16) TrkRate {float s, c, s1, c1;};
 // what the walk reads of a cell, 48 bytes: chi gamma and S/gamma^4, so that a crossing needs no
-// gamma (depth chi (1 - b.n) len, T = S/(1 - b.n)^4), the slopes of this S, beta, the rates
-struct alignas(16) TrkOne {double chi, s; float g[3], b[3], rs, rc;};
+// gamma (depth chi (1 - b.n) len, T = S/(1 - b.n)^4), the slopes of this S, beta
+struct alignas(16) TrkOne {double chi, s; float g[3], b[3];};
 struct TrkArea {Real r0, r1, t0, t1, p0, p1;};   // a cell's faces: r, theta, phi (low, high)
 
 // The mesh maps onto itself by its lanes: phi steps (sp), the cube's 24 rotations (cs),
@@ -486,6 +486,7 @@ struct TrkData {
   int nh = 0, ah = 0;
   DvceArray1D<float> la0, la1, lac;
   float lv = 0.0f;
+  Real qr = 0.0, wv = 0.0;           // the time formula: qr (I - (1 - wv) I^n - wv x)
   DvceArray1D<TrkRec> rc;            // by place, or sx: 2*segment + way (TrkStep::rec)
   DvceArray1D<unsigned> sx;
   DvceArray1D<TrkReal> lw;           // a line's weight over D.w
@@ -520,14 +521,14 @@ struct TrkData {
   DvceArray1D<TrkCell> st;           // (2*line + way, lane): D, Sx where a piece ended
   bool loc = false;                  // I^0 = S everywhere (rays_td_init = local)
   bool rest = false;                 // the lag that no longer changes (TrkLagNew)
-  DvceArray1D<float> sr, se;         // the steady light's rate over c, and the lag, there
+  DvceArray1D<float> sr, se;         // there: the steady light less its two pasts, the lag
   DvceArray1D<TrkCell> b0;           // (line, lane): the entering D, Sx at the cut
   DvceArray2D<Real> iso;             // (slot, c): the tallies of I = 1
   DvceArray2D<Real> biso;            // (5, slot) of bus: (5, slot*n3 + lane), the light entering
                                      // through the inner face, then the landing slots'
   // x1 mirrors (mir: inner, outer): the light out of (eo) and into (ei) the line ends
   // 2*line + (0 start, 1 end); end e takes the mean of the exits ms(e,.) with the weights
-  // mw(e,.), md(e,.) lanes on.  Behind the n3 lanes of I its rate over c, then the lag
+  // mw(e,.), md(e,.) lanes on.  Behind the n3 lanes of I what it is above its two pasts, then the lag
   bool mir[2] = {false, false};
   DvceArray2D<TrkReal> eo, ei, mw;
   DvceArray2D<int> ms, md;
