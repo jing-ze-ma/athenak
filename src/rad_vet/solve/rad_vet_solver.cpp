@@ -997,9 +997,10 @@ void RadiationVet::VCycle(const int l, const int src, const int dst) {
                                 pmy_pack->pmesh->use_cubed_sphere);
   auto vol = pmy_pack->pcoord->volume;
 
-  // (solver_mg_operator: the mesh's residual with the operator's own rows, but for a layer
-  // interface's flux match.  The couplings below end at the tile's (MeshBlock's) edges, so
-  // the last residuals sat there: m35 91 % of the worst cells within two cells of an edge)
+  // (solver_mg_operator: the mesh's residual with the operator's own rows, but for a
+  // layer interface's flux match.  The couplings below end at the tile's (MeshBlock's)
+  // edges, so the last residuals sat there: m35 91 % of the worst cells within two
+  // cells of an edge)
   const bool full = cln_mgop && l == 0;
   if (full) GhostFill(cln_w, dst, 1, 0, 1);
   auto st = cln_st;
