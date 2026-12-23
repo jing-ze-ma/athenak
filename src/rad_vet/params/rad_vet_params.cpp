@@ -308,10 +308,10 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
         Kokkos::realloc((pb != nullptr) ? pb->rhof : ph->rhof, nmb, 3, n3, n2, n1);
       }
     }
-    // advect_light (read when named; default mean): the E that this velocity carries,
-    // mean the two cells', gas the upwind cell's reconstruction (AdvectLight)
-    if (pin->DoesParameterExist("rad_vet","advect_light")) {
-      const std::string al = pin->GetString("rad_vet","advect_light");
+    // advect_light (default gas, user 12-23): the E that this velocity carries, mean the
+    // two cells', gas the upwind cell's reconstruction (AdvectLight)
+    {
+      const std::string al = pin->GetOrAddString("rad_vet","advect_light","gas");
       if (al != "mean" && al != "gas") {
         RadVetFatal("<rad_vet>/advect_light = mean | gas");
       }
