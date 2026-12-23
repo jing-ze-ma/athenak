@@ -840,7 +840,7 @@ void RadiationVet::TrkSetup(int i0) {
   // the ladder: the faces nearest to r_top cos(ang)^(2 n), each between two shells of one
   // layer.  Lines merge at them (ray_trk_merge) from the lowest active one (trk_rung) on
   trk::Rungs rg;
-  if ((trk_merge || cln_rcut_on) && trk_faces.empty()) {
+  if ((TrkPhoto() || cln_rcut_on) && trk_faces.empty()) {
     auto same = [&](const int i) {return pm->LayF((i - 1)/id.nx1) == pm->LayF(i/id.nx1);};
     for (int n = 1; ; ++n) {
       const Real r = rfa[nsh]*pow(cos(trk_ang), 2*n);
@@ -853,9 +853,9 @@ void RadiationVet::TrkSetup(int i0) {
       }
     }
   }
-  if (trk_merge && trk_rung < -1) {TrkRungStart(rfa);}
+  if (TrkPhoto() && trk_rung < -1) {TrkRungStart(rfa);}
   D.rung = trk_rung;
-  if (trk_merge) {
+  if (TrkPhoto()) {
     if (trk_rungl > -2) {D.rung = trk_rungl;}
     trk_rungl = -2;
     pin_trk_->SetInteger("rad_vet", "ray_trk_rung_line", D.rung);
@@ -2420,7 +2420,7 @@ void RadiationVet::TrkLeaves(TrkData &D, const Real top,
 
 void RadiationVet::TrkHin() {
   const bool wait = (trk == nullptr && ((cln_rcut_on && cln_rcut < 0) ||
-                                        (trk_merge && trk_rung < -1)));
+                                        (TrkPhoto() && trk_rung < -1)));
   if (trk == nullptr && !wait) {TrkSetup();}
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int js = id.js, ks = id.ks;
@@ -2615,7 +2615,7 @@ void RadiationVet::TrkRedo(const bool save) {
     return;
   }
   trk_lags.clear();
-  if (trk_merge) {TrkRungSet(trk_0[2]);}
+  if (TrkPhoto()) {TrkRungSet(trk_0[2]);}
   if (trk->i0 != trk_0[0] || trk->hang != trk_0[3] || trk->rung != trk_rung) {
     trk = nullptr;
     trk_hang = trk_0[3];
@@ -2846,8 +2846,8 @@ void RadiationVet::TrkPass() {
   TrkPhase("ph:trk_setup");
   // (a first step tried again begins before its rung was known: the lines, with I^0's lag on
   // them, stay)
-  if (trk_merge && trk_rung < -1) {TrkRungSet(trk->rung);}
-  if (trk_merge && trk_rung >= 0) {   // (never at the cut)
+  if (TrkPhoto() && trk_rung < -1) {TrkRungSet(trk->rung);}
+  if (TrkPhoto() && trk_rung >= 0) {   // (never at the cut)
     int k = -1;
     for (int i : trk_faces) {if (k < 0 && i >= trk_rung && i > vray_icut + 1) {k = i;}}
     TrkRungSet(k);
@@ -2859,7 +2859,7 @@ void RadiationVet::TrkPass() {
                     TrkBase() > j0 + 2*std::max(cln_rcut_pad, 1);
   if (trk_hang < 0) {trk_hang = trk->hang;}   // (as trk_i0: a first step tried again)
   const bool moved = base || j0 != trk->i0 || trk_hang != trk->hang ||
-                     (trk_merge && trk->rung != trk_rung);
+                     (TrkPhoto() && trk->rung != trk_rung);
   bool lag = false;
   if (moved) {
     for (auto &p : trk_lags) {lag = lag || p.second.size() > 0;}
@@ -2955,7 +2955,7 @@ void RadiationVet::TrkPass() {
     TrkShellTell(D, top);
     TrkSpent(D.rv);
     TrkSpent(D.rn.x);
-    if (trk_merge) {TrkRungMove();}
+    if (TrkPhoto()) {TrkRungMove();}
   }
   {
     auto h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), D.cnt);

@@ -315,7 +315,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       if (pin->DoesParameterExist("rad_vet","ray_trk_merge")) {
         trk_merge = pin->GetBoolean("rad_vet","ray_trk_merge");
       }
-      if (trk_merge) {
+      if (TrkPhoto()) {
         if (pin->DoesParameterExist("rad_vet","ray_trk_thin")) {
           trk_thin = pin->GetBoolean("rad_vet","ray_trk_thin");
         }
