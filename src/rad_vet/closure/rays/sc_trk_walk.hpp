@@ -158,16 +158,48 @@ void TrkGHWas(const float d, const float e, const float t, const float p, const 
 // themselves (A, B: of y S at the ends):
 //   W' = B + u dt + (W - A) t_V - dT dp - (B - A) p_V, the mean's (A + B)/2 + u dp + (W - A) p_V
 //   - dT dh - (B - A) h_V
+//! c, x, di, dt, W and what is returned: of the two past states
 KOKKOS_INLINE_FUNCTION
-float TrkCrossWas(const float d, const float t, const float p, const float h, const float y,
-                  const float Sa, const float Sb, const float u, const float dT, const float c,
-                  const float x, const float di, const float dt, float &W) {
+TrkTwo TrkCrossWas(const float d, const float t, const float p, const float h, const float y,
+                   const float Sa, const float Sb, const float u, const float dT,
+                   const TrkTwo c, const TrkTwo x, const TrkTwo di, const TrkTwo dt,
+                   TrkTwo &W) {
   using Kokkos::fma;
-  const float A = y*fma(x, Sa - di, di), B = y*fma(x, Sb - dt, dt), w = W - A, g = B - A;
-  float tv, pv, hv, et, ep, eh;
-  TrkGHWas(d, -c*d, t, p, h, d*(1.0f - c), tv, pv, hv, et, ep, eh);
-  W = fma(u, et, fma(w, tv, B)) - fma(dT, ep, g*pv);
-  return fma(u, ep, fma(w, pv, 0.5f*(A + B))) - fma(dT, eh, g*hv);
+  const TrkTwo e = c*(-d), dv = {d*(1.0f - c.a), d*(1.0f - c.b)};
+  TrkTwo tv, pv, hv, et, ep, eh;
+  if (Kokkos::fmax(d, Kokkos::fmax(dv.a, dv.b)) < 0.1f) {
+    // (all thin, as nearly every crossing: TrkGHWas's series as far as the floats' digits go
+    // here, the part of d alone once for both)
+    float a = 1.0f/5040;
+    TrkTwo b = e*a;
+    a = fma(-d, a, 1.0f/720);
+    auto up = [&](const float k) {
+      b = {fma(e.a, a, -dv.a*b.a), fma(e.b, a, -dv.b*b.b)};
+      a = fma(-d, a, k);
+    };
+    up(1.0f/120);
+    up(1.0f/24);
+    up(1.0f/6);
+    eh = {fma(e.a, a, -dv.a*b.a), fma(e.b, a, -dv.b*b.b)};
+    ep = {fma(e.a, h, -dv.a*eh.a), fma(e.b, h, -dv.b*eh.b)};
+    et = {fma(e.a, p, -dv.a*ep.a), fma(e.b, p, -dv.b*ep.b)};
+    tv = {t - et.a, t - et.b};
+    pv = {p - ep.a, p - ep.b};
+    hv = {h - eh.a, h - eh.b};
+  } else {
+    TrkGHWas(d, e.a, t, p, h, dv.a, tv.a, pv.a, hv.a, et.a, ep.a, eh.a);
+    TrkGHWas(d, e.b, t, p, h, dv.b, tv.b, pv.b, hv.b, et.b, ep.b, eh.b);
+  }
+  auto one = [&](const float x_, const float di_, const float dt_, const float tv_,
+                 const float pv_, const float hv_, const float et_, const float ep_,
+                 const float eh_, float &W_) {
+    const float A = y*fma(x_, Sa - di_, di_), B = y*fma(x_, Sb - dt_, dt_), w = W_ - A,
+                g = B - A;
+    W_ = fma(u, et_, fma(w, tv_, B)) - fma(dT, ep_, g*pv_);
+    return fma(u, ep_, fma(w, pv_, 0.5f*(A + B))) - fma(dT, eh_, g*hv_);
+  };
+  return {one(x.a, di.a, dt.a, tv.a, pv.a, hv.a, et.a, ep.a, eh.a, W.a),
+          one(x.b, di.b, dt.b, tv.b, pv.b, hv.b, et.b, ep.b, eh.b, W.b)};
 }
 
 // The time term q (Io - <I>) of a crossing, ql its depth.  M0, o0: the static mean and exit
@@ -493,12 +525,12 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         const float af = static_cast<float>(Ta), bf = static_cast<float>(Tb);
         const float tf = fma(-df, pf, 1.0f), gf = yf*(bf - af);
         const float uf = fma(1.0f - yf, af, static_cast<float>(D0));
-        auto past = [&](const float c_, const float x_, const float di, const float dt,
-                        float &W) {
-          return TrkCrossWas(df, tf, pf, hf, yf, af, bf, uf, gf, c_, x_, di, dt, W);
-        };
-        const float Wa = past(c.cv.a, c.xv.a, c.di.a, c.dt.a, W0);
-        const float Wb = two ? past(c.cv.b, c.xv.b, c.di.b, c.dt.b, W1) : 0.0f;
+        TrkTwo W = {W0, W1};
+        const TrkTwo Wm_ = TrkCrossWas(df, tf, pf, hf, yf, af, bf, uf, gf, c.cv, c.xv, c.di,
+                                       c.dt, W);
+        W0 = W.a;
+        W1 = two ? W.b : 0.0f;
+        const float Wa = Wm_.a, Wb = two ? Wm_.b : 0.0f;
         // (by the first and the step to the second: w0 + w1 = 1 to the last bit, or what does
         // not change would grow by the floats' digits every step)
         const float Wm = two ? fma(v1, Wb - Wa, Wa) : Wa;
