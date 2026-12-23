@@ -937,7 +937,6 @@ class RadiationVet {
   // the face basis; added once to the finished sums; unallocated: none (today's bits)
   DvceArray5D<Real> cln_fadd;
   DvceArray5D<Real> cln_v;      // closure fill, bracket, E < 0 flags (m,3,k,j,i)
-  DvceArray5D<Real> cln_vf;     // cubed sphere: the F solve's cells, faces (m,18,k,j,i)
   DvceArray5D<Real> cln_opb;    // opacities of the stage, kept during the closure build
   // closure_form = extrap1: ray moments (CLN_*, not normalised) at t^n (cln_mn) and of
   // the last stage-1 closure (cln_mc), with their times and validity

@@ -28,10 +28,10 @@ namespace radvet {
 //! \fn void RadiationVet::CsFaceTie
 //! \brief cubed sphere, the face tie: the nc face slots c0, c1, c2 of a face shared with
 //! another MeshBlock take the lower gid's values in our axes (CsSlot), bitwise one
-//! value on both sides.  Each cell puts its boundary faces' in cln_vf slot 3 n + q, which
-//! the ghosts take.  Off the cubed sphere (tie by gid): the same in
-//! CLW_AM + 3 n + q (dead outside the linear solve); a periodic self-neighbour takes its
-//! low face's (the owner's).
+//! value on both sides.  Each cell puts its boundary faces' in CLW_AM + 3 n + q (nc <= 2:
+//! the row and vectors of the linear solve, dead outside it), which the ghosts take.  Off
+//! the cubed sphere (tie by gid) a periodic self-neighbour takes its low face's (the
+//! owner's).
 //! fa (nc = 1), in place of the slots: a face density (m, dir, k, j, i), whose two sides
 //! may differ by more than round-off: their mean, or 0 (a first-order face) if either is
 //! 0 or (an HLL face under <mhd>, HllDensity) their signs differ; flux: a normal flux,
@@ -44,13 +44,13 @@ void RadiationVet::CsFaceTie(const int nc, const int c0, const int c1, const int
   const int ks = indcs.ks, ke = indcs.ke, nmb1 = pmy_pack->nmb_thispack - 1;
   SolveArgs x = MakeArgs();
   const bool cub = x.cub, arr = fa.size() > 0;
-  const int v0 = cub ? 0 : CLW_AM, nf = x.nf;
-  auto vf = cln_vf;
-  if (arr) {   // (a hydro stage: its arrays, fa too, may lie over cln_vf in the arena)
+  const int v0 = arr ? 0 : CLW_AM, nf = x.nf;
+  DvceArray5D<Real> vf;
+  if (arr) {   // (a hydro stage: its arrays, fa too, may lie over cln_w in the arena)
     vf = ScratchView<DvceArray5D<Real>>("cln_slipv", nmb1 + 1, 3, fa.extent_int(2),
                                         fa.extent_int(3), fa.extent_int(4));
   }
-  const WorkVec v = cub ? WorkVec(vf) : cln_w;
+  const WorkVec v = arr ? WorkVec(vf) : cln_w;
   auto gid = pmy_pack->pmb->mb_gid.d_view;
   auto nb = pmy_pack->pmb->nghbr.d_view;
   // (layered mesh: an interface face is matched by LayerBV::FixFlux, not tied)
@@ -68,7 +68,7 @@ void RadiationVet::CsFaceTie(const int nc, const int c0, const int c1, const int
       }
     }
   });
-  if (cub) {
+  if (arr) {
     GhostFill(vf, 0, 3*nc, true, 0, 1);
   } else {
     GhostFill(cln_w, CLW_AM, 3*nc, 0, 1);

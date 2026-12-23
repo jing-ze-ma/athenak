@@ -80,8 +80,6 @@ void RadiationVet::InitArrays() {
     RV_REALLOC(cln_phic, nmb, 3, n3, n2, n1);
   }
   RV_REALLOC(cln_v, nmb, 3, n3, n2, n1);
-  // cubed sphere: the shared faces' slots of the face tie (CsFaceTie)
-  if (pmy_pack->pmesh->use_cubed_sphere) RV_REALLOC(cln_vf, nmb, 18, n3, n2, n1);
   // mem_arena: the shared slots follow cln_w.o (BindWorkVecs), unless the closure is
   // built inside the solve (closure_form = extrap1)
   cln_w.s = DvceArray5D<Real>();
@@ -678,7 +676,6 @@ void RadiationVet::MemArenaBind(const bool keep) {
       moved += n;
     };
     bind(cln_yl, "cln_yl");
-    bind(cln_vf, "cln_vf");
     // (the closure built once per stage: no pass keeps the faces' coefficients over one)
     for (FaceVars *f : {&cln_fc1, &cln_fc2, &cln_fc3}) bind(f->o, "cln_fc.o");
     // (the write-back's: their first use makes them, here already over the arena)
