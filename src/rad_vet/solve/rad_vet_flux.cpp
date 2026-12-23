@@ -86,6 +86,28 @@ static void HrPiLayerFaces(const SA *px, const int e, const DvceArray5D<Real> &p
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void HrFluxX1Faces
+//! \brief ray_book_lite / ray_book_face_f (x.bkff): the energy flux of E = work vector e
+//! through each x1 face of a cell with a thin share (CellThinW), once for its two cells,
+//! into slot fx of pq: HrRow's target of the radial F.  The other faces are not written
+
+template <typename SA>
+static void HrFluxX1Faces(const SA *px, const int e, const DvceArray5D<Real> &pq,
+                          const int fx, const HrFaceGrid &g) {
+  auto pq_ = pq;
+  const int nl = g.is + g.n1;
+  SolveFor("cln_hrfx", g.nmb1, g.ks, g.ks+g.n3-1, g.js, g.js+g.n2-1, g.is, nl,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const SA &x = *px;   // in device memory: no per-thread copy
+    Real s;
+    if ((i > g.is && CellThinW(x, m, k, j, i - 1, s) != 0.0) ||
+        (i < nl && CellThinW(x, m, k, j, i, s) != 0.0)) {
+      pq_(m,fx,k,j,i) = FaceFlux(x, e, 0, m, k, j, i, true);
+    }
+  });
+}
+
+//----------------------------------------------------------------------------------------
 //! \struct HrRow
 //! \brief HrCellFlux's rows: the cell F of cell t of the pack, ps, pa the sums of the
 //! radial momentum the thin share adds, pz of the L_z it takes off the rows (R V dd dF).
@@ -98,11 +120,7 @@ struct HrRow {
   Real q, h;
   bool stg, slopes;
   DvceArray5D<Real> u0_, inc, kk, pf, pq;   // (pf, pq: the faces' momentum fluxes)
-  // (x.bkff, CUDA: warps of 31 cells, lane 31 makes only the next cell's face i for
-  // lane 30, so no lane makes a second FaceFlux; every cell still once: t of thread tt
-  // is (tt/32) 31 + tt%32 for tt%32 < 31; nt the cells)
-  int nt = 0;
-  bool h31 = false;
+  int fx = 0;    // (pq's slot of the x1 faces' energy flux, HrFluxX1Faces)
 
   // a reflecting face along c (FaceSource's F = 0): the cell F target as CellVector's
   // mean of its faces, the wall side 0 and the other face's energy flux; not c E g of a
@@ -129,10 +147,7 @@ struct HrRow {
   }
 
   KOKKOS_INLINE_FUNCTION
-  void operator()(const int tt, Real &ps, Real &pa, Real &pz) const {
-    const bool hl = h31 && (tt & 31) == 31;   // (a helper lane: face i of cell t only)
-    const int t = h31 ? ((tt >> 5)*31 + (tt & 31)) : tt;
-    if (t >= nt) return;
+  void operator()(const int t, Real &ps, Real &pa, Real &pz) const {
     const bool lay = x.lay, sf = x.fsf;   // (as HrCellFlux's)
     const int i = is + t % n1, j = js + (t/n1) % n2, k = ks + (t/(n1*n2)) % n3;
     const int m = t/(n1*n2*n3);
@@ -150,49 +165,10 @@ struct HrRow {
     const Real ct = x.op(m,VET_OP_T,k,j,i)/x.c, dd = q + ct;
     Real sx;
     const Real w = CellThinW(x, m, k, j, i, sx);
-    // (ray_book_lite / ray_book_face_f, x.bkff: the target's x1 faces' energy fluxes
-    // fl (face i), fh (face i + 1), read below only where w != 0 off a wall.  CUDA: the
-    // next lane's cell (t + 1, the same row) made face i + 1 as its own face i: taken
-    // from it (one NOINLINE FaceFlux, the same call: bitwise), else made here)
-    Real fl = 0.0, fh = 0.0;
+    // (x.bkff: the target's x1 faces' energy fluxes fl (face i), fh (face i + 1), made
+    // and read only where w != 0)
     const bool nfx = x.bkff && w != 0.0;
-#if defined(__CUDA_ARCH__)
-    if (x.bkff && (blockDim.y & 31) == 0) {
-      // (face i made where this cell or the last lane's, cell t - 1 of the same row,
-      // reads it; face i + 1 taken from the next lane where it made it)
-      // (their mask: the lanes that come here, by count: the warp's cells t0 .. nt - 1, t0 =
-      // (tt/32) 31, all 32 but in the last warp.  Not __activemask(): it names the lanes
-      // that happen to run together, and a shuffle needs every lane of its mask to call it
-      // with the same mask, else its result is undefined (it can wait for ever).  A warp's
-      // lanes are tt = 32 a .. 32 a + 31: blocks of whole warps, ranges cut at 32)
-      const int nl = nt - (tt >> 5)*31;
-      const unsigned am = (nl >= 32) ? 0xffffffffu : (1u << nl) - 1u;
-      unsigned ln;
-      asm("mov.u32 %0, %%laneid;" : "=r"(ln));
-      const int tm = __shfl_up_sync(am, t, 1);
-      const int nm = __shfl_up_sync(am, static_cast<int>(nfx), 1);
-      const bool lw = ln > 0 && ((am >> (ln - 1)) & 1u) && tm == t - 1 && i > is && nm != 0;
-      const bool mk = nfx || lw;
-      if (mk) fl = FaceFlux(x, e, 0, m, k, j, i, true);
-      const Real vn = __shfl_down_sync(am, fl, 1);
-      const int tn = __shfl_down_sync(am, t, 1);
-      const int nn = __shfl_down_sync(am, static_cast<int>(mk), 1);
-      const bool sh = ln < 31 && ((am >> (ln + 1)) & 1u) && tn == t + 1 && nn != 0 &&
-                      i < is + n1 - 1;
-      if (hl) return;
-      if (nfx) fh = sh ? vn : FaceFlux(x, e, 0, m, k, j, i + 1, true);
-    } else if (hl) {   // (blocks not of whole warps: every lane for itself)
-      return;
-    } else if (nfx) {
-      fl = FaceFlux(x, e, 0, m, k, j, i, true);
-      fh = FaceFlux(x, e, 0, m, k, j, i + 1, true);
-    }
-#else
-    if (nfx) {
-      fl = FaceFlux(x, e, 0, m, k, j, i, true);
-      fh = FaceFlux(x, e, 0, m, k, j, i + 1, true);
-    }
-#endif
+    const Real fl = nfx ? pq(m,fx,k,j,i) : 0.0, fh = nfx ? pq(m,fx,k,j,i+1) : 0.0;
     Real ae[3];
     for (int c = 0; c < 3; ++c) {
       ae[c] = x.feedback ? ct*x.w(m,CLW_A1+c,k,j,i)*x.w(m,e,k,j,i) +
@@ -385,9 +361,14 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
   // rows made themselves; the rows' kernel stays small (with the six faces inline it took
   // 73 ms per call on an H200, c396))
   const bool fo = !sf;
-  auto pq = fo ? ScratchView<DvceArray5D<Real>>("cln_hrpq", nmb1 + 1, 3*x.nf,
-                     u0.extent_int(2), u0.extent_int(3), u0.extent_int(4))
-               : DvceArray5D<Real>();
+  const int sx = fo ? 3*x.nf : 0, npq = sx + x.bkff;   // (sx: FaceFlux of x1 faces)
+  auto pq = (npq > 0) ? ScratchView<DvceArray5D<Real>>("cln_hrpq", nmb1 + 1, npq,
+                              u0.extent_int(2), u0.extent_int(3), u0.extent_int(4))
+                      : DvceArray5D<Real>();
+  if (x.bkff) {
+    const HrFaceGrid g{nmb1, is, js, ks, n1, n2, n3};
+    WithCase(x, [&](auto c) {HrFluxX1Faces(c.As(px), e, pq, sx, g);});
+  }
   // (face_surface: div Pi summed in cln_fcell, one direction's faces after the other)
   if (fo) {   // (one kernel per direction, n a template argument: HrPiFacesDir)
     const HrFaceGrid g{nmb1, is, js, ks, n1, n2, n3};
@@ -447,19 +428,12 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
     using SA = std::decay_t<decltype(xa)>;
     HrRow<SA> row{xa, e, is, js, ks, n1, n2, n3, q, h, stg, slopes, u0_, inc,
                   kk, pf, pq};
-    row.nt = nt;
-#if defined(KOKKOS_ENABLE_CUDA)
-    row.h31 = x.bkff;
-#endif
-    const int ntt = row.h31 ? ((nt + 30)/31)*32 : nt;
+    row.fx = sx;
     if (prt) {
-      // (the warps of 31 cells need each block's work to start on a multiple of 32: the
-      // reduce's parts rounded to it; dp printed only)
-      HrPol pol(DevExeSpace(), 0, ntt);
-      if (row.h31) pol.set_chunk_size(32);
-      Kokkos::parallel_reduce("cln_hrcf", pol, row, dp[0], dp[1], dp[2]);
+      Kokkos::parallel_reduce("cln_hrcf", HrPol(DevExeSpace(), 0, nt), row, dp[0], dp[1],
+                              dp[2]);
     } else {
-      Kokkos::parallel_for("cln_hrcf", HrPol(DevExeSpace(), 0, ntt), row);
+      Kokkos::parallel_for("cln_hrcf", HrPol(DevExeSpace(), 0, nt), row);
     }
   };
   WithCase(x, [&](auto c) {rows(*c.As(&x));});
