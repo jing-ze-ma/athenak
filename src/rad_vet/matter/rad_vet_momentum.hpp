@@ -655,16 +655,17 @@ static void CellMomentumChange(const SA &x, const int e, const int m, const int 
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn Real CellThinW
+//! \fn Real CellThinMake, CellThinW
 //! \brief the thin share w of a cell's F rows and its rate sx: every face f by its share
 //! d_f/D of the cell's divergence (DivW, D = sum d_f), w = sum d_f/D w_f, sx = D/(2 nf c)
 //! (1/(c dx) on a cube); face_surface: an opaque cell's face to thin gas counts 1 - b
-//! (its force is the face pressures', HrPi)
+//! (its force is the face pressures', HrPi).  Of the faces' w and the opacity alone:
+//! made once per FaceCoefficients (CLW_TW), then read by CellThinW
 
 template <typename SA>
 KOKKOS_INLINE_FUNCTION
-Real CellThinW(const SA &x, const int m, const int k, const int j, const int i,
-               Real &sx) {
+Real CellThinMake(const SA &x, const int m, const int k, const int j, const int i,
+                  Real &sx) {
   Real d[3][2], dt = 0.0, w = 0.0;
   for (int dir = 0; dir < x.nf; ++dir) {
     for (int s = 0; s < 2; ++s) dt += (d[dir][s] = DivW(x, dir, m, k, j, i, s));
@@ -685,6 +686,14 @@ Real CellThinW(const SA &x, const int m, const int k, const int j, const int i,
   }
   sx = dt/(2.0*x.nf*x.c);
   return w;
+}
+
+template <typename SA>
+KOKKOS_INLINE_FUNCTION
+Real CellThinW(const SA &x, const int m, const int k, const int j, const int i,
+               Real &sx) {
+  sx = x.w(m,CLW_TW+1,k,j,i);
+  return x.w(m,CLW_TW,k,j,i);
 }
 
 //----------------------------------------------------------------------------------------

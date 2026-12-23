@@ -323,15 +323,18 @@ constexpr int CLW_ED = 45;   //   row's diagonal without transport
 constexpr int CLW_PD = 46;   // the rows' diagonal of the work
 constexpr int CLW_XA = 47;   // B less the linearised exchange,
 constexpr int CLW_XW = 48;   //   the row's work W
-constexpr int CLW_GS = 49;   // FaceCross: the stress share g of the cell
+constexpr int CLW_TW = 49;   // the cell's thin share w and its rate sx (CellThinW, 2),
+constexpr int CLW_FB = 51;   //   the budget's face flux scale (FaceCoefficients)
+constexpr int CLW_GS = 52;   // FaceCross: the stress share g of the cell
                              // (CellStressShare, ghosts filled: FaceCross)
-constexpr int CLW_BC = 50;   //   and its beta, the layers' ghosts unsloped (3); cs: c
-constexpr int CLW_NXF = 53;  // (the slots off the cubed sphere)
-constexpr int CLW_VP = 53;   // cubed sphere: beta_phi/R and its X, Y moments
+constexpr int CLW_BC = 53;   //   and its beta, the layers' ghosts unsloped (3); cs: c,
+                             //   with CLW_VP next to it (one exchange of 6)
+constexpr int CLW_NXF = 56;  // (the slots off the cubed sphere)
+constexpr int CLW_VP = 56;   // cubed sphere: beta_phi/R and its X, Y moments
                              //   (CsTorque's lever, 3)
-constexpr int CLW_L = 56;    // cubed sphere: lateral stress sums Y of face family q at
+constexpr int CLW_L = 59;    // cubed sphere: lateral stress sums Y of face family q at
                              // CLW_L + 3 q (CsLateralStress)
-constexpr int CLW_NX = 65;
+constexpr int CLW_NX = 68;
 
 //----------------------------------------------------------------------------------------
 //! \struct SolveArgs

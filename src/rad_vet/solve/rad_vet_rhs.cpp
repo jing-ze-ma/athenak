@@ -288,21 +288,9 @@ void RadiationVet::RhsCells(const SA *px, const SolveArgs &xh, const bool faces)
     if (!bud) {return;}   // the budget: the gross terms of the E and gas rows
     const Real xc = hcke*fmax(x.w(m,CLW_EK,k,j,i), 0.0) + hckp*arad_*SQR(SQR(t)) +
                     fabs(work) + fabs(sb);
-    // face flux scale: the old vector's, at least what the cell's E can stream through
-    // it in h, c theta E, theta = 1/(1 + h c chi); a physical boundary face takes the
-    // cell's streaming alone
-    Real fl = eso ? fabs(es(m,k,j,i)) : 0.0;
+    // (the face flux scale: FaceCoefficients)
+    const Real fl = (eso ? fabs(es(m,k,j,i)) : 0.0) + x.w(m,CLW_FB,k,j,i);
     const Real eo = fabs(x.w(m,CLW_EO,k,j,i));
-    const Real cs = x.c*eo/(1.0 + x.h*x.c*op(m,VET_OP_T,k,j,i));
-    for (int n = 0; n < x.nf; ++n) {
-      for (int sd = 0; sd < 2; ++sd) {
-        const int kf = k + sd*(n == 2), jf = j + sd*(n == 1), iff = i + sd*(n == 0);
-        const auto &f = x.fc[n];
-        fl += DivW(x, n, m, k, j, i, sd)*(IsBoundaryFace(x, n, m, kf, jf, iff) ?
-              cs : fmax(fabs(f(m,CLF_G,kf,jf,iff)),
-                        x.c*FaceTheta(x, n, m, kf, jf, iff, true)*eo));
-      }
-    }
     x.w(m,CLW_SE,k,j,i) = eo + xc + x.h*fl;
     x.w(m,CLW_SG,k,j,i) = fabs(x.w(m,CLW_EI,k,j,i)) + xc;
   });
@@ -372,6 +360,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat, const bool fac
     {   // (FaceCross: a layer ghost is the coarse cell's own beta, unsloped)
       const bool lc = cln_layc;
       cln_layc = true;
+      static_assert(CLW_VP == CLW_BC + 3, "beta and the lever: one exchange");
       GhostFill(cln_w, CLW_BC, rx ? 6 : 3, 0, 1);
       cln_layc = lc;
     }

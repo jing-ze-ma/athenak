@@ -188,7 +188,26 @@ void RadiationVet::FaceCoefficients(const bool fop) {
     auto w = cln_w;
     par_for("cln_gshare", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      w(m,CLW_GS,k,j,i) = CellStressShare(*px, m, k, j, i);
+      const SolveArgs &x = *px;
+      Real sx;
+      w(m,CLW_TW,k,j,i) = CellThinMake(x, m, k, j, i, sx);
+      w(m,CLW_TW+1,k,j,i) = sx;
+      w(m,CLW_GS,k,j,i) = CellStressShare(x, m, k, j, i);
+      // the budget's face flux scale (RhsCells): the old vector's, at least what the
+      // cell's E can stream through it in h, c theta E, theta = 1/(1 + h c chi); a
+      // physical boundary face takes the cell's streaming alone
+      const Real eo = fabs(w(m,CLW_EO,k,j,i));
+      const Real cs = x.c*eo/(1.0 + x.h*x.c*op(m,VET_OP_T,k,j,i));
+      Real fl = 0.0;
+      for (int n = 0; n < x.nf; ++n) {
+        for (int sd = 0; sd < 2; ++sd) {
+          const int kf = k + sd*(n == 2), jf = j + sd*(n == 1), iff = i + sd*(n == 0);
+          fl += DivW(x, n, m, k, j, i, sd)*(IsBoundaryFace(x, n, m, kf, jf, iff) ? cs :
+                fmax(fabs(x.fc[n](m,CLF_G,kf,jf,iff)),
+                     x.c*x.fc[n](m,CLF_TH,kf,jf,iff)*eo));
+        }
+      }
+      w(m,CLW_FB,k,j,i) = fl;
     });
     const bool lc = cln_layc;
     cln_layc = true;
