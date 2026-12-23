@@ -841,14 +841,14 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
           hm2 = fma(a0, m2_, hm2);
         }
       }
-      // (the mean S along the crossing less the cell's)
+      // (the mean S along the crossing less x.s; the cell's own is x.o above that)
       const Real vx = 0.5*fma(g.x[2], x.g[2], fma(g.x[1], x.g[1], g.x[0]*static_cast<Real>(x.g[0])));
       const Real vs = vx + x.s, ub = fma(n2, x.b[2], fma(n1_, x.b[1], n0*x.b[0]));
       const Real g0 = 1.0 - ub, r0 = TrkInv(g0*g0), y0 = r0*r0;
       // (C1: the light against the source of its own crossing: what a cell's S changes
       // across it is no distance from thermal light, an opaque cell on a steep S is thick)
       C1 = fma(L, Kokkos::fabs(fma(-vs, y0, i0)), C1);
-      X = fma(L*x.chi*vx, g0*y0, X);   // (chi_l (S_l - S_c,l))
+      X = fma(L*x.chi*(vx - x.o), g0*y0, X);   // (chi_l (S_l - S_c,l))
     }
     const Real m[TRK_F] = {J, K1, K2, K5, hp0, hp1, hp2, hm0, hm1, hm2, m0, m1, m2, p0, p1,
                            p2, p3, p4, p5, p6, p7, p8, C1, X};
