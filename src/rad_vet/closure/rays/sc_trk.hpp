@@ -528,6 +528,7 @@ struct TrkData {
   Real own = 0.0;             // GB of the tables here
   int64_t nru = 0;            // runs the lines are dealt in
   int64_t nu = 0, nq = 0, nv = 0;   // Reals of a tally us[], of q, of rv
+  int64_t rp = 0;             // TrkReduce sums a rank's part by runs of so many Reals
   int nsd = 3;                      // sides of a MeshBlock whose low faces' light crosses ranks
   int64_t nfb = 0;                  // of the faces in rv, the light no cell keeps behind them
   int ng = 1, nr = 1, me = 0;

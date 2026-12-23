@@ -204,7 +204,7 @@ void TrkAll(const DvceArray1D<T> &a, const std::vector<int64_t> &o, const TrkDat
 
 // the ranks' parts of the own cells' tallies, summed into us[0], in the leaves' tree order:
 // this node's ranks sum the cells of rank r on their rank r mod np, then the nodes' sums go
-// to rank r
+// to rank r.  It goes by runs of D.rp Reals, so that the others' parts need little memory
 void TrkReduce(TrkData &D) {
   if (D.nr == 1) {return;}
   const int nr = D.nr, me = D.me, np = D.np, l = me % np, n0 = me - l;
@@ -214,8 +214,12 @@ void TrkReduce(TrkData &D) {
   auto msg = [&](Real *x, const int64_t n, const int r, const bool in) {
     q.push_back({reinterpret_cast<char *>(x), static_cast<int64_t>(n*sizeof(Real)), r, in});
   };
-  auto at = [&](const int r) {return TRK_N*D.rb[r];};
-  auto num = [&](const int r) {return TRK_N*(D.rb[r+1] - D.rb[r]);};
+  int64_t t0 = 0, mx = 0;
+  for (int r = 0; r < nr; ++r) {mx = std::max(mx, TRK_N*(D.rb[r+1] - D.rb[r]));}
+  auto at = [&](const int r) {return TRK_N*D.rb[r] + t0;};
+  auto num = [&](const int r) {
+    return std::min(std::max<int64_t>(TRK_N*(D.rb[r+1] - D.rb[r]) - t0, 0), D.rp);
+  };
   // u's run of rank r: the sum of nx ranks' parts, ix of them the own, the others in v from
   // o on, n apart
   auto sum = [&](const int r, const int nx, const int ix, const int64_t o) {
@@ -230,31 +234,34 @@ void TrkReduce(TrkData &D) {
       u(o0 + t) = TrkTree(x, nx);
     });
   };
-  if (np > 1) {   // on the node
-    int64_t o = 0;
-    for (int r = l; r < nr; r += np) {
-      for (int p = 0; p < np; ++p) {
-        if (p != l) {msg(v.data() + o, num(r), n0 + p, true); o += num(r);}
-      }
-    }
-    for (int r = 0; r < nr; ++r) {
-      if (r % np != l) {msg(u.data() + at(r), num(r), n0 + r % np, false);}
-    }
-    TrkWire(q, D);
+  for (; t0 < mx; t0 += D.rp) {
     q.clear();
-    o = 0;
-    for (int r = l; r < nr; r += np) {sum(r, np, l, o); o += (np - 1)*num(r);}
-  }
-  if (np < nr) {   // between the nodes
-    int k = 0;
-    for (int r = l; r < nr; r += np) {
-      if (r != me) {msg(v.data() + (k++)*num(me), num(me), r, true);}
+    if (np > 1) {   // on the node
+      int64_t o = 0;
+      for (int r = l; r < nr; r += np) {
+        for (int p = 0; p < np; ++p) {
+          if (p != l) {msg(v.data() + o, num(r), n0 + p, true); o += num(r);}
+        }
+      }
+      for (int r = 0; r < nr; ++r) {
+        if (r % np != l) {msg(u.data() + at(r), num(r), n0 + r % np, false);}
+      }
+      TrkWire(q, D);
+      q.clear();
+      o = 0;
+      for (int r = l; r < nr; r += np) {sum(r, np, l, o); o += (np - 1)*num(r);}
     }
-    for (int r = l; r < nr; r += np) {
-      if (r != me) {msg(u.data() + at(r), num(r), r, false);}
+    if (np < nr) {   // between the nodes
+      int k = 0;
+      for (int r = l; r < nr; r += np) {
+        if (r != me) {msg(v.data() + (k++)*num(me), num(me), r, true);}
+      }
+      for (int r = l; r < nr; r += np) {
+        if (r != me) {msg(u.data() + at(r), num(r), r, false);}
+      }
+      TrkWire(q, D);
+      sum(me, nr/np, me/np, 0);
     }
-    TrkWire(q, D);
-    sum(me, nr/np, me/np, 0);
   }
 }
 
@@ -1299,9 +1306,18 @@ void RadiationVet::TrkSetup(int i0) {
   D.nu = TRK_N*nt;
   if (D.nr > 1) {
     const int nf = std::max(id.nx2*id.nx3, id.nx1*std::max(id.nx2, id.nx3));
-    int64_t nv = 0;   // (TrkReduce: the parts of the node's ranks, then of the nodes)
-    for (int r = D.me % D.np; r < D.nr; r += D.np) {nv += (D.np - 1)*(D.rb[r+1] - D.rb[r]);}
-    nv = TRK_N*std::max(nv, (D.nr/D.np - 1)*(D.rb[D.me+1] - D.rb[D.me]));
+    // (TrkReduce: the parts of the node's ranks, then of the nodes, by runs that fit into
+    // what is free then: the second tally or a batch's light; whole messages of TrkWire)
+    const int64_t w = 1 << 21, nn = (D.nr + D.np - 1)/D.np;
+    int64_t sp = (D.us.size() > 1) ? std::max(D.nq, D.nu) : D.nq;
+#if MPI_PARALLEL_ENABLED
+    MPI_Allreduce(MPI_IN_PLACE, &sp, 1, MPI_INT64_T, MPI_MIN, MPI_COMM_WORLD);
+#endif
+    D.rp = std::max(sp/std::max<int64_t>((D.np - 1)*nn, nn - 1)/w*w, w);
+    auto num = [&](const int r) {return std::min(TRK_N*(D.rb[r+1] - D.rb[r]), D.rp);};
+    int64_t nv = 0;
+    for (int r = D.me % D.np; r < D.nr; r += D.np) {nv += (D.np - 1)*num(r);}
+    nv = std::max(nv, (D.nr/D.np - 1)*num(D.me));
     // (what else crosses lies there too, a thing at a time: TrkData::rv)
     D.nsd = cub ? 5 : 3;
     D.nfb = static_cast<int64_t>(pm->nmb_total)*5*D.nsd*nf;
@@ -2023,7 +2039,7 @@ static int64_t TrkRungLight(const TrkData &D, const bool td) {
 }
 static int64_t TrkScratchSource(const TrkData &D, const bool td) {
   const int64_t nt = static_cast<int64_t>(D.nc)*D.n3, nl = static_cast<int64_t>(D.nl)*D.n3;
-  return TrkReals<TrkCell>(nt) + TrkReals<TrkSlope>(nt) + TrkReals<TrkVec>(nt) +
+  return TrkReals<TrkCell>(nt) +
          TrkReals<TrkOne>(nt) +
          TrkReals<TrkCell>(2*nl) + TrkReals<TrkCell>(nl) + TrkAlign(TrkRungLight(D, td)) +
          (td ? TrkReals<TrkRate>(nt) + TrkReals<float>(4*nl) + TrkReals<float>(6*nl) : 0);
@@ -2081,8 +2097,6 @@ void RadiationVet::TrkScratch() {
       a = DvceArray1D<T>(reinterpret_cast<T *>(set(j++, nm, TrkReals<T>(n)).data()), n);
     };
     src(D.cs, "trk_cs", nt);
-    src(D.gd, "trk_gd", nt);
-    src(D.be, "trk_be", nt);
     src(D.co, "trk_co", nt);
     src(D.st, "trk_st", 2*nw);
     src(D.b0, "trk_b0", nw);
@@ -2102,6 +2116,11 @@ void RadiationVet::TrkScratch() {
                              nl*sizeof(Real)/sizeof(TrkReal));
   if (D.mn != nullptr) {D.mn->q = D.q;}   // (its one lane, after the others')
   for (size_t j = 0; j < D.us.size(); ++j) {D.us[j] = set(j, "trk_u", D.nu);}
+  {   // (the slopes and the velocity: only to make TrkOne, before the first tally is cleared)
+    const int64_t nt = static_cast<int64_t>(D.nc)*D.n3;
+    D.gd = DvceArray1D<TrkSlope>(reinterpret_cast<TrkSlope *>(D.us[0].data()), nt);
+    D.be = DvceArray1D<TrkVec>(reinterpret_cast<TrkVec *>(D.us[0].data() + 3*nt), nt);
+  }
   if (D.nr > 1) {D.rv = TrkSecond(D) ? D.us[1] : DvceArray1D<Real>(q.data(), D.nv);}
 }
 
@@ -2640,6 +2659,7 @@ void RadiationVet::TrkPass() {
   TrkPhase("ph:trk_setup");
   const int icl = vray_icut - D.i0;
   TrkCut(D, icl);
+  if (D.mn != nullptr) {TrkShellStar(D, ScDop());}   // (before the tally takes D.be's place)
   Kokkos::deep_copy(DevExeSpace(), D.cnt, 0.0);
   const Real top = ((ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0);
   // (a start with the light of the cells alone: its lag behind the static light is held)
@@ -2687,7 +2707,6 @@ void RadiationVet::TrkPass() {
   TrkPhase("ph:trk_shell");
   if (D.mn != nullptr) {   // the same lines through the shell-mean star (sc_trk_shell.cpp)
     TrkData &M = *D.mn;
-    TrkShellStar(D, dop);
     TrkLeaves(M, top, [&](const int b) {TrkWalkOn(M, dop, td, b, false);});
     TrkShellTell(D, top);
     TrkSpent(D.rv);
