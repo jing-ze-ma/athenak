@@ -999,8 +999,10 @@ void StarIcEquil(Mesh *pm) {
   StarAtmWrite(pmbp, is, a, pc, pf);
   pm->pgen->user_icpost_again = true;
   if (lastm) finish(a);
-  // divergence watch above the march's anchor: the round's max change of rho and of the
-  // relaxed T; two growing rounds in a row stop the equilibrium (loud)
+  // divergence watch: two rounds in a row whose residual (module force, WB faces: what
+  // the rounds are to bring down) is above the first round's stop the equilibrium (loud).
+  // The rounds' changes of rho and T above the march's anchor are reported only: they
+  // pass through 0 where a converging round overshoots, and grow after it
   Real dta = 0.0, dra = 0.0;
   for (int i=ian+1; i<=ie; ++i) {
     // (the hold: the floor cells' T, released and without heat capacity to speak of,
@@ -1012,20 +1014,20 @@ void StarIcEquil(Mesh *pm) {
     }
   }
   star_eq_tprev_.assign(tc.begin(), tc.end());
-  const Real cnow = std::max(dta, dra);
-  star_eq_ngrow_ = (star_eq_it_ > 2 && cnow > star_eq_cprev_) ? star_eq_ngrow_ + 1 : 0;
-  star_eq_cprev_ = cnow;
+  const Real cnow = std::max(rmm, rmh);
+  if (star_eq_it_ == 1) star_eq_cfirst_ = cnow;
+  star_eq_nbad_ = (cnow > star_eq_cfirst_) ? star_eq_nbad_ + 1 : 0;
   if (global_variable::my_rank == 0) {
     std::printf("star_vet: star_ic_equil round %d above cell %d: max |drho/rho| %.3e, "
                 "max |dT/T| %.3e%s\n", star_eq_it_, ian - is, dra, dta,
-                star_eq_ngrow_ > 0 ? " (GROWING)" : "");
+                star_eq_nbad_ > 0 ? " (residual above round 1's)" : "");
   }
   // (the last round, star_ic_equil_last_march: the march is final and finish() has run,
   // no further round can diverge; the surface layer, where the march breaks down, may
   // grow there: reported above, not fatal)
-  if (star_eq_ngrow_ >= 2 && !lastm) {
-    StarFatal("problem/star_ic_equil: the rounds diverge above the anchor (two growing "
-              "rounds in a row)", __FILE__, __LINE__);
+  if (star_eq_nbad_ >= 2 && !lastm) {
+    StarFatal("problem/star_ic_equil: the rounds diverge (two in a row with a residual "
+              "above the first round's)", __FILE__, __LINE__);
   }
   if (global_variable::my_rank == 0) {
     std::printf("star_vet: star_ic_equil round %d update: anchor cell %d (r %.5e), "
