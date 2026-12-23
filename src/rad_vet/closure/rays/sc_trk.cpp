@@ -719,6 +719,7 @@ void RadiationVet::TrkSetup(int i0) {
       trk_hang = trk_faces[q];
     }
     rg.hang = (trk_hang > 0) ? trk_hang - i0 : 0;
+    D.hang = trk_hang;
     pin_rcut_->SetInteger("rad_vet", "ray_trk_hang_now", trk_hang);
   }
   if (trk_merge && trk_rung >= 0 && trk_shell && ibc_x1min != VET_IBC_REFLECT &&
@@ -2295,7 +2296,7 @@ void RadiationVet::TrkRedo(const bool save) {
     return;
   }
   if (trk_merge) {TrkRungSet(trk_0[2]);}
-  if (trk->i0 != trk_0[0] || trk->rung != trk_rung) {
+  if (trk->i0 != trk_0[0] || trk->hang != trk_0[3] || trk->rung != trk_rung) {
     if (trk_old != 0) {   // (static lines: no light that lies on the lines)
       trk_cur = RayArr5D();
       vgd_tdo = RayArr5D();
@@ -2372,7 +2373,9 @@ void RadiationVet::TrkPass() {
   const int j0 = (trk_old == 0 && trk_i0 >= 0) ? trk_i0 : trk->i0;
   const bool base = (j0 > 0 && vray_icut < j0 + 2) ||
                     TrkBase() > j0 + 2*std::max(cln_rcut_pad, 1);
-  const bool moved = base || j0 != trk->i0 || (trk_merge && trk->rung != trk_rung);
+  if (trk_hang < 0) {trk_hang = trk->hang;}   // (as trk_i0: a first step tried again)
+  const bool moved = base || j0 != trk->i0 || trk_hang != trk->hang ||
+                     (trk_merge && trk->rung != trk_rung);
   if (moved) {
     TrkMove(base ? TrkBase() : j0);
   }
