@@ -259,10 +259,10 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
     const size_t sl = static_cast<size_t>(2*l + dir)*n3 + a;
     float W0 = 0.0f, W1 = 0.0f, El = 0.0f;
     // the held lag: V1 of the present stretch h1 (n1: is there one), V0, V2 of those before
-    // and after it, G its slope; X twice the middle of the present crossing, he the
+    // and after it, Vg its slope; X twice the middle of the present crossing, he the
     // stretch's last; Ll, Le the length and the lag summed since its first
     int h1 = P.h, X = P.x, he = 0;
-    TrkTwo V0 = {0.0f, 0.0f}, V1 = V0, V2 = V0, G = V0;
+    TrkTwo V0 = {0.0f, 0.0f}, V1 = V0, V2 = V0, Vg = V0;
     float Ll = 0.0f, Le = 0.0f;
     bool n0 = false, n1 = false, n2 = false;
     auto row = [&](const int k) {return (2*static_cast<int64_t>(k) + dir)*nh + ah + a;};
@@ -277,11 +277,11 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       he = dir ? ps(h1) : end(h1);
       const int ha = n0 ? st*(pe(h1) - pe(h1 - st)) : 0;
       const int hb = n2 ? st*(pe(h1 + st) - pe(h1)) : 0;
-      G = n1 ? TrkRise(V0, V1, V2, ha, hb)*static_cast<float>(st) : TrkTwo{0.0f, 0.0f};
+      Vg = n1 ? TrkRise(V0, V1, V2, ha, hb)*static_cast<float>(st) : TrkTwo{0.0f, 0.0f};
       Ll = Le = 0.0f;
     };
     auto lag = [&]() {   // (2 X: four times the crossing's middle)
-      const TrkTwo v = n1 ? V1 + G*static_cast<float>(2*X - pe(h1)) : TrkTwo{0.0f, 0.0f};
+      const TrkTwo v = n1 ? V1 + Vg*static_cast<float>(2*X - pe(h1)) : TrkTwo{0.0f, 0.0f};
       return Kokkos::fma(lv, v.b - v.a, v.a);
     };
     if constexpr (TD) {
