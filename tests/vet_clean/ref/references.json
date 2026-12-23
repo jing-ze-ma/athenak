@@ -2595,6 +2595,40 @@
    "said": 1
   }
  },
+ "trk_merge": {
+  "_about": "ray_trk_merge: 1, 2, 4 ranks, blocks, a forced retry and a restart bitwise while the first rung moves",
+  "equal": {
+   "finite": true,
+   "r2": 0.0,
+   "r4": 0.0,
+   "blocks_x1": 0.0,
+   "blocks_x2": 0.0,
+   "blocks_x3": 0.0,
+   "retry": 0.0,
+   "retries": 1,
+   "rst": 0.0
+  },
+  "min": {
+   "moves": 3,
+   "rst_moves": 1
+  }
+ },
+ "trk_merge_cs": {
+  "_about": "trk_merge on the cubed sphere",
+  "equal": {
+   "finite": true,
+   "r2": 0.0,
+   "r4": 0.0,
+   "blocks_x1": 0.0,
+   "retry": 0.0,
+   "retries": 1,
+   "rst": 0.0
+  },
+  "min": {
+   "moves": 3,
+   "rst_moves": 1
+  }
+ },
  "trk_edge_sp": {
   "_about": "ray_trk: the held light across place 2^32 (dbg_trk_edge) changes no bit, stored light and static lines",
   "equal": {

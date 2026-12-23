@@ -70,14 +70,19 @@ struct TrkRec {
 };
 // a batch: the shells [i0, i1) of own leaf f in part go, places from e0 on, pieces of lines
 // [p0, p1).  Inward ones come from the top down, then outward ones from the bottom up; the
-// first of these starts a shell below the ray cut, whose exits enter the first shell walked
+// first of these starts a shell below the ray cut, whose exits enter the first shell walked.
+// With merged lines (TrkRungs) all own leaves go layer by layer, y: the rungs below it; op:
+// the rung whose light is passed on before this batch (-1: none); last: of its leaf
 struct TrkRange {
   int f, go, i0, i1;
   unsigned e0;
   int p0, p1;
+  int y, op;
+  bool last;
 };
 // a piece of a line inside a batch: n crossings from segment s on in way f & 1; f >> 1: 0
-// goes on with TrkData::st, 1 the way's start, 2 the first cell above the ray cut
+// goes on with TrkData::st, 1 the way's start, 2 the first cell above the ray cut, 3 the way's
+// start at a rung
 struct TrkPiece {int l, s, n, f;};
 struct TrkCell {TrkReal chi, s;};            // comoving
 // what the rays read of a cell, 48 bytes: chi gamma and S/gamma^4, so that no crossing needs
@@ -93,6 +98,39 @@ enum TrkKind {TRK_SP = 0, TRK_CS = 1, TRK_CART = 2};
 
 // lane a of a crossing whose own shift is dk lies in lane To(a, dk); From is its inverse.
 // kd = 0 (the shell-mean star's one lane): no shifts
+// Lines merged on their way out (trk::Merge; ray_trk_merge).  A port is a merged line's start
+// on a rung, numbered rung by rung and there leaf by leaf, as the lines; its lanes are the
+// merged line's.  A line's end: the port that takes its light, its lanes' step to the port's,
+// its row among the ends (rung by rung, own leaf by leaf, port by port); port -1: none
+struct TrkEnd {int g, dk, w;};
+struct TrkRungs {
+  int n = 0;                       // the active rungs
+  std::vector<int> k;              // their faces (shells of TrkData)
+  std::vector<int> p, m;           // first port, first row of a rung (n + 1)
+  std::vector<int64_t> o;          // a rung's: ranks' first ports, less the rung's (nr + 1 each)
+  std::vector<int> f;              // a rung's: all leaves' first ports, as o (ng + 1 each)
+  int mp = 0, mo = 0, mr = 0;      // the most ports, own ports, rows of a rung
+  DvceArray1D<int> c;              // a port's slot in the shell above
+  DvceArray1D<TrkReal> w;          // its weight over TrkData::w
+  DvceArray1D<TrkEnd> e;           // 2*line + (0 start, 1 end)
+  // a rung's (n + 1) own ends, as 2*line + end, of tangents that turn in their first cell: it is
+  // walked outwards, when the light down to the rung is gone, so that is put into TrkData::st
+  std::vector<int> t;
+  DvceArray1D<int> tl;
+  DvceArray1D<int> r, dk;          // (leaf, port) -> first row; a row's step
+  DvceArray1D<TrkReal> lw;         // a row's weight
+  DvceArray1D<Real> x;             // light on its way, each I - Sx of the port: Dn, .. (below)
+  // light down to a rung's ports (all ranks'), of two rungs in turn.  Then, the way out: the
+  // ends' own light up, its means at the own ports, the leaves' sums, those of all ranks
+  int64_t Dn(const int q, const int l) const {return static_cast<int64_t>(q & 1)*mp*l;}
+  int64_t Up(const int l) const {return static_cast<int64_t>(mr)*l;}
+  int64_t Sum(const int l) const {return Up(l) + static_cast<int64_t>(mo)*l;}
+  int64_t All(const int nf, const int l) const {return Sum(l) + static_cast<int64_t>(mp)*nf*l;}
+  int64_t Num(const int nf, const int ng, const int l) const {
+    return std::max(static_cast<int64_t>(2*mp)*l, All(nf, l) + static_cast<int64_t>(mo)*ng*l);
+  }
+};
+
 template <int G> struct TrkStep;
 template <> struct TrkStep<TRK_SP> {
   static constexpr bool rec = true;   // (the tallies' own records, TrkRec)
@@ -511,6 +549,8 @@ struct TrkData {
   DvceArray1D<TrkReal> q;            // one batch (TrkStore)
   DvceArray1D<TrkCell> st;           // (2*line + way, lane): D, Sx where a piece ended
   DvceArray1D<TrkCell> b0;           // (line, lane): the entering D, Sx at the cut
+  TrkRungs rn;
+  int rung = -1;                     // (RadiationVet::trk_rung they were made for)
   DvceArray2D<Real> iso;             // (slot, c): the tallies of I = 1
   DvceArray2D<Real> biso;            // (5, slot) of bus: (5, slot*n3 + lane), the light entering
                                      // through the inner face, then the landing slots'
