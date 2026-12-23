@@ -332,6 +332,14 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         fvc_wire = vgd_fvc && pin->GetBoolean("rad_vet","dbg_fvc_wire");
       }
     }
+    // closure_line_ratio (read only when named; default: with ray_trk and its old light):
+    // the closure's course in time by the light's size and the ratios to it, not by the raw
+    // moments (ClosureLine).  Static lines (ray_trk_old = 0) go without: it costs them 3.6 %
+    // of a step (evolved m35)
+    cln_lrat = (vgd_trk && trk_old != 0);
+    if (pin->DoesParameterExist("rad_vet","closure_line_ratio")) {
+      cln_lrat = pin->GetBoolean("rad_vet","closure_line_ratio");
+    }
     // ray_face_own (read only when named, false): FaceBracket fits the half ranges to the
     // rays' own face sum (RayFace), not RayFaceDepth's blend with the cells' fluxes
     if (pin->DoesParameterExist("rad_vet","ray_face_own")) {
