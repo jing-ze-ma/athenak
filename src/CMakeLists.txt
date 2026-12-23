@@ -234,6 +234,7 @@ add_executable(
         rad_vet/closure/rays/sc_trk.cpp
         rad_vet/closure/rays/sc_trk_sp.cpp
         rad_vet/closure/rays/sc_trk_cs.cpp
+        rad_vet/closure/rays/sc_trk_cart.cpp
         rad_vet/closure/rays/sc_trk_shell.cpp
         rad_vet/closure/rays/sc_fvc_cart.cpp
         rad_vet/closure/rays/sc_fvc_sp.cpp

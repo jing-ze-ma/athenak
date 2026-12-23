@@ -469,6 +469,7 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
     (void) ne;
     const int c = t/n3, k = t % n3;   // (the slot, the lane)
     const TrkSlt pl = ce.sl(c);
+    if constexpr (G == TRK_CART) {if (ce.Off(ce.Pos(t))) {return;}}
     const size_t oc = ob + 6*static_cast<size_t>(c);
     unsigned e = off(oc);
     const unsigned e1 = off(oc + 6);
@@ -566,6 +567,7 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
     const TrkSlt pl = ce.sl(c);
     const TrkShell h = ce.sh(pl.i);
     const int64_t tc = one ? static_cast<int64_t>(c)*ce.n : t;
+    if constexpr (G == TRK_CART) {if (ce.Off(ce.Pos(tc))) {return;}}
     if (add && pl.i < n1 - 1 && ce.sh(pl.i+1).n2 == h.n2) {
       // the light up: in the low r face of the cell above, the same slot of its shell
       const int up = ce.sh(pl.i+1).c0 - h.c0;
@@ -615,6 +617,10 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
       if (th && ce.w[1] == 2) {
         const int64_t x = ce.Cell(ce.Next(ce.Pos(static_cast<int64_t>(c)*ce.n + (one ? 0 : k)), 3));
         side(x/ce.n, 2, one ? 0 : x % ce.n, false, L);
+      }
+      if (th && G == TRK_CART) {   // (an open end: less what enters)
+        const int64_t x = ce.Cell(ce.Next(ce.Pos(static_cast<int64_t>(c)*ce.n + k), f));
+        side(x/ce.n, f ^ 1, x % ce.n, false, L);
       }
       if (th && G == TRK_CS) {   // (a panel's edge: both cells')
         const int64_t x = ce.Cell(ce.Next(ce.Pos(static_cast<int64_t>(c)*ce.n + (one ? 0 : k)), f));

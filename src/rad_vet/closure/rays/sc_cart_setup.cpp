@@ -769,7 +769,7 @@ void RadiationVet::ScSweepX1() {
   // exact in 2 passes
   const bool tmir = (vgd_slab == 1) && !vet_x1per && vet_bc_mirror_hi &&
                     ibc_x1max == VET_IBC_REFLECT;
-  if (vgd_slab != 1 || !(vet_x1per || tmir)) {
+  if (vgd_slab != 1 || vgd_trk || !(vet_x1per || tmir)) {   // (ray_trk: TrkPass's mirrors)
     ScSweep();
     return;
   }
