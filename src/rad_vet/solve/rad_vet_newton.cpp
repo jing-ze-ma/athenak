@@ -415,6 +415,33 @@ void RadiationVet::PassRows(const SolvePass &p) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void AdvCoefCells
+//! \brief AdvectiveCoefficients' cells, the args' type a template argument (as
+//! VelocityCells); cubed sphere: v and a Cartesian (FaceFrameGasMomentum;
+//! pxa: the args without the cells' frame)
+
+template <typename SA>
+static void AdvCoefCells(const SA *px, const SA *pxa, const DvceArray5D<Real> &u0,
+                         const int nmb1, const int ks, const int ke, const int js, const int je,
+                         const int is, const int ie) {
+  auto uh = u0;
+  SolveFor("cln_advcoef", nmb1, ks, ke, js, je, is, ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const SA &x = *px;
+    const Real d = uh(m,IDN,k,j,i);
+    Real v[3], a[3];
+    if (x.cub) {
+      FaceFrameGasMomentum(x, uh, m, k, j, i, v);
+    } else {
+      GasMomentum(x, uh, m, k, j, i, v);
+    }
+    for (int n = 0; n < 3; ++n) v[n] = (v[n] + x.w(m,CLW_DM+n,k,j,i))/d;
+    AdvectCoeff(*pxa, m, k, j, i, v, a);
+    for (int n = 0; n < 3; ++n) x.w(m,CLW_A1+n,k,j,i) = a[n];
+  });
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::AdvectiveCoefficients
 //! \brief a_d = v_d + D_db v_b, the advective flux per unit E, v the gas velocity of the
 //! old vector plus the iterate's momentum change
@@ -426,26 +453,15 @@ void RadiationVet::AdvectiveCoefficients() {
   int ks = indcs.ks, ke = indcs.ke;
   int nmb1 = pmy_pack->nmb_thispack - 1;
   FluidRef fl = FluidRef::Get(pmy_pack);
-  auto uh = fl.u0;
-  auto w = cln_w;
-  SolveArgs x = MakeArgs(), xa = x;
-  // cubed sphere: Cartesian (FaceFrameGasMomentum)
-  const bool sc = x.cub;
-  xa.cub = false;
-
-  SolveFor("cln_advcoef", nmb1, ks, ke, js, je, is, ie,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const Real d = uh(m,IDN,k,j,i);
-    Real v[3], a[3];
-    if (sc) {
-      FaceFrameGasMomentum(x, uh, m, k, j, i, v);
-    } else {
-      GasMomentum(x, uh, m, k, j, i, v);
-    }
-    for (int n = 0; n < 3; ++n) v[n] = (v[n] + w(m,CLW_DM+n,k,j,i))/d;
-    AdvectCoeff(xa, m, k, j, i, v, a);
-    for (int n = 0; n < 3; ++n) w(m,CLW_A1+n,k,j,i) = a[n];
-  });
+  const SolveArgs x = MakeArgs();
+  const SolveArgs *px = DevArgs(x, 0);
+  if (UseSphArgs(x)) {
+    AdvCoefCells(AsSph(px), AsSph(px), fl.u0, nmb1, ks, ke, js, je, is, ie);
+  } else {
+    SolveArgs xa = x;
+    xa.cub = false;   // cubed sphere: Cartesian (FaceFrameGasMomentum)
+    AdvCoefCells(px, DevArgs(xa, 1), fl.u0, nmb1, ks, ke, js, je, is, ie);
+  }
   // their ghosts are first read after the next exchange (the RHS's); depth 1
   GhostDefer(cln_w, CLW_A1, 3, 1);
 }

@@ -55,6 +55,210 @@ static void FaceTabDir(const SA *px, const FaceTabGrid &g) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void FaceCoefDir
+//! \brief FaceCoefficients' faces normal to n (n and the args' type template arguments,
+//! as FaceTabDir): chi_f, theta, the thin weight w, the start of the face F and the half
+//! ranges; hc: the cells' thin measure, f0: F^n of the faces
+
+template <int n, typename SA, typename X1F, typename BC>
+static void FaceCoefDir(const SA *px, const FaceTabGrid &g, const X1F &x1f_,
+                        const BC &mbc_, const DvceArray5D<Real> &hc_,
+                        const DvceArray4D<Real> &f0_, const Real c1lo, const Real c1hi) {
+  const int di = (n == 0), dj = (n == 1), dk = (n == 2);
+  auto x1f = x1f_;
+  auto mbc = mbc_;
+  auto hc = hc_;
+  auto f0 = f0_;
+  SolveFor<0, ATHENA_LB_FACECOEF>("cln_facecoef", g.nmb1, g.ks, g.ke+dk, g.js, g.je+dj,
+                                  g.is, g.ie+di,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const SA &x = *px;
+    const auto &fc = x.fc[n];
+    const int kl = k - dk, jl = j - dj, il = i - di;
+    Real chi = FaceChi(x.op, x1f, mbc, n, m, k, j, i, g.is, g.ie);
+    if (!IsBoundaryFace(x, n, m, k, j, i)) {
+      // (by the radiation force's half-cell depths, HrPi)
+      Real wl, wr, tg[4], hw[2];
+      HcTauW(x, n, m, k, j, i, wl, wr, tg, hw);
+      chi = (tg[0] + tg[1])/(hw[0] + hw[1]);
+    }
+    const Real c1 = fmax(ThinG(x, n, m, k, j, i, k, j, i, hc(m,0,k,j,i)),
+                         ThinG(x, n, m, k, j, i, kl, jl, il, hc(m,0,kl,jl,il)));
+    fc(m,CLF_W,k,j,i) = SmoothStep((c1 - c1lo)/(c1hi - c1lo));
+    fc(m,CLF_TH,k,j,i) = 1.0/(1.0 + x.h*x.c*chi);
+    // (the t2inc F channels are the cells' F, HrCellFlux; no stage increment)
+    fc(m,CLF_G,k,j,i) = f0(m,k,j,i);
+    fc(m,CLF_N+2,k,j,i) = fc(m,CLF_G,k,j,i);   // (start of the face F)
+    // (the upwind cells' own half ranges, the rays' face sums; x2: the streaming is
+    // HrStream's)
+    fc(m,CLF_HP,k,j,i) = CellHalf(x, n, m, k, j, i, kl, jl, il, true);
+    fc(m,CLF_HM,k,j,i) = CellHalf(x, n, m, k, j, i, k, j, i, false);
+  });
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void GshareCells
+//! \brief FaceCoefficients' cells: the thin share (CLW_TW), the stress share (CLW_GS) and
+//! the budget's face flux scale (CLW_FB) of their own faces
+
+template <typename SA>
+static void GshareCells(const SA *px, const FaceTabGrid &g) {
+  SolveFor("cln_gshare", g.nmb1, g.ks, g.ke, g.js, g.je, g.is, g.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const SA &x = *px;
+    const auto &w = x.w;
+    Real sx;
+    w(m,CLW_TW,k,j,i) = CellThinMake(x, m, k, j, i, sx);
+    w(m,CLW_TW+1,k,j,i) = sx;
+    w(m,CLW_GS,k,j,i) = CellStressShare(x, m, k, j, i);
+    // the budget's face flux scale (RhsCells): the old vector's, at least what the
+    // cell's E can stream through it in h, c theta E, theta = 1/(1 + h c chi); a
+    // physical boundary face takes the cell's streaming alone
+    const Real eo = fabs(w(m,CLW_EO,k,j,i));
+    const Real cs = x.c*eo/(1.0 + x.h*x.c*x.op(m,VET_OP_T,k,j,i));
+    Real fl = 0.0;
+    for (int n = 0; n < x.nf; ++n) {
+      for (int sd = 0; sd < 2; ++sd) {
+        const int kf = k + sd*(n == 2), jf = j + sd*(n == 1), iff = i + sd*(n == 0);
+        fl += DivW(x, n, m, k, j, i, sd)*(IsBoundaryFace(x, n, m, kf, jf, iff) ? cs :
+              fmax(fabs(x.fc[n](m,CLF_G,kf,jf,iff)),
+                   x.c*x.fc[n](m,CLF_TH,kf,jf,iff)*eo));
+      }
+    }
+    w(m,CLW_FB,k,j,i) = fl;
+  });
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void FceilDir
+//! \brief FluxCeiling's faces normal to n
+
+template <int n, typename SA>
+static void FceilDir(const SA *px, const FaceTabGrid &g) {
+  const int di = (n == 0), dj = (n == 1), dk = (n == 2);
+  SolveFor("cln_fceil", g.nmb1, g.ks, g.ke+dk, g.js, g.je+dj, g.is, g.ie+di,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const SA &x = *px;
+    const auto &fc = x.fc[n];
+    if (IsBoundaryFace(x, n, m, k, j, i)) return;
+    const Real el = x.c*x.w(m,CLW_EK,k-dk,j-dj,i-di), er = x.c*x.w(m,CLW_EK,k,j,i);
+    const Real fv = fc(m,CLF_N+3,k,j,i);
+    const Real g = ((fv > 0.0) ? fmin(fv, el) : fmax(fv, -er)) -
+                   x.h*x.c*x.c*(FaceStress(x, CLW_EK, n, m, k, j, i, true) -
+                           GroupStress(x, CLW_EK, n, m, k, j, i));
+    const Real e = (g > 0.0) ? el : er;
+    if (e > 0.0 && fc(m,CLF_TH,k,j,i)*fabs(g) > e) fc(m,CLF_TH,k,j,i) = -e/fabs(g);
+  });
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void SbracketDir
+//! \brief FaceBracket's faces normal to n
+
+template <int n, typename SA>
+static void SbracketDir(const SA *px, const FaceTabGrid &g) {
+  const int di = (n == 0), dj = (n == 1), dk = (n == 2);
+  // the half ranges' donor J floor in a ray hole, min(1e-3 E_old, R) (continuous in J,
+  // fixed: not closure_ray_min, which is the closure's switch and 0 by default; with a 0
+  // floor E in a ray hole streams along the rays' direction, idort_beams flux_err .9)
+  const Real rmn = 1.0e-3;
+  SolveFor("cln_sbracket", g.nmb1, g.ks, g.ke+dk, g.js, g.je+dj, g.is, g.ie+di,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const SA &x = *px;   // in device memory: no per-thread copy
+    // ray_book: the faces' own one-sided fluxes over the cells' J (J = 0: the fill's
+    // half ranges), above 1 too where light clips a cell
+    if (x.bok) {
+      const int f0 = FiSlot(false);
+      if (x.cs(m,CLN_J,k-dk,j-dj,i-di) > 0.0) {
+        x.fc[n](m,CLF_HP,k,j,i) = fmax(x.cs(m,f0+2*n+1,k-dk,j-dj,i-di), 0.0);
+      }
+      if (x.cs(m,CLN_J,k,j,i) > 0.0) {
+        x.fc[n](m,CLF_HM,k,j,i) = fmin(x.cs(m,f0+2*n,k,j,i), 0.0);
+      }
+      if (x.bkr) {
+        x.fc[n](m,CLF_HP,k,j,i) = fmin(x.fc[n](m,CLF_HP,k,j,i), 1.0);
+        x.fc[n](m,CLF_HM,k,j,i) = fmax(x.fc[n](m,CLF_HM,k,j,i), -1.0);
+      }
+      return;
+    }
+    // cells' half ranges realisable, h+ in [0, 1], h- in [-1, 0]
+    const Real h0 = x.fc[n](m,CLF_HP,k,j,i), h1 = x.fc[n](m,CLF_HM,k,j,i);
+    if (!(h0 >= 0.0 && h0 <= 1.0 && h1 <= 0.0 && h1 >= -1.0)) {
+      ClampCount(x.ccnt, VET_CC_H);
+    }
+    x.fc[n](m,CLF_HP,k,j,i) = fmin(fmax(h0, 0.0), 1.0);
+    x.fc[n](m,CLF_HM,k,j,i) = fmax(fmin(h1, 0.0), -1.0);
+    if (IsBoundaryFace(x, n, m, k, j, i)) return;
+    // the rays' J also below closure_ray_min E (a diagonal beam's side cells)
+    const Real jl = x.cs(m,CLN_JR,k-dk,j-dj,i-di), jr = x.cs(m,CLN_JR,k,j,i);
+    const Real fy = BracketFace(x, n, m, k, j, i);   // (the rays' face flux)
+    // face_thin: the rest of the rays' face flux, dd = F_y - h+ J_L - h- J_R,
+    // tilted into the face half ranges in proportion to their sizes (the shrinking one
+    // at most to 0), per J of the donor (at least min(closure_ray_min E_old, R)), g+ in
+    // [0, 1], g- in [-1, 0]: the thin share w c (g+ E_L + g- E_R) is within [-c E_R,
+    // c E_L], realisable by construction, no DG.  A flux the cap cuts is carried by a
+    // higher E (a diagonal beam's side cells: J ~ 0, R ~ E).  In a ray hole (R <<
+    // closure_ray_min E_old) E streams along the rays' own direction: per
+    // closure_ray_min E_old, g -> 0 as J -> 0, so E would stay, its flux independent.
+    const Real hl = x.fc[n](m,CLF_HP,k,j,i)*jl, hr = x.fc[n](m,CLF_HM,k,j,i)*jr;
+    const Real dd = fy - (hl + hr), fr = hl + hr + dd, s = hl - hr;
+    const Real tl = hl + dd*hl/s, tr = hr - dd*hr/s;
+    const bool cut = (tl < 0.0) || (tr > 0.0);
+    const Real hp = !(s > 0.0) ? hl : (cut ? ((tl < 0.0) ? 0.0 : fmax(fr, 0.0)) : tl);
+    const Real hm = !(s > 0.0) ? hr : (cut ? ((tl < 0.0) ? fmin(fr, 0.0) : 0.0) : tr);
+    const Real el = fmax(x.w(m,CLW_EO,k-dk,j-dj,i-di), 0.0);
+    const Real er = fmax(x.w(m,CLW_EO,k,j,i), 0.0);
+    const bool blw = FvcBelow(x, m, i);   // (below the walk: today's face, line-3y)
+    // ray_face_own: per J blended toward the donor's E_old by the cell's opacity,
+    // q = 1 - e^-tau (tau: twice HcTauW's half-cell depth): an opaque donor's face
+    // light is made in its surface layer, not by its E (a cell mean, which differs from
+    // the rays' centre J there), so a steady face carries the rays' flux fy itself; a thin donor's light
+    // is its E's (E = J steady), which keeps E determined where chi ~ 0
+    Real dl = fmax(jl, fmin(rmn*el, x.w(m,CLW_Y,k-dk,j-dj,i-di)));
+    Real dr = fmax(jr, fmin(rmn*er, x.w(m,CLW_Y,k,j,i)));
+    if (x.bfq && !blw) {
+      Real wl, wr, tg[4];
+      HcTauW(x, n, m, k, j, i, wl, wr, tg);
+      // (the blend on the ratio E_old / J, dl (el/dl)^q: scale-free, a thin cell's
+      // change q ln(el/dl), not q (el - dl): where the moments' E exceeds the rays' J
+      // by orders (a beam's edge in vacuum) a linear blend by q ~ 1e-10 still moved
+      // dl by 1e-4 (idort_beams flux_err 6e-8 -> 3.7e-4))
+      const Real ql = -expm1(-2.0*tg[0]), qr = -expm1(-2.0*tg[1]);
+      if (el > 0.0 && dl > 0.0) dl *= exp(ql*log(el/dl));
+      if (er > 0.0 && dr > 0.0) dr *= exp(qr*log(er/dr));
+    }
+    // Under ray_fvc the walk books each face's own light, its exit value, so a face's
+    // flux over the donor's cell-mean J is not bounded by 1: a diagonal beam's edge cell
+    // has its exit face lit and half its volume, F / (c J) = sqrt 2, and a cap at 1 raised
+    // its E to F / c (idort_beams lum_top 1.10). The M-matrix needs only the upwind signs:
+    // a cell's out-fluxes are its column's off-diagonals, the diagonal exceeds them. The
+    // solver takes the uncapped g+- at the capped form's speed with the coarse correction
+    // in E^k's shape (MgShape, USER 12-21). Without ray_fvc the rays' face sums are the
+    // cells' own and g+- stays capped at 1
+    Real gp = (x.ffv && !blw) ? hp/dl : fmin(hp/dl, 1.0);
+    Real gm = (x.ffv && !blw) ? hm/dr : fmax(hm/dr, -1.0);
+    if ((jl > 0.0 && hp > dl) || (jr > 0.0 && hm < -dr)) {   // (counted capped or not)
+      ClampCount(x.ccnt, VET_CC_G);
+    }
+    if (jl > 0.0) x.fc[n](m,CLF_HP,k,j,i) = gp;
+    if (jr > 0.0) x.fc[n](m,CLF_HM,k,j,i) = gm;
+    if (blw ? x.fina : x.fin) {   // face_in: less light into a thick cell; more: FaceSource
+      const int f0 = FiSlot(x.cub);
+      int sl = 2*n + 1, sr = 2*n;
+      Real sg = 1.0;
+      if (x.cub) {
+        sl = CsSlot(x, n, m, k, j, i, k-dk, j-dj, i-di, false, sg);
+        sr = CsSlot(x, n, m, k, j, i, k, j, i, false, sg);
+      }
+      const Real ql = fmin(x.cs(m,f0+sl,k-dk,j-dj,i-di), 0.0);
+      const Real qr = fmin(x.cs(m,f0+sr,k,j,i), 0.0);
+      if (jl > 0.0) x.fc[n](m,CLF_HP,k,j,i) = fmax(gp + ql, 0.0);
+      if (jr > 0.0) x.fc[n](m,CLF_HM,k,j,i) = fmin(gm - qr, 0.0);
+    }
+  });
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FaceCoefficients
 //! \brief per face: blend weight w(C1), theta, old-vector flux G and the upwind cells'
 //! own half ranges h+_f, h-_f (cubed sphere: about the face normal); fop: new opacities,
@@ -66,10 +270,8 @@ void RadiationVet::FaceCoefficients(const bool fop) {
   int js = indcs.js, je = indcs.je;
   int ks = indcs.ks, ke = indcs.ke;
   int nmb1 = pmy_pack->nmb_thispack - 1;
-  const Real h = dt_sub, c = c_light;
   const Real c1lo = cln_c0, c1hi = cln_c1;
   auto cs = cln_s;
-  auto op = opac;
   auto x1f = pmy_pack->pcoord->xx1f;
   auto mbc = pmy_pack->pmb->mb_bcs.d_view;
   const SolveArgs *px = DevArgs(MakeArgs(), 0);
@@ -136,79 +338,36 @@ void RadiationVet::FaceCoefficients(const bool fop) {
     });
   }
 
-  for (int dir = 0; dir < 3; ++dir) {
-    if (dir == 1 && !pmy_pack->pmesh->multi_d) continue;
-    if (dir == 2 && !pmy_pack->pmesh->three_d) continue;
-    auto fc = (dir == 0) ? cln_fc1 : ((dir == 1) ? cln_fc2 : cln_fc3);
-    auto f0 = (dir == 0) ? f0x1 : ((dir == 1) ? f0x2 : f0x3);
-    const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
-
-    SolveFor<0, ATHENA_LB_FACECOEF>("cln_facecoef", nmb1, ks, ke+dk, js, je+dj, is,
-                                    ie+di,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      const int kl = k - dk, jl = j - dj, il = i - di;
-      Real chi = FaceChi(op, x1f, mbc, dir, m, k, j, i, is, ie);
-      if (!IsBoundaryFace(*px, dir, m, k, j, i)) {
-        // (by the radiation force's half-cell depths, HrPi)
-        Real wl, wr, tg[4], hw[2];
-        HcTauW(*px, dir, m, k, j, i, wl, wr, tg, hw);
-        chi = (tg[0] + tg[1])/(hw[0] + hw[1]);
-      }
-      const Real c1 = fmax(ThinG(*px, dir, m, k, j, i, k, j, i, hc(m,0,k,j,i)),
-                           ThinG(*px, dir, m, k, j, i, kl, jl, il, hc(m,0,kl,jl,il)));
-      fc(m,CLF_W,k,j,i) = SmoothStep((c1 - c1lo)/(c1hi - c1lo));
-      fc(m,CLF_TH,k,j,i) = 1.0/(1.0 + h*c*chi);
-      // (the t2inc F channels are the cells' F, HrCellFlux; no stage increment)
-      fc(m,CLF_G,k,j,i) = f0(m,k,j,i);
-      fc(m,CLF_N+2,k,j,i) = fc(m,CLF_G,k,j,i);   // (start of the face F)
-      // (the upwind cells' own half ranges, the rays' face sums; x2: the streaming is
-      // HrStream's)
-      fc(m,CLF_HP,k,j,i) = CellHalf(*px, dir, m, k, j, i, kl, jl, il, true);
-      fc(m,CLF_HM,k,j,i) = CellHalf(*px, dir, m, k, j, i, k, j, i, false);
-    });
+  const SolveArgs xf = MakeArgs();
+  const FaceTabGrid gf{nmb1, ks, ke, js, je, is, ie};
+  if (UseSphArgs(xf)) {
+    FaceCoefDir<0>(AsSph(px), gf, x1f, mbc, hc, f0x1, c1lo, c1hi);
+    FaceCoefDir<1>(AsSph(px), gf, x1f, mbc, hc, f0x2, c1lo, c1hi);
+    FaceCoefDir<2>(AsSph(px), gf, x1f, mbc, hc, f0x3, c1lo, c1hi);
+  } else {
+    FaceCoefDir<0>(px, gf, x1f, mbc, hc, f0x1, c1lo, c1hi);
+    if (xf.nf > 1) FaceCoefDir<1>(px, gf, x1f, mbc, hc, f0x2, c1lo, c1hi);
+    if (xf.nf > 2) FaceCoefDir<2>(px, gf, x1f, mbc, hc, f0x3, c1lo, c1hi);
   }
   if (cln_fsf) LayerMatch(cln_fc1, CLF_W);   // (layers: the coarse cell's w, CellThinW)
-  {
-    const SolveArgs x = MakeArgs();
-    const FaceTabGrid g{nmb1, ks, ke, js, je, is, ie};
-    if (UseSphArgs(x)) {
-      FaceTabDir<0>(AsSph(px), g);
-      FaceTabDir<1>(AsSph(px), g);
-      FaceTabDir<2>(AsSph(px), g);
-    } else {
-      FaceTabDir<0>(px, g);
-      if (x.nf > 1) FaceTabDir<1>(px, g);
-      if (x.nf > 2) FaceTabDir<2>(px, g);
-    }
+  if (UseSphArgs(xf)) {
+    FaceTabDir<0>(AsSph(px), gf);
+    FaceTabDir<1>(AsSph(px), gf);
+    FaceTabDir<2>(AsSph(px), gf);
+  } else {
+    FaceTabDir<0>(px, gf);
+    if (xf.nf > 1) FaceTabDir<1>(px, gf);
+    if (xf.nf > 2) FaceTabDir<2>(px, gf);
   }
   // each cell's stress share g (CellStressShare, FaceCross) of its own faces' w, then
   // the ghosts' (a ghost's far faces are not built here); layers: the coarse cell's own
   // g on the fine side (constant ghosts)
   {
-    auto w = cln_w;
-    par_for("cln_gshare", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      const SolveArgs &x = *px;
-      Real sx;
-      w(m,CLW_TW,k,j,i) = CellThinMake(x, m, k, j, i, sx);
-      w(m,CLW_TW+1,k,j,i) = sx;
-      w(m,CLW_GS,k,j,i) = CellStressShare(x, m, k, j, i);
-      // the budget's face flux scale (RhsCells): the old vector's, at least what the
-      // cell's E can stream through it in h, c theta E, theta = 1/(1 + h c chi); a
-      // physical boundary face takes the cell's streaming alone
-      const Real eo = fabs(w(m,CLW_EO,k,j,i));
-      const Real cs = x.c*eo/(1.0 + x.h*x.c*op(m,VET_OP_T,k,j,i));
-      Real fl = 0.0;
-      for (int n = 0; n < x.nf; ++n) {
-        for (int sd = 0; sd < 2; ++sd) {
-          const int kf = k + sd*(n == 2), jf = j + sd*(n == 1), iff = i + sd*(n == 0);
-          fl += DivW(x, n, m, k, j, i, sd)*(IsBoundaryFace(x, n, m, kf, jf, iff) ? cs :
-                fmax(fabs(x.fc[n](m,CLF_G,kf,jf,iff)),
-                     x.c*x.fc[n](m,CLF_TH,kf,jf,iff)*eo));
-        }
-      }
-      w(m,CLW_FB,k,j,i) = fl;
-    });
+    if (UseSphArgs(xf)) {
+      GshareCells(AsSph(px), gf);
+    } else {
+      GshareCells(px, gf);
+    }
     const bool lc = cln_layc;
     cln_layc = true;
     GhostFill(cln_w, CLW_GS, 1, 0, 1);
@@ -231,26 +390,17 @@ void RadiationVet::FluxCeiling() {
   const int nmb1 = pmy_pack->nmb_thispack - 1;
   GhostFill(cln_w, CLW_EK, 1, 0, cln_edep);
   CsLateralStress(CLW_EK);
-  const SolveArgs *px = DevArgs(MakeArgs(), 0);
-  const Real hc = dt_sub*c_light;
-  for (int dir = 0; dir < 3; ++dir) {
-    if (dir == 1 && !pmy_pack->pmesh->multi_d) continue;
-    if (dir == 2 && !pmy_pack->pmesh->three_d) continue;
-    auto fc = (dir == 0) ? cln_fc1 : ((dir == 1) ? cln_fc2 : cln_fc3);
-    const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
-    par_for("cln_fceil", DevExeSpace(), 0, nmb1, id.ks, id.ke+dk, id.js, id.je+dj, id.is,
-            id.ie+di,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      const SolveArgs &x = *px;
-      if (IsBoundaryFace(x, dir, m, k, j, i)) return;
-      const Real el = x.c*x.w(m,CLW_EK,k-dk,j-dj,i-di), er = x.c*x.w(m,CLW_EK,k,j,i);
-      const Real fv = fc(m,CLF_N+3,k,j,i);
-      const Real g = ((fv > 0.0) ? fmin(fv, el) : fmax(fv, -er)) -
-                     hc*x.c*(FaceStress(x, CLW_EK, dir, m, k, j, i, true) -
-                             GroupStress(x, CLW_EK, dir, m, k, j, i));
-      const Real e = (g > 0.0) ? el : er;
-      if (e > 0.0 && fc(m,CLF_TH,k,j,i)*fabs(g) > e) fc(m,CLF_TH,k,j,i) = -e/fabs(g);
-    });
+  const SolveArgs x = MakeArgs();
+  const SolveArgs *px = DevArgs(x, 0);
+  const FaceTabGrid g{nmb1, id.ks, id.ke, id.js, id.je, id.is, id.ie};
+  if (UseSphArgs(x)) {
+    FceilDir<0>(AsSph(px), g);
+    FceilDir<1>(AsSph(px), g);
+    FceilDir<2>(AsSph(px), g);
+  } else {
+    FceilDir<0>(px, g);
+    if (x.nf > 1) FceilDir<1>(px, g);
+    if (x.nf > 2) FceilDir<2>(px, g);
   }
 }
 
@@ -280,10 +430,6 @@ void RadiationVet::FaceBracket() {
   int nmb1 = pmy_pack->nmb_thispack - 1;
   SolveArgs x = MakeArgs();
   x.feedback = false;   // the gas terms read the last iterate's work vectors
-  // the half ranges' donor J floor in a ray hole, min(1e-3 E_old, R) (continuous in J,
-  // fixed: not closure_ray_min, which is the closure's switch and 0 by default; with a 0
-  // floor E in a ray hole streams along the rays' direction, idort_beams flux_err .9)
-  const Real rmn = 1.0e-3;
   // face_thin: R, what the rays hold of the cell: its J and its faces' fluxes
   SolveFor("cln_rayj", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -304,103 +450,18 @@ void RadiationVet::FaceBracket() {
     x.w(m,CLW_Y,k,j,i) = r;
   });
   GhostFill(cln_w, CLW_Y, 1);
-  CLEAN_HIPX(const SolveArgs *px = DevArgs(x, 0);)
-  for (int dir = 0; dir < x.nf; ++dir) {
-    const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
-    SolveFor("cln_sbracket", nmb1, ks, ke+dk, js, je+dj, is, ie+di,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      CLEAN_HIPX(const SolveArgs &x = *px;)   // in device memory: no per-thread copy
-      // ray_book: the faces' own one-sided fluxes over the cells' J (J = 0: the fill's
-      // half ranges), above 1 too where light clips a cell
-      if (x.bok) {
-        const int f0 = FiSlot(false);
-        if (x.cs(m,CLN_J,k-dk,j-dj,i-di) > 0.0) {
-          x.fc[dir](m,CLF_HP,k,j,i) = fmax(x.cs(m,f0+2*dir+1,k-dk,j-dj,i-di), 0.0);
-        }
-        if (x.cs(m,CLN_J,k,j,i) > 0.0) {
-          x.fc[dir](m,CLF_HM,k,j,i) = fmin(x.cs(m,f0+2*dir,k,j,i), 0.0);
-        }
-        if (x.bkr) {
-          x.fc[dir](m,CLF_HP,k,j,i) = fmin(x.fc[dir](m,CLF_HP,k,j,i), 1.0);
-          x.fc[dir](m,CLF_HM,k,j,i) = fmax(x.fc[dir](m,CLF_HM,k,j,i), -1.0);
-        }
-        return;
-      }
-      // cells' half ranges realisable, h+ in [0, 1], h- in [-1, 0]
-      const Real h0 = x.fc[dir](m,CLF_HP,k,j,i), h1 = x.fc[dir](m,CLF_HM,k,j,i);
-      if (!(h0 >= 0.0 && h0 <= 1.0 && h1 <= 0.0 && h1 >= -1.0)) {
-        ClampCount(x.ccnt, VET_CC_H);
-      }
-      x.fc[dir](m,CLF_HP,k,j,i) = fmin(fmax(h0, 0.0), 1.0);
-      x.fc[dir](m,CLF_HM,k,j,i) = fmax(fmin(h1, 0.0), -1.0);
-      if (IsBoundaryFace(x, dir, m, k, j, i)) return;
-      // the rays' J also below closure_ray_min E (a diagonal beam's side cells)
-      const Real jl = x.cs(m,CLN_JR,k-dk,j-dj,i-di), jr = x.cs(m,CLN_JR,k,j,i);
-      const Real fy = BracketFace(x, dir, m, k, j, i);   // (the rays' face flux)
-      // face_thin: the rest of the rays' face flux, dd = F_y - h+ J_L - h- J_R,
-      // tilted into the face half ranges in proportion to their sizes (the shrinking one
-      // at most to 0), per J of the donor (at least min(closure_ray_min E_old, R)), g+ in
-      // [0, 1], g- in [-1, 0]: the thin share w c (g+ E_L + g- E_R) is within [-c E_R,
-      // c E_L], realisable by construction, no DG.  A flux the cap cuts is carried by a
-      // higher E (a diagonal beam's side cells: J ~ 0, R ~ E).  In a ray hole (R <<
-      // closure_ray_min E_old) E streams along the rays' own direction: per
-      // closure_ray_min E_old, g -> 0 as J -> 0, so E would stay, its flux independent.
-      const Real hl = x.fc[dir](m,CLF_HP,k,j,i)*jl, hr = x.fc[dir](m,CLF_HM,k,j,i)*jr;
-      const Real dd = fy - (hl + hr), fr = hl + hr + dd, s = hl - hr;
-      const Real tl = hl + dd*hl/s, tr = hr - dd*hr/s;
-      const bool cut = (tl < 0.0) || (tr > 0.0);
-      const Real hp = !(s > 0.0) ? hl : (cut ? ((tl < 0.0) ? 0.0 : fmax(fr, 0.0)) : tl);
-      const Real hm = !(s > 0.0) ? hr : (cut ? ((tl < 0.0) ? fmin(fr, 0.0) : 0.0) : tr);
-      const Real el = fmax(x.w(m,CLW_EO,k-dk,j-dj,i-di), 0.0);
-      const Real er = fmax(x.w(m,CLW_EO,k,j,i), 0.0);
-      const bool blw = FvcBelow(x, m, i);   // (below the walk: today's face, line-3y)
-      // ray_face_own: per J blended toward the donor's E_old by the cell's opacity,
-      // q = 1 - e^-tau (tau: twice HcTauW's half-cell depth): an opaque donor's face
-      // light is made in its surface layer, not by its E (a cell mean, which differs from the rays' centre
-      // J there), so a steady face carries the rays' flux fy itself; a thin donor's light
-      // is its E's (E = J steady), which keeps E determined where chi ~ 0
-      Real dl = fmax(jl, fmin(rmn*el, x.w(m,CLW_Y,k-dk,j-dj,i-di)));
-      Real dr = fmax(jr, fmin(rmn*er, x.w(m,CLW_Y,k,j,i)));
-      if (x.bfq && !blw) {
-        Real wl, wr, tg[4];
-        HcTauW(x, dir, m, k, j, i, wl, wr, tg);
-        // (the blend on the ratio E_old / J, dl (el/dl)^q: scale-free, a thin cell's
-        // change q ln(el/dl), not q (el - dl): where the moments' E exceeds the rays' J
-        // by orders (a beam's edge in vacuum) a linear blend by q ~ 1e-10 still moved
-        // dl by 1e-4 (idort_beams flux_err 6e-8 -> 3.7e-4))
-        const Real ql = -expm1(-2.0*tg[0]), qr = -expm1(-2.0*tg[1]);
-        if (el > 0.0 && dl > 0.0) dl *= exp(ql*log(el/dl));
-        if (er > 0.0 && dr > 0.0) dr *= exp(qr*log(er/dr));
-      }
-      // Under ray_fvc the walk books each face's own light, its exit value, so a face's
-      // flux over the donor's cell-mean J is not bounded by 1: a diagonal beam's edge cell
-      // has its exit face lit and half its volume, F / (c J) = sqrt 2, and a cap at 1 raised
-      // its E to F / c (idort_beams lum_top 1.10). The M-matrix needs only the upwind signs:
-      // a cell's out-fluxes are its column's off-diagonals, the diagonal exceeds them. The
-      // solver takes the uncapped g+- at the capped form's speed with the coarse correction
-      // in E^k's shape (MgShape, USER 12-21). Without ray_fvc the rays' face sums are the
-      // cells' own and g+- stays capped at 1
-      Real gp = (x.ffv && !blw) ? hp/dl : fmin(hp/dl, 1.0);
-      Real gm = (x.ffv && !blw) ? hm/dr : fmax(hm/dr, -1.0);
-      if ((jl > 0.0 && hp > dl) || (jr > 0.0 && hm < -dr)) {   // (counted capped or not)
-        ClampCount(x.ccnt, VET_CC_G);
-      }
-      if (jl > 0.0) x.fc[dir](m,CLF_HP,k,j,i) = gp;
-      if (jr > 0.0) x.fc[dir](m,CLF_HM,k,j,i) = gm;
-      if (blw ? x.fina : x.fin) {   // face_in: less light into a thick cell; more: FaceSource
-        const int f0 = FiSlot(x.cub);
-        int sl = 2*dir + 1, sr = 2*dir;
-        Real sg = 1.0;
-        if (x.cub) {
-          sl = CsSlot(x, dir, m, k, j, i, k-dk, j-dj, i-di, false, sg);
-          sr = CsSlot(x, dir, m, k, j, i, k, j, i, false, sg);
-        }
-        const Real ql = fmin(x.cs(m,f0+sl,k-dk,j-dj,i-di), 0.0);
-        const Real qr = fmin(x.cs(m,f0+sr,k,j,i), 0.0);
-        if (jl > 0.0) x.fc[dir](m,CLF_HP,k,j,i) = fmax(gp + ql, 0.0);
-        if (jr > 0.0) x.fc[dir](m,CLF_HM,k,j,i) = fmin(gm - qr, 0.0);
-      }
-    });
+  const SolveArgs *px = DevArgs(x, 0);
+  const FaceTabGrid g{nmb1, ks, ke, js, je, is, ie};
+  SolveArgs xg = x;
+  xg.feedback = cln_feedback;
+  if (UseSphArgs(xg)) {
+    SbracketDir<0>(AsSph<5>(px), g);
+    SbracketDir<1>(AsSph<5>(px), g);
+    SbracketDir<2>(AsSph<5>(px), g);
+  } else {
+    SbracketDir<0>(px, g);
+    if (x.nf > 1) SbracketDir<1>(px, g);
+    if (x.nf > 2) SbracketDir<2>(px, g);
   }
 }
 

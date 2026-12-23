@@ -436,7 +436,8 @@ struct SolveArgs {
 //! switches as constants that hide the members: a kernel on it compiles the one case it
 //! runs, so it needs less stack and fewer spilled registers; the same operations in the
 //! same order.  V: 0 the args, 1 RhsFaces' F^H state, 2 its source args (no donor split),
-//! 3 these at w = 0 (HrFaceF's telegraph branch), 4 the F^H state without stored faces.
+//! 3 these at w = 0 (HrFaceF's telegraph branch), 4 the F^H state without stored faces,
+//! 5 the args without the gas terms (FaceBracket).
 //! A layered mesh (lay) stays a run-time switch.  Adds no data: a SolveArgs pointer
 //! is read as one (AsSph)
 
@@ -444,7 +445,8 @@ template <int V = 0, bool In = false>
 struct SphArgs : public SolveArgs {
   static constexpr bool inr = In;
   static constexpr bool sph = true, cub = false, str1 = false, geo = true;
-  static constexpr bool multi_d = true, three_d = true, ys = true, feedback = true;
+  static constexpr bool multi_d = true, three_d = true, ys = true;
+  static constexpr bool feedback = (V != 5);
   static constexpr bool fsf = false, fsl = (V != 2 && V != 3), rfl = false, fwc = false;
   static constexpr bool hi = (V == 1 || V == 4), fs = (V == 1), wz = (V == 3);
   static constexpr int nf = 3, xq = (V == 2 || V == 3) ? -1 : CLF_NF;
