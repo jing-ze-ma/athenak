@@ -1093,7 +1093,7 @@ void RadiationVet::TrkSetup(int i0) {
 //! for a state that stands still, to the last bit.  A build that keeps its state
 //! writes its cells into trk_cur, all of the mesh: the lines may move
 
-void RadiationVet::TrkLoad() {
+void RadiationVet::TrkLoad(const TrkPast *o) {
   TrkPhase("ph:trk_fill");
   TrkData &D = *trk;
   auto &id = pmy_pack->pmesh->mb_indcs;
@@ -1109,10 +1109,13 @@ void RadiationVet::TrkLoad() {
   auto la = D.la, fr = D.fr;
   const bool dop = ScDop(), cub = (ce.g == TRK_CS);
   // (q < 0, the light at t^n itself: the rates of the step that ended there)
-  const bool td = (trk_old != 0), put = td && trk_put;
+  const bool td = (trk_old != 0), was = (o != nullptr), put = td && trk_put && !was;
   Real q = 0.0, v0 = 0.0, rb = 1.0;
   RayArr5D h0, h1;   // (I^n's cells; x's)
-  if (td && !vgd_tdf && !cln_insteady) {
+  if (was) {
+    q = o->q;
+    h0 = h1 = o->y;
+  } else if (td && !vgd_tdf && !cln_insteady) {
     if (vgd_tdq > 0.0) {
       q = vgd_tdq;
       h0 = trk_s2 ? vgd_tdp : vgd_tds;
@@ -1124,8 +1127,8 @@ void RadiationVet::TrkLoad() {
       h0 = h1 = vgd_tdo;
     }
   }
-  if (q > 0.0 && !h0.is_allocated()) {TrkFatal("no past state of the cells");}
-  auto cur = trk_cur;
+  if (q != 0.0 && !h0.is_allocated()) {TrkFatal("no past state of the cells");}
+  auto cur = was ? o->x : trk_cur;   // (written, or a state held before: read)
   auto rt = D.rt;
   par_for("trk_load", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke, id.js,
           id.je, id.is, id.ie,
@@ -1137,12 +1140,15 @@ void RadiationVet::TrkLoad() {
     if (org(m,0) + i < id.is) {return;}   // (below the lines)
     const int64_t t = ce.Num(org(m,0) + i - id.is, org(m,1) + j - id.js,
                              org(m,2) + k - id.ks);
-    cs(t).chi = exp(v(m,0,k,j,i));
-    cs(t).s = exp(v(m,1,k,j,i));
+    auto now = [&](const int c) {
+      return was ? static_cast<Real>(cur(m,i-id.is,j-id.js,k-id.ks,c)) : exp(v(m,c,k,j,i));
+    };
+    cs(t).chi = now(0);
+    cs(t).s = now(1);
     if (td) {
       Real r[2] = {0.0, 0.0};
-      for (int c = 0; c < 2 && q > 0.0; ++c) {
-        const Real x = static_cast<RayReal>(exp(v(m,c,k,j,i)));   // (rounded as the past)
+      for (int c = 0; c < 2 && q != 0.0; ++c) {
+        const Real x = static_cast<RayReal>(now(c));   // (rounded as the past)
         const Real a = h0(m,i-id.is,j-id.js,k-id.ks,c), b = h1(m,i-id.is,j-id.js,k-id.ks,c);
         const Real d = (x - a) - v0*(b - a), w = rb*a, V = x - d;
         if (V >= w || v0 == 0.0) {
@@ -1881,6 +1887,85 @@ void TrkLagTell(const TrkData &D, const int cyc) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::TrkTurns
+//! \brief passes until the mirrors' light stays, from S each time (so that a restart repeats
+//! them)
+
+void RadiationVet::TrkTurns(const std::function<void(int, bool)> &walk) {
+  TrkData &D = *trk;
+  if (!D.mir[0] && !D.mir[1]) {return;}
+  const int npm = 64;
+  const Real tol = 1.0e-10;
+  Real d0 = 0.0;
+  int np = 0;
+  bool ok = false;
+  TrkRanges(D);
+  while (!ok && np < npm) {
+    for (int b = 0; b < D.nb; ++b) {walk(b, np == 0);}
+    const Real d = TrkTurn(D, np == 0);
+    const Real g = (np > 1 && d0 > 0.0) ? std::min(d/d0, 0.999) : 0.5;
+    ok = (np > 0 && d/(1.0 - g) < tol);
+    d0 = d;
+    ++np;
+  }
+  if (!ok && cln_verbose > 0 && D.me == 0) {
+    std::printf("RAYTRK cycle %d: mirrors, last change %.1e after %d passes\n",
+                pmy_pack->pmesh->ncycle, d0, np);
+  }
+  D.nneg[0] = D.nneg[1] = D.nneg[2] = 0.0;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::TrkLagNew
+//! \brief the past states' lags on new lines, from the cells alone: the lag that rests,
+//! de/ds = -chi e - R with the rates between the two states.  What it leaves out is the
+//! lag's own change while light crosses its path; the old lines' is not carried over
+
+void RadiationVet::TrkLagNew() {
+  TrkData &D = *trk;
+  const Real t0 = pmy_pack->pmesh->time;
+  // (I^n; I^{n-1}, or else the step's stage 1 light; a stage's vector has its own time)
+  const RayArr5D a = trk_s2 ? vgd_tdp : vgd_tds;
+  std::vector<std::pair<RayArr5D, Real>> b;
+  if (vgd_tdook && vgd_tdo.is_allocated() && vgd_tdot < t0) {b.push_back({vgd_tdo, vgd_tdot});}
+  if (trk_s2 && (b.empty() || !SameLight(vgd_tds, vgd_tdo))) {
+    b.push_back({vgd_tds, t0 + imex_sdirk2::Gamma()*pmy_pack->pmesh->dt});
+  }
+  if (b.empty() || !a.is_allocated()) {return;}
+  const bool dop = ScDop();
+  auto make = [&](const RayArr5D &x, const RayArr5D &y, const Real dt) {
+    const TrkPast p = {x, y, 1.0/(c_light*dt)};
+    TrkLoad(&p);
+    TrkPack(D, dop, true);
+    D.la0 = D.la1 = DvceArray1D<float>();
+    D.lv = 0.0f;
+    D.lac = TrkLag(x, true);
+    D.loc = false;
+    D.rest = true;
+    auto walk = [&](const int q, const bool first) {TrkWalkOn(D, dop, true, q, first);};
+    TrkTurns(walk);
+    TrkRanges(D);
+    for (int q = 0; q < D.nb; ++q) {walk(q, false);}
+    if (D.mn != nullptr) {
+      TrkData &M = *D.mn;
+      TrkShellStar(D, dop);
+      TrkPack(M, dop, true);
+      M.la0 = M.la1 = D.la0;
+      M.lv = 0.0f;
+      M.lac = D.lac;
+      M.loc = false;
+      M.rest = true;
+      TrkRanges(M);
+      for (int q = 0; q < M.nb; ++q) {TrkWalkOn(M, dop, true, q, false);}
+      M.rest = false;
+    }
+    D.rest = false;
+  };
+  make(a, b[0].first, t0 - b[0].second);
+  for (auto &x : b) {make(x.first, a, x.second - t0);}
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::TrkPass
 //! \brief one ray build: the tallies, then the face sums in cln_s (each cell its low
 //! faces, a MeshBlock's high faces in its ghost slots) and X in fvc_dsb
@@ -1892,11 +1977,22 @@ void RadiationVet::TrkPass() {
   // (the cut near the lines' base, or far above it)
   const bool moved = (trk->i0 > 0 && vray_icut < trk->i0 + 2) ||
                      TrkBase() > trk->i0 + 2*std::max(cln_rcut_pad, 1);
+  bool lag = false;
   if (moved) {
+    for (auto &p : trk_lags) {lag = lag || p.second.size() > 0;}
     TrkMove(TrkBase());
   }
   TrkData &D = *trk;
   TrkScratch();
+#if MPI_PARALLEL_ENABLED
+  if (moved && D.nr > 1) {
+    MPI_Allreduce(MPI_IN_PLACE, &lag, 1, MPI_CXX_BOOL, MPI_LOR, MPI_COMM_WORLD);
+  }
+#endif
+  if (lag && !vgd_tdf && !cln_insteady) {
+    TrkCut(D, vray_icut - D.i0);
+    TrkLagNew();
+  }
   // (a build that HrTdKeep does not keep, the moments of I^n itself, writes no state)
   trk_put = trk_old != 0 && (vgd_tdq > 0.0 || vgd_tdf || cln_insteady || vgd_tds1);
   if (trk_put) {TrkTdSpare();}
@@ -1938,27 +2034,7 @@ void RadiationVet::TrkPass() {
   }
   const bool dop = ScDop(), td = trk_old != 0 && (vgd_tdq != 0.0 || D.loc);
   auto walk = [&](const int b, const bool first) {TrkWalkOn(D, dop, td, b, first);};
-  if (D.mir[0] || D.mir[1]) {   // passes until the mirrors' light stays, from S each time
-    const int npm = 64;         // (so that a restart repeats them)
-    const Real tol = 1.0e-10;
-    Real d0 = 0.0;
-    int np = 0;
-    bool ok = false;
-    TrkRanges(D);
-    while (!ok && np < npm) {
-      for (int b = 0; b < D.nb; ++b) {walk(b, np == 0);}
-      const Real d = TrkTurn(D, np == 0);
-      const Real g = (np > 1 && d0 > 0.0) ? std::min(d/d0, 0.999) : 0.5;
-      ok = (np > 0 && d/(1.0 - g) < tol);
-      d0 = d;
-      ++np;
-    }
-    if (!ok && cln_verbose > 0 && D.me == 0) {
-      std::printf("RAYTRK cycle %d: mirrors, last change %.1e after %d passes\n",
-                  pmy_pack->pmesh->ncycle, d0, np);
-    }
-    D.nneg[0] = D.nneg[1] = D.nneg[2] = 0.0;
-  }
+  TrkTurns(walk);
   DvceArray1D<Real> own;   // (dbg_lay_book)
   if (cln_laydbg && D.nld > 0) {
     own = DvceArray1D<Real>("trk_layown", 2*static_cast<size_t>(D.nc)*D.n3);

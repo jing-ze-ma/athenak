@@ -174,11 +174,12 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   const int64_t nh = D.nh, ah = D.ah;
   const int cc = D.hs[std::min(D.ic, D.n1)].c0;   // (points below the ray cut: none)
   const bool loc = D.loc;
-  const bool now = (vgd_tdq < 0.0);   // (the moments of I^n itself: e is the held one)
+  const bool rest = D.rest;   // (de/dt = 0: q = 0)
+  const bool now = !rest && (vgd_tdq < 0.0);   // (the moments of I^n itself: e is the held one)
   const bool m0 = D.mir[0], m1 = D.mir[1], mf = first;
   auto eo = D.eo, ei = D.ei;
   const int la = D.lr[D.me];   // (the ends are of all lines)
-  const TrkReal tq = now ? TrkReal(1.0e30) : TrkReal(vgd_tdq);
+  const TrkReal tq = now ? TrkReal(1.0e30) : rest ? TrkReal(0.0) : TrkReal(vgd_tdq);
   const TrkReal top = ((ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0);
   const bool emi = VetBcEmit();
   const TrkReal bot = VetBathLo();
@@ -187,7 +188,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   Kokkos::deep_copy(cnt, 0.0);
   Kokkos::parallel_for("trk_walk", Kokkos::RangePolicy<DevExeSpace>(0, (R.p1 - p0)*n3),
   KOKKOS_LAMBDA(const int t) {
-    (void) ei; (void) sr; (void) se; (void) now; (void) la0; (void) la1; (void) lac;
+    (void) ei; (void) sr; (void) se; (void) now; (void) rest; (void) la0; (void) la1; (void) lac;
     (void) lv; (void) held; (void) keep; (void) pl; (void) ps; (void) px; (void) xu; (void) nh;
     (void) ah; (void) cc; (void) loc;
     (void) tq;   // (captured outside the constexpr branches)
@@ -352,12 +353,19 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
           TrkReal c0 = ql*fma(e, p, -static_cast<TrkReal>(c.ev));
           if (!now) {c0 += static_cast<TrkReal>(c.l)*Rm;}
           TrkReal qi = ql*M0 - c0, gm, gx;
-          if (qi < 0) {
+          const TrkReal q0 = rest ? -fma(c.d, M0, o0) : TrkReal(0.0);   // (light >= 0)
+          if (qi < q0) {
             ++m3_;
-            c0 = ql*M0;
-            qi = 0.0;
+            c0 = ql*M0 - q0;
+            qi = q0;
           }
-          TrkCrossTime(c.d, ql, p, h, M0, o0, c0, qi, gm, gx);
+          if (rest && c0 <= 0) {   // (emptying, TrkCrossTime's, which asks q for what is lit)
+            const TrkReal w = -c0*TrkInv(fma(c.d, M0*h, o0*p));
+            gm = M0*h*w;
+            gx = o0*p*w;
+          } else {
+            TrkCrossTime(c.d, ql, p, h, M0, o0, c0, qi, gm, gx);
+          }
           Em = static_cast<float>(fma(e, p, gm));
           El = static_cast<float>(fma(e, t, gx));
         }

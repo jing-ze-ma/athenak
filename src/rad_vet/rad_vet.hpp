@@ -1311,6 +1311,8 @@ class RadiationVet {
   void TrkSetup(int i0 = -1);
   int TrkBase() const;
   void TrkMove(const int i0);
+  void TrkLagNew();
+  void TrkTurns(const std::function<void(int, bool)> &walk);
   // the light's lag behind the static one at the lines' points (TrkPts), with each state of
   // the cells; the points ray_trk_hold c dt apart (0: every crossing)
   Real trk_hold = 1.0;
@@ -1340,7 +1342,9 @@ class RadiationVet {
   void TrkScratch();
   void TrkScratchDrop();
   void TrkSpent(const DvceArray1D<Real> &a);
-  void TrkLoad();
+  // (o: not the present cells but a state x held of them, its rates q (x - y)/x)
+  struct TrkPast {RayArr5D x, y; Real q;};
+  void TrkLoad(const TrkPast *o = nullptr);
   void TrkPass();
   template <int G, bool DOP, bool TD>
   void TrkWalk(TrkData &D, const int ib, const bool first);
