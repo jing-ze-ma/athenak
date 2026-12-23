@@ -47,6 +47,7 @@ is a FAIL with the path of its `run.log`.
 | `restart_sp` | `shell_sp` | 16 cycles straight vs 8 + restart + 8 | every dump and history row identical (difference 0) |
 | `restart_cs` | `shell_cs` | 8 straight vs 4 + restart + 4 | identical |
 | `restart_packed` | `shell_sp` | 4 MeshBlocks on 2 ranks, a plain and a packed restart file (`<output>/compress`) continued on 4 ranks and on 1 (needs MPI) | bitwise equal to the straight run; packed file smaller; no `CLEAN WARNING` |
+| `ray_rst_light` | `shell_sp`, open wedge | a restart file whose rays' old light is of other directions than the run's, or does not say (files of older codes): stop, and `ray_rst_light = drop` (needs MPI) | stops with the message; dropped: the same start from every such file and on 4 ranks, restarted again bitwise; matching files bitwise |
 | `rot_restart`, `rot_bath_rst` | `shell_cs`; `shell_sp`, `shell_cs` | a rotating ray set: restarts across and beside a turn, a forced retry; restarts with a radiating top on 4 ranks | bitwise; no `CLEAN WARNING` |
 | `x1_force`, `x1_step` | `nlte_eps1e-1`; an opaque isentropic layer | the force on an opaque cell of a steep column; steps of 2:1 in dr | v = kappa F/c dt; the steps leave no wave of first order |
 | `advect_face_all`, `advect_face_cs`, `advect_face_mhd` | boxes and shells | `advect_face = hydro` with every Riemann solver, across the cubed sphere's seams and under `<mhd>` | radiation and mass see the same divergence; the bounds of `references.json` |

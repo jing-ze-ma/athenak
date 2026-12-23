@@ -4,7 +4,9 @@
 `ray_local` (unnamed: the startup line says `default`; ScInit turns it off where its needs, a
 periodic theta and phi wedge without poles, do not hold, with one line).  Name it `false` for the
 global-direction rays.  A restart file's rays carry their frame (global or local) in the header;
-a run in the other frame stops (FATAL), and a file without the tag runs only with the key named.
+a run in the other frame stops (FATAL), and so does a run with this scheme from a file without the
+tag (an older code's: its light may be of global directions).  `ray_rst_light = drop` starts the
+rays without the file's light.
 
 Files, by role: `rays/sc_jlx.hpp` (the math: the foot mix Mix / At / G, Cmu, the maps);
 `rays/sc_jlx_map.hpp` (the geometry traits: the cubed sphere's panel coefficient and seam turn

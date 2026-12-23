@@ -2789,6 +2789,82 @@ def t_ray_cut_restart(c):
     return out
 
 
+def t_ray_rst_light(c):
+    """a restart file whose rays' old light is of other directions than the run's
+    (ray_rst_light): the open wedge on 2 x 2 MeshBlocks, 6 steps, files of step 3 with the
+    global directions (ray_jiang_lean = false) and with the local ones; old: the global
+    one without the header's directions tag, as older codes wrote it.  1 = stopped with the
+    message: old and the tagged file read with ray_jiang_lean = true (stop_old,
+    stop_global), the local file with false (stop_local).  ray_rst_light = drop: the light
+    is not read (drop_note, drop_none: HrTdInit starts as from a file without any); the
+    same run from the tagged file and on 4 ranks, and restarted once more with the key
+    still named (drop_*).  old with false, and the local
+    file with true, with and without the key, go on as the straight runs (same_*); tag_*:
+    the tag of new files, 8 + 16 for local."""
+    o = dict(LEAN_SHELL, **{'mesh/nx2': 16, 'mesh/nx3': 16, 'meshblock/nx2': 8,
+                            'meshblock/nx3': 8, 'time/nlim': 6, 'rad_vet/verbose': 1,
+                            'output9/file_type': 'rst', 'output9/dcycle': 3})
+    lean, out, st, fl = 'rad_vet/ray_jiang_lean', {}, {}, {}
+    go = {'time/nlim': 6, 'output9/dcycle': 1000}
+    drop = dict(go, **{lean: 'true', 'rad_vet/ray_rst_light': 'drop'})
+
+    def flags(b):   # (the offset of hv[2] in the slope block's header, its bits)
+        i = b.index(b'M1TIME2A') + 8 + 8 + 8 + 16
+        return i, int(np.frombuffer(b[i:i + 8])[0])
+
+    def diff(a, b):
+        return vett.compare_dirs(a, b, last_only=True)[1]
+
+    def stopped(sub, rst, v):
+        try:
+            c.run('', sub, dict(go, **{lean: v}), restart=rst)
+        except RuntimeError:
+            return int('ray_rst_light = drop' in open(os.path.join(
+                c.dir, sub, 'run.log')).read())
+        return 0
+
+    for t, v in (('global', 'false'), ('local', 'true')):
+        st[t] = c.run('shell_sp.athinput', t, dict(o, **{lean: v}))
+        fl[t] = os.path.abspath(sorted(vett.glob_rst(st[t]))[1])
+        out['tag_' + t] = flags(open(fl[t], 'rb').read())[1] & 24
+    b = open(fl['global'], 'rb').read()
+    i, f = flags(b)
+    fl['old'] = fl['global'][:-4] + '_old.rst'
+    open(fl['old'], 'wb').write(b[:i] + np.float64(f & ~24).tobytes() + b[i + 8:])
+    out['stop_old'] = stopped('s_old', fl['old'], 'true')
+    out['stop_global'] = stopped('s_global', fl['global'], 'true')
+    out['stop_local'] = stopped('s_local', fl['local'], 'false')
+    a = c.run('', 'drop', dict(drop, **{'output9/dcycle': 1}), restart=fl['old'])
+    log = open(os.path.join(a, 'run.log')).read()
+    out['drop_note'] = log.count('NOTE ray_rst_light = drop')
+    out['drop_none'] = log.count('the restart file has no I^n')
+    out['drop_global'] = diff(a, c.run('', 'd_global', drop, restart=fl['global']))
+    out['drop_ranks'] = diff(a, c.run('', 'd_ranks', drop, restart=fl['old'], ranks=4))
+    again = sorted(vett.glob_rst(a))[1]   # (of step 5)
+    out['drop_rst'] = diff(a, c.run('', 'd_rst', go, restart=os.path.abspath(again)))
+    for t, r, k in (('old', 'old', {lean: 'false'}), ('local', 'local', {}),
+                    ('local_drop', 'local', drop)):
+        out['same_' + t] = diff(st['global' if r == 'old' else r],
+                                c.run('', 'c_' + t, dict(go, **k), restart=fl[r]))
+    # a Cartesian mesh: tag 8 + 32, + 16 with ray_jiang_lean's set; each file with its own
+    # set as the straight run (same_cart), with the other stopped (stop_cart, of 2)
+    oc = {'time/nlim': 4, 'time/tlim': 1e30, 'output9/file_type': 'rst',
+          'output9/dcycle': 2}
+    out['stop_cart'], out['same_cart'] = 0, 0.0
+    for t, v, w in (('false', 'false', 'true'), ('true', 'true', 'false')):
+        s = c.run('rad_shadow.athinput', 'cart_' + t, dict(oc, **{lean: v}))
+        f = os.path.abspath(sorted(vett.glob_rst(s))[1])
+        out['tag_cart_' + t] = flags(open(f, 'rb').read())[1] & 56
+        out['same_cart'] = max(out['same_cart'], diff(s, c.run(
+            '', 'cart_c_' + t, {'time/nlim': 4, 'output9/dcycle': 1000}, restart=f)))
+        out['stop_cart'] += stopped('cart_s_' + t, f, w)
+        st['cart_' + t] = s
+    for d in list(st.values()) + [a]:
+        for f in vett.glob_rst(d):
+            os.remove(f)
+    return out
+
+
 def t_rot_equil_cs(c):
     """the closed cubed-sphere shell, uniform, opaque, gas in equilibrium with E, one
     cycle with and without a solid-body rotation about z (beta <= 0.03): on spherical
@@ -5054,6 +5130,7 @@ TESTS = [  # name, function, in --quick
     ('cmdline_keys', t_cmdline_keys, True),
     ('key_fatal', t_key_fatal, True),
     ('restart_keys', t_restart_keys, True),
+    ('ray_rst_light', t_ray_rst_light, False),
     ('star_smoke', t_star_smoke, False),
     ('star_stop', t_star_stop, False),
     ('star_noscat', t_star_noscat, False),
@@ -5252,7 +5329,7 @@ def main():
                       '-D PROBLEM=star_vet)' % n)
                 sel = [t for t in sel if t[0] != n]
     for n in ('mpi_ranks', 'hst_ranks', 'restart_packed', 'star_cs_ring', 'star_layer_cs',
-              'layer_limits', 'geo_ranks_cart', 'geo_ranks_sp', 'geo_ranks_spf',
+              'ray_rst_light', 'layer_limits', 'geo_ranks_cart', 'geo_ranks_sp', 'geo_ranks_spf',
               'geo_ranks_cs', 'geo_book_sp'):
         if any(t[0] == n for t in sel) and not has_mpi(a):
             print('SKIP %-16s        needs an MPI build and an MPI launcher '

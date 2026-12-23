@@ -2196,6 +2196,7 @@ class RadiationVet {
   // not sweep (and on a block with vgd_tdm -1): the point takes g = S
   bool vgd_tdf = false;   // I^0 not yet made: the next build's static sweep
   bool vgd_tdloc = false;   // rays_td_init = local: I^0 the cells' E (HrTdInit)
+  bool vgd_rstdrop = false;   // ray_rst_light = drop: old light of another frame (ScInit)
   bool vgd_tdal = false;  // local I^0, isotropic: the next kept build's set (HrTdKeep)
   Real vgd_tdq = 0.0;
   RayArr5D vgd_tds;

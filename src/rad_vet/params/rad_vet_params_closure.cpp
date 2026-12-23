@@ -130,6 +130,19 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       }
     }
   }
+  // ray_rst_light (read only when named, stop): a restart file whose rays' old light is of
+  // other directions than this run's, or of unknown ones, stops the run (ScInit); drop:
+  // that light is not read, the rays start as from a file without any.  A file of this
+  // run's frame is read either way, so later restarts of the run go on bitwise
+  if (pin->DoesParameterExist("rad_vet","ray_rst_light")) {
+    const std::string rl = pin->GetString("rad_vet","ray_rst_light");
+    vgd_rstdrop = (rl == "drop");
+    if (!vgd_rstdrop && rl != "stop") {
+      std::cout << "### FATAL ERROR <rad_vet>/ray_rst_light = '" << rl << "': name stop "
+                << "or drop" << std::endl;
+      std::exit(EXIT_FAILURE);
+    }
+  }
   // ray_local on a Cartesian mesh: the slab's own rays with ray_local's 126 GLL rings
   // (ScCartInit; the frame is the global one, no turn).  ray_book_local there: not built
   // yet (the slab's ray_book would act in its place): refused

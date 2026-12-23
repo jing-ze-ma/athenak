@@ -408,21 +408,35 @@ void RadiationVet::ScInit() {
       ScFatal("ray_jiang_lean needs" + bad);
     }
   }
-  // a restart's rays I^n in the other frame would be read as this one's: fatal (the sets
-  // differ, no exact conversion); a file without the tag only with ray_jiang_lean named
-  if (radvet::g_rst_frame != -2 && t2_nfv + t2_ntd > 0) {
-    const bool loc = vgd_jlx || vgd_loc;
-    if (radvet::g_rst_frame == -1 && (vgd_jlx_mu & 4096)) {
-      ScFatal("restart: the file's rays carry no frame tag (an older code) and "
-              "ray_jiang_lean is on by default: name rad_vet/ray_jiang_lean = false if the "
-              "file was written with today's rays, true if with ray_jiang_lean");
-    }
-    if (radvet::g_rst_frame >= 0 && (radvet::g_rst_frame == 1) != loc) {
-      ScFatal(std::string("restart: the file's rays are in the ") +
-              (radvet::g_rst_frame ? "local frame (ray_jiang_lean / ray_local)" :
-               "global frame (today's rays)") + ", this run's are not: set "
-              "rad_vet/ray_jiang_lean = " + (radvet::g_rst_frame ? "true" : "false") +
-              " (or start fresh)");
+  // a restart file's old light I^n of the other frame would be read as this one's (the
+  // sets have the same number of directions, no exact conversion): stop.  A file without
+  // the tag (an older code) does not say which it holds: read only with the global
+  // directions, which every such production file has; ray_rst_light = drop: not read
+  const int nold = RstCssc() ? t2_ntd : t2_nfv;   // (its channels; the cs file's cln_fh)
+  if (radvet::g_rst_frame != -2 && nold > 0) {
+    // (a Cartesian mesh: the frame is one, but their set of 126 is not its other sets;
+    // files before 12-23 do not tell them apart)
+    const bool slb = (vgd_slab == 1), loc = vgd_jlx || vgd_loc || (slb && vgd_locset);
+    const int rf = radvet::g_rst_frame, ff = !slb ? rf : ((rf >= 2) ? rf - 2 : -1);
+    if (loc != (ff == 1)) {
+      const std::string own = loc ? "local directions (ray_jiang_lean)" :
+                                    "global directions (ray_jiang_lean = false)";
+      const std::string has = (ff < 0) ? "does not say which directions its old light "
+                                         "belongs to (written by an older code)" :
+                              std::string("holds old light of ") +
+                              (ff ? "local" : "global") + " directions";
+      if (!vgd_rstdrop) {
+        ScFatal("restart: the file " + has + "; this run's rays have " + own + ". Name "
+                "rad_vet/ray_rst_light = drop to start the rays without the file's old "
+                "light, or rad_vet/ray_jiang_lean = " + (loc ? "false" : "true") +
+                " to go on with rays of the other directions");
+      }
+      vgd_tdrh = HostArray5D<Real>();   // (HrTdInit: a file without I^n)
+      (RstCssc() ? t2_ntd : t2_nfv) = 0;
+      if (global_variable::my_rank == 0) {
+        std::cout << "<rad_vet> NOTE ray_rst_light = drop: the file " << has
+                  << "; not read" << std::endl;
+      }
     }
   }
   if (vgd_jlx) {

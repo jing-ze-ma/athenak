@@ -2204,8 +2204,9 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
       pradvet->pred2_dt = t2_hv[0];
       pradvet->t2_dtprev = t2_hv[1];
       pradvet->t2_vprev = ((fl & 1) != 0);
-      // (the rays' frame tag: -1 a file without it, 0 global, 1 local; ScInit checks it)
-      radvet::g_rst_frame = (fl & 8) ? ((fl & 16) ? 1 : 0) : -1;
+      // (the rays' frame tag: -1 a file without it, 0 global, 1 local, + 2 told on a
+      // Cartesian mesh too; ScInit checks it)
+      radvet::g_rst_frame = (fl & 8) ? ((fl & 16) ? 1 : 0) + ((fl & 32) ? 2 : 0) : -1;
     }
     // the internal energy (kEintRstMagic): only with the full general-EOS tail, which is
     // what makes the first conversion frozen; it goes into w0 in that conversion

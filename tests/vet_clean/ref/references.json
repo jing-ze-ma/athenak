@@ -2006,6 +2006,28 @@
    "raises": 0
   }
  },
+ "ray_rst_light": {
+  "_about": "old light of other directions than the run's stops the run; ray_rst_light = drop starts the rays without it, bitwise the same from any such file and on 4 ranks; every matching file goes on bitwise",
+  "equal": {
+   "tag_global": 8,
+   "tag_local": 24,
+   "stop_old": 1,
+   "stop_global": 1,
+   "stop_local": 1,
+   "tag_cart_false": 40,
+   "tag_cart_true": 56,
+   "stop_cart": 2,
+   "same_cart": 0.0,
+   "drop_note": 1,
+   "drop_none": 1,
+   "drop_global": 0.0,
+   "drop_ranks": 0.0,
+   "drop_rst": 0.0,
+   "same_old": 0.0,
+   "same_local": 0.0,
+   "same_local_drop": 0.0
+  }
+ },
  "restart_packed": {
   "_about": "a packed restart file gives the straight run bitwise on any rank count, and is smaller",
   "max": {
