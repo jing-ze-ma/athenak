@@ -162,26 +162,23 @@ float TrkCrossWas(const float d, const float t, const float p, const float h, co
 // enters slowly reaches the exit after the whole crossing, the mean after half of it, so the
 // exit's change is P times the mean's, P = p/h: 2 in a vacuum, 1 where thick.  With x =
 // mean/M0 (rho = o0/M0):
-//   filling (Io < M0): exit = o0 ((2 - P) x + (P - 1) x^2), >= 0, 0 in an empty crossing;
-//   emptying: exit = o0 + P rho (mean - M0);  one value and slope at x = 1.
-// The crossing's balance, (d + ql) mean + exit = d M0 + o0 + ql Io, gives x.  c0 = 0: x = 1.
-// As coded, with rho and y = c0/M0: b = (d + ql) h + rho p, a = rho (p - h), c = y h; the change
-// z = 1 - x is 2 c/(b + r), r = sqrt(b^2 - 4 a c) filling and r = b emptying (its line), and the
-// exit's is -o0 (z/h) (p - (p - h) z).  Floats: the lag, to which all of it goes, is one
+//   exit = o0 + P rho (mean - M0), one line for filling and emptying.
+// With the crossing's balance, (d + ql) mean + exit = d M0 + o0 + ql Io, the mean changes by
+// -c0 h M0/k and the exit by -c0 p o0/k, k = (d + ql) h M0 + p o0.  Where that asks for an exit
+// below 0 (what enters is far less than what was: a front) it is 0 and the balance gives the
+// mean, >= 0 then.  Floats: the lag, to which all of it goes, is one
 KOKKOS_INLINE_FUNCTION
 void TrkCrossTime(const float d, const float ql, const float p, const float h, const float M0,
                   const float o0, const float c0, const float qi, float &dm, float &dx) {
-  using Kokkos::fma;
   const bool lit = ql*M0 > 1.0e-10f*qi + ql*1.0e-35f && o0 > 0;
-  const bool fill = lit && c0 > 0;
-  const float M = lit ? M0 : 1.0f, k = TrkInv(M);
-  const float o = lit ? o0 : 1.0f, v = o*k, c = h*(c0*k);
-  const float b = fma(d + ql, h, v*p), a = v*(p - h);
-  // (never below round-off of b^2)
-  const float r = fill ? Kokkos::sqrt(Kokkos::fmax(fma(-4*a, c, b*b), 1.0e-14f*b*b)) : b;
-  const float w = 2*c*TrkInv((b + r)*h), z = fill ? Kokkos::fmin(w*h, 1.0f) : w*h;
-  dm = -M*z;
-  dx = -o*w*(fill ? fma(-(p - h), z, p) : p);
+  const float a = h*(lit ? M0 : 1.0f), b = p*(lit ? o0 : 1.0f), x = d + ql;
+  const float w = -c0*TrkInv(Kokkos::fma(x, a, b));
+  dm = w*a;
+  dx = w*b;
+  if (lit && dx < -o0) {
+    dm = (o0 - c0)/x;
+    dx = -o0;
+  }
 }
 
 // the old light io of a crossing and its rate ql from its light at the two past states, in =
