@@ -433,8 +433,10 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
   // and leaves 3 warps of 16 to wait for the memory (ncu).  The moments: both ways of a
   // crossing at once, which share its geometry
   auto cg = D.ce_s;
+  auto nu = D.nu;
   Kokkos::parallel_for("trk_book", Kokkos::RangePolicy<DevExeSpace>(0, nc*n3),
   KOKKOS_LAMBDA(const int t) {
+    (void) nu;
     const int c = t/n3, k = t % n3;   // (the slot, the lane)
     const TrkSlt pl = ce.sl(c);
     const size_t oc = ob + 6*c;
@@ -446,6 +448,8 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
     TrkVec b = {0.0, 0.0, 0.0, 1.0};
     if (dop) {b = be(t);}
     const TrkSlope gs = gd(t);
+    TrkReal cn = 0.0, sn = 1.0;   // (cs: the eta normal in the cell's frame)
+    if constexpr (G == TRK_CS) {cn = nu(0,pl.o); sn = nu(1,pl.o);}
     const Real wv = w0*iv(c);
     Real J = 0.0, C1 = 0.0, X = 0.0, K1 = 0.0, K2 = 0.0, K5 = 0.0;
     Real hp0 = 0.0, hp1 = 0.0, hp2 = 0.0, hm0 = 0.0, hm1 = 0.0, hm2 = 0.0;
@@ -475,10 +479,16 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
         p3 = fma(u, t3, p3); p4 = fma(u, t1, p4); p5 = fma(u, t5, p5);
       }
       {
-        const bool up = (n2 > 0);
-        const Real u = up ? a0 : a1, d = up ? a1 : a0, n = Kokkos::fabs(n2);
+        // (cs: about its own normal and the direction level across that)
+        Real m2_ = n2, x4 = t4, x5 = t5, x2 = t2;
+        if constexpr (G == TRK_CS) {
+          m2_ = fma(cn, n1_, sn*n2);
+          x4 = n0*m2_; x5 = m2_*fma(sn, n1_, -cn*n2); x2 = m2_*m2_;
+        }
+        const bool up = (m2_ > 0);
+        const Real u = up ? a0 : a1, d = up ? a1 : a0, n = Kokkos::fabs(m2_);
         hp2 = fma(u, n, hp2); hm2 = fma(-d, n, hm2);
-        p6 = fma(u, t4, p6); p7 = fma(u, t5, p7); p8 = fma(u, t2, p8);
+        p6 = fma(u, x4, p6); p7 = fma(u, x5, p7); p8 = fma(u, x2, p8);
       }
       // (the mean S along the crossing less the cell's)
       const Real vx = 0.5*fma(g.xi[2] + g.xi[5], gs.c, fma(g.xi[1] + g.xi[4], gs.b,
@@ -547,9 +557,12 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
                                  (d == 2 || pl.j > 0 || ce.w[0] != 1);
       if (lo) {
         // (in the shell below: the same slot of its own)
+        const TrkPos p = ce.Pos(tc);
         const int64_t z = (d == 0) ? tc + static_cast<int64_t>(ce.sh(pl.i-1).c0 - h.c0)*ce.n :
-                                     ce.Cell(ce.Next(ce.Pos(tc), 2*d));
-        side(z/ce.n, 2*d + 1, one ? 0 : z % ce.n, false, L);
+                                     ce.Cell(ce.Next(p, 2*d));
+        const bool ov = (G == TRK_CS && ce.Over(p, 2*d));
+        side(z/ce.n, ov ? ((2*d) ^ 6) : 2*d + 1, one ? 0 : z % ce.n, false, L);
+        if (ov) {TrkOver(2*d, L + 2);}
       }
       for (int r = 0; r < 5; ++r) {
         Real &y = u(ua + (TRK_F+5*d+r)*un);
@@ -565,14 +578,19 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
     KOKKOS_LAMBDA(const int t) {
       const int z = t/n3, k = t % n3, c = hc(z) % nc;
       const bool th = (hc(z) >= nc);
+      const int f = th ? ((hc(z) >= 2*nc) ? 5 : 3) : 1;
       const TrkSlt pl = ce.sl(c);
       if (pl.i < ic - (th ? 0 : 1)) {return;}
-      const TrkShell h = ce.sh(pl.i);
       Real F[5], L[5] = {0.0, 0.0, 0.0, 0.0, 0.0};
-      side(c, th ? 3 : 1, k, !th && pl.i == n1 - 1, F);
+      side(c, f, k, !th && pl.i == n1 - 1, F);
       if (th && ce.w[1] == 2) {
         const int64_t x = ce.Cell(ce.Next(ce.Pos(static_cast<int64_t>(c)*ce.n + (one ? 0 : k)), 3));
         side(x/ce.n, 2, one ? 0 : x % ce.n, false, L);
+      }
+      if (th && G == TRK_CS) {   // (a panel's edge: both cells')
+        const int64_t x = ce.Cell(ce.Next(ce.Pos(static_cast<int64_t>(c)*ce.n + (one ? 0 : k)), f));
+        side(x/ce.n, f ^ 6, one ? 0 : x % ce.n, false, L);
+        TrkOver(f, L + 2);
       }
       for (int r = 0; r < 5; ++r) {
         Real &y = bu(r,(y0 + z)*n3 + k);

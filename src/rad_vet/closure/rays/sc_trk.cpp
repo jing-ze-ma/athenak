@@ -317,7 +317,8 @@ void TrkMirrors(TrkData &D, const trk::Set &S, const std::function<int(const trk
       for (int a = 0; a < 3; ++a) {
         mw(e,a) = g[a]/sw;
         ms(e,a) = b[a];
-        md(e,a) = ((lan(seg(e)) - lan(seg(b[a]))) % n3 + n3) % n3;
+        const int x = lan(seg(e)), y = lan(seg(b[a]));
+        md(e,a) = (D.ce.g == TRK_CS) ? trk::MeshCs::Lanes().div[x][y] : ((x - y) % n3 + n3) % n3;
       }
     }
   }
@@ -328,6 +329,7 @@ void TrkMirrors(TrkData &D, const trk::Set &S, const std::function<int(const trk
 Real TrkTurn(TrkData &D, const bool first) {
   auto eo = D.eo, ei = D.ei, mw = D.mw;
   auto ms = D.ms, md = D.md;
+  const TrkCells ce = D.ce;
   const int n3 = D.n3;
   Real dm = 0.0, vm = 0.0;
   if (D.nr > 1) {   // (the ends of all lines)
@@ -341,7 +343,7 @@ Real TrkTurn(TrkData &D, const bool first) {
   KOKKOS_LAMBDA(const int t, Real &d, Real &v) {
     const int e = t/n3, a = t % n3;
     TrkReal x = 0.0;
-    for (int b = 0; b < 3; ++b) {x += mw(e,b)*eo(ms(e,b),(a + md(e,b)) % n3);}
+    for (int b = 0; b < 3; ++b) {x += mw(e,b)*eo(ms(e,b),ce.Lane(a, md(e,b)));}
     d = fmax(d, first ? fabs(x) : fabs(x - ei(e,a)));
     v = fmax(v, fabs(x));
     ei(e,a) = x;
@@ -391,16 +393,19 @@ void RadiationVet::TrkSetup(int i0) {
   Mesh *pm = pmy_pack->pmesh;
   auto &id = pm->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack;
-  if (!pm->use_spherical_polar || !pm->three_d || pm->use_grid_stretch_theta) {
-    TrkFatal("a 3-D spherical-polar wedge with uniform theta only");
+  const bool cub = pm->use_cubed_sphere;
+  if (!cub && (!pm->use_spherical_polar || !pm->three_d || pm->use_grid_stretch_theta)) {
+    TrkFatal("the cubed sphere, or a 3-D spherical-polar wedge with uniform theta");
   }
+  if (cub && pm->mesh_indcs.nx2 != pm->mesh_indcs.nx3) {TrkFatal("square panels only");}
   for (auto f : {BoundaryFace::inner_x3, BoundaryFace::outer_x3}) {
+    if (cub) {break;}
     if (pm->mesh_bcs[f] != BoundaryFlag::periodic) {TrkFatal("periodic x3 only");}
   }
   // the theta ends: periodic, a mirror (a line goes on in the same cell with u_theta
   // turned) or the pole (a line passes the axis into the cells across it)
   int wt[2] = {0, 0};
-  for (int e = 0; e < 2; ++e) {
+  for (int e = 0; e < 2 && !cub; ++e) {
     const auto f = pm->mesh_bcs[e ? BoundaryFace::outer_x2 : BoundaryFace::inner_x2];
     wt[e] = (f == BoundaryFlag::periodic) ? 0 : ((f == BoundaryFlag::reflect) ? 1 :
             ((f == BoundaryFlag::polar) ? 2 : -1));
@@ -421,10 +426,11 @@ void RadiationVet::TrkSetup(int i0) {
   }
   D.i0 = i0;
   const int nsh = pm->layered ? pm->lay_nrow*id.nx1 : mi.nx1;   // the mesh's shells
-  const int n1 = nsh - i0, n2 = mi.nx2, n3f = mi.nx3;           // (its finest cells)
+  const int n1 = nsh - i0, n2 = mi.nx2, n3f = mi.nx3*pm->npanels;   // (its finest cells)
   int fm = 1;   // the coarsest layer (of the whole mesh: the same lanes for any i0)
   for (int r = 0; r < nsh/id.nx1; ++r) {fm = std::max(fm, pm->LayF(r));}
-  const int n3 = n3f/fm;
+  const int n3 = cub ? 24 : n3f/fm;   // (lanes)
+  if (cub && (n2/fm) % 2 != 0) {TrkFatal("an even number of cells along a panel's edge");}
   D.n1 = n1; D.n3 = n3; D.nh = n3;
   D.nr = global_variable::nranks; D.me = global_variable::my_rank;
   D.ng = trk_leaves;
@@ -433,7 +439,7 @@ void RadiationVet::TrkSetup(int i0) {
     TrkFatal("ray_trk_leaves a power of two, the ranks a power of two up to it (64)");
   }
   D.np = TrkNode(D.nr, trk_node);
-  D.ce.g = TRK_SP;
+  D.ce.g = cub ? TRK_CS : TRK_SP;
   D.ce.w[0] = wt[0]; D.ce.w[1] = wt[1];
   D.rf.assign(D.n1 + 1, 0.0);
   D.tf.assign(n2 + 1, 0.0);
@@ -471,11 +477,13 @@ void RadiationVet::TrkSetup(int i0) {
     bh(0) = 0;
     for (int g = 0; g < pm->nmb_total; ++g) {
       auto &l = pm->lloc_eachmb[g];
-      gh(rh(l.lx1,0) + l.lx3*rh(l.lx1,1) + l.lx2) = g;
+      // (cs: the panels one after the other along x3)
+      const int l3 = l.lx3 + (cub ? l.panel*(mi.nx3/pm->LayF(l.lx1)/id.nx3) : 0);
+      gh(rh(l.lx1,0) + l3*rh(l.lx1,1) + l.lx2) = g;
       const int a = l.lx1*id.nx1 - i0;
       go(g,0) = std::max(a, 0);
       go(g,1) = l.lx2*id.nx2;
-      go(g,2) = l.lx3*id.nx3;
+      go(g,2) = l3*id.nx3;
       go(g,3) = std::max(a + id.nx1 - go(g,0), 0);
       bh(g+1) = bh(g) + static_cast<int64_t>(go(g,3))*id.nx2*id.nx3;
       if (g >= P.g0 && g < P.g1) {
@@ -505,8 +513,12 @@ void RadiationVet::TrkSetup(int i0) {
     for (int i = 0; i <= D.n1; ++i) {D.rf[i] = x[i0 + i];}
   }
   trk::Mesh M;
+  trk::MeshCs Mc;
   M.n1 = n1; M.n2 = n2; M.n3 = n3f; M.m = fm;
   for (int i = 0; i < n1 && pm->layered; ++i) {M.f.push_back(pm->LayF((i0 + i)/id.nx1));}
+  Mc.n1 = n1; Mc.n2 = n2; Mc.n3 = n3f; Mc.f = M.f; Mc.rf = D.rf;
+  Mc.N2 = n2/2; Mc.h = 0.5*M_PI/n2;
+  for (int j = 0; j <= n2/2; ++j) {Mc.tn.push_back(j == n2/2 ? 1.0 : tan(0.25*M_PI*(2.0*j)/n2));}
   M.ta = ms.x2min;
   M.dt = (ms.x2max - ms.x2min)/n2;
   M.dp = (ms.x3max - ms.x3min)/n3f;
@@ -536,7 +548,10 @@ void RadiationVet::TrkSetup(int i0) {
     trk_set[3] = mlt*std::max(1, static_cast<int>(lround(2.0*M_PI/(trk_ang*nf*mlt))));
   }
   const int nth = std::min(std::max(1u, std::thread::hardware_concurrency()/D.nr), 16u);
-  trk::Set S = trk::Build(M, trk_set[0], trk_set[1], trk_set[2], nth, trk_set[3], trk_set[4]);
+  auto lines = [&](const auto &m) {
+    return trk::Build(m, trk_set[0], trk_set[1], trk_set[2], nth, trk_set[3], trk_set[4]);
+  };
+  trk::Set S = cub ? lines(Mc) : lines(M);
   // the slots, the rows (i, j) and the layers' face frames
   std::vector<TrkSlt> sl;
   std::vector<int> fr(2*fm, -1), lof;   // (ro's first column of a layer; its F)
@@ -546,20 +561,26 @@ void RadiationVet::TrkSetup(int i0) {
     if (i < n1) {
       const int F = M.F(i);
       h.u = fm/F; h.n2 = n2/F; h.n3 = n3f/F;
+      // (cs: every slot its own areas and frames)
+      const int nj = cub ? h.n2/2 : h.n2, nk = cub ? nj : h.u, no = cub ? nj*nk : nj;
+      if (cub) {h.u = 1;}
       if (fr[F] < 0) {
         fr[F] = nro;
-        nro += h.n2;
+        nro += no;
         lof.push_back(F);
       }
-      for (int j = 0; j < h.n2; ++j) {
-        for (int k = 0; k < h.u; ++k) {sl.push_back({i, j, k, nrw + j, fr[F] + j});}
+      for (int j = 0; j < nj; ++j) {
+        for (int k = 0; k < nk; ++k) {
+          const int r = cub ? j*nk + k : j;
+          sl.push_back({i, j, k, nrw + r, fr[F] + r});
+        }
       }
-      nrw += h.n2;
+      nrw += no;
       for (int f = 0; f < 2; ++f) {
         const int o = i + 2*f - 1;
         if (o >= 0 && o < n1 && M.F(o) > F) {
           h.ld[f] = D.nld;
-          D.nld += h.n2*h.u;
+          D.nld += nj*nk;
         }
       }
     }
@@ -572,7 +593,13 @@ void RadiationVet::TrkSetup(int i0) {
     TrkShell &h = D.hs[i];
     if (i == n1 - 1 || M.F(i+1) > M.F(i)) {
       h.hr = D.nbu + hc.size();
-      for (int q = 0; q < h.n2*h.u; ++q) {hc.push_back(h.c0 + q);}
+      for (int q = h.c0; q < D.hs[i+1].c0; ++q) {hc.push_back(q);}
+    }
+    if (cub) {   // (the last xi faces, the last eta faces)
+      const int nh = h.n2/2, nc = sl.size();
+      h.ht = D.nbu + hc.size();
+      for (int k = 0; k < nh; ++k) {hc.push_back(nc + h.c0 + (nh - 1)*nh + k);}
+      for (int j = 0; j < nh; ++j) {hc.push_back(2*nc + h.c0 + j*nh + nh - 1);}
     }
     if (wt[1] != 0) {
       h.ht = D.nbu + hc.size();
@@ -583,6 +610,19 @@ void RadiationVet::TrkSetup(int i0) {
   Put(D.hc, "trk_hc", hc);
   D.ce.n = n3;
   Put(D.ce.sh, "trk_sh", D.hs); Put(D.ce.sl, "trk_sl", sl);
+  if (cub) {
+    const trk::CsLanes &G = trk::MeshCs::Lanes();
+    std::vector<unsigned char> gr(1152);
+    D.la = DvceArray2D<Real>("trk_la", 24, 9);
+    auto la_h = Kokkos::create_mirror_view(D.la);
+    for (int a = 0; a < 24; ++a) {
+      for (int b = 0; b < 24; ++b) {gr[24*a+b] = G.mul[a][b]; gr[576+24*a+b] = G.div[a][b];}
+      for (int b = 0; b < 9; ++b) {la_h(a,b) = G.L[a][b/3][b%3];}
+    }
+    Kokkos::deep_copy(D.la, la_h);
+    Put(D.ce.gr, "trk_gr", gr);
+    for (int f = 0; f < 4; ++f) {D.ce.ov[f] = G.over[f];}
+  }
   auto cid = [&](const trk::Seg &g) {return D.hs[g.i].c0 + g.j;};
   auto lan = [&](const trk::Seg &g) {return g.dk;};
   const size_t nsg = S.sg.size();
@@ -668,31 +708,72 @@ void RadiationVet::TrkSetup(int i0) {
   std::vector<TrkReal> iv(nc);
   std::vector<TrkArea> ar(nrw);
   double r0 = 1.0e300, r1 = 0.0;
+  // (cs: the arc of a cell's face t between its edges a and b)
+  auto arc = [](const double t, const double a, const double b) {
+    const double q = 1.0/sqrt(1.0 + t*t);
+    return atan(b*q) - atan(a*q);
+  };
   for (int i = 0; i < n1; ++i) {
     const double ra = D.rf[i], rb = D.rf[i+1], h = 0.5*(rb - ra)*(rb + ra);
     const int F = M.F(i);
     hr[i] = rb - ra;
-    for (int j = 0; j < D.hs[i].n2; ++j) {
-      const int j0 = j*F, j1 = j0 + F;
-      const double dc = M.cf[j0] - M.cf[j1], dp = M.dp*F;
-      ar[D.hs[i].r0+j] = {SQR(D.rf[i])*dc*dp, SQR(D.rf[i+1])*dc*dp, h*sin(D.tf[j0])*dp,
-                          h*sin(D.tf[j1])*dp, h*(M.dt*F), h*(M.dt*F)};
-      for (int k = 0; k < D.hs[i].u; ++k) {
-        const int c = D.hs[i].c0 + j*D.hs[i].u + k;
-        vt[c] = 4.0*M_PI*dc*dp*(rb - ra)*(rb*rb + rb*ra + ra*ra)/3.0;
-        if (!(vs[c] > 0.0)) {TrkFatal("a cell without a line: a finer set (ray_trk_n)");}
-        iv[c] = 1.0/vt[c];   // (the crossings' lengths are scaled to it, below)
-        r0 = std::min(r0, vs[c]/vt[c]);
-        r1 = std::max(r1, vs[c]/vt[c]);
+    for (int c = D.hs[i].c0; c < D.hs[i+1].c0; ++c) {
+      const int j0 = sl[c].j*F, j1 = j0 + F;
+      double dc, dp;   // (their product: the solid angle)
+      if (cub) {
+        const int k0 = sl[c].k*F, k1 = k0 + F;
+        const double *x = Mc.tn.data();
+        dc = Mc.Solid(j0, sl[c].k*F, F);
+        dp = 1.0;
+        ar[sl[c].r] = {SQR(ra)*dc, SQR(rb)*dc, h*arc(x[j0], x[k0], x[k1]), h*arc(x[j1], x[k0], x[k1]),
+                       h*arc(x[k0], x[j0], x[j1]), h*arc(x[k1], x[j0], x[j1])};
+      } else {
+        dc = M.cf[j0] - M.cf[j1];
+        dp = M.dp*F;
+        ar[sl[c].r] = {SQR(D.rf[i])*dc*dp, SQR(D.rf[i+1])*dc*dp, h*sin(D.tf[j0])*dp,
+                       h*sin(D.tf[j1])*dp, h*(M.dt*F), h*(M.dt*F)};
       }
+      vt[c] = 4.0*M_PI*dc*dp*(rb - ra)*(rb*rb + rb*ra + ra*ra)/3.0;
+      if (!(vs[c] > 0.0)) {TrkFatal("a cell without a line: a finer set (ray_trk_n)");}
+      iv[c] = 1.0/vt[c];   // (the crossings' lengths are scaled to it, below)
+      r0 = std::min(r0, vs[c]/vt[c]);
+      r1 = std::max(r1, vs[c]/vt[c]);
     }
   }
   Put(D.iv, "trk_iv", iv); Put(D.hr, "trk_hr", hr);
-  // a direction's components in the frame at the middle of a theta or phi face, from those
-  // at the cell's centre
+  // a direction's components in the frame at the middle of a lateral face, from those at the
+  // cell's centre
   D.ro = DvceArray2D<TrkReal>("trk_ro", 36, nro);
   auto ro = Kokkos::create_mirror_view(D.ro);
-  for (int o = 0; o < nro; ++o) {
+  if (cub) {
+    D.fr = DvceArray2D<Real>("trk_fr", 45, nro);
+    D.nu = DvceArray2D<TrkReal>("trk_nu", 2, nro);
+  }
+  auto frh = Kokkos::create_mirror_view(D.fr);
+  auto nuh = Kokkos::create_mirror_view(D.nu);
+  for (int i = 0; i < n1 && cub; ++i) {
+    const int F = M.F(i);
+    if (i > 0 && F == M.F(i-1)) {continue;}
+    for (int c = D.hs[i].c0; c < D.hs[i+1].c0; ++c) {
+      const int o = sl[c].o;
+      double e[6][3][3];   // (the cell's, -, faces 2 .. 5)
+      for (int f : {0, 2, 3, 4, 5}) {
+        Mc.Frame(f, sl[c].j, sl[c].k, F, e[f]);
+        for (int a = 0; a < 9; ++a) {frh(9*(f ? f - 1 : 0) + a,o) = e[f][a/3][a%3];}
+        for (int a = 0; a < 9 && f > 0; ++a) {
+          const double *x = e[f][a/3], *y = e[0][a%3];
+          ro(9*(f-2)+a,o) = x[0]*y[0] + x[1]*y[1] + x[2]*y[2];
+        }
+      }
+      const double q = Mc.h*F*(sl[c].k + 0.5), n[3] = {0.0, cos(q), -sin(q)};
+      for (int a = 0; a < 2; ++a) {
+        const double *y = e[0][1+a];
+        nuh(a,o) = y[1]*n[1] + y[2]*n[2];
+      }
+    }
+  }
+  if (cub) {Kokkos::deep_copy(D.fr, frh); Kokkos::deep_copy(D.nu, nuh);}
+  for (int o = 0; o < nro && !cub; ++o) {
     auto frame = [](const double t, const double p, double (&e)[3][3]) {
       const double st = sin(t), ct = cos(t), sp = sin(p), cp = cos(p);
       const double x[3][3] = {{st*cp, st*sp, ct}, {ct*cp, ct*sp, -st}, {-sp, cp, 0.0}};
@@ -772,7 +853,7 @@ void RadiationVet::TrkSetup(int i0) {
     std::vector<int> ldi(D.nld);
     for (int i = 0; i < n1; ++i) {
       for (int f = 0; f < 2; ++f) {
-        for (int z = 0; z < D.hs[i].n2*D.hs[i].u && D.hs[i].ld[f] >= 0; ++z) {
+        for (int z = 0; z < D.hs[i+1].c0 - D.hs[i].c0 && D.hs[i].ld[f] >= 0; ++z) {
           ldi[D.hs[i].ld[f]+z] = i;
         }
       }
@@ -854,7 +935,8 @@ void RadiationVet::TrkSetup(int i0) {
     for (int r = D.me % D.np; r < D.nr; r += D.np) {nv += (D.np - 1)*(D.rb[r+1] - D.rb[r]);}
     nv = TRK_N*std::max(nv, (D.nr/D.np - 1)*(D.rb[D.me+1] - D.rb[D.me]));
     // (what else crosses lies there too, a thing at a time: TrkData::rv)
-    D.nfb = static_cast<int64_t>(pm->nmb_total)*15*nf;
+    D.nsd = cub ? 5 : 3;
+    D.nfb = static_cast<int64_t>(pm->nmb_total)*5*D.nsd*nf;
     const int64_t nbb = static_cast<int64_t>(D.nr)*5*nbu*n3;
     const int64_t nhv = static_cast<int64_t>(D.nr)*std::max(TRK_N*nc, 5*nbu);
     D.nv = std::max({nv, D.nfb + nbb, nhv, 6*D.rb[D.nr]});
@@ -937,7 +1019,8 @@ void RadiationVet::TrkLoad() {
   auto org = D.org;
   auto v = vray_cs;
   auto x2v = pmy_pack->pcoord->x2v, x3v = pmy_pack->pcoord->x3v;
-  const bool dop = ScDop();
+  auto la = D.la, fr = D.fr;
+  const bool dop = ScDop(), cub = (ce.g == TRK_CS);
   par_for("trk_load", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke, id.js,
           id.je, id.is, id.ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -948,12 +1031,22 @@ void RadiationVet::TrkLoad() {
     cs(t).s = exp(v(m,1,k,j,i));
     if (dop) {
       const Real bx = v(m,2,k,j,i), by = v(m,3,k,j,i), bz = v(m,4,k,j,i);
+      be(t).d = 1.0/sqrt(1.0 - (bx*bx + by*by + bz*bz));
+      if (cub) {   // (the lane's axes, then the cell's frame)
+        const int g = t % ce.n, o = ce.sl(t/ce.n).o;
+        Real w[3], z[3];
+        for (int c = 0; c < 3; ++c) {w[c] = la(g,c)*bx + la(g,3+c)*by + la(g,6+c)*bz;}
+        for (int a = 0; a < 3; ++a) {
+          z[a] = fr(3*a,o)*w[0] + fr(3*a+1,o)*w[1] + fr(3*a+2,o)*w[2];
+        }
+        be(t).a = z[0]; be(t).b = z[1]; be(t).c = z[2];
+        return;
+      }
       const Real st = sin(x2v(m,j)), ct = cos(x2v(m,j));
       const Real sp = sin(x3v(m,k)), cp = cos(x3v(m,k));
       be(t).a = st*(cp*bx + sp*by) + ct*bz;
       be(t).b = ct*(cp*bx + sp*by) - st*bz;
       be(t).c = cp*by - sp*bx;
-      be(t).d = 1.0/sqrt(1.0 - (bx*bx + by*by + bz*bz));
     }
   });
   if (D.nr > 1) {   // the other ranks' cells
@@ -1089,11 +1182,19 @@ void TrkCut(TrkData &D, const int ic) {
 // the mesh's own walk and tallies (sc_trk_walk.hpp)
 void RadiationVet::TrkWalkOn(TrkData &D, const bool dop, const bool td, const int ib,
                              const bool first) {
-  TrkWalkAs<TRK_SP>(D, dop, td, ib, first);
+  if (D.ce.g == TRK_CS) {
+    TrkWalkAs<TRK_CS>(D, dop, td, ib, first);
+  } else {
+    TrkWalkAs<TRK_SP>(D, dop, td, ib, first);
+  }
 }
 
 void RadiationVet::TrkBookOn(TrkData &D, const int ib, const Real top, const int lv) {
-  TrkBook<TRK_SP>(D, ib, top, lv);
+  if (D.ce.g == TRK_CS) {
+    TrkBook<TRK_CS>(D, ib, top, lv);
+  } else {
+    TrkBook<TRK_SP>(D, ib, top, lv);
+  }
 }
 
 //----------------------------------------------------------------------------------------
@@ -1125,7 +1226,7 @@ static Real TrkDeeper(const TrkData &D, const Mesh *pm) {
   int64_t c = 0;
   for (int i = std::max(D.i0 - 16, 0); i < D.i0; ++i) {
     const int f = pm->LayF(i/pm->mb_indcs.nx1);
-    c += static_cast<int64_t>(pm->mesh_indcs.nx2/f)*(pm->mesh_indcs.nx3/f);
+    c += static_cast<int64_t>(pm->mesh_indcs.nx2/f)*(pm->mesh_indcs.nx3/f)*pm->npanels;
   }
   return static_cast<Real>(c)/std::max<int64_t>(static_cast<int64_t>(D.nc)*D.n3, 1);
 }
@@ -1563,7 +1664,7 @@ void RadiationVet::TrkMove(const int i0) {
   for (int i = std::min(i0, j0); i < std::max(i0, j0); ++i) {
     const int f = pmy_pack->pmesh->LayF(i/pmy_pack->pmesh->mb_indcs.nx1);
     const int64_t c = static_cast<int64_t>(pmy_pack->pmesh->mesh_indcs.nx2/f)*
-                      (pmy_pack->pmesh->mesh_indcs.nx3/f);
+                      (pmy_pack->pmesh->mesh_indcs.nx3/f)*pmy_pack->pmesh->npanels;
     sh += (i0 > j0) ? c : -c;
   }
   for (int q = 1; q < 3; ++q) {
@@ -1842,32 +1943,42 @@ void RadiationVet::TrkPass() {
   auto iso = D.iso, bu = D.bus[0], bis = D.biso;
   const TrkMap mp = D.mp;
   const int i0 = D.i0, nf = std::max(nx2*nx3, nx1*std::max(nx2, nx3));
+  const int nsd = D.nsd;
   auto fb = D.rv;   // (the ranks' parts are summed)
   auto vs = vray_cs;
   TrkPhase("ph:trk_sides");
   if (D.nr > 1) {   // the light through every MeshBlock's low sides, to all ranks
     auto org_ = mp.org;
     const int g0 = mp.g0;
-    par_for("trk_sides", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0, 2, 0, nf - 1,
-    KOKKOS_LAMBDA(const int m, const int d, const int a) {
+    par_for("trk_sides", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0, nsd - 1, 0, nf - 1,
+    KOKKOS_LAMBDA(const int m, const int s, const int a) {
+      // (side s: the low ones along r, theta, phi; cs: r, then all four lateral ones, as
+      // a low face of the lanes' frame can be a high one of the mesh)
+      const int d = (nsd > 3) ? (s + 1)/2 : s;
       const int g = m + g0, nq = (d == 2) ? nx2 : nx3, np = (d == 0) ? nx2 : nx1;
       const int p = a/nq, q = a % nq;
       if (p >= np) {return;}
       // (shells of the MeshBlock's own count: the first ones may lie below the lines)
       const int i = ((d == 0) ? 0 : p) - (nx1 - org_(g,3));
       if (i < 0) {return;}
-      const int j = (d == 0) ? p : ((d == 1) ? 0 : q), k = (d == 2) ? 0 : q;
-      const int64_t t = mp.At(TRK_N, g, org_(g,0) + i, org_(g,1) + j, org_(g,2) + k);
+      const bool up = (nsd > 3 && d > 0 && s % 2 == 0);
+      const int j = (d == 0) ? p : ((d == 1) ? (up ? nx2 - 1 : 0) : q);
+      const int k = (d == 2) ? (up ? nx3 - 1 : 0) : q;
+      const int gi = org_(g,0) + i, gj = org_(g,1) + j, gk = org_(g,2) + k;
+      int l = 2*d;
+      if (nsd > 3 && d > 0) {l = ce.OfMesh(2*d + up, ce.At(gi, gj, gk).a);}
+      const int64_t t = mp.At(TRK_N, g, gi, gj, gk);
       for (int r = 0; r < 5; ++r) {
-        fb(((static_cast<int64_t>(g)*3 + d)*5 + r)*nf + a) = u(t + (TRK_F+5*d+r)*mp.Num(g));
+        fb(((static_cast<int64_t>(g)*nsd + s)*5 + r)*nf + a) =
+            (l & 1) ? 0.0 : u(t + (TRK_F+5*(l/2)+r)*mp.Num(g));
       }
     });
     std::vector<int64_t> o, ob;
     for (int q = 0; q < D.nr; ++q) {
-      o.push_back(static_cast<int64_t>(pmy_pack->pmesh->gids_eachrank[q])*15*nf);
+      o.push_back(static_cast<int64_t>(pmy_pack->pmesh->gids_eachrank[q])*5*nsd*nf);
       ob.push_back(static_cast<int64_t>(q)*5*nbu*n3);
     }
-    o.push_back(static_cast<int64_t>(pmy_pack->pmesh->nmb_total)*15*nf);
+    o.push_back(static_cast<int64_t>(pmy_pack->pmesh->nmb_total)*5*nsd*nf);
     ob.push_back(static_cast<int64_t>(D.nr)*5*nbu*n3);
     TrkAll(fb, o, D);
     // the light no cell keeps: a sum over the ranks
@@ -1903,6 +2014,10 @@ void RadiationVet::TrkPass() {
   const bool kn = (D.mn != nullptr);
   const TrkSide sm = kn ? TrkSide{eg, D.kt, D.kb} : si;
   auto kf = D.kf;
+  const bool cub = (ce.g == TRK_CS);
+  auto la = D.la, fr = D.fr;
+  auto gn = cln_gn;
+  auto ga0 = cln_ga[0], ae0 = pmy_pack->pcoord->area.x1f;
   DvceArray4D<Real> raw;   // (dbg_lay_book: the x1 faces' net light before that)
   const bool lb = (own.size() > 0);
   if (lb) {
@@ -1927,11 +2042,32 @@ void RadiationVet::TrkPass() {
       const int io = (dir == 0 && i == nx1) ? gi - 1 : gi;
       const bool in = (dir == 0 && gi > 0 && gi < n1);
       const int no = in ? ce.sh(io == gi ? gi - 1 : gi).n2 : n2;
-      const int f_ = 2*dir + hi;
+      // cs: a panel's high face lies in its last cells' slots, any other high one is the low
+      // one of the cell beside it, from the same numbers
+      const bool edge = cub && dir > 0 && hi && ((dir == 1) ? gj : gk % n2) % n2 == 0;
+      const int back = (cub && !edge) ? 0 : 1;
+      const int f_ = 2*dir + ((dir == 0 || back) ? hi : 0);
+      const int cj = gj - (dir == 1 && hi && back), ck = gk - (dir == 2 && hi && back);
+      int n0 = (dir == 0) ? CLN_FX : ((dir == 1) ? CLN_F2 : CLN_F3), kn_ = ks + k, jn_ = js + j;
+      auto put = [&](const Real *y) {
+        for (int c = 0; c < 4; ++c) {cl(m,n0+c,kn_,jn_,is+i) = y[c];}
+        if (edge) {   // (and in its ghost slot, as every MeshBlock's high face)
+          for (int c = 0; c < 4; ++c) {
+            cl(m,CLN_FH+4*(dir-1)+c,ks+k-(dir == 2),js+j-(dir == 1),is+i) = y[c];
+          }
+        }
+      };
+      // cs: the exact face vector over the rows' area (rad_vet_geometry.cpp)
+      Real nv[3] = {0.0, 0.0, 0.0};
+      if (cub) {
+        const int a = is + i, b = js + j, c = ks + k;
+        const Real q = (dir == 0) ? ga0(m,c,b,a)/ae0(m,c,b,a) : 1.0;
+        for (int e = 0; e < 3; ++e) {nv[e] = q*gn.At<CLG_N>(m,3*dir+e,c,b,a);}
+      }
       if (gi < ic) {   // (below the ray cut: of the isotropic cells beside the face)
         Real el, er;
         if (gi > 0 || i0 == 0) {
-          const TrkPos p = ce.At(io, gj - (dir == 1 && hi), gk - (dir == 2 && hi));
+          const TrkPos p = ce.At(io, cj, ck);
           auto of = [&](const int ii) {
             const int nn = ce.sh(ii).n2;
             TrkPos a = p;
@@ -1955,9 +2091,9 @@ void RadiationVet::TrkPass() {
             er = of(gi);
             el = (gi == 0) ? er : of(gi - 1);
           } else {
-            const Real a = cs(ce.Cell(p)).s, b = cs(ce.Cell(ce.Next(p, f_))).s;
-            er = hi ? b : a;
-            el = hi ? a : b;
+            const Real a = cs(ce.Cell(p)).s, b = cs(ce.Cell(ce.Next(p, ce.OfMesh(f_, p.a)))).s;
+            er = (f_ & 1) ? b : a;
+            el = (f_ & 1) ? a : b;
           }
         } else {   // (below the lines: the MeshBlock's own ghosts)
           const bool lo = (dir == 0 && gi == -i0) || (dir == 1 && gj == 0 && ce.w[0] != 0);
@@ -1966,56 +2102,70 @@ void RadiationVet::TrkPass() {
           er = exp(vs(m,1,c,up ? b - 1 : b,a));
           el = lo ? er : exp(vs(m,1,c-(dir == 2),b-(dir == 1),a-(dir == 0)));
         }
-        const int n = (dir == 0) ? CLN_FX : ((dir == 1) ? CLN_F2 : CLN_F3);
-        cl(m,n,ks+k,js+j,is+i) = 0.25*(el - er);
+        Real y[4] = {0.25*(el - er), 0.0, 0.0, 0.0};
         for (int c = 0; c < 3; ++c) {
-          cl(m,n+1+c,ks+k,js+j,is+i) = (c == dir) ? (el + er)/6.0 : 0.0;
+          y[1+c] = cub ? (el + er)/6.0*nv[c] : ((c == dir) ? (el + er)/6.0 : 0.0);
         }
+        put(y);
         continue;
       }
       if (no > n2) {   // (the coarser side: LayerBV::FixFlux, below)
-        for (int c = 0; c < 4; ++c) {
-          cl(m,((dir == 0) ? CLN_FX : ((dir == 1) ? CLN_F2 : CLN_F3))+c,ks+k,js+j,is+i) = 0.0;
-        }
+        const Real y[4] = {0.0, 0.0, 0.0, 0.0};
+        put(y);
         continue;
       }
       Real f[5], o[5];
-      const int64_t tc = ce.Num(io, gj - (dir == 1 && hi), gk - (dir == 2 && hi));
-      si.Sum(f_, tc, 1.0, si, o);
-      eg.Sum(f_, tc,
+      const int64_t tc = ce.Num(io, cj, ck);
+      const int lf = ce.OfMesh(f_, cub ? tc % n3 : 0), ld = lf/2;   // (in the lane's frame)
+      si.Sum(lf, tc, 1.0, si, o);
+      eg.Sum(lf, tc,
              [&](const int r, const int, const int64_t z) {
                const TrkPos c_ = ce.Mesh(z);
                const int ci = c_.i, cj = c_.j, ck = c_.k, g = mp.Gid(ci, cj, ck);
                if (g >= mp.g0 && g < mp.g1) {
-                 return u(mp.At(TRK_N, g, ci, cj, ck) + (TRK_F+5*dir+r)*mp.Num(g));
+                 return u(mp.At(TRK_N, g, ci, cj, ck) + (TRK_F+5*ld+r)*mp.Num(g));
                }
                const int li = (ci + i0) % nx1, lj = cj % nx2, lk = ck % nx3;
-               const int a = (dir == 0) ? lj*nx3 + lk : ((dir == 1) ? li*nx3 + lk : li*nx2 + lj);
-               return fb(((static_cast<int64_t>(g)*3 + dir)*5 + r)*nf + a);
+               const int e = cub ? ce.ToMesh(2*ld, z % n3) : 2*ld, d = e/2;
+               const int a = (d == 0) ? lj*nx3 + lk : ((d == 1) ? li*nx3 + lk : li*nx2 + lj);
+               return fb(((static_cast<int64_t>(g)*nsd + ((cub && e > 0) ? e - 1 : d))*5 + r)*nf +
+                         a);
              },
              [&](const int r, const int y, const int64_t t) {
                return bu(r, static_cast<int64_t>(y)*n3 + t % n3);
              },
              [&](const int r, const int y) {return (r == 0) ? 0.0 : top*bis(r, y);}, f);
-      const Real sf = eg.Area(f_, tc/n3);
-      const int n = (dir == 0) ? CLN_FX : ((dir == 1) ? CLN_F2 : CLN_F3);
+      const Real sf = eg.Area(lf, tc/n3);
       const Real wa = (sf > 0.0) ? w4/sf : 0.0;   // (0: the axis)
       Real y[5];
-      TrkFace(f, o, wa, dir, y);
+      TrkFace(f, o, wa, ld, y);
       if (lb && dir == 0 && (i == 0 || i == nx1)) {raw(m,k,j,i == nx1) = y[0];}
       if (kn) {   // less what the lines add to the shell-mean star's light
         Real g[5], v[5];
-        sm.Sum(f_, tc, top, si, g);
-        TrkFace(g, o, wa, dir, v);
+        sm.Sum(lf, tc, top, si, g);
+        TrkFace(g, o, wa, ld, v);
         if (v[1] > 0.0) {
           const int t = (dir == 0) ? 0 : 2, e = (dir == 0) ? gi : io;
           const Real b = TrkCommon(y[1], v[1]);
           y[0] -= b*(v[0] - kf(t,e));
-          for (int c = 0; c < 3; ++c) {y[2+c] -= b*(v[2+c] - ((c == dir) ? kf(t+1,e) : 0.0));}
+          for (int c = 0; c < 3; ++c) {y[2+c] -= b*(v[2+c] - ((c == ld) ? kf(t+1,e) : 0.0));}
         }
       }
-      cl(m,n,ks+k,js+j,is+i) = y[0];
-      for (int c = 0; c < 3; ++c) {cl(m,n+1+c,ks+k,js+j,is+i) = y[2+c];}
+      if (cub) {   // (to Cartesian, uniform light along the exact face vector)
+        const Real sg = ((lf ^ f_) & 1) ? -1.0 : 1.0, p = y[1]/3.0;
+        const int g = tc % n3, q = ce.sl(tc/n3).o, a0 = (lf > 1) ? 9*(lf - 1) : 0;
+        Real w[3] = {0.0, 0.0, 0.0};
+        y[2+ld] -= p;
+        for (int a = 0; a < 3; ++a) {
+          for (int c = 0; c < 3; ++c) {w[c] += fr(a0+3*a+c,q)*y[2+a];}
+        }
+        y[0] *= sg;
+        for (int c = 0; c < 3; ++c) {
+          y[2+c] = sg*(la(g,3*c)*w[0] + la(g,3*c+1)*w[1] + la(g,3*c+2)*w[2]) + p*nv[c];
+        }
+      }
+      y[1] = y[0];
+      put(y + 1);
     }
   });
   TrkSpent(D.rv);
@@ -2134,7 +2284,11 @@ void RadiationVet::TrkClosure() {
   auto ke = D.kt, kh = D.kb;   // (the mean star's own exits)
   auto bu = D.bus[0], bis = D.biso;
   const Real a0 = D.end[0], a1 = D.end[1], b0 = D.end[2], b1 = D.end[3];
-  const int kb = KpSlot(false);
+  const bool cub = (ce.g == TRK_CS);
+  auto la = D.la, fr = D.fr;
+  auto nu = D.nu;
+  auto gn = cln_gn;
+  const int kb = KpSlot(cub);
   const bool opn = (ibc_x1min != VET_IBC_REFLECT && ibc_x1min != VET_IBC_FLUX);
   if (cln_verbose > 0) {
     Real nj = 0.0;
@@ -2160,13 +2314,15 @@ void RadiationVet::TrkClosure() {
           id.js, id.je, id.is, id.ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const int gi = org(m,0) + i - id.is, gj = org(m,1) + j - id.js;
-    Real q[CLN_N] = {0.0};
+    Real q[CLN_N] = {0.0}, km[3] = {0.0, 0.0, 0.0};   // (km: k- of the r family)
+    for (int a = CLN_FH; a < CLN_KP && cub && a < cs.extent_int(1); ++a) {q[a] = cs(m,a,k,j,i);}
     for (int a = 0; a < 4; ++a) {
       q[CLN_F2+a] = cs(m,CLN_F2+a,k,j,i);
       q[CLN_FX+a] = cs(m,CLN_FX+a,k,j,i);
       q[CLN_F3+a] = cs(m,CLN_F3+a,k,j,i);
     }
     const Real en = iw_(m,VET_IW_EN,k,j,i);
+    const int gk = org(m,2) + k - id.ks, gm = m + mp.g0;
     if (gi < ic) {   // below the ray cut: the diffusion limit, P = E/3, no thin share
       q[CLN_J] = q[CLN_JR] = en;
       for (int a = 0; a < 3; ++a) {
@@ -2175,13 +2331,86 @@ void RadiationVet::TrkClosure() {
         q[CLN_HM+a] = -0.25*en;
         q[kb+4*a] = en/6.0;
       }
+      if (cub) {   // (half ranges about the face families' normals, CsFamily's)
+        for (int f = 0; f < 3; ++f) {
+          Real n[3], w = 0.0;
+          for (int c = 0; c < 3; ++c) {
+            n[c] = (f == 0) ? gn.At<CLG_R>(m,c,k,j,i) :
+                   gn.At<CLG_N>(m,3*f+c,k,j,i) + gn.At<CLG_N>(m,3*f+c,k+(f == 2),j+(f == 1),i);
+            w += n[c]*n[c];
+          }
+          for (int c = 0; c < 3; ++c) {q[kb+3*f+c] = en/6.0*n[c]/sqrt(w);}
+        }
+        StoreMoments(cs, valid, q, m, k, j, i, kb, CLN_N, en, ray_min);
+        for (int a = 0; a < 9; ++a) {cs(m,CLN_KMC+a,k,j,i) = cs(m,kb+a,k,j,i);}
+        return;
+      }
       q[CLN_KMX] = en/6.0;
       StoreMoments(cs, valid, q, m, k, j, i, kb, CLN_N, en, ray_min);
       return;
     }
-    const int gk = org(m,2) + k - id.ks, gm = m + mp.g0;
     const int64_t t = ce.Num(gi, gj, gk);
     const int c = t/n3;
+    // cs: the cell's axes in the mesh's Cartesian frame: r, the lane's xi normal, r x this
+    Real ax[3][3] = {{0.0}}, n3_[2] = {0.0, 1.0};
+    const TrkPos at = ce.At(gi, gj, gk);
+    auto csput = [&]() {   // (q: in those axes, the half ranges about the lane's normals)
+      Real K[3][3], P[3][3], M[3][3], N[3][3], V[3][3];
+      const int s[3][3] = {{0, 3, 4}, {3, 1, 5}, {4, 5, 2}};
+      for (int a = 0; a < 3; ++a) {
+        for (int b = 0; b < 3; ++b) {
+          K[a][b] = 0.0;
+          for (int c = 0; c < 3; ++c) {
+            for (int d = 0; d < 3; ++d) {K[a][b] += ax[c][a]*q[CLN_D11+s[c][d]]*ax[d][b];}
+          }
+        }
+      }
+      // (the third family's own axes: r, the direction level with r and the normal, it)
+      for (int c = 0; c < 3; ++c) {
+        N[0][c] = ax[0][c]; N[1][c] = ax[1][c];
+        N[2][c] = n3_[0]*ax[1][c] + n3_[1]*ax[2][c];
+        V[0][c] = ax[0][c]; V[2][c] = N[2][c];
+        V[1][c] = n3_[1]*ax[1][c] - n3_[0]*ax[2][c];
+      }
+      for (int f = 0; f < 3; ++f) {
+        for (int c = 0; c < 3; ++c) {
+          P[f][c] = M[f][c] = 0.0;
+          for (int a = 0; a < 3; ++a) {
+            P[f][c] += q[kb+3*f+a]*((f == 2) ? V[a][c] : ax[a][c]);
+            M[f][c] += (f == 0) ? km[a]*ax[a][c] : N[f][a]*K[a][c];
+          }
+          if (f > 0) {M[f][c] -= P[f][c];}
+        }
+      }
+      q[CLN_D11] = K[0][0]; q[CLN_D11+1] = K[1][1]; q[CLN_D11+2] = K[2][2];
+      q[CLN_D11+3] = K[0][1]; q[CLN_D11+4] = K[0][2]; q[CLN_D11+5] = K[1][2];
+      Real hp[3], hm[3], kc[9];
+      for (int f = 0; f < 3; ++f) {   // the mesh's families: a quarter's may be turned
+        const int l = ce.OfMesh(2*f + 1, at.a), e = l/2;
+        const bool up = (l & 1);
+        hp[f] = up ? q[CLN_HP+e] : -q[CLN_HM+e];
+        hm[f] = up ? q[CLN_HM+e] : -q[CLN_HP+e];
+        for (int c = 0; c < 3; ++c) {
+          q[kb+3*f+c] = up ? P[e][c] : -M[e][c];
+          kc[3*f+c] = up ? M[e][c] : -P[e][c];
+        }
+      }
+      for (int f = 0; f < 3; ++f) {q[CLN_HP+f] = hp[f]; q[CLN_HM+f] = hm[f];}
+      StoreMoments(cs, valid, q, m, k, j, i, kb, CLN_N, en, ray_min);
+      const bool on = (cs(m,CLN_J,k,j,i) > 0.0);
+      for (int a = 0; a < 9; ++a) {   // (k-, as rad_vet_closure_rays.cpp)
+        cs(m,CLN_KMC+a,k,j,i) = on ? kc[a]/q[CLN_J] : ((a % 4 == 0) ? 1.0/6.0 : 0.0);
+      }
+    };
+    if (cub) {
+      const int o = ce.sl(c).o;
+      for (int a = 0; a < 3; ++a) {
+        for (int c = 0; c < 3; ++c) {
+          for (int b = 0; b < 3; ++b) {ax[a][c] += la(at.a,3*c+b)*fr(3*a+b,o);}
+        }
+      }
+      n3_[0] = nu(0,o); n3_[1] = nu(1,o);
+    }
     const TrkArea A = ar(ce.sl(c).r);
     const int64_t ua = mp.At(TRK_N, gm, gi, gj, gk), un = mp.Num(gm);
     auto ut = [&](const int s) {return u(ua + s*un);};
@@ -2200,7 +2429,7 @@ void RadiationVet::TrkClosure() {
     for (int a = 0; a < 3; ++a) {
       q[CLN_HP+a] = mo(TRK_HP+a);
       q[CLN_HM+a] = mo(TRK_HM+a);
-      q[CLN_KMX+a] = mo(TRK_KM+a);
+      km[a] = mo(TRK_KM+a);
       for (int b = 0; b < 3; ++b) {q[kb+3*a+b] = mo(TRK_KP+3*a+b);}
     }
     // the end cells' outward half ranges: the light the lines take out through the mesh's
@@ -2212,13 +2441,13 @@ void RadiationVet::TrkClosure() {
       q[CLN_HM] = -w4*ut(TRK_F+1)/A.r0;
       const Real g = ut(TRK_F+2)/iso(TRK_F+2,c);
       for (int a = 0; a < 3; ++a) {
-        q[CLN_KMX+a] = (a == 0) ? g/6.0 : w4*(ut(TRK_F+2+a) - g*iso(TRK_F+2+a,c))/A.r0;
+        km[a] = (a == 0) ? g/6.0 : w4*(ut(TRK_F+2+a) - g*iso(TRK_F+2+a,c))/A.r0;
       }
       const Real v = kn ? ke(TRK_F+2,c)/iso(TRK_F+2,c) : 0.0;
       if (v > 0.0) {
         q[CLN_HM] += b*w4*(ke(TRK_F+1,c)/A.r0 - a0);
         for (int a = 0; a < 3; ++a) {
-          q[CLN_KMX+a] -= b*((a == 0) ? (v - b0)/6.0 :
+          km[a] -= b*((a == 0) ? (v - b0)/6.0 :
                              w4*(ke(TRK_F+2+a,c) - v*iso(TRK_F+2+a,c))/A.r0);
         }
       }
@@ -2240,6 +2469,8 @@ void RadiationVet::TrkClosure() {
       }
     }
     q[CLN_C1] = ut(TRK_C1) - (kn ? b*kt(TRK_C1,c) : 0.0);
+    if (cub) {csput(); return;}
+    for (int a = 0; a < 3; ++a) {q[CLN_KMX+a] = km[a];}
     StoreMoments(cs, valid, q, m, k, j, i, kb, CLN_N, en, ray_min);
   });
   for (auto &v : D.us) {TrkSpent(v);}
