@@ -1576,6 +1576,9 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
   // Neighbours together thinner than the cell do not resolve its slope: they count over the
   // cell's own depth.  S >= 0 at every place of the cell if the three changes add up to <=
   // S: the slope is scaled to that where it exceeds it, elsewhere it stays the linear one
+  // An x1 end: a mirror's cell has itself beyond, a periodic one the other end's, an open
+  // one nothing (its cell's slope is that to the inner one; what the solver takes of it at
+  // that face: EndSlope)
   // (w: the cells as they are; as they were at the step's I^n; at x)
   auto iv = D.iv;
   auto grad = [&](const int w) {
