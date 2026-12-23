@@ -895,6 +895,12 @@ void RadiationVet::TrkSetup(int i0) {
     rg.um = sin(0.5*trk_ang); rg.da = trk_ang*2.0/3.0; rg.dl = -2.0*log(cos(trk_ang));
     rg.nz = std::max(1, static_cast<int>(lround(0.5*M_PI/rg.da)));
   }
+  // Two shells that share a family of tangents are sampled at different places: its chords
+  // fill the upper half of the lower one and the lower half of the upper one.  Where S
+  // changes from shell to shell and the gas is opaque enough to show it, the light then
+  // goes up and down from one shell to the next.  There every shell has a family (ray_trk_own)
+  const int so = (trk_own < 0) ? D.rung : trk_own;
+  if (so > i0) {rg.own = std::min(so - i0 + (so & 1), n1);}   // (pairs on even shells)
   trk::Mesh M;
   trk::MeshCs Mc;
   M.n1 = n1; M.n2 = n2; M.n3 = n3f; M.m = fm;

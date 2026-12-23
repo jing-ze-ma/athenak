@@ -304,6 +304,12 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       if (pin->DoesParameterExist("rad_vet","ray_trk_shell")) {
         trk_shell = pin->GetBoolean("rad_vet","ray_trk_shell");
       }
+      // ray_trk_own (read only when named, 0): below this shell of the mesh every shell
+      // has a family of tangents of its own, above it two shells share one; -1: below
+      // the first rung (the photosphere)
+      if (pin->DoesParameterExist("rad_vet","ray_trk_own")) {
+        trk_own = pin->GetInteger("rad_vet","ray_trk_own");
+      }
       // ray_trk_merge (read only when named, false): lines merge on their way
       // out above the photosphere, on faces ang^2 apart in ln r (rays/sc_trk_geo.hpp, Merge)
       if (pin->DoesParameterExist("rad_vet","ray_trk_merge")) {

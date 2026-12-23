@@ -1317,6 +1317,7 @@ class RadiationVet {
   int trk_rungl = -2;     // (a restart: that of the file's lines, on which its lag lies)
   int trk_hang = -1;      // the ladder's face the core lines hang on (-1: the base)
   int trk_i0 = -1;        // the lines' first shell (both also in a repeated step's copy)
+  int trk_own = 0;         // ray_trk_own: shells below this one have tangents of their own
   bool trk_thin = true;   // ray_trk_thin: fewer azimuths well below the rungs (trk::Rungs)
   ParameterInput *pin_trk_ = nullptr;
   std::vector<int> trk_faces;   // the rungs, on whole mesh's shells
