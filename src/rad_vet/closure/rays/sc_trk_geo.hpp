@@ -78,10 +78,10 @@ struct Set { std::vector<Line> ln; std::vector<Seg> sg; std::vector<double> wl; 
 struct Raw { int i, j, k, a; int x, e; double l, n[3], xi[6], fe[3], fx[3]; };   // xi: place in the cell (r, theta, phi; -1..1 about the volume centre) where the line enters, leaves
 inline bool March(const Mesh &M, double r0, const Mesh::Pt &p0, int i, int j, int k, const double u0[3], std::vector<Raw> &out, double *ue, const Rungs &g_, int core) {
   double u[3] = {u0[0], u0[1], u0[2]}, r = r0, th = p0.th, ph = p0.ph; int ent = -1;
-  double X[3], n[3];
+  double X[3], n[3], tz = 0;
   auto set = [&]() { double st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
     double er[3] = {st*cp, st*sp, ct}, et[3] = {ct*cp, ct*sp, -st}, ef[3] = {-sp, cp, 0};
-    for (int a = 0; a < 3; ++a) { X[a] = r*er[a]; n[a] = u[0]*er[a] + u[1]*et[a] + u[2]*ef[a]; } };
+    for (int a = 0; a < 3; ++a) { X[a] = r*er[a]; n[a] = u[0]*er[a] + u[1]*et[a] + u[2]*ef[a]; } tz = X[0]*n[1] - X[1]*n[0]; };
   auto loc = [&](double *q) { const double a = M.rf[i], b = M.rf[i+1], h = b - a, m = 0.5*(a + b), rv = m*(1 + h*h/(6*m*m))/(1 + h*h/(12*m*m)), dt = M.dt*M.F(i), dp = M.dp*M.F(i), t0 = M.ta + j*dt, t1 = t0 + dt,
       tv = dt < 1e-3 ? 0.5*(t0 + t1) : (sin(t1) - t1*cos(t1) - sin(t0) + t0*cos(t0))/(cos(t0) - cos(t1)), pc = (k + 0.5)*dp, c = cos(pc), s = sin(pc), rc = sqrt(X[0]*X[0] + X[1]*X[1]);
     q[0] = 2*(sqrt(rc*rc + X[2]*X[2]) - rv)/h; q[1] = 2*(atan2(rc, X[2]) - tv)/dt; q[2] = 2*atan2(c*X[1] - s*X[0], c*X[0] + s*X[1])/dp; };
@@ -107,8 +107,10 @@ inline bool March(const Mesh &M, double r0, const Mesh::Pt &p0, int i, int j, in
       for (double t : rt) { if (!(t > eps) || t > 1e290) continue; const double z = X[2] + t*n[2]; if (z*c < 0) continue;
         const double rr = sqrt(r2 + 2*t*b + t*t); if (sg*(n[2] - c*(b + t)/rr) <= 0) continue; if (ent == f && t < 1e-9*r0) continue; cand(t, f); }
     }
-    { const double tz = X[0]*n[1] - X[1]*n[0]; const int f = tz > 0 ? 5 : 4; const double pf = (k + (f == 5))*(M.dp*F);
-      const double m0 = -sin(pf), m1 = cos(pf), nm = n[0]*m0 + n[1]*m1; if (nm != 0) { const double t = -(X[0]*m0 + X[1]*m1)/nm; if (t > eps) cand(t, f); } }
+    // the phi face ahead: a line turns one way about the axis (tz from its start: at the axis its digits are noise) and
+    // meets a face's half plane, not the half beyond the axis (nm of the turn's sign); so a line on the axis turns half round
+    { const int f = tz > 0 ? 5 : 4; const double pf = (k + (f == 5))*(M.dp*F);
+      const double m0 = -sin(pf), m1 = cos(pf), nm = n[0]*m0 + n[1]*m1; if (f == 5 ? nm > 0 : nm < 0) { const double t = -(X[0]*m0 + X[1]*m1)/nm; if (t > eps) cand(t, f); } }
     if (x < 0) { std::fprintf(stderr, "no exit\n"); std::exit(1); }
     Raw R; R.i = i; R.j = j; R.k = k; R.a = 0; R.x = x; R.e = ent; R.l = s;
     comp(tvc(j), (k + 0.5)*(M.dp*F), R.n); face(ent < 0 ? 0 : ent, R.fe); face(x, R.fx);
