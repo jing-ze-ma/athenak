@@ -13,6 +13,7 @@
 #include <string>
 #include <utility>
 #include <algorithm>
+#include <atomic>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
@@ -2143,57 +2144,105 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
       offset_myrank = tail0
           + static_cast<IOWrapperSizeT>(nprev)*nout1*nout2*nout3*sizeof(Real);
       myoffset = offset_myrank;
-      // a channel's box at the record's offset o (Reals; kd: t2f's type); its other
-      // cells take the fill
-      std::vector<Real> gb;
-      IOWrapperSizeT o = 0;
-      auto read_box = [&](const radvet::RstBox &b, const int kd) {
-        const IOWrapperSizeT nv = (kd == 5) ? 5 : (kd != 0) ? sizeof(float)
-                                                            : sizeof(Real);
-        const int n1 = b.hi[2] - b.lo[2] + 1;
-        const IOWrapperSizeT nc = (b.hi[0] < b.lo[0]) ? 0 :
-            static_cast<IOWrapperSizeT>(n1)*(b.hi[0] - b.lo[0] + 1)*
-            (b.hi[1] - b.lo[1] + 1);
-        gb.resize((nc*nv + sizeof(Real) - 1)/sizeof(Real));
-        Real fill;
-        std::memcpy(&fill, &b.f, sizeof(Real));
+      // the channels' boxes: at[n], channel n's first byte in the record of MeshBlock 0
+      // (whole Reals; t2f: its type)
+      const int nbx = static_cast<int>(t2bx.size());
+      auto kind = [&](const int n) {return t2f.empty() ? 0 : t2f[n];};
+      auto nval = [&](const int n) {
+        return static_cast<IOWrapperSizeT>((kind(n) == 5) ? 5 : (kind(n) != 0) ?
+                                           sizeof(float) : sizeof(Real));
+      };
+      auto plane = [&](const radvet::RstBox &b) {   // (cells of one k)
+        return (b.hi[0] < b.lo[0]) ? IOWrapperSizeT{0} :
+            static_cast<IOWrapperSizeT>(b.hi[1] - b.lo[1] + 1)*(b.hi[2] - b.lo[2] + 1);
+      };
+      std::vector<IOWrapperSizeT> at(nbx + 1, offset_myrank);
+      for (int n=0; n<nbx; ++n) {
+        const IOWrapperSizeT nb = plane(t2bx[n])*(t2bx[n].hi[0] - t2bx[n].lo[0] + 1)*
+                                  nval(n);
+        at[n+1] = at[n] + (nb + sizeof(Real) - 1)/sizeof(Real)*sizeof(Real);
+      }
+      // channels na .. nb - 1 of every MeshBlock into dst (m, ds channels, k, j, i), the
+      // cells outside a box its fill: a few k planes at a time, by the reading threads
+      auto read_boxes = [&](const int na, const int nb, Real *const dst, const int ds) {
+        struct Piece {int m, n, k0, k1;};
+        std::vector<Piece> pc;
         for (int m=0; m<nmb; ++m) {
-          const IOWrapperSizeT at = offset_myrank + m*data_size + o*sizeof(Real);
-          if (resfile.Read_Reals_at(gb.data(), gb.size(), at, single_file_per_rank)
-              != gb.size()) {
-            std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                      << std::endl << "rad_vet sdirk2 slope not read correctly from "
-                      << "rst file, restart file is broken." << std::endl;
-            exit(EXIT_FAILURE);
-          }
-          Kokkos::deep_copy(Kokkos::subview(wtin, m, Kokkos::ALL, Kokkos::ALL,
-                                            Kokkos::ALL), fill);
-          const Real *r = gb.data();
-          const float *rf = reinterpret_cast<const float *>(r);
-          const unsigned char *r5 = reinterpret_cast<const unsigned char *>(r);
-          for (int k = b.lo[0]; k <= b.hi[0]; ++k) {
-            for (int j = b.lo[1]; j <= b.hi[1]; ++j, r += n1, rf += n1) {
-              if (kd == 5) {
-                for (int i = 0; i < n1; ++i, r5 += 5) {
-                  wtin(m, k, j, b.lo[2] + i) = radvet::Rst40::Get(r5);
-                }
-              } else if (kd != 0) {
-                std::copy(rf, rf + n1, &wtin(m, k, j, b.lo[2]));
-              } else {
-                std::copy(r, r + n1, &wtin(m, k, j, b.lo[2]));
-              }
+          for (int n=na; n<nb; ++n) {
+            const IOWrapperSizeT pl = plane(t2bx[n])*nval(n);
+            const int nk = (pl == 0 || !resfile.Threaded()) ? nout3 : static_cast<int>(
+                std::clamp<IOWrapperSizeT>(IOWrapper::kReadPiece/pl, 1, nout3));
+            for (int k=0; k<nout3; k+=nk) {
+              pc.push_back({m, n, k, std::min(k + nk, nout3) - 1});
             }
           }
         }
-        o += gb.size();
+        std::atomic<bool> ok(true);
+        const bool thr = resfile.Threaded() &&
+                         (at[nb] - at[na])*nmb > (IOWrapperSizeT{1} << 20);
+        IOWrapper::ReadFor(pc.size(), thr, [&](const std::size_t q) {
+          thread_local IOWrapper::ReadBuf rb;
+          const Piece &p = pc[q];
+          const radvet::RstBox &b = t2bx[p.n];
+          const int kd = kind(p.n), n1 = b.hi[2] - b.lo[2] + 1;
+          const IOWrapperSizeT pl = plane(b)*nval(p.n);
+          const int ka = std::max(p.k0, b.lo[0]), kb = std::min(p.k1, b.hi[0]);
+          const char *r = nullptr;
+          if (pl > 0 && ka <= kb) {
+            r = resfile.ReadPiece(rb, pl*(kb - ka + 1),
+                                  at[p.n] + p.m*data_size + pl*(ka - b.lo[0]));
+            if (r == nullptr) {
+              ok = false;
+              return;
+            }
+          }
+          Real fill;
+          std::memcpy(&fill, &b.f, sizeof(Real));
+          Real *w = dst + ((static_cast<std::size_t>(p.m)*ds + (p.n - na))*nout3 + p.k0)*
+                          nout2*nout1;
+          for (int k = p.k0; k <= p.k1; ++k) {
+            for (int j = 0; j < nout2; ++j, w += nout1) {
+              if (r == nullptr || k < ka || k > kb || j < b.lo[1] || j > b.hi[1]) {
+                std::fill(w, w + nout1, fill);
+                continue;
+              }
+              std::fill(w, w + b.lo[2], fill);
+              Real *v = w + b.lo[2];
+              if (kd == 5) {
+                const unsigned char *r5 = reinterpret_cast<const unsigned char *>(r);
+                for (int i = 0; i < n1; ++i) v[i] = radvet::Rst40::Get(r5 + 5*i);
+              } else if (kd != 0) {
+                const float *rf = reinterpret_cast<const float *>(r);
+                std::copy(rf, rf + n1, v);
+              } else {
+                std::memcpy(v, r, n1*sizeof(Real));
+              }
+              r += n1*nval(p.n);
+              std::fill(v + n1, w + nout1, fill);
+            }
+          }
+        });
+        if (!ok) {
+          std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+                    << std::endl << "rad_vet sdirk2 slope not read correctly from "
+                    << "rst file, restart file is broken." << std::endl;
+          exit(EXIT_FAILURE);
+        }
       };
-      for (int n=0; n<nt2_file; ++n) {
+      // the rays' light, the last channels, goes into its host array as it is
+      const int nl = t2bx.empty() ? 0 : pradvet->t2_nfv + pradvet->t2_ntd -
+                                        pradvet->Time2RstNfh();
+      for (int n=0; n<nt2_file - nl; ++n) {
         if (t2bx.empty()) {
           read_slab("rad_vet sdirk2 slope");
         } else {
-          read_box(t2bx[n], t2f.empty() ? 0 : t2f[n]);
+          read_boxes(n, n + 1, wtin.data(), 1);
         }
         pradvet->Time2RstSet(n, wtin, nmb);
+      }
+      if (nl > 0) {
+        read_boxes(nt2_file - nl, nt2_file,
+                   pradvet->Time2RstLight(nmb, nl, nout3, nout2, nout1), nl);
       }
       // (version 3: t2_ok and cln_k1ok as written, bits 2 and 4 of t2_hv[2]; before,
       // the slope was written only with t2_ok)

@@ -417,6 +417,11 @@ class RadiationVet {
   int t2_ntd = 0;               // cubed sphere: the I^n channels, after cln_fh's
   void Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0 = 0, int w0 = 0);
   void Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb);
+  // the rays' light, a file's last nl channels, on the host until the first build
+  // (HrTdInit): its array (nmb, nl, k, j, i), to be filled.  Time2RstNfh: of the
+  // t2_nfv + t2_ntd channels those before it (the cubed sphere's cln_fh)
+  Real *Time2RstLight(int nmb, int nl, int n3, int n2, int n1);
+  int Time2RstNfh() const {return RstCssc() ? t2_nfv : 0;}
   bool Time2RstFlt(const int ch);   // Time2RstPack's channel ch holds float values
   int Time2RstBytes(const int ch);  // its bytes per value in the file: 4, 5 (Rst40) or
                                     // whole Reals
