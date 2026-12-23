@@ -113,6 +113,10 @@ struct TrkRungs {
   DvceArray1D<int> c;              // a port's slot in the shell above
   DvceArray1D<TrkReal> w;          // its weight over TrkData::w
   DvceArray1D<TrkEnd> e;           // 2*line + (0 start, 1 end)
+  // a rung's (n + 1) own ends, as 2*line + end, of tangents that turn in their first cell: it is
+  // walked outwards, when the light down to the rung is gone, so that is put into TrkData::st
+  std::vector<int> t;
+  DvceArray1D<int> tl;
   DvceArray1D<int> r, dk;          // (leaf, port) -> first row; a row's step
   DvceArray1D<TrkReal> lw;         // a row's weight
   DvceArray1D<Real> x;             // light on its way, each I - Sx of the port: Dn, .. (below)

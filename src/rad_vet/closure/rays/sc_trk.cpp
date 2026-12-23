@@ -383,10 +383,11 @@ void TrkSumRanks(TrkData &D, const DvceArray2D<Real> &a) {
 //----------------------------------------------------------------------------------------
 //! \fn void TrkPorts
 //! \brief the merged lines' starts and the ends of lines that meet there (TrkRungs); all: the
-//! lines leaf by leaf, leaf f's from lf[f] on
+//! lines leaf by leaf, leaf f's from lf[f] on; tn: an own line's two ends, 1 where the way in
+//! begins with the cell it turns in
 
 void TrkPorts(TrkData &D, const trk::Rungs &g, const std::vector<trk::Line> &all,
-              const std::vector<int> &lf) {
+              const std::vector<int> &lf, const std::vector<char> &tn) {
   TrkRungs &N = D.rn;
   N = TrkRungs();
   if (g.f0 < 0) {return;}
@@ -396,8 +397,8 @@ void TrkPorts(TrkData &D, const trk::Rungs &g, const std::vector<trk::Line> &all
   for (auto &l : all) {ni = std::max<size_t>(ni, l.id + 1);}
   std::vector<int> port(ni, -1), c;
   std::vector<TrkReal> w, lw;
-  N.p = {0}; N.m = {0};
-  std::vector<int> r, dk;
+  N.p = {0}; N.m = {0}; N.t = {0};
+  std::vector<int> r, dk, tl;
   std::vector<TrkEnd> e(2*static_cast<size_t>(nl), TrkEnd{-1, 0, 0});
   for (int k = g.f0; k < D.n1; ++k) {
     if (!g.on[k]) {continue;}
@@ -437,18 +438,21 @@ void TrkPorts(TrkData &D, const trk::Rungs &g, const std::vector<trk::Line> &all
           const trk::Line &q = all[x[0]];
           e[2*static_cast<size_t>(x[0]-la) + x[1]] = {p0 + p, q.e[x[1]][2],
                                                       static_cast<int>(lw.size())};
+          const int z = 2*(x[0] - la) + x[1];
+          if (tn[z]) {tl.push_back(z);}
           dk.push_back(q.e[x[1]][2]);
           lw.push_back(q.wd/D.w);
         }
       }
     }
     N.m.push_back(lw.size());
+    N.t.push_back(tl.size());
     N.mr = std::max(N.mr, N.m[N.m.size()-1] - N.m[N.m.size()-2]);
   }
   r.push_back(lw.size());
   N.n = N.k.size();
   Put(N.c, "trk_pc_", c); Put(N.w, "trk_pw", w); Put(N.e, "trk_pe", e); Put(N.r, "trk_pr", r);
-  Put(N.dk, "trk_pdk", dk); Put(N.lw, "trk_plw", lw);
+  Put(N.dk, "trk_pdk", dk); Put(N.lw, "trk_plw", lw); Put(N.tl, "trk_ptl", tl);
 }
 
 //----------------------------------------------------------------------------------------
@@ -517,18 +521,40 @@ void TrkPassUp(TrkData &D, const int q) {
   });
 }
 
+// the light down for the tangents of TrkRungs::tl
+template <int G>
+void TrkPassTurn(TrkData &D, const int q) {
+  const TrkRungs &N = D.rn;
+  const int n3 = D.n3, t0 = N.t[q];
+  const int64_t x0 = N.Dn(q, n3) - static_cast<int64_t>(N.p[q])*n3;
+  const TrkStep<G> st = TrkLaneStep<G>(D);
+  auto x = N.x;
+  auto tl = N.tl, c = N.c;
+  auto e = N.e;
+  auto co = D.co;
+  auto s = D.st;
+  Kokkos::parallel_for("trk_rung_turn", Kokkos::RangePolicy<DevExeSpace>(0, (N.t[q+1] - t0)*n3),
+  KOKKOS_LAMBDA(const int t) {
+    const int y = tl(t0 + t/n3), a = t % n3;
+    const TrkEnd z = e(y);
+    const int k = st.To(a, z.dk);
+    s(static_cast<size_t>(y)*n3 + a) = TrkCell{x(x0 + static_cast<int64_t>(z.g)*n3 + k),
+                                               co(static_cast<int64_t>(c(z.g))*n3 + k).s};
+  });
+}
+
 void TrkPassOn(TrkData &D, const int q, const bool go) {
   const TrkRungs &N = D.rn;
   if (go) {
     if (D.ce.g == TRK_CS) {TrkPassUp<TRK_CS>(D, q);} else {TrkPassUp<TRK_SP>(D, q);}
     return;
   }
-  if (D.nr == 1) {return;}
-  const int np = N.p[q+1] - N.p[q];
-  std::vector<int64_t> o(D.nr + 1);
-  for (int r = 0; r <= D.nr; ++r) {o[r] = N.o[q*(D.nr + 1) + r]*D.n3;}
-  const int64_t n = static_cast<int64_t>(np)*D.n3;
-  TrkAll(DvceArray1D<Real>(N.x.data() + N.Dn(q, D.n3), n), o, D);
+  if (D.nr > 1) {
+    std::vector<int64_t> o(D.nr + 1);
+    for (int r = 0; r <= D.nr; ++r) {o[r] = N.o[q*(D.nr + 1) + r]*D.n3;}
+    TrkAll(DvceArray1D<Real>(N.x.data() + N.Dn(q, D.n3), o[D.nr]), o, D);
+  }
+  if (D.ce.g == TRK_CS) {TrkPassTurn<TRK_CS>(D, q);} else {TrkPassTurn<TRK_SP>(D, q);}
 }
 
 //----------------------------------------------------------------------------------------
@@ -1179,7 +1205,12 @@ void RadiationVet::TrkSetup(int i0) {
   D.nq = (std::max(std::min(static_cast<int64_t>(trk_store*1.0e9),
                             2*static_cast<int64_t>(nw)*n3*static_cast<int64_t>(sizeof(TrkLight))),
                    static_cast<int64_t>(mxs*n3*sizeof(TrkLight))) + sizeof(Real) - 1)/sizeof(Real);
-  TrkPorts(D, rg, all, lf);
+  std::vector<char> tn(2*static_cast<size_t>(nl), 0);
+  for (int l = 0; l < nl; ++l) {
+    tn[2*l] = (S.ln[l].core == 0 && tu[l] == s0[l]);
+    tn[2*l+1] = (S.ln[l].core == 0 && tv[l] == s0[l+1]);
+  }
+  TrkPorts(D, rg, all, lf, tn);
   // (leaf after leaf the sums of a tree's open branches; with rungs every leaf's own)
   for (int q = nlf; q > 0; q = (D.rn.n > 0) ? q - 1 : q/2) {
     D.us.push_back(DvceArray1D<Real>());
@@ -1549,7 +1580,9 @@ void TrkRanges(TrkData &D) {
         if (last && fill == 1) {
           const int s = b0 + st*j0;
           const bool way = (s == (d ? se - 1 : sa));
-          const int kind = way ? ((rung && pe(2*l + d).g >= 0) ? 3 : 1) :
+          // (3 also where a merged line starts; a tangent's way in that starts outwards: st)
+          const TrkEnd z = rung ? pe(2*l + d) : TrkEnd{-1, 0, 0};
+          const int kind = way ? ((z.g >= 0) ? ((go && z.w >= 0) ? 0 : 3) : 1) :
                                  ((go && sg(s - st).c < cc) ? 2 : 0);
           pc(p0 + k) = TrkPiece{l, s, j1 - j0, 2*kind + d};
         }
