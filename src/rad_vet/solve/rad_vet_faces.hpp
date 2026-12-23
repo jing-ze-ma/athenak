@@ -427,12 +427,12 @@ template <typename SA>
 KOKKOS_INLINE_FUNCTION
 Real CsLat(const SA &x, const int dir, const int m, const int kf,
            const int jf, const int iff, const int k, const int j, const int i) {
-  Real s, d = 0.0, n[3];   // (off the cubed sphere: q = dir, e_q)
-  const int q = x.cub ? CsSlot(x, dir, m, kf, jf, iff, k, j, i, false, s)/2 : dir;
+  if (!x.cub) return x.yl(m,2*dir,k,j,i) + x.yl(m,2*dir+1,k,j,i);   // (LatSlots)
+  Real s, d = 0.0, n[3];
+  const int q = CsSlot(x, dir, m, kf, jf, iff, k, j, i, false, s)/2;
   const int p = (q == 0) ? 1 : 0, pp = (q == 2) ? 1 : 2;
-  for (int c = 0; c < 3; ++c) n[c] = x.cub ? CsG<CLG_N>(x, m,3*dir+c,kf,jf,iff)
-                                           : (c == q);
-  if (x.cub && dir > 0) {
+  for (int c = 0; c < 3; ++c) n[c] = CsG<CLG_N>(x, m,3*dir+c,kf,jf,iff);
+  if (dir > 0) {
     Real a[3], aa = 0.0, an = 0.0, nn = 0.0;
     for (int c = 0; c < 3; ++c) {
       a[c] = CsG<CLG_X>(x, m,c,k,j,i);
@@ -446,8 +446,7 @@ Real CsLat(const SA &x, const int dir, const int m, const int kf,
     for (int c = 0; c < 3; ++c) n[c] /= sqrt(nn);
   }
   for (int c = 0; c < 3; ++c) {
-    d += n[c]*(x.cub ? x.w(m,CLW_L+3*p+c,k,j,i) + x.w(m,CLW_L+3*pp+c,k,j,i)
-                     : x.yl(m,3*p+c,k,j,i) + x.yl(m,3*pp+c,k,j,i));
+    d += n[c]*(x.w(m,CLW_L+3*p+c,k,j,i) + x.w(m,CLW_L+3*pp+c,k,j,i));
   }
   return d;
 }

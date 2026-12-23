@@ -119,10 +119,54 @@ void RadiationVet::CsLateralStress(const int e) {
   if (!pmy_pack->pmesh->multi_d || cln_ysl == e) return;
   cln_ysl = e;
   SolveArgs x = MakeArgs();
-  // the sums' array and first slot (off the cubed sphere cln_yl, x.yl)
-  const bool cub = pmy_pack->pmesh->use_cubed_sphere, wl = (CLW_L < cln_w.ns);
-  auto ya = !cub ? cln_yl : (wl ? cln_w.s : cln_w.o);
-  const int y0 = !cub ? 0 : (wl ? CLW_L : CLW_L - cln_w.ns);
+  const bool ov = (cln_hmax >= 9);
+  if (!pmy_pack->pmesh->use_cubed_sphere) {
+    // off the cubed sphere: the sums a face reads (LatSlots), n = e_q, no seams
+    auto ya = cln_yl;
+    const int nd = LatSlots(pmy_pack->pmesh)/2;
+    auto f = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      Real y[6] = {0.0, 0.0, 0.0, 0.0, 0.0, 0.0};
+      for (int q = 0; q < x.nf; ++q) {
+        const int dk = (q == 2), dj = (q == 1), di = (q == 0);
+        // (a side whose ghosts do not carry the field drops out, the other side's weight
+        // doubled: one-sided, TransSide)
+        const int vl = TransSide(x, q, m, k, j, i, 0);
+        const int vh = TransSide(x, q, m, k, j, i, 1);
+        const Real wq = (vl + vh == 2) ? 0.25 : 0.5;
+        for (int s = -1; s <= 1; s += 2) {
+          if (!(s > 0 ? vh : vl)) continue;
+          // (every curvilinear mesh its face areas, a stretched x1 too; uniform Cartesian
+          // 1/dx)
+          const Real a = wq*s*(x.geo ? x.area[q](m,k+(s > 0)*dk,j+(s > 0)*dj,i+(s > 0)*di)
+                                     : InvDx(x, q, m));
+          for (int b = 0; b < nd; ++b) {
+            if (b == q) continue;
+            const int n = CLN_D11 + 2 + b + q;
+            y[2*b+(q > ((b == 0) ? 1 : 0))] += a*
+                (x.cs(m,n,k+s*dk,j+s*dj,i+s*di)*x.w(m,e,k+s*dk,j+s*dj,i+s*di) -
+                 x.cs(m,n,k,j,i)*x.w(m,e,k,j,i));
+          }
+        }
+      }
+      for (int n = 0; n < 2*nd; ++n) ya(m,n,k,j,i) = y[n];
+    };
+    // (a layered mesh: the ghosts across its x1 interfaces take the coarse cells' lateral
+    // slope, so the x1 faces' sums need their lateral ghosts too)
+    const uint32_t l = pmy_pack->pmesh->layered ? 03 : 0;
+    const std::array<uint32_t, 4> fm = {03, 014 | l, (nd > 2 ? 060u : 0u) | l, 0};
+    const std::function<void()> post = [&]() {
+      GhostFill(ya, 0, 2*nd, true, ov ? 1 : 0, 1, fm);
+    };
+    const std::function<void()> fin = [&]() {
+      if (ov) GhostFill(ya, 0, 2*nd, true, 2, 1, fm);
+    };
+    OverlapFor("cln_cslat", pmy_pack, ov, f, fin, -1, post);
+    return;
+  }
+  // the sums' array and first slot
+  const bool wl = (CLW_L < cln_w.ns);
+  auto ya = wl ? cln_w.s : cln_w.o;
+  const int y0 = wl ? CLW_L : CLW_L - cln_w.ns;
   auto f = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     Real p0[6];   // the cell's own P, once
     for (int n = 0; n < 6; ++n) p0[n] = x.cs(m,CLN_D11+n,k,j,i)*x.w(m,e,k,j,i);
@@ -137,14 +181,12 @@ void RadiationVet::CsLateralStress(const int e) {
       // (CsSeamCoef); an open boundary drops its side, the other's weight doubled
       const bool o2 = (vl + vh == 1) && x.mbc(m,2*q+vl) == BoundaryFlag::panel;
       const Real wq = (vl + vh == 2 || o2) ? 0.25 : 0.5;
-      // off the cubed sphere: A/V of a Cartesian face 1/dx, V = 1;
       // no family past the mesh's dimension
       for (int s = -1; s <= 1 && q < x.nf; s += 2) {
         const int kf = k + (s > 0)*dk, jf = j + (s > 0)*dj, iff = i + (s > 0)*di;
         const bool ex = o2 && !TransSide(x, q, m, k, j, i, s > 0);
         if (!ex && !TransSide(x, q, m, k, j, i, s > 0)) continue;
-        // (every curvilinear mesh its face areas, a stretched x1 too; uniform Cartesian 1/dx)
-        const Real a = wq*s*(x.geo ? x.area[q](m,kf,jf,iff) : InvDx(x, q, m));
+        const Real a = wq*s*x.area[q](m,kf,jf,iff);
         if (!ex) {   // each component's P(s) - P(0) and the normal once
           Real dp[6], nf[3];
           for (int n = 0; n < 6; ++n) {
@@ -175,7 +217,6 @@ void RadiationVet::CsLateralStress(const int e) {
   };
   // the cells it sends first, its exchange in flight behind the inner ones; read by the
   // faces' own cells: depth 1, the two families other than the face's (CsLat)
-  const bool ov = (cln_hmax >= 9);
   const std::function<void()> post = [&]() {
     GhostFill(ya, y0, 9, true, ov ? 1 : 0, 1, {0770, 0707, 0077, 0});
   };

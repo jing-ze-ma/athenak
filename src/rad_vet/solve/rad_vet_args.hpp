@@ -417,7 +417,7 @@ struct SolveArgs {
   // cubed sphere: y in the cell's frame (r, theta, phi); g the geometry (CLG_*)
   bool cub;
   bool ys = false;    // lateral sums Y off the cubed sphere
-  DvceArray5D<Real> yl;   //   (cln_yl: CLW_L + 3 q on the cubed sphere)
+  DvceArray5D<Real> yl;   //   (cln_yl, LatSlots; the cubed sphere's: CLW_L + 3 q)
   DvceArray4D<Real> ae0;   // cubed sphere: pcoord's radial face area (DivW)
   DvceArray4D<Real> ftl;   // sph: the rays' face vectors (m, dir, b, j) (cln_ftl)
   DvceArray4D<Real> cfa;   // cubed sphere: r-face vector area / r_f^2 (vgd_cfa, CsFaceS)
@@ -446,6 +446,11 @@ struct SphArgs : public SolveArgs {
   static constexpr bool hi = (V == 1 || V == 4), fs = (V == 1), wz = (V == 3);
   static constexpr int nf = 3, xq = (V == 2 || V == 3) ? -1 : CLF_NF;
 };
+
+// slots of the lateral sums Y off the cubed sphere (CsLateralStress): a face along d
+// reads component d of the two other families, slots 2 d, 2 d + 1 (the lower family
+// first); spherical-polar phi faces take the torque form (FaceStress), so none
+inline int LatSlots(const Mesh *pm) {return pm->use_spherical_polar ? 4 : 6;}
 
 inline bool UseSphArgs(const SolveArgs &x) {
   return x.sph && !x.cub && !x.str1 && x.geo && x.multi_d && x.three_d &&

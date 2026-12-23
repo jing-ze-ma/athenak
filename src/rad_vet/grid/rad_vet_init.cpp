@@ -132,7 +132,7 @@ void RadiationVet::InitArrays() {
   } else {
     RV_REALLOC(cln_st, nmb, CLN_ST, indcs.nx3, indcs.nx2, indcs.nx1);
   }
-  if (cln_ysum) RV_REALLOC(cln_yl, nmb, 9, n3, n2, n1);
+  if (cln_ysum) RV_REALLOC(cln_yl, nmb, LatSlots(pmy_pack->pmesh), n3, n2, n1);
   // multigrid levels of the preconditioner: halve x2 and x3 where the tile's are even
   // (>= 4), solver_mg_levels coarse levels at most (x1 is never halved)
   std::array<int, 3> nc = {indcs.nx1, indcs.nx2, indcs.nx3};
