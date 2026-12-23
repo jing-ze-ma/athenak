@@ -1896,7 +1896,8 @@ def layer(c, g='sp'):
     # convergence of the layered answer to the uniform one: L1 = sum w |E_lay - E_flat| /
     # sum w E_flat (w the cell volumes' lateral weight; the coarse layer read on the fine
     # grid) at n/2 and n; conv = L1(n)/L1(n/2) (< 1: the layered mesh converges to the
-    # uniform answer)
+    # uniform answer); cs at n and 2 n: at n/2 the coarse layer has 4 cells a panel side,
+    # its ghosts reach the chart's edge (Mesh::CsPanelCheck: more than 2 nghost = 6)
     def l1(nn, tg):
         tt = dict(t, **{'mesh/layout_tile_x1': nn//4, 'meshblock/nx1': nn//2,
                         'meshblock/nx2': nn//2, 'meshblock/nx3': nn//2,
@@ -1909,8 +1910,9 @@ def layer(c, g='sp'):
         w = (np.cos(th[:-1]) - np.cos(th[1:]))[None, :, None] if th is not None and \
             fl.shape[1] == nn else np.ones((1, fl.shape[1], 1))
         return float((w*np.abs(la - fl)).sum()/(w*fl).sum())
-    out['L1_half'] = l1(n//2, 'cvh')
-    out['L1'] = l1(n, 'cvf')
+    nf = 2*n if g == 'cs' else n
+    out['L1_half'] = l1(nf//2, 'cvh')
+    out['L1'] = l1(nf, 'cvf')
     out['conv'] = out['L1']/out['L1_half'] if out['L1_half'] > 0.0 else 0.0
     return out
 
