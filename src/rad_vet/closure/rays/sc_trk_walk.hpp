@@ -193,7 +193,7 @@ void TrkOldMix(const TrkReal old, const TrkReal in, const TrkReal v0, const TrkR
 //! exp(-(chi + q) s), a settled state of its own for every dt.)  I = Is + (al - 1)(Is - Ia)
 //! + bt W, Ia the light of depth d + ql without old light, W the answer to a unit Io
 
-template <int G, bool DOP, bool TD, bool KEEP>
+template <int G, bool DOP, bool TD, bool KEEP, bool RUNG>
 void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   const int n3 = D.n3;
   const TrkStep<G> st_ = TrkLaneStep<G>(D);
@@ -225,10 +225,26 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   const bool emi = VetBcEmit();
   const TrkReal bot = VetBathLo();
   auto cnt = D.cnt;   // (no reduction: its cost is a thread's, not a count's)
+  // the rungs at the batch's layer: where the light that starts there lies, where what ends
+  // there goes, by port (the ends up: by row)
+  const TrkRungs &N = D.rn;
+  auto pe = N.e;
+  auto pp = N.c;
+  auto px = N.x;
+  int64_t xi = 0, xo = 0;
+  if (RUNG) {
+    const int lo = R.y - 1, hi = R.y;
+    const int64_t own = (lo >= 0) ? N.p[lo] + N.o[lo*(D.nr + 1) + D.me] : 0;
+    xi = R.go ? N.Up(n3) - own*n3 : ((hi < N.n) ? N.Dn(hi, n3) - static_cast<int64_t>(N.p[hi])*n3 : 0);
+    xo = R.go ? ((hi < N.n) ? -static_cast<int64_t>(N.m[hi])*n3 : 0) :
+                ((lo >= 0) ? N.Dn(lo, n3) - static_cast<int64_t>(N.p[lo])*n3 : 0);
+  }
+  const int go = R.go;
   Kokkos::parallel_for("trk_walk", Kokkos::RangePolicy<DevExeSpace>(0, (R.p1 - p0)*n3),
   KOKKOS_LAMBDA(const int t) {
     (void) v0; (void) v1; (void) in0; (void) rb; (void) mix; (void) form; (void) cur; (void) ei;
     (void) w0; (void) w1; (void) nh; (void) ah;
+    (void) pe; (void) pp; (void) px; (void) xi; (void) xo; (void) go;
     (void) old; (void) tq;   // (captured outside the constexpr branches)
     const TrkPiece P = pc(p0 + t/n3);
     const int l = P.l, a = t % n3, dir = P.f & 1, kind = P.f >> 1;
@@ -298,6 +314,11 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       const TrkCell z = stt(static_cast<size_t>(2*l + dir)*n3 + a);
       Dp = z.chi;
       Sa = z.s;
+    } else if (RUNG && kind == 3) {   // (the port's own S: one for all that meet there)
+      const TrkEnd z = pe(2*l + dir);
+      const int k = st_.To(a, z.dk);
+      Sa = co(static_cast<int64_t>(pp(z.g))*n3 + k).s;
+      Dp = px(xi + static_cast<int64_t>(z.g)*n3 + k);
     } else {
       const bool fresh = (kind == 2), cut = !fresh && dir == 0 && core(l);   // (cut: it
                                                     // starts at the mesh's inner face)
@@ -330,7 +351,14 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       const bool nxt = (s1 != e1);
       Cr n;
       if (nxt) {n = get(s1);}
-      const TrkReal Sb = nxt ? cross(c, n) : c.sout;
+      TrkReal Sb = nxt ? cross(c, n) : c.sout;
+      TrkEnd z = {-1, 0, 0};
+      if constexpr (RUNG) {
+        if (!nxt) {
+          z = pe(2*l + 1 - dir);
+          if (z.g >= 0) {Sb = co(static_cast<int64_t>(pp(z.g))*n3 + st_.To(a, z.dk)).s;}
+        }
+      }
       if constexpr (TD) {
         m3_ += c.fl & 1;
         m4_ += (c.fl >> 1) & 1;
@@ -362,6 +390,8 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       if (--m == 0) {
         if (nxt) {
           stt(static_cast<size_t>(2*l + dir)*n3 + a) = TrkCell{Dp, Sb};
+        } else if (RUNG && z.g >= 0) {
+          px(xo + static_cast<int64_t>(go ? z.w : z.g)*n3 + a) = Dp;
         } else if (m0 || m1) {
           eo(2*(la + l) + 1 - dir,a) = Sb + Dp;
         }
@@ -387,11 +417,16 @@ void RadiationVet::TrkWalkAs(TrkData &D, const bool dop, const bool td, const in
   if (D.rg[ib].p1 == D.rg[ib].p0) {return;}
   using W = void (RadiationVet::*)(TrkData &, const int, const bool);
   using R = RadiationVet;
-  static const W w[8] = {&R::TrkWalk<G, false, false, false>, &R::TrkWalk<G, false, false, true>,
-                         &R::TrkWalk<G, false, true, false>, &R::TrkWalk<G, false, true, true>,
-                         &R::TrkWalk<G, true, false, false>, &R::TrkWalk<G, true, false, true>,
-                         &R::TrkWalk<G, true, true, false>, &R::TrkWalk<G, true, true, true>};
-  (this->*w[4*dop + 2*td + D.wr])(D, ib, first);
+  static const W w[16] = {
+    &R::TrkWalk<G, false, false, false, false>, &R::TrkWalk<G, false, false, true, false>,
+    &R::TrkWalk<G, false, true, false, false>, &R::TrkWalk<G, false, true, true, false>,
+    &R::TrkWalk<G, true, false, false, false>, &R::TrkWalk<G, true, false, true, false>,
+    &R::TrkWalk<G, true, true, false, false>, &R::TrkWalk<G, true, true, true, false>,
+    &R::TrkWalk<G, false, false, false, true>, &R::TrkWalk<G, false, false, true, true>,
+    &R::TrkWalk<G, false, true, false, true>, &R::TrkWalk<G, false, true, true, true>,
+    &R::TrkWalk<G, true, false, false, true>, &R::TrkWalk<G, true, false, true, true>,
+    &R::TrkWalk<G, true, true, false, true>, &R::TrkWalk<G, true, true, true, true>};
+  (this->*w[8*(D.rn.n > 0) + 4*dop + 2*td + D.wr])(D, ib, first);
 }
 
 // a place's crossing (all lanes have the same)
@@ -638,8 +673,7 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
       for (int r = 0; r < 5; ++r) {bu(r,nct*n3 + t) += F[r];}
     });
   }
-  const bool last = (ib + 1 == D.nb || D.rg[ib+1].f != R.f);
-  if (!last || ic > 0) {return;}
+  if (!R.last || ic > 0) {return;}
   const int bj = R.f*nct;
   auto bo = D.boff, bent = D.bent;
   auto bdk = D.bdk;

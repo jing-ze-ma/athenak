@@ -18,7 +18,10 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
+#include <functional>
+#include <map>
 #include <thread>
+#include <utility>
 #include <vector>
 #include "athena.hpp"
 #include "coordinates/cubed_sphere.hpp"
@@ -41,21 +44,32 @@ struct Mesh { int n1, n2, n3; double ta, dt, dp; std::vector<double> rf, tf, cf;
   Pt Begin(int &j, int &k, double oj, double ok, int FL) const {
     const double u2 = (cf[0] - (cf[j] + oj*(cf[j+FL] - cf[j])))/(cf[0] - cf[n2]), u3 = (k + ok*FL)/m, th = acos(cf[0] + u2*(cf[n2] - cf[0]));
     j = std::min(std::max((int)((th - ta)/dt), 0), n2 - 1); k = (int)(u3*m); return {th, u3*m*dp}; }
+  // a slot's cell in lane 0, and a place there (x2, x3: Raw::xi's)
+  void Cell(int i, int c, int &j, int &k) const { const int u = m/F(i); j = c/u; k = c%u; }
+  inline Pt Place(int i, int j, int k, double x2, double x3) const;
   // a crossing's slot in its shell and its lane
   void Slot(int i, int j, int k, int, int &c, int &l) const { const int nk = n3/F(i), u = m/F(i), q = ((k%nk) + nk)%nk; c = j*u + q%u; l = q/u; } };
 // the volume centre of a cell in theta
 inline double ThetaV(const double t0, const double t1) { return t1 - t0 < 1e-3 ? 0.5*(t0 + t1) : (sin(t1) - t1*cos(t1) - sin(t0) + t0*cos(t0))/(cos(t0) - cos(t1)); }
+inline Mesh::Pt Mesh::Place(int i, int j, int k, double x2, double x3) const { const double d = dt*F(i), t0 = ta + j*d; return {ThetaV(t0, t0 + d) + 0.5*x2*d, (k + 0.5 + 0.5*x3)*dp*F(i)}; }
 struct Seg { short i, j; int dk; unsigned char xf, xb; float len, n[3], xi[6], fe[3], fx[3]; };   // j: the slot in shell i, dk: lane 0's lane there; n: in the cell centre's frame; fe, fx: in the frame of the face entered, left
           // xf, xb: face left through forward /
                                                                                        // backward (0 r-,1 r+,2 t-,3 t+,4 p-,5 p+)
-struct Line { int64_t s0; int id, ns, core, e[2][3]; double wd, ue[2][3]; };   // s0: its first segment in the set's; id: its place in
+struct Line { int64_t s0; int id, ns, core, e[2][3]; double wd, ue[2][3], xe[2][2], at[3], r, u[3]; int c0[3], to[2]; };   // s0: its first segment in the set's; id: its place in
               // Build's order; e: shell, slot, lane of its first and last cell; wd = p dp dpsi domega (one direction); ue: the
-              // direction of travel out of the start, the end (at that place)
+              // direction of travel out of the start, the end (at that place); xe: the place in the cell's face there.
+              // core: 1 from the base, 0 tangent; merged lines (Merge) start on a rung: 2 one of the disc's, 3 a tangent's.
+              // at, r, u, c0: the start, its direction, its cell i, j, k; to: the merged line (id) that takes the light at the
+              // start, the end (-1: none)
+// where lines are merged on their way out: the faces of the shells in on, from the lowest one (f0) on; a line within um of
+// the horizon goes on whole
+struct Rungs { std::vector<char> on; int f0 = -1, nc = 0, npsi = 0, nz = 0; double um = 0, da = 0;
+  bool Stops(int f, int core, double mu) const { return f0 >= 0 && on[f] && core != 2 && mu > um; } };
 struct Set { std::vector<Line> ln; std::vector<Seg> sg; std::vector<double> wl; };
 
 // one half line from (r0, th0, ph0) along the local direction u = (r,theta,phi): appends segments until the top (or the cut)
 struct Raw { int i, j, k, a; int x, e; double l, n[3], xi[6], fe[3], fx[3]; };   // xi: place in the cell (r, theta, phi; -1..1 about the volume centre) where the line enters, leaves
-inline bool March(const Mesh &M, double r0, const Mesh::Pt &p0, int i, int j, int k, const double u0[3], std::vector<Raw> &out, double *ue = nullptr) {
+inline bool March(const Mesh &M, double r0, const Mesh::Pt &p0, int i, int j, int k, const double u0[3], std::vector<Raw> &out, double *ue, const Rungs &g_, int core) {
   double u[3] = {u0[0], u0[1], u0[2]}, r = r0, th = p0.th, ph = p0.ph; int ent = -1;
   double X[3], n[3];
   auto set = [&]() { double st = sin(th), ct = cos(th), sp = sin(ph), cp = cos(ph);
@@ -93,7 +107,7 @@ inline bool March(const Mesh &M, double r0, const Mesh::Pt &p0, int i, int j, in
     comp(tvc(j), (k + 0.5)*(M.dp*F), R.n); face(ent < 0 ? 0 : ent, R.fe); face(x, R.fx);
     loc(R.xi); for (int a = 0; a < 3; ++a) X[a] += s*n[a];
     loc(R.xi + 3); out.push_back(R);
-    if (x == 1) { if (++i == M.n1) { if (ue) comp(atan2(sqrt(X[0]*X[0] + X[1]*X[1]), X[2]), atan2(X[1], X[0]), ue); return true; } ent = 0; }
+    if (x == 1) { if (++i == M.n1 || (g_.f0 >= 0 && g_.on[i] && g_.Stops(i, core, (X[0]*n[0] + X[1]*n[1] + X[2]*n[2])/sqrt(X[0]*X[0] + X[1]*X[1] + X[2]*X[2])))) { if (ue) comp(atan2(sqrt(X[0]*X[0] + X[1]*X[1]), X[2]), atan2(X[1], X[0]), ue); return true; } ent = 0; }
     if (x == 0) { if (--i < 0) return false; ent = 1; }
     if (x < 2 && M.F(i) != F) { const int G = M.F(i);   // into another layer: its cell at this point
       if (G > F) { const int q = G/F; j /= q; k = (k >= 0) ? k/q : -((-k + q - 1)/q); }
@@ -156,6 +170,10 @@ struct MeshCs { int n1, n2, n3; std::vector<double> rf, tn; std::vector<int> f; 
     while (k + 1 < N2 && tn[k+1] <= y) ++k;
     return {{x*n, y*n, n}}; }
   void Slot(int i, int j, int k, int a, int &c, int &l) const { c = j*(N2/F(i)) + k; l = a; }
+  void Cell(int i, int c, int &j, int &k) const { const int q = N2/F(i); j = c/q; k = c%q; }
+  // the angle at the place x in cell c, w wide, of the row whose middle is v (March's put, the other way)
+  static double Angle(int c, double x, double v, double w) { const double m = (c + 0.5)*w, a = tan(m), b = tan(v); return m + w*w/12*(2*a - 3*a*(1 + a*a)/(1 + a*a + b*b)) + 0.5*x*w; }
+  Pt Place(int i, int j, int k, double x2, double x3) const { const double w = h*F(i), x = tan(Angle(j, x2, (k + 0.5)*w, w)), y = tan(Angle(k, x3, (j + 0.5)*w, w)), q = 1/sqrt(1 + x*x + y*y); return {{x*q, y*q, q}}; }
   // a cell's frame: r at its middle, the mean normal of its xi faces (level with r), their cross product; a face's
   // (f = 2 .. 5): r at its middle, its normal (towards larger xi or eta) and the third one, near xi, eta in this order.
   // j, k of F x F finest cells
@@ -165,7 +183,7 @@ struct MeshCs { int n1, n2, n3; std::vector<double> rf, tn; std::vector<int> f; 
     if (f < 4) { t[0] = cos(x); t[1] = 0; t[2] = -sin(x); cross(r, t, z); } else { z[0] = 0; z[1] = cos(y); z[2] = -sin(y); cross(z, r, t); } }
 };
 
-inline bool March(const MeshCs &M, double r0, const MeshCs::Pt &p0, int i, int j, int k, const double u0[3], std::vector<Raw> &out, double *ue = nullptr) {
+inline bool March(const MeshCs &M, double r0, const MeshCs::Pt &p0, int i, int j, int k, const double u0[3], std::vector<Raw> &out, double *ue, const Rungs &g_, int core) {
   const CsLanes &G = MeshCs::Lanes(); int g = 0, ent = -1; double X[3], n[3], e[3][3]; const double *x = p0.x;
   {   // the start's direction: about r there, from the cell's xi normal turned level
     double t[3] = {x[2], 0, -x[0]}; const double q = 1/sqrt(t[0]*t[0] + t[2]*t[2]); for (double &a : t) a *= q;
@@ -188,7 +206,7 @@ inline bool March(const MeshCs &M, double r0, const MeshCs::Pt &p0, int i, int j
     M.Frame(0, j, k, F, e); dot(e, n, R.n); M.Frame(ent < 2 ? 0 : ent, j, k, F, e); dot(e, n, R.fe); M.Frame(x < 2 ? 0 : x, j, k, F, e); dot(e, n, R.fx);
     loc(R.xi); for (int a = 0; a < 3; ++a) X[a] += s*n[a];
     loc(R.xi + 3); out.push_back(R);
-    if (x == 1) { if (++i == M.n1) { if (ue) { double z[3], y[3]; const double r = sqrt(X[0]*X[0] + X[1]*X[1] + X[2]*X[2]), q = 1/sqrt(X[0]*X[0] + X[2]*X[2]); for (int a = 0; a < 3; ++a) z[a] = X[a]/r;
+    if (x == 1) { if (++i == M.n1 || (g_.f0 >= 0 && g_.on[i] && g_.Stops(i, core, (X[0]*n[0] + X[1]*n[1] + X[2]*n[2])/sqrt(X[0]*X[0] + X[1]*X[1] + X[2]*X[2])))) { if (ue) { double z[3], y[3]; const double r = sqrt(X[0]*X[0] + X[1]*X[1] + X[2]*X[2]), q = 1/sqrt(X[0]*X[0] + X[2]*X[2]); for (int a = 0; a < 3; ++a) z[a] = X[a]/r;
           const double t[3] = {X[2]*q, 0, -X[0]*q}; for (int a = 0; a < 3; ++a) y[a] = z[(a+1)%3]*t[(a+2)%3] - z[(a+2)%3]*t[(a+1)%3];
           for (int a = 0; a < 3; ++a) ue[a] = 0; for (int a = 0; a < 3; ++a) { ue[0] += z[a]*n[a]; ue[1] += t[a]*n[a]; ue[2] += y[a]*n[a]; } } return true; } ent = 0; }
     if (x == 0) { if (--i < 0) return false; ent = 1; }
@@ -213,15 +231,63 @@ inline bool March(const MeshCs &M, double r0, const MeshCs::Pt &p0, int i, int j
 // and the inner families (a chord depends on p alone).  The core p: the chord in the first shell is the mean chord of the
 // line's own ring in p^2, so that shell is exact too.  nta: azimuths of a tangent family over 2 pi (two half circles, one line both
 // ways); lock: that many neighbouring core strata share p and psi and split the start cell (less F2 noise)
-// all: the lines all + 0, nr, 2 nr .. alone and without their segments, the other lines' records zeros.  Else the lines want, in
-// this order, with their segments
+// me, nr: this rank makes the lines me, me + nr .. alone, the others' records are zeros
 template <class M_>
-Set Build(const M_ &M, int nc, int npsi, int nt_, int nthr, int nta, int lock, const std::vector<Line> *want, int all = 0, int nr = 1) {
+void Trace(const M_ &M, Line &ln, const Rungs &g, std::vector<Raw> &a, std::vector<Raw> &b) {
+  typename M_::Pt at; { double *x = reinterpret_cast<double *>(&at); for (size_t q = 0; q < sizeof(at)/sizeof(double); ++q) x[q] = ln.at[q]; }
+  const double *u = ln.u, v[3] = {-u[0], -u[1], -u[2]}; const int i = ln.c0[0], j = ln.c0[1], k = ln.c0[2]; a.clear(); b.clear();
+  if (!March(M, ln.r, at, i, j, k, u, a, ln.ue[1], g, ln.core)) { std::fprintf(stderr, "line fell below the cut\n"); std::exit(1); }
+  if (ln.core == 0) { if (!March(M, ln.r, at, i, j, k, v, b, ln.ue[0], g, 0)) { std::fprintf(stderr, "tangent below the cut\n"); std::exit(1); }
+    std::vector<Raw> c; for (int q = (int)b.size() - 1; q >= 0; --q) { Raw r = b[q]; std::swap(r.x, r.e); for (int z = 0; z < 3; ++z) { std::swap(r.xi[z], r.xi[z+3]); const double q0 = r.fe[z]; r.fe[z] = -r.fx[z]; r.fx[z] = -q0; } for (double &z : r.n) z = -z; c.push_back(r); }
+    Raw &mm = c.back(); mm.l += a[0].l; mm.x = a[0].x; for (int z = 3; z < 6; ++z) mm.xi[z] = a[0].xi[z]; for (int q = 0; q < 3; ++q) { mm.n[q] = a[0].n[q]; mm.fx[q] = a[0].fx[q]; } for (size_t q = 1; q < a.size(); ++q) c.push_back(a[q]); a.swap(c); a[0].e = 1; }
+  else { a[0].e = 0; for (int q = 0; q < 3; ++q) ln.ue[0][q] = v[q]; }
+  if (ln.ns != 0 && ln.ns != static_cast<int>(a.size())) { std::fprintf(stderr, "ray_trk: a line made twice differs\n"); std::exit(1); }
+  ln.ns = a.size();
+  for (int d = 0; d < 2; ++d) { const Raw &r = d ? a.back() : a[0]; ln.e[d][0] = r.i; M.Slot(r.i, r.j, r.k, r.a, ln.e[d][1], ln.e[d][2]); for (int q = 0; q < 2; ++q) ln.xe[d][q] = r.xi[(d ? 4 : 1) + q]; }
+}
+// f(o, scratch) for o = a, a + step .. < n, on nthr threads
+inline void Each(int nthr, int a, int step, int n, const std::function<void(int, std::vector<Raw> &, std::vector<Raw> &)> &f) { std::vector<std::thread> T;
+  for (int t = 0; t < nthr; ++t) T.emplace_back([&, t]() { std::vector<Raw> x, y; for (int64_t o = a + (int64_t)t*step; o < n; o += (int64_t)nthr*step) f((int)o, x, y); });
+  for (auto &t : T) t.join(); }
+// the segments of the lines want, in this order
+template <class M_>
+Set Segments(const M_ &M, int nthr, const Rungs &g, const std::vector<Line> &want) {
+  Set S; S.ln = want; int64_t n = 0; for (Line &l : S.ln) { l.s0 = n; n += l.ns; } S.sg.resize(n); S.wl.resize(n);
+  Each(nthr, 0, 1, S.ln.size(), [&](int o, std::vector<Raw> &a, std::vector<Raw> &b) { Line &ln = S.ln[o]; Trace(M, ln, g, a, b); int64_t at_ = ln.s0;
+    for (auto &r : a) { Seg s; int c, z; M.Slot(r.i, r.j, r.k, r.a, c, z); s.i = r.i; s.j = c; s.dk = z; s.xf = r.x; s.xb = r.e; s.len = r.l; for (int q = 0; q < 3; ++q) { s.n[q] = r.n[q]; s.fe[q] = r.fe[q]; s.fx[q] = r.fx[q]; } for (int q = 0; q < 6; ++q) s.xi[q] = r.xi[q]; S.sg[at_] = s; S.wl[at_++] = r.l; } });
+  return S;
+}
+// Lines merged on their way out.  At a rung (the lower face of shell f) the ends that stop there are sorted by the cell of the
+// face they leave through and by their direction at that point: on the lowest rung into the nc rings of equal area times npsi
+// azimuths of the disc of the star below it, for good; on the others into bins about da wide, again on every rung.  A bin's
+// line starts at the mean place, in the mean azimuth; its weight w' = sum w and its mu' = w'/sum(w/mu) keep the energy that
+// crosses the face and the energy density at it.  Up it carries sum(w I)/w', down it gives its light to every one of them.
+// ln: all ranks' lines, the merged ones after them, a line's number its id; all(v, n): every rank's records v[n ..] from their parts
+template <class M_>
+void Merge(const M_ &M, std::vector<Line> &ln, const Rungs &g, int nthr, int me, int nr, const std::function<void(std::vector<Line> &, size_t)> &all) {
+  struct Sum { double w = 0, wm = 0, x[2] = {0, 0}, v[3] = {0, 0, 0}; std::vector<std::pair<int, int>> of; };
+  const double dz = 0.5*M_PI/g.nz;
+  for (int f = g.f0; f > 0 && f < M.n1; ++f) { if (!g.on[f]) continue;
+    std::map<std::pair<int, int>, Sum> B; const int n0 = ln.size();
+    for (int l = 0; l < n0; ++l) for (int d = ln[l].core == 0 ? 0 : 1; d < 2; ++d) { const Line &q = ln[l]; if (q.ns == 0 || q.e[d][0] != f - 1) continue;
+      const double mu = std::min(1.0, q.ue[d][0]), ps = atan2(q.ue[d][2], q.ue[d][1])/(2*M_PI), y = ps - floor(ps); int a, b, na;
+      if (f == g.f0) { a = std::min(g.nc - 1, (int)(g.nc*(1 - mu*mu))); na = g.npsi; b = (int)floor(na*y + 0.5*(a & 1))%na; }
+      else { a = std::min(g.nz - 1, (int)(acos(mu)/dz)); na = std::max(4, 4*(int)lround(2*M_PI*sin((a + 0.5)*dz)/g.da/4)); b = std::min(na - 1, (int)(na*y)); }
+      Sum &z = B[{q.e[d][1], a*4096 + b}]; z.w += q.wd; z.wm += q.wd/mu; for (int c = 0; c < 2; ++c) z.x[c] += q.wd*q.xe[d][c]; for (int c = 0; c < 3; ++c) z.v[c] += q.wd*q.ue[d][c]; z.of.push_back({l, d}); }
+    for (auto &p : B) { const Sum &z = p.second; Line q = Line{}; q.id = ln.size(); q.core = (f == g.f0) ? 2 : 3; q.wd = z.w; q.r = M.rf[f]; q.c0[0] = f; M.Cell(f, p.first.first, q.c0[1], q.c0[2]);
+      const auto at = M.Place(f, q.c0[1], q.c0[2], z.x[0]/z.w, z.x[1]/z.w); const double *x = reinterpret_cast<const double *>(&at); for (size_t c = 0; c < sizeof(at)/sizeof(double); ++c) q.at[c] = x[c];
+      const double mu = std::min(1.0, z.w/z.wm), h = sqrt(z.v[1]*z.v[1] + z.v[2]*z.v[2]), sn = h > 0 ? sqrt(1 - mu*mu)/h : 0; q.u[0] = h > 0 ? mu : 1; q.u[1] = sn*z.v[1]; q.u[2] = sn*z.v[2];
+      for (auto &o : z.of) ln[o.first].to[o.second] = q.id;
+      ln.push_back(q); }
+    Each(nthr, n0 + me, nr, ln.size(), [&](int o, std::vector<Raw> &a, std::vector<Raw> &b) { Trace(M, ln[o], g, a, b); });
+    all(ln, n0); for (size_t l = n0; l < ln.size(); ++l) ln[l].to[0] = ln[l].to[1] = -1; } }
+template <class M_>
+std::vector<Line> Build(const M_ &M, int nc, int npsi, int nt_, int nthr, int nta, int lock, const Rungs &g_, int me, int nr) {
   const double rc = M.rf[0], R = M.rf[M.n1], om = M.Om();
   const bool vol = nt_ <= 0, pair = nt_ == 0; const int nt = pair ? (M.n1 + 1)/2 : vol ? M.n1 : nt_, ncol = M.Cols(), npt = (nta > 0 ? nta : npsi)/2;
   const int Nc = nc*npsi*ncol, Nt = nt*npt*ncol, nl = Nc + Nt;
   const double q1 = 0.7548776662466927, q2 = 0.5698402909980532; auto fr = [](double x) { return x - floor(x); };
-  Set S; if (want) { S.ln = *want; int64_t n = 0; for (Line &l : S.ln) { l.s0 = n; n += l.ns; } S.sg.resize(n); S.wl.resize(n); } else { S.ln.resize(nl); }
+  std::vector<Line> S(nl);
   if (npsi < 4 || npsi%4 || npt < 2 || npt%2 || lock < 1 || nc%lock) { std::fprintf(stderr, "ray_trk: npsi, nta multiples of 4, nc of lock\n"); std::exit(1); }
   std::vector<double> yp(nt), wp(nt);
   auto corep = [&](int ag, int qf) { const int h = npsi/4; const double ya = rc*rc*lock*(ag + (double)qf/h)/nc, yb = std::min(rc*rc*lock*(ag + (qf + 1.0)/h)/nc, rc*rc), r1 = M.rf[1];
@@ -250,9 +316,7 @@ Set Build(const M_ &M, int nc, int npsi, int nt_, int nthr, int nta, int lock, c
       const double w = V[i]/ch(i, y); for (int q = 0; q < N; ++q) V[q] -= w*ch(q, y);
       if (!(w > 0) || (i + 1 < N && fabs(V[i+1]) > 1e-9*w*ch(i+1, y))) { std::fprintf(stderr, "ray_trk: no line pair holds the volumes of shells %d, %d: more core lines (ray_trk_nc)\n", i, i + 1); std::exit(1); }
       yp[k] = (y - rc*rc)/(R*R - rc*rc); wp[k] = w/(R*R - rc*rc); } }
-  std::vector<std::thread> T;
-  for (int t = 0; t < nthr; ++t) T.emplace_back([&, t]() { std::vector<Raw> a, b;
-    const int no = S.ln.size(); for (int o = want ? t : all + t*nr; o < no; o += want ? nthr : nthr*nr) { Line &ln = S.ln[o]; const int l = want ? ln.id : o, core = l < Nc, q0 = core ? l : l - Nc; double wst = 1;
+  Each(nthr, me, nr, nl, [&](int l, std::vector<Raw> &a, std::vector<Raw> &b) { Line &ln = S[l]; const int  core = l < Nc, q0 = core ? l : l - Nc; double wst = 1;
       const int fam = q0/ncol, np = core ? npsi : npt, a0 = fam/np, q = fam%np; int j, k0; M.Col(q0%ncol, j, k0);
       // ONE set (p, psi, offset in units of the cell) for every surface cell; psi strata in mirror
       const int h = core ? npsi/4 : npt/2; int qf = q, st = 0, sf = 0;   // pairs with mirrored offsets: no net lateral bias
@@ -266,25 +330,18 @@ Set Build(const M_ &M, int nc, int npsi, int nt_, int nthr, int nta, int lock, c
       else if (vol) { u0 = (tanp(a0, qf) - rc*rc)/(R*R - rc*rc); wst = wp[a0]*nt; } else { const double y0 = pow((double)a0/nt, 1.5), y1 = pow((a0 + 1.0)/nt, 1.5); u0 = y0 + sb*(y1 - y0); wst = (y1 - y0)*nt; }
       int FL = 1;
       if (!M.f.empty()) { const double p = core ? 0 : sqrt(rc*rc + (R*R - rc*rc)*u0); int i = 0; while (M.rf[i+1] <= p) ++i; FL = M.f[i]; for (; i < M.n1; ++i) FL = std::min(FL, M.f[i]);
-        if (j%FL || k0%FL) { continue; }   // (no such start)
+        if (j%FL || k0%FL) { return; }   // (no such start)
         wst *= FL; }
       wst *= M.Share(j, k0, FL);   // (the cell's own solid angle)
       const double p2 = core ? rc*rc*u0 : rc*rc + (R*R - rc*rc)*u0, psi = (core ? 2 : 1)*M_PI*u1, p = sqrt(p2);
       const auto at = M.Begin(j, k0, oj, ok, FL);
-      const double mu = core ? sqrt(1 - p2/(rc*rc)) : 0.0, sm = sqrt(1 - mu*mu); double u[3] = {mu, sm*cos(psi), sm*sin(psi)}, v[3] = {-u[0], -u[1], -u[2]};
-      a.clear(); b.clear(); int i = 0; if (!core) { while (M.rf[i+1] <= p) ++i; }
+      const double mu = core ? sqrt(1 - p2/(rc*rc)) : 0.0, sm = sqrt(1 - mu*mu); const double u[3] = {mu, sm*cos(psi), sm*sin(psi)};
+      int i = 0; if (!core) { while (M.rf[i+1] <= p) ++i; }
       j /= M.F(i); k0 /= M.F(i);
-      if (!March(M, core ? rc : p, at, i, j, k0, u, a, ln.ue[1])) { std::fprintf(stderr, "line fell below the cut\n"); std::exit(1); }
-      if (!core) { if (!March(M, p, at, i, j, k0, v, b, ln.ue[0])) { std::fprintf(stderr, "tangent below the cut\n"); std::exit(1); }
-        std::vector<Raw> c; for (int q = (int)b.size() - 1; q >= 0; --q) { Raw r = b[q]; std::swap(r.x, r.e); for (int z = 0; z < 3; ++z) { std::swap(r.xi[z], r.xi[z+3]); const double q0 = r.fe[z]; r.fe[z] = -r.fx[z]; r.fx[z] = -q0; } for (double &z : r.n) z = -z; c.push_back(r); }
-        Raw &mm = c.back(); mm.l += a[0].l; mm.x = a[0].x; for (int z = 3; z < 6; ++z) mm.xi[z] = a[0].xi[z]; for (int q = 0; q < 3; ++q) { mm.n[q] = a[0].n[q]; mm.fx[q] = a[0].fx[q]; } for (size_t q = 1; q < a.size(); ++q) c.push_back(a[q]); a.swap(c); a[0].e = 1; }
-      else { a[0].e = 0; for (int q = 0; q < 3; ++q) ln.ue[0][q] = v[q]; }
-      if (!want) { ln.id = l; ln.ns = a.size(); ln.core = core; ln.wd = core ? M_PI*rc*rc*om/Nc : M_PI*(R*R - rc*rc)*om/(2.0*Nt); ln.wd *= wst;
-        for (int d = 0; d < 2; ++d) { const Raw &r = d ? a.back() : a[0]; ln.e[d][0] = r.i; M.Slot(r.i, r.j, r.k, r.a, ln.e[d][1], ln.e[d][2]); } continue; }
-      if (ln.ns != static_cast<int>(a.size())) { std::fprintf(stderr, "ray_trk: a line made twice differs\n"); std::exit(1); }
-      int64_t at_ = ln.s0;
-      for (auto &r : a) { Seg s; int c, z; M.Slot(r.i, r.j, r.k, r.a, c, z); s.i = r.i; s.j = c; s.dk = z; s.xf = r.x; s.xb = r.e; s.len = r.l; for (int q = 0; q < 3; ++q) { s.n[q] = r.n[q]; s.fe[q] = r.fe[q]; s.fx[q] = r.fx[q]; } for (int q = 0; q < 6; ++q) s.xi[q] = r.xi[q]; S.sg[at_] = s; S.wl[at_++] = r.l; } } });
-  for (auto &t : T) t.join();
+      ln.id = l; ln.core = core; ln.wd = core ? M_PI*rc*rc*om/Nc : M_PI*(R*R - rc*rc)*om/(2.0*Nt); ln.wd *= wst;
+      ln.r = core ? rc : p; ln.c0[0] = i; ln.c0[1] = j; ln.c0[2] = k0; for (int q = 0; q < 3; ++q) ln.u[q] = u[q];
+      const double *x = reinterpret_cast<const double *>(&at); for (size_t q = 0; q < sizeof(at)/sizeof(double); ++q) ln.at[q] = x[q];
+      Trace(M, ln, g_, a, b); });
   return S;
 }
 }  // namespace trk

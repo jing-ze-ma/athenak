@@ -1305,11 +1305,19 @@ class RadiationVet {
   bool trk_shell = true;   // ray_trk_shell: the shell-mean light told exactly
   RayArr5D trk_cur;
   int trk_leaves = 8;     // runs of lines tallied alone: the most ranks (rays/sc_trk.hpp)
+  // ray_trk_merge (rays/sc_trk.hpp, TrkRungs): lines merged on their way out above the
+  // photosphere, from the mesh's shell trk_rung on (-1: nowhere; in the restart file)
+  bool trk_merge = false;
+  int trk_rung = -1;
+  ParameterInput *pin_trk_ = nullptr;
+  std::vector<int> trk_faces;   // the rungs, on whole mesh's shells
+  void TrkRungMove();
+  void TrkRungSet(const int k);
   void TrkSetup(int i0 = -1);
   int TrkBase() const;
   void TrkMove(const int i0);
   void TrkRoom(const bool ask);
-  int trk_0[2] = {0, 0};   // I^0's lines (first shell) and cut, for the first step's redos
+  int trk_0[3] = {0, 0, -1};   // I^0's lines (first shell), cut and first rung, for the first step's redos
   void TrkRedo(const bool save);
   void TrkStatic(const int c0, const int c1);
   Real TrkHeld(const RayArr5D &x, const DvceArray1D<Real> &g, const int64_t sh,
@@ -1328,7 +1336,7 @@ class RadiationVet {
   void TrkSpent(const DvceArray1D<Real> &a);
   void TrkLoad();
   void TrkPass();
-  template <int G, bool DOP, bool TD, bool KEEP>
+  template <int G, bool DOP, bool TD, bool KEEP, bool RUNG>
   void TrkWalk(TrkData &D, const int ib, const bool first);
   void TrkWalkOn(TrkData &D, const bool dop, const bool td, const int ib, const bool first);
   void TrkBookOn(TrkData &D, const int ib, const Real top, const int lv,
