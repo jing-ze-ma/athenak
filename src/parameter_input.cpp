@@ -1042,7 +1042,8 @@ void ParameterInput::ReportUnreadParameters() {
       {"rad_vet", "face_in", "false"},
       {"rad_vet", "ray_slope", "false"}, {"rad_vet", "ray_book", "false"},
       {"rad_vet", "ray_book_face_f", "false"},
-      {"hydro", "wb_ext_ref", "false"}, {"mhd", "wb_ext_ref", "false"} };
+      {"hydro", "wb_ext_ref", "false"}, {"mhd", "wb_ext_ref", "false"},
+      {"hydro", "wb_ext_keep", "false"}, {"mhd", "wb_ext_keep", "false"} };
   bool rst = false;
   for (auto &b : block) {
     for (auto &l : b.line) {rst = rst || !l.rst.empty();}

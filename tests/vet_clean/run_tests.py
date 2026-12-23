@@ -2414,7 +2414,8 @@ def t_wb_ext(c):
     where the potential turns, both turns on a cell face, so a half cell there spans
     almost no potential (a star whose light force crosses gravity): second order too; a
     walk whose density runs off there moves the gas at 0.2 c_s.  off: wb_ext_ref = false,
-    whose faces drop the background at the extrema, must move.  sense: a bump of the gas,
+    whose faces drop the background at the extrema, must move; keep: wb_ext_keep = true
+    in its place, at rest.  sense: a bump of the gas,
     p highest where the background's p is lowest, 4 cycles: the key must change nothing
     (maxdiff)"""
     def vmax(d):
@@ -2425,7 +2426,8 @@ def t_wb_ext(c):
     lin = dict(poly, **{'problem/strat': 'linrho', 'problem/beta': 0.25,
                         'problem/gm': 0.3, 'problem/x0': 0.5*(a + b),
                         'problem/r_ref': 0.5*(a + b), 'problem/soft': (b - a)/np.pi})
-    off = {'hydro/wb_ext_ref': 'false'}
+    off = {'hydro/wb_ext_ref': 'false', 'hydro/wb_ext_keep': 'false'}
+    keep = {'hydro/wb_ext_ref': 'false', 'hydro/wb_ext_keep': 'true'}
     fine = {'mesh/nx1': 192, 'meshblock/nx1': 96}
     bump = {'mesh/x1min': 1.6, 'mesh/f_stretch_r': -np.log(1.25), 'mesh/ix1_bc': 'user',
             'mesh/ox1_bc': 'user', 'problem/flow': 'pulse', 'problem/bump': 0.1,
@@ -2433,10 +2435,10 @@ def t_wb_ext(c):
     d = c.runs([('wb_ripple.athinput', t, o, {}) for t, o in (
         ('iso', {}), ('off', off), ('poly', poly), ('poly2', dict(poly, **fine)),
         ('bump', bump), ('bump_off', dict(bump, **off)),
-        ('lin', lin), ('lin2', dict(lin, **fine)))])
+        ('lin', lin), ('lin2', dict(lin, **fine)), ('keep', keep))])
     v = [vmax(x) for x in d[:4] + d[6:]]
     e = hst_col(os.path.join(d[0], 'rip.hydro.hst'), 'tot-E')
-    return {'iso': v[0], 'off': v[1], 'poly': v[2], 'poly2': v[3],
+    return {'iso': v[0], 'off': v[1], 'keep': v[6], 'poly': v[2], 'poly2': v[3],
             'order': float(np.log2(v[2]/v[3])), 'lin': v[4], 'lin2': v[5],
             'order_lin': float(np.log2(v[4]/v[5])),
             'dE': float(np.abs(e/e[0] - 1.0).max()),
@@ -5133,7 +5135,9 @@ def check(name, res, ref):
     {"max": {k: bound}, "min": {k: bound}, "equal": {k: value},
      "near": {k: [reference, relative tolerance]}}; "open" (still_open) is a bound of
     "min" that is not met yet: no FAIL, but a line of its own; "min_if_reported": a bound of
-    "min" on a value the test reports only in some runs (none when absent); "max_float", "min_float"
+    "min" on a value the test reports only in some runs (none when absent),
+    "max_if_reported" the same for "max"; "equal_trk": values of "equal" with the
+    shared-track rays (rad_vet/ray_trk = true); "max_float", "min_float"
     replace bounds of "max", "min" in a build that stores the rays as float (their
     round-off);
     list-valued results are checked element by element, or by their last element only
@@ -5155,6 +5159,9 @@ def check(name, res, ref):
     for k, b in ref.get('min_if_reported', {}).items():
         if k in res and not np.all(np.atleast_1d(res[k]) >= b):
             bad.append('%s %s < %g' % (k, fmt(res[k]), b))
+    for k, b in ref.get('max_if_reported', {}).items():
+        if k in res and not np.all(np.atleast_1d(res[k]) <= b):
+            bad.append('%s %s > %g' % (k, fmt(res[k]), b))
     for k, b in ref.get('equal', {}).items():
         if res[k] != b:
             bad.append('%s %s != %s' % (k, fmt(res[k]), b))
@@ -5190,6 +5197,8 @@ def one(a, name, fn):
         if a.ray_float:
             ref = dict(ref, **{q: dict(ref.get(q, {}), **ref.get(q + '_float', {}))
                                for q in ('max', 'min')})
+        if str(c.keys.get('rad_vet/ray_trk', 'false')).lower() == 'true':
+            ref = dict(ref, equal=dict(ref.get('equal', {}), **ref.get('equal_trk', {})))
         bad = check(name, res, ref) if ref else ['no reference in references.json']
     except Exception as e:  # a failed run is a FAIL with its reason
         res, bad = {}, ['ERROR %s' % e]

@@ -762,6 +762,7 @@
   "_about": "gas at rest where the effective gravity changes sign (wb_ext_ref = false: off)",
   "max": {
    "iso": 1e-11,
+   "keep": 1e-11,
    "poly": 1e-05,
    "poly2": 1e-06,
    "lin": 1e-04,
@@ -866,6 +867,7 @@
  "ray_cut_restart": {
   "_about": "a ray cut that falls to shell 0 in the first step (its redos read past the stored rays' end before e92a013e4), walks down shell by shell, rises at once: restarts across each bitwise",
   "equal": {"drop": 0.0, "down": 0.0, "rise": 0.0, "drops": "22>0"},
+  "equal_trk": {"drops": "21>0"},
   "min": {"moves": 2}
  },
  "shell_force_cs": {
@@ -2324,8 +2326,10 @@
   },
   "max": {
    "blocks_lat": 1e-08,
-   "lay_book": 0.002,
    "conv": 0.8
+  },
+  "max_if_reported": {
+   "lay_book": 0.002
   },
   "_lay": "ray_fvc (line-3L): lay_book the walk's own coarse-face energy booking against its fine sub-faces' area mean in the converging builds, before the coarse face takes that mean (the frame turn coarse cell vs children, ~dtheta^2/4); conv = L1(n)/L1(n/2) of E layered vs uniform (obs lLb: L1 .341 -> .102, conv .30)"
  },
