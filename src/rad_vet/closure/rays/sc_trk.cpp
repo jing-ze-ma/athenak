@@ -736,7 +736,7 @@ void RadiationVet::TrkSetup(int i0) {
       rg.thin = (q >= 3) ? trk_faces[q-3] - i0 : 0;
     }
     rg.nc = trk_set[0]; rg.npsi = trk_set[1];
-    rg.um = sin(0.5*trk_ang); rg.da = trk_ang*2.0/3.0;
+    rg.um = sin(0.5*trk_ang); rg.da = trk_ang*2.0/3.0; rg.dl = -2.0*log(cos(trk_ang));
     rg.nz = std::max(1, static_cast<int>(lround(0.5*M_PI/rg.da)));
   }
   trk::Mesh M;

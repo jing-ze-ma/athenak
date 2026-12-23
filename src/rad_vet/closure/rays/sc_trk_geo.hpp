@@ -70,7 +70,7 @@ struct Line { int64_t s0; int id, ns, core, e[2][3]; double wd, ue[2][3], xe[2][
 // are p^2 over its radius^2, up to the base's p, and they start in its cells, followed down to the base.  With the tangent
 // families numbered from the mesh's shell 0 a line then is the same one for every base below its own p: a moved base makes
 // lines longer or shorter, draws none anew, and shifts light only by the few lines between the two bases
-struct Rungs { std::vector<char> on; int f0 = -1, nc = 0, npsi = 0, nz = 0, thin = 0, base = 0, hang = 0; double um = 0, da = 0;
+struct Rungs { std::vector<char> on; int f0 = -1, nc = 0, npsi = 0, nz = 0, thin = 0, base = 0, hang = 0; double um = 0, da = 0, dl = 0;
   bool Stops(int f, int core, double mu) const { return f0 >= 0 && on[f] && core != 2 && mu > um; } };
 struct Set { std::vector<Line> ln; std::vector<Seg> sg; std::vector<double> wl; };
 
@@ -267,24 +267,29 @@ Set Segments(const M_ &M, int nthr, const Rungs &g, const std::vector<Line> &wan
 }
 // Lines merged on their way out.  At a rung (the lower face of shell f) the ends that stop there are sorted by the cell of the
 // face they leave through and by their direction at that point: on the lowest rung into the nc rings of equal area times npsi
-// azimuths of the disc of the star below it, for good; on the others into bins about da wide, again on every rung.  A bin's
-// line starts at the mean place, in the mean azimuth; its weight w' = sum w and its mu' = w'/sum(w/mu) keep the energy that
-// crosses the face and the energy density at it.  Up it carries sum(w I)/w', down it gives its light to every one of them.
+// azimuths of the disc of the star below it, for good; on the others into bins about da wide, again on every rung, and no wider
+// than dl in ln p, the rungs' own spacing (far out, all the light of the star's rim comes from less than da: its lines keep the
+// p they had where they were tangent).  A bin's line starts at the mean place, in the mean azimuth; its weight w' = sum w keeps
+// the energy that crosses the face, its mu'^2 = sum(w mu)/sum(w/mu) the light's <mu^2> (1/mu' as the mean of 1/mu would lose
+// the spread of mu: K_rr/J too small by it).  Up it carries sum(w I)/w', down it gives its light to every one of them.
 // ln: all ranks' lines, the merged ones after them, a line's number its id; all(v, n): every rank's records v[n ..] from their parts
 template <class M_>
 void Merge(const M_ &M, std::vector<Line> &ln, const Rungs &g, int nthr, int me, int nr, const std::function<void(std::vector<Line> &, size_t)> &all) {
-  struct Sum { double w = 0, wm = 0, x[2] = {0, 0}, v[3] = {0, 0, 0}; std::vector<std::pair<int, int>> of; };
+  struct Sum { double w = 0, wm = 0, wu = 0, x[2] = {0, 0}, v[3] = {0, 0, 0}; std::vector<std::pair<int, int>> of; };
   const double dz = 0.5*M_PI/g.nz;
   for (int f = g.f0; f > 0 && f < M.n1; ++f) { if (!g.on[f]) continue;
     std::map<std::pair<int, int>, Sum> B; const int n0 = ln.size();
+    std::vector<double> ed = {-0.5*M_PI};   // (the rings' outer edges, - the angle to the normal)
+    for (double t = 0.5*M_PI; ; ) { t = std::max(t - dz, asin(sin(t)*exp(-g.dl))); if (sin(t) < M.rf[g.f0]/M.rf[f]) break; ed.push_back(-t); }
     for (int l = 0; l < n0; ++l) for (int d = ln[l].core == 0 ? 0 : 1; d < 2; ++d) { const Line &q = ln[l]; if (q.ns == 0 || q.e[d][0] != f - 1) continue;
       const double mu = std::min(1.0, q.ue[d][0]), ps = atan2(q.ue[d][2], q.ue[d][1])/(2*M_PI), y = ps - floor(ps); int a, b, na;
       if (f == g.f0) { a = std::min(g.nc - 1, (int)(g.nc*(1 - mu*mu))); na = g.npsi; b = (int)floor(na*y + 0.5*(a & 1))%na; }
-      else { a = std::min(g.nz - 1, (int)(acos(mu)/dz)); na = std::max(4, 4*(int)lround(2*M_PI*sin((a + 0.5)*dz)/g.da/4)); b = std::min(na - 1, (int)(na*y)); }
-      Sum &z = B[{q.e[d][1], a*4096 + b}]; z.w += q.wd; z.wm += q.wd/mu; for (int c = 0; c < 2; ++c) z.x[c] += q.wd*q.xe[d][c]; for (int c = 0; c < 3; ++c) z.v[c] += q.wd*q.ue[d][c]; z.of.push_back({l, d}); }
+      else { a = std::upper_bound(ed.begin(), ed.end(), -acos(mu)) - ed.begin(); const double t = -0.5*(ed[a-1] + (a < (int)ed.size() ? ed[a] : 0));
+        na = std::max(4, 4*(int)lround(2*M_PI*sin(t)/g.da/4)); b = std::min(na - 1, (int)(na*y)); }
+      Sum &z = B[{q.e[d][1], a*4096 + b}]; z.w += q.wd; z.wm += q.wd/mu; z.wu += q.wd*mu; for (int c = 0; c < 2; ++c) z.x[c] += q.wd*q.xe[d][c]; for (int c = 0; c < 3; ++c) z.v[c] += q.wd*q.ue[d][c]; z.of.push_back({l, d}); }
     for (auto &p : B) { const Sum &z = p.second; Line q = Line{}; q.id = ln.size(); q.core = (f == g.f0) ? 2 : 3; q.wd = z.w; q.r = M.rf[f]; q.c0[0] = f; M.Cell(f, p.first.first, q.c0[1], q.c0[2]);
       const auto at = M.Place(f, q.c0[1], q.c0[2], z.x[0]/z.w, z.x[1]/z.w); const double *x = reinterpret_cast<const double *>(&at); for (size_t c = 0; c < sizeof(at)/sizeof(double); ++c) q.at[c] = x[c];
-      const double mu = std::min(1.0, z.w/z.wm), h = sqrt(z.v[1]*z.v[1] + z.v[2]*z.v[2]), sn = h > 0 ? sqrt(1 - mu*mu)/h : 0; q.u[0] = h > 0 ? mu : 1; q.u[1] = sn*z.v[1]; q.u[2] = sn*z.v[2];
+      const double mu = std::min(1.0, sqrt(z.wu/z.wm)), h = sqrt(z.v[1]*z.v[1] + z.v[2]*z.v[2]), sn = h > 0 ? sqrt(1 - mu*mu)/h : 0; q.u[0] = h > 0 ? mu : 1; q.u[1] = sn*z.v[1]; q.u[2] = sn*z.v[2];
       for (auto &o : z.of) ln[o.first].to[o.second] = q.id;
       ln.push_back(q); }
     Each(nthr, n0 + me, nr, ln.size(), [&](int o, std::vector<Raw> &a, std::vector<Raw> &b) { Trace(M, ln[o], g, a, b); });
