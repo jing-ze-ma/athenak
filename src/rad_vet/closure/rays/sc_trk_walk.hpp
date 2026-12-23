@@ -90,6 +90,73 @@ void TrkCross(const TrkReal d, const TrkReal y, const TrkReal Sa, const TrkReal 
   TrkCross(d, y, Sa, Sb, D, out, mean, p, h);
 }
 
+// what t, p and h of a depth d are above those of the depth dv = d + e (floats; no two nearly
+// equal numbers are subtracted, so that a small change keeps its digits):
+//   dt = t (1 - exp(-e)),  dv dp = e p - dt,  dv dh = e h - dp;
+// both thin: the series of h and of its change in one pass, dp = e h - dv dh, dt = e p - dv dp
+KOKKOS_INLINE_FUNCTION
+void TrkGHWas(const float d, const float e, const float t, const float p, const float h,
+              const float dv, float &tv, float &pv, float &hv, float &dt, float &dp,
+              float &dh) {
+  using Kokkos::fma;
+  if (Kokkos::fmax(d, dv) < 1.0f) {
+    float a = 1.0f/3628800, b = 0.0f;
+    auto up = [&](const float c) {b = fma(e, a, -dv*b); a = fma(-d, a, c);};
+    up(1.0f/362880);
+    up(1.0f/40320);
+    up(1.0f/5040);
+    up(1.0f/720);
+    up(1.0f/120);
+    up(1.0f/24);
+    up(1.0f/6);
+    up(0.5f);
+    dh = b;
+    dp = fma(e, h, -dv*dh);
+    dt = fma(e, p, -dv*dp);
+  } else if (dv < 0.5f) {   // (d >= 1: the three are far apart)
+    float a = 1.0f/40320;
+    a = fma(-dv, a, 1.0f/5040);
+    a = fma(-dv, a, 1.0f/720);
+    a = fma(-dv, a, 1.0f/120);
+    a = fma(-dv, a, 1.0f/24);
+    a = fma(-dv, a, 1.0f/6);
+    hv = fma(-dv, a, 0.5f);
+    pv = fma(-dv, hv, 1.0f);
+    tv = fma(-dv, pv, 1.0f);
+    dt = t - tv;
+    dp = p - pv;
+    dh = h - hv;
+    return;
+  } else {
+    const float i = 1.0f/dv;
+    dt = (Kokkos::fabs(e) < 0.5f) ? -t*Kokkos::expm1(-e) : t - Kokkos::exp(-dv);
+    dp = fma(e, p, -dt)*i;
+    dh = fma(e, h, -dp)*i;
+  }
+  tv = t - dt;
+  pv = p - dp;
+  hv = h - dh;
+}
+
+// The same crossing in a cell as it was: depth d (1 - c), source y (1 - x) S_V, S_V at its two
+// ends below S by di, dt.  u: what enters now above y Sa, dT = y (Sb - Sa); t, p, h of d.
+// W: L - L_V of what enters, on to the exit's; the mean's is returned.  All by the changes
+// themselves (A, B: of y S at the ends):
+//   W' = B + u dt + (W - A) t_V - dT dp - (B - A) p_V, the mean's (A + B)/2 + u dp + (W - A) p_V
+//   - dT dh - (B - A) h_V
+KOKKOS_INLINE_FUNCTION
+float TrkCrossWas(const float d, const float t, const float p, const float h, const float y,
+                  const float Sa, const float Sb, const float u, const float dT, const float c,
+                  const float x, const float di, const float dt, float &W) {
+  using Kokkos::fma;
+  if (c == 0.0f && x == 0.0f && di == 0.0f && dt == 0.0f && W == 0.0f) {return 0.0f;}
+  const float A = y*fma(x, Sa - di, di), B = y*fma(x, Sb - dt, dt), w = W - A, g = B - A;
+  float tv, pv, hv, et, ep, eh;
+  TrkGHWas(d, -c*d, t, p, h, d*(1.0f - c), tv, pv, hv, et, ep, eh);
+  W = fma(u, et, fma(w, tv, B)) - fma(dT, ep, g*pv);
+  return fma(u, ep, fma(w, pv, 0.5f*(A + B))) - fma(dT, eh, g*hv);
+}
+
 // The time term q (Io - <I>) of a crossing, ql its depth.  M0, o0: the static mean and exit
 // light for what enters now, c0 = ql (M0 - Io), qi = ql Io; dm, dx: what the term adds to the
 // two.  The relation of a crossing's mean and exit must hold no dt (else the cells' equations
@@ -403,16 +470,16 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       if constexpr (TD) {
         using Kokkos::fma;
         // the same crossing of the cells as they were: W on to its exit, its mean
-        auto past = [&](const float c_, const float x_, const TrkReal di, const TrkReal dt,
+        const float df = static_cast<float>(c.d), yf = static_cast<float>(c.xa);
+        const float tf = static_cast<float>(fma(-c.d, p, TrkReal(1.0)));
+        const float pf = static_cast<float>(p), hf = static_cast<float>(h);
+        const float af = static_cast<float>(Ta), bf = static_cast<float>(Tb);
+        const float uf = static_cast<float>(D0 - (c.xa - 1)*Ta);
+        const float gf = static_cast<float>(c.xa*(Tb - Ta));
+        auto past = [&](const float c_, const float x_, const float di, const float dt,
                         float &W) {
-          if (c_ == 0.0f && x_ == 0.0f && di == 0.0 && dt == 0.0 && W == 0.0f) {
-            return TrkReal(0.0);
-          }
-          TrkReal o, w;
-          TrkCross(c.d*(1 - static_cast<TrkReal>(c_)), c.xa*(1 - static_cast<TrkReal>(x_)),
-                   Ta - di, Tb - dt, D0 - W + di, o, w);
-          W = static_cast<float>(dn - o + dt);
-          return dm - w + TrkReal(0.5)*(di + dt);
+          return static_cast<TrkReal>(TrkCrossWas(df, tf, pf, hf, yf, af, bf, uf, gf,
+                                                  c_, x_, di, dt, W));
         };
         const TrkReal Wa = past(c.cv.a, c.xv.a, c.di.a, c.dt.a, W0);
         const TrkReal Wb = two ? past(c.cv.b, c.xv.b, c.di.b, c.dt.b, W1) : TrkReal(0.0);
