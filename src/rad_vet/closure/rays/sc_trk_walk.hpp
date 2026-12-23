@@ -143,8 +143,9 @@ void TrkCrossTime(const TrkReal d, const TrkReal ql, const TrkReal p, const TrkR
 //!   de/ds = -(chi + q) e - R + q e_V, in every crossing by its balance (TrkCrossTime).
 //! rs, rc are the rates of S and chi of the cell (D.rt; 1/cm) and q the inverse length of the
 //! step's own time formula, L_V, e_V the past of it.  R is exact in S and linear in chi.  The
-//! lag's own past e_V is held on the line, at points about one c dt apart (TrkPts), linear
-//! between them: over 1/q ~ c dt the equation itself smooths e where the gas is thin, and where
+//! lag's own past e_V is held on the line, at points about one c dt apart (TrkPts), between
+//! them the cubic with the slopes of the parabolas through each point and its neighbours (a
+//! straight line's error, the spacing squared at every step, adds up to first order in time): over 1/q ~ c dt the equation itself smooths e where the gas is thin, and where
 //! it is thick R makes e and e_V hardly matters.  Settled: R = e = 0, the static light to
 //! the last bit.  R's and e_V's means over a crossing act as constants in it.
 //! The old light is not negative: L - R/q + e_V >= 0 in the mean of every crossing (counted:
@@ -250,11 +251,12 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
     Cr c = get(s);
     const size_t sl = static_cast<size_t>(2*l + dir)*n3 + a;
     float Rt = 0.0f, El = 0.0f;
-    // the held lag: h1 the point ahead, V0, V1 (n0, n1: is there one) behind it and there, X
-    // twice the middle of the present crossing
+    // the held lag: h1 the point ahead, V0, V1 (n0, n1: is there one) behind it and there, V2
+    // the next one; G0, G1 the slopes at the first two times their distance; X twice the
+    // middle of the present crossing
     int h1 = P.h, X = P.x;
-    float V0 = 0.0f, V1 = 0.0f;
-    bool n0 = false, n1 = false;
+    float V0 = 0.0f, V1 = 0.0f, V2 = 0.0f, G0 = 0.0f, G1 = 0.0f;
+    bool n0 = false, n1 = false, n2 = false;
     auto row = [&](const int k) {return (2*static_cast<int64_t>(k) + dir)*nh + ah + a;};
     auto point = [&](const int k, bool &in) {
       in = held && k >= pl(l) && k < pl(l+1) && sg(ps(k)).c >= cc;
@@ -262,15 +264,37 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       const float y = la0(row(k));
       return Kokkos::fma(lv, la1(row(k)) - y, y);
     };
+    auto far = [&](const int k) {return static_cast<float>(Kokkos::abs(px(k) - px(k - st)));};
+    // the parabola's slope at the point k (V there, Va and Vb before and after it)
+    auto rise = [&](const int k, const float Va, const float V, const float Vb) {
+      const float ha = far(k), hb = far(k + st);
+      return ((V - Va)*(hb/ha) + (Vb - V)*(ha/hb))/(ha + hb);
+    };
+    // the slopes for the interval h1 - st to h1, of its points (at a line's end, or where the
+    // held part ends, that of the one parabola there is); Vp, np: the point before it
+    auto slopes = [&](const float Vp, const bool np) {
+      G0 = G1 = V1 - V0;
+      if (!n0 || !n1) {return;}
+      const float d = V1 - V0, w = far(h1);
+      if (np) {G0 = w*rise(h1 - st, Vp, V0, V1);}
+      if (n2) {G1 = w*rise(h1, V0, V1, V2);}
+      if (!np) {G0 = 2.0f*d - G1;}
+      if (!n2) {G1 = 2.0f*d - G0;}
+    };
     auto lag = [&](const int s) {
       if (!n0 || (n1 && ps(h1) == s)) {return V1;}
       if (!n1) {return V0;}
       const float w = static_cast<float>(X - px(h1 - st))/static_cast<float>(px(h1) - px(h1 - st));
-      return Kokkos::fma(w, V1 - V0, V0);
+      const float d = V1 - V0, z = 1.0f - w;
+      return Kokkos::fma(w, d, V0) + w*z*(z*(G0 - d) - w*(G1 - d));
     };
     if constexpr (TD) {
+      bool np;
+      const float Vp = point(h1 - 2*st, np);
       V0 = point(h1 - st, n0);
       V1 = point(h1, n1);
+      V2 = point(h1 + st, n2);
+      slopes(Vp, np);
       c.ev = lag(s);
     }
     TrkReal Sa, Dp;
@@ -376,10 +400,13 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       if constexpr (TD) {
         if (ps(h1) == s) {
           if (keep) {lac(row(h1)) = Em;}
+          const float Vp = V0;
+          const bool np = n0;
           h1 += st;
-          V0 = V1;
-          n0 = n1;
-          V1 = point(h1, n1);
+          V0 = V1; n0 = n1;
+          V1 = V2; n1 = n2;
+          V2 = point(h1 + st, n2);
+          slopes(Vp, np);
         }
       }
       if (--m == 0) {

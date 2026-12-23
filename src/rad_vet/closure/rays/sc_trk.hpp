@@ -80,7 +80,7 @@ struct TrkRange {
 // goes on with TrkData::st, 1 the way's start, 2 the first cell above the ray cut
 // x: twice the middle of s along the line (TrkPts), h the first point from s on
 struct TrkPiece {int l, s, n, f, x, h;};
-// The crossings that hold the light's lag between builds (TrkWalk; linear between them): along
+// The crossings that hold the light's lag between builds (TrkWalk; a cubic between them): along
 // each line, in units 1/xu of a length, the first one with its middle in every interval of
 // 2^(m-1), and the line's first and last.  Intervals of 2^m hold those of 2^(m-1), so a
 // coarser choice is a part of a finer one.  The units are whole numbers: a place does not
@@ -479,6 +479,7 @@ struct TrkData {
   DvceArray1D<TrkPiece> pc;
   TrkPts pt;
   TrkReal xu = 1.0;                  // units of TrkPts in a length
+  Real hor = 0.25;                   // the points' largest distance over the radius there
   // the lag held at the points, rows (2*point + way) of nh numbers: the lanes from ah on (the
   // mean star's: the last).  la0, la1: of the two past states, la0 + lv (la1 - la0) the
   // step's; lac: where this build writes (none: a build that is not kept)
