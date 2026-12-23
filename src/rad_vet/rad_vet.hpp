@@ -1306,14 +1306,16 @@ class RadiationVet {
   RayArr5D trk_cur;
   int trk_leaves = 8;     // runs of lines tallied alone: the most ranks (rays/sc_trk.hpp)
   // ray_trk_merge (rays/sc_trk.hpp, TrkRungs): lines merged on their way out above the
-  // photosphere, from the mesh's shell trk_rung on (-1: nowhere; in the restart file)
+  // photosphere, from the mesh's shell trk_rung on (-1: nowhere, -2: not known yet, the first lines wait
+  // for the first build's opacity; in the restart file)
   bool trk_merge = false;
-  int trk_rung = -1;
+  int trk_rung = -2;
   int trk_i0 = -1;        // the lines' first shell (both also in a repeated step's copy)
   bool trk_thin = true;   // ray_trk_thin: fewer azimuths well below the rungs (trk::Rungs)
   ParameterInput *pin_trk_ = nullptr;
   std::vector<int> trk_faces;   // the rungs, on whole mesh's shells
   void TrkRungMove();
+  void TrkRungStart(const std::vector<Real> &rf);
   void TrkRungSet(const int k);
   void TrkSetup(int i0 = -1);
   int TrkBase() const;

@@ -51,7 +51,9 @@
 #include "rad_vet/closure/rays/sc_trk_geo.hpp"
 #include "utils/deep_copy_across.hpp"
 #include "utils/imex_sdirk2.hpp"
+#include "utils/repro_sum.hpp"
 #include "utils/scratch_view.hpp"
+#include "utils/x1_rows.hpp"
 
 namespace radvet {
 
@@ -688,7 +690,6 @@ void RadiationVet::TrkSetup(int i0) {
     for (int i = 0; i <= D.n1; ++i) {D.rf[i] = x[i0 + i];}
     rfa.assign(x.begin(), x.end());
   }
-  D.rung = trk_rung;
   // the rungs of ray_trk_merge: the faces nearest to r_top cos(ang)^(2 n), each between two
   // shells of one layer; from the lowest active one (trk_rung) on
   trk::Rungs rg;
@@ -705,6 +706,8 @@ void RadiationVet::TrkSetup(int i0) {
       }
     }
   }
+  if (trk_merge && trk_rung < -1) {TrkRungStart(rfa);}
+  D.rung = trk_rung;
   if (trk_merge && trk_rung >= 0 && trk_shell && ibc_x1min != VET_IBC_REFLECT &&
       ibc_x1max != VET_IBC_REFLECT) {
     rg.on.assign(n1 + 1, 0);
@@ -1801,10 +1804,12 @@ void RadiationVet::TrkLeaves(TrkData &D, const Real top,
 //! \fn void RadiationVet::TrkHin
 //! \brief the baths' inflow per unit intensity (FaceSource, FaceBracket): the lines' own,
 //! so a cell's outflow there is its exits' light, never of the wrong sign.  Before a fresh
-//! start's cut is known, and at an inner face below the lines, the isotropic light's
+//! start's cut or first rung is known, and at an inner face below the lines, the isotropic
+//! light's
 
 void RadiationVet::TrkHin() {
-  const bool wait = (trk == nullptr && cln_rcut_on && cln_rcut < 0);
+  const bool wait = (trk == nullptr && ((cln_rcut_on && cln_rcut < 0) ||
+                                        (trk_merge && trk_rung < -1)));
   if (trk == nullptr && !wait) {TrkSetup();}
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int js = id.js, ks = id.ks;
@@ -2297,10 +2302,8 @@ void RadiationVet::TrkRedo(const bool save) {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::TrkRungMove
-//! \brief the first rung of the next build, from the shell-mean star's depth t outside a face:
-//! out to the lowest one with t < 1 when its own t > 1, one further in only when the second
-//! one below has t < 1 too, so that a photosphere at a face does not move it back and forth
+//! \fn void RadiationVet::TrkRungSet
+//! \brief the first rung of the next build, also for the restart file
 
 void RadiationVet::TrkRungSet(const int k) {
   if (k != trk_rung && global_variable::my_rank == 0 && cln_verbose > 0) {
@@ -2310,6 +2313,43 @@ void RadiationVet::TrkRungSet(const int k) {
   trk_rung = k;
   pin_trk_->SetInteger("rad_vet", "ray_trk_rung_now", k);
 }
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::TrkRungStart
+//! \brief the first rung of the first lines, by the same rule (t < 1) from the rays' source
+//! itself: no lines are made without it.  rf: the mesh's radial faces
+
+void RadiationVet::TrkRungStart(const std::vector<Real> &rf) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int is = id.is, ie = id.ie, nx1 = id.nx1, nsh = rf.size() - 1;
+  auto row = x1rows::Of(pmy_pack);
+  auto v = vray_cs;
+  auto vol = pmy_pack->pcoord->volume;
+  std::vector<Real> s;
+  repro::ShellSums("trk_rung0", 2, is + nsh, pmy_pack->nmb_thispack, id.ks, id.ke, id.js,
+                   id.je, is, is + nsh - 1,
+                   KOKKOS_LAMBDA(const int q, const int m, const int k, const int j,
+                                 const int g) {
+    const int i = g - nx1*row(m);
+    if (i < is || i > ie) {return 0.0;}
+    return (q == 0) ? vol(m,k,j,i)*exp(v(m,0,k,j,i)) : vol(m,k,j,i);
+  }, s, true);
+  int f = -1;
+  Real t = 0.0;
+  for (int i = nsh - 1; i > trk_i0; --i) {
+    const int g = is + i;
+    t += s[g]/s[is+nsh+g]*(rf[i+1] - rf[i]);
+    if (!(t < 1.0)) {break;}
+    if (std::binary_search(trk_faces.begin(), trk_faces.end(), i)) {f = i;}
+  }
+  TrkRungSet(f);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::TrkRungMove
+//! \brief the first rung of the next build, from the shell-mean star's depth t outside a face:
+//! out to the lowest one with t < 1 when its own t > 1, one further in only when the second
+//! one below has t < 1 too, so that a photosphere at a face does not move it back and forth
 
 void RadiationVet::TrkRungMove() {
   const TrkData &D = *trk;
