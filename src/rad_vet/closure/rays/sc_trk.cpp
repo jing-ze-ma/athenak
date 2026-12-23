@@ -2435,23 +2435,28 @@ void RadiationVet::TrkClosure() {
   const int kb = KpSlot(cub);
   const bool opn = (ibc_x1min != VET_IBC_REFLECT && ibc_x1min != VET_IBC_FLUX);
   if (cln_verbose > 0) {
-    Real nj = 0.0;
+    Real nj = 0.0, sj[2] = {1.0e9, 1.0e9};   // (cells; minus their last shell, their first)
     Kokkos::parallel_reduce("trk_nj", Kokkos::RangePolicy<DevExeSpace>(D.hs[D.ic].c0*n3,
                                                                       D.nc*n3),
-    KOKKOS_LAMBDA(const int t, Real &a) {
+    KOKKOS_LAMBDA(const int t, Real &a, Real &hi, Real &lo) {
       const TrkPos p = ce.Mesh(t);
       const int i = p.i, j = p.j, k = p.k;
       const int g = mp.Gid(i, j, k);
       if (g < mp.g0 || g >= mp.g1) {return;}
       const int64_t q = mp.At(TRK_N, g, i, j, k), n = mp.Num(g);
-      if (!(u(q + TRK_J*n)/iso(TRK_J,t/n3) > u(q + TRK_X*n)/sc(t).chi)) {a += 1.0;}
-    }, Kokkos::Sum<Real>(nj));
+      if (!(u(q + TRK_J*n)/iso(TRK_J,t/n3) > u(q + TRK_X*n)/sc(t).chi)) {
+        a += 1.0;
+        hi = fmin(hi, -1.0*(i + i00));
+        lo = fmin(lo, 1.0*(i + i00));
+      }
+    }, Kokkos::Sum<Real>(nj), Kokkos::Min<Real>(sj[0]), Kokkos::Min<Real>(sj[1]));
 #if MPI_PARALLEL_ENABLED
     MPI_Allreduce(MPI_IN_PLACE, &nj, 1, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+    MPI_Allreduce(MPI_IN_PLACE, sj, 2, MPI_ATHENA_REAL, MPI_MIN, MPI_COMM_WORLD);
 #endif
     if (nj > 0.0 && D.me == 0) {
-      std::printf("RAYTRK cycle %d: told J <= 0 in %.0f cells\n", pmy_pack->pmesh->ncycle,
-                  nj);
+      std::printf("RAYTRK cycle %d: told J <= 0 in %.0f cells of shells %.0f .. %.0f\n",
+                  pmy_pack->pmesh->ncycle, nj, sj[1], -sj[0]);
     }
   }
   par_for("trk_closure", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke,
