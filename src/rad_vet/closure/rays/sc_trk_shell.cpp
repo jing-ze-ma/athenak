@@ -110,7 +110,6 @@ void TrkShellStar(TrkData &D, const bool dop) {
   auto iv = D.iv;
   auto hr = D.hr;
   auto gd = M.gd;
-  const bool o0 = D.opn[0], o1 = D.opn[1];
   auto t = D.ks;   // (free until TrkShellTell)
   Kokkos::parallel_for("trk_sh_lane", Kokkos::RangePolicy<DevExeSpace>(0, D.nc),
   KOKKOS_LAMBDA(const int c) {
@@ -146,7 +145,6 @@ void TrkShellStar(TrkData &D, const bool dop) {
     const TrkCell x = at(i), z = {0.0, x.s};
     const int im = (i > 0) ? i - 1 : 0, ip = (i < n1 - 1) ? i + 1 : i;
     TrkReal a = TrkRise(x, i > 0 ? at(im) : z, hr(im), hr(i), i < n1 - 1 ? at(ip) : z, hr(ip));
-    if ((i == 0 && o0) || (i == n1 - 1 && o1)) {a = 0.0;}   // (as trk_grad)
     const TrkReal f = TrkReal(1 - 1e-6)*x.s/(Kokkos::fabs(a) + TrkReal(1e-35));
     if (f < 1) {a *= f;}   // (as trk_grad)
     mc(c) = x;

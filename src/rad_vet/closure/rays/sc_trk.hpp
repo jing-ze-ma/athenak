@@ -556,8 +556,7 @@ struct TrkData {
   // 2*line + (0 start, 1 end); end e takes the mean of the exits ms(e,.) with the weights
   // mw(e,.), md(e,.) lanes on
   // (per: a periodic x1, Cartesian: the ends as mirrors, each fed by the other's exits)
-  // (opn: an open end, whose x1 face the solver gives the end cell's E alone)
-  bool mir[2] = {false, false}, per = false, opn[2] = {false, false};
+  bool mir[2] = {false, false}, per = false;
   DvceArray2D<TrkReal> eo, ei, mw;
   DvceArray2D<TrkReal> bm;    // (own line, lane): the beams' light at its start (none: empty)
   DvceArray2D<int> ms, md;
