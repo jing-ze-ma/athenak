@@ -536,7 +536,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         }
         if (fresh) {put(b, Sa + Dp + El, Dp + El, Sa);}   // (through the cut face: the cell below's exit)
       }
-      if (cut) {b0(static_cast<size_t>(l)*n3 + a) = TrkCell{Dp + El, Sa};}
+      if (cut) {b0(static_cast<size_t>(core(l) - 1)*n3 + a) = TrkCell{Dp + El, Sa};}
     }
     for (int m = P.n; ; ) {
       const int s1 = s + st;
@@ -988,7 +988,7 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
   }
   if (!R.last || ic > 0) {return;}
   const int bj = R.f*nct;
-  auto bo = D.boff, bent = D.bent;
+  auto bo = D.boff;
   auto bdk = D.bdk;
   auto bwq = D.bwq;
   auto bf = D.bf;
@@ -1000,7 +1000,7 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
     Real F[5] = {0.0};
     for (unsigned e = bo(bj+j); e < bo(bj+j+1); ++e) {
       const int a = st.From(k, bdk(e));
-      const TrkCell v = b0(static_cast<size_t>(bent(e))*n3 + a);
+      const TrkCell v = b0(static_cast<size_t>(e)*n3 + a);
       F[0] += bwq(e)*v.chi;
       const Real w = bwq(e)*(static_cast<Real>(v.chi) + v.s);
       F[1] += w;

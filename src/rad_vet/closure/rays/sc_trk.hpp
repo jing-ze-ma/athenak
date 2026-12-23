@@ -631,7 +631,7 @@ struct TrkData {
   std::vector<double> rf, tf;
   DvceArray1D<TrkSeg> sg;
   DvceArray1D<int> s0;               // line: first segment
-  DvceArray1D<char> core;
+  DvceArray1D<int> core;
   DvceArray1D<int> tu, tv;           // line: its deepest shell's first segment, and one past it
   DvceArray1D<TrkPiece> pc;
   TrkPts pt;

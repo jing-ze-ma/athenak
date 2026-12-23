@@ -1290,7 +1290,7 @@ void RadiationVet::TrkSetup(int i0) {
   }
   const int nct = D.nct, nbu = D.nbu;
   std::vector<int> s0(nl + 1), bdk;
-  std::vector<char> core(nl);
+  std::vector<int> core(nl);   // (1 + its place in bent; 0: a tangent)
   std::vector<TrkReal> lw(nl);
   std::vector<unsigned> bo(nlf*nct + 1, 0), bent;
   std::vector<TrkReal> bwq;
@@ -1307,6 +1307,7 @@ void RadiationVet::TrkSetup(int i0) {
   for (int j = 0; j < nlf*nct; ++j) {
     for (int l : bj[j]) {
       bent.push_back(l);
+      core[l] = bent.size();
       bdk.push_back(sg[s0[l]].dk);
       bwq.push_back(S.ln[l].wd/D.w);
     }
@@ -2147,7 +2148,8 @@ static int64_t TrkScratchSource(const TrkData &D, const bool td) {
   const int64_t nt = static_cast<int64_t>(D.nc)*D.n3, nl = static_cast<int64_t>(D.nl)*D.n3;
   return TrkReals<TrkCell>(nt) +
          TrkReals<TrkOne>(nt) +
-         TrkReals<TrkCell>(2*nl) + TrkReals<TrkCell>(nl) + TrkAlign(TrkRungLight(D, td)) +
+         TrkReals<TrkCell>(2*nl) +
+         TrkReals<TrkCell>(static_cast<int64_t>(D.bent.size())*D.n3) + TrkAlign(TrkRungLight(D, td)) +
          (td ? TrkReals<TrkRate>(nt) + TrkReals<float>(4*nl) + TrkReals<float>(6*nl) : 0);
 }
 
@@ -2160,25 +2162,13 @@ int64_t RadiationVet::TrkScratchNeed() const {
          TrkScratchSource(*trk, trk_old != 0);
 }
 
-// how much more lines from 16 shells further down take, as a share: with that room a cut on
-// its way down makes the arena anew a few times in a run, not with every re-make
-static Real TrkDeeper(const TrkData &D, const Mesh *pm) {
-  int64_t c = 0;
-  for (int i = std::max(D.i0 - 16, 0); i < D.i0; ++i) {
-    const int f = pm->LayF(i/pm->mb_indcs.nx1);
-    c += static_cast<int64_t>(pm->mesh_indcs.nx2/f)*(pm->mesh_indcs.nx3/f)*pm->npanels;
-  }
-  return static_cast<Real>(c)/std::max<int64_t>(static_cast<int64_t>(D.nc)*D.n3, 1);
-}
-
 void RadiationVet::TrkScratch() {
   TrkData &D = *trk;
   const bool in = trk_inb && marena_on && marena_gl >= 0;
   int64_t off = TrkAlign(marena_sw + MemArenaBuildNeed() + MemArenaTailNeed());
   const int64_t need = TrkScratchNeed();
   if (in && need > static_cast<int64_t>(marena.extent(0))) {
-    const Real more = marena_bound ? TrkDeeper(D, pmy_pack->pmesh) : 0.0;
-    MemArenaRemake(need + static_cast<int64_t>(more*(need - off)));
+    MemArenaRemake(need);
   }
   const int64_t have = in ? marena.extent(0) : 0;
   D.ow.resize(D.us.size() + 11);
@@ -2205,7 +2195,7 @@ void RadiationVet::TrkScratch() {
     src(D.cs, "trk_cs", nt);
     src(D.co, "trk_co", nt);
     src(D.st, "trk_st", 2*nw);
-    src(D.b0, "trk_b0", nw);
+    src(D.b0, "trk_b0", static_cast<int64_t>(D.bent.size())*D.n3);
     if (trk_old != 0) {
       src(D.rt, "trk_rt", nt);
       src(D.sr, "trk_sr", 4*nw);
