@@ -1310,6 +1310,7 @@ class RadiationVet {
   // photosphere, from the mesh's shell trk_rung on (-1: nowhere; in the restart file)
   bool trk_merge = false;
   int trk_rung = -1;
+  int trk_hang = -1;      // the ladder's face the core lines hang on (-1: the base)
   int trk_i0 = -1;        // the lines' first shell (both also in a repeated step's copy)
   bool trk_thin = true;   // ray_trk_thin: fewer azimuths well below the rungs (trk::Rungs)
   ParameterInput *pin_trk_ = nullptr;
@@ -1320,7 +1321,8 @@ class RadiationVet {
   int TrkBase() const;
   void TrkMove(const int i0);
   void TrkRoom(const bool ask);
-  int trk_0[3] = {0, 0, -1};   // I^0's lines (first shell), cut and first rung, for the first step's redos
+  // I^0's lines (first shell), cut, first rung and hanging face, for the first step's redos
+  int trk_0[4] = {0, 0, -1, -1};
   void TrkRedo(const bool save);
   void TrkStatic(const int c0, const int c1);
   Real TrkHeld(const RayArr5D &x, const DvceArray1D<Real> &g, const int64_t sh,
