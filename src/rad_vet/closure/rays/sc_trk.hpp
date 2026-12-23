@@ -574,7 +574,10 @@ struct TrkData {
   Real hin[2] = {0.0, 0.0}, end[4] = {0.0, 0.0, 0.0, 0.0};
   // crossings with mean light < 0, with Sx < 0, not of second order in time (TrkOldMix), whose
   // light at a past state is < 0 as it is held
-  Kokkos::View<Real[4], DevMemSpace> cnt{"trk_cnt"};   // (TrkWalk's counts, on the device)
+  // (TrkWalk's counts, on the device, in many places: millions of threads that add to one
+  // number wait for each other)
+  static constexpr int NCNT = 16384;
+  Kokkos::View<Real *[4], Kokkos::LayoutLeft, DevMemSpace> cnt{"trk_cnt", NCNT};
   Real nneg[4] = {0.0, 0.0, 0.0, 0.0};
 };
 

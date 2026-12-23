@@ -630,7 +630,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
     // (whole numbers: any order of the sums gives the same bits)
     for (int i = 0; i < 4; ++i) {
       const unsigned x = (((i < 2) ? c1_ : c2_) >> (16*(i % 2))) & 0xffff;
-      if (x > 0) {Kokkos::atomic_add(&cnt(i), static_cast<Real>(x));}
+      if (x > 0) {Kokkos::atomic_add(&cnt(t % TrkData::NCNT,i), static_cast<Real>(x));}
     }
   });
 }

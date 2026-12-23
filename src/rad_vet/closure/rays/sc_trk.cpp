@@ -2262,7 +2262,10 @@ void RadiationVet::TrkPass() {
   }
   {
     auto h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), D.cnt);
-    for (int a = 0; a < 4; ++a) {D.nneg[a] = h(a);}
+    for (int a = 0; a < 4; ++a) {
+      D.nneg[a] = 0.0;
+      for (int i = 0; i < D.NCNT; ++i) {D.nneg[a] += h(i,a);}
+    }
   }
 #if MPI_PARALLEL_ENABLED
   if (D.nr > 1) {
