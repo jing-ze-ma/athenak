@@ -7,14 +7,18 @@
 //! \brief functions that provide wrapper for MPI-IO versus serial input/output
 
 #ifdef __linux__
+#include <fcntl.h>   // open
 #include <sched.h>   // sched_getaffinity
+#include <unistd.h>  // pread
 #endif
 
 #include <algorithm>
 #include <atomic>
+#include <cerrno>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <functional>
 #include <iomanip>
 #include <iostream>
 #include <memory>
@@ -107,7 +111,22 @@ int IOWrapper::Open(const char* fname, FileMode rw, bool single_file_per_rank) {
 
   pk_on_ = false;
   pk_single_ = single_file_per_rank;
-  if (rw == FileMode::read) PackOpen();
+  rd_ = -1;
+  if (rw == FileMode::read) {
+    PackOpen();
+    if (!pk_on_) {
+      // (direct where the file system has it: a page read back as it should be)
+#ifdef O_DIRECT
+      ReadBuf b;
+      rd_ = ::open(fname, O_RDONLY | O_DIRECT);
+      if (rd_ >= 0 && ReadPiece(b, 1, 0) == nullptr) {
+        ::close(rd_);
+        rd_ = -1;
+      }
+#endif
+      if (rd_ < 0) rd_ = ::open(fname, O_RDONLY);
+    }
+  }
   return true;
 }
 
@@ -251,6 +270,9 @@ std::size_t IOWrapper::Read_Reals(void *buf, IOWrapperSizeT cnt,
 std::size_t IOWrapper::Read_Reals_at(void *buf, IOWrapperSizeT cnt,
                                      IOWrapperSizeT offset, bool single_file_per_rank) {
   if (pk_on_) return PackRead(buf, cnt*sizeof(Real), offset)/sizeof(Real);
+  if (rd_ >= 0 && cnt*sizeof(Real) > kReadPiece) {
+    return ReadMany(buf, cnt*sizeof(Real), offset) ? cnt : 0;
+  }
 #if MPI_PARALLEL_ENABLED
   if (!single_file_per_rank) {
     MPI_Status status;
@@ -285,6 +307,9 @@ std::size_t IOWrapper::Read_Reals_at_all(void *buf, IOWrapperSizeT cnt,
                                          IOWrapperSizeT offset,
                                          bool single_file_per_rank) {
   if (pk_on_) return PackRead(buf, cnt*sizeof(Real), offset)/sizeof(Real);
+  if (!collective && rd_ >= 0 && cnt*sizeof(Real) > kReadPiece) {
+    return ReadMany(buf, cnt*sizeof(Real), offset) ? cnt : 0;
+  }
 #if MPI_PARALLEL_ENABLED
   if (!single_file_per_rank) {
     MPI_Status status;
@@ -629,6 +654,8 @@ std::size_t IOWrapper::Write_any_type_at_all(const void *buf, IOWrapperSizeT cnt
 
 int IOWrapper::Close(bool single_file_per_rank) {
   if (pk_on_) PackClose();
+  if (rd_ >= 0) ::close(rd_);
+  rd_ = -1;
 #if MPI_PARALLEL_ENABLED
   const int rc = !single_file_per_rank ? MPI_File_close(&fh_)
                  : std::fclose(reinterpret_cast<FILE*>(fh_));
@@ -722,6 +749,52 @@ template <typename F> void PackFor(const std::size_t n, const int nth, const F &
   for (auto &t : th) t.join();
 }
 }  // namespace
+
+void IOWrapper::ReadFor(const std::size_t n, const bool thr,
+                        const std::function<void(std::size_t)> &f) {
+  PackFor(n, thr ? kReadThreads : 1, f);
+}
+
+const char *IOWrapper::ReadPiece(ReadBuf &b, const IOWrapperSizeT n,
+                                 const IOWrapperSizeT offset) {
+  constexpr IOWrapperSizeT al = 4096;   // (a direct read's: its start, size and memory)
+  const IOWrapperSizeT lo = pk_on_ ? offset : offset/al*al;
+  const IOWrapperSizeT sz = (offset - lo + n + al - 1)/al*al;
+  if (b.n < sz) {
+    std::free(b.p);
+    b.p = static_cast<char *>(std::aligned_alloc(al, sz));
+    b.n = (b.p == nullptr) ? 0 : sz;
+    if (b.p == nullptr) return nullptr;
+  }
+  if (pk_on_) return (PackRead(b.p, n, offset) == n) ? b.p : nullptr;
+  for (IOWrapperSizeT got = 0; got < offset - lo + n;) {
+    const ssize_t r = ::pread(rd_, b.p + got, sz - got, lo + got);
+    if (r < 0 && errno == EINTR) continue;
+    if (r <= 0) return nullptr;
+    // (a short read goes on from a full page)
+    const IOWrapperSizeT g = got + r;
+    if (g >= offset - lo + n) break;
+    if (g/al*al == got) return nullptr;
+    got = g/al*al;
+  }
+  return b.p + (offset - lo);
+}
+
+// (requests of kReadPiece: far below the 2^31 bytes one read may ask for)
+bool IOWrapper::ReadMany(void *buf, const IOWrapperSizeT n, const IOWrapperSizeT offset) {
+  std::atomic<bool> ok(true);
+  ReadFor((n + kReadPiece - 1)/kReadPiece, true, [&](const std::size_t q) {
+    thread_local ReadBuf b;
+    const IOWrapperSizeT a = q*kReadPiece, c = std::min(n - a, kReadPiece);
+    const char *p = ReadPiece(b, c, offset + a);
+    if (p == nullptr) {
+      ok = false;
+    } else {
+      std::memcpy(static_cast<char *>(buf) + a, p, c);
+    }
+  });
+  return ok;
+}
 
 void IOWrapper::PackBegin(IOWrapperSizeT header, bool single_file_per_rank) {
   pk_on_ = true;

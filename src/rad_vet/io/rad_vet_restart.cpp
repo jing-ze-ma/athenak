@@ -392,6 +392,17 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
   }
 }
 
+Real *RadiationVet::Time2RstLight(const int nmb, const int nl, const int n3, const int n2,
+                                  const int n1) {
+  if (vgd_tdrh.extent_int(0) != nmb || vgd_tdrh.extent_int(1) != nl) {
+    // (each cell is written once, by the thread that read it)
+    vgd_tdrh = HostArray5D<Real>(Kokkos::view_alloc("vet_hr_tdrh",
+                                                    Kokkos::WithoutInitializing),
+                                 nmb, nl, n3, n2, n1);
+  }
+  return vgd_tdrh.data();
+}
+
 void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
   auto mb = std::make_pair(0, nmb);
   auto AL = Kokkos::ALL;
@@ -399,10 +410,7 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
   // known before the first sweep, Time2RstAccept)
   const int nfv0 = Time2RstNchWant() - RstNfv();
   if (RstCssc() && ch >= nfv0 + t2_nfv) {   // the rays' I^n
-    if (vgd_tdrh.extent_int(0) != nmb || vgd_tdrh.extent_int(1) != t2_ntd) {
-      vgd_tdrh = HostArray5D<Real>("vet_hr_tdrh", nmb, t2_ntd, w.extent_int(1),
-                                   w.extent_int(2), w.extent_int(3));
-    }
+    Time2RstLight(nmb, t2_ntd, w.extent_int(1), w.extent_int(2), w.extent_int(3));
     Kokkos::deep_copy(Kokkos::subview(vgd_tdrh, mb, ch - nfv0 - t2_nfv, AL, AL, AL), w);
     return;
   }
@@ -414,10 +422,7 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
     return;
   }
   if (ch >= nfv0) {   // (on the host until the first build, HrTdInit)
-    if (vgd_tdrh.extent_int(0) != nmb || vgd_tdrh.extent_int(1) != t2_nfv) {
-      vgd_tdrh = HostArray5D<Real>("vet_hr_tdrh", nmb, t2_nfv, w.extent_int(1),
-                                   w.extent_int(2), w.extent_int(3));
-    }
+    Time2RstLight(nmb, t2_nfv, w.extent_int(1), w.extent_int(2), w.extent_int(3));
     Kokkos::deep_copy(Kokkos::subview(vgd_tdrh, mb, ch - nfv0, AL, AL, AL), w);
     return;
   }

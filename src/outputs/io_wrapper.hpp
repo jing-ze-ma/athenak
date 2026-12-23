@@ -10,6 +10,8 @@
 
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
+#include <functional>
 #include <string>
 #include <vector>
 #include "athena.hpp"
@@ -60,6 +62,23 @@ class IOWrapper {
                             bool single_file_per_rank = false);
   std::size_t Read_Reals_at_all(void *buf, IOWrapperSizeT count, IOWrapperSizeT offset,
                                 bool single_file_per_rank = false);
+  // n bytes at the plain file's offset, for many threads at once: the pointer to them in
+  // b (valid until b's next use), nullptr: not all there.  Of an open plain file
+  // (Threaded) read past the host's page cache, whose copy costs more than the network
+  struct ReadBuf {
+    char *p = nullptr;
+    std::size_t n = 0;
+    ReadBuf() = default;
+    ReadBuf(const ReadBuf &) = delete;
+    ReadBuf &operator=(const ReadBuf &) = delete;
+    ~ReadBuf() {std::free(p);}
+  };
+  const char *ReadPiece(ReadBuf &b, IOWrapperSizeT n, IOWrapperSizeT offset);
+  bool Threaded() const {return rd_ >= 0;}
+  // f(0) .. f(n - 1), each once, on kReadThreads threads (thr false: on this one)
+  static constexpr int kReadThreads = 8;
+  static constexpr IOWrapperSizeT kReadPiece = IOWrapperSizeT{1} << 23;
+  static void ReadFor(std::size_t n, bool thr, const std::function<void(std::size_t)> &f);
   int Close(bool single_file_per_rank = false);
   int Seek(IOWrapperSizeT offset, bool single_file_per_rank = false);
   IOWrapperSizeT GetPosition(bool single_file_per_rank = false);
@@ -98,6 +117,8 @@ class IOWrapper {
   void PackOpen();                    // a file opened for reading: its index
   void PackClose();
   std::size_t PackRead(void *buf, IOWrapperSizeT n, IOWrapperSizeT offset);
+  int rd_ = -1;                       // a plain file opened for reading: its descriptor
+  bool ReadMany(void *buf, IOWrapperSizeT n, IOWrapperSizeT offset);
   IOWrapperFile fh_;
 #if MPI_PARALLEL_ENABLED
   MPI_Comm comm_;
