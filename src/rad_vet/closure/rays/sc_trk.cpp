@@ -1850,6 +1850,10 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
     if (dop) {TrkWalkRate(D);}
   }
   if (D.mn != nullptr) {TrkShellLanes(D, dop);}   // (S about the cells' centres)
+  if (trk_wall) {
+    if (D.nw.size() == 0 && D.me == 0 && cln_verbose > 0) {TrkNodesCount(D);}
+    TrkNodes(D, dop);
+  }
   TrkPack(D, dop);
 }
 
@@ -1876,6 +1880,134 @@ void TrkWalkRate(TrkData &D) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void TrkNodes
+//! \brief ray_trk_wall: the values of S that the cells share (TrkNodeW), of every cell of the
+//! star (each rank holds them all: no exchange).  Between shells of finer and coarser
+//! columns a cell sees the finer ones' mean, so there the two sides' values differ; at a
+//! pole an edge is shared with the cell across it, not by all around it; at a corner of the
+//! cube three cells touch.  The shell-mean star (kd = 0): along r alone
+
+void TrkNodes(TrkData &D, const bool dop) {
+  const int64_t nt = static_cast<int64_t>(D.nc)*D.n3;
+  if (static_cast<int64_t>(D.nw.size()) != nt*TRK_NW) {
+    D.nw = DvceArray1D<float>();
+    D.nw = DvceArray1D<float>("trk_nw", nt*TRK_NW);
+  }
+  const int n1 = D.n1, n3 = D.n3;
+  const bool one = (D.kd == 0);
+  const TrkCells ce = D.ce;
+  auto cs = D.cs;
+  auto be = D.be;
+  auto hr = D.hr;
+  auto iv = D.iv;
+  auto nw = D.nw;
+  Kokkos::parallel_for("trk_nodes", Kokkos::RangePolicy<DevExeSpace,
+                       Kokkos::IndexType<int64_t>>(0, nt),
+  KOKKOS_LAMBDA(const int64_t t) {
+    const TrkPos p = ce.Pos(one ? t*ce.n : t);
+    const TrkCell c0 = cs(t);
+    auto cell = [&](const TrkPos &x) {return one ? cs(ce.Cell(x)/ce.n) : cs(ce.Cell(x));};
+    // the cell of shell ii in the column of x (a place of shell p.i)
+    auto column = [&](const TrkPos &x, const int ii) {
+      TrkPos a = x;
+      a.i = ii;
+      const int n0 = ce.sh(p.i).n2, n2 = ce.sh(ii).n2;
+      if (n2 == n0) {return cell(a);}
+      if (n2 < n0) {
+        const int q = n0/n2;
+        a.j = x.j/q;
+        a.k = x.k/q;
+        return cell(a);
+      }
+      const int q = n2/n0;
+      TrkCell o = {0.0, 0.0};
+      Real v = 0.0;
+      for (int b = 0; b < q*q; ++b) {
+        a.j = x.j*q + b/q;
+        a.k = x.k*q + b % q;
+        const TrkCell e = cell(a);
+        const Real y = 1.0/iv(ce.Cell(a)/ce.n);
+        v += y;
+        o.chi += y*e.chi;
+        o.s += y*e.s;
+      }
+      o.chi /= v;
+      o.s /= v;
+      return o;
+    };
+    Real w[TRK_NW], s[TRK_NW];   // sums of 1/delta, S/delta
+    for (int b = 0; b < 3; ++b) {
+      for (int c = 0; c < 3; ++c) {
+        TrkPos x = p;
+        bool on = true;
+        if (!one) {
+          const int fb = (b == 2) ? 3 : 2, fc = (c == 2) ? 5 : 4;
+          if (b != 1) {x = ce.Next(p, fb);}
+          if (c != 1) {
+            // (behind a quarter's edge theta and phi have changed places)
+            const bool ov = (b != 1) && ce.Over(p, fb);
+            x = ce.Next(x, ov ? fc - 2 : fc);
+            if (b != 1 && ce.g == TRK_CS) {
+              const int64_t z = ce.Cell(x);
+              on = (z != ce.Cell(ce.Next(p, fb)) && z != ce.Cell(ce.Next(p, fc)));
+            }
+          }
+        } else {
+          on = (b == 1 && c == 1);
+        }
+        for (int a = 0; a < 3; ++a) {
+          const int e = 9*a + 3*b + c, ii = p.i + a - 1;
+          w[e] = s[e] = 0.0;
+          if (!on || ii < 0 || ii >= n1) {continue;}
+          const TrkCell y = column(x, ii);
+          w[e] = TrkNodeW(y, 0.5*hr(ii));
+          s[e] = w[e]*(y.s - c0.s);
+        }
+      }
+    }
+    for (int d = 1; d <= 9; d *= 3) {   // (a side takes in the middle: phi, theta, r)
+      for (int e = 0; e < TRK_NW; ++e) {
+        const int m = (e/d) % 3;
+        if (m != 1) {
+          const int o = e + (1 - m)*d;
+          w[e] += w[o];
+          s[e] += s[o];
+        }
+      }
+    }
+    Real f = 1.0;
+    if (dop) {
+      const TrkVec b = be(t);
+      const Real g = 1.0/(static_cast<Real>(b.d)*b.d);
+      f = g*g;
+    }
+    for (int e = 0; e < TRK_NW; ++e) {nw(t*TRK_NW + e) = static_cast<float>(f*(s[e]/w[e]));}
+  });
+}
+
+// the crossings in cells where the shared values are approximate (TrkNodes)
+void TrkNodesCount(const TrkData &D) {
+  auto sg = D.sg;
+  auto sl = D.ce.sl;
+  auto sh = D.ce.sh;
+  const int n1 = D.n1, g = D.ce.g, w0 = D.ce.w[0], w1 = D.ce.w[1];
+  int64_t n[3] = {0, 0, 0};
+  Kokkos::parallel_reduce("trk_nodes_n", Kokkos::RangePolicy<DevExeSpace,
+                          Kokkos::IndexType<int64_t>>(0, sg.size()),
+  KOKKOS_LAMBDA(const int64_t s, int64_t &a, int64_t &b, int64_t &c) {
+    const TrkSlt p = sl(sg(s).c);
+    const int m = sh(p.i).n2;
+    a += (p.i > 0 && sh(p.i-1).n2 != m) || (p.i < n1 - 1 && sh(p.i+1).n2 != m);
+    b += (g != TRK_CS) && ((p.j == 0 && w0 == 2) || (p.j == m - 1 && w1 == 2));
+    c += (g == TRK_CS) && (p.j == m/2 - 1 && p.k == m/2 - 1);
+  }, n[0], n[1], n[2]);
+  const Real x = 100.0/std::max<Real>(sg.size(), 1.0);
+  std::printf("<rad_vet> ray_trk_wall: %lld crossings a lane; %% of them in cells beside "
+              "another layer %.4f, at a pole %.4f, at the cube's corners %.4f\n",
+              static_cast<long long>(sg.size()), n[0]*x, n[1]*x, n[2]*x);
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void TrkPack
 //! \brief the cells as the walk and the tallies read them (TrkOne), S about their crossings'
 //! mean place (TrkPlace), and with it the past states' S (TrkWas): (S - S_V less the change of
@@ -1890,6 +2022,7 @@ void TrkPack(TrkData &D, const bool dop) {
   const TrkPlace pl = D.pl;
   auto rt = D.rt;
   const bool old = (D.qr != 0.0 && rt.size() > 0);
+  const bool wall = (D.nw.size() > 0);
   const int n3 = D.n3;
   Kokkos::parallel_for("trk_pack", Kokkos::RangePolicy<DevExeSpace,
                        Kokkos::IndexType<int64_t>>(0, nt),
@@ -1915,7 +2048,7 @@ void TrkPack(TrkData &D, const bool dop) {
     const Real s0 = o.s;
     Real X[3];
     pl(s, o.b, X);
-    o.o = o.g[0]*X[0] + o.g[1]*X[1] + o.g[2]*X[2];
+    o.o = wall ? 0.0 : o.g[0]*X[0] + o.g[1]*X[1] + o.g[2]*X[2];
     o.s = s0 - o.o;
     if (old) {
       TrkRate y = rt(t);
@@ -2323,6 +2456,13 @@ void RadiationVet::TrkScratch() {
   D.q = DvceArray1D<TrkReal>(reinterpret_cast<TrkReal *>(q.data()),
                              nl*sizeof(Real)/sizeof(TrkReal));
   if (D.mn != nullptr) {D.mn->q = D.q;}   // (its one lane, after the others')
+  if (trk_wall) {
+    if (D.qs.size() < D.q.size()/3 + 1) {
+      D.qs = DvceArray1D<TrkReal>();
+      D.qs = DvceArray1D<TrkReal>("trk_qs", D.q.size()/3 + 1);
+    }
+    if (D.mn != nullptr) {D.mn->qs = D.qs;}
+  }
   for (size_t j = 0; j < D.us.size(); ++j) {D.us[j] = set(j, "trk_u", D.nu);}
   {   // (the slopes and the velocity, 7 Reals a cell: only to make TrkOne, before the first
       // tally is cleared; behind them the cells on their way between the ranks, TrkLoad)

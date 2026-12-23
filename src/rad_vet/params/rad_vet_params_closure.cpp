@@ -312,6 +312,16 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
           std::exit(EXIT_FAILURE);
         }
       }
+      // ray_trk_wall (read only when named, false; TEST, static lines only): the lines read S
+      // from values shared by the cells that touch there (rays/sc_trk.cpp, TrkNodes)
+      if (pin->DoesParameterExist("rad_vet","ray_trk_wall")) {
+        trk_wall = pin->GetBoolean("rad_vet","ray_trk_wall");
+        if (trk_wall && trk_old != 0) {
+          std::cout << "### FATAL ERROR in " << __FILE__ << std::endl
+                    << "<rad_vet>/ray_trk_wall needs ray_trk_old = 0" << std::endl;
+          std::exit(EXIT_FAILURE);
+        }
+      }
       trk_hold = pin->GetOrAddReal("rad_vet", "ray_trk_hold", trk_hold);
       trk_holdr = pin->GetOrAddReal("rad_vet", "ray_trk_hold_r", trk_holdr);
       // (into the restart file's deck: the same bits on another number of ranks)

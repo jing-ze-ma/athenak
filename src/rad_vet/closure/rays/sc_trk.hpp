@@ -418,6 +418,32 @@ void TrkOver(const int f, Real *h) {
   h[2] = (f < 4) ? a : -a;
 }
 struct TrkVec {TrkReal a, b, c, d;};         // beta and gamma
+
+// ray_trk_wall: S in a cell from 27 values (TrkNodes): its own at the centre, at its faces,
+// edges and corners sum(S/delta)/sum(1/delta) over the cells that touch there, trilinear in
+// each octant.  Held as what they are above the cell's S, places 9 a + 3 b + c, a, b, c = 0,
+// 1, 2 the low side, the middle, the high side along r, theta, phi.
+// The weight of a cell (chi, half its width h along r; in one shell the widths are alike):
+// 1/delta, delta what light sees of the cell from the shared place
+KOKKOS_INLINE_FUNCTION Real TrkNodeW(const TrkCell &c, const Real h) {
+  return 1.0/fmax(c.chi*h, 1.0e-100);
+}
+constexpr int TRK_NW = 27;
+// S - S_c at the place x (-1 .. 1 along each axis) of the cell whose values begin at w
+KOKKOS_INLINE_FUNCTION
+TrkReal TrkNodeAt(const float *w, const float x, const float y, const float z) {
+  const int a = (x < 0) ? -9 : 9, b = (y < 0) ? -3 : 3, c = (z < 0) ? -1 : 1;
+  const TrkReal u = Kokkos::fmin(Kokkos::fabs(x), 1.0f), v = Kokkos::fmin(Kokkos::fabs(y), 1.0f),
+                t = Kokkos::fmin(Kokkos::fabs(z), 1.0f);
+  const float *m = w + 13;
+  auto l = [&](const int e) {
+    const TrkReal p = m[e], q = m[e+b], r = m[e+c], s = m[e+b+c];
+    const TrkReal f = p + v*(q - p), g = r + v*(s - r);
+    return f + t*(g - f);
+  };
+  const TrkReal o = l(0);
+  return o + u*(l(a) - o);
+}
 struct TrkSlope {TrkReal a, b, c;};          // slopes of S (half a cell)
 struct TrkLight {TrkReal i, d, s;};          // mean light, exit's D, exit's Sx
 struct TrkExit {TrkReal d, s;};
@@ -694,6 +720,8 @@ struct TrkData {
   DvceArray1D<TrkRate> rt;
   DvceArray1D<TrkOne> co;            // the four as the walk and the tallies read them (TrkPack)
   DvceArray1D<TrkReal> q;            // one batch (TrkStore)
+  DvceArray1D<float> nw;             // ray_trk_wall: a cell's TRK_NW values
+  DvceArray1D<TrkReal> qs;           // with it, as q: a crossing's mean S less the cell's
   DvceArray1D<TrkCell> st;           // (2*line + way, lane): D, Sx where a piece ended
   bool loc = false;                  // I^0 = S everywhere (rays_td_init = local)
   bool rest = false;                 // the lag that no longer changes (TrkLagNew)
@@ -739,6 +767,8 @@ void TrkHold(TrkData &D, const int m);   // (TrkPts for the interval m, both sta
 void TrkSumRanks(TrkData &D, const DvceArray2D<Real> &a);
 void TrkWalkRate(TrkData &D);
 void TrkPack(TrkData &D, const bool dop);   // (cs, gd, be -> co)
+void TrkNodes(TrkData &D, const bool dop);  // (ray_trk_wall: cs -> nw)
+void TrkNodesCount(const TrkData &D);
 void TrkShellSet(TrkData &D);
 void TrkShellLanes(TrkData &D, const bool dop);
 void TrkShellStar(TrkData &D, const bool dop);

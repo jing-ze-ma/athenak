@@ -246,6 +246,7 @@ void TrkShellStar(TrkData &D, const bool dop) {
     }
   });
   if (td && dop) {TrkWalkRate(M);}
+  if (D.nw.size() > 0) {TrkNodes(M, dop);}
   TrkPack(M, dop);
 }
 
