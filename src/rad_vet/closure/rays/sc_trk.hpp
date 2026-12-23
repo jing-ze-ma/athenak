@@ -61,11 +61,12 @@ struct TrkSeg {
   unsigned e0, e1;
   float n[3], xi[6];
 };
-// a place's crossing as the tallies take it, 40 bytes: the line's weight lw, the length, the
-// way's own direction n, xi of both ends added.  (Where a line has few lanes, cs, they read
-// it off the segment, TrkData::sx: a table of these would outweigh the light)
-struct TrkRec {
-  TrkReal lw, len;
+// a place's crossing as the tallies take it, 32 bytes, one sector of the GPU's memory: the
+// line's weight times the length, the way's own direction n, xi of both ends added; the
+// weight alone, for the faces, beside it (TrkData::rw).  (Where a line has few lanes, cs, they
+// read it off the segment, TrkData::sx: a table of these would outweigh the light)
+struct alignas(32) TrkRec {
+  TrkReal wl;
   float n[3], x[3];
 };
 // a batch: the shells [i0, i1) of own leaf f in part go, places from e0 on, pieces of lines
@@ -519,6 +520,7 @@ struct TrkData {
   DvceArray1D<float> la0, la1, lac;
   Real qr = 0.0, wv = 0.0;           // the time formula: qr (I - (1 - wv) I^n - wv x)
   Real rbe = 1.0;                    // backward Euler's q over qr
+  DvceArray1D<TrkReal> rw;           // by place: its line's lw
   DvceArray1D<TrkRec> rc;            // by place, or sx: 2*segment + way (TrkStep::rec)
   DvceArray1D<unsigned> sx;
   DvceArray1D<TrkReal> lw;           // a line's weight over D.w
