@@ -28,6 +28,7 @@
 #include "rad_vet/closure/rays/sc_local.hpp"
 #include "rad_vet/closure/rays/sc_book_sph.hpp"
 #include "rad_vet/closure/rays/sc_loc_frame.hpp"
+#include "utils/repro_sum.hpp"
 
 namespace radvet {
 
@@ -77,6 +78,12 @@ void RadiationVet::RayCut() {
 //! s = q^2, q = (1 - (r/E)^2)/(1 - r^2) in [0, 1], r^2 = ray_cut_r^2/2: no kink where a
 //! shell begins to take rays, the part left out (1 - s) E^2 <= ray_cut_r^2 everywhere,
 //! the rays alone for E >= 1.  Maxima over cells: the same in every layout
+//! ray_cut_err = e > 0: one cell does not hold the whole star's cut down (t9: 305 cells of
+//! evacuated plumes among 5e6, 1e4 optical depths deep).  The limit's error in K/J is at
+//! most .2 R^2 (dense rays through single cells of an evolved t9, R .002 to .5; ray_trk's
+//! own error there is 4e-4 and more).  R of the shell is the area mean <R^4>^(1/4), R^2 <=
+//! 10/3 (K/J from 1/3 to 1), t = - ln <e^-t>, the light that passes the shell, and r^2 =
+//! e/.2: a shell takes rays where the limit's rms error passes e
 
 int RadiationVet::RayShares() {
   Mesh *pm = pmy_pack->pmesh;
@@ -87,56 +94,89 @@ int RadiationVet::RayShares() {
   SolveArgs x = MakeArgs();
   auto cs_ = vray_cs;
   const Real thk = cln_rcut_thick;
-  DvceArray2D<Real> q(Kokkos::view_alloc("cln_shr_q", Kokkos::WithoutInitializing),
-                      nmb*n1, 2);
-  Kokkos::parallel_for("cln_shr_r", Kokkos::TeamPolicy<>(DevExeSpace(), nmb*n1,
-                                                         Kokkos::AUTO),
-  KOKKOS_LAMBDA(TeamMember_t tm) {
-    const int b = tm.league_rank(), m = b/n1, i = is + b % n1;
-    Real r = 0.0, t = 0.0;
-    Kokkos::parallel_reduce(Kokkos::TeamThreadRange(tm, nk*nj),
-    [&](const int c, Real &rm, Real &tn) {
-      const int k = ks + c/nj, j = js + c % nj;
-      const Real chi = exp(cs_(m,0,k,j,i)), tc = chi*(x.x1f(m,i+1) - x.x1f(m,i));
-      Real r2 = 0.0;
-      for (int dir = 0; dir < nf; ++dir) {
-        const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
-        Real g = 0.0;
-        for (int up = 0; up < 2; ++up) {
-          const int s = up ? 1 : -1;
-          if (IsBoundaryFace(x, dir, m, k + up*dk, j + up*dj, i + up*di)) continue;
-          g = fmax(g, fabs(cs_(m,1,k+s*dk,j+s*dj,i+s*di) - cs_(m,1,k,j,i))/
-                      x.dxf[dir](m,k+up*dk,j+up*dj,i+up*di));
-        }
-        r2 += g*g;
+  // a cell's optical depth along r and R^2 = (|grad S|/(chi S))^2
+  auto cell = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &tc) {
+    const Real chi = exp(cs_(m,0,k,j,i));
+    tc = chi*(x.x1f(m,i+1) - x.x1f(m,i));
+    Real r2 = 0.0;
+    for (int dir = 0; dir < nf; ++dir) {
+      const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
+      Real g = 0.0;
+      for (int up = 0; up < 2; ++up) {
+        const int s = up ? 1 : -1;
+        if (IsBoundaryFace(x, dir, m, k + up*dk, j + up*dj, i + up*di)) continue;
+        g = fmax(g, fabs(cs_(m,1,k+s*dk,j+s*dj,i+s*di) - cs_(m,1,k,j,i))/
+                    x.dxf[dir](m,k+up*dk,j+up*dj,i+up*di));
       }
-      const Real w = (thk > 0.0) ? fmax(1.0 - tc/thk, 0.0) : 1.0;
-      rm = fmax(rm, w*sqrt(r2)/chi);
-      tn = fmin(tn, tc);
-    }, Kokkos::Max<Real>(r), Kokkos::Min<Real>(t));
-    q(b,0) = r;
-    q(b,1) = -t;
-  });
-  auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), q);
+      r2 += g*g;
+    }
+    return r2/SQR(chi);
+  };
+  // a: R and - t of every shell of the mesh
   std::vector<Real> a(2*nx1, -std::numeric_limits<Real>::max());
-  for (int m = 0; m < nmb; ++m) {
-    const int l0 = n1*static_cast<int>(pm->lloc_eachmb[pmy_pack->gids + m].lx1);
-    for (int i = 0; i < n1; ++i) {
-      for (int v = 0; v < 2; ++v) {
-        a[2*(l0 + i) + v] = std::max(a[2*(l0 + i) + v], h(m*n1 + i,v));
+  if (cln_rcut_err > 0.0) {
+    DvceArray1D<int> x0("cln_shr_x0", nmb);
+    auto x0h = Kokkos::create_mirror_view(x0);
+    for (int m = 0; m < nmb; ++m) {
+      x0h(m) = n1*static_cast<int>(pm->lloc_eachmb[pmy_pack->gids + m].lx1);
+    }
+    Kokkos::deep_copy(x0, x0h);
+    auto area = x.area[0];
+    std::vector<Real> v;
+    repro::ShellSums("cln_shr_s", 3, nx1, nmb, ks, indcs.ke, js, indcs.je, 0, nx1 - 1,
+    KOKKOS_LAMBDA(const int n, const int m, const int k, const int j, const int l) {
+      const int i = is + l - x0(m);
+      if (i < is || i >= is + n1) return static_cast<Real>(0.0);
+      const Real w = area(m,k,j,i);
+      if (n == 2) return w;
+      Real tc;
+      const Real r2 = cell(m, k, j, i, tc);
+      return w*((n == 0) ? SQR(fmin(r2, 10.0/3.0)) : exp(-tc));
+    }, v, true);
+    for (int l = 0; l < nx1; ++l) {
+      a[2*l] = std::sqrt(std::sqrt(v[l]/v[2*nx1 + l]));
+      a[2*l + 1] = std::max(std::log(v[nx1 + l]/v[2*nx1 + l]), static_cast<Real>(-700.0));
+    }
+  } else {
+    DvceArray2D<Real> q(Kokkos::view_alloc("cln_shr_q", Kokkos::WithoutInitializing),
+                        nmb*n1, 2);
+    Kokkos::parallel_for("cln_shr_r", Kokkos::TeamPolicy<>(DevExeSpace(), nmb*n1,
+                                                           Kokkos::AUTO),
+    KOKKOS_LAMBDA(TeamMember_t tm) {
+      const int b = tm.league_rank(), m = b/n1, i = is + b % n1;
+      Real r = 0.0, t = 0.0;
+      Kokkos::parallel_reduce(Kokkos::TeamThreadRange(tm, nk*nj),
+      [&](const int c, Real &rm, Real &tn) {
+        Real tc;
+        const Real r2 = cell(m, ks + c/nj, js + c % nj, i, tc);
+        const Real w = (thk > 0.0) ? fmax(1.0 - tc/thk, 0.0) : 1.0;
+        rm = fmax(rm, w*sqrt(r2));
+        tn = fmin(tn, tc);
+      }, Kokkos::Max<Real>(r), Kokkos::Min<Real>(t));
+      q(b,0) = r;
+      q(b,1) = -t;
+    });
+    auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), q);
+    for (int m = 0; m < nmb; ++m) {
+      const int l0 = n1*static_cast<int>(pm->lloc_eachmb[pmy_pack->gids + m].lx1);
+      for (int i = 0; i < n1; ++i) {
+        for (int v = 0; v < 2; ++v) {
+          a[2*(l0 + i) + v] = std::max(a[2*(l0 + i) + v], h(m*n1 + i,v));
+        }
       }
     }
-  }
 #if MPI_PARALLEL_ENABLED
-  MPI_Allreduce(MPI_IN_PLACE, a.data(), 2*nx1, MPI_ATHENA_REAL, MPI_MAX, MPI_COMM_WORLD);
+    MPI_Allreduce(MPI_IN_PLACE, a.data(), 2*nx1, MPI_ATHENA_REAL, MPI_MAX,
+                  MPI_COMM_WORLD);
 #endif
+  }
   // the top is open (no ray cut with a reflecting one): a step of S there, R >= 1
   a[2*nx1 - 2] = std::max(a[2*nx1 - 2], static_cast<Real>(1.0));
   // (between two shells' centres half of each depth; a holds - t)
   auto hop = [&](const int l) {return std::exp(0.5*(a[2*l + 1] + a[2*l + 3]));};
   for (int l = nx1 - 2; l >= 0; --l) {a[2*l] = std::max(a[2*l], a[2*l + 2]*hop(l));}
   for (int l = 1; l < nx1; ++l) {a[2*l] = std::max(a[2*l], a[2*l - 2]*hop(l - 1));}
-  const Real r2 = 0.5*SQR(cln_rcut_r);
+  const Real r2 = (cln_rcut_err > 0.0) ? 5.0*cln_rcut_err : 0.5*SQR(cln_rcut_r);
   HostArray1D<Real> hs("vray_shr", nx1);
   int lo = nx1, all = 0;
   for (int l = 0; l < nx1; ++l) {
