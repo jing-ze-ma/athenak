@@ -1323,7 +1323,7 @@ void RadiationVet::TrkSetup(int i0) {
     D.nfb = static_cast<int64_t>(pm->nmb_total)*5*D.nsd*nf;
     const int64_t nbb = static_cast<int64_t>(D.nr)*5*nbu*n3;
     const int64_t nhv = static_cast<int64_t>(D.nr)*std::max(TRK_N*nc, 5*nbu);
-    D.nv = std::max({nv, D.nfb + nbb, nhv, 12*D.rb[D.nr]});
+    D.nv = std::max({nv, D.nfb + nbb, nhv});
   }
   TrkScratch();
   TrkRanges(D);
@@ -1514,7 +1514,13 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
   if (D.nr > 1) {   // the other ranks' cells
     TrkPhase("ph:trk_gather");
     const int nc = dop ? 6 : 2, nv = nc + (td ? ((nc > 2) ? 10 : 4) : 0);
-    auto gb = D.rv;
+    // (in the first tally, behind the slopes and the velocity: TrkScratch)
+    static_assert(TRK_N >= 7 + 16, "no room for the cells of all ranks");
+    const DvceArray1D<Real> gb(D.us[0].data() + 7*static_cast<size_t>(D.nc)*n3,
+                               nv*D.rb[D.nr]);
+    if (gb.data() + gb.size() > D.us[0].data() + D.us[0].size()) {
+      TrkFatal("no room for the cells of all ranks");
+    }
     const TrkMap mp = D.mp;
     auto copy = [&](const bool out) {
       Kokkos::parallel_for("trk_gather", Kokkos::RangePolicy<DevExeSpace>(0, D.nc*n3),
@@ -2118,7 +2124,8 @@ void RadiationVet::TrkScratch() {
                              nl*sizeof(Real)/sizeof(TrkReal));
   if (D.mn != nullptr) {D.mn->q = D.q;}   // (its one lane, after the others')
   for (size_t j = 0; j < D.us.size(); ++j) {D.us[j] = set(j, "trk_u", D.nu);}
-  {   // (the slopes and the velocity: only to make TrkOne, before the first tally is cleared)
+  {   // (the slopes and the velocity, 7 Reals a cell: only to make TrkOne, before the first
+      // tally is cleared; behind them the cells on their way between the ranks, TrkLoad)
     const int64_t nt = static_cast<int64_t>(D.nc)*D.n3;
     D.gd = DvceArray1D<TrkSlope>(reinterpret_cast<TrkSlope *>(D.us[0].data()), nt);
     D.be = DvceArray1D<TrkVec>(reinterpret_cast<TrkVec *>(D.us[0].data() + 3*nt), nt);

@@ -541,7 +541,7 @@ struct TrkData {
   std::vector<DvceArray1D<Real>> us;   // tallies of open sums, us[0] the pass's
   std::vector<DvceArray1D<Real>> ow;   // memory of us, q outside the arena (TrkScratch)
   std::vector<DvceArray2D<Real>> bus;
-  DvceArray1D<Real> rv;                // from the other ranks, one at a time: the source, parts
+  DvceArray1D<Real> rv;                // from the other ranks, one at a time: parts
                                        // of the own tallies, the mean star's, the faces
   Real w = 0.0;
   int ic = 0;                 // the ray cut: first shell walked (TrkCut)
