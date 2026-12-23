@@ -303,12 +303,13 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   const TrkReal qr = D.qr, w1 = D.wv, w0 = 1 - w1, rb = D.rbe;   // (the time formula of W)
   const bool two = (D.wv != 0.0);
   auto la0 = D.la0, la1 = D.la1, lac = D.lac;
-  const bool held = (la0.size() > 0), keep = (lac.size() > 0);
+  const bool held = (la0.size() + la1.size() > 0), keep = (lac.size() > 0);
   auto pq = D.pt.q;
   const TrkReal xu = D.xu;
   const int64_t nh = D.nh, ah = D.ah;
   // (a past light made with a higher ray cut has no lag below that)
   const int n0 = la0.size()/(4*nh), n1 = la1.size()/(4*nh);
+  const int cc = D.hs[std::min(D.ic, D.n1)].c0;   // (the first cell above the ray cut)
   const bool loc = D.loc;
   const bool rest = D.rest;   // (de/dt = 0: q = 0)
   const bool now = !rest && (vgd_tdq < 0.0);   // (the moments of I^n itself: e is the held one)
@@ -346,7 +347,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
     (void) ei; (void) sr; (void) se; (void) now; (void) rest; (void) la0; (void) la1; (void) lac;
     (void) rt; (void) qr; (void) w0; (void) w1; (void) two;
     (void) rb; (void) held; (void) keep; (void) pq; (void) xu; (void) nh;
-    (void) ah; (void) n0; (void) n1; (void) loc;
+    (void) ah; (void) n0; (void) n1; (void) loc; (void) cc;
     (void) qf; (void) qn; (void) qp; (void) rf; (void) v0; (void) v1;
     (void) pn; (void) pp; (void) px; (void) go;
     (void) tq;   // (captured outside the constexpr branches)
@@ -617,8 +618,9 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         const float le = c.l*Em;
         Le += le;
         Lz = Kokkos::fma(le, off(), Lz);
-        // (a piece's end too: the way may end there, at the ray cut)
-        if (keep && (s == he || m == 1)) {
+        // (or where the way ends in it, at the ray cut. Once: lac may be la0, whose stretch is
+        // read by every piece that begins in it)
+        if (keep && (s == he || (m == 1 && sg(s1).c < cc && sg(he).c < cc))) {
           const TrkSpan y = pq(h1);
           const int64_t r = row(y);
           lac(r) = Le*y.v;

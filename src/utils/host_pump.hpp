@@ -39,6 +39,11 @@ class Pump {
     }
   }
   bool Waiting() const {return !q_.empty();}
+  std::size_t Left() const {   // (bytes not sent yet)
+    std::size_t n = 0;
+    for (const Part &p : q_) {n += p.n;}
+    return n;
+  }
   //! the next pieces, at most `most` bytes, after the work launched so far; what is left
   //! of `most`
   std::size_t Send(std::size_t most) {

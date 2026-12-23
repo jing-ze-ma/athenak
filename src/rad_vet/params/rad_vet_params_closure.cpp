@@ -266,7 +266,8 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     if (pin->DoesParameterExist("rad_vet","ray_trk") &&
         pin->GetBoolean("rad_vet","ray_trk")) {
       vgd_trk = vgd_fvc = true;
-      vgd_tdoh_on = false;   // (two states of the cells, small)
+      trk_lagh = vgd_tdoh_on;   // (their light's lag; the states of the cells are small)
+      vgd_tdoh_on = false;
       if (!pin->DoesParameterExist("rad_vet","ray_face_own")) {cln_rfown = true;}
       // ray_trk_ang: the angle (radians) between the lines a cell sees near its horizon;
       // the tangent lines follow from it and the mesh (TrkSetup).  ray_trk_nt names them

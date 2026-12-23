@@ -200,6 +200,7 @@ void RadiationVet::HrTdInit() {
 void RadiationVet::HrTdRedo() {
   if (vgd_trk && trk_old != 0 && cln_poisonon) {TrkTdPoison();}
   if (vgd_tdrcyc == -2 - pmy_pack->pmesh->ncycle) {
+    TrkLagDrop();
     vgd_tds = RayArr5D();
     vgd_tdp = RayArr5D();
     return;
