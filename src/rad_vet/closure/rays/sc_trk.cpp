@@ -1132,6 +1132,10 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
     if (put) {
       cur(m,i-id.is,j-id.js,k-id.ks,0) = static_cast<RayReal>(exp(v(m,0,k,j,i)));
       cur(m,i-id.is,j-id.js,k-id.ks,1) = static_cast<RayReal>(exp(v(m,1,k,j,i)));
+      for (int c = 2; c < 5; ++c) {   // (v/c, as vray_cs has it)
+        cur(m,i-id.is,j-id.js,k-id.ks,c) = dop ? static_cast<RayReal>(v(m,c,k,j,i)) :
+                                                 static_cast<RayReal>(0.0);
+      }
     }
     if (org(m,0) + i < id.is) {return;}   // (below the lines)
     const int64_t t = ce.Num(org(m,0) + i - id.is, org(m,1) + j - id.js,
@@ -1153,7 +1157,11 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
                       static_cast<float>(r1[1]), static_cast<float>(r1[0])};
     }
     if (dop) {
-      const Real bx = v(m,2,k,j,i), by = v(m,3,k,j,i), bz = v(m,4,k,j,i);
+      Real u[3];
+      for (int c = 0; c < 3; ++c) {
+        u[c] = was ? static_cast<Real>(cur(m,i-id.is,j-id.js,k-id.ks,2+c)) : v(m,2+c,k,j,i);
+      }
+      const Real bx = u[0], by = u[1], bz = u[2];
       be(t).d = 1.0/sqrt(1.0 - (bx*bx + by*by + bz*bz));
       if (cub) {   // (the lane's axes, then the cell's frame)
         const int g = t % ce.n, o = ce.sl(t/ce.n).o;
