@@ -276,10 +276,9 @@ void TrkTreeHost(const TrkData &D, const DvceArray2D<Real> &a) {
 // x1 mirrors: a line enters with the light that left the same surface cell towards the
 // mirrored direction ((mu, -t) beside its own (mu, t) outwards), here the mean of the
 // three nearest exits.  Inner face: the line of the same p, psi + pi, exactly
-void TrkMirrors(TrkData &D, const trk::Set &S, const std::function<int(const trk::Seg &)> &cid,
-                const std::function<int(const trk::Seg &)> &lan) {
+void TrkMirrors(TrkData &D, const std::vector<trk::Line> &ln) {   // (all ranks' lines)
   if (!D.mir[0] && !D.mir[1]) {return;}
-  const int nl = S.ln.size(), n3 = D.n3;
+  const int nl = ln.size(), n3 = D.n3;
   D.eo = DvceArray2D<TrkReal>("trk_eo", 2*nl, n3);
   D.ei = DvceArray2D<TrkReal>("trk_ei", 2*nl, n3);
   D.mw = DvceArray2D<TrkReal>("trk_mw", 2*nl, 3);
@@ -288,21 +287,18 @@ void TrkMirrors(TrkData &D, const trk::Set &S, const std::function<int(const trk
   auto mw = Kokkos::create_mirror_view(D.mw);
   auto ms = Kokkos::create_mirror_view(D.ms), md = Kokkos::create_mirror_view(D.md);
   std::vector<std::vector<int>> at(D.nct + D.nc);   // the ends in a surface cell's slot
-  auto seg = [&](const int e) {
-    const trk::Line &l = S.ln[e/2];
-    return S.sg[(e % 2) ? l.s0 + l.ns - 1 : l.s0];
-  };
   for (int e = 0; e < 2*nl; ++e) {
-    const bool in = (e % 2 == 0 && S.ln[e/2].core);
-    at[(in ? 0 : D.nct) + cid(seg(e))].push_back(e);
+    const bool in = (e % 2 == 0 && ln[e/2].core);
+    const int *c = ln[e/2].e[e % 2];
+    at[(in ? 0 : D.nct) + D.hs[c[0]].c0 + c[1]].push_back(e);
   }
   for (auto &v : at) {
     for (int e : v) {
-      const double *u = S.ln[e/2].ue[e % 2];
+      const double *u = ln[e/2].ue[e % 2];
       int b[3] = {e, e, e};
       double d[3] = {1.0e300, 1.0e300, 1.0e300};
       for (int o : v) {
-        const double *w = S.ln[o/2].ue[o % 2];
+        const double *w = ln[o/2].ue[o % 2];
         double q = SQR(w[0] - u[0]) + SQR(w[1] + u[1]) + SQR(w[2] + u[2]);
         int c = o;
         for (int a = 0; a < 3; ++a) {
@@ -311,13 +307,13 @@ void TrkMirrors(TrkData &D, const trk::Set &S, const std::function<int(const trk
       }
       double sw = 0.0, g[3];
       for (int a = 0; a < 3; ++a) {
-        g[a] = (d[a] < 1.0e299) ? S.ln[b[a]/2].wd/(d[a] + 1.0e-14) : 0.0;
+        g[a] = (d[a] < 1.0e299) ? ln[b[a]/2].wd/(d[a] + 1.0e-14) : 0.0;
         sw += g[a];
       }
       for (int a = 0; a < 3; ++a) {
         mw(e,a) = g[a]/sw;
         ms(e,a) = b[a];
-        const int x = lan(seg(e)), y = lan(seg(b[a]));
+        const int x = ln[e/2].e[e % 2][2], y = ln[b[a]/2].e[b[a] % 2][2];
         md(e,a) = (D.ce.g == TRK_CS) ? trk::MeshCs::Lanes().div[x][y] : ((x - y) % n3 + n3) % n3;
       }
     }
@@ -548,10 +544,29 @@ void RadiationVet::TrkSetup(int i0) {
     trk_set[3] = mlt*std::max(1, static_cast<int>(lround(2.0*M_PI/(trk_ang*nf*mlt))));
   }
   const int nth = std::min(std::max(1u, std::thread::hardware_concurrency()/D.nr), 16u);
-  auto lines = [&](const auto &m) {
-    return trk::Build(m, trk_set[0], trk_set[1], trk_set[2], nth, trk_set[3], trk_set[4]);
+  // Every rank makes its share of the lines to count their crossings and forgets them; a
+  // line's record (trk::Line) is on every rank, its crossings on the one that walks it
+  auto lines = [&](const std::vector<trk::Line> *w) {
+    auto make = [&](const auto &m) {
+      return trk::Build(m, trk_set[0], trk_set[1], trk_set[2], nth, trk_set[3], trk_set[4], w,
+                        D.me, D.nr);
+    };
+    return cub ? make(Mc) : make(M);
   };
-  trk::Set S = cub ? lines(Mc) : lines(M);
+  std::vector<trk::Line> all = std::move(lines(nullptr).ln);
+#if MPI_PARALLEL_ENABLED
+  if (D.nr > 1) {   // (the records of the other ranks' lines are zeros)
+    char *x = reinterpret_cast<char *>(all.data());
+    const size_t n = all.size()*sizeof(trk::Line), mx = size_t{1} << 30;
+    for (size_t a = 0; a < n; a += mx) {
+      MPI_Allreduce(MPI_IN_PLACE, x + a, static_cast<int>(std::min(mx, n - a)), MPI_BYTE,
+                    MPI_BOR, MPI_COMM_WORLD);
+    }
+  }
+#endif
+  // (starts in the finer cells of a coarser shell: none)
+  all.erase(std::remove_if(all.begin(), all.end(),
+                           [](const trk::Line &l) {return l.ns == 0;}), all.end());
   // the slots, the rows (i, j) and the layers' face frames
   std::vector<TrkSlt> sl;
   std::vector<int> fr(2*fm, -1), lof;   // (ro's first column of a layer; its F)
@@ -625,9 +640,10 @@ void RadiationVet::TrkSetup(int i0) {
   }
   auto cid = [&](const trk::Seg &g) {return D.hs[g.i].c0 + g.j;};
   auto lan = [&](const trk::Seg &g) {return g.dk;};
-  const size_t nsg = S.sg.size();
-  D.nsg = nsg; D.nc = sl.size(); D.w = S.ln[0].wd;
-  const int nlg = S.ln.size(), nc = D.nc;
+  size_t nsg = 0;
+  for (auto &l : all) {l.s0 = nsg; nsg += l.ns;}
+  D.nsg = nsg; D.nc = sl.size(); D.w = all[0].wd;
+  const int nlg = all.size(), nc = D.nc;
   // batches: runs of lines of about equal numbers of segments, whose light fits in
   // ray_trk_store GB (the same ones on any number of ranks).  The lines come family by
   // family and a family's crossings cost their own time, so the leaves take the runs in
@@ -641,52 +657,49 @@ void RadiationVet::TrkSetup(int i0) {
     std::vector<int> c = {0};
     for (int l = 1; l < nlg; ++l) {
       const int left = nru - static_cast<int>(c.size());
-      if (left > 0 && (nlg - l == left || static_cast<double>(S.ln[l].s0)*nru >=
+      if (left > 0 && (nlg - l == left || static_cast<double>(all[l].s0)*nru >=
                                           static_cast<double>(nsg)*c.size())) {
         c.push_back(l);
       }
     }
     c.push_back(nlg);
     D.nru = nru;
-    trk::Set T;
-    T.nfam = S.nfam; T.nc = S.nc; T.nring = S.nring;
-    T.ln.reserve(nlg); T.sg.reserve(nsg); T.wl.reserve(nsg);
+    std::vector<trk::Line> T;
+    T.reserve(nlg);
+    size_t n = 0;
     for (int f = 0; f < D.ng; ++f) {
-      lf.push_back(T.ln.size());
+      lf.push_back(T.size());
       for (int q = 0; q < nru/D.ng; ++q) {
         const int r = q*D.ng + ((q % 2 == 0) ? f : D.ng - 1 - f);
-        lb.push_back(T.ln.size());
+        lb.push_back(T.size());
         for (int l = c[r]; l < c[r+1]; ++l) {
-          trk::Line x = S.ln[l];
-          const size_t a = x.s0;
-          x.s0 = T.sg.size();
-          T.ln.push_back(x);
-          T.sg.insert(T.sg.end(), S.sg.begin() + a, S.sg.begin() + a + x.ns);
-          T.wl.insert(T.wl.end(), S.wl.begin() + a, S.wl.begin() + a + x.ns);
+          T.push_back(all[l]);
+          T.back().s0 = n;
+          n += all[l].ns;
         }
       }
     }
-    std::swap(S, T);
+    std::swap(all, T);
   }
   lf.push_back(nlg);
   const int nlf = D.ng/D.nr;
   for (int r = 0; r <= D.nr; ++r) {D.lr.push_back(lf[r*nlf]);}
   const int la = D.lr[D.me], nl = D.lr[D.me+1] - la;
-  const size_t s1 = S.ln[la].s0, nw = S.ln[la+nl-1].s0 + S.ln[la+nl-1].ns - s1;
+  const size_t s1 = all[la].s0, nw = all[la+nl-1].s0 + all[la+nl-1].ns - s1;
+  const std::vector<trk::Line> mine(all.begin() + la, all.begin() + la + nl);
+  const trk::Set S = lines(&mine);   // (the own lines, segments from 0 on)
   // dbg_trk_edge: segments of no line before the own ones, so many that the held light's
   // place 2^32 is in the middle of the own ones (a small run then sees what a large one does)
   const int no = trk_edge ? static_cast<int>((int64_t{1} << 31)/n3 -
                                              static_cast<int64_t>(nw/2)) : 0;
   if (no < 0) {TrkFatal("dbg_trk_edge: the lines hold 2^32 numbers without it");}
-  const int64_t sa = static_cast<int64_t>(s1) - no;   // (own segment s is all's sa + s)
   const size_t ns = nw + no;
   D.nl = nl; D.ns = ns; D.sa = s1; D.no = no;
   {   // what the kernels and tables count in 32 bits (all else in 64)
     const int64_t n_ = n3;
     const std::pair<const char *, int64_t> q[] = {
-      {"crossings of all ranks' lines, two ways", 2*static_cast<int64_t>(nsg)},
       {"crossings of this rank's lines, two ways", 2*static_cast<int64_t>(ns)},
-      {"line ends x lanes", 2*static_cast<int64_t>(S.ln.size())*n_},
+      {"line ends x lanes", 2*static_cast<int64_t>(nlg)*n_},
       {"cells held x lanes", static_cast<int64_t>(sl.size())*n_},
       {"entering light's slots x lanes x 5", 5*static_cast<int64_t>(D.nbu)*n_}};
     for (auto &x : q) {
@@ -697,13 +710,23 @@ void RadiationVet::TrkSetup(int i0) {
       }
     }
   }
-  std::vector<double> sw(nsg), vs(nc, 0.0), vt(nc);
-  for (auto &l : S.ln) {
-    for (int s = l.s0; s < l.s0 + l.ns; ++s) {
-      sw[s] = l.wd;
-      vs[cid(S.sg[s])] += 2.0*l.wd*S.wl[s];
-    }
+  // the volume the lines sample, line by line in one order on any number of ranks: rank
+  // after rank adds its own
+  std::vector<double> vs(nc, 0.0), vt(nc);
+#if MPI_PARALLEL_ENABLED
+  if (D.me > 0) {
+    MPI_Recv(vs.data(), nc, MPI_DOUBLE, D.me - 1, 0, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
   }
+#endif
+  for (auto &l : S.ln) {
+    for (int64_t s = l.s0; s < l.s0 + l.ns; ++s) {vs[cid(S.sg[s])] += 2.0*l.wd*S.wl[s];}
+  }
+#if MPI_PARALLEL_ENABLED
+  if (D.me + 1 < D.nr) {
+    MPI_Send(vs.data(), nc, MPI_DOUBLE, D.me + 1, 0, MPI_COMM_WORLD);
+  }
+  if (D.nr > 1) {MPI_Bcast(vs.data(), nc, MPI_DOUBLE, D.nr - 1, MPI_COMM_WORLD);}
+#endif
   std::vector<TrkReal> hr(D.n1);
   std::vector<TrkReal> iv(nc);
   std::vector<TrkArea> ar(nrw);
@@ -804,7 +827,7 @@ void RadiationVet::TrkSetup(int i0) {
     if (lead && !D.b1lf.empty()) {   // (the batch before ends its leaf)
       D.b1lf.back() = std::count(D.b0lf.begin(), D.b0lf.end(), 1) - 1;
     }
-    D.bl.push_back(l - la); D.bs.push_back(S.ln[l].s0 - sa); D.b0lf.push_back(lead);
+    D.bl.push_back(l - la); D.bs.push_back(S.ln[l-la].s0 + no); D.b0lf.push_back(lead);
     D.b1lf.push_back(-1);
   }
   D.b1lf.back() = nlf - 1;
@@ -813,7 +836,7 @@ void RadiationVet::TrkSetup(int i0) {
   D.bs.push_back(ns);
   D.mir[0] = (ibc_x1min == VET_IBC_REFLECT);
   D.mir[1] = (ibc_x1max == VET_IBC_REFLECT);
-  TrkMirrors(D, S, cid, lan);
+  TrkMirrors(D, all);
   for (int b = 0; b < D.nb; ++b) {mxs = std::max(mxs, D.bs[b+1] - D.bs[b]);}
   std::vector<int> sb(ns);
   for (int b = 0; b < D.nb; ++b) {
@@ -823,13 +846,13 @@ void RadiationVet::TrkSetup(int i0) {
   std::vector<unsigned> en(2*ns), cg(ns);
   std::vector<unsigned> off(6*static_cast<size_t>(nc)*D.nb + 1, 0);
   for (size_t s = no; s < ns; ++s) {
-    const trk::Seg &g = S.sg[sa+s];
+    const trk::Seg &g = S.sg[s-no];
     const size_t c = cid(g) + static_cast<size_t>(nc)*sb[s];
     ++off[6*c + g.xf + 1];
     ++off[6*c + g.xb + 1];
     TrkSeg &o = sg[s];
     // (one scale per cell, so that its crossings sample its true volume)
-    o.c = cid(g); o.len = S.wl[sa+s]*(vt[cid(g)]/vs[cid(g)]);
+    o.c = cid(g); o.len = S.wl[s-no]*(vt[cid(g)]/vs[cid(g)]);
     o.dk = lan(g);
     for (int a = 0; a < 3; ++a) {o.n[a] = g.n[a];}
     for (int a = 0; a < 6; ++a) {o.xi[a] = g.xi[a];}
@@ -840,7 +863,7 @@ void RadiationVet::TrkSetup(int i0) {
     std::vector<unsigned> ac(static_cast<size_t>(nc)*D.nb);
     for (size_t q = 0; q < ac.size(); ++q) {ac[q] = off[6*q]/2;}   // (two exits a segment)
     for (size_t s = no; s < ns; ++s) {
-      const trk::Seg &g = S.sg[sa+s];
+      const trk::Seg &g = S.sg[s-no];
       const int c = cid(g);
       cg[ac[c + static_cast<size_t>(nc)*sb[s]]++] = s - D.bs[sb[s]];
       for (int d = 0; d < 2; ++d) {
@@ -860,12 +883,12 @@ void RadiationVet::TrkSetup(int i0) {
     }
     std::vector<unsigned> lo(static_cast<size_t>(D.nld)*D.nb + 1, 0), le;
     std::vector<std::pair<size_t, unsigned>> x;   // (batch and slot, exit)
-    for (int l = la; l < la + nl; ++l) {
-      const size_t a = S.ln[l].s0 - sa, b = a + S.ln[l].ns;
+    for (int l = 0; l < nl; ++l) {
+      const size_t a = S.ln[l].s0 + no, b = a + S.ln[l].ns;
       for (size_t s = a; s < b; ++s) {
         for (int d = 0; d < 2; ++d) {
           if (d ? s == a : s + 1 == b) {continue;}
-          const trk::Seg &g = S.sg[sa+s], &h = S.sg[sa+s+1-2*d];
+          const trk::Seg &g = S.sg[s-no], &h = S.sg[s-no+1-2*d];
           if (M.F(h.i) >= M.F(g.i)) {continue;}
           const int z = D.hs[h.i].ld[h.i < g.i] + cid(h) - D.hs[h.i].c0;
           x.emplace_back(static_cast<size_t>(D.nld)*sb[s] + z, 2*(s - D.bs[sb[s]]) + d);
@@ -889,9 +912,9 @@ void RadiationVet::TrkSetup(int i0) {
   std::vector<TrkReal> bwq;
   std::vector<std::vector<int>> bj(nlf*nct);
   for (int l = 0, f = 0; l < nl; ++l) {
-    const trk::Line &q = S.ln[la+l];
+    const trk::Line &q = S.ln[l];
     while (la + l >= lf[D.me*nlf + f + 1]) {++f;}
-    s0[l] = q.s0 - sa; core[l] = q.core;
+    s0[l] = q.s0 + no; core[l] = q.core;
     lw[l] = q.wd/D.w;
     for (int s = 0; s < q.ns; ++s) {sg[s0[l]+s].l = l;}
     if (core[l]) {bj[f*nct + sg[s0[l]].c].push_back(l);}
@@ -901,14 +924,14 @@ void RadiationVet::TrkSetup(int i0) {
     for (int l : bj[j]) {
       bent.push_back(l);
       bdk.push_back(sg[s0[l]].dk);
-      bwq.push_back(S.ln[la+l].wd/D.w);
+      bwq.push_back(S.ln[l].wd/D.w);
     }
     bo[j+1] = bent.size();
   }
   D.bf = DvceArray2D<TrkReal>("trk_bf", std::max<size_t>(bent.size(), 1), 3);
   auto bfh = Kokkos::create_mirror_view(D.bf);
   for (size_t e = 0; e < bent.size(); ++e) {
-    for (int a = 0; a < 3; ++a) {bfh(e,a) = S.sg[sa+s0[bent[e]]].fe[a];}
+    for (int a = 0; a < 3; ++a) {bfh(e,a) = S.sg[s0[bent[e]]-no].fe[a];}
   }
   Kokkos::deep_copy(D.bf, bfh);
   Put(D.sg, "trk_sg", sg); Put(D.en, "trk_en", en); Put(D.ce_s, "trk_ce", cg); Put(D.off, "trk_off", off);
