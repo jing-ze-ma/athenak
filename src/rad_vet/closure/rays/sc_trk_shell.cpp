@@ -59,6 +59,7 @@ void TrkShellSet(TrkData &D) {
   M.cs = DvceArray1D<TrkCell>("trk_mcs", nc);
   M.gd = DvceArray1D<TrkSlope>("trk_mgd", nc);
   M.be = DvceArray1D<TrkVec>("trk_mbe", nc);
+  M.co = DvceArray1D<TrkOne>();
   if (D.rt.size() > 0) {
     M.rt = DvceArray1D<TrkRate>("trk_mrt", nc);
     M.eb = DvceArray1D<TrkBeam>("trk_meb", nc);
