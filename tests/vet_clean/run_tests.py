@@ -3913,10 +3913,11 @@ def t_x1_blocks_cs(c):
     cuts = re.findall(r'CLEAN ray cut cycle \d+ shell -?\d+ -> (\d+)',
                       open(os.path.join(a, 'run.log')).read())
     out['ray_cut_shell'] = int(cuts[-1]) if cuts else 0
-    # the same with ray_cut_err = 1e-4 (sums over a shell; 10 times the opacity:
-    # the cut in the upper MeshBlock)
+    # the same with ray_cut_err = 1e-4 (sums over a shell; 10 times the opacity and a tenth
+    # of the gas' speed: at the deck's v/c = .03 the limit's error is above 1e-4 everywhere)
     p = dict(p, **{'rad_vet/ray_cut_r': None, 'rad_vet/ray_cut_err': 1e-4,
-                   'rad_vet/kappa_s': 200.0})
+                   'rad_vet/kappa_s': 200.0, 'problem/gas_rot': 0.03,
+                   'problem/gas_vr': 0.02})
     a = c.run('shell_cs.athinput', 'e1', dict(p, **{'meshblock/nx1': 16}))
     out['maxdiff_x1_err'] = max(
         vett.compare_dirs(a, c.run('shell_cs.athinput', 'e2_np4', p, ranks=4))[1],
