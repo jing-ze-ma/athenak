@@ -2586,6 +2586,13 @@
    "ranks": 0.0
   }
  },
+ "trk_store": {
+  "_about": "tracks with old light and gas in motion, a batch's light smaller than the cells the ranks exchange: 4 ranks against 1 bitwise (not finite at d48bf8906)",
+  "equal": {
+   "finite": true,
+   "ranks": 0.0
+  }
+ },
  "trk_leaves": {
   "_about": "ray_trk with 4 leaves: 1, 2, 4 ranks and restarts across them bitwise",
   "equal": {

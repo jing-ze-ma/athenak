@@ -1705,6 +1705,23 @@ def t_order_time_cells(c):
     return out
 
 
+def t_trk_store(c):
+    """tracks with old light, merged, gas in motion: 4 ranks against 1 where a batch's
+    light takes less memory than the cells on their way between the ranks (order_time's
+    deck, 0.5 M cells, ray_trk_store 0.001): largest difference of E, F_r"""
+    n = {'nx1': (128, 64), 'nx2': (64, 32), 'nx3': (64, 32)}
+    o = {'%s/%s' % (b, k): v[i] for i, b in enumerate(('mesh', 'meshblock'))
+         for k, v in n.items()}
+    m = [vett.last_bin(c.run('deckD.athinput', 'r%d' % r, dict(o, **{
+        'mesh/layout_tile': 32, 'mesh/layout_tile_x1': 64, 'time/evolution': 'dynamic',
+        'hydro/rsolver': 'hllc', 'time/dt_fixed': 0.00390625, 'time/tlim': 0.01171875,
+        'rad_vet/ray_trk': 'true', 'rad_vet/ray_trk_ang': 0.3, 'rad_vet/ray_trk_old': 3,
+        'rad_vet/ray_trk_leaves': 4, 'rad_vet/ray_trk_merge': 'true',
+        'rad_vet/ray_trk_store': 0.001}), ranks=r), 'vet') for r in (1, 4)]
+    x = [np.array([a['vet_e'], a['vet_f1']]) for a in m]
+    return {'finite': bool(np.all(np.isfinite(x))), 'ranks': float(np.abs(x[0] - x[1]).max())}
+
+
 def t_order_steady(c, key=None):
     """order_time from ONE shared start: deck D, gas at T = (E/arad)^1/4 (gas_teq),
     dynamic gas (hllc), steady_init = given; the start is written as a restart file at
@@ -5368,6 +5385,7 @@ TESTS = [  # name, function, in --quick
     ('fofc_layout_cs', t_fofc_layout_cs, True),
     ('order_time', t_order_time_fine, True),
     ('order_time_cells', t_order_time_cells, True),
+    ('trk_store', t_trk_store, True),
     ('order_time_mixed', t_order_time_mixed, False),
     ('order_time_mid', t_order_time_mid, False),
     ('order_fref', t_order_fref, True),
@@ -5677,7 +5695,7 @@ def main():
                 sel = [t for t in sel if t[0] != n]
     for n in ('mpi_ranks', 'hst_ranks', 'restart_packed', 'star_cs_ring', 'star_layer_cs',
               'layer_limits', 'geo_ranks_cart', 'geo_ranks_sp', 'geo_ranks_spf',
-              'geo_ranks_cs', 'geo_book_sp'):
+              'geo_ranks_cs', 'geo_book_sp', 'trk_store'):
         if any(t[0] == n for t in sel) and not has_mpi(a):
             print('SKIP %-16s        needs an MPI build and an MPI launcher '
                   '(--mpirun)' % n)
