@@ -1115,7 +1115,7 @@ void RadiationVet::TrkSetup(int i0) {
                 nsg, n3, D.ng, D.nr, D.np, ns, D.nb,
                 D.nq*sizeof(Real)/1.0e9, D.us.size(),
                 D.nu*sizeof(Real)/1.0e9, r0, r1,
-                (trk_shell && !box && !D.mir[0] && !D.mir[1]) ? "told" : "not told");
+                (trk_shell && !box) ? "told" : "not told");
   }
   size_t own = 0;
   auto add = [&](const auto &... v) {((own += v.span()*sizeof(*v.data())), ...);};
@@ -1153,7 +1153,7 @@ void RadiationVet::TrkSetup(int i0) {
   TrkTreeHost(D, iso);
   TrkTreeHost(D, bis);
   // (a box's cells are sampled alike: no such error there)
-  if (trk_shell && !box && !D.mir[0] && !D.mir[1]) {
+  if (trk_shell && !box) {
     TrkShellSet(D);
     const TrkData &M = *D.mn;
     add(M.cs, M.gd, M.be, M.co, M.b0, M.st, D.kt, D.ks, D.kf);
@@ -2215,36 +2215,40 @@ void RadiationVet::TrkPass() {
   Kokkos::deep_copy(DevExeSpace(), D.cnt, 0.0);
   const Real top = ((ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0);
   const bool dop = ScDop(), td = (vgd_tdq != 0.0 && trk_old != 0);
-  auto walk = [&](const int b, const bool first) {TrkWalkOn(D, dop, td, b, first);};
-  if (D.mir[0] || D.mir[1]) {   // passes until the mirrors' light stays, from S each time
-    const int npm = 64;         // (so that a restart repeats them)
+  // passes until the x1 mirrors' light stays, from S each time (so that a restart repeats
+  // them); the crossings counted are those of the last walk alone
+  auto mirrors = [&](TrkData &X) {
+    if (!X.mir[0] && !X.mir[1]) {return;}
+    const int npm = 64;
     const Real tol = 1.0e-10;
     Real d0 = 0.0;
     int np = 0;
     bool ok = false;
-    TrkRanges(D);
-    D.wr = false;   // (the last walk alone writes the new light, maybe over the old)
+    const auto n0 = Kokkos::create_mirror_view_and_copy(HostMemSpace(), X.cnt);
+    TrkRanges(X);
+    X.wr = false;   // (the last walk alone writes the new light, maybe over the old)
     while (!ok && np < npm) {
-      for (int b = 0; b < D.nb; ++b) {walk(b, np == 0);}
-      const Real d = TrkTurn(D, np == 0);
+      for (int b = 0; b < X.nb; ++b) {TrkWalkOn(X, dop, td, b, np == 0);}
+      const Real d = TrkTurn(X, np == 0);
       const Real g = (np > 1 && d0 > 0.0) ? std::min(d/d0, 0.999) : 0.5;
       ok = (np > 0 && d/(1.0 - g) < tol);
       d0 = d;
       ++np;
     }
-    if (!ok && cln_verbose > 0 && D.me == 0) {
+    if (!ok && cln_verbose > 0 && X.me == 0) {
       std::printf("RAYTRK cycle %d: mirrors, last change %.1e after %d passes\n",
                   pmy_pack->pmesh->ncycle, d0, np);
     }
-    Kokkos::deep_copy(DevExeSpace(), D.cnt, 0.0);
-  }
+    Kokkos::deep_copy(DevExeSpace(), X.cnt, n0);
+  };
+  mirrors(D);
   D.wr = kept;
   DvceArray1D<Real> own;   // (dbg_lay_book)
   if (cln_laydbg && D.nld > 0) {
     own = DvceArray1D<Real>("trk_layown", 2*static_cast<size_t>(D.nc)*D.n3);
   }
   TrkLeaves(D, top, [&](const int b) {
-    walk(b, false);
+    TrkWalkOn(D, dop, td, b, false);
     if (own.size() > 0) {TrkLayOwn(b, own);}
   });
   TrkPhase("ph:trk_reduce");
@@ -2254,6 +2258,7 @@ void RadiationVet::TrkPass() {
   if (D.mn != nullptr) {   // the same lines through the shell-mean star (sc_trk_shell.cpp)
     TrkData &M = *D.mn;
     TrkShellStar(D, dop);
+    mirrors(M);
     M.wr = kept;
     TrkLeaves(M, top, [&](const int b) {TrkWalkOn(M, dop, td, b, false);});
     TrkShellTell(D, top);
