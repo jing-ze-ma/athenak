@@ -5173,6 +5173,7 @@ TESTS = [  # name, function, in --quick
     ('geo_ranks_own', geotests.ranks_own, True),
     ('geo_diffusion_cart', geotests.diffusion_cart, False),
     ('geo_diffusion_exp', geotests.diffusion_exp, False),
+    ('advect_contact', geotests.advect_contact, False),
     ('geo_x1_sp', geotests.x1, True),
     ('geo_layer_sp', geotests.layer, True),
     ('geo_layer_cs', functools.partial(geotests.layer, g='cs'), False),

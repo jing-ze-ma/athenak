@@ -378,6 +378,9 @@ struct SolveArgs {
   bool str1;                   // Cartesian with a stretched x1 (Mesh::cart_str1)
   bool geo;                    // sph, cub or str1: the metric arrays below are set
   bool fsf;                    // face_surface (SurfaceFace)
+  bool alg = false;            // advect_light = gas (AdvectLight),
+  int edep = 1;                //   the depth of E_k's ghosts,
+  DvceArray4D<uint8_t> sfo;    //   the gas's first-order faces (FaceSlip; may be empty)
   bool fdb;                    // face_donor_both (RayFaceDepth)
   bool rsl;                    // ray_slope (RayFaceDepth, x1 faces)
   bool bfr = false;            // ray_face_own: the bracket takes the rays' own face sum

@@ -56,6 +56,8 @@ void RadiationVet::FaceSlip(Driver *pdrive, const int stage) {
   const FluidRef fl = FluidRef::Get(pmy_pack);
   auto &id = pmy_pack->pmesh->mb_indcs;
   auto s_ = cln_slip;
+  auto fo_ = cln_sfo;
+  const bool sfo = fo_.size() > 0;
   auto r_ = fl.rhof;
   auto w_ = fl.w0;
   const Real g = kT2G;
@@ -131,6 +133,10 @@ void RadiationVet::FaceSlip(Driver *pdrive, const int stage) {
       }
       const Real s = (r != 0.0) ? f_(m,IDN,k,j,i)/r - v : 0.0;
       s_(m,d,k,j,i) = c2*s + OldPart(c1, s_(m,d,k,j,i));
+      if (sfo) {   // (AdvectLight: a first-order face of either stage)
+        const int b = 1 << d, o = fo_(m,k,j,i);
+        fo_(m,k,j,i) = (r == 0.0 || (c1 != 0.0 && (o & b))) ? (o | b) : (o & ~b);
+      }
     });
   }
   // (layered mesh: a coarse interface face has the fine sub-faces' mass flux, so their s)

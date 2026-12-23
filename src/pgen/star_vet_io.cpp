@@ -95,6 +95,7 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
   const Real icc = pvet->c_light/pvet->chat;
   const bool hsl = pvet->cln_slip.size() > 0;   // (advect_face = hydro: its velocity)
   auto sl_ = pvet->cln_slip;
+  const radvet::SolveArgs xa = pvet->MakeArgs();   // (CarriedE)
   const bool x1w = pm->X1Uneven();
   auto lacc = pvet->cln_lacc;
   const Real ildt = lac ? 1.0/pvet->cln_ldt : 0.0;
@@ -137,7 +138,12 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
     const Real vf = gl*w0(m,IVX,k,j,i-1) + gr*w0(m,IVX,k,j,i) +
                     (hsl ? sl_(m,0,k,j,i) : 0.0);
     const Real ef = gl*ur(m,radvet::VET_E,k,j,i-1) + gr*ur(m,radvet::VET_E,k,j,i);
-    const Real cof = 4.0*vf*ef*area1(m,k,j,i)/3.0;
+    Real cof = 4.0*vf*ef*area1(m,k,j,i)/3.0;
+    // (advect_light = gas: the E that moves with the gas is CarriedE)
+    if (xa.alg && g > is) {
+      auto e = [&](const int o) {return ur(m,radvet::VET_E,k,j,i+o);};
+      cof += vf*(radvet::CarriedE(xa, 0, m, k, j, i, vf, ef, e) - ef)*area1(m,k,j,i);
+    }
     if (hpf && g == imid) h.the_array[24] = icc*pf1(m,0,k,j,i)*area1(m,k,j,i);
     if (hpf && g == imid) h.the_array[26] = h.the_array[24] - cof;
     if (hpf && g == is + 1) h.the_array[0] = icc*pf1(m,0,k,j,i)*area1(m,k,j,i) - cof;
@@ -282,7 +288,10 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
                         (hsl ? sl_(m,0,k,j,i) : 0.0);
         const Real ef = gl*ur(m,radvet::VET_E,k,j,i-1) + gr*ur(m,radvet::VET_E,k,j,i);
         const Real f0 = haveff ? ff0(m,k,j,i) : icc*pf1(m,0,k,j,i);
-        a += (f0 - 4.0*vf*ef/3.0)*area1(m,k,j,i);
+        auto e = [&](const int o) {return ur(m,radvet::VET_E,k,j,i+o);};
+        const Real de = (xa.alg && g0 > is) ?
+                        radvet::CarriedE(xa, 0, m, k, j, i, vf, ef, e) - ef : 0.0;
+        a += (f0 - 4.0*vf*ef/3.0 - vf*de)*area1(m,k,j,i);
       }
     }, sl);
     Kokkos::parallel_reduce("star_r0_v", Kokkos::RangePolicy<>(DevExeSpace(), 0,

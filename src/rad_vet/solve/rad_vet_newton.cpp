@@ -317,7 +317,7 @@ void RadiationVet::FirstIterate() {
     }
   });
   // ghosts of E_k for the gas terms, with the next exchange
-  if (feedback) GhostDefer(cln_w, CLW_EK, 1, 1);
+  if (feedback) GhostDefer(cln_w, CLW_EK, 1, cln_edep);
 }
 
 //----------------------------------------------------------------------------------------
@@ -637,7 +637,7 @@ Real RadiationVet::NewtonUpdate() {
   }
   // the ghosts of the new E_k, for the velocity update, the next RHS and the write-back's
   // cross flux (without feedback too: a stage's passes change E_k)
-  GhostFill(cln_w, CLW_EK, 1, 0, 1);
+  GhostFill(cln_w, CLW_EK, 1, 0, cln_edep);
   return change;
 }
 

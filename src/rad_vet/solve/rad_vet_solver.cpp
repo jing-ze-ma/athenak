@@ -181,7 +181,7 @@ void RadiationVet::FaceCoefficients(const bool fop) {
 void RadiationVet::FluxCeiling() {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nmb1 = pmy_pack->nmb_thispack - 1;
-  GhostFill(cln_w, CLW_EK, 1, 0, 1);
+  GhostFill(cln_w, CLW_EK, 1, 0, cln_edep);
   CsLateralStress(CLW_EK);
   const SolveArgs *px = DevArgs(MakeArgs(), 0);
   const Real hc = dt_sub*c_light;

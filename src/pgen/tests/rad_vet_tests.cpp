@@ -438,6 +438,9 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
     Real kap = pmbp->pradvet->kappa_f + pmbp->pradvet->kappa_s;
     Real gm1 = pmbp->phydro->peos->eos_data.gamma - 1.0;
     Real ptot = d0*t0 + ar*t0*t0*t0*t0/3.0;
+    // (read only when named) pulse_hat = true: T1 for |x - x0| < w, T0 outside: two contacts
+    const bool hat = pin->DoesParameterExist("problem","pulse_hat") &&
+                     pin->GetBoolean("problem","pulse_hat");
     if (restart) return;
     auto uh = pmbp->phydro->u0;
     par_for("vet_advpulse_ic", DevExeSpace(), 0,nmb1,0,(n3-1),0,(n2-1),0,(n1-1),
@@ -446,13 +449,13 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
       Real &x1max = size.d_view(m).x1max;
       Real x1v = CellCenterX(i-is, nx1, x1min, x1max);
       Real s = (x1v - x0)/wid;
-      Real g = exp(-0.5*s*s);
+      Real g = hat ? ((fabs(s) < 1.0) ? 1.0 : 0.0) : exp(-0.5*s*s);
       Real tt = t0 + (t1 - t0)*g;
       Real t4 = tt*tt*tt*tt;
       Real d = (ptot - ar*t4/3.0)/tt;
       Real e = ar*t4;
       // dE/dx = 4 arad T^3 dT/dx, dT/dx = (T1 - T0) g (-(x-x0)/w^2)
-      Real dtdx = -(t1 - t0)*g*(x1v - x0)/(wid*wid);
+      Real dtdx = hat ? 0.0 : -(t1 - t0)*g*(x1v - x0)/(wid*wid);
       Real dedx = 4.0*ar*tt*tt*tt*dtdx;
       Real ff = (4.0/3.0)*vx*e - cl*dedx/(3.0*d*kap);
       uh(m,IDN,k,j,i) = d;

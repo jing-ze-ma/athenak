@@ -802,7 +802,7 @@ void RadiationVet::FaceDonor(const bool first, const bool lat) {
   const int ks = indcs.ks, ke = indcs.ke;
   const int nmb1 = pmy_pack->nmb_thispack - 1;
   cln_xd_on = false;
-  GhostDefer(cln_w, CLW_EK, 1, 1);   // one exchange, depth 1
+  GhostDefer(cln_w, CLW_EK, 1, cln_edep);   // one exchange
   GhostFill(cln_w, CLW_EO, 1, 0, 1);   // donors' E_old of the lag split
   if (lat) CsLateralStress(CLW_EK);
   SolveArgs x = MakeArgs();   // x.xq = -1: the central cross flux

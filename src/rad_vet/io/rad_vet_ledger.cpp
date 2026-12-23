@@ -326,7 +326,9 @@ void RadiationVet::ShellEnergyAcc(const Real wt, const bool cut) {
     };
     const Real gl = (l == r) ? 0.5 : FaceMeanL(x1f, un, m, i);
     const Real vf = gl*v(l) + (1.0 - gl)*v(r) + (hsl ? sl(m,0,k,j,i) : 0.0);
-    return 4.0*vf*(gl*x.w(m,CLW_X,k,j,l) + (1.0 - gl)*x.w(m,CLW_X,k,j,r))*a/3.0;
+    // (advect_light = gas: E_f is what the flux carried)
+    const Real de = (x.alg && l != r) ? AdvectLight(x, 0, m, k, j, i) : 0.0;
+    return 4.0*vf*(gl*x.w(m,CLW_X,k,j,l) + (1.0 - gl)*x.w(m,CLW_X,k,j,r))*a/3.0 + de*a;
   }, s, true);
   if (cln_lsh.empty()) cln_lsh.assign(2*n, 0.0);
   for (size_t q = 0; q < s.size(); ++q) cln_lsh[q] += wt*s[q];

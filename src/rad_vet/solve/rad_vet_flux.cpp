@@ -618,7 +618,7 @@ static void HrFaceFDir(const SA *px, const SZ *pz, const HrFaceGrid &g, const bo
 void RadiationVet::HrFaceF() {
   // (the memory's donor E_k at a MeshBlock face: its ghosts, as the face tie's owner
   // reads them; an sdirk2 stage's last E_k has none yet)
-  GhostFill(cln_w, CLW_EK, 1, 0, 1);
+  GhostFill(cln_w, CLW_EK, 1, 0, cln_edep);
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nmb1 = pmy_pack->nmb_thispack - 1;
   SolveArgs x = MakeArgs();

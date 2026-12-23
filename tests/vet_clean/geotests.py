@@ -683,6 +683,36 @@ def graze_exact(g0, tag, gr, chi, src, q, dark, own, k, ndir, seed):
             trace_mean(gr, chi, src, own, PATH, k, ndir, seed=seed))
 
 
+def advect_contact(c, kap=1.0e6, n=128):
+    """two moving contacts (rad_advect_pulse with a top hat, 12 cells wide, opaque: no light
+    diffuses): E up 16 times, gas pressure down, gas + light pressure uniform, dx = 4, for 4.5
+    cells at v.  v: the largest |v - v0| over the sound speed of gas + light, P: of the total
+    pressure from uniform, pos and width: the light's centre (cells) and its share outside
+    the exact hat, over its excess.  rest: the same at v = 0 (exact: 0)"""
+    out = {}
+    for tag, v0 in (('', 3.0e7), ('rest_', 0.0)):
+        d = c.run('rad_advect_pulse.athinput', 'v%g' % v0, {
+            'problem/pulse_hat': 'true', 'problem/pulse_v': v0, 'rad_vet/kappa_p': kap,
+            'mesh/nx1': n, 'meshblock/nx1': n, 'time/tlim': 0.6e-6})
+        x = vett.cell_centres(d)[0]
+        w = vett.read_bin(vett.bins(d, 'hydro_w')[-1])
+        y = vett.read_bin(vett.bins(d, 'vet')[-1])
+        f = lambda z: z.mean((0, 1))
+        r, u, pg, e = f(w['dens']), f(w['velx']), f(w['eint'])*2.0/3.0, f(y['vet_e'])
+        p = pg + e/3.0
+        p0, cs = np.median(p), np.sqrt(4.0/3.0*np.median(p)/r.min())
+        s = (x - v0*w['time'] + 256.0) % 512.0 - 256.0     # (in the gas's frame)
+        q = e - e.min()
+        ex = (np.abs(s) < 24.0)*q.max()
+        out.update({tag + 'v': float(np.abs(u - v0).max()/cs),
+                    tag + 'P': float(np.abs(p/p0 - 1).max()),
+                    tag + 'pos': float(abs((s*q).sum()/q.sum())*n/512.0),
+                    tag + 'L1': float(np.abs(q - ex).sum()/ex.sum()),
+                    tag + 'E_over': float(e.max()/(4.8032223745536764e-45*(
+                        7.0853217799446490e14)**4) - 1)})
+    return out
+
+
 def graze(c, g, n=16, steps=32, k=0, ndir=400, seed=0):
     """light that crosses a clump at a grazing angle: shadow's two spheres on a line that
     goes 4 cells along x2 and 4 along x3 for each along x1, the second one opaque or of

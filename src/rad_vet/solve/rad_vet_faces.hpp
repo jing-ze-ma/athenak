@@ -16,6 +16,7 @@
 //! fluxes over the donor's J; w a smooth function of C1 = <|I - S|>/J.  Cell equation:
 //!   E (1 + h c kE) + h div F = E_old + h c kP a T^4.
 
+#include "reconstruct/wb_recon.hpp"
 #include "rad_vet/solve/rad_vet_args.hpp"
 
 namespace radvet {
@@ -601,16 +602,16 @@ void FaceCross(const SA &x, const int dir, const int m, const int k, const int j
 //! shared by RhsFaces' FaceWeights / FaceSource / AdvectCorr / CrossCorr evaluations of
 //! the source args (xr) and the face-momentum args (xh): the same expressions on the
 //! same values, so bitwise.  on = false: not filled (every user computes its own).
-//! ac, cc: AdvectCorr, CrossCorr, filled on first use (na, nc)
+//! ac, cc, ae: AdvectCorr, CrossCorr, AdvectLight, filled on first use (na, nc)
 
 struct FacePre {
-  bool on = false, na = true, nc = true;
+  bool on = false, na = true, nc = true, nl = true;
   Real ul, ur, gl;           // FaceAdvect
   Real bts;                  // FaceNormalPart CLW_BT, L + R
   Real sre, srk;             // FaceSource: CLW_RE L + R; GX kE E_k, L + R
   Real xl, xr;               // FaceCross
   Real hd, d0, d1, d2, d3;   // DiffusionWeights: HrDiffusion, the metric parts
-  Real ac, cc;
+  Real ac, cc, ae;
 };
 
 //----------------------------------------------------------------------------------------
@@ -899,7 +900,7 @@ KOKKOS_INLINE_FUNCTION
 void FacePreFill(const SA &x, const int dir, const int m, const int k,
                  const int j, const int i, FacePre &p) {
   p.on = false;
-  p.na = p.nc = true;
+  p.na = p.nc = p.nl = true;
   if (x.fwc || IsBoundaryFace(x, dir, m, k, j, i)) return;
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
   const FaceMet fm = FaceMetric(x, dir, m, k, j, i);
@@ -1399,6 +1400,7 @@ Real HrBranch(const SA &x, const int e, const int dir, const int m, const int k,
 //! hundreds of times brighter would carry the neighbour's E out of the donor and
 //! empty it (bsg inner-wall cells); a rest against the flow (face value
 //! between E_up and E_down, >= 0) and |rest| <= |a_up| E_up are unchanged
+//! advect_light = gas: no cap, AdvectLight's face value lies in 0 .. 2 E_up by itself
 
 template <typename SA>
 KOKKOS_INLINE_FUNCTION
@@ -1417,10 +1419,89 @@ Real AdvectCorr(const SA &x, const int dir, const int m, const int k,
   const Real gr = 1.0 - gl;
   if (gl*ul + gr*ur > 0.0) {
     const Real r = gr*(ur*e(0) - ul*e(-1));
+    if (x.alg) return r;
     return fmin(r, fabs(ul)*fmax(e(-1), 0.0));
   }
   const Real r = gl*(ul*e(-1) - ur*e(0));
+  if (x.alg) return r;
   return fmax(r, -fabs(ur)*fmax(e(0), 0.0));
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn Real CarriedE
+//! \brief advect_light = gas: the E that the gas velocity uf carries through a face: the
+//! limited linear reconstruction (PLM: van Leer's, on spherical grids and an uneven x1 of
+//! the volume centroids) of the upwind cell, as the gas's mass and energy; 0 <= E_f <= 2
+//! E_up.  e(o): E of the cell o from the face's upper one, cln_edep deep.  As in the gas:
+//! a merged lateral group is one cell, and a face that took the first-order flux
+//! (cln_sfo) carries the donor cell.  The first cell at an end of the x1 mesh has no cell
+//! beyond it: the slope to its one neighbour, at most that of a profile that falls to 0
+//! at the cell's far face (PLM's own bound; without it the face carries more light than
+//! the cell holds, and the solves of flux_pulse at 10 cells a step fail).  em: the two
+//! cells' mean, for a face inside a group and a group too wide for the ghosts
+
+template <typename SA, typename F>
+KOKKOS_INLINE_FUNCTION
+Real CarriedE(const SA &x, const int dir, const int m, const int k, const int j,
+              const int i, const Real uf, const Real em, const F &e) {
+  const bool lo = (uf > 0.0);        // (the upwind cell: the lower one)
+  const int u = lo ? -1 : 0, s = lo ? 1 : -1;   // (its place, the way to the face)
+  const Real eu = e(u);
+  if (x.sfo.size() > 0 && ((x.sfo(m,k,j,i) >> dir) & 1)) return eu;
+  const int f = (x.mg && dir > 0) ? x.mf(m,i) : 1;
+  if (f > 1) {
+    const int p = (dir == 1) ? j - x.js : k - x.ks;
+    if (p%f != 0 || f >= x.edep) return em;
+  }
+  const Real ed = e(u + s);          // (the cell downwind of it)
+  const bool end = (dir == 0) &&
+                   (lo ? (i - 1 == x.is && FaceBc(x, m, 0) != VET_IBC_PERIODIC) :
+                         (i == x.ie && FaceBc(x, m, 1) != VET_IBC_PERIODIC));
+  Real ef, d;
+  if ((x.geo && dir == 0) || (x.sph && dir == 1 && f == 1)) {
+    auto &xv = (dir == 0) ? x.x1v : x.x2v;
+    auto &xf = (dir == 0) ? x.x1f : x.x2f;
+    const int p = (dir == 0) ? i : j, c = p + u;
+    const Real h = fabs(xf(m,p) - xv(m,c)), dd = fabs(xv(m,c+s) - xv(m,c));
+    if (end) {
+      const Real hb = fabs(xv(m,c) - xf(m,c + (lo ? 0 : 1)));
+      return fmin(eu + (ed - eu)*h/dd, eu*(1.0 + h/hb));
+    }
+    WbRecon::PLM_nonuniform(e(u - s), eu, ed, fabs(xv(m,c) - xv(m,c-s)), dd,
+                            fabs(xv(m,c) - xf(m,c + (lo ? 0 : 1))), h, ef, d);
+  } else {
+    if (end) return fmin(0.5*(eu + ed), 2.0*eu);
+    PLM(e(u - s*f), eu, ed, ef, d);
+  }
+  return ef;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn Real AdvectLight
+//! \brief advect_light = gas: a_f CarriedE less the mean (a E)_f that FaceWeights has in
+//! the matrix, gl a_L E_L + gr a_R E_R, at E^k, with the velocity (advect_face = hydro:
+//! the mass flux's) that carries the gas.  Where a shock is thinner than a cell the
+//! light's energy then moves as the gas's does; the mean of the two cells there puts the
+//! light of the cell ahead into the flux, and the shock lags.  P v (FaceCross) and the
+//! force keep their one face pressure (HrPi)
+
+template <typename SA>
+KOKKOS_INLINE_FUNCTION
+Real AdvectLight(const SA &x, const int dir, const int m, const int k, const int j,
+                 const int i, const FacePre *pp = nullptr) {
+  const int dk = (dir == 2), dj = (dir == 1), di = (dir == 0);
+  auto e = [&](const int o) {return x.w(m,CLW_EK,k+o*dk,j+o*dj,i+o*di);};
+  Real ul, ur, gl;
+  if (pp && pp->on) {
+    ul = pp->ul;
+    ur = pp->ur;
+    gl = pp->gl;
+  } else {
+    FaceAdvect(x, dir, m, k, j, i, ul, ur, gl);
+  }
+  const Real al = gl*ul, ar = (1.0 - gl)*ur, uf = al + ar;
+  const Real el = e(-1), er = e(0);
+  return uf*CarriedE(x, dir, m, k, j, i, uf, gl*el + (1.0 - gl)*er, e) - (al*el + ar*er);
 }
 
 //----------------------------------------------------------------------------------------
@@ -1565,6 +1646,17 @@ Real FaceSource(const SA &x, const int dir, const int m, const int k,
     Real al, ar, u[3] = {0.0, 0.0, 0.0};   // (phw: the caller's of these args, FaceFlux)
     if (!phw) FaceWeights(x, dir, m, k, j, i, al, ar, u, pp);
     const Real phi = phw ? *phw : u[0];
+    if (x.alg) {
+      if (pre) {
+        if (pp->nl) {
+          pp->ae = AdvectLight(x, dir, m, k, j, i, pp);
+          pp->nl = false;
+        }
+        s += ((1.0 - w) - tg)*pp->ae;
+      } else {
+        s += ((1.0 - w) - tg)*AdvectLight(x, dir, m, k, j, i);
+      }
+    }
     if (phi > 0.0) {
       const Real sc = (1.0 - w) - tg;   // (as FaceWeights')
       if (pre) {   // (the rests are w- and variant-free: once per face)

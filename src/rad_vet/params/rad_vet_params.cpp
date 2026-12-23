@@ -22,6 +22,7 @@
 #include "bvals/bvals.hpp"
 #include "hydro/hydro.hpp"
 #include "mhd/mhd.hpp"
+#include "hydro/hydro_mergelat.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/solve/rad_vet_args.hpp"
 #include "utils/recipe.hpp"
@@ -305,6 +306,24 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
         const int n3 = pm->three_d ? id.nx3 + 2*id.ng : 1;
         RV_REALLOC(cln_slip, nmb, 3, n3, n2, n1);
         Kokkos::realloc((pb != nullptr) ? pb->rhof : ph->rhof, nmb, 3, n3, n2, n1);
+      }
+    }
+    // advect_light (read when named; default mean): the E that this velocity carries,
+    // mean the two cells', gas the upwind cell's reconstruction (AdvectLight)
+    if (pin->DoesParameterExist("rad_vet","advect_light")) {
+      const std::string al = pin->GetString("rad_vet","advect_light");
+      if (al != "mean" && al != "gas") {
+        RadVetFatal("<rad_vet>/advect_light = mean | gas");
+      }
+      cln_alg = (al == "gas");
+      // (a slope needs two cells, one of merged lateral groups one more than their width)
+      if (cln_alg) {
+        cln_edep = MlatSolve() ? std::max(2, std::min(pmy_pack->phydro->pmlat->fbig + 1,
+                                                      pmy_pack->pmesh->mb_indcs.ng)) : 2;
+      }
+      if (cln_alg && cln_slip.size() > 0) {
+        RV_REALLOC(cln_sfo, cln_slip.extent_int(0), cln_slip.extent_int(2),
+                   cln_slip.extent_int(3), cln_slip.extent_int(4));
       }
     }
     cln_tol = pin->GetOrAddReal("rad_vet","solver_tol",1.0e-10);
