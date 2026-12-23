@@ -340,7 +340,10 @@ Solver internals (in brackets the templates' values): `newton_conv_max`
 `newton_dv_tol` (1e-7; 0 = the old test: the velocity test |dv|/v_max of the
 passes at max(the budget's tolerance, this value)), `solver_tol`, `newton_tol`, `solver_maxit` (200), `newton_maxit` (200),
 `solver_mg_levels` (default 2, the levels of the
-multigrid preconditioner),
+multigrid preconditioner), `solver_mg_operator` (read only when named; true:
+the preconditioner's residual on the mesh takes the whole operator, across
+MeshBlock and tile edges, at one more ghost exchange per V-cycle; the solution is the same to
+the solver's tolerance),
 `time/dt_retry_views`, `time/dt_retry_host`, `time/restart_refill_ghosts`
 (false: restarts are bitwise).
 

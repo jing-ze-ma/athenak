@@ -967,6 +967,16 @@ void RadiationVet::VCycle(const int l, const int src, const int dst) {
                                 pmy_pack->pmesh->use_cubed_sphere);
   auto vol = pmy_pack->pcoord->volume;
 
+  // (solver_mg_operator: the mesh's residual with the operator's own rows, but for a
+  // layer interface's flux match.  The couplings below end at the tile's (MeshBlock's)
+  // edges, so the last residuals sat there: m35 91 % of the worst cells within two
+  // cells of an edge)
+  const bool full = cln_mgop && l == 0;
+  if (full) GhostFill(cln_w, dst, 1, 0, 1);
+  auto st = cln_st;
+  const int ns = cln_st7 ? 7 : CLN_ST;
+  const bool md = pmy_pack->pmesh->multi_d, td = pmy_pack->pmesh->three_d;
+  const bool cub = pmy_pack->pmesh->use_cubed_sphere;
   par_for("cls_restrict", DevExeSpace(), 0, nmb1, 0, c.n[2]-1, 0, c.n[1]-1, 0, c.n[0]-1,
   KOKKOS_LAMBDA(const int m, const int kc, const int jc, const int ic) {
     Real s = 0.0;
@@ -974,9 +984,17 @@ void RadiationVet::VCycle(const int l, const int src, const int dst) {
       for (int a1 = 0; a1 < r[1]; ++a1) {
         const int k = f.o[2] + r[2]*kc + a2, j = f.o[1] + r[1]*jc + a1;
         const int i = f.o[0] + ic;
+        Real y = 0.0;
+        for (int q = 0; q < ns && full; ++q) {   // (as ApplyOperator)
+          int dk, dj, di;
+          StOff(q, dk, dj, di);
+          if ((dj != 0 && !md) || (dk != 0 && !td) ||
+              (cub && dk*dk + dj*dj + di*di > 1)) {continue;}
+          y += st(m,q,k-f.o[2],j-f.o[1],ic)*f.u(m,dst,k+dk,j+dj,i+di);
+        }
         const int pos[3] = {ic%f.t[0], (j - f.o[1])%f.t[1], (k - f.o[2])%f.t[2]};
-        Real y = f.u(m,f.a0,k,j,i)*f.u(m,dst,k,j,i);
-        for (int d = 0; d < 3; ++d) {
+        if (!full) y = f.u(m,f.a0,k,j,i)*f.u(m,dst,k,j,i);
+        for (int d = 0; d < 3 && !full; ++d) {
           const int dk = (d == 2), dj = (d == 1), di = (d == 0);
           if (pos[d] > 0) y += f.u(m,f.sm[d],k,j,i)*f.u(m,dst,k-dk,j-dj,i-di);
           if (pos[d] < f.t[d] - 1) y += f.u(m,f.sp[d],k,j,i)*f.u(m,dst,k+dk,j+dj,i+di);

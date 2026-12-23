@@ -332,6 +332,11 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     if (named("closure_redo_min")) {
       cln_redo_m = pin->GetInteger("rad_vet","closure_redo_min");
     }
+    // solver_mg_operator (read only when named; default true): the mg's residual on the
+    // mesh with the whole operator, over tile and MeshBlock edges (VCycle)
+    if (named("solver_mg_operator")) {
+      cln_mgop = pin->GetBoolean("rad_vet","solver_mg_operator");
+    }
     // closure_redo_relax (read only when named; default 1 = off): a first-step closure
     // redo (ClosureRedo) takes closure + w (end state's - closure) instead of the end
     // state's: under-relaxed, so a period-2 of the redo map (slope ~ -1 at a front whose
