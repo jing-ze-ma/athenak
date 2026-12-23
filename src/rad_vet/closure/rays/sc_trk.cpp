@@ -277,7 +277,9 @@ void TrkTreeHost(const TrkData &D, const DvceArray2D<Real> &a) {
 
 // x1 mirrors: a line enters with the light that left the same surface cell towards the
 // mirrored direction ((mu, -t) beside its own (mu, t) outwards), here the mean of the
-// three nearest exits.  Inner face: the line of the same p, psi + pi, exactly
+// three nearest exits.  Inner face: the line of the same p, psi + pi, exactly.  A periodic
+// x1: with the light that left the same cell of the other end in its own direction (of its
+// twin, so what leaves an end enters at the other to round-off)
 void TrkMirrors(TrkData &D, const std::vector<trk::Line> &ln) {   // (all ranks' lines)
   if (!D.mir[0] && !D.mir[1]) {return;}
   const int nl = ln.size(), n3 = D.n3;
@@ -294,14 +296,19 @@ void TrkMirrors(TrkData &D, const std::vector<trk::Line> &ln) {   // (all ranks'
     const int *c = ln[e/2].e[e % 2];
     at[(in ? 0 : D.nct) + D.hs[c[0]].c0 + c[1]].push_back(e);
   }
-  for (auto &v : at) {
-    for (int e : v) {
+  for (size_t x = 0; x < at.size(); ++x) {
+    // (the cells whose exits feed cell x's ends; way: the exit's lateral direction, turned)
+    const int nc0 = D.hs[D.n1-1].c0, up = D.nct + nc0;
+    if (D.per && static_cast<int>(x) >= D.nct && static_cast<int>(x) < up) {continue;}
+    const auto &v = at[!D.per ? x : (static_cast<int>(x) < D.nct ? x + up : x - up)];
+    const double way = D.per ? -1.0 : 1.0;
+    for (int e : at[x]) {
       const double *u = ln[e/2].ue[e % 2];
       int b[3] = {e, e, e};
       double d[3] = {1.0e300, 1.0e300, 1.0e300};
       for (int o : v) {
         const double *w = ln[o/2].ue[o % 2];
-        double q = SQR(w[0] - u[0]) + SQR(w[1] + u[1]) + SQR(w[2] + u[2]);
+        double q = SQR(w[0] - way*u[0]) + SQR(w[1] + u[1]) + SQR(w[2] + u[2]);
         int c = o;
         for (int a = 0; a < 3; ++a) {
           if (q < d[a]) {std::swap(q, d[a]); std::swap(c, b[a]);}
@@ -403,7 +410,6 @@ void RadiationVet::TrkSetup(int i0) {
     TrkFatal("the cubed sphere, a 3-D spherical-polar wedge with uniform theta or a "
              "Cartesian mesh");
   }
-  if (box && vet_x1per) {TrkFatal("no periodic x1");}
   if (cub && pm->mesh_indcs.nx2 != pm->mesh_indcs.nx3) {TrkFatal("square panels only");}
   for (auto f : {BoundaryFace::inner_x3, BoundaryFace::outer_x3}) {
     if (cub || box) {break;}
@@ -867,6 +873,10 @@ void RadiationVet::TrkSetup(int i0) {
   for (int f = 0; f <= nlf; ++f) {D.lf.push_back(lf[D.me*nlf + f] - la);}
   D.mir[0] = (ibc_x1min == VET_IBC_REFLECT);
   D.mir[1] = (ibc_x1max == VET_IBC_REFLECT);
+  if (box && vet_x1per) {
+    D.per = D.mir[0] = D.mir[1] = true;
+    if (M.F(0) != M.F(n1-1)) {TrkFatal("a periodic x1: both ends of one layer");}
+  }
   TrkMirrors(D, all);
   // the lines' deepest shells, and the places of their crossings (TrkSeg)
   std::vector<int> tu(nl), tv(nl);
@@ -2214,7 +2224,7 @@ void RadiationVet::TrkPass() {
   const Real w4 = D.w/(4.0*M_PI);
   TrkPhase("ph:trk_faces");
   TrkHin();
-  const bool x0 = D.mir[0], x1 = D.mir[1];
+  const bool per = D.per, x0 = D.mir[0] && !per, x1 = D.mir[1] && !per;
   // the same faces of one lane's light: uniform, and the shell-mean star's
   const TrkEdges eg = {ce, ar, n1, nct, x0, x1};
   const TrkSide si = {eg, iso, bis};
@@ -2246,14 +2256,16 @@ void RadiationVet::TrkPass() {
         continue;
       }
       // the MeshBlock's own cell beside the face, and the layer across it
-      const int io = (dir == 0 && i == nx1) ? gi - 1 : gi;
+      // (a periodic x1's last face: its first one)
+      const bool wrap = (per && dir == 0 && gi == n1);
+      const int io = wrap ? 0 : ((dir == 0 && i == nx1) ? gi - 1 : gi);
       const bool in = (dir == 0 && gi > 0 && gi < n1);
       const int no = in ? ce.sh(io == gi ? gi - 1 : gi).n2 : n2;
       // cs: a panel's high face lies in its last cells' slots, any other high one is the low
       // one of the cell beside it, from the same numbers
       const bool edge = cub && dir > 0 && hi && ((dir == 1) ? gj : gk % n2) % n2 == 0;
       const int back = (cub && !edge) ? 0 : 1;
-      const int f_ = 2*dir + ((dir == 0 || back) ? hi : 0);
+      const int f_ = 2*dir + (((dir == 0 || back) && !wrap) ? hi : 0);
       const int cj = gj - (dir == 1 && hi && back), ck = gk - (dir == 2 && hi && back);
       int n0 = (dir == 0) ? CLN_FX : ((dir == 1) ? CLN_F2 : CLN_F3), kn_ = ks + k, jn_ = js + j;
       auto put = [&](const Real *y) {
@@ -2502,7 +2514,11 @@ void RadiationVet::TrkClosure() {
   auto ne = D.ne;
   auto gn = cln_gn;
   const int kb = KpSlot(cub);
-  const bool opn = (ibc_x1min != VET_IBC_REFLECT && ibc_x1min != VET_IBC_FLUX);
+  const bool per = D.per;
+  const bool opn = (ibc_x1min != VET_IBC_REFLECT && ibc_x1min != VET_IBC_FLUX && !per);
+  // (vet_vsc's J, K, H: as the slab sweep's)
+  auto vc = vet_cell;
+  const bool jo = (ce.g == TRK_CART && vc.extent_int(0) >= pmy_pack->nmb_thispack);
   if (cln_verbose > 0) {
     Real nj = 0.0, sj[2] = {1.0e9, 1.0e9};   // (cells; minus their last shell, their first)
     Kokkos::parallel_reduce("trk_nj", Kokkos::RangePolicy<DevExeSpace>(D.hs[D.ic].c0*n3,
@@ -2671,7 +2687,7 @@ void RadiationVet::TrkClosure() {
         }
       }
     }
-    if (gi == n1 - 1) {
+    if (gi == n1 - 1 && !per) {
       const int y = ce.sh(gi).hr + c - ce.sh(gi).c0, z = y*n3 + t % n3;
       q[CLN_HP] = w4*bu(1,z)/A.r1;
       const Real g = bu(2,z)/bis(2,y);
@@ -2689,6 +2705,11 @@ void RadiationVet::TrkClosure() {
     }
     q[CLN_C1] = ut(TRK_C1) - (kn ? b*kt(TRK_C1,c) : 0.0);
     if (cub) {csput(); return;}
+    if (jo) {
+      vc(m,VETRAY_J,k,j,i) = q[CLN_J];
+      for (int a = 0; a < 6; ++a) {vc(m,VETRAY_J+1+a,k,j,i) = q[CLN_D11+a];}
+      for (int a = 0; a < 3; ++a) {vc(m,VETRAY_J+7+a,k,j,i) = mo(TRK_HP+a) + mo(TRK_HM+a);}
+    }
     for (int a = 0; a < 3; ++a) {q[CLN_KMX+a] = km[a];}
     StoreMoments(cs, valid, q, m, k, j, i, kb, CLN_N, en, ray_min);
   });

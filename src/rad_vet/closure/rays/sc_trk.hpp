@@ -555,7 +555,8 @@ struct TrkData {
   // x1 mirrors (mir: inner, outer): the light out of (eo) and into (ei) the line ends
   // 2*line + (0 start, 1 end); end e takes the mean of the exits ms(e,.) with the weights
   // mw(e,.), md(e,.) lanes on
-  bool mir[2] = {false, false};
+  // (per: a periodic x1, Cartesian: the ends as mirrors, each fed by the other's exits)
+  bool mir[2] = {false, false}, per = false;
   DvceArray2D<TrkReal> eo, ei, mw;
   DvceArray2D<int> ms, md;
   // the shell-mean star (rays/sc_trk_shell.cpp): the same lines and one lane, kd = 0 (all
