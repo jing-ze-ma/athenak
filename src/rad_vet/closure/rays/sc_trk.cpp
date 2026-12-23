@@ -1147,45 +1147,58 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
     cs(t).chi = now(0);
     cs(t).s = now(1);
     if (td) {
-      Real r[2] = {0.0, 0.0}, r1[2] = {0.0, 0.0};
+      TrkRate y;
       for (int c = 0; c < 2 && q != 0.0; ++c) {
         const Real x = static_cast<RayReal>(now(c));   // (rounded as the past)
         const Real a = h0(m,i-id.is,j-id.js,k-id.ks,c), b = h1(m,i-id.is,j-id.js,k-id.ks,c);
-        r[c] = (x - a)/x;
-        r1[c] = (x - b)/x;
+        ((c == 0) ? y.a.c : y.a.s) = static_cast<float>((x - a)/x);
+        ((c == 0) ? y.b.c : y.b.s) = static_cast<float>((x - b)/x);
       }
-      TrkRate y;
-      y.s = static_cast<float>(r[1]); y.c = static_cast<float>(r[0]);
-      y.s1 = static_cast<float>(r1[1]); y.c1 = static_cast<float>(r1[0]);
       rt(t) = y;
     }
     if (dop) {
-      Real u[3];
+      Real u[3], z[3];
       for (int c = 0; c < 3; ++c) {
         u[c] = was ? static_cast<Real>(cur(m,i-id.is,j-id.js,k-id.ks,2+c)) : v(m,2+c,k,j,i);
       }
-      const Real bx = u[0], by = u[1], bz = u[2];
-      be(t).d = 1.0/sqrt(1.0 - (bx*bx + by*by + bz*bz));
-      if (cub) {   // (the lane's axes, then the cell's frame)
-        const int g = t % ce.n, o = ce.sl(t/ce.n).o;
-        Real w[3], z[3];
-        for (int c = 0; c < 3; ++c) {w[c] = la(g,c)*bx + la(g,3+c)*by + la(g,6+c)*bz;}
-        for (int a = 0; a < 3; ++a) {
-          z[a] = fr(3*a,o)*w[0] + fr(3*a+1,o)*w[1] + fr(3*a+2,o)*w[2];
+      // (from the mesh's axes into the cell's frame; cs: by the lane's axes)
+      auto turn = [&](const Real bx, const Real by, const Real bz) {
+        if (cub) {
+          const int g = t % ce.n, o = ce.sl(t/ce.n).o;
+          Real w[3];
+          for (int c = 0; c < 3; ++c) {w[c] = la(g,c)*bx + la(g,3+c)*by + la(g,6+c)*bz;}
+          for (int a = 0; a < 3; ++a) {
+            z[a] = fr(3*a,o)*w[0] + fr(3*a+1,o)*w[1] + fr(3*a+2,o)*w[2];
+          }
+          return;
         }
-        be(t).a = z[0]; be(t).b = z[1]; be(t).c = z[2];
-        return;
+        const Real st = sin(x2v(m,j)), ct = cos(x2v(m,j));
+        const Real sp = sin(x3v(m,k)), cp = cos(x3v(m,k));
+        z[0] = st*(cp*bx + sp*by) + ct*bz;
+        z[1] = ct*(cp*bx + sp*by) - st*bz;
+        z[2] = cp*by - sp*bx;
+      };
+      be(t).d = 1.0/sqrt(1.0 - (u[0]*u[0] + u[1]*u[1] + u[2]*u[2]));
+      turn(u[0], u[1], u[2]);
+      be(t).a = z[0]; be(t).b = z[1]; be(t).c = z[2];
+      if (td && q != 0.0) {
+        for (int e = 0; e < 2; ++e) {
+          Real d[3];
+          for (int c = 0; c < 3; ++c) {
+            const Real o = e ? h1(m,i-id.is,j-id.js,k-id.ks,2+c) :
+                               h0(m,i-id.is,j-id.js,k-id.ks,2+c);
+            d[c] = static_cast<Real>(static_cast<RayReal>(u[c])) - o;
+          }
+          turn(d[0], d[1], d[2]);
+          TrkWas &r = e ? rt(t).b : rt(t).a;
+          for (int c = 0; c < 3; ++c) {r.b[c] = static_cast<float>(z[c]);}
+        }
       }
-      const Real st = sin(x2v(m,j)), ct = cos(x2v(m,j));
-      const Real sp = sin(x3v(m,k)), cp = cos(x3v(m,k));
-      be(t).a = st*(cp*bx + sp*by) + ct*bz;
-      be(t).b = ct*(cp*bx + sp*by) - st*bz;
-      be(t).c = cp*by - sp*bx;
     }
   });
   if (D.nr > 1) {   // the other ranks' cells
     TrkPhase("ph:trk_gather");
-    const int nc = dop ? 6 : 2, nv = nc + (td ? 4 : 0);
+    const int nc = dop ? 6 : 2, nv = nc + (td ? ((nc > 2) ? 10 : 4) : 0);
     auto gb = D.rv;
     const TrkMap mp = D.mp;
     auto copy = [&](const bool out) {
@@ -1201,8 +1214,12 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
           gb(a+n) = cs(t).s;
           if (td) {
             const TrkRate y = rt(t);
-            gb(a+nc*n) = y.s; gb(a+(nc+1)*n) = y.c;
-            gb(a+(nc+2)*n) = y.s1; gb(a+(nc+3)*n) = y.c1;
+            for (int e = 0; e < 2; ++e) {   // (S, chi and beta: 2 or 5)
+              const TrkWas w = e ? y.b : y.a;
+              const int l = nc + e*((nc > 2) ? 5 : 2);
+              gb(a+l*n) = w.s; gb(a+(l+1)*n) = w.c;
+              for (int d = 0; nc > 2 && d < 3; ++d) {gb(a+(l+2+d)*n) = w.b[d];}
+            }
           }
           if (nc > 2) {
             gb(a+2*n) = be(t).a; gb(a+3*n) = be(t).b;
@@ -1213,8 +1230,14 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
           cs(t).s = gb(a+n);
           if (td) {
             TrkRate y;
-            y.s = static_cast<float>(gb(a+nc*n)); y.c = static_cast<float>(gb(a+(nc+1)*n));
-            y.s1 = static_cast<float>(gb(a+(nc+2)*n)); y.c1 = static_cast<float>(gb(a+(nc+3)*n));
+            for (int e = 0; e < 2; ++e) {
+              TrkWas &w = e ? y.b : y.a;
+              const int l = nc + e*((nc > 2) ? 5 : 2);
+              w.s = static_cast<float>(gb(a+l*n)); w.c = static_cast<float>(gb(a+(l+1)*n));
+              for (int d = 0; nc > 2 && d < 3; ++d) {
+                w.b[d] = static_cast<float>(gb(a+(l+2+d)*n));
+              }
+            }
             rt(t) = y;
           }
           if (nc > 2) {
@@ -1247,9 +1270,8 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
     auto cell = [&](const int64_t e) {
       TrkCell x = cs(e);
       if (w > 0) {
-        const TrkRate r = rt(e);
-        x.chi *= 1 - static_cast<TrkReal>((w == 1) ? r.c : r.c1);
-        x.s *= 1 - static_cast<TrkReal>((w == 1) ? r.s : r.s1);
+        x.chi *= 1 - static_cast<TrkReal>((w == 1) ? rt(e).a.c : rt(e).b.c);
+        x.s *= 1 - static_cast<TrkReal>((w == 1) ? rt(e).a.s : rt(e).b.s);
       }
       return x;
     };
@@ -1310,26 +1332,49 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
       return;
     }
     const TrkSlope n = gd(t);
-    Real y = 1.0;   // (S/gamma^4 as the walk has it, TrkPack)
+    // (S/gamma^4 as the walk has it, TrkPack; y1: what the past state's 1/gamma^4 is above)
+    Real y = 1.0, y1 = 0.0;
+    TrkWas &r = (w == 1) ? rt(t).a : rt(t).b;
     if (dop) {
-      const Real d = be(t).d, u = 1.0/(d*d);
+      const TrkVec b = be(t);
+      const Real u = 1.0/(static_cast<Real>(b.d)*b.d), a = TrkGamWas(b, r);
       y = u*u;
+      y1 = y*a*(2.0 - a)/((1.0 - a)*(1.0 - a));
     }
-    const float a = static_cast<float>(y*(n.a - g.a)), b = static_cast<float>(y*(n.b - g.b)),
-                d = static_cast<float>(y*(n.c - g.c));
-    if (w == 1) {
-      rt(t).g[0] = a; rt(t).g[1] = b; rt(t).g[2] = d;
-    } else {
-      rt(t).g1[0] = a; rt(t).g1[1] = b; rt(t).g1[2] = d;
-    }
+    r.g[0] = static_cast<float>(y*(n.a - g.a) - y1*g.a);
+    r.g[1] = static_cast<float>(y*(n.b - g.b) - y1*g.b);
+    r.g[2] = static_cast<float>(y*(n.c - g.c) - y1*g.c);
   });
   };
   grad(0);
   if (q != 0.0) {
     grad(1);
     if (v0 != 0.0) {grad(2);}
+    if (dop) {TrkWalkRate(D);}
   }
   TrkPack(D, dop);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void TrkWalkRate
+//! \brief the past states' S and chi (TrkWas) as TrkOne has them: S/gamma^4 and chi gamma
+
+void TrkWalkRate(TrkData &D) {
+  auto be = D.be;
+  auto rt = D.rt;
+  Kokkos::parallel_for("trk_rate", Kokkos::RangePolicy<DevExeSpace,
+                       Kokkos::IndexType<int64_t>>(0, static_cast<int64_t>(D.nc)*D.n3),
+  KOKKOS_LAMBDA(const int64_t t) {
+    const TrkVec b = be(t);
+    TrkRate y = rt(t);
+    for (int e = 0; e < 2; ++e) {
+      TrkWas &r = e ? y.b : y.a;
+      const Real a = TrkGamWas(b, r), g = 1.0 - a, h = a/(1.0 + sqrt(g));   // (1 - gamma_V/gamma)
+      r.c = static_cast<float>(r.c + (1.0 - r.c)*h);
+      r.s = static_cast<float>(r.s - (1.0 - r.s)*(a*(2.0 - a)/(g*g)));
+    }
+    rt(t) = y;
+  });
 }
 
 //----------------------------------------------------------------------------------------

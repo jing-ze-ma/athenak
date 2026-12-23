@@ -107,13 +107,26 @@ KOKKOS_FORCEINLINE_FUNCTION int TrkLen(const float len, const TrkReal xu) {
   return static_cast<int>(len*xu + TrkReal(0.5));
 }
 struct TrkCell {TrkReal chi, s;};            // comoving
-// 1 - S_V/S and 1 - chi_V/chi, S_V and chi_V the cell's own at the last two states, and the
-// slopes of S less those of S_V (as TrkOne's, by the same rule): the step's I^n (s, c, g) and
-// x (s1, c1, g1; TrkLoad)
-struct alignas(16) TrkRate {
-  float s = 0.0f, c = 0.0f, s1 = 0.0f, c1 = 0.0f, g[3] = {0.0f, 0.0f, 0.0f},
-        g1[3] = {0.0f, 0.0f, 0.0f};
+// a cell as it was at one of the step's two past states, V, beside what it is now: 1 - S_V/S and
+// 1 - chi_V/chi, the slopes of S less those of S_V (by the same rule) and beta - beta_V.  As the
+// walk reads it S, chi and the slopes are TrkOne's, with their own gammas (TrkWalkRate); all are
+// 0 for a cell that has not changed
+struct TrkWas {
+  float s = 0.0f, c = 0.0f, g[3] = {0.0f, 0.0f, 0.0f}, b[3] = {0.0f, 0.0f, 0.0f};
 };
+struct alignas(16) TrkRate {TrkWas a, b;};   // the step's I^n; x (TrkLoad)
+// 1 - (gamma_V/gamma)^2 of a cell with beta b
+template <class V>
+KOKKOS_INLINE_FUNCTION Real TrkGamWas(const V &b, const TrkWas &r) {
+  const Real u[3] = {b.a, b.b, b.c};
+  Real d = 0.0, w = 1.0;
+  for (int a = 0; a < 3; ++a) {
+    const Real y = u[a] - r.b[a];
+    d += r.b[a]*(u[a] + y);
+    w -= y*y;
+  }
+  return d/w;
+}
 // what the walk reads of a cell, 48 bytes: chi gamma and S/gamma^4, so that a crossing needs no
 // gamma (depth chi (1 - b.n) len, T = S/(1 - b.n)^4), the slopes of this S, beta
 struct alignas(16) TrkOne {double chi, s; float g[3], b[3];};
@@ -571,6 +584,7 @@ void TrkCut(TrkData &D, const int ic);   // (the lines' parts below shell ic)
 void TrkRanges(TrkData &D);              // (the batches of the present cut and store)
 void TrkHold(TrkData &D, const int m);   // (TrkPts for the interval m, both stars')
 void TrkSumRanks(TrkData &D, const DvceArray2D<Real> &a);
+void TrkWalkRate(TrkData &D);
 void TrkPack(TrkData &D, const bool dop);   // (cs, gd, be -> co)
 void TrkShellSet(TrkData &D);
 void TrkShellStar(TrkData &D, const bool dop);

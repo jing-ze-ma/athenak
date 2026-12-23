@@ -122,15 +122,26 @@ void TrkShellStar(TrkData &D, const bool dop) {
   const bool td = (rt.size() > 0);
   Kokkos::parallel_for("trk_sh_lane", Kokkos::RangePolicy<DevExeSpace>(0, D.nc),
   KOKKOS_LAMBDA(const int c) {
-    Real x = 0.0, y = 0.0, z = 0.0, f = 0.0, g = 0.0, f1 = 0.0, g1 = 0.0;
+    Real x = 0.0, y = 0.0, z = 0.0, f = 0.0, g = 0.0, f1 = 0.0, g1 = 0.0, u = 0.0, u1 = 0.0;
     for (int a = 0; a < n3; ++a) {
       const TrkCell q = cs(static_cast<int64_t>(c)*n3 + a);
       x += q.chi;
       y += q.chi*q.s;
       if (dop) {z += be(static_cast<int64_t>(c)*n3 + a).a;}
       if (td) {   // (chi and chi S less their pasts)
-        const TrkRate r = rt(static_cast<int64_t>(c)*n3 + a);
-        const Real s0 = r.s, c0 = r.c, s1 = r.s1, c1 = r.c1;
+        TrkRate r = rt(static_cast<int64_t>(c)*n3 + a);
+        if (dop) {   // (comoving again: TrkWalkRate's way back)
+          const TrkVec b = be(static_cast<int64_t>(c)*n3 + a);
+          for (int e = 0; e < 2; ++e) {
+            TrkWas &o = e ? r.b : r.a;
+            const Real A = TrkGamWas(b, o), G = 1.0 - A, h = A/(1.0 + sqrt(G));
+            o.c = static_cast<float>((o.c - h)/(1.0 - h));
+            o.s = static_cast<float>(o.s*(G*G) + A*(2.0 - A));
+          }
+          u += r.a.b[0];
+          u1 += r.b.b[0];
+        }
+        const Real s0 = r.a.s, c0 = r.a.c, s1 = r.b.s, c1 = r.b.c;
         f += q.chi*c0;
         g += q.chi*q.s*(s0 + c0 - s0*c0);
         f1 += q.chi*c1;
@@ -138,22 +149,26 @@ void TrkShellStar(TrkData &D, const bool dop) {
       }
     }
     t(0,c) = x; t(1,c) = y; t(2,c) = z; t(6,c) = f; t(7,c) = g;
-    t(10,c) = f1; t(11,c) = g1;
+    t(10,c) = f1; t(11,c) = g1; t(14,c) = u; t(15,c) = u1;
   });
   Kokkos::parallel_for("trk_sh_mean", Kokkos::RangePolicy<DevExeSpace>(0, n1),
   KOKKOS_LAMBDA(const int i) {
     Real x = 0.0, y = 0.0, z = 0.0, w = 0.0, f = 0.0, g = 0.0, f1 = 0.0, g1 = 0.0;
+    Real u = 0.0, u1 = 0.0;
     const int c0 = ce.sh(i).c0, c1 = ce.sh(i+1).c0;
     for (int c = c0; c < c1; ++c) {
       const Real v = 1.0/iv(c);
       x += v*t(0,c); y += v*t(1,c); z += v*t(2,c);
       f += v*t(6,c); g += v*t(7,c);
       f1 += v*t(10,c); g1 += v*t(11,c);
+      u += v*t(14,c); u1 += v*t(15,c);
       w += v;
     }
     t(3,c0) = x/(w*n3);
     t(4,c0) = y/x;
     t(5,c0) = z/(w*n3);
+    t(16,c0) = u/(w*n3);
+    t(17,c0) = u1/(w*n3);
     // (1 - S_V/S of the mean emission over the mean opacity)
     t(8,c0) = f/x;
     t(9,c0) = (y > 0.0) ? (g/y - f/x)/(1.0 - f/x) : 0.0;
@@ -192,11 +207,16 @@ void TrkShellStar(TrkData &D, const bool dop) {
     if (td) {
       const int e = ce.sh(i).c0;
       const Real u = dop ? t(5,e) : 0.0, y = (1.0 - u*u)*(1.0 - u*u);
+      const TrkVec b = {u, 0.0, 0.0, 1.0};
       TrkRate r;
-      r.s = static_cast<float>(t(9,e)); r.c = static_cast<float>(t(8,e));
-      r.s1 = static_cast<float>(t(13,e)); r.c1 = static_cast<float>(t(12,e));
-      r.g[0] = static_cast<float>(y*(a - rise(1)));
-      r.g1[0] = static_cast<float>(y*(a - rise(2)));
+      for (int w = 0; w < 2; ++w) {
+        TrkWas &o = w ? r.b : r.a;
+        o.c = static_cast<float>(t(w ? 12 : 8,e));
+        o.s = static_cast<float>(t(w ? 13 : 9,e));
+        o.b[0] = dop ? static_cast<float>(t(16+w,e)) : 0.0f;
+        const Real A = TrkGamWas(b, o), g = rise(1 + w);
+        o.g[0] = static_cast<float>(y*(a - g) - y*A*(2.0 - A)/((1.0 - A)*(1.0 - A))*g);
+      }
       mr(c) = r;
     }
     if (dop) {
@@ -204,6 +224,7 @@ void TrkShellStar(TrkData &D, const bool dop) {
       mb(c) = TrkVec{u, 0.0, 0.0, 1.0/sqrt(1.0 - u*u)};
     }
   });
+  if (td && dop) {TrkWalkRate(M);}
   TrkPack(M, dop);
 }
 
