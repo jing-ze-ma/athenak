@@ -961,6 +961,7 @@ class RadiationVet {
   HistArr5D::HostMirror cln_redo_o, cln_redo_r;
   Real RedoMix(const Real sc[]);
   int cln_redo_m = 1;        // closure_redo_min: redos made in any case
+  bool cln_lrat = false;     // closure_line_ratio: J and the ratios to it (ClosureLine)
   Real cln_redo_w = 1.0;     // closure_redo_relax: a redo's closure moves this share
                              // of the way to the end state's (1: all of it)
   bool ClosureRedo();
