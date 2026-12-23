@@ -1018,30 +1018,38 @@ void RadiationVet::TrkSetup(int i0) {
   }
   // the volume the lines sample, line by line in one order on any number of ranks: rank
   // after rank adds its own
-  // (and TrkPlace's sums, behind the nc volumes)
-  std::vector<double> vs((1 + 4*TRK_PN)*static_cast<size_t>(nc), 0.0), vt(nc);
+  // TrkPlace's sums, leaf by leaf (each on its rank), then the leaves' in their order
+  const size_t np = 4*TRK_PN*static_cast<size_t>(nc);
+  std::vector<std::vector<double>> pf(nlf, std::vector<double>(np, 0.0));
+  for (int f = 0; f < nlf; ++f) {
+    for (int l = lf[D.me*nlf+f] - la; l < lf[D.me*nlf+f+1] - la; ++l) {
+      for (int64_t s = S.ln[l].s0; s < S.ln[l].s0 + S.ln[l].ns; ++s) {
+        const trk::Seg &g = S.sg[s];
+        const double w = 2.0*S.ln[l].wd*S.wl[s];
+        double x[3];   // (the middle, by the digits of the tallies' record)
+        for (int a = 0; a < 3; ++a) {
+          x[a] = 0.5*(static_cast<float>(g.xi[a]) + static_cast<float>(g.xi[3+a]));
+        }
+        double *q = &pf[f][4*TRK_PN*static_cast<size_t>(cid(g))];
+        TrkProducts(g.n, TRK_PM, [&](const int e, const Real y, int, int, int) {
+          const double z = w*y;
+          q[4*e] += z;
+          for (int a = 0; a < 3; ++a) {q[4*e+1+a] += z*x[a];}
+        });
+      }
+    }
+  }
+  std::vector<double> vs(nc + np, 0.0), vt(nc);   // (the volumes, then those)
 #if MPI_PARALLEL_ENABLED
   if (D.me > 0) {
     MPI_Recv(vs.data(), vs.size(), MPI_DOUBLE, D.me - 1, 0, MPI_COMM_WORLD, MPI_STATUS_IGNORE);
   }
 #endif
   for (auto &l : S.ln) {
-    for (int64_t s = l.s0; s < l.s0 + l.ns; ++s) {
-      const trk::Seg &g = S.sg[s];
-      const int c = cid(g);
-      const double w = 2.0*l.wd*S.wl[s];
-      const float n[3] = {static_cast<float>(g.n[0]), static_cast<float>(g.n[1]),
-                          static_cast<float>(g.n[2])};
-      double x[4] = {1.0, 0.0, 0.0, 0.0};   // (the middle, by the digits of the tallies' record)
-      for (int a = 0; a < 3; ++a) {
-        x[1+a] = 0.5*(static_cast<float>(g.xi[a]) + static_cast<float>(g.xi[3+a]));
-      }
-      double *q = &vs[nc + 4*TRK_PN*static_cast<size_t>(c)];
-      vs[c] += w;
-      TrkProducts(n, [&](const int e, const Real, const Real y) {
-        for (int a = 0; a < 4; ++a) {q[4*e+a] += w*y*x[a];}
-      });
-    }
+    for (int64_t s = l.s0; s < l.s0 + l.ns; ++s) {vs[cid(S.sg[s])] += 2.0*l.wd*S.wl[s];}
+  }
+  for (auto &p : pf) {
+    for (size_t i = 0; i < np; ++i) {vs[nc+i] += p[i];}
   }
 #if MPI_PARALLEL_ENABLED
   if (D.me + 1 < D.nr) {
@@ -1089,11 +1097,15 @@ void RadiationVet::TrkSetup(int i0) {
   {
     D.pl.t = DvceArray2D<Real>("trk_pl", 4*TRK_PN, nc);
     auto h = Kokkos::create_mirror_view(D.pl.t);
-    for (int c = 0; c < nc; ++c) {
-      for (int e = 0; e < 4*TRK_PN; ++e) {
-        h(e,c) = vs[nc + 4*TRK_PN*static_cast<size_t>(c) + e]/vs[c];
+    const double one[3] = {1.0, 1.0, 1.0};
+    TrkProducts(one, TRK_PM, [&](const int e, const Real, int i, int j, int k) {
+      const Real q = TrkFactor(i, j, k);
+      for (int c = 0; c < nc; ++c) {
+        for (int a = 0; a < 4; ++a) {
+          h(4*e+a,c) = q*(vs[nc + 4*(TRK_PN*static_cast<size_t>(c) + e) + a]/vs[c]);
+        }
       }
-    }
+    });
     Kokkos::deep_copy(D.pl.t, h);
   }
   // a direction's components in the frame at the middle of a lateral face, from those at the
@@ -1724,6 +1736,7 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
     if (v0 != 0.0) {grad(2);}
     if (dop) {TrkWalkRate(D);}
   }
+  if (D.mn != nullptr) {TrkShellLanes(D, dop);}   // (S about the cells' centres)
   TrkPack(D, dop);
 }
 
@@ -1794,8 +1807,8 @@ void TrkPack(TrkData &D, const bool dop) {
     if (old) {
       TrkRate y = rt(t);
       const Real i = (o.s > 0.0) ? 1.0/o.s : 0.0;
-      y.a.s = static_cast<float>((s0*y.a.s - TrkShift(pl, s, o, y.a))*i);
-      y.b.s = static_cast<float>((s0*y.b.s - TrkShift(pl, s, o, y.b))*i);
+      y.a.s = static_cast<float>((s0*y.a.s - TrkShift(pl, s, o, X, y.a))*i);
+      y.b.s = static_cast<float>((s0*y.b.s - TrkShift(pl, s, o, X, y.b))*i);
       rt(t) = y;
     }
     co(t) = o;

@@ -151,49 +151,59 @@ struct alignas(16) TrkOne {double chi, s; float g[3], b[3]; double o = 0.0;};
 // of X (b .01: none in a double; .1: 5e-7; .3: 3e-3), and what it leaves of g.X is told as
 // such (TRK_X), so that the light's balance does not see it
 constexpr int TRK_PM = 3, TRK_PN = 50;   // the highest m; products of degree 0, 2, .. 2m
-// f(which, its factor in the sum, the product) of every one, for the vector b
+// f(which, the product b0^i b1^j b2^k, i, j, k) of every one up to degree 2 m
 template <class V, class F>
-KOKKOS_INLINE_FUNCTION void TrkProducts(const V &b, const F &f) {
-  Real p[3][2*TRK_PM+1], q[2*TRK_PM+1];   // (powers; factorials)
-  q[0] = 1.0;
-  for (int i = 1; i <= 2*TRK_PM; ++i) {q[i] = i*q[i-1];}
+KOKKOS_INLINE_FUNCTION void TrkProducts(const V &b, const int m, const F &f) {
+  Real p[3][2*TRK_PM+1];   // (powers)
   for (int a = 0; a < 3; ++a) {
     p[a][0] = 1.0;
-    for (int i = 1; i <= 2*TRK_PM; ++i) {p[a][i] = p[a][i-1]*b[a];}
+    for (int i = 1; i <= 2*m; ++i) {p[a][i] = p[a][i-1]*b[a];}
   }
   int e = 0;
-  for (int m = 0; m <= TRK_PM; ++m) {
-    for (int i = 0; i <= 2*m; ++i) {
-      for (int j = 0; j <= 2*m - i; ++j) {
-        const int k = 2*m - i - j;
-        f(e++, (m + 1)*(2*m + 1)*(q[2*m]/(q[i]*q[j]*q[k])), p[0][i]*p[1][j]*p[2][k]);
+  for (int d = 0; d <= 2*m; d += 2) {
+    for (int i = 0; i <= d; ++i) {
+      for (int j = 0; j <= d - i; ++j) {
+        f(e++, p[0][i]*p[1][j]*p[2][d-i-j], i, j, d - i - j);
       }
     }
   }
 }
+// a product's factor in the sum
+inline Real TrkFactor(const int i, const int j, const int k) {
+  auto q = [](const int n) {return std::tgamma(n + 1.0);};
+  const int m = (i + j + k)/2;
+  return (m + 1)*(2*m + 1)*std::round(q(2*m)/(q(i)*q(j)*q(k)));
+}
 struct TrkPlace {
-  DvceArray2D<Real> t;   // (4 product + (0: its mean; 1 + a: times x_a), slot)
+  // (4 product + (0: its mean; 1 + a: times x_a), slot), with the product's factor
+  DvceArray2D<Real> t;
   template <class V>
   KOKKOS_INLINE_FUNCTION void operator()(const int c, const V &b, Real (&X)[3]) const {
     for (int a = 0; a < 3; ++a) {X[a] = t(1+a,c);}
-    if (b[0] == 0 && b[1] == 0 && b[2] == 0) {return;}
+    const Real u = static_cast<Real>(b[0])*b[0] + static_cast<Real>(b[1])*b[1] +
+                   static_cast<Real>(b[2])*b[2];
+    if (u == 0) {return;}
+    // (as far as the next degree is above 1e-12 of it)
+    const int m = (15*u*u < 1.0e-12) ? 1 : ((28*u*u*u < 1.0e-12) ? 2 : TRK_PM);
     Real s[4] = {0.0, 0.0, 0.0, 0.0};
-    TrkProducts(b, [&](const int e, const Real f, const Real y) {
-      for (int a = 0; a < 4; ++a) {s[a] += f*y*t(4*e+a,c);}
+    TrkProducts(b, m, [&](const int e, const Real y, const int, const int, const int) {
+      for (int a = 0; a < 4; ++a) {s[a] = Kokkos::fma(y, t(4*e+a,c), s[a]);}
     });
     for (int a = 0; a < 3; ++a) {X[a] = s[1+a]/s[0];}
   }
 };
 // what the mean place takes off S less what it took off a past state's: 0 to the last bit
-// where nothing has changed
+// where nothing has changed (X: the place now)
 KOKKOS_INLINE_FUNCTION
-Real TrkShift(const TrkPlace &pl, const int c, const TrkOne &o, const TrkWas &r) {
-  const float v[3] = {o.b[0] - r.b[0], o.b[1] - r.b[1], o.b[2] - r.b[2]};
-  Real X[3], Y[3], y = 0.0;
-  pl(c, o.b, X);
-  pl(c, v, Y);
-  for (int a = 0; a < 3; ++a) {
-    y += static_cast<Real>(r.g[a])*X[a] + (static_cast<Real>(o.g[a]) - r.g[a])*(X[a] - Y[a]);
+Real TrkShift(const TrkPlace &pl, const int c, const TrkOne &o, const Real (&X)[3],
+              const TrkWas &r) {
+  Real y = 0.0;
+  for (int a = 0; a < 3; ++a) {y += static_cast<Real>(r.g[a])*X[a];}
+  if (r.b[0] != 0 || r.b[1] != 0 || r.b[2] != 0) {
+    const float v[3] = {o.b[0] - r.b[0], o.b[1] - r.b[1], o.b[2] - r.b[2]};
+    Real Y[3];
+    pl(c, v, Y);
+    for (int a = 0; a < 3; ++a) {y += (static_cast<Real>(o.g[a]) - r.g[a])*(X[a] - Y[a]);}
   }
   return y;
 }
@@ -710,6 +720,7 @@ void TrkSumRanks(TrkData &D, const DvceArray2D<Real> &a);
 void TrkWalkRate(TrkData &D);
 void TrkPack(TrkData &D, const bool dop);   // (cs, gd, be -> co)
 void TrkShellSet(TrkData &D);
+void TrkShellLanes(TrkData &D, const bool dop);
 void TrkShellStar(TrkData &D, const bool dop);
 void TrkShellTell(TrkData &D, const Real top);
 

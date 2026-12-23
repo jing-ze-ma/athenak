@@ -101,27 +101,17 @@ void TrkShellSet(TrkData &D) {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void TrkShellStar
-//! \brief the shells' mean opacity, source (of the mean emission) and velocity along r
+//! \fn void TrkShellLanes
+//! \brief a slot's sums over its lanes, for TrkShellStar: chi, chi S, v, what the past
+//! states' are below them (before TrkPack: S at the cells' centres)
 
-void TrkShellStar(TrkData &D, const bool dop) {
-  TrkData &M = *D.mn;
-  M.ic = D.ic;
-  M.qr = D.qr;
-  M.wv = D.wv;
-  M.rbe = D.rbe;
-  const int n3 = D.n3, n1 = D.n1;
-  const TrkCells ce = D.ce;
-  auto cs = D.cs, mc = M.cs;
-  auto be = D.be, mb = M.be;
-  auto iv = D.iv;
-  auto hr = D.hr;
-  auto gd = M.gd;
+void TrkShellLanes(TrkData &D, const bool dop) {
+  const int n3 = D.n3;
+  auto cs = D.cs;
+  auto be = D.be;
   auto t = D.ks;   // (free until TrkShellTell)
-  auto rt = D.rt, mr = M.rt;
-  const bool td = (rt.size() > 0), sh = (td && D.qr != 0.0);
-  auto co = D.co;
-  const TrkPlace pl = D.pl;
+  auto rt = D.rt;
+  const bool td = (rt.size() > 0);
   Kokkos::parallel_for("trk_sh_lane", Kokkos::RangePolicy<DevExeSpace>(0, D.nc),
   KOKKOS_LAMBDA(const int c) {
     Real x = 0.0, y = 0.0, z = 0.0, f = 0.0, g = 0.0, f1 = 0.0, g1 = 0.0, u = 0.0, u1 = 0.0;
@@ -132,12 +122,6 @@ void TrkShellStar(TrkData &D, const bool dop) {
       if (dop) {z += be(static_cast<int64_t>(c)*n3 + a).a;}
       if (td) {   // (chi and chi S less their pasts)
         TrkRate r = rt(static_cast<int64_t>(c)*n3 + a);
-        if (sh) {   // (about the cell's centre again: TrkPack's way back)
-          const TrkOne o = co(static_cast<int64_t>(c)*n3 + a);
-          const Real s0 = o.s + o.o, i0 = (s0 > 0.0) ? 1.0/s0 : 0.0;
-          r.a.s = static_cast<float>((o.s*r.a.s + TrkShift(pl, c, o, r.a))*i0);
-          r.b.s = static_cast<float>((o.s*r.b.s + TrkShift(pl, c, o, r.b))*i0);
-        }
         if (dop) {   // (comoving again: TrkWalkRate's way back)
           const TrkVec b = be(static_cast<int64_t>(c)*n3 + a);
           for (int e = 0; e < 2; ++e) {
@@ -159,6 +143,29 @@ void TrkShellStar(TrkData &D, const bool dop) {
     t(0,c) = x; t(1,c) = y; t(2,c) = z; t(6,c) = f; t(7,c) = g;
     t(10,c) = f1; t(11,c) = g1; t(14,c) = u; t(15,c) = u1;
   });
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void TrkShellStar
+//! \brief the shells' mean opacity, source (of the mean emission) and velocity along r
+
+void TrkShellStar(TrkData &D, const bool dop) {
+  TrkData &M = *D.mn;
+  M.ic = D.ic;
+  M.qr = D.qr;
+  M.wv = D.wv;
+  M.rbe = D.rbe;
+  const int n3 = D.n3, n1 = D.n1;
+  const TrkCells ce = D.ce;
+  auto cs = D.cs, mc = M.cs;
+  auto be = D.be, mb = M.be;
+  auto iv = D.iv;
+  auto hr = D.hr;
+  auto gd = M.gd;
+  auto t = D.ks;   // (TrkShellLanes')
+  auto rt = D.rt, mr = M.rt;
+  const bool td = (rt.size() > 0);
+  const TrkPlace pl = D.pl;
   Kokkos::parallel_for("trk_sh_mean", Kokkos::RangePolicy<DevExeSpace>(0, n1),
   KOKKOS_LAMBDA(const int i) {
     Real x = 0.0, y = 0.0, z = 0.0, w = 0.0, f = 0.0, g = 0.0, f1 = 0.0, g1 = 0.0;
