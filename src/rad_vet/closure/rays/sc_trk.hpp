@@ -53,34 +53,89 @@ struct TrkSeg {
   float n[3], xi[6];
 };
 struct TrkCell {TrkReal chi, s;};            // comoving
-struct TrkArea {Real r0, r1, t0, t1, p;};    // a cell's faces: r, theta (low, high), phi
+struct TrkArea {Real r0, r1, t0, t1, p0, p1;};   // a cell's faces: r, theta, phi (low, high)
 
-// The cells held.  A lane is one phi step of the coarsest layer of the mesh (n of them); in
-// a shell of cells u times finer in phi (u = 1: no layers) lane a of a crossing lies u a
+// The mesh maps onto itself by its lanes: phi steps (sp), the cube's 24 rotations (cs),
+// shifts along x2 and x3 (Cartesian).  A line is held once, with its n images; a cell is a
+// slot, one of each orbit of cells, and the lane that takes the slot's first cell to it
+enum TrkKind {TRK_SP = 0, TRK_CS = 1, TRK_CART = 2};
+
+// lane a of a crossing whose own shift is dk lies in lane To(a, dk); From is its inverse.
+// kd = 0 (the shell-mean star's one lane): no shifts
+template <int G> struct TrkStep;
+template <> struct TrkStep<TRK_SP> {
+  int n, kd;
+  KOKKOS_FORCEINLINE_FUNCTION int To(const int a, const int dk) const {
+    int k = a + (dk & kd);
+    if (k >= n) {k -= n;}
+    return k;
+  }
+  KOKKOS_FORCEINLINE_FUNCTION int From(const int k, const int dk) const {
+    int a = k - (dk & kd);
+    if (a < 0) {a += n;}
+    return a;
+  }
+};
+
+// The cells held.  Without layers a slot is a shell's row j (sp).  In a shell of cells u
+// times finer than the coarsest layer's (u = 1: no layers) lane a of a crossing lies u a
 // cells on.  So the cells are counted slot by slot, a slot the n cells of one shell, one
 // row j and one k mod u: t = slot*n + lane, and a crossing keeps its slot in every lane
 struct TrkShell {
-  int c0, r0, u, n2, n3;   // first slot, first row (i, j), u, the shell's rows and phi cells
+  int c0, r0, u, n2, n3;   // first slot, first row (TrkSlt::r), u, the shell's rows, phi cells
   int ld[2];               // its r-, r+ face on a coarser shell: first landing slot, or -1
   // the light out through high faces that no cell above keeps, as rows of TrkData::bus: its
   // r+ face at the mesh's end or below a coarser shell (by slot), its last theta face at a
   // mirror or pole (by k mod u); or -1
   int hr, ht;
 };
-struct TrkSlt {int i, j, k, r, o;};   // a slot's shell, row j, k mod u, row (i, j), TrkData::ro's
+struct TrkSlt {int i, j, k, r, o;};   // a slot's shell, row j, k mod u, its areas', TrkData::ro's row
+
+// a cell's place in its lanes' frame: the mesh's own j, k (sp)
+struct TrkPos {int i, j, k;};
+
 struct TrkCells {
-  int n;
+  int n;                      // lanes
+  int g;                      // TrkKind
+  int w[2];                   // the theta ends (sp): 0 periodic, 1 mirror, 2 pole
   DvceArray1D<TrkShell> sh;   // (one more: the ends)
   DvceArray1D<TrkSlt> sl;
-  KOKKOS_INLINE_FUNCTION int64_t At(const int i, const int j, const int k) const {
-    const TrkShell s = sh(i);
-    if (s.u == 1) {return static_cast<int64_t>(s.c0 + j)*n + k;}
-    return static_cast<int64_t>(s.c0 + j*s.u + k % s.u)*n + k/s.u;
+  KOKKOS_INLINE_FUNCTION int64_t Cell(const TrkPos &p) const {
+    const TrkShell s = sh(p.i);
+    if (s.u == 1) {return static_cast<int64_t>(s.c0 + p.j)*n + p.k;}
+    return static_cast<int64_t>(s.c0 + p.j*s.u + p.k % s.u)*n + p.k/s.u;
   }
-  KOKKOS_INLINE_FUNCTION void Of(const int64_t t, int &i, int &j, int &k) const {
+  KOKKOS_INLINE_FUNCTION TrkPos Pos(const int64_t t) const {
     const TrkSlt s = sl(t/n);
-    i = s.i; j = s.j; k = s.k + sh(s.i).u*static_cast<int>(t % n);
+    return {s.i, s.j, s.k + sh(s.i).u*static_cast<int>(t % n)};
   }
+  // the cell beside p, in its shell, through its face f (2 ..: theta-, theta+, phi-, phi+)
+  KOKKOS_INLINE_FUNCTION TrkPos Next(const TrkPos &p, const int f) const {
+    const TrkShell s = sh(p.i);
+    int j = p.j, k = p.k;
+    const int d = (f & 1) ? 1 : -1;
+    if (f > 3) {return {p.i, j, (k + d + s.n3) % s.n3};}
+    j += d;
+    if (j < 0 || j >= s.n2) {
+      const int e = w[j < 0 ? 0 : 1];
+      if (e == 0) {
+        j = (j + s.n2) % s.n2;
+      } else {
+        j = (j < 0) ? 0 : s.n2 - 1;
+        if (e == 2) {k = (k + s.n3/2) % s.n3;}
+      }
+    }
+    return {p.i, j, k};
+  }
+  // from and to the mesh's own j, k (all MeshBlocks', in the shell's layer)
+  KOKKOS_INLINE_FUNCTION TrkPos At(const int i, const int j, const int k) const {
+    return {i, j, k};
+  }
+  KOKKOS_INLINE_FUNCTION int64_t Num(const int i, const int j, const int k) const {
+    return Cell(At(i, j, k));
+  }
+  KOKKOS_INLINE_FUNCTION TrkPos Mesh(const int64_t t) const {return Pos(t);}
+  KOKKOS_INLINE_FUNCTION int Lane(const int a, const int dk) const {return (a + dk) % n;}
 };
 struct TrkVec {TrkReal a, b, c, d;};         // beta and gamma
 struct TrkSlope {TrkReal a, b, c;};          // slopes of S (half a cell)
@@ -182,23 +237,6 @@ constexpr int kTrkRanks = 64;
 // half-range fluxes along theta, phi: h+ (2), h- (2)
 
 
-// the cell in place of (j, k) past a theta end (w0, w1: TrkData::wt) or a phi end
-struct TrkCol {int j, k;};
-KOKKOS_INLINE_FUNCTION
-TrkCol TrkAcross(int j, int k, const int n2, const int n3, const int w0, const int w1) {
-  if (j < 0 || j >= n2) {
-    const int w = (j < 0) ? w0 : w1;
-    if (w == 0) {
-      j = (j + n2) % n2;
-    } else {
-      j = (j < 0) ? 0 : n2 - 1;
-      if (w == 2) {k += n3/2;}
-    }
-  }
-  return {j, (k + n3) % n3};
-}
-
-
 // S's change over half a cell between the neighbours l and u (TrkLoad)
 KOKKOS_INLINE_FUNCTION
 TrkReal TrkRise(const TrkCell c, const TrkCell l, const TrkReal hl, const TrkReal h,
@@ -208,50 +246,59 @@ TrkReal TrkRise(const TrkCell c, const TrkCell l, const TrkReal hl, const TrkRea
          Kokkos::fmax(tl + tu, tc);
 }
 
-// the light through the low face of cell (gi, gj, gk) along dir, in the layer of the shell io
-// beside it (the finer one): net light, light, its momentum along r, theta, phi, from the
-// tallies u(r, i, j, k) of dir's low faces and the rows b(r, row, t) of TrkData::bus (t: a
-// cell of the lane).  h(r, row): what enters at the top
+// the light through face f of cell t, along the axis f/2, in the layer of its shell (the
+// finer one beside the face): net light, light, its momentum along r, theta, phi, from the
+// tallies u(r, dir, t) of the cells' low faces and the rows b(r, row, t) of TrkData::bus (t:
+// a cell of the lane).  h(r, row): what enters at the top
 struct TrkEdges {
   TrkCells ce;
   DvceArray1D<TrkArea> ar;
-  int n1, nct, w0, w1;
+  int n1, nct;
   bool x0, x1;
   KOKKOS_INLINE_FUNCTION
-  Real Area(const int dir, const int gi, const int gj, const int io) const {
-    const TrkShell h = ce.sh(io);
-    const bool e = (dir == 1 && gj == h.n2);
-    const TrkArea A = ar(h.r0 + (e ? h.n2 - 1 : gj));
-    const Real s = (dir == 0) ? (io == gi ? A.r0 : A.r1) :
-                                ((dir == 1) ? (e ? A.t1 : A.t0) : A.p);
+  Real Area(const int f, const int c) const {
+    const TrkArea A = ar(ce.sl(c).r);
+    const Real s = (f < 2) ? (f ? A.r1 : A.r0) :
+                             ((f < 4) ? ((f & 1) ? A.t1 : A.t0) : ((f & 1) ? A.p1 : A.p0));
     return (s > 1.0e-12*A.r0) ? s : 0.0;   // (0: the axis)
   }
+  // (a high row's, else -1: TrkShell::ht)
+  KOKKOS_INLINE_FUNCTION
+  int Row(const int f, const TrkSlt &p, const TrkShell &e) const {
+    return (f == 3 && p.j == e.n2 - 1 && ce.w[1] != 0) ? e.ht + p.k : -1;
+  }
   template <class U, class B, class H> KOKKOS_INLINE_FUNCTION
-  void Sum(const int dir, const int gi, const int gj, const int gk, const int io, const U &u,
-           const B &b, const H &h, Real *o) const {
-    const TrkShell e = ce.sh(io);
-    const TrkCol c = TrkAcross(gj, gk, e.n2, e.n3, w0, w1);   // (the cell above the face)
-    const int64_t t = ce.At(io, c.j, c.k);
-    const int q = static_cast<int>(t/ce.n) - e.c0;
+  void Sum(const int f, const int64_t t, const U &u, const B &b, const H &h, Real *o) const {
+    const int c = static_cast<int>(t/ce.n), dir = f/2;
+    const TrkSlt p = ce.sl(c);
+    const TrkShell e = ce.sh(p.i);
+    const bool hi = (f & 1);
+    const int q = c - e.c0, gi = p.i + (f == 1);
     const bool top = (dir == 0 && gi == n1);
-    const int no = (dir == 0 && gi > 0 && !top) ? ce.sh(io == gi ? gi - 1 : gi).n2 : e.n2;
+    const int no = (dir == 0 && gi > 0 && !top) ? ce.sh(hi ? gi : gi - 1).n2 : e.n2;
+    const int y = Row(f, p, e);
+    // (the cell whose low face it is)
+    int64_t z = t;
+    if (hi && !top && no == e.n2 && y < 0) {
+      z = (dir == 0) ? t + static_cast<int64_t>(ce.sh(gi).c0 - e.c0)*ce.n :
+                       ce.Cell(ce.Next(ce.Pos(t), f));
+    }
     for (int r = 0; r < 5; ++r) {
       const Real s = (r == 1) ? 1.0 : -1.0;
       if (top) {
         const Real x = b(r, e.hr + q, t);
         o[r] = x + s*(x1 ? ((r == 2) ? -x : x) : h(r, e.hr + q));   // (x1: a mirror)
-      } else if (no < e.n2 && io != gi) {   // (a coarser cell above, its light by where it
-        o[r] = b(r, e.hr + q, t) + s*b(r, nct + e.ld[1] + q, t);   // lands)
-      } else if (dir == 1 && gj == e.n2 && w1 != 0) {
-        const int y = e.ht + ce.sl(e.c0 + q).k;
+      } else if (no < e.n2 && hi) {   // (a coarser cell above, its light by where it lands)
+        o[r] = b(r, e.hr + q, t) + s*b(r, nct + e.ld[1] + q, t);
+      } else if (y >= 0) {
         const Real x = b(r, y, t);
-        o[r] = (w1 == 1) ? x + s*((r == 3) ? -x : x) : x;
+        o[r] = (ce.w[1] == 1) ? x + s*((r == 3) ? -x : x) : x;
       } else {
-        const Real f = u(r, gi, c.j, c.k), y = s*f;
-        o[r] = f;
-        if (dir == 0 && gi == 0) {o[r] += x0 ? ((r == 2) ? -y : y) : b(r, q, t);}
+        const Real v = u(r, dir, z), m = s*v;
+        o[r] = v;
+        if (dir == 0 && gi == 0) {o[r] += x0 ? ((r == 2) ? -m : m) : b(r, q, t);}
         if (no < e.n2) {o[r] += b(r, nct + e.ld[0] + q, t);}
-        if (dir == 1 && gj == 0 && w0 == 1) {o[r] += (r == 3) ? -y : y;}
+        if (f == 2 && p.j == 0 && ce.w[0] == 1) {o[r] += (r == 3) ? -m : m;}
       }
     }
   }
@@ -262,11 +309,10 @@ struct TrkSide {
   TrkEdges g;
   DvceArray2D<Real> u, b;
   KOKKOS_INLINE_FUNCTION
-  void Sum(const int dir, const int gi, const int gj, const int gk, const int io,
-           const Real top, const TrkSide &w, Real *o) const {
-    g.Sum(dir, gi, gj, gk, io,
-          [&](const int r, const int i, const int j, const int k) {
-            return u(TRK_F + 5*dir + r, g.ce.At(i, j, k)/g.ce.n);
+  void Sum(const int f, const int64_t t, const Real top, const TrkSide &w, Real *o) const {
+    g.Sum(f, t,
+          [&](const int r, const int dir, const int64_t z) {
+            return u(TRK_F + 5*dir + r, z/g.ce.n);
           },
           [&](const int r, const int y, const int64_t) {return b(r, y);},
           [&](const int r, const int y) {return (r == 0) ? 0.0 : top*w.b(r, y);}, o);
@@ -288,6 +334,7 @@ void TrkFace(const Real *f, const Real *o, const Real wa, const int dir, Real *y
 struct TrkData {
   int n1 = 0, n3 = 0, nl = 0, nc = 0, nb = 0;   // shells, lanes, own lines, slots, batches
   int nct = 0, nld = 0;       // slots of the first shell; landing slots (layers)
+  bool whole = false;         // the own lines walked at once, their light all in q (TrkPass)
   int nbu = 0;                // rows of bus: these two, then the high faces' (TrkShell::hr, ht)
   TrkCells ce;
   std::vector<TrkShell> hs;   // (ce.sh on the host)
@@ -321,7 +368,6 @@ struct TrkData {
   std::vector<int> bl;        // batches of lines
   std::vector<size_t> bs;
   std::vector<double> rf, tf;
-  int wt[2] = {0, 0};         // the theta ends: 0 periodic, 1 mirror, 2 pole
   DvceArray1D<TrkSeg> sg;
   DvceArray1D<int> s0;               // line: first segment
   DvceArray1D<char> core;
@@ -340,7 +386,7 @@ struct TrkData {
   DvceArray2D<TrkReal> bf;           // (bent's order) direction in the face's frame
   DvceArray1D<int> bdk;
   DvceArray1D<TrkReal> hr;           // shell widths
-  DvceArray1D<TrkArea> ar;           // (row (i, j))
+  DvceArray1D<TrkArea> ar;           // (TrkSlt::r)
   DvceArray2D<int> org;              // an own MeshBlock's first cell (i < 0: below i0), its
                                      // layer's cells in theta and phi
   // state
@@ -370,6 +416,9 @@ struct TrkData {
   // crossings with mean light < 0, with Sx < 0, not second order in time
   Real nneg[4] = {0.0, 0.0, 0.0, 0.0};   // (the last: stored light < 0)
 };
+
+template <int G> TrkStep<G> TrkLaneStep(const TrkData &D);
+template <> inline TrkStep<TRK_SP> TrkLaneStep<TRK_SP>(const TrkData &D) {return {D.n3, D.kd};}
 
 void TrkCut(TrkData &D, const int ic);   // (the lines' parts below shell ic)
 void TrkSumRanks(TrkData &D, const DvceArray2D<Real> &a);

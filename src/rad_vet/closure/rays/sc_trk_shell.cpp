@@ -215,22 +215,24 @@ void TrkShellTell(TrkData &D, const Real top) {
   });
   // the shells' faces: low along r, theta, phi of every cell, those of a finer layer below a
   // coarser one and the mesh's last ones also high along r
-  const TrkEdges eg = {ce, ar, n1, D.nct, D.wt[0], D.wt[1], false, false};
+  const TrkEdges eg = {ce, ar, n1, D.nct, false, false};
   const TrkSide si = {eg, iso, D.biso}, sm = {eg, u, D.kb};
   const Real w4 = D.w/(4.0*M_PI);
   DvceArray3D<Real> fs("trk_sh_f", 4, 3, nc);   // (way, sum)
   par_for("trk_sh_face", DevExeSpace(), 0, 3, D.hs[ic].c0, nc - 1,
   KOKKOS_LAMBDA(const int d, const int c) {
     const TrkSlt p = ce.sl(c);
-    const int dir = (d < 3) ? d : 0, gi = p.i + (d == 3), n2 = ce.sh(p.i).n2;
+    const int dir = (d < 3) ? d : 0, n2 = ce.sh(p.i).n2;
     for (int q = 0; q < 3; ++q) {fs(d,q,c) = 0.0;}
     if (d == 0 && p.i > 0 && ce.sh(p.i-1).n2 > n2) {return;}
     if (d == 3 && p.i < n1 - 1 && ce.sh(p.i+1).n2 >= n2) {return;}
-    const Real A = eg.Area(dir, gi, p.j, p.i);
+    const int f = (d < 3) ? 2*d : 1;
+    const Real A = eg.Area(f, c);
     if (!(A > 0.0)) {return;}
     Real o[5], g[5], y[5];
-    si.Sum(dir, gi, p.j, p.k, p.i, 1.0, si, o);
-    sm.Sum(dir, gi, p.j, p.k, p.i, top, si, g);
+    const int64_t t = static_cast<int64_t>(c)*ce.n;
+    si.Sum(f, t, 1.0, si, o);
+    sm.Sum(f, t, top, si, g);
     TrkFace(g, o, w4/A, dir, y);
     fs(d,0,c) = A;
     fs(d,1,c) = A*y[0];
