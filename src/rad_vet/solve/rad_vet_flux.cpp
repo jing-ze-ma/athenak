@@ -61,7 +61,7 @@ static void HrPiFacesDir(const SA *px, const int e, const DvceArray5D<Real> &pq,
 //----------------------------------------------------------------------------------------
 //! \fn void HrPiLayerFaces
 //! \brief HrCellFlux's x1 face momentum fluxes of a layered mesh into pf (sph: slot 2
-//! times sin(x2v), cs: slot 3 the torque), before FixFlux.  On SphArgs where they apply:
+//! times sin(x2v), cs: slot 3 the torque), before FixFlux.  On CaseArgs where they apply:
 //! with the args' switches at run time this kernel took 5.5 ms a call against .25 of
 //! HrPiFacesDir's
 
@@ -89,7 +89,7 @@ static void HrPiLayerFaces(const SA *px, const int e, const DvceArray5D<Real> &p
 //! \struct HrRow
 //! \brief HrCellFlux's rows: the cell F of cell t of the pack, ps, pa the sums of the
 //! radial momentum the thin share adds, pz of the L_z it takes off the rows (R V dd dF).
-//! SA: SolveArgs, or SphArgs' one case
+//! SA: SolveArgs, or CaseArgs' one case
 
 template <typename SA>
 struct HrRow {
@@ -198,26 +198,13 @@ struct HrRow {
       ae[c] = x.feedback ? ct*x.w(m,CLW_A1+c,k,j,i)*x.w(m,e,k,j,i) +
                            HrBeta(x, e, c, m, k, j, i) : 0.0;
     }
-    Real pi[3][2][3];   // (cs: each face's momentum flux once; else from pf, pq below)
     Real dvc[3];
-    for (int dir = 0; dir < x.nf && x.cub && !sf; ++dir) {
-      for (int s = 0; s < 2; ++s) {
-        if (lay && dir == 0) {
-          for (int c = 0; c < 3; ++c) pi[0][s][c] = pf(m,c,k,j,i+s);
-        } else {
-          HrPi3<false>(x, e, dir, m, k, j, i, s, pi[dir][s]);
-        }
-      }
-    }
     for (int c = 0; c < 3; ++c) {
       Real dv = sf ? x.fcell(m,c,k,j,i) : 0.0;
       for (int dir = 0; dir < x.nf && !sf; ++dir) {
         const int dk = (dir == 2), dj = (dir == 1), di = (dir == 0);
         Real ph, pl;
-        if (x.cub) {
-          ph = pi[dir][1][c];
-          pl = pi[dir][0][c];
-        } else if (lay && dir == 0) {   // (pf: slot 2 times sin on sph)
+        if (lay && dir == 0) {   // (pf: slot 2 times sin on sph)
           const Real sn = (x.sph && c == 2) ? x.tg(m,2,j) : 1.0;
           ph = pf(m,c,k,j,i+1)/sn;
           pl = pf(m,c,k,j,i)/sn;
@@ -286,8 +273,11 @@ struct HrRow {
     for (int dir = 0; dir < x.nf && !sf; ++dir) {
       for (int s = 0; s < 2; ++s) {
         const bool x1l = lay && dir == 0;
-        dl += (s ? 1.0 : -1.0)*CsTorque(x, dir, m, k, j, i, s, v, xc, yc, pi[dir][s][0],
-                                        pi[dir][s][1], x1l ? &pf(m,3,k,j,i+s) : nullptr);
+        const int kf = k + s*(dir == 2), jf = j + s*(dir == 1), iff = i + s*(dir == 0);
+        const Real p0 = x1l ? pf(m,0,k,j,iff) : pq(m,3*dir,kf,jf,iff);
+        const Real p1 = x1l ? pf(m,1,k,j,iff) : pq(m,3*dir+1,kf,jf,iff);
+        dl += (s ? 1.0 : -1.0)*CsTorque(x, dir, m, k, j, i, s, v, xc, yc, p0, p1,
+                                        x1l ? &pf(m,3,k,j,iff) : nullptr);
       }
     }
     // (as a force density in the rows, before the thin share: the gas's absorption of it
@@ -384,37 +374,28 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
   auto pf = (lay || sf) ? ScratchView<DvceArray5D<Real>>("cln_hrpf", nmb1 + 1, 3 + x.cub,
                               u0.extent_int(2), u0.extent_int(3), u0.extent_int(4))
                         : DvceArray5D<Real>();
-  const SolveArgs *px = (lay || sf || !x.cub) ? DevArgs(x, 0) : nullptr;
+  const SolveArgs *px = DevArgs(x, 0);
   if (lay) {
     const HrFaceGrid g{nmb1, is, js, ks, n1, n2, n3};
-    if (UseSphArgs(x)) {
-      HrPiLayerFaces(AsSph(px), e, pf, g);
-    } else {
-      HrPiLayerFaces(px, e, pf, g);
-    }
+    WithCase(x, [&](auto c) {HrPiLayerFaces(c.As(px), e, pf, g);});
     pmy_pack->pmesh->play->FixFlux(pf);
   }
-  // (no face_surface, sph and the slab: each face's three HrPi once, in a kernel per
-  // direction, read by the rows. HrPi is single valued (both cells evaluate it alike), so
-  // these are the bits the rows made themselves; the rows' kernel stays small (with the
-  // six faces inline it took 73 ms per call on an H200, c396). cs: the rows' own, as
-  // before)
-  const bool fo = !sf && !x.cub;
+  // (no face_surface: each face's three HrPi once, in a kernel per direction, read by the
+  // rows.  HrPi is single valued (both cells evaluate it alike), so these are the bits the
+  // rows made themselves; the rows' kernel stays small (with the six faces inline it took
+  // 73 ms per call on an H200, c396))
+  const bool fo = !sf;
   auto pq = fo ? ScratchView<DvceArray5D<Real>>("cln_hrpq", nmb1 + 1, 3*x.nf,
                      u0.extent_int(2), u0.extent_int(3), u0.extent_int(4))
                : DvceArray5D<Real>();
   // (face_surface: div Pi summed in cln_fcell, one direction's faces after the other)
   if (fo) {   // (one kernel per direction, n a template argument: HrPiFacesDir)
     const HrFaceGrid g{nmb1, is, js, ks, n1, n2, n3};
-    if (UseSphArgs(x)) {
-      if (!lay) HrPiFacesDir<0>(AsSph(px), e, pq, g);
-      HrPiFacesDir<1>(AsSph(px), e, pq, g);
-      HrPiFacesDir<2>(AsSph(px), e, pq, g);
-    } else {
-      if (!lay) HrPiFacesDir<0>(px, e, pq, g);
-      if (x.nf > 1) HrPiFacesDir<1>(px, e, pq, g);
-      if (x.nf > 2) HrPiFacesDir<2>(px, e, pq, g);
-    }
+    WithCase(x, [&](auto c) {
+      if (!lay) HrPiFacesDir<0>(c.As(px), e, pq, g);
+      if (x.nf > 1) HrPiFacesDir<1>(c.As(px), e, pq, g);
+      if (x.nf > 2) HrPiFacesDir<2>(c.As(px), e, pq, g);
+    });
   }
   for (int dir = 0; sf && dir < x.nf; ++dir) {
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
@@ -481,11 +462,7 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
       Kokkos::parallel_for("cln_hrcf", HrPol(DevExeSpace(), 0, ntt), row);
     }
   };
-  if (UseSphArgs(x)) {
-    rows(*AsSph(&x));
-  } else {
-    rows(x);
-  }
+  WithCase(x, [&](auto c) {rows(*c.As(&x));});
   // flux_cone: |F| <= c E (E of work vector e), F scaled towards 0 as the old trunk's
   // faces were, so the gas's drag is that of a realisable flux.  The momentum cut, V dF
   // (1/c^2 + h chi_T/c), is booked (FluxConeBook); its L_z (sph, cs) by the write-back's
@@ -622,7 +599,7 @@ void RadiationVet::HrFaceF() {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nmb1 = pmy_pack->nmb_thispack - 1;
   SolveArgs x = MakeArgs();
-  const bool sph = UseSphArgs(x);   // (of the solve's args)
+  const SolveArgs xs = x;
   x.xq = -1;   // (the central cross flux, as WriteBack's xc; else F_v has none)
   SolveArgs xz = x;
   xz.wz = true;   // (the telegraph branch, FaceFlux at w = 0)
@@ -632,15 +609,13 @@ void RadiationVet::HrFaceF() {
   const SolveArgs *px = DevArgs(x, 0), *pz = DevArgs(xz, 1);
   const HrFaceGrid g{nmb1, id.is, id.js, id.ks, id.nx1, id.nx2, id.nx3};
   hostpump::Poke(30.0);   // (the launches of HrFaceFDir)
-  if (sph) {
-    HrFaceFDir<0>(AsSph<2>(px), AsSph<3>(pz), g, dok, kd);
-    HrFaceFDir<1>(AsSph<2>(px), AsSph<3>(pz), g, dok, kd);
-    HrFaceFDir<2>(AsSph<2>(px), AsSph<3>(pz), g, dok, kd);
-  } else {
-    HrFaceFDir<0>(px, pz, g, dok, kd);
-    if (x.nf > 1) HrFaceFDir<1>(px, pz, g, dok, kd);
-    if (x.nf > 2) HrFaceFDir<2>(px, pz, g, dok, kd);
-  }
+  WithCase(xs, [&](auto c) {   // (xs: the solve's args)
+    const auto *p = c.template As<2>(px);
+    const auto *z = c.template As<3>(pz);
+    HrFaceFDir<0>(p, z, g, dok, kd);
+    if (x.nf > 1) HrFaceFDir<1>(p, z, g, dok, kd);
+    if (x.nf > 2) HrFaceFDir<2>(p, z, g, dok, kd);
+  });
   CsFaceTie((kd > 0) ? 2 : 1, CLF_N + 3, kd);
   // (verbose > 0: the force the gas takes this solve, sum V chi_T cln_fcell/c, printed)
   if (cln_verbose == 0) return;

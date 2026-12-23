@@ -91,7 +91,7 @@ static void WbCrossFaces(const SI *pi, const SE *pe, const DvceArray5D<Real> &v,
 //! \brief WriteBack's cell (k,j,i): the new E, cell flux and gas, and what the floors pay.
 //! prb, WbFct's probe: no side effects, the cell's E without its face transport, e + qf,
 //! into wfp 3.  SA, SH: the args and those of the momentum state F^H, SolveArgs or
-//! SphArgs' one case (on the general args each thread's stack held 1.8 KB)
+//! CaseArgs' one case (on the general args each thread's stack held 1.8 KB)
 
 template <typename SA, typename SH, bool prb>
 struct WbCell {
@@ -500,15 +500,13 @@ void RadiationVet::WriteBack() {
     xcv = ScratchView<DvceArray5D<Real>>("cln_xf", nmb1 + 1, 3, cln_w.s.extent_int(2),
                                          cln_w.s.extent_int(3), cln_w.s.extent_int(4));
     const WbFaceGrid g{nmb1, ks, ke, js, je, is, ie};
-    if (UseSphArgs(x)) {   // (V = 2: x without the donor split, as xc)
-      WbCrossFaces<0>(AsSph<2, true>(pxc), AsSph<2>(pxc), xcv, g);
-      WbCrossFaces<1>(AsSph<2, true>(pxc), AsSph<2>(pxc), xcv, g);
-      WbCrossFaces<2>(AsSph<2, true>(pxc), AsSph<2>(pxc), xcv, g);
-    } else {
-      WbCrossFaces<0>(AsInner(pxc), pxc, xcv, g);
-      if (x.nf > 1) WbCrossFaces<1>(AsInner(pxc), pxc, xcv, g);
-      if (x.nf > 2) WbCrossFaces<2>(AsInner(pxc), pxc, xcv, g);
-    }
+    WithCase(x, [&](auto c) {   // (V = 2: x without the donor split, as xc)
+      const auto *pi = c.template As<2, true>(pxc);
+      const auto *pe = c.template As<2>(pxc);
+      WbCrossFaces<0>(pi, pe, xcv, g);
+      if (x.nf > 1) WbCrossFaces<1>(pi, pe, xcv, g);
+      if (x.nf > 2) WbCrossFaces<2>(pi, pe, xcv, g);
+    });
   }
   // clean_wb_fct: each face's Phi for WbFct, components 0..2 of cln_wbfp
   const bool wf = feedback && !x.vzero;
@@ -811,11 +809,7 @@ void RadiationVet::WriteBack() {
              ie, f);
   };
   auto wbc = [&](auto pr) {
-    if (UseSphArgs(x)) {
-      cells(AsSph(px), AsSph<1>(pxh), pr);
-    } else {
-      cells(px, pxh, pr);
-    }
+    WithCase(x, [&](auto c) {cells(c.As(px), c.template As<1>(pxh), pr);});
   };
   if (wf) {
     wbc(std::true_type());

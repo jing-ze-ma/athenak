@@ -341,7 +341,7 @@ constexpr int CLW_NX = 68;
 //! \brief everything the device functions of the clean solve read
 
 struct SolveArgs {
-  // (true in InnerArgs, SphArgs<V, true>: a kernel of a direction's inner faces only)
+  // (true in InnerArgs, CaseArgs<V, true>: a kernel of a direction's inner faces only)
   static constexpr bool inr = false;
   DvceArray5D<Real> cs;        // closure of the stage
   WorkVec w;                    // work vectors
@@ -431,21 +431,21 @@ struct SolveArgs {
 };
 
 //----------------------------------------------------------------------------------------
-//! \struct SphArgs
-//! \brief SolveArgs of the 3-D spherical-polar solve with gas (UseSphArgs) with its
-//! switches as constants that hide the members: a kernel on it compiles the one case it
-//! runs, so it needs less stack and fewer spilled registers; the same operations in the
-//! same order.  V: 0 the args, 1 RhsFaces' F^H state, 2 its source args (no donor split),
-//! 3 these at w = 0 (HrFaceF's telegraph branch), 4 the F^H state without stored faces,
-//! 5 the args without the gas terms (FaceBracket).
+//! \struct CaseArgs
+//! \brief SolveArgs of the 3-D star solve with gas, spherical polar or (Cub) the cubed
+//! sphere (UseCase), with its switches as constants that hide the members: a kernel on it
+//! compiles the one case it runs, so it needs less stack and fewer spilled registers; the
+//! same operations in the same order.  V: 0 the args, 1 RhsFaces' F^H state, 2 its source
+//! args (no donor split), 3 these at w = 0 (HrFaceF's telegraph branch), 4 the F^H state
+//! without stored faces, 5 the args without the gas terms (FaceBracket).
 //! A layered mesh (lay) stays a run-time switch.  Adds no data: a SolveArgs pointer
-//! is read as one (AsSph)
+//! is read as one (WithCase)
 
-template <int V = 0, bool In = false>
-struct SphArgs : public SolveArgs {
+template <int V = 0, bool In = false, bool Cub = false>
+struct CaseArgs : public SolveArgs {
   static constexpr bool inr = In;
-  static constexpr bool sph = true, cub = false, str1 = false, geo = true;
-  static constexpr bool multi_d = true, three_d = true, ys = true;
+  static constexpr bool sph = !Cub, cub = Cub, str1 = false, geo = true;
+  static constexpr bool multi_d = true, three_d = true, ys = !Cub;
   static constexpr bool feedback = (V != 5);
   static constexpr bool fsf = false, fsl = (V != 2 && V != 3), rfl = false, fwc = false;
   static constexpr bool hi = (V == 1 || V == 4), fs = (V == 1), wz = (V == 3);
@@ -457,16 +457,11 @@ struct SphArgs : public SolveArgs {
 // first); spherical-polar phi faces take the torque form (FaceStress), so none
 inline int LatSlots(const Mesh *pm) {return pm->use_spherical_polar ? 4 : 6;}
 
-inline bool UseSphArgs(const SolveArgs &x) {
-  return x.sph && !x.cub && !x.str1 && x.geo && x.multi_d && x.three_d &&
-         x.ys && x.feedback && !x.fsf && !x.rfl && !x.fwc && !x.wz && !x.hi &&
+template <bool Cub>
+inline bool UseCase(const SolveArgs &x) {
+  return x.sph == !Cub && x.cub == Cub && !x.str1 && x.geo && x.multi_d && x.three_d &&
+         x.ys == !Cub && x.feedback && !x.fsf && !x.rfl && !x.fwc && !x.wz && !x.hi &&
          x.nf == 3 && x.xq == CLF_NF;
-}
-
-template <int V = 0, bool In = false>
-inline const SphArgs<V, In> *AsSph(const SolveArgs *px) {
-  static_assert(sizeof(SphArgs<V, In>) == sizeof(SolveArgs), "SphArgs adds no data");
-  return static_cast<const SphArgs<V, In> *>(px);
 }
 
 //----------------------------------------------------------------------------------------
@@ -483,6 +478,44 @@ struct InnerArgs : public SolveArgs {
 inline const InnerArgs *AsInner(const SolveArgs *px) {
   static_assert(sizeof(InnerArgs) == sizeof(SolveArgs), "InnerArgs adds no data");
   return static_cast<const InnerArgs *>(px);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void WithCase
+//! \brief f(c) with the case c of the solve's args x: c.As<V, In>(px) reads device args
+//! as that case's CaseArgs; any other mesh or switch: as they are (In: InnerArgs), from pg
+//! where given (args whose switches CaseArgs' V holds as constants)
+
+template <bool Cub>
+struct StarCase {
+  template <int V = 0, bool In = false>
+  static const CaseArgs<V, In, Cub> *As(const SolveArgs *px,
+                                        const SolveArgs * = nullptr) {
+    static_assert(sizeof(CaseArgs<V, In, Cub>) == sizeof(SolveArgs), "adds no data");
+    return static_cast<const CaseArgs<V, In, Cub> *>(px);
+  }
+};
+
+struct AnyCase {
+  template <int V = 0, bool In = false>
+  static auto As(const SolveArgs *px, const SolveArgs *pg = nullptr) {
+    if constexpr (In) {
+      return AsInner(pg ? pg : px);
+    } else {
+      return pg ? pg : px;
+    }
+  }
+};
+
+template <typename F>
+inline void WithCase(const SolveArgs &x, const F &f) {
+  if (UseCase<false>(x)) {
+    f(StarCase<false>());
+  } else if (UseCase<true>(x)) {
+    f(StarCase<true>());
+  } else {
+    f(AnyCase());
+  }
 }
 
 // the cubed sphere's geometry slot C + n (g.At<C>, for an args type SA)

@@ -137,7 +137,7 @@ static void VelocityCell(const SA &x, const SH &xh,
 //----------------------------------------------------------------------------------------
 //! \fn void VelocityCells
 //! \brief VelocityUpdate's reduction over the cells, the args' type a template argument
-//! (SphArgs' one case or the general one); q: the maxima of the star's cells and of the
+//! (CaseArgs' one case or the general one); q: the maxima of the star's cells and of the
 //! floor gas (rho < frho)
 
 template <typename SA, typename SH>
@@ -455,11 +455,12 @@ void RadiationVet::AdvectiveCoefficients() {
   FluidRef fl = FluidRef::Get(pmy_pack);
   const SolveArgs x = MakeArgs();
   const SolveArgs *px = DevArgs(x, 0);
-  if (UseSphArgs(x)) {
-    AdvCoefCells(AsSph(px), AsSph(px), fl.u0, nmb1, ks, ke, js, je, is, ie);
+  SolveArgs xa = x;
+  xa.cub = false;   // cubed sphere: Cartesian (FaceFrameGasMomentum)
+  if (UseCase<false>(x)) {
+    const auto *p = StarCase<false>::As(px);
+    AdvCoefCells(p, p, fl.u0, nmb1, ks, ke, js, je, is, ie);
   } else {
-    SolveArgs xa = x;
-    xa.cub = false;   // cubed sphere: Cartesian (FaceFrameGasMomentum)
     AdvCoefCells(px, DevArgs(xa, 1), fl.u0, nmb1, ks, ke, js, je, is, ie);
   }
   // their ghosts are first read after the next exchange (the RHS's); depth 1
@@ -837,11 +838,7 @@ Real RadiationVet::VelocityUpdate() {
     VelocityCells(pa, ph, uh, fref, fr, aref, cap, op, arad_, efl, frho, ml, mfi, nmb,
                   nx1, nji, nkji, q);
   };
-  if (UseSphArgs(x)) {
-    cells(AsSph(px), AsSph<4>(pxh));
-  } else {
-    cells(px, pxh);
-  }
+  WithCase(x, [&](auto c) {cells(c.As(px), c.template As<4>(pxh));});
   dvmax = q[0], vmax = q[1], fvmax = q[2], dvf = q[3], vf = q[4], fvf = q[5];
   if (ml) dvmax = fmax(dvmax, MlatMomentum(dmo));
   ReduceMax(dvmax, vmax, fvmax);
@@ -1065,15 +1062,11 @@ int RadiationVet::CountUnrealizable() {
   const Real zero = 10.0*cln_tol*GlobalReduce(bmax, true);
   Real n1 = 0.0, n2 = 0.0;
   const SolveArgs *px = DevArgs(x, 0);
-  if (UseSphArgs(x)) {
-    RealFacesDir<0>(AsSph(px), nmb, nx1, nx2, nx3, zero, n1, n2);
-    RealFacesDir<1>(AsSph(px), nmb, nx1, nx2, nx3, zero, n1, n2);
-    RealFacesDir<2>(AsSph(px), nmb, nx1, nx2, nx3, zero, n1, n2);
-  } else {
-    RealFacesDir<0>(px, nmb, nx1, nx2, nx3, zero, n1, n2);
-    if (x.nf > 1) RealFacesDir<1>(px, nmb, nx1, nx2, nx3, zero, n1, n2);
-    if (x.nf > 2) RealFacesDir<2>(px, nmb, nx1, nx2, nx3, zero, n1, n2);
-  }
+  WithCase(x, [&](auto c) {
+    RealFacesDir<0>(c.As(px), nmb, nx1, nx2, nx3, zero, n1, n2);
+    if (x.nf > 1) RealFacesDir<1>(c.As(px), nmb, nx1, nx2, nx3, zero, n1, n2);
+    if (x.nf > 2) RealFacesDir<2>(c.As(px), nmb, nx1, nx2, nx3, zero, n1, n2);
+  });
   Real nr[2] = {n1, n2};
 #if MPI_PARALLEL_ENABLED
   MPI_Allreduce(MPI_IN_PLACE, nr, 2, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);

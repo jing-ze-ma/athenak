@@ -340,34 +340,22 @@ void RadiationVet::FaceCoefficients(const bool fop) {
 
   const SolveArgs xf = MakeArgs();
   const FaceTabGrid gf{nmb1, ks, ke, js, je, is, ie};
-  if (UseSphArgs(xf)) {
-    FaceCoefDir<0>(AsSph(px), gf, x1f, mbc, hc, f0x1, c1lo, c1hi);
-    FaceCoefDir<1>(AsSph(px), gf, x1f, mbc, hc, f0x2, c1lo, c1hi);
-    FaceCoefDir<2>(AsSph(px), gf, x1f, mbc, hc, f0x3, c1lo, c1hi);
-  } else {
-    FaceCoefDir<0>(px, gf, x1f, mbc, hc, f0x1, c1lo, c1hi);
-    if (xf.nf > 1) FaceCoefDir<1>(px, gf, x1f, mbc, hc, f0x2, c1lo, c1hi);
-    if (xf.nf > 2) FaceCoefDir<2>(px, gf, x1f, mbc, hc, f0x3, c1lo, c1hi);
-  }
+  WithCase(xf, [&](auto c) {
+    FaceCoefDir<0>(c.As(px), gf, x1f, mbc, hc, f0x1, c1lo, c1hi);
+    if (xf.nf > 1) FaceCoefDir<1>(c.As(px), gf, x1f, mbc, hc, f0x2, c1lo, c1hi);
+    if (xf.nf > 2) FaceCoefDir<2>(c.As(px), gf, x1f, mbc, hc, f0x3, c1lo, c1hi);
+  });
   if (cln_fsf) LayerMatch(cln_fc1, CLF_W);   // (layers: the coarse cell's w, CellThinW)
-  if (UseSphArgs(xf)) {
-    FaceTabDir<0>(AsSph(px), gf);
-    FaceTabDir<1>(AsSph(px), gf);
-    FaceTabDir<2>(AsSph(px), gf);
-  } else {
-    FaceTabDir<0>(px, gf);
-    if (xf.nf > 1) FaceTabDir<1>(px, gf);
-    if (xf.nf > 2) FaceTabDir<2>(px, gf);
-  }
+  WithCase(xf, [&](auto c) {
+    FaceTabDir<0>(c.As(px), gf);
+    if (xf.nf > 1) FaceTabDir<1>(c.As(px), gf);
+    if (xf.nf > 2) FaceTabDir<2>(c.As(px), gf);
+  });
   // each cell's stress share g (CellStressShare, FaceCross) of its own faces' w, then
   // the ghosts' (a ghost's far faces are not built here); layers: the coarse cell's own
   // g on the fine side (constant ghosts)
   {
-    if (UseSphArgs(xf)) {
-      GshareCells(AsSph(px), gf);
-    } else {
-      GshareCells(px, gf);
-    }
+    WithCase(xf, [&](auto c) {GshareCells(c.As(px), gf);});
     const bool lc = cln_layc;
     cln_layc = true;
     GhostFill(cln_w, CLW_GS, 1, 0, 1);
@@ -393,15 +381,11 @@ void RadiationVet::FluxCeiling() {
   const SolveArgs x = MakeArgs();
   const SolveArgs *px = DevArgs(x, 0);
   const FaceTabGrid g{nmb1, id.ks, id.ke, id.js, id.je, id.is, id.ie};
-  if (UseSphArgs(x)) {
-    FceilDir<0>(AsSph(px), g);
-    FceilDir<1>(AsSph(px), g);
-    FceilDir<2>(AsSph(px), g);
-  } else {
-    FceilDir<0>(px, g);
-    if (x.nf > 1) FceilDir<1>(px, g);
-    if (x.nf > 2) FceilDir<2>(px, g);
-  }
+  WithCase(x, [&](auto c) {
+    FceilDir<0>(c.As(px), g);
+    if (x.nf > 1) FceilDir<1>(c.As(px), g);
+    if (x.nf > 2) FceilDir<2>(c.As(px), g);
+  });
 }
 
 //----------------------------------------------------------------------------------------
@@ -454,15 +438,12 @@ void RadiationVet::FaceBracket() {
   const FaceTabGrid g{nmb1, ks, ke, js, je, is, ie};
   SolveArgs xg = x;
   xg.feedback = cln_feedback;
-  if (UseSphArgs(xg)) {
-    SbracketDir<0>(AsSph<5>(px), g);
-    SbracketDir<1>(AsSph<5>(px), g);
-    SbracketDir<2>(AsSph<5>(px), g);
-  } else {
-    SbracketDir<0>(px, g);
-    if (x.nf > 1) SbracketDir<1>(px, g);
-    if (x.nf > 2) SbracketDir<2>(px, g);
-  }
+  WithCase(xg, [&](auto c) {
+    const auto *p = c.template As<5>(px);
+    SbracketDir<0>(p, g);
+    if (x.nf > 1) SbracketDir<1>(p, g);
+    if (x.nf > 2) SbracketDir<2>(p, g);
+  });
 }
 
 //----------------------------------------------------------------------------------------
@@ -647,11 +628,7 @@ void RadiationVet::PreconditionerSetup() {
   if (cln_st.extent_int(1) < nst) {RadVetFatal("the operator's rows: 7 slots held");}
   const FaceTabGrid g{nmb1, ks, ke, js, je, is, ie};
   x.fwc = false;   // (the case alone: the rows read the stored weights)
-  if (UseSphArgs(x)) {
-    PcCells(AsSph(px), g, st, nst);
-  } else {
-    PcCells(px, g, st, nst);
-  }
+  WithCase(x, [&](auto c) {PcCells(c.As(px), g, st, nst);});
   CoarseSetup();
 }
 

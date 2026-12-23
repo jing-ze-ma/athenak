@@ -64,7 +64,7 @@ static void ParForLb(const char *name, const int nmb1, const int ks, const int k
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::RhsCells
 //! \brief RightHandSide's kernel over the cells: B, the exchange's share r, the gas row's
-//! parts and, bud, the budget's scales.  px: xh in device memory, SphArgs where it is
+//! parts and, bud, the budget's scales.  px: xh in device memory, CaseArgs where it is
 //! that case (one case a kernel: the general one, 211 KB, waited for its own code)
 
 template <bool bud, typename SA>
@@ -372,11 +372,13 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat, const bool fac
   if (!fsf && faces) RhsFaces();
   const bool lay = fsf && pmy_pack->pmesh->layered;
   const SolveArgs *px = DevArgs(x, 0);
-  if (UseSphArgs(x)) {
-    bud ? RhsCells<true>(AsSph(px), x, faces) : RhsCells<false>(AsSph(px), x, faces);
-  } else {
-    bud ? RhsCells<true>(px, x, faces) : RhsCells<false>(px, x, faces);
-  }
+  WithCase(x, [&](auto c) {
+    if (bud) {
+      RhsCells<true>(c.As(px), x, faces);
+    } else {
+      RhsCells<false>(c.As(px), x, faces);
+    }
+  });
   if (fsf && faces) {
     if (lay) GhostFlush();
     cln_layc = true;   // (layers: constant ghosts, so sub-faces share the coarse row's B)
@@ -506,24 +508,18 @@ void RadiationVet::RhsFaces() {
   const RhsFaceGrid g{nmb1, ks, ke, js, je, is, ie};
   // (the pass's operator face weights too, where the donor split is on: cln_fwq)
   cln_fwq = (x.xq >= 0);
-  if (UseSphArgs(x)) {   // (the two args differ in SphArgs' constants only: one copy)
-    const auto *q = AsSph<0, true>(px);
-    const auto *qr = AsSph<2, true>(px);
-    RhsFacesDir<0>(q, qr, g);
-    RhsFacesDir<1>(q, qr, g);
-    RhsFacesDir<2>(q, qr, g);
-    RhsFacesEnd<0>(AsSph(px), AsSph<2>(px), g);
-    RhsFacesEnd<1>(AsSph(px), AsSph<2>(px), g);
-    RhsFacesEnd<2>(AsSph(px), AsSph<2>(px), g);
-  } else {
-    const auto *q = AsInner(px), *qr = AsInner(pxr);
+  WithCase(x, [&](auto c) {   // (its two args differ in CaseArgs' constants only: px)
+    const auto *q = c.template As<0, true>(px);
+    const auto *qr = c.template As<2, true>(px, pxr);
     RhsFacesDir<0>(q, qr, g);
     if (nf > 1) RhsFacesDir<1>(q, qr, g);
     if (nf > 2) RhsFacesDir<2>(q, qr, g);
-    RhsFacesEnd<0>(px, pxr, g);
-    if (nf > 1) RhsFacesEnd<1>(px, pxr, g);
-    if (nf > 2) RhsFacesEnd<2>(px, pxr, g);
-  }
+    const auto *e = c.As(px);
+    const auto *er = c.template As<2>(px, pxr);
+    RhsFacesEnd<0>(e, er, g);
+    if (nf > 1) RhsFacesEnd<1>(e, er, g);
+    if (nf > 2) RhsFacesEnd<2>(e, er, g);
+  });
   LayerMatch(cln_fc1, CLF_SR);   // (layered mesh: the sources' divergence telescopes)
 }
 
@@ -822,15 +818,12 @@ void RadiationVet::FaceDonor(const bool first, const bool lat) {
   const RhsFaceGrid g{nmb1, ks, ke, js, je, is, ie};
   SolveArgs xs = x;
   xs.xq = cln_xqs;
-  if (UseSphArgs(xs)) {
-    DonorDir<0>(AsSph<2>(px), g, first);
-    DonorDir<1>(AsSph<2>(px), g, first);
-    DonorDir<2>(AsSph<2>(px), g, first);
-  } else {
-    DonorDir<0>(px, g, first);
-    if (x.nf > 1) DonorDir<1>(px, g, first);
-    if (x.nf > 2) DonorDir<2>(px, g, first);
-  }
+  WithCase(xs, [&](auto c) {
+    const auto *p = c.template As<2>(px);
+    DonorDir<0>(p, g, first);
+    if (x.nf > 1) DonorDir<1>(p, g, first);
+    if (x.nf > 2) DonorDir<2>(p, g, first);
+  });
   cln_xd_on = true;
 }
 
