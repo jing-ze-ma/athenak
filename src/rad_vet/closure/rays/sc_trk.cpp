@@ -3123,7 +3123,13 @@ void RadiationVet::TrkClosure() {
 
 void RadiationVet::TrkTdInit() {
   if (t2_beonly) {vgd_tds2 = false;}
-  if (trk == nullptr) {TrkSetup();}   // (a redo of the start makes I^0 again)
+  if (trk == nullptr) {   // (a redo of the start makes I^0 again)
+    // (in a build: the uniform light is walked in the shared scratch, not in another one)
+    const bool in = trk_inb;
+    trk_inb = true;
+    TrkSetup();
+    trk_inb = in;
+  }
   TrkData &D = *trk;
   const int n3 = D.n3;
   const TrkCells ce = D.ce;
