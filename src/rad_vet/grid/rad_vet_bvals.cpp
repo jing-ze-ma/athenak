@@ -707,6 +707,13 @@ void RadiationVet::HaloPost(const std::vector<GSeg<T>> &sg) {
   const bool ix = (q.dcur < q.ng);
   const int nsp = ix ? q.nsx[q.dcur - 1] : q.ns;
   auto sx = ix ? q.sdx[q.dcur - 1] : q.sc;
+  // (layered mesh: the first segment's exchange across the x1 interfaces, GhostExchange's
+  // FillCC, is packed here too: one fence for both, and its messages travel with these)
+  bool le = false;
+  if constexpr (std::is_same<T, Real>::value) {
+    le = pmy_pack->pmesh->layered &&
+         pmy_pack->pmesh->play->PackCC(sg[0].a, sg[0].c0, sg[0].nc);
+  }
   int o = 0;
   for (auto &s : sg) {
     auto a = s.a;
@@ -729,7 +736,8 @@ void RadiationVet::HaloPost(const std::vector<GSeg<T>> &sg) {
     }
     o += s.nc;
   }
-  if (q.ns > 0 || q.nr > 0) DevExeSpace().fence();
+  if (q.ns > 0 || q.nr > 0 || le) DevExeSpace().fence();
+  if (le) pmy_pack->pmesh->play->SendCC();
 #endif
   // (on-rank copy runs while the sends are posted; ghosts deeper than dcur kept)
   const int dc = q.dcur;

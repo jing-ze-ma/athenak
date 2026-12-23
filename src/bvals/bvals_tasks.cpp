@@ -15,8 +15,12 @@
 //! bvals_part.cpp file.
 
 #include <cstdlib>
+#include <algorithm>
+#include <array>
 #include <iostream>
+#include <map>
 #include <utility>
+#include <vector>
 
 #include "athena.hpp"
 #include "globals.hpp"
@@ -25,12 +29,156 @@
 #include "bvals.hpp"
 
 //----------------------------------------------------------------------------------------
+//! \fn bool MeshBoundaryValues::RankMsgOn / void RankMsgInit / RankMsgCopy /
+//! TaskStatus RankMsgRecv / RankMsgSend / RankMsgTake
+//! \brief one message per neighbour rank (see bvals.hpp)
+
+bool MeshBoundaryValues::RankMsgOn() const {
+  return global_variable::nranks > 1 && !pmy_pack->pmesh->multilevel && !is_z4c_;
+}
+
+void MeshBoundaryValues::RankMsgInit(const int nv) {
+  bool same = true;
+  for (int n=0; n<56; ++n) {
+    same = same && rm_ptr_[0][n] == sendbuf[n].vars.data() &&
+           rm_ptr_[1][n] == recvbuf[n].vars.data();
+  }
+  if (!same) {
+    rmsg_.clear();
+    for (int n=0; n<56; ++n) {
+      rm_ptr_[0][n] = sendbuf[n].vars.data();
+      rm_ptr_[1][n] = recvbuf[n].vars.data();
+    }
+  }
+  if (rmsg_.count(nv) > 0) return;
+  auto &r = rmsg_[nv];
+  auto &nghbr = pmy_pack->pmb->nghbr;
+  auto &mbpanel = pmy_pack->pmb->mb_panel;
+  const bool use_cs = pmy_pack->pmesh->use_cubed_sphere;
+  for (int side=0; side<2; ++side) {
+    // (neighbour rank, the receiver's MeshBlock and buffer) -> the buffer here
+    std::map<std::array<int, 3>, std::array<int, 2>> l;
+    for (int m=0; m<pmy_pack->nmb_thispack; ++m) {
+      for (int n=0; n<pmy_pack->pmb->nnghbr; ++n) {
+        if (nghbr.h_view(m,n).gid < 0 ||
+            nghbr.h_view(m,n).rank == global_variable::my_rank ||
+            (use_cs && IsCubeVertexCorner(nghbr.h_view, mbpanel.h_view, m, n)) ||
+            (skip_x2x3_diag && IsX2X3DiagSlot(n))) continue;
+        const int q = nghbr.h_view(m,n).rank;
+        const int lid = nghbr.h_view(m,n).gid - pmy_pack->pmesh->gids_eachrank[q];
+        if (side == 0) {
+          l[{q, lid, nghbr.h_view(m,n).dest}] = {m, n};
+        } else {
+          l[{q, m, n}] = {m, n};
+        }
+      }
+    }
+    RankMsgSide &t = r[side];
+    std::vector<RankMsgChunk> c;
+    for (auto &e : l) {
+      const int q = e.first[0], m = e.second[0], n = e.second[1];
+      if (t.rank.empty() || t.rank.back() != q) {
+        t.rank.push_back(q);
+        t.off.push_back(64*static_cast<int>(c.size()));
+        t.len.push_back(0);
+      }
+      MeshBoundaryBuffer &b = (side == 0) ? sendbuf[n] : recvbuf[n];
+      const int nd = nv*b.isame_ndat;
+      Real *p = Kokkos::subview(b.vars, m, Kokkos::ALL).data();
+      for (int o=0; o<nd; o+=64) c.push_back({p + o, std::min(64, nd - o)});
+      t.len.back() = 64*static_cast<int>(c.size()) - t.off.back();
+    }
+    t.ntot = 64*static_cast<int>(c.size());
+    t.tab = DvceArray1D<RankMsgChunk>("bv_rankmsg", c.size());
+    auto h = Kokkos::create_mirror_view(t.tab);
+    for (std::size_t i=0; i<c.size(); ++i) h(i) = c[i];
+    Kokkos::deep_copy(t.tab, h);
+  }
+}
+
+void MeshBoundaryValues::RankMsgCopy(const RankMsgSide &r, Real *msg, const bool gather) {
+  if (r.ntot == 0) return;
+  auto tab = r.tab;
+  Kokkos::parallel_for(gather ? "bv_gather" : "bv_spread",
+                       Kokkos::RangePolicy<>(DevExeSpace(), 0, r.ntot),
+  KOKKOS_LAMBDA(const int i) {
+    const RankMsgChunk &c = tab(i/64);
+    const int o = i%64;
+    if (o >= c.n) return;
+    if (gather) {
+      msg[i] = c.p[o];
+    } else {
+      c.p[o] = msg[i];
+    }
+  });
+}
+
+TaskStatus MeshBoundaryValues::RankMsgRecv(const int nv) {
+#if MPI_PARALLEL_ENABLED
+  RankMsgInit(nv);
+  const RankMsgSide &r = rmsg_[nv][1];
+  if (rm_rb_.extent_int(0) < 2*r.ntot) {
+    Kokkos::fence();
+    rm_rb_ = DvceArray1D<Real>("bv_rankmsg_r", 2*r.ntot);
+  }
+  rm_half_ = 1 - rm_half_;
+  rm_nv_ = nv;
+  rm_in_ = false;
+  rm_rq_.assign(r.rank.size(), MPI_REQUEST_NULL);
+  Real *b = rm_rb_.data() + rm_half_*static_cast<size_t>(rm_rb_.extent_int(0)/2);
+  for (std::size_t q=0; q<r.rank.size(); ++q) {
+    if (MPI_Irecv(b + r.off[q], r.len[q], MPI_ATHENA_REAL, r.rank[q], 1, comm_vars,
+                  &rm_rq_[q]) != MPI_SUCCESS) return TaskStatus::fail;
+  }
+#endif
+  return TaskStatus::complete;
+}
+
+TaskStatus MeshBoundaryValues::RankMsgSend(const int nv) {
+#if MPI_PARALLEL_ENABLED
+  if (nv != rm_nv_) {
+    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+              << std::endl << "a boundary exchange sends " << nv << " variables, its "
+              << "receives were posted for " << rm_nv_ << std::endl;
+    std::exit(EXIT_FAILURE);
+  }
+  const RankMsgSide &r = rmsg_[nv][0];
+  rm_sq_.assign(r.rank.size(), MPI_REQUEST_NULL);
+  if (r.ntot == 0) return TaskStatus::complete;
+  if (rm_sb_.extent_int(0) < r.ntot) rm_sb_ = DvceArray1D<Real>("bv_rankmsg_s", r.ntot);
+  RankMsgCopy(r, rm_sb_.data(), true);
+  Kokkos::fence();
+  for (std::size_t q=0; q<r.rank.size(); ++q) {
+    if (MPI_Isend(rm_sb_.data() + r.off[q], r.len[q], MPI_ATHENA_REAL, r.rank[q], 1,
+                  comm_vars, &rm_sq_[q]) != MPI_SUCCESS) return TaskStatus::fail;
+  }
+#endif
+  return TaskStatus::complete;
+}
+
+TaskStatus MeshBoundaryValues::RankMsgTake() {
+#if MPI_PARALLEL_ENABLED
+  if (rm_in_) return TaskStatus::complete;
+  int done = 1;
+  MPI_Testall(static_cast<int>(rm_rq_.size()), rm_rq_.data(), &done, MPI_STATUSES_IGNORE);
+  if (!done) return TaskStatus::incomplete;
+  RankMsgCopy(rmsg_[rm_nv_][1], rm_rb_.data() +
+              rm_half_*static_cast<size_t>(rm_rb_.extent_int(0)/2), false);
+  rm_in_ = true;
+#endif
+  return TaskStatus::complete;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void MeshBoundaryValues::InitRecv
 //! \brief Posts non-blocking receives (with MPI) for boundary communications of vars.
 
 TaskStatus MeshBoundaryValues::InitRecv(const int nvars, const int vmask) {
   CheckNvar((vmask != 0) ? __builtin_popcount(vmask) : nvars, "InitRecv");
 #if MPI_PARALLEL_ENABLED
+  if (RankMsgOn()) {
+    return RankMsgRecv((vmask != 0) ? __builtin_popcount(vmask) : nvars);
+  }
   // the receive buffers are still READ by the previous exchange's unpack
   // kernel (queued on the device stream, not yet run when the host gets here), and a
   // receive posted now lets an early neighbour's NEXT message (GPU-aware MPI writes the
@@ -110,6 +258,10 @@ TaskStatus MeshBoundaryValues::InitRecv(const int nvars, const int vmask) {
 
 TaskStatus MeshBoundaryValues::ClearRecv() {
 #if MPI_PARALLEL_ENABLED
+  if (RankMsgOn()) {
+    MPI_Waitall(static_cast<int>(rm_rq_.size()), rm_rq_.data(), MPI_STATUSES_IGNORE);
+    return TaskStatus::complete;
+  }
   bool no_errors=true;
   int &nmb = pmy_pack->nmb_thispack;
   int &nnghbr = pmy_pack->pmb->nnghbr;
@@ -150,6 +302,10 @@ TaskStatus MeshBoundaryValues::ClearRecv() {
 
 TaskStatus MeshBoundaryValues::ClearSend() {
 #if MPI_PARALLEL_ENABLED
+  if (RankMsgOn()) {
+    MPI_Waitall(static_cast<int>(rm_sq_.size()), rm_sq_.data(), MPI_STATUSES_IGNORE);
+    return TaskStatus::complete;
+  }
   bool no_errors=true;
   int &nmb = pmy_pack->nmb_thispack;
   int &nnghbr = pmy_pack->pmb->nnghbr;

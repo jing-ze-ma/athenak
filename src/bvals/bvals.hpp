@@ -21,6 +21,8 @@ enum class BoundaryFlag {undef=-1,block, panel, polar, reflect, inflow, outflow,
                          mg_zerograd, mg_zerofixed, mg_multipole};
 
 #include <algorithm>
+#include <array>
+#include <map>
 #include <utility>
 #include <vector>
 
@@ -270,6 +272,24 @@ struct MeshBufferDv {
 };
 
 //----------------------------------------------------------------------------------------
+//! \struct RankMsgChunk
+//! \brief up to 64 values of one boundary buffer, whose place in the message of its
+//! neighbour rank is 64 times the chunk's number (MeshBoundaryValues::RankMsgInit)
+
+struct RankMsgChunk {
+  Real *p;
+  int n;
+};
+
+//! the off-rank buffers of one side (0 send, 1 receive) of an exchange of nv variables:
+//! per neighbour rank its values [off, off + len) of the message array
+struct RankMsgSide {
+  std::vector<int> rank, off, len;
+  int ntot = 0;
+  DvceArray1D<RankMsgChunk> tab;
+};
+
+//----------------------------------------------------------------------------------------
 //! \fn void BvalsTeamFor(name, policy, functor)
 //! \brief launch a boundary-value team kernel with the functor passed as a KERNEL
 //! ARGUMENT (Kokkos HintLightWeight: local-memory launch for a driver < 4 kB), i.e. with
@@ -380,6 +400,17 @@ class MeshBoundaryValues {
   TaskStatus ClearFluxRecv();
   TaskStatus ClearFluxSend();
 
+  // the exchange of the variables between ranks (InitRecv .. ClearSend) as one message
+  // per neighbour rank instead of one per pair of MeshBlocks: the off-rank send buffers
+  // are gathered into one array, received whole and spread into the receive buffers, in
+  // the order of the receiver's (MeshBlock, buffer), so the pack and unpack kernels and
+  // their values are those of the separate messages.  Meshes of one level, no Z4c
+  bool RankMsgOn() const;
+  TaskStatus RankMsgRecv(const int nv);    // posts the receives
+  TaskStatus RankMsgSend(const int nv);    // after the pack: gather, fence, send
+  TaskStatus RankMsgTake();                // incomplete, or the receive buffers filled
+  void RankMsgCopy(const RankMsgSide &r, Real *msg, const bool gather);
+
   // BCs associated with various physics modules
   // `phi`: pass the module's phicc0 when <hydro|mhd>/etotgrav is on (u0's energy then
   // carries rho*Phi); left empty, the BCs are the plain copies they always were
@@ -402,6 +433,17 @@ class MeshBoundaryValues {
   DvceArray1D<MeshBufferDv> sbuf_dv_, rbuf_dv_;
   const Real *dv_ptr_[4][56] = {};   // vars/flux data pointers the images were built from
   bool BufferDvStale() const;
+
+  void RankMsgInit(const int nv);
+  std::map<int, std::array<RankMsgSide, 2>> rmsg_;   // by the number of variables
+  const Real *rm_ptr_[2][56] = {};   // the buffers the lists point to
+  DvceArray1D<Real> rm_sb_, rm_rb_;  // (rm_rb_: two halves, used in turn: the last
+                                     // exchange's spread may still read the other one)
+  int rm_nv_ = 0, rm_half_ = 0;      // the exchange under way (0: none), its half
+  bool rm_in_ = false;               // its receive buffers are filled
+#if MPI_PARALLEL_ENABLED
+  std::vector<MPI_Request> rm_rq_, rm_sq_;
+#endif
 
  public:
   // skip_x2x3_diag (default false): drop every DIAGONAL transverse buffer -- the x2x3
