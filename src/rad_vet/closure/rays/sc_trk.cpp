@@ -1306,6 +1306,23 @@ void TrkRanges(TrkData &D) {
       r.p1 = at;
     }
   }
+  // the longest first: none of them is left to run alone at a batch's end, and the pieces of
+  // a block of threads end together
+  auto pc = D.pc;
+  auto h = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), pc);
+  std::vector<TrkPiece> x;
+  std::vector<int> at;
+  for (const TrkRange &r : D.rg) {
+    int m = 0;
+    for (int p = r.p0; p < r.p1; ++p) {m = std::max(m, h(p).n);}
+    at.assign(m + 2, 0);
+    for (int p = r.p0; p < r.p1; ++p) {++at[m - h(p).n + 1];}
+    for (int q = 0; q <= m; ++q) {at[q+1] += at[q];}
+    x.resize(r.p1 - r.p0);
+    for (int p = r.p0; p < r.p1; ++p) {x[at[m - h(p).n]++] = h(p);}
+    std::copy(x.begin(), x.end(), h.data() + r.p0);
+  }
+  Kokkos::deep_copy(pc, h);
 }
 
 // the mesh's own walk and tallies (sc_trk_walk.hpp)
