@@ -155,7 +155,7 @@ void RadiationVet::ScInit() {
     vgd_hx_on = false;
     // the unfused twin always uses this build's cut (as the fused twin); the previous
     // build's cut would make it decomposition-dependent
-    if (global_variable::my_rank == 0) {
+    if (global_variable::my_rank == 0 && !vgd_trk) {
       std::cout << "<rad_vet> vet_gd on the CUBED SPHERE: seam "
                 << "strip + vertex triangle upwind stencil, exact per-shell band copies "
                 << "(the sp halo lists / IPC / overlap keys do not apply)"
@@ -636,7 +636,7 @@ void RadiationVet::ScInit() {
   RV_REALLOC(vgd_x1r, nmb, nx1b);
   // lateral band: the deepest reach of an upwind point in cells over every shell (cell
   // sizes r dtheta, r sin(theta) dphi); on the cubed sphere ScCsInit
-  if (vgd_csg) {
+  if (vgd_csg && !vgd_trk) {
     ScCsInit();
     // (ray_local, ray_jiang_lean: the band positions' frames)
     if (vgd_loc || vgd_jlx) {ScLocCsInit();}
@@ -807,7 +807,7 @@ void RadiationVet::ScInit() {
     if (n > INT16_MAX) {ScFatal("vet_gd: more than 32767 directions (int16_t maps)");}
     RV_REALLOC(vgd_map, nmb, c3w, c2w, n);
   }
-  if (vgd_csg) {
+  if (vgd_csg && !vgd_trk) {
     RV_REALLOC(vgd_mr, nmb, c3w, c2w, n);
   } else if (!vgd_trk) {   // (sph: ScMrTab)
     RV_REALLOC(vgd_mrt.c, nmb, c3w, c2w, n);
@@ -1471,7 +1471,7 @@ void RadiationVet::ScRagAlloc(ScRag &a) {
     }
     for (int q = 0; q < 4; ++q) {sb_h(m,q) = side[q];}
   }
-  if (vgd_csg) {
+  if (vgd_csg && !vgd_trk) {
     // cubed sphere: a side carries the band only where one of
     // its band cells is received from another rank (vgd_csrix >= 0, a corner cell: both
     // sides); on-rank band cells are read at their owner (vgd_csown: sweep, overlap

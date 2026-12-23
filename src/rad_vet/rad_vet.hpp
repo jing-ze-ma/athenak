@@ -1326,10 +1326,13 @@ class RadiationVet {
   void TrkSpent(const DvceArray1D<Real> &a);
   void TrkLoad();
   void TrkPass();
-  template <bool DOP, bool TD, bool KEEP> void TrkWalk(TrkData &D, const int ib, const bool first);
-  void TrkWalkAs(TrkData &D, const bool dop, const bool td, const int ib,
+  template <int G, bool DOP, bool TD, bool KEEP>
+  void TrkWalk(TrkData &D, const int ib, const bool first);
+  void TrkWalkOn(TrkData &D, const bool dop, const bool td, const int ib, const bool first);
+  void TrkBookOn(TrkData &D, const int ib, const Real top, const int lv);
+  template <int G> void TrkWalkAs(TrkData &D, const bool dop, const bool td, const int ib,
                  const bool first);
-  void TrkBook(TrkData &D, const int ib, const Real top, const int lv);
+  template <int G> void TrkBook(TrkData &D, const int ib, const Real top, const int lv);
   void TrkClosure();
   void TrkTdInit();
   // the old light behind the restart file's records (at: its place, one: a file per rank);
