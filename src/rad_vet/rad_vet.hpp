@@ -1292,6 +1292,7 @@ class RadiationVet {
   // no ray_trk_nt named: the tangent lines follow from the mesh and the angle between the
   // lines a cell sees near its horizon (TrkSetup)
   bool trk_angn = false;  // ray_trk_ang named in the deck
+  bool trk_ncn = false;   // ray_trk_nc or _npsi named
   Real trk_ang = 2.0*M_PI/192.0;
   Real trk_store = 3.0;
   // ray_trk_old: a crossing's time term, 3 TrkCrossFill, 1 TrkCrossOld, 0 none: static

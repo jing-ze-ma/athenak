@@ -556,6 +556,10 @@ void RadiationVet::TrkSetup(int i0) {
   }
   M.tf = D.tf;
   M.wt[0] = wt[0]; M.wt[1] = wt[1];
+  if (box && !trk_ncn) {   // all lines from the one angle: as far apart in azimuth as in mu
+    trk_set[1] = 4*std::max(1, static_cast<int>(std::ceil(0.5*M_PI/trk_ang - 1.0e-9)));
+    trk_set[0] = trk_set[1]/4;
+  }
   if (!trk_ntn && !box) {   // the tangent lines from the mesh and one angle, ray_trk_ang
     // x: the shells' mean dr/r.  Lines tangent to one shell rise to sqrt(2 x) above the
     // horizon inside it: two shells share a family where both stay below the angle, else a
