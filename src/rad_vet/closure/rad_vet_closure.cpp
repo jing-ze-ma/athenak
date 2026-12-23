@@ -70,30 +70,38 @@ KOKKOS_INLINE_FUNCTION
 void ClosureLine(const V &a, const V &b, const Real w, const bool ratio, const int ns,
                  const int kb, const int m, const int k, const int j, const int i,
                  Real *q) {
-  for (int n = 0; n < CLN_NQ; ++n) {
-    q[n] = (n >= ns) ? 0.0 : b(m,n,k,j,i) + w*(Real(b(m,n,k,j,i)) - a(m,n,k,j,i));
-  }
-  if (!ratio || w == 0.0) return;
+  // (slots n0 .. n1 - 1, measured in the size sa, sb; dark at one of the times: the line)
   auto put = [&](const Real sa, const Real sb, const int n0, const int n1) {
-    if (!(sa > 0.0 && sb > 0.0)) return;   // (no light at one of the times: the line)
-    const Real r = sb/sa, f = (r < 1.0) ? pow(r, w) : 1.0 + w*(1.0 - 1.0/r);
+    const bool on = (sa > 0.0 && sb > 0.0);
+    const Real r = on ? sb/sa : 1.0;
+    const Real f = (r < 1.0) ? pow(r, w) : 1.0 + w*(1.0 - 1.0/r);
     for (int n = n0; n < n1; ++n) {
       const Real y = b(m,n,k,j,i);
       q[n] = f*(y + w*(y - r*a(m,n,k,j,i)));
     }
   };
+  for (int n = ns; n < CLN_NQ; ++n) {q[n] = 0.0;}
+  if (!ratio || w == 0.0) {
+    put(0.0, 0.0, 0, ns);
+    return;
+  }
   const Real ja = a(m,CLN_J,k,j,i), jb = b(m,CLN_J,k,j,i);
-  const int km = KmSlot(kb);
+  const int km = KmSlot(kb), nf = (ns < km) ? ns : km;
   put(ja, jb, 0, CLN_J + 1);
   put(ja, jb, km, ns);
-  if (ns > CLN_JR) put(a(m,CLN_JR,k,j,i), b(m,CLN_JR,k,j,i), CLN_JR, CLN_JR + 1);
-  for (int n = CLN_F2; n + 3 < ns && n + 3 < km; n += (n + 4 == CLN_JR) ? 5 : 4) {
+  int n = CLN_F2;
+  for (; n + 3 < nf; n += 4) {
     auto p = [&](const V &c) {
       return sqrt(SQR(Real(c(m,n+1,k,j,i))) + SQR(Real(c(m,n+2,k,j,i))) +
                   SQR(Real(c(m,n+3,k,j,i))));
     };
     put(p(a), p(b), n, n + 4);
+    if (n + 4 == CLN_JR && ns > CLN_JR) {
+      put(a(m,CLN_JR,k,j,i), b(m,CLN_JR,k,j,i), CLN_JR, CLN_JR + 1);
+      ++n;
+    }
   }
+  put(0.0, 0.0, n, nf);
 }
 
 //----------------------------------------------------------------------------------------
@@ -215,9 +223,9 @@ void RadiationVet::ClosureExtrap() {
   // taken over each x1 shell, by the global x1 cell index lx1 nx1 + i (any MeshBlocks
   // along x1, a layered mesh's rows too; SMR/AMR: the mesh, scope 0): the weight smooth
   // laterally, the thick shells at wx (the mesh's scope held thick gas at one bad thin
-  // cell; each cell's own made the weight jump between neighbouring thin cells, c444).  First the line at wx itself (one
-  // pass, the common case: bitwise in every scope); only if a cell fails there the
-  // halvings and a second pass
+  // cell; each cell's own made the weight jump between neighbouring thin cells, c444).
+  // First the line at wx itself; only if a cell fails there a second pass, over the
+  // shells with a halving
   int scope = 2;
   if (scope == 2 && pmy_pack->pmesh->multilevel) scope = 0;
   int nb1 = 1;   // (MeshBlocks, or a layered mesh's rows, along x1)
@@ -239,36 +247,18 @@ void RadiationVet::ClosureExtrap() {
     }
     Kokkos::deep_copy(shx, h);
   }
-  int nguard = 0, nbad = 0, hmax = 0, nh = 0;
+  int nguard = 0, nbad = 0, nh = 0;
   bool halved = false;
+  // (each cell that fails at wx asks for its halvings in the first pass itself)
+  if (line) hsh = DvceArray1D<int>("cln_line_h", nsh);
   for (int tr = 0; tr < 2; ++tr) {
     if (tr == 1) {
-      if (scope != 1) {
-        hsh = DvceArray1D<int>("cln_line_h", nsh);
-        auto hs = hsh;
-        auto sx = shx;
-        Kokkos::parallel_reduce("cln_extrap_w",
-                                Kokkos::RangePolicy<DevExeSpace>(0, (nmb1 + 1)*nk*nj*ni),
-        KOKKOS_LAMBDA(const int t, int &hm, int &nc) {
-          const int i = is + t%ni, j = js + (t/ni)%nj, k = ks + (t/(ni*nj))%nk;
-          const int m = t/(ni*nj*nk), kr = k - ks, jr = j - js, ir = i - is;
-          if (!(ma(m,CLN_J,kr,jr,ir) > 0.0 && mb(m,CLN_J,kr,jr,ir) > 0.0)) return;
-          int h = 0;
-          for (Real w = wx; h < kLineHalvings; ++h, w *= 0.5) {
-            Real q[CLN_NQ];
-            ClosureLine(ma, mb, w, rat, ns, kbs, m, kr, jr, ir, q);
-            if (q[CLN_J] > 0.0 && Realizable(x, q, m, k, j, i, hk)) break;
-          }
-          if (h > 0) Kokkos::atomic_max(&hs(nsh > 1 ? sx(m) + ir : 0), h);
-          hm = (h > hm) ? h : hm;
-          nc += (h > 0);
-        }, Kokkos::Max<int>(hmax), Kokkos::Sum<int>(nh));
-        auto hh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), hsh);
+      nh = nbad;
 #if MPI_PARALLEL_ENABLED
-        MPI_Allreduce(MPI_IN_PLACE, hh.data(), nsh, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
+      auto hh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), hsh);
+      MPI_Allreduce(MPI_IN_PLACE, hh.data(), nsh, MPI_INT, MPI_MAX, MPI_COMM_WORLD);
+      Kokkos::deep_copy(hsh, hh);
 #endif
-        Kokkos::deep_copy(hsh, hh);
-      }
     }
     halved = (tr == 1);
     auto hs = hsh;
@@ -286,6 +276,7 @@ void RadiationVet::ClosureExtrap() {
       Real wm = wx;
       if (tr == 1) {   // (the mesh's or the shell's)
         const int h = hs(nsh > 1 ? sx(m) + ir : 0);
+        if (h == 0 && both) return;   // (the first pass's: same weight)
         wm = (h >= kLineHalvings) ? 0.0 : wx;
         for (int c = 0; c < h && c < kLineHalvings; ++c) wm *= 0.5;
       }
@@ -294,7 +285,18 @@ void RadiationVet::ClosureExtrap() {
       const bool ok = line && ma(m,CLN_J,kr,jr,ir) > 0.0 && q[CLN_J] > 0.0 &&
                       Realizable(x, q, m, k, j, i, hk);
       // (a cell the halvings are for: rays in both sets, not realisable at wm)
-      if (line && !ok && both) ++nb;
+      if (line && !ok && both) {
+        ++nb;
+        if (tr == 0) {
+          int h = 1;
+          Real y[CLN_NQ];
+          for (Real w = 0.5*wx; h < kLineHalvings; ++h, w *= 0.5) {
+            ClosureLine(ma, mb, w, rat, ns, kbs, m, kr, jr, ir, y);
+            if (y[CLN_J] > 0.0 && Realizable(x, y, m, k, j, i, hk)) break;
+          }
+          Kokkos::atomic_max(&hs(nsh > 1 ? sx(m) + ir : 0), h);
+        }
+      }
       Real z = 0.0;   // (moments not finite are not replaced: StoreMoments)
       for (int n = 0; n < CLN_NQ; ++n) z += CellMoment(n, KpSlot(x.cub)) ? q[n] : 0.0;
       const bool rep = !ok && Kokkos::isfinite(z);
@@ -310,12 +312,12 @@ void RadiationVet::ClosureExtrap() {
     if (tr == 1 || !line || !(GlobalReduce(static_cast<Real>(nbad), true) > 0.0)) break;
   }
   if (halved && cln_verbose > 0) {   // (verbose: the halvings)
-    hmax = static_cast<int>(GlobalReduce(static_cast<Real>(hmax), true));
     nh = static_cast<int>(GlobalReduce(static_cast<Real>(nh), false));
-    int nsc = 0;   // (the shells, or 1: the mesh, at a halving)
-    if (hsh.is_allocated()) {
-      auto hh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), hsh);
-      for (int s = 0; s < nsh; ++s) nsc += (hh(s) > 0);
+    int nsc = 0, hmax = 0;   // (the shells, or 1: the mesh, at a halving)
+    auto hh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), hsh);
+    for (int s = 0; s < nsh; ++s) {
+      nsc += (hh(s) > 0);
+      hmax = std::max(hmax, hh(s));
     }
     if (global_variable::my_rank == 0) {
       std::printf("<rad_vet> closure line cycle %d t2s %d scope %d: %d cells asked for "

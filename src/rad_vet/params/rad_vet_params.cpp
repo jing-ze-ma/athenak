@@ -349,12 +349,11 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     if (named("closure_redo_min")) {
       cln_redo_m = pin->GetInteger("rad_vet","closure_redo_min");
     }
-    // closure_line_ratio (read only when named; default: with ray_trk): the closure's
-    // course in time by the light's size and the ratios to it, not by the raw moments
-    // (ClosureLine)
-    cln_lrat = named("ray_trk") && pin->GetBoolean("rad_vet","ray_trk");
-    if (named("closure_line_ratio")) {
-      cln_lrat = pin->GetBoolean("rad_vet","closure_line_ratio");
+    // solver_mg_operator (read only when named; default: with ray_trk): the mg's residual
+    // on the mesh with the whole operator, over tile and MeshBlock edges (VCycle)
+    cln_mgop = named("ray_trk") && pin->GetBoolean("rad_vet","ray_trk");
+    if (named("solver_mg_operator")) {
+      cln_mgop = pin->GetBoolean("rad_vet","solver_mg_operator");
     }
     // closure_redo_relax (read only when named; default 1 = off): a first-step closure
     // redo (ClosureRedo) takes closure + w (end state's - closure) instead of the end

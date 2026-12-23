@@ -80,6 +80,10 @@ struct TrkRange {
 // goes on with TrkData::st, 1 the way's start, 2 the first cell above the ray cut
 struct TrkPiece {int l, s, n, f;};
 struct TrkCell {TrkReal chi, s;};            // comoving
+// what the rays read of a cell, 48 bytes: chi gamma and S/gamma^4, so that no crossing needs
+// gamma (its depth chi (1 - b.n) len, its T = S/(1 - b.n)^4), this S's slopes, beta, and the
+// rates of S and chi (0: static)
+struct alignas(16) TrkOne {double chi, s; float g[3], b[3], rs, rc;};
 struct TrkArea {Real r0, r1, t0, t1, p0, p1;};   // a cell's faces: r, theta, phi (low, high)
 
 // The mesh maps onto itself by its lanes: phi steps (sp), the cube's 24 rotations (cs),
@@ -303,6 +307,11 @@ struct TrkKept {   // (behind the lanes the shell-mean star's one)
   }
 };
 inline TrkKept TrkKeep(const RayArr5D &x) {return {x.data(), x.extent_int(4)};}
+// its row of segment h/2, way h % 2: the crossing's place, as the tallies' light (a batch
+// reads and writes one stretch of it)
+KOKKOS_FORCEINLINE_FUNCTION int64_t TrkRow(const DvceArray1D<TrkSeg> &sg, const int64_t h) {
+  return (h & 1) ? sg(h/2).e1 : sg(h/2).e0;
+}
 
 // tally slots (per cell): moments (of K theta theta, phi phi, theta phi: the r row is the two
 // half ranges' sum, TrkKat), then of each low face (r, theta, phi) 5: sum D, sum I, sum f_c I,
@@ -546,6 +555,7 @@ struct TrkData {
   DvceArray1D<TrkCell> cs;
   DvceArray1D<TrkSlope> gd;
   DvceArray1D<TrkVec> be;
+  DvceArray1D<TrkOne> co;            // the three as the walk and the tallies read them (TrkPack)
   DvceArray1D<TrkReal> q;            // one batch (TrkStore)
   DvceArray1D<TrkCell> st;           // (2*line + way, lane): D, Sx where a piece ended
   DvceArray1D<TrkCell> b0;           // (line, lane): the entering D, Sx at the cut
@@ -570,6 +580,7 @@ struct TrkData {
   DvceArray2D<Real> kt, kb, ks, kf;
   Real hin[2] = {0.0, 0.0}, end[4] = {0.0, 0.0, 0.0, 0.0};
   // crossings with mean light < 0, with Sx < 0, not second order in time
+  Kokkos::View<Real[4], DevMemSpace> cnt{"trk_cnt"};   // (TrkWalk's counts, on the device)
   Real nneg[4] = {0.0, 0.0, 0.0, 0.0};   // (the last: stored light < 0)
 };
 
@@ -585,6 +596,7 @@ template <> inline TrkStep<TRK_CS> TrkLaneStep<TRK_CS>(const TrkData &D) {
 void TrkCut(TrkData &D, const int ic);   // (the lines' parts below shell ic)
 void TrkRanges(TrkData &D);              // (the batches of the present cut and store)
 void TrkSumRanks(TrkData &D, const DvceArray2D<Real> &a);
+void TrkPack(TrkData &D, const bool dop);   // (cs, gd, be -> co)
 void TrkShellSet(TrkData &D);
 void TrkShellStar(TrkData &D, const bool dop);
 void TrkShellTell(TrkData &D, const Real top);
