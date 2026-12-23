@@ -330,9 +330,9 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         if constexpr (TD) {   // (and its lag behind a changing source)
           Dp += c.ql/(c.d + c.ql)*(c.io - (Sa + Dp + TrkReal(0.5)*c.xa*(c.sout - c.sin)));
         }
-        if constexpr (G == TRK_CART) {if (cut && beam) {Dp += bm(l,a);}}
         if (fresh) {put(b, Sa + Dp, Dp, Sa);}   // (through the cut face: the cell below's exit)
       }
+      if constexpr (G == TRK_CART) {if (cut && beam) {Dp += bm(l,a);}}
       if (cut) {b0(static_cast<size_t>(l)*n3 + a) = TrkCell{Dp, Sa};}
     }
     for (int m = P.n; ; ) {
