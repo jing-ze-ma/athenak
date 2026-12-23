@@ -113,13 +113,21 @@ struct TrkMsg {
 // freed, and lines made anew, or the arena they grow, would leave theirs behind each time.
 // They go through its two halves by pieces: while one is under way the piece before is
 // taken out and the next one put in
+constexpr int64_t kTrkPiece = 1 << 24;   // (bytes of a piece)
+int TrkWires(const TrkData &D) {   // (messages at once)
+  const int nn = (D.nr + D.np - 1)/D.np;
+  return 2*std::max({(D.np - 1)*nn, nn - 1, D.nr - 1});
+}
+DvceArray1D<Real> TrkWireMem(const TrkData &D) {
+  return ScratchView<DvceArray1D<Real>>("trk_wire", 2*TrkWires(D)*kTrkPiece/sizeof(Real));
+}
+
 void TrkWire(const std::vector<TrkMsg> &q, const TrkData &D) {
 #if MPI_PARALLEL_ENABLED
   if (q.empty()) {return;}
-  const int64_t c = 1 << 24;   // (bytes of a piece)
-  const int nn = (D.nr + D.np - 1)/D.np;
-  const int ns = 2*std::max({(D.np - 1)*nn, nn - 1, D.nr - 1});
-  auto w = ScratchView<DvceArray1D<Real>>("trk_wire", 2*ns*c/sizeof(Real));
+  const int64_t c = kTrkPiece;
+  const int ns = TrkWires(D);
+  auto w = TrkWireMem(D);
   std::vector<int> at(q.size());   // (one run to several ranks: once)
   int64_t mx = 0;
   int k = 0;
@@ -202,11 +210,106 @@ void TrkAll(const DvceArray1D<T> &a, const std::vector<int64_t> &o, const TrkDat
   TrkWire(q, D);
 }
 
+// the ranks' parts of the own cells' tallies in the shells [lo, hi), which no batch adds to any
+// more, summed into us[0] (one node, a leaf a rank: TrkEarly): in a stream of its own, so that
+// the lines above go on meanwhile
+void TrkReduceShells(TrkData &D, const int lo, const int hi) {
+#if MPI_PARALLEL_ENABLED
+  const int nr = D.nr, me = D.me;
+  const int64_t ar = static_cast<int64_t>(D.mp.nx2)*D.mp.nx3;
+  auto u = D.us[0];
+  auto w = TrkWireMem(D);
+  struct Run {int64_t at, n, num;};   // (a MeshBlock's cells there: the first one's place)
+  std::vector<std::vector<Run>> run(nr);
+  std::vector<int64_t> len(nr, 0);
+  for (int r = 0; r < nr; ++r) {
+    for (int g = D.rg0[r]; g < D.rg0[r+1]; ++g) {
+      const int64_t *b = D.mbh[g].data();   // (first shell, shells, cells before it)
+      const int64_t a = std::max<int64_t>(lo, b[0]), e = std::min<int64_t>(hi, b[0] + b[1]);
+      if (e <= a) {continue;}
+      run[r].push_back({TRK_N*b[2] + (a - b[0])*ar, (e - a)*ar, b[1]*ar});
+      len[r] += TRK_N*(e - a)*ar;
+    }
+  }
+  using Pol = Kokkos::RangePolicy<DevExeSpace, Kokkos::IndexType<int64_t>>;
+  const DevExeSpace ex = D.ex2;
+  int64_t o = (nr - 1)*len[me];   // (what comes in, then what goes out)
+  std::vector<int64_t> to(nr, 0);
+  for (int r = 0; r < nr; ++r) {
+    to[r] = o;
+    for (const Run &x : run[r]) {
+      if (r == me) {continue;}
+      const int64_t q = o, a = x.at, n = x.n, m = x.num;
+      Kokkos::parallel_for("trk_reduce_out", Pol(ex, 0, TRK_N*n),
+      KOKKOS_LAMBDA(const int64_t t) {w(q + t) = u(a + (t/n)*m + t % n);});
+      o += TRK_N*x.n;
+    }
+  }
+  if (o > static_cast<int64_t>(w.size())) {TrkFatal("no room for the tallies on their way");}
+  ex.fence();
+  std::vector<MPI_Request> rq;
+  for (int r = 0, a = 0; r < nr; ++r) {
+    if (r == me) {continue;}
+    if (len[me] > 0) {
+      rq.emplace_back();
+      MPI_Irecv(w.data() + (a++)*len[me], len[me], MPI_ATHENA_REAL, r, 7172, MPI_COMM_WORLD,
+                &rq.back());
+    }
+  }
+  for (int r = 0; r < nr; ++r) {
+    if (r != me && len[r] > 0) {
+      rq.emplace_back();
+      MPI_Isend(w.data() + to[r], len[r], MPI_ATHENA_REAL, r, 7172, MPI_COMM_WORLD,
+                &rq.back());
+    }
+  }
+  MPI_Waitall(rq.size(), rq.data(), MPI_STATUSES_IGNORE);
+  const int64_t one = len[me];
+  int64_t q = 0;
+  for (const Run &x : run[me]) {
+    const int64_t a = x.at, n = x.n, m = x.num;
+    Kokkos::parallel_for("trk_reduce_in", Pol(ex, 0, TRK_N*n),
+    KOKKOS_LAMBDA(const int64_t t) {
+      Real &z = u(a + (t/n)*m + t % n);
+      Real y[kTrkRanks];
+      for (int p = 0; p < nr; ++p) {y[p] = (p == me) ? z : w((p - (p > me))*one + q + t);}
+      z = TrkTree(y, nr);
+    });
+    q += TRK_N*x.n;
+  }
+  ex.fence();
+#endif
+}
+
+// merged lines go layer by layer, so a layer's tallies are ready while those above are walked:
+// they cross then, and only the last layer's have to be waited for.  How many shells at once
+// (0: not here, all cross at the end)
+int TrkEarly(const TrkData &D) {
+  if (D.nr == 1 || D.np != D.nr || D.ng != D.nr || D.rn.n == 0) {return 0;}
+  int64_t m = 1;
+  for (int r = 0; r < D.nr; ++r) {
+    std::vector<int64_t> n(D.n1, 0);
+    for (int g = D.rg0[r]; g < D.rg0[r+1]; ++g) {
+      for (int64_t i = 0; i < D.mbh[g][1]; ++i) {m = std::max(m, ++n[D.mbh[g][0] + i]);}
+    }
+  }
+  const int64_t a = m*TRK_N*D.mp.nx2*D.mp.nx3*static_cast<int64_t>(sizeof(Real));
+  return 2*TrkWires(D)*kTrkPiece/(2*(D.nr - 1)*a);
+}
+
 // the ranks' parts of the own cells' tallies, summed into us[0], in the leaves' tree order:
 // this node's ranks sum the cells of rank r on their rank r mod np, then the nodes' sums go
 // to rank r.  It goes by runs of D.rp Reals, so that the others' parts need little memory
 void TrkReduce(TrkData &D) {
   if (D.nr == 1) {return;}
+  if (D.rdo >= 0) {   // (what TrkLeaves has left)
+    Kokkos::fence();
+    for (int i = D.rdo; i < D.n1; i += D.rst) {
+      TrkReduceShells(D, i, std::min(i + D.rst, D.n1));
+    }
+    D.rdo = -1;
+    return;
+  }
   const int nr = D.nr, me = D.me, np = D.np, l = me % np, n0 = me - l;
   auto u = D.us[0];
   auto v = D.rv;
@@ -707,7 +810,13 @@ void RadiationVet::TrkSetup(int i0) {
     }
     Kokkos::deep_copy(P.gid, gh); Kokkos::deep_copy(P.org, go);
     Kokkos::deep_copy(P.base, bh); Kokkos::deep_copy(D.org, oh);
-    for (int r = 0; r < D.nr; ++r) {D.rb.push_back(bh(pm->gids_eachrank[r]));}
+    for (int r = 0; r < D.nr; ++r) {
+      D.rb.push_back(bh(pm->gids_eachrank[r]));
+      D.rg0.push_back(pm->gids_eachrank[r]);
+    }
+    D.rg0.push_back(pm->nmb_total);
+    for (int g = 0; g < pm->nmb_total; ++g) {D.mbh.push_back({go(g,0), go(g,3), bh(g)});}
+    if (D.nr > 1) {D.ex2 = Kokkos::Experimental::partition_space(DevExeSpace(), 1)[0];}
     D.rb.push_back(bh(pm->nmb_total));
   }
   // the radial faces of all shells (each from the one MeshBlock that names it first)
@@ -1560,9 +1669,9 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
   });
   if (D.nr > 1) {   // the other ranks' cells
     TrkPhase("ph:trk_gather");
-    const int nc = dop ? 6 : 2, nv = nc + (td ? ((nc > 2) ? 10 : 4) : 0);
+    const int nc = dop ? 6 : 2, nv = nc + (td ? ((nc > 2) ? 5 : 2) : 0);
     // (in the first tally, behind the slopes and the velocity: TrkScratch)
-    static_assert(TRK_N >= 7 + 16, "no room for the cells of all ranks");
+    static_assert(TRK_N >= 7 + 11, "no room for the cells of all ranks");
     const DvceArray1D<Real> gb(D.us[0].data() + 7*static_cast<size_t>(D.nc)*n3,
                                nv*D.rb[D.nr]);
     if (gb.data() + gb.size() > D.us[0].data() + D.us[0].size()) {
@@ -1577,6 +1686,10 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
         const int g = mp.Gid(i, j, k);
         if ((g >= mp.g0 && g < mp.g1) != out) {return;}
         const int64_t a = mp.At(nv, g, i, j, k), n = mp.Num(g);
+        // (the past states' floats, two to a Real)
+        auto fl = [&](const int l) -> float & {
+          return reinterpret_cast<float *>(&gb(a + (nc + l/2)*n))[l % 2];
+        };
         if (out) {
           gb(a) = cs(t).chi;
           gb(a+n) = cs(t).s;
@@ -1584,9 +1697,9 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
             const TrkRate y = rt(t);
             for (int e = 0; e < 2; ++e) {   // (S, chi and beta: 2 or 5)
               const TrkWas w = e ? y.b : y.a;
-              const int l = nc + e*((nc > 2) ? 5 : 2);
-              gb(a+l*n) = w.s; gb(a+(l+1)*n) = w.c;
-              for (int d = 0; nc > 2 && d < 3; ++d) {gb(a+(l+2+d)*n) = w.b[d];}
+              const int l = e*((nc > 2) ? 5 : 2);
+              fl(l) = w.s; fl(l+1) = w.c;
+              for (int d = 0; nc > 2 && d < 3; ++d) {fl(l+2+d) = w.b[d];}
             }
           }
           if (nc > 2) {
@@ -1600,11 +1713,9 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
             TrkRate y;
             for (int e = 0; e < 2; ++e) {
               TrkWas &w = e ? y.b : y.a;
-              const int l = nc + e*((nc > 2) ? 5 : 2);
-              w.s = static_cast<float>(gb(a+l*n)); w.c = static_cast<float>(gb(a+(l+1)*n));
-              for (int d = 0; nc > 2 && d < 3; ++d) {
-                w.b[d] = static_cast<float>(gb(a+(l+2+d)*n));
-              }
+              const int l = e*((nc > 2) ? 5 : 2);
+              w.s = fl(l); w.c = fl(l+1);
+              for (int d = 0; nc > 2 && d < 3; ++d) {w.b[d] = fl(l+2+d);}
             }
             rt(t) = y;
           }
@@ -2261,6 +2372,7 @@ void RadiationVet::TrkLeaves(TrkData &D, const Real top,
   };
   const bool all = (D.rn.n > 0);   // (all leaves at once: each its tally to the end)
   const int nlf = D.lf.size() - 1;
+  int e0 = 0, e1 = 1, r0 = 0, nc = 0;   // (a layer's batches; the runs of shells ready then)
   for (int f = 0; f < nlf && all; ++f) {Kokkos::deep_copy(D.bus[f], 0.0);}
   for (int b = 0; b < D.nb; ++b) {
     const int lv = all ? D.rg[b].f : static_cast<int>(up.size());
@@ -2269,6 +2381,15 @@ void RadiationVet::TrkLeaves(TrkData &D, const Real top,
     walk(b);
     phase("ph:trk_book");
     TrkBookOn(D, b, top, lv, sides);
+    if (D.rdo >= 0 && D.rg[b].go == 1 && D.rg[b].y > 0) {   // (the layers below are done)
+      if (D.rg[b].op >= 0) {
+        for (e0 = b, e1 = b + 1; e1 < D.nb && D.rg[e1].y == D.rg[b].y; ) {++e1;}
+        r0 = D.rdo;
+        nc = std::max(D.rn.k[D.rg[b].y - 1] - r0, 0)/D.rst;
+      }
+      const int to = r0 + D.rst*((nc*(b + 1 - e0) + e1 - e0 - 1)/(e1 - e0));
+      for (; D.rdo < to; D.rdo += D.rst) {TrkReduceShells(D, D.rdo, D.rdo + D.rst);}
+    }
     if (all || !D.rg[b].last) {continue;}
     phase("ph:trk_tree");
     int h = 0;
@@ -2810,6 +2931,8 @@ void RadiationVet::TrkPass() {
   if (cln_laydbg && D.nld > 0) {
     own = DvceArray1D<Real>("trk_layown", 2*static_cast<size_t>(D.nc)*D.n3);
   }
+  D.rst = TrkEarly(D);
+  D.rdo = (D.rst > 0) ? D.ic : -1;
   TrkLeaves(D, top, [&](const int b) {
     walk(b, false);
     if (own.size() > 0) {TrkLayOwn(b, own);}

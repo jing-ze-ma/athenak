@@ -27,6 +27,7 @@
 //! four .., on a rank and on over the ranks, so the sums are the same bits on any number
 //! of ranks (a power of two up to ng) and in any MeshBlock layout.
 
+#include <array>
 #include <memory>
 #include <vector>
 #include "athena.hpp"
@@ -619,6 +620,13 @@ struct TrkData {
   std::vector<int> lf;        // own leaf f's lines [lf[f], lf[f+1])
   TrkMap mp;
   std::vector<int64_t> rb;    // rank r's cells held [rb[r], rb[r+1])
+  // tallies that cross while the lines above are walked (TrkReduceShells): rank r's MeshBlocks
+  // from rg0[r] on; a MeshBlock's first shell, its shells held, the cells held before it; the
+  // stream; shells at once; the first shell not yet summed (-1: all at the end)
+  std::vector<int> rg0;
+  std::vector<std::array<int64_t, 3>> mbh;
+  DevExeSpace ex2;
+  int rst = 0, rdo = -1;
   std::vector<DvceArray1D<Real>> us;   // tallies of open sums, us[0] the pass's
   std::vector<DvceArray1D<Real>> ow;   // memory of us, q outside the arena (TrkScratch)
   std::vector<DvceArray2D<Real>> bus;
