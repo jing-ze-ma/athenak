@@ -136,6 +136,18 @@ struct ValEntry : public Entry {
   explicit ValEntry(T *pp) : p(pp) {}
   void Save() override {Assign(c.x, *p);}
   void Restore() override {Assign(*p, c.x);}
+  void Moved(const void *a) override {
+    if constexpr (std::is_same_v<T, fluid::DualEnergy>) {
+      if (a == &p->pre && c.x.pre.data() != nullptr) {c.x.pre = p->pre;}
+    } else if constexpr (std::is_same_v<T, std::vector<DvceArray5D<Real>>>) {
+      // (cln_mg)
+      for (std::size_t q = 0; q < std::min(p->size(), c.x.size()); ++q) {
+        if (a == &(*p)[q] && c.x[q].data() != nullptr) {c.x[q] = (*p)[q];}
+      }
+    } else if (a == p) {
+      Save();
+    }
+  }
 };
 
 // <time>/dt_retry_host: a View's clone may live in pinned HOST memory
@@ -264,6 +276,9 @@ struct ViewEntry : public Entry {
            sizeof(typename T::non_const_value_type);
   }
   bool OnHost() const override {return have && onhost;}
+  void Moved(const void *a) override {
+    if (a == p && orig.data() != nullptr) {orig = *p;}
+  }
   void SetGen(const std::int64_t *g) override {gen = g;}
   void SetSkip(const bool *s) override {skip = s;}
   std::int64_t NSkip() const override {return nskip;}
@@ -351,6 +366,9 @@ struct DualEntry : public Entry {
   bool OnHost() const override {return d.OnHost();}
 };
 
+// the cycle checkpoint's members (DtRetry::Save), for ArenaMoved
+std::vector<std::unique_ptr<Entry>> *g_ckpt = nullptr;
+
 // the visitor that registers every member of one module (prefix "hyd." / "vet.")
 struct Binder {
   std::vector<std::unique_ptr<Entry>> *ent;
@@ -399,6 +417,16 @@ void PgenStageRestore() {
 void PgenStageClear() {
   PgenStageEntries().clear();
   PgenEntries().clear();   // (left here only when dt_retry is off: no copies, no Views)
+}
+
+void ArenaMoved(const void *a) {
+  if (g_ckpt == nullptr) return;
+  for (auto &e : *g_ckpt) {e->Moved(a);}
+}
+
+//----------------------------------------------------------------------------------------
+DtRetry::~DtRetry() {
+  if (g_ckpt == &ent_) {g_ckpt = nullptr;}
 }
 
 //----------------------------------------------------------------------------------------
@@ -571,6 +599,7 @@ void DtRetry::Build(Mesh *pm) {
     ent_.push_back(std::move(e));
   }
   Registers(pm);
+  g_ckpt = &ent_;
   built_ = true;
 }
 

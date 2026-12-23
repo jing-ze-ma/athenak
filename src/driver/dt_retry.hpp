@@ -68,7 +68,14 @@ struct Entry {
   virtual bool Differs() {return false;}   // audit: changed since Save (Views only)
   virtual void PoisonPrepare(bool whole) {(void) whole;}   // audit: before the put-back
   virtual void Poison() {}                 // audit: NaN where the attempt wrote
+  virtual void Moved(const void *a) {(void) a;}   // ArenaMoved
 };
+
+// the attempt has moved the scratch View at address a into the mem_arena (its old
+// contents dead), or set the arena's mark at a: the cycle's checkpoint takes that member
+// as it is now.  The first step then does not hold the old memory to its end, and a retry
+// of it finds the scratch where every later step has it
+void ArenaMoved(const void *a);
 
 // file-scope state of a problem generator that a cycle reads from the cycle
 // before (or that a once-per-cycle update guards with a cycle stamp) joins the
@@ -160,6 +167,7 @@ inline std::int64_t g_ncap = 0;
 class DtRetry {
  public:
   DtRetry(ParameterInput *pin, Mesh *pm);
+  ~DtRetry();
   bool on = false;
   // checkpoint at the top of a cycle (no-op when off)
   void Save(Mesh *pm);

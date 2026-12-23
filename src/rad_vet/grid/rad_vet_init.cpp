@@ -28,6 +28,7 @@
 #include "bvals/bvals.hpp"
 #include "coordinates/cell_locations.hpp"
 #include "coordinates/coordinates.hpp"
+#include "driver/dt_retry.hpp"
 #include "hydro/hydro.hpp"
 #include "hydro/hydro_mergelat.hpp"
 #include "rad_vet/rad_vet.hpp"
@@ -672,6 +673,7 @@ void RadiationVet::MemArenaBind(const bool keep) {
       }
       a = DvceArray5D<Real>(marena.data() + off, a.extent(0), a.extent(1), a.extent(2),
                             a.extent(3), a.extent(4));
+      dtretry::ArenaMoved(&a);   // (else the checkpoint keeps the old memory)
       off = align(off + n);
       moved += n;
     };
@@ -706,7 +708,10 @@ void RadiationVet::MemArenaBind(const bool keep) {
         bind(ph->uflx.x2f, "uflx.x2f");
         bind(ph->uflx.x3f, "uflx.x3f");
       }
-      if (!dry) marena_hyd = off;
+      if (!dry) {
+        marena_hyd = off;
+        dtretry::ArenaMoved(&marena_hyd);
+      }
       bind(ph->wbq0, "wbq0");
       bind(ph->utest, "utest");
       bind(ph->rhof, "rhof");
