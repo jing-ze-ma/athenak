@@ -217,7 +217,6 @@ void RadiationVet::ClosureExtrap() {
       const int j = js + (t/ni)%nj;
       const int k = ks + (t/(ni*nj))%nk;
       const int m = t/(ni*nj*nk);
-      Real q[CLN_NQ];   // cs: also k- (CLN_KMC)
       const int kr = k - ks, jr = j - js, ir = i - is;
       const bool both = ma(m,CLN_J,kr,jr,ir) > 0.0 && mb(m,CLN_J,kr,jr,ir) > 0.0;
       Real wm = wx;
@@ -227,10 +226,8 @@ void RadiationVet::ClosureExtrap() {
         wm = (h >= kLineHalvings) ? 0.0 : wx;
         for (int c = 0; c < h && c < kLineHalvings; ++c) wm *= 0.5;
       }
-      for (int n = 0; n < CLN_NQ; ++n) {
-        q[n] = (n >= ns) ? 0.0 :
-               mb(m,n,kr,jr,ir) + wm*(Real(mb(m,n,kr,jr,ir)) - ma(m,n,kr,jr,ir));
-      }
+      const int kb = KpSlot(x.cub);
+      MomentLine q{ma, mb, mn, m, kr, jr, ir, ns, kb, wm};
       // the extrapolated moments must be those of a non-negative intensity
       const bool ok = line && ma(m,CLN_J,kr,jr,ir) > 0.0 && q[CLN_J] > 0.0 &&
                       Realizable(x, q, m, k, j, i, hk);
@@ -239,28 +236,24 @@ void RadiationVet::ClosureExtrap() {
         ++nb;
         if (tr == 0) {
           int h = 1;
-          Real y[CLN_NQ];
-          for (Real w = 0.5*wx; h < kLineHalvings; ++h, w *= 0.5) {
-            for (int n = 0; n < CLN_NQ; ++n) {
-              y[n] = (n >= ns) ? 0.0 :
-                     mb(m,n,kr,jr,ir) + w*(Real(mb(m,n,kr,jr,ir)) - ma(m,n,kr,jr,ir));
-            }
+          MomentLine y = q;
+          for (y.w = 0.5*wx; h < kLineHalvings; ++h, y.w *= 0.5) {
             if (y[CLN_J] > 0.0 && Realizable(x, y, m, k, j, i, hk)) break;
           }
           Kokkos::atomic_max(&hs(nsh > 1 ? sx(m) + ir : 0), h);
         }
       }
-      Real z = 0.0;   // (moments not finite are not replaced: StoreMoments)
-      for (int n = 0; n < CLN_NQ; ++n) z += CellMoment(n, KpSlot(x.cub)) ? q[n] : 0.0;
-      const bool rep = !ok && Kokkos::isfinite(z);
-      if (rep) {
-        if (line && mn(m,CLN_J,kr,jr,ir) > 0.0) ++ng;
-        // cubed sphere: face sums, held on both sides, stay extrapolated alike
-        for (int n = 0; n < ns; ++n) {
-          if (!x.cub || CellMoment(n)) q[n] = mn(m,n,kr,jr,ir);
+      if (!ok) {
+        Real z = 0.0;   // (moments not finite are not replaced: StoreMoments)
+        for (int n = 0; n < ns; ++n) z += CellMoment(n, kb) ? q[n] : 0.0;
+        if (Kokkos::isfinite(z)) {
+          if (line && mn(m,CLN_J,kr,jr,ir) > 0.0) ++ng;
+          // cubed sphere: face sums, held on both sides, stay extrapolated alike
+          q.rep = true;
+          q.all = !x.cub;
         }
       }
-      StoreMoments(cs, valid, q, m, k, j, i, KpSlot(x.cub), CLN_NQ);
+      StoreMoments(cs, valid, q, m, k, j, i, kb, CLN_NQ);
     }, Kokkos::Sum<int>(nguard), Kokkos::Sum<int>(nbad));
     if (tr == 1 || !line || !(GlobalReduce(static_cast<Real>(nbad), true) > 0.0)) break;
   }

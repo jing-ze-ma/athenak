@@ -27,39 +27,56 @@ namespace radvet {
 //! C1 smoothstep in log10(J/(rmin E)) over [-1, 1]: s = 0 (fill only) at J <= 0.1 rmin E,
 //! 1 at J >= 10 rmin E; the mark holds s, J is stored as s J, and ClosureFill blends
 //! s (rays) + (1 - s) (fill).  (A hard switch at J = rmin E flipped cells near it pass to
-//! pass: the t9 steady-start floor.)
+//! pass: the t9 steady-start floor.)  q: an array, or MomentLine (each slot read once,
+//! where it is written: no copy of a cell's moments)
 
+template <typename Q>
 KOKKOS_INLINE_FUNCTION
 void StoreMoments(const DvceArray5D<Real> &cs, const DvceArray5D<Real> &valid,
-                  const Real *q, const int m, const int k, const int j,
+                  const Q &q, const int m, const int k, const int j,
                   const int i, const int kb, const int nq = CLN_N,
                   const Real e = 0.0, const Real rmin = 0.0) {
   // nq = CLN_NQ: q also holds the cs k- rows; a layout without k+ slots: see InitArrays
   const int nf = FiSlot(kb == CLN_KP), nk = (nq > CLN_N) ? 18 : 9;
   const int ns = (cs.extent_int(1) < nf) ? cs.extent_int(1) : nf;
-  Real t = 0.0;   // (not the face sums: 0/0 at a pole's face of area 0)
-  for (int n = 0; n < nq; ++n) t += CellMoment(n, kb) ? q[n] : 0.0;
-  const bool fin = Kokkos::isfinite(t);
+  const Real qj = q[CLN_J];
   Real sh = 1.0;
-  if (rmin > 0.0 && q[CLN_J] > 0.0) {
-    const Real u = fmin(fmax(0.5*(log10(q[CLN_J]/(rmin*fmax(e, 1.0e-300))) + 1.0), 0.0),
-                        1.0);
+  if (rmin > 0.0 && qj > 0.0) {
+    const Real u = fmin(fmax(0.5*(log10(qj/(rmin*fmax(e, 1.0e-300))) + 1.0), 0.0), 1.0);
     sh = u*u*(3.0 - 2.0*u);
   }
+  Real t = qj;   // (finite if every cell moment is; not the face sums: 0/0 at a pole's
+                 // face of area 0)
+  auto cell = [&](const int n) {
+    const Real v = q[n];
+    t += v;
+    return v;
+  };
   // (J relative to E: a denormal J in a deep shadow gave ij = Inf and 0 x Inf = NaN in a
   // symmetric-zero D_ab)
-  if (q[CLN_J] > fmax(1.0e-30*e, 1.0e-300) && fin && sh > 0.0) {
-    const Real ij = 1.0/q[CLN_J];
-    for (int a = 0; a < 6; ++a) cs(m,CLN_D11+a,k,j,i) = q[CLN_D11+a]*ij;
+  const bool rays = qj > fmax(1.0e-30*e, 1.0e-300) && sh > 0.0;
+  const Real ij = rays ? 1.0/qj : 0.0;
+  if (rays) {
+    for (int a = 0; a < 6; ++a) cs(m,CLN_D11+a,k,j,i) = cell(CLN_D11+a)*ij;
     for (int a = 0; a < 3; ++a) {
-      cs(m,CLN_HP+a,k,j,i) = fmax(q[CLN_HP+a]*ij, 0.0);
-      cs(m,CLN_HM+a,k,j,i) = fmin(q[CLN_HM+a]*ij, 0.0);
+      cs(m,CLN_HP+a,k,j,i) = fmax(cell(CLN_HP+a)*ij, 0.0);
+      cs(m,CLN_HM+a,k,j,i) = fmin(cell(CLN_HM+a)*ij, 0.0);
     }
-    for (int n = KmSlot(kb); n < kb + nk && n < ns; ++n) cs(m,n,k,j,i) = q[n]*ij;
-    cs(m,CLN_C1,k,j,i) = fmax(q[CLN_C1]*ij, 0.0);
-    cs(m,CLN_J,k,j,i) = sh*q[CLN_J];
+    for (int n = KmSlot(kb); n < kb + nk && n < ns; ++n) cs(m,n,k,j,i) = cell(n)*ij;
+    cs(m,CLN_C1,k,j,i) = fmax(cell(CLN_C1)*ij, 0.0);
+    cs(m,CLN_J,k,j,i) = sh*qj;
     valid(m,0,k,j,i) = sh;
   } else {
+    for (int n = 0; n < nq; ++n) t += (n < nf && n != CLN_J && CellMoment(n, kb)) ? q[n]
+                                                                                  : 0.0;
+  }
+  // (face_in, RayFaceIn: 0 in a cell without rays)
+  for (int n = nf; n < cs.extent_int(1); ++n) {
+    const Real v = (n < nq) ? cell(n) : 0.0;
+    cs(m,n,k,j,i) = (rays && sh*qj > 0.0) ? v/qj : 0.0;
+  }
+  const bool fin = Kokkos::isfinite(t);
+  if (!rays || !fin) {
     for (int a = 0; a < 3; ++a) {
       cs(m,CLN_D11+a,k,j,i) = 1.0/3.0;
       cs(m,CLN_D11+3+a,k,j,i) = 0.0;
@@ -69,18 +86,36 @@ void StoreMoments(const DvceArray5D<Real> &cs, const DvceArray5D<Real> &valid,
     for (int n = KmSlot(kb); n < kb + nk && n < ns; ++n) {   // (k-^1_1 = 1/6)
       cs(m,n,k,j,i) = ((n < kb) ? n == CLN_KMX : ((n - kb)%9)%4 == 0) ? 1.0/6.0 : 0.0;
     }
+    for (int n = nf; n < cs.extent_int(1); ++n) cs(m,n,k,j,i) = 0.0;
     cs(m,CLN_C1,k,j,i) = 1.0;
     cs(m,CLN_J,k,j,i) = valid(m,0,k,j,i) = fin ? 0.0 : NAN;
-  }
-  // (face_in, RayFaceIn: 0 in a cell without rays)
-  for (int n = nf; n < cs.extent_int(1); ++n) {
-    cs(m,n,k,j,i) = (n < nq && cs(m,CLN_J,k,j,i) > 0.0) ? q[n]/q[CLN_J] : 0.0;
   }
   // fixed trip count: q indices known at compile time, q stays in registers
   for (int n = CLN_F2; n < CLN_KP; ++n) {
     if (n < ns && n < KmSlot(kb)) cs(m,n,k,j,i) = q[n];
   }
 }
+
+//----------------------------------------------------------------------------------------
+//! \struct MomentLine
+//! \brief the ray moments of one cell on the line in time b + w (b - a) through two sets,
+//! read slot by slot (q[n]; 0 past the ns slots held): a full cell vector is some 60
+//! doubles a thread on the stack.  rep: the latest set c's cell moments instead (all: its
+//! face sums too)
+
+struct MomentLine {
+  const HistArr5D &a, &b, &c;
+  int m, k, j, i, ns, kb;
+  Real w;
+  bool rep = false, all = false;
+
+  KOKKOS_INLINE_FUNCTION
+  Real operator[](const int n) const {
+    if (n >= ns) return 0.0;
+    if (rep && (all || CellMoment(n))) return c(m,n,k,j,i);
+    return b(m,n,k,j,i) + w*(Real(b(m,n,k,j,i)) - a(m,n,k,j,i));
+  }
+};
 
 //----------------------------------------------------------------------------------------
 //! \fn void FaceVector
@@ -163,8 +198,9 @@ Real ThickI(const Real e[3][3], const Real f[3], const Real en, const Real ic,
 //! \fn bool Realizable
 //! \brief true if moments q (J > 0) are realisable: |H| <= J, K - H H^T/J PSD (to 1e-12)
 
+template <typename Q>
 KOKKOS_INLINE_FUNCTION
-bool Realizable(const SolveArgs &x, const Real *q, const int m, const int k,
+bool Realizable(const SolveArgs &x, const Q &q, const int m, const int k,
                 const int j, const int i, const bool hk = false) {
   const Real ij = 1.0/q[CLN_J];
   Real s[3], h[3], a[3][3];
