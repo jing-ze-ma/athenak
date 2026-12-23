@@ -787,6 +787,7 @@ class RadiationVet {
   int cln_dbgsum = -1;
   void DbgSums(const char *where);
   bool cln_fsf = false;         // face_surface
+  bool ray_groot = false;       // ray_gas_root
   bool cln_fdb = false;         // face_donor_both
   static constexpr bool cln_walk = false;   // (the side cells' walk: removed, ray_walk)
   bool cln_rslope = false;      // ray_slope

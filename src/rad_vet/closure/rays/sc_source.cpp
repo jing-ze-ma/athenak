@@ -30,6 +30,8 @@
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 #include "rad_vet/closure/rad_vet_moments.hpp"
+#include "rad_vet/solve/rad_vet_args.hpp"
+#include "rad_vet/solve/rad_vet_faces.hpp"
 #include "utils/par_for_lb.hpp"
 
 #if MPI_PARALLEL_ENABLED
@@ -225,6 +227,17 @@ void RadiationVet::VetRaySource(const bool cut) {
   // rays take the thermal source from cycle 0: the gas is not in radiative equilibrium
   // with the steady field)
   const bool rea = cln_insteady;
+  // ray_gas_root: a build from the Newton iterate takes the T that balances this stage's
+  // gas row, e(T) + h c kP a T^4 = eint + kick heat + h c kE E0, at the E0 and the
+  // opacities of S below.  kP B - kE E0 is a small difference of large terms where
+  // kP/chi >> 1 (2000 at a red giant's photosphere); the iterate's T, the root at the
+  // last pass's flux and opacities, left a false source there: E swung step by step
+  const bool gx = ray_groot && cln_iwiter && cln_feedback && !rea;
+  if (gx && MlatSolve()) RadVetFatal("ray_gas_root: not with merged lateral groups");
+  FluidRef fl = FluidRef::Get(pmy_pack);
+  auto uh = fl.u0;
+  auto eos = fl.eos;
+  const Real hc = dt_sub*c_light, rtol = cln_trtol;
   const Real ar = arad, efl = e_floor;
   // a moving gas (Ma et al. 2025, mixed frame): the rays see chi Gamma and S Gamma^-4
   // (ScGam) of the step's beta (vray_bf, VetRayBeta), and the scattered share takes
@@ -288,6 +301,12 @@ void RadiationVet::VetRaySource(const bool cut) {
     Real s = e;
     if (thermal) {
       Real tg = iw_(m,VET_IW_TP,k,j,i);
+      if (gx) {
+        Real ei = x.w(m,CLW_EI,k,j,i);
+        for (int c = 0; c < 3; ++c) ei += 0.5*SQR(x.w(m,CLW_DM+c,k,j,i))/uh(m,IDN,k,j,i);
+        tg = ExchangeTemperature(eos, uh(m,IDN,k,j,i), hc*opac_(m,VET_OP_P,k,j,i)*ar,
+                                 ei + hc*opac_(m,VET_OP_E,k,j,i)*e, tg, rtol);
+      }
       Real t2 = tg*tg;
       z += tg + opac_(m,VET_OP_P,k,j,i) + opac_(m,VET_OP_E,k,j,i);
       // rt:I (Ma et al. 2025, eq. rt:I): the comoving source rho [(kP B' - kE J') + (kF +
