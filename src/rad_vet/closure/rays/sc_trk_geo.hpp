@@ -101,8 +101,10 @@ inline bool March(const Mesh &M, double r0, const Mesh::Pt &p0, int i, int j, in
       const double c = M.cf[(j + (f == 3))*F], sg = (f == 2) ? 1.0 : -1.0;   // leave t-: z - c r grows
       if (fabs(c) > 1 - 1e-12) continue;   // the polar axis: no face
       if (fabs(c) < 1e-12) { if (sg*n[2] > 0 && ent != f) cand(-X[2]/n[2], f); continue; }
-      const double A = n[2]*n[2] - c*c, B = X[2]*n[2] - c*c*b, C = X[2]*X[2] - c*c*r2, D = B*B - A*C;
-      if (D < 0 || fabs(A) < 1e-14) continue;
+      const double cr = c*sqrt(r2), A = n[2]*n[2] - c*c, B = X[2]*n[2] - c*c*b, C = (X[2] - cr)*(X[2] + cr);
+      // (B^2 - A C with c^2 taken out by hand: near the equator the two products agree to all digits)
+      const double D = c*c*(r2*n[2]*n[2] + X[2]*(X[2] - 2*b*n[2]) - c*c*p2);
+      if (D < 0) continue;   // (A = 0: q/A infinite, the other root stands)
       const double sD = sqrt(D), q = -(B + (B >= 0 ? sD : -sD)); double rt[2] = {q/A, q != 0 ? C/q : 1e300};
       for (double t : rt) { if (!(t > eps) || t > 1e290) continue; const double z = X[2] + t*n[2]; if (z*c < 0) continue;
         const double rr = sqrt(r2 + 2*t*b + t*t); if (sg*(n[2] - c*(b + t)/rr) <= 0) continue; if (ent == f && t < 1e-9*r0) continue; cand(t, f); }
