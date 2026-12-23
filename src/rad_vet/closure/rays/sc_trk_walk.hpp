@@ -217,7 +217,8 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   const bool mix = trk_s2;
   const TrkReal v0 = trk_b[0], v1 = trk_b[1];
   const bool m0 = D.mir[0], m1 = D.mir[1], mf = first;
-  auto eo = D.eo, ei = D.ei;
+  auto eo = D.eo, ei = D.ei, bm = D.bm;
+  const bool beam = (bm.span() > 0);
   const int la = D.lr[D.me];   // (the ends are of all lines)
   const TrkReal rb = trk_s2 ? 1.0/(c_light*pmy_pack->pmesh->dt*vgd_tdq) : 1.0;
   const TrkKept old = TrkKeep(vgd_tds), cur = TrkKeep(trk_cur);
@@ -230,6 +231,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   Kokkos::parallel_reduce("trk_walk", Kokkos::RangePolicy<DevExeSpace>(0, (R.p1 - p0)*n3),
   KOKKOS_LAMBDA(const int t, Real &ng, Real &ns, Real &nt, Real &nv) {
     (void) v0; (void) v1; (void) in0; (void) rb; (void) mix; (void) form; (void) cur; (void) ei;
+    (void) bm; (void) beam;
     (void) w0; (void) w1;
     (void) be; (void) old; (void) tq;   // (captured outside the constexpr branches)
     const TrkPiece P = pc(p0 + t/n3);
@@ -328,6 +330,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         if constexpr (TD) {   // (and its lag behind a changing source)
           Dp += c.ql/(c.d + c.ql)*(c.io - (Sa + Dp + TrkReal(0.5)*c.xa*(c.sout - c.sin)));
         }
+        if constexpr (G == TRK_CART) {if (cut && beam) {Dp += bm(l,a);}}
         if (fresh) {put(b, Sa + Dp, Dp, Sa);}   // (through the cut face: the cell below's exit)
       }
       if (cut) {b0(static_cast<size_t>(l)*n3 + a) = TrkCell{Dp, Sa};}

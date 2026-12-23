@@ -558,6 +558,7 @@ struct TrkData {
   // (per: a periodic x1, Cartesian: the ends as mirrors, each fed by the other's exits)
   bool mir[2] = {false, false}, per = false;
   DvceArray2D<TrkReal> eo, ei, mw;
+  DvceArray2D<TrkReal> bm;    // (own line, lane): the beams' light at its start (none: empty)
   DvceArray2D<int> ms, md;
   // the shell-mean star (rays/sc_trk_shell.cpp): the same lines and one lane, kd = 0 (all
   // lanes: -1); its exits and moments kt (as iso) and entering light kb (as biso), of them

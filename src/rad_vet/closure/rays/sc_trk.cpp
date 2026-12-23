@@ -395,6 +395,48 @@ void TrkSumRanks(TrkData &D, const DvceArray2D<Real> &a) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::TrkBoxSet
+//! \brief a Cartesian mesh's lines from the one angle: as far apart in azimuth as in mu
+
+void RadiationVet::TrkBoxSet() {
+  if (trk_ncn) {return;}
+  trk_set[1] = 4*std::max(1, static_cast<int>(std::ceil(0.5*M_PI/trk_ang - 1.0e-9)));
+  trk_set[0] = trk_set[1]/4;
+}
+
+// the beams (ImplBeamInit) on the lines of their directions: the light a line starts with,
+// from the share of its first cell's bottom face inside the beam's x2 patch
+void TrkBeams(TrkData &D, const std::vector<trk::Line> &ln, const Mesh *pm,
+              const std::vector<std::array<Real, 4>> &bt, const int per) {   // (per: lines a direction)
+  if (bt.empty()) {return;}
+  const int nl = D.lr[D.me+1] - D.lr[D.me], n3 = D.n3, la = D.lr[D.me];
+  const int f = pm->LayF(0);
+  D.bm = DvceArray2D<TrkReal>("trk_bm", nl, n3);
+  auto bm = D.bm;
+  auto s0 = D.s0;
+  auto sg = D.sg;
+  const TrkCells ce = D.ce;
+  const TrkStep<TRK_CART> st = TrkLaneStep<TRK_CART>(D);
+  const Real xa = pm->mesh_size.x2min, dx = (pm->mesh_size.x2max - xa)/(pm->mesh_indcs.nx2/f);
+  for (const auto &b : bt) {
+    std::vector<int> on(nl);
+    for (int l = 0; l < nl; ++l) {on[l] = (ln[la+l].id/per == static_cast<int>(b[0]));}
+    DvceArray1D<int> o;
+    Put(o, "trk_bmo", on);
+    const Real in = b[1], y0 = b[2], y1 = b[3];
+    par_for("trk_beam", DevExeSpace(), 0, nl - 1, 0, n3 - 1,
+    KOKKOS_LAMBDA(const int l, const int a) {
+      if (!o(l)) {return;}
+      const TrkSeg g = sg(s0(l));
+      const int64_t t = static_cast<int64_t>(g.c)*n3 + st.To(a, g.dk);
+      if (ce.Off(ce.Pos(t))) {return;}
+      const Real ya = xa + ce.Mesh(t).j*dx, yb = ya + dx;
+      bm(l,a) += in*fmax(fmin(yb, y1) - fmax(ya, y0), 0.0)/dx;
+    });
+  }
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::TrkSetup
 //! \brief the lines of the global mesh from shell i0 up and the tables of the own ones.
 //! i0: ray_cut_pad shells under the ray cut, so that it can move; none below it
@@ -428,7 +470,7 @@ void RadiationVet::TrkSetup(int i0) {
       TrkFatal("a pole: an even number of cells over 2 pi in x3 only");
     }
   }
-  if (ibm_n > 0) {TrkFatal("no beam at the x1 faces");}
+  if (ibm_n > 0 && !box) {TrkFatal("beams at the x1 faces of a Cartesian mesh only");}
   trk = std::make_shared<TrkData>();
   TrkData &D = *trk;
   auto &mi = pm->mesh_indcs;
@@ -556,10 +598,7 @@ void RadiationVet::TrkSetup(int i0) {
   }
   M.tf = D.tf;
   M.wt[0] = wt[0]; M.wt[1] = wt[1];
-  if (box && !trk_ncn) {   // all lines from the one angle: as far apart in azimuth as in mu
-    trk_set[1] = 4*std::max(1, static_cast<int>(std::ceil(0.5*M_PI/trk_ang - 1.0e-9)));
-    trk_set[0] = trk_set[1]/4;
-  }
+  if (box) {TrkBoxSet();}
   if (!trk_ntn && !box) {   // the tangent lines from the mesh and one angle, ray_trk_ang
     // x: the shells' mean dr/r.  Lines tangent to one shell rise to sqrt(2 x) above the
     // horizon inside it: two shells share a family where both stay below the angle, else a
@@ -1096,6 +1135,7 @@ void RadiationVet::TrkSetup(int i0) {
                          Kokkos::IndexType<int64_t>>(0, nq),
     KOKKOS_LAMBDA(const int64_t t) {q.Put(t/n3, t % n3, TrkLight{1.0, 0.0, 1.0});});
   }
+  if (box) {TrkBeams(D, all, pm, ibm_t, Mb.Coarse(0)*Mb.Coarse(1));}
   Kokkos::deep_copy(D.b0, TrkCell{0.0, 1.0});
   TrkLeaves(D, 0.0, [](const int) {});
   D.iso = DvceArray2D<Real>("trk_iso", TRK_N, nc);
