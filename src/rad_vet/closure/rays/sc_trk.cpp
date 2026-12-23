@@ -2585,13 +2585,10 @@ void RadiationVet::TrkPass() {
         sm.Sum(dir, gi, gj, gk, io, top, si, g);
         TrkFace(g, o, wa, dir, v);
         if (v[1] > 0.0) {
-          const int t = (dir == 0) ? 0 : 3, e = (dir == 0) ? gi : io;
-          const Real a = y[1]/v[1], b = kf(t,e)/v[1];   // (the face's scale; the lines' share)
-          for (int c = 0; c < 5; ++c) {
-            if (c == 1) {continue;}
-            const Real z = (c == 0) ? kf(t+1,e) : ((c == 2 + dir) ? kf(t+2,e) : 0.0);
-            y[c] = b*(y[c] - a*(v[c] - v[1]*z));
-          }
+          const int t = (dir == 0) ? 0 : 2, e = (dir == 0) ? gi : io;
+          const Real b = TrkCommon(y[1], v[1]);
+          y[0] -= b*(v[0] - kf(t,e));
+          for (int c = 0; c < 3; ++c) {y[2+c] -= b*(v[2+c] - ((c == dir) ? kf(t+1,e) : 0.0));}
         }
       }
       cl(m,n,ks+k,js+j,is+i) = y[0];
@@ -2767,12 +2764,14 @@ void RadiationVet::TrkClosure() {
     const Real jm = ut(TRK_J)/iso(TRK_J,c);   // (the shares' float sum taken out)
     // (a moment: the sampled one of I - J, J's exact)
     // (ray_trk_shell: less what the lines add to the shell-mean light's)
+    const Real b = kn ? TrkCommon(jm, ke(TRK_J,c)/iso(TRK_J,c)) : 0.0;
     auto mo = [&](const int s) {
-      return kn ? kt(TRK_J,c)*(ut(s) - jm*kt(s,c)) : ut(s) + jm*(TrkEven(s) - iso(s,c));
+      const Real y = ut(s) + jm*(TrkEven(s) - iso(s,c));
+      return kn ? y - b*kt(s,c) : y;
     };
     // (J': file head)
     const Real xj = ut(TRK_X)/static_cast<Real>(sc(t).chi);
-    q[CLN_J] = q[CLN_JR] = kn ? kt(TRK_J,c)*(jm - (xj - jm*kt(TRK_X,c))) : jm - xj;
+    q[CLN_J] = q[CLN_JR] = jm - xj - (kn ? b*(kt(TRK_J,c) - kt(TRK_X,c)) : 0.0);
     for (int a = 0; a < 6; ++a) {q[CLN_D11+a] = TrkKat(mo, a);}
     for (int a = 0; a < 3; ++a) {
       q[CLN_HP+a] = mo(TRK_HP+a);
@@ -2793,10 +2792,10 @@ void RadiationVet::TrkClosure() {
       }
       const Real v = kn ? ke(TRK_F+2,c)/iso(TRK_F+2,c) : 0.0;
       if (v > 0.0) {
-        q[CLN_HM] *= a0/(ke(TRK_F+1,c)/A.r0);
+        q[CLN_HM] += b*w4*(ke(TRK_F+1,c)/A.r0 - a0);
         for (int a = 0; a < 3; ++a) {
-          q[CLN_KMX+a] = (b0/v)*(q[CLN_KMX+a] - ((a == 0) ? 0.0 :
-                         g/v*w4*(ke(TRK_F+2+a,c) - v*iso(TRK_F+2+a,c))/A.r0));
+          q[CLN_KMX+a] -= b*((a == 0) ? (v - b0)/6.0 :
+                             w4*(ke(TRK_F+2+a,c) - v*iso(TRK_F+2+a,c))/A.r0);
         }
       }
     }
@@ -2809,14 +2808,14 @@ void RadiationVet::TrkClosure() {
       }
       const Real v = kn ? kh(2,y)/bis(2,y) : 0.0;
       if (v > 0.0) {
-        q[CLN_HP] *= a1/(kh(1,y)/A.r1);
+        q[CLN_HP] -= b*w4*(kh(1,y)/A.r1 - a1);
         for (int a = 0; a < 3; ++a) {
-          q[kb+a] = (b1/v)*(q[kb+a] - ((a == 0) ? 0.0 :
-                    g/v*w4*(kh(2+a,y) - v*bis(2+a,y))/A.r1));
+          q[kb+a] -= b*((a == 0) ? (v - b1)/6.0 :
+                        w4*(kh(2+a,y) - v*bis(2+a,y))/A.r1);
         }
       }
     }
-    q[CLN_C1] = kn ? kt(TRK_J,c)*(ut(TRK_C1) - jm*kt(TRK_C1,c)) : ut(TRK_C1);
+    q[CLN_C1] = ut(TRK_C1) - (kn ? b*kt(TRK_C1,c) : 0.0);
     StoreMoments(cs, valid, q, m, k, j, i, kb, CLN_N, en, ray_min);
   });
   for (auto &v : D.us) {TrkSpent(v);}

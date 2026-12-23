@@ -137,6 +137,13 @@ Real TrkEven(const int s) {
   return (s == TRK_KM || s == TRK_KP || s == TRK_KP + 4 || s == TRK_KP + 8) ? 1.0/6.0 : 0.0;
 }
 
+// the share of the shell-mean star's light that is in a cell's (or through a face): all of
+// it where the light is at least as bright (sc_trk_shell.cpp)
+KOKKOS_INLINE_FUNCTION
+Real TrkCommon(const Real full, const Real mean) {
+  return (mean > 0.0) ? fmin(1.0, full/mean) : 0.0;
+}
+
 // where a cell's tallies are: MeshBlock by MeshBlock (a rank's are one run), in one the
 // slots one after the other
 struct TrkMap {
@@ -353,8 +360,8 @@ struct TrkData {
   DvceArray2D<int> ms, md;
   // the shell-mean star (rays/sc_trk_shell.cpp): the same lines and one lane, kd = 0 (all
   // lanes: -1); its exits and moments kt (as iso) and entering light kb (as biso), of them
-  // the cells' shape less the shell's ks (TRK_J: <J>/J), the shells' faces kf (r-, r+ of
-  // the last; 3 on: lateral): light, net light, normal stress a unit light; the ends' means
+  // what the cells have above their shell's ks, the shells' faces kf (r-, r+ of the last;
+  // 2 on: lateral): net light, normal stress; the ends' means
   int kd = -1;
   int nh = 0, ah = 0;   // lanes of a row of held light (TrkKept), where the own ones start
   std::shared_ptr<TrkData> mn;

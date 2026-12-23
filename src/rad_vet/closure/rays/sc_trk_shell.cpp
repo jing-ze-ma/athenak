@@ -9,15 +9,18 @@
 //! The rows of a shell see different sets of lines, so on a star that is the same in every
 //! column the tallied light is not: a steady force along theta.  That star's light is taken
 //! apart: the same lines, one lane, walk the star of the shells' mean opacity and emission
-//! (TrkWalk, TrkBook: the same crossings, the same sums).  With r a tally of it, j its J,
-//! and m, J the cell's own,
-//!   m' = <j>/j [m - J (r/j - <r>/<j>)],
+//! (TrkWalk, TrkBook: the same crossings, the same sums).  With r a tally of it and m the
+//! cell's own,
+//!   m' = m - b (r - <r>),  b = min(1, J/j),
 //! <> the shell's mean over the rows (cells by volume, faces by area), with what holds for
-//! any light of r alone: theta and phi alike, no shear.  A face the same, by its own light.
-//! So a round star's rows get one value of every moment and face sum, whatever their lines,
-//! and it is the lines' own energy balance, summed over the shell.  An uneven star's cell
-//! has the lines' error of its unevenness alone; the cell's own light is the scale, so a
-//! shadow does not get the shell's light.  Uniform light stays exact, as without this.
+//! any light of r alone: theta and phi alike, no shear.  A face the same, by the normal
+//! momentum flux in place of J.  So a round star's rows get one value of every moment and
+//! face sum, whatever their lines, and an uneven star's cell keeps the lines' error of its
+//! unevenness alone.  In light, not by the ratios to J: r - <r> balances as the lines' own
+//! light does (its opacity is the shell's), so the told light still does where b is even.
+//! b is the part of the mean star's light that the cell has too: what is not there cannot
+//! carry its error (J' > 0, and a shadow gets nothing of its shell's light).  Uniform
+//! light stays exact, as without this.
 //!
 //! Where the lines hold old light the mean star has its own, one lane more in every row of
 //! it (TrkData::nh): the same step, the same mix of old light.
@@ -69,7 +72,7 @@ void TrkShellSet(TrkData &D, const size_t mxs) {
   }
   D.kb = M.bus[0];
   D.ks = DvceArray2D<Real>("trk_ks", TRK_F, nc);
-  D.kf = DvceArray2D<Real>("trk_kf", 6, D.n1 + 1);
+  D.kf = DvceArray2D<Real>("trk_kf", 4, D.n1 + 1);
   // the baths' inflow through each end, one value (TrkHin)
   const TrkCells ce = D.ce;
   auto ar = D.ar;
@@ -188,30 +191,26 @@ void TrkShellTell(TrkData &D, const Real top) {
   KOKKOS_LAMBDA(const int c) {
     const int i = ce.sl(c).i, k = TRK_KP;
     const Real j = u(TRK_J,c)/iso(TRK_J,c);
-    const bool on = (j > 0.0);   // (no light: as uniform light)
-    for (int s = 1; s < TRK_F; ++s) {
-      ks(s,c) = (on ? of(s, c, j) : TrkEven(s)) - TrkEven(s) + ((s < TRK_C1) ? iso(s,c) : 0.0);
-    }
-    ks(TRK_J,c) = on ? m(TRK_J,i)/j : 1.0;
-    // (the target; without light uniform light's)
-    auto sub = [&](const int s, const Real x) {ks(s,c) -= on ? x : TrkEven(s);};
+    // (above the shell's: <r> = <J> x its moment a unit light; a slot no line has seen: 0)
+    const bool on = (j > 0.0);
+    auto put = [&](const int s, const Real x) {
+      ks(s,c) = on ? j*of(s, c, j) - m(TRK_J,i)*x : 0.0;
+    };
     // (theta and phi alike, no shear)
     auto two = [&](const int a, const int b) {return 0.5*(m(a,i) + m(b,i));};
-    sub(TRK_KM, m(TRK_KM,i));
-    sub(k, m(k,i));
-    sub(TRK_HP, m(TRK_HP,i));
-    sub(TRK_HM, m(TRK_HM,i));
+    for (int s = 1; s < TRK_F; ++s) {
+      const bool own = (s == TRK_KM || s == k || s == TRK_HP || s == TRK_HM ||
+                        s == TRK_C1 || s == TRK_X);
+      put(s, own ? m(s,i) : 0.0);
+    }
+    ks(TRK_J,c) = on ? j - m(TRK_J,i) : 0.0;
     const Real h = 0.5*(two(TRK_HP+1, TRK_HP+2) - two(TRK_HM+1, TRK_HM+2));
     for (int a = 1; a < 3; ++a) {
-      sub(TRK_K+a-1, two(TRK_K, TRK_K+1));
-      sub(k+3*a, two(k+3, k+6));
-      sub(k+4*a, two(k+4, k+8));
-      sub(TRK_HP+a, h);
-      sub(TRK_HM+a, -h);
-    }
-    if (on) {
-      ks(TRK_C1,c) -= m(TRK_C1,i);
-      ks(TRK_X,c) -= m(TRK_X,i);
+      put(TRK_K+a-1, two(TRK_K, TRK_K+1));
+      put(k+3*a, two(k+3, k+6));
+      put(k+4*a, two(k+4, k+8));
+      put(TRK_HP+a, h);
+      put(TRK_HM+a, -h);
     }
   });
   // the shells' faces: low along r, theta, phi of every cell, those of a finer layer below a
@@ -219,12 +218,12 @@ void TrkShellTell(TrkData &D, const Real top) {
   const TrkEdges eg = {ce, ar, n1, D.nct, D.wt[0], D.wt[1], false, false};
   const TrkSide si = {eg, iso, D.biso}, sm = {eg, u, D.kb};
   const Real w4 = D.w/(4.0*M_PI);
-  DvceArray3D<Real> fs("trk_sh_f", 4, 4, nc);   // (way, sum)
+  DvceArray3D<Real> fs("trk_sh_f", 4, 3, nc);   // (way, sum)
   par_for("trk_sh_face", DevExeSpace(), 0, 3, D.hs[ic].c0, nc - 1,
   KOKKOS_LAMBDA(const int d, const int c) {
     const TrkSlt p = ce.sl(c);
     const int dir = (d < 3) ? d : 0, gi = p.i + (d == 3), n2 = ce.sh(p.i).n2;
-    for (int q = 0; q < 4; ++q) {fs(d,q,c) = 0.0;}
+    for (int q = 0; q < 3; ++q) {fs(d,q,c) = 0.0;}
     if (d == 0 && p.i > 0 && ce.sh(p.i-1).n2 > n2) {return;}
     if (d == 3 && p.i < n1 - 1 && ce.sh(p.i+1).n2 >= n2) {return;}
     const Real A = eg.Area(dir, gi, p.j, p.i);
@@ -234,16 +233,15 @@ void TrkShellTell(TrkData &D, const Real top) {
     sm.Sum(dir, gi, p.j, p.k, p.i, top, si, g);
     TrkFace(g, o, w4/A, dir, y);
     fs(d,0,c) = A;
-    fs(d,1,c) = A*y[1];
-    fs(d,2,c) = A*y[0];
-    fs(d,3,c) = A*y[2+dir];
+    fs(d,1,c) = A*y[0];
+    fs(d,2,c) = A*y[2+dir];
   });
   par_for("trk_sh_faces", DevExeSpace(), 0, 1, ic, n1,
   KOKKOS_LAMBDA(const int l, const int e) {
-    Real s[4] = {0.0, 0.0, 0.0, 0.0};
+    Real s[3] = {0.0, 0.0, 0.0};
     auto add = [&](const int d, const int i) {
       for (int c = ce.sh(i).c0; c < ce.sh(i+1).c0; ++c) {
-        for (int q = 0; q < 4; ++q) {s[q] += fs(d,q,c);}
+        for (int q = 0; q < 3; ++q) {s[q] += fs(d,q,c);}
       }
     };
     if (l == 0) {
@@ -253,9 +251,8 @@ void TrkShellTell(TrkData &D, const Real top) {
       add(1, e);
       add(2, e);
     }
-    kf(3*l,e) = (s[0] > 0.0) ? s[1]/s[0] : 0.0;
-    kf(3*l+1,e) = (l == 0 && s[1] > 0.0) ? s[2]/s[1] : 0.0;   // (none across a round star)
-    kf(3*l+2,e) = (s[1] > 0.0) ? s[3]/s[1] : 0.0;
+    kf(2*l,e) = (l == 0 && s[0] > 0.0) ? s[1]/s[0] : 0.0;   // (none across a round star)
+    kf(2*l+1,e) = (s[0] > 0.0) ? s[2]/s[0] : 0.0;
   });
   // the light out through the mesh's ends (TrkClosure)
   Kokkos::View<Real[4], DevExeSpace> en("trk_sh_en");
