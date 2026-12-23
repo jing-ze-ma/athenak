@@ -1318,7 +1318,16 @@ class RadiationVet {
   DvceArray1D<float> TrkLag(const RayArr5D &x, const bool make);
   int TrkHoldNow() const;
   void TrkHoldTo(const int m);
-  int trk_0[2] = {0, 0};   // I^0's lines (first shell) and cut, for the first step's redos
+  void TrkThin();   // (an accepted step: fewer points for a longer step)
+  // in the restart file, behind all records (its name, where, a file a rank)
+  std::string trk_rstf;
+  IOWrapperSizeT trk_rsta = 0;
+  bool trk_rst1 = false;
+  void TrkLagWrite(IOWrapper &f, const IOWrapperSizeT at, const bool one);
+  void TrkLagRead();
+  // I^0's lines (first shell), cut, points and lag, for the first step's redos
+  int trk_0[3] = {0, 0, 0};
+  HostArray1D<float> trk_0l;
   void TrkRedo(const bool save);
   void TrkLeaves(TrkData &D, const Real top, const std::function<void(int)> &walk,
                  const bool sides = true);
