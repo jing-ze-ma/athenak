@@ -2597,10 +2597,11 @@ void TrkLagTell(const TrkData &D, const int cyc) {
   auto cs = D.cs;
   auto sg = D.sg;
   auto ps = D.pt.s;
-  DvceArray1D<Real> h("trk_tell", 8);
-  Kokkos::parallel_for("trk_tell", Kokkos::RangePolicy<DevExeSpace,
-                       Kokkos::IndexType<int64_t>>(0, 2*static_cast<int64_t>(D.pt.n)*n3),
-  KOKKOS_LAMBDA(const int64_t t) {
+  // (a sum on each thread, not atomics on 8 numbers: 1.1 s a step on t9)
+  TrkSum8 y;
+  Kokkos::parallel_reduce("trk_tell", Kokkos::RangePolicy<DevExeSpace,
+                          Kokkos::IndexType<int64_t>>(0, 2*static_cast<int64_t>(D.pt.n)*n3),
+  KOKKOS_LAMBDA(const int64_t t, TrkSum8 &w) {
     const int64_t r = t/n3;
     const int a = t % n3;
     const TrkSeg g = sg(ps(r/2));
@@ -2611,24 +2612,24 @@ void TrkLagTell(const TrkData &D, const int cyc) {
       b = !(x > 0.0) ? 1 : (x < 1.0e-6) ? 2 : (x < 1.0e-4) ? 3 : (x < 1.0e-3) ? 4 :
           (x < 1.0e-2) ? 5 : (x < 0.1) ? 6 : 7;
     }
-    Kokkos::atomic_add(&h(b), 1.0);
-  });
-  auto y = Kokkos::create_mirror_view_and_copy(HostMemSpace(), h);
+    w.the_array[b] += 1.0;
+  }, Kokkos::Sum<TrkSum8>(y));
   Real big = 16.0e-9*D.pt.n*nh;
 #if MPI_PARALLEL_ENABLED
   if (D.nr > 1) {
-    MPI_Allreduce(MPI_IN_PLACE, y.data(), 8, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+    MPI_Allreduce(MPI_IN_PLACE, y.the_array, 8, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
     MPI_Allreduce(MPI_IN_PLACE, &big, 1, MPI_ATHENA_REAL, MPI_MAX, MPI_COMM_WORLD);
   }
 #endif
   Real n = 0.0;
-  for (int b = 1; b < 8; ++b) {n += y(b);}
+  for (int b = 1; b < 8; ++b) {n += y.the_array[b];}
   const Real f = 100.0/std::max(n, 1.0);
   if (D.me != 0) {return;}
   std::printf("RAYLAG cycle %d: %.3e held above the cut, %.3e below, %.3f GB a state on the "
               "fullest GPU; |lag|/S in %%: 0 %.3g, < 1e-6 %.3g, < 1e-4 %.3g, < 1e-3 %.3g, < "
-              "1e-2 %.3g, < .1 %.3g, more %.3g\n", cyc, n, y(0), big, f*y(1), f*y(2), f*y(3),
-              f*y(4), f*y(5), f*y(6), f*y(7));
+              "1e-2 %.3g, < .1 %.3g, more %.3g\n", cyc, n, y.the_array[0], big,
+              f*y.the_array[1], f*y.the_array[2], f*y.the_array[3], f*y.the_array[4],
+              f*y.the_array[5], f*y.the_array[6], f*y.the_array[7]);
 }
 
 //----------------------------------------------------------------------------------------
@@ -2661,12 +2662,12 @@ void RadiationVet::TrkTurns(const std::function<void(int, bool)> &walk) {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::TrkLagNew
+//! \fn bool RadiationVet::TrkLagNew
 //! \brief the past states' lags on new lines, from the cells alone: the lag that rests,
 //! de/ds = -chi e - R with the rates between the two states.  What it leaves out is the
 //! lag's own change while light crosses its path; the old lines' is not carried over
 
-void RadiationVet::TrkLagNew() {
+bool RadiationVet::TrkLagNew() {
   TrkData &D = *trk;
   const Real t0 = pmy_pack->pmesh->time;
   // (I^n; I^{n-1}, or else the step's stage 1 light; a stage's vector has its own time)
@@ -2676,7 +2677,7 @@ void RadiationVet::TrkLagNew() {
   if (trk_s2 && (b.empty() || !SameLight(vgd_tds, vgd_tdo))) {
     b.push_back({vgd_tds, t0 + imex_sdirk2::Gamma()*pmy_pack->pmesh->dt});
   }
-  if (b.empty() || !a.is_allocated()) {return;}
+  if (b.empty() || !a.is_allocated()) {return false;}
   const bool dop = ScDop();
   auto make = [&](const RayArr5D &x, const RayArr5D &y, const Real dt) {
     const TrkPast p = {x, y, 1.0/(c_light*dt)};
@@ -2704,6 +2705,7 @@ void RadiationVet::TrkLagNew() {
   };
   make(a, b[0].first, t0 - b[0].second);
   for (auto &x : b) {make(x.first, a, x.second - t0);}
+  return true;
 }
 
 //----------------------------------------------------------------------------------------
@@ -2745,7 +2747,15 @@ void RadiationVet::TrkPass() {
 #endif
   if (lag && !vgd_tdf && !cln_insteady) {
     TrkCut(D, vray_icut - D.i0);
-    TrkLagNew();
+    const bool ok = TrkLagNew();
+    ++trk_nnew[ok ? 0 : 1];
+    if (global_variable::my_rank == 0 && (!ok || cln_verbose > 0)) {
+      std::printf(ok ? "CLEAN ray TD cycle %d: the old light on the new lines from the "
+                       "cells' two states (so far %d)\n" :
+                       "CLEAN WARNING ray TD cycle %d: OLD LIGHT LOST with the old lines, one "
+                       "state only: taken as settled (so far %d)\n",
+                  pmy_pack->pmesh->ncycle, trk_nnew[ok ? 0 : 1]);
+    }
   }
   // (a build that HrTdKeep does not keep, the moments of I^n itself, writes no state)
   trk_put = trk_old != 0 && (vgd_tdq > 0.0 || vgd_tdf || cln_insteady || vgd_tds1);

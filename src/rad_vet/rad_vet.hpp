@@ -1329,7 +1329,8 @@ class RadiationVet {
   void TrkSetup(int i0 = -1);
   int TrkBase() const;
   void TrkMove(const int i0);
-  void TrkLagNew();
+  bool TrkLagNew();   // (false: no second state to make it from)
+  int trk_nnew[2] = {0, 0};   // (new lines whose old light was made anew; lost)
   void TrkTurns(const std::function<void(int, bool)> &walk);
   // the light's lag behind the static one at the lines' points (TrkPts), with each state of
   // the cells; the stretches ray_trk_hold c dt long (0: every crossing)

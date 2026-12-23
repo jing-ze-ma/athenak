@@ -32,6 +32,15 @@
 #include "athena.hpp"
 #include "rad_vet/params/rad_vet_defs.hpp"
 
+typedef array_sum::array_type<Real, 8> TrkSum8;   // (8 sums of one loop: TrkLagTell)
+
+namespace Kokkos {
+template<>
+struct reduction_identity<TrkSum8> {
+  KOKKOS_FORCEINLINE_FUNCTION static TrkSum8 sum() {return TrkSum8();}
+};
+}  // namespace Kokkos
+
 namespace radvet {
 
 // the lines' own arithmetic and storage: double (float, with -D VET_TRK_FLOAT, leaves
