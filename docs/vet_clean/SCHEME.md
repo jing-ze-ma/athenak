@@ -112,6 +112,20 @@ shell. The open top counts as $R = 1$. Then $s = q^2$, $q = (1 - r^2/E^2)/(1 - r
 from $E = 1$ on there are only rays. The shares follow the state in every sweep without a jump, also
 where a deep region with a steep source appears. (A shell that changed over at once left an error of
 first order in time.)
+
+With `ray_cut_err` $= e > 0$ (default 0) one evacuated plume cell does not hold the whole star's cut down. $R$ of a shell is
+then the area mean $\langle R^4\rangle^{1/4}$ over its cells and $e^{-\tau}$ the area mean too. The diffusion limit's error
+in $K/J$ from the slope of $S$ is at most $0.2R^2$ (measured with dense rays). At a maximum of
+$S$ the slope is zero and the error is not: to second order in the free path and in $\beta = v/c$ the
+light's $K_{ab}/J - \delta_{ab}/3$ is $\tfrac{2}{15}$ of the traceless part of
+
+$$M = \frac{\nabla\nabla S}{\chi^2 S} + 10\,\beta\beta - \tfrac52(\beta g + g\beta)
+- \frac{2}{\chi}(\nabla\beta + \nabla\beta^T),\qquad g = \frac{\nabla S}{\chi S}$$
+
+(the time derivative of $S$ enters at third order only), so a cell's $R^2$ is the larger of the slope's and
+$\tfrac23\max|M_{ab} - \delta_{ab}\,\mathrm{tr}M/3|$ ($\nabla\nabla S$ along the three axes), at most $10/3$ ($K/J = 1$
+for $1/3$), which is also the open top's. $r^2 = e/0.4$: the part left out, $0.2E^2(1 - s) < 0.4r^2$, stays below $e$
+(rms of a shell).
 Below the cut
 the closure is the diffusion limit of each cell's own $E$ and $\mathbf F$ (the intensity
 $J + 3\,\hat n\cdot\mathbf H$ in every direction), whose error there is at most of the order of the

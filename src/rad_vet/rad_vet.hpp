@@ -851,6 +851,8 @@ class RadiationVet {
   int cln_rcut_pad = 16;
   Real cln_rcut_thick = 20.0;  // ray_cut_thick: chi dr exempting a cell's R (0 off)
   Real cln_rcut_r = 0.003;
+  Real cln_rcut_err = 0.0;     // ray_cut_err (0 off): the limit's rms error in K/J left in
+                               // a shell
   // sp and cs, ray_foot = overlap: the mixed rows (direct and turned donors) take the
   // reader-surface entry moments, ScOvK::FootSurf, on a 4x finer ratio lattice
   ParameterInput *pin_rcut_ = nullptr;

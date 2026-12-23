@@ -3833,7 +3833,8 @@ def t_x1_blocks_sp(c):
     bitwise (maxdiff_ranks); 4 along x1 straight vs a restart after 2 of 4 cycles
     bitwise (maxdiff_restart); an open top, thick enough for the ray cut, 1 vs 2 and 4
     along x1, 4 on 2 ranks and 4 restarted bitwise (maxdiff_x1_open; ray_cut_shell the
-    cut of the 1 MeshBlock run); no CLEAN WARNING."""
+    cut of the 1 MeshBlock run), and again with ray_cut_err = 1e-4 (maxdiff_x1_err,
+    ray_cut_shell_err); no CLEAN WARNING."""
     o = {'time/nlim': 4, 'mesh/layout_tile': None, 'mesh/layout_tile_x1': 8,
          'meshblock/nx1': 16}
     a = c.run('shell_sp.athinput', 'r1', dict(o, **{'meshblock/nx1': 32}))
@@ -3862,6 +3863,20 @@ def t_x1_blocks_sp(c):
     cuts = re.findall(r'CLEAN ray cut cycle \d+ shell -?\d+ -> (\d+)',
                       open(os.path.join(a, 'run.log')).read())
     out['ray_cut_shell'] = int(cuts[-1]) if cuts else 0
+    # the same with ray_cut_err = 1e-4 (sums over a shell): 1 MeshBlock vs 4 along
+    # x1 and 2 along phi on 4 ranks, straight and restarted (tau 50 per cell: the cut moves
+    # with the light, through three MeshBlocks; 8 x 8 tiles)
+    p = dict(p, **{'rad_vet/ray_cut_r': None, 'rad_vet/ray_cut_err': 1e-4,
+                   'rad_vet/kappa_s': 4.0, 'mesh/nx3': 16, 'meshblock/nx3': 16,
+                   'mesh/layout_tile': 8})
+    a = c.run('shell_sp.athinput', 'e1', dict(p, **{'meshblock/nx1': 32}))
+    p = dict(p, **{'meshblock/nx1': 8, 'meshblock/nx3': 8})
+    out['maxdiff_x1_err'] = max(
+        vett.compare_dirs(a, c.run('shell_sp.athinput', 'e8_np4', p, ranks=4))[1],
+        restart_pair(c, 'shell_sp.athinput', 4, 2, p, sub='err_')['maxdiff'])
+    cuts = re.findall(r'CLEAN ray cut cycle \d+ shell -?\d+ -> (\d+)',
+                      open(os.path.join(a, 'run.log')).read())
+    out['ray_cut_shell_err'] = int(cuts[-1]) if cuts else 0
     out['warnings'] = warn(b, b2, b4)
     return out
 
@@ -3872,7 +3887,8 @@ def t_x1_blocks_cs(c):
     and 2 MeshBlocks along x1 bitwise (maxdiff_x1); 2 along x1 on 1, 2 and 4 ranks bitwise
     (maxdiff_ranks); restart bitwise (maxdiff_restart); an open top, thick enough for the
     ray cut, 1 vs 2 along x1 and 2 on 4 ranks bitwise (maxdiff_x1_open; ray_cut_shell the
-    cut of the 1 MeshBlock run); vet_gd_band_ring = true with 2 along x1 is FATAL
+    cut of the 1 MeshBlock run), and with ray_cut_err = 1e-4, 2 on 4 ranks and restarted
+    (maxdiff_x1_err, ray_cut_shell_err); vet_gd_band_ring = true with 2 along x1 is FATAL
     (fatal_ring); no CLEAN WARNING."""
     o = {'time/nlim': 4, 'mesh/layout_tile': None, 'mesh/layout_tile_x1': 8,
          'meshblock/nx1': 8}
@@ -3897,6 +3913,17 @@ def t_x1_blocks_cs(c):
     cuts = re.findall(r'CLEAN ray cut cycle \d+ shell -?\d+ -> (\d+)',
                       open(os.path.join(a, 'run.log')).read())
     out['ray_cut_shell'] = int(cuts[-1]) if cuts else 0
+    # the same with ray_cut_err = 1e-4 (sums over a shell; 10 times the opacity:
+    # the cut in the upper MeshBlock)
+    p = dict(p, **{'rad_vet/ray_cut_r': None, 'rad_vet/ray_cut_err': 1e-4,
+                   'rad_vet/kappa_s': 200.0})
+    a = c.run('shell_cs.athinput', 'e1', dict(p, **{'meshblock/nx1': 16}))
+    out['maxdiff_x1_err'] = max(
+        vett.compare_dirs(a, c.run('shell_cs.athinput', 'e2_np4', p, ranks=4))[1],
+        restart_pair(c, 'shell_cs.athinput', 4, 2, p, sub='err_')['maxdiff'])
+    cuts = re.findall(r'CLEAN ray cut cycle \d+ shell -?\d+ -> (\d+)',
+                      open(os.path.join(a, 'run.log')).read())
+    out['ray_cut_shell_err'] = int(cuts[-1]) if cuts else 0
     try:
         c.run('shell_cs.athinput', 'ring', dict(o, **{'rad_vet/vet_gd_band_ring': 'true',
                                                       'time/nlim': 1}))
