@@ -698,15 +698,33 @@ template <int G> struct TrkRows {
   DvceArray1D<TrkRec> rc;
   DvceArray1D<unsigned> sx;
   DvceArray1D<TrkSeg> sg;
-  DvceArray1D<TrkReal> lw;
+  DvceArray1D<TrkReal> lw, rw;
+  KOKKOS_INLINE_FUNCTION TrkReal W(const unsigned e) const {
+    if constexpr (TrkStep<G>::rec) {return rw(e);} else {return lw(sg(sx(e)/2).l);}
+  }
+  KOKKOS_INLINE_FUNCTION float X0(const unsigned e) const {   // (operator()'s x[0])
+    if constexpr (TrkStep<G>::rec) {
+      return rc(e).x[0];
+    } else {
+      const unsigned s = sx(e)/2;
+      return sg(s).xi[0] + sg(s).xi[3];
+    }
+  }
   KOKKOS_INLINE_FUNCTION TrkRec operator()(const unsigned e) const {
     if constexpr (TrkStep<G>::rec) {
-      return rc(e);
+      // (two loads of 16 bytes: a thread keeps count of few loads at a time)
+      struct alignas(16) Half {double a, b;};
+      struct Pair {float a, b;};
+      const Half *h = reinterpret_cast<const Half *>(&rc(e));
+      const Half u = h[0], v = h[1];
+      const Pair p = Kokkos::bit_cast<Pair>(u.b), q = Kokkos::bit_cast<Pair>(v.a),
+                 r = Kokkos::bit_cast<Pair>(v.b);
+      return {u.a, {p.a, p.b, q.a}, {q.b, r.a, r.b}};
     } else {
       const unsigned y = sx(e);
       const TrkSeg g = sg(y/2);
       const float z = (y & 1u) ? -1.0f : 1.0f;
-      return {lw(g.l), g.len, {z*g.n[0], z*g.n[1], z*g.n[2]},
+      return {lw(g.l)*g.len, {z*g.n[0], z*g.n[1], z*g.n[2]},
               {g.xi[0] + g.xi[3], g.xi[1] + g.xi[4], g.xi[2] + g.xi[5]}};
     }
   }
@@ -746,7 +764,7 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
   const int64_t tm = std::max(t0, static_cast<int64_t>(D.hs[std::min(ic, n1)].c0)*n3);
   const St st = TrkLaneStep<G>(D);
   const bool one = (D.kd == 0);   // (its tallies lie by slot, slot after slot)
-  const TrkRows<G> rec = {D.rc, D.sx, D.sg, D.lw};
+  const TrkRows<G> rec = {D.rc, D.sx, D.sg, D.lw, D.rw};
   // two slim kernels, the moments and the faces: one of both needs 154 registers a thread
   // and leaves 3 warps of 16 to wait for the memory (ncu)
   auto ne = D.ne;
@@ -768,24 +786,46 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
     Real hp0 = 0.0, hp1 = 0.0, hp2 = 0.0, hm0 = 0.0, hm1 = 0.0, hm2 = 0.0;
     Real m0 = 0.0, m1 = 0.0, m2 = 0.0, p0 = 0.0, p1 = 0.0, p2 = 0.0, p3 = 0.0, p4 = 0.0,
          p5 = 0.0, p6 = 0.0, p7 = 0.0, p8 = 0.0;
+    // (the light of a crossing, and one number of its record, are asked for four crossings
+    // before their turn, the others' then being at hand: a thread that asks as it goes waits
+    // for the memory a third of its time.  Two crossings a turn, and nothing here that ends a
+    // turn early: one wait then serves both)
+    constexpr int la = 4;
+    TrkReal ia[la+1] = {};
+    float xa[la+1] = {};
+    for (int m = 0; m < la && e < e1; ++m) {
+      const unsigned r = (e + m < e1) ? e + m : e1 - 1;
+      ia[m] = q.I(r - eb, k); xa[m] = rec.X0(r);
+    }
+    #pragma unroll (2)
     for (; e < e1; ++e) {
-      const Real i0 = q.I(e - eb, k);
-      const TrkRec g = rec(e);
-      const Real L = g.lw*g.len*wv, n0 = g.n[0], n1_ = g.n[1], n2 = g.n[2];
+      const unsigned r = (e + la < e1) ? e + la : e1 - 1;
+      ia[la] = q.I(r - eb, k); xa[la] = rec.X0(r);
+      const Real i0 = ia[0];
+      TrkRec g = rec(e);
+      g.x[0] = xa[0];
+      for (int m = 0; m < la; ++m) {ia[m] = ia[m+1]; xa[m] = xa[m+1];}
+      const Real L = g.wl*wv, n0 = g.n[0], n1_ = g.n[1], n2 = g.n[2];
       const Real a0 = L*i0;
       const Real t0 = n0*n0, t1 = n1_*n1_, t2 = n2*n2, t3 = n0*n1_, t4 = n0*n2, t5 = n1_*n2;
       J += a0;
       K1 = fma(a0, t1, K1); K2 = fma(a0, t2, K2); K5 = fma(a0, t5, K5);
-      {   // (r: the light up, and down)
-        const Real v = (n0 > 0) ? a0 : 0.0, d = (n0 > 0) ? 0.0 : a0;
-        hp0 = fma(v, n0, hp0); hm0 = fma(d, n0, hm0);
-        p0 = fma(v, t0, p0); p1 = fma(v, t3, p1); p2 = fma(v, t4, p2);
-        m0 = fma(d, t0, m0); m1 = fma(d, t3, m1); m2 = fma(d, t4, m2);
+      {   // (r: the light up, or down: all lanes of a cell go the same way)
+        if (n0 > 0) {
+          hp0 = fma(a0, n0, hp0);
+          p0 = fma(a0, t0, p0); p1 = fma(a0, t3, p1); p2 = fma(a0, t4, p2);
+        } else {
+          hm0 = fma(a0, n0, hm0);
+          m0 = fma(a0, t0, m0); m1 = fma(a0, t3, m1); m2 = fma(a0, t4, m2);
+        }
       }
       {
-        const Real v = (n1_ > 0) ? a0 : 0.0, d = (n1_ > 0) ? 0.0 : a0;
-        hp1 = fma(v, n1_, hp1); hm1 = fma(d, n1_, hm1);
-        p3 = fma(v, t3, p3); p4 = fma(v, t1, p4); p5 = fma(v, t5, p5);
+        if (n1_ > 0) {
+          hp1 = fma(a0, n1_, hp1);
+          p3 = fma(a0, t3, p3); p4 = fma(a0, t1, p4); p5 = fma(a0, t5, p5);
+        } else {
+          hm1 = fma(a0, n1_, hm1);
+        }
       }
       {
         // (cs: about its own normal and the direction level across that)
@@ -794,9 +834,12 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
           m2_ = fma(cn, n1_, sn*n2);
           x4 = n0*m2_; x5 = m2_*fma(sn, n1_, -cn*n2); x2 = m2_*m2_;
         }
-        const Real v = (m2_ > 0) ? a0 : 0.0, d = (m2_ > 0) ? 0.0 : a0;
-        hp2 = fma(v, m2_, hp2); hm2 = fma(d, m2_, hm2);
-        p6 = fma(v, x4, p6); p7 = fma(v, x5, p7); p8 = fma(v, x2, p8);
+        if (m2_ > 0) {
+          hp2 = fma(a0, m2_, hp2);
+          p6 = fma(a0, x4, p6); p7 = fma(a0, x5, p7); p8 = fma(a0, x2, p8);
+        } else {
+          hm2 = fma(a0, m2_, hm2);
+        }
       }
       // (the mean S along the crossing less the cell's)
       const Real vx = 0.5*fma(g.x[2], x.g[2], fma(g.x[1], x.g[1], g.x[0]*static_cast<Real>(x.g[0])));
@@ -827,8 +870,9 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
     for (unsigned e = off(ob + 6*static_cast<size_t>(c) + f); e < e1; ++e) {
       const TrkExit v = q.X(e - eb, k);
       const TrkRec g = rec(e);
-      D = Kokkos::fma(g.lw, out ? v.d + (v.s - tp) : v.d, D);
-      const Real wi = g.lw*(v.d + v.s);
+      const TrkReal lw_ = rec.W(e);
+      D = Kokkos::fma(lw_, out ? v.d + (v.s - tp) : v.d, D);
+      const Real wi = lw_*(v.d + v.s);
       w += wi;
       h0 = Kokkos::fma(wi, static_cast<Real>(g.n[0]), h0);
       h1 = Kokkos::fma(wi, static_cast<Real>(g.n[1]), h1);

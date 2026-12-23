@@ -1722,6 +1722,16 @@ def t_trk_store(c):
     return {'finite': bool(np.all(np.isfinite(x))), 'ranks': float(np.abs(x[0] - x[1]).max())}
 
 
+def t_trk_numbers(c):
+    """the time term of the tracks' walk for light and depths of every size, 0 and numbers
+    below the floats' smallest full one too: how many combinations give no number.  (m35's
+    vacuum met one, a held lag of 1e-38 where no light entered: no deck of a few cells did)"""
+    d = c.run('deckD.athinput', 'run', {'problem/trk_numbers': 1, 'time/nlim': 0})
+    m = re.search(r'TRKNUMBERS TrkCrossTime (\d+) TrkOldMix (\d+)',
+                  open(os.path.join(d, 'run.log')).read())
+    return {'cross_time': int(m.group(1)), 'old_mix': int(m.group(2))}
+
+
 def t_order_steady(c, key=None):
     """order_time from ONE shared start: deck D, gas at T = (E/arad)^1/4 (gas_teq),
     dynamic gas (hllc), steady_init = given; the start is written as a restart file at
@@ -5386,6 +5396,7 @@ TESTS = [  # name, function, in --quick
     ('order_time', t_order_time_fine, True),
     ('order_time_cells', t_order_time_cells, True),
     ('trk_store', t_trk_store, True),
+    ('trk_numbers', t_trk_numbers, True),
     ('order_time_mixed', t_order_time_mixed, False),
     ('order_time_mid', t_order_time_mid, False),
     ('order_fref', t_order_fref, True),

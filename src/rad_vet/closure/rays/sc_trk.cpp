@@ -1179,6 +1179,7 @@ void RadiationVet::TrkSetup(int i0) {
   {
     std::vector<unsigned> at(off.begin(), off.end() - 1);
     std::vector<TrkRec> rc(tab ? 2*nw : 0);
+    std::vector<TrkReal> rw(tab ? 2*nw : 0);
     std::vector<unsigned> sx(tab ? 0 : 2*nw);
     for (int f = 0; f < nlf; ++f) {
       for (int l = D.lf[f]; l < D.lf[f+1]; ++l) {
@@ -1191,14 +1192,14 @@ void RadiationVet::TrkSetup(int i0) {
             if (!tab) {sx[e] = 2*s + d; continue;}
             TrkRec &r = rc[e];
             const float z = d ? -1.0f : 1.0f;
-            r.lw = static_cast<TrkReal>(S.ln[l].wd/D.w);
-            r.len = g.len;
+            rw[e] = static_cast<TrkReal>(S.ln[l].wd/D.w);
+            r.wl = rw[e]*g.len;
             for (int c = 0; c < 3; ++c) {r.n[c] = z*g.n[c]; r.x[c] = g.xi[c] + g.xi[c+3];}
           }
         }
       }
     }
-    Put(D.rc, "trk_rc", rc); Put(D.sx, "trk_sx", sx);
+    Put(D.rc, "trk_rc", rc); Put(D.rw, "trk_rw", rw); Put(D.sx, "trk_sx", sx);
   }
   size_t mxs = 0;   // (places in two neighbour shells: the smallest store, TrkRanges)
   for (int f = 0; f < 2*nlf; ++f) {
@@ -1348,8 +1349,8 @@ void RadiationVet::TrkSetup(int i0) {
   }
   size_t own = 0;
   auto add = [&](const auto &... v) {((own += v.span()*sizeof(*v.data())), ...);};
-  add(D.hc, D.sg, D.rc, D.sx, D.off, D.lw, D.s0, D.tu, D.tv, D.core, D.boff, D.bent, D.bdk,
-      D.bwq);
+  add(D.hc, D.sg, D.rc, D.rw, D.sx, D.off, D.lw, D.s0, D.tu, D.tv, D.core, D.boff, D.bent,
+      D.bdk, D.bwq);
   for (auto &v : D.bus) {add(v);}
   // the tallies of I = 1: the same for every lane, of all lines on every rank
   {

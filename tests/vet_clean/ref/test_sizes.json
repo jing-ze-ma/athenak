@@ -649,6 +649,11 @@
   "cpus": 1,
   "mem_gb": 4
  },
+ "trk_numbers": {
+  "wall": 30,
+  "cpus": 1,
+  "mem_gb": 4
+ },
  "order_time_loc": {
   "wall": 168,
   "cpus": 20,
