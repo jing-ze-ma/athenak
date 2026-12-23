@@ -307,7 +307,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       }
       // ray_trk_own (read only when named, -1): below this shell of the mesh every shell
       // has a family of tangents of its own, above it two shells share one; -1: below
-      // the first rung (the photosphere); 0: nowhere
+      // the first rung (the photosphere), everywhere without one; 0: nowhere
       trk_own = -1;
       if (pin->DoesParameterExist("rad_vet","ray_trk_own")) {
         trk_own = pin->GetInteger("rad_vet","ray_trk_own");

@@ -899,7 +899,8 @@ void RadiationVet::TrkSetup(int i0) {
   // fill the upper half of the lower one and the lower half of the upper one.  Where S
   // changes from shell to shell and the gas is opaque enough to show it, the light then
   // goes up and down from one shell to the next.  There every shell has a family (ray_trk_own)
-  const int so = (trk_own < 0) ? D.rung : trk_own;
+  // (no rung with t < 1 on the ladder: at every shell)
+  const int so = (trk_own >= 0) ? trk_own : (D.rung >= 0) ? D.rung : i0 + n1;
   if (so > i0) {rg.own = std::min(so - i0 + (so & 1), n1);}   // (pairs on even shells)
   trk::Mesh M;
   trk::MeshCs Mc;
