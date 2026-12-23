@@ -102,6 +102,9 @@ struct EOS_Data {
   // <hydro|mhd>/wb_ext_ref: the well-balanced x1 PLM keeps its background at an extremum
   // that the background has too (reconstruct/wb_recon.hpp, WbGasExtremum)
   bool wb_ext_ref = false;
+  // <hydro|mhd>/wb_ext_keep: ... at every extremum: background + limited deviation in all
+  // cells, continuous in the data (only a negative face still takes the plain PLM)
+  bool wb_ext_keep = false;
   // <hydro|mhd>/wb_plm_range: bound the well-balanced x1 faces by the 3-cell data range
   // (reconstruct/wb_plm_blend.hpp)
   bool wb_plm_range = false;

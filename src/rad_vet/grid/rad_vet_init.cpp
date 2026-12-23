@@ -42,10 +42,9 @@ namespace {
 // ScratchView keys carved over the intensities (ScratchCarve): each use writes what it
 // reads within one call, with no closure build inside it: the write-back's layer and L_z
 // sums (LayerShare, WriteBack); the layer interface's matched fluxes (LayerOperatorMatch,
-// LayerSlopeRHS); the ring channels and the faces' Pi of the cell F rows (HrCellFlux:
-// cln_hrrg, cln_hrpq); implicit pdv's p v
-// faces (PdvHydro, PdvStage); the write-back's (WriteBack); the cell F, L_z and flux cap
-// rows (HrCellFlux, FluxConeState, FloorGasCap); the thin h (FaceCoefficients).  A
+// LayerSlopeRHS); the faces' Pi of the cell F rows (HrCellFlux: cln_hrpq); implicit
+// pdv's p v faces (PdvHydro, PdvStage); the write-back's (WriteBack); the cell F, L_z
+// and flux cap rows (HrCellFlux, FluxConeState, FloorGasCap); the thin h (FaceCoefficients).  A
 // build's scratch above the intensities shares their memory (MemArenaBind)
 // groups: 0 the layers', one after the other; 1 (HrCellFlux, FluxConeState), 2 (the
 // write-back after it) and 3 (the pressure work, the thin h) are never live together nor
@@ -54,7 +53,7 @@ namespace {
 // rows and the mg levels
 struct Carve {const char *k; int g;};
 const Carve kCarve[] = {{"cln_lay", 0}, {"cln_lays", 0}, {"cln_lsh", 0},
-                        {"cln_hrpq", 1}, {"cln_hrrg", 1}, {"cln_fcx", 1}, {"cln_lxx", 1},
+                        {"cln_hrpq", 1}, {"cln_fcx", 1}, {"cln_lxx", 1},
                         {"cln_hnd", 2}, {"cln_ekdp", 2}, {"cln_lzw", 2}, {"cln_lzq", 2},
                         {"cln_pdvq", 3}, {"cln_pdvf", 3}, {"cln_thinh", 3},
                         {"cln_pcrf", 4} };
@@ -826,11 +825,9 @@ std::array<int64_t, 5> RadiationVet::MemArenaCarves() const {
   const int64_t n3 = (id.nx3 > 1) ? id.nx3 + 2*id.ng : 1, g = nmb*n3*n2*n1;
   const int64_t a = nmb*id.nx3*id.nx2*id.nx1, pad = 64*8;   // (the alignments)
   const int nf = pm->three_d ? 3 : (pm->multi_d ? 2 : 1);
-  const bool curv = pm->use_spherical_polar || pm->use_cubed_sphere;
   std::array<int64_t, 5> n;
   n[0] = pm->layered ? 2*nmb*n3*n2*(n1 + 1) + 3*g + pad : 0;
-  n[1] = (pm->use_cubed_sphere ? 0 : 3*nf*g) + ((curv && cln_verbose > 0) ? 3*a : 0) +
-         3*a + g + pad;
+  n[1] = (pm->use_cubed_sphere ? 0 : 3*nf*g) + 3*a + g + pad;
   n[2] = (4 + (cln_lzbook ? 1 : 0) + (cln_lzro ? 1 : 0))*g + pad;
   n[3] = (cln_pdv ? 7 : 1)*g + pad;
   if (cln_pdv) n[3] += g;
