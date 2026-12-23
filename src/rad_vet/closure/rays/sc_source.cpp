@@ -233,7 +233,6 @@ void RadiationVet::VetRaySource(const bool cut) {
   // kP/chi >> 1 (2000 at a red giant's photosphere); the iterate's T, the root at the
   // last pass's flux and opacities, left a false source there: E swung step by step
   const bool gx = ray_groot && cln_iwiter && cln_feedback && !rea;
-  if (gx && MlatSolve()) RadVetFatal("ray_gas_root: not with merged lateral groups");
   FluidRef fl = FluidRef::Get(pmy_pack);
   auto uh = fl.u0;
   auto eos = fl.eos;
@@ -254,11 +253,19 @@ void RadiationVet::VetRaySource(const bool cut) {
   const bool opac_zero_ = opac_zero;
   auto cnt = vray_cnt;
   Kokkos::deep_copy(DevExeSpace(), Kokkos::subview(cnt, 2), 0.0);
+  // (merged lateral groups: one T root per group, as NewtonUpdate's; a first pass of the
+  // kernel leaves the heat of the row, eint + kick heat + h c kE E0, for the group's mean)
+  const bool ml = gx && thermal && MlatSolve();
+  DvceArray5D<Real> mq;
+  if (ml) mq = ScratchView<DvceArray5D<Real>>("cln_mlt", nmb1 + 1, 1, uh.extent_int(2),
+                                              uh.extent_int(3), uh.extent_int(4));
   const int ni = ie - is + 1, nji = (je - js + 1)*ni, nkji = (ke - ks + 1)*nji;
   // the radial width: face radii where MakeArgs sets them (sph, str1, cub); a uniform
   // Cartesian mesh leaves x.x1f unset, there the MeshBlock's dx1
   const bool fx1 = x.sph || x.str1 || x.cub;
   auto &mbsize = pmy_pack->pmb->mb_size;
+  for (int pass = ml ? 0 : 1; pass < 2; ++pass) {
+  const bool heat = (pass == 0);
   par_for_lb("vet_ray_src", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     // chi_r: the rays' chi floored at an optical depth kVetRayTauMin per cell (radial
@@ -294,7 +301,7 @@ void RadiationVet::VetRaySource(const bool cut) {
       z += bf + ba;
       if (2.0*bf > (1.0 + ba)*e) {
         bf = 0.5*(1.0 + ba)*e;
-        ClampCount(x.ccnt, VET_CC_YR);
+        if (!heat) ClampCount(x.ccnt, VET_CC_YR);
       }
       if (!opac_zero_) {e += ba*e - 2.0*bf;}
     }
@@ -304,8 +311,13 @@ void RadiationVet::VetRaySource(const bool cut) {
       if (gx) {
         Real ei = x.w(m,CLW_EI,k,j,i);
         for (int c = 0; c < 3; ++c) ei += 0.5*SQR(x.w(m,CLW_DM+c,k,j,i))/uh(m,IDN,k,j,i);
+        ei += hc*opac_(m,VET_OP_E,k,j,i)*e;
+        if (heat) {
+          mq(m,0,k,j,i) = ei;
+          return;
+        }
         tg = ExchangeTemperature(eos, uh(m,IDN,k,j,i), hc*opac_(m,VET_OP_P,k,j,i)*ar,
-                                 ei + hc*opac_(m,VET_OP_E,k,j,i)*e, tg, rtol);
+                                 ml ? mq(m,0,k,j,i) : ei, tg, rtol);
       }
       Real t2 = tg*tg;
       z += tg + opac_(m,VET_OP_P,k,j,i) + opac_(m,VET_OP_E,k,j,i);
@@ -331,6 +343,8 @@ void RadiationVet::VetRaySource(const bool cut) {
       Kokkos::atomic_max(&cnt(2), m*nkji + (k-ks)*nji + (j-js)*ni + i - is + 1.0);
     }
   });
+  if (heat) MlatMean(mq, 0);
+  }
   if (const char *trk = std::getenv("TRK_DUMP")) {   // TEST (ray_trk): active cells of
     static int ncall = 0;                            // ln chi, ln S, beta, E, F to a file
     if (cut) {
