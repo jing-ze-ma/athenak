@@ -1813,6 +1813,55 @@ void RadiationVet::TrkRedo(const bool save) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void TrkLagTell
+//! \brief to the log: at how many of the held numbers the lag is not 0, and its size over the
+//! cell's source
+
+void TrkLagTell(const TrkData &D, const int cyc) {
+  const TrkStep<TRK_SP> sp = TrkLaneStep<TRK_SP>(D);
+  const TrkStep<TRK_CS> cu = TrkLaneStep<TRK_CS>(D);
+  const bool cub = (D.ce.g == TRK_CS);
+  const int n3 = D.n3, cc = D.hs[std::min(D.ic, D.n1)].c0;
+  const int64_t nh = D.nh;
+  auto e = D.lac;
+  auto cs = D.cs;
+  auto sg = D.sg;
+  auto ps = D.pt.s;
+  DvceArray1D<Real> h("trk_tell", 8);
+  Kokkos::parallel_for("trk_tell", Kokkos::RangePolicy<DevExeSpace,
+                       Kokkos::IndexType<int64_t>>(0, 2*static_cast<int64_t>(D.pt.n)*n3),
+  KOKKOS_LAMBDA(const int64_t t) {
+    const int64_t r = t/n3;
+    const int a = t % n3;
+    const TrkSeg g = sg(ps(r/2));
+    int b = 0;   // (0: below the ray cut)
+    if (g.c >= cc) {
+      const int k = cub ? cu.To(a, g.dk) : sp.To(a, g.dk);
+      const Real x = fabs(e(r*nh + a))/cs(static_cast<int64_t>(g.c)*n3 + k).s;
+      b = !(x > 0.0) ? 1 : (x < 1.0e-6) ? 2 : (x < 1.0e-4) ? 3 : (x < 1.0e-3) ? 4 :
+          (x < 1.0e-2) ? 5 : (x < 0.1) ? 6 : 7;
+    }
+    Kokkos::atomic_add(&h(b), 1.0);
+  });
+  auto y = Kokkos::create_mirror_view_and_copy(HostMemSpace(), h);
+  Real big = 8.0e-9*D.pt.n*nh;
+#if MPI_PARALLEL_ENABLED
+  if (D.nr > 1) {
+    MPI_Allreduce(MPI_IN_PLACE, y.data(), 8, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+    MPI_Allreduce(MPI_IN_PLACE, &big, 1, MPI_ATHENA_REAL, MPI_MAX, MPI_COMM_WORLD);
+  }
+#endif
+  Real n = 0.0;
+  for (int b = 1; b < 8; ++b) {n += y(b);}
+  const Real f = 100.0/std::max(n, 1.0);
+  if (D.me != 0) {return;}
+  std::printf("RAYLAG cycle %d: %.3e held above the cut, %.3e below, %.3f GB a state on the "
+              "fullest GPU; |lag|/S in %%: 0 %.3g, < 1e-6 %.3g, < 1e-4 %.3g, < 1e-3 %.3g, < "
+              "1e-2 %.3g, < .1 %.3g, more %.3g\n", cyc, n, y(0), big, f*y(1), f*y(2), f*y(3),
+              f*y(4), f*y(5), f*y(6), f*y(7));
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::TrkPass
 //! \brief one ray build: the tallies, then the face sums in cln_s (each cell its low
 //! faces, a MeshBlock's high faces in its ghost slots) and X in fvc_dsb
@@ -1853,6 +1902,11 @@ void RadiationVet::TrkPass() {
     const bool two = old && vgd_tdq > 0.0 && trk_s2;
     D.la0 = old ? TrkLag(two ? vgd_tdp : vgd_tds, false) : DvceArray1D<float>();
     D.la1 = two ? TrkLag(vgd_tds, false) : D.la0;
+    if (cln_verbose > 0 && D.me == 0) {
+      std::printf("RAYLAG cycle %d q %.3e: past states %d, their lags held %d %d; kept %d, m %d\n",
+                  pmy_pack->pmesh->ncycle, vgd_tdq, old + two, D.la0.size() > 0,
+                  D.la1.size() > 0, put, D.pt.m);
+    }
     if (two && (D.la0.size() > 0) != (D.la1.size() > 0)) {   // (one of them settled)
       DvceArray1D<float> z("trk_lag0", std::max(D.la0.size(), D.la1.size()));
       if (D.la0.size() == 0) {D.la0 = z;} else {D.la1 = z;}
@@ -1896,6 +1950,7 @@ void RadiationVet::TrkPass() {
     walk(b, false);
     if (own.size() > 0) {TrkLayOwn(b, own);}
   });
+  if (cln_verbose > 0 && D.lac.size() > 0) {TrkLagTell(D, pmy_pack->pmesh->ncycle);}
   TrkPhase("ph:trk_reduce");
   TrkReduce(D);
   TrkSpent(D.rv);
