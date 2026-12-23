@@ -88,7 +88,7 @@ struct TrkPiece {int l, s, n, f, x, h;};
 struct TrkPts {
   int m = -1;                   // 0: every crossing
   int n = 0;                    // own ones
-  int64_t na = 0;               // all ranks'
+  int64_t a0 = 0, na = 0;       // this rank's first one of all, how many
   DvceArray1D<int> p0, s, x;    // line: its first; its segment, twice its middle
 };
 // of a length in the lines' units

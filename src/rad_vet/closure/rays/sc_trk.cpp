@@ -1385,6 +1385,8 @@ void TrkHold(TrkData &D, const int m) {
 #if MPI_PARALLEL_ENABLED
   if (D.nr > 1) {
     MPI_Allreduce(&n, &P.na, 1, MPI_INT64_T, MPI_SUM, MPI_COMM_WORLD);
+    MPI_Exscan(&n, &P.a0, 1, MPI_INT64_T, MPI_SUM, MPI_COMM_WORLD);
+    if (D.me == 0) {P.a0 = 0;}
   }
 #endif
   D.pt = P;
@@ -1693,6 +1695,7 @@ static bool SameLight(const RayArr5D &a, const RayArr5D &b) {
 void RadiationVet::TrkMove(const int i0) {
   const int j0 = trk->i0;
   trk = nullptr;
+  trk_lags.clear();   // (they lie on the old lines)
   TrkSetup(i0);
   if (global_variable::my_rank == 0 && cln_verbose > 0) {
     std::printf("CLEAN ray TD re-make cycle %d base %d -> %d (cut %d): new lines\n",
@@ -1790,6 +1793,11 @@ void RadiationVet::TrkHoldTo(const int m) {
   }
 }
 
+void RadiationVet::TrkThin() {
+  if (trk == nullptr || trk_old == 0 || trk->pt.m >= TrkHoldNow() - 1) {return;}
+  TrkHoldTo(TrkHoldNow());
+}
+
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::TrkRedo
 //! \brief the first step's redos (ClosureRedo) take I^0 again: on the lines and with the
@@ -1799,11 +1807,22 @@ void RadiationVet::TrkRedo(const bool save) {
   if (save) {
     trk_0[0] = trk->i0;
     trk_0[1] = trk->ic;
+    trk_0[2] = trk->pt.m;
+    auto e = TrkLag(vgd_tds, false);
+    trk_0l = HostArray1D<float>("trk_0l", e.size());
+    Kokkos::deep_copy(trk_0l, e);
     return;
   }
+  trk_lags.clear();
   if (trk->i0 != trk_0[0]) {
     trk = nullptr;
     TrkSetup(trk_0[0]);
+  }
+  if (trk_old != 0 && trk->pt.m != trk_0[2]) {TrkHold(*trk, trk_0[2]);}
+  if (trk_0l.size() > 0) {
+    DvceArray1D<float> e("trk_lag", trk_0l.size());
+    Kokkos::deep_copy(e, trk_0l);
+    trk_lags.push_back({vgd_tds, e});
   }
   TrkCut(*trk, trk_0[1]);
   if (cln_rcut_on) {
@@ -1845,10 +1864,9 @@ void RadiationVet::TrkPass() {
   // (a start with the light of the cells alone: its lag behind the static light is held)
   D.loc = trk_old != 0 && vgd_tdloc && vgd_tdf && !cln_insteady;
   if (trk_old != 0) {
-    if (put && vgd_tdq > 0.0) {   // (a shorter step at once, a longer one from twice on)
-      const int m = TrkHoldNow();
-      if (D.pt.m > m || D.pt.m < m - 1) {TrkHoldTo(m);}
-    }
+    // (a shorter step at once, a longer one from twice on and once it is accepted, TrkThin:
+    // a step tried again finds the lags it began with)
+    if (put && vgd_tdq > 0.0 && D.pt.m > TrkHoldNow()) {TrkHoldTo(TrkHoldNow());}
     const bool old = vgd_tdq != 0.0 && !vgd_tdf && !cln_insteady;
     const bool two = old && vgd_tdq > 0.0 && trk_s2;
     D.la0 = old ? TrkLag(two ? vgd_tdp : vgd_tds, false) : DvceArray1D<float>();
@@ -2521,6 +2539,7 @@ void RadiationVet::TrkTdInit() {
       vgd_tdoa = vgd_tda;
       vgd_tdook = true;
     }
+    if (trk_old != 0) {TrkLagRead();}
     vgd_tdrcyc = pmy_pack->pmesh->ncycle;   // (a redo of this step: HrTdRedo)
     vgd_tdrta = vgd_tda;
     vgd_tdrok = vgd_tdook;
@@ -2551,6 +2570,116 @@ void RadiationVet::TrkRstLoad(const RayArr5D &x, const int q) {
     }
   }
   Kokkos::deep_copy(x, h);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::TrkLagWrite, TrkLagRead
+//! \brief the light's lag in the restart file, behind all MeshBlocks' records: a header, then
+//! the lag of I^n and of I^{n-1} (none of a settled light) by global point, way and lane,
+//! every rank its own lines' run: any number of ranks and any MeshBlocks read it back
+
+namespace {
+constexpr int kTrkHd = 512;                    // the header's bytes
+constexpr int64_t kTrkIo = int64_t{1} << 26;   // values at a time through the host
+
+// (l: 1 the lag of I^n is there, 2 that of I^{n-1})
+void TrkLagHead(const TrkData &D, const int *set, const int64_t l, int64_t *h) {
+  const int64_t v[] = {0x4b52545941524d56, 4, l, D.pt.m, D.pt.na, D.i0, D.n1, D.nct, D.n3,
+                       static_cast<int64_t>(D.nsg), set[0], set[1], set[2], set[3], set[4],
+                       D.nru, D.ng, D.nh};
+  std::fill(h, h + kTrkHd/8, 0);
+  std::copy(std::begin(v), std::end(v), h);
+}
+}  // namespace
+
+void RadiationVet::TrkLagWrite(IOWrapper &f, const IOWrapperSizeT at, const bool one) {
+  if (!vgd_trk || trk == nullptr || trk_old == 0 || !vgd_tds.is_allocated()) {return;}
+  TrkData &D = *trk;
+  DvceArray1D<float> e[2] = {TrkLag(vgd_tds, false), DvceArray1D<float>()};
+  if (vgd_tdook) {e[1] = TrkLag(vgd_tdo, false);}
+  int has = (e[0].size() > 0 ? 1 : 0) + (e[1].size() > 0 ? 2 : 0);
+  int64_t n = 2*static_cast<int64_t>(D.pt.n)*D.nh, nm = n;
+#if MPI_PARALLEL_ENABLED   // (a rank without lines; packed files: as many flushes everywhere)
+  MPI_Allreduce(MPI_IN_PLACE, &has, 1, MPI_INT, MPI_BOR, MPI_COMM_WORLD);
+  if (!one) {MPI_Allreduce(MPI_IN_PLACE, &nm, 1, MPI_INT64_T, MPI_MAX, MPI_COMM_WORLD);}
+#endif
+  int64_t h[kTrkHd/8];
+  TrkLagHead(D, trk_set, has, h);
+  auto put = [&](const void *p, const IOWrapperSizeT m, const IOWrapperSizeT o) {
+    if (f.Write_any_type_at(p, m, o, "byte", one) != m) {
+      TrkFatal("the light's lag was not written to the restart file");
+    }
+    f.PackFlush();   // (p is used again)
+  };
+  if (D.me == 0 || one) {put(h, kTrkHd, at);} else {f.PackFlush();}
+  const IOWrapperSizeT z = sizeof(float);
+  const int64_t nt = one ? n : 2*D.pt.na*D.nh, s0 = one ? 0 : 2*D.pt.a0*D.nh;
+  const int64_t io = kTrkIo/D.nh*D.nh;
+  HostArray1D<float> b("trk_io", has ? std::min(n, io) : 0);
+  int64_t o = at + kTrkHd;
+  for (int q = 0; q < 2; ++q) {
+    if (!(has & (q + 1))) {continue;}
+    for (int64_t c = 0; c < nm; c += io) {
+      const int64_t m = std::min(io, n - c);
+      if (m <= 0) {f.PackFlush(); continue;}
+      const auto r = std::make_pair(c, c + m);
+      Kokkos::deep_copy(Kokkos::subview(b, std::make_pair(int64_t{0}, m)),
+                        Kokkos::subview(e[q], r));
+      if (f.Packed()) {
+        f.PackAdd(b.data(), z, D.nh, 1, m/D.nh, o + (s0 + c)*z);
+        f.PackFlush();
+      } else {
+        put(b.data(), m*z, o + (s0 + c)*z);
+      }
+    }
+    o += nt*z;
+  }
+}
+
+void RadiationVet::TrkLagRead() {
+  if (trk_rstf.empty()) {return;}
+  TrkData &D = *trk;
+  int64_t h[kTrkHd/8], g[kTrkHd/8] = {0};
+  IOWrapper f;
+  f.Open(trk_rstf.c_str(), IOWrapper::FileMode::read, trk_rst1);
+  bool ok = f.Read_bytes_at(g, 1, kTrkHd, trk_rsta, trk_rst1) == kTrkHd && g[1] == 4 &&
+            g[3] >= 0 && g[3] <= 30;
+  if (ok) {   // (the file's choice of points)
+    if (g[3] != D.pt.m) {TrkHold(D, g[3]);}
+    TrkLagHead(D, trk_set, g[2], h);
+    if (trk_rst1) {h[4] = g[4];}
+    ok = std::equal(h, h + kTrkHd/8, g);
+  }
+#if MPI_PARALLEL_ENABLED
+  MPI_Allreduce(MPI_IN_PLACE, &ok, 1, MPI_CXX_BOOL, MPI_LAND, MPI_COMM_WORLD);
+#endif
+  if (!ok && D.me == 0) {
+    std::printf("<rad_vet> NOTE ray_trk: the restart file has no lag of the light on these "
+                "lines: it starts settled\n");
+  }
+  const int64_t n = 2*static_cast<int64_t>(D.pt.n)*D.nh;
+  const int64_t nt = trk_rst1 ? n : 2*D.pt.na*D.nh, s0 = trk_rst1 ? 0 : 2*D.pt.a0*D.nh;
+  const IOWrapperSizeT z = sizeof(float);
+  HostArray1D<float> b("trk_io", (ok && g[2]) ? std::min(n, kTrkIo) : 0);
+  int64_t o = trk_rsta + kTrkHd;
+  for (int q = 0; q < 2 && ok; ++q) {
+    if (!(g[2] & (q + 1))) {continue;}
+    const RayArr5D &x = q ? vgd_tdo : vgd_tds;
+    if (n > 0 && x.is_allocated()) {
+      DvceArray1D<float> e("trk_lag", n);
+      for (int64_t c = 0; c < n; c += kTrkIo) {
+        const int64_t m = std::min(kTrkIo, n - c);
+        if (f.Read_bytes_at(b.data(), 1, m*z, o + (s0 + c)*z, trk_rst1) != m*z) {
+          TrkFatal("the light's lag in the restart file is not complete");
+        }
+        Kokkos::deep_copy(Kokkos::subview(e, std::make_pair(c, c + m)),
+                          Kokkos::subview(b, std::make_pair(int64_t{0}, m)));
+      }
+      trk_lags.push_back({x, e});
+    }
+    o += nt*z;
+  }
+  f.Close(trk_rst1);
 }
 
 //----------------------------------------------------------------------------------------
@@ -2630,6 +2759,9 @@ void RadiationVet::TrkTdPoison() {
   for (const RayArr5D &a : {vgd_tdp, trk_cur}) {
     if (!a.is_allocated() || SameLight(a, vgd_tds) || SameLight(a, vgd_tdo)) {continue;}
     Kokkos::deep_copy(a, RayReal(cln_poison));
+    for (auto &p : trk_lags) {
+      if (SameLight(p.first, a)) {Kokkos::deep_copy(p.second, static_cast<float>(cln_poison));}
+    }
   }
 }
 

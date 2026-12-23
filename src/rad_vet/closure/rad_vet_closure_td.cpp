@@ -269,6 +269,7 @@ void RadiationVet::HrTdAccept() {
     CellsWithoutRays();
   }
   if (cln_raybad) RadVetFatal("the rays of an accepted step are not finite");
+  if (vgd_trk) {TrkThin();}
   vgd_tdq = 0.0;
   vgd_tdst[0] = vgd_tdst[1] = -1.0;
   vgd_tds2ok = false;
