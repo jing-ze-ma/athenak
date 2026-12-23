@@ -91,7 +91,7 @@ enum TrkKind {TRK_SP = 0, TRK_CS = 1, TRK_CART = 2};
 // kd = 0 (the shell-mean star's one lane): no shifts
 template <int G> struct TrkStep;
 template <> struct TrkStep<TRK_SP> {
-  static constexpr bool rec = true;   // (the tallies' own records, TrkRec)
+  static constexpr bool rec = false;   // (true: the tallies read their own records, TrkRec, 40 B a value)
   int n, kd;
   KOKKOS_FORCEINLINE_FUNCTION int To(const int a, const int dk) const {
     int k = a + (dk & kd);
