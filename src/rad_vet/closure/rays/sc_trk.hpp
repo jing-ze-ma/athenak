@@ -87,8 +87,15 @@ struct TrkRate {float s, c;};
 // flux (TrkBeamOf; the last: crossings of the cell); signed
 struct TrkBeam {float a, b[3];};
 KOKKOS_INLINE_FUNCTION
-TrkBeam TrkBeamOf(const Real, const Real, const Real, const Real, const int) {
-  return {0.0f, {0.0f, 0.0f, 0.0f}};
+TrkBeam TrkBeamOf(const Real J, const Real h0, const Real h1, const Real h2, const int n) {
+  // a/(1 - b.n)^4 has these J and H; not narrower than the solid angle of one crossing
+  const Real h = sqrt(h0*h0 + h1*h1 + h2*h2), aj = fabs(J);
+  if (!(aj > 0.0) || !(h > 0.0)) {return {static_cast<float>(J), {0.0f, 0.0f, 0.0f}};}
+  const Real f = fmin(h/aj, 1.0);
+  const Real b = fmin(3.0*f/(2.0 + sqrt(4.0 - 3.0*f*f)), fmax(1.0 - 10.5/fmax(n, 1), 0.0));
+  const Real c = 1.0 - b*b, k = ((J > 0) ? b : -b)/h;
+  return {static_cast<float>(3.0*J*c*c*c/(3.0 + b*b)),
+          {static_cast<float>(k*h0), static_cast<float>(k*h1), static_cast<float>(k*h2)}};
 }
 struct TrkArea {Real r0, r1, t0, t1, p0, p1;};   // a cell's faces: r, theta, phi (low, high)
 
@@ -241,7 +248,7 @@ void TrkOver(const int f, Real *h) {
 }
 struct TrkVec {TrkReal a, b, c, d;};         // beta and gamma
 struct TrkSlope {TrkReal a, b, c;};          // slopes of S (half a cell)
-struct TrkLight {TrkReal i, d, s;};          // mean light, exit's D, exit's Sx
+struct TrkLight {TrkReal i, d, s, e;};          // mean light, exit's D and Sx, mean lag
 struct TrkExit {TrkReal d, s;};
 
 // a batch's light, a row per place (less the batch's first): the n lanes' mean light, then
@@ -249,13 +256,17 @@ struct TrkExit {TrkReal d, s;};
 struct TrkStore {
   DvceArray1D<TrkReal> v;
   int n;
-  KOKKOS_INLINE_FUNCTION TrkReal &I(const size_t r, const int a) const {return v(3*r*n + a);}
+  KOKKOS_INLINE_FUNCTION TrkReal &I(const size_t r, const int a) const {return v(4*r*n + a);}
+  KOKKOS_INLINE_FUNCTION TrkReal &E(const size_t r, const int a) const {
+    return v((4*r + 3)*n + a);
+  }
   KOKKOS_INLINE_FUNCTION TrkExit &X(const size_t r, const int a) const {
-    return *reinterpret_cast<TrkExit *>(&v((3*r + 1)*n + 2*a));
+    return *reinterpret_cast<TrkExit *>(&v((4*r + 1)*n + 2*a));
   }
   KOKKOS_INLINE_FUNCTION void Put(const size_t r, const int a, const TrkLight &o) const {
     I(r,a) = o.i;
     X(r,a) = TrkExit{o.d, o.s};
+    E(r,a) = o.e;
   }
 };
 
@@ -498,6 +509,7 @@ struct TrkData {
   DvceArray1D<TrkBeam> eb;
   DvceArray1D<TrkReal> q;            // one batch (TrkStore)
   DvceArray1D<TrkCell> st;           // (2*line + way, lane): D, Sx where a piece ended
+  bool lag = false;                  // the walk filled the store's E
   DvceArray1D<float> sr, se;         // the steady light's rate over c, and the lag, there
   DvceArray1D<Real> cnt;             // a walk's nneg
   DvceArray1D<TrkCell> b0;           // (line, lane): the entering D, Sx at the cut
