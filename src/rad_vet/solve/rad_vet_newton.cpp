@@ -343,7 +343,7 @@ void RadiationVet::PassClosure(SolvePass &p) {
     if (!p.opr) FaceCoefficients();   // (else in StageOpacity)
     if (!p.opr) FluxCeiling();
     if (!p.opr) FaceBracket();
-    if (cln_feedback) AdvectiveCoefficients();
+    if (cln_feedback && !p.opr) AdvectiveCoefficients();   // (else once, below)
   }
   if (p.opr) {
     StageOpacity();
