@@ -94,9 +94,10 @@ int RadiationVet::RayShares() {
   SolveArgs x = MakeArgs();
   auto cs_ = vray_cs;
   const Real thk = cln_rcut_thick;
-  // a cell's optical depth along r and R^2 = (|grad S|/(chi S))^2
-  auto cell = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &tc) {
-    const Real chi = exp(cs_(m,0,k,j,i));
+  // a cell's optical depth along r, its chi and (|grad S|/S)^2
+  auto cell = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i, Real &tc,
+                            Real &chi) {
+    chi = exp(cs_(m,0,k,j,i));
     tc = chi*(x.x1f(m,i+1) - x.x1f(m,i));
     Real r2 = 0.0;
     for (int dir = 0; dir < nf; ++dir) {
@@ -110,7 +111,7 @@ int RadiationVet::RayShares() {
       }
       r2 += g*g;
     }
-    return r2/SQR(chi);
+    return r2;
   };
   // a: R and - t of every shell of the mesh
   std::vector<Real> a(2*nx1, -std::numeric_limits<Real>::max());
@@ -129,8 +130,8 @@ int RadiationVet::RayShares() {
       if (i < is || i >= is + n1) return static_cast<Real>(0.0);
       const Real w = area(m,k,j,i);
       if (n == 2) return w;
-      Real tc;
-      const Real r2 = cell(m, k, j, i, tc);
+      Real tc, chi;
+      const Real g2 = cell(m, k, j, i, tc, chi), r2 = g2/SQR(chi);
       return w*((n == 0) ? SQR(fmin(r2, 10.0/3.0)) : exp(-tc));
     }, v, true);
     for (int l = 0; l < nx1; ++l) {
@@ -147,10 +148,10 @@ int RadiationVet::RayShares() {
       Real r = 0.0, t = 0.0;
       Kokkos::parallel_reduce(Kokkos::TeamThreadRange(tm, nk*nj),
       [&](const int c, Real &rm, Real &tn) {
-        Real tc;
-        const Real r2 = cell(m, ks + c/nj, js + c % nj, i, tc);
+        Real tc, chi;
+        const Real r2 = cell(m, ks + c/nj, js + c % nj, i, tc, chi);
         const Real w = (thk > 0.0) ? fmax(1.0 - tc/thk, 0.0) : 1.0;
-        rm = fmax(rm, w*sqrt(r2));
+        rm = fmax(rm, w*sqrt(r2)/chi);
         tn = fmin(tn, tc);
       }, Kokkos::Max<Real>(r), Kokkos::Min<Real>(t));
       q(b,0) = r;
