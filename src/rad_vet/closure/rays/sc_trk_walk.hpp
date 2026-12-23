@@ -297,9 +297,9 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   auto core = D.core;
   auto co = D.co;
   const TrkStore q = {D.q, n3};
-  auto nw = D.nw;   // (ray_trk_wall)
+  auto wn = D.nw;   // (ray_trk_wall)
   auto qs = D.qs;
-  const bool wall = !TD && (nw.size() > 0);
+  const bool wall = !TD && (wn.size() > 0);
   auto b0 = D.b0;
   auto sr = D.sr, se = D.se;
   auto rt = D.rt;
@@ -408,7 +408,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       };
       o.sm = o.vx = 0.0;
       if (!TD && wall) {
-        const float *w = &nw(static_cast<int64_t>(c)*TRK_NW);
+        const float *w = &wn(static_cast<int64_t>(c)*TRK_NW);
         const TrkReal a = TrkNodeAt(w, p[0], p[1], p[2]), b = TrkNodeAt(w, q[0], q[1], q[2]);
         const TrkReal m = TrkNodeAt(w, 0.5f*(p[0] + q[0]), 0.5f*(p[1] + q[1]),
                                     0.5f*(p[2] + q[2]));
