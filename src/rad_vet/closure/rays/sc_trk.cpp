@@ -889,35 +889,56 @@ void RadiationVet::TrkSetup(int i0) {
   // the leaves' lines: runs of about equal numbers of segments (6 GB of light, the same ones
   // on any number of ranks).  The lines come family by family and a family's crossings cost
   // their own time, so the leaves take the runs in turn, up and down: each holds some of
-  // every kind
+  // every kind.  Merged lines: every rung waits for all leaves, so the lines are shared out
+  // kind by kind, those that end at one rung (tangents, merged ones) alike to all leaves
   std::vector<int> lf;   // the leaves' first lines
   {
     const double b = 2.0*n3*sizeof(TrkLight)*nsg/D.ng;
     const int nbl = std::max(1, static_cast<int>(std::ceil(b/6.0e9)));
-    const int nru = std::min(nbl, nlg/D.ng)*D.ng;
-    if (nru < 1) {TrkFatal("fewer lines than leaves");}
-    std::vector<int> c = {0};
-    for (int l = 1; l < nlg; ++l) {
-      const int left = nru - static_cast<int>(c.size());
-      if (left > 0 && (nlg - l == left || static_cast<double>(all[l].s0)*nru >=
-                                          static_cast<double>(nsg)*c.size())) {
-        c.push_back(l);
-      }
+    if (nlg < D.ng) {TrkFatal("fewer lines than leaves");}
+    auto kind = [&](const trk::Line &l) {
+      return (rg.f0 < 0) ? 0 : 2*l.e[1][0] + (l.core > 1 ? 1 : 0);
+    };
+    if (rg.f0 >= 0) {
+      std::stable_sort(all.begin(), all.end(), [&](const trk::Line &x, const trk::Line &y) {
+        return kind(x) < kind(y);
+      });
     }
-    c.push_back(nlg);
-    D.nru = nru;
+    std::vector<std::vector<int>> of(D.ng);   // (each leaf's lines)
+    D.nru = 0;
+    for (int l0 = 0, l1 = 0; l0 < nlg; l0 = l1) {
+      size_t ns = 0;
+      while (l1 < nlg && kind(all[l1]) == kind(all[l0])) {ns += all[l1++].ns;}
+      const int nl = l1 - l0, nr = std::max(1, static_cast<int>(std::ceil(
+                                   static_cast<double>(nbl)*ns/nsg)));
+      const int nru = std::min(nr*D.ng, std::max(D.ng, nl/D.ng*D.ng));
+      // (runs l0 + c[r] .. of a kind; fewer lines than leaves: a line each)
+      std::vector<int> c = {0};
+      size_t s = 0;
+      for (int l = 1; l < nl; ++l) {
+        s += all[l0+l-1].ns;
+        const int left = nru - static_cast<int>(c.size());
+        if (left > 0 && (nl - l <= left || static_cast<double>(s)*nru >=
+                                           static_cast<double>(ns)*c.size())) {
+          c.push_back(l);
+        }
+      }
+      c.resize(nru + 1, nl);
+      for (int r = 0; r < nru; ++r) {
+        const int q = r/D.ng, f = (q % 2 == 0) ? r % D.ng : D.ng - 1 - r % D.ng;
+        for (int l = c[r]; l < c[r+1]; ++l) {of[f].push_back(l0 + l);}
+      }
+      D.nru += nru;
+    }
     std::vector<trk::Line> T;
     T.reserve(nlg);
     size_t n = 0;
     for (int f = 0; f < D.ng; ++f) {
       lf.push_back(T.size());
-      for (int q = 0; q < nru/D.ng; ++q) {
-        const int r = q*D.ng + ((q % 2 == 0) ? f : D.ng - 1 - f);
-        for (int l = c[r]; l < c[r+1]; ++l) {
-          T.push_back(all[l]);
-          T.back().s0 = n;
-          n += all[l].ns;
-        }
+      for (int l : of[f]) {
+        T.push_back(all[l]);
+        T.back().s0 = n;
+        n += all[l].ns;
       }
     }
     std::swap(all, T);
