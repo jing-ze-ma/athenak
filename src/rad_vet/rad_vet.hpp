@@ -1338,8 +1338,31 @@ class RadiationVet {
   // the light's lag behind the static one at the lines' points (TrkPts), with each state of
   // the cells; the stretches ray_trk_hold c dt long (0: every crossing)
   Real trk_hold = 1.0, trk_holdr = 0.25;   // (and at most ray_trk_hold_r r)
-  std::vector<std::pair<RayArr5D, DvceArray1D<float>>> trk_lags;
+  // (rows: those of the stretches that reach above the ray cut it was made with, TrkPts::up)
+  struct TrkLagOf {RayArr5D first; DvceArray1D<float> second; int cut, m;};
+  std::vector<TrkLagOf> trk_lags;
   DvceArray1D<float> TrkLag(const RayArr5D &x, const bool make);
+  // rays_td_old = host: a second-order build writes its lag over that of I^{n-1}, which it
+  // alone reads: two lags on the device, not three.  A step tried again takes I^{n-1}'s from
+  // its copy in pinned host memory, made a step before, when it was I^n's: sent behind that
+  // build's batches (TrkLagSend).  trk_lagm: the copies, by the time of their light
+  struct TrkLagHost {
+    Kokkos::View<float*, LayoutWrapper, Kokkos::SharedHostPinnedSpace> v;
+    size_t n = 0;
+    Real t = 0.0;
+    int cut = 0, m = 0;
+    bool ok = false;
+  };
+  TrkLagHost trk_lagm[2];
+  bool trk_lagh = false;
+  void TrkLagDrop() {   // (they are of other lines, points or light now)
+    hostpump::late.Finish();
+    trk_lagm[0].ok = trk_lagm[1].ok = false;
+  }
+  TrkLagHost *TrkLagSlot(const Real t, const bool make);
+  void TrkLagBack();
+  DvceArray1D<float> TrkLagOver();
+  size_t TrkLagSend(const DvceArray1D<float> &e);
   int TrkHoldNow() const;
   void TrkHoldTo(const int m);
   void TrkThin();   // (an accepted step: fewer points for a longer step)

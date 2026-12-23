@@ -303,11 +303,14 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   const TrkReal qr = D.qr, w1 = D.wv, w0 = 1 - w1, rb = D.rbe;   // (the time formula of W)
   const bool two = (D.wv != 0.0);
   auto la0 = D.la0, la1 = D.la1, lac = D.lac;
-  const bool held = (la0.size() > 0), keep = (lac.size() > 0);
+  const bool held = (la0.size() + la1.size() > 0), keep = (lac.size() > 0);
   auto pq = D.pt.q;
   const TrkReal xu = D.xu;
   const int64_t nh = D.nh, ah = D.ah;
-  const int cc = D.hs[std::min(D.ic, D.n1)].c0;   // (points below the ray cut: none)
+  // (a past light made with a higher ray cut has no lag below that)
+  const int64_t nw = std::max(4*nh, int64_t{1});   // (static lines: no lag, nh = 0)
+  const int n0 = la0.size()/nw, n1 = la1.size()/nw;
+  const int cc = D.hs[std::min(D.ic, D.n1)].c0;   // (the first cell above the ray cut)
   const bool loc = D.loc;
   const bool rest = D.rest;   // (de/dt = 0: q = 0)
   const bool now = !rest && (vgd_tdq < 0.0);   // (the moments of I^n itself: e is the held one)
@@ -345,7 +348,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
     (void) ei; (void) sr; (void) se; (void) now; (void) rest; (void) la0; (void) la1; (void) lac;
     (void) rt; (void) qr; (void) w0; (void) w1; (void) two;
     (void) rb; (void) held; (void) keep; (void) pq; (void) xu; (void) nh;
-    (void) ah; (void) cc; (void) loc;
+    (void) ah; (void) n0; (void) n1; (void) loc; (void) cc;
     (void) qf; (void) qn; (void) qp; (void) rf; (void) v0; (void) v1;
     (void) pn; (void) pp; (void) px; (void) go;
     (void) tq;   // (captured outside the constexpr branches)
@@ -452,15 +455,17 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
     int h1 = P.h, X = 2*P.x, he = 0;   // (enter: X from four times the stretch's middle)
     TrkTwo Vm = {0.0f, 0.0f}, Vg = Vm;
     float Le = 0.0f, Lz = 0.0f;
-    auto row = [&](const int k) {return (4*static_cast<int64_t>(k) + 2*dir)*nh + ah + a;};
+    auto row = [&](const TrkSpan &y) {return (4*static_cast<int64_t>(y.p) + 2*dir)*nh + ah + a;};
     auto enter = [&]() {   // (a new stretch)
       const TrkSpan y = pq(h1);
       he = dir ? y.s : y.t;
       X -= y.e;
-      const bool in = held && y.c >= cc;
-      const int64_t r = row(h1);
-      Vm = in ? TrkTwo{la0(r), la1(r)} : TrkTwo{0.0f, 0.0f};
-      Vg = in ? TrkTwo{la0(r + nh), la1(r + nh)} : TrkTwo{0.0f, 0.0f};
+      const int64_t r = row(y);
+      Vm = Vg = {0.0f, 0.0f};
+      if (held) {
+        if (y.p < n0) {Vm.a = la0(r); Vg.a = la0(r + nh);}
+        if (y.p < n1) {Vm.b = la1(r); Vg.b = la1(r + nh);}
+      }
       Le = Lz = 0.0f;
     };
     auto off = [&]() {return static_cast<float>(X);};
@@ -532,7 +537,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         }
         if (fresh) {put(b, Sa + Dp + El, Dp + El, Sa);}   // (through the cut face: the cell below's exit)
       }
-      if (cut) {b0(static_cast<size_t>(l)*n3 + a) = TrkCell{Dp + El, Sa};}
+      if (cut) {b0(static_cast<size_t>(core(l) - 1)*n3 + a) = TrkCell{Dp + El, Sa};}
     }
     for (int m = P.n; ; ) {
       const int s1 = s + st;
@@ -614,10 +619,11 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         const float le = c.l*Em;
         Le += le;
         Lz = Kokkos::fma(le, off(), Lz);
-        // (a piece's end too: the way may end there, at the ray cut)
-        if (keep && (s == he || m == 1)) {
+        // (or where the way ends in it, at the ray cut. Once: lac may be la0, whose stretch is
+        // read by every piece that begins in it)
+        if (keep && (s == he || (m == 1 && sg(s1).c < cc && sg(he).c < cc))) {
           const TrkSpan y = pq(h1);
-          const int64_t r = row(h1);
+          const int64_t r = row(y);
           lac(r) = Le*y.v;
           lac(r + nh) = Lz*y.w;
         }
@@ -983,7 +989,7 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
   }
   if (!R.last || ic > 0) {return;}
   const int bj = R.f*nct;
-  auto bo = D.boff, bent = D.bent;
+  auto bo = D.boff;
   auto bdk = D.bdk;
   auto bwq = D.bwq;
   auto bf = D.bf;
@@ -995,7 +1001,7 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
     Real F[5] = {0.0};
     for (unsigned e = bo(bj+j); e < bo(bj+j+1); ++e) {
       const int a = st.From(k, bdk(e));
-      const TrkCell v = b0(static_cast<size_t>(bent(e))*n3 + a);
+      const TrkCell v = b0(static_cast<size_t>(e)*n3 + a);
       F[0] += bwq(e)*v.chi;
       const Real w = bwq(e)*(static_cast<Real>(v.chi) + v.s);
       F[1] += w;
