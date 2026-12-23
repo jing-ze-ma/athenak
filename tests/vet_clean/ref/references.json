@@ -2629,6 +2629,18 @@
    "rst_moves": 1
   }
  },
+ "trk_merge_star": {
+  "_about": "ray_trk_merge on a layered star: the shared scratch made anew in a step as the first rung moves; ranks and a restart bitwise",
+  "equal": {
+   "finite": true,
+   "ranks": 0.0,
+   "rst": 0.0
+  },
+  "min": {
+   "moves": 1,
+   "grows": 1
+  }
+ },
  "trk_edge_sp": {
   "_about": "ray_trk: the held light across place 2^32 (dbg_trk_edge) changes no bit, stored light and static lines",
   "equal": {

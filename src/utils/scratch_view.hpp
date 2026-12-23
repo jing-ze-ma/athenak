@@ -13,14 +13,27 @@
 //! a caller that relies on zeros in elements it does not write zeroes them itself.
 //! The Views are released at Kokkos::finalize.
 
+#include <cstdlib>
 #include <functional>
+#include <iostream>
 #include <map>
 #include <string>
+#include <typeindex>
+#include <vector>
 
 #include <Kokkos_Core.hpp>
 
 //! ScratchBind<V>(key, v): ScratchView's View of that key is v (caller-owned memory: its
 //! uses write it before they read it)
+
+//! ScratchDrop(key): no View of that key any more, whatever its type (its memory goes)
+inline std::vector<std::function<void(const std::string &)>> &ScratchDrops() {
+  static std::vector<std::function<void(const std::string &)>> f;
+  return f;
+}
+inline void ScratchDrop(const std::string &key) {
+  for (auto &f : ScratchDrops()) {f(key);}
+}
 
 template <class V>
 std::map<std::string, V> &ScratchMap() {
@@ -28,6 +41,7 @@ std::map<std::string, V> &ScratchMap() {
   if (m == nullptr) {
     m = new std::map<std::string, V>();
     Kokkos::push_finalize_hook([]() {delete m; m = nullptr;});
+    ScratchDrops().push_back([](const std::string &k) {if (m != nullptr) {m->erase(k);}});
   }
   return *m;
 }
@@ -40,12 +54,33 @@ inline std::function<void *(const std::string &, std::size_t)> &ScratchHook() {
   return h;
 }
 
+inline std::map<std::string, std::type_index> &ScratchOwners() {
+  static std::map<std::string, std::type_index> o;
+  return o;
+}
+
+//! a key names Views of one type: two arrays under one name would share what is kept for
+//! the name (its place in ScratchHook's memory), so the second one stops the run
 template <class V>
-void ScratchBind(const std::string &key, const V &v) {ScratchMap<V>()[key] = v;}
+void ScratchOwn(const std::string &key) {
+  auto &o = ScratchOwners();
+  const auto q = o.emplace(key, std::type_index(typeid(V)));
+  if (q.first->second == std::type_index(typeid(V))) {return;}
+  std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__ << std::endl
+            << "ScratchView: two arrays of different type are named " << key << std::endl;
+  std::exit(EXIT_FAILURE);
+}
+
+template <class V>
+void ScratchBind(const std::string &key, const V &v) {
+  ScratchOwn<V>(key);
+  ScratchMap<V>()[key] = v;
+}
 
 template <class V, class... I>
 V ScratchView(const std::string &key, const I... ext) {
   V &v = ScratchMap<V>()[key];
+  if (v.data() == nullptr) {ScratchOwn<V>(key);}
   const std::size_t e[] = {static_cast<std::size_t>(ext)...};
   bool same = (v.data() != nullptr);
   for (std::size_t r = 0; r < sizeof...(I) && same; ++r) same = (v.extent(r) == e[r]);
