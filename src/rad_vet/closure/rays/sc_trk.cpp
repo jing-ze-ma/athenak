@@ -280,8 +280,8 @@ void TrkTreeHost(const TrkData &D, const DvceArray2D<Real> &a) {
 void TrkMirrors(TrkData &D, const std::vector<trk::Line> &ln) {   // (all ranks' lines)
   if (!D.mir[0] && !D.mir[1]) {return;}
   const int nl = ln.size(), n3 = D.n3;
-  D.eo = DvceArray2D<TrkReal>("trk_eo", 2*nl, n3);
-  D.ei = DvceArray2D<TrkReal>("trk_ei", 2*nl, n3);
+  D.eo = DvceArray2D<TrkReal>("trk_eo", 2*nl, 2*n3);
+  D.ei = DvceArray2D<TrkReal>("trk_ei", 2*nl, 2*n3);
   D.mw = DvceArray2D<TrkReal>("trk_mw", 2*nl, 3);
   D.ms = DvceArray2D<int>("trk_ms", 2*nl, 3);
   D.md = DvceArray2D<int>("trk_md", 2*nl, 3);
@@ -331,7 +331,7 @@ Real TrkTurn(TrkData &D, const bool first) {
   Real dm = 0.0, vm = 0.0;
   if (D.nr > 1) {   // (the ends of all lines)
     std::vector<int64_t> o;
-    for (int l : D.lr) {o.push_back(static_cast<int64_t>(2*l)*n3);}
+    for (int l : D.lr) {o.push_back(static_cast<int64_t>(4*l)*n3);}
     TrkAll(DvceArray1D<TrkReal>(eo.data(), eo.size()), o, D);
   }
   const int e0 = 2*D.lr[D.me];
@@ -344,6 +344,9 @@ Real TrkTurn(TrkData &D, const bool first) {
     d = fmax(d, first ? fabs(x) : fabs(x - ei(e,a)));
     v = fmax(v, fabs(x));
     ei(e,a) = x;
+    x = 0.0;   // (its rate goes with it)
+    for (int b = 0; b < 3; ++b) {x += mw(e,b)*eo(ms(e,b),n3+ce.Lane(a, md(e,b)));}
+    ei(e,n3+a) = x;
   }, Kokkos::Max<Real>(dm), Kokkos::Max<Real>(vm));
 #if MPI_PARALLEL_ENABLED
   if (D.nr > 1) {
@@ -384,9 +387,9 @@ void TrkSumRanks(TrkData &D, const DvceArray2D<Real> &a) {
 //! \fn void RadiationVet::TrkSetup
 //! \brief the lines of the global mesh from shell i0 up and the tables of the own ones.
 //! i0: ray_cut_pad shells under the ray cut, so that it can move; none below it
-//! is walked.  i0 < 0: the restart file's, else chosen here.  hold: TrkPts::m, < 0 chosen here
+//! is walked.  i0 < 0: the restart file's, else chosen here
 
-void RadiationVet::TrkSetup(int i0, const int hold) {
+void RadiationVet::TrkSetup(int i0) {
   Mesh *pm = pmy_pack->pmesh;
   auto &id = pm->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack;
@@ -428,7 +431,7 @@ void RadiationVet::TrkSetup(int i0, const int hold) {
   for (int r = 0; r < nsh/id.nx1; ++r) {fm = std::max(fm, pm->LayF(r));}
   const int n3 = cub ? 24 : n3f/fm;   // (lanes)
   if (cub && (n2/fm) % 2 != 0) {TrkFatal("an even number of cells along a panel's edge");}
-  D.n1 = n1; D.n3 = n3; D.nh = n3;
+  D.n1 = n1; D.n3 = n3;
   D.nr = global_variable::nranks; D.me = global_variable::my_rank;
   D.ng = trk_leaves;
   if (D.ng < 1 || (D.ng & (D.ng - 1)) != 0 || D.nr > D.ng || D.ng % D.nr != 0 ||
@@ -984,17 +987,14 @@ void RadiationVet::TrkSetup(int i0, const int hold) {
   D.cs = DvceArray1D<TrkCell>("trk_cs", nt);
   D.gd = DvceArray1D<TrkSlope>("trk_gd", nt);
   D.be = DvceArray1D<TrkVec>("trk_be", nt);
+  if (trk_old != 0) {D.rt = DvceArray1D<TrkRate>("trk_rt", nt);}
+  D.cnt = DvceArray1D<Real>("trk_cnt", 3);
   D.nq = (std::max(std::min(static_cast<int64_t>(trk_store*1.0e9),
                             2*static_cast<int64_t>(nw)*n3*static_cast<int64_t>(sizeof(TrkLight))),
                    static_cast<int64_t>(mxs*n3*sizeof(TrkLight))) + sizeof(Real) - 1)/sizeof(Real);
   D.st = DvceArray1D<TrkCell>("trk_st", 2*static_cast<size_t>(nl)*n3);
   D.b0 = DvceArray1D<TrkCell>("trk_b0", static_cast<size_t>(nl)*n3);
-  // a length's units: a power of two, twice the longest line below 2^30 of them
-  D.xu = std::pow(2.0, 30 - std::ceil(std::log2(4.1*D.rf[n1])));
-  if (trk_old != 0) {
-    D.sr = DvceArray1D<TrkReal>("trk_sr", 2*static_cast<size_t>(nl)*n3);
-    TrkHold(D, (hold < 0) ? TrkHoldNow() : hold);
-  }
+  D.sr = DvceArray1D<float>("trk_sr", 2*static_cast<size_t>(nl)*n3);
   for (int q = nlf; q > 0; q /= 2) {
     D.us.push_back(DvceArray1D<Real>());
     D.bus.push_back(DvceArray2D<Real>("trk_bu", 5, nbu*n3));
@@ -1010,7 +1010,7 @@ void RadiationVet::TrkSetup(int i0, const int hold) {
     D.nfb = static_cast<int64_t>(pm->nmb_total)*5*D.nsd*nf;
     const int64_t nbb = static_cast<int64_t>(D.nr)*5*nbu*n3;
     const int64_t nhv = static_cast<int64_t>(D.nr)*std::max(TRK_N*nc, 5*nbu);
-    D.nv = std::max({nv, D.nfb + nbb, nhv, 6*D.rb[D.nr]});
+    D.nv = std::max({nv, D.nfb + nbb, nhv, 8*D.rb[D.nr]});
   }
   TrkScratch();
   TrkRanges(D);
@@ -1019,8 +1019,8 @@ void RadiationVet::TrkSetup(int i0, const int hold) {
   D.ev = std::max(1.0 - r0, r1 - 1.0);
   if (D.me == 0 && trk_old == 0) {
     std::printf("<rad_vet> ray_trk: STATIC lines (ray_trk_old = 0): light crosses the grid "
-                "at once in the closure, the moments keep dE/dt and dF/dt; no old light "
-                "held; for light fronts (shock breakout) take ray_trk_old = 3\n");
+                "at once in the closure, the moments keep dE/dt and dF/dt; no rate "
+                "of change; for light fronts (shock breakout) take ray_trk_old = 3\n");
   }
   if (D.me == 0) {
     std::printf("<rad_vet> ray_trk: set %d %d %d (tangent azimuths %d) from shell %d up, "
@@ -1036,7 +1036,7 @@ void RadiationVet::TrkSetup(int i0, const int hold) {
   size_t own = 0;
   auto add = [&](const auto &... v) {((own += v.span()*sizeof(*v.data())), ...);};
   add(D.hc, D.sg, D.rc, D.sx, D.off, D.lw, D.s0, D.tu, D.tv, D.st, D.core, D.boff, D.bent, D.bdk,
-      D.bwq, D.cs, D.gd, D.be, D.b0, D.sr, D.pt.p0, D.pt.s, D.pt.x);
+      D.bwq, D.cs, D.gd, D.be, D.rt, D.b0, D.sr);
   for (auto &v : D.bus) {add(v);}
   // the tallies of I = 1: the same for every lane, of all lines on every rank
   {
@@ -1067,16 +1067,23 @@ void RadiationVet::TrkSetup(int i0, const int hold) {
   if (trk_shell && !D.mir[0] && !D.mir[1]) {
     TrkShellSet(D);
     const TrkData &M = *D.mn;
-    add(M.cs, M.gd, M.be, M.b0, M.st, D.kt, D.ks, D.kf);
+    add(M.cs, M.gd, M.be, M.rt, M.sr, M.b0, M.st, D.kt, D.ks, D.kf);
     for (size_t q = 0; q < M.us.size(); ++q) {add(M.us[q], M.bus[q]);}
   }
   D.own = 1.0e-9*own;
+  if (D.me == 0 && cln_verbose > 0) {
+    std::printf("<rad_vet> ray_trk tables, cycle %d: %.2f GB on rank 0\n", pm->ncycle, D.own);
+  }
   if (!trk_inb) {TrkScratchDrop();}   // (the shared scratch is made next: not both at once)
 }
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::TrkLoad
-//! \brief the rays' source (VetRaySource's, unchanged) on the global cells, and S's slopes
+//! \brief the rays' source (VetRaySource's, unchanged) on the global cells, S's slopes and
+//! the rates of S and chi: q (x - V), V the step's old value from the two past states as the
+//! moments' (x that falls more than 4 x in a step goes over to backward Euler: V >= 0), 0
+//! for a state that stands still, to the last bit.  A build that keeps its state writes its
+//! cells into trk_cur, all of the mesh: the lines may move
 
 void RadiationVet::TrkLoad() {
   TrkPhase("ph:trk_fill");
@@ -1093,14 +1100,52 @@ void RadiationVet::TrkLoad() {
   auto x2v = pmy_pack->pcoord->x2v, x3v = pmy_pack->pcoord->x3v;
   auto la = D.la, fr = D.fr;
   const bool dop = ScDop(), cub = (ce.g == TRK_CS);
+  // (q < 0, the light at t^n itself: the rates of the step that ended there)
+  const bool td = (trk_old != 0), put = td && trk_put;
+  Real q = 0.0, v0 = 0.0, rb = 1.0;
+  RayArr5D h0, h1;   // (I^n's cells; x's)
+  if (td && !vgd_tdf && !cln_insteady) {
+    if (vgd_tdq > 0.0) {
+      q = vgd_tdq;
+      h0 = trk_s2 ? vgd_tdp : vgd_tds;
+      h1 = vgd_tds;
+      if (trk_s2) {v0 = trk_b[0]; rb = 1.0/(c_light*pmy_pack->pmesh->dt*q);}
+    } else if (vgd_tdq < 0.0 && vgd_tdook && vgd_tdo.is_allocated() &&
+               vgd_tdot < pmy_pack->pmesh->time) {
+      q = 1.0/(c_light*(pmy_pack->pmesh->time - vgd_tdot));
+      h0 = h1 = vgd_tdo;
+    }
+  }
+  if (q > 0.0 && !h0.is_allocated()) {TrkFatal("no past state of the cells");}
+  auto cur = trk_cur;
+  auto rt = D.rt;
   par_for("trk_load", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke, id.js,
           id.je, id.is, id.ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    if (put) {
+      cur(m,i-id.is,j-id.js,k-id.ks,0) = static_cast<RayReal>(exp(v(m,0,k,j,i)));
+      cur(m,i-id.is,j-id.js,k-id.ks,1) = static_cast<RayReal>(exp(v(m,1,k,j,i)));
+    }
     if (org(m,0) + i < id.is) {return;}   // (below the lines)
     const int64_t t = ce.Num(org(m,0) + i - id.is, org(m,1) + j - id.js,
                              org(m,2) + k - id.ks);
     cs(t).chi = exp(v(m,0,k,j,i));
     cs(t).s = exp(v(m,1,k,j,i));
+    if (td) {
+      Real r[2] = {0.0, 0.0};
+      for (int c = 0; c < 2 && q > 0.0; ++c) {
+        const Real x = static_cast<RayReal>(exp(v(m,c,k,j,i)));   // (rounded as the past)
+        const Real a = h0(m,i-id.is,j-id.js,k-id.ks,c), b = h1(m,i-id.is,j-id.js,k-id.ks,c);
+        const Real d = (x - a) - v0*(b - a), w = rb*a, V = x - d;
+        if (V >= w || v0 == 0.0) {
+          r[c] = q*d/x;
+        } else {
+          const Real th = fmax(V/w, 0.0);
+          r[c] = q*((rb + (1.0 - rb)*th)*x - (1.0 - th)*w - th*fmax(V, 0.0))/x;
+        }
+      }
+      rt(t) = TrkRate{static_cast<float>(r[1]), static_cast<float>(r[0])};
+    }
     if (dop) {
       const Real bx = v(m,2,k,j,i), by = v(m,3,k,j,i), bz = v(m,4,k,j,i);
       be(t).d = 1.0/sqrt(1.0 - (bx*bx + by*by + bz*bz));
@@ -1123,7 +1168,7 @@ void RadiationVet::TrkLoad() {
   });
   if (D.nr > 1) {   // the other ranks' cells
     TrkPhase("ph:trk_gather");
-    const int nv = dop ? 6 : 2;
+    const int nc = dop ? 6 : 2, nv = nc + (td ? 2 : 0);
     TrkScratch();
     auto gb = D.rv;
     const TrkMap mp = D.mp;
@@ -1138,14 +1183,18 @@ void RadiationVet::TrkLoad() {
         if (out) {
           gb(a) = cs(t).chi;
           gb(a+n) = cs(t).s;
-          if (nv > 2) {
+          if (td) {gb(a+nc*n) = rt(t).s; gb(a+(nc+1)*n) = rt(t).c;}
+          if (nc > 2) {
             gb(a+2*n) = be(t).a; gb(a+3*n) = be(t).b;
             gb(a+4*n) = be(t).c; gb(a+5*n) = be(t).d;
           }
         } else {
           cs(t).chi = gb(a);
           cs(t).s = gb(a+n);
-          if (nv > 2) {
+          if (td) {
+            rt(t) = TrkRate{static_cast<float>(gb(a+nc*n)), static_cast<float>(gb(a+(nc+1)*n))};
+          }
+          if (nc > 2) {
             be(t).a = gb(a+2*n); be(t).b = gb(a+3*n);
             be(t).c = gb(a+4*n); be(t).d = gb(a+5*n);
           }
@@ -1235,73 +1284,6 @@ void TrkCut(TrkData &D, const int ic) {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void TrkHold
-//! \brief the crossings that hold light (TrkPts) for the interval m, both stars'
-
-// f(s, x) of a line's held crossings
-template <class S, class F>
-KOKKOS_INLINE_FUNCTION
-void TrkHoldLine(const S &sg, const int a, const int e, const TrkReal xu, const int m, const F &f) {
-  int x = 0, l = 0, b = 0;
-  for (int s = a; s < e; ++s) {
-    const int n = TrkLen(sg(s).len, xu);
-    x += l + n;
-    l = n;
-    const int q = x >> m;
-    if (s == a || s == e - 1 || q != b) {f(s, x);}
-    b = q;
-  }
-}
-
-void TrkHold(TrkData &D, const int m) {
-  TrkPts P;
-  P.m = m;
-  const int no = D.no;
-  const TrkReal xu = D.xu;
-  auto sg = D.sg;
-  auto s0 = D.s0;
-  P.p0 = DvceArray1D<int>("trk_p0", D.nl + 1);
-  auto p0 = P.p0;
-  Kokkos::parallel_scan("trk_hold0", Kokkos::RangePolicy<DevExeSpace>(0, D.nl + 1),
-  KOKKOS_LAMBDA(const int l, int &k, const bool last) {
-    if (last) {p0(l) = no + k;}
-    if (l == p0.extent_int(0) - 1) {return;}
-    int c = 0;
-    TrkHoldLine(sg, s0(l), s0(l+1), xu, m, [&](const int, const int) {++c;});
-    k += c;
-  });
-  int e = 0;
-  Kokkos::deep_copy(e, Kokkos::subview(P.p0, D.nl));
-  P.n = e - no;
-  P.s = DvceArray1D<int>("trk_ps", e);
-  P.x = DvceArray1D<int>("trk_px", e);
-  auto s_ = P.s, x_ = P.x;
-  Kokkos::parallel_for("trk_hold", Kokkos::RangePolicy<DevExeSpace>(0, D.nl),
-  KOKKOS_LAMBDA(const int l) {
-    int k = p0(l);
-    TrkHoldLine(sg, s0(l), s0(l+1), xu, m, [&](const int s, const int x) {
-      s_(k) = s;
-      x_(k++) = x;
-    });
-  });
-  int64_t n = P.n;
-  P.na = n;
-#if MPI_PARALLEL_ENABLED
-  if (D.nr > 1) {
-    MPI_Exscan(&n, &P.a0, 1, MPI_INT64_T, MPI_SUM, MPI_COMM_WORLD);
-    MPI_Allreduce(&n, &P.na, 1, MPI_INT64_T, MPI_SUM, MPI_COMM_WORLD);
-    if (D.me == 0) {P.a0 = 0;}
-  }
-#endif
-  D.pt = P;
-  D.rgc = -1;   // (the pieces know their places)
-  if (D.mn != nullptr) {
-    D.mn->pt = P;
-    D.mn->rgc = -1;
-  }
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn void TrkRanges
 //! \brief the batches (TrkRange) for the present ray cut: as many shells as the store holds
 //! the light of, and the pieces of lines in each
@@ -1337,9 +1319,6 @@ void TrkRanges(TrkData &D) {
   for (TrkRange &r : D.rg) {q.push_back(q.back() + 2*(D.lf[r.f+1] - D.lf[r.f]));}
   auto s0 = D.s0, tu = D.tu, tv = D.tv;
   auto sg = D.sg;
-  const bool pts = (D.pt.p0.size() > 0);
-  auto p0_ = D.pt.p0, ps = D.pt.s, px = D.pt.x;
-  const TrkReal xu = D.xu;
   for (int fill = 0; fill < 2; ++fill) {
     int at = 0;
     if (fill == 1) {
@@ -1376,18 +1355,7 @@ void TrkRanges(TrkData &D) {
           const int s = b0 + st*j0;
           const bool way = (s == (d ? se - 1 : sa));
           const int kind = way ? 1 : ((go && sg(s - st).c < cc) ? 2 : 0);
-          int x = 0, h = 0;
-          if (pts) {   // (the last held one up to s, then on to s)
-            int a = p0_(l), b = p0_(l+1);
-            while (b - a > 1) {
-              const int q = (a + b)/2;
-              if (ps(q) <= s) {a = q;} else {b = q;}
-            }
-            h = (d == 1 || ps(a) == s) ? a : a + 1;
-            x = px(a);
-            for (int q = ps(a); q < s; ++q) {x += TrkLen(sg(q).len, xu) + TrkLen(sg(q+1).len, xu);}
-          }
-          pc(p0 + k) = TrkPiece{l, s, j1 - j0, 2*kind + d, x, h};
+          pc(p0 + k) = TrkPiece{l, s, j1 - j0, 2*kind + d};
         }
         ++k;
       }, n);
@@ -1587,538 +1555,26 @@ static bool SameLight(const RayArr5D &a, const RayArr5D &b) {
   return a.is_allocated() && b.is_allocated() && a.data() == b.data();
 }
 
-// TrkHeld's step for one cell: u(s) its tallies of the held light, q its J and H/J (out:
-// A, b), G what they were to be
-template <class U>
-KOKKOS_INLINE_FUNCTION
-void TrkFit(const U &u, const Real *G, const bool last, Real *q, Real &w, Real &z) {
-  const Real J = G[0], v = q[0];
-  Real y[4] = {0.0, 0.0, 0.0, 0.0};
-  if (J >= 0.0) {
-    if (J == 0.0) {
-      y[0] = -1.0e300;
-    } else if (!(v > 0.0)) {   // (no steady light at all: an even one)
-      y[0] = 1.0e300;
-      y[1] = J;
-    } else {
-      Real d[3], h[3], N[6];
-      Real s = 0.0;
-      for (int b = 0; b < 3; ++b) {
-        h[b] = q[1+b];
-        d[b] = G[1+b] - h[b];
-        s += d[b]*d[b];
-      }
-      s = sqrt(s);
-      w = fmax(w, s);
-      if (s > 1.0e-8) {z += 1.0;}
-      y[0] = log(J/v);
-      if (!last) {
-        const Real r = u(TRK_J);
-        const int A[6] = {0, 1, 2, 0, 0, 1}, B[6] = {0, 1, 2, 1, 2, 2};
-        for (int b = 0; b < 6; ++b) {N[b] = TrkKat(u, b)/r - h[A[b]]*h[B[b]];}
-        // N b = d, N = L D L^T; a direction the lines do not span is left alone
-        const Real eps = 1.0e-14;
-        const Real i0 = (N[0] > eps) ? 1.0/N[0] : 0.0;
-        const Real l1 = N[3]*i0, l2 = N[4]*i0, n1 = N[1] - l1*N[3];
-        const Real i1 = (n1 > eps) ? 1.0/n1 : 0.0;
-        const Real p = N[5] - l1*N[4], l3 = p*i1, n2 = N[2] - l2*N[4] - l3*p;
-        const Real i2 = (n2 > eps) ? 1.0/n2 : 0.0;
-        const Real r1 = d[1] - l1*d[0], r2 = d[2] - l2*d[0] - l3*r1;
-        y[3] = r2*i2;
-        y[2] = r1*i1 - l3*y[3];
-        y[1] = d[0]*i0 - l1*y[2] - l2*y[3];
-        const Real b2 = 2.0*sqrt(y[1]*y[1] + y[2]*y[2] + y[3]*y[3]);
-        const Real c = (b2 > 1.0e-8) ? log1p(b2)/b2 : 1.0;
-        for (int b = 1; b < 4; ++b) {
-          y[b] *= c;
-          y[0] -= y[b]*h[b-1];
-        }
-      }
-    }
-  }
-  for (int b = 0; b < 4; ++b) {q[b] = y[b];}
-}
-
-// batch b's store, the steady light, times that of the held light x over y, the steady one
-// where x is held (between held crossings linear along the line, as TrkWalk has it)
-template <int G>
-void TrkPutHeld(const TrkData &D, const int b, const TrkKept &x, const TrkKept &y) {
-  const TrkRange R = D.rg[b];
-  const int n3 = D.n3, ah = D.ah, p0 = R.p0, cc = D.hs[std::min(D.ic, D.n1)].c0;
-  const unsigned eb = R.e0;
-  const TrkStep<G> st = TrkLaneStep<G>(D);
-  const TrkStore q = {D.q, n3};
-  const TrkReal xu = D.xu;
-  auto pc = D.pc;
-  auto sg = D.sg;
-  auto l0 = D.pt.p0, ps = D.pt.s, px = D.pt.x;
-  Kokkos::parallel_for("trk_mean", Kokkos::RangePolicy<DevExeSpace>(0, (R.p1 - p0)*n3),
-  KOKKOS_LAMBDA(const int t) {
-    const TrkPiece P = pc(p0 + t/n3);
-    const int a = t % n3, d = P.f & 1, i = d ? -1 : 1;
-    auto rat = [&](const int k) {   // (-1: no light there)
-      const bool in = (k >= l0(P.l) && k < l0(P.l+1) && sg(ps(k)).c >= cc);
-      const int64_t h = 2*static_cast<int64_t>(k) + d;
-      const Real v = in ? static_cast<Real>(y(h, ah + a)) : 0.0;
-      return (v > 0.0) ? static_cast<Real>(x(h, ah + a))/v : -1.0;
-    };
-    int h = P.h, X = P.x;
-    Real r0 = rat(h - i), r1 = rat(h);
-    for (int j = 0, s = P.s; j < P.n; ++j, s += i) {
-      const TrkSeg g = sg(s);
-      Real r = (r0 < 0.0) ? r1 : r0;
-      if (s == ps(h)) {
-        r = r1;
-      } else if (r0 >= 0.0 && r1 >= 0.0) {
-        r = r0 + (r1 - r0)*(static_cast<Real>(X - px(h-i))/(px(h) - px(h-i)));
-      }
-      TrkReal &v = q.I((d ? g.e1 : g.e0) - eb, st.To(a, g.dk));
-      if (r >= 0.0) {v *= r;}
-      if (j + 1 == P.n) {break;}
-      if (s == ps(h)) {
-        h += i;
-        r0 = r1;
-        r1 = rat(h);
-      }
-      X += i*(TrkLen(g.len, xu) + TrkLen(sg(s+i).len, xu));
-    }
-  });
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn Real RadiationVet::TrkHeld
-//! \brief of a stored light x (y: the steady one, held as x) in every cell, all ranks' (a, 4 a cell): its mean J and its
-//! flux H/J (J = -1: no rays there).  With g, the values a light was to have: the step (A, b)
-//! that takes x nearer to them, x exp(A + b.n) on a line of direction n, or (last) the factor
-//! of the energy alone.  Returns the largest |H/J - g's|, in n the cells above 1e-8
-//!
-//! x exp(A + b.n) is the light of the given J and H with the least relative entropy to x:
-//! positive, and the steady light's shape is changed no more than H asks.  b by Newton's
-//! method on the convex dual, whose curvature is K/J - (H/J)(H/J), its step cut as for any
-//! mean of exp over directions |n| <= 1 (log(1 + 2 |b|)/(2 |b|): it cannot overshoot)
-//! gm, am: the same of the shell-mean star's light, by slot
-
-Real RadiationVet::TrkHeld(const RayArr5D &x, const RayArr5D &y, const DvceArray1D<Real> &g, const int64_t sh,
-                           const bool last, DvceArray1D<Real> &a, Real &nn,
-                           const DvceArray1D<Real> &gm, DvceArray1D<Real> &am) {
-  TrkData &D = *trk;
-  TrkScratch();
-  const int n3 = D.n3, ic = D.ic, nct = D.nc*n3;
-  const TrkCells ce = D.ce;
-  const bool dop = ScDop();
-  if (D.mn != nullptr) {TrkShellStar(D, dop);}
-  auto put = [&](TrkData &A, const int b) {   // (the held light at its places)
-    A.wr = false;
-    TrkWalkOn(A, dop, false, b, true);
-    if (A.ce.g == TRK_CS) {
-      TrkPutHeld<TRK_CS>(A, b, TrkKeep(x), TrkKeep(y));
-    } else {
-      TrkPutHeld<TRK_SP>(A, b, TrkKeep(x), TrkKeep(y));
-    }
-  };
-  TrkLeaves(D, 0.0, [&](const int b) {put(D, b);}, false);
-  TrkReduce(D);
-  TrkSpent(D.rv);
-  if (a.extent(0) != 4*static_cast<size_t>(nct)) {
-    a = DvceArray1D<Real>();
-    a = DvceArray1D<Real>(Kokkos::view_alloc("trk_mj", Kokkos::WithoutInitializing),
-                          4*static_cast<size_t>(nct));
-  }
-  auto c = D.rv;   // (free again)
-  auto o = a;
-  auto u = D.us[0];
-  auto iso = D.iso;
-  const TrkMap mp = D.mp;
-  const bool fit = g.extent(0) > 0;
-  Real off = 0.0, cnt = 0.0;
-  Kokkos::parallel_reduce("trk_meanf", Kokkos::RangePolicy<DevExeSpace>(0, nct),
-  KOKKOS_LAMBDA(const int t, Real &w, Real &z) {
-    const TrkPos p = ce.Mesh(t);
-    const int i = p.i, j = p.j, k = p.k;
-    const int m = mp.Gid(i, j, k);
-    if (m < mp.g0 || m >= mp.g1) {return;}
-    const int64_t e = mp.At(TRK_N, m, i, j, k), n = mp.Num(m);
-    Real q[4] = {-1.0, 0.0, 0.0, 0.0};
-    if (i >= ic) {
-      const Real r = u(e + TRK_J*n);
-      q[0] = r/iso(TRK_J,t/n3);
-      for (int b = 0; b < 3 && r > 0.0; ++b) {
-        q[1+b] = (u(e + (TRK_HP+b)*n) + u(e + (TRK_HM+b)*n))/r;
-      }
-    }
-    if (fit) {
-      const int64_t f = 4*(t + sh);
-      const bool in = (f >= 0 && i >= ic);
-      const Real G[4] = {in ? g(f) : -1.0, in ? g(f+1) : 0.0, in ? g(f+2) : 0.0,
-                         in ? g(f+3) : 0.0};
-      TrkFit([&](const int v) {return u(e + v*n);}, G, last, q, w, z);
-    }
-    for (int b = 0; b < 4; ++b) {o(4*static_cast<int64_t>(t)+b) = q[b];}
-  }, Kokkos::Max<Real>(off), Kokkos::Sum<Real>(cnt));
-  for (int b = 0; b < 4 && D.nr > 1; ++b) {
-    for (int in = 0; in < 2; ++in) {
-      Kokkos::parallel_for("trk_meang", Kokkos::RangePolicy<DevExeSpace>(0, nct),
-      KOKKOS_LAMBDA(const int t) {
-        const TrkPos p = ce.Mesh(t);
-        const int i = p.i, j = p.j, k = p.k;
-        const int m = mp.Gid(i, j, k);
-        const int64_t e = mp.At(1, m, i, j, k);
-        if (in == 1) {
-            o(4*static_cast<int64_t>(t)+b) = c(e);
-          } else if (m >= mp.g0 && m < mp.g1) {
-            c(e) = o(4*static_cast<int64_t>(t)+b);
-          }
-      });
-      if (in == 0) {TrkAll(c, D.rb, D);}
-    }
-    TrkSpent(c);
-  }
-#if MPI_PARALLEL_ENABLED
-  if (D.nr > 1) {
-    MPI_Allreduce(MPI_IN_PLACE, &off, 1, MPI_ATHENA_REAL, MPI_MAX, MPI_COMM_WORLD);
-    MPI_Allreduce(MPI_IN_PLACE, &cnt, 1, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
-  }
-#endif
-  if (D.mn != nullptr) {   // the shell-mean star's lane, by the same steps
-    TrkData &M = *D.mn;
-    M.ic = D.ic;
-    TrkLeaves(M, 0.0, [&](const int b) {put(M, b);}, false);
-    TrkSumRanks(D, D.kt);
-    TrkSpent(D.rv);
-    const int64_t s1 = sh/n3;
-    if (am.extent(0) != 4*static_cast<size_t>(D.nc)) {
-      am = DvceArray1D<Real>("trk_mjm", 4*static_cast<size_t>(D.nc));
-    }
-    auto k = D.kt;
-    auto om = am;
-    const DvceArray1D<Real> gs = gm;
-    Kokkos::parallel_for("trk_meanm", Kokkos::RangePolicy<DevExeSpace>(0, D.nc),
-    KOKKOS_LAMBDA(const int c) {
-      const int i = ce.sl(c).i;
-      Real q[4] = {-1.0, 0.0, 0.0, 0.0};
-      if (i >= ic) {
-        const Real r = k(TRK_J,c);
-        q[0] = r/iso(TRK_J,c);
-        for (int b = 0; b < 3 && r > 0.0; ++b) {q[1+b] = (k(TRK_HP+b,c) + k(TRK_HM+b,c))/r;}
-      }
-      if (fit) {
-        const int64_t f = 4*(c + s1);
-        const bool in = (f >= 0 && i >= ic);
-        const Real G[4] = {in ? gs(f) : -1.0, in ? gs(f+1) : 0.0, in ? gs(f+2) : 0.0,
-                           in ? gs(f+3) : 0.0};
-        Real w = 0.0, z = 0.0;
-        TrkFit([&](const int v) {return k(v,c);}, G, last, q, w, z);
-      }
-      for (int b = 0; b < 4; ++b) {om(4*static_cast<int64_t>(c)+b) = q[b];}
-    });
-  }
-  nn = cnt;
-  return off;
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::TrkRoom
-//! \brief what the lines hold, in the log.  ask: before their lights are made; a rank whose
-//! GPU has no room for them ends the run, with the numbers
-
-void RadiationVet::TrkRoom(const bool ask) {
-  const TrkData &D = *trk;
-  const int nl = (trk_old == 0) ? 0 : 3;   // (TrkTdSpare)
-  const Real gb = 1.0e-9, b = gb*2.0*(D.no + D.pt.n)*D.nh*sizeof(RayReal);
-  Real free = 0.0, all = 0.0;
-  size_t fr = 0, tt = 0;
-#if defined(KOKKOS_ENABLE_CUDA)
-  if (cudaMemGetInfo(&fr, &tt) == cudaSuccess) {free = gb*fr; all = gb*tt;}
-#elif defined(KOKKOS_ENABLE_HIP)
-  if (hipMemGetInfo(&fr, &tt) == hipSuccess) {free = gb*fr; all = gb*tt;}
-#endif
-  (void) fr;
-  (void) tt;
-  const bool full = ask && all > 0.0 && nl*b > free;
-  Real x[4] = {b, D.own, -free, full ? 1.0 : 0.0};   // (the largest of all ranks)
-#if MPI_PARALLEL_ENABLED
-  if (D.nr > 1) {
-    MPI_Allreduce(MPI_IN_PLACE, x, 4, MPI_ATHENA_REAL, MPI_MAX, MPI_COMM_WORLD);
-  }
-#endif
-  if (D.me == 0 && (cln_verbose > 0 || x[3] > 0.0)) {
-    std::printf("<rad_vet> ray_trk memory, cycle %d: lines from shell %d, cut %d, %zu "
-                "segments, light held in %lld; the fullest GPU: old light %d x %.2f GB, tables %.2f GB, in all "
-                "%.2f GB; free %s it %.2f of %.2f GB\n", pmy_pack->pmesh->ncycle, D.i0,
-                vray_icut, D.nsg, static_cast<long long>(D.pt.na), nl, x[0], x[1], nl*x[0] + x[1], ask ? "for" : "beside",
-                -x[2], all);
-    std::fflush(stdout);
-  }
-  if (x[3] > 0.0) {
-#if MPI_PARALLEL_ENABLED
-    MPI_Barrier(MPI_COMM_WORLD);   // (rank 0 has printed)
-#endif
-    char m[320];
-    std::snprintf(m, sizeof(m), "cycle %d: no room for the old light of the lines from "
-                  "shell %d up (ray cut %d): %d x %.2f GB needed, %.2f GB free of %.2f",
-                  pmy_pack->pmesh->ncycle, D.i0, vray_icut, nl, x[0], -x[2], all);
-    TrkFatal(m);
-  }
-}
-
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::TrkMove
-//! \brief the lines anew, from shell i0 up: they cross the cells elsewhere.  The held
-//! lights: the angular shape of the present state's static light, every cell's mean and
-//! flux those of the old lines (TrkHeld: the energy and the momentum it holds are kept; the
-//! steady light's own flux is wrong by its whole size behind a front that leaves the star).
-//! Where the new lines' directions cannot carry the old flux (|H| ~ J) the flux gives way,
-//! never the energy; the log counts those cells.  All as TrkHeld takes the light between
-//! two held crossings
+//! \brief the lines anew, from shell i0 up: they cross the cells elsewhere.  Nothing they
+//! need of the past lies on them (TrkLoad)
 
 void RadiationVet::TrkMove(const int i0) {
-  const bool held = (trk_old != 0 && vgd_tds.is_allocated());
-  const bool keep = held && !vgd_tdf;
-  if (keep && vgd_tdook && HrTdOldHave()) {HrTdOldDev();}
-  HrTdOldSync();
-  vgd_tdohv = false;
-  vgd_tdo2p = nullptr;
-  const int j0 = trk->i0, hold = trk->pt.m;
-  RayArr5D *const x[3] = {&vgd_tds, &vgd_tdp, &vgd_tdo};
-  DvceArray1D<Real> a[3], am[3];   // (am: the shell-mean star's)
-  int of[3] = {-1, -1, -1};   // (two may be the same memory: TrkTdVec)
-  RayArr5D y0;
-  if (keep) {
-    TrkLoad();
-    trk_cur = RayArr5D();
-    trk_free.clear();
-    y0 = TrkSteady();
-  }
-  for (int q = 0; q < 3; ++q) {
-    if (!keep || !x[q]->is_allocated()) {continue;}
-    for (int p = q; p >= 0; --p) {
-      if (x[p]->data() == x[q]->data()) {of[q] = p;}
-    }
-    Real n = 0.0;
-    if (of[q] == q) {TrkHeld(*x[q], y0, {}, 0, true, a[q], n, {}, am[q]);}
-  }
-  for (int q = 0; q < 3 && held; ++q) {*x[q] = RayArr5D();}
-  y0 = RayArr5D();
-  if (held) {
-    trk_cur = RayArr5D();
-    trk_free.clear();
-  }
+  const int j0 = trk->i0;
   trk = nullptr;
-  TrkSetup(i0, held ? hold : -1);
+  TrkSetup(i0);
   if (global_variable::my_rank == 0 && cln_verbose > 0) {
     std::printf("CLEAN ray TD re-make cycle %d base %d -> %d (cut %d): new lines\n",
                 pmy_pack->pmesh->ncycle, j0, i0, vray_icut);
   }
-  if (!held) {return;}
-  TrkRoom(true);
-  TrkData &D = *trk;
-  const int n3 = D.n3;
-  if (!keep) {   // (no light yet: TraceRays makes it)
-    vgd_tds = TrkMake("trk_old");
-    if (cln_poisonon) {Kokkos::deep_copy(vgd_tds, RayReal(cln_poison));}
-    return;
-  }
-  TrkLoad();
-  TrkCut(D, vray_icut - i0);
-  y0 = TrkSteady();
-  auto sg = D.sg;
-  auto ps = D.pt.s;
-  const TrkCells ce = D.ce;
-  int64_t sh = 0;   // (cell t here was t + sh)
-  for (int i = std::min(i0, j0); i < std::max(i0, j0); ++i) {
-    const int f = pmy_pack->pmesh->LayF(i/pmy_pack->pmesh->mb_indcs.nx1);
-    const int64_t c = static_cast<int64_t>(pmy_pack->pmesh->mesh_indcs.nx2/f)*
-                      (pmy_pack->pmesh->mesh_indcs.nx3/f)*pmy_pack->pmesh->npanels;
-    sh += (i0 > j0) ? c : -c;
-  }
-  for (int q = 0; q < 3; ++q) {
-    if (of[q] == q) {
-      *x[q] = TrkMake("trk_old");
-      Kokkos::deep_copy(DevExeSpace(), *x[q], y0);
-    } else if (of[q] >= 0) {
-      *x[q] = *x[of[q]];
-    }
-  }
-  for (int q = 0; q < 3; ++q) {
-    if (of[q] != q) {continue;}
-    const RayArr5D y = *x[q];
-    DvceArray1D<Real> st, sm;
-    const int mx = 60;   // (passes; the light's stored digits end them before)
-    Real off = 0.0, was = 0.0, n = 0.0;
-    int p = 0;
-    for (bool last = false; !last; ++p) {
-      off = TrkHeld(y, y0, a[q], sh, false, st, n, am[q], sm);
-      last = (off < 1.0e-8 || p == mx || (p > 8 && off > 0.999*was));
-      was = off;
-      if (last) {off = TrkHeld(y, y0, a[q], sh, true, st, n, am[q], sm);}   // (the energy alone)
-      const DvceArray1D<Real> c = st;
-      const TrkKept x_ = TrkKeep(y);
-      const DvceArray1D<Real> cm = sm;
-      const int nh = D.nh;
-      Kokkos::parallel_for("trk_move", Kokkos::RangePolicy<DevExeSpace,
-                           Kokkos::IndexType<int64_t>>(2*static_cast<int64_t>(D.no)*nh,
-                           2*static_cast<int64_t>(D.no + D.pt.n)*nh),
-      KOKKOS_LAMBDA(const int64_t t) {
-        const int64_t h = t/nh;
-        const int l = t % nh;
-        const TrkSeg g = sg(ps(h/2));
-        const int64_t e = 4*((l < n3) ? static_cast<int64_t>(g.c)*n3 + ce.Lane(l, g.dk) :
-                                        static_cast<int64_t>(g.c));
-        Real f[4];
-        for (int b = 0; b < 4; ++b) {f[b] = (l < n3) ? c(e+b) : cm(e+b);}
-        const Real w = (h & 1) ? -1.0 : 1.0;
-        if (f[0] > 1.0e299) {
-          x_(h,l) = f[1];
-        } else if (f[0] != 0.0 || f[1] != 0.0 || f[2] != 0.0 || f[3] != 0.0) {
-          x_(h,l) = static_cast<Real>(x_(h,l))*
-                    exp(f[0] + w*(f[1]*g.n[0] + f[2]*g.n[1] + f[3]*g.n[2]));
-        }
-      });
-    }
-    if (cln_verbose > 0) {
-      DvceArray1D<Real> z;
-      Real k = 0.0;
-      TrkHeld(y, y0, {}, 0, true, z, k, {}, sm);
-      const DvceArray1D<Real> b = a[q];
-      Real de = 0.0, e0 = 0.0, e1 = 0.0;
-      const int64_t nb = b.extent(0)/4;
-      Kokkos::parallel_reduce("trk_moved", Kokkos::RangePolicy<DevExeSpace>(0, D.nc*n3),
-      KOKKOS_LAMBDA(const int t, Real &d, Real &s, Real &v) {
-        const Real J = (t + sh >= 0 && t + sh < nb) ? b(4*(t + sh)) : -1.0;
-        if (!(J > 0.0) || z(4*static_cast<int64_t>(t)) < 0.0) {return;}
-        d = fmax(d, fabs(z(4*static_cast<int64_t>(t))/J - 1.0));
-        s += J;
-        v += z(4*static_cast<int64_t>(t));
-      }, Kokkos::Max<Real>(de), Kokkos::Sum<Real>(e0), Kokkos::Sum<Real>(e1));
-      if (D.me == 0) {
-        std::printf("CLEAN ray TD moved light %d cycle %d: %d passes; energy off by %.1e in "
-                    "a cell, %.1e in all; flux not held in %.0f cells (by up to %.1e c E)\n",
-                    q, pmy_pack->pmesh->ncycle, p, de, e1/e0 - 1.0, n, off);
-      }
-    }
-    a[q] = DvceArray1D<Real>();
-  }
 }
 
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::TrkStatic
-//! \brief the present state's steady light into trk_cur, for the held crossings of cells c0
-//! to c1 - 1 alone: what shells new to the rays hold.  TrkSteady: of all, in its own array
-
-void RadiationVet::TrkStatic(const int c0, const int c1) {
-  const int n3 = trk->nh;   // (the mean star's lane too)
-  auto sg = trk->sg;
-  auto ps = trk->pt.s;
-  const int64_t no = trk->no;
-  const TrkKept y = TrkKeep(trk_cur);
-  Kokkos::parallel_for("trk_static0", Kokkos::RangePolicy<DevExeSpace,
-                       Kokkos::IndexType<int64_t>>(no*n3, (no + trk->pt.n)*n3),
-  KOKKOS_LAMBDA(const int64_t t) {
-    const int64_t s = t/n3;
-    const int k = t % n3, c = sg(ps(s)).c;
-    if (c < c0 || c >= c1) {return;}
-    y(2*s,k) = static_cast<Real>(0.0);
-    y(2*s+1,k) = static_cast<Real>(0.0);
-  });
-  const bool dop = ScDop();
-  if (trk->mn != nullptr) {TrkShellStar(*trk, dop);}
-  for (TrkData *d : {trk.get(), trk->mn.get()}) {
-    if (d == nullptr) {continue;}
-    d->w0 = c0;
-    d->w1 = c1;
-    d->wr = true;
-    TrkRanges(*d);
-    for (int b = 0; b < d->nb; ++b) {TrkWalkOn(*d, dop, false, b, true);}
-    d->w0 = 0;
-    d->w1 = std::numeric_limits<int>::max();
-  }
-}
-
+// chi and S of the MeshBlocks' cells
 RayArr5D RadiationVet::TrkMake(const char *n) const {
-  return RayArr5D(Kokkos::view_alloc(std::string(n), Kokkos::WithoutInitializing), 1, 1, 1,
-                  2*(static_cast<size_t>(trk->no) + trk->pt.n), trk->nh);
-}
-
-RayArr5D RadiationVet::TrkSteady() {
-  const RayArr5D c = trk_cur, y = TrkMake("trk_steady");
-  trk_cur = y;
-  TrkStatic(0, std::numeric_limits<int>::max());
-  trk_cur = c;
-  return y;
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn int RadiationVet::TrkHoldNow
-//! \brief TrkPts::m for this step: held crossings ray_trk_hold c dt apart, or down to half of
-//! that (powers of two).  Before the first step's dt is known the widest: the light held is
-//! the steady one, which any choice holds (the cells' E: all crossings)
-
-int RadiationVet::TrkHoldNow() const {
-  if (!(trk_hold > 0.0) || vgd_tdloc) {return 0;}
-  const Real dt = pmy_pack->pmesh->dt, x = 2.0*trk_hold*c_light*dt*trk->xu;
-  if (!(dt > 0.0) || !(x < 1.0e9)) {return 30;}
-  return std::max(static_cast<int>(std::floor(std::log2(std::max(x, 1.0)))), 0);
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::TrkHoldTo
-//! \brief the held lights on another choice of crossings: a coarser one is a part of the
-//! present; what a finer one adds is the present state's steady light times the held light's
-//! share of it, linear between the two held before
-
-void RadiationVet::TrkHoldTo(const int m) {
-  TrkData &D = *trk;
-  if (m == D.pt.m) {return;}
-  const TrkPts P = D.pt;
-  RayArr5D *const x[3] = {&vgd_tds, &vgd_tdp, &vgd_tdo};
-  bool any = false;
-  for (int q = 0; q < 3; ++q) {any = any || x[q]->is_allocated();}
-  trk_cur = RayArr5D();
-  trk_free.clear();
-  RayArr5D ya, yb;
-  if (any && m < P.m) {ya = TrkSteady();}
-  TrkHold(D, m);
-  if (any && m < P.m) {yb = TrkSteady();}
-  if (D.me == 0 && cln_verbose > 0) {
-    std::printf("CLEAN ray TD held crossings cycle %d: spacing 2^%d -> 2^%d, %lld -> %lld of "
-                "%zu\n", pmy_pack->pmesh->ncycle, P.m, m, static_cast<long long>(P.na),
-                static_cast<long long>(D.pt.na), D.nsg);
-  }
-  const int nh = D.nh;
-  const bool fine = (m < P.m);
-  auto a0 = P.p0, as = P.s, ax = P.x, b0 = D.pt.p0, bs = D.pt.s, bx = D.pt.x;
-  auto sg = D.sg;
-  const RayArr5D was[3] = {vgd_tds, vgd_tdp, vgd_tdo};
-  for (int q = 0; q < 3; ++q) {
-    if (!was[q].is_allocated()) {continue;}
-    int o = q;
-    for (int p = q - 1; p >= 0; --p) {if (SameLight(was[p], was[q])) {o = p;}}
-    if (o < q) {*x[q] = *x[o]; continue;}
-    *x[q] = TrkMake("trk_old");
-    const TrkKept u = TrkKeep(was[q]), v = TrkKeep(*x[q]);
-    const TrkKept sa = fine ? TrkKeep(ya) : u, sb = fine ? TrkKeep(yb) : v;
-    Kokkos::parallel_for("trk_holdto", Kokkos::RangePolicy<DevExeSpace,
-                         Kokkos::IndexType<int64_t>>(D.no, D.no + D.pt.n),
-    KOKKOS_LAMBDA(const int64_t k) {
-      const int s = bs(k), l = sg(s).l;
-      int a = a0(l), b = a0(l+1);
-      while (b - a > 1) {
-        const int j = (a + b)/2;
-        if (as(j) <= s) {a = j;} else {b = j;}
-      }
-      for (int d = 0; d < 2; ++d) {
-        const int64_t h = 2*k + d, i = 2*static_cast<int64_t>(a) + d;
-        for (int n = 0; n < nh; ++n) {
-          if (as(a) == s) {v(h,n) = u(i,n); continue;}
-          const Real w = static_cast<Real>(bx(k) - ax(a))/(ax(a+1) - ax(a));
-          const Real y0 = sa(i,n), y1 = sa(i+2,n), z0 = u(i,n), z1 = u(i+2,n), z = sb(h,n);
-          v(h,n) = !(z > 0.0) ? 0.0 : ((y0 > 0.0 && y1 > 0.0) ?
-                   z*((1.0 - w)*(z0/y0) + w*(z1/y1)) :
-                   ((y0 > 0.0) ? z*(z0/y0) : ((y1 > 0.0) ? z*(z1/y1) : z)));
-        }
-      }
-    });
-  }
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  return RayArr5D(Kokkos::view_alloc(std::string(n), Kokkos::WithoutInitializing),
+                  pmy_pack->nmb_thispack, id.nx1, id.nx2, id.nx3, 2);
 }
 
 //----------------------------------------------------------------------------------------
@@ -2130,23 +1586,11 @@ void RadiationVet::TrkRedo(const bool save) {
   if (save) {
     trk_0[0] = trk->i0;
     trk_0[1] = trk->ic;
-    trk_0[2] = trk->pt.m;
     return;
-  }
-  if (trk->i0 != trk_0[0] || trk->pt.m != trk_0[2]) {
-    if (trk_old != 0) {   // (static lines: no light that lies on the lines)
-      trk_cur = RayArr5D();
-      trk_free.clear();
-      vgd_tdo = RayArr5D();
-      vgd_tdohv = false;
-      vgd_tdook = false;
-    }
   }
   if (trk->i0 != trk_0[0]) {
     trk = nullptr;
-    TrkSetup(trk_0[0], trk_0[2]);
-  } else if (trk->pt.m != trk_0[2]) {
-    TrkHold(*trk, trk_0[2]);
+    TrkSetup(trk_0[0]);
   }
   TrkCut(*trk, trk_0[1]);
   if (cln_rcut_on) {
@@ -2172,72 +1616,15 @@ void RadiationVet::TrkPass() {
   }
   TrkData &D = *trk;
   TrkScratch();
+  // (a build that HrTdKeep does not keep, the moments of I^n itself, writes no state)
+  trk_put = trk_old != 0 && (vgd_tdq > 0.0 || vgd_tdf || cln_insteady || vgd_tds1);
+  if (trk_put) {TrkTdSpare();}
   TrkLoad();
+  trk_put = false;
   TrkPhase("ph:trk_setup");
   const int icl = vray_icut - D.i0;
-  const int ic0 = D.ic;
   TrkCut(D, icl);
-  // shells new to the rays: their old light is the steady one of the present state (it
-  // carries the flux; as TrkMove: the lines' base must not show), made in the first held
-  // light and copied to the others: their other crossings stay
-  if (icl < ic0 && trk_old != 0) {
-    const int c0 = D.hs[icl].c0, c1 = D.hs[ic0].c0, n3 = D.n3, nh = D.nh;
-    auto sg = D.sg;
-    auto ps = D.pt.s;
-    const int64_t no = D.no;
-    if (SameLight(trk_cur, vgd_tds) || SameLight(trk_cur, vgd_tdp) ||
-        SameLight(trk_cur, vgd_tdo)) {trk_cur = RayArr5D();}
-    const RayArr5D sp = trk_cur;
-    const RayArr5D c = vgd_tds.is_allocated() ? vgd_tds : vgd_tdp.is_allocated() ?
-                       vgd_tdp : vgd_tdo;
-    if (c.is_allocated()) {
-      trk_cur = c;
-      TrkStatic(c0, c1);
-      trk_cur = sp;
-    }
-    for (const RayArr5D &a : {vgd_tds, vgd_tdp, vgd_tdo}) {
-      if (!a.is_allocated() || SameLight(a, c)) {continue;}
-      const TrkKept o = TrkKeep(a), x = TrkKeep(c);
-      Kokkos::parallel_for("trk_oldcut", Kokkos::RangePolicy<DevExeSpace,
-                           Kokkos::IndexType<int64_t>>(no*nh, (no + D.pt.n)*nh),
-      KOKKOS_LAMBDA(const int64_t t) {
-        const int64_t s = t/nh;
-        const int k = t % nh;
-        const TrkSeg g = sg(ps(s));
-        if (g.c < c0 || g.c >= c1) {return;}
-        o(2*s,k) = x(2*s,k);
-        o(2*s+1,k) = x(2*s+1,k);
-      });
-    }
-    if (cln_verbose > 0 && vgd_tds.is_allocated()) {   // (the walk's line, HrTdBase)
-      int64_t nr = 0;
-      Kokkos::parallel_reduce("trk_oldcut_n", Kokkos::RangePolicy<DevExeSpace>(0, D.ns),
-      KOKKOS_LAMBDA(const int q, int64_t &a) {
-        if (sg(q).c >= c0 && sg(q).c < c1) {++a;}
-      }, nr);
-#if MPI_PARALLEL_ENABLED
-      MPI_Allreduce(MPI_IN_PLACE, &nr, 1, MPI_INT64_T, MPI_SUM, MPI_COMM_WORLD);
-#endif
-      if (D.me == 0) {
-        std::printf("CLEAN ray TD re-make cycle %d base %d -> %d (cut %d): %lld crossings "
-                    "of the lines\n", pmy_pack->pmesh->ncycle, ic0 + D.i0, vray_icut,
-                    vray_icut, static_cast<long long>(2*nr*n3));
-      }
-    }
-  }
-  // (a build that HrTdKeep does not keep, the moments of I^n itself, writes no light)
-  const bool kept = trk_old != 0 &&
-                    (vgd_tdq > 0.0 || vgd_tdf || cln_insteady || vgd_tds1);
-  if (kept && vgd_tdq > 0.0) {   // (a shorter step at once, a longer one from twice on)
-    const int m = TrkHoldNow();
-    if (D.pt.m > m || D.pt.m < m - 1) {
-      TrkHoldTo(m);
-      TrkRoom(false);
-    }
-  }
-  if (kept) {TrkTdSpare();}
-  if (icl != ic0 || moved) {TrkRoom(false);}
-  D.nneg[0] = D.nneg[1] = D.nneg[2] = D.nneg[3] = 0.0;
+  D.nneg[0] = D.nneg[1] = D.nneg[2] = 0.0;
   const Real top = ((ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0);
   const bool dop = ScDop(), td = (vgd_tdq != 0.0 && trk_old != 0);
   auto walk = [&](const int b, const bool first) {TrkWalkOn(D, dop, td, b, first);};
@@ -2248,7 +1635,6 @@ void RadiationVet::TrkPass() {
     int np = 0;
     bool ok = false;
     TrkRanges(D);
-    D.wr = false;   // (the last walk alone writes the new light, maybe over the old)
     while (!ok && np < npm) {
       for (int b = 0; b < D.nb; ++b) {walk(b, np == 0);}
       const Real d = TrkTurn(D, np == 0);
@@ -2261,9 +1647,8 @@ void RadiationVet::TrkPass() {
       std::printf("RAYTRK cycle %d: mirrors, last change %.1e after %d passes\n",
                   pmy_pack->pmesh->ncycle, d0, np);
     }
-    D.nneg[0] = D.nneg[1] = D.nneg[2] = D.nneg[3] = 0.0;
+    D.nneg[0] = D.nneg[1] = D.nneg[2] = 0.0;
   }
-  D.wr = kept;
   DvceArray1D<Real> own;   // (dbg_lay_book)
   if (cln_laydbg && D.nld > 0) {
     own = DvceArray1D<Real>("trk_layown", 2*static_cast<size_t>(D.nc)*D.n3);
@@ -2279,7 +1664,6 @@ void RadiationVet::TrkPass() {
   if (D.mn != nullptr) {   // the same lines through the shell-mean star (sc_trk_shell.cpp)
     TrkData &M = *D.mn;
     TrkShellStar(D, dop);
-    M.wr = kept;
     TrkLeaves(M, top, [&](const int b) {TrkWalkOn(M, dop, td, b, false);});
     TrkShellTell(D, top);
     TrkSpent(D.rv);
@@ -2292,10 +1676,10 @@ void RadiationVet::TrkPass() {
 #endif
   if (D.me == 0 && cln_verbose > 0 && D.nneg[0] + D.nneg[1] + D.nneg[2] > 0.0) {
     const double nc = 2.0*D.nsg*D.n3;
-    std::printf("RAYTRK cycle %d q %.3e: time order 1 instead of 2 in %.2g %% of all "
-                "crossings (%.0f of %.0f; old light < 0 in %.0f); mean light < 0 in %.0f, "
-                "S < 0 in %.0f\n", pmy_pack->pmesh->ncycle, vgd_tdq, 100.0*D.nneg[2]/nc,
-                D.nneg[2], nc, D.nneg[3], D.nneg[0], D.nneg[1]);
+    std::printf("RAYTRK cycle %d q %.3e: old light < 0 taken as 0 in %.2g %% of all crossings "
+                "(%.0f of %.0f); mean light < 0 in %.0f, S < 0 in %.0f\n",
+                pmy_pack->pmesh->ncycle, vgd_tdq, 100.0*D.nneg[2]/nc, D.nneg[2], nc,
+                D.nneg[0], D.nneg[1]);
   }
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int is = id.is, js = id.js, ks = id.ks, nx1 = id.nx1, nx2 = id.nx2, nx3 = id.nx3;
@@ -2859,19 +2243,23 @@ void RadiationVet::TrkTdInit() {
   TrkData &D = *trk;
   const int n3 = D.n3;
   const TrkCells ce = D.ce;
-  // (the file's scalars are cell channels, the light its last part: TrkRstLoad)
   const bool rf = vgd_tdrh.extent_int(0) == pmy_pack->nmb_thispack &&
-                  vgd_tdrh.extent_int(1) == HrTdNch() && (trk_old == 0 || TrkRstHave());
+                  vgd_tdrh.extent_int(1) == HrTdNch();
   if (pmy_pack->pmesh->ncycle > 0 && !rf && trk_old != 0 && D.me == 0) {
     std::printf("<rad_vet> NOTE ray_trk: the restart file has no old light of these lines, "
                 "they start from the restart state\n");
   }
-  TrkRoom(true);
   if (trk_old == 0) {   // (static lines: none held)
     vgd_tds = RayArr5D("trk_old", 1, 1, 1, 1, 1);
     trk_cur = RayArr5D("trk_cur", 1, 1, 1, 1, 1);
   } else {
     vgd_tds = TrkMake("trk_old");
+    // (HrTdRst's layout: every MeshBlock, from its first shell on)
+    vgd_tdloc = false;   // (a past of the cells, not of the light: it starts settled)
+    vgd_tdmh.resize(pmy_pack->nmb_thispack);
+    for (int m = 0; m < pmy_pack->nmb_thispack; ++m) {vgd_tdmh[m] = m;}
+    vgd_tdm = DvceArray1D<int>("vet_hr_tdm", pmy_pack->nmb_thispack);
+    Kokkos::deep_copy(vgd_tdm, HostArray1D<int>(vgd_tdmh.data(), vgd_tdmh.size()));
   }
   if (cln_poisonon && trk_old != 0) {Kokkos::deep_copy(vgd_tds, RayReal(cln_poison));}
   vgd_tdb0 = 0;
@@ -2882,15 +2270,14 @@ void RadiationVet::TrkTdInit() {
   vgd_tdoa = -1.0e300;
   if (rf) {   // the file's light and its cut, as after the build that made them
     auto &id = pmy_pack->pmesh->mb_indcs;
-    TrkRstLoad(vgd_tds, 0);
+    if (trk_old != 0) {TrkRstLoad(vgd_tds, 0);}
     TrkCut(D, std::max((cln_rcut_on ? cln_rcut : 0) - D.i0, 0));
     vgd_tda = vgd_tdrh(0, HrTdNch() - 1, id.ks, id.js, id.is);
-    const Real lt = vgd_tdrh(0, 0, id.ks, id.js, id.is);
+    const Real lt = vgd_tdrh(0, 2*HrTdNd(), id.ks, id.js, id.is);
     if (lt > -1.0e299) {
       HrTdOldSync();
-      vgd_tdo = RayArr5D(Kokkos::view_alloc("trk_tdo", Kokkos::WithoutInitializing),
-                         vgd_tds.layout());
-      TrkRstLoad(vgd_tdo, 1);
+      vgd_tdo = TrkMake("trk_tdo");
+      if (trk_old != 0) {TrkRstLoad(vgd_tdo, 1);}
       vgd_tdohv = false;
       vgd_tdot = lt;
       vgd_tdoa = vgd_tda;
@@ -2904,64 +2291,28 @@ void RadiationVet::TrkTdInit() {
   }
   vgd_tdr = DvceArray5D<Real>();
   vgd_tdrh = HostArray5D<Real>();
-  if (rf || !vgd_tdloc || trk_old == 0) {return;}
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::TrkRstLoad
+//! \brief the cells' chi and S of I^n (q = 0) or I^{n-1} from a restart's channels (HrTdRst)
+
+void RadiationVet::TrkRstLoad(const RayArr5D &x, const int q) {
   auto &id = pmy_pack->pmesh->mb_indcs;
-  DvceArray1D<Real> e("trk_e", static_cast<size_t>(D.nc)*n3);
-  auto org = D.org;
-  auto u0_ = u0;
-  par_for("trk_e0", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke, id.js,
-          id.je, id.is, id.ie,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    if (org(m,0) + i < id.is) {return;}
-    e(ce.Num(org(m,0) + i - id.is, org(m,1) + j - id.js, org(m,2) + k - id.ks)) =
-        fmax(u0_(m,VET_E,k,j,i), 0.0);
-  });
-  if (D.nr > 1) {   // (all ranks' cells)
-    TrkScratch();
-    auto g = D.rv;
-    const TrkMap mp = D.mp;
-    for (int q = 0; q < 2; ++q) {
-      Kokkos::parallel_for("trk_e1", Kokkos::RangePolicy<DevExeSpace>(0, D.nc*n3),
-      KOKKOS_LAMBDA(const int t) {
-        const TrkPos p = ce.Mesh(t);
-        const int i = p.i, j = p.j, k = p.k;
-        const int m = mp.Gid(i, j, k);
-        const int64_t a = mp.At(1, m, i, j, k);
-        if (q == 1) {e(t) = g(a);} else if (m >= mp.g0 && m < mp.g1) {g(a) = e(t);}
-      });
-      if (q == 0) {TrkAll(g, D.rb, D);}
-    }
-    TrkSpent(g);
-  }
-  const TrkKept ts = TrkKeep(vgd_tds);
-  auto sg = D.sg;
-  auto ps = D.pt.s;
-  const int64_t no = 2*static_cast<int64_t>(D.no), np = no + 2*static_cast<int64_t>(D.pt.n);
-  if (D.mn != nullptr) {   // (the mean star's: the shells' mean)
-    auto iv = D.iv;
-    DvceArray1D<Real> z("trk_e0s", D.n1);
-    Kokkos::parallel_for("trk_e0m", Kokkos::RangePolicy<DevExeSpace>(0, D.n1),
-    KOKKOS_LAMBDA(const int i) {
-      Real v = 0.0, x = 0.0;
-      for (int c = ce.sh(i).c0; c < ce.sh(i+1).c0; ++c) {
-        const Real w = 1.0/iv(c);
-        for (int l = 0; l < n3; ++l) {x += w*e(static_cast<size_t>(c)*n3 + l);}
-        v += w*n3;
+  auto h = Kokkos::create_mirror_view(x);
+  auto f = vgd_tdrh;
+  for (int m = 0; m < pmy_pack->nmb_thispack; ++m) {
+    for (int i = 0; i < id.nx1; ++i) {
+      for (int j = 0; j < id.nx2; ++j) {
+        for (int k = 0; k < id.nx3; ++k) {
+          for (int d = 0; d < 2; ++d) {
+            h(m,i,j,k,d) = static_cast<RayReal>(f(m,2*q+d,k+id.ks,j+id.js,i+id.is));
+          }
+        }
       }
-      z(i) = x/v;
-    });
-    Kokkos::parallel_for("trk_e0n", Kokkos::RangePolicy<DevExeSpace,
-                         Kokkos::IndexType<int64_t>>(no, np),
-    KOKKOS_LAMBDA(const int64_t h) {ts(h,n3) = z(ce.sl(sg(ps(h/2)).c).i);});
+    }
   }
-  Kokkos::parallel_for("trk_old0", Kokkos::RangePolicy<DevExeSpace,
-                       Kokkos::IndexType<int64_t>>(no*n3, np*n3),
-  KOKKOS_LAMBDA(const int64_t t) {
-    const int64_t h = t/n3;
-    const int a = t % n3;
-    const TrkSeg g = sg(ps(h/2));
-    ts(h,a) = e(static_cast<size_t>(g.c)*n3 + ce.Lane(a, g.dk));
-  });
+  Kokkos::deep_copy(x, h);
 }
 
 //----------------------------------------------------------------------------------------
@@ -3034,110 +2385,6 @@ void RadiationVet::TrkDelay() {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::TrkRstWrite, TrkRstHave, TrkRstLoad
-//! \brief the old light in the restart file, behind all MeshBlocks' records: a header, then
-//! I^n and I^{n-1} by global held crossing, way and lane, every rank its own lines' run; so any
-//! number of ranks and any MeshBlocks read it back.  The shell-mean star's light is one lane
-//! more (TrkData::nh)
-
-namespace {
-constexpr int kTrkHd = 512;                    // the header's bytes
-constexpr int64_t kTrkIo = int64_t{1} << 25;   // values at a time through the host
-
-void TrkRstHead(const TrkData &D, const int *set, const int nl, int64_t *h) {
-  const int64_t v[] = {0x4b52545941524d56, 3, nl, D.i0, D.n1, D.nct, D.n3,
-                       static_cast<int64_t>(D.nsg), set[0], set[1], set[2], set[3], set[4],
-                       static_cast<int64_t>(sizeof(RayReal)), D.nru, D.ng, D.nh, D.pt.m,
-                       D.pt.na};
-  std::fill(h, h + kTrkHd/8, 0);
-  std::copy(std::begin(v), std::end(v), h);
-}
-}  // namespace
-
-void RadiationVet::TrkRstWrite(IOWrapper &f, const IOWrapperSizeT at, const bool one) {
-  if (!vgd_trk || trk == nullptr || trk_old == 0 || !vgd_tds.is_allocated()) {return;}
-  TrkData &D = *trk;
-  if (D.no > 0) {TrkFatal("dbg_trk_edge writes no restart file");}
-  const bool two = vgd_tdook && HrTdOldHave();
-  if (two) {HrTdOldDev();}
-  int64_t h[kTrkHd/8];
-  TrkRstHead(D, trk_set, two ? 2 : 1, h);
-  auto put = [&](const void *p, const IOWrapperSizeT n, const IOWrapperSizeT o) {
-    if (f.Write_any_type_at(p, n, o, "byte", one) != n) {
-      TrkFatal("the old light was not written to the restart file");
-    }
-    f.PackFlush();   // (p is used again)
-  };
-  if (D.me == 0 || one) {put(h, kTrkHd, at);} else {f.PackFlush();}
-  // (packed files: as many flushes on every rank)
-  int64_t n = 2*static_cast<int64_t>(D.pt.n)*D.nh, nm = n;
-#if MPI_PARALLEL_ENABLED
-  if (!one) {MPI_Allreduce(MPI_IN_PLACE, &nm, 1, MPI_INT64_T, MPI_MAX, MPI_COMM_WORLD);}
-#endif
-  const IOWrapperSizeT z = sizeof(RayReal);
-  const int64_t nt = one ? n : 2*D.pt.na*D.nh;
-  const int64_t s0 = one ? 0 : 2*D.pt.a0*D.nh;
-  const int64_t io = kTrkIo/D.nh*D.nh;
-  HostArray1D<RayReal> b("trk_io", std::min(n, io));
-  for (int q = 0; q < (two ? 2 : 1); ++q) {
-    const RayArr5D &x = q ? vgd_tdo : vgd_tds;
-    for (int64_t c = 0; c < nm; c += io) {
-      const int64_t m = std::min(io, n - c);
-      if (m <= 0) {f.PackFlush(); continue;}
-      Kokkos::deep_copy(Kokkos::subview(b, std::make_pair(int64_t{0}, m)),
-                        DvceArray1D<RayReal>(x.data() + c, m));
-      const IOWrapperSizeT o = at + kTrkHd + (q*nt + s0 + c)*z;
-      if (f.Packed()) {
-        f.PackAdd(b.data(), z, D.nh, 1, m/D.nh, o);
-        f.PackFlush();
-      } else {
-        put(b.data(), m*z, o);
-      }
-    }
-  }
-}
-
-bool RadiationVet::TrkRstHave() {
-  if (trk_rstf.empty()) {return false;}
-  int64_t h[kTrkHd/8], g[kTrkHd/8] = {0};
-  IOWrapper f;
-  f.Open(trk_rstf.c_str(), IOWrapper::FileMode::read, trk_rst1);
-  bool ok = f.Read_bytes_at(g, 1, kTrkHd, trk_rsta, trk_rst1) == kTrkHd;
-  f.Close(trk_rst1);
-  if (ok && g[1] == 3 && g[17] >= 0 && g[17] <= 30 && g[17] != trk->pt.m) {   // (the file's choice)
-    TrkHold(*trk, g[17]);
-  }
-  TrkRstHead(*trk, trk_set, g[2], h);
-  ok = ok && std::equal(h, h + kTrkHd/8, g);
-#if MPI_PARALLEL_ENABLED
-  MPI_Allreduce(MPI_IN_PLACE, &ok, 1, MPI_CXX_BOOL, MPI_LAND, MPI_COMM_WORLD);
-#endif
-  return ok;
-}
-
-void RadiationVet::TrkRstLoad(const RayArr5D &x, const int q) {
-  if (trk_old == 0) {Kokkos::deep_copy(x, RayReal(0.0)); return;}
-  TrkData &D = *trk;
-  const int64_t n = 2*static_cast<int64_t>(D.pt.n)*D.nh;
-  const int64_t nt = trk_rst1 ? n : 2*D.pt.na*D.nh;
-  const int64_t s0 = trk_rst1 ? 0 : 2*D.pt.a0*D.nh;
-  const IOWrapperSizeT z = sizeof(RayReal);
-  IOWrapper f;
-  f.Open(trk_rstf.c_str(), IOWrapper::FileMode::read, trk_rst1);
-  HostArray1D<RayReal> b("trk_io", std::min(n, kTrkIo));
-  for (int64_t c = 0; c < n; c += kTrkIo) {
-    const int64_t m = std::min(kTrkIo, n - c);
-    if (f.Read_bytes_at(b.data(), 1, m*z, trk_rsta + kTrkHd + (q*nt + s0 + c)*z,
-                        trk_rst1) != m*z) {
-      TrkFatal("the restart file's old light is not complete");
-    }
-    Kokkos::deep_copy(DvceArray1D<RayReal>(x.data() + c, m),
-                      Kokkos::subview(b, std::make_pair(int64_t{0}, m)));
-  }
-  f.Close(trk_rst1);
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::TrkTdPoison
 //! \brief dbg_poison: a discarded attempt's light, which no redo may read
 
@@ -3150,9 +2397,10 @@ void RadiationVet::TrkTdPoison() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::TrkTdCopy, TrkTdSpare, TrkTdVec
-//! \brief the stored lights: I^n (vgd_tds), one more, x, and the one a build writes.
+//! \brief the held states of the cells, of I^n (vgd_tds), one more, x, and the one a build
+//! writes (chi and S: TrkMake).
 //! TrkTdVec: x (vgd_tdp) beside I^n for the second-order build, whose old light V = b0 x +
-//! b1 I^n is made on the way (TrkWalk), not stored: x = I^{n-1} (BDF2) or the stage 1 light
+//! b1 I^n gives the rates (TrkLoad): x = I^{n-1} (BDF2) or the stage 1 light
 //! (SDIRK2).  TrkTdSpare: where a build writes, never over I^n, x or I^{n-1}: a step tried
 //! again takes the same light.  TrkTdCopy: the last build's light is I^{n+1}
 

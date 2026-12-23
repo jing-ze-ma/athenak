@@ -790,7 +790,7 @@ void RadiationVet::HrTdRst(const int mb, const int c0, const int nc) {
     if (lo && nm >= q0 && nm < q0 + nq) vr(m,nm-q0,k,j,i) = lt;
     if (ra && nm + 1 >= q0 && nm + 1 < q0 + nq) vr(m,nm+1-q0,k,j,i) = la;
   });
-  if (vgd_trk) {return;}   // (the lines' light: TrkRstWrite)
+  if (vgd_trk && trk_old == 0) {return;}
   par_for("vet_hr_tdr", DevExeSpace(), 0, vr.extent_int(0) - 1, 0,
           ts.extent_int(1) - 1, 0, id.nx2 - 1, 0, id.nx3 - 1, 0, nq - 1,
   KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int q) {

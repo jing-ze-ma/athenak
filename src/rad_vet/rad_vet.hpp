@@ -1284,8 +1284,9 @@ class RadiationVet {
   bool vgd_fvc = false, fvc_on = false, fvc_cold = true;
   // ray_trk (rays/sc_trk.cpp): shared straight tracks on a sp wedge in place of the walk's
   // pass (sets vgd_fvc: the rows then read the booked face sums).  trk_set: core p strata,
-  // azimuths, tangent p strata; trk_store: GB of light per batch of shells (no bit depends on it); the old light
-  // (vgd_tds, vgd_tdp, vgd_tdo, trk_cur) one value per held crossing, way and lane
+  // azimuths, tangent p strata; trk_store: GB of light per batch of shells (no bit depends on it).  Of
+  // the past the lines hold nothing: vgd_tds, vgd_tdp, vgd_tdo, trk_cur are chi and S of the
+  // MeshBlocks' cells, which TrkLoad takes the time term from
   bool vgd_trk = false;
   bool trk_ntn = false;   // ray_trk_nt named in the deck
   int trk_set[5] = {16, 12, 0, 0, 1};   // [3], [4]: ray_trk_nta, ray_trk_lock
@@ -1294,8 +1295,7 @@ class RadiationVet {
   bool trk_angn = false;  // ray_trk_ang named in the deck
   Real trk_ang = 2.0*M_PI/192.0;
   Real trk_store = 3.0;
-  // ray_trk_old: a crossing's time term, 3 TrkCrossFill, 1 TrkCrossOld, 0 none: static
-  // lines, no old light held, the time derivative in the E row alone
+  // ray_trk_old: 0 static lines, the time derivative in the E row alone
   int trk_old = 3;
   // a second-order build (vgd_tds: x, vgd_tdp: I^n): old light trk_b[0] x + trk_b[1] I^n
   bool trk_s2 = false;
@@ -1304,23 +1304,14 @@ class RadiationVet {
   bool trk_shell = true;   // ray_trk_shell: the shell-mean light told exactly
   RayArr5D trk_cur;
   int trk_leaves = 8;     // runs of lines tallied alone: the most ranks (rays/sc_trk.hpp)
-  // held light (TrkPts): crossings ray_trk_hold c dt apart, 0 all; memory for the lights
-  Real trk_hold = 0.25;
+  bool trk_put = false;   // (TrkLoad: this build's cells are kept)
   std::vector<RayArr5D> trk_free;
-  int TrkHoldNow() const;
-  void TrkHoldTo(const int m);
   RayArr5D TrkMake(const char *n) const;
-  RayArr5D TrkSteady();
-  void TrkSetup(int i0 = -1, const int hold = -1);
+  void TrkSetup(int i0 = -1);
   int TrkBase() const;
   void TrkMove(const int i0);
-  void TrkRoom(const bool ask);
-  int trk_0[3] = {0, 0, 0};   // I^0's lines (first shell), cut and TrkPts::m, for the first step's redos
+  int trk_0[2] = {0, 0};   // I^0's lines (first shell) and cut, for the first step's redos
   void TrkRedo(const bool save);
-  void TrkStatic(const int c0, const int c1);
-  Real TrkHeld(const RayArr5D &x, const RayArr5D &y, const DvceArray1D<Real> &g, const int64_t sh,
-               const bool last, DvceArray1D<Real> &a, Real &nn,
-               const DvceArray1D<Real> &gm, DvceArray1D<Real> &am);
   void TrkLeaves(TrkData &D, const Real top, const std::function<void(int)> &walk,
                  const bool sides = true);
   void TrkLayOwn(const int ib, const DvceArray1D<Real> &own);
@@ -1345,13 +1336,6 @@ class RadiationVet {
                                 const bool sides);
   void TrkClosure();
   void TrkTdInit();
-  // the old light behind the restart file's records (at: its place, one: a file per rank);
-  // a restart's file, kept until the first build reads it
-  std::string trk_rstf;
-  IOWrapperSizeT trk_rsta = 0;
-  bool trk_rst1 = false;
-  void TrkRstWrite(IOWrapper &f, const IOWrapperSizeT at, const bool one);
-  bool TrkRstHave();
   // static lines: the light's change while it crosses its path, against the lines' error
   void TrkDelay();
   bool trk_dl = false;             // (above it at the last step)
@@ -2428,8 +2412,8 @@ class RadiationVet {
   // restart channels: I^n, (the one build: I^{n-1} and its time, HrTdRst), iw's
   // E^n, vgd_tda
   // (the one build: I^{n-1}, its time and, with a rotating set, its set vgd_tdoa)
-  // HrTdNd: channels of one light: the directions; ray_trk: none (TrkRstWrite)
-  int HrTdNd() const {return vgd_trk ? 0 : vgd_n;}
+  // HrTdNd: channels of one light: the directions; ray_trk: chi and S (static lines: none)
+  int HrTdNd() const {return !vgd_trk ? vgd_n : ((trk_old != 0) ? 2 : 0);}
   int HrTdNch() const {
     return 2*HrTdNd() + 3 + (ScRotOn() ? 1 : 0);
   }
