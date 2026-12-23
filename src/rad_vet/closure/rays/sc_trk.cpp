@@ -1568,7 +1568,6 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
     TrkAll(gb, o, D);
     copy(false);
     TrkSpent(gb);
-    TrkSpent(D.us[0]);
   }
   TrkPhase("ph:trk_grad");
   // S's change over half a cell along r, theta, phi: the two one-sided slopes per optical
@@ -2660,6 +2659,7 @@ void RadiationVet::TrkPass() {
   const int icl = vray_icut - D.i0;
   TrkCut(D, icl);
   if (D.mn != nullptr) {TrkShellStar(D, ScDop());}   // (before the tally takes D.be's place)
+  TrkSpent(D.us[0]);   // (D.gd and D.be with it)
   Kokkos::deep_copy(DevExeSpace(), D.cnt, 0.0);
   const Real top = ((ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0);
   // (a start with the light of the cells alone: its lag behind the static light is held)
