@@ -1489,8 +1489,10 @@ void TrkHold(TrkData &D, const int m) {
   P.e = DvceArray1D<int>("trk_pe", e);
   P.v = DvceArray1D<float>("trk_pv", e);
   P.w = DvceArray1D<float>("trk_pw", e);
+  P.q = DvceArray1D<TrkSpan>("trk_pq", e);
   auto s_ = P.s, x_ = P.x, e_ = P.e;
   auto v_ = P.v, w_ = P.w;
+  auto q_ = P.q;
   Kokkos::parallel_for("trk_hold", Kokkos::RangePolicy<DevExeSpace>(0, D.nl),
   KOKKOS_LAMBDA(const int l) {
     int k = p0(l);
@@ -1513,6 +1515,8 @@ void TrkHold(TrkData &D, const int m) {
       }
       v_(j) = static_cast<float>(1.0/v);
       w_(j) = (b - s_(j) > 1 && w > 0.0) ? static_cast<float>(1.0/w) : 0.0f;
+      const int ca = sg(s_(j)).c, cb = sg(b-1).c;
+      q_(j) = {s_(j), b - 1, e_(j), (ca > cb) ? ca : cb, v_(j), w_(j), {0, 0}};
     }
   });
   int64_t n = P.n;

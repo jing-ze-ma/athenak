@@ -247,8 +247,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   const bool two = (D.wv != 0.0);
   auto la0 = D.la0, la1 = D.la1, lac = D.lac;
   const bool held = (la0.size() > 0), keep = (lac.size() > 0);
-  auto pl = D.pt.p0, ps = D.pt.s, pe = D.pt.e;
-  auto pv = D.pt.v, pw = D.pt.w;
+  auto pq = D.pt.q;
   const TrkReal xu = D.xu;
   const int64_t nh = D.nh, ah = D.ah;
   const int cc = D.hs[std::min(D.ic, D.n1)].c0;   // (points below the ray cut: none)
@@ -269,8 +268,8 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   KOKKOS_LAMBDA(const int t) {
     (void) ei; (void) sr; (void) se; (void) now; (void) rest; (void) la0; (void) la1; (void) lac;
     (void) rt; (void) qr; (void) w0; (void) w1; (void) two;
-    (void) rb; (void) held; (void) keep; (void) pl; (void) ps; (void) pe; (void) xu; (void) nh;
-    (void) pv; (void) pw; (void) ah; (void) cc; (void) loc;
+    (void) rb; (void) held; (void) keep; (void) pq; (void) xu; (void) nh;
+    (void) ah; (void) cc; (void) loc;
     (void) qf; (void) qp; (void) v0; (void) v1;
     (void) tq;   // (captured outside the constexpr branches)
     const TrkPiece P = pc(p0 + t/n3);
@@ -369,21 +368,21 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
     // the held lag: the present stretch h1 with its mean Vm and slope Vg (0: none held); X
     // twice the middle of the present crossing, he the stretch's last; Le, Lz the lag and
     // the lag by z (TrkPts) summed since its first
-    int h1 = P.h, X = P.x, he = 0;
+    int h1 = P.h, X = P.x, he = 0, ye = 0;   // (ye: four times the stretch's middle)
     TrkTwo Vm = {0.0f, 0.0f}, Vg = Vm;
     float Le = 0.0f, Lz = 0.0f;
     auto row = [&](const int k) {return (4*static_cast<int64_t>(k) + 2*dir)*nh + ah + a;};
-    auto end = [&](const int k) {return ((k + 1 < pl(l+1)) ? ps(k+1) : s0(l+1)) - 1;};
     auto enter = [&]() {   // (a new stretch)
-      he = dir ? ps(h1) : end(h1);
-      const bool in = held && h1 >= pl(l) && h1 < pl(l+1) &&
-                      (sg(ps(h1)).c >= cc || sg(end(h1)).c >= cc);
+      const TrkSpan y = pq(h1);
+      he = dir ? y.s : y.t;
+      ye = y.e;
+      const bool in = held && y.c >= cc;
       const int64_t r = row(h1);
       Vm = in ? TrkTwo{la0(r), la1(r)} : TrkTwo{0.0f, 0.0f};
       Vg = in ? TrkTwo{la0(r + nh), la1(r + nh)} : TrkTwo{0.0f, 0.0f};
       Le = Lz = 0.0f;
     };
-    auto off = [&]() {return static_cast<float>(2*X - pe(h1));};
+    auto off = [&]() {return static_cast<float>(2*X - ye);};
     auto lag = [&]() {return Vm + Vg*off();};
     if constexpr (TD) {
       enter();
@@ -474,7 +473,9 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         };
         const float Wa = past(c.cv.a, c.xv.a, c.di.a, c.dt.a, W0);
         const float Wb = two ? past(c.cv.b, c.xv.b, c.di.b, c.dt.b, W1) : 0.0f;
-        const float Wm = two ? fma(v1, Wb, v0*Wa) : Wa;
+        // (by the first and the step to the second: w0 + w1 = 1 to the last bit, or what does
+        // not change would grow by the floats' digits every step)
+        const float Wm = two ? fma(v1, Wb - Wa, Wa) : Wa;
         const float M = static_cast<float>(fma(TrkReal(0.5), Ta + Tb, dm));
         const float X = static_cast<float>(Tb + dn);
         if (loc) {   // (S - L)
@@ -486,7 +487,8 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
           // the same in every step and would add up; the changes are floats)
           const TrkReal ep = El*p, et = fma(-c.d, p, TrkReal(1.0))*El;
           const float M0 = static_cast<float>(ep) + M, o0 = static_cast<float>(et) + X;
-          const float ev = two ? fma(v1, c.ev.b, v0*c.ev.a) : c.ev.a;
+          const TrkReal ev = two ? fma(w1, TrkReal(c.ev.b - c.ev.a), TrkReal(c.ev.a)) :
+                                   TrkReal(c.ev.a);
           float c0 = ql*static_cast<float>(ep - ev);
           if (!now) {c0 = fma(qp*c.l, Wm, c0);}
           if (two) {
@@ -528,8 +530,10 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         Lz = Kokkos::fma(le, off(), Lz);
         // (a piece's end too: the way may end there, at the ray cut)
         if (keep && (s == he || m == 1)) {
-          lac(row(h1)) = Le*pv(h1);
-          lac(row(h1) + nh) = Lz*pw(h1);
+          const TrkSpan y = pq(h1);
+          const int64_t r = row(h1);
+          lac(r) = Le*y.v;
+          lac(r + nh) = Lz*y.w;
         }
         if (s == he && nxt) {
           h1 += st;
