@@ -920,6 +920,8 @@ void RadiationVet::TrkSetup(int i0) {
     D.per = D.mir[0] = D.mir[1] = true;
     if (M.F(0) != M.F(n1-1)) {TrkFatal("a periodic x1: both ends of one layer");}
   }
+  D.opn[0] = (D.i0 == 0 && !D.mir[0] && ibc_x1min != VET_IBC_FLUX);
+  D.opn[1] = !D.mir[1];
   TrkMirrors(D, all);
   // the lines' deepest shells, and the places of their crossings (TrkSeg)
   std::vector<int> tu(nl), tv(nl);
@@ -1269,7 +1271,12 @@ void RadiationVet::TrkLoad() {
   // Neighbours together thinner than the cell do not resolve its slope: they count over the
   // cell's own depth.  S >= 0 at every place of the cell if the three changes add up to <=
   // S: the slope is scaled to that where it exceeds it, elsewhere it stays the linear one
+  // An x1 end: a mirror's cell has itself beyond, a periodic one the other end's.  At an
+  // open one S is flat along x1: the solver's row of that face knows the end cell's E alone,
+  // so a slope there reaches it through the light out over J of the build before, taken on in
+  // time, and an opaque cell's E swings, 1.37 x more each step (the root of z^2 + z = 1/2)
   auto iv = D.iv;
+  const bool per = D.per, m0 = D.mir[0], m1 = D.mir[1], o0 = D.opn[0], o1 = D.opn[1];
   Kokkos::parallel_for("trk_grad", Kokkos::RangePolicy<DevExeSpace>(0, D.nc*n3),
   KOKKOS_LAMBDA(const int t) {
     const TrkPos p = ce.Pos(t);
@@ -1320,9 +1327,11 @@ void RadiationVet::TrkLoad() {
       return o;
     };
     TrkSlope g;
-    const int im = (i > 0) ? i - 1 : 0, ip = (i < n1 - 1) ? i + 1 : i;
-    g.a = sl(i > 0 ? nb(im) : z, hr(im), hr(i),
-             i < n1 - 1 ? nb(ip) : z, hr(ip));
+    const bool lo = (i == 0), hi = (i == n1 - 1);
+    const int im = lo ? (per ? n1 - 1 : 0) : i - 1, ip = hi ? (per ? 0 : i) : i + 1;
+    g.a = ((lo && o0) || (hi && o1)) ? TrkReal(0.0) :
+          sl((!lo || per) ? nb(im) : (m0 ? c : z), hr(im), hr(i),
+             (!hi || per) ? nb(ip) : (m1 ? c : z), hr(ip));
     g.b = sl(next(p, 2), 1.0, 1.0, next(p, 3), 1.0);
     g.c = sl(next(p, 4), 1.0, 1.0, next(p, 5), 1.0);
     const TrkReal f = TrkReal(1 - 1e-6)*c.s/(Kokkos::fabs(g.a) + Kokkos::fabs(g.b) +
