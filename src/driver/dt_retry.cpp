@@ -130,6 +130,19 @@ void ArenaRange(const radvet::RadiationVet *vet, const std::pair<const Real *,
   g_arena_h0 = reinterpret_cast<const char *>(was.second);
 }
 
+// a View of the checkpoint as it is now: one in the mem_arena at its place in the present one
+template <class V> V Present(const V &o) {
+  if constexpr (std::is_same_v<typename V::non_const_value_type, Real> &&
+                std::is_same_v<typename V::memory_space, DevMemSpace>) {
+    const char *d = reinterpret_cast<const char *>(o.data());
+    if (d != nullptr && g_arena_l0 != g_arena_lo && d >= g_arena_l0 && d < g_arena_h0) {
+      return V(reinterpret_cast<typename V::pointer_type>(
+               const_cast<char *>(g_arena_lo) + (d - g_arena_l0)), o.layout());
+    }
+  }
+  return o;
+}
+
 // copy-assign anything, arrays element by element
 template <class T> void Assign(T &a, const T &b) {
   if constexpr (std::is_array_v<T>) {
@@ -146,7 +159,12 @@ struct ValEntry : public Entry {
   Holder<T> c;
   explicit ValEntry(T *pp) : p(pp) {}
   void Save() override {Assign(c.x, *p);}
-  void Restore() override {Assign(*p, c.x);}
+  void Restore() override {
+    Assign(*p, c.x);
+    if constexpr (std::is_same_v<T, std::vector<DvceArray5D<Real>>>) {   // (cln_mg)
+      for (auto &v : *p) {v = Present(v);}
+    }
+  }
 };
 
 // <time>/dt_retry_host: a View's clone may live in pinned HOST memory
@@ -249,15 +267,7 @@ struct ViewEntry : public Entry {
     have = true;
   }
   void Restore() override {
-    T to = orig;
-    if constexpr (std::is_same_v<typename T::non_const_value_type, Real> &&
-                  std::is_same_v<typename T::memory_space, DevMemSpace>) {
-      const char *o = reinterpret_cast<const char *>(orig.data());
-      if (o != nullptr && g_arena_l0 != g_arena_lo && o >= g_arena_l0 && o < g_arena_h0) {
-        to = T(reinterpret_cast<typename T::pointer_type>(
-               const_cast<char *>(g_arena_lo) + (o - g_arena_l0)), orig.layout());
-      }
-    }
+    const T to = Present(orig);
     bool moved = (p->data() != to.data());
     for (int r = 0; r < static_cast<int>(T::rank) && !moved; ++r) {
       moved = (p->extent(r) != to.extent(r));
