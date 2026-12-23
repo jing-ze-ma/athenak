@@ -144,13 +144,14 @@ void TrkCrossTime(const TrkReal d, const TrkReal ql, const TrkReal p, const TrkR
 //! q the inverse length of the step's own time formula, of whose two pasts L_V + e_V is made.
 //! S_V has the present slopes in proportion.  (The change of L from the present rates of S
 //! and chi alone is wrong at second order in the change: where gas of another opacity moves
-//! into a cell it asks for past light far below 0.)  The lag's own past e_V is held on the
-//! line, at points about one c dt apart (TrkPts), between them the cubic with the slopes of
-//! the parabolas through each point and its neighbours (a straight line's error, the spacing
-//! squared at every step, adds up to first order in time): over 1/q ~ c dt the equation itself
-//! smooths e where the gas is thin, and where it is thick L - L_V makes e and e_V hardly
-//! matters.  Settled: W = e = 0, the static light to the last bit.  The means of W and e_V
-//! over a crossing act as constants in it.
+//! into a cell it asks for past light far below 0.)  Settled: W = e = 0, the static light
+//! to the last bit.  The means of W and e_V over a crossing act as constants in it.
+//! The lag is held as its mean over stretches of the line about one c dt long (TrkPts), all
+//! crossings of a stretch by their lengths; inside it the next step's past is that mean and a
+//! straight line, sloped as the parabola through it and its neighbours' means.  So a step
+//! finds the light the last one left, however short a crossing is (values at points with a
+//! curve between them do not have that: their error grew tenfold in 16 steps).  A stretch of
+//! one crossing: its own mean
 //! The old light is not negative: L_V + e_V >= 0 in the mean of every crossing (counted:
 //! D.nneg[2]).  W and e are held in floats
 
@@ -176,7 +177,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   auto la0 = D.la0, la1 = D.la1, lac = D.lac;
   const float lv = D.lv;
   const bool held = (la0.size() > 0), keep = (lac.size() > 0);
-  auto pl = D.pt.p0, ps = D.pt.s, px = D.pt.x;
+  auto pl = D.pt.p0, ps = D.pt.s, pe = D.pt.e;
   const TrkReal xu = D.xu;
   const int64_t nh = D.nh, ah = D.ah;
   const int cc = D.hs[std::min(D.ic, D.n1)].c0;   // (points below the ray cut: none)
@@ -195,7 +196,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   KOKKOS_LAMBDA(const int t) {
     (void) ei; (void) sr; (void) se; (void) now; (void) rest; (void) la0; (void) la1; (void) lac;
     (void) rt; (void) qr; (void) w0; (void) w1; (void) two;
-    (void) lv; (void) held; (void) keep; (void) pl; (void) ps; (void) px; (void) xu; (void) nh;
+    (void) lv; (void) held; (void) keep; (void) pl; (void) ps; (void) pe; (void) xu; (void) nh;
     (void) ah; (void) cc; (void) loc;
     (void) tq;   // (captured outside the constexpr branches)
     const TrkPiece P = pc(p0 + t/n3);
@@ -257,58 +258,46 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
     Cr c = get(s);
     const size_t sl = static_cast<size_t>(2*l + dir)*n3 + a;
     float W0 = 0.0f, W1 = 0.0f, El = 0.0f;
-    // the held lag: h1 the point ahead, V0, V1 (n0, n1: is there one) behind it and there, V2
-    // the next one; G0, G1 the slopes at the first two times their distance; X twice the
-    // middle of the present crossing
-    int h1 = P.h, X = P.x;
-    float V0 = 0.0f, V1 = 0.0f, V2 = 0.0f, G0 = 0.0f, G1 = 0.0f;
+    // the held lag: V1 of the present stretch h1 (n1: is there one), V0, V2 of those before
+    // and after it, G its slope; X twice the middle of the present crossing, he the
+    // stretch's last; Ll, Le the length and the lag summed since its first
+    int h1 = P.h, X = P.x, he = 0;
+    TrkTwo V0 = {0.0f, 0.0f}, V1 = V0, V2 = V0, G = V0;
+    float Ll = 0.0f, Le = 0.0f;
     bool n0 = false, n1 = false, n2 = false;
     auto row = [&](const int k) {return (2*static_cast<int64_t>(k) + dir)*nh + ah + a;};
-    auto point = [&](const int k, bool &in) {
-      in = held && k >= pl(l) && k < pl(l+1) && sg(ps(k)).c >= cc;
-      if (!in) {return 0.0f;}
-      const float y = la0(row(k));
-      return Kokkos::fma(lv, la1(row(k)) - y, y);
+    auto end = [&](const int k) {return ((k + 1 < pl(l+1)) ? ps(k+1) : s0(l+1)) - 1;};
+    auto mean = [&](const int k, bool &in) {
+      in = held && k >= pl(l) && k < pl(l+1) &&
+           (sg(ps(k)).c >= cc || sg(end(k)).c >= cc);
+      if (!in) {return TrkTwo{0.0f, 0.0f};}
+      return TrkTwo{la0(row(k)), la1(row(k))};
     };
-    auto far = [&](const int k) {return static_cast<float>(Kokkos::abs(px(k) - px(k - st)));};
-    // the parabola's slope at the point k (V there, Va and Vb before and after it)
-    auto rise = [&](const int k, const float Va, const float V, const float Vb) {
-      const float ha = far(k), hb = far(k + st);
-      return ((V - Va)*(hb/ha) + (Vb - V)*(ha/hb))/(ha + hb);
+    auto enter = [&]() {   // (a new stretch, its V's in place)
+      he = dir ? ps(h1) : end(h1);
+      const int ha = n0 ? st*(pe(h1) - pe(h1 - st)) : 0;
+      const int hb = n2 ? st*(pe(h1 + st) - pe(h1)) : 0;
+      G = n1 ? TrkRise(V0, V1, V2, ha, hb)*static_cast<float>(st) : TrkTwo{0.0f, 0.0f};
+      Ll = Le = 0.0f;
     };
-    // the slopes for the interval h1 - st to h1, of its points (at a line's end, or where the
-    // held part ends, that of the one parabola there is); Vp, np: the point before it
-    auto slopes = [&](const float Vp, const bool np) {
-      G0 = G1 = V1 - V0;
-      if (!n0 || !n1) {return;}
-      const float d = V1 - V0, w = far(h1);
-      if (np) {G0 = w*rise(h1 - st, Vp, V0, V1);}
-      if (n2) {G1 = w*rise(h1, V0, V1, V2);}
-      if (!np) {G0 = 2.0f*d - G1;}
-      if (!n2) {G1 = 2.0f*d - G0;}
-    };
-    auto lag = [&](const int s) {
-      if (!n0 || (n1 && ps(h1) == s)) {return V1;}
-      if (!n1) {return V0;}
-      const float w = static_cast<float>(X - px(h1 - st))/static_cast<float>(px(h1) - px(h1 - st));
-      const float d = V1 - V0, z = 1.0f - w;
-      return Kokkos::fma(w, d, V0) + w*z*(z*(G0 - d) - w*(G1 - d));
+    auto lag = [&]() {   // (2 X: four times the crossing's middle)
+      const TrkTwo v = n1 ? V1 + G*static_cast<float>(2*X - pe(h1)) : TrkTwo{0.0f, 0.0f};
+      return Kokkos::fma(lv, v.b - v.a, v.a);
     };
     if constexpr (TD) {
-      bool np;
-      const float Vp = point(h1 - 2*st, np);
-      V0 = point(h1 - st, n0);
-      V1 = point(h1, n1);
-      V2 = point(h1 + st, n2);
-      slopes(Vp, np);
-      c.ev = lag(s);
+      V0 = mean(h1 - st, n0);
+      V1 = mean(h1, n1);
+      V2 = mean(h1 + st, n2);
+      enter();
+      c.ev = lag();
     }
     TrkReal Sa, Dp;
     if (kind == 0) {
       const TrkCell z = stt(sl);
       Dp = z.chi;
       Sa = z.s;
-      if constexpr (TD) {W0 = sr(2*sl); W1 = sr(2*sl+1); El = se(sl);}
+      if constexpr (TD) {W0 = sr(2*sl); W1 = sr(2*sl+1);
+        El = se(3*sl); Ll = se(3*sl+1); Le = se(3*sl+2);}
     } else {
       const bool fresh = (kind == 2), cut = !fresh && dir == 0 && core(l);   // (cut: it
                                                     // starts at the mesh's inner face)
@@ -410,21 +399,23 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       if (Sb < 0) {++m2_;}
       put(c, im, Dp + El, Sb);
       if constexpr (TD) {
-        if (ps(h1) == s) {
-          if (keep) {lac(row(h1)) = Em;}
-          const float Vp = V0;
-          const bool np = n0;
+        Ll += c.l;
+        Le = Kokkos::fma(c.l, Em, Le);
+        // (a piece's end too: the way may end there, at the ray cut)
+        if (keep && (s == he || m == 1)) {lac(row(h1)) = Le/Ll;}
+        if (s == he && nxt) {
           h1 += st;
           V0 = V1; n0 = n1;
           V1 = V2; n1 = n2;
-          V2 = point(h1 + st, n2);
-          slopes(Vp, np);
+          V2 = mean(h1 + st, n2);
+          enter();
         }
       }
       if (--m == 0) {
         if (nxt) {
           stt(sl) = TrkCell{Dp, Sb};
-          if constexpr (TD) {sr(2*sl) = W0; sr(2*sl+1) = W1; se(sl) = El;}
+          if constexpr (TD) {sr(2*sl) = W0; sr(2*sl+1) = W1;
+            se(3*sl) = El; se(3*sl+1) = Ll; se(3*sl+2) = Le;}
         } else if (m0 || m1) {
           eo(2*(la + l) + 1 - dir,a) = Sb + Dp;
           if constexpr (TD) {
@@ -439,7 +430,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       if constexpr (TD) {X += st*(TrkLen(c.l, xu) + TrkLen(n.l, xu));}
       c = n;
       s = s1;
-      if constexpr (TD) {c.ev = lag(s);}
+      if constexpr (TD) {c.ev = lag();}
     }
     // (whole numbers: any order of the sums gives the same bits)
     if (m1_ > 0) {Kokkos::atomic_add(&cnt(0), static_cast<Real>(m1_));}   // (nneg)

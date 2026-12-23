@@ -1333,19 +1333,24 @@ void TrkCut(TrkData &D, const int ic) {
 //! \fn void TrkHold
 //! \brief the crossings that hold the lag (TrkPts) for the interval m, both stars'
 
-// f(s, x) of a line's held crossings; mr: a slot's own largest interval
+// f(s, x, e) of a line's stretches (TrkPts); mr: a slot's own largest interval
 template <class S, class R, class F>
 KOKKOS_INLINE_FUNCTION
 void TrkHoldLine(const S &sg, const R &mr, const int a, const int e, const TrkReal xu,
                  const int m, const F &f) {
-  int x = 0, l = 0;
+  int x = 0, l = 0, b = a, x0 = 0;
   for (int s = a; s < e; ++s) {
     const auto g = sg(s);
     const int n = TrkLen(g.len, xu), was = x, o = mr(g.c), k = (o < m) ? o : m;
     x += l + n;
+    if (s > a && (x >> k) != (was >> k)) {
+      f(b, x0, x0 + was + l);
+      b = s;
+      x0 = was + l;
+    }
     l = n;
-    if (s == a || s == e - 1 || (x >> k) != (was >> k)) {f(s, x);}
   }
+  if (e > a) {f(b, x0, x0 + x + l);}
 }
 
 void TrkHold(TrkData &D, const int m) {
@@ -1372,7 +1377,7 @@ void TrkHold(TrkData &D, const int m) {
     if (last) {p0(l) = k;}
     if (l == p0.extent_int(0) - 1) {return;}
     int c = 0;
-    TrkHoldLine(sg, mr, s0(l), s0(l+1), xu, m, [&](const int, const int) {++c;});
+    TrkHoldLine(sg, mr, s0(l), s0(l+1), xu, m, [&](const int, const int, const int) {++c;});
     k += c;
   });
   int e = 0;
@@ -1380,13 +1385,15 @@ void TrkHold(TrkData &D, const int m) {
   P.n = e;
   P.s = DvceArray1D<int>("trk_ps", e);
   P.x = DvceArray1D<int>("trk_px", e);
-  auto s_ = P.s, x_ = P.x;
+  P.e = DvceArray1D<int>("trk_pe", e);
+  auto s_ = P.s, x_ = P.x, e_ = P.e;
   Kokkos::parallel_for("trk_hold", Kokkos::RangePolicy<DevExeSpace>(0, D.nl),
   KOKKOS_LAMBDA(const int l) {
     int k = p0(l);
-    TrkHoldLine(sg, mr, s0(l), s0(l+1), xu, m, [&](const int s, const int x) {
+    TrkHoldLine(sg, mr, s0(l), s0(l+1), xu, m, [&](const int s, const int x, const int y) {
       s_(k) = s;
-      x_(k++) = x;
+      x_(k) = x;
+      e_(k++) = y;
     });
   });
   int64_t n = P.n;
@@ -1486,14 +1493,14 @@ void TrkRanges(TrkData &D) {
           const bool way = (s == (d ? se - 1 : sa));
           const int kind = way ? 1 : ((go && sg(s - st).c < cc) ? 2 : 0);
           int x = 0, h = 0;
-          if (pts) {   // (the last point up to s, then on to s)
+          if (pts) {   // (its stretch, then on to s)
             int a = p0_(l), b = p0_(l+1);
             while (b - a > 1) {
               const int q = (a + b)/2;
               if (ps(q) <= s) {a = q;} else {b = q;}
             }
-            h = (d == 1 || ps(a) == s) ? a : a + 1;
-            x = px(a);
+            h = a;
+            x = px(a) + TrkLen(sg(ps(a)).len, xu);
             for (int q = ps(a); q < s; ++q) {x += TrkLen(sg(q).len, xu) + TrkLen(sg(q+1).len, xu);}
           }
           pc(p0 + k) = TrkPiece{l, s, j1 - j0, 2*kind + d, x, h};
@@ -1569,7 +1576,7 @@ static int64_t TrkScratchSource(const TrkData &D, const bool td) {
   return TrkReals<TrkCell>(nt) + TrkReals<TrkSlope>(nt) + TrkReals<TrkVec>(nt) +
          TrkReals<TrkOne>(nt) +
          TrkReals<TrkCell>(2*nl) + TrkReals<TrkCell>(nl) +
-         (td ? TrkReals<TrkRate>(nt) + TrkReals<float>(4*nl) + TrkReals<float>(2*nl) : 0);
+         (td ? TrkReals<TrkRate>(nt) + TrkReals<float>(4*nl) + TrkReals<float>(6*nl) : 0);
 }
 
 // (the arena's Reals with it, from the arena's start)
@@ -1632,7 +1639,7 @@ void RadiationVet::TrkScratch() {
     if (trk_old != 0) {
       src(D.rt, "trk_rt", nt);
       src(D.sr, "trk_sr", 4*nw);
-      src(D.se, "trk_se", 2*nw);
+      src(D.se, "trk_se", 6*nw);
     }
   }
   const int64_t nl = TrkScratchLight(D);
@@ -1818,8 +1825,8 @@ int RadiationVet::TrkHoldNow() const {
   return std::max(static_cast<int>(std::floor(std::log2(std::max(x, 1.0)))), 0);
 }
 
-// the held lags on another choice of points: a coarser one is a part of the present, a finer
-// one takes the line between two
+// the held lags on other stretches: a longer one has the mean of its parts, a shorter one the
+// value of the walk's line through the longer one's mean at its middle.  No light is lost
 void RadiationVet::TrkHoldTo(const int m) {
   TrkData &D = *trk;
   if (m == D.pt.m) {return;}
@@ -1832,7 +1839,7 @@ void RadiationVet::TrkHoldTo(const int m) {
                 8.0e-9*D.pt.n*D.nh);
   }
   const int nh = D.nh;
-  auto a0 = P.p0, as = P.s, ax = P.x, bs = D.pt.s, bx = D.pt.x;
+  auto a0 = P.p0, as = P.s, ax = P.x, ae = P.e, b0 = D.pt.p0, bs = D.pt.s, be = D.pt.e;
   auto sg = D.sg;
   for (auto &p : trk_lags) {
     if (p.second.size() != 2*static_cast<size_t>(P.n)*nh) {continue;}
@@ -1846,11 +1853,24 @@ void RadiationVet::TrkHoldTo(const int m) {
         const int j = (a + b)/2;
         if (as(j) <= s) {a = j;} else {b = j;}
       }
-      const float w = (as(a) == s) ? 0.0f : static_cast<float>(bx(k) - ax(a))/(ax(a+1) - ax(a));
+      const int lo = a0(l), up = a0(l+1), se = (k + 1 < b0(l+1)) ? bs(k+1) : s + (1 << 30);
+      const int64_t w = 2*nh;
+      const bool n0 = (a > lo), n2 = (a + 1 < up);
       for (int q = 0; q < 2*nh; ++q) {
-        const float y = u(static_cast<int64_t>(2*nh)*a + q);
-        v(static_cast<int64_t>(2*nh)*k + q) = (w > 0.0f) ?
-            y + w*(u(static_cast<int64_t>(2*nh)*(a + 1) + q) - y) : y;
+        const float y = u(w*a + q);
+        if (a + 1 < up && as(a+1) < se) {   // (of several)
+          float sl = 0.0f, su = 0.0f;
+          for (int j = a; j < up && as(j) < se; ++j) {
+            const float n = static_cast<float>(ae(j) - 2*ax(j));
+            sl += n;
+            su += n*u(w*j + q);
+          }
+          v(w*k + q) = su/sl;
+        } else {
+          const float g = TrkRise(n0 ? u(w*(a-1) + q) : 0.0f, y, n2 ? u(w*(a+1) + q) : 0.0f,
+                                  n0 ? ae(a) - ae(a-1) : 0, n2 ? ae(a+1) - ae(a) : 0);
+          v(w*k + q) = Kokkos::fma(g, static_cast<float>(be(k) - ae(a)), y);
+        }
       }
     });
     p.second = v;
@@ -2773,7 +2793,7 @@ constexpr int64_t kTrkIo = int64_t{1} << 26;   // values at a time through the h
 
 // (l: 1 the lag of I^n is there, 2 that of I^{n-1})
 void TrkLagHead(const TrkData &D, const int *set, const int64_t l, int64_t *h) {
-  const int64_t v[] = {0x4b52545941524d56, 4, l, D.pt.m, D.pt.na, D.i0, D.n1, D.nct, D.n3,
+  const int64_t v[] = {0x4b52545941524d56, 5, l, D.pt.m, D.pt.na, D.i0, D.n1, D.nct, D.n3,
                        static_cast<int64_t>(D.nsg), set[0], set[1], set[2], set[3], set[4],
                        D.nru, D.ng, D.nh};
   std::fill(h, h + kTrkHd/8, 0);

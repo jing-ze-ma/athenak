@@ -67,7 +67,7 @@ void TrkShellSet(TrkData &D) {
   M.b0 = DvceArray1D<TrkCell>("trk_mb0", D.nl);
   M.st = DvceArray1D<TrkCell>("trk_mst", 2*static_cast<size_t>(D.nl));
   M.sr = DvceArray1D<float>("trk_msr", 4*static_cast<size_t>(D.nl));
-  M.se = DvceArray1D<float>("trk_mse", 2*static_cast<size_t>(D.nl));
+  M.se = DvceArray1D<float>("trk_mse", 6*static_cast<size_t>(D.nl));
   M.rgc = -1;
   D.kt = DvceArray2D<Real>("trk_kt", TRK_N, nc);
   for (size_t q = 0; q < M.us.size(); ++q) {
