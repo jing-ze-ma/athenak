@@ -1902,7 +1902,6 @@ void RadiationVet::TrkPass() {
   if (trk_put) {TrkTdSpare();}
   TrkLoad();
   TrkPack(D, ScDop(), trk_old != 0);
-  if (D.mn != nullptr) {TrkPack(*D.mn, ScDop(), trk_old != 0);}
   const bool put = trk_put;
   trk_put = false;
   TrkPhase("ph:trk_setup");
@@ -1976,6 +1975,7 @@ void RadiationVet::TrkPass() {
   if (D.mn != nullptr) {   // the same lines through the shell-mean star (sc_trk_shell.cpp)
     TrkData &M = *D.mn;
     TrkShellStar(D, dop);
+    TrkPack(M, dop, trk_old != 0);   // (its cells are made here)
     TrkLeaves(M, top, [&](const int b) {TrkWalkOn(M, dop, td, b, false);});
     TrkShellTell(D, top);
     TrkSpent(D.rv);
