@@ -297,6 +297,9 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
           std::exit(EXIT_FAILURE);
         }
       }
+      if (pin->DoesParameterExist("rad_vet","ray_trk_hold")) {
+        trk_hold = pin->GetReal("rad_vet","ray_trk_hold");
+      }
       // (into the restart file's deck: the same bits on another number of ranks)
       trk_leaves = pin->GetOrAddInteger("rad_vet","ray_trk_leaves",trk_leaves);
       if (pin->DoesParameterExist("rad_vet","ray_trk_shell")) {

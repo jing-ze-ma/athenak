@@ -1285,7 +1285,7 @@ class RadiationVet {
   // ray_trk (rays/sc_trk.cpp): shared straight tracks on a sp wedge in place of the walk's
   // pass (sets vgd_fvc: the rows then read the booked face sums).  trk_set: core p strata,
   // azimuths, tangent p strata; trk_store: GB of light per batch of shells (no bit depends on it); the old light
-  // (vgd_tds, vgd_tdp, vgd_tdo, trk_cur) one value per crossing and lane
+  // (vgd_tds, vgd_tdp, vgd_tdo, trk_cur) one value per held crossing, way and lane
   bool vgd_trk = false;
   bool trk_ntn = false;   // ray_trk_nt named in the deck
   int trk_set[5] = {16, 12, 0, 0, 1};   // [3], [4]: ray_trk_nta, ray_trk_lock
@@ -1304,14 +1304,21 @@ class RadiationVet {
   bool trk_shell = true;   // ray_trk_shell: the shell-mean light told exactly
   RayArr5D trk_cur;
   int trk_leaves = 8;     // runs of lines tallied alone: the most ranks (rays/sc_trk.hpp)
-  void TrkSetup(int i0 = -1);
+  // held light (TrkPts): crossings ray_trk_hold c dt apart, 0 all; memory for the lights
+  Real trk_hold = 0.25;
+  std::vector<RayArr5D> trk_free;
+  int TrkHoldNow() const;
+  void TrkHoldTo(const int m);
+  RayArr5D TrkMake(const char *n) const;
+  RayArr5D TrkSteady();
+  void TrkSetup(int i0 = -1, const int hold = -1);
   int TrkBase() const;
   void TrkMove(const int i0);
   void TrkRoom(const bool ask);
-  int trk_0[2] = {0, 0};   // I^0's lines (first shell) and cut, for the first step's redos
+  int trk_0[3] = {0, 0, 0};   // I^0's lines (first shell), cut and TrkPts::m, for the first step's redos
   void TrkRedo(const bool save);
   void TrkStatic(const int c0, const int c1);
-  Real TrkHeld(const RayArr5D &x, const DvceArray1D<Real> &g, const int64_t sh,
+  Real TrkHeld(const RayArr5D &x, const RayArr5D &y, const DvceArray1D<Real> &g, const int64_t sh,
                const bool last, DvceArray1D<Real> &a, Real &nn,
                const DvceArray1D<Real> &gm, DvceArray1D<Real> &am);
   void TrkLeaves(TrkData &D, const Real top, const std::function<void(int)> &walk,

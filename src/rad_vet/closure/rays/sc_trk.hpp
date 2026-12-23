@@ -78,7 +78,24 @@ struct TrkRange {
 };
 // a piece of a line inside a batch: n crossings from segment s on in way f & 1; f >> 1: 0
 // goes on with TrkData::st, 1 the way's start, 2 the first cell above the ray cut
-struct TrkPiece {int l, s, n, f;};
+// x: twice the middle of s along the line (TrkPts), h the first crossing with held light from
+// s on
+struct TrkPiece {int l, s, n, f, x, h;};
+// The crossings whose light is held between builds (TrkPutHeld, TrkWalk: what the others
+// had): along each line, in units 1/xu of a length, the first one with its middle in every
+// interval of 2^(m-1), and the line's first and last.  Intervals of 2^m hold those of
+// 2^(m-1), so a coarser choice is a part of a finer one.  The units are whole numbers: a
+// place does not depend on where a sum along the line begins
+struct TrkPts {
+  int m = 0;                    // 0: every crossing
+  int n = 0;                    // own ones, behind the no of dbg_trk_edge
+  int64_t a0 = 0, na = 0;       // this rank's first one of all, how many (without no)
+  DvceArray1D<int> p0, s, x;    // line: its first; its segment, twice its middle
+};
+// of a length in the lines' units
+KOKKOS_FORCEINLINE_FUNCTION int TrkLen(const float len, const TrkReal xu) {
+  return static_cast<int>(len*xu + TrkReal(0.5));
+}
 struct TrkCell {TrkReal chi, s;};            // comoving
 struct TrkArea {Real r0, r1, t0, t1, p0, p1;};   // a cell's faces: r, theta, phi (low, high)
 
@@ -250,7 +267,7 @@ struct TrkStore {
 };
 
 // the light held between builds (vgd_tds, vgd_tdp, vgd_tdo, trk_cur), a row of n lanes per
-// crossing and way.  Not by the View's own operator(): one of three or more dimensions has
+// held crossing (TrkPts) and way.  Not by the View's own operator(): one of three or more dimensions has
 // 32-bit extents and reckons a place in its indices' type, and a rank holds more than 2^32
 // numbers (evolved m35: 6.4e9)
 struct TrkKept {   // (behind the lanes the shell-mean star's one)
@@ -470,6 +487,8 @@ struct TrkData {
   DvceArray1D<char> core;
   DvceArray1D<int> tu, tv;           // line: its deepest shell's first segment, and one past it
   DvceArray1D<TrkPiece> pc;
+  TrkPts pt;
+  TrkReal xu = 1.0;                  // units of TrkPts in a length
   DvceArray1D<TrkRec> rc;            // by place, or sx: 2*segment + way (TrkStep::rec)
   DvceArray1D<unsigned> sx;
   DvceArray1D<TrkReal> lw;           // a line's weight over D.w
@@ -500,6 +519,7 @@ struct TrkData {
   DvceArray1D<TrkVec> be;
   DvceArray1D<TrkReal> q;            // one batch (TrkStore)
   DvceArray1D<TrkCell> st;           // (2*line + way, lane): D, Sx where a piece ended
+  DvceArray1D<TrkReal> sr;           // and I^n over the new light at the last held crossing
   DvceArray1D<TrkCell> b0;           // (line, lane): the entering D, Sx at the cut
   DvceArray2D<Real> iso;             // (slot, c): the tallies of I = 1
   DvceArray2D<Real> biso;            // (5, slot) of bus: (5, slot*n3 + lane), the light entering
@@ -531,6 +551,7 @@ template <> inline TrkStep<TRK_CS> TrkLaneStep<TRK_CS>(const TrkData &D) {
 
 void TrkCut(TrkData &D, const int ic);   // (the lines' parts below shell ic)
 void TrkRanges(TrkData &D);              // (the batches of the present cut and store)
+void TrkHold(TrkData &D, const int m);   // (TrkPts for the interval m, both stars')
 void TrkSumRanks(TrkData &D, const DvceArray2D<Real> &a);
 void TrkShellSet(TrkData &D);
 void TrkShellStar(TrkData &D, const bool dop);
