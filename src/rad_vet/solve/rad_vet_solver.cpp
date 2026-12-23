@@ -39,6 +39,22 @@
 namespace radvet {
 
 //----------------------------------------------------------------------------------------
+//! \fn void FaceTabDir
+//! \brief FaceStressTable of the inner faces normal to n (n a template argument: one face
+//! body per kernel, as RhsFacesDir)
+
+struct FaceTabGrid {int nmb1, ks, ke, js, je, is, ie;};
+
+template <int n, typename SA>
+static void FaceTabDir(const SA *px, const FaceTabGrid &g) {
+  SolveFor("cln_facetab", g.nmb1, g.ks, g.ke+(n == 2), g.js, g.je+(n == 1), g.is,
+           g.ie+(n == 0),
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    if (!IsBoundaryFace(*px, n, m, k, j, i)) FaceStressTable(*px, n, m, k, j, i);
+  });
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FaceCoefficients
 //! \brief per face: blend weight w(C1), theta, old-vector flux G and the upwind cells'
 //! own half ranges h+_f, h-_f (cubed sphere: about the face normal); fop: new opacities,
@@ -152,6 +168,19 @@ void RadiationVet::FaceCoefficients(const bool fop) {
     });
   }
   if (cln_fsf) LayerMatch(cln_fc1, CLF_W);   // (layers: the coarse cell's w, CellThinW)
+  {
+    const SolveArgs x = MakeArgs();
+    const FaceTabGrid g{nmb1, ks, ke, js, je, is, ie};
+    if (UseSphArgs(x)) {
+      FaceTabDir<0>(AsSph(px), g);
+      FaceTabDir<1>(AsSph(px), g);
+      FaceTabDir<2>(AsSph(px), g);
+    } else {
+      FaceTabDir<0>(px, g);
+      if (x.nf > 1) FaceTabDir<1>(px, g);
+      if (x.nf > 2) FaceTabDir<2>(px, g);
+    }
+  }
   // each cell's stress share g (CellStressShare, FaceCross) of its own faces' w, then
   // the ghosts' (a ghost's far faces are not built here); layers: the coarse cell's own
   // g on the fine side (constant ghosts)

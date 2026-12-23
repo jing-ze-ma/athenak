@@ -97,7 +97,7 @@ void RadiationVet::InitArrays() {
   cln_opt = !opac_zero && (opacity_type == VET_OPAC_TABLE ||
             (opacity_type != VET_OPAC_CONST && opac_b != 0.0));
   cln_xqs = CLF_NF;   // clean_stag_xdonor's q
-  const int nfx = CLF_NF + 3;
+  const int nfx = CLF_NO;
   Kokkos::deep_copy(cln_w.s, 0.0);
   Kokkos::deep_copy(cln_w.o, 0.0);
   for (FaceVars *f : {&cln_fc1, &cln_fc2, &cln_fc3}) {

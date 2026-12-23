@@ -610,7 +610,7 @@ struct FacePre {
   Real bts;                  // FaceNormalPart CLW_BT, L + R
   Real sre, srk;             // FaceSource: CLW_RE L + R; GX kE E_k, L + R
   Real xl, xr;               // FaceCross
-  Real hd, d0, d1, d2, d3;   // DiffusionWeights: HrDiffusion, the metric parts
+  Real hd;                   // DiffusionWeights: HrDiffusion
   Real ac, cc, ae;
 };
 
@@ -729,37 +729,18 @@ void GroupWidth(const SA &x, const int dir, const int m, const int i, Real &dl,
 
 //----------------------------------------------------------------------------------------
 //! \fn void DiffusionWeights
-//! \brief al, ar of the (1 - w) share's diffusion: the face-normal momentum's stress
-//! a n.D.n E/v, curved: and its curvature terms
+//! \brief al, ar of the (1 - w) share's diffusion at an inner face: the face-normal
+//! momentum's stress a n.D.n E/v, curved: and its curvature terms (CLF_DW,
+//! FaceStressTable)
 
 template <typename SA>
 KOKKOS_INLINE_FUNCTION
 void DiffusionWeights(const SA &x, const int dir, const int m, const int k,
                       const int j, const int i, const Real w, Real &al, Real &ar,
                       const FacePre *pp = nullptr) {
-  if (pp && pp->on) {   // (FacePreFill's parts, the same expressions)
-    const Real gs = (1.0 - w)*pp->hd;
-    if (x.sph) {
-      al = gs*pp->d0;
-      ar = -gs*pp->d1;
-    } else {
-      al = gs*pp->d0/pp->d1*pp->d2;
-      ar = -(gs*pp->d0/pp->d1)*pp->d3;
-    }
-    return;
-  }
-  const FaceMet fm = FaceMetric(x, dir, m, k, j, i);
-  Real dl = FaceDnn(x, dir, m, k, j, i, k-(dir == 2), j-(dir == 1), i-(dir == 0));
-  Real dr = FaceDnn(x, dir, m, k, j, i, k, j, i);
-  GroupWidth(x, dir, m, i, dl, dr);
-  const Real gs = (1.0 - w)*HrDiffusion(x, dir, m, k, j, i);
-  if (x.sph) {
-    al = gs*(fm.a*dl - fm.hr*SphFaceFactor(x, 2, dir, m, k, j, i));
-    ar = -gs*(fm.a*dr + fm.hr*SphFaceFactor(x, 3, dir, m, k, j, i));
-  } else {
-    al = gs*fm.a/fm.v*dl;
-    ar = -(gs*fm.a/fm.v)*dr;
-  }
+  const Real gs = (1.0 - w)*((pp && pp->on) ? pp->hd : HrDiffusion(x, dir, m, k, j, i));
+  al = gs*x.fc[dir](m,CLF_DW,k,j,i);
+  ar = -gs*x.fc[dir](m,CLF_DW+1,k,j,i);
 }
 
 //----------------------------------------------------------------------------------------
@@ -903,20 +884,7 @@ void FacePreFill(const SA &x, const int dir, const int m, const int k,
   p.na = p.nc = p.nl = true;
   if (x.fwc || IsBoundaryFace(x, dir, m, k, j, i)) return;
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
-  const FaceMet fm = FaceMetric(x, dir, m, k, j, i);
-  Real dl = FaceDnn(x, dir, m, k, j, i, kl, jl, il);
-  Real dr = FaceDnn(x, dir, m, k, j, i, k, j, i);
-  GroupWidth(x, dir, m, i, dl, dr);
   p.hd = HrDiffusion(x, dir, m, k, j, i);
-  if (x.sph) {
-    p.d0 = fm.a*dl - fm.hr*SphFaceFactor(x, 2, dir, m, k, j, i);
-    p.d1 = fm.a*dr + fm.hr*SphFaceFactor(x, 3, dir, m, k, j, i);
-  } else {
-    p.d0 = fm.a;
-    p.d1 = fm.v;
-    p.d2 = dl;
-    p.d3 = dr;
-  }
   if (x.feedback) {
     FaceAdvect(x, dir, m, k, j, i, p.ul, p.ur, p.gl);
     p.bts = FaceNormalPart(x, CLW_BT, dir, m, k, j, i, kl, jl, il) +
@@ -1179,6 +1147,54 @@ Real FaceRayK(const SA &x, const int dir, const int c, const int m, const int k,
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void FaceStressTable
+//! \brief the stress of inner face (k,j,i) per E of its low (L) and high (R) cell, fixed
+//! between two FaceCoefficients (closure, opacity, w), so HrPi and FaceCross read it
+//! (CLF_SG): sigma_L = (1 - w) wl D_L + w k+_L + w FaceRayK, sigma_R = (1 - w)(1 - wl) D_R
+//! + w k-_R + w FaceRayK (FaceStressW, FaceStressSide, FaceHalfK; cs: components
+//! Cartesian, a seam face's share 1 - lam of its own two cells, SeamShare: the cells next
+//! along the seam and the lateral depth drop, HrDrop, are added where it is read).
+//! CLF_DW: DiffusionWeights' a n.D.n/v and curvature terms of E_L, -E_R
+
+template <typename SA>
+KOKKOS_INLINE_FUNCTION
+void FaceStressTable(const SA &x, const int dir, const int m, const int k, const int j,
+                     const int i) {
+  const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
+  Real sv[3] = {0.0, 0.0, 0.0}, sa = 0.0;
+  const Real af = x.cub ? CsFaceS(x, dir, m, kl, jl, il, 1, sv, sa) : 1.0;
+  const Real w = x.fc[dir](m,CLF_W,k,j,i), wl = FaceStressW(x, dir, m, k, j, i);
+  int tk, tj;
+  const Real l0 = 1.0 - SeamShare(x, dir, m, k, j, i, tk, tj);
+  Real dn = -1.0;   // (FaceRayK's denominator, once)
+  for (int c = 0; c < 3; ++c) {
+    Real sl = (1.0 - w)*wl*FaceStressSide(x, dir, c, m, kl, jl, il, sv, af);
+    Real sr = (1.0 - w)*(1.0 - wl)*FaceStressSide(x, dir, c, m, k, j, i, sv, af);
+    Real rk = 0.0;
+    if (w > 0.0) {
+      sl += w*FaceHalfK(x, dir, c, m, k, j, i, kl, jl, il, 0, 0, true, sv, sa, af);
+      sr += w*FaceHalfK(x, dir, c, m, k, j, i, k, j, i, 0, 0, false, sv, sa, af);
+      if (x.ffr) rk = w*FaceRayK(x, dir, c, m, k, j, i, sv, sa, af, &dn);
+    }
+    x.fc[dir](m,CLF_SG+c,k,j,i) = l0*sl + rk;
+    x.fc[dir](m,CLF_SG+3+c,k,j,i) = l0*sr + rk;
+  }
+  const FaceMet fm = FaceMetric(x, dir, m, k, j, i);
+  Real dl = FaceDnn(x, dir, m, k, j, i, kl, jl, il);
+  Real dr = FaceDnn(x, dir, m, k, j, i, k, j, i);
+  GroupWidth(x, dir, m, i, dl, dr);
+  if (x.sph) {
+    dl = fm.a*dl - fm.hr*SphFaceFactor(x, 2, dir, m, k, j, i);
+    dr = fm.a*dr + fm.hr*SphFaceFactor(x, 3, dir, m, k, j, i);
+  } else {
+    dl *= fm.a/fm.v;
+    dr *= fm.a/fm.v;
+  }
+  x.fc[dir](m,CLF_DW,k,j,i) = dl;
+  x.fc[dir](m,CLF_DW+1,k,j,i) = dr;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn int TransSide
 //! \brief 1 if cell (k,j,i)'s transverse stress terms reach across its side s along b
 //! (interior, MeshBlock, periodic, reflecting); 0 at open, imposed-flux, pole and seam
@@ -1376,15 +1392,9 @@ KOKKOS_INLINE_FUNCTION
 Real HrBranch(const SA &x, const int e, const int dir, const int m, const int k,
               const int j, const int i) {
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
-  const FaceMet fm = FaceMetric(x, dir, m, k, j, i);
-  Real dl = FaceDnn(x, dir, m, k, j, i, kl, jl, il);
-  Real dr = FaceDnn(x, dir, m, k, j, i, k, j, i);
-  GroupWidth(x, dir, m, i, dl, dr);
   const Real g = HrDiffusion(x, dir, m, k, j, i);
   const Real el = x.w(m,e,kl,jl,il), er = x.w(m,e,k,j,i);
-  Real f = x.sph ? g*((fm.a*dl - fm.hr*SphFaceFactor(x, 2, dir, m, k, j, i))*el -
-                      (fm.a*dr + fm.hr*SphFaceFactor(x, 3, dir, m, k, j, i))*er)
-                 : g*fm.a/fm.v*(dl*el - dr*er);
+  Real f = g*(x.fc[dir](m,CLF_DW,k,j,i)*el - x.fc[dir](m,CLF_DW+1,k,j,i)*er);
   if (x.multi_d && x.xq < 0) f -= g*FaceStress(x, e, dir, m, k, j, i, false);
   const Real q = MemoryUpwind(x, dir, m, k, j, i, true);
   return f + q*((q > 0.0) ? el : er);

@@ -730,7 +730,7 @@ Real CellStressShare(const SA &x, const int m, const int k, const int j,
 //! \fn void FaceCross
 //! \brief at the inner face (k,j,i), L its low cell: the P v part
 //! of the advective flux, cl E_L + cr E_R, from HrPi's face stress sigma_L E_L + sigma_R
-//! E_R, depth and thin shares (FaceStressW, FaceStressSide, FaceHalfK; cs: the seam's
+//! E_R, depth and thin shares (FaceStressTable; cs: the seam's
 //! share of the cells next along it, SeamShare, and the lateral faces' depth drop,
 //! HrDrop): cl = g_R sigma_L.u_R, cr = g_L sigma_R.u_L, g the share a row hands the gas
 //! (CellStressShare), u = c beta of a cell in the form its row takes the face's stress
@@ -783,38 +783,32 @@ void FaceCross(const SA &x, const int dir, const int m, const int k, const int j
       u[0][c] = u[1][c] = gm*u[1][c] + (1.0 - gm)*u[0][c] + s*nv[c];
     }
   }
-  // (a side's stress dotted with v: L (1 - w) wl D + w k+, R (1 - w)(1 - wl) D + w k-;
-  // (sk, sj): the cell next along a seam)
+  // (each side's stress dotted with v, FaceStressTable)
   const Real wf = x.fc[dir](m,CLF_W,k,j,i), w1 = 1.0 - wf;
-  const Real wl = FaceStressW(x, dir, m, k, j, i);
-  auto sig = [&](const bool lo, const int sk, const int sj, const Real *v) {
-    const int kc = lo ? kl : k, jc = lo ? jl : j, ic = lo ? il : i;
-    const Real ws = w1*(lo ? wl : 1.0 - wl);
-    Real d = 0.0;
-    for (int c = 0; c < 3; ++c) {
-      d += (ws*FaceStressSide(x, dir, c, m, kc + sk, jc + sj, ic, sv, af) +
-            wf*FaceHalfK(x, dir, c, m, k, j, i, kc, jc, ic, sk, sj, lo, sv, sa, af))*v[c];
-    }
-    return d;
+  auto dot = [&](const int q, const Real *v) {
+    return x.fc[dir](m,q,k,j,i)*v[0] + x.fc[dir](m,q+1,k,j,i)*v[1] +
+           x.fc[dir](m,q+2,k,j,i)*v[2];
   };
+  cl = dot(CLF_SG, u[0]);
+  cr = dot(CLF_SG + 3, u[1]);
+  Real ol = own ? dot(CLF_SG, u[1]) : 0.0;
+  Real orr = own ? dot(CLF_SG + 3, u[0]) : 0.0;
   int tk, tj;
-  const Real lam = SeamShare(x, dir, m, k, j, i, tk, tj), l0 = 1.0 - lam;
-  cl = l0*sig(true, 0, 0, u[0]);
-  cr = l0*sig(false, 0, 0, u[1]);
-  Real ol = own ? l0*sig(true, 0, 0, u[1]) : 0.0;
-  Real orr = own ? l0*sig(false, 0, 0, u[0]) : 0.0;
-  if (x.ffr && wf > 0.0 && !IsBoundaryFace(x, dir, m, k, j, i)) {
-    for (int c = 0; c < 3; ++c) {   // (HrPi's part of the rays' own momentum flux)
-      const Real r = wf*FaceRayK(x, dir, c, m, k, j, i, sv, sa, af);
-      cl += r*u[0][c];
-      cr += r*u[1][c];
-      if (own) {
-        ol += r*u[1][c];
-        orr += r*u[0][c];
-      }
-    }
-  }
+  const Real lam = SeamShare(x, dir, m, k, j, i, tk, tj);
   if (lam > 0.0) {   // (the cells next along the seam, per E of the side)
+    // (L (1 - w) wl D + w k+, R (1 - w)(1 - wl) D + w k-; (sk, sj): that cell)
+    const Real wl = FaceStressW(x, dir, m, k, j, i);
+    auto sig = [&](const bool lo, const int sk, const int sj, const Real *v) {
+      const int kc = lo ? kl : k, jc = lo ? jl : j, ic = lo ? il : i;
+      const Real ws = w1*(lo ? wl : 1.0 - wl);
+      Real d = 0.0;
+      for (int c = 0; c < 3; ++c) {
+        d += (ws*FaceStressSide(x, dir, c, m, kc + sk, jc + sj, ic, sv, af) +
+              wf*FaceHalfK(x, dir, c, m, k, j, i, kc, jc, ic, sk, sj, lo, sv, sa, af))*
+             v[c];
+      }
+      return d;
+    };
     auto rt = [&](const int kc, const int jc, const int ic) {
       const Real e0 = x.w(m,CLW_EK,kc,jc,ic);
       return (e0 > 0.0) ? x.w(m,CLW_EK,kc+tk,jc+tj,ic)/e0 : 0.0;
