@@ -78,25 +78,27 @@ struct TrkRange {
 };
 // a piece of a line inside a batch: n crossings from segment s on in way f & 1; f >> 1: 0
 // goes on with TrkData::st, 1 the way's start, 2 the first cell above the ray cut
-struct TrkPiece {int l, s, n, f;};
+// x: twice the middle of s along the line (TrkPts), h the first point from s on
+struct TrkPiece {int l, s, n, f, x, h;};
+// The crossings that hold the light's lag between builds (TrkWalk; linear between them): along
+// each line, in units 1/xu of a length, the first one with its middle in every interval of
+// 2^(m-1), and the line's first and last.  Intervals of 2^m hold those of 2^(m-1), so a
+// coarser choice is a part of a finer one.  The units are whole numbers: a place does not
+// depend on where a sum along the line begins
+struct TrkPts {
+  int m = -1;                   // 0: every crossing
+  int n = 0;                    // own ones
+  int64_t na = 0;               // all ranks'
+  DvceArray1D<int> p0, s, x;    // line: its first; its segment, twice its middle
+};
+// of a length in the lines' units
+KOKKOS_FORCEINLINE_FUNCTION int TrkLen(const float len, const TrkReal xu) {
+  return static_cast<int>(len*xu + TrkReal(0.5));
+}
 struct TrkCell {TrkReal chi, s;};            // comoving
 // how fast a cell's S and chi change, over c and each over itself (1/length): the step's own
 // time formula, from the cells of the last two states (TrkLoad)
 struct TrkRate {float s, c;};
-// the light's lag of the past in a cell, a(b)/(1 - b.n)^4 in direction n, from its mean and
-// flux (TrkBeamOf; the last: crossings of the cell); signed
-struct TrkBeam {float a, b[3];};
-KOKKOS_INLINE_FUNCTION
-TrkBeam TrkBeamOf(const Real J, const Real h0, const Real h1, const Real h2, const int n) {
-  // a/(1 - b.n)^4 has these J and H; not narrower than the solid angle of one crossing
-  const Real h = sqrt(h0*h0 + h1*h1 + h2*h2), aj = fabs(J);
-  if (!(aj > 0.0) || !(h > 0.0)) {return {static_cast<float>(J), {0.0f, 0.0f, 0.0f}};}
-  const Real f = fmin(h/aj, 1.0);
-  const Real b = fmin(3.0*f/(2.0 + sqrt(4.0 - 3.0*f*f)), fmax(1.0 - 10.5/fmax(n, 1), 0.0));
-  const Real c = 1.0 - b*b, k = ((J > 0) ? b : -b)/h;
-  return {static_cast<float>(3.0*J*c*c*c/(3.0 + b*b)),
-          {static_cast<float>(k*h0), static_cast<float>(k*h1), static_cast<float>(k*h2)}};
-}
 // what the walk reads of a cell, 48 bytes: chi gamma and S/gamma^4, so that a crossing needs no
 // gamma (depth chi (1 - b.n) len, T = S/(1 - b.n)^4), the slopes of this S, beta, the rates
 struct alignas(16) TrkOne {double chi, s; float g[3], b[3], rs, rc;};
@@ -251,7 +253,7 @@ void TrkOver(const int f, Real *h) {
 }
 struct TrkVec {TrkReal a, b, c, d;};         // beta and gamma
 struct TrkSlope {TrkReal a, b, c;};          // slopes of S (half a cell)
-struct TrkLight {TrkReal i, d, s, e;};          // mean light, exit's D and Sx, mean lag
+struct TrkLight {TrkReal i, d, s;};          // mean light, exit's D, exit's Sx
 struct TrkExit {TrkReal d, s;};
 
 // a batch's light, a row per place (less the batch's first): the n lanes' mean light, then
@@ -259,17 +261,13 @@ struct TrkExit {TrkReal d, s;};
 struct TrkStore {
   DvceArray1D<TrkReal> v;
   int n;
-  KOKKOS_INLINE_FUNCTION TrkReal &I(const size_t r, const int a) const {return v(4*r*n + a);}
-  KOKKOS_INLINE_FUNCTION TrkReal &E(const size_t r, const int a) const {
-    return v((4*r + 3)*n + a);
-  }
+  KOKKOS_INLINE_FUNCTION TrkReal &I(const size_t r, const int a) const {return v(3*r*n + a);}
   KOKKOS_INLINE_FUNCTION TrkExit &X(const size_t r, const int a) const {
-    return *reinterpret_cast<TrkExit *>(&v((4*r + 1)*n + 2*a));
+    return *reinterpret_cast<TrkExit *>(&v((3*r + 1)*n + 2*a));
   }
   KOKKOS_INLINE_FUNCTION void Put(const size_t r, const int a, const TrkLight &o) const {
     I(r,a) = o.i;
     X(r,a) = TrkExit{o.d, o.s};
-    E(r,a) = o.e;
   }
 };
 
@@ -277,7 +275,7 @@ struct TrkStore {
 // half ranges' sum, TrkKat), then of each low face (r, theta, phi) 5: sum D, sum I, sum f_c I,
 // what the cell below sends up less what the cell sends down (of I: both together)
 enum TrkSlot {TRK_J = 0, TRK_K = 1, TRK_HP = 4, TRK_HM = 7, TRK_KM = 10, TRK_KP = 13,
-              TRK_C1 = 22, TRK_X = 23, TRK_F = 24, TRK_E = 39, TRK_N = 43};
+              TRK_C1 = 22, TRK_X = 23, TRK_F = 24, TRK_N = 39};
 
 // K's component a (rr, tt, pp, rt, rp, tp) from the slots g(s)
 template <class G> KOKKOS_INLINE_FUNCTION
@@ -479,11 +477,18 @@ struct TrkData {
   DvceArray1D<char> core;
   DvceArray1D<int> tu, tv;           // line: its deepest shell's first segment, and one past it
   DvceArray1D<TrkPiece> pc;
+  TrkPts pt;
+  TrkReal xu = 1.0;                  // units of TrkPts in a length
+  // the lag held at the points, rows (2*point + way) of nh numbers: the lanes from ah on (the
+  // mean star's: the last).  la0, la1: of the two past states, la0 + lv (la1 - la0) the
+  // step's; lac: where this build writes (none: a build that is not kept)
+  int nh = 0, ah = 0;
+  DvceArray1D<float> la0, la1, lac;
+  float lv = 0.0f;
   DvceArray1D<TrkRec> rc;            // by place, or sx: 2*segment + way (TrkStep::rec)
   DvceArray1D<unsigned> sx;
   DvceArray1D<TrkReal> lw;           // a line's weight over D.w
   DvceArray1D<TrkReal> iv;           // 1/V of a slot's cells
-  DvceArray1D<int> ncx;              // crossings of a slot's cells, both ways, all ranks'
   // cs: a lane's axes (24, 9), a column's frames in them (TrkSlt::o; the cell's, its faces'
   // 2 .. 5: trk::MeshCs::Frame) and the cos, sin between its xi and eta normals
   DvceArray2D<Real> la, fr;
@@ -509,11 +514,9 @@ struct TrkData {
   DvceArray1D<TrkSlope> gd;
   DvceArray1D<TrkVec> be;
   DvceArray1D<TrkRate> rt;
-  DvceArray1D<TrkBeam> eb;
   DvceArray1D<TrkOne> co;            // cs, gd, be, rt as the walk reads them (TrkPack)
   DvceArray1D<TrkReal> q;            // one batch (TrkStore)
   DvceArray1D<TrkCell> st;           // (2*line + way, lane): D, Sx where a piece ended
-  bool lag = false;                  // the walk filled the store's E
   bool loc = false;                  // I^0 = S everywhere (rays_td_init = local)
   DvceArray1D<float> sr, se;         // the steady light's rate over c, and the lag, there
   DvceArray1D<Real> cnt;             // a walk's nneg
@@ -547,10 +550,10 @@ template <> inline TrkStep<TRK_CS> TrkLaneStep<TRK_CS>(const TrkData &D) {
 
 void TrkCut(TrkData &D, const int ic);   // (the lines' parts below shell ic)
 void TrkRanges(TrkData &D);              // (the batches of the present cut and store)
+void TrkHold(TrkData &D, const int m);   // (TrkPts for the interval m, both stars')
 void TrkSumRanks(TrkData &D, const DvceArray2D<Real> &a);
 void TrkShellSet(TrkData &D);
 void TrkShellStar(TrkData &D, const bool dop);
-void TrkShellLag(TrkData &D);
 void TrkShellTell(TrkData &D, const Real top);
 
 }  // namespace radvet

@@ -55,6 +55,7 @@ void TrkShellSet(TrkData &D) {
   const int nc = D.nc, nbu = D.nbu;
   M.n3 = 1;
   M.kd = 0;
+  M.ah = D.n3;   // (its lane of the held lag)
   M.ow.clear();
   M.cs = DvceArray1D<TrkCell>("trk_mcs", nc);
   M.gd = DvceArray1D<TrkSlope>("trk_mgd", nc);
@@ -62,7 +63,6 @@ void TrkShellSet(TrkData &D) {
   M.co = DvceArray1D<TrkOne>();
   if (D.rt.size() > 0) {
     M.rt = DvceArray1D<TrkRate>("trk_mrt", nc);
-    M.eb = DvceArray1D<TrkBeam>("trk_meb", nc);
   }
   M.b0 = DvceArray1D<TrkCell>("trk_mb0", D.nl);
   M.st = DvceArray1D<TrkCell>("trk_mst", 2*static_cast<size_t>(D.nl));
@@ -171,47 +171,6 @@ void TrkShellStar(TrkData &D, const bool dop) {
       const Real u = t(5,ce.sh(i).c0);
       mb(c) = TrkVec{u, 0.0, 0.0, 1.0/sqrt(1.0 - u*u)};
     }
-  });
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void TrkShellLag
-//! \brief the mean star's lag of the past: the shells' means of the cells' (D.eb: as yet
-//! their mean and flux)
-
-void TrkShellLag(TrkData &D) {
-  const int n3 = D.n3;
-  const TrkCells ce = D.ce;
-  auto e = D.eb, me = D.mn->eb;
-  auto iv = D.iv;
-  auto nx = D.ncx;
-  auto t = D.ks;   // (free until TrkShellTell)
-  Kokkos::parallel_for("trk_sh_lag0", Kokkos::RangePolicy<DevExeSpace>(0, D.nc),
-  KOKKOS_LAMBDA(const int c) {
-    Real x = 0.0, y = 0.0;
-    for (int a = 0; a < n3; ++a) {
-      const TrkBeam b = e(static_cast<int64_t>(c)*n3 + a);
-      x += b.a;
-      y += b.b[0];
-    }
-    t(0,c) = x; t(1,c) = y;
-  });
-  Kokkos::parallel_for("trk_sh_lag1", Kokkos::RangePolicy<DevExeSpace>(0, D.n1),
-  KOKKOS_LAMBDA(const int i) {
-    Real x = 0.0, y = 0.0, w = 0.0;
-    const int c0 = ce.sh(i).c0;
-    for (int c = c0; c < ce.sh(i+1).c0; ++c) {
-      const Real v = 1.0/iv(c);
-      x += v*t(0,c); y += v*t(1,c);
-      w += v;
-    }
-    t(2,c0) = x/(w*n3);
-    t(3,c0) = y/(w*n3);
-  });
-  Kokkos::parallel_for("trk_sh_lag2", Kokkos::RangePolicy<DevExeSpace>(0, D.nc),
-  KOKKOS_LAMBDA(const int c) {
-    const int c0 = ce.sh(ce.sl(c).i).c0;
-    me(c) = TrkBeamOf(t(2,c0), t(3,c0), 0.0, 0.0, nx(c));
   });
 }
 

@@ -1297,8 +1297,7 @@ class RadiationVet {
   Real trk_store = 3.0;
   // ray_trk_old: 0 static lines, the time derivative in the E row alone
   int trk_old = 3;
-  static constexpr int kTrkPast = 6;   // numbers a cell and past state: chi, S and,
-  // of the light's lag behind the steady one, the mean and the flux (TRK_E, the cell's frame)
+  static constexpr int kTrkPast = 2;   // numbers a cell and past state: chi, S
   // a second-order build (vgd_tds: x, vgd_tdp: I^n): old light trk_b[0] x + trk_b[1] I^n
   bool trk_s2 = false;
   Real trk_b[2] = {1.0, 0.0};
@@ -1312,7 +1311,13 @@ class RadiationVet {
   void TrkSetup(int i0 = -1);
   int TrkBase() const;
   void TrkMove(const int i0);
-  void TrkKeepLag();
+  // the light's lag behind the static one at the lines' points (TrkPts), with each state of
+  // the cells; the points ray_trk_hold c dt apart (0: every crossing)
+  Real trk_hold = 1.0;
+  std::vector<std::pair<RayArr5D, DvceArray1D<float>>> trk_lags;
+  DvceArray1D<float> TrkLag(const RayArr5D &x, const bool make);
+  int TrkHoldNow() const;
+  void TrkHoldTo(const int m);
   int trk_0[2] = {0, 0};   // I^0's lines (first shell) and cut, for the first step's redos
   void TrkRedo(const bool save);
   void TrkLeaves(TrkData &D, const Real top, const std::function<void(int)> &walk,
