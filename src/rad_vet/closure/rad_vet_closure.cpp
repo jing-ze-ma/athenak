@@ -52,6 +52,49 @@ void RadiationVet::StageClosure() {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void ClosureLine
+//! \brief a cell's moments q at the time w (tb - ta) past tb from the sets a (ta), b (tb):
+//! the straight line b + w (b - a), or (ratio: closure_line_ratio) the light's size s and
+//! what is measured in it apart.  s: J for the cell's moments, itself for CLN_JR, a face
+//! sum's |momentum flux| for its four (one value from both sides of the face).  The ratios
+//! to s go on their lines.  s falls as s_b (s_b/s_a)^w, the course of light that leaves
+//! (> 0 however fast it falls; on the raw line it goes through 0 where it loses half in a
+//! step, and every ratio to it with it), and rises on its line (the power would square the
+//! jump of a front).  Second order in time either way; the two meet at s_a = s_b with the
+//! same value and slope (d ln s/d(s_b/s_a) = w of both), so nothing jumps at the change
+
+template <typename V>
+KOKKOS_INLINE_FUNCTION
+void ClosureLine(const V &a, const V &b, const Real w, const bool ratio, const int ns,
+                 const int kb, const int m, const int k, const int j, const int i,
+                 Real *q) {
+  for (int n = 0; n < CLN_NQ; ++n) {
+    q[n] = (n >= ns) ? 0.0 : b(m,n,k,j,i) + w*(Real(b(m,n,k,j,i)) - a(m,n,k,j,i));
+  }
+  if (!ratio || w == 0.0) return;
+  auto put = [&](const Real sa, const Real sb, const int n0, const int n1) {
+    if (!(sa > 0.0 && sb > 0.0)) return;   // (no light at one of the times: the line)
+    const Real r = sb/sa, f = (r < 1.0) ? pow(r, w) : 1.0 + w*(1.0 - 1.0/r);
+    for (int n = n0; n < n1; ++n) {
+      const Real y = b(m,n,k,j,i);
+      q[n] = f*(y + w*(y - r*a(m,n,k,j,i)));
+    }
+  };
+  const Real ja = a(m,CLN_J,k,j,i), jb = b(m,CLN_J,k,j,i);
+  const int km = KmSlot(kb);
+  put(ja, jb, 0, CLN_J + 1);
+  put(ja, jb, km, ns);
+  if (ns > CLN_JR) put(a(m,CLN_JR,k,j,i), b(m,CLN_JR,k,j,i), CLN_JR, CLN_JR + 1);
+  for (int n = CLN_F2; n + 3 < ns && n + 3 < km; n += (n + 4 == CLN_JR) ? 5 : 4) {
+    auto p = [&](const V &c) {
+      return sqrt(SQR(Real(c(m,n+1,k,j,i))) + SQR(Real(c(m,n+2,k,j,i))) +
+                  SQR(Real(c(m,n+3,k,j,i))));
+    };
+    put(p(a), p(b), n, n + 4);
+  }
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ClosureExtrap
 //! \brief the stage closure from ray moments of converged solutions, extrapolated
 //! linearly in time (exact for S and inflow linear in t).
@@ -161,6 +204,8 @@ void RadiationVet::ClosureExtrap() {
   auto cs = cln_s;
   const int ns = cs.extent_int(1);
   const bool hk = ns > CLN_KMC;   // cs: k- held
+  const bool rat = cln_lrat;
+  const int kbs = KpSlot(pmy_pack->pmesh->use_cubed_sphere);
   auto valid = cln_v;
   SolveArgs x = MakeArgs();
   // the line's realisability halvings h (weight wx 2^-h, kLineHalvings: hold, w = 0),
@@ -209,10 +254,7 @@ void RadiationVet::ClosureExtrap() {
           int h = 0;
           for (Real w = wx; h < kLineHalvings; ++h, w *= 0.5) {
             Real q[CLN_NQ];
-            for (int n = 0; n < CLN_NQ; ++n) {
-              q[n] = (n >= ns) ? 0.0 :
-                     mb(m,n,kr,jr,ir) + w*(Real(mb(m,n,kr,jr,ir)) - ma(m,n,kr,jr,ir));
-            }
+            ClosureLine(ma, mb, w, rat, ns, kbs, m, kr, jr, ir, q);
             if (q[CLN_J] > 0.0 && Realizable(x, q, m, k, j, i, hk)) break;
           }
           if (h > 0) Kokkos::atomic_max(&hs(nsh > 1 ? sx(m) + ir : 0), h);
@@ -245,10 +287,7 @@ void RadiationVet::ClosureExtrap() {
         wm = (h >= kLineHalvings) ? 0.0 : wx;
         for (int c = 0; c < h && c < kLineHalvings; ++c) wm *= 0.5;
       }
-      for (int n = 0; n < CLN_NQ; ++n) {
-        q[n] = (n >= ns) ? 0.0 :
-               mb(m,n,kr,jr,ir) + wm*(Real(mb(m,n,kr,jr,ir)) - ma(m,n,kr,jr,ir));
-      }
+      ClosureLine(ma, mb, wm, rat, ns, kbs, m, kr, jr, ir, q);
       // the extrapolated moments must be those of a non-negative intensity
       const bool ok = line && ma(m,CLN_J,kr,jr,ir) > 0.0 && q[CLN_J] > 0.0 &&
                       Realizable(x, q, m, k, j, i, hk);
