@@ -2192,7 +2192,14 @@ void RadiationVet::TrkPass() {
   // (a build that HrTdKeep does not keep, the moments of I^n itself, writes no state)
   trk_put = trk_old != 0 && (vgd_tdq > 0.0 || vgd_tdf || cln_insteady || vgd_tds1);
   if (trk_put) {TrkTdSpare();}
-  TrkLoad();
+  if (trk_old != 0 && vgd_tdq < 0.0 && !vgd_tdf && !cln_insteady) {
+    // the light at t^n: the static one of the cells it was made of (they may have changed
+    // since), and its lag
+    const TrkPast p = {vgd_tds, vgd_tds, 0.0};
+    TrkLoad(&p);
+  } else {
+    TrkLoad();
+  }
   const bool put = trk_put;
   trk_put = false;
   TrkPhase("ph:trk_setup");
