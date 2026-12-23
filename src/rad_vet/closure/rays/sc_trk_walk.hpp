@@ -310,12 +310,15 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   auto eo = D.eo, ei = D.ei;
   const int la = D.lr[D.me];   // (the ends are of all lines)
   const TrkReal tq = now ? TrkReal(1.0e30) : rest ? TrkReal(0.0) : TrkReal(vgd_tdq);
-  const float qf = static_cast<float>(tq), qp = static_cast<float>(qr);
+  // (a crossing's q l = qf l + qn; now: beyond the floats' digits; no second past: v1 = 0)
+  const float qf = now ? 0.0f : static_cast<float>(tq), qn = now ? 1.0e12f : 0.0f;
+  const float qp = now ? 0.0f : static_cast<float>(qr), rf = static_cast<float>(rb);
   const float v0 = static_cast<float>(w0), v1 = static_cast<float>(w1);
   const TrkReal top = ((ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0);
   const bool emi = VetBcEmit();
   const TrkReal bot = VetBathLo();
   const TrkSer ks;
+  const int nq = 3*n3;
   auto cnt = D.cnt;   // (no reduction: its cost is a thread's, not a count's)
   Kokkos::parallel_for("trk_walk", Kokkos::RangePolicy<DevExeSpace>(0, (R.p1 - p0)*n3),
   KOKKOS_LAMBDA(const int t) {
@@ -323,7 +326,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
     (void) rt; (void) qr; (void) w0; (void) w1; (void) two;
     (void) rb; (void) held; (void) keep; (void) pq; (void) xu; (void) nh;
     (void) ah; (void) cc; (void) loc;
-    (void) qf; (void) qp; (void) v0; (void) v1;
+    (void) qf; (void) qn; (void) qp; (void) rf; (void) v0; (void) v1;
     (void) tq;   // (captured outside the constexpr branches)
     const TrkPiece P = pc(p0 + t/n3);
     const int a = t % n3, dir = P.f & 1, kind = P.f >> 1;
@@ -412,7 +415,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
     auto cross = [&](const Cr &x, const Cr &y) {
       return Kokkos::fma(x.chi, x.sout, y.chi*y.sin)*TrkInv(x.chi + y.chi);
     };
-    uint64_t ct = 0;   // (four counts of 16 bits: D.cnt)
+    unsigned c1_ = 0, c2_ = 0;   // (D.cnt: two counts of 16 bits each)
     auto put = [&](const Cr &c, const TrkReal i, const TrkReal d, const TrkReal sx) {
       TrkReal *v = &q.v(static_cast<int64_t>(c.e)*(3*n3) + c.k);   // (TrkStore)
       v[0] = i;
@@ -533,36 +536,33 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         const float Wa = Wm_.a, Wb = two ? Wm_.b : 0.0f;
         // (by the first and the step to the second: w0 + w1 = 1 to the last bit, or what does
         // not change would grow by the floats' digits every step)
-        const float Wm = two ? fma(v1, Wb - Wa, Wa) : Wa;
+        const float Wm = fma(v1, Wb - Wa, Wa);
         const float M = fma(0.5f, af + bf, static_cast<float>(dm)), X = bf + static_cast<float>(dn);
         if (loc) {   // (S - L)
           Em = -static_cast<float>(dm);
           El = -static_cast<float>(dn);
         } else {
-          float ql = now ? 1.0e12f : qf*c.l;   // (now: any beyond the floats' digits)
+          float ql = fma(qf, c.l, qn);
           // (what enters of the lag: ep and et close its balance, d ep + et = El, by themselves)
           const float ep = El*pf, et = fma(-df, ep, El), M0 = ep + M, o0 = et + X;
           const TrkTwo hv = lag();
-          const float ev = two ? fma(v1, hv.b - hv.a, hv.a) : hv.a;
-          float c0 = ql*(ep - ev);
-          if (!now) {c0 = fma(qp*c.l, Wm, c0);}
-          if (two) {
-            const float in = M - Wa + hv.a, old = M - Wb + hv.b;
+          float c0 = fma(qp*c.l, Wm, ql*(ep - fma(v1, hv.b - hv.a, hv.a)));
+          const float in = M - Wa + hv.a, old = M - Wb + hv.b;
+          // (in nearly every crossing neither past is dark nor much brighter: one question)
+          if (two && !(in >= 0 && old >= 0 && fma(v1, old, v0*in) >= rf*in)) {
             const bool neg = (in < 0 || old < 0);
             float io;
-            if (neg) {ct += uint64_t(1) << 48;}
             const bool mix = TrkOldMix(Kokkos::fmax(old, 0.0f), Kokkos::fmax(in, 0.0f), v1, v0,
-                                       static_cast<float>(rb), io, ql);
-            if (mix) {ct += uint64_t(1) << 32;}
-            if (mix || neg) {c0 = ql*(M0 - io);}
+                                       rf, io, ql);
+            c0 = ql*(M0 - io);
+            c2_ += (mix ? 1u : 0u) + (neg ? 0x10000u : 0u);
           }
-          float qi = ql*M0 - c0, gm, gx;
-          const float q0 = rest ? -fma(df, M0, o0) : 0.0f;   // (light >= 0)
-          if (qi < q0) {   // (two: round-off alone)
-            if (!two) {ct += uint64_t(1) << 48;}
-            c0 = ql*M0 - q0;
-            qi = q0;
-          }
+          // light >= 0 (two: round-off alone)
+          const float qm = ql*M0, ct = qm + (rest ? fma(df, M0, o0) : 0.0f);
+          if (!two) {c2_ += (c0 > ct) ? 0x10000u : 0u;}
+          c0 = Kokkos::fmin(c0, ct);
+          const float qi = qm - c0;
+          float gm, gx;
           if (rest && c0 <= 0) {   // (emptying, TrkCrossTime's, which asks q for what is lit)
             const float w = -c0*TrkInv(fma(df, M0*hf, o0*pf));
             gm = M0*hf*w;
@@ -575,8 +575,8 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         }
       }
       const TrkReal im = Kokkos::fma(TrkReal(0.5), Ta + Tb, dm) + Em;
-      if (im < 0) {ct += 1;}
-      TrkReal *v = &q.v(static_cast<int64_t>(c.e)*(3*n3) + c.k);   // (TrkStore)
+      c1_ += (im < 0);
+      TrkReal *v = &q.v(static_cast<int64_t>(c.e)*nq + c.k);   // (TrkStore)
       v[0] = im;
       v += n3 + c.k;
       if constexpr (TD) {
@@ -603,7 +603,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       if (nxt) {n = get(s1);}
       const TrkReal Sb = nxt ? cross(c, n) : c.sout;
       Dp = dn + (Tb - Sb);
-      if (Sb < 0) {ct += uint64_t(1) << 16;}
+      c1_ += (Sb < 0) ? 0x10000u : 0u;
       v[0] = Dp + El;
       v[1] = Sb;
       if (--m == 0) {
@@ -628,8 +628,9 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       s = s1;
     }
     // (whole numbers: any order of the sums gives the same bits)
-    for (int i = 0; ct != 0; ++i, ct >>= 16) {
-      if (ct & 0xffff) {Kokkos::atomic_add(&cnt(i), static_cast<Real>(ct & 0xffff));}
+    for (int i = 0; i < 4; ++i) {
+      const unsigned x = (((i < 2) ? c1_ : c2_) >> (16*(i % 2))) & 0xffff;
+      if (x > 0) {Kokkos::atomic_add(&cnt(i), static_cast<Real>(x));}
     }
   });
 }
