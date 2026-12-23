@@ -302,9 +302,15 @@ void RadiationVet::FaceBracket() {
         const bool lo = (i == x.is);
         if (x.trk && dir == 0 && IsOpenFace(x, m, lo ? 0 : 1)) {
           if (lo) {
-            x.fc[0](m,CLF_HM,k,j,i) = fmin(x.cs(m,CLN_HM,k,j,i), 0.0);
+            Real h, g;
+            EndSlope(x, m, k, j, i, 0, fmax(-x.cs(m,CLN_HM,k,j,i), 0.0), h, g);
+            x.fc[0](m,CLF_HM,k,j,i) = -h;
+            x.fc[0](m,CLF_HP,k,j,i) = g;
           } else {
-            x.fc[0](m,CLF_HP,k,j,i) = fmax(x.cs(m,CLN_HP,k,j,i-1), 0.0);
+            Real h, g;
+            EndSlope(x, m, k, j, i, 1, fmax(x.cs(m,CLN_HP,k,j,i-1), 0.0), h, g);
+            x.fc[0](m,CLF_HP,k,j,i) = h;
+            x.fc[0](m,CLF_HM,k,j,i) = -g;
           }
         }
         return;
@@ -543,6 +549,14 @@ void RadiationVet::PreconditionerSetup() {
       a0 = 1.0 + x.h*x.c*op(m,VET_OP_E,k,j,i)*qr + pd + x.h*(wp*al_p - wm*ar_m);
       x.w(m,CLW_AM,k,j,i) = -x.h*wm*al_m;
       x.w(m,CLW_AP,k,j,i) = x.h*wp*ar_p;
+    }
+    // (an open x1 face's second weight is the inner neighbour's, EndFace)
+    const bool zl = EndFace(x, 0, m, k, j, i) > 0, zh = EndFace(x, 0, m, k, j, i+1) < 0;
+    if (zl || zh) {
+      Real &lo = x.w(m,CLW_AM,k,j,i), &hi = x.w(m,CLW_AP,k,j,i);
+      const Real a = zl ? lo : 0.0, b = zh ? hi : 0.0;
+      lo += b - a;
+      hi += a - b;
     }
     if (x.multi_d) {
       qw(1, k, j+1, i, al_p, ar_p);

@@ -1293,10 +1293,8 @@ void RadiationVet::TrkLoad() {
   // cell's own depth.  S >= 0 at every place of the cell if the three changes add up to <=
   // S: the slope is scaled to that where it exceeds it, elsewhere it stays the linear one
   // An x1 end: a mirror's cell has itself beyond, a periodic one the other end's, an open
-  // one nothing.  OPEN PROBLEM: an opaque cell at an open x1 face swings, 1.37 x more each
-  // step (test advect_face): the solver's row there knows the cell's E alone and gets the
-  // slope through the light out over J of the builds before, taken on in time.  S flat there
-  // is stable, and wrong for a cell one to three deep (open_end_sp: E 3 %, F 21 %)
+  // one nothing (its cell's slope is that to the inner one; what the solver takes of it at
+  // that face: EndSlope)
   auto iv = D.iv;
   const bool per = D.per, m0 = D.mir[0], m1 = D.mir[1];
   Kokkos::parallel_for("trk_grad", Kokkos::RangePolicy<DevExeSpace>(0, D.nc*n3),

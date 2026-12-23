@@ -1072,8 +1072,10 @@ static void RealFacesDir(const SA *px, const int nmb, const int nx1, const int n
     Real f = 0.0;
     if (phr) {   // phi_rows: al X_L + ar X_R + source of the rows (PreconditionerSetup)
       const Real al = x.fc[n](m,CLF_QL,k,j,i), ar = x.fc[n](m,CLF_QL+1,k,j,i);
-      f = x.fc[n](m,CLF_QL+2,k,j,i) + (al != 0.0 ? al*el : 0.0) +
-          (ar != 0.0 ? ar*er : 0.0);
+      const int z = EndFace(x, n, m, k, j, i);
+      f = x.fc[n](m,CLF_QL+2,k,j,i) +
+          (al != 0.0 ? al*((z > 0) ? x.w(m,CLW_X,k,j,i+1) : el) : 0.0) +
+          (ar != 0.0 ? ar*((z < 0) ? x.w(m,CLW_X,k,j,i-2) : er) : 0.0);
       if (bf) x.fc[n](m,CLF_PT,k,j,i) = f;
     }
     if (bf) return;
