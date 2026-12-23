@@ -1341,29 +1341,32 @@ void TrkCut(TrkData &D, const int ic) {
 //! \fn void TrkHold
 //! \brief the crossings that hold the lag (TrkPts) for the interval m, both stars'
 
-// f(s, x, e) of a line's stretches (TrkPts); mr: a slot's own largest interval
+// f(s, x, e) of a line's stretches (TrkPts): as many crossings each as fit into the length h
+// (twice, in the lines' units; 1: every crossing its own) and into the largest one, mr, of
+// their slots
 template <class S, class R, class F>
 KOKKOS_INLINE_FUNCTION
 void TrkHoldLine(const S &sg, const R &mr, const int a, const int e, const TrkReal xu,
-                 const int m, const F &f) {
-  int x = 0, l = 0, b = a, x0 = 0;
+                 const int h, const F &f) {
+  int l = 0, b = a, x0 = 0;
   for (int s = a; s < e; ++s) {
     const auto g = sg(s);
-    const int n = TrkLen(g.len, xu), was = x, o = mr(g.c), k = (o < m) ? o : m;
-    x += l + n;
-    if (s > a && (x >> k) != (was >> k)) {
-      f(b, x0, x0 + was + l);
+    const int n = 2*TrkLen(g.len, xu), o = mr(g.c), k = (o < h) ? o : h;
+    if (s > a && (k <= 1 || l + n > k)) {
+      f(b, x0, 2*x0 + l);
       b = s;
-      x0 = was + l;
+      x0 += l;
+      l = 0;
     }
-    l = n;
+    l += n;
   }
-  if (e > a) {f(b, x0, x0 + x + l);}
+  if (e > a) {f(b, x0, 2*x0 + l);}
 }
 
 void TrkHold(TrkData &D, const int m) {
   TrkPts P;
   P.m = m;
+  const int hm = static_cast<int>(std::floor(std::pow(2.0, 0.25*m)));
   const TrkReal xu = D.xu;
   auto sg = D.sg;
   auto s0 = D.s0;
@@ -1373,7 +1376,7 @@ void TrkHold(TrkData &D, const int m) {
     auto h = Kokkos::create_mirror_view(mr);
     for (int i = 0; i < D.n1; ++i) {
       const Real y = D.hor * (D.rf[i] + D.rf[i+1])*xu;   // (2 hr_ r)
-      const int k = (y > 1.0) ? std::min(static_cast<int>(std::floor(std::log2(y))), 30) : 0;
+      const int k = static_cast<int>(std::min(std::max(y, Real(1.0)), Real(1.0e9)));
       for (int c = D.hs[i].c0; c < D.hs[i+1].c0; ++c) {h(c) = k;}
     }
     Kokkos::deep_copy(mr, h);
@@ -1385,7 +1388,7 @@ void TrkHold(TrkData &D, const int m) {
     if (last) {p0(l) = k;}
     if (l == p0.extent_int(0) - 1) {return;}
     int c = 0;
-    TrkHoldLine(sg, mr, s0(l), s0(l+1), xu, m, [&](const int, const int, const int) {++c;});
+    TrkHoldLine(sg, mr, s0(l), s0(l+1), xu, hm, [&](const int, const int, const int) {++c;});
     k += c;
   });
   int e = 0;
@@ -1401,7 +1404,7 @@ void TrkHold(TrkData &D, const int m) {
   Kokkos::parallel_for("trk_hold", Kokkos::RangePolicy<DevExeSpace>(0, D.nl),
   KOKKOS_LAMBDA(const int l) {
     int k = p0(l);
-    TrkHoldLine(sg, mr, s0(l), s0(l+1), xu, m, [&](const int s, const int x, const int y) {
+    TrkHoldLine(sg, mr, s0(l), s0(l+1), xu, hm, [&](const int s, const int x, const int y) {
       s_(k) = s;
       x_(k) = x;
       e_(k++) = y;
@@ -1843,12 +1846,12 @@ DvceArray1D<float> RadiationVet::TrkLag(const RayArr5D &x, const bool make) {
   return o;
 }
 
-// TrkPts::m for this step: stretches ray_trk_hold c dt long, or down to half of that (powers of
-// two).  Before the first step's dt is known every crossing (a settled start holds 0 anyway)
+// TrkPts::m for this step: stretches of ray_trk_hold c dt, down to the next power of 2^(1/4).
+// Before the first step's dt is known every crossing (a settled start holds 0 anyway)
 int RadiationVet::TrkHoldNow() const {
   const Real dt = pmy_pack->pmesh->dt, x = 2.0*trk_hold*c_light*dt*trk->xu;
-  if (!(trk_hold > 0.0) || !(dt > 0.0) || !(x < 1.0e9)) {return vgd_tdloc ? 0 : 29;}
-  return std::max(static_cast<int>(std::floor(std::log2(std::max(x, 1.0)))), 0);
+  if (!(trk_hold > 0.0) || !(dt > 0.0) || !(x < 1.0e9)) {return vgd_tdloc ? 0 : 4*29;}
+  return std::max(static_cast<int>(std::floor(4.0*std::log2(std::max(x, 1.0)))), 0);
 }
 
 // the held lags on other stretches: what the walk would read at every crossing, held anew.
@@ -2112,7 +2115,7 @@ void RadiationVet::TrkPass() {
   // (a start with the light of the cells alone: its lag behind the static light is held)
   D.loc = trk_old != 0 && vgd_tdloc && vgd_tdf && !cln_insteady;
   if (trk_old != 0) {
-    // (a shorter step at once, a longer one from twice on and once it is accepted, TrkThin:
+    // (a shorter step at once, a longer one from two powers on and once it is accepted, TrkThin:
     // a step tried again finds the lags it began with)
     if (put && vgd_tdq > 0.0 && D.pt.m > TrkHoldNow()) {TrkHoldTo(TrkHoldNow());}
     const bool old = vgd_tdq != 0.0 && !vgd_tdf && !cln_insteady;
@@ -2822,7 +2825,7 @@ constexpr int64_t kTrkIo = int64_t{1} << 26;   // values at a time through the h
 
 // (l: 1 the lag of I^n is there, 2 that of I^{n-1})
 void TrkLagHead(const TrkData &D, const int *set, const int64_t l, int64_t *h) {
-  const int64_t v[] = {0x4b52545941524d56, 6, l, D.pt.m, D.pt.na, D.i0, D.n1, D.nct, D.n3,
+  const int64_t v[] = {0x4b52545941524d56, 7, l, D.pt.m, D.pt.na, D.i0, D.n1, D.nct, D.n3,
                        static_cast<int64_t>(D.nsg), set[0], set[1], set[2], set[3], set[4],
                        D.nru, D.ng, D.nh};
   std::fill(h, h + kTrkHd/8, 0);
@@ -2880,8 +2883,8 @@ void RadiationVet::TrkLagRead() {
   int64_t h[kTrkHd/8], g[kTrkHd/8] = {0};
   IOWrapper f;
   f.Open(trk_rstf.c_str(), IOWrapper::FileMode::read, trk_rst1);
-  bool ok = f.Read_bytes_at(g, 1, kTrkHd, trk_rsta, trk_rst1) == kTrkHd && g[1] == 6 &&
-            g[3] >= 0 && g[3] <= 30;
+  bool ok = f.Read_bytes_at(g, 1, kTrkHd, trk_rsta, trk_rst1) == kTrkHd && g[1] == 7 &&
+            g[3] >= 0 && g[3] <= 4*30;
   if (ok) {   // (the file's choice of points)
     if (g[3] != D.pt.m) {TrkHold(D, g[3]);}
     TrkLagHead(D, trk_set, g[2], h);

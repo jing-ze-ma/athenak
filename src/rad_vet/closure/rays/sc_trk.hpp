@@ -82,9 +82,9 @@ struct TrkRange {
 struct TrkPiece {int l, s, n, f, x, h;};
 // The stretches of the lines whose lag is held between builds as a straight line, its mean and
 // its slope (TrkWalk): along each line,
-// in units 1/xu of a length, the crossings with their middles in one interval of 2^(m-1).
-// Stretches of 2^m are made of those of 2^(m-1).  The units are whole numbers: a place does
-// not depend on where a sum along the line begins
+// as many crossings as fit into the length 2^(m/4)/2 in units 1/xu, and into a share of the
+// radius there (TrkHold).  The units are whole numbers: a place does not depend on where a sum
+// along the line begins
 struct TrkPts {
   int m = -1;                   // 0: every crossing
   int n = 0;                    // own ones
