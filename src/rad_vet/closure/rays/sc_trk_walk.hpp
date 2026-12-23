@@ -46,6 +46,9 @@ float TrkInv(const float x) {
 #endif
 }
 
+// (the floats' smallest full number: below it TrkInv finds 0, and gives no number)
+constexpr float TRK_FMIN = 1.17549435e-38f;
+
 KOKKOS_INLINE_FUNCTION
 float TrkSqrt(const float x) {
 #if defined(__CUDA_ARCH__)
@@ -220,8 +223,9 @@ KOKKOS_INLINE_FUNCTION
 void TrkCrossTime(const float d, const float ql, const float p, const float h, const float M0,
                   const float o0, const float c0, const float qi, float &dm, float &dx) {
   using Kokkos::fma;
-  const bool lit = ql*M0 > 1.0e-10f*qi + ql*1.0e-35f && o0 > 0;
-  const float M = lit ? M0 : 1.0f, o = lit ? o0 : 1.0f, b = TrkInv(fma((d + ql)*h, M, p*o));
+  const float a = (d + ql)*h, B = fma(a, M0, p*o0);
+  const bool lit = ql*M0 > 1.0e-10f*qi + ql*1.0e-35f && o0 > 0 && B >= TRK_FMIN;
+  const float M = lit ? M0 : 1.0f, o = lit ? o0 : 1.0f, b = TrkInv(lit ? B : a + p);
   float w = c0*b, k = p;
   if (lit && c0 > 0) {
     const float q = p - h, s = 4*(q*o*b)*(h*w);
@@ -245,7 +249,7 @@ bool TrkOldMix(const float old, const float in, const float v0, const float v1, 
   io = V;
   if (V >= i0) {return false;}
   // (no light at t^n, or less than TrkInv can take, the floats' smallest full number: io = 0)
-  const float th = (i0 >= 1.17549435e-38f) ? Kokkos::fmax(V, 0.0f)*TrkInv(i0) : 0.0f;
+  const float th = (i0 >= TRK_FMIN) ? Kokkos::fmax(V, 0.0f)*TrkInv(i0) : 0.0f;
   const float x = rb + (1.0f - rb)*th;
   io = i0*(1.0f - th + th*th)*TrkInv(x);
   ql *= x;
@@ -520,6 +524,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       float Em = 0.0f;
       const TrkReal D0 = Dp + (Sa - Ta);
       TrkCross(ks, c.d, c.xa, Ta, Tb, D0, dn, dm, p, h);
+      const TrkReal mn = Kokkos::fma(TrkReal(0.5), Ta + Tb, dm);
       if constexpr (TD) {
         using Kokkos::fma;
         // the same crossing of the cells as they were: W on to its exit, its mean
@@ -538,7 +543,8 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         // (by the first and the step to the second: w0 + w1 = 1 to the last bit, or what does
         // not change would grow by the floats' digits every step)
         const float Wm = fma(v1, Wb - Wa, Wa);
-        const float M = fma(0.5f, af + bf, static_cast<float>(dm)), X = bf + static_cast<float>(dn);
+        // (the light itself: its sum in doubles, in a thin cell it is far below S)
+        const float M = static_cast<float>(mn), X = static_cast<float>(Tb + dn);
         if (loc) {   // (S - L)
           Em = -static_cast<float>(dm);
           El = -static_cast<float>(dn);
@@ -564,8 +570,10 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
           c0 = Kokkos::fmin(c0, ct);
           const float qi = qm - c0;
           float gm, gx;
-          if (rest && c0 <= 0) {   // (emptying, TrkCrossTime's, which asks q for what is lit)
-            const float w = -c0*TrkInv(fma(df, M0*hf, o0*pf));
+          const float Br = rest ? fma(df, M0*hf, o0*pf) : 0.0f;
+          // (emptying, TrkCrossTime's, which asks q for what is lit)
+          if (rest && c0 <= 0 && Br >= TRK_FMIN) {
+            const float w = -c0*TrkInv(Br);
             gm = M0*hf*w;
             gx = o0*pf*w;
           } else {
@@ -575,7 +583,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
           El = et + gx;
         }
       }
-      const TrkReal im = Kokkos::fma(TrkReal(0.5), Ta + Tb, dm) + Em;
+      const TrkReal im = mn + Em;
       c1_ += (im < 0);
       TrkReal *v = &q.v(static_cast<int64_t>(c.e)*nq + c.k);   // (TrkStore)
       v[0] = im;
