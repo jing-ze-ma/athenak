@@ -1284,7 +1284,7 @@ class RadiationVet {
   bool vgd_fvc = false, fvc_on = false, fvc_cold = true;
   // ray_trk (rays/sc_trk.cpp): shared straight tracks on a sp wedge in place of the walk's
   // pass (sets vgd_fvc: the rows then read the booked face sums).  trk_set: core p strata,
-  // azimuths, tangent p strata; trk_store: GB of light per batch of lines; the old light
+  // azimuths, tangent p strata; trk_store: GB of light per batch of shells (no bit depends on it); the old light
   // (vgd_tds, vgd_tdp, vgd_tdo, trk_cur) one value per crossing and lane
   bool vgd_trk = false;
   bool trk_ntn = false;   // ray_trk_nt named in the deck
@@ -1293,7 +1293,7 @@ class RadiationVet {
   // lines a cell sees near its horizon (TrkSetup)
   bool trk_angn = false;  // ray_trk_ang named in the deck
   Real trk_ang = 2.0*M_PI/192.0;
-  Real trk_store = 8.0;   // (static lines 6)
+  Real trk_store = 3.0;
   // ray_trk_old: a crossing's time term, 3 TrkCrossFill, 1 TrkCrossOld, 0 none: static
   // lines, no old light held, the time derivative in the E row alone
   int trk_old = 3;
@@ -1314,7 +1314,8 @@ class RadiationVet {
   Real TrkHeld(const RayArr5D &x, const DvceArray1D<Real> &g, const int64_t sh,
                const bool last, DvceArray1D<Real> &a, Real &nn,
                const DvceArray1D<Real> &gm, DvceArray1D<Real> &am);
-  void TrkLeaves(TrkData &D, const Real top, const std::function<void(int)> &walk);
+  void TrkLeaves(TrkData &D, const Real top, const std::function<void(int)> &walk,
+                 const bool sides = true);
   void TrkLayOwn(const int ib, const DvceArray1D<Real> &own);
   void TrkLayBook(const DvceArray1D<Real> &own, const DvceArray4D<Real> &raw);
   void TrkHin();
@@ -1329,10 +1330,12 @@ class RadiationVet {
   template <int G, bool DOP, bool TD, bool KEEP>
   void TrkWalk(TrkData &D, const int ib, const bool first);
   void TrkWalkOn(TrkData &D, const bool dop, const bool td, const int ib, const bool first);
-  void TrkBookOn(TrkData &D, const int ib, const Real top, const int lv);
+  void TrkBookOn(TrkData &D, const int ib, const Real top, const int lv,
+                 const bool sides);
   template <int G> void TrkWalkAs(TrkData &D, const bool dop, const bool td, const int ib,
                  const bool first);
-  template <int G> void TrkBook(TrkData &D, const int ib, const Real top, const int lv);
+  template <int G> void TrkBook(TrkData &D, const int ib, const Real top, const int lv,
+                                const bool sides);
   void TrkClosure();
   void TrkTdInit();
   // the old light behind the restart file's records (at: its place, one: a file per rank);

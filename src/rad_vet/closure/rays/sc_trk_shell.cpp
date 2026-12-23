@@ -48,7 +48,7 @@ namespace radvet {
 //! \fn void TrkShellSet
 //! \brief the shell-mean star's lines: D's own tables, one lane of light and tallies
 
-void TrkShellSet(TrkData &D, const size_t mxs) {
+void TrkShellSet(TrkData &D) {
   D.mn.reset();
   auto P = std::make_shared<TrkData>(D);
   TrkData &M = *P;
@@ -63,7 +63,8 @@ void TrkShellSet(TrkData &D, const size_t mxs) {
   M.gd = DvceArray1D<TrkSlope>("trk_mgd", nc);
   M.be = DvceArray1D<TrkVec>("trk_mbe", nc);
   M.b0 = DvceArray1D<TrkCell>("trk_mb0", D.nl);
-  M.q = DvceArray1D<TrkReal>("trk_mq", 6*mxs);
+  M.st = DvceArray1D<TrkCell>("trk_mst", 2*static_cast<size_t>(D.nl));
+  M.rgc = -1;
   D.kt = DvceArray2D<Real>("trk_kt", TRK_N, nc);
   for (size_t q = 0; q < M.us.size(); ++q) {
     M.us[q] = (q == 0) ? DvceArray1D<Real>(D.kt.data(), D.kt.size()) :

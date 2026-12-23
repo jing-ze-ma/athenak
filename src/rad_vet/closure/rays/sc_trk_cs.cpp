@@ -11,5 +11,6 @@
 namespace radvet {
 template void RadiationVet::TrkWalkAs<TRK_CS>(TrkData &, const bool, const bool, const int,
                                               const bool);
-template void RadiationVet::TrkBook<TRK_CS>(TrkData &, const int, const Real, const int);
+template void RadiationVet::TrkBook<TRK_CS>(TrkData &, const int, const Real, const int,
+                                            const bool);
 }  // namespace radvet

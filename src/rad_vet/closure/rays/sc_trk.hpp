@@ -42,16 +42,43 @@ using TrkReal = float;
 using TrkReal = double;
 #endif
 
-// a crossing, 56 bytes: its length (scaled to the cell's true volume), cell c and line l,
-// its lane shift dk, the direction n of the line's way 0 in the cell's frame, and where the
-// line enters and leaves the cell (r, theta, phi: -1 .. 1; way 0).  Directions and places
-// are as the host lines hold them (float); lengths and weights are double
+// a crossing, 64 bytes: its length (scaled to the cell's true volume), cell c and line l,
+// its lane shift dk, its two ways' places in the cells' order (e0: way 0, e1), the direction
+// n of the line's way 0 in the cell's frame, and where the line enters and leaves the cell
+// (r, theta, phi: -1 .. 1; way 0).  Directions and places in the cell are as the host lines
+// hold them (float); lengths and weights are double
+//
+// Places.  A line runs inwards to its deepest shell, then outwards; its crossings of that
+// shell are of the outward part (a core line: way 0 all outwards, way 1 all inwards).  So
+// inward light never leaves through an r+ face, outward light never through an r- face.
+// The crossings and ways of the own lines are counted by leaf, part (go: 0 inwards, 1
+// outwards), shell, slot, exit face, line: that is their place e, whose n3 lanes are the
+// CELL's.  A cell's light of one part is a run of places, and so is a run of shells'
 struct TrkSeg {
   TrkReal len;
   int c, l;
   int dk;
+  unsigned e0, e1;
   float n[3], xi[6];
 };
+// a place's crossing as the tallies take it, 40 bytes: the line's weight lw, the length, the
+// way's own direction n, xi of both ends added.  (Where a line has few lanes, cs, they read
+// it off the segment, TrkData::sx: a table of these would outweigh the light)
+struct TrkRec {
+  TrkReal lw, len;
+  float n[3], x[3];
+};
+// a batch: the shells [i0, i1) of own leaf f in part go, places from e0 on, pieces of lines
+// [p0, p1).  Inward ones come from the top down, then outward ones from the bottom up; the
+// first of these starts a shell below the ray cut, whose exits enter the first shell walked
+struct TrkRange {
+  int f, go, i0, i1;
+  unsigned e0;
+  int p0, p1;
+};
+// a piece of a line inside a batch: n crossings from segment s on in way f & 1; f >> 1: 0
+// goes on with TrkData::st, 1 the way's start, 2 the first cell above the ray cut
+struct TrkPiece {int l, s, n, f;};
 struct TrkCell {TrkReal chi, s;};            // comoving
 struct TrkArea {Real r0, r1, t0, t1, p0, p1;};   // a cell's faces: r, theta, phi (low, high)
 
@@ -64,6 +91,7 @@ enum TrkKind {TRK_SP = 0, TRK_CS = 1, TRK_CART = 2};
 // kd = 0 (the shell-mean star's one lane): no shifts
 template <int G> struct TrkStep;
 template <> struct TrkStep<TRK_SP> {
+  static constexpr bool rec = true;   // (the tallies' own records, TrkRec)
   int n, kd;
   KOKKOS_FORCEINLINE_FUNCTION int To(const int a, const int dk) const {
     int k = a + (dk & kd);
@@ -78,6 +106,7 @@ template <> struct TrkStep<TRK_SP> {
 };
 
 template <> struct TrkStep<TRK_CS> {   // (products and quotients in the cube's group)
+  static constexpr bool rec = false;
   const unsigned char *t;
   int kd;
   KOKKOS_FORCEINLINE_FUNCTION int To(const int a, const int dk) const {
@@ -205,8 +234,8 @@ struct TrkSlope {TrkReal a, b, c;};          // slopes of S (half a cell)
 struct TrkLight {TrkReal i, d, s;};          // mean light, exit's D, exit's Sx
 struct TrkExit {TrkReal d, s;};
 
-// a batch's light, a record per crossing and way: the n lanes' mean light, then their exits
-// (the moments read the one, the faces the other)
+// a batch's light, a row per place (less the batch's first): the n lanes' mean light, then
+// their exits (the moments read the one, the faces the other)
 struct TrkStore {
   DvceArray1D<TrkReal> v;
   int n;
@@ -401,7 +430,6 @@ void TrkFace(const Real *f, const Real *o, const Real wa, const int dir, Real *y
 struct TrkData {
   int n1 = 0, n3 = 0, nl = 0, nc = 0, nb = 0;   // shells, lanes, own lines, slots, batches
   int nct = 0, nld = 0;       // slots of the first shell; landing slots (layers)
-  bool whole = false;         // the own lines walked at once, their light all in q (TrkPass)
   int nbu = 0;                // rows of bus: these two, then the high faces' (TrkShell::hr, ht)
   TrkCells ce;
   std::vector<TrkShell> hs;   // (ce.sh on the host)
@@ -417,8 +445,7 @@ struct TrkData {
   int np = 1;                 // ranks a node (TrkNode)
   std::vector<int> lr;        // rank r's lines [lr[r], lr[r+1])
   size_t sa = 0;              // own segments: from this one of all on
-  std::vector<char> b0lf;     // batch b starts a leaf
-  std::vector<int> b1lf;      // the (own) leaf it ends, or -1
+  std::vector<int> lf;        // own leaf f's lines [lf[f], lf[f+1])
   TrkMap mp;
   std::vector<int64_t> rb;    // rank r's cells held [rb[r], rb[r+1])
   std::vector<DvceArray1D<Real>> us;   // tallies of open sums, us[0] the pass's
@@ -428,19 +455,23 @@ struct TrkData {
                                        // of the own tallies, the mean star's, the faces
   Real w = 0.0;
   int ic = 0;                 // the ray cut: first shell walked (TrkCut)
-  DvceArray1D<int> lo, hi;    // a line's segments [lo, hi) below it
   bool iso_done = false;
   bool wr = false;            // the walk writes the crossings' new light
   double ev = 0.0;            // the lines' worst volume error of a cell row
   int w0 = 0, w1 = 2147483647;   // of cells w0 to w1 - 1 alone (static walk)
-  std::vector<int> bl;        // batches of lines
-  std::vector<size_t> bs;
+  std::vector<TrkRange> rg;   // the nb batches, for ray cut rgc and rgq rows of light
+  int rgc = -1;
+  int64_t rgq = 0;
+  std::vector<unsigned> pe;   // (2*leaf + go)*(n1 + 1) + shell: its first place
+  std::vector<int> hz;        // a shell's first row of hc
   std::vector<double> rf, tf;
   DvceArray1D<TrkSeg> sg;
   DvceArray1D<int> s0;               // line: first segment
   DvceArray1D<char> core;
-  DvceArray1D<unsigned> en;          // exits by cell and face: 2*(segment in its batch) + way
-  DvceArray1D<unsigned> ce_s;        // segments by cell (in their batch), a cell's from off/2 on
+  DvceArray1D<int> tu, tv;           // line: its deepest shell's first segment, and one past it
+  DvceArray1D<TrkPiece> pc;
+  DvceArray1D<TrkRec> rc;            // by place, or sx: 2*segment + way (TrkStep::rec)
+  DvceArray1D<unsigned> sx;
   DvceArray1D<TrkReal> lw;           // a line's weight over D.w
   DvceArray1D<TrkReal> iv;           // 1/V of a slot's cells
   // cs: a lane's axes (24, 9), a column's frames in them (TrkSlt::o; the cell's, its faces'
@@ -448,11 +479,13 @@ struct TrkData {
   DvceArray2D<Real> la, fr;
   DvceArray2D<TrkReal> ne;
   DvceArray2D<TrkReal> ro;           // (9*(face - 2) + 3*a + b, layer and j): cell frame to a face's
-  DvceArray1D<unsigned> off;         // (batch*nc + c)*6 + face -> en
+  DvceArray1D<unsigned> off;         // ((2*leaf + go)*nc + c)*6 + exit face -> its first place
   DvceArray1D<unsigned> boff, bent;  // per leaf and first shell's slot: the core lines there
-  // layers: batch*nld + landing slot -> le, the coarser cells' exits that enter there (as en)
-  DvceArray1D<unsigned> lof, le;
-  DvceArray1D<int> ldi;              // a landing slot's shell
+  // layers: leaf*nld + landing slot -> le, the coarser cells' exits that enter there (their
+  // places, and 2*(segment they enter) + way)
+  DvceArray1D<unsigned> lof;
+  DvceArray2D<unsigned> le;
+  DvceArray1D<int> ldi;              // a landing slot's 2*shell + face (0: r-, 1: r+)
   DvceArray1D<int> hc;               // a high face's slot, and nc more along theta
   DvceArray1D<TrkReal> bwq;          // (bent's order) face share
   DvceArray2D<TrkReal> bf;           // (bent's order) direction in the face's frame
@@ -466,6 +499,7 @@ struct TrkData {
   DvceArray1D<TrkSlope> gd;
   DvceArray1D<TrkVec> be;
   DvceArray1D<TrkReal> q;            // one batch (TrkStore)
+  DvceArray1D<TrkCell> st;           // (2*line + way, lane): D, Sx where a piece ended
   DvceArray1D<TrkCell> b0;           // (line, lane): the entering D, Sx at the cut
   DvceArray2D<Real> iso;             // (slot, c): the tallies of I = 1
   DvceArray2D<Real> biso;            // (5, slot) of bus: (5, slot*n3 + lane), the light entering
@@ -496,8 +530,9 @@ template <> inline TrkStep<TRK_CS> TrkLaneStep<TRK_CS>(const TrkData &D) {
 }
 
 void TrkCut(TrkData &D, const int ic);   // (the lines' parts below shell ic)
+void TrkRanges(TrkData &D);              // (the batches of the present cut and store)
 void TrkSumRanks(TrkData &D, const DvceArray2D<Real> &a);
-void TrkShellSet(TrkData &D, const size_t mxs);
+void TrkShellSet(TrkData &D);
 void TrkShellStar(TrkData &D, const bool dop);
 void TrkShellTell(TrkData &D, const Real top);
 
