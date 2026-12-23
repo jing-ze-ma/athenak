@@ -211,7 +211,7 @@ void RadiationVet::ClosureExtrap() {
     auto hs = hsh;
     auto sx = shx;
     Kokkos::parallel_reduce("cln_extrap",
-                            Kokkos::RangePolicy<DevExeSpace>(0, (nmb1 + 1)*nk*nj*ni),
+                            SolveRpLb2(DevExeSpace(), 0, (nmb1 + 1)*nk*nj*ni),
     KOKKOS_LAMBDA(const int t, int &ng, int &nb) {
       const int i = is + t%ni;
       const int j = js + (t/ni)%nj;
