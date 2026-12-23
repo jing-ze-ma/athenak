@@ -1317,6 +1317,46 @@ void RadiationVet::TrkLoad() {
   });
 }
 
+// the cells as the walk reads them (TrkOne)
+void TrkPack(TrkData &D, const bool dop, const bool td) {
+  const int64_t nt = static_cast<int64_t>(D.nc)*D.n3;
+  if (static_cast<int64_t>(D.co.size()) < nt) {
+    D.co = DvceArray1D<TrkOne>(Kokkos::view_alloc("trk_co", Kokkos::WithoutInitializing), nt);
+  }
+  auto cs = D.cs;
+  auto gd = D.gd;
+  auto be = D.be;
+  auto rt = D.rt;
+  auto co = D.co;
+  Kokkos::parallel_for("trk_pack", Kokkos::RangePolicy<DevExeSpace,
+                       Kokkos::IndexType<int64_t>>(0, nt),
+  KOKKOS_LAMBDA(const int64_t t) {
+    const TrkCell c = cs(t);
+    const TrkSlope g = gd(t);
+    TrkOne o = {c.chi, c.s, {0.0f, 0.0f, 0.0f}, {0.0f, 0.0f, 0.0f}, 0.0f, 0.0f};
+    Real f = 1.0;
+    if (dop) {
+      const TrkVec b = be(t);
+      const Real w = 1.0/(static_cast<Real>(b.d)*b.d);
+      f = w*w;
+      o.chi = c.chi*b.d;
+      o.s = c.s*f;
+      o.b[0] = static_cast<float>(b.a);
+      o.b[1] = static_cast<float>(b.b);
+      o.b[2] = static_cast<float>(b.c);
+    }
+    o.g[0] = static_cast<float>(f*g.a);
+    o.g[1] = static_cast<float>(f*g.b);
+    o.g[2] = static_cast<float>(f*g.c);
+    if (td) {
+      const TrkRate y = rt(t);
+      o.rs = y.s;
+      o.rc = y.c;
+    }
+    co(t) = o;
+  });
+}
+
 //----------------------------------------------------------------------------------------
 //! \fn void TrkCut
 //! \brief the lines' parts below the ray cut
@@ -1687,6 +1727,8 @@ void RadiationVet::TrkPass() {
   trk_put = trk_old != 0 && (vgd_tdq > 0.0 || vgd_tdf || cln_insteady || vgd_tds1);
   if (trk_put) {TrkTdSpare();}
   TrkLoad();
+  TrkPack(D, ScDop(), trk_old != 0);
+  if (D.mn != nullptr) {TrkPack(*D.mn, ScDop(), trk_old != 0);}
   const bool put = trk_put;
   trk_put = false;
   TrkPhase("ph:trk_setup");

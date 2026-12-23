@@ -97,6 +97,9 @@ TrkBeam TrkBeamOf(const Real J, const Real h0, const Real h1, const Real h2, con
   return {static_cast<float>(3.0*J*c*c*c/(3.0 + b*b)),
           {static_cast<float>(k*h0), static_cast<float>(k*h1), static_cast<float>(k*h2)}};
 }
+// what the walk reads of a cell, 48 bytes: chi gamma and S/gamma^4, so that a crossing needs no
+// gamma (depth chi (1 - b.n) len, T = S/(1 - b.n)^4), the slopes of this S, beta, the rates
+struct alignas(16) TrkOne {double chi, s; float g[3], b[3], rs, rc;};
 struct TrkArea {Real r0, r1, t0, t1, p0, p1;};   // a cell's faces: r, theta, phi (low, high)
 
 // The mesh maps onto itself by its lanes: phi steps (sp), the cube's 24 rotations (cs),
@@ -507,6 +510,7 @@ struct TrkData {
   DvceArray1D<TrkVec> be;
   DvceArray1D<TrkRate> rt;
   DvceArray1D<TrkBeam> eb;
+  DvceArray1D<TrkOne> co;            // cs, gd, be, rt as the walk reads them (TrkPack)
   DvceArray1D<TrkReal> q;            // one batch (TrkStore)
   DvceArray1D<TrkCell> st;           // (2*line + way, lane): D, Sx where a piece ended
   bool lag = false;                  // the walk filled the store's E

@@ -144,12 +144,9 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   auto sg = D.sg;
   auto s0 = D.s0;
   auto core = D.core;
-  auto cs = D.cs;
-  auto gd = D.gd;
-  auto be = D.be;
+  auto co = D.co;
   const TrkStore q = {D.q, n3};
   auto b0 = D.b0;
-  auto rt = D.rt;
   auto sr = D.sr, se = D.se;
   auto eb_ = D.eb;
   const bool now = (vgd_tdq < 0.0);   // (the moments of I^n itself: e is the held one)
@@ -165,8 +162,8 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   Kokkos::deep_copy(cnt, 0.0);
   Kokkos::parallel_for("trk_walk", Kokkos::RangePolicy<DevExeSpace>(0, (R.p1 - p0)*n3),
   KOKKOS_LAMBDA(const int t) {
-    (void) ei; (void) rt; (void) sr; (void) se; (void) eb_; (void) now;
-    (void) be; (void) tq;   // (captured outside the constexpr branches)
+    (void) ei; (void) sr; (void) se; (void) eb_; (void) now;
+    (void) tq;   // (captured outside the constexpr branches)
     const TrkPiece P = pc(p0 + t/n3);
     const int l = P.l, a = t % n3, dir = P.f & 1, kind = P.f >> 1;
     const int st = dir ? -1 : 1, e1 = dir ? s0(l) - 1 : s0(l+1);
@@ -177,8 +174,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       const TrkSeg g = sg(s);
       const int k = st_.To(a, g.dk);
       const unsigned c = static_cast<unsigned>(g.c)*n3 + k;
-      const TrkCell x = cs(c);
-      const TrkSlope gs = gd(c);
+      const TrkOne x = co(c);
       Cr o;
       o.e = (dir ? g.e1 : g.e0) - eb;
       o.k = k;
@@ -186,20 +182,19 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       TrkReal cl = x.chi;
       o.xa = 1.0;
       if constexpr (DOP) {
-        const TrkVec b = be(c);
-        const TrkReal u = Kokkos::fma(static_cast<TrkReal>(g.n[2]), b.c, Kokkos::fma(
-          static_cast<TrkReal>(g.n[1]), b.b, static_cast<TrkReal>(g.n[0])*b.a));
-        const TrkReal gm = Kokkos::fma(dir ? u : -u, b.d, b.d);
+        const TrkReal u = Kokkos::fma(static_cast<TrkReal>(g.n[2]), static_cast<TrkReal>(x.b[2]),
+          Kokkos::fma(static_cast<TrkReal>(g.n[1]), static_cast<TrkReal>(x.b[1]),
+                      static_cast<TrkReal>(g.n[0])*static_cast<TrkReal>(x.b[0])));
+        const TrkReal gm = dir ? 1 + u : 1 - u;
         const TrkReal i2 = TrkInv(gm*gm);
         cl *= gm;
         o.xa = i2*i2;
       }
       o.l = o.rs = o.rc = o.ev = 0.0f;
       if constexpr (TD) {
-        const TrkRate y = rt(c);
         o.l = static_cast<float>(g.len);
-        o.rs = y.s;
-        o.rc = y.c;
+        o.rs = x.rs;
+        o.rc = x.rc;
         const TrkBeam z = eb_(c);
         const float u = Kokkos::fma(g.n[2], z.b[2], Kokkos::fma(g.n[1], z.b[1],
                                                                 g.n[0]*z.b[0]));
@@ -208,12 +203,12 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       }
       o.d = cl*g.len;
       // (no index found at run time: it would put the segment on the stack)
-      const TrkReal s0_ = Kokkos::fma(static_cast<TrkReal>(g.xi[2]), gs.c, Kokkos::fma(
-        static_cast<TrkReal>(g.xi[1]), gs.b, Kokkos::fma(static_cast<TrkReal>(g.xi[0]), gs.a,
-                                                        x.s)));
-      const TrkReal s1_ = Kokkos::fma(static_cast<TrkReal>(g.xi[5]), gs.c, Kokkos::fma(
-        static_cast<TrkReal>(g.xi[4]), gs.b, Kokkos::fma(static_cast<TrkReal>(g.xi[3]), gs.a,
-                                                        x.s)));
+      auto at = [&](const float a0, const float a1, const float a2) {
+        return Kokkos::fma(static_cast<TrkReal>(a2), static_cast<TrkReal>(x.g[2]), Kokkos::fma(
+          static_cast<TrkReal>(a1), static_cast<TrkReal>(x.g[1]), Kokkos::fma(
+          static_cast<TrkReal>(a0), static_cast<TrkReal>(x.g[0]), static_cast<TrkReal>(x.s))));
+      };
+      const TrkReal s0_ = at(g.xi[0], g.xi[1], g.xi[2]), s1_ = at(g.xi[3], g.xi[4], g.xi[5]);
       o.sin = dir ? s1_ : s0_;
       o.sout = dir ? s0_ : s1_;
       return o;
