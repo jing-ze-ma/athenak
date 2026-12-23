@@ -80,7 +80,8 @@ struct TrkRange {
 // goes on with TrkData::st, 1 the way's start, 2 the first cell above the ray cut
 // x: twice the middle of s along the line, h its stretch (TrkPts)
 struct TrkPiece {int l, s, n, f, x, h;};
-// The stretches of the lines whose mean lag is held between builds (TrkWalk): along each line,
+// The stretches of the lines whose lag is held between builds as a straight line, its mean and
+// its slope (TrkWalk): along each line,
 // in units 1/xu of a length, the crossings with their middles in one interval of 2^(m-1).
 // Stretches of 2^m are made of those of 2^(m-1).  The units are whole numbers: a place does
 // not depend on where a sum along the line begins
@@ -90,25 +91,16 @@ struct TrkPts {
   int64_t a0 = 0, na = 0;       // this rank's first one of all, how many
   DvceArray1D<int> p0, s;       // line: its first; its first segment
   DvceArray1D<int> x, e;        // twice where it begins; four times its middle
+  DvceArray1D<float> v, w;      // 1/sum(len), 1/sum(len z^2) of its crossings (0: only one), z
+                                // four times the way from its middle to the crossing's
 };
 // the lags of the step's two past states
 struct TrkTwo {float a, b;};
 KOKKOS_FORCEINLINE_FUNCTION TrkTwo operator+(const TrkTwo x, const TrkTwo y) {
   return {x.a + y.a, x.b + y.b};
 }
-KOKKOS_FORCEINLINE_FUNCTION TrkTwo operator-(const TrkTwo x, const TrkTwo y) {
-  return {x.a - y.a, x.b - y.b};
-}
 KOKKOS_FORCEINLINE_FUNCTION TrkTwo operator*(const TrkTwo x, const float f) {
   return {x.a*f, x.b*f};
-}
-// the slope at V of the parabola through it and its neighbours, ha and hb away (0: none there,
-// the straight line through the other)
-template <class T>
-KOKKOS_INLINE_FUNCTION T TrkRise(const T Va, const T V, const T Vb, const int ha, const int hb) {
-  const float A = static_cast<float>(ha), B = static_cast<float>(hb);
-  if (ha > 0 && hb > 0) {return ((V - Va)*(B/A) + (Vb - V)*(A/B))*(1.0f/(A + B));}
-  return (ha > 0) ? (V - Va)*(1.0f/A) : (hb > 0) ? (Vb - V)*(1.0f/B) : V*0.0f;
 }
 // of a length in the lines' units
 KOKKOS_FORCEINLINE_FUNCTION int TrkLen(const float len, const TrkReal xu) {
