@@ -1298,7 +1298,8 @@ class RadiationVet {
   Real trk_store = 3.0;
   // ray_trk_old: 0 static lines, the time derivative in the E row alone
   int trk_old = 3;
-  static constexpr int kTrkPast = 5;   // numbers a cell and past state: chi, S, v/c
+  static constexpr int kTrkPast = 7;   // a cell's numbers a past state: chi, S, v/c, the
+                                       // digits chi and S as stored leave out
   // a second-order build (vgd_tds: x, vgd_tdp: I^n): old light trk_b[0] x + trk_b[1] I^n
   bool trk_s2 = false;
   Real trk_b[2] = {1.0, 0.0};
