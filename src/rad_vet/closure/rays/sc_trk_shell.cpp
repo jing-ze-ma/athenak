@@ -42,34 +42,6 @@
 namespace radvet {
 
 //----------------------------------------------------------------------------------------
-//! \fn void TrkSumRanks
-//! \brief all ranks' parts of a, summed as the leaves are, on every rank
-
-void TrkSumRanks(TrkData &D, const DvceArray2D<Real> &a) {
-#if MPI_PARALLEL_ENABLED
-  if (D.nr == 1) {return;}
-  const int nr = D.nr, n = a.size(), n0 = a.extent(0);
-  if (D.hv.size() < static_cast<size_t>(n)*nr) {
-    D.hv = DvceArray1D<Real>();
-    D.hv = DvceArray1D<Real>("trk_hv", static_cast<size_t>(n)*nr);
-  }
-  auto v = D.hv;
-  const int o = D.me*n;
-  Kokkos::parallel_for("trk_ts0", Kokkos::RangePolicy<DevExeSpace>(0, n),
-  KOKKOS_LAMBDA(const int q) {v(o + q) = a(q % n0, q/n0);});
-  Kokkos::fence();
-  MPI_Allgather(MPI_IN_PLACE, 0, MPI_DATATYPE_NULL, v.data(), n, MPI_ATHENA_REAL,
-                MPI_COMM_WORLD);
-  Kokkos::parallel_for("trk_ts1", Kokkos::RangePolicy<DevExeSpace>(0, n),
-  KOKKOS_LAMBDA(const int q) {
-    Real x[kTrkRanks];
-    for (int r = 0; r < nr; ++r) {x[r] = v(static_cast<int64_t>(r)*n + q);}
-    a(q % n0, q/n0) = TrkTree(x, nr);
-  });
-#endif
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn void TrkShellSet
 //! \brief the shell-mean star's lines: D's own tables, one lane of light and tallies
 
@@ -82,6 +54,7 @@ void TrkShellSet(TrkData &D, const size_t mxs) {
   M.kd = 0;
   D.nh = D.n3 + 1;
   M.nh = D.nh;
+  M.ow.clear();
   M.ah = D.n3;
   M.cs = DvceArray1D<TrkCell>("trk_mcs", nc);
   M.gd = DvceArray1D<TrkSlope>("trk_mgd", nc);

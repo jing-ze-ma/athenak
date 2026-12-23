@@ -906,6 +906,11 @@
   "equal": {"finite": 1, "retries": 2, "diff_poison": 0.0, "diff_ranks": 0.0, "diff_restart": 0.0, "diff_stage1": 0.0},
   "min": {"moves": 1}
  },
+ "trk_room": {
+  "_about": "tracks: NaN in the memory the ranks' exchanges share whenever a user is done, across moves of the lines, velocities on, 1, 2 and 4 ranks, stored and static light: bitwise as without",
+  "equal": {"finite": 1, "old3_r1": 0.0, "old3_r2": 0.0, "old3_r4": 0.0, "old0_r1": 0.0, "old0_r2": 0.0, "old0_r4": 0.0},
+  "min": {"moves3": 2, "moves0": 2}
+ },
  "ray_cut_restart": {
   "_about": "a ray cut that falls to shell 0 in the first step (its redos read past the stored rays' end before e92a013e4), walks down shell by shell, rises at once: restarts across each bitwise",
   "equal": {"drop": 0.0, "down": 0.0, "rise": 0.0, "drops": "22>0"},

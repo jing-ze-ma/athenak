@@ -435,7 +435,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vgd_rag_said", vgd_rag_said);
   v.value("marena_on", marena_on);
   v.value("marena_sealed", marena_sealed);
-  v.view("marena", marena);
   v.value("marena_sw", marena_sw);
   v.value("marena_bound", marena_bound);
   v.value("marena_hyd", marena_hyd);
@@ -807,6 +806,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   vgd_ipc_nmpi : double (protocol counter, kept monotonic)
 //   vgd_ipc_pslot : DualArray1D<int> (protocol counter, kept monotonic)
 //   vgd_ipc_open : std::vector<void *> (protocol counter, kept monotonic)
+//   marena : DvceArray1D<Real> (scratch; DtRetry moves the Views in it)
 //   vgd_hlp : ScHlPend
 //   vgd_ov : ScOverlap *
 //   vgd_tabh.mt : std::vector<double> (ScTabCompute scratch, remade each call)

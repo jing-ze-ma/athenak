@@ -212,6 +212,7 @@ class DtRetry {
   std::set<std::string> sel_;
   std::vector<std::string> poison_match_;
   std::vector<std::unique_ptr<Entry>> ent_;
+  std::pair<const Real *, const Real *> arena_ = {nullptr, nullptr};   // the mem_arena then
   std::size_t bytes_dev_ = 0;
   std::size_t bytes_host_ = 0;   // of bytes_dev_, the part on the host
   double tsave_ = 0.0;
@@ -231,6 +232,7 @@ class Snapshot {
   std::size_t Bytes() const;
  private:
   std::vector<std::unique_ptr<Entry>> ent_;
+  std::pair<const Real *, const Real *> arena_ = {nullptr, nullptr};   // the mem_arena then
   bool built_ = false;
 };
 

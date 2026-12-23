@@ -3001,6 +3001,34 @@ def t_ray_retry(c):
                 diff_stage1=df(s, g), dE=df(s, a))
 
 
+def t_trk_room(c):
+    """tracks: what the ranks send lies in shared memory (TrkData::rv), one user after the
+    other.  ray_retry's front in 2 x 2 MeshBlocks, turning gas (the source with velocities),
+    the lines made anew with every move of the cut (moves: how often), 24 steps, stored and
+    static light on 1, 2 and 4 ranks: with NaN in that memory whenever a user is done
+    (dbg_poison) as without, bitwise (old3_r1, ..)."""
+    o = dict(FOOT, **{
+        'mesh/use_polar_boundary': 'false', 'mesh/f_stretch_r': -np.log(5.0/3.0),
+        'mesh/nx1': 32, 'meshblock/nx1': 32, 'meshblock/nx2': 16, 'meshblock/nx3': 16,
+        'rad_vet/verbose': 1, 'rad_vet/kappa_s': 0.3, 'rad_vet/ray_cut_pad': 1,
+        'rad_vet/implicit_ebath_x1max': 3.0, 'rad_vet/implicit_cfl': 5, 'time/nlim': 24,
+        'time/evolution': 'kinematic', 'hydro/rsolver': 'advect',
+        'rad_vet/gas_feedback': 'true', 'problem/gas_rot': 0.01,
+        'rad_vet/ray_trk': 'true', 'rad_vet/ray_trk_ang': 0.3})
+    out, fin = {}, True
+    for old in (3, 0):
+        k = dict(o, **{'rad_vet/ray_trk_old': old})
+        a = c.run('bath_uniform.athinput', 'old%d' % old, k)
+        fin = fin and np.isfinite(vett.last_bin(a, 'vet')['vet_e']).all()
+        log = open(os.path.join(a, 'run.log')).read()
+        out['moves%d' % old] = len(re.findall(r'CLEAN ray TD re-make cycle .*new lines', log))
+        for r in (1, 2, 4):
+            b = c.run('bath_uniform.athinput', 'old%d_nan%d' % (old, r),
+                      dict(k, **{'rad_vet/dbg_poison': 'nan'}), ranks=r)
+            out['old%d_r%d' % (old, r)] = vett.compare_dirs(a, b)[1]
+    return dict(finite=int(fin), **out)
+
+
 def t_rot_equil_cs(c):
     """the closed cubed-sphere shell, uniform, opaque, gas in equilibrium with E, one
     cycle with and without a solid-body rotation about z (beta <= 0.03): on spherical
@@ -5325,6 +5353,7 @@ TESTS = [  # name, function, in --quick
     ('ray_cut_start', t_ray_cut_start, True),
     ('ray_retry', t_ray_retry, False),
     ('ray_cut_restart', t_ray_cut_restart, True),
+    ('trk_room', t_trk_room, False),
     ('init_flux_cs', t_init_flux_cs, True),
     ('thin_share_moving', t_thin_share_moving, True),
     ('ray_clamp', t_ray_clamp, True),

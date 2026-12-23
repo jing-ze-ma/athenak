@@ -575,6 +575,52 @@ void RadiationVet::MemArenaGrow(const int64_t need, const bool keep) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::MemArenaRemake
+//! \brief in a build, for lines from a deeper shell (TrkScratch): the arena released, then
+//! one of need Reals.  Nothing in it is live there but the build's own sources (kept on the
+//! host in between); every array over it is bound again, at the same places
+
+void RadiationVet::MemArenaRemake(const int64_t need) {
+  const Real *o0 = marena.data();
+  std::vector<std::pair<int64_t, HostArray5D<Real>>> src;
+  DvceArray5D<Real> *const a[2] = {&vgd_cs, &vray_cs};
+  for (const auto *v : a) {
+    const bool in = v->span() > 0 && MemArenaIn(v->data());
+    src.emplace_back(in ? v->data() - o0 : -1, in ?
+                     Kokkos::create_mirror_view_and_copy(HostMemSpace(), *v) :
+                     HostArray5D<Real>());
+  }
+  MemArenaGrow(need, false);
+  if (marena_bound) {
+    marena_bound = false;
+    MemArenaBind();
+  }
+  for (int q = 0; q < 2; ++q) {
+    if (src[q].first < 0) {continue;}
+    *a[q] = DvceArray5D<Real>(marena.data() + src[q].first, a[q]->layout());
+    Kokkos::deep_copy(*a[q], src[q].second);
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::MemArenaRestored
+//! \brief after a checkpoint of an arena at [lo, hi) is put back: the arrays that are part
+//! of a checkpointed struct, over the present arena (DtRetry moves the others itself)
+
+void RadiationVet::MemArenaRestored(const Real *lo, const Real *hi) {
+  auto in = [&](const Real *p) {return p != nullptr && p >= lo && p < hi;};
+  if (lo == marena.data()) {return;}
+  if (in(vgd_i.d.data())) {
+    vgd_i.d = DvceArray1D<Real>(marena.data() + (vgd_i.d.data() - lo), vgd_i.d.extent(0));
+  }
+  if (pmy_pack->phydro == nullptr) {return;}
+  auto &p = pmy_pack->phydro->dual.pre;
+  if (in(p.data())) {
+    p = DvceArray5D<Real>(marena.data() + (p.data() - lo), p.layout());
+  }
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::MemArenaSeal
 //! \brief called by every DtRetry::Save before it copies; the first call after the
 //! intensities exist moves cln_w.o into the arena (copied, rebound), then seals it
@@ -643,8 +689,8 @@ void RadiationVet::MemArenaBind(const bool keep) {
     const Real *a0 = marena.data();
     // room for the build scratch above the intensities, and for the binds and carves
     // (never live together with a build)
-    const int64_t room = std::max(top, marena_sw + MemArenaBuildNeed() +
-                                       MemArenaTailNeed() + TrkScratchNeed());
+    const int64_t room = std::max({top, marena_sw + MemArenaBuildNeed() +
+                                        MemArenaTailNeed(), TrkScratchNeed()});
     if (!dry) {TrkScratchDrop();}   // (its own memory, of a build before this)
     if (!dry && room > static_cast<int64_t>(marena.extent(0))) {
       MemArenaGrow(room, keep);
@@ -756,8 +802,8 @@ void RadiationVet::MemArenaBind(const bool keep) {
     std::cout << "<rad_vet> mem_arena: " << moved*sizeof(Real)/1.0e9
               << " GB of solver and hydro scratch over the intensities (arena "
               << marena.extent(0)*sizeof(Real)/1.0e9 << " GB: rays "
-              << (marena_sw + MemArenaBuildNeed() + MemArenaTailNeed() +
-                  TrkScratchNeed())*sizeof(Real)/1.0e9
+              << std::max(marena_sw + MemArenaBuildNeed() + MemArenaTailNeed(),
+                          TrkScratchNeed())*sizeof(Real)/1.0e9
               << ", solver " << top*sizeof(Real)/1.0e9 << ")" << std::endl;
     if (!skip.empty()) {
       std::cout << "### NOTE: mem_arena: no room over the intensities (own allocations):"

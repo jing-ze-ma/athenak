@@ -1322,6 +1322,7 @@ class RadiationVet {
   int64_t TrkScratchNeed() const;
   void TrkScratch();
   void TrkScratchDrop();
+  void TrkSpent(const DvceArray1D<Real> &a);
   void TrkLoad();
   void TrkPass();
   template <bool DOP, bool TD, bool KEEP> void TrkWalk(TrkData &D, const int ib, const bool first);
@@ -1655,6 +1656,11 @@ class RadiationVet {
   void MemArenaInit(ParameterInput *pin, int nmb, int niw, int n3, int n2, int n1);
   bool MemArenaRays(ScRag &a, int64_t n);
   void MemArenaGrow(int64_t need, bool keep = true);
+  void MemArenaRemake(int64_t need);
+  std::pair<const Real *, const Real *> MemArenaRange() const {
+    return {marena.data(), marena.data() + marena.extent(0)};
+  }
+  void MemArenaRestored(const Real *lo, const Real *hi);
   void MemArenaSeal();
   void BindWorkVecs();   // cln_w.o, .s at the first solve (mem_arena)
   // vet_gd_band_ring: the ragged array keeps each shell's interior only and lends a shell

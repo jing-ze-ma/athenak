@@ -290,6 +290,7 @@ struct TrkData {
   Real own = 0.0;             // GB of the tables here (TrkRoom)
   int64_t nru = 0;            // runs the lines are dealt in
   int64_t nu = 0, nq = 0, nv = 0;   // Reals of a tally us[], of q, of rv
+  int64_t nfb = 0;                  // of the faces in rv, the light no cell keeps behind them
   int ng = 1, nr = 1, me = 0;
   int np = 1;                 // ranks a node (TrkNode)
   std::vector<int> lr;        // rank r's lines [lr[r], lr[r+1])
@@ -299,9 +300,10 @@ struct TrkData {
   TrkMap mp;
   std::vector<int64_t> rb;    // rank r's cells held [rb[r], rb[r+1])
   std::vector<DvceArray1D<Real>> us;   // tallies of open sums, us[0] the pass's
+  std::vector<DvceArray1D<Real>> ow;   // memory of us, q outside the arena (TrkScratch)
   std::vector<DvceArray2D<Real>> bus;
-  DvceArray1D<Real> gb, fb, bb;        // other ranks' source, faces, cut light
-  DvceArray1D<Real> rv;                // and parts of the own tallies
+  DvceArray1D<Real> rv;                // from the other ranks, one at a time: the source, parts
+                                       // of the own tallies, the mean star's, the faces
   Real w = 0.0;
   int ic = 0;                 // the ray cut: first shell walked (TrkCut)
   DvceArray1D<int> lo, hi;    // a line's segments [lo, hi) below it
@@ -357,7 +359,6 @@ struct TrkData {
   int nh = 0, ah = 0;   // lanes of a row of held light (TrkKept), where the own ones start
   std::shared_ptr<TrkData> mn;
   DvceArray2D<Real> kt, kb, ks, kf;
-  DvceArray1D<Real> hv;              // (ranks' parts)
   Real hin[2] = {0.0, 0.0}, end[4] = {0.0, 0.0, 0.0, 0.0};
   // crossings with mean light < 0, with Sx < 0, not second order in time
   Real nneg[4] = {0.0, 0.0, 0.0, 0.0};   // (the last: stored light < 0)
