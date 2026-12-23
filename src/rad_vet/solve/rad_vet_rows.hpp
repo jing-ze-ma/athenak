@@ -101,9 +101,9 @@ void StCross(const SolveArgs &x, const int m, const int k, const int j, const in
 //! \brief row terms of face SD normal to D in h div F: al, ar and the cross factor
 //! (CLF_QL) with the off-diagonal stress
 
-template <int D, int SD>
+template <int D, int SD, typename SA>
 KOKKOS_FORCEINLINE_FUNCTION
-void StFace(const SolveArgs &x, const int m, const int k, const int j, const int i,
+void StFace(const SA &x, const int m, const int k, const int j, const int i,
             Real (&c)[CLN_ST]) {
   constexpr int ek = (D == 2), ej = (D == 1), ei = (D == 0);
   const int kf = k + SD*ek, jf = j + SD*ej, iff = i + SD*ei;
@@ -154,8 +154,9 @@ Real BookSource(const SA &x, const int m, const int k, const int j, const int i)
 //! \fn void StencilRow
 //! \brief c = the row of cell (k,j,i) of ApplyOperator's operator (x.fwc)
 
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
-void StencilRow(const SolveArgs &x, const int m, const int k, const int j,
+void StencilRow(const SA &x, const int m, const int k, const int j,
                 const int i, Real (&c)[CLN_ST]) {
   for (int s = 0; s < CLN_ST; ++s) c[s] = 0.0;
   const Real qr = x.feedback ? x.w(m,CLW_RY,k,j,i) : 1.0;   // (1 - r)

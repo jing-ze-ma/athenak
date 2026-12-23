@@ -544,6 +544,69 @@ void RadiationVet::LayerOperatorMatch(const int src, const int dst) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void PcCells
+//! \brief PreconditionerSetup's cells: the operator's rows st (ApplyOperator) and the
+//! preconditioner's, one pass over the face weights
+
+template <typename SA>
+static void PcCells(const SA *px, const FaceTabGrid &g, const DvceArray5D<Real> &st_,
+                    const int nst) {
+  auto st = st_;
+  SolveFor<0, 3>("cln_pcsetup", g.nmb1, g.ks, g.ke, g.js, g.je, g.is, g.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const SA &x = *px;   // (in device memory: no per-thread copy)
+    {
+      Real c[CLN_ST];
+      StencilRow(x, m, k, j, i, c);
+      for (int s = 0; s < nst; ++s) st(m,s,k-g.ks,j-g.js,i-g.is) = c[s];
+    }
+    Real al_p, ar_p, al_m, ar_m;
+    // (the pass's face weights, CLF_QL: FaceWeights' x.fwc read, without its body)
+    auto qw = [&](const int d, const int kf, const int jf, const int iff, Real &al,
+                  Real &ar) {
+      al = x.fc[d](m,CLF_QL,kf,jf,iff);
+      ar = x.fc[d](m,CLF_QL+1,kf,jf,iff);
+    };
+    qw(0, k, j, i+1, al_p, ar_p);
+    qw(0, k, j, i, al_m, ar_m);
+    const Real qr = x.feedback ? x.w(m,CLW_RY,k,j,i) : 1.0;   // (1 - r)
+    // (the work, RightHandSide; the books' source)
+    const Real pd = x.w(m,CLW_PD,k,j,i) - BookSource(x, m, k, j, i);
+    Real a0 = 1.0 + x.h*x.c*x.op(m,VET_OP_E,k,j,i)*qr + pd +
+              x.h*InvDx(x, 0, m)*(al_p - ar_m);
+    x.w(m,CLW_AM,k,j,i) = -x.h*InvDx(x, 0, m)*al_m;
+    x.w(m,CLW_AP,k,j,i) = x.h*InvDx(x, 0, m)*ar_p;
+    if (x.geo) {   // (A_f/V weights, DivW)
+      const Real wp = DivW(x, 0, m, k, j, i, 1), wm = DivW(x, 0, m, k, j, i, 0);
+      a0 = 1.0 + x.h*x.c*x.op(m,VET_OP_E,k,j,i)*qr + pd + x.h*(wp*al_p - wm*ar_m);
+      x.w(m,CLW_AM,k,j,i) = -x.h*wm*al_m;
+      x.w(m,CLW_AP,k,j,i) = x.h*wp*ar_p;
+    }
+    if (x.multi_d) {
+      qw(1, k, j+1, i, al_p, ar_p);
+      qw(1, k, j, i, al_m, ar_m);
+      a0 += x.geo ? x.h*(DivW(x, 1, m, k, j, i, 1)*al_p -
+                         DivW(x, 1, m, k, j, i, 0)*ar_m)
+                  : x.h*InvDx(x, 1, m)*(al_p - ar_m);
+      const bool cv = x.geo;
+      x.w(m,CLW_TM,k,j,i) = -x.h*al_m*(cv ? DivW(x, 1, m, k, j, i, 0) : InvDx(x, 1, m));
+      x.w(m,CLW_TM+1,k,j,i) = x.h*ar_p*(cv ? DivW(x, 1, m, k, j, i, 1) : InvDx(x, 1, m));
+    }
+    if (x.three_d) {
+      qw(2, k+1, j, i, al_p, ar_p);
+      qw(2, k, j, i, al_m, ar_m);
+      const bool cv = x.geo;
+      a0 += cv ? x.h*(DivW(x, 2, m, k, j, i, 1)*al_p -
+                      DivW(x, 2, m, k, j, i, 0)*ar_m)
+               : x.h*InvDx(x, 2, m)*(al_p - ar_m);
+      x.w(m,CLW_TM+2,k,j,i) = -x.h*al_m*(cv ? DivW(x, 2, m, k, j, i, 0) : InvDx(x, 2, m));
+      x.w(m,CLW_TM+3,k,j,i) = x.h*ar_p*(cv ? DivW(x, 2, m, k, j, i, 1) : InvDx(x, 2, m));
+    }
+    x.w(m,CLW_A0,k,j,i) = a0;
+  });
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::PreconditionerSetup
 //! \brief preconditioner coefficients: the x1-line tridiagonal part of A plus the
 //! diagonal of its x2, x3 parts (cross terms left to Krylov); for the mg also the x2, x3
@@ -576,66 +639,19 @@ void RadiationVet::PreconditionerSetup() {
   }
   x.fwc = true;
   const SolveArgs *px = DevArgs(x, 0);
-  // the operator's rows (ApplyOperator) and the preconditioner's, one pass over the
-  // face weights (cln_stencil and cln_pcsetup in one kernel)
   auto st = cln_st;
   // (xq >= 0 off the cubed sphere: the rows' cross factor is 0, so the 7-point rows;
   // slots 7.. are not written and ApplyOperator does not read them)
   cln_st7 = x.xq >= 0 && !x.cub;
   const int nst = cln_st7 ? 7 : CLN_ST;
   if (cln_st.extent_int(1) < nst) {RadVetFatal("the operator's rows: 7 slots held");}
-  SolveFor<0, 3>("cln_pcsetup", nmb1, ks, ke, js, je, is, ie,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const SolveArgs &x = *px;   // (in device memory: no per-thread copy)
-    {
-      Real c[CLN_ST];
-      StencilRow(x, m, k, j, i, c);
-      for (int s = 0; s < nst; ++s) st(m,s,k-ks,j-js,i-is) = c[s];
-    }
-    Real al_p, ar_p, al_m, ar_m;
-    // (the pass's face weights, CLF_QL: FaceWeights' x.fwc read, without its body)
-    auto qw = [&](const int d, const int kf, const int jf, const int iff, Real &al,
-                  Real &ar) {
-      al = x.fc[d](m,CLF_QL,kf,jf,iff);
-      ar = x.fc[d](m,CLF_QL+1,kf,jf,iff);
-    };
-    qw(0, k, j, i+1, al_p, ar_p);
-    qw(0, k, j, i, al_m, ar_m);
-    const Real qr = x.feedback ? x.w(m,CLW_RY,k,j,i) : 1.0;   // (1 - r)
-    // (the work, RightHandSide; the books' source)
-    const Real pd = x.w(m,CLW_PD,k,j,i) - BookSource(x, m, k, j, i);
-    Real a0 = 1.0 + x.h*x.c*op(m,VET_OP_E,k,j,i)*qr + pd +
-              x.h*InvDx(x, 0, m)*(al_p - ar_m);
-    x.w(m,CLW_AM,k,j,i) = -x.h*InvDx(x, 0, m)*al_m;
-    x.w(m,CLW_AP,k,j,i) = x.h*InvDx(x, 0, m)*ar_p;
-    if (x.geo) {   // (A_f/V weights, DivW)
-      const Real wp = DivW(x, 0, m, k, j, i, 1), wm = DivW(x, 0, m, k, j, i, 0);
-      a0 = 1.0 + x.h*x.c*op(m,VET_OP_E,k,j,i)*qr + pd + x.h*(wp*al_p - wm*ar_m);
-      x.w(m,CLW_AM,k,j,i) = -x.h*wm*al_m;
-      x.w(m,CLW_AP,k,j,i) = x.h*wp*ar_p;
-    }
-    if (x.multi_d) {
-      qw(1, k, j+1, i, al_p, ar_p);
-      qw(1, k, j, i, al_m, ar_m);
-      a0 += x.geo ? x.h*(DivW(x, 1, m, k, j, i, 1)*al_p -
-                         DivW(x, 1, m, k, j, i, 0)*ar_m)
-                  : x.h*InvDx(x, 1, m)*(al_p - ar_m);
-      const bool cv = x.geo;
-      x.w(m,CLW_TM,k,j,i) = -x.h*al_m*(cv ? DivW(x, 1, m, k, j, i, 0) : InvDx(x, 1, m));
-      x.w(m,CLW_TM+1,k,j,i) = x.h*ar_p*(cv ? DivW(x, 1, m, k, j, i, 1) : InvDx(x, 1, m));
-    }
-    if (x.three_d) {
-      qw(2, k+1, j, i, al_p, ar_p);
-      qw(2, k, j, i, al_m, ar_m);
-      const bool cv = x.geo;
-      a0 += cv ? x.h*(DivW(x, 2, m, k, j, i, 1)*al_p -
-                      DivW(x, 2, m, k, j, i, 0)*ar_m)
-               : x.h*InvDx(x, 2, m)*(al_p - ar_m);
-      x.w(m,CLW_TM+2,k,j,i) = -x.h*al_m*(cv ? DivW(x, 2, m, k, j, i, 0) : InvDx(x, 2, m));
-      x.w(m,CLW_TM+3,k,j,i) = x.h*ar_p*(cv ? DivW(x, 2, m, k, j, i, 1) : InvDx(x, 2, m));
-    }
-    x.w(m,CLW_A0,k,j,i) = a0;
-  });
+  const FaceTabGrid g{nmb1, ks, ke, js, je, is, ie};
+  x.fwc = false;   // (the case alone: the rows read the stored weights)
+  if (UseSphArgs(x)) {
+    PcCells(AsSph(px), g, st, nst);
+  } else {
+    PcCells(px, g, st, nst);
+  }
   CoarseSetup();
 }
 

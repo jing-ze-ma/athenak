@@ -87,300 +87,35 @@ static void WbCrossFaces(const SI *pi, const SE *pe, const DvceArray5D<Real> &v,
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::WriteBack
-//! \brief stores the solution: face fluxes, E, cell fluxes, gas momentum and energy, and
-//! the stage slopes K = (U - U_old)/h.  The gas takes exactly the momentum and energy the
-//! radiation gives up (less the reference force with force_reference), so both totals
-//! change only by face fluxes; with wb_arad (force_reference_work = split) E pays the
-//! reference work h d arad_ref.v; esrc is the radiation's alone.  Cubed sphere: the gas
-//! takes CellMomentumChange's vector in the hydro's components, the output cell flux is
-//! the face momenta's vector (frame of y): energy and L_z conserved to round-off.
+//! \struct WbCell
+//! \brief WriteBack's cell (k,j,i): the new E, cell flux and gas, and what the floors pay.
+//! prb, WbFct's probe: no side effects, the cell's E without its face transport, e + qf,
+//! into wfp 3.  SA, SH: the args and those of the momentum state F^H, SolveArgs or
+//! SphArgs' one case (on the general args each thread's stack held 1.8 KB)
 
-void RadiationVet::WriteBack() {
-  auto &indcs = pmy_pack->pmesh->mb_indcs;
-  int is = indcs.is, ie = indcs.ie;
-  int js = indcs.js, je = indcs.je;
-  int ks = indcs.ks, ke = indcs.ke;
-  int nmb1 = pmy_pack->nmb_thispack - 1;
-  const bool multi_d = pmy_pack->pmesh->multi_d;
-  const bool three_d = pmy_pack->pmesh->three_d;
-  const bool slopes = (t2_solve != VET_T2S_NONE);
-  const bool feedback = cln_feedback;
-  const Real h = dt_sub;
-  GhostFill(cln_w, CLW_X, 1);
-  CsLateralStress(CLW_X);
-  SolveArgs x = MakeArgs(), xh = x;
-  xh.hi = true;   // the faces' momentum state F^H
-  auto kk = (t2_solve == VET_T2S_STAGE1) ? t2k2 : t2k1;
-  marena_k2live = marena_k2 && t2_solve == VET_T2S_STAGE1;   // (to stage 2's)
-  if (marena_k2live) {   // (as its own allocation: 0 elsewhere)
-    Kokkos::deep_copy(DevExeSpace(), t2k2, 0.0);
-    Kokkos::deep_copy(DevExeSpace(), t2pf2, 0.0);
-  }
-  auto u0_ = u0;
-  // face tie: each shared face's CLF_PT the lower gid's (CsFaceTie), so energy
-  // telescopes across MeshBlock faces and the periodic wraps
-  CsFaceTie(1, CLF_PT);
-  LayerMatch(cln_fc1, CLF_PT);
-  // the cell flux (radiation momentum) of the central cross flux and face sources, as the
-  // gas momentum's stress: Phi's donor form equals it only at the exact fixed point of q
-  SolveArgs xc = x;
-  xc.xq = -1;
-  const SolveArgs *px = DevArgs(x, 0), *pxh = DevArgs(xh, 1);
-  const SolveArgs *pxc = DevArgs(xc, 2);
-  // time2_face_fct: the energy flux Phi of every face, which moved E, with its slope
-  const bool pfo = slopes && t2pf1.extent_int(0) > nmb1;
-  auto pf = (t2_solve == VET_T2S_STAGE1) ? t2pf2 : t2pf1;
-  // xdonor: each face's central cross flux once, for both its cells, in cln_xf's scratch
-  // (its users write it before they read it)
-  // the cell flux of the faces' Phi (output vet_phi): not a stage 1's, whose step goes on
-  // with stage 2 or its backward-Euler redo
-  const bool pho = cln_phion && t2_solve != VET_T2S_STAGE1;
-  auto phq = cln_phic;
-  DvceArray5D<Real> xcv;
-  if (pho && x.xq >= 0) {
-    xcv = ScratchView<DvceArray5D<Real>>("cln_xf", nmb1 + 1, 3, cln_w.s.extent_int(2),
-                                         cln_w.s.extent_int(3), cln_w.s.extent_int(4));
-    const WbFaceGrid g{nmb1, ks, ke, js, je, is, ie};
-    if (UseSphArgs(x)) {   // (V = 2: x without the donor split, as xc)
-      WbCrossFaces<0>(AsSph<2, true>(pxc), AsSph<2>(pxc), xcv, g);
-      WbCrossFaces<1>(AsSph<2, true>(pxc), AsSph<2>(pxc), xcv, g);
-      WbCrossFaces<2>(AsSph<2, true>(pxc), AsSph<2>(pxc), xcv, g);
-    } else {
-      WbCrossFaces<0>(AsInner(pxc), pxc, xcv, g);
-      if (x.nf > 1) WbCrossFaces<1>(AsInner(pxc), pxc, xcv, g);
-      if (x.nf > 2) WbCrossFaces<2>(AsInner(pxc), pxc, xcv, g);
-    }
-  }
-  // clean_wb_fct: each face's Phi for WbFct, components 0..2 of cln_wbfp
-  const bool wf = feedback && !x.vzero;
-  const DvceArray5D<Real> wfp = !wf ? DvceArray5D<Real>() :
-      ScratchView<DvceArray5D<Real>>("cln_wbfp", nmb1 + 1, 4, u0.extent_int(2),
-                                     u0.extent_int(3), u0.extent_int(4));
-  // h div Phi of the solution (CLW_Q; before HrCellFlux and HrFaceF, so E takes the
-  // residual of the operator it was solved with) and the cell flux of Phi
-  SolveFor("cln_wbdiv", nmb1, ks, ke, js, je, is, ie,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const SolveArgs &x = *px;   // device memory: no copy
-    // h div Phi with the faces' Phi of CountUnrealizable (CLF_PT), FaceFlux on
-    // physical faces
-    Real dv = 0.0, pc[6];   // (pc: each face's, CellVector)
-    for (int n = 0; n < 3; ++n) {
-      const int dk = (n == 2), dj = (n == 1), di = (n == 0);
-      if (n >= x.nf) {
-        if (pho) phq(m,n,k,j,i) = 0.0;
-        continue;
-      }
-      const Real fl = IsBoundaryFace(x, n, m, k, j, i) ?
-          FaceFlux(x, CLW_X, n, m, k, j, i, true) : x.fc[n](m,CLF_PT,k,j,i);
-      const bool bh = IsBoundaryFace(x, n, m, k+dk, j+dj, i+di);
-      const Real fu = bh ? FaceFlux(x, CLW_X, n, m, k+dk, j+dj, i+di, true) :
-                           x.fc[n](m,CLF_PT,k+dk,j+dj,i+di);
-      dv += DivF(x, n, m, k, j, i, fl, fu);
-      if (pho) {
-        pc[2*n] = (x.xq >= 0) ? xcv(m,n,k,j,i) : fl;
-        pc[2*n+1] = (x.xq >= 0) ? xcv(m,n,k+dk,j+dj,i+di) : fu;
-        phq(m,n,k,j,i) = 0.5*(pc[2*n] + pc[2*n+1]);
-      }
-      // (hf: the MeshBlock's high face, the Phi that moved E, one flux on both sides)
-      const bool hf = (n == 0) ? i == x.ie : ((n == 1) ? j == x.je : k == x.ke);
-      if (wf) wfp(m,n,k,j,i) = fl;
-      if (wf && hf) wfp(m,n,k+dk,j+dj,i+di) = fu;
-      if (pfo) pf(m,n,k,j,i) = fl;
-      if (pfo && hf) pf(m,n,k+dk,j+dj,i+di) = fu;
-    }
-    if (pho && x.cub) {   // cubed sphere: the faces' Phi's vector, frame of y
-      Real fv[3];
-      CellVector(x, m, k, j, i, pc, fv);
-      ToHydroFrame(x, m, k, j, i, fv);
-      for (int d = 0; d < 3; ++d) phq(m,d,k,j,i) = fv[d];
-    }
-    x.w(m,CLW_Q,k,j,i) = x.h*dv;
-  });
-  MlatMean(CLW_Q);   // (one cell: a group's fluxes summed)
-  if (pfo) {
-    if (t2_solve == VET_T2S_STAGE1) {t2pf2_ok = true;} else {t2pf1_ok = true;}
-  }
-  // the history's boundary energy: + h A Phi of the physical x1 faces (BoundaryEnergyAcc)
-  if (cln_lacc.extent_int(0) > nmb1) {
-    auto la = cln_lacc;
-    auto ar = pmy_pack->pcoord->area.x1f;   // x1 face area of the clean fluxes
-    const bool stg = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
-    par_for("cln_wbbnd", DevExeSpace(), 0, nmb1, 0, 1, ks, ke, js, je,
-    KOKKOS_LAMBDA(const int m, const int s, const int k, const int j) {
-      const int i = s ? ie + 1 : is;
-      la(m,s,k,j) = !IsBoundaryFace(x, 0, m, k, j, i) ? 0.0 :
-                    la(m,stg ? 2+s : s,k,j) + h*ar(m,k,j,i)*FaceFlux(x, CLW_X, 0, m,
-                                                                     k, j, i, true);
-    });
-  }
-  // the cell F rows and the face energy flux (lateral sums of X: above)
-  HrCellFlux(CLW_X);
-  HrFaceF();
-  xh.fs = true;
-  // (p_ledger on a layered mesh: the faces' momentum terms in CLF_PT, LayerShare)
-  xh.fa = pmy_pack->pmesh->layered && p_ledger::on;
-  if (xh.fa) LayerShare(xh);
+template <typename SA, typename SH, bool prb>
+struct WbCell {
+  const SA *px;
+  const SH *pxh;
+  DvceArray5D<Real> uh, fr, lf, u0_, inc_, kk, wfp, mlb, ekd, tjo;
+  DvceArray4D<Real> aref, fmd, wc, es, pdq, pfd, pgd, hnd, lzw, lzq;
+  DvceArray2D<Real> tjx;
+  DvceArray2D<int> mfi;
+  DvceArray3D<Real> ecos;
+  DvceArray1D<Real> pc_;
+  DualArray1D<int>::t_dev epnl;
+  DualArray1D<RegionSize> embs;
+  SlotView psl;
+  EOS_Data eos;
+  Real h, fra, arad_, tgf, pgf, efl, tejt;
+  int fref, tjm, is, js, ks, en1, en2, en3;
+  bool lvs, lph, lvl, feedback, lzb, lzr, stg_, wsp, wpa, wpn, fm, ml, eso, pdv, ekp,
+      esph, ecub, gcol, hret, dinf, tej, slopes;
 
-  // face fluxes of the solution (layered mesh: a coarse interface face takes the mean of
-  // its fine sub-faces, so energy telescopes)
-  LayerMatch(cln_fc1, CLF_N);
-  for (int dir = 0; dir < 3; ++dir) {
-    if (dir == 1 && !multi_d) continue;
-    if (dir == 2 && !three_d) continue;
-    auto f0 = (dir == 0) ? f0x1 : ((dir == 1) ? f0x2 : f0x3);
-    auto fc = (dir == 0) ? cln_fc1 : ((dir == 1) ? cln_fc2 : cln_fc3);
-    const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
-    SolveFor("cln_wbface", nmb1, ks, ke+dk, js, je+dj, is, ie+di,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      f0(m,k,j,i) = fc(m,CLF_N,k,j,i);   // (the slopes: the cells' F rows)
-    });
-  }
-
-  // E, cell fluxes, gas
-  FluidRef fl = FluidRef::Get(pmy_pack);
-  auto uh = fl.u0;
-  auto eos = fl.eos;
-  const int fref = FrefKind();
-  const bool wsp = (fref == VET_FREF_WB_ARAD || fref == VET_FREF_VEC);
-  auto fr = cln_fref;
-  auto aref = arad_ref;
-  const bool lvl = fref_lvl && feedback && !cln_vzero;   // (wb_level: fr 1, FrefLevel)
-  fref_lvl_meas = fref_lvl_meas || lvl;
-  const bool lph = fref_lvl_phi;   // (lvs: SteadyStart's first wb_level reference)
-  // (every wb_level run: fr 1 for a measure)
-  const bool lvs = (lph || fref_lvl) && cln_insteady;
-  auto lf = fref_lvl_f;
-  const bool wpa = wsp && FrefWaccOn() && !FrefWaccNow();   // fref_wacc: RightHandSide
-  const bool wpn = wsp && FrefWaccNow();   // (what stage 2 pays of stage 1's: FrefWacc)
-  auto wc = (wpa || wpn) ? FrefWacc() : DvceArray4D<Real>();
-  const Real fra = FrefWaccShare();
-  const bool fm = icr_fmeas && cln_vzero;   // SteadyStart: icr_dm
-  auto fmd = icr_dm;
-  const bool eso = esrc_on;
-  auto es = esrc;
-  const Real arad_ = arad;
-  const Real tgf = eos.tfloor;
-  if (feedback && !(tgf > 0.0)) {
-    RadVetFatal("<rad_vet>/update_exchange_local needs a tfloor > 0");
-  }
-  const Real pgf = 1.0e-3, efl = e_floor;
-  auto pc_ = pos_cnt_d;
-  auto psl = SlotScratch("cln_posl", VET_POS_N);   // (its energies: SlotSum below)
-  // thin_ej: E toward the rays' J in thin cells (after the floors; E only, booked)
-  const bool tej = cln_tej;
-  const int tjm = cln_tejm;   // (thin_ej_mode: 0 reset, 1 faces, 2 gas)
-  const Real tejt = cln_tejt;
-  auto tjo = opac;
-  auto tjx = pmy_pack->pcoord->xx1f;
-  // what the cell could not cover of the raises of E (pfd) and gas (pgd): the column's
-  for (auto *a : {&pfc_def, &pgc_def}) {
-    if (a->extent_int(0) != nmb1 + 1) {
-      RV_REALLOC(*a, nmb1 + 1, indcs.nx3 + 2*indcs.ng, indcs.nx2 + 2*indcs.ng,
-                      indcs.nx1 + 2*indcs.ng);
-    }
-    Kokkos::deep_copy(DevExeSpace(), *a, 0.0);
-  }
-  auto pfd = pfc_def, pgd = pgc_def;
-  // the gas raise's funding chain (FloorPay below): E down to max(e_floor, |F|/c), the
-  // cell's kinetic energy (floor_from_ekin: PDIVV (A)), the radial column where the
-  // deck's floor_pay = rad_column; the rest goes to the inversion's tfloor raise
-  // (created, the EOS floor ledger, as the hydro does for the same cell) and is not a
-  // failed solve, unless floor_pay_retry (hnd: the cells handed on)
-  const fluid::DualEnergy *du = (pmy_pack->phydro != nullptr) ? &pmy_pack->phydro->dual :
-      ((pmy_pack->pmhd != nullptr) ? &pmy_pack->pmhd->dual : nullptr);
-  const bool gcol = (du == nullptr) || du->pcol, hret = (du != nullptr) && du->pretry;
-  auto hnd = ScratchView<DvceArray4D<Real>>("cln_hnd", nmb1 + 1, u0.extent_int(2),
-                                            u0.extent_int(3), u0.extent_int(4));
-  Kokkos::deep_copy(DevExeSpace(), hnd, 0.0);
-  // PDIVV (A), floor_from_ekin: the kinetic energy pays the gas raise after E
-  // (EkinFloorPay, as the inversion); its momentum change ekd to the FLOORMOM ledger
-  const bool ekp = eos.ekin_heat && feedback && !x.vzero;
-  auto ekd = ekp ? ScratchView<DvceArray5D<Real>>("cln_ekdp", nmb1 + 1, 3,
-                   u0.extent_int(2), u0.extent_int(3), u0.extent_int(4))
-                 : DvceArray5D<Real>();
-  if (ekp) Kokkos::deep_copy(DevExeSpace(), ekd, 0.0);
-  const bool esph = pmy_pack->pmesh->use_spherical_polar, ecub = x.cub;
-  const int en1 = indcs.nx1, en2 = indcs.nx2, en3 = indcs.nx3;
-  auto epnl = pmy_pack->pmb->mb_panel.d_view;
-  auto embs = pmy_pack->pmb->mb_size;
-  auto ecos = ecub ? pmy_pack->pcoord->cos_cell : DvceArray3D<Real>();
-  px = DevArgs(x, 0);   // (HrCellFlux and HrFaceF took the slots; xh changed)
-  pxh = DevArgs(xh, 1);
-  const bool lzb = cln_lzbook && feedback;
-  DvceArray4D<Real> lzw, lzq;
-  if (lzb) lzw = ScratchView<DvceArray4D<Real>>("cln_lzw", nmb1 + 1, u0.extent_int(2),
-                                                 u0.extent_int(3), u0.extent_int(4));
-  const bool lzr = lzb && cln_lzro;   // (the x1-face torque out of lzw, cln_lzr)
-  if (lzr) lzq = ScratchView<DvceArray4D<Real>>("cln_lzq", nmb1 + 1, u0.extent_int(2),
-                                                 u0.extent_int(3), u0.extent_int(4));
-  // merged lateral groups (merge_lat_one): the books of one cell, as the solve's rows:
-  // the group's momentum change (CLW_DM) and the means of its work, reference work,
-  // kinetic gain, flux level |F|/c and external source (mlb 0..4); mlb 5 less its mean 6:
-  // what makes the new eint one value in the group (its sum unchanged)
-  const bool ml = feedback && !x.vzero && MlatSolve();
-  auto mfi = ml ? pmy_pack->phydro->pmlat->fi : DvceArray2D<int>();
-  DvceArray5D<Real> mlb;
-  if (ml) {
-    mlb = ScratchView<DvceArray5D<Real>>("cln_mlb", nmb1 + 1, 7, u0.extent_int(2),
-                                         u0.extent_int(3), u0.extent_int(4));
-    const int iu = pmy_pack->phydro->pmlat->imax_loc;
-    SolveFor("cln_mlb0", nmb1, ks, ke, js, je, is, iu,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      Real dm[3], mg[3], rf[3];
-      CellMomentumChange(*pxh, CLW_X, m, k, j, i, dm, mg);
-      RefForce(*px, fref, fr, aref, uh(m,IDN,k,j,i), m, k, j, i, rf);
-      for (int n = 0; n < 3; ++n) {
-        if (fref != VET_FREF_NONE) dm[n] -= h*rf[n];
-        px->w(m,CLW_DM+n,k,j,i) = dm[n];
-        mlb(m,n,k,j,i) = 0.0;
-      }
-    });
-    MlatMomentum(mlb);
-    px = DevArgs(x, 0);
-    SolveFor("cln_mlb1", nmb1, ks, ke, js, je, is, iu,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      const SolveArgs &x = *px;
-      const Real d = uh(m,IDN,k,j,i);
-      Real p[3], pg[3], rf[3], wk = 0.0, wr = 0.0, kg = 0.0;
-      GasMomentum(x, uh, m, k, j, i, p);
-      const Real ke = 0.5*(SQR(p[0]) + SQR(p[1]) + SQR(p[2]))/d;
-      FaceFrameGasMomentum(x, uh, m, k, j, i, pg);
-      RefForce(x, fref, fr, aref, d, m, k, j, i, rf);
-      for (int n = 0; n < 3; ++n) {
-        const Real dm = x.w(m,CLW_DM+n,k,j,i);
-        wk += (pg[n] + dm)*dm/d;
-        kg += (pg[n] + 0.5*dm)*dm/d;
-        if (wsp) wr += h*rf[n]*(pg[n] + dm)/d;
-      }
-      mlb(m,0,k,j,i) = wk;
-      mlb(m,1,k,j,i) = wpa ? fra*wc(m,k,j,i) : wr;
-      mlb(m,2,k,j,i) = kg;
-      mlb(m,3,k,j,i) = sqrt(SQR(x.fcell(m,0,k,j,i)) + SQR(x.fcell(m,1,k,j,i)) +
-                            SQR(x.fcell(m,2,k,j,i)))/x.c;
-      mlb(m,4,k,j,i) = eso ? es(m,k,j,i) : 0.0;
-      mlb(m,5,k,j,i) = mlb(m,6,k,j,i) = kg - GasEint(x, uh, ke, m, k, j, i);
-    });
-    for (int n = 0; n < 7; ++n) {
-      if (n != 5) MlatMean(mlb, n);
-    }
-  }
-  // (prb, clean_wb_fct's probe: no side effects, each cell's E without its face
-  // transport, e + qf, into cln_wbfp 3 for WbFct, before the cells' write-back)
-  // (dbg_inf: once, in the first stage-1 write-back of that cycle)
-  const bool dinf = (cln_dbginf == pmy_pack->pmesh->ncycle) &&
-                    t2_solve == VET_T2S_STAGE1 && global_variable::my_rank == 0;
-  if (dinf) cln_dbginf = -1;
-  auto inc_ = t2inc;
-  const bool stg_ = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
-  // implicit pdv: the gas also takes the pressure work of its row, -h div P (CLW_EI
-  // holds the old eint + it)
-  const bool pdv = cln_pdv && feedback && !x.vzero;
-  auto pdq = cln_pdq;
-  cln_wbrej = 0;
-  auto wbc = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i,
-                           const bool prb) CLEAN_HIP_INLINE {
-    CLEAN_HIPX(const SolveArgs &x = *px, &xh = *pxh;)   // in device memory
+  KOKKOS_INLINE_FUNCTION
+  void operator()(const int m, const int k, const int j, const int i) const {
+    const SA &x = *px;   // (in device memory: no per-thread copy)
+    const SH &xh = *pxh;
     Real e = x.w(m,CLW_X,k,j,i);
     auto rad = [&](const Real v[3]) {   // a cell vector's x1 part (cs: along r_hat)
       Real q[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0} };
@@ -706,19 +441,390 @@ void RadiationVet::WriteBack() {
     for (int d = 0; d < 3; ++d) hv[d] = x.fcell(m,d,k,j,i);
     ToHydroFrame(x, m, k, j, i, hv);
     for (int d = 0; d < 3; ++d) u0_(m,VET_F1+d,k,j,i) = hv[d];
+  }
+};
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::WriteBack
+//! \brief stores the solution: face fluxes, E, cell fluxes, gas momentum and energy, and
+//! the stage slopes K = (U - U_old)/h.  The gas takes exactly the momentum and energy the
+//! radiation gives up (less the reference force with force_reference), so both totals
+//! change only by face fluxes; with wb_arad (force_reference_work = split) E pays the
+//! reference work h d arad_ref.v; esrc is the radiation's alone.  Cubed sphere: the gas
+//! takes CellMomentumChange's vector in the hydro's components, the output cell flux is
+//! the face momenta's vector (frame of y): energy and L_z conserved to round-off.
+
+void RadiationVet::WriteBack() {
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  int is = indcs.is, ie = indcs.ie;
+  int js = indcs.js, je = indcs.je;
+  int ks = indcs.ks, ke = indcs.ke;
+  int nmb1 = pmy_pack->nmb_thispack - 1;
+  const bool multi_d = pmy_pack->pmesh->multi_d;
+  const bool three_d = pmy_pack->pmesh->three_d;
+  const bool slopes = (t2_solve != VET_T2S_NONE);
+  const bool feedback = cln_feedback;
+  const Real h = dt_sub;
+  GhostFill(cln_w, CLW_X, 1);
+  CsLateralStress(CLW_X);
+  SolveArgs x = MakeArgs(), xh = x;
+  xh.hi = true;   // the faces' momentum state F^H
+  auto kk = (t2_solve == VET_T2S_STAGE1) ? t2k2 : t2k1;
+  marena_k2live = marena_k2 && t2_solve == VET_T2S_STAGE1;   // (to stage 2's)
+  if (marena_k2live) {   // (as its own allocation: 0 elsewhere)
+    Kokkos::deep_copy(DevExeSpace(), t2k2, 0.0);
+    Kokkos::deep_copy(DevExeSpace(), t2pf2, 0.0);
+  }
+  auto u0_ = u0;
+  // face tie: each shared face's CLF_PT the lower gid's (CsFaceTie), so energy
+  // telescopes across MeshBlock faces and the periodic wraps
+  CsFaceTie(1, CLF_PT);
+  LayerMatch(cln_fc1, CLF_PT);
+  // the cell flux (radiation momentum) of the central cross flux and face sources, as the
+  // gas momentum's stress: Phi's donor form equals it only at the exact fixed point of q
+  SolveArgs xc = x;
+  xc.xq = -1;
+  const SolveArgs *px = DevArgs(x, 0), *pxh = DevArgs(xh, 1);
+  const SolveArgs *pxc = DevArgs(xc, 2);
+  // time2_face_fct: the energy flux Phi of every face, which moved E, with its slope
+  const bool pfo = slopes && t2pf1.extent_int(0) > nmb1;
+  auto pf = (t2_solve == VET_T2S_STAGE1) ? t2pf2 : t2pf1;
+  // xdonor: each face's central cross flux once, for both its cells, in cln_xf's scratch
+  // (its users write it before they read it)
+  // the cell flux of the faces' Phi (output vet_phi): not a stage 1's, whose step goes on
+  // with stage 2 or its backward-Euler redo
+  const bool pho = cln_phion && t2_solve != VET_T2S_STAGE1;
+  auto phq = cln_phic;
+  DvceArray5D<Real> xcv;
+  if (pho && x.xq >= 0) {
+    xcv = ScratchView<DvceArray5D<Real>>("cln_xf", nmb1 + 1, 3, cln_w.s.extent_int(2),
+                                         cln_w.s.extent_int(3), cln_w.s.extent_int(4));
+    const WbFaceGrid g{nmb1, ks, ke, js, je, is, ie};
+    if (UseSphArgs(x)) {   // (V = 2: x without the donor split, as xc)
+      WbCrossFaces<0>(AsSph<2, true>(pxc), AsSph<2>(pxc), xcv, g);
+      WbCrossFaces<1>(AsSph<2, true>(pxc), AsSph<2>(pxc), xcv, g);
+      WbCrossFaces<2>(AsSph<2, true>(pxc), AsSph<2>(pxc), xcv, g);
+    } else {
+      WbCrossFaces<0>(AsInner(pxc), pxc, xcv, g);
+      if (x.nf > 1) WbCrossFaces<1>(AsInner(pxc), pxc, xcv, g);
+      if (x.nf > 2) WbCrossFaces<2>(AsInner(pxc), pxc, xcv, g);
+    }
+  }
+  // clean_wb_fct: each face's Phi for WbFct, components 0..2 of cln_wbfp
+  const bool wf = feedback && !x.vzero;
+  const DvceArray5D<Real> wfp = !wf ? DvceArray5D<Real>() :
+      ScratchView<DvceArray5D<Real>>("cln_wbfp", nmb1 + 1, 4, u0.extent_int(2),
+                                     u0.extent_int(3), u0.extent_int(4));
+  // h div Phi of the solution (CLW_Q; before HrCellFlux and HrFaceF, so E takes the
+  // residual of the operator it was solved with) and the cell flux of Phi
+  SolveFor("cln_wbdiv", nmb1, ks, ke, js, je, is, ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const SolveArgs &x = *px;   // device memory: no copy
+    // h div Phi with the faces' Phi of CountUnrealizable (CLF_PT), FaceFlux on
+    // physical faces
+    Real dv = 0.0, pc[6];   // (pc: each face's, CellVector)
+    for (int n = 0; n < 3; ++n) {
+      const int dk = (n == 2), dj = (n == 1), di = (n == 0);
+      if (n >= x.nf) {
+        if (pho) phq(m,n,k,j,i) = 0.0;
+        continue;
+      }
+      const Real fl = IsBoundaryFace(x, n, m, k, j, i) ?
+          FaceFlux(x, CLW_X, n, m, k, j, i, true) : x.fc[n](m,CLF_PT,k,j,i);
+      const bool bh = IsBoundaryFace(x, n, m, k+dk, j+dj, i+di);
+      const Real fu = bh ? FaceFlux(x, CLW_X, n, m, k+dk, j+dj, i+di, true) :
+                           x.fc[n](m,CLF_PT,k+dk,j+dj,i+di);
+      dv += DivF(x, n, m, k, j, i, fl, fu);
+      if (pho) {
+        pc[2*n] = (x.xq >= 0) ? xcv(m,n,k,j,i) : fl;
+        pc[2*n+1] = (x.xq >= 0) ? xcv(m,n,k+dk,j+dj,i+di) : fu;
+        phq(m,n,k,j,i) = 0.5*(pc[2*n] + pc[2*n+1]);
+      }
+      // (hf: the MeshBlock's high face, the Phi that moved E, one flux on both sides)
+      const bool hf = (n == 0) ? i == x.ie : ((n == 1) ? j == x.je : k == x.ke);
+      if (wf) wfp(m,n,k,j,i) = fl;
+      if (wf && hf) wfp(m,n,k+dk,j+dj,i+di) = fu;
+      if (pfo) pf(m,n,k,j,i) = fl;
+      if (pfo && hf) pf(m,n,k+dk,j+dj,i+di) = fu;
+    }
+    if (pho && x.cub) {   // cubed sphere: the faces' Phi's vector, frame of y
+      Real fv[3];
+      CellVector(x, m, k, j, i, pc, fv);
+      ToHydroFrame(x, m, k, j, i, fv);
+      for (int d = 0; d < 3; ++d) phq(m,d,k,j,i) = fv[d];
+    }
+    x.w(m,CLW_Q,k,j,i) = x.h*dv;
+  });
+  MlatMean(CLW_Q);   // (one cell: a group's fluxes summed)
+  if (pfo) {
+    if (t2_solve == VET_T2S_STAGE1) {t2pf2_ok = true;} else {t2pf1_ok = true;}
+  }
+  // the history's boundary energy: + h A Phi of the physical x1 faces (BoundaryEnergyAcc)
+  if (cln_lacc.extent_int(0) > nmb1) {
+    auto la = cln_lacc;
+    auto ar = pmy_pack->pcoord->area.x1f;   // x1 face area of the clean fluxes
+    const bool stg = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
+    par_for("cln_wbbnd", DevExeSpace(), 0, nmb1, 0, 1, ks, ke, js, je,
+    KOKKOS_LAMBDA(const int m, const int s, const int k, const int j) {
+      const int i = s ? ie + 1 : is;
+      la(m,s,k,j) = !IsBoundaryFace(x, 0, m, k, j, i) ? 0.0 :
+                    la(m,stg ? 2+s : s,k,j) + h*ar(m,k,j,i)*FaceFlux(x, CLW_X, 0, m,
+                                                                     k, j, i, true);
+    });
+  }
+  // the cell F rows and the face energy flux (lateral sums of X: above)
+  HrCellFlux(CLW_X);
+  HrFaceF();
+  xh.fs = true;
+  // (p_ledger on a layered mesh: the faces' momentum terms in CLF_PT, LayerShare)
+  xh.fa = pmy_pack->pmesh->layered && p_ledger::on;
+  if (xh.fa) LayerShare(xh);
+
+  // face fluxes of the solution (layered mesh: a coarse interface face takes the mean of
+  // its fine sub-faces, so energy telescopes)
+  LayerMatch(cln_fc1, CLF_N);
+  for (int dir = 0; dir < 3; ++dir) {
+    if (dir == 1 && !multi_d) continue;
+    if (dir == 2 && !three_d) continue;
+    auto f0 = (dir == 0) ? f0x1 : ((dir == 1) ? f0x2 : f0x3);
+    auto fc = (dir == 0) ? cln_fc1 : ((dir == 1) ? cln_fc2 : cln_fc3);
+    const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
+    SolveFor("cln_wbface", nmb1, ks, ke+dk, js, je+dj, is, ie+di,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      f0(m,k,j,i) = fc(m,CLF_N,k,j,i);   // (the slopes: the cells' F rows)
+    });
+  }
+
+  // E, cell fluxes, gas
+  FluidRef fl = FluidRef::Get(pmy_pack);
+  auto uh = fl.u0;
+  auto eos = fl.eos;
+  const int fref = FrefKind();
+  const bool wsp = (fref == VET_FREF_WB_ARAD || fref == VET_FREF_VEC);
+  auto fr = cln_fref;
+  auto aref = arad_ref;
+  const bool lvl = fref_lvl && feedback && !cln_vzero;   // (wb_level: fr 1, FrefLevel)
+  fref_lvl_meas = fref_lvl_meas || lvl;
+  const bool lph = fref_lvl_phi;   // (lvs: SteadyStart's first wb_level reference)
+  // (every wb_level run: fr 1 for a measure)
+  const bool lvs = (lph || fref_lvl) && cln_insteady;
+  auto lf = fref_lvl_f;
+  const bool wpa = wsp && FrefWaccOn() && !FrefWaccNow();   // fref_wacc: RightHandSide
+  const bool wpn = wsp && FrefWaccNow();   // (what stage 2 pays of stage 1's: FrefWacc)
+  auto wc = (wpa || wpn) ? FrefWacc() : DvceArray4D<Real>();
+  const Real fra = FrefWaccShare();
+  const bool fm = icr_fmeas && cln_vzero;   // SteadyStart: icr_dm
+  auto fmd = icr_dm;
+  const bool eso = esrc_on;
+  auto es = esrc;
+  const Real arad_ = arad;
+  const Real tgf = eos.tfloor;
+  if (feedback && !(tgf > 0.0)) {
+    RadVetFatal("<rad_vet>/update_exchange_local needs a tfloor > 0");
+  }
+  const Real pgf = 1.0e-3, efl = e_floor;
+  auto pc_ = pos_cnt_d;
+  auto psl = SlotScratch("cln_posl", VET_POS_N);   // (its energies: SlotSum below)
+  // thin_ej: E toward the rays' J in thin cells (after the floors; E only, booked)
+  const bool tej = cln_tej;
+  const int tjm = cln_tejm;   // (thin_ej_mode: 0 reset, 1 faces, 2 gas)
+  const Real tejt = cln_tejt;
+  auto tjo = opac;
+  auto tjx = pmy_pack->pcoord->xx1f;
+  // what the cell could not cover of the raises of E (pfd) and gas (pgd): the column's
+  for (auto *a : {&pfc_def, &pgc_def}) {
+    if (a->extent_int(0) != nmb1 + 1) {
+      RV_REALLOC(*a, nmb1 + 1, indcs.nx3 + 2*indcs.ng, indcs.nx2 + 2*indcs.ng,
+                      indcs.nx1 + 2*indcs.ng);
+    }
+    Kokkos::deep_copy(DevExeSpace(), *a, 0.0);
+  }
+  auto pfd = pfc_def, pgd = pgc_def;
+  // the gas raise's funding chain (FloorPay below): E down to max(e_floor, |F|/c), the
+  // cell's kinetic energy (floor_from_ekin: PDIVV (A)), the radial column where the
+  // deck's floor_pay = rad_column; the rest goes to the inversion's tfloor raise
+  // (created, the EOS floor ledger, as the hydro does for the same cell) and is not a
+  // failed solve, unless floor_pay_retry (hnd: the cells handed on)
+  const fluid::DualEnergy *du = (pmy_pack->phydro != nullptr) ? &pmy_pack->phydro->dual :
+      ((pmy_pack->pmhd != nullptr) ? &pmy_pack->pmhd->dual : nullptr);
+  const bool gcol = (du == nullptr) || du->pcol, hret = (du != nullptr) && du->pretry;
+  auto hnd = ScratchView<DvceArray4D<Real>>("cln_hnd", nmb1 + 1, u0.extent_int(2),
+                                            u0.extent_int(3), u0.extent_int(4));
+  Kokkos::deep_copy(DevExeSpace(), hnd, 0.0);
+  // PDIVV (A), floor_from_ekin: the kinetic energy pays the gas raise after E
+  // (EkinFloorPay, as the inversion); its momentum change ekd to the FLOORMOM ledger
+  const bool ekp = eos.ekin_heat && feedback && !x.vzero;
+  auto ekd = ekp ? ScratchView<DvceArray5D<Real>>("cln_ekdp", nmb1 + 1, 3,
+                   u0.extent_int(2), u0.extent_int(3), u0.extent_int(4))
+                 : DvceArray5D<Real>();
+  if (ekp) Kokkos::deep_copy(DevExeSpace(), ekd, 0.0);
+  const bool esph = pmy_pack->pmesh->use_spherical_polar, ecub = x.cub;
+  const int en1 = indcs.nx1, en2 = indcs.nx2, en3 = indcs.nx3;
+  auto epnl = pmy_pack->pmb->mb_panel.d_view;
+  auto embs = pmy_pack->pmb->mb_size;
+  auto ecos = ecub ? pmy_pack->pcoord->cos_cell : DvceArray3D<Real>();
+  px = DevArgs(x, 0);   // (HrCellFlux and HrFaceF took the slots; xh changed)
+  pxh = DevArgs(xh, 1);
+  const bool lzb = cln_lzbook && feedback;
+  DvceArray4D<Real> lzw, lzq;
+  if (lzb) lzw = ScratchView<DvceArray4D<Real>>("cln_lzw", nmb1 + 1, u0.extent_int(2),
+                                                 u0.extent_int(3), u0.extent_int(4));
+  const bool lzr = lzb && cln_lzro;   // (the x1-face torque out of lzw, cln_lzr)
+  if (lzr) lzq = ScratchView<DvceArray4D<Real>>("cln_lzq", nmb1 + 1, u0.extent_int(2),
+                                                 u0.extent_int(3), u0.extent_int(4));
+  // merged lateral groups (merge_lat_one): the books of one cell, as the solve's rows:
+  // the group's momentum change (CLW_DM) and the means of its work, reference work,
+  // kinetic gain, flux level |F|/c and external source (mlb 0..4); mlb 5 less its mean 6:
+  // what makes the new eint one value in the group (its sum unchanged)
+  const bool ml = feedback && !x.vzero && MlatSolve();
+  auto mfi = ml ? pmy_pack->phydro->pmlat->fi : DvceArray2D<int>();
+  DvceArray5D<Real> mlb;
+  if (ml) {
+    mlb = ScratchView<DvceArray5D<Real>>("cln_mlb", nmb1 + 1, 7, u0.extent_int(2),
+                                         u0.extent_int(3), u0.extent_int(4));
+    const int iu = pmy_pack->phydro->pmlat->imax_loc;
+    SolveFor("cln_mlb0", nmb1, ks, ke, js, je, is, iu,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      Real dm[3], mg[3], rf[3];
+      CellMomentumChange(*pxh, CLW_X, m, k, j, i, dm, mg);
+      RefForce(*px, fref, fr, aref, uh(m,IDN,k,j,i), m, k, j, i, rf);
+      for (int n = 0; n < 3; ++n) {
+        if (fref != VET_FREF_NONE) dm[n] -= h*rf[n];
+        px->w(m,CLW_DM+n,k,j,i) = dm[n];
+        mlb(m,n,k,j,i) = 0.0;
+      }
+    });
+    MlatMomentum(mlb);
+    px = DevArgs(x, 0);
+    SolveFor("cln_mlb1", nmb1, ks, ke, js, je, is, iu,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      const SolveArgs &x = *px;
+      const Real d = uh(m,IDN,k,j,i);
+      Real p[3], pg[3], rf[3], wk = 0.0, wr = 0.0, kg = 0.0;
+      GasMomentum(x, uh, m, k, j, i, p);
+      const Real ke = 0.5*(SQR(p[0]) + SQR(p[1]) + SQR(p[2]))/d;
+      FaceFrameGasMomentum(x, uh, m, k, j, i, pg);
+      RefForce(x, fref, fr, aref, d, m, k, j, i, rf);
+      for (int n = 0; n < 3; ++n) {
+        const Real dm = x.w(m,CLW_DM+n,k,j,i);
+        wk += (pg[n] + dm)*dm/d;
+        kg += (pg[n] + 0.5*dm)*dm/d;
+        if (wsp) wr += h*rf[n]*(pg[n] + dm)/d;
+      }
+      mlb(m,0,k,j,i) = wk;
+      mlb(m,1,k,j,i) = wpa ? fra*wc(m,k,j,i) : wr;
+      mlb(m,2,k,j,i) = kg;
+      mlb(m,3,k,j,i) = sqrt(SQR(x.fcell(m,0,k,j,i)) + SQR(x.fcell(m,1,k,j,i)) +
+                            SQR(x.fcell(m,2,k,j,i)))/x.c;
+      mlb(m,4,k,j,i) = eso ? es(m,k,j,i) : 0.0;
+      mlb(m,5,k,j,i) = mlb(m,6,k,j,i) = kg - GasEint(x, uh, ke, m, k, j, i);
+    });
+    for (int n = 0; n < 7; ++n) {
+      if (n != 5) MlatMean(mlb, n);
+    }
+  }
+  // (prb, clean_wb_fct's probe: no side effects, each cell's E without its face
+  // transport, e + qf, into cln_wbfp 3 for WbFct, before the cells' write-back)
+  // (dbg_inf: once, in the first stage-1 write-back of that cycle)
+  const bool dinf = (cln_dbginf == pmy_pack->pmesh->ncycle) &&
+                    t2_solve == VET_T2S_STAGE1 && global_variable::my_rank == 0;
+  if (dinf) cln_dbginf = -1;
+  auto inc_ = t2inc;
+  const bool stg_ = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
+  // implicit pdv: the gas also takes the pressure work of its row, -h div P (CLW_EI
+  // holds the old eint + it)
+  const bool pdv = cln_pdv && feedback && !x.vzero;
+  auto pdq = cln_pdq;
+  cln_wbrej = 0;
+  auto cells = [&](const auto *p, const auto *ph, auto pr) {
+    using SA = std::decay_t<decltype(*p)>;
+    using SH = std::decay_t<decltype(*ph)>;
+    WbCell<SA, SH, decltype(pr)::value> f;
+    f.px = p;
+    f.pxh = ph;
+    f.uh = uh;
+    f.fr = fr;
+    f.lf = lf;
+    f.u0_ = u0_;
+    f.inc_ = inc_;
+    f.kk = kk;
+    f.wfp = wfp;
+    f.mlb = mlb;
+    f.ekd = ekd;
+    f.tjo = tjo;
+    f.aref = aref;
+    f.fmd = fmd;
+    f.wc = wc;
+    f.es = es;
+    f.pdq = pdq;
+    f.pfd = pfd;
+    f.pgd = pgd;
+    f.hnd = hnd;
+    f.lzw = lzw;
+    f.lzq = lzq;
+    f.tjx = tjx;
+    f.mfi = mfi;
+    f.ecos = ecos;
+    f.pc_ = pc_;
+    f.epnl = epnl;
+    f.embs = embs;
+    f.psl = psl;
+    f.eos = eos;
+    f.h = h;
+    f.fra = fra;
+    f.arad_ = arad_;
+    f.tgf = tgf;
+    f.pgf = pgf;
+    f.efl = efl;
+    f.tejt = tejt;
+    f.fref = fref;
+    f.tjm = tjm;
+    f.is = is;
+    f.js = js;
+    f.ks = ks;
+    f.en1 = en1;
+    f.en2 = en2;
+    f.en3 = en3;
+    f.lvs = lvs;
+    f.lph = lph;
+    f.lvl = lvl;
+    f.feedback = feedback;
+    f.lzb = lzb;
+    f.lzr = lzr;
+    f.stg_ = stg_;
+    f.wsp = wsp;
+    f.wpa = wpa;
+    f.wpn = wpn;
+    f.fm = fm;
+    f.ml = ml;
+    f.eso = eso;
+    f.pdv = pdv;
+    f.ekp = ekp;
+    f.esph = esph;
+    f.ecub = ecub;
+    f.gcol = gcol;
+    f.hret = hret;
+    f.dinf = dinf;
+    f.tej = tej;
+    f.slopes = slopes;
+    SolveFor(decltype(pr)::value ? "cln_wbprb" : "cln_wbcell", nmb1, ks, ke, js, je, is,
+             ie, f);
+  };
+  auto wbc = [&](auto pr) {
+    if (UseSphArgs(x)) {
+      cells(AsSph(px), AsSph<1>(pxh), pr);
+    } else {
+      cells(px, pxh, pr);
+    }
   };
   if (wf) {
-    SolveFor("cln_wbprb", nmb1, ks, ke, js, je, is, ie,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      wbc(m, k, j, i, true);
-    });
+    wbc(std::true_type());
     WbFct(x, px, wfp, pfo, pf);
     MlatMean(CLW_Q);   // (a group: its limited fluxes summed)
   }
-  SolveFor("cln_wbcell", nmb1, ks, ke, js, je, is, ie,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    wbc(m, k, j, i, false);
-  });
+  px = DevArgs(x, 0);   // (WbFct took a slot)
+  pxh = DevArgs(xh, 1);
+  wbc(std::false_type());
   // thin_ej_mode 1 (faces): a thin cell's E above the rays' J, q (E - J) V, leaves through
   // its out-going interior faces (stream share A g of each) into the neighbours, gathered
   // by the receivers (layout-invariant; sum zero but for block faces' round-off); physical
