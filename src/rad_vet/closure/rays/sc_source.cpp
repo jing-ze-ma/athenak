@@ -27,6 +27,8 @@
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 #include "rad_vet/closure/rad_vet_moments.hpp"
+#include "rad_vet/solve/rad_vet_args.hpp"
+#include "rad_vet/solve/rad_vet_faces.hpp"
 #include "utils/par_for_lb.hpp"
 
 #if MPI_PARALLEL_ENABLED
@@ -222,6 +224,16 @@ void RadiationVet::VetRaySource(const bool cut) {
   // rays take the thermal source from cycle 0: the gas is not in radiative equilibrium
   // with the steady field)
   const bool rea = cln_insteady;
+  // ray_gas_root: a build from the Newton iterate takes the T that balances this stage's
+  // gas row, e(T) + h c kP a T^4 = eint + kick heat + h c kE E0, at the E0 and the
+  // opacities of S below.  kP B - kE E0 is a small difference of large terms where
+  // kP/chi >> 1 (2000 at a red giant's photosphere); the iterate's T, the root at the
+  // last pass's flux and opacities, left a false source there: E swung step by step
+  const bool gx = ray_groot && cln_iwiter && cln_feedback && !rea;
+  FluidRef fl = FluidRef::Get(pmy_pack);
+  auto uh = fl.u0;
+  auto eos = fl.eos;
+  const Real hc = dt_sub*c_light, rtol = cln_trtol;
   const Real ar = arad, efl = e_floor;
   // a moving gas (Ma et al. 2025, mixed frame): the rays see chi Gamma and S Gamma^-4
   // (ScGam) of the step's beta (vray_bf, VetRayBeta), and the scattered share takes
@@ -238,11 +250,19 @@ void RadiationVet::VetRaySource(const bool cut) {
   const bool opac_zero_ = opac_zero;
   auto cnt = vray_cnt;
   Kokkos::deep_copy(DevExeSpace(), Kokkos::subview(cnt, 2), 0.0);
+  // (merged lateral groups: one T root per group, as NewtonUpdate's; a first pass leaves
+  // the heat of the row, eint + kick heat + h c kE E0, for the group's mean)
+  const bool ml = gx && thermal && MlatSolve();
+  DvceArray5D<Real> mq;
+  if (ml) mq = ScratchView<DvceArray5D<Real>>("cln_mlt", nmb1 + 1, 1, uh.extent_int(2),
+                                              uh.extent_int(3), uh.extent_int(4));
   const int ni = ie - is + 1, nji = (je - js + 1)*ni, nkji = (ke - ks + 1)*nji;
   // the radial width: face radii where MakeArgs sets them (sph, str1, cub); a uniform
   // Cartesian mesh leaves x.x1f unset, there the MeshBlock's dx1
   const bool fx1 = x.sph || x.str1 || x.cub;
   auto &mbsize = pmy_pack->pmb->mb_size;
+  for (int pass = ml ? 0 : 1; pass < 2; ++pass) {
+  const bool heat = (pass == 0);
   par_for_lb("vet_ray_src", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     // chi_r: the rays' chi floored at an optical depth kVetRayTauMin per cell (radial
@@ -278,13 +298,24 @@ void RadiationVet::VetRaySource(const bool cut) {
       z += bf + ba;
       if (2.0*bf > (1.0 + ba)*e) {
         bf = 0.5*(1.0 + ba)*e;
-        ClampCount(x.ccnt, VET_CC_YR);
+        if (!heat) ClampCount(x.ccnt, VET_CC_YR);
       }
       if (!opac_zero_) {e += ba*e - 2.0*bf;}
     }
     Real s = e;
     if (thermal) {
       Real tg = iw_(m,VET_IW_TP,k,j,i);
+      if (gx) {
+        Real ei = x.w(m,CLW_EI,k,j,i);
+        for (int c = 0; c < 3; ++c) ei += 0.5*SQR(x.w(m,CLW_DM+c,k,j,i))/uh(m,IDN,k,j,i);
+        ei += hc*opac_(m,VET_OP_E,k,j,i)*e;
+        if (heat) {
+          mq(m,0,k,j,i) = ei;
+          return;
+        }
+        tg = ExchangeTemperature(eos, uh(m,IDN,k,j,i), hc*opac_(m,VET_OP_P,k,j,i)*ar,
+                                 ml ? mq(m,0,k,j,i) : ei, tg, rtol);
+      }
       Real t2 = tg*tg;
       z += tg + opac_(m,VET_OP_P,k,j,i) + opac_(m,VET_OP_E,k,j,i);
       // rt:I (Ma et al. 2025, eq. rt:I): the comoving source rho [(kP B' - kE J') + (kF +
@@ -309,6 +340,8 @@ void RadiationVet::VetRaySource(const bool cut) {
       Kokkos::atomic_max(&cnt(2), m*nkji + (k-ks)*nji + (j-js)*ni + i - is + 1.0);
     }
   });
+  if (heat) MlatMean(mq, 0);
+  }
   VetRaySourceEnd(cut);
 }
 

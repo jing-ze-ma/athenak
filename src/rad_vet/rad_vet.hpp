@@ -797,6 +797,7 @@ class RadiationVet {
   bool cln_fsf = false;         // face_surface
   bool cln_alg = false;         // advect_light = gas: E carried as the gas is (AdvectLight),
   int cln_edep = 1;             //   the depth of E_k's ghosts (its slopes: 2)
+  bool ray_groot = false;       // ray_gas_root
   bool cln_fdb = false;         // face_donor_both
   static constexpr bool cln_walk = false;   // (the side cells' walk: removed, ray_walk)
   bool cln_rslope = false;      // ray_slope

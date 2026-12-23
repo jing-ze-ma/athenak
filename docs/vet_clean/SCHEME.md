@@ -1070,6 +1070,16 @@ closure at its own time: $t^n + \gamma\Delta t$ with $\gamma = 1 - 1/\sqrt2$, an
 The first iterate of stage 2 is solved with the same line, extended to $t^{n+1}$, because its $E$
 and $\mathbf F$ are the source of the sweep.
 
+The thermal part of that source, $\kappa_P aT^4 - \kappa_E E$, is the small difference of two large
+terms where $\kappa_P \gg \chi$ (2000 times at a giant's photosphere). The $T$ of the iterate
+balances the gas row at the flux and the opacities of the pass before, so with the new ones it
+leaves a false remainder of that size in $S$: $E$ and $T$ of an evolved star's photosphere (t9)
+swung with a period of a few steps. With the key the source takes the $T$ that balances this stage's gas row at
+the sweep's own $E$, $\mathbf F$ and opacities, $e(T) + \gamma\Delta t\,c\kappa_P aT^4 = e_* +
+\gamma\Delta t\,c\kappa_E E$, one scalar root a cell (`ray_gas_root = true`; the
+default, `false`, keeps the iterate's own $T$). $e_*$ is the gas energy the stage starts from with the heat of the rest of the row; a merged lateral group has
+one root. $T$ of the gas itself is that of the implicit solve as before.
+
 The sweep of stage 2 is a BDF2 step, which is second order and needs two old levels. With
 $w = \Delta t/\Delta t_{\rm old}$ the ratio of this and the last time step,
 

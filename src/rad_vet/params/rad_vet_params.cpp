@@ -343,6 +343,9 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // surface, not from its centre (SurfaceFace)
     auto named = [&](const char *key) {return pin->DoesParameterExist("rad_vet",key);};
     if (named("face_surface")) cln_fsf = pin->GetBoolean("rad_vet","face_surface");
+    // ray_gas_root (read only when named): the rays' gas-radiation exchange from the root
+    // of the gas row at the rays' own E0, flux and opacities (VetRaySource)
+    if (named("ray_gas_root")) ray_groot = pin->GetBoolean("rad_vet","ray_gas_root");
     // face_donor_both (read only when named): the rays' face flux by depth takes both
     // cells as donors, each by its half range: no jump where the net flux changes sign
     if (named("face_donor_both")) cln_fdb = pin->GetBoolean("rad_vet","face_donor_both");
