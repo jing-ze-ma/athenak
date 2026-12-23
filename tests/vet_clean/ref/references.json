@@ -446,6 +446,8 @@
  "order_time": {"_about": "E and F_r >= 1.9 on the last two pairs (USER 12-12: an O(dt) must not pass); dynamic gas (hllc) since TORDER 12-14; ladder dt 1/128..1/2048 since TPIN 12-14 (the 1/32..1/512 ladder was pre-asymptotic: orders 1.67/1.81/1.90, rising; WFORM step-24 extended ladder 1.91-1.96); epl gatepar gp_new2 on 8b3ca552e: E 1.90/1.93/1.91; mirror theta walls for the rays too since 12-17 (CSCHECK, epl 38885 on e4eff16aa): 2.00 at every pair of E, F, T, errors 2-4x smaller, so the bounds went up to 1.95; pins: 38885",
   "last": true, "min": {"order_E": 1.95, "order_F": 1.95, "order_T": 1.95, "order2_E": 1.95, "order2_F": 1.95, "order2_T": 1.95},
   "near": {"err_E": [4.228e-07, 0.05], "err_F": [1.661e-06, 0.05], "err_T": [8.883e-08, 0.05]}},
+ "order_time_cells": {"_about": "tracks with crossings shorter than c dt: deck D at 64 x 16 x 16, dt 1/256, against the full store of the old light at dt 1/1024 (trk_pt2, 404cc66a8). Limits: twice the full store's own error at dt 1/256 (err_E 1.51e-5, err_F 3.63e-5, max_E 7.62e-5)",
+  "max": {"err_E": 3.02e-05, "err_F": 7.26e-05, "max_E": 1.53e-04}},
  "order_time_mixed": {"_about": "order_time at kappa_s 0.2 (WFORM's mixed deck), dynamic hllc: E, F_r, T >= 1.9 on the last two pairs (TORDER 12-14, epl 36014: E 1.99/2.00/2.00, F 1.99/1.99/1.99, T 2.01/2.01/2.01; kinematic T fell 1.94/1.85/1.75); pins: epl 38885 (mirror theta walls for the rays, 12-17)",
   "last": true, "min": {"order_E": 1.9, "order_F": 1.9, "order_T": 1.9, "order2_E": 1.9, "order2_F": 1.9, "order2_T": 1.9},
   "near": {"err_E": [2.902e-06, 0.05], "err_F": [6.07e-06, 0.05], "err_T": [4.529e-07, 0.05]}},

@@ -1315,7 +1315,7 @@ class RadiationVet {
   void TrkLagNew();
   void TrkTurns(const std::function<void(int, bool)> &walk);
   // the light's lag behind the static one at the lines' points (TrkPts), with each state of
-  // the cells; the points ray_trk_hold c dt apart (0: every crossing)
+  // the cells; the stretches ray_trk_hold c dt long (0: every crossing)
   Real trk_hold = 1.0, trk_holdr = 0.25;   // (and at most ray_trk_hold_r r)
   std::vector<std::pair<RayArr5D, DvceArray1D<float>>> trk_lags;
   DvceArray1D<float> TrkLag(const RayArr5D &x, const bool make);
