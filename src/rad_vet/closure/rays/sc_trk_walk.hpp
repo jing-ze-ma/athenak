@@ -90,142 +90,27 @@ void TrkCross(const TrkReal d, const TrkReal y, const TrkReal Sa, const TrkReal 
   TrkCross(d, y, Sa, Sb, D, out, mean, p, h);
 }
 
-// the old light's share R of the light M between two held crossings.  Beyond 2 (the light
-// falls by more than half in the step: first order in time anyway, TrkOldMix) no more than H,
-// the larger old light of the two, asks: else M would grow by its own old light
-KOKKOS_INLINE_FUNCTION
-TrkReal TrkShare(const TrkReal R, const TrkReal H, const TrkReal M) {
-  if (R <= 2) {return R;}
-  return (R*M <= H) ? R : ((H > 2*M) ? H*TrkInv(M) : TrkReal(2.0));
-}
-
-// the same with the time term, ql = its depth, Io + R M the old mean, M the static one
-// (ray_trk_old = 1; TrkWalk)
-KOKKOS_INLINE_FUNCTION
-void TrkCrossOld(const TrkReal d, const TrkReal ql, const TrkReal y, const TrkReal Sa,
-                 const TrkReal Sb, const TrkReal D, const TrkReal Io_, const TrkReal R,
-                 const TrkReal H, TrkReal &out, TrkReal &mean) {
-  TrkReal o0, m0, o1, m1, p, h;
-  TrkCross(d, y, Sa, Sb, D, o0, m0);
-  const TrkReal d1 = d + ql, w = ql/d1;
-  TrkCross(d1, y*d/d1, Sa, Sb, D, o1, m1, p, h);
-  const TrkReal M = TrkReal(0.5)*(Sa + Sb) + m0;
-  const TrkReal Io = Io_ + TrkShare(R, H, M)*Kokkos::fmax(M, TrkReal(0.0));
-  const TrkReal in = 1/(Kokkos::fabs(Io) + Kokkos::fabs(M) + TrkReal(1e-35));
-  const TrkReal u = Io*in, v = M*in, df = (Io - M)*in, k = 1/(u*u + v*v + TrkReal(1e-30));
-  const TrkReal a1 = df*(u + v)*k, bt = Io*df*df*k;
-  out = o0 + a1*(o0 - o1) + bt*w*d1*p;
-  mean = m0 + a1*(m0 - m1) + bt*w*d1*h;
-}
-
-// the same with the time term q (Io - <I>), ql = its depth, Io the old mean (ray_trk_old = 3).
-// M, o: the static mean and exit light for what enters now.  A change that enters slowly
-// reaches the exit after the whole crossing, the mean after half of it: the exit's change is
-// P times the mean's, P = p/h (p = (1 - e^-d)/d, h = (1 - p)/d): 2 in a vacuum, 1 where
-// thick.  With x = mean/M (rho = o/M):
-//   filling (Io < M): exit = o ((2 - P) x + (P - 1) x^2), >= 0, 0 in an empty crossing;
-//   emptying: exit = o + P rho (mean - M);  one value and slope at x = 1.
-// The crossing's balance, (d + ql) mean + exit = d M + o + ql Io, gives x.  Settled: x = 1,
-// the static light for any dt; the closure holds no dt (the order in time is the steps').
-// Io < 0 (sdirk2's second stage where light fell): the filling's line without its square.
-// Sharper fronts than form 1 and the box of a constant exit ratio (kernel: trk_ver frontx,
-// stab).  Io >= 0 as TrkWalk hands it over.
-// As coded: the balance times M h, so no quotient is made before the last one.  With
-// b = (d + ql) M h + o p, a = o (p - h), c = ql (M - Io) h the change z = 1 - x is
-// 2 c/(b + r), r = sqrt(b^2 - 4 a c) filling and r = b emptying (its line); from z = 1/2 on
-// x itself, 2 C/(B + r) with B = b - 2 a, C = (d M + o + ql Io) h and the same r.
-// Between held crossings (TrkWalk) the old light is a share R of the new mean itself, not a
-// number: the time term is ql (1 - R) <I>, so a depth ql (1 - R) without old light where
-// light rises, and where it falls the same source from M, explicit (an implicit one has a
-// pole).  R M in place of R <I> would take dI/dt wrong by its share ql/2 whatever dt is.
-// Both ways: ql <I> - ql Io = qb <I> + (qc - qb) M - qi, held: qb = qc = ql, qi = ql Io; else
-// qc = ql (1 - R), qb = max(qc, 0), qi = 0
-KOKKOS_INLINE_FUNCTION
-void TrkCrossFill(const TrkReal d, const TrkReal ql, const TrkReal y, const TrkReal Sa,
-                 const TrkReal Sb, const TrkReal D, const TrkReal Io, const TrkReal R,
-                 const TrkReal H, const bool held, TrkReal &out, TrkReal &mean) {
-  TrkReal p, h;
-  TrkCross(d, y, Sa, Sb, D, out, mean, p, h);
-  const TrkReal Sm = TrkReal(0.5)*(Sa + Sb), M0 = Sm + mean, o0 = Sb + out;
-  const bool lit = M0 > TrkReal(1.0e-10)*Kokkos::fabs(Io) + TrkReal(1.0e-35) && o0 > 0;
-  const TrkReal qc = held ? ql : ql*(1 - TrkShare(R, H, M0));
-  const TrkReal qb = Kokkos::fmax(qc, TrkReal(0.0)), qi = ql*Io;
-  const TrkReal c0 = Kokkos::fma(qc, M0, -qi);
-  const bool fill = lit && c0 > 0;
-  const TrkReal M = lit ? M0 : TrkReal(1.0), o = lit ? o0 : TrkReal(1.0);
-  const TrkReal op = o*p, e = (d + qb)*(M*h), b = e + op, c = h*c0;
-  const TrkReal a = fill ? Kokkos::fma(-o, h, op) : TrkReal(0.0), c4 = 4*c;
-  // (never below round-off of b^2)
-  const TrkReal b2 = b*b;
-  const TrkReal r = fill ? TrkSqrt(Kokkos::fmax(Kokkos::fma(-a, c4, b2),
-                                                TrkReal(1.0e-32)*b2)) : b;
-  const TrkReal q = b + r;
-  if (!fill || c4 < q) {
-    const TrkReal i = TrkInv(q*h), z = 2*c*h*i;
-    mean = Kokkos::fma(-M, z, mean);
-    out = Kokkos::fma(-z*(q*i), Kokkos::fma(-a, z, op), out);
-    return;
-  }
-  const TrkReal B = Kokkos::fma(TrkReal(-2.0), a, b), C = (d*M + o + qi)*h;
-  const TrkReal k = (C > 0) ? B + r : 2*B, i = TrkInv(k*h), x = 2*C*h*i;
-  mean = Kokkos::fma(M, x, -Sm);
-  out = x*(op - 2*a + ((C > 0) ? a*x : TrkReal(0.0)))*(k*i) - Sb;
-}
-
-// the old light of a crossing and its rate (file head of TrkWalk: th) from the two held
-// lights, I^n = in and x = old: V = v0 x + v1 I^n.  With i0 = r I^n and W = max(V, 0) both
-// quotients are one: q Io/q_2 = (i0^2 - W i0 + W^2)/i0, q/q_2 = (r i0 + (1 - r) W)/i0
-KOKKOS_INLINE_FUNCTION
-void TrkOldMix(const TrkReal old, const TrkReal in, const TrkReal v0, const TrkReal v1,
-               const TrkReal rb, const bool mix, TrkReal &io, TrkReal &ql, int &fl) {
-  io = old;
-  if (!mix) {return;}
-  const TrkReal i0 = rb*in, V = Kokkos::fma(v0, old, v1*in);
-  io = V;
-  if (V < 0) {fl = 2;}
-  if (V < i0) {
-    const TrkReal W = Kokkos::fmax(V, TrkReal(0.0)), X = rb*i0 + (1 - rb)*W, z = i0*X;
-    const bool ok = (z > 0);   // (no light at t^n: Io = 0)
-    const TrkReal i = TrkInv(ok ? z : TrkReal(1.0));
-    io = ok ? (i0*(i0 - W) + W*W)*i0*i : TrkReal(0.0);
-    ql *= ok ? X*X*i : rb;
-    fl |= 1;
-  }
-}
-
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::TrkWalk
 //! \brief batch ib's pieces of lines: the light of every crossing into the store, by place
-//! and the cell's lane, and its mean into trk_cur (the time term's next old light) where that
-//! is held (TrkPts).  Where a piece ends its way's D and Sx stay in TrkData::st, so the light
-//! does not see the batches
+//! and the cell's lane.  Where a piece ends its way's D, Sx and R stay in TrkData::st, sr, so
+//! the light does not see the batches
 
-//! Between two held crossings I^n is r M: M the static light of the crossing for what enters
-//! it, r = I^n/I^{n+1} at the held one behind, going on to the next one with the change of
-//! I^{n-1}/I^n between the two, which is known ahead, times om, the change of the light in
-//! this step over that in the last (or, SDIRK2's second stage, in the part to stage 1).  A
-//! crossing's r M is off by the light's change while it runs from the held one, squared: one
-//! order in time beyond the step's.  Settled light has r = 1 everywhere: exact, whatever is
-//! held.  R, F: Io and q of the light I^n = M (TrkOldMix), linear between the two as r is;
-//! H the larger Io of the two (TrkShare)
-//! Old light: q, Io of the step's second-order formula, V of I^n and I^{n-1} (or of the
-//! stages), mixed with backward Euler's, I^n, crossing by crossing: V < 0 where the light
-//! falls more than 4 x in a step.  With r = q_be/q_2, th = min(1, V/(r I^n)) >= 0:
-//! q = q_2 (r + (1 - r) th), q Io = q_2 ((1 - th) r I^n + th V) >= 0; th = 1 (second order)
-//! while the light keeps half of itself.  A line's time term shapes the closure alone (the
-//! row has its own), so its energy balance does not see th.  D.nneg[2] counts th < 1.
-//! The time term of a crossing: TrkCrossFill, or (ray_trk_old = 1, first order in time)
-//! TrkCrossOld: Io(s) = al Is(s) + bt with the stored mean Io, Is the static light of the crossing for what enters it now, M its
-//! mean.  al = 2 r^2/(1 + r^2), r = Io/M: al, bt >= 0 for Io >= 0, and Io = M gives I =
-//! Is: the settled light does not depend on dt.  (Io put back flat decays as
-//! exp(-(chi + q) s), a settled state of its own for every dt.)  I = Is + (al - 1)(Is - Ia)
-//! + bt W, Ia the light of depth d + ql without old light, W the answer to a unit Io
+//! Time dependence (TD), without any light of the past.  Beside I a way carries R, its rate of
+//! change over c:
+//!   dI/ds = chi (S - I) - R,   dR/ds = chi (rs S - R) + rc chi (S - I),
+//! rs, rc the rates of S and chi of the cell (D.rt; 1/cm, from the step's own time formula: so
+//! R = q (I - V), V its old light).  What is left out, d2I/dt2/c^2, is second order in the
+//! light's delay over the time it changes in.  Settled: R = 0, the static light to the last bit.
+//! R enters the light after the crossing's own static part, a constant (its mean) there.
+//! The old light is not negative: R <= q I, in the mean and where the way leaves the crossing.
+//! Past that V = 0 there: the depth q len more, no old light, R = q I (counted: D.nneg[2]).
+//! So I >= 0 where S >= 0.  R is a correction and is held in floats
 
-template <int G, bool DOP, bool TD, bool KEEP>
+template <int G, bool DOP, bool TD>
 void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   const int n3 = D.n3;
   const TrkStep<G> st_ = TrkLaneStep<G>(D);
-  const int nh = D.nh, ah = D.ah;   // (its place in a row of held light: the last)
   const TrkRange R = D.rg[ib];
   const unsigned eb = R.e0;
   const int p0 = R.p0;
@@ -239,43 +124,29 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   auto be = D.be;
   const TrkStore q = {D.q, n3};
   auto b0 = D.b0;
-  const int form = trk_old;
-  const int w0 = D.w0, w1 = D.w1;   // (TrkStatic)
-  const TrkKept in0 = TrkKeep(trk_s2 ? vgd_tdp : vgd_tds);   // (I^n beside x, TrkTdVec)
-  auto pts = D.pt.s, ptx = D.pt.x;
+  auto rt = D.rt;
   auto sr = D.sr;
-  const TrkReal xu = D.xu;
-  const int cc = D.hs[std::min(D.ic, D.n1)].c0;   // (held crossings below the ray cut: none)
-  const bool mix = trk_s2;
-  const TrkReal v0 = trk_b[0], v1 = trk_b[1];
-  // (BDF2, b = -v0, w the steps' ratio, b = w w/(1 + 2 w): w; else -1/g)
-  const TrkReal om = !mix ? 0.0 : ((v0 < 0) ? -v0 + std::sqrt(v0*v0 - v0) : -(1 + v0));
   const bool m0 = D.mir[0], m1 = D.mir[1], mf = first;
   auto eo = D.eo, ei = D.ei;
   const int la = D.lr[D.me];   // (the ends are of all lines)
-  const TrkReal rb = trk_s2 ? 1.0/(c_light*pmy_pack->pmesh->dt*vgd_tdq) : 1.0;
-  const TrkKept old = TrkKeep(vgd_tds), cur = TrkKeep(trk_cur);
-  // (q < 0: the moments of I^n itself, the limit q -> infinity)
+  // (q < 0: the moments of I^n itself, no old light to compare with)
   const TrkReal tq = (vgd_tdq < 0.0) ? 1.0e30 : vgd_tdq;
-  const bool now = (vgd_tdq < 0.0);   // (r = 1: between held crossings its static light)
   const TrkReal top = ((ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0);
   const bool emi = VetBcEmit();
   const TrkReal bot = VetBathLo();
-  Real n0 = 0.0, nx = 0.0, nb = 0.0, nn = 0.0;
-  Kokkos::parallel_reduce("trk_walk", Kokkos::RangePolicy<DevExeSpace>(0, (R.p1 - p0)*n3),
-  KOKKOS_LAMBDA(const int t, Real &ng, Real &ns, Real &nt, Real &nv) {
-    (void) v0; (void) v1; (void) in0; (void) rb; (void) mix; (void) form; (void) cur; (void) ei;
-    (void) w0; (void) w1; (void) pts; (void) ptx; (void) sr; (void) xu; (void) cc; (void) om; (void) now;
-    (void) nh; (void) ah;
-    (void) be; (void) old; (void) tq;   // (captured outside the constexpr branches)
+  // (counts of S or I < 0 and of the bound, rare: a reducer's registers cost every thread)
+  auto cnt = D.cnt;
+  Kokkos::deep_copy(cnt, 0.0);
+  Kokkos::parallel_for("trk_walk", Kokkos::RangePolicy<DevExeSpace>(0, (R.p1 - p0)*n3),
+  KOKKOS_LAMBDA(const int t) {
+    (void) ei; (void) rt; (void) sr;
+    (void) be; (void) tq;   // (captured outside the constexpr branches)
     const TrkPiece P = pc(p0 + t/n3);
     const int l = P.l, a = t % n3, dir = P.f & 1, kind = P.f >> 1;
     const int st = dir ? -1 : 1, e1 = dir ? s0(l) - 1 : s0(l+1);
-    // a crossing: optical depth d, its time term's ql and old light, T = xa Sx; Sx at its
-    // two ends from the cell's S and slopes
-    struct Cr {TrkReal d, ql, xa, io, r, chi, sin, sout; int fl; unsigned e; int k, x;};
-    // (its old light io + r M; fl: 1 first order, 2 Io < 0; e, k: its place and the cell's
-    // lane; x: its length in TrkPts' units)
+    // a crossing: optical depth d, T = xa Sx; Sx at its two ends from the cell's S and slopes;
+    // e, k: its place and the cell's lane; its length and the cell's rates
+    struct Cr {TrkReal d, xa, chi, sin, sout; float l, rs, rc; unsigned e; int k;};
     auto get = [&](const int s) {
       const TrkSeg g = sg(s);
       const int k = st_.To(a, g.dk);
@@ -297,11 +168,12 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         cl *= gm;
         o.xa = i2*i2;
       }
-      o.ql = o.io = o.r = 0.0;
-      o.fl = o.x = 0;
+      o.l = o.rs = o.rc = 0.0f;
       if constexpr (TD) {
-        o.ql = tq*g.len;
-        o.x = TrkLen(g.len, xu);
+        const TrkRate y = rt(c);
+        o.l = static_cast<float>(g.len);
+        o.rs = y.s;
+        o.rc = y.c;
       }
       o.d = cl*g.len;
       // (no index found at run time: it would put the segment on the stack)
@@ -320,7 +192,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
     auto cross = [&](const Cr &x, const Cr &y) {
       return Kokkos::fma(x.chi, x.sout, y.chi*y.sin)*TrkInv(x.chi + y.chi);
     };
-    int m1_ = 0, m2_ = 0, m3_ = 0, m4_ = 0;   // (a reducer's own number sits in shared memory)
+    int m1_ = 0, m2_ = 0, m3_ = 0;
     auto put = [&](const Cr &c, const TrkReal i, const TrkReal d, const TrkReal sx) {
       TrkReal *v = &q.v(static_cast<int64_t>(c.e)*(3*n3) + c.k);   // (TrkStore)
       v[0] = i;
@@ -329,76 +201,14 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
     };
     int s = P.s;
     Cr c = get(s);
-    // the held crossing ahead: hk, its segment hs (-1: none before the way or the lines'
-    // walked part ends); R, F at the one behind and their slopes, w (units) from it to s
-    int hk = P.h, hs = -1, w = 0;
-    TrkReal R0 = 0.0, dR = 0.0, F0 = 1.0, dF = 0.0, H = 0.0;
     const size_t sl = static_cast<size_t>(2*l + dir)*n3 + a;
-    auto row = [&](const int k) {return static_cast<int64_t>(2*k + dir)*nh + ah + a;};
-    auto look = [&]() {hs = pts(hk); if (sg(hs).c < cc) {hs = -1;}};
-    if constexpr (TD || KEEP) {look();}
-    // of held light: y = I^{n-1}/I^n (or the stage's), R and F of I^n = 1
-    auto unit = [&](const int64_t h, TrkReal &y, TrkReal &g, TrkReal &f) {
-      const TrkReal in = static_cast<Real>(in0.p[h]);
-      y = 1.0; g = 1.0; f = 1.0;
-      if (mix) {
-        const TrkReal od = static_cast<Real>(old.p[h]);
-        if (in > 0) {y = od*TrkInv(in);}
-        int fl = 0;
-        TrkOldMix(y, TrkReal(1.0), v0, v1, rb, mix, g, f, fl);
-        g = Kokkos::fmax(g, TrkReal(0.0));
-      }
-      return in*g;
-    };
-    // from the held crossing k on, r there: to the one ahead
-    auto from = [&](const int k, const TrkReal r) {
-      TrkReal y, g, f;
-      H = unit(row(k), y, g, f);
-      R0 = r*g; F0 = f;
-      dR = dF = 0.0;
-      if (hs >= 0) {
-        TrkReal z, u, v;
-        H = Kokkos::fmax(H, unit(row(hk), z, u, v));
-        const TrkReal i = TrkInv(static_cast<TrkReal>(Kokkos::abs(ptx(hk) - ptx(k))));
-        dR = (Kokkos::fmax(Kokkos::fma(om, z - y, r), TrkReal(0.0))*u - R0)*i;
-        dF = (v - F0)*i;
-      }
-    };
-    // the old light of crossing x at s (w): held, or between two
-    auto past = [&](Cr &x) {
-      if (s == hs) {
-        const int64_t h = row(hk);
-        TrkReal in = 0.0;
-        if (mix) {in = static_cast<TrkReal>(static_cast<Real>(in0.p[h]));}
-        x.r = 0.0;
-        TrkOldMix(static_cast<TrkReal>(static_cast<Real>(old.p[h])), in, v0, v1, rb, mix,
-                  x.io, x.ql, x.fl);
-      } else {
-        const TrkReal u = w;
-        x.r = Kokkos::fma(dR, u, R0);
-        x.ql *= Kokkos::fma(dF, u, F0);
-      }
-    };
-    if constexpr (TD) {
-      // (the held one behind, where the way has one so far)
-      const int k = hk - st;
-      if (kind == 0 && sg(pts(k)).c >= cc) {
-        w = Kokkos::abs(P.x - ptx(k));
-        from(k, sr(sl));
-      } else if (hs >= 0 && hs != s) {
-        TrkReal y, g;
-        H = unit(row(hk), y, g, F0);
-        R0 = Kokkos::fmax(Kokkos::fma(om, y - 1, TrkReal(1.0)), TrkReal(0.0))*g;
-      } else {
-        R0 = 1.0;
-      }
-      past(c);
-    }
+    float Rt = 0.0f;
     TrkReal Sa, Dp;
     if (kind == 0) {
       const TrkCell z = stt(sl);
       Dp = z.chi;
       Sa = z.s;
+      if constexpr (TD) {Rt = sr(sl);}
     } else {
       const bool fresh = (kind == 2), cut = !fresh && dir == 0 && core(l);   // (cut: it
                                                     // starts at the mesh's inner face)
@@ -412,6 +222,9 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         // (at a mirror: the light that came out; before the first pass the source)
         Dp = (cut ? m0 : m1) ? (mf ? TrkReal(0.0) : ei(2*(la + l) + dir,a) - Sa) :
                                (cut ? bot : top) - Sa;
+        if constexpr (TD) {
+          if ((cut ? m0 : m1) && !mf) {Rt = static_cast<float>(ei(2*(la + l) + dir,n3 + a));}
+        }
       }
       // fresh, or from the mesh's inner face: the line starts with the diffusion
       // intensity S - n.grad S/chi of its first cell (its S and old light)
@@ -419,9 +232,10 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         // (the cell's own linear S, as the crossing below: the faces' S holds the jump
         // to the cell before, which over a clipped corner's depth is no slope)
         Dp = c.xa*(c.sin - (c.sout - c.sin)/c.d) - Sa;
-        if constexpr (TD) {   // (and its lag behind a changing source)
-          const TrkReal M = Sa + Dp + TrkReal(0.5)*c.xa*(c.sout - c.sin);
-          Dp += c.ql/(c.d + c.ql)*(c.io + c.r*M - M);
+        if constexpr (TD) {   // (and its lag behind a changing source: R the same intensity's)
+          const TrkReal dT = c.xa*(c.sout - c.sin)/c.d;
+          Rt = static_cast<float>(c.rs*(c.xa*c.sin - dT) + c.rc*dT);
+          Dp -= Rt*(static_cast<TrkReal>(c.l)/c.d);
         }
         if (fresh) {put(b, Sa + Dp, Dp, Sa);}   // (through the cut face: the cell below's exit)
       }
@@ -433,75 +247,65 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       Cr n;
       if (nxt) {n = get(s1);}
       const TrkReal Sb = nxt ? cross(c, n) : c.sout;
-      if constexpr (TD) {
-        m3_ += c.fl & 1;
-        m4_ += (c.fl >> 1) & 1;
-      }
       // the source: the cell's own linear S at every depth (Sa, Sb are only the
       // reference)
       const TrkReal Ta = c.sin, Tb = c.sout;
-      TrkReal dn, dm;   // (the exit's I - Sb, <I> - <Sx>)
+      TrkReal dn, dm, p, h;   // (the exit's I - Sb, <I> - <Sx>)
+      const TrkReal D0 = Dp + (Sa - Ta);
+      TrkCross(c.d, c.xa, Ta, Tb, D0, dn, dm, p, h);
       if constexpr (TD) {
-        if (form == 1) {
-          TrkCrossOld(c.d, c.ql, c.xa, Ta, Tb, Dp + (Sa - Ta), c.io, c.r, H, dn, dm);
-        } else {
-          TrkCrossFill(c.d, c.ql, c.xa, Ta, Tb, Dp + (Sa - Ta), c.io, c.r, H, s == hs, dn,
-                       dm);
+        using Kokkos::fma;
+        const float pf = static_cast<float>(p), hf = static_cast<float>(h);
+        const float df = static_cast<float>(c.d), tf = static_cast<float>(fma(-c.d, p, 1.0));
+        const float u = static_cast<float>(fma(1 - c.xa, Ta, D0));   // (I - T, entering)
+        const float dT = static_cast<float>(c.xa*(Tb - Ta));
+        const float m = static_cast<float>(p - h), dm_ = df*m;
+        const float tb = c.rs*static_cast<float>(c.xa*Tb), dt_ = c.rs*dT, ut = Rt - (tb - dt_);
+        const float Rm = fma(ut, pf, fma(-dt_, hf, tb - 0.5f*dt_)) +
+                         c.rc*fma(dT, hf - m, -u*dm_);
+        const float Rx = fma(ut, tf, fma(-dt_, pf, tb)) + c.rc*fma(dT, dm_, -u*(df*tf));
+        const float lR = c.l*Rm;
+        dm = fma(static_cast<TrkReal>(-lR), h, dm);
+        dn = fma(static_cast<TrkReal>(-lR), p, dn);
+        Rt = Rx;
+        const TrkReal M = fma(TrkReal(0.5), Ta + Tb, dm), X = Tb + dn;
+        if ((Rm > 0 && (Rm > tq*M || X < 0)) || (Rx > 0 && Rx > tq*X)) {
+          const TrkReal ql = tq*c.l, d1 = c.d + ql;
+          TrkCross(d1, c.xa*c.d/d1, Ta, Tb, D0, dn, dm);
+          Rt = static_cast<float>(tq*(Tb + dn));
+          ++m3_;
         }
-      } else {
-        TrkCross(c.d, c.xa, Ta, Tb, Dp + (Sa - Ta), dn, dm);
       }
       const TrkReal im = Kokkos::fma(TrkReal(0.5), Ta + Tb, dm);
       Dp = dn + (Tb - Sb);
       if (im < 0) {++m1_;}
       if (Sb < 0) {++m2_;}
-      if constexpr (TD || KEEP) {
-        if (s == hs) {
-          const int k = hk;
-          if constexpr (KEEP) {
-            bool keep = true;
-            if constexpr (!TD) {const int gc = sg(s).c; keep = (gc >= w0 && gc < w1);}
-            if (keep) {cur.p[row(k)] = static_cast<Real>(im);}
-          }
-          hs = -1;
-          if (nxt) {hk += st; look();}
-          if constexpr (TD) {
-            const TrkReal in = static_cast<Real>(in0.p[row(k)]);
-            const TrkReal r = (im > 0 && !now) ? in*TrkInv(im) : TrkReal(1.0);
-            sr(sl) = r;
-            w = 0;
-            from(k, r);
-          }
-        }
-      }
       put(c, im, Dp, Sb);
       if (--m == 0) {
         if (nxt) {
           stt(sl) = TrkCell{Dp, Sb};
+          if constexpr (TD) {sr(sl) = Rt;}
         } else if (m0 || m1) {
           eo(2*(la + l) + 1 - dir,a) = Sb + Dp;
+          if constexpr (TD) {eo(2*(la + l) + 1 - dir,n3 + a) = Rt;}
         }
         break;
       }
       Sa = Sb;
-      if constexpr (TD) {w += c.x + n.x;}
       c = n;
       s = s1;
-      if constexpr (TD) {past(c);}
     }
-    ng += m1_;
-    ns += m2_;
-    nt += m3_;
-    nv += m4_;
-  }, Kokkos::Sum<Real>(n0), Kokkos::Sum<Real>(nx), Kokkos::Sum<Real>(nb),
-     Kokkos::Sum<Real>(nn));
-  D.nneg[0] += n0;
-  D.nneg[2] += nb;
-  D.nneg[3] += nn;
-  D.nneg[1] += nx;
+    if (m1_ > 0) {Kokkos::atomic_add(&cnt(0), static_cast<Real>(m1_));}
+    if (m2_ > 0) {Kokkos::atomic_add(&cnt(1), static_cast<Real>(m2_));}
+    if (m3_ > 0) {Kokkos::atomic_add(&cnt(2), static_cast<Real>(m3_));}
+  });
+  auto hc = Kokkos::create_mirror_view_and_copy(HostMemSpace(), cnt);
+  D.nneg[0] += hc(0);
+  D.nneg[1] += hc(1);
+  D.nneg[2] += hc(2);
 }
 
-// the walk's kernels: with the frame shifts, the old light, the new light written; what a
+// the walk's kernels: with the frame shifts, with the rates; what a
 // kernel does not do costs it no registers
 template <int G>
 void RadiationVet::TrkWalkAs(TrkData &D, const bool dop, const bool td, const int ib,
@@ -509,11 +313,9 @@ void RadiationVet::TrkWalkAs(TrkData &D, const bool dop, const bool td, const in
   if (D.rg[ib].p1 == D.rg[ib].p0) {return;}
   using W = void (RadiationVet::*)(TrkData &, const int, const bool);
   using R = RadiationVet;
-  static const W w[8] = {&R::TrkWalk<G, false, false, false>, &R::TrkWalk<G, false, false, true>,
-                         &R::TrkWalk<G, false, true, false>, &R::TrkWalk<G, false, true, true>,
-                         &R::TrkWalk<G, true, false, false>, &R::TrkWalk<G, true, false, true>,
-                         &R::TrkWalk<G, true, true, false>, &R::TrkWalk<G, true, true, true>};
-  (this->*w[4*dop + 2*td + D.wr])(D, ib, first);
+  static const W w[4] = {&R::TrkWalk<G, false, false>, &R::TrkWalk<G, false, true>,
+                         &R::TrkWalk<G, true, false>, &R::TrkWalk<G, true, true>};
+  (this->*w[2*dop + td])(D, ib, first);
 }
 
 // a place's crossing (all lanes have the same)

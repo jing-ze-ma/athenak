@@ -1334,7 +1334,7 @@ class RadiationVet {
   void TrkSpent(const DvceArray1D<Real> &a);
   void TrkLoad();
   void TrkPass();
-  template <int G, bool DOP, bool TD, bool KEEP>
+  template <int G, bool DOP, bool TD>
   void TrkWalk(TrkData &D, const int ib, const bool first);
   void TrkWalkOn(TrkData &D, const bool dop, const bool td, const int ib, const bool first);
   void TrkBookOn(TrkData &D, const int ib, const Real top, const int lv,
