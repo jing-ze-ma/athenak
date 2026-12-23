@@ -98,10 +98,11 @@ inline bool star_bal_ = false;
 // star_ic_balance_t = diffusion: the march's anchor cell (global x1 index); the
 // StarIcEquil rounds re-march only the cells above it (-1: from the wall)
 inline int star_bal_anc_ = -1;
-// StarIcEquil's divergence watch above the anchor: the previous round's T and change
+// StarIcEquil: the previous round's T; its divergence watch: the first round's residual,
+// the rounds in a row above it
 inline std::vector<Real> star_eq_tprev_;
-inline Real star_eq_cprev_ = 0.0;
-inline int star_eq_ngrow_ = 0;
+inline Real star_eq_cfirst_ = 0.0;
+inline int star_eq_nbad_ = 0;
 inline DvceArray1D<Real> star_bd_, star_be_;
 inline void StarSetColumn(const std::vector<Real> &d, const std::vector<Real> &e) {
   Kokkos::realloc(star_bd_, d.size());
