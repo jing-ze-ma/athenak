@@ -514,6 +514,7 @@ struct TrkData {
   DvceArray1D<TrkReal> q;            // one batch (TrkStore)
   DvceArray1D<TrkCell> st;           // (2*line + way, lane): D, Sx where a piece ended
   bool lag = false;                  // the walk filled the store's E
+  bool loc = false;                  // I^0 = S everywhere (rays_td_init = local)
   DvceArray1D<float> sr, se;         // the steady light's rate over c, and the lag, there
   DvceArray1D<Real> cnt;             // a walk's nneg
   DvceArray1D<TrkCell> b0;           // (line, lane): the entering D, Sx at the cut

@@ -149,6 +149,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   auto b0 = D.b0;
   auto sr = D.sr, se = D.se;
   auto eb_ = D.eb;
+  const bool loc = D.loc;
   const bool now = (vgd_tdq < 0.0);   // (the moments of I^n itself: e is the held one)
   const bool m0 = D.mir[0], m1 = D.mir[1], mf = first;
   auto eo = D.eo, ei = D.ei;
@@ -162,7 +163,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   Kokkos::deep_copy(cnt, 0.0);
   Kokkos::parallel_for("trk_walk", Kokkos::RangePolicy<DevExeSpace>(0, (R.p1 - p0)*n3),
   KOKKOS_LAMBDA(const int t) {
-    (void) ei; (void) sr; (void) se; (void) eb_; (void) now;
+    (void) ei; (void) sr; (void) se; (void) eb_; (void) now; (void) loc;
     (void) tq;   // (captured outside the constexpr branches)
     const TrkPiece P = pc(p0 + t/n3);
     const int l = P.l, a = t % n3, dir = P.f & 1, kind = P.f >> 1;
@@ -273,7 +274,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         if constexpr (TD) {   // (R the same intensity's, and the lag at rest with both)
           const TrkReal dT = c.xa*(c.sout - c.sin)/c.d;
           Rt = static_cast<float>(c.rs*(c.xa*c.sin - dT) + c.rc*dT);
-          El = now ? c.ev : c.l*past(c, Sa + Dp, Rt)/static_cast<float>(
+          El = loc ? -static_cast<float>(Dp) : now ? c.ev : c.l*past(c, Sa + Dp, Rt)/static_cast<float>(
             Kokkos::fma(tq, static_cast<TrkReal>(c.l), c.d));
         }
         if (fresh) {put(b, Sa + Dp + El, Dp + El, Sa, El);}   // (through the cut face: the cell below's exit)
@@ -306,7 +307,10 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         const float Rx = fma(ut, tf, fma(-dt_, pf, tb)) + c.rc*fma(dT, dm_, -u*(df*tf));
         Rt = Rx;
         const TrkReal M = fma(TrkReal(0.5), Ta + Tb, dm), X = Tb + dn;
-        if (now) {
+        if (loc) {   // (S - L)
+          Em = -static_cast<float>(dm);
+          El = -static_cast<float>(dn);
+        } else if (now) {
           Em = El = Kokkos::fmax(c.ev, -static_cast<float>(M));
         } else {
           float te, pe, he;

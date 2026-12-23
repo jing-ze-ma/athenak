@@ -1736,7 +1736,10 @@ void RadiationVet::TrkPass() {
   TrkCut(D, icl);
   D.nneg[0] = D.nneg[1] = D.nneg[2] = 0.0;
   const Real top = ((ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0);
-  const bool dop = ScDop(), td = (vgd_tdq != 0.0 && trk_old != 0);
+  // (a start with the light of the cells alone: its lag behind the static light is held)
+  D.loc = trk_old != 0 && vgd_tdloc && vgd_tdf && !cln_insteady;
+  if (D.mn != nullptr) {D.mn->loc = D.loc;}
+  const bool dop = ScDop(), td = trk_old != 0 && (vgd_tdq != 0.0 || D.loc);
   auto walk = [&](const int b, const bool first) {TrkWalkOn(D, dop, td, b, first);};
   if (D.mir[0] || D.mir[1]) {   // passes until the mirrors' light stays, from S each time
     const int npm = 64;         // (so that a restart repeats them)
@@ -2366,7 +2369,6 @@ void RadiationVet::TrkTdInit() {
   } else {
     vgd_tds = TrkMake("trk_old");
     // (HrTdRst's layout: every MeshBlock, from its first shell on)
-    vgd_tdloc = false;   // (a past of the cells, not of the light: it starts settled)
     vgd_tdmh.resize(pmy_pack->nmb_thispack);
     for (int m = 0; m < pmy_pack->nmb_thispack; ++m) {vgd_tdmh[m] = m;}
     vgd_tdm = DvceArray1D<int>("vet_hr_tdm", pmy_pack->nmb_thispack);
@@ -2375,8 +2377,8 @@ void RadiationVet::TrkTdInit() {
   if (cln_poisonon && trk_old != 0) {Kokkos::deep_copy(vgd_tds, RayReal(cln_poison));}
   vgd_tdb0 = 0;
   // (static lines need no first light: every build is made from its state alone)
-  vgd_tdf = !rf && !vgd_tdloc && trk_old != 0;
-  vgd_tdal = !rf && vgd_tdloc && trk_old != 0;
+  vgd_tdf = !rf && trk_old != 0;   // (I^0: the first build, static or local, TrkPass)
+  vgd_tdal = false;
   vgd_tdook = false;
   vgd_tdoa = -1.0e300;
   if (rf) {   // the file's light and its cut, as after the build that made them
