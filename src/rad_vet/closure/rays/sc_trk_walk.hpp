@@ -276,17 +276,15 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
     const int l = P.l, a = t % n3, dir = P.f & 1, kind = P.f >> 1;
     const int st = dir ? -1 : 1, e1 = dir ? s0(l) - 1 : s0(l+1);
     // a crossing: optical depth d, T = xa Sx; Sx at its two ends from the cell's S and slopes;
-    // e, k: its place and the cell's lane; its length and its cell
+    // e, k: its place and the cell's lane; its length; of the two past states 1 - d_V/d, 1 -
+    // xa_V/xa, what Sx is above theirs at the two ends, and e_V this way
     struct Cr {
       TrkReal d, xa, chi, sin, sout;
       float l;
-      unsigned e, c;
+      TrkTwo cv, xv, di, dt, ev;
+      unsigned e;
       int k;
     };
-    // of the two past states 1 - d_V/d, 1 - xa_V/xa and what Sx is above theirs at the two ends
-    // (read when the crossing is solved: the walk looks one crossing ahead for the S between
-    // two only, and what it would carry along costs registers)
-    struct Pr {TrkTwo cv, xv, di, dt;};
     auto get = [&](const int s) {
       const TrkSeg g = sg(s);
       const int k = st_.To(a, g.dk);
@@ -296,7 +294,8 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       o.e = (dir ? g.e1 : g.e0) - eb;
       o.k = k;
       o.chi = x.chi;
-      TrkReal cl = x.chi;
+      TrkReal cl = x.chi, ig = 1.0;
+      (void) ig;
       o.xa = 1.0;
       if constexpr (DOP) {
         const TrkReal u = Kokkos::fma(static_cast<TrkReal>(g.n[2]), static_cast<TrkReal>(x.b[2]),
@@ -306,9 +305,10 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         const TrkReal i2 = TrkInv(gm*gm);
         cl *= gm;
         o.xa = i2*i2;
+        ig = i2*gm;
       }
       o.l = 0.0f;
-      o.c = c;
+      o.cv = o.xv = o.di = o.dt = o.ev = {0.0f, 0.0f};
       o.d = cl*g.len;
       // (no index found at run time: it would put the segment on the stack)
       auto at = [&](const float a0, const float a1, const float a2) {
@@ -319,15 +319,9 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       const TrkReal s0_ = at(g.xi[0], g.xi[1], g.xi[2]), s1_ = at(g.xi[3], g.xi[4], g.xi[5]);
       o.sin = dir ? s1_ : s0_;
       o.sout = dir ? s0_ : s1_;
-      if constexpr (TD) {o.l = static_cast<float>(g.len);}
-      return o;
-    };
-    auto was = [&](const Cr &c, const int s) {
-      Pr o = {{0.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 0.0f}, {0.0f, 0.0f}};
       if constexpr (TD) {
-        const TrkSeg g = sg(s);
-        const TrkRate r = rt(c.c);
-        const float xs = static_cast<float>(co(c.c).s);
+        const TrkRate r = rt(c);
+        const float xs = static_cast<float>(x.s);
         auto dv = [&](const float a0, const float a1, const float a2) {
           return TrkTwo{Kokkos::fma(a2, r.a.g[2], Kokkos::fma(a1, r.a.g[1],
                                     Kokkos::fma(a0, r.a.g[0], xs*r.a.s))),
@@ -335,12 +329,12 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
                                     Kokkos::fma(a0, r.b.g[0], xs*r.b.s)))};
         };
         const TrkTwo d0 = dv(g.xi[0], g.xi[1], g.xi[2]), d1 = dv(g.xi[3], g.xi[4], g.xi[5]);
+        o.l = static_cast<float>(g.len);
         o.cv = {r.a.c, r.b.c};
         if constexpr (DOP) {   // (1 - b.n of the past over the present one's: 1 + y)
-          const float ig = Kokkos::sqrt(Kokkos::sqrt(static_cast<float>(c.xa)));
           auto du = [&](const float *b) {
             const float z = Kokkos::fma(g.n[2], b[2], Kokkos::fma(g.n[1], b[1], g.n[0]*b[0]));
-            return (dir ? -z : z)*ig;
+            return (dir ? -z : z)*static_cast<float>(ig);
           };
           const float ya = du(r.a.b), yb = du(r.b.b);
           auto xv = [&](const float y) {   // (1 - 1/(1 + y)^4)
@@ -392,6 +386,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
     auto lag = [&]() {return Vm + Vg*off();};
     if constexpr (TD) {
       enter();
+      c.ev = lag();
     }
     TrkReal Sa, Dp;
     if (kind == 0) {
@@ -428,24 +423,22 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         // to the cell before, which over a clipped corner's depth is no slope)
         Dp = c.xa*(c.sin - (c.sout - c.sin)/c.d) - Sa;
         if constexpr (TD) {   // (the pasts' the same, and the lag at rest with them)
-          const Pr w = was(c, s);
-          const TrkTwo V = lag();
           const TrkReal dT = c.sout - c.sin;
           auto start = [&](const TrkReal c_, const TrkReal x_, const TrkReal di,
                            const TrkReal dt) {
             const TrkReal y = di - (dt - di - c_*dT)/(c.d*(1 - c_));
             return static_cast<float>(c.xa*(y + x_*(c.sin - dT/c.d - y)));
           };
-          W0 = start(w.cv.a, w.xv.a, w.di.a, w.dt.a);
-          W1 = two ? start(w.cv.b, w.xv.b, w.di.b, w.dt.b) : 0.0f;
+          W0 = start(c.cv.a, c.xv.a, c.di.a, c.dt.a);
+          W1 = two ? start(c.cv.b, c.xv.b, c.di.b, c.dt.b) : 0.0f;
           // (the time term is the crossing's: by the means of this light and the pasts')
           auto mean = [&](const TrkReal x_, const TrkReal di, const TrkReal dt) {
             return TrkReal(0.5)*c.xa*((dt - di) + x_*(dT - (dt - di)));
           };
-          const TrkReal Ma = W0 + mean(w.xv.a, w.di.a, w.dt.a);
-          const TrkReal Mb = two ? W1 + mean(w.xv.b, w.di.b, w.dt.b) : TrkReal(0.0);
-          const TrkReal ql = now ? TrkReal(0.0) : tq*c.l, ev = w0*V.a + w1*V.b;
-          El = loc ? -static_cast<float>(Dp) : now ? V.a : static_cast<float>(
+          const TrkReal Ma = W0 + mean(c.xv.a, c.di.a, c.dt.a);
+          const TrkReal Mb = two ? W1 + mean(c.xv.b, c.di.b, c.dt.b) : TrkReal(0.0);
+          const TrkReal ql = now ? TrkReal(0.0) : tq*c.l, ev = w0*c.ev.a + w1*c.ev.b;
+          El = loc ? -static_cast<float>(Dp) : now ? c.ev.a : static_cast<float>(
             Kokkos::fmax((ql*ev - qr*c.l*(w0*Ma + w1*Mb))/(ql + c.d), -(Sa + Dp)));
         }
         if (fresh) {put(b, Sa + Dp + El, Dp + El, Sa);}   // (through the cut face: the cell below's exit)
@@ -467,8 +460,6 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       TrkCross(c.d, c.xa, Ta, Tb, D0, dn, dm, p, h);
       if constexpr (TD) {
         using Kokkos::fma;
-        const Pr w = was(c, s);
-        const TrkTwo V = lag();
         // the same crossing of the cells as they were: W on to its exit, its mean
         const float df = static_cast<float>(c.d), yf = static_cast<float>(c.xa);
         const float tf = static_cast<float>(fma(-c.d, p, TrkReal(1.0)));
@@ -480,8 +471,8 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
                         float &W) {
           return TrkCrossWas(df, tf, pf, hf, yf, af, bf, uf, gf, c_, x_, di, dt, W);
         };
-        const float Wa = past(w.cv.a, w.xv.a, w.di.a, w.dt.a, W0);
-        const float Wb = two ? past(w.cv.b, w.xv.b, w.di.b, w.dt.b, W1) : 0.0f;
+        const float Wa = past(c.cv.a, c.xv.a, c.di.a, c.dt.a, W0);
+        const float Wb = two ? past(c.cv.b, c.xv.b, c.di.b, c.dt.b, W1) : 0.0f;
         // (by the first and the step to the second: w0 + w1 = 1 to the last bit, or what does
         // not change would grow by the floats' digits every step)
         const float Wm = two ? fma(v1, Wb - Wa, Wa) : Wa;
@@ -496,12 +487,12 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
           // the same in every step and would add up; the changes are floats)
           const TrkReal ep = El*p, et = fma(-c.d, p, TrkReal(1.0))*El;
           const float M0 = static_cast<float>(ep) + M, o0 = static_cast<float>(et) + X;
-          const TrkReal ev = two ? fma(w1, TrkReal(V.b - V.a), TrkReal(V.a)) :
-                                   TrkReal(V.a);
+          const TrkReal ev = two ? fma(w1, TrkReal(c.ev.b - c.ev.a), TrkReal(c.ev.a)) :
+                                   TrkReal(c.ev.a);
           float c0 = ql*static_cast<float>(ep - ev);
           if (!now) {c0 = fma(qp*c.l, Wm, c0);}
           if (two) {
-            const float in = M - Wa + V.a, old = M - Wb + V.b;
+            const float in = M - Wa + c.ev.a, old = M - Wb + c.ev.b;
             const bool neg = (in < 0 || old < 0);
             float io;
             if (neg) {++m4_;}
@@ -568,6 +559,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       if constexpr (TD) {X += st*(TrkLen(c.l, xu) + TrkLen(n.l, xu));}
       c = n;
       s = s1;
+      if constexpr (TD) {c.ev = lag();}
     }
     // (whole numbers: any order of the sums gives the same bits)
     if (m1_ > 0) {Kokkos::atomic_add(&cnt(0), static_cast<Real>(m1_));}   // (nneg)
