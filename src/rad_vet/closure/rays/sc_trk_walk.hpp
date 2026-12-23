@@ -308,7 +308,8 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   const TrkReal xu = D.xu;
   const int64_t nh = D.nh, ah = D.ah;
   // (a past light made with a higher ray cut has no lag below that)
-  const int n0 = la0.size()/(4*nh), n1 = la1.size()/(4*nh);
+  const int64_t nw = std::max(4*nh, int64_t{1});   // (static lines: no lag, nh = 0)
+  const int n0 = la0.size()/nw, n1 = la1.size()/nw;
   const int cc = D.hs[std::min(D.ic, D.n1)].c0;   // (the first cell above the ray cut)
   const bool loc = D.loc;
   const bool rest = D.rest;   // (de/dt = 0: q = 0)
