@@ -2495,6 +2495,7 @@ void RadiationVet::TrkPass() {
   TrkPhase("ph:trk_reduce");
   TrkReduce(D);
   TrkSpent(D.rv);
+  TrkSpent(D.rn.x);
   TrkPhase("ph:trk_shell");
   if (D.mn != nullptr) {   // the same lines through the shell-mean star (sc_trk_shell.cpp)
     TrkData &M = *D.mn;
@@ -2503,6 +2504,7 @@ void RadiationVet::TrkPass() {
     TrkLeaves(M, top, [&](const int b) {TrkWalkOn(M, dop, td, b, false);});
     TrkShellTell(D, top);
     TrkSpent(D.rv);
+    TrkSpent(D.rn.x);
     if (trk_merge) {TrkRungMove();}
   }
   {

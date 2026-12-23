@@ -680,7 +680,8 @@ def t_trk_merge_star(c):
     history's luminosity sums on), the first rung named far out (ray_trk_rung_now), so that
     it comes in: more lines, for which the shared scratch is made anew in the middle of a
     step (grows: how often), under the arrays that lie in it.  8 cycles on 1 rank against 4
-    (ranks), and against 4 + 4 with a restart (rst): dumps and histories bitwise."""
+    with dbg_poison = nan (ranks; the merged lines' light too), and against 4 + 4 with a
+    restart (rst): dumps and histories bitwise."""
     o = {'hydro/merge_lat_rc': None, 'hydro/merge_lat_f': None,
          'hydro/merge_lat_diag': None, 'hydro/merge_lat_one': None,
          'problem/star_ic_profile_seed_group': 'false',
@@ -691,7 +692,8 @@ def t_trk_merge_star(c):
          'rad_vet/verbose': 1, 'time/nlim': 8, 'rad_vet/ray_trk': 'true',
          'rad_vet/ray_trk_old': 0, 'rad_vet/ray_trk_ang': 0.3, 'rad_vet/ray_trk_leaves': 4,
          'rad_vet/ray_trk_merge': 'true', 'rad_vet/ray_trk_rung_now': 250}
-    a, b = star_run(c, 'np1', o), star_run(c, 'np4', o, ranks=4)
+    a, b = star_run(c, 'np1', o), star_run(c, 'np4', dict(o, **{
+        'rad_vet/dbg_poison': 'nan'}), ranks=4)
     h = star_run(c, 'half', dict(o, **{'time/nlim': 4, 'output9/file_type': 'rst',
                                        'output9/dcycle': 4}))
     r = star_run(c, 'rst', {'time/nlim': 8, 'output9/dcycle': 1000},
