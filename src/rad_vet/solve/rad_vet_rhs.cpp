@@ -439,12 +439,11 @@ void RhsFaceBody(const SA &x, const SR &xr, const int m, const int k, const int 
   if (xsp || x.fsf) FaceWeights(xr, n, m, k, j, i, al, ar, u, &pre);
   if (xsp) XSplit(x, xr, n, m, k, j, i, u, &pre);
   // (the operator's face weights, FaceWeights of x = those of xr plus the donor
-  // q XSplit just set; ar in CLF_QL + 2, as CLF_QL + 1 holds CLF_SR until the rows
-  // read it: PreconditionerSetup moves it)
+  // q XSplit just set; CLF_QL + 2, their cross factor, is not read then: CLF_SR)
   if (xsp) {
     const bool bf = IsBoundaryFace(x, n, m, k, j, i);
     x.fc[n](m,CLF_QL,k,j,i) = bf ? al : al + x.fc[n](m,x.xq,k,j,i);
-    x.fc[n](m,CLF_QL+2,k,j,i) = bf ? ar : ar + x.fc[n](m,x.xq+1,k,j,i);
+    x.fc[n](m,CLF_QL+1,k,j,i) = bf ? ar : ar + x.fc[n](m,x.xq+1,k,j,i);
   }
   x.fc[n](m,CLF_SR,k,j,i) = FaceSource(x, n, m, k, j, i,
                                        (xsp || x.fsf) ? u : nullptr, &pre);
@@ -772,6 +771,30 @@ void RadiationVet::OldVector() {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void DonorDir
+//! \brief FaceDonor's kernel for the faces normal to n (n a template argument, as
+//! RhsFacesDir): C(E_k) into CLF_XC, its last change into CLF_XC + 1.  The donor split
+//! itself (slots xq) is XSplit's, of every face a pass reads, before it is read
+
+template <int n, typename SA>
+static void DonorDir(const SA *px, const RhsFaceGrid &g, const bool first) {
+  SolveFor("cln_xdonor", g.nmb1, g.ks, g.ke+(n == 2), g.js, g.je+(n == 1), g.is,
+           g.ie+(n == 0),
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const SA &x = *px;
+    const auto &f = x.fc[n];
+    const Real cn = FaceCross(x, CLW_EK, n, m, k, j, i);
+    const Real cp = f(m,CLF_XC,k,j,i), d = cn - cp, dp = f(m,CLF_XC+1,k,j,i);
+    // l < 0 where C turns back: step d/(1 - l), the fixed point of a mode C -> l C;
+    // continuous in l
+    const Real l = (d*dp < 0.0) ? d/dp : 0.0;
+    const Real cu = first ? cn : cp + d/(1.0 - l);
+    f(m,CLF_XC,k,j,i) = cu;
+    f(m,CLF_XC+1,k,j,i) = first ? 0.0 : cu - cp;
+  });
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FaceDonor
 //! \brief the off-diagonal stress flux of each face,
 //! C = -(1-w) theta h c^2 d_t(D_nt E) (FaceCross), of the iterate E_k enters the
@@ -795,30 +818,18 @@ void RadiationVet::FaceDonor(const bool first, const bool lat) {
   GhostFill(cln_w, CLW_EO, 1, 0, 1);   // donors' E_old of the lag split
   if (lat) CsLateralStress(CLW_EK);
   SolveArgs x = MakeArgs();   // x.xq = -1: the central cross flux
-  const int xq = cln_xqs;
-  for (int dir = 0; dir < x.nf; ++dir) {
-    const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
-    auto fc = x.fc[dir];
-    // zero every face (one flat range); the pass's split (XSplit) sets the
-    // active ones
-    const int n4 = fc.extent_int(4), n34 = fc.extent_int(3)*n4;
-    const int n234 = fc.extent_int(2)*n34;
-    AthFor("cln_xdonor", Kokkos::RangePolicy<DevExeSpace>(DevExeSpace(), 0,
-                         (nmb1 + 1)*n234),
-    KOKKOS_LAMBDA(const int idx) {
-      const int m = idx/n234, k = (idx - m*n234)/n34;
-      const int j = (idx - m*n234 - k*n34)/n4, i = idx%n4;
-      for (int q = 0; q < 3; ++q) fc(m,xq+q,k,j,i) = 0.0;
-      if (k < ks || k > ke+dk || j < js || j > je+dj || i < is || i > ie+di) return;
-      const Real cn = FaceCross(x, CLW_EK, dir, m, k, j, i);
-      const Real cp = fc(m,CLF_XC,k,j,i), d = cn - cp, dp = fc(m,CLF_XC+1,k,j,i);
-      // l < 0 where C turns back: step d/(1 - l), the fixed point of a mode C -> l C;
-      // continuous in l
-      const Real l = (d*dp < 0.0) ? d/dp : 0.0;
-      const Real cu = first ? cn : cp + d/(1.0 - l);
-      fc(m,CLF_XC,k,j,i) = cu;
-      fc(m,CLF_XC+1,k,j,i) = first ? 0.0 : cu - cp;
-    });
+  const SolveArgs *px = DevArgs(x, 0);
+  const RhsFaceGrid g{nmb1, ks, ke, js, je, is, ie};
+  SolveArgs xs = x;
+  xs.xq = cln_xqs;
+  if (UseSphArgs(xs)) {
+    DonorDir<0>(AsSph<2>(px), g, first);
+    DonorDir<1>(AsSph<2>(px), g, first);
+    DonorDir<2>(AsSph<2>(px), g, first);
+  } else {
+    DonorDir<0>(px, g, first);
+    if (x.nf > 1) DonorDir<1>(px, g, first);
+    if (x.nf > 2) DonorDir<2>(px, g, first);
   }
   cln_xd_on = true;
 }

@@ -270,7 +270,7 @@ constexpr int CLF_QL = CLF_NS + 5;    // al, ar (FaceWeights), cross factor
                                       // -(1-w) theta h c^2 (3)
 constexpr int CLF_PT = CLF_QL;        // outside the solve: face momentum terms
                                       // and the RHS's a E (cln_rhsaf)
-constexpr int CLF_SR = CLF_QL + 1;    //   and the RHS's face sources (FaceSource)
+constexpr int CLF_SR = CLF_QL + 2;    //   and the RHS's face sources (FaceSource)
 constexpr int CLF_NF = CLF_QL + 3;    // cross donor q_L, q_R and its explicit part (3)
 constexpr int CLF_SG = CLF_NF + 3;    // the face's stress sigma_L E_L + sigma_R E_R per E
                                       // of its low, high cell (3 + 3, FaceStressTable)
