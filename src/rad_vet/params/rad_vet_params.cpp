@@ -348,8 +348,10 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     if (named("closure_redo_min")) {
       cln_redo_m = pin->GetInteger("rad_vet","closure_redo_min");
     }
-    // closure_line_ratio (read only when named; default false): the closure's course in
-    // time by the light's size and the ratios to it, not by the raw moments (ClosureLine)
+    // closure_line_ratio (read only when named; default: with ray_trk): the closure's
+    // course in time by the light's size and the ratios to it, not by the raw moments
+    // (ClosureLine)
+    cln_lrat = named("ray_trk") && pin->GetBoolean("rad_vet","ray_trk");
     if (named("closure_line_ratio")) {
       cln_lrat = pin->GetBoolean("rad_vet","closure_line_ratio");
     }
