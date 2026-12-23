@@ -226,9 +226,9 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   const TrkReal top = ((ibc_x1max == VET_IBC_MARSHAK) ? iebath_x1max : 0.0);
   const bool emi = VetBcEmit();
   const TrkReal bot = VetBathLo();
-  Real n0 = 0.0, nx = 0.0, nb = 0.0, nn = 0.0;
-  Kokkos::parallel_reduce("trk_walk", Kokkos::RangePolicy<DevExeSpace>(0, (R.p1 - p0)*n3),
-  KOKKOS_LAMBDA(const int t, Real &ng, Real &ns, Real &nt, Real &nv) {
+  Kokkos::View<Real[4], DevMemSpace> cnt("trk_cnt");
+  Kokkos::parallel_for("trk_walk", Kokkos::RangePolicy<DevExeSpace>(0, (R.p1 - p0)*n3),
+  KOKKOS_LAMBDA(const int t) {
     (void) v0; (void) v1; (void) in0; (void) rb; (void) mix; (void) form; (void) cur; (void) ei;
     (void) w0; (void) w1; (void) nh; (void) ah;
     (void) be; (void) old; (void) tq;   // (captured outside the constexpr branches)
@@ -374,12 +374,14 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       c = n;
       s = s1;
     }
-    ng += m1_;
-    ns += m2_;
-    nt += m3_;
-    nv += m4_;
-  }, Kokkos::Sum<Real>(n0), Kokkos::Sum<Real>(nx), Kokkos::Sum<Real>(nb),
-     Kokkos::Sum<Real>(nn));
+    // (whole numbers: any order of the sums gives the same bits)
+    if (m1_ > 0) {Kokkos::atomic_add(&cnt(0), static_cast<Real>(m1_));}
+    if (m2_ > 0) {Kokkos::atomic_add(&cnt(1), static_cast<Real>(m2_));}
+    if (m3_ > 0) {Kokkos::atomic_add(&cnt(2), static_cast<Real>(m3_));}
+    if (m4_ > 0) {Kokkos::atomic_add(&cnt(3), static_cast<Real>(m4_));}
+  });
+  auto hct = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), cnt);
+  const Real n0 = hct(0), nx = hct(1), nb = hct(2), nn = hct(3);
   D.nneg[0] += n0;
   D.nneg[2] += nb;
   D.nneg[3] += nn;
