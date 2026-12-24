@@ -120,7 +120,8 @@ void RadiationVet::VetRayInit() {
   const int c3 = (indcs.nx3 > 1) ? (indcs.nx3 + 2*indcs.ng) : 1;
   // (a moving gas: also beta, each ray cell its own Gamma, ScLab)
   // (by the fluid, not gas_feedback: a steady relaxation turns that off around here)
-  const int ncs = FluidRef::Get(pmy_pack).on ? 5 : 2;
+  // (ray_trk_sf: + ln E, dS/dE)
+  const int ncs = trk_sf ? 7 : FluidRef::Get(pmy_pack).on ? 5 : 2;
   // (a shape: MemArenaTail allocates it)
   vray_cs = DvceArray5D<Real>(static_cast<Real *>(nullptr), nmb, ncs, c3, c2, c1);
   RV_REALLOC(vray_cs_c, nmb, ncs, 1, 1, 1);
@@ -250,7 +251,13 @@ void RadiationVet::VetRaySource(const bool cut) {
   auto x3v = pmy_pack->pcoord->x3v;
   SolveArgs x = MakeArgs();
   const Real ic = 1.0/c_light;
-  const bool opac_zero_ = opac_zero;
+  const bool opac_zero_ = opac_zero, fbk = cln_feedback, sfe = trk_sf;
+  if (sfe && trk_fz.extent_int(0) != vray_cs.extent_int(0)) {
+    trk_fz = DvceArray5D<Real>("trk_fz", vray_cs.extent(0), 13, vray_cs.extent(2),
+                               vray_cs.extent(3), vray_cs.extent(4));
+    Kokkos::deep_copy(trk_fz, 1.0);
+  }
+  auto fz = trk_fz;
   auto cnt = vray_cnt;
   Kokkos::deep_copy(DevExeSpace(), Kokkos::subview(cnt, 2), 0.0);
   // (merged lateral groups: one T root per group, as NewtonUpdate's; a first pass leaves
@@ -305,7 +312,7 @@ void RadiationVet::VetRaySource(const bool cut) {
       }
       if (!opac_zero_) {e += ba*e - 2.0*bf;}
     }
-    Real s = e;
+    Real s = e, dse = 1.0;
     if (thermal) {
       Real tg = iw_(m,VET_IW_TP,k,j,i);
       if (gx) {
@@ -332,6 +339,16 @@ void RadiationVet::VetRaySource(const bool cut) {
       s = rea ? e : ((chi - opac_(m,VET_OP_E,k,j,i))*e +
                      opac_(m,VET_OP_P,k,j,i)*ar*t2*t2)/chi;
       if (!(s > 0.0)) ClampCount(x.ccnt, VET_CC_RS);   // (counted, not silent: the start)
+      if (sfe && !rea && !fbk) {   // (T held: only the scattered part follows E)
+        dse = fmin(fmax((chi - opac_(m,VET_OP_E,k,j,i))/chi, 0.0), 1.0);
+      }
+    }
+    if (sfe) {
+      fz(m,0,k,j,i) = fmax(s, 0.0);
+      fz(m,1,k,j,i) = e;
+      fz(m,5,k,j,i) = dse;
+      cs_(m,5,k,j,i) = log(fmax(e, 1.0e-300));
+      cs_(m,6,k,j,i) = dse;
     }
     cs_(m,0,k,j,i) = log(chi);
     // floor relative to the cell's E: a clipped S (cold gas under hot light) must not

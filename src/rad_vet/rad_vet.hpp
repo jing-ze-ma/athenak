@@ -1325,6 +1325,10 @@ class RadiationVet {
   Real trk_store = 3.0;
   // ray_trk_old: 0 static lines, the time derivative in the E row alone
   int trk_old = 3;
+  bool trk_sf = false;       // TEST ray_trk_sf: with ray_trk_wall, S at a face from the light there
+  DvceArray5D<Real> trk_fz;  // (13 numbers a cell: sc_trk_face.cpp)
+  void TrkFaceLight();
+  void TrkFaceRise(TrkData &D);
   bool trk_wall = false;     // ray_trk_wall: S between the cells' shared values (TrkNodes)
   static constexpr int kTrkPast = 7;   // a cell's numbers a past state: chi, S, v/c, the
                                        // digits chi and S as stored leave out

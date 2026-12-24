@@ -584,6 +584,7 @@ void RadiationVet::TraceRays() {
   if (cln_scmem && !vgd_trk) ScTopCopy();   // (ray_trk: TrkMirrors)
   if (!vgd_tdnm) {   // an sdirk2 accept needs no moments
     if (vgd_trk) {TrkClosure();} else {ClosureFromSc();}
+    if (trk_sf) {TrkFaceLight();}
     // (ray_fvc under the ray cut, line-3y: the faces below the walk are today's, face_in
     // as cln_fin (FvcBelow) and RayFaceSums's sums there, the walk's rows untouched)
     const bool fwc = vgd_fvc && fvc_cut;

@@ -316,6 +316,10 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       // from values shared by the cells that touch there (rays/sc_trk.cpp, TrkNodes)
       if (pin->DoesParameterExist("rad_vet","ray_trk_wall")) {
         trk_wall = pin->GetBoolean("rad_vet","ray_trk_wall");
+        // ray_trk_sf (TEST): those values from the light at the faces (sc_trk_face.cpp)
+        if (pin->DoesParameterExist("rad_vet","ray_trk_sf")) {
+          trk_sf = trk_wall && pin->GetBoolean("rad_vet","ray_trk_sf");
+        }
         if (trk_wall && trk_old != 0) {
           std::cout << "### FATAL ERROR in " << __FILE__ << std::endl
                     << "<rad_vet>/ray_trk_wall needs ray_trk_old = 0" << std::endl;
