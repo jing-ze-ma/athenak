@@ -175,7 +175,7 @@ int RadiationVet::Time2RstBytes(const int ch) {
     return static_cast<int>(sizeof(HistReal));
   }
   const int q = ch - (Time2RstNchWant() - HrTdNch());
-  const bool ray = vgd_tds.is_allocated() && q >= 0 && q < 2*vgd_n;
+  const bool ray = vgd_tds.is_allocated() && q >= 0 && q < 2*HrTdNd();
   return static_cast<int>(ray ? sizeof(RayReal) : sizeof(Real));
 }
 
@@ -976,6 +976,7 @@ void RadiationVet::DbgSums(const char *where) {
   };
   // the time-dependent rays (slot, shell - base, j, k, d): by gid and absolute shell
   auto rays = [&](const char *name, const auto &a) {
+    if (vgd_trk) {cell(name, a); return;}   // (the tracks': one block of lines a rank)
     if (!a.is_allocated() || a.span() == 0 || !vgd_tdm.is_allocated()) {
       tell(name, 0, -1.0);
       return;
@@ -1028,7 +1029,7 @@ void RadiationVet::DbgSums(const char *where) {
   rays("I_nm1", vgd_tdo);
   {   // (ray_fvc's cross-build state: the rays' interior cells and the tile exit planes)
     auto &id = pm->mb_indcs;
-    if (vgd_i.d.is_allocated() && vgd_i.d.span() > 0) {
+    if (!vgd_trk && vgd_i.d.is_allocated() && vgd_i.d.span() > 0) {
       auto vi = vgd_i;
       const int nn = vgd_n, w = vgd_w, is = id.is;
       const int e1 = id.nx1, e2 = id.nx2, e3 = id.nx3;

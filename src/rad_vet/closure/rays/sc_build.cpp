@@ -54,6 +54,10 @@ void ScChartTrig(const bool sth, const bool gph, const TN &thn, const TP &phc,
 void RadiationVet::ScSource() {
   MemArenaTail();
   VetRaySource();
+  if (vgd_trk) {   // (the lines read vray_cs and fill their own mirrors: no band)
+    vgd_cur = DevExeSpace();
+    return;
+  }
   // every shell: the rays and the closure read the whole column
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int og = vgd_w - indcs.ng, ok = vgd_w - indcs.ks;
@@ -182,25 +186,25 @@ void RadiationVet::ScSweepPost() {
   ScCutSet();
   {   // (the TD rays: I^n's shells; a switched set: I^n remapped onto it)
     if (vgd_tds.is_allocated()) {HrTdBase();} else {HrTdInit();}
-    HrTdRemap();
+    if (!vgd_trk) {HrTdRemap();}
     // (a read below the stored shells is a crash on the host, wrong memory on a GPU)
     const int n1 = pmy_pack->pmesh->mb_indcs.nx1;
     bool ok = true;
     for (const RayArr5D *a : {&vgd_tds, &vgd_tdp, &vgd_tdo}) {
-      ok = ok && (!a->is_allocated() || a->extent_int(1) == n1 - vgd_tdb0);
+      ok = ok && (vgd_trk || !a->is_allocated() || a->extent_int(1) == n1 - vgd_tdb0);
     }
     for (int m = 0; m < pmy_pack->nmb_thispack; ++m) {
       const int c = std::max(vray_icut - vgd_x1lv[m]*n1, 0);
-      ok = ok && (c >= n1 || (vgd_tdmh[m] >= 0 && c >= vgd_tdb0));
+      ok = ok && (vgd_trk || c >= n1 || (vgd_tdmh[m] >= 0 && c >= vgd_tdb0));
     }
     if (!ok) {
       ScFatal("the stored rays (from shell " + std::to_string(vgd_tdb0) + ") do not "
               "cover the sweep from the ray cut " + std::to_string(vray_icut));
     }
   }
-  // a time step without a stored light (a restart file without one, or one dropped): its
+  // a time step without a stored light (a restart file without one, or of other lines): its
   // old light is the steady light of the present state, swept first (TraceRays)
-  if (vgd_tdf && vgd_tdq > 0.0) {
+  if (vgd_tdf && vgd_tdq > 0.0 && !(vgd_trk && trk_old == 0)) {
     vgd_tdnl = true;
     vgd_tdnq = vgd_tdq;
     vgd_tdn1 = vgd_tds1;

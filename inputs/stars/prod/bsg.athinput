@@ -69,6 +69,12 @@ dt_floor_courant           = 0   # the default
 face_in = true         # a thin cell shines into a thick neighbour from their face: only the light it holds
 ray_slope = true       # a surface on cells of one optical depth: the light at the cells' faces, not from their centres
 ray_walk = false       # rays cross the side cells of their own shell with those cells' chi and S
+# shared-track rays, off (uncomment all five lines together; they replace the rays above):
+#ray_trk = true
+#ray_trk_ang = 0.3
+#ray_cut_pad = 4
+#ray_trk_old = 0      # static lines; stored light (time-dependent rays): 3
+#ray_trk_leaves = 4   # 4 GPUs; 8 on 8
 rays_td_old = device   # old-step rays in GPU memory
 c_light                     = 2.99792458e10
 arad                        = 2.2647217272e-47

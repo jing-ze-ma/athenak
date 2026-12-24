@@ -160,6 +160,8 @@
    "retries_fac1": 1,
    "retries_fac05": 1,
    "redo_maxdiff": 0.0,
+   "redo_restored": 0,
+   "redo_twin": 0.0,
    "redo05_warnings": 0,
    "redo05_layout_maxdiff": 0.0,
    "redo05_restart_maxdiff": 0.0,
@@ -175,6 +177,10 @@
   "_about": "star_small on layer_f 2:1:2 (rows 1:2:1, floor gas above the outer 2:1 interface), 4 ranks, 10 cycles: first coarse row's max |v_phi| over rows i +- 2 (the cell F rows' force, no per-cell kick), restart 5+5 bitwise, no CLEAN WARNING",
   "max": {"v3_ratio": 2.0},
   "equal": {"maxdiff_restart": 0.0, "warnings": 0}
+ },
+ "ray_start": {
+  "_about": "tracks starting a step without a stored light (restart of today's rays, of other lines; retry, 1 and 4 ranks, layers), unmade light filled with NaN: the steady light of the state, told in the log",
+  "equal": {"finite": 1, "notes": 0, "diff_poison": 0.0, "diff_ranks": 0.0, "diff_retry": 0.0, "diff_same": 0.0, "diff_pad": 0.0, "diff_fresh": 0.0}
  },
  "layer_limits": {
   "_about": "WbFct (w_) and Time2FaceFct (t_) on random face fluxes, layer_f 2:1:2 and 1:2:1: no cell below its floor, energy exact, 4 ranks = 1 bitwise",
@@ -302,6 +308,39 @@
   "max": {"warnings": 0}
  },
  "star_noscat": {"_about": "star_small with vet_scatter = false (the table path without the kappa_e split): rc 0, 4 cycles, 0 CLEAN WARNING (FLUXCPP 12-13; face_closure = nda removed, CLEAN6 12-13, Claude Opus 5.5 for Jing-Ze Ma)", "equal": {"warnings": 0}, "min": {"cycles": 4}},
+  "flux_trans": {"_about": "diffusion to free streaming in one static shell, limits written before any run (12-22)", "max": {"scat_E": 0.03, "scat_F": 0.01, "scat_f": 0.02, "scat_FcE": 0.02, "abs_E": 0.03, "abs_F": 0.01, "abs_f": 0.02, "abs_FcE": 0.02, "eps01_E": 0.03, "eps01_F": 0.01, "eps01_f": 0.02, "eps01_FcE": 0.02}},
+  "flux_trans_fine": {"_about": "diffusion to free streaming in one static shell, limits written before any run (12-22)", "max": {"scat_E": 0.03, "scat_F": 0.01, "scat_f": 0.02, "scat_FcE": 0.02, "abs_E": 0.03, "abs_F": 0.01, "abs_f": 0.02, "abs_FcE": 0.02, "eps01_E": 0.03, "eps01_F": 0.01, "eps01_f": 0.02, "eps01_FcE": 0.02}},
+  "flux_advect": {"_about": "constant v_r through a gradient of S: lab flux and the comoving force, limits written before any run (12-22)", "max": {"t1_b0_E": 0.005, "t1_b0_F": 0.01, "t1_b0_force": 0.05, "t1_b0.0001_E": 0.005, "t1_b0.0001_F": 0.01, "t1_b0.0001_force": 0.05, "t1_b0.001_E": 0.005, "t1_b0.001_F": 0.01, "t1_b0.001_force": 0.05, "t1_b0.01_E": 0.005, "t1_b0.01_F": 0.01, "t1_b0.01_force": 0.05, "t30_b0_E": 0.005, "t30_b0_F": 0.01, "t30_b0_force": 0.05, "t30_b0.0001_E": 0.005, "t30_b0.0001_F": 0.01, "t30_b0.0001_force": 0.05, "t30_b0.001_E": 0.005, "t30_b0.001_F": 0.01, "t30_b0.001_force": 0.05, "t30_b0.01_E": 0.005, "t30_b0.01_F": 0.01, "t30_b0.01_force": 0.05, "t1000_b0_E": 0.005, "t1000_b0_F": 0.01, "t1000_b0_force": 0.05, "t1000_b0.0001_E": 0.005, "t1000_b0.0001_F": 0.01, "t1000_b0.0001_force": 0.05, "t1000_b0.001_E": 0.005, "t1000_b0.001_F": 0.01, "t1000_b0.001_force": 0.05, "t1000_b0.01_E": 0.005, "t1000_b0.01_F": 0.01, "t1000_b0.01_force": 0.05}},
+  "flux_pulse": {"_about": "a pulse carried from thick to thin by the gas against photon packets, limits written before any run (12-22)", "max": {"dt1_total": 0.01, "dt1_left": 0.03, "dt1_pos": 0.5, "dt1_width": 0.03, "dt1_gain": 0.05, "dt1_work": 0.05, "dt1_absorb": 0.05, "dt1_L1": 0.05, "dt3_total": 0.01, "dt3_left": 0.03, "dt3_pos": 0.5, "dt3_width": 0.03, "dt3_gain": 0.05, "dt3_work": 0.05, "dt3_absorb": 0.05, "dt3_L1": 0.05, "dt10_total": 0.01, "dt10_left": 0.03, "dt10_pos": 0.5, "dt10_width": 0.03, "dt10_gain": 0.05, "dt10_work": 0.05, "dt10_absorb": 0.05, "dt10_L1": 0.05}},
+  "flux_heat": {"_about": "a pulse leaking from gas that holds 100 times its energy, by c dt, limits written before any run (12-22)", "max": {"L1_o0_3": 0.02, "L1_o0_28": 0.02, "L1_o0_285": 0.02}},
+  "flux_edge_short": {"_about": "flux_edge, chi dr 1000 at 0.3 and 0.1 cells a step", "max": {"t1000_3_T": 0.02, "t1000_3_E": 0.05, "t1000_3_imp": 0.1, "t1000_3_Tmax": 0.1, "t1000_3_Emax": 0.2, "t1000_9_T": 0.02, "t1000_9_E": 0.05, "t1000_9_imp": 0.1, "t1000_9_Tmax": 0.1, "t1000_9_Emax": 0.2}},
+  "flux_flash": {"_about": "light-travel delay of a flash, limits written before any run (12-22)", "max": {"half": 1.5, "energy": 0.01}, "min": {"dark": 1}},
+  "star_spots": {"_about": "hot spots and cold clumps at the photosphere on star-like shells, limits written before any run (12-22): 10 % in the mean |difference| as geo_shadow_sp's, 25 % on the sideways flux and force", "max": {"gas": 1e-10, "E_thin": 0.1, "Fr_thin": 0.1, "Fs_thin": 0.25, "E_top": 0.1, "Fr_top": 0.1, "Fs_top": 0.25, "E_photo": 0.1, "Fr_photo": 0.1, "Fs_photo": 0.25, "E_deep": 0.1, "Fr_deep": 0.1, "Fs_deep": 0.25, "above_hot": 1.25, "side_hot": 1.25, "above_cold": 1.25, "side_cold": 1.25, "above_hot1": 1.25, "side_hot1": 1.25, "above_cold1": 1.25, "side_cold1": 1.25}, "min": {"above_hot": 0.8, "side_hot": 0.8, "above_cold": 0.8, "side_cold": 0.8, "above_hot1": 0.8, "side_hot1": 0.8, "above_cold1": 0.8, "side_cold1": 0.8}, "equal": {"finite": 1}},
+  "star_spots_b": {"_about": "hot spots and cold clumps at the photosphere on star-like shells, limits written before any run (12-22): 10 % in the mean |difference| as geo_shadow_sp's, 25 % on the sideways flux and force", "max": {"gas": 1e-10, "E_thin": 0.1, "Fr_thin": 0.1, "Fs_thin": 0.25, "E_top": 0.1, "Fr_top": 0.1, "Fs_top": 0.25, "E_photo": 0.1, "Fr_photo": 0.1, "Fs_photo": 0.25, "E_deep": 0.1, "Fr_deep": 0.1, "Fs_deep": 0.25, "above_hot": 1.25, "side_hot": 1.25, "above_cold": 1.25, "side_cold": 1.25, "above_hot1": 1.25, "side_hot1": 1.25, "above_cold1": 1.25, "side_cold1": 1.25}, "min": {"above_hot": 0.8, "side_hot": 0.8, "above_cold": 0.8, "side_cold": 0.8, "above_hot1": 0.8, "side_hot1": 0.8, "above_cold1": 0.8, "side_cold1": 0.8}, "equal": {"finite": 1}},
+  "star_spots_h": {"_about": "(harsh as evolved m35: H 2 shells, S x16, chi x100; limits of star_spots unchanged) hot spots and cold clumps at the photosphere on star-like shells, limits written before any run (12-22): 10 % in the mean |difference| as geo_shadow_sp's, 25 % on the sideways flux and force", "max": {"gas": 1e-10, "E_thin": 0.1, "Fr_thin": 0.1, "Fs_thin": 0.25, "E_top": 0.1, "Fr_top": 0.1, "Fs_top": 0.25, "E_photo": 0.1, "Fr_photo": 0.1, "Fs_photo": 0.25, "E_deep": 0.1, "Fr_deep": 0.1, "Fs_deep": 0.25, "above_hot": 1.25, "side_hot": 1.25, "above_cold": 1.25, "side_cold": 1.25, "above_hot1": 1.25, "side_hot1": 1.25, "above_cold1": 1.25, "side_cold1": 1.25}, "min": {"above_hot": 0.8, "side_hot": 0.8, "above_cold": 0.8, "side_cold": 0.8, "above_hot1": 0.8, "side_hot1": 0.8, "above_cold1": 0.8, "side_cold1": 0.8}, "equal": {"finite": 1}},
+  "star_spots_hb": {"_about": "(harsh as evolved m35: H 2 shells, S x16, chi x100; limits of star_spots unchanged) hot spots and cold clumps at the photosphere on star-like shells, limits written before any run (12-22): 10 % in the mean |difference| as geo_shadow_sp's, 25 % on the sideways flux and force", "max": {"gas": 1e-10, "E_thin": 0.1, "Fr_thin": 0.1, "Fs_thin": 0.25, "E_top": 0.1, "Fr_top": 0.1, "Fs_top": 0.25, "E_photo": 0.1, "Fr_photo": 0.1, "Fs_photo": 0.25, "E_deep": 0.1, "Fr_deep": 0.1, "Fs_deep": 0.25, "above_hot": 1.25, "side_hot": 1.25, "above_cold": 1.25, "side_cold": 1.25, "above_hot1": 1.25, "side_hot1": 1.25, "above_cold1": 1.25, "side_cold1": 1.25}, "min": {"above_hot": 0.8, "side_hot": 0.8, "above_cold": 0.8, "side_cold": 0.8, "above_hot1": 0.8, "side_hot1": 0.8, "above_cold1": 0.8, "side_cold1": 0.8}, "equal": {"finite": 1}},
+  "flux_breakout": {"_about": "shock breakout, limits written before any run (12-22)", "max": {"dt1_total": 0.001, "dt1_shock_r": 0.01, "dt1_shock_v": 0.02, "dt1_peak_t": 0.16, "dt1_peak_L": 0.05, "dt1_width": 0.05, "dt1_left": 0.02, "dt3_total": 0.001, "dt3_shock_r": 0.01, "dt3_shock_v": 0.02, "dt3_peak_t": 0.16, "dt3_peak_L": 0.05, "dt3_width": 0.05, "dt3_left": 0.02}},
+  "flux_edge": {"_about": "a sharp opacity edge carried by the gas against small steps, limits written before any run (12-22)", "max": {"t1000_1_T": 0.02, "t1000_1_E": 0.05, "t1000_1_imp": 0.1, "t1000_1_Tmax": 0.1, "t1000_1_Emax": 0.2, "t1000_3_T": 0.02, "t1000_3_E": 0.05, "t1000_3_imp": 0.1, "t1000_3_Tmax": 0.1, "t1000_3_Emax": 0.2, "t1000_9_T": 0.02, "t1000_9_E": 0.05, "t1000_9_imp": 0.1, "t1000_9_Tmax": 0.1, "t1000_9_Emax": 0.2, "t30_1_T": 0.02, "t30_1_E": 0.05, "t30_1_imp": 0.1, "t30_1_Tmax": 0.1, "t30_1_Emax": 0.2, "t30_3_T": 0.02, "t30_3_E": 0.05, "t30_3_imp": 0.1, "t30_3_Tmax": 0.1, "t30_3_Emax": 0.2, "t30_9_T": 0.02, "t30_9_E": 0.05, "t30_9_imp": 0.1, "t30_9_Tmax": 0.1, "t30_9_Emax": 0.2}},
+  "star_walk": {
+  "_about": "star_smoke against the exact walk's history (ray_fvc, trk_c): limits written 12-22 before the runs of build trk3_h (L_top, 2-KE and 3-KE of an older tracks build had been seen)",
+  "max": {"Etot": 0.001, "e_gas": 0.001, "E_rad": 0.001, "mass": 0.001, "L_bot": 0.02, "L_midE": 0.02, "L_intE": 0.2, "L_top": 0.2, "1-KE": 0.05, "2-KE": 0.05, "3-KE": 0.05},
+  "equal": {"warnings": 0}
+ },
+  "open_end_sp": {
+  "_about": "end cells at open x1 faces against exact 1-D light: limits written 12-22 after the first runs (tracks dE 0.0015, dF 0.017; with the outgoing momentum taken from the cell's centre dF 0.27; today's rays dE 0.07, dF 0.47)",
+  "max": {"dE_end": 0.005, "dF_end": 0.03},
+  "equal": {"cycle": 200}
+ },
+  "trk_equator": {
+  "_about": "theta limits to 10 digits against all digits: limits written 12-23 before any run (the meshes differ by 1e-10; offline the missed crossings put K/J of uniform light 0.037 off at 3 radii)",
+  "max": {"dE": 1e-06, "dF": 1e-06},
+  "equal": {"cycle": 5}
+ },
+ "star_patch": {
+  "_about": "star with patches in its deep layers against the finest line set: limits written 12-22 before any run of this test (seen before: mean flux 1 % off today's rays, spread 1.0 in the worst shell, on a build without the merged-row limiter fix). Checked 12-22 on the uniform star against exact 1-D light of each run's own chi, S (300 impact parameters): with twice the shells the tracks' E above the photosphere is within 1.5 %, today's rays' 4-5 % too high",
+  "max": {"dF_deep": 0.005, "dF_phot": 0.01, "dE_deep": 0.005, "dE_phot": 0.05, "spread_deep": 0.005, "spread_phot": 0.05, "spread_top": 0.05},
+  "equal": {"warnings": 0, "cycles": 20}
+ },
   "star_stop": {
   "_about": "star_vet (star_small), default newton_conv_max against 1e-10: the worst cell's E in cycles 6-10 (1.6e-4; 3.5e-3 where the extrapolated stop may act after the second pass)",
   "max": {
@@ -414,6 +453,9 @@
  "order_time": {"_about": "E and F_r >= 1.9 on the last two pairs (USER 12-12: an O(dt) must not pass); dynamic gas (hllc) since TORDER 12-14; ladder dt 1/128..1/2048 since TPIN 12-14 (the 1/32..1/512 ladder was pre-asymptotic: orders 1.67/1.81/1.90, rising; WFORM step-24 extended ladder 1.91-1.96); epl gatepar gp_new2 on 8b3ca552e: E 1.90/1.93/1.91; mirror theta walls for the rays too since 12-17 (CSCHECK, epl 38885 on e4eff16aa): 2.00 at every pair of E, F, T, errors 2-4x smaller, so the bounds went up to 1.95; pins: 38885",
   "last": true, "min": {"order_E": 1.95, "order_F": 1.95, "order_T": 1.95, "order2_E": 1.95, "order2_F": 1.95, "order2_T": 1.95},
   "near": {"err_E": [4.228e-07, 0.05], "err_F": [1.661e-06, 0.05], "err_T": [8.883e-08, 0.05]}},
+ "order_time_cells": {"_about": "tracks with crossings shorter than c dt: deck D at 64 x 16 x 16, dt 1/256, against the full store of the old light at dt 1/1024 (trk_pt2, 404cc66a8). Limits: twice the full store's own error at dt 1/256 (err_E 1.51e-5, err_F 3.63e-5, max_E 7.62e-5)",
+  "max": {"err_E": 3.02e-05, "err_F": 7.26e-05, "max_E": 1.53e-04}},
+ "trk_numbers": {"_about": "TrkCrossTime and TrkOldMix on the device over 2^20 sizes of light and depth: none without a number (4c6c2798d closed the reciprocals of numbers below 1.18e-38)", "equal": {"cross_time": 0, "old_mix": 0}},
  "order_time_mixed": {"_about": "order_time at kappa_s 0.2 (WFORM's mixed deck), dynamic hllc: E, F_r, T >= 1.9 on the last two pairs (TORDER 12-14, epl 36014: E 1.99/2.00/2.00, F 1.99/1.99/1.99, T 2.01/2.01/2.01; kinematic T fell 1.94/1.85/1.75); pins: epl 38885 (mirror theta walls for the rays, 12-17)",
   "last": true, "min": {"order_E": 1.9, "order_F": 1.9, "order_T": 1.9, "order2_E": 1.9, "order2_F": 1.9, "order2_T": 1.9},
   "near": {"err_E": [2.902e-06, 0.05], "err_F": [6.07e-06, 0.05], "err_T": [4.529e-07, 0.05]}},
@@ -865,6 +907,20 @@
  "ray_foot_cut": {
   "_about": "a ray cut that moves inward and outward, the overlap foot (corners arms removed with the ray_foot key, CLEAN6 12-13), one MeshBlock along x1 and layers: ranks bitwise",
   "equal": {"ranks": 0.0, "warnings": 0, "cuts": ["14>0", "0>9", "30>26", "0>26"]}
+ },
+ "ray_cut_start": {
+  "_about": "the tracks' light at the ray cut in cells whose S jumps to the next: before the start took the cell's own slope a clipped corner's light went to large values of either sign",
+  "equal": {"neg": 0, "warnings": 0, "cut": "8>12"}
+ },
+ "ray_retry": {
+  "_about": "tracks under dt_retry: a step tried again twice reads nothing of a discarded attempt's light (NaN there), 1 and 2 ranks, a restart behind it, the cut moving in it",
+  "equal": {"finite": 1, "retries": 2, "diff_poison": 0.0, "diff_ranks": 0.0, "diff_restart": 0.0, "diff_stage1": 0.0},
+  "min": {"moves": 1}
+ },
+ "trk_room": {
+  "_about": "tracks: NaN in the memory the ranks' exchanges share whenever a user is done, across moves of the lines, velocities on, 1, 2 and 4 ranks, stored and static light: bitwise as without",
+  "equal": {"finite": 1, "old3_r1": 0.0, "old3_r2": 0.0, "old3_r4": 0.0, "old0_r1": 0.0, "old0_r2": 0.0, "old0_r4": 0.0},
+  "min": {"moves3": 2, "moves0": 2}
  },
  "ray_cut_restart": {
   "_about": "a ray cut that falls to shell 0 in the first step (its redos read past the stored rays' end before e92a013e4), walks down shell by shell, rises at once: restarts across each bitwise",
@@ -2208,6 +2264,21 @@
    "acts": 1
   }
  },
+ "geo_pulse_wedge": {
+  "_about": "geo_pulse_sp's thick pulse on a periodic wedge, its limits",
+  "max": {"L1_rest": 0.0126, "L1_moved": 0.0222, "total_rest": 0.01},
+  "min": {"total_rest": -0.01}
+ },
+ "geo_front_sp": {
+  "_about": "a light front on sp; limits set before any run",
+  "max": {"energy": 0.02, "half": 1.0, "L1": 0.15},
+  "equal": {"finite": true}
+ },
+ "geo_doppler_sp": {
+  "_about": "thin gas turning at v/c 0.1 on sp; limits set before any run (L1: E 2 %, F_r 3 %, F_phi 5 %)",
+  "max": {"rest_E": 0.02, "rest_Fr": 0.03, "moving_E": 0.02, "moving_Fr": 0.03, "moving_Fphi": 0.05},
+  "equal": {"finite": true}
+ },
  "geo_exact_sp": {
   "_float": "float rays: uniform light to one rounding of the stored rays, 2^-32 of E: measured 4.85e-11; double 3e-15 keeps 1e-12",
   "max_float": {"uniform_F": 2.4e-10, "uniform_wF": 2.4e-10},
@@ -2572,6 +2643,78 @@
   "_about": "2 ranks bitwise to 1",
   "equal": {
    "ranks": 0.0
+  }
+ },
+ "trk_store": {
+  "_about": "tracks with old light and gas in motion, a batch's light smaller than the cells the ranks exchange: 4 ranks against 1 bitwise (not finite at d48bf8906)",
+  "equal": {
+   "finite": true,
+   "ranks": 0.0
+  }
+ },
+ "trk_leaves": {
+  "_about": "ray_trk with 4 leaves: 1, 2, 4 ranks and restarts across them bitwise",
+  "equal": {
+   "r2": 0.0,
+   "r4": 0.0,
+   "rst1": 0.0,
+   "rst2": 0.0,
+   "rst4": 0.0,
+   "said": 1
+  }
+ },
+ "trk_merge": {
+  "_about": "ray_trk_merge: 1, 2, 4 ranks, blocks, a forced retry and a restart bitwise while the first rung moves",
+  "equal": {
+   "finite": true,
+   "r2": 0.0,
+   "r4": 0.0,
+   "blocks_x1": 0.0,
+   "blocks_x2": 0.0,
+   "blocks_x3": 0.0,
+   "retry": 0.0,
+   "retries": 1,
+   "rst": 0.0
+  },
+  "min": {
+   "moves": 3,
+   "rst_moves": 1
+  }
+ },
+ "trk_merge_cs": {
+  "_about": "trk_merge on the cubed sphere",
+  "equal": {
+   "finite": true,
+   "r2": 0.0,
+   "r4": 0.0,
+   "blocks_x1": 0.0,
+   "retry": 0.0,
+   "retries": 1,
+   "rst": 0.0
+  },
+  "min": {
+   "moves": 3,
+   "rst_moves": 1
+  }
+ },
+ "trk_merge_star": {
+  "_about": "ray_trk_merge on a layered star: the shared scratch made anew in a step as the first rung moves; ranks and a restart bitwise",
+  "equal": {
+   "finite": true,
+   "ranks": 0.0,
+   "rst": 0.0
+  },
+  "min": {
+   "moves": 1,
+   "grows": 1
+  }
+ },
+ "trk_edge_sp": {
+  "_about": "ray_trk: the held light across place 2^32 (dbg_trk_edge) changes no bit, stored light and static lines",
+  "equal": {
+   "finite": true,
+   "stored": 0.0,
+   "static": 0.0
   }
  },
  "geo_ranks_sp": {

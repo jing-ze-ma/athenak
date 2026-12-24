@@ -43,7 +43,9 @@ namespace radvet {
 void RadiationVet::HrTdStart() {
   Mesh *pm = pmy_pack->pmesh;
   // I^n is made at the first sweep, once the ray cut is known (HrTdInit, ScSweepPost)
-  if (!vgd_tds.is_allocated()) vgd_tdf = !vgd_tdloc && vgd_tdrh.extent_int(0) == 0;
+  if (!vgd_tds.is_allocated()) {
+    vgd_tdf = (!vgd_tdloc || vgd_trk) && vgd_tdrh.extent_int(0) == 0;
+  }
   // a build that is not an accepted step's, once I^n exists: the moments of I^n itself
   // (tdq < 0; TraceRays resets it)
   if (!(vgd_tdq > 0.0) && !vgd_tdf && !cln_insteady) vgd_tdq = -1.0;
@@ -56,6 +58,7 @@ void RadiationVet::HrTdStart() {
 //! local the cells' E, isotropic
 
 void RadiationVet::HrTdInit() {
+  if (vgd_trk) {TrkTdInit(); return;}
   Mesh *pm = pmy_pack->pmesh;
   auto fatal = [](const std::string &w) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
@@ -195,7 +198,9 @@ void RadiationVet::HrTdInit() {
 //! again and takes the same closure (kept, the build would read I^0's moments instead)
 
 void RadiationVet::HrTdRedo() {
+  if (vgd_trk && trk_old != 0 && cln_poisonon) {TrkTdPoison();}
   if (vgd_tdrcyc == -2 - pmy_pack->pmesh->ncycle) {
+    TrkLagDrop();
     vgd_tds = RayArr5D();
     vgd_tdp = RayArr5D();
     return;
@@ -248,19 +253,24 @@ void RadiationVet::HrTdAccept() {
   vgd_tdx = RayArr5D();   // (a switch's remap: I^n is the new set's now)
   // SDIRK2 rays: vgd_tdp is dead here (HrTdStage1Vec makes it again), so the dump and
   // the builds hold one array
-  vgd_tdp = RayArr5D();
+  const bool tv = vgd_trk && sd && !done;   // (the lines' stage 2 below reads I^n)
+  if (!tv) {vgd_tdp = RayArr5D();}
   if (done) {
     cln_havec = false;
   } else if (sd) {
     vgd_tdnm = true;   // the next stage closure rewrites cln_s (ClosureExtrap)
+    trk_s2 = tv && vgd_tds2;
     RayBuild();
+    trk_s2 = false;
     vgd_tdnm = false;
+    if (tv) {vgd_tdp = RayArr5D();}
     cln_havec = false;
   } else {
     ClosureAfterSolve();
     CellsWithoutRays();
   }
   if (cln_raybad) RadVetFatal("the rays of an accepted step are not finite");
+  if (vgd_trk) {TrkThin();}
   vgd_tdq = 0.0;
   vgd_tdst[0] = vgd_tdst[1] = -1.0;
   vgd_tds2ok = false;
@@ -341,7 +351,8 @@ bool RadiationVet::HrTdLateReady() const {
 void RadiationVet::HrTdLatePrep() {
   if (vgd_tds.is_allocated()) return;
   const int o = HrTdOff();
-  if (vgd_tdrh.extent_int(0) != pmy_pack->nmb_thispack || o < 0 || !HrTdFileOld()) {
+  if (vgd_tdrh.extent_int(0) != pmy_pack->nmb_thispack ||
+      o < 0 || !HrTdFileOld()) {
     return;
   }
   if (!vgd_on && vgd_slab < 0) ScSlabSelect();
@@ -392,7 +403,9 @@ void RadiationVet::HrTdBdfVec() {
   // I^{n-1} to the pinned host first (async, ordered before the kernel on the stream;
   // read only by a redo, HrTdOldDev), unless that copy is already the current one
   // (rays_td_old = device: V in its own array, I^{n-1} kept on the device)
-  if (vgd_tdoh_on) {
+  if (vgd_trk) {
+    TrkTdVec(true, -b2, b1);
+  } else if (vgd_tdoh_on) {
     vgd_tdp = RayArr5D();
     HrTdOldDev();
     HrTdOldSync();   // (the accepted step's copy, HrTdOldPut)
@@ -410,8 +423,9 @@ void RadiationVet::HrTdBdfVec() {
   const int nd = ts.extent_int(4), nk3 = ts.extent_int(3), nj2 = ts.extent_int(2);
   const int ni1 = ts.extent_int(1);
   Real ncl = 0.0;
+  const int64_t nmt = vgd_trk ? 0 : pmy_pack->nmb_thispack;
   Kokkos::parallel_reduce("vet_hr_bdf", Kokkos::RangePolicy<>(DevExeSpace(), 0,
-                          static_cast<int64_t>(pmy_pack->nmb_thispack)*ni1*nj2*nk3*nd),
+                          nmt*ni1*nj2*nk3*nd),
   KOKKOS_LAMBDA(const int64_t t, Real &c) {
     const int d = t % nd, k = (t/nd) % nk3, j = (t/(nd*nk3)) % nj2;
     const int i = (t/(static_cast<int64_t>(nd)*nk3*nj2)) % ni1;
@@ -531,6 +545,11 @@ void RadiationVet::HrTdStage1Vec() {
   vgd_tds2ok = false;
   if (!vgd_tds2) return;
   vgd_tdpa = vgd_alpha;
+  if (vgd_trk) {
+    const Real g = imex_sdirk2::Gamma();
+    TrkTdVec(false, (1.0 - g)/g, (2.0*g - 1.0)/g);
+    return;
+  }
   if (!vgd_tdp.is_allocated()) {   // written whole below
     vgd_tdp = RayArr5D(Kokkos::view_alloc("vet_hr_tds",
                                                    Kokkos::WithoutInitializing),
@@ -577,6 +596,7 @@ void RadiationVet::HrTdStage1Vec() {
 //! (vray_icut), where the next sweep takes S, not the arena's scratch
 
 void RadiationVet::HrTdCopy() {
+  if (vgd_trk) {TrkTdCopy(); return;}
   auto &id = pmy_pack->pmesh->mb_indcs;
   auto ts = vgd_tds;
   auto tm = vgd_tdm;
@@ -653,6 +673,7 @@ static void TdRemake(const VN &nw, const VO &o, const DvceArray1D<int> &tm,
 //! shells above
 
 void RadiationVet::HrTdBase() {
+  if (vgd_trk) return;   // (the lines' store has one layout)
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, n1 = id.nx1;
   int lc = n1 - 1, ns = 0;
@@ -742,7 +763,7 @@ void RadiationVet::HrTdBase() {
 void RadiationVet::HrTdRst(const int mb, const int c0, const int nc) {
   if (!vgd_tds.is_allocated()) return;
   auto &id = pmy_pack->pmesh->mb_indcs;
-  const int nmb = pmy_pack->nmb_thispack, n = vgd_n;
+  const int nmb = pmy_pack->nmb_thispack, n = HrTdNd();
   const int js = id.js, ks = id.ks, b0 = id.is + vgd_tdb0;
   const int na = HrTdNch() - 1;   // last: iw's E^n, vgd_tda
   const int m0 = (mb < 0) ? 0 : mb, q0 = (mb < 0) ? 0 : c0, nq = (mb < 0) ? na + 1 : nc;
@@ -773,6 +794,7 @@ void RadiationVet::HrTdRst(const int mb, const int c0, const int nc) {
     if (lo && nm >= q0 && nm < q0 + nq) vr(m,nm-q0,k,j,i) = lt;
     if (ra && nm + 1 >= q0 && nm + 1 < q0 + nq) vr(m,nm+1-q0,k,j,i) = la;
   });
+  if (vgd_trk && trk_old == 0) {return;}
   par_for("vet_hr_tdr", DevExeSpace(), 0, vr.extent_int(0) - 1, 0,
           ts.extent_int(1) - 1, 0, id.nx2 - 1, 0, id.nx3 - 1, 0, nq - 1,
   KOKKOS_LAMBDA(const int m, const int i, const int j, const int k, const int q) {

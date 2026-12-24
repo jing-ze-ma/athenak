@@ -168,6 +168,7 @@ void RadiationVet::ClosureExtrap() {
   auto cs = cln_s;
   const int ns = cs.extent_int(1);
   const bool hk = ns > CLN_KMC;   // cs: k- held
+  const bool rat = cln_lrat && line;   // (closure_line_ratio)
   // closure_line_limit: the line's step past the last set at the share its trend holds
   const bool lim = cln_llim && line;
   auto lg = cln_lg;
@@ -247,6 +248,7 @@ void RadiationVet::ClosureExtrap() {
       const int kb = KpSlot(x.cub);
       MomentLine q{ma, mb, mn, m, kr, jr, ir, ns, kb, wm};
       if (lim) q.sh = LineShare(lg, x.cub, m, k, j, i);
+      if (rat) q.Sizes();
       // the extrapolated moments must be those of a non-negative intensity
       const bool ok = line && ma(m,CLN_J,kr,jr,ir) > 0.0 && q[CLN_J] > 0.0 &&
                       Realizable(x, q, m, k, j, i, hk);
@@ -256,7 +258,7 @@ void RadiationVet::ClosureExtrap() {
         if (tr == 0) {
           int h = 1;
           MomentLine y = q;
-          for (y.w = 0.5*wx; h < kLineHalvings; ++h, y.w *= 0.5) {
+          for (y.Weight(0.5*wx); h < kLineHalvings; ++h, y.Weight(0.5*y.w)) {
             if (y[CLN_J] > 0.0 && Realizable(x, y, m, k, j, i, hk)) break;
           }
           Kokkos::atomic_max(&hs(nsh > 1 ? sx(m) + ir : 0), h);
@@ -493,7 +495,9 @@ void RadiationVet::ClosureIterate() {
     std::swap(vgd_tds, vgd_tdp);
     std::swap(vgd_tda, vgd_tdpa);
   }
+  trk_s2 = s2 && vgd_trk;
   TraceRays();
+  trk_s2 = false;
   if (s2) {
     std::swap(vgd_tds, vgd_tdp);
     std::swap(vgd_tda, vgd_tdpa);
@@ -509,6 +513,7 @@ void RadiationVet::ClosureIterate() {
     ClosureTrend();
     cln_have_c = true;
     cln_cand_be = false;   // (no ring jump since ROTFIX2)
+    TrkDelay();
   }
   ClosureFill(true);
   HrShapes();   // (the filled cells' too, as StageClosure)
@@ -576,9 +581,9 @@ void RadiationVet::TraceRays() {
     HrTdKeep();
   }
   if (vgd_tdq < 0.0) vgd_tdq = 0.0;
-  if (cln_scmem) ScTopCopy();
+  if (cln_scmem && !vgd_trk) ScTopCopy();   // (ray_trk: TrkMirrors)
   if (!vgd_tdnm) {   // an sdirk2 accept needs no moments
-    ClosureFromSc();
+    if (vgd_trk) {TrkClosure();} else {ClosureFromSc();}
     // (ray_fvc under the ray cut, line-3y: the faces below the walk are today's, face_in
     // as cln_fin (FvcBelow) and RayFaceSums's sums there, the walk's rows untouched)
     const bool fwc = vgd_fvc && fvc_cut;
@@ -907,6 +912,7 @@ bool RadiationVet::ClosureRedo() {
     vgd_td0b = vgd_tdb0;
     vgd_td0m = vgd_tdm;
     vgd_td0mh = vgd_tdmh;
+    if (vgd_trk) {TrkRedo(true);}
   }
   HrTdAccept();
   auto a = cln_mc, b = cln_redo_c;
@@ -1016,6 +1022,7 @@ bool RadiationVet::ClosureRedo() {
   vgd_tdm = vgd_td0m;
   vgd_tdmh = vgd_td0mh;
   if (pin_rcut_ != nullptr) pin_rcut_->SetInteger("rad_vet", "ray_td_base", vgd_tdb0);
+  if (vgd_trk) {TrkRedo(false);}
   if (cln_redo_r.size() != b.size()) {
     cln_redo_o = decltype(cln_redo_o)(Kokkos::view_alloc("vet_hr_redo_o",
                                       Kokkos::WithoutInitializing), b.layout());

@@ -1302,6 +1302,16 @@ void RadiationVet::RayFaceSums() {
       for (int c = 0; c < 4; ++c) rf(m,c,k-ks,j-js,i-is) += fa(m,c,k,j,i);
     });
   }
+  if (cln_laydbg && rf_on && !vgd_fvc) {   // (each side's own sums at its end faces)
+    DvceArray5D<Real> own("lay_own", nmb1 + 1, 1, cs.extent_int(2), cs.extent_int(3),
+                          cs.extent_int(4));
+    par_for("lay_own", DevExeSpace(), 0, nmb1, 0, 1, ks, ke, js, je,
+    KOKKOS_LAMBDA(const int m, const int s, const int k, const int j) {
+      const int i = s ? ie + 1 : is;
+      own(m,0,k,j,i) = rf(m,0,k-ks,j-js,i-is)/(px->area[0](m,k,j,i));
+    });
+    LayerBook(own);
+  }
   // the lateral faces' part of cell (k,j,i): their sums into q
   auto latg = [=] KOKKOS_FUNCTION (const int m, const int k, const int j, const int i,
                                    const Real e[3][3], Real q[4]) {

@@ -57,7 +57,9 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/dbg_reject*", nullptr}, {"rad_vet/dbg_cone_state", nullptr},
     {"rad_vet/dbg_rst_sums", nullptr}, {"rad_vet/dbg_poison", nullptr},
     {"rad_vet/dbg_fvc_wire", nullptr},
-    {"rad_vet/dbg_band_margin", nullptr},
+    {"rad_vet/dbg_band_margin", nullptr}, {"rad_vet/dbg_lay_book", nullptr},
+    {"rad_vet/dbg_trk_edge", nullptr},
+    {"rad_vet/dbg_trk_node", nullptr},
     {"rad_vet/dbg_gas_*", nullptr}, {"rad_vet/lz_ledger*", nullptr},
     {"rad_vet/transport", "=implicit"}, {"rad_vet/closure", "=sc"},
     {"rad_vet/rst_version", "=1"}, {"rad_vet/lz_return", "=none"},
@@ -339,6 +341,21 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // budget, E itself was ten times further off than the step's time error
     cln_bmax = pin->GetOrAddReal("rad_vet","newton_conv_max",1.0e-9);
     cln_tol_nl = pin->GetOrAddReal("rad_vet","newton_tol",1.0e-11);
+    // phi_rows (read only when named): the state takes the face fluxes of the rows just
+    // solved.  Evaluated anew after the pass (velocity, sources and cross flux of the new
+    // iterate) they differ from the rows' by the lag times c h/dx, all of it put into the
+    // cell's E (1e-3 of E where the passes had settled to 1e-7)
+    if (pin->DoesParameterExist("rad_vet","phi_rows")) {
+      cln_phirk = pin->GetBoolean("rad_vet","phi_rows");
+    }
+    // newton_acc > 0 (read only when named): the relative error of E and T a stage's
+    // solve may leave, in place of newton_conv_max.  That one is a change over the row's
+    // gross terms, h c kappa (E + a T^4) included: they cancel in opaque cells, where it
+    // allows an error of E larger by h c kappa.  The rows with T eliminated, A E = B, are an
+    // M-matrix with B > 0: residuals |r| <= t B leave |dE| <= A^-1 |r| <= t E
+    if (pin->DoesParameterExist("rad_vet","newton_acc")) {
+      cln_acc = pin->GetReal("rad_vet","newton_acc");
+    }
     // face_surface (read only when named): an opaque cell shines into thin gas from its
     // surface, not from its centre (SurfaceFace)
     auto named = [&](const char *key) {return pin->DoesParameterExist("rad_vet",key);};
@@ -462,6 +479,24 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     if (pin->DoesParameterExist("rad_vet","dbg_inf")) {
       cln_dbginf = pin->GetInteger("rad_vet","dbg_inf");
     }
+    // dbg_lay_book (test, read when named): LAYBOOK, the energy flux through the coarse
+    // faces of a layer interface, the coarse cell's own sum against its fine sub-faces'
+    // area mean, before it takes that mean (LayerBook); LAYROW, what is left between the
+    // two sides in the rows' flux (LayerRowBook).  ray_fvc: its own line (FVCLAY)
+    // dbg_trk_node (test, read when named): so many ranks count as one node in ray_trk's
+    // exchanges; the run must not change a bit
+    if (pin->DoesParameterExist("rad_vet","dbg_trk_node")) {
+      trk_node = pin->GetInteger("rad_vet","dbg_trk_node");
+    }
+    // dbg_trk_edge (test, read when named): ray_trk's segments begin so far on that the held
+    // light's place 2^32 is among them (24 to 48 GB a rank); the run must not change a bit
+    if (pin->DoesParameterExist("rad_vet","dbg_trk_edge")) {
+      trk_edge = pin->GetBoolean("rad_vet","dbg_trk_edge");
+    }
+    if (pin->DoesParameterExist("rad_vet","dbg_lay_book")) {
+      cln_laydbg = pmy_pack->pmesh->layered && pin->GetBoolean("rad_vet","dbg_lay_book");
+      if (cln_laydbg) {fvc_dbg |= 1024;}
+    }
     // dbg_reject C (read when named): once in cycle C a write-back closure above its
     // bound, at the check 2 - t2s of the solve t2s (tests the rejection)
     if (pin->DoesParameterExist("rad_vet","dbg_reject")) {
@@ -563,6 +598,10 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // Krylov) only finish the velocity test once E is settled
     {
       cln_dvtol = pin->GetOrAddReal("rad_vet","newton_dv_tol",1.0e-7);
+      // closure_early: the step's one ray sweep takes stage 2's iterate as soon as its
+      // remaining error, change x r/(1 - r) with stage 1's measured contraction r, is
+      // below the pass tolerance (after pass 0), not always after pass 1
+      cln_cearly = pin->GetOrAddBoolean("rad_vet","closure_early",false);
       // books_every: the printed energy and momentum books (verbose > 0) every n cycles
       cln_bookn = std::max(pin->GetOrAddInteger("rad_vet","books_every",1), 1);
       if (!(cln_dvtol >= 0.0)) {

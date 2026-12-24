@@ -122,6 +122,10 @@ bool vet_cy_add = false;   // cyl_add: where objects overlap their T - cyl_t_bg 
 // cyl_vx (Cartesian mesh): a uniform gas velocity along x; cyl_s_grad g: the background's
 // T^4 (so S) linear in the Cartesian x, T_bg (1 + g x)^(1/4) (test fvc_memo_dsb)
 Real vet_cy_vx = 0.0, vet_cy_sg = 0.0;
+// cyl_atm_h H > 0 (sp, objects sph): a grey atmosphere tau = exp(-(r - cyl_atm_r)/H), rho =
+// cyl_rho_bg tau, T = cyl_t_bg (3/4 (tau + 2/3))^(1/4); an object at the distance d is a
+// smooth spot on it: rho and T times (cyl_rho, cyl_t)^exp(-(d/cyl_r)^2) (test star_spots)
+Real vet_cy_ah = 0.0, vet_cy_ar = 1.0;
 
 // radshock: the two Dirichlet end states (rho, v, E_gas, E_rad, F_rad)
 Real vet_rs_l[5] = {1.0, 0.0, 1.0, 0.0, 0.0};
@@ -348,6 +352,10 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
     }
     if (pin->DoesParameterExist("problem","cyl_s_grad")) {
       vet_cy_sg = pin->GetReal("problem","cyl_s_grad");
+    }
+    if (pin->DoesParameterExist("problem","cyl_atm_h")) {
+      vet_cy_ah = pin->GetReal("problem","cyl_atm_h");
+      vet_cy_ar = pin->GetReal("problem","cyl_atm_r");
     }
     vet_cy_gm1 = pmbp->phydro->peos->eos_data.gamma - 1.0;
     user_srcs_func = RadVetCylGas;
@@ -912,6 +920,20 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
                      pin->GetReal("problem","lat_l3") : 0.0;
     const Real gvr = pin->DoesParameterExist("problem","gas_vr") ?
                      pin->GetReal("problem","gas_vr") : 0.0;
+    // (read only when named): gas_vr0 a constant v_r, ghosts included; rho_exp = H the
+    // density times exp(-(x1 - x1min)/H)
+    const Real gv0 = pin->DoesParameterExist("problem","gas_vr0") ?
+                     pin->GetReal("problem","gas_vr0") : 0.0;
+    const Real rhx = pin->DoesParameterExist("problem","rho_exp") ?
+                     pin->GetReal("problem","rho_exp") : 0.0;
+    // (read only when named): edge_f the density times it beyond x1 = edge_r
+    const Real edf = pin->DoesParameterExist("problem","edge_f") ?
+                     pin->GetReal("problem","edge_f") : 1.0;
+    const Real edr = (edf != 1.0) ? pin->GetReal("problem","edge_r") : 0.0;
+    // (sp, read only when named): spot_w, the light e_amp in a ball of that width about
+    // the point r0 in the middle of the wedge
+    const Real spw = pin->DoesParameterExist("problem","spot_w") ?
+                     pin->GetReal("problem","spot_w") : 0.0;
     // read only when named: gas_vth sets
     // v_theta = gas_vth sin(pi (x2 - x2min)/(x2max - x2min)) (sp: a lateral flow, zero at
     // reflecting theta walls); gas_teq = true puts the gas at T = (E/arad)^(1/4) of the
@@ -1137,6 +1159,11 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
         uh(m,IEN,k,j,i) += ebz;
       }
       Real x = (r - r0)/wid;
+      if (spw > 0.0 && sp) {
+        const Real tc = x2a + 0.5*x2l, dp = x3v(m,k) - x3a - 0.5*x3l;
+        const Real ca = cos(x2v(m,j))*cos(tc) + sin(x2v(m,j))*sin(tc)*cos(dp);
+        x = sqrt(fmax(r*r + r0*r0 - 2.0*r*r0*ca, 0.0))/spw;
+      }
       u0(m,radvet::VET_E,k,j,i) = fmax(eout + eamp*exp(-x*x), efl);
       if (lamp != 0.0 && sp) {
         u0(m,radvet::VET_E,k,j,i) *= 1.0 + lamp*cos(ll2*M_PI*(x2v(m,j) - x2a)/x2l)
@@ -1169,12 +1196,21 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
       }
       if (gteq) {
         // CSMHD: the gas in equilibrium with E keeps the field's |B|^2/2 (b_azi) in IEN
-        uh(m,IEN,k,j,i) = dgas*sqrt(sqrt(u0(m,radvet::VET_E,k,j,i)/ara))/gm1 + ebz;
+        uh(m,IEN,k,j,i) = uh(m,IDN,k,j,i)*sqrt(sqrt(u0(m,radvet::VET_E,k,j,i)/ara))/gm1 + ebz;
       }
-      if (gvr != 0.0) {
-        Real vr = gvr*sin(M_PI*(r - x1a)/x1l);
-        uh(m,IM1,k,j,i) = dgas*vr;
-        uh(m,IEN,k,j,i) += 0.5*dgas*vr*vr;
+      if (rhx != 0.0) {
+        const Real fr = exp(-(r - x1a)/rhx);
+        uh(m,IDN,k,j,i) *= fr;
+        uh(m,IEN,k,j,i) *= fr;
+      }
+      if (edf != 1.0 && r > edr) {
+        uh(m,IDN,k,j,i) *= edf;
+        uh(m,IEN,k,j,i) *= edf;
+      }
+      if (gvr != 0.0 || gv0 != 0.0) {
+        Real vr = gvr*sin(M_PI*(r - x1a)/x1l) + gv0;
+        uh(m,IM1,k,j,i) = uh(m,IDN,k,j,i)*vr;
+        uh(m,IEN,k,j,i) += 0.5*uh(m,IDN,k,j,i)*vr*vr;
       }
       if (gvt != 0.0 && sp) {
         Real vt = gvt*sin(M_PI*(x2v(m,j) - x2a)/x2l);
@@ -1381,7 +1417,7 @@ void RadVetCylGas(Mesh *pm, const Real bdt) {
   }
   const Real rb = vet_cy_rhob, tb = vet_cy_tb, gm1 = vet_cy_gm1;
   const bool add = vet_cy_add;
-  const Real vx = vet_cy_vx, sgr = vet_cy_sg;
+  const Real vx = vet_cy_vx, sgr = vet_cy_sg, ah = vet_cy_ah, ar = vet_cy_ar;
   par_for("vet_cyl_reset", DevExeSpace(), 0,nmb1,0,(n3-1),0,(n2-1),0,(n1-1),
   KOKKOS_LAMBDA(int m, int k, int j, int i) {
     Real xv, yv, zv;
@@ -1404,7 +1440,18 @@ void RadVetCylGas(Mesh *pm, const Real bdt) {
                      : 0.0;
     }
     Real d = rb, t = (sgr != 0.0) ? tb*pow(fmax(1.0 + sgr*xv, 0.0), 0.25) : tb;
-    for (int c = 0; c < nc; ++c) {
+    if (ah > 0.0) {
+      const Real tau = exp(-(sqrt(SQR(xv) + SQR(yv) + SQR(zv)) - ar)/ah);
+      d = rb*tau;
+      t = tb*pow(0.75*(tau + 2.0/3.0), 0.25);
+      for (int c = 0; c < nc; ++c) {
+        const Real g = exp(-(SQR(xv - p.v[c][0]) + SQR(yv - p.v[c][1]) +
+                             SQR(zv - p.v[c][6]))/SQR(p.v[c][2]));
+        d *= pow(p.v[c][3], g);
+        t *= pow(p.v[c][4], g);
+      }
+    }
+    for (int c = 0; c < ((ah > 0.0) ? 0 : nc); ++c) {
       bool in;
       if (p.v[c][5] > 1.5) {
         in = (SQR(xv - p.v[c][0]) + SQR(yv - p.v[c][1]) + SQR(zv - p.v[c][6])

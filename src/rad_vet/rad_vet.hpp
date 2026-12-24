@@ -29,6 +29,7 @@
 #include "parameter_input.hpp"
 #include "tasklist/task_list.hpp"
 #include "bvals/bvals.hpp"
+#include "outputs/io_wrapper.hpp"
 #include "utils/host_pump.hpp"
 #include "utils/time_table.hpp"
 #include "rad_vet/params/rad_vet_defs.hpp"
@@ -49,6 +50,7 @@ struct ScBkLGeoT {
   DvceArray1D<int> gst, gnp;
 };
 struct ScOvRd;
+struct TrkData;   // rays/sc_trk.hpp
 //----------------------------------------------------------------------------------------
 //! \class RadiationVet
 //! \brief the grey M1 / VET radiation module
@@ -778,6 +780,9 @@ class RadiationVet {
   Real cln_tol_nl = 1.0e-11;    // newton_tol: Newton tolerance (relative dE, dT, dv)
   Real cln_flrun = 0.0;         // the last write-back's implicit_pos_floor creation
   int cln_flrid = -1;           // its cycle and t2s, 4 ncycle + t2_solve
+  int trk_node = 0;             // dbg_trk_node (test): ranks taken as one node
+  bool trk_edge = false;        // dbg_trk_edge (test): the held light lies across 2^32
+  bool cln_laydbg = false;      // dbg_lay_book (test): the energy at a layer interface
   int cln_dbginf = -1;          // dbg_inf (test): the cycle of the injected inf
   // dbg_poison (TEST only): the poison of invalid slots (NaN or 1e300), cln_poisonon: on
   Real cln_poison = 0.0;
@@ -896,11 +901,21 @@ class RadiationVet {
   bool cln_bon = false;         // this solve takes it (Newton passes with a valid K1)
   Real cln_tolb = 0.0;          // its tolerance of the pass (kappa x time error)
   Real cln_bmax = 1.0e-7;       // newton_conv_max
+  bool cln_phirk = false;       // phi_rows (key)
+  bool cln_phir = false;        // the write-back's Phi = the rows' flux, al, ar, source of
+                                // the last linear solve (CLF_QL) at its solution
+  Real cln_acc = 0.0;           // newton_acc: relative error wanted of E and T (0: the
+                                // changes over the rows' gross terms, newton_conv_max)
+  bool cln_last = false;        // the pass may be the last (its linear solve to newton_acc)
+  Real cln_rlin = 0.0;          // largest residual a linear solve left (its rows' norm)
+  void NetChange(const int n);  // verbose >= 2: the pass's change of E over E itself
   DvceArray4D<Real> cln_ftl;   // sph: (m, dir, b, j) the rays' face vector a.e_b/area
   Real cln_ftw = -1.0;         // the column width it was made with
   void FaceTilt(const SolveArgs &x);
   // (the gas-coupled passes < cln_optn remake opacities and face coefficients)
   bool PassCoefs() const {return cln_feedback;}
+  bool cln_cearly = false;     // closure_early: stage 2's sweep after pass 0 where stage
+  Real cln_ctr[2] = {-1.0, -1.0};   // 1's contraction (E, v; < 0: none) puts it settled
   int cln_bookn = 1;           // books_every: cycles between HrBooks' printed sums
   Real cln_dvtol = 1.0e-7;     // newton_dv_tol (0: the velocity test takes tol_nl)
   DvceArray5D<Real> cln_wci;    // E before a backward-Euler solve's last pass
@@ -973,6 +988,7 @@ class RadiationVet {
   Real RedoMix(const Real sc[]);
   int cln_redo_m = 1;        // closure_redo_min: redos made in any case
   bool cln_mgop = true;      // solver_mg_operator: the mg's mesh residual, all couplings
+  bool cln_lrat = false;     // closure_line_ratio: J and the ratios to it (ClosureLine)
   Real cln_redo_w = 1.0;     // closure_redo_relax: a redo's closure moves this share
                              // of the way to the end state's (1: all of it)
   bool ClosureRedo();
@@ -1001,6 +1017,8 @@ class RadiationVet {
   WorkVec cln_w;                 // work vectors (CLW_*)
   FaceVars cln_fc1, cln_fc2, cln_fc3;   // face variables (CLF_*)
   void LayerMatch(const FaceVars &f, const int n);   // rad_vet_update.cpp
+  void LayerBook(const DvceArray5D<Real> &own);
+  void LayerRowBook(const FaceVars &f);
   void LayerShare(const SolveArgs &x);   // rad_vet_update.cpp
   void LayerOperatorMatch(const int src, const int dst);   // rad_vet_solver.cpp
   bool cln_tej = false;         // thin_ej (WriteBack): a thin cell's E toward the rays' J, E += e^-(tau/tej_tau) (J - E)
@@ -1292,6 +1310,132 @@ class RadiationVet {
   void FvcWireReport(const int stage);   // FVCWIRE line (rank 0), counts reset
   // ray_fvc (rays/sc_fvc_cart.cpp): the one exact-crossing walk, Cartesian slab
   bool vgd_fvc = false, fvc_on = false, fvc_cold = true;
+  // ray_trk (rays/sc_trk.cpp): shared straight tracks on a sp wedge in place of the walk's
+  // pass (sets vgd_fvc: the rows then read the booked face sums).  trk_set: core p strata,
+  // azimuths, tangent p strata; trk_store: GB of light per batch of shells (no bit depends on it).  Of
+  // the past the lines hold nothing: vgd_tds, vgd_tdp, vgd_tdo, trk_cur are numbers of the
+  // MeshBlocks' cells (kTrkPast), which TrkLoad takes the time term from
+  bool vgd_trk = false;
+  bool trk_ntn = false;   // ray_trk_nt named in the deck
+  int trk_set[5] = {16, 12, 0, 0, 1};   // [3], [4]: ray_trk_nta, ray_trk_lock
+  // no ray_trk_nt named: the tangent lines follow from the mesh and the angle between the
+  // lines a cell sees near its horizon (TrkSetup)
+  bool trk_angn = false;  // ray_trk_ang named in the deck
+  Real trk_ang = 2.0*M_PI/192.0;
+  Real trk_store = 3.0;
+  // ray_trk_old: 0 static lines, the time derivative in the E row alone
+  int trk_old = 3;
+  static constexpr int kTrkPast = 7;   // a cell's numbers a past state: chi, S, v/c, the
+                                       // digits chi and S as stored leave out
+  // a second-order build (vgd_tds: x, vgd_tdp: I^n): old light trk_b[0] x + trk_b[1] I^n
+  bool trk_s2 = false;
+  Real trk_b[2] = {1.0, 0.0};
+  std::shared_ptr<TrkData> trk;
+  bool trk_shell = true;   // ray_trk_shell: the shell-mean light told exactly
+  RayArr5D trk_cur;
+  int trk_leaves = 8;     // runs of lines tallied alone: the most ranks (rays/sc_trk.hpp)
+  // ray_trk_merge (rays/sc_trk.hpp, TrkRungs): lines merged on their way out above the
+  // photosphere, from the mesh's shell trk_rung on (-1: nowhere, -2: not known yet, the
+  // first lines wait for the first build's opacity; in the restart file)
+  bool trk_merge = false;
+  int trk_rung = -2;
+  int trk_rungl = -2;     // (a restart: that of the file's lines, on which its lag lies)
+  int trk_hang = -1;      // the ladder's face the core lines hang on (-1: the base)
+  int trk_i0 = -1;        // the lines' first shell (both also in a repeated step's copy)
+  int trk_own = 0;         // ray_trk_own: shells below this one have tangents of their own
+  // the lines know the photosphere's rung: to merge above it, or for own tangents below
+  bool TrkPhoto() const {return trk_merge || trk_own < 0;}
+  bool trk_thin = true;   // ray_trk_thin: fewer azimuths well below the rungs (trk::Rungs)
+  ParameterInput *pin_trk_ = nullptr;
+  std::vector<int> trk_faces;   // the rungs, on whole mesh's shells
+  void TrkRungMove();
+  void TrkRungStart(const std::vector<Real> &rf);
+  void TrkRungSet(const int k);
+  bool trk_put = false;   // (TrkLoad: this build's cells are kept)
+  std::vector<RayArr5D> trk_free;
+  RayArr5D TrkMake(const char *n) const;
+  void TrkSetup(int i0 = -1);
+  int TrkBase() const;
+  void TrkMove(const int i0);
+  bool TrkLagNew();   // (false: no second state to make it from)
+  int trk_nnew[2] = {0, 0};   // (new lines whose old light was made anew; lost)
+  void TrkTurns(const std::function<void(int, bool)> &walk);
+  // the light's lag behind the static one at the lines' points (TrkPts), with each state of
+  // the cells; the stretches ray_trk_hold c dt long (0: every crossing)
+  Real trk_hold = 1.0, trk_holdr = 0.25;   // (and at most ray_trk_hold_r r)
+  // (rows: those of the stretches that reach above the ray cut it was made with, TrkPts::up)
+  struct TrkLagOf {RayArr5D first; DvceArray1D<float> second; int cut, m;};
+  std::vector<TrkLagOf> trk_lags;
+  DvceArray1D<float> TrkLag(const RayArr5D &x, const bool make);
+  // rays_td_old = host: a second-order build writes its lag over that of I^{n-1}, which it
+  // alone reads: two lags on the device, not three.  A step tried again takes I^{n-1}'s from
+  // its copy in pinned host memory, made a step before, when it was I^n's: sent behind that
+  // build's batches (TrkLagSend).  trk_lagm: the copies, by the time of their light
+  struct TrkLagHost {
+    Kokkos::View<float*, LayoutWrapper, Kokkos::SharedHostPinnedSpace> v;
+    size_t n = 0;
+    Real t = 0.0;
+    int cut = 0, m = 0;
+    bool ok = false;
+  };
+  TrkLagHost trk_lagm[2];
+  bool trk_lagh = false;
+  void TrkLagDrop() {   // (they are of other lines, points or light now)
+    hostpump::late.Finish();
+    trk_lagm[0].ok = trk_lagm[1].ok = false;
+  }
+  TrkLagHost *TrkLagSlot(const Real t, const bool make);
+  void TrkLagBack();
+  DvceArray1D<float> TrkLagOver();
+  size_t TrkLagSend(const DvceArray1D<float> &e);
+  int TrkHoldNow() const;
+  void TrkHoldTo(const int m);
+  void TrkThin();   // (an accepted step: fewer points for a longer step)
+  // in the restart file, behind all records (its name, where, a file a rank)
+  std::string trk_rstf;
+  IOWrapperSizeT trk_rsta = 0;
+  bool trk_rst1 = false;
+  void TrkLagWrite(IOWrapper &f, const IOWrapperSizeT at, const bool one);
+  void TrkLagRead();
+  // I^0's lines (first shell), cut, first rung, hanging face, points and lag, for the first
+  // step's redos
+  int trk_0[5] = {0, 0, -1, -1, 0};
+  HostArray1D<float> trk_0l;
+  void TrkRedo(const bool save);
+  void TrkLeaves(TrkData &D, const Real top, const std::function<void(int)> &walk,
+                 const bool sides = true);
+  void TrkLayOwn(const int ib, const DvceArray1D<Real> &own);
+  void TrkLayBook(const DvceArray1D<Real> &own, const DvceArray4D<Real> &raw);
+  void TrkHin();
+  // the tallies and a batch's light, a build's alone, over the solver's scratch
+  bool trk_inb = false;            // (a build is on: that scratch is dead)
+  int64_t TrkScratchNeed() const;
+  void TrkScratch();
+  void TrkScratchDrop();
+  void TrkSpent(const DvceArray1D<Real> &a);
+  // (o: not the present cells but a state x held of them, its rates q (x - y)/x)
+  struct TrkPast {RayArr5D x, y; Real q;};
+  void TrkLoad(const TrkPast *o = nullptr);
+  void TrkPass();
+  template <int G, bool DOP, bool TD, bool RUNG>
+  void TrkWalk(TrkData &D, const int ib, const bool first);
+  void TrkWalkOn(TrkData &D, const bool dop, const bool td, const int ib, const bool first);
+  void TrkBookOn(TrkData &D, const int ib, const Real top, const int lv,
+                 const bool sides);
+  template <int G> void TrkWalkAs(TrkData &D, const bool dop, const bool td, const int ib,
+                 const bool first);
+  template <int G> void TrkBook(TrkData &D, const int ib, const Real top, const int lv,
+                                const bool sides);
+  void TrkClosure();
+  void TrkTdInit();
+  // static lines: the light's change while it crosses its path, against the lines' error
+  void TrkDelay();
+  bool trk_dl = false;             // (above it at the last step)
+  void TrkRstLoad(const RayArr5D &x, const int q);
+  void TrkTdCopy();
+  void TrkTdSpare();
+  void TrkTdPoison();
+  void TrkTdVec(const bool bdf, const Real b0, const Real b1);
   int fvc_t[3] = {1, 1, 1}, fvc_nt[3] = {1, 1, 1}, fvc_ntile = 1, fvc_tf = 1;
   int fvc_par = 0, fvc_maxo = 0, fvc_nlev = 0;
   bool fvc_nwp = false, fvc_psol = false;   // pass writes no planes; planes solved once
@@ -1603,6 +1747,11 @@ class RadiationVet {
   void MemArenaInit(ParameterInput *pin, int nmb, int niw, int n3, int n2, int n1);
   bool MemArenaRays(ScRag &a, int64_t n);
   void MemArenaGrow(int64_t need, bool keep = true);
+  void MemArenaRemake(int64_t need);
+  std::pair<const Real *, const Real *> MemArenaRange() const {
+    return {marena.data(), marena.data() + marena.extent(0)};
+  }
+  void MemArenaRestored(const Real *lo, const Real *hi);
   void MemArenaSeal();
   void BindWorkVecs();   // cln_w.o, .s at the first solve (mem_arena)
   // vet_gd_band_ring: the ragged array keeps each shell's interior only and lends a shell
@@ -2337,7 +2486,7 @@ class RadiationVet {
   // ray_fvc: the stored rays' memory X^n (vgd_tds, kept at the last accept, I^0 made) is
   // on the set the E rows read (ScTd's a: its own set or the switch's remap)
   bool FvcMemReady() const {
-    return vgd_fvc && vgd_tds.is_allocated() && !vgd_tdf &&
+    return vgd_fvc && !vgd_trk && vgd_tds.is_allocated() && !vgd_tdf &&
            (vgd_alpha == vgd_tda || HrTdRemapped());
   }
   // the E rows' memory: true the rays' sum_d w_d X^n_d (+ fvc_xn), false E^n
@@ -2360,19 +2509,21 @@ class RadiationVet {
   // restart channels: I^n, (the one build: I^{n-1} and its time, HrTdRst), iw's
   // E^n, vgd_tda
   // (the one build: I^{n-1}, its time and, with a rotating set, its set vgd_tdoa)
+  // HrTdNd: channels of one light: the directions; ray_trk: chi and S (static lines: none)
+  int HrTdNd() const {return !vgd_trk ? vgd_n : ((trk_old != 0) ? kTrkPast : 0);}
   int HrTdNch() const {
-    return 2*vgd_n + 3 + (ScRotOn() ? 1 : 0);
+    return 2*HrTdNd() + 3 + (ScRotOn() ? 1 : 0);
   }
   // HrTdOff: where a restart's I^n starts (0), -1: not this run's layout (also a file
   // without I^{n-1}, vgd_n + 2 channels, and one with or without the set of I^{n-1},
   // HrTdFileOld)
   int HrTdOff() const {
     if (vgd_tdrh.extent_int(1) == HrTdNch()) return 0;
-    return (vgd_tdrh.extent_int(1) == vgd_n + 2 || HrTdFileOld()) ? 0 : -1;
+    return (vgd_tdrh.extent_int(1) == HrTdNd() + 2 || HrTdFileOld()) ? 0 : -1;
   }
   bool HrTdFileOld() const {
     const int e = vgd_tdrh.extent_int(1);
-    return e == 2*vgd_n + 3 || e == 2*vgd_n + 4;
+    return e == 2*HrTdNd() + 3 || e == 2*HrTdNd() + 4;
   }
   ScIView HrTdVi();
   DvceArray1D<int> vgd_tdwi;   // band ring: vgd_i's compact slabs, wi 0

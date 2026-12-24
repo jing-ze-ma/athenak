@@ -62,6 +62,8 @@ tfloor = 134104228155.32465
 wb_rmax = 4.231839e+12
 
 <rad_vet>
+# (the lines of ray_trk: thin shells must name the angle)
+ray_trk_ang = 0.3
 steady_tol = 1.0e-11  # pinned: the default before cleanup 12-14
 floorcap_v = 3e7
 floorcap_rho = 1e-14

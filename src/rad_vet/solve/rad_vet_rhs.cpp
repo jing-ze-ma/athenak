@@ -131,14 +131,11 @@ void RadiationVet::RhsCells(const SA *px, const SolveArgs &xh, const bool faces)
         ba += bt*x.w(m,CLW_A1+n,k,j,i)/x.c;
       }
       // the comoving E the gas exchanges with, E (1 - beta^2/2 + beta.a/c) - 2 beta.y >=
-      // 0: a cut only past that bound, |y| > E/(2 |beta|) (none at |y| ~ E, a free
-      // stream); the gas eint takes the same sb (CLW_EP): energy exact
+      // 0 for |y| <= E/(2 |beta|), any realisable flux: past it only counted; the gas eint
+      // takes the same sb (CLW_EP): energy exact
       ek = fmax(x.w(m,CLW_EK,k,j,i), 0.0);
       gm = 1.0 - 0.5*b2;
-      if (2.0*by > (gm + ba)*ek) {
-        by = 0.5*(gm + ba)*ek;
-        ClampCount(x.ccnt, VET_CC_Y);
-      }
+      if (2.0*by > (gm + ba)*ek) ClampCount(x.ccnt, VET_CC_Y);
       // sb = hcke [dop E + 2 beta.F'/c] with the comoving flux F' = F - a E
       dop = 0.5*b2 + ba;
       const Real bp = ba*x.w(m,CLW_EK,k,j,i);
@@ -403,6 +400,10 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat, const bool fac
   if (x.feedback) MlatMean(CLW_SG);
   // an empty cell (no energy, no flux): its rows at 1e-12 of the largest scale
   auto w = cln_w;
+  // newton_acc: the E row's scale is its right side B itself (T eliminated), at least the
+  // round-off of the gross terms over the accuracy asked for
+  const bool net = (cln_acc > 0.0);
+  const Real ro = net ? 16.0*std::numeric_limits<Real>::epsilon()/cln_acc : 0.0;
   Real smax[2] = {0.0, 0.0};
   // flat range reduction
   const int n1 = ie - is + 1, n2 = je - js + 1, nji = n2*n1, nkji = (ke - ks + 1)*nji;
@@ -410,7 +411,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat, const bool fac
   KOKKOS_LAMBDA(const int idx, Real &se, Real &sg) {
     const int m = idx/nkji, k = ks + (idx%nkji)/nji, j = js + (idx%nji)/n1;
     const int i = is + idx%n1;
-    se = fmax(se, w(m,CLW_SE,k,j,i));
+    se = fmax(se, net ? fabs(w(m,CLW_EK,k,j,i)) : w(m,CLW_SE,k,j,i));
     sg = fmax(sg, w(m,CLW_SG,k,j,i));
   }, Kokkos::Max<Real>(smax[0]), Kokkos::Max<Real>(smax[1]));
 #if MPI_PARALLEL_ENABLED
@@ -420,7 +421,8 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat, const bool fac
   const Real fsg = fmax(1.0e-12*smax[1], 1.0e-300);
   SolveFor("cln_sfloor", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    w(m,CLW_SE,k,j,i) = fmax(w(m,CLW_SE,k,j,i), fmax(fse, 1.0e-300));
+    const Real s = net ? fmax(w(m,CLW_B,k,j,i), ro*w(m,CLW_SE,k,j,i)) : w(m,CLW_SE,k,j,i);
+    w(m,CLW_SE,k,j,i) = fmax(s, fmax(fse, 1.0e-300));
     w(m,CLW_SG,k,j,i) = fmax(w(m,CLW_SG,k,j,i), fsg);
   });
 }

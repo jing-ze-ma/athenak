@@ -268,7 +268,84 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     // ray_fvc (read only when named, false): the one exact-crossing walk (Cartesian slab,
     // rays/sc_fvc_cart.cpp); the E rows then take the rays' booked face sums
     // (ray_face_own true unless named)
-    if (pin->DoesParameterExist("rad_vet","ray_fvc")) {
+    // ray_trk (read only when named, false): shared straight tracks (sp wedge;
+    // rays/sc_trk.cpp); the rows read its face sums as ray_fvc's.  ray_trk_nc, _npsi, _nt
+    // the line set, ray_trk_store GB of light per batch, ray_trk_leaves
+    // the runs of lines added as a tree (>= the ranks)
+    // (the angle: also without ray_trk, as a star's deck names it for either rays)
+    if (pin->DoesParameterExist("rad_vet","ray_trk_ang")) {
+      trk_angn = true;
+      trk_ang = pin->GetReal("rad_vet","ray_trk_ang");
+    }
+    if (pin->DoesParameterExist("rad_vet","ray_trk") &&
+        pin->GetBoolean("rad_vet","ray_trk")) {
+      vgd_trk = vgd_fvc = true;
+      trk_lagh = vgd_tdoh_on;   // (their light's lag; the states of the cells are small)
+      vgd_tdoh_on = false;
+      if (!pin->DoesParameterExist("rad_vet","ray_face_own")) {cln_rfown = true;}
+      // ray_trk_ang: the angle (radians) between the lines a cell sees near its horizon;
+      // the tangent lines follow from it and the mesh (TrkSetup).  ray_trk_nt names them
+      // instead (the angle is then not read): 0 a tangent family for two shells (_nta
+      // azimuths), -1 a family a shell, both with exact shell volumes, their azimuths turned
+      // from family to family; > 0 strata in p.  _nc, _npsi: the core lines; _lock: core strata that share a direction and
+      // split the cell
+      const char *nm[5] = {"ray_trk_nc", "ray_trk_npsi", "ray_trk_nt", "ray_trk_nta",
+                           "ray_trk_lock"};
+      for (int a = 0; a < 5; ++a) {
+        if (pin->DoesParameterExist("rad_vet",nm[a])) {
+          trk_set[a] = pin->GetInteger("rad_vet",nm[a]);
+          if (a == 2) {trk_ntn = true;}
+        }
+      }
+      if (!(trk_ang > 0.0) || (!trk_ntn && trk_set[3] > 0)) {
+        std::cout << "### FATAL ERROR in " << __FILE__ << std::endl
+                  << "<rad_vet>/ray_trk: ray_trk_ang > 0; ray_trk_nta only with ray_trk_nt"
+                  << std::endl;
+        std::exit(EXIT_FAILURE);
+      }
+      if (trk_set[2] == 0 && trk_set[3] == 0) {trk_set[3] = 8;}
+      if (pin->DoesParameterExist("rad_vet","ray_trk_old")) {
+        trk_old = pin->GetInteger("rad_vet","ray_trk_old");
+        if (trk_old != 0 && trk_old != 3) {
+          std::cout << "### FATAL ERROR in " << __FILE__ << std::endl
+                    << "<rad_vet>/ray_trk_old = 3 or 0" << std::endl;
+          std::exit(EXIT_FAILURE);
+        }
+      }
+      trk_hold = pin->GetOrAddReal("rad_vet", "ray_trk_hold", trk_hold);
+      trk_holdr = pin->GetOrAddReal("rad_vet", "ray_trk_hold_r", trk_holdr);
+      // (into the restart file's deck: the same bits on another number of ranks)
+      trk_leaves = pin->GetOrAddInteger("rad_vet","ray_trk_leaves",trk_leaves);
+      if (pin->DoesParameterExist("rad_vet","ray_trk_shell")) {
+        trk_shell = pin->GetBoolean("rad_vet","ray_trk_shell");
+      }
+      // ray_trk_own (read only when named, -1): below this shell of the mesh every shell
+      // has a family of tangents of its own, above it two shells share one; -1: below
+      // the first rung (the photosphere), everywhere without one; 0: nowhere
+      trk_own = -1;
+      if (pin->DoesParameterExist("rad_vet","ray_trk_own")) {
+        trk_own = pin->GetInteger("rad_vet","ray_trk_own");
+      }
+      // ray_trk_merge (read only when named, false): lines merge on their way
+      // out above the photosphere, on faces ang^2 apart in ln r (rays/sc_trk_geo.hpp, Merge)
+      if (pin->DoesParameterExist("rad_vet","ray_trk_merge")) {
+        trk_merge = pin->GetBoolean("rad_vet","ray_trk_merge");
+      }
+      if (TrkPhoto()) {
+        if (pin->DoesParameterExist("rad_vet","ray_trk_thin")) {
+          trk_thin = pin->GetBoolean("rad_vet","ray_trk_thin");
+        }
+        pin_trk_ = pin;
+        trk_rung = pin->GetOrAddInteger("rad_vet","ray_trk_rung_now",-2);
+        trk_rungl = pin->GetOrAddInteger("rad_vet","ray_trk_rung_line",-2);
+      }
+      if (pin->DoesParameterExist("rad_vet","ray_trk_store")) {
+        trk_store = pin->GetReal("rad_vet","ray_trk_store");
+      }
+      if (pin->DoesParameterExist("rad_vet","dbg_fvc_wire")) {
+        fvc_wire = pin->GetBoolean("rad_vet","dbg_fvc_wire");
+      }
+    } else if (pin->DoesParameterExist("rad_vet","ray_fvc")) {
       vgd_fvc = pin->GetBoolean("rad_vet","ray_fvc");
       if (vgd_fvc && !pin->DoesParameterExist("rad_vet","ray_face_own")) {cln_rfown = true;}
       // (diagnostics, read only when named: ray_fvc_dbg bits 1 no face slopes, 2 constant
@@ -289,6 +366,14 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       if (pin->DoesParameterExist("rad_vet","dbg_fvc_wire")) {
         fvc_wire = vgd_fvc && pin->GetBoolean("rad_vet","dbg_fvc_wire");
       }
+    }
+    // closure_line_ratio (read only when named; default: with ray_trk): the closure's
+    // course in time by the light's size and the ratios to it, not by the raw moments
+    // (ClosureLine).  Free in the settled state (evolved m35, steps 25 to 48: .990 s a step
+    // with it, .995 without); the first steps after a change of rays take 4 % more
+    cln_lrat = vgd_trk;
+    if (pin->DoesParameterExist("rad_vet","closure_line_ratio")) {
+      cln_lrat = pin->GetBoolean("rad_vet","closure_line_ratio");
     }
     // ray_face_own (read only when named, false): FaceBracket fits the half ranges to the
     // rays' own face sum (RayFace), not RayFaceDepth's blend with the cells' fluxes

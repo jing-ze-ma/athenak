@@ -900,6 +900,56 @@ void FacePreFill(const SA &x, const int dir, const int m, const int k,
   p.on = true;
 }
 
+//----------------------------------------------------------------------------------------
+//! \fn void EndSlope
+//! \brief ray_trk: the outflow c H of an open x1 face as the row of its end cell e and the
+//! next one n, hp E_e - g E_n.  The lines' light out holds e's own S and S's slope between
+//! e and n (TrkRise).  All of it as a ratio to E_e, taken on in time, answers a change of
+//! E_e a step late with the wrong sign: from 2.4 depths on it swings, more each step
+//! (trkgeo/growth.py).  So h E_e + g (q E_e - E_n), g the lines' answer to the slope, by the
+//! depths of the cells, q the rays' J_n/J_e of the same builds as h: at that ratio the
+//! lines' own outflow whatever g is, for E and time to second order.  f the face, s its side
+
+template <typename SA>
+KOKKOS_INLINE_FUNCTION
+void EndSlope(const SA &x, const int m, const int k, const int j, const int f, const int s,
+              const Real h, Real &hp, Real &g) {
+  const int e = s ? f - 1 : f, n = s ? f - 2 : f + 1;
+  hp = h;
+  g = 0.0;
+  const Real je = x.cs(m,CLN_J,k,j,e), jn = x.cs(m,CLN_J,k,j,n);
+  if (!(je > 0.0 && jn > 0.0)) {return;}
+  Real wl, wr, tg[4];
+  HcTauW(x, 0, m, k, j, s ? e : n, wl, wr, tg);   // (the half depths beside their face)
+  const Real te = tg[s ? 1 : 0], tn = tg[s ? 0 : 1];
+  if (!(te > 0.0 && tn > 0.0)) {return;}
+  // the light out of a unit slope along each of four directions of the half range (Gauss)
+  constexpr Real mu[4] = {0.06943184420297371, 0.33000947820757187, 0.6699905217924281,
+                          0.9305681557970263};
+  constexpr Real w[4] = {0.17392742256872692, 0.3260725774312731, 0.3260725774312731,
+                         0.17392742256872692};
+  Real a = 0.0;
+  for (int b = 0; b < 4; ++b) {
+    const Real d = 2.0*te/mu[b];
+    a += 0.5*w[b]*mu[b]*((d > 1.0e-2) ? 1.0 + exp(-d) + 2.0*expm1(-d)/d : d*d/6.0);
+  }
+  g = a*te/(te + tn)*tn/fmax(te, tn);
+  hp = h + g*jn/je;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn int EndFace
+//! \brief the second cell of an open x1 face's flux al E_l + ar E_r (ray_trk): the cell
+//! beyond the face does not exist, its weight is that of the end cell's inner neighbour
+//! (EndSlope); 0: the face's two cells are its neighbours, 1, -1 the low, high end
+
+template <typename SA>
+KOKKOS_FORCEINLINE_FUNCTION
+int EndFace(const SA &x, const int dir, const int m, const int k, const int j, const int i) {
+  if (SA::inr || !x.trk || dir != 0 || (i != x.is && i != x.ie + 1)) {return 0;}
+  return !IsBoundaryFace(x, 0, m, k, j, i) ? 0 : ((i == x.is) ? 1 : -1);
+}
+
 template <typename SA>
 KOKKOS_INLINE_FUNCTION
 void FaceWeights(const SA &x, const int dir, const int m, const int k,
@@ -924,10 +974,14 @@ void FaceWeights(const SA &x, const int dir, const int m, const int k,
   if (!SA::inr && pos == lo && FaceBc(x, m, 2*dir) != VET_IBC_PERIODIC) {
     if (!IsOpenFace(x, m, 2*dir)) return;   // (a wall; an imposed flux is all source)
     const bool beam = x.use_beam && dir == 0 && x.beam(m,k-x.ks,j-x.js) > 0.0;
-    ar = x.c*x.cs(m,(bk ? FiSlot(false) + 2*dir : CLN_HM + dir),k,j,i);
-    if (ba) ar += x.c*fmin(x.cs(m,CLN_HP,k,j,i) + x.cs(m,CLN_HM,k,j,i), 0.0)*
+    // (ray_trk: FaceBracket's, so that the net flux at E = J is the lines' own)
+    const bool tf = x.trk && dir == 0;
+    ar = tf ? x.c*x.fc[0](m,CLF_HM,k,j,i) :
+         x.c*x.cs(m,(bk ? FiSlot(false) + 2*dir : CLN_HM + dir),k,j,i);
+    if (ba && !tf) ar += x.c*fmin(x.cs(m,CLN_HP,k,j,i) + x.cs(m,CLN_HM,k,j,i), 0.0)*
                   (AreaRatio(x, 0, m, k, j, i, k, j, i) - 1.0);
     // (an open end carries a E, the end cell's on outflow)
+    if (tf) {al = x.c*x.fc[0](m,CLF_HP,k,j,i);}   // (EndFace)
     if (x.feedback && !x.hi && IsOpenFace(x, m, 2*dir) && !beam) {
       ar += fmin(FaceNormalPart(x, CLW_A1, dir, m, k, j, i, k, j, i), 0.0);
     }
@@ -935,9 +989,12 @@ void FaceWeights(const SA &x, const int dir, const int m, const int k,
   }
   if (!SA::inr && pos == hi && FaceBc(x, m, 2*dir+1) != VET_IBC_PERIODIC) {
     if (!IsOpenFace(x, m, 2*dir+1)) return;
-    al = x.c*x.cs(m,(bk ? FiSlot(false) + 2*dir + 1 : CLN_HP + dir),kl,jl,il);
-    if (ba) al += x.c*fmax(x.cs(m,CLN_HP,kl,jl,il) + x.cs(m,CLN_HM,kl,jl,il), 0.0)*
+    const bool tf = x.trk && dir == 0;
+    al = tf ? x.c*x.fc[0](m,CLF_HP,k,j,i) :
+         x.c*x.cs(m,(bk ? FiSlot(false) + 2*dir + 1 : CLN_HP + dir),kl,jl,il);
+    if (ba && !tf) al += x.c*fmax(x.cs(m,CLN_HP,kl,jl,il) + x.cs(m,CLN_HM,kl,jl,il), 0.0)*
                   (AreaRatio(x, 0, m, k, j, i, kl, jl, il) - 1.0);
+    if (tf) {ar = x.c*x.fc[0](m,CLF_HM,k,j,i);}   // (EndFace)
     if (x.feedback && !x.hi && IsOpenFace(x, m, 2*dir+1)) {
       al += fmax(FaceNormalPart(x, CLW_A1, dir, m, k, j, i, kl, jl, il), 0.0);
     }
@@ -1791,8 +1848,9 @@ Real FaceFluxBody(const SA &x, const int e, const int dn, const int m,
   Real al, ar, phi[3] = {0.0, 0.0, 0.0};   // (the sources of FaceWeights, once)
   FaceWeights(x, dir, m, k, j, i, al, ar, phi, pp);
   Real f = FaceCross(x, e, dir, m, k, j, i);
-  if (al != 0.0) f += al*x.w(m,e,kl,jl,il);
-  if (ar != 0.0) f += ar*x.w(m,e,k,j,i);
+  const int z = EndFace(x, dir, m, k, j, i);
+  if (al != 0.0) f += al*x.w(m,e,kl,jl,(z > 0) ? i + 1 : il);
+  if (ar != 0.0) f += ar*x.w(m,e,k,j,(z < 0) ? i - 2 : i);
   if (with_source) f += FaceSource(x, dir, m, k, j, i, phi, pp);
   return f;
 }

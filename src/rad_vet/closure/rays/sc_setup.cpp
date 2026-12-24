@@ -155,7 +155,7 @@ void RadiationVet::ScInit() {
     vgd_hx_on = false;
     // the unfused twin always uses this build's cut (as the fused twin); the previous
     // build's cut would make it decomposition-dependent
-    if (global_variable::my_rank == 0) {
+    if (global_variable::my_rank == 0 && !vgd_trk) {
       std::cout << "<rad_vet> vet_gd on the CUBED SPHERE: seam "
                 << "strip + vertex triangle upwind stencil, exact per-shell band copies "
                 << "(the sp halo lists / IPC / overlap keys do not apply)"
@@ -643,14 +643,21 @@ void RadiationVet::ScInit() {
   // (one shell's n intensities, or the 6 face-sum columns of RayFaceSums: 4 sums, the
   // volume below and the volume of the column's levels)
   // (also the slab's 12 face-sum slots, ScSlabFaceX1)
-  RV_REALLOC(vgd_x1b, nmb, std::max(n, 12)*indcs.nx3*indcs.nx2);
-  RV_REALLOC(vgd_x1r, nmb, std::max(n, 12)*indcs.nx3*indcs.nx2);
+  // ray_trk: the lines hold their own light, sources and walls (rays/sc_trk.cpp), so none
+  // of the sweep's x1 buffers, lateral band, direction maps and halo lists is made
+  const int nx1b = vgd_trk ? 0 : std::max(n, 12)*indcs.nx3*indcs.nx2;
+  RV_REALLOC(vgd_x1b, nmb, nx1b);
+  RV_REALLOC(vgd_x1r, nmb, nx1b);
   // lateral band: the deepest reach of an upwind point in cells over every shell (cell
   // sizes r dtheta, r sin(theta) dphi); on the cubed sphere ScCsInit
-  if (vgd_csg) {
+  if (vgd_csg && !vgd_trk) {
     ScCsInit();
     // (ray_local, ray_jiang_lean: the band positions' frames)
     if (vgd_loc || vgd_jlx) {ScLocCsInit();}
+  } else if (vgd_trk) {
+    vgd_w = 0;
+    for (auto *v : {&vgd_wsh, &vgd_wsi, &vgd_wso}) {v->assign(c1, 0);}
+    vgd_wlv.assign(vgd_nb1, 0);
   } else {
     auto x1v_h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), cx1v);
     auto &mbs = pmy_pack->pmb->mb_size;
@@ -807,20 +814,22 @@ void RadiationVet::ScInit() {
   const int c2w = indcs.nx2 + 2*vgd_w, c3w = indcs.nx3 + 2*vgd_w;
   if (vgd_sth) {ScThetaInit();}   // rays/sc_sph_globalband.cpp
   // (+ beta; a shape: MemArenaTail allocates it)
-  vgd_cs = DvceArray5D<Real>(static_cast<Real *>(nullptr), nmb, vray_cs.extent_int(1),
-                             c3w, c2w, c1);
-  RV_REALLOC(vgd_wall, nmb, c3w, c2w);
-  if (n > INT16_MAX) {ScFatal("vet_gd: more than 32767 directions (int16_t maps)");}
-  RV_REALLOC(vgd_map, nmb, c3w, c2w, n);
-  if (vgd_csg) {
+  if (!vgd_trk) {
+    vgd_cs = DvceArray5D<Real>(static_cast<Real *>(nullptr), nmb, vray_cs.extent_int(1),
+                               c3w, c2w, c1);
+    RV_REALLOC(vgd_wall, nmb, c3w, c2w);
+    if (n > INT16_MAX) {ScFatal("vet_gd: more than 32767 directions (int16_t maps)");}
+    RV_REALLOC(vgd_map, nmb, c3w, c2w, n);
+  }
+  if (vgd_csg && !vgd_trk) {
     RV_REALLOC(vgd_mr, nmb, c3w, c2w, n);
-  } else {   // (sph: ScMrTab)
+  } else if (!vgd_trk) {   // (sph: ScMrTab)
     RV_REALLOC(vgd_mrt.c, nmb, c3w, c2w, n);
     RV_REALLOC(vgd_mrt.a, nmb, indcs.nx3, indcs.nx2, n);
     vgd_mrt.w = vgd_w;
   }
-  if (!vgd_csg) {ScHaloInit();}   // cs lists made by ScCsInit
-  if (vgd_gband || vgd_raw) {ScGlobalBandInit();}   // sph2.inc: after the slots
+  if (!vgd_csg && !vgd_trk) {ScHaloInit();}   // cs lists made by ScCsInit
+  if ((vgd_gband || vgd_raw) && !vgd_trk) {ScGlobalBandInit();}   // sph2.inc: after the slots
   if (vgd_thmir) {
     // vet_gd_theta_wall = mirror: the theta neighbour across a wall is the block itself
     // (one MeshBlock in theta): corner slots are phi-edge slots
@@ -843,7 +852,7 @@ void RadiationVet::ScInit() {
     if (vgd_ipc_on) {ScFatal("vet_gd_theta_wall = vacuum: vet_gd_halo_ipc not ported");}
   }
   // vet_gd_halo_exact marks the reads in the shell-list sweep
-  if (vgd_hx_on && (!vgd_hmpi || vgd_hcomp <= 0)) {
+  if (vgd_hx_on && (vgd_trk || !vgd_hmpi || vgd_hcomp <= 0)) {
     vgd_hx_on = false;         // does not apply (or nothing to exchange)
   }
 #if MPI_PARALLEL_ENABLED
@@ -855,7 +864,9 @@ void RadiationVet::ScInit() {
     vgd_hx_on = (on == 1);
   }
 #endif
-  {
+  if (vgd_trk) {
+    vgd_ring = false;
+  } else {
     // vet_gd_band_ring: only where every band value the sweep reads comes from this
     // sweep's exact-list (cs: compact; vgd_raw: own) exchange and some block has a
     // remote side; without the cs compact lists the rays keep the ragged band
@@ -943,6 +954,7 @@ void RadiationVet::ScHalfSum() {
 //! place at each switch, ScBuild), the odd part the set's own as a fixed set's
 
 void RadiationVet::ScHalfSumSet() {
+  if (vgd_trk) {TrkHin(); return;}   // (the lines' own)
   const int n = vgd_n;
   const std::vector<double> b = ScRotOn() ? ScRotate(vgd_alpha) : vgd_base;
   DvceArray2D<Real> d_("vgd_base", n, 4);
@@ -1444,8 +1456,10 @@ void RadiationVet::ScRagAlloc(ScRag &a) {
   const int c1 = indcs.nx1 + 2*indcs.ng;
   a.nmb = pmy_pack->nmb_thispack;
   a.n = vgd_n;
-  a.nx2 = indcs.nx2;
-  a.nx3 = indcs.nx3;
+  // ray_trk: the lines keep no light by direction: empty slabs (every read is counted
+  // as out of the slab, fatal in ScPost)
+  a.nx2 = vgd_trk ? 0 : indcs.nx2;
+  a.nx3 = vgd_trk ? 0 : indcs.nx3;
   a.w = vgd_w;
   a.c1 = c1;
   RV_REALLOC(a.off, a.nmb, c1);
@@ -1460,7 +1474,7 @@ void RadiationVet::ScRagAlloc(ScRag &a) {
   auto hl_h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_hloc);
   for (int m = 0; m < a.nmb; ++m) {
     int side[4] = {0, 0, 0, 0};
-    for (int o = 0; o < 8; ++o) {
+    for (int o = 0; o < (vgd_trk ? 0 : 8); ++o) {   // (ray_trk: no halo lists)
       if (hl_h(8*m + o) >= 0) {continue;}
       const int oo = (o < 4) ? o : (o + 1);
       const int dk = oo/3 - 1, dj = oo%3 - 1;
@@ -1471,7 +1485,7 @@ void RadiationVet::ScRagAlloc(ScRag &a) {
     }
     for (int q = 0; q < 4; ++q) {sb_h(m,q) = side[q];}
   }
-  if (vgd_csg) {
+  if (vgd_csg && !vgd_trk) {
     // cubed sphere: a side carries the band only where one of
     // its band cells is received from another rank (vgd_csrix >= 0, a corner cell: both
     // sides); on-rank band cells are read at their owner (vgd_csown: sweep, overlap

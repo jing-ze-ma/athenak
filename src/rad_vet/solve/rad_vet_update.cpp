@@ -308,7 +308,8 @@ struct WbCell {
         const Real fcn = mg1 ? mlb(m,3,k,j,i) :
                          sqrt(SQR(x.fcell(m,0,k,j,i)) + SQR(x.fcell(m,1,k,j,i)) +
                               SQR(x.fcell(m,2,k,j,i)))/x.c;
-        const Real rdl = (rd < 0.0) ? fmin(fmax(rd, fmax(efl, fcn) - e), 0.0) : rd;
+        const Real rdl = (rd < 0.0) ?
+                         fmin(fmax(rd, fmax(efl, fcn) - e), 0.0) : rd;
         e += rdl;
         // (a remainder at the round-off of the cell's books, gas eint included, stays
         // with the gas: on a cold E, arad 1e-12, the column cannot cover it;
@@ -321,7 +322,10 @@ struct WbCell {
           pfd(m,k,j,i) += (rdl - rd)*CellVolume(x, m, k, j, i);
         }
         if (prb) {   // less E's round-off and e_floor: a limited cell stays above it
-          const Real q = x.w(m,CLW_Q,k,j,i);
+          // (in a merged group the member's own h div Phi: WbFct sums the member's own
+          // faces, whose light differs from the group's mean by many E at large c h/dx;
+          // with the mean, a group's E > 0 looked as if it could not pay them)
+          const Real q = wfp(m,3,k,j,i);
           wfp(m,3,k,j,i) = e + q - efl -
               1.0e-12*(fabs(e) + fabs(q) + fabs(eg) + fabs(wk) +
               fabs(wp) + fabs(x.w(m,CLW_X,k,j,i)) + fabs(x.w(m,CLW_EO,k,j,i)));
@@ -494,6 +498,7 @@ void RadiationVet::WriteBack() {
   // the cell flux of the faces' Phi (output vet_phi): not a stage 1's, whose step goes on
   // with stage 2 or its backward-Euler redo
   const bool pho = cln_phion && t2_solve != VET_T2S_STAGE1;
+  const bool phr = cln_phir;   // (phi_rows: the physical faces' in CLF_PT too)
   auto phq = cln_phic;
   DvceArray5D<Real> xcv;
   if (pho && x.xq >= 0) {
@@ -527,9 +532,9 @@ void RadiationVet::WriteBack() {
         if (pho) phq(m,n,k,j,i) = 0.0;
         continue;
       }
-      const Real fl = IsBoundaryFace(x, n, m, k, j, i) ?
+      const Real fl = (!phr && IsBoundaryFace(x, n, m, k, j, i)) ?
           FaceFlux(x, CLW_X, n, m, k, j, i, true) : x.fc[n](m,CLF_PT,k,j,i);
-      const bool bh = IsBoundaryFace(x, n, m, k+dk, j+dj, i+di);
+      const bool bh = !phr && IsBoundaryFace(x, n, m, k+dk, j+dj, i+di);
       const Real fu = bh ? FaceFlux(x, CLW_X, n, m, k+dk, j+dj, i+di, true) :
                            x.fc[n](m,CLF_PT,k+dk,j+dj,i+di);
       dv += DivF(x, n, m, k, j, i, fl, fu);
@@ -552,6 +557,7 @@ void RadiationVet::WriteBack() {
       for (int d = 0; d < 3; ++d) phq(m,d,k,j,i) = fv[d];
     }
     x.w(m,CLW_Q,k,j,i) = x.h*dv;
+    if (wf) wfp(m,3,k,j,i) = x.h*dv;   // (the probe: the cell's own, WbCell)
   });
   MlatMean(CLW_Q);   // (one cell: a group's fluxes summed)
   if (pfo) {
@@ -566,8 +572,8 @@ void RadiationVet::WriteBack() {
     KOKKOS_LAMBDA(const int m, const int s, const int k, const int j) {
       const int i = s ? ie + 1 : is;
       la(m,s,k,j) = !IsBoundaryFace(x, 0, m, k, j, i) ? 0.0 :
-                    la(m,stg ? 2+s : s,k,j) + h*ar(m,k,j,i)*FaceFlux(x, CLW_X, 0, m,
-                                                                     k, j, i, true);
+                    la(m,stg ? 2+s : s,k,j) + h*ar(m,k,j,i)*(phr ? x.fc[0](m,CLF_PT,k,j,i) :
+                                                   FaceFlux(x, CLW_X, 0, m, k, j, i, true));
     });
   }
   // the cell F rows and the face energy flux (lateral sums of X: above)
@@ -581,6 +587,7 @@ void RadiationVet::WriteBack() {
   // face fluxes of the solution (layered mesh: a coarse interface face takes the mean of
   // its fine sub-faces, so energy telescopes)
   LayerMatch(cln_fc1, CLF_N);
+  if (cln_laydbg) {LayerRowBook(cln_fc1);}
   for (int dir = 0; dir < 3; ++dir) {
     if (dir == 1 && !multi_d) continue;
     if (dir == 2 && !three_d) continue;
@@ -1233,6 +1240,76 @@ void RadiationVet::LayerMatch(const FaceVars &f, const int n) {
     pm->play->FixFlux(f.s, n, 1);
   } else {
     pm->play->FixFlux(f.o, n - CLF_NS, 1);
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::LayerBook
+//! \brief dbg_lay_book: own(m,0,k,j,i) at i = is, ie + 1 the rays' energy flux through
+//! the MeshBlock's end faces from its own side's sums; prints the largest difference
+//! between a coarse interface face's and the area mean of its fine sub-faces', over the
+//! largest flux.  A coarse face without an own sum (NaN: below the ray cut) is left out;
+//! nothing printed if none has one
+
+void RadiationVet::LayerBook(const DvceArray5D<Real> &own) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int is = id.is, ie = id.ie, js = id.js, ks = id.ks, n2 = id.nx2, n3 = id.nx3;
+  const int nmb = pmy_pack->nmb_thispack;
+  auto ro = pmy_pack->pmesh->play->Roles();
+  DvceArray5D<Real> mean("lay_book", own.extent(0), 1, own.extent(2), own.extent(3),
+                         own.extent(4));
+  Kokkos::deep_copy(mean, own);
+  pmy_pack->pmesh->play->FixFlux(mean, 0, 1);
+  Real d = 0.0, f = 0.0, n = 0.0;
+  Kokkos::parallel_reduce("lay_book_max", Kokkos::RangePolicy<DevExeSpace>(0,
+                          2*nmb*n3*n2),
+  KOKKOS_LAMBDA(const int t, Real &a, Real &b, Real &c) {
+    const int s = t/(n3*n2), j = js + t % n2, k = ks + (t/n2) % n3, m = s/2;
+    if (ro(s,0) != 2) {return;}
+    const int i = (s % 2) ? ie + 1 : is;
+    const Real u = own(m,0,k,j,i), v = mean(m,0,k,j,i);
+    if (Kokkos::isnan(u)) {return;}
+    a = fmax(a, Kokkos::isfinite(u - v) ? fabs(u - v) : INFINITY);
+    b = fmax(b, fabs(v));
+    c += 1.0;
+  }, Kokkos::Max<Real>(d), Kokkos::Max<Real>(f), Kokkos::Sum<Real>(n));
+  d = GlobalReduce(d, true);
+  f = GlobalReduce(f, true);
+  n = GlobalReduce(n, false);
+  if (global_variable::my_rank == 0 && n > 0.0) {
+    std::printf("LAYBOOK cycle %d coarse face's own sum vs fine mean, %.0f faces: max "
+                "change %.6e max |FX| %.6e rel %.6e\n", pmy_pack->pmesh->ncycle, n, d, f,
+                (f > 0.0) ? d/f : 0.0);
+  }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::LayerRowBook
+//! \brief dbg_lay_book: the solution's energy flux through the layer interfaces summed on
+//! the coarse sides against the fine sides, each with its own face areas
+
+void RadiationVet::LayerRowBook(const FaceVars &fc) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int is = id.is, ie = id.ie, js = id.js, ks = id.ks, n2 = id.nx2, n3 = id.nx3;
+  const int nmb = pmy_pack->nmb_thispack;
+  auto ro = pmy_pack->pmesh->play->Roles();
+  auto a1 = pmy_pack->pcoord->area.x1f;
+  auto s_ = fc.s;
+  Real v[3] = {0.0, 0.0, 0.0};
+  Kokkos::parallel_reduce("lay_rowbook", Kokkos::RangePolicy<DevExeSpace>(0, 2*nmb*n3*n2),
+  KOKKOS_LAMBDA(const int t, Real &a, Real &b, Real &c) {
+    const int s = t/(n3*n2), j = js + t % n2, k = ks + (t/n2) % n3, m = s/2;
+    const int i = (s % 2) ? ie + 1 : is, r = ro(s,0);
+    if (r == 0) {return;}
+    const Real q = a1(m,k,j,i)*s_(m,CLF_N,k,j,i);
+    if (r == 2) {a += q;} else {b += q;}
+    c += fabs(q);
+  }, Kokkos::Sum<Real>(v[0]), Kokkos::Sum<Real>(v[1]), Kokkos::Sum<Real>(v[2]));
+  for (Real &q : v) {q = GlobalReduce(q, false);}
+  if (global_variable::my_rank == 0 && v[2] > 0.0) {
+    std::printf("LAYROW cycle %d the rows' energy flux, coarse sides %.12e fine sides "
+                "%.12e rel %.3e\n", pmy_pack->pmesh->ncycle, v[0], v[1],
+                fabs(v[0] - v[1])/(0.5*v[2]));
   }
 }
 

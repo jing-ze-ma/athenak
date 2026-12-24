@@ -675,6 +675,115 @@ def t_layer_spin(c, add=None):
     return out
 
 
+def t_trk_merge_star(c):
+    """static tracks merged on their way out on layer_spin's star (three layers, the star
+    history's luminosity sums on), the first rung named far out (ray_trk_rung_now), so that
+    it comes in: more lines, for which the shared scratch is made anew in the middle of a
+    step (grows: how often), under the arrays that lie in it.  8 cycles on 1 rank against 4
+    with dbg_poison = nan (ranks; the merged lines' light too), and against 4 + 4 with a
+    restart (rst): dumps and histories bitwise."""
+    o = {'hydro/merge_lat_rc': None, 'hydro/merge_lat_f': None,
+         'hydro/merge_lat_diag': None, 'hydro/merge_lat_one': None,
+         'problem/star_ic_profile_seed_group': 'false',
+         'mesh/layer_f': '2:1:2', 'mesh/layer_rows': '1:2:1',
+         'mesh/layer_x1': '2.43495e12:4.52205e12', 'meshblock/nx1': 64,
+         'meshblock/nx2': 4, 'meshblock/nx3': 4, 'mesh/layout_tile': 4,
+         'mesh/layout_tile_x1': 64, 'output2/dcycle': 4, 'output3/dcycle': 4,
+         'rad_vet/verbose': 1, 'time/nlim': 8, 'rad_vet/ray_trk': 'true',
+         'rad_vet/ray_trk_old': 0, 'rad_vet/ray_trk_ang': 0.3, 'rad_vet/ray_trk_leaves': 4,
+         'rad_vet/ray_trk_merge': 'true', 'rad_vet/ray_trk_rung_now': 250}
+    a, b = star_run(c, 'np1', o), star_run(c, 'np4', dict(o, **{
+        'rad_vet/dbg_poison': 'nan'}), ranks=4)
+    h = star_run(c, 'half', dict(o, **{'time/nlim': 4, 'output9/file_type': 'rst',
+                                       'output9/dcycle': 4}))
+    r = star_run(c, 'rst', {'time/nlim': 8, 'output9/dcycle': 1000},
+                 restart=os.path.abspath(sorted(vett.glob_rst(h))[-1]))
+    log = open(os.path.join(a, 'run.log')).read()
+    return dict(moves=log.count('CLEAN ray merge cycle'),
+                grows=log.count('solver and hydro scratch over the intensities') - 1,
+                finite=bool(np.all(np.isfinite(vett.last_bin(a, 'vet')['vet_e']))),
+                ranks=vett.compare_dirs(a, b)[1],
+                rst=vett.compare_dirs(a, r, last_only=True)[1])
+
+
+def t_ray_start(c):
+    """tracks that start a step without a stored light: it must be the steady light of the
+    present state.  Every run with dbg_poison = nan, which fills an old light no build has
+    made; star_small on layer_spin's layers, 3 cycles + a restart to 6.  From a restart
+    written by today's rays (walk_*): poisoned against not (diff_poison), 1 rank against 4
+    (diff_ranks), a forced retry of the first step against none (diff_retry).  From one
+    written by the tracks: continued with the same lines (diff_same, no note, as the fresh
+    start, diff_fresh; another ray_cut_pad keeps the file's lines, diff_pad), and with
+    another angle; from today's with another ray cut (finite: all runs).
+    notes: the runs whose number of notes is not what it should be.  dE_start: E after the
+    step that starts without light, today's restart, against the tracks' own run, relative
+    to the row's largest, for information."""
+    o = {'hydro/merge_lat_rc': None, 'hydro/merge_lat_f': None,
+         'hydro/merge_lat_diag': None, 'hydro/merge_lat_one': None,
+         'problem/star_ic_profile_seed_group': 'false',
+         'mesh/layer_f': '2:1:2', 'mesh/layer_rows': '1:2:1',
+         'mesh/layer_x1': '2.43495e12:4.52205e12', 'meshblock/nx1': 64,
+         'meshblock/nx2': 4, 'meshblock/nx3': 4, 'mesh/layout_tile': 4,
+         'mesh/layout_tile_x1': 64, 'output2/dcycle': 1, 'output3/dcycle': 1,
+         'rad_vet/verbose': 1, 'time/nlim': 6}
+    trk, nan = {'rad_vet/ray_trk': 'true'}, {'rad_vet/dbg_poison': 'nan'}
+    wr = {'output9/file_type': 'rst', 'output9/dcycle': 3, 'time/nlim': 3}
+    w = star_run(c, 'walk', dict(o, **wr, **{'rad_vet/ray_trk': 'false'}), ranks=4)
+    t = star_run(c, 'trk', dict(o, **wr, **trk), ranks=4)
+    s0 = star_run(c, 'straight0', dict(o, **trk), ranks=4)
+    s = star_run(c, 'straight', dict(o, **trk, **nan), ranks=4)
+    bad, notes = 0, {s0: 0, s: 0}
+
+    def go(sub, src, over, note, ranks=4):
+        nonlocal bad
+        d = os.path.join(c.dir, sub)
+        os.makedirs(d, exist_ok=True)
+        f = sorted(vett.glob_rst(src))[-1]
+        try:
+            star_run(c, sub, dict({'time/nlim': 6, 'output9/dt': 1.0e30,
+                                   'output9/dcycle': 0}, **trk, **over),
+                     ranks=ranks, restart=os.path.relpath(f, d))
+        except RuntimeError:   # (a run stopped by the poison)
+            bad += 1
+        notes[d] = note
+        return d
+
+    a0 = go('walk_plain', w, {}, 1)
+    a = go('walk_nan', w, nan, 1)
+    a1 = go('walk_np1', w, nan, 1, ranks=1)
+    rt = {'time/dt_retry': 'true'}
+    r0 = go('walk_dtr', w, dict(nan, **rt), 1)
+    r1 = go('walk_retry', w, dict(nan, **rt, **{'time/dt_retry_force_cycle': 3,
+                                               'time/dt_retry_force_fac': 1.0}), None)
+    b = go('same', t, nan, 0)
+    p = go('pad', t, dict(nan, **{'rad_vet/ray_cut_pad': 4}), 0)
+    e = [p, go('angle', t, dict(nan, **{'rad_vet/ray_trk_ang': 0.2}), 1),
+         go('cut', w, dict(nan, **{'rad_vet/ray_cut_thick': 30.0}), 1)]
+    n = 0
+    for d, k in notes.items():
+        log = open(os.path.join(d, 'run.log')).read()
+        m = log.count("no stored light at this step's start")
+        n += (m != k) if k is not None else (m < 1)
+    for d in [a0, a, a1, r0, r1, b, s] + e:
+        try:
+            bad += not all(np.isfinite(vett.read_hst(h)[1]).all() for h in vett.hsts(d))
+            bad += not (np.isfinite(vett.last_bin(d, 'vet')['vet_e']).all())
+        except (OSError, ValueError, IndexError, RuntimeError):
+            bad += 1
+    df = lambda x, y, q=True: vett.compare_dirs(x, y, last_only=q)[1]  # noqa: E731
+    out = dict(finite=int(bad == 0), nbad=bad, notes=n, diff_poison=df(a0, a),
+               diff_ranks=df(a, a1), diff_retry=df(r0, r1), diff_same=df(s, b),
+               diff_fresh=df(s0, s, False), diff_pad=df(s, p))
+    try:
+        x, y = [vett.bins(d, 'vet') for d in (a, s)]
+        x, y = [vett.read_bin(q)['vet_e'] for q in (x[0], y[4])]   # (cycle 4)
+        out['dE_start'] = float((np.abs(x - y)/
+                                 np.abs(y).max((0, 1), keepdims=True)).max())
+    except Exception as err:   # (for information)
+        out['dE_start'] = repr(err)[:60]
+    return out
+
+
 def t_layer_limits(c):
     """the positivity limiters WbFct (w_) and Time2FaceFct (t_) on 50 draws of random face
     energy fluxes (vet_test = limiter; 3-D spherical, layer_f 2:1:2 and 1:2:1), every cell
@@ -1270,6 +1379,48 @@ def t_restart_cs(c):
     return restart_pair(c, 'shell_cs.athinput', 8, 4)
 
 
+def trk_redo(c, o, fr):
+    """dt_retry, tracks: cycle 4 fails at its end and is redone at the same dt, by the
+    retry and by a failed step's redo.  redo_restored: of the arrays the redo starts from
+    (gas, E, F, their old vectors, the closure sets, I^n) those whose bits are not the
+    first attempt's (dbg_rst_sums; the light of two steps before is the one that is gone);
+    redo_twin: the two redone runs, all dumps; redo_dt_err: the redone step against the
+    undisturbed one, over that step's own error in time (the step against two halves), the
+    largest of E and the gas's energy, each the largest cell's; redo_diff, dt_err: E's
+    two numbers over the largest E."""
+    q = dict(o, **{'time/nlim': 6, 'output1/dcycle': 1, 'output2/dcycle': 1,
+                   'rad_vet/dbg_rst_sums': 4})
+    f = dict(q, **{'time/dt_retry_force_cycle': 4, 'time/dt_retry_force_fac': 1.0})
+    deck = 'shell_sp.athinput'
+    s = c.run(deck, 'end_straight', q)
+    a = c.run(deck, 'end_retry', f)
+    b = c.run(deck, 'end_redo', dict(f, **fr, **{'time/dt_retry_force_fac': 1.0}))
+    h = c.run(deck, 'end_half', dict(f, **{'time/dt_retry_force_fac': 0.5,
+                                           'time/dt_retry_regrow': 1.0}))
+    left = 0
+    for d in (a, b):
+        x = re.findall(r'^FRDBG cycle 4 s1 (\S+) ([0-9a-f]{16}) n (\S+)',
+                       open(os.path.join(d, 'run.log')).read(), re.M)
+        n = len(x)//2
+        keep = ('rad_u0', 'hyd_u0', 'hyd_w0', 't2k1', 't2pf1', 'cln_mn', 'cln_mc', 'opac',
+                'vet_prev', 'I_n')
+        one, two = dict((v[0], v[1:]) for v in x[:n]), dict((v[0], v[1:]) for v in x[n:])
+        left += (one.keys() != two.keys()) + sum(one[k] != two[k] for k in keep)
+        left += float(one['I_n'][1]) <= 0
+    rat, e = 0.0, []
+    for var, name in (('vet', 'vet_e'), ('hydro_u', 'ener')):
+        x = {d: vett.read_bin([p for p in vett.bins(d, var)
+                               if vett.read_bin(p)['cycle'] == n][0])
+             for d, n in ((s, 5), (a, 5), (h, 6))}
+        if abs(x[s]['time'] - x[h]['time']) > 1e-12*x[s]['time']:
+            raise RuntimeError('the two halves do not end with the step')
+        d, t = (np.abs(x[p][name] - x[s][name]).max() for p in (a, h))
+        rat = max(rat, d/t)
+        e.append((d/np.abs(x[s][name]).max(), t/np.abs(x[s][name]).max()))
+    return dict(redo_restored=left, redo_twin=vett.compare_dirs(a, b)[1], redo_dt_err=rat,
+                redo_diff=e[0][0], dt_err=e[0][1])
+
+
 def t_dt_retry(c):
     """a forced dt_retry with factor 1 repeats the step exactly; factor 0.5 runs on.  The
     forced retry redone as a failed step (dt_retry_force_redo): the redo keeps the
@@ -1279,11 +1430,18 @@ def t_dt_retry(c):
     cut_*: in the first step, which is redone (ClosureRedo), the ray cut falls from shell
     24 to 0 and the stored rays are re-made below their base (pad 16): as with every shell
     stored from the start (pad 32), and after a restart.  (The redo put I^0 back without
-    its layout: every old ray was read shells off, the top ones past the array's end.)"""
+    its layout: every old ray was read shells off, the top ones past the array's end.)
+    ray_trk with a stored light: a step that fails after its build has written over the
+    light of two steps before, so its redo takes the other second-order formula.  There
+    maxdiff and redo_maxdiff take a failure of stage 1, before the build (bits again), and
+    TrkRedo adds the failure at the step's end."""
     o = {'time/nlim': 16, 'time/dt_retry': 'true'}
+    trk = (str(c.keys.get('rad_vet/ray_trk', 'false')).lower() == 'true' and
+           str(c.keys.get('rad_vet/ray_trk_old', '3')) != '0')
+    st1 = {'time/dt_retry_force_stage': 1} if trk else {}
     a = c.run('shell_sp.athinput', 'straight', o)
-    b = c.run('shell_sp.athinput', 'retry1', dict(o, **{'time/dt_retry_force_cycle': 4,
-                                                        'time/dt_retry_force_fac': 1.0}))
+    b = c.run('shell_sp.athinput', 'retry1', dict(o, **st1, **{
+        'time/dt_retry_force_cycle': 4, 'time/dt_retry_force_fac': 1.0}))
     g = c.run('shell_sp.athinput', 'retry05', dict(o, **{'time/dt_retry_force_cycle': 4,
                                                          'time/dt_retry_force_fac': 0.5}))
     nf, mx, _ = vett.compare_dirs(a, b)
@@ -1292,8 +1450,10 @@ def t_dt_retry(c):
     out = dict(files=nf, maxdiff=mx, retries_fac1=nret[0], retries_fac05=nret[1])
     fr = {'time/dt_retry_force_cycle': 4, 'time/dt_retry_force_redo': 'true'}
     r = c.run('shell_sp.athinput', 'redo1',
-              dict(o, **dict(fr, **{'time/dt_retry_force_fac': 1.0})))
+              dict(o, **dict(fr, **st1, **{'time/dt_retry_force_fac': 1.0})))
     out['redo_maxdiff'] = vett.compare_dirs(a, r)[1]
+    out.update(trk_redo(c, o, fr) if trk else
+               dict(redo_restored=0, redo_twin=0.0, redo_dt_err=0.0))
     fr['time/dt_retry_force_fac'] = 0.5
     lo = dict(o, **dict(fr, **{'time/nlim': 8, 'mesh/nghost': 3, 'mesh/nx2': 16,
                                'mesh/nx3': 16, 'meshblock/nx2': 16, 'meshblock/nx3': 16,
@@ -1519,6 +1679,57 @@ def t_order_time(c, key=None, fine=False):
         out['order_' + k] = p
         out['order2_' + k] = p[-2]
     return out
+
+
+def t_order_time_cells(c):
+    """order_time's deck on 64 x 16 x 16 cells, where many crossings of the tracks are
+    shorter than c dt, one run of dt 1/256 to t = 0.5625: E and F_r of a phi row against
+    the full store of the old light (a value at every crossing, dt 1/1024; the lines'
+    set 16 12).  err_: relative L1; max_E: the worst cell.  The full store's own errors
+    at dt 1/256: err_E 1.51e-5, err_F 3.63e-5, max_E 7.6e-5; limits twice that.  Values
+    of the lag at points with a curve between them blew up here (max_E 0.96) and passed
+    order_time; without the past velocity in the lag's source max_E is 3.3e-3."""
+    n = {'nx1': 64, 'nx2': 16, 'nx3': 16}
+    o = {'%s/%s' % (b, k): v for b in ('mesh', 'meshblock') for k, v in n.items()}
+    d = c.run('deckD.athinput', 'run', dict(o, **{
+        'time/evolution': 'dynamic', 'hydro/rsolver': 'hllc', 'time/dt_fixed': 0.00390625,
+        'time/tlim': 0.5625, 'rad_vet/ray_trk': 'true', 'rad_vet/ray_trk_ang': 0.3}))
+    m = vett.last_bin(d, 'vet')
+    r = np.loadtxt(os.path.join(HERE, 'ref', 'order_time_cells.txt')).reshape(2, 8, 64)
+    out = {}
+    for k, x, y in (('E', m['vet_e'], r[0]), ('F', m['vet_f1'], r[1])):
+        x = np.asarray(x).reshape(16, 16, 64)[0, ::2]
+        out['err_' + k] = float(np.abs(x - y).sum()/np.abs(y).sum())
+        if k == 'E':
+            out['max_E'] = float(np.abs(x/y - 1.0).max())
+    return out
+
+
+def t_trk_store(c):
+    """tracks with old light, merged, gas in motion: 4 ranks against 1 where a batch's
+    light takes less memory than the cells on their way between the ranks (order_time's
+    deck, 0.5 M cells, ray_trk_store 0.001): largest difference of E, F_r"""
+    n = {'nx1': (128, 64), 'nx2': (64, 32), 'nx3': (64, 32)}
+    o = {'%s/%s' % (b, k): v[i] for i, b in enumerate(('mesh', 'meshblock'))
+         for k, v in n.items()}
+    m = [vett.last_bin(c.run('deckD.athinput', 'r%d' % r, dict(o, **{
+        'mesh/layout_tile': 32, 'mesh/layout_tile_x1': 64, 'time/evolution': 'dynamic',
+        'hydro/rsolver': 'hllc', 'time/dt_fixed': 0.00390625, 'time/tlim': 0.01171875,
+        'rad_vet/ray_trk': 'true', 'rad_vet/ray_trk_ang': 0.3, 'rad_vet/ray_trk_old': 3,
+        'rad_vet/ray_trk_leaves': 4, 'rad_vet/ray_trk_merge': 'true',
+        'rad_vet/ray_trk_store': 0.001}), ranks=r), 'vet') for r in (1, 4)]
+    x = [np.array([a['vet_e'], a['vet_f1']]) for a in m]
+    return {'finite': bool(np.all(np.isfinite(x))), 'ranks': float(np.abs(x[0] - x[1]).max())}
+
+
+def t_trk_numbers(c):
+    """the time term of the tracks' walk for light and depths of every size, 0 and numbers
+    below the floats' smallest full one too: how many combinations give no number.  (m35's
+    vacuum met one, a held lag of 1e-38 where no light entered: no deck of a few cells did)"""
+    d = c.run('deckD.athinput', 'run', {'problem/trk_numbers': 1, 'time/nlim': 0})
+    m = re.search(r'TRKNUMBERS TrkCrossTime (\d+) TrkOldMix (\d+)',
+                  open(os.path.join(d, 'run.log')).read())
+    return {'cross_time': int(m.group(1)), 'old_mix': int(m.group(2))}
 
 
 def t_order_steady(c, key=None):
@@ -2535,6 +2746,44 @@ FOOT = {'mesh/nx2': 32, 'mesh/nx3': 32, 'mesh/ix2_bc': 'periodic',
         'rad_vet/verbose': 2}
 
 
+def t_open_end_sp(c):
+    """the light at open x1 faces in cells 1.5 to 2.4 deep: a scattering shell at E = 3 drains
+    into baths E = 1 at both ends, 200 cycles.  The end cells' E and cell flux (what pushes the
+    gas) against exact 1-D light (make_open_end_ref.py: 321 radii, 1500 steps, extrapolated in
+    the step), relative.  Shared-track rays"""
+    r = c.run('bath_uniform.athinput', 'run', dict(FOOT, **{
+        'mesh/use_polar_boundary': 'false', 'mesh/nx1': 32, 'mesh/f_stretch_r': -np.log(5/3),
+        'meshblock/nx1': 32, 'rad_vet/kappa_s': 0.3, 'rad_vet/ray_cut_r': 0.003,
+        'rad_vet/implicit_cfl': 30, 'problem/e_out': 3.0, 'time/nlim': 200,
+        'output1/dcycle': 200, 'rad_vet/ray_trk': 'true'}))
+    x = vett.read_bin(vett.bins(r, 'vet')[-1])
+    e, f = (x[q].mean((0, 1)) for q in ('vet_e', 'vet_f1'))
+    return {'cycle': int(x['cycle']), 'time': float(x['time']),
+            'dE_end': max(abs(e[0]/1.1389 - 1), abs(e[-1]/1.1257 - 1)),
+            'dF_end': max(abs(f[0]/-0.3249 - 1), abs(f[-1]/0.2263 - 1))}
+
+
+def t_trk_equator(c):
+    """shared-track rays on a wedge whose theta limits are given to 10 digits: the face at the
+    equator is then 4.5e-11 off it, and the lines have to meet it like any other.  The shell of
+    open_end_sp, uniform at the start, 5 cycles, against the same wedge with all digits:
+    largest |dE|/E and |dF_r|/max |F_r| of any cell"""
+    x = []
+    for n, lim in (('full', (0.5*np.pi - 0.8, 0.5*np.pi + 0.8)),
+                   ('ten', (0.7707963268, 2.3707963267))):
+        r = c.run('bath_uniform.athinput', n, dict(FOOT, **{
+            'mesh/x2min': lim[0], 'mesh/x2max': lim[1],
+            'mesh/use_polar_boundary': 'false', 'mesh/nx1': 32,
+            'mesh/f_stretch_r': -np.log(5/3), 'meshblock/nx1': 32, 'rad_vet/kappa_s': 0.3,
+            'rad_vet/ray_cut_r': 0.003, 'rad_vet/implicit_cfl': 30, 'problem/e_out': 3.0,
+            'time/nlim': 5, 'output1/dcycle': 5, 'rad_vet/ray_trk': 'true'}))
+        x.append(vett.read_bin(vett.bins(r, 'vet')[-1]))
+    a, b = x
+    return {'cycle': int(b['cycle']),
+            'dE': float(np.abs(b['vet_e']/a['vet_e'] - 1).max()),
+            'dF': float(np.abs(b['vet_f1'] - a['vet_f1']).max()/np.abs(a['vet_f1']).max())}
+
+
 def t_ray_foot(c):
     """the overlap foot on a spherical-polar wedge (periodic theta and phi, logarithmic
     shells, fixed directions, the shell_sp gas).  light: the largest error of a shell's
@@ -2738,6 +2987,32 @@ def t_ray_foot_cut(c):
     return out
 
 
+def t_ray_cut_start(c):
+    """the tracks' light at the ray cut: S - n.grad S/chi of the line's first cell, also
+    where the line only clips a corner of it and S jumps to the cell before.  An opaque
+    thin wedge (5 optical depths a cell), E up and down by 25 % from two cells to the next
+    two along theta and phi, one step, the cut at shell 8, then where the step puts it.
+    neg: crossings with a negative mean light and cells with J <= 0, all builds."""
+    half = 0.048
+    o = dict(FOOT, **{
+        'rad_vet/implicit_bc_x1max': 'marshak', 'rad_vet/ray_cut_r': 1.0,
+        'time/nlim': 1, 'rad_vet/ray_cut_pad': 4, 'rad_vet/ray_cut_thick': 0,
+        'mesh/nx1': 16, 'meshblock/nx1': 16, 'mesh/nx2': 16, 'mesh/nx3': 16,
+        'meshblock/nx2': 16, 'meshblock/nx3': 16, 'mesh/use_grid_stretch_r': 'false',
+        'mesh/x1max': 1.05, 'mesh/x2min': 0.5*np.pi - half,
+        'mesh/x2max': 0.5*np.pi + half, 'mesh/x3max': 2.0*half, 'problem/r0': 1.025,
+        'problem/width': 1.0, 'rad_vet/kappa_s': 16.0, 'problem/lat_amp': 0.5,
+        'problem/lat_l2': 8, 'problem/lat_l3': 4,
+        'rad_vet/ray_trk': 'true', 'rad_vet/ray_trk_ang': 0.3})
+    d = c.run('shell_sp.athinput', 'run', dict(o, **{'rad_vet/ray_cut_now': 8}))
+    log = open(os.path.join(d, 'run.log')).read()
+    neg = sum(int(v) for v in re.findall(r'mean light < 0: (\d+)', log) +
+              re.findall(r'told J <= 0 in (\d+)', log))
+    return dict(neg=neg, warnings=warn(d),
+                cut='%s>%s' % re.search(r'CLEAN ray cut cycle 0 shell (\d+) -> (\d+)',
+                                        log).groups())
+
+
 def t_ray_cut_restart(c):
     """a ray cut that moves during the run, each with a restart across it, on an opaque
     spherical-polar wedge; largest difference of the dumps.  drop: light of 3 between
@@ -2914,6 +3189,76 @@ def t_ray_rst_light(c):
         for f in vett.glob_rst(d):
             os.remove(f)
     return out
+
+
+def t_ray_retry(c):
+    """tracks: a step that is tried again finds its old light whole.  ray_cut_restart's
+    front, whose cut walks down shell by shell through 4 MeshBlocks along x1; the first
+    two attempts of cycle 4 fail at their end, each time after the build that takes the
+    light of two steps before, and dt is halved (retries).  With what a failed attempt
+    leaves of the light set to NaN before the next (diff_poison), on 2 ranks (diff_ranks)
+    and after a restart from the end of that step (diff_restart): bitwise.  moves: the
+    cut's moves told in cycle 4, all attempts.  once: a third run whose stage 1 fails,
+    before the build, tried again at the same dt: as no failure (diff_stage1)."""
+    o = dict(FOOT, **{
+        'mesh/use_polar_boundary': 'false', 'mesh/f_stretch_r': -np.log(5.0/3.0),
+        'mesh/nx1': 32, 'meshblock/nx1': 8, 'mesh/layout_tile_x1': 8,
+        'rad_vet/verbose': 1, 'rad_vet/kappa_s': 0.3, 'rad_vet/ray_cut_pad': 2,
+        'rad_vet/implicit_ebath_x1max': 3.0, 'rad_vet/implicit_cfl': 5, 'time/nlim': 8,
+        'time/dt_retry': 'true', 'rad_vet/ray_trk': 'true', 'rad_vet/ray_trk_ang': 0.3})
+    f = {'time/dt_retry_force_cycle': 4, 'time/dt_retry_force_fac': 0.5,
+         'time/dt_retry_force_n': 2}
+    nan, deck = {'rad_vet/dbg_poison': 'nan'}, 'bath_uniform.athinput'
+    s = c.run(deck, 'straight', o)
+    g = c.run(deck, 'stage1', dict(o, **{
+        'time/dt_retry_force_cycle': 4, 'time/dt_retry_force_fac': 1.0,
+        'time/dt_retry_force_stage': 1}))
+    a = c.run(deck, 'retry', dict(o, **f, **{'output9/file_type': 'rst',
+                                            'output9/dcycle': 5}))
+    b = c.run(deck, 'poison', dict(o, **f, **nan))
+    p = c.run(deck, 'ranks', dict(o, **f, **nan), ranks=2)
+    r = c.run(deck, 'rst', {'time/nlim': 8, 'output9/dcycle': 1000, 'rad_vet/dbg_poison':
+                            'nan'}, ranks=2, restart=os.path.relpath(
+                                sorted(vett.glob_rst(a))[1], os.path.join(c.dir, 'x')))
+    for x in vett.glob_rst(a):
+        os.remove(x)
+    log = open(os.path.join(a, 'run.log')).read()
+    fin = all(np.isfinite(vett.last_bin(d, 'vet')['vet_e']).all() for d in (a, b, p, r))
+
+    def df(x, y, q=False):
+        return vett.compare_dirs(x, y, last_only=q)[1]
+    return dict(finite=int(fin), retries=log.count('DT_RETRY cycle=4 '),
+                moves=len(re.findall(r'CLEAN ray cut cycle 4 shell', log)),
+                diff_poison=df(a, b), diff_ranks=df(a, p), diff_restart=df(a, r, True),
+                diff_stage1=df(s, g), dE=df(s, a))
+
+
+def t_trk_room(c):
+    """tracks: what the ranks send lies in shared memory (TrkData::rv), one user after the
+    other.  ray_retry's front in 2 x 2 MeshBlocks, turning gas (the source with velocities),
+    the lines made anew with every move of the cut (moves: how often), 24 steps, stored and
+    static light on 1, 2 and 4 ranks: with NaN in that memory whenever a user is done
+    (dbg_poison) as without, bitwise (old3_r1, ..)."""
+    o = dict(FOOT, **{
+        'mesh/use_polar_boundary': 'false', 'mesh/f_stretch_r': -np.log(5.0/3.0),
+        'mesh/nx1': 32, 'meshblock/nx1': 32, 'meshblock/nx2': 16, 'meshblock/nx3': 16,
+        'rad_vet/verbose': 1, 'rad_vet/kappa_s': 0.3, 'rad_vet/ray_cut_pad': 1,
+        'rad_vet/implicit_ebath_x1max': 3.0, 'rad_vet/implicit_cfl': 5, 'time/nlim': 24,
+        'time/evolution': 'kinematic', 'hydro/rsolver': 'advect',
+        'rad_vet/gas_feedback': 'true', 'problem/gas_rot': 0.01,
+        'rad_vet/ray_trk': 'true', 'rad_vet/ray_trk_ang': 0.3})
+    out, fin = {}, True
+    for old in (3, 0):
+        k = dict(o, **{'rad_vet/ray_trk_old': old})
+        a = c.run('bath_uniform.athinput', 'old%d' % old, k)
+        fin = fin and np.isfinite(vett.last_bin(a, 'vet')['vet_e']).all()
+        log = open(os.path.join(a, 'run.log')).read()
+        out['moves%d' % old] = len(re.findall(r'CLEAN ray TD re-make cycle .*new lines', log))
+        for r in (1, 2, 4):
+            b = c.run('bath_uniform.athinput', 'old%d_nan%d' % (old, r),
+                      dict(k, **{'rad_vet/dbg_poison': 'nan'}), ranks=r)
+            out['old%d_r%d' % (old, r)] = vett.compare_dirs(a, b)[1]
+    return dict(finite=int(fin), **out)
 
 
 def t_rot_equil_cs(c):
@@ -4637,6 +4982,23 @@ def t_star_smoke(c):
     return out
 
 
+def t_star_walk(c):
+    """star_smoke's run against the history of the exact walk (ray_fvc, build trk_c, ref/
+    star_walk.*.hst) from history row 3 on: per column largest |x - x_walk| / max|x_walk|.
+    The walk's light is noisy (L_top 4.0e37 to 1.3e38 in rows 6-7): A fails L_top and
+    L_intE here too, so these two do not rank a method."""
+    d = star_run(c, 'run', {'rad_vet/advect_face': 'hydro'})
+    out = {'warnings': warn(d)}
+    for h, cols in (('user', ('Etot', 'e_gas', 'E_rad', 'L_bot', 'L_midE', 'L_intE',
+                              'L_top')), ('hydro', ('mass', '1-KE', '2-KE', '3-KE'))):
+        la, a = vett.read_hst(os.path.join(d, 'bsg3d.%s.hst' % h))
+        lb, b = vett.read_hst(os.path.join(HERE, 'ref', 'star_walk.%s.hst' % h))
+        for n in cols:
+            x, y = a[3:, la.index(n)], b[3:, lb.index(n)]
+            out[n] = float(np.abs(x - y).max()/np.abs(y).max())
+    return out
+
+
 def t_star_stop(c):
     """star_small, 10 cycles, newton_conv_max at its default against 1e-10: err_E, the
     largest |E/E_tight - 1| of any cell in cycles 6-10 (in the start's first steps the
@@ -4649,6 +5011,61 @@ def t_star_stop(c):
         e.append({x['cycle']: x['vet_e'] for x in v if x['cycle'] >= 6})
     return dict(err_E=max(float(abs(e[0][n]/e[1][n] - 1.0).max()) for n in e[1]),
                 cycles=len(e[1]))
+
+
+def t_star_stop_n(c, nlim=20):
+    """star_stop over nlim cycles: err_E by cycle and the shell of the worst cell (no
+    limit of its own)"""
+    e = []
+    for sub, o in (('run', {}), ('tight', {'rad_vet/newton_conv_max': 1e-10})):
+        d = star_run(c, sub, dict(o, **{'time/nlim': nlim, 'output3/dcycle': 1}))
+        v = [vett.read_bin(f) for f in vett.bins(d) if '.vet.' in f]
+        e.append({x['cycle']: x['vet_e'] for x in v if x['cycle'] >= 1})
+    r = {n: abs(e[0][n]/e[1][n] - 1.0) for n in sorted(e[1])}
+    return dict(err_E=max(float(a.max()) for n, a in r.items() if n >= 6),
+                by_cycle=['%d:%.1e@%d' % (n, a.max(), np.unravel_index(a.argmax(), a.shape)[2])
+                          for n, a in r.items()])
+
+
+def t_star_tols(c, tols=(1e-9, 1e-10, 3e-11, 1e-11, 3e-12), nlim=12):
+    """star_small to nlim cycles at several newton_conv_max: by cycle, the largest change
+    of E against the tightest (no limit)"""
+    e = []
+    for t in tols:
+        d = star_run(c, 't%g' % t, {'time/nlim': nlim, 'output3/dcycle': 1,
+                                    'rad_vet/newton_conv_max': t})
+        v = [vett.read_bin(f) for f in vett.bins(d) if '.vet.' in f]
+        e.append({x['cycle']: x['vet_e'] for x in v if x['cycle'] >= 2})
+    return {'t%g' % t: ['%d:%.0e@%d' % (n, r.max(), np.unravel_index(r.argmax(), r.shape)[2])
+                        for n in sorted(a) for r in [abs(a[n]/e[-1][n] - 1.0)]]
+            for t, a in zip(tols[:-1], e)}
+
+
+PATCH_REF = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'ref',
+                         'star_patch.npz')
+
+
+def t_star_patch(c, nlim=20):
+    """star_small with its deep layers in patches (star_ic_profile_amp .3) for nlim cycles.
+    The patches lie under ~ 80 opaque shells, so from x1 cell 100 out the star is the
+    symmetric one.  Against the shells' means of the finest line set (ref/star_patch.npz,
+    make_star_patch_ref.py: 48 x 72 x 72 lines): dF, dE the largest error of a shell's mean
+    flux and E, deep (cells 100-149) and through the photosphere to the top (150-255);
+    spread: the largest max/min - 1 of E over a shell, there and in the top cell.  (A star
+    whose tracks were 51 % wrong here passed star_smoke and star_stop, 12-22.)"""
+    d = star_run(c, 'run', {'time/nlim': nlim, 'output3/dcycle': nlim,
+                            'problem/star_ic_profile_amp': 0.3})
+    v = vett.read_bin([f for f in vett.bins(d) if '.vet.' in f][-1])
+    z = np.load(PATCH_REF)
+    out = {'cycles': v['cycle'], 'warnings': warn(d)}
+    for q, k in (('dF', 'vet_f1'), ('dE', 'vet_e')):
+        r = np.abs(v[k].mean((0, 1))/z[k] - 1.0)
+        out[q + '_deep'], out[q + '_phot'] = float(r[100:150].max()), float(r[150:].max())
+    e = v['vet_e']
+    r = e.max((0, 1))/e.min((0, 1)) - 1.0
+    out.update(spread_deep=float(r[100:150].max()), spread_phot=float(r[150:-1].max()),
+               spread_top=float(r[-1]))
+    return out
 
 
 def t_star_noscat(c):
@@ -5195,6 +5612,8 @@ TESTS = [  # name, function, in --quick
     ('layout_tile', t_layout_tile, True),
     ('layer_rays', t_layer_rays, False),
     ('layer_spin', t_layer_spin, False),
+    ('ray_start', t_ray_start, False),
+    ('trk_merge_star', t_trk_merge_star, False),
     ('layer_face', t_layer_face, False),
     ('layer_limits', t_layer_limits, False),
     ('advect_face', t_advect_face, False),
@@ -5218,6 +5637,9 @@ TESTS = [  # name, function, in --quick
     ('restart_packed', t_restart_packed, False),
     ('fofc_layout_cs', t_fofc_layout_cs, True),
     ('order_time', t_order_time_fine, True),
+    ('order_time_cells', t_order_time_cells, True),
+    ('trk_store', t_trk_store, True),
+    ('trk_numbers', t_trk_numbers, True),
     ('order_time_mixed', t_order_time_mixed, False),
     ('order_time_mid', t_order_time_mid, False),
     ('order_fref', t_order_fref, True),
@@ -5254,12 +5676,17 @@ TESTS = [  # name, function, in --quick
     ('shell_force_cs', t_shell_force_cs, False),
     ('rot_equil_cs', t_rot_equil_cs, True),
     ('bath_uniform', t_bath_uniform, True),
+    ('open_end_sp', t_open_end_sp, True),
+    ('trk_equator', t_trk_equator, True),
     ('ray_foot', t_ray_foot, True),
     ('ray_foot_geo', t_ray_foot_geo, True),
     ('ray_foot_layers', t_ray_foot_layers, True),
     ('ray_foot_cut', t_ray_foot_cut, True),
+    ('ray_cut_start', t_ray_cut_start, True),
+    ('ray_retry', t_ray_retry, False),
     ('ray_cut_restart', t_ray_cut_restart, True),
     ('ray_cut_limb', t_ray_cut_limb, True),
+    ('trk_room', t_trk_room, False),
     ('init_flux_cs', t_init_flux_cs, True),
     ('thin_share_moving', t_thin_share_moving, True),
     ('ray_clamp', t_ray_clamp, True),
@@ -5279,6 +5706,7 @@ TESTS = [  # name, function, in --quick
     ('restart_keys', t_restart_keys, True),
     ('ray_rst_light', t_ray_rst_light, False),
     ('star_smoke', t_star_smoke, False),
+    ('star_walk', t_star_walk, False),
     ('star_stop', t_star_stop, False),
     ('star_noscat', t_star_noscat, False),
     ('star_wave', t_star_wave, False),
@@ -5311,6 +5739,18 @@ TESTS = [  # name, function, in --quick
     ('advect_pulse', t_advect_pulse, False),
     ('shadow', t_shadow, False),
 ] + [('order_face_in', geotests.order_face_in, False)] + [
+    ('tstop20', t_star_stop_n, False),
+    ('tstols', t_star_tols, False),
+    ('tstols2', functools.partial(t_star_tols, tols=(1e-7, 1e-8, 1e-9, 3e-12), nlim=20),
+     False),
+    ('star_patch', t_star_patch, True),
+    ('tgraze5', functools.partial(geotests.graze, g='spw', ndir=60,
+                                  runs=(('_e4', 1.0e4, 0.5), ('_e5', 1.0e5, 0.5))), False),
+    ('ttimew0', functools.partial(geotests.time_w, g='sp', ms=(128, 256, 512), hold='w0'),
+     False)] + [
+    ('tclump%d' % n, functools.partial(geotests.clump, g='sp', faces=('on',), taus=(t,)),
+     False) for n, t in enumerate((0.5, 1.0, 2.0, 20.0))
+] + [
     ('qclump_' + g, functools.partial(geotests.clump, g=g, faces=('on',)), False)
     for g in ('cart', 'sp')] + [
     ('geo_%s_%s' % (n, g), functools.partial(f, g=g), False) for n, f in (
@@ -5323,6 +5763,28 @@ TESTS = [  # name, function, in --quick
     ('geo_diffusion_cart', geotests.diffusion_cart, False),
     ('geo_diffusion_exp', geotests.diffusion_exp, False),
     ('advect_contact', geotests.advect_contact, False),
+    ('geo_front_sp', geotests.front_sp, False),
+    ('geo_pulse_wedge', geotests.pulse_wedge, False),
+    ('flux_trans', geotests.flux_trans, False),
+    ('flux_trans_fine', functools.partial(geotests.flux_trans, n=192), False),
+    ('flux_advect', geotests.flux_advect, False),
+    ('flux_pulse', geotests.flux_pulse, False),
+    ('flux_heat', geotests.flux_heat, False),
+    ('trk_leaves', geotests.trk_leaves, True),
+    ('trk_merge', geotests.trk_merge, True),
+    ('trk_merge_cs', functools.partial(geotests.trk_merge, g='cs'), False),
+    ('flux_edge', geotests.flux_edge, False),
+    ('flux_edge_short', functools.partial(geotests.flux_edge, taus=(1000.0,),
+                                          arms=('3', '9')), False),
+    ('flux_flash', geotests.flux_flash, False),
+    ('flux_breakout', geotests.flux_breakout, False),
+    ('star_spots', geotests.star_spots, False),
+    ('star_spots_b', functools.partial(geotests.star_spots, draw=1), False),
+    ('star_spots_h', functools.partial(geotests.star_spots, draw=2), False),
+    ('star_spots_hb', functools.partial(geotests.star_spots, draw=3), False),
+    ('flux_breakout_ref', geotests.breakout_ref, False),
+    ('flux_breakout_ref1k', functools.partial(geotests.breakout_ref, n=1024, cells=1), False),
+    ('geo_doppler_sp', geotests.doppler_sp, False),
     ('geo_x1_sp', geotests.x1, True),
     ('geo_layer_sp', geotests.layer, True),
     ('geo_layer_cs', functools.partial(geotests.layer, g='cs'), False),
@@ -5337,7 +5799,8 @@ TESTS = [  # name, function, in --quick
     ('qclump_spt', functools.partial(geotests.clump, g='spt', faces=('on',), n=32,
                                      steps=64), False),
     ('geo_wall_spt', functools.partial(geotests.wall, g='spt'), False),
-    ('geo_book_sp', geotests.book, False)] + [
+    ('geo_book_sp', geotests.book, False),
+    ('trk_edge_sp', geotests.trk_edge, False)] + [
     ('geo_poison_' + g, functools.partial(geotests.poison, g=g), True)
     for g in ('cart', 'sp', 'cs', 'lay')] + [
     ('geo_poison_cart_edge', functools.partial(geotests.poison, g='cart',
@@ -5429,7 +5892,19 @@ def one(a, name, fn):
         bad = check(name, res, ref) if ref else ['no reference in references.json']
     except Exception as e:  # a failed run is a FAIL with its reason
         res, bad = {}, ['ERROR %s' % e]
-    if not bad and not a.keep:
+    # (which ray solver the runs really used: a pass where no run did is no score of it)
+    logs = [open(os.path.join(q, 'run.log'), errors='replace').read()
+            for q, _, fs in os.walk(c.dir) if 'run.log' in fs]
+    # (and the line sets they took: nc npsi nt / tangent azimuths, how often)
+    sets = [m for x in logs for m in re.findall(
+        r'ray_trk: set (\S+ \S+ \S+) \(tangent azimuths (\S+)\)', x)[:1]]
+    if sets:
+        print('LINES %-16s %s' % (name, ', '.join('%s/%s x%d' % (*q, sets.count(q))
+                                                 for q in sorted(set(sets)))))
+    print('WIRE %-16s %d runs, tracks %d, walk %d' % (name, len(logs), *[
+        sum(1 for x in logs if re.search(w, x)) for w in (
+            r'<rad_vet> ray_trk: set', r'rad_vet/ray_fvc [a-z]+:')]), flush=True)
+    if not bad and not (a.keep or os.environ.get('VET_KEEP')):
         shutil.rmtree(c.dir, ignore_errors=True)
     return name, res, bad, time.time() - t0
 
@@ -5469,7 +5944,7 @@ def main():
     sel = [t for t in TESTS if (not a.quick or t[2]) and
            (not a.only or t[0] in a.only.split(','))]
     if not a.star_exe:
-        for n in ('layer_spin', 'advect_face', 'star_smoke', 'star_wave', 'star_stop',
+        for n in ('layer_spin', 'ray_start', 'trk_merge_star', 'advect_face', 'star_smoke', 'star_walk', 'star_wave', 'star_stop',
                   'x1_blocks_star',
                   'flux_cone', 'profile_seed', 'state_reject', 'star_cs_ring',
                   'wb_star', 'wb_ref_cell', 'mlt_time', 'order_star_column',
@@ -5480,7 +5955,7 @@ def main():
                 sel = [t for t in sel if t[0] != n]
     for n in ('mpi_ranks', 'hst_ranks', 'restart_packed', 'star_cs_ring', 'star_layer_cs',
               'ray_rst_light', 'layer_limits', 'geo_ranks_cart', 'geo_ranks_sp', 'geo_ranks_spf',
-              'geo_ranks_cs', 'geo_book_sp'):
+              'geo_ranks_cs', 'geo_book_sp', 'trk_store'):
         if any(t[0] == n for t in sel) and not has_mpi(a):
             print('SKIP %-16s        needs an MPI build and an MPI launcher '
                   '(--mpirun)' % n)

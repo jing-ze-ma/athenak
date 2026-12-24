@@ -944,6 +944,15 @@ Real g_vgd_tab_alpha = -9.0;
 
 void RadiationVet::ScTables(const Real alpha) {
   ScTabHost &H = vgd_tabh;
+  if (vgd_trk) {   // (the lines cross the walls themselves: no maps, only the set)
+    const std::vector<double> b = ScRotate(alpha);
+    auto h = Kokkos::create_mirror_view(vgd_dir);
+    for (int q = 0; q < 4*vgd_n; ++q) {h(q/4,q%4) = b[q];}
+    Kokkos::deep_copy(vgd_dir, h);
+    vgd_alpha = alpha;
+    g_vgd_tab_alpha = alpha;
+    return;
+  }
   ScTabAlloc();
   if (H.alpha != alpha) {ScTabCompute(alpha, 16);}
   Kokkos::deep_copy(vgd_dir, H.dir);

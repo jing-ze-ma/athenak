@@ -214,11 +214,13 @@ class DtRetry {
   bool force_redo_ = false;   // debug: the forced retry is redone as a failed step
   Real fix_ = -1.0;        // <time>/dt_fixed (> 0): the cap never grows above it
   bool forced_done_ = false;
+  int force_n_ = 1;            // debug: .. so many times in that cycle
   int force_stage_ = 0;        // debug: .. after this sdirk2 stage, not at its end
   bool force_be_ = false;      // debug: .. as a failed stage (no retry)
   std::set<std::string> sel_;
   std::vector<std::string> poison_match_;
   std::vector<std::unique_ptr<Entry>> ent_;
+  std::pair<const Real *, const Real *> arena_ = {nullptr, nullptr};   // the mem_arena then
   std::size_t bytes_dev_ = 0;
   std::size_t bytes_host_ = 0;   // of bytes_dev_, the part on the host
   double tsave_ = 0.0;
@@ -238,6 +240,7 @@ class Snapshot {
   std::size_t Bytes() const;
  private:
   std::vector<std::unique_ptr<Entry>> ent_;
+  std::pair<const Real *, const Real *> arena_ = {nullptr, nullptr};   // the mem_arena then
   bool built_ = false;
 };
 

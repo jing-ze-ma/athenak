@@ -156,7 +156,7 @@ static void FceilDir(const SA *px, const FaceTabGrid &g) {
 //! \brief FaceBracket's faces normal to n
 
 template <int n, typename SA>
-static void SbracketDir(const SA *px, const FaceTabGrid &g) {
+static void SbracketDir(const SA *px, const FaceTabGrid &g, const bool mgj) {
   const int di = (n == 0), dj = (n == 1), dk = (n == 2);
   // the half ranges' donor J floor in a ray hole, min(1e-3 E_old, R) (continuous in J,
   // fixed: not closure_ray_min, which is the closure's switch and 0 by default; with a 0
@@ -186,9 +186,28 @@ static void SbracketDir(const SA *px, const FaceTabGrid &g) {
     if (!(h0 >= 0.0 && h0 <= 1.0 && h1 <= 0.0 && h1 >= -1.0)) {
       ClampCount(x.ccnt, VET_CC_H);
     }
-    x.fc[n](m,CLF_HP,k,j,i) = fmin(fmax(h0, 0.0), 1.0);
-    x.fc[n](m,CLF_HM,k,j,i) = fmax(fmin(h1, 0.0), -1.0);
-    if (IsBoundaryFace(x, n, m, k, j, i)) return;
+    if (!x.trk) {   // (ray_trk: by the lines' quadrature, counted, not cut)
+      x.fc[n](m,CLF_HP,k,j,i) = fmin(fmax(h0, 0.0), 1.0);
+      x.fc[n](m,CLF_HM,k,j,i) = fmax(fmin(h1, 0.0), -1.0);
+    }
+    if (IsBoundaryFace(x, n, m, k, j, i)) {
+      // ray_trk: an open x1 face's outflow per J of its cell, the end cell's half range
+      // (TrkClosure: the lines' own through that face)
+      const bool lo = (i == x.is);
+      if (x.trk && n == 0 && IsOpenFace(x, m, lo ? 0 : 1)) {
+        Real h, g;
+        if (lo) {
+          EndSlope(x, m, k, j, i, 0, fmax(-x.cs(m,CLN_HM,k,j,i), 0.0), h, g);
+          x.fc[0](m,CLF_HM,k,j,i) = -h;
+          x.fc[0](m,CLF_HP,k,j,i) = g;
+        } else {
+          EndSlope(x, m, k, j, i, 1, fmax(x.cs(m,CLN_HP,k,j,i-1), 0.0), h, g);
+          x.fc[0](m,CLF_HP,k,j,i) = h;
+          x.fc[0](m,CLF_HM,k,j,i) = -g;
+        }
+      }
+      return;
+    }
     // the rays' J also below closure_ray_min E (a diagonal beam's side cells)
     const Real jl = x.cs(m,CLN_JR,k-dk,j-dj,i-di), jr = x.cs(m,CLN_JR,k,j,i);
     const Real fy = BracketFace(x, n, m, k, j, i);   // (the rays' face flux)
@@ -214,8 +233,10 @@ static void SbracketDir(const SA *px, const FaceTabGrid &g) {
     // light is made in its surface layer, not by its E (a cell mean, which differs from
     // the rays' centre J there), so a steady face carries the rays' flux fy itself; a thin donor's light
     // is its E's (E = J steady), which keeps E determined where chi ~ 0
-    Real dl = fmax(jl, fmin(rmn*el, x.w(m,CLW_Y,k-dk,j-dj,i-di)));
-    Real dr = fmax(jr, fmin(rmn*er, x.w(m,CLW_Y,k,j,i)));
+    // (mgj, merged lateral groups: per the group's mean J, FaceBracket)
+    Real dl = fmax(mgj ? x.w(m,CLW_Z,k-dk,j-dj,i-di) : jl,
+                   fmin(rmn*el, x.w(m,CLW_Y,k-dk,j-dj,i-di)));
+    Real dr = fmax(mgj ? x.w(m,CLW_Z,k,j,i) : jr, fmin(rmn*er, x.w(m,CLW_Y,k,j,i)));
     if (x.bfq && !blw) {
       Real wl, wr, tg[4];
       HcTauW(x, n, m, k, j, i, wl, wr, tg);
@@ -434,15 +455,27 @@ void RadiationVet::FaceBracket() {
     x.w(m,CLW_Y,k,j,i) = r;
   });
   GhostFill(cln_w, CLW_Y, 1);
+  // merged lateral groups (MlatSolve): a donor's E is its group's mean, so the lines' face
+  // light is taken per the group's mean J (a member's own J puts F J_group/J_member
+  // through the face: of first order in the light's change across the group)
+  const bool mgj = x.mg && x.ffv;
+  if (mgj) {
+    SolveFor("cln_groupj", nmb1, ks, ke, js, je, is, ie,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      x.w(m,CLW_Z,k,j,i) = fmax(x.cs(m,CLN_JR,k,j,i), 0.0);
+    });
+    MlatMean(CLW_Z);
+    GhostFill(cln_w, CLW_Z, 1);
+  }
   const SolveArgs *px = DevArgs(x, 0);
   const FaceTabGrid g{nmb1, ks, ke, js, je, is, ie};
   SolveArgs xg = x;
   xg.feedback = cln_feedback;
   WithCase(xg, [&](auto c) {
     const auto *p = c.template As<5>(px);
-    SbracketDir<0>(p, g);
-    if (x.nf > 1) SbracketDir<1>(p, g);
-    if (x.nf > 2) SbracketDir<2>(p, g);
+    SbracketDir<0>(p, g, mgj);
+    if (x.nf > 1) SbracketDir<1>(p, g, mgj);
+    if (x.nf > 2) SbracketDir<2>(p, g, mgj);
   });
 }
 
@@ -563,6 +596,14 @@ static void PcCells(const SA *px, const FaceTabGrid &g, const DvceArray5D<Real> 
       x.w(m,CLW_AM,k,j,i) = -x.h*wm*al_m;
       x.w(m,CLW_AP,k,j,i) = x.h*wp*ar_p;
     }
+    // (an open x1 face's second weight is the inner neighbour's, EndFace)
+    const bool zl = EndFace(x, 0, m, k, j, i) > 0, zh = EndFace(x, 0, m, k, j, i+1) < 0;
+    if (zl || zh) {
+      Real &lo = x.w(m,CLW_AM,k,j,i), &hi = x.w(m,CLW_AP,k,j,i);
+      const Real a = zl ? lo : 0.0, b = zh ? hi : 0.0;
+      lo += b - a;
+      hi += a - b;
+    }
     if (x.multi_d) {
       qw(1, k, j+1, i, al_p, ar_p);
       qw(1, k, j, i, al_m, ar_m);
@@ -607,6 +648,10 @@ void RadiationVet::PreconditionerSetup() {
   CLEAN_HIPX(const SolveArgs *pxw = DevArgs(x, 0);)
   const bool fwq = cln_fwq && x.xq >= 0;
   cln_fwq = false;
+  // (layered mesh: a coarse interface face takes its fine sub-faces' mean, LayerMatch in
+  // WriteBack, as the rows do; X's ghosts there carry X's slope, the rows' E_k's.  The
+  // faces' source stays in CLF_QL + 2, CLF_SR: RealFacesDir)
+  cln_phir = cln_phirk && fwq;
   for (int dir = 0; !fwq && dir < x.nf; ++dir) {
     const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
     auto fc = x.fc[dir];
@@ -1250,7 +1295,7 @@ int RadiationVet::SolveBiCGStab() {
   // Eisenstat-Walker forcing (choice 2, safeguarded) on |r0|, the Newton residual of the
   // pass in the budget's norm
   if (bud && cln_ewr < -2.5) {
-    tol = 0.1*cln_bmax;
+    tol = 0.1*((cln_acc > 0.0) ? cln_acc : cln_bmax);
     // at least a factor 10 below the start, which a quiet surface leaves below 0.1
     // newton_conv_max (0 iterations, and a time error of 0)
     tol = fmin(tol, 0.1*fmax(rmx, cln_tol_nl));
@@ -1264,7 +1309,9 @@ int RadiationVet::SolveBiCGStab() {
     }
     cln_ewr = r0;
     cln_eta = eta;
-    tol = fmax(eta*r0, 0.1*cln_tolb);
+    // (newton_acc: a pass that may be the last one to the accuracy itself.  The new state
+    // takes the fluxes of X, so what is left of a row's residual goes into the cell's E)
+    tol = (cln_acc > 0.0 && cln_last) ? 0.5*cln_acc : fmax(eta*r0, 0.1*cln_tolb);
   }
   // not with the budget: also
   // require max_i |r_i|/(a_i E_i) <= cnorm, a_i the diagonal, E_i the max of E^k and |X|
@@ -1298,9 +1345,12 @@ int RadiationVet::SolveBiCGStab() {
     }, Kokkos::Max<Real>(a));
     return GlobalReduce(a, true) <= 1.0;
   };
+  cln_rlin = rmx;
   if (conv(sr, rr, rmx, tol, rcm)) return 0;
   auto done = [&](const int it) {
-    return restart(it, true) && conv(sr, rr, rmx, 10.0*tol, rcm);
+    if (!restart(it, true)) return false;
+    cln_rlin = rmx;
+    return conv(sr, rr, rmx, ((cln_acc > 0.0 && cln_last) ? 2.0 : 10.0)*tol, rcm);
   };
 
   const Real eps = std::numeric_limits<Real>::epsilon();

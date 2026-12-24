@@ -309,7 +309,7 @@ void RadiationVet::ShellEnergyAcc(const Real wt, const bool cut) {
     GhostFill(vg, 0, 1, false, 0, 1);
   }
   std::vector<Real> s;
-  repro::ShellSums("cln_lsh", cut ? 1 : 2, n, nmb, id.ks, id.ke, id.js, id.je, is, gt,
+  repro::ShellSums("cln_ledg", cut ? 1 : 2, n, nmb, id.ks, id.ke, id.js, id.je, is, gt,
                    KOKKOS_LAMBDA(const int q, const int m, const int k, const int j,
                                  const int g) {
     const int i = g - nx1*row(m);   // (a MeshBlock's low faces, the mesh's top one)

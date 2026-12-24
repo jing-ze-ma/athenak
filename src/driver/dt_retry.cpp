@@ -118,6 +118,30 @@ const char *kDtrNotClean[] = {
 
 // the mem_arena's range at a put-back (a View the attempt bound into it, DtRetry::Retry)
 const char *g_arena_lo = nullptr, *g_arena_hi = nullptr;
+// and where it was at the checkpoint: a View in it goes to the same place of the present one
+// (RadiationVet::MemArenaRemake)
+const char *g_arena_l0 = nullptr, *g_arena_h0 = nullptr;
+
+void ArenaRange(const radvet::RadiationVet *vet, const std::pair<const Real *,
+                const Real *> &was) {
+  g_arena_lo = reinterpret_cast<const char *>(vet->marena.data());
+  g_arena_hi = g_arena_lo + vet->marena.span()*sizeof(Real);
+  g_arena_l0 = reinterpret_cast<const char *>(was.first);
+  g_arena_h0 = reinterpret_cast<const char *>(was.second);
+}
+
+// a View of the checkpoint as it is now: one in the mem_arena at its place in the present one
+template <class V> V Present(const V &o) {
+  if constexpr (std::is_same_v<typename V::non_const_value_type, Real> &&
+                std::is_same_v<typename V::memory_space, DevMemSpace>) {
+    const char *d = reinterpret_cast<const char *>(o.data());
+    if (d != nullptr && g_arena_l0 != g_arena_lo && d >= g_arena_l0 && d < g_arena_h0) {
+      return V(reinterpret_cast<typename V::pointer_type>(
+               const_cast<char *>(g_arena_lo) + (d - g_arena_l0)), o.layout());
+    }
+  }
+  return o;
+}
 
 // copy-assign anything, arrays element by element
 template <class T> void Assign(T &a, const T &b) {
@@ -250,16 +274,17 @@ struct ViewEntry : public Entry {
     have = true;
   }
   void Restore() override {
-    bool moved = (p->data() != orig.data());
+    const T to = Present(orig);
+    bool moved = (p->data() != to.data());
     for (int r = 0; r < static_cast<int>(T::rank) && !moved; ++r) {
-      moved = (p->extent(r) != orig.extent(r));
+      moved = (p->extent(r) != to.extent(r));
     }
     // (a View without storage at the checkpoint that the attempt bound into the mem_arena
     // keeps that binding: cycle 0's checkpoint precedes the first solve's bind, the arena
     // holds scratch, and a put-back to none would rebind it under unvisited Views)
     const char *d = reinterpret_cast<const char *>(p->data());
     if (moved && !(orig.data() == nullptr && d >= g_arena_lo
-                   && d < g_arena_hi)) {*p = orig;}
+                   && d < g_arena_hi)) {*p = to;}
     if (onreg) {
       Kokkos::deep_copy(*p, *reg);
     } else if (have) {
@@ -507,6 +532,8 @@ DtRetry::DtRetry(ParameterInput *pin, Mesh *pm) {
     force_fac_ = pin->GetOrAddReal("time", "dt_retry_force_fac", 0.5);
     // dt_retry_force_redo (read only when named): the forced retry's redo is solved as
     // a failed step's (dtr_redo: clean strict), the twin of a real failure in the tests
+    // dt_retry_force_n (read only when named): the cycle's first n attempts fail
+    recipe::ReadNamed(pin, "time", "dt_retry_force_n", force_n_);
     // dt_retry_force_stage, _force_be (read only when named): ForceStage
     recipe::ReadNamed(pin, "time", "dt_retry_force_stage", force_stage_);
     recipe::ReadNamed(pin, "time", "dt_retry_force_be", force_be_);
@@ -676,6 +703,7 @@ void Snapshot::Take(Mesh *pm) {
   if (pk->pradvet != nullptr) {
     pk->pradvet->DtRetryQuiesce(false);
     pk->pradvet->MemArenaSeal();   // (no rebind between Take and PutBack)
+    arena_ = pk->pradvet->MemArenaRange();
   }
   for (auto &e : ent_) {e->Save();}
   Kokkos::fence();
@@ -685,12 +713,14 @@ void Snapshot::PutBack(Mesh *pm) {
   auto *vet = pm->pmb_pack->pradvet;
   if (vet != nullptr) {
     vet->DtRetryQuiesce(true);
-    g_arena_lo = reinterpret_cast<const char *>(vet->marena.data());
-    g_arena_hi = g_arena_lo + vet->marena.span()*sizeof(Real);
+    ArenaRange(vet, arena_);
   }
   for (auto &e : ent_) {e->Restore();}
   Kokkos::fence();
-  if (vet != nullptr) {vet->DtRetryAfterRestore();}
+  if (vet != nullptr) {
+    vet->MemArenaRestored(arena_.first, arena_.second);
+    vet->DtRetryAfterRestore();
+  }
 }
 
 std::size_t Snapshot::Bytes() const {
@@ -706,6 +736,7 @@ void DtRetry::Save(Mesh *pm) {
   Kokkos::Timer t;
   pm->pmb_pack->pradvet->DtRetryQuiesce(false);
   pm->pmb_pack->pradvet->MemArenaSeal();   // no rebind after a checkpoint
+  arena_ = pm->pmb_pack->pradvet->MemArenaRange();
   for (auto &e : ent_) {e->Save();}
   Kokkos::fence();
   tsave_ += t.seconds();
@@ -749,6 +780,7 @@ void DtRetry::SaveRest(const bool sd) {
 //----------------------------------------------------------------------------------------
 void DtRetry::PutBack(const std::set<std::string> &names) {
   hostpump::Finish();
+  g_arena_l0 = g_arena_h0 = nullptr;   // (none of these lies in the arena)
   for (auto &e : ent_) {
     if (names.count(e->name) > 0) {e->Restore();}
   }
@@ -772,7 +804,7 @@ bool DtRetry::Failed(Mesh *pm) {
   if (!on) return false;
   auto *vet = pm->pmb_pack->pradvet;
   if (force_cycle_ >= 0 && !forced_done_ && pm->ncycle == force_cycle_) {
-    forced_done_ = true;
+    forced_done_ = ncut_ + 1 >= force_n_;
     vet->dtr_fail = true;
     vet->dtr_why = 9;
   }
@@ -823,9 +855,9 @@ bool DtRetry::Retry(Mesh *pm, Driver *pd) {
   }
   hostpump::Finish();
   vet->DtRetryQuiesce(true);
-  g_arena_lo = reinterpret_cast<const char *>(vet->marena.data());
-  g_arena_hi = g_arena_lo + vet->marena.span()*sizeof(Real);
+  ArenaRange(vet, arena_);
   for (auto &e : ent_) {e->Restore();}
+  vet->MemArenaRestored(arena_.first, arena_.second);
   Kokkos::fence();
   vet->DtRetryAfterRestore();
   // (vkick_be_retry bookkeeping); set after the put-back, which

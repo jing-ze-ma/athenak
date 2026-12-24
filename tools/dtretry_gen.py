@@ -76,7 +76,7 @@ SKIP_RE = [r'^std::thread', r'^std::future', r'Timer$', r'^MPI_', r'DevExeSpace'
 # remade every step (VetRayBeta, SolveBegin) from the state vgd_csmw_h / vgd_csmw_r: the
 # read-mark exchange's persistent host buffers (scratch: every build writes them before it
 # reads them; a copy would cost host time per checkpoint)
-SKIP_NAMES = {'cln_pcrl', 'cln_sgv', 'cln_sga0', 'cln_sga1', 'cln_sgd1', 'cln_sgd2',
+SKIP_NAMES = {'marena', 'cln_pcrl', 'cln_sgv', 'cln_sga0', 'cln_sga1', 'cln_sgd1', 'cln_sgd2',
               'cln_sgx',
               'cln_sgtg', 'cln_wci', 'vgd_ipc_seq', 'vgd_ipc_state', 'vgd_ipc_cs',
               'vgd_ipc_half', 'vgd_ipc_prb',
@@ -180,6 +180,7 @@ def emit(fields, pre, out, skipped):
                    'cln_dbgrej': ' (one-shot test injection, kept)',
                    'cln_xdev': ' (kernel-argument copies, a cache kept with cln_xdev_h)',
                    'cln_xdev_h': ' (bytes of the cln_xdev slots, kept with them)',
+                   'marena': ' (scratch; DtRetry moves the Views in it)',
                    'vgd_tabh.gs': ' (a constant table, kept)',
                    'vgd_tabh.fc': ' (a constant table, kept)',
                    'vgd_tabh.fa': ' (a constant table, kept)',

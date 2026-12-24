@@ -33,6 +33,7 @@
 #include <climits>
 #include <cstdio>
 #include <cstdlib>
+#include <limits>
 #include <vector>
 
 #include "athena.hpp"
@@ -60,8 +61,11 @@ void RadiationVet::ScSweep() {
   // (the intensities lie under the mem_arena's binds, MemArenaBind)
   if (marena_k2live) ScFatal("a sweep while the mem_arena holds this step's K2");
   if (vgd_fvc) {   // ray_fvc (rays/sc_fvc_cart.cpp)
-    ScFvcPass();
+    if (vgd_trk) {TrkPass();} else {ScFvcPass();}   // (ray_trk: rays/sc_trk.cpp)
     if (fvc_wire) {   // (dbg_fvc_wire: rays/sc_fvc_wire.cpp)
+      if (vgd_trk) {   // (the per-direction light too: the lines make none)
+        Kokkos::deep_copy(vgd_i.d, std::numeric_limits<Real>::quiet_NaN());
+      }
       FvcWirePoisonBuild();
       FvcWireBooks(fvc_wbk);
       ++fvc_wnb;

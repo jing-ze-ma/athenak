@@ -108,6 +108,12 @@ void StFace(const SA &x, const int m, const int k, const int j, const int i,
   constexpr int ek = (D == 2), ej = (D == 1), ei = (D == 0);
   const int kf = k + SD*ek, jf = j + SD*ej, iff = i + SD*ei;
   const Real wd = (SD ? x.h : -x.h)*DivW(x, D, m, k, j, i, SD);
+  if (D == 0 && EndFace(x, D, m, kf, jf, iff) != 0) {   // (both weights inside)
+    // (SD = 1: al the cell's, ar the one below's; SD = 0: ar the cell's, al the one above's)
+    c[0] += wd*x.fc[D](m,CLF_QL + 1 - SD,kf,jf,iff);
+    c[StSlot(0, 0, 1 - 2*SD)] += wd*x.fc[D](m,CLF_QL + SD,kf,jf,iff);
+    return;
+  }
   c[StSlot((SD - 1)*ek, (SD - 1)*ej, (SD - 1)*ei)] += wd*x.fc[D](m,CLF_QL,kf,jf,iff);
   c[StSlot(SD*ek, SD*ej, SD*ei)] += wd*x.fc[D](m,CLF_QL+1,kf,jf,iff);
   // (the cubed sphere's lateral stress comes through its sums Y, ApplyOperator)

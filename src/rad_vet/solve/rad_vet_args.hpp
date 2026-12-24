@@ -402,6 +402,7 @@ struct SolveArgs {
   bool fcut = false;
   DvceArray1D<int> fcb;
   bool fina = false;           // face_in as without ray_fvc (cln_fin), below the walk
+  bool trk = false;            // ray_trk: an open x1 face too carries the rays' own flux
   Real *fvw = nullptr;         // dbg_fvc_wire: the rows' read counts (fvc_wcnt), or none
   bool fin;                    // face_in (FaceBracket)
   bool bok = false;            // ray_book: a face's half ranges are the rays' books

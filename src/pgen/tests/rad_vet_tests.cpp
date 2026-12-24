@@ -59,6 +59,7 @@
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/closure/rad_vet_closure.hpp"
 #include "rad_vet/solve/rad_vet_args.hpp"
+#include "rad_vet/closure/rays/sc_trk_walk.hpp"
 #include "pgen/pgen.hpp"
 #include "utils/repro_sum.hpp"
 
@@ -172,6 +173,36 @@ namespace {
 } // namespace
 
 namespace {
+// problem/trk_numbers: the time term of the tracks' walk (TrkCrossTime, TrkOldMix) for light
+// and depths of every size, 0 and numbers below the floats' smallest full one too: how many
+// combinations give no number, on the device (its approximate reciprocals are its own)
+void TrkNumbers() {
+  const float x[16] = {0.0f, 6.0e-42f, 1.0e-39f, 1.17549435e-38f, 2.0e-38f, 1.0e-37f, 1.0e-36f,
+                       1.0e-34f, 1.0e-28f, 1.0e-19f, 1.0e-9f, 1.0e-3f, 1.0f, 30.0f, 1.0e6f,
+                       1.0e13f};
+  Kokkos::Array<float, 16> v;
+  for (int i = 0; i < 16; ++i) {v[i] = x[i];}
+  int64_t bt = 0, bm = 0;
+  Kokkos::parallel_reduce("trk_numbers", Kokkos::RangePolicy<DevExeSpace>(0, 1 << 20),
+  KOKKOS_LAMBDA(const int t, int64_t &nt, int64_t &nm) {
+    const float M0 = v[t & 15], o0 = v[(t >> 4) & 15], io = v[(t >> 8) & 15];
+    const int id = (t >> 12) & 15, iq = (t >> 16) & 15;
+    // (depths of 1e-12 to 1e3)
+    const float d = Kokkos::exp(2.3f*(id - 12)), ql = Kokkos::exp(2.3f*(iq - 12));
+    const float p = (d < 0.01f) ? 1.0f - 0.5f*d : -Kokkos::expm1(-d)/d;
+    const float h = (d < 0.01f) ? 0.5f - d/6 : (1.0f - p)/d;
+    float dm, dx;
+    radvet::TrkCrossTime(d, ql, p, h, M0, o0, ql*(M0 - io), ql*io, dm, dx);
+    nt += !(Kokkos::isfinite(dm) && Kokkos::isfinite(dx));
+    float y, q = ql;
+    radvet::TrkOldMix(M0, o0, -0.5f, 1.5f, 2.0f/3, y, q);
+    nm += !(Kokkos::isfinite(y) && Kokkos::isfinite(q) && y >= 0);
+  }, bt, bm);
+  std::cout << "TRKNUMBERS TrkCrossTime " << bt << " TrkOldMix " << bm << std::endl;
+}
+}  // namespace
+
+namespace {
 //----------------------------------------------------------------------------------------
 //! \fn VetSetUniformGas
 //! \brief fill hydro's conserved u0 with a gas at rest of density d and internal energy
@@ -221,6 +252,7 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
   }
 
   std::string test = pin->GetString("problem","vet_test");
+  if (pin->DoesParameterExist("problem", "trk_numbers")) {TrkNumbers();}
   // removed test modes and options stop the run when named
   for (const char *k : {"gas_hold", "gas_hold_v", "gas_hold_rho", "core_r", "clump_a",
                         "screen_r0", "clump_tmod_period", "flux_mod_period",

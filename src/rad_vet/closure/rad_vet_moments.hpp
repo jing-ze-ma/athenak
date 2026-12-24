@@ -150,6 +150,14 @@ struct LineShare {
 //! with other shares would read their face's sum against J of another strength (a uniform
 //! box that E fills from 1 to 146 in a step: E off by 1e-3, then 1e-2)
 //! rep: the latest set c's cell moments instead (all: its face sums too)
+//! rat (closure_line_ratio, Sizes): the light's size s and what is measured in it apart.
+//! s: J for the cell's moments, itself for CLN_JR, a face sum's |momentum flux| for its
+//! four (one value from both sides of the face).  The ratios to s go on their lines (at the
+//! share sh).  s falls as s_b (s_b/s_a)^w, the course of light that leaves (> 0 however
+//! fast it falls; on the raw line it goes through 0 where it loses half in a step, and
+//! every ratio to it with it), and rises on its line (the power would square the jump of a
+//! front).  Second order in time either way; the two meet at s_a = s_b with the same value
+//! and slope (d ln s/d(s_b/s_a) = w of both), so nothing jumps at the change
 
 struct MomentLine {
   const HistArr5D &a, &b, &c;
@@ -157,6 +165,39 @@ struct MomentLine {
   Real w;
   bool rep = false, all = false;
   LineShare sh = {};
+  bool rat = false;
+  Real zr[8] = {}, zf[8] = {};   // (of each size s: s_b/s_a, s/s_b)
+
+  // the size slot n is measured in: the cell's J 0, CLN_JR 1, the face sums' 2 ..
+  KOKKOS_INLINE_FUNCTION int Size(const int n) const {
+    if (CellMoment(n, kb)) return 0;
+    return (n == CLN_JR) ? 1 : 2 + (n - ((n < CLN_JR) ? CLN_F2 : CLN_F2 + 1))/4;
+  }
+  KOKKOS_INLINE_FUNCTION void Weight(const Real v) {
+    w = v;
+    for (int z = 0; rat && z < 8; ++z) {
+      zf[z] = (zr[z] < 1.0) ? pow(zr[z], w) : 1.0 + w*(1.0 - 1.0/zr[z]);
+    }
+  }
+  KOKKOS_INLINE_FUNCTION void Sizes() {
+    rat = true;
+    auto set = [&](const int z, const Real sa, const Real sb) {
+      zr[z] = (sa > 0.0 && sb > 0.0) ? sb/sa : 1.0;   // (dark at one of the times: the line)
+    };
+    set(0, a(m,CLN_J,k,j,i), b(m,CLN_J,k,j,i));
+    zr[1] = 1.0;
+    if (ns > CLN_JR) set(1, a(m,CLN_JR,k,j,i), b(m,CLN_JR,k,j,i));
+    auto p = [&](const HistArr5D &c, const int n) {
+      return sqrt(SQR(Real(c(m,n+1,k,j,i))) + SQR(Real(c(m,n+2,k,j,i))) +
+                  SQR(Real(c(m,n+3,k,j,i))));
+    };
+    for (int z = 2; z < 8; ++z) {
+      const int n = CLN_F2 + 4*(z - 2) + (z > 4);
+      zr[z] = 1.0;
+      if (n + 3 < ns && !CellMoment(n, kb)) set(z, p(a, n), p(b, n));
+    }
+    Weight(w);
+  }
 
   KOKKOS_INLINE_FUNCTION
   Real operator[](const int n) const {
@@ -164,6 +205,10 @@ struct MomentLine {
     if (rep && (all || CellMoment(n))) return c(m,n,k,j,i);
     const Real vb = b(m,n,k,j,i), va = a(m,n,k,j,i);
     Real g;
+    if (rat) {
+      const int z = Size(n);
+      return zf[z]*(vb + w*sh(n, g)*(vb - zr[z]*va));
+    }
     const Real u = 1.0 - sh(n, g);
     return vb + w*(vb - va) - ((u > 0.0) ? w*u*(g*vb - va) : 0.0);
   }
