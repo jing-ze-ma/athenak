@@ -1757,8 +1757,13 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
       for (int c = 0; c < 3; ++c) {
         u[c] = was ? static_cast<Real>(cur(m,i-id.is,j-id.js,k-id.ks,2+c)) : v(m,2+c,k,j,i);
       }
-      // (from the mesh's axes into the cell's frame; cs: by the lane's axes)
+      // (from the mesh's axes into the cell's frame; cs: by the lane's axes; a Cartesian
+      // mesh's axes are the cell's)
       auto turn = [&](const Real bx, const Real by, const Real bz) {
+        if (box) {
+          z[0] = bx; z[1] = by; z[2] = bz;
+          return;
+        }
         if (cub) {
           const int g = t % ce.n, o = ce.sl(t/ce.n).o;
           Real w[3];
