@@ -2003,8 +2003,15 @@ void TrkNodes(TrkData &D, const bool dop) {
     if (sfe) {
       const Real g = eg(2*t+1)*(tg1 ? -Kokkos::expm1(-c0.chi*hr(p.i)) : 1.0);
       const Real lo = -(1.0 - 1.0e-6)*cs(t).s;
+      for (int e = 0; e < TRK_NW; ++e) {s[e] /= w[e];}
+      // (at the lines' two ends no cell beyond: E goes on as it came to the cell's middle;
+      // level there, the light of an opaque end cell held no flux: first order)
+      for (int e = 0; e < 9 && n1 > 1; ++e) {
+        if (p.i == 0) {s[e] = 2.0*s[9+e] - s[18+e];}
+        if (p.i == n1 - 1) {s[18+e] = 2.0*s[9+e] - s[e];}
+      }
       for (int e = 0; e < TRK_NW; ++e) {
-        nw(t*TRK_NW + e) = static_cast<float>(f*Kokkos::fmax(g*(s[e]/w[e]), lo));
+        nw(t*TRK_NW + e) = static_cast<float>(f*Kokkos::fmax(g*s[e], lo));
       }
       return;
     }
