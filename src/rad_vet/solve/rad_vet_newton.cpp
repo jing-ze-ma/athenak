@@ -13,6 +13,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstdint>
 #include <cstdio>
 #include <limits>
@@ -339,6 +340,9 @@ void RadiationVet::PassClosure(SolvePass &p) {
   p.clos = p.clos1 && p.n >= p.cpass && p.n < p.cpass + nc;
   // opacities of the iterate's T, in passes < gas_opac_passes
   p.opr = opu && p.n > 0 && p.n < cln_optn;
+  // (TEST TRK_OF: the lines see the opacities of the T their own S is of; without it chi was a
+  // pass older than S, and with TRK_FF the faces carry the flux of that older depth)
+  if (p.clos && p.opr && vgd_trk && std::getenv("TRK_OF") != nullptr) {StageOpacity();}
   if (p.clos) {
     ClosureIterate();
     if (!p.opr) FaceCoefficients();   // (else in StageOpacity)
