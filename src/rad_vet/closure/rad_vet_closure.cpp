@@ -250,7 +250,6 @@ void RadiationVet::ClosureExtrap() {
       MomentLine q{ma, mb, mn, m, kr, jr, ir, ns, kb, wm};
       if (lim) q.sh = LineShare(lg, x.cub, m, k, j, i);
       if (rat) q.Sizes();
-      q.hold = (x.bsl >= 0) ? x.bsl + 2 : -1;   // (BathRows: the share, held)
       // the extrapolated moments must be those of a non-negative intensity
       const bool ok = line && ma(m,CLN_J,kr,jr,ir) > 0.0 && q[CLN_J] > 0.0 &&
                       Realizable(x, q, m, k, j, i, hk);
@@ -710,8 +709,8 @@ void RadiationVet::RaysNoBath() {
 //! this is H/J E.  Stored: h_c (RaysNoBath) and (H - h_c J)/J, the closure's moments in time
 //! and in the restart files; H the row's own at E = J.  The rays may hold light at the far
 //! end before the cells do (static rays: at once): of the part that does not follow E no
-//! more leaves than has arrived, the share min(E/J, 1) of the state the rays were made
-//! from; that share is not carried on in time (ClosureExtrap)
+//! more leaves than has arrived, the share min(E/J, 1), carried on in time as the moments
+//! are and cut to 0 .. 1 (EndGiven)
 
 void RadiationVet::BathRows() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;

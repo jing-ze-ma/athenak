@@ -932,8 +932,8 @@ Real EndOut(const SA &x, const int dir, const int m, const int k, const int j, c
 template <typename SA>
 KOKKOS_INLINE_FUNCTION
 Real EndGiven(const SA &x, const int m, const int k, const int j, const int i, const int s) {
-  return (x.bsl < 0) ? 0.0 : x.cs(m,x.bsl+1,k,j,i-s)*x.cs(m,x.bsl+2,k,j,i-s)*
-                             x.cs(m,CLN_J,k,j,i-s);
+  return (x.bsl < 0) ? 0.0 : x.cs(m,x.bsl+1,k,j,i-s)*x.cs(m,CLN_J,k,j,i-s)*
+                             fmin(fmax(x.cs(m,x.bsl+2,k,j,i-s), 0.0), 1.0);
 }
 
 //----------------------------------------------------------------------------------------

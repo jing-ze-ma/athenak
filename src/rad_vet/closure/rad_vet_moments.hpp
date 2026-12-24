@@ -165,7 +165,6 @@ struct MomentLine {
   Real w;
   bool rep = false, all = false;
   LineShare sh = {};
-  int hold = -1;   // (this slot: its ratio to J as b has it)
   bool rat = false;
   Real zr[8] = {}, zf[8] = {};   // (of each size s: s_b/s_a, s/s_b)
 
@@ -204,15 +203,6 @@ struct MomentLine {
   Real operator[](const int n) const {
     if (n >= ns) return 0.0;
     if (rep && (all || CellMoment(n))) return c(m,n,k,j,i);
-    if (n == hold) {
-      const Real jb = b(m,CLN_J,k,j,i);
-      return (jb > 0.0) ? Real(b(m,n,k,j,i))/jb*Line(CLN_J) : 0.0;
-    }
-    return Line(n);
-  }
-
-  KOKKOS_INLINE_FUNCTION
-  Real Line(const int n) const {
     const Real vb = b(m,n,k,j,i), va = a(m,n,k,j,i);
     Real g;
     if (rat) {
