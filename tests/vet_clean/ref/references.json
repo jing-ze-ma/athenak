@@ -1253,6 +1253,17 @@
    ]
   }
  },
+ "line_uniform": {
+  "_about": "closure_line_limit in a uniform box far from equilibrium: dE at most ten times newton_conv_max (1e-9; the whole line leaves 2e-9), the shares neither all 0 nor all 1; the share on the light's strength too gave dE 1e-2",
+  "max": {
+   "dE": 1e-08,
+   "share": 0.95
+  },
+  "min": {
+   "share_min": 0.05,
+   "sets": 11
+  }
+ },
  "idort_thermal_eq2": {
   "_about": "max |T/T_exact - 1| over the dumps (the first dump, after 5 steps of dt = 5e-4, 5 to 1e5 relaxation times each, dominates) and the total-energy drift",
   "_ref": "Jiang 2021, ApJS 253, 49 sec. 4.1",
