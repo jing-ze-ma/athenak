@@ -1343,6 +1343,7 @@ class RadiationVet {
   void TrkFaceLine();
   Real TrkFaceLight();
   void TrkFaceRise(TrkData &D);
+  void FzSlope(DvceArray5D<Real> fz);
   bool trk_wall = false;     // ray_trk_wall: S between the cells' shared values (TrkNodes)
   static constexpr int kTrkPast = 7;   // a cell's numbers a past state: chi, S, v/c, the
                                        // digits chi and S as stored leave out

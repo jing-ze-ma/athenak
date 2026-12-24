@@ -175,6 +175,54 @@ void S1Write(MeshBlockPack *pk) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::FzSlope
+//! \brief (a28ad916b344f0794, kb_rst 5ddb016e4; here TEST TRK_SE, ray_trk_sf, all gas) s = dS/dE between a cell's centre and its faces (slot 5
+//! of fz, slot 6 of vray_cs), from S and E of the cell and its neighbours:
+//!   s = sum w dS dE / sum w dE^2 in [0, 1],
+//! w the neighbour's share of the depth between the two centres.  Gas that has had the
+//! time to follow the light has S = E there, s = 1; gas that has not keeps its own T,
+//! s = 0 or its scattered share; no time step and no age in it.  A clear neighbour says
+//! nothing about the cell's own gas (w = 0).  No neighbour with another E: s = 1, times
+//! E_face - E = 0.  Read back by neighbours: S (0), E (1), chi (2)
+
+void RadiationVet::FzSlope(DvceArray5D<Real> fz) {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int nd = pmy_pack->pmesh->three_d ? 3 : (pmy_pack->pmesh->multi_d ? 2 : 1);
+  GhostFill(fz, 0, 3);
+  auto cs_ = vray_cs;
+  const bool bnd = vray_cs.extent_int(1) > 6;
+  SolveArgs x = MakeArgs();
+  par_for("fz_slope", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke, id.js,
+          id.je, id.is, id.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const Real s0 = fz(m,0,k,j,i), e0 = fz(m,1,k,j,i), c0 = fz(m,2,k,j,i);
+    if (!(e0 > 0.0)) return;
+    Real a = 0.0, b = 0.0;
+    for (int d = 0; d < nd; ++d) {
+      for (int q = 0; q < 2; ++q) {
+        const int kf = k + q*(d == 2), jf = j + q*(d == 1), f = i + q*(d == 0);
+        if (IsBoundaryFace(x, d, m, kf, jf, f)) continue;
+        const int g = 2*q - 1;
+        const int kn = k + g*(d == 2), jn = j + g*(d == 1), in = i + g*(d == 0);
+        Real wl, wr, tg[4], hw[2];
+        HcTauW(x, d, m, kf, jf, f, wl, wr, tg, hw);
+        const Real tn = fz(m,2,kn,jn,in)*hw[q], tc = c0*hw[1-q];
+        const Real w = tn/(tn + tc);
+        const Real de = (fz(m,1,kn,jn,in) - e0)/e0, ds = (fz(m,0,kn,jn,in) - s0)/e0;
+        // (1e-10: E equal but for round-off is no evidence)
+        const Real r = SQR(1.0e-10);
+        a += w*(ds*de + r);
+        b += w*(de*de + r);
+      }
+    }
+    if (!(b > 0.0)) return;
+    const Real s = fmin(fmax(a/b, 0.0), 1.0);
+    fz(m,5,k,j,i) = s;
+    if (bnd) cs_(m,6,k,j,i) = s;
+  });
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::VetRaySourceEnd
 //! \brief ghosts of vray_cs, then (cut) the ray cut (after VetRaySource's source
 //! kernel)
@@ -386,6 +434,7 @@ void RadiationVet::VetRaySource(const bool cut) {
     if (sfe) {
       fz(m,0,k,j,i) = fmax(s, 0.0);
       fz(m,1,k,j,i) = e;
+      fz(m,2,k,j,i) = chi;
       fz(m,5,k,j,i) = dse;
       cs_(m,5,k,j,i) = log(fmax(e, 1.0e-300));
       cs_(m,6,k,j,i) = dse;
@@ -402,6 +451,7 @@ void RadiationVet::VetRaySource(const bool cut) {
   });
   if (heat) MlatMean(mq, 0);
   }
+  if (sfe && std::getenv("TRK_SE") != nullptr) {FzSlope(trk_fz);}
   if (const char *trk = std::getenv("TRK_DUMP")) {   // TEST (ray_trk): active cells of
     static int ncall = 0;                            // ln chi, ln S, beta, E, F to a file
     if (cut) {
