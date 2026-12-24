@@ -1343,7 +1343,6 @@ class RadiationVet {
                              //   VetKirch, as the solver's)
   DvceArray5D<Real> cln_kd;  // ray_trk_sf: KirchFaces, over t_L + t_R, by face
   void KirchFaces();
-  void PassProbe(const int n);   // TEST env TRK_PB (solve/rad_vet_solver.cpp)
   void SourceSlope(DvceArray5D<Real> fz);
   int cln_sf_ch = 0;         // a closure record's channels of CLN_NSF (cln_sf_rst: the
   bool cln_sf_rst = false;   //   file's)
