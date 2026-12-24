@@ -3888,6 +3888,9 @@ void RadiationVet::TrkClosure() {
                   pmy_pack->pmesh->ncycle, nj, sj[1], -sj[0]);
     }
   }
+  const bool rz = (std::getenv("TRK_RZ") != nullptr);   // (TEST)
+  auto hr = D.hr;
+  Kokkos::View<Real *, DevMemSpace> rs("trk_rs", rz ? 80 : 1);
   par_for("trk_closure", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke,
           id.js, id.je, id.is, id.ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -4015,6 +4018,32 @@ void RadiationVet::TrkClosure() {
       return kn ? y - b*kt(s,c) : y;
     };
     q[CLN_J] = q[CLN_JR] = jm - xj - (kn ? b*(kt(TRK_J,c) - kt(TRK_X,c)) : 0.0);
+    if (rz && jm > 0.0) {   // TEST TRK_RZ: half ranges below 0 after each step they are made in
+      const int is_[9] = {TRK_HP, TRK_HP+1, TRK_HP+2, TRK_HM, TRK_HM+1, TRK_HM+2, TRK_KM,
+                          TRK_KP, TRK_KP+4};
+      Real lo[4] = {0.0, 0.0, 0.0, 0.0};
+      for (int a = 0; a < 9; ++a) {
+        const int s = is_[a];
+        const Real sg = (a > 2 && a < 6) ? -1.0 : 1.0;
+        Real y = ut(s);
+        lo[0] = fmin(lo[0], sg*y);
+        y += jm*(TrkEven(s) - iso(s,c));
+        lo[1] = fmin(lo[1], sg*y);
+        y -= xk*TrkEven(s);
+        lo[2] = fmin(lo[2], sg*y);
+        if (kn) {y -= b*kt(s,c);}
+        lo[3] = fmin(lo[3], sg*y);
+      }
+      const Real d = static_cast<Real>(sc(t).chi)*2.0*hr(gi);
+      const int y = 10*((d > 1.0e-6) + (d > 1.0e-4) + (d > 0.01) + (d > 0.1) + (d > 1.0) +
+                        (d > 10.0) + (d > 100.0));
+      Kokkos::atomic_add(&rs(y), 1.0);
+      if (!(q[CLN_J] > 0.0)) {Kokkos::atomic_add(&rs(y+9), 1.0);}
+      for (int a = 0; a < 4; ++a) {
+        if (lo[a] < -1.0e-12*jm) {Kokkos::atomic_add(&rs(y+1+a), 1.0);}
+        if (lo[a] < -1.0e-3*jm) {Kokkos::atomic_add(&rs(y+5+a), 1.0);}
+      }
+    }
     for (int a = 0; a < 6; ++a) {q[CLN_D11+a] = TrkKat(mo, a);}
     for (int a = 0; a < 3; ++a) {
       q[CLN_HP+a] = mo(TRK_HP+a);
@@ -4069,7 +4098,21 @@ void RadiationVet::TrkClosure() {
     StoreMoments(cs, valid, q, m, k, j, i, kb, CLN_N, en, ray_min);
     face();
   });
-  if (std::getenv("TRK_RZ") != nullptr) {   // TEST: the cells whose moments no light can
+  if (rz) {
+    auto z = Kokkos::create_mirror_view_and_copy(HostMemSpace(), rs);
+#if MPI_PARALLEL_ENABLED
+    MPI_Allreduce(MPI_IN_PLACE, z.data(), 80, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
+#endif
+    for (int b = 0; b < 8 && D.me == 0; ++b) {
+      if (!(z(10*b) > 0.0)) {continue;}
+      std::printf("TRKRS cycle %d depth bin %d (1e-6 1e-4 .01 .1 1 10 100): cells %.0f, a half "
+                  "range below 0 after sum | iso | source | mean star: %.0f %.0f %.0f %.0f, by "
+                  "> 1e-3 J %.0f %.0f %.0f %.0f, J' <= 0 %.0f\n", pmy_pack->pmesh->ncycle, b,
+                  z(10*b), z(10*b+1), z(10*b+2), z(10*b+3), z(10*b+4), z(10*b+5), z(10*b+6),
+                  z(10*b+7), z(10*b+8), z(10*b+9));
+    }
+  }
+  if (rz) {   // TEST: the cells whose moments no light can
     const SolveArgs x = MakeArgs();          // have (Realizable's conditions), by depth
     const SolveArgs *px = DevArgs(x, 0);
     auto op = opac;

@@ -410,6 +410,7 @@ struct SolveArgs {
   DvceArray1D<int> fcb;
   bool fina = false;           // face_in as without ray_fvc (cln_fin), below the walk
   int sfs = -1;                // the face law's slots of cs (CLN_NSF, SbracketDir; -1 none)
+  bool sff = false;            // TEST env TRK_FF: the lines' own face sum at every depth
   DvceArray5D<Real> kd;        // the faces' depth over t_L + t_R (KirchFaces; empty: 1)
   bool trk = false;            // ray_trk: an open x1 face too carries the rays' own flux
   Real *fvw = nullptr;         // dbg_fvc_wire: the rows' read counts (fvc_wcnt), or none

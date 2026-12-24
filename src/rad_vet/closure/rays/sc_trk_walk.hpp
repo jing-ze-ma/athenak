@@ -303,7 +303,9 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   auto wn = D.nw;   // (ray_trk_wall)
   auto wd = D.dp;   // (TRK_LD)
   auto qs = D.qs;
-  const bool rdw = (std::getenv("TRK_RD") != nullptr);   // (TEST: S's shape whole in J')
+  // (TEST TRK_RD: S's shape whole in J'; TRK_OS: TrkBook)
+  const bool own = (std::getenv("TRK_OS") != nullptr);
+  const bool rdw = (std::getenv("TRK_RD") != nullptr) && !own;
   auto b0 = D.b0;
   auto sr = D.sr, se = D.se;
   auto rt = D.rt;
@@ -359,7 +361,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
     (void) ah; (void) n0; (void) n1; (void) loc; (void) cc;
     (void) qf; (void) qn; (void) qp; (void) rf; (void) v0; (void) v1;
     (void) pn; (void) pp; (void) px; (void) go;
-    (void) wn; (void) wd; (void) qs; (void) rdw; (void) ks;
+    (void) wn; (void) wd; (void) qs; (void) rdw; (void) ks; (void) own;
     (void) tq;   // (captured outside the constexpr branches)
     (void) bm; (void) beam;
     const TrkPiece P = pc(p0 + t/n3);
@@ -597,6 +599,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       // reference)
       const TrkReal Ta = c.sin, Tb = c.sout;
       TrkReal dn, dm, p, h;   // (L: the exit's less Sb, the mean less <Sx>)
+      TrkReal sx = 0.0;   // (TRK_LD, TRK_OS: what S's shape has in the mean light)
       float Em = 0.0f;
       const TrkReal D0 = Dp + (Sa - Ta);
       if constexpr (GW >= 2*TRK_WALL) {   // (each half its own depth)
@@ -612,8 +615,14 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         // the source's frame shift, as TrkBook's) the share phi_h
         const TrkReal yi = TrkInv(c.xa), th = TrkInv(TrkReal(0.5)*c.d);
         const TrkReal r1 = m1 - (c.xa - 1)*0.5*(Ta + Tm), r2 = m2 - (c.xa - 1)*0.5*(Tm + Tb);
-        qs(static_cast<int64_t>(c.e)*n3 + c.k) =
-          c.vx + 0.5*yi*((1 - c.d1*th)*r1 + (1 - c.d2*th)*r2);
+        // (TRK_OS: S's shape goes out of the light itself, by the share kept, below)
+        const TrkReal wd_ = 0.5*yi*((1 - c.d1*th)*r1 + (1 - c.d2*th)*r2);
+        if (own) {
+          TrkReal t1, t2;
+          TrkGH(ks, 0.5*c.d, t1, t2, h);
+          sx = c.xa*c.vx*(0.5*c.d*(h + 0.5*t2*t2));
+        }
+        qs(static_cast<int64_t>(c.e)*n3 + c.k) = own ? wd_ : c.vx + wd_;
       } else if constexpr (GW >= TRK_WALL) {   // (S linear in depth over each half: t, p, h are a half's)
         const TrkReal Tm = c.sm, dh = 0.5*c.d;
         TrkReal d1, m1, m2, t;
@@ -693,7 +702,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       const TrkReal im = mn + Em;
       c1_ += (im < 0);
       TrkReal *v = &q.v(static_cast<int64_t>(c.e)*nq + c.k);   // (TrkStore)
-      v[0] = im;
+      if constexpr (GW >= 2*TRK_WALL) {v[0] = im - sx;} else {v[0] = im;}
       v += n3 + c.k;
       if constexpr (TD) {
         const float le = c.l*Em;
@@ -877,6 +886,12 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
   // and leaves 3 warps of 16 to wait for the memory (ncu)
   auto ne = D.ne;
   auto qs = D.qs;   // (ray_trk_wall)
+  // (TEST TRK_OS: every crossing's light with its own S flat: what S's shape adds to it is
+  // taken out of that crossing and of no other, by the share it keeps of its own light.  Both
+  // ways of a line lose the same, so the flux stays S's own difference in thick gas; no light
+  // below 0 is made where a direction is dark.  TRK_LD: the walk has done it, what is left
+  // in qs is the depth's part, which J' alone takes)
+  const bool own = (GW >= TRK_WALL) && !D.ld && (std::getenv("TRK_OS") != nullptr);
   Kokkos::parallel_for("trk_book", Kokkos::RangePolicy<DevExeSpace>(tm, std::max(t1, tm)),
   KOKKOS_LAMBDA(const int t) {
     (void) ne; (void) qs;
@@ -915,7 +930,7 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
     #pragma unroll (2)
     for (; e < e1; ++e) {
       ask(la, (e + la < e1) ? e + la : e1 - 1);
-      const Real i0 = ia[0];
+      Real i0 = ia[0];
       TrkRec g = rec(e);
       g.x[0] = xa[0];
       Real vx;
@@ -927,6 +942,11 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
       }
       for (int m = 0; m < la; ++m) {ia[m] = ia[m+1]; xa[m] = xa[m+1];}
       const Real L = g.wl*wv, n0 = g.n[0], n1_ = g.n[1], n2 = g.n[2];
+      if (own) {
+        const Real b0 = 1.0 - fma(n2, x.b[2], fma(n1_, x.b[1], n0*x.b[0])), b2 = b0*b0;
+        i0 -= vx/(b2*b2);
+        vx = 0.0;
+      }
       const Real a0 = L*i0;
       const Real t0 = n0*n0, t1 = n1_*n1_, t2 = n2*n2, t3 = n0*n1_, t4 = n0*n2, t5 = n1_*n2;
       J += a0;

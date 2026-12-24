@@ -190,13 +190,14 @@ bool FaceLightOf(const SA &x, const X3V &x3v, const int n, const int m, const in
   const Real dl = fmin(fmax(x.cs(m,q+5,kl,ji,il), 0.0), 1.0);
   const Real dr = fmin(fmax(x.cs(m,q+5,k,j,i), 0.0), 1.0);
   const Real fl = tr/(tl + tr), fr = tl/(tl + tr);
-  // (3 H and the third moment about the face's normal, out of each cell)
-  const Real al = 3.0*(CellHalf(x, n, m, k, j, i, kl, ji, il, true) +
-                       CellHalf(x, n, m, k, j, i, kl, ji, il, false));
-  const Real ar = -3.0*(CellHalf(x, n, m, k, j, i, k, j, i, true) +
-                        CellHalf(x, n, m, k, j, i, k, j, i, false));
+  // (each cell's half flux towards the face, h, and its K about the normal)
+  const Real ol = CellHalf(x, n, m, k, j, i, kl, ji, il, true);
+  const Real or_ = -CellHalf(x, n, m, k, j, i, k, j, i, false);
   const Real pl = 1.25*(3.0*FaceDnn(x, n, m, k, j, i, kl, ji, il) - 1.0);
   const Real pr = 1.25*(3.0*FaceDnn(x, n, m, k, j, i, k, j, i) - 1.0);
+  // (3 H by these two, h = 1/4 + H/2 + 5/16 (3 K - 1): the other half range is not asked for,
+  // in an end cell it is the light through the mesh's face)
+  const Real al = 6.0*ol - 1.5 - 0.75*pl, ar = 6.0*or_ - 1.5 - 0.75*pr;
   // (moving gas emits S (1 + 4 beta mu): 4/3 beta S where it is opaque)
   Real bl = 0.0, br = 0.0;
   if (x.cub) {
@@ -218,6 +219,7 @@ bool FaceLightOf(const SA &x, const X3V &x3v, const int n, const int m, const in
   }
   Real gl = 0.0, gr = 0.0, hl = 0.0, hr = 0.0, tt = 0.0, fv = 0.0, fs = 0.0;
   Real cl = 0.0, cr = 0.0;   // (the emitted part of each side, 1 opaque)
+  Real ql = 0.0, qr = 0.0;
   for (int d = 0; d < 4; ++d) {
     const Real u = mu[d], a = 0.5*wm[d]*u, h0 = tl/u, h1 = tr/u;
     const Real e0 = exp(-h0), e1 = exp(-h1);
@@ -228,8 +230,11 @@ bool FaceLightOf(const SA &x, const X3V &x3v, const int n, const int m, const in
     gr += a*(dr*(1.0 - e1) - b);
     fs += a*((1.0 - e0)*sl - (1.0 - e1)*sr + b*(er - el));
     const Real p = 3.0*SQR(u) - 1.0;
-    hl += a*e0*fmax(1.0 + al*u + pl*p, 0.0);
-    hr += a*e1*fmax(1.0 + ar*u + pr*p, 0.0);
+    const Real yl = a*fmax(1.0 + al*u + pl*p, 0.0), yr = a*fmax(1.0 + ar*u + pr*p, 0.0);
+    ql += yl;
+    qr += yr;
+    hl += yl*e0;
+    hr += yr*e1;
     tt += 4.0*a*exp(-h0 - h1);
     fv += 4.0*a*u*((1.0 - e0)*sl*bl + (1.0 - e1)*sr*br);
     cl += 6.0*a*u*(1.0 - e0);
@@ -239,10 +244,13 @@ bool FaceLightOf(const SA &x, const X3V &x3v, const int n, const int m, const in
   // flux's velocity, CarryShare; here only the rest)
   o.gc = fmin(fmin(cl, cr), 1.0);
   fv -= o.gc*(2.0/3.0)*(bl*el + br*er);
-  o.hl = hl*jl;
-  o.hr = hr*jr;
+  // (the light at a centre carries the cell's own half flux towards the face: the three
+  // moments give its shape alone.  Of a beam they make light against it that is not there,
+  // and the beam's half flux then exceeds its J)
+  o.hl = (ql > 0.0) ? hl*fmax(ol, 0.0)/ql*jl : 0.0;
+  o.hr = (qr > 0.0) ? hr*fmax(or_, 0.0)/qr*jr : 0.0;
   const Real fn = fs + o.hl - o.hr + fv;
-  o.f = fn + tt*(f0 - fn);
+  o.f = x.sff ? f0 : fn + tt*(f0 - fn);
   o.gl = fmax(gl, 0.0);
   o.gr = fmax(gr, 0.0);
   o.fe = o.gl*el - o.gr*er;
