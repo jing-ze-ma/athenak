@@ -309,11 +309,7 @@ SolveArgs RadiationVet::MakeArgs() {
   x.edep = cln_edep;
   x.sfo = cln_sfo;
   x.sfs = trk_fl ? cln_s.extent_int(1) - CLN_NSF : -1;
-  if (cln_kdon) x.kd = cln_kd;
-  x.sff = cln_ffon;
-  x.sfr = cln_ffrad;
-  if (cln_ffdon && cln_ffhave) x.sfd = cln_ffd;
-  x.sfq = cln_fqon;
+  if (trk_sf) x.kd = cln_kd;
   x.fin = false;   // (face_in: the rays' own face sums carry it)
   x.bsl = cln_bth ? cln_s.extent_int(1) - (trk_fl ? CLN_NSF : 0) - CLN_NBT : -1;
   // (the rays book the r faces' exact sums, so a thin cell's radial F is their area mean,

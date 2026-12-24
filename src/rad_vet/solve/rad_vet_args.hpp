@@ -331,10 +331,6 @@ struct SolveArgs {
   DvceArray4D<uint8_t> sfo;    //   E_k's ghosts, the gas's first-order faces (FaceSlip;
                                //   may be empty)
   int sfs = -1;                // the face law's slots of cs (CLN_NSF, SbracketDir; -1 none)
-  bool sff = false;            // TEST env TRK_FF: the lines' own face sum at every depth
-  bool sfr = false;            //   (at x1 faces alone)
-  DvceArray5D<Real> sfd;       //   (= 2: what it is above the face law's, FaceHold)
-  bool sfq = false;            // TEST env TRK_EQ: an opaque cell's light per E, not per J
   DvceArray5D<Real> kd;        // the faces' depth over t_L + t_R (KirchFaces; empty: 1)
   bool fin;                    // face_in (FaceBracket)
   int bsl = -1;                // light falls on an x1 end: the first of cln_s's CLN_NBT

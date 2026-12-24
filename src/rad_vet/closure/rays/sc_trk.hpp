@@ -229,7 +229,7 @@ struct TrkArea {Real r0, r1, t0, t1, p0, p1;};   // a cell's faces: r, theta, ph
 // shifts along x2 and x3 (Cartesian).  A line is held once, with its n images; a cell is a
 // slot, one of each orbit of cells, and the lane that takes the slot's first cell to it
 enum TrkKind {TRK_SP = 0, TRK_CS = 1, TRK_CART = 2};
-constexpr int TRK_WALL = 8;   // (added to it: the kernels of ray_trk_wall; twice: of TRK_LD)
+constexpr int TRK_WALL = 8;   // (added to it: the kernels of ray_trk_wall; twice: with the depths, D.ld)
 
 // lane a of a crossing whose own shift is dk lies in lane To(a, dk); From is its inverse.
 // kd = 0 (the shell-mean star's one lane): no shifts
@@ -474,6 +474,7 @@ KOKKOS_INLINE_FUNCTION Real TrkNodeW(const Real chi, const Real h) {
   return 1.0/fmax(chi*h, 1.0e-100);
 }
 constexpr int TRK_NW = 27, TRK_NT = 3*TRK_NW;
+constexpr int TRK_NTD = TRK_NT + 18;   // (ray_trk_sf: + the depth factors, now and then)
 // where value e of cell t = slot*n3 + lane lies: a slot's lanes side by side, as the lanes of
 // a crossing read the same values
 KOKKOS_INLINE_FUNCTION int64_t TrkNodeNum(const int64_t t, const int e, const int n3) {
@@ -519,7 +520,7 @@ void TrkNodeBy(const float *w, const int n, const float x, const float y, const 
   r[2] = t*ec + fac + fbc + q;
 }
 
-// TEST TRK_LD.  Between two cell centres light sees the depth phi (t_a + t_b), phi by
+// D.ld.  Between two cell centres light sees the depth phi (t_a + t_b), phi by
 // VetKirch, one number a face (six a cell: r-, r+, theta-, ..; TrkNodes).  Half a crossing,
 // from S's parts ri at xi to rm at xm (TrkNodeBy), runs towards up to three faces.  Opaque gas
 // carries the flux -dS_a/(3 phi_a t_a) along every axis a if S changes along the way by
@@ -900,14 +901,17 @@ struct TrkData {
   DvceArray1D<float> nw;
   bool win = false;
   int64_t nw0 = 0;
-  int nws = TRK_NW;                  // (or TRK_NT)
+  int nws = TRK_NW;                  // (or nwt)
+  int nwt = TRK_NT;                  // (ray_trk_sf: TRK_NTD)
   int wi[2] = {-1, -1};
   DvceArray1D<Real> eg;              // ray_trk_sf: a cell's E and dS/dE (until TrkNodes; win:
                                      // until the last TrkWindow), nge
-  int nge = 2;                       // numbers; TRK_LD: + ln kappa, its slope (VetRhoSlope), 4 ln T
-  bool ld = false;                   // TEST TRK_LD: the walks by dp (as wall)
+  int nge = 2;                       // numbers; ld: + ln kappa, its slope, 4 ln T
+  bool ld = false;                   // (ray_trk_sf) the walks by dp (as wall)
   DvceArray1D<float> dp;             // six depth factors a cell (TrkHalf), a slot's lanes
                                      // side by side as nw's
+  DvceArray1D<float> gs;             // with old light instead, for TrkWindow: a cell's rho, T, d ln
+                                     // kappa/d ln rho now and at the step's two past states
   DvceArray1D<TrkReal> qs;           // with it, as q: a crossing's mean S less the cell's
   DvceArray1D<TrkCell> st;           // (2*line + way, lane): D, Sx where a piece ended
   bool loc = false;                  // I^0 = the cells' E (rays_td_init = local)
@@ -963,12 +967,6 @@ void TrkNodes(TrkData &D, const bool dop);  // (ray_trk_wall: cs -> nw)
 void TrkNodesOf(TrkData &D, const bool dop, const int i0, const int i1);   // (td: co, rt, eg)
 void TrkWindow(TrkData &D, const bool dop, const int ib);
 void TrkNodesCount(const TrkData &D);
-// the share of a cell's light J that is the gas's own, alike in all directions but for the slope of
-// S: 1 less the square of the mean |I - S|/J (c1: TRK_C1).  The square: light S - n.grad S/chi is
-// all the gas's own, and its first order must not count; where half the sky is dark the mean is 1
-KOKKOS_INLINE_FUNCTION Real TrkOwn(const Real c1, const Real j) {
-  return (c1 < j) ? 1.0 - (c1/j)*(c1/j) : 0.0;
-}
 void TrkShellSet(TrkData &D);
 void TrkShellLanes(TrkData &D, const bool dop);
 void TrkShellStar(TrkData &D, const bool dop);

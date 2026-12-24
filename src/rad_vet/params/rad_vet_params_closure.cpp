@@ -142,16 +142,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         // ray_trk_sf (TEST): those values from the light at the faces (sc_trk_face.cpp)
         if (pin->DoesParameterExist("rad_vet","ray_trk_sf")) {
           trk_sf = trk_wall && pin->GetBoolean("rad_vet","ray_trk_sf");
-          const char *fl = std::getenv("TRK_FL"), *kd = std::getenv("TRK_KD");
-          trk_fl = trk_sf && (fl == nullptr || std::atoi(fl) != 0);
-          cln_kdon = kd != nullptr && std::atoi(kd) > 0;
-          const char *ld = std::getenv("TRK_LD");
-          trk_ld = trk_sf && ld != nullptr && std::atoi(ld) > 0;
-          cln_ffon = (std::getenv("TRK_FF") != nullptr);
-          const int ff = cln_ffon ? std::atoi(std::getenv("TRK_FF")) : 0;
-          cln_ffdon = trk_fl && (ff == 2 || ff == 4);
-          cln_ffrad = ff > 2;
-          cln_fqon = (std::getenv("TRK_EQ") != nullptr);
+          trk_fl = trk_sf;
           cln_sf_ch = trk_fl ? CLN_NSF : 0;
           for (auto &b : pin->block) {
             for (auto &l : b.line) {
@@ -165,11 +156,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         if (trk_wall && !trk_sf && trk_old != 0) {
           std::cout << "### FATAL ERROR in " << __FILE__ << std::endl
                     << "<rad_vet>/ray_trk_wall without ray_trk_sf needs ray_trk_old = 0" << std::endl;
-          std::exit(EXIT_FAILURE);
-        }
-        if (trk_ld && trk_old != 0) {   // (a past state holds no depths between the centres)
-          std::cout << "### FATAL ERROR in " << __FILE__ << std::endl
-                    << "TRK_LD needs <rad_vet>/ray_trk_old = 0" << std::endl;
           std::exit(EXIT_FAILURE);
         }
       }

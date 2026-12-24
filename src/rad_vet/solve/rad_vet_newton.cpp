@@ -195,6 +195,12 @@ SolvePass RadiationVet::PassSetup() {
   if (nc_ != nullptr && t2_solve == VET_T2S_STAGE2) {
     p.ncl = std::max(std::atoi(nc_), 1);
   }
+  // (TEST TRK_S1=N: N sweeps in stage 1, from the same pass on as stage 2's)
+  const char *s1_ = std::getenv("TRK_S1");
+  if (s1_ != nullptr && t2_solve == VET_T2S_STAGE1) {
+    p.cpass = 2;
+    p.ncl = std::max(std::atoi(s1_), 1);
+  }
   p.iterate = cln_feedback || p.clos1 || t2_solve != VET_T2S_NONE;
   p.t2stage = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
   p.converged = !p.iterate;
@@ -344,12 +350,11 @@ void RadiationVet::PassClosure(SolvePass &p) {
   // (TEST TRK_ON: their number)
   const char *on_ = std::getenv("TRK_ON");
   p.opr = opu && p.n > 0 && p.n < ((on_ != nullptr) ? std::atoi(on_) : cln_optn);
-  // (TEST TRK_OF: the lines see the opacities of the T their own S is of; without it chi was a
-  // pass older than S, and with TRK_FF the faces carry the flux of that older depth)
+  // (TEST TRK_OF: the lines see the opacities of the T their own S is of; without it chi is a
+  // pass older than S)
   if (p.clos && p.opr && std::getenv("TRK_OF") != nullptr) {StageOpacity();}
   if (p.clos) {
     ClosureIterate();
-    if (cln_ffdon) FaceHold();
     if (!p.opr) FaceCoefficients();   // (else in StageOpacity)
     if (!p.opr) FluxCeiling();
     if (!p.opr) FaceBracket();
@@ -400,7 +405,7 @@ void RadiationVet::StageOpacity() {
       op(m,VET_OP_T,k,j,i) = d*(o[2] + o[3]);
     });
   }
-  if (cln_kdon && (cln_opt || KirchPhi() != 0)) {KirchFaces();}
+  if (trk_sf && cln_opt) {KirchFaces();}
   if (vray_ready) {
     VetRayBeta(true);
     vray_bft = -1.0;

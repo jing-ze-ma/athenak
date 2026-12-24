@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <iostream>
 #include <string>
 #include <utility>
@@ -138,6 +139,9 @@ bool RadiationVet::HrTdStage2Ok() const {
 //! through two t^{n+1} sets (cln_used1), and the BDF2 history I^{n-1} is valid and earlier
 
 bool RadiationVet::HrTdLateReady() const {
+  // (TEST TRK_S1: the tracks' lines made in stage 1 too)
+  static const bool s1_ = std::getenv("TRK_S1") != nullptr;
+  if (s1_) {return false;}
   return vgd_tds2 && cln_used1 && vgd_tdook && vgd_tdot < pmy_pack->pmesh->time &&
          vgd_tdo.is_allocated() && vgd_tds.is_allocated();
 }

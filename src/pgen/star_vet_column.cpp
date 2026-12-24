@@ -978,11 +978,11 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
     auto hqd = Kokkos::create_mirror_view(qd);
     auto hqt = Kokkos::create_mirror_view(qt);
     radvet::VetOpacTab otk = pvet->otab;
-    // (TEST TRK_KD: the run's faces hold the depth between the two centres (VetKirch) and
+    // (ray_trk_sf: the run's faces hold the depth between the two centres (VetKirch) and
     // its cell row the mean of its two faces' factors (KdRow); the balance is that of
     // the same rows, or the star starts with a net push: slk the cells' opacity slopes,
     // fkd the x1 faces' factors, 1 at the wall)
-    const bool kdf = pvet->cln_kdon;
+    const bool kdf = pvet->trk_sf;
     std::vector<Real> slk(n1, 0.0), fkd(n1 + 1, 1.0);
     auto kap = [&](const int i0, const int i1) {   // kappa_t of cells i0..i1 (host)
       if (kdf) {
@@ -1360,8 +1360,8 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
       kk_d(n) = of + os;
     });
     auto hkk = Kokkos::create_mirror_view_and_copy(HostMemSpace(), kk_d);
-    std::vector<Real> fw(NW + 1, 1.0);   // (TEST TRK_KD: the faces' factors, 1 at the wall)
-    if (NW > 0 && pvet->cln_kdon) {
+    std::vector<Real> fw(NW + 1, 1.0);   // (ray_trk_sf: the faces' factors, 1 at the wall)
+    if (NW > 0 && pvet->trk_sf) {
       std::vector<Real> g;
       StarKapSlope(pvet, eos, std::vector<Real>(bd.begin() + is, bd.begin() + is + NW + 1),
                    std::vector<Real>(tc.begin() + is, tc.begin() + is + NW + 1), g);

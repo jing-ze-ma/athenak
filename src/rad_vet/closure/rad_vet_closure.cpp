@@ -328,10 +328,6 @@ void RadiationVet::ClosureTrend() {
   auto lc = cln_lc;
   const Real s = (cln_tm - cln_tn)/(cln_tn - cln_tp);
   const int n1 = id.nx1, n2 = id.nx2, n3 = id.nx3;
-  // (TEST TRK_LT: 1 the low faces' light sums over J in that vector too: with TRK_FF they are
-  // the faces' whole flux; 2 every cell held)
-  const char *lt_ = std::getenv("TRK_LT");
-  const int ltk = (lt_ != nullptr) ? std::atoi(lt_) : 0;
   Real sum = 0.0, nh = 0.0;
   Kokkos::parallel_reduce("cln_trend", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                           pmy_pack->nmb_thispack*n3*n2*n1),
@@ -347,15 +343,8 @@ void RadiationVet::ClosureTrend() {
         d01 += g*d0*d1;
         d11 += g*d1*d1;
       }
-      for (int c = 0; ltk == 1 && c < 3; ++c) {
-        const int n = (c == 0) ? CLN_FX : ((c == 1) ? CLN_F2 : CLN_F3);
-        const Real b = mb(m,n,k,j,i)/jb;
-        const Real d1 = mc(m,n,k,j,i)/jc - b, d0 = s*(b - ma(m,n,k,j,i)/ja);
-        d01 += d0*d1;
-        d11 += d1*d1;
-      }
     }
-    const Real r = (d11 > 0.0 && d01 > 0.0 && ltk != 2) ? fmin(d01/d11, 1.0) : 0.0;
+    const Real r = (d11 > 0.0 && d01 > 0.0) ? fmin(d01/d11, 1.0) : 0.0;
     lc(m,k,j,i) = static_cast<float>(r*(2.0 - r));
     sm += lc(m,k,j,i);
     nz += (d11 > 0.0 && !(d01 > 0.0)) ? 1.0 : 0.0;
@@ -381,7 +370,6 @@ void RadiationVet::BuildClosure() {
   if (cln_havec && time == cln_tc && dt == cln_dtb) return;
 
   PredictState();
-  trk_frt[2] = time;
   TraceRays();
   if (cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
   ClosureFill(true);
@@ -499,11 +487,6 @@ void RadiationVet::ClosureIterate() {
   vgd_tds1 = !s2;
   if (s2) {std::swap(vgd_tds, vgd_tdp);}
   trk_s2 = s2;
-  if (trk_sf) {
-    const imex_sdirk2::Tableau tb = imex_sdirk2::Make();
-    trk_frt[2] = pmy_pack->pmesh->time +
-                 ((t2_solve == VET_T2S_STAGE1) ? tb.a21 + tb.g : 1.0)*pmy_pack->pmesh->dt;
-  }
   TraceRays();
   trk_s2 = false;
   if (s2) {
@@ -577,9 +560,6 @@ void RadiationVet::TraceRays() {
     iw_(m,VET_IW_KT,k,j,i) = opac_(m,VET_OP_T,k,j,i);
   });
   HrTdStart();
-  const bool sfj = trk_sf && std::getenv("TRK_JF") != nullptr;   // (TEST: S_f = J_f)
-  const bool frn = sfj && trk_frt[1] < -1.0e299;   // (no light at the faces yet)
-  if (sfj) {TrkFaceLine();}
   if (cln_bth && !vgd_tdnm) {RaysNoBath();}
   ScBuild();
   HrTdKeep();
@@ -593,22 +573,6 @@ void RadiationVet::TraceRays() {
   if (vgd_tdq < 0.0) vgd_tdq = 0.0;
   if (!vgd_tdnm) {   // an sdirk2 accept needs no moments
     TrkClosure();
-    if (sfj) {
-      Real d = TrkFaceLight();
-      // the first light at the faces: the same state's again until it stands (TEST TRK_RN:
-      // that many times)
-      const char *rn = std::getenv("TRK_RN");
-      const int nr = !frn ? 0 : rn ? std::atoi(rn) : 20;
-      for (int n = 0; n < nr && (rn || d > 1.0e-6); ++n) {
-        TrkFaceLine();
-        ScBuild();
-        TrkClosure();
-        d = TrkFaceLight();
-        if (global_variable::my_rank == 0) {
-          std::printf("RAYTRK faces: light again %d, largest change of r %.3e\n", n + 1, d);
-        }
-      }
-    }
     if (cln_bth) {BathRows();}
     // (the lines book every face themselves: each cell its low faces, a MeshBlock's high
     // faces in the ghost slots, on the cubed sphere in CLN_FH)
@@ -712,7 +676,6 @@ void RadiationVet::BathRows() {
 void RadiationVet::RayBuild() {
   const bool it = vgd_tdq > 0.0;
   if (it) {IterateState();} else {PredictState();}
-  trk_frt[2] = pmy_pack->pmesh->time + (it ? pmy_pack->pmesh->dt : 0.0);
   TraceRays();
   if (!it && cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
 }

@@ -17,6 +17,7 @@
 #include <cstdlib>
 #include <vector>
 #include <iostream>
+#include <limits>
 #include <string>
 
 #include "athena.hpp"
@@ -46,7 +47,7 @@ void S1Write(MeshBlockPack *pk);   // (TEST, sc_source.cpp)
 //! failed pass (or E < 0) is undone and the step shrinks by 1000, down to dt.
 //! With smaller ray storage the change ends in the stored rays' rounding (kRayRound,
 //! 2^-32 of a ray; 0 in a double build): a change below it that a pass no longer halves
-//! is converged too.
+//! is converged too.  Tracks: so is one below 2^-24 that every second pass repeats.
 //! Only E and F change, except the gas internal energy with force_reference = clean or
 //! icr_fmeas; the closure history is dropped afterwards.
 
@@ -168,6 +169,8 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
   sums(t0);
   int n = 0;
   Real d = 0.0;
+  DvceArray5D<Real> up;   // (tracks: the state after pass nup)
+  int nup = -9;
   DvceArray4D<Real> chg;   // (TEST, S1DUMP: |dE|/E of the last pass)
   for (; n < cln_steady_n; ++n) {
     const Real dtn = fac*tlc;
@@ -237,7 +240,36 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
       }
     }
     // (or it no longer halves below the stored rays' rounding: what is left is theirs)
-    const bool cv = (d < cln_steady_tol || (n > 0 && d < kRayRound && d > 0.5*dp)) &&
+    // (tracks: the values of S that cells share are floats.  Below their rounding, 2^-24, the
+    // passes can step to and fro between two roundings for ever: this pass's E and F are
+    // those of two passes before, to the tolerance)
+    const Real fr = 0.5*std::numeric_limits<float>::epsilon();
+    bool two = false;
+    if (up.extent_int(0) == nmb1 + 1 && n == nup + 2 && d < fr) {
+      Real y = 0.0;
+      Kokkos::parallel_reduce("cln_steady_two", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                              ntot),
+      KOKKOS_LAMBDA(const int q, Real &dl) {
+        const int m = q/(ni*nj*nk), k = ks + (q/(ni*nj))%nk;
+        const int j = js + (q/ni)%nj, i = is + q%ni;
+        for (int c = 0; c < 4; ++c) {
+          dl = fmax(dl, fabs(u0_(m,VET_E+c,k,j,i) - up(m,c,k,j,i))/((c == 0) ? 1.0 : cl));
+        }
+      }, Kokkos::Max<Real>(y));
+      two = GlobalReduce(y, true) < cln_steady_tol*emax;
+      if (two && d >= cln_steady_tol && !(dg > cln_steady_tol) &&
+          global_variable::my_rank == 0) {
+        std::printf("<rad_vet> NOTE clean_init steady: settled at pass %d to a cycle of two "
+                    "passes, change %.3e: the rounding of the tracks' shared source values "
+                    "(2^-24)\n", n, d);
+      }
+    }
+    if (d < fr) {   // (uo: the state after pass n - 1)
+      if (up.extent_int(0) != nmb1 + 1) up = DvceArray5D<Real>("cln_steady_p", uo.layout());
+      Kokkos::deep_copy(up, uo);
+      nup = n - 1;
+    }
+    const bool cv = (d < cln_steady_tol || (n > 0 && d < kRayRound && d > 0.5*dp) || two) &&
                     !(dg > cln_steady_tol);
     if (cv && (!lad || fac >= cln_steady_dtfac)) {
       ok = true;
