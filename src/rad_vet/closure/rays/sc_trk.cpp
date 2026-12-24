@@ -2176,12 +2176,12 @@ namespace {
 // = (chi, S or E).  go: at the lines' two ends and at an open side no cell lies beyond, the
 // value goes on as it came to the cell's middle (level there, the light of an opaque end cell
 // held no flux: first order)
-struct TrkShare {
+struct TrkSharer {
   int n1;
   bool one, per, m0, m1, go;   // (per: with both m)
   TrkCells ce;
   DvceArray1D<TrkReal> hr, iv;
-  TrkShare(const TrkData &D, const bool go_) :
+  TrkSharer(const TrkData &D, const bool go_) :
     n1(D.n1), one(D.kd == 0), per(D.per), m0(D.mir[0]), m1(D.mir[1]), go(go_), ce(D.ce),
     hr(D.hr), iv(D.iv) {}
   KOKKOS_INLINE_FUNCTION TrkPos Pos(const int64_t t) const {return ce.Pos(one ? t*ce.n : t);}
@@ -2297,7 +2297,7 @@ void TrkNodes(TrkData &D, const bool dop) {
   D.nw0 = 0;
   D.nws = TRK_NW;
   const bool sfe = (D.eg.size() > 0);
-  const TrkShare sh(D, sfe);
+  const TrkSharer sh(D, sfe);
   auto cs = D.cs;
   auto be = D.be;
   auto nw = D.nw;
@@ -2408,7 +2408,7 @@ void TrkNodes(TrkData &D, const bool dop) {
 
 void TrkNodesOf(TrkData &D, const bool dop, const int i0, const int i1) {
   D.nws = TRK_NT;
-  const TrkShare sh(D, true);
+  const TrkSharer sh(D, true);
   auto cs = D.cs;
   auto co = D.co;
   auto rt = D.rt;
