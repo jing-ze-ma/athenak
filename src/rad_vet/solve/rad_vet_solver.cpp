@@ -16,6 +16,7 @@
 #include <array>
 #include <cmath>
 #include <functional>
+#include <iostream>
 #include <limits>
 #include <map>
 #include <type_traits>
@@ -583,6 +584,8 @@ void RadiationVet::KirchFaces() {
   auto uh = fl.u0;
   auto eos = fl.eos;
   auto w = cln_w;
+  auto iw_ = iw;
+  const bool fb = cln_feedback;   // (held gas: the T that the rays take)
   const int otype = opacity_type;
   const VetOpacTab ot = otab;
   const Real kp = kappa_p, kev = kappa_e, kf = kappa_f, ks_ = kappa_s;
@@ -592,7 +595,7 @@ void RadiationVet::KirchFaces() {
   if (kph) rs = KirchShare();
   par_for("cln_kdc", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const Real d = uh(m,IDN,k,j,i), t = w(m,CLW_T,k,j,i);
+    const Real d = uh(m,IDN,k,j,i), t = fb ? w(m,CLW_T,k,j,i) : iw_(m,VET_IW_TP,k,j,i);
     c(m,0,k,j,i) = log(fmax(op(m,VET_OP_T,k,j,i), 1.0e-300));
     c(m,1,k,j,i) = 4.0*log(fmax(t, 1.0e-300));
     c(m,2,k,j,i) = log(fmax(op(m,VET_OP_T,k,j,i), 1.0e-300)/d);
@@ -619,6 +622,33 @@ void RadiationVet::KirchFaces() {
                                 c(m,2,k,j,i), c(m,3,k,j,i), hw[0]*exp(c(m,0,kl,jl,il)),
                                 hw[1]*exp(c(m,0,k,j,i)));
     });
+  }
+  // (TEST: how many faces it moves, once a step)
+  static int nc = -1;
+  if (nc == pmy_pack->pmesh->ncycle) {return;}
+  nc = pmy_pack->pmesh->ncycle;
+  const int nf = pmy_pack->pmesh->three_d ? 3 : (pmy_pack->pmesh->multi_d ? 2 : 1);
+  const int ni = ie - is + 1, nj = je - js + 1, nk = ke - ks + 1;
+  Real n0 = 0.0, n1p = 0.0, n10 = 0.0, hi = 1.0, li = 1.0;   // (each cell's low faces)
+  Kokkos::parallel_reduce("cln_kdn", Kokkos::RangePolicy<DevExeSpace>(0,
+                          static_cast<int64_t>(nmb1 + 1)*nf*nk*nj*ni),
+  KOKKOS_LAMBDA(const int64_t q, Real &a, Real &b, Real &c1, Real &u, Real &l) {
+    const int i = q%ni, j = (q/ni)%nj, k = (q/(static_cast<int64_t>(ni)*nj))%nk;
+    const int64_t r = q/(static_cast<int64_t>(ni)*nj*nk);
+    const Real y = f(r/nf,r%nf,ks+k,js+j,is+i);
+    a += 1.0;
+    b += (fabs(y - 1.0) > 0.01);
+    c1 += (fabs(y - 1.0) > 0.1);
+    u = fmax(u, y);
+    l = fmax(l, 1.0/y);
+  }, n0, n1p, n10, Kokkos::Max<Real>(hi), Kokkos::Max<Real>(li));
+  n0 = GlobalReduce(n0, false), n1p = GlobalReduce(n1p, false);
+  n10 = GlobalReduce(n10, false);
+  hi = GlobalReduce(hi, true), li = GlobalReduce(li, true);
+  if (global_variable::my_rank == 0) {
+    std::cout << "<rad_vet> TRK_KD cycle " << nc << " solver faces " << n0
+              << " | depth off t_a + t_b by > 1 % " << n1p << " | > 10 % " << n10
+              << " | ratio " << 1.0/li << " .. " << hi << std::endl;
   }
 }
 
