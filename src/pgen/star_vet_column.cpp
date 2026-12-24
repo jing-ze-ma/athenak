@@ -980,17 +980,10 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
     radvet::VetOpacTab otk = pvet->otab;
     // (ray_trk_sf: the run's faces hold the depth between the two centres (VetKirch) and
     // its cell row the mean of its two faces' factors (KdRow); the balance is that of
-    // the same rows, or the star starts with a net push: slk the cells' opacity slopes,
-    // fkd the x1 faces' factors, 1 at the wall)
+    // the same rows, or the star starts with a net push: fkd the x1 faces' factors, 1 at the wall)
     const bool kdf = pvet->trk_sf;
-    std::vector<Real> slk(n1, 0.0), fkd(n1 + 1, 1.0);
+    std::vector<Real> fkd(n1 + 1, 1.0);
     auto kap = [&](const int i0, const int i1) {   // kappa_t of cells i0..i1 (host)
-      if (kdf) {
-        std::vector<Real> g;
-        StarKapSlope(pvet, eos, std::vector<Real>(bd.begin() + i0, bd.begin() + i1 + 1),
-                     std::vector<Real>(tc.begin() + i0, tc.begin() + i1 + 1), g);
-        std::copy(g.begin(), g.end(), slk.begin() + i0);
-      }
       for (int i=i0; i<=i1; ++i) {hqd(i) = bd[i]; hqt(i) = tc[i];}
       Kokkos::deep_copy(qd, hqd);
       Kokkos::deep_copy(qt, hqt);
@@ -1015,13 +1008,11 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
     // face x1f(i+1): the run's chi of an inner x1 face (rad_vet FaceChi; face_average =
     // depth: the half-cell depths' sum over the centre distance, HcTauW)
     const bool foar = true;   // (only the depth form of the x1 face chi on this branch)
-    auto chif = [&](const int i, const Real ki, const Real ku) {
+    // (one: with the face's factor of the state as it is now; else fkd is, of many at once)
+    auto chif = [&](const int i, const Real ki, const Real ku, const bool one = true) {
       if (foar) {
         const Real dl = gx1f[i+1] - gx1v[i], dr = gx1v[i+1] - gx1f[i+1];
-        if (kdf) {
-          fkd[i+1] = StarKirch(bd[i], tc[i], ki, slk[i], dl,
-                               bd[i+1], tc[i+1], ku, slk[i+1], dr);
-        }
+        if (kdf && one) {StarKirch(pvet, eos, bd, tc, gx1f, gx1v, i + 1, i + 1, fkd);}
         return (bd[i]*ki*dl + bd[i+1]*ku*dr)/(dl + dr)*fkd[i+1];
       }
       const Real hl = gx1f[i+1] - gx1f[i], hr = gx1f[i+2] - gx1f[i+1];
@@ -1067,7 +1058,8 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
           thermo(i);
         }
         auto hk = kap(is, ia);
-        for (int i=is; i<=ianc; ++i) af[i+1] = chif(i, hk(i), hk(i+1))*ffc[i+1]/cl;
+        if (kdf) {StarKirch(pvet, eos, bd, tc, gx1f, gx1v, is + 1, ianc + 1, fkd);}
+        for (int i=is; i<=ianc; ++i) af[i+1] = chif(i, hk(i), hk(i+1), false)*ffc[i+1]/cl;
         af[is] = bd[is]*hk(is)*ffc[is]/cl;
         for (int i=ianc; i>=is; --i) {
           if (ash) {
@@ -1362,14 +1354,9 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
     auto hkk = Kokkos::create_mirror_view_and_copy(HostMemSpace(), kk_d);
     std::vector<Real> fw(NW + 1, 1.0);   // (ray_trk_sf: the faces' factors, 1 at the wall)
     if (NW > 0 && pvet->trk_sf) {
-      std::vector<Real> g;
-      StarKapSlope(pvet, eos, std::vector<Real>(bd.begin() + is, bd.begin() + is + NW + 1),
-                   std::vector<Real>(tc.begin() + is, tc.begin() + is + NW + 1), g);
-      for (int n=1; n<=NW; ++n) {
-        const int i = is + n;
-        fw[n] = StarKirch(bd[i-1], tc[i-1], hkk(n-1), g[n-1], gx1f[i] - gx1v[i-1],
-                          bd[i], tc[i], hkk(n), g[n], gx1v[i] - gx1f[i]);
-      }
+      std::vector<Real> g(is + NW + 1, 1.0);
+      StarKirch(pvet, eos, bd, tc, gx1f, gx1v, is + 1, is + NW, g);
+      std::copy(g.begin() + is + 1, g.end(), fw.begin() + 1);
     }
     wchg = 0.0;
     for (int n=0; n<NW; ++n) {

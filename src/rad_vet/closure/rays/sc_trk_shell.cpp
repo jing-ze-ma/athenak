@@ -133,7 +133,7 @@ void TrkShellLanes(TrkData &D, const bool dop) {
   Kokkos::parallel_for("trk_sh_lane", Kokkos::RangePolicy<DevExeSpace>(0, D.nc),
   KOKKOS_LAMBDA(const int c) {
     Real x = 0.0, y = 0.0, z = 0.0, f = 0.0, g = 0.0, f1 = 0.0, g1 = 0.0, u = 0.0, u1 = 0.0;
-    Real e0 = 0.0, e1 = 0.0, d[5] = {};   // (d: the depth's three, or the pasts')
+    Real e0 = 0.0, e1 = 0.0, d[4] = {};   // (d: the depth's two, or the pasts')
     for (int a = 0; a < n3; ++a) {
       const TrkCell q = cs(static_cast<int64_t>(c)*n3 + a);
       if (sfe) {
@@ -143,7 +143,6 @@ void TrkShellLanes(TrkData &D, const bool dop) {
         if (ne > 2) {
           d[0] += q.chi*eg(e+2);
           d[1] += q.chi*eg(e+3);
-          d[4] += q.chi*eg(e+4);
         }
       }
       x += q.chi;
@@ -179,17 +178,16 @@ void TrkShellLanes(TrkData &D, const bool dop) {
     t(0,c) = x; t(1,c) = y; t(2,c) = z; t(6,c) = f; t(7,c) = g;
     t(10,c) = f1; t(11,c) = g1; t(14,c) = u; t(15,c) = u1;
     t(18,c) = e0; t(19,c) = e1;
-    for (int e = 0; e < 5; ++e) {t(22+e,c) = d[e];}
-    for (int w = 0; w < 3 && ldt; ++w) {   // (chi ln kappa, chi 4 ln T, chi times its slope)
-      Real b[3] = {0.0, 0.0, 0.0};
+    for (int e = 0; e < 4; ++e) {t(22+e,c) = d[e];}
+    for (int w = 0; w < 3 && ldt; ++w) {   // (chi ln rho, chi 4 ln T)
+      Real b[2] = {0.0, 0.0};
       for (int a = 0; a < n3; ++a) {
         const int64_t l = static_cast<int64_t>(c)*n3 + a;
         const Real x_ = cs(l).chi*(1.0 - ((w == 0) ? 0.0f : ((w == 1) ? rt(l).a : rt(l).b).g[2]));
-        b[0] += x_*(log(x_) - log(static_cast<Real>(gs(9*l+3*w))));
-        b[1] += x_*4.0*log(static_cast<Real>(gs(9*l+3*w+1)));
-        b[2] += x_*gs(9*l+3*w+2);
+        b[0] += x_*log(static_cast<Real>(gs(6*l+2*w)));
+        b[1] += x_*4.0*log(static_cast<Real>(gs(6*l+2*w+1)));
       }
-      for (int e = 0; e < 3; ++e) {t(30+3*w+e,c) = b[e];}
+      for (int e = 0; e < 2; ++e) {t(30+2*w+e,c) = b[e];}
     }
   });
 }
@@ -207,6 +205,7 @@ void TrkShellStar(TrkData &D, const bool dop) {
   M.wv = D.wv;
   M.rbe = D.rbe;
   M.wall = D.wall;
+  M.kap = D.kap;
   const int n3 = D.n3, n1 = D.n1;
   const TrkCells ce = D.ce;
   auto cs = D.cs, mc = M.cs;
@@ -221,8 +220,8 @@ void TrkShellStar(TrkData &D, const bool dop) {
     M.eg = DvceArray1D<Real>("trk_meg", D.nge*static_cast<size_t>(D.nc));
   }
   const bool wtd = td && D.wall, ldt = wtd && D.ld;
-  if (ldt && M.gs.size() != 9*static_cast<size_t>(D.nc)) {
-    M.gs = DvceArray1D<float>("trk_mgs", 9*static_cast<size_t>(D.nc));
+  if (ldt && M.gs.size() != 6*static_cast<size_t>(D.nc)) {
+    M.gs = DvceArray1D<float>("trk_mgs", 6*static_cast<size_t>(D.nc));
   }
   auto mg = M.gs;
   auto me = M.eg;
@@ -231,7 +230,7 @@ void TrkShellStar(TrkData &D, const bool dop) {
   Kokkos::parallel_for("trk_sh_mean", Kokkos::RangePolicy<DevExeSpace>(0, n1),
   KOKKOS_LAMBDA(const int i) {
     Real x = 0.0, y = 0.0, z = 0.0, w = 0.0, f = 0.0, g = 0.0, f1 = 0.0, g1 = 0.0;
-    Real u = 0.0, u1 = 0.0, e0 = 0.0, e1 = 0.0, d[5] = {};
+    Real u = 0.0, u1 = 0.0, e0 = 0.0, e1 = 0.0, d[4] = {};
     const int c0 = ce.sh(i).c0, c1 = ce.sh(i+1).c0;
     for (int c = c0; c < c1; ++c) {
       const Real v = 1.0/iv(c);
@@ -240,19 +239,18 @@ void TrkShellStar(TrkData &D, const bool dop) {
       f1 += v*t(10,c); g1 += v*t(11,c);
       u += v*t(14,c); u1 += v*t(15,c);
       e0 += v*t(18,c); e1 += v*t(19,c);
-      for (int e = 0; e < 5; ++e) {d[e] += v*t(22+e,c);}
+      for (int e = 0; e < 4; ++e) {d[e] += v*t(22+e,c);}
       w += v;
     }
-    for (int q = 0; q < 3 && ldt; ++q) {   // (as TrkNodesOf takes them: rho, T, the slope)
-      Real b[3] = {0.0, 0.0, 0.0};
+    for (int q = 0; q < 3 && ldt; ++q) {   // (as TrkNodesOf takes them: rho, T)
+      Real b[2] = {0.0, 0.0};
       for (int c = c0; c < c1; ++c) {
-        for (int e = 0; e < 3; ++e) {b[e] += t(30+3*q+e,c)/iv(c);}
+        for (int e = 0; e < 2; ++e) {b[e] += t(30+2*q+e,c)/iv(c);}
       }
       const Real o = (q == 0) ? 0.0 : ((q == 1) ? f : f1)/x;
       const Real y_ = x*(1.0 - o);   // (sum of chi then)
-      t(30+3*q,c0) = exp(log(x/(w*n3)*(1.0 - static_cast<float>(o))) - b[0]/y_);
-      t(31+3*q,c0) = exp(0.25*b[1]/y_);
-      t(32+3*q,c0) = b[2]/y_;
+      t(30+2*q,c0) = exp(b[0]/y_);
+      t(31+2*q,c0) = exp(0.25*b[1]/y_);
     }
     t(3,c0) = x/(w*n3);
     t(4,c0) = y/x;
@@ -268,7 +266,6 @@ void TrkShellStar(TrkData &D, const bool dop) {
     t(9,c0) = (y > 0.0) ? (g/y - f/x)/(1.0 - f/x) : 0.0;
     t(12,c0) = f1/x;
     t(13,c0) = (y > 0.0) ? (g1/y - f1/x)/(1.0 - f1/x) : 0.0;
-    if (ne > 2) {t(26,c0) = d[4]/x;}
     for (int e = 0; e < 2 && ne == 2; ++e) {   // (1 - E_V/E, dS/dE less its past one)
       const Real h = (e ? f1 : f)/x;
       t(26+2*e,c0) = (e0 > 0.0) ? (d[2*e]/e0 - h)/(1.0 - h) : 0.0;
@@ -315,8 +312,8 @@ void TrkShellStar(TrkData &D, const bool dop) {
       for (int l = 2; l < ne; ++l) {me(ne*c+l) = t(22+l,ce.sh(i).c0);}
     }
     gd(c) = TrkSlope{a, 0.0, 0.0};
-    for (int l = 0; l < 9 && ldt; ++l) {
-      mg(9*static_cast<int64_t>(c)+l) = static_cast<float>(t(30+l,ce.sh(i).c0));
+    for (int l = 0; l < 6 && ldt; ++l) {
+      mg(6*static_cast<int64_t>(c)+l) = static_cast<float>(t(30+l,ce.sh(i).c0));
     }
     if (td) {
       const int e = ce.sh(i).c0;

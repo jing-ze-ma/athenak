@@ -33,6 +33,7 @@
 #include <vector>
 #include "athena.hpp"
 #include "rad_vet/params/rad_vet_defs.hpp"
+#include "rad_vet/matter/rad_vet_opacity.hpp"
 
 typedef array_sum::array_type<Real, 8> TrkSum8;   // (8 sums of one loop: TrkLagTell)
 
@@ -881,12 +882,13 @@ struct TrkData {
   int wi[2] = {-1, -1};
   DvceArray1D<Real> eg;              // ray_trk_sf: a cell's E and dS/dE (until TrkNodes; win:
                                      // until the last TrkWindow), nge
-  int nge = 2;                       // numbers; ld: + ln kappa, its slope, 4 ln T
+  int nge = 2;                       // numbers; ld: + ln rho, 4 ln T
   bool ld = false;                   // (ray_trk_sf) the walks by dp (as wall)
   DvceArray1D<float> dp;             // one over the six depth factors of a cell (TrkHalf), a
                                      // slot's lanes side by side as nw's
-  DvceArray1D<float> gs;             // with old light instead, for TrkWindow: a cell's rho, T, d ln
-                                     // kappa/d ln rho now and at the step's two past states
+  DvceArray1D<float> gs;             // with old light instead, for TrkWindow: a cell's rho and T
+                                     // now and at the step's two past states
+  VetKapLaw kap;                     // what dp asks of the opacity (VetKirch)
   DvceArray1D<TrkReal> qs;           // with it, as q: a crossing's mean S less the cell's
   DvceArray1D<TrkCell> st;           // (2*line + way, lane): D, Sx where a piece ended
   bool loc = false;                  // I^0 = the cells' E (rays_td_init = local)

@@ -190,23 +190,29 @@ void VetCellOpacities(const int otype, const VetOpacTab &ot, const EosT &eos,
   }
 }
 
-//! \fn VetKapSlope
-//! \brief d ln kappa/d ln rho at fixed T of the transport opacity kappa
+//! \struct VetKapLaw
+//! \brief ln of the transport opacity a gram of any state (ln rho, 4 ln T): the run's own law
+//! or table, for the states that a face's two cells do not have themselves (VetKirch)
 
-template <class EosT>
-KOKKOS_INLINE_FUNCTION
-Real VetKapSlope(const int otype, const VetOpacTab &ot, const EosT &eos, const Real d,
-                 const Real t, const Real kp, const Real ke, const Real kf, const Real ks,
-                 const Real rref, const Real tref, const Real aa, const Real bb) {
-  Real o[4], u[4];
-  constexpr Real h = 1.0e-3;
-  VetCellOpacities(otype, ot, eos, d, t, kp, ke, kf, ks, rref, tref, aa, bb, o[0], o[1],
-                   o[2], o[3]);
-  VetCellOpacities(otype, ot, eos, d*(1.0 + h), t, kp, ke, kf, ks, rref, tref, aa, bb,
-                   u[0], u[1], u[2], u[3]);
-  const Real a = o[2] + o[3], b = u[2] + u[3];
-  return (a > 0.0 && b > 0.0) ? log(b/a)/log1p(h) : 0.0;
-}
+struct VetKapLaw {
+  int otype = 0;
+  VetOpacTab ot;
+  EOS_Data eos;
+  Real kp = 0.0, ke = 0.0, kf = 0.0, ks = 0.0, rref = 1.0, tref = 1.0, aa = 0.0, bb = 0.0;
+  VetKapLaw() = default;
+  VetKapLaw(const RadiationVet *pv, const EOS_Data &eos_) :
+    otype(pv->opacity_type), ot(pv->otab), eos(eos_),
+    kp(pv->kappa_p), ke(pv->kappa_e), kf(pv->kappa_f), ks(pv->kappa_s),
+    rref(pv->opac_rho_ref), tref(pv->opac_t_ref), aa(pv->opac_a), bb(pv->opac_b) {
+    ot.cnt = DvceArray1D<Real>();   // (a state no cell has: not one of the run's clamps)
+  }
+  KOKKOS_INLINE_FUNCTION Real operator()(const Real lr, const Real l4t) const {
+    Real op, oe, of, os;
+    VetCellOpacities(otype, ot, eos, exp(lr), exp(0.25*l4t), kp, ke, kf, ks, rref, tref, aa,
+                     bb, op, oe, of, os);
+    return log(fmax(of + os, 1.0e-300));
+  }
+};
 
 } // namespace radvet
 #endif  // RAD_VET_MATTER_RAD_VET_OPACITY_HPP_

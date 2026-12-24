@@ -474,46 +474,34 @@ inline void StarKtEval(const radvet::VetOpacTab &ot, const std::vector<Real> &d,
   for (int i=0; i<n; ++i) k[i] = hk(i);
 }
 
-// TEST TRK_KD: the start in the run's own depths.  g = d ln kappa/d ln rho of (d, t), as
-// RadiationVet::KirchFaces takes it
-inline void StarKapSlope(const radvet::RadiationVet *pv, const EOS_Data &eos,
-                         const std::vector<Real> &d, const std::vector<Real> &t,
-                         std::vector<Real> &g) {
-  const int n = static_cast<int>(d.size());
-  DvceArray1D<Real> dd("star_ks_d", n), dt("star_ks_t", n), dg("star_ks_g", n);
-  auto hd = Kokkos::create_mirror_view(dd);
-  auto ht = Kokkos::create_mirror_view(dt);
-  for (int i=0; i<n; ++i) {
-    hd(i) = d[i];
-    ht(i) = t[i];
+// f[i], i0 <= i <= i1: the depth between the centres of a column's cells i-1 and i (rho d, T t)
+// over the sum of their own half cells', by the run's own opacity (VetKirch)
+template <class X>
+void StarKirch(const radvet::RadiationVet *pv, const EOS_Data &eos,
+               const std::vector<Real> &d, const std::vector<Real> &t, const X &xf,
+               const X &xv, const int i0, const int i1, std::vector<Real> &f) {
+  const int n = i1 - i0 + 1;
+  if (n < 1) {return;}
+  DvceArray2D<Real> a("star_kirch", n, 7);
+  auto h = Kokkos::create_mirror_view(a);
+  for (int q = 0; q < n; ++q) {
+    const int i = i0 + q;
+    for (int e = 0; e < 2; ++e) {   // (the cell below, the one above)
+      const int c = i - 1 + e;
+      h(q,3*e) = std::log(std::fmax(d[c], 1.0e-300));
+      h(q,3*e+1) = 4.0*std::log(std::fmax(t[c], 1.0e-300));
+      h(q,3*e+2) = d[c]*(e ? xv[i] - xf[i] : xf[i] - xv[i-1]);
+    }
   }
-  Kokkos::deep_copy(dd, hd);
-  Kokkos::deep_copy(dt, ht);
-  const EOS_Data eo = eos;
-  const radvet::VetOpacTab ot = pv->otab;
-  const int otype = pv->opacity_type;
-  const Real kp = pv->kappa_p, ke = pv->kappa_e, kf = pv->kappa_f, ks = pv->kappa_s;
-  const Real rr = pv->opac_rho_ref, tr = pv->opac_t_ref, aa = pv->opac_a;
-  const Real bb = pv->opac_b;
-  par_for("star_kslope", DevExeSpace(), 0, n-1, KOKKOS_LAMBDA(const int i) {
-    dg(i) = radvet::VetKapSlope(otype, ot, eo, dd(i), dt(i), kp, ke, kf, ks, rr, tr, aa,
-                                bb);
+  Kokkos::deep_copy(a, h);
+  const radvet::VetKapLaw kap(pv, eos);
+  par_for("star_kirch", DevExeSpace(), 0, n-1, KOKKOS_LAMBDA(const int q) {
+    a(q,6) = radvet::VetKirch(kap, {a(q,0), a(q,1)}, {a(q,3), a(q,4)},
+                              a(q,2)*exp(kap(a(q,0), a(q,1))),
+                              a(q,5)*exp(kap(a(q,3), a(q,4))));
   });
-  auto hg = Kokkos::create_mirror_view_and_copy(HostMemSpace(), dg);
-  g.resize(n);
-  for (int i=0; i<n; ++i) g[i] = hg(i);
-}
-
-// the face's depth over the sum of the two half cells' own, rho kappa w (VetKirch); per
-// cell rho, T, kappa, its slope, its centre-to-face width
-inline Real StarKirch(const Real da, const Real ta, const Real ka, const Real ga,
-                      const Real wa, const Real db, const Real tb, const Real kb,
-                      const Real gb, const Real wb) {
-  const Real tn = 1.0e-300;
-  return radvet::VetKirch(std::log(std::fmax(da*ka, tn)), 4.0*std::log(std::fmax(ta, tn)),
-                          std::log(std::fmax(ka, tn)), ga,
-                          std::log(std::fmax(db*kb, tn)), 4.0*std::log(std::fmax(tb, tn)),
-                          std::log(std::fmax(kb, tn)), gb, da*ka*wa, db*kb*wb);
+  Kokkos::deep_copy(h, a);
+  for (int q = 0; q < n; ++q) {f[i0+q] = h(q,6);}
 }
 
 // mean of chi over an interval with chi log-linear in the path (the arithmetic mean
