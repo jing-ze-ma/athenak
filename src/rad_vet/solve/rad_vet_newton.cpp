@@ -195,6 +195,12 @@ SolvePass RadiationVet::PassSetup() {
   if (vgd_trk && nc_ != nullptr && t2_solve == VET_T2S_STAGE2) {
     p.ncl = std::max(std::atoi(nc_), 1);
   }
+  // (TEST TRK_S1=N: N sweeps in stage 1, from the same pass on as stage 2's)
+  const char *s1_ = std::getenv("TRK_S1");
+  if (vgd_trk && s1_ != nullptr && t2_solve == VET_T2S_STAGE1 && !cln_rotx) {
+    p.cpass = 2;
+    p.ncl = std::max(std::atoi(s1_), 1);
+  }
   p.iterate = cln_feedback || p.clos1 || t2_solve != VET_T2S_NONE;
   p.t2stage = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
   p.converged = !p.iterate;

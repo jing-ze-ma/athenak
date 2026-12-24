@@ -13,6 +13,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <iostream>
 #include <string>
 #include <utility>
@@ -336,6 +337,9 @@ bool RadiationVet::HrTdLateReady() const {
     }
     rok = (vgd_tda == key && vgd_tdoa == key);
   }
+  // (TEST TRK_S1: the tracks' lines made in stage 1 too, as on a switch step)
+  static const bool s1_ = std::getenv("TRK_S1") != nullptr;
+  if (vgd_trk && s1_) {return false;}
   return rok && vgd_tds2 && cln_used1 && vgd_tdook &&
          vgd_tdot < pm->time && vgd_alpha == vgd_tda && HrTdOldHave() &&
          vgd_tds.is_allocated();
