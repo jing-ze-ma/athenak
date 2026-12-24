@@ -241,7 +241,11 @@ int RadiationVet::RayShares() {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::RayCutShare
 //! \brief for the closure (ClosureFromSc): the rays of a swept shell with a share s < 1
-//! (RayShares) become s I + (1 - s) ThickI.  The stored light (HrTdKeep) is the swept one
+//! (RayShares) become s I + (1 - s) ThickI of their own J and H: the share takes the
+//! shape alone.  With the state's F the light held its own past: at a face weight w = 1
+//! the cell F is c E times the last closure's H/J, so (1 - s) of the flux followed it a
+//! step late (order_time_w, w1: first order in time).  The stored light (HrTdKeep) is the
+//! swept one
 
 void RadiationVet::RayCutShare() {
   if (!vgd_on || !cln_rcut_on || vray_icut >= vray_iall) return;
@@ -257,11 +261,9 @@ void RadiationVet::RayCutShare() {
   const bool loc = (vgd_locf == 1), lcs = (vgd_locf == 2);
   auto cr_ = vgd_csr;
   auto lp_ = vgd_lcp;
-  auto iw_ = iw;
   auto x3v = pmy_pack->pcoord->x3v;
   auto xf_ = vgd_x1f;
   auto s_ = vray_shr;
-  const Real ic = 1.0/c_light;
   SolveArgs x = MakeArgs();
   const SolveArgs *px = DevArgs(x, 5);
   // (one team per cell, as cln_gd_thk)
@@ -281,15 +283,25 @@ void RadiationVet::RayCutShare() {
     for (int b = 0; b < 3 && loc; ++b) {
       for (int c = 0; c < 3; ++c) {e[b][c] = (b == c) ? 1.0 : 0.0;}
     }
-    const Real f[3] = {iw_(m,VET_IW_F1,k,j,i), iw_(m,VET_IW_F2,k,j,i),
-                       iw_(m,VET_IW_F3,k,j,i)}, en = iw_(m,VET_IW_EN,k,j,i);
     const DirRow r = ScDirRow(vi_, m, k+ok, j+og, i);
     Real ec[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
     if (lcs) {ScLocCsCell(cr_, lp_, m, k+ok, j+og, ec);}
+    Real jr = 0.0, h1 = 0.0, h2 = 0.0, h3 = 0.0;   // (the rays' J and H, dir_'s frame)
+    Kokkos::parallel_reduce(Kokkos::TeamThreadRange(tm, n),
+    [&](const int d, Real &sj, Real &s1, Real &s2, Real &s3) {
+      const Real a = dir_(d,3)*r.p[d*r.s];
+      sj += a;
+      s1 += a*dir_(d,0);
+      s2 += a*dir_(d,1);
+      s3 += a*dir_(d,2);
+    }, jr, h1, h2, h3);
+    Real hv[3] = {h1, h2, h3}, f[3];
+    if (lcs) {ScLocToCart(h1, h2, h3, ec, hv);}
+    for (int b = 0; b < 3; ++b) {f[b] = e[b][0]*hv[0] + e[b][1]*hv[1] + e[b][2]*hv[2];}
     Kokkos::parallel_for(Kokkos::TeamThreadRange(tm, n), [&](const int d) {
       Real nv[3] = {dir_(d,0), dir_(d,1), dir_(d,2)};
       if (lcs) {ScLocToCart(dir_(d,0), dir_(d,1), dir_(d,2), ec, nv);}
-      r.p[d*r.s] = s*r.p[d*r.s] + (1.0 - s)*ThickI(e, f, en, ic, nv);
+      r.p[d*r.s] = s*r.p[d*r.s] + (1.0 - s)*ThickI(e, f, jr, 1.0, nv);
     });
   });
 }
