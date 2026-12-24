@@ -1458,10 +1458,13 @@ void BaseTypeOutput::ComputeDerivedVariable(std::string name, Mesh *pm) {
     auto gh_ = pm->pmb_pack->pradvet->vgd_hr;
     const bool hgd = pm->pmb_pack->pradvet->vgd_on && (gh_.extent_int(0) >= nmb) &&
                      (gh_.extent_int(1) >= 6);
+    auto cl_ = pm->pmb_pack->pradvet->cln_s;
+    const bool hcl = (cl_.extent_int(0) >= nmb) && (cl_.extent_int(1) > radvet::CLN_HM + 2);
     par_for("vet_gdhr_out", DevExeSpace(), 0, (nmb-1), ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(int m, int k, int j, int i) {
       for (int a = 0; a < 6; ++a) {
-        dv(m,i_dv+a,k,j,i) = hgd ? gh_(m,a,k,j,i) : -1.0;
+        dv(m,i_dv+a,k,j,i) = hgd ? gh_(m,a,k,j,i) : (hcl ?   // (TEST: the closure's own)
+            cl_(m,((a & 1) ? radvet::CLN_HM : radvet::CLN_HP) + a/2,k,j,i) : -1.0);
       }
     });
     i_dv += 6;

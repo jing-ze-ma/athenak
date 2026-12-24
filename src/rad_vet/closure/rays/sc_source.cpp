@@ -10,6 +10,7 @@
 //!  called from: rad_vet_closure.cpp, rad_vet_tasks.cpp, rays/sc_build.cpp
 //!  calls into: rad_vet_closure_rays.cpp, rad_vet_imex.cpp, rays/sc_setup.cpp
 
+#include <vector>
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -140,6 +141,40 @@ void RadiationVet::VetRayInit() {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void S1Write
+//! \brief (TEST) env S1DUMP: ln chi, ln S of the last build's cells to $S1DUMP.RANK: 4
+//! int32 (blocks, nx1, nx2, nx3), then a block: 4 int32 (lx1, lx2, lx3, panel), float64
+//! ln chi, ln S, each [k][j][i]
+
+static HostArray5D<Real> s1_cs;
+void S1Write(MeshBlockPack *pk) {
+  const char *fn = std::getenv("S1DUMP");
+  if (fn == nullptr || s1_cs.extent_int(0) < pk->nmb_thispack) return;
+  auto &x = pk->pmesh->mb_indcs;
+  std::FILE *f = std::fopen((std::string(fn) + "." +
+                             std::to_string(global_variable::my_rank)).c_str(), "wb");
+  if (f == nullptr) VrayFatal("S1DUMP: cannot write");
+  const int hd[4] = {pk->nmb_thispack, x.nx1, x.nx2, x.nx3};
+  std::fwrite(hd, sizeof(int), 4, f);
+  std::vector<double> o(static_cast<size_t>(x.nx1)*x.nx2*x.nx3);
+  for (int m = 0; m < hd[0]; ++m) {
+    const auto &l = pk->pmesh->lloc_eachmb[pk->gids + m];
+    const int lo[4] = {l.lx1, l.lx2, l.lx3, l.panel};
+    std::fwrite(lo, sizeof(int), 4, f);
+    for (int q = 0; q < 2; ++q) {
+      size_t c = 0;
+      for (int k = x.ks; k <= x.ke; ++k) {
+        for (int j = x.js; j <= x.je; ++j) {
+          for (int i = x.is; i <= x.ie; ++i) o[c++] = s1_cs(m,q,k,j,i);
+        }
+      }
+      std::fwrite(o.data(), sizeof(double), o.size(), f);
+    }
+  }
+  std::fclose(f);
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::VetRaySourceEnd
 //! \brief ghosts of vray_cs, then (cut) the ray cut (after VetRaySource's source
 //! kernel)
@@ -147,6 +182,9 @@ void RadiationVet::VetRayInit() {
 void RadiationVet::VetRaySourceEnd(const bool cut) {
   // (PackAndSendCC: all)
   pbval_vs->ExchangeNow(vray_cs, vray_cs_c, vray_cs.extent_int(1));
+  if (std::getenv("S1DUMP") != nullptr) {   // (TEST: kept for S1Write)
+    s1_cs = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vray_cs);
+  }
   // (a layered mesh: the ghosts across its x1 interfaces, which the exchange leaves; a
   // finer side the coarse cell's ln chi, ln S, a coarser one its children's mean)
   if (pmy_pack->pmesh->layered) {
