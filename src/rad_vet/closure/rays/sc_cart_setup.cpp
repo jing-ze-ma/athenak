@@ -225,8 +225,6 @@ void RadiationVet::ScCartInit(ParameterInput *pin) {
     }
   }
   const bool llean = vgd_jlx;
-  const bool lloc = pin->DoesParameterExist("rad_vet", "ray_local") &&
-                    pin->GetBoolean("rad_vet", "ray_local");
   // (_limb and _turn are on by default with lean (spherical geometries): only a named
   // true one is refused here)
   auto nt = [&](const char *k) {
@@ -241,9 +239,8 @@ void RadiationVet::ScCartInit(ParameterInput *pin) {
   // (the slab reads only lean's walk bits, with vgd_locset; vgd_jlx off: no sp lean code)
   vgd_jlx_mu = llean ? (vgd_jlx_mu & (7 << 5)) : 0;
   vgd_jlx = false;
-  const bool lset = lloc || llean;
-  if (lset) {
-    if (vring > 0) VetFatal("<rad_vet>/ray_local replaces vet_ring");
+  if (llean) {
+    if (vring > 0) VetFatal("<rad_vet>/ray_jiang_lean replaces vet_ring");
     vsc_gd = true;
     vgd_locset = true;
     vgd_locf = 3;

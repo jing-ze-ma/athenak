@@ -503,7 +503,7 @@ void RadiationVet::ScCsTab(const std::vector<double> &d) {
         for (int q = 0; q < n; ++q) {
           H.mp(m,k,j,q) = q;
           // (ray_local: the local components; the branch is the direction's own mu)
-          H.mr(m,k,j,q) = ((vgd_loc && !vgd_loc_glob) || vgd_jlx) ? d[4*q]
+          H.mr(m,k,j,q) = vgd_jlx ? d[4*q]
                                   : d[4*q]*rh[0] + d[4*q+1]*rh[1] + d[4*q+2]*rh[2];
         }
       }

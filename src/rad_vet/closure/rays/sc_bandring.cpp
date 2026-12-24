@@ -178,7 +178,6 @@ void RadiationVet::ScRingSweepBegin() {
       }
     }
   }
-  if (vgd_loc) {need = vgd_rlmk_n;}   // (ray_local_ring: the marks, ScLocRingMarks)
   if (static_cast<int64_t>(vgd_rg_store.extent(0)) < need) {
     Kokkos::fence();
     vgd_rg_store = decltype(vgd_rg_store)();
@@ -245,12 +244,7 @@ void RadiationVet::ScRingFlush() {
       const int wl = vgd_rg_wfull[sv.i];
       if (vgd_rg_sk[i] < 1 || vgd_rg_sk[i] == 2) {vgd_rg_sk[i] = 2;}   // whole band
       sv_k = vgd_rg_sk[i];
-      if (sv_k == 4) {   // ray_local_ring: the marked positions
-        sv_dl = vgd_rlmk[i];
-        sv_nr = sv_dl.extent_int(0);
-        sv_n = sv_nr;
-        sv_k = 1;
-      } else if (sv_k == 3) {   // vgd_raw: the positions the raw exchange wrote
+      if (sv_k == 3) {   // vgd_raw: the positions the raw exchange wrote
         sv_dl = ScRawRec(vgd_rg_se[i]);
         sv_nr = sv_dl.extent_int(0);
         sv_n = sv_nr;
@@ -285,12 +279,7 @@ void RadiationVet::ScRingFlush() {
       rs_k = vgd_rg_sk[i];
       rs_so = vgd_rg_so[i];
       rs_n = vgd_rg_sn[i];
-      if (rs_k == 4) {
-        rs_dl = vgd_rlmk[i];
-        rs_nr = rs_dl.extent_int(0);
-        rs_k = 1;
-        if (rs_nr != rs_n) {ScFatal("ray_local_ring: the marks changed between save and restore");}
-      } else if (rs_k == 3) {
+      if (rs_k == 3) {
         rs_dl = ScRawRec(vgd_rg_se[i]);
         rs_nr = rs_dl.extent_int(0);
         rs_k = 1;

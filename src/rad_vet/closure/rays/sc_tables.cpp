@@ -988,25 +988,6 @@ void RadiationVet::ScTables(const Real alpha) {
     }
     return;
   }
-  if (vgd_loc) {
-    // ray_local: a periodic seam joins two cells whose own frames carry the same light
-    // (the wedge's translation): every wall map is the identity
-    auto mp_ = vgd_map;
-    par_for("vet_loc_map", DevExeSpace(), 0, mp_.extent_int(0) - 1, 0,
-            mp_.extent_int(1) - 1, 0, mp_.extent_int(2) - 1, 0, n - 1,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int d) {
-      mp_(m,k,j,d) = static_cast<int16_t>(d);
-    });
-    vgd_alpha = alpha;
-    g_vgd_tab_alpha = alpha;
-    if (global_variable::my_rank == 0 && !vgd_loc_said) {
-      vgd_loc_said = true;
-      std::cout << "<rad_vet> ray_local: " << n << " directions fixed in each cell's "
-                << "local frame (GLL rings in mu), angular advection limited "
-                << "quadratic; identity wall maps, dense per-shell halo" << std::endl;
-    }
-    return;
-  }
   const int nwall = H.nwall, nexact = H.nexact, nmap = H.nmap;
   if (vgd_gband && nexact != nmap) {
     ScFatal("vet_gd_band_global: a wall direction map is not the identity (the global "

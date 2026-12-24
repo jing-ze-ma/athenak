@@ -223,7 +223,7 @@ bool ScGeodesic(const int nl, std::vector<double> &d) {
 void RadiationVet::ScBuildSet(std::vector<double> &d) const {
   // (local-frame components, rays/sc_loc_sweep.cpp; ray_jiang_lean: the same set on
   // today's sweep, rays/sc_jlx.hpp)
-  if (vgd_loc || vgd_locset || vgd_jlx) {
+  if (vgd_locset || vgd_jlx) {
     ScLocSet(d);
   } else if (vgd_gl_nmu > 0) {
     ScProduct(vgd_gl_nmu, vgd_gl_nphi, vgd_gl_stag, d);

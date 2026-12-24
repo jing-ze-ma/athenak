@@ -1303,12 +1303,9 @@ void BaseTypeOutput::ComputeDerivedVariable(std::string name, Mesh *pm) {
       std::exit(EXIT_FAILURE);
     }
     auto vc_ = pm->pmb_pack->pradvet->vet_cell;
-    const bool hv = (pm->pmb_pack->pradvet->vet_sc || pm->pmb_pack->pradvet->vgd_loc_jo) &&
-                    (vc_.extent_int(0) >= nmb);
+    const bool hv = pm->pmb_pack->pradvet->vet_sc && (vc_.extent_int(0) >= nmb);
     auto csj = pm->pmb_pack->pradvet->cln_s;
-    // (ray_local_jout: the rays' own J, not the books')
-    const bool sphj = pm->use_spherical_polar && csj.extent_int(1) > radvet::CLN_JR &&
-                      !pm->pmb_pack->pradvet->vgd_loc_jo;
+    const bool sphj = pm->use_spherical_polar && csj.extent_int(1) > radvet::CLN_JR;
     par_for("vet_vsc_out", DevExeSpace(), 0, (nmb-1), ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(int m, int k, int j, int i) {
       for (int c = 0; c < 4; ++c) {

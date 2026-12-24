@@ -72,11 +72,7 @@ void RadiationVet::ScSweep() {
     return;
   }
   if (vgd_csg) {   // the cubed sphere (rays/sc_cs_sweep.cpp; ray_local: sc_loc_cs.cpp)
-    if (vgd_loc) {
-      ScCsSweepLoc();
-    } else {
-      ScCsSweep();
-    }
+    ScCsSweep();
     return;
   }
   if (vgd_slab == 1) {
@@ -84,10 +80,6 @@ void RadiationVet::ScSweep() {
     return;
   }
   // (ray_jiang_lean, vgd_jlx: today's ScSweepSp below, rays/sc_jlx.hpp)
-  if (vgd_loc) {   // ray_local (rays/sc_loc_sweep.cpp)
-    ScSweepLoc();
-    return;
-  }
   // (ray_jiang_lean on the full sphere: its own instance, MixP; the wedge's kernels hold
   // none of it)
   if (vgd_jlx && vgd_pol) {

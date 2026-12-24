@@ -53,7 +53,7 @@ void RadiationVet::ScLocCsInit() {
           const double v = rh[0]*nn[0] + rh[1]*nn[1] + rh[2]*nn[2];
           if (v > bv) {bv = v; best = p;}
         }
-        h(m,k,j) = vgd_loc_glob ? -1 : best;   // (-1: the global frame)
+        h(m,k,j) = best;   // (-1: the global frame)
       }
     }
   }

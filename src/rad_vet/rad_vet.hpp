@@ -409,7 +409,7 @@ class RadiationVet {
   // tag is not that of such light
   bool RstLightDrop(const int tag) const {
     return vgd_rstdrop && sph_geom && tag != 1 &&
-           (vgd_loc || (vgd_jlx && !(vgd_jlx_mu & 4096)));
+           (vgd_jlx && !(vgd_jlx_mu & 4096));
   }
   bool Time2RstFlt(const int ch);   // Time2RstPack's channel ch holds float values
   int Time2RstBytes(const int ch);  // its bytes per value in the file: 4, 5 (Rst40) or
@@ -1106,51 +1106,21 @@ class RadiationVet {
   int vgd_gl_nmu = 0;          // vet_gd_gl_nmu > 0: product set GL(nmu in n_z) x nphi
   int vgd_gl_nphi = 12;        // vet_gd_gl_nphi (C_nphi about z)
   bool vgd_gl_stag = true;     // vet_gd_gl_stagger: alternate rings half a step
-  // ray_local (sp prototype, default off): directions fixed in each cell's own frame,
-  // angular advection between them (rays/sc_local.hpp, rays/sc_loc_sweep.cpp);
-  // the angular interpolation limited quadratic (ScLocGrid order 2)
-  bool vgd_loc = false;
-  static constexpr int vgd_loc_ord = 2;
-  // ray_local_mu (read only when named): 0 semi-Lagrangian in alpha (ScLocGrid::At); 1
-  // flux form: a ring's light from the foot's rings by the overlap of its mu cell, mapped
-  // along the lines, in the measure |mu| dmu (r^2 F kept in vacuum); 2 the same with the
-  // foot's light limited-linear in mu per cell.  vgd_loc_mt, m1 (shell, ring, foot ring)
-  // the weights, vgd_loc_c the cells' centres (ScLocMuTable)
+  // the mu table of the local-frame rays (ScLocMuTable): a ring's light from the foot's
+  // rings by the overlap of its mu cell, mapped along the lines, in the measure |mu| dmu;
+  // vgd_loc_mt, m1 (shell, ring, foot ring) the weights, vgd_loc_c the cells' centres
   int vgd_loc_mu = 0;
-  bool vgd_loc_cons = false;   // ray_local_cons
   DvceArray3D<Real> vgd_loc_mt, vgd_loc_m1, vgd_loc_mtt;
   bool vgd_jlx_seen = true;   // (m1's limb rows: made with the inner face in the rays' sight)
   DvceArray2D<Real> vgd_loc_mfv;
   std::vector<double> vgd_loc_c = std::vector<double>(16, 0.0);
   std::vector<double> vgd_loc_e = std::vector<double>(17, 0.0);
-  bool vgd_loc_jo = false;    // ray_local_jout: the rays' raw J, K, H into vet_cell (vet_vsc)
   bool vgd_loc_said = false;
-  bool vgd_loc_tab = false;      // ray_local_table: the feet per (block, shell, theta row, d)
-  DvceArray5D<Real> vgd_loct;    // (its table, made at the first sweep)
-  // ray_local_ring (read only when named, false): vet_gd_band_ring for ray_local's sweeps
-  // (ScSweepLoc, ScBkLocPasses): every shell compact, a shell lent a full-depth slot from
-  // its kernel until the next shell has read it; what the outward pass reads of a shell's
-  // band from the inward pass (its turned rays' own-shell reads) saved at its inward
-  // release and restored at its outward lend, by the band positions marked once per cut
-  // (ScLocRingMarks: the outward kernel's own reads, no values), record r = i (+ lv c1)
-  bool vgd_loc_ring = false;
   // the raw global band's message width per list entry (ScGlobalBandInit's buffers,
-  // ScCsHalo's chunks; the same on every rank): 16 values, ray_local every direction
-  // (one exchange per shell, not one per 16 directions; the same values)
-  int ScCsHaloRawCap() const {return vgd_raw ? (vgd_loc ? std::max(vgd_n, 2*8) : 2*8)
+  // ScCsHalo's chunks; the same on every rank): 16 values
+  int ScCsHaloRawCap() const {return vgd_raw ? (2*8)
                                              : std::max(vgd_n, 2*8);}
-  std::vector<DvceArray1D<int>> vgd_rlmk;   // (r): the marked band positions (Rec kind 1)
-  std::vector<int> vgd_rlmk_key;            // (the cut of the marks)
-  int64_t vgd_rlmk_n = 0;                   // (their total)
-  void ScLocRingMarks();
   void ScLocSet(std::vector<double> &d) const;
-  void ScSweepLoc();
-  // several MeshBlocks along x1: the blocks of each x1 level, vgd_loc_lvm[vgd_loc_lvo[lv]
-  // .. vgd_loc_lvo[lv + 1]) (ScSweepLoc; the shell kernel runs one level's blocks)
-  DvceArray1D<int> vgd_loc_lvm;
-  std::vector<int> vgd_loc_lvo;
-  void ScLocShell(const bool inw, const int i, const int l, void *sout = nullptr,
-                  const int lv = -1);
   // ray_jiang_lean (rays/sc_jlx.hpp, sc_jlx.cpp): the 126 local directions held at
   // their local index; the angular tables (ScJlxTables, once): per ring (1 - e_lo^2)/W_r
   // (amu); by the sign of cot theta (0: > 0) and direction sin(zeta)|sin psi_f|/dpsi (g)
@@ -1171,11 +1141,9 @@ class RadiationVet {
   DvceArray3D<int> vgd_jlx_oq;
   DvceArray1D<int> vgd_jlx_rg, vgd_jlx_mi;   // (d): ring, mirror (ScJlxTables)
   void ScJlxTables();
-  // the frame kind of ray_local: 0 off, 1 spherical polar (vgd_loc), 2 cubed sphere
-  // (vgd_loc; each cell's (e_r, e_a, e_b), rays/sc_loc_cs.cpp), 3 Cartesian (the frame
-  // is the global one: today's slab sweep with the GLL-ring set, vgd_loc stays false)
+  // the frame of the local directions: 0 none, 1 spherical polar, 2 cubed sphere (each
+  // cell's (e_r, e_a, e_b), rays/sc_loc_cs.cpp), 3 Cartesian (the global one)
   int vgd_locf = 0;
-  bool vgd_loc_glob = false;   // ray_local_frame = global (cs): the rings fixed globally
   // dbg_fvc_wire (TEST only; rays/sc_fvc_wire.cpp): under ray_fvc the old path's outputs
   // are NaN where it would make them (RayFaceSums, FaceHalf, RayFaceIn, ClosureFromSc's
   // face slots left for RayFaceSums, the book-lite and r-face sweep sums), and the rows'
@@ -1348,12 +1316,11 @@ class RadiationVet {
   // of the last sweep, (m, k, j, i) interior cells, 0-based: fvc_dsb, the mean over the
   // lines of chi (S on them - S of the cell), which the E rows' emission takes up
   DvceArray4D<Real> fvc_dsb, fvc_xn;
-  bool vgd_locset = false;   // ScBuildSet: the 126 GLL-ring set (vgd_loc or the slab's)
+  bool vgd_locset = false;   // ScBuildSet: the 126 GLL-ring set (the slab's)
   // cs: the owner panel of every band position (m, k, j); with vgd_csr it gives the
   // cell's frame (ScLocCsFrame), from the owner cell alone (every rank alike)
   Kokkos::View<int ***, LayoutWrapper, DevMemSpace> vgd_lcp;
   void ScLocCsInit();
-  void ScCsSweepLoc();
   void ScLocMuTable();
   void ScJlxLimbRows();
   // vet_gd_rotate_dt > 0: rotate in physical time, block b = floor((t + dt/2)/dt_rot);

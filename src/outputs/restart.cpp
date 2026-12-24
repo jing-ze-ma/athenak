@@ -626,10 +626,10 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
       hv[0] = pradvet->pred2_ok ? pradvet->pred2_dt : 0.0;
       hv[1] = pradvet->t2_dtprev;
       // (bits 8 and 16: the rays' frame tag, 8 = tagged, 16 = local-frame directions,
-      // ray_jiang_lean or ray_local; read back at ScInit, a mismatch fatal; 32: a Cartesian
+      // ray_jiang_lean; read back at ScInit, a mismatch fatal; 32: a Cartesian
       // mesh whose bit 16 tells their set of 126 from its other sets)
       const bool slb = (pradvet->vgd_slab == 1);
-      const bool loc = (pradvet->vgd_jlx && pradvet->vray_ready) || pradvet->vgd_loc ||
+      const bool loc = (pradvet->vgd_jlx && pradvet->vray_ready) ||
                        (slb && pradvet->vgd_locset);
       hv[2] = (pradvet->t2_vprev ? 1.0 : 0.0) + (cl && pradvet->t2_ok ? 2.0 : 0.0) +
               (cl && pradvet->cln_k1ok ? 4.0 : 0.0) + 8.0 + (loc ? 16.0 : 0.0) +

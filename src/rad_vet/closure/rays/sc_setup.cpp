@@ -307,49 +307,6 @@ void RadiationVet::ScInit() {
   // rows' own centroid, volume and faces beside a copy of the other wall's cells, the
   // seam rows' E first order in dt, order_thin_shell's flux 0.8)
   vgd_wsg = vgd_wst;
-  // ray_local: local-frame directions need no wall maps at periodic seams (identity,
-  // ScTables), so no wall interpolation or pairing; every band value of all directions
-  // (the exact / compact lists mark today's reads only): the dense per-shell halo
-  if (vgd_loc) {
-    std::string bad;
-    // (the cubed sphere: each cell's (e_r, e_a, e_b), rays/sc_loc_cs.cpp; a Cartesian
-    // mesh never sets vgd_loc: its frame is the global one, vgd_locf = 3)
-    vgd_locf = vgd_csg ? 2 : 1;
-    if (vgd_slab == 1 || (!vgd_csg && (vgd_sth || vgd_pol || vgd_gband))) {
-      bad += " spherical polar with uniform theta, no poles, or the cubed sphere;";
-    }
-    if (!vgd_csg && (vgd_thmir || vgd_thvac)) {bad += " periodic theta walls;";}
-    // (the sp levers of rays/sc_loc_sweep.cpp; the cubed sphere has its own kernel)
-    if (vgd_loc_glob && (!vgd_csg || vgd_loc_mu != 0)) {
-      bad += " ray_local_frame = global on the cubed sphere, ray_local_mu 0;";
-    }
-    if (vgd_csg && vgd_loc_tab) {bad += " no ray_local_table on the cubed sphere;";}
-    if (ScRotOn()) {bad += " a fixed set (no vet_gd_rotate_dt);";}
-    if (ibc_x1min == VET_IBC_REFLECT || ibc_x1max == VET_IBC_REFLECT) {
-      bad += " no reflecting x1 face;";
-    }
-    // (layer_f: a level's x1 ghost shell across a 2:1 interface through ScX1Layer, a
-    // finer level its coarse cell's light, a coarser the mean of its 2 x 2 children, in
-    // each cell's own frame; no x1 factor, layer_f1)
-    if (vgd_csg && pm->layered) {bad += " no layer_f on the cubed sphere;";}
-    if (pm->layered && pm->lay_f1.size() > 0 &&
-        *std::max_element(pm->lay_f1.begin(), pm->lay_f1.end()) > 1) {
-      bad += " no layer_f1;";
-    }
-    for (int f = BoundaryFace::inner_x2; f <= BoundaryFace::outer_x3 && !vgd_csg; ++f) {
-      if (pm->mesh_bcs[f] != BoundaryFlag::periodic) {bad += " periodic theta, phi;"; break;}
-    }
-    if (!bad.empty()) {ScFatal("ray_local needs" + bad);}
-    vgd_wint = vgd_wsym = vgd_wst = false;
-    vgd_wfx = false;
-    vgd_hcomp = 0;
-    vgd_hx_on = false;
-    vgd_ipc_on = false;
-    // (ray_local_ring: the band ring, its own lend / save protocol, ScSweepLoc and
-    // ScBkLocPasses; else the dense per-shell band)
-    vgd_ring_par = vgd_loc_ring;
-    vgd_raw = false;
-  }
   // ray_jiang_lean (rays/sc_jlx.hpp): ray_local's 126 local-frame directions on today's
   // sweep (ScSweepSp); the closure's local branches (vgd_locf = 1, not vgd_loc: the
   // dispatch stays ScSweepSp); identity seam maps (ScTables), so no wall interpolation or
@@ -405,7 +362,7 @@ void RadiationVet::ScInit() {
   if (radvet::g_rst_frame != -2 && nold > 0) {
     // (a Cartesian mesh: the frame is one, but their set of 126 is not its other sets;
     // files before 12-23 do not tell them apart)
-    const bool slb = (vgd_slab == 1), loc = vgd_jlx || vgd_loc || (slb && vgd_locset);
+    const bool slb = (vgd_slab == 1), loc = vgd_jlx || (slb && vgd_locset);
     const int rf = radvet::g_rst_frame, ff = !slb ? rf : ((rf >= 2) ? rf - 2 : -1);
     if (loc != (ff == 1)) {
       const std::string own = loc ? "local directions (ray_jiang_lean)" :
@@ -642,7 +599,7 @@ void RadiationVet::ScInit() {
   if (vgd_csg && !vgd_trk) {
     ScCsInit();
     // (ray_local, ray_jiang_lean: the band positions' frames)
-    if (vgd_loc || vgd_jlx) {ScLocCsInit();}
+    if (vgd_jlx) {ScLocCsInit();}
   } else if (vgd_trk) {
     vgd_w = 0;
     for (auto *v : {&vgd_wsh, &vgd_wsi, &vgd_wso}) {v->assign(c1, 0);}
@@ -860,15 +817,14 @@ void RadiationVet::ScInit() {
     // sweep's exact-list (cs: compact; vgd_raw: own) exchange and some block has a
     // remote side; without the cs compact lists the rays keep the ragged band
     // (ray_local: the dense band is its own, every direction: ScCsSweepLoc)
-    if (vgd_csg && vgd_hcomp == 0 && vgd_nb1 == 1 && !vgd_loc && !vgd_jlx) {
+    if (vgd_csg && vgd_hcomp == 0 && vgd_nb1 == 1 && !vgd_jlx) {
       ScFatal("vet_gd_halo_compact = 0 on the cubed sphere with the clean sc rays (no "
               "compact lists, no band ring: the full band); name vet_gd_halo_compact "
               "= 2");
     }
     // (ray_local: each pass's halo sends every band value of its shell that the pass reads,
     // what the outward pass reads of the inward band is saved by ScLocRingMarks)
-    const bool hxok = vgd_loc ? true
-                    : vgd_raw ? vgd_hmpi
+    const bool hxok = vgd_raw ? vgd_hmpi
                     : vgd_csg ? (vgd_cscomp && vgd_hmpi)
                               : (vgd_hx_on && vgd_hmpi && (vgd_hcomp > 0));
     bool anyside = false;
@@ -953,7 +909,7 @@ void RadiationVet::ScHalfSumOf(const DvceArray2D<Real> &d_, const DvceArray4D<Re
   const bool two = h.extent_int(3) == 8;
   const bool loc = (vgd_locf == 1);
   // (ray_local on cs: the local components; the odd part Cartesian, as today's cs)
-  const bool lcs = (vgd_locf == 2), lgl = lcs && vgd_loc_glob;
+  const bool lcs = (vgd_locf == 2);
   const int wk = vgd_w - indcs.ks, wj = vgd_w - indcs.js;
   auto cr_ = vgd_csr;
   auto lp_ = vgd_lcp;
@@ -971,7 +927,7 @@ void RadiationVet::ScHalfSumOf(const DvceArray2D<Real> &d_, const DvceArray4D<Re
     for (int d = 0; d < n; ++d) {
       Real nc[3] = {d_(d,0), d_(d,1), d_(d,2)};
       if (lcs) {ScLocToCart(d_(d,0), d_(d,1), d_(d,2), ec, nc);}
-      const Real mu = (lcs && !lgl) ? d_(d,0) : (d_(d,0)*r[0] + d_(d,1)*r[1] + d_(d,2)*r[2]);
+      const Real mu = lcs ? d_(d,0) : (d_(d,0)*r[0] + d_(d,1)*r[1] + d_(d,2)*r[2]);
       s += d_(d,3)*fmax(mu, 0.0);
       for (int c = 0; c < 3; ++c) {
         o[c] += 0.5*d_(d,3)*fabs(mu)*

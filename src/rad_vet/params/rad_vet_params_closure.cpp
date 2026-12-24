@@ -144,8 +144,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       std::exit(EXIT_FAILURE);
     }
   }
-  // ray_local on a Cartesian mesh: the slab's own rays with ray_local's 126 GLL rings
-  // (ScCartInit; the frame is the global one, no turn)
   if (!sph_geom) {
     // a Cartesian mesh (the slab, rays/sc_cart_setup.cpp)
     vet_sc = true;
@@ -154,39 +152,26 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
   } else {
     // spherical polar, cubed sphere (rays/sc_source.cpp, rays/sc_sph_sweep.cpp)
     vgd_on = VetCurvedRays(pin);
-    // ray_local (prototype, default off; read only when named): 3-D spherical polar
-    // directions fixed in the local frame, angular advection (rays/sc_loc_sweep.cpp)
-    if (vgd_on && pin->DoesParameterExist("rad_vet","ray_local")) {
-      vgd_loc = pin->GetBoolean("rad_vet","ray_local");
-    }
   }
   // ray_jiang_lean's keys: one block for every geometry (USER 12-19); the geometry's setup
   // decides where a fix applies (spherical polar and the cubed sphere: ScInit; the
   // Cartesian slab: ScCartInit)
   {
     const bool lon = vgd_on || !sph_geom;
-    const bool lloc = vgd_loc || (!sph_geom && pin->DoesParameterExist("rad_vet",
-                                                                     "ray_local") &&
-                                  pin->GetBoolean("rad_vet", "ray_local"));
     // ray_jiang_lean (rays/sc_jlx.hpp): Jiang's ray on today's sweep (ScSweepSp,
     // vet_foot_shell, its band, halo and closure): the 126 GLL directions held at their
     // local index, the foot at the same index d, the explicit angular term at the foot;
-    // without ray_local.  The default ray scheme (USER 12-19) where it is legal: unnamed,
-    // on with curved rays and no ray_local, and turned off again at setup (ScInit, one
+    // The default ray scheme (USER 12-19) where it is legal: unnamed,
+    // on with curved rays, and turned off again at setup (ScInit, one
     // line) off 3-D spherical polar or where its needs fail (sc_setup.cpp); named true,
     // those needs are fatal; named false: today's rays
     bool jlx_def = false;
-    if (lon && !lloc && !pin->DoesParameterExist("rad_vet","ray_jiang_lean")) {
+    if (lon && !pin->DoesParameterExist("rad_vet","ray_jiang_lean")) {
       vgd_jlx = true;
       jlx_def = true;
     }
     if (lon && pin->DoesParameterExist("rad_vet","ray_jiang_lean")) {
       vgd_jlx = pin->GetBoolean("rad_vet","ray_jiang_lean");
-      if (vgd_jlx && lloc) {
-        std::cout << "### FATAL ERROR <rad_vet> ray_jiang_lean replaces ray_local: not both"
-                  << std::endl;
-        std::exit(EXIT_FAILURE);
-      }
     }
     // the lean ray's mu term: the share of the ring's mu cell that the exact vacuum map
     // r^2 (1 - mu^2) = r_u^2 (1 - mu'^2) sends below the ring (ScLocMuTable's weights; bit
@@ -444,65 +429,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     }
   }
   if (sph_geom) {
-    // ray_local_jout (read only when named, false; output only): the rays' raw J, K, H
-    // into vet_cell, as the Cartesian slab's, for the vet_vsc output (local or not)
-    if (vgd_on && pin->DoesParameterExist("rad_vet","ray_local_jout")) {
-      vgd_loc_jo = pin->GetBoolean("rad_vet","ray_local_jout");
-    }
-    if (vgd_loc) {
-      std::string bad0;
-      if (pin->DoesParameterExist("rad_vet","ray_local_mu")) {
-        vgd_loc_mu = pin->GetInteger("rad_vet","ray_local_mu");
-      }
-      // ray_local_cons (read only when named, false; true with ray_book_local unless named,
-      // BookLocalDefaults; ray_local_mu 3): the foot's light
-      // conserved per donor: each ring's psi read is its light over the reader's psi cell
-      // (ScLocGrid::RingC), and with ray_book_local an outward turned reader whose ring's
-      // mu cell straddles the turning mu takes the part above it from the foot
-      if (pin->DoesParameterExist("rad_vet","ray_local_cons")) {
-        vgd_loc_cons = pin->GetBoolean("rad_vet","ray_local_cons");
-        if (vgd_loc_cons && vgd_loc_mu != 3) {bad0 += " ray_local_cons needs ray_local_mu=3;";}
-      }
-      // ray_local_frame = local | global (cubed sphere, read only when named; local): the
-      // directions in each cell's panel frame, or (a diagnostic arm) the same 126 rings
-      // fixed in the global frame (no turn: today's global-direction rays with the point
-      // foot of rays/sc_loc_cs.cpp, so frame and foot can be compared apart)
-      if (pin->DoesParameterExist("rad_vet","ray_local_frame")) {
-        const std::string fr = pin->GetString("rad_vet","ray_local_frame");
-        if (fr != "local" && fr != "global") {bad0 += " ray_local_frame local or global;";}
-        vgd_loc_glob = (fr == "global");
-      }
-      // ray_local_table (read only when named, false): the feet tabulated per theta row
-      // (phi-free, bitwise the kernel's own geometry)
-      if (pin->DoesParameterExist("rad_vet","ray_local_table")) {
-        vgd_loc_tab = pin->GetBoolean("rad_vet","ray_local_table");
-      }
-      // ray_local_ring (read only when named, false; true with ray_book_local unless
-      // named): the band ring (vet_gd_band_ring's compact shells and full-depth slots) for
-      // ray_local's intensities, the outward
-      // pass's reads of the inward band saved by marks (ScLocRingMarks); same bits
-      if (pin->DoesParameterExist("rad_vet","ray_local_ring")) {
-        vgd_loc_ring = pin->GetBoolean("rad_vet","ray_local_ring");
-      }
-      const auto *pm = ppack->pmesh;
-      std::string bad = bad0;
-      if (!(pm->use_spherical_polar || pm->use_cubed_sphere) || !pm->three_d) {
-        bad += " a 3-D spherical polar or cubed-sphere mesh;";
-      }
-      if (pm->use_polar_boundary) {bad += " no poles (use_polar_boundary);";}
-      if (vgd_loc_mu < 0 || vgd_loc_mu > 3) {bad += " ray_local_mu 0 .. 3;";}
-      for (const char *k : {"vet_gd_gl_nmu", "vet_gd_geo", "vet_gd_theta_wall"}) {
-        if (pin->DoesParameterExist("rad_vet", k)) {
-          bad += std::string(" no rad_vet/") + k + " (its own 126 directions, periodic "
-                 "walls);";
-        }
-      }
-      if (!bad.empty()) {
-        std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-                  << std::endl << "<rad_vet>/ray_local = true needs" << bad << std::endl;
-        std::exit(EXIT_FAILURE);
-      }
-    }
     // Athena++ x2rat / x3rat (not AthenaK keys) noted for VetRayInit
     for (const char *rk : {"x2rat", "x3rat"}) {
       if (pin->DoesParameterExist("mesh", rk) && pin->GetReal("mesh", rk) != 1.0) {
@@ -513,7 +439,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     // (126 directions); 2-D axisymmetric with a phi extent below 2 pi the staggered GL
     // 9 x nphi, nphi nearest 12 with 2 pi/nphi dividing the extent (fatal if none); else
     // the geodesic vet_gd_geo = 3 (92)
-    if (vgd_on && !vgd_loc && !pin->DoesParameterExist("rad_vet","vet_gd_gl_nmu") &&
+    if (vgd_on && !pin->DoesParameterExist("rad_vet","vet_gd_gl_nmu") &&
         !pin->DoesParameterExist("rad_vet","vet_gd_geo")) {
       const auto &ms = ppack->pmesh->mesh_size;
       const double per = ms.x3max - ms.x3min;
