@@ -83,7 +83,7 @@ TaskStatus RadiationVet::StageSolve(Driver *pdriver, int stage) {
   StageClosure();                 // D, h+-, face sums from the rays       (_closure)
   OldVector();                      // E_old and gas + stage increments      (_oldvector)
   const bool opu = PassCoefs();   // FirstPass: both, with its opacities and velocity
-  if (!opu && cln_kdon) KirchFaces();   // (held gas: the solver's depth as the lines')
+  if (!opu && trk_sf) KirchFaces();   // (held gas: the solver's depth as the lines')
   if (!opu) FaceCoefficients();     // chi_f, theta, blend weight            (_solver)
   GhostFill(cln_w, CLW_EO, 1);   // donors' E_old
   if (!opu) FaceBracket();        // gate q                        (_newton)

@@ -229,7 +229,7 @@ struct TrkArea {Real r0, r1, t0, t1, p0, p1;};   // a cell's faces: r, theta, ph
 // shifts along x2 and x3 (Cartesian).  A line is held once, with its n images; a cell is a
 // slot, one of each orbit of cells, and the lane that takes the slot's first cell to it
 enum TrkKind {TRK_SP = 0, TRK_CS = 1, TRK_CART = 2};
-constexpr int TRK_WALL = 8;   // (added to it: the kernels of ray_trk_wall; twice: of TRK_LD)
+constexpr int TRK_WALL = 8;   // (added to it: the kernels of ray_trk_wall; twice: with the depths, D.ld)
 
 // lane a of a crossing whose own shift is dk lies in lane To(a, dk); From is its inverse.
 // kd = 0 (the shell-mean star's one lane): no shifts
@@ -519,7 +519,7 @@ void TrkNodeBy(const float *w, const int n, const float x, const float y, const 
   r[2] = t*ec + fac + fbc + q;
 }
 
-// TEST TRK_LD.  Between two cell centres light sees the depth phi (t_a + t_b), phi by
+// D.ld.  Between two cell centres light sees the depth phi (t_a + t_b), phi by
 // VetKirch, one number a face (six a cell: r-, r+, theta-, ..; TrkNodes).  Half a crossing,
 // from S's parts ri at xi to rm at xm (TrkNodeBy), runs towards up to three faces.  Opaque gas
 // carries the flux -dS_a/(3 phi_a t_a) along every axis a if S changes along the way by
@@ -905,8 +905,8 @@ struct TrkData {
   int wi[2] = {-1, -1};
   DvceArray1D<Real> eg;              // ray_trk_sf: a cell's E and dS/dE (until TrkNodes; win:
                                      // until the last TrkWindow), nge
-  int nge = 2;                       // numbers; TRK_LD: + ln kappa, its slope, 4 ln T
-  bool ld = false;                   // TEST TRK_LD: the walks by dp (as wall)
+  int nge = 2;                       // numbers; ld: + ln kappa, its slope, 4 ln T
+  bool ld = false;                   // (trk_ld) the walks by dp (as wall)
   DvceArray1D<float> dp;             // six depth factors a cell (TrkHalf), a slot's lanes
                                      // side by side as nw's
   DvceArray1D<TrkReal> qs;           // with it, as q: a crossing's mean S less the cell's

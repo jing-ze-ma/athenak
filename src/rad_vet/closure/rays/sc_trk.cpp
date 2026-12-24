@@ -2219,9 +2219,9 @@ namespace {
 // = (chi, S or E).  go: at the lines' two ends and at an open side no cell lies beyond, the
 // value goes on as it came to the cell's middle (level there, the light of an opaque end cell
 // held no flux: first order)
-// TEST TRK_MT (ac66ebd157a6a1865), with ray_trk_sf: one S at a shared place, the cells' own values
+// with ray_trk_sf (go) one S at a shared place, the cells' own values
 // S + s (E_n - E) there by their depths; each cell goes to it by 1 - e^-t of its own depth t: an
-// opaque cell's surface is its own beside a thin one, which keeps its own S.  Without it each cell
+// opaque cell's surface is its own beside a thin one, which keeps its own S.  Else each cell
 // holds its S - E at all its faces: between opaque cells a step of S there, 3/4 step/(dB/dtau) of
 // the flux
 struct TrkHolds {   // (s: what is shared, S or E; o, g: S, dS/dE)
@@ -2229,18 +2229,18 @@ struct TrkHolds {   // (s: what is shared, S or E; o, g: S, dS/dE)
 };
 struct TrkSharer {
   int n1;
-  bool one, per, m0, m1, go, mt;   // (per: with both m)
+  bool one, per, m0, m1, go;   // (per: with both m)
   TrkCells ce;
   DvceArray1D<TrkReal> hr, iv;
   TrkSharer(const TrkData &D, const bool go_) :
     n1(D.n1), one(D.kd == 0), per(D.per), m0(D.mir[0]), m1(D.mir[1]), go(go_),
-    mt(go_ && std::getenv("TRK_MT") != nullptr), ce(D.ce), hr(D.hr), iv(D.iv) {}
+    ce(D.ce), hr(D.hr), iv(D.iv) {}
   KOKKOS_INLINE_FUNCTION TrkPos Pos(const int64_t t) const {return ce.Pos(one ? t*ce.n : t);}
   template <class A>
   KOKKOS_INLINE_FUNCTION
   void Get(const int64_t t, const TrkPos &p, const A &at, Real (&s)[TRK_NW]) const {
     const TrkHolds c0 = at(t);
-    Real wm[TRK_NW], sm[TRK_NW], gm[TRK_NW];   // TRK_MT: of delta, delta (S - s E), delta s
+    Real wm[TRK_NW], sm[TRK_NW], gm[TRK_NW];   // of delta, delta (S - s E), delta s
     auto cell = [&](const TrkPos &x) {return at(one ? ce.Cell(x)/ce.n : ce.Cell(x));};
     // the cell of shell ii in the column of x (a place of shell p.i)
     auto column = [&](const TrkPos &x, const int ii) {
@@ -2303,7 +2303,7 @@ struct TrkSharer {
           const TrkHolds y = column(x, ii);
           w[e] = TrkNodeW(y.chi, 0.5*hr(ii));
           s[e] = w[e]*(y.s - c0.s);
-          if (mt) {
+          if (go) {
             wm[e] = 1.0/w[e];
             gm[e] = wm[e]*y.g;
             sm[e] = wm[e]*(y.o - c0.o) - gm[e]*(y.s - c0.s);
@@ -2336,10 +2336,10 @@ struct TrkSharer {
         if ((e/d) % 3 == ((f & 1) ? 2 : 0)) {s[e] = 2.0*s[e+g] - s[e+2*g];}
       }
     }
-    const Real q = mt ? -Kokkos::expm1(-c0.chi*hr(p.i)) : 0.0;
+    const Real q = go ? -Kokkos::expm1(-c0.chi*hr(p.i)) : 0.0;
     for (int e = 0; e < TRK_NW; ++e) {   // (of what is shared to the cell's S)
       const Real y = c0.g*s[e];
-      s[e] = mt ? y + q*((sm[e] + gm[e]*s[e])/wm[e] - y) : y;
+      s[e] = go ? y + q*((sm[e] + gm[e]*s[e])/wm[e] - y) : y;
     }
   }
 };

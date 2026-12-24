@@ -6,7 +6,7 @@
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
 //! \file rad_vet_kirch.hpp
-//! \brief (TEST FZ_KD = 1) the optical depth between two cell centres where the opacity
+//! \brief the optical depth between two cell centres where the opacity
 //! changes with T on the way.  In a cooling front chi falls by 1000 within a part of one
 //! cell; the cells' own chi times their half widths, t_a + t_b, is then the depth of the
 //! hot side alone, up to 20 times too large.  A flux that is constant on the way gives

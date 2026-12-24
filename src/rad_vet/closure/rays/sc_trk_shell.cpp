@@ -129,7 +129,7 @@ void TrkShellLanes(TrkData &D, const bool dop) {
   Kokkos::parallel_for("trk_sh_lane", Kokkos::RangePolicy<DevExeSpace>(0, D.nc),
   KOKKOS_LAMBDA(const int c) {
     Real x = 0.0, y = 0.0, z = 0.0, f = 0.0, g = 0.0, f1 = 0.0, g1 = 0.0, u = 0.0, u1 = 0.0;
-    Real e0 = 0.0, e1 = 0.0, d[5] = {};   // (d: TRK_LD's three, or the pasts')
+    Real e0 = 0.0, e1 = 0.0, d[5] = {};   // (d: the depth's three, or the pasts')
     for (int a = 0; a < n3; ++a) {
       const TrkCell q = cs(static_cast<int64_t>(c)*n3 + a);
       if (sfe) {

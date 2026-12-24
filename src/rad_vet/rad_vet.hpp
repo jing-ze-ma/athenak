@@ -1339,10 +1339,9 @@ class RadiationVet {
   // ray_trk_old: 0 static lines, the time derivative in the E row alone
   int trk_old = 3;
   bool trk_fl = false;       // ray_trk_sf: the faces take the same S as the lines (CLN_NSF)
-  bool cln_ffon = false;     // TEST env TRK_FF = 1: SolveArgs::sff
-  bool cln_kdon = false;     // TEST env TRK_KD = 1: the solver's depths by VetKirch
-  bool trk_ld = false;       // TEST env TRK_LD = 1 (with ray_trk_sf): the lines' depths too
-  DvceArray5D<Real> cln_kd;  //   (KirchFaces: over t_L + t_R, by face)
+  bool trk_ld = false;       // (static ray_trk_sf: the lines' depths between two centres by
+                             //   VetKirch, as the solver's)
+  DvceArray5D<Real> cln_kd;  // ray_trk_sf: KirchFaces, over t_L + t_R, by face
   void KirchFaces();
   void SourceSlope(DvceArray5D<Real> fz);
   int cln_sf_ch = 0;         // a closure record's channels of CLN_NSF (cln_sf_rst: the

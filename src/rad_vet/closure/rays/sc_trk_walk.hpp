@@ -313,10 +313,9 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   auto co = D.co;
   const TrkStore q = {D.q, n3};
   auto wn = D.nw;   // (ray_trk_wall)
-  auto wd = D.dp;   // (TRK_LD)
+  auto wd = D.dp;   // (ray_trk_sf: the depths)
   auto qs = D.qs;
   const int64_t cw = D.nw0/n3;   // (TW: the first slot of the batch's shared values)
-  const bool cm = (std::getenv("TRK_CM") != nullptr);   // (TrkBook)
   auto b0 = D.b0;
   auto sr = D.sr, se = D.se;
   auto rt = D.rt;
@@ -372,7 +371,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
     (void) ah; (void) n0; (void) n1; (void) loc; (void) cc;
     (void) qf; (void) qn; (void) qp; (void) rf; (void) v0; (void) v1;
     (void) pn; (void) pp; (void) px; (void) go;
-    (void) wn; (void) wd; (void) qs; (void) ks; (void) cm; (void) cw;
+    (void) wn; (void) wd; (void) qs; (void) ks; (void) cw;
     (void) tq;   // (captured outside the constexpr branches)
     (void) bm; (void) beam;
     const TrkPiece P = pc(p0 + t/n3);
@@ -384,7 +383,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
     struct Cr {
       TrkReal d, xa, chi, sin, sout, sm, vx;   // (sm: S at its middle, vx: its mean S less
                                                // the cell's; ray_trk_wall alone)
-      TrkReal d1, d2;   // (TRK_LD: the depths of its two halves)
+      TrkReal d1, d2;   // (depths, D.ld: the depths of its two halves)
       float l;
       int j;   // (TrkLen)
       TrkTwo cv, xv, di, dt, dh;   // (dh: at the middle, TW)
@@ -430,10 +429,8 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       o.sm = o.vx = 0.0;
       if constexpr (GW >= TRK_WALL) {
         const float *w = &wn((static_cast<int64_t>(g.c) - cw)*((TD ? TRK_NT : TRK_NW)*n3) + k);
-        TrkReal sl = 0.0;   // (TRK_CM: the slope's part, which stays)
-        if (cm) {
-          for (int e = 0; e < 3; ++e) {sl += TrkNodeSlope(w, n3, e)*(p[e] + q[e]);}
-        }
+        TrkReal sl = 0.0;   // (the slope's part stays in the light: TrkBook)
+        for (int e = 0; e < 3; ++e) {sl += TrkNodeSlope(w, n3, e)*(p[e] + q[e]);}
         if constexpr (GW >= 2*TRK_WALL) {
           const float *v = &wd(static_cast<int64_t>(g.c)*(6*n3) + k);
           const float f[6] = {v[0], v[n3], v[2*n3], v[3*n3], v[4*n3], v[5*n3]};
@@ -636,7 +633,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       // reference)
       const TrkReal Ta = c.sin, Tb = c.sout;
       TrkReal dn, dm, p, h;   // (L: the exit's less Sb, the mean less <Sx>)
-      TrkReal sx = 0.0;   // (TRK_LD, TRK_CM: what S's shape has in the mean light)
+      TrkReal sx = 0.0;   // (depths, D.ld: what S's shape has in the mean light)
       float Em = 0.0f;
       const TrkReal D0 = Dp + (Sa - Ta);
       TrkReal d1 = 0.0, p2 = 0.0, h2 = 0.0;   // (the light at the middle less S there; TW: p,
@@ -654,12 +651,9 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         // the source's frame shift, as TrkBook's) the share phi_h
         const TrkReal yi = TrkInv(c.xa), th = TrkInv(TrkReal(0.5)*c.d);
         const TrkReal r1 = m1 - (c.xa - 1)*0.5*(Ta + Tm), r2 = m2 - (c.xa - 1)*0.5*(Tm + Tb);
-        // (TRK_CM: S's shape goes out of the light itself, by the share kept, below)
         const TrkReal wd_ = 0.5*yi*((1 - c.d1*th)*r1 + (1 - c.d2*th)*r2);
-        if (cm) {
-          sx = c.xa*c.vx*TrkLocal(ks, c.d);
-        }
-        qs(static_cast<int64_t>(c.e)*n3 + c.k) = cm ? wd_ : c.vx + wd_;
+        sx = c.xa*c.vx*TrkLocal(ks, c.d);   // (S's shape, by the share kept: out of the light)
+        qs(static_cast<int64_t>(c.e)*n3 + c.k) = wd_;
       } else if constexpr (GW >= TRK_WALL) {   // (S linear in depth over each half: t, p, h are a half's)
         const TrkReal Tm = c.sm, dh = 0.5*c.d;
         TrkReal m1, m2, t;
@@ -941,9 +935,9 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
   auto ne = D.ne;
   auto qs = D.qs;   // (ray_trk_wall)
   auto tn = D.tn;
-  const bool nl = (GW % TRK_WALL != TRK_CART) && (std::getenv("TRK_NL") != nullptr);   // (TEST)
-  // (TEST TRK_CM: every crossing's light with its own S flat, by the share it keeps of its own
-  // light (TRK_LD: the walk has done it, what is left in qs is the depth's part, which J' alone
+  const bool nl = (GW % TRK_WALL != TRK_CART) && (GW >= TRK_WALL);
+  // (TW: every crossing's light with its own S flat, by the share it keeps of its own
+  // light (depths, D.ld: the walk has done it, what is left in qs is the depth's part, which J' alone
   // takes), and one centred light for J', K, H and C1.  Of a direction's light the gas emits the
   // share a = 1 - (1 - e^-t)/t within the cell's own chord through its centre, t = chi_l V/
   // max(A_f |n.n_f|): that much has S's slope, i loses a sl.  Linear in the light and in S; both
@@ -952,12 +946,12 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
   // in a linear S; by min(i, S)/max(i, S) star light as bright as S is moved: vacuum J .0032
   // for .0012.  K/J read raw held S's slope times the few lines' places and directions, C1 the
   // slope itself as a distance from thermal light.  The same share of the depth's part of J'
-  // (TRK_LD, X): the depth between two centres is that of light that diffuses, light that
+  // (D.ld, X): the depth between two centres is that of light that diffuses, light that
   // crosses a thin cell from elsewhere is there whole, whatever its neighbours' kappa)
-  const bool cm = (GW >= TRK_WALL) && (std::getenv("TRK_CM") != nullptr);
+  const bool cm = (GW >= TRK_WALL);
   const TrkSer ks;
   auto ar = D.ar;
-  const bool own = (GW >= TRK_WALL) && !D.ld && cm;
+  const bool own = cm && !D.ld;
   auto wn = D.nw;   // (nws values a cell from slot cw on)
   const int64_t cw = D.nw0/n3, nws = D.nws;
   auto ct = D.cs;
