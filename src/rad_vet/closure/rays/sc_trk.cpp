@@ -3288,10 +3288,12 @@ size_t RadiationVet::TrkLagSend(const DvceArray1D<float> &e) {
 }
 
 // TrkPts::m for this step: stretches of ray_trk_hold c dt, down to the next power of 2^(1/4).
-// Before the first step's dt is known every crossing (a settled start holds 0 anyway)
+// (0: every crossing).  Before the first step's dt is known a settled start holds 0, on the
+// longest ones, a local start every crossing
 int RadiationVet::TrkHoldNow() const {
   const Real dt = pmy_pack->pmesh->dt, x = 2.0*trk_hold*c_light*dt*trk->xu;
-  if (!(trk_hold > 0.0) || !(dt > 0.0) || !(x < 1.0e9)) {return vgd_tdloc ? 0 : 4*29;}
+  if (!(trk_hold > 0.0)) {return 0;}
+  if (!(dt > 0.0) || !(x < 1.0e9)) {return vgd_tdloc ? 0 : 4*29;}
   return std::max(static_cast<int>(std::floor(4.0*std::log2(std::max(x, 1.0)))), 0);
 }
 
