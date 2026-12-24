@@ -1340,6 +1340,7 @@ class RadiationVet {
   bool trk_fl = false;       // ray_trk_sf: the faces take the same S as the lines (CLN_NSF);
                              //   TEST env TRK_FL = 0: the cells' half ranges
   bool cln_ffon = false;     // TEST env TRK_FF = 1: SolveArgs::sff
+  bool cln_fqon = false;     // TEST env TRK_EQ = 1: SolveArgs::sfq
   bool cln_kdon = false;     // TEST env TRK_KD = 1: the solver's depths by VetKirch
   bool trk_ld = false;       // TEST env TRK_LD = 1 (with ray_trk_sf): the lines' depths too
   DvceArray5D<Real> cln_kd;  //   (KirchFaces: over t_L + t_R, by face)

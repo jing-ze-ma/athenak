@@ -170,6 +170,7 @@ static void FceilDir(const SA *px, const FaceTabGrid &g) {
 
 struct FaceLight {
   Real hl = 0.0, hr = 0.0, gl = 0.0, gr = 0.0, fe = 0.0, f = 0.0, gc = 0.0;
+  Real el = 0.0, er = 0.0;   // (E of the lines' source, both cells)
 };
 
 template <typename SA, typename X3V>
@@ -255,6 +256,8 @@ bool FaceLightOf(const SA &x, const X3V &x3v, const int n, const int m, const in
   o.gl = fmax(gl, 0.0);
   o.gr = fmax(gr, 0.0);
   o.fe = o.gl*el - o.gr*er;
+  o.el = el;
+  o.er = er;
   return true;
 }
 
@@ -354,8 +357,9 @@ static void SbracketDir(const SA *px, const FaceTabGrid &g, const bool mgj,
                     (cut ? ((tl < 0.0) ? 0.0 : fmax(fr, 0.0)) : tl);
     const Real hm = dk0 ? fmin(fr, 0.0) : !(s > 0.0) ? hr :
                     (cut ? ((tl < 0.0) ? fmin(fr, 0.0) : 0.0) : tr);
-    const Real el = fmax(x.w(m,CLW_EO,k-dk,j-dj,i-di), 0.0);
-    const Real er = fmax(x.w(m,CLW_EO,k,j,i), 0.0);
+    const bool seq = sfl && x.sfq;
+    const Real el = seq ? fs.el : fmax(x.w(m,CLW_EO,k-dk,j-dj,i-di), 0.0);
+    const Real er = seq ? fs.er : fmax(x.w(m,CLW_EO,k,j,i), 0.0);
     const bool blw = FvcBelow(x, m, i);   // (below the walk: today's face, line-3y)
     // ray_face_own: per J blended toward the donor's E_old by the cell's opacity,
     // q = 1 - e^-tau (tau: twice HcTauW's half-cell depth): an opaque donor's face
@@ -366,7 +370,9 @@ static void SbracketDir(const SA *px, const FaceTabGrid &g, const bool mgj,
     Real dl = fmax(mgj ? x.w(m,CLW_Z,k-dk,j-dj,i-di) : jl,
                    fmin(rmn*el, x.w(m,CLW_Y,k-dk,j-dj,i-di)));
     Real dr = fmax(mgj ? x.w(m,CLW_Z,k,j,i) : jr, fmin(rmn*er, x.w(m,CLW_Y,k,j,i)));
-    if (x.bfq && !blw) {
+    // (TEST TRK_EQ: S held by the gas's T is part of that light: per J of an opaque cell a held
+    // body's faces lost E/J - 1, 9 % of all they send at depth 2 a cell; a28ad916b344f0794)
+    if ((x.bfq || seq) && !blw) {
       Real wl, wr, tg[4];
       HcTauW(x, n, m, k, j, i, wl, wr, tg);
       // (the blend on the ratio E_old / J, dl (el/dl)^q: scale-free, a thin cell's
