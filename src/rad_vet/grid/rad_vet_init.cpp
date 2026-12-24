@@ -599,9 +599,11 @@ void RadiationVet::MemArenaRemake(const int64_t need) {
   DvceArray5D<Real> *const a[2] = {&vgd_cs, &vray_cs};
   for (const auto *v : a) {
     const bool in = v->span() > 0 && MemArenaIn(v->data());
+    // (a copy also in a host build, whose mirror view is the array itself, then freed)
     src.emplace_back(in ? v->data() - o0 : -1, in ?
-                     Kokkos::create_mirror_view_and_copy(HostMemSpace(), *v) :
+                     HostArray5D<Real>(Kokkos::create_mirror(HostMemSpace(), *v)) :
                      HostArray5D<Real>());
+    if (in) {Kokkos::deep_copy(src.back().second, *v);}
   }
   MemArenaGrow(need, false);
   if (marena_bound) {
