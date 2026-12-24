@@ -415,8 +415,10 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       (void) ig;
       o.xa = 1.0;
       if constexpr (DOP) {
-        const TrkReal gm = 1 - Kokkos::fma(n[2], x.b[2], Kokkos::fma(n[1], x.b[1],
-                                                                     n[0]*x.b[0]));
+        // (as the sums have it: a sum in single precision depends on the order of the axes)
+        const TrkReal b0 = x.b[0], b1 = x.b[1], b2 = x.b[2];
+        const TrkReal gm = 1 - Kokkos::fma(static_cast<TrkReal>(n[2]), b2,
+                               Kokkos::fma(static_cast<TrkReal>(n[1]), b1, n[0]*b0));
         const TrkReal i2 = TrkInv(gm*gm);
         cl *= gm;
         o.xa = i2*i2;
