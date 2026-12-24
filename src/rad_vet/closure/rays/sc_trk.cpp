@@ -2014,11 +2014,11 @@ void TrkNodes(TrkData &D, const bool dop) {
         if (p.i == n1 - 1) {s[18+e] = 2.0*s[9+e] - s[e];}
       }
       for (int e = 0; e < TRK_NW; ++e) {
-        nw(t*TRK_NW + e) = static_cast<float>(f*Kokkos::fmax(g*s[e], lo));
+        nw(TrkNodeNum(t, e, n3)) = static_cast<float>(f*Kokkos::fmax(g*s[e], lo));
       }
       return;
     }
-    for (int e = 0; e < TRK_NW; ++e) {nw(t*TRK_NW + e) = static_cast<float>(f*(s[e]/w[e]));}
+    for (int e = 0; e < TRK_NW; ++e) {nw(TrkNodeNum(t, e, n3)) = static_cast<float>(f*(s[e]/w[e]));}
   });
 }
 

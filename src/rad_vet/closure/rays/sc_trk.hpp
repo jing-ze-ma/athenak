@@ -430,13 +430,18 @@ KOKKOS_INLINE_FUNCTION Real TrkNodeW(const TrkCell &c, const Real h) {
   return 1.0/fmax(c.chi*h, 1.0e-100);
 }
 constexpr int TRK_NW = 27;
-// S - S_c at the place x (-1 .. 1 along each axis) of the cell whose values begin at w
+// where value e of cell t = slot*n3 + lane lies: a slot's lanes side by side, as the lanes of
+// a crossing read the same values
+KOKKOS_INLINE_FUNCTION int64_t TrkNodeNum(const int64_t t, const int e, const int n3) {
+  return (t/n3*TRK_NW + e)*n3 + t % n3;
+}
+// S - S_c at the place x (-1 .. 1 along each axis) of the cell whose values begin at w, n apart
 KOKKOS_INLINE_FUNCTION
-TrkReal TrkNodeAt(const float *w, const float x, const float y, const float z) {
-  const int a = (x < 0) ? -9 : 9, b = (y < 0) ? -3 : 3, c = (z < 0) ? -1 : 1;
+TrkReal TrkNodeAt(const float *w, const int n, const float x, const float y, const float z) {
+  const int a = (x < 0) ? -9*n : 9*n, b = (y < 0) ? -3*n : 3*n, c = (z < 0) ? -n : n;
   const TrkReal u = Kokkos::fmin(Kokkos::fabs(x), 1.0f), v = Kokkos::fmin(Kokkos::fabs(y), 1.0f),
                 t = Kokkos::fmin(Kokkos::fabs(z), 1.0f);
-  const float *m = w + 13;
+  const float *m = w + 13*n;
   auto l = [&](const int e) {
     const TrkReal p = m[e], q = m[e+b], r = m[e+c], s = m[e+b+c];
     const TrkReal f = p + v*(q - p), g = r + v*(s - r);

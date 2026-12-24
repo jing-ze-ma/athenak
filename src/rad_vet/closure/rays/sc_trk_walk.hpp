@@ -412,9 +412,10 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       };
       o.sm = o.vx = 0.0;
       if constexpr (GW >= TRK_WALL) {
-        const float *w = &wn(static_cast<int64_t>(c)*TRK_NW);
-        const TrkReal a = TrkNodeAt(w, p[0], p[1], p[2]), b = TrkNodeAt(w, q[0], q[1], q[2]);
-        const TrkReal m = TrkNodeAt(w, 0.5f*(p[0] + q[0]), 0.5f*(p[1] + q[1]),
+        const float *w = &wn(static_cast<int64_t>(g.c)*(TRK_NW*n3) + k);
+        const TrkReal a = TrkNodeAt(w, n3, p[0], p[1], p[2]);
+        const TrkReal b = TrkNodeAt(w, n3, q[0], q[1], q[2]);
+        const TrkReal m = TrkNodeAt(w, n3, 0.5f*(p[0] + q[0]), 0.5f*(p[1] + q[1]),
                                     0.5f*(p[2] + q[2]));
         o.sin = x.s + a;
         o.sm = x.s + m;
