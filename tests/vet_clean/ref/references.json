@@ -2668,6 +2668,24 @@
    "said": 1
   }
  },
+ "trk_ranks_sp": {
+  "_about": "ray_trk with 16 leaves on 6 and 12 ranks (uneven shares, no power of two) bitwise as on 1",
+  "equal": {
+   "r6": 0.0,
+   "r12": 0.0,
+   "said": 1,
+   "finite": true
+  }
+ },
+ "trk_ranks_cs": {
+  "_about": "ray_trk with 16 leaves on 6 and 12 ranks (uneven shares, no power of two) bitwise as on 1",
+  "equal": {
+   "r6": 0.0,
+   "r12": 0.0,
+   "said": 1,
+   "finite": true
+  }
+ },
  "trk_merge": {
   "_about": "ray_trk_merge: 1, 2, 4 ranks, blocks, a forced retry and a restart bitwise while the first rung moves",
   "equal": {

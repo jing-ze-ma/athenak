@@ -1738,6 +1738,20 @@ def trk_leaves(c, n=4):
     return out
 
 
+def trk_ranks(c, g):
+    """tracks on 6 and 12 ranks, no power of two (each has several branches of the leaves'
+    tree, 16 leaves), against 1: two steps of bits' run, 16 cells across in blocks of 4"""
+    o = {'meshblock/nx2': 4, 'meshblock/nx3': 4, 'mesh/layout_tile': 4, 'time/nlim': 2,
+         'rad_vet/ray_trk': 'true', 'rad_vet/ray_trk_old': 0, 'rad_vet/ray_trk_ang': 0.3,
+         'rad_vet/ray_trk_leaves': 16}
+    d = {r: bits_run(c, g, 'np%d' % r, o, 16, ranks=r) for r in (1, 6, 12)}
+    out = {'r%d' % r: vett.compare_dirs(d[1], d[r], last_only=True)[1] for r in (6, 12)}
+    out['said'] = int(all(' 16 leaves on ' in open(os.path.join(x, 'run.log')).read()
+                          for x in d.values()))
+    out['finite'] = bool(np.all(np.isfinite(vett.last_bin(d[1], 'vet')['vet_e'])))
+    return out
+
+
 def trk_merge(c, g='sp', first=27):
     """static tracks merged on their way out (ray_trk_merge), the first rung named far out
     (ray_trk_rung_now), so that it comes in a rung a step: moves, the steps in which it did
