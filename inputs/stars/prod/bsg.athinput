@@ -66,8 +66,6 @@ tfloor                     = 134104228155.32465
 wb_rmax                    = 4.231839e+12
 dt_floor_courant           = 0   # the default
 <rad_m1>
-face_in = true         # a thin cell shines into a thick neighbour from their face: only the light it holds
-ray_slope = true       # a surface on cells of one optical depth: the light at the cells' faces, not from their centres
 ray_walk = false       # rays cross the side cells of their own shell with those cells' chi and S
 # shared-track rays, off (uncomment all five lines together; they replace the rays above):
 #ray_trk = true
