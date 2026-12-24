@@ -1409,7 +1409,7 @@ void RadiationVet::TrkSetup(int i0) {
       }
     });
     Kokkos::deep_copy(D.pl.t, h);
-    if (trk_wall) {
+    if (trk_wall && std::getenv("TRK_CM") != nullptr) {   // (its weights: no other form's)
       D.wj = DvceArray2D<Real>("trk_wj", 4, nc);
       auto y = Kokkos::create_mirror_view(D.wj);
       double lo = 0.0;   // (the least weight - 1 at a corner)
