@@ -101,8 +101,6 @@ void RadiationVet::RhsCells(const SA *px, const SolveArgs &xh, const bool faces)
   auto fer = fvc_er;
   // SteadyStart's equilibrium relax (icr_fmeas): h -> infinity
   const bool eqr = icr_fmeas && xh.vzero && xh.feedback;
-  const bool lay = xh.fsf && pmy_pack->pmesh->layered;
-  auto rl = lay ? pmy_pack->pmesh->play->Roles() : DvceArray2D<int>();
   const auto *peos = SolveDev(eos, 2);
   const bool xte = xh.feedback;   // CLW_XA, CLW_XW
   const bool gpic = cln_gpic;   // (a stalled solve: Picard gas row)
@@ -243,7 +241,7 @@ void RadiationVet::RhsCells(const SA *px, const SolveArgs &xh, const bool faces)
     // eqr: the exchange via the gas row of the root T, hckp a T^4 - r hcke E =
     // EI - e(T) - sb + (1 - r) hcke E, avoiding the cancellation of two ~ hcke E terms
     // (round-off at h -> infinity exceeds E in opaque cells)
-    const Real sdv = (x.fsf || !faces) ? 0.0 : SourceDivergence(x, m, k, j, i);
+    const Real sdv = !faces ? 0.0 : SourceDivergence(x, m, k, j, i);
     const Real hes = eso ? x.h*es(m,k,j,i) : 0.0;
     x.w(m,CLW_B,k,j,i) = eqr ?
         x.w(m,CLW_EO,k,j,i) + x.w(m,CLW_EI,k,j,i) + hf - eg - work
@@ -252,28 +250,6 @@ void RadiationVet::RhsCells(const SA *px, const SolveArgs &xh, const bool faces)
                x.w(m,CLW_EO,k,j,i) + hckp*arad_*SQR(SQR(t))
                - rr*hcke*fmax(x.w(m,CLW_EK,k,j,i), 0.0) - work - sdv + sb + gres + hes);
     x.w(m,CLW_PD,k,j,i) = wq;
-    if (x.fsf) {   // (E* = B/d of the row without transport; CLW_Y: what E* may take of B)
-      const Real d = 1.0 + hcke*(x.feedback ? x.w(m,CLW_RY,k,j,i) : 1.0) + wq;
-      x.w(m,CLW_ES,k,j,i) = fmax(x.w(m,CLW_B,k,j,i), 0.0)/d;
-      x.w(m,CLW_ED,k,j,i) = d;
-      Real v = 0.0, tg[4];
-      for (int n = 0; n < x.nf; ++n) {
-        for (int sd = 0; sd < 2; ++sd) {
-          const int kf = k + sd*(n == 2), jf = j + sd*(n == 1), iff = i + sd*(n == 0);
-          if (IsBoundaryFace(x, n, m, kf, jf, iff)) continue;
-          // (a coarse layer interface face: its sub-faces' SurfaceCap is at most this)
-          if (lay && n == 0 && i == (sd ? ie : is) && rl(2*m + sd,0) == 2) {
-            v += 1.0/(3.0*x.nf);
-            continue;
-          }
-          int lt;
-          const Real b = SurfaceShare(x, n, m, kf, jf, iff, lt, tg);
-          const Real dn = fmax(FaceDnn(x, n, m, kf, jf, iff, k, j, i), 1.0e-10);
-          if (lt == sd) v += SurfaceCap(x, b, tg[1-lt], dn);
-        }
-      }
-      x.w(m,CLW_Y,k,j,i) = v;
-    }
     // the row's exchange as linearised (B less its rest) and its work
     if (xte) {
       x.w(m,CLW_XA,k,j,i) = eqr ? 0.0 : x.w(m,CLW_B,k,j,i) - (x.w(m,CLW_EO,k,j,i) - work
@@ -364,9 +340,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat, const bool fac
     if (cln_pdv && !x.vzero) PdvStage(beta);   // (implicit pdv: CLW_EI of T, beta)
   }
   if (beta) return;
-  const bool fsf = x.fsf;   // (face_surface: the faces take E* of the cells' rows)
-  if (!fsf && faces) RhsFaces();
-  const bool lay = fsf && pmy_pack->pmesh->layered;
+  if (faces) RhsFaces();
   const SolveArgs *px = DevArgs(x, 0);
   WithCase(x, [&](auto c) {
     if (bud) {
@@ -375,18 +349,6 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat, const bool fac
       RhsCells<false>(c.As(px), x, faces);
     }
   });
-  if (fsf && faces) {
-    if (lay) GhostFlush();
-    cln_layc = true;   // (layers: constant ghosts, so sub-faces share the coarse row's B)
-    GhostDefer(cln_w, CLW_Y, 1, 1);
-    GhostFill(cln_w, CLW_ES, 2, 0, 1);
-    cln_layc = false;
-    RhsFaces();
-    SolveFor("cln_rhsdiv", nmb1, ks, ke, js, je, is, ie,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      px->w(m,CLW_B,k,j,i) -= SourceDivergence(*px, m, k, j, i);
-    });
-  }
   if (faces) LayerSlopeRHS();   // (every pass: not only the budget passes)
   MlatMean(CLW_B);
   if (x.feedback) {   // (the gas rows of a group: one)
@@ -439,7 +401,7 @@ void RhsFaceBody(const SA &x, const SR &xr, const int m, const int k, const int 
   // (the face's w- and variant-free terms, once for xr's and x's evaluations)
   FacePre pre;
   FacePreFill(x, n, m, k, j, i, pre);
-  if (xsp || x.fsf) FaceWeights(xr, n, m, k, j, i, al, ar, u, &pre);
+  if (xsp) FaceWeights(xr, n, m, k, j, i, al, ar, u, &pre);
   if (xsp) XSplit(x, xr, n, m, k, j, i, u, &pre);
   // (the operator's face weights, FaceWeights of x = those of xr plus the donor
   // q XSplit just set; CLF_QL + 2, their cross factor, is not read then: CLF_SR)
@@ -449,7 +411,7 @@ void RhsFaceBody(const SA &x, const SR &xr, const int m, const int k, const int 
     x.fc[n](m,CLF_QL+1,k,j,i) = bf ? ar : ar + x.fc[n](m,x.xq+1,k,j,i);
   }
   x.fc[n](m,CLF_SR,k,j,i) = FaceSource(x, n, m, k, j, i,
-                                       (xsp || x.fsf) ? u : nullptr, &pre);
+                                       xsp ? u : nullptr, &pre);
 }
 
 //----------------------------------------------------------------------------------------
@@ -501,7 +463,6 @@ void RadiationVet::RhsFaces() {
   const SolveArgs *px = DevArgs(x, 0);
   SolveArgs xr = x;   // the face sources with the central cross flux
   xr.xq = -1;
-  xr.fsl = false;
   const SolveArgs *pxr = DevArgs(xr, 3);
   // each face's source once, for its two cells (CLF_SR)
   const int nf = x.nf;

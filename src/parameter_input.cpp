@@ -1038,7 +1038,6 @@ void ParameterInput::ReportUnreadParameters() {
   // value, else the default of a key read only when named): one CLEAN WARNING each, the
   // scheme changes at the restart
   static const char *scheme[][3] = {{"rad_vet", "advect_face", "mean"},
-      {"rad_vet", "face_surface", "false"},
       {"rad_vet", "face_in", "false"},
       {"rad_vet", "ray_slope", "false"},
       {"hydro", "wb_ext_ref", "false"}, {"mhd", "wb_ext_ref", "false"},

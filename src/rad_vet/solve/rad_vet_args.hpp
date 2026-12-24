@@ -265,23 +265,21 @@ constexpr int CLW_SE = 40;   // the budget: gross terms S of the E and gas rows
 constexpr int CLW_SG = 41;   //   (their scales), the weighted B and a preconditioner
 constexpr int CLW_BW = 42;   //   input (SolveBiCGStab)
 constexpr int CLW_PW = 43;
-constexpr int CLW_ES = 44;   // face_surface: E* = B/d without transport, and d, the
-constexpr int CLW_ED = 45;   //   row's diagonal without transport
-constexpr int CLW_PD = 46;   // the rows' diagonal of the work
-constexpr int CLW_XA = 47;   // B less the linearised exchange,
-constexpr int CLW_XW = 48;   //   the row's work W
-constexpr int CLW_TW = 49;   // the cell's thin share w and its rate sx (CellThinW, 2),
-constexpr int CLW_FB = 51;   //   the budget's face flux scale (FaceCoefficients)
-constexpr int CLW_GS = 52;   // FaceCross: the stress share g of the cell
+constexpr int CLW_PD = 44;   // the rows' diagonal of the work
+constexpr int CLW_XA = 45;   // B less the linearised exchange,
+constexpr int CLW_XW = 46;   //   the row's work W
+constexpr int CLW_TW = 47;   // the cell's thin share w and its rate sx (CellThinW, 2),
+constexpr int CLW_FB = 49;   //   the budget's face flux scale (FaceCoefficients)
+constexpr int CLW_GS = 50;   // FaceCross: the stress share g of the cell
                              // (CellStressShare, ghosts filled: FaceCross)
-constexpr int CLW_BC = 53;   //   and its beta, the layers' ghosts unsloped (3); cs: c,
+constexpr int CLW_BC = 51;   //   and its beta, the layers' ghosts unsloped (3); cs: c,
                              //   with CLW_VP next to it (one exchange of 6)
-constexpr int CLW_NXF = 56;  // (the slots off the cubed sphere)
-constexpr int CLW_VP = 56;   // cubed sphere: beta_phi/R and its X, Y moments
+constexpr int CLW_NXF = 54;  // (the slots off the cubed sphere)
+constexpr int CLW_VP = 54;   // cubed sphere: beta_phi/R and its X, Y moments
                              //   (CsTorque's lever, 3)
-constexpr int CLW_L = 59;    // cubed sphere: lateral stress sums Y of face family q at
+constexpr int CLW_L = 57;    // cubed sphere: lateral stress sums Y of face family q at
                              // CLW_L + 3 q (CsLateralStress)
-constexpr int CLW_NX = 68;
+constexpr int CLW_NX = 66;
 
 //----------------------------------------------------------------------------------------
 //! \struct SolveArgs
@@ -310,8 +308,6 @@ struct SolveArgs {
   DvceArray5D<Real> slip;      //   the faces' mass-flux velocity less the cells' mean
   bool mg;                     // merge_lat_one: merged lateral groups, their
   DvceArray2D<int> mf;         //   factor mf(m, i) (GroupWidth)
-  bool ffr;                    // the thin share of a face's momentum tied to the rays' own
-                               // (FaceRayK; not with face_surface)
   bool vzero;                  // gas momentum frozen (cln_vzero, steady start)
   bool fs;                     // face F stored (CLF_N)
   bool hi;                     // face momentum state F^H (w = 0)
@@ -331,7 +327,6 @@ struct SolveArgs {
   bool icd;                    // sp, cs without a ray cut: D = I/3 at the inner x1 face
   bool str1;                   // Cartesian with a stretched x1 (Mesh::cart_str1)
   bool geo;                    // sph, cub or str1: the metric arrays below are set
-  bool fsf;                    // face_surface (SurfaceFace)
   int edep = 1;                // the light moves with the gas (AdvectLight): the depth of
   DvceArray4D<uint8_t> sfo;    //   E_k's ghosts, the gas's first-order faces (FaceSlip;
                                //   may be empty)
@@ -344,7 +339,6 @@ struct SolveArgs {
   int bsl = -1;                // light falls on an x1 end: the first of cln_s's CLN_NBT
                                // slots (BathRows); -1 none
   bool bkff = false;           // a thin cell's x1 F from its x1 faces
-  bool fsl = true;             //   with its flux of E* (FaceSource)
   bool rfl = true;             // a reflecting wall on some side of the mesh
   DvceArray4D<Real> vol;       // cell volumes
   DvceArray4D<Real> area[3];   // face areas normal to x1, x2, x3
@@ -383,7 +377,7 @@ struct CaseArgs : public SolveArgs {
   static constexpr bool sph = !Cub, cub = Cub, str1 = false, geo = true;
   static constexpr bool multi_d = true, three_d = true, ys = !Cub;
   static constexpr bool feedback = (V != 5);
-  static constexpr bool fsf = false, fsl = (V != 2 && V != 3), rfl = false, fwc = false;
+  static constexpr bool rfl = false, fwc = false;
   static constexpr bool hi = (V == 1 || V == 4), fs = (V == 1), wz = (V == 3);
   static constexpr int nf = 3, xq = (V == 2 || V == 3) ? -1 : CLF_NF;
 };
@@ -396,7 +390,7 @@ inline int LatSlots(const Mesh *pm) {return pm->use_spherical_polar ? 4 : 6;}
 template <bool Cub>
 inline bool UseCase(const SolveArgs &x) {
   return x.sph == !Cub && x.cub == Cub && !x.str1 && x.geo && x.multi_d && x.three_d &&
-         x.ys == !Cub && x.feedback && !x.fsf && !x.rfl && !x.fwc && !x.wz && !x.hi &&
+         x.ys == !Cub && x.feedback && !x.rfl && !x.fwc && !x.wz && !x.hi &&
          x.nf == 3 && x.xq == CLF_NF;
 }
 

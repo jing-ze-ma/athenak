@@ -39,50 +39,19 @@ bool FluxConeCut(const Real ce, const Real f1, const Real f2, const Real f3, Rea
 //! drop between the cells, v/a n.div (D E) as in the face's energy flux (FaceStress),
 //! goes by depth: D is Cartesian, the centres are skewed, so uneven weights on all of D.n
 //! would push along r where nothing varies sideways, and along the layers' own gradient.
-//! fp (face_surface): the opaque cell's E with its share l of E*
 
 template <typename SA>
 KOKKOS_INLINE_FUNCTION
 Real HrDrop(const SA &x, const int e, const int dir, const int m, const int k,
-            const int j, const int i, const int s, const FaceSurf *fp = nullptr) {
+            const int j, const int i, const int s) {
   const int kf = k + s*(dir == 2), jf = j + s*(dir == 1);
   if (!(x.cub && dir > 0) || IsBoundaryFace(x, dir, m, kf, jf, i)) return 0.0;
   Real wl, wr, tg[4];
   HcTauW(x, dir, m, kf, jf, i, wl, wr, tg);
   wl = (tg[0] + tg[1] > 0.0) ? tg[1]/(tg[0] + tg[1]) : 0.5;
   const FaceMet fm = FaceMetric(x, dir, m, kf, jf, i);
-  Real d = fm.v/fm.a*FaceStress(x, e, dir, m, kf, jf, i, true);
-  if (fp && fp->l > 0.0) {
-    const int t = fp->lt, kt = kf - t*(dir == 2), jt = jf - t*(dir == 1);
-    d += (t ? -1.0 : 1.0)*FaceDnn(x, dir, m, kf, jf, i, kt, jt, i)*fp->l*
-         (x.w(m,CLW_ES,kt,jt,i) - x.w(m,e,kt,jt,i));
-  }
+  const Real d = fm.v/fm.a*FaceStress(x, e, dir, m, kf, jf, i, true);
   return (0.5 - wl)*d;
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn Real HrSurfN
-//! \brief cubed sphere, face_surface: HrPi's D and k+- are Cartesian, so no component is
-//! the normal one; its thin share takes the sideways form for all three, and along the
-//! normal what is missing to the normal pressure of spherical polar and Cartesian faces
-//! (tk, tj: of the cells next along a seam, SeamShare)
-
-template <typename SA>
-KOKKOS_INLINE_FUNCTION
-Real HrSurfN(const SA &x, const FaceSurf &f, const int e, const int dir,
-             const int m, const int kf, const int jf, const int i, const int tk,
-             const int tj) {
-  const int k = kf + tk, j = jf + tj;
-  const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
-  const int kt = f.lt ? kl : k, jt = f.lt ? jl : j, it = f.lt ? il : i;
-  const Real e0 = x.w(m,e,kl,jl,il), e1 = x.w(m,e,k,j,i);
-  const Real et = (1.0 - f.l)*x.w(m,e,kt,jt,it) + f.l*x.w(m,CLW_ES,kt,jt,it);
-  const Real el = f.lt ? et : e0, er = f.lt ? e1 : et;
-  const Real kp = CellHalfK(x, dir, m, kf, jf, i, kl, jl, il, true);
-  const Real km = CellHalfK(x, dir, m, kf, jf, i, k, j, i, false);
-  const Real es = f.Es(el, er), pc = (1.0 - f.b)*(kp*e0 + km*e1);
-  return fmax(pc + FaceDnn(x, dir, m, kf, jf, i, kt, jt, it)*(es - (1.0 - f.b)*et), 0.0) -
-         (pc + f.b*(f.lt ? kp*es + km*e1 : kp*e0 + km*es));
 }
 
 //----------------------------------------------------------------------------------------
@@ -95,15 +64,12 @@ Real HrSurfN(const SA &x, const FaceSurf &f, const int e, const int dir,
 //! (x1, sph: all; x2: the rays' streaming, HrStream), single valued (both cells evaluate
 //! it alike).  A physical face: its outgoing half plus
 //! the known inflow's (the x1min beams' column, else a bath's E/6 normal) where open,
-//! else D E of the cell (a flux face: extrapolated with its flux).  fp: the face's
-//! SurfaceFace, if the caller has it; drop: HrDrop's.  S = false: no face_surface (less
-//! code)
+//! else D E of the cell (a flux face: extrapolated with its flux).  drop: HrDrop's
 
-template <bool S = true, typename SA>
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
 Real HrPi(const SA &x, const int e, const int dir, const int c, const int m,
-          const int k, const int j, const int i, const int s,
-          const FaceSurf *fp = nullptr, const Real drop = 0.0) {
+          const int k, const int j, const int i, const int s, const Real drop = 0.0) {
   const int dk = (dir == 2), dj = (dir == 1), di = (dir == 0);
   const int dc = CLN_D11 + ((dir == c) ? c : 2 + dir + c);
   // (cs: the momentum through the face's closed vector area S (lateral: A n; x1: r_f^2 K,
@@ -130,7 +96,7 @@ Real HrPi(const SA &x, const int e, const int dir, const int c, const int m,
     return FaceHalfK(x, dir, c, m, kf, jf, iff, k+o*dk, j+o*dj, i+o*di, tk, tj, false,
                      sv, sa, af);
   };
-  if (!(S && x.fsf) && !IsBoundaryFace(x, dir, m, kf, jf, iff)) {
+  if (!IsBoundaryFace(x, dir, m, kf, jf, iff)) {
     // (both cells' stress, the rays' own part in it: FaceStressTable)
     const auto &f = x.fc[dir];
     Real p = f(m,CLF_SG+c,kf,jf,iff)*ec(s - 1) + f(m,CLF_SG+3+c,kf,jf,iff)*ec(s);
@@ -144,37 +110,6 @@ Real HrPi(const SA &x, const int e, const int dir, const int c, const int m,
                 w*(kp(s - 1)*ec(s - 1) + km(s)*ec(s)));
     }
     return p;
-  }
-  if (S && x.fsf && !IsBoundaryFace(x, dir, m, kf, jf, iff)) {
-    const Real w = FaceW(x, dir, m, kf, jf, iff);   // (as SurfaceFace)
-    // (D E at the face linear in optical depth (HcTauW faces), so a 2:1 cell or
-    // opacity jump keeps a diffusive cell F = -c grad P/chi)
-    const Real wl = FaceStressW(x, dir, m, kf, jf, iff);
-    const Real pn = sv[c]/af*drop;
-    const FaceSurf f = fp ? *fp : SurfaceFace(x, dir, m, kf, jf, iff);
-    const bool nm = !x.cub && dir == c;   // (the normal component; cs: HrSurfN)
-    auto pf = [&]() {
-      // (face_surface: T's E_c, and E_s for the light that leaves it; the
-      // normal part from T's half cell, b P = D (E_s - (1 - b) E_c), so T's force is
-      // chi F'/c)
-      const int t = s - f.lt;
-      const Real et = (1.0 - f.l)*ec(t) +
-                      f.l*x.w(m,CLW_ES,k+t*dk+tk,j+t*dj+tj,i+t*di);
-      const Real el = f.lt ? et : ec(s - 1), er = f.lt ? ec(s) : et;
-      Real pt = 0.0;
-      if (w > 0.0) {
-        const Real es = f.Es(el, er);
-        const Real pb = nm ? dd(t)*(es - (1.0 - f.b)*et) :
-                        f.b*(f.lt ? kp(s - 1)*es + km(s)*ec(s)
-                                  : kp(s - 1)*ec(s - 1) + km(s)*es);
-        pt = (1.0 - f.b)*(kp(s - 1)*ec(s - 1) + km(s)*ec(s)) + pb;
-      }
-      return (1.0 - w)*(wl*dd(s - 1)*el + (1.0 - wl)*dd(s)*er + pn) +
-             w*(nm ? fmax(pt, 0.0) : pt + sv[c]/af*f.pn);
-    };
-    // (face_surface: without FaceRayK, x.ffr)
-    const Real p = pf(), lam = SeamShare(x, dir, m, kf, jf, iff, tk, tj);
-    return (lam == 0.0) ? p : (1.0 - lam)*p + lam*pf();
   }
   // (a wall, D E; a flux face, D E extrapolated to it with its imposed flux phi, the
   // diffusion limit's d(D E)/dl = -chi phi/c)
@@ -214,29 +149,14 @@ Real HrPi(const SA &x, const int e, const int dir, const int c, const int m,
 
 //----------------------------------------------------------------------------------------
 //! \fn void HrPi3
-//! \brief HrPi's three components, the face's state once
+//! \brief HrPi's three components, HrDrop once
 
-template <bool S = true, typename SA>
+template <typename SA>
 KOKKOS_INLINE_FUNCTION
 void HrPi3(const SA &x, const int e, const int dir, const int m, const int k,
            const int j, const int i, const int s, Real p[3]) {
-  const int kf = k + s*(dir == 2), jf = j + s*(dir == 1), iff = i + s*(dir == 0);
-  FaceSurf f;
-  if (S && x.fsf && !IsBoundaryFace(x, dir, m, kf, jf, iff)) {
-    f = SurfaceFace(x, dir, m, kf, jf, iff);
-    if (x.cub && FaceW(x, dir, m, kf, jf, iff) > 0.0) {
-      int tk, tj;
-      const Real lam = SeamShare(x, dir, m, kf, jf, iff, tk, tj);
-      f.pn = HrSurfN(x, f, e, dir, m, kf, jf, iff, 0, 0);
-      if (lam > 0.0) {
-        f.pn = (1.0 - lam)*f.pn + lam*HrSurfN(x, f, e, dir, m, kf, jf, iff, tk, tj);
-      }
-    }
-  } else {
-    f.l = 0.0;
-  }
-  const Real dp = HrDrop(x, e, dir, m, k, j, i, s, &f);
-  for (int c = 0; c < 3; ++c) p[c] = HrPi<S>(x, e, dir, c, m, k, j, i, s, &f, dp);
+  const Real dp = HrDrop(x, e, dir, m, k, j, i, s);
+  for (int c = 0; c < 3; ++c) p[c] = HrPi(x, e, dir, c, m, k, j, i, s, dp);
 }
 
 //----------------------------------------------------------------------------------------

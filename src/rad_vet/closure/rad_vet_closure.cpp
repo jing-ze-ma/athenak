@@ -960,8 +960,7 @@ Real RadiationVet::RedoMix(const Real sc[]) {
 //! here).  Made again from the state it is another one after a steady start, whose passes
 //! hold the gas at rest, or a restart at t = 0: the light's flux then jumps at t = 0
 //! and E keeps an error of first order in dt.  A redo takes the end state's closure,
-//! mixed with the last redo's where the redo map overshoots (RedoMix: else a period-2);
-//! closure_redo_relax w < 1: closure + w (end state's - closure) for each of the two.
+//! mixed with the last redo's where the redo map overshoots (RedoMix: else a period-2).
 //! The first redo is always made (closure_redo_min): where the change (~ dt^2) falls
 //! below 1e-3 from one step size to the next, the constant of the time error would jump
 
@@ -1107,7 +1106,6 @@ bool RadiationVet::ClosureRedo() {
   }
   // (the last redo's closure and residual on the host, one (m, slot) slab at a time
   // through the device: the same arithmetic per value; read only where th > 0)
-  const Real w = cln_redo_w;
   const int e2 = b.extent_int(2), e3 = b.extent_int(3), e4 = b.extent_int(4);
   Kokkos::View<HistReal***, Kokkos::LayoutRight, DevMemSpace> so(Kokkos::view_alloc("cln_redo_so",
                                             Kokkos::WithoutInitializing), e2, e3, e4);
@@ -1126,8 +1124,8 @@ bool RadiationVet::ClosureRedo() {
       par_for("cln_redo_next", DevExeSpace(), 0, e2 - 1, 0, e3 - 1, 0, e4 - 1,
       KOKKOS_LAMBDA(const int k, const int j, const int i) {
         const Real g = a(m,n,k,j,i), c = b(m,n,k,j,i), r = g - c;
-        Real x = (w < 1.0) ? c + w*r : g;
-        if (th > 0.0) x += th*(Real(so(k,j,i)) + w*Real(sr(k,j,i)) - x);
+        Real x = g;
+        if (th > 0.0) x += th*(Real(so(k,j,i)) + Real(sr(k,j,i)) - x);
         so(k,j,i) = c;
         sr(k,j,i) = r;
         b(m,n,k,j,i) = x;

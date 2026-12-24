@@ -629,8 +629,7 @@ static void CellMomentumChange(const SA &x, const int e, const int m, const int 
 //! \fn Real CellThinMake, CellThinW
 //! \brief the thin share w of a cell's F rows and its rate sx: every face f by its share
 //! d_f/D of the cell's divergence (DivW, D = sum d_f), w = sum d_f/D w_f, sx = D/(2 nf c)
-//! (1/(c dx) on a cube); face_surface: an opaque cell's face to thin gas counts 1 - b
-//! (its force is the face pressures', HrPi).  Of the faces' w and the opacity alone:
+//! (1/(c dx) on a cube).  Of the faces' w and the opacity alone:
 //! made once per FaceCoefficients (CLW_TW), then read by CellThinW
 
 template <typename SA>
@@ -645,14 +644,7 @@ Real CellThinMake(const SA &x, const int m, const int k, const int j, const int 
     for (int s = 0; s < 2; ++s) {
       const int kf = k + s*(dir == 2), jf = j + s*(dir == 1), iff = i + s*(dir == 0);
       const Real wf = x.fc[dir](m,CLF_W,kf,jf,iff);
-      Real b = 0.0;
-      if (x.fsf && wf > 0.0 && !IsBoundaryFace(x, dir, m, kf, jf, iff)) {
-        int lt;
-        Real tg[4];
-        const Real bf = SurfaceShare(x, dir, m, kf, jf, iff, lt, tg);
-        if (lt == s) b = bf;
-      }
-      w += d[dir][s]/dt*((1.0 - b)*wf);
+      w += d[dir][s]/dt*wf;
     }
   }
   sx = dt/(2.0*x.nf*x.c);
@@ -718,7 +710,7 @@ Real CellStressShare(const SA &x, const int m, const int k, const int j,
 //! its transport is g_L sigma_L.u_L - cl, its own side's stress only.  What HrPi takes
 //! from other cells' E (the seam's next cells, CsLat's lateral sums) goes with the
 //! side's E at the iterate's ratio (CLW_EK).  own: g_L sigma_L.u_L, g_R sigma_R.u_R.
-//! Not covered: face_surface's E*, a layered mesh's x1 sub-faces, the rings' L_z return
+//! Not covered: a layered mesh's x1 sub-faces, the rings' L_z return
 
 template <typename SA>
 KOKKOS_INLINE_FUNCTION

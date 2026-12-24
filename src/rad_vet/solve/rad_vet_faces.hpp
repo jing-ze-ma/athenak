@@ -612,7 +612,7 @@ void FaceCross(const SA &x, const int dir, const int m, const int k, const int j
 //----------------------------------------------------------------------------------------
 //! \struct FacePre
 //! \brief an inner face's terms that do not depend on the blend weight w or on the
-//! args' variant (x.hi, x.xq, x.fs, x.fsl), computed once per face by FacePreFill and
+//! args' variant (x.hi, x.xq, x.fs), computed once per face by FacePreFill and
 //! shared by RhsFaces' FaceWeights / FaceSource / AdvectCorr / CrossCorr evaluations of
 //! the source args (xr) and the face-momentum args (xh): the same expressions on the
 //! same values, so bitwise.  on = false: not filled (every user computes its own).
@@ -771,114 +771,9 @@ Real OwnerAV(const SA &x, const int dir, const int m, const int kf, const int jf
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn Real SurfaceShare
-//! \brief face_surface: the share b of a face between a thick cell T and a thin one, with
-//! f(a, b) = (1 - e^-a)^2 e^-b of their half-cell depths tg (HcTauW): b = f(T, thin) -
-//! f(thin, T), 0 between equal cells; lt: 1 if T is the lower cell
-
-template <typename SA>
-KOKKOS_INLINE_FUNCTION
-Real SurfaceShare(const SA &x, const int dir, const int m, const int k,
-                  const int j, const int i, int &lt, Real tg[4]) {
-  Real wl, wr;
-  HcTauW(x, dir, m, k, j, i, wl, wr, tg);
-  lt = (tg[0] > tg[1]) ? 1 : 0;
-  return (exp(-tg[lt]) - exp(-tg[1-lt]))*(1.0 - exp(-(tg[0] + tg[1])));
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn Real SurfaceCap
-//! \brief face_surface: the most of the row's B that T's E* may take through one face
-
-template <typename SA>
-KOKKOS_INLINE_FUNCTION
-Real SurfaceCap(const SA &x, const Real b, const Real tau, const Real dnn) {
-  return fmin(b*(1.0 + tau/dnn), 1.0)/(3.0*x.nf);
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn FaceSurf SurfaceFace
-//! \brief face_surface: an opaque cell beside a thin one shines from its surface, not
-//! from its centre.  Each half cell solved for a constant F with the gas's a E and the
-//! beta term g = c HrBeta/chi_T, r = b tau/(c D_nn), P = r a, B(y) = y/(e^y - 1):
-//!   r_L (F - g_L) = B(-P_L) E_L - B(P_L) E_sL,
-//!   r_R (F - g_R) = B(-P_R) E_sR - B(P_R) E_R,
-//!   F = c (g+ E_sL + g- E_sR) = fl E_L + fr E_R + fg,
-//! so the signs hold at any P and a uniform E keeps F = a E.  al, ar: w fl, w fr and the
-//! diffusion of 1 - w.  T's E is (1 - l) E + l E*, E* = CLW_ES its E of this pass without
-//! transport: the bend of E inside T by its net flux, with l al E* <= v B V/(h A), v =
-//! SurfaceCap.  Es: T's surface E for E_L, E_R = el, er
-
-struct FaceSurf {
-  Real b, l, al, ar, fg, p, q, rl, rr, bl, br, cl, cr, gl, gr, d;   // (p, q: c |g+-|;
-  int lt;                                // bl, cl = B(P_L), B(-P_L); d: the denominator)
-  Real pn = 0.0;   // (cs: HrPi's rest of the normal pressure, HrSurfN)
-  KOKKOS_INLINE_FUNCTION Real Es(const Real el, const Real er) const {
-    return lt ? (cl*el*(cr + q*rr) + rl*(q*br*er + gl*(cr + q*rr) - q*rr*gr))/d
-              : (br*er*(bl + p*rl) + rr*(p*cl*el - gr*(bl + p*rl) + p*rl*gl))/d;
-  }
-};
-
-template <typename SA>
-KOKKOS_INLINE_FUNCTION
-FaceSurf SurfaceFace(const SA &x, const int dir, const int m, const int k,
-                     const int j, const int i) {
-  auto bern = [](const Real y) {
-    return (fabs(y) < 1.0e-8) ? 1.0 - 0.5*y : fmax(y/expm1(y), 1.0e-30);
-  };
-  const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
-  FaceSurf f;
-  Real tg[4], ul = 0.0, ur = 0.0, gl;
-  f.b = SurfaceShare(x, dir, m, k, j, i, f.lt, tg);
-  const Real dl = x.c*fmax(FaceDnn(x, dir, m, k, j, i, kl, jl, il), 1.0e-10);
-  const Real dr = x.c*fmax(FaceDnn(x, dir, m, k, j, i, k, j, i), 1.0e-10);
-  const Real w = FaceW(x, dir, m, k, j, i);
-  DiffusionWeights(x, dir, m, k, j, i, w, f.al, f.ar);
-  f.fg = 0.0;
-  if (w > 0.0) {   // (the rest is the streaming share's)
-    if (x.feedback) FaceAdvect(x, dir, m, k, j, i, ul, ur, gl);
-    auto beta = [&](const int kk, const int jj, const int ii) {
-      const Real ct = x.op(m,VET_OP_T,kk,jj,ii);
-      if (!(x.feedback && ct > 0.0)) return 0.0;
-      if (!x.cub) return x.c*HrBeta(x, CLW_EK, dir, m, kk, jj, ii)/ct;
-      Real b = 0.0;   // (cs: the normal part)
-      for (int c = 0; c < 3; ++c) {
-        b += CsG<CLG_N>(x, m,3*dir+c,k,j,i)*HrBeta(x, CLW_EK, c, m, kk, jj, ii);
-      }
-      return x.c*b/ct;
-    };
-    f.gl = beta(kl, jl, il);
-    f.gr = beta(k, j, i);
-    f.rl = f.b*tg[0]/dl;
-    f.rr = f.b*tg[1]/dr;
-    f.bl = bern(f.rl*ul);
-    f.cl = bern(-f.rl*ul);
-    f.br = bern(f.rr*ur);
-    f.cr = bern(-f.rr*ur);
-    Real pl = x.c*x.fc[dir](m,CLF_HP,k,j,i), pr = x.c*x.fc[dir](m,CLF_HM,k,j,i);
-    f.p = pl;
-    f.q = -pr;
-    f.d = f.bl*f.cr + f.p*f.rl*f.cr + f.q*f.rr*f.bl;
-    f.al += w*pl*f.cl*f.cr/f.d;
-    f.ar += w*pr*f.bl*f.br/f.d;
-    f.fg = w*(f.p*f.rl*f.cr*f.gl + f.q*f.rr*f.bl*f.gr)/f.d;
-  }
-  const int kt = f.lt ? kl : k, jt = f.lt ? jl : j, it = f.lt ? il : i;
-  const Real at = f.lt ? f.al : -f.ar;
-  const Real s = x.w(m,CLW_ED,kt,jt,it)/
-                 (x.h*OwnerAV(x, dir, m, k, j, i, kt, jt, it, f.lt));
-  const Real tt = tg[1-f.lt], dt = f.lt ? dl : dr;
-  const Real cap = s*SurfaceCap(x, f.b, tt, dt/x.c);
-  f.l = f.b*fmin(tt/dt*s/(3.0*x.nf), 1.0);
-  if (f.l*at > cap) f.l = cap/at;
-  return f;
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn void FaceWeights
 //! \brief coefficients al, ar of E_L, E_R in the face flux (all but the cross terms and
-//! G); physical boundaries take their boundary form; up: the upwind share phi and
-//! (face_surface) the fluxes of E* and of the beta term
+//! G); physical boundaries take their boundary form; up: the upwind share phi
 
 template <typename SA>
 KOKKOS_INLINE_FUNCTION
@@ -1033,21 +928,9 @@ void FaceWeights(const SA &x, const int dir, const int m, const int k,
   }
   const Real w = FaceW(x, dir, m, k, j, i);
   const Real th = FaceTheta(x, dir, m, k, j, i);
-  if (x.fsf && !x.hi && !x.wz) {
-    const FaceSurf f = SurfaceFace(x, dir, m, k, j, i);
-    al = f.al;
-    ar = f.ar;
-    Real &at = f.lt ? al : ar;
-    if (up) {
-      up[1] = f.l*at*(f.lt ? x.w(m,CLW_ES,kl,jl,il) : x.w(m,CLW_ES,k,j,i));
-      up[2] = f.fg;
-    }
-    at *= 1.0 - f.l;
-  } else {
-    DiffusionWeights(x, dir, m, k, j, i, w, al, ar, pp);
-    al += w*x.c*x.fc[dir](m,CLF_HP,k,j,i);
-    ar += w*x.c*x.fc[dir](m,CLF_HM,k,j,i);
-  }
+  DiffusionWeights(x, dir, m, k, j, i, w, al, ar, pp);
+  al += w*x.c*x.fc[dir](m,CLF_HP,k,j,i);
+  ar += w*x.c*x.fc[dir](m,CLF_HM,k,j,i);
   const Real q = MemoryUpwind(x, dir, m, k, j, i);
   if (q > 0.0) al += q;
   if (q < 0.0) ar += q;
@@ -1243,7 +1126,7 @@ void FaceStressTable(const SA &x, const int dir, const int m, const int k, const
     if (w > 0.0) {
       sl += w*FaceHalfK(x, dir, c, m, k, j, i, kl, jl, il, 0, 0, true, sv, sa, af);
       sr += w*FaceHalfK(x, dir, c, m, k, j, i, k, j, i, 0, 0, false, sv, sa, af);
-      if (x.ffr) rk = w*FaceRayK(x, dir, c, m, k, j, i, sv, sa, af, &dn);
+      rk = w*FaceRayK(x, dir, c, m, k, j, i, sv, sa, af, &dn);
     }
     x.fc[dir](m,CLF_SG+c,k,j,i) = l0*sl + rk;
     x.fc[dir](m,CLF_SG+3+c,k,j,i) = l0*sr + rk;
@@ -1655,24 +1538,14 @@ Real FaceSource(const SA &x, const int dir, const int m, const int k,
     const Real f = -x.hin(m,k,j,4)*x.c*x.ebath[2*dir+1] + ab*x.ebath[2*dir+1];
     return (dir == 0 && x.bsl >= 0) ? f + EndGiven(x, m, k, j, i, 1) : f;
   }
-  Real up[1], sf = 0.0, sg = 0.0;   // (face_surface: E*'s flux, not split; beta term's)
-  if (x.fsf && !x.hi && !x.wz) {
-    Real al, ar, u[3] = {0.0, 0.0, 0.0};
-    if (!phw) FaceWeights(x, dir, m, k, j, i, al, ar, u, pp);
-    const Real *p = phw ? phw : u;
-    up[0] = p[0];
-    sf = x.fsl ? p[1] : 0.0;
-    sg = p[2];
-    phw = up;
-  }
   // (explicit share of the lagged fluxes, XSplit)
   const Real fin = FaceInSource(x, dir, m, k, j, i);   // (not split either)
-  if (x.xq >= 0 && !x.hi) return x.fc[dir](m,x.xq+2,k,j,i) + sf + fin;
+  if (x.xq >= 0 && !x.hi) return x.fc[dir](m,x.xq+2,k,j,i) + fin;
   const Real w = FaceW(x, dir, m, k, j, i);
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
   const Real th = (1.0 - w)*FaceTheta(x, dir, m, k, j, i);
   const Real cs = CarryShare(x, dir, m, k, j, i, w);   // (the gas's)
-  Real s = sf + sg + fin;   // (the steady diffusion flux, no memory of F)
+  Real s = fin;   // (the steady diffusion flux, no memory of F)
   const bool pre = pp && pp->on;
   if (x.feedback && pre) {   // (FacePre's sums: the same expressions as below)
     s += 0.25*th*x.c*pp->bts*pp->sre;
@@ -1754,13 +1627,6 @@ void XSplit(const SA &x, const SB &xr, const int dir, const int m,
       const Real eo = fmax(up ? x.w(m,CLW_EO,kl,jl,il) : x.w(m,CLW_EO,k,j,i), 0.0);
       const Real out = x.h*fabs(l)*(up ? OwnerAV(x, dir, m, k, j, i, kl, jl, il, 1) :
                                          OwnerAV(x, dir, m, k, j, i, k, j, i, 0));
-      if (x.fsf) {   // (E* takes up to the share v <= 2/3 of the row's B = E* d, CLW_Y)
-        const int ku = up ? kl : k, ju = up ? jl : j, iu = up ? il : i;
-        const Real v = x.w(m,CLW_Y,ku,ju,iu);
-        const Real bo = x.w(m,CLW_ES,ku,ju,iu)*x.w(m,CLW_ED,ku,ju,iu);
-        const Real em = CLN_MEMUP*(1.0 - v)*(eo + 1.5*v*(fmin(eo, bo) - eo));
-        return (out > em) ? em/out : 1.0;
-      }
       return (out > CLN_MEMUP*eo) ? CLN_MEMUP*eo/out : 1.0;
     };
     // (donor part li: q = |li|/E_donor <= c at E_k, exact at the fixed point.  Not at

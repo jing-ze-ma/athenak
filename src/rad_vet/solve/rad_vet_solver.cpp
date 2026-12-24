@@ -514,7 +514,6 @@ void RadiationVet::FaceCoefficients(const bool fop) {
     if (xf.nf > 1) FaceCoefDir<1>(c.As(px), gf, x1f, mbc, hc, f0x2, c1lo, c1hi);
     if (xf.nf > 2) FaceCoefDir<2>(c.As(px), gf, x1f, mbc, hc, f0x3, c1lo, c1hi);
   });
-  if (cln_fsf) LayerMatch(cln_fc1, CLF_W);   // (layers: the coarse cell's w, CellThinW)
   WithCase(xf, [&](auto c) {
     FaceTabDir<0>(c.As(px), gf);
     if (xf.nf > 1) FaceTabDir<1>(c.As(px), gf);

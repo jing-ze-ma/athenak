@@ -177,6 +177,8 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/ray_fvc", "=false"}, {"rad_vet/thin_ej_*", ""},
     {"rad_vet/thin_ej", "=false"}, {"rad_vet/ray_face_own_mask", ""},
     {"rad_vet/ray_face_own", "=true"}, {"rad_vet/face_donor_both", "=false"},
+    {"rad_vet/face_surface", "=false"}, {"rad_vet/closure_redo_relax", "=1"},
+    {"rad_vet/closure_early", "=false"},
     {"rad_vet/face_rays_thin", ""}, {"rad_vet/face_thick_depth", ""},
     {"rad_vet/cell_hole_fill", ""}, {"rad_vet/closure_fsc_persist", ""},
     {"rad_vet/ray_source", "=iterate"}, {"rad_vet/ray_walk", "=false"},
@@ -315,24 +317,11 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     if (pin->DoesParameterExist("rad_vet","newton_acc")) {
       cln_acc = pin->GetReal("rad_vet","newton_acc");
     }
-    // face_surface (read only when named): an opaque cell shines into thin gas from its
-    // surface, not from its centre (SurfaceFace)
     auto named = [&](const char *key) {return pin->DoesParameterExist("rad_vet",key);};
-    if (named("face_surface")) cln_fsf = pin->GetBoolean("rad_vet","face_surface");
     // closure_redo_min (read only when named; default 1, 0 before): first-step closure
     // redos made whatever the change is
     if (named("closure_redo_min")) {
       cln_redo_m = pin->GetInteger("rad_vet","closure_redo_min");
-    }
-    // closure_redo_relax (read only when named; default 1 = off): a first-step closure
-    // redo (ClosureRedo) takes closure + w (end state's - closure) instead of the end
-    // state's: under-relaxed, so a period-2 of the redo map (slope ~ -1 at a front whose
-    // opacity jumps with T, e.g. the H front of a red supergiant) converges
-    if (named("closure_redo_relax")) {
-      cln_redo_w = pin->GetReal("rad_vet","closure_redo_relax");
-      if (!(cln_redo_w > 0.0 && cln_redo_w <= 1.0)) {
-        RadVetFatal("<rad_vet>/closure_redo_relax must be in (0, 1]");
-      }
     }
     // face_in (read only when named, false = off): the flux a thin cell sends back into a
     // thick neighbour at their face, not at its centre (RayFaceIn): beside a staircase of
@@ -495,10 +484,6 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // Krylov) only finish the velocity test once E is settled
     {
       cln_dvtol = pin->GetOrAddReal("rad_vet","newton_dv_tol",1.0e-7);
-      // closure_early: the step's one ray sweep takes stage 2's iterate as soon as its
-      // remaining error, change x r/(1 - r) with stage 1's measured contraction r, is
-      // below the pass tolerance (after pass 0), not always after pass 1
-      cln_cearly = pin->GetOrAddBoolean("rad_vet","closure_early",false);
       // books_every: the printed energy and momentum books (verbose > 0) every n cycles
       cln_bookn = std::max(pin->GetOrAddInteger("rad_vet","books_every",1), 1);
       if (!(cln_dvtol >= 0.0)) {

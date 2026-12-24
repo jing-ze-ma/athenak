@@ -35,7 +35,7 @@ namespace radvet {
 
 //----------------------------------------------------------------------------------------
 //! \fn void HrPiFacesDir
-//! \brief HrCellFlux's face momentum fluxes (no face_surface, sph and the slab): the
+//! \brief HrCellFlux's face momentum fluxes (sph and the slab): the
 //! three HrPi of each face normal to n into pq, n a template argument (one face body per
 //! kernel, as RhsFacesDir); the same operations in the same order
 
@@ -53,7 +53,7 @@ static void HrPiFacesDir(const SA *px, const int e, const DvceArray5D<Real> &pq,
     // (face (k,j,i) along n: the low face of cell (k,j,i), the last from its cell)
     const int s = ((n == 0) ? i : ((n == 1) ? j : k)) == nl;
     Real p[3];
-    HrPi3<false>(*px, e, n, m, k - s*dk, j - s*dj, i - s*di, s, p);
+    HrPi3(*px, e, n, m, k - s*dk, j - s*dj, i - s*di, s, p);
     for (int c = 0; c < 3; ++c) pq_(m,3*n+c,k,j,i) = p[c];
   });
 }
@@ -148,7 +148,7 @@ struct HrRow {
 
   KOKKOS_INLINE_FUNCTION
   void operator()(const int t, Real &ps, Real &pa, Real &pz) const {
-    const bool lay = x.lay, sf = x.fsf;   // (as HrCellFlux's)
+    const bool lay = x.lay;   // (as HrCellFlux's)
     const int i = is + t % n1, j = js + (t/n1) % n2, k = ks + (t/(n1*n2)) % n3;
     const int m = t/(n1*n2*n3);
     // (F^n: u0's, the stage's old vector; cs: Cartesian from the frame of y)
@@ -180,8 +180,8 @@ struct HrRow {
     Real dvc[3];
     for (int c = 0; c < 3; ++c) {
       const Real ct = (kd && !x.cub) ? ct0*kr[c] : ct0, dd = q + ct;
-      Real dv = sf ? x.fcell(m,c,k,j,i) : 0.0;
-      for (int dir = 0; dir < x.nf && !sf; ++dir) {
+      Real dv = 0.0;
+      for (int dir = 0; dir < x.nf; ++dir) {
         const int dk = (dir == 2), dj = (dir == 1), di = (dir == 0);
         Real ph, pl;
         if (lay && dir == 0) {   // (pf: slot 2 times sin on sph)
@@ -245,12 +245,11 @@ struct HrRow {
     const Real rc = CsFrame(x, m, k, j, i, qf);
     for (int c = 0; c < 3; ++c) rh[c] = qf[0][c];
     // (cs, L_z: each face's torque with its own lever in place of the rows', CsTorque:
-    // the difference goes into F_phi, so L_z telescopes; radial momentum unchanged;
-    // face_surface: in div Pi already)
+    // the difference goes into F_phi, so L_z telescopes; radial momentum unchanged)
     Real dl = 0.0;
     const Real v = CellVolume(x, m, k, j, i);
     const Real xc = x.x1v(m,i)*rh[0], yc = x.x1v(m,i)*rh[1];
-    for (int dir = 0; dir < x.nf && !sf; ++dir) {
+    for (int dir = 0; dir < x.nf; ++dir) {
       for (int s = 0; s < 2; ++s) {
         const bool x1l = lay && dir == 0;
         const int kf = k + s*(dir == 2), jf = j + s*(dir == 1), iff = i + s*(dir == 0);
@@ -358,8 +357,7 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
   // rows' momentum telescopes across a 2:1 interface; L_z too: the torque is summed, with
   // the rows' own arms (sph: slot 2 times sin(x2v), cs: slot 3), not the hydro's)
   const bool lay = pmy_pack->pmesh->layered;
-  const bool sf = x.fsf;   // (face_surface: below, each face once, not per cell)
-  auto pf = (lay || sf) ? ScratchView<DvceArray5D<Real>>("cln_hrpf", nmb1 + 1, 3 + x.cub,
+  auto pf = lay ? ScratchView<DvceArray5D<Real>>("cln_hrpf", nmb1 + 1, 3 + x.cub,
                               u0.extent_int(2), u0.extent_int(3), u0.extent_int(4))
                         : DvceArray5D<Real>();
   const SolveArgs *px = DevArgs(x, 0);
@@ -368,12 +366,11 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
     WithCase(x, [&](auto c) {HrPiLayerFaces(c.As(px), e, pf, g);});
     pmy_pack->pmesh->play->FixFlux(pf);
   }
-  // (no face_surface: each face's three HrPi once, in a kernel per direction, read by the
+  // (each face's three HrPi once, in a kernel per direction, read by the
   // rows.  HrPi is single valued (both cells evaluate it alike), so these are the bits the
   // rows made themselves; the rows' kernel stays small (with the six faces inline it took
   // 73 ms per call on an H200, c396))
-  const bool fo = !sf;
-  const int sx = fo ? 3*x.nf : 0, npq = sx + x.bkff;   // (sx: FaceFlux of x1 faces)
+  const int sx = 3*x.nf, npq = sx + x.bkff;   // (sx: FaceFlux of x1 faces)
   auto pq = (npq > 0) ? ScratchView<DvceArray5D<Real>>("cln_hrpq", nmb1 + 1, npq,
                               u0.extent_int(2), u0.extent_int(3), u0.extent_int(4))
                       : DvceArray5D<Real>();
@@ -381,53 +378,12 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
     const HrFaceGrid g{nmb1, is, js, ks, n1, n2, n3};
     WithCase(x, [&](auto c) {HrFluxX1Faces(c.As(px), e, pq, sx, g);});
   }
-  // (face_surface: div Pi summed in cln_fcell, one direction's faces after the other)
-  if (fo) {   // (one kernel per direction, n a template argument: HrPiFacesDir)
+  {   // (one kernel per direction, n a template argument: HrPiFacesDir)
     const HrFaceGrid g{nmb1, is, js, ks, n1, n2, n3};
     WithCase(x, [&](auto c) {
       if (!lay) HrPiFacesDir<0>(c.As(px), e, pq, g);
       if (x.nf > 1) HrPiFacesDir<1>(c.As(px), e, pq, g);
       if (x.nf > 2) HrPiFacesDir<2>(c.As(px), e, pq, g);
-    });
-  }
-  for (int dir = 0; sf && dir < x.nf; ++dir) {
-    const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
-    const bool x1l = lay && dir == 0;
-    const int nl = (dir == 0) ? is + n1 : ((dir == 1) ? js + n2 : ks + n3);
-    if (!x1l) {
-      SolveFor("cln_hrpd", nmb1, ks, ks+n3-1+dk, js, js+n2-1+dj, is, is+n1-1+di,
-      KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-        const int s = ((dir == 0) ? i : ((dir == 1) ? j : k)) == nl;   // (as above)
-        Real p[3];
-        DirCase(dir, [&](auto d) {
-          constexpr int n = decltype(d)::value;
-          HrPi3(*px, e, n, m, k - s*(n == 2), j - s*(n == 1), i - s*(n == 0), s, p);
-        });
-        for (int c = 0; c < 3; ++c) pf(m,c,k,j,i) = p[c];
-      });
-    }
-    SolveFor("cln_hrdv", nmb1, ks, ks + n3 - 1, js, js + n2 - 1, is, is + n1 - 1,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      const SolveArgs &x = *px;
-      for (int c = 0; c < 3; ++c) {
-        const Real sn = (x1l && x.sph && c == 2) ? x.tg(m,2,j) : 1.0;
-        const Real ph = pf(m,c,k+dk,j+dj,i+di)/sn, pl = pf(m,c,k,j,i)/sn;
-        x.fcell(m,c,k,j,i) = (dir ? x.fcell(m,c,k,j,i) : 0.0) + (x.geo ?
-            DivW(x, dir, m, k, j, i, 1)*HrLever(x, dir, c, m, j, i, 1)*ph -
-            DivW(x, dir, m, k, j, i, 0)*HrLever(x, dir, c, m, j, i, 0)*pl :
-            (ph - pl)*InvDx(x, dir, m));
-      }
-      if (!x.cub) return;
-      Real qf[3][3], dl = 0.0;   // (cs: L_z's torque, as below)
-      const Real rc = CsFrame(x, m, k, j, i, qf), v = CellVolume(x, m, k, j, i);
-      const Real xc = x.x1v(m,i)*qf[0][0], yc = x.x1v(m,i)*qf[0][1];
-      for (int s = 0; s < 2; ++s) {
-        const int kf = k + s*dk, jf = j + s*dj, iff = i + s*di;
-        dl += (s ? 1.0 : -1.0)*CsTorque(x, dir, m, k, j, i, s, v, xc, yc,
-                                        pf(m,0,kf,jf,iff), pf(m,1,kf,jf,iff),
-                                        x1l ? &pf(m,3,kf,jf,iff) : nullptr);
-      }
-      for (int c = 0; c < 3; ++c) x.fcell(m,c,k,j,i) += dl/(v*rc)*qf[2][c];
     });
   }
   const int nt = (nmb1 + 1)*n3*n2*n1;

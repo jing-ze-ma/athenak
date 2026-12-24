@@ -676,7 +676,6 @@ class RadiationVet {
   // hashes of the cross-step state at each step's start and end (DbgSums)
   int cln_dbgsum = -1;
   void DbgSums(const char *where);
-  bool cln_fsf = false;         // face_surface
   int cln_edep = 1;             // the depth of E_k's ghosts (AdvectLight's slopes: 2)
   bool cln_rslope = false;      // ray_slope
   // ray_fvc: the rays' extra emission over kP a T^4 at the old vector's T, per cell
@@ -758,8 +757,6 @@ class RadiationVet {
   Real TrkColumn() const;
   // (the gas-coupled passes < cln_optn remake opacities and face coefficients)
   bool PassCoefs() const {return cln_feedback;}
-  bool cln_cearly = false;     // closure_early: stage 2's sweep after pass 0 where stage
-  Real cln_ctr[2] = {-1.0, -1.0};   // 1's contraction (E, v; < 0: none) puts it settled
   int cln_bookn = 1;           // books_every: cycles between HrBooks' printed sums
   Real cln_dvtol = 1.0e-7;     // newton_dv_tol (0: the velocity test takes tol_nl)
   DvceArray5D<Real> cln_wci;    // E before a backward-Euler solve's last pass
@@ -817,8 +814,6 @@ class RadiationVet {
   HistArr5D::HostMirror cln_redo_o, cln_redo_r;
   Real RedoMix(const Real sc[]);
   int cln_redo_m = 1;        // closure_redo_min: redos made in any case
-  Real cln_redo_w = 1.0;     // closure_redo_relax: a redo's closure moves this share
-                             // of the way to the end state's (1: all of it)
   bool ClosureRedo();
   void ClosureRedoSet();
   bool cln_cand_be = false;     // the step that made cln_mc ended with backward Euler

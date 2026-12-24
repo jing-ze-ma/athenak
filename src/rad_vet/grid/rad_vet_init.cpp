@@ -306,7 +306,6 @@ SolveArgs RadiationVet::MakeArgs() {
   x.cub = pmy_pack->pmesh->use_cubed_sphere;
   x.str1 = pmy_pack->pmesh->cart_str1;
   x.geo = x.sph || x.cub || x.str1;
-  x.fsf = cln_fsf;
   x.edep = cln_edep;
   x.sfo = cln_sfo;
   x.sfs = trk_fl ? cln_s.extent_int(1) - CLN_NSF : -1;
@@ -384,7 +383,6 @@ SolveArgs RadiationVet::MakeArgs() {
   x.mhd = fl.on && fl_mhd;
   x.phi = fl.phicc0;
   x.emag = emag0;
-  x.ffr = !cln_fsf;
   return x;
 }
 
