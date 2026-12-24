@@ -166,7 +166,11 @@ static void FceilDir(const SA *px, const FaceTabGrid &g) {
 //! emission's per E of its cell (an opaque cell's follows its E one to one: in the solve),
 //! fe = gl E_L - gr E_R; f the rays' whole flux; gc the part moving gas carries (CarryShare).
 //! T = 2 int mu e^-(t_L + t_R)/mu: the light that crosses both halves keeps the lines' own
-//! sum f0
+//! sum f0.  TRK_FF: all of f0; = 2: what f0 was above this law at the sweep, by the depths the
+//! lines saw (sfd, FaceHold), is added to the law at the present depths: f0 itself where no
+//! opacity has changed, and a flux that answers a cell's opacity at once.  f0 alone went on by
+//! the old opacity while the cell's own changed in the step: a cool cell on a steep opacity
+//! took ten times its light in one step
 
 struct FaceLight {
   Real hl = 0.0, hr = 0.0, gl = 0.0, gr = 0.0, fe = 0.0, f = 0.0, gc = 0.0;
@@ -177,7 +181,7 @@ template <typename SA, typename X3V>
 KOKKOS_INLINE_FUNCTION
 bool FaceLightOf(const SA &x, const X3V &x3v, const int n, const int m, const int k,
                  const int j, const int i, const Real jl, const Real jr, const Real f0,
-                 FaceLight &o) {
+                 FaceLight &o, const bool law = false) {
   const int kl = k - (n == 2), ji = j - (n == 1), il = i - (n == 0), q = x.sfs;
   Real wl, wr, tg[4];
   HcTauW(x, n, m, k, j, i, wl, wr, tg);
@@ -252,13 +256,38 @@ bool FaceLightOf(const SA &x, const X3V &x3v, const int n, const int m, const in
   o.hl = (ql > 0.0) ? hl*fmax(ol, 0.0)/ql*jl : 0.0;
   o.hr = (qr > 0.0) ? hr*fmax(or_, 0.0)/qr*jr : 0.0;
   const Real fn = fs + o.hl - o.hr + fv;
-  o.f = x.sff ? f0 : fn + tt*(f0 - fn);
+  const Real fd = law ? 0.0 : (x.sfd.extent_int(0) > 0) ? x.sfd(m,n,k,j,i) : f0 - fn;
+  o.f = law ? fn : fn + (x.sff ? fd + tt*(f0 - fn - fd) : tt*(f0 - fn));
   o.gl = fmax(gl, 0.0);
   o.gr = fmax(gr, 0.0);
   o.fe = o.gl*el - o.gr*er;
   o.el = el;
   o.er = er;
   return true;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void FaceHoldDir
+//! \brief FaceHold's faces normal to n
+
+template <int n, typename SA, typename X3V>
+static void FaceHoldDir(const SA *px, const FaceTabGrid &g, const X3V &x3v_,
+                        const DvceArray5D<Real> &d_) {
+  auto x3v = x3v_;
+  auto d = d_;
+  const int di = (n == 0), dj = (n == 1), dk = (n == 2);
+  SolveFor("cln_fhold", g.nmb1, g.ks, g.ke+dk, g.js, g.je+dj, g.is, g.ie+di,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const SA &x = *px;
+    d(m,n,k,j,i) = 0.0;
+    if (IsBoundaryFace(x, n, m, k, j, i)) return;
+    const Real jl = x.cs(m,CLN_JR,k-dk,j-dj,i-di), jr = x.cs(m,CLN_JR,k,j,i);
+    const Real f0 = BracketFace(x, n, m, k, j, i);
+    FaceLight fs;
+    if (jl > 0.0 && jr > 0.0 && FaceLightOf(x, x3v, n, m, k, j, i, jl, jr, f0, fs, true)) {
+      d(m,n,k,j,i) = f0 - fs.f;
+    }
+  });
 }
 
 //----------------------------------------------------------------------------------------
@@ -756,6 +785,32 @@ void RadiationVet::FaceBracket() {
     if (x.nf > 1) SbracketDir<1>(p, g, mgj, x3v);
     if (x.nf > 2) SbracketDir<2>(p, g, mgj, x3v);
   });
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::FaceHold
+//! \brief TRK_FF = 2, after a sweep and before the opacities are renewed: what the lines' sum
+//! through each face is above the face law's flux at the depths the lines saw (FaceLight)
+
+void RadiationVet::FaceHold() {
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int nmb1 = pmy_pack->nmb_thispack - 1;
+  if (cln_ffd.extent_int(0) != nmb1 + 1) {
+    cln_ffd = DvceArray5D<Real>("cln_ffd", nmb1 + 1, 3, cln_s.extent_int(2),
+                                cln_s.extent_int(3), cln_s.extent_int(4));
+  }
+  const SolveArgs x = MakeArgs();
+  const SolveArgs *px = DevArgs(x, 0);
+  const FaceTabGrid g{nmb1, indcs.ks, indcs.ke, indcs.js, indcs.je, indcs.is, indcs.ie};
+  auto x3v = pmy_pack->pcoord->x3v;
+  auto d = cln_ffd;
+  WithCase(x, [&](auto c) {
+    const auto *p = c.template As<5>(px);
+    FaceHoldDir<0>(p, g, x3v, d);
+    if (x.nf > 1) FaceHoldDir<1>(p, g, x3v, d);
+    if (x.nf > 2) FaceHoldDir<2>(p, g, x3v, d);
+  });
+  cln_ffhave = true;
 }
 
 //----------------------------------------------------------------------------------------
