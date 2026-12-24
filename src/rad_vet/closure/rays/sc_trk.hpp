@@ -25,7 +25,8 @@
 //! (their tables and old light are here alone).  The lines are cut into ng fixed runs
 //! (leaves, ray_trk_leaves), each tallied alone; leaves are added two by two, then four by
 //! four .., on a rank and on over the ranks, so the sums are the same bits on any number
-//! of ranks (a power of two up to ng) and in any MeshBlock layout.
+//! of ranks (up to ng) and in any MeshBlock layout.  A rank has leaves in a row, r ng/nr on; where
+//! they are no whole branch of the tree (nr no power of two) it hands on several sums (TrkShare).
 
 #include <array>
 #include <memory>
@@ -618,6 +619,18 @@ Real TrkTree(Real *x, const int n) {
 
 constexpr int kTrkRanks = 64;
 
+constexpr int kTrkOpen = 16;    // (more than 2 log2 of the leaves: a rank's sums)
+
+// the ranks' sums, in the leaves' order, added as the tree goes on (TrkShare)
+struct TrkSums {
+  int n = 1;
+  unsigned char a[kTrkRanks] = {}, b[kTrkRanks] = {};   // (n - 1 steps: x[a] += x[b])
+  KOKKOS_INLINE_FUNCTION Real operator()(Real *x) const {
+    for (int q = 0; q + 1 < n; ++q) {x[a[q]] += x[b[q]];}
+    return x[0];
+  }
+};
+
 // TrkData::kt (rays/sc_trk_shell.cpp), a cell's: K and half-range K, its share of light, the
 // half-range fluxes along theta, phi: h+ (2), h- (2)
 
@@ -743,6 +756,10 @@ struct TrkData {
   int64_t nfb = 0;                  // of the faces in rv, the light no cell keeps behind them
   int ng = 1, nr = 1, me = 0;
   int np = 1;                 // ranks a node (TrkNode)
+  // rank r's leaves [lo[r], lo[r+1]), its sums [so[r], so[r+1]) of ts.n (whole branches, the
+  // widest its leaves have); where the own ones lie in us, bus
+  std::vector<int> lo, so, at;
+  TrkSums ts;
   std::vector<int> lr;        // rank r's lines [lr[r], lr[r+1])
   size_t sa = 0;              // own segments: from this one of all on
   std::vector<int> lf;        // own leaf f's lines [lf[f], lf[f+1])
@@ -875,7 +892,7 @@ template <> inline TrkStep<TRK_CS> TrkLaneStep<TRK_CS>(const TrkData &D) {
 void TrkCut(TrkData &D, const int ic);   // (the lines' parts below shell ic)
 void TrkRanges(TrkData &D);              // (the batches of the present cut and store)
 void TrkHold(TrkData &D, const int m);   // (TrkPts for the interval m, both stars')
-void TrkSumRanks(TrkData &D, const DvceArray2D<Real> &a);
+void TrkSumRanks(TrkData &D, const std::vector<DvceArray2D<Real>> &a);
 void TrkWalkRate(TrkData &D);
 void TrkPack(TrkData &D, const bool dop);   // (cs, gd, be -> co)
 void TrkNodes(TrkData &D, const bool dop);  // (ray_trk_wall: cs -> nw)

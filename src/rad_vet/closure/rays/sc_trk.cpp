@@ -102,6 +102,43 @@ int TrkNode(const int nr, const int ask) {
   return np;
 }
 
+// the leaves over the ranks and the branches of the tree that each rank's make: from its first
+// leaf on the widest that begins there and ends inside.  Returns how many sums are open at once
+int TrkShare(TrkData &D) {
+  const int ng = D.ng, nr = D.nr;
+  std::vector<std::array<int, 2>> q;   // (a branch: its first leaf, how many)
+  D.lo = {0}; D.so = {0};
+  for (int r = 0; r < nr; ++r) {
+    D.lo.push_back(static_cast<int>(static_cast<int64_t>(r + 1)*ng/nr));
+    for (int f = D.lo[r], w; f < D.lo[r+1]; f += w) {
+      for (w = 1; f % (2*w) == 0 && f + 2*w <= D.lo[r+1]; ) {w *= 2;}
+      q.push_back({f, w});
+    }
+    D.so.push_back(q.size());
+  }
+  D.ts.n = q.size();
+  if (D.ts.n > kTrkRanks) {TrkFatal("ray_trk_leaves: more than 64 sums of the ranks");}
+  std::vector<std::array<int, 3>> up;
+  int k = 0;
+  for (int i = 0; i < D.ts.n; ++i) {
+    up.push_back({q[i][0], q[i][1], i});
+    while (up.size() > 1) {   // (two halves of one branch)
+      const auto y = up.back();
+      auto &x = up[up.size()-2];
+      if (x[1] != y[1] || x[0] % (2*x[1]) != 0) {break;}
+      D.ts.a[k] = x[2]; D.ts.b[k++] = y[2];
+      x[1] *= 2;
+      up.pop_back();
+    }
+  }
+  int n = 0, open = 0;   // (this rank's stack, TrkLeaves)
+  for (int f = D.lo[D.me]; f < D.lo[D.me+1]; ++f) {
+    open = std::max(open, ++n);
+    for (int g = f, w = 1; (g & 1) && f + 1 - 2*w >= D.lo[D.me]; g >>= 1, w *= 2) {--n;}
+  }
+  return open;
+}
+
 // n bytes at x to or from rank r
 struct TrkMsg {
   char *x;
@@ -320,7 +357,11 @@ void TrkReduce(TrkData &D) {
     q.push_back({reinterpret_cast<char *>(x), static_cast<int64_t>(n*sizeof(Real)), r, in});
   };
   int64_t t0 = 0, mx = 0;
-  for (int r = 0; r < nr; ++r) {mx = std::max(mx, TRK_N*(D.rb[r+1] - D.rb[r]));}
+  int ms = 0;   // (the most sums of a rank)
+  for (int r = 0; r < nr; ++r) {
+    mx = std::max(mx, TRK_N*(D.rb[r+1] - D.rb[r]));
+    ms = std::max(ms, D.so[r+1] - D.so[r]);
+  }
   auto at = [&](const int r) {return TRK_N*D.rb[r] + t0;};
   auto num = [&](const int r) {
     return std::min(std::max<int64_t>(TRK_N*(D.rb[r+1] - D.rb[r]) - t0, 0), D.rp);
@@ -341,7 +382,35 @@ void TrkReduce(TrkData &D) {
   };
   for (; t0 < mx; t0 += D.rp) {
     q.clear();
-    if (np > 1) {   // on the node
+    if (np == nr) {   // in one step: all ranks' sums of the own cells
+      const int s0 = D.so[me], s1 = D.so[me+1];
+      const int64_t n = num(me), o0 = at(me);
+      auto to = [&](const int s) {return (s < s0) ? s : s - (s1 - s0);};
+      for (int j = 0; j < ms; ++j) {   // (a rank's sums one after the other)
+        q.clear();
+        for (int r = 0; r < nr; ++r) {
+          if (r != me && D.so[r] + j < D.so[r+1]) {msg(v.data() + to(D.so[r] + j)*n, n, r, true);}
+        }
+        for (int r = 0; r < nr; ++r) {
+          if (r != me && s0 + j < s1) {msg(D.us[D.at[j]].data() + at(r), num(r), r, false);}
+        }
+        TrkWire(q, D);
+      }
+      const TrkSums ts = D.ts;
+      Kokkos::Array<Real *, kTrkOpen> own;
+      for (int j = 0; j < s1 - s0; ++j) {own[j] = D.us[D.at[j]].data() + o0;}
+      Kokkos::parallel_for("trk_reduce", Kokkos::RangePolicy<DevExeSpace,
+                           Kokkos::IndexType<int64_t>>(0, n),
+      KOKKOS_LAMBDA(const int64_t t) {
+        Real x[kTrkRanks];
+        for (int s = 0; s < ts.n; ++s) {
+          x[s] = (s < s0) ? v(s*n + t) : (s < s1) ? own[s-s0][t] : v((s - (s1 - s0))*n + t);
+        }
+        u(o0 + t) = ts(x);
+      });
+      continue;
+    }
+    if (np > 1) {   // on the node (the ranks a power of two)
       int64_t o = 0;
       for (int r = l; r < nr; r += np) {
         for (int p = 0; p < np; ++p) {
@@ -371,20 +440,30 @@ void TrkReduce(TrkData &D) {
 }
 
 // a small array's parts of all ranks, summed on every rank
-void TrkTreeHost(const TrkData &D, const DvceArray2D<Real> &a) {
+// (a: the own sums'; the whole one into the first)
+void TrkTreeHost(const TrkData &D, const std::vector<DvceArray2D<Real>> &a) {
 #if MPI_PARALLEL_ENABLED
   if (D.nr == 1) {return;}
-  auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), a);
-  const int n = h.size(), nr = D.nr;
-  std::vector<Real> g(static_cast<size_t>(n)*nr);
-  MPI_Allgather(h.data(), n, MPI_ATHENA_REAL, g.data(), n, MPI_ATHENA_REAL,
-                MPI_COMM_WORLD);
+  const int n = a[0].size();
+  std::vector<Real> g(static_cast<size_t>(n)*D.ts.n);
+  auto h = Kokkos::create_mirror_view(a[0]);
+  for (size_t j = 0; j < a.size(); ++j) {
+    Kokkos::deep_copy(h, a[j]);
+    std::copy(h.data(), h.data() + n, g.data() + static_cast<size_t>(D.so[D.me] + j)*n);
+  }
+  std::vector<int> num, at;
+  for (int r = 0; r < D.nr; ++r) {
+    num.push_back((D.so[r+1] - D.so[r])*n);
+    at.push_back(D.so[r]*n);
+  }
+  MPI_Allgatherv(MPI_IN_PLACE, 0, MPI_DATATYPE_NULL, g.data(), num.data(), at.data(),
+                 MPI_ATHENA_REAL, MPI_COMM_WORLD);
   for (int q = 0; q < n; ++q) {
     Real x[kTrkRanks];
-    for (int r = 0; r < nr; ++r) {x[r] = g[static_cast<size_t>(r)*n + q];}
-    h.data()[q] = TrkTree(x, nr);
+    for (int s = 0; s < D.ts.n; ++s) {x[s] = g[static_cast<size_t>(s)*n + q];}
+    h.data()[q] = D.ts(x);
   }
-  Kokkos::deep_copy(a, h);
+  Kokkos::deep_copy(a[0], h);
 #endif
 }
 
@@ -490,24 +569,29 @@ Real TrkTurn(TrkData &D, const bool first) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void TrkSumRanks
-//! \brief all ranks' parts of a, summed as the leaves are, on every rank
+//! \brief all ranks' sums a (the own ones), added as the leaves are, on every rank into a[0]
 
-void TrkSumRanks(TrkData &D, const DvceArray2D<Real> &a) {
+void TrkSumRanks(TrkData &D, const std::vector<DvceArray2D<Real>> &a) {
 #if MPI_PARALLEL_ENABLED
   if (D.nr == 1) {return;}
-  const int nr = D.nr, n = a.size(), n0 = a.extent(0);
+  const int nr = D.nr, n = a[0].size();
   auto v = D.rv;
-  const int64_t o = static_cast<int64_t>(D.me)*n;
-  Kokkos::parallel_for("trk_ts0", Kokkos::RangePolicy<DevExeSpace>(0, n),
-  KOKKOS_LAMBDA(const int q) {v(o + q) = a(q % n0, q/n0);});
+  for (size_t j = 0; j < a.size(); ++j) {
+    const int64_t o = static_cast<int64_t>(D.so[D.me] + j)*n;
+    const DvceArray1D<Real> y(a[j].data(), n);
+    Kokkos::parallel_for("trk_ts0", Kokkos::RangePolicy<DevExeSpace>(0, n),
+    KOKKOS_LAMBDA(const int q) {v(o + q) = y(q);});
+  }
   std::vector<int64_t> at(nr + 1);
-  for (int r = 0; r <= nr; ++r) {at[r] = static_cast<int64_t>(r)*n;}
+  for (int r = 0; r <= nr; ++r) {at[r] = static_cast<int64_t>(D.so[r])*n;}
   TrkAll(v, at, D);
+  const DvceArray1D<Real> z(a[0].data(), n);
+  const TrkSums ts = D.ts;
   Kokkos::parallel_for("trk_ts1", Kokkos::RangePolicy<DevExeSpace>(0, n),
   KOKKOS_LAMBDA(const int q) {
     Real x[kTrkRanks];
-    for (int r = 0; r < nr; ++r) {x[r] = v(static_cast<int64_t>(r)*n + q);}
-    a(q % n0, q/n0) = TrkTree(x, nr);
+    for (int s = 0; s < ts.n; ++s) {x[s] = v(static_cast<int64_t>(s)*n + q);}
+    z(q) = ts(x);
   });
 #endif
 }
@@ -523,7 +607,8 @@ void TrkPorts(TrkData &D, const trk::Rungs &g, const std::vector<trk::Line> &all
   TrkRungs &N = D.rn;
   N = TrkRungs();
   if (g.f0 < 0) {return;}
-  const int ng = D.ng, nr = D.nr, nf = ng/nr, nl = D.nl, la = D.lr[D.me];
+  const int ng = D.ng, nr = D.nr, l0 = D.lo[D.me], nf = D.lo[D.me+1] - l0;
+  const int nl = D.nl, la = D.lr[D.me];
   if (ng > kTrkRanks) {TrkFatal("ray_trk_merge: at most 64 leaves");}
   size_t ni = 0;
   for (auto &l : all) {ni = std::max<size_t>(ni, l.id + 1);}
@@ -536,9 +621,9 @@ void TrkPorts(TrkData &D, const trk::Rungs &g, const std::vector<trk::Line> &all
     if (!g.on[k]) {continue;}
     const int p0 = c.size();
     N.k.push_back(k);
-    for (int f = 0; f <= ng; ++f) {
+    for (int f = 0, a = 0; f <= ng; ++f) {
       N.f.push_back(static_cast<int>(c.size()) - p0);
-      if (f % nf == 0) {N.o.push_back(c.size() - p0);}
+      if (f == D.lo[a]) {N.o.push_back(c.size() - p0); ++a;}
       for (int l = (f < ng) ? lf[f] : 0; f < ng && l < lf[f+1]; ++l) {
         const trk::Line &q = all[l];
         if (q.core < 2 || q.c0[0] != k) {continue;}
@@ -558,7 +643,7 @@ void TrkPorts(TrkData &D, const trk::Rungs &g, const std::vector<trk::Line> &all
     const int np = N.p.back() - p0;
     for (int f = 0; f < nf; ++f) {
       std::vector<std::vector<std::array<int, 2>>> at(np);
-      for (int l = lf[D.me*nf+f]; l < lf[D.me*nf+f+1]; ++l) {
+      for (int l = lf[l0+f]; l < lf[l0+f+1]; ++l) {
         for (int d = 0; d < 2; ++d) {
           const int t = all[l].to[d];
           if (t >= 0 && all[l].e[d][0] == k - 1) {at[port[t]-p0].push_back({l, d});}
@@ -596,7 +681,7 @@ void TrkPorts(TrkData &D, const trk::Rungs &g, const std::vector<trk::Line> &all
 template <int G, bool TD>
 void TrkPassUp(TrkData &D, const int q) {
   const TrkRungs &N = D.rn;
-  const int n3 = D.n3, nr = D.nr, me = D.me, nf = D.ng/nr, ng = D.ng;
+  const int n3 = D.n3, nr = D.nr, me = D.me, l0 = D.lo[me], nf = D.lo[me+1] - l0, ng = D.ng;
   const int np = N.p[q+1] - N.p[q], p0 = N.p[q], m0 = N.m[q];
   const int64_t *o = &N.o[q*(nr + 1)];
   const TrkPort x(N.x.data(), n3, TD);
@@ -632,12 +717,12 @@ void TrkPassUp(TrkData &D, const int q) {
       if constexpr (TD) {for (int c = 0; c < 3; ++c) {x.F(to, c, a) = static_cast<float>(v[c]);}}
     }
   });
-  const int64_t mo = o[me+1] - o[me], one = nf*mo;
+  const int64_t mo = o[me+1] - o[me];
   std::vector<TrkMsg> q_;
   for (int a = 0; a < nr; ++a) {
     if (a != me) {
-      q_.push_back({reinterpret_cast<char *>(x.x + (al + a*one)*l),
-                    static_cast<int64_t>(one*l*sizeof(Real)), a, true});
+      q_.push_back({reinterpret_cast<char *>(x.x + (al + D.lo[a]*mo)*l),
+                    static_cast<int64_t>((D.lo[a+1] - D.lo[a])*mo*l*sizeof(Real)), a, true});
     }
   }
   for (int a = 0; a < nr; ++a) {
@@ -655,8 +740,7 @@ void TrkPassUp(TrkData &D, const int q) {
     const int k = t % n3;
     Real y[kTrkRanks];
     auto from = [&](const int f) {
-      const int a = f/nf;
-      return ((a == me) ? mine : al + a*one) + (f % nf)*mo + p;
+      return ((f >= l0 && f < l0 + nf) ? mine + (f - l0)*mo : al + f*mo) + p;
     };
     for (int f = 0; f < ng; ++f) {y[f] = x.D(from(f), k);}
     x.D(up + p, k) = TrkTree(y, ng)/w(pm + p);
@@ -820,11 +904,13 @@ void RadiationVet::TrkSetup(int i0) {
   D.n1 = n1; D.n3 = n3;
   D.nr = global_variable::nranks; D.me = global_variable::my_rank;
   D.ng = trk_leaves;
-  if (D.ng < 1 || (D.ng & (D.ng - 1)) != 0 || D.nr > D.ng || D.ng % D.nr != 0 ||
-      D.nr > kTrkRanks) {
-    TrkFatal("ray_trk_leaves a power of two, the ranks a power of two up to it (64)");
+  if (D.ng < 1 || (D.ng & (D.ng - 1)) != 0 || D.nr > D.ng) {
+    TrkFatal("ray_trk_leaves a power of two, not less than the " + std::to_string(D.nr) +
+             " ranks");
   }
-  D.np = TrkNode(D.nr, trk_node);
+  const int nop = TrkShare(D);
+  // (a node's ranks' sums are a branch of the tree where the ranks are a power of two)
+  D.np = ((D.nr & (D.nr - 1)) == 0) ? TrkNode(D.nr, trk_node) : D.nr;
   D.ce.g = cub ? TRK_CS : (box ? TRK_CART : TRK_SP);
   D.ce.l3 = l3; D.ce.flat = flat;
   for (int d = 0; d < 2; ++d) {D.ce.op[d] = box && Mb.open[d];}
@@ -1187,8 +1273,8 @@ void RadiationVet::TrkSetup(int i0) {
     std::swap(all, T);
   }
   lf.push_back(nlg);
-  const int nlf = D.ng/D.nr;
-  for (int r = 0; r <= D.nr; ++r) {D.lr.push_back(lf[r*nlf]);}
+  const int lf0 = D.lo[D.me], nlf = D.lo[D.me+1] - lf0;   // (the own leaves)
+  for (int r = 0; r <= D.nr; ++r) {D.lr.push_back(lf[D.lo[r]]);}
   const int la = D.lr[D.me], nl = D.lr[D.me+1] - la;
   const size_t s1 = all[la].s0, nw = all[la+nl-1].s0 + all[la+nl-1].ns - s1;
   const std::vector<trk::Line> mine(all.begin() + la, all.begin() + la + nl);
@@ -1223,7 +1309,7 @@ void RadiationVet::TrkSetup(int i0) {
   const size_t np = 4*TRK_PN*static_cast<size_t>(nc);
   std::vector<std::vector<double>> pf(nlf, std::vector<double>(np, 0.0));
   for (int f = 0; f < nlf; ++f) {
-    for (int l = lf[D.me*nlf+f] - la; l < lf[D.me*nlf+f+1] - la; ++l) {
+    for (int l = lf[lf0+f] - la; l < lf[lf0+f+1] - la; ++l) {
       for (int64_t s = S.ln[l].s0; s < S.ln[l].s0 + S.ln[l].ns; ++s) {
         const trk::Seg &g = S.sg[s];
         const double w = 2.0*S.ln[l].wd*S.wl[s];
@@ -1374,7 +1460,7 @@ void RadiationVet::TrkSetup(int i0) {
   }
   Kokkos::deep_copy(D.ro, ro);
   Put(D.ar, "trk_ar", ar);
-  for (int f = 0; f <= nlf; ++f) {D.lf.push_back(lf[D.me*nlf + f] - la);}
+  for (int f = 0; f <= nlf; ++f) {D.lf.push_back(lf[lf0 + f] - la);}
   D.mir[0] = (ibc_x1min == VET_IBC_REFLECT);
   D.mir[1] = (ibc_x1max == VET_IBC_REFLECT);
   if (box && vet_x1per) {
@@ -1511,7 +1597,7 @@ void RadiationVet::TrkSetup(int i0) {
   std::vector<std::vector<int>> bj(nlf*nct);
   for (int l = 0, f = 0; l < nl; ++l) {
     const trk::Line &q = S.ln[l];
-    while (la + l >= lf[D.me*nlf + f + 1]) {++f;}
+    while (la + l >= lf[lf0 + f + 1]) {++f;}
     s0[l] = q.s0 + no; core[l] = (q.core == 1);
     lw[l] = q.wd/D.w;
     for (int s = 0; s < q.ns; ++s) {sg[s0[l]+s].l = l;}
@@ -1553,30 +1639,43 @@ void RadiationVet::TrkSetup(int i0) {
   D.hor = trk_holdr;
   if (trk_old != 0) {TrkHold(D, TrkHoldNow());}
   // (leaf after leaf the sums of a tree's open branches; with rungs every leaf's own)
-  for (int q = nlf; q > 0; q = (D.rn.n > 0) ? q - 1 : q/2) {
+  for (int q = (D.rn.n > 0) ? nlf : nop; q > 0; --q) {
     D.us.push_back(DvceArray1D<Real>());
     D.bus.push_back(DvceArray2D<Real>("trk_bu", 5, nbu*n3));
   }
+  for (int s = D.so[D.me], f = 0; s < D.so[D.me+1]; ++s) {   // (the own sums' places)
+    D.at.push_back((D.rn.n > 0) ? f : s - D.so[D.me]);
+    int w = 1;
+    while ((lf0 + f) % (2*w) == 0 && f + 2*w <= nlf) {w *= 2;}
+    f += w;
+  }
+  if (D.at.size() > static_cast<size_t>(kTrkOpen)) {TrkFatal("too many open sums");}
   D.nu = TRK_N*nt;
   if (D.nr > 1) {
     const int nf = std::max(id.nx2*id.nx3, id.nx1*std::max(id.nx2, id.nx3));
     // (TrkReduce: the parts of the node's ranks, then of the nodes, by runs that fit into
     // what is free then: the second tally or a batch's light; whole messages of TrkWire)
     const int64_t w = 1 << 21, nn = (D.nr + D.np - 1)/D.np;
-    int64_t sp = (D.us.size() > 1) ? std::max(D.nq, D.nu) : D.nq;
+    int64_t sp = (D.us.size() > 1 && D.at.size() == 1) ? std::max(D.nq, D.nu) : D.nq;
 #if MPI_PARALLEL_ENABLED
     MPI_Allreduce(MPI_IN_PLACE, &sp, 1, MPI_INT64_T, MPI_MIN, MPI_COMM_WORLD);
 #endif
-    D.rp = std::max(sp/std::max<int64_t>((D.np - 1)*nn, nn - 1)/w*w, w);
+    int64_t in = std::max<int64_t>((D.np - 1)*nn, nn - 1);   // (the most parts that come in)
+    if (D.np == D.nr) {
+      in = 0;
+      for (int r = 0; r < D.nr; ++r) {in = std::max<int64_t>(in, D.ts.n - (D.so[r+1] - D.so[r]));}
+    }
+    D.rp = std::max(sp/in/w*w, w);
     auto num = [&](const int r) {return std::min(TRK_N*(D.rb[r+1] - D.rb[r]), D.rp);};
     int64_t nv = 0;
     for (int r = D.me % D.np; r < D.nr; r += D.np) {nv += (D.np - 1)*num(r);}
     nv = std::max(nv, (D.nr/D.np - 1)*num(D.me));
+    if (D.np == D.nr) {nv = (D.ts.n - (D.so[D.me+1] - D.so[D.me]))*num(D.me);}
     // (what else crosses lies there too, a thing at a time: TrkData::rv)
     D.nsd = cub ? 5 : 3;
     D.nfb = static_cast<int64_t>(pm->nmb_total)*5*D.nsd*nf;
-    const int64_t nbb = static_cast<int64_t>(D.nr)*5*nbu*n3;
-    const int64_t nhv = static_cast<int64_t>(D.nr)*std::max(TRK_N*nc, 5*nbu);
+    const int64_t nbb = static_cast<int64_t>(D.ts.n)*5*nbu*n3;
+    const int64_t nhv = static_cast<int64_t>(D.ts.n)*std::max(TRK_N*nc, 5*nbu);
     D.nv = std::max({nv, D.nfb + nbb, nhv});
   }
   TrkScratch();
@@ -1619,12 +1718,14 @@ void RadiationVet::TrkSetup(int i0) {
   Kokkos::deep_copy(D.gd, TrkSlope{0.0, 0.0, 0.0});
   TrkPack(D, false);
   TrkLeaves(D, 0.0, [](const int) {});
-  D.iso = DvceArray2D<Real>("trk_iso", TRK_N, nc);
-  D.biso = DvceArray2D<Real>("trk_biso", 5, nbu);
-  auto u = D.us[0];
-  auto iso = D.iso, bu = D.bus[0], bis = D.biso;
   const TrkMap mp = D.mp;
   const TrkCells ce = D.ce;
+  std::vector<DvceArray2D<Real>> isos, bisos;   // (the own sums')
+  for (const int y : D.at) {
+  auto u = D.us[y];
+  DvceArray2D<Real> iso("trk_iso", TRK_N, nc), bu = D.bus[y], bis("trk_biso", 5, nbu);
+  isos.push_back(iso);
+  bisos.push_back(bis);
   par_for("trk_iso", DevExeSpace(), 0, nc - 1, 0, TRK_N - 1,
   KOKKOS_LAMBDA(const int c, const int v) {
     const TrkPos a = ce.Mesh(static_cast<int64_t>(c)*n3);
@@ -1633,8 +1734,11 @@ void RadiationVet::TrkSetup(int i0) {
   });
   par_for("trk_isob", DevExeSpace(), 0, nbu - 1, 0, 4,
   KOKKOS_LAMBDA(const int j, const int v) {bis(v,j) = bu(v,j*n3);});
-  TrkTreeHost(D, iso);
-  TrkTreeHost(D, bis);
+  }
+  TrkTreeHost(D, isos);
+  TrkTreeHost(D, bisos);
+  D.iso = isos[0];
+  D.biso = bisos[0];
   // (a box's cells are sampled alike: no such error there)
   if (trk_shell && !box) {
     TrkShellSet(D);
@@ -2624,7 +2728,10 @@ void RadiationVet::TrkBookOn(TrkData &D, const int ib, const Real top, const int
 
 // the other ranks' parts (nv) lie in a sum that is free once the leaves are added: the
 // second tally, or with one leaf a rank the batch's light, as large as the larger of both.
-static bool TrkSecond(const TrkData &D) {return D.us.size() > 1 && D.nu >= D.nv;}
+// (not where it is one of several own sums)
+static bool TrkSecond(const TrkData &D) {
+  return D.us.size() > 1 && D.at.size() == 1 && D.nu >= D.nv;
+}
 static int64_t TrkScratchLight(const TrkData &D) {
   return TrkSecond(D) ? D.nq : std::max(D.nq, D.nv);
 }
@@ -2638,7 +2745,7 @@ template <class T> static int64_t TrkReals(const int64_t n) {
 }
 // (the light at two rungs; td: with what of it is of the past)
 static int64_t TrkRungLight(const TrkData &D, const bool td) {
-  return (D.rn.n > 0) ? D.rn.Num(D.ng/D.nr, D.ng, TrkPort::Row(D.n3, td)) : 0;
+  return (D.rn.n > 0) ? D.rn.Num(D.lo[D.me+1] - D.lo[D.me], D.ng, TrkPort::Row(D.n3, td)) : 0;
 }
 // (ray_trk_wall: a batch's crossings' mean S, one number beside TrkLight's three)
 static int64_t TrkScratchMean(const TrkData &D) {
@@ -2762,8 +2869,8 @@ void RadiationVet::TrkScratchDrop() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::TrkLeaves
-//! \brief the own batches, walked and booked, the leaves added as a tree: this rank's part
-//! in us[0], bus[0]
+//! \brief the own batches, walked and booked, the leaves added as a tree: this rank's sums
+//! in us, bus at D.at (one, at 0, where the ranks are a power of two)
 
 void RadiationVet::TrkLeaves(TrkData &D, const Real top,
                              const std::function<void(int)> &walk, const bool sides) {
@@ -2780,7 +2887,7 @@ void RadiationVet::TrkLeaves(TrkData &D, const Real top,
     KOKKOS_LAMBDA(const int t) {for (int r = 0; r < 5; ++r) {v(r,t) += w(r,t);}});
   };
   const bool all = (D.rn.n > 0);   // (all leaves at once: each its tally to the end)
-  const int nlf = D.lf.size() - 1;
+  const int nlf = D.lf.size() - 1, l0 = D.lo[D.me];
   int e0 = 0, e1 = 1, r0 = 0, nc = 0;   // (a layer's batches; the runs of shells ready then)
   for (int f = 0; f < nlf && all; ++f) {Kokkos::deep_copy(D.bus[f], 0.0);}
   for (int b = 0; b < D.nb; ++b) {
@@ -2801,8 +2908,8 @@ void RadiationVet::TrkLeaves(TrkData &D, const Real top,
     }
     if (all || !D.rg[b].last) {continue;}
     phase("ph:trk_tree");
-    int h = 0;
-    for (; !up.empty() && up.back() == h; ++h) {
+    int h = 0;   // (only the right half of a branch is added, to the left one)
+    for (int g = l0 + D.rg[b].f; (g & 1) && !up.empty() && up.back() == h; ++h, g >>= 1) {
       up.pop_back();
       add(up.size(), up.size() + 1);
     }
@@ -2810,7 +2917,7 @@ void RadiationVet::TrkLeaves(TrkData &D, const Real top,
   }
   phase("ph:trk_tree");
   for (int m = 1; all && m < nlf; m *= 2) {
-    for (int f = 0; f + m < nlf; f += 2*m) {add(f, f + m);}
+    for (int f = (2*m - l0 % (2*m)) % (2*m); f + 2*m <= nlf; f += 2*m) {add(f, f + m);}
   }
 }
 
@@ -3562,26 +3669,30 @@ void RadiationVet::TrkPass() {
     std::vector<int64_t> o, ob;
     for (int q = 0; q < D.nr; ++q) {
       o.push_back(static_cast<int64_t>(pmy_pack->pmesh->gids_eachrank[q])*5*nsd*nf);
-      ob.push_back(static_cast<int64_t>(q)*5*nbu*n3);
+      ob.push_back(static_cast<int64_t>(D.so[q])*5*nbu*n3);
     }
     o.push_back(static_cast<int64_t>(pmy_pack->pmesh->nmb_total)*5*nsd*nf);
-    ob.push_back(static_cast<int64_t>(D.nr)*5*nbu*n3);
+    ob.push_back(static_cast<int64_t>(D.ts.n)*5*nbu*n3);
     TrkAll(fb, o, D);
     // the light no cell keeps: a sum over the ranks
     const DvceArray1D<Real> bb(D.rv.data() + D.nfb, D.nv - D.nfb);
-    const int nr = D.nr, me = D.me;
+    const TrkSums ts = D.ts;
     const int64_t nn = 5*static_cast<int64_t>(nbu)*n3;
-    Kokkos::parallel_for("trk_bb0", Kokkos::RangePolicy<DevExeSpace>(0, nbu*n3),
-    KOKKOS_LAMBDA(const int t) {
-      for (int r = 0; r < 5; ++r) {bb(me*nn + static_cast<int64_t>(t)*5 + r) = bu(r,t);}
-    });
+    for (size_t y = 0; y < D.at.size(); ++y) {
+      const int64_t o0 = (D.so[D.me] + y)*nn;
+      auto by = D.bus[D.at[y]];
+      Kokkos::parallel_for("trk_bb0", Kokkos::RangePolicy<DevExeSpace>(0, nbu*n3),
+      KOKKOS_LAMBDA(const int t) {
+        for (int r = 0; r < 5; ++r) {bb(o0 + static_cast<int64_t>(t)*5 + r) = by(r,t);}
+      });
+    }
     TrkAll(bb, ob, D);
     Kokkos::parallel_for("trk_bb1", Kokkos::RangePolicy<DevExeSpace>(0, nbu*n3),
     KOKKOS_LAMBDA(const int t) {
       for (int r = 0; r < 5; ++r) {
         Real x[kTrkRanks];
-        for (int q = 0; q < nr; ++q) {x[q] = bb(q*nn + static_cast<int64_t>(t)*5 + r);}
-        bu(r,t) = TrkTree(x, nr);
+        for (int q = 0; q < ts.n; ++q) {x[q] = bb(q*nn + static_cast<int64_t>(t)*5 + r);}
+        bu(r,t) = ts(x);
       }
     });
   }

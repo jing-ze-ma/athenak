@@ -295,8 +295,15 @@ void TrkShellStar(TrkData &D, const bool dop) {
 //! \brief from the mean star's tallies what the cells and faces subtract; top: TrkBook's
 
 void TrkShellTell(TrkData &D, const Real top) {
-  TrkSumRanks(D, D.kt);
-  TrkSumRanks(D, D.kb);
+  {
+    std::vector<DvceArray2D<Real>> t, b;   // (the own sums'; the first are kt, kb)
+    for (const int y : D.at) {
+      t.push_back(DvceArray2D<Real>(D.mn->us[y].data(), D.kt.extent(0), D.kt.extent(1)));
+      b.push_back(D.mn->bus[y]);
+    }
+    TrkSumRanks(D, t);
+    TrkSumRanks(D, b);
+  }
   const int n1 = D.n1, ic = D.ic, nc = D.nc;
   const TrkCells ce = D.ce;
   auto u = D.kt, ks = D.ks, kf = D.kf, iso = D.iso;
