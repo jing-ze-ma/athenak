@@ -967,7 +967,7 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
   const bool cm = (GW >= TRK_WALL) && (std::getenv("TRK_CM") != nullptr);
   const bool ck = cm && (std::getenv("TRK_CK") != nullptr);
   const bool nn = ck && (std::getenv("TRK_NN") != nullptr);
-  Kokkos::View<Real[4], DevExeSpace> ng("trk_ng");
+  Kokkos::View<Real[5], DevExeSpace> ng("trk_ng");
   const TrkSer ks;
   auto ar = D.ar;
   const bool own = (GW >= TRK_WALL) && !D.ld && (cm || std::getenv("TRK_OS") != nullptr);
@@ -1001,7 +1001,7 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
     constexpr int la = 4;
     TrkReal ia[la+1] = {};
     float xa[la+1] = {};
-    Real s0 = 0.0, s1 = 0.0, s2 = 0.0, Y = 0.0, af[3] = {0.0, 0.0, 0.0};
+    Real s0 = 0.0, s1 = 0.0, s2 = 0.0, Y = 0.0, af[3] = {0.0, 0.0, 0.0}, ln = 0.0;
     if (ck) {
       const TrkArea A = ar(pl.r);
       af[0] = 0.5*(A.r0 + A.r1); af[1] = 0.5*(A.t0 + A.t1); af[2] = 0.5*(A.p0 + A.p1);
@@ -1057,6 +1057,7 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
             if (i0 < 0.0) {
               Kokkos::atomic_add(&ng(1), 1.0);
               Kokkos::atomic_add(&ng(2), -L*i0);
+              ln -= L*i0;
             }
           }
         } else {
@@ -1111,6 +1112,9 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
     }
     Real m[TRK_F] = {J, K1, K2, K5, hp0, hp1, hp2, hm0, hm1, hm2, m0, m1, m2, p0, p1,
                            p2, p3, p4, p5, p6, p7, p8, C1, X};
+    if (nn && ln > 0.0) {   // (the cell's worst: its light below 0 over |J| of this way)
+      Kokkos::atomic_max(&ng(4), ln/Kokkos::fmax(Kokkos::fabs(J), 1.0e-300));
+    }
     if (cm && !ck) {   // (X so far, the depth's part, is taken out here; the closure takes the rest)
       const Real y = X/static_cast<Real>(ct(t).chi);
       for (int r = 0; r < TRK_C1 && y != 0.0; ++r) {m[r] -= y*((r == TRK_J) ? 1.0 : TrkEven(r));}
@@ -1126,13 +1130,14 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
     }
   });
   if (nn) {
-    static Real sum[4] = {0.0, 0.0, 0.0, 0.0};
+    static Real sum[5] = {0.0, 0.0, 0.0, 0.0, 0.0};
     static int calls = 0;
     auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), ng);
     for (int q = 0; q < 4; ++q) {sum[q] += h(q);}
+    sum[4] = std::max(sum[4], h(4));
     if ((++calls % 20) == 0) {
-      std::printf("TRK_NN crossings %g below 0 %g light %g of %g\n", sum[0], sum[1], sum[2],
-                  sum[3]);
+      std::printf("TRK_NN crossings %g below 0 %g light %g of %g, worst cell %g\n", sum[0], sum[1],
+                  sum[2], sum[3], sum[4]);
     }
   }
   if (!sides) {return;}
