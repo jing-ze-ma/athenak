@@ -29,7 +29,6 @@
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 #include "rad_vet/closure/rad_vet_moments.hpp"
 #include "rad_vet/closure/rays/sc_segment.hpp"
-#include "rad_vet/closure/rays/sc_wall_table.hpp"
 #include "rad_vet/rad_vet_phase.hpp"
 #include "utils/deep_copy_across.hpp"
 #include "utils/imex_sdirk2.hpp"
@@ -73,7 +72,7 @@ void RadiationVet::ClosureExtrap() {
   const Real time = pmy_pack->pmesh->time;
   const Real dt = pmy_pack->pmesh->dt;
   cln_nguard = 0;
-  if (t2_solve == VET_T2S_STAGE1) {cln_used1 = false; cln_rotx = false;}
+  if (t2_solve == VET_T2S_STAGE1) {cln_used1 = false;}
   if (t2_solve != VET_T2S_STAGE2) cln_tp = 1.0e300;
   // stage 2: the line through two stage-1 sets, the last not from backward Euler, a
   // restart or a ring jump
@@ -149,11 +148,6 @@ void RadiationVet::ClosureExtrap() {
     cln_tp = (shifted && pok && tprev < cln_tn) ? tprev : 1.0e300;
   }
   if (t2_solve == VET_T2S_STAGE1) cln_to = use1 ? tprev : 1.0e300;
-  // a rotating set: an anchor of stage 1's closure in another rotation block (set)
-  if (t2_solve == VET_T2S_STAGE1 && ScRotOn()) {
-    auto blk = [&](const Real t) {return std::floor(t/vgd_rot_dt);};
-    cln_rotx = (blk(cln_tn) != blk(ts)) || (use1 && blk(tprev) != blk(ts));
-  }
   auto ma = (use1 || use2) ? cln_mo : cln_mn;
   auto mb = usec ? cln_mc : cln_mn;
   const Real wx = (use1 || use2) ? (ts - cln_tn)/(cln_tn - cln_to) :
@@ -493,11 +487,8 @@ void RadiationVet::ClosureIterate() {
   if (l2) HrTdBdfVec();
   if (cln_feedback && vray_ready) {VetRayBeta(true); vray_bft = -1.0;}   // (iterate)
   vgd_tds1 = !s2;
-  if (s2) {   // (with their sets: the stage vector's is the swept set's)
-    std::swap(vgd_tds, vgd_tdp);
-    std::swap(vgd_tda, vgd_tdpa);
-  }
-  trk_s2 = s2 && vgd_trk;
+  if (s2) {std::swap(vgd_tds, vgd_tdp);}
+  trk_s2 = s2;
   if (trk_sf) {
     const imex_sdirk2::Tableau tb = imex_sdirk2::Make();
     trk_frt[2] = pmy_pack->pmesh->time +
@@ -507,7 +498,6 @@ void RadiationVet::ClosureIterate() {
   trk_s2 = false;
   if (s2) {
     std::swap(vgd_tds, vgd_tdp);
-    std::swap(vgd_tda, vgd_tdpa);
     vgd_td2st[0] = pmy_pack->pmesh->time;
     vgd_td2st[1] = pmy_pack->pmesh->dt;
   }
@@ -566,7 +556,6 @@ void RadiationVet::IterateState(const bool fit) {
 void RadiationVet::TraceRays() {
   const radvet::PhaseMark ph_mark("ph:ray");
   vet_ncall += 1.0;   // (the steady start's count of formal solutions)
-  // Cartesian mesh: the slab (rays/sc_cart_setup.cpp)
   if (!vgd_on && vgd_slab < 0) ScSlabSelect();
   if (!vray_ready) VetRayInit();
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -592,9 +581,8 @@ void RadiationVet::TraceRays() {
     HrTdKeep();
   }
   if (vgd_tdq < 0.0) vgd_tdq = 0.0;
-  if (cln_scmem && !vgd_trk) ScTopCopy();   // (ray_trk: TrkMirrors)
   if (!vgd_tdnm) {   // an sdirk2 accept needs no moments
-    if (vgd_trk) {TrkClosure();} else {ClosureFromSc();}
+    TrkClosure();
     if (sfj) {
       Real d = TrkFaceLight();
       // the first light at the faces: the same state's again until it stands (TEST TRK_RN:
@@ -612,14 +600,8 @@ void RadiationVet::TraceRays() {
       }
     }
     if (cln_bth) {BathRows();}
-    if (cln_fin && !(cln_rfown && (cln_rfmask & 2))) RayFaceIn();   // (ray_face_own: off)
-    // cubed-sphere sc rays: also the face half ranges from cln_fvi (FaceHalf);
-    // Cartesian slab: the face sums are made in the sweep.  The lines book every face
-    // themselves (each cell its low faces, a MeshBlock's high faces in the ghost slots, on
-    // the cubed sphere in CLN_FH)
-    if ((vgd_slab != 1 || cln_cssc) && !vgd_trk) RayFaceSums();
-    if (cln_cssc && !vgd_trk) FaceHalf(vgd_dir, 0, true, 0);
-    if (cln_cssc) cln_fvi = DvceArray5D<Real>();   // build scratch
+    // (the lines book every face themselves: each cell its low faces, a MeshBlock's high
+    // faces in the ghost slots, on the cubed sphere in CLN_FH)
   }
 }
 
@@ -637,7 +619,7 @@ void RadiationVet::RaysNoBath() {
   const Real e0 = iebath_x1min, e1 = iebath_x1max, q = vgd_tdq, rm = cln_raymin;
   const bool s1 = vgd_tds1, tf = vgd_tdf, had = vgd_tds.is_allocated();
   const int nb = ibm_nr;
-  auto cs0 = cln_s, tp0 = cln_top;
+  auto cs0 = cln_s;
   MakeArgs();   // (makes the clamp counts)
   auto cc = Kokkos::create_mirror_view_and_copy(HostMemSpace(), cln_ccnt);
   cln_nbon = true;
@@ -648,9 +630,8 @@ void RadiationVet::RaysNoBath() {
   vgd_tds1 = vgd_tdf = false;
   ibm_nr = 0;
   cln_s = DvceArray5D<Real>("cln_nobath", cs0.layout());
-  if (tp0.extent_int(0) > 0) {cln_top = DvceArray5D<Real>("cln_topnb", tp0.layout());}
   ScBuild();
-  if (vgd_trk) {TrkClosure();} else {ClosureFromSc();}
+  TrkClosure();
   if (cln_bcf.extent_int(0) != nmb) {
     RV_REALLOC(cln_bcf, nmb, indcs.nx3 + 2*indcs.ng, indcs.nx2 + 2*indcs.ng, 2);
   }
@@ -666,7 +647,6 @@ void RadiationVet::RaysNoBath() {
   });
   Kokkos::deep_copy(cln_ccnt, cc);
   cln_s = cs0;
-  cln_top = tp0;
   cln_raymin = rm;
   iebath_x1min = e0;
   iebath_x1max = e1;
@@ -807,29 +787,15 @@ void RadiationVet::ClosureFill(const bool built) {
   });
   GhostFill(cln_v, 2, 1);
 
-  // a per-call View (holding it across calls cost 3.4 GB per GPU for 0.2 %, H200 c467);
   // after a build in cln_w.o's own allocation (dead there; its values are only read in
-  // the same pass that wrote them), -1.2 GB at the cart walk's peak (line-3o)
+  // the same pass that wrote them) or in the arena's build scratch; else a per-call View
   const size_t nfsc = static_cast<size_t>(cln_s.extent(0))*nfl*cln_s.extent(2)*
                       cln_s.extent(3)*cln_s.extent(4);
-  // (in the mem_arena: its build scratch above the intensities, which every build's
-  // RayFaceSums rewrites, so nothing there lives across a build; within its size only)
   const bool fwo = built && cln_w.o.data() != nullptr && !MemArenaIn(cln_w.o.data()) &&
                    cln_w.o.span() >= nfsc;
-  // (mem_arena: over the intensities themselves, dead once TraceRays is done -- the
-  // keep, ClosureFromSc, RayFaceIn / RayFaceSums all read them inside it -- and rewritten
-  // by the next build; else the build scratch above them, which every RayFaceSums
-  // rewrites)
-  // The extrap path too (ClosureExtrap, built false): its caller StageClosure is a build
-  // point (ClosureExtrap builds there itself on a first step, restart or backward-Euler
-  // step), so nothing bound over the intensities lives across it; only K2, when bound
-  // there (marena_k2: stage 2 does not sweep), lives from stage 1's write-back on
-  // (line-3o #2: -1.2 GB at the stage-1 peak once I^{n-1} is off the device)
-  const bool fin = (built || !marena_k2) && !fwo && marena_on &&
-                   marena.data() != nullptr && static_cast<int64_t>(nfsc) <= marena_sw;
-  Real *const fpa = fwo ? cln_w.o.data() : (fin ? marena.data() :
-      ((built && static_cast<int64_t>(nfsc) <= MemArenaBuildNeed()) ?
-       MemArenaBuild(nfsc) : nullptr));
+  Real *const fpa = fwo ? cln_w.o.data() :
+      (built && static_cast<int64_t>(nfsc) <= MemArenaBuildNeed()) ? MemArenaBuild(nfsc) :
+      nullptr;
   const DvceArray5D<Real> fsc = (fpa != nullptr) ?
       DvceArray5D<Real>(fpa, cln_s.extent_int(0), nfl, cln_s.extent_int(2),
                         cln_s.extent_int(3), cln_s.extent_int(4)) :
@@ -1002,16 +968,12 @@ Real RadiationVet::RedoMix(const Real sc[]) {
 
 bool RadiationVet::ClosureRedo() {
   if (!cln_redo_c.is_allocated() || cln_redo_n < 0) {
-    g_vgd_wkept = ScWallKept();
     return false;
   }
   if (cln_redo_n == 0) {
     vgd_td0h = Kokkos::create_mirror(HostMemSpace(), vgd_tds);
     Kokkos::deep_copy(vgd_td0h, vgd_tds);
-    vgd_td0b = vgd_tdb0;
-    vgd_td0m = vgd_tdm;
-    vgd_td0mh = vgd_tdmh;
-    if (vgd_trk) {TrkRedo(true);}
+    TrkRedo(true);
   }
   HrTdAccept();
   auto start = [&]() {   // I^0 back
@@ -1020,13 +982,9 @@ bool RadiationVet::ClosureRedo() {
     vgd_tds = RayArr5D(Kokkos::view_alloc("vet_hr_tds", Kokkos::WithoutInitializing),
                        vgd_td0h.layout());
     Kokkos::deep_copy(vgd_tds, vgd_td0h);
-    vgd_tdb0 = vgd_td0b;   // (with its layout: the cut may have moved in between)
-    vgd_tdm = vgd_td0m;
-    vgd_tdmh = vgd_td0mh;
-    if (pin_rcut_ != nullptr) pin_rcut_->SetInteger("rad_vet", "ray_td_base", vgd_tdb0);
-    if (vgd_trk) {TrkRedo(false);}
+    TrkRedo(false);
   };
-  if (vgd_trk && TrkLower() && cln_redo_n == 0) {   // (the first try once more, as the first)
+  if (TrkLower() && cln_redo_n == 0) {   // (the first try once more, as the first)
     start();
     return true;
   }
@@ -1123,9 +1081,7 @@ bool RadiationVet::ClosureRedo() {
     cln_redo_c = HistArr5D();
     cln_redo_o = cln_redo_r = decltype(cln_redo_r)();
     cln_redo_n = -2;   // HrTdAccept done
-    g_vgd_wkept = ScWallKept();
     vgd_td0h = RayArr5D::HostMirror();
-    vgd_td0m = DvceArray1D<int>();
     return false;
   }
   start();

@@ -80,28 +80,5 @@ Real VetKirch(const Real lxa, const Real lsa, const Real lka, const Real ga,
   return (Kokkos::isfinite(f) && f > 0.0) ? f : 1.0;
 }
 
-//! \fn VetKirchE
-//! \brief VetKirch where e^q = E_a/E_b is at hand: one exponential, e^-r.  F1 from its
-//! exponential; below |d| = 0.01, where e^d - 1 cancels, its series (the next term is
-//! d^6/5040, below round-off)
-KOKKOS_INLINE_FUNCTION
-Real VetF1E(const Real d, const Real ed) {
-  return (fabs(d) < 1.0e-2) ?
-         1.0 + d*(1.0/2.0 + d*(1.0/6.0 + d*(1.0/24.0 + d*(1.0/120.0 + d/720.0)))) :
-         (ed - 1.0)/d;
-}
-
-KOKKOS_INLINE_FUNCTION
-Real VetKirchE(const Real lxa, const Real lsa, const Real lka, const Real ga,
-               const Real lxb, const Real lsb, const Real lkb, const Real gb,
-               const Real ta, const Real tb, const Real eq) {
-  const Real r = lka - lkb + 0.5*(ga + gb)*((lxb - lkb) - (lxa - lka));
-  const Real q = lsa - lsb;
-  if (r == 0.0 || !(ta + tb > 0.0)) {return 1.0;}
-  const Real x = exp(-r);
-  const Real f = VetF1E(q, eq)/VetF1E(q - r, eq*x)*(ta*x + tb)/(ta + tb);
-  return (Kokkos::isfinite(f) && f > 0.0) ? f : 1.0;
-}
-
 }  // namespace radvet
 #endif  // RAD_VET_MATTER_RAD_VET_KIRCH_HPP_

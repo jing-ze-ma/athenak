@@ -58,31 +58,10 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("gas_feedback", gas_feedback);
   v.value("arad", arad);
   v.value("vet_sc", vet_sc);
-  v.value("vet_nmu", vet_nmu);
-  v.value("vet_nphi", vet_nphi);
-  v.value("vet_nray", vet_nray);
-  v.value("vet_bc_mirror_hi", vet_bc_mirror_hi);
   v.value("vet_x1per", vet_x1per);
-  v.value("vet_x1npass", vet_x1npass);
-  v.value("vet_x1ptol", vet_x1ptol);
-  v.view("vet_x1ent", vet_x1ent);
-  v.value("vet_x1_warm", vet_x1_warm);
-  v.value("vet_x1_nbuild", vet_x1_nbuild);
-  v.value("vet_x1_npsum", vet_x1_npsum);
-  v.value("vet_x1_ncap", vet_x1_ncap);
-  v.value("vet_x1_npmax", vet_x1_npmax);
-  v.value("vet_x1src", vet_x1src);
   v.value("vet_x2open", vet_x2open);
   v.value("vet_x3open", vet_x3open);
-  v.value("vet_ring_n", vet_ring_n);
-  v.value("vet_ring_g", vet_ring_g);
-  v.value("vsc_rot", vsc_rot);
-  v.value("vsc_beta", vsc_beta);
-  v.value("vsc_gd", vsc_gd);
-  v.value("vsc_gdmir", vsc_gdmir);
-  v.value("vet_full", vet_full);
   v.value("vet_ncall", vet_ncall);
-  v.view("vet_ang", vet_ang);
   v.view("vet_cell", vet_cell);
   v.value("sets_mesh_dt", sets_mesh_dt);
   v.value("nstage", nstage);
@@ -148,8 +127,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("zl_rounds", zl_rounds);
   v.value("zl_halos", zl_halos);
   v.value("impl_beam_hr", impl_beam_hr);
-  v.view("vgd_hr", vgd_hr);
-  v.view("vgd_pin_cnt", vgd_pin_cnt);
   v.value("trans_on", trans_on);
   v.value("trans_x3", trans_x3);
   v.view("f0x2", f0x2);
@@ -267,15 +244,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.view("csg3", csg3);
   v.view("acl_cnt_d", acl_cnt_d);
   v.value("vgd_slab", vgd_slab);
-  v.view("vgd_sx1v", vgd_sx1v);
   v.view("vgd_sx1f", vgd_sx1f);
-  v.view("vgd_svol", vgd_svol);
-  for (int q0_ = 0; q0_ < 3; ++q0_) {v.view("vgd_sar[]", vgd_sar[q0_]);}
-  v.view("vgd_x1hw", vgd_x1hw);
-  v.value("vgd_slabset", vgd_slabset);
-  v.value("vgd_x1p", vgd_x1p);
-  v.view("vgd_rgs", vgd_rgs);
-  v.view("vgd_cfs", vgd_cfs);
   v.view("vgd_cfa", vgd_cfa);
   v.view("cln_ftl", cln_ftl);
   v.value("cln_ftw", cln_ftw);
@@ -360,11 +329,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("cln_dtb", cln_dtb);
   v.view("cln_s", cln_s);
   v.value("cln_cssc", cln_cssc);
-  v.view("cln_fvi", cln_fvi);
-  v.view("cln_fvd", cln_fvd);
-  v.value("cln_fvn", cln_fvn);
-  v.view("cln_fh", cln_fh);
-  v.view("cln_gdgl", cln_gdgl);
   v.view("cln_v", cln_v);
   v.view("cln_opb", cln_opb);
   v.view("cln_mn", cln_mn);
@@ -417,303 +381,26 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("vray_iall", vray_iall);
   v.view("vray_shr", vray_shr);
   v.value("vray_ncall", vray_ncall);
-  v.value("vray_nclamp", vray_nclamp);
   v.view("vray_cs", vray_cs);
   v.value("vray_bft", vray_bft);
   v.view("vray_cs_c", vray_cs_c);
   v.view("vray_cnt", vray_cnt);
   v.value("cln_raybad", cln_raybad);
   v.value("vgd_on", vgd_on);
-  v.value("vgd_n", vgd_n);
-  v.value("vgd_ls", vgd_ls);
-  v.value("vgd_zper", vgd_zper);
-  v.value("vgd_gl_nmu", vgd_gl_nmu);
-  v.value("vgd_gl_nphi", vgd_gl_nphi);
-  v.value("vgd_gl_stag", vgd_gl_stag);
-  v.value("vgd_rot_dt", vgd_rot_dt);
-  v.value("vgd_rot_nalign", vgd_rot_nalign);
-  v.value("vgd_alpha", vgd_alpha);
-  v.value("vgd_rot3", vgd_rot3);
-  v.value("vgd_base", vgd_base);
-  v.view("vgd_dir", vgd_dir);
   v.view("vgd_hin", vgd_hin);
-  v.value("vgd_i", vgd_i);
-  v.value("vgd_rag_said", vgd_rag_said);
   v.value("marena_on", marena_on);
   v.value("marena_sealed", marena_sealed);
-  v.value("marena_sw", marena_sw);
   v.value("marena_bound", marena_bound);
   v.value("marena_hyd", marena_hyd);
   v.value("marena_k2", marena_k2);
   v.value("marena_k2live", marena_k2live);
   v.value("marena_cv", marena_cv);
   v.value("marena_cg", marena_cg);
-  v.value("marena_gl", marena_gl);
-  v.value("vgd_rg_k", vgd_rg_k);
-  v.value("vgd_ring", vgd_ring);
-  v.value("vgd_ring_par", vgd_ring_par);
-  v.value("vgd_ring_act", vgd_ring_act);
-  v.value("vgd_rg_lastx", vgd_rg_lastx);
-  v.value("vgd_rg_lastx_e", vgd_rg_lastx_e);
-  v.value("vgd_io", vgd_io);
-  v.value("vgd_rg_soff", vgd_rg_soff);
-  v.value("vgd_rg_wfull", vgd_rg_wfull);
-  v.value("vgd_rg_state", vgd_rg_state);
-  v.value("vgd_rg_sown", vgd_rg_sown);
-  v.value("vgd_rg_so", vgd_rg_so);
-  v.value("vgd_rg_sn", vgd_rg_sn);
-  v.value("vgd_rg_sk", vgd_rg_sk);
-  v.value("vgd_rg_se", vgd_rg_se);
-  v.value("vgd_rg_lv", vgd_rg_lv);
-  v.value("vgd_gbrec", vgd_gbrec);
-  v.value("vgd_rg_stop", vgd_rg_stop);
-  v.view("vgd_rg_store", vgd_rg_store);
-  v.view("vgd_rg_dsoff", vgd_rg_dsoff);
-  v.value("vgd_rg_pend", vgd_rg_pend);
-  v.value("vgd_rg_nk", vgd_rg_nk);
-  v.value("vgd_rg_ndense", vgd_rg_ndense);
-  v.view("vgd_wall", vgd_wall);
-  v.view("vgd_map", vgd_map);
-  v.view("vgd_mr", vgd_mr);
-  v.value("vgd_mrt", vgd_mrt);
-  v.value("vgd_wint", vgd_wint);
-  v.value("vgd_wsym", vgd_wsym);
-  v.value("vgd_wsx", vgd_wsx);
-  v.value("vgd_wsw", vgd_wsw);
-  v.view("vgd_mir", vgd_mir);
-  v.value("vgd_wst", vgd_wst);
-  v.view("vgd_mirz", vgd_mirz);
-  v.value("vgd_lg", vgd_lg);
-  v.value("vgd_m3", vgd_m3);
-  v.value("vgd_w3", vgd_w3);
-  v.value("vgd_wf", vgd_wf);
-  v.view("vgd_wss", vgd_wss);
-  v.view("vgd_wsc", vgd_wsc);
-  v.view("vgd_gbsw", vgd_gbsw);
-  v.view("vgd_wsl", vgd_wsl);
-  v.view("vgd_wslw", vgd_wslw);
-  v.view("vgd_wsl_l", vgd_wsl_l);
-  v.value("vgd_thmir", vgd_thmir);
-  v.value("cln_scmem", cln_scmem);
-  v.view("cln_top", cln_top);
-  v.value("vgd_thvac", vgd_thvac);
-  v.value("vgd_w", vgd_w);
-  v.value("vgd_raw", vgd_raw);
-  v.view("vgd_own", vgd_own);
-  v.view("vgd_cs", vgd_cs);
-  v.view("vgd_hloc", vgd_hloc);
-  v.value("vgd_hrank", vgd_hrank);
-  v.value("vgd_hlid", vgd_hlid);
-  v.view("vgd_sbuf", vgd_sbuf);
-  v.view("vgd_rbuf", vgd_rbuf);
-  v.view("vgd_soff", vgd_soff);
-  v.view("vgd_roff", vgd_roff);
-  v.value("vgd_prk", vgd_prk);
-  v.value("vgd_pdsp", vgd_pdsp);
-  v.value("vgd_pscnt", vgd_pscnt);
-  v.value("vgd_prdsp", vgd_prdsp);
-  v.value("vgd_prcnt", vgd_prcnt);
-  v.value("vgd_maxcnt", vgd_maxcnt);
-  v.value("vgd_hmpi", vgd_hmpi);
-  v.value("vgd_thalo", vgd_thalo);
-  v.value("vgd_tmpi", vgd_tmpi);
-  v.value("vgd_ttab", vgd_ttab);
-  v.value("vgd_tpost", vgd_tpost);
-  v.value("vgd_nexch", vgd_nexch);
-  v.value("vgd_nbyte", vgd_nbyte);
-  v.value("vgd_nclamp_all", vgd_nclamp_all);
-  v.value("vgd_csg", vgd_csg);
-  v.value("vgd_csn", vgd_csn);
-  v.view("vgd_csr", vgd_csr);
-  v.value("vgd_csr_h", vgd_csr_h);
-  v.view("vgd_csblk", vgd_csblk);
-  v.view("vgd_cscm", vgd_cscm);
-  v.view("vgd_csnb", vgd_csnb);
-  v.view("vgd_csloc", vgd_csloc);
-  v.view("vgd_cssl", vgd_cssl);
-  v.view("vgd_csrl", vgd_csrl);
-  v.value("vgd_csprk", vgd_csprk);
-  v.value("vgd_csps", vgd_csps);
-  v.value("vgd_cspn", vgd_cspn);
-  v.value("vgd_cspr", vgd_cspr);
-  v.value("vgd_cspm", vgd_cspm);
-  v.view("vgd_cssb", vgd_cssb);
-  v.view("vgd_csrb", vgd_csrb);
-  v.value("vgd_csnloc", vgd_csnloc);
-  v.value("vgd_csnsnd", vgd_csnsnd);
-  v.value("vgd_csnrcv", vgd_csnrcv);
-  v.value("vgd_csgate", vgd_csgate);
-  v.value("vgd_csgt", vgd_csgt);
-  v.view("vgd_csown", vgd_csown);
-  v.value("vgd_cscomp", vgd_cscomp);
-  v.value("vgd_csper", vgd_csper);
-  v.value("vgd_cstb_k", vgd_cstb_k);
-  v.value("vgd_cstb_d", vgd_cstb_d);
-  v.value("vgd_cstb_m", vgd_cstb_m);
-  v.value("vgd_cstb_h", vgd_cstb_h);
-  v.value("vgd_cstb_u", vgd_cstb_u);
-  v.value("vgd_cscl", vgd_cscl);
-  v.value("vgd_csncl", vgd_csncl);
-  v.value("vgd_cscur", vgd_cscur);
-  v.value("vgd_csuse", vgd_csuse);
-  v.view("vgd_csrix", vgd_csrix);
-  v.view("vgd_csmiss", vgd_csmiss);
-  v.value("vgd_csnbuild", vgd_csnbuild);
-  v.value("vgd_cstbuild", vgd_cstbuild);
-  v.value("vgd_csvsent", vgd_csvsent);
-  v.value("vgd_csvdense", vgd_csvdense);
-  v.view("vgd_cslst", vgd_cslst);
-  v.value("vgd_hcomp", vgd_hcomp);
-  v.value("vgd_capped", vgd_capped);
-  v.value("vgd_nclamp_seen", vgd_nclamp_seen);
-  v.value("vgd_hinw", vgd_hinw);
-  v.value("vgd_nb2", vgd_nb2);
-  v.value("vgd_nb3", vgd_nb3);
-  v.value("vgd_nb1", vgd_nb1);
-  v.value("vgd_x1nb", vgd_x1nb);
-  v.value("vgd_x1lv", vgd_x1lv);
-  v.view("vgd_x1f", vgd_x1f);
-  v.view("vgd_x1mo", vgd_x1mo);
-  v.view("vgd_x1sl", vgd_x1sl);
-  v.value("vgd_x1lay", vgd_x1lay);
-  v.view("vgd_x1lay_t", vgd_x1lay_t);
-  v.view("vgd_x1fi", vgd_x1fi);
-  v.value("vgd_shlv", vgd_shlv);
-  v.view("vgd_x1b", vgd_x1b);
-  v.view("vgd_x1r", vgd_x1r);
-  v.view("vgd_rmap", vgd_rmap);
-  v.view("vgd_isc", vgd_isc);
-  v.view("vgd_lxy", vgd_lxy);
-  v.view("vgd_csb", vgd_csb);
-  v.view("vgd_crb", vgd_crb);
-  for (int q0_ = 0; q0_ < 2; ++q0_) {v.view("vgd_hfs[]", vgd_hfs[q0_]);}
-  for (int q0_ = 0; q0_ < 2; ++q0_) {v.view("vgd_hfr[]", vgd_hfr[q0_]);}
-  for (int q0_ = 0; q0_ < 2; ++q0_) {v.view("vgd_hpb[]", vgd_hpb[q0_]);}
-  v.value("vgd_htag", vgd_htag);
-  v.value("vgd_hlast", vgd_hlast);
-  v.value("vgd_hsweep", vgd_hsweep);
-  v.value("vgd_hlv", vgd_hlv);
-  v.value("vgd_lvgate", vgd_lvgate);
-  v.value("vgd_hnext", vgd_hnext);
-  v.view("vgd_pbd", vgd_pbd);
-  v.value("vgd_r1v", vgd_r1v);
-  v.value("vgd_r1f", vgd_r1f);
-  for (int q0_ = 0; q0_ < 2; ++q0_) {v.view("vgd_shl[]", vgd_shl[q0_]);}
-  v.value("vgd_shn", vgd_shn);
-  v.value("vgd_shl_alpha", vgd_shl_alpha);
-  v.value("vgd_hle", vgd_hle);
-  v.value("vgd_hl_bytes", vgd_hl_bytes);
-  v.value("vgd_hl_cap", vgd_hl_cap);
-  v.value("vgd_hl_gen", vgd_hl_gen);
-  v.value("vgd_hl_nmade", vgd_hl_nmade);
-  v.value("vgd_hl_nuse", vgd_hl_nuse);
-  v.value("vgd_hl_ndense", vgd_hl_ndense);
-  v.view("vgd_hl_fn", vgd_hl_fn);
-  v.view("vgd_hl_fw", vgd_hl_fw);
-  v.value("vgd_hl_gw", vgd_hl_gw);
-  v.view("vgd_trig", vgd_trig);
-  v.value("vgd_sth", vgd_sth);
-  v.value("vgd_pol", vgd_pol);
-  v.view("vgd_thn", vgd_thn);
-  v.value("vgd_thn_h", vgd_thn_h);
-  v.view("vgd_hpol", vgd_hpol);
-  v.view("vgd_wsd", vgd_wsd);
-  v.value("vgd_gband", vgd_gband);
-  v.view("vgd_phc", vgd_phc);
-  v.value("vgd_phc_h", vgd_phc_h);
-  v.view("vgd_gdps", vgd_gdps);
-  v.view("vgd_gdpr", vgd_gdpr);
-  v.value("vgd_gdnl", vgd_gdnl);
-  v.value("vgd_gdsn", vgd_gdsn);
-  v.value("vgd_gdrn", vgd_gdrn);
-  v.value("vgd_gbc", vgd_gbc);
-  v.view("vgd_gbjs", vgd_gbjs);
-  v.view("vgd_gbjr", vgd_gbjr);
-  v.view("vgd_gbth", vgd_gbth);
-  v.view("vgd_gbdt", vgd_gbdt);
-  v.view("vgd_gbcap", vgd_gbcap);
-  v.view("vgd_gbfs", vgd_gbfs);
-  v.view("vgd_gbfr", vgd_gbfr);
-  v.view("vgd_gbpb", vgd_gbpb);
-  v.value("vgd_gbcf", vgd_gbcf);
-  v.value("vgd_gbcb", vgd_gbcb);
-  v.value("vgd_gbdmin", vgd_gbdmin);
-  v.view("vgd_scan_sums", vgd_scan_sums);
-  v.value("vgd_hx_on", vgd_hx_on);
-  v.view("vgd_hx_mk", vgd_hx_mk);
-  v.value("vgd_hx_stamp", vgd_hx_stamp);
-  v.view("vgd_hx_oc", vgd_hx_oc);
-  v.view("vgd_hx_pin", vgd_hx_pin);
-  v.view("vgd_hx_pin2", vgd_hx_pin2);
-  v.view("vgd_hx_need", vgd_hx_need);
-  v.view("vgd_hx_nc", vgd_hx_nc);
-  v.view("vgd_hx_ns", vgd_hx_ns);
-  v.view("vgd_hx_t0", vgd_hx_t0);
-  v.view("vgd_hx_t1", vgd_hx_t1);
-  v.view("vgd_hx_hb", vgd_hx_hb);
-  v.value("vgd_hx_nmade", vgd_hx_nmade);
-  v.value("vgd_hx_nout", vgd_hx_nout);
-  v.value("vgd_hx_nfall", vgd_hx_nfall);
-  v.value("vgd_hxe", vgd_hxe);
-  v.view("vgd_hxb_tmp", vgd_hxb_tmp);
-  v.value("vgd_hxb_g", vgd_hxb_g);
-  v.value("vgd_hxb_npc", vgd_hxb_npc);
-  v.value("vgd_hxb_rcap", vgd_hxb_rcap);
-  v.value("vgd_hxb_scap", vgd_hxb_scap);
-  v.view("vgd_hxb_nd", vgd_hxb_nd);
-  v.view("vgd_hxb_f0", vgd_hxb_f0);
-  v.view("vgd_hxb_f1", vgd_hxb_f1);
-  v.view("vgd_hxb_rq", vgd_hxb_rq);
-  v.view("vgd_hxb_so", vgd_hxb_so);
-  v.view("vgd_hxb_oc", vgd_hxb_oc);
-  v.view("vgd_hxb_pst", vgd_hxb_pst);
-  v.view("vgd_hxb_pcs", vgd_hxb_pcs);
-  v.view("vgd_hxb_pci", vgd_hxb_pci);
-  v.view("vgd_hxb_pds", vgd_hxb_pds);
-  v.view("vgd_hxb_hb", vgd_hxb_hb);
-  v.view("vgd_hxb_sp", vgd_hxb_sp);
-  v.value("vgd_hxb_t", vgd_hxb_t);
-  v.value("vgd_hxb_ngroup", vgd_hxb_ngroup);
-  v.value("vgd_hxb_nrealloc", vgd_hxb_nrealloc);
-  v.value("vgd_ipc_on", vgd_ipc_on);
-  v.value("vgd_mid", vgd_mid);
-  v.value("vgd_gbmk", vgd_gbmk);
-  v.view("vgd_edl", vgd_edl);
-  v.view("vgd_edn", vgd_edn);
-  v.value("vgd_wsh", vgd_wsh);
-  v.value("vgd_xr", vgd_xr);
-  v.value("vgd_wsi", vgd_wsi);
-  v.value("vgd_wso", vgd_wso);
-  v.value("vgd_wlv", vgd_wlv);
   v.value("vgd_tsrc", vgd_tsrc);
   v.value("vgd_tswp", vgd_tswp);
-  v.view("vgd_tabh.dir", vgd_tabh.dir);
-  v.view("vgd_tabh.w", vgd_tabh.w);
-  v.view("vgd_tabh.mp", vgd_tabh.mp);
-  v.view("vgd_tabh.mr", vgd_tabh.mr);
-  v.view("vgd_tabh.m3", vgd_tabh.m3);
-  v.view("vgd_tabh.w3", vgd_tabh.w3);
-  v.value("vgd_tabh.alpha", vgd_tabh.alpha);
-  v.value("vgd_tabh.werr", vgd_tabh.werr);
-  v.value("vgd_tabh.fon", vgd_tabh.fon);
-  v.value("vgd_tabh.fph", vgd_tabh.fph);
-  v.value("vgd_tabh.njob", vgd_tabh.njob);
-  v.value("vgd_tabh.nwall", vgd_tabh.nwall);
-  v.value("vgd_tabh.nexact", vgd_tabh.nexact);
-  v.value("vgd_tabh.nmap", vgd_tabh.nmap);
-  v.value("vgd_tabh.nphx", vgd_tabh.nphx);
-  v.value("vgd_tabh.nthx", vgd_tabh.nthx);
-  v.view("vgd_bbuf0", vgd_bbuf0);
-  v.view("vgd_bbuf1", vgd_bbuf1);
-  v.value("vgd_icl", vgd_icl);
-  v.value("vgd_scut", vgd_scut);
-  v.value("vgd_lcl", vgd_lcl);
-  v.view("vgd_lcv", vgd_lcv);
   v.value("vgd_tdf", vgd_tdf);
   v.value("vgd_tdloc", vgd_tdloc);
-  v.value("vgd_tdal", vgd_tdal);
   v.value("vgd_tdq", vgd_tdq);
-  v.view("vgd_tdl", vgd_tdl);
   v.value("vgd_tdnm", vgd_tdnm);
   v.value("vgd_tds2", vgd_tds2);
   v.value("vgd_tds2ok", vgd_tds2ok);
@@ -722,19 +409,7 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
   v.value("cln_used1", cln_used1);
   v.value("vgd_tdook", vgd_tdook);
   v.value("vgd_tdot", vgd_tdot);
-  v.value("vgd_tdoa", vgd_tdoa);
-  v.value("vgd_tda", vgd_tda);
-  v.value("vgd_tdpa", vgd_tdpa);
-  v.view("vgd_tdx", vgd_tdx);
-  v.value("vgd_tdxs", vgd_tdxs);
-  v.value("vgd_tdxa", vgd_tdxa);
-  v.view("vgd_rmt", vgd_rmt);
-  v.value("vgd_rmka", vgd_rmka);
-  v.value("vgd_rmkb", vgd_rmkb);
-  v.value("vgd_rmgen", vgd_rmgen);
-  v.value("vgd_rmtest", vgd_rmtest);
   v.value("vgd_tds1", vgd_tds1);
-  v.view("vgd_tdwi", vgd_tdwi);
   v.view("cln_fcell", cln_fcell);
   v.view("cln_fray", cln_fray);
   v.value("cln_wbrej", cln_wbrej);
@@ -750,7 +425,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   pos_un_drop : Real (protocol counter, kept monotonic)
 //   pbval_u : MeshBoundaryValuesCC *
 //   id : RadiationVetTaskIDs
-//   cln_gdx : const SolveArgs *
 //   cln_pcrl : std::map<std::array<int, 7>, DvceArray1D<int>> (protocol counter,
 //              kept monotonic)
 //   cln_pcrf_on : bool (within one SolveBiCGStab only, false at every checkpoint)
@@ -764,7 +438,6 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   cln_redo_c : DvceArray5D<Real> (protocol counter, kept monotonic)
 //   cln_redo_n : int (protocol counter, kept monotonic)
 //   cln_redo_o, cln_redo_r : the last redo's closure and residual (RedoMix, kept)
-//   cln_frs : std::unique_ptr<FrefSets>
 //   cln_sgv : DvceArray4D<Real> (protocol counter, kept monotonic)
 //   cln_sga0 : DvceArray4D<Real> (protocol counter, kept monotonic)
 //   cln_sga1 : DvceArray4D<Real> (protocol counter, kept monotonic)
@@ -781,58 +454,15 @@ void radvet::RadiationVet::DtRetryVisit(V &v) {
 //   cln_hdl : SolveHaloList (cell lists made at first use, kept)
 //   vray_bf : DvceArray5D<Real> (protocol counter, kept monotonic)
 //   pbval_vs : MeshBoundaryValuesCC *
-//   vgd_es2 : DevExeSpace
-//   vgd_es2_made : bool (vgd_es2 made, kept)
-//   vgd_est : DvceArray4D<int>[2] (stamps, kept)
-//   vgd_esid : int (stamp id, kept monotonic)
-//   vgd_csmw_h : std::vector<uint32_t> (mark exchange scratch, written before read)
-//   vgd_csmw_r : std::vector<uint32_t> (mark exchange scratch, written before read)
-//   vgd_csmb : Kokkos::View<uint32_t *, LayoutWrapper, DevMemSpace>[2]
-//              (read-mask cache, rebuilt on reuse)
-//   vgd_ipc_state : int (protocol counter, kept monotonic)
-//   vgd_ipc_rbuf : Real *
-//   vgd_ipc_sig : long long *
-//   vgd_ipc_err : int *
-//   vgd_ipc_cs : size_t (protocol counter, kept monotonic)
-//   vgd_ipc_half : size_t (protocol counter, kept monotonic)
-//   vgd_ipc_seq : long long (protocol counter, kept monotonic)
-//   vgd_ipc_prb : DualArray1D<unsigned long long> (protocol counter, kept monotonic)
-//   vgd_ipc_psig : DualArray1D<unsigned long long> (protocol counter, kept monotonic)
-//   vgd_ipc_phalf : DualArray1D<long long> (protocol counter, kept monotonic)
-//   vgd_ipc_pcs : DualArray1D<long long> (protocol counter, kept monotonic)
-//   vgd_ipc_poff : DualArray1D<long long> (protocol counter, kept monotonic)
-//   vgd_ipc_roff : std::vector<long long> (protocol counter, kept monotonic)
-//   vgd_ipc_pcap : std::vector<long long> (protocol counter, kept monotonic)
-//   vgd_ipc_kfr : double (protocol counter, kept monotonic)
-//   vgd_ipc_grow : bool (protocol counter, kept monotonic)
-//   vgd_ipc_rneed : std::vector<long long> (protocol counter, kept monotonic)
-//   vgd_ipc_dcap : std::vector<size_t> (protocol counter, kept monotonic)
-//   vgd_ipc_nmpi : double (protocol counter, kept monotonic)
-//   vgd_ipc_pslot : DualArray1D<int> (protocol counter, kept monotonic)
-//   vgd_ipc_open : std::vector<void *> (protocol counter, kept monotonic)
 //   marena : DvceArray1D<Real> (scratch; DtRetry moves the Views in it)
-//   vgd_hlp : ScHlPend
-//   vgd_ov : ScOverlap *
-//   vgd_tabh.mt : std::vector<double> (ScTabCompute scratch, remade each call)
-//   vgd_tabh.gs : std::vector<int> (a constant table, kept)
-//   vgd_tabh.fc : std::vector<int> (a constant table, kept)
-//   vgd_tabh.fa : std::vector<double> (a constant table, kept)
-//   vgd_tex : DevExeSpace
-//   vgd_cur : DevExeSpace
-//   vgd_comm : MPI_Comm
 //   vgd_tds : DvceArray5D<Real> (protocol counter, kept monotonic)
-//   vgd_td0h, vgd_td0b, vgd_td0m, vgd_td0mh : host copy of vgd_tds and its layout (the
+//   vgd_td0h : host copy of vgd_tds and its layout (the
 //     first step's redos only)
-//   vgd_tdb0 : int (protocol counter, kept monotonic)
-//   vgd_tdm : DvceArray1D<int> (protocol counter, kept monotonic)
-//   vgd_tdmh : std::vector<int> (protocol counter, kept monotonic)
 //   vgd_tdp : DvceArray5D<Real> (protocol counter, kept monotonic)
 //   vgd_tdr : DvceArray5D<Real> (protocol counter, kept monotonic)
 //   vgd_tdrh : HostArray5D<Real> (protocol counter, kept monotonic)
-//   vgd_tdrtop : DvceArray5D<Real> (protocol counter, kept monotonic)
-//   vgd_tdrta : Real (protocol counter, kept monotonic)
 //   vgd_tdrcyc : int (protocol counter, kept monotonic)
-//   vgd_tdrot, vgd_tdroa : Real; vgd_tdrok : bool (a restart's I^{n-1} flags, HrTdRedo)
+//   vgd_tdrot : Real; vgd_tdrok : bool (a restart's I^{n-1} flags, HrTdRedo)
 //   fref_te, fref_ts, fref_rate : std::vector<Real>, bool (the last accepted step's)
 //   fref_a0 : bool (cln_fref 2 is written once)
 //   fref_try : bool (set by ClosureRedo for the redone first step)

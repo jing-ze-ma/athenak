@@ -789,66 +789,12 @@ void ProblemGenerator::RadiationVetTests2(ParameterInput *pin, const bool restar
           }
         });
       }
-      // radwave_rays = true: the rays start with the mode's own intensity, not from a
-      // steady sweep.  In E units, per unit drho/rho and along n, the linear transfer
-      // equation with the complex frequency w = radwave_om_{re,im}, exp(i(k.x - w t)):
-      //   I^(n) = kappa E0 [4 t^ + 4 (n.v^)/c]/(kappa + i k.n - i w/c)
-      // (kappa_p = kappa_e = kappa_f, constant per mass: dchi (S - I) = 0).  It is put
-      // where a restart file leaves I^0 until the first build (vgd_tdrh, HrTdInit): the
-      // first step (backward Euler) starts from it and from its moments
       if (pin->DoesParameterExist("problem","radwave_rays") &&
           pin->GetBoolean("problem","radwave_rays")) {
-        auto *pr = pmbp->pradvet;
-        const Real wre = pin->GetReal("problem","radwave_om_re");
-        const Real wim = pin->GetReal("problem","radwave_om_im");
-        if (pr->vgd_on || str1 || pmy_mesh_->ncycle != 0) {
-          std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-            << std::endl << "<problem>/radwave_rays: a uniform Cartesian mesh"
-            << std::endl;
-          std::exit(EXIT_FAILURE);
-        }
-        if (pr->vgd_slab < 0) pr->ScSlabSelect();
-        if (!pr->vray_ready) pr->VetRayInit();
-        auto dir = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pr->vgd_dir);
-        const int nd = pr->vgd_n;
-        HostArray5D<Real> ih("vet_hr_tdrh", nmb1 + 1, nd + 2, n3, n2, n1);
-        auto &sz = pmbp->pmb->mb_size;
-        const Real chi = kapf*d0;
-        Real s0 = 0.0, s1r = 0.0, s1i = 0.0, s0r = 0.0, s0i = 0.0;
-        for (int d = 0; d < nd; ++d) {
-          const Real nk = kx*dir(d,0) + ky*dir(d,1) + kz*dir(d,2);
-          const Real nv = nx*dir(d,0) + ny*dir(d,1) + nz*dir(d,2);
-          const Real ar_ = 4.0*chi*(tre + nv*vre/cl), ai_ = 4.0*chi*(tim + nv*vim/cl);
-          const Real br = chi + wim/cl, bi = nk - wre/cl, bb = br*br + bi*bi;
-          const Real ir = (ar_*br + ai_*bi)/bb, ii = (ai_*br - ar_*bi)/bb;
-          s0 += dir(d,3);
-          s0r += dir(d,3)*ir;
-          s0i += dir(d,3)*ii;
-          s1r += dir(d,3)*nv*ir;
-          s1i += dir(d,3)*nv*ii;
-          for (int m = 0; m <= nmb1; ++m) {
-            for (int k = 0; k < n3; ++k) {
-              for (int j = 0; j < n2; ++j) {
-                for (int i = 0; i < n1; ++i) {
-                  const auto &z = sz.h_view(m);
-                  const Real ph = kx*CellCenterX(i-is, nx1, z.x1min, z.x1max) +
-                      ky*((nx2 > 1) ? CellCenterX(j-js, nx2, z.x2min, z.x2max) : 0.0) +
-                      kz*((nx3 > 1) ? CellCenterX(k-ks, nx3, z.x3min, z.x3max) : 0.0);
-                  ih(m,d,k,j,i) = er0*(1.0 + amp*(ir*cos(ph) - ii*sin(ph)));
-                  if (d > 0) continue;
-                  ih(m,nd,k,j,i) = er0*(1.0 + amp*(ere*cos(ph) - eim*sin(ph)));
-                  ih(m,nd+1,k,j,i) = pr->vgd_alpha;
-                }
-              }
-            }
-          }
-        }
-        pr->vgd_tdrh = ih;
-        if (global_variable::my_rank == 0) {
-          std::printf("  radwave_rays: %d directions, sum w - 1 %.1e; ray sums less the "
-                      "mode's E %.2e %.2e, F %.2e %.2e (per unit drho/rho)\n", nd,
-                      s0 - 1.0, s0r - ere, s0i - eim, s1r - fre, s1i - fim);
-        }
+        std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
+          << std::endl << "<problem>/radwave_rays was removed: the lines hold no light by "
+          << "direction to start from (rays_td_init = static or local)" << std::endl;
+        std::exit(EXIT_FAILURE);
       }
       return;
     }

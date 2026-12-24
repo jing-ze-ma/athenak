@@ -333,10 +333,7 @@ void RadiationVet::FirstIterate() {
 void RadiationVet::PassClosure(SolvePass &p) {
   const radvet::PhaseMark ph_mark("ph:mom_coef");
   const bool opu = PassCoefs();
-  // (from pass p.cpass: moving_order2; a rotating set's stage 1 across a switch:
-  // kRotClosPasses passes, cln_rotx)
-  const int nc = (cln_rotx && t2_solve == VET_T2S_STAGE1) ? kRotClosPasses : 1;
-  p.clos = p.clos1 && p.n >= p.cpass && p.n < p.cpass + nc;
+  p.clos = p.clos1 && p.n == p.cpass;
   // opacities of the iterate's T, in passes < gas_opac_passes
   p.opr = opu && p.n > 0 && p.n < cln_optn;
   if (p.clos) {
@@ -996,9 +993,7 @@ bool RadiationVet::PassSettled(SolvePass &p) {
   const bool lo = (p.Settled(p.de, p.de0, cln_fe) || rem(p.de, p.de0, p.tol_nl)) &&
                   (p.Settled(p.dv, p.dv0, cln_fv, tv) || rem(p.dv, p.dv0, tv)) &&
                   !(p.clos1 && p.n < p.cpass + 1) &&
-                  !(cln_bon && cln_acc > 0.0 && !(cln_rlin <= cln_acc)) &&
-                  !(p.clos1 && cln_rotx && t2_solve == VET_T2S_STAGE1 &&
-                    p.n < p.cpass + kRotClosPasses - 1);
+                  !(cln_bon && cln_acc > 0.0 && !(cln_rlin <= cln_acc));
   if (cln_cearly && cln_bon) {
     auto left = [&](const Real d, const Real r, const Real t) {
       return r >= 0.0 && r < 0.5 && d*r <= t*(1.0 - r);

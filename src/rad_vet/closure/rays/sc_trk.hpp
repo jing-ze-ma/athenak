@@ -786,7 +786,6 @@ struct TrkData {
                                        // of the own tallies, the mean star's, the faces
   Real w = 0.0;
   int ic = 0;                 // the ray cut: first shell walked (TrkCut)
-  bool iso_done = false;
   double ev = 0.0;            // the lines' worst volume error of a cell row
   std::vector<TrkRange> rg;   // the nb batches, for ray cut rgc and rgq rows of light
   int rgc = -1;

@@ -215,44 +215,6 @@ struct MomentLine {
 };
 
 //----------------------------------------------------------------------------------------
-//! \fn void FaceVector
-//! \brief exact vector area a of the low face of cell (k,j,i) normal to dir (spherical
-//! polar exact, cubed sphere CsGeometry's, Cartesian along e_dir)
-
-KOKKOS_INLINE_FUNCTION
-void FaceVector(const SolveArgs &x, const DvceArray2D<Real> &x3f, const int dir,
-                const int m, const int k, const int j, const int i, Real a[3]) {
-  if (x.cub) {   // the exact closed face vectors of CsGeometry
-    for (int c = 0; c < 3; ++c)
-      a[c] = x.area[dir](m,k,j,i)*x.g.At<CLG_N>(m,3*dir+c,k,j,i);
-    return;
-  }
-  if (!x.sph) {
-    for (int c = 0; c < 3; ++c) a[c] = (c == dir) ? x.area[dir](m,k,j,i) : 0.0;
-    return;
-  }
-  // a theta (phi) face reads only its own angle: no j+1 (k+1) edge in 1-D (2-D)
-  const Real r1 = x.x1f(m,i), r2 = x.x1f(m,i+1), t1 = x.x2f(m,j);
-  const Real t2 = (dir == 1) ? t1 : x.x2f(m,j+1);
-  const Real p1 = x3f(m,k), p2 = (dir == 2) ? p1 : x3f(m,k+1);
-  const Real hr = 0.5*(r2*r2 - r1*r1);
-  if (dir == 0) {
-    const Real s2 = 0.5*(t2 - t1) - 0.25*(sin(2.0*t2) - sin(2.0*t1));
-    a[0] = r1*r1*s2*(sin(p2) - sin(p1));
-    a[1] = r1*r1*s2*(cos(p1) - cos(p2));
-    a[2] = r1*r1*0.5*(SQR(sin(t2)) - SQR(sin(t1)))*(p2 - p1);
-  } else if (dir == 1) {
-    a[0] = sin(t1)*hr*cos(t1)*(sin(p2) - sin(p1));
-    a[1] = sin(t1)*hr*cos(t1)*(cos(p1) - cos(p2));
-    a[2] = -sin(t1)*hr*sin(t1)*(p2 - p1);
-  } else {
-    a[0] = -hr*(t2 - t1)*sin(p1);
-    a[1] = hr*(t2 - t1)*cos(p1);
-    a[2] = 0.0;
-  }
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn void LocalBasis
 //! \brief the local orthonormal basis (r_hat, theta_hat, phi_hat) at (th, ph)
 
@@ -280,15 +242,6 @@ void ThickFrame(const SolveArgs &x, const DvceArray2D<Real> &x3v, const int m,
     for (int a = 0; a < 3; ++a)
       for (int b = 0; b < 3; ++b) e[a][b] = (a == b) ? 1.0 : 0.0;
   }
-}
-
-KOKKOS_INLINE_FUNCTION
-Real ThickI(const Real e[3][3], const Real f[3], const Real en, const Real ic,
-            const Real n[3]) {
-  Real nf = 0.0;
-  for (int b = 0; b < 3; ++b) nf += (n[0]*e[b][0] + n[1]*e[b][1] + n[2]*e[b][2])*f[b];
-  const Real v = en + 3.0*ic*nf;
-  return (v <= 0.0) ? 0.0 : v;   // (a NaN stays)
 }
 
 //----------------------------------------------------------------------------------------
@@ -358,57 +311,6 @@ struct RayFrame {
     if (cub) {CsFamily(x, m, k, j, i, nd);}
   }
 };
-
-//! a cell's raw ray moments in the CLN_* slots (not normalised), added up by direction:
-//! J, K_bc = <I mu_b mu_c>, H+-_b = <I mu_b> over mu_b >< 0, K+-^d_b; C1 = <|I - S|>.
-//! Cubed sphere: Cartesian D, half ranges about the families n_d
-struct RaySums {
-  Real q[CLN_N] = {0.0}, qm[9] = {0.0};   // (qm: the cubed sphere's k-, CLN_KMC)
-  //! direction n's light a = weight x I, d1 = weight x |I - S|
-  KOKKOS_INLINE_FUNCTION
-  void Add(const RayFrame &f, const Real *n, const Real a, const Real d1, const int kb,
-           const bool kp) {
-    Real mu[3] = {n[0], n[1], n[2]}, nu[3];
-    if (f.sph) {
-      mu[0] = n[0]*f.st*f.cp + n[1]*f.st*f.sp + n[2]*f.ct;
-      mu[1] = n[0]*f.ct*f.cp + n[1]*f.ct*f.sp - n[2]*f.st;
-      mu[2] = -n[0]*f.sp + n[1]*f.cp;
-    }
-    q[CLN_J] += a;
-    for (int b = 0; b < 3; ++b) {
-      nu[b] = f.cub ? n[0]*f.nd[b][0] + n[1]*f.nd[b][1] + n[2]*f.nd[b][2] : mu[b];
-      q[CLN_D11+b] += a*mu[b]*mu[b];
-      if (!(nu[b] > 0.0)) {
-        q[CLN_HM+b] += a*nu[b];
-        for (int c = 0; c < 3 && f.cub; ++c) {qm[3*b+c] += a*mu[c]*nu[b];}
-        continue;
-      }
-      q[CLN_HP+b] += a*nu[b];
-      for (int c = 0; c < 3 && kp; ++c) {q[kb+3*b+c] += a*mu[c]*nu[b];}
-    }
-    for (int c = 0; c < 3 && !f.cub && !(nu[0] > 0.0); ++c) {
-      q[CLN_KMX+c] += a*mu[c]*nu[0];
-    }
-    q[CLN_D11+3] += a*mu[0]*mu[1];
-    q[CLN_D11+4] += a*mu[0]*mu[2];
-    q[CLN_D11+5] += a*mu[1]*mu[2];
-    q[CLN_C1] += d1;
-  }
-};
-
-// one cell's directions as a strided row: the address once per cell (dummy: stride 0)
-struct DirRow {
-  Real *p;
-  int64_t s;
-  KOKKOS_INLINE_FUNCTION Real operator[](const int d) const {return p[d*s];}
-};
-
-KOKKOS_INLINE_FUNCTION
-DirRow ScDirRow(const RadiationVet::ScRag &vi, const int m, const int kb, const int jb,
-                const int i) {
-  Real *p = &vi(m,0,kb,jb,i);
-  return DirRow{p, (p == vi.d.data() + vi.dummy) ? 0 : 1};
-}
 
 }  // namespace radvet
 

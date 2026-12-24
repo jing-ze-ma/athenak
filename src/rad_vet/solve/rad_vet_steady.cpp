@@ -67,7 +67,6 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
   const bool sfb = gas_feedback;
   const int st2 = t2_solve;
   const Real nc0 = vet_ncall;
-  const bool qt = cln_frs != nullptr && cln_frs->quiet;   // (FrefSetSolve: no log)
   // gas frozen, backward-Euler steps without substeps; big: the large step.  With
   // force_reference = clean or icr_fmeas the gas internal energy relaxes with E (rho,
   // momentum frozen) to radiative equilibrium; icr_fmeas also keeps each pass's x1 force
@@ -187,7 +186,7 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
       copy(false);
       dtr_fail = cln_raybad = false;
       cln_have_n = cln_have_c = false;
-      if (!qt && global_variable::my_rank == 0) {
+      if (global_variable::my_rank == 0) {
         std::printf("<rad_vet> clean_init steady pass %d: solve failed or E < 0 at %.0e "
                     "dt, undone\n", n, fac*tlc/dt0);
       }
@@ -212,7 +211,7 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
     }, Kokkos::Max<Real>(dm), Kokkos::Max<Real>(em));
     emax = fmax(emax, GlobalReduce(em, true));
     d = GlobalReduce(dm, true)/fmax(emax, 1.0e-300);
-    if (!qt && global_variable::my_rank == 0) {
+    if (global_variable::my_rank == 0) {
       std::printf("<rad_vet> clean_init steady pass %d: max(|dE|, |dF|/c)/max E = %.3e\n",
                   n, d);
     }
@@ -232,7 +231,7 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
         g = fmax(g, fabs(uh(m,IEN,k,j,i) - e0)/fmax(fabs(e0), 1.0e-300));
       }, Kokkos::Max<Real>(gl));
       dg = fmax(GlobalReduce(gl, true), 0.0);   // (none released: 0)
-      if (!qt && global_variable::my_rank == 0) {
+      if (global_variable::my_rank == 0) {
         std::printf("<rad_vet> clean_init steady pass %d: released gas max |de|/e = "
                     "%.3e\n", n, dg);
       }
@@ -349,7 +348,7 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
   cln_tc = -1.0e300;
   pm->dt = dt0;
   (void) SetSubsteps(dt0);
-  if (!qt && global_variable::my_rank == 0) {
+  if (global_variable::my_rank == 0) {
     std::printf("<rad_vet> clean_init steady: %s after %d passes, last change %.3e (tol "
                 "%.1e; %.0f formal solutions); radiation E %.10e -> %.10e, F/c "
                 "%.4e %.4e %.4e -> %.4e %.4e %.4e (volume sums)\n",

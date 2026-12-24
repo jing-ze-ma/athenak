@@ -6042,9 +6042,6 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
                     "the imposed theta-WALL flux; not meaningful at a pole");
             }
           }
-          if (pin->DoesParameterExist("rad_vet", "vet_gd_theta_wall")) {
-            fatal("full sphere (polar x2 BCs): remove <rad_vet>/vet_gd_theta_wall");
-          }
         }
         if (root) {
           std::printf("ry_per_accretor: FULL SPHERE: polar x2 boundaries (theta 0..pi), "

@@ -51,15 +51,6 @@ int ImplBCFromString(const std::string &s, const BoundaryFlag mbc) {
   return VET_IBC_MARSHAK;
 }
 
-//----------------------------------------------------------------------------------------
-//! \fn ImplFatal
-//! \brief fatal-error exit with a message
-
-void ImplFatal(const std::string &msg) {
-  std::cout << "### FATAL ERROR in " << __FILE__ << std::endl << msg << std::endl;
-  std::exit(EXIT_FAILURE);
-}
-
 }  // namespace
 
 //----------------------------------------------------------------------------------------

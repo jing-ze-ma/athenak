@@ -439,8 +439,6 @@ void RadiationVet::Time2Report() {
   std::cout << ")";
   std::cout << " clean_wb_fct fired=" << cln_wbn << " rounds=" << cln_wbr << " kept="
             << cln_wbk;
-  // RotAlignDt calls that shortened dt (NewTimeStep calls, incl. the start-up ones)
-  if (vgd_rot_dt > 0.0) {std::cout << " rotate_align shortened dt=" << vgd_rot_nalign;}
   std::cout << std::endl;
   if (t2_abe > 0) {
     std::cout << "<rad_vet> time2_auto_be=" << t2_abe << ": skipped-stage BE steps="
@@ -455,103 +453,13 @@ void RadiationVet::Time2Report() {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::ScCartReport
-//! \brief counters of the adaptive periodic x1 sweep (rank 0)
-
-void RadiationVet::ScCartReport() {
-  if (global_variable::my_rank != 0) return;
-  if (vet_x1_nbuild > 0.0) {   // adaptive periodic x1 sweep
-    std::cout << "<rad_vet> vet_sc periodic x1 sweep (vet_x1_ptol=" << vet_x1ptol
-              << ", cap vet_x1_npass=" << vet_x1npass << "): builds=" << vet_x1_nbuild
-              << " passes mean=" << vet_x1_npsum/vet_x1_nbuild << " max=" << vet_x1_npmax
-              << " builds that hit the cap=" << vet_x1_ncap << std::endl;
-  }
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn Real RadiationVet::ScOosAll
-//! \brief vgd_i's out-of-slab accesses (reads of a slot outside a shell's slab, which
-//! return the out-of-slab slot) summed over the ranks; every rank calls it
-
-Real RadiationVet::ScOosAll() {
-  Real no = 0.0;
-  if (vgd_i.oos.extent(0) > 0) {
-    auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_i.oos);
-    no = h(0);
-  }
-#if MPI_PARALLEL_ENABLED
-  MPI_Allreduce(MPI_IN_PLACE, &no, 1, MPI_ATHENA_REAL, MPI_SUM, MPI_COMM_WORLD);
-#endif
-  return no;
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::VetRayReport
 //! \brief one cost line at the end of the run (rank 0)
 
 void RadiationVet::VetRayReport() {
   if (global_variable::my_rank != 0 || !vgd_on) return;
-  std::cout << "<rad_vet> vet_gd: " << vray_ncall << " builds checked; lateral "
-            << "reads clamped to the ghost band (rank 0, all sweeps): " << vray_nclamp
-            << std::endl;
-  std::cout << "<rad_vet> vet_gd: rank 0 fenced seconds: source " << vgd_tsrc
-            << ", sweeps " << vgd_tswp << " (of which per-shell halo+walls "
-            << vgd_thalo << ", of which MPI wait " << vgd_tmpi
-            << "), tables (rotation) " << vgd_ttab << std::endl;
-  std::cout << "<rad_vet> vet_gd halo (rank 0): exchanges " << vgd_nexch
-            << ", bytes sent "
-            << vgd_nbyte << " (" << ((vgd_nexch > 0.0) ? vgd_nbyte/vgd_nexch : 0.0)
-            << " per exchange), post " << vgd_tpost << " s, partners "
-            << vgd_prk.size() << "; band-clamped lateral reads (ALL ranks, all "
-            << "sweeps) "
-            << vgd_nclamp_all << std::endl;
-  if (vgd_ipc_state == 1) {
-    std::cout << "<rad_vet> vet_gd_halo_ipc (rank 0): largest kept receive "
-              << vgd_ipc_kfr << " of its partner's region; pair exchanges over MPI (no "
-              << "room yet) " << vgd_ipc_nmpi << std::endl;
-  }
-  if (vgd_csg || vgd_gbc) {   // cs or sp global band
-    std::cout << "<rad_vet> vet_gd " << (vgd_csg ? "cs" : "global")
-              << " band (rank 0): " << ((vgd_cscomp || vgd_gbc) ? "compact" : "dense")
-              << ", intensity values sent "
-              << vgd_csvsent << " of dense " << vgd_csvdense << " ("
-              << ((vgd_csvdense > 0.0) ? vgd_csvsent/vgd_csvdense : 0.0)
-              << "); list builds " << vgd_csnbuild << " (" << vgd_cstbuild << " s)"
-              << std::endl;
-  }
-  if (vgd_csg && vgd_cscomp) {   // where the list builds go
-    std::cout << "<rad_vet> cs list builds (rank 0 s): mask kernel "
-              << vgd_cstb_k << ", download+check " << vgd_cstb_d << ", mark exchange "
-              << vgd_cstb_m << ", host lists " << vgd_cstb_h << ", upload "
-              << vgd_cstb_u << "; mask stride " << vgd_csper << " (padded)"
-              << std::endl;
-  }
-  {
-    // ragged band: accesses outside a shell's slab (must be 0; the tests fail on it)
-    std::cout << "<rad_vet> vet_gd ragged band (all ranks): out-of-slab accesses "
-              << vgd_oos_all << std::endl;
-    if (vgd_ring) {
-      std::cout << "<rad_vet> vet_gd_band_ring (rank 0): sweeps " << vgd_rg_nk
-                << ", dense band saves " << vgd_rg_ndense << ", save store "
-                << vgd_rg_store.extent(0)*sizeof(Real)/1.0e9 << " GB" << std::endl;
-    }
-  }
-  if (vgd_hcomp > 0) {
-    std::cout << "<rad_vet> (rank 0) vet_gd halo lists "
-              << vgd_hl_nmade << " made, " << vgd_hl_bytes/1048576.0 << " MB of "
-              << vgd_hl_cap/1048576.0 << " (key " << vgd_hl_mb
-              << ", GPU: <= free/2); exchanges by list " << vgd_hl_nuse << ", dense "
-              << vgd_hl_ndense << std::endl;
-  }
-  if (vgd_hx_on) {
-    std::cout << "<rad_vet> (rank 0) vet_gd_halo_exact lists made "
-              << vgd_hx_nmade << ", fallbacks " << vgd_hx_nfall
-              << " (marked reads outside the masks' region " << vgd_hx_nout
-              << ")" << std::endl;
-  }
-  std::cout << "<rad_vet> (rank 0) exact-list batches " << vgd_hxb_ngroup
-            << " (group " << vgd_hxb_g << ", " << vgd_hxb_t << " s, list reallocs "
-            << vgd_hxb_nrealloc << ")" << std::endl;
+  std::cout << "<rad_vet> rays: " << vray_ncall << " builds; rank 0 fenced seconds: "
+            << "source " << vgd_tsrc << ", light " << vgd_tswp << std::endl;
 }
 
 }  // namespace radvet

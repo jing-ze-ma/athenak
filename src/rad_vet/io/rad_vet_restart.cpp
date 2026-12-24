@@ -28,10 +28,6 @@
 
 namespace radvet {
 
-extern Real g_vgd_tab_alpha;   // rays/sc_tables.cpp
-extern int64_t g_vgd_csgen[16];       // rays/sc_cs_setup.cpp; VET_VGD_CSCL_MAX
-extern int64_t g_vgd_csgen_save[16];
-
 //----------------------------------------------------------------------------------------
 //! \fn RadiationVet::FaxRstPack / FaxRstUnpack
 //! \brief time2_face_fct: t2pf1 to / from cell-sized restart slabs (with ghosts), one
@@ -96,7 +92,7 @@ int RadiationVet::RstCs(const int n) const {
 }
 
 int RadiationVet::RstNfv() const {
-  // the cubed sphere's sc rays: the face half ranges cln_fh, then (and elsewhere only)
+  // the cubed sphere: 12 channels of zeros (the file's layout), then (and elsewhere only)
   // the time-dependent rays' channels (HrTdNch; the file's t2_ntd before a build)
   const int td = vgd_tds.is_allocated() ? HrTdNch() :
                  (RstCssc() ? t2_ntd : t2_nfv);
@@ -112,7 +108,6 @@ int RadiationVet::Time2RstNchWant() {
   return VET_T2_NK + (vet_sc ? VET_T2_NVET : 0)
          + ((force_ref == VET_FREF_CLEAN) ? 4 : 0)   // the reference (clean: 3), set
          + (FrefLvlRst() ? 10 : 0)   // the reference (wb_level: 9), set
-         + FrefBgNch()           // clean + rotating set: the reference's background
          + 2*RstNq() + 2   // extrap history
          + 6                     // the face memory d and its K1
          + RstNfv();                                    // the rays' intensities
@@ -135,7 +130,7 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
   int nb = Time2RstNchWant() - RstNfv();
   // wb_level from a file of another force_reference (no reference channels): its first
   // step keeps the pgen's a_ref0, as a fresh start's
-  if (fref_lvl && !(RstCssc() || cln_scmem) && nfile == nb - 10) {
+  if (fref_lvl && !RstCssc() && nfile == nb - 10) {
     fref_lvl_nofile = true;
     nb -= 10;
     if (global_variable::my_rank == 0) {
@@ -145,7 +140,7 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
   }
   t2_nfv = nfile - nb;
   t2_ntd = 0;
-  if (RstCssc()) {   // the rays' I^n: after the face half ranges
+  if (RstCssc()) {   // the rays' I^n: after the 12 zeros
     t2_ntd = std::max(t2_nfv - 12, 0);
     t2_nfv -= t2_ntd;
   }
@@ -160,12 +155,6 @@ int RadiationVet::Time2RstNch() {
   // the clean state (and K1 with cln_k1ok) is written in backward-Euler steps too;
   // restart.cpp stores t2_ok
   return Time2RstNchWant();
-}
-
-// the channels Time2RstPack copies from float storage (none: the extrap history is
-// HistReal, the rays are RayReal, Time2RstBytes)
-bool RadiationVet::Time2RstFlt(const int ch) {
-  return Time2RstBytes(ch) == 4 && sizeof(Real) > 4;
 }
 
 // a channel's bytes per value in the file: those of the arrays it comes from (the rays:
@@ -269,30 +258,6 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
     }
     c += nr + 1;
   }
-  // clean + rotating set: the background of the reference (FrefSetsStep), then its dt,
-  // the reference's set key and whether it is held at i = 0, 1, 2
-  if (FrefBgNch() > 0) {
-    const int nb = FrefBgNch() - 1;
-    const bool have = cln_frs != nullptr && cln_frs->have &&
-                      cln_frs->bg.extent_int(0) >= m0 + nmb;
-    if (have) {
-      put(c, nb, cln_frs->bg, 0);
-    } else {
-      for (int q = 0; q < nb; ++q) one(c + q, 0.0);
-    }
-    const int cq = c + nb - w0;
-    if (cq >= 0 && cq < nw) {
-      const Real v0 = have ? cln_frs->dt : 0.0, v1 = have ? cln_frs->key : 0.0;
-      const Real v2 = have ? 1.0 : 0.0;
-      auto a_ = a;
-      par_for("vet_frs_rst", DevExeSpace(), 0, nmb - 1, 0, na3 - 1, 0, na2 - 1, 0,
-              na1 - 1,
-      KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-        a_(m,cq,k,j,i) = (i == 0) ? v0 : ((i == 1) ? v1 : ((i == 2) ? v2 : 0.0));
-      });
-    }
-    c += nb + 1;
-  }
   // closure_form = extrap1: the ray moments at t^n and at the end of the step, then
   // t^n, that end time and the flags at i = 0..4, then iw's E^n, the E
   // of the last build that ClosureFill weights the extrapolate's fill by
@@ -358,15 +323,12 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
     }
     c += 6;
   }
-  // last, the intensities the next build reads: the cubed sphere's cln_fh (zeros before
-  // it is built), the rays' (RstFv), the time-dependent rays' I^n (HrTdRstTo; cubed
-  // sphere: after cln_fh), each the part inside the window (restart.cpp streams windows)
+  // last, the intensities the next build reads: the cubed sphere's 12 channels of
+  // zeros, the rays' (RstFv), the time-dependent rays' I^n (HrTdRstTo), each the part inside the window (restart.cpp streams windows)
   const int nr = RstNfv();
   const int ntd = vgd_tds.is_allocated() ? HrTdNch() : 0;
   const int nfh = (RstCssc() && nr > 0) ? 12 : 0;
-  if (nfh > 0 && cln_fh.extent_int(0) >= m0 + nmb) {
-    put(c, nfh, cln_fh, 0);
-  } else if (nfh > 0 && std::max(c, w0) < std::min(c + nfh, w1)) {
+  if (nfh > 0 && std::max(c, w0) < std::min(c + nfh, w1)) {
     Kokkos::deep_copy(DevExeSpace(),
                       Kokkos::subview(a, mb, std::make_pair(std::max(c, w0) - w0,
                                       std::min(c + nfh, w1) - w0), AL, AL, AL), 0.0);
@@ -410,14 +372,8 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
     Kokkos::deep_copy(Kokkos::subview(vgd_tdrh, mb, ch - nfv0 - t2_nfv, AL, AL, AL), w);
     return;
   }
-  if (RstCssc() && ch >= nfv0) {   // (cln_fh)
-    if (cln_fh.extent_int(0) != nmb) {
-      RV_REALLOC(cln_fh, nmb, 12, w.extent_int(1), w.extent_int(2), w.extent_int(3));
-    }
-    DeepCopyAcross(Kokkos::subview(cln_fh, mb, ch - nfv0, AL, AL, AL), w);
-    return;
-  }
-  if (ch >= nfv0) {   // (on the host until the first build, HrTdInit)
+  if (RstCssc() && ch >= nfv0) {return;}   // (the 12 zeros)
+  if (ch >= nfv0) {   // (on the host until the first build, TrkTdInit)
     Time2RstLight(nmb, t2_nfv, w.extent_int(1), w.extent_int(2), w.extent_int(3));
     Kokkos::deep_copy(Kokkos::subview(vgd_tdrh, mb, ch - nfv0, AL, AL, AL), w);
     return;
@@ -448,26 +404,6 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
       return;
     }
     ch -= nr + 1;
-  }
-  if (FrefBgNch() > 0) {
-    const int nb = FrefBgNch() - 1;
-    if (ch <= nb && cln_frs == nullptr) cln_frs = std::make_unique<FrefSets>();
-    if (ch < nb) {
-      auto &bg = cln_frs->bg;
-      if (bg.extent_int(0) != nmb || bg.extent_int(1) != nb) {
-        bg = DvceArray5D<Real>("vet_fref_bg", nmb, nb, w.extent_int(1), w.extent_int(2),
-                               w.extent_int(3));
-      }
-      DeepCopyAcross(Kokkos::subview(bg, mb, ch, AL, AL, AL), w);
-      return;
-    }
-    if (ch == nb) {
-      cln_frs->dt = w(0,0,0,0);
-      cln_frs->key = w(0,0,0,1);
-      cln_frs->have = (w(0,0,0,2) > 0.5);
-      return;
-    }
-    ch -= nb + 1;
   }
   const int nq = RstNq();
   if (cln_extrap) {
@@ -541,70 +477,26 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn RadiationVet::X1eRst*
-//! \brief vet_x1_periodic (adaptive): the exit plane the next build starts from, to /
-//! from cell-sized restart slabs (kVetX1eRstMagic): ray r of row (k, j) at slab r / n1,
-//! cell i = r % n1
-
-void RadiationVet::X1eRstPack(DvceArray5D<Real> &dst, const int nmb) const {
-  auto e_ = vet_x1ent;
-  auto d_ = dst;
-  const int nray = e_.extent_int(1), n1 = dst.extent_int(4);
-  Kokkos::deep_copy(dst, 0.0);
-  par_for("vet_x1e_pack", DevExeSpace(), 0, nmb - 1, 0, nray - 1,
-          0, dst.extent_int(2) - 1, 0, dst.extent_int(3) - 1,
-  KOKKOS_LAMBDA(const int m, const int r, const int k, const int j) {
-    d_(m,r/n1,k,j,r%n1) = e_(m,r,k,j);
-  });
-}
-
-bool RadiationVet::X1eRstUnpack(const DvceArray5D<Real> &src, const int nmb,
-                                const int nsl) {
-  auto e_ = vet_x1ent;
-  auto s_ = src;
-  const int nray = e_.extent_int(1), n1 = src.extent_int(4);
-  if (!vet_x1per || vet_x1ptol <= 0.0 || e_.extent_int(0) < nmb ||
-      nsl != (nray + n1 - 1)/n1) {return false;}
-  par_for("vet_x1e_unpack", DevExeSpace(), 0, nmb - 1, 0, nray - 1, 0,
-          src.extent_int(2) - 1, 0, src.extent_int(3) - 1,
-  KOKKOS_LAMBDA(const int m, const int r, const int k, const int j) {
-    e_(m,r,k,j) = s_(m,r/n1,k,j,r%n1);
-  });
-  vet_x1_warm = true;
-  return true;
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::DtRetryQuiesce
-//! \brief before the dt-retry checkpoint is taken (restoring = false): save the state a
-//! retry rewrites; before it is put back (true): join the table prefetch.
-//! No number moves.
+//! \brief before the dt-retry checkpoint is taken: save the state a retry rewrites that
+//! the checkpoint does not hold. No number moves.
 
-void RadiationVet::DtRetryQuiesce(bool restoring) {
-  if (!restoring) {
-    // compact-list build generations at the checkpoint
-    for (int c = 0; c < vgd_csncl; ++c) {g_vgd_csgen_save[c] = g_vgd_csgen[c];}
-    FluxMemoryRetry(true);
-    // extrap1: iw's E^n (ClosureFill's weight; an attempt's stage-1 build rewrites it),
-    // that channel only; DtRetryAfterRestore puts it back
-    if (cln_extrap) {
-      if (cln_ien.extent_int(0) != iw.extent_int(0)) {
-        RV_REALLOC(cln_ien, iw.extent_int(0), iw.extent_int(2), iw.extent_int(3),
-                        iw.extent_int(4));
-      }
-      Kokkos::deep_copy(cln_ien, Kokkos::subview(iw, Kokkos::ALL, VET_IW_EN, Kokkos::ALL,
-                                                 Kokkos::ALL, Kokkos::ALL));
-    }
-    return;
+void RadiationVet::DtRetryQuiesce() {
+  FluxMemoryRetry(true);
+  // extrap1: iw's E^n (ClosureFill's weight; an attempt's stage-1 build rewrites it),
+  // that channel only; DtRetryAfterRestore puts it back
+  if (!cln_extrap) {return;}
+  if (cln_ien.extent_int(0) != iw.extent_int(0)) {
+    RV_REALLOC(cln_ien, iw.extent_int(0), iw.extent_int(2), iw.extent_int(3),
+                    iw.extent_int(4));
   }
-  if (vgd_on) {vgd_tex.fence();}
+  Kokkos::deep_copy(cln_ien, Kokkos::subview(iw, Kokkos::ALL, VET_IW_EN, Kokkos::ALL,
+                                             Kokkos::ALL, Kokkos::ALL));
 }
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::DtRetryAfterRestore
-//! \brief after the checkpoint is put back: reset the table prefetch state (not
-//! checkpointed) to "nothing prefetched"; the next rotation computes its tables
-//! synchronously (ScTabCompute: same numbers).
+//! \brief after the checkpoint is put back: what DtRetryQuiesce saved
 
 void RadiationVet::DtRetryAfterRestore() {
   FluxMemoryRetry(false);
@@ -612,36 +504,6 @@ void RadiationVet::DtRetryAfterRestore() {
   if (cln_ien.is_allocated()) {   // (extrap1: iw's E^n, DtRetryQuiesce)
     auto AL = Kokkos::ALL;
     Kokkos::deep_copy(Kokkos::subview(iw, AL, VET_IW_EN, AL, AL, AL), cln_ien);
-  }
-  if (vgd_on) {
-    vgd_tex.fence();
-    vgd_tabh.alpha = -9.0;
-    // the halo caches (vgd_hle, vgd_hxe, vgd_htag) have checkpointed keys but arrays
-    // remade in place: drop every record, the next sweep remakes them (same numbers)
-    for (auto &x : vgd_hle) {x.gen = -1; x.alpha = -9.0; x.nofit = false;}
-    for (auto &x : vgd_hxe) {x.gen = -1; x.alpha = -9.0; x.nofit = false;}
-    vgd_shl_alpha = -3.0;   // the shell lists (vgd_shl) too
-    for (int s = 0; s < 2; ++s) {vgd_htag[s][0] = -1;}
-    // cubed-sphere compact lists (vgd_cscl): drop an entry the failed attempt rebuilt
-    // (LRU eviction), else the restored key names the evicted set's arrays
-    for (int c = 0; c < vgd_csncl; ++c) {
-      if (g_vgd_csgen[c] != g_vgd_csgen_save[c]) {
-        vgd_cscl[c].alpha = -9.0;
-        vgd_cscl[c].use = 0;
-      }
-    }
-    // the two read masks may hold other sets than the restored handles say: every
-    // cached set remakes its mask at its next use (ScCsCompact)
-    for (auto &e : vgd_cscl) {e.msk = decltype(e.msk)();}
-    // a failed attempt may have left the tables on the next rotation set: remake those
-    // of the restored angle (ScTabCompute: same numbers)
-    if (vgd_alpha >= 0.0 && g_vgd_tab_alpha != vgd_alpha) {
-      if (global_variable::my_rank == 0) {
-        std::cout << "<rad_vet> dt_retry: vet_gd tables back from angle "
-                  << g_vgd_tab_alpha << " to the restored " << vgd_alpha << std::endl;
-      }
-      ScTables(vgd_alpha);
-    }
   }
 }
 
@@ -692,30 +554,6 @@ std::uint64_t CellHash(const V &a, const int g0, int64_t &nt) {
   }, Kokkos::Sum<std::uint64_t>(h));
   return h;
 }
-template <typename V, typename TM>
-std::uint64_t RayHash(const V &a, const TM &tm_in, const int nmb, const int b0,
-                      const int g0, double &c) {
-  auto a_ = a;
-  auto tm = tm_in;
-  const int64_t e1 = a.extent(1), e2 = a.extent(2), e3 = a.extent(3), e4 = a.extent(4);
-  const int64_t nt = static_cast<int64_t>(nmb)*e1*e2*e3*e4;
-  std::uint64_t h = 0;
-  c = 0.0;
-  Kokkos::parallel_reduce("vet_dbgsumr", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt),
-  KOKKOS_LAMBDA(const int64_t t, std::uint64_t &s, double &cc) {
-    const int d = t % e4, k = (t/e4) % e3, j = (t/(e4*e3)) % e2;
-    const int i = (t/(e4*e3*e2)) % e1, m = t/(e4*e3*e2*e1);
-    const int sl = tm(m);
-    if (sl < 0) return;
-    const auto v = a_(sl,i,j,k,d);
-    if (v == -1.0) return;
-    const std::uint64_t p = ((((static_cast<std::uint64_t>(m + g0)*4096 + i + b0)*e2 +
-                              j)*e3 + k)*e4 + d);
-    s += DbgMix(DbgBits(v) ^ DbgMix(p));
-    cc += 1.0;
-  }, Kokkos::Sum<std::uint64_t>(h), Kokkos::Sum<double>(c));
-  return h;
-}
 }  // namespace dbgrst
 
 void RadiationVet::DbgSums(const char *where) {
@@ -741,18 +579,6 @@ void RadiationVet::DbgSums(const char *where) {
     int64_t nt = 0;
     const std::uint64_t h = dbgrst::CellHash(a, g0, nt);
     tell(name, h, static_cast<double>(nt));
-  };
-  // the time-dependent rays (slot, shell - base, j, k, d): by gid and absolute shell
-  auto rays = [&](const char *name, const auto &a) {
-    if (vgd_trk) {cell(name, a); return;}   // (the tracks': one block of lines a rank)
-    if (!a.is_allocated() || a.span() == 0 || !vgd_tdm.is_allocated()) {
-      tell(name, 0, -1.0);
-      return;
-    }
-    double c = 0.0;
-    const std::uint64_t h = dbgrst::RayHash(a, vgd_tdm, pmy_pack->nmb_thispack, vgd_tdb0,
-                                            g0, c);
-    tell(name, h, c);
   };
   // per channel, whole and active cells only: iw, cln_s and the face memories
   auto chans = [&](const char *name, const auto &a) {
@@ -793,35 +619,16 @@ void RadiationVet::DbgSums(const char *where) {
     cell("hyd_u0", pmy_pack->phydro->u0);
     cell("hyd_w0", pmy_pack->phydro->w0);
   }
-  rays("I_n", vgd_tds);
-  rays("I_nm1", vgd_tdo);
-  {   // (the rays' interior cells)
-    auto &id = pm->mb_indcs;
-    if (!vgd_trk && vgd_i.d.is_allocated() && vgd_i.d.span() > 0) {
-      auto vi = vgd_i;
-      const int nn = vgd_n, w = vgd_w, is = id.is;
-      const int e1 = id.nx1, e2 = id.nx2, e3 = id.nx3;
-      const int64_t nt = static_cast<int64_t>(pmy_pack->nmb_thispack)*nn*e3*e2*e1;
-      std::uint64_t h = 0;
-      Kokkos::parallel_reduce("vet_dbgsumi", Kokkos::RangePolicy<>(DevExeSpace(), 0, nt),
-      KOKKOS_LAMBDA(const int64_t t, std::uint64_t &sh) {
-        const int i = t % e1, j = (t/e1) % e2, k = (t/(e1*e2)) % e3;
-        const int d = (t/(e1*e2*e3)) % nn, m = t/(static_cast<int64_t>(e1)*e2*e3*nn);
-        const std::uint64_t p = ((((static_cast<std::uint64_t>(m + g0)*nn + d)*e3 + k)*e2 +
-                                  j)*e1 + i);
-        sh += DbgMix(DbgBits(vi(m,d,k + w,j + w,i + is)) ^ DbgMix(p));
-      }, Kokkos::Sum<std::uint64_t>(h));
-      tell("vgd_i", h, static_cast<double>(nt));
-    }
-  }
+  cell("I_n", vgd_tds);   // (one block of lines a rank)
+  cell("I_nm1", vgd_tdo);
   if (global_variable::my_rank == 0) {
     std::printf("FRDBG cycle %d %s scalars t %.17g dt %.17g tn %.17g tm %.17g hn %d "
                 "hc %d "
-                "cbe %d tdot %.17g tdoa %.17g tda %.17g tdook %d icut %d rcut %d "
-                "tdb0 %d t2ok %d k1ok %d p2dt %.17g dtprev %.17g\n", pm->ncycle,
+                "cbe %d tdot %.17g tdook %d icut %d rcut %d "
+                "t2ok %d k1ok %d p2dt %.17g dtprev %.17g\n", pm->ncycle,
                 where, pm->time, pm->dt, cln_tn, cln_tm, cln_have_n ? 1 : 0,
-                cln_have_c ? 1 : 0, cln_cand_be ? 1 : 0, vgd_tdot, vgd_tdoa, vgd_tda,
-                vgd_tdook ? 1 : 0, vray_icut, cln_rcut, vgd_tdb0,
+                cln_have_c ? 1 : 0, cln_cand_be ? 1 : 0, vgd_tdot,
+                vgd_tdook ? 1 : 0, vray_icut, cln_rcut,
                 t2_ok ? 1 : 0, cln_k1ok ? 1 : 0, pred2_dt, t2_dtprev);
     std::fflush(stdout);
   }

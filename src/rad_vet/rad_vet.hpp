@@ -33,16 +33,11 @@
 #include "utils/host_pump.hpp"
 #include "utils/time_table.hpp"
 #include "rad_vet/params/rad_vet_defs.hpp"
-#include "rad_vet/closure/rays/sc_band.hpp"
-#include "rad_vet/closure/rays/sc_cs_unfold.hpp"
 
 // forward declarations
 class Driver;
 
 namespace radvet {
-struct ScOverlap;    // rays/sc_overlap.hpp
-struct ScShPlanes;
-struct ScOvRd;
 struct TrkData;   // rays/sc_trk.hpp
 //----------------------------------------------------------------------------------------
 //! \class RadiationVet
@@ -66,7 +61,7 @@ class RadiationVet {
                      // 10 closure_redo, 12 write_back_closure
   Real dtr_resid = 0.0;
   template <class V> void DtRetryVisit(V &v);   // rad_vet_dtretry_visit.hpp (generated)
-  void DtRetryQuiesce(bool restoring);          // no host thread writes while restoring
+  void DtRetryQuiesce();   // the state at the checkpoint that no visitor holds
   void DtRetryAfterRestore();                   // make the async prefetch state safe
 
   // parameters read from <rad_vet>
@@ -113,56 +108,21 @@ class RadiationVet {
   bool gas_feedback{}; // write the solve's reaction back to the gas (off: static medium)
   Real arad{};         // radiation constant in code units: E_eq = arad*T^4 (EOS's T)
 
-  // ---- Cartesian short characteristics (rays/sc_cart_*.cpp)
+  // ---- a Cartesian mesh (rays/sc_cart_setup.cpp)
   bool vet_sc{};             // closure = sc on a Cartesian mesh
-  int vet_nmu = 0, vet_nphi = 0, vet_nray = 0;  // mu nodes per hemisphere, azimuths, rays
-  // the rays entering at the inner x1 face: emission at a Marshak face, the bottom cell's
-  // diffusion intensity at a flux face (VetBcEmit); no mirror at a reflecting x1min
-  bool vet_bc_mirror_hi = false;   // ... at a reflecting x1max (mirror or auto)
-  void VetBcInit(ParameterInput *pin, const bool gd);
   bool VetBcEmit() const;    // the inner rule at the current implicit_bc_x1min is emit
   Real VetBathLo() const;    // entering inner intensity of emit (-1: diff)
-  bool vet_x1per = false;    // vet_x1_periodic: periodic x1 sweep
-  int vet_x1npass = 0;       // its number of passes
-  Real vet_x1ptol = 0.0;     // vet_x1_ptol: stop when d_p/(1 - q) < it (0: npass)
-  DvceArray4D<Real> vet_x1ent;   // (nmb, nray, k, j): the previous pass's exit plane
-  // the next adaptive sweep starts warm from vet_x1ent; both in the restart file
-  // (kVetX1eRstMagic; a file without them restarts the sweep cold)
-  bool vet_x1_warm = false;
-  int X1eRstNslab(const int n1) const {
-    return vet_x1_warm ? (vet_x1ent.extent_int(1) + n1 - 1)/n1 : 0;
-  }
-  void X1eRstPack(DvceArray5D<Real> &dst, const int nmb) const;
-  bool X1eRstUnpack(const DvceArray5D<Real> &src, const int nmb, const int nsl);
-  Real vet_x1_nbuild = 0.0, vet_x1_npsum = 0.0, vet_x1_ncap = 0.0;
-  int vet_x1_npmax = 0;
-  bool vet_x1src = false;    // vet_x1_periodic_inflow = source
+  bool vet_x1per = false;    // periodic x1
   // a non-periodic x2 (x3) mesh boundary is a vacuum face (I = 0) for the rays
   bool vet_x2open = false, vet_x3open = false;
-  // Cartesian angle set and its rotation (keys vet_gd_rotate_*), q in [0, 1) the block's
-  // low-discrepancy fraction: double-Gauss azimuths about x1 turn by (2 pi/nphi) q;
-  // ring: in-plane angles by 0.8 (q - 1/2)(2 pi/N)
-  int vet_ring_n = 0, vet_ring_g = 1;   // vet_ring, vet_ring_groups (0: double-Gauss)
-  bool vsc_rot = false;                 // the set rotates (physical clock)
-  Real vsc_beta = 0.0;                  // its current rotation
-  bool vsc_gd = false;       // vet_sc_set = gd: the gd direction set, pole on x1
-  int vsc_gdmir = 0;         // ray r + nray/2 is the x1 mirror of ray r (1) or not (-1)
-  void ScCartAngles(const Real beta);
-  void ScGdAngles(const Real beta);
-  void ScBuildSet(std::vector<double> &d) const;
-  void VetRotInit(ParameterInput *pin);   // rays/sc_directions.cpp
-  Real VetRotBeta(const int64_t blk) const;   // rotation of block blk
-  void VetRotSet(const Real beta);
-  bool vet_full = false;     // vet_tensor = full: the solve reads all six D_ab = K_ab/J
   Real vet_ncall{};           // formal solutions (the steady start's report)
-  DvceArray2D<Real> vet_ang;   // (nray, 4): mu1, mu2, mu3, weight (sum of weights = 1)
   DvceArray5D<Real> vet_cell;  // (nmb, VETRAY_NC, k, j, i), VETRAY_*
   // vet_cell is read only by the outputs vet_vsc / vet_thsw (and the signal speed before
   // the first closure, whose zeros it held): made only where an output reads it
-  // (vet_cello); vet_cellz: the slab left it unmade, the tensor's zeros then implied
+  // (vet_cello); vet_cellz: left unmade, the tensor's zeros then implied
   bool vet_cello = false, vet_cellz = false;
   bool VetCellOn() const {return vet_cell.extent(0) > 0 || vet_cellz;}
-  void VetCellMake();   // (the slab's shape, zeros: a restart's mode-4 tensor)
+  void VetCellMake();   // (zeros: a restart's mode-4 tensor)
 
   // fold dtnew into Mesh::NewTimeStep (no sub-cycling, or no other module sets dt)
   bool sets_mesh_dt{};
@@ -295,8 +255,6 @@ class RadiationVet {
   // implicit_flux_beam = halfrange: F = (1 - w) F_central + w c (r+_L E_L + r-_R E_R),
   // r+- = H+-/J along the normal, w = exp(-(tau_f/tau0)^2) (implicit_blend = tau) or 1
   bool impl_beam_hr = false;
-  DvceArray5D<Real> vgd_hr;   // (m, 6, k, j, i): r+_r r-_r r+_t r-_t r+_p r-_p
-  Kokkos::View<Real*, Kokkos::SharedHostPinnedSpace> vgd_pin_cnt;
   // ---- implicit transverse (x2/x3) coupling
   bool trans_on{};              // transport == implicit and the mesh is multi-D
   bool trans_x3{};              // ...and three-dimensional
@@ -396,22 +354,14 @@ class RadiationVet {
   int Time2RstNch();            // ...and writes (0 unless a slope is stored)
   bool Time2RstAccept(const int nfile, const int ver);   // a file's channels fit
   int t2_nfv = 0;               // conservative-ray intensity channels of the file
-  int t2_ntd = 0;               // cubed sphere: the I^n channels, after cln_fh's
+  int t2_ntd = 0;               // cubed sphere: the I^n channels, after those
   void Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0 = 0, int w0 = 0);
   void Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb);
   // the rays' light, a file's last nl channels, on the host until the first build
-  // (HrTdInit): its array (nmb, nl, k, j, i), to be filled.  Time2RstNfh: of the
-  // t2_nfv + t2_ntd channels those before it (the cubed sphere's cln_fh)
+  // (TrkTdInit): its array (nmb, nl, k, j, i), to be filled.  Time2RstNfh: of the
+  // t2_nfv + t2_ntd channels those before it (the cubed sphere's)
   Real *Time2RstLight(int nmb, int nl, int n3, int n2, int n1);
   int Time2RstNfh() const {return RstCssc() ? t2_nfv : 0;}
-  // ray_rst_light = drop, known before the light is read: this run's rays have local
-  // directions by a named key (the default may turn itself off in ScInit) and the file's
-  // tag is not that of such light
-  bool RstLightDrop(const int tag) const {
-    return vgd_rstdrop && sph_geom && tag != 1 &&
-           (vgd_jlx && !(vgd_jlx_mu & 4096));
-  }
-  bool Time2RstFlt(const int ch);   // Time2RstPack's channel ch holds float values
   int Time2RstBytes(const int ch);  // its bytes per value in the file: 4, 5 (Rst40) or
                                     // whole Reals
 
@@ -535,41 +485,12 @@ class RadiationVet {
   void EventTotals(Real *v);
   //! Cartesian rays: read <rad_vet>/vet_*, check the mesh, allocate
   void ScCartInit(ParameterInput *pin);
-  //! Cartesian rays: cost line at the end of the run
-  void ScCartReport();
-  // Cartesian sc rays sweep as a slab (x1 plays r) where it has every feature of the
-  // run; decided at the first build (ScSlabSelect)
-  int vgd_slab = -1;         // -1 undecided, 0 the Cartesian sweep, 1 the slab
+  int vgd_slab = -1;         // 1 a Cartesian mesh, 0 none, -1 not known yet (ScSlabSelect)
   void ScSlabSelect();
-  // slab geometry: x1 centres / faces as r, r_f, cell volumes and face areas (ScSlabArgs)
-  DvceArray2D<Real> vgd_sx1v, vgd_sx1f;
-  DvceArray4D<Real> vgd_svol, vgd_sar[3];
-  // x1 periodic: the half widths of the mesh's first cell (0: centre - face) and last
-  // cell (1: face - centre), the periodic image's chord (one value for any split)
-  DvceArray1D<Real> vgd_x1hw;
+  // the x1 faces
+  DvceArray2D<Real> vgd_sx1f;
   void ScSlabGeom();
-  void ScSlabArgs(SolveArgs &x) const;
-  // slab sets by key: the turn beta about x1, in [0, 2 pi) (ScRotate)
-  std::map<Real, std::vector<double>> vgd_slabset;
-  Real ScSlabKey(const int64_t blk);
-  void ScSlabSetOf(const Real key);   // the set of key in vgd_slabset (made from key)
-  // x1 periodic passes of one build (ScSweepX1): 0 off, 1 the first pass from the entry
-  // rule, 2 from the periodic image (exit shells, ScX1Exit)
-  int vgd_x1p = 0;
-  void ScSweepX1();
-  // slab face sums made in the sweep: the rays' scalars of two shells (2 nmb, 5 n, nx3,
-  // nx2)
-  DvceArray4D<Real> vgd_rgs;
-  void ScSlabFaceZero();
-  void ScSlabFaceSum(const int i, const int l, const int lv, const bool inw);
-  void ScSlabFaceX1(const bool inw);
-  // sp and cs (VET_SP_FS): the r-face sums made in the sweep, from the rays' scalars in
-  // vgd_rgs into vgd_cfs (nmb, 4, nx3, nx2, nx1 + 1), the Cartesian sums of each cell's
-  // low r face (and the top); RayFaceSums projects them
-  DvceArray5D<Real> vgd_cfs;
   DvceArray4D<Real> vgd_cfa;      // (nmb, 3, nx3, nx2): r-face vector areas / r_f^2
-  Real ScX1Exit(const bool cmp, Real &amax);
-  void ScX1Load();
   // ---- the implicit stage solve (rad_vet_tasks.cpp)
   TaskStatus StageSolve(Driver *d, int stage);
   // the step's radiation (rad_vet_imex.cpp), called by Driver::Execute
@@ -609,13 +530,9 @@ class RadiationVet {
   void TraceRays();
   void RaysNoBath();   // (what the cells alone send: the open x1 faces' row, BathRows)
   void BathRows();
-  void ClosureFromSc();
   void RayCut();
   int RayShares();
-  void RayCutShare();
   void ScHeadCut();
-  void RayFaceSums();
-  const SolveArgs *cln_gdx = nullptr;   // SolveArgs in device memory (slot 3)
   // built: right after a ray build (TraceRays), where the solver's work vectors cln_w.o
   // are dead (the mem_arena lays them over the intensities a build rewrites): the fill's
   // scratch then lies in cln_w.o when that is its own allocation, else a per-call View
@@ -647,8 +564,7 @@ class RadiationVet {
   // with U^n (Time2Stash, Time2Restore) for the backward-Euler redo
   struct RayKeep {
     DvceArray5D<Real> v[5];
-    DvceArray2D<Real> fvd;
-    int fvn = 0, rcut = -1;
+    int rcut = -1;
     bool k1ok = false;
     bool frs = false;   // cln_fref_set at the stage-loop start (Time2Stash)
   } cln_rk;
@@ -661,11 +577,9 @@ class RadiationVet {
   // closure components in the restart (extrap history) in RstSlot order
   int RstNq() const;
   int RstCs(const int n) const;
-  // ray intensity channels of the restart: cln_fvi (cs), the top shell (cln_scmem), I^n
+  // the rays' channels of the restart (I^n; cs: 12 of an old layout, zeros, before them)
   int RstNfv() const;
   bool RstCssc() const {return cln_cssc;}   // the cubed sphere's sc-ray channels
-  void FaceHalf(const DvceArray2D<Real> &dv, const int o, const bool zero,
-                const int fo);
   DvceArray5D<Real> &RstFv() {
     HrTdRst();
     return vgd_tdr;   // I^n
@@ -753,9 +667,6 @@ class RadiationVet {
   // dbg_poison (TEST only): the poison of invalid slots (NaN or 1e300), cln_poisonon: on
   Real cln_poison = 0.0;
   bool cln_poisonon = false;
-  // dbg_band_margin (TEST only): the band's cells past the reach (2; -1 puts the slab's
-  // PLM foot reads past the band's edge: the geo_poison_cart arm band_edge)
-  int cln_bandmg = 2;
   Real cln_poisoncnt = 0.0;   // ghost slots left poisoned after the fills (rank 0, sum)
   template <typename T>
   void GhostPoison(const GSeg<T> &s, const bool pre);
@@ -770,7 +681,6 @@ class RadiationVet {
   int cln_edep = 1;             //   the depth of E_k's ghosts (its slopes: 2)
   bool ray_groot = true;        // ray_gas_root
   bool cln_fdb = false;         // face_donor_both
-  static constexpr bool cln_walk = false;   // (the side cells' walk: removed, ray_walk)
   bool cln_rslope = false;      // ray_slope
   bool cln_rfown = false;       // ray_face_own (FaceBracket: RayFace itself)
   int cln_rfmask = 7;          // ray_face_own: 1 the face sum, 2 face_in off, 4 the donors' E_old
@@ -786,17 +696,14 @@ class RadiationVet {
   DvceArray4D<Real> cln_bcf;    // RaysNoBath's end faces (m,k,j,end), read by BathRows
   bool cln_nbon = false;        // in RaysNoBath; cln_nbe: the baths it leaves out (lines
   Real cln_nbe[2] = {0.0, 0.0};   // that move meanwhile take the light with them, TrkMove)
-  Kokkos::View<int, DevMemSpace> cln_fin_n;   // cells the last RayFaceIn worked on
-  void RayFaceIn();
   Real cln_raymin = 1.0e-3;     // closure_ray_min: centre of the rays' closure share
   // clean_ray_cut (RayCut): no rays below shell cln_rcut, the state's own in every build.
-  // ray_cut_pad: the TD ray arrays hold that many shells below it (HrTdBase), re-made
-  // when it leaves them or rises 2 pads above their base
+  // ray_cut_pad: the lines start that many shells below it (TrkBase)
   bool cln_rcut_on = false;
   int cln_rcut = -1;
   int vgd_tdb0_rst = -1;       // a restart file's (rad_vet.cpp)
-  // the cut's lower bound known at setup (ScHeadCut; 0 none): the shells below it take
-  // no part in the band's depth or the foot's tables; ray_cut_floor in a restart file
+  // the cut's lower bound known at setup (ScHeadCut; 0 none): ray_cut_floor in a
+  // restart file
   int cln_rcut_lo = 0, cln_rcut_lo_rst = 0;
   bool cln_rcut_lw = false;    // (a cut held at the bound: said once)
   int cln_rcut_pad = 16;
@@ -804,8 +711,6 @@ class RadiationVet {
   Real cln_rcut_r = 0.003;
   Real cln_rcut_err = 0.0;     // ray_cut_err (0 off): the limit's rms error in K/J left in
                                // a shell
-  // sp and cs, ray_foot = overlap: the mixed rows (direct and turned donors) take the
-  // reader-surface entry moments, ScOvK::FootSurf, on a 4x finer ratio lattice
   ParameterInput *pin_rcut_ = nullptr;
   bool cln_k1ok = false;        // K1 = f(U^n) valid: also for BE steps
   void FaceDonor(const bool first, const bool lat = true);
@@ -858,6 +763,7 @@ class RadiationVet {
   DvceArray4D<Real> cln_ftl;   // sph: (m, dir, b, j) the rays' face vector a.e_b/area
   Real cln_ftw = -1.0;         // the column width it was made with
   void FaceTilt(const SolveArgs &x);
+  Real TrkColumn() const;
   // (the gas-coupled passes < cln_optn remake opacities and face coefficients)
   bool PassCoefs() const {return cln_feedback;}
   bool cln_cearly = false;     // closure_early: stage 2's sweep after pass 0 where stage
@@ -890,11 +796,6 @@ class RadiationVet {
   Real cln_dtb = 0.0;           // dt of the closure build
   DvceArray5D<Real> cln_s;      // closure (CLN_*)
   bool cln_cssc = false;        // the cubed sphere, clean_rays = sc
-  DvceArray5D<Real> cln_fvi;    // the sc rays' intensities (m, d, k, j, i)
-  DvceArray2D<Real> cln_fvd;    // the swept directions (x, y, z, weight)
-  int cln_fvn = 0;              // their number
-  DvceArray5D<Real> cln_fh;     // the sc rays' face half-range sums (FaceHalf)
-  DvceArray5D<Real> cln_gdgl;   // their ghost layers (RayFaceSums, scratch)
   DvceArray5D<Real> cln_v;      // closure fill, bracket, E < 0 flags (m,3,k,j,i)
   DvceArray5D<Real> cln_opb;    // opacities of the stage, kept during the closure build
   // closure_form = extrap1: ray moments (CLN_*, not normalised) at t^n (cln_mn) and of
@@ -918,10 +819,7 @@ class RadiationVet {
   // accepted, its HrTdAccept done)
   HistArr5D cln_redo_c;
   int cln_redo_n = 0;
-  RayArr5D::HostMirror vgd_td0h;   // I^0, for the redos, and its layout (vgd_tdb0, _tdm,
-  int vgd_td0b = 0;                //   _tdmh): the step's last sweep may re-make it
-  DvceArray1D<int> vgd_td0m;
-  std::vector<int> vgd_td0mh;
+  RayArr5D::HostMirror vgd_td0h;   // I^0, for the redos: the step's last sweep may re-make it
   // the last redo's closure and residual (RedoMix; freed after the first step), in host
   // memory, staged through the device one (m, slot) slab at a time (a kernel's 5-byte
   // writes to pinned host memory took 40-70 s per redo, H200); off the first step's peak
@@ -946,13 +844,6 @@ class RadiationVet {
   }
   static constexpr int kLineHalvings = 8;   // the closure line's halvings: then hold
   bool cln_scope_said = false;  // (the scope that ran, printed once)
-  // a rotating set: stage 1's line reaches across a set switch (an anchor in another
-  // rotation block than the stage: the switch step and the next), so its O(1) set jump
-  // is the first iterate's closure error; one closure pass leaves an O(1) part of it,
-  // O(dt) per switch (first order in time): those stages re-sweep the
-  // closure at passes 1..kRotClosPasses (ClosureExtrap sets cln_rotx)
-  static constexpr int kRotClosPasses = 2;
-  bool cln_rotx = false;
   int cln_neint = 0;            // cells of the write-back left with gas eint < 0
   int cln_nguard = 0;           // cells whose extrapolated moments fell back to t^n
   WorkVec cln_w;                 // work vectors (CLW_*)
@@ -978,33 +869,13 @@ class RadiationVet {
   DvceArray4D<Real> cln_ien;    // dt_retry: iw's E^n at the checkpoint (extrap1's fill)
   bool cln_fref_set = false;    // cln_fref holds the force of the first coupled solve
   bool cln_vzero = false;       // the iterates keep the gas momentum (steady start)
-  // force_reference = clean with a rotating set (ROTFIX2): each set's own reference
-  // force.  bg: the state the first reference was measured on (the start of its coupled
-  // solve: the fluid's conserved variables, the radiation's E and F, MHD bcc), dt its
-  // step, key the set whose reference cln_fref holds.  At a step of another set
-  // (FrefSetsStep, the top of the cycle) FrefSetSolve takes the reference of the new set
-  // on bg (the steady start and the first coupled solve, as at t = 0) and puts the whole
-  // state back: a static well-balanced state stays balanced across set switches.
-  // Restart channels FrefBgNch.  (Owned, not in the dt_retry checkpoint: written only at
-  // the top of a cycle, before it.)
-  struct FrefSets {
-    DvceArray5D<Real> bg;
-    Real dt = 0.0, key = -7.0;
-    bool have = false;    // bg holds the background
-    bool quiet = false;   // inside FrefSetSolve (SteadyStart prints nothing)
-    int nsolve = 0, npass = 0;
-    double wall = 0.0;
-  };
-  std::unique_ptr<FrefSets> cln_frs;
-  void FrefSetsStep(Driver *pdrive);
-  void FrefSetSolve(Driver *pdrive, const Real key);
-  int FrefBgNch() const;
+  void FrefSetsStep();          // wb_level: its arrays, before the first checkpoint
   // cubed sphere: face areas, centroid distances across the faces, normals and centroids
   DvceArray4D<Real> cln_ga[3], cln_gd[3];
   CsGeoArrays cln_gn;
   DvceArray3D<Real> cln_tg;   // spherical polar: SolveArgs::tg
   DvceArray2D<Real> cln_lidx;   // a layered mesh: SolveArgs::lidx
-  // vet_gd_theta_seam_sym: SolveArgs' geometry with the theta-periodic seam's ghost rows
+  // (vgd_wsg) SolveArgs' geometry with the theta-periodic seam's ghost rows
   // their periodic images' (SeamImage): vol, area x1f / x2f, dxface x2f / x3f, x2v, tg
   DvceArray4D<Real> cln_sgv, cln_sga0, cln_sga1, cln_sgd1, cln_sgd2;
   DvceArray2D<Real> cln_sgx;
@@ -1074,12 +945,12 @@ class RadiationVet {
   int vray_icut = 0;           // first shell of the sweep (RayCut)
   int vray_iall = 0;           // the rays alone from this shell up (RayShares)
   DvceArray1D<Real> vray_shr;  // the rays' share of each shell of the mesh (RayShares)
-  Real vray_ncall = 0.0, vray_nclamp = 0.0;
+  Real vray_ncall = 0.0;
   // (m, 2 | 5, k, j, i): ln chi, ln S (ghosts exchanged); a moving gas: + beta
   DvceArray5D<Real> vray_cs;
   DvceArray5D<Real> vray_bf;   // (m, 3, k, j, i): the step's gas v/c (Cartesian)
   void VetRayBeta(const bool it = false);   // vray_bf of the state a build traces
-  // a moving gas: the rays' Gamma (ScGam, ScLab; vray_cs, vgd_cs carry beta)
+  // a moving gas: the rays' Gamma (vray_cs carries beta)
   bool ScDop() const {return cln_feedback && vray_bf.extent_int(0) > 0;}
   Real vray_bft = -1.0;        // the time of vray_bf (once per step)
   DvceArray5D<Real> vray_cs_c;
@@ -1092,75 +963,12 @@ class RadiationVet {
   MeshBoundaryValuesCC *pbval_vs = nullptr;   // vray_cs
   void VetRaySource(const bool cut = true);   // ln chi, ln S of a build
 
-  // ---- curved-mesh rays (rays/sc_sph_sweep.cpp): an SC sweep along globally fixed
-  // (Cartesian) HEALPix directions; sp wedge / cubed sphere
   bool vgd_on = false;         // closure = sc on spherical polar, cubed sphere
-  static constexpr int vgd_nside = 3;   // default HEALPix nside (12 nside^2 directions)
-  int vgd_n = 0;
-  int vgd_ls = 0;              // -n: the geodesic set vet_gd_geo = n (0: none)
-  double vgd_zper = 0.5*M_PI;  // z-rotation period of the set (ScInit)
-  int vgd_gl_nmu = 0;          // vet_gd_gl_nmu > 0: product set GL(nmu in n_z) x nphi
-  int vgd_gl_nphi = 12;        // vet_gd_gl_nphi (C_nphi about z)
-  bool vgd_gl_stag = true;     // vet_gd_gl_stagger: alternate rings half a step
-  // the mu table of the local-frame rays (ScLocMuTable): a ring's light from the foot's
-  // rings by the overlap of its mu cell, mapped along the lines, in the measure |mu| dmu;
-  // vgd_loc_mt, m1 (shell, ring, foot ring) the weights, vgd_loc_c the cells' centres
-  int vgd_loc_mu = 0;
-  DvceArray3D<Real> vgd_loc_mt, vgd_loc_m1, vgd_loc_mtt;
-  bool vgd_jlx_seen = true;   // (m1's limb rows: made with the inner face in the rays' sight)
-  DvceArray2D<Real> vgd_loc_mfv;
-  std::vector<double> vgd_loc_c = std::vector<double>(16, 0.0);
-  std::vector<double> vgd_loc_e = std::vector<double>(17, 0.0);
-  bool vgd_loc_said = false;
-  // the raw global band's message width per list entry (ScGlobalBandInit's buffers,
-  // ScCsHalo's chunks; the same on every rank): 16 values
-  int ScCsHaloRawCap() const {return vgd_raw ? (2*8)
-                                             : std::max(vgd_n, 2*8);}
-  void ScLocSet(std::vector<double> &d) const;
-  // ray_jiang_lean (rays/sc_jlx.hpp, sc_jlx.cpp): the 126 local directions held at
-  // their local index; the angular tables (ScJlxTables, once): per ring (1 - e_lo^2)/W_r
-  // (amu); by the sign of cot theta (0: > 0) and direction sin(zeta)|sin psi_f|/dpsi (g)
-  // and the upwind psi node (up, -1: none); per direction the next ring toward mu = -1's
-  // overlapping psi cells (oi, ow; -1 unused).  Loss per length A_d = amu/r + g |cot|/r
-  bool vgd_jlx = false;   // ray_jiang_lean: Jiang's ray on today's sweep (rays/sc_jlx.hpp)
-  // the lean set (bits): 1 the mu map, 2 the gain at the nearest corner, 8 limb, 16 turn,
-  // 32..128 walk, 256 wrap, 512 walk_sel, 4096 on by default (not named)
-  int vgd_jlx_mu = 0;
-  DvceArray2D<Real> vgd_jlx_cm;   // (its (i, ring) share leaving the ring, < 0: none)
-  DvceArray1D<Real> vgd_jlx_amu;
-  DvceArray2D<Real> vgd_jlx_g, vgd_jlx_ow;
-  DvceArray2D<int> vgd_jlx_up, vgd_jlx_oi;
-  // (the mu map's image rings r+1 .. r+3 (r+3: and beyond): their shares hk (row, ring,
-  // k), and per direction each image ring's overlapping psi cells oq, wq (d, k, x; -1
-  // unused))
-  DvceArray3D<Real> vgd_jlx_hk, vgd_jlx_wq;
-  DvceArray3D<int> vgd_jlx_oq;
-  DvceArray1D<int> vgd_jlx_rg, vgd_jlx_mi;   // (d): ring, mirror (ScJlxTables)
-  void ScJlxTables();
-  // the frame of the local directions: 0 none, 1 spherical polar, 2 cubed sphere (each
-  // cell's (e_r, e_a, e_b), rays/sc_loc_cs.cpp), 3 Cartesian (the global one)
-  int vgd_locf = 0;
-  // dbg_fvc_wire (TEST only; rays/sc_fvc_wire.cpp): under ray_fvc the old path's outputs
-  // are NaN where it would make them (RayFaceSums, FaceHalf, RayFaceIn, ClosureFromSc's
-  // face slots left for RayFaceSums, the book-lite and r-face sweep sums), and the rows'
-  // reads of the walk's books are counted: fvc_wcnt (device) 0 RayFace (E rows'
-  // face sums), 1 FaceRayPi (F rows' momentum sums); fvc_wrh (host) 0 fvc_dsb, 1 fvc_xn
-  // (cells read by OldVector); fvc_wbk the books' checksums after the walk (0 interior
-  // faces, 1 a MeshBlock's high faces in its ghost slots), fvc_wbr at the rows
-  bool fvc_wire = false;
-  DvceArray1D<Real> fvc_wcnt;
-  Real fvc_wrh[2] = {0.0, 0.0}, fvc_wbk[2] = {0.0, 0.0}, fvc_wbr[2] = {0.0, 0.0};
-  int fvc_wnb = 0;   // (walk builds since the last report)
-  void FvcWirePoisonSlots(const int s0, const int ns);   // cln_s slots s0 .. s0+ns-1
-  void FvcWirePoisonBuild();   // the old sweeps' arrays, after each walk
-  void FvcWireBooks(Real *sum);   // checksums of the walk's face slots in cln_s
-  void FvcWireReport(const int stage);   // FVCWIRE line (rank 0), counts reset
-  // ray_trk (rays/sc_trk.cpp): shared straight lines through the whole mesh; the rows read
-  // the light they book at the faces.  trk_set: core p strata,
-  // azimuths, tangent p strata; trk_store: GB of light per batch of shells (no bit depends on it).  Of
-  // the past the lines hold nothing: vgd_tds, vgd_tdp, vgd_tdo, trk_cur are numbers of the
-  // MeshBlocks' cells (TrkNpast), which TrkLoad takes the time term from
-  bool vgd_trk = false;
+  // the lines (rays/sc_trk.cpp): shared straight lines through the whole mesh; the rows read
+  // the light they book at the faces.  trk_set: core p strata, azimuths, tangent p strata;
+  // trk_store: GB of light per batch of shells (no bit depends on it).  Of the past the
+  // lines hold nothing: vgd_tds, vgd_tdp, vgd_tdo, trk_cur are numbers of the MeshBlocks'
+  // cells (TrkNpast), which TrkLoad takes the time term from
   bool trk_ntn = false;   // ray_trk_nt named in the deck
   int trk_set[5] = {16, 12, 0, 0, 1};   // [3], [4]: ray_trk_nta, ray_trk_lock
   // no ray_trk_nt named: the tangent lines follow from the mesh and the angle between the
@@ -1311,120 +1119,15 @@ class RadiationVet {
   void TrkTdVec(const bool bdf, const Real b0, const Real b1);
   // of the last sweep, (m, k, j, i) interior cells, 0-based: fvc_dsb, the mean over the
   // lines of chi (S on them - S of the cell), which the E rows' emission takes up
-  DvceArray4D<Real> fvc_dsb, fvc_xn;
-  bool vgd_locset = false;   // ScBuildSet: the 126 GLL-ring set (the slab's)
-  // cs: the owner panel of every band position (m, k, j); with vgd_csr it gives the
-  // cell's frame (ScLocCsFrame), from the owner cell alone (every rank alike)
-  Kokkos::View<int ***, LayoutWrapper, DevMemSpace> vgd_lcp;
-  void ScLocCsInit();
-  void ScLocMuTable();
-  void ScJlxLimbRows();
-  // vet_gd_rotate_dt > 0: rotate in physical time, block b = floor((t + dt/2)/dt_rot);
-  // steps land on block boundaries (RotAlignDt)
-  Real vgd_rot_dt = 0.0;
-  double vgd_rot_nalign = 0.0;   // steps shortened by RotAlignDt (diagnostic)
-  Real vgd_alpha = -1.0;       // current z-angle (-1: tables not built)
-  // vet_gd_rotate_axis = z | 3d: 3d sets are R_b n, R_b a 3-D rotation about a
-  // quasi-random axis (ScRot3); vgd_alpha is then the block key, not an angle
-  bool vgd_rot3 = false;
-  void ScRot3(const Real key, double r[9]) const;
-  std::vector<double> ScRotate(const Real alpha) const;
-  void ScEs2Make();   // second stream (cs early send, sp interior with IPC)
-  // early send (ScCsSweep): the shell's send cells first on a second high-priority
-  // stream, exchanged while the shell kernel runs
-  DevExeSpace vgd_es2;
-  bool vgd_es2_made = false;
-  DvceArray4D<int> vgd_est[2];     // per set (m, kb, jb, d): stamp of the early cells
-  int vgd_esid = 0;                // stamp of the current early shell
-  void RotAvgParse(ParameterInput *pin);
+  DvceArray4D<Real> fvc_dsb;
   // the ring history header of an old restart file (kVetRaRstMagic): skipped
   static constexpr int VET_RA_RST_NH = 11;   // int64 header entries
-  void ScSweepPost();       // sweep, moments, ScPost
-  std::vector<double> vgd_base;   // unrotated set (x, y, z, w)
-  DvceArray2D<Real> vgd_dir;   // (d, 0..3): n_x, n_y, n_z, weight (sum 1)
-  DvceArray4D<Real> vgd_hin;   // (m,k,j,0): the set's sum w mu over mu = n . e_1 > 0
-                               // (1+c: its odd part, ScHalfSum)
-  // (m, d, k, j, i) intensities as a ragged per-shell band: shell i keeps only the
-  // lateral band it needs (depth wi(i) <= vgd_w), only on off-rank sides; one slab per
-  // (m, i), d fastest, then k, then j. Out-of-slab accesses hit a dummy (oos, must be 0)
-  struct ScRag {
-    DvceArray1D<Real> d;
-    Kokkos::View<int64_t**, DevMemSpace> off;  // (m, i): first element of slab (m, i)
-    DvceArray1D<int> wi;                       // (i): band depth of shell i
-    DvceArray2D<int> sb;                       // (m, 4): band on side k-, k+, j-, j+
-    DvceArray1D<Real> oos;                     // (0): out-of-slab accesses
-    int nmb = 0, n = 0, nx2 = 0, nx3 = 0, w = 0, c1 = 0;
-    int64_t dummy = 0;
-    Kokkos::View<int64_t**, DevMemSpace> offc;   // (m, i): compact slabs (band ring)
-    // is (k, j) of shell i of block m stored? (band index space of depth w)
-    KOKKOS_INLINE_FUNCTION
-    bool Has(const int m, const int k, const int j, const int i) const {
-      const int wl = wi(i);
-      const int k0 = w - sb(m,0)*wl, k1 = w + nx3 + sb(m,1)*wl;
-      const int j0 = w - sb(m,2)*wl, j1 = w + nx2 + sb(m,3)*wl;
-      return (k >= k0) && (k < k1) && (j >= j0) && (j < j1);
-    }
-    KOKKOS_INLINE_FUNCTION
-    Real &operator()(const int m, const int v, const int k, const int j,
-                     const int i) const {
-      const int wl = wi(i);
-      const int bk0 = sb(m,0)*wl, bj0 = sb(m,2)*wl;
-      const int c3 = nx3 + bk0 + sb(m,1)*wl, c2 = nx2 + bj0 + sb(m,3)*wl;
-      const int kk = k - (w - bk0), jj = j - (w - bj0);
-      if (kk < 0 || kk >= c3 || jj < 0 || jj >= c2) {
-        Kokkos::atomic_add(&oos(0), 1.0);
-        return d(dummy);
-      }
-      return d(off(m,i) + v +
-               static_cast<int64_t>(n)*(kk + static_cast<int64_t>(c3)*jj));
-    }
-    // the index of value 0 of band cell (k, j): value v is d(Cell + v), the element
-    // operator() returns.  Out of the slab: counted as there (fatal, ScPost)
-    KOKKOS_INLINE_FUNCTION
-    int64_t Cell(const int m, const int k, const int j, const int i) const {
-      const int wl = wi(i);
-      const int bk0 = sb(m,0)*wl, bj0 = sb(m,2)*wl;
-      const int c3 = nx3 + bk0 + sb(m,1)*wl, c2 = nx2 + bj0 + sb(m,3)*wl;
-      const int kk = k - (w - bk0), jj = j - (w - bj0);
-      if (kk < 0 || kk >= c3 || jj < 0 || jj >= c2) {
-        Kokkos::atomic_add(&oos(0), 1.0);
-        return off(m,i);
-      }
-      return off(m,i) + static_cast<int64_t>(n)*(kk + static_cast<int64_t>(c3)*jj);
-    }
-    // slab (m, i) for repeated interior reads of one thread: value (v, k, j) of an
-    // active cell (w <= k < w + nx3, w <= j < w + nx2) is d(b + v + n*(k + c3*j)),
-    // the element operator() returns (no band test needed there)
-    KOKKOS_INLINE_FUNCTION
-    int64_t Base(const int m, const int i, int &c3) const {
-      const int wl = wi(i);
-      const int bk0 = sb(m,0)*wl, bj0 = sb(m,2)*wl;
-      c3 = nx3 + bk0 + sb(m,1)*wl;
-      return off(m,i) - static_cast<int64_t>(n)*((w - bk0) +
-                                                 static_cast<int64_t>(c3)*(w - bj0));
-    }
-    int extent_int(const int r) const {
-      return (r == 0) ? nmb : (r == 1) ? n : (r == 2) ? (nx3 + 2*w) : (r == 3) ?
-             (nx2 + 2*w) : c1;
-    }
-    size_t extent(const int r) const {return static_cast<size_t>(extent_int(r));}
-  };
-  using ScIView = ScRag;
-  ScIView vgd_i;
-  std::vector<int64_t> vgd_io;   // (m c1 + i): vgd_i's slab starts (host; the compact
-                                 // slabs of a band ring), the last one's end at nmb c1
-  void ScRagAlloc(ScRag &a);
-  void ScPoisonBand(ScRag &a);   // dbg_poison: band slots and the out-of-slab slot
-  // out-of-slab accesses of vgd_i summed over ranks (ScOosAll: at the end of the run;
-  // every build: ScPost, fatal)
-  Real vgd_oos_all = 0.0;
-  Real ScOosAll();
-  bool vgd_rag_said = false;
-  // memory arena: the intensity arrays and the solve scratch dead across a ScBuild in
+  DvceArray4D<Real> vgd_hin;   // (m,k,j,0): sum w mu over mu = n . e_1 > 0
+  // memory arena: the lines' tallies and the solve scratch dead across a ScBuild in
   // one allocation
   bool marena_on = false, marena_sealed = false;
-  DvceArray1D<Real> marena;   // intensities, then (first checkpoint) solve scratch
-  int64_t marena_sw = 0;      // Reals of the intensity arrays bound so far
+  DvceArray1D<Real> marena;   // a build's arrays, then (first checkpoint) solve scratch
+  bool marena_in = false;     // vray_cs lies in it (MemArenaTail)
   bool marena_bound = false;  // MemArenaBind done
   int64_t marena_hyd = 0;     // Reals of the hydro's fluxes at its start
   void MemArenaHydro();       // zeroes those (Hydro::Fluxes)
@@ -1441,21 +1144,16 @@ class RadiationVet {
   bool MemArenaIn(const Real *p) const {
     return p >= marena.data() && p < marena.data() + marena.extent(0);
   }
-  // build scratch of n Reals above the intensities (the binds and carves there are dead
-  // across a build), nullptr where the arena has no room for it
+  void MemArenaMake();   // the first build's allocation
+  // build scratch of n Reals (the binds and carves there are dead across a build), nullptr
+  // where the arena has no room for it
   int64_t MemArenaBuildNeed() const;   // the build scratch's Reals (RayFaceSums)
-  // the rays' sources vgd_cs, vray_cs and the ghost layers cln_gdgl, a build's alone,
-  // above its scratch: MemArenaTail binds the sources (zeroed) as a build starts, the
-  // layers' place is marena_gl (-1: own allocations)
-  int64_t marena_gl = -1;
   int64_t MemArenaTailNeed() const;
   void MemArenaTail();
   Real *MemArenaBuild(const std::size_t n) const {
-    return (marena_sw + static_cast<int64_t>(n) <= static_cast<int64_t>(marena.extent(0)))
-           ? marena.data() + marena_sw : nullptr;
+    return (n <= marena.extent(0)) ? marena.data() : nullptr;
   }
   void MemArenaInit(ParameterInput *pin, int nmb, int niw, int n3, int n2, int n1);
-  bool MemArenaRays(ScRag &a, int64_t n);
   void MemArenaGrow(int64_t need, bool keep = true);
   void MemArenaRemake(int64_t need);
   std::pair<const Real *, const Real *> MemArenaRange() const {
@@ -1464,643 +1162,30 @@ class RadiationVet {
   void MemArenaRestored(const Real *lo, const Real *hi);
   void MemArenaSeal();
   void BindWorkVecs();   // cln_w.o, .s at the first solve (mem_arena)
-  // vet_gd_band_ring: the ragged array keeps each shell's interior only and lends a shell
-  // one of VGD_RING_K full-depth slabs while the sweep needs its band; only off(m, i) /
-  // wi(i) switch, so every value read is the dense band's (bitwise)
-  static constexpr int VGD_RING_K = 3;
-  int vgd_rg_k = VGD_RING_K;          // slots of this allocation
-  struct ScRingOp {
-    int kind = 0;      // 1 save (inward band -> store), 2 release, 3 acquire
-    int i = -1, slot = -1;
-    int r = -1;        // save / restore record (level gate: per level), else i
-    bool copyin = false, restore = false;
-  };
-  bool vgd_ring = false;              // ring layout allocated (both arrays)
-  bool vgd_ring_par = true;   // vet_gd_band_ring
-  bool vgd_ring_act = false;          // the ring runs in this sweep
-  bool vgd_rg_lastx = false;          // the last halo used an exact list
-  int vgd_rg_lastx_e = -1;
-  std::vector<int64_t> vgd_rg_soff;   // (s nmb + m): slot offsets (host)
-  std::vector<int> vgd_rg_wfull;      // (i): a shell's band depth when lent a slot
-  std::vector<int> vgd_rg_state;      // (i): -1 compact, else slot
-  std::vector<int> vgd_rg_sown;       // (s): shell holding slot s, -1 free
-  std::vector<int64_t> vgd_rg_so, vgd_rg_sn;   // (i): save store offset, count/array
-  std::vector<int> vgd_rg_sk;         // (i): save kind: 1 exact list, 2 dense band, 3 raw,
-                                      // 4 ray_local_ring's marks vgd_rlmk[i]
-  std::vector<int> vgd_rg_se;         // (i): exact list record (3: the raw key)
-  std::vector<int> vgd_rg_lv;         // (i): x1 level swept in the slot (-1: one level)
-  std::vector<int> vgd_rg_hd;         // (i): ray_local_ring, the first of the 63 directions
-                                      // the pass wrote (the release copies only those
-                                      // back); -1 all
-  // vgd_raw: band positions each raw exchange writes, keyed as vgd_gbcf (ScRawRec)
-  std::map<int, DvceArray1D<int>> vgd_gbrec;
-  int ScRawKey(const int i, const bool inw, const int ws) const;
-  DvceArray1D<int> ScRawRec(const int key);
-  int64_t vgd_rg_stop = 0;            // store fill this sweep
-  // saved inward band values (main, then twin); HIP: managed memory, since a freshly
-  // grown device allocation could later read stale contents on MI300A with several
-  // processes per APU
-#if defined(KOKKOS_ENABLE_HIP)
-  Kokkos::View<Real *, LayoutWrapper, Kokkos::HIPManagedSpace> vgd_rg_store;
-#else
-  DvceArray1D<Real> vgd_rg_store;
-#endif
-  Kokkos::View<int64_t**, DevMemSpace> vgd_rg_dsoff;   // (s, m)
-  std::vector<ScRingOp> vgd_rg_pend;
-  // queued ring ops of shell i: its inward band saved to record r (save), then its slab
-  // released; a slab lent (acquire), its interior copied in, its band restored
-  void ScRingRelease(const int i, const bool save, const int r = -1) {
-    ScRingOp o;
-    o.i = i;
-    if (save) {o.kind = 1; o.r = r; vgd_rg_pend.push_back(o);}
-    o.kind = 2;
-    o.r = -1;
-    vgd_rg_pend.push_back(o);
-  }
-  void ScRingAcquire(const int i, const int r, const bool copyin, const bool restore) {
-    ScRingOp o;
-    o.kind = 3;
-    o.i = i;
-    o.r = r;
-    o.copyin = copyin;
-    o.restore = restore;
-    vgd_rg_pend.push_back(o);
-  }
-  Real vgd_rg_nk = 0.0, vgd_rg_ndense = 0.0;
-  void ScRingFlush();
-  void ScRingSweepBegin();
-  void ScRingSweepEnd();
-  int ScRingFreeSlot(const int avoid) const;
-  Kokkos::View<int ***, LayoutWrapper, DevMemSpace> vgd_wall;    // (m, k, j)
-  bool vgd_nowall = false;   // no band cell's wall changes a read (ScTables)
-  // direction indices: int16_t, vgd_n <= 32767 (ScInit)
-  Kokkos::View<int16_t ****, LayoutWrapper, DevMemSpace> vgd_map;    // (m, k, j, d)
-  DvceArray4D<Real> vgd_mr;    // (m, k, j, d): n . r_hat of the value stored there (cs)
-  //! \struct ScMrTab
-  //! \brief sph: vgd_mr as its pass over the band (0: inward, ScInward;
-  //! 1: outward) and its value on the active cells (a: k, j less the band)
-  struct ScMrTab {
-    Kokkos::View<int8_t ****, LayoutWrapper, DevMemSpace> c;
-    DvceArray4D<Real> a;
-    int w = 0;
-  };
-  ScMrTab vgd_mrt;
-  void ScMrUp(ScMrTab &t, const DevExeSpace &ex);   // from the host table (sc_tables.cpp)
-  bool vgd_wint = false;   // wall ghosts from several directions (off cs)
-  bool vgd_wfx = true;     // vet_gd_wall_flux: their weights keep the wall's light
-  void ScWallFlux(const std::vector<double> &d, const std::vector<char> &inx,
-                  const int nthr);   // (ScTabCompute)
-  // vet_gd_wall_sym (needs _wall_interp): the set turned so a mirror plane is the wedge
-  // mid-plane, phi-wall ghosts linear in azimuth on their ring (ScMirPick)
-  bool vgd_wsym = false;
-  bool vgd_wsx = false;       // and its phi wall map inexact: both-frame seam faces
-  Real vgd_wsw = 0.0;         // phi period W
-  DvceArray1D<int> vgd_mir;   // (n): mirror image of each direction
-  bool vgd_wst = false;   // vet_gd_theta_seam_sym: theta seam faces in both frames
-  // (the seam's mirrored ghost geometry, SeamImage, that vet_gd_theta_seam_sym brings: kept
-  // when a ray frame (ray_jiang_lean, ray_local) turns vgd_wst's face-sum part off)
+  // the geometry of a theta-periodic seam's ghost rows is that of their images (SeamImage)
   bool vgd_wsg = false;
-  DvceArray1D<int> vgd_mirz;  // (n): the equatorial mirror image of each direction
-  ScLG vgd_lg;   // the sweep geometry from the global index
-  // (m, k, j, d, t) stored for the wall band cells only (ScWallUp): v(sl(m, k, j),
-  // nt d + t); every other cell reads slot 0 (zeros)
-  template <class T> struct ScWallTab {
-    Kokkos::View<T **, LayoutWrapper, DevMemSpace> v;
-    DvceArray3D<int> sl;
-    int nt = 3;   // donors per direction (ScTabAlloc)
-    KOKKOS_INLINE_FUNCTION
-    T &operator()(const int m, const int k, const int j, const int d,
-                  const int t) const {
-      return v(sl(m,k,j), nt*d + t);
-    }
-  };
-  ScWallTab<int16_t> vgd_m3;
-  ScWallTab<Real> vgd_w3;
-  // the light that leaves by a wall whose image turns the directions comes back in full:
-  // a ghost's outward directions take s times its table's sums, s of the image cell's own
-  // light once its shell is swept (inward directions are read before the outward ones are
-  // known: no factor).  s = a1.I/a2.I: a1 the wall's light less what the inward readers
-  // take, a2 what the outward ones take.  Uniform light: s = 1 (the set is turned to the
-  // wedge's middle, vgd_wsym: the two walls' half ranges are then alike)
-  struct ScWallFac {
-    bool on = false;        // some wall of the mesh turns the directions (every rank)
-    bool ph = false;        // the phi walls do (a corner beyond two such: no factor)
-    int n = 0;
-    // (m, k, j, side) of an own cell (k, j from 0; the wall its light leaves by: theta
-    // low, high, phi low, high): its row in a, 0 none
-    DvceArray4D<int> sl;
-    DvceArray3D<int> gs;    // (m, k, j) of a band cell: the side it reads, -1: no factor
-    Kokkos::View<Real ***, LayoutWrapper, DevMemSpace> a;   // (row, 2, n)
-    //! s of the cell with row c of a, r[d] its intensities
-    template <class Row> KOKKOS_INLINE_FUNCTION
-    Real Scale(const int c, const Row &r) const {
-      Real x = 0.0, y = 0.0;
-      for (int d = 0; d < n; ++d) {
-        x += a(c,0,d)*r[d];
-        y += a(c,1,d)*r[d];
-      }
-      return (y > 0.0) ? fmax(x, 0.0)/y : 1.0;
-    }
-  };
-  ScWallFac vgd_wf;
-  // s of the shell swept last (ScWallScale, before its outward exchange) by the row of
-  // its cell, [0] = 1: values sent across such a wall go scaled, readers of a block on
-  // this rank scale their sums
-  DvceArray1D<Real> vgd_wss;
-  DvceArray2D<int> vgd_wsc;    // (row, 0..2): m, k, j of its own cell in the band
-  struct ScWallS {
-    bool on = false;
-    int wb = 0;
-    DvceArray1D<Real> s;
-    DvceArray4D<int> sl;
-    DvceArray3D<int> gs;
-    Kokkos::View<int8_t ****, LayoutWrapper, DevMemSpace> br;   // (ScMrTab::c)
-    //! the factor of direction d of band cell (kk, jj) of block m, whose image is cell
-    //! (k, j) of block b on this rank
-    KOKKOS_INLINE_FUNCTION
-    Real operator()(const int m, const int kk, const int jj, const int d, const int b,
-                    const int k, const int j) const {
-      const int q = gs(m,kk,jj);
-      return (q >= 0 && br(m,kk,jj,d) != 0) ? s(sl(b,k - wb,j - wb,q)) : 1.0;
-    }
-    //! the row of direction d of own cell (k, j) of block m for a reader across the low
-    //! (-1) or high (1) theta wall t, phi wall p (0: not across); ph: phi walls turn too
-    KOKKOS_INLINE_FUNCTION
-    int Row(const int m, const int k, const int j, const int d, const int t, const int p,
-            const bool ph) const {
-      if ((t == 0 && (p == 0 || !ph)) || (t != 0 && p != 0 && ph) ||
-          br(m,k,j,d) == 0) {
-        return 0;
-      }
-      return sl(m,k - wb,j - wb,(t != 0) ? (t > 0 ? 1 : 0) : (p > 0 ? 3 : 2));
-    }
-  };
-  ScWallS ScWallSc() const {
-    ScWallS w;
-    w.on = vgd_wf.on && vgd_wf.sl.is_allocated();
-    w.wb = vgd_w;
-    w.s = vgd_wss;
-    w.sl = vgd_wf.sl;
-    w.gs = vgd_wf.gs;
-    w.br = vgd_mrt.c;
-    return w;
-  }
-  void ScWallScale(const int i);
-  DvceArray2D<int> vgd_gbsw;   // (raw band's send entry, 0..1): the walls t, p it crosses
-  DvceArray3D<int> vgd_wsl;    // (m, k, j): slot of a wall cell (ScWallUp), else 0
-  DvceArray3D<int> vgd_wslw;   // w3's: fixed rays, an all-exact wall cell reads row 0
-  DvceArray1D<int> vgd_wsl_l;   // (slot - 1): the wall cell's (m c3 + k) c2 + j
-  void ScWallUp(ScWallTab<int16_t> &m3, ScWallTab<Real> &w3, const DevExeSpace &ex,
-                const bool sync);
-  // vet_gd_theta_wall = mirror: specular theta walls; a ghost at depth g reads the
-  // interior row across the wall, direction n.theta -> -n.theta (vgd_wall = 2, ScThMirCs)
-  bool vgd_thmir = false;
-  bool cln_scmem = false;      // reflecting top: its mirror reads cln_top
-  // the last top shell: slot s, direction d at (s*nt + d/n1, i = d%n1), nt = ceil(n/n1)
-  DvceArray5D<Real> cln_top;
-  void ScTopCopy();
-  void ScThMirCs(DvceArray5D<Real> &a, const int i0, const int i1);
-  // vet_gd_theta_wall = vacuum: I = 0 entering; ScVacCs: any vacuum wall (slab too)
-  bool vgd_thvac = false;
-  void ScVacCs(DvceArray5D<Real> &a, const int i0, const int i1);
-  // exact per-shell lateral halo: vgd_i and vgd_cs carry a ghost band of vgd_w cells,
-  // filled shell by shell from the 8 lateral neighbours
-  int vgd_w = 0;
-  // wedge: band of any depth keyed on the global cell (ScGlobalBandInit); on-rank owners
-  // read directly (vgd_own), remote ones from the band, wall map applied at the read
-  bool vgd_raw = false;
-  DvceArray4D<int> vgd_own;   // (m, band k, band j, 3): owner's index (-1 remote), k, j
-  // (m, 2 | 5, k, j, i): ln chi, ln S (+ beta, global Cartesian) with the vgd_w band
-  DvceArray5D<Real> vgd_cs;
-  DvceArray1D<int> vgd_hloc;   // (8 nmb): local index of the slot's neighbour, -1 remote
-  std::vector<int> vgd_hrank, vgd_hlid;   // (8 nmb): remote neighbour's rank, lid
-  // flat message buffers, one piece per remote (block, slot), in the receiver's order;
-  // offsets (ws, 8 m + o) per band depth in units of nv*ni, -1 on-rank
-  DvceArray1D<Real> vgd_sbuf, vgd_rbuf;
-  DvceArray2D<int> vgd_soff, vgd_roff;
-  std::vector<int> vgd_prk;                  // partner ranks
-  std::vector<std::vector<int>> vgd_pdsp, vgd_pscnt, vgd_prdsp, vgd_prcnt;   // (ws, p)
-  int vgd_maxcnt = 0;
-  bool vgd_hmpi = false;
-  Real vgd_thalo = 0.0, vgd_tmpi = 0.0, vgd_ttab = 0.0;
-  // halo diagnostics (rank 0; clamps all ranks)
-  Real vgd_tpost = 0.0, vgd_nexch = 0.0, vgd_nbyte = 0.0, vgd_nclamp_all = 0.0;
-  void ScHaloInit();
-  // cubed-sphere rays (rays/sc_cs_sweep.cpp): a block's band is its panel's index space
-  // with the neighbour panels' strips unfolded at the edges, filled per shell by exact
-  // keyed copies; upwind points found in Cartesian, bilinear reads (barycentric at a
-  // cube vertex)
-  bool vgd_csg = false;               // rays on the cubed sphere
-  int vgd_csn = 0;                    // cells per panel edge
-  DvceArray4D<Real> vgd_csr;          // (m, k, j, 3): band cell unit vector, 0 none
-  std::vector<double> vgd_csr_h;      // same on the host (double), (m, k, j, 3)
-  DvceArray2D<int> vgd_csblk;         // (m, 4): panel, global j0, k0, the row's lf
-  DvceArray3D<int> vgd_cscm;          // (p, q, 7): q (a,t) -> p unfolded (J,K) affine
-  DvceArray2D<int> vgd_csnb;          // (p, 4): panel across side -x2, +x2, -x3, +x3
-  DvceArray2D<int> vgd_csloc;         // (e, 6): on-rank copy dst (m,k,j) <- src (m,k,j)
-  DvceArray2D<int> vgd_cssl, vgd_csrl;   // (e, 3): MPI send src / recv dst (m,k,j)
-  std::vector<int> vgd_csprk;         // partner ranks
-  std::vector<int> vgd_csps, vgd_cspn, vgd_cspr, vgd_cspm;   // send/recv displ, count
-  // message buffers in pinned host memory: MPI never sees a GPU pointer here
-  Kokkos::View<Real*, Kokkos::SharedHostPinnedSpace> vgd_cssb, vgd_csrb;
-  int vgd_csnloc = 0, vgd_csnsnd = 0, vgd_csnrcv = 0;
-  void ScCsInit();
-  void ScCsSource();
-  void ScCsSweep();
-  void ScCsTab(const std::vector<double> &d);   // into vgd_tabh (walls off, mr)
-  template <class V>
-  void ScCsHalo(V &a, const int nv, const int i0, const int i1, const bool loc,
-                const int ws = -1);
-  // several x1 levels and the ray cut: the source band of the swept levels' blocks only,
-  // vgd_csgate[x1 level] (empty: all); ScCsGate: the kept entries of ScCsHalo's lists
-  struct ScCsGate {
-    std::vector<char> need;
-    int wq = -2;
-    const int *sl = nullptr;
-    DvceArray1D<int> se, re, le;
-    std::vector<int> sn, rn, so, ro;
-    int ns = 0, nr = 0, nl = 0;
-  };
-  std::vector<char> vgd_csgate;
-  ScCsGate vgd_csgt;
-  const ScCsGate &ScCsGateGet(const bool dp, const int wq);
-  Kokkos::View<int ****, LayoutWrapper, DevMemSpace> vgd_csown;   // (m, k, j, 3) owner
-  // vet_gd_halo_compact > 0 on cs: exact lists of the (remote band cell, direction)
-  // values the sweep reads (ScCsCompact replays the upwind stencils into read masks);
-  // every remote read is checked against the mask: fatal on a miss
-  struct ScCsCl {
-    Real alpha = -9.0;
-    int64_t use = 0;
-    std::vector<int64_t> so, ro;     // ((pass*n1 + s)*(np + 1) + p): list offsets
-    Kokkos::View<int *, LayoutWrapper, DevMemSpace> si, ri;   // e*n + d per value
-    // (e_rcv, d, s): 1 in, 2 out, 0 not read; 2 bits per value, value
-    // t = (e_rcv*n + d)*n1 + s in word t/16, bits 2 (t%16)
-    Kokkos::View<uint32_t *, LayoutWrapper, DevMemSpace> msk;
-  };
-  bool vgd_cscomp = false;
-  int64_t vgd_csper = 0;   // vet_gd_cs_list_pad: read-mask stride per receive entry
-  // list-build sub-timers (rank 0): mask kernel, download + check, mark exchange, host
-  // lists, upload
-  double vgd_cstb_k = 0.0, vgd_cstb_d = 0.0, vgd_cstb_m = 0.0, vgd_cstb_h = 0.0,
-         vgd_cstb_u = 0.0;
-  // host buffers of the read-mask exchange: own marks (sent), the receivers' (received)
-  std::vector<uint32_t> vgd_csmw_h, vgd_csmw_r;
-  // the cache holds max(2, vet_rotate_avg) sets (vgd_csncl): each set's lists made once
-  static constexpr int VET_VGD_CSCL_MAX = 16;
-  ScCsCl vgd_cscl[VET_VGD_CSCL_MAX];
-  // read masks of two entries (the set in use and the next); the others keep lists only
-  Kokkos::View<uint32_t *, LayoutWrapper, DevMemSpace> vgd_csmb[2];
-  int vgd_csncl = 2;
-  int vgd_cscur = 0;
-  int64_t vgd_csuse = 0;
-  Kokkos::View<int ***, LayoutWrapper, DevMemSpace> vgd_csrix;   // (m, k, j): e_rcv / -1
-  Kokkos::View<int *, LayoutWrapper, DevMemSpace> vgd_csmiss;   // reads not in the mask
-  double vgd_csnbuild = 0.0, vgd_cstbuild = 0.0, vgd_csvsent = 0.0, vgd_csvdense = 0.0;
-  void ScCsCompact();
-  void ScCsHaloC(const int pass, const int i, const bool packed = false);
-  DvceArray1D<int> vgd_cslst;               // per-pass branch lists
-  // vet_gd_halo_compact = 0 (off), 1 (pass branch), 2 (+ ray reach): compact messages
-  int vgd_hcomp = 0;
-  bool vgd_capped = false;
-  Real vgd_nclamp_seen = 0.0;
-  bool vgd_hinw = true;
-  int vgd_nb2 = 1, vgd_nb3 = 1;
-  // several MeshBlocks along x1: the levels swept in turn
-  int vgd_nb1 = 1;
-  std::vector<int> vgd_x1nb, vgd_x1lv;   // (2 m + 0/1): gid below / above, -1 none; lx1
-  DvceArray1D<int> vgd_x1f;   // (m): 1 innermost, 2 outermost, 4 reflecting top, + 8 lx1
-  DvceArray1D<int> vgd_x1mo;  // blocks by level (the shell list order)
-  DvceArray2D<int> vgd_x1sl;  // (up, m): the on-rank block ScX1Pass hands to m, -1 none
-  bool vgd_x1lay = false;     // a layered mesh with 1:2 x1 interfaces (ScX1Layer)
-  DvceArray5D<Real> vgd_x1lay_t;   // ScX1Layer's records (grown to the widest nv)
-  DvceArray1D<int> vgd_x1fi;  // (m): 1 / 2 its inner / outer side the finer of one
-  std::vector<int> vgd_shlv[2];   // (level): first code of the level in vgd_shl[pass]
-  DvceArray2D<Real> vgd_x1b, vgd_x1r;    // (m, v): one shell to / from the x1 neighbour
-  void ScX1Hand(const bool up, const int ch = -1);
-  void ScCutSet();
-  void ScX1Pass(const bool up, const int nv = 0, const bool sums = false,
-                const int ch = -1);
-  void ScX1Layer(const bool up, const int nv, const bool sums, const bool col = false,
-                 const int ch = -1);
-  DvceArray4D<int> vgd_rmap;   // (m, k, j, d): mirror direction at a reflecting top
-  void ScTopMirror();
-  DvceArray3D<Real> vgd_isc;   // (m, k, j): flux ratio of a reflecting inner x1
-  void ScInnerMirror();
-  Kokkos::View<int **, LayoutWrapper, DevMemSpace> vgd_lxy;   // (m, 0/1): lx2, lx3
-  DvceArray1D<Real> vgd_csb, vgd_crb;
-  // the next shell's compact mask is built while this shell's messages travel: 2 slots
-  // of flags/positions and partner bounds, tagged (i, inw, ws, icut, sweep id, x1 level)
-  DvceArray1D<int> vgd_hfs[2], vgd_hfr[2];
-  Kokkos::View<int*, Kokkos::SharedHostPinnedSpace> vgd_hpb[2];
-  int vgd_htag[2][6] = {{-1, -1, -1, -1, -1, -1}, {-1, -1, -1, -1, -1, -1} };
-  int vgd_hlast = 1, vgd_hsweep = 0, vgd_hlv = 0;
-  // several x1 levels, raw exact band, no ring: each level's exchange carries only its
-  // own blocks' reads (lists keyed by level; other levels' bands are not touched)
-  bool vgd_lvgate = false;
-  int vgd_hnext[4] = {-1, 0, 0, 0};
-  void ScHcPrep(const int slot, const int i0, const bool inw0, const int ws,
-                const int lv);
-  Kokkos::View<int **, LayoutWrapper, DevMemSpace> vgd_pbd;   // (ws, 2 (np+1))
-  std::vector<double> vgd_r1v, vgd_r1f;
-  template <class V>
-  bool ScHaloCompact(V &a, const int nv, const int i0, const int ws);
-  // compact-halo lists per (pass, shell), built from the masks at the first exchange of a
-  // mask set (direction set, cut, depth) and reused: gather pack, MPI, scatter
-  struct ScHlEntry {
-    DvceArray1D<int> sl;          // (ns): packed band address of each sent value
-    DvceArray1D<int> sf;          // (ns): its row of vgd_wss (a wall's factor)
-    DvceArray1D<int> dl, sr;      // (nr): packed band address, compact source position
-    DvceArray1D<int> dw, sw;      // (nw), (nt nw): wall_interp ghosts: address, sources
-    std::vector<int> sp, rp;      // (np + 1): partner bounds of the compact messages
-    std::vector<int> dsto;        // (np): start of my values in each partner's receive
-    Real alpha = -2.0;
-    int scut = -1, ws = -1, ns = 0, nr = 0, nw = 0, mr = 0;   // mr: the read-mark rule
-    int64_t gen = -1;             // build id (> 0) while valid
-    bool nofit = false;           // over the budget for (alpha, scut, ws)
-    size_t bytes = 0;
-    // vet_gd_halo_exact: only the values the sweep reads (sr / sw = -1: written 0)
-    bool exact = false;
-  };
-  void ScWallRows(ScHlEntry &E, const int ns) {   // (its sf, at least ns)
-    if (E.sf.extent_int(0) < ns) {
-      vgd_hl_bytes += sizeof(int)*(ns - E.sf.extent(0));
-      Kokkos::realloc(E.sf, ns);
-    }
-  }
-  static constexpr int vgd_hl_mb = 4096;   // MB per rank: budget of the halo lists
-  // the shell kernel runs over the (m, k, j, d) of the pass's branch only (ScSweep)
-  DvceArray1D<int> vgd_shl[2];
-  int vgd_shn[2] = {0, 0};
-  Real vgd_shl_alpha = -3.0;
-  std::vector<ScHlEntry> vgd_hle;
-  size_t vgd_hl_bytes = 0, vgd_hl_cap = 0;   // cap: bytes (set at the first build)
-  int64_t vgd_hl_gen = 0;
-  Real vgd_hl_nmade = 0.0, vgd_hl_nuse = 0.0, vgd_hl_ndense = 0.0;
-  DvceArray1D<int> vgd_hl_fn, vgd_hl_fw;    // build scratch: dest flags -> positions
-  // per band array and pass: build id of the list that last wrote each shell's band
-  // (0: never written, all zero; -1: unknown)
-  std::map<const void *, std::array<std::vector<int64_t>, 2>> vgd_hl_gw;
-  bool ScHlBuild(const int e, const int i, const bool inw, const int ws,
-                 const DvceArray1D<int> &fs, const DvceArray1D<int> &fr,
-                 const std::vector<int> &pbh);
-  DvceArray4D<Real> vgd_trig;   // (m, k, j, 4): sin, cos of theta, phi (shell kernel)
-  // stretched theta and/or the full sphere (rays/sc_sph_globalband.cpp). vgd_sth:
-  // band-row theta from vgd_thn (beyond a pole: (-theta, phi + pi)); vgd_pol: halo
-  // slots beyond a pole take the pole partner, rows reversed; clamps counted
-  bool vgd_sth = false, vgd_pol = false;
-  Real vgd_bcolat = 30.0;   // deg: full sphere's polar band zone (vet_gd_band_colat)
-  DvceArray2D<Real> vgd_thn;              // (m, c2w) band-row theta (extended chart)
-  std::vector<double> vgd_thn_h;          // host copy, m-major
-  DvceArray1D<int> vgd_hpol;              // (8 nmb) pole slot flag
-  DvceArray2D<int> vgd_wsd;               // (2, c1) per-shell halo depth: inward, outward
-  // vet_gd_band_global (full sphere): a decomposition-independent band, each position an
-  // exact copy of its owner's value keyed on the global cell (ScCsHalo lists); the upwind
-  // stencil is clamped to the cell's own window (k +- wu, j +- wu)
-  bool vgd_gband = false;
-  DvceArray2D<Real> vgd_phc;              // (m, band k): band-column phi, global index
-  std::vector<double> vgd_phc_h;          // host copy, m-major
-  DvceArray1D<int> vgd_gdps, vgd_gdpr;    // depth of every send / receive entry
-  std::vector<int> vgd_gdnl;              // (ws): on-rank entries with depth <= ws
-  std::vector<std::vector<int>> vgd_gdsn, vgd_gdrn;   // (ws)(partner): send / recv counts
-  void ScGlobalBandInit();
-  // vet_gd_halo_compact with vet_gd_band_global: only the values ScHaloKeep passes; rows
-  // in the polar zone (colatitude < vet_gd_band_colat) keep their whole branch
-  bool vgd_gbc = false;
-  DvceArray2D<int> vgd_gbjs, vgd_gbjr;    // (entry, 2): source cell global J, K
-  DvceArray1D<Real> vgd_gbth, vgd_gbdt;   // (J): node theta, theta cell width
-  DvceArray1D<int> vgd_gbcap;             // (J): 1 = polar zone (branch only)
-  DvceArray1D<int> vgd_gbfs, vgd_gbfr;    // flags -> positions (entry*n + v; +1)
-  Kokkos::View<int*, Kokkos::SharedHostPinnedSpace> vgd_gbpb;   // segment bounds
-  // vgd_raw: scanned flags and bounds per (shell, pass, depth) (ScGbHaloC)
-  std::map<int, std::array<DvceArray1D<int>, 2>> vgd_gbcf;
-  std::map<int, std::vector<int>> vgd_gbcb;
-  Real vgd_gbdmin = 0.0;
-  template <class V>
-  bool ScGbHaloC(V &a, const int i, const int ws);
-  void ScThetaInit();                  // node table and checks
-  double ScThetaDmin() const;          // narrowest lateral spacing for the band
-  int ScPoleSlot(const int o, const int lx2, const int nb2) const;  // 0, 1 N, 2 S
-  Kokkos::View<int64_t*, DevMemSpace> vgd_scan_sums;   // ScScan2 chunk sums
-  // vet_gd_halo_exact: the compact-halo lists cut to the band values the sweep reads
-  bool vgd_hx_on = false;
-  // (m, v, k, j) dense band: read marks, the current build's = vgd_hx_stamp (1 .. 255;
-  // ScHxStamp clears them at the wrap)
-  Kokkos::View<uint8_t *, DevMemSpace> vgd_hx_mk;
-  int vgd_hx_stamp = 0;
-  int ScHxStamp() {
-    if (++vgd_hx_stamp > 255) {
-      Kokkos::deep_copy(vgd_cur, vgd_hx_mk, 0);
-      vgd_hx_stamp = 1;
-    }
-    return vgd_hx_stamp;
-  }
-  Kokkos::View<int, DevMemSpace> vgd_hx_oc;   // marked ghosts outside the region
-  Kokkos::View<int*, Kokkos::SharedHostPinnedSpace> vgd_hx_pin, vgd_hx_pin2;
-  DvceArray1D<int> vgd_hx_need, vgd_hx_nc, vgd_hx_ns;   // build scratch
-  DvceArray1D<int> vgd_hx_t0, vgd_hx_t1;
-  Kokkos::View<int*, Kokkos::SharedHostPinnedSpace> vgd_hx_hb;   // bounds, counts
-  Real vgd_hx_nmade = 0.0, vgd_hx_nout = 0.0, vgd_hx_nfall = 0.0;
-  std::vector<ScHlEntry> vgd_hxe;         // (2 n1): exact lists per (pass, shell)
-  bool ScHxKey(const int e, const int ws) const;   // record e matches the masks' key
-  bool ScHxCut(const int e, const ScHlEntry &X) const;   // ray-cut move test
-  bool ScCutSame(const int l, const int a0) const;
-  // the halo records' cut key: vgd_scut, several levels the ScCutSet cut
-  int ScCutKey() const {return (vgd_nb1 > 1) ? vgd_icl : vgd_scut;}
-  void ScHxBuild2(const int e, const int i, const int ws);
-  // exact lists of many shells in a few collectives (ScHxBatch): scratch, tables, bounds
-  DvceArray1D<char> vgd_hxb_tmp;
-  int vgd_hxb_g = 0, vgd_hxb_npc = 0;
-  size_t vgd_hxb_rcap = 0, vgd_hxb_scap = 0;
-  DvceArray1D<int> vgd_hxb_nd, vgd_hxb_f0, vgd_hxb_f1, vgd_hxb_rq, vgd_hxb_so,
-                   vgd_hxb_oc;
-  Kokkos::View<int**, LayoutWrapper, DevMemSpace> vgd_hxb_pst, vgd_hxb_pcs, vgd_hxb_pci,
-                                                  vgd_hxb_pds;
-  Kokkos::View<int*, Kokkos::SharedHostPinnedSpace> vgd_hxb_hb, vgd_hxb_sp;
-  Real vgd_hxb_t = 0.0, vgd_hxb_ngroup = 0.0, vgd_hxb_nrealloc = 0.0;
-  void ScHxBatch(const std::vector<std::array<int, 4>> &jobs);
-  // vet_gd_halo_ipc: per-shell exchange of the batch-made exact lists over node-local
-  // CUDA IPC, driven by the GPU (the host never waits in the sweep)
-  bool vgd_ipc_on = false;
-  int vgd_ipc_state = 0;        // 0 not built, 1 on, -1 not possible (MPI path)
-  Real *vgd_ipc_rbuf = nullptr;
-  long long *vgd_ipc_sig = nullptr;  // NOLINT(runtime/int)
-  int *vgd_ipc_err = nullptr;
-  size_t vgd_ipc_cs = 0, vgd_ipc_half = 0;
-  long long vgd_ipc_seq = 0;  // NOLINT(runtime/int)
-  DualArray1D<unsigned long long> vgd_ipc_prb, vgd_ipc_psig;  // NOLINT(runtime/int)
-  DualArray1D<long long> vgd_ipc_phalf, vgd_ipc_pcs;  // NOLINT(runtime/int)
-  // NOLINTNEXTLINE(runtime/int)
-  DualArray1D<long long> vgd_ipc_poff;   // my region in partner p's buffer
-  // NOLINTNEXTLINE(runtime/int)
-  std::vector<long long> vgd_ipc_roff;   // partner p's region in mine (np + 1 bounds)
-  // NOLINTNEXTLINE(runtime/int)
-  std::vector<long long> vgd_ipc_pcap;   // the size of my region in partner p's buffer
-  double vgd_ipc_kfr = 0.0;   // largest kept receive / its region (report)
-  // regions start small: a list that does not fit goes over MPI for that pair, and the
-  // next ScIpcCheck regrows them collectively
-  bool vgd_ipc_grow = false;
-  // NOLINTNEXTLINE(runtime/int)
-  std::vector<long long> vgd_ipc_rneed;   // largest kept receive per partner
-  std::vector<size_t> vgd_ipc_dcap;      // the dense bound per partner (never above)
-  double vgd_ipc_nmpi = 0.0;              // pair exchanges over MPI (report)
-  void ScIpcRegrow();
-  DualArray1D<int> vgd_ipc_pslot;
-  std::vector<void *> vgd_ipc_open;
-  // cap: per-partner region sizes, else np regions of cs
-  void ScIpcInit(const std::vector<int> &prk, size_t cs, size_t half,
-                 const std::vector<size_t> &cap = {});
-  void ScIpcCheck();
-  // pending list-path exchange of the overlap (ScHlBegin / ScHlEnd)
-  struct ScHlPend {
-    bool on = false, xe = false;                // xe: X is an exact (vgd_hxe) entry
-    bool ipc = false;                           // the IPC path
-    // IPC: begin + end as one kernel (pack, flags, wait, scatter). now: the end follows
-    // the begin; done: the scatter ran; cnt: teams done packing
-    bool now = false, done = false;
-    Kokkos::View<int, DevMemSpace> cnt;
-    long long seq = 0;  // NOLINT(runtime/int)
-    int ex = -1, px = 0, i = -1;
-    std::array<std::vector<int64_t>, 2> *gwa = nullptr;
-    ScRag a;
-#if MPI_PARALLEL_ENABLED
-    std::vector<MPI_Request> req;
-#endif
-    Kokkos::Timer tq;
-  };
-  ScHlPend vgd_hlp;
-  // sp sweep over MPI, interior / edge split: the next shell's interior items run while
-  // the messages travel; the items whose stencil reaches the band (vgd_edl, vgd_edn) run
-  // after the unpack
-  std::function<void()> vgd_mid;
-  std::function<void()> vgd_gbmk;   // vet_gd_band_exact: this exchange's read marks
-  void ScMidRun() {
-    if (vgd_mid) {
-      vgd_mid();
-      vgd_mid = nullptr;
-    }
-  }
-  DvceArray1D<int> vgd_edl;
-  Kokkos::View<int, DevMemSpace> vgd_edn;
-  template <class V>
-  bool ScHlBegin(V &a, const int nv, const int i0, const int ws);
-  void ScHlEnd();
-  std::vector<int> vgd_wsh;    // (i): band depth the shell's data needs (<= vgd_w)
-  // lateral cells a solve reads beyond its 2x2 upwind stencil; widens the band depth,
-  // the read boxes (ScCand) and the interior / edge split alike
-  int vgd_xr = 0;
-  // (a rotating set: the table of the set's angle; the last angles' tables are kept,
-  // ScOvKept)
-  ScOverlap *vgd_ov = nullptr;
-  ScShPlanes *vgd_pl = nullptr;   // (sc_overlap.hpp)
-  std::vector<ScOverlap *> vgd_ovc;
-  int vgd_ov_n = 0;   // tables made (the first one's report lines)
-  bool ScOvKept();
-  void ScOvTable();
-  void ScOvFoot(const bool inw, const int i, const int iu);
-  void ScOvGeo();   // (sc_overlap_sweep.cpp)
-  void ScPlanesNew();
-  void ScPlanes(const DevExeSpace &ex, const int lv, const int i, const int iu);
-  bool ScOvSweep(const bool inw, const int i, const int spe, const int l = -1);
-  void ScCsOvTable();
-  void ScCsOvBranch();
-  void ScCsOvFoot(const bool inw, const int i, const int iu);
-  void ScCsOvHand(const bool inw, const int ig);
-  void ScOvHand(const bool inw, const int ig);
-  ScOvRd ScOvReader() const;
-  void ScOvMark(const int p, const int t, const int ir, const int stamp, const int ws,
-                const int so);
-  std::vector<int> vgd_wsi, vgd_wso;   // (i): same per pass (inward, outward)
-  std::vector<int> vgd_wlv;   // several x1 levels: (level) its blocks' deepest read
-  template <class V>
-  void ScHalo(V &a, const int nv, const int i0, const int i1, const int ws,
-              const bool mapd);
-  // multi-shell (ln chi, ln S) halo in chunks of shells that fit the per-shell buffers
-  void ScHaloCs(DvceArray5D<Real> &a, const int i0, const int i1, const int ws = -1);
   Real vgd_tsrc = 0.0, vgd_tswp = 0.0;
   void ScInit();
-  Real RotAngle(const int cyc) const;
-  bool ScRotOn() const {return vgd_rot_dt > 0.0;}
-  int64_t RotBlock(const int cyc) const;       // rotation block
-  Real RotAngleBlk(const int64_t b) const;
-  int64_t RotPrevBlock() const;
-  double RotPhase(const int64_t b) const;   // block -> fraction of period
-  Real RotAlignDt(const Real time, const Real dt);
-  void ScTables(const Real alpha);
-  void ScHalfSum();
-  void ScHalfSumOf(const DvceArray2D<Real> &d, const DvceArray4D<Real> &h,
-                   const bool odd);
-  void ScHalfSumSet();   // vgd_hin of the current set (a rotating set: at each switch)
-  // host part of the tables in persistent pinned buffers; the next rotation's tables
-  // prefetched (host thread + upload into a second device set on vgd_tex)
-  struct ScTabHost {
-    Kokkos::View<Real **, LayoutWrapper, Kokkos::SharedHostPinnedSpace> dir;
-    Kokkos::View<int ***, LayoutWrapper, Kokkos::SharedHostPinnedSpace> w;
-    Kokkos::View<int16_t ****, LayoutWrapper, Kokkos::SharedHostPinnedSpace> mp;
-    Kokkos::View<Real ****, LayoutWrapper, Kokkos::SharedHostPinnedSpace> mr;
-    Kokkos::View<int16_t *****, LayoutWrapper, Kokkos::SharedHostPinnedSpace> m3;
-    Kokkos::View<Real *****, LayoutWrapper, Kokkos::SharedHostPinnedSpace> w3;
-    std::vector<double> mt;
-    Real alpha = -9.0;
-    double werr = 0.0;   // ScWallFlux: the worst donor sum
-    // ScWallFac: the ghosts' side, the cells (m, k, j, side), their sums (cell, 2, n)
-    std::vector<int> gs, fc;
-    std::vector<double> fa;
-    bool fon = false, fph = false;
-    int njob = 0;
-    int nwall = 0, nexact = 0, nmap = 0, nphx = 0;   // nphx: inexact phi-only wall maps
-    int nthx = 0;                                     // nthx: theta-only wall maps
-  };
-  ScTabHost vgd_tabh;
-  DevExeSpace vgd_tex;
-  void ScTabCompute(const Real alpha, const int nthr);
-  void ScTabAlloc();
   void ScBuild();
-  void ScSweep();
-  void ScSweepSp();     // spherical polar (sc_sph_sweep_shell.inc)
-  void ScSweepPol();    // ray_jiang_lean on the full sphere (sc_sph_sweep_pol.cpp)
-  void ScSweepSlab();   // the Cartesian slab (ScSlabSelect)
-  // shell body closure in device memory, called through a pointer (ScClosureToDevice)
-  DvceArray1D<char> vgd_bbuf0, vgd_bbuf1;
-#if defined(KOKKOS_ENABLE_CUDA)
-  DvceArray1D<char> vgd_bbuf2, vgd_bbuf3;   // CUDA gx-false closures
-#endif
-  int vgd_icl = 0;             // vray_icut of the last ScCutSet
-  int vgd_scut = 0;            // the running sweep's cut (several levels: the lowest)
-  // several x1 levels (ScCutSet): each level's own cut shell (n1: not swept) and each
-  // block's first swept shell (-1: none of its own)
-  std::vector<int> vgd_lcl;
-  DvceArray1D<int> vgd_lcv;
-  DevExeSpace vgd_cur;         // instance the sweep/halo use
-#if MPI_PARALLEL_ENABLED
-  MPI_Comm vgd_comm = MPI_COMM_WORLD;
-#endif
   void ScSource();
   void ScPost();
   void VetRaySourceEnd(const bool cut);
   // time-dependent rays (backward Euler or SDIRK2), one build per accepted step
-  // (HrTdAccept): after a point's steady segment I_sc, I = (I_sc + q l g)/(1 + q l a),
-  // q = 1/(c dt), g = I^n_d of that point. I^n (vgd_tds, outside the mem_arena) only on
-  // the shells from vgd_tdb0 (<= the ray cut) up of the blocks with such shells:
-  // (vgd_tdm(m), shell - is - vgd_tdb0, j, k, d); -1 where the last accepted build did
-  // not sweep (and on a block with vgd_tdm -1): the point takes g = S
+  // (HrTdAccept): after a stretch's steady part I_sc, I = (I_sc + q l g)/(1 + q l a),
+  // q = 1/(c dt), g the light I^n at that point.  vgd_tds (outside the mem_arena): the
+  // cells' numbers that I^n is told from (TrkNpast)
   bool vgd_tdf = false;   // I^0 not yet made: the next build's static sweep
-  bool vgd_tdloc = false;   // rays_td_init = local: I^0 the cells' E (HrTdInit)
-  bool vgd_rstdrop = false;   // ray_rst_light = drop: old light of another frame (ScInit)
-  bool vgd_tdal = false;  // local I^0, isotropic: the next kept build's set (HrTdKeep)
+  bool vgd_tdloc = false;   // rays_td_init = local: I^0 the cells' E (TrkTdInit)
   Real vgd_tdq = 0.0;
   RayArr5D vgd_tds;
-  int vgd_tdb0 = 0;
-  DvceArray1D<int> vgd_tdm;   // (m): the block's slot of vgd_tds, -1 none (HrTdBase)
-  std::vector<int> vgd_tdmh;  // (its host copy)
-  // vgd_tdp: the SDIRK2 stage vector, its clips counted in vgd_tdl
+  // vgd_tdp: the SDIRK2 stage vector
   RayArr5D vgd_tdp;
-  DvceArray1D<Real> vgd_tdl;
   // hrflux_rays_td_sdirk2: SDIRK2 as the moments', I^{n+1} = Y2: a stage-1 sweep
   // Y1 = I^n + g dt R(Y1) leaves vgd_tdp = I^n + (1 - g)/g (Y1 - I^n) (clipped at 0),
   // the accepted step's sweep Y2 = vgd_tdp + g dt R(Y2); vgd_tdst: (t, dt) of stage 1
   bool vgd_tdnm = false;   // a build without moments (HrTdAccept)
   // a time step without I^n: the first of its two sweeps is the static one that makes it;
-  // the step's q and stage flag meanwhile (ScSweepPost, TraceRays)
+  // the step's q and stage flag meanwhile (TraceRays)
   bool vgd_tdnl = false, vgd_tdn1 = false;
   Real vgd_tdnq = 0.0;
   // ok: stage 2 solved
@@ -2116,133 +1201,37 @@ class RadiationVet {
   // vgd_tdot; HrTdBdfVec) with stage 2's source; stage 1 takes ClosureExtrap's line
   // through the last two t^{n+1} sets (cln_used1)
   bool cln_used1 = false, vgd_tdook = false;
-  // vgd_tdoa: the set of I^{n-1} (a rotating set: the one build needs I^n, I^{n-1} on
-  // the current set, so the switch step and the next take two builds)
   RayArr5D vgd_tdo;
-  Real vgd_tdot = -1.0, vgd_tdoa = -1.0e300;
-  // I^{n-1} is read once per step (HrTdBdfVec, which writes V over it in place: the
-  // stage-2 sweep holds two arrays, not three); a dt_retry or stage-fallback redo reads
-  // it again from its pinned HOST copy vgd_tdoh (made there, async, in ts's layout; a
-  // re-make of the layout, HrTdBase, takes it back first). vgd_tdohv: vgd_tdoh holds
-  // the current I^{n-1} (vgd_tdo then may be unallocated); HrTdOldDev: back on the device
-  // (hostpump::late; vgd_tdoxp: pending, HrTdOldSync finishes it). The next step's
-  // I^{n-1} is this step's I^n, which no kernel writes from HrTdBdfVec to the accept:
-  // HrTdBdfVec queues it into a second pinned copy vgd_tdoh2 (vgd_tdoh still holds this
-  // step's I^{n-1} for a redo), sent behind the walk's first pass (hostpump::Behind, the
-  // step's longest kernel, far longer than the copy: both scale with the ray points);
-  // the accept swaps the two when vgd_tdo is that array (vgd_tdo2p, at this step's
-  // time vgd_tdo2t), else copies as before (HrTdOldPut behind the next stage 1, whose
-  // short kernels between device-wide waits held the copy back: +2.1 % s/step, nsys L3O3n)
-  Kokkos::View<RayReal*****, LayoutWrapper, Kokkos::SharedHostPinnedSpace> vgd_tdoh,
-      vgd_tdoh2;
-  bool vgd_tdohv = false, vgd_tdoxp = false;
-  const void *vgd_tdo2p = nullptr;
-  Real vgd_tdo2t[2] = {-1.0, -1.0};
-  // <rad_vet>/rays_td_old = device (default) | host: device keeps I^{n-1} and V
-  // apart on the device (three ray arrays in the stage-2 sweep, no host copy per step)
-  bool vgd_tdoh_on = false;
-  bool HrTdOldHave() const {return vgd_tdo.is_allocated() || vgd_tdohv;}
-  void HrTdOldDev();
-  void HrTdOldPut(const bool async);
-  void HrTdOldSync() {
-    if (vgd_tdoxp) {hostpump::late.Finish(); vgd_tdoxp = false;}
-  }
+  Real vgd_tdot = -1.0;
   bool HrTdLateReady() const;
   bool HrTdLate2() const;
   void HrTdBdfVec();
   void HrTdLatePrep();
-  // the sweeps' time-dependent point step (sp, slab and cs sweeps); I^n of another set
-  // (vgd_tda, a rotation block's switch) is read remapped onto the swept set (vgd_tdx,
-  // HrTdRemap); q = 0 (steady) only without I^n; q < 0: I^n itself
-  struct ScTdK {
-    Real q = 0.0;
-    RayArr5D a;
-    DvceArray1D<int> s;
-    int b = 0, wb = 0;
-    KOKKOS_INLINE_FUNCTION
-    Real Step(const Real iv, const Real ch0, const Real ds, const Real s0, const int m,
-              const int d, const int k, const int j, const int i) const {
-      if (q == 0.0) return iv;
-      // (1 - e^-x as -expm1(-x): no cancellation at small x, no switch to ds)
-      const Real tl = q*((ch0*ds > 0.0) ? -expm1(-ch0*ds)/ch0 : ds);
-      const int it = i - b, jt = j - wb, kt = k - wb;
-      const int ms = s(m);
-      Real g = (ms >= 0) ? a(ms,it,jt,kt,d) : -1.0;
-      if (g < 0.0) g = s0;   // not swept at the last accept: S
-      return (q < 0.0) ? g : (iv + tl*g)/(1.0 + tl);
-    }
-  };
-  ScTdK ScTd() const {
-    ScTdK t;
-    const bool rm = HrTdRemapped();
-    t.q = (vgd_alpha == vgd_tda || rm) ? vgd_tdq : 0.0;
-    t.a = rm ? vgd_tdx : vgd_tds;
-    t.s = vgd_tdm;
-    t.b = pmy_pack->pmesh->mb_indcs.is + vgd_tdb0;
-    t.wb = vgd_w;
-    return t;
-  }
-  Real vgd_tda = 0.0;     // the set of I^n: its vgd_alpha
-  Real vgd_tdpa = 0.0;    // the set of the SDIRK2 stage vector vgd_tdp (HrTdStage1Vec)
-  // a rotation block's switch (ROTFIX2): I^n (set vgd_tda) remapped onto the swept set
-  // vgd_alpha, remade at each build of the switching step from the untouched I^n (a
-  // dt_retry or a restart redoes it); vgd_tdxs, vgd_tdxa: its sets
-  RayArr5D vgd_tdx;
-  Real vgd_tdxs = -7.0, vgd_tdxa = -7.0;
-  bool HrTdRemapped() const {
-    return vgd_tdx.is_allocated() && vgd_tdxa == vgd_alpha && vgd_tdxs == vgd_tda;
-  }
-  // the remap's table (d of set kb): three directions of set ka (cols 0-2) and their
-  // weights (3-5); col 6: set ka's quadrature weight of direction d, col 7 set kb's.
-  // vgd_rmgen: the general (spherical barycentric) form, whose E is then rescaled
-  DvceArray2D<Real> vgd_rmt;
-  Real vgd_rmka = -7.0, vgd_rmkb = -7.0;
-  bool vgd_rmgen = false;
-  bool vgd_rmtest = false;   // the table's smooth-I(n) check printed (once)
-  void HrTdRemapTable(const Real ka, const Real kb);
-  void HrTdRemap();
   bool vgd_tds1 = false;  // a stage-1 build: HrTdKeep makes the stage vector
   void HrTdKeep();
   void HrTdStage1Vec();
-  // restart channels: I^n, (the one build: I^{n-1} and its time, HrTdRst), iw's
-  // E^n, vgd_tda
-  // (the one build: I^{n-1}, its time and, with a rotating set, its set vgd_tdoa)
-  // HrTdNd: channels of one light: the directions; ray_trk: chi and S (static lines: none)
-  int HrTdNd() const {return !vgd_trk ? vgd_n : ((trk_old != 0) ? TrkNpast() : 0);}
-  int HrTdNch() const {
-    return 2*HrTdNd() + 3 + (ScRotOn() ? 1 : 0);
+  // restart channels: I^n, I^{n-1}, its time, iw's E^n and a 0 (HrTdRst)
+  // HrTdNd: channels of one light: the cells' numbers (static lines: none)
+  int HrTdNd() const {return ((trk_old != 0) ? TrkNpast() : 0);}
+  int HrTdNch() const {return 2*HrTdNd() + 3;}
+  // a restart file's light (vgd_tdrh) is these lines'
+  bool HrTdFileFits() const {
+    return vgd_tdrh.extent_int(0) == pmy_pack->nmb_thispack &&
+           vgd_tdrh.extent_int(1) == HrTdNch();
   }
-  // HrTdOff: where a restart's I^n starts (0), -1: not this run's layout (also a file
-  // without I^{n-1}, vgd_n + 2 channels, and one with or without the set of I^{n-1},
-  // HrTdFileOld)
-  int HrTdOff() const {
-    if (vgd_tdrh.extent_int(1) == HrTdNch()) return 0;
-    return (vgd_tdrh.extent_int(1) == HrTdNd() + 2 || HrTdFileOld()) ? 0 : -1;
-  }
-  bool HrTdFileOld() const {
-    const int e = vgd_tdrh.extent_int(1);
-    return e == 2*HrTdNd() + 3 || e == 2*HrTdNd() + 4;
-  }
-  ScIView HrTdVi();
-  DvceArray1D<int> vgd_tdwi;   // band ring: vgd_i's compact slabs, wi 0
   DvceArray5D<Real> vgd_tdr;   // the dump's cell-sized channels (HrTdRst)
   // a restart file's cell-sized ray channels (Time2RstSet), on the HOST until the first
-  // build loads them (HrTdInit, kHrTdRstC channels at a time through the device): with
-  // I^n and I^{n-1} they are 2 vgd_n + 3 channels with ghosts, more than vgd_tds and
-  // vgd_tdo together, and held on the device they overflowed it at a t9 restart (c408)
+  // build loads them (TrkTdInit): on the device they overflowed it at a large restart
   HostArray5D<Real> vgd_tdrh;
-  // a restart's first step: cln_top, vgd_tda and the BDF2 history's flags (vgd_tdook,
-  // vgd_tdot, vgd_tdoa: vgd_tdo itself is not rolled back) as its first build loaded them
-  // (HrTdInit, after the cycle's checkpoints); a redo of that step takes them again
-  DvceArray5D<Real> vgd_tdrtop;
-  Real vgd_tdrta = 0.0, vgd_tdrot = -1.0, vgd_tdroa = -1.0e300;
+  // a restart's first step: the BDF2 history's flags (vgd_tdook, vgd_tdot; vgd_tdo itself
+  // is not rolled back) as its first build loaded them (TrkTdInit, after the cycle's
+  // checkpoints); a redo of that step takes them again
+  Real vgd_tdrot = -1.0;
   bool vgd_tdrok = false;
   int vgd_tdrcyc = -1;   // that step's cycle n (-2 - n: a file without I^n), else -1
   void HrTdRedo();
   void HrTdStart();
-  void HrTdInit();
   void HrTdAccept();
-  void HrTdCopy();
   void HrTdRst(const int mb = -1, const int c0 = 0, const int nc = 0);
   // dump writer: MeshBlock mb's restart channels q0 .. into dst (ch, k, j, i), kHrTdRstC
   // at a time through vgd_tdr (no nmb-sized scratch), on the device stream (no fence:
@@ -2263,7 +1252,6 @@ class RadiationVet {
   static constexpr int kHrTdRstC = 8;
   // the record's only ray channels are I^n's: restart.cpp may window them
   bool HrTdRstWin() const {return vgd_tds.is_allocated() && !RstCssc();}
-  void HrTdBase();
   DvceArray5D<Real> cln_fcell;    // the cell F rows' solution (HrCellFlux)
   DvceArray5D<Real> cln_fray;     // the rays' flux factor (cs: frame of y)
   void HrShapes();

@@ -23,7 +23,7 @@
 //! m) + m P_iso, m the mean light of the cell or face (the sampled set's own second
 //! moments are 1/3 to a per cent only); energy fluxes need none of it.
 //!
-//!  called from: rays/sc_sph_sweep.cpp (ScSweep), rad_vet_closure.cpp (TraceRays),
+//!  called from: rays/sc_build.cpp (ScBuild), rad_vet_closure.cpp (TraceRays),
 //!    rad_vet_closure_td.cpp
 
 #include <algorithm>
@@ -839,6 +839,20 @@ void TrkBeams(TrkData &D, const std::vector<trk::Line> &ln, const Mesh *pm,
       bm(l,a) += in*fmax(fmin(yb, y1) - fmax(ya, y0), 0.0)/dx;
     });
   }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn Real RadiationVet::TrkColumn
+//! \brief a sphere of one cell along x3: the width in phi of the column that the lines cross
+//! (through its phi faces they go on in it): a whole part of the cell's, about as wide as
+//! the cell is along theta.  In the whole width a line's direction, held in the frame of the
+//! cell's centre, would turn against the radius by up to half of it
+
+Real RadiationVet::TrkColumn() const {
+  const auto &m = pmy_pack->pmesh->mesh_size;
+  const Real w = m.x3max - m.x3min;
+  const Real d = (m.x2max - m.x2min)/pmy_pack->pmesh->mesh_indcs.nx2;
+  return w/std::max(1L, std::lround(w/d));
 }
 
 //----------------------------------------------------------------------------------------
@@ -1688,7 +1702,6 @@ void RadiationVet::TrkSetup(int i0) {
   TrkScratch();
   TrkRanges(D);
   RV_REALLOC(fvc_dsb, nmb, id.nx3, id.nx2, id.nx1);
-  RV_REALLOC(fvc_xn, nmb, id.nx3, id.nx2, id.nx1);
   D.ev = std::max(1.0 - r0, r1 - 1.0);
   if (D.me == 0 && trk_old == 0) {
     std::printf("<rad_vet> ray_trk: STATIC lines (ray_trk_old = 0): light crosses the grid "
@@ -2917,17 +2930,17 @@ static int64_t TrkScratchSource(const TrkData &D, const bool td, const bool wall
 
 // (the arena's Reals with it, from the arena's start)
 int64_t RadiationVet::TrkScratchNeed() const {
-  if (!vgd_trk || trk == nullptr) {return 0;}
+  if (trk == nullptr) {return 0;}
   const int64_t nus = trk->us.size();
-  return TrkAlign(marena_sw + MemArenaBuildNeed() + MemArenaTailNeed()) +
+  return TrkAlign(MemArenaBuildNeed() + MemArenaTailNeed()) +
          nus*TrkAlign(trk->nu) + TrkAlign(TrkScratchLight(*trk)) +
          TrkScratchSource(*trk, trk_old != 0, trk_wall, trk_ld);
 }
 
 void RadiationVet::TrkScratch() {
   TrkData &D = *trk;
-  const bool in = trk_inb && marena_on && marena_gl >= 0;
-  int64_t off = TrkAlign(marena_sw + MemArenaBuildNeed() + MemArenaTailNeed());
+  const bool in = trk_inb && marena_in;
+  int64_t off = TrkAlign(MemArenaBuildNeed() + MemArenaTailNeed());
   const int64_t need = TrkScratchNeed();
   if (in && need > static_cast<int64_t>(marena.extent(0))) {
     MemArenaRemake(need);
@@ -3856,7 +3869,7 @@ void RadiationVet::TrkPass() {
   auto cl = cln_s;
   const int ic = D.ic;
   auto cs = D.cs;
-  auto sb = fvc_dsb, xn = fvc_xn;
+  auto sb = fvc_dsb;
   const Real w4 = D.w/(4.0*M_PI);
   TrkPhase("ph:trk_faces");
   TrkHin();
@@ -3885,7 +3898,6 @@ void RadiationVet::TrkPass() {
     const int n2 = org(m,3);   // (the MeshBlock's layer)
     if (hi == 0) {
       sb(m,k,j,i) = 0.0;   // (no exchange outside the row: file head)
-      xn(m,k,j,i) = 0.0;
     }
     for (int dir = 0; dir < 3; ++dir) {
       if (hi == 1 && !((dir == 0) ? i == nx1 : ((dir == 1) ? j == nx2 : k == nx3))) {
@@ -4506,8 +4518,7 @@ void RadiationVet::TrkTdInit() {
   TrkData &D = *trk;
   const int n3 = D.n3;
   const TrkCells ce = D.ce;
-  const bool rf = vgd_tdrh.extent_int(0) == pmy_pack->nmb_thispack &&
-                  vgd_tdrh.extent_int(1) == HrTdNch();
+  const bool rf = HrTdFileFits();
   if (pmy_pack->pmesh->ncycle > 0 && !rf && trk_old != 0 && D.me == 0) {
     std::printf("<rad_vet> NOTE ray_trk: the restart file has no old light of these lines, "
                 "they start from the restart state\n");
@@ -4517,40 +4528,26 @@ void RadiationVet::TrkTdInit() {
     trk_cur = RayArr5D("trk_cur", 1, 1, 1, 1, 1);
   } else {
     vgd_tds = TrkMake("trk_old");
-    // (HrTdRst's layout: every MeshBlock, from its first shell on)
-    vgd_tdmh.resize(pmy_pack->nmb_thispack);
-    for (int m = 0; m < pmy_pack->nmb_thispack; ++m) {vgd_tdmh[m] = m;}
-    vgd_tdm = DvceArray1D<int>("vet_hr_tdm", pmy_pack->nmb_thispack);
-    Kokkos::deep_copy(vgd_tdm, HostArray1D<int>(vgd_tdmh.data(), vgd_tdmh.size()));
   }
   if (cln_poisonon && trk_old != 0) {Kokkos::deep_copy(vgd_tds, RayReal(cln_poison));}
-  vgd_tdb0 = 0;
   // (static lines need no first light: every build is made from its state alone)
   vgd_tdf = !rf && trk_old != 0;   // (I^0: the first build, static or local, TrkPass)
-  vgd_tdal = false;
   vgd_tdook = false;
-  vgd_tdoa = -1.0e300;
   if (rf) {   // the file's light and its cut, as after the build that made them
     auto &id = pmy_pack->pmesh->mb_indcs;
     if (trk_old != 0) {TrkRstLoad(vgd_tds, 0);}
     TrkCut(D, std::max((cln_rcut_on ? cln_rcut : 0) - D.i0, 0));
-    vgd_tda = vgd_tdrh(0, HrTdNch() - 1, id.ks, id.js, id.is);
     const Real lt = vgd_tdrh(0, 2*HrTdNd(), id.ks, id.js, id.is);
     if (lt > -1.0e299) {
-      HrTdOldSync();
       vgd_tdo = TrkMake("trk_tdo");
       if (trk_old != 0) {TrkRstLoad(vgd_tdo, 1);}
-      vgd_tdohv = false;
       vgd_tdot = lt;
-      vgd_tdoa = vgd_tda;
       vgd_tdook = true;
     }
     if (trk_old != 0) {TrkLagRead();}
     vgd_tdrcyc = pmy_pack->pmesh->ncycle;   // (a redo of this step: HrTdRedo)
-    vgd_tdrta = vgd_tda;
     vgd_tdrok = vgd_tdook;
     vgd_tdrot = vgd_tdot;
-    vgd_tdroa = vgd_tdoa;
   }
   vgd_tdr = DvceArray5D<Real>();
   vgd_tdrh = HostArray5D<Real>();
@@ -4600,7 +4597,7 @@ void TrkLagHead(const TrkData &D, const int *set, const int64_t l, int64_t *h) {
 }  // namespace
 
 void RadiationVet::TrkLagWrite(IOWrapper &f, const IOWrapperSizeT at, const bool one) {
-  if (!vgd_trk || trk == nullptr || trk_old == 0 || !vgd_tds.is_allocated()) {return;}
+  if (trk == nullptr || trk_old == 0 || !vgd_tds.is_allocated()) {return;}
   TrkData &D = *trk;
   DvceArray1D<float> e[2] = {TrkLag(vgd_tds, false), DvceArray1D<float>()};
   if (vgd_tdook) {e[1] = TrkLag(vgd_tdo, false);}
@@ -4711,7 +4708,7 @@ void RadiationVet::TrkLagRead() {
 //! error (their worst volume error, TrkSetup)
 
 void RadiationVet::TrkDelay() {
-  if (!vgd_trk || trk_old != 0 || trk == nullptr || !cln_have_n || !(cln_tn < cln_tm)) {
+  if (trk_old != 0 || trk == nullptr || !cln_have_n || !(cln_tn < cln_tm)) {
     return;
   }
   const TrkData &D = *trk;

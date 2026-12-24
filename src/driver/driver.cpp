@@ -715,10 +715,9 @@ void Driver::Execute(Mesh *pmesh, ParameterInput *pin, Outputs *pout) {
         DualPay(pmesh);
         DualMark(pmesh);
       }
-      // force_reference = clean with a rotating set: the step's set's reference force
-      // (on the background; before the checkpoint, so a retry keeps it)
+      // (wb_level: its arrays before the checkpoint)
       if (!dtr_retrying && pmesh->pmb_pack->pradvet != nullptr) {
-        pmesh->pmb_pack->pradvet->FrefSetsStep(this);
+        pmesh->pmb_pack->pradvet->FrefSetsStep();
       }
       if (pdtr_ != nullptr && pdtr_->on && !dtr_retrying) {pdtr_->Save(pmesh);}
       if (pctr_ != nullptr && !dtr_retrying) {pctr_->Save(pmesh, 0);}

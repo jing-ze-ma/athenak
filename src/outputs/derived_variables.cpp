@@ -1452,16 +1452,13 @@ void BaseTypeOutput::ComputeDerivedVariable(std::string name, Mesh *pm) {
     if (derived_var.extent(4) <= 1)
       Kokkos::realloc(derived_var, nmb, n_dv, n3, n2, n1);
     auto dv = derived_var;
-    auto gh_ = pm->pmb_pack->pradvet->vgd_hr;
-    const bool hgd = pm->pmb_pack->pradvet->vgd_on && (gh_.extent_int(0) >= nmb) &&
-                     (gh_.extent_int(1) >= 6);
     auto cl_ = pm->pmb_pack->pradvet->cln_s;
     const bool hcl = (cl_.extent_int(0) >= nmb) && (cl_.extent_int(1) > radvet::CLN_HM + 2);
     par_for("vet_gdhr_out", DevExeSpace(), 0, (nmb-1), ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(int m, int k, int j, int i) {
       for (int a = 0; a < 6; ++a) {
-        dv(m,i_dv+a,k,j,i) = hgd ? gh_(m,a,k,j,i) : (hcl ?   // (TEST: the closure's own)
-            cl_(m,((a & 1) ? radvet::CLN_HM : radvet::CLN_HP) + a/2,k,j,i) : -1.0);
+        dv(m,i_dv+a,k,j,i) = hcl ?
+            cl_(m,((a & 1) ? radvet::CLN_HM : radvet::CLN_HP) + a/2,k,j,i) : -1.0;
       }
     });
     i_dv += 6;
@@ -1479,16 +1476,8 @@ void BaseTypeOutput::ComputeDerivedVariable(std::string name, Mesh *pm) {
       std::exit(EXIT_FAILURE);
     }
     auto vc_ = prm->vet_cell;
-    auto gh_ = prm->vgd_hr;
     const bool hsc = prm->vet_sc && (vc_.extent_int(0) >= nmb) &&
                      (vc_.extent_int(1) > radvet::VETRAY_EPS);
-    const bool hgd = !hsc && prm->vgd_on && (gh_.extent_int(0) >= nmb);
-    const bool gx = hgd && (gh_.extent_int(1) >= radvet::VET_VGD_HRNX);
-    // curved rays without the extended half ranges: J of the formal solution from the
-    // closure moments (CLN_JR, J also below closure_ray_min E); output only
-    auto cs_ = prm->cln_s;
-    const bool hjr = hgd && !gx && (cs_.extent_int(0) >= nmb) &&
-                     (cs_.extent_int(1) > radvet::CLN_JR);
     const Real h0 = 0.3, h1 = 0.6;   // the band of the removed thin switch
     par_for("vet_thsw_out", DevExeSpace(), 0, (nmb-1), ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(int m, int k, int j, int i) {
@@ -1500,19 +1489,6 @@ void BaseTypeOutput::ComputeDerivedVariable(std::string name, Mesh *pm) {
           const Real b = vc_(m,radvet::VETRAY_H1+1,k,j,i);
           const Real c = vc_(m,radvet::VETRAY_H1+2,k,j,i);
           fb = fmin(sqrt(a*a + b*b + c*c)/jj, 1.0);
-        }
-      } else if (hgd && gh_(m,0,k,j,i) >= 0.0) {
-        Real f2 = 0.0;
-        for (int a = 0; a < 3; ++a) {
-          f2 += SQR(gh_(m,2*a,k,j,i) + gh_(m,2*a+1,k,j,i));
-        }
-        fb = fmin(sqrt(f2), 1.0);
-        if (gx) {
-          c1 = gh_(m,radvet::VET_VGD_HRC1,k,j,i);
-          ep = gh_(m,radvet::VET_VGD_HREP,k,j,i);
-          jj = gh_(m,radvet::VET_VGD_HRJ,k,j,i);
-        } else if (hjr) {
-          jj = cs_(m,radvet::CLN_JR,k,j,i);
         }
       }
       Real w = -1.0;

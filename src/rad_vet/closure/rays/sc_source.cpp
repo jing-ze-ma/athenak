@@ -58,7 +58,7 @@ void VrayFatal(const std::string &msg) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::VetRayInit
-//! \brief checks, buffers, exchange objects and the direction set (ScInit)
+//! \brief checks, buffers, exchange objects and the baths' inflow (ScInit)
 
 void RadiationVet::VetRayInit() {
   Mesh *pm = pmy_pack->pmesh;
@@ -67,15 +67,12 @@ void RadiationVet::VetRayInit() {
   if (ibc_x1min == VET_IBC_PERIODIC && !(vgd_slab == 1 && vet_x1per)) {
     VrayFatal("a periodic x1 boundary has no top");
   }
-  // a stretched theta and the full sphere take the node table
-  if (!pm->use_cubed_sphere) {
-    vgd_pol = pm->use_polar_boundary;
-    vgd_sth = pm->use_grid_stretch_theta || vgd_pol;
-  }
-  // the SC upwind interpolation is bilinear in lateral INDEX space: exact only for
-  // uniform lateral spacing (radial stretch is fine).  Refuse a theta stretch, the
-  // Athena++ ratio keys, and any non-uniform built xx2f / xx3f (cs panel coordinates
-  // and a Cartesian slab are uniform by construction).
+  // the lines' geometry takes a uniform phi, and a uniform theta but for the mesh's own
+  // stretch (radial stretch is fine): refuse the Athena++ ratio keys and any other
+  // non-uniform built xx2f / xx3f (cs panel coordinates and a Cartesian box are uniform
+  // by construction)
+  const bool sth = !pm->use_cubed_sphere &&
+                   (pm->use_grid_stretch_theta || pm->use_polar_boundary);
   if (vgd_slab != 1) {
     if (!vray_rat_keys.empty()) {
       VrayFatal("needs a laterally UNIFORM mesh; this input sets" + vray_rat_keys +
@@ -103,15 +100,14 @@ void RadiationVet::VetRayInit() {
     MPI_Allreduce(MPI_IN_PLACE, dmin, 2, MPI_DOUBLE, MPI_MIN, MPI_COMM_WORLD);
     MPI_Allreduce(MPI_IN_PLACE, dmax, 2, MPI_DOUBLE, MPI_MAX, MPI_COMM_WORLD);
 #endif
-    for (int a = (vgd_sth ? 1 : 0); a < 2; ++a) {   // theta via the table
+    for (int a = (sth ? 1 : 0); a < 2; ++a) {
       const double rtol = (sizeof(Real) == 4) ? 1.0e-3 : 1.0e-9;  // LeftEdgeX round-off
       if (!(dmin[a] > 0.0) || dmax[a] - dmin[a] > rtol*dmax[a]) {
         char buf[256];
         std::snprintf(buf, sizeof(buf), "%s cell widths range %.17g .. %.17g",
                       (a == 0) ? "x2 (theta)" : "x3 (phi)", dmin[a], dmax[a]);
         VrayFatal(std::string("needs a laterally UNIFORM mesh; the built grid has ") +
-                  buf + " (the SC upwind interpolation is bilinear in (theta, phi) index "
-                  "space; only radial stretches are supported)");
+                  buf + " (only radial stretches are supported)");
       }
     }
   }
@@ -127,9 +123,7 @@ void RadiationVet::VetRayInit() {
   // (a shape: MemArenaTail allocates it)
   vray_cs = DvceArray5D<Real>(static_cast<Real *>(nullptr), nmb, ncs, c3, c2, c1);
   RV_REALLOC(vray_cs_c, nmb, ncs, 1, 1, 1);
-  // (3: diffusion face intensities clipped; 4: vgd_i's out-of-slab reads, copied in at
-  // each build: ScPost)
-  RV_REALLOC(vray_cnt, 5);
+  RV_REALLOC(vray_cnt, 2);
   Kokkos::deep_copy(vray_cnt, 0.0);
   pbval_vs = new MeshBoundaryValuesCC(pmy_pack, nullptr, false);
   pbval_vs->InitializeBuffers(ncs);
@@ -223,7 +217,7 @@ void RadiationVet::VetRayBeta(const bool it) {
   auto uh = FluidRef::Get(pmy_pack).u0;
   auto cnt = vray_cnt;
   const Real ic = 1.0/c_light;
-  Kokkos::deep_copy(DevExeSpace(), Kokkos::subview(cnt, 1), 0.0);
+  Kokkos::deep_copy(DevExeSpace(), Kokkos::subview(cnt, 0), 0.0);
   par_for("cln_thinbeta", DevExeSpace(), 0, nmb - 1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     Real p[3], f[3][3], b2 = 0.0;
@@ -238,7 +232,7 @@ void RadiationVet::VetRayBeta(const bool it) {
     }
     // |beta| < 1/2 keeps Gamma^-4 bounded: else ScPost stops the run (a NaN:
     // VetRaySource)
-    if (b2 >= 0.25) {Kokkos::atomic_max(&cnt(1), b2);}
+    if (b2 >= 0.25) {Kokkos::atomic_max(&cnt(0), b2);}
   });
   if (pmy_pack->pmesh->layered) {
     pmy_pack->pmesh->play->FillCC(vray_bf, nullptr, -1, nullptr, 0, -1, false);
@@ -363,7 +357,7 @@ void RadiationVet::VetRaySource(const bool cut) {
   const Real kpp = kappa_p, kpe = kappa_e, kpf = kappa_f, kps = kappa_s;
   const Real rref = opac_rho_ref, tref = opac_t_ref, oaa = opac_a, obb = opac_b;
   auto cnt = vray_cnt;
-  Kokkos::deep_copy(DevExeSpace(), Kokkos::subview(cnt, 2), 0.0);
+  Kokkos::deep_copy(DevExeSpace(), Kokkos::subview(cnt, 1), 0.0);
   // (merged lateral groups: one T root per group, as NewtonUpdate's; a first pass leaves
   // the heat of the row, eint + kick heat + h c kE E0, for the group's mean)
   const bool ml = gx && thermal && MlatSolve();
@@ -472,7 +466,7 @@ void RadiationVet::VetRaySource(const bool cut) {
     cs_(m,1,k,j,i) = log(fmax(s, sfl));
     for (int c = 0; dop && c < 3; ++c) {cs_(m,2+c,k,j,i) = bv_(m,c,k,j,i);}
     if (!Kokkos::isfinite(z + s)) {
-      Kokkos::atomic_max(&cnt(2), m*nkji + (k-ks)*nji + (j-js)*ni + i - is + 1.0);
+      Kokkos::atomic_max(&cnt(1), m*nkji + (k-ks)*nji + (j-js)*ni + i - is + 1.0);
     }
   });
   if (heat) MlatMean(mq, 0);

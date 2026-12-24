@@ -142,33 +142,11 @@ inline bool VetCurvedRays(ParameterInput *pin) {
 //! \brief key of the clean L_z ledger (k1: and K1's sum) on every mesh
 inline const char *VetLzKey(const bool k1) {return k1 ? "lz_ledger_k1" : "lz_ledger";}
 
-// components of RadiationVet::vet_cell (closure = sc)
-constexpr int VETRAY_CHX = 0;   // extinction rho (kappa_F + kappa_s) [1/length]
-constexpr int VETRAY_SRC = 1;   // source function in E units (4 pi S / c)
 constexpr int VETRAY_J   = 2;   // E of the formal solution (4 pi J / c)
-constexpr int VETRAY_K11 = 3;   // K_ab in E units: 11 22 33 12 13 23
 constexpr int VETRAY_H1  = 9;   // F_a / c of the formal solution: 1 2 3
-constexpr int VETRAY_CHI = 12;  // the uniaxial projection: chi, n1, n2, n3
-constexpr int VETRAY_N1  = 13;
 constexpr int VETRAY_D11 = 16;  // vet_tensor = full: guarded D = K/J, 11 22 33 12 13 23
-constexpr int VETRAY_GD  = 22;  // full: |D_guarded - D_raw| (max norm) of the cell
-constexpr int VETRAY_HP1 = 23;  // sum w I max(mu_a, 0), a = 1 2 3 (half-range)
-constexpr int VETRAY_NL  = 26;  // sum w |I - S| (C1 non-locality), fs only
 constexpr int VETRAY_EPS = 27;  // thermal fraction min(kappa_P/chi, 1) (fs)
 constexpr int VETRAY_NC  = 28;
-// closure_consistency (ScSlabFaceSum, the slots of VetScFaceSum): ray fluxes sum w g
-// Phi, sum w g Phi Omega_b (g = |mu_1| dx2/dx1) through the low x2 face; sum w mu_1 I,
-// sum w mu_1 I Omega_b through the x1 boundary face and the low x1 face; x3 as x2
-constexpr int VETRAY_F2  = 37;
-constexpr int VETRAY_F1  = 41;
-constexpr int VETRAY_FX  = 45;
-constexpr int VETRAY_F3  = 49;
-constexpr int VETRAY_NFS = 16;  // the face sums F2, F1, FX, F3
-// extra vgd_hr components of the vet_gd thin switch (ScHalfRange)
-constexpr int VET_VGD_HRC1 = 6;     // C1 = sum w |I - S| / J
-constexpr int VET_VGD_HREP = 7;     // eps = min(kappa_P/chi, 1) (1 where chi = 0)
-constexpr int VET_VGD_HRJ  = 8;     // J (E units)
-constexpr int VET_VGD_HRNX = 9;
 // Storage with cmake -D Athena_VET_RAY_FLOAT=ON (values are loaded into Real, computed
 // in Real and rounded once when stored), 5 bytes each: RayReal, the rays kept between
 // sweeps (I^n, I^{n-1}, V, the stage vectors); HistReal, the closure's moment history.
@@ -273,11 +251,6 @@ constexpr Real kRayRound = 0.0;
 using HistArr5D = DvceArray5D<HistReal>;
 using RayArr5D = DvceArray5D<RayReal>;
 
-#ifdef VET_VGD_NMAX_BUILD
-constexpr int VET_VGD_NMAX = VET_VGD_NMAX_BUILD;   // cmake -D Athena_M1_VGD_NMAX
-#else
-constexpr int VET_VGD_NMAX = 432;   // vet_gd: max directions
-#endif
 // components of opac, all stored as rho*kappa (inverse length)
 constexpr int VET_OP_P = 0;  // rho kappa_P, Planck (emission) mean
 constexpr int VET_OP_E = 1;   // rho kappa_E, energy (absorption) mean
@@ -377,7 +350,6 @@ struct RadiationVetTaskIDs {
   TaskID recvf;
   TaskID opac;
   TaskID update;
-  TaskID coupl;
   TaskID c2p;
   TaskID restu;
   TaskID sendu;
@@ -484,8 +456,7 @@ constexpr char kVetThcRstMagic[8] = {'M', '1', 'T', 'H', 'C', 'R', 'S', '1'};
 constexpr char kVetXfdRstMagic[8] = {'M', '1', 'X', 'F', 'D', 'R', 'S', '1'};
 constexpr int kVetXfdRstNi = 24;  // int64 header words
 constexpr int kVetXfdRstNr = 8;   // Real header words
-// vet_x1_periodic (adaptive): the last build's exit plane vet_x1ent, ray r of row (k, j)
-// at slab r / n1, cell i = r % n1 (RadiationVet::X1eRst*), behind the fax slabs
+// old files: the exit plane of a periodic x1 sweep (skipped)
 constexpr char kVetX1eRstMagic[8] = {'M', '1', 'X', '1', 'E', 'R', 'S', '1'};
 // boundary types of the implicit solve, as the total normal flux F_f at the face
 constexpr int VET_IBC_MARSHAK  = 0;  // free surface, F_f = +- c marshak_q E

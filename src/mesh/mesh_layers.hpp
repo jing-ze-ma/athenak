@@ -155,17 +155,6 @@ class LayerBV {
                   // PackCC, 4 sent by SendCC
     const Real *esrc = nullptr;   // PackCC's first variable and number of variables
     int env = 0;
-    // same-node IPC (IpcInit): own receive buffer (2 parities of hx Reals), flags and
-    // spin error; per IPC peer its buffer (2 parities), flags and my slot there; per
-    // send element its IPC peer (-1: self) and its element in that peer's receive layout
-    int ipc = 0, npi = 0, nvx = 0;
-    std::size_t hx = 0;
-    long long seq = 0;  // NOLINT(runtime/int)
-    Real *ib = nullptr;
-    long long *isg = nullptr;  // NOLINT(runtime/int)
-    int *ier = nullptr;
-    DvceArray1D<unsigned long long> pbuf, psig;  // NOLINT(runtime/int)
-    DvceArray1D<int> pslt, eps, epo;
 #if MPI_PARALLEL_ENABLED
     std::vector<MPI_Request> req;
 #endif
@@ -193,6 +182,5 @@ class LayerBV {
   // this rank; true: some message goes to or comes from another rank
   bool Buffers(Kind k, int nv, int &r0, int &s0, int &nsf);
   void Post(Kind k, int nv);
-  void IpcInit(Kind k, int nvx);   // collective
 };
 #endif  // MESH_MESH_LAYERS_HPP_

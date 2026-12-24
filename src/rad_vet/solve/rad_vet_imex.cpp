@@ -77,11 +77,11 @@ void RadiationVet::Time2Stash() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::RayHistory
-//! \brief save: keep the rays' history (RayKeep), without dt_retry also opac and K1 (with
-//! it: DtRetry::PutBack); else restore it (a stage failed)
+//! \brief save: keep the ray cut and K1's mark, without dt_retry also opac and K1 (with
+//! it: DtRetry::PutBack); else restore them (a stage failed)
 
 void RadiationVet::RayHistory(const bool save) {
-  DvceArray5D<Real> *a[5] = {&cln_fvi, &cln_fh, &cln_top, &opac, &t2k1};
+  DvceArray5D<Real> *a[2] = {&opac, &t2k1};
   auto &k = cln_rk;
   auto cp = [](auto &d, const auto &s) {
     if (s.size() == 0) {
@@ -97,21 +97,17 @@ void RadiationVet::RayHistory(const bool save) {
     }
     Kokkos::deep_copy(d, s);
   };
-  // (off the cubed sphere, without the reflecting top's memory, cln_fvi is each build's
-  // copy of vgd_i, written before it is read: RayFaceSums; as the dt_retry checkpoint)
-  const bool fvs = !cln_scmem && !cln_cssc;
-  for (int q = 0; q < 5; ++q) {
-    if ((fvs && a[q] == &cln_fvi) || (q > 2 && dtr_on)) {
+  for (int q = 0; q < 2; ++q) {
+    if (dtr_on) {
       k.v[q] = DvceArray5D<Real>();
     } else {
       save ? cp(k.v[q], *a[q]) : cp(*a[q], k.v[q]);
     }
   }
-  save ? cp(k.fvd, cln_fvd) : cp(cln_fvd, k.fvd);
   auto sw = [&](auto &x, auto &y) {
     if (save) {y = x;} else {x = y;}
   };
-  sw(cln_fvn, k.fvn); sw(cln_rcut, k.rcut);
+  sw(cln_rcut, k.rcut);
   sw(cln_k1ok, k.k1ok);
 }
 

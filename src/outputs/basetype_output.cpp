@@ -768,14 +768,14 @@ BaseTypeOutput::BaseTypeOutput(ParameterInput *pin, Mesh *pm, OutputParameters o
       outvars.emplace_back("vet_vh3",3,&(derived_var));
       out_params.n_derived += 4;
     }
-    // the thin switch's cell inputs of the last formal solution (vet_sc
-    // vet_cell or vet_gd vgd_hr): vet_tfb = |H|/J, vet_tc1 = C1 = sum w |I - S|/J,
+    // the thin switch's cell inputs of the last formal solution (vet_cell,
+    // a Cartesian mesh): vet_tfb = |H|/J, vet_tc1 = C1 = sum w |I - S|/J,
     // vet_teps = eps, vet_tw = smoothstep((g - h0)/(h1 - h0)) of the cell thinness g of
     // the run's implicit_thin_switch (fb for hj and none, max(fb, eps C1/1.5) for fse,
     // ...;
     // the face weight is that of the larger g of its two cells), vet_tj = J.  -1 where no
     // formal solution (below the vet_gd cut).  Derived; not part of vet.
-    // P2: the vet_gd half-range ratios (vgd_hr) the halfrange face flux uses:
+    // the closure's half-range ratios (cln_s):
     // vet_ghp1/ghm1 = H+_r/J, H-_r/J, then theta, phi.  hp < 0 flags no formal solution.
     // Derived; not part of vet.
     if (variable.compare("vet_gdhr") == 0) {

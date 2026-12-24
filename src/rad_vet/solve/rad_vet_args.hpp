@@ -117,12 +117,6 @@ inline void SolveFor(const char *name, const int nmb1, const int ks, const int k
 #ifndef ATHENA_LB_GD_FS
 #define ATHENA_LB_GD_FS 2
 #endif
-// (ray_local's face sums, cln_gd_fs_loc: 1, 255 registers, k fastest (SolveForKK); m35mms
-// on 4 H200 1.140 s/step against 1.238 (i fastest at 2), 1.157 (i fastest at 1), 1.160
-// (k fastest at 2); i fastest at 3 1.362, at 4 1.413)
-#ifndef ATHENA_LB_GD_FS_LOC
-#define ATHENA_LB_GD_FS_LOC 1
-#endif
 #ifndef ATHENA_LB_RHSAF
 #define ATHENA_LB_RHSAF 4
 #endif
@@ -132,57 +126,6 @@ inline void SolveFor(const char *name, const int nmb1, const int ks, const int k
 #ifndef ATHENA_LB_FACECOEF
 #define ATHENA_LB_FACECOEF 2
 #endif
-
-// SolveFor with k fastest on HIP (the row order of a ScRag slab), so adjacent lanes
-// read adjacent intensity rows; only for passes with independent cells (bitwise)
-template <int kCudaMb = kSolveForMb, typename F>
-inline void SolveForK(const char *name, const int nmb1, const int ks, const int ke,
-                      const int js, const int je, const int is, const int ie,
-                      const F &f) {
-#if defined(KOKKOS_ENABLE_HIP)
-  par_for(name, DevExeSpace(), 0, nmb1, is, ie, js, je, ks, ke,
-  KOKKOS_LAMBDA(const int m, const int i, const int j, const int k) {f(m, k, j, i);});
-#else
-  SolveFor<0, kCudaMb>(name, nmb1, ks, ke, js, je, is, ie, f);
-#endif
-}
-
-// SolveForK with k fastest on CUDA too (cln_gd_fs_loc); the same cells and arithmetic,
-// only the threads' order: bitwise (independent cells)
-template <int kCudaMb = kSolveForMb, typename F>
-inline void SolveForKK(const char *name, const int nmb1, const int ks, const int ke,
-                       const int js, const int je, const int is, const int ie,
-                       const F &f) {
-#if defined(KOKKOS_ENABLE_CUDA)
-  const int nk = ke - ks + 1, njk = (je - js + 1)*nk, nijk = (ie - is + 1)*njk;
-  AthFor(name, Kokkos::RangePolicy<DevExeSpace, Kokkos::LaunchBounds<256, kCudaMb>>(
-         DevExeSpace(), 0, (nmb1 + 1)*nijk),
-  KOKKOS_LAMBDA(const int idx) {
-    const int m = idx/nijk, r = idx - m*nijk, i = r/njk, j = (r - i*njk)/nk;
-    f(m, ks + r - i*njk - j*nk, js + j, is + i);
-  });
-#else
-  SolveForK<kCudaMb>(name, nmb1, ks, ke, js, je, is, ie, f);
-#endif
-}
-
-// a pass of columns (one thread per (m, k, j), marching in i); HIP: blocks of 64 with
-// k fastest to spread few columns over more CUs
-template <typename F>
-inline void SolveForCol(const char *name, const int nmb1, const int ks, const int ke,
-                        const int js, const int je, const F &f) {
-#if defined(KOKKOS_ENABLE_HIP)
-  const int nk = ke - ks + 1, njk = (je - js + 1)*nk;
-  Kokkos::parallel_for(name, Kokkos::RangePolicy<DevExeSpace, Kokkos::LaunchBounds<64,
-                       1>>(DevExeSpace(), 0, (nmb1 + 1)*njk),
-  KOKKOS_LAMBDA(const int idx) {
-    const int m = idx/njk, j = (idx - m*njk)/nk;
-    f(m, ks + idx - m*njk - j*nk, js + j);
-  });
-#else
-  par_for(name, DevExeSpace(), 0, nmb1, ks, ke, js, je, f);
-#endif
-}
 
 // closure variables (arrays cln_c and cln_s); cln_s holds the first CLN_FH (cubed
 // sphere: CLN_F1)
@@ -309,7 +252,6 @@ constexpr int CLW_NS = 24;
 constexpr int CLW_AM = 24;   // x1-line coefficient of E_{i-1}
 constexpr int CLW_A0 = 25;   // diagonal
 constexpr int CLW_AP = 26;   // x1-line coefficient of E_{i+1}
-constexpr int CLW_CP = 27;   // tridiagonal solve scratch
 constexpr int CLW_R = 28;    // BiCGStab vectors
 constexpr int CLW_R0 = 29;
 constexpr int CLW_P = 30;
@@ -359,7 +301,7 @@ struct SolveArgs {
   int bc[6];                   // boundary types x1min, x1max, ..., x3max
   DvceArray2D<BoundaryFlag> mbc;  // boundary flags of the six faces of each MeshBlock
   Real ebath[6];               // boundary bath energy densities
-  DvceArray4D<Real> hin;       // a bath: incoming flux over c ebath, odd part (ScHalfSum)
+  DvceArray4D<Real> hin;       // a bath: incoming flux over c ebath (TrkHin)
   Real iflux[2];               // imposed fluxes of x1 flux faces, x1min/max
   DvceArray3D<Real> ifx2[2];   // imposed fluxes of x2 flux faces (m, k, i), x2min/max
   bool use_beam;
@@ -403,7 +345,6 @@ struct SolveArgs {
   bool sfq = false;            // TEST env TRK_EQ: an opaque cell's light per E, not per J
   DvceArray5D<Real> kd;        // the faces' depth over t_L + t_R (KirchFaces; empty: 1)
   bool trk = false;            // ray_trk: an open x1 face too carries the rays' own flux
-  Real *fvw = nullptr;         // dbg_fvc_wire: the rows' read counts (fvc_wcnt), or none
   bool fin;                    // face_in (FaceBracket)
   int bsl = -1;                // light falls on an x1 end: the first of cln_s's CLN_NBT
                                // slots (BathRows); -1 none

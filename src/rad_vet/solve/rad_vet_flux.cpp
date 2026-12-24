@@ -766,7 +766,7 @@ void RadiationVet::HrBooks(const int phase) {
   // ray_fvc: the step's energy against U^n (u1, the gas's u1; t2s 2 or a backward-Euler
   // solve: the step's own change, a closed box's whole books), all ranks
   Real st[3] = {0.0, 0.0, 0.0};
-  if (sums && vgd_trk) {
+  if (sums) {
     auto u1_ = u1;
     auto g1 = fl.u1;
     const bool fon = fl.on;
@@ -801,7 +801,7 @@ void RadiationVet::HrBooks(const int phase) {
   }
   std::printf("HRFLUX books cycle %d res_E %.3e res_p %.3e %.3e %.3e\n",
               pmy_pack->pmesh->ncycle, r[0], r[1], r[2], r[3]);
-  if (vgd_trk) {
+  {
     std::printf("HRFLUX step cycle %d t2s %d step_E %.6e (of sum %.6e)\n",
                 pmy_pack->pmesh->ncycle, t2_solve, (st[0] - st[1])/((st[2] > 0.0) ? st[2] : 1.0), sc0);
   }

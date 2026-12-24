@@ -83,31 +83,18 @@ const char *kDtrMinimal[] = {
   // flux through the outer face of the last solve, read by the pgen's hydro-stage budget
   // accumulator like f0x1; absent (empty) elsewhere
   "vet.ibadv_x1max",
-  // vet_gd's half-range ratios (vgd_hr): the closure of a cycle that does not rebuild
-  // them reads the last build's.  Without
-  // them a forced retry at fac 1 is not bitwise the straight run
-  "vet.vgd_hr",
-  // ray_book: the x1 ends' bath sums, which the books' close rewrites in place each sweep
-  // and the next step's first solve reads (a retry read the failed attempt's)
+  // the x1 ends' bath inflow, made again where the lines change (TrkHin)
   "vet.vgd_hin",
   // scheme = clean (not visited before: a retry read the failed attempt's): the face
   // arrays' clean_stag_fkin energy flux memory d and its slope K1 (CLF_N + 3, CLF_KD;
-  // copied to cln_rstd, RadiationVet::FluxMemoryRetry), the sc rays' intensities
-  // (cln_fvi), with cln_fref_set (force_reference = clean recaptures), and the sc rays'
-  // top shell a reflecting top mirrors (cln_top).  The closure's extrap history is left
+  // copied to cln_rstd, RadiationVet::FluxMemoryRetry), with cln_fref_set
+  // (force_reference = clean recaptures).  The closure's extrap history is left
   // alone: its flags go with the handles the attempt swapped and, on a first cycle, with
-  // cln_init. The swept directions with their weights the step's solve reads with
-  // cln_fvi (cln_fvd: the step's last build, at t + dt, rewrites them). (cln_rstd
-  // itself is that checkpoint: written only by DtRetryQuiesce, FluxMemoryRetry, so it
-  // needs no clone of its own)
-  "vet.cln_fvi", "vet.cln_fh", "vet.cln_top",
-  "vet.cln_fvd",
+  // cln_init. (cln_rstd itself is that checkpoint: written only by DtRetryQuiesce,
+  // FluxMemoryRetry, so it needs no clone of its own)
   // (not visited before the generated visitor): the cumulative counters of the run
   // report
   "vet.cmi_cnt", "vet.fcd_cnt_d",
-  // vet_x1_periodic (adaptive): the last build's exit plane, the next build's warm start
-  // (not cloned before: a forced retry at fac 1 of the Cartesian box was not bitwise)
-  "vet.vet_x1ent",
 };
 
 // the Views of kDtrMinimal that <rad_vet>/scheme = clean does not write
@@ -598,15 +585,8 @@ void DtRetry::Build(Mesh *pm) {
     }
   }
   {
-    // (clean sc rays, staggered, without the reflecting top's memory: cln_fvi is each
-    // build's copy of vgd_i, written before it is read; RayFaceSums)
     auto *vet = pk->pradvet;
-    // (on the cubed sphere too; its face half ranges cln_fh are state)
-    if (!vet->cln_scmem) {
-      sel.erase("vet.cln_fvi");
-      if (!vet->cln_cssc) sel.erase("vet.cln_fh");
-    }
-    // (and the rays' source vray_cs, each build's, written before it is read)
+    // (the rays' source vray_cs, each build's, is written before it is read)
     sel.erase("vet.vray_cs");
     Binder b{&ent_, "vet.", &sel, all_views_, host_ || hvet_};
     vet->DtRetryVisit(b);
@@ -671,70 +651,11 @@ void DtRetry::Registers(Mesh *pm) {
 }
 
 //----------------------------------------------------------------------------------------
-void Snapshot::Take(Mesh *pm) {
-  auto *pk = pm->pmb_pack;
-  if (!built_) {
-    const std::set<std::string> none;
-    if (pk->phydro != nullptr) {
-      Binder b{&ent_, "hyd.", &none, true, false};
-      pk->phydro->DtRetryVisit(b);
-    }
-    if (pk->pmhd != nullptr) {
-      Binder b{&ent_, "mhd.", &none, true, false};
-      pk->pmhd->DtRetryVisit(b);
-      if (pk->pmhd->presist != nullptr) {
-        Binder br{&ent_, "res.", &none, true, false};
-        pk->pmhd->presist->DtRetryVisit(br);
-      }
-    }
-    if (pk->pradvet != nullptr) {
-      Binder b{&ent_, "vet.", &none, true, false};
-      pk->pradvet->DtRetryVisit(b);
-    }
-    if (hydro::AmModule *pam = hydro::AmModuleOf(pk)) {
-      Binder b{&ent_, "am.", &none, true, false};
-      pam->DtRetryVisit(b);
-    }
-    auto e = std::make_unique<ValEntry<EventCounters>>(&(pm->ecounter));
-    e->name = "mesh.ecounter";
-    ent_.push_back(std::move(e));
-    built_ = true;
-  }
-  if (pk->pradvet != nullptr) {
-    pk->pradvet->DtRetryQuiesce(false);
-    pk->pradvet->MemArenaSeal();   // (no rebind between Take and PutBack)
-    arena_ = pk->pradvet->MemArenaRange();
-  }
-  for (auto &e : ent_) {e->Save();}
-  Kokkos::fence();
-}
-
-void Snapshot::PutBack(Mesh *pm) {
-  auto *vet = pm->pmb_pack->pradvet;
-  if (vet != nullptr) {
-    vet->DtRetryQuiesce(true);
-    ArenaRange(vet, arena_);
-  }
-  for (auto &e : ent_) {e->Restore();}
-  Kokkos::fence();
-  if (vet != nullptr) {
-    vet->MemArenaRestored(arena_.first, arena_.second);
-    vet->DtRetryAfterRestore();
-  }
-}
-
-std::size_t Snapshot::Bytes() const {
-  std::size_t b = 0;
-  for (auto &e : ent_) {b += e->Bytes();}
-  return b;
-}
-
-//----------------------------------------------------------------------------------------
 void DtRetry::Save(Mesh *pm) {
   if (!on) return;
   if (!built_) {Build(pm);}
   Kokkos::Timer t;
-  pm->pmb_pack->pradvet->DtRetryQuiesce(false);
+  pm->pmb_pack->pradvet->DtRetryQuiesce();
   pm->pmb_pack->pradvet->MemArenaSeal();   // no rebind after a checkpoint
   arena_ = pm->pmb_pack->pradvet->MemArenaRange();
   for (auto &e : ent_) {e->Save();}
@@ -854,7 +775,6 @@ bool DtRetry::Retry(Mesh *pm, Driver *pd) {
     }
   }
   hostpump::Finish();
-  vet->DtRetryQuiesce(true);
   ArenaRange(vet, arena_);
   for (auto &e : ent_) {e->Restore();}
   vet->MemArenaRestored(arena_.first, arena_.second);
@@ -898,9 +818,6 @@ bool DtRetry::Retry(Mesh *pm, Driver *pd) {
   if ((why != 9 && why != 10) || f != 1.0) {
     pm->dt_cap = dtn;
     ngood_ = 0;
-  }
-  if (dtn != dto && pm->pmb_pack->pradvet != nullptr) {
-    dtn = pm->pmb_pack->pradvet->RotAlignDt(pm->time, dtn);
   }
   pm->dt = dtn;
   // the words the production link scripts STOP on (DIVERGED, nan, NON-CONVERGED=) are not

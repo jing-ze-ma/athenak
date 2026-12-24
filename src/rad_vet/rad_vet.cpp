@@ -30,7 +30,6 @@
 #include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 #include "rad_vet/solve/rad_vet_faces.hpp"
-#include "rad_vet/closure/rays/sc_overlap.hpp"
 #include "utils/x1_rows.hpp"
 
 namespace radvet {
@@ -103,14 +102,10 @@ RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
 
   // the implicit solver's parameters, checks and arrays
   ImplicitInit(pin);
-  // clean sc rays with a reflecting top: the mirror reads the last build
-  cln_scmem = vgd_on && sph_geom && ibc_x1max == VET_IBC_REFLECT;
   // ray_cut: the ray cut (RayCut), sc rays on 3-D sp without a reflecting top
   const Mesh *pm = ppack->pmesh;
-  // (every geometry with an x1 shell order: spherical polar, the cubed sphere and the
-  // Cartesian slab's x1 planes (its sweep starts at vgd_scut too; ThickFrame: the global
-  // frame there))
-  const bool ok = vgd_on && pm->three_d && !cln_scmem && ibc_x1max != VET_IBC_REFLECT;
+  // (every geometry: the shells of a sphere, a box's x1 planes)
+  const bool ok = vgd_on && pm->three_d && ibc_x1max != VET_IBC_REFLECT;
   cln_rcut_on = ok;
   if (!ok && global_variable::my_rank == 0) {
     std::cout << "<rad_vet> clean_ray_cut: off (not sc rays on a 3-D mesh without a "
@@ -136,7 +131,7 @@ RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
     }
     // the cut in a restart file (RayCut)
     cln_rcut = pin->GetOrAddInteger("rad_vet","ray_cut_now",-1);
-    // the TD rays' base (HrTdLatePrep, HrTdBase)
+    // the TD rays' base (TrkSetup)
     vgd_tdb0_rst = pin->GetOrAddInteger("rad_vet","ray_td_base",-1);
     // the bound the file's run had (ScHeadCut; written only with mesh/x1_head_*)
     if (pm->X1HeadCells() > 0 && pin->DoesParameterExist("rad_vet","ray_cut_floor")) {
@@ -180,36 +175,10 @@ RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
 
 //----------------------------------------------------------------------------------------
 //! \fn RadiationVet::~RadiationVet
-//! \brief waits for pending table work, frees IPC buffers, prints the reports
+//! \brief prints the reports
 
 RadiationVet::~RadiationVet() {
   if (marena_bound) {ScratchHook() = nullptr;}   // ScratchCarve's provider
-  delete vgd_ov;
-  delete vgd_pl;
-  for (auto *t : vgd_ovc) {delete t;}
-#if defined(KOKKOS_ENABLE_CUDA)
-  if (vgd_ipc_state == 1) {     // vet_gd_halo_ipc
-    (void)cudaDeviceSynchronize();
-    for (void *q : vgd_ipc_open) {
-      if (q != nullptr) {(void)cudaIpcCloseMemHandle(q);}
-    }
-    (void)cudaFree(vgd_ipc_rbuf);
-    (void)cudaFree(vgd_ipc_sig);
-    (void)cudaFree(vgd_ipc_err);
-  }
-#endif
-#if defined(KOKKOS_ENABLE_HIP)
-  if (vgd_ipc_state == 1) {     // vet_gd_halo_ipc (HIP)
-    (void)hipDeviceSynchronize();
-    for (void *q : vgd_ipc_open) {
-      if (q != nullptr) {(void)hipIpcCloseMemHandle(q);}
-    }
-    (void)hipFree(vgd_ipc_rbuf);
-    (void)hipFree(vgd_ipc_sig);
-    (void)hipFree(vgd_ipc_err);
-  }
-#endif
-  if (vgd_on) {vgd_oos_all = ScOosAll();}   // (every rank: a sum)
   if (cln_poisonon && global_variable::my_rank == 0) {
     std::cout << "<rad_vet> dbg_poison (rank 0): ghost slots left poisoned after the "
               << "exchanges (summed over fills) " << cln_poisoncnt << std::endl;
@@ -218,7 +187,6 @@ RadiationVet::~RadiationVet() {
   ReportCounters();
   ImplicitReport();
   Time2Report();      // time_scheme = sdirk2
-  if (vet_sc) {ScCartReport();}
   delete pbval_u;
   if (pbval_vs != nullptr) {delete pbval_vs;}
 }

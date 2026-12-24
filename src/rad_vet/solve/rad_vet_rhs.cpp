@@ -97,7 +97,7 @@ void RadiationVet::RhsCells(const SA *px, const SolveArgs &xh, const bool faces)
   // fvc_dsb paid by the gas drove thin hot gas negative: geo_clump star_off |v|/c FATAL).
   // With the memory sum_d w_d X^n_d (OldVector) and the booked face sums a converged row
   // gives E = J of the rays (the rest is sigma (J - J_old))
-  const bool fvo = vgd_trk && fvc_er.extent_int(0) > 0;
+  const bool fvo = fvc_er.extent_int(0) > 0;
   auto fer = fvc_er;
   // SteadyStart's equilibrium relax (icr_fmeas): h -> infinity
   const bool eqr = icr_fmeas && xh.vzero && xh.feedback;
@@ -610,7 +610,7 @@ void RadiationVet::OldVector() {
   // has no stage start
   auto un_ = u1;
   const Real eth = t2_ffct_emin;
-  const bool fve = vgd_trk && fvc_dsb.extent_int(0) > 0;
+  const bool fve = fvc_dsb.extent_int(0) > 0;
   if (fve) RV_REALLOC(fvc_er, nmb1 + 1, ke - ks + 1, je - js + 1, ie - is + 1);
   auto dsb = fvc_dsb;
   auto fer = fvc_er;
@@ -663,10 +663,6 @@ void RadiationVet::OldVector() {
     if (!Kokkos::isfinite(eo)) nf += 1.0;
   }, Kokkos::Sum<Real>(nn[0]), Kokkos::Sum<Real>(nn[1]), Kokkos::Sum<Real>(nn[2]),
      Kokkos::Sum<Real>(nn[3]), Kokkos::Sum<Real>(nn[4]));
-  if (fvc_wire) {   // (dbg_fvc_wire: this rank's cells that took fvc_dsb)
-    const Real nc = static_cast<Real>((nmb1 + 1)*nkji);
-    if (fve) {fvc_wrh[0] += nc;}
-  }
   if (MlatSolve()) {   // (merged groups: one old E, eint and T)
     MlatMean(CLW_EO);
     if (fluid) {

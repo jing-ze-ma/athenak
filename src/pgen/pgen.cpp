@@ -44,10 +44,6 @@
 
 using deep_copy_across::DeepCopyAcross;
 
-namespace radvet {
-extern int g_rst_frame;   // (rays/sc_setup.cpp: the restart file's rays' frame tag)
-}  // namespace radvet
-
 namespace {
 //----------------------------------------------------------------------------------------
 //! \fn void CheckSplitHookCalled
@@ -2208,14 +2204,9 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
       // (version 3: t2_ok and cln_k1ok as written, bits 2 and 4 of t2_hv[2]; before,
       // the slope was written only with t2_ok)
       const int fl = static_cast<int>(t2_hv[2] + 0.5);
-      // (the rays' frame tag: -1 a file without it, 0 global, 1 local, + 2 told on a
-      // Cartesian mesh too; ScInit checks it)
-      radvet::g_rst_frame = (fl & 8) ? ((fl & 16) ? 1 : 0) + ((fl & 32) ? 2 : 0) : -1;
-      // the rays' light, the last channels, goes into its host array as it is; not read
-      // where ScInit will drop it
+      // the rays' light, the last channels, goes into its host array as it is
       const int nl = t2bx.empty() ? 0 : pradvet->t2_nfv + pradvet->t2_ntd -
                                         pradvet->Time2RstNfh();
-      const bool rdl = !pradvet->RstLightDrop(radvet::g_rst_frame);
       for (int n=0; n<nt2_file - nl; ++n) {
         if (t2bx.empty()) {
           read_slab("rad_vet sdirk2 slope");
@@ -2224,7 +2215,7 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
         }
         pradvet->Time2RstSet(n, wtin, nmb);
       }
-      if (nl > 0 && rdl) {
+      if (nl > 0) {
         read_boxes(nt2_file - nl, nt2_file,
                    pradvet->Time2RstLight(nmb, nl, nout3, nout2, nout1), nl);
       }
@@ -2401,29 +2392,10 @@ ProblemGenerator::ProblemGenerator(ParameterInput *pin, Mesh *pm, IOWrapper resf
       std::cout << "<rad_vet> restart: vet_gd_rotate_xfade state (" << nxfd_file
                 << " slabs) IGNORED (the old scheme's cross-fade)" << std::endl;
     }
-    // the vet_x1_periodic warm-start plane (kVetX1eRstMagic), last of the record
-    if (nx1e_file > 0) {
-      int nprev = (wt_hyd ? 1 : 0) + (wt_mhd ? 1 : 0) + (wd_hyd ? 2 : 0)
-                  + (wd_mhd ? 2 : 0) + nwarm_file + npred_file + nt2_disk + neint_file
-                  + nwpv_file
-                  + nck_file + nctr_file + nrss_file + nvgd_file + ncsk_file + nra_file
-                  + nams_file + npgs_file + nfax_file + nthc_file + nxfd_file;
-      offset_myrank = tail0 + static_cast<IOWrapperSizeT>(nprev)*nout1*nout2*nout3
-                              *sizeof(Real);
-      myoffset = offset_myrank;
-      DvceArray5D<Real> x1ein("rst-x1e-in", nmb, nx1e_file, nout3, nout2, nout1);
-      for (int n=0; n<nx1e_file; ++n) {
-        read_slab("rad_vet vet_x1 warm start");
-        DeepCopyAcross(Kokkos::subview(x1ein, Kokkos::ALL, n, Kokkos::ALL, Kokkos::ALL,
-                       Kokkos::ALL), wtin);
-      }
-      const bool got = (pradvet != nullptr) &&
-                       pradvet->X1eRstUnpack(x1ein, nmb, nx1e_file);
-      if (global_variable::my_rank == 0) {
-        std::cout << "<rad_vet> restart: vet_x1_periodic warm-start plane (" << nx1e_file
-                  << " slabs) " << (got ? "restored" : "IGNORED (no adaptive x1 sweep)")
-                  << std::endl;
-      }
+    // old files: a periodic x1 sweep's exit plane (kVetX1eRstMagic), last of the record
+    if (nx1e_file > 0 && global_variable::my_rank == 0) {
+      std::cout << "<rad_vet> restart: vet_x1_periodic warm-start plane (" << nx1e_file
+                << " slabs) IGNORED (of the former x1 sweep)" << std::endl;
     }
   }
 

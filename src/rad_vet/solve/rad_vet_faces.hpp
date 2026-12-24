@@ -1154,7 +1154,6 @@ template <typename SA>
 KOKKOS_INLINE_FUNCTION
 Real RayFace(const SA &x, const int dir, const int m, const int k,
              const int j, const int i) {
-  if (x.fvw != nullptr) {Kokkos::atomic_add(x.fvw, 1.0);}   // (dbg_fvc_wire)
   if (x.cub && dir > 0 && ((dir == 1) ? j > x.je : k > x.ke) &&
       x.mbc(m,2*dir+1) == BoundaryFlag::panel) {
     return x.cs(m,CLN_FH+4*(dir-1),k-(dir == 2),j-(dir == 1),i);
@@ -1174,7 +1173,6 @@ KOKKOS_INLINE_FUNCTION
 Real FaceRayPi(const SA &x, const int dir, const int c, const int m, const int k,
                const int j, const int i, const Real sv[3], const Real af) {
   int f0 = (dir == 0) ? CLN_FX : ((dir == 1) ? CLN_F2 : CLN_F3), kc = k, jc = j;
-  if (x.fvw != nullptr) {Kokkos::atomic_add(x.fvw + 1, 1.0);}   // (dbg_fvc_wire)
   if (x.cub && dir > 0 && ((dir == 1) ? j > x.je : k > x.ke) &&
       x.mbc(m,2*dir+1) == BoundaryFlag::panel) {   // (as RayFace)
     f0 = CLN_FH + 4*(dir-1);
@@ -1479,25 +1477,6 @@ Real FaceCross(const SA &x, const int e, const int dir, const int m,
   const Real g = x.fwc ? x.fc[dir](m,CLF_QL+2,k,j,i) :
                  -(1.0 - FaceW(x, dir, m, k, j, i))*HrDiffusion(x, dir, m, k, j, i);
   return g*FaceStress(x, e, dir, m, k, j, i, false);
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn Real HrBranch
-//! \brief the (1 - w) telegraph branch's own flux of work vector e at an inner face
-//! (FaceWeights' and FaceCross' diffusion and MemoryUpwind's memory, without the
-//! 1 - w): the next step's memory F_v^n
-
-template <typename SA>
-KOKKOS_INLINE_FUNCTION
-Real HrBranch(const SA &x, const int e, const int dir, const int m, const int k,
-              const int j, const int i) {
-  const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
-  const Real g = HrDiffusion(x, dir, m, k, j, i);
-  const Real el = x.w(m,e,kl,jl,il), er = x.w(m,e,k,j,i);
-  Real f = g*(x.fc[dir](m,CLF_DW,k,j,i)*el - x.fc[dir](m,CLF_DW+1,k,j,i)*er);
-  if (x.multi_d && x.xq < 0) f -= g*FaceStress(x, e, dir, m, k, j, i, false);
-  const Real q = MemoryUpwind(x, dir, m, k, j, i, true);
-  return f + q*((q > 0.0) ? el : er);
 }
 
 //----------------------------------------------------------------------------------------

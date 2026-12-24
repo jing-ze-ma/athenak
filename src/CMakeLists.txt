@@ -190,7 +190,6 @@ add_executable(
         rad_vet/grid/rad_vet_bvals.cpp
         rad_vet/closure/rad_vet_closure.cpp
         rad_vet/closure/rad_vet_closure_td.cpp
-        rad_vet/closure/rad_vet_closure_faces.cpp
         rad_vet/closure/rad_vet_closure_rays.cpp
         rad_vet/limits/rad_vet_fct.cpp
         rad_vet/solve/rad_vet_flux.cpp
@@ -215,39 +214,16 @@ add_executable(
         rad_vet/solve/rad_vet_steady.cpp
         rad_vet/rad_vet_tasks.cpp
         rad_vet/solve/rad_vet_update.cpp
-        rad_vet/closure/rays/sc_bandring.cpp
         rad_vet/closure/rays/sc_build.cpp
         rad_vet/closure/rays/sc_cart_setup.cpp
-        rad_vet/closure/rays/sc_cs_halo.cpp
-        rad_vet/closure/rays/sc_cs_overlap.cpp
-        rad_vet/closure/rays/sc_cs_setup.cpp
-        rad_vet/closure/rays/sc_cs_sweep.cpp
-        rad_vet/closure/rays/sc_directions.cpp
         rad_vet/closure/rays/sc_setup.cpp
         rad_vet/closure/rays/sc_source.cpp
-        rad_vet/closure/rays/sc_sph_globalband.cpp
-        rad_vet/closure/rays/sc_sph_halo.cpp
-        rad_vet/closure/rays/sc_sph_halo_exact.cpp
-        rad_vet/closure/rays/sc_sph_sweep.cpp
-        rad_vet/closure/rays/sc_sph_sweep_slab.cpp
-        rad_vet/closure/rays/sc_fvc_wire.cpp
         rad_vet/closure/rays/sc_trk.cpp
         rad_vet/closure/rays/sc_trk_sp.cpp
         rad_vet/closure/rays/sc_trk_cs.cpp
         rad_vet/closure/rays/sc_trk_cart.cpp
         rad_vet/closure/rays/sc_trk_shell.cpp
         rad_vet/closure/rays/sc_trk_face.cpp
-        rad_vet/closure/rays/sc_sph_sweep_pol.cpp
-        rad_vet/closure/rays/sc_ov_build.cpp
-        rad_vet/closure/rays/sc_overlap.cpp
-        rad_vet/closure/rays/sc_overlap_sweep.cpp
-        rad_vet/closure/rays/sc_loc_sweep.cpp
-        rad_vet/closure/rays/sc_jlx.cpp
-        rad_vet/closure/rays/sc_loc_cs.cpp
-        rad_vet/closure/rays/sc_overlap_layer.cpp
-        rad_vet/closure/rays/sc_sph_walls.cpp
-        rad_vet/closure/rays/sc_tables.cpp
-        rad_vet/closure/rays/sc_wall_table.cpp
         radiation/radiation.cpp
         radiation/radiation_fluxes.cpp
         radiation/radiation_newdt.cpp
@@ -372,15 +348,6 @@ if (${PROBLEM} STREQUAL "star_vet")
   target_sources(athena PRIVATE pgen/star_drive.cpp)
   # (ATHENA_CUDA_BODY_GLOBAL is not set by default: on H200 it costs 2 % per RSG cycle;
   # set it per arch with -D Athena_EXTRA_DEFS="ATHENA_CUDA_BODY_GLOBAL=512" where measured)
-endif()
-
-# -D Athena_VET_VGD_NMAX=<n> raises the vet_gd direction cap (default 432 in
-# rad_vet.hpp): more directions than that stop with a FATAL
-if (DEFINED Athena_M1_VGD_NMAX AND NOT DEFINED Athena_VET_VGD_NMAX)   # (the old name)
-  set(Athena_VET_VGD_NMAX ${Athena_M1_VGD_NMAX})
-endif()
-if (DEFINED Athena_VET_VGD_NMAX AND NOT "${Athena_VET_VGD_NMAX}" STREQUAL "")
-  target_compile_definitions(athena PRIVATE VET_VGD_NMAX_BUILD=${Athena_VET_VGD_NMAX})
 endif()
 
 # -D Athena_VET_RAY_FLOAT=ON keeps rad_vet's rays of the last steps and the closure's

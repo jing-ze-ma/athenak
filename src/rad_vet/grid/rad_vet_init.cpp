@@ -193,14 +193,8 @@ void RadiationVet::InitArrays() {
                 "reference work given by the problem generator (force_reference_work = "
                 "split)");
   }
-  // a rotating set (RotAvgParse): on a 2-D axisymmetric mesh it turns about z
-  if (vgd_on && ScRotOn() && vgd_rot3 && !pm->three_d) {
-    RadVetFatal("<rad_vet>/vet_gd_rotate_dt: a rotating set on a 2-D axisymmetric mesh "
-                "turns about the z axis");
-  }
   if (pm->use_cubed_sphere) {
-    // rays: vet_gd's (clean_rays = sc: its band, ScCsSweep); an even panel resolution
-    // keeps cell centres off the z axis (CsFrame)
+    // an even panel resolution keeps cell centres off the z axis (CsFrame)
     bool odd = false;   // (every x1 row's panel resolution)
     for (int r = 0; r < std::max(pm->lay_nrow, 1); ++r) {
       odd = odd || (pm->mesh_indcs.nx2/pm->LayF(r)) % 2 != 0;
@@ -214,21 +208,18 @@ void RadiationVet::InitArrays() {
     return;
   }
   if (pm->use_spherical_polar) {
-    // rays: vet_gd's fixed direction set swept from the first shell
     if (!vgd_on) {
       RadVetFatal("<rad_vet>/scheme = clean on spherical polar needs the rays "
                   "(closure = sc)");
     }
-    // theta walls: vet_gd_theta_wall or the mesh's (rad_vet.cpp); the sweep starts at the
-    // first shell or the ray cut (vray_icut); no solve reads the half-range ratios vgd_hr
     // (implicit_flux_beam = halfrange has no effect)
     impl_beam_hr = false;
     cln_init = true;
     return;
   }
-  if (!vet_sc || !vet_full) {
-    RadVetFatal("<rad_vet>/scheme = clean on a Cartesian mesh needs "
-                "vet_tensor = full");
+  if (!vet_sc) {
+    RadVetFatal("<rad_vet>/scheme = clean on a Cartesian mesh needs the rays "
+                "(closure = sc)");
   }
   // the formal solution provides the half-range sums (not C1: vet_thsw writes -1)
   impl_beam_hr = true;
@@ -324,22 +315,18 @@ SolveArgs RadiationVet::MakeArgs() {
   x.rsl = cln_rslope && vgd_slab != 1;
   x.bfr = cln_rfown && (cln_rfmask & 1);
   x.bfq = cln_rfown && (cln_rfmask & 4);
-  x.trk = vgd_trk;
+  x.trk = true;
   x.sfs = trk_fl ? cln_s.extent_int(1) - CLN_NSF : -1;
   if (cln_kdon) x.kd = cln_kd;
   x.sff = cln_ffon;
   x.sfq = cln_fqon;
-  x.ffv = vgd_trk;   // (ray_fvc: RayFaceDepth / BracketFace take the booked sum as is)
-  if (fvc_wire && fvc_wcnt.extent_int(0) < 2) {
-    fvc_wcnt = DvceArray1D<Real>("fvc_wcnt", 2);
-  }
-  x.fvw = fvc_wire ? fvc_wcnt.data() : nullptr;   // (dbg_fvc_wire: count the rows' reads)
+  x.ffv = true;   // (ray_fvc: RayFaceDepth / BracketFace take the booked sum as is)
   x.fin = cln_fin && !(cln_rfown && (cln_rfmask & 2));   // (ray_face_own: the rays' face sums carry it)
   x.bsl = cln_bth ? cln_s.extent_int(1) - (trk_fl ? CLN_NSF : 0) - CLN_NBT : -1;
   // (the rays book the r faces' exact sums, so a thin cell's radial F is their area mean,
   // not c E times the cell's own flux factor F_w/J_w, which carries the rays' cell J
   // through E's denominator)
-  x.bkff = (x.sph || x.cub) && vgd_trk;
+  x.bkff = x.sph || x.cub;
   x.x1w = pmy_pack->pmesh->X1Uneven();
   x.x2w = pmy_pack->pmesh->use_grid_stretch_theta;
   x.ys = !x.cub && cln_ysum;
@@ -422,8 +409,8 @@ SolveArgs RadiationVet::MakeArgs() {
 
 void RadiationVet::FaceTilt(const SolveArgs &x) {
   auto *pm = pmy_pack->pmesh;
-  const bool axi = !pm->three_d, fo = axi && vgd_lg.on;
-  const Real w = pm->mesh_size.x3max - pm->mesh_size.x3min, dw = fo ? vgd_lg.dx3 : w;
+  const bool axi = !pm->three_d, fo = axi;
+  const Real w = pm->mesh_size.x3max - pm->mesh_size.x3min, dw = axi ? TrkColumn() : w;
   auto &id = pm->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, n2 = id.je + 2;
   if (x.x2f.extent_int(0) != nmb || x.x2v.extent_int(0) != nmb) {return;}
@@ -513,37 +500,27 @@ const SolveArgs *RadiationVet::DevArgs(const SolveArgs &x, const int s) {
 }
 
 //========================================================================================
-// device memory arena (vet_gd intensities, clean work vectors over them)
+// device memory arena (the rays' scratch, the solve's work vectors over it)
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::MemArenaInit
-//! \brief enables the arena with vet_gd; allocates iw (not in the arena: some of its
+//! \brief enables the arena with rays; allocates iw (not in the arena: some of its
 //! channels live across a ScBuild)
 
 void RadiationVet::MemArenaInit(ParameterInput *pin, const int nmb, const int niw,
                                 const int n3, const int n2, const int n1) {
-  // (the gd rays are built as the extrap1 closure, once per step, read only by its
-  // moments). Every geometry's rays (the Cartesian slab too, vet_sc: -5 GB on 176^3):
-  // the intensities are dead outside a build (ray_fvc too since line-3n's b7f1080e5:
-  // the pass reads no vgd_i but the cell's own, written in the same lane)
+  // (every geometry: the rays' scratch is dead outside a build)
   marena_on = vgd_on || vet_sc;
   RV_REALLOC(iw, nmb, niw, n3, n2, n1);
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn bool RadiationVet::MemArenaRays
-//! \brief binds a.d (n Reals) into the arena after the previous intensity array;
-//! false: not bound, the caller allocates a.d
+//! \fn void RadiationVet::MemArenaMake
+//! \brief before the first build: the arena, with room for a build's own arrays
 
-bool RadiationVet::MemArenaRays(ScRag &a, const int64_t n) {
-  if (!marena_on || marena_sealed) return false;
-  const int64_t off = marena_sw;
-  const int64_t need = off + n;
-  // (the earlier array holds zeros, as a new arena; with room for a build's scratch)
-  MemArenaGrow(need + 64 + MemArenaBuildNeed() + MemArenaTailNeed(), false);
-  a.d = DvceArray1D<Real>(marena.data() + off, n);
-  marena_sw = need + ((64 - (need % 64)) % 64);   // 64-Real alignment
-  return true;
+void RadiationVet::MemArenaMake() {
+  if (!marena_on || marena_sealed) {return;}
+  MemArenaGrow(64 + MemArenaBuildNeed() + MemArenaTailNeed(), false);
 }
 
 //----------------------------------------------------------------------------------------
@@ -562,12 +539,6 @@ void RadiationVet::MemArenaGrow(const int64_t need, const bool keep) {
   if (have > 0 && keep) {
     Kokkos::deep_copy(Kokkos::subview(nb, std::make_pair(int64_t(0), have)), marena);
   }
-  {
-    ScRag *b = &vgd_i;
-    if (have > 0 && b->d.data() != nullptr && b->d.data() >= o0 && b->d.data() < o1) {
-      b->d = DvceArray1D<Real>(nb.data() + (b->d.data() - o0), b->d.extent(0));
-    }
-  }
   for (DvceArray5D<Real> *w : {&cln_w.o, &cln_w.s}) {   // bound by BindWorkVecs
     if (have > 0 && w->data() != nullptr && w->data() >= o0 && w->data() < o1) {
       *w = DvceArray5D<Real>(nb.data() + (w->data() - o0), w->extent(0), w->extent(1),
@@ -585,26 +556,20 @@ void RadiationVet::MemArenaGrow(const int64_t need, const bool keep) {
 //! host in between); every array over it is bound again, at the same places
 
 void RadiationVet::MemArenaRemake(const int64_t need) {
-  const Real *o0 = marena.data();
-  std::vector<std::pair<int64_t, HostArray5D<Real>>> src;
-  DvceArray5D<Real> *const a[2] = {&vgd_cs, &vray_cs};
-  for (const auto *v : a) {
-    const bool in = v->span() > 0 && MemArenaIn(v->data());
-    // (a copy also in a host build, whose mirror view is the array itself, then freed)
-    src.emplace_back(in ? v->data() - o0 : -1, in ?
-                     HostArray5D<Real>(Kokkos::create_mirror(HostMemSpace(), *v)) :
-                     HostArray5D<Real>());
-    if (in) {Kokkos::deep_copy(src.back().second, *v);}
+  const int64_t at = MemArenaIn(vray_cs.data()) ? vray_cs.data() - marena.data() : -1;
+  HostArray5D<Real> src;
+  if (at >= 0) {   // (a copy also in a host build, whose mirror view is the array itself)
+    src = Kokkos::create_mirror(HostMemSpace(), vray_cs);
+    Kokkos::deep_copy(src, vray_cs);
   }
   MemArenaGrow(need, false);
   if (marena_bound) {
     marena_bound = false;
     MemArenaBind();
   }
-  for (int q = 0; q < 2; ++q) {
-    if (src[q].first < 0) {continue;}
-    *a[q] = DvceArray5D<Real>(marena.data() + src[q].first, a[q]->layout());
-    Kokkos::deep_copy(*a[q], src[q].second);
+  if (at >= 0) {
+    vray_cs = DvceArray5D<Real>(marena.data() + at, vray_cs.layout());
+    Kokkos::deep_copy(vray_cs, src);
   }
 }
 
@@ -616,9 +581,6 @@ void RadiationVet::MemArenaRemake(const int64_t need) {
 void RadiationVet::MemArenaRestored(const Real *lo, const Real *hi) {
   auto in = [&](const Real *p) {return p != nullptr && p >= lo && p < hi;};
   if (lo == marena.data()) {return;}
-  if (in(vgd_i.d.data())) {
-    vgd_i.d = DvceArray1D<Real>(marena.data() + (vgd_i.d.data() - lo), vgd_i.d.extent(0));
-  }
   if (pmy_pack->phydro == nullptr) {return;}
   auto &p = pmy_pack->phydro->dual.pre;
   if (in(p.data())) {
@@ -629,7 +591,7 @@ void RadiationVet::MemArenaRestored(const Real *lo, const Real *hi) {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::MemArenaSeal
 //! \brief called by every DtRetry::Save before it copies; the first call after the
-//! intensities exist moves cln_w.o into the arena (copied, rebound), then seals it
+//! first build moves cln_w.o into the arena (copied, rebound), then seals it
 
 void RadiationVet::MemArenaSeal() {
   // each checkpoint takes the handles anew, so a retry after the move restores them
@@ -637,7 +599,7 @@ void RadiationVet::MemArenaSeal() {
   marena_sealed = true;
   DvceArray5D<Real> *cand[] = {&cln_w.o, &ost};
   const char *nm[] = {"cln_wo", "ost"};
-  // grow to hold cln_w.o where it outgrows the intensities
+  // grow to hold cln_w.o where it outgrows the arena
   MemArenaGrow(static_cast<int64_t>(cln_w.o.span()));
   const int64_t have = static_cast<int64_t>(marena.extent(0));
   int64_t off = 0;
@@ -663,8 +625,7 @@ void RadiationVet::MemArenaSeal() {
   MemArenaBind(true);
   Kokkos::fence();
   if (global_variable::my_rank == 0) {
-    std::cout << "<rad_vet> mem_arena: intensities " << marena_sw*sizeof(Real)/1.0e9
-              << " GB in one allocation; solve scratch moved over them (" << off*
+    std::cout << "<rad_vet> mem_arena: solve scratch moved into it (" << off*
               sizeof(Real)/1.0e9 << " GB on rank 0):" << moved << std::endl;
   }
 }
@@ -696,7 +657,7 @@ void RadiationVet::MemArenaBind(const bool keep) {
     const Real *a0 = marena.data();
     // room for the build scratch above the intensities, and for the binds and carves
     // (never live together with a build)
-    const int64_t room = std::max({top, marena_sw + MemArenaBuildNeed() +
+    const int64_t room = std::max({top, MemArenaBuildNeed() +
                                         MemArenaTailNeed(), TrkScratchNeed()});
     if (!dry) {TrkScratchDrop();}   // (its own memory, of a build before this)
     if (!dry && room > static_cast<int64_t>(marena.extent(0))) {
@@ -812,7 +773,7 @@ void RadiationVet::MemArenaBind(const bool keep) {
     std::cout << "<rad_vet> mem_arena: " << moved*sizeof(Real)/1.0e9
               << " GB of solver and hydro scratch over the intensities (arena "
               << marena.extent(0)*sizeof(Real)/1.0e9 << " GB: rays "
-              << std::max(marena_sw + MemArenaBuildNeed() + MemArenaTailNeed(),
+              << std::max(MemArenaBuildNeed() + MemArenaTailNeed(),
                           TrkScratchNeed())*sizeof(Real)/1.0e9
               << ", solver " << top*sizeof(Real)/1.0e9 << ")" << std::endl;
     if (!skip.empty()) {
@@ -872,69 +833,41 @@ int64_t RadiationVet::PcrFactorNeed() const {
 
 //----------------------------------------------------------------------------------------
 //! \fn int64_t RadiationVet::MemArenaBuildNeed
-//! \brief the most build scratch RayFaceSums asks MemArenaBuild for: the gl rays'
-//! direction chunks (cln_gd_ch) or the r face fluxes (cln_gd_rf)
+//! \brief the Reals of a build's scratch (MemArenaBuild: the closure fill's)
 
 int64_t RadiationVet::MemArenaBuildNeed() const {
-  const Mesh *pm = pmy_pack->pmesh;
-  const auto &id = pm->mb_indcs;
-  const int64_t nmb = pmy_pack->nmb_thispack;
-  const bool six = pm->use_cubed_sphere && vgd_nb1 == 1 && !cln_scmem;
-  // (ray_trk: RayFaceSums does not run)
-  const bool gl = !vgd_trk &&
-                  ((pm->use_spherical_polar && pm->three_d && !cln_scmem) || six);
-  const int64_t nc = std::min(vgd_n, six ? std::max(cln_hmax/4, 1) : cln_hmax);
-  const int64_t n1 = id.nx1 + 2*id.ng, n2 = (id.nx2 > 1) ? id.nx2 + 2*id.ng : 1;
-  const int64_t n3 = (id.nx3 > 1) ? id.nx3 + 2*id.ng : 1;
-  const int64_t ch = gl ? nmb*nc*n3*n2*n1 : 0;
-  const bool rf = pm->use_spherical_polar || vgd_slab == 1 || pm->use_cubed_sphere;
-  const int64_t b = std::max(ch, rf ? nmb*4*id.nx3*id.nx2*(id.nx1 + 1) : 0);
+  const auto &id = pmy_pack->pmesh->mb_indcs;
+  const int64_t b = static_cast<int64_t>(pmy_pack->nmb_thispack)*4*id.nx3*id.nx2*
+                    (id.nx1 + 1);
   return b + ((64 - (b % 64)) % 64);
 }
 
 //----------------------------------------------------------------------------------------
 //! \fn int64_t RadiationVet::MemArenaTailNeed
-//! \brief the Reals of vgd_cs, vray_cs and of the gl rays' ghost layers (RayFaceSums)
+//! \brief the Reals of vray_cs, the source of a build (MemArenaTail)
 
 int64_t RadiationVet::MemArenaTailNeed() const {
-  const Mesh *pm = pmy_pack->pmesh;
-  const auto &id = pm->mb_indcs;
-  const bool six = pm->use_cubed_sphere && vgd_nb1 == 1 && !cln_scmem;
-  // (ray_trk: RayFaceSums does not run)
-  const bool gl = !vgd_trk &&
-                  ((pm->use_spherical_polar && pm->three_d && !cln_scmem) || six);
-  const int64_t g = gl ? static_cast<int64_t>(pmy_pack->nmb_thispack)*vgd_n*
-                         (six ? 6 : ((vgd_nb1 > 1) ? 4 : 2))*std::max(id.nx3, id.nx2)*
-                         std::max(id.nx1 + 2*id.ng, id.nx2) : 0;
-  return static_cast<int64_t>(vgd_cs.span() + vray_cs.span()) + g + 3*64;
+  return static_cast<int64_t>(vray_cs.span()) + 3*64;
 }
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::MemArenaTail
-//! \brief at the start of a gd build: vgd_cs and vray_cs, zeroed, over the arena above
-//! the build's scratch, or (no arena, no room) their own allocations, once
+//! \brief at the start of a build: vray_cs, zeroed, over the arena above the build's
+//! scratch, or (no arena, no room) its own allocation, once
 
 void RadiationVet::MemArenaTail() {
-  int64_t off = marena_sw + MemArenaBuildNeed();
-  const bool in = marena_on && MemArenaIn(reinterpret_cast<const Real *>(
-                                          vgd_i.d.data())) &&
-                  off + MemArenaTailNeed() <= static_cast<int64_t>(marena.extent(0));
-  marena_gl = -1;
-  int q = 0;
-  for (DvceArray5D<Real> *a : {&vgd_cs, &vray_cs}) {
-    const char *nm = (q++ == 0) ? "vgd_cs" : "vray_cs";
-    if (in) {
-      *a = DvceArray5D<Real>(marena.data() + off, a->extent(0), a->extent(1),
-                             a->extent(2), a->extent(3), a->extent(4));
-      Kokkos::deep_copy(DevExeSpace(), *a, 0.0);
-      off += static_cast<int64_t>(a->span());
-      off += (64 - (off % 64)) % 64;
-    } else if (a->data() == nullptr || MemArenaIn(a->data())) {
-      *a = DvceArray5D<Real>(std::string(nm), a->extent(0), a->extent(1), a->extent(2),
-                             a->extent(3), a->extent(4));
-    }
+  const int64_t off = MemArenaBuildNeed();
+  DvceArray5D<Real> &a = vray_cs;
+  marena_in = marena_on && marena.data() != nullptr &&
+              off + MemArenaTailNeed() <= static_cast<int64_t>(marena.extent(0));
+  if (marena_in) {
+    a = DvceArray5D<Real>(marena.data() + off, a.extent(0), a.extent(1), a.extent(2),
+                          a.extent(3), a.extent(4));
+    Kokkos::deep_copy(DevExeSpace(), a, 0.0);
+  } else if (a.data() == nullptr || MemArenaIn(a.data())) {
+    a = DvceArray5D<Real>("vray_cs", a.extent(0), a.extent(1), a.extent(2), a.extent(3),
+                          a.extent(4));
   }
-  if (in) marena_gl = off;
 }
 
 //----------------------------------------------------------------------------------------
@@ -1049,17 +982,6 @@ void RadiationVet::SolveBegin() {
   if ((vgd_on || vet_sc) && !vray_ready) {
     if (!vgd_on && vgd_slab < 0) ScSlabSelect();
     VetRayInit();
-  }
-  if (cln_cssc) {   // sc rays: the sweep's set, its cln_fvi
-    cln_fvd = vgd_dir;
-    cln_fvn = vgd_n;
-  }
-  // restart from a file with the intensities (version 5): their face half ranges, per set
-  if (cln_cssc && cln_fh.extent_int(0) == 0 && cln_fvi.extent_int(0) > 0) {
-    for (int q = 0; q < cln_fvi.extent_int(1)/vgd_n; ++q) {
-      FaceHalf(cln_fvd, q*vgd_n, q == 0, q*vgd_n);
-    }
-    cln_fvi = DvceArray5D<Real>();
   }
   FluidRef fl = FluidRef::Get(pmy_pack);
   cln_feedback = gas_feedback && fl.on;

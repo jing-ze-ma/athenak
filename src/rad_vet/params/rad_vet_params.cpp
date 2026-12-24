@@ -40,7 +40,8 @@ namespace radvet {
 
 void RadiationVet::CheckKeys(ParameterInput *pin) {
   // block/key (* ends a prefix), first match: nullptr read, "=v" the one value decks of
-  // this code still name (accepted, no effect), "" removed
+  // this code still name (accepted, no effect), "" removed, "~" a key of the former ray
+  // sweep, whose value never reached these rays (a restart file's is ignored)
   static const char *tab[][2] = {
     {"rad_vet/t2_stage_pos", ""},
     {"rad_vet/implicit_bc_advect", ""}, {"rad_vet/implicit_flux_x1min_mod_*", ""},
@@ -49,6 +50,14 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/implicit_flux_x1m*", nullptr}, {"rad_vet/implicit_ebath_x1m*", nullptr},
     {"rad_vet/implicit_beam*", nullptr}, {"rad_vet/implicit_cfl", nullptr},
     {"rad_vet/implicit_resid_fatal", "=0.01"}, {"rad_vet/vet_gd_ls", ""},
+    {"rad_vet/vet_gd_gl_*", "~"}, {"rad_vet/vet_gd_geo", "~"},
+    {"rad_vet/vet_gd_band_ring", "~"}, {"rad_vet/vet_gd_band_colat", "~"},
+    {"rad_vet/vet_gd_halo_ipc", "~"}, {"rad_vet/vet_gd_theta_wall", "~"},
+    {"rad_vet/vet_gd_nside", "~"}, {"rad_vet/vet_gd_rotate_dt", "=0"},
+    {"rad_vet/vet_nmu", "~"}, {"rad_vet/vet_nphi", "~"}, {"rad_vet/vet_ring*", "~"},
+    {"rad_vet/vet_sc_set", "~"}, {"rad_vet/vet_x1_npass", "~"},
+    {"rad_vet/vet_x1_ptol", "~"}, {"rad_vet/ray_rst_light", "~"},
+    {"rad_vet/ray_trk", "=true"}, {"rad_vet/ray_jiang_lean*", "~"},
     {"rad_vet/marshak_q", "=0.5"}, {"rad_vet/newton_conv_kappa", "=1"},
     {"rad_vet/steady_dtfac", "=1e6"}, {"rad_vet/vet_gd_band_exact", "=true"},
     {"rad_vet/vet_gd_cs_band_remote", ""}, {"rad_vet/dbg_reject_at", "=2"},
@@ -56,8 +65,8 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/dbg_inf", nullptr},
     {"rad_vet/dbg_reject*", nullptr}, {"rad_vet/dbg_cone_state", nullptr},
     {"rad_vet/dbg_rst_sums", nullptr}, {"rad_vet/dbg_poison", nullptr},
-    {"rad_vet/dbg_fvc_wire", nullptr},
-    {"rad_vet/dbg_band_margin", nullptr}, {"rad_vet/dbg_lay_book", nullptr},
+    {"rad_vet/dbg_fvc_wire", ""},
+    {"rad_vet/dbg_band_margin", "~"}, {"rad_vet/dbg_lay_book", nullptr},
     {"rad_vet/dbg_trk_edge", nullptr},
     {"rad_vet/dbg_trk_node", nullptr},
     {"rad_vet/dbg_gas_*", nullptr}, {"rad_vet/lz_ledger*", nullptr},
@@ -178,9 +187,7 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/newton_dm_start", "=slope"}, {"rad_vet/newton_first_norm", "=budget"},
     {"rad_vet/closure_builds", "=1"}, {"rad_vet/closure_one", "=late"},
     {"rad_vet/vet_gd_wall_flux", "=true"},
-    {"problem/star_top_diag_rmin", ""}, {"problem/star_top_diag_rmax", ""},
-    {"rad_vet/ray_jiang_lean_mu", "=1"}, {"rad_vet/ray_jiang_lean_g", "=true"},
-    {"rad_vet/ray_jiang_lean_lb", "=1"} };
+    {"problem/star_top_diag_rmin", ""}, {"problem/star_top_diag_rmax", ""} };
   // the old defaults of removed keys a restart file records whose default was not one
   // value (GetOrAdd* by the mesh): what a restart file of the last codes that read them
   // (prod2r3, prod2r7) holds unless its deck named another value
@@ -206,11 +213,13 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
         }
         const bool at_old = !old.empty() &&
                             ParameterInput::SameValue(ln.param_value, old);
-        if (rst && at_old) {   // (a restart file's recorded default: no effect)
+        const bool none = (t[1][0] == '~');
+        if (rst && (at_old || none)) {   // (a restart file's recorded one: no effect)
           if (global_variable::my_rank == 0) {
             std::cout << "CLEAN WARNING restart: <" << k << "> = " << ln.param_value
-                      << " from the restart file: a removed key at its old default, "
-                      << "ignored" << std::endl;
+                      << " from the restart file: a removed key "
+                      << (none ? "that these rays never read" : "at its old default")
+                      << ", ignored" << std::endl;
           }
         } else if (t[1][0] != '=' || !at_old) {
           RadVetFatal("<" + k + "> = " + ln.param_value + ": the key was removed; remove "
@@ -434,8 +443,7 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // dbg_poison = nan | big (TEST only, read when named; off in production): after each
     // fill, every slot outside an array's valid range gets a poison (NaN, or +1e300 where
     // fmax / fmin floors would swallow a NaN): the cell arrays' ghosts no exchange fills
-    // and those past the depth a fill declares (GhostExchange, dep), the ragged rays'
-    // out-of-slab slot and their band slots before each sweep (ScPoisonBand).  A legal
+    // and those past the depth a fill declares (GhostExchange, dep).  A legal
     // code never reads one: a poisoned run equals the unpoisoned one bitwise (geo_poison)
     if (pin->DoesParameterExist("rad_vet","dbg_poison")) {
       const std::string v = pin->GetString("rad_vet","dbg_poison");
@@ -447,17 +455,6 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
         std::exit(EXIT_FAILURE);
       }
       cln_poisonon = (v != "off");
-    }
-    // dbg_band_margin M (TEST only, read when named; 2): the rays' band holds M cells
-    // past the reach (sc_setup.cpp, + vgd_xr); -1 on the slab (vgd_xr 1): the band only
-    // the reach deep, the PLM foot's reads one row past its edge (ScPlmIn)
-    if (pin->DoesParameterExist("rad_vet","dbg_band_margin")) {
-      cln_bandmg = pin->GetInteger("rad_vet","dbg_band_margin");
-      if (cln_bandmg < -1 || cln_bandmg > 2) {
-        std::cout << "### FATAL ERROR <rad_vet>/dbg_band_margin = " << cln_bandmg
-                  << ": -1, 0, 1 or 2" << std::endl;
-        std::exit(EXIT_FAILURE);
-      }
     }
     // dbg_rst_sums C (read when named): DbgSums in cycles C .. C + 3
     if (pin->DoesParameterExist("rad_vet","dbg_rst_sums")) {
