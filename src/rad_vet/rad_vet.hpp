@@ -803,11 +803,10 @@ class RadiationVet {
   // (5 bytes under Athena_VET_RAY_FLOAT; read as Real)
   HistArr5D cln_mn, cln_mc;
   HistArr5D cln_mo;   // the set before cln_mn (stage 1's line), then the spare
-  // closure_line_limit: each cell's share (0 .. 1) of the line's step past a set, made
+  // each cell's share (0 .. 1) of the line's step past a set, made
   // with the set (ClosureTrend): of cln_mc's (cln_lc), of cln_mn's (cln_ln); cln_lg:
   // cln_ln with ghosts, from stage 1 on (a face takes its two cells' smaller one), then
   // J of the line's two sets (LineShare)
-  bool cln_llim = true;
   DvceArray4D<float> cln_lc, cln_ln;
   DvceArray5D<Real> cln_lg;
   Real cln_tp = 1.0e300;   // cln_mo's time where it is a set the trend may read
@@ -827,7 +826,6 @@ class RadiationVet {
   Real RedoMix(const Real sc[]);
   int cln_redo_m = 1;        // closure_redo_min: redos made in any case
   bool cln_mgop = true;      // solver_mg_operator: the mg's mesh residual, all couplings
-  bool cln_lrat = false;     // closure_line_ratio: J and the ratios to it (ClosureLine)
   Real cln_redo_w = 1.0;     // closure_redo_relax: a redo's closure moves this share
                              // of the way to the end state's (1: all of it)
   bool ClosureRedo();

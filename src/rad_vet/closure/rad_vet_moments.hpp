@@ -98,7 +98,7 @@ void StoreMoments(const DvceArray5D<Real> &cs, const DvceArray5D<Real> &valid,
 
 //----------------------------------------------------------------------------------------
 //! \struct LineShare
-//! \brief closure_line_limit: a cell's shares of the closure line's step (1: the line),
+//! \brief a cell's shares of the closure line's step (1: the line),
 //! its own for its moments, the smaller of the two cells' for a face's sums, so that a
 //! face takes the same from both sides (cubed sphere: also held as a high face).
 //! Beside each its G = J_a/J_b, the light's strength at the line's first set over the
@@ -145,12 +145,12 @@ struct LineShare {
 //! \struct MomentLine
 //! \brief the ray moments of one cell on the line in time b + w (b - a) through two sets,
 //! read slot by slot (q[n]; 0 past the ns slots held): a full cell vector is some 60
-//! doubles a thread on the stack.  sh: closure_line_limit's shares (1: the line) of the
+//! doubles a thread on the stack.  sh: the shares (1: the line) of the
 //! change of shape b G - a; the light's strength stays on the line, or neighbouring cells
 //! with other shares would read their face's sum against J of another strength (a uniform
 //! box that E fills from 1 to 146 in a step: E off by 1e-3, then 1e-2)
 //! rep: the latest set c's cell moments instead (all: its face sums too)
-//! rat (closure_line_ratio, Sizes): the light's size s and what is measured in it apart.
+//! rat (Sizes): the light's size s and what is measured in it apart.
 //! s: J for the cell's moments, itself for CLN_JR, a face sum's |momentum flux| for its
 //! four (one value from both sides of the face).  The ratios to s go on their lines (at the
 //! share sh).  s falls as s_b (s_b/s_a)^w, the course of light that leaves (> 0 however

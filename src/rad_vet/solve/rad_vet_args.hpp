@@ -188,7 +188,7 @@ inline int FileSlot(const int s, const int kb) {
 // slot of restart channel n; restart files order them D h+ h- k+ C1 J F2 F1 FX F3 FH G JR
 // (kRstClos channels; G, the stress curvature, is no longer held: -1, zeros in the file)
 constexpr int kRstClos = 50;
-constexpr int kRstLine = 47;   // (such a channel of the last set: closure_line_limit)
+constexpr int kRstLine = 47;   // (such a channel of the last set: its shares, cln_lc)
 inline int RstSlot(const int n) {
   constexpr int o[8] = {0, 12, 21, 23, 27, 31, 39, 47};
   constexpr int s[7] = {CLN_D11, CLN_KP, CLN_C1, CLN_F2, CLN_F1, CLN_FX, CLN_FH};

@@ -163,11 +163,9 @@ void RadiationVet::ClosureExtrap() {
   auto cs = cln_s;
   const int ns = cs.extent_int(1);
   const bool hk = pmy_pack->pmesh->use_cubed_sphere && ns > CLN_KMC;   // cs: k- held
-  const bool rat = cln_lrat && line;   // (closure_line_ratio)
-  // closure_line_limit: the line's step past the last set at the share its trend holds
-  const bool lim = cln_llim && line;
+  // (the line's step past the last set: at the share that the trend holds, cln_lc, cln_ln)
   auto lg = cln_lg;
-  if (lim && (use1 || usec)) {
+  if (line && (use1 || usec)) {
     auto ln = usec ? cln_lc : cln_ln;
     par_for("cln_line_share", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -242,8 +240,10 @@ void RadiationVet::ClosureExtrap() {
       }
       const int kb = KpSlot(x.cub);
       MomentLine q{ma, mb, mn, m, kr, jr, ir, ns, kb, wm};
-      if (lim) q.sh = LineShare(lg, x.cub, m, k, j, i);
-      if (rat) q.Sizes();
+      if (line) {
+        q.sh = LineShare(lg, x.cub, m, k, j, i);
+        q.Sizes();
+      }
       // the extrapolated moments must be those of a non-negative intensity
       const bool ok = line && ma(m,CLN_J,kr,jr,ir) > 0.0 && q[CLN_J] > 0.0 &&
                       Realizable(x, q, m, k, j, i, hk);
@@ -306,7 +306,7 @@ void RadiationVet::ClosureExtrap() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ClosureTrend
-//! \brief closure_line_limit: with the set at t^{n+1} (cln_mc), each cell's share phi of
+//! \brief with the set at t^{n+1} (cln_mc), each cell's share phi of
 //! the line's step past it.  The closure answers the light with a gain of the other sign:
 //! the line at full weight turns that into a swing of period 2 already at a gain of 1/3,
 //! the held closure at 1.  With d1 the last step's change of the vector (K/J, H+-/J), d0
@@ -315,11 +315,10 @@ void RadiationVet::ClosureExtrap() {
 //! loses O(dt^2) of the step (phi = r itself lost O(dt): as large as the line's own
 //! error).  One share a cell, of the whole vector: single components sit at round-off or
 //! turn somewhere all the time, and a cell's moments stay those of one line.  Until three
-//! sets of rays are there (a start; a restart file without shares) the whole line, as
-//! without the key: a swing needs three sets to show, a held step costs a whole one
+//! sets of rays are there (a start; a restart file without shares) the whole
+//! line: a swing needs three sets to show, a held step costs a whole one
 
 void RadiationVet::ClosureTrend() {
-  if (!cln_llim) return;
   if (!(cln_have_n && cln_tp < cln_tn && cln_tn < cln_tm)) {
     Kokkos::deep_copy(DevExeSpace(), cln_lc, 1.0f);
     return;
@@ -896,7 +895,7 @@ void RadiationVet::ClosureAfterSolve() {
   cln_tm = time + dt;
   cln_have_c = true;
   cln_cand_be = (t2_solve != VET_T2S_STAGE2);
-  if (cln_llim) Kokkos::deep_copy(DevExeSpace(), cln_lc, 1.0f);   // (no trend yet)
+  Kokkos::deep_copy(DevExeSpace(), cln_lc, 1.0f);   // (no trend yet)
 }
 
 //----------------------------------------------------------------------------------------

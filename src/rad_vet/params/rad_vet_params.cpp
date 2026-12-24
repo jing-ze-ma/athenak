@@ -180,7 +180,9 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/cell_hole_fill", ""}, {"rad_vet/closure_fsc_persist", ""},
     {"rad_vet/ray_source", "=iterate"}, {"rad_vet/ray_walk", "=false"},
     {"rad_vet/moving_order2", "=true"}, {"rad_vet/closure_line_reach", "=2"},
-    {"rad_vet/closure_line_scope", "=2"}, {"rad_vet/closure_w_beta", "=iterate"},
+    {"rad_vet/closure_line_scope", "=2"},
+    {"rad_vet/closure_line_limit", "=true"}, {"rad_vet/closure_line_ratio", "=true"},
+    {"rad_vet/closure_w_beta", "=iterate"},
     {"rad_vet/face_force", "=rays"}, {"rad_vet/face_flux_bound", "=branch"},
     {"rad_vet/advect_cross_face", "=true"}, {"rad_vet/advect_cross_share", "=face"},
     {"rad_vet/cs_radial_area", "=cell"}, {"rad_vet/face_flux_share", "=flux"},
@@ -348,11 +350,6 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       if (!(cln_redo_w > 0.0 && cln_redo_w <= 1.0)) {
         RadVetFatal("<rad_vet>/closure_redo_relax must be in (0, 1]");
       }
-    }
-    // closure_line_limit (read only when named; default true): the closure line's step past
-    // the last set only at the share that the trend before it holds (ClosureTrend)
-    if (named("closure_line_limit")) {
-      cln_llim = pin->GetBoolean("rad_vet","closure_line_limit");
     }
     if (cln_fdb && !cln_fsf) {
       RadVetFatal("<rad_vet>/face_donor_both: only with face_surface = true");
