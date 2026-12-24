@@ -301,9 +301,6 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   constexpr int G = GW % TRK_WALL;
   constexpr bool WALL = (GW >= TRK_WALL);   // (ray_trk_wall)
   const int n3 = D.n3;
-  // (a cell's shared values: with those of its pasts, ray_trk_sf with the depth factors behind;
-  // in a closure without a lag, !TD, they may lie so too: old light is on, but its first state)
-  constexpr int NS = (GW >= 2*TRK_WALL) ? TRK_NTD : TRK_NT;
   const int64_t nws = D.nws;
   const TrkStep<G> st_ = TrkLaneStep<G>(D);
   const TrkRange R = D.rg[ib];
@@ -375,9 +372,12 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
     (void) ah; (void) n0; (void) n1; (void) loc; (void) cc;
     (void) qf; (void) qn; (void) qp; (void) rf; (void) v0; (void) v1;
     (void) pn; (void) pp; (void) px; (void) go;
-    (void) wn; (void) wd; (void) qs; (void) ks; (void) cw;
+    (void) wn; (void) wd; (void) qs; (void) ks; (void) cw; (void) nws;
     (void) tq;   // (captured outside the constexpr branches)
     (void) bm; (void) beam;
+    // (a cell's shared values: with those of its pasts, ray_trk_sf with the depth factors behind;
+    // in a closure without a lag, !TD, they may lie so too: old light is on, but its first state)
+    constexpr int NS = (GW >= 2*TRK_WALL) ? TRK_NTD : TRK_NT;
     const TrkPiece P = pc(p0 + t/n3);
     const int a = t % n3, dir = P.f & 1, kind = P.f >> 1;
     const int st = dir ? -1 : 1;
