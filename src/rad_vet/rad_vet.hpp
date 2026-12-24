@@ -677,8 +677,7 @@ class RadiationVet {
   int cln_dbgsum = -1;
   void DbgSums(const char *where);
   bool cln_fsf = false;         // face_surface
-  bool cln_alg = false;         // advect_light = gas: E carried as the gas is (AdvectLight),
-  int cln_edep = 1;             //   the depth of E_k's ghosts (its slopes: 2)
+  int cln_edep = 1;             // the depth of E_k's ghosts (AdvectLight's slopes: 2)
   bool cln_fdb = false;         // face_donor_both
   bool cln_rslope = false;      // ray_slope
   bool cln_rfown = false;       // ray_face_own (FaceBracket: RayFace itself)
@@ -1263,7 +1262,7 @@ class RadiationVet {
   // advect_face = hydro: the mass flux's normal velocity less the two cells' mean at each
   // low face (m, dir, k, j, i), for this stage's solve (FaceSlip); else empty
   DvceArray5D<Real> cln_slip;
-  // advect_light = gas: bit d of cell (m, k, j, i): the gas crossed its low face along d
+  // bit d of cell (m, k, j, i): the gas crossed its low face along d
   // by the first-order flux (FOFC, rhof = 0) in a stage of this solve, the light too
   DvceArray4D<uint8_t> cln_sfo;
   void FaceSlip(Driver *pdrive, const int stage);

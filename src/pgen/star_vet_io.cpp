@@ -139,8 +139,8 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
                     (hsl ? sl_(m,0,k,j,i) : 0.0);
     const Real ef = gl*ur(m,radvet::VET_E,k,j,i-1) + gr*ur(m,radvet::VET_E,k,j,i);
     Real cof = 4.0*vf*ef*area1(m,k,j,i)/3.0;
-    // (advect_light = gas: the E that moves with the gas is CarriedE)
-    if (xa.alg && g > is) {
+    // (the E that moves with the gas is CarriedE)
+    if (g > is) {
       auto e = [&](const int o) {return ur(m,radvet::VET_E,k,j,i+o);};
       cof += vf*(radvet::CarriedE(xa, 0, m, k, j, i, vf, ef, e) - ef)*area1(m,k,j,i);
     }
@@ -289,7 +289,7 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
         const Real ef = gl*ur(m,radvet::VET_E,k,j,i-1) + gr*ur(m,radvet::VET_E,k,j,i);
         const Real f0 = haveff ? ff0(m,k,j,i) : icc*pf1(m,0,k,j,i);
         auto e = [&](const int o) {return ur(m,radvet::VET_E,k,j,i+o);};
-        const Real de = (xa.alg && g0 > is) ?
+        const Real de = (g0 > is) ?
                         radvet::CarriedE(xa, 0, m, k, j, i, vf, ef, e) - ef : 0.0;
         a += (f0 - 4.0*vf*ef/3.0 - vf*de)*area1(m,k,j,i);
       }

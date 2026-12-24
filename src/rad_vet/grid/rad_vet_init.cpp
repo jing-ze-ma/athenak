@@ -307,7 +307,6 @@ SolveArgs RadiationVet::MakeArgs() {
   x.str1 = pmy_pack->pmesh->cart_str1;
   x.geo = x.sph || x.cub || x.str1;
   x.fsf = cln_fsf;
-  x.alg = cln_alg;
   x.edep = cln_edep;
   x.sfo = cln_sfo;
   x.fdb = cln_fdb;

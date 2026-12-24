@@ -182,7 +182,8 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/moving_order2", "=true"}, {"rad_vet/closure_line_reach", "=2"},
     {"rad_vet/closure_line_scope", "=2"},
     {"rad_vet/closure_line_limit", "=true"}, {"rad_vet/closure_line_ratio", "=true"},
-    {"rad_vet/ray_gas_root", "=true"}, {"rad_vet/solver_mg_operator", "=true"},
+    {"rad_vet/advect_light", "=gas"}, {"rad_vet/ray_gas_root", "=true"},
+    {"rad_vet/solver_mg_operator", "=true"},
     {"rad_vet/closure_w_beta", "=iterate"},
     {"rad_vet/face_force", "=rays"}, {"rad_vet/face_flux_bound", "=branch"},
     {"rad_vet/advect_cross_face", "=true"}, {"rad_vet/advect_cross_share", "=face"},
@@ -276,23 +277,14 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
         Kokkos::realloc((pb != nullptr) ? pb->rhof : ph->rhof, nmb, 3, n3, n2, n1);
       }
     }
-    // advect_light (default gas, user 12-23): the E that this velocity carries, mean the
-    // two cells', gas the upwind cell's reconstruction (AdvectLight)
-    {
-      const std::string al = pin->GetOrAddString("rad_vet","advect_light","gas");
-      if (al != "mean" && al != "gas") {
-        RadVetFatal("<rad_vet>/advect_light = mean | gas");
-      }
-      cln_alg = (al == "gas");
-      // (a slope needs two cells, one of merged lateral groups one more than their width)
-      if (cln_alg) {
-        cln_edep = MlatSolve() ? std::max(2, std::min(pmy_pack->phydro->pmlat->fbig + 1,
-                                                      pmy_pack->pmesh->mb_indcs.ng)) : 2;
-      }
-      if (cln_alg && cln_slip.size() > 0) {
-        RV_REALLOC(cln_sfo, cln_slip.extent_int(0), cln_slip.extent_int(2),
-                   cln_slip.extent_int(3), cln_slip.extent_int(4));
-      }
+    // the E that this velocity carries: the upwind cell's reconstruction (AdvectLight),
+    // whose slope needs two cells of ghosts, one of merged lateral groups one more than
+    // their width
+    cln_edep = MlatSolve() ? std::max(2, std::min(pmy_pack->phydro->pmlat->fbig + 1,
+                                                  pmy_pack->pmesh->mb_indcs.ng)) : 2;
+    if (cln_slip.size() > 0) {
+      RV_REALLOC(cln_sfo, cln_slip.extent_int(0), cln_slip.extent_int(2),
+                 cln_slip.extent_int(3), cln_slip.extent_int(4));
     }
     cln_tol = pin->GetOrAddReal("rad_vet","solver_tol",1.0e-10);
     // newton_maxit, solver_maxit, newton_conv_max; a linear solve at solver_maxit leaves

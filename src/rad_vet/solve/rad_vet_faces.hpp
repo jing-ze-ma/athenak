@@ -1484,12 +1484,7 @@ Real FaceCross(const SA &x, const int e, const int dir, const int m,
 //! \brief upwind advection: the lagged rest of the upwind share phi of a face,
 //!   A_f = a_up E_up + [(a E)_f - a_up E_up]^k,  (a E)_f the FaceMeanL mean,
 //! donor cell in the matrix (M-matrix at any beta tau), rest at E^k (CLW_EK).
-//! The rest in the flow's direction is capped at the donor's own upwind flux
-//! |a_up| E_up (face value at most 2 E_up): the central mean of a cell beside one
-//! hundreds of times brighter would carry the neighbour's E out of the donor and
-//! empty it (bsg inner-wall cells); a rest against the flow (face value
-//! between E_up and E_down, >= 0) and |rest| <= |a_up| E_up are unchanged
-//! advect_light = gas: no cap, AdvectLight's face value lies in 0 .. 2 E_up by itself
+//! (AdvectLight adds the way from that mean to the gas's own face value, in 0 .. 2 E_up)
 
 template <typename SA>
 KOKKOS_INLINE_FUNCTION
@@ -1506,19 +1501,12 @@ Real AdvectCorr(const SA &x, const int dir, const int m, const int k,
     FaceAdvect(x, dir, m, k, j, i, ul, ur, gl);
   }
   const Real gr = 1.0 - gl;
-  if (gl*ul + gr*ur > 0.0) {
-    const Real r = gr*(ur*e(0) - ul*e(-1));
-    if (x.alg) return r;
-    return fmin(r, fabs(ul)*fmax(e(-1), 0.0));
-  }
-  const Real r = gl*(ul*e(-1) - ur*e(0));
-  if (x.alg) return r;
-  return fmax(r, -fabs(ur)*fmax(e(0), 0.0));
+  return (gl*ul + gr*ur > 0.0) ? gr*(ur*e(0) - ul*e(-1)) : gl*(ul*e(-1) - ur*e(0));
 }
 
 //----------------------------------------------------------------------------------------
 //! \fn Real CarriedE
-//! \brief advect_light = gas: the E that the gas velocity uf carries through a face: the
+//! \brief the E that the gas velocity uf carries through a face: the
 //! limited linear reconstruction (PLM: van Leer's, on spherical grids and an uneven x1 of
 //! the volume centroids) of the upwind cell, as the gas's mass and energy; 0 <= E_f <= 2
 //! E_up.  e(o): E of the cell o from the face's upper one, cln_edep deep.  As in the gas:
@@ -1567,7 +1555,7 @@ Real CarriedE(const SA &x, const int dir, const int m, const int k, const int j,
 
 //----------------------------------------------------------------------------------------
 //! \fn Real AdvectLight
-//! \brief advect_light = gas: a_f CarriedE less the mean (a E)_f that FaceWeights has in
+//! \brief a_f CarriedE less the mean (a E)_f that FaceWeights has in
 //! the matrix, gl a_L E_L + gr a_R E_R, at E^k, with the velocity (advect_face = hydro:
 //! the mass flux's) that carries the gas.  Where a shock is thinner than a cell the
 //! light's energy then moves as the gas's does; the mean of the two cells there puts the
@@ -1737,19 +1725,16 @@ Real FaceSource(const SA &x, const int dir, const int m, const int k,
     Real al, ar, u[3] = {0.0, 0.0, 0.0};   // (phw: the caller's of these args, FaceFlux)
     if (!phw) FaceWeights(x, dir, m, k, j, i, al, ar, u, pp);
     const Real phi = phw ? *phw : u[0];
-    if (x.alg) {
-      if (pre) {
-        if (pp->nl) {
-          pp->ae = AdvectLight(x, dir, m, k, j, i, pp);
-          pp->nl = false;
-        }
-        s += cs*pp->ae;
-      } else {
-        s += cs*AdvectLight(x, dir, m, k, j, i);
+    if (pre) {
+      if (pp->nl) {
+        pp->ae = AdvectLight(x, dir, m, k, j, i, pp);
+        pp->nl = false;
       }
+      s += cs*pp->ae;
+    } else {
+      s += cs*AdvectLight(x, dir, m, k, j, i);
     }
     if (phi > 0.0) {
-      const Real sc = cs;   // (as FaceWeights')
       if (pre) {   // (the rests are w- and variant-free: once per face)
         if (pp->na) {
           pp->ac = AdvectCorr(x, dir, m, k, j, i, pp);
@@ -1760,10 +1745,10 @@ Real FaceSource(const SA &x, const int dir, const int m, const int k,
           pp->cc = CrossCorr(x, dir, m, k, j, i, pp);
           pp->nc = false;
         }
-        s += phi*sc*pp->cc;
+        s += phi*cs*pp->cc;
       } else {
         s += phi*cs*AdvectCorr(x, dir, m, k, j, i);
-        s += phi*sc*CrossCorr(x, dir, m, k, j, i);
+        s += phi*cs*CrossCorr(x, dir, m, k, j, i);
       }
     }
   }
