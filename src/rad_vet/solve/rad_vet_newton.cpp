@@ -352,6 +352,9 @@ void RadiationVet::PassClosure(SolvePass &p) {
   // (TEST TRK_ON: their number)
   const char *on_ = std::getenv("TRK_ON");
   p.opr = opu && p.n > 0 && p.n < ((on_ != nullptr) ? std::atoi(on_) : cln_optn);
+  // (TEST TRK_OF: the lines see the opacities of the T their own S is of; without it chi is a
+  // pass older than S)
+  if (p.clos && p.opr && vgd_trk && std::getenv("TRK_OF") != nullptr) {StageOpacity();}
   if (p.clos) {
     ClosureIterate();
     if (!p.opr) FaceCoefficients();   // (else in StageOpacity)

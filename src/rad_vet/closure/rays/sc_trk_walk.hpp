@@ -935,7 +935,8 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
   auto ne = D.ne;
   auto qs = D.qs;   // (ray_trk_wall)
   auto tn = D.tn;
-  const bool nl = (GW % TRK_WALL != TRK_CART) && (GW >= TRK_WALL);
+  // (TrkAtPlace, in every walk: uniform light's moments, D.iso, are made without the walls)
+  const bool nl = (GW % TRK_WALL != TRK_CART);
   // (TW: every crossing's light with its own S flat, by the share it keeps of its own
   // light (depths, D.ld: the walk has done it, what is left in qs is the depth's part, which J' alone
   // takes), and one centred light for J', K, H and C1.  Of a direction's light the gas emits the
