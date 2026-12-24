@@ -260,8 +260,11 @@ bool FaceLightOf(const SA &x, const X3V &x3v, const int n, const int m, const in
   o.hr = (qr > 0.0) ? hr*fmax(or_, 0.0)/qr*jr : 0.0;
   const Real fn = fs + o.hl - o.hr + fv;
   o.cg = fmax(gl, 0.0) + fmax(gr, 0.0) + 2.0*(o.hl + o.hr)/(jl + jr);
-  const Real fd = law ? 0.0 : (x.sfd.extent_int(0) > 0) ? x.sfd(m,n,k,j,i)*o.cg : f0 - fn;
-  o.f = law ? fn : fn + (x.sff ? fd + tt*(f0 - fn - fd) : tt*(f0 - fn));
+  // (below the ray cut f0 is no lines' sum, it is made at the present depths each time)
+  const Real fd = law ? 0.0 : (x.sfd.extent_int(0) > 0 && !FvcBelow(x, m, i)) ?
+                  x.sfd(m,n,k,j,i)*o.cg : f0 - fn;
+  const bool all = x.sff && !(x.sfr && n > 0);   // (TEST TRK_FF = 3, 4: radial faces)
+  o.f = law ? fn : fn + (all ? fd + tt*(f0 - fn - fd) : tt*(f0 - fn));
   o.gl = fmax(gl, 0.0);
   o.gr = fmax(gr, 0.0);
   o.fe = o.gl*el - o.gr*er;
@@ -284,7 +287,7 @@ static void FaceHoldDir(const SA *px, const FaceTabGrid &g, const X3V &x3v_,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const SA &x = *px;
     d(m,n,k,j,i) = 0.0;
-    if (IsBoundaryFace(x, n, m, k, j, i)) return;
+    if (IsBoundaryFace(x, n, m, k, j, i) || FvcBelow(x, m, i)) return;
     const Real jl = x.cs(m,CLN_JR,k-dk,j-dj,i-di), jr = x.cs(m,CLN_JR,k,j,i);
     const Real f0 = RayFace(x, n, m, k, j, i);
     FaceLight fs;
