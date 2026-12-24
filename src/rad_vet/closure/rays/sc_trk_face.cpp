@@ -15,6 +15,7 @@
 //! new E at once and only the shape r lags
 
 #include <cmath>
+#include <cstdlib>
 
 #include "athena.hpp"
 #include "mesh/mesh.hpp"
@@ -208,6 +209,8 @@ void RadiationVet::TrkFaceRise(TrkData &D) {
   const int n3 = D.n3;
   const bool cub = (ce.g == TRK_CS);
   SolveArgs x = MakeArgs();
+  // (TEST TRK_G: a cell's rises by 1 - e^-t of its own depth t across that way)
+  const bool tg1 = (std::getenv("TRK_G") != nullptr);
   par_for("trk_rise", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke, id.js,
           id.je, id.is, id.ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -227,7 +230,8 @@ void RadiationVet::TrkFaceRise(TrkData &D) {
         // (the step of E to the face, by the difference: 0 where E stands level)
         const Real w = (a + b > 0.0) ? (up ? a : b)/(a + b) : 0.5;
         const Real de = w*(up ? d - c : c - d);
-        y = fmax(g*(de + (fz(m,6+f,k,j,i) - 1.0)*(e + de)), -s);
+        const Real gg = tg1 ? -expm1(-2.0*(up ? a : b)) : 1.0;
+        y = gg*fmax(g*(de + (fz(m,6+f,k,j,i) - 1.0)*(e + de)), -s);
       }
       sfr(6*t + ce.OfMesh(f, cub ? static_cast<int>(t % n3) : 0)) = static_cast<float>(y);
     }

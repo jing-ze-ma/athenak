@@ -9,6 +9,7 @@
 //! \brief rad_vet/ray_trk: the walk along the lines and the cells' and faces' tallies, one
 //! code for every mesh (G: TrkKind, how a line's lanes step; compiled in sc_trk_sp.cpp, ..)
 
+#include <cstdlib>
 #include "athena.hpp"
 #include "globals.hpp"
 #include "mesh/mesh.hpp"
@@ -300,6 +301,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   auto wn = D.nw;   // (ray_trk_wall)
   auto qs = D.qs;
   const bool wall = !TD && (wn.size() > 0);
+  const bool rdw = (std::getenv("TRK_RD") != nullptr);   // (TEST: S's shape whole in J')
   auto b0 = D.b0;
   auto sr = D.sr, se = D.se;
   auto rt = D.rt;
@@ -577,7 +579,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         // nothing in the thin.  Whole, J' rose by 1.5 x what an alternating E lacks at the
         // faces of a thin cell: it grew)
         const TrkReal kp = (c.d > 1.0e-4) ? 1.0 + Kokkos::expm1(-c.d)/c.d : 0.5*c.d;
-        qs(static_cast<int64_t>(c.e)*n3 + c.k) = c.vx*kp;
+        qs(static_cast<int64_t>(c.e)*n3 + c.k) = rdw ? c.vx : c.vx*kp;
         p = h = 0.0;
       } else {
         TrkCross(ks, c.d, c.xa, Ta, Tb, D0, dn, dm, p, h);
