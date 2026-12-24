@@ -503,6 +503,53 @@ void RadiationVet::FaceCoefficients(const bool fop) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn DvceArray5D<Real> RadiationVet::KirchShare
+//! \brief n, w of VetRhoShare (slots 0, 1) of every active cell, from the
+//! stage's rho (a third slot holds ln rho and its ghosts): one number for the solver's
+//! faces and the rays' segments, whatever direction they cross the cell in
+
+DvceArray5D<Real> RadiationVet::KirchShare() {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int nd = pmy_pack->pmesh->three_d ? 3 : (pmy_pack->pmesh->multi_d ? 2 : 1);
+  const int nmb1 = pmy_pack->nmb_thispack - 1;
+  static DvceArray5D<Real> *rs = nullptr;
+  auto uh = FluidRef::Get(pmy_pack).u0;
+  if (!rs) {
+    rs = new DvceArray5D<Real>("cln_rsh", nmb1 + 1, 3, uh.extent_int(2), uh.extent_int(3),
+                               uh.extent_int(4));
+  }
+  auto r = *rs;
+  par_for("cln_rho", DevExeSpace(), 0, nmb1, id.ks, id.ke, id.js, id.je, id.is, id.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    r(m,2,k,j,i) = log(uh(m,IDN,k,j,i));
+  });
+  GhostFill(r, 2, 1, true);
+  const SolveArgs *px = DevArgs(MakeArgs(), 0);
+  const int kph = KirchPhi();
+  par_for("cln_rsh", DevExeSpace(), 0, nmb1, id.ks, id.ke, id.js, id.je, id.is, id.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const SolveArgs &x = *px;
+    Real n = 0.0, w = 0.0;
+    for (int d = 0; d < nd; ++d) {
+      const int di = (d == 0), dj = (d == 1), dk = (d == 2);
+      const bool lo = !IsBoundaryFace(x, d, m, k, j, i);
+      const bool hi = !IsBoundaryFace(x, d, m, k + dk, j + dj, i + di);
+      Real a = lo ? r(m,2,k,j,i) - r(m,2,k-dk,j-dj,i-di) : 0.0;
+      Real b = hi ? r(m,2,k+dk,j+dj,i+di) - r(m,2,k,j,i) : 0.0;
+      if (d == 0 && x.geo) {   // (a stretched x1: per length, times the cell's width)
+        const Real h = x.x1f(m,i+1) - x.x1f(m,i);
+        if (lo) a *= h/(x.x1v(m,i) - x.x1v(m,i-1));
+        if (hi) b *= h/(x.x1v(m,i+1) - x.x1v(m,i));
+      }
+      VetRhoShare(kph, lo ? a : b, hi ? b : a, n, w);
+    }
+    r(m,0,k,j,i) = n;
+    r(m,1,k,j,i) = w;
+  });
+  return r;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::KirchFaces
 //! \brief each inner face's optical depth between its two centres over t_L + t_R, chi
 //! following T on the way (VetKirch), from the stage's opacities and T (StageOpacity)
@@ -526,6 +573,9 @@ void RadiationVet::KirchFaces() {
   const VetOpacTab ot = otab;
   const Real kp = kappa_p, kev = kappa_e, kf = kappa_f, ks_ = kappa_s;
   const Real rref = opac_rho_ref, tref = opac_t_ref, aa = opac_a, bb = opac_b;
+  const bool kph = KirchPhi();
+  DvceArray5D<Real> rs;
+  if (kph) rs = KirchShare();
   par_for("cln_kdc", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const Real d = uh(m,IDN,k,j,i), t = w(m,CLW_T,k,j,i);
@@ -533,6 +583,7 @@ void RadiationVet::KirchFaces() {
     c(m,1,k,j,i) = 4.0*log(fmax(t, 1.0e-300));
     c(m,2,k,j,i) = log(fmax(op(m,VET_OP_T,k,j,i), 1.0e-300)/d);
     c(m,3,k,j,i) = VetKapSlope(otype, ot, eos, d, t, kp, kev, kf, ks_, rref, tref, aa, bb);
+    if (kph) c(m,3,k,j,i) = VetRhoSlope(c(m,3,k,j,i), rs(m,0,k,j,i), rs(m,1,k,j,i));
   });
   GhostFill(c, 0, 4, true);
   Kokkos::deep_copy(DevExeSpace(), f, 1.0);

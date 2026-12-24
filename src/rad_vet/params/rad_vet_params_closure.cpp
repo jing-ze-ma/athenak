@@ -323,6 +323,8 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
           const char *fl = std::getenv("TRK_FL"), *kd = std::getenv("TRK_KD");
           trk_fl = trk_sf && (fl == nullptr || std::atoi(fl) != 0);
           cln_kdon = kd != nullptr && std::atoi(kd) > 0;
+          const char *ld = std::getenv("TRK_LD");
+          trk_ld = trk_sf && ld != nullptr && std::atoi(ld) > 0;
           cln_sf_ch = trk_fl ? CLN_NSF : 0;
           for (auto &b : pin->block) {
             for (auto &l : b.line) {

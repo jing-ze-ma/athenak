@@ -6,7 +6,7 @@
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
 //! \file rad_vet_kirch.hpp
-//! \brief the optical depth between two cell centres where the opacity
+//! \brief (TEST FZ_KD = 1) the optical depth between two cell centres where the opacity
 //! changes with T on the way.  In a cooling front chi falls by 1000 within a part of one
 //! cell; the cells' own chi times their half widths, t_a + t_b, is then the depth of the
 //! hot side alone, up to 20 times too large.  A flux that is constant on the way gives
@@ -15,7 +15,14 @@
 //! sides, r = ln(kappa(T_a)/kappa(T_b)) at one rho, q = ln(E_a/E_b):
 //!   tau = F1(q)/F1(q - r) (t_a e^-r + t_b),  F1(d) = (e^d - 1)/d.
 //! r = 0 (kappa does not follow T, or equal T): t_a + t_b exactly, also at a step of rho.
-//! The same number from either side
+//! The same number from either side.
+//! rho of a half cell is constant only at a step of rho.  Where rho changes smoothly the
+//! held rho leaves an error of second order in the change of ln chi over a cell (5e-4 in a
+//! star's flux at 256 cells); there chi as a whole, rho kappa, is the power of E:
+//! r = ln(chi_a/chi_b).  Between the two each cell gives phi, the share of the change of
+//! ln rho around it that a limited slope carries (VetRhoShare: 1 smooth, 0 a step),
+//!   r = ln(chi_a/chi_b) - (1 - phi) (1 + g) ln(rho_a/rho_b),  g = d ln kappa/d ln rho:
+//! the form above with (1 - phi) (1 + g) - 1 for g, which is the number the cells keep
 
 #include <cmath>
 
@@ -28,10 +35,40 @@ Real VetF1(const Real d) {
   return (fabs(d) < 1.0e-5) ? 1.0 + 0.5*d : expm1(d)/d;
 }
 
+//! \fn VetRhoShare
+//! \brief one direction's part in phi: a, b the change of ln rho over the cell from its
+//! lower and its upper neighbour (a wall on one side: the other's for both), n and w the
+//! sums over the directions, phi = n/w (VetRhoSlope)
+//! kph 1: 4ab/(a + b)^2, weight |a + b|; 2: phi = 1 (TEST); 3: 2ab/(a^2 + b^2), weight
+//! a^2 + b^2: phi = 2 sum ab/sum (a^2 + b^2), the part of the change on one side of the
+//! cell that goes on to the other side
+KOKKOS_INLINE_FUNCTION
+void VetRhoShare(const int kph, const Real a, const Real b, Real &n, Real &w) {
+  if (kph == 3) {
+    n += 2.0*a*b;
+    w += a*a + b*b;
+    return;
+  }
+  w += fabs(a + b);
+  if (kph == 2) {
+    n += fabs(a + b);
+  } else if (a*b > 0.0) {
+    n += 4.0*a*b/fabs(a + b);
+  }
+}
+
+//! \fn VetRhoSlope
+//! \brief the slope number a cell keeps for VetKirch: (1 - phi) (1 + g) - 1
+KOKKOS_INLINE_FUNCTION
+Real VetRhoSlope(const Real g, const Real n, const Real w) {
+  const Real phi = (w > 0.0) ? fmax(fmin(n/w, 1.0), 0.0) : 1.0;
+  return (1.0 - phi)*(1.0 + g) - 1.0;
+}
+
 //! \fn VetKirch
 //! \brief tau/(t_a + t_b); per cell: lx ln chi, ls ln E (its a T^4 or S), lk ln
-//! kappa (per gram, of the gas at rest: r = 0 where all gas has one kappa, also moving gas,
-//! whose chi in the rays' frame differs), g d ln kappa/d ln rho at its T
+//! kappa (per gram, of the gas at rest, so that lx - lk is ln rho, in the rays' frame of
+//! moving gas its ln Gamma too), g VetRhoSlope of d ln kappa/d ln rho at its T
 KOKKOS_INLINE_FUNCTION
 Real VetKirch(const Real lxa, const Real lsa, const Real lka, const Real ga,
               const Real lxb, const Real lsb, const Real lkb, const Real gb,

@@ -1328,8 +1328,14 @@ class RadiationVet {
   bool trk_fl = false;       // ray_trk_sf: the faces take the same S as the lines (CLN_NSF);
                              //   TEST env TRK_FL = 0: the cells' half ranges
   bool cln_kdon = false;     // TEST env TRK_KD = 1: the solver's depths by VetKirch
+  bool trk_ld = false;       // TEST env TRK_LD = 1 (with ray_trk_sf): the lines' depths too
   DvceArray5D<Real> cln_kd;  //   (KirchFaces: over t_L + t_R, by face)
   void KirchFaces();
+  DvceArray5D<Real> KirchShare();   // (n, w of VetRhoShare a cell: the same file)
+  static int KirchPhi() {   // TEST env FZ_KPH (matter/rad_vet_kirch.hpp; 0: rho held in each half)
+    const char *c = std::getenv("FZ_KPH");
+    return (c == nullptr) ? 1 : std::atoi(c);
+  }
   void SourceSlope(DvceArray5D<Real> fz);
   int cln_sf_ch = 0;         // a closure record's channels of CLN_NSF (cln_sf_rst: the
   bool cln_sf_rst = false;   //   file's)
