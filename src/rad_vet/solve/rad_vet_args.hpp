@@ -399,12 +399,6 @@ struct SolveArgs {
   bool bfq = false;            // ray_face_own: the donors' E_old blend
   bool bfn1 = false, bfnt = false, bfg = false;   // (ray_face_own_mask 8 / 16, diagnostic: bit 1 not on x1 / lateral; 32: lateral sums without the area ratio)
   bool ffv = false;            // ray_fvc: the rays' booked face sums are the faces' own
-  // ray_fvc under the ray cut (line-3y): the walk runs the cells from fvc_wcb(m) up
-  // (block-local); the faces of the cells below are today's (RayFaceSums, RayFaceIn,
-  // no ray_face_own, capped g+-, face_in as cln_fin): FvcBelow
-  bool fcut = false;
-  DvceArray1D<int> fcb;
-  bool fina = false;           // face_in as without ray_fvc (cln_fin), below the walk
   int sfs = -1;                // the face law's slots of cs (CLN_NSF, SbracketDir; -1 none)
   bool sff = false;            // TEST env TRK_FF: the lines' own face sum at every depth
   bool sfq = false;            // TEST env TRK_EQ: an opaque cell's light per E, not per J
@@ -580,17 +574,6 @@ Real GasEint(const SA &x, const DvceArray5D<Real> &uh, const Real ekin,
   if (x.etg) eint -= uh(m,IDN,k,j,i)*x.phi(m,k,j,i);
   if (x.mhd) eint -= x.emag(m,k,j,i);
   return eint;
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn bool FvcBelow
-//! \brief ray_fvc under the ray cut: true if the face of cell (m, i) (its low x1 face,
-//! or its lateral faces) lies below the walk (cell i below fvc_wcb(m)): today's rows
-
-template <typename SA>
-KOKKOS_INLINE_FUNCTION
-bool FvcBelow(const SA &x, const int m, const int i) {
-  return x.ffv && x.fcut && (i - x.is) < x.fcb(m);
 }
 
 //----------------------------------------------------------------------------------------

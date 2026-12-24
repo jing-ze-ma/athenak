@@ -332,10 +332,7 @@ SolveArgs RadiationVet::MakeArgs() {
   if (cln_kdon) x.kd = cln_kd;
   x.sff = cln_ffon;
   x.sfq = cln_fqon;
-  x.ffv = vgd_fvc;   // (ray_fvc: RayFaceDepth / BracketFace take the booked sum as is)
-  x.fcut = vgd_fvc && fvc_cut;   // (the ray cut: the walk's rows, FvcBelow)
-  if (x.fcut) {x.fcb = fvc_wcb;}
-  x.fina = cln_fin;
+  x.ffv = vgd_trk;   // (ray_fvc: RayFaceDepth / BracketFace take the booked sum as is)
   if (fvc_wire && fvc_wcnt.extent_int(0) < 2) {
     fvc_wcnt = DvceArray1D<Real>("fvc_wcnt", 2);
   }
@@ -345,7 +342,7 @@ SolveArgs RadiationVet::MakeArgs() {
   // (the rays book the r faces' exact sums, so a thin cell's radial F is their area mean,
   // not c E times the cell's own flux factor F_w/J_w, which carries the rays' cell J
   // through E's denominator)
-  x.bkff = (x.sph || x.cub) && vgd_fvc;
+  x.bkff = (x.sph || x.cub) && vgd_trk;
   x.x1w = pmy_pack->pmesh->X1Uneven();
   x.x2w = pmy_pack->pmesh->use_grid_stretch_theta;
   x.ys = !x.cub && cln_ysum;

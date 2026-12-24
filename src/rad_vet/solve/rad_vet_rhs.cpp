@@ -97,7 +97,7 @@ void RadiationVet::RhsCells(const SA *px, const SolveArgs &xh, const bool faces)
   // fvc_dsb paid by the gas drove thin hot gas negative: geo_clump star_off |v|/c FATAL).
   // With the memory sum_d w_d X^n_d (OldVector) and the booked face sums a converged row
   // gives E = J of the rays (the rest is sigma (J - J_old))
-  const bool fvo = vgd_fvc && fvc_er.extent_int(0) > 0;
+  const bool fvo = vgd_trk && fvc_er.extent_int(0) > 0;
   auto fer = fvc_er;
   // SteadyStart's equilibrium relax (icr_fmeas): h -> infinity
   const bool eqr = icr_fmeas && xh.vzero && xh.feedback;
@@ -610,54 +610,12 @@ void RadiationVet::OldVector() {
   // has no stage start
   auto un_ = u1;
   const Real eth = t2_ffct_emin;
-  // ray_fvc: the n-level E of the E rows' memory is the rays' own, sum_d w_d X^n_d (the
-  // pieces' memory, ScTdK, stored at the last accept): with it and the booked face sums
-  // and sbar (RightHandSide) a converged E row gives E = J of the rays exactly.  Stage 1
-  // and backward Euler only (stage 2 starts from the stage-1 solution, made from it);
-  // only where every direction holds its X^n in the swept set (else E^n)
-  // (the stored ray memory is valid, FvcMemReady: not ScTd().q, which is non-zero only
-  // inside a sweep, so OldVector always saw q = 0 and kept E^n)
-  const ScTdK tdk_ = ScTd();
-  const bool fvg = FvcMemReady() && t2_solve != VET_T2S_STAGE2;
-  // fvm: the rays' memory used in the E rows (else measured only: the ledger's gap)
-  const bool fvm = fvg && kFvcMemRays;
-  auto dir_ = vgd_dir;
-  const int ndir = vgd_n;
-  // (the pieces' memory per direction is X^n_d + (sbar_d - S_c,d), each pair anchored as
-  // S: fvc_xn = sum_d w_d (xbar_d - X^n_d) of the latest pass, the shift to add)
-  const bool fxs = vgd_fvc && fvc_xn.extent_int(0) > 0;
-  auto xns = fvc_xn;
-  Real nm[2] = {0.0, 0.0};   // cells without X^n; sum V (sum_d w_d X^n_d - E^n)
-  const bool fve = vgd_fvc && fvc_dsb.extent_int(0) > 0;
+  const bool fve = vgd_trk && fvc_dsb.extent_int(0) > 0;
   if (fve) RV_REALLOC(fvc_er, nmb1 + 1, ke - ks + 1, je - js + 1, ie - is + 1);
   auto dsb = fvc_dsb;
   auto fer = fvc_er;
   auto op = opac;
   const Real arad_ = arad;
-  if (fvg) {
-    Kokkos::parallel_reduce("cln_fvc_mem", SolveRp256(DevExeSpace(), 0, (nmb1 + 1)*
-        (ke - ks + 1)*(je - js + 1)*(ie - is + 1)),
-    KOKKOS_LAMBDA(const int idx, Real &nn, Real &dm) {
-      const int ni = ie - is + 1, nji = (je - js + 1)*ni, nkji = (ke - ks + 1)*nji;
-      const int m = idx/nkji, k = ks + (idx - m*nkji)/nji;
-      const int j = js + (idx - m*nkji - (k - ks)*nji)/ni, i = is + idx%ni;
-      const int ms = tdk_.s(m);
-      w(m,CLW_EO,k,j,i) = 0.0;   // (no memory: E^n)
-      // (no stored shell below the ray cut's base: E^n)
-      if (ms < 0 || i < tdk_.b) {nn += 1.0; return;}
-      Real s = 0.0;
-      for (int d = 0; d < ndir; ++d) {
-        const Real g = tdk_.a(ms, i - tdk_.b, j - js, k - ks, d);
-        if (!(g >= 0.0)) {nn += 1.0; return;}   // (not swept at the last accept)
-        s += dir_(d,3)*g;
-      }
-      // (CLW_EO is set below from u0 + inc: the shift rides in u0's place)
-      if (fxs) s += xns(m,k-ks,j-js,i-is);
-      const Real g = s - u0_(m,VET_E,k,j,i);
-      dm += CellVolume(x, m, k, j, i)*g;
-      if (fvm) w(m,CLW_EO,k,j,i) = g;
-    }, Kokkos::Sum<Real>(nm[0]), Kokkos::Sum<Real>(nm[1]));
-  }
   Real nn[5] = {0.0, 0.0, 0.0, 0.0, 0.0};
   const int ni = ie - is + 1, nji = (je - js + 1)*ni, nkji = (ke - ks + 1)*nji;
   Kokkos::parallel_reduce("cln_old", SolveRp256(DevExeSpace(), 0, (nmb1 + 1)*nkji),
@@ -666,7 +624,6 @@ void RadiationVet::OldVector() {
     const int j = js + (idx - m*nkji - (k - ks)*nji)/ni, i = is + idx%ni;
     Real t = 0.0;
     Real eo = u0_(m,VET_E,k,j,i) + (stage ? inc(m,VET_T2_E,k,j,i) : 0.0);
-    if (fvm) eo += w(m,CLW_EO,k,j,i);   // ray_fvc: sum_d w_d X^n_d - E^n (cln_fvc_mem)
     if (fluid) {
       if (feedback && stage) {
         for (int n = 0; n < 3; ++n) uh(m,IM1+n,k,j,i) += inc(m,VET_T2_M1+n,k,j,i);
@@ -706,10 +663,9 @@ void RadiationVet::OldVector() {
     if (!Kokkos::isfinite(eo)) nf += 1.0;
   }, Kokkos::Sum<Real>(nn[0]), Kokkos::Sum<Real>(nn[1]), Kokkos::Sum<Real>(nn[2]),
      Kokkos::Sum<Real>(nn[3]), Kokkos::Sum<Real>(nn[4]));
-  if (fvc_wire) {   // (dbg_fvc_wire: this rank's cells that took fvc_dsb, fvc_xn)
+  if (fvc_wire) {   // (dbg_fvc_wire: this rank's cells that took fvc_dsb)
     const Real nc = static_cast<Real>((nmb1 + 1)*nkji);
     if (fve) {fvc_wrh[0] += nc;}
-    if (fvg && fxs) {fvc_wrh[1] += nc - nm[0];}   // (nm[0]: cells without X^n, local)
   }
   if (MlatSolve()) {   // (merged groups: one old E, eint and T)
     MlatMean(CLW_EO);
@@ -726,19 +682,6 @@ void RadiationVet::OldVector() {
     }
   }
   SumOverRanks(nn, 5);   // (counts: one reduction)
-  cln_fvc_dm = 0.0;
-  cln_fvc_dg = 0.0;
-  if (fvg) {
-    SumOverRanks(nm, 2);
-    // the ledger: the E rows' memory adds sum V (J^n - E^n) to this solve's energy
-    // (HrBooks: mem_E); measured as gap_E where the memory stays E^n
-    if (fvm) cln_fvc_dm = nm[1];
-    cln_fvc_dg = nm[1];
-    if (global_variable::my_rank == 0 && cln_verbose > 0 && nm[0] > 0.0) {
-      std::printf("CLEAN FVCMEM cycle %d t2s %d: %.0f cells without the rays' X^n (E rows "
-                  "keep E^n there)\n", pmy_pack->pmesh->ncycle, t2_solve, nm[0]);
-    }
-  }
   t2_spos_n += nn[3];
   t2_spos_un += nn[4];
   if (global_variable::my_rank == 0 && cln_verbose > 0 && nn[4] > 0.0) {

@@ -409,7 +409,7 @@ void RadiationVet::ClosureFromSc() {
   // Cartesian slab: the raw moments J, K, H also into vet_cell (outputs)
   const bool slb = (vgd_slab == 1);
   // (ray_fvc, the slab, sp and cs alike: the walk booked the face sums into cs; kept)
-  const bool wfs = slb || vgd_fvc;
+  const bool wfs = slb || vgd_trk;
   // (ray_local_jout: the same raw moments of the local rays, output only)
   const bool jo = vgd_loc_jo;
   if (jo && vet_cell.extent_int(0) < pmy_pack->nmb_thispack) {

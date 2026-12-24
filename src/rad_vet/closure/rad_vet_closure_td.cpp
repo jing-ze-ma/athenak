@@ -447,7 +447,7 @@ void RadiationVet::HrTdBdfVec() {
     // I^n, the next step's I^{n-1}, into the second host copy (sent behind the walk's
     // pass; the sweeps without the walk copy at the accept, HrTdOldPut)
   }
-  if (vgd_tdoh_on && vgd_fvc) {
+  if (vgd_tdoh_on && vgd_trk) {
     bool same = true;
     for (int r = 0; r < 5; ++r) same = same && vgd_tdoh2.extent(r) == ts.extent(r);
     if (!same) {

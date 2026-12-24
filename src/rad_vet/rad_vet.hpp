@@ -48,21 +48,6 @@ struct TrkData;   // rays/sc_trk.hpp
 //! \class RadiationVet
 //! \brief the grey M1 / VET radiation module
 
-// ray_fvc: tile T of MeshBlock m -> its slot in fvc_fr. Only the tile rows from r0(m)
-// up are stored: the walked rows (fvc_wcb) and the row below them, which ScFvcCutFill
-// fills; a tile below r0 maps to the one dead slot (never written by a walk; 0, NaN
-// under dbg_fvc_wire: as the rows the wiring check poisoned when every row was stored)
-struct FvcFrMap {
-  DvceArray1D<int64_t> b;   // (m): the block's first slot
-  DvceArray1D<int> r0;      // (m): its first stored tile row
-  int nt1 = 1;
-  int64_t dead = 0;         // the dead slot (= the stored tiles' count)
-  KOKKOS_INLINE_FUNCTION int64_t operator()(const int m, const int T) const {
-    const int r = r0(m), t = T % nt1;
-    return (t >= r) ? b(m) + static_cast<int64_t>(T/nt1)*(nt1 - r) + (t - r) : dead;
-  }
-};
-
 class RadiationVet {
  public:
   RadiationVet(MeshBlockPack *ppack, ParameterInput *pin);
@@ -1206,10 +1191,8 @@ class RadiationVet {
   void FvcWirePoisonBuild();   // the old sweeps' arrays, after each walk
   void FvcWireBooks(Real *sum);   // checksums of the walk's face slots in cln_s
   void FvcWireReport(const int stage);   // FVCWIRE line (rank 0), counts reset
-  // ray_fvc (rays/sc_fvc_cart.cpp): the one exact-crossing walk, Cartesian slab
-  bool vgd_fvc = false, fvc_on = false, fvc_cold = true;
-  // ray_trk (rays/sc_trk.cpp): shared straight tracks on a sp wedge in place of the walk's
-  // pass (sets vgd_fvc: the rows then read the booked face sums).  trk_set: core p strata,
+  // ray_trk (rays/sc_trk.cpp): shared straight lines through the whole mesh; the rows read
+  // the light they book at the faces.  trk_set: core p strata,
   // azimuths, tangent p strata; trk_store: GB of light per batch of shells (no bit depends on it).  Of
   // the past the lines hold nothing: vgd_tds, vgd_tdp, vgd_tdo, trk_cur are numbers of the
   // MeshBlocks' cells (TrkNpast), which TrkLoad takes the time term from
@@ -1362,171 +1345,9 @@ class RadiationVet {
   void TrkTdSpare();
   void TrkTdPoison();
   void TrkTdVec(const bool bdf, const Real b0, const Real b1);
-  int fvc_t[3] = {1, 1, 1}, fvc_nt[3] = {1, 1, 1}, fvc_ntile = 1, fvc_tf = 1;
-  int fvc_par = 0, fvc_maxo = 0, fvc_nlev = 0;
-  bool fvc_nwp = false, fvc_psol = false;   // pass writes no planes; planes solved once
-  int fvc_pib = 0;   // passes made in this build (vgd_i valid after one: mem_arena)
-  int fvc_dbg = 0, fvc_np = 1;   // ray_fvc_dbg (1 no face slopes, 2 constant S), ray_fvc_npass
-  Real fvc_alpha = -1.0e300;
-  // ray_fvc_wave (default 1): the wave sweep runs each octant of every tile in the global
-  // upwind order of its tile (launch per level: exact in one pass but for periodic wraps);
-  // 1 on the cold start and every build of its step, 2 every build, 0 off (lagged planes)
-  int fvc_wv = 1, fvc_cyc0 = -1, fvc_ng[3] = {1, 1, 1};
-  bool fvc_wave = false, fvc_per = false, fvc_trk = false;   // (periodic wraps; tracking)
-  DvceArray1D<Real> fvc_chg;          // (0): the pass's largest plane change (fvc_trk)
-  DvceArray2D<int> fvc_gt;            // (m, a): the block's first global tile
-  Kokkos::View<RayReal*, DevMemSpace> fvc_fr;   // tile exit planes (ring: team scratch)
-  FvcFrMap fvc_frm;                   // (m, T) -> fvc_fr's slot (ScFvcFrLayout)
-  std::vector<int> fvc_frr;           // the host's r0 per block (empty: no layout)
-  Real fvc_frdm = 0.0;                // the largest |plane| of the rows not stored (frmax)
-  DvceArray1D<int> fvc_od, fvc_oo;    // directions by octant, octant starts
-  DvceArray1D<int> fvc_odi;           // d -> its place in its octant's list
-  // ray_fvc on spherical polar (rays/sc_fvc_sp.cpp): fvc_geo 1; the global theta row of
-  // each block's first row (fvc_gj), the global rows, the wrap table (-1: none); the
-  // reader-applied composite remap tables (FvcRemapTab layout, 2 matrices per table:
-  // 0 s -> t, 1 t -> s): main (same octant, in-pass) and cross-octant (lagged) entries
-  int fvc_geo = 0, fvc_nx2g = 0, fvc_tw = -1;
-  Real fvc_x2a = 0.0, fvc_dx2 = 0.0, fvc_dx3 = 0.0;
-  DvceArray1D<int> fvc_gj, fvc_cmo, fvc_cms, fvc_cmxo, fvc_cmxs;
-  // (per lateral factor class of a layered mesh, one class on a uniform mesh: each
-  // block's class fvc_lcm(m); fvc_lci(3 c): rows, wrap table, table offset; fvc_lcr(2 c):
-  // dtheta, dphi; the classes' tables concatenated in fvc_cm*, fvc_me, fvc_cq)
-  DvceArray1D<int> fvc_lcm, fvc_lci;
-  DvceArray1D<Real> fvc_lcr;
-  DvceArray1D<Real> fvc_cmw, fvc_cmxw, fvc_cq;   // fvc_cq: FvcRemapHost::cq's booking factors
-  // the lagged lateral inflow's energy scaling (sp; FvcGeo*::kRho): fvc_me ((tab*2 + s)
-  // *126 + e) the reader's lagged column measure of source e per table side; fvc_rn (m,
-  // F - 2, k, j, i) a cell's exit energy N_F = sum_e m_e I_exit,e per lateral face F (the
-  // last pass's; -1 none yet), in Real (32 B per cell; summed over the octants'
-  // launches, a 5-byte PackReal rounded each add at 2^-32: uniform light's rho 1 +- 1e-10,
-  // cs uniform_E 5e-10 > 1e-12, line-3h #4 h4e) and in the restart (FvcRst*); fvc_rf its
-  // rho_F = N_F / sum_e m_e X_e of this pass's X, live only within one pass: over the
-  // mem_arena's build scratch (fvc_rfo: its own View where the arena has no room). Not
-  // one array: a reader takes rho during the pass while its upwind sums N over its octants
-  DvceArray1D<Real> fvc_me;
-  DvceArray5D<Real> fvc_rf, fvc_rfo, fvc_rn;
-  // the pair cache of every geometry whose pairs repeat along a tile axis (sc_fvc_pass.inc,
-  // G::kPcK: cart x1 only, sp x1 and theta): per team slot the pairs of the tile's
-  // columns for the octant's directions, filled per tile and octant; in the mem_arena's
-  // build scratch where it fits (MemArenaBuild), else fvc_pcown
-  DvceArray1D<Real> fvc_pcown;
-  void ScFvcSpSetup();
-  void ScFvcOneSp();
-  // ray_fvc on the cubed sphere (rays/sc_fvc_cs.cpp): fvc_geo 2; per block (panel, first
-  // global j, k, the seam code of lateral faces 2..5), the seam rows' index (FvcRemapCs
-  // Seam layout), the seam combination buffer, np per panel edge
-  DvceArray2D<int> fvc_cb;
-  DvceArray1D<int> fvc_csi;
-  DvceArray1D<int> fvc_csw;   // (rho, MeW) the reader's seam row block per (panel, face, t)
-  DvceArray1D<Real> fvc_csb;
-  int fvc_cnp = 0;
-  void ScFvcCsSetup();
-  void ScFvcOneCs();
-  void ScFvcCsSeam();
-  DvceArray2D<int> fvc_lv, fvc_nb;    // tile level cells (mirrored); block neighbours
-  DvceArray1D<int> fvc_lo;            // level starts
-  DvceArray1D<int> fvc_tcl;           // (m*ntile + T): the tile's colour, 0 .. fvc_ncol - 1
-  int fvc_ncol = 2;
-  // remote MeshBlock neighbours (rays/sc_fvc_halo.cpp): host tables of every block (the
-  // neighbour gid / its face toward me per (m, f), each gid's first global tile and its
-  // tiles' colours), one record r per (m, f) with a remote neighbour: fvc_nb(m,f) =
-  // nmb + r; a record holds the neighbour's face cells (its layout): S, X^n (-1: none),
-  // the memo fallback S/Gamma^4, the rays' cells, the exit planes, cs seam books (5), the
-  // lagged inflow scaling rho of the face (1)
-  std::vector<int> fvc_nbg, fvc_nbf, fvc_gtg, fvc_tclg;
-  bool fvc_hon = false;
-  // the restart file (kVetFvcRstMagic, io/rad_vet_restart.cpp): the planes, whether they
-  // are solved and the cold start's cycle, so a restart neither re-seeds cold nor redoes
-  // the cold start's wave step (bitwise the straight run); the file's slabs wait in
-  // fvc_rst until ScFvcSetup allocates fvc_fr
-  int64_t FvcRstBytes(int64_t *nbr) const;
-  int FvcRstNslab(const int ncell) const;
-  void FvcRstHdr(std::int32_t *h) const;
-  void FvcRstPack(DvceArray5D<Real> &dst, const int nmb) const;
-  void FvcRstStash(const DvceArray5D<Real> &src, const std::int32_t *h);
-  bool FvcRstApply();
-  int64_t FvcRstNdsb() const;   // (fvc_dsb's Reals per MeshBlock ahead of the planes)
-  DvceArray5D<Real> fvc_rst;
-  int64_t fvc_rst_nd = 0;   // (the file's fvc_dsb Reals per MeshBlock, FvcRstStash)
-  bool fvc_rst_psol = false, fvc_rst_rn = false;
-  int fvc_rst_cyc0 = -1;
-  int fvc_nhr = 0;
-  // (r, 0..6): m, f, the neighbour's face fs, its face cells Nr, received base, my face
-  // cells Ns, send base
-  DvceArray2D<int> fvc_hr;
-  std::vector<int> fvc_hrh;           // its host copy (r*7 + c)
-  // (a record's per-cell head: log S, chi L (the face S weight, sc_fvc_pass.inc))
-  static constexpr int kFvcHh = 2;
-  DvceArray1D<Real> fvc_hsb, fvc_hrb; // per record N (kFvcHh + 6 + 4 n): send / received
-  std::vector<int> fvc_hrk, fvc_hps, fvc_hpr;   // ranks; send / receive order (tags)
-  Kokkos::View<int64_t*, DevMemSpace> fvc_hks[2], fvc_hkr[2];   // per-launch keys
-  std::vector<int64_t> fvc_hos[2], fvc_hor[2];   // (launch*nhr + r) offsets
-  DvceArray1D<Real> fvc_hlb, fvc_hlr; // per-launch send / receive values
-  int fvc_hnl[2] = {0, 0}, fvc_hnfm = 1;
-  void FvcHaloSetup();
-  void FvcHaloLists();
-  void FvcHaloStart();
-  void FvcHaloLaunch(const int mode, const int lam);
-  void FvcHaloSeam();
-  void FvcHaloRho();
-  void FvcHaloMsg(const DvceArray1D<Real> &sb, const DvceArray1D<Real> &rb,
-                  const std::vector<int64_t> &so, const std::vector<int64_t> &ro);
-  int FvcHaloCell(const int f, const int ii, const int jj, const int kk) const;
-  // the wave levels (sc_fvc_cart.cpp FvcWaveLevels): launch of (m*ntile + T)*8 + o, every
-  // block's (gid*ntile + T)*8 + o for the halo lists; uniform: sum_a of the mirrored
-  // global tile index (as before); layered: finest-tile units, x1 weighted
-  DvceArray1D<int> fvc_wlt;
-  std::vector<int> fvc_wltg;
-  int fvc_nwl = 1;
-  void FvcWaveLevels();
-  // 2:1 lateral layer interfaces (rays/sc_fvc_layer.cpp): fvc_nb(m, x1 face) = -3; the
-  // reader takes its interface inflow from fvc_lys (per receiving block side, in the
-  // interface's coarse cells: a coarser receiver nx2 x nx3, a finer one its quarter; per
-  // cell the directions that enter through that side, fvc_lyd's compact index), filled
-  // at the pass start and after every launch from the senders' exit planes (memo: their
-  // X^n): a coarser receiver the area mean of the 2 x 2 children, a finer one the coarse
-  // value (ScX1Layer's rule); links = (fine block, its coarse neighbour), one transfer
-  // each way, local copies or point-to-point messages
-  bool fvc_lay = false;
-  DvceArray1D<Real> fvc_lys, fvc_lysb, fvc_lyrb;   // staging; send / receive values
-  DvceArray1D<int> fvc_lyo;    // (2 m + s): staging offset (-1: no interface), (+1) W
-  DvceArray1D<int> fvc_lyd;    // (d): place among the directions of its x1 sense
-  DvceArray1D<int> fvc_lydl;   // (s*n + h): direction of place h entering side s
-  DvceArray2D<int> fvc_lyt;    // (e, 8): local sends: m, s, coarse?, qj, qk, recv side, off
-  DvceArray2D<int> fvc_lyu;    // (e, 8): local receives: m, s, fine rcv?, qj, qk, src, off
-  DvceArray2D<Real> fvc_lyw;   // (m, j): the block's x2 child weight (sp: d cos theta)
-  int fvc_lynh[2] = {0, 0}, fvc_lyq = 0, fvc_lynt = 0, fvc_lynu = 0;
-  std::vector<int> fvc_lyth, fvc_lyuh;   // host copies (8 per entry)
-  std::vector<int> fvc_lyrk, fvc_lytg;   // (send e, recv e): peer rank (-1 local), tag
-  void ScFvcLaySetup();
-  void ScFvcLayXfer();
-  // (m, k, j, i) interior cells, 0-based (k - ks, j - js, i - is), weights sum_d w_d = 1,
-  // the latest pass: fvc_dsb = sum_d w_d chi_d (sbar_d - S_c,d) (the pieces' mean source less
-  // the cell's own lab S, times the lab chi_d, for the E rows' explicit correction), fvc_xn = sum_d w_d X^n_d (the
-  // memory the pieces used; S_c,d where no X^n is stored) -> since b58718: fvc_xn =
-  // sum_d w_d (xbar_d - X^n_d), the pieces' memory mean (X^n + S's linear field) less X^n)
+  // of the last sweep, (m, k, j, i) interior cells, 0-based: fvc_dsb, the mean over the
+  // lines of chi (S on them - S of the cell), which the E rows' emission takes up
   DvceArray4D<Real> fvc_dsb, fvc_xn;
-  // the ray cut (line-3y): the walk runs the tile rows from the cut's tile row up
-  // (fvc_wcb(m): the block-local first walked shell, a tile multiple, <= 0 all, > nx1
-  // none); the row below takes the diffusion limit ThickI on its exit planes
-  // (ScFvcCutFill, as the closure's cells below the cut); faces below today's path
-  DvceArray1D<int> fvc_wcb;
-  std::vector<int> fvc_wcbh;
-  bool fvc_cut = false, fvc_cutx1 = false;   // (x1: the walk's base on a block face)
-  // the pass's live tiles per launch (wave level, colour; the cut's rows out): the list
-  // fvc_lvt from fvc_lvo[launch], rebuilt when its key fvc_lvk changes; fvc_lvc the
-  // launches' tile counters (the persistent teams take the next live tile)
-  DvceArray1D<int> fvc_lvt, fvc_lvc;
-  std::vector<int> fvc_lvo, fvc_lvk;
-  void ScFvcCutSet();
-  void ScFvcFrLayout(const std::vector<int> &r0);
-  std::vector<int> ScFvcFrRows() const;
-  void ScFvcCutFill();
-  void ScFvcSetup();
-  void ScFvcTables();
-  void ScFvcPass();
-  void ScFvcSeed(const DvceArray1D<int> &sel = DvceArray1D<int>(), bool dmax = false);
-  void ScFvcOne();
   bool vgd_locset = false;   // ScBuildSet: the 126 GLL-ring set (vgd_loc or the slab's)
   // cs: the owner panel of every band position (m, k, j); with vgd_csr it gives the
   // cell's frame (ScLocCsFrame), from the owner cell alone (every rank alike)
@@ -2408,17 +2229,6 @@ class RadiationVet {
   bool HrTdRemapped() const {
     return vgd_tdx.is_allocated() && vgd_tdxa == vgd_alpha && vgd_tdxs == vgd_tda;
   }
-  // ray_fvc: the stored rays' memory X^n (vgd_tds, kept at the last accept, I^0 made) is
-  // on the set the E rows read (ScTd's a: its own set or the switch's remap)
-  bool FvcMemReady() const {
-    return vgd_fvc && !vgd_trk && vgd_tds.is_allocated() && !vgd_tdf &&
-           (vgd_alpha == vgd_tda || HrTdRemapped());
-  }
-  // the E rows' memory: true the rays' sum_d w_d X^n_d (+ fvc_xn), false E^n
-  static constexpr bool kFvcMemRays = false;
-  // OldVector's sum V (sum_d w_d X^n_d - E^n): cln_fvc_dm where the rows use it (the
-  // books' mem_E), cln_fvc_dg wherever the memory is ready (gap_E)
-  Real cln_fvc_dm = 0.0, cln_fvc_dg = 0.0;
   // the remap's table (d of set kb): three directions of set ka (cols 0-2) and their
   // weights (3-5); col 6: set ka's quadrature weight of direction d, col 7 set kb's.
   // vgd_rmgen: the general (spherical barycentric) form, whose E is then rescaled

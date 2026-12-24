@@ -245,11 +245,9 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     if (pin->DoesParameterExist("rad_vet","thin_ej_tau")) {   // (read only when named, 1)
       cln_tejt = fmax(pin->GetReal("rad_vet","thin_ej_tau"), 1.0e-30);
     }
-    // ray_fvc (read only when named, false): the one exact-crossing walk (Cartesian slab,
-    // rays/sc_fvc_cart.cpp); the E rows then take the rays' booked face sums
-    // (ray_face_own true unless named)
     // ray_trk (read only when named, false): shared straight tracks (sp wedge;
-    // rays/sc_trk.cpp); the rows read its face sums as ray_fvc's.  ray_trk_nc, _npsi, _nt
+    // rays/sc_trk.cpp); the rows read the light
+    // they book at the faces.  ray_trk_nc, _npsi, _nt
     // the line set, ray_trk_store GB of light per batch, ray_trk_leaves
     // the runs of lines added as a tree (>= the ranks)
     // (the angle: also without ray_trk, as a star's deck names it for either rays)
@@ -259,7 +257,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     }
     if (pin->DoesParameterExist("rad_vet","ray_trk") &&
         pin->GetBoolean("rad_vet","ray_trk")) {
-      vgd_trk = vgd_fvc = true;
+      vgd_trk = true;
       trk_lagh = vgd_tdoh_on;   // (their light's lag; the states of the cells are small)
       vgd_tdoh_on = false;
       if (!pin->DoesParameterExist("rad_vet","ray_face_own")) {cln_rfown = true;}
@@ -362,27 +360,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       if (pin->DoesParameterExist("rad_vet","dbg_fvc_wire")) {
         fvc_wire = pin->GetBoolean("rad_vet","dbg_fvc_wire");
       }
-    } else if (pin->DoesParameterExist("rad_vet","ray_fvc")) {
-      vgd_fvc = pin->GetBoolean("rad_vet","ray_fvc");
-      if (vgd_fvc && !pin->DoesParameterExist("rad_vet","ray_face_own")) {cln_rfown = true;}
-      // (diagnostics, read only when named: ray_fvc_dbg bits 1 no face slopes, 2 constant
-      // S, 4 minmod face slopes (MC otherwise) (8: retired, the upper in-plane neighbour is unshifted always); ray_fvc_npass passes per build)
-      if (pin->DoesParameterExist("rad_vet","ray_fvc_dbg")) {
-        fvc_dbg = pin->GetInteger("rad_vet","ray_fvc_dbg");
-      }
-      if (pin->DoesParameterExist("rad_vet","ray_fvc_npass")) {
-        fvc_np = pin->GetInteger("rad_vet","ray_fvc_npass");
-      }
-      if (pin->DoesParameterExist("rad_vet","ray_fvc_wave")) {
-        fvc_wv = pin->GetInteger("rad_vet","ray_fvc_wave");
-      }
-      // dbg_fvc_wire (TEST only, read only when named, false): the wiring check of
-      // ray_fvc (rays/sc_fvc_wire.cpp): every output of the path the walk replaces is
-      // NaN where that path would make it, and the rows count their reads of the walk's
-      // books (one line per stage on rank 0, FVCWIRE)
-      if (pin->DoesParameterExist("rad_vet","dbg_fvc_wire")) {
-        fvc_wire = vgd_fvc && pin->GetBoolean("rad_vet","dbg_fvc_wire");
-      }
     }
     // closure_line_ratio (read only when named; default: with ray_trk): the closure's
     // course in time by the light's size and the ratios to it, not by the raw moments
@@ -401,7 +378,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     // 4 the donors' E_old blend
     if (pin->DoesParameterExist("rad_vet","ray_face_own_mask")) {
       cln_rfmask = pin->GetInteger("rad_vet","ray_face_own_mask");
-    } else if (vgd_fvc) {
+    } else if (vgd_trk) {
       // ray_fvc: 3 = the booked face sum, face_in off; no donors' E_old blend (bit 4): J is
       // the cell mean, which E tracks, so the blend would only move E off J
       cln_rfmask = 3;

@@ -167,7 +167,8 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/ray_local_ringwin", ""}, {"rad_vet/ray_local_turned", ""},
     {"rad_vet/ray_local_turned_list", ""}, {"rad_vet/ray_local_order", "=2"},
     {"rad_vet/ray_local_map", "=k"}, {"rad_vet/ray_local_cons_t3", "=2"},
-    {"rad_vet/ray_book*", "=false"},
+    {"rad_vet/ray_book*", "=false"}, {"rad_vet/ray_fvc_*", ""},
+    {"rad_vet/ray_fvc", "=false"},
     {"rad_vet/face_rays_thin", ""}, {"rad_vet/face_thick_depth", ""},
     {"rad_vet/cell_hole_fill", ""}, {"rad_vet/closure_fsc_persist", ""},
     {"rad_vet/ray_source", "=iterate"}, {"rad_vet/ray_walk", "=false"},
@@ -420,7 +421,6 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     }
     if (pin->DoesParameterExist("rad_vet","dbg_lay_book")) {
       cln_laydbg = pmy_pack->pmesh->layered && pin->GetBoolean("rad_vet","dbg_lay_book");
-      if (cln_laydbg) {fvc_dbg |= 1024;}
     }
     // dbg_reject C (read when named): once in cycle C a write-back closure above its
     // bound, at the check 2 - t2s of the solve t2s (tests the rejection)

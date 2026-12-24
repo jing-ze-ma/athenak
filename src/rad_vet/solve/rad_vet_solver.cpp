@@ -344,7 +344,6 @@ static void SbracketDir(const SA *px, const FaceTabGrid &g, const bool mgj,
     const bool seq = sfl && x.sfq;
     const Real el = seq ? fs.el : fmax(x.w(m,CLW_EO,k-dk,j-dj,i-di), 0.0);
     const Real er = seq ? fs.er : fmax(x.w(m,CLW_EO,k,j,i), 0.0);
-    const bool blw = FvcBelow(x, m, i);   // (below the walk: today's face, line-3y)
     // ray_face_own: per J blended toward the donor's E_old by the cell's opacity,
     // q = 1 - e^-tau (tau: twice HcTauW's half-cell depth): an opaque donor's face
     // light is made in its surface layer, not by its E (a cell mean, which differs from
@@ -356,7 +355,7 @@ static void SbracketDir(const SA *px, const FaceTabGrid &g, const bool mgj,
     Real dr = fmax(mgj ? x.w(m,CLW_Z,k,j,i) : jr, fmin(rmn*er, x.w(m,CLW_Y,k,j,i)));
     // (TEST TRK_EQ: S held by the gas's T is part of that light: per J of an opaque cell a held
     // body's faces lost E/J - 1, 9 % of all they send at depth 2 a cell; a28ad916b344f0794)
-    if ((x.bfq || seq) && !blw) {
+    if (x.bfq || seq) {
       Real wl, wr, tg[4];
       HcTauW(x, n, m, k, j, i, wl, wr, tg);
       // (the blend on the ratio E_old / J, dl (el/dl)^q: scale-free, a thin cell's
@@ -375,22 +374,22 @@ static void SbracketDir(const SA *px, const FaceTabGrid &g, const bool mgj,
     // solver takes the uncapped g+- at the capped form's speed with the coarse correction
     // in E^k's shape (MgShape, USER 12-21). Without ray_fvc the rays' face sums are the
     // cells' own and g+- stays capped at 1
-    Real gp = (x.ffv && !blw) ? hp/dl : fmin(hp/dl, 1.0);
-    Real gm = (x.ffv && !blw) ? hm/dr : fmax(hm/dr, -1.0);
+    Real gp = x.ffv ? hp/dl : fmin(hp/dl, 1.0);
+    Real gm = x.ffv ? hm/dr : fmax(hm/dr, -1.0);
     if ((jl > 0.0 && hp > dl) || (jr > 0.0 && hm < -dr)) {   // (counted capped or not)
       ClampCount(x.ccnt, VET_CC_G);
     }
     if (sfl) {
       gp += fs.gl;
       gm -= fs.gr;
-      if (!x.ffv || blw) {   // (the walk's own face light: no bound, as above)
+      if (!x.ffv) {   // (the walk's own face light: no bound, as above)
         gp = fmin(gp, 1.0);
         gm = fmax(gm, -1.0);
       }
     }
     if (jl > 0.0) x.fc[n](m,CLF_HP,k,j,i) = gp;
     if (jr > 0.0) x.fc[n](m,CLF_HM,k,j,i) = gm;
-    if (blw ? x.fina : x.fin) {   // face_in: less light into a thick cell; more: FaceSource
+    if (x.fin) {   // face_in: less light into a thick cell; more: FaceSource
       const int f0 = FiSlot(x.cub);
       int sl = 2*n + 1, sr = 2*n;
       Real sg = 1.0;

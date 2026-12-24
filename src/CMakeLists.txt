@@ -237,11 +237,6 @@ add_executable(
         rad_vet/closure/rays/sc_trk_cart.cpp
         rad_vet/closure/rays/sc_trk_shell.cpp
         rad_vet/closure/rays/sc_trk_face.cpp
-        rad_vet/closure/rays/sc_fvc_cart.cpp
-        rad_vet/closure/rays/sc_fvc_sp.cpp
-        rad_vet/closure/rays/sc_fvc_cs.cpp
-        rad_vet/closure/rays/sc_fvc_halo.cpp
-        rad_vet/closure/rays/sc_fvc_layer.cpp
         rad_vet/closure/rays/sc_sph_sweep_pol.cpp
         rad_vet/closure/rays/sc_ov_build.cpp
         rad_vet/closure/rays/sc_overlap.cpp

@@ -484,9 +484,7 @@ Real RayFaceDepth(const SA &x, const int dir, const int m, const int k,
                   const int j, const int i, const Real fr) {
   // ray_fvc: the face's booked sum, computed once by its upwind cell (exact chords, both
   // sides of a block / panel seam read the same number): no blend, no area ratio
-  // (under the ray cut the faces below the walk are today's: FvcBelow, line-3y)
-  const bool blw = FvcBelow(x, m, i);
-  if (x.ffv && !blw) return fr;
+  if (x.ffv) return fr;
   const int il = i - (dir == 0), jl = j - (dir == 1), kl = k - (dir == 2);
   const Real jrl = x.cs(m,CLN_JR,kl,jl,il), jrr = x.cs(m,CLN_JR,k,j,i);
   Real wl, wr, tg[4];
@@ -501,7 +499,7 @@ Real RayFaceDepth(const SA &x, const int dir, const int m, const int k,
   if (x.rsl && dir == 0) return fr;
   // ray_face_own: the rays' own sum, at the face (as ray_slope's)
   // or a donor's (times its area ratio g, as below)
-  if (x.bfr && !blw && !((dir == 0) ? x.bfn1 : x.bfnt)) {
+  if (x.bfr && !((dir == 0) ? x.bfn1 : x.bfnt)) {
     return (x.bfg && dir > 0) ? fr : fr + ga;
   }
   const Real gb = 0.5*(tg[2] + tg[3]);   // (b terms: one ratio, 0 for an isotropic field)
@@ -538,7 +536,7 @@ Real BracketFace(const SA &x, const int dir, const int m, const int k,
                  const int j, const int i) {
   const int kl = k - (dir == 2), jl = j - (dir == 1);
   Real fy = RayFace(x, dir, m, k, j, i);
-  if (x.cub && dir > 0 && !(x.ffv && !FvcBelow(x, m, i))) {   // (ray_fvc: the booked lateral sum itself)
+  if (x.cub && dir > 0 && !x.ffv) {   // (ray_fvc: the booked lateral sum itself)
     const Real hp = x.fc[dir](m,CLF_HP,k,j,i), hm = x.fc[dir](m,CLF_HM,k,j,i);
     const Real rl = x.cs(m,CLN_JR,kl,jl,i), rr = x.cs(m,CLN_JR,k,j,i);
     fy = hp*rl + hm*rr;

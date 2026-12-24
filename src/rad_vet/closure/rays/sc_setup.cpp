@@ -884,7 +884,7 @@ void RadiationVet::ScInit() {
   // only (t9l62 NR=4: 63.65 -> 17.1 GB on rank 0; the band was 3.7x the interior on
   // 128 x 128 blocks with a 60-cell band). vgd_w stays the index offset; the TD restore's
   // exchanges (HrTdLoad) then have depth 0; any read left counts out-of-slab (ledger)
-  if (vgd_fvc) {
+  if (vgd_trk) {
     std::fill(vgd_wsh.begin(), vgd_wsh.end(), 0);
     std::fill(vgd_wsi.begin(), vgd_wsi.end(), 0);
     std::fill(vgd_wso.begin(), vgd_wso.end(), 0);
