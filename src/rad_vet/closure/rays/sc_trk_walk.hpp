@@ -714,7 +714,8 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       const TrkReal Ta = c.sin, Tb = c.sout;
       TrkReal dn, dm, p, h;   // (L: the exit's less Sb, the mean less <Sx>)
       TrkReal sx = 0.0;   // (depths, D.ld: what S's shape has in the mean light)
-      float Em = 0.0f, eo_ = 0.0f;   // (the lag, the one held by the formula's two pasts)
+      float Em = 0.0f, eo_ = 0.0f, de = 0.0f;   // (the lag, the one held by the formula's two
+                                               // pasts, what the step adds to it)
       const TrkReal D0 = Dp + (Sa - Ta);
       TrkReal d1 = 0.0, p2 = 0.0, h2 = 0.0;   // (the light at the middle less S there; TW: p,
       (void) d1; (void) p2; (void) h2;        // h of half the depth; D.ld: of the second half's,
@@ -814,6 +815,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         const float M = static_cast<float>(mn), X = static_cast<float>(Tb + dn);
         if (loc) {   // (E - L: cv.b is E/S - 1 there, TrkLoad)
           Em = c.cv.b*static_cast<float>(0.5*(Ta + Tb)) - static_cast<float>(dm);
+          de = Em;
           El = c.cv.b*static_cast<float>(Tb) - static_cast<float>(dn);
         } else {
           float ql = fma(qf, c.l, qn);
@@ -855,8 +857,12 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
           // light less out light: ep + gm is the difference of two numbers 1/dt times as large
           // as that, and a crossing's own rounded p, h and d make its error every step's alike)
           if (same) {
-            Em = Kokkos::fmax(fma(fma(df, ep - eo_, -fma(qp*c.l, Wm, gx)), TrkInv(df + ql), eo_),
-                              -M);
+            de = fma(df, ep - eo_, -fma(qp*c.l, Wm, gx))*TrkInv(df + ql);
+            Em = eo_ + de;
+          }
+          if (!same || Em < -M) {
+            Em = Kokkos::fmax(Em, -M);
+            de = Em - eo_;
           }
           El = et + gx;
         }
@@ -870,7 +876,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       if constexpr (GW >= 2*TRK_WALL) {v[0] = im - sx;} else {v[0] = im;}
       v += n3 + c.k;
       if constexpr (TD) {
-        const float le = c.l*(Em - eo_);   // (its change)
+        const float le = c.l*de;   // (its change: from Em it would have lost Em's last digits)
         Le += le;
         Lz = Kokkos::fma(le, off(), Lz);
         // (or where the way ends in it, at the ray cut. Once: lac may be la0, whose stretch is
@@ -879,9 +885,10 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
           const TrkSpan y = pq(h1);
           const int64_t r = row(y);
           // (the pasts' own line and what its change adds: a stretch's rounded 1/length would
-          // multiply the lag itself by the same number not quite 1 in every step)
-          lac(r) = Kokkos::fma(Le, y.v, Kokkos::fma(v1, Vm.b - Vm.a, Vm.a));
-          lac(r + nh) = Kokkos::fma(Lz, y.w, Kokkos::fma(v1, Vg.b - Vg.a, Vg.a));
+          // multiply the lag itself by the same number not quite 1 in every step.  The two
+          // changes first: the lag, thousands of times them at a short step, is rounded once)
+          lac(r) = Vm.b + Kokkos::fma(v1 - 1.0f, Vm.b - Vm.a, Le*y.v);
+          lac(r + nh) = Vg.b + Kokkos::fma(v1 - 1.0f, Vg.b - Vg.a, Lz*y.w);
         }
         if (s == he && nxt) {
           X += pq(h1).e;
