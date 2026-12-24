@@ -872,6 +872,10 @@
   "equal_trk": {"drops": "21>0"},
   "min": {"moves": 2}
  },
+ "ray_cut_limb": {
+  "_about": "the core's limb in the rays' mu map follows the ray cut to and from shell 0: restarts before and after the change bitwise",
+  "equal": {"before": 0.0, "after": 0.0, "closes": "0>12"}
+ },
  "shell_force_cs": {
   "max": {
    "lat": 0.0003,

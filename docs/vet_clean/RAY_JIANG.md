@@ -44,7 +44,7 @@ the plain sweep's.
 | key | meaning | default |
 |---|---|---|
 | `ray_jiang_lean` | the scheme (above) | true on 3-D spherical polar with rays, no `ray_local` |
-| `ray_jiang_lean_limb` | the core's limb mu_c = sqrt(1 - x1min^2/r^2) as a known edge in the ring that straddles it: the first outward shell's limb ring split into lit and turned parts (ScJlxConeSplit), and in the mu map that ring as two levels | true (E_vac 0.069 -> 0.026 on geo_exact_sp) |
+| `ray_jiang_lean_limb` | the core's limb mu_c = sqrt(1 - x1min^2/r^2) as a known edge in the ring that straddles it: the first outward shell's limb ring split into lit and turned parts (ScJlxConeSplit), and in the mu map that ring as two levels.  The map's part acts only while the rays start at the mesh's inner face (no ray cut, `ray_cut_now` = 0): above a cut the gas hides that face, no ray carries its light, and the rule took 3 to 4 % of the flux of t9 and m35 in the empty gas | true (E_vac 0.069 -> 0.026 on geo_exact_sp) |
 | `ray_jiang_lean_turn` | a ring cut by the turning mu mu_t = sqrt(1 - r_u^2/r^2) keeps the exact map above mu_t and takes the turned part from the mirror at the foot | true (limb and turn: +3.0 % s/step on m35mms) |
 | `ray_jiang_lean_walk` | 2, 3, 4: ScSegFinish's chord walk through the cells the chord crosses, in the shells whose stencils hold a material edge and in the general kernel (3: turned rays keep the segment; 4: turned rays walk their own column) | 0 |
 | `ray_jiang_lean_walk_sel` | with the walk, only readers whose cell differs from a foot corner by more than the corner rule's ratio walk | false |

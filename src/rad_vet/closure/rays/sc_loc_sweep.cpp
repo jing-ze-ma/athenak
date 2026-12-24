@@ -840,6 +840,36 @@ void RadiationVet::ScLocMuTable() {
     }
   }
   }
+  Kokkos::deep_copy(vgd_loc_mt, h);
+  Kokkos::deep_copy(vgd_loc_m1, h1);
+  Kokkos::deep_copy(vgd_loc_mtt, ht);
+  Kokkos::deep_copy(vgd_loc_mfv, hf);
+  ScJlxLimbRows();
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ScJlxLimbRows
+//! \brief the lean ray's limb and turn profile, in ScLocMuTable's rows vgd_loc_m1.  The
+//! core's limb is an edge in the light only where rays start at the mesh's inner face
+//! (vray_icut == 0, as the face's emission enters the sweep: emi).  Above a ray cut the gas
+//! hides that face: no ray carries its light, the rings keep their means and r^2 H is kept.
+//! Made anew when the cut goes to or from 0 (ScJlxMake)
+
+void RadiationVet::ScJlxLimbRows() {
+  vgd_jlx_seen = (vray_icut == 0);
+  if (!(vgd_jlx && (vgd_jlx_mu & 24))) {return;}
+  auto &indcs = pmy_pack->pmesh->mb_indcs;
+  const int ni = indcs.nx1 + 2*indcs.ng, nlv = std::max(vgd_nb1, 1);
+  const auto &e = vgd_loc_e;
+  auto x1v = Kokkos::create_mirror_view_and_copy(HostMemSpace(), pmy_pack->pcoord->x1v);
+  auto xfh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_x1f);
+  std::vector<int> mlv(nlv, -1);   // (a local block of each level, ScLocMuTable)
+  for (int m = pmy_pack->nmb_thispack - 1; m >= 0; --m) {
+    const int lv = (nlv > 1) ? (xfh(m) >> 3) : 0;
+    if (lv >= 0 && lv < nlv) {mlv[lv] = m;}
+  }
+  auto F = [](const double a) {return 0.5*a*std::fabs(a);};   // (int |mu| dmu)
+  auto h1 = Kokkos::create_mirror_view_and_copy(HostMemSpace(), vgd_loc_m1);
   // ray_jiang_lean_limb (rays/sc_jlx.hpp, ScJlx::G): ray_local's slope weights are not
   // read by the lean ray, so their rows hold its built-once limb profile per (row, outward
   // ring r): [0] ft, the share of r's cell below the turning mu (it turns in its own
@@ -847,57 +877,52 @@ void RadiationVet::ScLocMuTable() {
   // mu_c at the foot (own = id + (ik - id) wo); [2] f1, the lit share of ring r+1 when it
   // straddles mu_c; [3] pl, the lit weight of r's image slice in ring r+1 (low = pl il +
   // (1 - pl) id).  wo, f1 < 0: none (wo = 0 is a ring whose own part is all dark)
-  if (vgd_jlx && (vgd_jlx_mu & 24)) {
-    const bool lbk = (vgd_jlx_mu & 8) != 0, tuk = (vgd_jlx_mu & 16) != 0;
-    const double rcore = pmy_pack->pmesh->mesh_size.x1min;
-    for (int lv = 0; lv < nlv; ++lv) {
-      if (mlv[lv] < 0) {continue;}
-      const int mb = mlv[lv];
-      for (int i = 1; i < ni; ++i) {
-        const int ir = lv*ni + i;
-        const double r = x1v(mb,i), ru = x1v(mb,i-1);
-        const double mt = (r > ru) ? std::sqrt(1.0 - (ru*ru)/(r*r)) : 0.0;
-        const double mc = std::sqrt(std::max(1.0 - (rcore*rcore)/(ru*ru), 0.0));
-        const double s2 = (r/ru)*(r/ru);
-        auto back = [&](const double x) {return std::sqrt(std::max(1.0 - s2*(1.0 - x*x), 0.0));};
-        for (int r0 = 0; r0 < ScLocGrid::kIn; ++r0) {
-          h1(ir,r0,0) = 0.0;
-          h1(ir,r0,1) = -1.0;
-          h1(ir,r0,2) = -1.0;
-          h1(ir,r0,3) = 0.0;
-          h1(ir,r0,4) = 0.0;
-          const double b = e[r0], a = e[r0+1], a1 = (r0 + 1 < ScLocGrid::kIn) ? e[r0+2] : a;
-          if (tuk && a < mt && mt < b) {h1(ir,r0,0) = (F(mt) - F(a))/(F(b) - F(a));}
-          if (lbk && a < mc && mc < b) {
-            const double fl = (F(b) - F(mc))/(F(b) - F(a));
-            const double hi = std::min(std::max(back(b), a), b);
-            const double ml = std::max(F(hi) - F(std::max(a, mc)), 0.0);
-            const double md = std::max(F(std::min(hi, mc)) - F(a), 0.0);
-            h1(ir,r0,1) = ((ml + md > 0.0) ? ml/(ml + md) : 1.0)/fl;
-          }
-          if (lbk && r0 + 1 < ScLocGrid::kIn && a1 < mc && mc < a) {
-            h1(ir,r0,2) = (F(a) - F(mc))/(F(a) - F(a1));
-            const double ap = back(a);
-            if (ap >= a1) {
-              const double ml = std::max(F(a) - F(std::max(ap, mc)), 0.0);
-              const double md = std::max(F(std::min(a, mc)) - F(ap), 0.0);
-              h1(ir,r0,3) = (ml + md > 0.0) ? ml/(ml + md) : 1.0;
-            } else {   // (the image reaches below ring r+1: that part at the dark level)
-              const double mi = F(a) - F(a1), mo = F(a1) - F(ap);
-              h1(ir,r0,3) = (F(a) - F(mc))/(mi + mo);
-            }
-          }
-          // ([4] the reader's flag: any profile at all, one load in the kernel)
-          h1(ir,r0,4) = (h1(ir,r0,0) > 0.0 || h1(ir,r0,1) >= 0.0 || h1(ir,r0,2) >= 0.0)
-                        ? 1.0 : 0.0;
+  const bool lbk = (vgd_jlx_mu & 8) != 0 && vgd_jlx_seen, tuk = (vgd_jlx_mu & 16) != 0;
+  const double rcore = pmy_pack->pmesh->mesh_size.x1min;
+  for (int lv = 0; lv < nlv; ++lv) {
+    if (mlv[lv] < 0) {continue;}
+    const int mb = mlv[lv];
+    for (int i = 1; i < ni; ++i) {
+      const int ir = lv*ni + i;
+      const double r = x1v(mb,i), ru = x1v(mb,i-1);
+      const double mt = (r > ru) ? std::sqrt(1.0 - (ru*ru)/(r*r)) : 0.0;
+      const double mc = std::sqrt(std::max(1.0 - (rcore*rcore)/(ru*ru), 0.0));
+      const double s2 = (r/ru)*(r/ru);
+      auto back = [&](const double x) {return std::sqrt(std::max(1.0 - s2*(1.0 - x*x), 0.0));};
+      for (int r0 = 0; r0 < ScLocGrid::kIn; ++r0) {
+        h1(ir,r0,0) = 0.0;
+        h1(ir,r0,1) = -1.0;
+        h1(ir,r0,2) = -1.0;
+        h1(ir,r0,3) = 0.0;
+        h1(ir,r0,4) = 0.0;
+        const double b = e[r0], a = e[r0+1], a1 = (r0 + 1 < ScLocGrid::kIn) ? e[r0+2] : a;
+        if (tuk && a < mt && mt < b) {h1(ir,r0,0) = (F(mt) - F(a))/(F(b) - F(a));}
+        if (lbk && a < mc && mc < b) {
+          const double fl = (F(b) - F(mc))/(F(b) - F(a));
+          const double hi = std::min(std::max(back(b), a), b);
+          const double ml = std::max(F(hi) - F(std::max(a, mc)), 0.0);
+          const double md = std::max(F(std::min(hi, mc)) - F(a), 0.0);
+          h1(ir,r0,1) = ((ml + md > 0.0) ? ml/(ml + md) : 1.0)/fl;
         }
+        if (lbk && r0 + 1 < ScLocGrid::kIn && a1 < mc && mc < a) {
+          h1(ir,r0,2) = (F(a) - F(mc))/(F(a) - F(a1));
+          const double ap = back(a);
+          if (ap >= a1) {
+            const double ml = std::max(F(a) - F(std::max(ap, mc)), 0.0);
+            const double md = std::max(F(std::min(a, mc)) - F(ap), 0.0);
+            h1(ir,r0,3) = (ml + md > 0.0) ? ml/(ml + md) : 1.0;
+          } else {   // (the image reaches below ring r+1: that part at the dark level)
+            const double mi = F(a) - F(a1), mo = F(a1) - F(ap);
+            h1(ir,r0,3) = (F(a) - F(mc))/(mi + mo);
+          }
+        }
+        // ([4] the reader's flag: any profile at all, one load in the kernel)
+        h1(ir,r0,4) = (h1(ir,r0,0) > 0.0 || h1(ir,r0,1) >= 0.0 || h1(ir,r0,2) >= 0.0)
+                      ? 1.0 : 0.0;
       }
     }
   }
-  Kokkos::deep_copy(vgd_loc_mt, h);
   Kokkos::deep_copy(vgd_loc_m1, h1);
-  Kokkos::deep_copy(vgd_loc_mtt, ht);
-  Kokkos::deep_copy(vgd_loc_mfv, hf);
 }
 
 //----------------------------------------------------------------------------------------

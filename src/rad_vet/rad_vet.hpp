@@ -1159,6 +1159,7 @@ class RadiationVet {
   int vgd_loc_mu = 0;
   bool vgd_loc_cons = false;   // ray_local_cons
   DvceArray3D<Real> vgd_loc_mt, vgd_loc_m1, vgd_loc_mtt;
+  bool vgd_jlx_seen = true;   // (m1's limb rows: made with the inner face in the rays' sight)
   DvceArray2D<Real> vgd_loc_mfv;
   std::vector<double> vgd_loc_c = std::vector<double>(16, 0.0);
   std::vector<double> vgd_loc_e = std::vector<double>(17, 0.0);
@@ -1462,6 +1463,7 @@ class RadiationVet {
   void ScLocCsInit();
   void ScCsSweepLoc();
   void ScLocMuTable();
+  void ScJlxLimbRows();
   // vet_gd_rotate_dt > 0: rotate in physical time, block b = floor((t + dt/2)/dt_rot);
   // steps land on block boundaries (RotAlignDt)
   Real vgd_rot_dt = 0.0;
