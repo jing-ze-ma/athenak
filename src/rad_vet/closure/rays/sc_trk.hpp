@@ -590,20 +590,27 @@ Real TrkEven(const int s) {
 // the half ranges of a beam, and the dark sides of a cell above the star, went below 0).
 // m(s): the raw moment, g(s) uniform light's by the same lines, a unit J; j: J.  Each pair of
 // opposite half ranges (of H and of K, along the three axes) holds 2/(1/p + 1/q), p and q their
-// brightness: J less the square of what a gradient puts between them; the least of the six
+// brightness: J less the square of what a gradient puts between them; the least of the six.
+// With the shell-mean star's own moments as g, j the share of J alone (TrkCommon): the share of
+// that star's light that the cell holds
 template <class F, class G> KOKKOS_INLINE_FUNCTION
 Real TrkUniform(const F &m, const G &g, const Real j) {
   Real b = j;
-  auto pair = [&](const Real p, const Real q) {
-    b = (p > 0.0 && q > 0.0) ? fmin(b, 2.0*p*q/(p + q)) : 0.0;
+  auto pair = [&](const Real mp, const Real gp, const Real mq, const Real gq) {
+    const Real x = (gp == 0.0) ? 0.0 : gp/mp, y = (gq == 0.0) ? 0.0 : gq/mq;   // 1/p, 1/q
+    if (!(x >= 0.0 && y >= 0.0)) {
+      b = 0.0;
+    } else if (x + y > 0.0) {
+      b = fmin(b, 2.0/(x + y));
+    }
   };
   for (int a = 0; a < 3; ++a) {
     const int k = TRK_KP + 4*a;
-    pair(m(TRK_HP+a)/g(TRK_HP+a), m(TRK_HM+a)/g(TRK_HM+a));
+    pair(m(TRK_HP+a), g(TRK_HP+a), m(TRK_HM+a), g(TRK_HM+a));
     if (a == 0) {
-      pair(m(k)/g(k), m(TRK_KM)/g(TRK_KM));
+      pair(m(k), g(k), m(TRK_KM), g(TRK_KM));
     } else {
-      pair(m(k)/g(k), (m(TRK_K+a-1) - m(k))/(g(TRK_K+a-1) - g(k)));
+      pair(m(k), g(k), m(TRK_K+a-1) - m(k), g(TRK_K+a-1) - g(k));
     }
   }
   return b;

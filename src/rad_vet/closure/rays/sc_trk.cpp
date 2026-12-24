@@ -4221,6 +4221,7 @@ void RadiationVet::TrkClosure() {
   }
   const bool rz = (std::getenv("TRK_RZ") != nullptr);   // (TEST)
   const bool eqi = (std::getenv("TRK_IJ") != nullptr);   // (TEST: all of J mended, not TrkUniform)
+  const bool bjo = (std::getenv("TRK_IK") != nullptr);
   auto hr = D.hr;
   Kokkos::View<Real *, DevMemSpace> rs("trk_rs", rz ? 80 : 1);
   par_for("trk_closure", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke,
@@ -4340,7 +4341,10 @@ void RadiationVet::TrkClosure() {
     const Real jm = ut(TRK_J)/iso(TRK_J,c);   // (the shares' float sum taken out)
     // (a moment: the sampled one of I - J, J's exact)
     // (ray_trk_shell: less what the lines add to the shell-mean light's)
-    const Real b = kn ? TrkCommon(jm, ke(TRK_J,c)/iso(TRK_J,c)) : 0.0;
+    // (of the star's light the cell holds what its darkest pair of half ranges does, TrkUniform:
+    // a cell lit from one side took the correction of both; TEST TRK_IK: by J alone, as before)
+    const Real b_ = kn ? TrkCommon(ut(TRK_J), ke(TRK_J,c)) : 0.0;
+    const Real b = (b_ > 0.0 && !bjo) ? TrkUniform(ut, [&](const int s) {return ke(s,c);}, b_) : b_;
     // (J': file head; what it takes out of J, the isotropic share of K and H+- loses too,
     // so that D's trace is 1 and the flux in thick gas is S's own difference)
     // (TRK_CM: of the light as at the cell's centre the share that is the gas's own: TrkOwn)
