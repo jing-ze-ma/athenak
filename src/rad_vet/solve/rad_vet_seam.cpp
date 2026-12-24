@@ -11,6 +11,7 @@
 //!    rad_vet_solver.cpp, rad_vet_update.cpp
 //!  calls into: rad_vet_bvals.cpp, rad_vet_init.cpp
 
+#include <cstdlib>
 #include <functional>
 
 #include "athena.hpp"
@@ -120,6 +121,18 @@ void RadiationVet::CsLateralStress(const int e) {
   cln_ysl = e;
   SolveArgs x = MakeArgs();
   const bool ov = (cln_hmax >= 9);
+  // (TEST FZ_YT, a0916e6b3 of ac66ebd157a6a1865: P_f - P = t/(t + t') (P' - P), t and t'
+  // the two half depths from the face, as the x1 stress takes it: the half where chi is
+  // the same.  Beside an opaque wall a thin cell's face holds the thin side's light, not
+  // half of the wall's inner pressure)
+  const bool yt = (std::getenv("FZ_YT") != nullptr && std::atoi(std::getenv("FZ_YT")) > 0);
+  auto own2 = KOKKOS_LAMBDA(const int q, const int m, const int kf, const int jf,
+                            const int iff, const bool up) {
+    Real wl, wr, tg[4];
+    HcTauW(x, q, m, kf, jf, iff, wl, wr, tg);
+    const Real tt = tg[0] + tg[1];
+    return (yt && tt > 0.0) ? 2.0*(up ? tg[0] : tg[1])/tt : 1.0;
+  };
   if (!pmy_pack->pmesh->use_cubed_sphere) {
     // off the cubed sphere: the sums a face reads (LatSlots), n = e_q, no seams
     auto ya = cln_yl;
@@ -137,8 +150,9 @@ void RadiationVet::CsLateralStress(const int e) {
           if (!(s > 0 ? vh : vl)) continue;
           // (every curvilinear mesh its face areas, a stretched x1 too; uniform Cartesian
           // 1/dx)
-          const Real a = wq*s*(x.geo ? x.area[q](m,k+(s > 0)*dk,j+(s > 0)*dj,i+(s > 0)*di)
-                                     : InvDx(x, q, m));
+          const int kf = k + (s > 0)*dk, jf = j + (s > 0)*dj, iff = i + (s > 0)*di;
+          Real a = wq*s*(x.geo ? x.area[q](m,kf,jf,iff) : InvDx(x, q, m));
+          if (yt) {a *= own2(q, m, kf, jf, iff, s > 0);}
           for (int b = 0; b < nd; ++b) {
             if (b == q) continue;
             const int n = CLN_D11 + 2 + b + q;
@@ -186,7 +200,8 @@ void RadiationVet::CsLateralStress(const int e) {
         const int kf = k + (s > 0)*dk, jf = j + (s > 0)*dj, iff = i + (s > 0)*di;
         const bool ex = o2 && !TransSide(x, q, m, k, j, i, s > 0);
         if (!ex && !TransSide(x, q, m, k, j, i, s > 0)) continue;
-        const Real a = wq*s*x.area[q](m,kf,jf,iff);
+        Real a = wq*s*x.area[q](m,kf,jf,iff);
+        if (yt && !ex) {a *= own2(q, m, kf, jf, iff, s > 0);}
         if (!ex) {   // each component's P(s) - P(0) and the normal once
           Real dp[6], nf[3];
           for (int n = 0; n < 6; ++n) {
