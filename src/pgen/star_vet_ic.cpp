@@ -331,9 +331,10 @@ void StarPhiReport(MeshBlockPack *pmbp, const std::vector<Real> &aref0,
             << " g at r " << rn << std::endl;
   if (dm != 0.0) {
     std::cout << "### NOTE star_vet: this restart file is from a code whose Phi_eff did "
-              << "not match a_ref cell by cell: its gas felt up to " << dm << " g too much "
-              << "outward (at r " << rm << "). From this restart on it does not: the force "
-              << "there changes at once by that amount" << std::endl;
+              << "not match a_ref cell by cell: its gas felt a false force of up to "
+              << fabs(dm) << " g " << (dm > 0.0 ? "outward" : "inward") << " (at r " << rm
+              << "). It ends at this restart: the force there changes at once by that "
+              << "amount" << std::endl;
   }
 }
 
