@@ -377,6 +377,7 @@ void RadiationVet::BuildClosure() {
   if (cln_havec && time == cln_tc && dt == cln_dtb) return;
 
   PredictState();
+  trk_frt[2] = time;
   TraceRays();
   if (cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
   ClosureFill(true);
@@ -497,6 +498,11 @@ void RadiationVet::ClosureIterate() {
     std::swap(vgd_tda, vgd_tdpa);
   }
   trk_s2 = s2 && vgd_trk;
+  if (trk_sf) {
+    const imex_sdirk2::Tableau tb = imex_sdirk2::Make();
+    trk_frt[2] = pmy_pack->pmesh->time +
+                 ((t2_solve == VET_T2S_STAGE1) ? tb.a21 + tb.g : 1.0)*pmy_pack->pmesh->dt;
+  }
   TraceRays();
   trk_s2 = false;
   if (s2) {
@@ -572,6 +578,8 @@ void RadiationVet::TraceRays() {
     iw_(m,VET_IW_KT,k,j,i) = opac_(m,VET_OP_T,k,j,i);
   });
   HrTdStart();
+  const bool frn = trk_sf && trk_frt[1] < -1.0e299;   // (no light at the faces yet)
+  if (trk_sf) {TrkFaceLine();}
   ScBuild();
   HrTdKeep();
   if (vgd_tdnl) {   // (that was the static sweep, now I^n: the step's own)
@@ -585,13 +593,20 @@ void RadiationVet::TraceRays() {
   if (cln_scmem && !vgd_trk) ScTopCopy();   // (ray_trk: TrkMirrors)
   if (!vgd_tdnm) {   // an sdirk2 accept needs no moments
     if (vgd_trk) {TrkClosure();} else {ClosureFromSc();}
-    if (trk_sf) {TrkFaceLight();}
-    if (const char *rn = trk_sf ? std::getenv("TRK_RN") : nullptr) {   // TEST: the same
-      for (int n = 0; n < std::atoi(rn); ++n) {   // state's light again, r follows
+    if (trk_sf) {
+      Real d = TrkFaceLight();
+      // the first light at the faces: the same state's again until it stands (TEST TRK_RN:
+      // that many times)
+      const char *rn = std::getenv("TRK_RN");
+      const int nr = !frn ? 0 : rn ? std::atoi(rn) : 20;
+      for (int n = 0; n < nr && (rn || d > 1.0e-6); ++n) {
+        TrkFaceLine();
         ScBuild();
         TrkClosure();
-        TrkFaceLight();
-        if (global_variable::my_rank == 0) {std::printf("RAYTRK faces: sweep %d again\n", n + 1);}
+        d = TrkFaceLight();
+        if (global_variable::my_rank == 0) {
+          std::printf("RAYTRK faces: light again %d, largest change of r %.3e\n", n + 1, d);
+        }
       }
     }
     // (ray_fvc under the ray cut, line-3y: the faces below the walk are today's, face_in
@@ -634,6 +649,7 @@ void RadiationVet::TraceRays() {
 void RadiationVet::RayBuild() {
   const bool it = vgd_tdq > 0.0;
   if (it) {IterateState();} else {PredictState();}
+  trk_frt[2] = pmy_pack->pmesh->time + (it ? pmy_pack->pmesh->dt : 0.0);
   TraceRays();
   if (!it && cln_opsaved) Kokkos::deep_copy(opac, cln_opb);
 }

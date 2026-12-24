@@ -36,7 +36,7 @@ namespace radvet {
 //! the light both opaque sides hold of their own is not asked for again.  Both cells of a
 //! face make the same value
 
-void RadiationVet::TrkFaceLight() {
+Real RadiationVet::TrkFaceLight() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int is = indcs.is, ie = indcs.ie, js = indcs.js, je = indcs.je;
   const int ks = indcs.ks, ke = indcs.ke, nmb1 = pmy_pack->nmb_thispack - 1;
@@ -63,8 +63,24 @@ void RadiationVet::TrkFaceLight() {
   GhostFill(cln_s, CLN_JR, 1);
   SolveArgs x = MakeArgs();
   auto x3v = pmy_pack->pcoord->x3v;
-  par_for("trk_jf", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+  for (auto &a : trk_fr) {
+    if (!a.is_allocated()) {
+      a = DvceArray5D<Real>("trk_fr", fz.extent(0), 6, fz.extent(2), fz.extent(3), fz.extent(4));
+    }
+  }
+  if (trk_frt[2] > trk_frt[1]) {   // (a sweep at the last one's time again, or before it
+    std::swap(trk_fr[0], trk_fr[1]);   // after a retry: in its place)
+    trk_frt[0] = trk_frt[1];
+  }
+  trk_frt[1] = trk_frt[2];
+  if (trk_frt[0] >= trk_frt[1]) {trk_frt[0] = -1.0e300;}
+  auto r1 = trk_fr[1];
+  Real dm = 0.0;
+  const int ni = ie - is + 1, nj = je - js + 1, nk = ke - ks + 1;
+  Kokkos::parallel_reduce("trk_jf", Kokkos::RangePolicy<DevExeSpace>(0, (nmb1 + 1)*nk*nj*ni),
+  KOKKOS_LAMBDA(const int id, Real &dx) {
+    const int i = id%ni + is, j = (id/ni)%nj + js, k = (id/(ni*nj))%nk + ks;
+    const int m = id/(ni*nj*nk);
     const Real mu[4] = {0.06943184420297371, 0.33000947820757187,
                         0.6699905217924281, 0.9305681557970263};
     const Real wm[4] = {0.17392742256872692, 0.32607257743127307,
@@ -123,8 +139,29 @@ void RadiationVet::TrkFaceLight() {
         const Real en = (de > 0.0) ? (lt + (0.5*(c[0] + c[1]) - c[0]*c[1])*eo)/de : eo;
         rn = (jl > 0.0) ? en/jl : 1.0;   // (over the sweep's own J: a number of the rays)
       }
-      fz(m,6+f,k,j,i) = rn;
+      r1(m,f,k,j,i) = rn;
+      dx = fmax(dx, fabs(rn - fz(m,6+f,k,j,i))/fmax(rn, 1.0e-3));
     }
+  }, Kokkos::Max<Real>(dm));
+  return GlobalReduce(dm, true);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::TrkFaceLine
+//! \brief r for the sweep to come (trk_fz 6 on): on the line in time through the last two
+//! sweeps, not below 0 (the last one's alone lags by a step: first order), 1 before any
+
+void RadiationVet::TrkFaceLine() {
+  if (!(trk_frt[1] > -1.0e299)) {return;}
+  const Real w = (trk_frt[0] > -1.0e299 && trk_frt[2] > trk_frt[1]) ?
+                 (trk_frt[2] - trk_frt[1])/(trk_frt[1] - trk_frt[0]) : 0.0;
+  auto fz = trk_fz, a = trk_fr[0], b = trk_fr[1];
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  par_for("trk_fline", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0, 5, id.ks, id.ke,
+          id.js, id.je, id.is, id.ie,
+  KOKKOS_LAMBDA(const int m, const int n, const int k, const int j, const int i) {
+    const Real y = b(m,n,k,j,i);
+    fz(m,6+n,k,j,i) = (w == 0.0) ? y : fmax(y + w*(y - a(m,n,k,j,i)), 0.0);
   });
 }
 

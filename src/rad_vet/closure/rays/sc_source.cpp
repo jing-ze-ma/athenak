@@ -251,7 +251,9 @@ void RadiationVet::VetRaySource(const bool cut) {
   auto x3v = pmy_pack->pcoord->x3v;
   SolveArgs x = MakeArgs();
   const Real ic = 1.0/c_light;
-  const bool opac_zero_ = opac_zero, fbk = cln_feedback, sfe = trk_sf;
+  const bool opac_zero_ = opac_zero, sfe = trk_sf;
+  const bool fbk = cln_feedback || std::getenv("TRK_DS") != nullptr;   // (TEST TRK_DS:
+                                                    // free gas in a static start too)
   if (sfe && trk_fz.extent_int(0) != vray_cs.extent_int(0)) {
     trk_fz = DvceArray5D<Real>("trk_fz", vray_cs.extent(0), 13, vray_cs.extent(2),
                                vray_cs.extent(3), vray_cs.extent(4));
