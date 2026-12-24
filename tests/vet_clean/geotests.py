@@ -1915,7 +1915,7 @@ def arms_at_once():
 POISON = ('nan', 'big')
 
 
-def poison(c, g, only=None):
+def poison(c, g):
     """the poison gate (dbg_poison, docs/vet_clean/SCHEME.md "Valid ranges"): bits' run
     with every slot outside an array's valid range poisoned after each fill (the ghosts
     an exchange must fill or that lie past its declared depth, the rays' band slots
@@ -1923,7 +1923,7 @@ def poison(c, g, only=None):
     would swallow of a NaN), against the same run unpoisoned: bitwise, else some kernel
     reads outside a valid range.  Layouts that put block edges inside the rays' band and
     the solve's stencils: 2 x 2 MeshBlocks across (x2, x3; cs: 2 along x1, 6 panels),
-    MeshBlocks smaller than the band, 4 ranks (with and without the band ring); g = 'lay':
+    MeshBlocks smaller than the band, 4 ranks; g = 'lay':
     sp on 2:1 lateral layers with
     two rows per layer (the interface hand-overs).  The time-dependent rays, SDIRK2 and
     lean with its chord walk are the deck's defaults.  finite: no NaN in any run."""
@@ -1933,19 +1933,11 @@ def poison(c, g, only=None):
         lays = {'mesh/layout_tile_x1': 8, 'mesh/layer_f': '2:1', 'mesh/layer_x1': 0.45,
                 'mesh/layer_rows': '2:2', 'meshblock/nx1': n//4,
                 'meshblock/nx2': n//2, 'meshblock/nx3': n//2}
-        arms = {'blocks': (lays, 1, 0), 'ranks': (lays, 4, 0),
-                'ranks_noring': (dict(lays), 4, 0)}
+        arms = {'blocks': (lays, 1, 0), 'ranks': (lays, 4, 0)}
     else:
         o = {'cs': {'meshblock/nx1': n//2}}.get(g, {'meshblock/nx2': n//2,
                                                     'meshblock/nx3': n//2})
-        # (the rays' band exists only toward another rank; without the band ring each
-        # slab holds it at full depth: its slots poisoned before each sweep)
-        arms = {'blocks': (o, 1, 0), 'ranks': (o, 4, 0),
-                'ranks_noring': (dict(o), 4, 0)}
-        if g == 'sp':
-            # (lean off: today's rays with the overlap foot's table, as the closed
-            # shells run them; its donors' slopes reach one cell past the donors)
-            arms['ranks_nolean'] = (dict(o), 4, 0)
+        arms = {'blocks': (o, 1, 0), 'ranks': (o, 4, 0)}
         if g == 'cart':
             # (the band only the reach's cells deep, dbg_band_margin -1: the slab's PLM
             # foot would read one row past the band's edge; ScPlmIn turns it off there)
@@ -1954,8 +1946,6 @@ def poison(c, g, only=None):
             nb, m = BITS_B[gg]
             arms['band_past_block'] = ({'mesh/layout_tile': m, 'meshblock/nx2': m,
                                         'meshblock/nx3': m}, 1, nb)
-    if only:   # (one arm: geo_poison_cart_edge)
-        arms = {a: v for a, v in arms.items() if a in only}
     specs = []
     for a, (o, r, nn) in arms.items():
         for p in ('off',) + POISON:

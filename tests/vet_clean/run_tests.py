@@ -2524,12 +2524,6 @@ def t_rot_restart(c):
          'meshblock/nx2': 16, 'meshblock/nx3': 16, 'rad_vet/kappa_p': 0.1,
          'rad_vet/kappa_e': 0.1, 'rad_vet/kappa_s': 0.5, 'time/dt_fixed': 0.01}
     out = {'maxdiff_restart': restart_pair(c, 'shell_cs.athinput', 8, 4, o)['maxdiff']}
-    # a new set every 3 steps: the one build (closure_one = late) of the
-    # steps whose I^n, I^{n-1} share the set; the restart at 4 lands on the step after a
-    # switch, so cycle 5's one build takes the set of I^{n-1} from the file
-    out['maxdiff_restart_slow'] = restart_pair(
-        c, 'shell_cs.athinput', 8, 4, dict(o),
-        sub='slow_')['maxdiff']
     r = dict(o, **{'time/dt_retry': 'true'})
     a = c.run('shell_cs.athinput', 'retry0', r)
     b = c.run('shell_cs.athinput', 'retry1', dict(r, **{'time/dt_retry_force_cycle': 4,
@@ -2543,14 +2537,6 @@ def t_rot_restart(c):
 
 # ---------------------------------------------------------------------------------------
 # well-balancing: a radiative hydrostatic envelope stays at rest
-
-# the rotating-set arm: the set turns every dt_rot (sp: R136's GL 11 x 12 about z; cs:
-# RSG's GL 10 x 12 about a 3-D axis), switched abruptly at step-aligned block boundaries
-# with I^n remapped (ROTFIX2: no closure average over sets)
-WB_ROT = {}
-WB_ROT_SP = dict(WB_ROT)
-WB_ROT_CS = dict(WB_ROT)
-
 
 # lvl: wellbalance_dynamic with force_reference = wb_level (x1-shell bins), four
 # MeshBlocks along x1, sp with mirror theta walls (a vacuum wall leaks radiation: no
@@ -2566,16 +2552,15 @@ WB_LVL = {'hydro/wellbalance_static': 'false',
           'output2/dt': 1e30, 'output2/variable': 'hydro_w'}
 
 
-def t_wb(c, deck, rot, lvl, tlim, top=None):
-    """max v / c_s of the envelope with the fixed set and with the rotating one; lvl:
+def t_wb(c, deck, lvl, tlim, top=None):
+    """max v / c_s of the envelope; lvl:
     wb_level's envelope (WB_LVL) to tlim on 4 ranks (top: that run's own keys), and 20
     cycles: 1 vs 4 ranks, 10 + a restart and a forced dt_retry at cycle 4 against straight
     (maxdiff, bitwise)"""
     out = {}
-    for tag, o in (('', None), ('_rot', rot)):
-        d = c.run(deck, 'run' + tag, o)
-        v = hst_col(os.path.join(d, 'rh.user.hst'), 'vcs_max')
-        out['vmax_over_cs' + tag] = float(v.max())
+    d = c.run(deck, 'run')
+    v = hst_col(os.path.join(d, 'rh.user.hst'), 'vcs_max')
+    out['vmax_over_cs'] = float(v.max())
     o = dict(WB_LVL, **lvl)
     d = c.run(deck, 'lvl', dict(o, **dict(top or {}, **{'time/tlim': tlim})), ranks=4)
     out['lvl_vmax_over_cs'] = float(hst_col(os.path.join(d, 'rh.user.hst'),
@@ -2592,7 +2577,7 @@ def t_wb(c, deck, rot, lvl, tlim, top=None):
 
 
 def t_wb_sp(c):
-    return t_wb(c, 'rhse_sp.athinput', WB_ROT_SP, {
+    return t_wb(c, 'rhse_sp.athinput', {
         'mesh/nx2': 8, 'meshblock/nx2': 8}, 1.0)
 
 
@@ -2640,7 +2625,7 @@ def t_wb_cs(c):
     # differs from a point value at O(h^2) by the cells' second moments, largest at the
     # cube corners; at 8 that alone exceeds the bound)
     n16 = {'mesh/nx2': 16, 'mesh/nx3': 16, 'meshblock/nx2': 16, 'meshblock/nx3': 16}
-    return t_wb(c, 'rhse_cs.athinput', WB_ROT_CS, {}, 0.5, n16)
+    return t_wb(c, 'rhse_cs.athinput', {}, 0.5, n16)
 
 
 def t_mhd_wb(c):
@@ -5433,8 +5418,6 @@ TESTS = [  # name, function, in --quick
     ('trk_edge_sp', geotests.trk_edge, False)] + [
     ('geo_poison_' + g, functools.partial(geotests.poison, g=g), True)
     for g in ('cart', 'sp', 'cs', 'lay')] + [
-    ('geo_poison_cart_edge', functools.partial(geotests.poison, g='cart',
-                                               only=('band_edge',)), True)] + [
     ('geo_noise_' + g, functools.partial(geotests.noise, g=g, n=n), False)
     for g, n in (('sp', 64), ('cs', 32))] + [
     ('geo_%s_%s' % (n, g), functools.partial(f, g=g), False) for n, f in (

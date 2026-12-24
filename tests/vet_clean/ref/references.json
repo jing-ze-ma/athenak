@@ -411,7 +411,7 @@
    "warnings": 0
   }
  },
- "rot_restart": {"equal": {"maxdiff_restart": 0.0, "maxdiff_restart_slow": 0.0,
+ "rot_restart": {"equal": {"maxdiff_restart": 0.0,
                            "maxdiff_retry": 0.0, "retried": 1,
                            "warnings": 0}},
  "layout_cs": {
@@ -821,7 +821,6 @@
  "wb_sp": {
   "max": {
    "vmax_over_cs": 1e-08,
-   "vmax_over_cs_rot": 1e-08,
    "lvl_vmax_over_cs": 3e-04
   },
   "equal": {
@@ -834,7 +833,6 @@
  "wb_cs": {
   "max": {
    "vmax_over_cs": 1e-08,
-   "vmax_over_cs_rot": 5e-05,
    "lvl_vmax_over_cs": 1e-03
   },
   "equal": {
@@ -2434,8 +2432,6 @@
    "finite": true,
    "band_edge_nan": 0.0,
    "band_edge_big": 0.0,
-   "ranks_noring_nan": 0.0,
-   "ranks_noring_big": 0.0,
    "blocks_nan": 0.0,
    "blocks_big": 0.0,
    "ranks_nan": 0.0,
@@ -2448,10 +2444,6 @@
   "_about": "dbg_poison: every invalid slot poisoned (NaN, 1e300) gives the same run bitwise (no read outside a valid range)",
   "equal": {
    "finite": true,
-   "ranks_nolean_nan": 0.0,
-   "ranks_nolean_big": 0.0,
-   "ranks_noring_nan": 0.0,
-   "ranks_noring_big": 0.0,
    "blocks_nan": 0.0,
    "blocks_big": 0.0,
    "ranks_nan": 0.0,
@@ -2465,8 +2457,6 @@
   "_about": "dbg_poison: every invalid slot poisoned (NaN, 1e300) gives the same run bitwise (no read outside a valid range)",
   "equal": {
    "finite": true,
-   "ranks_noring_nan": 0.0,
-   "ranks_noring_big": 0.0,
    "blocks_nan": 0.0,
    "blocks_big": 0.0,
    "ranks_nan": 0.0,
@@ -2479,8 +2469,6 @@
   "_about": "dbg_poison: every invalid slot poisoned (NaN, 1e300) gives the same run bitwise (no read outside a valid range)",
   "equal": {
    "finite": true,
-   "ranks_noring_nan": 0.0,
-   "ranks_noring_big": 0.0,
    "blocks_nan": 0.0,
    "blocks_big": 0.0,
    "ranks_nan": 0.0,
@@ -2494,10 +2482,6 @@
  "geo_noise_cs": {
   "_about": "layout at production-like resolution: one MeshBlock against 2 x 2 (cs: 2 along x1) on 4 ranks, SDIRK2 + time-dependent rays + lean walk, 32 cells, 48 steps: bitwise",
   "equal": {"finite": true, "diff": 0.0, "diff_mid": 0.0}
- },
- "geo_poison_cart_edge": {
-  "_about": "geo_poison_cart's band_edge arm alone (dbg_band_margin -1: the slab PLM foot's rows at the band's edge, ScPlmIn)",
-  "equal": {"finite": true, "band_edge_nan": 0.0, "band_edge_big": 0.0}
  },
  "geo_bits_spf": {
   "_about": "bitwise on one rank: MeshBlocks along x1, x2, x3 (tile mode) and a restart",
