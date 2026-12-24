@@ -227,7 +227,7 @@ void RadiationVet::VetRaySource(const bool cut) {
   // radiative-equilibrium source kP B' = kE J', S = J' >= 0; after a steady start the
   // rays take the thermal source from cycle 0: the gas is not in radiative equilibrium
   // with the steady field)
-  const bool rea = cln_insteady;
+  const bool rea = cln_insteady && std::getenv("S1DUMP") == nullptr;   // (TEST S1DUMP: gas held)
   // ray_gas_root: a build from the Newton iterate takes the T that balances this stage's
   // gas row, e(T) + h c kP a T^4 = eint + kick heat + h c kE E0, at the E0 and the
   // opacities of S below.  kP B - kE E0 is a small difference of large terms where
