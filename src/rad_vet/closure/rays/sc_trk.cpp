@@ -4187,6 +4187,7 @@ void RadiationVet::TrkClosure() {
     }
   }
   const bool rz = (std::getenv("TRK_RZ") != nullptr);   // (TEST)
+  const bool eqi = (std::getenv("TRK_IJ") != nullptr);   // (TEST: all of J mended, not TrkUniform)
   auto hr = D.hr;
   Kokkos::View<Real *, DevMemSpace> rs("trk_rs", rz ? 80 : 1);
   par_for("trk_closure", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke,
@@ -4312,8 +4313,9 @@ void RadiationVet::TrkClosure() {
     // (TRK_CM: of the light as at the cell's centre the share that is the gas's own: TrkOwn)
     const Real xj = ut(TRK_X)/static_cast<Real>(sc(t).chi)*(cm ? TrkOwn(ut(TRK_C1), jm) : 1.0);
     const Real xk = kn ? xj - b*kt(TRK_X,c) : xj;
+    const Real ju = eqi ? jm : TrkUniform(ut, [&](const int s) {return iso(s,c);}, jm);
     auto mo = [&](const int s) {
-      const Real y = ut(s) + jm*(TrkEven(s) - iso(s,c)) - xk*TrkEven(s);
+      const Real y = ut(s) + ju*(TrkEven(s) - iso(s,c)) - xk*TrkEven(s);
       return kn ? y - b*kt(s,c) : y;
     };
     q[CLN_J] = q[CLN_JR] = jm - xj - (kn ? b*(kt(TRK_J,c) - kt(TRK_X,c)) : 0.0);
@@ -4326,7 +4328,7 @@ void RadiationVet::TrkClosure() {
         const Real sg = (a > 2 && a < 6) ? -1.0 : 1.0;
         Real y = ut(s);
         lo[0] = fmin(lo[0], sg*y);
-        y += jm*(TrkEven(s) - iso(s,c));
+        y += ju*(TrkEven(s) - iso(s,c));
         lo[1] = fmin(lo[1], sg*y);
         y -= xk*TrkEven(s);
         lo[2] = fmin(lo[2], sg*y);
