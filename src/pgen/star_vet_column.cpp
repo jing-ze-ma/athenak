@@ -978,7 +978,19 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
     auto hqd = Kokkos::create_mirror_view(qd);
     auto hqt = Kokkos::create_mirror_view(qt);
     radvet::VetOpacTab otk = pvet->otab;
+    // (TEST TRK_KD: the run's faces hold the depth between the two centres (VetKirch) and
+    // its cell row the mean of its two faces' factors (KdRow); the balance is that of
+    // the same rows, or the star starts with a net push: slk the cells' opacity slopes,
+    // fkd the x1 faces' factors, 1 at the wall)
+    const bool kdf = pvet->cln_kdon;
+    std::vector<Real> slk(n1, 0.0), fkd(n1 + 1, 1.0);
     auto kap = [&](const int i0, const int i1) {   // kappa_t of cells i0..i1 (host)
+      if (kdf) {
+        std::vector<Real> g;
+        StarKapSlope(pvet, eos, std::vector<Real>(bd.begin() + i0, bd.begin() + i1 + 1),
+                     std::vector<Real>(tc.begin() + i0, tc.begin() + i1 + 1), g);
+        std::copy(g.begin(), g.end(), slk.begin() + i0);
+      }
       for (int i=i0; i<=i1; ++i) {hqd(i) = bd[i]; hqt(i) = tc[i];}
       Kokkos::deep_copy(qd, hqd);
       Kokkos::deep_copy(qt, hqt);
@@ -1006,7 +1018,11 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
     auto chif = [&](const int i, const Real ki, const Real ku) {
       if (foar) {
         const Real dl = gx1f[i+1] - gx1v[i], dr = gx1v[i+1] - gx1f[i+1];
-        return (bd[i]*ki*dl + bd[i+1]*ku*dr)/(dl + dr);
+        if (kdf) {
+          fkd[i+1] = StarKirch(bd[i], tc[i], ki, slk[i], dl,
+                               bd[i+1], tc[i+1], ku, slk[i+1], dr);
+        }
+        return (bd[i]*ki*dl + bd[i+1]*ku*dr)/(dl + dr)*fkd[i+1];
       }
       const Real hl = gx1f[i+1] - gx1f[i], hr = gx1f[i+2] - gx1f[i+1];
       return (hl + hr)/(hl/(bd[i]*ki) + hr/(bd[i+1]*ku));
@@ -1058,6 +1074,7 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
             const Real ap = gx1f[i+1]*gx1f[i+1], am = gx1f[i]*gx1f[i];
             car[i] = hk(i)*(ap*(gx1f[i+1] - gx1v[i])*ffc[i+1] +
                             am*(gx1v[i] - gx1f[i])*ffc[i])/(cl*vsh(i));
+            if (kdf) car[i] *= 0.5*(fkd[i] + fkd[i+1]);
           } else {
             car[i] = 0.5*(af[i] + af[i+1])/bd[i];
           }
@@ -1206,9 +1223,10 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
             af[i+1] = chif(i, ki, hk(i+1))*ff/cl;   // the face's -dP_r/dr
             // the lower face with the cell below as it stands (the next sweep updates it)
             af[i] = ((i > is) ? chif(i-1, hk(i-1), ki) : bd[i]*ki)*linF(gx1f[i])/cl;
-            const Real ai = ash ? ki*(gx1f[i+1]*gx1f[i+1]*(gx1f[i+1] - gx1v[i])*ff +
-                                      gx1f[i]*gx1f[i]*(gx1v[i] - gx1f[i])*linF(gx1f[i]))/
-                                 (cl*vsh(i)) : 0.5*(af[i] + af[i+1])/bd[i];
+            Real ai = ash ? ki*(gx1f[i+1]*gx1f[i+1]*(gx1f[i+1] - gx1v[i])*ff +
+                                gx1f[i]*gx1f[i]*(gx1v[i] - gx1f[i])*linF(gx1f[i]))/
+                           (cl*vsh(i)) : 0.5*(af[i] + af[i+1])/bd[i];
+            if (kdf && ash) ai *= 0.5*(fkd[i] + fkd[i+1]);
             cpf[i] = cpf[i+1] - seg(ai, gx1f[i], gx1f[i+1]);
             cpc[i] = cpf[i] + seg(ai, gx1f[i], gx1v[i]);
             car[i] = ai;
@@ -1342,6 +1360,17 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
       kk_d(n) = of + os;
     });
     auto hkk = Kokkos::create_mirror_view_and_copy(HostMemSpace(), kk_d);
+    std::vector<Real> fw(NW + 1, 1.0);   // (TEST TRK_KD: the faces' factors, 1 at the wall)
+    if (NW > 0 && pvet->cln_kdon) {
+      std::vector<Real> g;
+      StarKapSlope(pvet, eos, std::vector<Real>(bd.begin() + is, bd.begin() + is + NW + 1),
+                   std::vector<Real>(tc.begin() + is, tc.begin() + is + NW + 1), g);
+      for (int n=1; n<=NW; ++n) {
+        const int i = is + n;
+        fw[n] = StarKirch(bd[i-1], tc[i-1], hkk(n-1), g[n-1], gx1f[i] - gx1v[i-1],
+                          bd[i], tc[i], hkk(n), g[n], gx1v[i] - gx1f[i]);
+      }
+    }
     wchg = 0.0;
     for (int n=0; n<NW; ++n) {
       const int i = is + n;
@@ -1349,9 +1378,10 @@ void StarBalance(ParameterInput *pin, Mesh *pm, const bool hlin, const StarProfi
       const Real rkl = (n == 0) ? rkc : 0.5*(rkc + bd[i-1]*hkk(n-1));
       const Real anew = ash ? hkk(n)*(gx1f[i+1]*gx1f[i+1]*(gx1f[i+1] - gx1v[i])*
                                       linF(gx1f[i+1]) + gx1f[i]*gx1f[i]*
-                                      (gx1v[i] - gx1f[i])*linF(gx1f[i]))/(cl*vsh(i)) :
-                        0.5*(rkl*linF(gx1f[i]) + 0.5*(rkc + rku)*linF(gx1f[i+1]))
-                        /(cl*bd[i]);
+                                      (gx1v[i] - gx1f[i])*linF(gx1f[i]))/(cl*vsh(i))*
+                              0.5*(fw[n] + fw[n+1]) :
+                        0.5*(rkl*fw[n]*linF(gx1f[i]) +
+                             0.5*(rkc + rku)*fw[n+1]*linF(gx1f[i+1]))/(cl*bd[i]);
       if (outer > 0) wchg = std::max(wchg, fabs(anew/aw[n] - 1.0));
       aw[n] = anew;
     }

@@ -536,6 +536,17 @@ void StarIcPost(Mesh *pm) {
       kt.push_back(tc[i]);
     }
     StarKtEval(pvet->otab, kd, kt, kk);
+    // (TEST TRK_KD: the faces' depth factors, as StarBalance; fk[q] = cell q's low face)
+    std::vector<Real> fk(kd.size() + 1, 1.0);
+    if (pvet->cln_kdon) {
+      std::vector<Real> g;
+      StarKapSlope(pvet, eos, kd, kt, g);
+      for (int i=ia; i<=ie; ++i) {
+        const int q = i - (ia - 1);
+        fk[q] = StarKirch(kd[q-1], kt[q-1], kk[q-1], g[q-1], x1f[i] - x1v[i-1],
+                          kd[q], kt[q], kk[q], g[q], x1v[i] - x1f[i]);
+      }
+    }
     chg = 0.0;
     for (int i=ia; i<=ie; ++i) {
       if (i > ilast) {
@@ -552,8 +563,8 @@ void StarIcPost(Mesh *pm) {
       const Real vs = (x1f[i+1]*x1f[i+1]*x1f[i+1] - x1f[i]*x1f[i]*x1f[i])/3.0;
       an[i - ia] = star_ash_ ?
           kk[q]*(x1f[i+1]*x1f[i+1]*(x1f[i+1] - x1v[i])*f0[i+1] +
-                 x1f[i]*x1f[i]*(x1v[i] - x1f[i])*f0[i])/(cl*vs) :
-          0.5*(rkl*f0[i] + rkr*f0[i+1])/(cl*bd[i]);
+                 x1f[i]*x1f[i]*(x1v[i] - x1f[i])*f0[i])/(cl*vs)*0.5*(fk[q] + fk[q+1]) :
+          0.5*(rkl*fk[q]*f0[i] + rkr*fk[q+1]*f0[i+1])/(cl*bd[i]);
       chg = std::max(chg, fabs(an[i - ia]/a[i - ia] - 1.0));
     }
     if (chg < 1.0e-12 && ilast == iprev) break;
