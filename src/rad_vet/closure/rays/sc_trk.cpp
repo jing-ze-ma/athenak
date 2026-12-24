@@ -4248,6 +4248,14 @@ void RadiationVet::TrkLayBook(const DvceArray1D<Real> &sum, const DvceArray4D<Re
   LayerBook(own);
 }
 
+// a cell's stored moments, per its J (Realizable)
+struct CellSet {
+  DvceArray5D<Real> cs;
+  int m, k, j, i;
+  KOKKOS_INLINE_FUNCTION
+  Real operator[](const int c) const {return (c == CLN_J) ? 1.0 : cs(m,c,k,j,i);}
+};
+
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::TrkClosure
 //! \brief ClosureFromSc's cell moments from the tallies
@@ -4592,6 +4600,9 @@ void RadiationVet::TrkClosure() {
                     (t > 10.0) + (t > 100.0);
       auto add = [&](const int n) {Kokkos::atomic_add(&nb(12*b+n), 1.0);};
       add(0);
+      const CellSet q{cs, m, k, j, i};   // (the check that the closure's line asks)
+      if (Realizable(y, q, m, k, j, i, cub)) {return;}
+      add(1);
       Real s[3], h[3], a[3][3], w = 0.0;
       for (int c = 0; c < 3; ++c) {
         s[c] = cs(m,CLN_HP+c,k,j,i) + cs(m,CLN_HM+c,k,j,i);
@@ -4629,7 +4640,6 @@ void RadiationVet::TrkClosure() {
         if (v[0] > 1.0e-3 || v[1] > 1.0e-3) {add(7);}
       }
       if (bad) {
-        add(1);
         if (sfs >= 0 && cs(m,sfs,k,j,i) < 1.0) {add(8);}   // (S below its J)
         if (w > 1.0e-3) {add(9);}
       }

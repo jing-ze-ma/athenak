@@ -293,7 +293,11 @@ Real ThickI(const Real e[3][3], const Real f[3], const Real en, const Real ic,
 
 //----------------------------------------------------------------------------------------
 //! \fn bool Realizable
-//! \brief true if moments q (J > 0) are realisable: |H| <= J, K - H H^T/J PSD (to 1e-12)
+//! \brief true if moments q (J > 0) are realisable: |H| <= J, K - H H^T/J PSD (to 1e-12).
+//! ray_trk: an end cell's outward half range is the light through the mesh's x1 face
+//! (TrkClosure), J and K the cell's own: its own H_r is not held.  Some H_r fits them if and
+//! only if K and the level part of K - H H^T/J are PSD (the matrix of 1, n_r, n_a without
+//! its entry 1, n_r)
 
 template <typename Q>
 KOKKOS_INLINE_FUNCTION
@@ -309,11 +313,23 @@ bool Realizable(const SolveArgs &x, const Q &q, const int m, const int k,
   a[0][1] = a[1][0] = q[CLN_D11+3]*ij;
   a[0][2] = a[2][0] = q[CLN_D11+4]*ij;
   a[1][2] = a[2][1] = q[CLN_D11+5]*ij;
+  const bool end = x.trk && ((i == x.is && IsOpenFace(x, m, 0) &&
+                              FaceBc(x, m, 0) != VET_IBC_PERIODIC) ||
+                             (i == x.ie && FaceBc(x, m, 1) != VET_IBC_PERIODIC));
+  const Real eps = 1.0e-12;
+  if (end) {   // (K itself; with H_r = 0 below the level part alone holds H)
+    const Real k0 = a[0][0]*a[1][1] - a[0][1]*a[0][1];
+    const Real k1 = a[0][0]*a[2][2] - a[0][2]*a[0][2];
+    const Real k2 = a[1][1]*a[2][2] - a[1][2]*a[1][2];
+    const Real kd = a[0][0]*k2 - a[0][1]*(a[0][1]*a[2][2] - a[1][2]*a[0][2])
+                    + a[0][2]*(a[0][1]*a[1][2] - a[1][1]*a[0][2]);
+    if (k0 < -eps || k1 < -eps || kd < -eps) return false;
+    a[0][1] = a[1][0] = a[0][2] = a[2][0] = h[0] = 0.0;
+  }
   for (int b = 0; b < 3; ++b) {
     for (int c = 0; c < 3; ++c) a[b][c] -= h[b]*h[c];
   }
   // all principal minors of D - h h^T non-negative
-  const Real eps = 1.0e-12;
   const Real m01 = a[0][0]*a[1][1] - a[0][1]*a[0][1];
   const Real m02 = a[0][0]*a[2][2] - a[0][2]*a[0][2];
   const Real m12 = a[1][1]*a[2][2] - a[1][2]*a[1][2];
