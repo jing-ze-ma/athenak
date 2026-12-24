@@ -880,7 +880,7 @@ struct TrkData {
   int wi[2] = {-1, -1};
   DvceArray1D<Real> eg;              // ray_trk_sf: a cell's E and dS/dE (until TrkNodes; win:
                                      // until the last TrkWindow), nge
-  int nge = 2;                       // numbers; TRK_LD: + ln kappa, its slope (VetRhoSlope)
+  int nge = 2;                       // numbers; TRK_LD: + ln kappa, its slope (VetRhoSlope), 4 ln T
   bool ld = false;                   // TEST TRK_LD: the walks by dp (as wall)
   DvceArray1D<float> dp;             // six depth factors a cell (TrkHalf), a slot's lanes
                                      // side by side as nw's

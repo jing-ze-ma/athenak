@@ -2319,6 +2319,8 @@ void TrkNodes(TrkData &D, const bool dop) {
   auto dp = D.dp;
   // (TEST TRK_G: a cell's rises by 1 - e^-t of its own depth t along r)
   const bool tg1 = (std::getenv("TRK_G") != nullptr);
+  // (TEST TRK_LS: the depth's profile between two centres from ln S, not from the gas's T)
+  const bool lns = (std::getenv("TRK_LS") != nullptr);
   Kokkos::parallel_for("trk_nodes", Kokkos::RangePolicy<DevExeSpace,
                        Kokkos::IndexType<int64_t>>(0, nt),
   KOKKOS_LAMBDA(const int64_t t) {
@@ -2336,11 +2338,12 @@ void TrkNodes(TrkData &D, const bool dop) {
     };
     float ph[6] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
     if (ld) {   // (the depths to the six neighbours' centres, VetKirch; none there: 1)
-      struct Gas {Real x, s, k, g;};   // (ln chi, ln S, ln kappa, its slope)
+      struct Gas {Real x, s, k, g;};   // (ln chi, 4 ln T, ln kappa, its slope)
       auto own = [&](const int64_t c) {
         const TrkCell y = cs(c);
-        return Gas{log(static_cast<Real>(y.chi)), log(fmax(static_cast<Real>(y.s), 1.0e-300)),
-                   eg(ne*c+2), eg(ne*c+3)};
+        return Gas{log(static_cast<Real>(y.chi)),
+                   lns ? log(fmax(static_cast<Real>(y.s), 1.0e-300)) : eg(ne*c+4), eg(ne*c+2),
+                   eg(ne*c+3)};
       };
       auto gas = [&](const TrkPos &x) {return own(one ? ce.Cell(x)/ce.n : ce.Cell(x));};
       auto side = [&](const TrkPos &x) {   // (as column: finer cells by their mean)
@@ -2994,7 +2997,7 @@ void RadiationVet::TrkScratch() {
     const int64_t nt = static_cast<int64_t>(D.nc)*D.n3;
     D.gd = DvceArray1D<TrkSlope>(reinterpret_cast<TrkSlope *>(D.us[0].data()), nt);
     D.be = DvceArray1D<TrkVec>(reinterpret_cast<TrkVec *>(D.us[0].data() + 3*nt), nt);
-    D.nge = trk_ld ? 4 : 2;
+    D.nge = trk_ld ? 5 : 2;
     if (trk_sf && !D.win) {D.eg = DvceArray1D<Real>(D.us[0].data() + 7*nt, D.nge*nt);}
   }
   if (D.nr > 1) {D.rv = TrkSecond(D) ? D.us[1] : DvceArray1D<Real>(q.data(), D.nv);}

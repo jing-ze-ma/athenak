@@ -122,8 +122,8 @@ void RadiationVet::VetRayInit() {
   const int c3 = (indcs.nx3 > 1) ? (indcs.nx3 + 2*indcs.ng) : 1;
   // (a moving gas: also beta, each ray cell its own Gamma, ScLab)
   // (by the fluid, not gas_feedback: a steady relaxation turns that off around here)
-  // (ray_trk_sf: + ln E, dS/dE; TRK_LD: + ln kappa, VetRhoSlope)
-  const int ncs = trk_sf ? (trk_ld ? 9 : 7) : FluidRef::Get(pmy_pack).on ? 5 : 2;
+  // (ray_trk_sf: + ln E, dS/dE; TRK_LD: + ln kappa, VetRhoSlope, 4 ln T)
+  const int ncs = trk_sf ? (trk_ld ? 10 : 7) : FluidRef::Get(pmy_pack).on ? 5 : 2;
   // (a shape: MemArenaTail allocates it)
   vray_cs = DvceArray5D<Real>(static_cast<Real *>(nullptr), nmb, ncs, c3, c2, c1);
   RV_REALLOC(vray_cs_c, nmb, ncs, 1, 1, 1);
@@ -354,7 +354,7 @@ void RadiationVet::VetRaySource(const bool cut) {
     Kokkos::deep_copy(trk_fz, 1.0);
   }
   auto fz = trk_fz;
-  // TEST TRK_LD: slots 7, 8, what the depth between two centres asks of a cell (VetKirch)
+  // TEST TRK_LD: slots 7 to 9, what the depth between two centres asks of a cell (VetKirch)
   const bool kd = trk_ld, kph = kd && KirchPhi();
   DvceArray5D<Real> rs;
   if (kph) rs = KirchShare();
@@ -458,6 +458,7 @@ void RadiationVet::VetRaySource(const bool cut) {
     }
     if (kd) {
       const Real d = uh(m,IDN,k,j,i);
+      cs_(m,9,k,j,i) = 4.0*log(fmax(tkd, 1.0e-300));
       cs_(m,7,k,j,i) = log(fmax(iw_(m,VET_IW_KT,k,j,i), 1.0e-300)/d);
       cs_(m,8,k,j,i) = VetKapSlope(otype, ot, eos, d, tkd, kpp, kpe, kpf, kps, rref, tref,
                                    oaa, obb);
