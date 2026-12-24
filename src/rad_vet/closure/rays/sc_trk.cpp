@@ -4220,6 +4220,9 @@ void RadiationVet::TrkClosure() {
     }
   }
   const bool rz = (std::getenv("TRK_RZ") != nullptr);   // (TEST)
+  const SolveArgs *px = DevArgs(MakeArgs(), 3);
+  auto x3v = pmy_pack->pcoord->x3v;
+  const Real ic_ = 1.0/c_light;
   const bool eqi = (std::getenv("TRK_IJ") != nullptr);   // (TEST: all of J mended, not TrkUniform)
   const bool bjo = (std::getenv("TRK_IK") != nullptr);
   auto hr = D.hr;
@@ -4246,29 +4249,59 @@ void RadiationVet::TrkClosure() {
     };
     const int gk = org(m,2) + k - id.ks, gm = m + mp.g0;
     if (gi < ic) {   // below the ray cut: the diffusion limit, P = E/3, no thin share
+      // (I = J + 3 n . H of the cell's E and F, as today's rays: ThickI.  With H = 0 the
+      // light of moving gas, 4/3 beta J, looked like a flux against the gas and gave the
+      // faces a thin share.  H at most J/3: no light below 0)
+      Real e[3][3], h[3] = {0.0, 0.0, 0.0}, kc[9], v2 = 0.0;
+      ThickFrame(*px, x3v, m, k, j, i, e);
+      for (int b = 0; b < 3; ++b) {
+        const Real y = ic_*iw_(m,VET_IW_F1+b,k,j,i);
+        v2 += y*y;
+        if (cub) {
+          for (int c = 0; c < 3; ++c) {h[c] += y*e[b][c];}
+        } else {
+          h[b] = y;
+        }
+      }
+      if (9.0*v2 > en*en) {
+        for (int b = 0; b < 3; ++b) {h[b] *= en/(3.0*sqrt(v2));}
+      }
       q[CLN_J] = q[CLN_JR] = en;
       for (int a = 0; a < 3; ++a) {
         q[CLN_D11+a] = en/3.0;
-        q[CLN_HP+a] = 0.25*en;
-        q[CLN_HM+a] = -0.25*en;
-        q[kb+4*a] = en/6.0;
+        if (cub) {continue;}
+        q[CLN_HP+a] = 0.25*en + 0.5*h[a];
+        q[CLN_HM+a] = -0.25*en + 0.5*h[a];
+        for (int b = 0; b < 3; ++b) {
+          q[kb+3*a+b] = (a == b) ? en/6.0 + 0.375*h[a] : 0.1875*h[b];
+        }
+        q[CLN_KMX+a] = (a == 0) ? en/6.0 - 0.375*h[0] : -0.1875*h[a];
       }
       if (cub) {   // (half ranges about the face families' normals, CsFamily's)
         for (int f = 0; f < 3; ++f) {
-          Real n[3], w = 0.0;
+          Real n[3], w = 0.0, hn = 0.0;
           for (int c = 0; c < 3; ++c) {
             n[c] = (f == 0) ? gn.At<CLG_R>(m,c,k,j,i) :
                    gn.At<CLG_N>(m,3*f+c,k,j,i) + gn.At<CLG_N>(m,3*f+c,k+(f == 2),j+(f == 1),i);
             w += n[c]*n[c];
           }
-          for (int c = 0; c < 3; ++c) {q[kb+3*f+c] = en/6.0*n[c]/sqrt(w);}
+          for (int c = 0; c < 3; ++c) {n[c] /= sqrt(w); hn += h[c]*n[c];}
+          q[CLN_HP+f] = 0.25*en + 0.5*hn;
+          q[CLN_HM+f] = -0.25*en + 0.5*hn;
+          for (int c = 0; c < 3; ++c) {
+            const Real y = 0.1875*(hn*n[c] + h[c]);
+            q[kb+3*f+c] = en/6.0*n[c] + y;
+            kc[3*f+c] = en/6.0*n[c] - y;
+          }
         }
         StoreMoments(cs, valid, q, m, k, j, i, kb, CLN_N, en, ray_min);
-        for (int a = 0; a < 9; ++a) {cs(m,CLN_KMC+a,k,j,i) = cs(m,kb+a,k,j,i);}
+        const bool on = (cs(m,CLN_J,k,j,i) > 0.0);
+        for (int a = 0; a < 9; ++a) {
+          cs(m,CLN_KMC+a,k,j,i) = on ? kc[a]/en : ((a % 4 == 0) ? 1.0/6.0 : 0.0);
+        }
         face();
         return;
       }
-      q[CLN_KMX] = en/6.0;
       StoreMoments(cs, valid, q, m, k, j, i, kb, CLN_N, en, ray_min);
       face();
       return;
