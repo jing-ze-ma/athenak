@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstdint>
 #include <cstdio>
 #include <utility>
@@ -585,6 +586,14 @@ void RadiationVet::TraceRays() {
   if (!vgd_tdnm) {   // an sdirk2 accept needs no moments
     if (vgd_trk) {TrkClosure();} else {ClosureFromSc();}
     if (trk_sf) {TrkFaceLight();}
+    if (const char *rn = trk_sf ? std::getenv("TRK_RN") : nullptr) {   // TEST: the same
+      for (int n = 0; n < std::atoi(rn); ++n) {   // state's light again, r follows
+        ScBuild();
+        TrkClosure();
+        TrkFaceLight();
+        if (global_variable::my_rank == 0) {std::printf("RAYTRK faces: sweep %d again\n", n + 1);}
+      }
+    }
     // (ray_fvc under the ray cut, line-3y: the faces below the walk are today's, face_in
     // as cln_fin (FvcBelow) and RayFaceSums's sums there, the walk's rows untouched)
     const bool fwc = vgd_fvc && fvc_cut;
