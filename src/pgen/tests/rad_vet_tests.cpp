@@ -609,7 +609,7 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
       });
     }
     // problem/gas_file (TEST): rho and T of every cell of the mesh, 3 int64 (nx1, nx2, nx3), then
-    // doubles rho(k,j,i), T(k,j,i); radiation starts at a T^4
+    // doubles rho(k,j,i), T(k,j,i) (nx2 = nx3 = 1: along x1 alone); radiation starts at a T^4
     HostArray4D<Real> gfl("gas_file", 1, 1, 1, 1);
     const bool gff = pin->DoesParameterExist("problem","gas_file");
     if (gff) {
@@ -620,9 +620,11 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
       std::ifstream fi(pin->GetString("problem","gas_file"), std::ios::binary);
       int64_t hd[3] = {0, 0, 0};
       fi.read(reinterpret_cast<char *>(hd), sizeof(hd));
-      std::vector<double> bf(2*static_cast<size_t>(g1)*g2*g3);
+      const bool ray1 = (hd[1] == 1 && hd[2] == 1);
+      const size_t nv = static_cast<size_t>(g1)*(ray1 ? 1 : static_cast<size_t>(g2)*g3);
+      std::vector<double> bf(2*nv);
       fi.read(reinterpret_cast<char *>(bf.data()), bf.size()*sizeof(double));
-      if (!fi || hd[0] != g1 || hd[1] != g2 || hd[2] != g3) {
+      if (!fi || hd[0] != g1 || (!ray1 && (hd[1] != g2 || hd[2] != g3))) {
         std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
           << std::endl << "problem/gas_file is not this mesh's" << std::endl;
         std::exit(EXIT_FAILURE);
@@ -640,8 +642,8 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
             for (int i = 0; i < n1; ++i) {
               const int a = ((o1 + i - is) % g1 + g1) % g1, b = ((o2 + j - js) % g2 + g2) % g2;
               const int c = ((o3 + k - ks) % g3 + g3) % g3;
-              const size_t q = (static_cast<size_t>(c)*g2 + b)*g1 + a;
-              const Real r = bf[q], t = bf[static_cast<size_t>(g1)*g2*g3 + q];
+              const size_t q = ray1 ? a : (static_cast<size_t>(c)*g2 + b)*g1 + a;
+              const Real r = bf[q], t = bf[nv + q];
               uhh(m,IDN,k,j,i) = r;
               uhh(m,IEN,k,j,i) = r*t/gm1;
               urh(m,radvet::VET_E,k,j,i) = ar*SQR(SQR(t));
