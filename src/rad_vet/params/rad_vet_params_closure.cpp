@@ -210,26 +210,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       }
       vgd_jlx_mu |= (w << 5);
     }
-    // thin_ej (read only when named, false): after the solve, each cell's E moves toward
-    // the rays' J by q = e^-(tau/thin_ej_tau), tau = chi_T dx1 (J > 0 and finite only):
-    // in thin cells the rays' J is the light, and the E rows' pile where the rays'
-    // feet do not conserve (geo_wall_cs i = 0 row) goes.  E only: the gas and the face
-    // fluxes are untouched, the change is booked (vet-positivity ledger, thin_ej)
-    if (pin->DoesParameterExist("rad_vet","thin_ej")) {
-      cln_tej = pin->GetBoolean("rad_vet","thin_ej");
-    }
-    // thin_ej_mode (read only when named, 0): 0 reset (E only, booked); 1 faces: E above
-    // J leaves through the cell's out-going faces into its neighbours (sum zero; a deficit
-    // left alone; 3: as 1, and a deficit drawn through the in-going faces from the donors,
-    // each giving at most half its E); 4: as 3, an open physical face also carrying its
-    // share of an excess out of the mesh; 2 gas: the cell's gas pays or takes the change (total energy kept; no
-    // gas, no change)
-    if (pin->DoesParameterExist("rad_vet","thin_ej_mode")) {
-      cln_tejm = pin->GetInteger("rad_vet","thin_ej_mode");
-    }
-    if (pin->DoesParameterExist("rad_vet","thin_ej_tau")) {   // (read only when named, 1)
-      cln_tejt = fmax(pin->GetReal("rad_vet","thin_ej_tau"), 1.0e-30);
-    }
     // ray_trk (read only when named, false): shared straight tracks (sp wedge;
     // rays/sc_trk.cpp); the rows read the light
     // they book at the faces.  ray_trk_nc, _npsi, _nt
@@ -359,12 +339,8 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     if (pin->DoesParameterExist("rad_vet","ray_face_own")) {
       cln_rfown = pin->GetBoolean("rad_vet","ray_face_own");
     }
-    // ray_face_own_mask (bisect, read only when named, 7): 1 the face sum, 2 face_in off,
-    // 4 the donors' E_old blend
-    if (pin->DoesParameterExist("rad_vet","ray_face_own_mask")) {
-      cln_rfmask = pin->GetInteger("rad_vet","ray_face_own_mask");
-    } else if (vgd_trk) {
-      // ray_fvc: 3 = the booked face sum, face_in off; no donors' E_old blend (bit 4): J is
+    if (vgd_trk) {
+      // ray_trk: 3 = the booked face sum, face_in off; no donors' E_old blend (bit 4): J is
       // the cell mean, which E tracks, so the blend would only move E off J
       cln_rfmask = 3;
     }

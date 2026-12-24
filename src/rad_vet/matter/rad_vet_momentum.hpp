@@ -499,9 +499,7 @@ Real RayFaceDepth(const SA &x, const int dir, const int m, const int k,
   if (x.rsl && dir == 0) return fr;
   // ray_face_own: the rays' own sum, at the face (as ray_slope's)
   // or a donor's (times its area ratio g, as below)
-  if (x.bfr && !((dir == 0) ? x.bfn1 : x.bfnt)) {
-    return (x.bfg && dir > 0) ? fr : fr + ga;
-  }
+  if (x.bfr) return fr + ga;
   const Real gb = 0.5*(tg[2] + tg[3]);   // (b terms: one ratio, 0 for an isotropic field)
   const Real hx = fmax(al, ar);   // (x1's form everywhere: 1 - min/max, 1 at a sign
   // change or where both H vanish, the transport solution's share)

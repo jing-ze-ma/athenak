@@ -172,7 +172,7 @@ class RadiationVet {
   Real impl_cfl{};              // <rad_vet>/implicit_cfl: dtnew = impl_cfl*dx/c (<=0 off)
   DvceArray1D<Real> opn_nskip_d;
   DvceArray1D<Real> pos_cnt_d;   // positivity counters (VET_POS_*), device
-  Real pos_cnt[14] = {};   // all ranks (VET_POS_N)
+  Real pos_cnt[12] = {};   // all ranks (VET_POS_N)
   Real pos_un_drop = 0.0;   // E-floor energy of discarded attempts (rank-local)
   int dtr_ncut = 0, dtr_maxcut = 8;   // DtRetry cuts of this cycle, limit
   bool dtr_redo = false;   // this cycle's failed step is redone (CLEAN RETRY)
@@ -773,7 +773,7 @@ class RadiationVet {
   static constexpr bool cln_walk = false;   // (the side cells' walk: removed, ray_walk)
   bool cln_rslope = false;      // ray_slope
   bool cln_rfown = false;       // ray_face_own (FaceBracket: RayFace itself)
-  int cln_rfmask = 7;          // ray_face_own_mask (bisect)
+  int cln_rfmask = 7;          // ray_face_own: 1 the face sum, 2 face_in off, 4 the donors' E_old
   // ray_fvc: the rays' extra emission over kP a T^4 at the old vector's T, per cell
   // (OldVector from fvc_dsb; RightHandSide's emission factor)
   DvceArray4D<Real> fvc_er;
@@ -962,10 +962,6 @@ class RadiationVet {
   void LayerRowBook(const FaceVars &f);
   void LayerShare(const SolveArgs &x);   // rad_vet_update.cpp
   void LayerOperatorMatch(const int src, const int dst);   // rad_vet_solver.cpp
-  bool cln_tej = false;         // thin_ej (WriteBack): a thin cell's E toward the rays' J, E += e^-(tau/tej_tau) (J - E)
-  Real cln_tejt = 1.0;          // thin_ej_tau
-  int cln_tejm = 0;             // thin_ej_mode: 0 reset (E only), 1 faces (excess to the neighbours), 2 gas (the cell's gas pays)
-  DvceArray5D<Real> cln_fbs;    // (thin_ej_mode 1 scratch: the cells' out-going excess, with ghosts)
   DvceArray5D<Real> cln_lay;    // its scratch: the interface faces' flux, own and matched
   void LayerSlopeRHS();          // rad_vet_rhs.cpp
   template <bool bud, typename SA>

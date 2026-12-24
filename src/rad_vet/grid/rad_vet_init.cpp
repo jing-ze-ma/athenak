@@ -324,9 +324,6 @@ SolveArgs RadiationVet::MakeArgs() {
   x.rsl = cln_rslope && vgd_slab != 1;
   x.bfr = cln_rfown && (cln_rfmask & 1);
   x.bfq = cln_rfown && (cln_rfmask & 4);
-  x.bfn1 = (cln_rfmask & 8) != 0;
-  x.bfnt = (cln_rfmask & 16) != 0;
-  x.bfg = (cln_rfmask & 32) != 0;
   x.trk = vgd_trk;
   x.sfs = trk_fl ? cln_s.extent_int(1) - CLN_NSF : -1;
   if (cln_kdon) x.kd = cln_kd;

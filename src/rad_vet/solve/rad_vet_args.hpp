@@ -397,7 +397,6 @@ struct SolveArgs {
   bool rsl;                    // ray_slope (RayFaceDepth, x1 faces)
   bool bfr = false;            // ray_face_own: the bracket takes the rays' own face sum
   bool bfq = false;            // ray_face_own: the donors' E_old blend
-  bool bfn1 = false, bfnt = false, bfg = false;   // (ray_face_own_mask 8 / 16, diagnostic: bit 1 not on x1 / lateral; 32: lateral sums without the area ratio)
   bool ffv = false;            // ray_fvc: the rays' booked face sums are the faces' own
   int sfs = -1;                // the face law's slots of cs (CLN_NSF, SbracketDir; -1 none)
   bool sff = false;            // TEST env TRK_FF: the lines' own face sum at every depth
