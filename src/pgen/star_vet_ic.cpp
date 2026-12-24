@@ -536,9 +536,9 @@ void StarIcPost(Mesh *pm) {
       kt.push_back(tc[i]);
     }
     StarKtEval(pvet->otab, kd, kt, kk);
-    // (TEST TRK_KD: the faces' depth factors, as StarBalance; fk[q] = cell q's low face)
+    // (ray_trk_sf: the faces' depth factors, as StarBalance; fk[q] = cell q's low face)
     std::vector<Real> fk(kd.size() + 1, 1.0);
-    if (pvet->cln_kdon) {
+    if (pvet->trk_sf) {
       std::vector<Real> g;
       StarKapSlope(pvet, eos, kd, kt, g);
       for (int i=ia; i<=ie; ++i) {
