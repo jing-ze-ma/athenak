@@ -57,6 +57,7 @@ void TrkShellSet(TrkData &D) {
   M.kd = 0;
   M.ah = D.n3;   // (its lane of the held lag)
   M.ow.clear();
+  M.dp = DvceArray1D<float>();
   M.nw = DvceArray1D<float>();   // (its own, TrkNodes; no E of its own)
   M.eg = DvceArray1D<Real>();
   M.cs = DvceArray1D<TrkCell>("trk_mcs", nc);
@@ -84,7 +85,7 @@ void TrkShellSet(TrkData &D) {
     M.bus[q] = DvceArray2D<Real>("trk_mbu", 5, nbu);
   }
   D.kb = M.bus[0];
-  D.ks = DvceArray2D<Real>("trk_ks", TRK_F, nc);
+  D.ks = DvceArray2D<Real>("trk_ks", TRK_F + 2, nc);   // (2: TrkShellLanes)
   D.kf = DvceArray2D<Real>("trk_kf", 4, D.n1 + 1);
   // the baths' inflow through each end, one value (TrkHin)
   const TrkCells ce = D.ce;
@@ -122,16 +123,21 @@ void TrkShellLanes(TrkData &D, const bool dop) {
   auto rt = D.rt;
   auto eg = D.eg;
   const bool td = (rt.size() > 0), sfe = (eg.size() > 0);
+  const int64_t ne = D.ne;
   Kokkos::parallel_for("trk_sh_lane", Kokkos::RangePolicy<DevExeSpace>(0, D.nc),
   KOKKOS_LAMBDA(const int c) {
     Real x = 0.0, y = 0.0, z = 0.0, f = 0.0, g = 0.0, f1 = 0.0, g1 = 0.0, u = 0.0, u1 = 0.0;
-    Real e0 = 0.0, e1 = 0.0;
+    Real e0 = 0.0, e1 = 0.0, e2 = 0.0, e3 = 0.0;
     for (int a = 0; a < n3; ++a) {
       const TrkCell q = cs(static_cast<int64_t>(c)*n3 + a);
       if (sfe) {
-        const int64_t e = 2*(static_cast<int64_t>(c)*n3 + a);
+        const int64_t e = ne*(static_cast<int64_t>(c)*n3 + a);
         e0 += q.chi*eg(e);
         e1 += q.chi*eg(e+1);
+        if (ne > 2) {
+          e2 += q.chi*eg(e+2);
+          e3 += q.chi*eg(e+3);
+        }
       }
       x += q.chi;
       y += q.chi*q.s;
@@ -158,7 +164,7 @@ void TrkShellLanes(TrkData &D, const bool dop) {
     }
     t(0,c) = x; t(1,c) = y; t(2,c) = z; t(6,c) = f; t(7,c) = g;
     t(10,c) = f1; t(11,c) = g1; t(14,c) = u; t(15,c) = u1;
-    t(18,c) = e0; t(19,c) = e1;
+    t(18,c) = e0; t(19,c) = e1; t(22,c) = e2; t(23,c) = e3;
   });
 }
 
@@ -184,15 +190,16 @@ void TrkShellStar(TrkData &D, const bool dop) {
   auto t = D.ks;   // (TrkShellLanes')
   auto rt = D.rt, mr = M.rt;
   const bool td = (rt.size() > 0), sfe = (D.eg.size() > 0);
-  if (sfe && static_cast<int>(M.eg.size()) != 2*D.nc) {
-    M.eg = DvceArray1D<Real>("trk_meg", 2*static_cast<size_t>(D.nc));
+  if (sfe && static_cast<int>(M.eg.size()) != D.ne*D.nc) {
+    M.eg = DvceArray1D<Real>("trk_meg", D.ne*static_cast<size_t>(D.nc));
   }
   auto me = M.eg;
+  const int ne = D.ne;
   const TrkPlace pl = D.pl;
   Kokkos::parallel_for("trk_sh_mean", Kokkos::RangePolicy<DevExeSpace>(0, n1),
   KOKKOS_LAMBDA(const int i) {
     Real x = 0.0, y = 0.0, z = 0.0, w = 0.0, f = 0.0, g = 0.0, f1 = 0.0, g1 = 0.0;
-    Real u = 0.0, u1 = 0.0, e0 = 0.0, e1 = 0.0;
+    Real u = 0.0, u1 = 0.0, e0 = 0.0, e1 = 0.0, e2 = 0.0, e3 = 0.0;
     const int c0 = ce.sh(i).c0, c1 = ce.sh(i+1).c0;
     for (int c = c0; c < c1; ++c) {
       const Real v = 1.0/iv(c);
@@ -200,7 +207,7 @@ void TrkShellStar(TrkData &D, const bool dop) {
       f += v*t(6,c); g += v*t(7,c);
       f1 += v*t(10,c); g1 += v*t(11,c);
       u += v*t(14,c); u1 += v*t(15,c);
-      e0 += v*t(18,c); e1 += v*t(19,c);
+      e0 += v*t(18,c); e1 += v*t(19,c); e2 += v*t(22,c); e3 += v*t(23,c);
       w += v;
     }
     t(3,c0) = x/(w*n3);
@@ -210,6 +217,8 @@ void TrkShellStar(TrkData &D, const bool dop) {
     t(17,c0) = u1/(w*n3);
     t(20,c0) = e0/x;
     t(21,c0) = e1/x;
+    t(24,c0) = e2/x;
+    t(25,c0) = e3/x;
     // (1 - S_V/S of the mean emission over the mean opacity)
     t(8,c0) = f/x;
     t(9,c0) = (y > 0.0) ? (g/y - f/x)/(1.0 - f/x) : 0.0;
@@ -251,8 +260,9 @@ void TrkShellStar(TrkData &D, const bool dop) {
     const TrkReal a = rise(0);
     mc(c) = x;
     if (sfe) {
-      me(2*c) = t(20,ce.sh(i).c0);
-      me(2*c+1) = t(21,ce.sh(i).c0);
+      me(ne*c) = t(20,ce.sh(i).c0);
+      me(ne*c+1) = t(21,ce.sh(i).c0);
+      for (int l = 2; l < ne; ++l) {me(ne*c+l) = t(22+l,ce.sh(i).c0);}
     }
     gd(c) = TrkSlope{a, 0.0, 0.0};
     if (td) {

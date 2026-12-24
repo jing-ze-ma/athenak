@@ -227,7 +227,7 @@ struct TrkArea {Real r0, r1, t0, t1, p0, p1;};   // a cell's faces: r, theta, ph
 // shifts along x2 and x3 (Cartesian).  A line is held once, with its n images; a cell is a
 // slot, one of each orbit of cells, and the lane that takes the slot's first cell to it
 enum TrkKind {TRK_SP = 0, TRK_CS = 1, TRK_CART = 2};
-constexpr int TRK_WALL = 8;   // (added to it: the kernels of ray_trk_wall)
+constexpr int TRK_WALL = 8;   // (added to it: the kernels of ray_trk_wall; twice: of TRK_LD)
 
 // lane a of a crossing whose own shift is dk lies in lane To(a, dk); From is its inverse.
 // kd = 0 (the shell-mean star's one lane): no shifts
@@ -491,6 +491,50 @@ TrkReal TrkNodeAt(const float *w, const int n, const float x, const float y, con
   };
   const TrkReal o = l(0);
   return o + u*(l(a) - o);
+}
+// TrkNodeAt by axis: r[a] the part of S - S_c that the way from the cell's centre straight to
+// the place gains along axis a (trilinear S: of a product of two axes half each, of three a
+// third); their sum is TrkNodeAt
+KOKKOS_INLINE_FUNCTION
+void TrkNodeBy(const float *w, const int n, const float x, const float y, const float z,
+               TrkReal *r) {
+  const int a = (x < 0) ? -9*n : 9*n, b = (y < 0) ? -3*n : 3*n, c = (z < 0) ? -n : n;
+  const TrkReal u = Kokkos::fmin(Kokkos::fabs(x), 1.0f), v = Kokkos::fmin(Kokkos::fabs(y), 1.0f),
+                t = Kokkos::fmin(Kokkos::fabs(z), 1.0f);
+  const float *m = w + 13*n;
+  const TrkReal o = m[0], ea = m[a] - o, eb = m[b] - o, ec = m[c] - o;
+  const TrkReal ab = m[a+b] - o - ea - eb, ac = m[a+c] - o - ea - ec, bc = m[b+c] - o - eb - ec;
+  const TrkReal q = u*v*t*(m[a+b+c] - o - ea - eb - ec - ab - ac - bc)*TrkReal(1.0/3.0);
+  const TrkReal fab = TrkReal(0.5)*u*v*ab, fac = TrkReal(0.5)*u*t*ac, fbc = TrkReal(0.5)*v*t*bc;
+  r[0] = u*ea + fab + fac + q;
+  r[1] = v*eb + fab + fbc + q;
+  r[2] = t*ec + fac + fbc + q;
+}
+
+// TEST TRK_LD.  Between two cell centres light sees the depth phi (t_a + t_b), phi by
+// VetKirch, one number a face (six a cell: r-, r+, theta-, ..; TrkNodes).  Half a crossing,
+// from S's parts ri at xi to rm at xm (TrkNodeBy), runs towards up to three faces.  Opaque gas
+// carries the flux -dS_a/(3 phi_a t_a) along every axis a if S changes along the way by
+// sum(dS_a/phi_a) a depth t = chi ds.  So the half has the depth phi t and S changes by
+// phi sum(dS_a/phi_a), with
+//   phi = sum |dS_a|/sum |dS_a/phi_a|,
+// between the smallest and the largest phi_a; one axis: phi = phi_a, dS = dS_a, the shared
+// value itself.  e: what the ways' lengths count for beside S's changes (S level: no 0/0)
+KOKKOS_INLINE_FUNCTION
+void TrkHalf(const float *f, const TrkReal *ri, const TrkReal *rm, const float *xi,
+             const float *xm, const TrkReal e, TrkReal &phi, TrkReal &ds) {
+  TrkReal a = 0.0, b = 0.0, lo = 1.0e30, hi = 0.0, s = 0.0;
+  for (int d = 0; d < 3; ++d) {
+    const TrkReal p = f[2*d + (xi[d] >= 0)], q = f[2*d + (xm[d] >= 0)];
+    const TrkReal y = ri[d]/p - rm[d]/q, l = e*Kokkos::fabs(xi[d] - xm[d]);
+    a += Kokkos::fabs(ri[d] - rm[d]) + l;
+    b += Kokkos::fabs(y) + l/p;
+    s += y;
+    lo = Kokkos::fmin(lo, Kokkos::fmin(p, q));
+    hi = Kokkos::fmax(hi, Kokkos::fmax(p, q));
+  }
+  phi = (b > 0.0) ? Kokkos::fmin(Kokkos::fmax(a/b, lo), hi) : TrkReal(1.0);
+  ds = phi*s;
 }
 struct TrkSlope {TrkReal a, b, c;};          // slopes of S (half a cell)
 struct TrkLight {TrkReal i, d, s;};          // mean light, exit's D, exit's Sx
@@ -778,7 +822,11 @@ struct TrkData {
                                      // tallies of I = 1 are made without it
   bool told = false;                 // (TrkNodesCount)
   DvceArray1D<float> nw;             // with it: a cell's TRK_NW values
-  DvceArray1D<Real> eg;              // ray_trk_sf: a cell's E and dS/dE (until TrkNodes)
+  DvceArray1D<Real> eg;              // ray_trk_sf: a cell's E and dS/dE (until TrkNodes), ne
+  int ne = 2;                        // numbers; TRK_LD: + ln kappa, its slope (VetRhoSlope)
+  bool ld = false;                   // TEST TRK_LD: the walks by dp (as wall)
+  DvceArray1D<float> dp;             // six depth factors a cell (TrkHalf), a slot's lanes
+                                     // side by side as nw's
   DvceArray1D<TrkReal> qs;           // with it, as q: a crossing's mean S less the cell's
   DvceArray1D<TrkCell> st;           // (2*line + way, lane): D, Sx where a piece ended
   bool loc = false;                  // I^0 = S everywhere (rays_td_init = local)

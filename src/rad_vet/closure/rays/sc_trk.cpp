@@ -44,6 +44,7 @@
 #include "outputs/io_wrapper.hpp"
 #include "coordinates/coordinates.hpp"
 #include "rad_vet/rad_vet.hpp"
+#include "rad_vet/matter/rad_vet_kirch.hpp"
 #include "rad_vet/solve/rad_vet_args.hpp"
 #include "rad_vet/closure/rad_vet_moments.hpp"
 #include "rad_vet/closure/rays/sc_segment.hpp"
@@ -1660,7 +1661,12 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
   TrkData &D = *trk;
   TrkScratch();
   D.wall = trk_wall && !cln_nbon;
-  if (D.mn != nullptr) {D.mn->wall = D.wall;}
+  D.ld = D.wall && trk_ld;
+  if (D.mn != nullptr) {
+    D.mn->wall = D.wall;
+    D.mn->ld = D.ld;
+    D.mn->ne = D.ne;
+  }
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int n1 = D.n1, n3 = D.n3;
   const TrkCells ce = D.ce;
@@ -1790,10 +1796,10 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
   if (D.nr > 1) {   // the other ranks' cells
     TrkPhase("ph:trk_gather");
     const int np = (dop ? 6 : 2) + (td ? (dop ? 5 : 2) : 0);
-    const int nc = dop ? 6 : 2, nv = np + (trk_sf ? 2 : 0);
+    const int nc = dop ? 6 : 2, nv = np + (trk_sf ? D.ne : 0);
     // (in the first tally, behind the slopes and the velocity: TrkScratch)
-    static_assert(TRK_N >= 9 + 15, "no room for the cells of all ranks");
-    const DvceArray1D<Real> gb(D.us[0].data() + 9*static_cast<size_t>(D.nc)*n3,
+    static_assert(TRK_N >= 11 + 15, "no room for the cells of all ranks");
+    const DvceArray1D<Real> gb(D.us[0].data() + (7 + D.ne)*static_cast<size_t>(D.nc)*n3,
                                nv*D.rb[D.nr]);
     if (gb.data() + gb.size() > D.us[0].data() + D.us[0].size()) {
       TrkFatal("no room for the cells of all ranks");
@@ -1825,7 +1831,7 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
             }
           }
           for (int l = 0; l < nv - np; ++l) {
-            gb(a + (np + l)*n) = eg(2*static_cast<int64_t>(t) + l);
+            gb(a + (np + l)*n) = eg((nv - np)*static_cast<int64_t>(t) + l);
           }
           if (nc > 2) {
             gb(a+2*n) = be(t).a; gb(a+3*n) = be(t).b;
@@ -1833,7 +1839,7 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
           }
         } else {
           for (int l = 0; l < nv - np; ++l) {
-            eg(2*static_cast<int64_t>(t) + l) = gb(a + (np + l)*n);
+            eg((nv - np)*static_cast<int64_t>(t) + l) = gb(a + (np + l)*n);
           }
           cs(t).chi = gb(a);
           cs(t).s = gb(a+n);
@@ -2040,7 +2046,12 @@ void TrkNodes(TrkData &D, const bool dop) {
   auto iv = D.iv;
   auto nw = D.nw;
   auto eg = D.eg;
-  const bool sfe = (D.eg.size() > 0);
+  const bool sfe = (D.eg.size() > 0), ld = D.ld;
+  const int64_t ne = D.ne;
+  if (ld && static_cast<int64_t>(D.dp.size()) != 6*nt) {
+    D.dp = DvceArray1D<float>("trk_dp", 6*nt);
+  }
+  auto dp = D.dp;
   const bool per = D.per, m0 = D.mir[0], m1 = D.mir[1];   // (per: with both m)
   // (TEST TRK_G: a cell's rises by 1 - e^-t of its own depth t along r)
   const bool tg1 = (std::getenv("TRK_G") != nullptr);
@@ -2051,7 +2062,7 @@ void TrkNodes(TrkData &D, const bool dop) {
     if (ce.Off(p)) {return;}
     auto at = [&](const int64_t c) {
       TrkCell o = cs(c);
-      if (sfe) {o.s = eg(2*c);}
+      if (sfe) {o.s = eg(ne*c);}
       return o;
     };
     const TrkCell c0 = at(t);
@@ -2084,6 +2095,57 @@ void TrkNodes(TrkData &D, const bool dop) {
       o.s /= v;
       return o;
     };
+    float ph[6] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
+    if (ld) {   // (the depths to the six neighbours' centres, VetKirch; none there: 1)
+      struct Gas {Real x, s, k, g;};   // (ln chi, ln S, ln kappa, its slope)
+      auto own = [&](const int64_t c) {
+        const TrkCell y = cs(c);
+        return Gas{log(static_cast<Real>(y.chi)), log(fmax(static_cast<Real>(y.s), 1.0e-300)),
+                   eg(ne*c+2), eg(ne*c+3)};
+      };
+      auto gas = [&](const TrkPos &x) {return own(one ? ce.Cell(x)/ce.n : ce.Cell(x));};
+      auto side = [&](const TrkPos &x) {   // (as column: finer cells by their mean)
+        TrkPos a = x;
+        const int n0 = ce.sh(p.i).n2, n2 = ce.sh(x.i).n2;
+        if (n2 <= n0) {
+          a.j = x.j/(n0/n2);
+          a.k = x.k/(n0/n2);
+          return gas(a);
+        }
+        const int q = n2/n0;
+        Gas o = {0.0, 0.0, 0.0, 0.0};
+        for (int b = 0; b < q*q; ++b) {
+          a.j = x.j*q + b/q;
+          a.k = x.k*q + b % q;
+          const Gas e = gas(a);
+          o.x += e.x/(q*q);
+          o.s += e.s/(q*q);
+          o.k += e.k/(q*q);
+          o.g += e.g/(q*q);
+        }
+        return o;
+      };
+      const Gas g0 = own(t);
+      for (int f = 0; f < 6; ++f) {
+        TrkPos x = p;
+        Real h0 = 1.0, h1 = 1.0;   // (in one shell the widths are alike)
+        if (f < 2) {
+          x.i = p.i + 2*f - 1;
+          if (per) {x.i = (x.i + n1) % n1;}
+          if (x.i < 0 || x.i >= n1) {continue;}
+          h0 = hr(p.i);
+          h1 = hr(x.i);
+        } else {
+          if (one) {continue;}
+          x = ce.Next(p, f);
+          if (ce.Off(x)) {continue;}
+        }
+        const Gas g = (f < 2) ? side(x) : gas(x);
+        ph[f] = static_cast<float>(VetKirch(g0.x, g0.s, g0.k, g0.g, g.x, g.s, g.k, g.g,
+                                            h0*exp(g0.x), h1*exp(g.x)));
+      }
+      for (int f = 0; f < 6; ++f) {dp((t/n3*6 + f)*n3 + t % n3) = ph[f];}
+    }
     Real w[TRK_NW], s[TRK_NW];   // sums of 1/delta, S/delta
     for (int b = 0; b < 3; ++b) {
       for (int c = 0; c < 3; ++c) {
@@ -2133,7 +2195,7 @@ void TrkNodes(TrkData &D, const bool dop) {
       f = g*g;
     }
     if (sfe) {
-      const Real g = eg(2*t+1)*(tg1 ? -Kokkos::expm1(-c0.chi*hr(p.i)) : 1.0);
+      const Real g = eg(ne*t+1)*(tg1 ? -Kokkos::expm1(-0.5*(ph[0] + ph[1])*c0.chi*hr(p.i)) : 1.0);
       const Real lo = -(1.0 - 1.0e-6)*cs(t).s;
       for (int e = 0; e < TRK_NW; ++e) {s[e] /= w[e];}
       // (at the lines' two ends no cell beyond: E goes on as it came to the cell's middle;
@@ -2572,13 +2634,15 @@ static int64_t TrkRungLight(const TrkData &D, const bool td) {
 static int64_t TrkScratchMean(const TrkData &D) {
   return D.nq*static_cast<int64_t>(sizeof(Real))/static_cast<int64_t>(sizeof(TrkLight)) + 1;
 }
-static int64_t TrkScratchSource(const TrkData &D, const bool td, const bool wall) {
+static int64_t TrkScratchSource(const TrkData &D, const bool td, const bool wall,
+                                const bool ld) {
   const int64_t nt = static_cast<int64_t>(D.nc)*D.n3, nl = static_cast<int64_t>(D.nl)*D.n3;
   return TrkReals<TrkCell>(nt) +
          TrkReals<TrkOne>(nt) +
          TrkReals<TrkCell>(2*nl) +
          TrkReals<TrkCell>(static_cast<int64_t>(D.bent.size())*D.n3) + TrkAlign(TrkRungLight(D, td)) +
          (wall ? TrkReals<float>(TRK_NW*nt) + TrkReals<TrkReal>(TrkScratchMean(D)) : 0) +
+         (ld ? TrkReals<float>(6*nt) : 0) +
          (td ? TrkReals<TrkRate>(nt) + TrkReals<float>(4*nl) + TrkReals<float>(6*nl) : 0);
 }
 
@@ -2588,7 +2652,7 @@ int64_t RadiationVet::TrkScratchNeed() const {
   const int64_t nus = trk->us.size();
   return TrkAlign(marena_sw + MemArenaBuildNeed() + MemArenaTailNeed()) +
          nus*TrkAlign(trk->nu) + TrkAlign(TrkScratchLight(*trk)) +
-         TrkScratchSource(*trk, trk_old != 0, trk_wall);
+         TrkScratchSource(*trk, trk_old != 0, trk_wall, trk_ld);
 }
 
 void RadiationVet::TrkScratch() {
@@ -2632,6 +2696,7 @@ void RadiationVet::TrkScratch() {
     }
     if (trk_wall) {
       src(D.nw, "trk_nw", TRK_NW*nt);
+      if (trk_ld) {src(D.dp, "trk_dp", 6*nt);}
       src(D.qs, "trk_qs", TrkScratchMean(D));
       if (D.mn != nullptr) {D.mn->qs = D.qs;}
     }
@@ -2652,7 +2717,8 @@ void RadiationVet::TrkScratch() {
     const int64_t nt = static_cast<int64_t>(D.nc)*D.n3;
     D.gd = DvceArray1D<TrkSlope>(reinterpret_cast<TrkSlope *>(D.us[0].data()), nt);
     D.be = DvceArray1D<TrkVec>(reinterpret_cast<TrkVec *>(D.us[0].data() + 3*nt), nt);
-    if (trk_sf) {D.eg = DvceArray1D<Real>(D.us[0].data() + 7*nt, 2*nt);}
+    D.ne = trk_ld ? 4 : 2;
+    if (trk_sf) {D.eg = DvceArray1D<Real>(D.us[0].data() + 7*nt, D.ne*nt);}
   }
   if (D.nr > 1) {D.rv = TrkSecond(D) ? D.us[1] : DvceArray1D<Real>(q.data(), D.nv);}
 }
@@ -2670,6 +2736,7 @@ void RadiationVet::TrkScratchDrop() {
   trk->rv = DvceArray1D<Real>();
   trk->nw = DvceArray1D<float>();
   trk->eg = DvceArray1D<Real>();
+  trk->dp = DvceArray1D<float>();
   trk->qs = DvceArray1D<TrkReal>();
   if (trk->mn != nullptr) {trk->mn->qs = trk->qs;}
   trk->cs = trk->st = trk->b0 = DvceArray1D<TrkCell>();

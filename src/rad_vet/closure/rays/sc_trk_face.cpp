@@ -200,6 +200,7 @@ void RadiationVet::TrkFaceRise(TrkData &D) {
   const TrkCells ce = D.ce;
   auto org = D.org;
   auto eg = D.eg;
+  const int64_t ne = D.ne;
   auto v = vray_cs;
   par_for("trk_rise", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke, id.js,
           id.je, id.is, id.ie,
@@ -207,8 +208,8 @@ void RadiationVet::TrkFaceRise(TrkData &D) {
     if (org(m,0) + i < id.is) {return;}   // (below the lines)
     const int64_t t = ce.Num(org(m,0) + i - id.is, org(m,1) + j - id.js,
                              org(m,2) + k - id.ks);
-    eg(2*t) = exp(v(m,5,k,j,i));
-    eg(2*t+1) = v(m,6,k,j,i);
+    eg(ne*t) = exp(v(m,5,k,j,i));
+    for (int l = 1; l < ne; ++l) {eg(ne*t+l) = v(m,5+l,k,j,i);}
   });
 }
 

@@ -121,8 +121,8 @@ void RadiationVet::VetRayInit() {
   const int c3 = (indcs.nx3 > 1) ? (indcs.nx3 + 2*indcs.ng) : 1;
   // (a moving gas: also beta, each ray cell its own Gamma, ScLab)
   // (by the fluid, not gas_feedback: a steady relaxation turns that off around here)
-  // (ray_trk_sf: + ln E, dS/dE)
-  const int ncs = trk_sf ? 7 : FluidRef::Get(pmy_pack).on ? 5 : 2;
+  // (ray_trk_sf: + ln E, dS/dE; TRK_LD: + ln kappa, VetRhoSlope)
+  const int ncs = trk_sf ? (trk_ld ? 9 : 7) : FluidRef::Get(pmy_pack).on ? 5 : 2;
   // (a shape: MemArenaTail allocates it)
   vray_cs = DvceArray5D<Real>(static_cast<Real *>(nullptr), nmb, ncs, c3, c2, c1);
   RV_REALLOC(vray_cs_c, nmb, ncs, 1, 1, 1);
@@ -395,6 +395,14 @@ void RadiationVet::VetRaySource(const bool cut) {
     Kokkos::deep_copy(trk_fz, 1.0);
   }
   auto fz = trk_fz;
+  // TEST TRK_LD: slots 7, 8, what the depth between two centres asks of a cell (VetKirch)
+  const bool kd = trk_ld, kph = kd && KirchPhi();
+  DvceArray5D<Real> rs;
+  if (kph) rs = KirchShare();
+  const int otype = opacity_type;
+  const VetOpacTab ot = otab;
+  const Real kpp = kappa_p, kpe = kappa_e, kpf = kappa_f, kps = kappa_s;
+  const Real rref = opac_rho_ref, tref = opac_t_ref, oaa = opac_a, obb = opac_b;
   auto cnt = vray_cnt;
   Kokkos::deep_copy(DevExeSpace(), Kokkos::subview(cnt, 2), 0.0);
   // (merged lateral groups: one T root per group, as NewtonUpdate's; a first pass leaves
@@ -449,7 +457,7 @@ void RadiationVet::VetRaySource(const bool cut) {
       }
       if (!opac_zero_) {e += ba*e - 2.0*bf;}
     }
-    Real s = e, dse = 1.0;
+    Real s = e, dse = 1.0, tkd = iw_(m,VET_IW_TP,k,j,i);
     if (thermal) {
       Real tg = iw_(m,VET_IW_TP,k,j,i);
       if (gx) {
@@ -463,6 +471,7 @@ void RadiationVet::VetRaySource(const bool cut) {
         tg = ExchangeTemperature(eos, uh(m,IDN,k,j,i), hc*opac_(m,VET_OP_P,k,j,i)*ar,
                                  ml ? mq(m,0,k,j,i) : ei, tg, rtol);
       }
+      tkd = tg;
       Real t2 = tg*tg;
       z += tg + opac_(m,VET_OP_P,k,j,i) + opac_(m,VET_OP_E,k,j,i);
       // rt:I (Ma et al. 2025, eq. rt:I): the comoving source rho [(kP B' - kE J') + (kF +
@@ -487,6 +496,15 @@ void RadiationVet::VetRaySource(const bool cut) {
       fz(m,5,k,j,i) = dse;
       cs_(m,5,k,j,i) = log(fmax(e, 1.0e-300));
       cs_(m,6,k,j,i) = dse;
+    }
+    if (kd) {
+      const Real d = uh(m,IDN,k,j,i);
+      cs_(m,7,k,j,i) = log(fmax(iw_(m,VET_IW_KT,k,j,i), 1.0e-300)/d);
+      cs_(m,8,k,j,i) = VetKapSlope(otype, ot, eos, d, tkd, kpp, kpe, kpf, kps, rref, tref,
+                                   oaa, obb);
+      if (kph) {
+        cs_(m,8,k,j,i) = VetRhoSlope(cs_(m,8,k,j,i), rs(m,0,k,j,i), rs(m,1,k,j,i));
+      }
     }
     cs_(m,0,k,j,i) = log(chi);
     // floor relative to the cell's E: a clipped S (cold gas under hot light) must not
