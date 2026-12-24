@@ -4206,7 +4206,8 @@ void RadiationVet::TrkClosure() {
   auto sc = D.cs;
   auto ar = D.ar;
   const int n1 = D.n1, ic = D.ic, i00 = D.i0;
-  const bool cm = D.wall && (std::getenv("TRK_CM") != nullptr);
+  const bool cm = D.wall && (std::getenv("TRK_CM") != nullptr) &&
+                  (std::getenv("TRK_CK") == nullptr);
   const Real w4 = D.w/(4.0*M_PI);
   auto valid = cln_v;
   auto iw_ = iw;
