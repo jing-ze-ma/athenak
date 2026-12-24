@@ -563,7 +563,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         if constexpr (GW >= 2*TRK_WALL) {
           Dp = c.xa*(c.sin - (c.sm - c.sin)/c.d1) - Sa;
         } else {
-          Dp = c.xa*(c.sin - (WALL ? 2.0*(c.sm - c.sin) : c.sout - c.sin)/c.d) - Sa;
+          Dp = c.xa*(c.sin - ((GW >= TRK_WALL) ? 2.0*(c.sm - c.sin) : c.sout - c.sin)/c.d) - Sa;
         }
         if constexpr (TD) {   // (the pasts' the same, and the lag at rest with them)
           const TrkTwo hv = lag();
@@ -587,7 +587,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         }
         if (fresh) {put(b, Sa + Dp + El, Dp + El, Sa);}   // (through the cut face: the cell below's exit)
       }
-      if constexpr (G == TRK_CART) {if (cut && beam) {Dp += bm(l,a);}}
+      if constexpr (GW % TRK_WALL == TRK_CART) {if (cut && beam) {Dp += bm(l,a);}}
       if (cut) {b0(static_cast<size_t>(core(l) - 1)*n3 + a) = TrkCell{Dp + El, Sa};}
     }
     for (int m = P.n; ; ) {
@@ -897,7 +897,7 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
     (void) ne; (void) qs;
     const int c = t/n3, k = t % n3;   // (the slot, the lane)
     const TrkSlt pl = ce.sl(c);
-    if constexpr (G == TRK_CART) {if (ce.Off(ce.Pos(t))) {return;}}
+    if constexpr (GW % TRK_WALL == TRK_CART) {if (ce.Off(ce.Pos(t))) {return;}}
     const size_t oc = ob + 6*static_cast<size_t>(c);
     unsigned e = off(oc);
     const unsigned e1 = off(oc + 6);
@@ -1033,7 +1033,7 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
     const TrkSlt pl = ce.sl(c);
     const TrkShell h = ce.sh(pl.i);
     const int64_t tc = one ? static_cast<int64_t>(c)*ce.n : t;
-    if constexpr (G == TRK_CART) {if (ce.Off(ce.Pos(tc))) {return;}}
+    if constexpr (GW % TRK_WALL == TRK_CART) {if (ce.Off(ce.Pos(tc))) {return;}}
     if (add && pl.i < n1 - 1 && ce.sh(pl.i+1).n2 == h.n2) {
       // the light up: in the low r face of the cell above, the same slot of its shell
       const int up = ce.sh(pl.i+1).c0 - h.c0;
