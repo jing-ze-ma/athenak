@@ -801,6 +801,7 @@ void RadiationVet::TrkSetup(int i0) {
     pin_rcut_->SetInteger("rad_vet", "ray_td_base", i0);
   }
   D.i0 = trk_i0 = i0;
+  if (trk_i00 < 0) {trk_i00 = i0;}
   const int nsh = pm->layered ? pm->lay_nrow*id.nx1 : mi.nx1;   // the mesh's shells
   const int n1 = nsh - i0, n2 = mi.nx2, n3f = mi.nx3*pm->npanels;   // (its finest cells)
   int fm = 1;   // the coarsest layer (of the whole mesh: the same lanes for any i0)
@@ -3090,6 +3091,25 @@ void RadiationVet::TrkThin() {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn bool RadiationVet::TrkLower
+//! \brief static lines, a fresh start's first step: has the ray cut fallen below the lines the
+//! try began with?  Two bases have two sets of lines through the gas above (the light between
+//! their radii comes along other ones), so the closure the try took is not that of the lines
+//! it ended with; the first step then begins again on the lower ones
+
+bool RadiationVet::TrkLower() {
+  if (trk_old != 0 || trk == nullptr || pmy_pack->pmesh->ncycle != 0) {return false;}
+  const int j0 = (trk_low >= 0) ? trk_low : trk_i00;
+  if (j0 < 0 || trk->i0 >= j0) {return false;}
+  trk_low = trk_0[0] = trk->i0;
+  if (global_variable::my_rank == 0) {
+    std::printf("HRFLUX first step: the ray cut fell below the lines' first shell %d; begun "
+                "again on lines from shell %d\n", j0, trk_low);
+  }
+  return true;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::TrkRedo
 //! \brief the first step's redos (ClosureRedo) take I^0 again: on the lines and with the
 //! ray cut it was made with
@@ -3347,10 +3367,11 @@ void RadiationVet::TrkPass() {
     TrkRungSet(k);
   }
   // (the cut near the lines' base, or far above it; static lines: the base a repeated step
-  // began with)
-  const int j0 = (trk_old == 0 && trk_i0 >= 0) ? trk_i0 : trk->i0;
+  // began with, the first step the lowest one its tries needed, TrkLower)
+  const bool low = trk_old == 0 && trk_low >= 0 && pmy_pack->pmesh->ncycle == 0;
+  const int j0 = low ? trk_low : (trk_old == 0 && trk_i0 >= 0) ? trk_i0 : trk->i0;
   const bool base = (j0 > 0 && vray_icut < j0 + 2) ||
-                    TrkBase() > j0 + 2*std::max(cln_rcut_pad, 1);
+                    (!low && TrkBase() > j0 + 2*std::max(cln_rcut_pad, 1));
   const bool moved = base || j0 != trk->i0 ||
                      (TrkPhoto() && trk->rung != trk_rung);
   bool lag = false;

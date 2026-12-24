@@ -1035,6 +1035,22 @@ bool RadiationVet::ClosureRedo() {
     if (vgd_trk) {TrkRedo(true);}
   }
   HrTdAccept();
+  auto start = [&]() {   // I^0 back
+    vgd_tdp = RayArr5D();
+    vgd_tds = RayArr5D();
+    vgd_tds = RayArr5D(Kokkos::view_alloc("vet_hr_tds", Kokkos::WithoutInitializing),
+                       vgd_td0h.layout());
+    Kokkos::deep_copy(vgd_tds, vgd_td0h);
+    vgd_tdb0 = vgd_td0b;   // (with its layout: the cut may have moved in between)
+    vgd_tdm = vgd_td0m;
+    vgd_tdmh = vgd_td0mh;
+    if (pin_rcut_ != nullptr) pin_rcut_->SetInteger("rad_vet", "ray_td_base", vgd_tdb0);
+    if (vgd_trk) {TrkRedo(false);}
+  };
+  if (vgd_trk && TrkLower() && cln_redo_n == 0) {   // (the first try once more, as the first)
+    start();
+    return true;
+  }
   auto a = cln_mc, b = cln_redo_c;
   Real d = 0.0, rn[CLN_J + 1][2] = {}, sc[CLN_J + 1] = {};
   for (int n = CLN_D11; n <= CLN_J; ++n) {   // D, H+-, J: the closure's moments
@@ -1133,16 +1149,7 @@ bool RadiationVet::ClosureRedo() {
     vgd_td0m = DvceArray1D<int>();
     return false;
   }
-  vgd_tdp = RayArr5D();
-  vgd_tds = RayArr5D();
-  vgd_tds = RayArr5D(Kokkos::view_alloc("vet_hr_tds", Kokkos::WithoutInitializing),
-                     vgd_td0h.layout());
-  Kokkos::deep_copy(vgd_tds, vgd_td0h);
-  vgd_tdb0 = vgd_td0b;   // (with its layout: the cut may have moved in between)
-  vgd_tdm = vgd_td0m;
-  vgd_tdmh = vgd_td0mh;
-  if (pin_rcut_ != nullptr) pin_rcut_->SetInteger("rad_vet", "ray_td_base", vgd_tdb0);
-  if (vgd_trk) {TrkRedo(false);}
+  start();
   if (cln_redo_r.size() != b.size()) {
     cln_redo_o = decltype(cln_redo_o)(Kokkos::view_alloc("vet_hr_redo_o",
                                       Kokkos::WithoutInitializing), b.layout());

@@ -1376,6 +1376,8 @@ class RadiationVet {
   int trk_rung = -2;
   int trk_rungl = -2;     // (a restart: that of the file's lines, on which its lag lies)
   int trk_i0 = -1;        // the lines' first shell (also in a repeated step's copy)
+  int trk_i00 = -1, trk_low = -1;   // that of the run's first lines; the lowest one the
+                          // first step's tries needed (TrkLower; in no copy)
   int trk_own = 0;         // ray_trk_own: shells below this one have tangents of their own
   // the lines know the photosphere's rung: to merge above it, or for own tangents below
   bool TrkPhoto() const {return vgd_slab != 1 && (trk_merge || trk_own < 0);}   // (a box: no
@@ -1436,6 +1438,7 @@ class RadiationVet {
   int trk_0[4] = {0, 0, -1, 0};
   HostArray1D<float> trk_0l;
   void TrkRedo(const bool save);
+  bool TrkLower();
   void TrkLeaves(TrkData &D, const Real top, const std::function<void(int)> &walk,
                  const bool sides = true);
   void TrkLayOwn(const int ib, const DvceArray1D<Real> &own);
