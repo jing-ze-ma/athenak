@@ -434,13 +434,14 @@ SolveArgs RadiationVet::MakeArgs() {
 //! Free of r and phi and written so, with the mesh's own dphi: the same bits in every
 //! MeshBlock layout.  A periodic theta wedge's top face takes the mesh's bottom face's
 //! (its sums are that face's, through the ghost).  hs: the axisymmetric cell of width w holds columns of width dw (the
-//! overlap foot; else w).  Made once, and again where dw changes; not before the mesh's
+//! tracks' TrkColumn, the overlap foot; else w).  Made once, and again where dw changes; not before the mesh's
 //! arrays are
 
 void RadiationVet::FaceTilt(const SolveArgs &x) {
   auto *pm = pmy_pack->pmesh;
-  const bool axi = !pm->three_d, fo = axi && vgd_lg.on;
-  const Real w = pm->mesh_size.x3max - pm->mesh_size.x3min, dw = fo ? vgd_lg.dx3 : w;
+  const bool axi = !pm->three_d, fo = axi && (vgd_trk || vgd_lg.on);
+  const Real w = pm->mesh_size.x3max - pm->mesh_size.x3min, dw = !fo ? w :
+             (vgd_trk ? TrkColumn() : vgd_lg.dx3);
   auto &id = pm->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, n2 = id.je + 2;
   if (x.x2f.extent_int(0) != nmb || x.x2v.extent_int(0) != nmb) {return;}

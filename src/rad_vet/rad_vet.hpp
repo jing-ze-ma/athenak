@@ -923,6 +923,7 @@ class RadiationVet {
   DvceArray4D<Real> cln_ftl;   // sph: (m, dir, b, j) the rays' face vector a.e_b/area
   Real cln_ftw = -1.0;         // the column width it was made with
   void FaceTilt(const SolveArgs &x);
+  Real TrkColumn() const;
   // (the gas-coupled passes < cln_optn remake opacities and face coefficients)
   bool PassCoefs() const {return cln_feedback;}
   bool cln_cearly = false;     // closure_early: stage 2's sweep after pass 0 where stage

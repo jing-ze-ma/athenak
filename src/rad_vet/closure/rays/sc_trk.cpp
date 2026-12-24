@@ -842,6 +842,20 @@ void TrkBeams(TrkData &D, const std::vector<trk::Line> &ln, const Mesh *pm,
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real RadiationVet::TrkColumn
+//! \brief a sphere of one cell along x3: the width in phi of the column that the lines cross
+//! (through its phi faces they go on in it): a whole part of the cell's, about as wide as
+//! the cell is along theta.  In the whole width a line's direction, held in the frame of the
+//! cell's centre, would turn against the radius by up to half of it
+
+Real RadiationVet::TrkColumn() const {
+  const auto &m = pmy_pack->pmesh->mesh_size;
+  const Real w = m.x3max - m.x3min;
+  const Real d = (m.x2max - m.x2min)/pmy_pack->pmesh->mesh_indcs.nx2;
+  return w/std::max(1L, std::lround(w/d));
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::TrkSetup
 //! \brief the lines of the global mesh from shell i0 up and the tables of the own ones.
 //! i0: ray_cut_pad shells under the ray cut, so that it can move; none below it
@@ -1065,7 +1079,7 @@ void RadiationVet::TrkSetup(int i0) {
   for (int j = 0; j <= n2/2; ++j) {Mc.tn.push_back(j == n2/2 ? 1.0 : tan(0.25*M_PI*(2.0*j)/n2));}
   M.ta = ms.x2min;
   M.dt = (ms.x2max - ms.x2min)/n2;
-  M.dp = (ms.x3max - ms.x3min)/n3f;
+  M.dp = (flat && !box) ? TrkColumn() : (ms.x3max - ms.x3min)/n3f;
   M.rf = D.rf;
   Mb.h[0] = M.dt; Mb.h[1] = M.dp;
   Mb.f = M.f; Mb.rf = D.rf;
