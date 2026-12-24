@@ -1746,7 +1746,9 @@ void RadiationVet::TrkSetup(int i0) {
   // the tallies of I = 1: the same for every lane, of all lines on every rank
   {
     const TrkStore q = {D.q, n3};
-    const int64_t nq = D.nq*sizeof(Real)/sizeof(TrkLight);   // (D.q may be longer: D.rv)
+    // (D.q may be longer: D.rv; whole rows alone, as TrkRanges: a row's exits lie behind its
+    // lanes' light, those of a part of one beyond the store's end)
+    const int64_t nq = D.nq*sizeof(Real)/sizeof(TrkLight)/n3*n3;
     Kokkos::parallel_for("trk_q1", Kokkos::RangePolicy<DevExeSpace,
                          Kokkos::IndexType<int64_t>>(0, nq),
     KOKKOS_LAMBDA(const int64_t t) {q.Put(t/n3, t % n3, TrkLight{1.0, 0.0, 1.0});});
