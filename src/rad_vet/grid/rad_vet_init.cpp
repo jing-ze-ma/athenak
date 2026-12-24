@@ -403,13 +403,12 @@ SolveArgs RadiationVet::MakeArgs() {
 //! cross (RayFaceSums's) in the local basis there, per face area: a.e_b/A (FaceRayPi).
 //! Free of r and phi and written so, with the mesh's own dphi: the same bits in every
 //! MeshBlock layout.  A periodic theta wedge's top face takes the mesh's bottom face's
-//! (its sums are that face's, through the ghost).  hs: the axisymmetric cell of width w holds columns of width dw (the
-//! overlap foot; else w).  Made once, and again where dw changes; not before the mesh's
-//! arrays are
+//! (its sums are that face's, through the ghost).  hs: the axisymmetric cell of width w
+//! holds columns of width dw (TrkColumn).  Made once, not before the mesh's arrays are
 
 void RadiationVet::FaceTilt(const SolveArgs &x) {
   auto *pm = pmy_pack->pmesh;
-  const bool axi = !pm->three_d, fo = axi;
+  const bool axi = !pm->three_d;
   const Real w = pm->mesh_size.x3max - pm->mesh_size.x3min, dw = axi ? TrkColumn() : w;
   auto &id = pm->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack, n2 = id.je + 2;
@@ -420,7 +419,7 @@ void RadiationVet::FaceTilt(const SolveArgs &x) {
   RV_REALLOC(cln_ftl, nmb, 3, 3, n2);
   cln_ftw = dw;
   const Real sw = std::sin(0.5*w)/(0.5*w), sdw = std::sin(0.5*dw)/(0.5*dw);
-  const Real hs = axi ? (fo ? sdw : 1.0)/sw : 1.0, gp = axi ? (fo ? w/dw : 1.0/sw) : 1.0;
+  const Real hs = axi ? sdw/sw : 1.0, gp = axi ? w/dw : 1.0;
   // (a block's dphi: the mesh's over its power of two, not from its own edges)
   DvceArray1D<Real> dp("cln_ftdp", nmb);
   auto hp = Kokkos::create_mirror_view(dp);

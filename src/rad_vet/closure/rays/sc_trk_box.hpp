@@ -163,8 +163,13 @@ inline Set BoxLines(const MeshBox &M, const int nmu, const int npsi, const int n
         int qf = q, st = 0, sf = 0;
         if (q >= npsi/2 + 1 - o1) {qf = npsi - o1 - q; sf = 1;}
         if (qf >= h + 1 - o1) {qf = npsi/2 - o1 - qf; st = 1;}
-        const int fb = im*(h + 1 - o1) + qf;
+        // (x2 and x3 are alike: psi and 90 deg - psi, one of the two exchanged, have each
+        // other's places)
+        const int qs = flat ? qf : std::min(qf, h - 1 - qf), nq = flat ? h + 1 : (h + 1)/2;
+        const int fb = im*nq + qs;
         double p[2] = {fr(0.5 + q1*fb), fr(0.5 + q2*fb)};
+        if (qf != qs) {std::swap(p[0], p[1]);}
+        if (!flat && 2*qf == h - 1) {p[1] = p[0];}
         if (st) {p[0] = 1.0 - p[0];}
         if (sf) {p[1] = 1.0 - p[1];}
         const double v = Azimuth(flat, q, npsi), sn = sqrt((1.0 - mu[im])*(1.0 + mu[im]));

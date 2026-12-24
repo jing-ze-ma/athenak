@@ -1079,7 +1079,7 @@ void RadiationVet::TrkSetup(int i0) {
   for (int j = 0; j <= n2/2; ++j) {Mc.tn.push_back(j == n2/2 ? 1.0 : tan(0.25*M_PI*(2.0*j)/n2));}
   M.ta = ms.x2min;
   M.dt = (ms.x2max - ms.x2min)/n2;
-  M.dp = (ms.x3max - ms.x3min)/n3f;
+  M.dp = (flat && !box) ? TrkColumn() : (ms.x3max - ms.x3min)/n3f;
   M.rf = D.rf;
   Mb.h[0] = M.dt; Mb.h[1] = M.dp;
   Mb.f = M.f; Mb.rf = D.rf;
