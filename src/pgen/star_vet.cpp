@@ -26,9 +26,10 @@
 //!     everywhere; E = a T(rho,eint)^4 is set here from the run's own EOS;
 //!   * force_reference = wb_arad with the reference acceleration a_ref = kappa_t F_r/c
 //!     of that column, delivered through the EFFECTIVE potential of the x1
-//!     well-balanced pair Phi_eff = Phi - int a_ref dr (<rad_vet> then applies only the
-//!     residual).  The pgen also gives the reference WORK (fref_wsplit_ok), which is what
-//!     lets <rad_vet>/force_reference_work = split be accepted;
+//!     well-balanced pair Phi_eff = Phi - sum a_ref dr, summed cell by cell from the
+//!     very a_ref (StarPhiMatch) that <rad_vet> takes off to apply only the residual.
+//!     The pgen also gives the reference WORK (fref_wsplit_ok), which is what lets
+//!     <rad_vet>/force_reference_work = split be accepted;
 //!   * x1 boundaries (ix1_bc = ox1_bc = user): inner = closed hydro wall carrying the
 //!     scaled initial profile, the luminosity entering through the face flux
 //!     (<rad_vet>/implicit_bc_x1min = flux, implicit_flux_x1min = L/(4 pi r_in^2));
@@ -435,7 +436,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       StarFatal(os.str(), __FILE__, __LINE__);
     }
   }
-  // tau from the top face, r_int (tau = star_tau_int), Phi_eff = Phi - int a_ref dr
+  // tau from the top face, r_int (tau = star_tau_int); cum = int kt F/c dr of the column
   std::vector<Real> tau(nf, 0.0), aref(nf), cum(nf, 0.0);
   for (int n=0; n<nf; ++n) aref[n] = hkt(n)*hF[n]/cl;
   // the module form in the thin atmosphere (hatm_f = 1 elsewhere)
@@ -455,13 +456,6 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     }
   }
   for (int n=1; n<nf; ++n) cum[n] = cum[n-1] + 0.5*star_dr_*(aref[n-1] + aref[n]);
-  Real cin = 0.0;
-  {
-    const Real x = (star_rin_ - star_rlo_)/star_dr_;
-    int i = std::min(std::max(static_cast<int>(floor(x)), 0), nf - 2);
-    const Real w = x - i;
-    cin = (1.0 - w)*cum[i] + w*cum[i+1];
-  }
   // star_gm_column: G m(r) and Phi(r) of the column on the fine grid (trapezoid sums,
   // both zero-referenced at r_in like the point-mass Phi = GM (1/r_in - 1/r))
   auto &hphig = col.hphig;
@@ -503,18 +497,6 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
                 << " code), static monopole of the initial column" << std::endl;
     }
   }
-  DvceArray1D<Real> cphi("star_phieff", nf);
-  {
-    auto hp = Kokkos::create_mirror_view(cphi);
-    for (int n=0; n<nf; ++n) {
-      if (star_gmc_) {
-        hp(n) = hphig[n] - (cum[n] - cin);
-      } else {
-        hp(n) = star_gm_*(1.0/star_rin_ - 1.0/hr[n]) - (cum[n] - cin);
-      }
-    }
-    Kokkos::deep_copy(cphi, hp);
-  }
 
   // ---- potentials: the TRUE one (etotgrav, the WB default) ...
   auto &x1v = pmbp->pcoord->x1v;
@@ -551,20 +533,13 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
       if (k == n3m1) ph3(m,k+1,j,i) = pc;
     });
   }
-  // ... and the EFFECTIVE one of the x1 well-balanced pair
+  // ... and the EFFECTIVE one of the x1 well-balanced pair, from a_ref below
   const Real rlo = star_rlo_, dr = star_dr_;
-  {
-    ph->EnableWBEffectivePotential();
-    auto pwc = ph->phicc_wb, pwf = ph->phi_wb_x1f;
-    par_for("star_phieff", DevExeSpace(), 0, nmb1, 0, n3m1, 0, n2m1, 0, n1m1,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      pwc(m,k,j,i) = StarLinInterp(cphi, rlo, dr, nf, x1v(m,i));
-      pwf(m,k,j,i) = StarLinInterp(cphi, rlo, dr, nf, x1f(m,i));
-      if (i == n1m1) pwf(m,k,j,i+1) = StarLinInterp(cphi, rlo, dr, nf, x1f(m,i+1));
-    });
-  }
+  ph->EnableWBEffectivePotential();
   // the reference acceleration, face form: kt(cell) (F(r_l) + F(r_r))/(2c), from the
-  // INITIAL column (identical on a restart)
+  // INITIAL column (identical on a restart); Phi_eff is built from it (StarPhiMatch), so
+  // that the hydro adds in every cell what the radiation takes off
+  std::vector<Real> aref0;
   {
     DvceArray4D<Real> aref_d("star_aref", nmb1+1, n3m1+1, n2m1+1, n1m1+1);
     par_for("star_aref", DevExeSpace(), 0, nmb1, 0, n3m1, 0, n2m1, 0, n1m1,
@@ -590,6 +565,7 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
     // which resolves force_reference_work = auto
     pvet->fref_wsplit_ok = true;
     pvet->SetForceReference(aref_d);
+    aref0 = StarPhiMatch(pmbp, star_rin_);
   }
 
   // ---- problem/star_ic_balance (StarBalance; default false)
@@ -681,6 +657,12 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
                 "star_ic_equil trailer", __FILE__, __LINE__);
     }
   }
+  // star_phi_cells: the record that Phi_eff comes from a_ref cell by cell.  An older
+  // restart file has none: its run took Phi_eff from the column's own integral of
+  // kt F/c, so that its gas felt the difference to a_ref, which ends at this restart
+  if (!restart || pin->DoesParameterExist("problem","star_phi_cells")) {cum.clear();}
+  StarPhiReport(pmbp, aref0, cum);
+  pin->SetBoolean("problem","star_phi_cells",true);
   Real pw[2];
   if (restart && StarStripTrailer(pgen_rststate, kStarPicTag, 2, pw, true)) {
     star_pic_n0_ = -pw[0];

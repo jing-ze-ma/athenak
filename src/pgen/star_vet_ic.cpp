@@ -267,6 +267,77 @@ void StarAtmWrite(MeshBlockPack *pmbp, const int ia, const std::vector<Real> &a,
   Kokkos::deep_copy(pmbp->pradvet->arad_ref, har);
 }
 
+//! \fn std::vector<Real> StarPhiMatch
+//! \brief Phi_eff of the x1 WB pair from a_ref, cell by cell, ghosts included: over cell i
+//! the true potential's own difference minus a_ref,i dr, zero shift at the first face at
+//! or above rin.  The hydro then gives a cell rho a_ref,i, which is what the radiation
+//! solves take off: whatever a_ref is, it drops out.  (The integral of the column's
+//! kt F/c, resolved inside the cell, is another acceleration than a_ref = kt(x1v) F/c
+//! where the opacity varies within a cell, and the difference pushed the gas for the
+//! whole run.)  Returns a_ref of the global column
+
+std::vector<Real> StarPhiMatch(MeshBlockPack *pmbp, const Real rin) {
+  std::vector<Real> pc, pf, p0c, p0f, x1v, x1f, a;
+  StarAtmRadial(pmbp, pc, pf, p0c, p0f, x1v, x1f, a);
+  const int n1 = static_cast<int>(pc.size());
+  int i0 = pmbp->pmesh->mb_indcs.is;
+  while (i0 < n1 - 1 && x1f[i0] < rin*(1.0 - 1.0e-12)) {++i0;}
+  pf[i0] = p0f[i0];
+  for (int i=i0; i<n1; ++i) {
+    pf[i+1] = pf[i] + (p0f[i+1] - p0f[i]) - a[i]*(x1f[i+1] - x1f[i]);
+  }
+  for (int i=i0-1; i>=0; --i) {
+    pf[i] = pf[i+1] - (p0f[i+1] - p0f[i]) + a[i]*(x1f[i+1] - x1f[i]);
+  }
+  for (int i=0; i<n1; ++i) {
+    pc[i] = pf[i] + (p0c[i] - p0f[i]) - a[i]*(x1v[i] - x1f[i]);
+  }
+  std::vector<Real> aw(a);   // (StarAtmWrite from ia = -1: the face 0 too)
+  aw.insert(aw.begin(), 0.0);
+  StarAtmWrite(pmbp, -1, aw, pc, pf);
+  return a;
+}
+
+//! \fn void StarPhiReport
+//! \brief the start's line: the largest |a_hydro - a_ref|/g over the active cells, a_hydro
+//! the acceleration that Phi_eff gives the gas for the reference (round-off).  cum not
+//! empty: a restart file from before StarPhiMatch, whose run took Phi_eff from cum, the
+//! integral of the column's kt F/c: also what its gas felt in the cells that still hold
+//! the pgen's own a_ref (aref0)
+
+void StarPhiReport(MeshBlockPack *pmbp, const std::vector<Real> &aref0,
+                   const std::vector<Real> &cum) {
+  std::vector<Real> pc, pf, p0c, p0f, x1v, x1f, a;
+  StarAtmRadial(pmbp, pc, pf, p0c, p0f, x1v, x1f, a);
+  const int is = pmbp->pmesh->mb_indcs.is, ng = pmbp->pmesh->mb_indcs.ng;
+  const int ie = static_cast<int>(pc.size()) - 1 - ng;
+  auto old = [&](const Real r) {
+    int i;
+    Real w;
+    StarProfIdx(r, star_rlo_, star_dr_, star_nf_, i, w);
+    return (1.0 - w)*cum[i] + w*cum[i+1];
+  };
+  Real dn = 0.0, dm = 0.0, rn = x1v[is], rm = x1v[is];
+  for (int i=is; i<=ie; ++i) {
+    const Real dg = p0f[i+1] - p0f[i], ad = a[i]*(x1f[i+1] - x1f[i]);
+    const Real d = (dg - (pf[i+1] - pf[i]) - ad)/dg;
+    if (fabs(d) > fabs(dn)) {dn = d; rn = x1v[i];}
+    if (cum.empty() || a[i] != aref0[i]) {continue;}
+    const Real o = (old(x1f[i+1]) - old(x1f[i]) - ad)/dg;
+    if (fabs(o) > fabs(dm)) {dm = o; rm = x1v[i];}
+  }
+  if (global_variable::my_rank != 0) {return;}
+  std::cout << "star_vet: Phi_eff against a_ref: max |a_hydro - a_ref| " << fabs(dn)
+            << " g at r " << rn << std::endl;
+  if (dm != 0.0) {
+    std::cout << "### NOTE star_vet: this restart file is from a code whose Phi_eff did "
+              << "not match a_ref cell by cell: its gas felt a false force of up to "
+              << fabs(dm) << " g " << (dm > 0.0 ? "outward" : "inward") << " (at r " << rm
+              << "). It ends at this restart: the force there changes at once by that "
+              << "amount" << std::endl;
+  }
+}
+
 //! the WB stencil's pressures at the x1 faces i and i + 1 of the column's cell i at the
 //! trial rho di (its own T; the neighbours' bd, be, tc; Phi_eff pc, pf): the hydrostatic
 //! walk of star_ic_balance, StarIcPost and StarIcEquil

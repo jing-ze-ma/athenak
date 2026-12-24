@@ -629,6 +629,9 @@ void StarAtmRadial(MeshBlockPack *pmbp, std::vector<Real> &pc0, std::vector<Real
                    std::vector<Real> &x1f, std::vector<Real> &ar0);
 void StarAtmWrite(MeshBlockPack *pmbp, const int ia, const std::vector<Real> &a,
                   const std::vector<Real> &pc, const std::vector<Real> &pf);
+std::vector<Real> StarPhiMatch(MeshBlockPack *pmbp, const Real rin);
+void StarPhiReport(MeshBlockPack *pmbp, const std::vector<Real> &aref0,
+                   const std::vector<Real> &cum);
 void StarWalkFaceP(const EOS_Data &eos, const WBOption wbo, const std::vector<Real> &bd,
                    const std::vector<Real> &be, const std::vector<Real> &tc,
                    const std::vector<Real> &pc, const std::vector<Real> &pf, const int i,

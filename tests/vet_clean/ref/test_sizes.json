@@ -864,6 +864,11 @@
   "cpus": 16,
   "mem_gb": 4
  },
+ "wb_ref_cell": {
+  "wall": 40,
+  "cpus": 4,
+  "mem_gb": 4
+ },
  "wb_star": {
   "wall": 90,
   "cpus": 4,
