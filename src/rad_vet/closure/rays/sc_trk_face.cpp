@@ -126,19 +126,19 @@ void RadiationVet::TrkFaceLight() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::TrkFaceRise
-//! \brief S_f - S of the own cells' six faces (D.sx, by the lane's faces) of the state in
+//! \brief S_f - S of the own cells' six faces (D.sfr, by the lane's faces) of the state in
 //! vray_cs.  A face at the mesh's end: 0
 
 void RadiationVet::TrkFaceRise(TrkData &D) {
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int64_t n6 = 6*static_cast<int64_t>(D.nc)*D.n3;
-  if (static_cast<int64_t>(D.sx.size()) != n6) {
-    D.sx = DvceArray1D<float>();
-    D.sx = DvceArray1D<float>("trk_sx", n6);
+  if (static_cast<int64_t>(D.sfr.size()) != n6) {
+    D.sfr = DvceArray1D<float>();
+    D.sfr = DvceArray1D<float>("trk_sx", n6);
   }
   const TrkCells ce = D.ce;
   auto org = D.org;
-  auto sx = D.sx;
+  auto sfr = D.sfr;
   auto v = vray_cs;
   auto fz = trk_fz;
   const int n3 = D.n3;
@@ -163,7 +163,7 @@ void RadiationVet::TrkFaceRise(TrkData &D) {
         const Real ef = fz(m,6+f,k,j,i)*((a + b > 0.0) ? (c*b + d*a)/(a + b) : 0.5*(c + d));
         y = fmax(s + g*(ef - e), 0.0) - s;
       }
-      sx(6*t + ce.OfMesh(f, cub ? static_cast<int>(t % n3) : 0)) = static_cast<float>(y);
+      sfr(6*t + ce.OfMesh(f, cub ? static_cast<int>(t % n3) : 0)) = static_cast<float>(y);
     }
   });
 }
@@ -179,7 +179,7 @@ void TrkFaceNodes(TrkData &D, const bool dop) {
     D.nw = DvceArray1D<float>();
     D.nw = DvceArray1D<float>("trk_nw", nt*TRK_NW);
   }
-  auto sx = D.sx;
+  auto sfr = D.sfr;
   auto cs = D.cs;
   auto be = D.be;
   auto nw = D.nw;
@@ -188,9 +188,9 @@ void TrkFaceNodes(TrkData &D, const bool dop) {
   KOKKOS_LAMBDA(const int64_t t) {
     Real y[3][3], low = 0.0, f = 1.0;
     for (int a = 0; a < 3; ++a) {
-      y[a][0] = sx(6*t + 2*a);
+      y[a][0] = sfr(6*t + 2*a);
       y[a][1] = 0.0;
-      y[a][2] = sx(6*t + 2*a + 1);
+      y[a][2] = sfr(6*t + 2*a + 1);
       low += fmin(fmin(y[a][0], y[a][2]), 0.0);
     }
     const Real s = cs(t).s, z = (-low > s) ? s/(-low)*(1.0 - 1.0e-6) : 1.0;

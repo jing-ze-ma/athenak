@@ -1670,7 +1670,7 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
     }
   });
   if (trk_sf) {TrkFaceRise(D);}
-  auto sx = D.sx;
+  auto sfr = D.sfr;
   if (D.nr > 1) {   // the other ranks' cells
     TrkPhase("ph:trk_gather");
     const int np = (dop ? 6 : 2) + (td ? (dop ? 5 : 2) : 0);
@@ -1708,7 +1708,7 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
             }
           }
           for (int l = 0; l < 2*(nv - np); ++l) {
-            reinterpret_cast<float *>(&gb(a + (np + l/2)*n))[l % 2] = sx(6*static_cast<int64_t>(t) + l);
+            reinterpret_cast<float *>(&gb(a + (np + l/2)*n))[l % 2] = sfr(6*static_cast<int64_t>(t) + l);
           }
           if (nc > 2) {
             gb(a+2*n) = be(t).a; gb(a+3*n) = be(t).b;
@@ -1716,7 +1716,7 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
           }
         } else {
           for (int l = 0; l < 2*(nv - np); ++l) {
-            sx(6*static_cast<int64_t>(t) + l) = reinterpret_cast<float *>(&gb(a + (np + l/2)*n))[l % 2];
+            sfr(6*static_cast<int64_t>(t) + l) = reinterpret_cast<float *>(&gb(a + (np + l/2)*n))[l % 2];
           }
           cs(t).chi = gb(a);
           cs(t).s = gb(a+n);
