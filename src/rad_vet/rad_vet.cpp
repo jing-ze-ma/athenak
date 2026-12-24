@@ -117,6 +117,8 @@ RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
               << "reflecting top)" << std::endl;
   }
   if (cln_rcut_on) {
+    // (a deck or an older restart file that names ray_cut_r keeps that cut)
+    const Real err0 = pin->DoesParameterExist("rad_vet","ray_cut_r") ? 0.0 : 1.0e-4;
     cln_rcut_r = pin->GetOrAddReal("rad_vet","ray_cut_r",0.003);
     if (!(cln_rcut_r > 0.0 && cln_rcut_r <= 1.0)) {
       RadVetFatal("<rad_vet>/ray_cut_r must be in (0, 1]");
@@ -128,7 +130,7 @@ RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
     cln_rcut_thick = pin->GetOrAddReal("rad_vet","ray_cut_thick",20.0);
     // ray_cut_err > 0: the cut from the rms error of the limit over a shell (RayShares)
     // in place of the largest R of its cells, for every kind of rays
-    cln_rcut_err = pin->GetOrAddReal("rad_vet","ray_cut_err",0.0);
+    cln_rcut_err = pin->GetOrAddReal("rad_vet","ray_cut_err",err0);
     if (!(cln_rcut_err >= 0.0 && cln_rcut_err < 0.2)) {
       RadVetFatal("<rad_vet>/ray_cut_err must be in [0, 0.2)");
     }
