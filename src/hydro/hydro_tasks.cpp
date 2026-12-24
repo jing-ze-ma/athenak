@@ -10,7 +10,6 @@
 #include <memory>
 #include <string>
 #include <utility>
-#include <cstdlib>
 #include <iostream>
 
 #include "utils/eint_ledger.hpp"
@@ -575,8 +574,6 @@ TaskStatus RecvFluxCC(MeshBlockPack *pp, MeshBoundaryValuesCC *pb,
 //! variables (u0) have already been partially updated when this fn called.
 
 TaskStatus Hydro::HydroSrcTerms(Driver *pdrive, int stage) {
-  static const bool still = (std::getenv("TRK_STILL") != nullptr);   // (TEST: HydroStill)
-  if (still) {return TaskStatus::complete;}
   Real beta_dt = (pdrive->beta[stage-1])*(pmy_pack->pmesh->dt);
 
   // <problem>/nan_report: this task runs immediately after RKUpdate, so u0 here is what

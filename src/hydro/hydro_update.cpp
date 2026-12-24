@@ -12,8 +12,6 @@
 #include <utility>
 
 #include "utils/eint_ledger.hpp"
-#include <cstdlib>
-
 #include "athena.hpp"
 #include "mesh/mesh.hpp"
 #include "driver/driver.hpp"
@@ -179,30 +177,6 @@ void KinematicMomentum(MeshBlockPack *pmy_pack, Driver *pdriver, const int stage
 
 namespace hydro {
 //----------------------------------------------------------------------------------------
-//! \fn void HydroStill
-//! \brief TEST env TRK_STILL: the gas neither moves nor changes its density, only light and
-//! heat go on in the same time formula: no fluxes, no momentum in either register (its kinetic
-//! energy goes with it); HydroSrcTerms adds nothing
-
-static void HydroStill(MeshBlockPack *pmy_pack, DvceFaceFld5D<Real> &uflx,
-                       const DvceArray5D<Real> &w0, DvceArray5D<Real> &u0, DvceArray5D<Real> &u1) {
-  for (auto *f : {&uflx.x1f, &uflx.x2f, &uflx.x3f}) {Kokkos::deep_copy(DevExeSpace(), *f, 0.0);}
-  auto &id = pmy_pack->pmesh->mb_indcs;
-  auto w = w0;
-  for (auto *q : {&u0, &u1}) {
-    auto u = *q;
-    par_for("hyd_still", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke, id.js,
-            id.je, id.is, id.ie,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      // (m_a v^a: w0 is the state of u0, cubed sphere too)
-      u(m,IEN,k,j,i) -= 0.5*(u(m,IM1,k,j,i)*w(m,IVX,k,j,i) + u(m,IM2,k,j,i)*w(m,IVY,k,j,i) +
-                             u(m,IM3,k,j,i)*w(m,IVZ,k,j,i));
-      u(m,IM1,k,j,i) = u(m,IM2,k,j,i) = u(m,IM3,k,j,i) = 0.0;
-    });
-  }
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn  void Hydro::Update
 //  \brief Explicit RK update including flux divergence terms
 
@@ -210,8 +184,6 @@ TaskStatus Hydro::RKUpdate(Driver *pdriver, int stage) {
   if (stage == 1) {hostpump::early.Finish();}   // (the primitives' checkpoint)
   eint_ledger::Mark(pmy_pack->pmesh, "gap_pre");   // (no-op unless on)
   if (use_dfl) {DfloorFluxLimit(pdriver, stage);}   // (on the final fluxes)
-  static const bool still = (std::getenv("TRK_STILL") != nullptr);
-  if (still) {HydroStill(pmy_pack, uflx, w0, u0, u1);}
   if (rhof.size() > 0) {pmy_pack->pradvet->FaceSlip(pdriver, stage);}
   p_ledger::Stage(pmy_pack, pdriver->gam0[stage-1], pdriver->gam1[stage-1],
                   pdriver->beta[stage-1]*pmy_pack->pmesh->dt, stage, uflx, u1);
