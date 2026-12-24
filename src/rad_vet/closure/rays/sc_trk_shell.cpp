@@ -129,7 +129,7 @@ void TrkShellLanes(TrkData &D, const bool dop) {
   Kokkos::parallel_for("trk_sh_lane", Kokkos::RangePolicy<DevExeSpace>(0, D.nc),
   KOKKOS_LAMBDA(const int c) {
     Real x = 0.0, y = 0.0, z = 0.0, f = 0.0, g = 0.0, f1 = 0.0, g1 = 0.0, u = 0.0, u1 = 0.0;
-    Real e0 = 0.0, e1 = 0.0, d[4] = {0.0, 0.0, 0.0, 0.0};   // (d: TRK_LD's two, or the pasts')
+    Real e0 = 0.0, e1 = 0.0, d[5] = {};   // (d: TRK_LD's three, or the pasts')
     for (int a = 0; a < n3; ++a) {
       const TrkCell q = cs(static_cast<int64_t>(c)*n3 + a);
       if (sfe) {
@@ -139,6 +139,7 @@ void TrkShellLanes(TrkData &D, const bool dop) {
         if (ne > 2) {
           d[0] += q.chi*eg(e+2);
           d[1] += q.chi*eg(e+3);
+          d[4] += q.chi*eg(e+4);
         }
       }
       x += q.chi;
@@ -174,7 +175,7 @@ void TrkShellLanes(TrkData &D, const bool dop) {
     t(0,c) = x; t(1,c) = y; t(2,c) = z; t(6,c) = f; t(7,c) = g;
     t(10,c) = f1; t(11,c) = g1; t(14,c) = u; t(15,c) = u1;
     t(18,c) = e0; t(19,c) = e1;
-    for (int e = 0; e < 4; ++e) {t(22+e,c) = d[e];}
+    for (int e = 0; e < 5; ++e) {t(22+e,c) = d[e];}
   });
 }
 
@@ -211,7 +212,7 @@ void TrkShellStar(TrkData &D, const bool dop) {
   Kokkos::parallel_for("trk_sh_mean", Kokkos::RangePolicy<DevExeSpace>(0, n1),
   KOKKOS_LAMBDA(const int i) {
     Real x = 0.0, y = 0.0, z = 0.0, w = 0.0, f = 0.0, g = 0.0, f1 = 0.0, g1 = 0.0;
-    Real u = 0.0, u1 = 0.0, e0 = 0.0, e1 = 0.0, d[4] = {0.0, 0.0, 0.0, 0.0};
+    Real u = 0.0, u1 = 0.0, e0 = 0.0, e1 = 0.0, d[5] = {};
     const int c0 = ce.sh(i).c0, c1 = ce.sh(i+1).c0;
     for (int c = c0; c < c1; ++c) {
       const Real v = 1.0/iv(c);
@@ -220,7 +221,7 @@ void TrkShellStar(TrkData &D, const bool dop) {
       f1 += v*t(10,c); g1 += v*t(11,c);
       u += v*t(14,c); u1 += v*t(15,c);
       e0 += v*t(18,c); e1 += v*t(19,c);
-      for (int e = 0; e < 4; ++e) {d[e] += v*t(22+e,c);}
+      for (int e = 0; e < 5; ++e) {d[e] += v*t(22+e,c);}
       w += v;
     }
     t(3,c0) = x/(w*n3);
@@ -237,7 +238,8 @@ void TrkShellStar(TrkData &D, const bool dop) {
     t(9,c0) = (y > 0.0) ? (g/y - f/x)/(1.0 - f/x) : 0.0;
     t(12,c0) = f1/x;
     t(13,c0) = (y > 0.0) ? (g1/y - f1/x)/(1.0 - f1/x) : 0.0;
-    for (int e = 0; e < 2; ++e) {   // (1 - E_V/E, dS/dE less its past one)
+    if (ne > 2) {t(26,c0) = d[4]/x;}
+    for (int e = 0; e < 2 && ne == 2; ++e) {   // (1 - E_V/E, dS/dE less its past one)
       const Real h = (e ? f1 : f)/x;
       t(26+2*e,c0) = (e0 > 0.0) ? (d[2*e]/e0 - h)/(1.0 - h) : 0.0;
       t(27+2*e,c0) = (d[2*e+1] - e1*h)/(x*(1.0 - h));
@@ -342,11 +344,14 @@ void TrkShellTell(TrkData &D, const Real top) {
   auto ar = D.ar;
   auto cs = D.mn->cs;
   const bool cm = D.wall && (std::getenv("TRK_CM") != nullptr);
-  // a cell's moment s a unit J, uniform light's error off
+  const bool eqi = (std::getenv("TRK_IJ") != nullptr);
+  // a cell's moment s a unit J, uniform light's error off (TrkUniform)
   auto of = [=] KOKKOS_FUNCTION(const int s, const int c, const Real j) {
     if (s == TRK_C1) {return u(s,c)/j;}
     if (s == TRK_X) {return u(s,c)/(j*cs(c).chi)*(cm ? TrkOwn(u(TRK_C1,c), j) : 1.0);}
-    return u(s,c)/j - iso(s,c) + TrkEven(s);
+    const Real b = eqi ? 1.0 : TrkUniform([&](const int r) {return u(r,c);},
+                                          [&](const int r) {return iso(r,c);}, j)/j;
+    return u(s,c)/j + b*(TrkEven(s) - iso(s,c));
   };
   DvceArray2D<Real> m("trk_sh_m", TRK_F, n1);
   par_for("trk_sh_cell", DevExeSpace(), ic, n1 - 1, 0, TRK_F - 1,

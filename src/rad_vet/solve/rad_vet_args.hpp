@@ -342,6 +342,7 @@ struct SolveArgs {
   bool ffv = false;            // ray_fvc: the rays' booked face sums are the faces' own
   int sfs = -1;                // the face law's slots of cs (CLN_NSF, SbracketDir; -1 none)
   bool sff = false;            // TEST env TRK_FF: the lines' own face sum at every depth
+  DvceArray5D<Real> sfd;       //   (= 2: what it is above the face law's, FaceHold)
   bool sfq = false;            // TEST env TRK_EQ: an opaque cell's light per E, not per J
   DvceArray5D<Real> kd;        // the faces' depth over t_L + t_R (KirchFaces; empty: 1)
   bool trk = false;            // ray_trk: an open x1 face too carries the rays' own flux

@@ -470,8 +470,8 @@ struct TrkVec {TrkReal a, b, c, d;};         // beta and gamma
 // 1, 2 the low side, the middle, the high side along r, theta, phi.
 // The weight of a cell (chi, half its width h along r; in one shell the widths are alike):
 // 1/delta, delta what light sees of the cell from the shared place
-KOKKOS_INLINE_FUNCTION Real TrkNodeW(const TrkCell &c, const Real h) {
-  return 1.0/fmax(c.chi*h, 1.0e-100);
+KOKKOS_INLINE_FUNCTION Real TrkNodeW(const Real chi, const Real h) {
+  return 1.0/fmax(chi*h, 1.0e-100);
 }
 constexpr int TRK_NW = 27, TRK_NT = 3*TRK_NW;
 // where value e of cell t = slot*n3 + lane lies: a slot's lanes side by side, as the lanes of
@@ -577,12 +577,60 @@ Real TrkKat(const G &g, const int a) {
   return g((a == 5) ? TRK_K+2 : TRK_K+a-1);
 }
 
+// a direction n (the frame at the cell's centre) as the light's own r sees it where it is: turned
+// by the rotation that takes r at the crossing's middle to r at the centre, so that the light of
+// a round star has the same moments wherever in the cell its few lines run.  By the centre's r a
+// line's mu was wrong by the way between the two, and which lines cross a cell changes from
+// shell to shell: H and K jumped by 1e-3 on any mesh.  x: the middle's place, twice (TrkRec);
+// t: r's turn along the two level axes a half cell either way (TrkData::tn)
+KOKKOS_INLINE_FUNCTION
+void TrkAtPlace(const Real t0, const Real t1, const Real t2, const Real t3, const float *x,
+                Real (&n)[3]) {
+  const Real a = 0.5*Kokkos::fma(static_cast<Real>(x[1]), t0, x[2]*t2);
+  const Real b = 0.5*Kokkos::fma(static_cast<Real>(x[1]), t1, x[2]*t3);
+  const Real c = sqrt(1.0 - a*a - b*b), h = a*n[1] + b*n[2], y = n[0] + h/(1.0 + c);
+  n[0] = Kokkos::fma(c, n[0], h);
+  n[1] -= a*y;
+  n[2] -= b*y;
+}
+
 // uniform light's moment of tally slot s, a unit J
 KOKKOS_INLINE_FUNCTION
 Real TrkEven(const int s) {
   if (s == TRK_K || s == TRK_K + 1) {return 1.0/3.0;}
   if (s >= TRK_HP && s < TRK_KM) {return (s < TRK_HM) ? 0.25 : -0.25;}
   return (s == TRK_KM || s == TRK_KP || s == TRK_KP + 4 || s == TRK_KP + 8) ? 1.0/6.0 : 0.0;
+}
+
+// the uniform light that a cell's light holds: a cell's few lines miss uniform light's half
+// ranges and K by some %, and only this part of its light may be mended by that (from all of J
+// the half ranges of a beam, and the dark sides of a cell above the star, went below 0).
+// m(s): the raw moment, g(s) uniform light's by the same lines, a unit J; j: J.  Each pair of
+// opposite half ranges (of H and of K, along the three axes) holds 2/(1/p + 1/q), p and q their
+// brightness: J less the square of what a gradient puts between them; the least of the six.
+// With the shell-mean star's own moments as g, j the share of J alone (TrkCommon): the share of
+// that star's light that the cell holds
+template <class F, class G> KOKKOS_INLINE_FUNCTION
+Real TrkUniform(const F &m, const G &g, const Real j) {
+  Real b = j;
+  auto pair = [&](const Real mp, const Real gp, const Real mq, const Real gq) {
+    const Real x = (gp == 0.0) ? 0.0 : gp/mp, y = (gq == 0.0) ? 0.0 : gq/mq;   // 1/p, 1/q
+    if (!(x >= 0.0 && y >= 0.0)) {
+      b = 0.0;
+    } else if (x + y > 0.0) {
+      b = fmin(b, 2.0/(x + y));
+    }
+  };
+  for (int a = 0; a < 3; ++a) {
+    const int k = TRK_KP + 4*a;
+    pair(m(TRK_HP+a), g(TRK_HP+a), m(TRK_HM+a), g(TRK_HM+a));
+    if (a == 0) {
+      pair(m(k), g(k), m(TRK_KM), g(TRK_KM));
+    } else {
+      pair(m(k), g(k), m(TRK_K+a-1) - m(k), g(TRK_K+a-1) - g(k));
+    }
+  }
+  return b;
 }
 
 // the share of the shell-mean star's light that is in a cell's (or through a face): all of
@@ -818,6 +866,7 @@ struct TrkData {
   // 2 .. 5: trk::MeshCs::Frame) and the cos, sin between its xi and eta normals
   DvceArray2D<Real> la, fr;
   DvceArray2D<TrkReal> ne;
+  DvceArray2D<TrkReal> tn;           // (4, layer and j) TrkAtPlace
   DvceArray2D<TrkReal> ro;           // (9*(face - 2) + 3*a + b, layer and j): cell frame to a face's
   DvceArray1D<unsigned> off;         // ((2*leaf + go)*nc + c)*6 + exit face -> its first place
   DvceArray1D<unsigned> boff, bent;  // per leaf and first shell's slot: the core lines there
@@ -855,13 +904,13 @@ struct TrkData {
   int wi[2] = {-1, -1};
   DvceArray1D<Real> eg;              // ray_trk_sf: a cell's E and dS/dE (until TrkNodes; win:
                                      // until the last TrkWindow), nge
-  int nge = 2;                       // numbers; TRK_LD: + ln kappa, its slope (VetRhoSlope)
+  int nge = 2;                       // numbers; TRK_LD: + ln kappa, its slope (VetRhoSlope), 4 ln T
   bool ld = false;                   // TEST TRK_LD: the walks by dp (as wall)
   DvceArray1D<float> dp;             // six depth factors a cell (TrkHalf), a slot's lanes
                                      // side by side as nw's
   DvceArray1D<TrkReal> qs;           // with it, as q: a crossing's mean S less the cell's
   DvceArray1D<TrkCell> st;           // (2*line + way, lane): D, Sx where a piece ended
-  bool loc = false;                  // I^0 = S everywhere (rays_td_init = local)
+  bool loc = false;                  // I^0 = the cells' E (rays_td_init = local)
   bool rest = false;                 // the lag that no longer changes (TrkLagNew)
   DvceArray1D<float> sr, se;         // there: the steady light less its two pasts, the lag
   DvceArray1D<TrkCell> b0;           // (line, lane): the entering D, Sx at the cut

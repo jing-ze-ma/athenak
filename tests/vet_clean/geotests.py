@@ -764,6 +764,38 @@ def exact(c, g, n=16, lay=False):
     return out
 
 
+def pulse_cut(c, n=16, steps=24):
+    """geo_pulse_sp's thick pulse on pulse_wedge's wedge with ray_cut_err = 1e-4 (all but the
+    top shells below the cut) against 0 (none): L1 of E at rest and carried by gas turning
+    2 cells about z, and drift, how far the carried pattern lags the other's, in cells.  (Cells
+    below the cut held the light of gas at rest: no other test showed it.)"""
+    chi = 40.0*n
+    w = {'mesh/x2min': repr(PI/3), 'mesh/x2max': repr(2*PI/3), 'mesh/x3max': repr(PI/3),
+         'mesh/ix2_bc': 'periodic', 'mesh/ox2_bc': 'periodic', 'mesh/nx3': n,
+         'mesh/use_polar_boundary': None, 'problem/lat_l2': 0.0, 'problem/lat_l3': 1.0,
+         'problem/gas_rot_axis': '0,0,1'}
+    turn = 2*PI/3/n*PULSE['r0']/(PULSE['s']*PULSE['w']**2*1.5*chi)
+    f = 1.0 + np.arange(n + 1)/n
+    th = PI/3 + PI/3*np.arange(n + 1)/n
+    v = (np.cos(th[:-1]) - np.cos(th[1:]))[None, :, None]*(f[1:]**3 - f[:-1]**3)
+    e = {}
+    for beta in (0.0, turn):
+        o, _ = pulse_keys('sp', n, chi, steps, beta)
+        for err in (0.0, 1.0e-4):
+            d = c.run('geo_pulse.athinput', '%s%g' % ('moved' if beta else 'rest', err),
+                      dict(o, **dict(w, **{'rad_vet/ray_cut_err': err, 'rad_vet/verbose': 1})))
+            e[beta > 0, err > 0] = vett.last_bin(d, 'vet')['vet_e']
+    cut = re.findall(r'ray cut cycle \d+ shell -?\d+ -> (\d+)',
+                     open(os.path.join(d, 'run.log')).read())
+    out = dict(cut=int(cut[-1]) if cut else 0)
+    for k, m in (('rest', False), ('moved', True)):
+        a, b = e[m, True], e[m, False]
+        out['L1_' + k] = float((np.abs(a - b)*v).sum()/(b*v).sum())
+    ph = [np.angle(np.fft.fft((e[True, y]*v).sum(axis=(1, 2)))[1]) for y in (False, True)]
+    out['drift'] = float(abs(np.angle(np.exp(1j*(ph[1] - ph[0]))))*n/(2*PI))
+    return out
+
+
 def pulse_wedge(c, n=24, steps=48):
     """geo_pulse_sp's thick pulse (40 optical depths a cell) on a 60 deg wedge, theta and
     phi periodic (no poles).  rest: a spherical shell of light, L1 and total E against the
