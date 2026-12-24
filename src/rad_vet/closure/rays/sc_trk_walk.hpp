@@ -89,6 +89,14 @@ void TrkGH(const TrkSer &k, const TrkReal d, TrkReal &t, TrkReal &p, TrkReal &h)
   }
 }
 
+// the share of a direction's light that the gas emits itself within a depth d, the mean over it
+KOKKOS_INLINE_FUNCTION
+TrkReal TrkLocal(const TrkSer &k, const TrkReal d) {   // 1 - (1 - e^-d)/d
+  TrkReal t, p, h;   // (by the half's numbers: no two nearly equal ones subtracted)
+  TrkGH(k, TrkReal(0.5)*d, t, p, h);
+  return TrkReal(0.5)*d*(h + TrkReal(0.5)*p*p);
+}
+
 // a crossing of depth d, source y S (S linear, Sa to Sb), entered with I - Sa = D: the
 // exit's I - Sb and the mean I - (Sa + Sb)/2
 KOKKOS_INLINE_FUNCTION   // (t, p, h: TrkGH's of its depth)
@@ -655,9 +663,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         // (TRK_OS: S's shape goes out of the light itself, by the share kept, below)
         const TrkReal wd_ = 0.5*yi*((1 - c.d1*th)*r1 + (1 - c.d2*th)*r2);
         if (own) {
-          TrkReal t1, t2;
-          TrkGH(ks, 0.5*c.d, t1, t2, h);
-          sx = c.xa*c.vx*(0.5*c.d*(h + 0.5*t2*t2));
+          sx = c.xa*c.vx*TrkLocal(ks, c.d);
         }
         qs(static_cast<int64_t>(c.e)*n3 + c.k) = own ? wd_ : c.vx + wd_;
       } else if constexpr (GW >= TRK_WALL) {   // (S linear in depth over each half: t, p, h are a half's)
@@ -963,7 +969,9 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
   // instead a short one through a corner keeps its neighbour's light at its place: E/J 2e-5 off
   // in a linear S; by min(i, S)/max(i, S) star light as bright as S is moved: vacuum J .0032
   // for .0012.  K/J read raw held S's slope times the few lines' places and directions, C1 the
-  // slope itself as a distance from thermal light)
+  // slope itself as a distance from thermal light.  The same share of the depth's part of J'
+  // (TRK_LD, X): the depth between two centres is that of light that diffuses, light that
+  // crosses a thin cell from elsewhere is there whole, whatever its neighbours' kappa)
   const bool cm = (GW >= TRK_WALL) && (std::getenv("TRK_CM") != nullptr);
   const bool ck = cm && (std::getenv("TRK_CK") != nullptr);
   const bool nn = ck && (std::getenv("TRK_NN") != nullptr);
@@ -1022,7 +1030,7 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
     #pragma unroll (2)
     for (; e < e1; ++e) {
       ask(la, (e + la < e1) ? e + la : e1 - 1);
-      Real i0 = ia[0];
+      Real i0 = ia[0], sh = 1.0;
       TrkRec g = rec(e);
       g.x[0] = xa[0];
       Real vx;
@@ -1046,11 +1054,9 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
         if (ck) {
           Real nc = n2;
           if constexpr (GW % TRK_WALL == TRK_CS) {nc = fma(cn, n1_, sn*n2);}
-          const Real t = 0.5*x.chi*b0/(iv(c)*Kokkos::fmax(af[0]*Kokkos::fabs(n0),
-                               Kokkos::fmax(af[1]*Kokkos::fabs(n1_), af[2]*Kokkos::fabs(nc))));
-          TrkReal p, h, e_;
-          TrkGH(ks, t, e_, p, h);
-          i0 -= sl/b4*(t*(h + 0.5*p*p));
+          sh = TrkLocal(ks, x.chi*b0/(iv(c)*Kokkos::fmax(af[0]*Kokkos::fabs(n0),
+                            Kokkos::fmax(af[1]*Kokkos::fabs(n1_), af[2]*Kokkos::fabs(nc)))));
+          i0 -= sl/b4*sh;
           if (nn) {   // (TEST: how often the light goes below 0, and how much of it)
             Kokkos::atomic_add(&ng(0), 1.0);
             Kokkos::atomic_add(&ng(3), L*Kokkos::fabs(i0));
@@ -1103,12 +1109,12 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
         }
       }
       // (the mean S along the crossing less x.s; the cell's own is x.o above that)
-      const Real vs = vx + x.s, ub = fma(n2, x.b[2], fma(n1_, x.b[1], n0*x.b[0]));
+      const Real vs = (ck ? 0.0 : vx) + x.s, ub = fma(n2, x.b[2], fma(n1_, x.b[1], n0*x.b[0]));
       const Real g0 = 1.0 - ub, r0 = TrkInv(g0*g0), y0 = r0*r0;
       // (C1: the light against the source of its own crossing: what a cell's S changes
       // across it is no distance from thermal light, an opaque cell on a steep S is thick)
       C1 = fma(L, Kokkos::fabs(fma(-vs, y0, i0)), C1);
-      X = fma(L*x.chi*(vx - x.o), g0*y0, X);   // (chi_l (S_l - S_c,l))
+      X = fma(L*x.chi*sh*(vx - x.o), g0*y0, X);   // (chi_l (S_l - S_c,l))
     }
     Real m[TRK_F] = {J, K1, K2, K5, hp0, hp1, hp2, hm0, hm1, hm2, m0, m1, m2, p0, p1,
                            p2, p3, p4, p5, p6, p7, p8, C1, X};
