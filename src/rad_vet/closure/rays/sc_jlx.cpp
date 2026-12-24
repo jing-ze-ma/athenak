@@ -126,6 +126,7 @@ ScJlx ScJlxMake(RadiationVet *pr, const Real ta, const Real tb) {
       ec.second[16] = -1.0;
       ec.first = key;
     }
+    if (pr->vgd_jlx_seen != (pr->vray_icut == 0)) {pr->ScJlxLimbRows();}
     x.eg = ec.second;
     x.lb = (pr->vgd_jlx_mu & 8) != 0;
     x.tu = (pr->vgd_jlx_mu & 16) != 0;
