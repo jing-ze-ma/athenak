@@ -1980,7 +1980,13 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
     if (dop) {TrkWalkRate(D);}
   }
   if (D.mn != nullptr) {TrkShellLanes(D, dop);}   // (S about the cells' centres)
-  if (trk_wall) {
+  if (trk_wall && cln_nbon) {
+    // (what an end cell sends per its own J, RaysNoBath: S level or on its own slope.  The
+    // shared values follow E, in which the bath's light is: that is not the cells' own)
+    for (TrkData *p : {&D, D.mn.get()}) {
+      if (p != nullptr) {p->nw = DvceArray1D<float>();}
+    }
+  } else if (trk_wall) {
     if (D.nw.size() == 0 && D.me == 0 && cln_verbose > 0) {TrkNodesCount(D);}
     TrkNodes(D, dop);
   }
