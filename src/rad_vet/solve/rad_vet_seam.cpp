@@ -125,13 +125,15 @@ void RadiationVet::CsLateralStress(const int e) {
   // the two half depths from the face, as the x1 stress takes it: the half where chi is
   // the same.  Beside an opaque wall a thin cell's face holds the thin side's light, not
   // half of the wall's inner pressure)
-  const bool yt = (std::getenv("FZ_YT") != nullptr && std::atoi(std::getenv("FZ_YT")) > 0);
+  const int yt = (std::getenv("FZ_YT") != nullptr) ? std::atoi(std::getenv("FZ_YT")) : 0;
+  // (2: PressShare)
   auto own2 = KOKKOS_LAMBDA(const int q, const int m, const int kf, const int jf,
                             const int iff, const bool up) {
+    if (yt == 2) return 2.0*PressShare(x, q, m, kf, jf, iff, up);
     Real wl, wr, tg[4];
     HcTauW(x, q, m, kf, jf, iff, wl, wr, tg);
     const Real tt = tg[0] + tg[1];
-    return (yt && tt > 0.0) ? 2.0*(up ? tg[0] : tg[1])/tt : 1.0;
+    return (yt > 0 && tt > 0.0) ? 2.0*(up ? tg[0] : tg[1])/tt : 1.0;
   };
   if (!pmy_pack->pmesh->use_cubed_sphere) {
     // off the cubed sphere: the sums a face reads (LatSlots), n = e_q, no seams

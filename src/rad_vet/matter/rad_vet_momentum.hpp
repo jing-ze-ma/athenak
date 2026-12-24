@@ -429,6 +429,33 @@ void HcTauW(const SA &x, const int dir, const int m, const int k, const int j,
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real PressShare
+//! \brief the weight w of the other cell's P at a face, P_f - P = w (P' - P), for the lower
+//! (lo) or upper cell.  T = 3 int mu^2 e^-(t + t')/mu dmu: the part of the pressure that
+//! crosses both halves, t and t' the two half depths (HcTauW), of light that is nearly even
+//! in direction (assumed: a slanted beam crosses less, one along the normal more).  Light
+//! that crosses is the mean of the two centres (1/2: no depth to weigh by), the rest is
+//! linear in depth, t/(t + t').  The two sides' w add to 1: one value a face, between the
+//! two P for any light
+
+template <typename SA>
+KOKKOS_INLINE_FUNCTION
+Real PressShare(const SA &x, const int dir, const int m, const int k, const int j,
+                const int i, const bool lo) {
+  const Real mu[4] = {0.06943184420297371, 0.33000947820757187, 0.6699905217924281,
+                      0.9305681557970263};
+  const Real wm[4] = {0.17392742256872692, 0.32607257743127307, 0.32607257743127307,
+                      0.17392742256872692};
+  Real wl, wr, tg[4];
+  HcTauW(x, dir, m, k, j, i, wl, wr, tg);
+  const Real tt = tg[0] + tg[1];
+  if (!(tt > 0.0)) return 0.5;
+  Real t = 0.0;
+  for (int n = 0; n < 4; ++n) t += 3.0*wm[n]*mu[n]*mu[n]*exp(-tt/mu[n]);
+  return 0.5*t + (1.0 - t)*(lo ? tg[0] : tg[1])/tt;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn Real RayFaceDepth
 //! \brief the rays' face flux interpolated linearly in optical depth,
 //! H_f = (tau_R H_L + tau_L H_R)/(tau_L + tau_R), tau the half-cell depths, H times the
