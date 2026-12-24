@@ -27,8 +27,9 @@
 //!   * force_reference = wb_arad with the reference acceleration a_ref = kappa_t F_r/c
 //!     of that column, delivered through the EFFECTIVE potential of the x1
 //!     well-balanced pair Phi_eff = Phi - sum a_ref dr, summed cell by cell from the
-//!     very a_ref (StarPhiMatch) that <rad_vet> takes off to apply only the residual.  The pgen also gives the reference WORK (fref_wsplit_ok), which is what
-//!     lets <rad_vet>/force_reference_work = split be accepted;
+//!     very a_ref (StarPhiMatch) that <rad_vet> takes off to apply only the residual.
+//!     The pgen also gives the reference WORK (fref_wsplit_ok), which is what lets
+//!     <rad_vet>/force_reference_work = split be accepted;
 //!   * x1 boundaries (ix1_bc = ox1_bc = user): inner = closed hydro wall carrying the
 //!     scaled initial profile, the luminosity entering through the face flux
 //!     (<rad_vet>/implicit_bc_x1min = flux, implicit_flux_x1min = L/(4 pi r_in^2));
