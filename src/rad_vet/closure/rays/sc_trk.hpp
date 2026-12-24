@@ -577,6 +577,23 @@ Real TrkKat(const G &g, const int a) {
   return g((a == 5) ? TRK_K+2 : TRK_K+a-1);
 }
 
+// a direction n (the frame at the cell's centre) as the light's own r sees it where it is: turned
+// by the rotation that takes r at the crossing's middle to r at the centre, so that the light of
+// a round star has the same moments wherever in the cell its few lines run.  By the centre's r a
+// line's mu was wrong by the way between the two, and which lines cross a cell changes from
+// shell to shell: H and K jumped by 1e-3 on any mesh.  x: the middle's place, twice (TrkRec);
+// t: r's turn along the two level axes a half cell either way (TrkData::tn)
+KOKKOS_INLINE_FUNCTION
+void TrkAtPlace(const Real t0, const Real t1, const Real t2, const Real t3, const float *x,
+                Real (&n)[3]) {
+  const Real a = 0.5*Kokkos::fma(static_cast<Real>(x[1]), t0, x[2]*t2);
+  const Real b = 0.5*Kokkos::fma(static_cast<Real>(x[1]), t1, x[2]*t3);
+  const Real c = sqrt(1.0 - a*a - b*b), h = a*n[1] + b*n[2], y = n[0] + h/(1.0 + c);
+  n[0] = Kokkos::fma(c, n[0], h);
+  n[1] -= a*y;
+  n[2] -= b*y;
+}
+
 // uniform light's moment of tally slot s, a unit J
 KOKKOS_INLINE_FUNCTION
 Real TrkEven(const int s) {
@@ -850,6 +867,7 @@ struct TrkData {
   // 2 .. 5: trk::MeshCs::Frame) and the cos, sin between its xi and eta normals
   DvceArray2D<Real> la, fr;
   DvceArray2D<TrkReal> ne;
+  DvceArray2D<TrkReal> tn;           // (4, layer and j) TrkAtPlace
   DvceArray2D<TrkReal> ro;           // (9*(face - 2) + 3*a + b, layer and j): cell frame to a face's
   DvceArray1D<unsigned> off;         // ((2*leaf + go)*nc + c)*6 + exit face -> its first place
   DvceArray1D<unsigned> boff, bent;  // per leaf and first shell's slot: the core lines there

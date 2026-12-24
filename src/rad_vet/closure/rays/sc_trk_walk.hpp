@@ -937,6 +937,8 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
   // and leaves 3 warps of 16 to wait for the memory (ncu)
   auto ne = D.ne;
   auto qs = D.qs;   // (ray_trk_wall)
+  auto tn = D.tn;
+  const bool nl = (GW % TRK_WALL != TRK_CART) && (std::getenv("TRK_NL") != nullptr);   // (TEST)
   // (TEST TRK_OS: every crossing's light with its own S flat: what S's shape adds to it is
   // taken out of that crossing and of no other, by the share it keeps of its own light.  Both
   // ways of a line lose the same, so the flux stays S's own difference in thick gas; no light
@@ -971,6 +973,7 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
     TrkReal cn = 0.0, sn = 1.0;   // (cs: the eta normal in the cell's frame)
     if constexpr (GW % TRK_WALL == TRK_CS) {cn = ne(0,pl.o); sn = ne(1,pl.o);}
     const Real wv = w0*iv(c);
+    const Real tn0 = tn(0,pl.o), tn1 = tn(1,pl.o), tn2 = tn(2,pl.o), tn3 = tn(3,pl.o);
     Real J = 0.0, C1 = 0.0, X = 0.0, K1 = 0.0, K2 = 0.0, K5 = 0.0;
     Real hp0 = 0.0, hp1 = 0.0, hp2 = 0.0, hm0 = 0.0, hm1 = 0.0, hm2 = 0.0;
     Real m0 = 0.0, m1 = 0.0, m2 = 0.0, p0 = 0.0, p1 = 0.0, p2 = 0.0, p3 = 0.0, p4 = 0.0,
@@ -1023,32 +1026,35 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
         Y = fma(L*x.chi, (so > 0.0 && i0*b4 < so) ? i0*(sl/so) : sl/b4, Y);
       }
       const Real a0 = L*i0;
-      const Real t0 = n0*n0, t1 = n1_*n1_, t2 = n2*n2, t3 = n0*n1_, t4 = n0*n2, t5 = n1_*n2;
+      Real v[3] = {n0, n1_, n2};   // (as r is where the light is)
+      if (nl) {TrkAtPlace(tn0, tn1, tn2, tn3, g.x, v);}
+      const Real t0 = v[0]*v[0], t1 = v[1]*v[1], t2 = v[2]*v[2], t3 = v[0]*v[1],
+                 t4 = v[0]*v[2], t5 = v[1]*v[2];
       J += a0;
       K1 = fma(a0, t1, K1); K2 = fma(a0, t2, K2); K5 = fma(a0, t5, K5);
       {   // (r: the light up, or down: all lanes of a cell go the same way)
-        if (n0 > 0) {
-          hp0 = fma(a0, n0, hp0);
+        if (v[0] > 0) {
+          hp0 = fma(a0, v[0], hp0);
           p0 = fma(a0, t0, p0); p1 = fma(a0, t3, p1); p2 = fma(a0, t4, p2);
         } else {
-          hm0 = fma(a0, n0, hm0);
+          hm0 = fma(a0, v[0], hm0);
           m0 = fma(a0, t0, m0); m1 = fma(a0, t3, m1); m2 = fma(a0, t4, m2);
         }
       }
       {
-        if (n1_ > 0) {
-          hp1 = fma(a0, n1_, hp1);
+        if (v[1] > 0) {
+          hp1 = fma(a0, v[1], hp1);
           p3 = fma(a0, t3, p3); p4 = fma(a0, t1, p4); p5 = fma(a0, t5, p5);
         } else {
-          hm1 = fma(a0, n1_, hm1);
+          hm1 = fma(a0, v[1], hm1);
         }
       }
       {
         // (cs: about its own normal and the direction level across that)
-        Real m2_ = n2, x4 = t4, x5 = t5, x2 = t2;
+        Real m2_ = v[2], x4 = t4, x5 = t5, x2 = t2;
         if constexpr (GW % TRK_WALL == TRK_CS) {
-          m2_ = fma(cn, n1_, sn*n2);
-          x4 = n0*m2_; x5 = m2_*fma(sn, n1_, -cn*n2); x2 = m2_*m2_;
+          m2_ = fma(cn, v[1], sn*v[2]);
+          x4 = v[0]*m2_; x5 = m2_*fma(sn, v[1], -cn*v[2]); x2 = m2_*m2_;
         }
         if (m2_ > 0) {
           hp2 = fma(a0, m2_, hp2);

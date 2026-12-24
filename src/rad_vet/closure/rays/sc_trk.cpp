@@ -1410,6 +1410,10 @@ void RadiationVet::TrkSetup(int i0) {
     D.ne = DvceArray2D<TrkReal>("trk_nu", 2, nro);
   }
   auto frh = Kokkos::create_mirror_view(D.fr);
+  // (TrkAtPlace: what r turns by, along the frame's two level axes, a half cell either way)
+  D.tn = DvceArray2D<TrkReal>("trk_tn", 4, nro);
+  auto tnh = Kokkos::create_mirror_view(D.tn);
+  Kokkos::deep_copy(tnh, 0.0);
   auto nuh = Kokkos::create_mirror_view(D.ne);
   for (int i = 0; i < n1 && cub; ++i) {
     const int F = M.F(i);
@@ -1423,6 +1427,20 @@ void RadiationVet::TrkSetup(int i0) {
         for (int a = 0; a < 9 && f > 0; ++a) {
           const double *x = e[f][a/3], *y = e[0][a%3];
           ro(9*(f-2)+a,o) = x[0]*y[0] + x[1]*y[1] + x[2]*y[2];
+        }
+      }
+      const double *z = e[0][0], at[2] = {atan2(z[0], z[2]), atan2(z[1], z[2])};
+      for (int d = 0; d < 2; ++d) {
+        double v[3] = {0.0, 0.0, 0.0};   // (d r/d xi, d r/d eta there)
+        for (int y = -1; y < 2; y += 2) {
+          const double t0 = tan(at[0] + (d == 0 ? y*1.0e-4 : 0.0));
+          const double t1 = tan(at[1] + (d == 1 ? y*1.0e-4 : 0.0));
+          const double w = y/(2.0e-4*sqrt(1.0 + t0*t0 + t1*t1));
+          v[0] += w*t0; v[1] += w*t1; v[2] += w;
+        }
+        for (int a = 0; a < 2; ++a) {
+          const double *y = e[0][1+a];
+          tnh(2*d+a,o) = 0.5*Mc.h*F*(v[0]*y[0] + v[1]*y[1] + v[2]*y[2]);
         }
       }
       const double q = Mc.h*F*(sl[c].k + 0.5), n[3] = {0.0, cos(q), -sin(q)};
@@ -1449,6 +1467,8 @@ void RadiationVet::TrkSetup(int i0) {
     const double at[4][2] = {{t0, 0.0}, {t1, 0.0}, {tv, -hp}, {tv, hp}};
     double e0[3][3], e1[3][3];
     frame(tv, 0.0, e0);
+    tnh(0,o) = 0.5*(t1 - t0);
+    tnh(3,o) = sin(tv)*hp;
     for (int f = 0; f < 4; ++f) {
       frame(at[f][0], at[f][1], e1);
       for (int a = 0; a < 3; ++a) {
@@ -1459,6 +1479,7 @@ void RadiationVet::TrkSetup(int i0) {
     }
   }
   Kokkos::deep_copy(D.ro, ro);
+  Kokkos::deep_copy(D.tn, tnh);
   Put(D.ar, "trk_ar", ar);
   for (int f = 0; f <= nlf; ++f) {D.lf.push_back(lf[lf0 + f] - la);}
   D.mir[0] = (ibc_x1min == VET_IBC_REFLECT);
