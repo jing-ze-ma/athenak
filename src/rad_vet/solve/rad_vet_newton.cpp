@@ -352,7 +352,6 @@ void RadiationVet::PassClosure(SolvePass &p) {
   if (p.clos && p.opr && vgd_trk && std::getenv("TRK_OF") != nullptr) {StageOpacity();}
   if (p.clos) {
     ClosureIterate();
-    if (cln_ffdon) FaceHold();
     if (!p.opr) FaceCoefficients();   // (else in StageOpacity)
     if (!p.opr) FluxCeiling();
     if (!p.opr) FaceBracket();

@@ -333,8 +333,6 @@ SolveArgs RadiationVet::MakeArgs() {
   x.sfs = trk_fl ? cln_s.extent_int(1) - CLN_NSF : -1;
   if (cln_kdon) x.kd = cln_kd;
   x.sff = cln_ffon;
-  x.sfr = cln_ffrad;
-  if (cln_ffdon && cln_ffhave) x.sfd = cln_ffd;
   x.sfq = cln_fqon;
   x.ffv = vgd_fvc;   // (ray_fvc: RayFaceDepth / BracketFace take the booked sum as is)
   x.fcut = vgd_fvc && fvc_cut;   // (the ray cut: the walk's rows, FvcBelow)

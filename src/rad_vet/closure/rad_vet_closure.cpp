@@ -335,10 +335,6 @@ void RadiationVet::ClosureTrend() {
   auto lc = cln_lc;
   const Real s = (cln_tm - cln_tn)/(cln_tn - cln_tp);
   const int n1 = id.nx1, n2 = id.nx2, n3 = id.nx3;
-  // (TEST TRK_LT: 1 the low faces' light sums over J in that vector too: with TRK_FF they are
-  // the faces' whole flux; 2 every cell held)
-  const char *lt_ = std::getenv("TRK_LT");
-  const int ltk = (lt_ != nullptr) ? std::atoi(lt_) : 0;
   Real sum = 0.0, nh = 0.0;
   Kokkos::parallel_reduce("cln_trend", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                           pmy_pack->nmb_thispack*n3*n2*n1),
@@ -354,15 +350,8 @@ void RadiationVet::ClosureTrend() {
         d01 += g*d0*d1;
         d11 += g*d1*d1;
       }
-      for (int c = 0; ltk == 1 && c < 3; ++c) {
-        const int n = (c == 0) ? CLN_FX : ((c == 1) ? CLN_F2 : CLN_F3);
-        const Real b = mb(m,n,k,j,i)/jb;
-        const Real d1 = mc(m,n,k,j,i)/jc - b, d0 = s*(b - ma(m,n,k,j,i)/ja);
-        d01 += d0*d1;
-        d11 += d1*d1;
-      }
     }
-    const Real r = (d11 > 0.0 && d01 > 0.0 && ltk != 2) ? fmin(d01/d11, 1.0) : 0.0;
+    const Real r = (d11 > 0.0 && d01 > 0.0) ? fmin(d01/d11, 1.0) : 0.0;
     lc(m,k,j,i) = static_cast<float>(r*(2.0 - r));
     sm += lc(m,k,j,i);
     nz += (d11 > 0.0 && !(d01 > 0.0)) ? 1.0 : 0.0;

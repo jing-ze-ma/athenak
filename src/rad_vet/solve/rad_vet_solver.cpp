@@ -15,7 +15,6 @@
 #include <cstdio>
 #include <array>
 #include <cmath>
-#include <cstdlib>
 #include <functional>
 #include <iostream>
 #include <limits>
@@ -167,16 +166,9 @@ static void FceilDir(const SA *px, const FaceTabGrid &g) {
 //! emission's per E of its cell (an opaque cell's follows its E one to one: in the solve),
 //! fe = gl E_L - gr E_R; f the rays' whole flux; gc the part moving gas carries (CarryShare).
 //! T = 2 int mu e^-(t_L + t_R)/mu: the light that crosses both halves keeps the lines' own
-//! sum f0.  TRK_FF: all of f0; = 2: what f0 was above this law at the sweep, by the depths the
-//! lines saw (sfd, FaceHold), is added to the law at the present depths, per what the face lets
-//! through for each E (cg: 4/3 over the depth where opaque, both half ranges where thin): f0
-//! itself where no opacity has changed, a flux that answers a cell's opacity at once, and a
-//! part of the law's own size at any depth.  f0 alone went on by the old opacity while the
-//! cell's own changed in the step: a cool cell on a steep opacity took ten times its light in
-//! one step
+//! sum f0
 
 struct FaceLight {
-  Real cg = 0.0;
   Real hl = 0.0, hr = 0.0, gl = 0.0, gr = 0.0, fe = 0.0, f = 0.0, gc = 0.0;
   Real el = 0.0, er = 0.0;   // (E of the lines' source, both cells)
 };
@@ -185,7 +177,7 @@ template <typename SA, typename X3V>
 KOKKOS_INLINE_FUNCTION
 bool FaceLightOf(const SA &x, const X3V &x3v, const int n, const int m, const int k,
                  const int j, const int i, const Real jl, const Real jr, const Real f0,
-                 FaceLight &o, const bool law = false) {
+                 FaceLight &o) {
   const int kl = k - (n == 2), ji = j - (n == 1), il = i - (n == 0), q = x.sfs;
   Real wl, wr, tg[4];
   HcTauW(x, n, m, k, j, i, wl, wr, tg);
@@ -260,42 +252,13 @@ bool FaceLightOf(const SA &x, const X3V &x3v, const int n, const int m, const in
   o.hl = (ql > 0.0) ? hl*fmax(ol, 0.0)/ql*jl : 0.0;
   o.hr = (qr > 0.0) ? hr*fmax(or_, 0.0)/qr*jr : 0.0;
   const Real fn = fs + o.hl - o.hr + fv;
-  o.cg = fmax(gl, 0.0) + fmax(gr, 0.0) + 2.0*(o.hl + o.hr)/(jl + jr);
-  // (below the ray cut f0 is no lines' sum, it is made at the present depths each time)
-  const Real fd = law ? 0.0 : (x.sfd.extent_int(0) > 0 && !FvcBelow(x, m, i)) ?
-                  x.sfd(m,n,k,j,i)*o.cg : f0 - fn;
-  const bool all = x.sff && !(x.sfr && n > 0);   // (TEST TRK_FF = 3, 4: radial faces)
-  o.f = law ? fn : fn + (all ? fd + tt*(f0 - fn - fd) : tt*(f0 - fn));
+  o.f = x.sff ? f0 : fn + tt*(f0 - fn);
   o.gl = fmax(gl, 0.0);
   o.gr = fmax(gr, 0.0);
   o.fe = o.gl*el - o.gr*er;
   o.el = el;
   o.er = er;
   return true;
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void FaceHoldDir
-//! \brief FaceHold's faces normal to n
-
-template <int n, typename SA, typename X3V>
-static void FaceHoldDir(const SA *px, const FaceTabGrid &g, const X3V &x3v_,
-                        const DvceArray5D<Real> &d_) {
-  auto x3v = x3v_;
-  auto d = d_;
-  const int di = (n == 0), dj = (n == 1), dk = (n == 2);
-  SolveFor("cln_fhold", g.nmb1, g.ks, g.ke+dk, g.js, g.je+dj, g.is, g.ie+di,
-  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const SA &x = *px;
-    d(m,n,k,j,i) = 0.0;
-    if (IsBoundaryFace(x, n, m, k, j, i) || FvcBelow(x, m, i)) return;
-    const Real jl = x.cs(m,CLN_JR,k-dk,j-dj,i-di), jr = x.cs(m,CLN_JR,k,j,i);
-    const Real f0 = BracketFace(x, n, m, k, j, i);
-    FaceLight fs;
-    if (jl > 0.0 && jr > 0.0 && FaceLightOf(x, x3v, n, m, k, j, i, jl, jr, f0, fs, true)) {
-      if (fs.cg > 0.0) d(m,n,k,j,i) = (f0 - fs.f)/fs.cg;
-    }
-  });
 }
 
 //----------------------------------------------------------------------------------------
@@ -625,7 +588,7 @@ void RadiationVet::KirchFaces() {
   if (cln_kd.extent_int(0) != nmb1 + 1) {
     cln_kd = DvceArray5D<Real>("cln_kd", nmb1 + 1, 3, n3, n2, n1);
   }
-  auto c = ScratchView<DvceArray5D<Real>>("cln_kdc", nmb1 + 1, 5, n3, n2, n1);
+  auto c = ScratchView<DvceArray5D<Real>>("cln_kdc", nmb1 + 1, 4, n3, n2, n1);
   auto f = cln_kd;
   FluidRef fl = FluidRef::Get(pmy_pack);
   auto uh = fl.u0;
@@ -637,7 +600,7 @@ void RadiationVet::KirchFaces() {
   const VetOpacTab ot = otab;
   const Real kp = kappa_p, kev = kappa_e, kf = kappa_f, ks_ = kappa_s;
   const Real rref = opac_rho_ref, tref = opac_t_ref, aa = opac_a, bb = opac_b;
-  const bool kph = KirchPhi(), thl = (std::getenv("TRK_TH") != nullptr);
+  const bool kph = KirchPhi();
   DvceArray5D<Real> rs;
   if (kph) rs = KirchShare();
   par_for("cln_kdc", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
@@ -645,12 +608,11 @@ void RadiationVet::KirchFaces() {
     const Real d = uh(m,IDN,k,j,i), t = fb ? w(m,CLW_T,k,j,i) : iw_(m,VET_IW_TP,k,j,i);
     c(m,0,k,j,i) = log(fmax(op(m,VET_OP_T,k,j,i), 1.0e-300));
     c(m,1,k,j,i) = 4.0*log(fmax(t, 1.0e-300));
-    c(m,4,k,j,i) = log(fmax(fb ? w(m,CLW_EK,k,j,i) : iw_(m,VET_IW_EN,k,j,i), 1.0e-300));
     c(m,2,k,j,i) = log(fmax(op(m,VET_OP_T,k,j,i), 1.0e-300)/d);
     c(m,3,k,j,i) = VetKapSlope(otype, ot, eos, d, t, kp, kev, kf, ks_, rref, tref, aa, bb);
     if (kph) c(m,3,k,j,i) = VetRhoSlope(c(m,3,k,j,i), rs(m,0,k,j,i), rs(m,1,k,j,i));
   });
-  GhostFill(c, 0, 5, true);
+  GhostFill(c, 0, 4, true);
   Kokkos::deep_copy(DevExeSpace(), f, 1.0);
   const SolveArgs *px = DevArgs(MakeArgs(), 0);
   for (int dir = 0; dir < 3; ++dir) {
@@ -665,13 +627,6 @@ void RadiationVet::KirchFaces() {
       Real wl, wr, tg[4], hw[2];
       HcTauW(x, dir, m, k, j, i, wl, wr, tg, hw);
       // (the ghosts' opacity is not filled yet: chi from c)
-      if (thl) {
-        f(m,dir,k,j,i) = VetKirchL(c(m,0,kl,jl,il), c(m,1,kl,jl,il), c(m,4,kl,jl,il),
-                                   c(m,2,kl,jl,il), c(m,3,kl,jl,il), c(m,0,k,j,i),
-                                   c(m,1,k,j,i), c(m,4,k,j,i), c(m,2,k,j,i), c(m,3,k,j,i),
-                                   hw[0]*exp(c(m,0,kl,jl,il)), hw[1]*exp(c(m,0,k,j,i)));
-        return;
-      }
       f(m,dir,k,j,i) = VetKirch(c(m,0,kl,jl,il), c(m,1,kl,jl,il), c(m,2,kl,jl,il),
                                 c(m,3,kl,jl,il), c(m,0,k,j,i), c(m,1,k,j,i),
                                 c(m,2,k,j,i), c(m,3,k,j,i), hw[0]*exp(c(m,0,kl,jl,il)),
@@ -801,32 +756,6 @@ void RadiationVet::FaceBracket() {
     if (x.nf > 1) SbracketDir<1>(p, g, mgj, x3v);
     if (x.nf > 2) SbracketDir<2>(p, g, mgj, x3v);
   });
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::FaceHold
-//! \brief TRK_FF = 2, after a sweep and before the opacities are renewed: what the lines' sum
-//! through each face is above the face law's flux at the depths the lines saw (FaceLight)
-
-void RadiationVet::FaceHold() {
-  auto &indcs = pmy_pack->pmesh->mb_indcs;
-  const int nmb1 = pmy_pack->nmb_thispack - 1;
-  if (cln_ffd.extent_int(0) != nmb1 + 1) {
-    cln_ffd = DvceArray5D<Real>("cln_ffd", nmb1 + 1, 3, cln_s.extent_int(2),
-                                cln_s.extent_int(3), cln_s.extent_int(4));
-  }
-  const SolveArgs x = MakeArgs();
-  const SolveArgs *px = DevArgs(x, 0);
-  const FaceTabGrid g{nmb1, indcs.ks, indcs.ke, indcs.js, indcs.je, indcs.is, indcs.ie};
-  auto x3v = pmy_pack->pcoord->x3v;
-  auto d = cln_ffd;
-  WithCase(x, [&](auto c) {
-    const auto *p = c.template As<5>(px);
-    FaceHoldDir<0>(p, g, x3v, d);
-    if (x.nf > 1) FaceHoldDir<1>(p, g, x3v, d);
-    if (x.nf > 2) FaceHoldDir<2>(p, g, x3v, d);
-  });
-  cln_ffhave = true;
 }
 
 //----------------------------------------------------------------------------------------
