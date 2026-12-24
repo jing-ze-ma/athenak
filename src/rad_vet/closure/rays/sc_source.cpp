@@ -388,6 +388,13 @@ void RadiationVet::VetRaySource(const bool cut) {
   const Real ic = 1.0/c_light;
   const bool opac_zero_ = opac_zero, sfe = trk_sf;
   const bool fbk = cln_feedback;
+  // ray_trk_sf: a crossing of extinction chi absorbs and emits chi at most.  Where the
+  // absorption mean kE is above chi (lines, dust: 2000 x at a red giant's surface) S = E +
+  // (kP B - kE E)/chi FALLS by (kE/chi - 1) for a rise of E, a pass late: the light of thin
+  // gas went up and down at every step.  The gas's own rows keep kP, kE.  (env TRK_ALB = 0:
+  // without)
+  const char *alb_ = std::getenv("TRK_ALB");
+  const bool alb = sfe && (alb_ == nullptr || std::atoi(alb_) != 0);
   if (sfe && trk_fz.extent_int(0) != vray_cs.extent_int(0)) {
     trk_fz = DvceArray5D<Real>("trk_fz", vray_cs.extent(0),
                                std::getenv("TRK_JF") ? 13 : 6, vray_cs.extent(2),
@@ -482,11 +489,11 @@ void RadiationVet::VetRaySource(const bool cut) {
       // bright field (kE = chi, B << E) the latter cancels to B with E's round-off left
       // over, 1e-16 E/B of S itself, which the foot's ln-S interpolation then carried
       // into the bright corners' light; chi - kE is exact, 0 for pure absorption)
-      s = rea ? e : ((chi - opac_(m,VET_OP_E,k,j,i))*e +
-                     opac_(m,VET_OP_P,k,j,i)*ar*t2*t2)/chi;
+      const Real ke = opac_(m,VET_OP_E,k,j,i), fa = (alb && ke > chi) ? chi/ke : 1.0;
+      s = rea ? e : ((chi - fa*ke)*e + fa*opac_(m,VET_OP_P,k,j,i)*ar*t2*t2)/chi;
       if (!(s > 0.0)) ClampCount(x.ccnt, VET_CC_RS);   // (counted, not silent: the start)
       if (sfe && !rea && !fbk) {   // (T held: only the scattered part follows E)
-        dse = fmin(fmax((chi - opac_(m,VET_OP_E,k,j,i))/chi, 0.0), 1.0);
+        dse = fmin(fmax((chi - fa*ke)/chi, 0.0), 1.0);
       }
     }
     if (sfe) {
