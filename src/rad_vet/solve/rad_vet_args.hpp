@@ -203,13 +203,15 @@ constexpr int CLN_KMX = CLN_FH;   // off the cubed sphere: k-^1_b of the x1 outf
 constexpr int CLN_N = 48;
 constexpr int CLN_KMC = CLN_N;   // cubed sphere: k-^d_b, slot 3 d + b (HrPi)
 constexpr int CLN_NFI = 6;       // face_in: the half ranges' face correction (FiSlot)
+constexpr int CLN_NBT = 3;       // a bath: the x1 ends' outflow in two parts (BathRows)
 // ray_book (spherical polar): after the CLN_NFI face slots the books' source over J,
 // the light that the remap and the walls' maps make per volume (sc_book_sph.hpp BKS_S)
 constexpr int CLN_NBK = 1;
 // ray_trk_sf: the last slots of cln_s (SolveArgs::sfs on), what the faces' law reads of the
 // sweep's source beside its moments: S/J, E/J, beta (global Cartesian, 3), dS/dE
 constexpr int CLN_NSF = 6;
-constexpr int CLN_NQ = CLN_KMC + 9 + CLN_NFI + CLN_NBK + CLN_NSF;   // (the most slots of
+constexpr int CLN_NQ = CLN_KMC + 9 + CLN_NFI + CLN_NBK + CLN_NBT +
+                       CLN_NSF;   // (the most slots of
                                                 // cln_s: a moment vector's size)
 
 // the first k+ slot of cln_s (and of a moment vector q): off the cubed sphere right
@@ -412,6 +414,8 @@ struct SolveArgs {
   bool trk = false;            // ray_trk: an open x1 face too carries the rays' own flux
   Real *fvw = nullptr;         // dbg_fvc_wire: the rows' read counts (fvc_wcnt), or none
   bool fin;                    // face_in (FaceBracket)
+  int bsl = -1;                // light falls on an x1 end: the first of cln_s's CLN_NBT
+                               // slots (BathRows); -1 none
   bool bok = false;            // ray_book: a face's half ranges are the rays' books
   bool bkr = false;            // ray_book_rest: at most 1, the rest a known flux
   bool bksw = false;           // ray_book_srcw: the books' source at the faces' w

@@ -139,6 +139,15 @@ void RadiationVet::ImplicitInit(ParameterInput *pin) {
   iflux_x1max = pin->GetOrAddReal("rad_vet","implicit_flux_x1max",0.0);
   iebath_x1min = pin->GetOrAddReal("rad_vet","implicit_ebath_x1min",0.0);
   iebath_x1max = pin->GetOrAddReal("rad_vet","implicit_ebath_x1max",0.0);
+  // light that falls on an x1 end: the open x1 faces' row holds what of it goes straight
+  // through apart (BathRows); the key tells a restart's reader that the file has its slots
+  cln_bth = (ibc_x1min == VET_IBC_MARSHAK && iebath_x1min != 0.0) ||
+            (ibc_x1max == VET_IBC_MARSHAK && iebath_x1max != 0.0) ||
+            (pin->DoesParameterExist("rad_vet","implicit_beam_n") &&
+             pin->GetInteger("rad_vet","implicit_beam_n") > 0);
+  cln_bth_rst = pin->DoesParameterExist("rad_vet","ebath_split_rst") &&
+                pin->GetBoolean("rad_vet","ebath_split_rst");
+  if (cln_bth || cln_bth_rst) {pin->SetBoolean("rad_vet","ebath_split_rst",cln_bth);}
   if ((ibc_x1min == VET_IBC_PERIODIC) != (ibc_x1max == VET_IBC_PERIODIC)) {
     std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
       << std::endl << "<rad_vet> implicit x1 boundaries: periodic must be set on BOTH "

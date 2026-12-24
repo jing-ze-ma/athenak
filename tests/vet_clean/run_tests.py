@@ -377,6 +377,57 @@ def t_layer_phi(c):
     return out
 
 
+def t_bath_thin(c):
+    """a bath far above the flux on cells of .1 mean free paths, steps of 1e4 light-crossings
+    of a cell: a slab (r 1000 to 1001, 12 cells) with the flux c 1e-4 from below (scattering,
+    the gas held) and E = 1 on its open top.  Its light in balance is E = 1 + 2e-4 at the top
+    and stays there: e_off the largest |E_top - 1| of the last 20 of 120 steps, swing the
+    largest second difference in time of ln E_top there.  (The outflow as one ratio to E, the
+    bath's light in it: E_top grew off by 2 % a step, BathRows.)  low_*: the bath from below,
+    out through the open top; abs_*: absorbing gas that moves and is heated, steps of 100.
+    That case also on 4 MeshBlocks on 1 and 4 ranks, a restart (8 + 8) and a forced dt_retry
+    with factor 1: bitwise."""
+    o = {'mesh/nx1': 12, 'mesh/x1min': 1000, 'mesh/x1max': 1001, 'mesh/nx2': 16,
+         'mesh/nx3': 16, 'meshblock/nx1': 12, 'meshblock/nx2': 16, 'meshblock/nx3': 16,
+         'mesh/use_polar_boundary': 'false', 'mesh/ix2_bc': 'periodic',
+         'mesh/ox2_bc': 'periodic', 'mesh/x2min': 0.5*np.pi - 0.8,
+         'mesh/x2max': 0.5*np.pi + 0.8, 'mesh/x3max': 2.0,
+         'mesh/layout_invariant_mode': 'tile', 'mesh/layout_tile': 8,
+         'mesh/use_grid_stretch_r': 'true', 'mesh/f_stretch_r': -0.0009995003330834,
+         'rad_vet/vet_gd_rotate_dt': 0, 'rad_vet/kappa_s': 1.2e-12,
+         'rad_vet/implicit_cfl': 1e4, 'time/nlim': 120, 'problem/gas_rho': 1e12,
+         'problem/gas_teq': 'false', 'problem/gas_temp': 1e-14}
+    top = dict(o, **{'rad_vet/implicit_bc_x1min': 'flux',
+                     'rad_vet/implicit_flux_x1min': 1e-3})
+    low = dict(o, **{'rad_vet/implicit_ebath_x1max': 0.0})
+    out, ds = {}, []
+    for n, q in (('', top), ('low_', low)):
+        d = c.run('bath_uniform.athinput', n + 'run', q)
+        e = np.array([vett.read_bin(f)['vet_e'][:, :, -1].mean()
+                      for f in vett.bins(d, 'vet')[-22:]])
+        if not n:
+            out['e_off'] = abs(e - 1.0).max()
+        out[n + 'swing'] = abs(np.diff(np.log(np.maximum(e, 1e-300)), 2)).max()
+        ds.append(d)
+    ab = dict(top, **{'rad_vet/kappa_s': 0.0, 'rad_vet/kappa_p': 1.2e-12, 'rad_vet/arad': 1e32,
+                      'problem/gas_teq': 'true', 'problem/gas_vr': 1e-4,
+                      'rad_vet/gas_feedback': 'true', 'rad_vet/implicit_cfl': 100.0,
+                      'time/dt_retry': 'true', 'time/nlim': 16})
+    mb = dict(ab, **{'meshblock/nx2': 8, 'meshblock/nx3': 8})
+    a = c.run('bath_uniform.athinput', 'abs', ab)
+    b = c.run('bath_uniform.athinput', 'abs_mb', mb)
+    out['abs_blocks'] = vett.compare_dirs(a, b)[1]
+    out['abs_ranks'] = vett.compare_dirs(b, c.run('bath_uniform.athinput', 'abs_np4', mb,
+                                                  ranks=4))[1]
+    r = c.run('bath_uniform.athinput', 'abs_retry', dict(
+        ab, **{'time/dt_retry_force_cycle': 4, 'time/dt_retry_force_fac': 1.0}))
+    out['abs_retry'] = vett.compare_dirs(a, r)[1]
+    out['abs_restart'] = restart_pair(c, 'bath_uniform.athinput', 16, 8, ab,
+                                      sub='rst_')['maxdiff']
+    out['warnings'] = warn(*ds, a, b)
+    return out
+
+
 # L_z-exact caps and cuts (read only when named)
 
 LZ_KEYS = {'hydro/eos': 'general',
@@ -5601,6 +5652,7 @@ TESTS = [  # name, function, in --quick
     ('layer_lz', t_layer_lz, False),
     ('layer_sc6', t_layer_sc6, False),
     ('layer_phi', t_layer_phi, False),
+    ('bath_thin', t_bath_thin, False),
     ('conservation_lz', t_conservation_lz, False),
     ('floorcap_spin', t_floorcap_spin, False),
     ('mpi_ranks', t_mpi_ranks, False),
@@ -5760,6 +5812,7 @@ TESTS = [  # name, function, in --quick
         ('time_w', geotests.time_w), ('steady', geotests.steady))
     for g in ('cart', 'sp', 'cs')] + [
     ('geo_ranks_own', geotests.ranks_own, True),
+    ('geo_turn_cs', geotests.turn, False),
     ('geo_diffusion_cart', geotests.diffusion_cart, False),
     ('geo_diffusion_exp', geotests.diffusion_exp, False),
     ('advect_contact', geotests.advect_contact, False),

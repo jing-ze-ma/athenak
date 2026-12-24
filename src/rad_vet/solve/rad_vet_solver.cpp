@@ -297,12 +297,18 @@ static void SbracketDir(const SA *px, const FaceTabGrid &g, const bool mgj,
       const bool lo = (i == x.is);
       if (x.trk && n == 0 && IsOpenFace(x, m, lo ? 0 : 1)) {
         Real h, g;
+        // (under a bath: per what the cells alone send, BathRows)
+        auto ho = [&](const int e) {
+          const Real q = (x.bsl < 0) ? 0.0 : fabs(x.cs(m,x.bsl,k,j,e))/x.c;
+          return (q > 0.0) ? q : (lo ? fmax(-x.cs(m,CLN_HM,k,j,e), 0.0) :
+                                       fmax(x.cs(m,CLN_HP,k,j,e), 0.0));
+        };
         if (lo) {
-          EndSlope(x, m, k, j, i, 0, fmax(-x.cs(m,CLN_HM,k,j,i), 0.0), h, g);
+          EndSlope(x, m, k, j, i, 0, ho(i), h, g);
           x.fc[0](m,CLF_HM,k,j,i) = -h;
           x.fc[0](m,CLF_HP,k,j,i) = g;
         } else {
-          EndSlope(x, m, k, j, i, 1, fmax(x.cs(m,CLN_HP,k,j,i-1), 0.0), h, g);
+          EndSlope(x, m, k, j, i, 1, ho(i - 1), h, g);
           x.fc[0](m,CLF_HP,k,j,i) = h;
           x.fc[0](m,CLF_HM,k,j,i) = -g;
         }

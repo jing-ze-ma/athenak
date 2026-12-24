@@ -27,6 +27,7 @@
 
 #include "athena.hpp"
 #include "globals.hpp"
+#include "rad_vet/closure/rays/sc_trk_box.hpp"
 #include "parameter_input.hpp"
 #include "mesh/mesh.hpp"
 #include "bvals/bvals.hpp"
@@ -521,7 +522,20 @@ void RadiationVet::ImplBeamInit(ParameterInput *pin) {
   const int nx2 = indcs.nx2, nx3 = trans_x3 ? indcs.nx3 : 1;
   const int nmb = pmy_pack->nmb_thispack;
   auto ah = Kokkos::create_mirror_view_and_copy(Kokkos::HostSpace(), vet_ang);
-  const int nray = vet_nray;
+  int nray = vet_nray;
+  if (vgd_trk) {   // (the lines' directions upwards, mu then azimuth: trk::Build)
+    TrkBoxSet();
+    std::vector<double> mu, wm;
+    trk::Gauss01(trk_set[0], mu, wm);
+    nray = trk_set[0]*trk_set[1];
+    ah = HostArray2D<Real>("trk_ang", nray, 4);
+    for (int r = 0; r < nray; ++r) {
+      const double z = mu[r/trk_set[1]], s = std::sqrt((1.0 - z)*(1.0 + z));
+      const double v = trk::Azimuth(!trans_x3, r % trk_set[1], trk_set[1]);
+      ah(r,0) = z; ah(r,1) = s*std::cos(v); ah(r,2) = s*std::sin(v);
+      ah(r,3) = 0.5*wm[r/trk_set[1]]/trk_set[1];
+    }
+  }
   ibm_nr = 0;
   RV_REALLOC(ibm_i, nmb, 4, nx3, nx2);
   RV_REALLOC(ibm_f, nmb, nx3, nx2);
@@ -565,6 +579,7 @@ void RadiationVet::ImplBeamInit(ParameterInput *pin) {
       const int qq = ibm_nr++;
       ibm_ray[qq] = rs[q];
       const Real wr = ah(rs[q],3);
+      if (vgd_trk) {ibm_t.push_back({static_cast<Real>(rs[q]), eb/(nr*wr), y0, y1});}
       for (int m = 0; m < nmb; ++m) {
         // beams enter through the x1min face of the mesh
         auto bf = pmy_pack->pmb->mb_bcs.h_view(m,BoundaryFace::inner_x1);
@@ -769,7 +784,7 @@ void RadiationVet::ScSweepX1() {
   // exact in 2 passes
   const bool tmir = (vgd_slab == 1) && !vet_x1per && vet_bc_mirror_hi &&
                     ibc_x1max == VET_IBC_REFLECT;
-  if (vgd_slab != 1 || !(vet_x1per || tmir)) {
+  if (vgd_slab != 1 || vgd_trk || !(vet_x1per || tmir)) {   // (ray_trk: TrkPass's mirrors)
     ScSweep();
     return;
   }

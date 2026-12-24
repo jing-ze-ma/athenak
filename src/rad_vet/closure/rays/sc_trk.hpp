@@ -294,6 +294,28 @@ template <> struct TrkStep<TRK_SP> {
   }
 };
 
+// shifts along x2 and x3 (Cartesian): lane a = a2 l3 + a3, dk = d2 << 12 | d3
+KOKKOS_FORCEINLINE_FUNCTION int TrkLaneShift(const int a, const int dk, const int l2, const int l3,
+                                         const int s) {
+  const int a2 = a/l3;
+  int y = a2 + s*(dk >> 12), z = a - a2*l3 + s*(dk & 4095);
+  if (y >= l2) {y -= l2;}
+  if (z >= l3) {z -= l3;}
+  if (y < 0) {y += l2;}
+  if (z < 0) {z += l3;}
+  return y*l3 + z;
+}
+template <> struct TrkStep<TRK_CART> {
+  static constexpr bool rec = true;
+  int l2, l3, kd;
+  KOKKOS_FORCEINLINE_FUNCTION int To(const int a, const int dk) const {
+    return TrkLaneShift(a, dk & kd, l2, l3, 1);
+  }
+  KOKKOS_FORCEINLINE_FUNCTION int From(const int k, const int dk) const {
+    return TrkLaneShift(k, dk & kd, l2, l3, -1);
+  }
+};
+
 template <> struct TrkStep<TRK_CS> {   // (products and quotients in the cube's group)
   static constexpr bool rec = false;
   const unsigned char *t;
@@ -316,7 +338,7 @@ struct TrkShell {
   // the light out through high faces that no cell above keeps, as rows of TrkData::bus: its
   // r+ face at the mesh's end or below a coarser shell (by slot), its last theta face at a
   // mirror or pole (by k mod u), its xi+ and eta+ faces at a panel's edge (cs: both cells
-  // have such a row); or -1
+  // have such a row), its last x2 and x3 faces at an open end (Cartesian); or -1
   int hr, ht;
 };
 struct TrkSlt {int i, j, k, r, o;};   // a slot's shell, row j, k mod u, its areas', TrkData::ro's row
@@ -334,9 +356,23 @@ struct TrkCells {
   DvceArray1D<TrkSlt> sl;
   DvceArray1D<unsigned char> gr;   // (cs: TrkStep's)
   int ov[4];                       // (cs: trk::CsLanes::over)
+  // Cartesian: a shell has u slots along x2 and u along x3 (one where x3 is one cell: flat);
+  // l3 lanes along x3.  An open end: the lanes' ring has two cells of the coarsest layer more
+  // there, black (the first beyond the high end, the second before the low one); j, k count on
+  int l3;
+  bool flat = false, op[2] = {false, false};
+  KOKKOS_INLINE_FUNCTION int U3(const int i) const {return flat ? 1 : sh(i).u;}
+  // whether p is such a cell, not one of the mesh
+  KOKKOS_INLINE_FUNCTION bool Off(const TrkPos &p) const {
+    return g == TRK_CART && (p.j >= sh(p.i).n2 || p.k >= sh(p.i).n3);
+  }
   KOKKOS_INLINE_FUNCTION int64_t Cell(const TrkPos &p) const {
     const TrkShell s = sh(p.i);
     if (g == TRK_CS) {return static_cast<int64_t>(s.c0 + p.j*(s.n2/2) + p.k)*n + p.a;}
+    if (g == TRK_CART) {
+      const int u = U3(p.i);
+      return static_cast<int64_t>(s.c0 + (p.j % s.u)*u + p.k % u)*n + (p.j/s.u)*l3 + p.k/u;
+    }
     if (s.u == 1) {return static_cast<int64_t>(s.c0 + p.j)*n + p.k;}
     return static_cast<int64_t>(s.c0 + p.j*s.u + p.k % s.u)*n + p.k/s.u;
   }
@@ -344,6 +380,7 @@ struct TrkCells {
     const TrkSlt s = sl(t/n);
     const int a = static_cast<int>(t % n);
     if (g == TRK_CS) {return {s.i, s.j, s.k, a};}
+    if (g == TRK_CART) {return {s.i, s.j + sh(s.i).u*(a/l3), s.k + U3(s.i)*(a % l3), 0};}
     return {s.i, s.j, s.k + sh(s.i).u*a, 0};
   }
   // whether the cell through face f lies in another quarter (cs): it touches p's face f with
@@ -361,6 +398,10 @@ struct TrkCells {
       const int e = (f & 1) ? s.n2/2 - 1 : 0, a = gr(24*p.a + ov[f-2]);
       if (f < 4) {return {p.i, k, e, a};}
       return {p.i, e, j, a};
+    }
+    if (g == TRK_CART) {
+      const int m2 = s.n2 + (op[0] ? 2*s.u : 0), m3 = s.n3 + (op[1] ? 2*s.u : 0);
+      return (f > 3) ? TrkPos{p.i, j, (k + d + m3) % m3, 0} : TrkPos{p.i, (j + d + m2) % m2, k, 0};
     }
     if (f > 3) {return {p.i, j, (k + d + s.n3) % s.n3, 0};}
     j += d;
@@ -398,6 +439,7 @@ struct TrkCells {
     return {o.i, x + h, (o.a/4)*nf + y + h, 0};
   }
   KOKKOS_INLINE_FUNCTION int Lane(const int a, const int dk) const {
+    if (g == TRK_CART) {return TrkLaneShift(a, dk, n/l3, l3, 1);}
     return (g == TRK_CS) ? gr(24*a + dk) : (a + dk) % n;
   }
   // face f of the mesh's cells as a face of lane a's, in the lane's frame, and back
@@ -563,7 +605,13 @@ struct TrkEdges {
   }
   // (a high row's, else -1: TrkShell::ht)
   KOKKOS_INLINE_FUNCTION
-  int Row(const int f, const TrkSlt &p, const TrkShell &e) const {
+  int Row(const int f, const int64_t t, const TrkSlt &p, const TrkShell &e) const {
+    if (ce.g == TRK_CART) {
+      const TrkPos o = ce.Pos(t);
+      const int u = ce.U3(p.i);
+      if (f == 3 && ce.op[0] && o.j == e.n2 - 1) {return e.ht + p.k;}
+      return (f == 5 && ce.op[1] && o.k == e.n3 - 1) ? e.ht + (ce.op[0] ? u : 0) + p.j : -1;
+    }
     if (ce.g == TRK_CS) {
       const int h = e.n2/2;
       return (f == 3 && p.j == h - 1) ? e.ht + p.k : ((f == 5 && p.k == h - 1) ? e.ht + h + p.j : -1);
@@ -579,7 +627,7 @@ struct TrkEdges {
     const int q = c - e.c0, gi = p.i + (f == 1);
     const bool top = (dir == 0 && gi == n1);
     const int no = (dir == 0 && gi > 0 && !top) ? ce.sh(hi ? gi : gi - 1).n2 : e.n2;
-    const int y = Row(f, p, e);
+    const int y = Row(f, t, p, e);
     // (the cell whose low face it is)
     int64_t z = t;
     if (hi && !top && no == e.n2 && y < 0) {
@@ -745,8 +793,10 @@ struct TrkData {
   // x1 mirrors (mir: inner, outer): the light out of (eo) and into (ei) the line ends
   // 2*line + (0 start, 1 end); end e takes the mean of the exits ms(e,.) with the weights
   // mw(e,.), md(e,.) lanes on.  Behind the n3 lanes of I what it is above its two pasts, then the lag
-  bool mir[2] = {false, false};
+  // (per: a periodic x1, Cartesian: the ends as mirrors, each fed by the other's exits)
+  bool mir[2] = {false, false}, per = false;
   DvceArray2D<TrkReal> eo, ei, mw;
+  DvceArray2D<TrkReal> bm;    // (own line, lane): the beams' light at its start (none: empty)
   DvceArray2D<int> ms, md;
   // the shell-mean star (rays/sc_trk_shell.cpp): the same lines and one lane, kd = 0 (all
   // lanes: -1); its exits and moments kt (as iso) and entering light kb (as biso), of them
@@ -767,6 +817,9 @@ struct TrkData {
 
 template <int G> TrkStep<G> TrkLaneStep(const TrkData &D);
 template <> inline TrkStep<TRK_SP> TrkLaneStep<TRK_SP>(const TrkData &D) {return {D.n3, D.kd};}
+template <> inline TrkStep<TRK_CART> TrkLaneStep<TRK_CART>(const TrkData &D) {
+  return {D.n3/D.ce.l3, D.ce.l3, D.kd};
+}
 template <> inline TrkStep<TRK_CS> TrkLaneStep<TRK_CS>(const TrkData &D) {
   return {D.ce.gr.data(), D.kd};
 }

@@ -296,6 +296,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         if (pin->DoesParameterExist("rad_vet",nm[a])) {
           trk_set[a] = pin->GetInteger("rad_vet",nm[a]);
           if (a == 2) {trk_ntn = true;}
+          if (a < 2) {trk_ncn = true;}
         }
       }
       if (!(trk_ang > 0.0) || (!trk_ntn && trk_set[3] > 0)) {

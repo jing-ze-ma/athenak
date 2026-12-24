@@ -75,7 +75,7 @@ void RadiationVet::InitArrays() {
     // (face_in's slots; ray_book: and its source, CLN_NBK)
     const int nfi = (cln_fin || cln_book) ? CLN_NFI + (cln_book ? CLN_NBK : 0) : 0;
     RV_REALLOC(cln_s, nmb, NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, true) + nfi +
-               (trk_fl ? CLN_NSF : 0),
+               (cln_bth ? CLN_NBT : 0) + (trk_fl ? CLN_NSF : 0),
                n3, n2, n1);
   }
   if (cln_phion && cln_phic.extent_int(0) != nmb) {
@@ -342,6 +342,7 @@ SolveArgs RadiationVet::MakeArgs() {
   x.fvw = fvc_wire ? fvc_wcnt.data() : nullptr;   // (dbg_fvc_wire: count the rows' reads)
   x.fin = cln_fin && !(cln_rfown && (cln_rfmask & 2));   // (ray_face_own: the rays' face sums carry it)
   x.bok = cln_book;
+  x.bsl = cln_bth ? cln_s.extent_int(1) - (trk_fl ? CLN_NSF : 0) - CLN_NBT : -1;
   // (ray_book: the rest above 1 a known flux, the source at the faces' w)
   x.bkr = cln_book;
   x.bksw = cln_book;
