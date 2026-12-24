@@ -535,9 +535,11 @@ void RadiationVet::KirchFaces() {
       Real wl, wr, tg[4], hw[2];
       HcTauW(x, dir, m, k, j, i, wl, wr, tg, hw);
       // (the ghosts' opacity is not filled yet: chi from c)
-      f(m,dir,k,j,i) = VetKirch(kap, {c(m,2,kl,jl,il), c(m,1,kl,jl,il)},
-                                {c(m,2,k,j,i), c(m,1,k,j,i)},
-                                hw[0]*exp(c(m,0,kl,jl,il)), hw[1]*exp(c(m,0,k,j,i)));
+      // (opac is of this T: the opacity in use is the one at (rho, T))
+      const Real xl = c(m,0,kl,jl,il), xr = c(m,0,k,j,i), dl = c(m,2,kl,jl,il), dr = c(m,2,k,j,i);
+      f(m,dir,k,j,i) = VetKirch(kap, {dl, c(m,1,kl,jl,il), xl - dl, xl - dl},
+                                {dr, c(m,1,k,j,i), xr - dr, xr - dr}, hw[0]*exp(xl),
+                                hw[1]*exp(xr));
     });
   }
   // (how many faces it moves, once a step)

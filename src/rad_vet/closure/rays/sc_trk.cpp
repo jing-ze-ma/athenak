@@ -2405,6 +2405,7 @@ struct TrkSharer {
       return o;
     };
     const TrkGas g0 = own(t);
+    const Real o0 = kap(g0.d, g0.s);
     for (int f = 0; f < 6; ++f) {
       ph[f] = 1.0f;
       TrkPos x = p;
@@ -2421,8 +2422,8 @@ struct TrkSharer {
         if (ce.Off(x)) {continue;}
       }
       const TrkGas g = (f < 2) ? side(x) : gas(x);
-      ph[f] = static_cast<float>(1.0/VetKirch(kap, {g0.d, g0.s}, {g.d, g.s}, h0*exp(g0.x),
-                                              h1*exp(g.x)));
+      ph[f] = static_cast<float>(1.0/VetKirch(kap, {g0.d, g0.s, g0.x - g0.d, o0},
+         {g.d, g.s, g.x - g.d, (g.d == g0.d) ? o0 : kap(g.d, g.s)}, h0*exp(g0.x), h1*exp(g.x)));
     }
   }
 };

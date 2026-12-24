@@ -496,9 +496,9 @@ void StarKirch(const radvet::RadiationVet *pv, const EOS_Data &eos,
   Kokkos::deep_copy(a, h);
   const radvet::VetKapLaw kap(pv, eos);
   par_for("star_kirch", DevExeSpace(), 0, n-1, KOKKOS_LAMBDA(const int q) {
-    a(q,6) = radvet::VetKirch(kap, {a(q,0), a(q,1)}, {a(q,3), a(q,4)},
-                              a(q,2)*exp(kap(a(q,0), a(q,1))),
-                              a(q,5)*exp(kap(a(q,3), a(q,4))));
+    const Real k0 = kap(a(q,0), a(q,1)), k1 = kap(a(q,3), a(q,4));
+    a(q,6) = radvet::VetKirch(kap, {a(q,0), a(q,1), k0, k0}, {a(q,3), a(q,4), k1, k1},
+                              a(q,2)*exp(k0), a(q,5)*exp(k1));
   });
   Kokkos::deep_copy(h, a);
   for (int q = 0; q < n; ++q) {f[i0+q] = h(q,6);}

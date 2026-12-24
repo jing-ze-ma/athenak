@@ -16,10 +16,15 @@
 //!   tau = F1(q)/F1(q - r) (t_a e^-r + t_b),  F1(d) = (e^d - 1)/d.
 //! r = 0 (kappa does not follow T, or equal T): t_a + t_b exactly, also at a step of rho.
 //! The same number from either side.
-//! r from the opacity's values alone, no derivative of it: at the two cells' own states and
-//! at the two crossed ones, (rho_a, T_b) and (rho_b, T_a), the mean of what T does at the one
-//! rho and at the other:
-//!   r = [ln k(rho_a, T_a) - ln k(rho_a, T_b) + ln k(rho_b, T_a) - ln k(rho_b, T_b)]/2.
+//! k the opacity a gram that the cells' own depths were made with: ln(k_a/k_b) is what T and rho
+//! do together.  Rho's part goes off by the opacity's values, no derivative of it: the two
+//! cells' states and the two crossed ones, the mean of what rho does at the one T and at the
+//! other,
+//!   r = ln(k_a/k_b) - [ln k(rho_a, T_a) - ln k(rho_b, T_a)
+//!                      + ln k(rho_a, T_b) - ln k(rho_b, T_b)]/2.
+//! (Inside a solve the lines' chi is a pass older than their T, or held, and T jumps by its
+//! half in a front: r from the opacity at the new T alone put t_a e^-r off by kappa's change
+//! from pass to pass, up to 8 times.  Where chi is of T, r is what T does at one rho.)
 //! rho of a half cell is constant only at a step of rho.  Where rho changes smoothly the
 //! held rho leaves an error of second order in the change of ln chi over a cell (5e-4 in a
 //! star's flux at 256 cells)
@@ -36,8 +41,9 @@ Real VetF1(const Real d) {
 }
 
 //! \struct VetKirchCell
-//! \brief what the depth asks of a cell: ln rho (of the gas at rest), 4 ln T
-struct VetKirchCell {Real d, s;};
+//! \brief what the depth asks of a cell: ln rho (of the gas at rest), 4 ln T, ln of the opacity a
+//! gram in use and at (rho, T)
+struct VetKirchCell {Real d, s, k, o;};
 
 //! \fn VetKirch
 //! \brief tau/(t_a + t_b) between the centres of a and b, ta, tb their chi times the way to
@@ -46,10 +52,10 @@ template <class KapT>
 KOKKOS_INLINE_FUNCTION
 Real VetKirch(const KapT &kap, const VetKirchCell &a, const VetKirchCell &b, const Real ta,
               const Real tb) {
+  Real r = a.k - b.k;
+  if (a.d != b.d) {r -= 0.5*((a.o - kap(b.d, a.s)) + (kap(a.d, b.s) - b.o));}
+  if (r == 0.0 || !(ta + tb > 0.0)) {return 1.0;}
   const Real q = a.s - b.s;
-  if (q == 0.0 || !(ta + tb > 0.0)) {return 1.0;}
-  const Real ra = kap(a.d, a.s) - kap(a.d, b.s);
-  const Real r = (a.d == b.d) ? ra : 0.5*(ra + (kap(b.d, a.s) - kap(b.d, b.s)));
   const Real f = VetF1(q)/VetF1(q - r)*(ta*exp(-r) + tb)/(ta + tb);
   return (Kokkos::isfinite(f) && f > 0.0) ? f : 1.0;
 }
