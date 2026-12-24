@@ -64,6 +64,7 @@ void TrkShellSet(TrkData &D) {
   if (D.rt.size() > 0) {
     M.rt = DvceArray1D<TrkRate>("trk_mrt", nc);
   }
+  M.eg = DvceArray1D<Real>();   // (its own, TrkShellStar)
   M.b0 = DvceArray1D<TrkCell>("trk_mb0", D.bent.size());
   M.st = DvceArray1D<TrkCell>("trk_mst", 2*static_cast<size_t>(D.nl));
   M.sr = DvceArray1D<float>("trk_msr", 4*static_cast<size_t>(D.nl));
@@ -103,7 +104,8 @@ void TrkShellSet(TrkData &D) {
 //----------------------------------------------------------------------------------------
 //! \fn void TrkShellLanes
 //! \brief a slot's sums over its lanes, for TrkShellStar: chi, chi S, v, what the past
-//! states' are below them (before TrkPack: S at the cells' centres)
+//! states' are below them (before TrkPack: S at the cells' centres); ray_trk_sf: chi E and
+//! chi dS/dE
 
 void TrkShellLanes(TrkData &D, const bool dop) {
   const int n3 = D.n3;
@@ -111,12 +113,19 @@ void TrkShellLanes(TrkData &D, const bool dop) {
   auto be = D.be;
   auto t = D.ks;   // (free until TrkShellTell)
   auto rt = D.rt;
-  const bool td = (rt.size() > 0);
+  auto eg = D.eg;
+  const bool td = (rt.size() > 0), sfe = (eg.size() > 0);
   Kokkos::parallel_for("trk_sh_lane", Kokkos::RangePolicy<DevExeSpace>(0, D.nc),
   KOKKOS_LAMBDA(const int c) {
     Real x = 0.0, y = 0.0, z = 0.0, f = 0.0, g = 0.0, f1 = 0.0, g1 = 0.0, u = 0.0, u1 = 0.0;
+    Real e0 = 0.0, e1 = 0.0;
     for (int a = 0; a < n3; ++a) {
       const TrkCell q = cs(static_cast<int64_t>(c)*n3 + a);
+      if (sfe) {
+        const int64_t e = 2*(static_cast<int64_t>(c)*n3 + a);
+        e0 += q.chi*eg(e);
+        e1 += q.chi*eg(e+1);
+      }
       x += q.chi;
       y += q.chi*q.s;
       if (dop) {z += be(static_cast<int64_t>(c)*n3 + a).a;}
@@ -142,12 +151,15 @@ void TrkShellLanes(TrkData &D, const bool dop) {
     }
     t(0,c) = x; t(1,c) = y; t(2,c) = z; t(6,c) = f; t(7,c) = g;
     t(10,c) = f1; t(11,c) = g1; t(14,c) = u; t(15,c) = u1;
+    t(18,c) = e0; t(19,c) = e1;
   });
 }
 
 //----------------------------------------------------------------------------------------
 //! \fn void TrkShellStar
-//! \brief the shells' mean opacity, source (of the mean emission) and velocity along r
+//! \brief the shells' mean opacity, source (of the mean emission) and velocity along r;
+//! ray_trk_sf: E and dS/dE, weighted as S, so that the mean star's S takes its shape by the
+//! cells' own law (what the cells subtract of it is theirs to the last digits in a round star)
 
 void TrkShellStar(TrkData &D, const bool dop) {
   TrkData &M = *D.mn;
@@ -164,12 +176,16 @@ void TrkShellStar(TrkData &D, const bool dop) {
   auto gd = M.gd;
   auto t = D.ks;   // (TrkShellLanes')
   auto rt = D.rt, mr = M.rt;
-  const bool td = (rt.size() > 0);
+  const bool td = (rt.size() > 0), sfe = (D.eg.size() > 0);
+  if (sfe && static_cast<int>(M.eg.size()) != 2*D.nc) {
+    M.eg = DvceArray1D<Real>("trk_meg", 2*static_cast<size_t>(D.nc));
+  }
+  auto me = M.eg;
   const TrkPlace pl = D.pl;
   Kokkos::parallel_for("trk_sh_mean", Kokkos::RangePolicy<DevExeSpace>(0, n1),
   KOKKOS_LAMBDA(const int i) {
     Real x = 0.0, y = 0.0, z = 0.0, w = 0.0, f = 0.0, g = 0.0, f1 = 0.0, g1 = 0.0;
-    Real u = 0.0, u1 = 0.0;
+    Real u = 0.0, u1 = 0.0, e0 = 0.0, e1 = 0.0;
     const int c0 = ce.sh(i).c0, c1 = ce.sh(i+1).c0;
     for (int c = c0; c < c1; ++c) {
       const Real v = 1.0/iv(c);
@@ -177,6 +193,7 @@ void TrkShellStar(TrkData &D, const bool dop) {
       f += v*t(6,c); g += v*t(7,c);
       f1 += v*t(10,c); g1 += v*t(11,c);
       u += v*t(14,c); u1 += v*t(15,c);
+      e0 += v*t(18,c); e1 += v*t(19,c);
       w += v;
     }
     t(3,c0) = x/(w*n3);
@@ -184,6 +201,8 @@ void TrkShellStar(TrkData &D, const bool dop) {
     t(5,c0) = z/(w*n3);
     t(16,c0) = u/(w*n3);
     t(17,c0) = u1/(w*n3);
+    t(20,c0) = e0/x;
+    t(21,c0) = e1/x;
     // (1 - S_V/S of the mean emission over the mean opacity)
     t(8,c0) = f/x;
     t(9,c0) = (y > 0.0) ? (g/y - f/x)/(1.0 - f/x) : 0.0;
@@ -224,6 +243,10 @@ void TrkShellStar(TrkData &D, const bool dop) {
     };
     const TrkReal a = rise(0);
     mc(c) = x;
+    if (sfe) {
+      me(2*c) = t(20,ce.sh(i).c0);
+      me(2*c+1) = t(21,ce.sh(i).c0);
+    }
     gd(c) = TrkSlope{a, 0.0, 0.0};
     if (td) {
       const int e = ce.sh(i).c0;
