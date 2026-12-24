@@ -3752,12 +3752,14 @@ void RadiationVet::TrkClosure() {
     // (a moment: the sampled one of I - J, J's exact)
     // (ray_trk_shell: less what the lines add to the shell-mean light's)
     const Real b = kn ? TrkCommon(jm, ke(TRK_J,c)/iso(TRK_J,c)) : 0.0;
+    // (J': file head; what it takes out of J, the isotropic share of K and H+- loses too,
+    // so that D's trace is 1 and the flux in thick gas is S's own difference)
+    const Real xj = ut(TRK_X)/static_cast<Real>(sc(t).chi);
+    const Real xk = kn ? xj - b*kt(TRK_X,c) : xj;
     auto mo = [&](const int s) {
-      const Real y = ut(s) + jm*(TrkEven(s) - iso(s,c));
+      const Real y = ut(s) + jm*(TrkEven(s) - iso(s,c)) - xk*TrkEven(s);
       return kn ? y - b*kt(s,c) : y;
     };
-    // (J': file head)
-    const Real xj = ut(TRK_X)/static_cast<Real>(sc(t).chi);
     q[CLN_J] = q[CLN_JR] = jm - xj - (kn ? b*(kt(TRK_J,c) - kt(TRK_X,c)) : 0.0);
     for (int a = 0; a < 6; ++a) {q[CLN_D11+a] = TrkKat(mo, a);}
     for (int a = 0; a < 3; ++a) {
