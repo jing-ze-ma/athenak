@@ -43,7 +43,6 @@
 #include "rad_vet/closure/rays/sc_local.hpp"
 #include "rad_vet/closure/rays/sc_cs.hpp"
 #include "rad_vet/closure/rays/sc_loc_frame.hpp"
-#include "rad_vet/closure/rays/sc_book_loc.hpp"
 #include "rad_vet/rad_vet_realloc.hpp"
 #include "rad_vet/solve/rad_vet_args.hpp"
 
@@ -951,10 +950,6 @@ void RadiationVet::ScSweepLoc() {
     });
   }
   // ray_book_local: the books' passes (rays/sc_book_loc_drv.inc)
-  if (cln_book && vgd_bkloc) {
-    ScBkLocPasses(false);
-    return;
-  }
   // several MeshBlocks along x1 (ScCutSet, ScSource): the levels in the pass's order, each
   // from its own cut (a level below the cut not swept), its first shell from the x1 ghost
   // shell handed on by ScX1Hand (every direction, its band exchanged); one level: lv -1
@@ -1361,8 +1356,3 @@ void RadiationVet::ScCsSweepLoc() {
 }
 
 }  // namespace radvet
-
-// ray_book_local (rays/sc_book_loc.hpp): its kernels and passes, in this translation unit
-// for ScLocSolve
-#include "rad_vet/closure/rays/sc_book_loc.inc"
-#include "rad_vet/closure/rays/sc_book_loc_drv.inc"

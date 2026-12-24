@@ -61,10 +61,8 @@ void RadiationVet::ScSource() {
   // every shell: the rays and the closure read the whole column
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int og = vgd_w - indcs.ng, ok = vgd_w - indcs.ks;
-  // (several MeshBlocks along x1: the x1 ghost shells, ray_book_local's two deep, its
-  // ghost donors' stems)
-  const int x1g = (vgd_nb1 > 1) ? ((cln_book && vgd_bkloc) ? std::min(2, indcs.ng) : 1)
-                                : 0;
+  // (several MeshBlocks along x1: the x1 ghost shells)
+  const int x1g = (vgd_nb1 > 1) ? 1 : 0;
   const int cut = 0;
   const int ilo = indcs.is + cut - x1g, ie = indcs.ie + x1g;
   auto cs_ = vray_cs;

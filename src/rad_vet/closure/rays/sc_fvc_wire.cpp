@@ -10,9 +10,8 @@
 //! ClosureFromSc's moments) and nothing of the path it replaces.  With the key:
 //!  - every producer of that path makes NaN instead of its output, where it would make
 //!    it: RayFaceSums (face slots of cln_s, cs also CLN_FH .. CLN_F1), FaceHalf (cln_fh),
-//!    RayFaceIn (the face_in slots), ClosureFromSc's face slots left for RayFaceSums (and
-//!    on the slab with ray_book the book sweep's cell moments), and after each walk the
-//!    old sweeps' arrays (book-lite cln_fadd, vgd_bxr; the r-face sums vgd_rgs, vgd_cfs;
+//!    RayFaceIn (the face_in slots), ClosureFromSc's face slots left for RayFaceSums, and after each walk the
+//!    old sweeps' arrays (the r-face sums vgd_rgs, vgd_cfs;
 //!    the slab's warm exit plane vet_x1ent).  Poisoning arrays nobody reads changes no
 //!    bit: the gate (tests/vet_clean geotests.fvc_wire) runs the key on and off, bitwise;
 //!  - the rows count their reads: RayFace (the E rows' face sums), FaceRayPi (the F
@@ -68,8 +67,6 @@ void RadiationVet::FvcWirePoisonSlots(const int s0, const int ns) {
 //! makes none of them), NaN where allocated
 
 void RadiationVet::FvcWirePoisonBuild() {
-  WireNan(cln_fadd);    // book-lite: the x1 / lateral face terms (BookX1*, RayFaceSums)
-  WireNan(vgd_bxr);     // book-lite: the shell ring's x1 crossings
   WireNan(vgd_rgs);     // the sweep's r-face scalars (VET_SP_FS, slab x1)
   WireNan(vgd_cfs);     // their Cartesian sums (RayFaceSums)
   WireNan(vet_x1ent);   // the slab's previous exit plane (adaptive sweep's warm start)

@@ -167,19 +167,7 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/ray_local_ringwin", ""}, {"rad_vet/ray_local_turned", ""},
     {"rad_vet/ray_local_turned_list", ""}, {"rad_vet/ray_local_order", "=2"},
     {"rad_vet/ray_local_map", "=k"}, {"rad_vet/ray_local_cons_t3", "=2"},
-    {"rad_vet/ray_book_rest", "=true"}, {"rad_vet/ray_book_srcw", "=true"},
-    {"rad_vet/ray_book_vd", "=2"}, {"rad_vet/ray_book_jc", "=2"},
-    {"rad_vet/ray_book_wall", ""}, {"rad_vet/ray_book_wall_scale", ""},
-    {"rad_vet/ray_book_face_stress", ""}, {"rad_vet/ray_book_exact", ""},
-    {"rad_vet/ray_book_foot", ""}, {"rad_vet/ray_book_foot_source", ""},
-    {"rad_vet/ray_book_net", ""}, {"rad_vet/ray_book_hybrid", ""},
-    {"rad_vet/ray_book_order", ""}, {"rad_vet/ray_book_geo", ""},
-    {"rad_vet/ray_book_local_table", "=true"}, {"rad_vet/ray_book_local_split", "=true"},
-    {"rad_vet/ray_book_local_way", "=true"}, {"rad_vet/ray_book_local_lb", "=4"},
-    {"rad_vet/ray_book_local_cshare", ""}, {"rad_vet/ray_book_local_diag", ""},
-    {"rad_vet/ray_book_local_fuse", ""}, {"rad_vet/ray_book_local_kf", ""},
-    {"rad_vet/ray_book_local_lbc", ""}, {"rad_vet/ray_book_local_lbw", ""},
-    {"rad_vet/ray_book_local_vfcache", ""}, {"rad_vet/ray_book_local_blend", ""},
+    {"rad_vet/ray_book*", "=false"},
     {"rad_vet/face_rays_thin", ""}, {"rad_vet/face_thick_depth", ""},
     {"rad_vet/cell_hole_fill", ""}, {"rad_vet/closure_fsc_persist", ""},
     {"rad_vet/ray_source", "=iterate"}, {"rad_vet/ray_walk", "=false"},
@@ -238,38 +226,6 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::BookLocalDefaults(ParameterInput *pin)
-//! \brief ray_book_local's candidate set: with rad_vet/ray_local and rad_vet/ray_book_local
-//! named true, ray_book_local_jown, ray_book_face_f, ray_local_cons, ray_book_local_tlab
-//! and ray_local_ring are true unless named.  Each is added to the deck (GetOrAdd: the
-//! parameter dump and a restart file name it) where it is legal, else false (cons needs
-//! ray_local_mu = 3).  One line with the effective values.  Without ray_book_local nothing
-//! is read or added
-
-void RadiationVet::BookLocalDefaults(ParameterInput *pin) {
-  auto on = [&](const char *k) {
-    return pin->DoesParameterExist("rad_vet",k) && pin->GetBoolean("rad_vet",k);
-  };
-  if (!on("ray_local") || !on("ray_book_local")) return;
-  auto named = [&](const char *k) {return pin->DoesParameterExist("rad_vet",k);};
-  const int mu = named("ray_local_mu") ? pin->GetInteger("rad_vet","ray_local_mu") : 0;
-  auto def = [&](const char *k, const bool legal) {
-    return named(k) ? pin->GetBoolean("rad_vet",k)
-                    : (legal && pin->GetOrAddBoolean("rad_vet",k,true));
-  };
-  const bool jo = def("ray_book_local_jown", true);
-  const bool ff = def("ray_book_face_f", true);
-  const bool cs = def("ray_local_cons", mu == 3);
-  const bool tl = def("ray_book_local_tlab", true);
-  const bool rg = def("ray_local_ring", true);
-  auto b = [](const bool v) {return std::string(v ? "true" : "false");};
-  recipe::Log("<rad_vet>/ray_book_local candidate set (default true with ray_book_local "
-              "unless named): ray_book_local_jown = " + b(jo) + ", ray_book_face_f = " +
-              b(ff) + ", ray_local_cons = " + b(cs) + ", ray_book_local_tlab = " + b(tl) +
-              ", ray_local_ring = " + b(rg));
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ReadSchemeKeys
 //! \brief keys of the implicit scheme
 
@@ -277,7 +233,6 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
   // keys of the clean solve (rad_vet_tasks.cpp)
   {
     CheckKeys(pin);
-    BookLocalDefaults(pin);
     // closure_w_c0/c1: thin share w = smoothstep((g - c0)/(c1 - c0)), g = max(|H|/J,
     // eps C1/1.5), eps = 1 - (1 - min(kappa_P/chi, 1))(1 - exp(-chi V/A_f)): upwind
     // streaming where the field is anisotropic, not merely non-local
@@ -398,23 +353,7 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // thick neighbour at their face, not at its centre (RayFaceIn): beside a staircase of
     // thick cells the centre misses a third of it (3-D opaque spheres: E 10-13 % high)
     if (named("face_in")) cln_fin = pin->GetBoolean("rad_vet","face_in");
-    // ray_book (read only when named, false = off): the rays' light booked in the cells
-    // and through the faces it crosses, J from the standing light, h+- = the one-sided
-    // face fluxes over J, above 1 a known flux (the rest), the books' source (BKS_S) in
-    // the E row at the weight w its faces give the books' half ranges (rad_vet_rows.hpp
-    // BookSource): E = J (rays/sc_book.cpp; spherical polar with ray_book_local,
-    // rays/sc_book_loc.inc; docs/vet_clean/RAY_BOOK.md)
-    if (named("ray_book")) cln_book = pin->GetBoolean("rad_vet","ray_book");
-    // ray_book_face_f (read only when named, false; true with ray_book_local unless
-    // named, BookLocalDefaults): with ray_book on sp, a thin cell's x1 F (its thin share's
-    // target, HrCellFlux) is the area mean of its two x1 faces' energy fluxes (the E
-    // row's), not c E times the centre rays' flux factor: the cell's mean F, not that at
-    // its centre (the first shell over a bright inner face: the centre flux factor 2.8 %
-    // above the cell's <H>/<J>, geo_exact_sp F_vac)
-    if (named("ray_book_face_f")) cln_bkff = pin->GetBoolean("rad_vet","ray_book_face_f");
-    cln_fin = cln_fin && !cln_book;   // (the books hold what face_in mends)
-    cln_fin_ch = (cln_fin || cln_book) ? CLN_NFI + (cln_book ? CLN_NBK : 0) : 0;
-    cln_bkh_ch = cln_book ? 1 : 0;
+    cln_fin_ch = cln_fin ? CLN_NFI : 0;
     // ray_slope (read only when named, false = off): an opaque, hotter cell beside a
     // thinner one keeps its slope of S up to their face, not its S (sc_segment.hpp), and
     // an x1 face takes the rays' light at the face, not at the centres (RayCarry)
@@ -422,25 +361,11 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     for (auto &b : pin->block) {
       if (b.block_name != "rad_vet") continue;
       for (auto &l : b.line) {
-        // (ray_book's records have the same channels)
-        if ((l.param_name == "face_in" || l.param_name == "ray_book") &&
-            !l.rst.empty()) {
+        if (l.param_name == "face_in" && !l.rst.empty()) {
           cln_fin_rst = cln_fin_rst || ParameterInput::SameValue(l.rst, "true");
-          if (l.param_name == "ray_book") {
-            cln_bk_rst = cln_bk_rst || ParameterInput::SameValue(l.rst, "true");
-          }
-        }
-        // (a file whose record holds the books' x1 bath sums, cln_bkh_ch)
-        if (l.param_name == "ray_book_hin_rst" && !l.rst.empty()) {
-          cln_bkh_rst = ParameterInput::SameValue(l.rst, "true");
         }
       }
     }
-    // ray_book: this run's restart files hold the books' x1 bath sums (one channel); the
-    // key in the file says so to the reader (a book file of an older code has no such
-    // channel: it is read in the old layout, Time2RstAccept).  Not written without books
-    // (their files unchanged)
-    if (cln_book) {pin->SetBoolean("rad_vet", "ray_book_hin_rst", true);}
     // closure_ray_min: the centre of the rays' smooth share of the closure (StoreMoments:
     // C1 in log10(J/(ray_min E)) over [-1, 1]: no cell flips between the rays' closure
     // and the fill's from pass to pass); 0: the rays' closure wherever J > 0

@@ -206,21 +206,6 @@ Real ScOwnStep(const Real dlc, const Real dls, const Real rw) {
   return expm1(dls)/(1.0 + rw*exp(dlc));
 }
 
-// ray_book: S of a cell at its face toward a neighbour n, as the split segment's (linear
-// in tau between the two centres); slope: a thicker and hotter cell keeps its own slope up
-// to the face (d0: ScOwnD0 toward the cell on the other side).  No direction in it: hu/h0
-// is the same along every ray
-KOKKOS_INLINE_FUNCTION
-Real ScCellFaceS(const Real s0, const Real sn, const Real h0, const Real hn,
-                 const Real d0) {
-  const Real ht = h0 + hn;
-  if (!(ht > 0.0)) {return s0;}
-  const Real sf = (s0*hn + sn*h0)/ht;
-  if (!(h0 > hn && s0 > sn)) {return sf;}
-  const Real sw = s0 - ScMinmod(d0, h0*(s0 - sn)/ht);
-  return sf + (h0 - hn)/ht*(sw - sf);
-}
-
 // a material edge of the upwind stencil: max/min chi > kVetCornerRatio (the corner rule
 // of the curved core, ScEdgeShare)
 constexpr Real kVetCornerRatio = 4.0;

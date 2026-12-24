@@ -70,11 +70,6 @@
 #endif
         if (inw != ScInward(mr)) {return false;}
         bool dfd = false;
-#if !VET_VGD_SWEEP_SLAB
-        // ray_book_lite (sp, cs): this ray's light where its segment crosses the x1
-        // face, less the upwind centre's light that the r face sums read (0: none)
-        Real bxd = 0.0, bxf = -1.0, bxv = 0.0, bxu = 0.0;
-#endif
 #if VET_VGD_SWEEP_SLAB
         // the gd consistency tilt's sums: the ray's x1 face-sum scalars (entry, crossing,
         // exit; the x2 / x3 ones in ScSlabFaceSum), as the Cartesian sweep's
@@ -709,7 +704,7 @@
               Real fc = 0.0;
               iv = ScSegFinish(st4, fIs, fI4, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0,
                                s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
-                               idd, &fc, clp ? 0 : (wk_ | bl8_), d0);
+                               idd, &fc, clp ? 0 : wk_, d0);
               // x1: the intensity where the segment crosses the face
               gq[1] = dir_(d,3)*nx*ScPos(fc);
 #else
@@ -719,34 +714,9 @@
               auto &fIg = fI4;
 #endif
               auto fIs = [&](const int kk, const int jj) {return mvo(fIg(kk, jj));};
-              Real fcx = -1.0e301;
               iv = ScSegFinish(st4, fIs, fIg, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0,
                                s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
-                               idd, blx_ ? &fcx : nullptr, clp ? 0 : wk_, d0);
-              // (ray_book_lite: an upwind-shell ray, its crossing of the shell's face
-              // with the light the walk carries there; rd: the own column's upwind
-              // centre, the value the r face sums read)
-              if (VET_VGD_BODY_JLX && blx_ && typ == 1 && !clp && fcx > -1.0e300) {
-                bxf = ScPos(fcx);
-                bxv = iv;
-                bxu = rd(k, j, iu);
-#if VET_VGD_BODY_JLX
-                // the face's light in its own frame: the angular mix of the foot -> face
-                // share of the chord only (fJ mixes for foot -> reader): the face ->
-                // reader share of the mix, carried to the face, taken off.  Uniform light:
-                // no mix, nothing taken off
-                if (jx_.on) {
-                  // (the foot's mean as the reader's, ScUpwindI: mixed ivg, unmixed alike)
-                  const Real mI = ScUpwindI(st4, [&](const int kk, const int jj) -> Real {
-                    if (kk >= wb && kk < wb + nx3b && jj >= wb && jj < wb + nx2b) {
-                      return vix.d(ub + d + static_cast<int64_t>(vix.n)*(kk + uc3*jj));
-                    }
-                    return rd(kk, jj, iu);
-                  }, ok, all);
-                  bxf -= (dso/fmax(ds, 1.0e-300))*exp(-chu*(ds - dso))*(ivg - mI);
-                }
-#endif
-              }
+                               idd, nullptr, clp ? 0 : wk_, d0);
 #endif
             }
           }
@@ -765,12 +735,6 @@
           }
 #endif
           iv = tdk_.Step(iv, ch0, dst, s0, m, d, k, j, i);
-#if !VET_VGD_SWEEP_SLAB
-          // (ray_book_lite: the face's light under the time-dependent step as the
-          // reader's, its ratio stored / steady: the steady crossing at a steady state,
-          // the memory I^n where the build keeps it (q < 0))
-          if (bxf >= 0.0) {bxd = ((bxv > 0.0) ? bxf*(iv/bxv) : 0.0) - bxu;}
-#endif
 #if VET_VGD_SWEEP_SLAB
           // exit through an x1 boundary face (not periodic): the half cell at chi_0, S_0
           // (and from a fine side above a 1:2 x1 interface, ScX1Layer)
@@ -810,15 +774,11 @@
         }
         Real v = bl.v;
         if (cs2.on) {v = tdk_.Step(v, ch0_o, bl.dsb, s0_o, m, d, k, j, i);}
-        if (cs2.on) {bxd = 0.0;}   // (the limb ring's parts: no one crossing)
 #else
         const Real v = solve(cs_, vi_);
         if (dfd) {return true;}
 #endif
         vi_(m,d,k,j,i) = v;
-#if !VET_VGD_SWEEP_SLAB
-        if (blx_) {bxr_((l & 1)*nmbt_ + m,d,k-ks,j-js) = bxd;}
-#endif
 #if VET_VGD_SWEEP_SLAB
         for (int q = 0; q < 3; ++q) {
           rgs_((l & 1)*nmbt_ + m,q*n + d,k-ks,j-js) = gq[q];

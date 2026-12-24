@@ -253,8 +253,7 @@ void RadiationVet::RhsCells(const SA *px, const SolveArgs &xh, const bool faces)
                - rr*hcke*fmax(x.w(m,CLW_EK,k,j,i), 0.0) - work - sdv + sb + gres + hes);
     x.w(m,CLW_PD,k,j,i) = wq;
     if (x.fsf) {   // (E* = B/d of the row without transport; CLW_Y: what E* may take of B)
-      const Real d = 1.0 + hcke*(x.feedback ? x.w(m,CLW_RY,k,j,i) : 1.0) + wq -
-                     BookSource(x, m, k, j, i);
+      const Real d = 1.0 + hcke*(x.feedback ? x.w(m,CLW_RY,k,j,i) : 1.0) + wq;
       x.w(m,CLW_ES,k,j,i) = fmax(x.w(m,CLW_B,k,j,i), 0.0)/d;
       x.w(m,CLW_ED,k,j,i) = d;
       Real v = 0.0, tg[4];

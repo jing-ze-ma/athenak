@@ -128,35 +128,6 @@ void StFace(const SA &x, const int m, const int k, const int j, const int i,
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn Real BookSource
-//! \brief ray_book: h c times the light per volume and J that the remap of the shells
-//! and the walls' maps make in cell (k,j,i) (the books' BKS_S): the row's E takes it as
-//! a source, so that its face fluxes balance as the books' do.  ray_book_srcw: at the
-//! weight w the faces give the books' half ranges (the rest of a face's flux, (1 - w),
-//! is the diffusive flux, which holds no remap): w_cell = sum_f w_f A_f |h_f| /
-//! sum_f A_f |h_f| over the cell's six faces' own one-sided fluxes h_f (a uniform field,
-//! C1 = 0, w = 0: no books' flux, no source; E = 1 steady)
-
-template <typename SA>
-KOKKOS_INLINE_FUNCTION
-Real BookSource(const SA &x, const int m, const int k, const int j, const int i) {
-  if (!(x.bok && x.sph)) {return 0.0;}
-  const int f0 = FiSlot(false);
-  const Real s = x.h*x.c*x.cs(m,f0 + CLN_NFI,k,j,i);
-  if (!x.bksw || s == 0.0) {return s;}
-  Real a = 0.0, b = 0.0;
-  for (int d = 0; d < 3; ++d) {
-    if ((d == 1 && !x.multi_d) || (d == 2 && !x.three_d)) {continue;}
-    const int dk = (d == 2), dj = (d == 1), di = (d == 0);
-    const Real ql = fabs(x.cs(m,f0 + 2*d,k,j,i))*x.area[d](m,k,j,i);
-    const Real qh = fabs(x.cs(m,f0 + 2*d + 1,k,j,i))*x.area[d](m,k+dk,j+dj,i+di);
-    a += FaceW(x, d, m, k, j, i)*ql + FaceW(x, d, m, k + dk, j + dj, i + di)*qh;
-    b += ql + qh;
-  }
-  return (b > 0.0) ? s*a/b : 0.0;
-}
-
-//----------------------------------------------------------------------------------------
 //! \fn void StencilRow
 //! \brief c = the row of cell (k,j,i) of ApplyOperator's operator (x.fwc)
 
@@ -166,8 +137,7 @@ void StencilRow(const SA &x, const int m, const int k, const int j,
                 const int i, Real (&c)[CLN_ST]) {
   for (int s = 0; s < CLN_ST; ++s) c[s] = 0.0;
   const Real qr = x.feedback ? x.w(m,CLW_RY,k,j,i) : 1.0;   // (1 - r)
-  c[0] = 1.0 + x.h*x.c*x.op(m,VET_OP_E,k,j,i)*qr + x.w(m,CLW_PD,k,j,i) -
-         BookSource(x, m, k, j, i);
+  c[0] = 1.0 + x.h*x.c*x.op(m,VET_OP_E,k,j,i)*qr + x.w(m,CLW_PD,k,j,i);
   StFace<0, 0>(x, m, k, j, i, c);
   StFace<0, 1>(x, m, k, j, i, c);
   if (x.multi_d) {

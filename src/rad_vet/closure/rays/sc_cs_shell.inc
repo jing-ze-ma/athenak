@@ -37,7 +37,6 @@
 #endif
         ScJlxBlend bl;
         Real ch0b = 0.0, s0b = 0.0;
-        Real bxd = 0.0, bxf = -1.0, bxv = 0.0, bxu = 0.0;   // (ray_book_lite, as sp's)
         const int np2 = cs2.on ? 2 : 1;
 #pragma unroll 1
         for (int t2 = 0; t2 < np2; ++t2) {
@@ -349,22 +348,9 @@
               }
               if (!(dm > log(kVetCornerRatio))) {wkr = wk0_;}
             }
-            Real fcx = -1.0e301;
             iv = ScSegFinish(acc, rdo, rdi, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0,
                              s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
-                             idd, blx_ ? &fcx : nullptr, sok ? wkr : 0, d0, hcs);
-            // (ray_book_lite: the own column's upwind centre, the value the r face sums
-            // read, sp's sc_sph_sweep_body.inc)
-            if (blx_ && typ == 1 && fcx > -1.0e300) {
-              bxf = ScPos(fcx);
-              bxv = iv;
-              bxu = ivd(k, j);
-              // the face's light in its own frame: the angular mix of the foot -> face
-              // share of the chord only (rdi mixes for foot -> reader), as sp's
-              // (the foot's mean as the reader's, ScUpwindI: mixed ivg, unmixed alike)
-              const Real mI = ScUpwindI(acc, ivd, ok, all);
-              bxf -= (dso/fmax(ds, 1.0e-300))*exp(-chu*(ds - dso))*(ivg - mI);
-            }
+                             idd, nullptr, sok ? wkr : 0, d0, hcs);
 #else
             iv = ScSegFinish(acc, rdo, rdi, fC, ok, iu, k, j, i, ivu, ivg, chu, su, ch0,
                              s0, ds, dso, spl, spe, typ, l, lcb, p2, rfi, zr, vim, iuu,
@@ -374,7 +360,6 @@
         }
 #if VET_VGDCS_JLX
         if (!cs2.on) {iv = tdk_.Step(iv, ch0, ds, s0, m, d, k, j, i);}   // (ScTdK)
-        if (bxf >= 0.0) {bxd = ((bxv > 0.0) ? bxf*(iv/bxv) : 0.0) - bxu;}
         bl.Add(cs2, t2, iv, ds);
         ch0b = ch0;
         s0b = s0;
@@ -382,7 +367,6 @@
         Real vsum = bl.v;
         if (cs2.on) {vsum = tdk_.Step(vsum, ch0b, bl.dsb, s0b, m, d, k, j, i);}
         vi_(m,d,k,j,i) = vsum;
-        if (blx_) {bxr_((l & 1)*nmbt_ + m,d,k-ks,j-js) = cs2.on ? 0.0 : bxd;}
 #else
         iv = tdk_.Step(iv, ch0, ds, s0, m, d, k, j, i);   // (the TD rays, ScTdK)
         va(m,d,k,j,i) = iv;

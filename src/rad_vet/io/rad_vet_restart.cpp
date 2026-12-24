@@ -89,8 +89,7 @@ int RadiationVet::RstNq() const {
 int RadiationVet::RstCs(const int n) const {
   const bool cub = pmy_pack->pmesh->use_cubed_sphere;
   const int s = n - (RstNq() - cln_sf_ch), b = s + cln_bth_ch, q = b + cln_fin_ch;
-  // (a file's books' source in a run that holds none: not held)
-  const int nh = (cln_fin || cln_book) ? CLN_NFI + (cln_book ? CLN_NBK : 0) : 0;
+  const int nh = cln_fin ? CLN_NFI : 0;
   if (s >= 0) {return trk_fl ? FiSlot(cub) + nh + (cln_bth ? CLN_NBT : 0) + s : -1;}
   if (b >= 0) {return cln_bth ? FiSlot(cub) + nh + b : -1;}
   return (q >= nh) ? -1 : ((q >= 0) ? FiSlot(cub) + q : FileSlot(RstSlot(n), KpSlot(cub)));
@@ -116,7 +115,6 @@ int RadiationVet::Time2RstNchWant() {
          + FrefBgNch()           // clean + rotating set: the reference's background
          + 2*RstNq() + 2   // extrap history
          + 6                     // the face memory d and its K1
-         + cln_bkh_ch            // ray_book: the x1 ends' bath sums vgd_hin
          + RstNfv();                                    // the rays' intensities
 }
 
@@ -127,15 +125,9 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
                 "files of older codes are not supported: start fresh)");
   }
   // (the file's layout)
-  cln_fin_ch = cln_fin_rst ? CLN_NFI + (cln_bk_rst ? CLN_NBK : 0) : 0;
+  cln_fin_ch = cln_fin_rst ? CLN_NFI : 0;
   cln_sf_ch = cln_sf_rst ? CLN_NSF : 0;
   cln_bth_ch = cln_bth_rst ? CLN_NBT : 0;
-  cln_bkh_ch = (cln_bk_rst && cln_bkh_rst) ? 1 : 0;
-  if (cln_book && cln_bk_rst && !cln_bkh_rst && global_variable::my_rank == 0) {
-    std::cout << "<rad_vet> NOTE: ray_book restart from a file without the books' x1 bath "
-              << "sums (an older code): the set's sums until the first sweep's books "
-              << "(the first step not bitwise the straight run)" << std::endl;
-  }
   if (cln_fin && !cln_fin_rst && global_variable::my_rank == 0) {
     std::cout << "<rad_vet> NOTE: face_in = true from a file without it: its terms start "
               << "at 0 and are the rays' from the first build on" << std::endl;
@@ -162,9 +154,8 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
 
 int RadiationVet::Time2RstNch() {
   fref_lvl_nofile = false;   // (the writer: this run's layout)
-  cln_fin_ch = (cln_fin || cln_book) ? CLN_NFI + (cln_book ? CLN_NBK : 0) : 0;
+  cln_fin_ch = cln_fin ? CLN_NFI : 0;
   cln_sf_ch = trk_fl ? CLN_NSF : 0;
-  cln_bkh_ch = cln_book ? 1 : 0;
   cln_bth_ch = cln_bth ? CLN_NBT : 0;
   // the clean state (and K1 with cln_k1ok) is written in backward-Euler steps too;
   // restart.cpp stores t2_ok
@@ -180,7 +171,7 @@ bool RadiationVet::Time2RstFlt(const int ch) {
 // a channel's bytes per value in the file: those of the arrays it comes from (the rays:
 // not a file's channels held as Real before a build)
 int RadiationVet::Time2RstBytes(const int ch) {
-  const int nx = Time2RstNchWant() - RstNfv() - cln_bkh_ch - 6 - 2 - 2*RstNq();
+  const int nx = Time2RstNchWant() - RstNfv() - 6 - 2 - 2*RstNq();
   if (cln_extrap && ch >= nx && ch < nx + 2*RstNq()) {
     return static_cast<int>(sizeof(HistReal));
   }
@@ -367,23 +358,6 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
     }
     c += 6;
   }
-  // ray_book: vgd_hin's 8 slots at i = 0 .. 7 of each (k, j), 1 at i = 8 where held (the
-  // rays' set made, or a file's copy not yet applied)
-  if (cln_bkh_ch > 0) {
-    const int cc = c - w0;
-    if (cc >= 0 && cc < nw) {
-      const DvceArray4D<Real> h = vgd_hin.is_allocated() ? vgd_hin : cln_bkhin_rst;
-      const bool have = h.is_allocated() && h.extent_int(0) >= m0 + nmb &&
-                        h.extent_int(1) == na3 && h.extent_int(2) == na2 && na1 >= 9;
-      auto a_ = a;
-      par_for("vet_bkh_rst", DevExeSpace(), 0, nmb - 1, 0, na3 - 1, 0, na2 - 1, 0,
-              na1 - 1,
-      KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-        a_(m,cc,k,j,i) = !have ? 0.0 : ((i < 8) ? h(m+m0,k,j,i) : ((i == 8) ? 1.0 : 0.0));
-      });
-    }
-    c += cln_bkh_ch;
-  }
   // last, the intensities the next build reads: the cubed sphere's cln_fh (zeros before
   // it is built), the rays' (RstFv), the time-dependent rays' I^n (HrTdRstTo; cubed
   // sphere: after cln_fh), each the part inside the window (restart.cpp streams windows)
@@ -500,7 +474,7 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
     if (ch < 2*nq) {
       auto &mx = (ch < nq) ? cln_mn : cln_mc;
       const int ns = NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, true) +
-                     ((cln_fin || cln_book) ? CLN_NFI + (cln_book ? CLN_NBK : 0) : 0) +
+                     (cln_fin ? CLN_NFI : 0) +
                      (cln_bth ? CLN_NBT : 0) + (trk_fl ? CLN_NSF : 0);
       const int s = RstCs(ch%nq);
       auto &id = pmy_pack->pmesh->mb_indcs;
@@ -563,22 +537,6 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
     }
     DeepCopyAcross(Kokkos::subview(cln_rstd, mb, ch, AL, AL, AL), w);
     return;
-  }
-  ch -= 6;
-  // ray_book: the file's vgd_hin, held until the rays' set is made (ScHalfSum)
-  if (ch == 0 && cln_bkh_ch > 0 && w.extent_int(3) >= 9 && w(0,0,0,8) > 0.5) {
-    const int n3 = w.extent_int(1), n2 = w.extent_int(2);
-    auto hh = Kokkos::create_mirror_view(Kokkos::HostSpace(),
-                                         DvceArray4D<Real>("vet_bkh_h", nmb, n3, n2, 8));
-    for (int m = 0; m < nmb; ++m) {
-      for (int k = 0; k < n3; ++k) {
-        for (int j = 0; j < n2; ++j) {
-          for (int s = 0; s < 8; ++s) {hh(m,k,j,s) = w(m,k,j,s);}
-        }
-      }
-    }
-    cln_bkhin_rst = DvceArray4D<Real>("vet_bkh_rst", nmb, n3, n2, 8);
-    Kokkos::deep_copy(cln_bkhin_rst, hh);
   }
 }
 

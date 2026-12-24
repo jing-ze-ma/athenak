@@ -926,11 +926,9 @@ Real EndOut(const SA &x, const int dir, const int m, const int k, const int j, c
             const int s) {
   const int kc = k - s*(dir == 2), jc = j - s*(dir == 1), ic = i - s*(dir == 0);
   // (an open r end's net outflow h+ + h- in area form: the end cell's half ranges)
-  // (ray_book: the face's own, uncapped: an outflow)
-  Real a = x.c*x.cs(m,(x.bok ? FiSlot(false) + 2*dir + s : (s ? CLN_HP : CLN_HM) + dir),
-                    kc,jc,ic);
+  Real a = x.c*x.cs(m,(s ? CLN_HP : CLN_HM) + dir,kc,jc,ic);
   // (ray_trk: the lines' own through that face)
-  if (dir == 0 && (x.sph || x.cub) && !x.bok && !x.trk) {
+  if (dir == 0 && (x.sph || x.cub) && !x.trk) {
     const Real h = x.cs(m,CLN_HP,kc,jc,ic) + x.cs(m,CLN_HM,kc,jc,ic);
     a += x.c*(s ? fmax(h, 0.0) : fmin(h, 0.0))*
          (AreaRatio(x, 0, m, k, j, i, kc, jc, ic) - 1.0);
@@ -1793,19 +1791,6 @@ Real FaceSource(const SA &x, const int dir, const int m, const int k,
   return s;
 }
 
-template <typename SA>
-KOKKOS_INLINE_FUNCTION
-Real FaceInRest(const SA &x, const int dir, const int m, const int k, const int j,
-                const int i) {
-  const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
-  const int f0 = FiSlot(false);
-  const Real up = fmax(x.cs(m,f0+2*dir+1,kl,jl,il) - 1.0, 0.0);
-  const Real dn = fmin(x.cs(m,f0+2*dir,k,j,i) + 1.0, 0.0);
-  if (up == 0.0 && dn == 0.0) {return 0.0;}
-  return FaceW(x, dir, m, k, j, i)*x.c*(up*fmax(x.cs(m,CLN_JR,kl,jl,il), 0.0) +
-                                        dn*fmax(x.cs(m,CLN_JR,k,j,i), 0.0));
-}
-
 //----------------------------------------------------------------------------------------
 //! \fn void XSplit
 //! \brief split the lagged cross flux C(E_k) (slot CLF_XC) and face
@@ -1854,8 +1839,7 @@ void XSplit(const SA &x, const SB &xr, const int dir, const int m,
       if (up) ql += q;
       if (!up) qr -= q;
     };
-    const Real cf = f(m,CLF_XC,k,j,i) +
-                    (x.bkr ? FaceInRest(x, dir, m, k, j, i) : 0.0);
+    const Real cf = f(m,CLF_XC,k,j,i);
     const Real s = share(cf + sr);
     ex += s*(cf + sr);
     put((1.0 - s)*cf);

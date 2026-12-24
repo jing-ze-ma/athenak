@@ -243,14 +243,11 @@ add_executable(
         rad_vet/closure/rays/sc_fvc_halo.cpp
         rad_vet/closure/rays/sc_fvc_layer.cpp
         rad_vet/closure/rays/sc_sph_sweep_pol.cpp
-        rad_vet/closure/rays/sc_book.cpp
-        rad_vet/closure/rays/sc_book_sph.cpp
         rad_vet/closure/rays/sc_ov_build.cpp
         rad_vet/closure/rays/sc_overlap.cpp
         rad_vet/closure/rays/sc_overlap_sweep.cpp
         rad_vet/closure/rays/sc_loc_sweep.cpp
         rad_vet/closure/rays/sc_jlx.cpp
-        rad_vet/closure/rays/sc_book_loc_x1.cpp
         rad_vet/closure/rays/sc_loc_cs.cpp
         rad_vet/closure/rays/sc_overlap_layer.cpp
         rad_vet/closure/rays/sc_sph_walls.cpp

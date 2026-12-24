@@ -1078,8 +1078,8 @@ bool RadiationVet::ClosureRedo() {
     if (s > 0.0) d = fmax(d, rn[n][0]/s);
     sc[n] = (s > 0.0) ? 1.0/s : 0.0;
   }
-  if (cln_fin || cln_book) {
-    // face_in's (ray_book's) slots (the S/E of a cell dark at the start is the end state's): each over
+  if (cln_fin) {
+    // face_in's slots (the S/E of a cell dark at the start is the end state's): each over
     // the cell's own half ranges and itself, not over the mesh, where they are round-off
     // beside round-off in a laterally uniform star
     const int f0 = FiSlot(pmy_pack->pmesh->use_cubed_sphere);

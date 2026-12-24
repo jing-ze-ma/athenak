@@ -42,13 +42,6 @@ class Driver;
 namespace radvet {
 struct ScOverlap;    // rays/sc_overlap.hpp
 struct ScShPlanes;
-struct ScBkSph;     // rays/sc_book_sph.hpp
-// ray_book_local_split: one shell and pass's parts' geometry (rays/sc_book_loc.inc)
-struct ScBkLGeoT {
-  DvceArray1D<Real> gU, gw, gdst;
-  DvceArray2D<Real> gd;
-  DvceArray1D<int> gst, gnp;
-};
 struct ScOvRd;
 struct TrkData;   // rays/sc_trk.hpp
 //----------------------------------------------------------------------------------------
@@ -76,7 +69,6 @@ class RadiationVet {
   ~RadiationVet();
   // the constructor's parts
   void ReadSchemeKeys(ParameterInput *pin);    // rad_vet_params.cpp
-  void BookLocalDefaults(ParameterInput *pin);  // ray_book_local's candidate set
   void CheckGeometry(ParameterInput *pin);     // rad_vet_geometry.cpp
   void ReadMatterKeys(ParameterInput *pin);    // rad_vet_params_matter.cpp
   void ReadClosureKeys(ParameterInput *pin);   // rad_vet_params_closure.cpp
@@ -585,22 +577,6 @@ class RadiationVet {
   DvceArray4D<Real> vgd_rgs;
   void ScSlabFaceZero();
   void ScSlabFaceSum(const int i, const int l, const int lv, const bool inw);
-  // ray_book_lite on sp / cs: the x1 faces' crossing light (rad_vet_closure_book.cpp)
-  void BookX1Zero();
-  void BookX1Shell(const int i, const int l, const int lv, const bool inw,
-                   const bool cur = true);
-  void BookX1Mid();
-  void BookX1Finish();
-  // ray_book_lat (sp, ray_jiang_lean, with ray_book_lite): the lateral face sums booked from
-  // the readers' lines in the sweep (ScBookLat, rays/sc_overlap_sweep.cpp), not the
-  // upwind cells' light (cln_fadd slots 4 - 11)
-  void ScBookLat(const bool inw, const int i, const int l, const int lv);
-  const SolveArgs *vgd_bxpx = nullptr;   // (BookX1Zero: the face vectors' args, slot 6)
-  Real vgd_bxaf = 1.0;                    // (axisymmetric face scale, rflux's)
-  bool vgd_bxax = false;
-  DvceArray4D<Real> vgd_bxr;   // (2 nmb, n, nx3, nx2): per shell, light at the x1
-                               // crossing less the upwind centre's
-  bool vgd_bx_open = false;    // (cln_fadd holds a sweep's sums not yet finished)
   void ScSlabFaceX1(const bool inw);
   // sp and cs (VET_SP_FS): the r-face sums made in the sweep, from the rays' scalars in
   // vgd_rgs into vgd_cfs (nmb, 4, nx3, nx2, nx1 + 1), the Cartesian sums of each cell's
@@ -816,26 +792,7 @@ class RadiationVet {
   // ray_fvc: the rays' extra emission over kP a T^4 at the old vector's T, per cell
   // (OldVector from fvc_dsb; RightHandSide's emission factor)
   DvceArray4D<Real> fvc_er;
-  // ray_book: the light booked on its way (rays/sc_book.cpp); two shells' books (parity x
-  // block, slot, k, j, direction), the light on the face between, the shells' gas
-  // (with them the rest above 1 a known flux and the books' source at the faces' w)
-  bool cln_book = false;
-  bool cln_bkff = false;   // ray_book_face_f (read only when named, false)
-  void ScBookSweep();
-  // spherical polar: ray_book_local's shells, folds and sums (rays/sc_book_sph.cpp)
-  ScBkSph *vgd_bks = nullptr;
-  void ScBkShell(const int i, const int pl = -1);
-  void ScBkLists();
-  void ScBkFold(const int s, const int v0, const int v1, const int dep);
-  void ScBkFoldPost(const int s, const int v0, const int v1, const int dep);
-  void ScBkFoldEnd();
-  int ScBkDepth(const int i);
-  void ScBkClose(const bool inw, const int i, const bool post = false);
-  void ScBkCloseEnd();
-  DvceArray5D<Real> vgd_bkb;
-  DvceArray4D<Real> vgd_bkf, vgd_bkc;
   bool cln_fin = false;         // face_in; _rst: the run that wrote the restart file;
-  bool cln_bk_rst = false;      //   ray_book's: and its source (CLN_NBK)
   bool cln_fin_rst = false;     //   _ch: its channels per closure record (RstNq)
   int cln_fin_ch = 0;
   bool cln_bth = false;         // light falls on an x1 end (a bath, a beam): cln_s holds
@@ -844,13 +801,6 @@ class RadiationVet {
   DvceArray4D<Real> cln_bcf;    // RaysNoBath's end faces (m,k,j,end), read by BathRows
   bool cln_nbon = false;        // in RaysNoBath; cln_nbe: the baths it leaves out (lines
   Real cln_nbe[2] = {0.0, 0.0};   // that move meanwhile take the light with them, TrkMove)
-  // ray_book: the x1 ends' bath sums vgd_hin, which the books' close sets from the
-  // sweep (ScBkCloseEnd) and the next step's first solve reads before any sweep: one
-  // restart channel (cln_bkh_ch, the file's or this run's) and its held copy until the
-  // rays' set is made (ScHalfSum)
-  int cln_bkh_ch = 0;
-  bool cln_bkh_rst = false;     // the file holds that channel (ray_book_hin_rst in it)
-  DvceArray4D<Real> cln_bkhin_rst;
   Kokkos::View<int, DevMemSpace> cln_fin_n;   // cells the last RayFaceIn worked on
   void RayFaceIn();
   Real cln_raymin = 1.0e-3;     // closure_ray_min: centre of the rays' closure share
@@ -960,11 +910,6 @@ class RadiationVet {
   int cln_fvn = 0;              // their number
   DvceArray5D<Real> cln_fh;     // the sc rays' face half-range sums (FaceHalf)
   DvceArray5D<Real> cln_gdgl;   // their ghost layers (RayFaceSums, scratch)
-  // RayFaceSums' additive face terms (ray_book_lite): (m, 4 or 12, k, j, i), slots 0-3 the
-  // low x1 face (in the r face fluxes' units: the face's sums, not per area), with 12
-  // also 4-7 low x2, 8-11 low x3 (per unit area, as CLN_F2..), each E and 3 momentum in
-  // the face basis; added once to the finished sums; unallocated: none (today's bits)
-  DvceArray5D<Real> cln_fadd;
   DvceArray5D<Real> cln_v;      // closure fill, bracket, E < 0 flags (m,3,k,j,i)
   DvceArray5D<Real> cln_opb;    // opacities of the stage, kept during the closure build
   // closure_form = extrap1: ray moments (CLN_*, not normalised) at t^n (cln_mn) and of
@@ -1241,69 +1186,11 @@ class RadiationVet {
   DvceArray3D<int> vgd_jlx_oq;
   DvceArray1D<int> vgd_jlx_rg, vgd_jlx_mi;   // (d): ring, mirror (ScJlxTables)
   void ScJlxTables();
-  // ray_book_local (read only when named, false; with ray_local and ray_book): the books
-  // in the local frame (rays/sc_book_loc.inc; the passes rays/sc_book_loc_drv.inc)
-  bool vgd_bkloc = false;
-  // ray_book_local_jown (read only when named, false): the books' J (by labels) from each
-  // line's pieces in its reader's own shell only
-  bool vgd_bkjo = false;
-  static constexpr int vgd_bklb = 4;   // (the book kernels: CUDA blocks of 256 per SM)
-  DvceArray5D<Real> vgd_bkt5;   // (the unit pass's coverage, m, 2, k, j, i)
-  Kokkos::View<int, DevMemSpace> vgd_bkwf;   // (walks that failed, this sweep)
-  int vgd_bkvd0 = -1;            // (the unit pass by directions: its first)
-  // the walk table: each shell's walks recorded once per set and cut (the pieces' ends
-  // and sides), read back by the readers' walk kernel
-  // (ray_book_vd's labels' rings: mu cells' edges, offsets; ScBkLDirs, sc_book_loc.hpp)
-  Kokkos::Array<Real, 17> vgd_bkme;
-  Kokkos::Array<int, 17> vgd_bkoff;
-  std::vector<DvceArray1D<int>> vgd_bkto;
-  std::vector<Kokkos::View<double*, DevMemSpace>> vgd_bktu;
-  std::vector<Kokkos::View<int8_t*, DevMemSpace>> vgd_bktw;
-  std::vector<Kokkos::View<int8_t*, DevMemSpace>> vgd_bktl;   // (ray_book_local_tlab)
-  bool vgd_bktlab = false;   // ray_book_local_tlab
-  int64_t vgd_bktn = 0;
-  // the readers as a feet kernel and a walk kernel: their tables and buffer
-  std::vector<ScBkLGeoT> vgd_bkgeo;
-  DvceArray1D<Real> vgd_bkfa;
-  DvceArray4D<Real> vgd_bkvdf;   // (ray_book_vd: 1/(W v_d) per m, shell, band row, d)
-  void ScBkLocPasses(const bool unit);
-  // several MeshBlocks along x1: the books' current level (-1: one level), its blocks'
-  // count and a pass's last shell (sc_book_loc.inc), the books' x1 ghost shells' gas
-  int vgd_bklv = -1;
-  int BkLNmb() const;
-  bool BkLLast(const bool inw, const int l) const;
-  Real BkLAreaF(const int lv) const;
-  void ScBkLocGhost(const bool inw, const bool unit);
-  // several MeshBlocks along x1: the books a reader of level lv made in its x1 ghost
-  // shell (G: nmb x band cells rows, BKS_N slots) into the x1 neighbour's boundary shell
-  // (rays/sc_book_loc_x1.cpp); vgd_bkx1r its receive buffer
-  void ScBkX1Fold(const bool inw, const int lv, const DvceArray2D<int64_t> &G,
-                  const bool unit);
-  DvceArray2D<int64_t> vgd_bkx1r;
-  // the owners' volume factors at each block's x1 ghost shells, in place: B.vf(n1 | n1 +
-  // 1, m, c) the block above's is | below's ie, vgd_bkvdf's i = ie + 1 | is - 1 the same
-  void ScBkX1Vf();
-  DvceArray2D<Real> vgd_bkx1vs, vgd_bkx1vr;
-  bool ScBkX1VfMsg(const int L);   // (its messages; MPI builds)
-  // 2:1 lateral layers (vgd_x1lay): the same across the interfaces, through LayerBV's
-  // kCC exchange (a coarse cell its 4 children's books summed, a fine one its exact
-  // integer quarter; the factors: a fine ghost its coarse cell's, a coarse one the mean)
-  void ScBkX1FoldLay(const bool inw, const int lv, const DvceArray2D<int64_t> &G,
-                     const bool unit);
-  void ScBkX1VfLay();
-  void ScBkLocBegin();
-  void ScBkLocRead(const bool inw, const int i, const int l, const bool unit);
-  void ScBkLocGive(const bool inw, const int i, const int l, const bool unit);
-  void ScBkLocGiveSet(const bool inw, const int i, const int l, const bool unit, void *g);
-  void ScBkLocLoad(const int i, const bool unit);
-  void ScBkLocClose(const bool inw, const int i, const bool unit, const bool post);
   // the frame kind of ray_local: 0 off, 1 spherical polar (vgd_loc), 2 cubed sphere
   // (vgd_loc; each cell's (e_r, e_a, e_b), rays/sc_loc_cs.cpp), 3 Cartesian (the frame
   // is the global one: today's slab sweep with the GLL-ring set, vgd_loc stays false)
   int vgd_locf = 0;
   bool vgd_loc_glob = false;   // ray_local_frame = global (cs): the rings fixed globally
-  bool vgd_bkl = false;      // ray_book_lat (ScBookLat)
-  bool vgd_blite = false;    // ray_book_lite: rays and face sums from one line walk
   // dbg_fvc_wire (TEST only; rays/sc_fvc_wire.cpp): under ray_fvc the old path's outputs
   // are NaN where it would make them (RayFaceSums, FaceHalf, RayFaceIn, ClosureFromSc's
   // face slots left for RayFaceSums, the book-lite and r-face sweep sums), and the rows'
@@ -2235,7 +2122,6 @@ class RadiationVet {
   bool ScCutSame(const int l, const int a0) const;
   // the halo records' cut key: vgd_scut, several levels the ScCutSet cut
   int ScCutKey() const {return (vgd_nb1 > 1) ? vgd_icl : vgd_scut;}
-  // ray_book: books in every shell (no ray_book_hybrid switch above the cut)
   void ScHxBuild2(const int e, const int i, const int ws);
   // exact lists of many shells in a few collectives (ScHxBatch): scratch, tables, bounds
   DvceArray1D<char> vgd_hxb_tmp;

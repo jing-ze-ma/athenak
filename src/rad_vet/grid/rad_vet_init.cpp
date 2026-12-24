@@ -72,8 +72,7 @@ void RadiationVet::InitArrays() {
   int n3 = (indcs.nx3 > 1) ? (indcs.nx3 + 2*indcs.ng) : 1;
   int nmb = pmy_pack->nmb_thispack;
   if (!cln_cip) {
-    // (face_in's slots; ray_book: and its source, CLN_NBK)
-    const int nfi = (cln_fin || cln_book) ? CLN_NFI + (cln_book ? CLN_NBK : 0) : 0;
+    const int nfi = cln_fin ? CLN_NFI : 0;   // (face_in's slots)
     RV_REALLOC(cln_s, nmb, NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, true) + nfi +
                (cln_bth ? CLN_NBT : 0) + (trk_fl ? CLN_NSF : 0),
                n3, n2, n1);
@@ -328,7 +327,6 @@ SolveArgs RadiationVet::MakeArgs() {
   x.bfn1 = (cln_rfmask & 8) != 0;
   x.bfnt = (cln_rfmask & 16) != 0;
   x.bfg = (cln_rfmask & 32) != 0;
-  x.bfl = vgd_blite && (x.cub || x.sph);   // (sp / cs: face-local x1 sums, the foot kernel books too)
   x.trk = vgd_trk;
   x.sfs = trk_fl ? cln_s.extent_int(1) - CLN_NSF : -1;
   if (cln_kdon) x.kd = cln_kd;
@@ -343,18 +341,11 @@ SolveArgs RadiationVet::MakeArgs() {
   }
   x.fvw = fvc_wire ? fvc_wcnt.data() : nullptr;   // (dbg_fvc_wire: count the rows' reads)
   x.fin = cln_fin && !(cln_rfown && (cln_rfmask & 2));   // (ray_face_own: the rays' face sums carry it)
-  x.bok = cln_book;
   x.bsl = cln_bth ? cln_s.extent_int(1) - (trk_fl ? CLN_NSF : 0) - CLN_NBT : -1;
-  // (ray_book: the rest above 1 a known flux, the source at the faces' w)
-  x.bkr = cln_book;
-  x.bksw = cln_book;
-  // (ray_book_face_f; ray_book_lite on sp / cs: the rays' x1 crossings are the r faces'
-  // fluxes, so a thin cell's radial F is their area mean, BookX1Shell; ray_fvc likewise:
-  // the walk books the r faces' exact sums, so a thin cell's radial F is their area mean,
-  // not c E times the cell's own flux factor F_w/J_w, which carries the walk's cell J
-  // through E's denominator (vacuum geo_exact_sp: F/ex .89-.95 from fray 8 % low))
-  x.bkff = (x.sph || x.cub) &&
-           (cln_book ? (cln_bkff && !x.cub) : ((vgd_blite && vgd_jlx) || vgd_fvc));
+  // (the rays book the r faces' exact sums, so a thin cell's radial F is their area mean,
+  // not c E times the cell's own flux factor F_w/J_w, which carries the rays' cell J
+  // through E's denominator)
+  x.bkff = (x.sph || x.cub) && vgd_fvc;
   x.x1w = pmy_pack->pmesh->X1Uneven();
   x.x2w = pmy_pack->pmesh->use_grid_stretch_theta;
   x.ys = !x.cub && cln_ysum;

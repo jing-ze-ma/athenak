@@ -26,7 +26,6 @@
 #include "rad_vet/closure/rays/sc_segment.hpp"
 #include "rad_vet/closure/rays/sc_ray.hpp"
 #include "rad_vet/closure/rays/sc_local.hpp"
-#include "rad_vet/closure/rays/sc_book_sph.hpp"
 #include "rad_vet/closure/rays/sc_loc_frame.hpp"
 #include "utils/repro_sum.hpp"
 
@@ -418,26 +417,11 @@ void RadiationVet::ClosureFromSc() {
                                  indcs.nx3 + 2*indcs.ng, indcs.nx2 + 2*indcs.ng,
                                  indcs.nx1 + 2*indcs.ng);
   }
-  const bool bok = cln_book;
   // dbg_fvc_wire: what this closure leaves for the replaced path to fill (the face slots
-  // RayFaceSums would write; on the slab with ray_book the book sweep's cell moments) is
-  // NaN, so a row that reads it fails (the walk's books are taken from cs below)
+  // RayFaceSums would write) is NaN, so a row that reads it fails (the walk's books are
+  // taken from cs below)
   const bool wpn = fvc_wire;
   const Real wnan = std::numeric_limits<Real>::quiet_NaN();
-  const int bjc = (cln_book && vgd_bks != nullptr) ? 2 : 0;
-  DvceArray2D<Real> bcv;
-  DvceArray3D<Real> bvf;
-  DvceArray1D<int> bvk, bved;
-  int bnc = 1, bc2 = 1, bwb = 0;
-  if (bjc == 2) {
-    bcv = vgd_bks->cov;
-    bvf = vgd_bks->vf;
-    bvk = vgd_bks->vk;
-    bved = vgd_bks->ved;
-    bwb = vgd_w;
-    bc2 = indcs.nx2 + 2*vgd_w;
-    bnc = (indcs.nx3 + 2*vgd_w)*bc2;
-  }
   auto vc_ = vet_cell;
   const bool vcw = (vc_.extent_int(0) > 0);   // (unmade: no output reads it)
   SolveArgs x = MakeArgs();
@@ -495,7 +479,7 @@ void RadiationVet::ClosureFromSc() {
     const DirRow r = ScDirRow(vi_, m, k+ok, j+og, i);
     Real ec[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, 0.0, 1.0}};
     if (lcs) {ScLocCsCell(cr_, lp_, m, k+ok, j+og, ec);}
-    for (int d = 0; d < ((bok && slb) ? 0 : n); ++d) {
+    for (int d = 0; d < n; ++d) {
       Real nx = dir_(d,0), ny = dir_(d,1), nz = dir_(d,2);
       if (loc) {ScLocCart(dir_(d,0), dir_(d,1), dir_(d,2), st, ct, sp, cp, nx, ny, nz);}
       if (lcs) {
@@ -555,51 +539,9 @@ void RadiationVet::ClosureFromSc() {
       q[CLN_HP+b] = hp[b] + dh;
       q[CLN_HM+b] = hm[b] - dh;
     }
-    if (bok && x.sph) {
-      // the books' J (CLN_JR) and one-sided face fluxes; the tensor, the cell's half
-      // ranges and C1 stay those of the light at the centre, over its own J.  Below the
-      // cut, where no ray goes: the centre's all
-      const int f0 = FiSlot(false);
-      // (a thin cell: the light at its centre, which the books' track lengths only
-      // estimate, direction by direction unevenly; a thick one: the books, whose J holds
-      // E = J = S at a steady state; between, by the cell's depth across x1)
-      const Real tau = exp(cw_(m,0,k+ok,j+og,i))*(x.x1f(m,i+1) - x.x1f(m,i));
-      const Real gt = (bjc == 1) ? -expm1(-tau) : 1.0;
-      Real jb = (cs(m,CLN_JR,k,j,i) > 0.0) ?
-                gt*cs(m,CLN_JR,k,j,i) + (1.0 - gt)*q[CLN_J] : 0.0;
-      // (2: the books' own error on the light at the centre, taken out)
-      if (bjc == 2 && jb > 0.0 && bved(i) == 0) {
-        const int kq = bvk(i), cb = m*bnc + (k - ks + bwb)*bc2 + j - js + bwb;
-        const Real vf = bvf(kq,m,(k - ks + bwb)*bc2 + j - js + bwb);
-        Real e = 0.0;
-        for (int d = 0; d < n; ++d) {e += dir_(d,3)*r[d]*(bcv(kq*n + d, cb)/vf - 1.0);}
-        jb = fmax(jb - e, 0.0);
-      }
-      const bool on = (jb > 0.0 && q[CLN_J] > 0.0);
-      const Real f = on ? jb/q[CLN_J] : 1.0;
-      for (int c = 0; c < f0; ++c) {
-        if (CellMoment(c, kb)) {q[c] *= f;}
-      }
-      for (int b = 0; b < 3; ++b) {
-        hp[b] *= f;
-        hm[b] *= f;
-        q[f0+2*b] = on ? cs(m,f0+2*b,k,j,i) : hm[b];
-        q[f0+2*b+1] = on ? cs(m,f0+2*b+1,k,j,i) : hp[b];
-      }
-      q[f0+CLN_NFI] = on ? cs(m,f0+CLN_NFI,k,j,i) : 0.0;   // (the books' source)
-    }
-    if (bok && slb) {   // (the sweep has added them up, ScBookSweep)
-      const int f0 = FiSlot(false);
-      for (int c = 0; c < f0; ++c) {q[c] = CellMoment(c, kb) ? cs(m,c,k,j,i) : 0.0;}
-      for (int c = 0; c < CLN_NFI; ++c) {q[f0+c] = cs(m,f0+c,k,j,i);}
-      for (int b = 0; b < 3; ++b) {hp[b] = q[CLN_HP+b], hm[b] = q[CLN_HM+b];}
-    }
     if (wpn) {   // (dbg_fvc_wire)
       for (int c = CLN_F2; c < KmSlot(kb); ++c) {
         if (c != CLN_JR) {q[c] = wnan;}
-      }
-      if (bok && slb) {   // (the book sweep did not run: its cell moments)
-        for (int c = 0; c < CLN_F2; ++c) {q[c] = wnan;}
       }
     }
     q[CLN_JR] = q[CLN_J];

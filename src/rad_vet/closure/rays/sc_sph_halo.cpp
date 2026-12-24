@@ -67,7 +67,7 @@ void RadiationVet::ScHalo(V &a, const int nv, const int i0, const int i1, const 
   // (outward light: the factors of the walls that turn the set, read by on-rank readers
   // of the next shell and by the packs below)
   // (ray_book: its own, ScBkWall)
-  const bool wsc = mapd && !cln_book && vgd_wf.on && !vgd_hinw && nv == vgd_n && i0 == i1;
+  const bool wsc = mapd && vgd_wf.on && !vgd_hinw && nv == vgd_n && i0 == i1;
   if (wsc) {ScWallScale(i0);}
   // vet_gd_band_global: every band position within depth ws from its owner's interior
   // (global-cell lists, sph2.inc); no direction re-indexing at the full sphere's walls
@@ -716,7 +716,7 @@ bool RadiationVet::ScHlBegin(V &a, const int nv, const int i0, const int ws) {
     const ScHlEntry &X = xe ? vgd_hxe[ex] : vgd_hle[ex];
     auto sl_ = X.sl;
     const int c2_ = c2, c3_ = c3, nv_ = nv;
-    const bool wo = vgd_wf.on && vgd_wf.sl.is_allocated() && !inw && !cln_book;
+    const bool wo = vgd_wf.on && vgd_wf.sl.is_allocated() && !inw;
     auto sf_ = X.sf;
     auto ws_ = vgd_wss;
 #if defined(KOKKOS_ENABLE_CUDA) || defined(KOKKOS_ENABLE_HIP)

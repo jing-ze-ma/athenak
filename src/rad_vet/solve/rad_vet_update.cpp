@@ -222,8 +222,7 @@ struct WbCell {
       // total energy changes only by the face fluxes
       // (CLW_Q, the energy flux's; esrc, an external source of E, is not the gas's)
       den = -(e - x.w(m,CLW_EO,k,j,i)) - x.w(m,CLW_Q,k,j,i) +
-            (eso ? h*(mg1 ? mlb(m,4,k,j,i) : es(m,k,j,i)) : 0.0) +
-            BookSource(x, m, k, j, i)*e;   // (the books' source: E's, not the gas's)
+            (eso ? h*(mg1 ? mlb(m,4,k,j,i) : es(m,k,j,i)) : 0.0);
       // steady start: the eint of the iterate's T, not the residual of a step h -> inf
       if (x.vzero) {
         Real ei, p, chi_rho, chi_t, cv;

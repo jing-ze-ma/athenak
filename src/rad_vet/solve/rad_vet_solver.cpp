@@ -278,22 +278,6 @@ static void SbracketDir(const SA *px, const FaceTabGrid &g, const bool mgj,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const SA &x = *px;   // in device memory: no per-thread copy
     if (x.sfs >= 0) x.fc[n](m,CLF_GC,k,j,i) = 0.0;
-    // ray_book: the faces' own one-sided fluxes over the cells' J (J = 0: the fill's
-    // half ranges), above 1 too where light clips a cell
-    if (x.bok) {
-      const int f0 = FiSlot(false);
-      if (x.cs(m,CLN_J,k-dk,j-dj,i-di) > 0.0) {
-        x.fc[n](m,CLF_HP,k,j,i) = fmax(x.cs(m,f0+2*n+1,k-dk,j-dj,i-di), 0.0);
-      }
-      if (x.cs(m,CLN_J,k,j,i) > 0.0) {
-        x.fc[n](m,CLF_HM,k,j,i) = fmin(x.cs(m,f0+2*n,k,j,i), 0.0);
-      }
-      if (x.bkr) {
-        x.fc[n](m,CLF_HP,k,j,i) = fmin(x.fc[n](m,CLF_HP,k,j,i), 1.0);
-        x.fc[n](m,CLF_HM,k,j,i) = fmax(x.fc[n](m,CLF_HM,k,j,i), -1.0);
-      }
-      return;
-    }
     // cells' half ranges realisable, h+ in [0, 1], h- in [-1, 0]
     const Real h0 = x.fc[n](m,CLF_HP,k,j,i), h1 = x.fc[n](m,CLF_HM,k,j,i);
     if (!(h0 >= 0.0 && h0 <= 1.0 && h1 <= 0.0 && h1 >= -1.0)) {
@@ -864,7 +848,7 @@ static void PcCells(const SA *px, const FaceTabGrid &g, const DvceArray5D<Real> 
     qw(0, k, j, i, al_m, ar_m);
     const Real qr = x.feedback ? x.w(m,CLW_RY,k,j,i) : 1.0;   // (1 - r)
     // (the work, RightHandSide; the books' source)
-    const Real pd = x.w(m,CLW_PD,k,j,i) - BookSource(x, m, k, j, i);
+    const Real pd = x.w(m,CLW_PD,k,j,i);
     Real a0 = 1.0 + x.h*x.c*x.op(m,VET_OP_E,k,j,i)*qr + pd +
               x.h*InvDx(x, 0, m)*(al_p - ar_m);
     x.w(m,CLW_AM,k,j,i) = -x.h*InvDx(x, 0, m)*al_m;

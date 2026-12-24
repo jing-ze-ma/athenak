@@ -145,15 +145,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     }
   }
   // ray_local on a Cartesian mesh: the slab's own rays with ray_local's 126 GLL rings
-  // (ScCartInit; the frame is the global one, no turn).  ray_book_local there: not built
-  // yet (the slab's ray_book would act in its place): refused
-  if (!sph_geom && pin->DoesParameterExist("rad_vet", "ray_book_local") &&
-      pin->GetBoolean("rad_vet", "ray_book_local")) {
-    std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__
-              << std::endl << "<rad_vet>/ray_book_local = true: not on a Cartesian mesh "
-              << "yet" << std::endl;
-    std::exit(EXIT_FAILURE);
-  }
+  // (ScCartInit; the frame is the global one, no turn)
   if (!sph_geom) {
     // a Cartesian mesh (the slab, rays/sc_cart_setup.cpp)
     vet_sc = true;
@@ -232,19 +224,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         std::exit(EXIT_FAILURE);
       }
       vgd_jlx_mu |= (w << 5);
-    }
-    // ray_book_lite (read only when named, false): with the walk (ray_jiang_lean_walk
-    // >= 2), a walked reader keeps the line walk's light and the slab's face sums book
-    // the same line's crossings (ScSegFinish bit 8, ScSlabFaceSum)
-    if (pin->DoesParameterExist("rad_vet","ray_book_lite")) {
-      vgd_blite = pin->GetBoolean("rad_vet","ray_book_lite");
-    }
-    // ray_book_lat (read only when named, false; sp with ray_jiang_lean and ray_book_lite):
-    // the lateral face sums are the readers' lines' own crossings and the foot's donor-cell
-    // shift in the upwind shell (ScBookLat), as the Cartesian slab's (ScSlabFaceSum), not
-    // the upwind cells' light; the x1 crossing at the line's column
-    if (pin->DoesParameterExist("rad_vet","ray_book_lat")) {
-      vgd_bkl = pin->GetBoolean("rad_vet","ray_book_lat");
     }
     // thin_ej (read only when named, false): after the solve, each cell's E moves toward
     // the rays' J by q = e^-(tau/thin_ej_tau), tau = chi_T dx1 (J > 0 and finite only):
@@ -528,27 +507,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       if (pin->DoesParameterExist("rad_vet","ray_local_ring")) {
         vgd_loc_ring = pin->GetBoolean("rad_vet","ray_local_ring");
       }
-      // ray_book_local (read only when named, false; with rad_vet/ray_book): the books in
-      // the local frame (rays/sc_book_loc.inc): each shell's walks recorded once per set
-      // and cut, the readers as a feet kernel and a walk kernel
-      if (pin->DoesParameterExist("rad_vet","ray_book_local")) {
-        vgd_bkloc = pin->GetBoolean("rad_vet","ray_book_local");
-      }
-      // ray_book_local_jown (true with ray_book_local unless named, BookLocalDefaults): the
-      // books' J by labels from the pieces in each line's reader's own shell (and the
-      // coverage the same): the pieces below the reader carry the reader's ring light,
-      // remapped for the reader's radius
-      if (pin->DoesParameterExist("rad_vet","ray_book_local_jown")) {
-        vgd_bkjo = pin->GetBoolean("rad_vet","ray_book_local_jown");
-      }
-      // ray_book_local_tlab (true with ray_book_local unless named): each piece's direction
-      // label recorded in the walk table (ScBkLLab once per table, not per walk; the same
-      // labels, the same bits)
-      if (pin->DoesParameterExist("rad_vet","ray_book_local_tlab")) {
-        vgd_bktlab = pin->GetBoolean("rad_vet","ray_book_local_tlab");
-      }
       const auto *pm = ppack->pmesh;
-      if (vgd_bkloc && pm->use_cubed_sphere) {bad0 += " ray_book_local not on the cubed sphere yet;";}
       std::string bad = bad0;
       if (!(pm->use_spherical_polar || pm->use_cubed_sphere) || !pm->three_d) {
         bad += " a 3-D spherical polar or cubed-sphere mesh;";

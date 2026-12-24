@@ -87,7 +87,7 @@ static void HrPiLayerFaces(const SA *px, const int e, const DvceArray5D<Real> &p
 
 //----------------------------------------------------------------------------------------
 //! \fn void HrFluxX1Faces
-//! \brief ray_book_lite / ray_book_face_f (x.bkff): the energy flux of E = work vector e
+//! \brief x.bkff: the energy flux of E = work vector e
 //! through each x1 face of a cell with a thin share (CellThinW), once for its two cells,
 //! into slot fx of pq: HrRow's target of the radial F.  The other faces are not written
 
@@ -209,10 +209,10 @@ struct HrRow {
         Real tg = x.c*x.w(m,e,k,j,i)*x.fray(m,c,k,j,i);
         const int d3[3] = {c == 0, c == 1, c == 2};
         // (tg is read only where w != 0: a thick cell (w = 0) skips the face fluxes, two
-        // FaceFlux calls per cell under ray_fvc / ray_book_face_f; the same bits)
+        // FaceFlux calls per cell with x.bkff; the same bits)
         if (w == 0.0 || WallTarget(c, m, k, j, i, tg)) {
         } else if (x.bkff && c == 0) {
-          // (ray_book_face_f: the area mean of its x1 faces' energy fluxes; in vacuum
+          // (x.bkff: the area mean of its x1 faces' energy fluxes; in vacuum
           // r^2 F is kept to second order across the cell)
           const Real al = x.area[0](m,k,j,i), ah = x.area[0](m,k,j,i+1);
           tg = (al*fl + ah*fh)/(al + ah);
@@ -292,8 +292,8 @@ struct HrRow {
       Real tg = x.c*x.w(m,e,k,j,i)*x.fray(m,b,k,j,i);
       // (a reflecting x1 face: the radial axis's target as sp's and the slab's; the
       // frame's r_hat is the x1 faces' normal; no lateral walls on the cubed sphere)
-      // (ray_book_lite: the radial axis's target the area mean of the cell's two x1
-      // faces' energy fluxes, as sp's ray_book_face_f: the cell's mean F, not c E times the
+      // (x.bkff: the radial axis's target the area mean of the cell's two x1
+      // faces' energy fluxes, as sp's: the cell's mean F, not c E times the
       // centre rays' flux factor; in vacuum r^2 F is kept across the cell)
       // (tg read only where w != 0, as the sph / slab rows)
       if (b == 0 && w != 0.0 && !WallTarget(0, m, k, j, i, tg) && x.bkff) {

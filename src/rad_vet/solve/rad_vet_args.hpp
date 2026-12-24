@@ -204,13 +204,10 @@ constexpr int CLN_N = 48;
 constexpr int CLN_KMC = CLN_N;   // cubed sphere: k-^d_b, slot 3 d + b (HrPi)
 constexpr int CLN_NFI = 6;       // face_in: the half ranges' face correction (FiSlot)
 constexpr int CLN_NBT = 3;       // a bath: the x1 ends' outflow in two parts (BathRows)
-// ray_book (spherical polar): after the CLN_NFI face slots the books' source over J,
-// the light that the remap and the walls' maps make per volume (sc_book_sph.hpp BKS_S)
-constexpr int CLN_NBK = 1;
 // ray_trk_sf: the last slots of cln_s (SolveArgs::sfs on), what the faces' law reads of the
 // sweep's source beside its moments: S/J, E/J, beta (global Cartesian, 3), dS/dE
 constexpr int CLN_NSF = 6;
-constexpr int CLN_NQ = CLN_KMC + 9 + CLN_NFI + CLN_NBK + CLN_NBT +
+constexpr int CLN_NQ = CLN_KMC + 9 + CLN_NFI + CLN_NBT +
                        CLN_NSF;   // (the most slots of
                                                 // cln_s: a moment vector's size)
 
@@ -400,7 +397,6 @@ struct SolveArgs {
   bool rsl;                    // ray_slope (RayFaceDepth, x1 faces)
   bool bfr = false;            // ray_face_own: the bracket takes the rays' own face sum
   bool bfq = false;            // ray_face_own: the donors' E_old blend
-  bool bfl = false;            // ray_book_lite on cs: the x1 face sums are the face's own
   bool bfn1 = false, bfnt = false, bfg = false;   // (ray_face_own_mask 8 / 16, diagnostic: bit 1 not on x1 / lateral; 32: lateral sums without the area ratio)
   bool ffv = false;            // ray_fvc: the rays' booked face sums are the faces' own
   // ray_fvc under the ray cut (line-3y): the walk runs the cells from fvc_wcb(m) up
@@ -418,10 +414,7 @@ struct SolveArgs {
   bool fin;                    // face_in (FaceBracket)
   int bsl = -1;                // light falls on an x1 end: the first of cln_s's CLN_NBT
                                // slots (BathRows); -1 none
-  bool bok = false;            // ray_book: a face's half ranges are the rays' books
-  bool bkr = false;            // ray_book_rest: at most 1, the rest a known flux
-  bool bksw = false;           // ray_book_srcw: the books' source at the faces' w
-  bool bkff = false;           // ray_book_face_f: a thin cell's x1 F from its x1 faces
+  bool bkff = false;           // a thin cell's x1 F from its x1 faces
   bool fsl = true;             //   with its flux of E* (FaceSource)
   bool rfl = true;             // a reflecting wall on some side of the mesh
   DvceArray4D<Real> vol;       // cell volumes

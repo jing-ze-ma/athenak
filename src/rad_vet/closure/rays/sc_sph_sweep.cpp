@@ -81,10 +81,6 @@ void RadiationVet::ScSweep() {
     return;
   }
   if (vgd_slab == 1) {
-    if (cln_book) {
-      ScBookSweep();
-      return;
-    }
     ScSweepSlab();
     return;
   }

@@ -284,10 +284,7 @@ void RadiationVet::ScInit() {
   }
   if (vgd_slab != 1) {vgd_xr = 3;}
   // (the poles: a donor is read at its owner; a 3-D stretched wedge: the true rows)
-  vgd_raw = vgd_gband || (vgd_sth && !vgd_pol && pm->three_d) ||
-            (cln_book && raw_ok && vgd_slab != 1 && pm->three_d);   // (ray_book: the
-            // directions beyond a wall apart, each with its own way; ray_local: the books'
-            // lists fold by its owner table vgd_own)
+  vgd_raw = vgd_gband || (vgd_sth && !vgd_pol && pm->three_d);
   // nx3 = 1: the dense halo (the compact / exact lists mark 3-D band reads)
   if (!pm->three_d) {vgd_hcomp = 0;}
   auto raw_halo = [&]() {
@@ -310,11 +307,6 @@ void RadiationVet::ScInit() {
   // rows' own centroid, volume and faces beside a copy of the other wall's cells, the
   // seam rows' E first order in dt, order_thin_shell's flux 0.8)
   vgd_wsg = vgd_wst;
-  // ray_book off a Cartesian slab: only ray_book_local's books (the global spherical books
-  // were removed)
-  if (cln_book && vgd_slab != 1 && !(vgd_loc && vgd_bkloc)) {
-    ScFatal("ray_book on a curved mesh needs ray_local and ray_book_local");
-  }
   // ray_local: local-frame directions need no wall maps at periodic seams (identity,
   // ScTables), so no wall interpolation or pairing; every band value of all directions
   // (the exact / compact lists mark today's reads only): the dense per-shell halo
@@ -356,9 +348,7 @@ void RadiationVet::ScInit() {
     // (ray_local_ring: the band ring, its own lend / save protocol, ScSweepLoc and
     // ScBkLocPasses; else the dense per-shell band)
     vgd_ring_par = vgd_loc_ring;
-    // (ray_book: the raw band stays, its owner table vgd_own names the cells the books'
-    // lists fold, ScBkLists; without it the lists read an empty table)
-    if (!cln_book) {vgd_raw = false;}
+    vgd_raw = false;
   }
   // ray_jiang_lean (rays/sc_jlx.hpp): ray_local's 126 local-frame directions on today's
   // sweep (ScSweepSp); the closure's local branches (vgd_locf = 1, not vgd_loc: the
@@ -389,7 +379,6 @@ void RadiationVet::ScInit() {
     if (ibc_x1min == VET_IBC_REFLECT || ibc_x1max == VET_IBC_REFLECT) {
       bad += " no reflecting x1 face;";
     }
-    if (cln_book) {bad += " no ray_book;";}
     for (int f = BoundaryFace::inner_x2; f <= BoundaryFace::outer_x3 && !vgd_csg; ++f) {
       const bool px2 = pol && f <= BoundaryFace::outer_x2 &&
                        pm->mesh_bcs[f] == BoundaryFlag::polar;
@@ -936,16 +925,6 @@ void RadiationVet::ScHalfSum() {
                                       4*s), 0.25);
   }
   ScHalfSumSet();
-  // ray_book: a restart's x1 bath sums, as the books' last close of the straight run
-  // left them (Time2RstSet)
-  if (cln_bkhin_rst.is_allocated()) {
-    if (cln_bkhin_rst.extent_int(0) == vgd_hin.extent_int(0) &&
-        cln_bkhin_rst.extent_int(1) == vgd_hin.extent_int(1) &&
-        cln_bkhin_rst.extent_int(2) == vgd_hin.extent_int(2)) {
-      Kokkos::deep_copy(vgd_hin, cln_bkhin_rst);
-    }
-    cln_bkhin_rst = DvceArray4D<Real>();
-  }
 }
 
 //----------------------------------------------------------------------------------------

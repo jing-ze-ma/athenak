@@ -105,16 +105,6 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   const int nmbt_ = nmb1 + 1;
   ScSlabFaceZero();
   auto rgs_ = vgd_rgs;
-  // ray_book_lite: walked readers keep the walk's light (ScSegFinish bit 8)
-  const int bl8_ = (vgd_blite && wk_ >= 2) ? 8 : 0;
-#else
-  // ray_book_lite on sp / cs (ray_jiang_lean): each ray's light at its x1 face crossing,
-  // less the upwind centre's, per shell in vgd_bxr (two shells, as the slab's vgd_rgs);
-  // summed per face into cln_fadd (BookX1Shell), r face sums (RayFaceSums)
-  const bool blx_ = vgd_blite && vgd_jlx;
-  const int nmbt_ = nmb1 + 1;
-  if (blx_) {BookX1Zero();}
-  auto bxr_ = vgd_bxr;
 #endif
   vgd_hsweep += 1;
   // vet_gd_shell_list: per pass the (m, k, j, d) whose n . r_hat (face midpoints) lies
@@ -254,9 +244,6 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
   for (int pass = 0; pass < 2; ++pass) {
     const bool inw = (pass == 0);
     if (imir && !inw) {ScInnerMirror();}
-#if !VET_VGD_SWEEP_SLAB
-    if (blx_ && !inw) {BookX1Mid();}   // (ray_book_lite: the inward pass's faces)
-#endif
     auto isc_ = vgd_isc;
     const ScOvK ovk_ = ovt_ ? vgd_ov->Get(pass) : ScOvK{};
     const bool fsw_ = ovt_ && vgd_ov->sw;   // (surface moments: FootSurf, mixed rows)
@@ -685,10 +672,6 @@ void RadiationVet::VET_VGD_SWEEP_NAME() {
 #if VET_VGD_SWEEP_SLAB
       ScSlabFaceSum(i, l, lv, inw);
 #else
-      if (blx_) {
-        ScBookLat(inw, i, l, lv);   // (ray_book_lat: before BookX1Shell reads vgd_bxr)
-        BookX1Shell(i, l, lv, inw);
-      }
 #endif
       if (rga) {
         // the previous shell has been read (stream order): save its inward band
