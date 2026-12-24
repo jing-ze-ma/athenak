@@ -1869,11 +1869,7 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
   auto iw_ = iw;
   const bool ldt = td && trk_sf;   // (rho and T beside chi, S, v/c, E and dS/dE: TrkData::gs)
   auto gs = D.gs;
-  auto eos = FluidRef::Get(pmy_pack).eos;
-  const int otype = opacity_type;
-  const VetOpacTab ot = otab;
-  const Real kpp = kappa_p, kpe = kappa_e, kpf = kappa_f, kps = kappa_s;
-  const Real rref = opac_rho_ref, tref = opac_t_ref, oaa = opac_a, obb = opac_b;
+  if (trk_sf) {D.kap = VetKapLaw(this, FluidRef::Get(pmy_pack).eos);}
   auto eg = D.eg;
   if (ce.op[0] || ce.op[1]) {   // the black cells beyond an open end
     Kokkos::parallel_for("trk_off", Kokkos::RangePolicy<DevExeSpace>(0, D.nc*n3),
@@ -1883,7 +1879,7 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
       gd(t) = TrkSlope{0.0, 0.0, 0.0};
       be(t) = TrkVec{0.0, 0.0, 0.0, 1.0};
       if (td) {rt(t) = TrkRate();}
-      for (int e = 0; ldt && e < 9; ++e) {gs(9*static_cast<int64_t>(t)+e) = 1.0f;}
+      for (int e = 0; ldt && e < 6; ++e) {gs(6*static_cast<int64_t>(t)+e) = 1.0f;}
     });
   }
   par_for("trk_load", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke, id.js,
@@ -1906,8 +1902,8 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
         cur(m,i-id.is,j-id.js,k-id.ks,9) = static_cast<RayReal>(v(m,6,k,j,i));
       }
       if (ldt) {
-        cur(m,i-id.is,j-id.js,k-id.ks,10) = static_cast<RayReal>(exp(v(m,0,k,j,i) - v(m,7,k,j,i)));
-        cur(m,i-id.is,j-id.js,k-id.ks,11) = static_cast<RayReal>(exp(0.25*v(m,9,k,j,i)));
+        cur(m,i-id.is,j-id.js,k-id.ks,10) = static_cast<RayReal>(exp(v(m,7,k,j,i)));
+        cur(m,i-id.is,j-id.js,k-id.ks,11) = static_cast<RayReal>(exp(0.25*v(m,8,k,j,i)));
       }
     }
     if (org(m,0) + i < id.is) {return;}   // (below the lines)
@@ -1953,17 +1949,15 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
           float d, tg;
           if (e == 0 || q == 0.0) {
             d = static_cast<float>(was ? static_cast<Real>(cur(m,i-id.is,j-id.js,k-id.ks,10)) :
-                                         exp(v(m,0,k,j,i) - v(m,7,k,j,i)));
+                                         exp(v(m,7,k,j,i)));
             tg = static_cast<float>(was ? static_cast<Real>(cur(m,i-id.is,j-id.js,k-id.ks,11)) :
-                                          exp(0.25*v(m,9,k,j,i)));
+                                          exp(0.25*v(m,8,k,j,i)));
           } else {
             d = static_cast<float>((e == 1 ? h0 : h1)(m,i-id.is,j-id.js,k-id.ks,10));
             tg = static_cast<float>((e == 1 ? h0 : h1)(m,i-id.is,j-id.js,k-id.ks,11));
           }
-          gs(9*t+3*e) = d;
-          gs(9*t+3*e+1) = tg;
-          gs(9*t+3*e+2) = static_cast<float>(VetKapSlope(otype, ot, eos, static_cast<Real>(d),
-            static_cast<Real>(tg), kpp, kpe, kpf, kps, rref, tref, oaa, obb));
+          gs(6*t+2*e) = d;
+          gs(6*t+2*e+1) = tg;
         }
       }
     }
@@ -2017,7 +2011,7 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
     const int nl = (dop ? 5 : 2) + (wtd ? 2 : 0);   // (a past state's)
     const int np = (dop ? 6 : 2) + (td ? nl : 0);
     const int nc = dop ? 6 : 2, ng = trk_sf ? D.nge : 0,
-              nv = np + ng + (ldt ? 5 : 0);
+              nv = np + ng + (ldt ? 3 : 0);
     // (in the first tally, behind the slopes and the velocity: TrkScratch)
     static_assert(TRK_N >= 11 + 22, "no room for the cells of all ranks");
     const DvceArray1D<Real> gb(D.us[0].data() + (7 + D.nge)*static_cast<size_t>(D.nc)*n3,
@@ -2055,8 +2049,8 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
           for (int l = 0; l < ng; ++l) {
             gb(a + (np + l)*n) = eg(ng*static_cast<int64_t>(t) + l);
           }
-          for (int l = 0; ldt && l < 10; ++l) {
-            fl(2*(np + ng - nc) + l) = (l < 9) ? gs(9*static_cast<int64_t>(t) + l) : 0.0f;
+          for (int l = 0; ldt && l < 6; ++l) {
+            fl(2*(np + ng - nc) + l) = gs(6*static_cast<int64_t>(t) + l);
           }
           if (nc > 2) {
             gb(a+2*n) = be(t).a; gb(a+3*n) = be(t).b;
@@ -2066,8 +2060,8 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
           for (int l = 0; l < ng; ++l) {
             eg(ng*static_cast<int64_t>(t) + l) = gb(a + (np + l)*n);
           }
-          for (int l = 0; ldt && l < 9; ++l) {
-            gs(9*static_cast<int64_t>(t) + l) = fl(2*(np + ng - nc) + l);
+          for (int l = 0; ldt && l < 6; ++l) {
+            gs(6*static_cast<int64_t>(t) + l) = fl(2*(np + ng - nc) + l);
           }
           cs(t).chi = gb(a);
           cs(t).s = gb(a+n);
@@ -2267,15 +2261,16 @@ namespace {
 struct TrkHolds {   // (s: what is shared, S or E; o, g: S, dS/dE)
   Real chi, s, o, g;
 };
-struct TrkGas {Real x, s, k, g;};   // (ln chi, 4 ln T, ln kappa, its slope)
+struct TrkGas {Real x, d, s;};   // (ln chi, ln rho, 4 ln T)
 struct TrkSharer {
   int n1;
   bool one, per, m0, m1, go;   // (per: with both m)
   TrkCells ce;
   DvceArray1D<TrkReal> hr, iv;
+  VetKapLaw kap;
   TrkSharer(const TrkData &D, const bool go_) :
     n1(D.n1), one(D.kd == 0), per(D.per), m0(D.mir[0]), m1(D.mir[1]), go(go_),
-    ce(D.ce), hr(D.hr), iv(D.iv) {}
+    ce(D.ce), hr(D.hr), iv(D.iv), kap(D.kap) {}
   KOKKOS_INLINE_FUNCTION TrkPos Pos(const int64_t t) const {return ce.Pos(one ? t*ce.n : t);}
   template <class A>
   KOKKOS_INLINE_FUNCTION
@@ -2398,15 +2393,14 @@ struct TrkSharer {
         return gas(a);
       }
       const int q = n2/n0;
-      TrkGas o = {0.0, 0.0, 0.0, 0.0};
+      TrkGas o = {0.0, 0.0, 0.0};
       for (int b = 0; b < q*q; ++b) {
         a.j = x.j*q + b/q;
         a.k = x.k*q + b % q;
         const TrkGas e = gas(a);
         o.x += e.x/(q*q);
+        o.d += e.d/(q*q);
         o.s += e.s/(q*q);
-        o.k += e.k/(q*q);
-        o.g += e.g/(q*q);
       }
       return o;
     };
@@ -2427,8 +2421,8 @@ struct TrkSharer {
         if (ce.Off(x)) {continue;}
       }
       const TrkGas g = (f < 2) ? side(x) : gas(x);
-      ph[f] = static_cast<float>(1.0/VetKirch(g0.x, g0.s, g0.k, g0.g, g.x, g.s, g.k, g.g,
-                                              h0*exp(g0.x), h1*exp(g.x)));
+      ph[f] = static_cast<float>(1.0/VetKirch(kap, {g0.d, g0.s}, {g.d, g.s}, h0*exp(g0.x),
+                                              h1*exp(g.x)));
     }
   }
 };
@@ -2486,7 +2480,7 @@ void TrkNodes(TrkData &D, const bool dop) {
       float ph[6];
       sh.Depths(t, p, [&](const int64_t c) {
         const TrkCell y = cs(c);
-        return TrkGas{log(static_cast<Real>(y.chi)), eg(ne*c+4), eg(ne*c+2), eg(ne*c+3)};
+        return TrkGas{log(static_cast<Real>(y.chi)), eg(ne*c+2), eg(ne*c+3)};
       }, ph);
       for (int f = 0; f < 6; ++f) {dp((t/n3*6 + f)*n3 + t % n3) = ph[f];}
     }
@@ -2554,9 +2548,8 @@ void TrkNodesOf(TrkData &D, const bool dop, const int i0, const int i1) {
       if (ld) {   // (of rho and T as held, floats: a cell that has not changed gives the same bits)
         float ph[6];
         sh.Depths(t, p, [&](const int64_t c) {
-          const TrkHolds y = at(c);
-          const Real x_ = log(y.chi), d = gs(9*c + 3*q), tg = gs(9*c + 3*q + 1);
-          return TrkGas{x_, 4.0*log(tg), x_ - log(d), gs(9*c + 3*q + 2)};
+          const Real d = gs(6*c + 2*q), tg = gs(6*c + 2*q + 1);
+          return TrkGas{log(at(c).chi), log(d), 4.0*log(tg)};
         }, ph);
         // (a past not asked for: as now)
         for (int l = q; l < ((q == ns - 1) ? 3 : q + 1); ++l) {
@@ -3094,7 +3087,7 @@ void RadiationVet::TrkScratch() {
       // (win: the shared values lie behind a batch's light, TrkWindow, made of E and dS/dE
       // batch after batch: those outlive the first tally's use as scratch)
       if (D.win) {src(D.eg, "trk_eg", 2*nt);} else {src(D.nw, "trk_nw", TRK_NW*nt);}
-      if (trk_sf && D.win) {src(D.gs, "trk_gs", 9*nt);}
+      if (trk_sf && D.win) {src(D.gs, "trk_gs", 6*nt);}
       if (trk_sf && !D.win) {src(D.dp, "trk_dp", 6*nt);}
       src(D.qs, "trk_qs", TrkScratchMean(D));
       if (D.mn != nullptr) {D.mn->qs = D.qs;}
@@ -3116,7 +3109,7 @@ void RadiationVet::TrkScratch() {
     const int64_t nt = static_cast<int64_t>(D.nc)*D.n3;
     D.gd = DvceArray1D<TrkSlope>(reinterpret_cast<TrkSlope *>(D.us[0].data()), nt);
     D.be = DvceArray1D<TrkVec>(reinterpret_cast<TrkVec *>(D.us[0].data() + 3*nt), nt);
-    D.nge = (trk_sf && !D.win) ? 5 : 2;
+    D.nge = (trk_sf && !D.win) ? 4 : 2;
     if (trk_sf && !D.win) {D.eg = DvceArray1D<Real>(D.us[0].data() + 7*nt, D.nge*nt);}
   }
   if (D.nr > 1) {D.rv = TrkSecond(D) ? D.us[1] : DvceArray1D<Real>(q.data(), D.nv);}

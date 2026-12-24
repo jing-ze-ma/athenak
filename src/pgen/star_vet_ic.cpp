@@ -539,13 +539,9 @@ void StarIcPost(Mesh *pm) {
     // (ray_trk_sf: the faces' depth factors, as StarBalance; fk[q] = cell q's low face)
     std::vector<Real> fk(kd.size() + 1, 1.0);
     if (pvet->trk_sf) {
-      std::vector<Real> g;
-      StarKapSlope(pvet, eos, kd, kt, g);
-      for (int i=ia; i<=ie; ++i) {
-        const int q = i - (ia - 1);
-        fk[q] = StarKirch(kd[q-1], kt[q-1], kk[q-1], g[q-1], x1f[i] - x1v[i-1],
-                          kd[q], kt[q], kk[q], g[q], x1v[i] - x1f[i]);
-      }
+      std::vector<Real> g(ie + 1, 1.0);
+      StarKirch(pvet, eos, bd, tc, x1f, x1v, ia, ie, g);
+      std::copy(g.begin() + ia, g.end(), fk.begin() + 1);
     }
     chg = 0.0;
     for (int i=ia; i<=ie; ++i) {

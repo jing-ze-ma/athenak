@@ -16,6 +16,10 @@
 //!   tau = F1(q)/F1(q - r) (t_a e^-r + t_b),  F1(d) = (e^d - 1)/d.
 //! r = 0 (kappa does not follow T, or equal T): t_a + t_b exactly, also at a step of rho.
 //! The same number from either side.
+//! r from the opacity's values alone, no derivative of it: at the two cells' own states and
+//! at the two crossed ones, (rho_a, T_b) and (rho_b, T_a), the mean of what T does at the one
+//! rho and at the other:
+//!   r = [ln k(rho_a, T_a) - ln k(rho_a, T_b) + ln k(rho_b, T_a) - ln k(rho_b, T_b)]/2.
 //! rho of a half cell is constant only at a step of rho.  Where rho changes smoothly the
 //! held rho leaves an error of second order in the change of ln chi over a cell (5e-4 in a
 //! star's flux at 256 cells)
@@ -31,41 +35,22 @@ Real VetF1(const Real d) {
   return (fabs(d) < 1.0e-5) ? 1.0 + 0.5*d : expm1(d)/d;
 }
 
+//! \struct VetKirchCell
+//! \brief what the depth asks of a cell: ln rho (of the gas at rest), 4 ln T
+struct VetKirchCell {Real d, s;};
+
 //! \fn VetKirch
-//! \brief tau/(t_a + t_b); per cell: lx ln chi, ls ln E (its a T^4 or S), lk ln
-//! kappa (per gram, of the gas at rest, so that lx - lk is ln rho, in the rays' frame of
-//! moving gas its ln Gamma too), g its d ln kappa/d ln rho at its T
+//! \brief tau/(t_a + t_b) between the centres of a and b, ta, tb their chi times the way to
+//! the face; kap(ln rho, 4 ln T) ln of the opacity a gram (VetKapLaw)
+template <class KapT>
 KOKKOS_INLINE_FUNCTION
-Real VetKirch(const Real lxa, const Real lsa, const Real lka, const Real ga,
-              const Real lxb, const Real lsb, const Real lkb, const Real gb,
-              const Real ta, const Real tb) {
-  const Real r = lka - lkb + 0.5*(ga + gb)*((lxb - lkb) - (lxa - lka));
-  const Real q = lsa - lsb;
-  if (r == 0.0 || !(ta + tb > 0.0)) {return 1.0;}
+Real VetKirch(const KapT &kap, const VetKirchCell &a, const VetKirchCell &b, const Real ta,
+              const Real tb) {
+  const Real q = a.s - b.s;
+  if (q == 0.0 || !(ta + tb > 0.0)) {return 1.0;}
+  const Real ra = kap(a.d, a.s) - kap(a.d, b.s);
+  const Real r = (a.d == b.d) ? ra : 0.5*(ra + (kap(b.d, a.s) - kap(b.d, b.s)));
   const Real f = VetF1(q)/VetF1(q - r)*(ta*exp(-r) + tb)/(ta + tb);
-  return (Kokkos::isfinite(f) && f > 0.0) ? f : 1.0;
-}
-
-//! \fn VetKirchE
-//! \brief VetKirch where e^q = E_a/E_b is at hand: one exponential, e^-r.  F1 from its
-//! exponential; below |d| = 0.01, where e^d - 1 cancels, its series (the next term is
-//! d^6/5040, below round-off)
-KOKKOS_INLINE_FUNCTION
-Real VetF1E(const Real d, const Real ed) {
-  return (fabs(d) < 1.0e-2) ?
-         1.0 + d*(1.0/2.0 + d*(1.0/6.0 + d*(1.0/24.0 + d*(1.0/120.0 + d/720.0)))) :
-         (ed - 1.0)/d;
-}
-
-KOKKOS_INLINE_FUNCTION
-Real VetKirchE(const Real lxa, const Real lsa, const Real lka, const Real ga,
-               const Real lxb, const Real lsb, const Real lkb, const Real gb,
-               const Real ta, const Real tb, const Real eq) {
-  const Real r = lka - lkb + 0.5*(ga + gb)*((lxb - lkb) - (lxa - lka));
-  const Real q = lsa - lsb;
-  if (r == 0.0 || !(ta + tb > 0.0)) {return 1.0;}
-  const Real x = exp(-r);
-  const Real f = VetF1E(q, eq)/VetF1E(q - r, eq*x)*(ta*x + tb)/(ta + tb);
   return (Kokkos::isfinite(f) && f > 0.0) ? f : 1.0;
 }
 

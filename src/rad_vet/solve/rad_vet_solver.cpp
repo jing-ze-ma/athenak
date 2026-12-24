@@ -505,27 +505,22 @@ void RadiationVet::KirchFaces() {
   if (cln_kd.extent_int(0) != nmb1 + 1) {
     cln_kd = DvceArray5D<Real>("cln_kd", nmb1 + 1, 3, n3, n2, n1);
   }
-  auto c = ScratchView<DvceArray5D<Real>>("cln_kdc", nmb1 + 1, 4, n3, n2, n1);
+  auto c = ScratchView<DvceArray5D<Real>>("cln_kdc", nmb1 + 1, 3, n3, n2, n1);
   auto f = cln_kd;
   FluidRef fl = FluidRef::Get(pmy_pack);
   auto uh = fl.u0;
-  auto eos = fl.eos;
   auto w = cln_w;
   auto iw_ = iw;
   const bool fb = cln_feedback;   // (held gas: the T that the rays take)
-  const int otype = opacity_type;
-  const VetOpacTab ot = otab;
-  const Real kp = kappa_p, kev = kappa_e, kf = kappa_f, ks_ = kappa_s;
-  const Real rref = opac_rho_ref, tref = opac_t_ref, aa = opac_a, bb = opac_b;
+  const VetKapLaw kap(this, fl.eos);
   par_for("cln_kdc", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const Real d = uh(m,IDN,k,j,i), t = fb ? w(m,CLW_T,k,j,i) : iw_(m,VET_IW_TP,k,j,i);
     c(m,0,k,j,i) = log(fmax(op(m,VET_OP_T,k,j,i), 1.0e-300));
     c(m,1,k,j,i) = 4.0*log(fmax(t, 1.0e-300));
-    c(m,2,k,j,i) = log(fmax(op(m,VET_OP_T,k,j,i), 1.0e-300)/d);
-    c(m,3,k,j,i) = VetKapSlope(otype, ot, eos, d, t, kp, kev, kf, ks_, rref, tref, aa, bb);
+    c(m,2,k,j,i) = log(fmax(d, 1.0e-300));
   });
-  GhostFill(c, 0, 4, true);
+  GhostFill(c, 0, 3, true);
   Kokkos::deep_copy(DevExeSpace(), f, 1.0);
   const SolveArgs *px = DevArgs(MakeArgs(), 0);
   for (int dir = 0; dir < 3; ++dir) {
@@ -540,10 +535,9 @@ void RadiationVet::KirchFaces() {
       Real wl, wr, tg[4], hw[2];
       HcTauW(x, dir, m, k, j, i, wl, wr, tg, hw);
       // (the ghosts' opacity is not filled yet: chi from c)
-      f(m,dir,k,j,i) = VetKirch(c(m,0,kl,jl,il), c(m,1,kl,jl,il), c(m,2,kl,jl,il),
-                                c(m,3,kl,jl,il), c(m,0,k,j,i), c(m,1,k,j,i),
-                                c(m,2,k,j,i), c(m,3,k,j,i), hw[0]*exp(c(m,0,kl,jl,il)),
-                                hw[1]*exp(c(m,0,k,j,i)));
+      f(m,dir,k,j,i) = VetKirch(kap, {c(m,2,kl,jl,il), c(m,1,kl,jl,il)},
+                                {c(m,2,k,j,i), c(m,1,k,j,i)},
+                                hw[0]*exp(c(m,0,kl,jl,il)), hw[1]*exp(c(m,0,k,j,i)));
     });
   }
   // (how many faces it moves, once a step)

@@ -122,8 +122,8 @@ void RadiationVet::VetRayInit() {
   const int c3 = (indcs.nx3 > 1) ? (indcs.nx3 + 2*indcs.ng) : 1;
   // (a moving gas: also beta, each ray cell its own Gamma, ScLab)
   // (by the fluid, not gas_feedback: a steady relaxation turns that off around here)
-  // (ray_trk_sf: + ln E, dS/dE, ln kappa, its slope, 4 ln T)
-  const int ncs = trk_sf ? 10 : FluidRef::Get(pmy_pack).on ? 5 : 2;
+  // (ray_trk_sf: + ln E, dS/dE, ln rho, 4 ln T)
+  const int ncs = trk_sf ? 9 : FluidRef::Get(pmy_pack).on ? 5 : 2;
   // (a shape: MemArenaTail allocates it)
   vray_cs = DvceArray5D<Real>(static_cast<Real *>(nullptr), nmb, ncs, c3, c2, c1);
   RV_REALLOC(vray_cs_c, nmb, ncs, 1, 1, 1);
@@ -351,12 +351,8 @@ void RadiationVet::VetRaySource(const bool cut) {
     Kokkos::deep_copy(trk_fz, 1.0);
   }
   auto fz = trk_fz;
-  // trk_sf: slots 7 to 9, what the depth between two centres asks of a cell (VetKirch)
+  // trk_sf: slots 7 and 8, what the depth between two centres asks of a cell (VetKirch)
   const bool kd = trk_sf;
-  const int otype = opacity_type;
-  const VetOpacTab ot = otab;
-  const Real kpp = kappa_p, kpe = kappa_e, kpf = kappa_f, kps = kappa_s;
-  const Real rref = opac_rho_ref, tref = opac_t_ref, oaa = opac_a, obb = opac_b;
   auto cnt = vray_cnt;
   Kokkos::deep_copy(DevExeSpace(), Kokkos::subview(cnt, 2), 0.0);
   // (merged lateral groups: one T root per group, as NewtonUpdate's; a first pass leaves
@@ -452,11 +448,8 @@ void RadiationVet::VetRaySource(const bool cut) {
       cs_(m,6,k,j,i) = dse;
     }
     if (kd) {
-      const Real d = uh(m,IDN,k,j,i);
-      cs_(m,9,k,j,i) = 4.0*log(fmax(tkd, 1.0e-300));
-      cs_(m,7,k,j,i) = log(fmax(iw_(m,VET_IW_KT,k,j,i), 1.0e-300)/d);
-      cs_(m,8,k,j,i) = VetKapSlope(otype, ot, eos, d, tkd, kpp, kpe, kpf, kps, rref, tref,
-                                   oaa, obb);
+      cs_(m,7,k,j,i) = log(fmax(uh(m,IDN,k,j,i), 1.0e-300));
+      cs_(m,8,k,j,i) = 4.0*log(fmax(tkd, 1.0e-300));
     }
     cs_(m,0,k,j,i) = log(chi);
     // floor relative to the cell's E: a clipped S (cold gas under hot light) must not
