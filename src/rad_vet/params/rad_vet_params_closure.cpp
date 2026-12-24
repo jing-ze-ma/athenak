@@ -206,6 +206,7 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
     // shell's limb ring split into its lit and turned parts (ScJlxConeSplit), and in the
     // mu transfer that ring as two levels (dark below mu_c, lit above, its mean kept), so
     // the uniform-ring map does not smear the cone (bit 8 of vgd_jlx_mu; ScJlx::Edge)
+    // (the mu transfer's part with no ray cut only: ScJlxLimbRows)
     // (default true with lean, with ray_jiang_lean_turn: USER 12-19, RJV5 +3.0 % m35
     // accepted; limb + turn order_steady_loc 1.99, E_vac 0.0154; either alone fails)
     if (vgd_jlx && (!pin->DoesParameterExist("rad_vet","ray_jiang_lean_limb") ||

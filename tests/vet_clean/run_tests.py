@@ -2789,6 +2789,37 @@ def t_ray_cut_restart(c):
     return out
 
 
+def t_ray_cut_limb(c):
+    """the core's limb in the rays' mu map (ray_jiang_lean_limb, ScJlxLimbRows) only with
+    no ray cut: an opaque wedge of 4 MeshBlocks along x1 between baths of 3 at E = 1, the
+    cut at shell 0 from the first step until the light has settled (closes: the step's
+    cut); 40 steps, restarted before that (before, on 2 ranks) and after it (after: a map
+    not made anew when the cut leaves 0 differs from the restart's), largest difference
+    of the last dump."""
+    o = dict(FOOT, **{
+        'mesh/use_polar_boundary': 'false', 'mesh/f_stretch_r': -np.log(5.0/3.0),
+        'mesh/nx1': 32, 'mesh/nx2': 16, 'mesh/nx3': 16, 'meshblock/nx1': 8,
+        'meshblock/nx2': 16, 'meshblock/nx3': 16, 'mesh/layout_tile_x1': 8,
+        'time/nlim': 40, 'time/cfl_number': 0.9, 'rad_vet/verbose': 1,
+        'rad_vet/kappa_s': 0.1, 'rad_vet/ray_cut_pad': 2, 'rad_vet/ray_cut_r': 0.1,
+        'rad_vet/implicit_cfl': 30, 'rad_vet/implicit_ebath_x1min': 3.0,
+        'rad_vet/implicit_ebath_x1max': 3.0, 'output9/file_type': 'rst',
+        'output9/dcycle': 1})
+    deck, out = 'bath_uniform.athinput', {}
+    a = c.run(deck, 'straight', o)
+    out['closes'] = '%s>%s' % re.findall(
+        r'CLEAN ray cut cycle [1-9]\d* shell (\d+) -> (\d+)',
+        open(os.path.join(a, 'run.log')).read())[0]
+    for tag, m, n in (('before', 30, 2), ('after', 36, 1)):
+        b = c.run(deck, tag, {'time/nlim': 40, 'output9/dcycle': 1000}, ranks=n,
+                  restart=os.path.relpath(sorted(vett.glob_rst(a))[m],
+                                          os.path.join(c.dir, 'x')))
+        out[tag] = vett.compare_dirs(a, b, last_only=True)[1]
+    for f in vett.glob_rst(a):
+        os.remove(f)
+    return out
+
+
 def t_ray_rst_light(c):
     """a restart file whose rays' old light is of other directions than the run's
     (ray_rst_light): the open wedge on 2 x 2 MeshBlocks, 6 steps, files of step 3 with the
@@ -5161,6 +5192,7 @@ TESTS = [  # name, function, in --quick
     ('ray_foot_layers', t_ray_foot_layers, True),
     ('ray_foot_cut', t_ray_foot_cut, True),
     ('ray_cut_restart', t_ray_cut_restart, True),
+    ('ray_cut_limb', t_ray_cut_limb, True),
     ('init_flux_cs', t_init_flux_cs, True),
     ('thin_share_moving', t_thin_share_moving, True),
     ('ray_clamp', t_ray_clamp, True),
