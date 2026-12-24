@@ -45,7 +45,6 @@ e_floor = 1.0e-30
 kappa_p = 83333.33333333333
 implicit_bc_x1min = periodic
 implicit_bc_x1max = periodic
-vet_x1_npass = 2
 
 <problem>
 pgen_name = rad_vet_beam

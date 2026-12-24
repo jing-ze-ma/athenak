@@ -37,7 +37,6 @@ dt_fixed = 0.01
 
 <rad_vet>
 vet_scatter = true
-vet_gd_rotate_dt = 0
 c_light = 1.0
 arad = 1.0
 e_floor = 1.0e-30
@@ -46,7 +45,6 @@ gas_feedback = false
 coupling = false
 implicit_bc_x1min = periodic
 implicit_bc_x1max = periodic
-vet_x1_npass = 2
 
 <problem>
 pgen_name = rad_vet_beam

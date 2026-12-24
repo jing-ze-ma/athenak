@@ -224,7 +224,7 @@ def t_layer_sc6(c):
     in full; ranks: sp_lat, cs_x1b, cs_lay, sp_pol 1 | 4 ranks bitwise; restart: the same
     8 against 4 + 4."""
     v = dict(C6, **{'rad_vet/verbose': 2, 'time/nlim': 8})
-    ov = dict(v, **{'rad_vet/vet_gd_rotate_dt': 0})
+    ov = dict(v)
     lat = {'mesh/nx2': 16, 'mesh/nx3': 16, 'mesh/layer_f': '2:1', 'mesh/layer_x1': 3.0,
            'meshblock/nx1': 16, 'mesh/layout_tile_x1': 16, 'mesh/ix2_bc': 'periodic',
            'mesh/ox2_bc': 'periodic'}
@@ -280,7 +280,7 @@ def t_rot_bath_rst(c):
     reflect ends they are off, and a restart check there passes vacuously): sp, cs,
     the overlap foot, 4 ranks, 8 cycles straight against 4 + 4 through a restart: the
     largest difference of the last dumps, 0 = bitwise."""
-    o = {'rad_vet/vet_gd_rotate_dt': 0.5, 'rad_vet/implicit_bc_x1max': 'marshak',
+    o = {'rad_vet/implicit_bc_x1max': 'marshak',
          'time/nlim': 8}
     g4 = {'sp': {'meshblock/nx1': 16, 'meshblock/nx3': 4, 'mesh/layout_tile': 4,
                  'mesh/layout_tile_x1': 16},
@@ -340,8 +340,7 @@ def t_layer_phi(c):
     x1max, 2 cycles; per shell L3 = sum F3 r sin(theta) dV / sum E r dV is 0 by symmetry.
     l3_212: layer_f 2:1:2 (coarse -> fine and fine -> coarse interfaces), l3_bsg: the bsg
     layout (2:1:2, layer_rows 1:2:1, column order); ranks: bsg 1 | 4 ranks bitwise."""
-    o = dict(C6, **{'rad_vet/vet_gd_rotate_dt': 0,
-                    'rad_vet/implicit_ebath_x1max': 1e-3,
+    o = dict(C6, **{'rad_vet/implicit_ebath_x1max': 1e-3,
                     'mesh/use_polar_boundary': 'false',
                     'mesh/x1min': 1.0, 'mesh/x1max': 4.0, 'mesh/nx1': 48,
                     'mesh/x2min': 0.5*np.pi - 0.4, 'mesh/x2max': 0.5*np.pi + 0.4,
@@ -349,8 +348,7 @@ def t_layer_phi(c):
                     'mesh/nx3': 32, 'mesh/x3max': np.pi/3.0, 'meshblock/nx1': 16,
                     'meshblock/nx2': 8, 'meshblock/nx3': 8, 'mesh/layout_tile_x1': 16,
                     'mesh/layout_invariant_mode': 'tile', 'mesh/layout_tile': 8,
-                    'rad_vet/vet_gd_gl_nmu': 7, 'rad_vet/vet_gd_gl_nphi': 18,
-                    'rad_vet/vet_gd_gl_stagger': 'true', 'mesh/layer_f': '2:1:2',
+                    'mesh/layer_f': '2:1:2',
                     'mesh/layer_x1': '2.0:3.0', 'time/nlim': 2})
     bsg = dict(o, **{'mesh/x1max': 5.0, 'mesh/nx1': 64, 'mesh/layer_rows': '1:2:1',
                      'mesh/layer_x1': '2.3:3.9', 'mesh/layer_order': 'column'})
@@ -394,7 +392,7 @@ def t_bath_thin(c):
          'mesh/x2max': 0.5*np.pi + 0.8, 'mesh/x3max': 2.0,
          'mesh/layout_invariant_mode': 'tile', 'mesh/layout_tile': 8,
          'mesh/use_grid_stretch_r': 'true', 'mesh/f_stretch_r': -0.0009995003330834,
-         'rad_vet/vet_gd_rotate_dt': 0, 'rad_vet/kappa_s': 1.2e-12,
+         'rad_vet/kappa_s': 1.2e-12,
          'rad_vet/implicit_cfl': 1e4, 'time/nlim': 120, 'problem/gas_rho': 1e12,
          'problem/gas_teq': 'false', 'problem/gas_temp': 1e-14}
     top = dict(o, **{'rad_vet/implicit_bc_x1min': 'flux',
@@ -576,8 +574,7 @@ def t_floorcap_spin(c):
     out['retry_maxdiff'] = vett.compare_dirs(a, b)[1]
     o = dict(sp, **{'time/nlim': 8, 'mesh/nghost': 3, 'mesh/nx2': 16, 'mesh/nx3': 16,
                     'mesh/layout_invariant_mode': 'tile', 'mesh/layout_tile': 8,
-                    'meshblock/nx2': 16, 'meshblock/nx3': 16,
-                    'rad_vet/vet_gd_theta_wall': 'mirror'})
+                    'meshblock/nx2': 16, 'meshblock/nx3': 16})
     a = c.run('shell_sp.athinput', 'mb1', o)
     b = c.run('shell_sp.athinput', 'mb1x2', dict(o, **{'meshblock/nx3': 8}))
     out['layout_maxdiff'] = vett.compare_dirs(a, b)[1]
@@ -1008,7 +1005,7 @@ def t_layer_face(c):
     key = {'rad_vet/advect_face': 'hydro'}
     o = {'mesh/nx1': 32, 'meshblock/nx1': 16, 'mesh/nx2': 16, 'meshblock/nx2': 4,
          'mesh/layer_f': '1:2', 'mesh/layer_x1': 0.5, 'mesh/layout_tile_x1': 16,
-         'mesh/ix1_bc': 'outflow', 'mesh/ox1_bc': 'outflow', 'rad_vet/vet_x1_npass': None,
+         'mesh/ix1_bc': 'outflow', 'mesh/ox1_bc': 'outflow',
          'rad_vet/implicit_bc_x1min': 'reflect', 'rad_vet/implicit_bc_x1max': 'reflect',
          'time/evolution': 'dynamic', 'time/dt_fixed': 1.0, 'time/tlim': 100.0,
          'hydro/rsolver': 'hllc', 'hydro/gamma': 4.0/3.0, 'rad_vet/gas_feedback': 'true',
@@ -1507,8 +1504,7 @@ def t_dt_retry(c):
                dict(redo_restored=0, redo_twin=0.0, redo_dt_err=0.0))
     fr['time/dt_retry_force_fac'] = 0.5
     lo = dict(o, **dict(fr, **{'time/nlim': 8, 'mesh/nghost': 3, 'mesh/nx2': 16,
-                               'mesh/nx3': 16, 'meshblock/nx2': 16, 'meshblock/nx3': 16,
-                               'rad_vet/vet_gd_theta_wall': 'mirror'}))
+                               'mesh/nx3': 16, 'meshblock/nx2': 16, 'meshblock/nx3': 16}))
     r = c.run('shell_sp.athinput', 'redo05', lo)
     t = open(os.path.join(r, 'run.log')).read()
     out.update(redo05_retry_lines=t.count('CLEAN RETRY'),
@@ -1545,7 +1541,6 @@ TIGHT = geotests.TIGHT
 # the 60 deg wedge with GL 7 x 18 and 8e-8 with the budget norms; dfloor_keep_velocity
 # creates energy where the density floor acts (no floor_pay with this ideal gas)
 LAYOUT_OFF = {'mesh/x3max': 1.5707963267948966,
-              'rad_vet/vet_gd_gl_nmu': 16, 'rad_vet/vet_gd_gl_nphi': 32,
               'hydro/dfloor_keep_velocity': 'false'}
 
 
@@ -1566,16 +1561,14 @@ def t_layout_tile(c):
     # (vet_gd_wall_flux) cost ~n^2 per wall point, 239 of a run's 320 s at 512 (hangA);
     # the same paths: tile mode, mirror and vacuum theta walls, a band of 27 cells over
     # 16 theta rows, as hst_ranks 4746d9c25)
-    o.update({'rad_vet/vet_gd_gl_nmu': 8, 'rad_vet/vet_gd_gl_nphi': 16})
     out = {}
     for tag, wall, mb2 in (('1x2', 'mirror', 16), ('2x2', 'vacuum', 8)):
-        o['rad_vet/vet_gd_theta_wall'] = wall
         a = c.run('shell_sp.athinput', 'mb1_' + wall, dict(o))
         b = c.run('shell_sp.athinput', 'mb' + tag, dict(o, **{'meshblock/nx2': mb2,
                                                               'meshblock/nx3': 8}))
         nf, mx, mr = vett.compare_dirs(a, b)
         out['maxdiff_' + tag], out['maxrel_' + tag] = mx, mr
-    o.update({'rad_vet/vet_gd_theta_wall': 'mirror', 'hydro/dfloor_flux_limit': 'true',
+    o.update({'hydro/dfloor_flux_limit': 'true',
               'hydro/dfloor': 99.9})
     a = c.run('shell_sp.athinput', 'mb1_dfl', dict(o))
     b = c.run('shell_sp.athinput', 'mb1x2_dfl', dict(o, **{'meshblock/nx3': 8}))
@@ -1611,9 +1604,7 @@ def t_hst_ranks(c):
     CPU-s a run at 512, 22 at 128.  The paths are the same: mirror theta walls, a band of 53
     cells over 16 theta rows."""
     o = dict(LAYOUT_OFF, **{'time/nlim': 6, 'mesh/nghost': 3, 'mesh/nx2': 16,
-                            'mesh/nx3': 64, 'mesh/layout_tile': 8, 'meshblock/nx2': 16,
-                            'rad_vet/vet_gd_theta_wall': 'mirror',
-                            'rad_vet/vet_gd_gl_nmu': 8, 'rad_vet/vet_gd_gl_nphi': 16})
+                            'mesh/nx3': 64, 'mesh/layout_tile': 8, 'meshblock/nx2': 16})
     out = {'warnings': 0}
     for tag, deck, o, runs in (
             ('sp', 'shell_sp.athinput', o,
@@ -1646,7 +1637,7 @@ def t_layout_cs(c):
     of the 2 x 2 run."""
     o = {'time/nlim': 8, 'mesh/nghost': 3, 'mesh/nx2': 16, 'mesh/nx3': 16,
          'meshblock/nx2': 16, 'meshblock/nx3': 16, 'rad_vet/kappa_p': 0.1,
-         'rad_vet/kappa_e': 0.1, 'rad_vet/kappa_s': 0.5, 'rad_vet/vet_gd_rotate_dt': 0.1}
+         'rad_vet/kappa_e': 0.1, 'rad_vet/kappa_s': 0.5}
     out = {'warnings': 0}
     for tag, q in (('', {}), ('_dark', {'rad_vet/closure_ray_min': 1.0})):
         a = c.run('shell_cs.athinput', 'mb1' + tag, dict(o, **q))
@@ -1832,8 +1823,7 @@ def t_steady_dt(c):
                             'output3/variable': 'vet', 'output9/file_type': 'rst',
                             'output9/dt': 1e30})
         if g == 'sp':
-            o.update({'mesh/nx2': 8, 'meshblock/nx2': 8,
-                      'rad_vet/vet_gd_theta_wall': 'mirror'})
+            o.update({'mesh/nx2': 8, 'meshblock/nx2': 8})
         d = c.runs([('rhse_%s.athinput' % g, '%s_%d' % (g, n),
                      dict(o, **{'time/dt_fixed': dt}), {})
                     for n, dt in enumerate((0.004, 0.0005))])
@@ -1866,8 +1856,7 @@ def t_start_given(c):
                             'output3/file_type': 'bin', 'output3/bin_double': 'true',
                             'output3/dt': 1e30, 'output3/variable': 'vet'})
         if g == 'sp':
-            o.update({'mesh/nx2': 8, 'meshblock/nx2': 8,
-                      'rad_vet/vet_gd_theta_wall': 'mirror'})
+            o.update({'mesh/nx2': 8, 'meshblock/nx2': 8})
         out['restart_' + g] = restart_pair(c, 'rhse_%s.athinput' % g, 6, 3, o,
                                            sub=g + '_')['maxdiff']
     return out
@@ -1877,8 +1866,7 @@ def t_order_steady_per(c):
     """order_steady with periodic theta walls for moments and rays, as the stars have
     them (lat_l2 = 2, a whole wave over the wedge: deck D's half wave jumps there)."""
     return t_order_steady(c, {
-        'mesh/ix2_bc': 'periodic', 'mesh/ox2_bc': 'periodic', 'problem/lat_l2': 2.0,
-        'rad_vet/vet_gd_gl_nmu': 3})
+        'mesh/ix2_bc': 'periodic', 'mesh/ox2_bc': 'periodic', 'problem/lat_l2': 2.0})
 
 
 
@@ -1892,8 +1880,7 @@ def t_order_thin_shell(c):
     for rays and moments (the vacuum walls of the rays alone, as deck D had them: 1e-2 of
     error at every step)."""
     out = {}
-    o = dict(TIGHT, **{'mesh/ix2_bc': 'periodic', 'mesh/ox2_bc': 'periodic',
-                       'rad_vet/vet_gd_gl_nmu': 3})
+    o = dict(TIGHT, **{'mesh/ix2_bc': 'periodic', 'mesh/ox2_bc': 'periodic'})
     for tag, rho, kap, t0, t1 in (('', 1.0e5, 2.0e-6, 32, 64),
                                   ('_flux', 1.0e11, 2.0e-12, 64, 192)):
         s0 = c.run('deckD.athinput', 'start' + tag, dict(o, **{
@@ -1942,7 +1929,7 @@ def t_order_fref(c):
         'output3/bin_double': 'true', 'output3/dt': 1e30, 'output3/variable': 'vet',
         'output9/file_type': 'rst', 'output9/dcycle': 16, 'time/dt_fixed': 0.004,
         'time/nlim': 16}))
-    sp = {'mesh/nx2': 8, 'meshblock/nx2': 8, 'rad_vet/vet_gd_theta_wall': 'mirror'}
+    sp = {'mesh/nx2': 8, 'meshblock/nx2': 8}
     sets = [(g, '') for g in ('cart', 'sp', 'cs')]
     first = c.runs([('rhse_%s.athinput' % g, '%s%s_start' % (g, a), dict(
         o, **(sp if g == 'sp' else {})), {}) for g, a in sets], at_once=6)
@@ -2006,7 +1993,6 @@ def t_order_space_d(c, ks):
     successive orders of E, F_r, T, and F_theta (reported only: its exact value is 0
     here, so it is noise around zero)."""
     o = {'mesh/ix2_bc': 'periodic', 'mesh/ox2_bc': 'periodic',
-         'rad_vet/vet_gd_theta_wall': 'periodic', 'rad_vet/vet_gd_gl_nmu': 3,
          'problem/lat_amp': 0.0, 'rad_vet/kappa_s': ks, 'time/evolution': 'dynamic',
          'hydro/rsolver': 'hllc', 'rad_vet/gas_feedback': 'true',
          'time/dt_fixed': 0.0078125}
@@ -2578,14 +2564,13 @@ def t_rot_restart(c):
     4 with factor 1 (maxdiff_retry: the retried switch remaps the same I^n), bitwise."""
     o = {'time/nlim': 8, 'mesh/nghost': 3, 'mesh/nx2': 16, 'mesh/nx3': 16,
          'meshblock/nx2': 16, 'meshblock/nx3': 16, 'rad_vet/kappa_p': 0.1,
-         'rad_vet/kappa_e': 0.1, 'rad_vet/kappa_s': 0.5, 'time/dt_fixed': 0.01,
-         'rad_vet/vet_gd_rotate_dt': 0.01}
+         'rad_vet/kappa_e': 0.1, 'rad_vet/kappa_s': 0.5, 'time/dt_fixed': 0.01}
     out = {'maxdiff_restart': restart_pair(c, 'shell_cs.athinput', 8, 4, o)['maxdiff']}
     # a new set every 3 steps: the one build (closure_one = late) of the
     # steps whose I^n, I^{n-1} share the set; the restart at 4 lands on the step after a
     # switch, so cycle 5's one build takes the set of I^{n-1} from the file
     out['maxdiff_restart_slow'] = restart_pair(
-        c, 'shell_cs.athinput', 8, 4, dict(o, **{'rad_vet/vet_gd_rotate_dt': 0.03}),
+        c, 'shell_cs.athinput', 8, 4, dict(o),
         sub='slow_')['maxdiff']
     r = dict(o, **{'time/dt_retry': 'true'})
     a = c.run('shell_cs.athinput', 'retry0', r)
@@ -2604,9 +2589,9 @@ def t_rot_restart(c):
 # the rotating-set arm: the set turns every dt_rot (sp: R136's GL 11 x 12 about z; cs:
 # RSG's GL 10 x 12 about a 3-D axis), switched abruptly at step-aligned block boundaries
 # with I^n remapped (ROTFIX2: no closure average over sets)
-WB_ROT = {'rad_vet/vet_gd_gl_nphi': 12, 'rad_vet/vet_gd_gl_stagger': 'true'}
-WB_ROT_SP = dict(WB_ROT, **{'rad_vet/vet_gd_rotate_dt': 2.0, 'rad_vet/vet_gd_gl_nmu': 11})
-WB_ROT_CS = dict(WB_ROT, **{'rad_vet/vet_gd_rotate_dt': 0.5, 'rad_vet/vet_gd_gl_nmu': 10})
+WB_ROT = {}
+WB_ROT_SP = dict(WB_ROT)
+WB_ROT_CS = dict(WB_ROT)
 
 
 # lvl: wellbalance_dynamic with force_reference = wb_level (x1-shell bins), four
@@ -2650,7 +2635,7 @@ def t_wb(c, deck, rot, lvl, tlim, top=None):
 
 def t_wb_sp(c):
     return t_wb(c, 'rhse_sp.athinput', WB_ROT_SP, {
-        'mesh/nx2': 8, 'meshblock/nx2': 8, 'rad_vet/vet_gd_theta_wall': 'mirror'}, 1.0)
+        'mesh/nx2': 8, 'meshblock/nx2': 8}, 1.0)
 
 
 def t_wb_ext(c):
@@ -2765,7 +2750,7 @@ def t_bath_uniform(c):
         cs.update({'mesh/%smin' % x: -1.0, 'mesh/%smax' % x: 1.0,
                    'mesh/i%s_bc' % x: 'panel', 'mesh/o%s_bc' % x: 'panel'})
     out = {}
-    for g, o in (('sp', {'rad_vet/vet_gd_band_colat': 5}), ('cs', cs)):
+    for g, o in (('sp', {}), ('cs', cs)):
         fs = vett.bins(c.run('bath_uniform.athinput', g, o), 'vet')
         e = [max(float(np.abs(x['vet_e'] - 1.0).max()) for _, x in vett.read_blocks(f))
              for f in fs]
@@ -2778,7 +2763,7 @@ FOOT = {'mesh/nx2': 32, 'mesh/nx3': 32, 'mesh/ix2_bc': 'periodic',
         'mesh/ox2_bc': 'periodic', 'meshblock/nx2': 32, 'meshblock/nx3': 32,
         'mesh/x2min': 0.5*np.pi - 0.8, 'mesh/x2max': 0.5*np.pi + 0.8, 'mesh/x3max': 2.0,
         'mesh/layout_invariant_mode': 'tile', 'mesh/layout_tile': 8,
-        'mesh/use_grid_stretch_r': 'true', 'rad_vet/vet_gd_rotate_dt': 0,
+        'mesh/use_grid_stretch_r': 'true',
         'rad_vet/verbose': 2}
 
 
@@ -3236,8 +3221,7 @@ def t_wedge_sym(c):
     as fphi); GL 10 x 12 staggered (even nmu, no mirror) must stop with the mirror FATAL
     (rot_fatal)."""
     o = {'time/nlim': 8, 'problem/gas_rot': 0.0, 'problem/lat_amp': 0.0,
-         'rad_vet/vet_gd_gl_nmu': 7, 'rad_vet/vet_gd_gl_nphi': 18,
-         'rad_vet/vet_gd_gl_stagger': 'true', 'output1/dcycle': 1}
+         'output1/dcycle': 1}
     out = {'fphi': [], 'fphi_ng': [], 'warnings': 0}
 
     def fmax(d, f):   # max over the dumps of |sum f| / sum |F1| and |sum f| / sum |f|
@@ -3255,18 +3239,17 @@ def t_wedge_sym(c):
     d = c.run('shell_sp.athinput', 'th20', th)
     out['fth'], out['fth_ng'] = fmax(d, 'vet_f2')
     out['warnings'] += warn(d)
-    r = dict(th, **{'mesh/x3max': np.pi/6, 'rad_vet/vet_gd_gl_nphi': 12,
-                    'rad_vet/vet_gd_rotate_dt': 2.0,
+    r = dict(th, **{'mesh/x3max': np.pi/6,
                     # (tight solves: at the default tolerance the iterate is mirror-
                     # symmetric only to the time error, and the turning set carries that
                     # seed on)
                     **TIGHT})
-    d = c.run('shell_sp.athinput', 'th30rot', dict(r, **{'rad_vet/vet_gd_gl_nmu': 11}))
+    d = c.run('shell_sp.athinput', 'th30rot', dict(r))
     out['fth_rot'], out['fth_rot_ng'] = fmax(d, 'vet_f2')
     out['warnings'] += warn(d)
     try:
         c.run('shell_sp.athinput', 'th30rot_even',
-              dict(r, **{'rad_vet/vet_gd_gl_nmu': 10}))
+              dict(r))
         out['rot_fatal'] = 0
     except RuntimeError:
         log = open(os.path.join(c.dir, 'th30rot_even', 'run.log')).read()
@@ -3326,7 +3309,7 @@ def t_floor_pay(c):
     d = c.run('wave_cart.athinput', 'ekin_cart', dict(g, **{
         'mesh/nx1': 32, 'meshblock/nx1': 32, 'mesh/nx2': 8, 'meshblock/nx2': 8,
         'mesh/x2max': 0.25, 'time/nlim': 30, 'time/tlim': 1e9, 'hydro/tfloor': 1.0001,
-        'hydro/floor_from_ekin': 'true', 'rad_vet/vet_x1_npass': 60,
+        'hydro/floor_from_ekin': 'true',
         'mesh/layout_invariant_mode': 'block', 'output9/file_type': 'hst',
         'output9/dt': 1e-12, 'output9/data_format': '%24.16e'}))
     out['ekin_cart_dM'] = rel_drift(hst_col(os.path.join(d, 'rw.hydro.hst'), 'mass'))
@@ -3426,8 +3409,7 @@ def t_floor_momentum(c):
                                                  'time/dt_retry_force_fac': 1.0})))]
     out['retry'] = same(a, b)
     q = dict(o, **{'time/nlim': 8, 'mesh/nghost': 3, 'mesh/nx2': 16, 'mesh/nx3': 16,
-                   'meshblock/nx2': 16, 'meshblock/nx3': 16,
-                   'rad_vet/vet_gd_theta_wall': 'mirror'})
+                   'meshblock/nx2': 16, 'meshblock/nx3': 16})
     a, b = [{k: v[0] for k, v in floormom(c.run('shell_sp.athinput', t, r)).items()}
             for t, r in (('mb1', q), ('mb1x2', dict(q, **{'meshblock/nx3': 8})))]
     out['layout'] = same(a, b)
@@ -3883,7 +3865,7 @@ def t_conservation_lean(c):
            'problem/radwave_dir': 'xyz', 'problem/radwave_eig': 'false',
            'problem/radwave_amp': 0.1, 'mesh/ix2_bc': 'outflow', 'mesh/ox2_bc': 'outflow',
            'rad_vet/implicit_bc_x2min': 'marshak', 'rad_vet/implicit_bc_x2max': 'marshak',
-           'rad_vet/ray_fvc': 'true', 'rad_vet/verbose': 1}
+           'rad_vet/verbose': 1}
     f = c.run('wave_cart.athinput', 'fvc', box)
     lg = open(os.path.join(f, 'run.log')).read()
     e = re.findall(r'HRFLUX books .* res_E (\S+)', lg)
@@ -4092,8 +4074,7 @@ def t_x1_blocks_cart(c):
     out, runs = {}, []
     arms = (('', 'rad_shadow.athinput', 'sh', 140, {'mesh/layout_tile_x1': 35}),
             ('_per', 'wave_cart.athinput', 'rw', 128,
-             {'mesh/layout_tile_x1': 32, 'rad_vet/vet_x1_npass': 16,
-              'rad_vet/vet_x1_ptol': 0.0}))
+             {'mesh/layout_tile_x1': 32}))
     for tag, deck, nm, n1, ko in arms:
         o = dict({'time/nlim': 4, 'time/tlim': 1e30}, **ko)
         r = [c.run(deck, '%s%d' % (nm, k), dict(o, **{'meshblock/nx1': n1//k}))
@@ -4154,7 +4135,7 @@ def t_idort_cylinder(c):
     exact transport solution (ref/idort_cylinder_exact.npz, x > 0).  Rotation on, as
     production (vet_gd_rotate_dt auto); the fixed set is ~20 % off (E_out 0.0122 vs
     0.0102)."""
-    d = c.run('idort_cylinder.athinput', 'run', {'rad_vet/vet_gd_rotate_dt': 'auto'})
+    d = c.run('idort_cylinder.athinput', 'run')
     m, (x1, x2, _) = vett.last_bin(d, 'vet'), vett.cell_centres(d)
     cl = float(vett.parse_deck_text(open(os.path.join(d, 'in.athinput')).read())
                ['rad_vet']['c_light'])
@@ -4600,7 +4581,7 @@ def t_order_star_column(c, g='sp'):
                   'problem/star_damp_n': 1.0e-6, 'problem/star_seed': 1.0e-2,
                   'problem/star_seed_rlo': 1.8e12, 'problem/star_seed_band': 'old',
                   'problem/star_seed_lmin': None, 'problem/star_seed_lmax': None,
-                  'hydro/merge_lat_one': 'true', 'rad_vet/vet_gd_rotate_dt': 0})
+                  'hydro/merge_lat_one': 'true'})
     st = dict(TIGHT, **STOP)
     if g == 'cs':   # (at the wall v_r is 100 cm/s: 1e-12 is 1/2 of the finest difference)
         st.update({'rad_vet/newton_dv_tol': 1e-14, 'rad_vet/newton_conv_max': 1e-14,
@@ -5205,7 +5186,6 @@ def t_cart_stretch(c):
     # took over an hour on a loaded node)
     lay = dict(CSTR, **{'time/nlim': 6, 'time/tlim': 1e30, 'output2/dcycle': 6,
                         'output1/dcycle': 6, 'mesh/nx2': 8, 'meshblock/nx2': 8,
-                        'rad_vet/vet_x1_ptol': 0.0, 'rad_vet/vet_x1_npass': 8,
                         'mesh/layout_tile_x1': 64})
     lays = (('x2', {'meshblock/nx2': 4}),
             ('x1', {'meshblock/nx1': 64, 'meshblock/nx2': 4}))

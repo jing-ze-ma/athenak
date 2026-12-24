@@ -37,8 +37,6 @@ eos = ideal
 gamma = 1.000001
 
 <rad_vet>
-vet_ring = 4
-vet_ring_groups = 2
 vet_scatter = true
 c_light = 1.0e3
 arad = 1.0
@@ -47,8 +45,6 @@ kappa_p = 1.0
 gas_feedback = false
 implicit_bc_x1min = marshak
 implicit_bc_x1max = marshak
-vet_nmu = 8
-vet_nphi = 32
 implicit_cfl = 256
 implicit_beam_n = 2
 implicit_beam0_e = 1.0

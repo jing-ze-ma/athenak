@@ -36,7 +36,6 @@ eos = ideal
 gamma = 1.000001
 
 <rad_vet>
-vet_ring = 12
 vet_scatter = true
 c_light = 1.9e5
 arad = 1.0
@@ -46,8 +45,6 @@ kappa_p = 1.0
 gas_feedback = false
 implicit_bc_x1min = marshak
 implicit_bc_x1max = marshak
-vet_nmu = 8
-vet_nphi = 32
 implicit_cfl = 1.0e4
 implicit_beam_n = 2
 implicit_beam0_e = 200.0
@@ -60,7 +57,6 @@ implicit_beam1_y0 = -0.3
 implicit_beam1_y1 = 0.3
 opac_a = 1.0
 opac_b = -3.5
-vet_ring_groups = 2
 
 <problem>
 pgen_name = rad_vet_beam

@@ -61,8 +61,6 @@ arad = 1.0
 implicit_cfl = 4.0
 implicit_bc_x1min = reflect
 implicit_bc_x1max = reflect
-vet_gd_gl_nmu = 10
-vet_gd_gl_nphi = 12
 
 <problem>
 pgen_name = rad_vet_beam

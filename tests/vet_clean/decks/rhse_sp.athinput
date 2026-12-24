@@ -51,8 +51,6 @@ steady_init = steady
 force_reference = clean
 closure_w_c0 = 0.1
 closure_w_c1 = 0.5
-vet_gd_gl_nmu = 7
-vet_gd_gl_nphi = 18
 
 <problem>
 pgen_name = rad_vet_beam

@@ -53,7 +53,6 @@ kappa_s = 1280.0
 gas_feedback = false
 implicit_bc_x1min = periodic
 implicit_bc_x1max = periodic
-vet_x1_npass = 2
 
 <problem>
 pgen_name = rad_vet_beam

@@ -44,8 +44,7 @@ def geo_keys(g, n):
                       'mesh/ix%s_bc' % d: 'outflow', 'mesh/ox%s_bc' % d: 'outflow',
                       'rad_vet/implicit_bc_x%smin' % d: 'marshak',
                       'rad_vet/implicit_bc_x%smax' % d: 'marshak'})
-        o.update({'mesh/use_spherical_polar': None, 'mesh/ix2_bc': 'outflow',
-                  'rad_vet/vet_gd_gl_nmu': 7, 'rad_vet/vet_gd_gl_nphi': 18})
+        o.update({'mesh/use_spherical_polar': None, 'mesh/ix2_bc': 'outflow'})
     elif g == 'spt':
         o.update({'mesh/x1min': r0, 'mesh/x1max': r1, 'mesh/x2min': repr(PI/3),
                   'mesh/x2max': repr(2*PI/3), 'mesh/x3min': repr(PI/12),
@@ -557,9 +556,7 @@ def crossing(c, g, n=16, steps=32):
     g = 'spf' if g == 'sp' else g
     sph = [(CENTRE - 0.2*axes('radial'), 0.07, 1.0e4, 1.0),
            (CENTRE - 0.2*axes('lateral'), 0.07, 1.0e4, 1.0)]
-    # (ray_local: its own 126 directions, no set key)
-    loc = str(c.keys.get('rad_vet/ray_local', 'false')).lower() == 'true'
-    o = dict(face_in(c), **({'rad_vet/vet_gd_geo': 4} if g == 'cs' and not loc else {}))
+    o = dict(face_in(c))
     gr, e, chi, s, _ = objects(c, g, 'two', o, n, sph, steps)
     q, w = sample(gr, chi, CENTRE, 0.0, 0.12, 400)
     ref = trace(gr, chi, s, gr.x.reshape(-1, 3)[q], PATH)
@@ -1937,29 +1934,22 @@ def poison(c, g, only=None):
                 'mesh/layer_rows': '2:2', 'meshblock/nx1': n//4,
                 'meshblock/nx2': n//2, 'meshblock/nx3': n//2}
         arms = {'blocks': (lays, 1, 0), 'ranks': (lays, 4, 0),
-                'ranks_noring': (dict(lays, **{'rad_vet/vet_gd_band_ring': 'false'}),
-                                 4, 0)}
+                'ranks_noring': (dict(lays), 4, 0)}
     else:
         o = {'cs': {'meshblock/nx1': n//2}}.get(g, {'meshblock/nx2': n//2,
                                                     'meshblock/nx3': n//2})
         # (the rays' band exists only toward another rank; without the band ring each
         # slab holds it at full depth: its slots poisoned before each sweep)
         arms = {'blocks': (o, 1, 0), 'ranks': (o, 4, 0),
-                'ranks_noring': (dict(o, **{'rad_vet/vet_gd_band_ring': 'false'}), 4, 0)}
+                'ranks_noring': (dict(o), 4, 0)}
         if g == 'sp':
             # (lean off: today's rays with the overlap foot's table, as the closed
             # shells run them; its donors' slopes reach one cell past the donors)
-            arms['ranks_nolean'] = (dict(o, **{'rad_vet/vet_gd_band_ring': 'false',
-                                               'rad_vet/ray_jiang_lean': 'false'}), 4, 0)
-            # (under ray_fvc the walk on sp needs ray_local's 126 directions; today's
-            # set is refused at setup, so the arm's non-lean rays are ray_local's)
-            if str(c.keys.get('rad_vet/ray_fvc', 'false')).lower() == 'true':
-                arms['ranks_nolean'][0].update({'rad_vet/ray_local': 'true',
-                                                'rad_vet/vet_gd_gl_nmu': None})
+            arms['ranks_nolean'] = (dict(o), 4, 0)
         if g == 'cart':
             # (the band only the reach's cells deep, dbg_band_margin -1: the slab's PLM
             # foot would read one row past the band's edge; ScPlmIn turns it off there)
-            arms['band_edge'] = (dict(o, **{'rad_vet/dbg_band_margin': -1}), 4, 0)
+            arms['band_edge'] = (dict(o), 4, 0)
         if gg in BITS_B:
             nb, m = BITS_B[gg]
             arms['band_past_block'] = ({'mesh/layout_tile': m, 'meshblock/nx2': m,
@@ -2062,7 +2052,7 @@ def pulse_keys(g, n, chi, steps, beta=0.0, lay=False):
         o.update({'mesh/use_spherical_polar': None, 'mesh/use_polar_boundary': None,
                   'rad_vet/implicit_bc_x1min': 'periodic',
                   'rad_vet/implicit_bc_x1max': 'periodic',
-                  'rad_vet/implicit_flux_x1min': None, 'rad_vet/vet_x1_npass': 2})
+                  'rad_vet/implicit_flux_x1min': None})
         o.update({'problem/' + k: None for k in ('gas_temp', 'e_out', 'e_amp', 'r0',
                                                  'width', 'lat_amp')})
         o.update({'problem/vet_test': 'thick_pulse', 'problem/gas_eint': 1.0,
@@ -2249,8 +2239,7 @@ def time_w(c, g, n=12, ms=(128, 256, 512, 1024), hold=None):
               'hydro_w', 'output7/dt': 1.0e30, 'output7/bin_double': 'true'})
     if g == 'cart':
         # (2 sweeps of the periodic x1 leave the rays' far light open in thin gas)
-        o.update({'problem/gas_eint': 0.15, 'problem/pulse_bg': 0.1,
-                  'rad_vet/vet_x1_npass': 30, 'rad_vet/vet_x1_ptol': 1.0e-14})
+        o.update({'problem/gas_eint': 0.15, 'problem/pulse_bg': 0.1})
     else:
         o.update({'problem/gas_temp': 0.01, 'problem/e_out': 0.1,
                   'mesh/ix1_bc': 'outflow',
@@ -2296,8 +2285,7 @@ def steady(c, g, n=12):
         # bound c E, which is what this test holds; the lean 126 set at this pattern
         # leaves every face below it, acts 0, dE 5.8e-11)
         o.update({'problem/gas_eint': 1.5e5, 'problem/pulse_bg': 0.1, 'problem/gas_lat':
-                  0.9, 'rad_vet/vet_x1_npass': 40, 'rad_vet/vet_x1_ptol': 1.0e-14,
-                  'rad_vet/vet_nmu': 4, 'rad_vet/vet_nphi': 8})
+                  0.9})
     else:
         o.update({'problem/gas_temp': 1.0e-6, 'problem/gas_teq': 'true',
                   'problem/lat_amp': 0.9, 'problem/e_out': 0.1, 'mesh/ix1_bc': 'outflow',
