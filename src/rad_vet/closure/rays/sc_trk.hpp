@@ -520,31 +520,6 @@ void TrkNodeBy(const float *w, const int n, const float x, const float y, const 
   r[2] = t*ec + fac + fbc + q;
 }
 
-// D.ld.  Between two cell centres light sees the depth phi (t_a + t_b), phi by
-// VetKirch, one number a face (six a cell: r-, r+, theta-, ..; TrkNodes).  Half a crossing,
-// from S's parts ri at xi to rm at xm (TrkNodeBy), runs towards up to three faces.  Opaque gas
-// carries the flux -dS_a/(3 phi_a t_a) along every axis a if S changes along the way by
-// sum(dS_a/phi_a) a depth t = chi ds.  So the half has the depth phi t and S changes by
-// phi sum(dS_a/phi_a), with
-//   phi = sum |dS_a|/sum |dS_a/phi_a|,
-// between the smallest and the largest phi_a; one axis: phi = phi_a, dS = dS_a, the shared
-// value itself.  e: what the ways' lengths count for beside S's changes (S level: no 0/0)
-KOKKOS_INLINE_FUNCTION
-void TrkHalf(const float *f, const TrkReal *ri, const TrkReal *rm, const float *xi,
-             const float *xm, const TrkReal e, TrkReal &phi, TrkReal &ds) {
-  TrkReal a = 0.0, b = 0.0, lo = 1.0e30, hi = 0.0, s = 0.0;
-  for (int d = 0; d < 3; ++d) {
-    const TrkReal p = f[2*d + (xi[d] >= 0)], q = f[2*d + (xm[d] >= 0)];
-    const TrkReal y = ri[d]/p - rm[d]/q, l = e*Kokkos::fabs(xi[d] - xm[d]);
-    a += Kokkos::fabs(ri[d] - rm[d]) + l;
-    b += Kokkos::fabs(y) + l/p;
-    s += y;
-    lo = Kokkos::fmin(lo, Kokkos::fmin(p, q));
-    hi = Kokkos::fmax(hi, Kokkos::fmax(p, q));
-  }
-  phi = (b > 0.0) ? Kokkos::fmin(Kokkos::fmax(a/b, lo), hi) : TrkReal(1.0);
-  ds = phi*s;
-}
 struct TrkSlope {TrkReal a, b, c;};          // slopes of S (half a cell)
 struct TrkLight {TrkReal i, d, s;};          // mean light, exit's D, exit's Sx
 struct TrkExit {TrkReal d, s;};
@@ -909,8 +884,8 @@ struct TrkData {
                                      // until the last TrkWindow), nge
   int nge = 2;                       // numbers; ld: + ln kappa, its slope, 4 ln T
   bool ld = false;                   // (ray_trk_sf) the walks by dp (as wall)
-  DvceArray1D<float> dp;             // six depth factors a cell (TrkHalf), a slot's lanes
-                                     // side by side as nw's
+  DvceArray1D<float> dp;             // one over the six depth factors of a cell (TrkHalf), a
+                                     // slot's lanes side by side as nw's
   DvceArray1D<float> gs;             // with old light instead, for TrkWindow: a cell's rho, T, d ln
                                      // kappa/d ln rho now and at the step's two past states
   DvceArray1D<TrkReal> qs;           // with it, as q: a crossing's mean S less the cell's

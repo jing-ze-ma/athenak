@@ -2383,8 +2383,8 @@ struct TrkSharer {
       s[e] = go ? y + q*((sm[e] + gm[e]*s[e])/wm[e] - y) : y;
     }
   }
-  // (D.ld) the depths from cell t at p to the six neighbours' centres over t_a + t_b (VetKirch;
-  // no cell there: 1), of the gas own(cell)
+  // (D.ld) one over the depths from cell t at p to the six neighbours' centres, those over
+  // t_a + t_b (VetKirch; no cell there: 1), of the gas own(cell)
   template <class A>
   KOKKOS_INLINE_FUNCTION
   void Depths(const int64_t t, const TrkPos &p, const A &own, float (&ph)[6]) const {
@@ -2427,8 +2427,8 @@ struct TrkSharer {
         if (ce.Off(x)) {continue;}
       }
       const TrkGas g = (f < 2) ? side(x) : gas(x);
-      ph[f] = static_cast<float>(VetKirch(g0.x, g0.s, g0.k, g0.g, g.x, g.s, g.k, g.g,
-                                          h0*exp(g0.x), h1*exp(g.x)));
+      ph[f] = static_cast<float>(1.0/VetKirch(g0.x, g0.s, g0.k, g0.g, g.x, g.s, g.k, g.g,
+                                              h0*exp(g0.x), h1*exp(g.x)));
     }
   }
 };
