@@ -531,7 +531,7 @@ void RadiationVet::ImplBeamInit(ParameterInput *pin) {
     ah = HostArray2D<Real>("trk_ang", nray, 4);
     for (int r = 0; r < nray; ++r) {
       const double z = mu[r/trk_set[1]], s = std::sqrt((1.0 - z)*(1.0 + z));
-      const double v = 2.0*M_PI*(r % trk_set[1] + 0.5)/trk_set[1];
+      const double v = trk::Azimuth(!trans_x3, r % trk_set[1], trk_set[1]);
       ah(r,0) = z; ah(r,1) = s*std::cos(v); ah(r,2) = s*std::sin(v);
       ah(r,3) = 0.5*wm[r/trk_set[1]]/trk_set[1];
     }

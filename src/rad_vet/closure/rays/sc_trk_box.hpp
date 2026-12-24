@@ -71,6 +71,10 @@ inline void Gauss01(const int n, std::vector<double> &x, std::vector<double> &w)
   }
 }
 
+// azimuth q of npsi equal steps (the second moments exact).  In 3-D half a step off the axes: no line through the cells'
+// edges.  One cell along x3: from the plane of the mesh on, where a beam's direction is
+inline double Azimuth(const bool flat, const int q, const int npsi) {return 2.0*M_PI*(q + (flat ? 0.0 : 0.5))/npsi;}
+
 // a line from the bottom face at y0 (x2, x3 from the mesh's corner) along u (u[0] > 0): its crossings
 inline void March(const MeshBox &M, const double u[3], const double y0[2], std::vector<Raw> &out) {
   int c[2], e = 0;   // (the cell; the face entered)
@@ -131,6 +135,7 @@ inline Set BoxLines(const MeshBox &M, const int nmu, const int npsi, const int n
     std::exit(1);
   }
   const int m2 = M.Coarse(0), m3 = M.Coarse(1), nl = nmu*npsi*m2*m3, h = npsi/4;
+  const bool flat = (M.n[1] == 1);
   std::vector<double> mu, wm;
   Gauss01(nmu, mu, wm);
   const double q1 = 0.7548776662466927, q2 = 0.5698402909980532;
@@ -154,15 +159,15 @@ inline Set BoxLines(const MeshBox &M, const int nmu, const int npsi, const int n
         Line &ln = S.ln[o];
         const int l = want ? ln.id : o, q = (l/(m2*m3)) % npsi, im = l/(m2*m3*npsi);
         // (the azimuth folded into the first quarter; the place with it)
+        const int o1 = flat ? 0 : 1;
         int qf = q, st = 0, sf = 0;
-        if (q >= npsi/2) {qf = npsi - 1 - q; sf = 1;}
-        if (qf >= h) {qf = npsi/2 - 1 - qf; st = 1;}
-        const int fb = im*h + qf;
+        if (q >= npsi/2 + 1 - o1) {qf = npsi - o1 - q; sf = 1;}
+        if (qf >= h + 1 - o1) {qf = npsi/2 - o1 - qf; st = 1;}
+        const int fb = im*(h + 1 - o1) + qf;
         double p[2] = {fr(0.5 + q1*fb), fr(0.5 + q2*fb)};
         if (st) {p[0] = 1.0 - p[0];}
         if (sf) {p[1] = 1.0 - p[1];}
-        // (equal steps in azimuth: the second moments exact)
-        const double v = 2.0*M_PI*(q + 0.5)/npsi, sn = sqrt((1.0 - mu[im])*(1.0 + mu[im]));
+        const double v = Azimuth(flat, q, npsi), sn = sqrt((1.0 - mu[im])*(1.0 + mu[im]));
         const double u[3] = {mu[im], sn*cos(v), sn*sin(v)};
         const double y[2] = {((l % (m2*m3))/m3 + p[0])*M.h[0], (l % m3 + p[1])*M.h[1]};
         a.clear();
