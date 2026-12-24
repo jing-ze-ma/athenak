@@ -266,9 +266,9 @@ bool Realizable(const SolveArgs &x, const Q &q, const int m, const int k,
   a[0][1] = a[1][0] = q[CLN_D11+3]*ij;
   a[0][2] = a[2][0] = q[CLN_D11+4]*ij;
   a[1][2] = a[2][1] = q[CLN_D11+5]*ij;
-  const bool end = x.trk && ((i == x.is && IsOpenFace(x, m, 0) &&
-                              FaceBc(x, m, 0) != VET_IBC_PERIODIC) ||
-                             (i == x.ie && FaceBc(x, m, 1) != VET_IBC_PERIODIC));
+  const bool end = (i == x.is && IsOpenFace(x, m, 0) &&
+                    FaceBc(x, m, 0) != VET_IBC_PERIODIC) ||
+                   (i == x.ie && FaceBc(x, m, 1) != VET_IBC_PERIODIC);
   const Real eps = 1.0e-12;
   if (end) {   // (K itself; with H_r = 0 below the level part alone holds H)
     const Real k0 = a[0][0]*a[1][1] - a[0][1]*a[0][1];
