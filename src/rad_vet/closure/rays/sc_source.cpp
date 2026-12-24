@@ -309,12 +309,12 @@ void RadiationVet::VetRaySource(const bool cut) {
   // rays take the thermal source from cycle 0: the gas is not in radiative equilibrium
   // with the steady field)
   const bool rea = cln_insteady;
-  // ray_gas_root: a build from the Newton iterate takes the T that balances this stage's
+  // a build from the Newton iterate takes the T that balances this stage's
   // gas row, e(T) + h c kP a T^4 = eint + kick heat + h c kE E0, at the E0 and the
   // opacities of S below.  kP B - kE E0 is a small difference of large terms where
   // kP/chi >> 1 (2000 at a red giant's photosphere); the iterate's T, the root at the
   // last pass's flux and opacities, left a false source there: E swung step by step
-  const bool gx = ray_groot && cln_iwiter && cln_feedback && !rea;
+  const bool gx = cln_iwiter && cln_feedback && !rea;
   FluidRef fl = FluidRef::Get(pmy_pack);
   auto uh = fl.u0;
   auto eos = fl.eos;

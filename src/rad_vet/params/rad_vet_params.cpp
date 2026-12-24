@@ -182,6 +182,7 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/moving_order2", "=true"}, {"rad_vet/closure_line_reach", "=2"},
     {"rad_vet/closure_line_scope", "=2"},
     {"rad_vet/closure_line_limit", "=true"}, {"rad_vet/closure_line_ratio", "=true"},
+    {"rad_vet/ray_gas_root", "=true"}, {"rad_vet/solver_mg_operator", "=true"},
     {"rad_vet/closure_w_beta", "=iterate"},
     {"rad_vet/face_force", "=rays"}, {"rad_vet/face_flux_bound", "=branch"},
     {"rad_vet/advect_cross_face", "=true"}, {"rad_vet/advect_cross_share", "=face"},
@@ -325,9 +326,6 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // surface, not from its centre (SurfaceFace)
     auto named = [&](const char *key) {return pin->DoesParameterExist("rad_vet",key);};
     if (named("face_surface")) cln_fsf = pin->GetBoolean("rad_vet","face_surface");
-    // ray_gas_root (read only when named; default true): the rays' gas-radiation exchange
-    // from the root of the gas row at the rays' own E0, flux and opacities (VetRaySource)
-    if (named("ray_gas_root")) ray_groot = pin->GetBoolean("rad_vet","ray_gas_root");
     // face_donor_both (read only when named): the rays' face flux by depth takes both
     // cells as donors, each by its half range: no jump where the net flux changes sign
     if (named("face_donor_both")) cln_fdb = pin->GetBoolean("rad_vet","face_donor_both");
@@ -335,11 +333,6 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // redos made whatever the change is
     if (named("closure_redo_min")) {
       cln_redo_m = pin->GetInteger("rad_vet","closure_redo_min");
-    }
-    // solver_mg_operator (read only when named; default true): the mg's residual on the
-    // mesh with the whole operator, over tile and MeshBlock edges (VCycle)
-    if (named("solver_mg_operator")) {
-      cln_mgop = pin->GetBoolean("rad_vet","solver_mg_operator");
     }
     // closure_redo_relax (read only when named; default 1 = off): a first-step closure
     // redo (ClosureRedo) takes closure + w (end state's - closure) instead of the end
