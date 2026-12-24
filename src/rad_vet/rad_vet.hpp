@@ -660,6 +660,7 @@ class RadiationVet {
   // beta: CLW_BT, CLW_RE only; lat false: CLW_L holds E_k's lateral sums
   void RightHandSide(const bool beta = false, const bool lat = true,
                      const bool faces = true);
+  bool cln_bkeep = false;   // (its beta, lateral sums and p dV stand: PassRows)
   void PreconditionerSetup();
   void Precondition(const int src, const int dst);
   MgLevel GetMgLevel(const int l);
