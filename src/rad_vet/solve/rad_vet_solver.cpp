@@ -29,6 +29,8 @@
 #include "bvals/bvals.hpp"
 #include "coordinates/coordinates.hpp"
 #include "rad_vet/rad_vet.hpp"
+#include "eos/eos.hpp"
+#include "rad_vet/matter/rad_vet_fluid.hpp"
 #include "rad_vet/matter/rad_vet_kirch.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 #include "rad_vet/matter/rad_vet_opacity.hpp"
