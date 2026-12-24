@@ -61,6 +61,37 @@ float TrkSqrt(const float x) {
 #endif
 }
 
+// D.ld.  Between two cell centres light sees the depth phi (t_a + t_b), phi by
+// VetKirch, one number a face (six a cell: r-, r+, theta-, ..; TrkNodes).  Half a crossing,
+// from S's parts ri at xi to rm at xm (TrkNodeBy), runs towards up to three faces.  Opaque gas
+// carries the flux -dS_a/(3 phi_a t_a) along every axis a if S changes along the way by
+// sum(dS_a/phi_a) a depth t = chi ds.  So the half has the depth phi t and S changes by
+// phi sum(dS_a/phi_a), with
+//   phi = sum |dS_a|/sum |dS_a/phi_a|,
+// between the smallest and the largest phi_a; one axis: phi = phi_a, dS = dS_a, the shared
+// value itself.  g: 1/phi_a, as the table holds them (a crossing asks for up to nine of these
+// quotients); l: what the ways' lengths count for beside S's changes (S level: no 0/0), alike
+// for both halves
+KOKKOS_INLINE_FUNCTION
+void TrkHalf(const float *g, const TrkReal *ri, const TrkReal *rm, const float *xi,
+             const float *xm, const TrkReal *l, TrkReal &phi, TrkReal &ds) {
+  TrkReal a = 0.0, b = 0.0, s = 0.0;
+  float lo = 1.0e30f, hi = 0.0f;
+  for (int d = 0; d < 3; ++d) {
+    const float p = g[2*d + (xi[d] >= 0)], q = g[2*d + (xm[d] >= 0)];
+    const TrkReal pd = p, y = ri[d]*pd - rm[d]*static_cast<TrkReal>(q);
+    a += Kokkos::fabs(ri[d] - rm[d]) + l[d];
+    b += Kokkos::fabs(y) + l[d]*pd;
+    s += y;
+    lo = Kokkos::fmin(lo, Kokkos::fmin(p, q));
+    hi = Kokkos::fmax(hi, Kokkos::fmax(p, q));
+  }
+  const TrkReal c = Kokkos::fmin(Kokkos::fmax(b, a*static_cast<TrkReal>(lo)),
+                                 a*static_cast<TrkReal>(hi));
+  phi = (c > 0.0) ? a*TrkInv(c) : TrkReal(1.0);
+  ds = phi*s;
+}
+
 // of a depth d: t = e^-d, p = (1 - t)/d and h = (1 - p)/d.  d < .1: the series of h alone
 // (no exponential, no division), 1 - t = d p
 // c: the series' coefficients, captured by the kernel: written into the code, every double
@@ -449,8 +480,10 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
           TrkNodeBy(w, n3, q[0], q[1], q[2], b);
           TrkNodeBy(w, n3, r[0], r[1], r[2], m);
           const TrkReal e = TrkReal(1.0e-9)*Kokkos::fabs(x.s);
-          TrkHalf(f, a, m, p, r, e, h1, s1);
-          TrkHalf(f, b, m, q, r, e, h2, s2);
+          const TrkReal l[3] = {e*Kokkos::fabs(p[0] - r[0]), e*Kokkos::fabs(p[1] - r[1]),
+                                e*Kokkos::fabs(p[2] - r[2])};
+          TrkHalf(f, a, m, p, r, l, h1, s1);
+          TrkHalf(f, b, m, q, r, l, h2, s2);
           o.d1 = TrkReal(0.5)*o.d*h1;
           o.d2 = TrkReal(0.5)*o.d*h2;
           o.sm = x.s + (m[0] + m[1] + m[2]);
@@ -474,8 +507,10 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
                 da[z] = a[z] - da[z]; db[z] = b[z] - db[z]; dm[z] = m[z] - dm[z];
               }
               const TrkReal ev = TrkReal(1.0e-9)*Kokkos::fabs(x.s - d0);
-              TrkHalf(fo, da, dm, p, r, ev, g1, u1);
-              TrkHalf(fo, db, dm, q, r, ev, g2, u2);
+              const TrkReal lv[3] = {ev*Kokkos::fabs(p[0] - r[0]), ev*Kokkos::fabs(p[1] - r[1]),
+                                     ev*Kokkos::fabs(p[2] - r[2])};
+              TrkHalf(fo, da, dm, p, r, lv, g1, u1);
+              TrkHalf(fo, db, dm, q, r, lv, g2, u2);
               dh = static_cast<float>(hh);
               di = static_cast<float>(o.sin - Kokkos::fmax((o.sm - hh) + u1, TrkReal(0.0)));
               dt = static_cast<float>(o.sout - Kokkos::fmax((o.sm - hh) + u2, TrkReal(0.0)));
