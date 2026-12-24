@@ -945,16 +945,17 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
   // in qs is the depth's part, which J' alone takes)
   // (TEST TRK_CM: as TRK_OS, but what a crossing loses is its S's shape less the slope: what is even
   // about the centre, the curvature, not alike along all directions; the slope's light carries
-  // the flux and stays.  J' counts the light up to the gas's own brightness, S along the
-  // crossing, as at the cell's centre, by the weights D.wj: that light is alike in all directions
-  // and has S's slope, whoever emitted it; the rest has a direction, and a few lines' places say
-  // nothing about it (TrkOwn).  All weights are > 0: J' of light >= 0 is.  K and H lose the
-  // isotropic share of that change (TRK_X))
+  // the flux and stays.  J' counts the light up to the gas's own brightness, S_c + sl along the
+  // crossing (sl: the slope at its middle), as at the cell's centre: light i there as i S_c/(S_c
+  // + sl), brighter light as i - sl.  Such light is alike in all directions and has S's slope,
+  // whoever emitted it; the rest has a direction, and a few lines' places say nothing about it
+  // (TrkOwn).  Light >= 0 stays so in every crossing, wherever a cell's lines run; where it
+  // fills S the lines' places drop out of J' whole.  K and H lose the isotropic share of that
+  // change (TRK_X))
   const bool cm = (GW >= TRK_WALL) && (std::getenv("TRK_CM") != nullptr);
   const bool own = (GW >= TRK_WALL) && !D.ld && (cm || std::getenv("TRK_OS") != nullptr);
   auto wn = D.nw;   // (nws values a cell from slot cw on)
   const int64_t cw = D.nw0/n3, nws = D.nws;
-  auto wj = D.wj;
   auto ct = D.cs;
   Kokkos::parallel_for("trk_book", Kokkos::RangePolicy<DevExeSpace>(tm, std::max(t1, tm)),
   KOKKOS_LAMBDA(const int t) {
@@ -982,11 +983,10 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
     constexpr int la = 4;
     TrkReal ia[la+1] = {};
     float xa[la+1] = {};
-    Real s0 = 0.0, s1 = 0.0, s2 = 0.0, j0 = 0.0, j1 = 0.0, j2 = 0.0, j3 = 0.0, Y = 0.0;
-    if (cm) {   // (a quarter of S's rises; J's weights less 1)
+    Real s0 = 0.0, s1 = 0.0, s2 = 0.0, Y = 0.0;
+    if (cm) {   // (a quarter of S's rises)
       const float *w = &wn((static_cast<int64_t>(t/n3) - cw)*nws*n3 + t % n3);
       s0 = TrkNodeSlope(w, n3, 0); s1 = TrkNodeSlope(w, n3, 1); s2 = TrkNodeSlope(w, n3, 2);
-      j0 = wj(0,c); j1 = wj(1,c); j2 = wj(2,c); j3 = wj(3,c);
     }
     TrkReal va[la+1] = {};   // (WALL: the crossing's mean S less the cell's)
     (void) va;
@@ -1020,8 +1020,8 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
       if (cm) {
         const Real b0 = 1.0 - fma(n2, x.b[2], fma(n1_, x.b[1], n0*x.b[0])), b2 = b0*b0;
         const Real sl = fma(g.x[2], s2, fma(g.x[1], s1, g.x[0]*s0));
-        const Real w = fma(g.x[2], j3, fma(g.x[1], j2, fma(g.x[0], j1, j0)));
-        Y = fma(-L*x.chi*w, Kokkos::fmin(i0, Kokkos::fmax(x.s + sl, 0.0)/(b2*b2)), Y);
+        const Real so = x.s + sl, b4 = b2*b2;
+        Y = fma(L*x.chi, (so > 0.0 && i0*b4 < so) ? i0*(sl/so) : sl/b4, Y);
       }
       const Real a0 = L*i0;
       const Real t0 = n0*n0, t1 = n1_*n1_, t2 = n2*n2, t3 = n0*n1_, t4 = n0*n2, t5 = n1_*n2;

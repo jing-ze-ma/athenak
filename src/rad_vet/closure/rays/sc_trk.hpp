@@ -854,10 +854,6 @@ struct TrkData {
   int64_t nw0 = 0;
   int nws = TRK_NW;                  // (or TRK_NT)
   int wi[2] = {-1, -1};
-  // (with it; 4, slot) J' weighs a crossing by 1 + wj(0) + sum_a wj(1+a) 2 x_a, x its middle:
-  // the weights nearest 1 with which the lines' mean place is the cell's centre, so that a
-  // light linear in space counts as at the centre
-  DvceArray2D<Real> wj;
   DvceArray1D<Real> eg;              // ray_trk_sf: a cell's E and dS/dE (until TrkNodes; win:
                                      // until the last TrkWindow), nge
   int nge = 2;                       // numbers; TRK_LD: + ln kappa, its slope (VetRhoSlope)

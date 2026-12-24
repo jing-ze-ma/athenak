@@ -1306,9 +1306,7 @@ void RadiationVet::TrkSetup(int i0) {
   // the volume the lines sample, line by line in one order on any number of ranks: rank
   // after rank adds its own
   // TrkPlace's sums, leaf by leaf (each on its rank), then the leaves' in their order
-  // (behind them ray_trk_wall's: the middles' first and second moments, wj)
-  const size_t npl = 4*TRK_PN*static_cast<size_t>(nc);
-  const size_t np = npl + (trk_wall ? 9*static_cast<size_t>(nc) : 0);
+  const size_t np = 4*TRK_PN*static_cast<size_t>(nc);
   std::vector<std::vector<double>> pf(nlf, std::vector<double>(np, 0.0));
   for (int f = 0; f < nlf; ++f) {
     for (int l = lf[lf0+f] - la; l < lf[lf0+f+1] - la; ++l) {
@@ -1318,13 +1316,6 @@ void RadiationVet::TrkSetup(int i0) {
         double x[3];   // (the middle, by the digits of the tallies' record)
         for (int a = 0; a < 3; ++a) {
           x[a] = 0.5*(static_cast<float>(g.xi[a]) + static_cast<float>(g.xi[3+a]));
-        }
-        if (trk_wall) {
-          double *z = &pf[f][npl + 9*static_cast<size_t>(cid(g))];
-          for (int a = 0, e = 3; a < 3; ++a) {
-            z[a] += w*x[a];
-            for (int b = a; b < 3; ++b) {z[e++] += w*x[a]*x[b];}
-          }
         }
         double *q = &pf[f][4*TRK_PN*static_cast<size_t>(cid(g))];
         TrkProducts(g.n, TRK_PM, [&](const int e, const Real y, int, int, int) {
@@ -1409,36 +1400,6 @@ void RadiationVet::TrkSetup(int i0) {
       }
     });
     Kokkos::deep_copy(D.pl.t, h);
-    if (trk_wall && std::getenv("TRK_CM") != nullptr) {   // (its weights: no other form's)
-      D.wj = DvceArray2D<Real>("trk_wj", 4, nc);
-      auto y = Kokkos::create_mirror_view(D.wj);
-      double lo = 0.0;   // (the least weight - 1 at a corner)
-      for (int c = 0; c < nc; ++c) {
-        const double *z = &vs[nc + npl + 9*static_cast<size_t>(c)], v = 1.0/vs[c];
-        const double m[3] = {z[0]*v, z[1]*v, z[2]*v};
-        // (a mesh of one cell across: all middles 0 there, no spread to divide by)
-        auto sq = [&](const int e, const int b) {return (z[e] == 0.0) ? 1.0 : z[e]*v - m[b]*m[b];};
-        const double xx = sq(3, 0), xy = z[4]*v - m[0]*m[1], xz = z[5]*v - m[0]*m[2],
-                     yy = sq(6, 1), yz = z[7]*v - m[1]*m[2], zz = sq(8, 2);
-        const double cx = yy*zz - yz*yz, cy = xz*yz - xy*zz, cz = xy*yz - xz*yy;
-        const double d = -1.0/(xx*cx + xy*cy + xz*cz);   // (the spread's inverse times - the mean)
-        const double a[3] = {d*(cx*m[0] + cy*m[1] + cz*m[2]),
-                             d*(cy*m[0] + (xx*zz - xz*xz)*m[1] + (xy*xz - xx*yz)*m[2]),
-                             d*(cz*m[0] + (xy*xz - xx*yz)*m[1] + (xx*yy - xy*xy)*m[2])};
-        const double a0 = -(a[0]*m[0] + a[1]*m[1] + a[2]*m[2]);
-        y(0,c) = a0;
-        for (int e = 0; e < 3; ++e) {y(1+e,c) = 0.5*a[e];}
-        lo = std::min(lo, a0 - fabs(a[0]) - fabs(a[1]) - fabs(a[2]));
-      }
-#if MPI_PARALLEL_ENABLED
-      MPI_Allreduce(MPI_IN_PLACE, &lo, 1, MPI_DOUBLE, MPI_MIN, MPI_COMM_WORLD);
-#endif
-      if (D.me == 0) {std::printf("<rad_vet> ray_trk_wall: J' weighs a crossing by no less than "
-                                  "%.3f of its length\n", 1.0 + lo);}
-      if (!(lo > -1.0)) {TrkFatal("J' would weigh a crossing by less than 0: a finer set "
-                                  "(ray_trk_n)");}
-      Kokkos::deep_copy(D.wj, y);
-    }
   }
   // a direction's components in the frame at the middle of a lateral face, from those at the
   // cell's centre
