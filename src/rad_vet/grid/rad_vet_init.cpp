@@ -156,6 +156,21 @@ void RadiationVet::InitArrays() {
     if (cln_mn.extent_int(0) != nmb) RV_REALLOC(cln_mn, nmb, ns, c3, c2, c1);
     if (cln_mc.extent_int(0) != nmb) RV_REALLOC(cln_mc, nmb, ns, c3, c2, c1);
     if (cln_mo.extent_int(0) != nmb) RV_REALLOC(cln_mo, nmb, ns, c3, c2, c1);
+    if (cln_llim) {   // (1: the whole line, until three sets are there)
+      if (cln_lc.extent_int(0) != nmb) {
+        cln_lc = DvceArray4D<float>("cln_lc", nmb, c3, c2, c1);
+        Kokkos::deep_copy(DevExeSpace(), cln_lc, 1.0f);
+      }
+      if (cln_ln.extent_int(0) != nmb) {
+        cln_ln = DvceArray4D<float>("cln_ln", nmb, c3, c2, c1);
+        Kokkos::deep_copy(DevExeSpace(), cln_ln, 1.0f);
+      }
+      const int n1 = c1 + 2*indcs.ng;
+      const int n2 = (c2 > 1) ? c2 + 2*indcs.ng : 1, n3 = (c3 > 1) ? c3 + 2*indcs.ng : 1;
+      if (cln_lg.extent_int(0) != nmb) {
+        cln_lg = DvceArray5D<Real>("cln_lg", nmb, 1, n3, n2, n1);
+      }
+    }
   }
   Mesh *pm = pmy_pack->pmesh;
   // boundaries: open (bath, beam; outflow without a bath), reflect, periodic and an

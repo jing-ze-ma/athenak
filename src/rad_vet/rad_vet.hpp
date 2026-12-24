@@ -946,6 +946,14 @@ class RadiationVet {
   // (5 bytes under Athena_VET_RAY_FLOAT; read as Real)
   HistArr5D cln_mn, cln_mc;
   HistArr5D cln_mo;   // the set before cln_mn (stage 1's line), then the spare
+  // closure_line_limit: each cell's share (0 .. 1) of the line's step past a set, made
+  // with the set (ClosureTrend): of cln_mc's (cln_lc), of cln_mn's (cln_ln); cln_lg:
+  // cln_ln with ghosts, from stage 1 on (a face takes its two cells' smaller one)
+  bool cln_llim = false;
+  DvceArray4D<float> cln_lc, cln_ln;
+  DvceArray5D<Real> cln_lg;
+  Real cln_tp = 1.0e300;   // cln_mo's time where it is a set the trend may read
+  void ClosureTrend();
   Real cln_tn = -1.0e300, cln_tm = -1.0e300;
   Real cln_to = 1.0e300;   // cln_mo's time, from stage 1's line on (1e300: no line)
   bool cln_have_n = false, cln_have_c = false;

@@ -97,23 +97,53 @@ void StoreMoments(const DvceArray5D<Real> &cs, const DvceArray5D<Real> &valid,
 }
 
 //----------------------------------------------------------------------------------------
+//! \struct LineShare
+//! \brief closure_line_limit: a cell's shares of the closure line's step (1: the line),
+//! its own for its moments, the smaller of the two cells' for a face's sums, so that a
+//! face takes the same from both sides (cubed sphere: also held as a high face)
+
+struct LineShare {
+  Real c = 1.0, l[3] = {1.0, 1.0, 1.0}, h[2] = {1.0, 1.0};
+  KOKKOS_INLINE_FUNCTION LineShare() {}
+  KOKKOS_INLINE_FUNCTION
+  LineShare(const DvceArray5D<Real> &a, const bool cub, const int m, const int k,
+            const int j, const int i) {
+    c = a(m,0,k,j,i);
+    const bool d2 = a.extent_int(3) > 1, d3 = a.extent_int(2) > 1;
+    l[0] = fmin(c, a(m,0,k,j,i-1));
+    l[1] = d2 ? fmin(c, a(m,0,k,j-1,i)) : c;
+    l[2] = d3 ? fmin(c, a(m,0,k-1,j,i)) : c;
+    h[0] = (cub && d2) ? fmin(c, a(m,0,k,j+1,i)) : c;
+    h[1] = (cub && d3) ? fmin(c, a(m,0,k+1,j,i)) : c;
+  }
+  KOKKOS_INLINE_FUNCTION Real operator()(const int n) const {
+    if (n >= CLN_F2 && n < CLN_FX) return l[1];
+    if (n >= CLN_FX && n < CLN_F3) return l[0];
+    if (n >= CLN_F3 && n < CLN_JR) return l[2];
+    if (n >= CLN_FH && n < CLN_F1) return h[(n - CLN_FH)/4];   // (off the cs: c)
+    return c;
+  }
+};
+
+//----------------------------------------------------------------------------------------
 //! \struct MomentLine
 //! \brief the ray moments of one cell on the line in time b + w (b - a) through two sets,
 //! read slot by slot (q[n]; 0 past the ns slots held): a full cell vector is some 60
-//! doubles a thread on the stack.  rep: the latest set c's cell moments instead (all: its
-//! face sums too)
+//! doubles a thread on the stack.  sh: closure_line_limit's shares of w (1: the line).
+//! rep: the latest set c's cell moments instead (all: its face sums too)
 
 struct MomentLine {
   const HistArr5D &a, &b, &c;
   int m, k, j, i, ns, kb;
   Real w;
   bool rep = false, all = false;
+  LineShare sh = {};
 
   KOKKOS_INLINE_FUNCTION
   Real operator[](const int n) const {
     if (n >= ns) return 0.0;
     if (rep && (all || CellMoment(n))) return c(m,n,k,j,i);
-    return b(m,n,k,j,i) + w*(Real(b(m,n,k,j,i)) - a(m,n,k,j,i));
+    return b(m,n,k,j,i) + w*sh(n)*(Real(b(m,n,k,j,i)) - a(m,n,k,j,i));
   }
 };
 

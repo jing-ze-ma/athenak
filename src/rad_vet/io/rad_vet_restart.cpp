@@ -305,6 +305,17 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
       auto mx = (n < nq) ? cln_mn : cln_mc;
       const int s = RstCs(n%nq), cc = c + n - w0;
       if (cc < 0 || cc >= nw) continue;
+      if (cln_llim && n == nq + kRstLine && cln_lc.extent_int(0) >= m0 + nmb) {
+        auto lc = cln_lc;   // (closure_line_limit: the last set's shares)
+        par_for("vet_t2_clnrsl", DevExeSpace(), 0, nmb - 1, 0, na3 - 1, 0, na2 - 1, 0,
+                na1 - 1,
+        KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+          const bool in = (i >= is && i <= ie && j >= js && j <= je && k >= ks &&
+                           k <= ke);
+          a_(m,cc,k,j,i) = in ? static_cast<Real>(lc(m+m0,k-ks,j-js,i-is)) : 0.0;
+        });
+        continue;
+      }
       if (s < 0 || s >= mx.extent_int(1)) {
         one(c + n, 0.0);
         continue;
@@ -319,12 +330,13 @@ void RadiationVet::Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0, int w0) {
     const int cq = c + 2*nq - w0;
     const Real v0 = cln_tn, v1 = cln_tm, v2 = (have && cln_have_n) ? 1.0 : 0.0;
     const Real v3 = (have && cln_have_c) ? 1.0 : 0.0, v4 = cln_cand_be ? 1.0 : 0.0;
+    const Real v5 = cln_llim ? 1.0 : 0.0;   // (this file holds the line's shares)
     if (cq >= 0 && cq < nw) {
       par_for("vet_t2_clnrst", DevExeSpace(), 0, nmb - 1, 0, na3 - 1, 0, na2 - 1, 0,
               na1 - 1,
       KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
         a_(m,cq,k,j,i) = (i == 0) ? v0 : ((i == 1) ? v1 : ((i == 2) ? v2 :
-                         ((i == 3) ? v3 : ((i == 4) ? v4 : 0.0))));
+                         ((i == 3) ? v3 : ((i == 4) ? v4 : ((i == 5) ? v5 : 0.0)))));
       });
     }
     put(c + 2*nq + 1, 1, iw, VET_IW_EN);
@@ -485,10 +497,23 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
       if (mx.extent_int(0) != nmb) {
         RV_REALLOC(mx, nmb, ns, id.nx3, id.nx2, id.nx1);
       }
-      if (s < 0 || s >= ns) return;
+      const bool ls = cln_llim && ch == nq + kRstLine;
+      if (!ls && (s < 0 || s >= ns)) return;
       DvceArray4D<Real> t("vet_t2_clnrd", nmb, w.extent_int(1), w.extent_int(2),
                           w.extent_int(3));
       DeepCopyAcross(t, w);
+      if (ls) {   // (a file without them: 1, the whole line in the first step)
+        if (cln_lc.extent_int(0) != nmb) {
+          cln_lc = DvceArray4D<float>("cln_lc", nmb, id.nx3, id.nx2, id.nx1);
+        }
+        auto lc = cln_lc;
+        par_for("vet_t2_clnlrd", DevExeSpace(), 0, nmb - 1, 0, id.nx3 - 1, 0, id.nx2 - 1,
+                0, id.nx1 - 1,
+        KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+          lc(m,k,j,i) = static_cast<float>(t(m,k+ks,j+js,i+is));
+        });
+        return;
+      }
       auto mx_ = mx;
       par_for("vet_t2_clnset", DevExeSpace(), 0, nmb - 1, 0, id.nx3 - 1, 0, id.nx2 - 1, 0,
               id.nx1 - 1,
@@ -503,6 +528,15 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
       cln_have_n = (w(0,0,0,2) > 0.5);
       cln_have_c = (w(0,0,0,3) > 0.5);
       cln_cand_be = (w(0,0,0,4) > 0.5);
+      if (cln_llim && !(w(0,0,0,5) > 0.5)) {
+        // (that channel of a file without them may hold an older code's other slot)
+        if (cln_lc.size() > 0) Kokkos::deep_copy(DevExeSpace(), cln_lc, 1.0f);
+        if (global_variable::my_rank == 0) {
+          std::cout << "<rad_vet> NOTE closure_line_limit: the restart file holds no "
+                    << "shares of the closure line: the first step takes the whole line, "
+                    << "not bitwise a straight run" << std::endl;
+        }
+      }
       return;
     }
     if (ch == 2*nq + 1) {

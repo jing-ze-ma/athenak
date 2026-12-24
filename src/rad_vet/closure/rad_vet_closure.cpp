@@ -73,6 +73,7 @@ void RadiationVet::ClosureExtrap() {
   const Real dt = pmy_pack->pmesh->dt;
   cln_nguard = 0;
   if (t2_solve == VET_T2S_STAGE1) {cln_used1 = false; cln_rotx = false;}
+  if (t2_solve != VET_T2S_STAGE2) cln_tp = 1.0e300;
   // stage 2: the line through two stage-1 sets, the last not from backward Euler, a
   // restart or a ring jump
   const bool usec = t2_solve == VET_T2S_STAGE2 && cln_have_c && !cln_cand_be &&
@@ -96,6 +97,7 @@ void RadiationVet::ClosureExtrap() {
     cln_mo = cln_mn;
     cln_mn = cln_mc;
     cln_mc = spare;
+    std::swap(cln_ln, cln_lc);
     cln_tn = cln_tm;
     cln_have_n = true;
     cln_have_c = false;
@@ -142,6 +144,9 @@ void RadiationVet::ClosureExtrap() {
                     LineReaches(ts, cln_tn, tprev);
   const bool line = (stage && usec) || use1 || use2;
   if (use1) cln_used1 = true;
+  if (t2_solve == VET_T2S_STAGE1) {
+    cln_tp = (shifted && pok && tprev < cln_tn) ? tprev : 1.0e300;
+  }
   if (t2_solve == VET_T2S_STAGE1) cln_to = use1 ? tprev : 1.0e300;
   // a rotating set: an anchor of stage 1's closure in another rotation block (set)
   if (t2_solve == VET_T2S_STAGE1 && ScRotOn()) {
@@ -163,6 +168,17 @@ void RadiationVet::ClosureExtrap() {
   auto cs = cln_s;
   const int ns = cs.extent_int(1);
   const bool hk = ns > CLN_KMC;   // cs: k- held
+  // closure_line_limit: the line's step past the last set at the share its trend holds
+  const bool lim = cln_llim && line;
+  auto lg = cln_lg;
+  if (lim && (use1 || usec)) {
+    auto ln = usec ? cln_lc : cln_ln;
+    par_for("cln_line_share", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      lg(m,0,k,j,i) = ln(m,k-ks,j-js,i-is);
+    });
+    GhostFill(cln_lg, 0, 1);
+  }
   auto valid = cln_v;
   SolveArgs x = MakeArgs();
   // the line's realisability halvings h (weight wx 2^-h, kLineHalvings: hold, w = 0),
@@ -228,6 +244,7 @@ void RadiationVet::ClosureExtrap() {
       }
       const int kb = KpSlot(x.cub);
       MomentLine q{ma, mb, mn, m, kr, jr, ir, ns, kb, wm};
+      if (lim) q.sh = LineShare(lg, x.cub, m, k, j, i);
       // the extrapolated moments must be those of a non-negative intensity
       const bool ok = line && ma(m,CLN_J,kr,jr,ir) > 0.0 && q[CLN_J] > 0.0 &&
                       Realizable(x, q, m, k, j, i, hk);
@@ -286,6 +303,62 @@ void RadiationVet::ClosureExtrap() {
   ClosureFill();
   GhostFill(cln_s, 0, cln_s.extent_int(1));
   cln_ysl = -1;   // (a new D)
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::ClosureTrend
+//! \brief closure_line_limit: with the set at t^{n+1} (cln_mc), each cell's share phi of
+//! the line's step past it.  The closure answers the light with a gain of the other sign:
+//! the line at full weight turns that into a swing of period 2 already at a gain of 1/3,
+//! the held closure at 1.  With d1 the last step's change of the vector (K/J, H+-/J), d0
+//! the one before, both per time:  r = (d0.d1)/(d1.d1) in [0, 1], phi = r (2 - r):  0
+//! where the change turns back; 1 - (1 - r)^2, so that a smooth trend, 1 - r = O(dt),
+//! loses O(dt^2) of the step (phi = r itself lost O(dt): as large as the line's own
+//! error).  One share a cell, of the whole vector: single components sit at round-off or
+//! turn somewhere all the time, and a cell's moments stay those of one line.  Until three
+//! sets of rays are there (a start; a restart file without shares) the whole line, as
+//! without the key: a swing needs three sets to show, a held step costs a whole one
+
+void RadiationVet::ClosureTrend() {
+  if (!cln_llim) return;
+  if (!(cln_have_n && cln_tp < cln_tn && cln_tn < cln_tm)) {
+    Kokkos::deep_copy(DevExeSpace(), cln_lc, 1.0f);
+    return;
+  }
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  auto ma = cln_mo, mb = cln_mn, mc = cln_mc;
+  auto lc = cln_lc;
+  const Real s = (cln_tm - cln_tn)/(cln_tn - cln_tp);
+  const int n1 = id.nx1, n2 = id.nx2, n3 = id.nx3;
+  Real sum = 0.0, nh = 0.0;
+  Kokkos::parallel_reduce("cln_trend", Kokkos::RangePolicy<>(DevExeSpace(), 0,
+                          pmy_pack->nmb_thispack*n3*n2*n1),
+  KOKKOS_LAMBDA(const int t, Real &sm, Real &nz) {
+    const int i = t%n1, j = (t/n1)%n2, k = (t/(n1*n2))%n3, m = t/(n1*n2*n3);
+    const Real ja = ma(m,CLN_J,k,j,i), jb = mb(m,CLN_J,k,j,i), jc = mc(m,CLN_J,k,j,i);
+    Real d01 = 0.0, d11 = 0.0;
+    if (ja > 0.0 && jb > 0.0 && jc > 0.0) {
+      for (int n = CLN_D11; n < CLN_C1; ++n) {
+        const Real b = mb(m,n,k,j,i)/jb;
+        const Real d1 = mc(m,n,k,j,i)/jc - b, d0 = s*(b - ma(m,n,k,j,i)/ja);
+        const Real g = (n >= CLN_D11 + 3 && n < CLN_HP) ? 2.0 : 1.0;   // (D12 = D21 ..)
+        d01 += g*d0*d1;
+        d11 += g*d1*d1;
+      }
+    }
+    const Real r = (d11 > 0.0 && d01 > 0.0) ? fmin(d01/d11, 1.0) : 0.0;
+    lc(m,k,j,i) = static_cast<float>(r*(2.0 - r));
+    sm += lc(m,k,j,i);
+    nz += (d11 > 0.0 && !(d01 > 0.0)) ? 1.0 : 0.0;
+  }, sum, nh);
+  if (cln_verbose > 0) {
+    const Real sa = GlobalReduce(sum, false), na = GlobalReduce(nh, false);
+    if (global_variable::my_rank == 0) {
+      std::printf("<rad_vet> closure line cycle %d: mean share %.4f, %.0f cells turned "
+                  "back (held)\n", pmy_pack->pmesh->ncycle,
+                  sa/(static_cast<Real>(pmy_pack->pmesh->nmb_total)*n1*n2*n3), na);
+    }
+  }
 }
 
 //----------------------------------------------------------------------------------------
@@ -431,6 +504,7 @@ void RadiationVet::ClosureIterate() {
   if (s2) {
     RayMoments(cln_mc, false);
     cln_tm = pmy_pack->pmesh->time + pmy_pack->pmesh->dt;
+    ClosureTrend();
     cln_have_c = true;
     cln_cand_be = false;   // (no ring jump since ROTFIX2)
   }
@@ -750,6 +824,7 @@ void RadiationVet::ClosureAfterSolve() {
   cln_tm = time + dt;
   cln_have_c = true;
   cln_cand_be = (t2_solve != VET_T2S_STAGE2);
+  if (cln_llim) Kokkos::deep_copy(DevExeSpace(), cln_lc, 1.0f);   // (no trend yet)
 }
 
 //----------------------------------------------------------------------------------------

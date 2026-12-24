@@ -369,6 +369,11 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
         RadVetFatal("<rad_vet>/closure_redo_relax must be in (0, 1]");
       }
     }
+    // closure_line_limit (read when named; default off): the closure line's step past the
+    // last set only at the share that the trend before it holds (ClosureTrend)
+    if (named("closure_line_limit")) {
+      cln_llim = pin->GetBoolean("rad_vet","closure_line_limit");
+    }
     if (cln_fdb && !cln_fsf) {
       RadVetFatal("<rad_vet>/face_donor_both: only with face_surface = true");
     }
