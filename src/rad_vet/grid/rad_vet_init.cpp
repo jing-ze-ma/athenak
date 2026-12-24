@@ -309,18 +309,12 @@ SolveArgs RadiationVet::MakeArgs() {
   x.fsf = cln_fsf;
   x.edep = cln_edep;
   x.sfo = cln_sfo;
-  x.fdb = cln_fdb;
-  x.rsl = cln_rslope && vgd_slab != 1;
-  x.bfr = cln_rfown && (cln_rfmask & 1);
-  x.bfq = cln_rfown && (cln_rfmask & 4);
-  x.trk = true;
   x.sfs = trk_fl ? cln_s.extent_int(1) - CLN_NSF : -1;
   if (cln_kdon) x.kd = cln_kd;
   x.sff = cln_ffon;
   if (cln_ffdon && cln_ffhave) x.sfd = cln_ffd;
   x.sfq = cln_fqon;
-  x.ffv = true;   // (ray_fvc: RayFaceDepth / BracketFace take the booked sum as is)
-  x.fin = cln_fin && !(cln_rfown && (cln_rfmask & 2));   // (ray_face_own: the rays' face sums carry it)
+  x.fin = false;   // (face_in: the rays' own face sums carry it)
   x.bsl = cln_bth ? cln_s.extent_int(1) - (trk_fl ? CLN_NSF : 0) - CLN_NBT : -1;
   // (the rays book the r faces' exact sums, so a thin cell's radial F is their area mean,
   // not c E times the cell's own flux factor F_w/J_w, which carries the rays' cell J
@@ -391,73 +385,7 @@ SolveArgs RadiationVet::MakeArgs() {
   x.phi = fl.phicc0;
   x.emag = emag0;
   x.ffr = !cln_fsf;
-  if (x.ffr && x.sph) {FaceTilt(x);}
-  x.ftl = cln_ftl;
   return x;
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::FaceTilt
-//! \brief spherical polar: cln_ftl, the vector a of the face normal to dir that the rays
-//! cross (RayFaceSums's) in the local basis there, per face area: a.e_b/A (FaceRayPi).
-//! Free of r and phi and written so, with the mesh's own dphi: the same bits in every
-//! MeshBlock layout.  A periodic theta wedge's top face takes the mesh's bottom face's
-//! (its sums are that face's, through the ghost).  hs: the axisymmetric cell of width w
-//! holds columns of width dw (TrkColumn).  Made once, not before the mesh's arrays are
-
-void RadiationVet::FaceTilt(const SolveArgs &x) {
-  auto *pm = pmy_pack->pmesh;
-  const bool axi = !pm->three_d;
-  const Real w = pm->mesh_size.x3max - pm->mesh_size.x3min, dw = axi ? TrkColumn() : w;
-  auto &id = pm->mb_indcs;
-  const int nmb = pmy_pack->nmb_thispack, n2 = id.je + 2;
-  if (x.x2f.extent_int(0) != nmb || x.x2v.extent_int(0) != nmb) {return;}
-  if (cln_ftl.extent_int(0) == nmb && cln_ftl.extent_int(3) == n2 && cln_ftw == dw) {
-    return;
-  }
-  RV_REALLOC(cln_ftl, nmb, 3, 3, n2);
-  cln_ftw = dw;
-  const Real sw = std::sin(0.5*w)/(0.5*w), sdw = std::sin(0.5*dw)/(0.5*dw);
-  const Real hs = axi ? sdw/sw : 1.0, gp = axi ? w/dw : 1.0;
-  // (a block's dphi: the mesh's over its power of two, not from its own edges)
-  DvceArray1D<Real> dp("cln_ftdp", nmb);
-  auto hp = Kokkos::create_mirror_view(dp);
-  const Real d0 = w/static_cast<Real>(pm->mesh_indcs.nx3);
-  for (int m = 0; m < nmb; ++m) {
-    const Real r = d0/pmy_pack->pmb->mb_size.h_view(m).dx3;
-    hp(m) = axi ? w : std::ldexp(d0, -static_cast<int>(std::lround(std::log2(r))));
-  }
-  Kokkos::deep_copy(dp, hp);
-  auto tl = cln_ftl;
-  auto x2f = x.x2f;
-  auto x2v = x.x2v;
-  const int js = id.js, je = id.je;
-  // (a periodic theta wedge: the top face's sums are the ghost's copy of the mesh's
-  // bottom face's (RayFaceSums at x2min), summed over that face's chord vector, so the
-  // top face takes that face's tilt; its own turned uniform light's radial part by 2 a_r,
-  // FaceRayPi: uniform_w)
-  auto mbc = x.mbc;
-  const Real x2lo = pm->mesh_size.x2min;
-  par_for("cln_ftl", DevExeSpace(), 0, nmb - 1, js, je + 1,
-  KOKKOS_LAMBDA(const int m, const int j) {
-    const int jc = (j > je) ? je : j;
-    const Real d = dp(m), h = 2.0*sin(0.5*d)*hs;
-    for (int c = 0; c < 9; ++c) tl(m,c/3,c%3,j) = 0.0;
-    // r face: the horizontal and the vertical part of a/r^2 over A/r^2
-    const Real t1 = x2f(m,jc), t2 = x2f(m,jc+1), tv = x2v(m,jc);
-    const Real ar = (cos(t1) - cos(t2))*d;
-    const Real rh = (0.5*(t2 - t1) - 0.25*(sin(2.0*t2) - sin(2.0*t1)))*h/ar;
-    const Real rz = 0.5*(SQR(sin(t2)) - SQR(sin(t1)))*d/ar;
-    tl(m,0,0,j) = rh*sin(tv) + rz*cos(tv);
-    tl(m,0,1,j) = rh*cos(tv) - rz*sin(tv);
-    // theta face, per A (its sin theta cancels: finite at the pole)
-    const Real tf = (j > je && mbc(m,3) == BoundaryFlag::periodic) ? x2lo : x2f(m,j);
-    const Real th = cos(tf)*h/d, tz = -sin(tf);
-    tl(m,1,0,j) = th*sin(tf) + tz*cos(tf);
-    tl(m,1,1,j) = th*cos(tf) - tz*sin(tf);
-    // phi face: plane
-    tl(m,2,2,j) = gp;
-  });
 }
 
 //----------------------------------------------------------------------------------------

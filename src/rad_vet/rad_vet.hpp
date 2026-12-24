@@ -678,10 +678,7 @@ class RadiationVet {
   void DbgSums(const char *where);
   bool cln_fsf = false;         // face_surface
   int cln_edep = 1;             // the depth of E_k's ghosts (AdvectLight's slopes: 2)
-  bool cln_fdb = false;         // face_donor_both
   bool cln_rslope = false;      // ray_slope
-  bool cln_rfown = false;       // ray_face_own (FaceBracket: RayFace itself)
-  int cln_rfmask = 7;          // ray_face_own: 1 the face sum, 2 face_in off, 4 the donors' E_old
   // ray_fvc: the rays' extra emission over kP a T^4 at the old vector's T, per cell
   // (OldVector from fvc_dsb; RightHandSide's emission factor)
   DvceArray4D<Real> fvc_er;
@@ -758,9 +755,6 @@ class RadiationVet {
   bool cln_last = false;        // the pass may be the last (its linear solve to newton_acc)
   Real cln_rlin = 0.0;          // largest residual a linear solve left (its rows' norm)
   void NetChange(const int n);  // verbose >= 2: the pass's change of E over E itself
-  DvceArray4D<Real> cln_ftl;   // sph: (m, dir, b, j) the rays' face vector a.e_b/area
-  Real cln_ftw = -1.0;         // the column width it was made with
-  void FaceTilt(const SolveArgs &x);
   Real TrkColumn() const;
   // (the gas-coupled passes < cln_optn remake opacities and face coefficients)
   bool PassCoefs() const {return cln_feedback;}

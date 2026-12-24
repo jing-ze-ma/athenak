@@ -176,6 +176,7 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/ray_book*", "=false"}, {"rad_vet/ray_fvc_*", ""},
     {"rad_vet/ray_fvc", "=false"}, {"rad_vet/thin_ej_*", ""},
     {"rad_vet/thin_ej", "=false"}, {"rad_vet/ray_face_own_mask", ""},
+    {"rad_vet/ray_face_own", "=true"}, {"rad_vet/face_donor_both", "=false"},
     {"rad_vet/face_rays_thin", ""}, {"rad_vet/face_thick_depth", ""},
     {"rad_vet/cell_hole_fill", ""}, {"rad_vet/closure_fsc_persist", ""},
     {"rad_vet/ray_source", "=iterate"}, {"rad_vet/ray_walk", "=false"},
@@ -318,9 +319,6 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // surface, not from its centre (SurfaceFace)
     auto named = [&](const char *key) {return pin->DoesParameterExist("rad_vet",key);};
     if (named("face_surface")) cln_fsf = pin->GetBoolean("rad_vet","face_surface");
-    // face_donor_both (read only when named): the rays' face flux by depth takes both
-    // cells as donors, each by its half range: no jump where the net flux changes sign
-    if (named("face_donor_both")) cln_fdb = pin->GetBoolean("rad_vet","face_donor_both");
     // closure_redo_min (read only when named; default 1, 0 before): first-step closure
     // redos made whatever the change is
     if (named("closure_redo_min")) {
@@ -335,9 +333,6 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
       if (!(cln_redo_w > 0.0 && cln_redo_w <= 1.0)) {
         RadVetFatal("<rad_vet>/closure_redo_relax must be in (0, 1]");
       }
-    }
-    if (cln_fdb && !cln_fsf) {
-      RadVetFatal("<rad_vet>/face_donor_both: only with face_surface = true");
     }
     // face_in (read only when named, false = off): the flux a thin cell sends back into a
     // thick neighbour at their face, not at its centre (RayFaceIn): beside a staircase of

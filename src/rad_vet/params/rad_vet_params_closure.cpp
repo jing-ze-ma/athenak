@@ -202,15 +202,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         trk_store = pin->GetReal("rad_vet","ray_trk_store");
       }
     }
-    // ray_face_own (read only when named, true): FaceBracket fits the half ranges to the
-    // rays' own face sum (RayFace), not RayFaceDepth's blend with the cells' fluxes
-    cln_rfown = true;
-    if (pin->DoesParameterExist("rad_vet","ray_face_own")) {
-      cln_rfown = pin->GetBoolean("rad_vet","ray_face_own");
-    }
-    // ray_trk: 3 = the booked face sum, face_in off; no donors' E_old blend (bit 4): J is
-    // the cell mean, which E tracks, so the blend would only move E off J
-    cln_rfmask = 3;
   }
   if (sph_geom) {
     // Athena++ x2rat / x3rat (not AthenaK keys) noted for VetRayInit

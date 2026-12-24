@@ -286,7 +286,7 @@ static void FaceHoldDir(const SA *px, const FaceTabGrid &g, const X3V &x3v_,
     d(m,n,k,j,i) = 0.0;
     if (IsBoundaryFace(x, n, m, k, j, i)) return;
     const Real jl = x.cs(m,CLN_JR,k-dk,j-dj,i-di), jr = x.cs(m,CLN_JR,k,j,i);
-    const Real f0 = BracketFace(x, n, m, k, j, i);
+    const Real f0 = RayFace(x, n, m, k, j, i);
     FaceLight fs;
     if (jl > 0.0 && jr > 0.0 && FaceLightOf(x, x3v, n, m, k, j, i, jl, jr, f0, fs, true)) {
       if (fs.cg > 0.0) d(m,n,k,j,i) = (f0 - fs.f)/fs.cg;
@@ -316,15 +316,11 @@ static void SbracketDir(const SA *px, const FaceTabGrid &g, const bool mgj,
     if (!(h0 >= 0.0 && h0 <= 1.0 && h1 <= 0.0 && h1 >= -1.0)) {
       ClampCount(x.ccnt, VET_CC_H);
     }
-    if (!x.trk) {   // (ray_trk: by the lines' quadrature, counted, not cut)
-      x.fc[n](m,CLF_HP,k,j,i) = fmin(fmax(h0, 0.0), 1.0);
-      x.fc[n](m,CLF_HM,k,j,i) = fmax(fmin(h1, 0.0), -1.0);
-    }
     if (IsBoundaryFace(x, n, m, k, j, i)) {
       // ray_trk: an open x1 face's outflow per J of its cell, the end cell's half range
       // (TrkClosure: the lines' own through that face)
       const bool lo = (i == x.is);
-      if (x.trk && n == 0 && IsOpenFace(x, m, lo ? 0 : 1)) {
+      if (n == 0 && IsOpenFace(x, m, lo ? 0 : 1)) {
         Real h, g;
         // (under a bath: per what the cells alone send, BathRows)
         auto ho = [&](const int e) {
@@ -346,7 +342,7 @@ static void SbracketDir(const SA *px, const FaceTabGrid &g, const bool mgj,
     }
     // the rays' J also below closure_ray_min E (a diagonal beam's side cells)
     const Real jl = x.cs(m,CLN_JR,k-dk,j-dj,i-di), jr = x.cs(m,CLN_JR,k,j,i);
-    Real fy = BracketFace(x, n, m, k, j, i);   // (the rays' face flux)
+    Real fy = RayFace(x, n, m, k, j, i);   // (the rays' face flux)
     // ray_trk_sf: the face's light by the lines' own source (FaceLight); its emission's
     // part goes with each cell's E, the rest is split over both sides below
     FaceLight fs;
@@ -377,7 +373,7 @@ static void SbracketDir(const SA *px, const FaceTabGrid &g, const bool mgj,
     const bool seq = sfl && x.sfq;
     const Real el = seq ? fs.el : fmax(x.w(m,CLW_EO,k-dk,j-dj,i-di), 0.0);
     const Real er = seq ? fs.er : fmax(x.w(m,CLW_EO,k,j,i), 0.0);
-    // ray_face_own: per J blended toward the donor's E_old by the cell's opacity,
+    // TEST TRK_EQ (seq): per J blended toward the donor's E_old by the cell's opacity,
     // q = 1 - e^-tau (tau: twice HcTauW's half-cell depth): an opaque donor's face
     // light is made in its surface layer, not by its E (a cell mean, which differs from
     // the rays' centre J there), so a steady face carries the rays' flux fy itself; a thin donor's light
@@ -388,7 +384,7 @@ static void SbracketDir(const SA *px, const FaceTabGrid &g, const bool mgj,
     Real dr = fmax(mgj ? x.w(m,CLW_Z,k,j,i) : jr, fmin(rmn*er, x.w(m,CLW_Y,k,j,i)));
     // (TEST TRK_EQ: S held by the gas's T is part of that light: per J of an opaque cell a held
     // body's faces lost E/J - 1, 9 % of all they send at depth 2 a cell; a28ad916b344f0794)
-    if (x.bfq || seq) {
+    if (seq) {
       Real wl, wr, tg[4];
       HcTauW(x, n, m, k, j, i, wl, wr, tg);
       // (the blend on the ratio E_old / J, dl (el/dl)^q: scale-free, a thin cell's
@@ -399,26 +395,19 @@ static void SbracketDir(const SA *px, const FaceTabGrid &g, const bool mgj,
       if (el > 0.0 && dl > 0.0) dl *= exp(ql*log(el/dl));
       if (er > 0.0 && dr > 0.0) dr *= exp(qr*log(er/dr));
     }
-    // Under ray_fvc the walk books each face's own light, its exit value, so a face's
-    // flux over the donor's cell-mean J is not bounded by 1: a diagonal beam's edge cell
-    // has its exit face lit and half its volume, F / (c J) = sqrt 2, and a cap at 1 raised
-    // its E to F / c (idort_beams lum_top 1.10). The M-matrix needs only the upwind signs:
-    // a cell's out-fluxes are its column's off-diagonals, the diagonal exceeds them. The
-    // solver takes the uncapped g+- at the capped form's speed with the coarse correction
-    // in E^k's shape (MgShape, USER 12-21). Without ray_fvc the rays' face sums are the
-    // cells' own and g+- stays capped at 1
-    Real gp = x.ffv ? hp/dl : fmin(hp/dl, 1.0);
-    Real gm = x.ffv ? hm/dr : fmax(hm/dr, -1.0);
+    // the rays' sum is each face's own light, so a face's flux over the donor's cell-mean J
+    // is not bounded by 1: a diagonal beam's edge cell has its exit face lit and half its
+    // volume, F / (c J) = sqrt 2, and a cap at 1 raised its E to F / c (idort_beams).  The
+    // M-matrix needs only the upwind signs: a cell's out-fluxes are its column's
+    // off-diagonals, the diagonal exceeds them
+    Real gp = hp/dl;
+    Real gm = hm/dr;
     if ((jl > 0.0 && hp > dl) || (jr > 0.0 && hm < -dr)) {   // (counted capped or not)
       ClampCount(x.ccnt, VET_CC_G);
     }
     if (sfl) {
       gp += fs.gl;
       gm -= fs.gr;
-      if (!x.ffv) {   // (the walk's own face light: no bound, as above)
-        gp = fmin(gp, 1.0);
-        gm = fmax(gm, -1.0);
-      }
     }
     if (jl > 0.0) x.fc[n](m,CLF_HP,k,j,i) = gp;
     if (jr > 0.0) x.fc[n](m,CLF_HM,k,j,i) = gm;
@@ -752,7 +741,7 @@ void RadiationVet::FaceBracket() {
   // merged lateral groups (MlatSolve): a donor's E is its group's mean, so the lines' face
   // light is taken per the group's mean J (a member's own J puts F J_group/J_member
   // through the face: of first order in the light's change across the group)
-  const bool mgj = x.mg && x.ffv;
+  const bool mgj = x.mg;
   if (mgj) {
     SolveFor("cln_groupj", nmb1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {

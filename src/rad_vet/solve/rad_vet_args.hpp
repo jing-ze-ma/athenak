@@ -335,17 +335,11 @@ struct SolveArgs {
   int edep = 1;                // the light moves with the gas (AdvectLight): the depth of
   DvceArray4D<uint8_t> sfo;    //   E_k's ghosts, the gas's first-order faces (FaceSlip;
                                //   may be empty)
-  bool fdb;                    // face_donor_both (RayFaceDepth)
-  bool rsl;                    // ray_slope (RayFaceDepth, x1 faces)
-  bool bfr = false;            // ray_face_own: the bracket takes the rays' own face sum
-  bool bfq = false;            // ray_face_own: the donors' E_old blend
-  bool ffv = false;            // ray_fvc: the rays' booked face sums are the faces' own
   int sfs = -1;                // the face law's slots of cs (CLN_NSF, SbracketDir; -1 none)
   bool sff = false;            // TEST env TRK_FF: the lines' own face sum at every depth
   DvceArray5D<Real> sfd;       //   (= 2: what it is above the face law's, FaceHold)
   bool sfq = false;            // TEST env TRK_EQ: an opaque cell's light per E, not per J
   DvceArray5D<Real> kd;        // the faces' depth over t_L + t_R (KirchFaces; empty: 1)
-  bool trk = false;            // ray_trk: an open x1 face too carries the rays' own flux
   bool fin;                    // face_in (FaceBracket)
   int bsl = -1;                // light falls on an x1 end: the first of cln_s's CLN_NBT
                                // slots (BathRows); -1 none
@@ -365,7 +359,6 @@ struct SolveArgs {
   bool ys = false;    // lateral sums Y off the cubed sphere
   DvceArray5D<Real> yl;   //   (cln_yl, LatSlots; the cubed sphere's: CLW_L + 3 q)
   DvceArray4D<Real> ae0;   // cubed sphere: pcoord's radial face area (DivW)
-  DvceArray4D<Real> ftl;   // sph: the rays' face vectors (m, dir, b, j) (cln_ftl)
   DvceArray4D<Real> cfa;   // cubed sphere: r-face vector area / r_f^2 (vgd_cfa, CsFaceS)
   CsGeoArrays g;
   // the gas energy also holds d phi (<hydro>/etotgrav) and |B|^2/2 (<mhd>)

@@ -658,7 +658,7 @@ void FaceAdvect(const SA &x, const int dir, const int m, const int k, const int 
 //! faces, r_d the volume centroid x1v (both spheres), sin/sin_f on spherical-polar theta
 //! faces, the cubed sphere's lateral faces its own family's mean area (CLG_A).
 //! The face flux FaceBracket fits h+- to is already the face's on every face
-//! (RayFaceDepth puts the ratio into the rays' flux, x1 faces of both spheres included),
+//! (the rays book it there),
 //! so the interior faces take no further area term; an open r end's half ranges are the
 //! end cell's own and take it there (FaceWeights)
 
@@ -925,15 +925,7 @@ KOKKOS_INLINE_FUNCTION
 Real EndOut(const SA &x, const int dir, const int m, const int k, const int j, const int i,
             const int s) {
   const int kc = k - s*(dir == 2), jc = j - s*(dir == 1), ic = i - s*(dir == 0);
-  // (an open r end's net outflow h+ + h- in area form: the end cell's half ranges)
-  Real a = x.c*x.cs(m,(s ? CLN_HP : CLN_HM) + dir,kc,jc,ic);
-  // (ray_trk: the lines' own through that face)
-  if (dir == 0 && (x.sph || x.cub) && !x.trk) {
-    const Real h = x.cs(m,CLN_HP,kc,jc,ic) + x.cs(m,CLN_HM,kc,jc,ic);
-    a += x.c*(s ? fmax(h, 0.0) : fmin(h, 0.0))*
-         (AreaRatio(x, 0, m, k, j, i, kc, jc, ic) - 1.0);
-  }
-  return a;
+  return x.c*x.cs(m,(s ? CLN_HP : CLN_HM) + dir,kc,jc,ic);
 }
 
 //----------------------------------------------------------------------------------------
@@ -995,7 +987,7 @@ void EndSlope(const SA &x, const int m, const int k, const int j, const int f, c
 template <typename SA>
 KOKKOS_FORCEINLINE_FUNCTION
 int EndFace(const SA &x, const int dir, const int m, const int k, const int j, const int i) {
-  if (SA::inr || !x.trk || dir != 0 || (i != x.is && i != x.ie + 1)) {return 0;}
+  if (SA::inr || dir != 0 || (i != x.is && i != x.ie + 1)) {return 0;}
   return !IsBoundaryFace(x, 0, m, k, j, i) ? 0 : ((i == x.is) ? 1 : -1);
 }
 
@@ -1016,15 +1008,12 @@ void FaceWeights(const SA &x, const int dir, const int m, const int k,
   const int hi = (dir == 0) ? x.ie + 1 : ((dir == 1) ? x.je + 1 : x.ke + 1);
   al = 0.0;
   ar = 0.0;
-  // (under a bath: per what the cells alone send, the rest is EndGiven's)
-  const bool bth = (dir == 0 && x.bsl >= 0);
   if (!SA::inr && pos == lo && FaceBc(x, m, 2*dir) != VET_IBC_PERIODIC) {
     if (!IsOpenFace(x, m, 2*dir)) return;   // (a wall; an imposed flux is all source)
     const bool beam = x.use_beam && dir == 0 && x.beam(m,k-x.ks,j-x.js) > 0.0;
     // (ray_trk: FaceBracket's, so that the net flux at E = J is the lines' own)
-    const bool tf = x.trk && dir == 0;
+    const bool tf = dir == 0;
     ar = tf ? x.c*x.fc[0](m,CLF_HM,k,j,i) : EndOut(x, dir, m, k, j, i, 0);
-    if (bth && !tf && x.cs(m,x.bsl,k,j,i) != 0.0) {ar = x.cs(m,x.bsl,k,j,i);}
     // (an open end carries a E, the end cell's on outflow)
     if (tf) {al = x.c*x.fc[0](m,CLF_HP,k,j,i);}   // (EndFace)
     if (x.feedback && !x.hi && IsOpenFace(x, m, 2*dir) && !beam) {
@@ -1034,9 +1023,8 @@ void FaceWeights(const SA &x, const int dir, const int m, const int k,
   }
   if (!SA::inr && pos == hi && FaceBc(x, m, 2*dir+1) != VET_IBC_PERIODIC) {
     if (!IsOpenFace(x, m, 2*dir+1)) return;
-    const bool tf = x.trk && dir == 0;
+    const bool tf = dir == 0;
     al = tf ? x.c*x.fc[0](m,CLF_HP,k,j,i) : EndOut(x, dir, m, k, j, i, 1);
-    if (bth && !tf && x.cs(m,x.bsl,kl,jl,il) != 0.0) {al = x.cs(m,x.bsl,kl,jl,il);}
     if (tf) {ar = x.c*x.fc[0](m,CLF_HM,k,j,i);}   // (EndFace)
     if (x.feedback && !x.hi && IsOpenFace(x, m, 2*dir+1)) {
       al += fmax(FaceNormalPart(x, CLW_A1, dir, m, k, j, i, kl, jl, il), 0.0);
@@ -1164,14 +1152,12 @@ Real RayFace(const SA &x, const int dir, const int m, const int k,
 //----------------------------------------------------------------------------------------
 //! \fn Real FaceRayPi
 //! \brief the rays' momentum flux through face (k,j,i) normal to dir (component c, along
-//! +dir), the sum beside RayFace's, in HrPi's frame and per its area.  The rays cross the
-//! face's chord vector a, HrPi takes the unit normal (sph) or the closed S/A (cs, sv/af):
-//! the difference times the normal pressure K, so uniform light gives HrPi's value
+//! +dir), the sum beside RayFace's, per the area DivW uses
 
 template <typename SA>
 KOKKOS_INLINE_FUNCTION
 Real FaceRayPi(const SA &x, const int dir, const int c, const int m, const int k,
-               const int j, const int i, const Real sv[3], const Real af) {
+               const int j, const int i) {
   int f0 = (dir == 0) ? CLN_FX : ((dir == 1) ? CLN_F2 : CLN_F3), kc = k, jc = j;
   if (x.cub && dir > 0 && ((dir == 1) ? j > x.je : k > x.ke) &&
       x.mbc(m,2*dir+1) == BoundaryFlag::panel) {   // (as RayFace)
@@ -1179,26 +1165,11 @@ Real FaceRayPi(const SA &x, const int dir, const int c, const int m, const int k
     kc -= (dir == 2);
     jc -= (dir == 1);
   }
-  const Real q = x.cs(m,f0+1+c,kc,jc,i);
-  // ray_fvc on sp: the walk books the exact face's own momentum flux per unit area, along
-  // its unit normal, components in the face's (e_r, e_theta, e_phi): no chord-vector turn
-  // (the face sums of both: per the area DivW uses, so area x value = the walk's booking)
-  const bool fwk = x.ffv;   // (the walk's face)
-  if (fwk && x.sph) return q;
-  // ray_fvc on the cubed sphere: Cartesian components of the momentum through the exact
-  // face vector a_F, per DivW's area (ae0 radial, area[dir] lateral): no closed-S turn
-  if (fwk && x.cub) return q;
-  if (x.sph) {
-    const Real t = x.ftl(m,dir,dir,j);
-    return q + ((c == dir) - x.ftl(m,dir,c,j))*x.cs(m,f0+1+dir,kc,jc,i)/t;
-  }
-  if (!x.cub || dir > 0) return q;
-  const Real r = x.area[0](m,k,j,i)/af;
-  Real pn = 0.0;
-  for (int b = 0; b < 3; ++b) {
-    pn += x.cs(m,f0+1+b,k,j,i)*CsG<CLG_N>(x, m,b,k,j,i);
-  }
-  return r*q + (sv[c]/af - r*CsG<CLG_N>(x, m,c,k,j,i))*pn;
+  // the rays book the exact face's own momentum flux, per the area DivW uses (area x value =
+  // the booking): on a sphere along its unit normal, components in the face's (e_r,
+  // e_theta, e_phi); on the cubed sphere the Cartesian components through the exact face
+  // vector a_F
+  return x.cs(m,f0+1+c,kc,jc,i);
 }
 
 //----------------------------------------------------------------------------------------
@@ -1238,10 +1209,10 @@ Real FaceRayK(const SA &x, const int dir, const int c, const int m, const int k,
   if (den != nullptr && *den >= 0.0) {
     d = *den;
   } else {
-    d = fmax(rl + rr, fabs(FaceRayPi(x, dir, dir, m, k, j, i, sv, af)));
+    d = fmax(rl + rr, fabs(FaceRayPi(x, dir, dir, m, k, j, i)));
     if (den != nullptr) *den = d;
   }
-  return (FaceRayPi(x, dir, c, m, k, j, i, sv, af) - p)/d;
+  return (FaceRayPi(x, dir, c, m, k, j, i) - p)/d;
 }
 
 //----------------------------------------------------------------------------------------
