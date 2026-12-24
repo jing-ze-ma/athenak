@@ -301,7 +301,9 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   auto wn = D.nw;   // (ray_trk_wall)
   auto qs = D.qs;
   const bool wall = !TD && (wn.size() > 0);
-  const bool rdw = (std::getenv("TRK_RD") != nullptr);   // (TEST: S's shape whole in J')
+  // (TEST TRK_RD: S's shape whole in J'; TRK_OS: TrkBook)
+  const bool rdw = (std::getenv("TRK_RD") != nullptr) &&
+                   (std::getenv("TRK_OS") == nullptr);
   auto b0 = D.b0;
   auto sr = D.sr, se = D.se;
   auto rt = D.rt;
@@ -809,6 +811,11 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
   auto ne = D.ne;
   auto qs = D.qs;   // (ray_trk_wall)
   const bool wall = (D.nw.size() > 0);
+  // (TEST TRK_OS: every crossing's light with its own S flat: what S's shape adds to it is
+  // taken out of that crossing and of no other, by the share it keeps of its own light.  Both
+  // ways of a line lose the same, so the flux stays S's own difference in thick gas; no light
+  // below 0 is made where a direction is dark)
+  const bool own = wall && (std::getenv("TRK_OS") != nullptr);
   Kokkos::parallel_for("trk_book", Kokkos::RangePolicy<DevExeSpace>(tm, std::max(t1, tm)),
   KOKKOS_LAMBDA(const int t) {
     (void) ne;
@@ -842,11 +849,18 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
     for (; e < e1; ++e) {
       const unsigned r = (e + la < e1) ? e + la : e1 - 1;
       ia[la] = q.I(r - eb, k); xa[la] = rec.X0(r);
-      const Real i0 = ia[0];
+      Real i0 = ia[0];
       TrkRec g = rec(e);
       g.x[0] = xa[0];
       for (int m = 0; m < la; ++m) {ia[m] = ia[m+1]; xa[m] = xa[m+1];}
       const Real L = g.wl*wv, n0 = g.n[0], n1_ = g.n[1], n2 = g.n[2];
+      Real vx = 0.0;
+      if (wall) {vx = qs(static_cast<int64_t>(e - eb)*n3 + k);}
+      if (own) {
+        const Real b0 = 1.0 - fma(n2, x.b[2], fma(n1_, x.b[1], n0*x.b[0])), b2 = b0*b0;
+        i0 -= vx/(b2*b2);
+        vx = 0.0;
+      }
       const Real a0 = L*i0;
       const Real t0 = n0*n0, t1 = n1_*n1_, t2 = n2*n2, t3 = n0*n1_, t4 = n0*n2, t5 = n1_*n2;
       J += a0;
@@ -883,8 +897,9 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
         }
       }
       // (the mean S along the crossing less x.s; the cell's own is x.o above that)
-      const Real vx = wall ? static_cast<Real>(qs(static_cast<int64_t>(e - eb)*n3 + k)) :
-                      0.5*fma(g.x[2], x.g[2], fma(g.x[1], x.g[1], g.x[0]*static_cast<Real>(x.g[0])));
+      if (!wall) {
+        vx = 0.5*fma(g.x[2], x.g[2], fma(g.x[1], x.g[1], g.x[0]*static_cast<Real>(x.g[0])));
+      }
       const Real vs = vx + x.s, ub = fma(n2, x.b[2], fma(n1_, x.b[1], n0*x.b[0]));
       const Real g0 = 1.0 - ub, r0 = TrkInv(g0*g0), y0 = r0*r0;
       // (C1: the light against the source of its own crossing: what a cell's S changes
