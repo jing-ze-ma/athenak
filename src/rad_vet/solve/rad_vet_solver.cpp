@@ -391,8 +391,12 @@ static void SbracketDir(const SA *px, const FaceTabGrid &g, const bool mgj,
       ClampCount(x.ccnt, VET_CC_G);
     }
     if (sfl) {
-      gp = fmin(gp + fs.gl, 1.0);
-      gm = fmax(gm - fs.gr, -1.0);
+      gp += fs.gl;
+      gm -= fs.gr;
+      if (!x.ffv || blw) {   // (the walk's own face light: no bound, as above)
+        gp = fmin(gp, 1.0);
+        gm = fmax(gm, -1.0);
+      }
     }
     if (jl > 0.0) x.fc[n](m,CLF_HP,k,j,i) = gp;
     if (jr > 0.0) x.fc[n](m,CLF_HM,k,j,i) = gm;
