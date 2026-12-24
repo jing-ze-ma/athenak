@@ -292,7 +292,6 @@ template <int GW, bool DOP, bool TD, bool RUNG>
 void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   constexpr int G = GW % TRK_WALL;
   constexpr bool WALL = (GW >= TRK_WALL);   // (ray_trk_wall)
-  constexpr bool TW = TD && WALL;
   const int n3 = D.n3;
   const TrkStep<G> st_ = TrkLaneStep<G>(D);
   const TrkRange R = D.rg[ib];
@@ -486,7 +485,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
           o.cv = {r.a.c - ya*(1.0f - r.a.c), r.b.c - yb*(1.0f - r.b.c)};
           o.xv = {xv(ya), xv(yb)};
         }
-        if constexpr (TW) {   // (the pasts' values behind the present ones)
+        if constexpr (TD && GW >= TRK_WALL) {   // (the pasts' values behind the present ones)
           const float *w = &wn((static_cast<int64_t>(g.c) - cw)*(TRK_NT*n3) + TRK_NW*n3 + k);
           auto dn = [&](const float a0, const float a1, const float a2) {
             return TrkTwo{Kokkos::fma(xs, r.a.s, static_cast<float>(TrkNodeAt(w, n3, a0, a1, a2))),
@@ -599,13 +598,13 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
             return static_cast<float>(c.xa*(y + x_*(c.sin - dT/c.d - y)));
           };
           auto dR = [&](const float di, const float dh, const float dt) {
-            return TW ? TrkReal(2)*(dh - di) : static_cast<TrkReal>(dt) - static_cast<TrkReal>(di);
+            return (TD && GW >= TRK_WALL) ? TrkReal(2)*(dh - di) : static_cast<TrkReal>(dt) - static_cast<TrkReal>(di);
           };
           W0 = start(c.cv.a, c.xv.a, c.di.a, dR(c.di.a, c.dh.a, c.dt.a));
           W1 = two ? start(c.cv.b, c.xv.b, c.di.b, dR(c.di.b, c.dh.b, c.dt.b)) : 0.0f;
           // (the time term is the crossing's: by the means of this light and the pasts')
           auto mean = [&](const TrkReal x_, const TrkReal di, const TrkReal dh, const TrkReal dt) {
-            if constexpr (TW) {
+            if constexpr (TD && GW >= TRK_WALL) {
               const TrkReal a_ = 0.25*(di + dt) + 0.5*dh - di;
               const TrkReal b_ = 0.25*(c.sin + c.sout) + 0.5*c.sm - c.sin;
               return c.xa*(a_ + x_*(b_ - a_));
@@ -693,7 +692,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         const float uf = fma(1.0f - yf, af, static_cast<float>(D0));
         TrkTwo W = {W0, W1};
         TrkTwo Wm_;
-        if constexpr (TW) {
+        if constexpr (TD && GW >= TRK_WALL) {
           const float d2 = 0.5f*df, ph = static_cast<float>(p2), hh = static_cast<float>(h2);
           const float mf_ = static_cast<float>(c.sm), t2 = fma(-d2, ph, 1.0f);
           const TrkTwo a_ = TrkCrossWas(d2, t2, ph, hh, yf, af, mf_, uf, yf*(mf_ - af), c.cv, c.xv,
