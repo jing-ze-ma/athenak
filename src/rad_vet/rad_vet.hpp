@@ -948,7 +948,8 @@ class RadiationVet {
   HistArr5D cln_mo;   // the set before cln_mn (stage 1's line), then the spare
   // closure_line_limit: each cell's share (0 .. 1) of the line's step past a set, made
   // with the set (ClosureTrend): of cln_mc's (cln_lc), of cln_mn's (cln_ln); cln_lg:
-  // cln_ln with ghosts, from stage 1 on (a face takes its two cells' smaller one)
+  // cln_ln with ghosts, from stage 1 on (a face takes its two cells' smaller one), then
+  // J of the line's two sets (LineShare)
   bool cln_llim = false;
   DvceArray4D<float> cln_lc, cln_ln;
   DvceArray5D<Real> cln_lg;

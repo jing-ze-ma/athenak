@@ -168,7 +168,7 @@ void RadiationVet::InitArrays() {
       const int n1 = c1 + 2*indcs.ng;
       const int n2 = (c2 > 1) ? c2 + 2*indcs.ng : 1, n3 = (c3 > 1) ? c3 + 2*indcs.ng : 1;
       if (cln_lg.extent_int(0) != nmb) {
-        cln_lg = DvceArray5D<Real>("cln_lg", nmb, 1, n3, n2, n1);
+        cln_lg = DvceArray5D<Real>("cln_lg", nmb, 3, n3, n2, n1);
       }
     }
   }

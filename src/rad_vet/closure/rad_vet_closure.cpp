@@ -176,8 +176,10 @@ void RadiationVet::ClosureExtrap() {
     par_for("cln_line_share", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       lg(m,0,k,j,i) = ln(m,k-ks,j-js,i-is);
+      lg(m,1,k,j,i) = ma(m,CLN_J,k-ks,j-js,i-is);
+      lg(m,2,k,j,i) = mb(m,CLN_J,k-ks,j-js,i-is);
     });
-    GhostFill(cln_lg, 0, 1);
+    GhostFill(cln_lg, 0, 3);
   }
   auto valid = cln_v;
   SolveArgs x = MakeArgs();
