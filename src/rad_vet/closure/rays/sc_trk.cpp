@@ -1665,7 +1665,7 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
   if (D.mn != nullptr) {
     D.mn->wall = D.wall;
     D.mn->ld = D.ld;
-    D.mn->ne = D.ne;
+    D.mn->nge = D.nge;
   }
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int n1 = D.n1, n3 = D.n3;
@@ -1796,10 +1796,10 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
   if (D.nr > 1) {   // the other ranks' cells
     TrkPhase("ph:trk_gather");
     const int np = (dop ? 6 : 2) + (td ? (dop ? 5 : 2) : 0);
-    const int nc = dop ? 6 : 2, nv = np + (trk_sf ? D.ne : 0);
+    const int nc = dop ? 6 : 2, nv = np + (trk_sf ? D.nge : 0);
     // (in the first tally, behind the slopes and the velocity: TrkScratch)
     static_assert(TRK_N >= 11 + 15, "no room for the cells of all ranks");
-    const DvceArray1D<Real> gb(D.us[0].data() + (7 + D.ne)*static_cast<size_t>(D.nc)*n3,
+    const DvceArray1D<Real> gb(D.us[0].data() + (7 + D.nge)*static_cast<size_t>(D.nc)*n3,
                                nv*D.rb[D.nr]);
     if (gb.data() + gb.size() > D.us[0].data() + D.us[0].size()) {
       TrkFatal("no room for the cells of all ranks");
@@ -2047,7 +2047,7 @@ void TrkNodes(TrkData &D, const bool dop) {
   auto nw = D.nw;
   auto eg = D.eg;
   const bool sfe = (D.eg.size() > 0), ld = D.ld;
-  const int64_t ne = D.ne;
+  const int64_t ne = D.nge;
   if (ld && static_cast<int64_t>(D.dp.size()) != 6*nt) {
     D.dp = DvceArray1D<float>("trk_dp", 6*nt);
   }
@@ -2717,8 +2717,8 @@ void RadiationVet::TrkScratch() {
     const int64_t nt = static_cast<int64_t>(D.nc)*D.n3;
     D.gd = DvceArray1D<TrkSlope>(reinterpret_cast<TrkSlope *>(D.us[0].data()), nt);
     D.be = DvceArray1D<TrkVec>(reinterpret_cast<TrkVec *>(D.us[0].data() + 3*nt), nt);
-    D.ne = trk_ld ? 4 : 2;
-    if (trk_sf) {D.eg = DvceArray1D<Real>(D.us[0].data() + 7*nt, D.ne*nt);}
+    D.nge = trk_ld ? 4 : 2;
+    if (trk_sf) {D.eg = DvceArray1D<Real>(D.us[0].data() + 7*nt, D.nge*nt);}
   }
   if (D.nr > 1) {D.rv = TrkSecond(D) ? D.us[1] : DvceArray1D<Real>(q.data(), D.nv);}
 }

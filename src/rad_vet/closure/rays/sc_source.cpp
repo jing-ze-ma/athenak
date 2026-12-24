@@ -29,6 +29,7 @@
 #include "coordinates/coordinates.hpp"
 #include "rad_vet/rad_vet.hpp"
 #include "rad_vet/matter/rad_vet_fluid.hpp"
+#include "rad_vet/matter/rad_vet_kirch.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
 #include "rad_vet/closure/rad_vet_moments.hpp"
 #include "rad_vet/solve/rad_vet_args.hpp"

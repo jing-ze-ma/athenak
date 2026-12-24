@@ -200,7 +200,7 @@ void RadiationVet::TrkFaceRise(TrkData &D) {
   const TrkCells ce = D.ce;
   auto org = D.org;
   auto eg = D.eg;
-  const int64_t ne = D.ne;
+  const int64_t ne = D.nge;
   auto v = vray_cs;
   par_for("trk_rise", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke, id.js,
           id.je, id.is, id.ie,

@@ -123,7 +123,7 @@ void TrkShellLanes(TrkData &D, const bool dop) {
   auto rt = D.rt;
   auto eg = D.eg;
   const bool td = (rt.size() > 0), sfe = (eg.size() > 0);
-  const int64_t ne = D.ne;
+  const int64_t ne = D.nge;
   Kokkos::parallel_for("trk_sh_lane", Kokkos::RangePolicy<DevExeSpace>(0, D.nc),
   KOKKOS_LAMBDA(const int c) {
     Real x = 0.0, y = 0.0, z = 0.0, f = 0.0, g = 0.0, f1 = 0.0, g1 = 0.0, u = 0.0, u1 = 0.0;
@@ -190,11 +190,11 @@ void TrkShellStar(TrkData &D, const bool dop) {
   auto t = D.ks;   // (TrkShellLanes')
   auto rt = D.rt, mr = M.rt;
   const bool td = (rt.size() > 0), sfe = (D.eg.size() > 0);
-  if (sfe && static_cast<int>(M.eg.size()) != D.ne*D.nc) {
-    M.eg = DvceArray1D<Real>("trk_meg", D.ne*static_cast<size_t>(D.nc));
+  if (sfe && static_cast<int>(M.eg.size()) != D.nge*D.nc) {
+    M.eg = DvceArray1D<Real>("trk_meg", D.nge*static_cast<size_t>(D.nc));
   }
   auto me = M.eg;
-  const int ne = D.ne;
+  const int ne = D.nge;
   const TrkPlace pl = D.pl;
   Kokkos::parallel_for("trk_sh_mean", Kokkos::RangePolicy<DevExeSpace>(0, n1),
   KOKKOS_LAMBDA(const int i) {
