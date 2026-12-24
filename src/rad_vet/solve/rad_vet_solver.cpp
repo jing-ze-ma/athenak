@@ -250,7 +250,7 @@ bool FaceLightOf(const SA &x, const X3V &x3v, const int n, const int m, const in
   o.hl = (ql > 0.0) ? hl*fmax(ol, 0.0)/ql*jl : 0.0;
   o.hr = (qr > 0.0) ? hr*fmax(or_, 0.0)/qr*jr : 0.0;
   const Real fn = fs + o.hl - o.hr + fv;
-  o.f = fn + tt*(f0 - fn);
+  o.f = x.sff ? f0 : fn + tt*(f0 - fn);
   o.gl = fmax(gl, 0.0);
   o.gr = fmax(gr, 0.0);
   o.fe = o.gl*el - o.gr*er;
