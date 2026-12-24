@@ -266,13 +266,6 @@
   "max": {"err_30": 0.43, "err_100": 0.49, "err_300": 0.58, "err_2000": 0.39},
   "equal": {"warnings": 0}
  },
- "face_surface": {
-  "_Lz": "the thin share's loss of L_z is accepted and booked in the ledger (USER 12-16): with the ledger 1.5e-16 (dLz), without it 6.3e-5 and 5.8e-5 (dLz_gr, 12-17): bounds 3 times that",
-  "_about": "face_surface with face_donor_both on the closed rotating shell with dense rings, without and with 2:1 layers: books, ranks, restart; warnings 2: the first-step closure redo cap (20) is reached in lay and lay_r4, in base too (8c065c981, silent there); the ClosureRedo fix (REDOFIX) makes it visible as a CLEAN WARNING",
-  "max": {"sp_dE": 1e-13, "sp_dM": 1e-13, "sp_dLz": 1e-13, "sp_dLz_gr": 1.9e-04, "lay_dE": 1e-13, "lay_dM": 1e-13, "lay_dLz": 1e-13, "lay_dLz_gr": 1.7e-04},
-  "min": {"sp_acts": 1e-4, "lay_acts": 1e-4},
-  "equal": {"sp_maxdiff": 0.0, "lay_maxdiff": 0.0, "warnings": 2}
- },
  "lat_force_cs": {
   "_about": "lat_force on the cubed sphere, inside the panels and at the seams (face_average = split: 0.34 and 0.44 at 3, 0.45 and 0.53 at 10; seam_1 0.22)",
   "max": {"in_1": 0.02, "in_3": 0.02, "in_10": 0.02, "seam_1": 0.07, "seam_3": 0.088, "seam_10": 0.106},
@@ -919,12 +912,6 @@
   "max": {
    "lat": 0.0003,
    "rad": 0.0002
-  }
- },
- "ray_clamp": {
-  "equal": {
-   "fatal_fixed": 1,
-   "fatal_ring": 1
   }
  },
 

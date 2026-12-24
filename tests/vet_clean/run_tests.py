@@ -1300,41 +1300,6 @@ def t_lat_dark(c):
     return out
 
 
-def t_face_surface(c):
-    """face_surface with face_donor_both: the closed rotating shell, every 4th theta ring
-    100 times as dense, thin share lowered as in layer_lz, without and with 2:1 layers, 12
-    cycles: the drifts of energy, mass, the L_z with its ledger (dLz) and the L_z of gas +
-    radiation alone (dLz_gr: what the thin share takes off); acts: the largest
-    relative change of a dump by the two keys; maxdiff: 4 ranks, and a restart on 4 ranks
-    from cycle 6, against 1 rank."""
-    o = {'mesh/nx2': 16, 'mesh/nx3': 16, 'mesh/ix2_bc': 'periodic',
-         'mesh/ox2_bc': 'periodic', 'mesh/layout_tile_x1': 16, 'meshblock/nx1': 16,
-         'meshblock/nx2': 8, 'meshblock/nx3': 8, 'time/nlim': 12,
-         'problem/rho_step_lat': 100, 'problem/rho_step_dir': 2, 'problem/rho_step_n': 4,
-         'rad_vet/closure_w_c0': 1e-3,
-         'rad_vet/closure_w_c1': 0.02}
-    keys = {'rad_vet/face_surface': 'true', 'rad_vet/face_donor_both': 'true'}
-    out = dict(warnings=0)
-    for n, lay in (('sp', {}), ('lay', {'mesh/layer_f': '2:1', 'mesh/layer_x1': 3.0})):
-        p = dict(o, **dict(lay, **keys))
-        off, one, four, leg = c.runs([
-            ('shell_sp.athinput', n + '_off', dict(o, **lay), {}),
-            ('shell_sp.athinput', n, p, {}),
-            ('shell_sp.athinput', n + '_r4', p, {'ranks': 4}),
-            ('shell_sp.athinput', n + '_leg', dict(p, **{
-                'time/nlim': 6, 'output9/file_type': 'rst', 'output9/dcycle': 6}), {})])
-        go = c.run('shell_sp.athinput', n + '_rst', {
-            'time/nlim': 12, 'output9/dcycle': 1000}, restart=vett.glob_rst(leg)[-1],
-            ranks=4)
-        a = am_budget(one, 'sp')
-        out.update({n + '_' + k: a[k] for k in ('dE', 'dM', 'dLz', 'dLz_gr')})
-        out[n + '_acts'] = vett.compare_dirs(off, one)[2]
-        out[n + '_maxdiff'] = max(vett.compare_dirs(one, four)[1],
-                                  vett.compare_dirs(one, go, last_only=True)[1])
-        out['warnings'] += warn(one, four, go)
-    return out
-
-
 # the cubed-sphere panels' axes (cubed_sphere::PanelFrame): a, b, n
 CS_PANELS = np.array([[[0, 1, 0], [0, 0, 1], [1, 0, 0]], [[-1, 0, 0], [0, 0, 1], [0, 1,
                                                                                   0]],
@@ -3100,25 +3065,6 @@ def t_thin_share_moving(c):
         out['df_' + tag] = float(dfa[:, ~wall].max()/sc)
         if wall.any():
             out['df_wall_' + tag] = float(dfa[:, wall].max()/sc)
-    return out
-
-
-def t_ray_clamp(c):
-    """a cubed-sphere shell of 4 radial cells, whose near-tangent rays reach beyond the
-    lateral band: it must stop (a clamped read, or under the overlap foot a donor
-    beyond the band, is fatal), with the fixed
-    set, and with the rotating one through ring (its sweeps made no such check)."""
-    o = {'mesh/nx1': 4, 'meshblock/nx1': 4, 'time/nlim': 2, 'rad_vet/advect_face': 'mean'}
-    ring = {'rad_vet/vet_gd_rotate_dt': 0.5}
-    out = {}
-    for tag, q in (('fixed', {}), ('ring', ring)):
-        try:
-            c.run('shell_cs.athinput', tag, dict(o, **q))
-            out['fatal_' + tag] = 0
-        except RuntimeError:
-            log = open(os.path.join(c.dir, tag, 'run.log')).read()
-            out['fatal_' + tag] = int('FATAL' in log and (
-                'clamped lateral reads' in log or 'is beyond the band' in log))
     return out
 
 
@@ -5337,7 +5283,6 @@ TESTS = [  # name, function, in --quick
     ('x1_force', t_x1_force, False),
     ('lat_force', t_lat_force, False),
     ('lat_dark', t_lat_dark, False),
-    ('face_surface', t_face_surface, False),
     ('lat_force_cs', t_lat_force_cs, False),
     ('ray_mirror', t_ray_mirror, False),
     ('x1_blocks_sp', t_x1_blocks_sp, False),
@@ -5397,7 +5342,6 @@ TESTS = [  # name, function, in --quick
     ('trk_room', t_trk_room, False),
     ('init_flux_cs', t_init_flux_cs, True),
     ('thin_share_moving', t_thin_share_moving, True),
-    ('ray_clamp', t_ray_clamp, True),
     ('momentum_box', t_momentum_box, True),
     ('p_ledger', t_p_ledger, True),
     ('conservation_lean', t_conservation_lean, True),

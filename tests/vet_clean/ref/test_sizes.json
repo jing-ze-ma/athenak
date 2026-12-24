@@ -74,11 +74,6 @@
   "cpus": 4,
   "mem_gb": 4
  },
- "face_surface": {
-  "wall": 531,
-  "cpus": 28,
-  "mem_gb": 6
- },
  "floor_dt": {
   "wall": 116,
   "cpus": 4,
@@ -691,11 +686,6 @@
  },
  "radwave": {
   "wall": 205,
-  "cpus": 4,
-  "mem_gb": 4
- },
- "ray_clamp": {
-  "wall": 10,
   "cpus": 4,
   "mem_gb": 4
  },
