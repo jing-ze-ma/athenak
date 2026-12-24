@@ -281,6 +281,10 @@ void RadiationVet::FirstIterate() {
   auto fr = cln_fref;
   auto aref = arad_ref;
 
+  // (TEST TRK_G0 = c: from step c on stage 2 starts from stage 1's E: must not matter)
+  const char *g0_ = std::getenv("TRK_G0");
+  const Real g1 = 1.0/imex_sdirk2::Gamma() - 2.0;
+  const bool g0 = pxc && g0_ != nullptr && pmy_pack->pmesh->ncycle >= std::atoi(g0_);
   cln_ysl = -1;   // (a new E_k)
   SolveFor("cln_iter0", nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -293,6 +297,7 @@ void RadiationVet::FirstIterate() {
                      ((ei > 0.0) ? 4.0*hc*op(m,VET_OP_P,k,j,i)*arad_*SQR(SQR(tk))/ei
                                  : 0.0);
       ep = eo + h*(ks1(m,VET_T2_E,k,j,i) + z*ks2(m,VET_T2_E,k,j,i))/(1.0 + z);
+      if (g0) ep = eo - g1*h*ks1(m,VET_T2_E,k,j,i);
     }
     w(m,CLW_RR,k,j,i) = 0.0;
     // (the momentum change too, h K: pass 0's E pays its work (v + dm/rho).dm, and the
