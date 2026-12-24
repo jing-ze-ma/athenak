@@ -167,12 +167,15 @@ static void FceilDir(const SA *px, const FaceTabGrid &g) {
 //! fe = gl E_L - gr E_R; f the rays' whole flux; gc the part moving gas carries (CarryShare).
 //! T = 2 int mu e^-(t_L + t_R)/mu: the light that crosses both halves keeps the lines' own
 //! sum f0.  TRK_FF: all of f0; = 2: what f0 was above this law at the sweep, by the depths the
-//! lines saw (sfd, FaceHold), is added to the law at the present depths: f0 itself where no
-//! opacity has changed, and a flux that answers a cell's opacity at once.  f0 alone went on by
-//! the old opacity while the cell's own changed in the step: a cool cell on a steep opacity
-//! took ten times its light in one step
+//! lines saw (sfd, FaceHold), is added to the law at the present depths, per what the face lets
+//! through for each E (cg: 4/3 over the depth where opaque, both half ranges where thin): f0
+//! itself where no opacity has changed, a flux that answers a cell's opacity at once, and a
+//! part of the law's own size at any depth.  f0 alone went on by the old opacity while the
+//! cell's own changed in the step: a cool cell on a steep opacity took ten times its light in
+//! one step
 
 struct FaceLight {
+  Real cg = 0.0;
   Real hl = 0.0, hr = 0.0, gl = 0.0, gr = 0.0, fe = 0.0, f = 0.0, gc = 0.0;
   Real el = 0.0, er = 0.0;   // (E of the lines' source, both cells)
 };
@@ -256,7 +259,8 @@ bool FaceLightOf(const SA &x, const X3V &x3v, const int n, const int m, const in
   o.hl = (ql > 0.0) ? hl*fmax(ol, 0.0)/ql*jl : 0.0;
   o.hr = (qr > 0.0) ? hr*fmax(or_, 0.0)/qr*jr : 0.0;
   const Real fn = fs + o.hl - o.hr + fv;
-  const Real fd = law ? 0.0 : (x.sfd.extent_int(0) > 0) ? x.sfd(m,n,k,j,i) : f0 - fn;
+  o.cg = fmax(gl, 0.0) + fmax(gr, 0.0) + 2.0*(o.hl + o.hr)/(jl + jr);
+  const Real fd = law ? 0.0 : (x.sfd.extent_int(0) > 0) ? x.sfd(m,n,k,j,i)*o.cg : f0 - fn;
   o.f = law ? fn : fn + (x.sff ? fd + tt*(f0 - fn - fd) : tt*(f0 - fn));
   o.gl = fmax(gl, 0.0);
   o.gr = fmax(gr, 0.0);
@@ -285,7 +289,7 @@ static void FaceHoldDir(const SA *px, const FaceTabGrid &g, const X3V &x3v_,
     const Real f0 = BracketFace(x, n, m, k, j, i);
     FaceLight fs;
     if (jl > 0.0 && jr > 0.0 && FaceLightOf(x, x3v, n, m, k, j, i, jl, jr, f0, fs, true)) {
-      d(m,n,k,j,i) = f0 - fs.f;
+      if (fs.cg > 0.0) d(m,n,k,j,i) = (f0 - fs.f)/fs.cg;
     }
   });
 }
