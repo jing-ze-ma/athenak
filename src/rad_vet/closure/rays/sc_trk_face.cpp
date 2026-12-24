@@ -6,7 +6,9 @@
 //! \file sc_trk_face.cpp
 //! \brief TEST ray_trk_sf: a cell's S up to its faces for the lines (sc_trk.cpp):
 //!   S_f = S + s (E_f - E) >= 0, s = dS/dE of gas in balance with its light (1; T held: the
-//!   scattered part), E_f = r (the line in tau between the two centres' E).
+//!   scattered part), E_f = r (the line in tau between the two centres' E), r = J_f over
+//!   the same line of the sweep's J (over E's it runs away where E is not yet the light's:
+//!   the start in cold gas).
 //! r is the light found at the face by the last sweep over that line (TrkFaceLight: a36f's
 //! FzFaceLight, ac165dbab, the same law as today's rays' FZ_S5 = 5), so S_f follows the
 //! new E at once and only the shape r lags
@@ -74,12 +76,13 @@ void RadiationVet::TrkFaceLight() {
       if (!IsBoundaryFace(x, dir, m, kf, jf, fi)) {
         Real wl, wr, tg[4], hw[2];
         HcTauW(x, dir, m, kf, jf, fi, wl, wr, tg, hw);
-        Real lt = 0.0, b[2] = {0.0, 0.0}, t[2], e[2], s[2], g[2];
+        Real lt = 0.0, b[2] = {0.0, 0.0}, t[2], e[2], s[2], g[2], q[2];
         for (int z = 0; z < 2; ++z) {
           const int kc = kf - (1 - z)*dk, jc = jf - (1 - z)*dj, ic = fi - (1 - z)*di;
           const Real jr = fmax(x.cs(m,CLN_JR,kc,jc,ic), 0.0);
           t[z] = hw[z]*exp(cv(m,0,kc,jc,ic));
           e[z] = fz(m,1,kc,jc,ic)*jr;
+          q[z] = jr;
           s[z] = fz(m,0,kc,jc,ic)*jr;
           g[z] = fz(m,5,kc,jc,ic);
           Real bn = 0.0;   // (beta along the face's normal)
@@ -108,6 +111,7 @@ void RadiationVet::TrkFaceLight() {
         }
         const Real tt = t[0] + t[1];
         const Real el = (tt > 0.0) ? (e[0]*t[1] + e[1]*t[0])/tt : 0.5*(e[0] + e[1]);
+        const Real jl = (tt > 0.0) ? (q[0]*t[1] + q[1]*t[0])/tt : 0.5*(q[0] + q[1]);
         const Real eo = fz(m,6+f,k,j,i)*el;
         Real c[2];   // 1 - a
         for (int z = 0; z < 2; ++z) {
@@ -117,7 +121,7 @@ void RadiationVet::TrkFaceLight() {
         }
         const Real de = c[0] + c[1] - c[0]*c[1];   // 1 - a_L a_R
         const Real en = (de > 0.0) ? (lt + (0.5*(c[0] + c[1]) - c[0]*c[1])*eo)/de : eo;
-        rn = (el > 0.0) ? en/el : 1.0;
+        rn = (jl > 0.0) ? en/jl : 1.0;   // (over the sweep's own J: a number of the rays)
       }
       fz(m,6+f,k,j,i) = rn;
     }
