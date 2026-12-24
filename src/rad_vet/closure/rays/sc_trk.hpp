@@ -964,12 +964,6 @@ void TrkNodes(TrkData &D, const bool dop);  // (ray_trk_wall: cs -> nw)
 void TrkNodesOf(TrkData &D, const bool dop, const int i0, const int i1);   // (td: co, rt, eg)
 void TrkWindow(TrkData &D, const bool dop, const int ib);
 void TrkNodesCount(const TrkData &D);
-// the share of a cell's light J that is the gas's own, alike in all directions but for the slope of
-// S: 1 less the square of the mean |I - S|/J (c1: TRK_C1).  The square: light S - n.grad S/chi is
-// all the gas's own, and its first order must not count; where half the sky is dark the mean is 1
-KOKKOS_INLINE_FUNCTION Real TrkOwn(const Real c1, const Real j) {
-  return (c1 < j) ? 1.0 - (c1/j)*(c1/j) : 0.0;
-}
 void TrkShellSet(TrkData &D);
 void TrkShellLanes(TrkData &D, const bool dop);
 void TrkShellStar(TrkData &D, const bool dop);

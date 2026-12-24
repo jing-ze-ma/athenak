@@ -2379,8 +2379,6 @@ void TrkNodes(TrkData &D, const bool dop) {
     D.dp = DvceArray1D<float>("trk_dp", 6*nt);
   }
   auto dp = D.dp;
-  // (TEST TRK_LS: the depth's profile between two centres from ln S, not from the gas's T)
-  const bool lns = (std::getenv("TRK_LS") != nullptr);
   Kokkos::parallel_for("trk_nodes", Kokkos::RangePolicy<DevExeSpace,
                        Kokkos::IndexType<int64_t>>(0, nt),
   KOKKOS_LAMBDA(const int64_t t) {
@@ -2401,8 +2399,7 @@ void TrkNodes(TrkData &D, const bool dop) {
       auto own = [&](const int64_t c) {
         const TrkCell y = cs(c);
         return Gas{log(static_cast<Real>(y.chi)),
-                   lns ? log(fmax(static_cast<Real>(y.s), 1.0e-300)) : eg(ne*c+4), eg(ne*c+2),
-                   eg(ne*c+3)};
+                   eg(ne*c+4), eg(ne*c+2), eg(ne*c+3)};
       };
       auto gas = [&](const TrkPos &x) {return own(one ? ce.Cell(x)/ce.n : ce.Cell(x));};
       auto side = [&](const TrkPos &x) {   // (as column: finer cells by their mean)
@@ -4206,8 +4203,6 @@ void RadiationVet::TrkClosure() {
   auto sc = D.cs;
   auto ar = D.ar;
   const int n1 = D.n1, ic = D.ic, i00 = D.i0;
-  const bool cm = D.wall && (std::getenv("TRK_CM") != nullptr) &&
-                  (std::getenv("TRK_CK") == nullptr);
   const Real w4 = D.w/(4.0*M_PI);
   auto valid = cln_v;
   auto iw_ = iw;
@@ -4261,8 +4256,6 @@ void RadiationVet::TrkClosure() {
   const SolveArgs *px = DevArgs(MakeArgs(), 3);
   auto x3v = pmy_pack->pcoord->x3v;
   const Real ic_ = 1.0/c_light;
-  const bool eqi = (std::getenv("TRK_IJ") != nullptr);   // (TEST: all of J mended, not TrkUniform)
-  const bool bjo = (std::getenv("TRK_IK") != nullptr);
   auto hr = D.hr;
   Kokkos::View<Real *, DevMemSpace> rs("trk_rs", rz ? 80 : 1);
   par_for("trk_closure", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke,
@@ -4413,15 +4406,14 @@ void RadiationVet::TrkClosure() {
     // (a moment: the sampled one of I - J, J's exact)
     // (ray_trk_shell: less what the lines add to the shell-mean light's)
     // (of the star's light the cell holds what its darkest pair of half ranges does, TrkUniform:
-    // a cell lit from one side took the correction of both; TEST TRK_IK: by J alone, as before)
+    // a cell lit from one side took the correction of both)
     const Real b_ = kn ? TrkCommon(ut(TRK_J), ke(TRK_J,c)) : 0.0;
-    const Real b = (b_ > 0.0 && !bjo) ? TrkUniform(ut, [&](const int s) {return ke(s,c);}, b_) : b_;
+    const Real b = (b_ > 0.0) ? TrkUniform(ut, [&](const int s) {return ke(s,c);}, b_) : b_;
     // (J': file head; what it takes out of J, the isotropic share of K and H+- loses too,
     // so that D's trace is 1 and the flux in thick gas is S's own difference)
-    // (TRK_CM: of the light as at the cell's centre the share that is the gas's own: TrkOwn)
-    const Real xj = ut(TRK_X)/static_cast<Real>(sc(t).chi)*(cm ? TrkOwn(ut(TRK_C1), jm) : 1.0);
+    const Real xj = ut(TRK_X)/static_cast<Real>(sc(t).chi);
     const Real xk = kn ? xj - b*kt(TRK_X,c) : xj;
-    const Real ju = eqi ? jm : TrkUniform(ut, [&](const int s) {return iso(s,c);}, jm);
+    const Real ju = TrkUniform(ut, [&](const int s) {return iso(s,c);}, jm);
     auto mo = [&](const int s) {
       const Real y = ut(s) + ju*(TrkEven(s) - iso(s,c)) - xk*TrkEven(s);
       return kn ? y - b*kt(s,c) : y;
