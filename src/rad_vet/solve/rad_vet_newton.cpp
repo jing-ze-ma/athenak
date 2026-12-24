@@ -404,8 +404,11 @@ void RadiationVet::StageOpacity() {
 
 void RadiationVet::PassRows(const SolvePass &p) {
   const radvet::PhaseMark ph_mark("ph:mom_rows");
-  // after FaceDonor the lateral sums of E_k are its
+  // after FaceDonor the lateral sums of E_k are its.  Pass 0's first row: FirstPass has
+  // made beta, its lateral sums and p dV of this very iterate (cln_bkeep)
+  cln_bkeep = p.n == 0 && !p.clos && !p.opr;
   RightHandSide(false, !(p.n > 0 && cln_xd_on), p.n > 0 || !cln_feedback);
+  cln_bkeep = false;
   // the first iterate's T from the pass's gas row, then its RHS
   if (p.n == 0 && cln_feedback) {
     NewtonUpdate();   // (X is E_k: E_k and its lateral sums stay)
