@@ -80,5 +80,31 @@ Real VetKirch(const Real lxa, const Real lsa, const Real lka, const Real ga,
   return (Kokkos::isfinite(f) && f > 0.0) ? f : 1.0;
 }
 
+//! \fn VetFollow
+//! \brief (TEST TRK_TH = 1) q -> ln E_a/E_b of the light, and the share of r = ln kappa_a/
+//! kappa_b that T has on the light's way.  VetKirch lets chi follow T between the centres
+//! because there T follows the light (F constant, a T^4 = E).  Where a T^4 changes by e^qt
+//! and E by e^q only, the light explains the share q/qt of the change of T (0 .. 1); the
+//! rest is no profile the light sees: each half keeps its own chi.  Opaque gas has E = a T^4:
+//! 1, VetKirch as before; transparent gas, whose T owes nothing to the light: t_a + t_b
+KOKKOS_INLINE_FUNCTION
+Real VetFollow(const Real q, const Real qt) {
+  return (qt == 0.0) ? 1.0 : fmax(fmin(q/qt, 1.0), 0.0);
+}
+
+//! \fn VetKirchL
+//! \brief VetKirch with the light's ln E (le) and the gas's 4 ln T (ls)
+KOKKOS_INLINE_FUNCTION
+Real VetKirchL(const Real lxa, const Real lsa, const Real lea, const Real lka, const Real ga,
+               const Real lxb, const Real lsb, const Real leb, const Real lkb, const Real gb,
+               const Real ta, const Real tb) {
+  const Real q = lea - leb;
+  const Real r = VetFollow(q, lsa - lsb)*
+                 (lka - lkb + 0.5*(ga + gb)*((lxb - lkb) - (lxa - lka)));
+  if (r == 0.0 || !(ta + tb > 0.0)) {return 1.0;}
+  const Real f = VetF1(q)/VetF1(q - r)*(ta*exp(-r) + tb)/(ta + tb);
+  return (Kokkos::isfinite(f) && f > 0.0) ? f : 1.0;
+}
+
 }  // namespace radvet
 #endif  // RAD_VET_MATTER_RAD_VET_KIRCH_HPP_

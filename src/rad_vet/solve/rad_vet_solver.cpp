@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <array>
 #include <cmath>
+#include <cstdlib>
 #include <functional>
 #include <iostream>
 #include <limits>
@@ -595,7 +596,7 @@ void RadiationVet::KirchFaces() {
   if (cln_kd.extent_int(0) != nmb1 + 1) {
     cln_kd = DvceArray5D<Real>("cln_kd", nmb1 + 1, 3, n3, n2, n1);
   }
-  auto c = ScratchView<DvceArray5D<Real>>("cln_kdc", nmb1 + 1, 4, n3, n2, n1);
+  auto c = ScratchView<DvceArray5D<Real>>("cln_kdc", nmb1 + 1, 5, n3, n2, n1);
   auto f = cln_kd;
   FluidRef fl = FluidRef::Get(pmy_pack);
   auto uh = fl.u0;
@@ -607,7 +608,7 @@ void RadiationVet::KirchFaces() {
   const VetOpacTab ot = otab;
   const Real kp = kappa_p, kev = kappa_e, kf = kappa_f, ks_ = kappa_s;
   const Real rref = opac_rho_ref, tref = opac_t_ref, aa = opac_a, bb = opac_b;
-  const bool kph = KirchPhi();
+  const bool kph = KirchPhi(), thl = (std::getenv("TRK_TH") != nullptr);
   DvceArray5D<Real> rs;
   if (kph) rs = KirchShare();
   par_for("cln_kdc", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
@@ -615,11 +616,12 @@ void RadiationVet::KirchFaces() {
     const Real d = uh(m,IDN,k,j,i), t = fb ? w(m,CLW_T,k,j,i) : iw_(m,VET_IW_TP,k,j,i);
     c(m,0,k,j,i) = log(fmax(op(m,VET_OP_T,k,j,i), 1.0e-300));
     c(m,1,k,j,i) = 4.0*log(fmax(t, 1.0e-300));
+    c(m,4,k,j,i) = log(fmax(fb ? w(m,CLW_EK,k,j,i) : iw_(m,VET_IW_EN,k,j,i), 1.0e-300));
     c(m,2,k,j,i) = log(fmax(op(m,VET_OP_T,k,j,i), 1.0e-300)/d);
     c(m,3,k,j,i) = VetKapSlope(otype, ot, eos, d, t, kp, kev, kf, ks_, rref, tref, aa, bb);
     if (kph) c(m,3,k,j,i) = VetRhoSlope(c(m,3,k,j,i), rs(m,0,k,j,i), rs(m,1,k,j,i));
   });
-  GhostFill(c, 0, 4, true);
+  GhostFill(c, 0, 5, true);
   Kokkos::deep_copy(DevExeSpace(), f, 1.0);
   const SolveArgs *px = DevArgs(MakeArgs(), 0);
   for (int dir = 0; dir < 3; ++dir) {
@@ -634,6 +636,13 @@ void RadiationVet::KirchFaces() {
       Real wl, wr, tg[4], hw[2];
       HcTauW(x, dir, m, k, j, i, wl, wr, tg, hw);
       // (the ghosts' opacity is not filled yet: chi from c)
+      if (thl) {
+        f(m,dir,k,j,i) = VetKirchL(c(m,0,kl,jl,il), c(m,1,kl,jl,il), c(m,4,kl,jl,il),
+                                   c(m,2,kl,jl,il), c(m,3,kl,jl,il), c(m,0,k,j,i),
+                                   c(m,1,k,j,i), c(m,4,k,j,i), c(m,2,k,j,i), c(m,3,k,j,i),
+                                   hw[0]*exp(c(m,0,kl,jl,il)), hw[1]*exp(c(m,0,k,j,i)));
+        return;
+      }
       f(m,dir,k,j,i) = VetKirch(c(m,0,kl,jl,il), c(m,1,kl,jl,il), c(m,2,kl,jl,il),
                                 c(m,3,kl,jl,il), c(m,0,k,j,i), c(m,1,k,j,i),
                                 c(m,2,k,j,i), c(m,3,k,j,i), hw[0]*exp(c(m,0,kl,jl,il)),

@@ -343,7 +343,8 @@ void TrkShellTell(TrkData &D, const Real top) {
   auto iv = D.iv;
   auto ar = D.ar;
   auto cs = D.mn->cs;
-  const bool cm = D.wall && (std::getenv("TRK_CM") != nullptr);
+  const bool cm = D.wall && (std::getenv("TRK_CM") != nullptr) &&
+                  (std::getenv("TRK_CK") == nullptr);
   const bool eqi = (std::getenv("TRK_IJ") != nullptr);
   // a cell's moment s a unit J, uniform light's error off (TrkUniform)
   auto of = [=] KOKKOS_FUNCTION(const int s, const int c, const Real j) {

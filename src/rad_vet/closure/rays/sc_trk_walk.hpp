@@ -89,6 +89,14 @@ void TrkGH(const TrkSer &k, const TrkReal d, TrkReal &t, TrkReal &p, TrkReal &h)
   }
 }
 
+// the share of a direction's light that the gas emits itself within a depth d, the mean over it
+KOKKOS_INLINE_FUNCTION
+TrkReal TrkLocal(const TrkSer &k, const TrkReal d) {   // 1 - (1 - e^-d)/d
+  TrkReal t, p, h;   // (by the half's numbers: no two nearly equal ones subtracted)
+  TrkGH(k, TrkReal(0.5)*d, t, p, h);
+  return TrkReal(0.5)*d*(h + TrkReal(0.5)*p*p);
+}
+
 // a crossing of depth d, source y S (S linear, Sa to Sb), entered with I - Sa = D: the
 // exit's I - Sb and the mean I - (Sa + Sb)/2
 KOKKOS_INLINE_FUNCTION   // (t, p, h: TrkGH's of its depth)
@@ -311,6 +319,8 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   // (TEST TRK_RD: S's shape whole in J'; TRK_OS: TrkBook)
   const bool cm = (std::getenv("TRK_CM") != nullptr);   // (TrkBook)
   const bool own = (std::getenv("TRK_OS") != nullptr) || cm;
+  // (TEST TRK_FOOT: the light the lines begin with, off by this share: poison)
+  const TrkReal foot = std::getenv("TRK_FOOT") ? std::atof(std::getenv("TRK_FOOT")) : 0.0;
   const bool rdw = (std::getenv("TRK_RD") != nullptr) && !own;
   auto b0 = D.b0;
   auto sr = D.sr, se = D.se;
@@ -588,6 +598,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         } else {
           Dp = c.xa*(c.sin - dT/c.d) - Sa;
         }
+        Dp += foot*Sa;
         if constexpr (TD) {   // (the pasts' the same, and the lag at rest with them)
           const TrkTwo hv = lag();
           // (d_: the change of S - S_V over the crossing, TW: by its first half; Tm, dm_: the
@@ -652,9 +663,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         // (TRK_OS: S's shape goes out of the light itself, by the share kept, below)
         const TrkReal wd_ = 0.5*yi*((1 - c.d1*th)*r1 + (1 - c.d2*th)*r2);
         if (own) {
-          TrkReal t1, t2;
-          TrkGH(ks, 0.5*c.d, t1, t2, h);
-          sx = c.xa*c.vx*(0.5*c.d*(h + 0.5*t2*t2));
+          sx = c.xa*c.vx*TrkLocal(ks, c.d);
         }
         qs(static_cast<int64_t>(c.e)*n3 + c.k) = own ? wd_ : c.vx + wd_;
       } else if constexpr (GW >= TRK_WALL) {   // (S linear in depth over each half: t, p, h are a half's)
@@ -952,15 +961,30 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
   // whoever emitted it; the rest has a direction, and a few lines' places say nothing about it
   // (TrkOwn).  Light >= 0 stays so in every crossing, wherever a cell's lines run; where it
   // fills S the lines' places drop out of J' whole.  K and H lose the isotropic share of that
-  // change (TRK_X))
+  // change (TRK_X).
+  // TEST TRK_CK: one centred light for J', K, H and C1.  Of a direction's light the gas emits the
+  // share a = 1 - (1 - e^-t)/t within the cell's own chord through its centre, t = chi_l V/
+  // max(A_f |n.n_f|): that much has S's slope, i loses a sl.  Linear in the light and in S; both
+  // ways of a line lose the same, so H stays S's own difference.  (By the crossing's own depth
+  // instead a short one through a corner keeps its neighbour's light at its place: E/J 2e-5 off
+  // in a linear S; by min(i, S)/max(i, S) star light as bright as S is moved: vacuum J .0032
+  // for .0012.  K/J read raw held S's slope times the few lines' places and directions, C1 the
+  // slope itself as a distance from thermal light.  The same share of the depth's part of J'
+  // (TRK_LD, X): the depth between two centres is that of light that diffuses, light that
+  // crosses a thin cell from elsewhere is there whole, whatever its neighbours' kappa)
   const bool cm = (GW >= TRK_WALL) && (std::getenv("TRK_CM") != nullptr);
+  const bool ck = cm && (std::getenv("TRK_CK") != nullptr);
+  const bool nn = ck && (std::getenv("TRK_NN") != nullptr);
+  Kokkos::View<Real[5], DevExeSpace> ng("trk_ng");
+  const TrkSer ks;
+  auto ar = D.ar;
   const bool own = (GW >= TRK_WALL) && !D.ld && (cm || std::getenv("TRK_OS") != nullptr);
   auto wn = D.nw;   // (nws values a cell from slot cw on)
   const int64_t cw = D.nw0/n3, nws = D.nws;
   auto ct = D.cs;
   Kokkos::parallel_for("trk_book", Kokkos::RangePolicy<DevExeSpace>(tm, std::max(t1, tm)),
   KOKKOS_LAMBDA(const int t) {
-    (void) ne; (void) qs;
+    (void) ne; (void) qs; (void) ks; (void) ng;
     const int c = t/n3, k = t % n3;   // (the slot, the lane)
     const TrkSlt pl = ce.sl(c);
     if constexpr (GW % TRK_WALL == TRK_CART) {if (ce.Off(ce.Pos(t))) {return;}}
@@ -985,7 +1009,11 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
     constexpr int la = 4;
     TrkReal ia[la+1] = {};
     float xa[la+1] = {};
-    Real s0 = 0.0, s1 = 0.0, s2 = 0.0, Y = 0.0;
+    Real s0 = 0.0, s1 = 0.0, s2 = 0.0, Y = 0.0, af[3] = {0.0, 0.0, 0.0}, ln = 0.0;
+    if (ck) {
+      const TrkArea A = ar(pl.r);
+      af[0] = 0.5*(A.r0 + A.r1); af[1] = 0.5*(A.t0 + A.t1); af[2] = 0.5*(A.p0 + A.p1);
+    }
     if (cm) {   // (a quarter of S's rises)
       const float *w = &wn((static_cast<int64_t>(t/n3) - cw)*nws*n3 + t % n3);
       s0 = TrkNodeSlope(w, n3, 0); s1 = TrkNodeSlope(w, n3, 1); s2 = TrkNodeSlope(w, n3, 2);
@@ -1002,7 +1030,7 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
     #pragma unroll (2)
     for (; e < e1; ++e) {
       ask(la, (e + la < e1) ? e + la : e1 - 1);
-      Real i0 = ia[0];
+      Real i0 = ia[0], sh = 1.0;
       TrkRec g = rec(e);
       g.x[0] = xa[0];
       Real vx;
@@ -1023,7 +1051,24 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
         const Real b0 = 1.0 - fma(n2, x.b[2], fma(n1_, x.b[1], n0*x.b[0])), b2 = b0*b0;
         const Real sl = fma(g.x[2], s2, fma(g.x[1], s1, g.x[0]*s0));
         const Real so = x.s + sl, b4 = b2*b2;
-        Y = fma(L*x.chi, (so > 0.0 && i0*b4 < so) ? i0*(sl/so) : sl/b4, Y);
+        if (ck) {
+          Real nc = n2;
+          if constexpr (GW % TRK_WALL == TRK_CS) {nc = fma(cn, n1_, sn*n2);}
+          sh = TrkLocal(ks, x.chi*b0/(iv(c)*Kokkos::fmax(af[0]*Kokkos::fabs(n0),
+                            Kokkos::fmax(af[1]*Kokkos::fabs(n1_), af[2]*Kokkos::fabs(nc)))));
+          i0 -= sl/b4*sh;
+          if (nn) {   // (TEST: how often the light goes below 0, and how much of it)
+            Kokkos::atomic_add(&ng(0), 1.0);
+            Kokkos::atomic_add(&ng(3), L*Kokkos::fabs(i0));
+            if (i0 < 0.0) {
+              Kokkos::atomic_add(&ng(1), 1.0);
+              Kokkos::atomic_add(&ng(2), -L*i0);
+              ln -= L*i0;
+            }
+          }
+        } else {
+          Y = fma(L*x.chi, (so > 0.0 && i0*b4 < so) ? i0*(sl/so) : sl/b4, Y);
+        }
       }
       const Real a0 = L*i0;
       Real v[3] = {n0, n1_, n2};   // (as r is where the light is)
@@ -1064,16 +1109,19 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
         }
       }
       // (the mean S along the crossing less x.s; the cell's own is x.o above that)
-      const Real vs = vx + x.s, ub = fma(n2, x.b[2], fma(n1_, x.b[1], n0*x.b[0]));
+      const Real vs = (ck ? 0.0 : vx) + x.s, ub = fma(n2, x.b[2], fma(n1_, x.b[1], n0*x.b[0]));
       const Real g0 = 1.0 - ub, r0 = TrkInv(g0*g0), y0 = r0*r0;
       // (C1: the light against the source of its own crossing: what a cell's S changes
       // across it is no distance from thermal light, an opaque cell on a steep S is thick)
       C1 = fma(L, Kokkos::fabs(fma(-vs, y0, i0)), C1);
-      X = fma(L*x.chi*(vx - x.o), g0*y0, X);   // (chi_l (S_l - S_c,l))
+      X = fma(L*x.chi*sh*(vx - x.o), g0*y0, X);   // (chi_l (S_l - S_c,l))
     }
     Real m[TRK_F] = {J, K1, K2, K5, hp0, hp1, hp2, hm0, hm1, hm2, m0, m1, m2, p0, p1,
                            p2, p3, p4, p5, p6, p7, p8, C1, X};
-    if (cm) {   // (X so far, the depth's part, is taken out here; the closure takes the rest)
+    if (nn && ln > 0.0) {   // (the cell's worst: its light below 0 over |J| of this way)
+      Kokkos::atomic_max(&ng(4), ln/Kokkos::fmax(Kokkos::fabs(J), 1.0e-300));
+    }
+    if (cm && !ck) {   // (X so far, the depth's part, is taken out here; the closure takes the rest)
       const Real y = X/static_cast<Real>(ct(t).chi);
       for (int r = 0; r < TRK_C1 && y != 0.0; ++r) {m[r] -= y*((r == TRK_J) ? 1.0 : TrkEven(r));}
       m[TRK_X] = Y;
@@ -1087,6 +1135,17 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
       y = (add ? y : 0.0) + m[r];
     }
   });
+  if (nn) {
+    static Real sum[5] = {0.0, 0.0, 0.0, 0.0, 0.0};
+    static int calls = 0;
+    auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), ng);
+    for (int q = 0; q < 4; ++q) {sum[q] += h(q);}
+    sum[4] = std::max(sum[4], h(4));
+    if ((++calls % 20) == 0) {
+      std::printf("TRK_NN crossings %g below 0 %g light %g of %g, worst cell %g\n", sum[0], sum[1],
+                  sum[2], sum[3], sum[4]);
+    }
+  }
   if (!sides) {return;}
   // the faces: a low one takes its two cells' exits, a high one that no cell above keeps
   // its own cell's (across a pole both)

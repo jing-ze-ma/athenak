@@ -2380,6 +2380,7 @@ void TrkNodes(TrkData &D, const bool dop) {
   auto dp = D.dp;
   // (TEST TRK_LS: the depth's profile between two centres from ln S, not from the gas's T)
   const bool lns = (std::getenv("TRK_LS") != nullptr);
+  const bool thl = (std::getenv("TRK_TH") != nullptr);   // (TEST: VetFollow)
   Kokkos::parallel_for("trk_nodes", Kokkos::RangePolicy<DevExeSpace,
                        Kokkos::IndexType<int64_t>>(0, nt),
   KOKKOS_LAMBDA(const int64_t t) {
@@ -2396,12 +2397,12 @@ void TrkNodes(TrkData &D, const bool dop) {
     };
     float ph[6] = {1.0f, 1.0f, 1.0f, 1.0f, 1.0f, 1.0f};
     if (ld) {   // (the depths to the six neighbours' centres, VetKirch; none there: 1)
-      struct Gas {Real x, s, k, g;};   // (ln chi, 4 ln T, ln kappa, its slope)
+      struct Gas {Real x, s, k, g, e;};   // (ln chi, 4 ln T, ln kappa, its slope)
       auto own = [&](const int64_t c) {
         const TrkCell y = cs(c);
         return Gas{log(static_cast<Real>(y.chi)),
                    lns ? log(fmax(static_cast<Real>(y.s), 1.0e-300)) : eg(ne*c+4), eg(ne*c+2),
-                   eg(ne*c+3)};
+                   eg(ne*c+3), log(fmax(eg(ne*c), 1.0e-300))};
       };
       auto gas = [&](const TrkPos &x) {return own(one ? ce.Cell(x)/ce.n : ce.Cell(x));};
       auto side = [&](const TrkPos &x) {   // (as column: finer cells by their mean)
@@ -2413,7 +2414,7 @@ void TrkNodes(TrkData &D, const bool dop) {
           return gas(a);
         }
         const int q = n2/n0;
-        Gas o = {0.0, 0.0, 0.0, 0.0};
+        Gas o = {0.0, 0.0, 0.0, 0.0, 0.0};
         for (int b = 0; b < q*q; ++b) {
           a.j = x.j*q + b/q;
           a.k = x.k*q + b % q;
@@ -2422,6 +2423,7 @@ void TrkNodes(TrkData &D, const bool dop) {
           o.s += e.s/(q*q);
           o.k += e.k/(q*q);
           o.g += e.g/(q*q);
+          o.e += e.e/(q*q);
         }
         return o;
       };
@@ -2441,6 +2443,11 @@ void TrkNodes(TrkData &D, const bool dop) {
           if (ce.Off(x)) {continue;}
         }
         const Gas g = (f < 2) ? side(x) : gas(x);
+        if (thl) {
+          ph[f] = static_cast<float>(VetKirchL(g0.x, g0.s, g0.e, g0.k, g0.g, g.x, g.s, g.e,
+                                               g.k, g.g, h0*exp(g0.x), h1*exp(g.x)));
+          continue;
+        }
         ph[f] = static_cast<float>(VetKirch(g0.x, g0.s, g0.k, g0.g, g.x, g.s, g.k, g.g,
                                             h0*exp(g0.x), h1*exp(g.x)));
       }
@@ -4204,7 +4211,8 @@ void RadiationVet::TrkClosure() {
   auto sc = D.cs;
   auto ar = D.ar;
   const int n1 = D.n1, ic = D.ic, i00 = D.i0;
-  const bool cm = D.wall && (std::getenv("TRK_CM") != nullptr);
+  const bool cm = D.wall && (std::getenv("TRK_CM") != nullptr) &&
+                  (std::getenv("TRK_CK") == nullptr);
   const Real w4 = D.w/(4.0*M_PI);
   auto valid = cln_v;
   auto iw_ = iw;
