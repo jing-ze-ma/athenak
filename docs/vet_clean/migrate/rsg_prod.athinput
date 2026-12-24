@@ -282,7 +282,6 @@ closure_ray_min                 = 0.001                   # default (named by PR
 newton_conv_kappa               = 1                       # default (named by PRODC)
 steady_init                     = given                   # default (named by PRODC)
 vet_gd_band_exact               = 1                       # default (named by PRODC)
-ray_cut_r                       = 0.003                   # default (named by PRODC)
 
 <problem>
 star_ic_eint_from_t      = true                                                                                                               # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)

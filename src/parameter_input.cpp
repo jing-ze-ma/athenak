@@ -1041,7 +1041,7 @@ void ParameterInput::ReportUnreadParameters() {
       {"rad_vet", "face_surface", "false"}, {"rad_vet", "face_donor_both", "false"},
       {"rad_vet", "face_in", "false"},
       {"rad_vet", "ray_slope", "false"}, {"rad_vet", "ray_book", "false"},
-      {"rad_vet", "ray_gas_root", "false"},
+      {"rad_vet", "ray_gas_root", "true"}, {"rad_vet", "closure_line_limit", "true"},
       {"rad_vet", "ray_book_face_f", "false"},
       {"hydro", "wb_ext_ref", "false"}, {"mhd", "wb_ext_ref", "false"},
       {"hydro", "wb_ext_keep", "false"}, {"mhd", "wb_ext_keep", "false"} };

@@ -360,8 +360,8 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // surface, not from its centre (SurfaceFace)
     auto named = [&](const char *key) {return pin->DoesParameterExist("rad_vet",key);};
     if (named("face_surface")) cln_fsf = pin->GetBoolean("rad_vet","face_surface");
-    // ray_gas_root (read only when named): the rays' gas-radiation exchange from the root
-    // of the gas row at the rays' own E0, flux and opacities (VetRaySource)
+    // ray_gas_root (read only when named; default true): the rays' gas-radiation exchange
+    // from the root of the gas row at the rays' own E0, flux and opacities (VetRaySource)
     if (named("ray_gas_root")) ray_groot = pin->GetBoolean("rad_vet","ray_gas_root");
     // face_donor_both (read only when named): the rays' face flux by depth takes both
     // cells as donors, each by its half range: no jump where the net flux changes sign
@@ -386,8 +386,8 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
         RadVetFatal("<rad_vet>/closure_redo_relax must be in (0, 1]");
       }
     }
-    // closure_line_limit (read when named; default off): the closure line's step past the
-    // last set only at the share that the trend before it holds (ClosureTrend)
+    // closure_line_limit (read only when named; default true): the closure line's step past
+    // the last set only at the share that the trend before it holds (ClosureTrend)
     if (named("closure_line_limit")) {
       cln_llim = pin->GetBoolean("rad_vet","closure_line_limit");
     }

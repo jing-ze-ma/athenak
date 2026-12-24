@@ -666,6 +666,7 @@ class RadiationVet {
   // beta: CLW_BT, CLW_RE only; lat false: CLW_L holds E_k's lateral sums
   void RightHandSide(const bool beta = false, const bool lat = true,
                      const bool faces = true);
+  bool cln_bkeep = false;   // (its beta, lateral sums and p dV stand: PassRows)
   void PreconditionerSetup();
   void Precondition(const int src, const int dst);
   MgLevel GetMgLevel(const int l);
@@ -806,7 +807,7 @@ class RadiationVet {
   bool cln_fsf = false;         // face_surface
   bool cln_alg = false;         // advect_light = gas: E carried as the gas is (AdvectLight),
   int cln_edep = 1;             //   the depth of E_k's ghosts (its slopes: 2)
-  bool ray_groot = false;       // ray_gas_root
+  bool ray_groot = true;        // ray_gas_root
   bool cln_fdb = false;         // face_donor_both
   static constexpr bool cln_walk = false;   // (the side cells' walk: removed, ray_walk)
   bool cln_rslope = false;      // ray_slope
@@ -975,7 +976,7 @@ class RadiationVet {
   // with the set (ClosureTrend): of cln_mc's (cln_lc), of cln_mn's (cln_ln); cln_lg:
   // cln_ln with ghosts, from stage 1 on (a face takes its two cells' smaller one), then
   // J of the line's two sets (LineShare)
-  bool cln_llim = false;
+  bool cln_llim = true;
   DvceArray4D<float> cln_lc, cln_ln;
   DvceArray5D<Real> cln_lg;
   Real cln_tp = 1.0e300;   // cln_mo's time where it is a set the trend may read

@@ -113,7 +113,7 @@ from $E = 1$ on there are only rays. The shares follow the state in every sweep 
 where a deep region with a steep source appears. (A shell that changed over at once left an error of
 first order in time.)
 
-With `ray_cut_err` $= e > 0$ (default 0) one evacuated plume cell does not hold the whole star's cut down. $R$ of a shell is
+With `ray_cut_err` $= e > 0$ (default $10^{-4}$) one evacuated plume cell does not hold the whole star's cut down. $R$ of a shell is
 then the area mean $\langle R^4\rangle^{1/4}$ over its cells and $e^{-\tau}$ the area mean too. The diffusion limit's error
 in $K/J$ from the slope of $S$ is at most $0.2R^2$ (measured with dense rays). At a maximum of
 $S$ the slope is zero and the error is not: to second order in the free path and in $\beta = v/c$ the
@@ -1090,8 +1090,8 @@ balances the gas row at the flux and the opacities of the pass before, so with t
 leaves a false remainder of that size in $S$: $E$ and $T$ of an evolved star's photosphere (t9)
 swung with a period of a few steps. With the key the source takes the $T$ that balances this stage's gas row at
 the sweep's own $E$, $\mathbf F$ and opacities, $e(T) + \gamma\Delta t\,c\kappa_P aT^4 = e_* +
-\gamma\Delta t\,c\kappa_E E$, one scalar root a cell (`ray_gas_root = true`; the
-default, `false`, keeps the iterate's own $T$). $e_*$ is the gas energy the stage starts from with the heat of the rest of the row; a merged lateral group has
+\gamma\Delta t\,c\kappa_E E$, one scalar root a cell (`ray_gas_root`, the
+default; `false` keeps the iterate's own $T$). $e_*$ is the gas energy the stage starts from with the heat of the rest of the row; a merged lateral group has
 one root. $T$ of the gas itself is that of the implicit solve as before.
 
 The sweep of stage 2 is a BDF2 step, which is second order and needs two old levels. With

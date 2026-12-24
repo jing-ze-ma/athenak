@@ -319,7 +319,7 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat, const bool fac
   auto op = opac;
   const bool bud = cln_bon;
 
-  if (x.feedback) {
+  if (x.feedback && !cln_bkeep) {
     const bool rx = x.cub;
     CLEAN_HIPX(const SolveArgs *pxb = DevArgs(x, 0);)
     SolveFor<0, 3>("cln_beta", nmb1, ks, ke, js, je, is, ie,
