@@ -295,7 +295,7 @@ void RadiationVet::VetRayBeta(const bool it) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::SourceSlope
-//! \brief coupled gas: s = dS/dE between a cell's centre and its faces (slot 5
+//! \brief s = dS/dE between a cell's centre and its faces (slot 5
 //! of fz, slot 6 of vray_cs), from S and E of the cell and its neighbours:
 //!   s = sum w dS dE / sum w dE^2 in [0, 1],
 //! w the neighbour's share of the depth between the two centres.  Gas that has had the
@@ -387,8 +387,7 @@ void RadiationVet::VetRaySource(const bool cut) {
   SolveArgs x = MakeArgs();
   const Real ic = 1.0/c_light;
   const bool opac_zero_ = opac_zero, sfe = trk_sf;
-  const bool fbk = cln_feedback || std::getenv("TRK_DS") != nullptr;   // (TEST TRK_DS:
-                                                    // free gas in a static start too)
+  const bool fbk = cln_feedback;
   if (sfe && trk_fz.extent_int(0) != vray_cs.extent_int(0)) {
     trk_fz = DvceArray5D<Real>("trk_fz", vray_cs.extent(0),
                                std::getenv("TRK_JF") ? 13 : 6, vray_cs.extent(2),
@@ -548,8 +547,11 @@ void RadiationVet::VetRaySource(const bool cut) {
       ++ncall;
     }
   }
-  // (env TRK_SE = 0: s = 1 in all gas that heats and cools)
-  if (sfe && thermal && fbk && !rea) {
+  // (all gas: a held T that lies on the light, S = E = B(x) in the depth, follows it from
+  // cell to cell as a coupled one does; with s = 0 there the faces' flux was .75 x the
+  // cell's depth too large.  env TRK_SE = 0: s = 1 where gas heats and cools, else the
+  // scattered share)
+  if (sfe) {
     const char *se = std::getenv("TRK_SE");
     if (se == nullptr || std::atoi(se) != 0) {SourceSlope(trk_fz);}
   }
