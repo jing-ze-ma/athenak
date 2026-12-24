@@ -190,13 +190,14 @@ bool FaceLightOf(const SA &x, const X3V &x3v, const int n, const int m, const in
   const Real dl = fmin(fmax(x.cs(m,q+5,kl,ji,il), 0.0), 1.0);
   const Real dr = fmin(fmax(x.cs(m,q+5,k,j,i), 0.0), 1.0);
   const Real fl = tr/(tl + tr), fr = tl/(tl + tr);
-  // (3 H and the third moment about the face's normal, out of each cell)
+  // (each cell's half flux towards the face, h, and its K about the normal)
   const Real ol = CellHalf(x, n, m, k, j, i, kl, ji, il, true);
   const Real or_ = -CellHalf(x, n, m, k, j, i, k, j, i, false);
-  const Real al = 3.0*(ol + CellHalf(x, n, m, k, j, i, kl, ji, il, false));
-  const Real ar = 3.0*(or_ - CellHalf(x, n, m, k, j, i, k, j, i, true));
   const Real pl = 1.25*(3.0*FaceDnn(x, n, m, k, j, i, kl, ji, il) - 1.0);
   const Real pr = 1.25*(3.0*FaceDnn(x, n, m, k, j, i, k, j, i) - 1.0);
+  // (3 H by these two, h = 1/4 + H/2 + 5/16 (3 K - 1): the other half range is not asked for,
+  // in an end cell it is the light through the mesh's face)
+  const Real al = 6.0*ol - 1.5 - 0.75*pl, ar = 6.0*or_ - 1.5 - 0.75*pr;
   // (moving gas emits S (1 + 4 beta mu): 4/3 beta S where it is opaque)
   Real bl = 0.0, br = 0.0;
   if (x.cub) {
