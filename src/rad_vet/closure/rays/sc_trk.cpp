@@ -2060,7 +2060,11 @@ void TrkNodes(TrkData &D, const bool dop) {
                        Kokkos::IndexType<int64_t>>(0, nt),
   KOKKOS_LAMBDA(const int64_t t) {
     const TrkPos p = ce.Pos(one ? t*ce.n : t);
-    if (ce.Off(p)) {return;}
+    if (ce.Off(p)) {   // (black, S = 0: the lanes cross it, and the memory is a shared one)
+      for (int e = 0; e < TRK_NW; ++e) {nw(TrkNodeNum(t, e, n3)) = 0.0f;}
+      for (int f = 0; ld && f < 6; ++f) {dp((t/n3*6 + f)*n3 + t % n3) = 1.0f;}
+      return;
+    }
     auto at = [&](const int64_t c) {
       TrkCell o = cs(c);
       if (sfe) {o.s = eg(ne*c);}
