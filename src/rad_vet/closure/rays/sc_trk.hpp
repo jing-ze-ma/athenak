@@ -227,6 +227,7 @@ struct TrkArea {Real r0, r1, t0, t1, p0, p1;};   // a cell's faces: r, theta, ph
 // shifts along x2 and x3 (Cartesian).  A line is held once, with its n images; a cell is a
 // slot, one of each orbit of cells, and the lane that takes the slot's first cell to it
 enum TrkKind {TRK_SP = 0, TRK_CS = 1, TRK_CART = 2};
+constexpr int TRK_WALL = 8;   // (added to it: the kernels of ray_trk_wall)
 
 // lane a of a crossing whose own shift is dk lies in lane To(a, dk); From is its inverse.
 // kd = 0 (the shell-mean star's one lane): no shifts
@@ -429,13 +430,18 @@ KOKKOS_INLINE_FUNCTION Real TrkNodeW(const TrkCell &c, const Real h) {
   return 1.0/fmax(c.chi*h, 1.0e-100);
 }
 constexpr int TRK_NW = 27;
-// S - S_c at the place x (-1 .. 1 along each axis) of the cell whose values begin at w
+// where value e of cell t = slot*n3 + lane lies: a slot's lanes side by side, as the lanes of
+// a crossing read the same values
+KOKKOS_INLINE_FUNCTION int64_t TrkNodeNum(const int64_t t, const int e, const int n3) {
+  return (t/n3*TRK_NW + e)*n3 + t % n3;
+}
+// S - S_c at the place x (-1 .. 1 along each axis) of the cell whose values begin at w, n apart
 KOKKOS_INLINE_FUNCTION
-TrkReal TrkNodeAt(const float *w, const float x, const float y, const float z) {
-  const int a = (x < 0) ? -9 : 9, b = (y < 0) ? -3 : 3, c = (z < 0) ? -1 : 1;
+TrkReal TrkNodeAt(const float *w, const int n, const float x, const float y, const float z) {
+  const int a = (x < 0) ? -9*n : 9*n, b = (y < 0) ? -3*n : 3*n, c = (z < 0) ? -n : n;
   const TrkReal u = Kokkos::fmin(Kokkos::fabs(x), 1.0f), v = Kokkos::fmin(Kokkos::fabs(y), 1.0f),
                 t = Kokkos::fmin(Kokkos::fabs(z), 1.0f);
-  const float *m = w + 13;
+  const float *m = w + 13*n;
   auto l = [&](const int e) {
     const TrkReal p = m[e], q = m[e+b], r = m[e+c], s = m[e+b+c];
     const TrkReal f = p + v*(q - p), g = r + v*(s - r);
@@ -720,8 +726,11 @@ struct TrkData {
   DvceArray1D<TrkRate> rt;
   DvceArray1D<TrkOne> co;            // the four as the walk and the tallies read them (TrkPack)
   DvceArray1D<TrkReal> q;            // one batch (TrkStore)
-  DvceArray1D<float> nw;             // ray_trk_wall: a cell's TRK_NW values
-  DvceArray1D<Real> eg;              // ray_trk_sf: a cell's E and dS/dE
+  bool wall = false;                 // ray_trk_wall, from the first source on (TrkLoad): the
+                                     // tallies of I = 1 are made without it
+  bool told = false;                 // (TrkNodesCount)
+  DvceArray1D<float> nw;             // with it: a cell's TRK_NW values
+  DvceArray1D<Real> eg;              // ray_trk_sf: a cell's E and dS/dE (until TrkNodes)
   DvceArray1D<TrkReal> qs;           // with it, as q: a crossing's mean S less the cell's
   DvceArray1D<TrkCell> st;           // (2*line + way, lane): D, Sx where a piece ended
   bool loc = false;                  // I^0 = S everywhere (rays_td_init = local)

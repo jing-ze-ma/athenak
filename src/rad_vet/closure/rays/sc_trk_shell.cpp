@@ -57,6 +57,8 @@ void TrkShellSet(TrkData &D) {
   M.kd = 0;
   M.ah = D.n3;   // (its lane of the held lag)
   M.ow.clear();
+  M.nw = DvceArray1D<float>();   // (its own, TrkNodes; no E of its own)
+  M.eg = DvceArray1D<Real>();
   M.cs = DvceArray1D<TrkCell>("trk_mcs", nc);
   M.gd = DvceArray1D<TrkSlope>("trk_mgd", nc);
   M.be = DvceArray1D<TrkVec>("trk_mbe", nc);
@@ -269,7 +271,7 @@ void TrkShellStar(TrkData &D, const bool dop) {
     }
   });
   if (td && dop) {TrkWalkRate(M);}
-  if (D.nw.size() > 0) {TrkNodes(M, dop);}
+  if (D.wall) {TrkNodes(M, dop);}
   TrkPack(M, dop);
 }
 
