@@ -572,7 +572,12 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         TrkCross(ks, 0.5*c.d, c.xa, Ta, Tm, D0, d1, m1);
         TrkCross(ks, 0.5*c.d, c.xa, Tm, Tb, d1, dn, m2);
         dm = 0.5*(m1 + m2) + (0.5*Tm - 0.25*(Ta + Tb));
-        qs(static_cast<int64_t>(c.e)*n3 + c.k) = c.vx;
+        // (J' (TrkClosure) is the light of the same crossing with its own S flat: what S has
+        // over S_c counts by the share a crossing keeps of its own light, 1 in the thick,
+        // nothing in the thin.  Whole, J' rose by 1.5 x what an alternating E lacks at the
+        // faces of a thin cell: it grew)
+        const TrkReal kp = (c.d > 1.0e-4) ? 1.0 + Kokkos::expm1(-c.d)/c.d : 0.5*c.d;
+        qs(static_cast<int64_t>(c.e)*n3 + c.k) = c.vx*kp;
         p = h = 0.0;
       } else {
         TrkCross(ks, c.d, c.xa, Ta, Tb, D0, dn, dm, p, h);

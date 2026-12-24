@@ -30,7 +30,7 @@ namespace radvet {
 //! \fn void RadiationVet::TrkFaceLight
 //! \brief r of every face of a cell (trk_fz 6 + 2 dir + side) from the sweep just made, whose
 //! S (0), E (1), beta (2-4) and s (5) VetRaySource left there.  From either centre I = J + 3
-//! mu H goes on to the face, the half cell adds S linear to its S_f:
+//! mu H (>= 0, of the cell's J) goes on to the face, the half cell adds S linear to its S_f:
 //!   J_f = light + (a_L + a_R)/2 E_f,  a = s (1 - b), b = int phi(t/mu) dmu,
 //!   E_f' = (J_f - a_L a_R E_f)/(1 - a_L a_R):
 //! the light both opaque sides hold of their own is not asked for again.  Both cells of a
@@ -93,6 +93,7 @@ Real RadiationVet::TrkFaceLight() {
         Real wl, wr, tg[4], hw[2];
         HcTauW(x, dir, m, kf, jf, fi, wl, wr, tg, hw);
         Real lt = 0.0, b[2] = {0.0, 0.0}, t[2], e[2], s[2], g[2], q[2];
+        Real w[2][4], a[2][4], y[2][2][4];   // (e^-t, phi, the centres' light up and down)
         for (int z = 0; z < 2; ++z) {
           const int kc = kf - (1 - z)*dk, jc = jf - (1 - z)*dj, ic = fi - (1 - z)*di;
           const Real jr = fmax(x.cs(m,CLN_JR,kc,jc,ic), 0.0);
@@ -117,23 +118,44 @@ Real RadiationVet::TrkFaceLight() {
           const Real h0 = (CellHalf(x, dir, m, kf, jf, fi, kc, jc, ic, true) +
                            CellHalf(x, dir, m, kf, jf, fi, kc, jc, ic, false) -
                            4.0/3.0*bn)*jr;
+          Real u = 0.0;
           for (int n = 0; n < 4; ++n) {
-            const Real h = t[z]/mu[n], ex = exp(-h);
-            const Real ph = (h > 1.0e-6) ? -expm1(-h)/h : 1.0 - 0.5*h;
-            const Real c = 0.5*wm[n];
-            lt += c*(ex*fmax(j0 + (z ? -3.0 : 3.0)*mu[n]*h0, 0.0) + (ph - ex)*s[z]);
-            b[z] += 2.0*c*ph;
+            const Real h = t[z]/mu[n], c = 0.5*wm[n];
+            w[z][n] = exp(-h);
+            a[z][n] = (h > 1.0e-6) ? -expm1(-h)/h : 1.0 - 0.5*h;
+            for (int d = 0; d < 2; ++d) {
+              y[z][d][n] = fmax(j0 + (d ? -3.0 : 3.0)*mu[n]*h0, 0.0);
+              u += c*y[z][d][n];
+            }
+            b[z] += 2.0*c*a[z][n];
+          }
+          // (its J the sweep's: where I >= 0 cuts J + 3 mu H, streaming light, it has 4/3 J)
+          for (int n = 0; n < 4; ++n) {
+            for (int d = 0; d < 2; ++d) {y[z][d][n] *= (u > 0.0) ? j0/u : 1.0;}
           }
         }
         const Real tt = t[0] + t[1];
         const Real el = (tt > 0.0) ? (e[0]*t[1] + e[1]*t[0])/tt : 0.5*(e[0] + e[1]);
         const Real jl = (tt > 0.0) ? (q[0]*t[1] + q[1]*t[0])/tt : 0.5*(q[0] + q[1]);
         const Real eo = fz(m,6+f,k,j,i)*el;
-        Real c[2];   // 1 - a
+        Real c[2], o[2];   // 1 - a; S_f of the sweep
         for (int z = 0; z < 2; ++z) {
           // (the side's own light: s E_f with the shares below, the rest of its S here)
           lt += 0.5*(1.0 - b[z])*fmax(s[z] - g[z]*e[z], -g[z]*eo);
+          o[z] = fmax(s[z] + g[z]*(eo - e[z]), 0.0);
           c[z] = 1.0 - g[z]*(1.0 - b[z]);
+        }
+        // up (d 0) from centre 0, down from centre 1, to the face; what the other centre has
+        // beyond the light that goes on to it came between the two, by the space alone: half
+        // of it before the face
+        for (int d = 0; d < 2; ++d) {
+          const int z = d, v = 1 - d;
+          for (int n = 0; n < 4; ++n) {
+            const Real f0 = w[z][n]*y[z][d][n] + (a[z][n] - w[z][n])*s[z];
+            const Real f1 = f0 + (1.0 - a[z][n])*o[z];
+            const Real p = w[v][n]*f1 + (a[v][n] - w[v][n])*o[v] + (1.0 - a[v][n])*s[v];
+            lt += 0.5*wm[n]*(f0 + 0.5*w[z][n]*w[v][n]*(y[v][d][n] - p));
+          }
         }
         const Real de = c[0] + c[1] - c[0]*c[1];   // 1 - a_L a_R
         const Real en = (de > 0.0) ? (lt + (0.5*(c[0] + c[1]) - c[0]*c[1])*eo)/de : eo;
