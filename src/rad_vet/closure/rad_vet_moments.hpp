@@ -100,10 +100,14 @@ void StoreMoments(const DvceArray5D<Real> &cs, const DvceArray5D<Real> &valid,
 //! \struct LineShare
 //! \brief closure_line_limit: a cell's shares of the closure line's step (1: the line),
 //! its own for its moments, the smaller of the two cells' for a face's sums, so that a
-//! face takes the same from both sides (cubed sphere: also held as a high face)
+//! face takes the same from both sides (cubed sphere: also held as a high face).
+//! Beside each its G = J_a/J_b, the light's strength at the line's first set over the
+//! last one's, for a face of both cells' sum J_L + J_R, by which its sums are read
+//! (FaceRayK): the share is of the change of shape, b G - a, alone
 
 struct LineShare {
   Real c = 1.0, l[3] = {1.0, 1.0, 1.0}, h[2] = {1.0, 1.0};
+  Real gc = 1.0, gl[3] = {1.0, 1.0, 1.0}, gh[2] = {1.0, 1.0};
   KOKKOS_INLINE_FUNCTION LineShare() {}
   KOKKOS_INLINE_FUNCTION
   LineShare(const DvceArray5D<Real> &a, const bool cub, const int m, const int k,
@@ -115,13 +119,25 @@ struct LineShare {
     l[2] = d3 ? fmin(c, a(m,0,k-1,j,i)) : c;
     h[0] = (cub && d2) ? fmin(c, a(m,0,k,j+1,i)) : c;
     h[1] = (cub && d3) ? fmin(c, a(m,0,k+1,j,i)) : c;
+    const Real ja = a(m,1,k,j,i), jb = a(m,2,k,j,i);
+    auto g = [&](const int kn, const int jn, const int in) {
+      const Real s = jb + a(m,2,kn,jn,in);
+      return (s > 0.0) ? (ja + a(m,1,kn,jn,in))/s : 1.0;
+    };
+    gc = (jb > 0.0) ? ja/jb : 1.0;
+    gl[0] = g(k, j, i-1);
+    gl[1] = d2 ? g(k, j-1, i) : gc;
+    gl[2] = d3 ? g(k-1, j, i) : gc;
+    gh[0] = (cub && d2) ? g(k, j+1, i) : gc;
+    gh[1] = (cub && d3) ? g(k+1, j, i) : gc;
   }
-  KOKKOS_INLINE_FUNCTION Real operator()(const int n) const {
-    if (n >= CLN_F2 && n < CLN_FX) return l[1];
-    if (n >= CLN_FX && n < CLN_F3) return l[0];
-    if (n >= CLN_F3 && n < CLN_JR) return l[2];
-    if (n >= CLN_FH && n < CLN_F1) return h[(n - CLN_FH)/4];   // (off the cs: c)
-    return c;
+  // slot n's share, and in g its G
+  KOKKOS_INLINE_FUNCTION Real operator()(const int n, Real &g) const {
+    const int d = (n >= CLN_F2 && n < CLN_FX) ? 1 : ((n >= CLN_FX && n < CLN_F3) ? 0 :
+                  ((n >= CLN_F3 && n < CLN_JR) ? 2 : -1));
+    const int u = (n >= CLN_FH && n < CLN_F1) ? (n - CLN_FH)/4 : -1;   // (off the cs: c)
+    g = (d >= 0) ? gl[d] : ((u >= 0) ? gh[u] : gc);
+    return (d >= 0) ? l[d] : ((u >= 0) ? h[u] : c);
   }
 };
 
@@ -129,7 +145,10 @@ struct LineShare {
 //! \struct MomentLine
 //! \brief the ray moments of one cell on the line in time b + w (b - a) through two sets,
 //! read slot by slot (q[n]; 0 past the ns slots held): a full cell vector is some 60
-//! doubles a thread on the stack.  sh: closure_line_limit's shares of w (1: the line).
+//! doubles a thread on the stack.  sh: closure_line_limit's shares (1: the line) of the
+//! change of shape b G - a; the light's strength stays on the line, or neighbouring cells
+//! with other shares would read their face's sum against J of another strength (a uniform
+//! box that E fills from 1 to 146 in a step: E off by 1e-3, then 1e-2)
 //! rep: the latest set c's cell moments instead (all: its face sums too)
 
 struct MomentLine {
@@ -143,7 +162,10 @@ struct MomentLine {
   Real operator[](const int n) const {
     if (n >= ns) return 0.0;
     if (rep && (all || CellMoment(n))) return c(m,n,k,j,i);
-    return b(m,n,k,j,i) + w*sh(n)*(Real(b(m,n,k,j,i)) - a(m,n,k,j,i));
+    const Real vb = b(m,n,k,j,i), va = a(m,n,k,j,i);
+    Real g;
+    const Real u = 1.0 - sh(n, g);
+    return vb + w*(vb - va) - ((u > 0.0) ? w*u*(g*vb - va) : 0.0);
   }
 };
 
