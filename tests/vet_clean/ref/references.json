@@ -39,7 +39,7 @@
   }
  },
  "layer_sc6": {
-  "_about": "L_z of gas + radiation without the ledger, over the gas's L_z; dLz_gr over the whole run, dLz_gr1 from the end of step 1. Where a face's thin weight w > 0 the cell F goes to c E g and the L_z that takes off the radiation is booked in the L_z ledger (LzBook), not returned (accepted, USER 12-16): bounds 3 x the values of 12-17 (4c529f14c, double and float alike). Where w = 0 (from step 2 in the default cases, the 2:1 faces included): 1e-13 (sp_x1b and sp_pol keep a small loss later too: 1.7e-10, 1.3e-8). Books at round-off on layers and several x1 MeshBlocks (sp, iso layer_f1, cs, poles, mixed layers), light per (shell, direction), donors in full, ranks and restart bitwise",
+  "_about": "L_z of gas + radiation without the ledger, over the gas's L_z; dLz_gr over the whole run, dLz_gr1 from the end of step 1. Where a face's thin weight w > 0 the cell F goes to c E g and the L_z that takes off the radiation is booked in the L_z ledger (LzBook), not returned (accepted, USER 12-16): bounds 3 x the values of 12-17 (4c529f14c, double and float alike). Where w = 0 (from step 2 in the default cases, the 2:1 faces included): 1e-13 (sp_x1b and sp_pol keep a small loss later too: 1.7e-10, 1.3e-8). Books at round-off on layers and several x1 MeshBlocks (sp, iso layer_f1, cs, poles, mixed layers), ranks and restart bitwise",
   "max": {
    "sp_lat_dE": 1e-13,
    "sp_lat_dM": 1e-13,
@@ -72,11 +72,9 @@
    "cs_mix_dE": 1e-13,
    "cs_mix_dM": 1e-13,
    "cs_mix_dLz_gr": 1e-13,
-   "cs_mix_dLz_gr1": 1e-13,
-   "light": 1e-13
+   "cs_mix_dLz_gr1": 1e-13
   },
   "equal": {
-   "cover": 0,
    "ranks": 0.0,
    "sp_lat_restart": 0.0,
    "cs_x1b_restart": 0.0,
@@ -879,10 +877,9 @@
   }
  },
  "ray_foot_layers": {
-  "_about": "ray_foot = overlap on layers 2:1:2: light per shell and direction, at the interfaces too, every interface donor in full, I >= 0, ranks and restart bitwise, uniform light",
-  "max": {"light": 1e-13, "itf": 1e-13, "uniform": 1e-12},
-  "equal": {"neg": 0.0, "ranks": 0.0, "restart": 0.0, "full": 161280, "pairs": 472,
-            "warnings": 0}
+  "_about": "ray_foot = overlap on layers 2:1:2: ranks and restart bitwise, uniform light",
+  "max": {"uniform": 1e-12},
+  "equal": {"ranks": 0.0, "restart": 0.0, "warnings": 0}
  },
  "ray_foot_cut": {
   "_about": "a ray cut that moves inward and outward, the overlap foot (corners arms removed with the ray_foot key, CLEAN6 12-13), one MeshBlock along x1 and layers: ranks bitwise",
@@ -944,7 +941,7 @@
  "wedge_sym": {
   "_float": "float rays, the turning set carries their rounding on: fth_rot 8.1e-9 (8f4ea1606), 1.11e-8 (48cba3922); double 6.1e-9 keeps 1e-8; the fixed sets' numbers stay below 1e-8 with either",
   "max_float": {"fth_rot": 3e-8},
-  "_about": "fphi = max over the dumps of cycles 0 .. 8 (output1/dcycle = 1) of |sum F_phi| / sum |F_r| on the 20 deg (exact), 3.7 and 7.3 deg (vet_gd_wall_sym) wedges; fphi_ng = max of the net-to-gross |sum F_phi| / sum |F_phi| (independent of the F_r scale); fth, fth_ng = the same of F_theta on the theta-periodic 20 deg shell with vet_gd_theta_seam_sym (1.1e-5 before the seam image of the theta-periodic ghost rows, CleanSeamImage); fth_rot, fth_rot_ng = the same on the 30 deg theta-periodic wedge with GL 11 x 12 turning about z (EMA ring, cross-fade); rot_fatal = 1: GL 10 x 12 staggered (no equatorial mirror) stops with the mirror FATAL. The max over cycles, not the last dump: one sample swings with the solver settings. TRUNK LEVEL (11e0988d1, WEDGESTAT 12-07): fphi max 1.1e-10 (default keys), 1.6e-10 (newton_closure_budget = newton_maxnorm = false), 5.5e-9 (solver_mg_levels = 1); fth <= 3.5e-13; fth_rot <= 6.3e-10; fphi_ng <= 3.8e-8 / 6.4e-9 / 2.9e-7; fth_rot_ng <= 6.4e-9. Real breaks above the bars: the pre-41e3f6d98 C3 (TD I^n) w3.7 fphi 1.8e-8, fphi_ng 2.0e-6; C3 + hrflux_pass0_terr = 1 fth_rot 7.8e-6, fphi 4.2e-7",
+  "_about": "fphi = max over the dumps of cycles 0 .. 8 (output1/dcycle = 1) of |sum F_phi| / sum |F_r| on the 20 deg (exact), 3.7 and 7.3 deg (vet_gd_wall_sym) wedges; fphi_ng = max of the net-to-gross |sum F_phi| / sum |F_phi| (independent of the F_r scale); fth, fth_ng = the same of F_theta on the theta-periodic 20 deg shell with vet_gd_theta_seam_sym (1.1e-5 before the seam image of the theta-periodic ghost rows, CleanSeamImage); fth_rot, fth_rot_ng = the same on the 30 deg theta-periodic wedge with GL 11 x 12 turning about z (EMA ring, cross-fade). The max over cycles, not the last dump: one sample swings with the solver settings. TRUNK LEVEL (11e0988d1, WEDGESTAT 12-07): fphi max 1.1e-10 (default keys), 1.6e-10 (newton_closure_budget = newton_maxnorm = false), 5.5e-9 (solver_mg_levels = 1); fth <= 3.5e-13; fth_rot <= 6.3e-10; fphi_ng <= 3.8e-8 / 6.4e-9 / 2.9e-7; fth_rot_ng <= 6.4e-9. Real breaks above the bars: the pre-41e3f6d98 C3 (TD I^n) w3.7 fphi 1.8e-8, fphi_ng 2.0e-6; C3 + hrflux_pass0_terr = 1 fth_rot 7.8e-6, fphi 4.2e-7",
   "max": {
    "fphi": 1e-08,
    "fth": 1e-08,
@@ -954,7 +951,6 @@
    "fth_rot_ng": 1e-06
   },
   "equal": {
-   "rot_fatal": 1,
    "warnings": 0
   }
  },

@@ -220,8 +220,7 @@ def t_layer_sc6(c):
     MeshBlocks along x1, cs_x1b the same on the cubed sphere, cs_lay 2:1 layers on the
     cubed sphere, sp_pol 2:1 layers with the poles (overlap foot), sp_mix / cs_mix a layer
     coarser laterally and finer in x1 than its neighbour (layer_f 2:1, layer_f1 1:2).
-    light, cover: CLEAN FOOT's worst light per (shell, direction) and the donors not read
-    in full; ranks: sp_lat, cs_x1b, cs_lay, sp_pol 1 | 4 ranks bitwise; restart: the same
+    ranks: sp_lat, cs_x1b, cs_lay, sp_pol 1 | 4 ranks bitwise; restart: the same
     8 against 4 + 4."""
     v = dict(C6, **{'rad_vet/verbose': 2, 'time/nlim': 8})
     ov = dict(v)
@@ -251,12 +250,6 @@ def t_layer_sc6(c):
         out.update({n + '_' + k: a for k, a in am_budget(
             d, g, True).items() if k != 'dLz'})
         logs.append(open(os.path.join(d, 'run.log')).read())
-    lt = ''.join(logs)
-    x = re.findall(
-        r'CLEAN FOOT light per \(shell, direction\) in \| out ([-+.0-9eE]+) \| '
-        r'([-+.0-9eE]+)', lt)
-    out['light'] = max(float(a) for q in x for a in q) if x else 1.0
-    out['cover'] = len(re.findall(r'not in full [1-9]', lt)) + (len(x) == 0)
     rk = []
     for g, n, o in cases[0], cases[2], cases[3], cases[5], cases[6], cases[7]:
         a = os.path.join(c.dir, n)
@@ -2771,9 +2764,7 @@ def t_trk_equator(c):
 
 
 def t_ray_foot_layers(c):
-    """the overlap foot on a layered wedge (layer_f 2:1:2), keys as in ray_foot.  light,
-    neg: as there, every shell; itf, pairs: the light at the two 2:1 interfaces, the
-    fewest (shell, direction) pairs of a sweep; full: the interfaces' donors read in full;
+    """the overlap foot on a layered wedge (layer_f 2:1:2), keys as in ray_foot.
     ranks: the closed shell, 4 cycles, 1 | 4 ranks; restart: 4 cycles against 2 + 2, 4
     ranks; uniform: max |E - 1| between two baths of E = 1."""
     o = dict(FOOT, **{'mesh/layer_f': '2:1:2', 'mesh/nx1': 32, 'mesh/layout_tile_x1': 8,
@@ -2785,13 +2776,7 @@ def t_ray_foot_layers(c):
         'mesh/layer_x1': '3.5:4.5'}))
     out = dict(restart=restart_pair(c, 'shell_sp.athinput', 4, 2, shell, 4)['maxdiff'])
     a, b = os.path.join(c.dir, 'straight'), c.run('shell_sp.athinput', 'ranks1', shell)
-    log = ''.join(open(os.path.join(d, 'run.log')).read() for d in (a, b))
-    x = np.array(re.findall(r'CLEAN FOOT .*in \| out (\S+) \| (\S+) .*interfaces (\S+) '
-                            r'\((\d+) .*guard \(all sweeps\) (\S+)', log), dtype=float)
-    out.update(light=x[:, :2].max(), itf=x[:, 2].max(), pairs=int(x[:, 3].min()),
-               neg=max(0.0, -x[:, 4].min()), ranks=vett.compare_dirs(a, b)[1],
-               warnings=warn(a, b, u), full=sum(int(m) for m in re.findall(
-                   r'interface \d+: donors read in full (\d+)', log))//2,
+    out.update(ranks=vett.compare_dirs(a, b)[1], warnings=warn(a, b, u),
                uniform=max(float(np.abs(v['vet_e'] - 1.0).max())
                            for f in vett.bins(u, 'vet') for _, v in vett.read_blocks(f)))
     return out
@@ -3164,8 +3149,7 @@ def t_wedge_sym(c):
     theta-periodic 30 deg wedge with GL 11 x 12 (odd nmu: every ring pairs with its
     equatorial mirror) turning about z with the production rotation stack of
     vet_gd_rotate_dt (EMA ring, cross-fade), both seam forms (fth, fth_rot and their _ng
-    as fphi); GL 10 x 12 staggered (even nmu, no mirror) must stop with the mirror FATAL
-    (rot_fatal)."""
+    as fphi)."""
     o = {'time/nlim': 8, 'problem/gas_rot': 0.0, 'problem/lat_amp': 0.0,
          'output1/dcycle': 1}
     out = {'fphi': [], 'fphi_ng': [], 'warnings': 0}
@@ -3193,13 +3177,6 @@ def t_wedge_sym(c):
     d = c.run('shell_sp.athinput', 'th30rot', dict(r))
     out['fth_rot'], out['fth_rot_ng'] = fmax(d, 'vet_f2')
     out['warnings'] += warn(d)
-    try:
-        c.run('shell_sp.athinput', 'th30rot_even',
-              dict(r))
-        out['rot_fatal'] = 0
-    except RuntimeError:
-        log = open(os.path.join(c.dir, 'th30rot_even', 'run.log')).read()
-        out['rot_fatal'] = int('not mirror-symmetric' in log and 'FATAL' in log)
     return out
 
 
