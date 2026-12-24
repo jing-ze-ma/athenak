@@ -168,7 +168,7 @@ void RadiationVet::ClosureExtrap() {
   const int ni = ie - is + 1, nj = je - js + 1, nk = ke - ks + 1;
   auto cs = cln_s;
   const int ns = cs.extent_int(1);
-  const bool hk = ns > CLN_KMC;   // cs: k- held
+  const bool hk = pmy_pack->pmesh->use_cubed_sphere && ns > CLN_KMC;   // cs: k- held
   const bool rat = cln_lrat && line;   // (closure_line_ratio)
   // closure_line_limit: the line's step past the last set at the share its trend holds
   const bool lim = cln_llim && line;

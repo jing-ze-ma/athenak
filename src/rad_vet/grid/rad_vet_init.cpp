@@ -74,7 +74,8 @@ void RadiationVet::InitArrays() {
   if (!cln_cip) {
     // (face_in's slots; ray_book: and its source, CLN_NBK)
     const int nfi = (cln_fin || cln_book) ? CLN_NFI + (cln_book ? CLN_NBK : 0) : 0;
-    RV_REALLOC(cln_s, nmb, NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, true) + nfi,
+    RV_REALLOC(cln_s, nmb, NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, true) + nfi +
+               (trk_fl ? CLN_NSF : 0),
                n3, n2, n1);
   }
   if (cln_phion && cln_phic.extent_int(0) != nmb) {
@@ -96,7 +97,7 @@ void RadiationVet::InitArrays() {
   cln_opt = !opac_zero && (opacity_type == VET_OPAC_TABLE ||
             (opacity_type != VET_OPAC_CONST && opac_b != 0.0));
   cln_xqs = CLF_NF;   // clean_stag_xdonor's q
-  const int nfx = CLF_NO;
+  const int nfx = CLF_NO + (trk_fl ? 1 : 0);   // (CLF_GC)
   Kokkos::deep_copy(cln_w.s, 0.0);
   Kokkos::deep_copy(cln_w.o, 0.0);
   for (FaceVars *f : {&cln_fc1, &cln_fc2, &cln_fc3}) {
@@ -329,6 +330,8 @@ SolveArgs RadiationVet::MakeArgs() {
   x.bfg = (cln_rfmask & 32) != 0;
   x.bfl = vgd_blite && (x.cub || x.sph);   // (sp / cs: face-local x1 sums, the foot kernel books too)
   x.trk = vgd_trk;
+  x.sfs = trk_fl ? cln_s.extent_int(1) - CLN_NSF : -1;
+  if (cln_kdon) x.kd = cln_kd;
   x.ffv = vgd_fvc;   // (ray_fvc: RayFaceDepth / BracketFace take the booked sum as is)
   x.fcut = vgd_fvc && fvc_cut;   // (the ray cut: the walk's rows, FvcBelow)
   if (x.fcut) {x.fcb = fvc_wcb;}

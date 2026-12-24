@@ -229,6 +229,25 @@ void CsFamily(const SA &x, const int m, const int k, const int j, const int i,
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn bool KdRow
+//! \brief the depth of cell (k,j,i)'s F row along its axes over its own chi
+//! times its width: the mean of its two faces' factors, so that the row's chi F is the
+//! faces' tau_f F.  Cubed sphere: axes of CsFrame, one lateral number (the four lateral
+//! faces' mean: their families are not the frame's axes).  false: 1, no switch
+
+template <typename SA>
+KOKKOS_INLINE_FUNCTION
+bool KdRow(const SA &x, const int m, const int k, const int j, const int i, Real r[3]) {
+  r[0] = r[1] = r[2] = 1.0;
+  if (x.kd.extent_int(0) == 0) {return false;}
+  for (int d = 0; d < x.nf; ++d) {
+    r[d] = 0.5*(x.kd(m,d,k,j,i) + x.kd(m,d,k + (d == 2),j + (d == 1),i + (d == 0)));
+  }
+  if (x.cub) {r[1] = r[2] = 0.5*(r[1] + r[2]);}
+  return true;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void CsDragDir
 //! \brief cubed sphere: the direction CellMomentumChange gives the gas's drag v of cell
 //! (k,j,i) (linear in v), as CsVector: the part along the x1 faces' normal K (the cell's
@@ -401,6 +420,10 @@ void HcTauW(const SA &x, const int dir, const int m, const int k, const int j,
     }
     (s ? dr : dl) = fabs(d);
     tg[s] = fmax(x.op(m,VET_OP_T,kc,jc,i), 0.0)*fabs(d);
+  }
+  if (x.kd.extent_int(0) > 0) {   // (VetKirch, one number a face)
+    tg[0] *= x.kd(m,dir,k,j,i);
+    tg[1] *= x.kd(m,dir,k,j,i);
   }
   if (hw) hw[0] = dl, hw[1] = dr;
 }
@@ -634,10 +657,22 @@ static void CellMomentumChange(const SA &x, const int e, const int m, const int 
                                const int j, const int i, Real dm[3], Real mag[3]) {
   // the gas takes the cell F rows' absorption, h chi_T (F - a E)/c less h HrBeta (cs:
   // cln_fcell Cartesian; the callers take it to the hydro's)
+  Real kr[3], fa[3] = {0.0, 0.0, 0.0};
+  const bool kd = KdRow(x, m, k, j, i, kr);
   for (int d = 0; d < 3; ++d) {
     const Real ae = x.feedback ? x.w(m,CLW_A1+d,k,j,i)*x.w(m,e,k,j,i) : 0.0;
     dm[d] = x.h*x.op(m,VET_OP_T,k,j,i)*(x.fcell(m,d,k,j,i) - ae)/x.c;
+    if (kd && !x.cub) dm[d] *= kr[d];
+    if (kd && x.cub) fa[d] = dm[d];
     if (x.feedback) dm[d] -= x.h*HrBeta(x, e, d, m, k, j, i);
+  }
+  if (kd && x.cub) {
+    Real qf[3][3];
+    CsFrame(x, m, k, j, i, qf);
+    for (int b = 0; b < 3; ++b) {
+      const Real a = (kr[b] - 1.0)*(fa[0]*qf[b][0] + fa[1]*qf[b][1] + fa[2]*qf[b][2]);
+      for (int d = 0; d < 3; ++d) dm[d] += a*qf[b][d];
+    }
   }
   if (x.cub) CsDragDir(x, m, k, j, i, dm);
   // (mag: the size of the row's terms incl. its faces' h D E/dx, so the passes' |dv|

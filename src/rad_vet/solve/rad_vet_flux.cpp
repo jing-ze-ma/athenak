@@ -162,7 +162,9 @@ struct HrRow {
     //  F (q + chi_T/c + w sx) = q F^n + (1-w) (ae - div Pi) + w (chi_T/c + sx) T,
     // T = c E g: a static state's F at any dt (WB); w = 1: F = T.  ae: chi_T a E/c and
     // the beta term, not in w's part: the rays' lab flux T holds them)
-    const Real ct = x.op(m,VET_OP_T,k,j,i)/x.c, dd = q + ct;
+    const Real ct0 = x.op(m,VET_OP_T,k,j,i)/x.c, dd0 = q + ct0;
+    Real kr[3];
+    const bool kd = KdRow(x, m, k, j, i, kr);   // (chi along each axis)
     Real sx;
     const Real w = CellThinW(x, m, k, j, i, sx);
     // (x.bkff: the target's x1 faces' energy fluxes fl (face i), fh (face i + 1), made
@@ -171,11 +173,13 @@ struct HrRow {
     const Real fl = nfx ? pq(m,fx,k,j,i) : 0.0, fh = nfx ? pq(m,fx,k,j,i+1) : 0.0;
     Real ae[3];
     for (int c = 0; c < 3; ++c) {
+      const Real ct = (kd && !x.cub) ? ct0*kr[c] : ct0;
       ae[c] = x.feedback ? ct*x.w(m,CLW_A1+c,k,j,i)*x.w(m,e,k,j,i) +
                            HrBeta(x, e, c, m, k, j, i) : 0.0;
     }
     Real dvc[3];
     for (int c = 0; c < 3; ++c) {
+      const Real ct = (kd && !x.cub) ? ct0*kr[c] : ct0, dd = q + ct;
       Real dv = sf ? x.fcell(m,c,k,j,i) : 0.0;
       for (int dir = 0; dir < x.nf && !sf; ++dir) {
         const int dk = (dir == 2), dj = (dir == 1), di = (dir == 0);
@@ -258,7 +262,7 @@ struct HrRow {
     }
     // (as a force density in the rows, before the thin share: the gas's absorption of it
     // included)
-    const Real dq = dl/(v*rc*dd);
+    const Real dq = dl/(v*rc*dd0);
     for (int c = 0; c < 3; ++c) x.fcell(m,c,k,j,i) -= dq*qf[2][c];
     // (cs: the rows sum the faces' closed vector areas, so a force along r over the
     // cell's curved r faces comes out short by |S|/A = 1 - O(dxi^2); as a radial
@@ -267,7 +271,7 @@ struct HrRow {
     {
       Real sv[3], sa;
       const Real af = CsFaceS(x, 0, m, k, j, i, 0, sv, sa);
-      const Real dr = (af/sa - 1.0)*(dvc[0]*rh[0] + dvc[1]*rh[1] + dvc[2]*rh[2])/dd;
+      const Real dr = (af/sa - 1.0)*(dvc[0]*rh[0] + dvc[1]*rh[1] + dvc[2]*rh[2])/dd0;
       for (int c = 0; c < 3; ++c) x.fcell(m,c,k,j,i) -= dr*rh[c];
     }
     Real fwb[3];   // (each axis's blended F; F rebuilt from them below, not F1 + dF)
@@ -276,6 +280,14 @@ struct HrRow {
       for (int c = 0; c < 3; ++c) {
         fb += qf[b][c]*x.fcell(m,c,k,j,i);
         nb += qf[b][c]*q*fn[c];
+      }
+      const Real ct = kd ? ct0*kr[b] : ct0, dd = q + ct;
+      if (kd) {   // (the row above at the cell's own chi: (dd0 F + (ct - ct0) a E)/dd)
+        Real ab = 0.0;
+        for (int c = 0; c < 3 && x.feedback; ++c) {
+          ab += qf[b][c]*x.w(m,CLW_A1+c,k,j,i)*x.w(m,e,k,j,i);
+        }
+        fb = (dd0*fb + (ct - ct0)*ab)/dd;
       }
       Real tg = x.c*x.w(m,e,k,j,i)*x.fray(m,b,k,j,i);
       // (a reflecting x1 face: the radial axis's target as sp's and the slab's; the

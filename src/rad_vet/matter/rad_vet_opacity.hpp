@@ -190,5 +190,23 @@ void VetCellOpacities(const int otype, const VetOpacTab &ot, const EosT &eos,
   }
 }
 
+//! \fn VetKapSlope
+//! \brief d ln kappa/d ln rho at fixed T of the transport opacity kappa
+
+template <class EosT>
+KOKKOS_INLINE_FUNCTION
+Real VetKapSlope(const int otype, const VetOpacTab &ot, const EosT &eos, const Real d,
+                 const Real t, const Real kp, const Real ke, const Real kf, const Real ks,
+                 const Real rref, const Real tref, const Real aa, const Real bb) {
+  Real o[4], u[4];
+  constexpr Real h = 1.0e-3;
+  VetCellOpacities(otype, ot, eos, d, t, kp, ke, kf, ks, rref, tref, aa, bb, o[0], o[1],
+                   o[2], o[3]);
+  VetCellOpacities(otype, ot, eos, d*(1.0 + h), t, kp, ke, kf, ks, rref, tref, aa, bb,
+                   u[0], u[1], u[2], u[3]);
+  const Real a = o[2] + o[3], b = u[2] + u[3];
+  return (a > 0.0 && b > 0.0) ? log(b/a)/log1p(h) : 0.0;
+}
+
 } // namespace radvet
 #endif  // RAD_VET_MATTER_RAD_VET_OPACITY_HPP_

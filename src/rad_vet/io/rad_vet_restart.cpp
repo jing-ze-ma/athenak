@@ -78,15 +78,17 @@ using deep_copy_across::DeepCopyAcross;
 
 int RadiationVet::RstNq() const {
   // (from the layout, not cln_s: a restart's reader counts channels before InitArrays)
-  return kRstClos + (pmy_pack->pmesh->use_cubed_sphere ? 9 : 0) + cln_fin_ch;
+  // (after face_in's: the faces' law's, CLN_NSF)
+  return kRstClos + (pmy_pack->pmesh->use_cubed_sphere ? 9 : 0) + cln_fin_ch + cln_sf_ch;
 }
 
 // cln_s's slot of component n of a record (-1: not held)
 int RadiationVet::RstCs(const int n) const {
   const bool cub = pmy_pack->pmesh->use_cubed_sphere;
-  const int q = n - (RstNq() - cln_fin_ch);
+  const int q = n - (RstNq() - cln_sf_ch - cln_fin_ch);
   // (a file's books' source in a run that holds none: not held)
   const int nh = (cln_fin || cln_book) ? CLN_NFI + (cln_book ? CLN_NBK : 0) : 0;
+  if (q >= cln_fin_ch) {return trk_fl ? FiSlot(cub) + nh + q - cln_fin_ch : -1;}
   return (q >= nh) ? -1 : ((q >= 0) ? FiSlot(cub) + q : FileSlot(RstSlot(n), KpSlot(cub)));
 }
 
@@ -122,6 +124,7 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
   }
   // (the file's layout)
   cln_fin_ch = cln_fin_rst ? CLN_NFI + (cln_bk_rst ? CLN_NBK : 0) : 0;
+  cln_sf_ch = cln_sf_rst ? CLN_NSF : 0;
   cln_bkh_ch = (cln_bk_rst && cln_bkh_rst) ? 1 : 0;
   if (cln_book && cln_bk_rst && !cln_bkh_rst && global_variable::my_rank == 0) {
     std::cout << "<rad_vet> NOTE: ray_book restart from a file without the books' x1 bath "
@@ -155,6 +158,7 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
 int RadiationVet::Time2RstNch() {
   fref_lvl_nofile = false;   // (the writer: this run's layout)
   cln_fin_ch = (cln_fin || cln_book) ? CLN_NFI + (cln_book ? CLN_NBK : 0) : 0;
+  cln_sf_ch = trk_fl ? CLN_NSF : 0;
   cln_bkh_ch = cln_book ? 1 : 0;
   // the clean state (and K1 with cln_k1ok) is written in backward-Euler steps too;
   // restart.cpp stores t2_ok
@@ -490,7 +494,8 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
     if (ch < 2*nq) {
       auto &mx = (ch < nq) ? cln_mn : cln_mc;
       const int ns = NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, true) +
-                     ((cln_fin || cln_book) ? CLN_NFI + (cln_book ? CLN_NBK : 0) : 0);
+                     ((cln_fin || cln_book) ? CLN_NFI + (cln_book ? CLN_NBK : 0) : 0) +
+                     (trk_fl ? CLN_NSF : 0);
       const int s = RstCs(ch%nq);
       auto &id = pmy_pack->pmesh->mb_indcs;
       const int is = id.is, js = id.js, ks = id.ks;

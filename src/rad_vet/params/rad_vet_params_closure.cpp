@@ -319,6 +319,18 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         // ray_trk_sf (TEST): those values from the light at the faces (sc_trk_face.cpp)
         if (pin->DoesParameterExist("rad_vet","ray_trk_sf")) {
           trk_sf = trk_wall && pin->GetBoolean("rad_vet","ray_trk_sf");
+          const char *fl = std::getenv("TRK_FL"), *kd = std::getenv("TRK_KD");
+          trk_fl = trk_sf && (fl == nullptr || std::atoi(fl) != 0);
+          cln_kdon = kd != nullptr && std::atoi(kd) > 0;
+          cln_sf_ch = trk_fl ? CLN_NSF : 0;
+          for (auto &b : pin->block) {
+            for (auto &l : b.line) {
+              if (b.block_name == "rad_vet" && l.param_name == "ray_trk_sf" &&
+                  !l.rst.empty()) {
+                cln_sf_rst = ParameterInput::SameValue(l.rst, "true");
+              }
+            }
+          }
         }
         if (trk_wall && trk_old != 0) {
           std::cout << "### FATAL ERROR in " << __FILE__ << std::endl

@@ -203,8 +203,14 @@ constexpr int CLN_KMX = CLN_FH;   // off the cubed sphere: k-^1_b of the x1 outf
 constexpr int CLN_N = 48;
 constexpr int CLN_KMC = CLN_N;   // cubed sphere: k-^d_b, slot 3 d + b (HrPi)
 constexpr int CLN_NFI = 6;       // face_in: the half ranges' face correction (FiSlot)
-constexpr int CLN_NQ = CLN_KMC + 9 + CLN_NFI;   // (the most slots of cln_s: a moment
-                                                // vector's size)
+// ray_book (spherical polar): after the CLN_NFI face slots the books' source over J,
+// the light that the remap and the walls' maps make per volume (sc_book_sph.hpp BKS_S)
+constexpr int CLN_NBK = 1;
+// ray_trk_sf: the last slots of cln_s (SolveArgs::sfs on), what the faces' law reads of the
+// sweep's source beside its moments: S/J, E/J, beta (global Cartesian, 3), dS/dE
+constexpr int CLN_NSF = 6;
+constexpr int CLN_NQ = CLN_KMC + 9 + CLN_NFI + CLN_NBK + CLN_NSF;   // (the most slots of
+                                                // cln_s: a moment vector's size)
 
 // the first k+ slot of cln_s (and of a moment vector q): off the cubed sphere right
 // after CLN_KMX, in place of the cubed sphere's CLN_FH 3.. and CLN_F1 (not held there)
@@ -221,9 +227,6 @@ inline int NumClosureSlots(const bool cub, const bool kp = false) {
 // half range toward its face s (0 low, 1 high) of family q gains at the face, over J
 KOKKOS_INLINE_FUNCTION
 int FiSlot(const bool cub) {return KpSlot(cub) + 9 + (cub ? 9 : 0);}
-// ray_book (spherical polar): after the CLN_NFI face slots the books' source over J,
-// the light that the remap and the walls' maps make per volume (sc_book_sph.hpp BKS_S)
-constexpr int CLN_NBK = 1;
 
 // the first normalised stress slot: off the cubed sphere k-^1 (CLN_KMX), then k+
 KOKKOS_INLINE_FUNCTION
@@ -277,6 +280,8 @@ constexpr int CLF_SG = CLF_NF + 3;    // the face's stress sigma_L E_L + sigma_R
                                       // of its low, high cell (3 + 3, FaceStressTable)
 constexpr int CLF_DW = CLF_SG + 6;    // DiffusionWeights' stress of E_L, E_R (2)
 constexpr int CLF_NO = CLF_DW + 2;
+constexpr int CLF_GC = CLF_NO;       // ray_trk_sf: the thin share's part that the gas carries
+                                     // (CarryShare); this slot is held with that key alone
 constexpr Real CLN_MEMUP = 1.0/6.0;  // memory outflow above this share
                                      // of the donor's E_old goes upwind
 constexpr Real CLN_SEAM_SMOOTH = 0.1;   // cs seam extrapolant (CsSeamCoef) clamped only
@@ -402,6 +407,8 @@ struct SolveArgs {
   bool fcut = false;
   DvceArray1D<int> fcb;
   bool fina = false;           // face_in as without ray_fvc (cln_fin), below the walk
+  int sfs = -1;                // the face law's slots of cs (CLN_NSF, SbracketDir; -1 none)
+  DvceArray5D<Real> kd;        // the faces' depth over t_L + t_R (KirchFaces; empty: 1)
   bool trk = false;            // ray_trk: an open x1 face too carries the rays' own flux
   Real *fvw = nullptr;         // dbg_fvc_wire: the rows' read counts (fvc_wcnt), or none
   bool fin;                    // face_in (FaceBracket)

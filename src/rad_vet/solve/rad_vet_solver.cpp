@@ -29,7 +29,9 @@
 #include "bvals/bvals.hpp"
 #include "coordinates/coordinates.hpp"
 #include "rad_vet/rad_vet.hpp"
+#include "rad_vet/matter/rad_vet_kirch.hpp"
 #include "rad_vet/matter/rad_vet_momentum.hpp"
+#include "rad_vet/matter/rad_vet_opacity.hpp"
 #include "rad_vet/closure/rad_vet_moments.hpp"
 #include "rad_vet/grid/rad_vet_reduce.hpp"
 #include "rad_vet/solve/rad_vet_flux.hpp"
@@ -152,11 +154,107 @@ static void FceilDir(const SA *px, const FaceTabGrid &g) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \struct FaceLight
+//! \brief ray_trk_sf: the light through an inner face by the source that the lines take
+//! (a28ad916b344f0794's face law, KB7): between two centres E is linear in the optical depth,
+//! E_f = (t_R E_L + t_L E_R)/(t_L + t_R), a cell's S follows it by its s = dS/dE up to the
+//! face; the light at a centre, J + 3 mu H + 5/4 (3 mu^2 - 1)(3 K - J) >= 0, goes on to the
+//! face over the half cell.  hl, hr >= 0: that light's half fluxes there; gl, gr: the
+//! emission's per E of its cell (an opaque cell's follows its E one to one: in the solve),
+//! fe = gl E_L - gr E_R; f the rays' whole flux; gc the part moving gas carries (CarryShare).
+//! T = 2 int mu e^-(t_L + t_R)/mu: the light that crosses both halves keeps the lines' own
+//! sum f0
+
+struct FaceLight {
+  Real hl = 0.0, hr = 0.0, gl = 0.0, gr = 0.0, fe = 0.0, f = 0.0, gc = 0.0;
+};
+
+template <typename SA, typename X3V>
+KOKKOS_INLINE_FUNCTION
+bool FaceLightOf(const SA &x, const X3V &x3v, const int n, const int m, const int k,
+                 const int j, const int i, const Real jl, const Real jr, const Real f0,
+                 FaceLight &o) {
+  const int kl = k - (n == 2), ji = j - (n == 1), il = i - (n == 0), q = x.sfs;
+  Real wl, wr, tg[4];
+  HcTauW(x, n, m, k, j, i, wl, wr, tg);
+  const Real tl = fmax(tg[0], 0.0), tr = fmax(tg[1], 0.0);
+  if (!(tl + tr > 0.0)) return false;
+  const Real mu[4] = {0.06943184420297371, 0.33000947820757187, 0.6699905217924281,
+                      0.9305681557970263};
+  const Real wm[4] = {0.17392742256872692, 0.32607257743127307, 0.32607257743127307,
+                      0.17392742256872692};
+  const Real sl = fmax(x.cs(m,q,kl,ji,il), 0.0)*jl, sr = fmax(x.cs(m,q,k,j,i), 0.0)*jr;
+  const Real el = fmax(x.cs(m,q+1,kl,ji,il), 0.0)*jl, er = fmax(x.cs(m,q+1,k,j,i), 0.0)*jr;
+  const Real dl = fmin(fmax(x.cs(m,q+5,kl,ji,il), 0.0), 1.0);
+  const Real dr = fmin(fmax(x.cs(m,q+5,k,j,i), 0.0), 1.0);
+  const Real fl = tr/(tl + tr), fr = tl/(tl + tr);
+  // (3 H and the third moment about the face's normal, out of each cell)
+  const Real al = 3.0*(CellHalf(x, n, m, k, j, i, kl, ji, il, true) +
+                       CellHalf(x, n, m, k, j, i, kl, ji, il, false));
+  const Real ar = -3.0*(CellHalf(x, n, m, k, j, i, k, j, i, true) +
+                        CellHalf(x, n, m, k, j, i, k, j, i, false));
+  const Real pl = 1.25*(3.0*FaceDnn(x, n, m, k, j, i, kl, ji, il) - 1.0);
+  const Real pr = 1.25*(3.0*FaceDnn(x, n, m, k, j, i, k, j, i) - 1.0);
+  // (moving gas emits S (1 + 4 beta mu): 4/3 beta S where it is opaque)
+  Real bl = 0.0, br = 0.0;
+  if (x.cub) {
+    for (int c = 0; c < 3; ++c) {
+      bl += CsG<CLG_N>(x, m,3*n+c,k,j,i)*x.cs(m,q+2+c,kl,ji,il);
+      br += CsG<CLG_N>(x, m,3*n+c,k,j,i)*x.cs(m,q+2+c,k,j,i);
+    }
+  } else if (x.sph) {
+    Real e0[3][3], e1[3][3];
+    LocalBasis(x.x2v(m,ji), x3v(m,kl), e0);
+    LocalBasis(x.x2v(m,j), x3v(m,k), e1);
+    for (int c = 0; c < 3; ++c) {
+      bl += e0[n][c]*x.cs(m,q+2+c,kl,ji,il);
+      br += e1[n][c]*x.cs(m,q+2+c,k,j,i);
+    }
+  } else {
+    bl = x.cs(m,q+2+n,kl,ji,il);
+    br = x.cs(m,q+2+n,k,j,i);
+  }
+  Real gl = 0.0, gr = 0.0, hl = 0.0, hr = 0.0, tt = 0.0, fv = 0.0, fs = 0.0;
+  Real cl = 0.0, cr = 0.0;   // (the emitted part of each side, 1 opaque)
+  for (int d = 0; d < 4; ++d) {
+    const Real u = mu[d], a = 0.5*wm[d]*u, h0 = tl/u, h1 = tr/u;
+    const Real e0 = exp(-h0), e1 = exp(-h1);
+    const Real p0 = (h0 > 1.0e-6) ? -expm1(-h0)/h0 : 1.0;
+    const Real p1 = (h1 > 1.0e-6) ? -expm1(-h1)/h1 : 1.0;
+    const Real b = dl*fr*(1.0 - p0) + dr*fl*(1.0 - p1);
+    gl += a*(dl*(1.0 - e0) - b);
+    gr += a*(dr*(1.0 - e1) - b);
+    fs += a*((1.0 - e0)*sl - (1.0 - e1)*sr + b*(er - el));
+    const Real p = 3.0*SQR(u) - 1.0;
+    hl += a*e0*fmax(1.0 + al*u + pl*p, 0.0);
+    hr += a*e1*fmax(1.0 + ar*u + pr*p, 0.0);
+    tt += 4.0*a*exp(-h0 - h1);
+    fv += 4.0*a*u*((1.0 - e0)*sl*bl + (1.0 - e1)*sr*br);
+    cl += 6.0*a*u*(1.0 - e0);
+    cr += 6.0*a*u*(1.0 - e1);
+  }
+  // (E moves with the gas by the solve's own carried term, at its present E and the mass
+  // flux's velocity, CarryShare; here only the rest)
+  o.gc = fmin(fmin(cl, cr), 1.0);
+  fv -= o.gc*(2.0/3.0)*(bl*el + br*er);
+  o.hl = hl*jl;
+  o.hr = hr*jr;
+  const Real fn = fs + o.hl - o.hr + fv;
+  o.f = fn + tt*(f0 - fn);
+  o.gl = fmax(gl, 0.0);
+  o.gr = fmax(gr, 0.0);
+  o.fe = o.gl*el - o.gr*er;
+  return true;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void SbracketDir
 //! \brief FaceBracket's faces normal to n
 
-template <int n, typename SA>
-static void SbracketDir(const SA *px, const FaceTabGrid &g, const bool mgj) {
+template <int n, typename SA, typename X3V>
+static void SbracketDir(const SA *px, const FaceTabGrid &g, const bool mgj,
+                        const X3V &x3v_) {
+  auto x3v = x3v_;
   const int di = (n == 0), dj = (n == 1), dk = (n == 2);
   // the half ranges' donor J floor in a ray hole, min(1e-3 E_old, R) (continuous in J,
   // fixed: not closure_ray_min, which is the closure's switch and 0 by default; with a 0
@@ -165,6 +263,7 @@ static void SbracketDir(const SA *px, const FaceTabGrid &g, const bool mgj) {
   SolveFor("cln_sbracket", g.nmb1, g.ks, g.ke+dk, g.js, g.je+dj, g.is, g.ie+di,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const SA &x = *px;   // in device memory: no per-thread copy
+    if (x.sfs >= 0) x.fc[n](m,CLF_GC,k,j,i) = 0.0;
     // ray_book: the faces' own one-sided fluxes over the cells' J (J = 0: the fill's
     // half ranges), above 1 too where light clips a cell
     if (x.bok) {
@@ -210,7 +309,16 @@ static void SbracketDir(const SA *px, const FaceTabGrid &g, const bool mgj) {
     }
     // the rays' J also below closure_ray_min E (a diagonal beam's side cells)
     const Real jl = x.cs(m,CLN_JR,k-dk,j-dj,i-di), jr = x.cs(m,CLN_JR,k,j,i);
-    const Real fy = BracketFace(x, n, m, k, j, i);   // (the rays' face flux)
+    Real fy = BracketFace(x, n, m, k, j, i);   // (the rays' face flux)
+    // ray_trk_sf: the face's light by the lines' own source (FaceLight); its emission's
+    // part goes with each cell's E, the rest is split over both sides below
+    FaceLight fs;
+    const bool sfl = x.sfs >= 0 && jl > 0.0 && jr > 0.0 &&
+                     FaceLightOf(x, x3v, n, m, k, j, i, jl, jr, fy, fs);
+    if (sfl) {
+      x.fc[n](m,CLF_GC,k,j,i) = fs.gc;
+      fy = fs.f - fs.fe;
+    }
     // face_thin: the rest of the rays' face flux, dd = F_y - h+ J_L - h- J_R,
     // tilted into the face half ranges in proportion to their sizes (the shrinking one
     // at most to 0), per J of the donor (at least min(closure_ray_min E_old, R)), g+ in
@@ -219,12 +327,16 @@ static void SbracketDir(const SA *px, const FaceTabGrid &g, const bool mgj) {
     // higher E (a diagonal beam's side cells: J ~ 0, R ~ E).  In a ray hole (R <<
     // closure_ray_min E_old) E streams along the rays' own direction: per
     // closure_ray_min E_old, g -> 0 as J -> 0, so E would stay, its flux independent.
-    const Real hl = x.fc[n](m,CLF_HP,k,j,i)*jl, hr = x.fc[n](m,CLF_HM,k,j,i)*jr;
+    const Real hl = sfl ? fs.hl : x.fc[n](m,CLF_HP,k,j,i)*jl;
+    const Real hr = sfl ? -fs.hr : x.fc[n](m,CLF_HM,k,j,i)*jr;
     const Real dd = fy - (hl + hr), fr = hl + hr + dd, s = hl - hr;
     const Real tl = hl + dd*hl/s, tr = hr - dd*hr/s;
     const bool cut = (tl < 0.0) || (tr > 0.0);
-    const Real hp = !(s > 0.0) ? hl : (cut ? ((tl < 0.0) ? 0.0 : fmax(fr, 0.0)) : tl);
-    const Real hm = !(s > 0.0) ? hr : (cut ? ((tl < 0.0) ? fmin(fr, 0.0) : 0.0) : tr);
+    const bool dk0 = sfl && !(s > 0.0);   // (no light from either centre: the donor's)
+    const Real hp = dk0 ? fmax(fr, 0.0) : !(s > 0.0) ? hl :
+                    (cut ? ((tl < 0.0) ? 0.0 : fmax(fr, 0.0)) : tl);
+    const Real hm = dk0 ? fmin(fr, 0.0) : !(s > 0.0) ? hr :
+                    (cut ? ((tl < 0.0) ? fmin(fr, 0.0) : 0.0) : tr);
     const Real el = fmax(x.w(m,CLW_EO,k-dk,j-dj,i-di), 0.0);
     const Real er = fmax(x.w(m,CLW_EO,k,j,i), 0.0);
     const bool blw = FvcBelow(x, m, i);   // (below the walk: today's face, line-3y)
@@ -260,6 +372,10 @@ static void SbracketDir(const SA *px, const FaceTabGrid &g, const bool mgj) {
     Real gm = (x.ffv && !blw) ? hm/dr : fmax(hm/dr, -1.0);
     if ((jl > 0.0 && hp > dl) || (jr > 0.0 && hm < -dr)) {   // (counted capped or not)
       ClampCount(x.ccnt, VET_CC_G);
+    }
+    if (sfl) {
+      gp = fmin(gp + fs.gl, 1.0);
+      gm = fmax(gm - fs.gr, -1.0);
     }
     if (jl > 0.0) x.fc[n](m,CLF_HP,k,j,i) = gp;
     if (jr > 0.0) x.fc[n](m,CLF_HM,k,j,i) = gm;
@@ -385,6 +501,61 @@ void RadiationVet::FaceCoefficients(const bool fop) {
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::KirchFaces
+//! \brief each inner face's optical depth between its two centres over t_L + t_R, chi
+//! following T on the way (VetKirch), from the stage's opacities and T (StageOpacity)
+
+void RadiationVet::KirchFaces() {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int is = id.is, ie = id.ie, js = id.js, je = id.je, ks = id.ks, ke = id.ke;
+  const int nmb1 = pmy_pack->nmb_thispack - 1;
+  auto op = opac;
+  const int n3 = op.extent_int(2), n2 = op.extent_int(3), n1 = op.extent_int(4);
+  if (cln_kd.extent_int(0) != nmb1 + 1) {
+    cln_kd = DvceArray5D<Real>("cln_kd", nmb1 + 1, 3, n3, n2, n1);
+  }
+  auto c = ScratchView<DvceArray5D<Real>>("cln_kdc", nmb1 + 1, 4, n3, n2, n1);
+  auto f = cln_kd;
+  FluidRef fl = FluidRef::Get(pmy_pack);
+  auto uh = fl.u0;
+  auto eos = fl.eos;
+  auto w = cln_w;
+  const int otype = opacity_type;
+  const VetOpacTab ot = otab;
+  const Real kp = kappa_p, kev = kappa_e, kf = kappa_f, ks_ = kappa_s;
+  const Real rref = opac_rho_ref, tref = opac_t_ref, aa = opac_a, bb = opac_b;
+  par_for("cln_kdc", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const Real d = uh(m,IDN,k,j,i), t = w(m,CLW_T,k,j,i);
+    c(m,0,k,j,i) = log(fmax(op(m,VET_OP_T,k,j,i), 1.0e-300));
+    c(m,1,k,j,i) = 4.0*log(fmax(t, 1.0e-300));
+    c(m,2,k,j,i) = log(fmax(op(m,VET_OP_T,k,j,i), 1.0e-300)/d);
+    c(m,3,k,j,i) = VetKapSlope(otype, ot, eos, d, t, kp, kev, kf, ks_, rref, tref, aa, bb);
+  });
+  GhostFill(c, 0, 4, true);
+  Kokkos::deep_copy(DevExeSpace(), f, 1.0);
+  const SolveArgs *px = DevArgs(MakeArgs(), 0);
+  for (int dir = 0; dir < 3; ++dir) {
+    if (dir == 1 && !pmy_pack->pmesh->multi_d) continue;
+    if (dir == 2 && !pmy_pack->pmesh->three_d) continue;
+    const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
+    par_for("cln_kd", DevExeSpace(), 0, nmb1, ks, ke+dk, js, je+dj, is, ie+di,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      const SolveArgs &x = *px;
+      if (IsBoundaryFace(x, dir, m, k, j, i)) {return;}
+      const int kl = k - dk, jl = j - dj, il = i - di;
+      Real wl, wr, tg[4], hw[2];
+      HcTauW(x, dir, m, k, j, i, wl, wr, tg, hw);
+      // (the ghosts' opacity is not filled yet: chi from c)
+      f(m,dir,k,j,i) = VetKirch(c(m,0,kl,jl,il), c(m,1,kl,jl,il), c(m,2,kl,jl,il),
+                                c(m,3,kl,jl,il), c(m,0,k,j,i), c(m,1,k,j,i),
+                                c(m,2,k,j,i), c(m,3,k,j,i), hw[0]*exp(c(m,0,kl,jl,il)),
+                                hw[1]*exp(c(m,0,k,j,i)));
+    });
+  }
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::FluxCeiling
 //! \brief the telegraph branch of a face carries at most c E.  Its flux is
 //! F = theta G, G = F^n - h c^2 div P, theta = 1/(1 + h c chi_f), |F^n| <= c E
@@ -471,11 +642,12 @@ void RadiationVet::FaceBracket() {
   const FaceTabGrid g{nmb1, ks, ke, js, je, is, ie};
   SolveArgs xg = x;
   xg.feedback = cln_feedback;
+  auto x3v = pmy_pack->pcoord->x3v;
   WithCase(xg, [&](auto c) {
     const auto *p = c.template As<5>(px);
-    SbracketDir<0>(p, g, mgj);
-    if (x.nf > 1) SbracketDir<1>(p, g, mgj);
-    if (x.nf > 2) SbracketDir<2>(p, g, mgj);
+    SbracketDir<0>(p, g, mgj, x3v);
+    if (x.nf > 1) SbracketDir<1>(p, g, mgj, x3v);
+    if (x.nf > 2) SbracketDir<2>(p, g, mgj, x3v);
   });
 }
 

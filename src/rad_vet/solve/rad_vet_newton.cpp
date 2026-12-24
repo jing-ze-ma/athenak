@@ -390,6 +390,7 @@ void RadiationVet::StageOpacity() {
       op(m,VET_OP_E,k,j,i) = d*o[1];
       op(m,VET_OP_T,k,j,i) = d*(o[2] + o[3]);
     });
+    if (cln_kdon) {KirchFaces();}
   }
   if (vray_ready) {
     VetRayBeta(true);

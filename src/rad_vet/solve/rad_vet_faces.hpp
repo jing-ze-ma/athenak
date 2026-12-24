@@ -296,6 +296,21 @@ Real FaceW(const SA &x, const int dir, const int m, const int k, const int j,
   return (x.hi || x.wz) ? 0.0 : x.fc[dir](m,CLF_W,k,j,i);
 }
 
+//----------------------------------------------------------------------------------------
+//! \fn Real CarryShare
+//! \brief the share of a face that carries E with the gas (its mass flux's velocity,
+//! AdvectLight's face value): 1 - theta of the diffusion share; of the rays' share w the
+//! part of the light emitted in the two half cells (ray_trk_sf: slot CLF_GC), as moving gas
+//! emits it, 4/3 beta S where both are opaque, 0 where they are clear
+
+template <typename SA>
+KOKKOS_INLINE_FUNCTION
+Real CarryShare(const SA &x, const int dir, const int m, const int k, const int j,
+                const int i, const Real w) {
+  const Real s = (1.0 - w) - (1.0 - w)*FaceTheta(x, dir, m, k, j, i, true);
+  return (x.sfs >= 0 && w > 0.0) ? s + w*x.fc[dir](m,CLF_GC,k,j,i) : s;
+}
+
 template <typename SA>
 KOKKOS_INLINE_FUNCTION
 Real MemoryUpwind(const SA &x, const int dir, const int m, const int k,
@@ -1022,7 +1037,8 @@ void FaceWeights(const SA &x, const int dir, const int m, const int k,
   if (q < 0.0) ar += q;
   if (x.feedback) {
     // (what the gas holds and carries, 1 - theta, by the gas's own theta)
-    const Real s = (1.0 - w)*(1.0 - FaceTheta(x, dir, m, k, j, i, true));
+    const Real s = (x.sfs >= 0) ? CarryShare(x, dir, m, k, j, i, w) :
+                   (1.0 - w)*(1.0 - FaceTheta(x, dir, m, k, j, i, true));
     Real ul, ur, gl;
     if (pre) {
       ul = pp->ul;
@@ -1687,7 +1703,7 @@ Real FaceSource(const SA &x, const int dir, const int m, const int k,
   const Real w = FaceW(x, dir, m, k, j, i);
   const int kl = k - (dir == 2), jl = j - (dir == 1), il = i - (dir == 0);
   const Real th = (1.0 - w)*FaceTheta(x, dir, m, k, j, i);
-  const Real tg = (1.0 - w)*FaceTheta(x, dir, m, k, j, i, true);   // (the gas's)
+  const Real cs = CarryShare(x, dir, m, k, j, i, w);   // (the gas's)
   Real s = sf + sg + fin;   // (the steady diffusion flux, no memory of F)
   const bool pre = pp && pp->on;
   if (x.feedback && pre) {   // (FacePre's sums: the same expressions as below)
@@ -1718,26 +1734,26 @@ Real FaceSource(const SA &x, const int dir, const int m, const int k,
           pp->ae = AdvectLight(x, dir, m, k, j, i, pp);
           pp->nl = false;
         }
-        s += ((1.0 - w) - tg)*pp->ae;
+        s += cs*pp->ae;
       } else {
-        s += ((1.0 - w) - tg)*AdvectLight(x, dir, m, k, j, i);
+        s += cs*AdvectLight(x, dir, m, k, j, i);
       }
     }
     if (phi > 0.0) {
-      const Real sc = (1.0 - w) - tg;   // (as FaceWeights')
+      const Real sc = cs;   // (as FaceWeights')
       if (pre) {   // (the rests are w- and variant-free: once per face)
         if (pp->na) {
           pp->ac = AdvectCorr(x, dir, m, k, j, i, pp);
           pp->na = false;
         }
-        s += phi*((1.0 - w) - tg)*pp->ac;
+        s += phi*cs*pp->ac;
         if (pp->nc) {
           pp->cc = CrossCorr(x, dir, m, k, j, i, pp);
           pp->nc = false;
         }
         s += phi*sc*pp->cc;
       } else {
-        s += phi*((1.0 - w) - tg)*AdvectCorr(x, dir, m, k, j, i);
+        s += phi*cs*AdvectCorr(x, dir, m, k, j, i);
         s += phi*sc*CrossCorr(x, dir, m, k, j, i);
       }
     }

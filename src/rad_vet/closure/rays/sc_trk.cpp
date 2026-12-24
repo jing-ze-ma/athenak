@@ -3624,6 +3624,10 @@ void RadiationVet::TrkClosure() {
   auto gn = cln_gn;
   const int kb = KpSlot(cub);
   const bool opn = (ibc_x1min != VET_IBC_REFLECT && ibc_x1min != VET_IBC_FLUX);
+  const int sfs = trk_fl ? cs.extent_int(1) - CLN_NSF : -1;
+  auto fz = trk_fz;
+  auto bv = vray_bf;
+  const bool dop = cln_feedback && vray_bf.extent_int(0) > 0;
   if (cln_verbose > 0) {
     Real nj = 0.0;
     Kokkos::parallel_reduce("trk_nj", Kokkos::RangePolicy<DevExeSpace>(D.hs[D.ic].c0*n3,
@@ -3656,6 +3660,14 @@ void RadiationVet::TrkClosure() {
       q[CLN_F3+a] = cs(m,CLN_F3+a,k,j,i);
     }
     const Real en = iw_(m,VET_IW_EN,k,j,i);
+    // (ray_trk_sf: the sweep's S and E over its J, beta, dS/dE for the faces, FaceLight)
+    auto face = [&]() {
+      if (sfs < 0) {return;}
+      const Real jr = cs(m,CLN_J,k,j,i);
+      for (int a = 0; a < 2; ++a) {cs(m,sfs+a,k,j,i) = (jr > 0.0) ? fz(m,a,k,j,i)/jr : 1.0;}
+      for (int a = 0; a < 3; ++a) {cs(m,sfs+2+a,k,j,i) = dop ? bv(m,a,k,j,i) : 0.0;}
+      cs(m,sfs+5,k,j,i) = fz(m,5,k,j,i);
+    };
     const int gk = org(m,2) + k - id.ks, gm = m + mp.g0;
     if (gi < ic) {   // below the ray cut: the diffusion limit, P = E/3, no thin share
       q[CLN_J] = q[CLN_JR] = en;
@@ -3677,10 +3689,12 @@ void RadiationVet::TrkClosure() {
         }
         StoreMoments(cs, valid, q, m, k, j, i, kb, CLN_N, en, ray_min);
         for (int a = 0; a < 9; ++a) {cs(m,CLN_KMC+a,k,j,i) = cs(m,kb+a,k,j,i);}
+        face();
         return;
       }
       q[CLN_KMX] = en/6.0;
       StoreMoments(cs, valid, q, m, k, j, i, kb, CLN_N, en, ray_min);
+      face();
       return;
     }
     const int64_t t = ce.Num(gi, gj, gk);
@@ -3805,9 +3819,10 @@ void RadiationVet::TrkClosure() {
       }
     }
     q[CLN_C1] = ut(TRK_C1) - (kn ? b*kt(TRK_C1,c) : 0.0);
-    if (cub) {csput(); return;}
+    if (cub) {csput(); face(); return;}
     for (int a = 0; a < 3; ++a) {q[CLN_KMX+a] = km[a];}
     StoreMoments(cs, valid, q, m, k, j, i, kb, CLN_N, en, ray_min);
+    face();
   });
   for (auto &v : D.us) {TrkSpent(v);}
   HrShapes();
