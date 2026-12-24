@@ -13,6 +13,8 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
+#include <string>
 #include <array>
 #include <cmath>
 #include <functional>
@@ -573,6 +575,45 @@ void RadiationVet::KirchFaces() {
               << " | depth off t_a + t_b by > 1 % " << n1p << " | > 10 % " << n10
               << " | ratio " << 1.0/li << " .. " << hi << std::endl;
   }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::PassProbe
+//! \brief TEST env TRK_PB = c0,c1[,i0,i1]: in the steps c0 .. c1, before every solve, each cell
+//! of the shells i0 .. i1: E, T, the lines' J, chi, S of the sweep, the lines' flux through its
+//! three low faces over c, the solver's depth of the low radial one.  To trkpb.RANK, floats
+
+void RadiationVet::PassProbe(const int n) {
+  int c[4] = {0, 0, 0, 1 << 30};
+  std::sscanf(std::getenv("TRK_PB"), "%d,%d,%d,%d", c, c + 1, c + 2, c + 3);
+  const int nc = pmy_pack->pmesh->ncycle;
+  if (nc < c[0] || nc > c[1]) {return;}
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int is = id.is, js = id.js, ks = id.ks, i0 = std::max(c[2], 0);
+  const int ni = std::min(c[3], id.nx1 - 1) - i0 + 1, nb = pmy_pack->nmb_thispack;
+  constexpr int nv = 9;
+  Kokkos::View<float *****, Kokkos::LayoutRight, DevMemSpace> o("trk_pb", nb, nv, id.nx3,
+                                                               id.nx2, ni);
+  const SolveArgs *px = DevArgs(MakeArgs(), 0);
+  par_for("trk_pb", DevExeSpace(), 0, nb - 1, 0, id.nx3 - 1, 0, id.nx2 - 1, 0, ni - 1,
+  KOKKOS_LAMBDA(const int m, const int k_, const int j_, const int i_) {
+    const SolveArgs &x = *px;
+    const int k = k_ + ks, j = j_ + js, i = i_ + i0 + is;
+    const Real jr = x.cs(m,CLN_JR,k,j,i);
+    Real v[nv] = {x.w(m,CLW_EK,k,j,i), x.w(m,CLW_T,k,j,i), jr, x.op(m,VET_OP_T,k,j,i),
+                  (x.sfs >= 0) ? x.cs(m,x.sfs,k,j,i)*jr : 0.0, 0.0, 0.0, 0.0, 1.0};
+    for (int d = 0; d < x.nf; ++d) {
+      if (!IsBoundaryFace(x, d, m, k, j, i)) {v[5+d] = BracketFace(x, d, m, k, j, i);}
+    }
+    if (x.kd.extent_int(0) > 0) {v[8] = x.kd(m,0,k,j,i);}
+    for (int a = 0; a < nv; ++a) {o(m,a,k_,j_,i_) = static_cast<float>(v[a]);}
+  });
+  auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), o);
+  std::FILE *f = std::fopen(("trkpb." + std::to_string(global_variable::my_rank)).c_str(), "ab");
+  const int hd[9] = {nc, static_cast<int>(t2_solve), n, nb, nv, id.nx3, id.nx2, ni, i0};
+  std::fwrite(hd, 4, 9, f);
+  std::fwrite(h.data(), 4, h.size(), f);
+  std::fclose(f);
 }
 
 //----------------------------------------------------------------------------------------

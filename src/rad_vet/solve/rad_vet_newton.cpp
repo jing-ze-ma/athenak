@@ -362,6 +362,7 @@ void RadiationVet::PassClosure(SolvePass &p) {
   // FaceDonor: q of the iterate; CLW_L holds E_k's lateral sums unless the
   // closure, bracket or opacity refresh rewrote them (and on the cubed sphere)
   if (p.n > 0) FaceDonor(false, p.clos || p.opr || !cln_feedback);
+  if (std::getenv("TRK_PB") != nullptr) {PassProbe(p.n);}
 }
 
 //----------------------------------------------------------------------------------------
