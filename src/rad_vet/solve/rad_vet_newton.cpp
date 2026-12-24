@@ -347,9 +347,6 @@ void RadiationVet::PassClosure(SolvePass &p) {
   // (TEST TRK_ON: their number)
   const char *on_ = std::getenv("TRK_ON");
   p.opr = opu && p.n > 0 && p.n < ((on_ != nullptr) ? std::atoi(on_) : cln_optn);
-  // (TEST TRK_OF: the lines see the opacities of the T their own S is of; without it chi was a
-  // pass older than S, and with TRK_FF the faces carry the flux of that older depth)
-  if (p.clos && p.opr && vgd_trk && std::getenv("TRK_OF") != nullptr) {StageOpacity();}
   if (p.clos) {
     ClosureIterate();
     if (!p.opr) FaceCoefficients();   // (else in StageOpacity)
@@ -402,7 +399,7 @@ void RadiationVet::StageOpacity() {
       op(m,VET_OP_T,k,j,i) = d*(o[2] + o[3]);
     });
   }
-  if (cln_kdon && (cln_opt || KirchPhi() != 0)) {KirchFaces();}
+  if (cln_kdon && cln_opt) {KirchFaces();}
   if (vray_ready) {
     VetRayBeta(true);
     vray_bft = -1.0;

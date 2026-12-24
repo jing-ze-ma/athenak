@@ -122,7 +122,7 @@ void RadiationVet::VetRayInit() {
   const int c3 = (indcs.nx3 > 1) ? (indcs.nx3 + 2*indcs.ng) : 1;
   // (a moving gas: also beta, each ray cell its own Gamma, ScLab)
   // (by the fluid, not gas_feedback: a steady relaxation turns that off around here)
-  // (ray_trk_sf: + ln E, dS/dE; TRK_LD: + ln kappa, VetRhoSlope, 4 ln T)
+  // (ray_trk_sf: + ln E, dS/dE; TRK_LD: + ln kappa, its slope, 4 ln T)
   const int ncs = trk_sf ? (trk_ld ? 10 : 7) : FluidRef::Get(pmy_pack).on ? 5 : 2;
   // (a shape: MemArenaTail allocates it)
   vray_cs = DvceArray5D<Real>(static_cast<Real *>(nullptr), nmb, ncs, c3, c2, c1);
@@ -343,21 +343,16 @@ void RadiationVet::VetRaySource(const bool cut) {
   // ray_trk_sf: a crossing of extinction chi absorbs and emits chi at most.  Where the
   // absorption mean kE is above chi (lines, dust: 2000 x at a red giant's surface) S = E +
   // (kP B - kE E)/chi FALLS by (kE/chi - 1) for a rise of E, a pass late: the light of thin
-  // gas went up and down at every step.  The gas's own rows keep kP, kE.  (env TRK_ALB = 0:
-  // without)
-  const char *alb_ = std::getenv("TRK_ALB");
-  const bool alb = sfe && (alb_ == nullptr || std::atoi(alb_) != 0);
+  // gas went up and down at every step.  The gas's own rows keep kP, kE
   if (sfe && trk_fz.extent_int(0) != vray_cs.extent_int(0)) {
     trk_fz = DvceArray5D<Real>("trk_fz", vray_cs.extent(0),
-                               std::getenv("TRK_JF") ? 13 : 6, vray_cs.extent(2),
+                               6, vray_cs.extent(2),
                                vray_cs.extent(3), vray_cs.extent(4));
     Kokkos::deep_copy(trk_fz, 1.0);
   }
   auto fz = trk_fz;
   // TEST TRK_LD: slots 7 to 9, what the depth between two centres asks of a cell (VetKirch)
-  const bool kd = trk_ld, kph = kd && KirchPhi();
-  DvceArray5D<Real> rs;
-  if (kph) rs = KirchShare();
+  const bool kd = trk_ld;
   const int otype = opacity_type;
   const VetOpacTab ot = otab;
   const Real kpp = kappa_p, kpe = kappa_e, kpf = kappa_f, kps = kappa_s;
@@ -441,7 +436,7 @@ void RadiationVet::VetRaySource(const bool cut) {
       // bright field (kE = chi, B << E) the latter cancels to B with E's round-off left
       // over, 1e-16 E/B of S itself, which the foot's ln-S interpolation then carried
       // into the bright corners' light; chi - kE is exact, 0 for pure absorption)
-      const Real ke = opac_(m,VET_OP_E,k,j,i), fa = (alb && ke > chi) ? chi/ke : 1.0;
+      const Real ke = opac_(m,VET_OP_E,k,j,i), fa = (sfe && ke > chi) ? chi/ke : 1.0;
       s = rea ? e : ((chi - fa*ke)*e + fa*opac_(m,VET_OP_P,k,j,i)*ar*t2*t2)/chi;
       if (!(s > 0.0)) ClampCount(x.ccnt, VET_CC_RS);   // (counted, not silent: the start)
       if (sfe && !rea && !fbk) {   // (T held: only the scattered part follows E)
@@ -451,7 +446,7 @@ void RadiationVet::VetRaySource(const bool cut) {
     if (sfe) {
       fz(m,0,k,j,i) = fmax(s, 0.0);
       fz(m,1,k,j,i) = e;
-      fz(m,2,k,j,i) = chi;   // (until TrkFaceLight writes beta there)
+      fz(m,2,k,j,i) = chi;
       fz(m,5,k,j,i) = dse;
       cs_(m,5,k,j,i) = log(fmax(e, 1.0e-300));
       cs_(m,6,k,j,i) = dse;
@@ -462,9 +457,6 @@ void RadiationVet::VetRaySource(const bool cut) {
       cs_(m,7,k,j,i) = log(fmax(iw_(m,VET_IW_KT,k,j,i), 1.0e-300)/d);
       cs_(m,8,k,j,i) = VetKapSlope(otype, ot, eos, d, tkd, kpp, kpe, kpf, kps, rref, tref,
                                    oaa, obb);
-      if (kph) {
-        cs_(m,8,k,j,i) = VetRhoSlope(cs_(m,8,k,j,i), rs(m,0,k,j,i), rs(m,1,k,j,i));
-      }
     }
     cs_(m,0,k,j,i) = log(chi);
     // floor relative to the cell's E: a clipped S (cold gas under hot light) must not
@@ -508,12 +500,8 @@ void RadiationVet::VetRaySource(const bool cut) {
   }
   // (all gas: a held T that lies on the light, S = E = B(x) in the depth, follows it from
   // cell to cell as a coupled one does; with s = 0 there the faces' flux was .75 x the
-  // cell's depth too large.  env TRK_SE = 0: s = 1 where gas heats and cools, else the
-  // scattered share)
-  if (sfe) {
-    const char *se = std::getenv("TRK_SE");
-    if (se == nullptr || std::atoi(se) != 0) {SourceSlope(trk_fz);}
-  }
+  // cell's depth too large)
+  if (sfe) {SourceSlope(trk_fz);}
   VetRaySourceEnd(cut);
 }
 

@@ -1338,28 +1338,17 @@ class RadiationVet {
   Real trk_store = 3.0;
   // ray_trk_old: 0 static lines, the time derivative in the E row alone
   int trk_old = 3;
-  bool trk_fl = false;       // ray_trk_sf: the faces take the same S as the lines (CLN_NSF);
-                             //   TEST env TRK_FL = 0: the cells' half ranges
+  bool trk_fl = false;       // ray_trk_sf: the faces take the same S as the lines (CLN_NSF)
   bool cln_ffon = false;     // TEST env TRK_FF = 1: SolveArgs::sff
-  bool cln_fqon = false;     // TEST env TRK_EQ = 1: SolveArgs::sfq
   bool cln_kdon = false;     // TEST env TRK_KD = 1: the solver's depths by VetKirch
   bool trk_ld = false;       // TEST env TRK_LD = 1 (with ray_trk_sf): the lines' depths too
   DvceArray5D<Real> cln_kd;  //   (KirchFaces: over t_L + t_R, by face)
   void KirchFaces();
-  DvceArray5D<Real> KirchShare();   // (n, w of VetRhoShare a cell: the same file)
-  static int KirchPhi() {   // TEST env FZ_KPH (matter/rad_vet_kirch.hpp; 0: rho held in each half)
-    const char *c = std::getenv("FZ_KPH");
-    return (c == nullptr) ? 0 : std::atoi(c);
-  }
   void SourceSlope(DvceArray5D<Real> fz);
   int cln_sf_ch = 0;         // a closure record's channels of CLN_NSF (cln_sf_rst: the
   bool cln_sf_rst = false;   //   file's)
   bool trk_sf = false;       // TEST ray_trk_sf: with ray_trk_wall, S at a face from the light there
-  DvceArray5D<Real> trk_fz;  // (13 numbers a cell: sc_trk_face.cpp)
-  DvceArray5D<Real> trk_fr[2];   // r after the last two sweeps, of times 0 < 1; 2: the
-  Real trk_frt[3] = {-1.0e300, -1.0e300, -1.0e300};   // sweep being made
-  void TrkFaceLine();
-  Real TrkFaceLight();
+  DvceArray5D<Real> trk_fz;  // (6 numbers a cell: VetRaySource)
   void TrkFaceRise(TrkData &D);
   bool trk_wall = false;     // ray_trk_wall: S between the cells' shared values (TrkNodes)
   // a cell's numbers a past state: chi, S, v/c, the digits chi and S as stored leave out;
