@@ -292,7 +292,8 @@ void RadiationVet::VetRaySource(const bool cut) {
   const bool opac_zero_ = opac_zero, sfe = trk_sf;
   const bool fbk = cln_feedback || std::getenv("TRK_DS") != nullptr;   // (TEST TRK_DS:
                                                     // free gas in a static start too)
-  if (sfe && trk_fz.extent_int(0) != vray_cs.extent_int(0)) {
+  const bool sfz = sfe && std::getenv("TRK_JF") != nullptr;   // (TrkFaceLight)
+  if (sfz && trk_fz.extent_int(0) != vray_cs.extent_int(0)) {
     trk_fz = DvceArray5D<Real>("trk_fz", vray_cs.extent(0), 13, vray_cs.extent(2),
                                vray_cs.extent(3), vray_cs.extent(4));
     Kokkos::deep_copy(trk_fz, 1.0);
@@ -384,9 +385,11 @@ void RadiationVet::VetRaySource(const bool cut) {
       }
     }
     if (sfe) {
-      fz(m,0,k,j,i) = fmax(s, 0.0);
-      fz(m,1,k,j,i) = e;
-      fz(m,5,k,j,i) = dse;
+      if (sfz) {
+        fz(m,0,k,j,i) = fmax(s, 0.0);
+        fz(m,1,k,j,i) = e;
+        fz(m,5,k,j,i) = dse;
+      }
       cs_(m,5,k,j,i) = log(fmax(e, 1.0e-300));
       cs_(m,6,k,j,i) = dse;
     }

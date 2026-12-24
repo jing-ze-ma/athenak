@@ -197,11 +197,6 @@ void RadiationVet::TrkFaceLine() {
 
 void RadiationVet::TrkFaceRise(TrkData &D) {
   auto &id = pmy_pack->pmesh->mb_indcs;
-  const int64_t n2 = 2*static_cast<int64_t>(D.nc)*D.n3;
-  if (static_cast<int64_t>(D.eg.size()) != n2) {
-    D.eg = DvceArray1D<Real>();
-    D.eg = DvceArray1D<Real>("trk_eg", n2);
-  }
   const TrkCells ce = D.ce;
   auto org = D.org;
   auto eg = D.eg;

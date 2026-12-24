@@ -227,6 +227,7 @@ struct TrkArea {Real r0, r1, t0, t1, p0, p1;};   // a cell's faces: r, theta, ph
 // shifts along x2 and x3 (Cartesian).  A line is held once, with its n images; a cell is a
 // slot, one of each orbit of cells, and the lane that takes the slot's first cell to it
 enum TrkKind {TRK_SP = 0, TRK_CS = 1, TRK_CART = 2};
+constexpr int TRK_WALL = 8;   // (added to it: the kernels of ray_trk_wall)
 
 // lane a of a crossing whose own shift is dk lies in lane To(a, dk); From is its inverse.
 // kd = 0 (the shell-mean star's one lane): no shifts
@@ -720,8 +721,11 @@ struct TrkData {
   DvceArray1D<TrkRate> rt;
   DvceArray1D<TrkOne> co;            // the four as the walk and the tallies read them (TrkPack)
   DvceArray1D<TrkReal> q;            // one batch (TrkStore)
-  DvceArray1D<float> nw;             // ray_trk_wall: a cell's TRK_NW values
-  DvceArray1D<Real> eg;              // ray_trk_sf: a cell's E and dS/dE
+  bool wall = false;                 // ray_trk_wall, from the first source on (TrkLoad): the
+                                     // tallies of I = 1 are made without it
+  bool told = false;                 // (TrkNodesCount)
+  DvceArray1D<float> nw;             // with it: a cell's TRK_NW values
+  DvceArray1D<Real> eg;              // ray_trk_sf: a cell's E and dS/dE (until TrkNodes)
   DvceArray1D<TrkReal> qs;           // with it, as q: a crossing's mean S less the cell's
   DvceArray1D<TrkCell> st;           // (2*line + way, lane): D, Sx where a piece ended
   bool loc = false;                  // I^0 = S everywhere (rays_td_init = local)
