@@ -4835,6 +4835,59 @@ def t_mlt_time(c):
     return out
 
 
+def ref_cell_files(d, x, xs):
+    """in directory d: an opacity table of one step (1 cm^2/g above the T of the step,
+    0.01 below) and the BSG column with T (and e) down by a factor 1.3 from radius xs on;
+    x: the radius that sets the step's T.  Returns (column, table)"""
+    head = open(os.path.join(STAR_DATA, 'bsg_ic.txt')).read().splitlines()
+    head = [ln for ln in head if ln.startswith('#')]
+    q = np.loadtxt(os.path.join(STAR_DATA, 'bsg_ic.txt'))
+    lt = np.log10(np.interp(x, q[:, 0], q[:, 5])/np.sqrt(1.3))
+    # both sides of the step, a hundredth of the neighbours' spacing apart
+    e = 1.0e-9*xs
+    a = np.array([[np.interp(r, q[:, 0], q[:, n]) for n in range(q.shape[1])]
+                  for r in (xs - e, xs + e)])
+    q = np.vstack([q[q[:, 0] < xs - e], a, q[q[:, 0] > xs + e]])
+    up = q[:, 0] > xs
+    q[up, 2] /= 1.3
+    q[up, 5] /= 1.3
+    col = os.path.join(d, 'col_%.6e.txt' % xs)
+    np.savetxt(col, q, fmt='%.12e', header='\n'.join(h[1:] for h in head), comments='#')
+    tab = os.path.join(d, 'step_table.txt')
+    t = 2.6 + 0.025*np.arange(217)
+    with open(tab, 'w') as f:
+        f.write('# 217 421 2.6 0.025 -21 0.05\n')
+        np.savetxt(f, np.repeat(np.where(t > lt, 0.0, -2.0), 421), fmt='%.1f')
+    return col, tab
+
+
+def t_wb_ref_cell(c):
+    """the stars' reference force inside one cell: it only shares the weight between the
+    hydro (Phi_eff) and the radiation (a_ref), so the gas must not feel what it is.  Two
+    starts whose cells are the same and whose reference column drops its opacity x 0.01 at
+    a tenth or at four tenths of a cell above that cell's centre: a_ref, sampled at the
+    centre, is the same too, the integral of kappa F/c over the cell is not.  d_*: largest
+    difference of v_r over g t after 2 steps, of any cell; out: the cell is the first one
+    above wb_rmax; in: it lies in the well-balanced window."""
+    d = star_run(c, 'grid', {'time/nlim': 0, 'problem/star_grid_dump': 'true'})
+    g = np.loadtxt(glob.glob(os.path.join(d, '*.x1grid.txt'))[0], max_rows=256)
+    n = int(np.argmin(np.abs(g[:, 2] - 3.5e12)))
+    xf, xv, dx = g[n, 1:4]
+    out = {'warnings': 0}
+    for tag, rw in (('out', xf), ('in', 4.231839e12)):
+        v = []
+        for s in (0.1, 0.4):
+            col, tab = ref_cell_files(d, xv, xv + s*dx)
+            r = star_run(c, '%s_%d' % (tag, 10*s), {
+                'time/nlim': 2, 'output2/dcycle': 1, 'hydro/wb_rmax': '%.12e' % rw,
+                'problem/star_ic_file': col, 'problem/star_opac_table': tab})
+            out['warnings'] += warn(r)
+            v.append(vett.last_bin(r, 'hydro_w'))
+        gt = 2.62502e27/v[0]['_x1v']**2*v[0]['time']
+        out['d_' + tag] = float((np.abs(v[1]['velx'] - v[0]['velx'])/gt).max())
+    return out
+
+
 def t_wb_star(c):
     """the stars' well-balance mode (wellbalance_dynamic, wb_x1, force_reference =
     wb_level, fixed GL 7 x 18 rays) on the unseeded BSG column, 20 cycles; largest
@@ -5188,6 +5241,7 @@ TESTS = [  # name, function, in --quick
     ('state_reject', t_state_reject, False),
     ('star_cs_ring', t_star_cs_ring, False),
     ('wb_star', t_wb_star, False),
+    ('wb_ref_cell', t_wb_ref_cell, True),
     ('order_star_column', t_order_star_column, False),
     ('kinematic_visc', t_kinematic_visc, False),
     ('order_star_column_cs', lambda c: t_order_star_column(c, 'cs'), False),
@@ -5371,7 +5425,7 @@ def main():
         for n in ('layer_spin', 'advect_face', 'star_smoke', 'star_wave', 'star_stop',
                   'x1_blocks_star',
                   'flux_cone', 'profile_seed', 'state_reject', 'star_cs_ring',
-                  'wb_star', 'mlt_time', 'order_star_column',
+                  'wb_star', 'wb_ref_cell', 'mlt_time', 'order_star_column',
                   'order_star_column_cs', 'star_layer_sp', 'star_layer_cs'):
             if any(t[0] == n for t in sel):
                 print('SKIP %-16s        needs --star-exe (a binary built with '
