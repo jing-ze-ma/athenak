@@ -493,6 +493,12 @@ TrkReal TrkNodeAt(const float *w, const int n, const float x, const float y, con
   const TrkReal o = l(0);
   return o + u*(l(a) - o);
 }
+// a quarter of S's rise across the cell along axis a, by the values in the middle of its faces: times
+// (the places where a crossing enters + leaves) the slope's part of the crossing's mean S - S_c
+KOKKOS_INLINE_FUNCTION TrkReal TrkNodeSlope(const float *w, const int n, const int a) {
+  const int d = (a == 0) ? 9 : ((a == 1) ? 3 : 1);
+  return 0.25*(static_cast<TrkReal>(w[(13+d)*n]) - w[(13-d)*n]);
+}
 // TrkNodeAt by axis: r[a] the part of S - S_c that the way from the cell's centre straight to
 // the place gains along axis a (trilinear S: of a product of two axes half each, of three a
 // third); their sum is TrkNodeAt
@@ -839,6 +845,10 @@ struct TrkData {
                                      // tallies of I = 1 are made without it
   bool told = false;                 // (TrkNodesCount)
   DvceArray1D<float> nw;             // with it: a cell's TRK_NW values
+  // (with it; 4, slot) J' weighs a crossing by 1 + wj(0) + sum_a wj(1+a) 2 x_a, x its middle:
+  // the weights nearest 1 with which the lines' mean place is the cell's centre, so that a
+  // light linear in space counts as at the centre
+  DvceArray2D<Real> wj;
   DvceArray1D<Real> eg;              // ray_trk_sf: a cell's E and dS/dE (until TrkNodes), nge
   int nge = 2;                       // numbers; TRK_LD: + ln kappa, its slope (VetRhoSlope)
   bool ld = false;                   // TEST TRK_LD: the walks by dp (as wall)
@@ -897,6 +907,12 @@ void TrkWalkRate(TrkData &D);
 void TrkPack(TrkData &D, const bool dop);   // (cs, gd, be -> co)
 void TrkNodes(TrkData &D, const bool dop);  // (ray_trk_wall: cs -> nw)
 void TrkNodesCount(const TrkData &D);
+// the share of a cell's light J that is the gas's own, alike in all directions but for the slope of
+// S: 1 less the square of the mean |I - S|/J (c1: TRK_C1).  The square: light S - n.grad S/chi is
+// all the gas's own, and its first order must not count; where half the sky is dark the mean is 1
+KOKKOS_INLINE_FUNCTION Real TrkOwn(const Real c1, const Real j) {
+  return (c1 < j) ? 1.0 - (c1/j)*(c1/j) : 0.0;
+}
 void TrkShellSet(TrkData &D);
 void TrkShellLanes(TrkData &D, const bool dop);
 void TrkShellStar(TrkData &D, const bool dop);

@@ -304,7 +304,8 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
   auto wd = D.dp;   // (TRK_LD)
   auto qs = D.qs;
   // (TEST TRK_RD: S's shape whole in J'; TRK_OS: TrkBook)
-  const bool own = (std::getenv("TRK_OS") != nullptr);
+  const bool cm = (std::getenv("TRK_CM") != nullptr);   // (TrkBook)
+  const bool own = (std::getenv("TRK_OS") != nullptr) || cm;
   const bool rdw = (std::getenv("TRK_RD") != nullptr) && !own;
   auto b0 = D.b0;
   auto sr = D.sr, se = D.se;
@@ -361,7 +362,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
     (void) ah; (void) n0; (void) n1; (void) loc; (void) cc;
     (void) qf; (void) qn; (void) qp; (void) rf; (void) v0; (void) v1;
     (void) pn; (void) pp; (void) px; (void) go;
-    (void) wn; (void) wd; (void) qs; (void) rdw; (void) ks; (void) own;
+    (void) wn; (void) wd; (void) qs; (void) rdw; (void) ks; (void) own; (void) cm;
     (void) tq;   // (captured outside the constexpr branches)
     (void) bm; (void) beam;
     const TrkPiece P = pc(p0 + t/n3);
@@ -419,6 +420,10 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
       o.sm = o.vx = 0.0;
       if constexpr (GW >= TRK_WALL) {
         const float *w = &wn(static_cast<int64_t>(g.c)*(TRK_NW*n3) + k);
+        TrkReal sl = 0.0;   // (TRK_CM: the slope's part, which stays)
+        if (cm) {
+          for (int e = 0; e < 3; ++e) {sl += TrkNodeSlope(w, n3, e)*(p[e] + q[e]);}
+        }
         if constexpr (GW >= 2*TRK_WALL) {
           const float *v = &wd(static_cast<int64_t>(g.c)*(6*n3) + k);
           const float f[6] = {v[0], v[n3], v[2*n3], v[3*n3], v[4*n3], v[5*n3]};
@@ -435,7 +440,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
           o.sm = x.s + (m[0] + m[1] + m[2]);
           o.sin = Kokkos::fmax(o.sm + s1, TrkReal(0.0));
           o.sout = Kokkos::fmax(o.sm + s2, TrkReal(0.0));
-          o.vx = 0.25*(o.sin + o.sout) + 0.5*o.sm - x.s;
+          o.vx = 0.25*(o.sin + o.sout) + 0.5*o.sm - x.s - sl;
           return o;
         }
         const TrkReal a = TrkNodeAt(w, n3, p[0], p[1], p[2]);
@@ -445,7 +450,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         o.sin = x.s + a;
         o.sm = x.s + m;
         o.sout = x.s + b;
-        o.vx = 0.25*(a + b) + 0.5*m;
+        o.vx = 0.25*(a + b) + 0.5*m - sl;
       } else {
         o.sin = at(p[0], p[1], p[2]);
         o.sout = at(q[0], q[1], q[2]);
@@ -891,7 +896,18 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
   // ways of a line lose the same, so the flux stays S's own difference in thick gas; no light
   // below 0 is made where a direction is dark.  TRK_LD: the walk has done it, what is left
   // in qs is the depth's part, which J' alone takes)
-  const bool own = (GW >= TRK_WALL) && !D.ld && (std::getenv("TRK_OS") != nullptr);
+  // (TEST TRK_CM: as TRK_OS, but what a crossing loses is its S's shape less the slope: what is even
+  // about the centre, the curvature, not alike along all directions; the slope's light carries
+  // the flux and stays.  J' counts the light up to the gas's own brightness, S along the
+  // crossing, as at the cell's centre, by the weights D.wj: that light is alike in all directions
+  // and has S's slope, whoever emitted it; the rest has a direction, and a few lines' places say
+  // nothing about it (TrkOwn).  All weights are > 0: J' of light >= 0 is.  K and H lose the
+  // isotropic share of that change (TRK_X))
+  const bool cm = (GW >= TRK_WALL) && (std::getenv("TRK_CM") != nullptr);
+  const bool own = (GW >= TRK_WALL) && !D.ld && (cm || std::getenv("TRK_OS") != nullptr);
+  auto wn = D.nw;
+  auto wj = D.wj;
+  auto ct = D.cs;
   Kokkos::parallel_for("trk_book", Kokkos::RangePolicy<DevExeSpace>(tm, std::max(t1, tm)),
   KOKKOS_LAMBDA(const int t) {
     (void) ne; (void) qs;
@@ -918,6 +934,12 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
     constexpr int la = 4;
     TrkReal ia[la+1] = {};
     float xa[la+1] = {};
+    Real s0 = 0.0, s1 = 0.0, s2 = 0.0, j0 = 0.0, j1 = 0.0, j2 = 0.0, j3 = 0.0, Y = 0.0;
+    if (cm) {   // (a quarter of S's rises; J's weights less 1)
+      const float *w = &wn(TrkNodeNum(t, 0, n3));
+      s0 = TrkNodeSlope(w, n3, 0); s1 = TrkNodeSlope(w, n3, 1); s2 = TrkNodeSlope(w, n3, 2);
+      j0 = wj(0,c); j1 = wj(1,c); j2 = wj(2,c); j3 = wj(3,c);
+    }
     TrkReal va[la+1] = {};   // (WALL: the crossing's mean S less the cell's)
     (void) va;
     auto ask = [&](const int m, const unsigned r) {
@@ -946,6 +968,12 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
         const Real b0 = 1.0 - fma(n2, x.b[2], fma(n1_, x.b[1], n0*x.b[0])), b2 = b0*b0;
         i0 -= vx/(b2*b2);
         vx = 0.0;
+      }
+      if (cm) {
+        const Real b0 = 1.0 - fma(n2, x.b[2], fma(n1_, x.b[1], n0*x.b[0])), b2 = b0*b0;
+        const Real sl = fma(g.x[2], s2, fma(g.x[1], s1, g.x[0]*s0));
+        const Real w = fma(g.x[2], j3, fma(g.x[1], j2, fma(g.x[0], j1, j0)));
+        Y = fma(-L*x.chi*w, Kokkos::fmin(i0, Kokkos::fmax(x.s + sl, 0.0)/(b2*b2)), Y);
       }
       const Real a0 = L*i0;
       const Real t0 = n0*n0, t1 = n1_*n1_, t2 = n2*n2, t3 = n0*n1_, t4 = n0*n2, t5 = n1_*n2;
@@ -990,8 +1018,13 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
       C1 = fma(L, Kokkos::fabs(fma(-vs, y0, i0)), C1);
       X = fma(L*x.chi*(vx - x.o), g0*y0, X);   // (chi_l (S_l - S_c,l))
     }
-    const Real m[TRK_F] = {J, K1, K2, K5, hp0, hp1, hp2, hm0, hm1, hm2, m0, m1, m2, p0, p1,
+    Real m[TRK_F] = {J, K1, K2, K5, hp0, hp1, hp2, hm0, hm1, hm2, m0, m1, m2, p0, p1,
                            p2, p3, p4, p5, p6, p7, p8, C1, X};
+    if (cm) {   // (X so far, the depth's part, is taken out here; the closure takes the rest)
+      const Real y = X/static_cast<Real>(ct(t).chi);
+      for (int r = 0; r < TRK_C1 && y != 0.0; ++r) {m[r] -= y*((r == TRK_J) ? 1.0 : TrkEven(r));}
+      m[TRK_X] = Y;
+    }
     const TrkPos gp = ce.Mesh(one ? static_cast<int64_t>(c)*ce.n : t);
     const int gm = mp.Gid(gp.i, gp.j, gp.k);
     const int64_t ua = one ? c : mp.At(TRK_N, gm, gp.i, gp.j, gp.k);

@@ -310,10 +310,11 @@ void TrkShellTell(TrkData &D, const Real top) {
   auto iv = D.iv;
   auto ar = D.ar;
   auto cs = D.mn->cs;
+  const bool cm = D.wall && (std::getenv("TRK_CM") != nullptr);
   // a cell's moment s a unit J, uniform light's error off
   auto of = [=] KOKKOS_FUNCTION(const int s, const int c, const Real j) {
     if (s == TRK_C1) {return u(s,c)/j;}
-    if (s == TRK_X) {return u(s,c)/(j*cs(c).chi);}
+    if (s == TRK_X) {return u(s,c)/(j*cs(c).chi)*(cm ? TrkOwn(u(TRK_C1,c), j) : 1.0);}
     return u(s,c)/j - iso(s,c) + TrkEven(s);
   };
   DvceArray2D<Real> m("trk_sh_m", TRK_F, n1);
