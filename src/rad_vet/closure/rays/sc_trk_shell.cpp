@@ -69,6 +69,11 @@ void TrkShellSet(TrkData &D) {
   M.sr = DvceArray1D<float>("trk_msr", 4*static_cast<size_t>(D.nl));
   M.se = DvceArray1D<float>("trk_mse", 6*static_cast<size_t>(D.nl));
   M.rgc = -1;
+  if (D.mir[0] || D.mir[1]) {   // (the same exits feed the same ends; no lanes to turn)
+    M.eo = DvceArray2D<TrkReal>("trk_meo", D.eo.extent(0), 4);
+    M.ei = DvceArray2D<TrkReal>("trk_mei", D.ei.extent(0), 4);
+    M.md = DvceArray2D<int>("trk_mmd", D.md.extent(0), 3);
+  }
   D.kt = DvceArray2D<Real>("trk_kt", TRK_N, nc);
   for (size_t q = 0; q < M.us.size(); ++q) {
     M.us[q] = (q == 0) ? DvceArray1D<Real>(D.kt.data(), D.kt.size()) :
@@ -310,7 +315,7 @@ void TrkShellTell(TrkData &D, const Real top) {
   });
   // the shells' faces: low along r, theta, phi of every cell, those of a finer layer below a
   // coarser one and the mesh's last ones also high along r
-  const TrkEdges eg = {ce, ar, n1, D.nct, false, false};
+  const TrkEdges eg = {ce, ar, n1, D.nct, D.mir[0], D.mir[1]};
   const TrkSide si = {eg, iso, D.biso}, sm = {eg, u, D.kb};
   const Real w4 = D.w/(4.0*M_PI);
   DvceArray3D<Real> fs("trk_sh_f", 4, 3, nc);   // (way, sum)

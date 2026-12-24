@@ -94,6 +94,11 @@
   "max_float": {"l3_bsg": 1e-13},
   "equal": {"ranks": 0.0, "warnings": 0}
  },
+ "bath_thin": {
+  "_about": "a bath 1e4 times the flux on cells of .1 mean free paths, steps of 1e4 light-crossings: the light in balance at an open face (BathRows). PROPOSED LIMITS (12-23), the user's to set",
+  "max": {"e_off": 1e-3, "swing": 1e-6, "low_swing": 1e-6},
+  "equal": {"abs_blocks": 0.0, "abs_ranks": 0.0, "abs_retry": 0.0, "abs_restart": 0.0, "warnings": 0}
+ },
  "mpi_ranks": {
   "equal": {
    "maxdiff_sp": 0.0,

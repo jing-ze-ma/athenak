@@ -221,7 +221,9 @@ class RadiationVet {
   DvceArray4D<Real> ibm_i;
   DvceArray3D<Real> ibm_f;
   DvceArray4D<Real> ibm_s;   // beams' stress column c sum w Omega_b mu1 I
+  std::vector<std::array<Real, 4>> ibm_t;   // (ray_trk: a beam's direction, intensity, y0, y1)
   void ImplBeamInit(ParameterInput *pin);
+  void TrkBoxSet();   // (rays/sc_trk.cpp: a Cartesian mesh's mu and azimuths)
   DvceArray4D<Real> f0x1;       // x1 face F (m,k,j,i), lab frame, last stage; restart
   DvceArray5D<Real> iw;         // per-cell work array of the solve, VET_NIW components
   Real impl_nstep{}, impl_itsum{}, impl_itmax{};  // Picard counters
@@ -644,6 +646,8 @@ class RadiationVet {
   void RayBuild();
   void StageOpacity();
   void TraceRays();
+  void RaysNoBath();   // (what the cells alone send: the open x1 faces' row, BathRows)
+  void BathRows();
   void ClosureFromSc();
   void RayCut();
   int RayShares();
@@ -833,6 +837,12 @@ class RadiationVet {
   bool cln_bk_rst = false;      //   ray_book's: and its source (CLN_NBK)
   bool cln_fin_rst = false;     //   _ch: its channels per closure record (RstNq)
   int cln_fin_ch = 0;
+  bool cln_bth = false;         // light falls on an x1 end (a bath, a beam): cln_s holds
+  bool cln_bth_rst = false;     //   BathRows' slots; the file holds them; _ch: its channels
+  int cln_bth_ch = 0;
+  DvceArray4D<Real> cln_bcf;    // RaysNoBath's end faces (m,k,j,end), read by BathRows
+  bool cln_nbon = false;        // in RaysNoBath; cln_nbe: the baths it leaves out (lines
+  Real cln_nbe[2] = {0.0, 0.0};   // that move meanwhile take the light with them, TrkMove)
   // ray_book: the x1 ends' bath sums vgd_hin, which the books' close sets from the
   // sweep (ScBkCloseEnd) and the next step's first solve reads before any sweep: one
   // restart channel (cln_bkh_ch, the file's or this run's) and its held copy until the
@@ -1321,6 +1331,7 @@ class RadiationVet {
   // no ray_trk_nt named: the tangent lines follow from the mesh and the angle between the
   // lines a cell sees near its horizon (TrkSetup)
   bool trk_angn = false;  // ray_trk_ang named in the deck
+  bool trk_ncn = false;   // ray_trk_nc or _npsi named
   Real trk_ang = 2.0*M_PI/192.0;
   Real trk_store = 3.0;
   // ray_trk_old: 0 static lines, the time derivative in the E row alone
@@ -1351,7 +1362,8 @@ class RadiationVet {
   int trk_i0 = -1;        // the lines' first shell (also in a repeated step's copy)
   int trk_own = 0;         // ray_trk_own: shells below this one have tangents of their own
   // the lines know the photosphere's rung: to merge above it, or for own tangents below
-  bool TrkPhoto() const {return trk_merge || trk_own < 0;}
+  bool TrkPhoto() const {return vgd_slab != 1 && (trk_merge || trk_own < 0);}   // (a box: no
+                                                            // tangents, no ladder of radii)
   bool trk_thin = true;   // ray_trk_thin: fewer azimuths well below the rungs (trk::Rungs)
   ParameterInput *pin_trk_ = nullptr;
   std::vector<int> trk_faces;   // the rungs, on whole mesh's shells
@@ -1366,7 +1378,7 @@ class RadiationVet {
   void TrkMove(const int i0);
   bool TrkLagNew();   // (false: no second state to make it from)
   int trk_nnew[2] = {0, 0};   // (new lines whose old light was made anew; lost)
-  void TrkTurns(const std::function<void(int, bool)> &walk);
+  void TrkTurns(TrkData &D, const bool dop, const bool td);
   // the light's lag behind the static one at the lines' points (TrkPts), with each state of
   // the cells; the stretches ray_trk_hold c dt long (0: every crossing)
   Real trk_hold = 1.0, trk_holdr = 0.25;   // (and at most ray_trk_hold_r r)

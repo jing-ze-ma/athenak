@@ -459,6 +459,11 @@
   "cpus": 4,
   "mem_gb": 5
  },
+ "bath_thin": {
+  "wall": 120,
+  "cpus": 16,
+  "mem_gb": 5
+ },
  "layer_phi": {
   "wall": 172,
   "cpus": 16,
