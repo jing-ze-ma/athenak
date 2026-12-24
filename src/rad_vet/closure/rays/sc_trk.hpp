@@ -721,7 +721,7 @@ struct TrkData {
   DvceArray1D<TrkOne> co;            // the four as the walk and the tallies read them (TrkPack)
   DvceArray1D<TrkReal> q;            // one batch (TrkStore)
   DvceArray1D<float> nw;             // ray_trk_wall: a cell's TRK_NW values
-  DvceArray1D<float> sfr;            // ray_trk_sf: S_f - S at its six faces
+  DvceArray1D<Real> eg;              // ray_trk_sf: a cell's E and dS/dE
   DvceArray1D<TrkReal> qs;           // with it, as q: a crossing's mean S less the cell's
   DvceArray1D<TrkCell> st;           // (2*line + way, lane): D, Sx where a piece ended
   bool loc = false;                  // I^0 = S everywhere (rays_td_init = local)
@@ -770,7 +770,6 @@ void TrkWalkRate(TrkData &D);
 void TrkPack(TrkData &D, const bool dop);   // (cs, gd, be -> co)
 void TrkNodes(TrkData &D, const bool dop);  // (ray_trk_wall: cs -> nw)
 void TrkNodesCount(const TrkData &D);
-void TrkFaceNodes(TrkData &D, const bool dop);   // (ray_trk_sf: sfr -> nw)
 void TrkShellSet(TrkData &D);
 void TrkShellLanes(TrkData &D, const bool dop);
 void TrkShellStar(TrkData &D, const bool dop);

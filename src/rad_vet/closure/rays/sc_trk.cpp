@@ -1670,11 +1670,11 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
     }
   });
   if (trk_sf) {TrkFaceRise(D);}
-  auto sfr = D.sfr;
+  auto eg = D.eg;
   if (D.nr > 1) {   // the other ranks' cells
     TrkPhase("ph:trk_gather");
     const int np = (dop ? 6 : 2) + (td ? (dop ? 5 : 2) : 0);
-    const int nc = dop ? 6 : 2, nv = np + (trk_sf ? 3 : 0);
+    const int nc = dop ? 6 : 2, nv = np + (trk_sf ? 2 : 0);
     // (in the first tally, behind the slopes and the velocity: TrkScratch)
     static_assert(TRK_N >= 7 + 14, "no room for the cells of all ranks");
     const DvceArray1D<Real> gb(D.us[0].data() + 7*static_cast<size_t>(D.nc)*n3,
@@ -1707,16 +1707,16 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
               for (int d = 0; nc > 2 && d < 3; ++d) {fl(l+2+d) = w.b[d];}
             }
           }
-          for (int l = 0; l < 2*(nv - np); ++l) {
-            reinterpret_cast<float *>(&gb(a + (np + l/2)*n))[l % 2] = sfr(6*static_cast<int64_t>(t) + l);
+          for (int l = 0; l < nv - np; ++l) {
+            gb(a + (np + l)*n) = eg(2*static_cast<int64_t>(t) + l);
           }
           if (nc > 2) {
             gb(a+2*n) = be(t).a; gb(a+3*n) = be(t).b;
             gb(a+4*n) = be(t).c; gb(a+5*n) = be(t).d;
           }
         } else {
-          for (int l = 0; l < 2*(nv - np); ++l) {
-            sfr(6*static_cast<int64_t>(t) + l) = reinterpret_cast<float *>(&gb(a + (np + l/2)*n))[l % 2];
+          for (int l = 0; l < nv - np; ++l) {
+            eg(2*static_cast<int64_t>(t) + l) = gb(a + (np + l)*n);
           }
           cs(t).chi = gb(a);
           cs(t).s = gb(a+n);
@@ -1861,7 +1861,7 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
   if (D.mn != nullptr) {TrkShellLanes(D, dop);}   // (S about the cells' centres)
   if (trk_wall) {
     if (D.nw.size() == 0 && D.me == 0 && cln_verbose > 0) {TrkNodesCount(D);}
-    if (trk_sf) {TrkFaceNodes(D, dop);} else {TrkNodes(D, dop);}
+    TrkNodes(D, dop);
   }
   TrkPack(D, dop);
 }
@@ -1894,7 +1894,8 @@ void TrkWalkRate(TrkData &D) {
 //! star (each rank holds them all: no exchange).  Between shells of finer and coarser
 //! columns a cell sees the finer ones' mean, so there the two sides' values differ; at a
 //! pole an edge is shared with the cell across it, not by all around it; at a corner of the
-//! cube three cells touch.  The shell-mean star (kd = 0): along r alone
+//! cube three cells touch.  The shell-mean star (kd = 0): along r alone.
+//! ray_trk_sf (D.eg): E is shared, a cell's S follows it by its dS/dE (sc_trk_face.cpp)
 
 void TrkNodes(TrkData &D, const bool dop) {
   const int64_t nt = static_cast<int64_t>(D.nc)*D.n3;
@@ -1910,12 +1911,21 @@ void TrkNodes(TrkData &D, const bool dop) {
   auto hr = D.hr;
   auto iv = D.iv;
   auto nw = D.nw;
+  auto eg = D.eg;
+  const bool sfe = (D.eg.size() > 0);
+  // (TEST TRK_G: a cell's rises by 1 - e^-t of its own depth t along r)
+  const bool tg1 = (std::getenv("TRK_G") != nullptr);
   Kokkos::parallel_for("trk_nodes", Kokkos::RangePolicy<DevExeSpace,
                        Kokkos::IndexType<int64_t>>(0, nt),
   KOKKOS_LAMBDA(const int64_t t) {
     const TrkPos p = ce.Pos(one ? t*ce.n : t);
-    const TrkCell c0 = cs(t);
-    auto cell = [&](const TrkPos &x) {return one ? cs(ce.Cell(x)/ce.n) : cs(ce.Cell(x));};
+    auto at = [&](const int64_t c) {
+      TrkCell o = cs(c);
+      if (sfe) {o.s = eg(2*c);}
+      return o;
+    };
+    const TrkCell c0 = at(t);
+    auto cell = [&](const TrkPos &x) {return at(one ? ce.Cell(x)/ce.n : ce.Cell(x));};
     // the cell of shell ii in the column of x (a place of shell p.i)
     auto column = [&](const TrkPos &x, const int ii) {
       TrkPos a = x;
@@ -1989,6 +1999,14 @@ void TrkNodes(TrkData &D, const bool dop) {
       const TrkVec b = be(t);
       const Real g = 1.0/(static_cast<Real>(b.d)*b.d);
       f = g*g;
+    }
+    if (sfe) {
+      const Real g = eg(2*t+1)*(tg1 ? -Kokkos::expm1(-c0.chi*hr(p.i)) : 1.0);
+      const Real lo = -(1.0 - 1.0e-6)*cs(t).s;
+      for (int e = 0; e < TRK_NW; ++e) {
+        nw(t*TRK_NW + e) = static_cast<float>(f*Kokkos::fmax(g*(s[e]/w[e]), lo));
+      }
+      return;
     }
     for (int e = 0; e < TRK_NW; ++e) {nw(t*TRK_NW + e) = static_cast<float>(f*(s[e]/w[e]));}
   });

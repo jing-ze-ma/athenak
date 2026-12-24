@@ -4,12 +4,14 @@
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
 //! \file sc_trk_face.cpp
-//! \brief TEST ray_trk_sf: a cell's S up to its faces for the lines (sc_trk.cpp):
-//!   S_f = S + s (E_f - E) >= 0, s = dS/dE of gas in balance with its light (1; T held: the
-//!   scattered part), E_f = r (the line in tau between the two centres' E), r = J_f over
-//!   the same line of the sweep's J (over E's it runs away where E is not yet the light's:
-//!   the start in cold gas).
-//! r = 1 but for env TRK_JF (TEST), S_f = J_f:
+//! \brief TEST ray_trk_sf: a cell's S up to the places it shares with others (TrkNodes):
+//!   S_n = S + s (E_n - E) >= 0, s = dS/dE of gas in balance with its light (1; T held: the
+//!   scattered part), E_n the one value of E at a face, an edge, a corner of all cells that
+//!   touch there, by 1/delta (at a face: the line in tau between the two centres).  The
+//!   faces' rises added up at an edge gave each cell its own value there: a cell above its
+//!   neighbours fell below them at its corners and took light from them, and cell-to-cell
+//!   differences in thick gas grew x 1.5 a step
+//! TrkFaceLight, TrkFaceLine (TEST TRK_JF: S_f = J_f): numbers only, not read by the lines
 //! r is the light found at the face by the last sweep over that line (TrkFaceLight: a36f's
 //! FzFaceLight, ac165dbab, the same law as today's rays' FZ_S5 = 5), so S_f follows the
 //! new E at once and only the shape r lags
@@ -191,90 +193,27 @@ void RadiationVet::TrkFaceLine() {
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::TrkFaceRise
-//! \brief S_f - S of the own cells' six faces (D.sfr, by the lane's faces) of the state in
-//! vray_cs.  A face at the mesh's end: 0
+//! \brief E and dS/dE of the own cells (D.eg) of the state in vray_cs, for TrkNodes
 
 void RadiationVet::TrkFaceRise(TrkData &D) {
   auto &id = pmy_pack->pmesh->mb_indcs;
-  const int64_t n6 = 6*static_cast<int64_t>(D.nc)*D.n3;
-  if (static_cast<int64_t>(D.sfr.size()) != n6) {
-    D.sfr = DvceArray1D<float>();
-    D.sfr = DvceArray1D<float>("trk_sx", n6);
+  const int64_t n2 = 2*static_cast<int64_t>(D.nc)*D.n3;
+  if (static_cast<int64_t>(D.eg.size()) != n2) {
+    D.eg = DvceArray1D<Real>();
+    D.eg = DvceArray1D<Real>("trk_eg", n2);
   }
   const TrkCells ce = D.ce;
   auto org = D.org;
-  auto sfr = D.sfr;
+  auto eg = D.eg;
   auto v = vray_cs;
-  auto fz = trk_fz;
-  const int n3 = D.n3;
-  const bool cub = (ce.g == TRK_CS);
-  SolveArgs x = MakeArgs();
-  // (TEST TRK_G: a cell's rises by 1 - e^-t of its own depth t across that way)
-  const bool tg1 = (std::getenv("TRK_G") != nullptr);
   par_for("trk_rise", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke, id.js,
           id.je, id.is, id.ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     if (org(m,0) + i < id.is) {return;}   // (below the lines)
     const int64_t t = ce.Num(org(m,0) + i - id.is, org(m,1) + j - id.js,
                              org(m,2) + k - id.ks);
-    const Real s = exp(v(m,1,k,j,i)), e = exp(v(m,5,k,j,i)), g = v(m,6,k,j,i);
-    for (int f = 0; f < 6; ++f) {
-      const int dir = f/2, up = f%2, di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
-      const int kf = k + up*dk, jf = j + up*dj, fi = i + up*di;
-      Real y = 0.0;
-      if (f < 2*x.nf && !IsBoundaryFace(x, dir, m, kf, jf, fi)) {
-        Real wl, wr, tg[4], hw[2];
-        HcTauW(x, dir, m, kf, jf, fi, wl, wr, tg, hw);
-        const Real a = hw[0]*exp(v(m,0,kf-dk,jf-dj,fi-di)), b = hw[1]*exp(v(m,0,kf,jf,fi));
-        const Real c = exp(v(m,5,kf-dk,jf-dj,fi-di)), d = exp(v(m,5,kf,jf,fi));
-        // (the step of E to the face, by the difference: 0 where E stands level)
-        const Real w = (a + b > 0.0) ? (up ? a : b)/(a + b) : 0.5;
-        const Real de = w*(up ? d - c : c - d);
-        const Real gg = tg1 ? -expm1(-2.0*(up ? a : b)) : 1.0;
-        y = gg*fmax(g*(de + (fz(m,6+f,k,j,i) - 1.0)*(e + de)), -s);
-      }
-      sfr(6*t + ce.OfMesh(f, cub ? static_cast<int>(t % n3) : 0)) = static_cast<float>(y);
-    }
-  });
-}
-
-//----------------------------------------------------------------------------------------
-//! \fn void TrkFaceNodes
-//! \brief D.nw (TrkNodeAt) from the faces' S_f: at an edge or a corner the rises of the faces
-//! that meet there add up, never below S = 0 (the falls are scaled to that)
-
-void TrkFaceNodes(TrkData &D, const bool dop) {
-  const int64_t nt = static_cast<int64_t>(D.nc)*D.n3;
-  if (static_cast<int64_t>(D.nw.size()) != nt*TRK_NW) {
-    D.nw = DvceArray1D<float>();
-    D.nw = DvceArray1D<float>("trk_nw", nt*TRK_NW);
-  }
-  auto sfr = D.sfr;
-  auto cs = D.cs;
-  auto be = D.be;
-  auto nw = D.nw;
-  Kokkos::parallel_for("trk_fnodes", Kokkos::RangePolicy<DevExeSpace,
-                       Kokkos::IndexType<int64_t>>(0, nt),
-  KOKKOS_LAMBDA(const int64_t t) {
-    Real y[3][3], low = 0.0, f = 1.0;
-    for (int a = 0; a < 3; ++a) {
-      y[a][0] = sfr(6*t + 2*a);
-      y[a][1] = 0.0;
-      y[a][2] = sfr(6*t + 2*a + 1);
-      low += fmin(fmin(y[a][0], y[a][2]), 0.0);
-    }
-    const Real s = cs(t).s, z = (-low > s) ? s/(-low)*(1.0 - 1.0e-6) : 1.0;
-    if (dop) {
-      const TrkVec b = be(t);
-      const Real g = 1.0/(static_cast<Real>(b.d)*b.d);
-      f = g*g;
-    }
-    for (int e = 0; e < TRK_NW; ++e) {
-      Real r = 0.0;
-      const int o[3] = {e/9, (e/3) % 3, e % 3};
-      for (int a = 0; a < 3; ++a) {r += y[a][o[a]]*((y[a][o[a]] < 0.0) ? z : 1.0);}
-      nw(t*TRK_NW + e) = static_cast<float>(f*r);
-    }
+    eg(2*t) = exp(v(m,5,k,j,i));
+    eg(2*t+1) = v(m,6,k,j,i);
   });
 }
 
