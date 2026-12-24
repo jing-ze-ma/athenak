@@ -474,6 +474,7 @@ KOKKOS_INLINE_FUNCTION Real TrkNodeW(const Real chi, const Real h) {
   return 1.0/fmax(chi*h, 1.0e-100);
 }
 constexpr int TRK_NW = 27, TRK_NT = 3*TRK_NW;
+constexpr int TRK_NTD = TRK_NT + 18;   // (ray_trk_sf: + the depth factors, now and then)
 // where value e of cell t = slot*n3 + lane lies: a slot's lanes side by side, as the lanes of
 // a crossing read the same values
 KOKKOS_INLINE_FUNCTION int64_t TrkNodeNum(const int64_t t, const int e, const int n3) {
@@ -901,14 +902,17 @@ struct TrkData {
   DvceArray1D<float> nw;
   bool win = false;
   int64_t nw0 = 0;
-  int nws = TRK_NW;                  // (or TRK_NT)
+  int nws = TRK_NW;                  // (or nwt)
+  int nwt = TRK_NT;                  // (ray_trk_sf: TRK_NTD)
   int wi[2] = {-1, -1};
   DvceArray1D<Real> eg;              // ray_trk_sf: a cell's E and dS/dE (until TrkNodes; win:
                                      // until the last TrkWindow), nge
   int nge = 2;                       // numbers; ld: + ln kappa, its slope, 4 ln T
-  bool ld = false;                   // (trk_ld) the walks by dp (as wall)
+  bool ld = false;                   // (ray_trk_sf) the walks by dp (as wall)
   DvceArray1D<float> dp;             // six depth factors a cell (TrkHalf), a slot's lanes
                                      // side by side as nw's
+  DvceArray1D<float> gs;             // with old light instead, for TrkWindow: a cell's rho, T, d ln
+                                     // kappa/d ln rho now and at the step's two past states
   DvceArray1D<TrkReal> qs;           // with it, as q: a crossing's mean S less the cell's
   DvceArray1D<TrkCell> st;           // (2*line + way, lane): D, Sx where a piece ended
   bool loc = false;                  // I^0 = the cells' E (rays_td_init = local)

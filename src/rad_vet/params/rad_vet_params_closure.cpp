@@ -323,7 +323,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
         if (pin->DoesParameterExist("rad_vet","ray_trk_sf")) {
           trk_sf = trk_wall && pin->GetBoolean("rad_vet","ray_trk_sf");
           trk_fl = trk_sf;
-          trk_ld = trk_sf && trk_old == 0;   // (a past state holds no depths yet)
           cln_sf_ch = trk_fl ? CLN_NSF : 0;
           for (auto &b : pin->block) {
             for (auto &l : b.line) {

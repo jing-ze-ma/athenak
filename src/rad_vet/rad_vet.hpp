@@ -1339,8 +1339,6 @@ class RadiationVet {
   // ray_trk_old: 0 static lines, the time derivative in the E row alone
   int trk_old = 3;
   bool trk_fl = false;       // ray_trk_sf: the faces take the same S as the lines (CLN_NSF)
-  bool trk_ld = false;       // (static ray_trk_sf: the lines' depths between two centres by
-                             //   VetKirch, as the solver's)
   DvceArray5D<Real> cln_kd;  // ray_trk_sf: KirchFaces, over t_L + t_R, by face
   void KirchFaces();
   void SourceSlope(DvceArray5D<Real> fz);
@@ -1351,8 +1349,8 @@ class RadiationVet {
   void TrkFaceRise(TrkData &D);
   bool trk_wall = false;     // ray_trk_wall: S between the cells' shared values (TrkNodes)
   // a cell's numbers a past state: chi, S, v/c, the digits chi and S as stored leave out;
-  // ray_trk_sf: E, what it leaves out, dS/dE
-  int TrkNpast() const {return trk_sf ? 10 : 7;}
+  // ray_trk_sf: E, what it leaves out, dS/dE, rho and T (the depths between two centres then)
+  int TrkNpast() const {return trk_sf ? 12 : 7;}
   // a second-order build (vgd_tds: x, vgd_tdp: I^n): old light trk_b[0] x + trk_b[1] I^n
   bool trk_s2 = false;
   Real trk_b[2] = {1.0, 0.0};

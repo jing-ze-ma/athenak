@@ -122,8 +122,8 @@ void RadiationVet::VetRayInit() {
   const int c3 = (indcs.nx3 > 1) ? (indcs.nx3 + 2*indcs.ng) : 1;
   // (a moving gas: also beta, each ray cell its own Gamma, ScLab)
   // (by the fluid, not gas_feedback: a steady relaxation turns that off around here)
-  // (ray_trk_sf: + ln E, dS/dE; trk_ld: + ln kappa, its slope, 4 ln T)
-  const int ncs = trk_sf ? (trk_ld ? 10 : 7) : FluidRef::Get(pmy_pack).on ? 5 : 2;
+  // (ray_trk_sf: + ln E, dS/dE, ln kappa, its slope, 4 ln T)
+  const int ncs = trk_sf ? 10 : FluidRef::Get(pmy_pack).on ? 5 : 2;
   // (a shape: MemArenaTail allocates it)
   vray_cs = DvceArray5D<Real>(static_cast<Real *>(nullptr), nmb, ncs, c3, c2, c1);
   RV_REALLOC(vray_cs_c, nmb, ncs, 1, 1, 1);
@@ -351,8 +351,8 @@ void RadiationVet::VetRaySource(const bool cut) {
     Kokkos::deep_copy(trk_fz, 1.0);
   }
   auto fz = trk_fz;
-  // trk_ld: slots 7 to 9, what the depth between two centres asks of a cell (VetKirch)
-  const bool kd = trk_ld;
+  // trk_sf: slots 7 to 9, what the depth between two centres asks of a cell (VetKirch)
+  const bool kd = trk_sf;
   const int otype = opacity_type;
   const VetOpacTab ot = otab;
   const Real kpp = kappa_p, kpe = kappa_e, kpf = kappa_f, kps = kappa_s;
