@@ -470,8 +470,8 @@ struct TrkVec {TrkReal a, b, c, d;};         // beta and gamma
 // 1, 2 the low side, the middle, the high side along r, theta, phi.
 // The weight of a cell (chi, half its width h along r; in one shell the widths are alike):
 // 1/delta, delta what light sees of the cell from the shared place
-KOKKOS_INLINE_FUNCTION Real TrkNodeW(const TrkCell &c, const Real h) {
-  return 1.0/fmax(c.chi*h, 1.0e-100);
+KOKKOS_INLINE_FUNCTION Real TrkNodeW(const Real chi, const Real h) {
+  return 1.0/fmax(chi*h, 1.0e-100);
 }
 constexpr int TRK_NW = 27, TRK_NT = 3*TRK_NW;
 // where value e of cell t = slot*n3 + lane lies: a slot's lanes side by side, as the lanes of
