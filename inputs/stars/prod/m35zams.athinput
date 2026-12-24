@@ -70,7 +70,6 @@ merge_lat_one = true   # a merged group is one cell of the radiation solve too (
 <rad_vet>
 face_in = true         # a thin cell shines into a thick neighbour from their face: only the light it holds
 ray_slope = true       # a surface on cells of one optical depth: the light at the cells' faces, not from their centres
-ray_walk = false       # rays cross the side cells of their own shell with those cells' chi and S
 rays_td_old = device   # old-step rays in GPU memory
 solver_mg_levels            = 2
 floorcap_v                  = 3e7
@@ -83,7 +82,6 @@ implicit_flux_x1min         = 2.8098291450e14
 implicit_bc_x1max           = marshak
 force_reference_work        = split
 solver_maxit                = 200                                                                        # UNISET IA9: IA9 all three 200 (FLAG: deck had 800; fresh start may need more -> see FLAGS) (was 800)
-vet_gd_band_ring            = true                                                                       # GLWEDGE
 <problem>
 star_seed_band       = n2                                                                             # [NS] seed not stated: AthenaK default n2 band seed (amplitude 1e-3)
 star_ic_eint_from_t  = true                                                                           # eint from the IC T with the code EOS

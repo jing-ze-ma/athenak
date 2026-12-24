@@ -95,7 +95,6 @@ implicit_bc_x1min     = flux
 solver_maxit           = 200
 opacity               = table
 vet_scatter           = true
-vet_gd_gl_nphi        = 18
 
 <problem>
 star_ic_balance = false  # pinned: the default before cleanup 12-14

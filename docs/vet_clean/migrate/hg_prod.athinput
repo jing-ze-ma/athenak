@@ -211,18 +211,12 @@ rad_signal_speed_diff      = 1                      # default (named by PRODC)
 rad_signal_speed_phase     = 1                      # default (named by PRODC)
 fofc_flag_exchange         = 1                      # default (named by PRODC)
 dfloor_flux_limit          = 1                      # default (named by PRODC)
-dfloor_flux_pass           = 1                      # default (named by PRODC)
 
 <rad_vet>
-vet_gd_rotate_dt = 60
-vet_gd_halo_ipc                 = false                  # hegiant-1013: layout key: CUDA IPC halo is single-node CUDA only (Raven runs 2 nodes; HIP no)
 vet_scatter                     = true                   # Ma+2026 split, kappa_es from the EOS (user 10-09)
 vet_scatter_kappa_e             = eos                    
 c_light                         = 2.99792458e10          
 arad                            = 1.583122e-46           # a_cgs*T_unit^4, T_unit = m_u/k_B = 1.202724e-8 K
-vet_gd_gl_nmu                   = 0                      
-vet_gd_gl_nphi                  = 12                     # 2 pi/12 divides the phi period pi/3
-vet_gd_gl_stagger               = true                   
 opacity                         = table                  
 temp_unit_kelvin                = 1.202724e-8            
 rho_unit_cgs                    = 1.0                    
@@ -232,8 +226,6 @@ coupling                        = true
 gas_feedback                    = true                   
 force_reference                 = wb_level               
 force_reference_work            = split                  
-implicit_resid_fatal            = 1.0e-2                 
-marshak_q                       = 0.5                    
 implicit_bc_x1min               = flux                   
 implicit_flux_x1min             = 3.606021442400e+13     
 implicit_bc_x1max               = marshak                
@@ -255,7 +247,6 @@ dbg_gas_force_trans             = 1
 implicit_cfl                    = -1                     
 implicit_ebath_x1min            = 0                      
 implicit_ebath_x1max            = 0                      
-vet_gd_geo                      = 2                      # added on the command line of a restart
 solver_mg_levels                = 2                      
 solver_maxit                    = 200                    
 hrflux_rays_td_init             = static                 # added on the command line of a restart
@@ -266,9 +257,7 @@ newton_maxit                    = 200                    # default (named by PRO
 newton_conv_max                 = 1e-07                  # default 1e-7 (USER 12-14)
 newton_tol                      = 1e-11                  # default (named by PRODC)
 closure_ray_min                 = 0.001                  # default (named by PRODC)
-newton_conv_kappa               = 1                      # default (named by PRODC)
 steady_init                     = given                  # default (named by PRODC)
-vet_gd_band_exact               = 1                      # default (named by PRODC)
 
 <problem>
 star_ic_eint_from_t      = true                                                                                                                     
@@ -313,7 +302,6 @@ star_ic_equil_last_march = true
 mlt_closure              = adaptive                                                                                                                 # hgprod-1018: the screened candidate (mk + adaptive, 704 2-d screen CLEAN); frozen fails (L_top 0.39-0.58 by 1 d)
 nan_report               = 0                                                                                                                        # hegiant-1013: named at the binary default (E1 PAR_DUMP list)
 hot_jupiter              = 0                                                                                                                        # hegiant-1013: named at the binary default (E1 PAR_DUMP list)
-star_wind_ic             = 0                                                                                                                        # hegiant-1013: named at the binary default (E1 PAR_DUMP list)
 mlt_closure_taper        = 0.01                                                                                                                     # hegiant-1013: named at the binary default (E1 PAR_DUMP list)
 star_seed_rng            = 22102                                                                                                                    # n2seed-1022 (USER 10-22): own seed pattern for HG (RSG E fresh keeps 1234)
 star_ic_rad_hse          = true                                                                                                                     

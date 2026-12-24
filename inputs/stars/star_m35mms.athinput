@@ -74,7 +74,6 @@ steady_tol = 1.0e-11  # pinned: the default before cleanup 12-14
 solver_mg_levels = 4
 floorcap_v = 3e7
 floorcap_rho = 1e-14
-vet_gd_halo_ipc = false
 c_light = 2.99792458e10
 arad = 2.3619941258e-47
 temp_unit_kelvin = 7.4749268633e-09
@@ -88,7 +87,6 @@ implicit_bc_x1min     = flux
 solver_maxit           = 200
 opacity               = table
 vet_scatter           = true
-vet_gd_gl_nphi        = 18
 
 <problem>
 star_ic_balance = false  # pinned: the default before cleanup 12-14

@@ -226,17 +226,12 @@ rad_signal_speed_diff      = 1                             # default (named by P
 rad_signal_speed_phase     = 1                             # default (named by PRODC)
 fofc_flag_exchange         = 1                             # default (named by PRODC)
 dfloor_flux_limit          = 1                             # default (named by PRODC)
-dfloor_flux_pass           = 1                             # default (named by PRODC)
 
 <rad_vet>
-vet_gd_rotate_dt = 1100
 vet_scatter                     = true                    # Ma+2026 split, kappa_es from the EOS (user 10-09)
 vet_scatter_kappa_e             = eos                     
 c_light                         = 2.99792458e10           
 arad                            = 1.583122e-46            # a_cgs*T_unit^4, T_unit = m_u/k_B = 1.202724e-8 K
-vet_gd_gl_nmu                   = 10                      
-vet_gd_gl_nphi                  = 12                      # 2 pi/12 divides the phi period pi/3
-vet_gd_gl_stagger               = true                    
 opacity                         = table                   
 temp_unit_kelvin                = 1.202724e-8             
 rho_unit_cgs                    = 1.0                     
@@ -246,8 +241,6 @@ coupling                        = true
 gas_feedback                    = true                    
 force_reference                 = wb_level                
 force_reference_work            = split                   
-implicit_resid_fatal            = 1.0e-2                  
-marshak_q                       = 0.5                     
 implicit_bc_x1min               = flux                    # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
 implicit_flux_x1min             = 1.754459175000e+13      # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
 implicit_bc_x1max               = marshak                 # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
@@ -279,9 +272,7 @@ newton_maxit                    = 200                     # default (named by PR
 newton_conv_max                 = 1e-07                   # default 1e-7 (USER 12-14)
 newton_tol                      = 1e-11                   # default (named by PRODC)
 closure_ray_min                 = 0.001                   # default (named by PRODC)
-newton_conv_kappa               = 1                       # default (named by PRODC)
 steady_init                     = given                   # default (named by PRODC)
-vet_gd_band_exact               = 1                       # default (named by PRODC)
 
 <problem>
 star_ic_eint_from_t      = true                                                                                                               # mrglat-rsg-1019: tools/ic_star block (ic/deep: column bottom 11 Rsun)
@@ -326,7 +317,6 @@ star_ic_equil_last_march = true                                                 
 mlt_closure              = adaptive                                                                                                           # rsgg25-1019: He giant production closure (USER 10-19: adaptive, no ramp)
 nan_report               = 0                                                                                                                  # hegiant-1013: named at the binary default (E1 PAR_DUMP list)
 hot_jupiter              = 0                                                                                                                  # hegiant-1013: named at the binary default (E1 PAR_DUMP list)
-star_wind_ic             = 0                                                                                                                  # hegiant-1013: named at the binary default (E1 PAR_DUMP list)
 mlt_closure_taper        = 0.01                                                                                                               # hegiant-1013: named at the binary default (E1 PAR_DUMP list)
 star_seed_rng            = 1234                                                                                                               # hegiant-1013: named at the binary default (E1 PAR_DUMP list)
 star_seed_lmin           = 16                                                                                                                 # n2seed-1022 (USER 10-22): small scales (fastest modes l~200-460 are below the grid; the grid picks them)

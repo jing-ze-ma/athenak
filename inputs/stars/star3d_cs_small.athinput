@@ -123,11 +123,8 @@ verbose = 0
 # |v| <= 3.6 x v_esc(x1max) = 5.57e6 cm/s (G m 2.7277e27); 1e-14 capped ~12 real atmosphere cells
 floorcap_rho = 3.0e-20
 floorcap_v = 2.0e7
-vet_gd_halo_ipc = false
 c_light = 2.99792458e10
 arad = 1.583122e-46
-# geodesic set, 162 directions, fixed: 1/2 to 1/3 of 10 x 12's false lateral flux above tau = 1
-vet_gd_geo = 4
 temp_unit_kelvin = 1.202724e-8
 e_floor = 1.0e-4
 implicit_flux_x1min = 1.754459175000e+13
