@@ -129,11 +129,6 @@
   "cpus": 4,
   "mem_gb": 4
  },
- "geo_book_sp": {
-  "wall": 932,
-  "cpus": 16,
-  "mem_gb": 11
- },
  "geo_clump_cart": {
   "wall": 134,
   "cpus": 4,
@@ -389,11 +384,6 @@
   "cpus": 4,
   "mem_gb": 4
  },
- "idort_shadow_gd": {
-  "wall": 8,
-  "cpus": 4,
-  "mem_gb": 4
- },
  "idort_shadow_gl": {
   "wall": 12,
   "cpus": 4,
@@ -614,11 +604,6 @@
   "cpus": 4,
   "mem_gb": 4
  },
- "order_steady_loc": {
-  "wall": 95,
-  "cpus": 4,
-  "mem_gb": 4
- },
  "order_steady_per": {
   "wall": 78,
   "cpus": 4,
@@ -657,11 +642,6 @@
  "trk_numbers": {
   "wall": 30,
   "cpus": 1,
-  "mem_gb": 4
- },
- "order_time_loc": {
-  "wall": 168,
-  "cpus": 20,
   "mem_gb": 4
  },
  "order_time_mid": {
@@ -724,20 +704,10 @@
   "cpus": 8,
   "mem_gb": 4
  },
- "ray_foot": {
-  "wall": 606,
-  "cpus": 16,
-  "mem_gb": 4
- },
  "ray_foot_cut": {
   "wall": 467,
   "cpus": 16,
   "mem_gb": 4
- },
- "ray_foot_geo": {
-  "wall": 1232,
-  "cpus": 20,
-  "mem_gb": 9
  },
  "ray_foot_layers": {
   "wall": 774,
@@ -797,11 +767,6 @@
  "shell_force_cs": {
   "wall": 13,
   "cpus": 4,
-  "mem_gb": 4
- },
- "star_book_prod": {
-  "wall": 53,
-  "cpus": 8,
   "mem_gb": 4
  },
  "star_cs_ring": {

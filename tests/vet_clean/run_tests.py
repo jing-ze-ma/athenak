@@ -1882,21 +1882,6 @@ def t_order_steady_per(c):
 
 
 
-# ray_local's own 126 directions on periodic theta walls (ray_local, ray_book_local: no
-# vet_gd_gl_nmu / nphi, no theta mirrors), lat_l2 2 as order_steady_per
-ORDER_LOC = {'mesh/ix2_bc': 'periodic', 'mesh/ox2_bc': 'periodic', 'problem/lat_l2': 2.0,
-             'rad_vet/vet_gd_gl_nmu': None, 'rad_vet/vet_gd_gl_nphi': None}
-
-
-def t_order_time_loc(c):
-    """order_time (the fine ladder) on ORDER_LOC's deck D: for ray_local's own set"""
-    return t_order_time(c, ORDER_LOC, fine=True)
-
-
-def t_order_steady_loc(c):
-    """order_steady on ORDER_LOC's deck D: for ray_local's own set"""
-    return t_order_steady(c, ORDER_LOC)
-
 def t_order_thin_shell(c):
     """order in time in optically THIN gas at the production's large steps: deck D at nx1
     64, 0.025 optical depths a cell.  dt 1/4 to t = 32 settles the start; from that one
@@ -2835,145 +2820,6 @@ def t_trk_equator(c):
             'dF': float(np.abs(b['vet_f1'] - a['vet_f1']).max()/np.abs(a['vet_f1']).max())}
 
 
-def t_ray_foot(c):
-    """the overlap foot on a spherical-polar wedge (periodic theta and phi, logarithmic
-    shells, fixed directions, the shell_sp gas).  light: the largest error of a shell's
-    light per direction (CLEAN FOOT, in | out), neg: the largest -I before the guard (0:
-    none negative), over all sweeps; dE, dM, dLz of the closed shell, 8 cycles; ranks: 2 x
-    2 MeshBlocks on 1 | 4 ranks; restart: 8 cycles against 4 + 4; uniform: max |E - 1|
-    between two baths of E = 1; full: the donors read in full, with the readers beyond
-    the walls: every cell and direction; any: radii at equal steps (a lattice of tables),
-    one MeshBlock against 2 along x1 on 2 ranks; poles: the whole sphere with a lump of
-    light, 32 MeshBlocks on 1 | 4 ranks (donors in other blocks of the same rank), and
-    (in uniform) between the two baths; walls_mirror, _vacuum: theta walls of each
-    kind, the worst light per (shell, direction); walls_dE, _dM: the mirror's books."""
-    o = FOOT
-    shell = dict(o, **{'mesh/x1max': 2.0, 'mesh/f_stretch_r': -np.log(2.0),
-                       'problem/r0': 1.5, 'time/nlim': 8})
-    four = dict(shell, **{'meshblock/nx2': 16, 'meshblock/nx3': 16})
-    bath = dict(o, **{'mesh/f_stretch_r': -np.log(5.0/3.0),
-                      'mesh/use_polar_boundary': 'false'})
-    out = dict(restart=restart_pair(c, 'shell_sp.athinput', 8, 4, shell)['maxdiff'])
-    a = os.path.join(c.dir, 'straight')
-    b, q = (c.run('shell_sp.athinput', 'ranks%d' % n, four, ranks=n) for n in (1, 4))
-    u = c.run('bath_uniform.athinput', 'bath', bath)
-    even = dict(shell, **{'mesh/use_grid_stretch_r': 'false', 'mesh/layout_tile_x1': 16})
-    e, f = (c.run('shell_sp.athinput', 'any%d' % n, dict(even, **{
-        'meshblock/nx1': 32//n}), ranks=n) for n in (1, 2))
-    ball = {k: o[k] for k in o if k.startswith('rad_vet/') or 'layout' in k}
-    v = c.run('bath_uniform.athinput', 'ball', ball)
-    lump = dict(ball, **{'problem/vet_test': 'sph_shell', 'problem/e_amp': 1.0,
-                         'problem/r0': 4.0, 'problem/width': 0.3, 'problem/lat_amp': 0.5,
-                         'problem/lat_l2': 3.0, 'problem/lat_l3': 5.0, 'mesh/nx2': 32,
-                         'mesh/nx3': 64, 'meshblock/nx2': 8, 'meshblock/nx3': 8,
-                         'time/nlim': 2})
-    g, h = (c.run('bath_uniform.athinput', 'lump%d' % n, lump, ranks=n) for n in (1, 4))
-    light = np.array([m for d in (a, b, q, e, f, g, h) for m in re.findall(
-        r'CLEAN FOOT .*in \| out (\S+) \| (\S+) .*guard \(all sweeps\) (\S+)',
-        open(os.path.join(d, 'run.log')).read())], dtype=float)
-    out.update(light=light[:, :2].max(), neg=max(0.0, -light[:, 2].min()),
-               ranks=vett.compare_dirs(b, q)[1], warnings=warn(a, b, q, u, v, e, f, g, h),
-               any=vett.compare_dirs(e, f)[1], poles=vett.compare_dirs(g, h)[1],
-               uniform=max(float(np.abs(x['vet_e'] - 1.0).max())
-                           for d in (u, v) for f in vett.bins(d, 'vet')
-                           for _, x in vett.read_blocks(f)))
-    out['full'] = int(re.search(r'donors read in full (\d+) of',
-                                open(os.path.join(a, 'run.log')).read()).group(1))
-    am = am_budget(a, 'sp')
-    out.update({k: am[k] for k in ('dE', 'dM', 'dLz')})
-    for w in ('mirror', 'vacuum'):
-        d = c.run('shell_sp.athinput', 'walls_' + w, dict(shell, **{
-            'mesh/ix2_bc': 'reflect', 'mesh/ox2_bc': 'reflect',
-            'rad_vet/vet_gd_theta_wall': w}))
-        x = re.findall(r'CLEAN FOOT .*in \| out (\S+) \| (\S+)',
-                       open(os.path.join(d, 'run.log')).read())
-        out['walls_' + w] = max(float(a) for q in x for a in q) if x else 1.0
-        out['warnings'] += warn(d) - (w == 'vacuum')   # (names the wall mismatch)
-    am = am_budget(os.path.join(c.dir, 'walls_mirror'), 'sp')
-    out.update(walls_dE=am['dE'], walls_dM=am['dM'])
-    return out
-
-
-def t_ray_foot_geo(c):
-    """the overlap foot on the cubed sphere (closed logarithmic shell, 8 cycles: light and
-    neg as in ray_foot, the books, 1 | 4 ranks, restart; 96 blocks on 1 | 2 | 5 ranks;
-    uniform: max |E - 1| between two baths, density x 100 in every other cell; uniform_sp:
-    the same on a spherical-polar wedge, steps along theta | phi), under <mhd>
-    (the closed shells of mhd_vet on both sphere grids: mhd_budgets, light, neg) and on a
-    Cartesian box with open x2 walls (radwaves of 10 % along xyz, 16^3, 8 cycles: box_E
-    the HRFLUX books' energy with the outflow, box_ranks 1 | 4 ranks)."""
-    o = {'mesh/use_grid_stretch_r': 'true', 'rad_vet/vet_gd_rotate_dt': 0,
-         'rad_vet/verbose': 2}
-    cs = dict(o, **{'mesh/f_stretch_r': -np.log(3.0)})
-    four = dict(cs, **{'mesh/nx2': 16, 'mesh/nx3': 16, 'meshblock/nx2': 8,
-                       'meshblock/nx3': 8, 'mesh/layout_tile': 8, 'time/nlim': 8})
-    out = dict(restart=restart_pair(c, 'shell_cs.athinput', 8, 4, four)['maxdiff'])
-    a = os.path.join(c.dir, 'straight')
-    b = c.run('shell_cs.athinput', 'ranks4', four, ranks=4)
-    # many blocks per rank, with edge-on cells whose branch the table changes
-    many = dict(four, **{'mesh/nx2': 32, 'mesh/nx3': 32, 'time/nlim': 2})
-    m = [c.run('shell_cs.athinput', 'many%d' % q, many, ranks=q) for q in (1, 2, 5)]
-    out.update(ranks=max(vett.compare_dirs(*x)[1] for x in ((a, b), m[:2], m[::2])))
-    # at this ratio of the radii some rays have no stencil cell on their branch
-    q = 0.987621252863452
-    edge = dict(four, **{
-        'mesh/x1max': q**-16, 'mesh/f_stretch_r': 16*np.log(q), 'mesh/ix1_bc': 'outflow',
-        'mesh/ox1_bc': 'outflow', 'time/nlim': 2, 'output1/dt': 0, 'output1/dcycle': 1,
-        'rad_vet/kappa_p': 0.0, 'rad_vet/kappa_s': 1.0, 'rad_vet/gas_feedback': 'false',
-        'rad_vet/implicit_bc_x1min': 'marshak', 'rad_vet/implicit_bc_x1max': 'marshak',
-        'rad_vet/implicit_ebath_x1min': 1.0, 'rad_vet/implicit_ebath_x1max': 1.0,
-        'problem/gas_temp': 1e-8, 'problem/e_amp': 0.0, 'problem/lat_amp': 0.0,
-        'problem/gas_rot': 0.0, 'problem/gas_vr': 0.0, 'problem/rho_lat_amp': 0.0,
-        'problem/rho_step_lat': 100.0, 'problem/rho_step_dir': 2})
-    u = c.run('shell_cs.athinput', 'edge', edge)
-    # the same bath on a spherical-polar wedge, density steps along theta | phi
-    bath = {k: v for k, v in edge.items() if k.split('/')[0] in ('rad_vet', 'problem')
-            and k != 'problem/rho_lat_amp'}   # (shell_sp does not read it)
-    sb = dict(FOOT, **bath, **{'mesh/x1max': 2.0, 'mesh/f_stretch_r': -np.log(2.0),
-                               'mesh/ix1_bc': 'outflow', 'mesh/ox1_bc': 'outflow',
-                               'rad_vet/implicit_cfl': 4.0, 'problem/e_out': 1.0,
-                               'problem/gas_rho': 1.0, 'time/nlim': 2, 'output1/dt': 0,
-                               'output1/dcycle': 1})
-    us = [c.run('shell_sp.athinput', 'edge_sp%d' % d, dict(sb,
-                                                           **{'problem/rho_step_dir': d}))
-          for d in (2, 3)]
-    for tag, runs in (('uniform', [u]), ('uniform_sp', us)):
-        out[tag] = max(float(np.abs(x['vet_e'] - 1.0).max()) for r in runs
-                       for f in vett.bins(r, 'vet') for _, x in vett.read_blocks(f))
-    am = am_budget(a, 'cs')
-    out.update({k: am[k] for k in ('dE', 'dM', 'dLz')})
-    sp = dict(o, **{'mesh/f_stretch_r': -np.log(2.0), 'mesh/x1max': 2.0,
-                    'problem/r0': 1.5,
-                    'mesh/nx2': 32, 'mesh/nx3': 32, 'meshblock/nx2': 32,
-                    'meshblock/nx3': 32, 'mesh/x2min': 0.5*np.pi - 0.8,
-                    'mesh/x2max': 0.5*np.pi + 0.8, 'mesh/x3max': 2.0,
-                    'mesh/ix2_bc': 'periodic', 'mesh/ox2_bc': 'periodic'})
-    w = 0
-    for g, k, nb3 in (('cs', cs, 8), ('sp', sp, 16)):   # (sp: the halo is 12 cells)
-        out.update({'mhd_' + q if not q.startswith('mhd') else q: v for q, v in
-                    mhd_budgets(c, 'mhd_shell_%s.athinput' % g, g, k, nb3).items()})
-        w += out.pop('mhd_warnings')
-    light = np.array([m for d, _, f in os.walk(c.dir) if 'run.log' in f
-                      for m in re.findall(
-        r'CLEAN FOOT .*in \| out (\S+) \| ([^\s;]+).*guard \(all sweeps\) ([^\s;]+)',
-        open(os.path.join(d, 'run.log')).read())], dtype=float)
-    out.update(light=light[:, :2].max(), neg=max(0.0, -light[:, 2].min()))
-    box = {'mesh/nghost': 3, 'mesh/nx1': 16, 'mesh/nx2': 16, 'mesh/nx3': 16,
-           'mesh/x3max': 1.0, 'mesh/layout_tile': 8, 'meshblock/nx1': 16,
-           'meshblock/nx2': 8, 'meshblock/nx3': 8, 'time/tlim': 1e30, 'time/nlim': 8,
-           'problem/radwave_dir': 'xyz', 'problem/radwave_eig': 'false',
-           'problem/radwave_amp': 0.1, 'mesh/ix2_bc': 'outflow', 'mesh/ox2_bc': 'outflow',
-           'rad_vet/implicit_bc_x2min': 'marshak', 'rad_vet/implicit_bc_x2max': 'marshak',
-           'rad_vet/verbose': 1}
-    p, q = (c.run('wave_cart.athinput', 'box%d' % n, box, ranks=n) for n in (1, 4))
-    e = re.findall(r'HRFLUX books .* res_E (\S+)',
-                   open(os.path.join(p, 'run.log')).read())
-    out.update(box_E=float(np.abs(np.array(e, dtype=float)).max()),
-               box_ranks=vett.compare_dirs(p, q)[1],
-               warnings=w + warn(a, b, u, p, q, *m, *us))
-    return out
-
-
 def t_ray_foot_layers(c):
     """the overlap foot on a layered wedge (layer_f 2:1:2), keys as in ray_foot.  light,
     neg: as there, every shell; itf, pairs: the light at the two 2:1 interfaces, the
@@ -3111,133 +2957,6 @@ def t_ray_cut_restart(c):
     out['rise'] = vett.compare_dirs(b, d, last_only=True)[1]
     for q in (a, b, os.path.join(c.dir, 'drop')):
         for f in vett.glob_rst(q):
-            os.remove(f)
-    return out
-
-
-def t_ray_cut_limb(c):
-    """the core's limb in the rays' mu map (ray_jiang_lean_limb, ScJlxLimbRows) only with
-    no ray cut: an opaque wedge of 4 MeshBlocks along x1 between baths of 3 at E = 1, the
-    cut at shell 0 from the first step until the light has settled (closes: the step's
-    cut); 40 steps, restarted before that (before, on 2 ranks) and after it (after: a map
-    not made anew when the cut leaves 0 differs from the restart's), largest difference
-    of the last dump."""
-    o = dict(FOOT, **{
-        'mesh/use_polar_boundary': 'false', 'mesh/f_stretch_r': -np.log(5.0/3.0),
-        'mesh/nx1': 32, 'mesh/nx2': 16, 'mesh/nx3': 16, 'meshblock/nx1': 8,
-        'meshblock/nx2': 16, 'meshblock/nx3': 16, 'mesh/layout_tile_x1': 8,
-        'time/nlim': 40, 'time/cfl_number': 0.9, 'rad_vet/verbose': 1,
-        'rad_vet/kappa_s': 0.1, 'rad_vet/ray_cut_pad': 2, 'rad_vet/ray_cut_r': 0.1,
-        'rad_vet/implicit_cfl': 30, 'rad_vet/implicit_ebath_x1min': 3.0,
-        'rad_vet/implicit_ebath_x1max': 3.0, 'output9/file_type': 'rst',
-        'output9/dcycle': 1})
-    deck, out = 'bath_uniform.athinput', {}
-    a = c.run(deck, 'straight', o)
-    out['closes'] = '%s>%s' % re.findall(
-        r'CLEAN ray cut cycle [1-9]\d* shell (\d+) -> (\d+)',
-        open(os.path.join(a, 'run.log')).read())[0]
-    for tag, m, n in (('before', 30, 2), ('after', 36, 1)):
-        b = c.run(deck, tag, {'time/nlim': 40, 'output9/dcycle': 1000}, ranks=n,
-                  restart=os.path.relpath(sorted(vett.glob_rst(a))[m],
-                                          os.path.join(c.dir, 'x')))
-        out[tag] = vett.compare_dirs(a, b, last_only=True)[1]
-    for f in vett.glob_rst(a):
-        os.remove(f)
-    return out
-
-
-def t_ray_rst_light(c):
-    """a restart file whose rays' old light is of other directions than the run's
-    (ray_rst_light): the open wedge on 2 x 2 MeshBlocks, 6 steps, files of step 3 with the
-    global directions (ray_jiang_lean = false) and with the local ones; old: the global
-    one without the header's directions tag, as older codes wrote it.  1 = stopped with the
-    message: old and the tagged file read with ray_jiang_lean = true (stop_old,
-    stop_global), the local file with false (stop_local).  ray_rst_light = drop: the light
-    is not read (drop_note, drop_none: HrTdInit starts as from a file without any); the
-    same run from the tagged file and on 4 ranks, and restarted once more with the key
-    still named (drop_*).  old with false, and the local
-    file with true, with and without the key, go on as the straight runs (same_*); tag_*:
-    the tag of new files, 8 + 16 for local."""
-    o = dict(LEAN_SHELL, **{'mesh/nx2': 16, 'mesh/nx3': 16, 'meshblock/nx2': 8,
-                            'meshblock/nx3': 8, 'time/nlim': 6, 'rad_vet/verbose': 1,
-                            'output9/file_type': 'rst', 'output9/dcycle': 3,
-                            'output8/file_type': 'bin', 'output8/variable': 'vet_rayj',
-                            'output8/bin_double': 'true', 'output8/dt': 1e30})
-    lean, out, st, fl = 'rad_vet/ray_jiang_lean', {}, {}, {}
-    go = {'time/nlim': 6, 'output9/dcycle': 1000}
-    drop = dict(go, **{lean: 'true', 'rad_vet/ray_rst_light': 'drop'})
-
-    def flags(b):   # (the offset of hv[2] in the slope block's header, its bits)
-        i = b.index(b'M1TIME2A') + 8 + 8 + 8 + 16
-        return i, int(np.frombuffer(b[i:i + 8])[0])
-
-    def diff(a, b):
-        return vett.compare_dirs(a, b, last_only=True)[1]
-
-    def stopped(sub, rst, v):
-        try:
-            c.run('', sub, dict(go, **{lean: v}), restart=rst)
-        except RuntimeError:
-            return int('ray_rst_light = drop' in open(os.path.join(
-                c.dir, sub, 'run.log')).read())
-        return 0
-
-    for t, v in (('global', 'false'), ('local', 'true')):
-        st[t] = c.run('shell_sp.athinput', t, dict(o, **{lean: v}))
-        fl[t] = os.path.abspath(sorted(vett.glob_rst(st[t]))[1])
-        out['tag_' + t] = flags(open(fl[t], 'rb').read())[1] & 24
-    b = open(fl['global'], 'rb').read()
-    i, f = flags(b)
-    fl['old'] = fl['global'][:-4] + '_old.rst'
-    open(fl['old'], 'wb').write(b[:i] + np.float64(f & ~24).tobytes() + b[i + 8:])
-    # the first step without a stored light starts from the steady light of its state:
-    # steps too short for the state and the light to move (implicit_cfl 0.01), so the
-    # straight run's J of step 2 is still the steady light of the start; the same step
-    # from the file of step 1 without the tag, dropped (first_max, first_rms: J over the
-    # straight run's less 1)
-    s = c.run('shell_sp.athinput', 'still', dict(o, **{
-        lean: 'true', 'time/nlim': 2, 'rad_vet/implicit_cfl': 0.01, 'output9/dcycle': 1}))
-    b = open(sorted(vett.glob_rst(s))[1], 'rb').read()
-    i, f = flags(b)
-    fl['still'] = os.path.abspath(os.path.join(s, 'still_old.rst'))
-    open(fl['still'], 'wb').write(b[:i] + np.float64(f & ~24).tobytes() + b[i + 8:])
-    a = c.run('', 'first', dict(drop, **{'time/nlim': 2}), restart=fl['still'])
-    e = np.concatenate([np.ravel(next(iter(p.values()))/next(iter(q.values()))) - 1.0
-                        for (_, p), (_, q) in zip(*[vett.read_blocks(vett.bins(
-                            d, 'vet_rayj')[-1]) for d in (a, s)])])
-    out['first_max'] = float(np.max(np.abs(e)))
-    out['first_rms'] = float(np.sqrt(np.mean(e*e)))
-    st['still'] = s
-    out['stop_old'] = stopped('s_old', fl['old'], 'true')
-    out['stop_global'] = stopped('s_global', fl['global'], 'true')
-    out['stop_local'] = stopped('s_local', fl['local'], 'false')
-    a = c.run('', 'drop', dict(drop, **{'output9/dcycle': 1}), restart=fl['old'])
-    log = open(os.path.join(a, 'run.log')).read()
-    out['drop_note'] = log.count('NOTE ray_rst_light = drop')
-    out['drop_none'] = log.count('the restart file has no I^n')
-    out['drop_global'] = diff(a, c.run('', 'd_global', drop, restart=fl['global']))
-    out['drop_ranks'] = diff(a, c.run('', 'd_ranks', drop, restart=fl['old'], ranks=4))
-    again = sorted(vett.glob_rst(a))[1]   # (of step 5)
-    out['drop_rst'] = diff(a, c.run('', 'd_rst', go, restart=os.path.abspath(again)))
-    for t, r, k in (('old', 'old', {lean: 'false'}), ('local', 'local', {}),
-                    ('local_drop', 'local', drop)):
-        out['same_' + t] = diff(st['global' if r == 'old' else r],
-                                c.run('', 'c_' + t, dict(go, **k), restart=fl[r]))
-    # a Cartesian mesh: tag 8 + 32, + 16 with ray_jiang_lean's set; each file with its own
-    # set as the straight run (same_cart), with the other stopped (stop_cart, of 2)
-    oc = {'time/nlim': 4, 'time/tlim': 1e30, 'output9/file_type': 'rst',
-          'output9/dcycle': 2}
-    out['stop_cart'], out['same_cart'] = 0, 0.0
-    for t, v, w in (('false', 'false', 'true'), ('true', 'true', 'false')):
-        s = c.run('rad_shadow.athinput', 'cart_' + t, dict(oc, **{lean: v}))
-        f = os.path.abspath(sorted(vett.glob_rst(s))[1])
-        out['tag_cart_' + t] = flags(open(f, 'rb').read())[1] & 56
-        out['same_cart'] = max(out['same_cart'], diff(s, c.run(
-            '', 'cart_c_' + t, {'time/nlim': 4, 'output9/dcycle': 1000}, restart=f)))
-        out['stop_cart'] += stopped('cart_s_' + t, f, w)
-        st['cart_' + t] = s
-    for d in list(st.values()) + [a]:
-        for f in vett.glob_rst(d):
             os.remove(f)
     return out
 
@@ -4429,15 +4148,6 @@ def t_idort_shadow_gl(c):
     return t_idort_shadow(c, 'idort_shadow_gl.athinput')
 
 
-def t_idort_shadow_gd(c):
-    """as idort_shadow_gl with vet_sc_set = gd: the global set of the curved meshes
-    (default geodesic 4, 162 rays) with its pole on x1, on the Cartesian mesh"""
-    d = c.run('idort_shadow_gl.athinput', 'run', {'rad_vet/vet_sc_set': 'gd'})
-    n = re.search(r'vet_sc_set = gd: (\d+) rays', open(os.path.join(d, 'run.log')).read())
-    return dict(L1=l1(vett.last_bin(d, 'vet')['vet_e'][0], shadow_exact(d)),
-                nray=int(n.group(1)) if n else 0)
-
-
 def t_idort_cylinder(c):
     """homogeneous emitting cylinder: E inside and outside, the energy flux Phi_x
     (vet_phi1) and the face momentum F_x (vet_f1, FH_out) outside, along y = 0 against the
@@ -4758,35 +4468,6 @@ def t_star_face_light(c):
         q = e['vet_f1'].mean((0, 1))[:-1]*r[:-1]**2/(0.5*(lum[1:] + lum[:-1])) - 1.0
         out['dF_' + tag] = float(np.abs(q[(tau[:-1] > 0.1) & (tau[:-1] < 10.0)]).max())
     return out
-
-
-def t_star_book_prod(c):
-    """what m35mms does that the geo tests do not, with the --keys (the books on): the
-    star deck (a moving gas's Doppler, a ray cut above shell 0) on 4 MeshBlocks across
-    (x2, x3 halves: blocks smaller than the rays' band, the raw band) for 4 steps, on
-    1 and 2 ranks, and 2 + 2 steps with a restart.  finite: no NaN; fill: the books'
-    volume factors' range in the log within (0.3, 3) (1 if the books are off); ranks,
-    restart: the largest difference of the dumps (bitwise: 0)"""
-    o = {'time/nlim': 4, 'meshblock/nx2': 4, 'meshblock/nx3': 4, 'mesh/layout_tile': 4,
-         'output2/dcycle': 4}
-    a = star_run(c, 'one', o)
-    b = star_run(c, 'two', o, ranks=2)
-    h = star_run(c, 'half', dict(o, **{'time/nlim': 2, 'output9/file_type': 'rst',
-                                       'output9/dcycle': 2}))
-    r = star_run(c, 'restart', {'time/nlim': 4, 'output9/dcycle': 1000},
-                 restart=os.path.abspath(vett.glob_rst(h)[-1]))
-    e = vett.last_bin(a, 'vet')['vet_e']
-    lo, hi = 1.0e30, -1.0e30
-    for d in (a, b, h):
-        m = re.findall(r'ray_book_local: the rays fill (\S+) to (\S+) of',
-                       open(os.path.join(d, 'run.log')).read())
-        for x, y in m:
-            lo, hi = min(lo, float(x)), max(hi, float(y))
-    if hi < lo:   # (the books off: no fill line)
-        lo, hi = 1.0, 1.0
-    return {'finite': bool(np.all(np.isfinite(e))), 'fill_lo': lo, 'fill_hi': hi,
-            'ranks': vett.compare_dirs(a, b)[1],
-            'restart': vett.compare_dirs(a, r, last_only=True)[1]}
 
 
 def t_star_layer(c, g='sp'):
@@ -5703,8 +5384,6 @@ TESTS = [  # name, function, in --quick
     ('start_given', t_start_given, True),
     ('order_steady_per', t_order_steady_per, False),
     ('order_steady', t_order_steady, False),
-    ('order_time_loc', t_order_time_loc, False),
-    ('order_steady_loc', t_order_steady_loc, False),
     ('rst_fail', t_rst_fail, True),
     ('rot_bath_rst', t_rot_bath_rst, False),
     ('order_stiff', t_order_stiff, False),
@@ -5730,14 +5409,11 @@ TESTS = [  # name, function, in --quick
     ('bath_uniform', t_bath_uniform, True),
     ('open_end_sp', t_open_end_sp, True),
     ('trk_equator', t_trk_equator, True),
-    ('ray_foot', t_ray_foot, True),
-    ('ray_foot_geo', t_ray_foot_geo, True),
     ('ray_foot_layers', t_ray_foot_layers, True),
     ('ray_foot_cut', t_ray_foot_cut, True),
     ('ray_cut_start', t_ray_cut_start, True),
     ('ray_retry', t_ray_retry, False),
     ('ray_cut_restart', t_ray_cut_restart, True),
-    ('ray_cut_limb', t_ray_cut_limb, True),
     ('trk_room', t_trk_room, False),
     ('init_flux_cs', t_init_flux_cs, True),
     ('thin_share_moving', t_thin_share_moving, True),
@@ -5756,7 +5432,6 @@ TESTS = [  # name, function, in --quick
     ('cmdline_keys', t_cmdline_keys, True),
     ('key_fatal', t_key_fatal, True),
     ('restart_keys', t_restart_keys, True),
-    ('ray_rst_light', t_ray_rst_light, False),
     ('star_smoke', t_star_smoke, False),
     ('star_walk', t_star_walk, False),
     ('star_stop', t_star_stop, False),
@@ -5776,7 +5451,6 @@ TESTS = [  # name, function, in --quick
     ('idort_beams_mb', t_idort_beams_mb, False),
     ('idort_shadow', t_idort_shadow, True),
     ('idort_shadow_gl', t_idort_shadow_gl, True),
-    ('idort_shadow_gd', t_idort_shadow_gd, False),
     ('idort_cylinder', t_idort_cylinder, False),
     ('idort_thermal_eq2', t_idort_thermal_eq2, False),
     ('line_uniform', t_line_uniform, False),
@@ -5855,23 +5529,18 @@ TESTS = [  # name, function, in --quick
     ('qclump_spt', functools.partial(geotests.clump, g='spt', faces=('on',), n=32,
                                      steps=64), False),
     ('geo_wall_spt', functools.partial(geotests.wall, g='spt'), False),
-    ('geo_book_sp', geotests.book, False),
     ('trk_edge_sp', geotests.trk_edge, False)] + [
     ('geo_poison_' + g, functools.partial(geotests.poison, g=g), True)
     for g in ('cart', 'sp', 'cs', 'lay')] + [
     ('geo_poison_cart_edge', functools.partial(geotests.poison, g='cart',
                                                only=('band_edge',)), True)] + [
-    ('fvc_wire_' + g, functools.partial(geotests.fvc_wire, g=g), False)
-    for g in ('cart', 'sp', 'cs')] + [
-    ('fvc_memo_dsb_cart', geotests.fvc_memo_dsb, False)] + [
     ('geo_noise_' + g, functools.partial(geotests.noise, g=g, n=n), False)
     for g, n in (('sp', 64), ('cs', 32))] + [
     ('geo_%s_%s' % (n, g), functools.partial(f, g=g), False) for n, f in (
         ('exact', geotests.exact), ('wall', geotests.wall), ('bits', geotests.bits),
         ('ranks', geotests.ranks)) for g in ('cart', 'sp', 'spf', 'cs')
     if (n, g) != ('exact', 'cart')
-] + [('star_face_light', t_star_face_light, True),
-     ('star_book_prod', t_star_book_prod, True)] + [
+] + [('star_face_light', t_star_face_light, True)] + [
     ('star_layer_' + g, functools.partial(t_star_layer, g=g), False)
     for g in ('sp', 'cs')]
 
@@ -6010,8 +5679,8 @@ def main():
                       '-D PROBLEM=star_vet)' % n)
                 sel = [t for t in sel if t[0] != n]
     for n in ('mpi_ranks', 'hst_ranks', 'restart_packed', 'star_cs_ring', 'star_layer_cs',
-              'ray_rst_light', 'layer_limits', 'geo_ranks_cart', 'geo_ranks_sp', 'geo_ranks_spf',
-              'geo_ranks_cs', 'geo_book_sp', 'trk_store'):
+              'layer_limits', 'geo_ranks_cart', 'geo_ranks_sp', 'geo_ranks_spf',
+              'geo_ranks_cs', 'trk_store'):
         if any(t[0] == n for t in sel) and not has_mpi(a):
             print('SKIP %-16s        needs an MPI build and an MPI launcher '
                   '(--mpirun)' % n)

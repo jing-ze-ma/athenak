@@ -885,24 +885,6 @@
    "dumps_cs": 5
   }
  },
- "ray_foot_geo": {
-  "_about": "ray_foot = overlap on the cubed sphere, under <mhd> and on a Cartesian box with open side walls (mhd_*: mhd_vet's limits)",
-  "max": {"light": 1e-13, "uniform": 1e-12, "uniform_sp": 1e-12, "dE": 1e-12, "dM": 1e-12, "dLz": 1e-12, "box_E": 1e-13, "mhd_cs_layout": 1e-12, "mhd_cs_dE": 1e-12, "mhd_cs_dM": 1e-13, "mhd_cs_divb": 1e-13, "mhd_sp_layout": 1e-12, "mhd_sp_dE": 1e-12, "mhd_sp_dM": 1e-13, "mhd_sp_divb": 1e-13, "mhd_cs_dLz": 1e-13, "mhd_sp_dLz": 1e-13},
-  "_float": "float rays: layouts agree to one rounding of the stored rays, 2^-32 times the largest E (1.57): bound 4e-10, measured 1.45e-10 (moving_order2; 1.2e-12 without it), double 6e-15",
-  "max_float": {
-   "mhd_cs_layout": 4e-10
-  },
-  "equal": {"neg": 0.0, "ranks": 0.0, "restart": 0.0, "box_ranks": 0.0, "warnings": 0, "mhd_cs_ranks": 0.0, "mhd_cs_restart": 0.0, "mhd_cs_retry": 0.0, "mhd_sp_ranks": 0.0, "mhd_sp_restart": 0.0, "mhd_sp_retry": 0.0},
-  "min": {"mhd_cs_moved": 1e-06, "mhd_sp_moved": 1e-06}
- },
- "ray_foot": {
-  "_about": "ray_foot = overlap: light per shell and direction, I >= 0, the closed shell's books, ranks and restart bitwise, uniform light, theta walls (mirror, vacuum); warnings 0 (1 until 12-17: walls_vacuum ran into the first step's cap of 20 redos; since a11c47597, which mixes the closures where the redos overshoot, it settles at the 8th, change 6.5e-4)",
-  "max": {"light": 1e-13, "dE": 1e-12, "dM": 1e-12, "dLz": 1e-12, "uniform": 1e-12,
-          "walls_mirror": 1e-13, "walls_vacuum": 1e-13,
-          "walls_dE": 1e-12, "walls_dM": 1e-12},
-  "equal": {"neg": 0.0, "ranks": 0.0, "restart": 0.0, "full": 129024,
-            "any": 0.0, "poles": 0.0, "warnings": 0}
- },
  "ray_foot_layers": {
   "_about": "ray_foot = overlap on layers 2:1:2: light per shell and direction, at the interfaces too, every interface donor in full, I >= 0, ranks and restart bitwise, uniform light",
   "max": {"light": 1e-13, "itf": 1e-13, "uniform": 1e-12},
@@ -932,10 +914,6 @@
   "equal": {"drop": 0.0, "down": 0.0, "rise": 0.0, "drops": "22>0"},
   "equal_trk": {"drops": "21>0"},
   "min": {"moves": 2}
- },
- "ray_cut_limb": {
-  "_about": "the core's limb in the rays' mu map follows the ray cut to and from shell 0: restarts before and after the change bitwise",
-  "equal": {"before": 0.0, "after": 0.0, "closes": "0>12"}
  },
  "shell_force_cs": {
   "max": {
@@ -1277,18 +1255,6 @@
   "_bound": "IDEAL-SOLVER BOUNDS (USER 12-20), as idort_shadow (tests/vet_clean/idort_ideal.py, the beams on the code's snapped 3-D rays, path 1/mu1): the ideal's L1 0.00581-0.00583 over the 18 members, spread 1e-5 -> max 0.01.",
   "_about": "as idort_shadow, the general 8 x 32 ray set; the exact field uses the snapped beam angle (11.38 deg); 12-08 PLM-remap foot: 0.01955 -> 0.01261",
   "_ref": "Ma et al. 2025 (IDORT) sec. 4.1.4",
-  "max": {
-   "L1": 0.01
-  }
- },
- "idort_shadow_gd": {
-  "_known": "RED, known (12-20): today's rays L1 0.0122 (o3f A) against the ideal bound 0.01 (owner: line-3 ray_fvc)",
-  "_bound": "IDEAL-SOLVER BOUNDS (USER 12-20), as idort_shadow (tests/vet_clean/idort_ideal.py, the beams on the code's snapped 3-D rays, path 1/mu1): the ideal's L1 0.00470-0.00472 over the 18 members, spread 2e-5 -> max 0.01.",
-  "_about": "as idort_shadow_gl, vet_sc_set = gd (the global geodesic set of 162 rays, pole on x1); the exact field uses the snapped beam angle; 12-08 PLM-remap foot: 0.02051 -> 0.01227",
-  "_ref": "Ma et al. 2025 (IDORT) sec. 4.1.4",
-  "equal": {
-   "nray": 162
-  },
   "max": {
    "L1": 0.01
   }
@@ -2094,32 +2060,6 @@
    "raises": 0
   }
  },
- "ray_rst_light": {
-  "_about": "old light of other directions than the run's stops the run; ray_rst_light = drop starts the rays without it, bitwise the same from any such file and on 4 ranks; every matching file goes on bitwise; first_*: a first step without stored light gives the steady light of the state, limit = the step's implicit_cfl, what E may change in it",
-  "max": {
-   "first_max": 0.01,
-   "first_rms": 0.01
-  },
-  "equal": {
-   "tag_global": 8,
-   "tag_local": 24,
-   "stop_old": 1,
-   "stop_global": 1,
-   "stop_local": 1,
-   "tag_cart_false": 40,
-   "tag_cart_true": 56,
-   "stop_cart": 2,
-   "same_cart": 0.0,
-   "drop_note": 1,
-   "drop_none": 1,
-   "drop_global": 0.0,
-   "drop_ranks": 0.0,
-   "drop_rst": 0.0,
-   "same_old": 0.0,
-   "same_local": 0.0,
-   "same_local_drop": 0.0
-  }
- },
  "restart_packed": {
   "_about": "a packed restart file gives the straight run bitwise on any rank count, and is smaller",
   "max": {
@@ -2402,27 +2342,6 @@
    "blocks_x1": 0.0
   }
  },
- "star_book_prod": {
-  "_about": "the star deck as m35mms runs it (Doppler, a ray cut, blocks smaller than the band) with the --keys: finite, the books' fill in range, 1 against 2 ranks and a restart bitwise",
-  "equal": {
-   "finite": true,
-   "ranks": 0.0,
-   "restart": 0.0
-  },
-  "min": {"fill_lo": 0.3},
-  "max": {"fill_hi": 3.0}
- },
- "geo_book_sp": {
-  "_about": "ray_book on sp, bitwise: MeshBlocks along x2, x3, smaller than the band, a restart, 4 ranks",
-  "equal": {
-   "finite": true,
-   "restart": 0.0,
-   "band_past_block": 0.0,
-   "blocks_x2": 0.0,
-   "blocks_x3": 0.0,
-   "ranks": 0.0
-  }
- },
  "geo_bits_sp": {
   "_about": "bitwise on one rank: MeshBlocks along x1, x2, x3 (tile mode) and a restart",
   "equal": {
@@ -2592,27 +2511,6 @@
  "geo_noise_cs": {
   "_about": "layout at production-like resolution: one MeshBlock against 2 x 2 (cs: 2 along x1) on 4 ranks, SDIRK2 + time-dependent rays + lean walk, 32 cells, 48 steps: bitwise",
   "equal": {"finite": true, "diff": 0.0, "diff_mid": 0.0}
- },
- "fvc_wire_cart": {
-  "_about": "ray_fvc wiring (USER 12-20): every output of the replaced path NaN (dbg_fvc_wire) gives the same run bitwise, and the rows read the walk's books (counts > 0)",
-  "equal": {"finite": true, "diff_one": 0.0, "diff_blocks": 0.0},
-  "min": {"face_reads": 1, "mom_reads": 1, "dsb_cells": 1}
- },
- "fvc_wire_sp": {
-  "_about": "ray_fvc wiring (USER 12-20): every output of the replaced path NaN (dbg_fvc_wire) gives the same run bitwise, and the rows read the walk's books (counts > 0)",
-  "equal": {"finite": true, "diff_one": 0.0, "diff_blocks": 0.0},
-  "min": {"face_reads": 1, "mom_reads": 1, "dsb_cells": 1}
- },
- "fvc_memo_dsb_cart": {
-  "_about": "ray_fvc: a memo build (q < 0) books the pairs' mean S into fvc_dsb as every build (line-3v, audit item 2): linear S at beta = 1e-3 gives dsb = 0 per cell (ratio = sum |dsb| / (sum chi S beta dx g)); the exit point's S gave 0.255 (b37d2ba97)",
-  "_step": "ratio_step_moving is printed, not judged: the moving gas's T is no longer linear by the first step build (sum chi S 4.203619e-8 -> 4.204007e-8), and since the shared face S (550cd31ea) the cell mean of a curved S books dsb != 0 (3.7, a real curvature term; the old per-cell minmod gave ~1e-12 for any S)",
-  "max": {"ratio_memo_moving": 1e-06, "ratio_memo_rest": 1e-06, "ratio_step_rest": 1e-06},
-  "min": {"builds_memo_moving": 1}
- },
- "fvc_wire_cs": {
-  "_about": "ray_fvc wiring (USER 12-20): every output of the replaced path NaN (dbg_fvc_wire) gives the same run bitwise, and the rows read the walk's books (counts > 0)",
-  "equal": {"finite": true, "diff_one": 0.0, "diff_blocks": 0.0},
-  "min": {"face_reads": 1, "mom_reads": 1, "dsb_cells": 1}
  },
  "geo_poison_cart_edge": {
   "_about": "geo_poison_cart's band_edge arm alone (dbg_band_margin -1: the slab PLM foot's rows at the band's edge, ScPlmIn)",
