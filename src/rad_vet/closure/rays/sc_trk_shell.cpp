@@ -68,6 +68,8 @@ void TrkShellSet(TrkData &D) {
     M.rt = DvceArray1D<TrkRate>("trk_mrt", nc);
   }
   M.eg = DvceArray1D<Real>();   // (its own, TrkShellStar)
+  M.nw = DvceArray1D<float>();
+  M.win = false;
   M.b0 = DvceArray1D<TrkCell>("trk_mb0", D.bent.size());
   M.st = DvceArray1D<TrkCell>("trk_mst", 2*static_cast<size_t>(D.nl));
   M.sr = DvceArray1D<float>("trk_msr", 4*static_cast<size_t>(D.nl));
@@ -85,7 +87,7 @@ void TrkShellSet(TrkData &D) {
     M.bus[q] = DvceArray2D<Real>("trk_mbu", 5, nbu);
   }
   D.kb = M.bus[0];
-  D.ks = DvceArray2D<Real>("trk_ks", TRK_F + 2, nc);   // (2: TrkShellLanes)
+  D.ks = DvceArray2D<Real>("trk_ks", std::max<int>(TRK_F + 2, 30), nc);   // (TrkShellStar: 30)
   D.kf = DvceArray2D<Real>("trk_kf", 4, D.n1 + 1);
   // the baths' inflow through each end, one value (TrkHin)
   const TrkCells ce = D.ce;
@@ -122,12 +124,12 @@ void TrkShellLanes(TrkData &D, const bool dop) {
   auto t = D.ks;   // (free until TrkShellTell)
   auto rt = D.rt;
   auto eg = D.eg;
-  const bool td = (rt.size() > 0), sfe = (eg.size() > 0);
+  const bool td = (rt.size() > 0), sfe = (eg.size() > 0), wtd = td && D.wall;
   const int64_t ne = D.nge;
   Kokkos::parallel_for("trk_sh_lane", Kokkos::RangePolicy<DevExeSpace>(0, D.nc),
   KOKKOS_LAMBDA(const int c) {
     Real x = 0.0, y = 0.0, z = 0.0, f = 0.0, g = 0.0, f1 = 0.0, g1 = 0.0, u = 0.0, u1 = 0.0;
-    Real e0 = 0.0, e1 = 0.0, e2 = 0.0, e3 = 0.0;
+    Real e0 = 0.0, e1 = 0.0, d[4] = {0.0, 0.0, 0.0, 0.0};   // (d: TRK_LD's two, or the pasts')
     for (int a = 0; a < n3; ++a) {
       const TrkCell q = cs(static_cast<int64_t>(c)*n3 + a);
       if (sfe) {
@@ -135,8 +137,8 @@ void TrkShellLanes(TrkData &D, const bool dop) {
         e0 += q.chi*eg(e);
         e1 += q.chi*eg(e+1);
         if (ne > 2) {
-          e2 += q.chi*eg(e+2);
-          e3 += q.chi*eg(e+3);
+          d[0] += q.chi*eg(e+2);
+          d[1] += q.chi*eg(e+3);
         }
       }
       x += q.chi;
@@ -156,6 +158,13 @@ void TrkShellLanes(TrkData &D, const bool dop) {
           u1 += r.b.b[0];
         }
         const Real s0 = r.a.s, c0 = r.a.c, s1 = r.b.s, c1 = r.b.c;
+        for (int e = 0; e < 2 && wtd; ++e) {   // (chi E, chi dS/dE less their pasts)
+          const TrkWas &o = e ? r.b : r.a;
+          const int64_t l = 2*(static_cast<int64_t>(c)*n3 + a);
+          const Real g0 = o.g[0], g1_ = o.g[1], g2 = o.g[2];
+          d[2*e] += q.chi*eg(l)*(g0 + g2 - g0*g2);
+          d[2*e+1] += q.chi*(g2*eg(l+1) + g1_ - g2*g1_);
+        }
         f += q.chi*c0;
         g += q.chi*q.s*(s0 + c0 - s0*c0);
         f1 += q.chi*c1;
@@ -164,7 +173,8 @@ void TrkShellLanes(TrkData &D, const bool dop) {
     }
     t(0,c) = x; t(1,c) = y; t(2,c) = z; t(6,c) = f; t(7,c) = g;
     t(10,c) = f1; t(11,c) = g1; t(14,c) = u; t(15,c) = u1;
-    t(18,c) = e0; t(19,c) = e1; t(22,c) = e2; t(23,c) = e3;
+    t(18,c) = e0; t(19,c) = e1;
+    for (int e = 0; e < 4; ++e) {t(22+e,c) = d[e];}
   });
 }
 
@@ -180,6 +190,7 @@ void TrkShellStar(TrkData &D, const bool dop) {
   M.qr = D.qr;
   M.wv = D.wv;
   M.rbe = D.rbe;
+  M.wall = D.wall;
   const int n3 = D.n3, n1 = D.n1;
   const TrkCells ce = D.ce;
   auto cs = D.cs, mc = M.cs;
@@ -193,13 +204,14 @@ void TrkShellStar(TrkData &D, const bool dop) {
   if (sfe && static_cast<int>(M.eg.size()) != D.nge*D.nc) {
     M.eg = DvceArray1D<Real>("trk_meg", D.nge*static_cast<size_t>(D.nc));
   }
+  const bool wtd = td && D.wall;
   auto me = M.eg;
   const int ne = D.nge;
   const TrkPlace pl = D.pl;
   Kokkos::parallel_for("trk_sh_mean", Kokkos::RangePolicy<DevExeSpace>(0, n1),
   KOKKOS_LAMBDA(const int i) {
     Real x = 0.0, y = 0.0, z = 0.0, w = 0.0, f = 0.0, g = 0.0, f1 = 0.0, g1 = 0.0;
-    Real u = 0.0, u1 = 0.0, e0 = 0.0, e1 = 0.0, e2 = 0.0, e3 = 0.0;
+    Real u = 0.0, u1 = 0.0, e0 = 0.0, e1 = 0.0, d[4] = {0.0, 0.0, 0.0, 0.0};
     const int c0 = ce.sh(i).c0, c1 = ce.sh(i+1).c0;
     for (int c = c0; c < c1; ++c) {
       const Real v = 1.0/iv(c);
@@ -207,7 +219,8 @@ void TrkShellStar(TrkData &D, const bool dop) {
       f += v*t(6,c); g += v*t(7,c);
       f1 += v*t(10,c); g1 += v*t(11,c);
       u += v*t(14,c); u1 += v*t(15,c);
-      e0 += v*t(18,c); e1 += v*t(19,c); e2 += v*t(22,c); e3 += v*t(23,c);
+      e0 += v*t(18,c); e1 += v*t(19,c);
+      for (int e = 0; e < 4; ++e) {d[e] += v*t(22+e,c);}
       w += v;
     }
     t(3,c0) = x/(w*n3);
@@ -217,13 +230,18 @@ void TrkShellStar(TrkData &D, const bool dop) {
     t(17,c0) = u1/(w*n3);
     t(20,c0) = e0/x;
     t(21,c0) = e1/x;
-    t(24,c0) = e2/x;
-    t(25,c0) = e3/x;
+    t(24,c0) = d[0]/x;
+    t(25,c0) = d[1]/x;
     // (1 - S_V/S of the mean emission over the mean opacity)
     t(8,c0) = f/x;
     t(9,c0) = (y > 0.0) ? (g/y - f/x)/(1.0 - f/x) : 0.0;
     t(12,c0) = f1/x;
     t(13,c0) = (y > 0.0) ? (g1/y - f1/x)/(1.0 - f1/x) : 0.0;
+    for (int e = 0; e < 2; ++e) {   // (1 - E_V/E, dS/dE less its past one)
+      const Real h = (e ? f1 : f)/x;
+      t(26+2*e,c0) = (e0 > 0.0) ? (d[2*e]/e0 - h)/(1.0 - h) : 0.0;
+      t(27+2*e,c0) = (d[2*e+1] - e1*h)/(x*(1.0 - h));
+    }
   });
   Kokkos::parallel_for("trk_sh_star", Kokkos::RangePolicy<DevExeSpace>(0, D.nc),
   KOKKOS_LAMBDA(const int c) {
@@ -275,6 +293,12 @@ void TrkShellStar(TrkData &D, const bool dop) {
         o.c = static_cast<float>(t(w ? 12 : 8,e));
         o.s = static_cast<float>(t(w ? 13 : 9,e));
         o.b[0] = dop ? static_cast<float>(t(16+w,e)) : 0.0f;
+        if (wtd) {
+          o.g[0] = static_cast<float>(t(26+2*w,e));
+          o.g[1] = static_cast<float>(t(27+2*w,e));
+          o.g[2] = o.c;
+          continue;
+        }
         const Real A = TrkGamWas(b, o), g = rise(1 + w);
         o.g[0] = static_cast<float>(y*(a - g) - y*A*(2.0 - A)/((1.0 - A)*(1.0 - A))*g);
       }
@@ -286,8 +310,15 @@ void TrkShellStar(TrkData &D, const bool dop) {
     }
   });
   if (td && dop) {TrkWalkRate(M);}
-  if (D.wall) {TrkNodes(M, dop);}
+  if (D.wall && !td) {TrkNodes(M, dop);}
   TrkPack(M, dop);
+  if (wtd) {   // (its cells are few: all at once)
+    if (M.nw.size() != static_cast<size_t>(M.nc)*TRK_NT) {
+      M.nw = DvceArray1D<float>("trk_mnw", static_cast<size_t>(M.nc)*TRK_NT);
+    }
+    M.nw0 = 0;
+    TrkNodesOf(M, dop, 0, n1);
+  }
 }
 
 //----------------------------------------------------------------------------------------

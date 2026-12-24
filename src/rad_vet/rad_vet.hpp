@@ -1325,7 +1325,7 @@ class RadiationVet {
   // pass (sets vgd_fvc: the rows then read the booked face sums).  trk_set: core p strata,
   // azimuths, tangent p strata; trk_store: GB of light per batch of shells (no bit depends on it).  Of
   // the past the lines hold nothing: vgd_tds, vgd_tdp, vgd_tdo, trk_cur are numbers of the
-  // MeshBlocks' cells (kTrkPast), which TrkLoad takes the time term from
+  // MeshBlocks' cells (TrkNpast), which TrkLoad takes the time term from
   bool vgd_trk = false;
   bool trk_ntn = false;   // ray_trk_nt named in the deck
   int trk_set[5] = {16, 12, 0, 0, 1};   // [3], [4]: ray_trk_nta, ray_trk_lock
@@ -1361,8 +1361,9 @@ class RadiationVet {
   Real TrkFaceLight();
   void TrkFaceRise(TrkData &D);
   bool trk_wall = false;     // ray_trk_wall: S between the cells' shared values (TrkNodes)
-  static constexpr int kTrkPast = 7;   // a cell's numbers a past state: chi, S, v/c, the
-                                       // digits chi and S as stored leave out
+  // a cell's numbers a past state: chi, S, v/c, the digits chi and S as stored leave out;
+  // ray_trk_sf: E, what it leaves out, dS/dE
+  int TrkNpast() const {return trk_sf ? 10 : 7;}
   // a second-order build (vgd_tds: x, vgd_tdp: I^n): old light trk_b[0] x + trk_b[1] I^n
   bool trk_s2 = false;
   Real trk_b[2] = {1.0, 0.0};
@@ -2548,7 +2549,7 @@ class RadiationVet {
   // E^n, vgd_tda
   // (the one build: I^{n-1}, its time and, with a rotating set, its set vgd_tdoa)
   // HrTdNd: channels of one light: the directions; ray_trk: chi and S (static lines: none)
-  int HrTdNd() const {return !vgd_trk ? vgd_n : ((trk_old != 0) ? kTrkPast : 0);}
+  int HrTdNd() const {return !vgd_trk ? vgd_n : ((trk_old != 0) ? TrkNpast() : 0);}
   int HrTdNch() const {
     return 2*HrTdNd() + 3 + (ScRotOn() ? 1 : 0);
   }

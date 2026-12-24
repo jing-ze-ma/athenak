@@ -135,7 +135,8 @@ struct TrkCell {TrkReal chi, s;};            // comoving
 // a cell as it was at one of the step's two past states, V, beside what it is now: 1 - S_V/S and
 // 1 - chi_V/chi, the slopes of S less those of S_V (by the same rule) and beta - beta_V.  As the
 // walk reads it S, chi and the slopes are TrkOne's, with their own gammas (TrkWalkRate); all are
-// 0 for a cell that has not changed
+// 0 for a cell that has not changed.  Where the walk reads shared values (TrkData::wall) g is 1 -
+// E_V/E, dS/dE less its past one, 1 - chi_V/chi comoving
 struct TrkWas {
   float s = 0.0f, c = 0.0f, g[3] = {0.0f, 0.0f, 0.0f}, b[3] = {0.0f, 0.0f, 0.0f};
 };
@@ -472,7 +473,7 @@ struct TrkVec {TrkReal a, b, c, d;};         // beta and gamma
 KOKKOS_INLINE_FUNCTION Real TrkNodeW(const TrkCell &c, const Real h) {
   return 1.0/fmax(c.chi*h, 1.0e-100);
 }
-constexpr int TRK_NW = 27;
+constexpr int TRK_NW = 27, TRK_NT = 3*TRK_NW;
 // where value e of cell t = slot*n3 + lane lies: a slot's lanes side by side, as the lanes of
 // a crossing read the same values
 KOKKOS_INLINE_FUNCTION int64_t TrkNodeNum(const int64_t t, const int e, const int n3) {
@@ -844,12 +845,21 @@ struct TrkData {
   bool wall = false;                 // ray_trk_wall, from the first source on (TrkLoad): the
                                      // tallies of I = 1 are made without it
   bool told = false;                 // (TrkNodesCount)
-  DvceArray1D<float> nw;             // with it: a cell's TRK_NW values
+  // with it a cell's TRK_NW values; with old light three times as many (TRK_NT), then what they
+  // are above those of the step's two past states, made (win) for the shells of a batch and one
+  // more each side alone (TrkWindow), behind its light in q; nw0: the first cell there is, wi:
+  // the shells
+  DvceArray1D<float> nw;
+  bool win = false;
+  int64_t nw0 = 0;
+  int nws = TRK_NW;                  // (or TRK_NT)
+  int wi[2] = {-1, -1};
   // (with it; 4, slot) J' weighs a crossing by 1 + wj(0) + sum_a wj(1+a) 2 x_a, x its middle:
   // the weights nearest 1 with which the lines' mean place is the cell's centre, so that a
   // light linear in space counts as at the centre
   DvceArray2D<Real> wj;
-  DvceArray1D<Real> eg;              // ray_trk_sf: a cell's E and dS/dE (until TrkNodes), nge
+  DvceArray1D<Real> eg;              // ray_trk_sf: a cell's E and dS/dE (until TrkNodes; win:
+                                     // until the last TrkWindow), nge
   int nge = 2;                       // numbers; TRK_LD: + ln kappa, its slope (VetRhoSlope)
   bool ld = false;                   // TEST TRK_LD: the walks by dp (as wall)
   DvceArray1D<float> dp;             // six depth factors a cell (TrkHalf), a slot's lanes
@@ -906,6 +916,8 @@ void TrkSumRanks(TrkData &D, const std::vector<DvceArray2D<Real>> &a);
 void TrkWalkRate(TrkData &D);
 void TrkPack(TrkData &D, const bool dop);   // (cs, gd, be -> co)
 void TrkNodes(TrkData &D, const bool dop);  // (ray_trk_wall: cs -> nw)
+void TrkNodesOf(TrkData &D, const bool dop, const int i0, const int i1);   // (td: co, rt, eg)
+void TrkWindow(TrkData &D, const bool dop, const int ib);
 void TrkNodesCount(const TrkData &D);
 // the share of a cell's light J that is the gas's own, alike in all directions but for the slope of
 // S: 1 less the square of the mean |I - S|/J (c1: TRK_C1).  The square: light S - n.grad S/chi is
