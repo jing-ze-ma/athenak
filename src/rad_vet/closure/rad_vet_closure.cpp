@@ -578,8 +578,9 @@ void RadiationVet::TraceRays() {
     iw_(m,VET_IW_KT,k,j,i) = opac_(m,VET_OP_T,k,j,i);
   });
   HrTdStart();
-  const bool frn = trk_sf && trk_frt[1] < -1.0e299;   // (no light at the faces yet)
-  if (trk_sf) {TrkFaceLine();}
+  const bool sfj = trk_sf && std::getenv("TRK_JF") != nullptr;   // (TEST: S_f = J_f)
+  const bool frn = sfj && trk_frt[1] < -1.0e299;   // (no light at the faces yet)
+  if (sfj) {TrkFaceLine();}
   ScBuild();
   HrTdKeep();
   if (vgd_tdnl) {   // (that was the static sweep, now I^n: the step's own)
@@ -593,7 +594,7 @@ void RadiationVet::TraceRays() {
   if (cln_scmem && !vgd_trk) ScTopCopy();   // (ray_trk: TrkMirrors)
   if (!vgd_tdnm) {   // an sdirk2 accept needs no moments
     if (vgd_trk) {TrkClosure();} else {ClosureFromSc();}
-    if (trk_sf) {
+    if (sfj) {
       Real d = TrkFaceLight();
       // the first light at the faces: the same state's again until it stands (TEST TRK_RN:
       // that many times)

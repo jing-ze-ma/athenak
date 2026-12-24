@@ -9,6 +9,7 @@
 //!   scattered part), E_f = r (the line in tau between the two centres' E), r = J_f over
 //!   the same line of the sweep's J (over E's it runs away where E is not yet the light's:
 //!   the start in cold gas).
+//! r = 1 but for env TRK_JF (TEST), S_f = J_f:
 //! r is the light found at the face by the last sweep over that line (TrkFaceLight: a36f's
 //! FzFaceLight, ac165dbab, the same law as today's rays' FZ_S5 = 5), so S_f follows the
 //! new E at once and only the shape r lags
@@ -223,8 +224,10 @@ void RadiationVet::TrkFaceRise(TrkData &D) {
         HcTauW(x, dir, m, kf, jf, fi, wl, wr, tg, hw);
         const Real a = hw[0]*exp(v(m,0,kf-dk,jf-dj,fi-di)), b = hw[1]*exp(v(m,0,kf,jf,fi));
         const Real c = exp(v(m,5,kf-dk,jf-dj,fi-di)), d = exp(v(m,5,kf,jf,fi));
-        const Real ef = fz(m,6+f,k,j,i)*((a + b > 0.0) ? (c*b + d*a)/(a + b) : 0.5*(c + d));
-        y = fmax(s + g*(ef - e), 0.0) - s;
+        // (the step of E to the face, by the difference: 0 where E stands level)
+        const Real w = (a + b > 0.0) ? (up ? a : b)/(a + b) : 0.5;
+        const Real de = w*(up ? d - c : c - d);
+        y = fmax(g*(de + (fz(m,6+f,k,j,i) - 1.0)*(e + de)), -s);
       }
       sfr(6*t + ce.OfMesh(f, cub ? static_cast<int>(t % n3) : 0)) = static_cast<float>(y);
     }
