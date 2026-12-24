@@ -851,15 +851,16 @@ void RadiationVet::TrkSetup(int i0) {
   Mesh *pm = pmy_pack->pmesh;
   auto &id = pm->mb_indcs;
   const int nmb = pmy_pack->nmb_thispack;
-  const bool cub = pm->use_cubed_sphere, box = (vgd_slab == 1), flat = box && !pm->three_d;
+  const bool cub = pm->use_cubed_sphere, box = (vgd_slab == 1);
+  const bool flat = !cub && !pm->three_d;   // (one cell along x3)
   if (!cub && !box &&
-      (!pm->use_spherical_polar || !pm->three_d || pm->use_grid_stretch_theta)) {
-    TrkFatal("the cubed sphere, a 3-D spherical-polar wedge with uniform theta or a "
+      (!pm->use_spherical_polar || !pm->multi_d || pm->use_grid_stretch_theta)) {
+    TrkFatal("the cubed sphere, a spherical-polar wedge with uniform theta or a "
              "Cartesian mesh");
   }
   if (cub && pm->mesh_indcs.nx2 != pm->mesh_indcs.nx3) {TrkFatal("square panels only");}
   for (auto f : {BoundaryFace::inner_x3, BoundaryFace::outer_x3}) {
-    if (cub || box) {break;}
+    if (cub || box || flat) {break;}   // (flat: a line through a phi face goes on in its cell)
     if (pm->mesh_bcs[f] != BoundaryFlag::periodic) {TrkFatal("periodic x3 only");}
   }
   // the theta ends: periodic, a mirror (a line goes on in the same cell with u_theta
@@ -890,6 +891,7 @@ void RadiationVet::TrkSetup(int i0) {
   const int n1 = nsh - i0, n2 = mi.nx2, n3f = mi.nx3*pm->npanels;   // (its finest cells)
   int fm = 1;   // the coarsest layer (of the whole mesh: the same lanes for any i0)
   for (int r = 0; r < nsh/id.nx1; ++r) {fm = std::max(fm, pm->LayF(r));}
+  if (flat && !box && fm > 1) {TrkFatal("no layers on a sphere of one cell along x3");}
   // (Cartesian: the finest layer's cells, open sides)
   trk::MeshBox Mb;
   Mb.n1 = n1; Mb.n[0] = n2; Mb.n[1] = n3f; Mb.m = fm;
