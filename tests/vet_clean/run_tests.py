@@ -4088,6 +4088,20 @@ def t_idort_thermal_eq2(c):
     return dict(errT=errT, dEtot=errE)
 
 
+def t_line_uniform(c):
+    """closure_line_limit in idort_thermal_eq2's uniform box, E from 1 to 146 in the first
+    steps: the shares come from round-off, another one in each cell (share: the largest
+    mean of a set), and E must stay uniform (dE: the largest |E/<E> - 1| of any step)"""
+    d = c.run('idort_thermal_eq2.athinput', 'run', {
+        'rad_vet/closure_line_limit': 'true', 'rad_vet/verbose': 1, 'time/nlim': 10,
+        'output1/dcycle': 1})
+    e = [vett.read_bin(f)['vet_e'] for f in vett.bins(d, 'vet')]
+    a = [float(x) for x in re.findall(r'closure line cycle \d+: mean share (\S+),',
+                                      open(os.path.join(d, 'run.log')).read())]
+    return dict(dE=float(max(np.abs(x/x.mean() - 1.0).max() for x in e)),
+                sets=len(e), share_min=min(a), share=max(a))
+
+
 # ---------------------------------------------------------------------------------------
 # classic radiation tests
 
@@ -5285,6 +5299,7 @@ TESTS = [  # name, function, in --quick
     ('idort_shadow_gd', t_idort_shadow_gd, False),
     ('idort_cylinder', t_idort_cylinder, False),
     ('idort_thermal_eq2', t_idort_thermal_eq2, False),
+    ('line_uniform', t_line_uniform, False),
     # classic radiation tests
     ('diffusion', t_diffusion, True),
     ('radshock', t_radshock, False),
