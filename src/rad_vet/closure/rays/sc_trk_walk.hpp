@@ -614,7 +614,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
           const TrkReal Ma = W0 + mean(c.xv.a, c.di.a, c.dh.a, c.dt.a);
           const TrkReal Mb = two ? W1 + mean(c.xv.b, c.di.b, c.dh.b, c.dt.b) : TrkReal(0.0);
           const TrkReal ql = now ? TrkReal(0.0) : tq*c.l, ev = w0*hv.a + w1*hv.b;
-          El = loc ? -static_cast<float>(Dp) : now ? hv.a : static_cast<float>(
+          El = loc ? c.cv.b*static_cast<float>(Sa) - static_cast<float>(Dp) : now ? hv.a : static_cast<float>(
             Kokkos::fmax((ql*ev - qr*c.l*(w0*Ma + w1*Mb))/(ql + c.d), -(Sa + Dp)));
         }
         if (fresh) {put(b, Sa + Dp + El, Dp + El, Sa);}   // (through the cut face: the cell below's exit)
@@ -712,9 +712,9 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
         const float Wm = fma(v1, Wb - Wa, Wa);
         // (the light itself: its sum in doubles, in a thin cell it is far below S)
         const float M = static_cast<float>(mn), X = static_cast<float>(Tb + dn);
-        if (loc) {   // (S - L)
-          Em = -static_cast<float>(dm);
-          El = -static_cast<float>(dn);
+        if (loc) {   // (E - L: cv.b is E/S - 1 there, TrkLoad)
+          Em = c.cv.b*static_cast<float>(0.5*(Ta + Tb)) - static_cast<float>(dm);
+          El = c.cv.b*static_cast<float>(Tb) - static_cast<float>(dn);
         } else {
           float ql = fma(qf, c.l, qn);
           // (what enters of the lag: ep and et close its balance, d ep + et = El, by themselves)

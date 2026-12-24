@@ -1824,6 +1824,9 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
   D.wi[0] = D.wi[1] = -1;
   const bool sfe = trk_sf, wtd = D.wall && td;   // (wtd: with the pasts' shared values)
   if (sfe) {TrkFaceRise(D);}
+  // (a start with the cells' E for light: E/S - 1 to the walk in the place of a past chi's)
+  const bool loc = td && !was && vgd_tdloc && vgd_tdf && !cln_insteady;
+  auto iw_ = iw;
   auto eg = D.eg;
   if (ce.op[0] || ce.op[1]) {   // the black cells beyond an open end
     Kokkos::parallel_for("trk_off", Kokkos::RangePolicy<DevExeSpace>(0, D.nc*n3),
@@ -1875,6 +1878,9 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
         const Real a = two(h0, c), b = two(h1, c);
         ((c == 0) ? y.a.c : y.a.s) = static_cast<float>((x - a)/x);
         ((c == 0) ? y.b.c : y.b.s) = static_cast<float>((x - b)/x);
+      }
+      if (loc && cs(t).s > 0.0) {
+        y.b.c = static_cast<float>(iw_(m,VET_IW_EN,k,j,i)/cs(t).s - 1.0);
       }
       if (sfe && was) {
         eg(2*t) = two(cur, 7);

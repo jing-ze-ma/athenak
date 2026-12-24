@@ -886,7 +886,7 @@ struct TrkData {
                                      // side by side as nw's
   DvceArray1D<TrkReal> qs;           // with it, as q: a crossing's mean S less the cell's
   DvceArray1D<TrkCell> st;           // (2*line + way, lane): D, Sx where a piece ended
-  bool loc = false;                  // I^0 = S everywhere (rays_td_init = local)
+  bool loc = false;                  // I^0 = the cells' E (rays_td_init = local)
   bool rest = false;                 // the lag that no longer changes (TrkLagNew)
   DvceArray1D<float> sr, se;         // there: the steady light less its two pasts, the lag
   DvceArray1D<TrkCell> b0;           // (line, lane): the entering D, Sx at the cut
