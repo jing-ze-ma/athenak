@@ -629,6 +629,7 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
           << std::endl << "problem/gas_file is not this mesh's" << std::endl;
         std::exit(EXIT_FAILURE);
       }
+      const Real gv = pin->GetOrAddReal("problem","gas_vx",0.0);   // (the whole column moves)
       auto uhg = radvet::FluidRef::Get(pmbp).u0;
       auto uhh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), uhg);
       auto urh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), u0);
@@ -645,7 +646,8 @@ void ProblemGenerator::RadiationVetTests(ParameterInput *pin, const bool restart
               const size_t q = ray1 ? a : (static_cast<size_t>(c)*g2 + b)*g1 + a;
               const Real r = bf[q], t = bf[nv + q];
               uhh(m,IDN,k,j,i) = r;
-              uhh(m,IEN,k,j,i) = r*t/gm1;
+              uhh(m,IEN,k,j,i) = r*t/gm1 + 0.5*r*gv*gv;
+              uhh(m,IM1,k,j,i) = r*gv;
               urh(m,radvet::VET_E,k,j,i) = ar*SQR(SQR(t));
               urh(m,radvet::VET_F1,k,j,i) = 0.0;
               urh(m,radvet::VET_F2,k,j,i) = 0.0;
