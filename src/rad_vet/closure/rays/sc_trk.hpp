@@ -701,7 +701,6 @@ struct TrkData {
   DvceArray1D<TrkCell> b0;           // (line, lane): the entering D, Sx at the cut
   TrkRungs rn;
   int rung = -1;                     // (RadiationVet::trk_rung they were made for)
-  int hang = -1;                     // (the trk_hang they were made with)
   DvceArray2D<Real> iso;             // (slot, c): the tallies of I = 1
   DvceArray2D<Real> biso;            // (5, slot) of bus: (5, slot*n3 + lane), the light entering
                                      // through the inner face, then the landing slots'

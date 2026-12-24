@@ -861,21 +861,15 @@ void RadiationVet::TrkSetup(int i0) {
     pin_trk_->SetInteger("rad_vet", "ray_trk_rung_line", D.rung);
   }
   // under a ray cut the core lines hang on a face of the ladder above the base, so that a
-  // moved base draws no line anew (trk::Rungs): the next one up, kept until the base passes
-  // it or a second one fits between them
+  // moved base draws no line anew until it passes a rung (trk::Rungs).  It is the next one
+  // up and of the base alone: lines that depended on where the base was before gave another
+  // answer at the same base (4e-4 of E in dt_retry's cut_pad)
   rg.base = i0;
   if (cln_rcut_on) {
     const int nk = trk_faces.size();
     int q = 0;
     while (q < nk && trk_faces[q] < i0 + 2) {++q;}
-    if (q == nk) {
-      trk_hang = -1;
-    } else if (trk_hang < trk_faces[q] || trk_hang > trk_faces[std::min(q + 1, nk - 1)]) {
-      trk_hang = trk_faces[q];
-    }
-    rg.hang = (trk_hang > 0) ? trk_hang - i0 : 0;
-    D.hang = trk_hang;
-    pin_rcut_->SetInteger("rad_vet", "ray_trk_hang_now", trk_hang);
+    rg.hang = (q < nk) ? trk_faces[q] - i0 : 0;
   }
   if (trk_merge && D.rung >= 0 && trk_shell && ibc_x1min != VET_IBC_REFLECT &&
       ibc_x1max != VET_IBC_REFLECT) {
@@ -2710,8 +2704,7 @@ void RadiationVet::TrkRedo(const bool save) {
     trk_0[0] = trk->i0;
     trk_0[1] = trk->ic;
     trk_0[2] = trk->rung;
-    trk_0[3] = trk_hang;
-    trk_0[4] = trk->pt.m;
+    trk_0[3] = trk->pt.m;
     auto e = TrkLag(vgd_tds, false);
     trk_0l = HostArray1D<float>("trk_0l", e.size());
     Kokkos::deep_copy(trk_0l, e);
@@ -2720,12 +2713,11 @@ void RadiationVet::TrkRedo(const bool save) {
   trk_lags.clear();
   TrkLagDrop();
   if (TrkPhoto()) {TrkRungSet(trk_0[2]);}
-  if (trk->i0 != trk_0[0] || trk->hang != trk_0[3] || trk->rung != trk_rung) {
+  if (trk->i0 != trk_0[0] || trk->rung != trk_rung) {
     trk = nullptr;
-    trk_hang = trk_0[3];
     TrkSetup(trk_0[0]);
   }
-  if (trk_old != 0 && trk->pt.m != trk_0[4]) {TrkHold(*trk, trk_0[4]);}
+  if (trk_old != 0 && trk->pt.m != trk_0[3]) {TrkHold(*trk, trk_0[3]);}
   if (trk_0l.size() > 0) {
     DvceArray1D<float> e("trk_lag", trk_0l.size());
     Kokkos::deep_copy(e, trk_0l);
@@ -2967,8 +2959,7 @@ void RadiationVet::TrkPass() {
   const int j0 = (trk_old == 0 && trk_i0 >= 0) ? trk_i0 : trk->i0;
   const bool base = (j0 > 0 && vray_icut < j0 + 2) ||
                     TrkBase() > j0 + 2*std::max(cln_rcut_pad, 1);
-  if (trk_hang < 0) {trk_hang = trk->hang;}   // (as trk_i0: a first step tried again)
-  const bool moved = base || j0 != trk->i0 || trk_hang != trk->hang ||
+  const bool moved = base || j0 != trk->i0 ||
                      (TrkPhoto() && trk->rung != trk_rung);
   bool lag = false;
   if (moved) {

@@ -1340,8 +1340,7 @@ class RadiationVet {
   bool trk_merge = false;
   int trk_rung = -2;
   int trk_rungl = -2;     // (a restart: that of the file's lines, on which its lag lies)
-  int trk_hang = -1;      // the ladder's face the core lines hang on (-1: the base)
-  int trk_i0 = -1;        // the lines' first shell (both also in a repeated step's copy)
+  int trk_i0 = -1;        // the lines' first shell (also in a repeated step's copy)
   int trk_own = 0;         // ray_trk_own: shells below this one have tangents of their own
   // the lines know the photosphere's rung: to merge above it, or for own tangents below
   bool TrkPhoto() const {return trk_merge || trk_own < 0;}
@@ -1397,9 +1396,8 @@ class RadiationVet {
   bool trk_rst1 = false;
   void TrkLagWrite(IOWrapper &f, const IOWrapperSizeT at, const bool one);
   void TrkLagRead();
-  // I^0's lines (first shell), cut, first rung, hanging face, points and lag, for the first
-  // step's redos
-  int trk_0[5] = {0, 0, -1, -1, 0};
+  // I^0's lines (first shell), cut, first rung, points and lag, for the first step's redos
+  int trk_0[4] = {0, 0, -1, 0};
   HostArray1D<float> trk_0l;
   void TrkRedo(const bool save);
   void TrkLeaves(TrkData &D, const Real top, const std::function<void(int)> &walk,

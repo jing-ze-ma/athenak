@@ -136,7 +136,6 @@ RadiationVet::RadiationVet(MeshBlockPack *ppack, ParameterInput *pin) :
     cln_rcut = pin->GetOrAddInteger("rad_vet","ray_cut_now",-1);
     // the TD rays' base (HrTdLatePrep, HrTdBase)
     vgd_tdb0_rst = pin->GetOrAddInteger("rad_vet","ray_td_base",-1);
-    if (vgd_trk) {trk_hang = pin->GetOrAddInteger("rad_vet","ray_trk_hang_now",-1);}
     // the bound the file's run had (ScHeadCut; written only with mesh/x1_head_*)
     if (pm->X1HeadCells() > 0 && pin->DoesParameterExist("rad_vet","ray_cut_floor")) {
       cln_rcut_lo_rst = pin->GetInteger("rad_vet","ray_cut_floor");
