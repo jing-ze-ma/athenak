@@ -411,6 +411,7 @@ struct SolveArgs {
   bool fina = false;           // face_in as without ray_fvc (cln_fin), below the walk
   int sfs = -1;                // the face law's slots of cs (CLN_NSF, SbracketDir; -1 none)
   bool sff = false;            // TEST env TRK_FF: the lines' own face sum at every depth
+  bool sfr = false;            //   (at x1 faces alone)
   DvceArray5D<Real> sfd;       //   (= 2: what it is above the face law's, FaceHold)
   bool sfq = false;            // TEST env TRK_EQ: an opaque cell's light per E, not per J
   DvceArray5D<Real> kd;        // the faces' depth over t_L + t_R (KirchFaces; empty: 1)

@@ -1341,6 +1341,7 @@ class RadiationVet {
                              //   TEST env TRK_FL = 0: the cells' half ranges
   bool cln_ffon = false;     // TEST env TRK_FF = 1: SolveArgs::sff
   bool cln_ffdon = false;    // TEST env TRK_FF = 2: + SolveArgs::sfd
+  bool cln_ffrad = false;    //   = 3, 4: as 1, 2 at x1 faces alone (SolveArgs::sfr)
   bool cln_ffhave = false;   //   (cln_ffd is of a sweep)
   DvceArray5D<Real> cln_ffd;   // (FaceHold: the lines' face sum less the face law's, by face)
   void FaceHold();
