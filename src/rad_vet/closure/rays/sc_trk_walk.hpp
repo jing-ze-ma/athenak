@@ -1092,7 +1092,9 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
     TrkReal ia[la+1] = {};
     float xa[la+1] = {};
     Real s0 = 0.0, s1 = 0.0, s2 = 0.0, af[3] = {0.0, 0.0, 0.0};
+    Real cv = 0.0;   // (cm: chi times the cell's volume)
     if (cm) {   // (a quarter of S's rises)
+      cv = x.chi/iv(c);
       const TrkArea A = ar(pl.r);
       af[0] = 0.5*(A.r0 + A.r1); af[1] = 0.5*(A.t0 + A.t1); af[2] = 0.5*(A.p0 + A.p1);
       const float *w = &wn((static_cast<int64_t>(t/n3) - cw)*nws*n3 + t % n3);
@@ -1122,19 +1124,20 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
       }
       for (int m = 0; m < la; ++m) {ia[m] = ia[m+1]; xa[m] = xa[m+1];}
       const Real L = g.wl*wv, n0 = g.n[0], n1_ = g.n[1], n2 = g.n[2];
+      // (g0: the way's frame shift; y0 = 1/g0^4: S of the cell's frame seen from here)
+      const Real g0 = 1.0 - fma(n2, x.b[2], fma(n1_, x.b[1], n0*x.b[0]));
+      const Real r0 = TrkInv(g0*g0), y0 = r0*r0;
       if (own) {
-        const Real b0 = 1.0 - fma(n2, x.b[2], fma(n1_, x.b[1], n0*x.b[0])), b2 = b0*b0;
-        i0 -= vx/(b2*b2);
+        i0 -= vx*y0;
         vx = 0.0;
       }
       if (cm) {
-        const Real b0 = 1.0 - fma(n2, x.b[2], fma(n1_, x.b[1], n0*x.b[0])), b2 = b0*b0;
         const Real sl = fma(g.x[2], s2, fma(g.x[1], s1, g.x[0]*s0));
         Real nc = n2;
         if constexpr (GW % TRK_WALL == TRK_CS) {nc = fma(cn, n1_, sn*n2);}
-        sh = TrkLocal(ks, x.chi*b0/(iv(c)*Kokkos::fmax(af[0]*Kokkos::fabs(n0),
+        sh = TrkLocal(ks, cv*g0*TrkInv(Kokkos::fmax(af[0]*Kokkos::fabs(n0),
                           Kokkos::fmax(af[1]*Kokkos::fabs(n1_), af[2]*Kokkos::fabs(nc)))));
-        i0 -= sl/(b2*b2)*sh;
+        i0 -= sl*y0*sh;
       }
       const Real a0 = L*i0;
       Real v[3] = {n0, n1_, n2};   // (as r is where the light is)
@@ -1175,8 +1178,7 @@ void RadiationVet::TrkBook(TrkData &D, const int ib, const Real top, const int l
         }
       }
       // (the mean S along the crossing less x.s; the cell's own is x.o above that)
-      const Real vs = (cm ? 0.0 : vx) + x.s, ub = fma(n2, x.b[2], fma(n1_, x.b[1], n0*x.b[0]));
-      const Real g0 = 1.0 - ub, r0 = TrkInv(g0*g0), y0 = r0*r0;
+      const Real vs = (cm ? 0.0 : vx) + x.s;
       // (C1: the light against the source of its own crossing: what a cell's S changes
       // across it is no distance from thermal light, an opaque cell on a steep S is thick)
       C1 = fma(L, Kokkos::fabs(fma(-vs, y0, i0)), C1);
