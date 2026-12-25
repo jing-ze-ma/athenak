@@ -351,6 +351,14 @@ void TrkShellStar(TrkData &D, const bool dop) {
     M.nw0 = 0;
     TrkNodesOf(M, dop, 0, n1);
   }
+  if (D.mr != nullptr) {   // (the same gas on its own lines)
+    TrkData &R = *D.mr;
+    R.ic = M.ic; R.qr = M.qr; R.wv = M.wv; R.rbe = M.rbe; R.kap = M.kap;
+    R.wall = M.wall; R.ld = M.ld; R.nge = M.nge; R.nws = M.nws; R.nw0 = M.nw0;
+    R.cs = M.cs; R.gd = M.gd; R.be = M.be; R.rt = M.rt; R.eg = M.eg; R.gs = M.gs;
+    R.nw = M.nw; R.dp = M.dp;
+    TrkPack(R, dop);
+  }
 }
 
 //----------------------------------------------------------------------------------------
@@ -366,6 +374,16 @@ void TrkShellTell(TrkData &D, const Real top) {
     }
     TrkSumRanks(D, t);
     TrkSumRanks(D, b);
+    if (D.mr != nullptr) {
+      t.clear();
+      b.clear();
+      for (const int y : D.mr->at) {
+        t.push_back(DvceArray2D<Real>(D.mr->us[y].data(), D.kt.extent(0), D.kt.extent(1)));
+        b.push_back(D.mr->bus[y]);
+      }
+      TrkSumRanks(D, t);
+      TrkSumRanks(D, b);
+    }
   }
   const int n1 = D.n1, ic = D.ic, nc = D.nc;
   const TrkCells ce = D.ce;
@@ -394,6 +412,30 @@ void TrkShellTell(TrkData &D, const Real top) {
     }
     m(s,i) = (s == TRK_J) ? w/v : ((w > 0.0) ? a/w : 0.0);
   });
+  // (TrkData::mr: a shell's sums as one cell's; g: its unit of a line's weight in the lines')
+  const bool own = (D.mr != nullptr);
+  const TrkData &R = own ? *D.mr : D;
+  const DvceArray2D<Real> ur = own ? DvceArray2D<Real>(R.us[0].data(), D.kt.extent(0), nc) : u;
+  const DvceArray2D<Real> ir = R.iso, br = own ? R.bus[0] : D.kb, jr = R.biso;
+  if (own) {
+    par_for("trk_sh_ref", DevExeSpace(), ic, n1 - 1, 0, TRK_F - 1,
+    KOKKOS_LAMBDA(const int i, const int s) {
+      const int c0 = ce.sh(i).c0, c1 = ce.sh(i+1).c0;
+      auto sum = [&](const DvceArray2D<Real> &x, const int r) {
+        Real a = 0.0, v = 0.0;
+        for (int c = c0; c < c1; ++c) {a += x(r,c)/iv(c); v += 1.0/iv(c);}
+        return a/v;
+      };
+      const Real i1 = sum(ir, TRK_J), j = sum(ur, TRK_J)/i1, g = iso(TRK_J,c0)/i1;
+      if (s == TRK_J) {m(s,i) = j; return;}
+      const Real x = g*sum(ur, s)/j;
+      if (s == TRK_C1) {m(s,i) = x; return;}
+      if (s == TRK_X) {m(s,i) = x/cs(c0).chi; return;}
+      const Real b = TrkUniform([&](const int r) {return g*sum(ur, r);},
+                                [&](const int r) {return g*sum(ir, r);}, j)/j;
+      m(s,i) = x + b*(TrkEven(s) - g*sum(ir, s));
+    });
+  }
   Kokkos::parallel_for("trk_sh_told", Kokkos::RangePolicy<DevExeSpace>(D.hs[ic].c0, nc),
   KOKKOS_LAMBDA(const int c) {
     const int i = ce.sl(c).i, k = TRK_KP;
@@ -463,8 +505,58 @@ void TrkShellTell(TrkData &D, const Real top) {
     kf(2*l,e) = (l == 0 && s[0] > 0.0) ? s[1]/s[0] : 0.0;   // (none across a round star)
     kf(2*l+1,e) = (s[0] > 0.0) ? s[2]/s[0] : 0.0;
   });
+  if (own) {   // (the faces' sums first, then as one face)
+    const TrkEdges er = {ce, ar, n1, D.nct, D.mir[0], D.mir[1]};
+    const TrkSide sr = {er, ir, jr}, sn = {er, ur, br};
+    const Real wr = R.w/(4.0*M_PI);
+    DvceArray3D<Real> fr("trk_sh_fr", 4, 11, nc);   // (way, sum)
+    par_for("trk_sh_rface", DevExeSpace(), 0, 3, D.hs[ic].c0, nc - 1,
+    KOKKOS_LAMBDA(const int d, const int c) {
+      const Real A = fs(d,0,c);
+      if (!(A > 0.0)) {return;}
+      Real o[5], g[5];
+      const int64_t t = static_cast<int64_t>(c)*ce.n;
+      const int f = (d < 3) ? 2*d : 1;
+      sr.Sum(f, t, 1.0, sr, o);
+      sn.Sum(f, t, top, sr, g);
+      fr(d,0,c) = A;
+      for (int q = 0; q < 5; ++q) {fr(d,1+q,c) = g[q]; fr(d,6+q,c) = o[q];}
+    });
+    par_for("trk_sh_rfaces", DevExeSpace(), 0, 1, ic, n1,
+    KOKKOS_LAMBDA(const int l, const int e) {
+      Real A = 0.0, net = 0.0, p = 0.0;
+      auto add = [&](const int d, const int i, Real *s) {
+        for (int c = ce.sh(i).c0; c < ce.sh(i+1).c0; ++c) {
+          for (int q = 0; q < 11; ++q) {s[q] += fr(d,q,c);}
+        }
+      };
+      auto face = [&](const Real *s, const int dir) {
+        if (!(s[0] > 0.0)) {return;}
+        Real y[5];
+        TrkFace(s + 1, s + 6, wr/s[0], dir, y);
+        A += s[0];
+        net += s[0]*y[0];
+        p += s[0]*y[2+dir];
+      };
+      if (l == 0) {
+        Real s[11] = {};
+        if (e < n1) {add(0, e, s);}
+        if (e > ic) {add(3, e - 1, s);}
+        face(s, 0);
+      } else if (e < n1) {
+        for (int d = 1; d < 3; ++d) {
+          Real s[11] = {};
+          add(d, e, s);
+          face(s, d);
+        }
+      }
+      kf(2*l,e) = (l == 0 && A > 0.0) ? net/A : 0.0;
+      kf(2*l+1,e) = (A > 0.0) ? p/A : 0.0;
+    });
+  }
   // the light out through the mesh's ends (TrkClosure)
   Kokkos::View<Real[4], DevExeSpace> en("trk_sh_en");
+  const Real wu = R.w/D.w;
   auto kh = D.kb, bis = D.biso;
   Kokkos::parallel_for("trk_sh_end", Kokkos::RangePolicy<DevExeSpace>(0, 2),
   KOKKOS_LAMBDA(const int e) {
@@ -480,6 +572,18 @@ void TrkShellTell(TrkData &D, const Real top) {
     }
     en(e) = x/w;
     en(2+e) = y/w;
+    if (own) {
+      Real a = 0.0, b = 0.0;
+      x = 0.0;
+      for (int c = ce.sh(i).c0; c < ce.sh(i+1).c0; ++c) {
+        const int r = ce.sh(i).hr + c - ce.sh(i).c0;
+        x += e ? br(1,r) : ur(s,c);
+        a += e ? br(2,r) : ur(s+1,c);
+        b += e ? jr(2,r) : ir(s+1,c);
+      }
+      en(e) = x*wu/w;
+      en(2+e) = a/b;
+    }
   });
   auto h = Kokkos::create_mirror_view_and_copy(HostMemSpace(), en);
   for (int q = 0; q < 4; ++q) {D.end[q] = h(q);}

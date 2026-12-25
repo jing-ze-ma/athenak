@@ -893,6 +893,22 @@ void RadiationVet::TrkSetup(int i0) {
     }
   }
   if (ibm_n > 0 && !box) {TrkFatal("beams at the x1 faces of a Cartesian mesh only");}
+  // TEST TRK_REF=n (16; 0: none), with TRK_ONE: the shell-mean star's light by lines of its own,
+  // a tangent family at every shell in 1 of n columns, one lane (TrkData::mr)
+  std::shared_ptr<TrkData> ref;
+  Real rhin[2] = {0.0, 0.0};
+  const int nref = (std::getenv("TRK_REF") != nullptr) ? atoi(std::getenv("TRK_REF")) : 16;
+  if (std::getenv("TRK_ONE") != nullptr && nref > 0 && trk_shell && !box && !trk_ref) {
+    if (trk_set0[0] < 0) {trk_set0[0] = trk_set[0]; trk_set0[1] = trk_set[1];}
+    trk_ref = true;
+    TrkSetup(i0);
+    trk_ref = false;
+    i0 = trk->i0;
+    ref = trk->mn;
+    // (in this star's own units of a line's weight, made up for below)
+    for (int e = 0; e < 2; ++e) {rhin[e] = trk->hin[e]*ref->w;}
+    trk = nullptr;
+  }
   trk = std::make_shared<TrkData>();
   TrkData &D = *trk;
   auto &mi = pm->mesh_indcs;
@@ -1047,7 +1063,11 @@ void RadiationVet::TrkSetup(int i0) {
   rg.ccol = (std::getenv("TRK_CCOL") != nullptr) ? std::max(1, atoi(std::getenv("TRK_CCOL"))) : 1;
   // TEST TRK_ONE=fam,nc,npsi,nta: one set for every column: trk::Rungs' fam and mix, the lines' counts
   int one[4] = {0, 0, 0, 0};
-  if (std::getenv("TRK_ONE") != nullptr) {
+  if (trk_ref) {
+    trk_set[0] = trk_set0[0]; trk_set[1] = trk_set0[1];
+    rg.col = rg.ccol = nref;
+    while (rg.col > 1 && (n2/fm) % rg.col != 0) {rg.col = rg.ccol = rg.col/2;}
+  } else if (std::getenv("TRK_ONE") != nullptr) {
     if (std::sscanf(std::getenv("TRK_ONE"), "%d,%d,%d,%d", one, one+1, one+2, one+3) != 4) {TrkFatal("TRK_ONE");}
     rg.fam = one[0]; rg.mix = 1;
   }
@@ -1085,6 +1105,7 @@ void RadiationVet::TrkSetup(int i0) {
   // (no rung with t < 1 on the ladder: at every shell)
   const int so = (trk_own >= 0) ? trk_own : (D.rung >= 0) ? D.rung : i0 + n1;
   if (so > i0) {rg.own = std::min(so - i0 + (so & 1), n1);}   // (pairs on even shells)
+  if (trk_ref) {rg.own = n1;}
   trk::Mesh M;
   trk::MeshCs Mc;
   M.n1 = n1; M.n2 = n2; M.n3 = n3f; M.m = fm;
@@ -1382,6 +1403,18 @@ void RadiationVet::TrkSetup(int i0) {
   }
   if (D.nr > 1) {MPI_Bcast(vs.data(), vs.size(), MPI_DOUBLE, D.nr - 1, MPI_COMM_WORLD);}
 #endif
+  // (TrkData::mr: its lines sample a shell's volume, not each cell's)
+  std::vector<double> sv(n1, 1.0);
+  for (int i = 0; i < n1 && trk_ref; ++i) {
+    double a = 0.0, b = 0.0;
+    for (int c = D.hs[i].c0; c < D.hs[i+1].c0; ++c) {
+      const int F = M.F(i), j0 = sl[c].j*F;
+      a += vs[c];
+      b += cub ? Mc.Solid(j0, sl[c].k*F, F) : (M.cf[j0] - M.cf[j0+F])*M.dp*F;
+    }
+    const double ra = D.rf[i], rb = D.rf[i+1];
+    sv[i] = a/(4.0*M_PI*b*(rb - ra)*(rb*rb + rb*ra + ra*ra)/3.0);
+  }
   std::vector<TrkReal> hr(D.n1);
   std::vector<TrkReal> iv(nc);
   std::vector<TrkArea> ar(nrw);
@@ -1418,6 +1451,7 @@ void RadiationVet::TrkSetup(int i0) {
       }
       vt[c] = box ? 4.0*M_PI*dc*dp*(rb - ra) :
                     4.0*M_PI*dc*dp*(rb - ra)*(rb*rb + rb*ra + ra*ra)/3.0;
+      if (trk_ref) {vs[c] = vt[c]*sv[i];}
       if (!(vs[c] > 0.0)) {TrkFatal("a cell without a line: a finer set (ray_trk_n)");}
       iv[c] = 1.0/vt[c];   // (the crossings' lengths are scaled to it, below)
       r0 = std::min(r0, vs[c]/vt[c]);
@@ -1812,6 +1846,12 @@ void RadiationVet::TrkSetup(int i0) {
   // (a box's cells are sampled alike: no such error there)
   if (trk_shell && !box) {
     TrkShellSet(D);
+    if (ref != nullptr) {
+      D.mr = ref;
+      ref->nq = D.nq;   // (one lane's light, in the same store)
+      ref->rgc = -1;
+      for (int e = 0; e < 2; ++e) {D.hin[e] = rhin[e]/D.w;}
+    }
     const TrkData &M = *D.mn;
     add(M.cs, M.gd, M.be, M.rt, M.co, M.sr, M.se, M.b0, M.st, D.kt, D.ks, D.kf);
     for (size_t q = 0; q < M.us.size(); ++q) {add(M.us[q], M.bus[q]);}
@@ -3138,18 +3178,18 @@ void RadiationVet::TrkScratch() {
       if (trk_sf && D.win) {src(D.gs, "trk_gs", 6*nt);}
       if (trk_sf && !D.win) {src(D.dp, "trk_dp", 6*nt);}
       src(D.qs, "trk_qs", TrkScratchMean(D));
-      if (D.mn != nullptr) {D.mn->qs = D.qs;}
+      for (auto &m : {D.mn, D.mr}) {if (m != nullptr) {m->qs = D.qs;}}
     }
     if (D.rn.n > 0) {
       D.rn.x = set(j++, "trk_px", TrkRungLight(D, trk_old != 0));
-      if (D.mn != nullptr) {D.mn->rn.x = D.rn.x;}
+      for (auto &m : {D.mn, D.mr}) {if (m != nullptr) {m->rn.x = D.rn.x;}}
     }
   }
   const int64_t nl = TrkScratchLight(D);
   const DvceArray1D<Real> q = set(D.us.size(), "trk_q", nl);
   D.q = DvceArray1D<TrkReal>(reinterpret_cast<TrkReal *>(q.data()),
                              nl*sizeof(Real)/sizeof(TrkReal));
-  if (D.mn != nullptr) {D.mn->q = D.q;}   // (its one lane, after the others')
+  for (auto &m : {D.mn, D.mr}) {if (m != nullptr) {m->q = D.q;}}   // (one lane, after the others')
   for (size_t j = 0; j < D.us.size(); ++j) {D.us[j] = set(j, "trk_u", D.nu);}
   {   // (the slopes and the velocity, 7 Reals a cell, E and dS/dE: only to make TrkOne and the
       // shared values, before the first tally is cleared; behind them the cells on their way
@@ -3172,13 +3212,13 @@ void RadiationVet::TrkScratchDrop() {
   if (trk == nullptr) {return;}
   for (auto &v : trk->us) {v = DvceArray1D<Real>();}
   trk->q = DvceArray1D<TrkReal>();
-  if (trk->mn != nullptr) {trk->mn->q = trk->q;}
+  for (auto &m : {trk->mn, trk->mr}) {if (m != nullptr) {m->q = trk->q;}}
   trk->rv = DvceArray1D<Real>();
   trk->nw = DvceArray1D<float>();
   trk->eg = DvceArray1D<Real>();
   trk->dp = trk->gs = DvceArray1D<float>();
   trk->qs = DvceArray1D<TrkReal>();
-  if (trk->mn != nullptr) {trk->mn->qs = trk->qs;}
+  for (auto &m : {trk->mn, trk->mr}) {if (m != nullptr) {m->qs = trk->qs;}}
   trk->cs = trk->st = trk->b0 = DvceArray1D<TrkCell>();
   trk->gd = DvceArray1D<TrkSlope>();
   trk->be = DvceArray1D<TrkVec>();
@@ -3186,7 +3226,7 @@ void RadiationVet::TrkScratchDrop() {
   trk->rt = DvceArray1D<TrkRate>();
   trk->sr = trk->se = DvceArray1D<float>();
   trk->rn.x = DvceArray1D<Real>();
-  if (trk->mn != nullptr) {trk->mn->rn.x = trk->rn.x;}
+  for (auto &m : {trk->mn, trk->mr}) {if (m != nullptr) {m->rn.x = trk->rn.x;}}
   trk->ow.clear();
 }
 
@@ -3907,6 +3947,10 @@ void RadiationVet::TrkPass() {
   const bool dop = ScDop(), td = trk_old != 0 && (vgd_tdq != 0.0 || D.loc);
   TrkTurns(D, dop, td);
   if (D.mn != nullptr) {TrkTurns(*D.mn, dop, td);}   // (before the count of the crossings)
+  if (D.mr != nullptr) {
+    if (trk_old != 0) {TrkFatal("TRK_REF: static lines only so far (ray_trk_old = 0)");}
+    TrkTurns(*D.mr, dop, td);
+  }
   DvceArray1D<Real> own;   // (dbg_lay_book)
   if (cln_laydbg && D.nld > 0) {
     own = DvceArray1D<Real>("trk_layown", 2*static_cast<size_t>(D.nc)*D.n3);
@@ -3928,6 +3972,10 @@ void RadiationVet::TrkPass() {
   if (D.mn != nullptr) {   // the same lines through the shell-mean star (sc_trk_shell.cpp)
     TrkData &M = *D.mn;
     TrkLeaves(M, top, [&](const int b) {TrkWalkOn(M, dop, td, b, false);});
+    if (D.mr != nullptr) {
+      TrkData &R = *D.mr;
+      TrkLeaves(R, top, [&](const int b) {TrkWalkOn(R, dop, td, b, false);});
+    }
     TrkShellTell(D, top);
     TrkSpent(D.rv);
     TrkSpent(D.rn.x);

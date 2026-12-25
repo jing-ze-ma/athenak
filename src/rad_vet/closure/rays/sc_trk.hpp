@@ -915,6 +915,9 @@ struct TrkData {
   // 2 on: lateral): net light, normal stress; the ends' means
   int kd = -1;
   std::shared_ptr<TrkData> mn;
+  // the same star, one lane, on lines of its own, a tangent family at every shell (TRK_REF):
+  // its tallies' shell means are what a round star's cells get (none: mn's)
+  std::shared_ptr<TrkData> mr;
   DvceArray2D<Real> kt, kb, ks, kf;
   Real hin[2] = {0.0, 0.0}, end[4] = {0.0, 0.0, 0.0, 0.0};
   // crossings with mean light < 0, with Sx < 0, not of second order in time (TrkOldMix), whose
