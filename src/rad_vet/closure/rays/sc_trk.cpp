@@ -4619,8 +4619,10 @@ void RadiationVet::TrkClosure() {
     // (each half range takes off the share of the round star's error that it holds of that
     // star's light, TrkCommon.  One share for all, the darkest pair's, fell from .04 to .004 in
     // the clear cells above a star, where next to no light comes back in, with any small change of
-    // that: J 12 % off with the lines' own light right)
+    // that: J 12 % off with the lines' own light right.  The error's J' part by the same shares:
+    // by one mean share a dark half range lost light that it does not have, K below 0)
     Real sh_[3][2] = {}, ck[3] = {0.0, 0.0, 0.0}, b = 0.0;   // (up, down; K's part; J's share)
+    const Real xh = kn ? static_cast<Real>(kt(TRK_X,c)) : 0.0;
     if (kn && TrkCommon(ut(TRK_J), ke(TRK_J,c)) > 0.0) {
       Real w = 0.0;
       for (int a = 0; a < 3; ++a) {
@@ -4629,7 +4631,7 @@ void RadiationVet::TrkClosure() {
         const Real kp = kt(p,c), km_ = (a == 0) ? kt(z,c) : kt(z,c) - kp;
         sh_[a][0] = TrkCommon(ut(p), gp);
         sh_[a][1] = fmax(TrkCommon((a == 0) ? ut(z) : ut(z) - ut(p), gm_), 0.0);
-        ck[a] = sh_[a][0]*kp + sh_[a][1]*km_;
+        ck[a] = sh_[a][0]*(kp - xh/6.0) + sh_[a][1]*(km_ - xh/6.0);
         b += sh_[a][0]*gp + sh_[a][1]*gm_;
         w += gp + gm_;
       }
@@ -4643,18 +4645,17 @@ void RadiationVet::TrkClosure() {
       if (s >= TRK_HM && s < TRK_HM + 3) {f = sh_[s-TRK_HM][1];}
       if (s >= TRK_KP && s < TRK_KP + 9) {f = sh_[(s-TRK_KP)/3][0];}
       if (s >= TRK_KM && s < TRK_KM + 3) {f = sh_[0][1];}
-      return f*kt(s,c);
+      return f*(kt(s,c) - xh*TrkEven(s));
     };
     // (J': file head; what it takes out of J, the isotropic share of K and H+- loses too,
     // so that D's trace is 1 and the flux in thick gas is S's own difference)
     const Real xj = ut(TRK_X)/static_cast<Real>(sc(t).chi);
-    const Real xk = kn ? xj - b*kt(TRK_X,c) : xj;
     const Real ju = TrkUniform(ut, [&](const int s) {return iso(s,c);}, jm);
     auto mo = [&](const int s) {
-      const Real y = ut(s) + ju*(TrkEven(s) - iso(s,c)) - xk*TrkEven(s);
+      const Real y = ut(s) + ju*(TrkEven(s) - iso(s,c)) - xj*TrkEven(s);
       return kn ? y - off(s) : y;
     };
-    q[CLN_J] = q[CLN_JR] = jm - xj - (kn ? ck[0] + ck[1] + ck[2] - b*kt(TRK_X,c) : 0.0);
+    q[CLN_J] = q[CLN_JR] = jm - xj - (kn ? ck[0] + ck[1] + ck[2] : 0.0);
     for (int a = 0; a < 6; ++a) {q[CLN_D11+a] = TrkKat(mo, a);}
     // (of the flux beyond the shell-mean star's, whose own moments are exact already: ke - kt)
     Real hp_[3], hm_[3], ep_[3], em_[3], dp_[3], dm_[3];
