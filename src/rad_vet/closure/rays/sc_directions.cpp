@@ -258,6 +258,17 @@ void RadiationVet::VetRotInit(ParameterInput *pin) {
         vgd_rot_dt = pin->GetReal("rad_vet","vet_gd_rotate_dt");
       }
       rot_phys = aut || (vgd_rot_dt > 0.0);
+      // (tracks have no set of directions to turn: their lines lie in the mesh.  By the
+      // deck: a Cartesian mesh comes here before vgd_trk is known)
+      if (rot_phys && pin->DoesParameterExist("rad_vet","ray_trk") &&
+          pin->GetBoolean("rad_vet","ray_trk")) {
+        aut = rot_phys = false;
+        vgd_rot_dt = 0.0;
+        if (global_variable::my_rank == 0) {
+          std::cout << "<rad_vet> NOTE: vet_gd_rotate_dt has no effect with ray_trk (its "
+                    << "lines have no angle set to turn)" << std::endl;
+        }
+      }
     }
     if (rot_phys && vet_sc && sc_pin) {
       std::cout << "### FATAL ERROR in " << __FILE__ << " at line " << __LINE__

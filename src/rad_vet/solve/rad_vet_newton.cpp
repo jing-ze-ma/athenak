@@ -191,9 +191,7 @@ SolvePass RadiationVet::PassSetup() {
   // one: its closure goes as soon as there is an iterate)
   // the tracks sweep once in each stage (HrTdLateReady), both at the same pass: stage 1's
   // answer, and K1 with it, rests on this stage's light and not on a line through old sets
-  // (not between two sets of a rotating one: of its two closure passes the second would be
-  // pass 3, which has no new opacities)
-  p.cpass = (t2_solve == VET_T2S_STAGE1 && (!vgd_trk || cln_rotx)) ? 1 : 2;
+  p.cpass = (t2_solve == VET_T2S_STAGE1 && !vgd_trk) ? 1 : 2;
   p.iterate = cln_feedback || p.clos1 || t2_solve != VET_T2S_NONE;
   p.t2stage = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
   p.converged = !p.iterate;
