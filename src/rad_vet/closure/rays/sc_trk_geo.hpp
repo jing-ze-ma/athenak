@@ -81,7 +81,10 @@ struct Line { int64_t s0; int id, ns, core, e[2][3]; double wd, ue[2][3], xe[2][
 // another one (a line runs through dozens of cells about its tangent shell)
 // ccol: the same for the lines from the base: first the lock's places of one direction go to different columns, then the
 // directions
-struct Rungs { std::vector<char> on; int f0 = -1, nc = 0, npsi = 0, nz = 0, thin = 0, base = 0, hang = 0, own = 0, bal = 0, col = 1, ccol = 1; double um = 0, da = 0, dl = 0;
+// fam: one family of tangents for fam shells (the mesh's shells fam q .. on), tangent to the lowest; its weight fills their
+// volume together, a cell's scale does the rest.  mix: the lock's lines of a stratum have a p and an azimuth of their own
+// (else lock starts of one direction).  Both leave one set for every column
+struct Rungs { std::vector<char> on; int f0 = -1, nc = 0, npsi = 0, nz = 0, thin = 0, base = 0, hang = 0, own = 0, bal = 0, col = 1, ccol = 1, fam = 0, mix = 0; double um = 0, da = 0, dl = 0;
   bool Stops(int f, int core, double mu) const { return f0 >= 0 && on[f] && core != 2 && mu > um; } };
 struct Set { std::vector<Line> ln; std::vector<Seg> sg; std::vector<double> wl; };
 
@@ -325,14 +328,14 @@ void Merge(const M_ &M, std::vector<Line> &ln, const Rungs &g, int nthr, int me,
 template <class M_>
 std::vector<Line> Build(const M_ &M, int nc, int npsi, int nt_, int nthr, int nta, int lock, const Rungs &g_, int me, int nr) {
   const double rc = M.rf[0], R = M.rf[M.n1], om = M.Om();
-  const bool vol = nt_ <= 0, pair = nt_ == 0; const int no = pair ? std::min(g_.own, M.n1) : vol ? M.n1 : 0, nt = vol ? no + (M.n1 - no + 1)/2 : nt_, ncol = M.Cols(), npt = (nta > 0 ? nta : npsi)/2;
+  const bool vol = nt_ <= 0, pair = nt_ == 0; const int fm = vol ? g_.fam : 0, f1 = fm ? fm - g_.base%fm : 0; const int no = fm ? 0 : pair ? std::min(g_.own, M.n1) : vol ? M.n1 : 0, nt = fm ? 1 + (std::max(0, M.n1 - f1) + fm - 1)/fm : vol ? no + (M.n1 - no + 1)/2 : nt_, ncol = M.Cols(), npt = (nta > 0 ? nta : npsi)/2;
   const int Nc = nc*npsi*ncol, Nt = nt*npt*ncol, nl = Nc + Nt;
   const double q1 = 0.7548776662466927, q2 = 0.5698402909980532; auto fr = [](double x) { return x - floor(x); };
   std::vector<Line> S(nl);
   if (npsi < 4 || npsi%4 || npt < 2 || npt%2 || lock < 1 || nc%lock) { std::fprintf(stderr, "ray_trk: npsi, nta multiples of 4, nc of lock\n"); std::exit(1); }
   std::vector<double> yp(nt), wp(nt);
   // the first no shells have a family of their own, two shells share one above (Rungs::own).  sh: a family's (lower) shell; num: its number on the mesh
-  auto sh = [&](int k) { return k < no ? k : no + 2*(k - no); }; auto num = [&](int k) { return k < no ? g_.base + k : (g_.base + sh(k))/2; };
+  auto sh = [&](int k) { return fm ? (k ? f1 + (k - 1)*fm : 0) : k < no ? k : no + 2*(k - no); }; auto num = [&](int k) { return fm ? (g_.base + sh(k))/fm : k < no ? g_.base + k : (g_.base + sh(k))/2; };
   const double rh = M.rf[g_.hang], dy = rh*rh*lock/(nc*(npsi/4)); auto width = [&](int ag, int qf) { return std::max(0.0, std::min(dy, rc*rc - dy*(ag*(npsi/4) + qf))); };   // a stratum's in p^2
   auto corep = [&](int ag, int qf) { const int h = npsi/4; if (g_.hang > 0) return (dy*(ag*h + qf) + 0.5*width(ag, qf))/(rc*rc);
     const double ya = rc*rc*lock*(ag + (double)qf/h)/nc, yb = std::min(rc*rc*lock*(ag + (qf + 1.0)/h)/nc, rc*rc), r1 = M.rf[1];
@@ -352,11 +355,13 @@ std::vector<Line> Build(const M_ &M, int nc, int npsi, int nt_, int nthr, int nt
   if (vol) { const int N = M.n1, h = npsi/4, na = nc/lock;
     auto ch = [&](int i, double y) { return sqrt(std::max(0.0, M.rf[i+1]*M.rf[i+1] - y)) - sqrt(std::max(0.0, M.rf[i]*M.rf[i] - y)); };   // half chord
     std::vector<double> V(N); for (int i = 0; i < N; ++i) V[i] = 2*(pow(M.rf[i+1],3) - pow(M.rf[i],3))/3;   // the sum over the rings of d(p^2) x half chord
-    for (int ag = 0; ag < na; ++ag) for (int qf = 0; qf < h; ++qf) { const double w = g_.hang > 0 ? width(ag, qf) : rc*rc/(na*h); if (!(w > 0)) continue; const double y = rc*rc*corep(ag, qf); for (int i = 0; i < N; ++i) V[i] -= w*ch(i, y); }
+    for (int ag = 0; ag < na; ++ag) for (int qf = 0; qf < h; ++qf) { const double w = g_.hang > 0 ? width(ag, qf) : rc*rc/(na*h); if (!(w > 0)) continue; const int T = g_.mix ? lock : 1; for (int c = 0; c < T; ++c) { const double y = rc*rc*corep(ag, qf) + (g_.hang > 0 ? w*((c + 0.5)/T - 0.5) : 0); for (int i = 0; i < N; ++i) V[i] -= w/T*ch(i, y); } }
     { for (int k = 0; k < no; ++k) { double c = 0; for (int q = 0; q < nl4; ++q) c += ch(k, tanp(k, q))/nl4; const double w = V[k]/c;
         if (!(w > 0)) { std::fprintf(stderr, "ray_trk: shell %d full of core and inner lines\n", k); std::exit(1); }
         for (int q = 0; q < nl4; ++q) { const double y = tanp(k, q); for (int i = k; i < N; ++i) V[i] -= w/nl4*ch(i, y); } wp[k] = w/(R*R - rc*rc); } }
-    for (int k = no; k < nt; ++k) { const int i = sh(k); const double y0 = M.rf[i]*M.rf[i], y1 = M.rf[i+1]*M.rf[i+1]; double y = 0.5*(y0 + y1);
+    for (int k = 0; fm && k < nt; ++k) { const int i0 = sh(k), i1 = k + 1 < nt ? sh(k+1) : N; const double y = M.rf[i0]*M.rf[i0] + 0.25*(M.rf[i0+1]*M.rf[i0+1] - M.rf[i0]*M.rf[i0]); double v = 0, c = 0; for (int i = i0; i < i1; ++i) { v += V[i]; c += ch(i, y); }
+      const double w = v/c; if (!(w > 0)) { std::fprintf(stderr, "ray_trk: shells %d on are full of core and inner lines\n", i0); std::exit(1); } for (int i = i0; i < N; ++i) V[i] -= w*ch(i, y); yp[k] = (y - rc*rc)/(R*R - rc*rc); wp[k] = w/(R*R - rc*rc); }
+    for (int k = fm ? nt : no; k < nt; ++k) { const int i = sh(k); const double y0 = M.rf[i]*M.rf[i], y1 = M.rf[i+1]*M.rf[i+1]; double y = 0.5*(y0 + y1);
       if (i + 1 < N) { double lo = y0, hi = y1; for (int t = 0; t < 100; ++t) { y = 0.5*(lo + hi); (ch(i+1, y)*V[i] < V[i+1]*ch(i, y) ? lo : hi) = y; } }
       const double w = V[i]/ch(i, y); for (int q = 0; q < N; ++q) V[q] -= w*ch(q, y);
       if (!(w > 0) || (i + 1 < N && fabs(V[i+1]) > 1e-9*w*ch(i+1, y))) { std::fprintf(stderr, "ray_trk: no line pair holds the volumes of shells %d, %d: more core lines (ray_trk_nc)\n", i, i + 1); std::exit(1); }
@@ -381,8 +386,9 @@ std::vector<Line> Build(const M_ &M, int nc, int npsi, int nt_, int nthr, int nt
       const int nb = vol ? M.Neigh(FL, core ? g_.ccol : g_.col) : 1;
       if (nb > 1) { int t = (core ? a0%lck + lck*(ag*h + qf) : num(a0)) % nb, d = 0; for (int b = 1; b < nb; b *= 2, t /= 2) { d = 2*d + t%2; }   // (the next family far from this one's; the mirrored line in the mirrored column)
         if (!M.Kept(j, k0, FL, nb, (core ? st : sf) ? nb - 1 - d : d, oc)) { return; } }
+      const int mc = (core && vol && g_.mix) ? a0%lck : -1; if (mc >= 0 && g_.hang > 0) { double x = 0, f = 0.5; for (int n = lck, c = mc; n > 1; n /= 2, c /= 2, f *= 0.5) { x += f*(c%2); } u0 += width(ag, qf)*(x + 0.5/lck - 0.5)/(rc*rc); }
       wst *= oc;
-      if (vol) { double t = turn(core ? ag : num(a0)); int qa = qf;
+      if (vol) { double t = turn(core ? ag : num(a0)); int qa = qf; if (mc > 0) { t = fr(t + 0.6180339887498949*mc); }
         if (g_.bal && (core ? (lck > 1 && ((a0 % lck)&1)) : M.Pair(j, k0, FL, nb))) { qa = h - 1 - qf; t = 1 - t; }   // 90 deg - psi
         double x = (qa + t)/np; if (st) x = 0.5 - x; if (sf) x = 1 - x; u1 = x; }
       const double p2 = core ? rc*rc*u0 : rc*rc + (R*R - rc*rc)*u0, psi = (core ? 2 : 1)*M_PI*u1, p = sqrt(p2);

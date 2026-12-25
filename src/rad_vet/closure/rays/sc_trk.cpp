@@ -1045,6 +1045,12 @@ void RadiationVet::TrkSetup(int i0) {
   rg.bal = (std::getenv("TRK_BAL") != nullptr);
   rg.col = (std::getenv("TRK_COL") != nullptr) ? std::max(1, atoi(std::getenv("TRK_COL"))) : 1;
   rg.ccol = (std::getenv("TRK_CCOL") != nullptr) ? std::max(1, atoi(std::getenv("TRK_CCOL"))) : 1;
+  // TEST TRK_ONE=fam,nc,npsi,nta: one set for every column: trk::Rungs' fam and mix, the lines' counts
+  int one[4] = {0, 0, 0, 0};
+  if (std::getenv("TRK_ONE") != nullptr) {
+    if (std::sscanf(std::getenv("TRK_ONE"), "%d,%d,%d,%d", one, one+1, one+2, one+3) != 4) {TrkFatal("TRK_ONE");}
+    rg.fam = one[0]; rg.mix = 1;
+  }
   if ((rg.col & (rg.col - 1)) || (rg.ccol & (rg.ccol - 1))) {
     TrkFatal("TRK_COL, TRK_CCOL: a power of 2");
   }
@@ -1123,6 +1129,7 @@ void RadiationVet::TrkSetup(int i0) {
       for (rg.col = 1; 2*rg.col*2.0*M_PI <= mlt*trk_ang*nf; ) {rg.col *= 2;}
     }
   }
+  if (rg.fam > 0) {trk_set[0] = one[1]; trk_set[1] = one[2]; trk_set[3] = one[3];}
   const int nth = std::min(std::max(1u, std::thread::hardware_concurrency()/D.nr), 16u);
   // Every rank makes its share of the lines to count their crossings and forgets them; a
   // line's record (trk::Line) is on every rank, its crossings on the one that walks it
@@ -1749,12 +1756,12 @@ void RadiationVet::TrkSetup(int i0) {
                 "of change; for light fronts (shock breakout) take ray_trk_old = 3\n");
   }
   if (D.me == 0) {
-    std::printf("<rad_vet> ray_trk: set %d %d %d (tangent azimuths %d, columns 1 in %d, 1 in %d from the base) from shell "
+    std::printf("<rad_vet> ray_trk: set %d %d %d (tangent azimuths %d, columns 1 in %d, 1 in %d from the base; shells a family %d) from shell "
                 "%d up, "
                 "%d lines, %zu segments x %d lanes, %d leaves on %d ranks (%d a node); rank 0: %zu "
                 "segments, %d batches (%.2f GB light), %zu open tallies of %.2f GB, "
                 "sampled/true volume %.4f .. %.4f; shell-mean light %s\n", trk_set[0],
-                trk_set[1], trk_set[2], trk_set[3], rg.col, rg.ccol, i0, nlg,
+                trk_set[1], trk_set[2], trk_set[3], rg.col, rg.ccol, rg.fam, i0, nlg,
                 nsg, n3, D.ng, D.nr, D.np, ns, D.nb,
                 D.nq*sizeof(Real)/1.0e9, D.us.size(),
                 D.nu*sizeof(Real)/1.0e9, r0, r1,
