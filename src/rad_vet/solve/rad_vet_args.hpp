@@ -148,7 +148,8 @@ constexpr int CLN_KMC = CLN_N;   // cubed sphere: k-^d_b, slot 3 d + b (HrPi)
 constexpr int CLN_NFI = 6;       // face_in: the half ranges' face correction (FiSlot)
 constexpr int CLN_NBT = 3;       // a bath: the x1 ends' outflow in two parts (BathRows)
 // the last slots of cln_s (SolveArgs::sfs on), what the faces' law reads of the
-// sweep's source beside its moments: S/J, E/J, beta (global Cartesian, 3), dS/dE
+// sweep's source beside its moments: S/J, E/J, beta (cs, Cartesian: global
+// axes; sph: the cell's own; 3), dS/dE
 constexpr int CLN_NSF = 6;
 constexpr int CLN_NQ = CLN_KMC + 9 + CLN_NFI + CLN_NBT +
                        CLN_NSF;   // (the most slots of

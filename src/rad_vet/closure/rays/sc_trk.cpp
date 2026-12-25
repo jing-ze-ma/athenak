@@ -4490,7 +4490,14 @@ void RadiationVet::TrkClosure() {
     auto face = [&]() {
       const Real jr = cs(m,CLN_J,k,j,i);
       for (int a = 0; a < 2; ++a) {cs(m,sfs+a,k,j,i) = (jr > 0.0) ? fz(m,a,k,j,i)/jr : 1.0;}
-      for (int a = 0; a < 3; ++a) {cs(m,sfs+2+a,k,j,i) = dop ? bv(m,a,k,j,i) : 0.0;}
+      // (sph: beta along the cell's own axes, which a ghost beyond a periodic end of a
+      // phi wedge shares with its cell; the Cartesian parts turn by the wedge)
+      Real e[3][3];
+      if (px->sph) {LocalBasis(px->x2v(m,j), x3v(m,k), e);}
+      for (int a = 0; a < 3; ++a) {
+        cs(m,sfs+2+a,k,j,i) = !dop ? 0.0 : !px->sph ? bv(m,a,k,j,i) :
+            e[a][0]*bv(m,0,k,j,i) + e[a][1]*bv(m,1,k,j,i) + e[a][2]*bv(m,2,k,j,i);
+      }
       cs(m,sfs+5,k,j,i) = fz(m,5,k,j,i);
     };
     const int gk = org(m,2) + k - id.ks, gm = m + mp.g0;

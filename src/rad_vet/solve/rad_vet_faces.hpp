@@ -300,15 +300,16 @@ Real FaceW(const SA &x, const int dir, const int m, const int k, const int j,
 //! \fn Real CarryShare
 //! \brief the share of a face that carries E with the gas (its mass flux's velocity,
 //! AdvectLight's face value): 1 - theta of the diffusion share; of the rays' share w the
-//! part of the light emitted in the two half cells (slot CLF_GC), as moving gas
-//! emits it, 4/3 beta S where both are opaque, 0 where they are clear
+//! part of the light emitted in the two half cells (slot CLF_GC): 1 where both
+//! are opaque, 0 where they are clear; the lines' sum has given it up (FaceLight).  cross:
+//! of the P v part (FaceCross), which the rays' share keeps in the lines' own sum
 
 template <typename SA>
 KOKKOS_INLINE_FUNCTION
 Real CarryShare(const SA &x, const int dir, const int m, const int k, const int j,
-                const int i, const Real w) {
+                const int i, const Real w, const bool cross = false) {
   const Real s = (1.0 - w) - (1.0 - w)*FaceTheta(x, dir, m, k, j, i, true);
-  return (w > 0.0) ? s + w*x.fc[dir](m,CLF_GC,k,j,i) : s;
+  return (w > 0.0 && !cross) ? s + w*x.fc[dir](m,CLF_GC,k,j,i) : s;
 }
 
 template <typename SA>
@@ -961,7 +962,7 @@ void FaceWeights(const SA &x, const int dir, const int m, const int k,
     ar += sr;
     // (the stress's P v, FaceCross, in s as a E: the flux relaxes to it at the rate of
     // the branch's memory theta F_v^n, which holds the rest)
-    const Real sc = s;
+    const Real sc = CarryShare(x, dir, m, k, j, i, w, true);
     Real xl = 0.0, xr = 0.0;
     if (pre) {
       xl = pp->xl;
@@ -1550,6 +1551,7 @@ Real FaceSource(const SA &x, const int dir, const int m, const int k,
       s += cs*AdvectLight(x, dir, m, k, j, i);
     }
     if (phi > 0.0) {
+      const Real sc = CarryShare(x, dir, m, k, j, i, w, true);   // (as FaceWeights')
       if (pre) {   // (the rests are w- and variant-free: once per face)
         if (pp->na) {
           pp->ac = AdvectCorr(x, dir, m, k, j, i, pp);
@@ -1560,10 +1562,10 @@ Real FaceSource(const SA &x, const int dir, const int m, const int k,
           pp->cc = CrossCorr(x, dir, m, k, j, i, pp);
           pp->nc = false;
         }
-        s += phi*cs*pp->cc;
+        s += phi*sc*pp->cc;
       } else {
         s += phi*cs*AdvectCorr(x, dir, m, k, j, i);
-        s += phi*cs*CrossCorr(x, dir, m, k, j, i);
+        s += phi*sc*CrossCorr(x, dir, m, k, j, i);
       }
     }
   }

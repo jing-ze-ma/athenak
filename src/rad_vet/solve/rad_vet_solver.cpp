@@ -164,11 +164,12 @@ static void FceilDir(const SA *px, const FaceTabGrid &g) {
 //! face; the light at a centre, J + 3 mu H + 5/4 (3 mu^2 - 1)(3 K - J) >= 0, goes on to the
 //! face over the half cell.  hl, hr >= 0: that light's half fluxes there; gl, gr: the
 //! emission's per E of its cell (an opaque cell's follows its E one to one: in the solve),
-//! fe = gl E_L - gr E_R; gc the part moving gas carries (CarryShare).  The face's whole flux
-//! is the lines' own sum at every depth
+//! fe = gl E_L - gr E_R; gc the part moving gas carries (CarryShare), fc what the lines'
+//! own sum holds of that already.  The face's whole flux is the lines' own sum at every
+//! depth
 
 struct FaceLight {
-  Real hl = 0.0, hr = 0.0, gl = 0.0, gr = 0.0, fe = 0.0, gc = 0.0;
+  Real hl = 0.0, hr = 0.0, gl = 0.0, gr = 0.0, fe = 0.0, gc = 0.0, fc = 0.0;
 };
 
 template <typename SA>
@@ -217,8 +218,22 @@ bool FaceLightOf(const SA &x, const int n, const int m, const int k,
     cr += 6.0*a*u*(1.0 - e1);
   }
   // (E moves with the gas by the solve's own carried term, at its present E and the mass
-  // flux's velocity, CarryShare; here only the rest)
+  // flux's velocity, CarryShare: E v, FaceAdvect's.  The lines' sum has the flux of moving
+  // gas whole, 4/3 beta E, so the same term at the E and the beta they saw leaves it)
   o.gc = fmin(fmin(cl, cr), 1.0);
+  Real bl = 0.0, br = 0.0;
+  if (x.cub) {
+    for (int c = 0; c < 3; ++c) {
+      bl += CsG<CLG_N>(x, m,3*n+c,k,j,i)*x.cs(m,q+2+c,kl,ji,il);
+      br += CsG<CLG_N>(x, m,3*n+c,k,j,i)*x.cs(m,q+2+c,k,j,i);
+    }
+  } else {
+    bl = x.cs(m,q+2+n,kl,ji,il);
+    br = x.cs(m,q+2+n,k,j,i);
+  }
+  const Real ml = (n == 1) ? FaceMeanL(x.x2f, x.x2w, m, j) :
+                             FaceMeanL(x.x1f, x.x1w && n == 0, m, i);
+  o.fc = o.gc*(ml*bl*el + (1.0 - ml)*br*er);
   // (the light at a centre carries the cell's own half flux towards the face: the three
   // moments give its shape alone.  Of a beam they make light against it that is not there,
   // and the beam's half flux then exceeds its J)
@@ -284,7 +299,7 @@ static void SbracketDir(const SA *px, const FaceTabGrid &g, const bool mgj) {
                      FaceLightOf(x, n, m, k, j, i, jl, jr, fs);
     if (sfl) {
       x.fc[n](m,CLF_GC,k,j,i) = fs.gc;
-      fy -= fs.fe;
+      fy -= fs.fe + fs.fc;
     }
     // face_thin: the rest of the rays' face flux, dd = F_y - h+ J_L - h- J_R,
     // tilted into the face half ranges in proportion to their sizes (the shrinking one
