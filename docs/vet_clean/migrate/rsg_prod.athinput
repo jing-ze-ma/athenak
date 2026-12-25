@@ -228,6 +228,9 @@ fofc_flag_exchange         = 1                             # default (named by P
 dfloor_flux_limit          = 1                             # default (named by PRODC)
 
 <rad_vet>
+ray_trk_ang  = 0.3   # radians between the lines a cell sees near its horizon
+ray_trk_nc   = 24    # 24 x 8 = 192 lines from each base cell (default 12 x 8 = 96)
+ray_trk_npsi = 8     # (no ray_trk_past here: it is for the hot stars)
 vet_scatter                     = true                    # Ma+2026 split, kappa_es from the EOS (user 10-09)
 vet_scatter_kappa_e             = eos                     
 c_light                         = 2.99792458e10           

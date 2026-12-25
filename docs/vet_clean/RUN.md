@@ -47,6 +47,9 @@ internal energy, rounded to 14 bits (below).
 `inputs/stars/star_bsg.athinput`, `star_m35mms.athinput` and `star_t9l62.athinput` are older
 templates of the same stars, without attached cells, damping or layers.
 
+The m35mms, m35zams and bsg decks name `ray_trk_past = 3`, a red supergiant takes 192 lines of light from
+each base cell ([STARS.md](STARS.md), section 6).
+
 The decks need:
 
 1. a binary built with `-D PROBLEM=star_vet` (see [BUILD.md](BUILD.md));

@@ -11,9 +11,8 @@
 # defaults).
 # Needs a binary built with -D PROBLEM=star_vet -D Athena_VET_RAY_FLOAT=ON
 # (docs/vet_clean/BUILD.md; rays kept between steps in 5 bytes).
-# Memory: rays_td_old and time/dt_retry_host keep the old-step rays and the dt_retry
-# checkpoint on the GPU (faster).  If it does not fit: dt_retry_host = true first, then
-# rays_td_old = host (same output).
+# Memory: time/dt_retry_host = false keeps the dt_retry checkpoint on the GPU (faster).  If
+# it does not fit: dt_retry_host = true (same output).
 # The production launch runs this deck from the column docs/handover/fullset_1216 (branch
 # bsg-files-1009): ic_m35zams_ideal_deepP.txt, md5 1d680d00a2580fced73155cffba968c6.
 # Key meanings: docs/vet_clean/KEYS.md.  Restart rule: docs/vet_clean/RUN.md.
@@ -68,7 +67,8 @@ merge_lat_rc = 4.7294e11
 merge_lat_f = 2
 merge_lat_one = true   # a merged group is one cell of the radiation solve too (second order in time)
 <rad_vet>
-rays_td_old = device   # old-step rays in GPU memory
+ray_trk_ang  = 0.3   # radians between the lines a cell sees near its horizon
+ray_trk_past = 3     # old light by one walk (hot stars: 9-11 % faster; its error far below a step's)
 solver_mg_levels            = 2
 floorcap_v                  = 3e7
 floorcap_rho                = 1e-14

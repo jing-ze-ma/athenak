@@ -1099,7 +1099,7 @@ with its counters. A restarted run therefore takes the same single sweep in its 
 continues bit for bit (`restart_sp`, `restart_cs`). The intensities are most of the file.
 
 **Keys.** None for the one build (the form described here; `closure_builds` and `closure_one`
-were removed); `rays_td_init`; `ray_cut_*`. The production decks name `rays_td_old = device`, which is accepted
+were removed); `rays_td_init`; `ray_cut_*`. `rays_td_old = device` in an older deck is accepted
 and does nothing.
 
 **Tests.** `order_time`, `order_time_mixed`, `order_time_mid` and `order_steady` (order in

@@ -91,3 +91,6 @@ I^n remapped onto the new set; no EMA or cross-fade over sets.
 Ray cut (12-17): `ray_cut_wait` was removed (deleted from both decks), and `ray_cut_step` with it:
 every shell takes a share of its light from the rays that follows the state in every sweep
 (SCHEME.md, Where the rays start). No new key.
+
+Lines of light (12-25): `rsg_prod.athinput` names `ray_trk_ang = 0.3`, `ray_trk_nc = 24` and
+`ray_trk_npsi = 8`, 192 lines from each base cell (STARS.md, section 6). New keys, not migrated ones.

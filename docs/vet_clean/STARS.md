@@ -221,3 +221,24 @@ outputs, and in the inner boundary: attached cells or layers, a damping layer, a
 on the grid ([SCHEME.md](SCHEME.md), sections 3 and 4). They all use the Gauss-Legendre 7 x 18 ray
 set (`vet_gd_gl_nmu = 7`, `vet_gd_gl_nphi = 18`, `vet_gd_gl_stagger = true`). The phi walls
 of the wedge are mirror-paired for any width ([KEYS.md](KEYS.md), the wedge rule).
+
+## 6. The lines of light: settings for each kind of star
+
+The light travels along long lines that all cells share (`ray_trk_*`, [KEYS.md](KEYS.md)). The code's
+defaults are safe for any star; the decks name what is chosen for theirs.
+
+| star | decks | `ray_trk_ang` | lines from each base cell | `ray_trk_past` |
+|---|---|---|---|---|
+| hot stars (m35mms, m35zams, bsg) | `prod/m35mms`, `prod/m35zams`, `prod/bsg`, `star_m35mms`, `star_bsg` | 0.3 | 12 x 8 = 96 (default) | 3 |
+| red supergiant | `star3d_cs`, `docs/vet_clean/migrate/rsg_prod` | 0.3 | 24 x 8 = 192 (`ray_trk_nc = 24`, `ray_trk_npsi = 8`) | not named (0) |
+
+- `ray_trk_ang` is the angle between the lines a cell sees near its horizon. Name it: the default
+  (2 pi/192 = 0.033) is nine times finer, and every price below is for 0.3.
+- `ray_trk_past = 3` walks the lines once for the light of the old steps and keeps the change since the
+  step before as 3 parts a stretch. On one H200 a step of m35mms, bsg and m35zams takes 8.8, 11.2 and
+  8.5 % less time than with 0; E of m35mms is then 1.5e-5 rms off (7e-6 with 0; halving the step
+  changes it by 9e-5). It needs up to 1.6 GB more GPU memory.
+- The red supergiant takes twice the lines from its base. A step then costs 5 % more (1.67 against
+  1.60 s, 64 x 64 cells a panel, two H200).
+
+`star3d_cs_small` (the tests' star), `star3d_sp` and the t9l62 decks name none of these.
