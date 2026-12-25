@@ -1075,13 +1075,13 @@ void RadiationVet::TrkSetup(int i0) {
     if (rg.fam == 0) {   // (0: by the angle)
       rg.fam = -1;
       rg.fd = SQR(trk_ang)/8.0;
-      // (TEST TRK_CKA: the whole ladder so many times coarser, the edge as its light asks)
+      // (TRK_CKA=4: a named option, the whole ladder so many times coarser, the edge as its
+      // light asks: 27 % fewer crossings on the m35 star, its darkest cells 8 % for 4 % off)
       if (std::getenv("TRK_CKA") != nullptr) {rg.fd *= atof(std::getenv("TRK_CKA"));}
-      // the star's edge finer (trk::Edges; TEST TRK_DI: the largest error of J, 0: none)
+      // the star's edge finer (trk::Edges), by the largest error of J
       trk_fd = rg.fd;
-      trk_dI = (std::getenv("TRK_DI") != nullptr) ? atof(std::getenv("TRK_DI")) : 0.0125;
+      trk_dI = box ? 0.0 : 0.0125;
       trk_rfa = rfa;
-      if (box) {trk_dI = 0.0;}
       if (trk_dI > 0.0 && !trk_rimk) {TrkRimMove();}
       for (int i : trk_rim) {if (i > i0 && i < i0 + n1) {rg.edge.push_back(i - i0);}}
       D.rim = trk_rim;
@@ -3877,16 +3877,7 @@ std::vector<Real> RadiationVet::TrkEdgeLight() {
 
 void RadiationVet::TrkRimMove() {
   const std::vector<Real> &rf = trk_rfa;
-  std::vector<double> I = TrkEdgeLight();
-  // TEST TRK_RIMF=c,s: from cycle c on as if the edge lay s shells further out
-  int fc = 0, fs = 0;
-  if (std::getenv("TRK_RIMF") != nullptr &&
-      std::sscanf(std::getenv("TRK_RIMF"), "%d,%d", &fc, &fs) == 2 &&
-      pmy_pack->pmesh->ncycle >= fc) {
-    const std::vector<double> x = I;
-    const int n = I.size() - 1;
-    for (int i = 0; i <= n; ++i) {I[i] = x[std::min(n, std::max(0, i - fs))];}
-  }
+  const std::vector<double> I = TrkEdgeLight();
   const Real m = trk_rimk ? trk::EdgeStep(rf, I, trk_rim) : 1.0;
   if (trk_rimk && m <= 2.0*trk_dI) {
     TrkRimTell();   // (a repeated step has its own back)
