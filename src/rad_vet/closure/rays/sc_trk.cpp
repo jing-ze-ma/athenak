@@ -2414,57 +2414,26 @@ struct TrkSharer {
       }
       return o;
     };
-    // the cell m cells from p through its face f, whether there is one
-    auto to = [&](const int f, const int m, TrkPos &x) {
-      x = p;
-      if (f < 2) {
-        x.i = p.i + m*(2*f - 1);
-        if (per) {x.i = (x.i + 2*n1) % n1;}
-        return x.i >= 0 && x.i < n1;
-      }
-      if (one) {return false;}
-      const int e = ce.Over(p, f) ? f ^ 7 : f;   // (its far face)
-      x = ce.Next(p, f);
-      if (m == 2) {
-        if (ce.End(p, f) || ce.End(x, e)) {return false;}
-        x = ce.Next(x, e);
-      }
-      return !ce.Off(x);
-    };
     const TrkGas g0 = own(t);
     const Real o0 = kap(g0.d, g0.s);
-    TrkGas gn[6];
-    TrkPos xn[6];
-    bool on[6];
-    for (int f = 0; f < 6; ++f) {
-      on[f] = to(f, 1, xn[f]);
-      if (on[f]) {gn[f] = (f < 2) ? side(xn[f]) : gas(xn[f]);}
-    }
     for (int f = 0; f < 6; ++f) {
       ph[f] = 1.0f;
-      if (!on[f]) {continue;}
-      const TrkPos x = xn[f];
-      const TrkGas g = gn[f];
-      // (in one shell the widths are alike)
-      const Real h0 = (f < 2) ? hr(p.i) : 1.0, h1 = (f < 2) ? hr(x.i) : 1.0;
-      Real p0 = 0.0, p1 = 0.0;   // (VetRhoPart, as KirchFaces)
-      if (g.d != g0.d) {
-        const int o = f ^ 1;
-        const Real e = (g.d - g0.d)/(h0 + h1);
-        Real a = e, b = e;
-        if (on[o] && !ce.End(p, o)) {
-          a = (g0.d - gn[o].d)/(h0 + ((f < 2) ? hr(xn[o].i) : 1.0));
-        }
-        TrkPos y;
-        if (to(f, 2, y)) {
-          b = (((f < 2) ? side(y) : gas(y)).d - g.d)/(h1 + ((f < 2) ? hr(y.i) : 1.0));
-        }
-        p0 = VetRhoPart(a, e);
-        p1 = VetRhoPart(e, b);
+      TrkPos x = p;
+      Real h0 = 1.0, h1 = 1.0;   // (in one shell the widths are alike)
+      if (f < 2) {
+        x.i = p.i + 2*f - 1;
+        if (per) {x.i = (x.i + n1) % n1;}
+        if (x.i < 0 || x.i >= n1) {continue;}
+        h0 = hr(p.i);
+        h1 = hr(x.i);
+      } else {
+        if (one) {continue;}
+        x = ce.Next(p, f);
+        if (ce.Off(x)) {continue;}
       }
-      ph[f] = static_cast<float>(1.0/VetKirch(kap, {g0.d, g0.s, g0.x - g0.d, o0, p0},
-         {g.d, g.s, g.x - g.d, (g.d == g0.d) ? o0 : kap(g.d, g.s), p1}, h0*exp(g0.x),
-         h1*exp(g.x)));
+      const TrkGas g = (f < 2) ? side(x) : gas(x);
+      ph[f] = static_cast<float>(1.0/VetKirch(kap, {g0.d, g0.s, g0.x - g0.d, o0},
+         {g.d, g.s, g.x - g.d, (g.d == g0.d) ? o0 : kap(g.d, g.s)}, h0*exp(g0.x), h1*exp(g.x)));
     }
   }
 };

@@ -25,14 +25,9 @@
 //! (Inside a solve the lines' chi is a pass older than their T, or held, and T jumps by its
 //! half in a front: r from the opacity at the new T alone put t_a e^-r off by kappa's change
 //! from pass to pass, up to 8 times.  Where chi is of T, r is what T does at one rho.)
-//! rho (and rho's part of kappa) does not follow E but the way: dE/k_T(E) = -F rho k_rho dx.
-//! In each half cell it is exponential, by the share p of the change to the neighbour's centre
-//! that a limited slope carries there (VetRhoPart: 1 smooth, 0 at a step, where rho is held),
-//! X = ln(rho_a/rho_b) + rho's part of ln(k_a/k_b), w the half cells' shares of the way:
-//!   t_a -> t_a F1(-p_a X w_a), t_b -> t_b F1(p_b X w_b)
-//! Exact for an isothermal atmosphere; in a star's envelope (rho z^3.25, Kramers) the error is
-//! -.54 (dx/z)^2, of held rho 2.97.  (chi as a whole a power of E, r = ln(chi_a/chi_b), is
-//! exact in the envelope, but half the depth where rho falls by 20 a cell at one T)
+//! rho of a half cell is constant only at a step of rho.  Where rho changes smoothly the
+//! held rho leaves an error of second order in the change of ln chi over a cell (5e-4 in a
+//! star's flux at 256 cells)
 
 #include <cmath>
 
@@ -48,17 +43,7 @@ Real VetF1(const Real d) {
 //! \struct VetKirchCell
 //! \brief what the depth asks of a cell: ln rho (of the gas at rest), 4 ln T, ln of the opacity a
 //! gram in use and at (rho, T)
-//! p the share of rho's slope (0: rho held)
-struct VetKirchCell {Real d, s, k, o, p = 0.0;};
-
-//! \fn VetRhoPart
-//! \brief p of a cell along one axis: a, b the slopes of ln rho to its two neighbours (at a wall
-//! twice the other one's): the van Leer slope over the plain mean, 1 - O(dx^2) in smooth gas,
-//! 0 at an extremum; at a step it leaves the cell the slope of its smooth side, twice
-KOKKOS_INLINE_FUNCTION
-Real VetRhoPart(const Real a, const Real b) {
-  return (a*b > 0.0) ? 4.0*(a/(a + b))*(b/(a + b)) : 0.0;
-}
+struct VetKirchCell {Real d, s, k, o;};
 
 //! \fn VetKirch
 //! \brief tau/(t_a + t_b) between the centres of a and b, ta, tb their chi times the way to
@@ -67,20 +52,11 @@ template <class KapT>
 KOKKOS_INLINE_FUNCTION
 Real VetKirch(const KapT &kap, const VetKirchCell &a, const VetKirchCell &b, const Real ta,
               const Real tb) {
-  Real r = a.k - b.k, x = a.d - b.d, ga = 1.0, gb = 1.0;
-  if (x != 0.0) {
-    const Real rk = 0.5*((a.o - kap(b.d, a.s)) + (kap(a.d, b.s) - b.o));
-    r -= rk;
-    x += rk;
-    if ((a.p > 0.0 || b.p > 0.0) && ta > 0.0 && tb > 0.0) {   // (w: of the opacity in ta, tb)
-      const Real w = 1.0/(1.0 + tb/ta*exp((a.k + a.d) - (b.k + b.d)));
-      ga = VetF1(-a.p*x*w);
-      gb = VetF1(b.p*x*(1.0 - w));
-    }
-  }
-  if ((r == 0.0 && ga == 1.0 && gb == 1.0) || !(ta + tb > 0.0)) {return 1.0;}
+  Real r = a.k - b.k;
+  if (a.d != b.d) {r -= 0.5*((a.o - kap(b.d, a.s)) + (kap(a.d, b.s) - b.o));}
+  if (r == 0.0 || !(ta + tb > 0.0)) {return 1.0;}
   const Real q = a.s - b.s;
-  const Real f = VetF1(q)/VetF1(q - r)*(ta*exp(-r)*ga + tb*gb)/(ta + tb);
+  const Real f = VetF1(q)/VetF1(q - r)*(ta*exp(-r) + tb)/(ta + tb);
   return (Kokkos::isfinite(f) && f > 0.0) ? f : 1.0;
 }
 

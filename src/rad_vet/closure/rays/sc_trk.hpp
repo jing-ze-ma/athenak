@@ -394,11 +394,6 @@ struct TrkCells {
   KOKKOS_INLINE_FUNCTION bool Over(const TrkPos &p, const int f) const {
     return g == TRK_CS && f > 1 && ((f < 4) ? p.j : p.k) == ((f & 1) ? sh(p.i).n2/2 - 1 : 0);
   }
-  // whether face f of p lies on a pole or a wedge's mirror (no face of the solver's)
-  KOKKOS_INLINE_FUNCTION bool End(const TrkPos &p, const int f) const {
-    return g != TRK_CS && g != TRK_CART && (f == 2 || f == 3) && w[f-2] != 0 &&
-           p.j == ((f == 3) ? sh(p.i).n2 - 1 : 0);
-  }
   // the cell beside p, in its shell, through its face f (2 ..: theta-, theta+, phi-, phi+)
   KOKKOS_INLINE_FUNCTION TrkPos Next(const TrkPos &p, const int f) const {
     const TrkShell s = sh(p.i);
