@@ -838,6 +838,19 @@ Real EndGiven(const SA &x, const int m, const int k, const int j, const int i, c
 }
 
 //----------------------------------------------------------------------------------------
+//! \fn Real EndOwn
+//! \brief under a bath: an open x1 face's outflow per E of its end cell (m,k,j,i): what the
+//! cells alone send, and of light above the lines' J the straight part's too (BathRows);
+//! 0: not held apart, the one ratio
+
+template <typename SA>
+KOKKOS_INLINE_FUNCTION
+Real EndOwn(const SA &x, const int m, const int k, const int j, const int i) {
+  return x.cs(m,x.bsl,k,j,i) + x.cs(m,x.bsl+1,k,j,i)*
+                               fmin(fmax(x.cs(m,x.bsl+2,k,j,i) - 1.0, 0.0), 1.0);
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void EndSlope
 //! \brief ray_trk: the outflow c H of an open x1 face as the row of its end cell e and the
 //! next one n, hp E_e - g E_n.  The lines' light out holds e's own S and S's slope between
