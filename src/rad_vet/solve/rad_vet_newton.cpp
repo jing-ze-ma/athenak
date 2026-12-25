@@ -395,7 +395,7 @@ void RadiationVet::StageOpacity() {
       op(m,VET_OP_T,k,j,i) = d*(o[2] + o[3]);
     });
   }
-  if (cln_opt) {KirchFaces();}
+  KirchFaces();   // (a constant kappa too: the depth follows the density)
   if (vray_ready) {
     VetRayBeta(true);
     vray_bft = -1.0;
