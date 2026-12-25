@@ -1070,6 +1070,7 @@ void RadiationVet::TrkSetup(int i0) {
   } else if (std::getenv("TRK_ONE") != nullptr) {
     if (std::sscanf(std::getenv("TRK_ONE"), "%d,%d,%d,%d", one, one+1, one+2, one+3) != 4) {TrkFatal("TRK_ONE");}
     rg.fam = one[0]; rg.mix = 1;
+    rg.band = (std::getenv("TRK_BAND") == nullptr || atoi(std::getenv("TRK_BAND")) != 0);
     if (rg.fam == 0) {rg.fam = -1; rg.fd = SQR(trk_ang)/8.0;}   // (0: by the angle)
   }
   if ((rg.col & (rg.col - 1)) || (rg.ccol & (rg.ccol - 1))) {
@@ -1339,8 +1340,9 @@ void RadiationVet::TrkSetup(int i0) {
   const size_t s1 = all[la].s0, nw = all[la+nl-1].s0 + all[la+nl-1].ns - s1;
   const std::vector<trk::Line> mine(all.begin() + la, all.begin() + la + nl);
   // (the own lines, segments from 0 on)
-  const trk::Set S = box ? trk::BoxLines(Mb, trk_set[0], trk_set[1], nth, &mine) :
-                     cub ? trk::Segments(Mc, nth, rg, mine) : trk::Segments(M, nth, rg, mine);
+  trk::Set S = box ? trk::BoxLines(Mb, trk_set[0], trk_set[1], nth, &mine) :
+               cub ? trk::Segments(Mc, nth, rg, mine) : trk::Segments(M, nth, rg, mine);
+  if (rg.band && cub) {trk::BandPaths(Mc, S);} else if (rg.band) {trk::BandPaths(M, S);}
   // dbg_trk_edge: segments of no line before the own ones, so many that the held light's
   // place 2^32 is in the middle of the own ones (a small run then sees what a large one does)
   const int no = trk_edge ? static_cast<int>((int64_t{1} << 31)/n3 -
