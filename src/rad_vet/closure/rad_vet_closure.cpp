@@ -282,16 +282,17 @@ void RadiationVet::ClosureExtrap() {
   }
   if (halved && cln_verbose > 0) {   // (verbose: the halvings)
     nh = static_cast<int>(GlobalReduce(static_cast<Real>(nh), false));
-    int nsc = 0, hmax = 0;   // (the shells, or 1: the mesh, at a halving)
+    int nsc = 0, nsh0 = 0, hmax = 0;   // (the shells, or 1: the mesh, at a halving; held)
     auto hh = Kokkos::create_mirror_view_and_copy(HostMemSpace(), hsh);
     for (int s = 0; s < nsh; ++s) {
       nsc += (hh(s) > 0);
+      nsh0 += (hh(s) >= kLineHalvings);
       hmax = std::max(hmax, hh(s));
     }
     if (global_variable::my_rank == 0) {
       std::printf("<rad_vet> closure line cycle %d t2s %d scope %d: %d cells asked for "
-                  "halvings, at most %d (weight %.3e); %d of %d shells halved\n",
-                  pmy_pack->pmesh->ncycle, t2_solve, scope, nh, hmax, wx, nsc, nsh);
+                  "halvings, at most %d (weight %.3e); %d of %d shells halved, %d held\n",
+                  pmy_pack->pmesh->ncycle, t2_solve, scope, nh, hmax, wx, nsc, nsh, nsh0);
     }
   }
   cln_nguard = static_cast<int>(GlobalReduce(nguard, false));
