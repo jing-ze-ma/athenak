@@ -1216,6 +1216,7 @@ class RadiationVet {
   DvceArray5D<Real> cln_fray;     // the rays' flux factor (cs: frame of y)
   void HrShapes();
   void HrCellFlux(const int e, const bool diag = true);
+  void SlipOwnTime();
   int cln_wbrej = 0;    // this solve's state is rejected: its dtr_why
   Real cln_wbres = 0.0;   // and dtr_resid
   void RejectStep();

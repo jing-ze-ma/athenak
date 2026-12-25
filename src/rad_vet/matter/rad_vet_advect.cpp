@@ -80,6 +80,12 @@ void RadiationVet::FaceSlip(Driver *pdrive, const int stage) {
     c1 = (stage == 1) ? 0.0 : 1.0;
   }
   if (t2 && stage == 2) {c2 = 0.5/g; c1 = 1.0 - 0.5/g;}
+  // (stage 2: what it holds beyond the slip s2 of its own time: SlipOwnTime)
+  const bool own = t2 && stage == 2;
+  auto o_ = own ? ScratchView<DvceArray5D<Real>>("cln_slipo", s_.extent_int(0),
+                      s_.extent_int(1), s_.extent_int(2), s_.extent_int(3),
+                      s_.extent_int(4))
+                : DvceArray5D<Real>();
   const int nd = pmy_pack->pmesh->three_d ? 3 : (pmy_pack->pmesh->multi_d ? 2 : 1);
   const bool cub = pmy_pack->pmesh->use_cubed_sphere;
   if (cub && !cln_init) InitArrays();   // (its basis, before the first solve)
@@ -132,6 +138,7 @@ void RadiationVet::FaceSlip(Driver *pdrive, const int stage) {
         v = gl*v_(m,iv,k-dk,j-dj,i-di) + (1.0 - gl)*v_(m,iv,k,j,i);
       }
       const Real s = (r != 0.0) ? f_(m,IDN,k,j,i)/r - v : 0.0;
+      if (own) o_(m,d,k,j,i) = c1*(s_(m,d,k,j,i) - s);   // (c1 + c2 = 1)
       s_(m,d,k,j,i) = c2*s + OldPart(c1, s_(m,d,k,j,i));
       if (sfo) {   // (AdvectLight: a first-order face of either stage)
         const int b = 1 << d, o = fo_(m,k,j,i);
@@ -140,7 +147,10 @@ void RadiationVet::FaceSlip(Driver *pdrive, const int stage) {
     });
   }
   // (layered mesh: a coarse interface face has the fine sub-faces' mass flux, so their s)
-  if (pmy_pack->pmesh->layered) pmy_pack->pmesh->play->FixFlux(cln_slip, 0, 1);
+  if (pmy_pack->pmesh->layered) {
+    pmy_pack->pmesh->play->FixFlux(cln_slip, 0, 1);
+    if (own) pmy_pack->pmesh->play->FixFlux(o_, 0, 1);
+  }
 }
 
 //----------------------------------------------------------------------------------------

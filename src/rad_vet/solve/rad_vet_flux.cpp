@@ -151,6 +151,33 @@ VET_HR_FX(StarCase<true>);
 #endif
 
 //----------------------------------------------------------------------------------------
+//! \fn bool MeanOfFaces
+//! \brief true where the thin share's F along c is the mean of the cell's two faces'
+//! energy fluxes and not c E g of a lagged g: a reflecting face along c (rl, rh: that
+//! side gives 0, FaceSource's F = 0), every geometry (sp, the slab, the cubed sphere's
+//! radial axis).  A cell at an open x1 end likewise, where no x.bkff takes the
+//! mean in every cell (a slab): its outward half range is that of the light out through the
+//! face (EndOut), H+ at the face beside H- at the centre, too little by .3 of its depth
+
+template <typename SA>
+KOKKOS_INLINE_FUNCTION
+bool MeanOfFaces(const SA &x, const int c, const int m, const int k, const int j,
+                 const int i, bool &rl, bool &rh) {
+  rl = rh = false;
+  const bool end = !x.bkff && c == 0 && (i == x.is || i == x.ie);
+  if (!(x.rfl || end) || c >= x.nf) return false;
+  const int p = c ? (c == 1 ? j : k) : i;
+  rl = p == (c ? (c == 1 ? x.js : x.ks) : x.is) && FaceBc(x, m, 2*c) == VET_IBC_REFLECT;
+  rh = p == (c ? (c == 1 ? x.je : x.ke) : x.ie) &&
+       FaceBc(x, m, 2*c + 1) == VET_IBC_REFLECT;
+  const int p0 = end ? FaceBc(x, m, 0) : VET_IBC_PERIODIC;
+  const int p1 = end ? FaceBc(x, m, 1) : VET_IBC_PERIODIC;
+  const bool ol = i == x.is && p0 != VET_IBC_PERIODIC && IsOpenFace(x, m, 0);
+  const bool oh = i == x.ie && p1 != VET_IBC_PERIODIC && IsOpenFace(x, m, 1);
+  return rl || rh || ol || oh;
+}
+
+//----------------------------------------------------------------------------------------
 //! \struct HrRow
 //! \brief HrCellFlux's rows: the cell F of cell t of the pack, ps, pa the sums of the
 //! radial momentum the thin share adds, pz of the L_z it takes off the rows (R V dd dF).
@@ -165,29 +192,14 @@ struct HrRow {
   DvceArray5D<Real> u0_, inc, kk, pf, pq;   // (pf, pq: the faces' momentum fluxes)
   int fx = 0;    // (pq's slot of the x1 faces' energy flux, HrFluxX1Faces)
 
-  // a reflecting face along c (FaceSource's F = 0): the cell F target as CellVector's
-  // mean of its faces, the wall side 0 and the other face's energy flux; not c E g of a
-  // lagged g.  Every geometry (sp, the slab, the cubed sphere's radial axis)
-  // a cell at an open x1 end likewise, where no x.bkff takes the mean in every
-  // cell (a slab): its outward half range is that of the light out through the face
-  // (EndOut), H+ at the face beside H- at the centre, too little by .3 of the cell's depth
+  // the thin share's target along c at a wall or an open end (MeanOfFaces)
   KOKKOS_INLINE_FUNCTION
   bool WallTarget(const int c, const int m, const int k, const int j, const int i,
                   Real &tg) const {
-    const bool end = !x.bkff && c == 0 && (i == x.is || i == x.ie);
-    if (!(x.rfl || end) || c >= x.nf) return false;
-    const int p = c ? (c == 1 ? j : k) : i, d3[3] = {c == 0, c == 1, c == 2};
-    const bool rl = p == (c ? (c == 1 ? x.js : x.ks) : x.is) &&
-                    FaceBc(x, m, 2*c) == VET_IBC_REFLECT;
-    const bool rh = p == (c ? (c == 1 ? x.je : x.ke) : x.ie) &&
-                    FaceBc(x, m, 2*c + 1) == VET_IBC_REFLECT;
-    const int p0 = end ? FaceBc(x, m, 0) : VET_IBC_PERIODIC;
-    const int p1 = end ? FaceBc(x, m, 1) : VET_IBC_PERIODIC;
-    const bool ol = i == x.is && p0 != VET_IBC_PERIODIC && IsOpenFace(x, m, 0);
-    const bool oh = i == x.ie && p1 != VET_IBC_PERIODIC && IsOpenFace(x, m, 1);
-    if (!(rl || rh || ol || oh)) return false;
+    bool rl, rh;
+    if (!MeanOfFaces(x, c, m, k, j, i, rl, rh)) return false;
     tg = 0.5*(rl ? 0.0 : FaceFlux(x, e, c, m, k, j, i, true)) + 0.5*(rh ? 0.0 :
-         FaceFlux(x, e, c, m, k + d3[2], j + d3[1], i + d3[0], true));
+         FaceFlux(x, e, c, m, k + (c == 2), j + (c == 1), i + (c == 0), true));
     return true;
   }
 
@@ -508,6 +520,88 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
                 " L_z to the rings %.6e\n",
                 pmy_pack->pmesh->ncycle, dp[0], dp[1], h, dp[2]);
   }
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::SlipOwnTime
+//! \brief the step's F with the mass flux's slip of its own time.  sdirk2's stage 2 holds
+//! the slip s1 + (s2 - s1)/(2 g) (FaceSlip): with stage 1's s1 the step's E and gas then
+//! see (s1 + s2)/2, but it is the slip of t^n + 1.71 dt.  Where a cell's thin share takes
+//! its F from its faces' energy fluxes (HrRow: x1 faces under x.bkff, MeanOfFaces),
+//! F(t^{n+1}) had the light carried by it: first order in time.  After the write-back
+//! (the gas has its force): F less the thin share's part of what the stage's slip beyond
+//! s2 carries, E (CarryShare) and P v (FaceCross's slip part; no seam: x1 faces on cs).
+//! 0 < w < 1: the row is an equation in time, F' = -L F + l T, and the stages' held slips
+//! are right in its sum.  For T linear in time F is ahead by dt g (.5-g) y/(1+g^2 y),
+//! y = L dt, times T': per step, T's part of stage 2 times g y/(1 + g y) removes it.
+//! Without that second factor the change would add up over the steps through F^n (first
+//! order in time); w = 1: both are 1
+
+void RadiationVet::SlipOwnTime() {
+  const SolveArgs x = MakeArgs();
+  if (t2_solve != VET_T2S_STAGE2 || !x.slp) return;
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int nc = (x.cub || !x.rfl) ? 1 : x.nf;
+  const Real q = 1.0/(c_light*c_light*dt_sub);
+  auto o = ScratchView<DvceArray5D<Real>>("cln_slipo", cln_slip.extent_int(0),
+               cln_slip.extent_int(1), cln_slip.extent_int(2), cln_slip.extent_int(3),
+               cln_slip.extent_int(4));
+  auto u0_ = u0;
+  const SolveArgs *px = DevArgs(x, 0);
+  SolveFor("cln_slipown", pmy_pack->nmb_thispack - 1, id.ks, id.ke, id.js, id.je, id.is,
+  id.ie, KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    const SolveArgs &x = *px;
+    Real sx, d[3] = {0.0, 0.0, 0.0}, kr[3] = {1.0, 1.0, 1.0};
+    const Real w = CellThinW(x, m, k, j, i, sx);
+    if (w == 0.0) return;
+    const bool kd = KdRow(x, m, k, j, i, kr);
+    for (int c = 0; c < nc; ++c) {
+      bool r[2];
+      const bool wall = MeanOfFaces(x, c, m, k, j, i, r[0], r[1]);
+      if (!wall && !(x.bkff && c == 0)) continue;
+      Real a[2] = {0.5, 0.5}, f[2] = {0.0, 0.0};
+      for (int s = 0; s < 2; ++s) {
+        const int kf = k + s*(c == 2), jf = j + s*(c == 1), l = i + s*(c == 0);
+        if (!wall) a[s] = x.cub ? x.ae0(m,k,j,l) : x.area[0](m,k,j,l);
+        if (IsBoundaryFace(x, c, m, kf, jf, l)) continue;   // (carries no slip)
+        auto e = [&](const int b) {
+          return x.w(m,CLW_EK,kf+b*(c == 2),jf+b*(c == 1),l+b*(c == 0));
+        };
+        Real ul, ur, gl;
+        FaceAdvect(x, c, m, kf, jf, l, ul, ur, gl);
+        const Real em = gl*e(-1) + (1.0 - gl)*e(0), wf = FaceW(x, c, m, kf, jf, l);
+        const Real ee = CarriedE(x, c, m, kf, jf, l, gl*ul + (1.0 - gl)*ur, em, e);
+        Real n[3] = {c == 0, c == 1, c == 2}, sa = 0.0;   // (the face normal)
+        if (x.cub) {
+          CsFaceS(x, c, m, kf, jf, l - 1, 1, n, sa);
+          const Real sn = sqrt(n[0]*n[0] + n[1]*n[1] + n[2]*n[2]);
+          for (int b = 0; b < 3; ++b) n[b] = (sn > 0.0) ? n[b]/sn : 0.0;
+        }
+        Real pl = 0.0, pr = 0.0;   // (the two sides' stress along it, per E)
+        for (int b = 0; b < 3; ++b) {
+          pl += x.fc[c](m,CLF_SG+b,kf,jf,l)*n[b];
+          pr += x.fc[c](m,CLF_SG+3+b,kf,jf,l)*n[b];
+        }
+        const Real pf = x.w(m,CLW_GS,kf,jf,l)*pl*e(-1) +
+                        x.w(m,CLW_GS,kf-(c == 2),jf-(c == 1),l-(c == 0))*pr*e(0);
+        f[s] = (CarryShare(x, c, m, kf, jf, l, wf)*ee +
+                CarryShare(x, c, m, kf, jf, l, wf, true)*pf)*o(m,c,kf,jf,l);
+      }
+      d[c] = (a[0]*f[0] + a[1]*f[1])/(a[0] + a[1]);
+      if (w < 1.0) {   // (T's weight in HrRow's blend times the row's own rate's)
+        const Real ct = x.op(m,VET_OP_T,k,j,i)/x.c*(kd ? kr[c] : 1.0), sw = sx/(1.0 - w);
+        const Real dd = q + ct + w*sw;
+        d[c] *= w*(ct + sw)/dd*(ct + w*sw)/dd;
+      }
+    }
+    if (x.cub) {
+      Real r[3][3];
+      CsFrame(x, m, k, j, i, r);
+      for (int c = 2; c >= 0; --c) d[c] = d[0]*r[0][c];
+      ToHydroFrame(x, m, k, j, i, d);
+    }
+    for (int c = 0; c < 3; ++c) u0_(m,VET_F1+c,k,j,i) -= d[c];
+  });
 }
 
 //----------------------------------------------------------------------------------------

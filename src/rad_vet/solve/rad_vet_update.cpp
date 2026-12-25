@@ -65,6 +65,7 @@ void RadiationVet::UpdateState(const SolvePass &p) {
   // a failed solve or a probe does not change the energy flux's memory
   cln_dok = (p.nit >= 0);
   WriteBack();
+  SlipOwnTime();
 }
 #endif  // VET_WB_PART
 
