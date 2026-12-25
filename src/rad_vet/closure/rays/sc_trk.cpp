@@ -3634,14 +3634,17 @@ void RadiationVet::TrkHoldTo(const int m) {
   auto sg = D.sg;
   auto s0 = D.s0;
   const TrkReal xu = D.xu;
-  // (first the memory of a lag no build reads any more, I^{n-1}'s: an old and a new one lie side
-  // by side below)
+  // (first the memory of the lags no build reads any more: an old and a new one lie side by
+  // side below.  Those of I^n and I^{n-1} stay, the next step's one build reads both)
   for (TrkData *p : {&D, D.mn.get()}) {
     if (p != nullptr) {p->la0 = p->la1 = p->lac = DvceArray1D<float>();}
   }
   std::vector<TrkLagOf> in;
   for (auto &p : trk_lags) {
-    if (SameLight(p.first, vgd_tds) || SameLight(p.first, vgd_tdp)) {in.push_back(p);}
+    if (SameLight(p.first, vgd_tds) || SameLight(p.first, vgd_tdp) ||
+        SameLight(p.first, vgd_tdo)) {
+      in.push_back(p);
+    }
   }
   trk_lags = in;
   in.clear();
