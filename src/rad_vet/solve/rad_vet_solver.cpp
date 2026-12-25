@@ -262,8 +262,6 @@ static void SbracketDir(const SA *px, const FaceTabGrid &g, const bool mgj, cons
   SolveFor("cln_sbracket", g.nmb1, g.ks, g.ke+dk, g.js, g.je+dj, g.is, g.ie+di,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const SA &x = *px;   // in device memory: no per-thread copy
-    // (lvl: what the lines miss of the light of moving gas, TrkFaceLevel)
-    const Real lv = lvl ? x.fc[n](m,CLF_GC,k,j,i) : 0.0;
     x.fc[n](m,CLF_GC,k,j,i) = 0.0;
     // cells' half ranges realisable, h+ in [0, 1], h- in [-1, 0]
     const Real h0 = x.fc[n](m,CLF_HP,k,j,i), h1 = x.fc[n](m,CLF_HM,k,j,i);
@@ -306,7 +304,8 @@ static void SbracketDir(const SA *px, const FaceTabGrid &g, const bool mgj, cons
                      FaceLightOf(x, n, m, k, j, i, jl, jr, fs);
     if (sfl) {
       x.fc[n](m,CLF_GC,k,j,i) = fs.gc;
-      fy -= fs.el - fs.er + fs.fc - fs.gc*lv;
+      // (lvl: what the lines miss of the light of moving gas, TrkFaceLevel)
+      fy -= fs.el - fs.er + fs.fc - fs.gc*(lvl ? x.fc[n](m,CLF_GL,k,j,i) : 0.0);
     }
     // face_thin: the rest of the rays' face flux, dd = F_y - h+ J_L - h- J_R,
     // tilted into the face half ranges in proportion to their sizes (the shrinking one
@@ -624,7 +623,11 @@ void RadiationVet::FaceBracket() {
   const FaceTabGrid g{nmb1, ks, ke, js, je, is, ie};
   SolveArgs xg = x;
   xg.feedback = cln_feedback;
-  const bool lvl = TrkFaceLevel();
+  if (trk_lvl < 0) {
+    const bool on = TrkFaceLevel();
+    if (trk != nullptr) {trk_lvl = on;}   // (before the lines: again at the next call)
+  }
+  const bool lvl = trk_lvl > 0;
   WithCase(xg, [&](auto c) {
     const auto *p = c.template As<5>(px);
     SbracketDir<0>(p, g, mgj, lvl);

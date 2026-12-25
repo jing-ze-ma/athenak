@@ -1067,6 +1067,7 @@ class RadiationVet {
                                 const bool sides);
   void TrkClosure();
   bool TrkFaceLevel();
+  int trk_lvl = -1;   // the closure's TrkFaceLevel: its answer, -1 to be made
   void TrkTdInit();
   // static lines: the light's change while it crosses its path, against the lines' error
   void TrkDelay();

@@ -220,7 +220,9 @@ constexpr int CLF_SG = CLF_NF + 3;    // the face's stress sigma_L E_L + sigma_R
                                       // of its low, high cell (3 + 3, FaceStressTable)
 constexpr int CLF_DW = CLF_SG + 6;    // DiffusionWeights' stress of E_L, E_R (2)
 constexpr int CLF_GC = CLF_DW + 2;    // the thin share's part that the gas carries (CarryShare)
-constexpr int CLF_NO = CLF_GC + 1;
+constexpr int CLF_GL = CLF_GC + 1;    // what the lines miss of the light of moving gas
+                                      // (TrkFaceLevel)
+constexpr int CLF_NO = CLF_GL + 1;
 constexpr Real CLN_MEMUP = 1.0/6.0;  // memory outflow above this share
                                      // of the donor's E_old goes upwind
 

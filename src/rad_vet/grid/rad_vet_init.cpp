@@ -847,6 +847,7 @@ void RadiationVet::MemArenaHydro() {
 //! left it unmade, follows cln_w.o (after it in the arena, or its own allocation)
 
 void RadiationVet::BindWorkVecs() {
+  trk_lvl = -1;   // (the rays may have written over the faces' slots)
   auto &id = pmy_pack->pmesh->mb_indcs;
   const int n1 = id.nx1 + 2*id.ng, n2 = (id.nx2 > 1) ? id.nx2 + 2*id.ng : 1;
   const int n3 = (id.nx3 > 1) ? id.nx3 + 2*id.ng : 1, nmb = pmy_pack->nmb_thispack;

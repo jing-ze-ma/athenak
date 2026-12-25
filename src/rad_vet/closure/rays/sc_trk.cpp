@@ -4510,8 +4510,9 @@ void RadiationVet::TrkPass() {
 //! \brief the light of moving gas, 4 beta.n S, through the faces: the few lines that cross one
 //! give it the flux 4 beta.K_1 S, K_1 uniform light's momentum flux by the same lines, 1/3 of
 //! the face's normal to some % (TrkLevelFlux: the same error of the cells' own flux).  What
-//! they miss, 4 beta.(n/3 - K_1) S, the mean of the two cells beside the face, to slot CLF_GC
-//! for the face law, which takes the part emitted there (SbracketDir).  false: gas at rest
+//! they miss, 4 beta.(n/3 - K_1) S, the mean of the two cells beside the face, to slot CLF_GL
+//! for the face law, which takes the part emitted there (SbracketDir).  Of the closure alone:
+//! once per build and solve (trk_lvl).  false: gas at rest
 
 bool RadiationVet::TrkFaceLevel() {
   if (!ScDop()) {return false;}
@@ -4540,7 +4541,7 @@ bool RadiationVet::TrkFaceLevel() {
     KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
       const int gi = org(m,0) + i, gj = org(m,1) + j, gk = org(m,2) + k, n2 = org(m,3);
       const int c = ks + k, b = js + j, a = is + i;
-      Real &y = fc(m,CLF_GC,c,b,a);
+      Real &y = fc(m,CLF_GL,c,b,a);
       y = 0.0;
       const int hi = di*(i == nx1) + dj*(j == nx2) + dk*(k == nx3);
       TrkFaceAt at(ce, n1, n2, per, dir, hi, gi, gj, gk);
@@ -4580,7 +4581,7 @@ bool RadiationVet::TrkFaceLevel() {
                r*fmax(cs(m,sf,c,b,a)*cs(m,CLN_JR,c,b,a), 0.0));
     });
   }
-  LayerMatch(cln_fc1, CLF_GC);   // (a coarser cell's face: its sub-faces' mean)
+  LayerMatch(cln_fc1, CLF_GL);   // (a coarser cell's face: its sub-faces' mean)
   return true;
 }
 

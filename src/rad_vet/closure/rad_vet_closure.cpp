@@ -486,6 +486,7 @@ void RadiationVet::PredictState() {
 
 void RadiationVet::ClosureIterate() {
   const radvet::PhaseMark ph_mark("ph:mom_closure");
+  trk_lvl = -1;
   IterateState(cln_feedback);
   // the rays' stage 1 from I^n, q = 1/(c g dt); SDIRK2 rays keep its stage vector
   // (HrTdKeep). Stage 2: the rays' stage 2 from that vector (in vgd_tds for the sweep,
