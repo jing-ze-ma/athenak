@@ -153,16 +153,6 @@ D = \mathsf K/J$, which depends weakly on $S$; the moment system does the work o
 as in a variable-Eddington-tensor or synthetic-acceleration method. The steady start
 repeats rays and moments to convergence; in a run the rays take one time step per step.
 
-**Rotating rays.** A fixed set of directions leaves ray effects: light from a hot spot or a
-compact source travels only along the directions of the set, and the closure carries that
-pattern. A run may turn the set every `vet_gd_rotate_dt` of physical time (`auto`: the light
-crossing time of the domain, or a 16th of the run if that is shorter). The steps are fitted so that
-a turn falls on the end of a step, and the stored intensities are interpolated onto the new
-directions; nothing is averaged over the sets. A turn changes the closure of a static state by the
-pattern of the set, so an envelope at rest is kept less well than with a fixed set (section 2,
-Well-balance). The default on every mesh, and in the star decks, is a fixed set
-(`vet_gd_rotate_dt = 0`).
-
 **Layout: cell moments, half-range face fluxes.** $E$ and the flux vector $\mathbf F$ live
 at cell centres. Each face carries one energy flux, written in $E$; with the weight $w$ of
 the kinetic share (a smooth function of the rays' non-locality $\langle|I - S|\rangle/J$) it is

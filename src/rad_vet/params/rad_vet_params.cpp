@@ -41,7 +41,8 @@ namespace radvet {
 void RadiationVet::CheckKeys(ParameterInput *pin) {
   // block/key (* ends a prefix), first match: nullptr read, "=v" the one value decks of
   // this code still name (accepted, no effect), "" removed, "~" a key of the former ray
-  // sweep, whose value never reached these rays (a restart file's is ignored)
+  // sweep, whose value never reached these rays (a restart file's is ignored), "*" such a
+  // key that the stars' decks name: accepted at any value, a NOTE where it is not 0
   static const char *tab[][2] = {
     {"rad_vet/t2_stage_pos", ""},
     {"rad_vet/implicit_bc_advect", ""}, {"rad_vet/implicit_flux_x1min_mod_*", ""},
@@ -53,7 +54,7 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/vet_gd_gl_*", "~"}, {"rad_vet/vet_gd_geo", "~"},
     {"rad_vet/vet_gd_band_ring", "~"}, {"rad_vet/vet_gd_band_colat", "~"},
     {"rad_vet/vet_gd_halo_ipc", "~"}, {"rad_vet/vet_gd_theta_wall", "~"},
-    {"rad_vet/vet_gd_nside", "~"}, {"rad_vet/vet_gd_rotate_dt", "=0"},
+    {"rad_vet/vet_gd_nside", "~"}, {"rad_vet/vet_gd_rotate_dt", "*"},
     {"rad_vet/vet_nmu", "~"}, {"rad_vet/vet_nphi", "~"}, {"rad_vet/vet_ring*", "~"},
     {"rad_vet/vet_sc_set", "~"}, {"rad_vet/vet_x1_npass", "~"},
     {"rad_vet/vet_x1_ptol", "~"}, {"rad_vet/ray_rst_light", "~"},
@@ -214,6 +215,16 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
         const size_t n = p.size() - (p.back() == '*');
         if (k.compare(0, n, p, 0, n) != 0 || (n == p.size() && k.size() != n)) continue;
         if (t[1] == nullptr) break;
+        if (t[1][0] == '*') {
+          if (!ParameterInput::SameValue(ln.param_value, "0") &&
+              global_variable::my_rank == 0) {
+            std::cout << "<rad_vet> NOTE: <" << k << "> = " << ln.param_value << " has no "
+                      << "effect: the rays are lines fixed in the mesh, with no set of "
+                      << "directions to turn" << std::endl;
+          }
+          ln.accessed = true;
+          break;
+        }
         const bool rst = (ln.origin == ParameterInput::kOriginRestart);
         std::string old = (t[1][0] == '=') ? std::string(t[1] + 1) : std::string();
         for (const auto &r : rdef) {

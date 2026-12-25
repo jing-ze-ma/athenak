@@ -83,7 +83,7 @@ the moments (backward Euler under `time_scheme = be`) from a static start ([SCHE
 | `rad_vet/vet_gd_gl_nmu`, `vet_gd_gl_nphi`, `vet_gd_gl_stagger` | Product direction set: nmu Gauss-Legendre polar nodes times nphi azimuths, alternate rings shifted with `stagger`. 2 pi/nphi must divide the phi extent (FATAL otherwise), except on a 3-D spherical-polar wedge, whose walls are mirror-paired (below). Takes precedence over the other sets. | 7, 18, `true` on a fresh 3-D spherical-polar run; else `vet_gd_geo = 3` (3-D) | all: 7, 18, `true` (126 directions) | `rad_vet/params/rad_vet_params_closure.cpp` (constructor) |
 | `rad_vet/vet_gd_geo` | Geodesic set, 10 n^2 + 2 directions. | 3 when no set is named | not named | `rad_vet/params/rad_vet_params_closure.cpp` (constructor) |
 | `rad_vet/vet_sc_set` | Cartesian meshes: `gd` sweeps the global direction set of the curved meshes (`vet_gd_gl_nmu`, `vet_gd_gl_nphi`, `vet_gd_gl_stagger`, `vet_gd_ls` or `vet_gd_geo`; with none named the geodesic set 4, 162 directions) with its pole on x1, instead of the double-Gauss set about x1. Replaces `vet_ring` (FATAL with it); a mirrored x1 end needs a set with x1 mirror pairs (FATAL otherwise). Read only when named. | double-Gauss set about x1 | not named | `rad_vet/closure/rays/sc_cart_setup.cpp` (constructor) |
-| `rad_vet/vet_gd_rotate_dt` | Turn the direction set every dt_rot of physical time (`auto` = min(L/c, tlim/16), L the domain's x1 extent, recorded as a number; 0 = fixed set). | `0` (a fixed set) on every mesh | all: `0` | `rad_vet/closure/rays/sc_directions.cpp` (`VetRotInit`) |
+| `rad_vet/vet_gd_rotate_dt` | No effect: the rays are lines fixed in the mesh, with no set of directions to turn. Decks that name it run on; a value other than 0 gives one NOTE. | not named | not named | `rad_vet/params/rad_vet_params.cpp` (`CheckKeys`) |
 | `rad_vet/vet_scatter` | Split the opacity into absorption and electron scattering in the ray source (Ma et al. 2026, eq. 7). Changes only the rays' source function. | true with table opacity and the rays | all: `true` | `rad_vet/params/rad_vet_params_matter.cpp` (constructor) |
 | `rad_vet/vet_scatter_kappa_e` | Electron-scattering opacity: `const` or `eos` (from the EOS ionisation). | `eos` with a tabulated EOS; `const` otherwise | all: `const` | `rad_vet/params/rad_vet_params_matter.cpp` (constructor) |
 | `rad_vet/rays_td_init` | Start of the time-dependent rays' state I^0 on a fresh run (the older name `hrflux_rays_td_init` is read as it, NOTE). `static`: the first build's steady sweep of the start state (a radiation field already in equilibrium with the gas: stars, production; IDORT's `IdortInitMode 2`). `local`: I^0 = the cell's E, isotropic (max(E, 0)), so a switched-on source or a set-up pulse starts from the given field (time-evolving tests: bubbles, beam switch-on, breakout, radiation pulses; IDORT's `IdortInitMode 0/1`); its first steps carry a one-off start error, so a fixed-dt ladder from t = 0 measures order ~1 (deck D: 0.8-0.96, `order_time` keeps `static`). A restart file holding I^n starts from it either way; one without I^n (an older code's) starts the rays from its state by the named form (NOTE). Any other value: FATAL. | `static` | all: `static` (not named) | `rad_vet/params/rad_vet_params_closure.cpp` (`ReadClosureKeys`) |
@@ -94,12 +94,6 @@ the last two t^{n+1} closure sets, stage 2's own sweep is the rays' BDF2 step fr
 I^{n-1}; a cycle without that history (the first, a restart file without I^{n-1}) sweeps
 both stages.  (`closure_builds = 2`, the stage-2 sweep of every stage, and
 `closure_one = early` were removed.)
-
-A rotating set (`vet_gd_rotate_dt` > 0 or `auto`) runs one form, with no further key: one set
-per interval, turned at the end of a step (the steps are fitted to the interval), the stored
-intensities interpolated onto the new directions. Spherical polar turns the set about the polar
-axis, the cubed sphere about a new axis each time. Nothing is averaged over the sets; the keys of
-the former averages are removed (below).
 
 The wedge rule: on a 3-D spherical-polar wedge with a phi wall the set is turned to have a
 mirror plane on the wedge centre, the two walls' maps are mirror images and the seam face is
