@@ -396,7 +396,6 @@ struct SolvePass {
   bool iterate = false;        // passes (gas coupling, lagged closure), else one solve
   bool clos1 = false;          // the solve takes its own closure once (pass cpass)
   int cpass = 1;
-  int ncl = 1;                 // (TEST TRK_NC: the sweeps from there on, one a pass)
   bool t2stage = false;        // a stage solve (its failure: the backward-Euler redo)
   bool converged = false;
   bool clos = false, opr = false;   // this pass takes a new closure, new opacities

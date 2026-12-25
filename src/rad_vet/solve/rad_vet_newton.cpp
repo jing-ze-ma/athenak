@@ -189,18 +189,11 @@ SolvePass RadiationVet::PassSetup() {
                                                            HrTdLate2())));
   // (a stage 1 that sweeps has no valid line in time, e.g. between two sets of a rotating
   // one: its closure goes as soon as there is an iterate)
-  p.cpass = (t2_solve == VET_T2S_STAGE1) ? 1 : 2;
-  // (TEST TRK_NC: the tracks' sweeps in stage 2, each of the iterate the last one gave)
-  const char *nc_ = std::getenv("TRK_NC");
-  if (vgd_trk && nc_ != nullptr && t2_solve == VET_T2S_STAGE2) {
-    p.ncl = std::max(std::atoi(nc_), 1);
-  }
-  // (TEST TRK_S1=N: N sweeps in stage 1, from the same pass on as stage 2's)
-  const char *s1_ = std::getenv("TRK_S1");
-  if (vgd_trk && s1_ != nullptr && t2_solve == VET_T2S_STAGE1 && !cln_rotx) {
-    p.cpass = 2;
-    p.ncl = std::max(std::atoi(s1_), 1);
-  }
+  // the tracks sweep once in each stage (HrTdLateReady), both at the same pass: stage 1's
+  // answer, and K1 with it, rests on this stage's light and not on a line through old sets
+  // (not between two sets of a rotating one: of its two closure passes the second would be
+  // pass 3, which has no new opacities)
+  p.cpass = (t2_solve == VET_T2S_STAGE1 && (!vgd_trk || cln_rotx)) ? 1 : 2;
   p.iterate = cln_feedback || p.clos1 || t2_solve != VET_T2S_NONE;
   p.t2stage = (t2_solve == VET_T2S_STAGE1 || t2_solve == VET_T2S_STAGE2);
   p.converged = !p.iterate;
@@ -347,15 +340,13 @@ void RadiationVet::PassClosure(SolvePass &p) {
   const bool opu = PassCoefs();
   // (from pass p.cpass: moving_order2; a rotating set's stage 1 across a switch:
   // kRotClosPasses passes, cln_rotx)
-  const int nc = (cln_rotx && t2_solve == VET_T2S_STAGE1) ? kRotClosPasses : p.ncl;
+  const int nc = (cln_rotx && t2_solve == VET_T2S_STAGE1) ? kRotClosPasses : 1;
   p.clos = p.clos1 && p.n >= p.cpass && p.n < p.cpass + nc;
   // opacities of the iterate's T, in passes < gas_opac_passes
-  // (TEST TRK_ON: their number)
-  const char *on_ = std::getenv("TRK_ON");
-  p.opr = opu && p.n > 0 && p.n < ((on_ != nullptr) ? std::atoi(on_) : cln_optn);
-  // (TEST TRK_OF: the lines see the opacities of the T their own S is of; without it chi is a
-  // pass older than S)
-  if (p.clos && p.opr && vgd_trk && std::getenv("TRK_OF") != nullptr) {StageOpacity();}
+  p.opr = opu && p.n > 0 && p.n < cln_optn;
+  // the tracks: before the sweep, so that chi and S are of one T
+  const bool obs = p.clos && p.opr && vgd_trk;
+  if (obs) StageOpacity();
   if (p.clos) {
     ClosureIterate();
     if (!p.opr) FaceCoefficients();   // (else in StageOpacity)
@@ -364,7 +355,12 @@ void RadiationVet::PassClosure(SolvePass &p) {
     if (cln_feedback && !p.opr) AdvectiveCoefficients();   // (else once, below)
   }
   if (p.opr) {
-    StageOpacity();
+    if (obs) {   // (the new closure's faces; opacities and beta stand)
+      FaceCoefficients();
+      FaceBracket();
+    } else {
+      StageOpacity();
+    }
     FluxCeiling();
     AdvectiveCoefficients();
   }
@@ -498,12 +494,11 @@ bool RadiationVet::PassSolve(SolvePass &p) {
   // budget: a pass whose iterate gives the next closure is solved in the strict norm;
   // pass 0 always (the budget's row scale holds the streaming c dt/dx E of thin cells,
   // which would leave their E unconverged)
-  const bool cnext = p.n == 0 || (p.clos1 && p.n >= p.cpass - 1 &&
-                                    p.n < p.cpass + p.ncl - 1);
+  const bool cnext = p.n == 0 || (p.clos1 && p.n == p.cpass - 1);
   // (a stage's pass 0 without a closure pass too: in the budget norm to the closure
   // pass's tolerance, 0.1 newton_conv_max; H200 c491: Krylov -15/-20 %)
   if (cnext) cln_ewr = -3.0;
-  cln_last = !cnext && p.n > (p.clos1 ? p.cpass + p.ncl - 1 : 1);
+  cln_last = !cnext && p.n > (p.clos1 ? p.cpass : 1);
   cln_layc = true;    // (layered mesh: the Krylov vectors' ghosts piecewise constant)
   hostpump::Poke(15.0);
   p.nit = SolveBiCGStab();
@@ -1004,7 +999,7 @@ bool RadiationVet::PassSettled(SolvePass &p) {
   // r = d/d0 < 1/2 predicts, d r/(1 - r), is below the time-error tolerance; from the
   // third pass on and past the sweep's: a new closure and opacities make d/d0 no
   // contraction)
-  const bool ct = cln_bon && p.n > (p.clos1 ? p.cpass + p.ncl - 1 : 1);
+  const bool ct = cln_bon && p.n > (p.clos1 ? p.cpass : 1);
   auto rem = [&](const Real d, const Real d0, const Real t) {
     return ct && d < 0.5*d0 && d*d < t*(d0 - d);
   };
@@ -1013,7 +1008,7 @@ bool RadiationVet::PassSettled(SolvePass &p) {
                        cln_dvtol);
   const bool lo = (p.Settled(p.de, p.de0, cln_fe) || rem(p.de, p.de0, p.tol_nl)) &&
                   (p.Settled(p.dv, p.dv0, cln_fv, tv) || rem(p.dv, p.dv0, tv)) &&
-                  !(p.clos1 && p.n < p.cpass + p.ncl) &&
+                  !(p.clos1 && p.n <= p.cpass) &&
                   !(cln_bon && cln_acc > 0.0 && !(cln_rlin <= cln_acc)) &&
                   !(p.clos1 && cln_rotx && t2_solve == VET_T2S_STAGE1 &&
                     p.n < p.cpass + kRotClosPasses - 1);

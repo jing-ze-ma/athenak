@@ -325,6 +325,10 @@ bool RadiationVet::HrTdStage2Ok() const {
 //! histories straddle the switch, stage 1 sweeps (two builds); after them one build
 
 bool RadiationVet::HrTdLateReady() const {
+  // the tracks: never, each stage sweeps.  With one sweep a step stage 1 took the line
+  // through old sets whatever its own answer was: a memory of past steps, on which a steep
+  // front went to and fro by whole periods of 2, 3, 4 steps
+  if (vgd_trk) return false;
   const Mesh *pm = pmy_pack->pmesh;
   // a rotating set: this step's set (as ScBuild takes it; vgd_alpha is still the last
   // build's at stage 1 of a switch step)
@@ -337,9 +341,6 @@ bool RadiationVet::HrTdLateReady() const {
     }
     rok = (vgd_tda == key && vgd_tdoa == key);
   }
-  // (TEST TRK_S1: the tracks' lines made in stage 1 too, as on a switch step)
-  static const bool s1_ = std::getenv("TRK_S1") != nullptr;
-  if (vgd_trk && s1_) {return false;}
   return rok && vgd_tds2 && cln_used1 && vgd_tdook &&
          vgd_tdot < pm->time && vgd_alpha == vgd_tda && HrTdOldHave() &&
          vgd_tds.is_allocated();
