@@ -85,13 +85,16 @@ struct alignas(32) TrkRec {
 // [p0, p1).  Inward ones come from the top down, then outward ones from the bottom up; the
 // first of these starts a shell below the ray cut, whose exits enter the first shell walked.
 // With merged lines (TrkRungs) all own leaves go layer by layer, y: the rungs below it; op:
-// the rung whose light is passed on before this batch (-1: none); last: of its leaf
+// the rung whose light is passed on before this batch (-1: none); last: of its leaf.  Two
+// leaves of one branch go shell range by shell range together, with rungs all of a layer,
+// and both ways have the same ranges: w0, w1, the shells of their shared values (TrkWindow)
 struct TrkRange {
   int f, go, i0, i1;
   unsigned e0;
   int p0, p1;
   int y, op;
   bool last;
+  int w0, w1;
 };
 // a piece of a line inside a batch: n crossings from segment s on in way f & 1; f >> 1: 0
 // goes on with TrkData::st, 1 the way's start, 2 the first cell above the ray cut, 3 the way's

@@ -2608,11 +2608,12 @@ void TrkNodesOf(TrkData &D, const bool dop, const int i0, const int i1) {
 //----------------------------------------------------------------------------------------
 //! \fn void TrkWindow
 //! \brief TrkNodesOf for batch ib: its shells and one more each side (a crossing asks the next one
-//! for S at their face), in the end of the store of the batch's light (TrkRanges leaves room)
+//! for S at their face), in the end of the store of the batch's light (TrkRanges leaves room;
+//! what goes between the ranks lies elsewhere).  The next batch keeps those of its own shells
 
 void TrkWindow(TrkData &D, const bool dop, const int ib) {
-  const int i0 = std::max(D.rg[ib].i0 - 1, 0), i1 = std::min(D.rg[ib].i1 + 1, D.n1);
-  if (D.nr == 1 && D.wi[0] == i0 && D.wi[1] == i1) {return;}   // (more ranks use q between)
+  const int i0 = D.rg[ib].w0, i1 = D.rg[ib].w1;
+  if (D.wi[0] == i0 && D.wi[1] == i1) {return;}
   const int64_t n = static_cast<int64_t>(D.hs[i1].c0 - D.hs[i0].c0)*D.n3*D.nwt;
   const int64_t at = D.nq*static_cast<int64_t>(sizeof(Real)/sizeof(float)) - n;
   D.nw = DvceArray1D<float>(reinterpret_cast<float *>(D.q.data()) + at, n);
@@ -2842,63 +2843,73 @@ void TrkHold(TrkData &D, const int m) {
 void TrkRanges(TrkData &D) {
   const int64_t rows = D.nq*static_cast<int64_t>(sizeof(Real))/
                        (static_cast<int64_t>(sizeof(TrkLight))*D.n3);
-  // (TrkWindow's shared values lie behind the light, in rows of it)
-  auto vals = [&](const int a, const int b) {
-    if (!D.win) {return int64_t{0};}
-    const int64_t c = D.hs[std::min(b + 1, D.n1)].c0 - D.hs[std::max(a - 1, 0)].c0;
-    return (c*D.nwt*static_cast<int64_t>(sizeof(float)) - 1)/
-           static_cast<int64_t>(sizeof(TrkLight)) + 1;
-  };
   if (D.rgc == D.ic && D.rgq == rows) {return;}
   D.rgc = D.ic; D.rgq = rows;
   D.rg.clear();
   const int n1 = D.n1, ic = std::min(D.ic, n1), nlf = D.lf.size() - 1;
-  // leaf f's batches in part go of the shells [lo, hi)
-  auto cut = [&](const int f, const int go, const int lo, const int hi, const int y, int op) {
-    const unsigned *e = &D.pe[(2*f + go)*(n1 + 1)];
-    auto fit = [&](const int a, const int b) {
-      return static_cast<int64_t>(e[b] - e[a]) + vals(a, b) <= rows;
-    };
-    auto put = [&](const int a, const int b) {
-      D.rg.push_back({f, go, a, b, e[a], 0, 0, y, op, false});
-      op = -1;
-    };
-    if (go) {
-      for (int a = lo, b; a < hi; a = b) {
-        for (b = std::min((a < ic) ? a + 2 : a + 1, hi); b < hi && fit(a, b + 1); ) {++b;}
-        put(a, b);
-      }
-    } else {
-      for (int b = hi, a; b > lo; b = a) {
-        for (a = b - 1; a > lo && fit(a - 1, b); ) {--a;}
-        put(a, b);
+  const int up = std::max(ic - 1, 0);   // (outwards: the exits of the shell below the cut)
+  // the shells [a, b) and one more each side fit for every leaf both ways, with their cells'
+  // shared values (TrkWindow) behind the light, in rows of it
+  auto from = [&](const int a) {return (a == ic) ? up : a;};
+  auto fit = [&](const int a, const int b) {
+    int64_t n = 0, v = 0;
+    for (int q = 0; q < 2*nlf; ++q) {
+      const unsigned *e = &D.pe[q*(n1 + 1)];
+      n = std::max(n, static_cast<int64_t>(e[b] - e[(q & 1) ? from(a) : a]));
+    }
+    if (D.win) {
+      const int64_t c = D.hs[std::min(b + 1, n1)].c0 - D.hs[std::max(from(a) - 1, 0)].c0;
+      v = (c*D.nwt*static_cast<int64_t>(sizeof(float)) - 1)/
+          static_cast<int64_t>(sizeof(TrkLight)) + 1;
+    }
+    return n + v <= rows;
+  };
+  // the shells [lo, hi) in batches, from the top down
+  using Part = std::pair<int, int>;
+  auto cut = [&](const int lo, const int hi) {
+    std::vector<Part> p;
+    for (int b = hi, a; b > lo; b = a) {
+      for (a = b - 1; a > lo && fit(a - 1, b); ) {--a;}
+      p.push_back({a, b});
+    }
+    return p;
+  };
+  // way go of the leaves [f0, f1), shell range by shell range: they share a window
+  auto put = [&](const std::vector<Part> &p, const int f0, const int f1, const int go,
+                 const int y, int op) {
+    for (size_t j = 0; j < p.size(); ++j) {
+      const Part &r = p[go ? p.size() - 1 - j : j];
+      const int a = go ? from(r.first) : r.first, w = std::max(from(r.first) - 1, 0);
+      for (int f = f0; f < f1; ++f) {
+        D.rg.push_back({f, go, a, r.second, D.pe[(2*f + go)*(n1 + 1) + a], 0, 0, y, op, false,
+                        w, std::min(r.second + 1, n1)});
+        op = -1;
       }
     }
   };
-  const int up = std::max(ic - 1, 0);   // (outwards: the exits of the shell below the cut)
   const TrkRungs &N = D.rn;
-  if (N.n == 0) {
-    for (int f = 0; f < nlf; ++f) {
-      cut(f, 0, ic, n1, 0, -1);
-      cut(f, 1, up, n1, 0, -1);
-      if (!D.rg.empty()) {D.rg.back().last = true;}
+  if (N.n == 0) {   // (two halves of a branch at once: no more open sums than one by one)
+    std::vector<Part> p = cut(ic, n1);
+    if (p.empty()) {p.push_back({n1, n1});}   // (the cut at the top: the exits below it)
+    for (int f = 0, g; f < nlf; f = g) {
+      g = ((D.lo[D.me] + f) % 2 == 0) ? std::min(f + 2, nlf) : f + 1;
+      if (ic < n1) {put(p, f, g, 0, 0, -1);}
+      put(p, f, g, 1, 0, -1);
     }
   } else {   // layer by layer: all lines down to a rung, its light handed on, the next layer
     if (N.k[0] < ic + 2) {TrkFatal("ray_trk_merge: a rung at the ray cut");}
     for (int go = 0; go < 2; ++go) {
       for (int q = 0; q <= N.n; ++q) {
         const int y = go ? q : N.n - q;
-        const int lo = (y > 0) ? N.k[y-1] : (go ? up : ic), hi = (y < N.n) ? N.k[y] : n1;
-        for (int f = 0; f < nlf; ++f) {
-          cut(f, go, lo, hi, y, (q > 0 && f == 0) ? (go ? y - 1 : y) : -1);
-        }
+        put(cut((y > 0) ? N.k[y-1] : ic, (y < N.n) ? N.k[y] : n1), 0, nlf, go, y,
+            (q == 0) ? -1 : go ? y - 1 : y);
       }
     }
-    std::vector<char> z(nlf, 0);
-    for (int b = static_cast<int>(D.rg.size()) - 1; b >= 0; --b) {
-      if (!z[D.rg[b].f]) {D.rg[b].last = true;}
-      z[D.rg[b].f] = 1;
-    }
+  }
+  std::vector<char> z(nlf, 0);
+  for (int b = static_cast<int>(D.rg.size()) - 1; b >= 0; --b) {
+    if (!z[D.rg[b].f]) {D.rg[b].last = true;}
+    z[D.rg[b].f] = 1;
   }
   D.nb = D.rg.size();
   // the pieces: along a way's part the shells do not turn, so a batch's are one run
@@ -3192,10 +3203,13 @@ void RadiationVet::TrkLeaves(TrkData &D, const Real top,
   const bool all = (D.rn.n > 0);   // (all leaves at once: each its tally to the end)
   const int nlf = D.lf.size() - 1, l0 = D.lo[D.me];
   int e0 = 0, e1 = 1, r0 = 0, nc = 0;   // (a layer's batches; the runs of shells ready then)
+  int nd = 0;   // (the leaves done; of two at once the second's tally lies behind the first's)
+  std::vector<char> on(nlf, 0);
   for (int f = 0; f < nlf && all; ++f) {Kokkos::deep_copy(D.bus[f], 0.0);}
   for (int b = 0; b < D.nb; ++b) {
-    const int lv = all ? D.rg[b].f : static_cast<int>(up.size());
-    if (!all && (b == 0 || D.rg[b-1].last)) {Kokkos::deep_copy(D.bus[lv], 0.0);}
+    const int f = D.rg[b].f, lv = all ? f : static_cast<int>(up.size()) + f - nd;
+    if (!all && !on[f]) {Kokkos::deep_copy(D.bus[lv], 0.0);}
+    on[f] = 1;
     phase("ph:trk_walk");
     walk(b);
     phase("ph:trk_book");
@@ -3211,8 +3225,9 @@ void RadiationVet::TrkLeaves(TrkData &D, const Real top,
     }
     if (all || !D.rg[b].last) {continue;}
     phase("ph:trk_tree");
+    ++nd;
     int h = 0;   // (only the right half of a branch is added, to the left one)
-    for (int g = l0 + D.rg[b].f; (g & 1) && !up.empty() && up.back() == h; ++h, g >>= 1) {
+    for (int g = l0 + f; (g & 1) && !up.empty() && up.back() == h; ++h, g >>= 1) {
       up.pop_back();
       add(up.size(), up.size() + 1);
     }
