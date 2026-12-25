@@ -1701,6 +1701,12 @@ void Mesh::NewTimeStep(const Real tlim) {
     // (TEST env VET_DT_ALT = a: the steps at the cap are 1 + a and 1 - a of it in turn)
     if (const char *a = std::getenv("VET_DT_ALT")) {dt *= 1.0 + ((ncycle % 2) ? -1.0 : 1.0)*std::atof(a);}
   }
+  // (TEST env TRK_SW = N, TRK_SR = R: from cycle N on every step is R caps, without the growth
+  // limit: arms that share their first N cycles bit for bit)
+  const char *sw_ = std::getenv("TRK_SW"), *sr_ = std::getenv("TRK_SR");
+  if (sw_ != nullptr && sr_ != nullptr && dt_cap > 0.0 && ncycle >= std::atoi(sw_)) {
+    dt = std::atof(sr_)*dt_cap;
+  }
 
   // vet_gd_rotate_dt + vet_gd_rotate_align: land on the rotation times
   if (pmb_pack->pradvet != nullptr) {
