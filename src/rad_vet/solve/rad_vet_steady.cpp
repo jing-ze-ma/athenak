@@ -83,11 +83,9 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
   nsub = 1;
   bool ok = false;
   // icr_fmeas: reach the full step by x10 per pass from dt (the gas solves fail when
-  // started at the top).  A later round (star_ic_equil) starts from light and gas that
-  // the round before settled: at the step it ended with; a pass that fails there is
-  // undone and climbs again from 1000 times less
+  // started at the top)
   const bool lad = relax && icr_fmeas;
-  Real dp = 0.0, fac = lad ? fmax(dt0/tlc, cln_steady_fl) : cln_steady_dtfac, emax = 0.0;
+  Real dp = 0.0, fac = lad ? dt0/tlc : cln_steady_dtfac, emax = 0.0;
   cln_insteady = true;
   auto u0_ = u0;
   DvceArray5D<Real> uo("cln_steady_u", nmb1 + 1, 4, u0.extent(2), u0.extent(3),
@@ -277,7 +275,6 @@ void RadiationVet::SteadyStart(Driver *pdrive) {
     dp = d;
   }
   cln_insteady = false;
-  if (lad) cln_steady_fl = ok ? fac : 0.0;
   // restore the run's setup; the first step starts from this state without history
   sums(t1);
   // wb_level: the first reference, from the last pass (x1 shells: unless the pgen's
