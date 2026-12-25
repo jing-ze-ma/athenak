@@ -74,7 +74,7 @@ void RadiationVet::InitArrays() {
   if (!cln_cip) {
     const int nfi = cln_fin ? CLN_NFI : 0;   // (face_in's slots)
     RV_REALLOC(cln_s, nmb, NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, true) + nfi +
-               (cln_bth ? CLN_NBT : 0) + (trk_fl ? CLN_NSF : 0),
+               (cln_bth ? CLN_NBT : 0) + CLN_NSF,
                n3, n2, n1);
   }
   if (cln_phion && cln_phic.extent_int(0) != nmb) {
@@ -96,7 +96,7 @@ void RadiationVet::InitArrays() {
   cln_opt = !opac_zero && (opacity_type == VET_OPAC_TABLE ||
             (opacity_type != VET_OPAC_CONST && opac_b != 0.0));
   cln_xqs = CLF_NF;   // clean_stag_xdonor's q
-  const int nfx = CLF_NO + (trk_fl ? 1 : 0);   // (CLF_GC)
+  const int nfx = CLF_NO;
   Kokkos::deep_copy(cln_w.s, 0.0);
   Kokkos::deep_copy(cln_w.o, 0.0);
   for (FaceVars *f : {&cln_fc1, &cln_fc2, &cln_fc3}) {
@@ -308,10 +308,10 @@ SolveArgs RadiationVet::MakeArgs() {
   x.geo = x.sph || x.cub || x.str1;
   x.edep = cln_edep;
   x.sfo = cln_sfo;
-  x.sfs = trk_fl ? cln_s.extent_int(1) - CLN_NSF : -1;
-  if (trk_sf) x.kd = cln_kd;
+  x.sfs = cln_s.extent_int(1) - CLN_NSF;
+  x.kd = cln_kd;
   x.fin = false;   // (face_in: the rays' own face sums carry it)
-  x.bsl = cln_bth ? cln_s.extent_int(1) - (trk_fl ? CLN_NSF : 0) - CLN_NBT : -1;
+  x.bsl = cln_bth ? cln_s.extent_int(1) - CLN_NSF - CLN_NBT : -1;
   // (the rays book the r faces' exact sums, so a thin cell's radial F is their area mean,
   // not c E times the cell's own flux factor F_w/J_w, which carries the rays' cell J
   // through E's denominator)

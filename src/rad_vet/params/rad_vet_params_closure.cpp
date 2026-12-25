@@ -134,31 +134,6 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
           std::exit(EXIT_FAILURE);
         }
       }
-      // ray_trk_wall (read only when named, false; TEST; with ray_trk_old: ray_trk_sf only, a
-      // past state holds the E and dS/dE its shared values are made of): the lines read S
-      // from values shared by the cells that touch there (rays/sc_trk.cpp, TrkNodes)
-      if (pin->DoesParameterExist("rad_vet","ray_trk_wall")) {
-        trk_wall = pin->GetBoolean("rad_vet","ray_trk_wall");
-        // ray_trk_sf (TEST): those values from the light at the faces (sc_trk_face.cpp)
-        if (pin->DoesParameterExist("rad_vet","ray_trk_sf")) {
-          trk_sf = trk_wall && pin->GetBoolean("rad_vet","ray_trk_sf");
-          trk_fl = trk_sf;
-          cln_sf_ch = trk_fl ? CLN_NSF : 0;
-          for (auto &b : pin->block) {
-            for (auto &l : b.line) {
-              if (b.block_name == "rad_vet" && l.param_name == "ray_trk_sf" &&
-                  !l.rst.empty()) {
-                cln_sf_rst = ParameterInput::SameValue(l.rst, "true");
-              }
-            }
-          }
-        }
-        if (trk_wall && !trk_sf && trk_old != 0) {
-          std::cout << "### FATAL ERROR in " << __FILE__ << std::endl
-                    << "<rad_vet>/ray_trk_wall without ray_trk_sf needs ray_trk_old = 0" << std::endl;
-          std::exit(EXIT_FAILURE);
-        }
-      }
       trk_hold = pin->GetOrAddReal("rad_vet", "ray_trk_hold", trk_hold);
       trk_holdr = pin->GetOrAddReal("rad_vet", "ray_trk_hold_r", trk_holdr);
       // (into the restart file's deck: the same bits on another number of ranks)

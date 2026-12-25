@@ -352,7 +352,7 @@ class RadiationVet {
   void Time2Report();
   int Time2RstNchWant();        // restart channels this run keeps (0 unless sdirk2)
   int Time2RstNch();            // ...and writes (0 unless a slope is stored)
-  bool Time2RstAccept(const int nfile, const int ver);   // a file's channels fit
+  bool Time2RstAccept(const int nfile, const int ver, const bool nsf);   // a file's channels fit
   int t2_nfv = 0;               // conservative-ray intensity channels of the file
   int t2_ntd = 0;               // cubed sphere: the I^n channels, after those
   void Time2RstPack(DvceArray5D<Real> &a, int nmb, int m0 = 0, int w0 = 0);
@@ -963,19 +963,16 @@ class RadiationVet {
   Real trk_store = 3.0;
   // ray_trk_old: 0 static lines, the time derivative in the E row alone
   int trk_old = 3;
-  bool trk_fl = false;       // ray_trk_sf: the faces take the same S as the lines (CLN_NSF)
-  DvceArray5D<Real> cln_kd;  // ray_trk_sf: KirchFaces, over t_L + t_R, by face
+  int cln_sf_ch = 0;         // a closure record's channels of CLN_NSF (0: a file without)
+  bool cln_sf_rst = false;   // the file's deck has ray_trk_sf = true (Time2RstAccept)
+  DvceArray5D<Real> cln_kd;  // KirchFaces, over t_L + t_R, by face
   void KirchFaces();
   void SourceSlope(DvceArray5D<Real> fz);
-  int cln_sf_ch = 0;         // a closure record's channels of CLN_NSF (cln_sf_rst: the
-  bool cln_sf_rst = false;   //   file's)
-  bool trk_sf = false;       // TEST ray_trk_sf: with ray_trk_wall, S at a face from the light there
   DvceArray5D<Real> trk_fz;  // (6 numbers a cell: VetRaySource)
   void TrkFaceRise(TrkData &D);
-  bool trk_wall = false;     // ray_trk_wall: S between the cells' shared values (TrkNodes)
   // a cell's numbers a past state: chi, S, v/c, the digits chi and S as stored leave out;
-  // ray_trk_sf: E, what it leaves out, dS/dE, rho and T (the depths between two centres then)
-  int TrkNpast() const {return trk_sf ? 12 : 7;}
+  // E, what it leaves out, dS/dE, rho and T (the depths between two centres then)
+  static constexpr int TrkNpast() {return 12;}
   // a second-order build (vgd_tds: x, vgd_tdp: I^n): old light trk_b[0] x + trk_b[1] I^n
   bool trk_s2 = false;
   Real trk_b[2] = {1.0, 0.0};

@@ -620,11 +620,12 @@ void RestartOutput::WriteOutputFile(Mesh *pm, ParameterInput *pin) {
     if (pradvet != nullptr) {
       hv[0] = pradvet->pred2_ok ? pradvet->pred2_dt : 0.0;
       hv[1] = pradvet->t2_dtprev;
-      // (bits 8, 16 and 32: 8 always, 16 once the rays are set up, 32 on a Cartesian mesh)
+      // (bits 8, 16 and 32: 8 always, 16 once the rays are set up, 32 on a Cartesian mesh;
+      // 64: the closure's records hold the CLN_NSF slots, Time2RstAccept)
       const bool slb = (pradvet->vgd_slab == 1), loc = pradvet->vray_ready;
       hv[2] = (pradvet->t2_vprev ? 1.0 : 0.0) + (cl && pradvet->t2_ok ? 2.0 : 0.0) +
               (cl && pradvet->cln_k1ok ? 4.0 : 0.0) + 8.0 + (loc ? 16.0 : 0.0) +
-              (slb ? 32.0 : 0.0);
+              (slb ? 32.0 : 0.0) + 64.0;
     }
     std::memcpy(&(t2_hdr[0]), &(hdr[0]), sizeof(hdr));
     std::memcpy(&(t2_hdr[0]) + sizeof(hdr), &(hv[0]), sizeof(hv));

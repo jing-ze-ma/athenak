@@ -121,9 +121,8 @@ void RadiationVet::CsLateralStress(const int e) {
   cln_ysl = e;
   SolveArgs x = MakeArgs();
   const bool ov = (cln_hmax >= 9);
-  // (ray_trk_sf: P_f - P by what crosses the two half cells, PressShare.  Beside an opaque
+  // (P_f - P by what crosses the two half cells, PressShare.  Beside an opaque
   // wall a thin cell's face holds the thin side's light, not half of the wall's inner pressure)
-  const bool yt = trk_sf;
   if (!pmy_pack->pmesh->use_cubed_sphere) {
     // off the cubed sphere: the sums a face reads (LatSlots), n = e_q, no seams
     auto ya = cln_yl;
@@ -143,7 +142,7 @@ void RadiationVet::CsLateralStress(const int e) {
           // 1/dx)
           const int kf = k + (s > 0)*dk, jf = j + (s > 0)*dj, iff = i + (s > 0)*di;
           Real a = wq*s*(x.geo ? x.area[q](m,kf,jf,iff) : InvDx(x, q, m));
-          if (yt) {a *= 2.0*PressShare(x, q, m, kf, jf, iff, s > 0);}
+          a *= 2.0*PressShare(x, q, m, kf, jf, iff, s > 0);
           for (int b = 0; b < nd; ++b) {
             if (b == q) continue;
             const int n = CLN_D11 + 2 + b + q;
@@ -192,7 +191,7 @@ void RadiationVet::CsLateralStress(const int e) {
         const bool ex = o2 && !TransSide(x, q, m, k, j, i, s > 0);
         if (!ex && !TransSide(x, q, m, k, j, i, s > 0)) continue;
         Real a = wq*s*x.area[q](m,kf,jf,iff);
-        if (yt && !ex) {a *= 2.0*PressShare(x, q, m, kf, jf, iff, s > 0);}
+        if (!ex) {a *= 2.0*PressShare(x, q, m, kf, jf, iff, s > 0);}
         if (!ex) {   // each component's P(s) - P(0) and the normal once
           Real dp[6], nf[3];
           for (int n = 0; n < 6; ++n) {

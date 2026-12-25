@@ -158,7 +158,7 @@ static void FceilDir(const SA *px, const FaceTabGrid &g) {
 
 //----------------------------------------------------------------------------------------
 //! \struct FaceLight
-//! \brief ray_trk_sf: the light through an inner face by the source that the lines take
+//! \brief the light through an inner face by the source that the lines take
 //! (a28ad916b344f0794's face law, KB7): between two centres E is linear in the optical depth,
 //! E_f = (t_R E_L + t_L E_R)/(t_L + t_R), a cell's S follows it by its s = dS/dE up to the
 //! face; the light at a centre, J + 3 mu H + 5/4 (3 mu^2 - 1)(3 K - J) >= 0, goes on to the
@@ -244,7 +244,7 @@ static void SbracketDir(const SA *px, const FaceTabGrid &g, const bool mgj) {
   SolveFor("cln_sbracket", g.nmb1, g.ks, g.ke+dk, g.js, g.je+dj, g.is, g.ie+di,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const SA &x = *px;   // in device memory: no per-thread copy
-    if (x.sfs >= 0) x.fc[n](m,CLF_GC,k,j,i) = 0.0;
+    x.fc[n](m,CLF_GC,k,j,i) = 0.0;
     // cells' half ranges realisable, h+ in [0, 1], h- in [-1, 0]
     const Real h0 = x.fc[n](m,CLF_HP,k,j,i), h1 = x.fc[n](m,CLF_HM,k,j,i);
     if (!(h0 >= 0.0 && h0 <= 1.0 && h1 <= 0.0 && h1 >= -1.0)) {
@@ -277,10 +277,10 @@ static void SbracketDir(const SA *px, const FaceTabGrid &g, const bool mgj) {
     // the rays' J also below closure_ray_min E (a diagonal beam's side cells)
     const Real jl = x.cs(m,CLN_JR,k-dk,j-dj,i-di), jr = x.cs(m,CLN_JR,k,j,i);
     Real fy = RayFace(x, n, m, k, j, i);   // (the rays' face flux)
-    // ray_trk_sf: the face's light by the lines' own source (FaceLight); its emission's
+    // the face's light by the lines' own source (FaceLight); its emission's
     // part goes with each cell's E, the rest is split over both sides below
     FaceLight fs;
-    const bool sfl = x.sfs >= 0 && jl > 0.0 && jr > 0.0 &&
+    const bool sfl = jl > 0.0 && jr > 0.0 &&
                      FaceLightOf(x, n, m, k, j, i, jl, jr, fs);
     if (sfl) {
       x.fc[n](m,CLF_GC,k,j,i) = fs.gc;

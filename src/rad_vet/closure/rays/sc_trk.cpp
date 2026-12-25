@@ -1667,12 +1667,11 @@ void RadiationVet::TrkSetup(int i0) {
   D.nq = (std::max(std::min(static_cast<int64_t>(trk_store*1.0e9),
                             2*static_cast<int64_t>(nw)*n3*static_cast<int64_t>(sizeof(TrkLight))),
                    static_cast<int64_t>(mxs*n3*sizeof(TrkLight))) + sizeof(Real) - 1)/sizeof(Real);
-  D.win = trk_wall && trk_old != 0;
-  D.nwt = trk_sf ? TRK_NTD : TRK_NT;
+  D.win = (trk_old != 0);
   if (D.win) {   // (room for a batch of the fewest shells with the shared values of its cells)
     int64_t c4 = 0;
     for (int i = 0; i < n1; ++i) {c4 = std::max<int64_t>(c4, D.hs[std::min(i + 4, n1)].c0 - D.hs[i].c0);}
-    D.nq = std::max(D.nq, static_cast<int64_t>((mxs*sizeof(TrkLight) + c4*D.nwt*sizeof(float))*n3/
+    D.nq = std::max(D.nq, static_cast<int64_t>((mxs*sizeof(TrkLight) + c4*TRK_NTD*sizeof(float))*n3/
                                                sizeof(Real) + 1));
   }
   std::vector<char> tn(2*static_cast<size_t>(nl), 0);
@@ -1813,11 +1812,11 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
   TrkPhase("ph:trk_fill");
   TrkData &D = *trk;
   TrkScratch();
-  D.wall = trk_wall && !cln_nbon;
-  D.ld = D.wall && trk_sf;
+  // (cln_nbon, RaysNoBath: what an end cell sends per its own J, S level or on its own slope.
+  // The shared values follow E, in which the bath's light is: that is not the cells' own)
+  D.wall = !cln_nbon;
   if (D.mn != nullptr) {
     D.mn->wall = D.wall;
-    D.mn->ld = D.ld;
     D.mn->nge = D.nge;
   }
   auto &id = pmy_pack->pmesh->mb_indcs;
@@ -1857,18 +1856,14 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
   D.rbe = (v0 != 0.0) ? 1.0/(c_light*pmy_pack->pmesh->dt*q) : 1.0;
   auto cur = was ? o->x : trk_cur;   // (written, or a state held before: read)
   auto rt = D.rt;
-  // (RaysNoBath: what an end cell sends per its own J, S level or on its own slope.  The
-  // shared values follow E, in which the bath's light is: that is not the cells' own)
-  D.wall = trk_wall && !cln_nbon;
   D.wi[0] = D.wi[1] = -1;
-  const bool sfe = trk_sf, wtd = D.wall && td;   // (wtd: with the pasts' shared values)
-  if (sfe) {TrkFaceRise(D);}
+  const bool wtd = D.wall && td;   // (with the pasts' shared values)
+  TrkFaceRise(D);
   // (a start with the cells' E for light: E/S - 1 to the walk in the place of a past chi's)
   const bool loc = td && !was && vgd_tdloc && vgd_tdf && !cln_insteady;
   auto iw_ = iw;
-  const bool ldt = td && trk_sf;   // (rho and T beside chi, S, v/c, E and dS/dE: TrkData::gs)
-  auto gs = D.gs;
-  if (trk_sf) {D.kap = VetKapLaw(this, FluidRef::Get(pmy_pack).eos);}
+  auto gs = D.gs;   // (td: rho and T beside chi, S, v/c, E and dS/dE)
+  D.kap = VetKapLaw(this, FluidRef::Get(pmy_pack).eos);
   auto eg = D.eg;
   if (ce.op[0] || ce.op[1]) {   // the black cells beyond an open end
     Kokkos::parallel_for("trk_off", Kokkos::RangePolicy<DevExeSpace>(0, D.nc*n3),
@@ -1878,7 +1873,7 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
       gd(t) = TrkSlope{0.0, 0.0, 0.0};
       be(t) = TrkVec{0.0, 0.0, 0.0, 1.0};
       if (td) {rt(t) = TrkRate();}
-      for (int e = 0; ldt && e < 6; ++e) {gs(6*static_cast<int64_t>(t)+e) = 1.0f;}
+      for (int e = 0; td && e < 6; ++e) {gs(6*static_cast<int64_t>(t)+e) = 1.0f;}
     });
   }
   par_for("trk_load", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke, id.js,
@@ -1894,16 +1889,12 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
         cur(m,i-id.is,j-id.js,k-id.ks,c) = dop ? static_cast<RayReal>(v(m,c,k,j,i)) :
                                                  static_cast<RayReal>(0.0);
       }
-      if (sfe) {
-        const Real x = exp(v(m,5,k,j,i)), a = static_cast<RayReal>(x);
-        cur(m,i-id.is,j-id.js,k-id.ks,7) = static_cast<RayReal>(x);
-        cur(m,i-id.is,j-id.js,k-id.ks,8) = static_cast<RayReal>(x - a);
-        cur(m,i-id.is,j-id.js,k-id.ks,9) = static_cast<RayReal>(v(m,6,k,j,i));
-      }
-      if (ldt) {
-        cur(m,i-id.is,j-id.js,k-id.ks,10) = static_cast<RayReal>(exp(v(m,7,k,j,i)));
-        cur(m,i-id.is,j-id.js,k-id.ks,11) = static_cast<RayReal>(exp(0.25*v(m,8,k,j,i)));
-      }
+      const Real x = exp(v(m,5,k,j,i)), a = static_cast<RayReal>(x);
+      cur(m,i-id.is,j-id.js,k-id.ks,7) = static_cast<RayReal>(x);
+      cur(m,i-id.is,j-id.js,k-id.ks,8) = static_cast<RayReal>(x - a);
+      cur(m,i-id.is,j-id.js,k-id.ks,9) = static_cast<RayReal>(v(m,6,k,j,i));
+      cur(m,i-id.is,j-id.js,k-id.ks,10) = static_cast<RayReal>(exp(v(m,7,k,j,i)));
+      cur(m,i-id.is,j-id.js,k-id.ks,11) = static_cast<RayReal>(exp(0.25*v(m,8,k,j,i)));
     }
     if (org(m,0) + i < id.is) {return;}   // (below the lines)
     const int64_t t = ce.Num(org(m,0) + i - id.is, org(m,1) + j - id.js,
@@ -1929,7 +1920,7 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
       if (loc && cs(t).s > 0.0) {
         y.b.c = static_cast<float>(iw_(m,VET_IW_EN,k,j,i)/cs(t).s - 1.0);
       }
-      if (sfe && was) {
+      if (was) {
         eg(2*t) = two(cur, 7);
         eg(2*t+1) = cur(m,i-id.is,j-id.js,k-id.ks,9);
       }
@@ -1943,21 +1934,19 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
         y.b.g[1] = s - static_cast<float>(h1(m,i-id.is,j-id.js,k-id.ks,9));
       }
       rt(t) = y;
-      if (ldt) {
-        for (int e = 0; e < 3; ++e) {   // (now, at I^n, at x)
-          float d, tg;
-          if (e == 0 || q == 0.0) {
-            d = static_cast<float>(was ? static_cast<Real>(cur(m,i-id.is,j-id.js,k-id.ks,10)) :
-                                         exp(v(m,7,k,j,i)));
-            tg = static_cast<float>(was ? static_cast<Real>(cur(m,i-id.is,j-id.js,k-id.ks,11)) :
-                                          exp(0.25*v(m,8,k,j,i)));
-          } else {
-            d = static_cast<float>((e == 1 ? h0 : h1)(m,i-id.is,j-id.js,k-id.ks,10));
-            tg = static_cast<float>((e == 1 ? h0 : h1)(m,i-id.is,j-id.js,k-id.ks,11));
-          }
-          gs(6*t+2*e) = d;
-          gs(6*t+2*e+1) = tg;
+      for (int e = 0; e < 3; ++e) {   // (now, at I^n, at x)
+        float d, tg;
+        if (e == 0 || q == 0.0) {
+          d = static_cast<float>(was ? static_cast<Real>(cur(m,i-id.is,j-id.js,k-id.ks,10)) :
+                                       exp(v(m,7,k,j,i)));
+          tg = static_cast<float>(was ? static_cast<Real>(cur(m,i-id.is,j-id.js,k-id.ks,11)) :
+                                        exp(0.25*v(m,8,k,j,i)));
+        } else {
+          d = static_cast<float>((e == 1 ? h0 : h1)(m,i-id.is,j-id.js,k-id.ks,10));
+          tg = static_cast<float>((e == 1 ? h0 : h1)(m,i-id.is,j-id.js,k-id.ks,11));
         }
+        gs(6*t+2*e) = d;
+        gs(6*t+2*e+1) = tg;
       }
     }
     if (dop) {
@@ -2009,8 +1998,8 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
     TrkPhase("ph:trk_gather");
     const int nl = (dop ? 5 : 2) + (wtd ? 2 : 0);   // (a past state's)
     const int np = (dop ? 6 : 2) + (td ? nl : 0);
-    const int nc = dop ? 6 : 2, ng = trk_sf ? D.nge : 0,
-              nv = np + ng + (ldt ? 3 : 0);
+    const int nc = dop ? 6 : 2, ng = D.nge,
+              nv = np + ng + (td ? 3 : 0);
     // (in the first tally, behind the slopes and the velocity: TrkScratch)
     static_assert(TRK_N >= 11 + 22, "no room for the cells of all ranks");
     const DvceArray1D<Real> gb(D.us[0].data() + (7 + D.nge)*static_cast<size_t>(D.nc)*n3,
@@ -2048,7 +2037,7 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
           for (int l = 0; l < ng; ++l) {
             gb(a + (np + l)*n) = eg(ng*static_cast<int64_t>(t) + l);
           }
-          for (int l = 0; ldt && l < 6; ++l) {
+          for (int l = 0; td && l < 6; ++l) {
             fl(2*(np + ng - nc) + l) = gs(6*static_cast<int64_t>(t) + l);
           }
           if (nc > 2) {
@@ -2059,7 +2048,7 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
           for (int l = 0; l < ng; ++l) {
             eg(ng*static_cast<int64_t>(t) + l) = gb(a + (np + l)*n);
           }
-          for (int l = 0; ldt && l < 6; ++l) {
+          for (int l = 0; td && l < 6; ++l) {
             gs(6*static_cast<int64_t>(t) + l) = fl(2*(np + ng - nc) + l);
           }
           cs(t).chi = gb(a);
@@ -2215,8 +2204,6 @@ void RadiationVet::TrkLoad(const TrkPast *o) {
     if (dop) {TrkWalkRate(D);}
   }
   if (D.mn != nullptr) {TrkShellLanes(D, dop);}   // (S about the cells' centres)
-  // (cln_nbon: what an end cell sends per its own J, RaysNoBath: S level or on its own slope.
-  // The shared values follow E, in which the bath's light is: that is not the cells' own)
   if (D.wall) {
     if (!D.told && D.me == 0 && cln_verbose > 0) {TrkNodesCount(D);}
     D.told = true;
@@ -2248,27 +2235,25 @@ void TrkWalkRate(TrkData &D) {
 }
 
 namespace {
-// what the values shared at a cell's 27 places are above its own (TrkNodes), of the cells at(t)
-// = (chi, S or E).  go: at the lines' two ends and at an open side no cell lies beyond, the
-// value goes on as it came to the cell's middle (level there, the light of an opaque end cell
-// held no flux: first order)
-// with ray_trk_sf (go) one S at a shared place, the cells' own values
-// S + s (E_n - E) there by their depths; each cell goes to it by 1 - e^-t of its own depth t: an
-// opaque cell's surface is its own beside a thin one, which keeps its own S.  Else each cell
-// holds its S - E at all its faces: between opaque cells a step of S there, 3/4 step/(dB/dtau) of
-// the flux
-struct TrkHolds {   // (s: what is shared, S or E; o, g: S, dS/dE)
+// what the values shared at a cell's 27 places are above its own (TrkNodes), of the cells at(t).
+// At the lines' two ends and at an open side no cell lies beyond: the value goes on as it came to
+// the cell's middle (level there, the light of an opaque end cell held no flux: first order).
+// One S at a shared place, the cells' own values S + s (E_n - E) there by their depths; each cell
+// goes to it by 1 - e^-t of its own depth t: an opaque cell's surface is its own beside a thin
+// one, which keeps its own S.  (Were each cell to hold its S - E at all its faces, a step of S
+// would lie between opaque cells there, 3/4 step/(dB/dtau) of the flux)
+struct TrkHolds {   // (chi, E, S, dS/dE)
   Real chi, s, o, g;
 };
 struct TrkGas {Real x, d, s;};   // (ln chi, ln rho, 4 ln T)
 struct TrkSharer {
   int n1;
-  bool one, per, m0, m1, go;   // (per: with both m)
+  bool one, per, m0, m1;   // (per: with both m)
   TrkCells ce;
   DvceArray1D<TrkReal> hr, iv;
   VetKapLaw kap;
-  TrkSharer(const TrkData &D, const bool go_) :
-    n1(D.n1), one(D.kd == 0), per(D.per), m0(D.mir[0]), m1(D.mir[1]), go(go_),
+  explicit TrkSharer(const TrkData &D) :
+    n1(D.n1), one(D.kd == 0), per(D.per), m0(D.mir[0]), m1(D.mir[1]),
     ce(D.ce), hr(D.hr), iv(D.iv), kap(D.kap) {}
   KOKKOS_INLINE_FUNCTION TrkPos Pos(const int64_t t) const {return ce.Pos(one ? t*ce.n : t);}
   template <class A>
@@ -2338,11 +2323,9 @@ struct TrkSharer {
           const TrkHolds y = column(x, ii);
           w[e] = TrkNodeW(y.chi, 0.5*hr(ii));
           s[e] = w[e]*(y.s - c0.s);
-          if (go) {
-            wm[e] = 1.0/w[e];
-            gm[e] = wm[e]*y.g;
-            sm[e] = wm[e]*(y.o - c0.o) - gm[e]*(y.s - c0.s);
-          }
+          wm[e] = 1.0/w[e];
+          gm[e] = wm[e]*y.g;
+          sm[e] = wm[e]*(y.o - c0.o) - gm[e]*(y.s - c0.s);
         }
       }
     }
@@ -2360,24 +2343,24 @@ struct TrkSharer {
       }
     }
     for (int e = 0; e < TRK_NW; ++e) {s[e] /= w[e];}
-    for (int e = 0; go && e < 9 && n1 > 1; ++e) {
+    for (int e = 0; e < 9 && n1 > 1; ++e) {
       if (p.i == 0 && !m0) {s[e] = 2.0*s[9+e] - s[18+e];}
       if (p.i == n1 - 1 && !m1) {s[18+e] = 2.0*s[9+e] - s[e];}
     }
-    for (int f = 2; go && f < 6 && (ce.op[0] || ce.op[1]); ++f) {
+    for (int f = 2; f < 6 && (ce.op[0] || ce.op[1]); ++f) {
       if (one || !ce.Off(ce.Next(p, f))) {continue;}
       const int d = (f < 4) ? 3 : 1, g = (f & 1) ? -d : d;   // (inwards)
       for (int e = 0; e < TRK_NW; ++e) {
         if ((e/d) % 3 == ((f & 1) ? 2 : 0)) {s[e] = 2.0*s[e+g] - s[e+2*g];}
       }
     }
-    const Real q = go ? -Kokkos::expm1(-c0.chi*hr(p.i)) : 0.0;
+    const Real q = -Kokkos::expm1(-c0.chi*hr(p.i));
     for (int e = 0; e < TRK_NW; ++e) {   // (of what is shared to the cell's S)
       const Real y = c0.g*s[e];
-      s[e] = go ? y + q*((sm[e] + gm[e]*s[e])/wm[e] - y) : y;
+      s[e] = y + q*((sm[e] + gm[e]*s[e])/wm[e] - y);
     }
   }
-  // (D.ld) one over the depths from cell t at p to the six neighbours' centres, those over
+  // one over the depths from cell t at p to the six neighbours' centres, those over
   // t_a + t_b (VetKirch; no cell there: 1), of the gas own(cell)
   template <class A>
   KOKKOS_INLINE_FUNCTION
@@ -2430,14 +2413,14 @@ struct TrkSharer {
 
 //----------------------------------------------------------------------------------------
 //! \fn void TrkNodes
-//! \brief ray_trk_wall: the values of S that the cells share (TrkNodeW), of every cell of the
+//! \brief static light: the values of S that the cells share (TrkNodeW), of every cell of the
 //! star (each rank holds them all: no exchange).  Between shells of finer and coarser
 //! columns a cell sees the finer ones' mean, so there the two sides' values differ; at a
 //! pole an edge is shared with the cell across it, not by all around it; at a corner of the
 //! cube three cells touch.  The shell-mean star (kd = 0): along r alone.  Beyond a mirror
 //! at an x1 end lies the cell itself, beyond a periodic one the other end's shell, beyond an
 //! open end or side nothing.
-//! ray_trk_sf (D.eg): E is shared, a cell's S follows it by its dS/dE (sc_trk_face.cpp)
+//! E (D.eg) is shared, a cell's S follows it by its dS/dE (sc_trk_face.cpp)
 
 void TrkNodes(TrkData &D, const bool dop) {
   const int64_t nt = static_cast<int64_t>(D.nc)*D.n3;
@@ -2447,18 +2430,17 @@ void TrkNodes(TrkData &D, const bool dop) {
   }
   D.nw0 = 0;
   D.nws = TRK_NW;
-  const bool sfe = (D.eg.size() > 0);
-  const TrkSharer sh(D, sfe);
+  const TrkSharer sh(D);
   auto cs = D.cs;
   auto be = D.be;
   auto nw = D.nw;
   auto eg = D.eg;
   auto hr = D.hr;
   const int n1 = D.n1, n3 = D.n3;
-  const bool one = (D.kd == 0), per = D.per, ld = D.ld;
+  const bool one = (D.kd == 0), per = D.per;
   const TrkCells ce = D.ce;
   const int64_t ne = D.nge;
-  if (ld && static_cast<int64_t>(D.dp.size()) != 6*nt) {
+  if (static_cast<int64_t>(D.dp.size()) != 6*nt) {
     D.dp = DvceArray1D<float>("trk_dp", 6*nt);
   }
   auto dp = D.dp;
@@ -2469,21 +2451,19 @@ void TrkNodes(TrkData &D, const bool dop) {
     if (sh.ce.Off(p)) {   // (outside a box's open sides: lines cross these places too; the
                           // memory is the build's, what another left in it)
       for (int e = 0; e < TRK_NW; ++e) {nw(TrkNodeNum(t, e, n3)) = 0.0f;}
-      for (int f = 0; ld && f < 6; ++f) {dp((t/n3*6 + f)*n3 + t % n3) = 1.0f;}
+      for (int f = 0; f < 6; ++f) {dp((t/n3*6 + f)*n3 + t % n3) = 1.0f;}
       return;
     }
     auto at = [&](const int64_t c) {
       const TrkCell o = cs(c);
-      return sfe ? TrkHolds{o.chi, eg(ne*c), o.s, eg(ne*c+1)} : TrkHolds{o.chi, o.s, o.s, 1.0};
+      return TrkHolds{o.chi, eg(ne*c), o.s, eg(ne*c+1)};
     };
-    if (ld) {
-      float ph[6];
-      sh.Depths(t, p, [&](const int64_t c) {
-        const TrkCell y = cs(c);
-        return TrkGas{log(static_cast<Real>(y.chi)), eg(ne*c+2), eg(ne*c+3)};
-      }, ph);
-      for (int f = 0; f < 6; ++f) {dp((t/n3*6 + f)*n3 + t % n3) = ph[f];}
-    }
+    float ph[6];
+    sh.Depths(t, p, [&](const int64_t c) {
+      const TrkCell y = cs(c);
+      return TrkGas{log(static_cast<Real>(y.chi)), eg(ne*c+2), eg(ne*c+3)};
+    }, ph);
+    for (int f = 0; f < 6; ++f) {dp((t/n3*6 + f)*n3 + t % n3) = ph[f];}
     Real s[TRK_NW];
     sh.Get(t, p, at, s);
     Real f = 1.0;
@@ -2492,29 +2472,24 @@ void TrkNodes(TrkData &D, const bool dop) {
       const Real g = 1.0/(static_cast<Real>(b.d)*b.d);
       f = g*g;
     }
-    if (sfe) {
-      const Real lo = -(1.0 - 1.0e-6)*cs(t).s;
-      for (int e = 0; e < TRK_NW; ++e) {
-        nw(TrkNodeNum(t, e, n3)) = static_cast<float>(f*Kokkos::fmax(s[e], lo));
-      }
-      return;
+    const Real lo = -(1.0 - 1.0e-6)*cs(t).s;
+    for (int e = 0; e < TRK_NW; ++e) {
+      nw(TrkNodeNum(t, e, n3)) = static_cast<float>(f*Kokkos::fmax(s[e], lo));
     }
-    for (int e = 0; e < TRK_NW; ++e) {nw(TrkNodeNum(t, e, n3)) = static_cast<float>(f*s[e]);}
   });
 }
 
 //----------------------------------------------------------------------------------------
 //! \fn void TrkNodesOf
-//! \brief ray_trk_sf with old light: the shared values (TrkNodes) of the cells of the shells [i0,
+//! \brief old light: the shared values (TrkNodes) of the cells of the shells [i0,
 //! i1), from D.nw0 on, and what they are above those of the two past states, each of its own E,
 //! dS/dE and chi (TrkRate) by the same rule: 0 to the last bit in a cell that has not changed
 //! and whose neighbours have not
 
 void TrkNodesOf(TrkData &D, const bool dop, const int i0, const int i1) {
-  const int nv = D.nwt;
+  constexpr int nv = TRK_NTD;
   D.nws = nv;
-  const TrkSharer sh(D, true);
-  const bool ld = D.ld;
+  const TrkSharer sh(D);
   auto gs = D.gs;
   auto cs = D.cs;
   auto co = D.co;
@@ -2545,16 +2520,15 @@ void TrkNodesOf(TrkData &D, const bool dop, const int i0, const int i1) {
         }
         return y;
       };
-      if (ld) {   // (of rho and T as held, floats: a cell that has not changed gives the same bits)
-        float ph[6];
-        sh.Depths(t, p, [&](const int64_t c) {
-          const Real d = gs(6*c + 2*q), tg = gs(6*c + 2*q + 1);
-          return TrkGas{log(at(c).chi), log(d), 4.0*log(tg)};
-        }, ph);
-        // (a past not asked for: as now)
-        for (int l = q; l < ((q == ns - 1) ? 3 : q + 1); ++l) {
-          for (int f = 0; f < 6; ++f) {nw(o + (TRK_NT + 6*l + f)*n) = ph[f];}
-        }
+      // (of rho and T as held, floats: a cell that has not changed gives the same bits)
+      float ph[6];
+      sh.Depths(t, p, [&](const int64_t c) {
+        const Real d = gs(6*c + 2*q), tg = gs(6*c + 2*q + 1);
+        return TrkGas{log(at(c).chi), log(d), 4.0*log(tg)};
+      }, ph);
+      // (a past not asked for: as now)
+      for (int l = q; l < ((q == ns - 1) ? 3 : q + 1); ++l) {
+        for (int f = 0; f < 6; ++f) {nw(o + (TRK_NT + 6*l + f)*n) = ph[f];}
       }
       Real s[TRK_NW];
       sh.Get(t, p, at, s);
@@ -2586,7 +2560,7 @@ void TrkNodesOf(TrkData &D, const bool dop, const int i0, const int i1) {
 void TrkWindow(TrkData &D, const bool dop, const int ib) {
   const int i0 = std::max(D.rg[ib].i0 - 1, 0), i1 = std::min(D.rg[ib].i1 + 1, D.n1);
   if (D.nr == 1 && D.wi[0] == i0 && D.wi[1] == i1) {return;}   // (more ranks use q between)
-  const int64_t n = static_cast<int64_t>(D.hs[i1].c0 - D.hs[i0].c0)*D.n3*D.nwt;
+  const int64_t n = static_cast<int64_t>(D.hs[i1].c0 - D.hs[i0].c0)*D.n3*TRK_NTD;
   const int64_t at = D.nq*static_cast<int64_t>(sizeof(Real)/sizeof(float)) - n;
   D.nw = DvceArray1D<float>(reinterpret_cast<float *>(D.q.data()) + at, n);
   D.nw0 = static_cast<int64_t>(D.hs[i0].c0)*D.n3;
@@ -2612,7 +2586,7 @@ void TrkNodesCount(const TrkData &D) {
     c += (g == TRK_CS) && (p.j == m/2 - 1 && p.k == m/2 - 1);
   }, n[0], n[1], n[2]);
   const Real x = 100.0/std::max<Real>(sg.size(), 1.0);
-  std::printf("<rad_vet> ray_trk_wall: %lld crossings a lane; %% of them in cells beside "
+  std::printf("<rad_vet> tracks: %lld crossings a lane; %% of them in cells beside "
               "another layer %.4f, at a pole %.4f, at the cube's corners %.4f\n",
               static_cast<long long>(sg.size()), n[0]*x, n[1]*x, n[2]*x);
 }
@@ -2819,7 +2793,7 @@ void TrkRanges(TrkData &D) {
   auto vals = [&](const int a, const int b) {
     if (!D.win) {return int64_t{0};}
     const int64_t c = D.hs[std::min(b + 1, D.n1)].c0 - D.hs[std::max(a - 1, 0)].c0;
-    return (c*D.nwt*static_cast<int64_t>(sizeof(float)) - 1)/
+    return (c*TRK_NTD*static_cast<int64_t>(sizeof(float)) - 1)/
            static_cast<int64_t>(sizeof(TrkLight)) + 1;
   };
   if (D.rgc == D.ic && D.rgq == rows) {return;}
@@ -3018,20 +2992,18 @@ template <class T> static int64_t TrkReals(const int64_t n) {
 static int64_t TrkRungLight(const TrkData &D, const bool td) {
   return (D.rn.n > 0) ? D.rn.Num(D.lo[D.me+1] - D.lo[D.me], D.ng, TrkPort::Row(D.n3, td)) : 0;
 }
-// (ray_trk_wall: a batch's crossings' mean S, one number beside TrkLight's three)
+// (the depth's part of a batch's crossings, TrkData::qs: one number beside TrkLight's three)
 static int64_t TrkScratchMean(const TrkData &D) {
   return D.nq*static_cast<int64_t>(sizeof(Real))/static_cast<int64_t>(sizeof(TrkLight)) + 1;
 }
-static int64_t TrkScratchSource(const TrkData &D, const bool td, const bool wall,
-                                const bool ld) {
+static int64_t TrkScratchSource(const TrkData &D, const bool td) {
   const int64_t nt = static_cast<int64_t>(D.nc)*D.n3, nl = static_cast<int64_t>(D.nl)*D.n3;
   return TrkReals<TrkCell>(nt) +
          TrkReals<TrkOne>(nt) +
          TrkReals<TrkCell>(2*nl) +
          TrkReals<TrkCell>(static_cast<int64_t>(D.bent.size())*D.n3) + TrkAlign(TrkRungLight(D, td)) +
-         (wall ? (D.win ? TrkReals<Real>(2*nt) : TrkReals<float>(TRK_NW*nt)) +
-                 TrkReals<TrkReal>(TrkScratchMean(D)) : 0) +
-         (ld ? TrkReals<float>((td ? 9 : 6)*nt) : 0) +
+         (td ? TrkReals<Real>(2*nt) : TrkReals<float>(TRK_NW*nt)) +
+         TrkReals<float>(6*nt) + TrkReals<TrkReal>(TrkScratchMean(D)) +
          (td ? TrkReals<TrkRate>(nt) + TrkReals<float>(4*nl) + TrkReals<float>(6*nl) : 0);
 }
 
@@ -3041,7 +3013,7 @@ int64_t RadiationVet::TrkScratchNeed() const {
   const int64_t nus = trk->us.size();
   return TrkAlign(MemArenaBuildNeed() + MemArenaTailNeed()) +
          nus*TrkAlign(trk->nu) + TrkAlign(TrkScratchLight(*trk)) +
-         TrkScratchSource(*trk, trk_old != 0, trk_wall, trk_sf);
+         TrkScratchSource(*trk, trk_old != 0);
 }
 
 void RadiationVet::TrkScratch() {
@@ -3083,15 +3055,17 @@ void RadiationVet::TrkScratch() {
       src(D.sr, "trk_sr", 4*nw);
       src(D.se, "trk_se", 6*nw);
     }
-    if (trk_wall) {
-      // (win: the shared values lie behind a batch's light, TrkWindow, made of E and dS/dE
-      // batch after batch: those outlive the first tally's use as scratch)
-      if (D.win) {src(D.eg, "trk_eg", 2*nt);} else {src(D.nw, "trk_nw", TRK_NW*nt);}
-      if (trk_sf && D.win) {src(D.gs, "trk_gs", 6*nt);}
-      if (trk_sf && !D.win) {src(D.dp, "trk_dp", 6*nt);}
-      src(D.qs, "trk_qs", TrkScratchMean(D));
-      if (D.mn != nullptr) {D.mn->qs = D.qs;}
+    if (D.win) {
+      // (the shared values lie behind a batch's light, TrkWindow, made of E and dS/dE batch
+      // after batch: those outlive the first tally's use as scratch)
+      src(D.eg, "trk_eg", 2*nt);
+      src(D.gs, "trk_gs", 6*nt);
+    } else {
+      src(D.nw, "trk_nw", TRK_NW*nt);
+      src(D.dp, "trk_dp", 6*nt);
     }
+    src(D.qs, "trk_qs", TrkScratchMean(D));
+    if (D.mn != nullptr) {D.mn->qs = D.qs;}
     if (D.rn.n > 0) {
       D.rn.x = set(j++, "trk_px", TrkRungLight(D, trk_old != 0));
       if (D.mn != nullptr) {D.mn->rn.x = D.rn.x;}
@@ -3109,8 +3083,8 @@ void RadiationVet::TrkScratch() {
     const int64_t nt = static_cast<int64_t>(D.nc)*D.n3;
     D.gd = DvceArray1D<TrkSlope>(reinterpret_cast<TrkSlope *>(D.us[0].data()), nt);
     D.be = DvceArray1D<TrkVec>(reinterpret_cast<TrkVec *>(D.us[0].data() + 3*nt), nt);
-    D.nge = (trk_sf && !D.win) ? 4 : 2;
-    if (trk_sf && !D.win) {D.eg = DvceArray1D<Real>(D.us[0].data() + 7*nt, D.nge*nt);}
+    D.nge = D.win ? 2 : 4;
+    if (!D.win) {D.eg = DvceArray1D<Real>(D.us[0].data() + 7*nt, D.nge*nt);}
   }
   if (D.nr > 1) {D.rv = TrkSecond(D) ? D.us[1] : DvceArray1D<Real>(q.data(), D.nv);}
 }
@@ -4285,7 +4259,7 @@ void RadiationVet::TrkClosure() {
   // (vet_vsc's J, K, H: as the slab sweep's)
   auto vc = vet_cell;
   const bool jo = (ce.g == TRK_CART && vc.extent_int(0) >= pmy_pack->nmb_thispack);
-  const int sfs = trk_fl ? cs.extent_int(1) - CLN_NSF : -1;
+  const int sfs = cs.extent_int(1) - CLN_NSF;
   auto fz = trk_fz;
   auto bv = vray_bf;
   const bool dop = cln_feedback && vray_bf.extent_int(0) > 0;
@@ -4333,9 +4307,8 @@ void RadiationVet::TrkClosure() {
       q[CLN_F3+a] = cs(m,CLN_F3+a,k,j,i);
     }
     const Real en = iw_(m,VET_IW_EN,k,j,i);
-    // (ray_trk_sf: the sweep's S and E over its J, beta, dS/dE for the faces, FaceLight)
+    // (the sweep's S and E over its J, beta, dS/dE for the faces, FaceLight)
     auto face = [&]() {
-      if (sfs < 0) {return;}
       const Real jr = cs(m,CLN_J,k,j,i);
       for (int a = 0; a < 2; ++a) {cs(m,sfs+a,k,j,i) = (jr > 0.0) ? fz(m,a,k,j,i)/jr : 1.0;}
       for (int a = 0; a < 3; ++a) {cs(m,sfs+2+a,k,j,i) = dop ? bv(m,a,k,j,i) : 0.0;}

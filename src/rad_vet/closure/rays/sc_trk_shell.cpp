@@ -59,7 +59,6 @@ void TrkShellSet(TrkData &D) {
   M.ow.clear();
   M.dp = DvceArray1D<float>();
   M.gs = DvceArray1D<float>();   // (TrkShellStar)
-  M.nwt = D.nwt;
   M.nw = DvceArray1D<float>();   // (its own, TrkNodes; no E of its own)
   M.eg = DvceArray1D<Real>();
   M.cs = DvceArray1D<TrkCell>("trk_mcs", nc);
@@ -116,8 +115,7 @@ void TrkShellSet(TrkData &D) {
 //----------------------------------------------------------------------------------------
 //! \fn void TrkShellLanes
 //! \brief a slot's sums over its lanes, for TrkShellStar: chi, chi S, v, what the past
-//! states' are below them (before TrkPack: S at the cells' centres); ray_trk_sf: chi E and
-//! chi dS/dE
+//! states' are below them (before TrkPack: S at the cells' centres); chi E and chi dS/dE
 
 void TrkShellLanes(TrkData &D, const bool dop) {
   const int n3 = D.n3;
@@ -126,9 +124,8 @@ void TrkShellLanes(TrkData &D, const bool dop) {
   auto t = D.ks;   // (free until TrkShellTell)
   auto rt = D.rt;
   auto eg = D.eg;
-  const bool td = (rt.size() > 0), sfe = (eg.size() > 0), wtd = td && D.wall;
+  const bool td = (rt.size() > 0), wtd = td && D.wall;
   const int64_t ne = D.nge;
-  const bool ldt = wtd && D.ld;
   auto gs = D.gs;
   Kokkos::parallel_for("trk_sh_lane", Kokkos::RangePolicy<DevExeSpace>(0, D.nc),
   KOKKOS_LAMBDA(const int c) {
@@ -136,14 +133,12 @@ void TrkShellLanes(TrkData &D, const bool dop) {
     Real e0 = 0.0, e1 = 0.0, d[4] = {};   // (d: the depth's two, or the pasts')
     for (int a = 0; a < n3; ++a) {
       const TrkCell q = cs(static_cast<int64_t>(c)*n3 + a);
-      if (sfe) {
-        const int64_t e = ne*(static_cast<int64_t>(c)*n3 + a);
-        e0 += q.chi*eg(e);
-        e1 += q.chi*eg(e+1);
-        if (ne > 2) {
-          d[0] += q.chi*eg(e+2);
-          d[1] += q.chi*eg(e+3);
-        }
+      const int64_t l0 = ne*(static_cast<int64_t>(c)*n3 + a);
+      e0 += q.chi*eg(l0);
+      e1 += q.chi*eg(l0+1);
+      if (ne > 2) {
+        d[0] += q.chi*eg(l0+2);
+        d[1] += q.chi*eg(l0+3);
       }
       x += q.chi;
       y += q.chi*q.s;
@@ -179,7 +174,7 @@ void TrkShellLanes(TrkData &D, const bool dop) {
     t(10,c) = f1; t(11,c) = g1; t(14,c) = u; t(15,c) = u1;
     t(18,c) = e0; t(19,c) = e1;
     for (int e = 0; e < 4; ++e) {t(22+e,c) = d[e];}
-    for (int w = 0; w < 3 && ldt; ++w) {   // (chi ln rho, chi 4 ln T)
+    for (int w = 0; w < 3 && wtd; ++w) {   // (chi ln rho, chi 4 ln T)
       Real b[2] = {0.0, 0.0};
       for (int a = 0; a < n3; ++a) {
         const int64_t l = static_cast<int64_t>(c)*n3 + a;
@@ -195,7 +190,7 @@ void TrkShellLanes(TrkData &D, const bool dop) {
 //----------------------------------------------------------------------------------------
 //! \fn void TrkShellStar
 //! \brief the shells' mean opacity, source (of the mean emission) and velocity along r;
-//! ray_trk_sf: E and dS/dE, weighted as S, so that the mean star's S takes its shape by the
+//! E and dS/dE, weighted as S, so that the mean star's S takes its shape by the
 //! cells' own law (what the cells subtract of it is theirs to the last digits in a round star)
 
 void TrkShellStar(TrkData &D, const bool dop) {
@@ -215,12 +210,11 @@ void TrkShellStar(TrkData &D, const bool dop) {
   auto gd = M.gd;
   auto t = D.ks;   // (TrkShellLanes')
   auto rt = D.rt, mr = M.rt;
-  const bool td = (rt.size() > 0), sfe = (D.eg.size() > 0);
-  if (sfe && static_cast<int>(M.eg.size()) != D.nge*D.nc) {
+  const bool td = (rt.size() > 0), wtd = td && D.wall;
+  if (static_cast<int>(M.eg.size()) != D.nge*D.nc) {
     M.eg = DvceArray1D<Real>("trk_meg", D.nge*static_cast<size_t>(D.nc));
   }
-  const bool wtd = td && D.wall, ldt = wtd && D.ld;
-  if (ldt && M.gs.size() != 6*static_cast<size_t>(D.nc)) {
+  if (wtd && M.gs.size() != 6*static_cast<size_t>(D.nc)) {
     M.gs = DvceArray1D<float>("trk_mgs", 6*static_cast<size_t>(D.nc));
   }
   auto mg = M.gs;
@@ -242,7 +236,7 @@ void TrkShellStar(TrkData &D, const bool dop) {
       for (int e = 0; e < 4; ++e) {d[e] += v*t(22+e,c);}
       w += v;
     }
-    for (int q = 0; q < 3 && ldt; ++q) {   // (as TrkNodesOf takes them: rho, T)
+    for (int q = 0; q < 3 && wtd; ++q) {   // (as TrkNodesOf takes them: rho, T)
       Real b[2] = {0.0, 0.0};
       for (int c = c0; c < c1; ++c) {
         for (int e = 0; e < 2; ++e) {b[e] += t(30+2*q+e,c)/iv(c);}
@@ -306,13 +300,11 @@ void TrkShellStar(TrkData &D, const bool dop) {
     };
     const TrkReal a = rise(0);
     mc(c) = x;
-    if (sfe) {
-      me(ne*c) = t(20,ce.sh(i).c0);
-      me(ne*c+1) = t(21,ce.sh(i).c0);
-      for (int l = 2; l < ne; ++l) {me(ne*c+l) = t(22+l,ce.sh(i).c0);}
-    }
+    me(ne*c) = t(20,ce.sh(i).c0);
+    me(ne*c+1) = t(21,ce.sh(i).c0);
+    for (int l = 2; l < ne; ++l) {me(ne*c+l) = t(22+l,ce.sh(i).c0);}
     gd(c) = TrkSlope{a, 0.0, 0.0};
-    for (int l = 0; l < 6 && ldt; ++l) {
+    for (int l = 0; l < 6 && wtd; ++l) {
       mg(6*static_cast<int64_t>(c)+l) = static_cast<float>(t(30+l,ce.sh(i).c0));
     }
     if (td) {
@@ -345,8 +337,8 @@ void TrkShellStar(TrkData &D, const bool dop) {
   if (D.wall && !td) {TrkNodes(M, dop);}
   TrkPack(M, dop);
   if (wtd) {   // (its cells are few: all at once)
-    if (M.nw.size() != static_cast<size_t>(M.nc)*M.nwt) {
-      M.nw = DvceArray1D<float>("trk_mnw", static_cast<size_t>(M.nc)*M.nwt);
+    if (M.nw.size() != static_cast<size_t>(M.nc)*TRK_NTD) {
+      M.nw = DvceArray1D<float>("trk_mnw", static_cast<size_t>(M.nc)*TRK_NTD);
     }
     M.nw0 = 0;
     TrkNodesOf(M, dop, 0, n1);

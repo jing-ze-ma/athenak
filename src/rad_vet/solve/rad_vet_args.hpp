@@ -147,7 +147,7 @@ constexpr int CLN_N = 48;
 constexpr int CLN_KMC = CLN_N;   // cubed sphere: k-^d_b, slot 3 d + b (HrPi)
 constexpr int CLN_NFI = 6;       // face_in: the half ranges' face correction (FiSlot)
 constexpr int CLN_NBT = 3;       // a bath: the x1 ends' outflow in two parts (BathRows)
-// ray_trk_sf: the last slots of cln_s (SolveArgs::sfs on), what the faces' law reads of the
+// the last slots of cln_s (SolveArgs::sfs on), what the faces' law reads of the
 // sweep's source beside its moments: S/J, E/J, beta (global Cartesian, 3), dS/dE
 constexpr int CLN_NSF = 6;
 constexpr int CLN_NQ = CLN_KMC + 9 + CLN_NFI + CLN_NBT +
@@ -221,9 +221,8 @@ constexpr int CLF_NF = CLF_QL + 3;    // cross donor q_L, q_R and its explicit p
 constexpr int CLF_SG = CLF_NF + 3;    // the face's stress sigma_L E_L + sigma_R E_R per E
                                       // of its low, high cell (3 + 3, FaceStressTable)
 constexpr int CLF_DW = CLF_SG + 6;    // DiffusionWeights' stress of E_L, E_R (2)
-constexpr int CLF_NO = CLF_DW + 2;
-constexpr int CLF_GC = CLF_NO;       // ray_trk_sf: the thin share's part that the gas carries
-                                     // (CarryShare); this slot is held with that key alone
+constexpr int CLF_GC = CLF_DW + 2;    // the thin share's part that the gas carries (CarryShare)
+constexpr int CLF_NO = CLF_GC + 1;
 constexpr Real CLN_MEMUP = 1.0/6.0;  // memory outflow above this share
                                      // of the donor's E_old goes upwind
 constexpr Real CLN_SEAM_SMOOTH = 0.1;   // cs seam extrapolant (CsSeamCoef) clamped only
@@ -330,7 +329,7 @@ struct SolveArgs {
   int edep = 1;                // the light moves with the gas (AdvectLight): the depth of
   DvceArray4D<uint8_t> sfo;    //   E_k's ghosts, the gas's first-order faces (FaceSlip;
                                //   may be empty)
-  int sfs = -1;                // the face law's slots of cs (CLN_NSF, SbracketDir; -1 none)
+  int sfs = -1;                // the face law's slots of cs (CLN_NSF, SbracketDir)
   DvceArray5D<Real> kd;        // the faces' depth over t_L + t_R (KirchFaces; empty: 1)
   bool fin;                    // face_in (FaceBracket)
   int bsl = -1;                // light falls on an x1 end: the first of cln_s's CLN_NBT

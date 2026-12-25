@@ -86,7 +86,7 @@ int RadiationVet::RstCs(const int n) const {
   const bool cub = pmy_pack->pmesh->use_cubed_sphere;
   const int s = n - (RstNq() - cln_sf_ch), b = s + cln_bth_ch, q = b + cln_fin_ch;
   const int nh = cln_fin ? CLN_NFI : 0;
-  if (s >= 0) {return trk_fl ? FiSlot(cub) + nh + (cln_bth ? CLN_NBT : 0) + s : -1;}
+  if (s >= 0) {return FiSlot(cub) + nh + (cln_bth ? CLN_NBT : 0) + s;}
   if (b >= 0) {return cln_bth ? FiSlot(cub) + nh + b : -1;}
   return (q >= nh) ? -1 : ((q >= 0) ? FiSlot(cub) + q : FileSlot(RstSlot(n), KpSlot(cub)));
 }
@@ -113,15 +113,16 @@ int RadiationVet::Time2RstNchWant() {
          + RstNfv();                                    // the rays' intensities
 }
 
-bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
+bool RadiationVet::Time2RstAccept(const int nfile, const int ver, const bool nsf) {
   if (ver != kVetRstVersion) {
     RadVetFatal("restart: the file's clean block is of version " + std::to_string(ver) +
                 ", this code reads " + std::to_string(kVetRstVersion) + " only (restart "
                 "files of older codes are not supported: start fresh)");
   }
-  // (the file's layout)
+  // (the file's layout; nsf: its closure records hold the CLN_NSF slots, as this code's do.
+  // Files of the time when a key asked for them, ray_trk_sf, tell it by that)
+  cln_sf_ch = (nsf || cln_sf_rst) ? CLN_NSF : 0;
   cln_fin_ch = cln_fin_rst ? CLN_NFI : 0;
-  cln_sf_ch = cln_sf_rst ? CLN_NSF : 0;
   cln_bth_ch = cln_bth_rst ? CLN_NBT : 0;
   if (cln_fin && !cln_fin_rst && global_variable::my_rank == 0) {
     std::cout << "<rad_vet> NOTE: face_in = true from a file without it: its terms start "
@@ -150,7 +151,7 @@ bool RadiationVet::Time2RstAccept(const int nfile, const int ver) {
 int RadiationVet::Time2RstNch() {
   fref_lvl_nofile = false;   // (the writer: this run's layout)
   cln_fin_ch = cln_fin ? CLN_NFI : 0;
-  cln_sf_ch = trk_fl ? CLN_NSF : 0;
+  cln_sf_ch = CLN_NSF;
   cln_bth_ch = cln_bth ? CLN_NBT : 0;
   // the clean state (and K1 with cln_k1ok) is written in backward-Euler steps too;
   // restart.cpp stores t2_ok
@@ -411,7 +412,7 @@ void RadiationVet::Time2RstSet(int ch, const HostArray4D<Real> &w, int nmb) {
       auto &mx = (ch < nq) ? cln_mn : cln_mc;
       const int ns = NumClosureSlots(pmy_pack->pmesh->use_cubed_sphere, true) +
                      (cln_fin ? CLN_NFI : 0) +
-                     (cln_bth ? CLN_NBT : 0) + (trk_fl ? CLN_NSF : 0);
+                     (cln_bth ? CLN_NBT : 0) + CLN_NSF;
       const int s = RstCs(ch%nq);
       auto &id = pmy_pack->pmesh->mb_indcs;
       const int is = id.is, js = id.js, ks = id.ks;

@@ -194,6 +194,7 @@ void RadiationVet::CheckKeys(ParameterInput *pin) {
     {"rad_vet/newton_dm_start", "=slope"}, {"rad_vet/newton_first_norm", "=budget"},
     {"rad_vet/closure_builds", "=1"}, {"rad_vet/closure_one", "=late"},
     {"rad_vet/vet_gd_wall_flux", "=true"},
+    {"rad_vet/ray_trk_wall", "=true"}, {"rad_vet/ray_trk_sf", "=true"},
     {"problem/star_top_diag_rmin", ""}, {"problem/star_top_diag_rmax", ""} };
   // the old defaults of removed keys a restart file records whose default was not one
   // value (GetOrAdd* by the mesh): what a restart file of the last codes that read them
@@ -328,6 +329,7 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     // thick cells the centre misses a third of it (3-D opaque spheres: E 10-13 % high)
     if (named("face_in")) cln_fin = pin->GetBoolean("rad_vet","face_in");
     cln_fin_ch = cln_fin ? CLN_NFI : 0;
+    cln_sf_ch = CLN_NSF;
     // ray_slope (read only when named, false = off): an opaque, hotter cell beside a
     // thinner one keeps its slope of S up to their face, not its S (sc_segment.hpp), and
     // an x1 face takes the rays' light at the face, not at the centres (RayCarry)
@@ -335,6 +337,9 @@ void RadiationVet::ReadSchemeKeys(ParameterInput *pin) {
     for (auto &b : pin->block) {
       if (b.block_name != "rad_vet") continue;
       for (auto &l : b.line) {
+        if (l.param_name == "ray_trk_sf" && !l.rst.empty()) {
+          cln_sf_rst = ParameterInput::SameValue(l.rst, "true");
+        }
         if (l.param_name == "face_in" && !l.rst.empty()) {
           cln_fin_rst = cln_fin_rst || ParameterInput::SameValue(l.rst, "true");
         }

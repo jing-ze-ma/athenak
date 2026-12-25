@@ -300,7 +300,7 @@ Real FaceW(const SA &x, const int dir, const int m, const int k, const int j,
 //! \fn Real CarryShare
 //! \brief the share of a face that carries E with the gas (its mass flux's velocity,
 //! AdvectLight's face value): 1 - theta of the diffusion share; of the rays' share w the
-//! part of the light emitted in the two half cells (ray_trk_sf: slot CLF_GC), as moving gas
+//! part of the light emitted in the two half cells (slot CLF_GC), as moving gas
 //! emits it, 4/3 beta S where both are opaque, 0 where they are clear
 
 template <typename SA>
@@ -308,7 +308,7 @@ KOKKOS_INLINE_FUNCTION
 Real CarryShare(const SA &x, const int dir, const int m, const int k, const int j,
                 const int i, const Real w) {
   const Real s = (1.0 - w) - (1.0 - w)*FaceTheta(x, dir, m, k, j, i, true);
-  return (x.sfs >= 0 && w > 0.0) ? s + w*x.fc[dir](m,CLF_GC,k,j,i) : s;
+  return (w > 0.0) ? s + w*x.fc[dir](m,CLF_GC,k,j,i) : s;
 }
 
 template <typename SA>
@@ -936,8 +936,7 @@ void FaceWeights(const SA &x, const int dir, const int m, const int k,
   if (q < 0.0) ar += q;
   if (x.feedback) {
     // (what the gas holds and carries, 1 - theta, by the gas's own theta)
-    const Real s = (x.sfs >= 0) ? CarryShare(x, dir, m, k, j, i, w) :
-                   (1.0 - w)*(1.0 - FaceTheta(x, dir, m, k, j, i, true));
+    const Real s = CarryShare(x, dir, m, k, j, i, w);
     Real ul, ur, gl;
     if (pre) {
       ul = pp->ul;

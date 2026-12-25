@@ -405,7 +405,7 @@ void RadiationVet::StageOpacity() {
       op(m,VET_OP_T,k,j,i) = d*(o[2] + o[3]);
     });
   }
-  if (trk_sf && cln_opt) {KirchFaces();}
+  if (cln_opt) {KirchFaces();}
   if (vray_ready) {
     VetRayBeta(true);
     vray_bft = -1.0;

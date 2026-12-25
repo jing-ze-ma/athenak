@@ -4,7 +4,7 @@
 // Licensed under the 3-clause BSD License (the "LICENSE")
 //========================================================================================
 //! \file sc_trk_face.cpp
-//! \brief TEST ray_trk_sf: a cell's S up to the places it shares with others (TrkNodes):
+//! \brief a cell's S up to the places it shares with others (TrkNodes):
 //!   S_n = S + s (E_n - E) >= 0, s = dS/dE of gas in balance with its light (1; T held: the
 //!   scattered part), E_n the one value of E at a face, an edge, a corner of all cells that
 //!   touch there, by 1/delta (at a face: the line in tau between the two centres).  The
