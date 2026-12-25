@@ -1793,6 +1793,32 @@ void RadiationVet::TrkSetup(int i0) {
   TrkTreeHost(D, bisos);
   D.iso = isos[0];
   D.biso = bisos[0];
+  // the half ranges' sums for the light n_b, b = 0 .. 2 (TrkLevelFlux)
+  std::vector<DvceArray2D<Real>> aims;
+  for (size_t y = 0; y < D.at.size(); ++y) {aims.emplace_back("trk_aim", 18, nc);}
+  for (int b = 0; b < 3; ++b) {
+    TrkLeaves(D, 0.0, [&](const int ib) {
+      if (D.ce.g == TRK_CART) {
+        TrkAim<TRK_CART>(D, ib, b);
+      } else if (D.ce.g == TRK_CS) {
+        TrkAim<TRK_CS>(D, ib, b);
+      } else {
+        TrkAim<TRK_SP>(D, ib, b);
+      }
+    }, false);
+    for (size_t y = 0; y < D.at.size(); ++y) {
+      auto u = D.us[D.at[y]];
+      auto aim = aims[y];
+      par_for("trk_aims", DevExeSpace(), 0, nc - 1, 0, 5,
+      KOKKOS_LAMBDA(const int c, const int s) {
+        const TrkPos a = ce.Mesh(static_cast<int64_t>(c)*n3);
+        const int g = mp.Gid(a.i, a.j, a.k);
+        aim(6*b+s,c) = u(mp.At(TRK_N, g, a.i, a.j, a.k) + (TRK_HP + s)*mp.Num(g));
+      });
+    }
+  }
+  TrkTreeHost(D, aims);
+  D.aim = aims[0];
   // (a box's cells are sampled alike: no such error there)
   if (trk_shell && !box) {
     TrkShellSet(D);
@@ -4159,17 +4185,10 @@ void RadiationVet::TrkPass() {
         continue;
       }
       // the MeshBlock's own cell beside the face, and the layer across it
-      // (a periodic x1's last face: its first one)
-      const bool wrap = (per && dir == 0 && gi == n1);
-      const int io = wrap ? 0 : ((dir == 0 && i == nx1) ? gi - 1 : gi);
-      const bool in = (dir == 0 && gi > 0 && gi < n1);
+      TrkFaceAt at(ce, n1, n2, per, dir, hi, gi, gj, gk);
+      const int io = at.io, f_ = at.f_, cj = at.cj, ck = at.ck;
+      const bool in = at.in, edge = at.edge;
       const int no = in ? ce.sh(io == gi ? gi - 1 : gi).n2 : n2;
-      // cs: a panel's high face lies in its last cells' slots, any other high one is the low
-      // one of the cell beside it, from the same numbers
-      const bool edge = cub && dir > 0 && hi && ((dir == 1) ? gj : gk % n2) % n2 == 0;
-      const int back = (cub && !edge) ? 0 : 1;
-      const int f_ = 2*dir + (((dir == 0 || back) && !wrap) ? hi : 0);
-      const int cj = gj - (dir == 1 && hi && back), ck = gk - (dir == 2 && hi && back);
       int n0 = (dir == 0) ? CLN_FX : ((dir == 1) ? CLN_F2 : CLN_F3), kn_ = ks + k, jn_ = js + j;
       auto put = [&](const Real *y) {
         for (int c = 0; c < 4; ++c) {cl(m,n0+c,kn_,jn_,is+i) = y[c];}
@@ -4237,8 +4256,9 @@ void RadiationVet::TrkPass() {
         continue;
       }
       Real f[5], o[5];
-      const int64_t tc = ce.Num(io, cj, ck);
-      const int lf = ce.OfMesh(f_, cub ? tc % n3 : 0), ld = lf/2;   // (in the lane's frame)
+      at.Frame(ce);
+      const int64_t tc = at.tc;
+      const int lf = at.lf, ld = lf/2;   // (in the lane's frame)
       si.Sum(lf, tc, 1.0, si, o);
       eg.Sum(lf, tc,
              [&](const int r, const int, const int64_t z) {
@@ -4294,6 +4314,85 @@ void RadiationVet::TrkPass() {
   if (lb) {TrkLayBook(own, raw);}
   if (D.nld > 0) {pmy_pack->pmesh->play->FixFlux(cln_s, CLN_FX, 4);}
   TrkPhase(nullptr);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn bool RadiationVet::TrkFaceLevel
+//! \brief the light of moving gas, 4 beta.n S, through the faces: the few lines that cross one
+//! give it the flux 4 beta.K_1 S, K_1 uniform light's momentum flux by the same lines, 1/3 of
+//! the face's normal to some % (TrkLevelFlux: the same error of the cells' own flux).  What
+//! they miss, 4 beta.(n/3 - K_1) S, the mean of the two cells beside the face, to slot CLF_GC
+//! for the face law, which takes the part emitted there (SbracketDir).  false: gas at rest
+
+bool RadiationVet::TrkFaceLevel() {
+  if (!ScDop()) {return false;}
+  if (trk == nullptr) {   // (a restart's first solve; none before the lines' ends are known: TrkHin)
+    if ((cln_rcut_on && cln_rcut < 0) || (TrkPhoto() && trk_rung < -1)) {return false;}
+    TrkSetup();
+  }
+  TrkData &D = *trk;
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const int is = id.is, js = id.js, ks = id.ks, nx1 = id.nx1, nx2 = id.nx2, nx3 = id.nx3;
+  const TrkCells ce = D.ce;
+  auto org = D.org;
+  auto cs = cln_s;
+  auto la = D.la, fr = D.fr;
+  auto gn = cln_gn;
+  const int n1 = D.n1, n3 = D.n3, ic = D.ic, sf = cs.extent_int(1) - CLN_NSF;
+  const Real w4 = D.w/(4.0*M_PI);
+  const bool per = D.per, cub = (ce.g == TRK_CS), flat = ce.flat;
+  const TrkEdges eg = {ce, D.ar, n1, D.nct, D.mir[0] && !per, D.mir[1] && !per};
+  const TrkSide si = {eg, D.iso, D.biso};
+  for (int dir = 0; dir < (flat ? 2 : 3); ++dir) {
+    auto fc = (dir == 0) ? cln_fc1 : ((dir == 1) ? cln_fc2 : cln_fc3);
+    const int di = (dir == 0), dj = (dir == 1), dk = (dir == 2);
+    par_for("trk_facelevel", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, 0, nx3 - 1 + dk,
+            0, nx2 - 1 + dj, 0, nx1 - 1 + di,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      const int gi = org(m,0) + i, gj = org(m,1) + j, gk = org(m,2) + k, n2 = org(m,3);
+      const int c = ks + k, b = js + j, a = is + i;
+      Real &y = fc(m,CLF_GC,c,b,a);
+      y = 0.0;
+      const int hi = di*(i == nx1) + dj*(j == nx2) + dk*(k == nx3);
+      TrkFaceAt at(ce, n1, n2, per, dir, hi, gi, gj, gk);
+      // (none below the ray cut and through the mesh's own ends; between layers the finer
+      // cells' faces: TrkFaces)
+      if (gi < ic || (dir == 0 && !at.in && !per) ||
+          (at.in && ce.sh(at.io == gi ? gi - 1 : gi).n2 != n2)) {
+        return;
+      }
+      at.Frame(ce);
+      Real o[5], K[3], N[3] = {0.0, 0.0, 0.0};
+      si.Sum(at.lf, at.tc, 1.0, si, o);
+      const Real s = eg.Area(at.lf, at.tc/n3), wa = (s > 0.0) ? w4/s : 0.0;
+      for (int e = 0; e < 3; ++e) {K[e] = wa*o[2+e];}
+      N[dir] = 1.0;
+      if (cub) {   // (to Cartesian, as TrkFaces' momentum flux)
+        const int f = at.lf, g = at.tc % n3, q = ce.sl(at.tc/n3).o;
+        const int a0 = (f > 1) ? 9*(f - 1) : 0;
+        const Real sg = ((f ^ at.f_) & 1) ? -1.0 : 1.0;
+        Real w[3] = {0.0, 0.0, 0.0}, x2 = 0.0;
+        for (int d = 0; d < 3; ++d) {
+          for (int e = 0; e < 3; ++e) {w[e] += fr(a0+3*d+e,q)*K[d];}
+        }
+        for (int e = 0; e < 3; ++e) {
+          K[e] = sg*(la(g,3*e)*w[0] + la(g,3*e+1)*w[1] + la(g,3*e+2)*w[2]);
+          N[e] = gn.At<CLG_N>(m,3*dir+e,c,b,a);
+          x2 += N[e]*N[e];
+        }
+        for (int e = 0; e < 3; ++e) {N[e] /= sqrt(x2);}
+      }
+      Real l = 0.0, r = 0.0;
+      for (int e = 0; e < 3; ++e) {
+        l += cs(m,sf+2+e,c-dk,b-dj,a-di)*(N[e]/3.0 - K[e]);
+        r += cs(m,sf+2+e,c,b,a)*(N[e]/3.0 - K[e]);
+      }
+      y = 2.0*(l*fmax(cs(m,sf,c-dk,b-dj,a-di)*cs(m,CLN_JR,c-dk,b-dj,a-di), 0.0) +
+               r*fmax(cs(m,sf,c,b,a)*cs(m,CLN_JR,c,b,a), 0.0));
+    });
+  }
+  LayerMatch(cln_fc1, CLF_GC);   // (a coarser cell's face: its sub-faces' mean)
+  return true;
 }
 
 //----------------------------------------------------------------------------------------
@@ -4405,7 +4504,7 @@ void RadiationVet::TrkClosure() {
   const TrkCells ce = D.ce;
   auto org = D.org;
   auto u = D.us[0];
-  auto iso = D.iso;
+  auto iso = D.iso, aim = D.aim;
   const TrkMap mp = D.mp;
   auto cs = cln_s;
   auto sc = D.cs;
@@ -4663,17 +4762,25 @@ void RadiationVet::TrkClosure() {
     for (int a = 0; a < 6; ++a) {q[CLN_D11+a] = TrkKat(mo, a);}
     // (of the flux beyond the shell-mean star's, whose own moments are exact already: ke - kt,
     // by the half range's own share as in off: by the mean one a cell whose two half ranges
-    // hold unequal shares had some of the star's flux mended a second time)
+    // hold unequal shares had some of the star's flux mended a second time.  Less the star's
+    // level light, js, which has no flux: in moving gas the out- and inward shares differ by that
+    // of v, and that difference of level light passed for flux of the star, so .4 of the error of
+    // the flux 4 beta.K_1 J stayed.  The sideways pairs have one share: none of it there)
+    const Real je = kn ? ke(TRK_J,c)/iso(TRK_J,c) : 0.0;
+    const Real js = !(je > 0.0) ? 0.0 : TrkUniform([&](const int s) {return ke(s,c);},
+                                                   [&](const int s) {return iso(s,c);}, je);
     Real hp_[3], hm_[3], ep_[3], em_[3], dp_[3], dm_[3];
     for (int a = 0; a < 3; ++a) {
       const int s = TRK_HP + a, r = TRK_HM + a;
       hp_[a] = mo(s);
       hm_[a] = mo(r);
-      ep_[a] = kn ? hp_[a] - sh_[a][0]*(ke(s,c) - kt(s,c)) : hp_[a];
-      em_[a] = kn ? hm_[a] - sh_[a][1]*(ke(r,c) - kt(r,c)) : hm_[a];
+      ep_[a] = kn ? hp_[a] - sh_[a][0]*(ke(s,c) - kt(s,c) - (a ? 0.0 : js*iso(s,c))) :
+                    hp_[a];
+      em_[a] = kn ? hm_[a] - sh_[a][1]*(ke(r,c) - kt(r,c) - (a ? 0.0 : js*iso(r,c))) :
+                    hm_[a];
     }
-    TrkLevelFlux([&](const int s) {return iso(s,c);}, (jm > 0.0) ? ju/jm : 0.0, n3_[0], n3_[1],
-                 ep_, em_, dp_, dm_);
+    TrkLevelFlux([&](const int s, const int b) {return aim(6*b+s,c);},
+                 (jm > 0.0) ? ju/jm : 0.0, n3_[0], n3_[1], ep_, em_, dp_, dm_);
     for (int a = 0; a < 3; ++a) {
       q[CLN_HP+a] = hp_[a] + dp_[a];
       q[CLN_HM+a] = hm_[a] + dm_[a];

@@ -1060,9 +1060,11 @@ class RadiationVet {
                  const bool sides);
   template <int G> void TrkWalkAs(TrkData &D, const bool dop, const bool td, const int ib,
                  const bool first);
+  template <int G> void TrkAim(TrkData &D, const int ib, const int b);
   template <int G> void TrkBook(TrkData &D, const int ib, const Real top, const int lv,
                                 const bool sides);
   void TrkClosure();
+  bool TrkFaceLevel();
   void TrkTdInit();
   // static lines: the light's change while it crosses its path, against the lines' error
   void TrkDelay();

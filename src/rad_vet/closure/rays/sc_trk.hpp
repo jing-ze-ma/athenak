@@ -572,27 +572,33 @@ Real TrkEven(const int s) {
 // J + 3 n.H has the flux H, but a cell's few lines give it 3 K_1 H, K_1 uniform light's K by the
 // same lines, 1/3 to some %: the light of moving gas, 4 beta.n J, had that error of its flux.  d:
 // what the half ranges p and m (their sum the flux) of the share e of the light (TrkUniform's:
-// a beam's flux has no such error) miss, H by (1 - e) H + 3 e K_1 H = p + m.  g(s): uniform
-// light's slots a unit J; n: the third half range's normal (0, n0, n1), its KP in the axes
-// (r, across it, it)
+// a beam's flux has no such error) miss, H by (1 - e) H + 3 e K_1 H = p + m.  K_1 as sum v n,
+// what the lines do: they emit by their direction n in the cell's axes, the flux is summed along
+// v, n as the light's own r has it (TrkAtPlace); by sum v v the flux was 2e-3 off in cells of 11
+// degrees.  g(s,b): half range s's (0-2 up, 3-5 down) sum of v n_b (TrkData::aim); n: the third
+// half range's normal (0, n0, n1)
 template <class G> KOKKOS_INLINE_FUNCTION
 void TrkLevelFlux(const G &g, const Real e, const Real n0, const Real n1, const Real (&p)[3],
                   const Real (&m)[3], Real (&dp)[3], Real (&dm)[3]) {
-  const Real s[3] = {p[0] + m[0], p[1] + m[1], (p[2] + m[2] - n0*(p[1] + m[1]))/n1};
-  const Real k[6] = {TrkKat(g,0), TrkKat(g,1), TrkKat(g,2), TrkKat(g,3), TrkKat(g,4), TrkKat(g,5)};
+  const Real n[3][3] = {{1.0, 0.0, 0.0}, {0.0, 1.0, 0.0}, {0.0, n0, n1}};
   const Real t = 3.0*e, u = 1.0 - e;
-  const Real a = u + t*k[0], b = u + t*k[1], c = u + t*k[2], d = t*k[3], f = t*k[4], h = t*k[5];
-  const Real c0 = b*c - h*h, c1 = f*h - d*c, c2 = d*h - b*f, id = 1.0/(a*c0 + d*c1 + f*c2);
-  const Real x = id*(c0*s[0] + c1*s[1] + c2*s[2]);
-  const Real y = id*(c1*s[0] + (a*c - f*f)*s[1] + (d*f - a*h)*s[2]);
-  const Real z = id*(c2*s[0] + (d*f - a*h)*s[1] + (a*b - d*d)*s[2]);
-  const Real v[3][3] = {{x, y, z}, {x, y, z}, {x, n1*y - n0*z, n0*y + n1*z}};
-  const Real w[3] = {k[0]*x + k[3]*y + k[4]*z, k[3]*x + k[1]*y + k[5]*z,
-                     n0*(k[3]*x + k[1]*y + k[5]*z) + n1*(k[4]*x + k[5]*y + k[2]*z)};
+  Real a[3][3], c[3][3], h[3] = {0.0, 0.0, 0.0}, det = 0.0;
   for (int q = 0; q < 3; ++q) {
-    const Real l = g(TRK_KP+3*q)*v[q][0] + g(TRK_KP+3*q+1)*v[q][1] + g(TRK_KP+3*q+2)*v[q][2];
-    dp[q] = t*(v[q][q]/6.0 - l);
-    dm[q] = t*(v[q][q]/6.0 - (w[q] - l));
+    for (int b = 0; b < 3; ++b) {a[q][b] = u*n[q][b] + t*(g(q,b) + g(q+3,b));}
+  }
+  for (int q = 0; q < 3; ++q) {   // (the rows' cross products: a^-1's columns times det)
+    const Real *y = a[(q+1)%3], *z = a[(q+2)%3];
+    for (int b = 0; b < 3; ++b) {c[q][b] = y[(b+1)%3]*z[(b+2)%3] - y[(b+2)%3]*z[(b+1)%3];}
+  }
+  for (int b = 0; b < 3; ++b) {det += a[0][b]*c[0][b];}
+  for (int q = 0; q < 3; ++q) {
+    for (int b = 0; b < 3; ++b) {h[b] += (p[q] + m[q])*c[q][b]/det;}
+  }
+  for (int q = 0; q < 3; ++q) {
+    Real f = 0.0, x = 0.0, y = 0.0;
+    for (int b = 0; b < 3; ++b) {f += n[q][b]*h[b]; x += g(q,b)*h[b]; y += g(q+3,b)*h[b];}
+    dp[q] = t*(f/6.0 - x);
+    dm[q] = t*(f/6.0 - y);
   }
 }
 
@@ -774,6 +780,35 @@ struct TrkSide {
   }
 };
 
+// a MeshBlock's face along dir (hi: 1 the high end's) as the tables have it: a cell beside it
+// (its global place), the face f_ of that cell in the mesh's axes and lf in the lane's frame
+struct TrkFaceAt {
+  int64_t tc;
+  int io, cj, ck, f_, lf;
+  bool in, edge;
+  KOKKOS_INLINE_FUNCTION
+  TrkFaceAt(const TrkCells &ce, const int n1, const int n2, const bool per, const int dir,
+            const int hi, const int gi, const int gj, const int gk) {
+    const bool cub = (ce.g == TRK_CS);
+    // (a periodic x1's last face: its first one)
+    const bool wrap = (per && dir == 0 && gi == n1);
+    io = wrap ? 0 : ((dir == 0 && hi) ? gi - 1 : gi);
+    in = (dir == 0 && gi > 0 && gi < n1);
+    // cs: a panel's high face lies in its last cells' slots, any other high one is the low
+    // one of the cell beside it, from the same numbers
+    edge = cub && dir > 0 && hi && ((dir == 1) ? gj : gk % n2) % n2 == 0;
+    const int back = (cub && !edge) ? 0 : 1;
+    f_ = 2*dir + (((dir == 0 || back) && !wrap) ? hi : 0);
+    cj = gj - (dir == 1 && hi && back);
+    ck = gk - (dir == 2 && hi && back);
+  }
+  KOKKOS_INLINE_FUNCTION
+  void Frame(const TrkCells &ce) {
+    tc = ce.Num(io, cj, ck);
+    lf = ce.OfMesh(f_, (ce.g == TRK_CS) ? tc % ce.n : 0);
+  }
+};
+
 // a face's light (sums f, uniform light's o) as the rows take it: the net flux, the light
 // in units of uniform light, the momentum flux with uniform light's exact
 KOKKOS_INLINE_FUNCTION
@@ -920,6 +955,7 @@ struct TrkData {
   int rung = -1;                     // (RadiationVet::trk_rung they were made for)
   std::vector<int> rim;              // (RadiationVet::trk_rim, likewise)
   DvceArray2D<Real> iso;             // (slot, c): the tallies of I = 1
+  DvceArray2D<Real> aim;             // (6*b + half range, c): those of I = n_b (TrkLevelFlux)
   DvceArray2D<Real> biso;            // (5, slot) of bus: (5, slot*n3 + lane), the light entering
                                      // through the inner face, then the landing slots'
   // x1 mirrors (mir: inner, outer): the light out of (eo) and into (ei) the line ends

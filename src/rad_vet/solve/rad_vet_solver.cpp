@@ -248,7 +248,7 @@ bool FaceLightOf(const SA &x, const int n, const int m, const int k,
 //! \brief FaceBracket's faces normal to n
 
 template <int n, typename SA>
-static void SbracketDir(const SA *px, const FaceTabGrid &g, const bool mgj) {
+static void SbracketDir(const SA *px, const FaceTabGrid &g, const bool mgj, const bool lvl) {
   const int di = (n == 0), dj = (n == 1), dk = (n == 2);
   // the half ranges' donor J floor in a ray hole, min(1e-3 E_old, R) (continuous in J,
   // fixed: not closure_ray_min, which is the closure's switch and 0 by default; with a 0
@@ -257,6 +257,8 @@ static void SbracketDir(const SA *px, const FaceTabGrid &g, const bool mgj) {
   SolveFor("cln_sbracket", g.nmb1, g.ks, g.ke+dk, g.js, g.je+dj, g.is, g.ie+di,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     const SA &x = *px;   // in device memory: no per-thread copy
+    // (lvl: what the lines miss of the light of moving gas, TrkFaceLevel)
+    const Real lv = lvl ? x.fc[n](m,CLF_GC,k,j,i) : 0.0;
     x.fc[n](m,CLF_GC,k,j,i) = 0.0;
     // cells' half ranges realisable, h+ in [0, 1], h- in [-1, 0]
     const Real h0 = x.fc[n](m,CLF_HP,k,j,i), h1 = x.fc[n](m,CLF_HM,k,j,i);
@@ -297,7 +299,7 @@ static void SbracketDir(const SA *px, const FaceTabGrid &g, const bool mgj) {
                      FaceLightOf(x, n, m, k, j, i, jl, jr, fs);
     if (sfl) {
       x.fc[n](m,CLF_GC,k,j,i) = fs.gc;
-      fy -= fs.el - fs.er + fs.fc;
+      fy -= fs.el - fs.er + fs.fc - fs.gc*lv;
     }
     // face_thin: the rest of the rays' face flux, dd = F_y - h+ J_L - h- J_R,
     // tilted into the face half ranges in proportion to their sizes (the shrinking one
@@ -615,11 +617,12 @@ void RadiationVet::FaceBracket() {
   const FaceTabGrid g{nmb1, ks, ke, js, je, is, ie};
   SolveArgs xg = x;
   xg.feedback = cln_feedback;
+  const bool lvl = TrkFaceLevel();
   WithCase(xg, [&](auto c) {
     const auto *p = c.template As<5>(px);
-    SbracketDir<0>(p, g, mgj);
-    if (x.nf > 1) SbracketDir<1>(p, g, mgj);
-    if (x.nf > 2) SbracketDir<2>(p, g, mgj);
+    SbracketDir<0>(p, g, mgj, lvl);
+    if (x.nf > 1) SbracketDir<1>(p, g, mgj, lvl);
+    if (x.nf > 2) SbracketDir<2>(p, g, mgj, lvl);
   });
 }
 

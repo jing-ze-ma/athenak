@@ -1055,6 +1055,31 @@ template <int G> struct TrkRows {
 };
 
 //----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::TrkAim
+//! \brief component b of its own direction as the light of every crossing of batch ib (not
+//! their exits'): TrkData::aim's
+
+template <int G>
+void RadiationVet::TrkAim(TrkData &D, const int ib, const int b) {
+  const TrkRange R = D.rg[ib];
+  const int n3 = D.n3;
+  auto off = D.off;
+  const TrkStore q = {D.q, n3};
+  const TrkRows<G> rec = {D.rc, D.sx, D.sg, D.lw, D.rw};
+  const size_t ob = 6*static_cast<size_t>(D.nc)*(2*R.f + R.go);
+  const unsigned eb = R.e0;
+  Kokkos::parallel_for("trk_aim", Kokkos::RangePolicy<DevExeSpace>(D.hs[R.i0].c0,
+                                                                   D.hs[R.i1].c0),
+  KOKKOS_LAMBDA(const int c) {
+    const size_t oc = ob + 6*static_cast<size_t>(c);
+    for (unsigned e = off(oc); e < off(oc + 6); ++e) {
+      const TrkReal n = rec(e).n[b];
+      for (int k = 0; k < n3; ++k) {q.I(e - eb, k) = n;}
+    }
+  });
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::TrkBook
 //! \brief batch ib's cells: their crossings in the order of the places (no atomics); top: the
 //! light entering through the outer face (its exits hold the net light); into us[lv].  A cell
