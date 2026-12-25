@@ -1166,7 +1166,19 @@ void RadiationVet::TrkSetup(int i0) {
       for (rg.col = 1; 2*rg.col*2.0*M_PI <= mlt*trk_ang*nf; ) {rg.col *= 2;}
     }
   }
-  if (rg.fam != 0) {trk_set[0] = one[1]; trk_set[1] = one[2]; trk_set[3] = one[3];}
+  if (rg.fam != 0) {
+    trk_set[0] = one[1]; trk_set[1] = one[2]; trk_set[3] = one[3];
+    if (one[3] == 0 && rg.fam < 0) {
+      // As many azimuths that a line stands for the same solid angle in every mesh.  Seen from
+      // a cell at the angle mu to the radius a family w = d ln r wide takes 2 pi w/mu: 4 azimuths
+      // for the ladder's, more where shells are thicker than that, up to lines trk_ang apart
+      int nf = 1;
+      for (int i = M.n1 - 1; i > 0; --i) {nf += trk::Step(M.rf, SQR(trk_ang)/8.0, i) ? 1 : 0;}
+      const Real w = log(M.rf[M.n1]/M.rf[0])/nf;
+      trk_set[3] = 4*static_cast<int>(lround(std::min(2.0*M_PI/trk_ang,
+                                      std::max(4.0, 4.0*w/(SQR(trk_ang)/8.0)))/4.0));
+    }
+  }
   const int nth = std::min(std::max(1u, std::thread::hardware_concurrency()/D.nr), 16u);
   // Every rank makes its share of the lines to count their crossings and forgets them; a
   // line's record (trk::Line) is on every rank, its crossings on the one that walks it
