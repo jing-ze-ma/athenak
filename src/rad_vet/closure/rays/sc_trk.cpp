@@ -2683,14 +2683,24 @@ void TrkNodesOf(TrkData &D, const bool dop, const int i0, const int i1) {
 //! \fn void TrkWindow
 //! \brief TrkNodesOf for batch ib: its shells and one more each side (a crossing asks the next one
 //! for S at their face), in the end of the store of the batch's light (TrkRanges leaves room;
-//! what goes between the ranks lies elsewhere).  The next batch keeps those of its own shells
+//! what goes between the ranks lies elsewhere).  The next batch keeps those of its own shells.
+//! Every pair of leaves and both ways ask for the same shells again: where all of them have
+//! room (TrkScratch: D.nt) they are made once a pass
 
 void TrkWindow(TrkData &D, const bool dop, const int ib) {
-  const int i0 = D.rg[ib].w0, i1 = D.rg[ib].w1;
+  int i0 = D.rg[ib].w0, i1 = D.rg[ib].w1;
+  const bool all = (D.nt.size() > 0);
+  for (const TrkRange &r : D.rg) {
+    if (all) {i0 = std::min(i0, r.w0); i1 = std::max(i1, r.w1);}
+  }
   if (D.wi[0] == i0 && D.wi[1] == i1) {return;}
   const int64_t n = static_cast<int64_t>(D.hs[i1].c0 - D.hs[i0].c0)*D.n3*D.nwt;
-  const int64_t at = D.nq*static_cast<int64_t>(sizeof(Real)/sizeof(float)) - n;
-  D.nw = DvceArray1D<float>(reinterpret_cast<float *>(D.q.data()) + at, n);
+  if (all) {
+    D.nw = D.nt;
+  } else {
+    const int64_t at = D.nq*static_cast<int64_t>(sizeof(Real)/sizeof(float)) - n;
+    D.nw = DvceArray1D<float>(reinterpret_cast<float *>(D.q.data()) + at, n);
+  }
   D.nw0 = static_cast<int64_t>(D.hs[i0].c0)*D.n3;
   TrkNodesOf(D, dop, i0, i1);
   D.wi[0] = i0;
@@ -2917,8 +2927,9 @@ void TrkHold(TrkData &D, const int m) {
 void TrkRanges(TrkData &D) {
   const int64_t rows = D.nq*static_cast<int64_t>(sizeof(Real))/
                        (static_cast<int64_t>(sizeof(TrkLight))*D.n3);
-  if (D.rgc == D.ic && D.rgq == rows) {return;}
-  D.rgc = D.ic; D.rgq = rows;
+  const bool win = D.win && D.nt.size() == 0;   // (the shared values lie in the store too)
+  if (D.rgc == D.ic && D.rgq == rows && D.rgw == win) {return;}
+  D.rgc = D.ic; D.rgq = rows; D.rgw = win;
   D.rg.clear();
   const int n1 = D.n1, ic = std::min(D.ic, n1), nlf = D.lf.size() - 1;
   const int up = std::max(ic - 1, 0);   // (outwards: the exits of the shell below the cut)
@@ -2931,7 +2942,7 @@ void TrkRanges(TrkData &D) {
       const unsigned *e = &D.pe[q*(n1 + 1)];
       n = std::max(n, static_cast<int64_t>(e[b] - e[(q & 1) ? from(a) : a]));
     }
-    if (D.win) {
+    if (win) {
       const int64_t c = D.hs[std::min(b + 1, n1)].c0 - D.hs[std::max(from(a) - 1, 0)].c0;
       v = (c*D.nwt*static_cast<int64_t>(sizeof(float)) - 1)/
           static_cast<int64_t>(sizeof(TrkLight)) + 1;
@@ -3166,6 +3177,7 @@ void RadiationVet::TrkScratch() {
   }
   const int64_t have = in ? marena.extent(0) : 0;
   D.ow.resize(D.us.size() + 13);
+  D.nt = DvceArray1D<float>();
   auto set = [&](const size_t j, const char *nm, const int64_t n) {
     if (off + n <= have) {
       DvceArray1D<Real> x(marena.data() + off, n);
@@ -3225,6 +3237,20 @@ void RadiationVet::TrkScratch() {
     if (trk_sf && !D.win) {D.eg = DvceArray1D<Real>(D.us[0].data() + 7*nt, D.nge*nt);}
   }
   if (D.nr > 1) {D.rv = TrkSecond(D) ? D.us[1] : DvceArray1D<Real>(q.data(), D.nv);}
+  if (D.win) {   // (all cells' shared values, where the arena has the room besides: TrkWindow)
+    const int64_t nt = static_cast<int64_t>(D.nc)*D.n3*D.nwt;
+    if (off + TrkReals<float>(nt) <= have) {
+      D.nt = DvceArray1D<float>(reinterpret_cast<float *>(marena.data() + off), nt);
+    }
+    const int whole = (D.nt.size() > 0);
+    if (D.me == 0 && in && D.whole != whole) {
+      std::printf("<rad_vet> ray_trk: the cells' shared values (%.2f GB) made once %s (arena: "
+                  "%.2f GB of %.2f used by the lines)\n", nt*sizeof(float)/1.0e9,
+                  whole ? "a pass" : "a run of batches", off*sizeof(Real)/1.0e9,
+                  have*sizeof(Real)/1.0e9);
+      D.whole = whole;
+    }
+  }
 }
 
 // dbg_poison: shared memory whose user is done with it, before the next one's
@@ -3238,7 +3264,7 @@ void RadiationVet::TrkScratchDrop() {
   trk->q = DvceArray1D<TrkReal>();
   for (auto &m : {trk->mn, trk->mr}) {if (m != nullptr) {m->q = trk->q;}}
   trk->rv = DvceArray1D<Real>();
-  trk->nw = DvceArray1D<float>();
+  trk->nw = trk->nt = DvceArray1D<float>();
   trk->eg = DvceArray1D<Real>();
   trk->dp = trk->gs = DvceArray1D<float>();
   trk->qs = DvceArray1D<TrkReal>();

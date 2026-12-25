@@ -817,6 +817,7 @@ struct TrkData {
   std::vector<TrkRange> rg;   // the nb batches, for ray cut rgc and rgq rows of light
   int rgc = -1;
   int64_t rgq = 0;
+  bool rgw = false;          // (with the shared values in the same store)
   std::vector<unsigned> pe;   // (2*leaf + go)*(n1 + 1) + shell: its first place
   std::vector<int> hz;        // a shell's first row of hc
   std::vector<double> rf, tf;
@@ -882,6 +883,8 @@ struct TrkData {
   int nws = TRK_NW;                  // (or nwt)
   int nwt = TRK_NT;                  // (ray_trk_sf: TRK_NTD)
   int wi[2] = {-1, -1};
+  DvceArray1D<float> nt;             // (room for those of all cells, made once a pass: or empty)
+  int whole = -1;                    // (what was said of it)
   DvceArray1D<Real> eg;              // ray_trk_sf: a cell's E and dS/dE (until TrkNodes; win:
                                      // until the last TrkWindow), nge
   int nge = 2;                       // numbers; ld: + ln rho, 4 ln T
