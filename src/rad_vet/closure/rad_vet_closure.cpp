@@ -994,6 +994,8 @@ Real RadiationVet::RedoMix(const Real sc[]) {
 //! closure_redo_relax w < 1: closure + w (end state's - closure) for each of the two.
 //! The first redo is always made (closure_redo_min): where the change (~ dt^2) falls
 //! below 1e-3 from one step size to the next, the constant of the time error would jump
+//! (not even where the change is 0, level light: with old light the redone step has another E,
+//! by 1.5 % in a first step of 8 %, and 0 or 1e-11 is the digits' choice)
 
 bool RadiationVet::ClosureRedo() {
   if (!cln_redo_c.is_allocated() || cln_redo_n < 0) {
@@ -1103,8 +1105,7 @@ bool RadiationVet::ClosureRedo() {
   // (wb_level: two redos, the last one with the reference the one before it measured)
   const bool lvl = fref_lvl && cln_redo_m > 0;
   const bool redo = (d > 1.0e-3 && cln_redo_n < 20) ||
-                    ((d > 0.0 || lvl) && cln_redo_n < (lvl ? std::max(cln_redo_m, 2) :
-                                                              cln_redo_m));
+                    (cln_redo_n < (lvl ? std::max(cln_redo_m, 2) : cln_redo_m));
   const Real th = redo ? RedoMix(sc) : 0.0;
   if (global_variable::my_rank == 0) {
     std::printf("%sHRFLUX first-step closure %d: end state's moments change %.3e%s",
