@@ -634,6 +634,10 @@ the middle of the two centres to the face's centre. Known limit: where layers 3 
 as dense cross a seam, the force on the dense cells next to it is still off by up to 6 to 10 %
 and on light ones by up to 34 %, no less on a finer mesh (16 and 32 cells
 a panel edge). Weighing the shift by the cells' optical depths along the seam does not help.
+With `ray_trk_sf` the lateral stress at a seam face comes from the cells on both sides of the
+edge, by the share of the light that crosses the two half cells, and is moved along the seam in the
+same way; both panels use one number. (The other form extrapolates in the panel and limits that where
+$E^n$ is rough; the limit can come and go from step to step.)
 Tests: `x1_force`, `lat_force`, `lat_force_cs`.
 
 Test: `advect_pulse` (a diffusing pulse advected at v against the same pulse at rest shifted by

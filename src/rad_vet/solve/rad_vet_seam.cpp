@@ -124,6 +124,8 @@ void RadiationVet::CsLateralStress(const int e) {
   // (ray_trk_sf: P_f - P by what crosses the two half cells, PressShare.  Beside an opaque
   // wall a thin cell's face holds the thin side's light, not half of the wall's inner pressure)
   const bool yt = trk_sf;
+  // (a cubed-sphere seam face from the light on both its sides; else extrapolated in panel)
+  const bool sb = yt;
   if (!pmy_pack->pmesh->use_cubed_sphere) {
     // off the cubed sphere: the sums a face reads (LatSlots), n = e_q, no seams
     auto ya = cln_yl;
@@ -182,8 +184,9 @@ void RadiationVet::CsLateralStress(const int e) {
       // doubled (one-sided, TransSide)
       const int vl = TransSide(x, q, m, k, j, i, 0);
       const int vh = TransSide(x, q, m, k, j, i, 1);
-      // a seam side keeps its face, the ghost's P extrapolated in panel, clamped
-      // (CsSeamCoef); an open boundary drops its side, the other's weight doubled
+      // a seam side keeps its face: P from the cells on both sides of the edge (ray_trk_sf),
+      // else the ghost's P extrapolated in panel, clamped (CsSeamCoef); an open boundary
+      // drops its side, the other's weight doubled
       const bool o2 = (vl + vh == 1) && x.mbc(m,2*q+vl) == BoundaryFlag::panel;
       const Real wq = (vl + vh == 2 || o2) ? 0.25 : 0.5;
       // no family past the mesh's dimension
@@ -202,6 +205,32 @@ void RadiationVet::CsLateralStress(const int e) {
           for (int c = 0; c < 3; ++c) nf[c] = NumFaceDirs(x, c, q, m, kf, jf, iff);
           for (int b = 0; b < 3; ++b) {
             for (int c = 0; c < 3; ++c) y[b] += a*nf[c]*dp[(b == c) ? b : 2 + b + c];
+          }
+          continue;
+        }
+        if (sb) {
+          // a seam face: P between its two cells by the face's own PressShare, on the
+          // cells' line and on the next one along the seam, lam between them (SeamShare:
+          // the two centres lie off the face's centre along it).  Linear in E, no switch;
+          // both panels form the same number.  The next line takes this face's share, not
+          // its own: that line may lie in the halo, where cln_kd is not filled
+          int tk = 0, tj = 0;
+          const Real lam = SeamShare(x, q, m, kf, jf, iff, tk, tj);
+          const Real w0 = yt ? PressShare(x, q, m, kf, jf, iff, s > 0) : 0.5;
+          Real dp[6];
+          for (int n = 0; n < 6; ++n) {
+            auto line = [&](const int kk, const int jj) {
+              const Real p = x.cs(m,CLN_D11+n,kk,jj,i)*x.w(m,e,kk,jj,i);
+              return p + w0*(x.cs(m,CLN_D11+n,kk+s*dk,jj+s*dj,i)*
+                             x.w(m,e,kk+s*dk,jj+s*dj,i) - p);
+            };
+            const Real f0 = line(k, j), f1 = (lam > 0.0) ? line(k + tk, j + tj) : f0;
+            dp[n] = (1.0 - lam)*f0 + lam*f1 - p0[n];
+          }
+          for (int b = 0; b < 3; ++b) {
+            for (int c = 0; c < 3; ++c) {
+              y[b] += 2.0*a*x.g.At<CLG_N>(m,3*q+c,kf,jf,iff)*dp[(b == c) ? b : 2 + b + c];
+            }
           }
           continue;
         }
