@@ -905,6 +905,7 @@ void RadiationVet::TrkSetup(int i0) {
     trk_ref = false;
     i0 = trk->i0;
     ref = trk->mn;
+    ref->kt = trk->kt;   // (its first sum's memory)
     // (in this star's own units of a line's weight, made up for below)
     for (int e = 0; e < 2; ++e) {rhin[e] = trk->hin[e]*ref->w;}
     trk = nullptr;
