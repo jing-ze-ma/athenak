@@ -526,7 +526,8 @@ class RadiationVet {
   void ClosureIterate();
   void IterateState(const bool fit = false);
   void RayBuild();
-  void StageOpacity();
+  void StageOpacity(const bool op = true);
+  void IterateOpacity();
   void TraceRays();
   void RaysNoBath();   // (what the cells alone send: the open x1 faces' row, BathRows)
   void BathRows();
@@ -711,7 +712,7 @@ class RadiationVet {
   void WorstCell(const Real dnl, const Real dnl0);
   // clean_stag_xdonor: cross flux of the iterate as a donor-cell coefficient of its face
   bool cln_xd_on = false;
-  bool cln_st7 = false;   // the operator's rows are 7-point (no cross factor, not cs)
+  bool cln_st7 = false;   // the operator's rows are 7-point (no cross factor; cs)
   bool cln_fwq = false;   // RhsFaces left the pass's al, ar in CLF_QL (2)
   // 3 slots: qL >= 0, qR <= 0, the lagged explicit flux; CLF_XC: C(E_k), C's last change
   int cln_xqs = -1;

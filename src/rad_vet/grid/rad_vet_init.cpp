@@ -128,7 +128,9 @@ void RadiationVet::InitArrays() {
                                pmy_pack->pmesh->multi_d ? 7 : CLN_ST, indcs.nx3,
                                indcs.nx2, indcs.nx1);
   } else {
-    RV_REALLOC(cln_st, nmb, CLN_ST, indcs.nx3, indcs.nx2, indcs.nx1);
+    // (cubed sphere: 7-point rows, the lateral stress comes through its sums.  Without the
+    // arena RayFaceSums's chunks lie here)
+    RV_REALLOC(cln_st, nmb, marena_on ? 7 : CLN_ST, indcs.nx3, indcs.nx2, indcs.nx1);
   }
   if (cln_ysum) RV_REALLOC(cln_yl, nmb, LatSlots(pmy_pack->pmesh), n3, n2, n1);
   // multigrid levels of the preconditioner: halve x2 and x3 where the tile's are even

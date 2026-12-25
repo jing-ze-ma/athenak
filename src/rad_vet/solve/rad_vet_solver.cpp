@@ -832,8 +832,9 @@ void RadiationVet::PreconditionerSetup() {
   const SolveArgs *px = DevArgs(x, 0);
   auto st = cln_st;
   // (xq >= 0 off the cubed sphere: the rows' cross factor is 0, so the 7-point rows;
-  // slots 7.. are not written and ApplyOperator does not read them)
-  cln_st7 = x.xq >= 0 && !x.cub;
+  // slots 7.. are not written and ApplyOperator does not read them.  Cubed sphere: no cross
+  // terms in the rows, StFace)
+  cln_st7 = x.xq >= 0 || x.cub;
   const int nst = cln_st7 ? 7 : CLN_ST;
   if (cln_st.extent_int(1) < nst) {RadVetFatal("the operator's rows: 7 slots held");}
   const FaceTabGrid g{nmb1, ks, ke, js, je, is, ie};

@@ -337,9 +337,10 @@ void RadiationVet::PassClosure(SolvePass &p) {
   p.clos = p.clos1 && p.n == p.cpass;
   // opacities of the iterate's T, in passes < gas_opac_passes
   p.opr = opu && p.n > 0 && p.n < cln_optn;
-  // before the sweep, so that chi and S are of one T
-  const bool obs = p.clos && p.opr;
-  if (obs) StageOpacity();
+  // the lines see the opacities of the T their own S is of.  The faces' coefficients once,
+  // after the lines, which read none
+  const bool opf = p.clos && p.opr;
+  if (opf) {IterateOpacity();}
   if (p.clos) {
     ClosureIterate();
     if (!p.opr) FaceCoefficients();   // (else in StageOpacity)
@@ -348,12 +349,7 @@ void RadiationVet::PassClosure(SolvePass &p) {
     if (cln_feedback && !p.opr) AdvectiveCoefficients();   // (else once, below)
   }
   if (p.opr) {
-    if (obs) {   // (the new closure's faces; opacities and beta stand)
-      FaceCoefficients();
-      FaceBracket();
-    } else {
-      StageOpacity();
-    }
+    StageOpacity(!opf);
     FluxCeiling();
     AdvectiveCoefficients();
   }
@@ -368,9 +364,21 @@ void RadiationVet::PassClosure(SolvePass &p) {
 //! density; where they depend on it) and the thin measure's beta of the iterate's
 //! velocity, then the face coefficients and bracket that use them.  (A beta kept from
 //! the solve's start lacks the stage's momentum change, in stage 2 also 1 - g of the
-//! step: the blend weight w lagged by O(dt) in moving gas)
+//! step: the blend weight w lagged by O(dt) in moving gas).  op = false: the opacities are
+//! of this iterate already (IterateOpacity)
 
-void RadiationVet::StageOpacity() {
+void RadiationVet::StageOpacity(const bool op) {
+  if (op) {IterateOpacity();}
+  FaceCoefficients(cln_opt);
+  FaceBracket();
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::IterateOpacity
+//! \brief StageOpacity's cells: opacities at the iterate's T, the faces' depths that follow
+//! them, beta of the iterate's velocity (all that a ray build reads of them)
+
+void RadiationVet::IterateOpacity() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   int is = indcs.is, ie = indcs.ie;
   int js = indcs.js, je = indcs.je;
@@ -402,8 +410,6 @@ void RadiationVet::StageOpacity() {
     VetRayBeta(true);
     vray_bft = -1.0;
   }
-  FaceCoefficients(cln_opt);
-  FaceBracket();
 }
 
 //----------------------------------------------------------------------------------------
