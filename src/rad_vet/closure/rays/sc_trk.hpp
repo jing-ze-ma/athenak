@@ -110,7 +110,15 @@ struct TrkPiece {int l, s, n, f, x, h;};
 // two's cells, v, w of TrkPts, its row p among those that hold a lag: the ones that reach the
 // highest shells first, so that a light's lag is the first up[ic] rows, ic the ray cut it was
 // made with, and those of another cut are the same rows)
-struct alignas(32) TrkSpan {int s, t, e, c; float v, w; int p, o;};
+// (u: TrkPart's)
+struct alignas(32) TrkSpan {int s, t, e, c; float v, w; int p; float u;};
+// the part, of k equally long ones, of a stretch that a crossing's middle lies in (x: TrkPts::v's
+// z, u: k over four times the stretch's length)
+constexpr int TRK_PART = 8;   // (the most)
+KOKKOS_FORCEINLINE_FUNCTION int TrkPart(const int x, const float u, const int k) {
+  const int j = static_cast<int>(Kokkos::fma(static_cast<float>(x), u, 0.5f*k));
+  return (j < 0) ? 0 : (j < k) ? j : k - 1;
+}
 struct TrkPts {
   int m = -1;                   // 0: every crossing
   int n = 0;                    // own ones
@@ -122,6 +130,9 @@ struct TrkPts {
   DvceArray1D<TrkSpan> q;
   std::vector<int> up;          // shell: how many reach it or a higher one (n1 + 1)
   int Up(const int ic) const {return up[std::min<size_t>(ic, up.size() - 1)];}
+  int k = 0;                    // ray_trk_past: the parts of a stretch, behind its lag the
+                                // light before less this one, a mean for each (0: not held)
+  int64_t Row() const {return 4 + 2*k;}   // a stretch's numbers a lane
 };
 // the lags of the step's two past states
 struct TrkTwo {float a, b;};
@@ -890,6 +901,8 @@ struct TrkData {
   int nh = 0, ah = 0;
   DvceArray1D<float> la0, la1, lac;
   Real qr = 0.0, wv = 0.0;           // the time formula: qr (I - (1 - wv) I^n - wv x)
+  int kp = 0;                        // (ray_trk_past)
+  bool one = false;                  // x = I^n + what is held beside its lag (TrkPts::k)
   Real rbe = 1.0;                    // backward Euler's q over qr
   DvceArray1D<TrkReal> rw;           // by place: its line's lw
   DvceArray1D<TrkRec> rc;            // by place, or sx: 2*segment + way (TrkStep::rec)

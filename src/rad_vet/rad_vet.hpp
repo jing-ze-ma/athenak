@@ -1018,10 +1018,12 @@ class RadiationVet {
   void TrkTurns(TrkData &D, const bool dop, const bool td);
   // the light's lag behind the static one at the lines' points (TrkPts), with each state of
   // the cells; the stretches ray_trk_hold c dt long (0: every crossing)
+  int trk_past = 0;   // (ray_trk_past: TrkPts::k)
   Real trk_hold = 1.0, trk_holdr = 0.25;   // (and at most ray_trk_hold_r r)
   // (rows: those of the stretches that reach above the ray cut it was made with, TrkPts::up)
   struct TrkLagOf {RayArr5D first; DvceArray1D<float> second; int m;};
   std::vector<TrkLagOf> trk_lags;
+  const void *trk_np = nullptr;   // (the state whose lag, of a restart file, has no parts)
   DvceArray1D<float> TrkLag(const RayArr5D &x, const bool make);
   DvceArray1D<float> TrkLagOver();
   int TrkHoldNow() const;
@@ -1053,7 +1055,7 @@ class RadiationVet {
   struct TrkPast {RayArr5D x, y; Real q;};
   void TrkLoad(const TrkPast *o = nullptr);
   void TrkPass();
-  template <int G, bool DOP, bool TD, bool RUNG, bool TWO>
+  template <int G, bool DOP, bool TD, bool RUNG, int PA>
   void TrkWalk(TrkData &D, const int ib, const bool first);
   void TrkWalkOn(TrkData &D, const bool dop, const bool td, const int ib, const bool first);
   void TrkBookOn(TrkData &D, const int ib, const Real top, const int lv,

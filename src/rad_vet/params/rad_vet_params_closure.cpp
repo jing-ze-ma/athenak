@@ -117,6 +117,14 @@ void RadiationVet::ReadClosureKeys(ParameterInput *pin) {
       }
       trk_hold = pin->GetOrAddReal("rad_vet", "ray_trk_hold", trk_hold);
       trk_holdr = pin->GetOrAddReal("rad_vet", "ray_trk_hold_r", trk_holdr);
+      if (pin->DoesParameterExist("rad_vet", "ray_trk_past")) {
+        trk_past = pin->GetInteger("rad_vet", "ray_trk_past");
+        if (trk_past < 0 || trk_past > 8) {
+          std::cout << "### FATAL ERROR in " << __FILE__ << std::endl
+                    << "<rad_vet>/ray_trk_past not in 0 .. 8" << std::endl;
+          std::exit(EXIT_FAILURE);
+        }
+      }
       // (into the restart file's deck: the same bits on another number of ranks)
       trk_leaves = pin->GetOrAddInteger("rad_vet","ray_trk_leaves",trk_leaves);
       if (pin->DoesParameterExist("rad_vet","ray_trk_shell")) {
