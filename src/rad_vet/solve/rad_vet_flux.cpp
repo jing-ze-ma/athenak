@@ -617,71 +617,8 @@ void RadiationVet::HrBooks(const int phase) {
   // (summed for the printed books only: verbose > 0, every books_every cycles)
   const bool sums = cln_verbose > 0 && pmy_pack->pmesh->ncycle % cln_bookn == 0;
   Real q[12] = {0.0};
-  // (one launch: the twelve sums of one pass over the cells, each in its own reducer)
-  auto one = KOKKOS_LAMBDA(const int idx, const int n, Real &sum) {
-    int t = idx;
-    const int i = t % nx1 + is;
-    t /= nx1;
-    const int j = t % nx2 + js;
-    t /= nx2;
-    const int k = t % nx3 + ks;
-    const int m = t/nx3;
-    const int c = n % 4;
-    // (sph: theta as r V F_theta and phi as L_z, r sin(theta) V F_phi: what the rows
-    // conserve with HrLever's r-face levers)
-    const Real v = CellVolume(x, m, k, j, i)*((x.sph && c == 3) ? x.x1v(m,i)*x.tg(m,2,j)
-                                              : ((x.sph && c == 2) ? x.x1v(m,i) : 1.0));
-    // (cs: F Cartesian, u0's in the frame of y)
-    auto fy = [&](const bool ad) {
-      Real f[3];
-      for (int b = 0; b < 3; ++b) {
-        f[b] = u0_(m,VET_F1+b,k,j,i) + (ad ? inc(m,VET_T2_F1+b,k,j,i) : 0.0);
-      }
-      ToHydroFrame(x, m, k, j, i, f, true);
-      // (cs, c = 3: L_z, (X x F)_z with X the cell centre)
-      if (x.cub && c == 3) {
-        return x.x1v(m,i)*(x.g.At<CLG_R>(m,0,k,j,i)*f[1] -
-                           x.g.At<CLG_R>(m,1,k,j,i)*f[0]);
-      }
-      return f[c-1];
-    };
-    if (n < 4 || n >= 8) {
-      // (a sdirk2 stage's phase 0: its old vector, with the increments t2inc)
-      const bool ad = stg && !bnd && n < 4;
-      const Real ie = ad ? inc(m,VET_T2_E,k,j,i) + inc(m,VET_T2_EN,k,j,i) : 0.0;
-      const Real s = (c == 0) ? u0_(m,VET_E,k,j,i) + uh(m,IEN,k,j,i) + ie
-                              : fy(ad)*ic2;
-      sum += v*((n < 4) ? s : fabs(s));
-      return;
-    }
-    if (!bnd) return;
-    if (c > 0) {   // (the gas's share as it takes it: CellMomentumChange)
-      Real dm[3], mg[3];
-      CellMomentumChange(x, CLW_X, m, k, j, i, dm, mg);
-      const Real g = (x.cub && c == 3) ? x.x1v(m,i)*(x.g.At<CLG_R>(m,0,k,j,i)*dm[1] -
-                                                     x.g.At<CLG_R>(m,1,k,j,i)*dm[0])
-                                       : dm[c-1];
-      sum += v*g - h*v*HrCurv(x, CLW_X, c - 1, m, k, j, i);
-    }
-    for (int dir = 0; dir < x.nf; ++dir) {
-      const int dk = (dir == 2), dj = (dir == 1), di = (dir == 0);
-      for (int s = 0; s < 2; ++s) {
-        if (!IsBoundaryFace(x, dir, m, k+s*dk, j+s*dj, i+s*di)) continue;
-        // (cs, c = 3: an x1 boundary face's torque per area, r_f (S/|S| x Pi)_z, as
-        // HrCellFlux's lever)
-        Real sv[3] = {0.0, 0.0, 1.0}, sa = 1.0;
-        if (x.cub && c == 3) CsFaceS(x, dir, m, k, j, i, s, sv, sa);
-        const Real f = (c == 0) ?
-            FaceFlux(x, CLW_X, dir, m, k+s*dk, j+s*dj, i+s*di, true) :
-            ((x.cub && c == 3) ? x.x1f(m,i+s)/sa*
-             (sv[0]*HrPi(x, CLW_X, dir, 1, m, k, j, i, s) -
-              sv[1]*HrPi(x, CLW_X, dir, 0, m, k, j, i, s)) :
-             HrPi(x, CLW_X, dir, c - 1, m, k, j, i, s)*
-             HrLever(x, dir, c - 1, m, j, i, s));
-        sum += (s ? 1.0 : -1.0)*h*v*DivW(x, dir, m, k, j, i, s)*f;
-      }
-    }
-  };
+  // (one launch: the twelve sums of one pass over the cells, each in its own reducer; a
+  // cell's vectors, F and the gas's share, once for all the sums that hold them)
   if (sums) {
     Kokkos::parallel_reduce("cln_hrbooks", Kokkos::RangePolicy<>(DevExeSpace(), 0,
                             nmb*nkji),
@@ -689,8 +626,72 @@ void RadiationVet::HrBooks(const int phase) {
                   Real &s5, Real &s6, Real &s7, Real &s8, Real &s9, Real &s10,
                   Real &s11) {
       Real *sm[12] = {&s0, &s1, &s2, &s3, &s4, &s5, &s6, &s7, &s8, &s9, &s10, &s11};
-      for (int n = 0; n < 12; ++n) {
-        if (bnd || n < 4 || n >= 8) one(idx, n, *sm[n]);   // (phase 0: no outflows)
+      int t = idx;
+      const int i = t % nx1 + is;
+      t /= nx1;
+      const int j = t % nx2 + js;
+      t /= nx2;
+      const int k = t % nx3 + ks;
+      const int m = t/nx3;
+      const Real vc = CellVolume(x, m, k, j, i);
+      // (a sdirk2 stage's phase 0: its old vector, with the increments t2inc, in 0..3)
+      const bool ad = stg && !bnd;
+      // (cs: F Cartesian, u0's in the frame of y)
+      Real f0[3], f1[3];   // (F of the sums 0..3, of the magnitudes 8..11)
+      for (int b = 0; b < 3; ++b) f1[b] = u0_(m,VET_F1+b,k,j,i);
+      if (ad) {
+        for (int b = 0; b < 3; ++b) {
+          f0[b] = u0_(m,VET_F1+b,k,j,i) + inc(m,VET_T2_F1+b,k,j,i);
+        }
+        ToHydroFrame(x, m, k, j, i, f0, true);
+      }
+      ToHydroFrame(x, m, k, j, i, f1, true);
+      if (!ad) {
+        for (int b = 0; b < 3; ++b) f0[b] = f1[b];
+      }
+      // (cs, c = 3: L_z, (X x F)_z with X the cell centre)
+      auto fy = [&](const Real f[3], const int c) {
+        return (x.cub && c == 3) ?
+               x.x1v(m,i)*(x.g.At<CLG_R>(m,0,k,j,i)*f[1] -
+                           x.g.At<CLG_R>(m,1,k,j,i)*f[0]) : f[c-1];
+      };
+      Real dm[3] = {0.0, 0.0, 0.0}, mg[3];
+      // (the gas's share as it takes it: CellMomentumChange)
+      if (bnd) CellMomentumChange(x, CLW_X, m, k, j, i, dm, mg);
+      for (int c = 0; c < 4; ++c) {
+        // (sph: theta as r V F_theta and phi as L_z, r sin(theta) V F_phi: what the rows
+        // conserve with HrLever's r-face levers)
+        const Real v = vc*((x.sph && c == 3) ? x.x1v(m,i)*x.tg(m,2,j)
+                                             : ((x.sph && c == 2) ? x.x1v(m,i) : 1.0));
+        const Real ie = ad ? inc(m,VET_T2_E,k,j,i) + inc(m,VET_T2_EN,k,j,i) : 0.0;
+        const Real eg = u0_(m,VET_E,k,j,i) + uh(m,IEN,k,j,i);
+        *sm[c] += v*((c == 0) ? eg + ie : fy(f0, c)*ic2);
+        *sm[8+c] += v*fabs((c == 0) ? eg : fy(f1, c)*ic2);
+        if (!bnd) continue;   // (phase 0: no outflows)
+        if (c > 0) {
+          const Real g = (x.cub && c == 3) ?
+              x.x1v(m,i)*(x.g.At<CLG_R>(m,0,k,j,i)*dm[1] -
+                          x.g.At<CLG_R>(m,1,k,j,i)*dm[0]) : dm[c-1];
+          *sm[4+c] += v*g - h*v*HrCurv(x, CLW_X, c - 1, m, k, j, i);
+        }
+        for (int dir = 0; dir < x.nf; ++dir) {
+          const int dk = (dir == 2), dj = (dir == 1), di = (dir == 0);
+          for (int s = 0; s < 2; ++s) {
+            if (!IsBoundaryFace(x, dir, m, k+s*dk, j+s*dj, i+s*di)) continue;
+            // (cs, c = 3: an x1 boundary face's torque per area, r_f (S/|S| x Pi)_z, as
+            // HrCellFlux's lever)
+            Real sv[3] = {0.0, 0.0, 1.0}, sa = 1.0;
+            if (x.cub && c == 3) CsFaceS(x, dir, m, k, j, i, s, sv, sa);
+            const Real f = (c == 0) ?
+                FaceFlux(x, CLW_X, dir, m, k+s*dk, j+s*dj, i+s*di, true) :
+                ((x.cub && c == 3) ? x.x1f(m,i+s)/sa*
+                 (sv[0]*HrPi(x, CLW_X, dir, 1, m, k, j, i, s) -
+                  sv[1]*HrPi(x, CLW_X, dir, 0, m, k, j, i, s)) :
+                 HrPi(x, CLW_X, dir, c - 1, m, k, j, i, s)*
+                 HrLever(x, dir, c - 1, m, j, i, s));
+            *sm[4+c] += (s ? 1.0 : -1.0)*h*v*DivW(x, dir, m, k, j, i, s)*f;
+          }
+        }
       }
     }, Kokkos::Sum<Real>(q[0]), Kokkos::Sum<Real>(q[1]), Kokkos::Sum<Real>(q[2]),
        Kokkos::Sum<Real>(q[3]), Kokkos::Sum<Real>(q[4]), Kokkos::Sum<Real>(q[5]),
