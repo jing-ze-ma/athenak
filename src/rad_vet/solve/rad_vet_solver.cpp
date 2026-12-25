@@ -626,9 +626,9 @@ void RadiationVet::FaceBracket() {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::ApplyOperator
 //! \brief w(dst) = A w(src) over the active cells; src's exchange overlaps the inner
-//! cells (the cross flux is the xdonor's, in the right-hand side)
+//! cells (the cross flux is the xdonor's, in the right-hand side); div >= 0: over w(div)
 
-void RadiationVet::ApplyOperator(const int src, const int dst) {
+void RadiationVet::ApplyOperator(const int src, const int dst, const int div) {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
   const int is = indcs.is, js = indcs.js, ks = indcs.ks;
   auto wa = (src < cln_w.ns) ? cln_w.s : cln_w.o;   // (src's array, CLW_NS)
@@ -641,6 +641,8 @@ void RadiationVet::ApplyOperator(const int src, const int dst) {
   auto st = cln_st;
   const bool md = pmy_pack->pmesh->multi_d, td = pmy_pack->pmesh->three_d;
   const bool cub = pmy_pack->pmesh->use_cubed_sphere;
+  // (the division in the rows' own pass, but where a match or a mean follows the rows)
+  const bool dv = div >= 0 && !pmy_pack->pmesh->layered && !MlatSolve();
   const bool s7 = cln_st7;   // (7-point rows: the slots past 6 are zero, not read)
   auto f = KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
     Real a = 0.0;
@@ -653,11 +655,17 @@ void RadiationVet::ApplyOperator(const int src, const int dst) {
       }
       a += st(m,s,k-ks,j-js,i-is)*w(m,src,k+dk,j+dj,i+di);
     }
-    w(m,dst,k,j,i) = a;
+    w(m,dst,k,j,i) = dv ? a/w(m,div,k,j,i) : a;
   };
   OverlapFor("cln_apply_st", pmy_pack, true, f, fin);
   LayerOperatorMatch(src, dst);
   MlatMean(dst);
+  if (div < 0 || dv) return;
+  par_for("cln_scale", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, ks, indcs.ke, js,
+          indcs.je, is, indcs.ie,
+  KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+    w(m,dst,k,j,i) = w(m,dst,k,j,i)/w(m,div,k,j,i);
+  });
 }
 
 //----------------------------------------------------------------------------------------
@@ -1354,27 +1362,21 @@ int RadiationVet::SolveBiCGStab() {
       }
     });
   };
-  // w(dst) = w(a) * w(s)^p
-  auto scale = [&](const int dst, const int a, const int s, const Real p) {
-    par_for("cln_scale", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
-    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-      w(m,dst,k,j,i) = (p > 0.0) ? w(m,a,k,j,i)*w(m,s,k,j,i) : w(m,a,k,j,i)/w(m,s,k,j,i);
-    });
-  };
+  // (W^-1 and W in the passes that form their vectors: W A in the operator's, W^-1 p and
+  // W^-1 s (CLW_PW, M's argument) where p and s are updated)
   auto apply = [&](const int src, const int dst) {
-    ApplyOperator(src, dst);
-    if (bud) scale(dst, dst, CLW_SE, -1.0);
+    ApplyOperator(src, dst, bud ? CLW_SE : -1);
   };
   auto precondition = [&](const int src, const int dst) {
-    if (bud) {
-      scale(CLW_PW, src, CLW_SE, 1.0);
-      Precondition(CLW_PW, dst);
-    } else {
-      Precondition(src, dst);
-    }
+    Precondition(bud ? CLW_PW : src, dst);
   };
   MlatMean(CLW_X);
-  if (bud) scale(CLW_BW, CLW_B, CLW_SE, -1.0);
+  if (bud) {
+    par_for("cln_scale", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
+    KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
+      w(m,CLW_BW,k,j,i) = w(m,CLW_B,k,j,i)/w(m,CLW_SE,k,j,i);
+    });
+  }
   auto dots = [&](const int n, const std::array<int, 4> ab) {
     return GlobalDots(w, nc, n, ab);
   };
@@ -1511,6 +1513,7 @@ int RadiationVet::SolveBiCGStab() {
         w(m,sp+c,k,j,i) = w(m,sr+c,k,j,i)
                           + beta*(w(m,sp+c,k,j,i) - omega*w(m,sv+c,k,j,i));
       }
+      if (bud) w(m,CLW_PW,k,j,i) = w(m,sp,k,j,i)*w(m,CLW_SE,k,j,i);
     });
     precondition(sp, sy);
     apply(sy, sv);
@@ -1527,6 +1530,7 @@ int RadiationVet::SolveBiCGStab() {
         w(m,ss+c,k,j,i) = 1.0*w(m,sr+c,k,j,i) + ma*w(m,sv+c,k,j,i);
         s0 += w(m,ss+c,k,j,i)*w(m,ss+c,k,j,i);
       }
+      if (bud) w(m,CLW_PW,k,j,i) = w(m,ss,k,j,i)*w(m,CLW_SE,k,j,i);
     }, gs, gs);
     const Real s2 = ds[0];
     smx = ds[2];

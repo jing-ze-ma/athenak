@@ -552,7 +552,7 @@ class RadiationVet {
                  const int col, const int lim = -1);
   void CoarseSetup();
   void VCycle(const int l, const int src, const int dst);
-  void ApplyOperator(const int src, const int dst);
+  void ApplyOperator(const int src, const int dst, const int div = -1);
   int SolveBiCGStab();
   Real NewtonUpdate();
   Real VelocityUpdate();
