@@ -17,28 +17,26 @@
 namespace radvet {
 
 //----------------------------------------------------------------------------------------
-//! \fn VetTableOpacities
-//! \brief opacity = table: Rosseland and Planck means, bilinear in (log10 T, log10 rho)
-//! (K, g/cm^3). kappa_F = kappa_R (includes e-scattering), kappa_P = kappa_E (floor gas:
-//! the share of the mass above dfloor); with
-//! vet_scatter (tab.scat != 0): of = kappa_R - kappa_e, os = kappa_e (Ma+2026 eq. 7).
-//! \param[in]  tab   the two tables and their unit conversions
-//! \param[in]  d, t  density and temperature of the cell, code units
-//! \param[out] op,oe,of,os  the four opacities per unit mass, code units
+//! \struct VetTabSpot
+//! \brief a state's place in the tables' grid: the box and the weights in it (VetTabFind);
+//! Of: a table there, bilinear in the logarithms
+
+struct VetTabSpot {
+  int i, j;
+  Real fx, fy;
+  template <class TabT>
+  KOKKOS_INLINE_FUNCTION Real Of(const TabT &k) const {
+    return (1.0-fx)*((1.0-fy)*k(i,j) + fy*k(i,j+1))
+           +      fx *((1.0-fy)*k(i+1,j) + fy*k(i+1,j+1));
+  }
+};
+
+//! \fn VetTabFind
+//! \brief x = log10 T, y = log10 rho in the tables' units; outside the grid its edge
 
 KOKKOS_INLINE_FUNCTION
-void VetTableOpacities(const VetOpacTab &tab, const Real d, const Real t,
-                      Real &op, Real &oe, Real &of, Real &os) {
-  const Real tk = t*tab.tunit;
-  const Real dc = d*tab.dunit;
-  // both tables share the grid: logarithms, bisections and weights are formed once
-  const Real x = log10(tk), y = log10(dc);
+VetTabSpot VetTabFind(const VetOpacTab &tab, const Real x, const Real y) {
   const int nT = tab.nT, nD = tab.nD;
-  if (!(x == x && y == y)) {
-    ClampCount(tab.cnt, VET_CC_NAN);
-  } else if (x < tab.lT(0) || x > tab.lT(nT-1) || y < tab.lD(0) || y > tab.lD(nD-1)) {
-    ClampCount(tab.cnt, VET_CC_TAB);
-  }
   int i = 0, j = 0;
   Real fx = 0.0, fy = 0.0;
   if (!(x > tab.lT(0))) {
@@ -73,10 +71,34 @@ void VetTableOpacities(const VetOpacTab &tab, const Real d, const Real t,
     }
     fy = (y - tab.lD(j))/(tab.lD(j+1) - tab.lD(j));
   }
-  const Real lr = (1.0-fx)*((1.0-fy)*tab.kr(i,j) + fy*tab.kr(i,j+1))
-                +      fx *((1.0-fy)*tab.kr(i+1,j) + fy*tab.kr(i+1,j+1));
-  const Real lp = (1.0-fx)*((1.0-fy)*tab.kp(i,j) + fy*tab.kp(i,j+1))
-                +      fx *((1.0-fy)*tab.kp(i+1,j) + fy*tab.kp(i+1,j+1));
+  return {i, j, fx, fy};
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn VetTableOpacities
+//! \brief opacity = table: Rosseland and Planck means, bilinear in (log10 T, log10 rho)
+//! (K, g/cm^3). kappa_F = kappa_R (includes e-scattering), kappa_P = kappa_E (floor gas:
+//! the share of the mass above dfloor); with
+//! vet_scatter (tab.scat != 0): of = kappa_R - kappa_e, os = kappa_e (Ma+2026 eq. 7).
+//! \param[in]  tab   the two tables and their unit conversions
+//! \param[in]  d, t  density and temperature of the cell, code units
+//! \param[out] op,oe,of,os  the four opacities per unit mass, code units
+
+KOKKOS_INLINE_FUNCTION
+void VetTableOpacities(const VetOpacTab &tab, const Real d, const Real t,
+                      Real &op, Real &oe, Real &of, Real &os) {
+  const Real tk = t*tab.tunit;
+  const Real dc = d*tab.dunit;
+  // both tables share the grid: logarithms, bisections and weights are formed once
+  const Real x = log10(tk), y = log10(dc);
+  const int nT = tab.nT, nD = tab.nD;
+  if (!(x == x && y == y)) {
+    ClampCount(tab.cnt, VET_CC_NAN);
+  } else if (x < tab.lT(0) || x > tab.lT(nT-1) || y < tab.lD(0) || y > tab.lD(nD-1)) {
+    ClampCount(tab.cnt, VET_CC_TAB);
+  }
+  const VetTabSpot q = VetTabFind(tab, x, y);
+  const Real lr = q.Of(tab.kr), lp = q.Of(tab.kp);
   const Real kr = pow(10.0, lr);
   const Real kp = pow(10.0, lp);
   // rt:I (Ma et al. 2025): kE = kP, carried by the mass above the EOS dfloor (tab.dfl;
@@ -197,19 +219,29 @@ void VetCellOpacities(const int otype, const VetOpacTab &ot, const EosT &eos,
 struct VetKapLaw {
   int otype = 0;
   VetOpacTab ot;
-  EOS_Data eos;
+  Real dfl = 0.0, tfl = 0.0;
   Real kp = 0.0, ke = 0.0, kf = 0.0, ks = 0.0, rref = 1.0, tref = 1.0, aa = 0.0, bb = 0.0;
+  Real xt = 0.0, xd = 0.0, lk = 0.0;   // (the table's units, log10, log10, ln)
   VetKapLaw() = default;
-  VetKapLaw(const RadiationVet *pv, const EOS_Data &eos_) :
-    otype(pv->opacity_type), ot(pv->otab), eos(eos_),
+  VetKapLaw(const RadiationVet *pv, const EOS_Data &eos) :
+    otype(pv->opacity_type), ot(pv->otab), dfl(eos.dfloor), tfl(eos.tfloor),
     kp(pv->kappa_p), ke(pv->kappa_e), kf(pv->kappa_f), ks(pv->kappa_s),
     rref(pv->opac_rho_ref), tref(pv->opac_t_ref), aa(pv->opac_a), bb(pv->opac_b) {
-    ot.cnt = DvceArray1D<Real>();   // (a state no cell has: not one of the run's clamps)
+    if (otype == VET_OPAC_TABLE) {
+      xt = std::log10(ot.tunit);
+      xd = std::log10(ot.dunit);
+      lk = std::log(ot.kunit);
+    }
   }
   KOKKOS_INLINE_FUNCTION Real operator()(const Real lr, const Real l4t) const {
-    Real op, oe, of, os;
-    VetCellOpacities(otype, ot, eos, exp(lr), exp(0.25*l4t), kp, ke, kf, ks, rref, tref, aa,
-                     bb, op, oe, of, os);
+    if (otype == VET_OPAC_TABLE) {
+      // the Rosseland table's own ln: VetCellOpacities splits it into absorption and
+      // scattering, of the sum nothing changes
+      return M_LN10*VetTabFind(ot, l4t*(0.25/M_LN10) + xt, lr/M_LN10 + xd).Of(ot.kr) + lk;
+    }
+    Real op, oe, of, os;   // (as VetCellOpacities)
+    VetOpacities(otype, fmax(exp(lr), dfl), fmax(exp(0.25*l4t), tfl), kp, ke, kf, ks, rref,
+                 tref, aa, bb, op, oe, of, os);
     return log(fmax(of + os, 1.0e-300));
   }
 };
