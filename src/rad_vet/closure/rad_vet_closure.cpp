@@ -656,13 +656,8 @@ void RadiationVet::RaysNoBath() {
 //! this is H/J E.  Stored: h_c (RaysNoBath) and (H - h_c J)/J, the closure's moments in time
 //! and in the restart files; H the row's own at E = J.  The rays may hold light at the far
 //! end before the cells do (static rays: at once): of the part that does not follow E no
-//! more leaves than has arrived, the share E/J.  Or the cells hold light that the lines do
-//! not (a start's E): what is above J leaves with the cell's E at the lines' mean ratio H/J
-//! (EndOwn).  So at the row's own E the outflow is H/J E on both sides of E = J, linear in E
-//! as the light is, what does not follow E is at most the lines' own light and E stays > 0.
-//! (A share held at 1 above J left E > J by another law than E < J: E 11 % low beside the
-//! open face, order_time_cells.)  Both in one number carried on in time as the moments are:
-//! E/J up to 1, 2 - J/E above, 0 .. 2
+//! more leaves than has arrived, the share min(E/J, 1), carried on in time as the moments
+//! are and cut to 0 .. 1 (EndGiven)
 
 void RadiationVet::BathRows() {
   auto &indcs = pmy_pack->pmesh->mb_indcs;
@@ -681,8 +676,8 @@ void RadiationVet::BathRows() {
       const bool on = (h != 0.0 && x.cs(m,CLN_J,k,j,i) > 0.0);   // (else the one ratio)
       cs(m,b0,k,j,i) = on ? h : 0.0;
       cs(m,b0+1,k,j,i) = on ? EndOut(x, 0, m, k, j, i + s, s) - h : 0.0;
-      const Real e = fmax(iw_(m,VET_IW_EN,k,j,i), 0.0), jr = x.cs(m,CLN_J,k,j,i);
-      cs(m,b0+2,k,j,i) = !on ? 0.0 : (e > jr) ? 2.0 - jr/e : e/jr;
+      cs(m,b0+2,k,j,i) = on ? fmin(fmax(iw_(m,VET_IW_EN,k,j,i), 0.0)/x.cs(m,CLN_J,k,j,i),
+                                   1.0) : 0.0;
     }
   });
 }
