@@ -40,6 +40,8 @@ struct Mesh { int n1, n2, n3; double ta, dt, dp; std::vector<double> rf, tf, cf;
   double Om() const { return (cf[0] - cf[n2])*dp*m; }
   void Col(int c, int &j, int &k) const { j = c/m; k = c%m; }
   double Share(int j, int, int FL) const { return (cf[j] - cf[j+FL])*n2/(cf[0] - cf[n2]); }
+  // which of two pairs of neighbouring columns (c columns wide each) (j, k) is of
+  int Pair(int j, int, int FL, int c) const { return ((j/(FL*c) + 1)/2)&1; }   // (0 1 1 0: the theta mirror holds)
   // a start in the FL x FL cells from (j, k) on at the shares oj, ok of their solid angle, and the finest cell there
   Pt Begin(int &j, int &k, double oj, double ok, int FL) const {
     const double u2 = (cf[0] - (cf[j] + oj*(cf[j+FL] - cf[j])))/(cf[0] - cf[n2]), u3 = (k + ok*FL)/m, th = acos(cf[0] + u2*(cf[n2] - cf[0]));
@@ -70,7 +72,10 @@ struct Line { int64_t s0; int id, ns, core, e[2][3]; double wd, ue[2][3], xe[2][
 // are p^2 over its radius^2, up to the base's p, and they start in its cells, followed down to the base.  With the tangent
 // families numbered from the mesh's shell 0 a line then is the same one for every base below its own p: a moved base makes
 // lines longer or shorter, draws none anew, and shifts light only by the few lines between the two bases
-struct Rungs { std::vector<char> on; int f0 = -1, nc = 0, npsi = 0, nz = 0, thin = 0, base = 0, hang = 0, own = 0; double um = 0, da = 0, dl = 0;
+// bal: as many lines at 90 deg - psi as at psi: every other one of the core lines that share p and psi, and of the
+// tangent columns every other pair.  Then K_tt = K_pp in a shell's mean of any light that depends on mu alone (a tangent
+// family's partner used to be the next shell's, which a cell meets with another weight: K_tt - K_pp was 2-6e-2 of J)
+struct Rungs { std::vector<char> on; int f0 = -1, nc = 0, npsi = 0, nz = 0, thin = 0, base = 0, hang = 0, own = 0, bal = 0; double um = 0, da = 0, dl = 0;
   bool Stops(int f, int core, double mu) const { return f0 >= 0 && on[f] && core != 2 && mu > um; } };
 struct Set { std::vector<Line> ln; std::vector<Seg> sg; std::vector<double> wl; };
 
@@ -177,6 +182,7 @@ struct MeshCs { int n1, n2, n3; std::vector<double> rf, tn; std::vector<int> f; 
   double Om() const { return 4*M_PI/24; }
   void Col(int c, int &j, int &k) const { j = c/N2; k = c%N2; }
   double Share(int j, int k, int FL) const { return Solid(j, k, FL)*Cols()/Om()/FL; }
+  int Pair(int j, int k, int FL, int c) const { return ((j/FL + 1)/2 + (k/(FL*c) + 1)/2)&1; }
   Pt Begin(int &j, int &k, double oj, double ok, int FL) const {   // the shares: of the cells below xi, then below eta on that line
     const double x0 = tn[j], x1 = tn[j+FL], y0 = tn[k], y1 = tn[k+FL], om = Solid(j, k, FL); double a = x0, b = x1;
     for (int t = 0; t < 60; ++t) { const double m = 0.5*(a + b); (cubed_sphere::GnomonicSolidAngle(x0, m, y0, y1) < oj*om ? a : b) = m; }
@@ -354,7 +360,6 @@ std::vector<Line> Build(const M_ &M, int nc, int npsi, int nt_, int nthr, int nt
       const int lck = core ? lock : 1, ag = a0/lck, fb = ag*lck*h + qf + (core ? 0 : nc*(npsi/4)); double oj = fr(0.5 + q1*fb), ok = fr(0.5 + q2*fb); if (st) oj = 1 - oj; if (sf) ok = 1 - ok; if (core && lck > 1) { const double lo = (a0%lck + 0.5)/lck; oj = fr(oj + (st ? -lo : lo)); ok = fr(ok + (sf ? -lo : lo)); } if (!core) oj = ok = 0.5;   // tangent lines start at the cell centre: both mirrors hold
       if (!core && vol && a0 >= no && sh(a0) < g_.thin) { if (qf != num(a0)%h) { return; } wst = h; }
       double u0, u1 = (q + 0.5)/np;
-      if (vol) { double x = (qf + turn(core ? ag : num(a0)))/np; if (st) x = 0.5 - x; if (sf) x = 1 - x; u1 = x; }
       // p steps inside its stratum from one folded psi to the next (still one set for all cells): h times finer in p.
       // tangent strata: borders ((a/nt)^1.5) of the way from the cut to the top, thin ones next to the cut
       const double sb = (qf + 0.5)/h; if (core) { u0 = corep(ag, qf); if (g_.hang > 0) { wst = width(ag, qf)*nc*(npsi/4)/(rc*rc*lock); if (!(wst > 0)) { return; } } } else if (vol && a0 >= no) { u0 = yp[a0]; wst *= wp[a0]*nt; }
@@ -363,7 +368,11 @@ std::vector<Line> Build(const M_ &M, int nc, int npsi, int nt_, int nthr, int nt
       if (!M.f.empty()) { const double p = core ? 0 : sqrt(rc*rc + (R*R - rc*rc)*u0); int i = 0; while (M.rf[i+1] <= p) ++i; FL = M.f[i]; for (; i < M.n1; ++i) FL = std::min(FL, M.f[i]);
         if (j%FL || k0%FL) { return; }   // (no such start)
         wst *= FL; }
-      wst *= M.Share(j, k0, FL);   // (the cell's own solid angle)
+      double oc = M.Share(j, k0, FL);   // (the cell's own solid angle)
+      wst *= oc;
+      if (vol) { double t = turn(core ? ag : num(a0)); int qa = qf;
+        if (g_.bal && (core ? (lck > 1 && ((a0 % lck)&1)) : M.Pair(j, k0, FL, 1))) { qa = h - 1 - qf; t = 1 - t; }   // 90 deg - psi
+        double x = (qa + t)/np; if (st) x = 0.5 - x; if (sf) x = 1 - x; u1 = x; }
       const double p2 = core ? rc*rc*u0 : rc*rc + (R*R - rc*rc)*u0, psi = (core ? 2 : 1)*M_PI*u1, p = sqrt(p2);
       auto at = M.Begin(j, k0, oj, ok, FL);
       const int hg = core ? g_.hang : 0; const double r0 = M.rf[hg], mu = core ? sqrt(1 - p2/(r0*r0)) : 0.0, sm = sqrt(1 - mu*mu); double u[3] = {mu, sm*cos(psi), sm*sin(psi)};
