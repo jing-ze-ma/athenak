@@ -1068,7 +1068,7 @@ void RadiationVet::TrkSetup(int i0) {
     trk_set[0] = trk_set0[0]; trk_set[1] = trk_set0[1];
     rg.col = rg.ccol = nref;
     while (rg.col > 1 && (n2/fm) % rg.col != 0) {rg.col = rg.ccol = rg.col/2;}
-  } else if (std::getenv("TRK_ONE") != nullptr) {
+  } else if (std::getenv("TRK_ONE") != nullptr && !box) {   // (a box: TrkBoxSet)
     if (std::sscanf(std::getenv("TRK_ONE"), "%d,%d,%d,%d", one, one+1, one+2, one+3) != 4) {TrkFatal("TRK_ONE");}
     rg.fam = one[0]; rg.mix = 1;
     rg.band = (std::getenv("TRK_BAND") == nullptr || atoi(std::getenv("TRK_BAND")) != 0);
