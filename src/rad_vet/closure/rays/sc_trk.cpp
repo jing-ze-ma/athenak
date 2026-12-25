@@ -4890,6 +4890,12 @@ void RadiationVet::TrkTdInit() {
     vgd_tdrcyc = pmy_pack->pmesh->ncycle;   // (a redo of this step: HrTdRedo)
     vgd_tdrok = vgd_tdook;
     vgd_tdrot = vgd_tdot;
+  } else if (trk_old != 0 && !cln_insteady) {
+    // (I^0 made in a step, of a file without light or a start that is given: a redo makes it
+    // again, HrTdRedo.  Kept, the redo's first build walked it as an old light, with floats
+    // for S and its lag, and the closure moved by their rounding.  ClosureRedo keeps it: from
+    // the accepted try on, HrTdAccept)
+    vgd_tdrcyc = -2 - pmy_pack->pmesh->ncycle;
   }
   vgd_tdr = DvceArray5D<Real>();
   vgd_tdrh = HostArray5D<Real>();

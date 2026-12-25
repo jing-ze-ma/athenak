@@ -56,10 +56,17 @@ void RadiationVet::HrTdStart() {
 //! \brief a redo of a restart's first step (dt_retry, stage fallback): the checkpoints
 //! precede its load, so I^{n-1}'s flags (vgd_tdook, vgd_tdot; vgd_tdo is
 //! kept) are the file's again (TrkTdInit): else the redo ran without the one build's BDF2
-//! history (cs moving gas, a retried first step: restart 3e5).
+//! history (cs moving gas, a retried first step: restart 3e5). Without light in the file:
+//! the discarded try's I^0 goes, so that the redo's first build makes it again and takes the
+//! same closure (kept, the build would read I^0's moments instead)
 
 void RadiationVet::HrTdRedo() {
   if (trk_old != 0 && cln_poisonon) {TrkTdPoison();}
+  if (vgd_tdrcyc == -2 - pmy_pack->pmesh->ncycle) {
+    vgd_tds = RayArr5D();
+    vgd_tdp = RayArr5D();
+    return;
+  }
   if (vgd_tdrcyc != pmy_pack->pmesh->ncycle) return;
   vgd_tdook = vgd_tdrok;
   vgd_tdot = vgd_tdrot;
