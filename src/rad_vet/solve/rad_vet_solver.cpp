@@ -199,11 +199,16 @@ bool FaceLightOf(const SA &x, const int n, const int m, const int k,
   Real gl = 0.0, gr = 0.0, hl = 0.0, hr = 0.0;
   Real cl = 0.0, cr = 0.0;   // (the emitted part of each side, 1 opaque)
   Real ql = 0.0, qr = 0.0;
+  // (e^-h and (1 - e^-h)/h; past 40 the 1 stands alone, past 745 e^-h is 0: the same bits)
+  auto dim = [](const Real t, const Real h, Real &e, Real &p) {
+    e = (t > 700.0) ? 0.0 : exp(-h);
+    p = (t > 40.0) ? 1.0/h : ((h > 1.0e-6) ? -expm1(-h)/h : 1.0);
+  };
   for (int d = 0; d < 4; ++d) {
     const Real u = mu[d], a = 0.5*wm[d]*u, h0 = tl/u, h1 = tr/u;
-    const Real e0 = exp(-h0), e1 = exp(-h1);
-    const Real p0 = (h0 > 1.0e-6) ? -expm1(-h0)/h0 : 1.0;
-    const Real p1 = (h1 > 1.0e-6) ? -expm1(-h1)/h1 : 1.0;
+    Real e0, e1, p0, p1;
+    dim(tl, h0, e0, p0);
+    dim(tr, h1, e1, p1);
     const Real b = dl*fr*(1.0 - p0) + dr*fl*(1.0 - p1);
     gl += a*(dl*(1.0 - e0) - b);
     gr += a*(dr*(1.0 - e1) - b);
@@ -289,6 +294,8 @@ static void SbracketDir(const SA *px, const FaceTabGrid &g, const bool mgj, cons
       }
       return;
     }
+    // (w = 0, an opaque face: no share of the rays, whose g+- every reader takes times w)
+    if (!(x.fc[n](m,CLF_W,k,j,i) > 0.0)) return;
     // the rays' J also below closure_ray_min E (a diagonal beam's side cells)
     const Real jl = x.cs(m,CLN_JR,k-dk,j-dj,i-di), jr = x.cs(m,CLN_JR,k,j,i);
     Real fy = RayFace(x, n, m, k, j, i);   // (the rays' face flux)

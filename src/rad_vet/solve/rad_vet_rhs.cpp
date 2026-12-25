@@ -12,6 +12,14 @@
 //!  calls into: rad_vet_bvals.cpp, rad_vet_seam.cpp, rad_vet_init.cpp,
 //!    rad_vet_ledger.cpp, rad_vet_reference.cpp
 
+//!  The faces' kernels compile beside this file (nvcc takes one thread a file):
+//!  rad_vet_rhs_p1.cpp, _p2.cpp set VET_RHS_PART and include it.  Part 0 only declares
+//!  their launchers, so one missing from a part's list is a link error.
+
+#ifndef VET_RHS_PART
+#define VET_RHS_PART 0
+#endif
+
 #include <cmath>
 #include <cstdio>
 #include <limits>
@@ -36,6 +44,7 @@
 
 namespace radvet {
 
+#if VET_RHS_PART == 0
 // cln_rhs's CUDA blocks of 256 per SM (build override as ATHENA_LB_* in
 // rad_vet_args.hpp; a cap changes only register allocation and occupancy: bitwise)
 #ifndef ATHENA_LB_RHS
@@ -388,6 +397,9 @@ void RadiationVet::RightHandSide(const bool beta, const bool lat, const bool fac
   });
 }
 
+#endif  // VET_RHS_PART == 0
+
+#if VET_RHS_PART > 0
 //----------------------------------------------------------------------------------------
 //! \fn void RhsFaceBody
 //! \brief RhsFaces' work on face (k,j,i) normal to n: args x, source args xr
@@ -413,6 +425,7 @@ void RhsFaceBody(const SA &x, const SR &xr, const int m, const int k, const int 
   x.fc[n](m,CLF_SR,k,j,i) = FaceSource(x, n, m, k, j, i,
                                        xsp ? u : nullptr, &pre);
 }
+#endif  // VET_RHS_PART > 0
 
 //----------------------------------------------------------------------------------------
 //! \fn void RhsFacesDir, RhsFacesEnd
@@ -425,7 +438,13 @@ void RhsFaceBody(const SA &x, const SR &xr, const int m, const int k, const int 
 struct RhsFaceGrid {int nmb1, ks, ke, js, je, is, ie;};
 
 template <int n, typename SA, typename SR>
-static void RhsFacesDir(const SA *px, const SR *pxr, const RhsFaceGrid &g) {
+void RhsFacesDir(const SA *px, const SR *pxr, const RhsFaceGrid &g);
+template <int n, typename SA, typename SR>
+void RhsFacesEnd(const SA *px, const SR *pxr, const RhsFaceGrid &g);
+
+#if VET_RHS_PART > 0
+template <int n, typename SA, typename SR>
+void RhsFacesDir(const SA *px, const SR *pxr, const RhsFaceGrid &g) {
   static_assert(SA::inr && SR::inr, "inner faces' args");
   SolveFor<4, ATHENA_LB_RHSAF>("cln_rhsaf", g.nmb1, g.ks+(n == 2), g.ke, g.js+(n == 1),
                                g.je, g.is+(n == 0), g.ie,
@@ -435,7 +454,7 @@ static void RhsFacesDir(const SA *px, const SR *pxr, const RhsFaceGrid &g) {
 }
 
 template <int n, typename SA, typename SR>
-static void RhsFacesEnd(const SA *px, const SR *pxr, const RhsFaceGrid &g) {
+void RhsFacesEnd(const SA *px, const SR *pxr, const RhsFaceGrid &g) {
   const int lo = (n == 0) ? g.is : ((n == 1) ? g.js : g.ks);
   const int hi = (n == 0) ? g.ie + 1 : ((n == 1) ? g.je + 1 : g.ke + 1);
   SolveFor<4, ATHENA_LB_RHSAF>("cln_rhsafe", g.nmb1, (n == 2) ? 0 : g.ks,
@@ -448,7 +467,28 @@ static void RhsFacesEnd(const SA *px, const SR *pxr, const RhsFaceGrid &g) {
                    (n == 0) ? f : i);
   });
 }
+// (WithCase's three cases)
+#define VET_RHS_FACES(n, C) \
+  template void RhsFacesDir<n>(decltype(C::As<0, true>(nullptr)), \
+                               decltype(C::As<2, true>(nullptr)), const RhsFaceGrid &); \
+  template void RhsFacesEnd<n>(decltype(C::As(nullptr)), decltype(C::As<2>(nullptr)), \
+                               const RhsFaceGrid &)
+#if VET_RHS_PART == 1
+VET_RHS_FACES(0, AnyCase);
+VET_RHS_FACES(1, AnyCase);
+VET_RHS_FACES(2, AnyCase);
+#else
+VET_RHS_FACES(0, StarCase<false>);
+VET_RHS_FACES(1, StarCase<false>);
+VET_RHS_FACES(2, StarCase<false>);
+VET_RHS_FACES(0, StarCase<true>);
+VET_RHS_FACES(1, StarCase<true>);
+VET_RHS_FACES(2, StarCase<true>);
+#endif
+#undef VET_RHS_FACES
+#endif  // VET_RHS_PART > 0
 
+#if VET_RHS_PART == 0
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::RhsFaces
 //! \brief the right-hand side's face sources (CLF_SR). (F^H of the iterate, once made here
@@ -727,5 +767,6 @@ void RadiationVet::FaceDonor(const bool first, const bool lat) {
   });
   cln_xd_on = true;
 }
+#endif  // VET_RHS_PART == 0
 
 }  // namespace radvet

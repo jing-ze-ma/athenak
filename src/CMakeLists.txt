@@ -193,6 +193,8 @@ add_executable(
         rad_vet/closure/rad_vet_closure_rays.cpp
         rad_vet/limits/rad_vet_fct.cpp
         rad_vet/solve/rad_vet_flux.cpp
+        rad_vet/solve/rad_vet_flux_p1.cpp
+        rad_vet/solve/rad_vet_flux_p2.cpp
         rad_vet/solve/rad_vet_seam.cpp
         rad_vet/matter/rad_vet_gas.cpp
         rad_vet/matter/rad_vet_reference.cpp
@@ -210,10 +212,15 @@ add_executable(
         rad_vet/params/rad_vet_params_matter.cpp
         rad_vet/io/rad_vet_restart.cpp
         rad_vet/solve/rad_vet_rhs.cpp
+        rad_vet/solve/rad_vet_rhs_p1.cpp
+        rad_vet/solve/rad_vet_rhs_p2.cpp
         rad_vet/solve/rad_vet_solver.cpp
         rad_vet/solve/rad_vet_steady.cpp
         rad_vet/rad_vet_tasks.cpp
         rad_vet/solve/rad_vet_update.cpp
+        rad_vet/solve/rad_vet_update_p1.cpp
+        rad_vet/solve/rad_vet_update_p2.cpp
+        rad_vet/solve/rad_vet_update_p3.cpp
         rad_vet/closure/rays/sc_build.cpp
         rad_vet/closure/rays/sc_cart_setup.cpp
         rad_vet/closure/rays/sc_setup.cpp

@@ -10,6 +10,14 @@
 //!  called from: rad_vet_newton.cpp, rad_vet_update.cpp, rad_vet_tasks.cpp
 
 #include <algorithm>
+//!  Its largest kernels compile beside this file (nvcc takes one thread a file):
+//!  rad_vet_flux_p1.cpp, _p2.cpp set VET_HR_PART and include it.  Part 0 only declares
+//!  their launchers, so one missing from a part's list is a link error.
+
+#ifndef VET_HR_PART
+#define VET_HR_PART 0
+#endif
+
 #include <cmath>
 #include <cstdio>
 #include <functional>
@@ -42,8 +50,13 @@ namespace radvet {
 struct HrFaceGrid {int nmb1, is, js, ks, n1, n2, n3;};
 
 template <int n, typename SA>
-static void HrPiFacesDir(const SA *px, const int e, const DvceArray5D<Real> &pq,
-                         const HrFaceGrid &g) {
+void HrPiFacesDir(const SA *px, const int e, const DvceArray5D<Real> &pq,
+                  const HrFaceGrid &g);
+
+#if VET_HR_PART == 2
+template <int n, typename SA>
+void HrPiFacesDir(const SA *px, const int e, const DvceArray5D<Real> &pq,
+                  const HrFaceGrid &g) {
   constexpr int di = (n == 0), dj = (n == 1), dk = (n == 2);
   const int nl = (n == 0) ? g.is + g.n1 : ((n == 1) ? g.js + g.n2 : g.ks + g.n3);
   auto pq_ = pq;
@@ -57,7 +70,21 @@ static void HrPiFacesDir(const SA *px, const int e, const DvceArray5D<Real> &pq,
     for (int c = 0; c < 3; ++c) pq_(m,3*n+c,k,j,i) = p[c];
   });
 }
+// (WithCase's three cases)
+#define VET_HR_PI(C) \
+  template void HrPiFacesDir<0>(decltype(C::As(nullptr)), const int, \
+                                const DvceArray5D<Real> &, const HrFaceGrid &); \
+  template void HrPiFacesDir<1>(decltype(C::As(nullptr)), const int, \
+                                const DvceArray5D<Real> &, const HrFaceGrid &); \
+  template void HrPiFacesDir<2>(decltype(C::As(nullptr)), const int, \
+                                const DvceArray5D<Real> &, const HrFaceGrid &)
+VET_HR_PI(AnyCase);
+VET_HR_PI(StarCase<false>);
+VET_HR_PI(StarCase<true>);
+#undef VET_HR_PI
+#endif  // VET_HR_PART == 2
 
+#if VET_HR_PART == 0
 //----------------------------------------------------------------------------------------
 //! \fn void HrPiLayerFaces
 //! \brief HrCellFlux's x1 face momentum fluxes of a layered mesh into pf (sph: slot 2
@@ -85,6 +112,9 @@ static void HrPiLayerFaces(const SA *px, const int e, const DvceArray5D<Real> &p
   });
 }
 
+#endif  // VET_HR_PART == 0
+
+#if VET_HR_PART != 1
 //----------------------------------------------------------------------------------------
 //! \fn void HrFluxX1Faces
 //! \brief x.bkff: the energy flux of E = work vector e
@@ -92,8 +122,13 @@ static void HrPiLayerFaces(const SA *px, const int e, const DvceArray5D<Real> &p
 //! into slot fx of pq: HrRow's target of the radial F.  The other faces are not written
 
 template <typename SA>
-static void HrFluxX1Faces(const SA *px, const int e, const DvceArray5D<Real> &pq,
-                          const int fx, const HrFaceGrid &g) {
+void HrFluxX1Faces(const SA *px, const int e, const DvceArray5D<Real> &pq,
+                   const int fx, const HrFaceGrid &g);
+
+#if VET_HR_PART == 2
+template <typename SA>
+void HrFluxX1Faces(const SA *px, const int e, const DvceArray5D<Real> &pq,
+                   const int fx, const HrFaceGrid &g) {
   auto pq_ = pq;
   const int nl = g.is + g.n1;
   SolveFor("cln_hrfx", g.nmb1, g.ks, g.ks+g.n3-1, g.js, g.js+g.n2-1, g.is, nl,
@@ -106,6 +141,14 @@ static void HrFluxX1Faces(const SA *px, const int e, const DvceArray5D<Real> &pq
     }
   });
 }
+// (WithCase's three cases)
+#define VET_HR_FX(C) template void HrFluxX1Faces(decltype(C::As(nullptr)), const int, \
+    const DvceArray5D<Real> &, const int, const HrFaceGrid &)
+VET_HR_FX(AnyCase);
+VET_HR_FX(StarCase<false>);
+VET_HR_FX(StarCase<true>);
+#undef VET_HR_FX
+#endif
 
 //----------------------------------------------------------------------------------------
 //! \struct HrRow
@@ -328,6 +371,38 @@ struct HrRow {
   }
 };
 
+//! \brief HrRow's launch over the nt cells (the kernels compile in part 2); prt: with the
+//! printed sums dp
+template <typename SA>
+void HrRowRun(const HrRow<SA> &row, const int nt, const bool prt, Real *dp);
+
+#if VET_HR_PART == 2
+#ifndef ATHENA_LB_HRCF   // (build-time register cap of the rows)
+#define ATHENA_LB_HRCF 2
+#endif
+template <typename SA>
+void HrRowRun(const HrRow<SA> &row, const int nt, const bool prt, Real *dp) {
+  using HrPol = Kokkos::RangePolicy<DevExeSpace,
+                                    Kokkos::LaunchBounds<256, ATHENA_LB_HRCF>>;
+  if (prt) {
+    Kokkos::parallel_reduce("cln_hrcf", HrPol(DevExeSpace(), 0, nt), row, dp[0], dp[1],
+                            dp[2]);
+  } else {
+    Kokkos::parallel_for("cln_hrcf", HrPol(DevExeSpace(), 0, nt), row);
+  }
+}
+// (WithCase's three cases)
+#define VET_HR_ROW(C) template void HrRowRun(const HrRow< \
+    std::remove_const_t<std::remove_pointer_t<decltype(C::As(nullptr))>>> &, const int, \
+    const bool, Real *)
+VET_HR_ROW(AnyCase);
+VET_HR_ROW(StarCase<false>);
+VET_HR_ROW(StarCase<true>);
+#undef VET_HR_ROW
+#endif
+#endif  // VET_HR_PART != 1
+
+#if VET_HR_PART == 0
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrCellFlux
 //! \brief the qd LO: with E = work vector e, the cell F of
@@ -395,22 +470,12 @@ void RadiationVet::HrCellFlux(const int e, const bool diag) {
     });
   }
   const int nt = (nmb1 + 1)*n3*n2*n1;
-#ifndef ATHENA_LB_HRCF   // (build-time register cap of the rows)
-#define ATHENA_LB_HRCF 2
-#endif
-  using HrPol = Kokkos::RangePolicy<DevExeSpace,
-                                    Kokkos::LaunchBounds<256, ATHENA_LB_HRCF>>;
   auto rows = [&](const auto &xa) {
     using SA = std::decay_t<decltype(xa)>;
     HrRow<SA> row{xa, e, is, js, ks, n1, n2, n3, q, h, stg, slopes, u0_, inc,
                   kk, pf, pq};
     row.fx = sx;
-    if (prt) {
-      Kokkos::parallel_reduce("cln_hrcf", HrPol(DevExeSpace(), 0, nt), row, dp[0], dp[1],
-                              dp[2]);
-    } else {
-      Kokkos::parallel_for("cln_hrcf", HrPol(DevExeSpace(), 0, nt), row);
-    }
+    HrRowRun(row, nt, prt, dp);
   };
   WithCase(x, [&](auto c) {rows(*c.As(&x));});
   // flux_cone: |F| <= c E (E of work vector e), F scaled towards 0 as the old trunk's
@@ -516,8 +581,14 @@ void RadiationVet::FluxConeBook(const DvceArray5D<Real> &fx, const bool wb) {
 //! RhsFacesDir): F = Phi, the memory F_v = the flux at w = 0 (args xz) and its slope
 
 template <int n, typename SA, typename SZ>
-static void HrFaceFDir(const SA *px, const SZ *pz, const HrFaceGrid &g, const bool dok,
-                       const int kd, const bool phr) {
+void HrFaceFDir(const SA *px, const SZ *pz, const HrFaceGrid &g, const bool dok,
+                const int kd, const bool phr);
+#endif  // VET_HR_PART == 0
+
+#if VET_HR_PART == 1
+template <int n, typename SA, typename SZ>
+void HrFaceFDir(const SA *px, const SZ *pz, const HrFaceGrid &g, const bool dok,
+                const int kd, const bool phr) {
   constexpr int di = (n == 0), dj = (n == 1), dk = (n == 2);
   SolveFor("cln_hrff", g.nmb1, g.ks, g.ks+g.n3-1+dk, g.js, g.js+g.n2-1+dj, g.is,
            g.is+g.n1-1+di,
@@ -533,7 +604,23 @@ static void HrFaceFDir(const SA *px, const SZ *pz, const HrFaceGrid &g, const bo
     fc(m,CLF_N,k,j,i) = f;
   });
 }
+// (WithCase's three cases)
+#define VET_HR_FF(n, C) template void HrFaceFDir<n>( \
+    decltype(C::As<2>(nullptr)), decltype(C::As<3>(nullptr)), const HrFaceGrid &, \
+    const bool, const int, const bool)
+VET_HR_FF(0, AnyCase);
+VET_HR_FF(1, AnyCase);
+VET_HR_FF(2, AnyCase);
+VET_HR_FF(0, StarCase<false>);
+VET_HR_FF(1, StarCase<false>);
+VET_HR_FF(2, StarCase<false>);
+VET_HR_FF(0, StarCase<true>);
+VET_HR_FF(1, StarCase<true>);
+VET_HR_FF(2, StarCase<true>);
+#undef VET_HR_FF
+#endif  // VET_HR_PART == 1
 
+#if VET_HR_PART == 0
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::HrFaceF
 //! \brief at WriteBack: each face's F (CLF_N, WriteBack's f0x) is the energy flux Phi
@@ -771,5 +858,6 @@ void RadiationVet::HrBooks(const int phase) {
                 pmy_pack->pmesh->ncycle, t2_solve, (st[0] - st[1])/((st[2] > 0.0) ? st[2] : 1.0), sc0);
   }
 }
+#endif  // VET_HR_PART == 0
 
 }  // namespace radvet

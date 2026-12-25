@@ -450,6 +450,9 @@ Real PressShare(const SA &x, const int dir, const int m, const int k, const int 
   HcTauW(x, dir, m, k, j, i, wl, wr, tg);
   const Real tt = tg[0] + tg[1];
   if (!(tt > 0.0)) return 0.5;
+  // (opaque halves: T < e^-42, below the round-off of 1 and of the share: the same bits)
+  const Real wt = (lo ? tg[0] : tg[1])/tt;
+  if (tt > 40.0 && wt > 2.0e-3) return wt;
   Real t = 0.0;
   for (int n = 0; n < 4; ++n) t += 3.0*wm[n]*mu[n]*mu[n]*exp(-tt/mu[n]);
   return 0.5*t + (1.0 - t)*(lo ? tg[0] : tg[1])/tt;

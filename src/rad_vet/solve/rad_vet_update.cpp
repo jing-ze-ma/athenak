@@ -9,9 +9,17 @@
 //!  called from: rad_vet_tasks.cpp
 //!  calls into: rad_vet.cpp, rad_vet_bvals.cpp, rad_vet_fct.cpp, rad_vet_flux.cpp,
 //!    rad_vet_seam.cpp, rad_vet_init.cpp, rad_vet_ledger.cpp
+//!  The largest kernels compile beside this file (nvcc takes one thread a file):
+//!  rad_vet_update_p1.cpp .. _p3.cpp set VET_WB_PART and include it.  Part 0 only
+//!  declares their two launchers, so one missing from a part's list is a link error.
+
+#ifndef VET_WB_PART
+#define VET_WB_PART 0
+#endif
 
 #include <cmath>
 #include <cstdio>
+#include <type_traits>
 
 #include "athena.hpp"
 #include "globals.hpp"
@@ -35,6 +43,7 @@
 
 namespace radvet {
 
+#if VET_WB_PART < 2
 //! \brief the radial component of a vector v in the components of
 //! FaceFrameGasMomentum (spherical polar: v[0]; the cubed sphere: r_hat . v)
 
@@ -44,7 +53,9 @@ static Real RadialPart(const SolveArgs &x, const int m, const int k, const int j
   if (!x.cub) return v[0];
   return x.g(m,CLG_R,k,j,i)*v[0] + x.g(m,CLG_R+1,k,j,i)*v[1] + x.g(m,CLG_R+2,k,j,i)*v[2];
 }
+#endif
 
+#if VET_WB_PART == 0
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::UpdateState
 //! \brief the new state (WriteBack)
@@ -55,6 +66,7 @@ void RadiationVet::UpdateState(const SolvePass &p) {
   cln_dok = (p.nit >= 0);
   WriteBack();
 }
+#endif  // VET_WB_PART
 
 //----------------------------------------------------------------------------------------
 //! \fn void WbCrossFaces
@@ -64,8 +76,13 @@ void RadiationVet::UpdateState(const SolvePass &p) {
 struct WbFaceGrid {int nmb1, ks, ke, js, je, is, ie;};
 
 template <int n, typename SI, typename SE>
-static void WbCrossFaces(const SI *pi, const SE *pe, const DvceArray5D<Real> &v,
-                         const WbFaceGrid &g) {
+void WbCrossFaces(const SI *pi, const SE *pe, const DvceArray5D<Real> &v,
+                  const WbFaceGrid &g);
+
+#if VET_WB_PART > 1
+template <int n, typename SI, typename SE>
+void WbCrossFaces(const SI *pi, const SE *pe, const DvceArray5D<Real> &v,
+                  const WbFaceGrid &g) {
   static_assert(SI::inr, "inner faces' args");
   auto v_ = v;
   SolveFor("cln_wbxc", g.nmb1, g.ks+(n == 2), g.ke, g.js+(n == 1), g.je, g.is+(n == 0),
@@ -85,6 +102,26 @@ static void WbCrossFaces(const SI *pi, const SE *pe, const DvceArray5D<Real> &v,
     v_(m,n,k,j,i) = FaceFluxBody<n>(*pe, CLW_X, n, m, k, j, i, true);
   });
 }
+// (WithCase's three cases)
+#define VET_WB_CROSS(n, C) template void WbCrossFaces<n>( \
+    decltype(C::As<2, true>(nullptr)), decltype(C::As<2>(nullptr)), \
+    const DvceArray5D<Real> &, const WbFaceGrid &)
+#if VET_WB_PART == 2
+VET_WB_CROSS(0, AnyCase);
+VET_WB_CROSS(1, AnyCase);
+VET_WB_CROSS(2, AnyCase);
+#else
+VET_WB_CROSS(0, StarCase<false>);
+VET_WB_CROSS(1, StarCase<false>);
+VET_WB_CROSS(2, StarCase<false>);
+VET_WB_CROSS(0, StarCase<true>);
+VET_WB_CROSS(1, StarCase<true>);
+VET_WB_CROSS(2, StarCase<true>);
+#endif
+#undef VET_WB_CROSS
+#endif  // VET_WB_PART > 1
+
+#if VET_WB_PART < 2
 
 //----------------------------------------------------------------------------------------
 //! \struct WbCell
@@ -421,6 +458,34 @@ struct WbCell {
     for (int d = 0; d < 3; ++d) u0_(m,VET_F1+d,k,j,i) = hv[d];
   }
 };
+
+//! \brief WbCell's launch over the cells (the kernels compile in part 1)
+template <typename SA, typename SH, bool prb>
+void WbCellRun(const WbCell<SA, SH, prb> &f, const int nmb1, const int ke, const int je,
+               const int ie);
+
+#if VET_WB_PART == 1
+template <typename SA, typename SH, bool prb>
+void WbCellRun(const WbCell<SA, SH, prb> &f, const int nmb1, const int ke, const int je,
+               const int ie) {
+  SolveFor(prb ? "cln_wbprb" : "cln_wbcell", nmb1, f.ks, ke, f.js, je, f.is, ie, f);
+}
+// (WithCase's three cases)
+#define VET_WB_CELL(C, prb) template void WbCellRun(const WbCell< \
+    std::remove_const_t<std::remove_pointer_t<decltype(C::As(nullptr))>>, \
+    std::remove_const_t<std::remove_pointer_t<decltype(C::As<1>(nullptr))>>, prb> &, \
+    const int, const int, const int, const int)
+VET_WB_CELL(AnyCase, false);
+VET_WB_CELL(AnyCase, true);
+VET_WB_CELL(StarCase<false>, false);
+VET_WB_CELL(StarCase<false>, true);
+VET_WB_CELL(StarCase<true>, false);
+VET_WB_CELL(StarCase<true>, true);
+#undef VET_WB_CELL
+#endif
+#endif  // VET_WB_PART < 2
+
+#if VET_WB_PART == 0
 
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::WriteBack
@@ -775,8 +840,7 @@ void RadiationVet::WriteBack() {
     f.hret = hret;
     f.dinf = dinf;
     f.slopes = slopes;
-    SolveFor(decltype(pr)::value ? "cln_wbprb" : "cln_wbcell", nmb1, ks, ke, js, je, is,
-             ie, f);
+    WbCellRun(f, nmb1, ke, je, ie);
   };
   auto wbc = [&](auto pr) {
     WithCase(x, [&](auto c) {cells(c.As(px), c.template As<1>(pxh), pr);});
@@ -1274,5 +1338,6 @@ bool RadiationVet::DbgReject(const int at) {
   if (r) cln_dbgrej = -1;
   return r;
 }
+#endif  // VET_WB_PART == 0
 
 }  // namespace radvet

@@ -4877,8 +4877,8 @@ void RadiationVet::TrkTdInit() {
   const TrkCells ce = D.ce;
   const bool rf = HrTdFileFits();
   if (pmy_pack->pmesh->ncycle > 0 && !rf && trk_old != 0 && D.me == 0) {
-    std::printf("<rad_vet> NOTE ray_trk: the restart file has no I^n of these lines, "
-                "they start from the restart state\n");
+    std::printf("<rad_vet> NOTE ray_trk: no stored light at this step's start: the restart file "
+                "has no I^n of these lines, they start from the restart state\n");
   }
   if (trk_old == 0) {   // (static lines: none held)
     vgd_tds = RayArr5D("trk_old", 1, 1, 1, 1, 1);
@@ -5029,8 +5029,8 @@ void RadiationVet::TrkLagRead() {
   MPI_Allreduce(MPI_IN_PLACE, &ok, 1, MPI_CXX_BOOL, MPI_LAND, MPI_COMM_WORLD);
 #endif
   if (!ok && D.me == 0) {
-    std::printf("<rad_vet> NOTE ray_trk: the restart file has no lag of the light on these "
-                "lines: it starts settled\n");
+    std::printf("<rad_vet> NOTE ray_trk: no stored light at this step's start: the restart file "
+                "has no lag of the light on these lines, it starts settled\n");
   }
   const int64_t n = 4*static_cast<int64_t>(D.pt.n)*D.nh;
   const int64_t nt = trk_rst1 ? n : 4*D.pt.na*D.nh, s0 = trk_rst1 ? 0 : 4*D.pt.a0*D.nh;
