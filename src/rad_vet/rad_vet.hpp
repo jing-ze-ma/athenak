@@ -1377,7 +1377,7 @@ class RadiationVet {
   ParameterInput *pin_trk_ = nullptr;
   std::vector<int> trk_faces;   // the rungs, on whole mesh's shells
   void TrkRungMove();
-  // TRK_ONE's families at the star's edge (trk::Edges): the starts beside the ladder's, on the
+  // TRK_ONE's families at the star's edge (trk::Edges): where one starts, on the
   // whole mesh's shells (in the restart file), known or not; the ladder's step; the change of
   // light over a family (0: none); the mesh's radial faces
   std::vector<int> trk_rim, trk_0e;

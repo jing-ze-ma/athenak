@@ -328,14 +328,15 @@ void Merge(const M_ &M, std::vector<Line> &ln, const Rungs &g, int nthr, int me,
 // a family by the ladder R exp(-n fd) starts at shell i of the faces rf
 inline bool Step(const std::vector<double> &rf, double fd, int i) { auto l = [&](int k) { return (int)floor(log(rf.back()/rf[k])/fd + 1e-9); }; return l(i) > l(i+1); }
 // The light of a line depends on its p most at the star's edge, where the depth of the shells along it falls below 1: from 1 to 0
-// over a few shells.  Edges: the further shells where a family starts, so that this light, I (the mean one of the lines tangent to
-// each shell, RadiationVet::TrkEdgeLight), differs by no more than dI over a family; EdgeStep: the largest difference with those of e
-// over a family of more than one shell (one shell cannot be cut)
-inline std::vector<int> Edges(const std::vector<double> &rf, const std::vector<double> &I, double fd, double dI) {
-  std::vector<int> o; const int n = rf.size() - 1; for (int i = n - 1, e = n; i >= 0; --i) { if (i + 1 < e && fabs(I[i] - I[e]) > dI) { o.insert(o.begin(), i + 1); e = i + 1; } if (Step(rf, fd, i)) e = i; }
-  return o; }
-inline double EdgeStep(const std::vector<double> &rf, const std::vector<double> &I, double fd, const std::vector<int> &e) {
-  const int n = rf.size() - 1; double m = 0, u = I[n]; for (int i = n - 1, o = n; i >= 0; --i) if (i == 0 || Step(rf, fd, i) || std::find(e.begin(), e.end(), i) != e.end()) { if (o > i + 1) m = std::max(m, fabs(I[i] - u)); u = I[i]; o = i; }
+// over a few shells.  Edges: the shells where a family starts: the ladder, and further ones so that this light, I (the mean one of the
+// lines tangent to each shell, RadiationVet::TrkEdgeLight), differs by no more than dI over a family.  In the clear gas above
+// (I < dI) the light has no edge left to follow and the ladder is ck times coarser, a part of the fine one.  EdgeStep: the largest
+// difference with those starts, e, over a family of more than one shell (one shell cannot be cut)
+inline std::vector<int> Edges(const std::vector<double> &rf, const std::vector<double> &I, double fd, double dI, double ck) {
+  std::vector<int> o; const int n = rf.size() - 1; for (int i = n - 1, e = n; i >= 0; --i) { if (i + 1 < e && fabs(I[i] - I[e]) > dI) { o.push_back(i + 1); e = i + 1; } if (i == 0 || Step(rf, fd*(I[i] < dI ? ck : 1.0), i)) { o.push_back(i); e = i; } }
+  std::reverse(o.begin(), o.end()); return o; }
+inline double EdgeStep(const std::vector<double> &I, const std::vector<int> &e) {
+  double m = 0; int o = I.size() - 1; for (size_t q = e.size(); q-- > 0; o = e[q]) if (o > e[q] + 1) m = std::max(m, fabs(I[e[q]] - I[o]));
   return m; }
 // A line stands for the lines whose p^2 lies in [y0, y1).  In a shell only those with p below its outer radius are there, each on
 // a path of its own: the line's paths there are scaled to their mean, so that the lines' paths fill every shell's volume, from
@@ -356,8 +357,8 @@ std::vector<Line> Build(const M_ &M, int nc, int npsi, int nt_, int nthr, int nt
   const bool vol = nt_ <= 0, pair = nt_ == 0; const int fm = vol ? g_.fam : 0, f1 = fm > 0 ? fm - g_.base%fm : 0;
   // (fam < 0: a family where the ladder R exp(-n fd), the same for any base, has a step, or at every shell where those are thicker)
   std::vector<int> fs, fn;
-  // (and at the shells edge: Edges.  Numbered from the top down)
-  if (fm < 0) { for (int i = M.n1 - 1; i >= 0; --i) if (i == 0 || Step(M.rf, g_.fd, i) || std::find(g_.edge.begin(), g_.edge.end(), i) != g_.edge.end()) { fn.push_back(fs.size()); fs.push_back(i); }
+  // (or at the shells edge: Edges.  Numbered from the top down)
+  if (fm < 0) { for (int i = M.n1 - 1; i >= 0; --i) if (i == 0 || (g_.edge.empty() ? Step(M.rf, g_.fd, i) : std::find(g_.edge.begin(), g_.edge.end(), i) != g_.edge.end())) { fn.push_back(fs.size()); fs.push_back(i); }
     std::reverse(fs.begin(), fs.end()); std::reverse(fn.begin(), fn.end()); }
   const int no = fm ? 0 : pair ? std::min(g_.own, M.n1) : vol ? M.n1 : 0, nt = fm < 0 ? (int)fs.size() : fm ? 1 + (std::max(0, M.n1 - f1) + fm - 1)/fm : vol ? no + (M.n1 - no + 1)/2 : nt_, ncol = M.Cols(), npt = (nta > 0 ? nta : npsi)/2;
   const int Nc = nc*npsi*ncol, Nt = nt*npt*ncol, nl = Nc + Nt;

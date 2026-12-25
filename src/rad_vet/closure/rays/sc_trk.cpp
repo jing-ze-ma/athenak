@@ -3763,12 +3763,14 @@ void RadiationVet::TrkRimMove() {
     const int n = I.size() - 1;
     for (int i = 0; i <= n; ++i) {I[i] = x[std::min(n, std::max(0, i - fs))];}
   }
-  const Real m = trk_rimk ? trk::EdgeStep(rf, I, trk_fd, trk_rim) : 1.0;
+  const Real m = trk_rimk ? trk::EdgeStep(I, trk_rim) : 1.0;
   if (trk_rimk && m <= 2.0*trk_dI) {
     TrkRimTell();   // (a repeated step has its own back)
     return;
   }
-  trk_rim = trk::Edges(rf, I, trk_fd, trk_dI);
+  // (TEST TRK_CK: the ladder in clear gas; 4: families the angle trk_ang apart where they turn)
+  static const char *ck_ = std::getenv("TRK_CK");
+  trk_rim = trk::Edges(rf, I, trk_fd, trk_dI, (ck_ != nullptr) ? atof(ck_) : 1.0);
   trk_rimk = true;
   TrkRimTell();
   if (global_variable::my_rank == 0 && cln_verbose > 0) {
