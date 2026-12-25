@@ -1072,7 +1072,20 @@ void RadiationVet::TrkSetup(int i0) {
     if (std::sscanf(std::getenv("TRK_ONE"), "%d,%d,%d,%d", one, one+1, one+2, one+3) != 4) {TrkFatal("TRK_ONE");}
     rg.fam = one[0]; rg.mix = 1;
     rg.band = (std::getenv("TRK_BAND") == nullptr || atoi(std::getenv("TRK_BAND")) != 0);
-    if (rg.fam == 0) {rg.fam = -1; rg.fd = SQR(trk_ang)/8.0;}   // (0: by the angle)
+    if (rg.fam == 0) {   // (0: by the angle)
+      rg.fam = -1;
+      rg.fd = SQR(trk_ang)/8.0;
+      // (TEST TRK_CKA: the whole ladder so many times coarser, the edge as its light asks)
+      if (std::getenv("TRK_CKA") != nullptr) {rg.fd *= atof(std::getenv("TRK_CKA"));}
+      // the star's edge finer (trk::Edges; TEST TRK_DI: the largest error of J, 0: none)
+      trk_fd = rg.fd;
+      trk_dI = (std::getenv("TRK_DI") != nullptr) ? atof(std::getenv("TRK_DI")) : 0.0125;
+      trk_rfa = rfa;
+      if (box) {trk_dI = 0.0;}
+      if (trk_dI > 0.0 && !trk_rimk) {TrkRimMove();}
+      for (int i : trk_rim) {if (i > i0 && i < i0 + n1) {rg.edge.push_back(i - i0);}}
+      D.rim = trk_rim;
+    }
   }
   if ((rg.col & (rg.col - 1)) || (rg.ccol & (rg.ccol - 1))) {
     TrkFatal("TRK_COL, TRK_CCOL: a power of 2");
@@ -1153,7 +1166,19 @@ void RadiationVet::TrkSetup(int i0) {
       for (rg.col = 1; 2*rg.col*2.0*M_PI <= mlt*trk_ang*nf; ) {rg.col *= 2;}
     }
   }
-  if (rg.fam != 0) {trk_set[0] = one[1]; trk_set[1] = one[2]; trk_set[3] = one[3];}
+  if (rg.fam != 0) {
+    trk_set[0] = one[1]; trk_set[1] = one[2]; trk_set[3] = one[3];
+    if (one[3] == 0 && rg.fam < 0) {
+      // As many azimuths that a line stands for the same solid angle in every mesh.  Seen from
+      // a cell at the angle mu to the radius a family w = d ln r wide takes 2 pi w/mu: 4 azimuths
+      // for the ladder's, more where shells are thicker than that, up to lines trk_ang apart
+      int nf = 1;
+      for (int i = M.n1 - 1; i > 0; --i) {nf += trk::Step(M.rf, SQR(trk_ang)/8.0, i) ? 1 : 0;}
+      const Real w = log(M.rf[M.n1]/M.rf[0])/nf;
+      trk_set[3] = 4*static_cast<int>(lround(std::min(2.0*M_PI/trk_ang,
+                                      std::max(4.0, 4.0*w/(SQR(trk_ang)/8.0)))/4.0));
+    }
+  }
   const int nth = std::min(std::max(1u, std::thread::hardware_concurrency()/D.nr), 16u);
   // Every rank makes its share of the lines to count their crossings and forgets them; a
   // line's record (trk::Line) is on every rank, its crossings on the one that walks it
@@ -3694,6 +3719,7 @@ void RadiationVet::TrkRedo(const bool save) {
     trk_0[0] = trk->i0;
     trk_0[1] = trk->ic;
     trk_0[2] = trk->rung;
+    trk_0e = trk->rim;
     trk_0[3] = trk->pt.m;
     auto e = TrkLag(vgd_tds, false);
     trk_0l = HostArray1D<float>("trk_0l", e.size());
@@ -3707,7 +3733,11 @@ void RadiationVet::TrkRedo(const bool save) {
   }
   trk_lags.clear();
   if (TrkPhoto()) {TrkRungSet(trk_0[2]);}
-  if (trk->i0 != trk_0[0] || trk->rung != trk_rung) {
+  if (trk_rimk) {
+    trk_rim = trk_0e;
+    TrkRimTell();
+  }
+  if (trk->i0 != trk_0[0] || trk->rung != trk_rung || trk->rim != trk_rim) {
     trk = nullptr;
     TrkSetup(trk_0[0]);
   }
@@ -3748,13 +3778,12 @@ void RadiationVet::TrkRungSet(const int k) {
 }
 
 //----------------------------------------------------------------------------------------
-//! \fn void RadiationVet::TrkRungStart
-//! \brief the first rung of the first lines, by the same rule (t < 1) from the rays' source
-//! itself: no lines are made without it.  rf: the mesh's radial faces
+//! \fn std::vector<Real> RadiationVet::TrkShellChi
+//! \brief the shell-mean opacity (1/length) of the rays' source, on the whole mesh's nsh shells
 
-void RadiationVet::TrkRungStart(const std::vector<Real> &rf) {
+std::vector<Real> RadiationVet::TrkShellChi(const int nsh) {
   auto &id = pmy_pack->pmesh->mb_indcs;
-  const int is = id.is, ie = id.ie, nx1 = id.nx1, nsh = rf.size() - 1;
+  const int is = id.is, ie = id.ie, nx1 = id.nx1;
   auto row = x1rows::Of(pmy_pack);
   auto v = vray_cs;
   auto vol = pmy_pack->pcoord->volume;
@@ -3767,15 +3796,119 @@ void RadiationVet::TrkRungStart(const std::vector<Real> &rf) {
     if (i < is || i > ie) {return 0.0;}
     return (q == 0) ? vol(m,k,j,i)*exp(v(m,0,k,j,i)) : vol(m,k,j,i);
   }, s, true);
+  std::vector<Real> x(nsh);
+  for (int i = 0; i < nsh; ++i) {x[i] = s[is+i]/s[is+nsh+is+i];}
+  return x;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::TrkRungStart
+//! \brief the first rung of the first lines, by the same rule (t < 1) from the rays' source
+//! itself: no lines are made without it.  rf: the mesh's radial faces
+
+void RadiationVet::TrkRungStart(const std::vector<Real> &rf) {
+  const int nsh = rf.size() - 1;
+  const std::vector<Real> x = TrkShellChi(nsh);
   int f = -1;
   Real t = 0.0;
   for (int i = nsh - 1; i > trk_i0; --i) {
-    const int g = is + i;
-    t += s[g]/s[is+nsh+g]*(rf[i+1] - rf[i]);
+    t += x[i]*(rf[i+1] - rf[i]);
     if (!(t < 1.0)) {break;}
     if (std::binary_search(trk_faces.begin(), trk_faces.end(), i)) {f = i;}
   }
   TrkRungSet(f);
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn std::vector<Real> RadiationVet::TrkEdgeLight
+//! \brief the mean light of the lines tangent to each shell (1: opaque), 0 at the top.  The
+//! edge of an uneven star is wider than one column's, and its shells' mean opacity is their
+//! clumps', whose edge lies further out: the light is averaged, not the opacity.  A cell's
+//! line has the depth chi l, l the path that the typical column (the mean of ln chi) gives
+//! a line tangent to that shell
+
+std::vector<Real> RadiationVet::TrkEdgeLight() {
+  auto &id = pmy_pack->pmesh->mb_indcs;
+  const std::vector<Real> &rf = trk_rfa;
+  const int is = id.is, ie = id.ie, nx1 = id.nx1, nsh = rf.size() - 1;
+  auto row = x1rows::Of(pmy_pack);
+  auto v = vray_cs;
+  auto vol = pmy_pack->pcoord->volume;
+  DvceArray1D<Real> l("trk_edge_l", nsh);
+  std::vector<Real> s, x(nsh);
+  for (int n = 0; n < 2; ++n) {
+    const bool lit = (n == 1);
+    repro::ShellSums("trk_edge_sum", 2, is + nsh, pmy_pack->nmb_thispack, id.ks, id.ke,
+                     id.js, id.je, is, is + nsh - 1,
+                     KOKKOS_LAMBDA(const int q, const int m, const int k, const int j,
+                                   const int g) {
+      const int i = g - nx1*row(m);
+      if (i < is || i > ie) {return 0.0;}
+      const Real c = v(m,0,k,j,i);
+      return vol(m,k,j,i)*((q == 1) ? 1.0 : lit ? 1.0 - exp(-exp(c)*l(g-is)) : c);
+    }, s, true);
+    if (lit) {break;}
+    for (int i = 0; i < nsh; ++i) {x[i] = exp(s[is+i]/s[is+nsh+is+i]);}
+    auto h = Kokkos::create_mirror_view(l);
+    for (int i = 0; i < nsh; ++i) {
+      const Real y = rf[i]*rf[i];
+      Real d = 0.0;
+      for (int q = i; q < nsh; ++q) {
+        d += 2.0*x[q]*(sqrt(rf[q+1]*rf[q+1] - y) - sqrt(std::max(0.0, rf[q]*rf[q] - y)));
+      }
+      h(i) = d/x[i];
+    }
+    Kokkos::deep_copy(l, h);
+  }
+  std::vector<Real> I(nsh + 1, 0.0);
+  for (int i = 0; i < nsh; ++i) {I[i] = s[is+i]/s[is+nsh+is+i];}
+  return I;
+}
+
+//----------------------------------------------------------------------------------------
+//! \fn void RadiationVet::TrkRimMove
+//! \brief where families of tangents start at the star's edge for the next lines (trk::Edges),
+//! from the opacity of the light now made.  Those held stay until the light changes by twice
+//! the step over one of their families: a photosphere that breathes does not draw new lines
+//! at every breath.  In the restart file: the held ones are not a function of the state
+
+void RadiationVet::TrkRimMove() {
+  const std::vector<Real> &rf = trk_rfa;
+  std::vector<double> I = TrkEdgeLight();
+  // TEST TRK_RIMF=c,s: from cycle c on as if the edge lay s shells further out
+  int fc = 0, fs = 0;
+  if (std::getenv("TRK_RIMF") != nullptr &&
+      std::sscanf(std::getenv("TRK_RIMF"), "%d,%d", &fc, &fs) == 2 &&
+      pmy_pack->pmesh->ncycle >= fc) {
+    const std::vector<double> x = I;
+    const int n = I.size() - 1;
+    for (int i = 0; i <= n; ++i) {I[i] = x[std::min(n, std::max(0, i - fs))];}
+  }
+  const Real m = trk_rimk ? trk::EdgeStep(rf, I, trk_rim) : 1.0;
+  if (trk_rimk && m <= 2.0*trk_dI) {
+    TrkRimTell();   // (a repeated step has its own back)
+    return;
+  }
+  trk_rim = trk::Edges(rf, I, trk_fd, trk_dI);
+  trk_rimk = true;
+  TrkRimTell();
+  if (global_variable::my_rank == 0 && cln_verbose > 0) {
+    std::printf("CLEAN ray edge cycle %d (J of a family wrong by up to %.4f): starts%s\n",
+                pmy_pack->pmesh->ncycle, m,
+                pin_trk_->GetString("rad_vet", "ray_trk_rim_now").c_str());
+    std::printf("CLEAN ray edge light, shells with .02 to .98:");
+    for (size_t i = 0; i < I.size(); ++i) {
+      if (I[i] > 0.02 && I[i] < 0.98) {std::printf(" %d:%.2f", static_cast<int>(i), I[i]);}
+    }
+    std::printf("\n");
+  }
+}
+
+// the starts at the edge into the restart file
+void RadiationVet::TrkRimTell() {
+  std::string s = "at";
+  for (int i : trk_rim) {s += "_" + std::to_string(i);}
+  pin_trk_->SetString("rad_vet", "ray_trk_rim_now", s);
 }
 
 //----------------------------------------------------------------------------------------
@@ -3965,6 +4098,7 @@ void RadiationVet::TrkPass() {
     for (int i : trk_faces) {if (k < 0 && i >= trk_rung && i > vray_icut + 1) {k = i;}}
     TrkRungSet(k);
   }
+  if (trk_dI > 0.0) {TrkRimMove();}
   // (the cut near the lines' base, or far above it; static lines: the base a repeated step
   // began with, the first step the lowest one its tries needed, TrkLower)
   const bool low = trk_old == 0 && trk_low >= 0 && pmy_pack->pmesh->ncycle == 0;
@@ -3972,7 +4106,7 @@ void RadiationVet::TrkPass() {
   const bool base = (j0 > 0 && vray_icut < j0 + 2) ||
                     (!low && TrkBase() > j0 + 2*std::max(cln_rcut_pad, 1));
   const bool moved = base || j0 != trk->i0 ||
-                     (TrkPhoto() && trk->rung != trk_rung);
+                     (TrkPhoto() && trk->rung != trk_rung) || trk->rim != trk_rim;
   bool lag = false;
   if (moved) {
     for (auto &p : trk_lags) {lag = lag || p.second.size() > 0;}

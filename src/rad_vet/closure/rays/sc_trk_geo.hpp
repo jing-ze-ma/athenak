@@ -84,7 +84,7 @@ struct Line { int64_t s0; int id, ns, core, e[2][3]; double wd, ue[2][3], xe[2][
 // fam: one family of tangents for fam shells (the mesh's shells fam q .. on), tangent to the lowest; its weight fills their
 // volume together (at 2/3 of that shell's r^2 it fills it as much as the next), a cell's scale does the rest.  mix: the lock's lines of a stratum have a p and an azimuth of their own
 // (else lock starts of one direction).  Both leave one set for every column
-struct Rungs { std::vector<char> on; int f0 = -1, nc = 0, npsi = 0, nz = 0, thin = 0, base = 0, hang = 0, own = 0, bal = 0, col = 1, ccol = 1, fam = 0, mix = 0, band = 0; double fd = 0, um = 0, da = 0, dl = 0;
+struct Rungs { std::vector<char> on; int f0 = -1, nc = 0, npsi = 0, nz = 0, thin = 0, base = 0, hang = 0, own = 0, bal = 0, col = 1, ccol = 1, fam = 0, mix = 0, band = 0; double fd = 0, um = 0, da = 0, dl = 0; std::vector<int> edge;
   bool Stops(int f, int core, double mu) const { return f0 >= 0 && on[f] && core != 2 && mu > um; } };
 struct Set { std::vector<Line> ln; std::vector<Seg> sg; std::vector<double> wl; };
 
@@ -325,6 +325,21 @@ void Merge(const M_ &M, std::vector<Line> &ln, const Rungs &g, int nthr, int me,
       ln.push_back(q); }
     Each(nthr, n0 + me, nr, ln.size(), [&](int o, std::vector<Raw> &a, std::vector<Raw> &b) { Trace(M, ln[o], g, a, b); });
     all(ln, n0); for (size_t l = n0; l < ln.size(); ++l) ln[l].to[0] = ln[l].to[1] = -1; } }
+// a family by the ladder R exp(-n fd) starts at shell i of the faces rf
+inline bool Step(const std::vector<double> &rf, double fd, int i) { auto l = [&](int k) { return (int)floor(log(rf.back()/rf[k])/fd + 1e-9); }; return l(i) > l(i+1); }
+// The light of a line depends on its p most at the star's edge, where the depth of the shells along it falls below 1: from 1 to 0
+// over some shells.  Where it turns, a family w = d ln r wide takes sqrt(2 w) of a cell's directions (mu from 0 to there), and its one
+// line gives them one light: J is wrong by their product with the change of light over the family, dJ = sqrt(2 w) dI (measured on an
+// uneven star: E .4 dJ too high).  Edges: the shells where a family starts: the ladder, and further ones so that dJ stays below q; I:
+// the mean light of the lines tangent to each shell, RadiationVet::TrkEdgeLight.  EdgeStep: the largest dJ of the starts e in a family
+// of more than one shell (one cannot be cut)
+inline double EdgeJ(const std::vector<double> &rf, const std::vector<double> &I, int i, int e) { return sqrt(2*log(rf[e]/rf[i]))*fabs(I[i] - I[e]); }
+inline std::vector<int> Edges(const std::vector<double> &rf, const std::vector<double> &I, double fd, double q) {
+  std::vector<int> o; const int n = rf.size() - 1; for (int i = n - 1, e = n; i >= 0; --i) { if (i + 1 < e && EdgeJ(rf, I, i, e) > q) { o.push_back(i + 1); e = i + 1; } if (i == 0 || Step(rf, fd, i)) { o.push_back(i); e = i; } }
+  std::reverse(o.begin(), o.end()); return o; }
+inline double EdgeStep(const std::vector<double> &rf, const std::vector<double> &I, const std::vector<int> &e) {
+  double m = 0; int o = I.size() - 1; for (size_t q = e.size(); q-- > 0; o = e[q]) if (o > e[q] + 1) m = std::max(m, EdgeJ(rf, I, e[q], o));
+  return m; }
 // A line stands for the lines whose p^2 lies in [y0, y1).  In a shell only those with p below its outer radius are there, each on
 // a path of its own: the line's paths there are scaled to their mean, so that the lines' paths fill every shell's volume, from
 // every direction's its own share, and the line's depth is the band's mean.  (Else the lowest family, level where it turns, took the
@@ -343,8 +358,10 @@ std::vector<Line> Build(const M_ &M, int nc, int npsi, int nt_, int nthr, int nt
   const double rc = M.rf[0], R = M.rf[M.n1], om = M.Om();
   const bool vol = nt_ <= 0, pair = nt_ == 0; const int fm = vol ? g_.fam : 0, f1 = fm > 0 ? fm - g_.base%fm : 0;
   // (fam < 0: a family where the ladder R exp(-n fd), the same for any base, has a step, or at every shell where those are thicker)
-  std::vector<int> fs, fn; auto lad = [&](int i) { return (int)floor(log(R/M.rf[i])/g_.fd + 1e-9); };
-  for (int i = 0; fm < 0 && i < M.n1; ++i) if (i == 0 || lad(i) > lad(i+1)) { fs.push_back(i); fn.push_back(lad(i) + (lad(i) == lad(i+1))); }
+  std::vector<int> fs, fn;
+  // (or at the shells edge: Edges.  Numbered from the top down)
+  if (fm < 0) { for (int i = M.n1 - 1; i >= 0; --i) if (i == 0 || (g_.edge.empty() ? Step(M.rf, g_.fd, i) : std::find(g_.edge.begin(), g_.edge.end(), i) != g_.edge.end())) { fn.push_back(fs.size()); fs.push_back(i); }
+    std::reverse(fs.begin(), fs.end()); std::reverse(fn.begin(), fn.end()); }
   const int no = fm ? 0 : pair ? std::min(g_.own, M.n1) : vol ? M.n1 : 0, nt = fm < 0 ? (int)fs.size() : fm ? 1 + (std::max(0, M.n1 - f1) + fm - 1)/fm : vol ? no + (M.n1 - no + 1)/2 : nt_, ncol = M.Cols(), npt = (nta > 0 ? nta : npsi)/2;
   const int Nc = nc*npsi*ncol, Nt = nt*npt*ncol, nl = Nc + Nt;
   const double q1 = 0.7548776662466927, q2 = 0.5698402909980532; auto fr = [](double x) { return x - floor(x); };
