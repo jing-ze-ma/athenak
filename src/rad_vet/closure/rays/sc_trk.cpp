@@ -4657,14 +4657,16 @@ void RadiationVet::TrkClosure() {
     };
     q[CLN_J] = q[CLN_JR] = jm - xj - (kn ? ck[0] + ck[1] + ck[2] : 0.0);
     for (int a = 0; a < 6; ++a) {q[CLN_D11+a] = TrkKat(mo, a);}
-    // (of the flux beyond the shell-mean star's, whose own moments are exact already: ke - kt)
+    // (of the flux beyond the shell-mean star's, whose own moments are exact already: ke - kt,
+    // by the half range's own share as in off: by the mean one a cell whose two half ranges
+    // hold unequal shares had some of the star's flux mended a second time)
     Real hp_[3], hm_[3], ep_[3], em_[3], dp_[3], dm_[3];
     for (int a = 0; a < 3; ++a) {
       const int s = TRK_HP + a, r = TRK_HM + a;
       hp_[a] = mo(s);
       hm_[a] = mo(r);
-      ep_[a] = kn ? hp_[a] - b*(ke(s,c) - kt(s,c)) : hp_[a];
-      em_[a] = kn ? hm_[a] - b*(ke(r,c) - kt(r,c)) : hm_[a];
+      ep_[a] = kn ? hp_[a] - sh_[a][0]*(ke(s,c) - kt(s,c)) : hp_[a];
+      em_[a] = kn ? hm_[a] - sh_[a][1]*(ke(r,c) - kt(r,c)) : hm_[a];
     }
     TrkLevelFlux([&](const int s) {return iso(s,c);}, (jm > 0.0) ? ju/jm : 0.0, n3_[0], n3_[1],
                  ep_, em_, dp_, dm_);
