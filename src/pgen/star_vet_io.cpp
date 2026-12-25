@@ -314,7 +314,7 @@ void StarHist(HistoryData *pdata, Mesh *pm) {
 
 //----------------------------------------------------------------------------------------
 //! \fn std::vector<char> StarAdaptiveRstWrite()
-//! \brief the adaptive closure's restart state: int32 nface, int32 0, Real t_last (the
+//! \brief the adaptive closure's restart state: int32 nface, int32 0 or 2, Real t_last (the
 //! update clock), nface Reals F_sub.
 
 std::vector<char> StarAdaptiveRstWrite() {
@@ -369,15 +369,21 @@ std::vector<char> StarAdaptiveRstWrite() {
   }
   const int nfc = star_fsub_.extent_int(0);
   auto hf = Kokkos::create_mirror_view_and_copy(HostMemSpace(), star_fsub_);
-  // hdr[1] = 1: tgt^{n-1} follows F_sub (mlt_src_time = stage, once it is known)
-  const int ntg = (star_mtc_ && star_tgp_ok_) ? nfc : 0;
-  const std::int32_t hdr[2] = {static_cast<std::int32_t>(nfc), (ntg > 0) ? 1 : 0};
-  std::vector<Real> tmp(nfc + 1 + ntg);
+  // hdr[1] = 2: L_conv,res at the last update and the last step's L_rad follow F_sub
+  const auto *pv = star_mesh_->pmb_pack->pradvet;
+  const bool step = pv->StepLumOk() || !star_lrd_.empty();
+  const std::int32_t hdr[2] = {static_cast<std::int32_t>(nfc), step ? 2 : 0};
+  std::vector<Real> tmp(nfc + 1 + (step ? 2*nfc : 0), 0.0);
   tmp[0] = star_ad_tl_;
   for (int i=0; i<nfc; ++i) tmp[i+1] = hf(i);
-  if (ntg > 0) {
-    auto hp = Kokkos::create_mirror_view_and_copy(HostMemSpace(), star_tgp_);
-    for (int i=0; i<nfc; ++i) tmp[nfc+1+i] = hp(i);
+  if (step) {
+    auto hc = Kokkos::create_mirror_view_and_copy(HostMemSpace(), star_lcp_);
+    const int i0 = star_mesh_->mb_indcs.is, i1 = x1rows::Ie(star_mesh_) + 1;
+    for (int i=0; i<nfc; ++i) {
+      tmp[nfc+1+i] = hc(i);
+      if (i < i0 || i > i1) continue;
+      tmp[2*nfc+1+i] = pv->StepLumOk() ? pv->StepLum(i, true) : star_lrd_[i];
+    }
   }
   out.resize(sizeof(hdr) + tmp.size()*sizeof(Real));
   std::memcpy(out.data(), &(hdr[0]), sizeof(hdr));
@@ -402,6 +408,7 @@ void StarFinal(ParameterInput *pin, Mesh *pm) {
   star_fm_ = DvceArray1D<Real>();
   star_fsub_ = DvceArray1D<Real>();
   star_tgp_ = DvceArray1D<Real>();
+  star_lcp_ = DvceArray1D<Real>();
   star_shs_ = DvceArray2D<Real>();
   star_dmp_rt_ = DvceArray1D<Real>();
   star_be_ = DvceArray1D<Real>();

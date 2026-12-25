@@ -734,13 +734,11 @@ void ProblemGenerator::UserProblem(ParameterInput *pin, const bool restart) {
   dtretry::RegisterValue("star_ad_tl", &star_ad_tl_);
   dtretry::RegisterValue("star_lsub", &star_lsub_);
   dtretry::RegisterView("star_fsub", &star_fsub_);
-  if (star_mtc_ && star_ad_) {
-    dtretry::RegisterView("star_tgp", &star_tgp_);
-    dtretry::RegisterValue("star_tgp_ok", &star_tgp_ok_);
-  }
+  if (star_ad_) dtretry::RegisterView("star_lcp", &star_lcp_);
+  if (star_mtc_ && star_ad_) dtretry::RegisterView("star_tgp", &star_tgp_);
   user_bcs_func = StarBC;
   user_hist_func = StarHist;
-  pmy_mesh_->pmb_pack->pradvet->cln_lson = user_hist;   // (its luminosity columns)
+  pmy_mesh_->pmb_pack->pradvet->cln_lson = user_hist || star_ad_;   // (StepLum)
   // problem/am_hist = true takes the history to
   // the energy / angular-momentum budget RadVetAmHistory (pgen/tests/rad_vet_tests2.cpp:
   // Eg, Er, gas L, radiation L, am_vector spin, frame L) instead

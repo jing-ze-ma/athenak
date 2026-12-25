@@ -131,9 +131,9 @@ void StarAdaptiveSetup(ParameterInput *pin, Mesh *pm, const bool restart,
               "(the IC's F_MLT is its start profile and its FeCZ mask)",
               __FILE__, __LINE__);
   }
-  if (pvet->f0x1.extent_int(0) <= 0) {
-    StarFatal("problem/mlt_closure = adaptive needs the implicit VET face flux f0x1",
-              __FILE__, __LINE__);
+  if (pvet->t2pf1.extent_int(0) <= 0) {
+    StarFatal("problem/mlt_closure = adaptive needs the step's face fluxes "
+              "(<rad_vet>/time_scheme = sdirk2 or be)", __FILE__, __LINE__);
   }
   // mlt_relax_time: auto (default, StarRampKeys: star_rlx_auto_) or a number [s]
   const std::string rts = pin->GetOrAddString("problem","mlt_relax_time","auto");
@@ -150,7 +150,8 @@ void StarAdaptiveSetup(ParameterInput *pin, Mesh *pm, const bool restart,
   Kokkos::realloc(star_fsub_, nfc);
   Kokkos::deep_copy(star_fsub_, star_fm_);
   if (star_mtc_) Kokkos::realloc(star_tgp_, nfc);
-  Kokkos::realloc(star_shs_, nfc, 8);
+  Kokkos::realloc(star_shs_, nfc, 7);
+  Kokkos::realloc(star_lcp_, nfc);
   star_ad_tl_ = pm->time;
   star_ad_cyc_ = -1;
   if (restart) {
@@ -164,29 +165,28 @@ void StarAdaptiveSetup(ParameterInput *pin, Mesh *pm, const bool restart,
     } else {
       std::int32_t hdr[2];
       std::memcpy(&(hdr[0]), blk.data(), sizeof(hdr));
-      const int ntg = (hdr[1] == 1) ? nfc : 0;   // tgt^{n-1} (mlt_src_time)
-      if (hdr[0] != nfc || (hdr[1] != 0 && hdr[1] != 1) ||
-          blk.size() != sizeof(hdr) + (nfc + 1 + ntg)*sizeof(Real)) {
+      // behind F_sub: 1 an older file's target (not read), 2 L_conv,res and L_rad
+      const int nx = (hdr[1] > 0) ? hdr[1]*nfc : 0;
+      if (hdr[0] != nfc || hdr[1] < 0 || hdr[1] > 2 ||
+          blk.size() != sizeof(hdr) + (nfc + 1 + nx)*sizeof(Real)) {
         StarFatal("the restart file's adaptive MLT profile does not match this radial "
                   "grid", __FILE__, __LINE__);
       }
-      std::vector<Real> tmp(nfc + 1 + ntg);
+      std::vector<Real> tmp(nfc + 1 + nx);
       std::memcpy(tmp.data(), blk.data() + sizeof(hdr), tmp.size()*sizeof(Real));
       star_ad_tl_ = tmp[0];
       auto hf = Kokkos::create_mirror_view(star_fsub_);
       for (int i=0; i<nfc; ++i) hf(i) = tmp[i+1];
       Kokkos::deep_copy(star_fsub_, hf);
-      if (star_mtc_ && ntg > 0) {
-        auto hp = Kokkos::create_mirror_view(star_tgp_);
-        for (int i=0; i<nfc; ++i) hp(i) = tmp[nfc+1+i];
-        Kokkos::deep_copy(star_tgp_, hp);
-        star_tgp_ok_ = 1;
+      if (hdr[1] == 2) {
+        auto hc = Kokkos::create_mirror_view(star_lcp_);
+        for (int i=0; i<nfc; ++i) hc(i) = tmp[nfc+1+i];
+        Kokkos::deep_copy(star_lcp_, hc);
+        star_lrd_.assign(tmp.begin() + 2*nfc + 1, tmp.end());
+      } else if (global_variable::my_rank == 0) {
+        std::cout << "star_vet: NOTE mlt_closure = adaptive: no L_rad of the last step "
+                     "in the restart file, F_sub waits one step" << std::endl;
       }
-    }
-    if (star_mtc_ && star_tgp_ok_ == 0 && global_variable::my_rank == 0) {
-      std::cout << "star_vet: NOTE mlt_src_time = stage: no tgt^{n-1} in the "
-                   "restart "
-                << "file, the first update takes tgt^n for both ends" << std::endl;
     }
   }
   {
@@ -236,9 +236,14 @@ void StarApplyMltW(Mesh *pm, const Real w, const Real h) {
 
 //----------------------------------------------------------------------------------------
 //! \fn void StarAdaptiveUpdate()
-//! \brief the adaptive shell-mean deficit closure (star_ad_): shell sums (deterministic:
-//! one thread per radial index, serial over the columns; MPI sum), the target, the
-//! relaxation F_sub += (1 - exp(-(t - t_last)/tau)) (target - F_sub), clip >= 0.
+//! \brief the adaptive shell-mean deficit closure (star_ad_) over the step just done: the
+//! target from its comoving luminosity (RadiationVet::StepLum, what its solves moved, less
+//! the light the gas carried: f0x1 alone is the lab-frame flux of the last solve, whose
+//! face velocity is not one of t^{n+1}, FaceSlip) and from L_conv,res of the shell sums
+//! (deterministic: one thread per radial index, serial over the columns; MPI sum), the
+//! mean of the step's two ends; then the relaxation F_sub += (1 - exp(-(t - t_last)/tau))
+//! (target - F_sub), clip >= 0.  No step behind it (a fresh start, a restart file without
+//! its L_rad): F_sub and its clock wait for one
 void StarAdaptiveUpdate(Mesh *pm) {
   MeshBlockPack *pmbp = pm->pmb_pack;
   auto &indcs = pm->mb_indcs;
@@ -255,7 +260,6 @@ void StarAdaptiveUpdate(Mesh *pm) {
   auto eos = fl.peos->eos_data;
   auto *pvet = pmbp->pradvet;
   auto ur = pvet->u0;
-  auto f0 = pvet->f0x1;
   auto &area1 = pmbp->pcoord->area.x1f;
   auto &volume = pmbp->pcoord->volume;
   auto sh = star_shs_;
@@ -264,29 +268,28 @@ void StarAdaptiveUpdate(Mesh *pm) {
   const bool dead = pm->layout_invariant;
   if (!dead) {
   par_for("star_ad_shell", DevExeSpace(), is, ieb+1, KOKKOS_LAMBDA(const int i) {
-    Real s0 = 0.0, s1 = 0.0, s2 = 0.0, s3 = 0.0, s4 = 0.0, s5 = 0.0, s6 = 0.0, s7 = 0.0;
+    Real s0 = 0.0, s1 = 0.0, s2 = 0.0, s3 = 0.0, s4 = 0.0, s5 = 0.0, s6 = 0.0;
     for (int m=0; m<nmb; ++m) {
       for (int k=ks; k<=ke; ++k) {
         for (int j=js; j<=je; ++j) {
-          s0 += f0(m,k,j,i)*area1(m,k,j,i);
-          s1 += area1(m,k,j,i);
+          s0 += area1(m,k,j,i);
           if (i <= ieb) {
             const Real vol = volume(m,k,j,i);
             const Real d = w0(m,IDN,k,j,i), e = w0(m,IEN,k,j,i);
             const Real h = e + eos.Pressure(d, e);
             const Real v = w0(m,IVX,k,j,i), er = ur(m,radvet::VET_E,k,j,i);
-            s2 += vol;
-            s3 += vol*v;
-            s4 += vol*h;
-            s5 += vol*er;
-            s6 += vol*v*h;
-            s7 += vol*v*er;
+            s1 += vol;
+            s2 += vol*v;
+            s3 += vol*h;
+            s4 += vol*er;
+            s5 += vol*v*h;
+            s6 += vol*v*er;
           }
         }
       }
     }
     sh(i,0) = s0; sh(i,1) = s1; sh(i,2) = s2; sh(i,3) = s3;
-    sh(i,4) = s4; sh(i,5) = s5; sh(i,6) = s6; sh(i,7) = s7;
+    sh(i,4) = s4; sh(i,5) = s5; sh(i,6) = s6;
   });
   }
   auto hsh = Kokkos::create_mirror_view(HostMemSpace(), sh);
@@ -295,61 +298,65 @@ void StarAdaptiveUpdate(Mesh *pm) {
   if (pm->layout_invariant) {
     // the same per-cell terms, summed order-independently over all ranks
     std::vector<Real> rs;
-    repro::ShellSums("star_ad_shell_r", 8, nfc, nmb, ks, ke, js, je, is, ie + 1,
+    repro::ShellSums("star_ad_shell_r", 7, nfc, nmb, ks, ke, js, je, is, ie + 1,
                      KOKKOS_LAMBDA(const int q, const int m, const int k, const int j,
                                    const int g) {
       const int i = g - nx1b*x1r(m);
       if (i < is || i > ieb + 1 || (i > ieb && g <= ie)) {return 0.0;}
-      if (q == 0) {return f0(m,k,j,i)*area1(m,k,j,i);}
-      if (q == 1) {return area1(m,k,j,i);}
+      if (q == 0) {return area1(m,k,j,i);}
       if (i > ieb) {return 0.0;}
       const Real vol = volume(m,k,j,i);
-      if (q == 2) {return vol;}
+      if (q == 1) {return vol;}
       const Real d = w0(m,IDN,k,j,i), e = w0(m,IEN,k,j,i);
       const Real h = e + eos.Pressure(d, e);
       const Real v = w0(m,IVX,k,j,i), er = ur(m,radvet::VET_E,k,j,i);
-      if (q == 3) {return vol*v;}
-      if (q == 4) {return vol*h;}
-      if (q == 5) {return vol*er;}
-      if (q == 6) {return vol*v*h;}
+      if (q == 2) {return vol*v;}
+      if (q == 3) {return vol*h;}
+      if (q == 4) {return vol*er;}
+      if (q == 5) {return vol*v*h;}
       return vol*v*er;
     }, rs);
     for (int i=is; i<=ie+1; ++i) {
-      for (int q=0; q<8; ++q) {hsh(i,q) = rs[static_cast<size_t>(q)*nfc + i];}
+      for (int q=0; q<7; ++q) {hsh(i,q) = rs[static_cast<size_t>(q)*nfc + i];}
     }
   } else {
-    stardrive::DetSum(&hsh(is,0), 8*(ie + 2 - is));   // rank-ordered (restart-exact)
+    stardrive::DetSum(&hsh(is,0), 7*(ie + 2 - is));   // rank-ordered (restart-exact)
   }
   // luminosities of the wedge (the units of the history's L_in = F_in A(r_in))
-  std::vector<Real> lc(nfc, 0.0), lrad(nfc, 0.0), lcf(nfc, 0.0), tgt(nfc, 0.0);
+  std::vector<Real> lc(nfc, 0.0), tgt(nfc, 0.0);
   for (int i=is; i<=ie; ++i) {
-    const Real sv = hsh(i,2);
-    const Real vm = hsh(i,3)/sv;
-    const Real fc = (hsh(i,6)/sv - vm*hsh(i,4)/sv)
-                    + (4.0/3.0)*(hsh(i,7)/sv - vm*hsh(i,5)/sv);
-    lc[i] = fc*0.5*(hsh(i,1) + hsh(i+1,1));
+    const Real sv = hsh(i,1);
+    const Real vm = hsh(i,2)/sv;
+    const Real fc = (hsh(i,5)/sv - vm*hsh(i,3)/sv)
+                    + (4.0/3.0)*(hsh(i,6)/sv - vm*hsh(i,4)/sv);
+    lc[i] = fc*0.5*(hsh(i,0) + hsh(i+1,0));
   }
-  const Real lin = star_fin_*hsh(is,1);
+  if (pvet->StepLumOk()) {
+    star_lrd_.assign(nfc, 0.0);
+    for (int i=is; i<=ie+1; ++i) star_lrd_[i] = pvet->StepLum(i, true);
+  }
+  const bool step = !star_lrd_.empty();   // (a step behind the state)
+  auto hf = Kokkos::create_mirror_view_and_copy(HostMemSpace(), star_fsub_);
+  auto hc = Kokkos::create_mirror_view_and_copy(HostMemSpace(), star_lcp_);
+  const Real lin = star_fin_*hsh(is,0);
   for (int i=is; i<=ie+1; ++i) {
-    lrad[i] = hsh(i,0);
-    lcf[i] = (i > is && i <= ie) ? 0.5*(lc[i-1] + lc[i]) : 0.0;
-    const Real def = lin - lrad[i] - lcf[i];
-    tgt[i] = star_tap_[i]*((def > 0.0) ? def : 0.0)/hsh(i,1);
+    const Real lcf = (i > is && i <= ie) ? 0.5*(lc[i-1] + lc[i]) : 0.0;
+    if (step) {
+      const Real def = lin - star_lrd_[i] - 0.5*(hc(i) + lcf);
+      tgt[i] = star_tap_[i]*((def > 0.0) ? def : 0.0)/hsh(i,0);
+    } else {
+      tgt[i] = hf(i);
+    }
+    hc(i) = lcf;
   }
+  Kokkos::deep_copy(star_lcp_, hc);
   const Real t = pm->time;
   const Real a = 1.0 - exp(-(t - star_ad_tl_)/star_ad_tau_);
-  star_ad_tl_ = t;
-  auto hf = Kokkos::create_mirror_view_and_copy(HostMemSpace(), star_fsub_);
-  // mlt_src_time = stage: the trapezoid of tgt^{n-1}, tgt^n; hp keeps tgt^n
-  auto hp = Kokkos::create_mirror_view_and_copy(HostMemSpace(), star_tgp_);
-  if (star_mtc_) {
-    for (int i=0; i<nfc; ++i) {
-      const Real tn = tgt[i];
-      if (star_tgp_ok_) tgt[i] = 0.5*(hp(i) + tn);
-      hp(i) = tn;
-    }
+  if (step) star_ad_tl_ = t;
+  if (star_mtc_) {   // (the stages' target, StarApplyMltW)
+    auto hp = Kokkos::create_mirror_view(star_tgp_);
+    for (int i=0; i<nfc; ++i) hp(i) = tgt[i];
     Kokkos::deep_copy(star_tgp_, hp);
-    star_tgp_ok_ = 1;
   }
   star_lsub_ = 0.0;
   for (int i=0; i<nfc; ++i) {

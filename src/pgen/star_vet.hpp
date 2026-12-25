@@ -157,8 +157,9 @@ struct StarN2Col {
 inline StarN2Col star_n2_;
 // problem/mlt_closure = adaptive: the subgrid flux F_sub (x1 faces) relaxes toward
 // s(r) max(0, L - L_rad - L_conv,res)/A over mlt_relax_time, updated at the start of
-// every cycle from shell sums over all ranks: L_rad = sum A F_0 (the comoving face flux),
-// L_conv,res = A (<v_r'(e+p)_gas'> + (4/3) <v_r'E'>) averaged to the face; s =
+// every cycle: L_rad the last step's comoving luminosity (RadiationVet::StepLum),
+// L_conv,res = A (<v_r'(e+p)_gas'> + (4/3) <v_r'E'>) averaged to the face, the mean of
+// the step's two ends, from shell sums over all ranks; s =
 // clamp(fmlt_IC/mlt_closure_taper, 0, 1).  F_sub(t=0) = F_MLT of the IC.  star_fsub_ and
 // the update clock star_ad_tl_ are restart state (the pgen block of pgen.hpp)
 inline bool star_ad_ = false;
@@ -167,12 +168,12 @@ inline int star_ad_cyc_ = -1;
 inline DvceArray1D<Real> star_fsub_;
 // problem/mlt_src_time = stage (star_mtc_, StarMltC): the ramp w and the adaptive esrc at
 // the time t + c dt of each implicit stage (2nd order: sum b c = 1/2), else at t.
-// adaptive: F_sub^n = F^{n-1} + a(t^n - t^{n-1}) ((tgt^{n-1} + tgt^n)/2 - F^{n-1}), the
-// stage's F = F^n + a(c dt) (tgt^n - F^n); star_tgp_ = tgt^{n-1}, restart state behind
-// F_sub (hdr[1] = 1)
+// adaptive: F_sub^n = F^{n-1} + a(t^n - t^{n-1}) (tgt - F^{n-1}), tgt the step's own, and
+// the next step's stage F = F^n + a(c dt) (tgt - F^n), star_tgp_ = tgt.  star_lcp_ =
+// L_conv,res at t^{n-1}, star_lrd_ = L_rad: restart state behind F_sub (hdr[1] = 2)
 inline bool star_mtc_ = false;
-inline int star_tgp_ok_ = 0;
-inline DvceArray1D<Real> star_tgp_;
+inline DvceArray1D<Real> star_tgp_, star_lcp_;
+inline std::vector<Real> star_lrd_;
 inline DvceArray2D<Real> star_shs_;
 inline std::vector<Real> star_tap_, star_r2o_;
 // Picard counters at the previous history output (StarHist)
