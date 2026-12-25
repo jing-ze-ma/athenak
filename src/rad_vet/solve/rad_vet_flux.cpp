@@ -571,7 +571,8 @@ void RadiationVet::SlipOwnTime() {
         FaceAdvect(x, c, m, kf, jf, l, ul, ur, gl);
         const Real em = gl*e(-1) + (1.0 - gl)*e(0), wf = FaceW(x, c, m, kf, jf, l);
         const Real ee = CarriedE(x, c, m, kf, jf, l, gl*ul + (1.0 - gl)*ur, em, e);
-        Real n[3] = {c == 0, c == 1, c == 2}, sa = 0.0;   // (the face normal)
+        Real n[3] = {0.0, 0.0, 0.0}, sa = 0.0;   // (the face normal)
+        n[c] = 1.0;
         if (x.cub) {
           CsFaceS(x, c, m, kf, jf, l - 1, 1, n, sa);
           const Real sn = sqrt(n[0]*n[0] + n[1]*n[1] + n[2]*n[2]);
