@@ -394,6 +394,13 @@ struct TrkCells {
   KOKKOS_INLINE_FUNCTION bool Over(const TrkPos &p, const int f) const {
     return g == TRK_CS && f > 1 && ((f < 4) ? p.j : p.k) == ((f & 1) ? sh(p.i).n2/2 - 1 : 0);
   }
+  // the face of the cell beyond p's face f with which it touches p (at a mirror p's own; at a
+  // pole both cells' theta faces are the same end's)
+  KOKKOS_INLINE_FUNCTION int Back(const TrkPos &p, const int f) const {
+    if (Over(p, f)) {return f ^ 6;}
+    if (g == TRK_SP && f < 4 && w[f & 1] != 0 && p.j == ((f & 1) ? sh(p.i).n2 - 1 : 0)) {return f;}
+    return f ^ 1;
+  }
   // the cell beside p, in its shell, through its face f (2 ..: theta-, theta+, phi-, phi+)
   KOKKOS_INLINE_FUNCTION TrkPos Next(const TrkPos &p, const int f) const {
     const TrkShell s = sh(p.i);
@@ -927,6 +934,7 @@ struct TrkData {
   // (win) for the shells of a batch and one more each side alone (TrkWindow), behind its light
   // in q; nw0: the first cell there is, wi: the shells
   DvceArray1D<float> nw;
+  DvceArray1D<float> ri;             // TrkRises, where the light's store has no room
   bool win = false;
   int64_t nw0 = 0;
   int nws = TRK_NW;                  // (or TRK_NTD)

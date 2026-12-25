@@ -2275,8 +2275,8 @@ namespace {
 // goes to it by 1 - e^-t of its own depth t: an opaque cell's surface is its own beside a thin
 // one, which keeps its own S.  (Were each cell to hold its S - E at all its faces, a step of S
 // would lie between opaque cells there, 3/4 step/(dB/dtau) of the flux)
-struct TrkHolds {   // (chi, E, S, dS/dE)
-  Real chi, s, o, g;
+struct TrkHolds {   // (chi, E, S, dS/dE; Rise's)
+  Real chi, s, o, g, u[3];
 };
 struct TrkGas {Real x, d, s;};   // (ln chi, ln rho, 4 ln T)
 struct TrkSharer {
@@ -2289,58 +2289,108 @@ struct TrkSharer {
     n1(D.n1), one(D.kd == 0), per(D.per), m0(D.mir[0]), m1(D.mir[1]),
     ce(D.ce), hr(D.hr), iv(D.iv), kap(D.kap) {}
   KOKKOS_INLINE_FUNCTION TrkPos Pos(const int64_t t) const {return ce.Pos(one ? t*ce.n : t);}
+  // the cell of shell ii in the column of x, a place of shell x.i
+  template <class A>
+  KOKKOS_INLINE_FUNCTION
+  TrkHolds Column(const A &at, const TrkPos &x, const int ii) const {
+    auto cell = [&](const TrkPos &y) {return at(one ? ce.Cell(y)/ce.n : ce.Cell(y));};
+    TrkPos a = x;
+    a.i = ii;
+    const int n0 = ce.sh(x.i).n2, n2 = ce.sh(ii).n2;
+    if (n2 == n0) {return cell(a);}
+    if (n2 < n0) {
+      const int q = n0/n2;
+      a.j = x.j/q;
+      a.k = ce.flat ? x.k : x.k/q;
+      return cell(a);
+    }
+    const int q = n2/n0, q3 = ce.flat ? 1 : q;
+    TrkHolds o = {0.0, 0.0, 0.0, 0.0, {0.0, 0.0, 0.0}};
+    Real v = 0.0;
+    for (int b = 0; b < q*q3; ++b) {
+      a.j = x.j*q + b/q3;
+      a.k = x.k*q3 + b % q3;
+      const TrkHolds e = cell(a);
+      const Real y = 1.0/iv(ce.Cell(a)/ce.n);
+      v += y;
+      o.chi += y*e.chi;
+      o.s += y*e.s;
+      o.o += y*e.o;
+      o.g += y*e.g;
+      for (int d = 0; d < 3; ++d) {o.u[d] += y*e.u[d];}
+    }
+    o.chi /= v;
+    o.s /= v;
+    o.o /= v;
+    o.g /= v;
+    for (int d = 0; d < 3; ++d) {o.u[d] /= v;}
+    return o;
+  }
+  // By how much the gas of cell p is brighter at its high face along r, theta, phi than at its
+  // centre (darker at the low one): towards either face E changes by its share, by the two
+  // cells' depths, of the step to the next centre; the smaller of the two changes, 0 where they
+  // differ in sign.  Along E linear in depth both are the cell's own rise; beside a wall, and in
+  // a lone cold cell, 0
+  template <class A>
+  KOKKOS_INLINE_FUNCTION
+  void Rise(const int64_t t, const TrkPos &p, const A &at, float (&u)[3]) const {
+    const TrkHolds c0 = at(t);
+    const Real h0 = 1.0/TrkNodeW(c0.chi, 0.5*hr(p.i));
+    auto to = [&](const TrkHolds &y, const int ii) {
+      return (y.s - c0.s)*h0/(h0 + 1.0/TrkNodeW(y.chi, 0.5*hr(ii)));
+    };
+    for (int d = 0; d < 3; ++d) {
+      Real v[2] = {0.0, 0.0};
+      bool on[2] = {true, true};
+      for (int e = 0; e < 2; ++e) {
+        if (d == 0) {
+          int ii = p.i + 2*e - 1;
+          if (per) {ii = (ii + n1) % n1;}
+          if (ii < 0 || ii >= n1) {
+            on[e] = e ? m1 : m0;   // (a mirror: the cell itself)
+          } else {
+            v[e] = to(Column(at, p, ii), ii);
+          }
+        } else if (!one) {
+          const TrkPos x = ce.Next(p, 2*d + e);
+          on[e] = !ce.Off(x);
+          if (on[e]) {v[e] = to(at(ce.Cell(x)), p.i);}
+        }
+      }
+      const Real lo = on[0] ? -v[0] : v[1], hi = on[1] ? v[1] : -v[0];   // (open: as across)
+      u[d] = static_cast<float>((lo*hi > 0.0) ? ((Kokkos::fabs(lo) < Kokkos::fabs(hi)) ? lo : hi)
+                                              : 0.0);
+    }
+  }
   template <class A>
   KOKKOS_INLINE_FUNCTION
   void Get(const int64_t t, const TrkPos &p, const A &at, Real (&s)[TRK_NW]) const {
     const TrkHolds c0 = at(t);
     Real wm[TRK_NW], sm[TRK_NW], gm[TRK_NW];   // of delta, delta (S - s E), delta s
-    Real en[TRK_NW], cl[TRK_NW], w1[TRK_NW];   // (a cell's own E, e^-delta/delta, 1/delta)
-    Real rm[TRK_NW], dm[TRK_NW];   // of delta E; the largest delta
-    auto cell = [&](const TrkPos &x) {return at(one ? ce.Cell(x)/ce.n : ce.Cell(x));};
-    // the cell of shell ii in the column of x (a place of shell p.i)
-    auto column = [&](const TrkPos &x, const int ii) {
-      TrkPos a = x;
-      a.i = ii;
-      const int n0 = ce.sh(p.i).n2, n2 = ce.sh(ii).n2;
-      if (n2 == n0) {return cell(a);}
-      if (n2 < n0) {
-        const int q = n0/n2;
-        a.j = x.j/q;
-        a.k = ce.flat ? x.k : x.k/q;
-        return cell(a);
-      }
-      const int q = n2/n0, q3 = ce.flat ? 1 : q;
-      TrkHolds o = {0.0, 0.0, 0.0, 0.0};
-      Real v = 0.0;
-      for (int b = 0; b < q*q3; ++b) {
-        a.j = x.j*q + b/q3;
-        a.k = x.k*q3 + b % q3;
-        const TrkHolds e = cell(a);
-        const Real y = 1.0/iv(ce.Cell(a)/ce.n);
-        v += y;
-        o.chi += y*e.chi;
-        o.s += y*e.s;
-        o.o += y*e.o;
-        o.g += y*e.g;
-      }
-      o.chi /= v;
-      o.s /= v;
-      o.o /= v;
-      o.g /= v;
-      return o;
-    };
+    Real en[TRK_NW], w1[TRK_NW], de[TRK_NW], ex[TRK_NW];   // (a cell's own E, 1/delta, delta,
+    Real clear = 0.0;                                      // e^-delta; the largest of these)
+    float up[TRK_NW][3];   // (its rise towards the place, along an axis it lies in the middle of
+                           // to the high side)
     Real w[TRK_NW];   // sums of 1/delta, S/delta
     for (int b = 0; b < 3; ++b) {
       for (int c = 0; c < 3; ++c) {
         TrkPos x = p;
         bool on = true;
+        int gb = 3, gc = 5;   // (the cell's own face towards the place, or its high one)
         if (!one) {
           const int fb = (b == 2) ? 3 : 2, fc = (c == 2) ? 5 : 4;
-          if (b != 1) {x = ce.Next(p, fb);}
+          if (b != 1) {
+            x = ce.Next(p, fb);
+            gb = ce.Back(p, fb);
+            if (ce.Over(p, fb)) {gc ^= 6;}
+          }
           if (c != 1) {
             // (behind a quarter's edge theta and phi have changed places)
             const bool ov = (b != 1) && ce.Over(p, fb);
-            x = ce.Next(x, ov ? fc - 2 : fc);
+            const int f = ov ? fc - 2 : fc;
+            gc = ce.Back(x, f);
+            if (ce.Over(x, f)) {gb ^= 6;}
+            x = ce.Next(x, f);
             if (b != 1 && ce.g == TRK_CS) {
               const int64_t z = ce.Cell(x);
               on = (z != ce.Cell(ce.Next(p, fb)) && z != ce.Cell(ce.Next(p, fc)));
@@ -2354,19 +2404,22 @@ struct TrkSharer {
           const int e = 9*a + 3*b + c, i_ = p.i + a - 1;
           const int ii = !per ? i_ : ((i_ < 0) ? n1 - 1 : ((i_ == n1) ? 0 : i_));
           w[e] = s[e] = wm[e] = sm[e] = gm[e] = 0.0;
-          en[e] = cl[e] = w1[e] = rm[e] = dm[e] = 0.0;
+          en[e] = w1[e] = 0.0;
           if (!on || ii < 0 || ii >= n1) {continue;}
-          const TrkHolds y = column(x, ii);
+          const TrkHolds y = Column(at, x, ii);
           w[e] = TrkNodeW(y.chi, 0.5*hr(ii));
           s[e] = w[e]*(y.s - c0.s);
           wm[e] = 1.0/w[e];
           gm[e] = wm[e]*y.g;
           sm[e] = wm[e]*(y.o - c0.o) - gm[e]*(y.s - c0.s);
           en[e] = y.s - c0.s;
-          cl[e] = w[e]*Kokkos::exp(-wm[e]);
           w1[e] = w[e];
-          rm[e] = wm[e]*en[e];
-          dm[e] = wm[e];
+          de[e] = wm[e];
+          ex[e] = Kokkos::exp(-de[e]);
+          clear = Kokkos::fmax(clear, ex[e]);
+          up[e][0] = (a == 2) ? -y.u[0] : y.u[0];
+          up[e][1] = (gb & 1) ? y.u[gb/2] : -y.u[gb/2];
+          up[e][2] = (gc & 1) ? y.u[gc/2] : -y.u[gc/2];
         }
       }
     }
@@ -2380,24 +2433,50 @@ struct TrkSharer {
           wm[e] += wm[o];
           sm[e] += sm[o];
           gm[e] += gm[o];
-          rm[e] += rm[o];
-          dm[e] = Kokkos::fmax(dm[e], dm[o]);
         }
       }
     }
     // Light that only crosses a clear cell does not fall on an opaque one beside it: what a cell
-    // is brighter than the gas at the place (E there by the depths themselves) counts there less
-    // the share that crosses it and not the deepest cell at the place, e^-delta - e^-D (cells
-    // alike in depth: all of it, a smooth field keeps its second order).  One value for all
-    // cells there
-    for (int e = 0; e < TRK_NW; ++e) {
-      const Real r = rm[e]/wm[e], g = Kokkos::exp(-dm[e]);
-      const int a = e/9, b = (e/3) % 3, c = e % 3;
-      Real o = 0.0;
-      for (int z = 0; z < 8; ++z) {   // (its cells: along each axis the side's and the middle's)
-        if (((z & 4) && a == 1) || ((z & 2) && b == 1) || ((z & 1) && c == 1)) {continue;}
-        const int n = 9*((z & 4) ? 1 : a) + 3*((z & 2) ? 1 : b) + ((z & 1) ? 1 : c);
-        o += Kokkos::fmax(en[n] - r, 0.0)*(cl[n] - g*w1[n]);
+    // is brighter at the place (E_n there, by its own Rise) than the gas (the E_n by the depths
+    // themselves) counts there less the share that crosses it and not the deepest cell at the
+    // place, e^-delta - e^-D.  Nothing where E is linear in depth, whatever the depths, and
+    // between cells alike in depth.  E_n stays between the least and the greatest E of the
+    // cells at the place: at an edge or a corner the rises along two or three axes add up, at
+    // a front to more than any cell there holds.  (E at the centres in place of E_n: up to .5 %
+    // of the flux where the hotter one of two cells ~4 deep is the thinner.)  One value for all
+    // cells there.  (clear 0: no light crosses any of them)
+    for (int e = 0; clear > 0.0 && e < TRK_NW; ++e) {
+      const int a[3] = {e/9, (e/3) % 3, e % 3};
+      Real D = 0.0, m = 0.0, r = 0.0, o = 0.0, g = 0.0, lo = 1.0e300, hi = -1.0e300;
+      for (int l = 0; l < 3; ++l) {   // (the range of the E_n; the gas's E; the sum)
+        for (int z = 0; z < 8; ++z) {   // (its cells: along each axis the side's, the middle's)
+          if (((z & 4) && a[0] == 1) || ((z & 2) && a[1] == 1) || ((z & 1) && a[2] == 1)) {
+            continue;
+          }
+          const int n = 9*((z & 4) ? 1 : a[0]) + 3*((z & 2) ? 1 : a[1]) + ((z & 1) ? 1 : a[2]);
+          if (!(w1[n] > 0.0)) {continue;}
+          if (l == 0) {
+            lo = Kokkos::fmin(lo, en[n]);
+            hi = Kokkos::fmax(hi, en[n]);
+            continue;
+          }
+          Real v = en[n];
+          for (int d = 0; d < 3; ++d) {
+            if (a[d] != 1) {v += ((z & (4 >> d)) && a[d] == 0) ? -up[n][d] : up[n][d];}
+          }
+          v = Kokkos::fmin(Kokkos::fmax(v, lo), hi);
+          if (l == 1) {
+            if (de[n] > D) {
+              D = de[n];
+              g = ex[n];
+            }
+            m += de[n];
+            r += de[n]*v;
+          } else {
+            o += Kokkos::fmax(v - r, 0.0)*w1[n]*(ex[n] - g);
+          }
+        }
+        if (l == 1) {r /= m;}
       }
       s[e] -= o;
     }
@@ -2471,6 +2550,23 @@ struct TrkSharer {
 }  // namespace
 
 //----------------------------------------------------------------------------------------
+//! \fn DvceArray1D<float> TrkRises
+//! \brief n floats for TrkSharer::Rise while the shared values are made: in the store of the
+//! batch's light, which holds none then, before the shared values if they lie in it (TrkWindow)
+
+static DvceArray1D<float> TrkRises(TrkData &D, const int64_t n) {
+  float *q = reinterpret_cast<float *>(D.q.data()), *w = D.nw.data();
+  int64_t m = D.q.size()*(sizeof(TrkReal)/sizeof(float));
+  if (std::less_equal<float *>()(q, w) && std::less<float *>()(w, q + m)) {m = w - q;}
+  if (n <= m) {return DvceArray1D<float>(q, n);}
+  if (static_cast<int64_t>(D.ri.size()) < n) {
+    D.ri = DvceArray1D<float>();
+    D.ri = DvceArray1D<float>("trk_ri", n);
+  }
+  return D.ri;
+}
+
+//----------------------------------------------------------------------------------------
 //! \fn void TrkNodes
 //! \brief static light: the values of S that the cells share (TrkNodeW), of every cell of the
 //! star (each rank holds them all: no exchange).  Between shells of finer and coarser
@@ -2503,6 +2599,20 @@ void TrkNodes(TrkData &D, const bool dop) {
     D.dp = DvceArray1D<float>("trk_dp", 6*nt);
   }
   auto dp = D.dp;
+  const DvceArray1D<float> us = TrkRises(D, 3*nt);
+  Kokkos::parallel_for("trk_rise", Kokkos::RangePolicy<DevExeSpace,
+                       Kokkos::IndexType<int64_t>>(0, nt),
+  KOKKOS_LAMBDA(const int64_t t) {
+    const TrkPos p = sh.Pos(t);
+    float u[3] = {0.0f, 0.0f, 0.0f};
+    if (!sh.ce.Off(p)) {
+      sh.Rise(t, p, [&](const int64_t c) {
+        const TrkCell o = cs(c);
+        return TrkHolds{o.chi, eg(ne*c), o.s, eg(ne*c+1), {0.0, 0.0, 0.0}};
+      }, u);
+    }
+    for (int d = 0; d < 3; ++d) {us(3*t+d) = u[d];}
+  });
   Kokkos::parallel_for("trk_nodes", Kokkos::RangePolicy<DevExeSpace,
                        Kokkos::IndexType<int64_t>>(0, nt),
   KOKKOS_LAMBDA(const int64_t t) {
@@ -2515,7 +2625,7 @@ void TrkNodes(TrkData &D, const bool dop) {
     }
     auto at = [&](const int64_t c) {
       const TrkCell o = cs(c);
-      return TrkHolds{o.chi, eg(ne*c), o.s, eg(ne*c+1)};
+      return TrkHolds{o.chi, eg(ne*c), o.s, eg(ne*c+1), {us(3*c), us(3*c+1), us(3*c+2)}};
     };
     float ph[6];
     sh.Depths(t, p, [&](const int64_t c) {
@@ -2538,6 +2648,27 @@ void TrkNodes(TrkData &D, const bool dop) {
   });
 }
 
+namespace {
+// what a cell shares (TrkHolds) in state q: 0 now, 1, 2 the past ones
+struct TrkPast {
+  DvceArray1D<TrkCell> cs;
+  DvceArray1D<Real> eg;
+  DvceArray1D<TrkRate> rt;
+  KOKKOS_INLINE_FUNCTION TrkHolds operator()(const int64_t c, const int q) const {
+    TrkHolds y = {cs(c).chi, eg(2*c), cs(c).s, eg(2*c+1), {0.0, 0.0, 0.0}};
+    if (q > 0) {
+      const TrkRate r = rt(c);
+      const TrkWas &z = (q == 1) ? r.a : r.b;
+      y.chi *= 1 - static_cast<TrkReal>(z.g[2]);
+      y.s *= 1 - static_cast<TrkReal>(z.g[0]);
+      y.o *= 1 - static_cast<TrkReal>(z.s);
+      y.g -= z.g[1];
+    }
+    return y;
+  }
+};
+}  // namespace
+
 //----------------------------------------------------------------------------------------
 //! \fn void TrkNodesOf
 //! \brief old light: the shared values (TrkNodes) of the cells of the shells [i0,
@@ -2557,6 +2688,21 @@ void TrkNodesOf(TrkData &D, const bool dop, const int i0, const int i1) {
   auto eg = D.eg;
   const int ns = (D.qr == 0.0) ? 1 : ((D.wv != 0.0) ? 3 : 2);
   const int64_t n = D.n3, w0 = D.nw0;
+  const TrkPast hold = {cs, eg, rt};
+  // (Rise: of these shells and the ones beside them)
+  const int j0 = D.per ? 0 : std::max(i0 - 1, 0), j1 = D.per ? D.n1 : std::min(i1 + 1, D.n1);
+  const int64_t r0 = D.hs[j0].c0*n, r1 = D.hs[j1].c0*n;
+  const DvceArray1D<float> us = TrkRises(D, 3*ns*(r1 - r0));
+  Kokkos::parallel_for("trk_rise_td", Kokkos::RangePolicy<DevExeSpace,
+                       Kokkos::IndexType<int64_t>>(r0, r1),
+  KOKKOS_LAMBDA(const int64_t t) {
+    const TrkPos p = sh.Pos(t);
+    for (int q = 0; q < ns; ++q) {
+      float u[3] = {0.0f, 0.0f, 0.0f};
+      if (!sh.ce.Off(p)) {sh.Rise(t, p, [&](const int64_t c) {return hold(c, q);}, u);}
+      for (int d = 0; d < 3; ++d) {us(3*((t - r0)*ns + q) + d) = u[d];}
+    }
+  });
   Kokkos::parallel_for("trk_nodes_td", Kokkos::RangePolicy<DevExeSpace,
                        Kokkos::IndexType<int64_t>>(D.hs[i0].c0*n, D.hs[i1].c0*n),
   KOKKOS_LAMBDA(const int64_t t) {
@@ -2568,15 +2714,8 @@ void TrkNodesOf(TrkData &D, const bool dop, const int i0, const int i1) {
     Real v[TRK_NW];
     for (int q = 0; q < ns; ++q) {
       auto at = [&](const int64_t c) {
-        TrkHolds y = {cs(c).chi, eg(2*c), cs(c).s, eg(2*c+1)};
-        if (q > 0) {
-          const TrkRate r = rt(c);
-          const TrkWas &z = (q == 1) ? r.a : r.b;
-          y.chi *= 1 - static_cast<TrkReal>(z.g[2]);
-          y.s *= 1 - static_cast<TrkReal>(z.g[0]);
-          y.o *= 1 - static_cast<TrkReal>(z.s);
-          y.g -= z.g[1];
-        }
+        TrkHolds y = hold(c, q);
+        for (int d = 0; d < 3; ++d) {y.u[d] = us(3*((c - r0)*ns + q) + d);}
         return y;
       };
       // (of rho and T as held, floats: a cell that has not changed gives the same bits)
