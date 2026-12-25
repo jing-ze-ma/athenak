@@ -1044,7 +1044,10 @@ void RadiationVet::TrkSetup(int i0) {
   // TEST TRK_BAL, TRK_COL: trk::Rungs' bal and col (a power of 2)
   rg.bal = (std::getenv("TRK_BAL") != nullptr);
   rg.col = (std::getenv("TRK_COL") != nullptr) ? std::max(1, atoi(std::getenv("TRK_COL"))) : 1;
-  if (rg.col & (rg.col - 1)) {TrkFatal("TRK_COL: a power of 2");}
+  rg.ccol = (std::getenv("TRK_CCOL") != nullptr) ? std::max(1, atoi(std::getenv("TRK_CCOL"))) : 1;
+  if ((rg.col & (rg.col - 1)) || (rg.ccol & (rg.ccol - 1))) {
+    TrkFatal("TRK_COL, TRK_CCOL: a power of 2");
+  }
   if (cln_rcut_on) {
     const int nk = trk_faces.size();
     int q = 0;
@@ -1746,12 +1749,12 @@ void RadiationVet::TrkSetup(int i0) {
                 "of change; for light fronts (shock breakout) take ray_trk_old = 3\n");
   }
   if (D.me == 0) {
-    std::printf("<rad_vet> ray_trk: set %d %d %d (tangent azimuths %d, columns 1 in %d) from shell "
+    std::printf("<rad_vet> ray_trk: set %d %d %d (tangent azimuths %d, columns 1 in %d, 1 in %d from the base) from shell "
                 "%d up, "
                 "%d lines, %zu segments x %d lanes, %d leaves on %d ranks (%d a node); rank 0: %zu "
                 "segments, %d batches (%.2f GB light), %zu open tallies of %.2f GB, "
                 "sampled/true volume %.4f .. %.4f; shell-mean light %s\n", trk_set[0],
-                trk_set[1], trk_set[2], trk_set[3], rg.col, i0, nlg,
+                trk_set[1], trk_set[2], trk_set[3], rg.col, rg.ccol, i0, nlg,
                 nsg, n3, D.ng, D.nr, D.np, ns, D.nb,
                 D.nq*sizeof(Real)/1.0e9, D.us.size(),
                 D.nu*sizeof(Real)/1.0e9, r0, r1,

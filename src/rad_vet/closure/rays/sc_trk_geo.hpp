@@ -79,7 +79,9 @@ struct Line { int64_t s0; int id, ns, core, e[2][3]; double wd, ue[2][3], xe[2][
 // family's partner used to be the next shell's, which a cell meets with another weight: K_tt - K_pp was 2-6e-2 of J)
 // col: a tangent family starts in one of col neighbouring columns, with the solid angle of them all, the next family in
 // another one (a line runs through dozens of cells about its tangent shell)
-struct Rungs { std::vector<char> on; int f0 = -1, nc = 0, npsi = 0, nz = 0, thin = 0, base = 0, hang = 0, own = 0, bal = 0, col = 1; double um = 0, da = 0, dl = 0;
+// ccol: the same for the lines from the base: first the lock's places of one direction go to different columns, then the
+// directions
+struct Rungs { std::vector<char> on; int f0 = -1, nc = 0, npsi = 0, nz = 0, thin = 0, base = 0, hang = 0, own = 0, bal = 0, col = 1, ccol = 1; double um = 0, da = 0, dl = 0;
   bool Stops(int f, int core, double mu) const { return f0 >= 0 && on[f] && core != 2 && mu > um; } };
 struct Set { std::vector<Line> ln; std::vector<Seg> sg; std::vector<double> wl; };
 
@@ -376,9 +378,9 @@ std::vector<Line> Build(const M_ &M, int nc, int npsi, int nt_, int nthr, int nt
         if (j%FL || k0%FL) { return; }   // (no such start)
         wst *= FL; }
       double oc = M.Share(j, k0, FL);   // (the cell's own solid angle)
-      const int nb = (!core && vol) ? M.Neigh(FL, g_.col) : 1;
-      if (nb > 1) { int t = num(a0) % nb, d = 0; for (int b = 1; b < nb; b *= 2, t /= 2) { d = 2*d + t%2; }   // (the next family far from this one's; the mirrored line in the mirrored column)
-        if (!M.Kept(j, k0, FL, nb, sf ? nb - 1 - d : d, oc)) { return; } }
+      const int nb = vol ? M.Neigh(FL, core ? g_.ccol : g_.col) : 1;
+      if (nb > 1) { int t = (core ? a0%lck + lck*(ag*h + qf) : num(a0)) % nb, d = 0; for (int b = 1; b < nb; b *= 2, t /= 2) { d = 2*d + t%2; }   // (the next family far from this one's; the mirrored line in the mirrored column)
+        if (!M.Kept(j, k0, FL, nb, (core ? st : sf) ? nb - 1 - d : d, oc)) { return; } }
       wst *= oc;
       if (vol) { double t = turn(core ? ag : num(a0)); int qa = qf;
         if (g_.bal && (core ? (lck > 1 && ((a0 % lck)&1)) : M.Pair(j, k0, FL, nb))) { qa = h - 1 - qf; t = 1 - t; }   // 90 deg - psi
