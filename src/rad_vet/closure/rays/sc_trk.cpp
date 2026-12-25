@@ -21,7 +21,8 @@
 //! branch's (their thin share, TRK_C1, is 0) and take only P = J/3 from the lines
 //! The tallied moments and face stresses are taken exact for isotropic light: P = P(I -
 //! m) + m P_iso, m the mean light of the cell or face (the sampled set's own second
-//! moments are 1/3 to a per cent only); energy fluxes need none of it.
+//! moments are 1/3 to a per cent only), and the cells' H for light J + 3 n.H (TrkLevelFlux);
+//! the faces' energy fluxes are the lines' own, by which the balance above is exact.
 //!
 //!  called from: rays/sc_build.cpp (ScBuild), rad_vet_closure.cpp (TraceRays),
 //!    rad_vet_closure_td.cpp
@@ -4648,9 +4649,20 @@ void RadiationVet::TrkClosure() {
     };
     q[CLN_J] = q[CLN_JR] = jm - xj - (kn ? ck[0] + ck[1] + ck[2] - b*kt(TRK_X,c) : 0.0);
     for (int a = 0; a < 6; ++a) {q[CLN_D11+a] = TrkKat(mo, a);}
+    // (of the flux beyond the shell-mean star's, whose own moments are exact already: ke - kt)
+    Real hp_[3], hm_[3], ep_[3], em_[3], dp_[3], dm_[3];
     for (int a = 0; a < 3; ++a) {
-      q[CLN_HP+a] = mo(TRK_HP+a);
-      q[CLN_HM+a] = mo(TRK_HM+a);
+      const int s = TRK_HP + a, r = TRK_HM + a;
+      hp_[a] = mo(s);
+      hm_[a] = mo(r);
+      ep_[a] = kn ? hp_[a] - b*(ke(s,c) - kt(s,c)) : hp_[a];
+      em_[a] = kn ? hm_[a] - b*(ke(r,c) - kt(r,c)) : hm_[a];
+    }
+    TrkLevelFlux([&](const int s) {return iso(s,c);}, (jm > 0.0) ? ju/jm : 0.0, n3_[0], n3_[1],
+                 ep_, em_, dp_, dm_);
+    for (int a = 0; a < 3; ++a) {
+      q[CLN_HP+a] = hp_[a] + dp_[a];
+      q[CLN_HM+a] = hm_[a] + dm_[a];
       km[a] = mo(TRK_KM+a);
       for (int b = 0; b < 3; ++b) {q[kb+3*a+b] = mo(TRK_KP+3*a+b);}
     }
@@ -4659,7 +4671,9 @@ void RadiationVet::TrkClosure() {
     // Their momentum likewise (HrPi: div Pi, the flux that pushes the gas): the cell's mean
     // holds less of its outward light the thicker it is.  By the lines' own sum for
     // uniform light, so that this one is exact: 1/6 along r, 0 across
+    // (TrkLevelFlux's change of H lies in both half ranges: none to the other alone)
     if (gi == 0 && opn && i00 == 0) {
+      q[CLN_HP] = hp_[0];
       q[CLN_HM] = -w4*ut(TRK_F+1)/A.r0;
       const Real g = ut(TRK_F+2)/iso(TRK_F+2,c);
       for (int a = 0; a < 3; ++a) {
@@ -4676,6 +4690,7 @@ void RadiationVet::TrkClosure() {
     }
     if (gi == n1 - 1 && !per) {
       const int y = ce.sh(gi).hr + c - ce.sh(gi).c0, z = y*n3 + t % n3;
+      q[CLN_HM] = hm_[0];
       q[CLN_HP] = w4*bu(1,z)/A.r1;
       const Real g = bu(2,z)/bis(2,y);
       for (int a = 0; a < 3; ++a) {
@@ -4695,7 +4710,7 @@ void RadiationVet::TrkClosure() {
     if (jo) {
       vc(m,VETRAY_J,k,j,i) = q[CLN_J];
       for (int a = 0; a < 6; ++a) {vc(m,VETRAY_J+1+a,k,j,i) = q[CLN_D11+a];}
-      for (int a = 0; a < 3; ++a) {vc(m,VETRAY_J+7+a,k,j,i) = mo(TRK_HP+a) + mo(TRK_HM+a);}
+      for (int a = 0; a < 3; ++a) {vc(m,VETRAY_J+7+a,k,j,i) = q[CLN_HP+a] + q[CLN_HM+a];}
     }
     for (int a = 0; a < 3; ++a) {q[CLN_KMX+a] = km[a];}
     StoreMoments(cs, valid, q, m, k, j, i, kb, CLN_N, en, ray_min);

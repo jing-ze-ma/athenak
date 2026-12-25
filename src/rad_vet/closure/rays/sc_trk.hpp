@@ -568,6 +568,33 @@ Real TrkEven(const int s) {
   return (s == TRK_KM || s == TRK_KP || s == TRK_KP + 4 || s == TRK_KP + 8) ? 1.0/6.0 : 0.0;
 }
 
+// J + 3 n.H has the flux H, but a cell's few lines give it 3 K_1 H, K_1 uniform light's K by the
+// same lines, 1/3 to some %: the light of moving gas, 4 beta.n J, had that error of its flux.  d:
+// what the half ranges p and m (their sum the flux) of the share e of the light (TrkUniform's:
+// a beam's flux has no such error) miss, H by (1 - e) H + 3 e K_1 H = p + m.  g(s): uniform
+// light's slots a unit J; n: the third half range's normal (0, n0, n1), its KP in the axes
+// (r, across it, it)
+template <class G> KOKKOS_INLINE_FUNCTION
+void TrkLevelFlux(const G &g, const Real e, const Real n0, const Real n1, const Real (&p)[3],
+                  const Real (&m)[3], Real (&dp)[3], Real (&dm)[3]) {
+  const Real s[3] = {p[0] + m[0], p[1] + m[1], (p[2] + m[2] - n0*(p[1] + m[1]))/n1};
+  const Real k[6] = {TrkKat(g,0), TrkKat(g,1), TrkKat(g,2), TrkKat(g,3), TrkKat(g,4), TrkKat(g,5)};
+  const Real t = 3.0*e, u = 1.0 - e;
+  const Real a = u + t*k[0], b = u + t*k[1], c = u + t*k[2], d = t*k[3], f = t*k[4], h = t*k[5];
+  const Real c0 = b*c - h*h, c1 = f*h - d*c, c2 = d*h - b*f, id = 1.0/(a*c0 + d*c1 + f*c2);
+  const Real x = id*(c0*s[0] + c1*s[1] + c2*s[2]);
+  const Real y = id*(c1*s[0] + (a*c - f*f)*s[1] + (d*f - a*h)*s[2]);
+  const Real z = id*(c2*s[0] + (d*f - a*h)*s[1] + (a*b - d*d)*s[2]);
+  const Real v[3][3] = {{x, y, z}, {x, y, z}, {x, n1*y - n0*z, n0*y + n1*z}};
+  const Real w[3] = {k[0]*x + k[3]*y + k[4]*z, k[3]*x + k[1]*y + k[5]*z,
+                     n0*(k[3]*x + k[1]*y + k[5]*z) + n1*(k[4]*x + k[5]*y + k[2]*z)};
+  for (int q = 0; q < 3; ++q) {
+    const Real l = g(TRK_KP+3*q)*v[q][0] + g(TRK_KP+3*q+1)*v[q][1] + g(TRK_KP+3*q+2)*v[q][2];
+    dp[q] = t*(v[q][q]/6.0 - l);
+    dm[q] = t*(v[q][q]/6.0 - (w[q] - l));
+  }
+}
+
 // the uniform light that a cell's light holds: a cell's few lines miss uniform light's half
 // ranges and K by some %, and only this part of its light may be mended by that (from all of J
 // the half ranges of a beam, and the dark sides of a cell above the star, went below 0).
