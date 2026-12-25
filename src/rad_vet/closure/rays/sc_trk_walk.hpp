@@ -63,47 +63,41 @@ float TrkSqrt(const float x) {
 
 // D.ld.  Between two cell centres light sees the depth phi (t_a + t_b), phi by
 // VetKirch, one number a face (six a cell: r-, r+, theta-, ..; TrkNodes).  Half a crossing,
-// from S's parts ri at xi to rm at xm (TrkNodeBy), runs towards up to three faces.  Opaque gas
-// carries the flux -dS_a/(3 phi_a t_a) along every axis a if S changes along the way by
-// sum(dS_a/phi_a) a depth t = chi ds.  So the half has the depth phi t and S changes by
-// phi sum(dS_a/phi_a), with
-//   phi = sum |dS_a|/sum |dS_a/phi_a|,
-// between the smallest and the largest phi_a; one axis: phi = phi_a, dS = dS_a, the shared
-// value itself.  g: 1/phi_a, as the table holds them (a crossing asks for up to nine of these
-// quotients); l: what the ways' lengths count for beside S's changes (S level: no 0/0), alike
-// for both halves
+// from S's parts ri at xi to rm at xm (TrkNodeBy), runs towards up to three faces.
+// Its depth is phi t, t = chi ds, phi by where it runs and nothing else: the opacity changes
+// from the cell's centre to a face, so an axis counts by the way's mean distance from the
+// centre along it, w_a = |xi_a| + |xm_a| (1 from the centre to the face, whatever the slant:
+// phi = phi_a, the depth between the two centres; 0 in the middle plane), several axes by
+//   phi = (1 + sum w_a max(phi_a - 1, 0))/(1 + sum w_a max(1/phi_a - 1, 0)).
+// Opaque gas carries the flux -dS_a/(3 phi_a t_a) along every axis a if S changes along the
+// way by sum(dS_a/phi_a) a depth t: by d = phi sum(dS_a/phi_a) in the half, whatever its phi.
+// (phi by the axes' shares of S's change, sum|dS_a|/sum|dS_a/phi_a|, was 0/0 where S is level:
+// there a rounding of S chose the axis and with it the depth)  g: 1/phi_a, as the table holds
+// them
 KOKKOS_INLINE_FUNCTION
 void TrkHalves(const float *g, const TrkReal *r0, const TrkReal *r1, const TrkReal *rm,
-               const float *x0, const float *x1, const float *xm, const TrkReal *l,
+               const float *x0, const float *x1, const float *xm,
                TrkReal &f0, TrkReal &f1, TrkReal &d0, TrkReal &d1) {
-  // (both at once: the middle's side of the faces and its share are the same for the two, and
-  // one division serves both)
-  TrkReal a0 = 0.0, a1 = 0.0, b0 = 0.0, b1 = 0.0, s0 = 0.0, s1 = 0.0;
-  float o0 = 1.0e30f, o1 = 1.0e30f, h0 = 0.0f, h1 = 0.0f;
+  // (both at once: the middle's part is the same for the two, and one division serves both)
+  TrkReal u0 = 1.0, u1 = 1.0, v0 = 1.0, v1 = 1.0, s0 = 0.0, s1 = 0.0;
   for (int d = 0; d < 3; ++d) {
     const float u = g[2*d], v = g[2*d+1];
     const float q = (xm[d] >= 0) ? v : u, p0 = (x0[d] >= 0) ? v : u, p1 = (x1[d] >= 0) ? v : u;
     const TrkReal zm = rm[d]*static_cast<TrkReal>(q), e0 = p0, e1 = p1;
-    const TrkReal y0 = r0[d]*e0 - zm, y1 = r1[d]*e1 - zm;   // (0 where nothing changes)
-    a0 += Kokkos::fabs(r0[d] - rm[d]) + l[d];
-    a1 += Kokkos::fabs(r1[d] - rm[d]) + l[d];
-    b0 += Kokkos::fma(l[d], e0, Kokkos::fabs(y0));
-    b1 += Kokkos::fma(l[d], e1, Kokkos::fabs(y1));
-    s0 += y0;
-    s1 += y1;
-    o0 = Kokkos::fmin(o0, Kokkos::fmin(p0, q));
-    o1 = Kokkos::fmin(o1, Kokkos::fmin(p1, q));
-    h0 = Kokkos::fmax(h0, Kokkos::fmax(p0, q));
-    h1 = Kokkos::fmax(h1, Kokkos::fmax(p1, q));
+    s0 += r0[d]*e0 - zm;   // (0 where nothing changes)
+    s1 += r1[d]*e1 - zm;
+    auto up = [](const float e) {return (e < 1.0f) ? TrkInv(e) - 1.0f : 0.0f;};
+    auto lo = [](const float e) {return (e > 1.0f) ? e - 1.0f : 0.0f;};
+    const float wm = Kokkos::fabs(xm[d]), w0 = Kokkos::fabs(x0[d]), w1 = Kokkos::fabs(x1[d]);
+    const float um = wm*up(q), vm = wm*lo(q);
+    u0 += Kokkos::fma(w0, up(p0), um);
+    u1 += Kokkos::fma(w1, up(p1), um);
+    v0 += Kokkos::fma(w0, lo(p0), vm);
+    v1 += Kokkos::fma(w1, lo(p1), vm);
   }
-  const TrkReal c0 = Kokkos::fmin(Kokkos::fmax(b0, a0*static_cast<TrkReal>(o0)),
-                                  a0*static_cast<TrkReal>(h0));
-  const TrkReal c1 = Kokkos::fmin(Kokkos::fmax(b1, a1*static_cast<TrkReal>(o1)),
-                                  a1*static_cast<TrkReal>(h1));
-  const TrkReal w = c0*c1;
-  const TrkReal i = (w > 0.0) ? TrkInv(w) : TrkReal(0.0);
-  f0 = (w > 0.0) ? a0*c1*i : ((c0 > 0.0) ? a0*TrkInv(c0) : TrkReal(1.0));
-  f1 = (w > 0.0) ? a1*c0*i : ((c1 > 0.0) ? a1*TrkInv(c1) : TrkReal(1.0));
+  const TrkReal i = TrkInv(v0*v1);
+  f0 = u0*v1*i;
+  f1 = u1*v0*i;
   d0 = f0*s0;
   d1 = f1*s1;
 }
@@ -510,10 +504,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
           TrkNodeBy(w, n3, p[0], p[1], p[2], a);
           TrkNodeBy(w, n3, q[0], q[1], q[2], b);
           TrkNodeBy(w, n3, r[0], r[1], r[2], m);
-          const TrkReal e = TrkReal(1.0e-9)*Kokkos::fabs(x.s);
-          const TrkReal l[3] = {e*Kokkos::fabs(p[0] - r[0]), e*Kokkos::fabs(p[1] - r[1]),
-                                e*Kokkos::fabs(p[2] - r[2])};
-          TrkHalves(f, a, b, m, p, q, r, l, o.f1, o.f2, s1, s2);
+          TrkHalves(f, a, b, m, p, q, r, o.f1, o.f2, s1, s2);
           // At its ends S is the shared one, whatever the halves do: the cell across has the
           // same there, or opaque gas would send the step.  What a half's own change of S is
           // short of the way's (two axes with depth factors of their own) lies in the middle,
@@ -540,10 +531,7 @@ void RadiationVet::TrkWalk(TrkData &D, const int ib, const bool first) {
               for (int z = 0; z < 3; ++z) {
                 da[z] = a[z] - da[z]; db[z] = b[z] - db[z]; dm[z] = m[z] - dm[z];
               }
-              const TrkReal ev = TrkReal(1.0e-9)*Kokkos::fabs(x.s - d0);
-              const TrkReal lv[3] = {ev*Kokkos::fabs(p[0] - r[0]), ev*Kokkos::fabs(p[1] - r[1]),
-                                     ev*Kokkos::fabs(p[2] - r[2])};
-              TrkHalves(fo, da, db, dm, p, q, r, lv, g1, g2, u1, u2);
+              TrkHalves(fo, da, db, dm, p, q, r, g1, g2, u1, u2);
               const TrkReal vi = Kokkos::fmax(sv + (da[0] + da[1] + da[2]), TrkReal(0.0));
               const TrkReal vt = Kokkos::fmax(sv + (db[0] + db[1] + db[2]), TrkReal(0.0));
               di = static_cast<float>(o.sin - vi);
