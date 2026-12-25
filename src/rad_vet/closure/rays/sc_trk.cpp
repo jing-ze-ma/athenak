@@ -1041,8 +1041,10 @@ void RadiationVet::TrkSetup(int i0) {
   // up and of the base alone: lines that depended on where the base was before gave another
   // answer at the same base (4e-4 of E in dt_retry's cut_pad)
   rg.base = i0;
-  // TEST TRK_BAL: trk::Rungs' bal
+  // TEST TRK_BAL, TRK_COL: trk::Rungs' bal and col (a power of 2)
   rg.bal = (std::getenv("TRK_BAL") != nullptr);
+  rg.col = (std::getenv("TRK_COL") != nullptr) ? std::max(1, atoi(std::getenv("TRK_COL"))) : 1;
+  if (rg.col & (rg.col - 1)) {TrkFatal("TRK_COL: a power of 2");}
   if (cln_rcut_on) {
     const int nk = trk_faces.size();
     int q = 0;

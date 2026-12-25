@@ -40,7 +40,9 @@ struct Mesh { int n1, n2, n3; double ta, dt, dp; std::vector<double> rf, tf, cf;
   double Om() const { return (cf[0] - cf[n2])*dp*m; }
   void Col(int c, int &j, int &k) const { j = c/m; k = c%m; }
   double Share(int j, int, int FL) const { return (cf[j] - cf[j+FL])*n2/(cf[0] - cf[n2]); }
-  // which of two pairs of neighbouring columns (c columns wide each) (j, k) is of
+  // of c neighbouring columns the q-th starts a line for them all: is it (j, k), and their share; which of two pairs it is of
+  int Neigh(int FL, int c) const { while (c > 1 && (n2/FL) % c) { c /= 2; } return c; }
+  bool Kept(int j, int k, int FL, int c, int q, double &w) const { const int u = j/FL; if (u % c != q) { return false; } w = Share(u/c*c*FL, k, c*FL); return true; }
   int Pair(int j, int, int FL, int c) const { return ((j/(FL*c) + 1)/2)&1; }   // (0 1 1 0: the theta mirror holds)
   // a start in the FL x FL cells from (j, k) on at the shares oj, ok of their solid angle, and the finest cell there
   Pt Begin(int &j, int &k, double oj, double ok, int FL) const {
@@ -75,7 +77,9 @@ struct Line { int64_t s0; int id, ns, core, e[2][3]; double wd, ue[2][3], xe[2][
 // bal: as many lines at 90 deg - psi as at psi: every other one of the core lines that share p and psi, and of the
 // tangent columns every other pair.  Then K_tt = K_pp in a shell's mean of any light that depends on mu alone (a tangent
 // family's partner used to be the next shell's, which a cell meets with another weight: K_tt - K_pp was 2-6e-2 of J)
-struct Rungs { std::vector<char> on; int f0 = -1, nc = 0, npsi = 0, nz = 0, thin = 0, base = 0, hang = 0, own = 0, bal = 0; double um = 0, da = 0, dl = 0;
+// col: a tangent family starts in one of col neighbouring columns, with the solid angle of them all, the next family in
+// another one (a line runs through dozens of cells about its tangent shell)
+struct Rungs { std::vector<char> on; int f0 = -1, nc = 0, npsi = 0, nz = 0, thin = 0, base = 0, hang = 0, own = 0, bal = 0, col = 1; double um = 0, da = 0, dl = 0;
   bool Stops(int f, int core, double mu) const { return f0 >= 0 && on[f] && core != 2 && mu > um; } };
 struct Set { std::vector<Line> ln; std::vector<Seg> sg; std::vector<double> wl; };
 
@@ -182,6 +186,9 @@ struct MeshCs { int n1, n2, n3; std::vector<double> rf, tn; std::vector<int> f; 
   double Om() const { return 4*M_PI/24; }
   void Col(int c, int &j, int &k) const { j = c/N2; k = c%N2; }
   double Share(int j, int k, int FL) const { return Solid(j, k, FL)*Cols()/Om()/FL; }
+  int Neigh(int FL, int c) const { while (c > 1 && (N2/FL) % c) { c /= 2; } return c; }
+  bool Kept(int j, int k, int FL, int c, int q, double &w) const { const int u = k/FL; if ((u + j/FL) % c != q) { return false; }
+    w = 0; for (int z = 0; z < c; ++z) { w += Share(j, (u/c*c + z)*FL, FL); } return true; }
   int Pair(int j, int k, int FL, int c) const { return ((j/FL + 1)/2 + (k/(FL*c) + 1)/2)&1; }
   Pt Begin(int &j, int &k, double oj, double ok, int FL) const {   // the shares: of the cells below xi, then below eta on that line
     const double x0 = tn[j], x1 = tn[j+FL], y0 = tn[k], y1 = tn[k+FL], om = Solid(j, k, FL); double a = x0, b = x1;
@@ -369,9 +376,12 @@ std::vector<Line> Build(const M_ &M, int nc, int npsi, int nt_, int nthr, int nt
         if (j%FL || k0%FL) { return; }   // (no such start)
         wst *= FL; }
       double oc = M.Share(j, k0, FL);   // (the cell's own solid angle)
+      const int nb = (!core && vol) ? M.Neigh(FL, g_.col) : 1;
+      if (nb > 1) { int t = num(a0) % nb, d = 0; for (int b = 1; b < nb; b *= 2, t /= 2) { d = 2*d + t%2; }   // (the next family far from this one's; the mirrored line in the mirrored column)
+        if (!M.Kept(j, k0, FL, nb, sf ? nb - 1 - d : d, oc)) { return; } }
       wst *= oc;
       if (vol) { double t = turn(core ? ag : num(a0)); int qa = qf;
-        if (g_.bal && (core ? (lck > 1 && ((a0 % lck)&1)) : M.Pair(j, k0, FL, 1))) { qa = h - 1 - qf; t = 1 - t; }   // 90 deg - psi
+        if (g_.bal && (core ? (lck > 1 && ((a0 % lck)&1)) : M.Pair(j, k0, FL, nb))) { qa = h - 1 - qf; t = 1 - t; }   // 90 deg - psi
         double x = (qa + t)/np; if (st) x = 0.5 - x; if (sf) x = 1 - x; u1 = x; }
       const double p2 = core ? rc*rc*u0 : rc*rc + (R*R - rc*rc)*u0, psi = (core ? 2 : 1)*M_PI*u1, p = sqrt(p2);
       auto at = M.Begin(j, k0, oj, ok, FL);
