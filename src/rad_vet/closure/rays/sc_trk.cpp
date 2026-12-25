@@ -4668,7 +4668,7 @@ void RadiationVet::TrkClosure() {
   auto x3v = pmy_pack->pcoord->x3v;
   const Real ic_ = 1.0/c_light;
   auto hr = D.hr;
-  Kokkos::View<Real *, DevMemSpace> rs("trk_rs", rz ? 80 : 1);
+  Kokkos::View<Real *, DevMemSpace> rs("trk_rs", rz ? 80 + 192 : 1);
   par_for("trk_closure", DevExeSpace(), 0, pmy_pack->nmb_thispack - 1, id.ks, id.ke,
           id.js, id.je, id.is, id.ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
@@ -4876,6 +4876,40 @@ void RadiationVet::TrkClosure() {
                         (d > 10.0) + (d > 100.0));
       Kokkos::atomic_add(&rs(y), 1.0);
       if (!(q[CLN_J] > 0.0)) {Kokkos::atomic_add(&rs(y+9), 1.0);}
+      // (the lowest eigenvalue of K/J - H H^T/J^2 after each step: how many below 0 by > 1e-12,
+      // 1e-3, 1e-2, 1e-1, the lowest, and the largest share of J that the step moves)
+      for (int st = 0; st < 4; ++st) {
+        auto mv = [&](const int s) {
+          Real v = ut(s);
+          if (st > 0) {v += ju*(TrkEven(s) - iso(s,c));}
+          if (st > 1) {v -= ((st > 2) ? xk : xj)*TrkEven(s);}
+          return (st > 2 && kn) ? v - off(s) : v;
+        };
+        const Real jj = (st < 2) ? jm : (st < 3) ? jm - xj : q[CLN_J];
+        if (!(jj > 0.0)) {continue;}
+        Real h[3], d[6];
+        for (int a = 0; a < 3; ++a) {h[a] = (mv(TRK_HP+a) + mv(TRK_HM+a))/jj;}
+        for (int a = 0; a < 6; ++a) {d[a] = TrkKat(mv, a)/jj;}
+        const Real e0 = d[0] - h[0]*h[0], e1 = d[1] - h[1]*h[1], e2 = d[2] - h[2]*h[2];
+        const Real o0 = d[3] - h[0]*h[1], o1 = d[4] - h[0]*h[2], o2 = d[5] - h[1]*h[2];
+        const Real tr = (e0 + e1 + e2)/3.0;
+        const Real p2 = SQR(e0 - tr) + SQR(e1 - tr) + SQR(e2 - tr) +
+                        2.0*(o0*o0 + o1*o1 + o2*o2), pp = sqrt(p2/6.0);
+        Real lw = tr;
+        if (pp > 0.0) {
+          const Real x = (e0 - tr)/pp, yy = (e1 - tr)/pp, zz = (e2 - tr)/pp;
+          const Real w0 = o0/pp, w1 = o1/pp, w2 = o2/pp;
+          const Real r = 0.5*(x*(yy*zz - w2*w2) - w0*(w0*zz - w2*w1) + w1*(w0*w2 - yy*w1));
+          lw = tr + 2.0*pp*cos(acos(fmax(-1.0, fmin(1.0, r)))/3.0 + 2.0*M_PI/3.0);
+        }
+        const int o = 80 + 6*(4*(y/10) + st);
+        const Real lm[4] = {1.0e-12, 1.0e-3, 1.0e-2, 1.0e-1};
+        for (int a = 0; a < 4; ++a) {if (lw < -lm[a]) {Kokkos::atomic_add(&rs(o+a), 1.0);}}
+        Kokkos::atomic_min(&rs(o+4), lw);
+        const Real mvd = (st == 0) ? fabs(iso(TRK_J,c) - 1.0) : (st == 1) ? ju/jm :
+                         (st == 2) ? fabs(xj)/jm : fabs(jm - xj - q[CLN_J])/jm;
+        Kokkos::atomic_max(&rs(o+5), mvd);
+      }
       for (int a = 0; a < 4; ++a) {
         if (lo[a] < -1.0e-12*jm) {Kokkos::atomic_add(&rs(y+1+a), 1.0);}
         if (lo[a] < -1.0e-3*jm) {Kokkos::atomic_add(&rs(y+5+a), 1.0);}
@@ -4942,6 +4976,14 @@ void RadiationVet::TrkClosure() {
 #endif
     for (int b = 0; b < 8 && D.me == 0; ++b) {
       if (!(z(10*b) > 0.0)) {continue;}
+      for (int st = 0; st < 4; ++st) {   // (rank 0's cells)
+        const int o = 80 + 6*(4*b + st);
+        std::printf("TRKRE cycle %d depth bin %d after %s: lowest eigenvalue below 0 by > 1e-12 "
+                    "%.0f, 1e-3 %.0f, .01 %.0f, .1 %.0f; lowest %.3e; largest share of J %.3e\n",
+                    pmy_pack->pmesh->ncycle, b,
+                    (st == 0) ? "sum" : (st == 1) ? "iso" : (st == 2) ? "source" : "star",
+                    z(o), z(o+1), z(o+2), z(o+3), z(o+4), z(o+5));
+      }
       std::printf("TRKRS cycle %d depth bin %d (1e-6 1e-4 .01 .1 1 10 100): cells %.0f, a half "
                   "range below 0 after sum | iso | source | mean star: %.0f %.0f %.0f %.0f, by "
                   "> 1e-3 J %.0f %.0f %.0f %.0f, J' <= 0 %.0f\n", pmy_pack->pmesh->ncycle, b,
