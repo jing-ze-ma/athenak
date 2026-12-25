@@ -494,7 +494,8 @@ void RadiationVet::FaceCoefficients(const bool fop) {
 //----------------------------------------------------------------------------------------
 //! \fn void RadiationVet::KirchFaces
 //! \brief each inner face's optical depth between its two centres over t_L + t_R, chi
-//! following T on the way (VetKirch), from the stage's opacities and T (StageOpacity)
+//! following T on the way (VetKirch), from the stage's opacities and T (OldVector, held gas
+//! too: the rays' T in iw is the last build's, and 0 after a restart)
 
 void RadiationVet::KirchFaces() {
   auto &id = pmy_pack->pmesh->mb_indcs;
@@ -510,12 +511,10 @@ void RadiationVet::KirchFaces() {
   FluidRef fl = FluidRef::Get(pmy_pack);
   auto uh = fl.u0;
   auto w = cln_w;
-  auto iw_ = iw;
-  const bool fb = cln_feedback;   // (held gas: the T that the rays take)
   const VetKapLaw kap(this, fl.eos);
   par_for("cln_kdc", DevExeSpace(), 0, nmb1, ks, ke, js, je, is, ie,
   KOKKOS_LAMBDA(const int m, const int k, const int j, const int i) {
-    const Real d = uh(m,IDN,k,j,i), t = fb ? w(m,CLW_T,k,j,i) : iw_(m,VET_IW_TP,k,j,i);
+    const Real d = uh(m,IDN,k,j,i), t = w(m,CLW_T,k,j,i);
     c(m,0,k,j,i) = log(fmax(op(m,VET_OP_T,k,j,i), 1.0e-300));
     c(m,1,k,j,i) = 4.0*log(fmax(t, 1.0e-300));
     c(m,2,k,j,i) = log(fmax(d, 1.0e-300));
