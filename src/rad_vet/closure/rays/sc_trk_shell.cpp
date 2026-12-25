@@ -142,7 +142,7 @@ void TrkShellLanes(TrkData &D, const bool dop) {
         e0 += q.chi*eg(e);
         e1 += q.chi*eg(e+1);
         if (ne > 2) {
-          d[0] += q.chi*eg(e+2);
+          d[0] += q.chi*(eg(e+2) - log(static_cast<Real>(q.chi)));
           d[1] += q.chi*eg(e+3);
         }
       }
@@ -191,12 +191,12 @@ void TrkShellLanes(TrkData &D, const bool dop) {
     t(10,c) = f1; t(11,c) = g1; t(14,c) = u; t(15,c) = u1;
     t(18,c) = e0; t(19,c) = e1;
     for (int e = 0; e < 4; ++e) {t(22+e,c) = d[e];}
-    for (int w = 0; w < 3 && ldt; ++w) {   // (chi ln rho, chi 4 ln T)
+    for (int w = 0; w < 3 && ldt; ++w) {   // (chi ln(rho/chi), chi 4 ln T)
       Real b[2] = {0.0, 0.0};
       for (int a = 0; a < n3; ++a) {
         const int64_t l = static_cast<int64_t>(c)*n3 + a;
         const Real x_ = cs(l).chi*(1.0 - ((w == 0) ? 0.0f : ((w == 1) ? rt(l).a : rt(l).b).g[2]));
-        b[0] += x_*log(static_cast<Real>(gs(6*l+2*w)));
+        b[0] += x_*(log(static_cast<Real>(gs(6*l+2*w))) - log(x_));
         b[1] += x_*4.0*log(static_cast<Real>(gs(6*l+2*w+1)));
       }
       for (int e = 0; e < 2; ++e) {t(30+2*w+e,c) = b[e];}
@@ -208,7 +208,11 @@ void TrkShellLanes(TrkData &D, const bool dop) {
 //! \fn void TrkShellStar
 //! \brief the shells' mean opacity, source (of the mean emission) and velocity along r;
 //! ray_trk_sf: E and dS/dE, weighted as S, so that the mean star's S takes its shape by the
-//! cells' own law (what the cells subtract of it is theirs to the last digits in a round star)
+//! cells' own law (what the cells subtract of it is theirs to the last digits in a round star).
+//! Its opacity a gram is the shell's mean one (of ln, weighted by chi), its rho its own chi over
+//! that.  By the mean of ln rho a shell part opaque, part clear had the clear gas's chi and the
+//! opaque gas's rho: the depth between two shells' centres (VetKirch) took their quotient for
+//! kappa(T), though kappa may be one number
 
 void TrkShellStar(TrkData &D, const bool dop) {
   TrkData &M = *D.mn;
@@ -267,7 +271,7 @@ void TrkShellStar(TrkData &D, const bool dop) {
       }
       const Real o = (q == 0) ? 0.0 : ((q == 1) ? f : f1)/x;
       const Real y_ = x*(1.0 - o);   // (sum of chi then)
-      t(30+2*q,c0) = exp(b[0]/y_);
+      t(30+2*q,c0) = exp(b[0]/y_);   // (rho/chi yet)
       t(31+2*q,c0) = exp(0.25*b[1]/y_);
     }
     t(3,c0) = har ? w*n3/hm[0] : x/(w*n3);
@@ -277,13 +281,16 @@ void TrkShellStar(TrkData &D, const bool dop) {
     t(17,c0) = u1/(w*n3);
     t(20,c0) = e0/x;
     t(21,c0) = e1/x;
-    t(24,c0) = d[0]/x;
+    t(24,c0) = d[0]/x + ((ne > 2) ? log(t(3,c0)) : 0.0);
     t(25,c0) = d[1]/x;
     // (1 - S_V/S of the mean emission over the mean opacity)
     t(8,c0) = (har && td) ? 1.0 - hm[0]/hm[1] : f/x;
     t(9,c0) = (y > 0.0) ? (g/y - f/x)/(1.0 - f/x) : 0.0;
     t(12,c0) = (har && td) ? 1.0 - hm[0]/hm[2] : f1/x;
     t(13,c0) = (y > 0.0) ? (g1/y - f1/x)/(1.0 - f1/x) : 0.0;
+    for (int q = 0; q < 3 && ldt; ++q) {
+      t(30+2*q,c0) *= t(3,c0)*(1.0 - ((q == 0) ? 0.0 : t((q == 1) ? 8 : 12,c0)));
+    }
     for (int e = 0; e < 2 && ne == 2; ++e) {   // (1 - E_V/E, dS/dE less its past one)
       const Real h = (e ? f1 : f)/x;
       t(26+2*e,c0) = (e0 > 0.0) ? (d[2*e]/e0 - h)/(1.0 - h) : 0.0;
